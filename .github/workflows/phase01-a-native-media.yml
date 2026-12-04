@@ -152,7 +152,7 @@ jobs:
   asr-bench:
     name: Persian ASR benchmark (CPU, CI VM)
     needs: build-test
-    if: github.event_name == 'push' || inputs.asr
+    if: github.event_name == 'workflow_dispatch' && inputs.asr  # ~2 h; run manually, results in run 47332005488
     runs-on: windows-2025
     timeout-minutes: 330
     steps:

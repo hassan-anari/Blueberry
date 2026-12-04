@@ -65,6 +65,11 @@ fa_ir dev (CC-BY-4.0, read Wikipedia sentences, not redistributed); synthetic no
 separately. Results: BENCHMARK_REPORT §4. **These numbers cannot close G09**: they do not represent creator speech, accents, code-switching
 or names/numbers, and they are CPU-only on a CI VM. Closing G09 requires the owner corpus protocol (guide §5).
 
+Measured on CI-Win (4 threads, CPU): large-v3-turbo-q8_0 WER 0.237 / CER 0.069 at RTF 1.41 (slower than real time) and 1.0 GB RAM;
+small-q8_0 WER 0.561 at RTF 0.31; tiny/base WER > 0.8. Generic `afftdn` denoise before ASR made turbo worse. Implication: a usable Persian
+draft needs the large-v3-turbo class, which on a mid-range CPU is a background job, not live; GPU (Vulkan) inference and faster
+alignment are Phase 02 candidates to measure, not assumptions.
+
 ## 7. Conditions for Phase 02
 1. Accept or reject BB-CUI-001 as a carried patch (ADR-A01) and offer it upstream.
 2. Owner runs WINDOWS_VALIDATION_GUIDE §2–§4 on at least one physical PC (ideally profile A and B) and returns evidence.

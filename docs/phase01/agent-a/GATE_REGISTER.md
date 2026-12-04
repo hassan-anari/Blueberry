@@ -59,9 +59,9 @@ produced: **CI-Win** = GitHub Actions `windows-2025` VM, run `47332005488` (head
 | C-07 | G08 | SUB-008/009/010 | Editable FA/EN cue text, word timeline, reflow | `bb_lab` Subtitles page | PASS (render); interaction NOT RUN (Device U13–U14) |
 | C-08 | — | SUB-013/017/018/019/020/024/025/026 | Out of Phase 01A prototype scope | — | NOT RUN |
 | D-01 | G09 | SUB-001/007 | whisper.cpp v1.9.6 linked (C API), pinned models with SHA-256, separate process | `bbasr.exe` built on CI-Win | PASS (feasibility) |
-| D-02 | G09 | SUB-001/005 | Persian WER/CER/RTF/RAM, FLEURS fa_ir dev (read speech), 10 model/quantisation configs, CPU 4 threads | BENCHMARK_REPORT §4 | see §4 (CI-Win); Device NOT RUN |
-| D-03 | G09 | SUB-001 | Noise robustness, synthetic noise + afftdn denoise (synthetic, separated from natural) | BENCHMARK_REPORT §4 | see §4 |
-| D-04 | G09 | SUB-003 | Word-timestamp accuracy (synthetic composite, VAD reference) | BENCHMARK_REPORT §4 | see §4 |
+| D-02 | G09 | SUB-001/005 | Persian WER/CER/RTF/RAM, FLEURS fa_ir dev (read speech), 10 model/quantisation configs, CPU 4 threads | BENCHMARK_REPORT §4.1: best large-v3-turbo-q8_0 WER 0.237 / CER 0.069, RTF 1.41, 1,045 MB; small-q8_0 WER 0.561, RTF 0.31 | MEASURED (CI-Win, read speech); no pass threshold applies; Device NOT RUN |
+| D-03 | G09 | SUB-001 | Noise robustness, synthetic noise + afftdn denoise (synthetic, separated from natural) | BENCHMARK_REPORT §4.2: turbo noisy WER 0.237; afftdn denoise worsened it to 0.295–0.333 | MEASURED (synthetic); natural noise NOT RUN |
+| D-04 | G09 | SUB-003 | Word-timestamp accuracy (synthetic composite, VAD reference) | BENCHMARK_REPORT §4.3: token onset median 230 ms (turbo) / 680 ms (small); DTW rows identical to token | token MEASURED; DTW NOT RUN (inconclusive) |
 | D-05 | G09 | SUB-001/002/003 | Consented natural creator speech: dialects, code-switch, names/numbers, correction time | owner protocol (guide §5) | **NOT RUN** — blocks closing G09 |
 | D-06 | G09 | SUB-001 | GPU inference (Vulkan/CUDA) | not built | NOT RUN |
 | E-01 | G12 | CORE-007/010 | SQLite WAL, FULL sync: 12 forced TerminateProcess mid-commit, 21 869 revisions, 0 acknowledged commits lost | STORE-CRASH-RECOVERY | PASS (CI-Win) |

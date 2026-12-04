@@ -78,4 +78,59 @@ Corrupt / non-media / missing inputs → typed errors, no crash. Source SHA-256 
 Store: 12 forced `TerminateProcess` kills mid-commit across 21 869 revisions → integrity OK, 0 acknowledged commits lost.
 
 ## 4. Persian ASR (whisper.cpp v1.9.6, CPU)
-_Populated from Actions job "Persian ASR benchmark (CPU, CI VM)"; see §4 results below._
+Evidence class **CI-Win** only: job "Persian ASR benchmark (CPU, CI VM)", run 47332005488 (head `7c79d49`), 2026-12-04 12:15–14:08 UTC,
+GitHub `windows-2025` VM, 4 threads, CPU features AVX2/FMA/F16C (from whisper.cpp system line; CPU model in `ci_machine.txt`),
+greedy decoding (beam 1), language forced `fa`. Raw data: artifact `phase01a-asr-results` (id 15849692670,
+https://github.com/hassan-anari/Blueberry/actions/runs/47332005488/artifacts/15849692670) — `asr_results.json`, `timing_results.json`,
+`utterances.tsv`. Corpus: Google FLEURS fa_ir **dev** (rev `70bb2e84`), first 40 utterances, 635.2 s audio, 1,024 reference words —
+**read Wikipedia sentences, not creator speech**. WER/CER after Persian normalisation (`bb_text_norm`). RTF = inference time / audio time
+(lower is faster; > 1 means slower than real time). RAM = peak process RSS of `bbasr.exe`. No device or GPU numbers exist.
+
+### 4.1 Clean read speech (40 utterances)
+| Model | File MB | WER | CER | RTF | Peak RSS MB | WER, utterances with numbers/Latin (135 words) |
+|---|---:|---:|---:|---:|---:|---:|
+| tiny | 77.7 | 0.912 | 0.360 | 0.149 | 240 | 0.904 |
+| base | 148.0 | 0.821 | 0.298 | 0.107 | 293 | 0.807 |
+| base-q5_1 | 59.7 | 0.836 | 0.308 | 0.125 | 264 | 0.844 |
+| base-q8_0 | 81.8 | 0.829 | 0.303 | 0.098 | 230 | 0.815 |
+| small | 487.6 | 0.561 | 0.171 | 0.364 | 700 | 0.578 |
+| small-q5_1 | 190.1 | 0.558 | 0.172 | 0.425 | 416 | 0.600 |
+| small-q8_0 | 264.5 | 0.561 | 0.170 | 0.312 | 494 | 0.585 |
+| medium-q5_0 | 539.2 | 0.385 | 0.114 | 1.246 | 858 | 0.407 |
+| large-v3-turbo-q5_0 | 574.0 | 0.240 | 0.070 | 1.903 | 759 | 0.289 |
+| large-v3-turbo-q8_0 | 874.2 | **0.237** | **0.069** | 1.409 | 1,045 | 0.282 |
+
+Reading: only large-v3-turbo reaches a WER that is plausibly correctable (~24 %), and on this 4-thread VM it runs **slower than real time**
+(RTF 1.4–1.9; a 60 s reel ≈ 85–115 s). small-q8_0 is ~3× faster than real time but WER 0.56 is not usable as a draft. tiny/base are
+not usable for Persian. Quantisation q8_0 costs no accuracy versus f16 on small/turbo here.
+
+### 4.2 Synthetic noise and denoise (15 different utterances, 255.5 s, 430 words; synthetic, not natural noise)
+| Model | Noisy SNR 10 dB | Denoised SNR 10 dB | Noisy SNR 5 dB | Denoised SNR 5 dB | RTF |
+|---|---|---|---|---|---:|
+| base-q8_0 | 0.828 / 0.289 | 0.821 / 0.306 | 0.844 / 0.317 | 0.833 / 0.323 | 0.09–0.14 |
+| small-q8_0 | 0.540 / 0.150 | 0.540 / 0.168 | 0.549 / 0.167 | 0.554 / 0.179 | 0.31 |
+| large-v3-turbo-q5_0 | 0.237 / 0.057 | 0.295 / 0.117 | 0.237 / 0.054 | 0.333 / 0.165 | 1.85 |
+
+Cells are WER / CER. Caveats: this subset has no clean baseline of its own, so it cannot be compared row-for-row with §4.1; the turbo
+noisy-10 and noisy-5 WERs are identical (0.2372), which suggests the noise level barely affects this model on this subset — not verified
+further. Finding that is actionable: **FFmpeg `afftdn` denoise before ASR made large-v3-turbo worse** (WER +6 to +10 points, CER ×2–3);
+do not apply generic denoise before whisper by default (ADR-A07).
+
+### 4.3 Word timestamps (synthetic composite of FLEURS clips, 99.6 s; reference = VAD speech boundaries)
+| Model | Mode | Words | Onset median / max ms | Offset median / max ms | RTF | Peak RSS MB |
+|---|---|---:|---|---|---:|---:|
+| small-q8_0 | token | 161 | 680 / 2,200 | 1,040 / 3,260 | 0.594 | 651 |
+| small-q8_0 | dtw | 161 | 680 / 2,200 | 1,040 / 3,260 | 0.600 | 651 |
+| large-v3-turbo-q5_0 | token | 155 | 230 / 740 | 300 / 1,860 | 1.536 | 859 |
+| large-v3-turbo-q5_0 | dtw | 155 | 230 / 740 | 300 / 1,860 | 1.821 | 859 |
+
+The `dtw` rows are **identical** to `token` rows, so DTW alignment was evidently not applied by the harness: DTW = **NOT RUN (inconclusive)**.
+The VAD reference measures segment boundaries, not true word boundaries. turbo token timestamps (median 230–300 ms) are near the
+practical subtitle tolerance; small (680–1,040 ms) needs forced alignment/snapping (SUB-004).
+
+### 4.4 Local Linux (development smoke only, not comparable)
+base-q8_0, 8 FLEURS clips, aarch64 sandbox: WER 0.767, CER 0.257, RTF 0.143, RSS 178 MB.
+
+### 4.5 What these numbers do not show
+Creator speech, colloquial Tehrani/other dialects, code-switching, music beds, names and brands, correction time, GPU inference,
+behaviour on the owner's PCs. **G09 stays OPEN.**

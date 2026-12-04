@@ -113,6 +113,24 @@ static int make_fixtures(const char *ffmpeg, const char *dir) {
 #else
         int r = system(cmd);
 #endif
+        if (r != 0 && strstr(fixtures[i].name, "hevc")) {
+            /* HEVC encoder fallbacks (LGPL build has no x265): single-threaded kvazaar, then Media Foundation */
+            static const char *alts[] = {
+                "-f lavfi -i testsrc2=s=1080x1920:r=30:d=6 -f lavfi -i sine=f=550:r=48000:d=6 -c:v libkvazaar -kvazaar-params threads=0 -b:v 5M -c:a aac -shortest -tag:v hvc1",
+                "-f lavfi -i testsrc2=s=1080x1920:r=30:d=6 -f lavfi -i sine=f=550:r=48000:d=6 -c:v hevc_mf -b:v 5M -c:a aac -shortest -tag:v hvc1" };
+            for (int k = 0; r != 0 && k < 2; k++) {
+                printf("FIXTURE %s retry encoder %d\n", fixtures[i].name, k + 1);
+                fflush(stdout);
+                snprintf(cmd, sizeof cmd, "\"%s\" -hide_banner -loglevel warning -y %s \"%s\"", ffmpeg, alts[k], out);
+#ifdef _WIN32
+                snprintf(wrapped, sizeof wrapped, "\"%s\"", cmd);
+                r = system(wrapped);
+#else
+                r = system(cmd);
+#endif
+            }
+            if (r != 0) remove(out);
+        }
         printf("FIXTURE %s %s (%s)\n", fixtures[i].name, r == 0 ? "ok" : "FAILED", fixtures[i].desc);
         if (r == 0) ok++;
     }

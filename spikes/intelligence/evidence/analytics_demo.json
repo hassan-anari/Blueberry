@@ -1,0 +1,42 @@
+{
+ "recommendations": [
+  {
+   "recommendation": "Test more 'mistake_list' hook_type on reel content; it is associated with higher engagement_rate than 'story' in this account's recent posts.",
+   "evidence": [
+    "mistake_list: median=0.0811 (MAD 0.0026), n=4",
+    "question: median=0.0602 (MAD 0.0010), n=6",
+    "stat: median=0.0549 (MAD 0.0026), n=4",
+    "story: median=0.0481 (MAD 0.0035), n=6"
+   ],
+   "confidence": "low",
+   "sample_size": 20,
+   "caveats": [
+    "association, not causation: topic, timing and audience mix were not controlled",
+    "compared at day-7 snapshots, organic posts only",
+    "ranges do not overlap at ±1 MAD",
+    "recommend a planned comparison (experiment) before changing strategy"
+   ],
+   "proposed_changes": [
+    {
+     "op": "add",
+     "content_id": null,
+     "from_day": null,
+     "to_day": "2026-12-11",
+     "title": "[experiment] mistake_list reel",
+     "reason": "Test hypothesis: mistake_list > story on engagement_rate"
+    }
+   ]
+  }
+ ],
+ "excluded": [
+  "n-003: unavailable:engagement_components",
+  "n-005: paid distribution; not comparable with organic",
+  "n-009: too young (2.0d < 7d window)",
+  "n-011: objective leads != goal engagement",
+  "carousel/hook_type=mistake_list: n=1 < 4, insufficient sample",
+  "carousel/hook_type=question: n=1 < 4, insufficient sample",
+  "carousel/hook_type=stat: n=1 < 4, insufficient sample",
+  "carousel/hook_type=story: n=1 < 4, insufficient sample"
+ ],
+ "note": "synthetic fixture; effect embedded by construction"
+}

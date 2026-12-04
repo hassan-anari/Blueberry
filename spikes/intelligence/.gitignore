@@ -1,0 +1,5 @@
+__pycache__/
+*.pyc
+evidence/junit.xml
+evidence/cost_model.txt
+.pytest_cache/

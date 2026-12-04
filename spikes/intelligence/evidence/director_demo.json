@@ -1,0 +1,104 @@
+{
+ "content_id": "c-001",
+ "location_id": "loc-corner",
+ "scenes": [
+  {
+   "scene_id": "S1",
+   "purpose": "hook",
+   "dialogue": "اگر قهوه فرانسه‌ات تلخ می‌شود، احتمالاً یکی از این سه اشتباه را انجام می‌دهی.",
+   "start_s": 0.0,
+   "duration_s": 6.5,
+   "location_id": "loc-corner",
+   "shots": [
+    {
+     "shot_id": "S1A",
+     "framing": "close",
+     "angle": "eye level, lens at eye height",
+     "movement": "static",
+     "camera": "iPhone 13",
+     "audio": "میکروفون یقه‌ای بی‌سیم on talent; record 10 s room tone and check noise on site (cannot be judged from images)",
+     "lighting": "Key from visible window (پنجره و کرکره در سمت راست و وسط تصویر دیده می‌شود); face the window at ~45°; fill with پنل LED کوچک at low power",
+     "is_broll": false
+    }
+   ]
+  },
+  {
+   "scene_id": "S2",
+   "purpose": "body",
+   "dialogue": "اول، قهوه را خیلی ریز آسیاب می‌کنی؛ برای فرانسه درشت بهتر است. دوم، آب جوش را مستقیم رویش می‌ریزی؛ سی ثانیه صبر کن. سوم، بیشتر از چهار دقیقه دم می‌گذاری.",
+   "start_s": 6.5,
+   "duration_s": 13.8,
+   "location_id": "loc-corner",
+   "shots": [
+    {
+     "shot_id": "S2A",
+     "framing": "medium",
+     "angle": "eye level, lens at eye height",
+     "movement": "static",
+     "camera": "iPhone 13",
+     "audio": "میکروفون یقه‌ای بی‌سیم on talent; record 10 s room tone and check noise on site (cannot be judged from images)",
+     "lighting": "Key from visible window (پنجره و کرکره در سمت راست و وسط تصویر دیده می‌شود); face the window at ~45°; fill with پنل LED کوچک at low power",
+     "is_broll": false
+    },
+    {
+     "shot_id": "S2B",
+     "framing": "insert",
+     "angle": "45° top-down on hands/product",
+     "movement": "static",
+     "camera": "iPhone 13",
+     "audio": "room tone only (VO over B-roll)",
+     "lighting": "Key from visible window (پنجره و کرکره در سمت راست و وسط تصویر دیده می‌شود); face the window at ~45°; fill with پنل LED کوچک at low power",
+     "is_broll": true
+    }
+   ]
+  },
+  {
+   "scene_id": "S3",
+   "purpose": "cta",
+   "dialogue": "برای رزرو کارگاه کلمه «کارگاه» را کامنت کنید.",
+   "start_s": 20.3,
+   "duration_s": 3.7,
+   "location_id": "loc-corner",
+   "shots": [
+    {
+     "shot_id": "S3A",
+     "framing": "close",
+     "angle": "eye level, lens at eye height",
+     "movement": "static",
+     "camera": "iPhone 13",
+     "audio": "میکروفون یقه‌ای بی‌سیم on talent; record 10 s room tone and check noise on site (cannot be judged from images)",
+     "lighting": "Key from visible window (پنجره و کرکره در سمت راست و وسط تصویر دیده می‌شود); face the window at ~45°; fill with پنل LED کوچک at low power",
+     "is_broll": false
+    }
+   ]
+  }
+ ],
+ "checklist": [
+  "Charge/clear storage: iPhone 13",
+  "Clean lens",
+  "Airplane mode on filming phone",
+  "Test میکروفون یقه‌ای بی‌سیم levels",
+  "Set up سه‌پایه رومیزی",
+  "Ask/confirm: آیا فیلمبرداری در این فضا مجاز است و در چه ساعتی خلوت است؟",
+  "Ask/confirm: پریز برق نزدیک پیشخوان هست؟",
+  "Scene S1 captured",
+  "Scene S2 captured",
+  "Scene S3 captured"
+ ],
+ "batch_opportunities": [
+  "Group all 'close' A-roll shots at loc-corner without moving lights",
+  "Shoot all inserts/B-roll for this and other scripts at the same table setup in one block",
+  "Location shows a second usable background; film a second video's A-roll after relighting"
+ ],
+ "assumptions": [
+  "speaking pace 130.0 wpm (estimate; calibrate with a test read)",
+  "primary camera: iPhone 13"
+ ],
+ "uncertainties": [
+  "window light intensity and color change by hour; verify at shoot time",
+  "room_dimensions: unknown (از روی یک عکس نمی‌توان ابعاد را اندازه گرفت)",
+  "ambient_noise: inferred (پنجره رو به خیابان است؛ سطح صدا از تصویر قابل تعیین نیست)",
+  "light_intensity_lux: unknown (شدت نور با ساعت روز تغییر می‌کند)"
+ ],
+ "total_seconds": 24.0
+}

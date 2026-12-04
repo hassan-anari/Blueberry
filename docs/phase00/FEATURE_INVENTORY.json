@@ -1,0 +1,4797 @@
+{
+  "project": "Blueberry",
+  "revision": "0.1.0",
+  "date": "2026-12-04",
+  "status": "draft",
+  "features": [
+    {
+      "id": "BB-CORE-001",
+      "module": "CORE",
+      "title": "Windows x64 desktop shell",
+      "origin": [
+        "U"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 2,
+      "dependencies": [],
+      "acceptance": "Install and launch on clean supported Windows; no browser runtime required.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-CORE-002",
+      "module": "CORE",
+      "title": "C99/CUI application boundary",
+      "origin": [
+        "U"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 2,
+      "dependencies": [],
+      "acceptance": "Build pinned CUI and C core with reproducible CI; isolate third-party C++ behind C ABI.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-CORE-003",
+      "module": "CORE",
+      "title": "Bilingual interface",
+      "origin": [
+        "U"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 2,
+      "dependencies": [],
+      "acceptance": "Switch FA/EN and RTL/LTR without losing active project state; persisted on restart.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-CORE-004",
+      "module": "CORE",
+      "title": "Persian text input and editing",
+      "origin": [
+        "U"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 2,
+      "dependencies": [],
+      "acceptance": "Verify mixed-script multiline selection, cursor, clipboard, undo, half-space, IME and rendering on Windows.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-CORE-005",
+      "module": "CORE",
+      "title": "Design system and navigation",
+      "origin": [
+        "B"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 2,
+      "dependencies": [],
+      "acceptance": "Shared tokens, component states, dark/light themes and keyboard paths across modules.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-CORE-006",
+      "module": "CORE",
+      "title": "Workspace identity and switching",
+      "origin": [
+        "B"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 2,
+      "dependencies": [],
+      "acceptance": "Switch brands without cross-brand state or data leakage.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-CORE-007",
+      "module": "CORE",
+      "title": "Local project database",
+      "origin": [
+        "B"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 2,
+      "dependencies": [],
+      "acceptance": "Transactions, migrations and integrity checks preserve records after forced termination.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-CORE-008",
+      "module": "CORE",
+      "title": "Offline workflow",
+      "origin": [
+        "U"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 2,
+      "dependencies": [],
+      "acceptance": "Create and edit local projects while disconnected; clearly mark online-only operations.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-CORE-009",
+      "module": "CORE",
+      "title": "Sync and conflicts",
+      "origin": [
+        "B"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 2,
+      "dependencies": [],
+      "acceptance": "Outbox replays after reconnect; concurrent edits surface conflicts without silent overwrite.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-CORE-010",
+      "module": "CORE",
+      "title": "Crash recovery and autosave",
+      "origin": [
+        "B"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 2,
+      "dependencies": [],
+      "acceptance": "Recover last committed edits after forced process exit; corrupt file never replaces valid state.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-CORE-011",
+      "module": "CORE",
+      "title": "Notifications and job center",
+      "origin": [
+        "B"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 2,
+      "dependencies": [],
+      "acceptance": "Show progress, completion, cancellation and actionable errors per job.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-CORE-012",
+      "module": "CORE",
+      "title": "Global search",
+      "origin": [
+        "B"
+      ],
+      "version": "V1",
+      "priority": "P1",
+      "gate": "none",
+      "phase": 2,
+      "dependencies": [],
+      "acceptance": "Search authorized local content, scripts, assets and tags by Persian/English query.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-CORE-013",
+      "module": "CORE",
+      "title": "Accessibility and scaling",
+      "origin": [
+        "B"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 2,
+      "dependencies": [],
+      "acceptance": "Test keyboard navigation, focus, contrast and 100–200% DPI; document screen-reader gaps and release decision.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-CORE-014",
+      "module": "CORE",
+      "title": "Diagnostics and privacy controls",
+      "origin": [
+        "B"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 2,
+      "dependencies": [],
+      "acceptance": "Opt-in diagnostics redact secrets and content; export and delete local data.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-CORE-015",
+      "module": "CORE",
+      "title": "Safe update mechanism",
+      "origin": [
+        "B"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 2,
+      "dependencies": [],
+      "acceptance": "Reject tampered release; failed update keeps prior executable/data usable.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-CORE-016",
+      "module": "CORE",
+      "title": "Platform capability registry",
+      "origin": [
+        "U"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 2,
+      "dependencies": [],
+      "acceptance": "Instagram enabled only when configured; editor, YouTube and TikTok routes disabled without callable operations.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-ACC-001",
+      "module": "ACC",
+      "title": "Register and authenticate",
+      "origin": [
+        "B"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 2,
+      "dependencies": [
+        "CORE"
+      ],
+      "acceptance": "Verify account, expire sessions and revoke access; offline local editing follows documented entitlement policy.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-ACC-002",
+      "module": "ACC",
+      "title": "Password recovery and session management",
+      "origin": [
+        "B"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 2,
+      "dependencies": [
+        "CORE"
+      ],
+      "acceptance": "Expired or reused recovery tokens fail; user can revoke devices.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-ACC-003",
+      "module": "ACC",
+      "title": "Multiple brand workspaces",
+      "origin": [
+        "N1",
+        "B"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 2,
+      "dependencies": [
+        "CORE"
+      ],
+      "acceptance": "Owner can create brands with isolated settings, accounts and assets.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-ACC-004",
+      "module": "ACC",
+      "title": "Team invitations and roles",
+      "origin": [
+        "N1"
+      ],
+      "version": "V1",
+      "priority": "P1",
+      "gate": "none",
+      "phase": 2,
+      "dependencies": [
+        "CORE"
+      ],
+      "acceptance": "Invite and revoke members; server denies unauthorized cross-role operations.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-ACC-005",
+      "module": "ACC",
+      "title": "Role-scoped publishing approval",
+      "origin": [
+        "N1",
+        "B"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 2,
+      "dependencies": [
+        "CORE"
+      ],
+      "acceptance": "Contributor cannot publish when approval is required; reviewer action is audited.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-ACC-006",
+      "module": "ACC",
+      "title": "Assignments and accountability",
+      "origin": [
+        "N1",
+        "B"
+      ],
+      "version": "V1",
+      "priority": "P1",
+      "gate": "none",
+      "phase": 2,
+      "dependencies": [
+        "CORE"
+      ],
+      "acceptance": "Assign task or conversation; show current owner and history.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-ACC-007",
+      "module": "ACC",
+      "title": "Plan entitlements and quotas",
+      "origin": [
+        "B"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 2,
+      "dependencies": [
+        "CORE"
+      ],
+      "acceptance": "Server enforces AI credits, seats and connected account limits without blocking export of owned data.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-ACC-008",
+      "module": "ACC",
+      "title": "Subscription purchase and renewals",
+      "origin": [
+        "C1",
+        "B"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "payment/provider eligibility",
+      "phase": 2,
+      "dependencies": [
+        "CORE"
+      ],
+      "acceptance": "Sandbox and live approved gateway callbacks reconcile once; refunds and failures are visible.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-ACC-009",
+      "module": "ACC",
+      "title": "Billing and usage history",
+      "origin": [
+        "B"
+      ],
+      "version": "V1",
+      "priority": "P1",
+      "gate": "none",
+      "phase": 2,
+      "dependencies": [
+        "CORE"
+      ],
+      "acceptance": "Show itemized usage and subscription state; retry does not charge twice.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-ACC-010",
+      "module": "ACC",
+      "title": "Public website and downloads",
+      "origin": [
+        "U",
+        "B"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 2,
+      "dependencies": [
+        "CORE"
+      ],
+      "acceptance": "Provide product, onboarding, signed installer download, support and privacy pages.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-ACC-011",
+      "module": "ACC",
+      "title": "Account deletion and retention",
+      "origin": [
+        "B"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 2,
+      "dependencies": [
+        "CORE"
+      ],
+      "acceptance": "Revoke tokens and remove user data according to published retention and legal obligations.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-ACC-012",
+      "module": "ACC",
+      "title": "Admin console and support",
+      "origin": [
+        "B"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 2,
+      "dependencies": [
+        "CORE"
+      ],
+      "acceptance": "Restricted administrators can investigate service state with redacted logs; actions audited.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-BRAND-001",
+      "module": "BRAND",
+      "title": "Guided brand onboarding",
+      "origin": [
+        "U",
+        "J1"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 3,
+      "dependencies": [
+        "CORE",
+        "ACC"
+      ],
+      "acceptance": "Capture business, field, offering, expertise and profile language; user confirms editable summary.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-BRAND-002",
+      "module": "BRAND",
+      "title": "Website-assisted profile",
+      "origin": [
+        "J1"
+      ],
+      "version": "V1",
+      "priority": "P1",
+      "gate": "none",
+      "phase": 3,
+      "dependencies": [
+        "CORE",
+        "ACC"
+      ],
+      "acceptance": "Extract accessible website facts with source URL; user approves before memory update.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-BRAND-003",
+      "module": "BRAND",
+      "title": "Audience and customer personas",
+      "origin": [
+        "U",
+        "J1"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 3,
+      "dependencies": [
+        "CORE",
+        "ACC"
+      ],
+      "acceptance": "Store segment, needs, geography, objections and preferred channels separately.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-BRAND-004",
+      "module": "BRAND",
+      "title": "Business goals and KPIs",
+      "origin": [
+        "U"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 3,
+      "dependencies": [
+        "CORE",
+        "ACC"
+      ],
+      "acceptance": "Set ranked goals and measurable conversion proxies with target dates.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-BRAND-005",
+      "module": "BRAND",
+      "title": "Voice and tone profile",
+      "origin": [
+        "J1"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 3,
+      "dependencies": [
+        "CORE",
+        "ACC"
+      ],
+      "acceptance": "Save style samples, tone constraints and prohibited claims; generated script uses selected profile.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-BRAND-006",
+      "module": "BRAND",
+      "title": "Transcript-derived persona",
+      "origin": [
+        "J1"
+      ],
+      "version": "V1",
+      "priority": "P1",
+      "gate": "none",
+      "phase": 4,
+      "dependencies": [
+        "CORE",
+        "ACC"
+      ],
+      "acceptance": "With consent, derive proposed style patterns from prior transcripts and permit correction/deletion.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-BRAND-007",
+      "module": "BRAND",
+      "title": "Brand visual kit",
+      "origin": [
+        "J2",
+        "U"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 3,
+      "dependencies": [
+        "CORE",
+        "ACC"
+      ],
+      "acceptance": "Store authorized fonts, colors, logos and subtitle presets with per-brand defaults.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-BRAND-008",
+      "module": "BRAND",
+      "title": "Content pillars",
+      "origin": [
+        "J1"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 3,
+      "dependencies": [
+        "CORE",
+        "ACC"
+      ],
+      "acceptance": "Define pillars, audience intent and desired frequency; monthly plan respects allocation.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-BRAND-009",
+      "module": "BRAND",
+      "title": "Products and services",
+      "origin": [
+        "U",
+        "N2"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 3,
+      "dependencies": [
+        "CORE",
+        "ACC"
+      ],
+      "acceptance": "Maintain fact sheet, pricing validity and approved CTAs; agent flags unknown facts.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-BRAND-010",
+      "module": "BRAND",
+      "title": "Equipment and crew",
+      "origin": [
+        "U"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 3,
+      "dependencies": [
+        "CORE",
+        "ACC"
+      ],
+      "acceptance": "Store cameras, microphones, lighting, operators and capabilities; shot plan respects availability.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-BRAND-011",
+      "module": "BRAND",
+      "title": "Budget and schedule constraints",
+      "origin": [
+        "U"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 3,
+      "dependencies": [
+        "CORE",
+        "ACC"
+      ],
+      "acceptance": "Record budget, blocked dates, filming time and travel limits; planner avoids conflicts.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-BRAND-012",
+      "module": "BRAND",
+      "title": "Memory review and versioning",
+      "origin": [
+        "B"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 3,
+      "dependencies": [
+        "CORE",
+        "ACC"
+      ],
+      "acceptance": "User can inspect, correct, disable and delete remembered facts; history distinguishes source and inference.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-DISC-001",
+      "module": "DISC",
+      "title": "Niche/topic search",
+      "origin": [
+        "J3"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 4,
+      "dependencies": [
+        "CORE",
+        "BRAND",
+        "ACC"
+      ],
+      "acceptance": "Search user-entered topics in authorized datasets; results display source and collection date.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-DISC-002",
+      "module": "DISC",
+      "title": "Instagram viral-video search at scale",
+      "origin": [
+        "J3"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "discovery-data-access",
+      "phase": 4,
+      "dependencies": [
+        "CORE",
+        "BRAND",
+        "ACC"
+      ],
+      "acceptance": "Prove authorized commercial data source supports relevant public Reels search with legal retention and coverage; otherwise disabled.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-DISC-003",
+      "module": "DISC",
+      "title": "Competitor watchlist",
+      "origin": [
+        "U",
+        "J3"
+      ],
+      "version": "V1",
+      "priority": "P1",
+      "gate": "discovery-data-access",
+      "phase": 4,
+      "dependencies": [
+        "CORE",
+        "BRAND",
+        "ACC"
+      ],
+      "acceptance": "Retrieve only permitted account/media metrics; unsupported account types show limitations.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-DISC-004",
+      "module": "DISC",
+      "title": "Hashtag/topic discovery",
+      "origin": [
+        "J3",
+        "B"
+      ],
+      "version": "V1",
+      "priority": "P1",
+      "gate": "discovery-data-access",
+      "phase": 4,
+      "dependencies": [
+        "CORE",
+        "BRAND",
+        "ACC"
+      ],
+      "acceptance": "Return authorized results with data age and source; no synthetic engagement values.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-DISC-005",
+      "module": "DISC",
+      "title": "Search filters",
+      "origin": [
+        "J3"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 4,
+      "dependencies": [
+        "CORE",
+        "BRAND",
+        "ACC"
+      ],
+      "acceptance": "Filter available results by topic, language, date and metric; unavailable filter is disabled.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-DISC-006",
+      "module": "DISC",
+      "title": "Outlier scoring",
+      "origin": [
+        "J3"
+      ],
+      "version": "V1",
+      "priority": "P1",
+      "gate": "none",
+      "phase": 4,
+      "dependencies": [
+        "CORE",
+        "BRAND",
+        "ACC"
+      ],
+      "acceptance": "Compute documented relative metric only with adequate baseline; show sample count and missing values.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-DISC-007",
+      "module": "DISC",
+      "title": "Sort by observed metrics",
+      "origin": [
+        "J3"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 4,
+      "dependencies": [
+        "CORE",
+        "BRAND",
+        "ACC"
+      ],
+      "acceptance": "Sort only known view/engagement values; unknowns remain unknown.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-DISC-008",
+      "module": "DISC",
+      "title": "Inspiration library",
+      "origin": [
+        "J3"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 4,
+      "dependencies": [
+        "CORE",
+        "BRAND",
+        "ACC"
+      ],
+      "acceptance": "Save reference URL, author label, notes, permitted metrics and tags to workspace.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-DISC-009",
+      "module": "DISC",
+      "title": "Manual link/reference import",
+      "origin": [
+        "B"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 4,
+      "dependencies": [
+        "CORE",
+        "BRAND",
+        "ACC"
+      ],
+      "acceptance": "Import link and user-entered context without scraping protected data; usable offline after metadata save.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-DISC-010",
+      "module": "DISC",
+      "title": "Reference pattern analysis",
+      "origin": [
+        "J3"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 4,
+      "dependencies": [
+        "CORE",
+        "BRAND",
+        "ACC"
+      ],
+      "acceptance": "Extract hook, format, CTA and structure from authorized text/media; distinguish observations and hypotheses.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-DISC-011",
+      "module": "DISC",
+      "title": "Content format library",
+      "origin": [
+        "J4"
+      ],
+      "version": "V1",
+      "priority": "P1",
+      "gate": "none",
+      "phase": 4,
+      "dependencies": [
+        "CORE",
+        "BRAND",
+        "ACC"
+      ],
+      "acceptance": "Provide original reusable educational, comparison, FAQ and storytelling structures.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-DISC-012",
+      "module": "DISC",
+      "title": "Web research with citations",
+      "origin": [
+        "J1",
+        "B"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 4,
+      "dependencies": [
+        "CORE",
+        "BRAND",
+        "ACC"
+      ],
+      "acceptance": "Every external factual claim links to source and date or is marked unverified.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-DISC-013",
+      "module": "DISC",
+      "title": "Local market and occasion research",
+      "origin": [
+        "U",
+        "B"
+      ],
+      "version": "V1",
+      "priority": "P1",
+      "gate": "none",
+      "phase": 4,
+      "dependencies": [
+        "CORE",
+        "BRAND",
+        "ACC"
+      ],
+      "acceptance": "Use Persian search sources and curated calendar events; no invented trend ranking.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-DISC-014",
+      "module": "DISC",
+      "title": "Repurpose articles and own content",
+      "origin": [
+        "J5"
+      ],
+      "version": "V1",
+      "priority": "P1",
+      "gate": "none",
+      "phase": 4,
+      "dependencies": [
+        "CORE",
+        "BRAND",
+        "ACC"
+      ],
+      "acceptance": "Create fresh briefs from authorized source URL/text and preserve provenance.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-DISC-015",
+      "module": "DISC",
+      "title": "Research-to-brief handoff",
+      "origin": [
+        "J1",
+        "J3"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 4,
+      "dependencies": [
+        "CORE",
+        "BRAND",
+        "ACC"
+      ],
+      "acceptance": "Save selected reference to new content brief; no duplicate project on retry.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-DISC-016",
+      "module": "DISC",
+      "title": "Discovery data quality controls",
+      "origin": [
+        "B"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 4,
+      "dependencies": [
+        "CORE",
+        "BRAND",
+        "ACC"
+      ],
+      "acceptance": "Track coverage, freshness, license, confidence, missingness and provider outages.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-PLAN-001",
+      "module": "PLAN",
+      "title": "30-day action plan",
+      "origin": [
+        "U",
+        "J1"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 4,
+      "dependencies": [
+        "CORE",
+        "BRAND",
+        "AGT",
+        "DISC",
+        "AGT",
+        "DISC"
+      ],
+      "acceptance": "Generate N dated content proposals honoring goals, resources and publishing days; show conflicts before commit.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-PLAN-002",
+      "module": "PLAN",
+      "title": "Editable planning horizon",
+      "origin": [
+        "B"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 3,
+      "dependencies": [
+        "CORE",
+        "BRAND",
+        "AGT",
+        "DISC",
+        "AGT",
+        "DISC"
+      ],
+      "acceptance": "Plan week/month/custom period; existing approved content remains unchanged unless selected.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-PLAN-003",
+      "module": "PLAN",
+      "title": "Content brief structure",
+      "origin": [
+        "J2",
+        "U"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 3,
+      "dependencies": [
+        "CORE",
+        "BRAND",
+        "AGT",
+        "DISC",
+        "AGT",
+        "DISC"
+      ],
+      "acceptance": "Save topic, goal, audience, reference, hook, format, CTA and target length under unique ID.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-PLAN-004",
+      "module": "PLAN",
+      "title": "Goal and pillar balancing",
+      "origin": [
+        "U",
+        "J1"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 4,
+      "dependencies": [
+        "CORE",
+        "BRAND",
+        "AGT",
+        "DISC",
+        "AGT",
+        "DISC"
+      ],
+      "acceptance": "Display planned mix; flag deviations from agreed content strategy.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-PLAN-005",
+      "module": "PLAN",
+      "title": "Publishing cadence",
+      "origin": [
+        "J1"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 3,
+      "dependencies": [
+        "CORE",
+        "BRAND",
+        "AGT",
+        "DISC",
+        "AGT",
+        "DISC"
+      ],
+      "acceptance": "Respect holidays, blocked days, frequency and timezone; permit explicit override.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-PLAN-006",
+      "module": "PLAN",
+      "title": "Calendar views",
+      "origin": [
+        "J5",
+        "N1"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 3,
+      "dependencies": [
+        "CORE",
+        "BRAND",
+        "AGT",
+        "DISC",
+        "AGT",
+        "DISC"
+      ],
+      "acceptance": "Month/week/list views use same underlying project records and reflect drag changes.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-PLAN-007",
+      "module": "PLAN",
+      "title": "Solar Hijri and Gregorian calendar",
+      "origin": [
+        "N1",
+        "U"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 3,
+      "dependencies": [
+        "CORE",
+        "BRAND",
+        "AGT",
+        "DISC",
+        "AGT",
+        "DISC"
+      ],
+      "acceptance": "Convert date round trips including leap years; persist UTC instant plus IANA zone.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-PLAN-008",
+      "module": "PLAN",
+      "title": "Official and custom occasions",
+      "origin": [
+        "N1",
+        "N4"
+      ],
+      "version": "V1",
+      "priority": "P1",
+      "gate": "none",
+      "phase": 3,
+      "dependencies": [
+        "CORE",
+        "BRAND",
+        "AGT",
+        "DISC",
+        "AGT",
+        "DISC"
+      ],
+      "acceptance": "Show sourced occasion metadata; allow custom date and hide irrelevant events.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-PLAN-009",
+      "module": "PLAN",
+      "title": "Production vs publication dates",
+      "origin": [
+        "U"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 3,
+      "dependencies": [
+        "CORE",
+        "BRAND",
+        "AGT",
+        "DISC",
+        "AGT",
+        "DISC"
+      ],
+      "acceptance": "Track separate filming, edit, approval and publication dates; date moves warn about dependencies.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-PLAN-010",
+      "module": "PLAN",
+      "title": "Content series and dependencies",
+      "origin": [
+        "U",
+        "B"
+      ],
+      "version": "V1",
+      "priority": "P1",
+      "gate": "none",
+      "phase": 3,
+      "dependencies": [
+        "CORE",
+        "BRAND",
+        "AGT",
+        "DISC",
+        "AGT",
+        "DISC"
+      ],
+      "acceptance": "Link follow-up content; changing upstream project marks dependent drafts for review.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-PLAN-011",
+      "module": "PLAN",
+      "title": "Batch filming planner",
+      "origin": [
+        "U",
+        "B"
+      ],
+      "version": "V1",
+      "priority": "P1",
+      "gate": "none",
+      "phase": 3,
+      "dependencies": [
+        "CORE",
+        "BRAND",
+        "AGT",
+        "DISC",
+        "AGT",
+        "DISC"
+      ],
+      "acceptance": "Group by location, equipment and crew; conflicts and estimated sessions visible.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-PLAN-012",
+      "module": "PLAN",
+      "title": "Plan version and approval",
+      "origin": [
+        "U",
+        "B"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 3,
+      "dependencies": [
+        "CORE",
+        "BRAND",
+        "AGT",
+        "DISC",
+        "AGT",
+        "DISC"
+      ],
+      "acceptance": "Show diff, accept/reject selected proposals and preserve prior plan.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-PLAN-013",
+      "module": "PLAN",
+      "title": "Reusable plan templates",
+      "origin": [
+        "B"
+      ],
+      "version": "V1",
+      "priority": "P1",
+      "gate": "none",
+      "phase": 3,
+      "dependencies": [
+        "CORE",
+        "BRAND",
+        "AGT",
+        "DISC",
+        "AGT",
+        "DISC"
+      ],
+      "acceptance": "Instantiate new drafts without changing template or duplicating existing IDs.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-WORK-001",
+      "module": "WORK",
+      "title": "Unified content ID and project detail",
+      "origin": [
+        "U"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 3,
+      "dependencies": [
+        "CORE",
+        "ACC"
+      ],
+      "acceptance": "One stable ID connects research, script, media, subtitles, publishing and metrics.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-WORK-002",
+      "module": "WORK",
+      "title": "Kanban board",
+      "origin": [
+        "U"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 3,
+      "dependencies": [
+        "CORE",
+        "ACC"
+      ],
+      "acceptance": "Drag validated content transitions; invalid or blocked steps explain missing prerequisites.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-WORK-003",
+      "module": "WORK",
+      "title": "Configurable workflow stages",
+      "origin": [
+        "U",
+        "B"
+      ],
+      "version": "V1",
+      "priority": "P1",
+      "gate": "none",
+      "phase": 3,
+      "dependencies": [
+        "CORE",
+        "ACC"
+      ],
+      "acceptance": "Allow stage labels and optional steps without bypassing publish approval or losing history.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-WORK-004",
+      "module": "WORK",
+      "title": "External editing path",
+      "origin": [
+        "U"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 3,
+      "dependencies": [
+        "CORE",
+        "ACC"
+      ],
+      "acceptance": "Register externally edited file and revision; editor placeholder cannot render or mutate media.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-WORK-005",
+      "module": "WORK",
+      "title": "Status and activity history",
+      "origin": [
+        "U"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 3,
+      "dependencies": [
+        "CORE",
+        "ACC"
+      ],
+      "acceptance": "Show who changed state, when and why; audit events append-only.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-WORK-006",
+      "module": "WORK",
+      "title": "Checklists and task dependencies",
+      "origin": [
+        "U",
+        "B"
+      ],
+      "version": "V1",
+      "priority": "P1",
+      "gate": "none",
+      "phase": 3,
+      "dependencies": [
+        "CORE",
+        "ACC"
+      ],
+      "acceptance": "Track required shot/approval tasks; incomplete items prevent gated transition.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-WORK-007",
+      "module": "WORK",
+      "title": "Draft revisions and comparison",
+      "origin": [
+        "B"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 3,
+      "dependencies": [
+        "CORE",
+        "ACC"
+      ],
+      "acceptance": "Compare and restore previous script/brief/subtitle revisions without overwriting original assets.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-WORK-008",
+      "module": "WORK",
+      "title": "Asset import",
+      "origin": [
+        "U"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 3,
+      "dependencies": [
+        "CORE",
+        "ACC"
+      ],
+      "acceptance": "Import local video/audio/image; capture codec, orientation, duration and path; originals remain unchanged.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-WORK-009",
+      "module": "WORK",
+      "title": "Media relink and missing files",
+      "origin": [
+        "B"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 3,
+      "dependencies": [
+        "CORE",
+        "ACC"
+      ],
+      "acceptance": "Detect moved files and validate relink against media identity; no silent substitution.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-WORK-010",
+      "module": "WORK",
+      "title": "Asset tagging and search",
+      "origin": [
+        "B"
+      ],
+      "version": "V1",
+      "priority": "P1",
+      "gate": "none",
+      "phase": 3,
+      "dependencies": [
+        "CORE",
+        "ACC"
+      ],
+      "acceptance": "Filter by content ID, location, date and type; show reference usage before removal.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-WORK-011",
+      "module": "WORK",
+      "title": "Local cache and storage controls",
+      "origin": [
+        "B"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 3,
+      "dependencies": [
+        "CORE",
+        "ACC"
+      ],
+      "acceptance": "Clear generated caches without deleting source assets; disk space checked before render.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-WORK-012",
+      "module": "WORK",
+      "title": "Content archive and recovery",
+      "origin": [
+        "B"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 3,
+      "dependencies": [
+        "CORE",
+        "ACC"
+      ],
+      "acceptance": "Archive/restore with associations intact; destructive deletion requires confirmation.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-WORK-013",
+      "module": "WORK",
+      "title": "Dashboard and alerts",
+      "origin": [
+        "B"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 3,
+      "dependencies": [
+        "CORE",
+        "ACC"
+      ],
+      "acceptance": "Show counts by stage, upcoming deadlines, blocked tasks and sync status from actual records.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-WORK-014",
+      "module": "WORK",
+      "title": "Project export and backup",
+      "origin": [
+        "B"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 3,
+      "dependencies": [
+        "CORE",
+        "ACC"
+      ],
+      "acceptance": "Export portable manifest and selected owned assets; restore into isolated test workspace.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-AGT-001",
+      "module": "AGT",
+      "title": "Provider-independent AI gateway",
+      "origin": [
+        "U",
+        "B"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "AI provider eligibility",
+      "phase": 4,
+      "dependencies": [
+        "CORE",
+        "ACC",
+        "BRAND",
+        "WORK"
+      ],
+      "acceptance": "At least one legally available provider passes text/image structured output and cost/error tests.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-AGT-002",
+      "module": "AGT",
+      "title": "Context-aware chat",
+      "origin": [
+        "U",
+        "J1"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 4,
+      "dependencies": [
+        "CORE",
+        "ACC",
+        "BRAND",
+        "WORK"
+      ],
+      "acceptance": "Agent sees active project and allowed brand data only; user can change context explicitly.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-AGT-003",
+      "module": "AGT",
+      "title": "Structured tool calling",
+      "origin": [
+        "U",
+        "J6"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 4,
+      "dependencies": [
+        "CORE",
+        "ACC",
+        "BRAND",
+        "WORK"
+      ],
+      "acceptance": "Validate typed inputs and authorization before executing; malformed tool call causes no mutation.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-AGT-004",
+      "module": "AGT",
+      "title": "Model routing and budget",
+      "origin": [
+        "B"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 4,
+      "dependencies": [
+        "CORE",
+        "ACC",
+        "BRAND",
+        "WORK"
+      ],
+      "acceptance": "Route by capability and per-workspace quota; report usage and degrade gracefully.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-AGT-005",
+      "module": "AGT",
+      "title": "Agent task plan and progress",
+      "origin": [
+        "U",
+        "B"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 4,
+      "dependencies": [
+        "CORE",
+        "ACC",
+        "BRAND",
+        "WORK"
+      ],
+      "acceptance": "Show task steps and execution outcomes; cancellation prevents uncommitted actions.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-AGT-006",
+      "module": "AGT",
+      "title": "Multimodal analysis",
+      "origin": [
+        "U"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 4,
+      "dependencies": [
+        "CORE",
+        "ACC",
+        "BRAND",
+        "WORK"
+      ],
+      "acceptance": "Accept authorized images/audio summaries; show evidence and uncertainty; no automatic raw video upload.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-AGT-007",
+      "module": "AGT",
+      "title": "Long-term memory retrieval",
+      "origin": [
+        "U",
+        "J1"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 4,
+      "dependencies": [
+        "CORE",
+        "ACC",
+        "BRAND",
+        "WORK"
+      ],
+      "acceptance": "Retrieve relevant approved facts; deleted or other-brand facts never returned.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-AGT-008",
+      "module": "AGT",
+      "title": "Tool permissions and approval",
+      "origin": [
+        "U",
+        "B"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 4,
+      "dependencies": [
+        "CORE",
+        "ACC",
+        "BRAND",
+        "WORK"
+      ],
+      "acceptance": "External send/publish, major schedule change and destructive operations require configured approval.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-AGT-009",
+      "module": "AGT",
+      "title": "Proposal diff and undo",
+      "origin": [
+        "U",
+        "B"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 4,
+      "dependencies": [
+        "CORE",
+        "ACC",
+        "BRAND",
+        "WORK"
+      ],
+      "acceptance": "Apply approved revision atomically; revert internal changes; external sends cannot claim undo.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-AGT-010",
+      "module": "AGT",
+      "title": "Scheduled analytics review",
+      "origin": [
+        "U"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 4,
+      "dependencies": [
+        "CORE",
+        "ACC",
+        "BRAND",
+        "WORK"
+      ],
+      "acceptance": "Generate periodic review from available metrics; notify without unsupervised cancellation of content.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-AGT-011",
+      "module": "AGT",
+      "title": "Prompt-injection defenses",
+      "origin": [
+        "B"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 4,
+      "dependencies": [
+        "CORE",
+        "ACC",
+        "BRAND",
+        "WORK"
+      ],
+      "acceptance": "Treat web pages, messages and transcripts as untrusted; attempts to expose secrets or invoke tools fail.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-AGT-012",
+      "module": "AGT",
+      "title": "Source-grounded recommendations",
+      "origin": [
+        "U",
+        "B"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 4,
+      "dependencies": [
+        "CORE",
+        "ACC",
+        "BRAND",
+        "WORK"
+      ],
+      "acceptance": "Show sources, assumptions and confidence; unsupported data marked unavailable.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-AGT-013",
+      "module": "AGT",
+      "title": "Conversation history",
+      "origin": [
+        "B"
+      ],
+      "version": "V1",
+      "priority": "P1",
+      "gate": "none",
+      "phase": 4,
+      "dependencies": [
+        "CORE",
+        "ACC",
+        "BRAND",
+        "WORK"
+      ],
+      "acceptance": "Search, rename, export and delete own chats; retention visible.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-AGT-014",
+      "module": "AGT",
+      "title": "Service outage fallback",
+      "origin": [
+        "B"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 4,
+      "dependencies": [
+        "CORE",
+        "ACC",
+        "BRAND",
+        "WORK"
+      ],
+      "acceptance": "Local workspace remains usable; failed AI requests are retryable without duplicate charges or actions.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-AGT-015",
+      "module": "AGT",
+      "title": "Agent evaluation suite",
+      "origin": [
+        "B"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 4,
+      "dependencies": [
+        "CORE",
+        "ACC",
+        "BRAND",
+        "WORK"
+      ],
+      "acceptance": "Run fixtures for Persian, grounding, constraints, tool permission, isolation and regression.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-DIR-001",
+      "module": "DIR",
+      "title": "Personalized script generation",
+      "origin": [
+        "U",
+        "J1"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 5,
+      "dependencies": [
+        "BRAND",
+        "DISC",
+        "PLAN",
+        "WORK",
+        "AGT"
+      ],
+      "acceptance": "Produce original Persian/English hook, body and CTA respecting approved facts and duration.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-DIR-002",
+      "module": "DIR",
+      "title": "Script editor and variants",
+      "origin": [
+        "J1"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 5,
+      "dependencies": [
+        "BRAND",
+        "DISC",
+        "PLAN",
+        "WORK",
+        "AGT"
+      ],
+      "acceptance": "Edit, shorten, rewrite angle and compare versions; preserve selected approved script.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-DIR-003",
+      "module": "DIR",
+      "title": "Estimated speaking duration",
+      "origin": [
+        "U",
+        "B"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 5,
+      "dependencies": [
+        "BRAND",
+        "DISC",
+        "PLAN",
+        "WORK",
+        "AGT"
+      ],
+      "acceptance": "Estimate from word count and user pace; show as estimate and allow manual calibration.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-DIR-004",
+      "module": "DIR",
+      "title": "Scene decomposition",
+      "origin": [
+        "U"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 5,
+      "dependencies": [
+        "BRAND",
+        "DISC",
+        "PLAN",
+        "WORK",
+        "AGT"
+      ],
+      "acceptance": "Break script into timed scenes with dialogue and purpose; scene durations reconcile with target.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-DIR-005",
+      "module": "DIR",
+      "title": "Location library",
+      "origin": [
+        "U"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 5,
+      "dependencies": [
+        "BRAND",
+        "DISC",
+        "PLAN",
+        "WORK",
+        "AGT"
+      ],
+      "acceptance": "Store user-authorized images, descriptions and availability per location.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-DIR-006",
+      "module": "DIR",
+      "title": "Visual location assessment",
+      "origin": [
+        "U"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 5,
+      "dependencies": [
+        "BRAND",
+        "DISC",
+        "PLAN",
+        "WORK",
+        "AGT"
+      ],
+      "acceptance": "Identify visible features, uncertainties and missing measurements; no invented dimensions or lighting guarantees.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-DIR-007",
+      "module": "DIR",
+      "title": "Location selection",
+      "origin": [
+        "U"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 5,
+      "dependencies": [
+        "BRAND",
+        "DISC",
+        "PLAN",
+        "WORK",
+        "AGT"
+      ],
+      "acceptance": "Recommend feasible indoor/outdoor location from budget, resources and user-approved candidates.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-DIR-008",
+      "module": "DIR",
+      "title": "Shot list and camera directions",
+      "origin": [
+        "U"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 5,
+      "dependencies": [
+        "BRAND",
+        "DISC",
+        "PLAN",
+        "WORK",
+        "AGT"
+      ],
+      "acceptance": "For each scene output framing, angle, movement, props, audio and practical setup.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-DIR-009",
+      "module": "DIR",
+      "title": "Lighting and sound guidance",
+      "origin": [
+        "U"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 5,
+      "dependencies": [
+        "BRAND",
+        "DISC",
+        "PLAN",
+        "WORK",
+        "AGT"
+      ],
+      "acceptance": "Recommendations tied to visible conditions or stated equipment; request verification when uncertain.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-DIR-010",
+      "module": "DIR",
+      "title": "B-roll and insert shot plan",
+      "origin": [
+        "U",
+        "J7"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 5,
+      "dependencies": [
+        "BRAND",
+        "DISC",
+        "PLAN",
+        "WORK",
+        "AGT"
+      ],
+      "acceptance": "Suggest feasible extra shots, timestamps and purpose without automatic timeline editing in V1.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-DIR-011",
+      "module": "DIR",
+      "title": "Storyboard",
+      "origin": [
+        "U"
+      ],
+      "version": "V1",
+      "priority": "P1",
+      "gate": "none",
+      "phase": 5,
+      "dependencies": [
+        "BRAND",
+        "DISC",
+        "PLAN",
+        "WORK",
+        "AGT"
+      ],
+      "acceptance": "Scene cards show shot description and optional licensed/user-approved references; export shot sheet.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-DIR-012",
+      "module": "DIR",
+      "title": "Filming checklist",
+      "origin": [
+        "U"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 5,
+      "dependencies": [
+        "BRAND",
+        "DISC",
+        "PLAN",
+        "WORK",
+        "AGT"
+      ],
+      "acceptance": "Generate gear, location, permissions and scene completion checklist.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-DIR-013",
+      "module": "DIR",
+      "title": "Batch session and shot grouping",
+      "origin": [
+        "U"
+      ],
+      "version": "V1",
+      "priority": "P1",
+      "gate": "none",
+      "phase": 5,
+      "dependencies": [
+        "BRAND",
+        "DISC",
+        "PLAN",
+        "WORK",
+        "AGT"
+      ],
+      "acceptance": "Group shots by setup to reduce changes; retain project-scene mapping.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-DIR-014",
+      "module": "DIR",
+      "title": "Teleprompter desktop",
+      "origin": [
+        "J2",
+        "B"
+      ],
+      "version": "V1",
+      "priority": "P1",
+      "gate": "none",
+      "phase": 5,
+      "dependencies": [
+        "BRAND",
+        "DISC",
+        "PLAN",
+        "WORK",
+        "AGT"
+      ],
+      "acceptance": "Show approved script with scroll speed, font size, mirror mode and pause; no camera capture required.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-DIR-015",
+      "module": "DIR",
+      "title": "Filming handoff export",
+      "origin": [
+        "B"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 5,
+      "dependencies": [
+        "BRAND",
+        "DISC",
+        "PLAN",
+        "WORK",
+        "AGT"
+      ],
+      "acceptance": "Export script/shot list as text or printable HTML; includes revision and project ID.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-DIR-016",
+      "module": "DIR",
+      "title": "Take notes and footage association",
+      "origin": [
+        "U",
+        "B"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 5,
+      "dependencies": [
+        "BRAND",
+        "DISC",
+        "PLAN",
+        "WORK",
+        "AGT"
+      ],
+      "acceptance": "Attach recorded file to scene/take, mark selected take and identify missing scenes.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-DIR-017",
+      "module": "DIR",
+      "title": "Mobile camera recording companion",
+      "origin": [
+        "J2"
+      ],
+      "version": "Future",
+      "priority": "P2",
+      "gate": "disabled",
+      "phase": "Future",
+      "dependencies": [
+        "BRAND",
+        "DISC",
+        "PLAN",
+        "WORK",
+        "AGT"
+      ],
+      "acceptance": "Placeholder only; V1 cannot claim mobile recording support.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-MEDIA-001",
+      "module": "MEDIA",
+      "title": "Media probing and format validation",
+      "origin": [
+        "U",
+        "B"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 6,
+      "dependencies": [
+        "CORE",
+        "WORK"
+      ],
+      "acceptance": "Probe common supported inputs and reject corrupt/unsupported formats with clear errors.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-MEDIA-002",
+      "module": "MEDIA",
+      "title": "Local decode and playback",
+      "origin": [
+        "U"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 6,
+      "dependencies": [
+        "CORE",
+        "WORK"
+      ],
+      "acceptance": "Play reference 1080p footage with synchronized audio and video; seek accurate to defined tolerance.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-MEDIA-003",
+      "module": "MEDIA",
+      "title": "Frame/timebase model",
+      "origin": [
+        "B"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 6,
+      "dependencies": [
+        "CORE",
+        "WORK"
+      ],
+      "acceptance": "Use rational timestamps; VFR, rotation and frame-rate fixtures retain timing.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-MEDIA-004",
+      "module": "MEDIA",
+      "title": "Preview pipeline",
+      "origin": [
+        "B"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 6,
+      "dependencies": [
+        "CORE",
+        "WORK"
+      ],
+      "acceptance": "Render subtitle overlays in same coordinate/time model as export; golden frames agree within tolerance.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-MEDIA-005",
+      "module": "MEDIA",
+      "title": "Proxy preview",
+      "origin": [
+        "B"
+      ],
+      "version": "V1",
+      "priority": "P1",
+      "gate": "none",
+      "phase": 6,
+      "dependencies": [
+        "CORE",
+        "WORK"
+      ],
+      "acceptance": "Generate low-resolution proxy linked to originals; export reads originals.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-MEDIA-006",
+      "module": "MEDIA",
+      "title": "Audio extraction and waveform",
+      "origin": [
+        "C2",
+        "B"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 6,
+      "dependencies": [
+        "CORE",
+        "WORK"
+      ],
+      "acceptance": "Generate local waveform/audio without altering source; timeline seek aligns with speech.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-MEDIA-007",
+      "module": "MEDIA",
+      "title": "Volume adjustment",
+      "origin": [
+        "C2"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 6,
+      "dependencies": [
+        "CORE",
+        "WORK"
+      ],
+      "acceptance": "Adjust gain and preview clipping warnings; export matches approved levels.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-MEDIA-008",
+      "module": "MEDIA",
+      "title": "Noise reduction",
+      "origin": [
+        "C1",
+        "C2"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 6,
+      "dependencies": [
+        "CORE",
+        "WORK"
+      ],
+      "acceptance": "Compare original/processed audio; bypass available; tests verify no severe speech distortion.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-MEDIA-009",
+      "module": "MEDIA",
+      "title": "Aspect ratio and fit controls",
+      "origin": [
+        "C1",
+        "J2"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 6,
+      "dependencies": [
+        "CORE",
+        "WORK"
+      ],
+      "acceptance": "Output 9:16, 16:9, 1:1 with crop/fit; no multi-clip editing.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-MEDIA-010",
+      "module": "MEDIA",
+      "title": "Overlay text and bottom gradient",
+      "origin": [
+        "C2"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 6,
+      "dependencies": [
+        "CORE",
+        "WORK"
+      ],
+      "acceptance": "Place non-destructive text, shadow and gradient overlays; preview/export match.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-MEDIA-011",
+      "module": "MEDIA",
+      "title": "Bounded trim for subtitle preparation",
+      "origin": [
+        "C1",
+        "B"
+      ],
+      "version": "V1",
+      "priority": "P1",
+      "gate": "none",
+      "phase": 6,
+      "dependencies": [
+        "CORE",
+        "WORK"
+      ],
+      "acceptance": "Optional single-source in/out selection; no clip assembly or general timeline editing.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-MEDIA-012",
+      "module": "MEDIA",
+      "title": "Render job management",
+      "origin": [
+        "U"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 6,
+      "dependencies": [
+        "CORE",
+        "WORK"
+      ],
+      "acceptance": "Local render supports cancel, progress and temporary output cleanup; atomic finalization.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-MEDIA-013",
+      "module": "MEDIA",
+      "title": "Hardware encoding and CPU fallback",
+      "origin": [
+        "U",
+        "B"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 6,
+      "dependencies": [
+        "CORE",
+        "WORK"
+      ],
+      "acceptance": "Detect supported encoder at runtime; unsupported hardware falls back with explicit profile.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-MEDIA-014",
+      "module": "MEDIA",
+      "title": "MP4 export profiles",
+      "origin": [
+        "C1"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 6,
+      "dependencies": [
+        "CORE",
+        "WORK"
+      ],
+      "acceptance": "Export H.264/AAC compatible profiles including 1080p and capability-gated 4K; validate output by decode.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-MEDIA-015",
+      "module": "MEDIA",
+      "title": "Quality and bitrate controls",
+      "origin": [
+        "C1",
+        "B"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 6,
+      "dependencies": [
+        "CORE",
+        "WORK"
+      ],
+      "acceptance": "Expose resolution, bitrate/quality and expected size; no promise of lossless re-encoding.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-MEDIA-016",
+      "module": "MEDIA",
+      "title": "Asset fingerprint and reproducibility",
+      "origin": [
+        "B"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 6,
+      "dependencies": [
+        "CORE",
+        "WORK"
+      ],
+      "acceptance": "Render manifest records source identity, revisions, font versions and export settings.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-MEDIA-017",
+      "module": "MEDIA",
+      "title": "Resumable upload of final export",
+      "origin": [
+        "U"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 7,
+      "dependencies": [
+        "CORE",
+        "WORK"
+      ],
+      "acceptance": "Interrupted transfer resumes from acknowledged chunks and verifies checksum; raw file not uploaded by default.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-SUB-001",
+      "module": "SUB",
+      "title": "Automatic multilingual transcription",
+      "origin": [
+        "C1"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 6,
+      "dependencies": [
+        "MEDIA",
+        "BRAND",
+        "WORK"
+      ],
+      "acceptance": "Local multilingual engine transcribes benchmark Persian and English clips; unsupported language/model explicit.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-SUB-002",
+      "module": "SUB",
+      "title": "Language selection and detection",
+      "origin": [
+        "C1"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 6,
+      "dependencies": [
+        "MEDIA",
+        "BRAND",
+        "WORK"
+      ],
+      "acceptance": "User chooses or confirms detected language; mixed Persian/English benchmark included.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-SUB-003",
+      "module": "SUB",
+      "title": "Word-level timings",
+      "origin": [
+        "U",
+        "C1"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 6,
+      "dependencies": [
+        "MEDIA",
+        "BRAND",
+        "WORK"
+      ],
+      "acceptance": "Store aligned words with confidence and timestamp bounds; low-confidence segments highlighted.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-SUB-004",
+      "module": "SUB",
+      "title": "Script-assisted alignment",
+      "origin": [
+        "U"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 6,
+      "dependencies": [
+        "MEDIA",
+        "BRAND",
+        "WORK"
+      ],
+      "acceptance": "Align spoken transcript to approved script for hints; preserve deviations, omissions and actual speech.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-SUB-005",
+      "module": "SUB",
+      "title": "Regenerate with alternate model",
+      "origin": [
+        "C1"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 6,
+      "dependencies": [
+        "MEDIA",
+        "BRAND",
+        "WORK"
+      ],
+      "acceptance": "Switch installed model or approved hybrid provider and compare revisions; retain manual edits unless user chooses replacement.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-SUB-006",
+      "module": "SUB",
+      "title": "Hybrid audio-only transcription",
+      "origin": [
+        "U",
+        "B"
+      ],
+      "version": "V1",
+      "priority": "P1",
+      "gate": "none",
+      "phase": 6,
+      "dependencies": [
+        "MEDIA",
+        "BRAND",
+        "WORK"
+      ],
+      "acceptance": "Explicit consent sends only extracted audio to permitted provider; no raw video transfer.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-SUB-007",
+      "module": "SUB",
+      "title": "Model downloads and offline mode",
+      "origin": [
+        "U",
+        "B"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 6,
+      "dependencies": [
+        "MEDIA",
+        "BRAND",
+        "WORK"
+      ],
+      "acceptance": "Verify model checksums, resume downloads and allow offline inference after installation.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-SUB-008",
+      "module": "SUB",
+      "title": "Transcript editor",
+      "origin": [
+        "C1"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 6,
+      "dependencies": [
+        "MEDIA",
+        "BRAND",
+        "WORK"
+      ],
+      "acceptance": "Edit/insert/delete words, Persian half-space and punctuation; undo/redo persists valid revisions.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-SUB-009",
+      "module": "SUB",
+      "title": "Subtitle timeline",
+      "origin": [
+        "C1",
+        "C2"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 6,
+      "dependencies": [
+        "MEDIA",
+        "BRAND",
+        "WORK"
+      ],
+      "acceptance": "Drag/split/merge cues and align to waveform; invalid overlaps/bounds prevented or explained.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-SUB-010",
+      "module": "SUB",
+      "title": "Words per cue and line count",
+      "origin": [
+        "C2"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 6,
+      "dependencies": [
+        "MEDIA",
+        "BRAND",
+        "WORK"
+      ],
+      "acceptance": "Reflow to configured words/lines while preserving source timings and manual locks.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-SUB-011",
+      "module": "SUB",
+      "title": "Dynamic word highlighting",
+      "origin": [
+        "C1"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 6,
+      "dependencies": [
+        "MEDIA",
+        "BRAND",
+        "WORK"
+      ],
+      "acceptance": "Highlight active word from exact timeline; seeking and export produce same state.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-SUB-012",
+      "module": "SUB",
+      "title": "Animated captions",
+      "origin": [
+        "C1"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 6,
+      "dependencies": [
+        "MEDIA",
+        "BRAND",
+        "WORK"
+      ],
+      "acceptance": "Template animation supports timing, easing and deterministic seek/export.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-SUB-013",
+      "module": "SUB",
+      "title": "Per-word emphasis",
+      "origin": [
+        "U",
+        "C1"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 6,
+      "dependencies": [
+        "MEDIA",
+        "BRAND",
+        "WORK"
+      ],
+      "acceptance": "Apply manual or agent-suggested emphasis without modifying spoken words.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-SUB-014",
+      "module": "SUB",
+      "title": "Typography controls",
+      "origin": [
+        "C1",
+        "C2"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 6,
+      "dependencies": [
+        "MEDIA",
+        "BRAND",
+        "WORK"
+      ],
+      "acceptance": "Adjust licensed fonts, fallback, size, weight, tracking, line height, color and alignment.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-SUB-015",
+      "module": "SUB",
+      "title": "Outline, shadow and background",
+      "origin": [
+        "C1",
+        "C2"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 6,
+      "dependencies": [
+        "MEDIA",
+        "BRAND",
+        "WORK"
+      ],
+      "acceptance": "Tune stroke/shadow/box/opacity; preview and rendered pixels agree.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-SUB-016",
+      "module": "SUB",
+      "title": "Position and safe area",
+      "origin": [
+        "C1"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 6,
+      "dependencies": [
+        "MEDIA",
+        "BRAND",
+        "WORK"
+      ],
+      "acceptance": "Drag overlay, snap and show configurable Instagram UI-safe guides.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-SUB-017",
+      "module": "SUB",
+      "title": "Ready-made templates",
+      "origin": [
+        "C2",
+        "U"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 6,
+      "dependencies": [
+        "MEDIA",
+        "BRAND",
+        "WORK"
+      ],
+      "acceptance": "Ship original templates with Persian previews; initial quantity approved after audit, not claimed parity.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-SUB-018",
+      "module": "SUB",
+      "title": "Save custom template",
+      "origin": [
+        "C1"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 6,
+      "dependencies": [
+        "MEDIA",
+        "BRAND",
+        "WORK"
+      ],
+      "acceptance": "Save editable style as versioned reusable preset without including private transcript.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-SUB-019",
+      "module": "SUB",
+      "title": "Translation and bilingual output",
+      "origin": [
+        "C1"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 6,
+      "dependencies": [
+        "MEDIA",
+        "BRAND",
+        "WORK"
+      ],
+      "acceptance": "Translate selected cues via approved service/model; retain original and timings; support stacked languages.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-SUB-020",
+      "module": "SUB",
+      "title": "Glossary and names",
+      "origin": [
+        "U",
+        "B"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 6,
+      "dependencies": [
+        "MEDIA",
+        "BRAND",
+        "WORK"
+      ],
+      "acceptance": "Apply brand terms as hints and suggestions; display changes before confirmation.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-SUB-021",
+      "module": "SUB",
+      "title": "SRT import and export",
+      "origin": [
+        "C1"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 6,
+      "dependencies": [
+        "MEDIA",
+        "BRAND",
+        "WORK"
+      ],
+      "acceptance": "Round-trip UTF-8 cue text and timing within format precision.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-SUB-022",
+      "module": "SUB",
+      "title": "ASS/VTT exports",
+      "origin": [
+        "B"
+      ],
+      "version": "V1",
+      "priority": "P1",
+      "gate": "none",
+      "phase": 6,
+      "dependencies": [
+        "MEDIA",
+        "BRAND",
+        "WORK"
+      ],
+      "acceptance": "Export valid files and document style/animation limitations by format.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-SUB-023",
+      "module": "SUB",
+      "title": "Burned-in video export",
+      "origin": [
+        "C1"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 6,
+      "dependencies": [
+        "MEDIA",
+        "BRAND",
+        "WORK"
+      ],
+      "acceptance": "Render approved transcript/style locally into MP4; inspect beginning/middle/end and sync.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-SUB-024",
+      "module": "SUB",
+      "title": "Caption and hashtag generation",
+      "origin": [
+        "C1",
+        "N1"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 6,
+      "dependencies": [
+        "MEDIA",
+        "BRAND",
+        "WORK"
+      ],
+      "acceptance": "Generate publication copy from approved transcript and brand; user edits before scheduling.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-SUB-025",
+      "module": "SUB",
+      "title": "Music/lyric alignment",
+      "origin": [
+        "C1"
+      ],
+      "version": "V1",
+      "priority": "P1",
+      "gate": "none",
+      "phase": 6,
+      "dependencies": [
+        "MEDIA",
+        "BRAND",
+        "WORK"
+      ],
+      "acceptance": "Test rights-cleared singing samples; report uncertain words and no guaranteed accuracy.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-SUB-026",
+      "module": "SUB",
+      "title": "Batch style application",
+      "origin": [
+        "U",
+        "B"
+      ],
+      "version": "V1",
+      "priority": "P1",
+      "gate": "none",
+      "phase": 6,
+      "dependencies": [
+        "MEDIA",
+        "BRAND",
+        "WORK"
+      ],
+      "acceptance": "Apply preset to selected projects with preview; no source mutation.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-TPL-001",
+      "module": "TPL",
+      "title": "Font library and fallback",
+      "origin": [
+        "U",
+        "C2"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 6,
+      "dependencies": [
+        "CORE",
+        "BRAND",
+        "MEDIA"
+      ],
+      "acceptance": "Install and preview licensed Persian/Latin fonts; missing glyphs fallback consistently.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-TPL-002",
+      "module": "TPL",
+      "title": "Commercial redistribution review",
+      "origin": [
+        "U",
+        "B"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "asset licensing",
+      "phase": 6,
+      "dependencies": [
+        "CORE",
+        "BRAND",
+        "MEDIA"
+      ],
+      "acceptance": "Every bundled font/template/asset has recorded license and redistribution rights; unapproved assets excluded.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-TPL-003",
+      "module": "TPL",
+      "title": "Template catalog and filters",
+      "origin": [
+        "C2",
+        "U"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 6,
+      "dependencies": [
+        "CORE",
+        "BRAND",
+        "MEDIA"
+      ],
+      "acceptance": "Browse original style presets by language, content type and visual style.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-TPL-004",
+      "module": "TPL",
+      "title": "Template package updates",
+      "origin": [
+        "U",
+        "B"
+      ],
+      "version": "V1",
+      "priority": "P1",
+      "gate": "none",
+      "phase": 6,
+      "dependencies": [
+        "CORE",
+        "BRAND",
+        "MEDIA"
+      ],
+      "acceptance": "Download signed versioned packs independently; prior projects keep pinned style version.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-TPL-005",
+      "module": "TPL",
+      "title": "Template import/export",
+      "origin": [
+        "B"
+      ],
+      "version": "V1",
+      "priority": "P1",
+      "gate": "none",
+      "phase": 6,
+      "dependencies": [
+        "CORE",
+        "BRAND",
+        "MEDIA"
+      ],
+      "acceptance": "Validate schema, assets and size limits; reject executable content and missing rights metadata.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-TPL-006",
+      "module": "TPL",
+      "title": "Brand preset defaults",
+      "origin": [
+        "J2",
+        "U"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 6,
+      "dependencies": [
+        "CORE",
+        "BRAND",
+        "MEDIA"
+      ],
+      "acceptance": "Select per-brand default style; explicit per-project override retained.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-SOC-001",
+      "module": "SOC",
+      "title": "Official Instagram OAuth",
+      "origin": [
+        "U",
+        "N1"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "Meta/API entitlement and live validation",
+      "phase": 7,
+      "dependencies": [
+        "CORE",
+        "ACC"
+      ],
+      "acceptance": "Connect an approved professional test account through official login; no password collection.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-SOC-002",
+      "module": "SOC",
+      "title": "Capability and scope negotiation",
+      "origin": [
+        "B"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "Meta/API entitlement and live validation",
+      "phase": 7,
+      "dependencies": [
+        "CORE",
+        "ACC"
+      ],
+      "acceptance": "Detect actual grants, account type and API version; disable operations without required scope.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-SOC-003",
+      "module": "SOC",
+      "title": "Token storage and renewal",
+      "origin": [
+        "B"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 7,
+      "dependencies": [
+        "CORE",
+        "ACC"
+      ],
+      "acceptance": "Encrypt server-side tokens; refresh or reauthorize safely; never expose tokens in logs/client.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-SOC-004",
+      "module": "SOC",
+      "title": "Disconnect and revocation",
+      "origin": [
+        "B"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 7,
+      "dependencies": [
+        "CORE",
+        "ACC"
+      ],
+      "acceptance": "Stop scheduled/automation actions after revocation; mark dependent jobs blocked.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-SOC-005",
+      "module": "SOC",
+      "title": "Webhook verification",
+      "origin": [
+        "N3",
+        "B"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "Meta/API entitlement and live validation",
+      "phase": 7,
+      "dependencies": [
+        "CORE",
+        "ACC"
+      ],
+      "acceptance": "Verify signed events, reject invalid signatures and deduplicate replayed events.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-SOC-006",
+      "module": "SOC",
+      "title": "Multiple Instagram accounts",
+      "origin": [
+        "N1"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "Meta/API entitlement and live validation",
+      "phase": 7,
+      "dependencies": [
+        "CORE",
+        "ACC"
+      ],
+      "acceptance": "Connect authorized distinct accounts; actions use explicitly selected target and brand.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-SOC-007",
+      "module": "SOC",
+      "title": "Rate limits and error mapping",
+      "origin": [
+        "B"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 7,
+      "dependencies": [
+        "CORE",
+        "ACC"
+      ],
+      "acceptance": "Backoff on provider limits; show actionable auth/policy/quota failures without duplicate effects.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-SOC-008",
+      "module": "SOC",
+      "title": "Platform capability placeholders",
+      "origin": [
+        "U"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 7,
+      "dependencies": [
+        "CORE",
+        "ACC"
+      ],
+      "acceptance": "Display future YouTube/TikTok as disabled; server rejects calls and has no OAuth endpoints enabled for them.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-PUB-001",
+      "module": "PUB",
+      "title": "Instagram image publishing",
+      "origin": [
+        "N1"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "Meta/API entitlement and live validation",
+      "phase": 7,
+      "dependencies": [
+        "SOC",
+        "WORK",
+        "PLAN",
+        "MEDIA"
+      ],
+      "acceptance": "Publish approved image to test professional account and reconcile returned post ID.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-PUB-002",
+      "module": "PUB",
+      "title": "Instagram Reel publishing",
+      "origin": [
+        "N1"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "Meta/API entitlement and live validation",
+      "phase": 7,
+      "dependencies": [
+        "SOC",
+        "WORK",
+        "PLAN",
+        "MEDIA"
+      ],
+      "acceptance": "Validate and publish final Reel; poll processing and reconcile external ID.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-PUB-003",
+      "module": "PUB",
+      "title": "Instagram carousel publishing",
+      "origin": [
+        "N1"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "Meta/API entitlement and live validation",
+      "phase": 7,
+      "dependencies": [
+        "SOC",
+        "WORK",
+        "PLAN",
+        "MEDIA"
+      ],
+      "acceptance": "Validate ordered supported media and publish exactly one carousel; reconcile IDs.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-PUB-004",
+      "module": "PUB",
+      "title": "Instagram Stories publishing",
+      "origin": [
+        "N1"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "Meta/API entitlement and live validation",
+      "phase": 7,
+      "dependencies": [
+        "SOC",
+        "WORK",
+        "PLAN",
+        "MEDIA"
+      ],
+      "acceptance": "Verify eligible account type and supported media; publish and reconcile within approved API.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-PUB-005",
+      "module": "PUB",
+      "title": "Draft and preview",
+      "origin": [
+        "N1"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 7,
+      "dependencies": [
+        "SOC",
+        "WORK",
+        "PLAN",
+        "MEDIA"
+      ],
+      "acceptance": "Save caption, selected account, media, cover and publication settings; preview labeled approximate.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-PUB-006",
+      "module": "PUB",
+      "title": "Caption editor and AI suggestions",
+      "origin": [
+        "N1",
+        "C1"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 7,
+      "dependencies": [
+        "SOC",
+        "WORK",
+        "PLAN",
+        "MEDIA"
+      ],
+      "acceptance": "Compose/edit caption, CTA and hashtags with length validation and explicit approval.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-PUB-007",
+      "module": "PUB",
+      "title": "Cover image selection",
+      "origin": [
+        "U",
+        "B"
+      ],
+      "version": "V1",
+      "priority": "P1",
+      "gate": "Meta/API entitlement and live validation",
+      "phase": 7,
+      "dependencies": [
+        "SOC",
+        "WORK",
+        "PLAN",
+        "MEDIA"
+      ],
+      "acceptance": "Test supported cover mechanism and show unsupported placements before scheduling.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-PUB-008",
+      "module": "PUB",
+      "title": "First comment scheduling",
+      "origin": [
+        "N4"
+      ],
+      "version": "V1",
+      "priority": "P1",
+      "gate": "Meta/API entitlement and live validation",
+      "phase": 7,
+      "dependencies": [
+        "SOC",
+        "WORK",
+        "PLAN",
+        "MEDIA"
+      ],
+      "acceptance": "Verify supported comment operation after publication; avoid duplicate first comments on retry.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-PUB-009",
+      "module": "PUB",
+      "title": "Publication time and timezone",
+      "origin": [
+        "U",
+        "N1"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 7,
+      "dependencies": [
+        "SOC",
+        "WORK",
+        "PLAN",
+        "MEDIA"
+      ],
+      "acceptance": "Convert selected local time to UTC; show timezone, past-time policy and DST conflicts.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-PUB-010",
+      "module": "PUB",
+      "title": "Server-side scheduler",
+      "origin": [
+        "U",
+        "N1"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "Meta/API entitlement and live validation",
+      "phase": 7,
+      "dependencies": [
+        "SOC",
+        "WORK",
+        "PLAN",
+        "MEDIA"
+      ],
+      "acceptance": "Publish approved ready asset while desktop offline; retry and reconcile ambiguous provider response.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-PUB-011",
+      "module": "PUB",
+      "title": "Recurring posts",
+      "origin": [
+        "N1"
+      ],
+      "version": "V1",
+      "priority": "P1",
+      "gate": "Meta/API entitlement and live validation",
+      "phase": 7,
+      "dependencies": [
+        "SOC",
+        "WORK",
+        "PLAN",
+        "MEDIA"
+      ],
+      "acceptance": "Explicit repeat rules create separate approved occurrences; enforce platform policy and deduplication.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-PUB-012",
+      "module": "PUB",
+      "title": "Timed deletion",
+      "origin": [
+        "N1"
+      ],
+      "version": "V1",
+      "priority": "P1",
+      "gate": "Meta/API entitlement and live validation",
+      "phase": 7,
+      "dependencies": [
+        "SOC",
+        "WORK",
+        "PLAN",
+        "MEDIA"
+      ],
+      "acceptance": "Prove supported delete operation for selected login/media; otherwise provide manual reminder, never claim deletion.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-PUB-013",
+      "module": "PUB",
+      "title": "Publication queue and calendar",
+      "origin": [
+        "N1"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 7,
+      "dependencies": [
+        "SOC",
+        "WORK",
+        "PLAN",
+        "MEDIA"
+      ],
+      "acceptance": "Show draft, approved, queued, processing, sent, failed and unknown outcomes with history.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-PUB-014",
+      "module": "PUB",
+      "title": "Reschedule and cancel",
+      "origin": [
+        "N1",
+        "B"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 7,
+      "dependencies": [
+        "SOC",
+        "WORK",
+        "PLAN",
+        "MEDIA"
+      ],
+      "acceptance": "Cancel or reschedule before irreversible dispatch; in-flight state clearly reported.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-PUB-015",
+      "module": "PUB",
+      "title": "Publication readiness checks",
+      "origin": [
+        "B"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 7,
+      "dependencies": [
+        "SOC",
+        "WORK",
+        "PLAN",
+        "MEDIA"
+      ],
+      "acceptance": "Validate asset hash, metadata, permission, approval and durable availability before queueing.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-PUB-016",
+      "module": "PUB",
+      "title": "Manual publishing fallback",
+      "origin": [
+        "B"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 7,
+      "dependencies": [
+        "SOC",
+        "WORK",
+        "PLAN",
+        "MEDIA"
+      ],
+      "acceptance": "Export final media and copy caption; mark manual completion only with confirmed external reference.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-PUB-017",
+      "module": "PUB",
+      "title": "Post-publication reconciliation",
+      "origin": [
+        "B"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "Meta/API entitlement and live validation",
+      "phase": 7,
+      "dependencies": [
+        "SOC",
+        "WORK",
+        "PLAN",
+        "MEDIA"
+      ],
+      "acceptance": "Map remote post ID and timestamp to approved revision; missing result enters UNKNOWN rather than blind retry.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-AUTO-001",
+      "module": "AUTO",
+      "title": "Keyword-triggered comment-to-DM",
+      "origin": [
+        "U",
+        "N2"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "Meta/API entitlement and live validation",
+      "phase": 7,
+      "dependencies": [
+        "SOC",
+        "PUB",
+        "ACC"
+      ],
+      "acceptance": "On approved post, normalize Persian/English keyword and send one eligible private reply; duplicate events do not resend.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-AUTO-002",
+      "module": "AUTO",
+      "title": "Public comment auto-reply",
+      "origin": [
+        "N2"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "Meta/API entitlement and live validation",
+      "phase": 7,
+      "dependencies": [
+        "SOC",
+        "PUB",
+        "ACC"
+      ],
+      "acceptance": "Send configured public reply when permitted; respect per-rule cooldown and moderation.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-AUTO-003",
+      "module": "AUTO",
+      "title": "Incoming DM keyword response",
+      "origin": [
+        "N2"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "Meta/API entitlement and live validation",
+      "phase": 7,
+      "dependencies": [
+        "SOC",
+        "PUB",
+        "ACC"
+      ],
+      "acceptance": "Match configured inbound message and respond only within allowed messaging policy.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-AUTO-004",
+      "module": "AUTO",
+      "title": "Rule scope and matching modes",
+      "origin": [
+        "N2",
+        "B"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 7,
+      "dependencies": [
+        "SOC",
+        "PUB",
+        "ACC"
+      ],
+      "acceptance": "Scope by account/post; exact/contains/normalized match and priority resolve deterministic conflicts.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-AUTO-005",
+      "module": "AUTO",
+      "title": "Persian keyword normalization",
+      "origin": [
+        "U",
+        "B"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 7,
+      "dependencies": [
+        "SOC",
+        "PUB",
+        "ACC"
+      ],
+      "acceptance": "Normalize Arabic/Persian letter variants, spaces and half-spaces without altering logged original.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-AUTO-006",
+      "module": "AUTO",
+      "title": "Response library",
+      "origin": [
+        "N2",
+        "N3"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 7,
+      "dependencies": [
+        "SOC",
+        "PUB",
+        "ACC"
+      ],
+      "acceptance": "Create reusable text and supported media templates with version history.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-AUTO-007",
+      "module": "AUTO",
+      "title": "Rich replies and buttons",
+      "origin": [
+        "N2"
+      ],
+      "version": "V1",
+      "priority": "P1",
+      "gate": "Meta/API entitlement and live validation",
+      "phase": 7,
+      "dependencies": [
+        "SOC",
+        "PUB",
+        "ACC"
+      ],
+      "acceptance": "Validate text, image, audio, link, buttons and supported limits against real provider responses.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-AUTO-008",
+      "module": "AUTO",
+      "title": "FAQ / icebreakers",
+      "origin": [
+        "N2"
+      ],
+      "version": "V1",
+      "priority": "P1",
+      "gate": "Meta/API entitlement and live validation",
+      "phase": 7,
+      "dependencies": [
+        "SOC",
+        "PUB",
+        "ACC"
+      ],
+      "acceptance": "Verify eligible configuration and display on actual account; unsupported menu entry disabled.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-AUTO-009",
+      "module": "AUTO",
+      "title": "Persistent menu",
+      "origin": [
+        "N2"
+      ],
+      "version": "V1",
+      "priority": "P1",
+      "gate": "Meta/API entitlement and live validation",
+      "phase": 7,
+      "dependencies": [
+        "SOC",
+        "PUB",
+        "ACC"
+      ],
+      "acceptance": "Configure permitted menu elements and test selection events.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-AUTO-010",
+      "module": "AUTO",
+      "title": "Product and service carousel",
+      "origin": [
+        "N2",
+        "N3"
+      ],
+      "version": "V1",
+      "priority": "P1",
+      "gate": "Meta/API entitlement and live validation",
+      "phase": 7,
+      "dependencies": [
+        "SOC",
+        "PUB",
+        "ACC"
+      ],
+      "acceptance": "Render approved catalog cards via supported messaging format; fallback links explicit.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-AUTO-011",
+      "module": "AUTO",
+      "title": "Conditional follow check",
+      "origin": [
+        "N2"
+      ],
+      "version": "V1",
+      "priority": "P1",
+      "gate": "Meta/API entitlement and live validation",
+      "phase": 7,
+      "dependencies": [
+        "SOC",
+        "PUB",
+        "ACC"
+      ],
+      "acceptance": "Verify official authorized follow-status access and interaction context; unknown status must not be treated as not following.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-AUTO-012",
+      "module": "AUTO",
+      "title": "Form builder",
+      "origin": [
+        "N2",
+        "N3"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "Meta/API entitlement and live validation",
+      "phase": 7,
+      "dependencies": [
+        "SOC",
+        "PUB",
+        "ACC"
+      ],
+      "acceptance": "Create consented form with typed fields, validation and branching; test completed authorized conversation flow.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-AUTO-013",
+      "module": "AUTO",
+      "title": "Form response storage and export",
+      "origin": [
+        "N2",
+        "N3"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 7,
+      "dependencies": [
+        "SOC",
+        "PUB",
+        "ACC"
+      ],
+      "acceptance": "Persist authorized submissions with consent metadata, role restrictions and CSV export.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-AUTO-014",
+      "module": "AUTO",
+      "title": "Lead capture and deduplication",
+      "origin": [
+        "N3"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 7,
+      "dependencies": [
+        "SOC",
+        "PUB",
+        "ACC"
+      ],
+      "acceptance": "Extract explicitly supplied contact data, validate and deduplicate; allow deletion and retention control.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-AUTO-015",
+      "module": "AUTO",
+      "title": "Reminder and follow-up",
+      "origin": [
+        "N2"
+      ],
+      "version": "V1",
+      "priority": "P1",
+      "gate": "Meta/API entitlement and live validation",
+      "phase": 7,
+      "dependencies": [
+        "SOC",
+        "PUB",
+        "ACC"
+      ],
+      "acceptance": "Check consent, allowed window and approved message type at execution; suppress outside policy.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-AUTO-016",
+      "module": "AUTO",
+      "title": "Flow branching and actions",
+      "origin": [
+        "N2",
+        "B"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 7,
+      "dependencies": [
+        "SOC",
+        "PUB",
+        "ACC"
+      ],
+      "acceptance": "Execute deterministic conditions, next steps and terminal states; no infinite loops.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-AUTO-017",
+      "module": "AUTO",
+      "title": "Test simulator",
+      "origin": [
+        "B"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 7,
+      "dependencies": [
+        "SOC",
+        "PUB",
+        "ACC"
+      ],
+      "acceptance": "Simulate inbound events and rule path with no actual sends; show blocked permission conditions.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-AUTO-018",
+      "module": "AUTO",
+      "title": "Rule activation and versioning",
+      "origin": [
+        "B"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 7,
+      "dependencies": [
+        "SOC",
+        "PUB",
+        "ACC"
+      ],
+      "acceptance": "Draft, test, approve and activate a version; running events use recorded version.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-AUTO-019",
+      "module": "AUTO",
+      "title": "Human handoff and pause",
+      "origin": [
+        "N1",
+        "B"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 7,
+      "dependencies": [
+        "SOC",
+        "PUB",
+        "ACC"
+      ],
+      "acceptance": "Assigned agent pauses automation for conversation; explicit resume and audit.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-AUTO-020",
+      "module": "AUTO",
+      "title": "Automation delivery audit",
+      "origin": [
+        "B"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 7,
+      "dependencies": [
+        "SOC",
+        "PUB",
+        "ACC"
+      ],
+      "acceptance": "Record trigger, rule, action, result and suppression reason with masked personal data.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-AUTO-021",
+      "module": "AUTO",
+      "title": "Anti-spam and loop safeguards",
+      "origin": [
+        "B"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 7,
+      "dependencies": [
+        "SOC",
+        "PUB",
+        "ACC"
+      ],
+      "acceptance": "Cap replies per user/rule; reject self-generated/replayed events; obey provider policies.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-INBOX-001",
+      "module": "INBOX",
+      "title": "Unified Instagram inbox",
+      "origin": [
+        "N1",
+        "N3"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "Meta/API entitlement and live validation",
+      "phase": 7,
+      "dependencies": [
+        "SOC",
+        "ACC",
+        "AUTO"
+      ],
+      "acceptance": "Show eligible authorized conversations and comments, with sync freshness and pagination.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-INBOX-002",
+      "module": "INBOX",
+      "title": "Conversation history",
+      "origin": [
+        "N3"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "Meta/API entitlement and live validation",
+      "phase": 7,
+      "dependencies": [
+        "SOC",
+        "ACC",
+        "AUTO"
+      ],
+      "acceptance": "Load provider-permitted history; distinguish inaccessible historical messages.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-INBOX-003",
+      "module": "INBOX",
+      "title": "Manual message replies",
+      "origin": [
+        "N1",
+        "N3"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "Meta/API entitlement and live validation",
+      "phase": 7,
+      "dependencies": [
+        "SOC",
+        "ACC",
+        "AUTO"
+      ],
+      "acceptance": "Send allowed reply from selected account; show policy window and outcome.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-INBOX-004",
+      "module": "INBOX",
+      "title": "Manual comment replies",
+      "origin": [
+        "N1"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "Meta/API entitlement and live validation",
+      "phase": 7,
+      "dependencies": [
+        "SOC",
+        "ACC",
+        "AUTO"
+      ],
+      "acceptance": "Reply to eligible comments and reconcile external response ID.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-INBOX-005",
+      "module": "INBOX",
+      "title": "Comment moderation",
+      "origin": [
+        "N1",
+        "B"
+      ],
+      "version": "V1",
+      "priority": "P1",
+      "gate": "Meta/API entitlement and live validation",
+      "phase": 7,
+      "dependencies": [
+        "SOC",
+        "ACC",
+        "AUTO"
+      ],
+      "acceptance": "Verify hide/unhide/delete capabilities separately; confirmation before irreversible actions.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-INBOX-006",
+      "module": "INBOX",
+      "title": "Unread and follow-up filters",
+      "origin": [
+        "N1"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 7,
+      "dependencies": [
+        "SOC",
+        "ACC",
+        "AUTO"
+      ],
+      "acceptance": "Filter local read/replied/assigned states without falsely claiming provider read status.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-INBOX-007",
+      "module": "INBOX",
+      "title": "Tags and categorization",
+      "origin": [
+        "N1"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 7,
+      "dependencies": [
+        "SOC",
+        "ACC",
+        "AUTO"
+      ],
+      "acceptance": "Create and apply tags with search and filtering; no cross-tenant exposure.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-INBOX-008",
+      "module": "INBOX",
+      "title": "Conversation assignment and notes",
+      "origin": [
+        "N1"
+      ],
+      "version": "V1",
+      "priority": "P1",
+      "gate": "none",
+      "phase": 7,
+      "dependencies": [
+        "SOC",
+        "ACC",
+        "AUTO"
+      ],
+      "acceptance": "Assign to teammate and save internal notes, never transmitted to customer.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-INBOX-009",
+      "module": "INBOX",
+      "title": "AI reply drafting",
+      "origin": [
+        "N1",
+        "B"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 7,
+      "dependencies": [
+        "SOC",
+        "ACC",
+        "AUTO"
+      ],
+      "acceptance": "Suggest response using approved product facts; user approves or explicitly configured policy sends.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-INBOX-010",
+      "module": "INBOX",
+      "title": "Export conversations/comments",
+      "origin": [
+        "N1"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 7,
+      "dependencies": [
+        "SOC",
+        "ACC",
+        "AUTO"
+      ],
+      "acceptance": "Export authorized fields for selected scope with privacy/role controls.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-INBOX-011",
+      "module": "INBOX",
+      "title": "Inbox notifications",
+      "origin": [
+        "N1",
+        "B"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 7,
+      "dependencies": [
+        "SOC",
+        "ACC",
+        "AUTO"
+      ],
+      "acceptance": "Notify new eligible interactions; repeated webhook triggers one notification.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-INBOX-012",
+      "module": "INBOX",
+      "title": "Conversation search",
+      "origin": [
+        "N1",
+        "B"
+      ],
+      "version": "V1",
+      "priority": "P1",
+      "gate": "none",
+      "phase": 7,
+      "dependencies": [
+        "SOC",
+        "ACC",
+        "AUTO"
+      ],
+      "acceptance": "Search authorized cached messages by text/tag, show sync completeness.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-ANL-001",
+      "module": "ANL",
+      "title": "Account-level insights",
+      "origin": [
+        "N1",
+        "J5"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "Meta/API entitlement and live validation",
+      "phase": 8,
+      "dependencies": [
+        "SOC",
+        "PUB",
+        "WORK",
+        "AGT"
+      ],
+      "acceptance": "Retrieve eligible account metrics with provider time window, granularity and freshness.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-ANL-002",
+      "module": "ANL",
+      "title": "Media-level insights",
+      "origin": [
+        "N1",
+        "J2"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "Meta/API entitlement and live validation",
+      "phase": 8,
+      "dependencies": [
+        "SOC",
+        "PUB",
+        "WORK",
+        "AGT"
+      ],
+      "acceptance": "Fetch actual supported metrics for linked Instagram content and media type; missing values null.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-ANL-003",
+      "module": "ANL",
+      "title": "Historical metric snapshots",
+      "origin": [
+        "B"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 8,
+      "dependencies": [
+        "SOC",
+        "PUB",
+        "WORK",
+        "AGT"
+      ],
+      "acceptance": "Store timestamped snapshots without rewriting prior observations; handle revised metrics.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-ANL-004",
+      "module": "ANL",
+      "title": "Dashboard and date ranges",
+      "origin": [
+        "N1"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 8,
+      "dependencies": [
+        "SOC",
+        "PUB",
+        "WORK",
+        "AGT"
+      ],
+      "acceptance": "Show authorized series, comparisons and explicit denominators; empty data not rendered as zero.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-ANL-005",
+      "module": "ANL",
+      "title": "Content metadata linkage",
+      "origin": [
+        "U"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 8,
+      "dependencies": [
+        "SOC",
+        "PUB",
+        "WORK",
+        "AGT"
+      ],
+      "acceptance": "Link metrics to exact script, hook, goal, style, location and publication revision.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-ANL-006",
+      "module": "ANL",
+      "title": "Age-normalized comparisons",
+      "origin": [
+        "U",
+        "B"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 8,
+      "dependencies": [
+        "SOC",
+        "PUB",
+        "WORK",
+        "AGT"
+      ],
+      "acceptance": "Compare same media type/goal and similar post age; expose sample count and uncertainty.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-ANL-007",
+      "module": "ANL",
+      "title": "Retention and watch-time metrics",
+      "origin": [
+        "U"
+      ],
+      "version": "V1",
+      "priority": "P1",
+      "gate": "Meta/API entitlement and live validation",
+      "phase": 8,
+      "dependencies": [
+        "SOC",
+        "PUB",
+        "WORK",
+        "AGT"
+      ],
+      "acceptance": "Use only metrics returned by eligible API; missing retention never fabricated.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-ANL-008",
+      "module": "ANL",
+      "title": "Conversion attribution",
+      "origin": [
+        "U",
+        "B"
+      ],
+      "version": "V1",
+      "priority": "P1",
+      "gate": "none",
+      "phase": 8,
+      "dependencies": [
+        "SOC",
+        "PUB",
+        "WORK",
+        "AGT"
+      ],
+      "acceptance": "Link eligible form/keyword outcomes to source content with attribution limits; no inferred sales claims.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-ANL-009",
+      "module": "ANL",
+      "title": "Content pillar and format report",
+      "origin": [
+        "U"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 8,
+      "dependencies": [
+        "SOC",
+        "PUB",
+        "WORK",
+        "AGT"
+      ],
+      "acceptance": "Aggregate actual results by approved classification; show counts and missingness.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-ANL-010",
+      "module": "ANL",
+      "title": "Periodic AI performance review",
+      "origin": [
+        "U",
+        "J5"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 8,
+      "dependencies": [
+        "SOC",
+        "PUB",
+        "WORK",
+        "AGT"
+      ],
+      "acceptance": "Summarize evidence, caveats, goal alignment and recommendations without inferring causality from correlation.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-ANL-011",
+      "module": "ANL",
+      "title": "Adaptive content plan proposal",
+      "origin": [
+        "U"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 8,
+      "dependencies": [
+        "SOC",
+        "PUB",
+        "WORK",
+        "AGT"
+      ],
+      "acceptance": "Propose retain/replace/reschedule experiments with rationale and diff; no unilateral changes to approved posts.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-ANL-012",
+      "module": "ANL",
+      "title": "Experiment tracking",
+      "origin": [
+        "U",
+        "B"
+      ],
+      "version": "V1",
+      "priority": "P1",
+      "gate": "none",
+      "phase": 8,
+      "dependencies": [
+        "SOC",
+        "PUB",
+        "WORK",
+        "AGT"
+      ],
+      "acceptance": "Track hypothesis, comparison cohort and observed outcome; no claim of randomized A/B if absent.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-ANL-013",
+      "module": "ANL",
+      "title": "Export reports",
+      "origin": [
+        "N1",
+        "B"
+      ],
+      "version": "V1",
+      "priority": "P1",
+      "gate": "none",
+      "phase": 8,
+      "dependencies": [
+        "SOC",
+        "PUB",
+        "WORK",
+        "AGT"
+      ],
+      "acceptance": "Export authorized data and readable reports with source timestamps and calculation definitions.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-ANL-014",
+      "module": "ANL",
+      "title": "Metrics quality and audit",
+      "origin": [
+        "B"
+      ],
+      "version": "V1",
+      "priority": "P0",
+      "gate": "none",
+      "phase": 8,
+      "dependencies": [
+        "SOC",
+        "PUB",
+        "WORK",
+        "AGT"
+      ],
+      "acceptance": "Handle stale, revoked, incomplete and deprecated metrics; reproduce calculations from snapshots.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-FUT-001",
+      "module": "FUT",
+      "title": "Non-destructive multitrack video timeline",
+      "origin": [
+        "U",
+        "J7"
+      ],
+      "version": "V2",
+      "priority": "P2",
+      "gate": "disabled",
+      "phase": "V2",
+      "dependencies": [
+        "CORE",
+        "MEDIA",
+        "SOC"
+      ],
+      "acceptance": "Future specification only; disabled in V1.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-FUT-002",
+      "module": "FUT",
+      "title": "Clip splitting, assembly and ripple editing",
+      "origin": [
+        "U",
+        "J7"
+      ],
+      "version": "V2",
+      "priority": "P2",
+      "gate": "disabled",
+      "phase": "V2",
+      "dependencies": [
+        "CORE",
+        "MEDIA",
+        "SOC"
+      ],
+      "acceptance": "Future specification only; disabled in V1.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-FUT-003",
+      "module": "FUT",
+      "title": "Transitions, color correction and keyframes",
+      "origin": [
+        "U",
+        "J7"
+      ],
+      "version": "V2",
+      "priority": "P2",
+      "gate": "disabled",
+      "phase": "V2",
+      "dependencies": [
+        "CORE",
+        "MEDIA",
+        "SOC"
+      ],
+      "acceptance": "Future specification only; disabled in V1.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-FUT-004",
+      "module": "FUT",
+      "title": "Auto jump-cut and silence removal",
+      "origin": [
+        "J2"
+      ],
+      "version": "V2",
+      "priority": "P2",
+      "gate": "disabled",
+      "phase": "V2",
+      "dependencies": [
+        "CORE",
+        "MEDIA",
+        "SOC"
+      ],
+      "acceptance": "Future specification only; not silently enabled in subtitle module.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-FUT-005",
+      "module": "FUT",
+      "title": "AI B-roll insertion and stock search",
+      "origin": [
+        "J7"
+      ],
+      "version": "V2",
+      "priority": "P2",
+      "gate": "disabled",
+      "phase": "V2",
+      "dependencies": [
+        "CORE",
+        "MEDIA",
+        "SOC"
+      ],
+      "acceptance": "Future specification only; asset licensing gate remains.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-FUT-006",
+      "module": "FUT",
+      "title": "Stock images, GIFs and green screen",
+      "origin": [
+        "J2",
+        "J7"
+      ],
+      "version": "V2",
+      "priority": "P2",
+      "gate": "disabled",
+      "phase": "V2",
+      "dependencies": [
+        "CORE",
+        "MEDIA",
+        "SOC"
+      ],
+      "acceptance": "Future specification only; asset rights and compositing tests required.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-FUT-007",
+      "module": "FUT",
+      "title": "Long video clipping and audio-to-video",
+      "origin": [
+        "J2"
+      ],
+      "version": "V2",
+      "priority": "P2",
+      "gate": "disabled",
+      "phase": "V2",
+      "dependencies": [
+        "CORE",
+        "MEDIA",
+        "SOC"
+      ],
+      "acceptance": "Future specification only; disabled in V1.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-FUT-008",
+      "module": "FUT",
+      "title": "Music, sound effects and advanced audio mix",
+      "origin": [
+        "J2",
+        "J7"
+      ],
+      "version": "V2",
+      "priority": "P2",
+      "gate": "disabled",
+      "phase": "V2",
+      "dependencies": [
+        "CORE",
+        "MEDIA",
+        "SOC"
+      ],
+      "acceptance": "Future specification only; license and audio processing gates.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-FUT-009",
+      "module": "FUT",
+      "title": "Agent-driven video editing",
+      "origin": [
+        "J6",
+        "J7"
+      ],
+      "version": "V2",
+      "priority": "P2",
+      "gate": "disabled",
+      "phase": "V2",
+      "dependencies": [
+        "CORE",
+        "MEDIA",
+        "SOC"
+      ],
+      "acceptance": "Future specification only; typed tools and reversible edits required.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-FUT-010",
+      "module": "FUT",
+      "title": "YouTube publishing and analytics",
+      "origin": [
+        "U"
+      ],
+      "version": "Future",
+      "priority": "P2",
+      "gate": "disabled",
+      "phase": "Future",
+      "dependencies": [
+        "CORE",
+        "MEDIA",
+        "SOC"
+      ],
+      "acceptance": "Disabled adapter and UI; no operational integration.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-FUT-011",
+      "module": "FUT",
+      "title": "TikTok publishing and analytics",
+      "origin": [
+        "U"
+      ],
+      "version": "Future",
+      "priority": "P2",
+      "gate": "disabled",
+      "phase": "Future",
+      "dependencies": [
+        "CORE",
+        "MEDIA",
+        "SOC"
+      ],
+      "acceptance": "Disabled adapter and UI; no operational integration.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-FUT-012",
+      "module": "FUT",
+      "title": "Other social networks",
+      "origin": [
+        "N1",
+        "J2"
+      ],
+      "version": "Future",
+      "priority": "P2",
+      "gate": "disabled",
+      "phase": "Future",
+      "dependencies": [
+        "CORE",
+        "MEDIA",
+        "SOC"
+      ],
+      "acceptance": "No V1 adapter implementation; requires separate owner approval.",
+      "status": "NOT_IMPLEMENTED"
+    }
+  ]
+}

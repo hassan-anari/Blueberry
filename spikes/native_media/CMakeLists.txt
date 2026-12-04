@@ -22,7 +22,7 @@ endif()
 FetchContent_Declare(cui
   GIT_REPOSITORY https://github.com/yappologistic/CUI.git
   GIT_TAG ${BB_CUI_COMMIT}
-  PATCH_COMMAND git apply --whitespace=nowarn ${CMAKE_CURRENT_SOURCE_DIR}/patches/cui/0001-textarea-rtl-shaping.patch
+  PATCH_COMMAND git apply --ignore-whitespace --whitespace=nowarn ${CMAKE_CURRENT_SOURCE_DIR}/patches/cui/0001-textarea-rtl-shaping.patch
   UPDATE_DISCONNECTED ON)
 FetchContent_MakeAvailable(cui)
 

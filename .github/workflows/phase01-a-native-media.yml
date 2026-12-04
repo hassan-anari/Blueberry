@@ -56,6 +56,11 @@ jobs:
           Expand-Archive ffmpeg.zip -DestinationPath C:\ffmpeg
           Get-ChildItem C:\ffmpeg\$env:FFMPEG_DIRNAME
 
+      - name: Git line endings (FetchContent clones + our patch must stay LF)
+        run: |
+          git config --global core.autocrlf false
+          "/c/Program Files/Git/bin/git.exe" config --global core.autocrlf false || true
+
       - name: Toolchain versions
         run: |
           gcc --version | head -1

@@ -1,0 +1,36 @@
+{
+  "_provenance": "Synthetic fixtures authored for Blueberry Phase 01C (CC0). Fictional brands; any resemblance is coincidental. No real user data.",
+  "brands": [
+    {
+      "tenant_id": "t-narenj", "workspace_id": "w-narenj", "brand_id": "b-narenj",
+      "name": "کافه نارنج", "language": "fa", "field": "کافه و قهوه تخصصی",
+      "offering": "قهوه دمی، کیک خانگی و کارگاه آموزش قهوه در تهران",
+      "voice": ["صمیمی", "آموزشی", "بدون اغراق"],
+      "prohibited_claims": ["بهترین قهوه ایران", "تضمینی", "۱۰۰٪ ارگانیک"],
+      "approved_ctas": ["برای رزرو کارگاه کلمه «کارگاه» را کامنت کنید", "پست را برای بعد ذخیره کنید"],
+      "goals": [{"rank": 1, "description": "پر کردن ظرفیت کارگاه ماهانه", "kpi": "keyword_dms_per_week", "target_date": "2027-01-20"},
+                {"rank": 2, "description": "افزایش دیده شدن محلی", "kpi": "reach_per_reel"}],
+      "personas": [{"name": "دانشجوی علاقه‌مند به قهوه", "needs": ["یادگیری دم‌آوری در خانه", "قیمت مناسب"], "objections": ["تجهیزات گران"], "geography": "تهران"}],
+      "pillars": [{"name": "آموزش دم‌آوری", "share": 0.5}, {"name": "پشت صحنه کافه", "share": 0.3}, {"name": "معرفی محصول", "share": 0.2}],
+      "equipment": [{"item": "iPhone 13", "kind": "phone"}, {"item": "میکروفون یقه‌ای بی‌سیم", "kind": "microphone"},
+                    {"item": "سه‌پایه رومیزی", "kind": "tripod"}, {"item": "پنل LED کوچک", "kind": "light"}],
+      "constraints": {"filming_days": ["sat", "tue"], "publishing_days": ["sun", "tue", "thu"], "posts_per_week": 3,
+                      "max_filming_minutes_per_session": 120, "monthly_budget_irr": 150000000,
+                      "blocked_dates": ["2026-12-25"], "crew": ["مالک کافه", "باریستا"], "timezone": "Asia/Tehran"}
+    },
+    {
+      "tenant_id": "t-zaban", "workspace_id": "w-zaban", "brand_id": "b-zaban",
+      "name": "آکادمی زبان سپهر", "language": "fa", "field": "آموزش زبان انگلیسی",
+      "offering": "کلاس آنلاین مکالمه و آمادگی آیلتس",
+      "voice": ["انرژی‌بخش", "دقیق"],
+      "prohibited_claims": ["نمره ۸ تضمینی"],
+      "approved_ctas": ["لینک تعیین سطح در بیو"],
+      "goals": [{"rank": 1, "description": "ثبت‌نام تعیین سطح", "kpi": "form_leads"}],
+      "personas": [{"name": "داوطلب مهاجرت", "needs": ["آیلتس", "مکالمه کاری"]}],
+      "pillars": [{"name": "نکته گرامری", "share": 0.6}, {"name": "داستان موفقیت", "share": 0.4}],
+      "equipment": [{"item": "Sony ZV-1", "kind": "camera"}],
+      "constraints": {"filming_days": ["mon"], "publishing_days": ["sat", "mon", "wed"], "posts_per_week": 3,
+                      "max_filming_minutes_per_session": 90, "timezone": "Asia/Tehran"}
+    }
+  ]
+}

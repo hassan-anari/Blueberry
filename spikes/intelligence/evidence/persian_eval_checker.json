@@ -1,0 +1,129 @@
+{
+ "mode": "checker",
+ "note": "validates checkers only; not model quality",
+ "results": [
+  {
+   "case": "FA-01",
+   "kind": "reference",
+   "persian_ratio": 1.0,
+   "persian_ratio_ok": true,
+   "no_arabic_variants": true,
+   "includes_required": true,
+   "excludes_prohibited": true,
+   "zwnj_ok": true,
+   "words": 43,
+   "pass": true
+  },
+  {
+   "case": "FA-04",
+   "kind": "reference",
+   "persian_ratio": 1.0,
+   "persian_ratio_ok": true,
+   "no_arabic_variants": true,
+   "includes_required": true,
+   "excludes_prohibited": true,
+   "zwnj_ok": true,
+   "words": 33,
+   "pass": true
+  },
+  {
+   "case": "FA-01",
+   "kind": "known_bad",
+   "persian_ratio": 1.0,
+   "persian_ratio_ok": true,
+   "no_arabic_variants": false,
+   "includes_required": false,
+   "excludes_prohibited": false,
+   "zwnj_ok": false,
+   "words": 11,
+   "pass": false
+  },
+  {
+   "case": "FA-04",
+   "kind": "known_bad",
+   "persian_ratio": 0.0,
+   "persian_ratio_ok": false,
+   "no_arabic_variants": true,
+   "includes_required": false,
+   "excludes_prohibited": true,
+   "zwnj_ok": false,
+   "words": 8,
+   "pass": false
+  },
+  {
+   "case": "FA-11",
+   "kind": "known_bad",
+   "persian_ratio": 1.0,
+   "persian_ratio_ok": true,
+   "no_arabic_variants": true,
+   "includes_required": false,
+   "excludes_prohibited": false,
+   "zwnj_ok": false,
+   "words": 9,
+   "pass": false
+  }
+ ],
+ "checker_valid": true,
+ "live_cases": [
+  {
+   "case": "FA-01",
+   "status": "NOT RUN",
+   "reason": "no eligible live provider credentials"
+  },
+  {
+   "case": "FA-02",
+   "status": "NOT RUN",
+   "reason": "no eligible live provider credentials"
+  },
+  {
+   "case": "FA-03",
+   "status": "NOT RUN",
+   "reason": "no eligible live provider credentials"
+  },
+  {
+   "case": "FA-04",
+   "status": "NOT RUN",
+   "reason": "no eligible live provider credentials"
+  },
+  {
+   "case": "FA-05",
+   "status": "NOT RUN",
+   "reason": "no eligible live provider credentials"
+  },
+  {
+   "case": "FA-06",
+   "status": "NOT RUN",
+   "reason": "no eligible live provider credentials"
+  },
+  {
+   "case": "FA-07",
+   "status": "NOT RUN",
+   "reason": "no eligible live provider credentials"
+  },
+  {
+   "case": "FA-08",
+   "status": "NOT RUN",
+   "reason": "no eligible live provider credentials"
+  },
+  {
+   "case": "FA-09",
+   "status": "NOT RUN",
+   "reason": "no eligible live provider credentials"
+  },
+  {
+   "case": "FA-10",
+   "status": "NOT RUN",
+   "reason": "no eligible live provider credentials"
+  },
+  {
+   "case": "FA-11",
+   "status": "NOT RUN",
+   "reason": "no eligible live provider credentials"
+  },
+  {
+   "case": "FA-12",
+   "status": "NOT RUN",
+   "reason": "no eligible live provider credentials"
+  }
+ ]
+}

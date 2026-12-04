@@ -1,0 +1,45 @@
+{
+ "method": "heuristic token estimate (Perso-Arabic 2.5 chars/token, other 4); not vendor tokenizer",
+ "runs": [
+  {
+   "run": "ideas.generate(3) +5 refs",
+   "status": "ok",
+   "model_calls": 1,
+   "prompt_chars": 3876,
+   "est_input_tokens": 1154,
+   "est_output_tokens": 243
+  },
+  {
+   "run": "script.create",
+   "status": "ok",
+   "model_calls": 1,
+   "prompt_chars": 2330,
+   "est_input_tokens": 654,
+   "est_output_tokens": 174
+  },
+  {
+   "run": "caption.prepare",
+   "status": "ok",
+   "model_calls": 1,
+   "prompt_chars": 2272,
+   "est_input_tokens": 638,
+   "est_output_tokens": 111
+  },
+  {
+   "run": "location.analyze (text part only)",
+   "status": "ok",
+   "model_calls": 1,
+   "prompt_chars": 2335,
+   "est_input_tokens": 650,
+   "est_output_tokens": 417
+  },
+  {
+   "run": "create_30_day_plan (13 slots)",
+   "status": "ok",
+   "model_calls": 1,
+   "prompt_chars": 2262,
+   "est_input_tokens": 632,
+   "est_output_tokens": 707
+  }
+ ]
+}

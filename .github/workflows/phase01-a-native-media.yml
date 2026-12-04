@@ -1,0 +1,199 @@
+name: phase01-a-native-media
+# Phase 01A feasibility (agent A): Windows x64 build, automated tests, unsigned artifact, ASR benchmark.
+# Runs only for this branch's own paths; superseded runs of the same ref are cancelled.
+on:
+  workflow_dispatch:
+    inputs:
+      asr:
+        description: "Run the Persian ASR benchmark job"
+        type: boolean
+        default: true
+  push:
+    branches: [feasibility/phase01-a-native-media]
+    paths:
+      - "spikes/native_media/**"
+      - ".github/workflows/phase01-a-native-media.yml"
+
+concurrency:
+  group: phase01-a-native-media-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  FFMPEG_URL: https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-12-03-12-48/ffmpeg-n8.1.4-win64-lgpl-shared-8.1.zip
+  FFMPEG_SHA256: 9b5b520180e6b356a4b8d56ec350fb48d6bb648caaedc5a156dfdbba8a0b5f1f
+  FFMPEG_DIRNAME: ffmpeg-n8.1.4-win64-lgpl-shared-8.1
+
+jobs:
+  build-test:
+    name: Windows x64 build + tests + artifact
+    runs-on: windows-2025
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: false
+          install: >-
+            git
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-cmake
+            mingw-w64-ucrt-x86_64-ninja
+
+      - name: FFmpeg (pinned LGPL shared build, SHA-256 verified)
+        shell: pwsh
+        run: |
+          Invoke-WebRequest -Uri $env:FFMPEG_URL -OutFile ffmpeg.zip -UseBasicParsing
+          $h = (Get-FileHash ffmpeg.zip -Algorithm SHA256).Hash.ToLower()
+          if ($h -ne $env:FFMPEG_SHA256) { throw "FFmpeg checksum mismatch: $h" }
+          Expand-Archive ffmpeg.zip -DestinationPath C:\ffmpeg
+          Get-ChildItem C:\ffmpeg\$env:FFMPEG_DIRNAME
+
+      - name: Git line endings (FetchContent clones + our patch must stay LF)
+        run: |
+          git config --global core.autocrlf false
+          "/c/Program Files/Git/bin/git.exe" config --global core.autocrlf false || true
+
+      - name: Toolchain versions
+        run: |
+          gcc --version | head -1
+          cmake --version | head -1
+          echo "runner: $(uname -a)"
+
+      - name: Configure (C99 targets, MinGW-w64 UCRT GCC)
+        run: |
+          cmake -S spikes/native_media -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DBB_FFMPEG_DIR="C:/ffmpeg/${FFMPEG_DIRNAME}" \
+            -DCMAKE_EXE_LINKER_FLAGS="-static-libgcc -static-libstdc++ -Wl,-Bstatic -lwinpthread -Wl,-Bdynamic"
+
+      - name: Build
+        run: cmake --build build -j4 2>&1 | tee build.log
+
+      - name: Bundle MinGW runtime DLLs (if any remain dynamic)
+        run: |
+          S=build/stage/BlueberryLab
+          for exe in $S/*.exe; do
+            ldd "$exe" | awk '/ucrt64/ {print $3}' | while read d; do cp -n "$d" $S/ || true; done
+          done
+          ls -la $S
+
+      - name: Test - CUI Persian text probe
+        id: t_ui
+        continue-on-error: true
+        run: |
+          mkdir -p evidence/ui
+          ./build/stage/BlueberryLab/ui_text_probe.exe build/stage/BlueberryLab/fonts evidence/ui | tee evidence/ui_text_probe.txt
+
+      - name: Test - lab screenshots (software renderer, EN/FA, light/dark, 100/150/200%)
+        id: t_shots
+        continue-on-error: true
+        run: |
+          mkdir -p evidence/shots
+          cmd //c "build\\stage\\BlueberryLab\\bb_lab.exe --shots evidence\\shots" ; ls evidence/shots | wc -l
+
+      - name: Test - media/subtitle/store self-test
+        id: t_media
+        continue-on-error: true
+        run: |
+          S=build/stage/BlueberryLab
+          $S/bbmedia.exe make-fixtures "$S/ffmpeg.exe" evidence/fixtures | tee evidence/fixtures.txt || echo "some fixtures unavailable (tests report NOT_RUN)"
+          $S/bbmedia.exe selftest evidence/fixtures evidence/media $S/subtitle_fonts | tee evidence/media_selftest.txt
+          rm -f evidence/fixtures/*.mp4 evidence/fixtures/*.mov evidence/fixtures/*.mkv evidence/fixtures/*.webm evidence/media/*.mp4 evidence/media/*.bbdb* evidence/media/*.wav
+
+      - name: Test - interactive window benchmark (CI VM, not a reference device)
+        id: t_bench
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath build\stage\BlueberryLab\bb_lab.exe -ArgumentList "--bench","15","$PWD\evidence\ui_bench_ci.json" -PassThru
+          if (-not $p.WaitForExit(120000)) { $p.Kill(); throw "bench timed out" }
+          Get-Content evidence\ui_bench_ci.json
+          build\stage\BlueberryLab\bbmedia.exe caps | Tee-Object evidence\caps_ci.json
+          Get-CimInstance Win32_Processor | Select-Object Name,NumberOfCores,NumberOfLogicalProcessors | Format-List | Out-File evidence\ci_machine.txt
+          Get-CimInstance Win32_VideoController | Select-Object Name,DriverVersion | Format-List | Out-File -Append evidence\ci_machine.txt
+
+      - name: Package unsigned artifact + SHA-256
+        run: |
+          cd build/stage
+          find BlueberryLab -type f | sort | xargs sha256sum > BlueberryLab/SHA256SUMS.txt
+          "/c/Program Files/7-Zip/7z.exe" a -tzip ../../BlueberryLab-phase01a-win64.zip BlueberryLab > /dev/null
+          cd ../..
+          sha256sum BlueberryLab-phase01a-win64.zip | tee BlueberryLab-phase01a-win64.zip.sha256
+          cp build.log evidence/
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BlueberryLab-phase01a-win64
+          path: |
+            BlueberryLab-phase01a-win64.zip
+            BlueberryLab-phase01a-win64.zip.sha256
+          retention-days: 30
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: phase01a-evidence-windows
+          path: evidence/
+          retention-days: 30
+
+      - name: Gate on test outcomes
+        if: always()
+        run: |
+          echo "ui=${{ steps.t_ui.outcome }} shots=${{ steps.t_shots.outcome }} media=${{ steps.t_media.outcome }} bench=${{ steps.t_bench.outcome }}"
+          test "${{ steps.t_ui.outcome }}" = success && test "${{ steps.t_media.outcome }}" = success && test "${{ steps.t_shots.outcome }}" = success
+
+  asr-bench:
+    name: Persian ASR benchmark (CPU, CI VM)
+    needs: build-test
+    if: github.event_name == 'workflow_dispatch' && inputs.asr  # ~2 h; run manually, results in run 47332005488
+    runs-on: windows-2025
+    timeout-minutes: 330
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/download-artifact@v4
+        with:
+          name: BlueberryLab-phase01a-win64
+      - name: Unpack
+        shell: pwsh
+        run: Expand-Archive BlueberryLab-phase01a-win64.zip -DestinationPath app
+      - uses: actions/cache@v4
+        with:
+          path: |
+            asr/models
+            asr/fleurs_fa_dev.tar.gz
+            asr/fleurs_fa_dev.tsv
+          key: asr-models-5359861c-fleurs-70bb2e84-v1
+      - name: Corpus (FLEURS fa_ir dev, CC-BY-4.0, pinned) + synthetic noise/denoise derivations
+        run: python spikes/native_media/scripts/asr_eval.py prepare --ffmpeg app/BlueberryLab/ffmpeg.exe --out asr --n 40 --noisy 15
+      - name: Models (pinned, SHA-256 verified)
+        run: python spikes/native_media/scripts/asr_eval.py models --out asr --set ci
+      - name: WER/CER/RTF/RAM matrix
+        run: python spikes/native_media/scripts/asr_eval.py run --bbasr app/BlueberryLab/bbasr.exe --out asr --set ci --threads 4
+      - name: Timestamp accuracy (synthetic composite, VAD reference)
+        run: python spikes/native_media/scripts/asr_eval.py timing --bbasr app/BlueberryLab/bbasr.exe --out asr --models small-q8_0,large-v3-turbo-q5_0 --threads 4
+      - name: Machine
+        shell: pwsh
+        run: Get-CimInstance Win32_Processor | Select-Object Name,NumberOfCores,NumberOfLogicalProcessors | Format-List | Out-File asr\ci_machine.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: phase01a-asr-results
+          path: |
+            asr/asr_results.json
+            asr/timing_results.json
+            asr/utterances.tsv
+            asr/timing_*.tsv
+            asr/manifest_*.tsv
+            asr/timing_ref.tsv
+            asr/ci_machine.txt
+          retention-days: 30

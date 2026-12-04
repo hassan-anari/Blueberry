@@ -1,0 +1,89 @@
+name: phase01-b-instagram
+
+on:
+  pull_request:
+    paths:
+      - "spikes/instagram/**"
+      - "docs/phase01/agent-b/**"
+      - ".github/workflows/phase01-b-instagram.yml"
+  push:
+    branches: ["feasibility/phase01-b-instagram"]
+    paths:
+      - "spikes/instagram/**"
+      - "docs/phase01/agent-b/**"
+      - ".github/workflows/phase01-b-instagram.yml"
+  workflow_dispatch:
+    inputs:
+      live:
+        description: "Run gated LIVE read-only checks (requires environment 'instagram-live' secrets and approval)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: phase01-b-instagram-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  deterministic:
+    name: Deterministic tests (no network, no secrets)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: spikes/instagram
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: spikes/instagram/requirements-dev.txt
+      - run: python -m pip install -r requirements-dev.txt
+      - name: Capability matrix in sync
+        run: python tools/capability_matrix.py --check
+      - name: Tests
+        run: python -m pytest --junitxml=junit.xml
+      - name: Live harness refuses to run without opt-in
+        run: python live/live_check.py --json live-not-run.json && grep -q '"NOT RUN"' live-not-run.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: phase01-b-test-evidence
+          path: |
+            spikes/instagram/junit.xml
+            spikes/instagram/live-not-run.json
+          retention-days: 30
+
+  live:
+    name: Gated live checks (owner-approved environment only)
+    if: github.event_name == 'workflow_dispatch' && inputs.live
+    needs: deterministic
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: instagram-live
+    defaults:
+      run:
+        working-directory: spikes/instagram
+    env:
+      BB_IG_LIVE: "1"
+      BB_IG_TEST_USER_ID: ${{ secrets.BB_IG_TEST_USER_ID }}
+      BB_IG_TEST_ACCESS_TOKEN: ${{ secrets.BB_IG_TEST_ACCESS_TOKEN }}
+      # Publishing / messaging stay disabled here; enable only by explicit owner edit.
+      BB_IG_LIVE_PUBLISH: "0"
+      BB_IG_LIVE_MESSAGE: "0"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install -r requirements-dev.txt
+      - run: python live/live_check.py --json live-results.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: phase01-b-live-evidence
+          path: spikes/instagram/live-results.json
+          retention-days: 30

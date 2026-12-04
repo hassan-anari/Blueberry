@@ -1,0 +1,7 @@
+# Pinned for reproducible Phase 01B spike CI (resolved 2026-12-04, Python 3.12)
+pytest==8.3.3
+cryptography==51.0.1
+fastapi==0.115.5
+starlette==0.41.3
+pydantic==2.14.4
+httpx==0.27.2

@@ -102,7 +102,9 @@ typedef struct bb_decode_opts {
 } bb_decode_opts;
 
 bb_decoder *bb_decoder_open(const char *path, const bb_decode_opts *opts, char *err, size_t errcap);
-const char *bb_decoder_hw(const bb_decoder *d);   /* "none" or device type actually used */
+const char *bb_decoder_hw(const bb_decoder *d);   /* "none" or hardware device type opened */
+/* frames that really came from the hardware path vs software (a device can open and still fall back per stream) */
+void bb_decoder_frame_paths(const bb_decoder *d, int64_t *hw_frames, int64_t *sw_frames);
 /* Seeks so that the next bb_decoder_next returns the frame displayed at t_us
  * (the last frame with pts <= t_us). Accurate seek: keyframe seek + decode forward. */
 int bb_decoder_seek(bb_decoder *d, int64_t t_us);

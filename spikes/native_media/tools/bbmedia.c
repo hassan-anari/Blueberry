@@ -204,11 +204,15 @@ static void t_decode(const char *dir, const char *hwmode) {
         bb_media_info mi; bb_media_probe(p, &mi, err, sizeof err);
         double fps = n / (dt > 0 ? dt : 1e-9), rt = (mi.duration_us / 1e6) / (dt > 0 ? dt : 1e-9);
         int orient_ok = (mi.display_h > mi.display_w) == (h > w);
+        int64_t hwf = 0, swf = 0; bb_decoder_frame_paths(d, &hwf, &swf);
         if (!strcmp(hwmode, "hw") && !strcmp(bb_decoder_hw(d), "none"))
             result(id, "NOT_RUN", "no usable hardware decoder on this machine (software path used): %d frames %.1f fps", n, fps);
+        else if (!strcmp(hwmode, "hw") && hwf == 0)
+            result(id, "NOT_RUN", "device %s opened but every frame fell back to software (hw_frames=0 sw_frames=%lld): %d frames %.1f fps",
+                   bb_decoder_hw(d), (long long)swf, n, fps);
         else
-            result(id, PASSFAIL(r == 0 && n > 0 && !nonmono && orient_ok), "hw=%s frames=%d %dx%d decode+scale %.1f fps (%.2fx realtime) nonmonotonic=%d",
-                   bb_decoder_hw(d), n, w, h, fps, rt, nonmono);
+            result(id, PASSFAIL(r == 0 && n > 0 && !nonmono && orient_ok), "hw=%s hw_frames=%lld sw_frames=%lld frames=%d %dx%d decode+scale %.1f fps (%.2fx realtime) nonmonotonic=%d",
+                   bb_decoder_hw(d), (long long)hwf, (long long)swf, n, w, h, fps, rt, nonmono);
         bb_decoder_close(d);
     }
 }

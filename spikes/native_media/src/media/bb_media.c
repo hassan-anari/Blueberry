@@ -321,6 +321,7 @@ struct bb_decoder {
     bool eof;
     AVFrame *pending;          /* frame held back while searching for seek target */
     char hwname[32];
+    int64_t hw_frames, sw_frames;   /* frames actually delivered by the hardware path vs software */
 };
 
 static enum AVPixelFormat hw_pix_fmt = AV_PIX_FMT_NONE;   /* per-process; prototype uses one decoder at a time */
@@ -386,6 +387,7 @@ bb_decoder *bb_decoder_open(const char *path, const bb_decode_opts *o, char *err
 }
 
 const char *bb_decoder_hw(const bb_decoder *d) { return d->hwname; }
+void bb_decoder_frame_paths(const bb_decoder *d, int64_t *hw, int64_t *sw) { if (hw) *hw = d->hw_frames; if (sw) *sw = d->sw_frames; }
 
 static int seek_raw(bb_decoder *d, int64_t t_us) {
     if (t_us < 0) t_us = 0;
@@ -433,6 +435,7 @@ static int64_t frame_us(bb_decoder *d, const AVFrame *f) {
 
 static int convert(bb_decoder *d, AVFrame *src, bb_frame *f) {
     AVFrame *in = src;
+    if (src->hw_frames_ctx) d->hw_frames++; else d->sw_frames++;
     if (src->hw_frames_ctx) {
         av_frame_unref(d->sw);
         if (av_hwframe_transfer_data(d->sw, src, 0) < 0) return BB_ERR_CODEC;

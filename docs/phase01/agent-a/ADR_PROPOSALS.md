@@ -6,10 +6,10 @@ Evidence references point to GATE_REGISTER.md rows and BENCHMARK_REPORT.md secti
 ## ADR-A01 — Keep CUI, pinned by commit, with a small Blueberry patch queue
 **Context.** G07 required empirical validation, not rejection on documented limits. At `0b8113f8` CUI shapes and
 reorders Persian in static text and single-line fields, but its multi-line text area drew Persian unshaped and in
-logical order (FAIL, evidence `textarea_*` PNGs before the patch).
+logical order (FAIL; Local-Linux probe screenshots before the patch).
 **Decision.** Keep CUI (C99, MIT). Pin an exact commit (`cmake/BBDeps.cmake`). Carry fixes as reviewed patches in
 `spikes/native_media/patches/cui/` applied by FetchContent; offer each upstream. First patch **BB-CUI-001**
-(108 lines in `cui_textedit.c`): each wrapped text-area line reuses CUI's own single-line caret-cell model
+(+105 / −2 lines in `cui_textedit.c`): each wrapped text-area line reuses CUI's own single-line caret-cell model
 (shaping, bidi levels, grapheme stepping, selection spans, hit testing, IME rect), per-paragraph base direction
 (first strong letter, else the area's direction). No new dependency: CUI's internal OpenType shaper (GSUB/GPOS) and
 Unicode 17 bidi tables suffice for Persian; HarfBuzz/FriBidi/FreeType were therefore **not** added to the UI.

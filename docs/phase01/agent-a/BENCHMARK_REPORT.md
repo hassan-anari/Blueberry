@@ -39,8 +39,9 @@ Revision 0.1.0 | 2026-12-04
 | H.264 1080×1920 60 fps MOV | 240 | 540×960 | 701.3 | 11.7× |
 | HEVC 1080×1920 | — | — | NOT RUN on CI-Win (no LGPL HEVC encoder could create the fixture: kvazaar failed, `hevc_mf` has no MFT on the VM). Local-Linux: decode, seek (open-GOP back-off) and export PASS | — |
 
-Hardware decode rows in the run log (`hw=dxva2`) are **not** counted: FFmpeg logged `dxva2_vld` initialisation failures, so the
-frames were most likely decoded in software. The test now counts frames that really come from the hardware path (commit after `7c79d49`).
+Hardware decode: run 47332005488 printed `hw=dxva2` PASS, which was wrong (FFmpeg logged `dxva2_vld` init failures). The hardened test in
+run 47351065297 (head `5bee12f`) counts frames per path: DXVA2 device opens but **hw_frames=0** on all 8 fixtures → **NOT RUN** (no GPU on CI).
+Re-run on 47351065297: selftest 56 PASS / 0 FAIL / 14 NOT RUN, 48.5 s, peak RSS 622 MB; lab idle 1.67 % of one core, 32.8 MB, first frame 0.076 s.
 
 ### 3.2 Seek (keyframe seek + decode forward to the exact frame, then 4 frame steps)
 | Fixture | Seeks | Exact misses | Worst error | Mean seek + 4 steps |

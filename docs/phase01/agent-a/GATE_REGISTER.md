@@ -3,7 +3,7 @@ Revision 0.1.0 | 2026-12-04 | Base `main` @ `04964720fe5229d01b0efa18bfacb961a64
 
 Status vocabulary: **PASS** (measured, meets criterion) · **FAIL** (measured, does not meet) · **BLOCKED** (cannot be run
 without something outside agent A's control) · **NOT RUN** (not executed; reason given). Each row names where the evidence was
-produced: **CI-Win** = GitHub Actions `windows-2025` VM, run `47332005488` (head `7c79d49`), no usable GPU;
+produced: **CI-Win** = GitHub Actions `windows-2025` VM, run `47351065297` (head `5bee12f`; later commits change docs only) for build/tests/artifact and run `47332005488` (head `7c79d49`) for the ASR job, no usable GPU;
 **Local-Linux** = agent sandbox, Linux aarch64, 2 cores, used only for development and secondary evidence;
 **Device** = owner physical Windows PC (none yet). No row is a physical reference-device result.
 
@@ -11,7 +11,7 @@ produced: **CI-Win** = GitHub Actions `windows-2025` VM, run `47332005488` (head
 | Gate | Phase 01A verdict | Why |
 |---|---|---|
 | **G07** CUI and Persian | **CONDITIONAL PASS** for proceeding with CUI | Persian display, shaping, bidi, ZWNJ, fallback, selection, copy/paste and multi-line editing pass on CI-Win **with one isolated CUI patch (BB-CUI-001)**; without it multi-line Persian editing FAILS. Inline IME composition, screen reader and interactive DPI checks are NOT RUN / known gaps → owner checks U1–U11 |
-| **G08** Media | **PASS on CI scope**, hardware paths NOT RUN | 64 PASS / 0 FAIL / 6 NOT RUN on CI-Win: probe, decode, exact seek, VFR, rotation, 4K, A/V sync, audio, proxy, trim, cancel, disk-full, corrupt input, export via OS encoder, preview-vs-export golden frames. GPU decode/encode NOT RUN (no GPU); HEVC NOT RUN on CI-Win (no LGPL HEVC encoder for synthetic fixture) but PASS on Local-Linux |
+| **G08** Media | **PASS on CI scope**, hardware paths NOT RUN | 56 PASS / 0 FAIL / 14 NOT RUN on CI-Win (run 47351065297; the 8 extra NOT RUN are hardware-decode rows, see B-04): probe, decode, exact seek, VFR, rotation, 4K, A/V sync, audio, proxy, trim, cancel, disk-full, corrupt input, export via OS encoder, preview-vs-export golden frames. GPU decode/encode NOT RUN (no GPU); HEVC NOT RUN on CI-Win (no LGPL HEVC encoder for synthetic fixture) but PASS on Local-Linux |
 | **G09** Persian ASR | **OPEN** — feasible pipeline, quality NOT proven | whisper.cpp runs locally end-to-end; FLEURS fa_ir (read speech) CPU matrix on CI-Win in BENCHMARK_REPORT §4. Consented natural creator speech, dialects, code-switching, correction time: NOT RUN (needs owner corpus) |
 | **G11** (native/media part) | **CONDITIONAL** | Inventory complete with pins/checksums; Phase 01 binary uses a third-party LGPLv3 FFmpeg build with unneeded libs → own minimal LGPL-2.1 build proposed (ADR-A04); H.264/AAC patent position needs counsel |
 | **G12** (local persistence/crash part) | **PASS (local scope)** | SQLite WAL store: 12 forced kills mid-commit, 0 acknowledged commits lost; corrupt DB refused and left byte-identical. Power-loss, sync, outbox, uploads out of agent A scope / NOT RUN |
@@ -35,7 +35,7 @@ produced: **CI-Win** = GitHub Actions `windows-2025` VM, run `47332005488` (head
 | B-01 | G08 | MEDIA-001 | Probe 8 synthetic fixtures (H.264 portrait/landscape/rot90/VFR/4K/60 fps MOV, VP9/Opus, A/V sync) | MEDIA-PROBE ×8 | PASS (CI-Win) |
 | B-02 | G08 | MEDIA-001 | Reject truncated, non-media, missing file with typed error | MEDIA-REJECT ×3 | PASS (CI-Win) |
 | B-03 | G08 | MEDIA-002/003 | Software decode + scale to 540×960, monotonic timestamps, correct orientation | MEDIA-DECODE-sw ×8 (4K portrait 182.9 fps, 1080×1920 697 fps) | PASS (CI-Win) |
-| B-04 | G08 | MEDIA-002/013 | Hardware decode (D3D11VA/DXVA2/CUDA) | CI-Win run 47332005488 reported `hw=dxva2` PASS, but the log shows `dxva2_vld` hwaccel init errors → frames likely software. Test hardened (counts frames really delivered by hardware) in next commit | **NOT RUN** (treated as inconclusive; Device) |
+| B-04 | G08 | MEDIA-002/013 | Hardware decode (D3D11VA/DXVA2/CUDA) | CI-Win run 47332005488 reported `hw=dxva2` PASS, but the log shows `dxva2_vld` hwaccel init errors → frames likely software. Hardened test in run 47351065297: DXVA2 device opens but hw_frames=0 on all 8 fixtures (every frame software) | **NOT RUN** on CI-Win (no GPU); Device NOT RUN |
 | B-05 | G08 | MEDIA-003 | Exact seek + frame step: 25 random seeks, 0 misses, 0 ms worst error | MEDIA-SEEK ×3 | PASS (CI-Win) |
 | B-06 | G08 | MEDIA-003 | HEVC open-GOP seek (CRA/RASL) | Local-Linux after back-off fix | PASS (Local-Linux); NOT RUN on CI-Win (no HEVC fixture encoder in LGPL build) |
 | B-07 | G08 | MEDIA-006 | Audio extract to 16 kHz WAV, waveform buckets | MEDIA-AUDIO-EXTRACT, MEDIA-WAVEFORM | PASS (CI-Win) |
@@ -69,4 +69,4 @@ produced: **CI-Win** = GitHub Actions `windows-2025` VM, run `47332005488` (head
 | E-03 | G12 | CORE-010 | Power loss / OS crash | needs hardware | NOT RUN |
 | F-01 | G11 | — | Dependency/licence inventory with pins and checksums | DEPENDENCY_LICENSE_INVENTORY.md | PASS (document) |
 | F-02 | G11 | MEDIA-013/014 | H.264 / AAC / HEVC patent obligations for distribution | needs counsel | **BLOCKED** (legal) |
-| G-01 | — | CORE-001 | Unsigned Windows x64 artifact with SHA-256 | `BlueberryLab-phase01a-win64.zip` sha256 `f8f0a51120e16c374756ae2336a0e6303ef382645d8861abf89c11f7addd0f5b` (run 47332005488) | PASS |
+| G-01 | — | CORE-001 | Unsigned Windows x64 artifact with SHA-256 | `BlueberryLab-phase01a-win64.zip` sha256 `38c93f32fad4980727376a4e31d561b0d74bb5fe69f9b845bb17f083d47e1013` (run 47351065297, artifact id 15850199725) | PASS |

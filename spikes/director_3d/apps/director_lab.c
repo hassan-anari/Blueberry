@@ -64,7 +64,7 @@ static double rss_mb(int peak) {
 static void exe_dir(char *out, size_t cap, const char *argv0) {
     char *s, *b;
 #ifdef _WIN32
-    wchar_t w[MAX_PATH]; GetModuleFileNameW(NULL, w, MAX_PATH);
+    wchar_t w[MAX_PATH]; (void)argv0; GetModuleFileNameW(NULL, w, MAX_PATH);
     WideCharToMultiByte(CP_UTF8, 0, w, -1, out, (int)cap, NULL, NULL);
 #else
     snprintf(out, cap, "%s", argv0);
@@ -737,7 +737,7 @@ static int shots(const char *dir, const char *out) {
 int main(int argc, char **argv) {
     double t_start = now_s(), bench = 0; char dir[1024]; cui_app *app; lab *L; int frames = 0;
     double first_frame = -1, idle_cpu0 = 0, idle_t0 = 0, rss_core_first = 0; int phase = 0, phase_frames0 = 0, nf = 0; double ft[240]; double t_phase = 0;
-    double open3d_ms = 0, rss_open = 0, idle_cpu = 0; int idle_frames = 0, min_frames = 0, idle_renders = 0; double rss_before_close = 0;
+    double open3d_ms = 0, rss_open = 0, idle_cpu = 0, first_scene_ms = -1; int idle_frames = 0, min_frames = 0, idle_renders = 0, vpw = 0, vph = 0; double rss_before_close = 0;
     exe_dir(dir, sizeof dir, argv[0]);
     if (argc > 2 && !strcmp(argv[1], "--shots")) return shots(dir, argv[2]);
     if (argc > 3 && !strcmp(argv[1], "--bench")) bench = atof(argv[2]);
@@ -749,8 +749,13 @@ int main(int argc, char **argv) {
         if (first_frame < 0 && frames == 2) { first_frame = now_s() - t_start; rss_core_first = rss_mb(0); }
         if (bench <= 0 || first_frame < 0) continue;
         /* bench state machine: 0 open 3D, 1 idle, 2 orbit frames, 3 minimized, 4 close 3D, 5 write */
-        if (phase == 0) { double t0 = now_s(); module_open(L); scene_open(L, 0); L->vp_dirty = L->pv_dirty = 1; frame(L); open3d_ms = (now_s() - t0) * 1000; rss_open = rss_mb(0);
-                          phase = 1; idle_t0 = now_s(); idle_cpu0 = cpu_s(); phase_frames0 = L->frames_rendered; min_frames = frames; cui_request_wakeup(cui_app_ui(app), (float)bench); continue; }
+        if (phase == 0) { double t0 = now_s(); module_open(L); scene_open(L, 0); open3d_ms = (now_s() - t0) * 1000;
+                          phase = 10; t_phase = now_s(); cui_request_redraw(cui_app_ui(app)); continue; }
+        if (phase == 10) {   /* settle: first viewport + preview renders happen here (layout needs one frame) */
+            if (L->vp_dirty || L->pv_dirty || now_s() - t_phase < 1.5) { if (first_scene_ms < 0 && !L->vp_dirty && !L->pv_dirty) first_scene_ms = (now_s() - t_phase) * 1000; cui_request_wakeup(cui_app_ui(app), 0.25f); continue; }
+            rss_open = rss_mb(0); vpw = L->vp.w; vph = L->vp.h;
+            phase = 1; idle_t0 = now_s(); idle_cpu0 = cpu_s(); phase_frames0 = L->frames_rendered; min_frames = frames; cui_request_wakeup(cui_app_ui(app), (float)bench); continue;
+        }
         if (phase == 1) {
             if (now_s() - idle_t0 < bench) { cui_request_wakeup(cui_app_ui(app), (float)(bench - (now_s() - idle_t0))); continue; }
             idle_cpu = cpu_s() - idle_cpu0; idle_frames = frames - min_frames - 1; idle_renders = L->frames_rendered - phase_frames0; phase = 2; nf = 0; t_phase = now_s();
@@ -770,12 +775,12 @@ int main(int argc, char **argv) {
             { int a, b; for (a = 0; a < nf; a++) for (b = a + 1; b < nf; b++) if (sorted[b] < sorted[a]) { double t = sorted[a]; sorted[a] = sorted[b]; sorted[b] = t; } }
             if (o) {
                 fprintf(o, "{\"kind\":\"blueberry.director3d.lab_bench\",\"startup_to_first_frame_s\":%.3f,\"rss_core_only_mb\":%.1f,\"open_3d_module_and_scene_ms\":%.1f,"
-                           "\"module_load_ms\":%.2f,\"rss_with_scene_mb\":%.1f,\"idle_seconds\":%.1f,\"idle_cpu_seconds\":%.3f,\"idle_cpu_percent_of_one_core\":%.2f,"
+                           "\"module_load_ms\":%.2f,\"first_viewport_and_preview_ms\":%.1f,\"rss_with_scene_mb\":%.1f,\"idle_seconds\":%.1f,\"idle_cpu_seconds\":%.3f,\"idle_cpu_percent_of_one_core\":%.2f,"
                            "\"idle_ui_frames\":%d,\"viewport_renders_during_idle\":%d,\"orbit_frames\":%d,\"orbit_viewport_render_ms_avg\":%.2f,\"orbit_viewport_render_ms_p50\":%.2f,"
                            "\"orbit_viewport_render_ms_p95\":%.2f,\"orbit_viewport_render_ms_max\":%.2f,\"viewport_px\":[%d,%d],\"viewport_renders_while_minimized_2s\":%d,"
                            "\"rss_before_close_mb\":%.1f,\"rss_after_close_and_unload_mb\":%.1f,\"rss_peak_mb\":%.1f,\"window_backend\":\"%s\",\"window_software_renderer\":%s,\"dpi_scale\":%.2f}\n",
-                        first_frame, rss_core_first, open3d_ms, L->load_ms, rss_open, bench, idle_cpu, 100.0 * idle_cpu / bench, idle_frames, idle_renders, nf,
-                        nf ? sum / nf : 0, nf ? sorted[nf / 2] : 0, nf ? sorted[(int)(nf * 0.95)] : 0, mx, L->vp.w, L->vp.h, min_frames,
+                        first_frame, rss_core_first, open3d_ms, L->load_ms, first_scene_ms, rss_open, bench, idle_cpu, 100.0 * idle_cpu / bench, idle_frames, idle_renders, nf,
+                        nf ? sum / nf : 0, nf ? sorted[nf / 2] : 0, nf ? sorted[(int)(nf * 0.95)] : 0, mx, vpw, vph, min_frames,
                         rss_before_close, rss_mb(0), rss_mb(1), cui_app_backend(app), cui_app_is_software(app) ? "true" : "false", cui_dpi_scale(cui_app_ui(app)));
                 fclose(o);
             }

@@ -28,6 +28,10 @@ static int m4inv_affine(m4 a, m4 *o) {
 }
 static void gmatrix(gbuf *b, m4 m) { int i; gprintf(b, "\"matrix\":["); for (i = 0; i < 16; i++) gprintf(b, "%s%.7g", i ? "," : "", (double)m.m[i]); gprintf(b, "]"); }
 
+/* the body (and tripod) of the camera the shot is filmed through is not part of what that camera sees */
+static int skip_instance(const bb3d_scene *s, const bb3d_shot *sh, uint32_t e) {
+    return sh && BB3D_ENTITY_KIND(e) == BB3D_KIND_CAMERA && BB3D_ENTITY_INDEX(e) < s->n_cameras && !strcmp(s->cameras[BB3D_ENTITY_INDEX(e)].id, sh->camera);
+}
 int bb3d_glb_export(const char *path, const bb3d_scene *s, bb3d_world *w, int shot) {
     gbuf js = {0}, bin = {0}, acc = {0}, views = {0}, meshes = {0}, nodes = {0}; int n_inst = bb3d_world_instance_count(w), i, j, k;
     int *mesh_map = NULL, n_mesh_ids = 0, n_meshes = 0, n_acc = 0, n_views = 0, n_nodes = 0, rc = -1;
@@ -38,8 +42,9 @@ int bb3d_glb_export(const char *path, const bb3d_scene *s, bb3d_world *w, int sh
     for (i = 0; i < n_mesh_ids; i++) mesh_map[i] = -1;
     /* meshes: one glTF mesh per cached geometry, flat normals, linear vertex colours, emissive split */
     for (i = 0; i < n_inst; i++) {
-        const bb3d_mesh *m; int mid, pass, first = 1;
-        bb3d_world_instance(w, i, &m, &mid, NULL, NULL);
+        const bb3d_mesh *m; int mid, pass, first = 1; uint32_t ent;
+        bb3d_world_instance(w, i, &m, &mid, NULL, &ent);
+        if (skip_instance(s, sh, ent)) continue;
         if (mesh_map[mid] >= 0 || m->nt == 0) continue;
         mesh_map[mid] = n_meshes++;
         gprintf(&meshes, "%s{\"name\":\"mesh_%d\",\"primitives\":[", n_meshes > 1 ? "," : "", mid);
@@ -86,7 +91,7 @@ int bb3d_glb_export(const char *path, const bb3d_scene *s, bb3d_world *w, int sh
     for (i = 0; i < n_inst; i++) {
         const bb3d_mesh *m; int mid; m4 xf; uint32_t e; const char *kind; int idx; const char *nm = "";
         bb3d_world_instance(w, i, &m, &mid, &xf, &e);
-        if (mesh_map[mid] < 0) continue;
+        if (mesh_map[mid] < 0 || skip_instance(s, sh, e)) continue;
         idx = BB3D_ENTITY_INDEX(e);
         switch (BB3D_ENTITY_KIND(e)) {
         case BB3D_KIND_OBJECT: kind = "object"; nm = s->objects[idx].id; break;

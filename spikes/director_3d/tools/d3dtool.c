@@ -278,7 +278,7 @@ static int cmd_selftest(const char *scenes_dir, const char *fixtures_dir, const 
         /* GLB export + re-import with cgltf */
         snprintf(p2, sizeof p2, "%s/%s_r%d.glb", out_dir, s->scene_id, s->revision);
         bb3d_world_sync(w, s, 0, 0, NULL);
-        k = bb3d_glb_export(p2, s, w, 0);
+        k = bb3d_glb_export(p2, s, w, -1);   /* whole scene, every camera body included */
         snprintf(name, sizeof name, "glb_export_reimport[%d]", i + 1);
         if (k || bb3d_glb_inspect(p2, &gi, err, sizeof err)) result(name, 0, "%s", k ? "export failed" : err);
         else {
@@ -620,12 +620,14 @@ static int cmd_engines(const char *scene_path, const char *out_dir, const char *
             const bb3d_shot *sh = &s->shots[shot]; int ai = bb3d_find_actor(s, sh->subject);
             bb3d_shot_camera(s, sh, 0, &cs); bb3d_view_shot(&v, &cs);
             if (ai >= 0 && !bb3d_entity_screen_box(w, &v, W, H, BB3D_ENTITY(BB3D_KIND_ACTOR, ai), box) && !jolteon_uv(o1, s->actors[ai].id, uv)) {
-                float bu0 = box[0] / W, bu1 = box[2] / W, bv0 = box[1] / H, bv1 = box[3] / H;
-                float d = fmaxf(fmaxf(fabsf(bu0 - uv[0]), fabsf(bu1 - uv[1])), fmaxf(fabsf(bv0 - uv[2]), fabsf(bv1 - uv[3])));
+                /* Jolteon reports the visible (clipped, occlusion-aware) extent; compare our geometric box clipped to the frame on
+                 * the edges occlusion cannot move: top of the subject and its horizontal extent */
+                float bu0 = fmaxf(0, box[0] / W), bu1 = fminf(1, box[2] / W), bv0 = fmaxf(0, box[1] / H), bv1 = fminf(1, box[3] / H);
+                float d = fmaxf(fabsf(bv0 - uv[2]), fmaxf(fabsf(bu0 - uv[0]), fabsf(bu1 - uv[1])));
                 bjw_arr_begin(&jw, "subject_uv_jolteon"); for (k = 0; k < 4; k++) bjw_num(&jw, NULL, uv[k]); bjw_arr_end(&jw);
-                bjw_arr_begin(&jw, "subject_uv_blueberry"); bjw_num(&jw, NULL, bu0); bjw_num(&jw, NULL, bu1); bjw_num(&jw, NULL, bv0); bjw_num(&jw, NULL, bv1); bjw_arr_end(&jw);
-                bjw_num(&jw, "framing_max_abs_diff_uv", d);
-                result("jolteon_framing_agrees", d < 0.05f, "subject box Jolteon u[%.2f..%.2f] v[%.2f..%.2f] vs Blueberry u[%.2f..%.2f] v[%.2f..%.2f]; max diff %.3f of frame",
+                bjw_arr_begin(&jw, "subject_uv_blueberry_clipped"); bjw_num(&jw, NULL, bu0); bjw_num(&jw, NULL, bu1); bjw_num(&jw, NULL, bv0); bjw_num(&jw, NULL, bv1); bjw_arr_end(&jw);
+                bjw_num(&jw, "framing_max_abs_diff_top_and_sides", d);
+                result("jolteon_framing_agrees", d < 0.03f, "subject Jolteon u[%.3f..%.3f] v[%.3f..%.3f] vs Blueberry u[%.3f..%.3f] v[%.3f..%.3f] (bottom edge may differ: occlusion); top/sides max diff %.3f of frame",
                        (double)uv[0], (double)uv[1], (double)uv[2], (double)uv[3], (double)bu0, (double)bu1, (double)bv0, (double)bv1, (double)d);
             } else result("jolteon_framing_agrees", 0, "could not read subject bounds from Jolteon output");
         }

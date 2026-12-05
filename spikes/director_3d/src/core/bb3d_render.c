@@ -105,6 +105,7 @@ struct bb3d_world {
     bb3d_world_stats last;
     int cancel_after;
     uint64_t state_hash, smap_key;
+    float *glc; uint8_t *gsh, *gflag; size_t gcap;
 };
 bb3d_world *bb3d_world_create(void) { bb3d_world *w = (bb3d_world *)calloc(1, sizeof *w); if (w) w->cancel_after = -1; return w; }
 void bb3d_world_set_cancel_after(bb3d_world *w, int n) { w->cancel_after = n; }
@@ -116,6 +117,7 @@ void bb3d_world_release(bb3d_world *w) {
     free(w->inst); w->inst = NULL; w->n_inst = w->cap_inst = 0;
     free(w->scratch); w->scratch = NULL; w->cap_scratch = 0;
     free(w->smap); w->smap = NULL; w->smap_size = 0; w->smap_key = 0;
+    free(w->glc); free(w->gsh); free(w->gflag); w->glc = NULL; w->gsh = w->gflag = NULL; w->gcap = 0;
 }
 void bb3d_world_destroy(bb3d_world *w) { if (!w) return; bb3d_world_release(w); free(w); }
 void bb3d_world_set_base_dir(bb3d_world *w, const char *dir) { snprintf(w->base_dir, sizeof w->base_dir, "%s", dir ? dir : ""); }
@@ -320,7 +322,7 @@ int bb3d_entity_screen_box(const bb3d_world *w, const bb3d_view *v, int fw, int 
 }
 
 /* ------------------------------------------------------------------ rasteriser */
-typedef struct { float x, y, z, w; v3 wp; } cvert;     /* clip-space vertex + world position */
+typedef struct { float x, y, z, w; v3 wp; float lc[4]; } cvert;     /* clip-space vertex + world position + key-light clip coords */
 typedef struct {
     uint8_t lit[3], shadowed[3];      /* sRGB colour with and without the key light */
     int use_shadow;                   /* 1: per-pixel shadow test */
@@ -330,6 +332,7 @@ typedef struct {
     bb3d_frame *f;
     const float *smap; int smap_n; m4 light_vp; int light_ortho;
     int depth_only; float *zbuf; int zw, zh;
+    float *glc; uint8_t *gsh, *gflag;     /* deferred shadow resolve: light clip coords + shadowed colour of the visible surface */
 } raster_ctx;
 
 static int clip_near(const cvert in[3], cvert out[4]) {
@@ -342,14 +345,14 @@ static int clip_near(const cvert in[3], cvert out[4]) {
             float t = da / (da - db); cvert c;
             c.x = a->x + (b->x - a->x) * t; c.y = a->y + (b->y - a->y) * t; c.z = a->z + (b->z - a->z) * t; c.w = a->w + (b->w - a->w) * t;
             c.wp = v3lerp(a->wp, b->wp, t);
+            { int q; for (q = 0; q < 4; q++) c.lc[q] = a->lc[q] + (b->lc[q] - a->lc[q]) * t; }
             out[n++] = c;
         }
     }
     return n;
 }
-static float shadow_vis(const raster_ctx *rc, v3 wp) {
-    float c[4], u, v, z; int x, y, n = rc->smap_n, k, lit = 0;
-    m4xform4(rc->light_vp, wp, c);
+static float shadow_vis(const raster_ctx *rc, const float c[4]) {
+    float u, v, z; int x, y, n = rc->smap_n, k, lit = 0;
     if (c[3] <= 1e-5f) return 1;
     u = (c[0] / c[3] * 0.5f + 0.5f) * (float)n; v = (1 - (c[1] / c[3] * 0.5f + 0.5f)) * (float)n; z = c[2] / c[3] * 0.5f + 0.5f;
     if (u < 0 || v < 0 || u >= n || v >= n || z > 1) return 1;
@@ -377,14 +380,19 @@ static void raster_tri(raster_ctx *rc, const cvert *v0, const cvert *v1, const c
     px0 = (int)floorf(minx); px1 = (int)ceilf(maxx); py0 = (int)floorf(miny); py1 = (int)ceilf(maxy);
     if (px0 < 0) px0 = 0; if (py0 < 0) py0 = 0; if (px1 > W - 1) px1 = W - 1; if (py1 > H - 1) py1 = H - 1;
     if (px0 > px1 || py0 > py1) return;
-    for (py = py0; py <= py1; py++) {
-        float cy = (float)py + 0.5f;
-        for (px = px0; px <= px1; px++) {
-            float cx = (float)px + 0.5f, b0, b1, b2, d; int o;
-            b0 = ((x[1] - cx) * (y[2] - cy) - (x[2] - cx) * (y[1] - cy)) / area;
-            b1 = ((x[2] - cx) * (y[0] - cy) - (x[0] - cx) * (y[2] - cy)) / area;
-            b2 = 1 - b0 - b1;
-            if (b0 < 0 || b1 < 0 || b2 < 0) continue;
+    {
+    /* barycentrics are affine in screen space: evaluate at the row start, then step by constant increments */
+    float inv = 1.0f / area;
+    float d0x = -(y[2] - y[1]) * inv, d1x = -(y[0] - y[2]) * inv;            /* d(b)/d(cx) */
+    float d0y = (x[2] - x[1]) * inv, d1y = (x[0] - x[2]) * inv;              /* d(b)/d(cy) */
+    float cx0 = (float)px0 + 0.5f, cy0 = (float)py0 + 0.5f;
+    float r0 = ((x[1] - cx0) * (y[2] - cy0) - (x[2] - cx0) * (y[1] - cy0)) * inv;
+    float r1 = ((x[2] - cx0) * (y[0] - cy0) - (x[0] - cx0) * (y[2] - cy0)) * inv;
+    for (py = py0; py <= py1; py++, r0 += d0y, r1 += d1y) {
+        float b0 = r0, b1 = r1;
+        for (px = px0; px <= px1; px++, b0 += d0x, b1 += d1x) {
+            float b2 = 1 - b0 - b1, d; int o;
+            if (b0 < -1e-6f || b1 < -1e-6f || b2 < -1e-6f) continue;
             d = b0 * z[0] + b1 * z[1] + b2 * z[2];
             if (d < 0 || d > 1) continue;
             o = py * W + px;
@@ -395,19 +403,17 @@ static void raster_tri(raster_ctx *rc, const cvert *v0, const cvert *v1, const c
             {
                 uint8_t *p = rc->f->rgba + (size_t)o * 4; const uint8_t *c = ts->lit;
                 if (ts->use_shadow) {
-                    float pw0 = b0 * iw[0], pw1 = b1 * iw[1], pw2 = b2 * iw[2], s = 1.0f / (pw0 + pw1 + pw2), vis;
-                    v3 wp = v3add(v3add(v3scale(v[0]->wp, pw0 * s), v3scale(v[1]->wp, pw1 * s)), v3scale(v[2]->wp, pw2 * s));
-                    vis = shadow_vis(rc, wp);
-                    if (vis < 1) {
-                        p[0] = (uint8_t)(ts->shadowed[0] + (ts->lit[0] - ts->shadowed[0]) * vis);
-                        p[1] = (uint8_t)(ts->shadowed[1] + (ts->lit[1] - ts->shadowed[1]) * vis);
-                        p[2] = (uint8_t)(ts->shadowed[2] + (ts->lit[2] - ts->shadowed[2]) * vis);
-                        p[3] = 255; continue;
-                    }
-                }
+                    /* light-space clip coords are linear in world space: perspective-correct interpolation; the shadow test itself
+                     * runs once per visible pixel after all triangles (deferred), so overdraw does not pay for it */
+                    float pw0 = b0 * iw[0], pw1 = b1 * iw[1], pw2 = b2 * iw[2], s = 1.0f / (pw0 + pw1 + pw2); int q;
+                    for (q = 0; q < 4; q++) rc->glc[(size_t)o * 4 + q] = (v[0]->lc[q] * pw0 + v[1]->lc[q] * pw1 + v[2]->lc[q] * pw2) * s;
+                    rc->gsh[(size_t)o * 3] = ts->shadowed[0]; rc->gsh[(size_t)o * 3 + 1] = ts->shadowed[1]; rc->gsh[(size_t)o * 3 + 2] = ts->shadowed[2];
+                    rc->gflag[o] = 1;
+                } else if (rc->gflag) rc->gflag[o] = 0;
                 p[0] = c[0]; p[1] = c[1]; p[2] = c[2]; p[3] = 255;
             }
         }
+    }
     }
 }
 static void draw_clip_tri(raster_ctx *rc, const cvert in[3], const tri_shade *ts) {
@@ -518,7 +524,7 @@ void bb3d_render(bb3d_world *w, const bb3d_scene *s, const bb3d_render_opts *o, 
     /* shadow map from the key light */
     if (o->flags & BB3D_DRAW_SHADOWS) key = pick_key_light(s, sh);
     if (key >= 0) {
-        const bb3d_light *l = &s->lights[key]; m4 lv, lp; int n = 1024; float ext = fmaxf(s->room.width, s->room.depth) * 0.75f + 1.0f;
+        const bb3d_light *l = &s->lights[key]; m4 lv, lp; int n = 640; float ext = fmaxf(s->room.width, s->room.depth) * 0.75f + 1.0f;
         v3 lpos = v3make(l->pos[0], l->pos[1], l->pos[2]), ltg = v3make(l->target[0], l->target[1], l->target[2]);
         if (w->smap_size != n) { free(w->smap); w->smap = (float *)malloc((size_t)n * n * sizeof(float)); w->smap_size = w->smap ? n : 0; w->smap_key = 0; }
         if (w->smap) {
@@ -553,6 +559,16 @@ void bb3d_render(bb3d_world *w, const bb3d_scene *s, const bb3d_render_opts *o, 
             rc.depth_only = 0;
         } else key = -1;
     }
+    /* deferred shadow buffers */
+    if (key >= 0) {
+        if (w->gcap < npx) {
+            free(w->glc); free(w->gsh); free(w->gflag);
+            w->glc = (float *)malloc(npx * 4 * sizeof(float)); w->gsh = (uint8_t *)malloc(npx * 3); w->gflag = (uint8_t *)malloc(npx);
+            w->gcap = (w->glc && w->gsh && w->gflag) ? npx : 0;
+        }
+        if (w->gcap >= npx) { rc.glc = w->glc; rc.gsh = w->gsh; rc.gflag = w->gflag; memset(w->gflag, 0, npx); }
+        else key = -1;
+    }
     /* main pass */
     for (i = 0; i < w->n_inst; i++) {
         const instance *in = &w->inst[i]; const bb3d_mesh *m = &w->cache[in->ce].mesh;
@@ -585,13 +601,27 @@ void bb3d_render(bb3d_world *w, const bb3d_scene *s, const bb3d_render_opts *o, 
                     v3 full = v3mul(alb, v3add(base, keyc)), shad = v3mul(alb, base);
                     ts.lit[0] = to_srgb8(full.x); ts.lit[1] = to_srgb8(full.y); ts.lit[2] = to_srgb8(full.z);
                     ts.shadowed[0] = to_srgb8(shad.x); ts.shadowed[1] = to_srgb8(shad.y); ts.shadowed[2] = to_srgb8(shad.z);
-                    ts.use_shadow = key >= 0 && (keyc.x + keyc.y + keyc.z) > 0.004f && !(in->flags & INST_NO_SHADOW);
+                    ts.use_shadow = key >= 0 && rc.gflag && (keyc.x + keyc.y + keyc.z) > 0.004f && !(in->flags & INST_NO_SHADOW);
                 }
             }
             (void)is_floor;
             ts.id = in->entity + 1;   /* +1 so that 0 means "nothing" even for room 0 */
-            for (k = 0; k < 3; k++) { float c4[4]; v3 p = k == 0 ? a : k == 1 ? b : c; m4xform4(vp, p, c4); cv[k].x = c4[0]; cv[k].y = c4[1]; cv[k].z = c4[2]; cv[k].w = c4[3]; cv[k].wp = p; }
+            for (k = 0; k < 3; k++) {
+                float c4[4]; v3 p = k == 0 ? a : k == 1 ? b : c; m4xform4(vp, p, c4); cv[k].x = c4[0]; cv[k].y = c4[1]; cv[k].z = c4[2]; cv[k].w = c4[3]; cv[k].wp = p;
+                if (ts.use_shadow) m4xform4(rc.light_vp, p, cv[k].lc);
+            }
             draw_clip_tri(&rc, cv, &ts);
+        }
+    }
+    /* deferred shadow resolve: one test per visible pixel */
+    if (key >= 0 && rc.gflag) {
+        size_t o;
+        for (o = 0; o < npx; o++) if (rc.gflag[o]) {
+            float vis = shadow_vis(&rc, rc.glc + o * 4);
+            if (vis < 1) {
+                uint8_t *p = f->rgba + o * 4; const uint8_t *sc = rc.gsh + o * 3;
+                p[0] = (uint8_t)(sc[0] + (p[0] - sc[0]) * vis); p[1] = (uint8_t)(sc[1] + (p[1] - sc[1]) * vis); p[2] = (uint8_t)(sc[2] + (p[2] - sc[2]) * vis);
+            }
         }
     }
     /* overlays */

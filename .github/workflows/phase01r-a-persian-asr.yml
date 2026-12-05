@@ -9,6 +9,10 @@ on:
         description: "Run the benchmark jobs"
         type: boolean
         default: true
+      probes_only:
+        description: "Bench jobs run only streaming/cancel probes, offline check and the lab end-to-end (no full benchmark)"
+        type: boolean
+        default: false
   push:
     branches: [feasibility/phase01r-a-persian-asr]
     paths:
@@ -23,6 +27,7 @@ permissions:
   contents: read
 
 env:
+  PYTHONIOENCODING: utf-8
   TINYASR_COMMIT: 70dc7786290e6481693242ab9f296b6e446576e1
   RUST_TOOLCHAIN: "1.100.1"
   ART: BlueberryASRLab-phase01r-a-win64
@@ -141,6 +146,11 @@ jobs:
       - name: Package unsigned portable artifact + SHA-256 (no model weights inside)
         shell: msys2 {0}
         run: |
+          L=build/stage/BlueberryASRLab/licenses; mkdir -p $L
+          cp spikes/persian_asr/_deps/tinyasr/LICENSE $L/LICENSE-tinyasr-GPL-3.0-or-later.txt || echo 'WARN: licence file missing: LICENSE-tinyasr-GPL-3.0-or-later.txt'
+          cp build/_deps_dl/lic_vz/OFL.txt $L/LICENSE-Vazirmatn-OFL-1.1.txt || echo 'WARN: licence file missing: LICENSE-Vazirmatn-OFL-1.1.txt'
+          cp build/_deps_dl/lic_in/LICENSE.txt $L/LICENSE-Inter-OFL-1.1.txt || echo 'WARN: licence file missing: LICENSE-Inter-OFL-1.1.txt'
+          printf 'bb_engine_tract_ctc.dll statically links sonos/tract 0.23.11 (MIT OR Apache-2.0) and its crates.io dependencies;\nsee spikes/persian_asr/engines/tract_ctc/Cargo.lock for the exact list.\n' > $L/NOTICE-tract-ctc.txt
           cd build/stage
           rm -rf BlueberryASRLab/packs/* BlueberryASRLab/packs/.staging BlueberryASRLab/packs/.downloads
           (cd BlueberryASRLab && find . -type f | sort | xargs sha256sum > SHA256SUMS.txt)
@@ -220,7 +230,9 @@ jobs:
       - name: Prepare natural-speech fixtures (pinned, checksum-verified downloads)
         shell: pwsh
         run: |
-          python spikes/persian_asr/bench/prepare.py --out fx --cache fxcache --ffmpeg lab/BlueberryASRLab/packs/media.ffmpeg-lgpl-win64/bin/ffmpeg.exe --sets "${{ matrix.sets }}"
+          $sets = "${{ matrix.sets }}"
+          if ("${{ inputs.probes_only }}" -eq "true") { $sets = "fleurs_dev40,fleurs_long" }
+          python spikes/persian_asr/bench/prepare.py --out fx --cache fxcache --ffmpeg lab/BlueberryASRLab/packs/media.ffmpeg-lgpl-win64/bin/ffmpeg.exe --sets $sets
           if ($LASTEXITCODE -ne 0) { throw "prepare failed" }
       - name: Install model packs (download from upstream, SHA-256 verified)
         shell: pwsh
@@ -245,7 +257,10 @@ jobs:
       - name: Benchmark (native bbasr, one process per model x set x variant)
         shell: pwsh
         run: |
-          python spikes/persian_asr/bench/run_bench.py --lab lab/BlueberryASRLab --fixtures fx --out runs --plan ${{ matrix.plan }}
+          $po = @()
+          if ("${{ inputs.probes_only }}" -eq "true") { $po = @("--probes-only") }
+          python spikes/persian_asr/bench/run_bench.py --lab lab/BlueberryASRLab --fixtures fx --out runs --plan ${{ matrix.plan }} @po
+          if ($LASTEXITCODE -ne 0) { throw "run_bench failed" }
       - name: ASR Lab end-to-end (headless software renderer, real models, EN + FA screenshots)
         if: matrix.plan == 'tinyasr' || matrix.plan == 'tract'
         continue-on-error: true

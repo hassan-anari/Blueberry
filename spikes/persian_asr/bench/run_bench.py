@@ -48,7 +48,12 @@ def main():
     ap.add_argument("--fixtures", required=True)
     ap.add_argument("--out", required=True)
     ap.add_argument("--plan", required=True)
+    ap.add_argument("--probes-only", action="store_true", help="skip the benchmark runs; streaming + cancel probes only")
     a = ap.parse_args()
+    try:  # Windows CI consoles are cp1252; transcripts are Persian
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    except Exception:  # noqa
+        pass
     exe = os.path.join(a.lab, "bbasr.exe" if os.name == "nt" else "bbasr")
     os.makedirs(a.out, exist_ok=True)
     log = []
@@ -57,7 +62,7 @@ def main():
         for pkg in pkgs:
             if pkg not in pkgs_seen:
                 pkgs_seen.append(pkg)
-            for s in sets:
+            for s in ([] if a.probes_only else sets):
                 tsv = os.path.join(a.fixtures, s + ".tsv")
                 if not os.path.exists(tsv):
                     log.append({"set": s, "package": pkg, "status": "NOT RUN", "reason": "fixture set missing"})

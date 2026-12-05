@@ -123,6 +123,12 @@ def main():
             rec["word_offset_vs_mms"] = stats(off)
             rec["onset_signed_median_ms"] = signed_median(on)
             rec["offset_signed_median_ms"] = signed_median(off)
+            # INDICATIVE ONLY: error left after removing this run's own constant bias (in-sample, not a held-out
+            # calibration) - separates a fixed emission delay from timing jitter
+            if on and off:
+                bo, bf = statistics.median(on), statistics.median(off)
+                rec["word_onset_bias_removed_in_sample"] = stats([x - bo for x in on])
+                rec["word_offset_bias_removed_in_sample"] = stats([x - bf for x in off])
         if setname == "hambam_long":
             on, off, missed, n = [], [], 0, 0
             for d in items:

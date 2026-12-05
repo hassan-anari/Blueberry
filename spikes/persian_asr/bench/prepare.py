@@ -53,13 +53,20 @@ def fetch(cache, key):
         return dst
     print(f"download {key}: {url}", flush=True)
     tmp = dst + ".part"
-    req = urllib.request.Request(url, headers={"User-Agent": "blueberry-phase01r-bench"})
-    with urllib.request.urlopen(req, timeout=600) as r, open(tmp, "wb") as f:
-        while True:
-            b = r.read(1 << 20)
-            if not b:
-                break
-            f.write(b)
+    for attempt in range(5):  # a stalled socket (seen in CI) fails after 120 s and the download restarts
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": "blueberry-phase01r-bench"})
+            with urllib.request.urlopen(req, timeout=120) as r, open(tmp, "wb") as f:
+                while True:
+                    b = r.read(1 << 20)
+                    if not b:
+                        break
+                    f.write(b)
+            break
+        except Exception as e:  # noqa
+            print(f"  attempt {attempt + 1} failed: {e}", flush=True)
+            if attempt == 4:
+                raise
     got = digest(tmp, algo)
     if got != want_hex:
         os.remove(tmp)

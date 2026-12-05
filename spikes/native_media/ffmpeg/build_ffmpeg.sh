@@ -120,6 +120,10 @@ make -s -C "$WORK/src/nv-codec-headers" PREFIX="$PREFIX" install
 log "AMF headers"
 mkdir -p "$PREFIX/include/AMF"; cp -r "$WORK/src/amf/amf/public/include/." "$PREFIX/include/AMF/"
 log "libvpl (static dispatcher)"
+# MinGW fix (same as MSYS2's libvpl package): the MSVC<2005 shim redefines wcscpy_s/wcscat_s for any
+# non-MSVC compiler (_MSC_VER undefined == 0) and breaks the UCRT headers. Idempotent source edit.
+sed -i 's/^#if _MSC_VER < 1400/#if defined(_MSC_VER) \&\& _MSC_VER < 1400/' "$WORK/src/libvpl/libvpl/src/windows/mfx_dispatcher_defs.h"
+grep -n "_MSC_VER < 1400" "$WORK/src/libvpl/libvpl/src/windows/mfx_dispatcher_defs.h"
 rm -rf "$WORK/b-libvpl"
 cmake -S "$WORK/src/libvpl" -B "$WORK/b-libvpl" -G Ninja "${CMAKE_CROSS[@]}" -DCMAKE_BUILD_TYPE=Release \
   -DCMAKE_INSTALL_PREFIX="$PREFIX" -DCMAKE_INSTALL_LIBDIR=lib -DBUILD_SHARED_LIBS=OFF -DBUILD_TOOLS=OFF \

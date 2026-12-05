@@ -152,6 +152,7 @@ typedef struct lab {
     struct { uint64_t gen, serial; int64_t pts; int w, h; } tex_key;   /* identity of the image in the texture */
     double style_t;                   /* last pipeline rebuild (style changes are coalesced) */
     bool legacy_upload; int hw_decode;
+    cui_texture tex_retired;          /* released mid-frame: destroyed at the start of the next frame (the current draw list may still reference it) */
     /* instrumentation */
     struct { int64_t frames, uploads, tex_creates, frame_requests, redraw_requests, wakeups, pv_opens; } st;
     float peaks[600]; bool have_peaks;
@@ -192,7 +193,8 @@ static void rebuild_style(lab *L) {
 }
 
 static void release_texture(lab *L) {
-    if (L->tex) cui_image_destroy(L->ui, L->tex);
+    if (L->tex_retired) cui_image_destroy(L->ui, L->tex_retired);   /* retired in an earlier frame: no longer drawn */
+    L->tex_retired = L->tex;
     L->tex = 0; L->tex_w = L->tex_h = 0;
     memset(&L->tex_key, 0, sizeof L->tex_key);
 }
@@ -537,6 +539,7 @@ static void page_subtitles(lab *L) {
 
 static void frame(lab *L) {
     cui_ctx *ui = L->ui;
+    if (L->tex_retired) { cui_image_destroy(ui, L->tex_retired); L->tex_retired = 0; }
     cui_column(ui, .width = CUI_FILL, .height = CUI_FILL, .bg = CUI_COLOR_BACKGROUND, .direction = L->fa ? CUI_DIRECTION_RTL : CUI_DIRECTION_LTR) {
         cui_row(ui, .pad = 12, .gap = 12, .width = CUI_FILL, .align = CUI_ALIGN_CENTER) {
             cui_heading(ui, T(L, S_TITLE), 4);
@@ -719,6 +722,7 @@ static void lab_destroy(lab *L) {
     wait_job(L, 30);
     bb_preview_close(L->pv); L->pv = NULL;
     release_texture(L);
+    if (L->tex_retired) { cui_image_destroy(L->ui, L->tex_retired); L->tex_retired = 0; }
     free(L->subs); L->subs = NULL;
 }
 
@@ -829,13 +833,13 @@ static int soak(cui_app *app, lab *L, int cycles, const char *out, const char *v
         case 5: L->time = L->duration * 0.5f; step = 6; break;
         case 6: L->busy = 2; memset(&L->job, 0, sizeof L->job); run_async(export_job, L); step = 7; break;  /* export (UI path) */
         case 7: if (!L->busy) { if (strncmp(L->status, "Exported", 8)) fails++; step = 8; } break;
-        case 8: {                                                                                         /* close */
-            close_video(L);
+        case 8: close_video(L); step = 9; break;                                                          /* close */
+        case 9: {                                  /* next frame: retired texture destroyed, then measure */
             memsnap m; mem_now(&m); bb_live_counts lc; bb_live_get(&lc);
             fprintf(o, "%s{\"cycle\":%d,\"ws_mb\":%.1f,\"private_mb\":%.1f,\"peak_ws_mb\":%.1f,\"handles\":%ld,\"gdi\":%ld,\"user\":%ld,"
                        "\"live\":{\"previews\":%d,\"decoders\":%d,\"sources\":%d,\"graphs\":%d,\"exports\":%d},\"texture_alive\":%s,\"export\":\"%s\"}",
                     cycle ? "," : "", cycle + 1, m.ws_mb, m.private_mb, m.peak_ws_mb, m.handles, m.gdi, m.user,
-                    lc.previews, lc.decoders, lc.sources, lc.graphs, lc.exports, L->tex ? "true" : "false", strncmp(L->status, "Exported", 8) ? "FAILED" : "ok");
+                    lc.previews, lc.decoders, lc.sources, lc.graphs, lc.exports, (L->tex || L->tex_retired) ? "true" : "false", strncmp(L->status, "Exported", 8) ? "FAILED" : "ok");
             fflush(o);
             cycle++; step = 0; break; }
         }

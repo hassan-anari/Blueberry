@@ -1310,19 +1310,24 @@ int bb_render_export(const bb_render_desc *d, bb_job *job, bb_render_result *res
     ve->color_range = AVCOL_RANGE_MPEG; ve->colorspace = AVCOL_SPC_BT709; ve->color_primaries = AVCOL_PRI_BT709; ve->color_trc = AVCOL_TRC_BT709;
     if (oc->oformat->flags & AVFMT_GLOBALHEADER) ve->flags |= AV_CODEC_FLAG_GLOBAL_HEADER;
     if (avcodec_open2(ve, venc, NULL) < 0) {
-        /* a hardware encoder can pass the probe and still refuse this size/session: CPU fallback */
-        const AVCodec *cpu = d->encoder ? NULL : avcodec_find_encoder_by_name("libopenh264");
-        AVCodecContext *v2 = cpu && cpu != venc ? avcodec_alloc_context3(cpu) : NULL;
-        if (v2) {
+        /* a hardware encoder can pass the probe and still refuse this size/session: try the next
+         * candidates in preference order (ending with the Media Foundation software encoder) */
+        AVCodecContext *v2 = NULL; const AVCodec *alt = NULL; const char *altname = NULL;
+        int k = 0; while (enc_pref[k] && strcmp(enc_pref[k], encname)) k++;
+        for (k = enc_pref[k] ? k + 1 : 0; !d->encoder && enc_pref[k] && !v2; k++) {
+            alt = avcodec_find_encoder_by_name(enc_pref[k]);
+            if (!alt) continue;
+            v2 = avcodec_alloc_context3(alt);
             v2->width = W; v2->height = H; v2->time_base = ve->time_base; v2->framerate = fr; v2->sample_aspect_ratio = ve->sample_aspect_ratio;
-            v2->pix_fmt = pick_pix_fmt(cpu); v2->bit_rate = ve->bit_rate; v2->gop_size = ve->gop_size; v2->flags = ve->flags;
+            v2->pix_fmt = pick_pix_fmt(alt); v2->bit_rate = ve->bit_rate; v2->gop_size = ve->gop_size; v2->flags = ve->flags;
             v2->color_range = ve->color_range; v2->colorspace = ve->colorspace; v2->color_primaries = ve->color_primaries; v2->color_trc = ve->color_trc;
+            if (avcodec_open2(v2, alt, NULL) < 0) avcodec_free_context(&v2); else altname = enc_pref[k];
         }
         avcodec_free_context(&ve);
-        if (!v2 || avcodec_open2(v2, cpu, NULL) < 0) {
-            JOB_ERR(job, "encoder %s failed to open", encname); avcodec_free_context(&v2); avformat_free_context(oc); src_close(&s); LIVE_DEC(live_exports); return BB_ERR_CODEC;
+        if (!v2) {
+            JOB_ERR(job, "encoder %s failed to open (no fallback opened)", encname); avformat_free_context(oc); src_close(&s); LIVE_DEC(live_exports); return BB_ERR_CODEC;
         }
-        ve = v2; venc = cpu; encname = "libopenh264";
+        ve = v2; venc = alt; encname = altname;
     }
     AVStream *ovs = avformat_new_stream(oc, NULL);
     avcodec_parameters_from_context(ovs->codecpar, ve);

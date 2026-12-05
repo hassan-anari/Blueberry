@@ -49,7 +49,7 @@ rows.append(("Idle working set after 15 s (MB)", fmt(g(ub, "working_set_mb")), f
 rows.append(("Idle CPU % of one core", fmt(g(ub, "idle_cpu_percent_of_one_core")), fmt(g(ua, "idle_cpu_percent_of_one_core"))))
 pb, pa = load("before-ui_bench_proc.json"), load("after-ui_bench_proc.json")
 rows.append(("bb_lab --bench peak WS, process (MB)", fmt(g(pb, "peak_ws_mb")), fmt(g(pa, "peak_ws_mb"))))
-for lab, f in (("Export 1080x1920 + ASS, libopenh264", "export_openh264"), ("Export 1080x1920 + ASS, default encoder", "export_default"), ("Export 4K libopenh264", "export_4k")):
+for lab, f in (("Export 1080x1920 + ASS, h264_mf (CPU MFT)", "export_cpumft"), ("Export 1080x1920 + ASS, default encoder", "export_default"), ("Export 4K h264_mf (CPU MFT)", "export_4k")):
     b, a = load(f"before-{f}.json"), load(f"after-{f}.json")
     rows.append((f"{lab}: peak WS (MB)", fmt(g(b, "peak_ws_mb")), fmt(g(a, "peak_ws_mb"))))
     rows.append((f"{lab}: max private (MB)", fmt(g(b, "sampled_max_private_mb")), fmt(g(a, "sampled_max_private_mb"))))

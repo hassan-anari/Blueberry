@@ -87,7 +87,7 @@ meson_build() {   # name [meson options...]
 
 mkdir -p "$PREFIX/share/blueberry"
 : > "$PREFIX/share/blueberry/SOURCES.txt"
-for n in zlib freetype fribidi harfbuzz libass dav1d openh264 nv-codec-headers amf libvpl ffmpeg; do fetch "$n"; done
+for n in zlib freetype fribidi harfbuzz libass dav1d nv-codec-headers amf libvpl ffmpeg; do fetch "$n"; done
 
 # ---- zlib (PNG encoder for golden-frame tests, compressed MOV headers)
 log "zlib (static)"
@@ -111,8 +111,8 @@ meson_build libass -Dfontconfig=disabled -Ddirectwrite=disabled -Dcoretext=disab
 
 # ---- AV1 software decode
 meson_build dav1d -Denable_tools=false -Denable_tests=false -Denable_examples=false -Dlogging=false
-# ---- CPU H.264 encoder fallback (BSD; LGPL-compatible). See MINIMAL_FFMPEG_BUILD.md for the patent note.
-meson_build openh264 -Dtests=disabled
+# CPU H.264 export fallback = Windows Media Foundation software encoder (h264_mf, OS-licensed); a
+# source-built OpenH264 is deliberately NOT included (ADR-A05 / DEPENDENCY_LICENSE_INVENTORY §3).
 
 # ---- hardware encoder interfaces (headers / dispatcher only; vendor runtimes come with the GPU driver)
 log "nv-codec-headers"
@@ -137,7 +137,7 @@ FF_FLAGS=(
   --enable-w32threads --enable-d3d11va --enable-dxva2 --enable-mediafoundation
   # external libraries (all static inside the FFmpeg DLLs)
   --enable-zlib --enable-libass --enable-libfreetype --enable-libfribidi --enable-libharfbuzz
-  --enable-libdav1d --enable-libopenh264 --enable-ffnvcodec --enable-nvenc --enable-amf --enable-libvpl
+  --enable-libdav1d --enable-ffnvcodec --enable-nvenc --enable-amf --enable-libvpl
   # I/O
   --enable-protocol=file
   --enable-demuxer=mov,matroska,wav
@@ -147,8 +147,8 @@ FF_FLAGS=(
   --enable-parser=h264,hevc,vp8,vp9,av1,aac,mpegaudio,opus,vorbis
   # audio decoders (phone/camera/web audio in MP4/MOV/MKV/WebM/WAV)
   --enable-decoder=aac,aac_latm,mp3float,opus,vorbis,flac,pcm_s16le,pcm_s16be,pcm_s24le,pcm_s24be,pcm_s32le,pcm_f32le,pcm_f64le
-  # encoders: H.264 hardware (NVIDIA/AMD/Intel/Media Foundation) + CPU fallback, AAC, PNG (golden frames)
-  --enable-encoder=h264_nvenc,h264_amf,h264_qsv,h264_mf,libopenh264,aac,png
+  # encoders: H.264 hardware (NVIDIA/AMD/Intel) + Media Foundation (hardware or Microsoft software MFT = CPU fallback), AAC, PNG (golden frames)
+  --enable-encoder=h264_nvenc,h264_amf,h264_qsv,h264_mf,aac,png
   # hardware decode (D3D11VA first, DXVA2 for older drivers)
   --enable-hwaccel=h264_d3d11va,h264_d3d11va2,h264_dxva2,hevc_d3d11va,hevc_d3d11va2,hevc_dxva2,vp9_d3d11va,vp9_d3d11va2,vp9_dxva2,av1_d3d11va,av1_d3d11va2,av1_dxva2
   # bitstream filters used by demux/mux/decoders
@@ -174,7 +174,7 @@ make -s -C "$WORK/b-ffmpeg" install
 STRIP=${CROSS:+$CROSS-}strip
 for d in "$PREFIX"/bin/*.dll; do "$STRIP" --strip-unneeded "$d"; done
 cp "$WORK/src/ffmpeg/COPYING.LGPLv2.1" "$PREFIX/share/blueberry/LICENSE-FFmpeg-LGPL-2.1.txt"
-for n in freetype:LICENSE.TXT fribidi:COPYING harfbuzz:COPYING libass:COPYING dav1d:COPYING openh264:LICENSE zlib:LICENSE libvpl:LICENSE amf:LICENSE.txt; do
+for n in freetype:LICENSE.TXT fribidi:COPYING harfbuzz:COPYING libass:COPYING dav1d:COPYING zlib:LICENSE libvpl:LICENSE amf:LICENSE.txt; do
   f="$WORK/src/${n%%:*}/${n#*:}"; [ -f "$f" ] && cp "$f" "$PREFIX/share/blueberry/LICENSE-${n%%:*}.txt" || true
 done
 sed -n '1,30p' "$WORK/src/nv-codec-headers/include/ffnvcodec/nvEncodeAPI.h" > "$PREFIX/share/blueberry/LICENSE-nv-codec-headers.txt"

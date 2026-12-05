@@ -7,7 +7,6 @@ fribidi|https://github.com/fribidi/fribidi.git|v1.0.16|68162babff4f39c4e2dc164a5
 harfbuzz|https://github.com/harfbuzz/harfbuzz.git|11.5.1|7497c4147469fd4102a7229222586ad5c743c5a1|MIT
 libass|https://github.com/libass/libass.git|0.17.4|bbb3c7f1570a4a021e52683f3fbdf74fe492ae84|ISC
 dav1d|https://github.com/videolan/dav1d.git|1.5.3|b546257f770768b2c88258c533da38b91a06f737|BSD-2-Clause
-openh264|https://github.com/cisco/openh264.git|v2.6.0|652bdb7719f30b52b08e506645a7322ff1b2cc6f|BSD-2-Clause
 nv-codec-headers|https://github.com/FFmpeg/nv-codec-headers.git|n12.2.72.0|c69278340ab1d5559c7d7bf0edf615dc33ddbba7|MIT
 amf|https://github.com/GPUOpen-LibrariesAndSDKs/AMF.git|v1.5.0|afed28d37aca1938da2eedc50599bb3535a987ec|MIT
 libvpl|https://github.com/intel/libvpl.git|v2.15.0|c45b5d786bf7cdabbe49ff1bab78693ad78feb78|MIT

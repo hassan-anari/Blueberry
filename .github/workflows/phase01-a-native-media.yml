@@ -219,19 +219,19 @@ jobs:
             & pwsh -NoProfile -File $M -Label "$n-ui-bench" -Out "$E\$n-ui_bench_proc.json" -Exe "$d\bb_lab.exe" -ArgLine "--bench 15 `"$E\$n-ui_bench.json`"" -TimeoutSec 180
             Get-Content "$E\$n-ui_bench.json"
             # startup latency x5 (process age at first frame, from the app's own JSON)
-            # export: identical source / subtitles / size / encoder (CPU libopenh264, deterministic) and default encoder
-            & pwsh -NoProfile -File $M -Label "$n-export-openh264" -Out "$E\$n-export_openh264.json" -Exe "$d\bbmedia.exe" -ArgLine "export `"$fx\h264_1080x1920_30.mp4`" `"$E\$n-export_openh264.mp4`" --ass `"$ass`" --fonts `"$d\subtitle_fonts`" --size 1080x1920 --enc libopenh264" -TimeoutSec 600
+            # export: identical source / subtitles / size / encoder (Media Foundation software MFT, CPU, deterministic) and default encoder
+            & pwsh -NoProfile -File $M -Label "$n-export-cpumft" -Out "$E\$n-export_cpumft.json" -Exe "$d\bbmedia.exe" -ArgLine "export `"$fx\h264_1080x1920_30.mp4`" `"$E\$n-export_cpumft.mp4`" --ass `"$ass`" --fonts `"$d\subtitle_fonts`" --size 1080x1920 --enc h264_mf" -TimeoutSec 600
             & pwsh -NoProfile -File $M -Label "$n-export-default" -Out "$E\$n-export_default.json" -Exe "$d\bbmedia.exe" -ArgLine "export `"$fx\h264_1080x1920_30.mp4`" `"$E\$n-export_default.mp4`" --ass `"$ass`" --fonts `"$d\subtitle_fonts`" --size 1080x1920" -TimeoutSec 600
-            & pwsh -NoProfile -File $M -Label "$n-export-4k" -Out "$E\$n-export_4k.json" -Exe "$d\bbmedia.exe" -ArgLine "export `"$fx\h264_2160x3840_30.mp4`" `"$E\$n-export_4k.mp4`" --size 2160x3840 --enc libopenh264" -TimeoutSec 900
+            & pwsh -NoProfile -File $M -Label "$n-export-4k" -Out "$E\$n-export_4k.json" -Exe "$d\bbmedia.exe" -ArgLine "export `"$fx\h264_2160x3840_30.mp4`" `"$E\$n-export_4k.mp4`" --size 2160x3840 --enc h264_mf" -TimeoutSec 900
             foreach ($f in @("h264_1080x1920_30.mp4","hevc_1080x1920_30.mp4","h264_2160x3840_30.mp4","vp9_720x1280.webm")) {
               & pwsh -NoProfile -File $M -Label "$n-decode-$f" -Out "$E\$n-decode_$f.json" -Exe "$d\bbmedia.exe" -ArgLine "decode `"$fx\$f`" none" -TimeoutSec 300
             }
             & "$d\bbmedia.exe" caps | Out-File "$E\$n-caps.json"
           }
           # export quality (identical encoder settings): before vs after, and each vs the source fixture
-          & "$T\bbmedia.exe" psnr-video "$E\before-export_openh264.mp4" "$E\after-export_openh264.mp4" 500 1500 2500 4000 5500 7000 | Out-File -Encoding utf8 "$E\psnr_before_vs_after_export.json"
-          & "$T\bbmedia.exe" psnr-video "$fx\h264_1080x1920_30.mp4" "$E\before-export_openh264.mp4" 500 1500 2500 4000 5500 7000 | Out-File -Encoding utf8 "$E\psnr_source_vs_before_export.json"
-          & "$T\bbmedia.exe" psnr-video "$fx\h264_1080x1920_30.mp4" "$E\after-export_openh264.mp4" 500 1500 2500 4000 5500 7000 | Out-File -Encoding utf8 "$E\psnr_source_vs_after_export.json"
+          & "$T\bbmedia.exe" psnr-video "$E\before-export_cpumft.mp4" "$E\after-export_cpumft.mp4" 500 1500 2500 4000 5500 7000 | Out-File -Encoding utf8 "$E\psnr_before_vs_after_export.json"
+          & "$T\bbmedia.exe" psnr-video "$fx\h264_1080x1920_30.mp4" "$E\before-export_cpumft.mp4" 500 1500 2500 4000 5500 7000 | Out-File -Encoding utf8 "$E\psnr_source_vs_before_export.json"
+          & "$T\bbmedia.exe" psnr-video "$fx\h264_1080x1920_30.mp4" "$E\after-export_cpumft.mp4" 500 1500 2500 4000 5500 7000 | Out-File -Encoding utf8 "$E\psnr_source_vs_after_export.json"
           # lab-level A/B: the new lab with the Phase 01A FFmpeg DLLs (isolates the FFmpeg change)
           Remove-Item -Recurse -Force C:\ab_ref -ErrorAction SilentlyContinue
           Copy-Item -Recurse $T C:\ab_ref

@@ -12,3 +12,9 @@ Temporary project Blueberry; native Windows x64 C99/CUI, FA/EN, Instagram first;
 - ROADMAP.md — phased delivery and CI/acceptance policy.
 
 235 V1 targets (197 without individually flagged external gate, 38 with one), 9 V2, 4 future. Non-gated entries still depend on upstream implementation, testing, legal review and shared gates. P0/P1 both remain V1 targets; changes require owner approval. Some proposed features extend beyond competitor claims. No guarantee of complete parity; private UI, paid feature options, current provider grants and performance must be validated. English technical docs are intended for coding agents; owner-facing discussion is Persian. No repository created, no code implemented, no provider account actions, no charges.
+
+## Owner scope addendum (2026-12-05)
+
+- [OWNER_SCOPE_ADDENDUM.md](OWNER_SCOPE_ADDENDUM.md) — owner decisions, Persian-only ASR, open-source direction and future 3D evaluation.
+- [DIRECTOR_3D_EVALUATION.md](DIRECTOR_3D_EVALUATION.md) — candidate engines and Phase 05 validation targets.
+- [PERSIAN_ASR_CANDIDATES.md](PERSIAN_ASR_CANDIDATES.md) — G09 shortlist and test protocol.

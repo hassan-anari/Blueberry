@@ -5,6 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <stdarg.h>
+#include <math.h>
 #define CGLTF_IMPLEMENTATION
 #include "cgltf.h"
 
@@ -34,7 +35,7 @@ static int skip_instance(const bb3d_scene *s, const bb3d_shot *sh, uint32_t e) {
 }
 int bb3d_glb_export(const char *path, const bb3d_scene *s, bb3d_world *w, int shot) {
     gbuf js = {0}, bin = {0}, acc = {0}, views = {0}, meshes = {0}, nodes = {0}; int n_inst = bb3d_world_instance_count(w), i, j, k;
-    int *mesh_map = NULL, n_mesh_ids = 0, n_meshes = 0, n_acc = 0, n_views = 0, n_nodes = 0, rc = -1;
+    int *mesh_map = NULL, n_mesh_ids = 0, n_meshes = 0, n_acc = 0, n_views = 0, n_nodes = 0, rc = -1, n_mats = 0; static uint32_t mats[512];
     char hex[17]; const bb3d_shot *sh = shot >= 0 && shot < s->n_shots ? &s->shots[shot] : NULL;
     for (i = 0; i < n_inst; i++) { int mid; bb3d_world_instance(w, i, NULL, &mid, NULL, NULL); if (mid + 1 > n_mesh_ids) n_mesh_ids = mid + 1; }
     mesh_map = (int *)malloc(sizeof(int) * (size_t)(n_mesh_ids + 1));
@@ -42,20 +43,25 @@ int bb3d_glb_export(const char *path, const bb3d_scene *s, bb3d_world *w, int sh
     for (i = 0; i < n_mesh_ids; i++) mesh_map[i] = -1;
     /* meshes: one glTF mesh per cached geometry, flat normals, linear vertex colours, emissive split */
     for (i = 0; i < n_inst; i++) {
-        const bb3d_mesh *m; int mid, pass, first = 1; uint32_t ent;
+        const bb3d_mesh *m; int mid, first = 1; uint32_t ent;
         bb3d_world_instance(w, i, &m, &mid, NULL, &ent);
         if (skip_instance(s, sh, ent)) continue;
         if (mesh_map[mid] >= 0 || m->nt == 0) continue;
         mesh_map[mid] = n_meshes++;
         gprintf(&meshes, "%s{\"name\":\"mesh_%d\",\"primitives\":[", n_meshes > 1 ? "," : "", mid);
-        for (pass = 0; pass < 2; pass++) {
-            int cnt = 0; size_t off; float lo[3] = {1e30f, 1e30f, 1e30f}, hi[3] = {-1e30f, -1e30f, -1e30f};
-            for (j = 0; j < m->nt; j++) if (m->emis[j] == pass) cnt++;
-            if (!cnt) continue;
-            /* positions */
+        /* one primitive per (colour, emissive) group, each with its own material: viewers that ignore COLOR_0 still see colours */
+        for (j = 0; j < m->nt; j++) {
+            uint32_t key = (uint32_t)m->col[j * 3] << 16 | (uint32_t)m->col[j * 3 + 1] << 8 | m->col[j * 3 + 2] | (uint32_t)m->emis[j] << 24;
+            int g, seen = 0, mat = -1, cnt = 0; size_t off; float lo[3] = {1e30f, 1e30f, 1e30f}, hi[3] = {-1e30f, -1e30f, -1e30f};
+            for (g = 0; g < j; g++) if (((uint32_t)m->col[g * 3] << 16 | (uint32_t)m->col[g * 3 + 1] << 8 | m->col[g * 3 + 2] | (uint32_t)m->emis[g] << 24) == key) { seen = 1; break; }
+            if (seen) continue;
+            for (g = 0; g < n_mats; g++) if (mats[g] == key) mat = g;
+            if (mat < 0 && n_mats < 512) { mats[n_mats] = key; mat = n_mats++; }
+            if (mat < 0) mat = 0;
+            for (g = j; g < m->nt; g++) if (((uint32_t)m->col[g * 3] << 16 | (uint32_t)m->col[g * 3 + 1] << 8 | m->col[g * 3 + 2] | (uint32_t)m->emis[g] << 24) == key) cnt++;
             galign4(&bin, 0); off = bin.n;
-            for (j = 0; j < m->nt; j++) if (m->emis[j] == pass) for (k = 0; k < 3; k++) {
-                v3 p = m->v[m->idx[j * 3 + k]]; float f3[3]; f3[0] = p.x; f3[1] = p.y; f3[2] = p.z; gput(&bin, f3, 12);
+            for (g = j; g < m->nt; g++) if (((uint32_t)m->col[g * 3] << 16 | (uint32_t)m->col[g * 3 + 1] << 8 | m->col[g * 3 + 2] | (uint32_t)m->emis[g] << 24) == key) for (k = 0; k < 3; k++) {
+                v3 p = m->v[m->idx[g * 3 + k]]; float f3[3]; f3[0] = p.x; f3[1] = p.y; f3[2] = p.z; gput(&bin, f3, 12);
                 if (p.x < lo[0]) lo[0] = p.x; if (p.y < lo[1]) lo[1] = p.y; if (p.z < lo[2]) lo[2] = p.z;
                 if (p.x > hi[0]) hi[0] = p.x; if (p.y > hi[1]) hi[1] = p.y; if (p.z > hi[2]) hi[2] = p.z;
             }
@@ -63,26 +69,16 @@ int bb3d_glb_export(const char *path, const bb3d_scene *s, bb3d_world *w, int sh
             gprintf(&acc, "%s{\"bufferView\":%d,\"componentType\":5126,\"count\":%d,\"type\":\"VEC3\",\"min\":[%.9g,%.9g,%.9g],\"max\":[%.9g,%.9g,%.9g]}",
                     n_acc ? "," : "", n_views, cnt * 3, (double)lo[0], (double)lo[1], (double)lo[2], (double)hi[0], (double)hi[1], (double)hi[2]);
             n_views++; n_acc++;
-            /* normals */
             off = bin.n;
-            for (j = 0; j < m->nt; j++) if (m->emis[j] == pass) {
-                v3 a = m->v[m->idx[j * 3]], b2 = m->v[m->idx[j * 3 + 1]], c = m->v[m->idx[j * 3 + 2]], nn = v3cross(v3sub(b2, a), v3sub(c, a)); float f3[3];
+            for (g = j; g < m->nt; g++) if (((uint32_t)m->col[g * 3] << 16 | (uint32_t)m->col[g * 3 + 1] << 8 | m->col[g * 3 + 2] | (uint32_t)m->emis[g] << 24) == key) {
+                v3 a = m->v[m->idx[g * 3]], b2 = m->v[m->idx[g * 3 + 1]], c = m->v[m->idx[g * 3 + 2]], nn = v3cross(v3sub(b2, a), v3sub(c, a)); float f3[3];
                 nn = v3len(nn) > 1e-12f ? v3norm(nn) : v3make(0, 0, 1); f3[0] = nn.x; f3[1] = nn.y; f3[2] = nn.z;
                 for (k = 0; k < 3; k++) gput(&bin, f3, 12);
             }
             gprintf(&views, ",{\"buffer\":0,\"byteOffset\":%lu,\"byteLength\":%lu,\"target\":34962}", (unsigned long)off, (unsigned long)(cnt * 36));
             gprintf(&acc, ",{\"bufferView\":%d,\"componentType\":5126,\"count\":%d,\"type\":\"VEC3\"}", n_views, cnt * 3);
             n_views++; n_acc++;
-            /* colours (linear) */
-            off = bin.n;
-            for (j = 0; j < m->nt; j++) if (m->emis[j] == pass) {
-                float f3[3]; for (k = 0; k < 3; k++) { float c = m->col[j * 3 + k] / 255.0f; f3[k] = c * c; }
-                for (k = 0; k < 3; k++) gput(&bin, f3, 12);
-            }
-            gprintf(&views, ",{\"buffer\":0,\"byteOffset\":%lu,\"byteLength\":%lu,\"target\":34962}", (unsigned long)off, (unsigned long)(cnt * 36));
-            gprintf(&acc, ",{\"bufferView\":%d,\"componentType\":5126,\"count\":%d,\"type\":\"VEC3\"}", n_views, cnt * 3);
-            n_views++; n_acc++;
-            gprintf(&meshes, "%s{\"attributes\":{\"POSITION\":%d,\"NORMAL\":%d,\"COLOR_0\":%d},\"material\":%d}", first ? "" : ",", n_acc - 3, n_acc - 2, n_acc - 1, pass);
+            gprintf(&meshes, "%s{\"attributes\":{\"POSITION\":%d,\"NORMAL\":%d},\"material\":%d}", first ? "" : ",", n_acc - 2, n_acc - 1, mat);
             first = 0;
         }
         gprintf(&meshes, "]}");
@@ -136,8 +132,14 @@ int bb3d_glb_export(const char *path, const bb3d_scene *s, bb3d_world *w, int sh
     gprintf(&js, "%s{\"name\":\"zup_to_yup_root\",\"rotation\":[-0.70710678,0,0,0.70710678],\"children\":[", n_nodes ? "," : "");
     for (i = 0; i < n_nodes; i++) gprintf(&js, "%s%d", i ? "," : "", i);
     gprintf(&js, "]}],\"meshes\":["); if (meshes.p) gput(&js, meshes.p, meshes.n); gprintf(&js, "],");
-    gprintf(&js, "\"materials\":[{\"name\":\"vertex_colour\",\"pbrMetallicRoughness\":{\"baseColorFactor\":[1,1,1,1],\"metallicFactor\":0,\"roughnessFactor\":0.8}},"
-                 "{\"name\":\"emitter\",\"emissiveFactor\":[1,0.97,0.9],\"pbrMetallicRoughness\":{\"baseColorFactor\":[1,1,1,1],\"metallicFactor\":0,\"roughnessFactor\":1}}],");
+    gprintf(&js, "\"materials\":[");
+    if (!n_mats) { mats[0] = 0xb0b0b0; n_mats = 1; }
+    for (i = 0; i < n_mats; i++) {
+        double c[3]; int q; for (q = 0; q < 3; q++) c[q] = pow(((mats[i] >> (16 - 8 * q)) & 0xff) / 255.0, 2.2);   /* sRGB -> linear */
+        if (mats[i] >> 24) gprintf(&js, "%s{\"name\":\"emitter_%d\",\"emissiveFactor\":[1,0.97,0.9],\"pbrMetallicRoughness\":{\"baseColorFactor\":[%.5f,%.5f,%.5f,1],\"metallicFactor\":0,\"roughnessFactor\":1}}", i ? "," : "", i, c[0], c[1], c[2]);
+        else gprintf(&js, "%s{\"name\":\"mat_%06x\",\"pbrMetallicRoughness\":{\"baseColorFactor\":[%.5f,%.5f,%.5f,1],\"metallicFactor\":0,\"roughnessFactor\":0.8}}", i ? "," : "", (unsigned)(mats[i] & 0xffffff), c[0], c[1], c[2]);
+    }
+    gprintf(&js, "],");
     gprintf(&js, "\"cameras\":[");
     for (i = 0; i < s->n_cameras; i++) gprintf(&js, "%s{\"name\":\"%s\",\"type\":\"perspective\",\"perspective\":{\"yfov\":%.7g,\"aspectRatio\":%.7g,\"znear\":0.05,\"zfar\":300}}",
                                                 i ? "," : "", s->cameras[i].id, (double)BB3D_DEG2RAD(s->cameras[i].fov_v_deg), (double)s->cameras[i].aspect_w / s->cameras[i].aspect_h);

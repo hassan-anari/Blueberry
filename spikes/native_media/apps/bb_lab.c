@@ -878,13 +878,14 @@ int main(int argc, char **argv) {
     int rc = 0;
     if (bench_media_s > 0) { rc = bench_media(app, L, bench_media_s, argv[3], argc > 4 ? argv[4] : NULL); goto done; }
     if (soak_cycles > 0) { rc = soak(app, L, soak_cycles, argv[3], argv[4]); goto done; }
-    double first_frame = -1, idle_cpu0 = 0, idle_t0 = 0; int frames = 0;
+    double first_frame = -1, first_frame_age = -1, idle_cpu0 = 0, idle_t0 = 0; int frames = 0;
     int nf = 0;
     while (cui_app_frame(app)) {
         frame(L);
         frames++; L->st.frames++;
         if (first_frame < 0 && frames == 2) {
             first_frame = now_s() - t_start;
+            first_frame_age = process_age_s();   /* OS process creation -> first presented frame (01R-C: was sampled at exit) */
             if (bench > 0) { idle_cpu0 = cpu_s(); idle_t0 = now_s(); }
         }
         if (bench > 0 && idle_t0 > 0) {
@@ -902,10 +903,10 @@ int main(int argc, char **argv) {
             memsnap m; mem_now(&m);
             FILE *o = fopen(argv[3], "wb");
             if (o) {
-                fprintf(o, "{\"startup_to_first_frame_s\":%.3f,\"process_age_at_first_frame_s\":%.3f,\"idle_seconds\":%.1f,\"idle_cpu_seconds\":%.3f,"
+                fprintf(o, "{\"startup_to_first_frame_s\":%.3f,\"process_age_at_first_frame_s\":%.3f,\"process_age_at_exit_s\":%.3f,\"idle_seconds\":%.1f,\"idle_cpu_seconds\":%.3f,"
                            "\"idle_cpu_percent_of_one_core\":%.2f,\"working_set_mb\":%.1f,\"peak_working_set_mb\":%.1f,\"private_mb\":%.1f,\"handles\":%ld,\"frames\":%d,\"backend\":\"%s\",\"software\":%s,"
                            "\"interactive_frames\":%d,\"interactive_seconds\":%.3f,\"dpi_scale\":%.2f}\n",
-                        first_frame, process_age_s(), bench, idle_cpu, 100.0 * idle_cpu / bench, rss_mb(false), rss_mb(true), m.private_mb, m.handles, frames,
+                        first_frame, first_frame_age, process_age_s(), bench, idle_cpu, 100.0 * idle_cpu / bench, rss_mb(false), rss_mb(true), m.private_mb, m.handles, frames,
                         cui_app_backend(app), cui_app_is_software(app) ? "true" : "false", nf, now_s() - idle_t0 - bench, cui_dpi_scale(cui_app_ui(app)));
                 fclose(o);
             }

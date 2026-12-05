@@ -34,6 +34,7 @@ def fmt(v, unit=""):
 
 
 rows = []
+ms = lambda v: None if v is None or v < 0 else round(v * 1000.0, 1)
 ib, ia = load("inventory_before.json"), load("inventory_after_runtime.json")
 iall = load("inventory_after_all.json")
 mb = lambda b: None if b is None else b / 1048576.0
@@ -44,7 +45,12 @@ if iall:
 for side in ("before", "after"):
     pass
 ub, ua = load("before-ui_bench.json"), load("after-ui_bench.json")
-rows.append(("Startup to first frame (s)", fmt(g(ub, "startup_to_first_frame_s")), fmt(g(ua, "startup_to_first_frame_s"))))
+rows.append(("Startup: main() -> first frame (ms, in-app)", fmt(ms(g(ub, "startup_to_first_frame_s"))), fmt(ms(g(ua, "startup_to_first_frame_s")))))
+import statistics
+sb, sa = load("before-startup.json"), load("after-startup.json")
+med = lambda j: None if not j or not j.get("window_ms") else round(statistics.median(j["window_ms"]), 1)
+rows.append(("Startup: process start -> main window, median of 5 (ms, external)", fmt(med(sb)), fmt(med(sa))))
+rows.append(("Startup: OS process creation -> first frame (ms, in-app; the 01A binary sampled this field at exit)", "n/a", fmt(ms(g(ua, "process_age_at_first_frame_s")) if g(ua, "process_age_at_exit_s") is not None else None)))
 rows.append(("Idle working set after 15 s (MB)", fmt(g(ub, "working_set_mb")), fmt(g(ua, "working_set_mb"))))
 rows.append(("Idle CPU % of one core", fmt(g(ub, "idle_cpu_percent_of_one_core")), fmt(g(ua, "idle_cpu_percent_of_one_core"))))
 pb, pa = load("before-ui_bench_proc.json"), load("after-ui_bench_proc.json")

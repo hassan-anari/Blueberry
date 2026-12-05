@@ -240,7 +240,17 @@ jobs:
             # idle UI (Phase 01A command, unchanged)
             & $M -Label "$n-ui-bench" -Out "$E\$n-ui_bench_proc.json" -Exe "$d\bb_lab.exe" -ArgLine "--bench 15 `"$E\$n-ui_bench.json`"" -TimeoutSec 180
             Get-Content "$E\$n-ui_bench.json"
-            # startup latency x5 (process age at first frame, from the app's own JSON)
+            # startup latency x5, measured outside the app the same way for both binaries: Process.Start -> main window handle exists
+            $st = @()
+            for ($i = 0; $i -lt 5; $i++) {
+              $sw = [System.Diagnostics.Stopwatch]::StartNew()
+              $p = Start-Process -FilePath "$d\bb_lab.exe" -ArgumentList "--bench","1","$E\$n-startup_$i.json" -PassThru
+              while ($p.MainWindowHandle -eq 0 -and -not $p.HasExited -and $sw.ElapsedMilliseconds -lt 30000) { Start-Sleep -Milliseconds 2; $p.Refresh() }
+              $st += [math]::Round($sw.Elapsed.TotalMilliseconds, 1)
+              $p.WaitForExit(60000) | Out-Null
+            }
+            [ordered]@{ side = $n; method = "Process.Start -> MainWindowHandle != 0 (2 ms polling)"; window_ms = $st } | ConvertTo-Json -Compress | Set-Content -Encoding utf8 "$E\$n-startup.json"
+            Get-Content "$E\$n-startup.json"
             # export: identical source / subtitles / size / encoder (Media Foundation software MFT, CPU, deterministic) and default encoder
             & $M -Label "$n-export-cpumft" -Out "$E\$n-export_cpumft.json" -Exe "$d\bbmedia.exe" -ArgLine "export `"$fx\h264_1080x1920_30.mp4`" `"$E\$n-export_cpumft.mp4`" --ass `"$ass`" --fonts `"$d\subtitle_fonts`" --size 1080x1920 --enc h264_mf" -TimeoutSec 600
             & $M -Label "$n-export-default" -Out "$E\$n-export_default.json" -Exe "$d\bbmedia.exe" -ArgLine "export `"$fx\h264_1080x1920_30.mp4`" `"$E\$n-export_default.mp4`" --ass `"$ass`" --fonts `"$d\subtitle_fonts`" --size 1080x1920" -TimeoutSec 600

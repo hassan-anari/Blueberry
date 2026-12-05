@@ -5,7 +5,7 @@ Applies to the Phase 00 v0.1.0 baseline and subsequent phases. Preserve the orig
 
 ## Owner decisions
 - Blueberry is intended to be open source. GPL components are not disqualified by copyleft alone. Select the project's exact compatible license before distribution and retain all source, notice, attribution and model/data obligations. Open source does not imply non-commercial use.
-- Persian is the only required ASR language for V1; the FA/EN desktop UI remains unchanged. English-only or additional language transcription is not a V1 acceptance requirement. Naturally occurring Latin names and loanwords inside Persian utterances remain relevant quality cases.
+- Persian is the only required operational content language across V1 modules (AI, Discovery, Director, ASR, subtitles, analytics and automation); FA/EN desktop UI remains unchanged. English-only or additional language processing is not a V1 acceptance requirement. Naturally occurring Latin names and loanwords remain relevant quality cases. Future languages and optional module resources are downloadable through a shared package manager.
 - Continue building the feasibility baseline. Do not start performance remediation, integration or production development solely because of this document.
 - Director Studio must evaluate 3D scene previsualization in Phase 05. No 3D dependency is approved for shipping until practical validation.
 
@@ -17,3 +17,7 @@ Applies to the Phase 00 v0.1.0 baseline and subsequent phases. Preserve the orig
 - G09: choose on Persian quality, timestamp fidelity, CPU throughput, correction effort, peak memory and installed/download footprint, not multilingual coverage.
 - G11: check exact component and weight licenses, GPL compatibility and dataset provenance. No non-commercial-only weights for a commercial release without permission.
 - See [DIRECTOR_3D_EVALUATION.md](DIRECTOR_3D_EVALUATION.md) and [PERSIAN_ASR_CANDIDATES.md](PERSIAN_ASR_CANDIDATES.md).
+
+## Modular distribution clarification
+- See [MODULAR_RUNTIME_AND_LANGUAGE_PACKS.md](MODULAR_RUNTIME_AND_LANGUAGE_PACKS.md) for the owner-directed on-demand architecture across all modules. Phase 02 must define shared package and language contracts; later modules implement them within their assigned scope.
+- Tract INT4/INT8 Persian models are approved for feasibility evaluation; do not exclude them from benchmarking solely because commercial distribution permission is unresolved. Record restrictions separately. No commercial redistribution approval is implied.

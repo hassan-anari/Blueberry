@@ -18,3 +18,4 @@ Temporary project Blueberry; native Windows x64 C99/CUI, FA/EN, Instagram first;
 - [OWNER_SCOPE_ADDENDUM.md](OWNER_SCOPE_ADDENDUM.md) — owner decisions, Persian-only ASR, open-source direction and future 3D evaluation.
 - [DIRECTOR_3D_EVALUATION.md](DIRECTOR_3D_EVALUATION.md) — candidate engines and Phase 05 validation targets.
 - [PERSIAN_ASR_CANDIDATES.md](PERSIAN_ASR_CANDIDATES.md) — G09 shortlist and test protocol.
+- [MODULAR_RUNTIME_AND_LANGUAGE_PACKS.md](MODULAR_RUNTIME_AND_LANGUAGE_PACKS.md) — Persian-first V1 and shared on-demand package architecture across all modules.

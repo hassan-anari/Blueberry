@@ -1,0 +1,241 @@
+#include "bb3d_glb.h"
+#include "bb3d_render.h"
+#include "bb3d_sys.h"
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <stdarg.h>
+#define CGLTF_IMPLEMENTATION
+#include "cgltf.h"
+
+/* ------------------------------------------------------------------ growable buffers */
+typedef struct { char *p; size_t n, cap; int fail; } gbuf;
+static void gput(gbuf *b, const void *d, size_t n) {
+    if (b->fail) return;
+    if (b->n + n + 1 > b->cap) { size_t nc = b->cap ? b->cap * 2 : 65536; char *np; while (nc < b->n + n + 1) nc *= 2; np = (char *)realloc(b->p, nc); if (!np) { b->fail = 1; return; } b->p = np; b->cap = nc; }
+    memcpy(b->p + b->n, d, n); b->n += n; b->p[b->n] = 0;
+}
+static void gprintf(gbuf *b, const char *fmt, ...) { char t[1024]; va_list ap; int n; va_start(ap, fmt); n = vsnprintf(t, sizeof t, fmt, ap); va_end(ap); if (n > 0) gput(b, t, (size_t)(n < (int)sizeof t ? n : (int)sizeof t - 1)); }
+static void gjstr(gbuf *b, const char *s) { gput(b, "\"", 1); for (; *s; s++) { if (*s == '"' || *s == '\\') gput(b, "\\", 1); if ((unsigned char)*s >= 0x20) gput(b, s, 1); } gput(b, "\"", 1); }
+static void galign4(gbuf *b, char pad) { while (b->n % 4) gput(b, &pad, 1); }
+
+static int m4inv_affine(m4 a, m4 *o) {
+    /* inverse of rotation+translation (view matrices) */
+    m4 r = m4identity(); int i, j;
+    for (i = 0; i < 3; i++) for (j = 0; j < 3; j++) r.m[i * 4 + j] = a.m[j * 4 + i];
+    for (i = 0; i < 3; i++) r.m[12 + i] = -(r.m[0 * 4 + i] * a.m[12] + r.m[1 * 4 + i] * a.m[13] + r.m[2 * 4 + i] * a.m[14]);
+    *o = r; return 0;
+}
+static void gmatrix(gbuf *b, m4 m) { int i; gprintf(b, "\"matrix\":["); for (i = 0; i < 16; i++) gprintf(b, "%s%.7g", i ? "," : "", (double)m.m[i]); gprintf(b, "]"); }
+
+int bb3d_glb_export(const char *path, const bb3d_scene *s, bb3d_world *w, int shot) {
+    gbuf js = {0}, bin = {0}, acc = {0}, views = {0}, meshes = {0}, nodes = {0}; int n_inst = bb3d_world_instance_count(w), i, j, k;
+    int *mesh_map = NULL, n_mesh_ids = 0, n_meshes = 0, n_acc = 0, n_views = 0, n_nodes = 0, rc = -1;
+    char hex[17]; const bb3d_shot *sh = shot >= 0 && shot < s->n_shots ? &s->shots[shot] : NULL;
+    for (i = 0; i < n_inst; i++) { int mid; bb3d_world_instance(w, i, NULL, &mid, NULL, NULL); if (mid + 1 > n_mesh_ids) n_mesh_ids = mid + 1; }
+    mesh_map = (int *)malloc(sizeof(int) * (size_t)(n_mesh_ids + 1));
+    if (!mesh_map) return -1;
+    for (i = 0; i < n_mesh_ids; i++) mesh_map[i] = -1;
+    /* meshes: one glTF mesh per cached geometry, flat normals, linear vertex colours, emissive split */
+    for (i = 0; i < n_inst; i++) {
+        const bb3d_mesh *m; int mid, pass, first = 1;
+        bb3d_world_instance(w, i, &m, &mid, NULL, NULL);
+        if (mesh_map[mid] >= 0 || m->nt == 0) continue;
+        mesh_map[mid] = n_meshes++;
+        gprintf(&meshes, "%s{\"name\":\"mesh_%d\",\"primitives\":[", n_meshes > 1 ? "," : "", mid);
+        for (pass = 0; pass < 2; pass++) {
+            int cnt = 0; size_t off; float lo[3] = {1e30f, 1e30f, 1e30f}, hi[3] = {-1e30f, -1e30f, -1e30f};
+            for (j = 0; j < m->nt; j++) if (m->emis[j] == pass) cnt++;
+            if (!cnt) continue;
+            /* positions */
+            galign4(&bin, 0); off = bin.n;
+            for (j = 0; j < m->nt; j++) if (m->emis[j] == pass) for (k = 0; k < 3; k++) {
+                v3 p = m->v[m->idx[j * 3 + k]]; float f3[3]; f3[0] = p.x; f3[1] = p.y; f3[2] = p.z; gput(&bin, f3, 12);
+                if (p.x < lo[0]) lo[0] = p.x; if (p.y < lo[1]) lo[1] = p.y; if (p.z < lo[2]) lo[2] = p.z;
+                if (p.x > hi[0]) hi[0] = p.x; if (p.y > hi[1]) hi[1] = p.y; if (p.z > hi[2]) hi[2] = p.z;
+            }
+            gprintf(&views, "%s{\"buffer\":0,\"byteOffset\":%lu,\"byteLength\":%lu,\"target\":34962}", n_views ? "," : "", (unsigned long)off, (unsigned long)(cnt * 36));
+            gprintf(&acc, "%s{\"bufferView\":%d,\"componentType\":5126,\"count\":%d,\"type\":\"VEC3\",\"min\":[%.9g,%.9g,%.9g],\"max\":[%.9g,%.9g,%.9g]}",
+                    n_acc ? "," : "", n_views, cnt * 3, (double)lo[0], (double)lo[1], (double)lo[2], (double)hi[0], (double)hi[1], (double)hi[2]);
+            n_views++; n_acc++;
+            /* normals */
+            off = bin.n;
+            for (j = 0; j < m->nt; j++) if (m->emis[j] == pass) {
+                v3 a = m->v[m->idx[j * 3]], b2 = m->v[m->idx[j * 3 + 1]], c = m->v[m->idx[j * 3 + 2]], nn = v3cross(v3sub(b2, a), v3sub(c, a)); float f3[3];
+                nn = v3len(nn) > 1e-12f ? v3norm(nn) : v3make(0, 0, 1); f3[0] = nn.x; f3[1] = nn.y; f3[2] = nn.z;
+                for (k = 0; k < 3; k++) gput(&bin, f3, 12);
+            }
+            gprintf(&views, ",{\"buffer\":0,\"byteOffset\":%lu,\"byteLength\":%lu,\"target\":34962}", (unsigned long)off, (unsigned long)(cnt * 36));
+            gprintf(&acc, ",{\"bufferView\":%d,\"componentType\":5126,\"count\":%d,\"type\":\"VEC3\"}", n_views, cnt * 3);
+            n_views++; n_acc++;
+            /* colours (linear) */
+            off = bin.n;
+            for (j = 0; j < m->nt; j++) if (m->emis[j] == pass) {
+                float f3[3]; for (k = 0; k < 3; k++) { float c = m->col[j * 3 + k] / 255.0f; f3[k] = c * c; }
+                for (k = 0; k < 3; k++) gput(&bin, f3, 12);
+            }
+            gprintf(&views, ",{\"buffer\":0,\"byteOffset\":%lu,\"byteLength\":%lu,\"target\":34962}", (unsigned long)off, (unsigned long)(cnt * 36));
+            gprintf(&acc, ",{\"bufferView\":%d,\"componentType\":5126,\"count\":%d,\"type\":\"VEC3\"}", n_views, cnt * 3);
+            n_views++; n_acc++;
+            gprintf(&meshes, "%s{\"attributes\":{\"POSITION\":%d,\"NORMAL\":%d,\"COLOR_0\":%d},\"material\":%d}", first ? "" : ",", n_acc - 3, n_acc - 2, n_acc - 1, pass);
+            first = 0;
+        }
+        gprintf(&meshes, "]}");
+    }
+    /* nodes: instances, then cameras, then lights; all children of a Y-up root */
+    for (i = 0; i < n_inst; i++) {
+        const bb3d_mesh *m; int mid; m4 xf; uint32_t e; const char *kind; int idx; const char *nm = "";
+        bb3d_world_instance(w, i, &m, &mid, &xf, &e);
+        if (mesh_map[mid] < 0) continue;
+        idx = BB3D_ENTITY_INDEX(e);
+        switch (BB3D_ENTITY_KIND(e)) {
+        case BB3D_KIND_OBJECT: kind = "object"; nm = s->objects[idx].id; break;
+        case BB3D_KIND_ACTOR: kind = "actor"; nm = s->actors[idx].id; break;
+        case BB3D_KIND_LIGHT: kind = "light_fixture"; nm = s->lights[idx].id; break;
+        case BB3D_KIND_CAMERA: kind = "camera_body"; nm = s->cameras[idx].id; break;
+        default: kind = "room"; nm = idx ? "walls" : "floor"; break;
+        }
+        gprintf(&nodes, "%s{\"name\":", n_nodes ? "," : ""); gjstr(&nodes, nm);
+        gprintf(&nodes, ",\"mesh\":%d,", mesh_map[mid]); gmatrix(&nodes, xf);
+        gprintf(&nodes, ",\"extras\":{\"bb_kind\":\"%s\"}}", kind);
+        n_nodes++;
+    }
+    for (i = 0; i < s->n_cameras; i++) {
+        bb3d_cam_state cs; m4 cw; bb3d_view v;
+        memcpy(cs.pos, s->cameras[i].pos, sizeof cs.pos); memcpy(cs.target, s->cameras[i].target, sizeof cs.target);
+        cs.roll = s->cameras[i].roll; cs.fov_v_deg = s->cameras[i].fov_v_deg; cs.aspect = (float)s->cameras[i].aspect_w / (float)s->cameras[i].aspect_h;
+        if (sh && !strcmp(sh->camera, s->cameras[i].id)) bb3d_shot_camera(s, sh, 0, &cs);
+        bb3d_view_shot(&v, &cs); m4inv_affine(v.view, &cw);
+        gprintf(&nodes, ",{\"name\":"); gjstr(&nodes, s->cameras[i].id); gprintf(&nodes, ",\"camera\":%d,", i); gmatrix(&nodes, cw); gprintf(&nodes, "}");
+        n_nodes++;
+    }
+    {
+        int nl = 0;
+        for (i = 0; i < s->n_lights; i++) {
+            const bb3d_light *l = &s->lights[i]; bb3d_view v; m4 lw; bb3d_cam_state cs;
+            if (!bb3d_shot_light_on(s, sh, i)) continue;
+            memcpy(cs.pos, l->pos, sizeof cs.pos); memcpy(cs.target, l->target, sizeof cs.target); cs.roll = 0; cs.fov_v_deg = 60; cs.aspect = 1;
+            if (l->type == BB3D_LIGHT_POINT) { cs.target[0] += 0.001f; cs.target[2] -= 1; }
+            bb3d_view_shot(&v, &cs); m4inv_affine(v.view, &lw);
+            gprintf(&nodes, ",{\"name\":"); gjstr(&nodes, l->id); gprintf(&nodes, ",\"extensions\":{\"KHR_lights_punctual\":{\"light\":%d}},", nl); gmatrix(&nodes, lw); gprintf(&nodes, "}");
+            n_nodes++; nl++;
+        }
+    }
+    /* JSON */
+    snprintf(hex, sizeof hex, "%016llx", (unsigned long long)bb3d_scene_hash(s));
+    gprintf(&js, "{\"asset\":{\"version\":\"2.0\",\"generator\":\"Blueberry Director 3D spike (phase01r-b)\",\"extras\":{\"scene_id\":"); gjstr(&js, s->scene_id);
+    gprintf(&js, ",\"revision\":%d,\"scene_hash\":\"%s\",\"shot\":", s->revision, hex); gjstr(&js, sh ? sh->id : "");
+    gprintf(&js, ",\"lights_note\":\"intensities are illustrative planning values, not photometric\"}},");
+    gprintf(&js, "\"extensionsUsed\":[\"KHR_lights_punctual\"],\"scene\":0,\"scenes\":[{\"nodes\":[%d]}],", n_nodes);
+    gprintf(&js, "\"nodes\":["); if (nodes.p) gput(&js, nodes.p, nodes.n);
+    gprintf(&js, "%s{\"name\":\"zup_to_yup_root\",\"rotation\":[-0.70710678,0,0,0.70710678],\"children\":[", n_nodes ? "," : "");
+    for (i = 0; i < n_nodes; i++) gprintf(&js, "%s%d", i ? "," : "", i);
+    gprintf(&js, "]}],\"meshes\":["); if (meshes.p) gput(&js, meshes.p, meshes.n); gprintf(&js, "],");
+    gprintf(&js, "\"materials\":[{\"name\":\"vertex_colour\",\"pbrMetallicRoughness\":{\"baseColorFactor\":[1,1,1,1],\"metallicFactor\":0,\"roughnessFactor\":0.8}},"
+                 "{\"name\":\"emitter\",\"emissiveFactor\":[1,0.97,0.9],\"pbrMetallicRoughness\":{\"baseColorFactor\":[1,1,1,1],\"metallicFactor\":0,\"roughnessFactor\":1}}],");
+    gprintf(&js, "\"cameras\":[");
+    for (i = 0; i < s->n_cameras; i++) gprintf(&js, "%s{\"name\":\"%s\",\"type\":\"perspective\",\"perspective\":{\"yfov\":%.7g,\"aspectRatio\":%.7g,\"znear\":0.05,\"zfar\":300}}",
+                                                i ? "," : "", s->cameras[i].id, (double)BB3D_DEG2RAD(s->cameras[i].fov_v_deg), (double)s->cameras[i].aspect_w / s->cameras[i].aspect_h);
+    gprintf(&js, "],\"extensions\":{\"KHR_lights_punctual\":{\"lights\":[");
+    {
+        int nl = 0;
+        for (i = 0; i < s->n_lights; i++) {
+            const bb3d_light *l = &s->lights[i]; const char *ty;
+            if (!bb3d_shot_light_on(s, sh, i)) continue;
+            ty = l->type == BB3D_LIGHT_SUN ? "directional" : l->type == BB3D_LIGHT_POINT ? "point" : "spot";
+            gprintf(&js, "%s{\"name\":\"%s\",\"type\":\"%s\",\"intensity\":%.6g,\"color\":[1,1,1]", nl ? "," : "", l->id, ty, (double)(l->type == BB3D_LIGHT_SUN ? l->intensity * 3 : l->intensity * 40));
+            if (!strcmp(ty, "spot")) gprintf(&js, ",\"spot\":{\"innerConeAngle\":%.6g,\"outerConeAngle\":%.6g}", (double)BB3D_DEG2RAD(l->cone_deg * 0.25f), (double)BB3D_DEG2RAD(bb3d_clampf(l->cone_deg * 0.5f, 3, 89)));
+            gprintf(&js, "}"); nl++;
+        }
+    }
+    gprintf(&js, "]}},\"accessors\":["); if (acc.p) gput(&js, acc.p, acc.n);
+    gprintf(&js, "],\"bufferViews\":["); if (views.p) gput(&js, views.p, views.n);
+    gprintf(&js, "],\"buffers\":[{\"byteLength\":%lu}]}", (unsigned long)bin.n);
+    galign4(&js, ' '); galign4(&bin, 0);
+    if (!js.fail && !bin.fail && !acc.fail && !views.fail && !meshes.fail && !nodes.fail) {
+        gbuf out = {0}; uint32_t h[3], ch[2];
+        h[0] = 0x46546C67; h[1] = 2; h[2] = (uint32_t)(12 + 8 + js.n + 8 + bin.n);
+        gput(&out, h, 12);
+        ch[0] = (uint32_t)js.n; ch[1] = 0x4E4F534A; gput(&out, ch, 8); gput(&out, js.p, js.n);
+        ch[0] = (uint32_t)bin.n; ch[1] = 0x004E4942; gput(&out, ch, 8); gput(&out, bin.p, bin.n);
+        if (!out.fail) rc = bb3d_write_file(path, out.p, out.n);
+        free(out.p);
+    }
+    free(js.p); free(bin.p); free(acc.p); free(views.p); free(meshes.p); free(nodes.p); free(mesh_map);
+    return rc;
+}
+
+/* ------------------------------------------------------------------ import / inspect (cgltf) */
+static int load_gltf(const char *path, cgltf_data **out, char *err, int errcap) {
+    cgltf_options opt; cgltf_result r; long long sz = bb3d_file_size(path);
+    if (sz < 0) { snprintf(err, (size_t)errcap, "cannot open %s", path); return -1; }
+    if (sz > (long long)BB3D_IMPORT_MAX_BYTES) { snprintf(err, (size_t)errcap, "file is %lld bytes, limit %u", sz, BB3D_IMPORT_MAX_BYTES); return -1; }
+    memset(&opt, 0, sizeof opt);
+    r = cgltf_parse_file(&opt, path, out);
+    if (r != cgltf_result_success) { snprintf(err, (size_t)errcap, "glTF parse failed (cgltf result %d)", (int)r); return -1; }
+    /* only embedded (GLB BIN chunk) buffers are accepted: no external URIs, no data: URIs, no path escapes */
+    { cgltf_size b; for (b = 0; b < (*out)->buffers_count; b++) if ((*out)->buffers[b].uri) { snprintf(err, (size_t)errcap, "external buffer URIs are not accepted"); cgltf_free(*out); *out = NULL; return -1; } }
+    r = cgltf_load_buffers(&opt, *out, path);
+    if (r != cgltf_result_success) { snprintf(err, (size_t)errcap, "glTF buffers failed (cgltf result %d)", (int)r); cgltf_free(*out); *out = NULL; return -1; }
+    r = cgltf_validate(*out);
+    if (r != cgltf_result_success) { snprintf(err, (size_t)errcap, "glTF validation failed (cgltf result %d)", (int)r); cgltf_free(*out); *out = NULL; return -1; }
+    return 0;
+}
+static int count_tris(const cgltf_primitive *p) {
+    if (p->type != cgltf_primitive_type_triangles) return 0;
+    if (p->indices) return (int)(p->indices->count / 3);
+    { cgltf_size a; for (a = 0; a < p->attributes_count; a++) if (p->attributes[a].type == cgltf_attribute_type_position) return (int)(p->attributes[a].data->count / 3); }
+    return 0;
+}
+int bb3d_glb_import(const char *path, bb3d_mesh *out, int max_tris, char *err, int errcap) {
+    cgltf_data *d = NULL; cgltf_size ni, pi; int total = 0;
+    if (load_gltf(path, &d, err, errcap)) return -1;
+    for (ni = 0; ni < d->nodes_count; ni++) if (d->nodes[ni].mesh) for (pi = 0; pi < d->nodes[ni].mesh->primitives_count; pi++) total += count_tris(&d->nodes[ni].mesh->primitives[pi]);
+    if (total > max_tris) { snprintf(err, (size_t)errcap, "%d triangles exceeds the limit of %d", total, max_tris); cgltf_free(d); return -1; }
+    for (ni = 0; ni < d->nodes_count; ni++) {
+        const cgltf_node *nd = &d->nodes[ni]; float wm[16]; m4 M;
+        if (!nd->mesh) continue;
+        cgltf_node_transform_world(nd, wm); memcpy(M.m, wm, sizeof wm);
+        for (pi = 0; pi < nd->mesh->primitives_count; pi++) {
+            const cgltf_primitive *p = &nd->mesh->primitives[pi]; const cgltf_accessor *pos = NULL; cgltf_size a, t, nt; int base = out->nv; float rgb[3] = {0.7f, 0.7f, 0.7f};
+            if (p->type != cgltf_primitive_type_triangles) continue;
+            for (a = 0; a < p->attributes_count; a++) if (p->attributes[a].type == cgltf_attribute_type_position) pos = p->attributes[a].data;
+            if (!pos) continue;
+            if (p->material && p->material->has_pbr_metallic_roughness) {
+                int c; for (c = 0; c < 3; c++) rgb[c] = sqrtf(bb3d_clampf(p->material->pbr_metallic_roughness.base_color_factor[c], 0, 1)); /* linear -> ~sRGB */
+            }
+            for (a = 0; a < pos->count; a++) {
+                float v[3] = {0, 0, 0}; v3 q;
+                cgltf_accessor_read_float(pos, a, v, 3);
+                q = m4point(M, v3make(v[0], v[1], v[2]));
+                bb3d_mesh_add_vertex(out, v3make(q.x, -q.z, q.y));    /* glTF Y-up -> Blueberry Z-up */
+            }
+            nt = p->indices ? p->indices->count / 3 : pos->count / 3;
+            for (t = 0; t < nt; t++) {
+                cgltf_size i0 = t * 3, i1 = t * 3 + 1, i2 = t * 3 + 2;
+                if (p->indices) { i0 = cgltf_accessor_read_index(p->indices, i0); i1 = cgltf_accessor_read_index(p->indices, i1); i2 = cgltf_accessor_read_index(p->indices, i2); }
+                if (i0 >= pos->count || i1 >= pos->count || i2 >= pos->count) continue;
+                bb3d_mesh_add_tri(out, base + (int)i0, base + (int)i1, base + (int)i2, rgb, 0);
+            }
+        }
+    }
+    cgltf_free(d);
+    if (out->failed) { snprintf(err, (size_t)errcap, "out of memory"); return -1; }
+    return 0;
+}
+int bb3d_glb_inspect(const char *path, bb3d_glb_info *info, char *err, int errcap) {
+    cgltf_data *d = NULL; cgltf_size i, p; bb3d_mesh m;
+    memset(info, 0, sizeof *info);
+    if (load_gltf(path, &d, err, errcap)) return -1;
+    info->nodes = (int)d->nodes_count; info->meshes = (int)d->meshes_count; info->cameras = (int)d->cameras_count; info->lights = (int)d->lights_count;
+    info->skins = (int)d->skins_count; info->animations = (int)d->animations_count; info->materials = (int)d->materials_count;
+    for (i = 0; i < d->meshes_count; i++) for (p = 0; p < d->meshes[i].primitives_count; p++) { info->primitives++; info->triangles += count_tris(&d->meshes[i].primitives[p]); }
+    cgltf_free(d);
+    bb3d_mesh_init(&m);
+    if (!bb3d_glb_import(path, &m, BB3D_IMPORT_MAX_TRIS, err, errcap)) {
+        v3 lo, hi; bb3d_mesh_bounds(&m, &lo, &hi); info->instanced_triangles = m.nt;
+        info->lo[0] = lo.x; info->lo[1] = lo.y; info->lo[2] = lo.z; info->hi[0] = hi.x; info->hi[1] = hi.y; info->hi[2] = hi.z;
+    }
+    bb3d_mesh_free(&m);
+    return 0;
+}

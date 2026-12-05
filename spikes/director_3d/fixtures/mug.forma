@@ -1,0 +1,4 @@
+# Import fixture: a ceramic mug modelled in Forma-Pipe (recipe from Forma's SKILL.md), units metres
+_body = cyl(0.05, 0.1, segs=32, z0=0) | shell(0.008, open_top=true)
+_handle = arc_tube(center=(0.048, 0, 0.05), rx=0.026, rz=0.028, start=-85, end=85, r=0.0065)
+mug = _body | add(_handle) | mat("terracotta", color=(0.72, 0.36, 0.24), metallic=0.0, roughness=0.72)

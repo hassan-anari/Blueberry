@@ -1,0 +1,220 @@
+name: phase01r-b-director-3d
+# Phase 01R-B feasibility (agent B): 3D Director / previs spike. Windows x64 build, headless tests, UI screenshots,
+# measurements, external engine evaluation (Forma / Jolteon / BoneDry built from pinned sources), portable artifact.
+on:
+  workflow_dispatch:
+  push:
+    branches: [feasibility/phase01r-b-director-3d]
+    paths:
+      - "spikes/director_3d/**"
+      - ".github/workflows/phase01r-b-director-3d.yml"
+
+concurrency:
+  group: phase01r-b-director-3d-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  FORMA_REPO: https://github.com/wrong-nebula/forma.git
+  FORMA_SHA: 20fd619dc243f4e904d3c71c2d15c256ec667dbd      # main @ 2026-12-06 (after v0.4.5)
+  JOLTEON_REPO: https://github.com/wrong-nebula/jolteon.git
+  JOLTEON_SHA: b8679b90ecd7f5b21568c15f00e3e0d1a99bb3a4    # main @ 2026-12-06
+  BONEDRY_REPO: https://github.com/wrong-nebula/bonedry.git
+  BONEDRY_SHA: ce5cff72703c77bb389bd628c36032445e6d1e75    # main @ 2026-12-06 (after v0.1.0)
+
+jobs:
+  windows:
+    name: Windows x64 build + tests + engines + artifact
+    runs-on: windows-2025
+    timeout-minutes: 75
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: false
+          install: >-
+            git
+            zip
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-cmake
+            mingw-w64-ucrt-x86_64-ninja
+
+      - name: Toolchain
+        run: |
+          git config --global core.autocrlf false
+          gcc --version | head -1; cmake --version | head -1
+          mkdir -p evidence
+          { echo "runner_os=windows-2025"; gcc --version | head -1; } > evidence/toolchain.txt
+
+      - name: Configure + build (C99, MinGW-w64 UCRT GCC, Release)
+        run: |
+          cmake -S spikes/director_3d -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DD3_BUILD_INFO="phase01r-b ${GITHUB_SHA::12} windows-x64 mingw-ucrt" \
+            -DCMAKE_EXE_LINKER_FLAGS="-static-libgcc -Wl,-Bstatic -lwinpthread -Wl,-Bdynamic" \
+            -DCMAKE_SHARED_LINKER_FLAGS="-static-libgcc -Wl,-Bstatic -lwinpthread -Wl,-Bdynamic"
+          cmake --build build -j4 2>&1 | tee evidence/build.log
+          S=build/stage/BlueberryDirectorLab
+          for f in $S/*.exe $S/*.dll; do ldd "$f" | awk '/ucrt64/ {print $3}' | while read d; do cp -n "$d" $S/ || true; done; done
+          ls -la $S | tee evidence/stage_listing.txt
+          for f in $S/*.exe $S/*.dll; do echo "== $f"; ldd "$f" | grep -vi "windows\|system32" || true; done > evidence/dll_dependencies.txt
+
+      - name: Test - self-test (validation, round trips, determinism, malformed input, limits, cancellation, DLL load/unload)
+        id: t_self
+        continue-on-error: true
+        run: |
+          cd build/stage/BlueberryDirectorLab
+          ./d3dtool.exe selftest scenes fixtures ../../../evidence/selftest director_3d.dll | tee ../../../evidence/selftest.txt
+          test ${PIPESTATUS[0]} -eq 0
+
+      - name: Test - simulated AI workflow (fixtures, no live AI)
+        id: t_ai
+        continue-on-error: true
+        run: |
+          cd build/stage/BlueberryDirectorLab
+          ./d3dtool.exe ai-sim fixtures ../../../evidence/ai | tee ../../../evidence/ai_sim.txt
+          test ${PIPESTATUS[0]} -eq 0
+
+      - name: Storyboards, camera PNGs, GLB exports, asset inventory, overview renders
+        id: t_export
+        continue-on-error: true
+        run: |
+          cd build/stage/BlueberryDirectorLab
+          E=../../../evidence
+          mkdir -p $E/storyboards $E/glb $E/renders $E/assets
+          for s in scenes/*.json; do ./d3dtool.exe storyboard $s $E/storyboards; done
+          for s in scenes/*.json; do n=$(basename $s .json); ./d3dtool.exe export-glb $s $E/glb/$n.glb; ./d3dtool.exe inspect-glb $E/glb/$n.glb >> $E/glb/inspect.jsonl;
+            ./d3dtool.exe overview $s $E/renders/${n}_perspective.png persp 1280 720; ./d3dtool.exe overview $s $E/renders/${n}_top.png top 900 900; ./d3dtool.exe overview $s $E/renders/${n}_iso.png iso 1280 720; done
+          ./d3dtool.exe render scenes/01_talking_head.json s3_broll 2.5 $E/renders/talking_head_s3_16x9_t2.5.png 1280
+          ./d3dtool.exe assets $E/assets/asset_inventory.json $E/assets
+          ./d3dtool.exe validate scenes/*.json | tee $E/validate.txt
+
+      - name: Test - Director Lab UI screenshots (CUI software renderer, injected mouse input, EN/FA)
+        id: t_shots
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $out = "$PWD\evidence\lab_shots"; New-Item -ItemType Directory -Force $out | Out-Null
+          $p = Start-Process -FilePath build\stage\BlueberryDirectorLab\director_lab.exe -ArgumentList "--shots","$out" -PassThru
+          if (-not $p.WaitForExit(180000)) { $p.Kill(); throw "shots timed out" }
+          Get-ChildItem $out | Format-Table Name,Length
+          Get-Content "$out\lab_shots_log.txt"
+          if ((Get-ChildItem "$out\*.png").Count -lt 12) { throw "missing screenshots" }
+
+      - name: Measure - headless (load, generation, preview/viewport frame times, exports, RSS, DLL)
+        id: t_bench
+        continue-on-error: true
+        run: |
+          cd build/stage/BlueberryDirectorLab
+          ./d3dtool.exe bench scenes ../../../evidence/bench_ci.json director_3d.dll | tee ../../../evidence/bench_ci.txt
+          rm -rf ../../../evidence/bench_ci.json_bench_out
+
+      - name: Measure - interactive window (startup, idle CPU, orbit frames, minimized, module unload)
+        id: t_winbench
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath build\stage\BlueberryDirectorLab\director_lab.exe -ArgumentList "--bench","10","$PWD\evidence\lab_bench_ci.json" -PassThru
+          if (-not $p.WaitForExit(180000)) { $p.Kill(); throw "lab bench timed out" }
+          Get-Content evidence\lab_bench_ci.json
+          Get-CimInstance Win32_Processor | Select-Object Name,NumberOfCores,NumberOfLogicalProcessors | Format-List | Out-File evidence\ci_machine.txt
+          Get-CimInstance Win32_VideoController | Select-Object Name,DriverVersion | Format-List | Out-File -Append evidence\ci_machine.txt
+          Get-Content evidence\ci_machine.txt
+
+      - name: Engines - build Forma / Jolteon / BoneDry from pinned sources (Rust, MSVC host)
+        id: t_engines_build
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Continue"
+          New-Item -ItemType Directory -Force engines, evidence\engines | Out-Null
+          rustc --version | Tee-Object evidence\engines\rust_version.txt
+          cargo --version | Tee-Object -Append evidence\engines\rust_version.txt
+          $specs = @(
+            @{ n="forma";   repo=$env:FORMA_REPO;   sha=$env:FORMA_SHA;   args=@("build","--release","-p","forma-cli");          bin="forma.exe" },
+            @{ n="jolteon"; repo=$env:JOLTEON_REPO; sha=$env:JOLTEON_SHA; args=@("build","--release","--bin","jolteon");     bin="jolteon.exe" },
+            @{ n="bonedry"; repo=$env:BONEDRY_REPO; sha=$env:BONEDRY_SHA; args=@("build","--release","-p","bonedry-cli");    bin="bonedry.exe" })
+          $summary = @()
+          foreach ($s in $specs) {
+            $dir = "C:\eng\$($s.n)"
+            git init -q $dir; git -C $dir remote add origin $s.repo; git -C $dir fetch -q --depth 1 origin $s.sha; git -C $dir checkout -q FETCH_HEAD
+            $t0 = Get-Date
+            Push-Location $dir
+            & cargo @($s.args) *> "$env:GITHUB_WORKSPACE\evidence\engines\$($s.n)_build.log"
+            $code = $LASTEXITCODE
+            Pop-Location
+            $secs = [math]::Round(((Get-Date) - $t0).TotalSeconds, 1)
+            $exe = "$dir\target\release\$($s.bin)"
+            $size = if (Test-Path $exe) { (Get-Item $exe).Length } else { -1 }
+            if (Test-Path $exe) { Copy-Item $exe engines\ ; Copy-Item "$dir\LICENSE*" "engines\" -ErrorAction SilentlyContinue; Get-ChildItem "$dir\LICENSE*" | ForEach-Object { Copy-Item $_.FullName "engines\$($s.n)-$($_.Name).txt" } }
+            $head = git -C $dir rev-parse HEAD
+            $summary += [pscustomobject]@{ engine=$s.n; commit=$head; cargo_exit=$code; build_seconds=$secs; exe_bytes=$size }
+          }
+          $summary | ConvertTo-Json | Tee-Object evidence\engines\build_summary.json
+          Get-ChildItem engines | Format-Table Name,Length
+
+      - name: Engines - interoperability through the process boundary (scene -> Forma GLB -> Blueberry viewport; GLB -> Jolteon shot; BoneDry walk GLB)
+        id: t_engines
+        continue-on-error: true
+        run: |
+          S=build/stage/BlueberryDirectorLab
+          for n in 01_talking_head 02_cafe_product_demo 03_outdoor_street; do
+            mkdir -p evidence/engines/$n
+            $S/d3dtool.exe engines $S/scenes/$n.json evidence/engines/$n --forma "$PWD/engines/forma.exe" --jolteon "$PWD/engines/jolteon.exe" --bonedry "$PWD/engines/bonedry.exe" | tee evidence/engines/$n/engines.txt
+          done
+          for e in forma jolteon bonedry; do test -f engines/$e.exe && ./engines/$e.exe --help > evidence/engines/${e}_help.txt 2>&1 || true; done
+
+      - name: Package portable artifact + SHA-256
+        run: |
+          S=build/stage/BlueberryDirectorLab
+          cd build/stage
+          find BlueberryDirectorLab -type f ! -name SHA256SUMS.txt | sort | xargs sha256sum > BlueberryDirectorLab/SHA256SUMS.txt
+          zip -qr ../../BlueberryDirectorLab-phase01r-b-win64.zip BlueberryDirectorLab
+          cd ../..
+          sha256sum BlueberryDirectorLab-phase01r-b-win64.zip | tee BlueberryDirectorLab-phase01r-b-win64.zip.sha256
+          du -b $S/*.exe $S/*.dll | tee evidence/binary_sizes.txt
+          du -sb $S/scenes $S/fixtures $S/fonts $S | tee -a evidence/binary_sizes.txt
+          ls -l BlueberryDirectorLab-phase01r-b-win64.zip | tee -a evidence/binary_sizes.txt
+          if ls engines/*.exe >/dev/null 2>&1; then
+            { echo "Optional external engines, NOT part of the Director Lab package. Built by CI from:";
+              echo "forma   $FORMA_REPO @ $FORMA_SHA (GPL-3.0-or-later: corresponding source = that commit)";
+              echo "jolteon $JOLTEON_REPO @ $JOLTEON_SHA (MIT)"; echo "bonedry $BONEDRY_REPO @ $BONEDRY_SHA (MIT/Apache-2.0)"; } > engines/SOURCE.txt
+            (cd engines && sha256sum * > SHA256SUMS.txt)
+            du -b engines/*.exe | tee -a evidence/binary_sizes.txt
+          fi
+          cp build/stage/BlueberryDirectorLab/SHA256SUMS.txt evidence/package_SHA256SUMS.txt
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BlueberryDirectorLab-phase01r-b-win64
+          path: |
+            BlueberryDirectorLab-phase01r-b-win64.zip
+            BlueberryDirectorLab-phase01r-b-win64.zip.sha256
+          retention-days: 30
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: phase01r-b-evidence-windows
+          path: evidence/
+          retention-days: 30
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: phase01r-b-optional-engines-win64
+          path: engines/
+          if-no-files-found: ignore
+          retention-days: 30
+
+      - name: Gate on core test outcomes (engine outcomes are evidence, not gates)
+        if: always()
+        run: |
+          echo "selftest=${{ steps.t_self.outcome }} ai=${{ steps.t_ai.outcome }} export=${{ steps.t_export.outcome }} shots=${{ steps.t_shots.outcome }} bench=${{ steps.t_bench.outcome }} winbench=${{ steps.t_winbench.outcome }} engines_build=${{ steps.t_engines_build.outcome }} engines=${{ steps.t_engines.outcome }}"
+          test "${{ steps.t_self.outcome }}" = success && test "${{ steps.t_ai.outcome }}" = success && test "${{ steps.t_shots.outcome }}" = success && test "${{ steps.t_export.outcome }}" = success

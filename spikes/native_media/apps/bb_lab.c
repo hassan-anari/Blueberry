@@ -14,7 +14,7 @@
  *   bb_lab --bench-media SECONDS OUT [VIDEO]
  *                                interactive window, Subtitles page: memory/CPU/redraws/texture uploads
  *                                per phase (loaded+paused, playing, minimized, other tab, export) -> JSON
- *   bb_lab --soak CYCLES OUT VIDEO   import -> play -> export -> close cycles with memory/handle counts
+ *   bb_lab --soak CYCLES OUT VIDEO   import -> play -> export -> close cycles with memory/handle counts (at close and 2 s later)
  *   bb_lab --hwdiag OUT [VIDEO]  hardware decode/encode diagnostics (adapters, devices, real hw frames)
  * Env: BB_HWDEC=auto  hardware decode for preview/export (default off: software, deterministic)
  *      BB_PREVIEW_LEGACY=1  Phase 01A behaviour (re-upload the texture every frame) for A/B measurement
@@ -818,7 +818,7 @@ static int soak(cui_app *app, lab *L, int cycles, const char *out, const char *v
     memsnap m0; mem_now(&m0);
     fprintf(o, "{\"schema\":\"bb.soak.v1\",\"cycles\":%d,\"ffmpeg\":\"%s\",\"baseline\":{\"ws_mb\":%.1f,\"private_mb\":%.1f,\"handles\":%ld,\"gdi\":%ld,\"user\":%ld},\"per_cycle\":[",
             cycles, bb_ffmpeg_version(), m0.ws_mb, m0.private_mb, m0.handles, m0.gdi, m0.user);
-    int step = 0, cycle = 0; double t_step = now_s(); int fails = 0;
+    int step = 0, cycle = 0; double t_step = now_s(); int fails = 0; memsnap mclose; memset(&mclose, 0, sizeof mclose);
     L->page = 3;
     while (cycle < cycles && cui_app_frame(app)) {
         frame(L);
@@ -834,14 +834,16 @@ static int soak(cui_app *app, lab *L, int cycles, const char *out, const char *v
         case 6: L->busy = 2; memset(&L->job, 0, sizeof L->job); run_async(export_job, L); step = 7; break;  /* export (UI path) */
         case 7: if (!L->busy) { if (strncmp(L->status, "Exported", 8)) fails++; step = 8; } break;
         case 8: close_video(L); step = 9; break;                                                          /* close */
-        case 9: {                                  /* next frame: retired texture destroyed, then measure */
+        case 9: mem_now(&mclose); step = 10; t_step = t; break;   /* next frame: retired texture destroyed; sample at close */
+        case 10: if (t - t_step >= 2.0) {          /* settled sample 2 s later: separates deferred release from retention */
             memsnap m; mem_now(&m); bb_live_counts lc; bb_live_get(&lc);
-            fprintf(o, "%s{\"cycle\":%d,\"ws_mb\":%.1f,\"private_mb\":%.1f,\"peak_ws_mb\":%.1f,\"handles\":%ld,\"gdi\":%ld,\"user\":%ld,"
+            fprintf(o, "%s{\"cycle\":%d,\"ws_mb\":%.1f,\"private_mb\":%.1f,\"ws_mb_at_close\":%.1f,\"private_mb_at_close\":%.1f,\"peak_ws_mb\":%.1f,\"handles\":%ld,\"handles_at_close\":%ld,\"gdi\":%ld,\"user\":%ld,"
                        "\"live\":{\"previews\":%d,\"decoders\":%d,\"sources\":%d,\"graphs\":%d,\"exports\":%d},\"texture_alive\":%s,\"export\":\"%s\"}",
-                    cycle ? "," : "", cycle + 1, m.ws_mb, m.private_mb, m.peak_ws_mb, m.handles, m.gdi, m.user,
+                    cycle ? "," : "", cycle + 1, m.ws_mb, m.private_mb, mclose.ws_mb, mclose.private_mb, m.peak_ws_mb, m.handles, mclose.handles, m.gdi, m.user,
                     lc.previews, lc.decoders, lc.sources, lc.graphs, lc.exports, (L->tex || L->tex_retired) ? "true" : "false", strncmp(L->status, "Exported", 8) ? "FAILED" : "ok");
             fflush(o);
-            cycle++; step = 0; break; }
+            cycle++; step = 0; }
+            break;
         }
         cui_request_wakeup(L->ui, 0.02f);
     }

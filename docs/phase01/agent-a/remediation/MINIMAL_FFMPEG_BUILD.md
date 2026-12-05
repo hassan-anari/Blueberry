@@ -46,7 +46,61 @@ Kept on purpose despite size: dav1d (AV1 software decode), libvpl (QSV, ~1 MB), 
 The CI build writes them to `licenses/FFmpeg-CONFIGURE_FLAGS.txt` in the runtime (and `evidence/CONFIGURE_FLAGS.txt`); the
 running library reports them via `--hwdiag` (`configuration`). From `build_ffmpeg.sh` (with `$PREFIX` = install prefix):
 ```
-{{CONFIGURE_FLAGS}}
+```
+--prefix=$PREFIX
+--enable-shared
+--disable-static
+--disable-autodetect
+--disable-programs
+--disable-doc
+--disable-network
+--disable-avdevice
+--disable-debug
+--disable-everything
+--enable-w32threads
+--enable-d3d11va
+--enable-dxva2
+--enable-mediafoundation
+--enable-zlib
+--enable-libass
+--enable-libfreetype
+--enable-libfribidi
+--enable-libharfbuzz
+--enable-libdav1d
+--enable-ffnvcodec
+--enable-nvenc
+--enable-amf
+--enable-libvpl
+--enable-protocol=file
+--enable-demuxer=mov,matroska,wav
+--enable-muxer=mp4
+--enable-decoder=h264,hevc,vp8,vp9,libdav1d
+--enable-parser=h264,hevc,vp8,vp9,av1,aac,mpegaudio,opus,vorbis
+--enable-decoder=aac,aac_latm,mp3float,opus,vorbis,flac,pcm_s16le,pcm_s16be,pcm_s24le,pcm_s24be,pcm_s32le,pcm_f32le,pcm_f64le
+--enable-encoder=h264_nvenc,h264_amf,h264_qsv,h264_mf,aac,png
+--enable-hwaccel=h264_d3d11va,h264_d3d11va2,h264_dxva2,hevc_d3d11va,hevc_d3d11va2,hevc_dxva2,vp9_d3d11va,vp9_d3d11va2,vp9_dxva2,av1_d3d11va,av1_d3d11va2,av1_dxva2
+--enable-bsf=extract_extradata,aac_adtstoasc,h264_mp4toannexb,hevc_mp4toannexb,vp9_superframe_split,av1_frame_split
+--enable-filter=format,scale,pad,crop,setsar,transpose,hflip,vflip,ass,null,anull,aformat,aresample
+--pkg-config-flags=--static
+--extra-cflags=-I$PREFIX/include
+--extra-ldflags=-L$PREFIX/lib -static-libgcc -static
+--extra-libs=-lstdc++
+```
+
+Pinned sources (name, tag, commit) as recorded by the build (`SOURCES.txt`):
+
+```
+zlib v1.3.1 51b7f2abdade71cd9bb0e7a373ef2610ec6f9daf
+freetype VER-2-14-3 0a0221a1347e2f1e07c395263540026e9a0aa7c7
+fribidi v1.0.16 68162babff4f39c4e2dc164a5e825af93bda9983
+harfbuzz 11.5.1 7497c4147469fd4102a7229222586ad5c743c5a1
+libass 0.17.4 bbb3c7f1570a4a021e52683f3fbdf74fe492ae84
+dav1d 1.5.3 b546257f770768b2c88258c533da38b91a06f737
+nv-codec-headers n12.2.72.0 c69278340ab1d5559c7d7bf0edf615dc33ddbba7
+amf v1.5.0 afed28d37aca1938da2eedc50599bb3535a987ec
+libvpl v2.15.0 c45b5d786bf7cdabbe49ff1bab78693ad78feb78
+ffmpeg n8.1.4 b591b1fc0f69af869a2462963b96ef8aeeb456b6
+```
 ```
 
 ## 4. Reproduce
@@ -62,7 +116,21 @@ Linux cross-compile (validation only, used in the agent sandbox): `CROSS=x86_64-
 mingw-w64, meson, nasm, cmake.
 
 ## 5. Size and optimisation
-{{FFMPEG_SIZES}}
+Source: CI-Win, GitHub `windows-2025` VM (software renderer, no GPU), run [47576232528](https://github.com/hassan-anari/Blueberry/actions/runs/47576232528), artifact `phase01rc-evidence-windows` (`package_inventory.py`).
+
+| File | Phase 01A (BtbN n8.1.4 LGPL full) extracted | compressed | Phase 01R-C minimal extracted | compressed | change |
+|---|---:|---:|---:|---:|---:|
+| `avcodec-62.dll` | 93,879,808 | 37,945,771 | 10,433,536 | 3,685,285 | -89 % |
+| `avfilter-11.dll` | 32,129,536 | 12,973,904 | 3,560,960 | 1,773,855 | -89 % |
+| `avformat-62.dll` | 19,947,520 | 8,876,773 | 906,240 | 429,540 | -95 % |
+| `swscale-9.dll` | 12,972,032 | 4,733,660 | 2,032,128 | 647,781 | -84 % |
+| `avdevice-62.dll` | 4,950,016 | 1,821,939 | — | — | removed |
+| `avutil-60.dll` | 3,026,432 | 1,129,426 | 2,557,952 | 926,342 | -15 % |
+| `swresample-6.dll` | 749,568 | 332,110 | 176,640 | 63,559 | -76 % |
+| `ffmpeg.exe` | 554,496 | 261,686 | — | — | removed |
+| `ffprobe.exe` | 268,800 | 116,330 | — | — | removed |
+| `libwinpthread-1.dll` | 73,308 | 31,382 | — | — | removed |
+| **total (FFmpeg DLLs + tools + winpthread)** | **168,551,516** | **68,222,981** | **19,667,456** | **7,526,362** | **-88 %** |
 
 Evaluated options:
 * **Stripping**: `strip --strip-unneeded` on every shipped DLL (done); our executables link with `-s` (done).

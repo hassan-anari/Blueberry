@@ -24,7 +24,34 @@ Revision 0.1.0 | 2026-12-06 | Agent A. Code: `src/media/bb_media.c`, `apps/bb_la
 worker, 1080×1920 + ASS) → close video → next frame → record working set, private bytes, handle count, GDI/USER objects, live engine
 objects and whether a texture is still alive.
 
-{{SOAK_RESULTS}}
+Source: CI-Win, GitHub `windows-2025` VM (software renderer, no GPU), run [47576232528](https://github.com/hassan-anari/Blueberry/actions/runs/47576232528), artifact `phase01rc-evidence-windows`; `bb_lab --soak 20 soak_ci.json h264_1080x1920_30.mp4`.
+
+Baseline before cycle 1: WS 21.8 MB, private 9.5 MB, handles 186, GDI 14, USER 14.
+
+| Cycle | WS MB | private MB | peak WS MB | handles | GDI | USER | live engine objects | texture alive | export |
+|---:|---:|---:|---:|---:|---:|---:|---|---|---|
+| 1 | 38.7 | 17.3 | 237.0 | 297 | 14 | 12 | 0 | False | ok |
+| 2 | 39.1 | 17.5 | 237.6 | 297 | 14 | 12 | 0 | False | ok |
+| 3 | 39.3 | 19.1 | 237.6 | 297 | 14 | 12 | 0 | False | ok |
+| 4 | 39.2 | 19.0 | 237.6 | 297 | 14 | 12 | 0 | False | ok |
+| 5 | 39.3 | 18.4 | 237.6 | 297 | 14 | 12 | 0 | False | ok |
+| 6 | 39.5 | 20.2 | 237.6 | 297 | 14 | 12 | 0 | False | ok |
+| 7 | 39.5 | 19.2 | 237.6 | 297 | 14 | 12 | 0 | False | ok |
+| 8 | 39.4 | 18.9 | 237.7 | 297 | 14 | 12 | 0 | False | ok |
+| 9 | 39.6 | 20.7 | 237.9 | 297 | 14 | 12 | 0 | False | ok |
+| 10 | 39.7 | 20.2 | 237.9 | 297 | 14 | 12 | 0 | False | ok |
+| 11 | 78.7 | 62.4 | 237.9 | 297 | 14 | 12 | 0 | False | ok |
+| 12 | 39.8 | 19.2 | 242.5 | 297 | 14 | 12 | 0 | False | ok |
+| 13 | 82.1 | 67.6 | 242.5 | 297 | 14 | 12 | 0 | False | ok |
+| 14 | 86.6 | 69.2 | 243.5 | 297 | 14 | 12 | 0 | False | ok |
+| 15 | 85.5 | 67.0 | 245.5 | 299 | 14 | 12 | 0 | False | ok |
+| 16 | 39.9 | 23.6 | 245.5 | 299 | 14 | 12 | 0 | False | ok |
+| 17 | 80.5 | 67.5 | 245.5 | 299 | 14 | 12 | 0 | False | ok |
+| 18 | 84.5 | 69.0 | 245.5 | 299 | 14 | 12 | 0 | False | ok |
+| 19 | 87.5 | 70.9 | 245.5 | 299 | 14 | 12 | 0 | False | ok |
+| 20 | 81.6 | 66.0 | 245.5 | 301 | 14 | 12 | 0 | False | ok |
+
+Summary: exports ok 20/20; live engine objects after every close = 0; texture alive after close in 0 cycles; handles min/max 297/301; WS median 39.8 MB (min 38.7, max 87.5); private median 20.4 MB (min 17.3, max 70.9); least-squares slope over all cycles: WS +2.899 MB/cycle, private +3.249 MB/cycle, handles +0.155/cycle.
 
 ## 3. Classification method
 * **Leak**: live engine objects or textures non-zero after close, or handles/private bytes rising roughly linearly cycle over cycle after warm-up.

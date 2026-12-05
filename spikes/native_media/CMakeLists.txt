@@ -87,6 +87,7 @@ if(BB_WITH_WHISPER)
   set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
   set(GGML_NATIVE OFF CACHE BOOL "" FORCE)        # portable x64 binary (AVX2 + runtime dispatch where ggml supports it)
   set(GGML_BACKEND_DL OFF CACHE BOOL "" FORCE)
+  set(GGML_OPENMP OFF CACHE BOOL "" FORCE)      # no libgomp-1.dll; CI MSYS2 has no OpenMP anyway (explicit = reproducible)
   FetchContent_Declare(whisper
     GIT_REPOSITORY https://github.com/ggml-org/whisper.cpp.git
     GIT_TAG ${BB_WHISPER_COMMIT}
@@ -99,7 +100,11 @@ if(BB_WITH_WHISPER)
     target_link_libraries(bbasr PRIVATE psapi)
   endif()
   if(MINGW)
-    target_link_options(bbasr PRIVATE -static)   # no libwinpthread-1.dll / libstdc++ DLL next to the ASR component
+    # No libstdc++-6.dll / libwinpthread-1.dll / libgcc_s next to the ASR component: fully static link.
+    # NOTE: a trailing -Wl,-Bdynamic anywhere in the link flags re-enables dynamic lookup for everything after it and
+    # (because gcc does not wrap -lstdc++ when -static is given) silently turns libstdc++/winpthread back into DLL
+    # imports - that is why CMAKE_EXE_LINKER_FLAGS must not carry -Wl,-Bdynamic (Phase 01R-C run 47571322613).
+    target_link_options(bbasr PRIVATE -static)
   endif()
 endif()
 

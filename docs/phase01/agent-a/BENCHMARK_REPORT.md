@@ -1,5 +1,17 @@
 # Phase 01A — Benchmark Report
-Revision 0.1.0 | 2026-12-04
+Revision 0.1.1 | 2026-12-06 (evidence corrections only; Phase 01A numbers unchanged)
+
+> **Correction (Phase 01R-C, 2026-12-06) — revisions behind each number.**
+> * §2 (UI) and §3 (media) values were produced by run `47332005488`, which built head **`7c79d49`** — not by the final build run
+>   `47351065297` (head `5bee12f`) that GATE_REGISTER and PR #4 cite for build/tests. The final run's own values were: first frame
+>   0.076 s, idle CPU 1.67 % of one core, working set 32.8 MB (`phase01a-evidence-windows` of run 47351065297); its self-test was
+>   56 PASS / 0 FAIL / 14 NOT RUN.
+> * §4 (ASR) was produced by run `47332005488` on head **`7c79d49`**. PR #4 previously listed "code last tested `5bee12f`" next to these
+>   results. `git diff 7c79d49 5bee12f` touches only `bb_media.c/.h`, `bbmedia.c` (hardware-frame counting) and the workflow; it does
+>   not touch `tools/bbasr.c`, `src/asr/`, `scripts/asr_eval.py` or the whisper.cpp pin, so the ASR numbers describe the same ASR code
+>   as `5bee12f`. They were **not re-run** in Phase 01R-C and do not describe the 01R-C build (different link flags: `bbasr.exe` is now
+>   statically linked; whisper.cpp pin unchanged).
+> * Phase 01R-C measurements are in `remediation/BEFORE_AFTER_BENCHMARK.md`; nothing in this file was re-measured.
 
 > **Read this first.** Every number here comes from a **GitHub-hosted CI VM** (`windows-2025`, 4 vCPU, no usable GPU, Microsoft basic
 > display adapter, software renderer) or, where marked, from the agent's **Linux aarch64 sandbox** (2 cores). Neither is the Phase 00

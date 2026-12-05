@@ -66,22 +66,32 @@ jobs:
           git config --global core.autocrlf false
           gcc --version | head -1; cmake --version | head -1; meson --version; nasm -v; echo "runner: $(uname -a)"
 
-      - name: Minimal FFmpeg cache (key = hash of build script + pinned sources)
+      # restore/save split: the ~10-20 min FFmpeg build is saved right after it succeeds, so a later failing gate
+      # does not throw it away (actions/cache would only save in its post step on job success).
+      - name: Minimal FFmpeg cache restore (key = hash of build script + pinned sources)
         id: ffcache
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
           path: ffmpeg-min
           key: ffmpeg-min-ucrt64-${{ hashFiles('spikes/native_media/ffmpeg/**') }}-v1
 
       - name: Build minimal FFmpeg from pinned sources (cache miss only)
+        id: ffbuild
         if: steps.ffcache.outputs.cache-hit != 'true'
         run: |
           JOBS=4 bash spikes/native_media/ffmpeg/build_ffmpeg.sh "$GITHUB_WORKSPACE/ffmpeg-min" /d/ffwork 2>&1 | tee ffmpeg-build.log
           test -f ffmpeg-min/bin/avcodec-62.dll
 
-      - name: Reference FFmpeg cache (fixture generator / A-B only)
+      - name: Minimal FFmpeg cache save (immediately, independent of later gates)
+        if: always() && steps.ffcache.outputs.cache-hit != 'true' && steps.ffbuild.outcome == 'success'
+        uses: actions/cache/save@v4
+        with:
+          path: ffmpeg-min
+          key: ffmpeg-min-ucrt64-${{ hashFiles('spikes/native_media/ffmpeg/**') }}-v1
+
+      - name: Reference FFmpeg cache restore (fixture generator / A-B only)
         id: refcache
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
           path: C:\ffref
           key: ffref-${{ env.FFREF_SHA256 }}
@@ -95,19 +105,31 @@ jobs:
           if ($h -ne $env:FFREF_SHA256) { throw "reference FFmpeg checksum mismatch: $h" }
           Expand-Archive ffref.zip -DestinationPath C:\ffref
 
+      - name: Reference FFmpeg cache save
+        if: always() && steps.refcache.outputs.cache-hit != 'true'
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          path: C:\ffref
+          key: ffref-${{ env.FFREF_SHA256 }}
+
       - name: Configure + build (C99 targets, MinGW-w64 UCRT GCC)
         run: |
           mkdir -p evidence
           cp ffmpeg-min/share/blueberry/CONFIGURE_FLAGS.txt ffmpeg-min/share/blueberry/SOURCES.txt evidence/ 2>/dev/null || true
           cmake -S spikes/native_media -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
             -DBB_FFMPEG_DIR="$(cygpath -m "$GITHUB_WORKSPACE/ffmpeg-min")" \
-            -DCMAKE_EXE_LINKER_FLAGS="-static-libgcc -static-libstdc++ -Wl,-Bstatic -lwinpthread -Wl,-Bdynamic"
+            -DCMAKE_EXE_LINKER_FLAGS="-static-libgcc -static-libstdc++"
+          # (no -Wl,-Bdynamic here: it would undo bbasr's -static, see CMakeLists.txt)
           cmake --build build -j4 2>&1 | tee build.log
           cp build.log evidence/
           ls -la build/stage/runtime/BlueberryLab build/stage/qa/BlueberryLab build/stage/asr/BlueberryLab
 
       - name: DLL closure (every import is in the package or a Windows system DLL; no MinGW/MSVC runtime DLLs)
+        id: t_dll
+        continue-on-error: true
         run: |
+          ninja -C build -t commands bbasr | tail -1 > evidence/bbasr_link_command.txt || true
           python spikes/native_media/scripts/dll_closure.py build/stage/runtime/BlueberryLab build/stage/qa/BlueberryLab build/stage/asr/BlueberryLab | tee evidence/dll_closure.txt
 
       - name: Assemble test folder (runtime + QA overlay) and fixtures
@@ -288,8 +310,8 @@ jobs:
       - name: Gate on test outcomes
         if: always()
         run: |
-          echo "ui=${{ steps.t_ui.outcome }} shots=${{ steps.t_shots.outcome }} media=${{ steps.t_media.outcome }} clean=${{ steps.t_clean.outcome }} bench=${{ steps.t_bench.outcome }} ab=${{ steps.t_ab.outcome }}"
-          test "${{ steps.t_ui.outcome }}" = success && test "${{ steps.t_media.outcome }}" = success && test "${{ steps.t_shots.outcome }}" = success && test "${{ steps.t_clean.outcome }}" = success && test "${{ steps.t_bench.outcome }}" = success
+          echo "dll=${{ steps.t_dll.outcome }} ui=${{ steps.t_ui.outcome }} shots=${{ steps.t_shots.outcome }} media=${{ steps.t_media.outcome }} clean=${{ steps.t_clean.outcome }} bench=${{ steps.t_bench.outcome }} ab=${{ steps.t_ab.outcome }} ab_sum=${{ steps.t_ab_sum.outcome }}"
+          test "${{ steps.t_dll.outcome }}" = success && test "${{ steps.t_ab.outcome }}" = success && test "${{ steps.t_ab_sum.outcome }}" = success && test "${{ steps.t_ui.outcome }}" = success && test "${{ steps.t_media.outcome }}" = success && test "${{ steps.t_shots.outcome }}" = success && test "${{ steps.t_clean.outcome }}" = success && test "${{ steps.t_bench.outcome }}" = success
 
   asr-bench:
     name: Persian ASR benchmark (CPU, CI VM) - manual only

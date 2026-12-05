@@ -1,0 +1,345 @@
+name: phase01r-a-persian-asr
+# Phase 01R-A (agent A): Persian ASR engine selection. Windows x64 build of the C99 host, Rust (tinyasr, tract) and C
+# (Vosk loader, whisper.cpp) engine plugins and the CUI ASR Lab; synthetic contract tests; real-model CPU benchmarks on
+# natural Persian speech (one job per engine family); scoring. Runs only for this branch's own paths.
+on:
+  workflow_dispatch:
+    inputs:
+      bench:
+        description: "Run the benchmark jobs"
+        type: boolean
+        default: true
+  push:
+    branches: [feasibility/phase01r-a-persian-asr]
+    paths:
+      - "spikes/persian_asr/**"
+      - ".github/workflows/phase01r-a-persian-asr.yml"
+
+concurrency:
+  group: phase01r-a-persian-asr-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  TINYASR_COMMIT: 70dc7786290e6481693242ab9f296b6e446576e1
+  RUST_TOOLCHAIN: "1.100.1"
+  ART: BlueberryASRLab-phase01r-a-win64
+
+jobs:
+  build:
+    name: Windows x64 build + synthetic tests + artifact
+    runs-on: windows-2025
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: false
+          install: >-
+            git
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-cmake
+            mingw-w64-ucrt-x86_64-ninja
+
+      - name: Rust toolchain (pinned)
+        shell: pwsh
+        run: |
+          rustup toolchain install $env:RUST_TOOLCHAIN --profile minimal --target x86_64-pc-windows-msvc
+          rustup default $env:RUST_TOOLCHAIN
+          rustc -Vv; cargo -V
+
+      - name: tinyasr source (pinned commit, sparse, no model blobs)
+        shell: bash
+        run: |
+          set -e
+          d=spikes/persian_asr/_deps/tinyasr
+          mkdir -p $d && cd $d
+          git init -q
+          git remote add origin https://github.com/dkaraush/tinyasr
+          git sparse-checkout set --no-cone '/src/' '/include/' '/Cargo.toml' '/LICENSE' '/README.md'
+          git fetch -q --depth 1 --filter=blob:none origin $TINYASR_COMMIT
+          git checkout -q FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$TINYASR_COMMIT"
+          ls
+
+      - name: Rust engine plugins (tinyasr, tract-ctc) - MSVC, static CRT
+        shell: pwsh
+        env:
+          RUSTFLAGS: -C target-feature=+crt-static
+        run: |
+          New-Item -ItemType Directory -Force rust_out | Out-Null
+          foreach ($e in "tinyasr","tract_ctc") {
+            cargo build --release --locked --manifest-path spikes/persian_asr/engines/$e/Cargo.toml
+            if ($LASTEXITCODE -ne 0) { throw "cargo build $e failed" }
+            Copy-Item spikes/persian_asr/engines/$e/target/release/bb_engine_$e.dll rust_out/
+          }
+          Get-ChildItem rust_out | Format-Table Name,Length
+
+      - name: Configure + build C99 host, C plugins, CUI lab (MinGW-w64 UCRT GCC)
+        shell: msys2 {0}
+        run: |
+          git config --global core.autocrlf false
+          F="-static-libgcc -static-libstdc++ -Wl,-Bstatic -lwinpthread -Wl,-Bdynamic"
+          cmake -S spikes/persian_asr -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DBB_RUST_PLUGIN_DIR="$(cygpath -m "$GITHUB_WORKSPACE/rust_out")" \
+            -DCMAKE_EXE_LINKER_FLAGS="$F" -DCMAKE_SHARED_LINKER_FLAGS="$F"
+          cmake --build build -j4 2>&1 | tee build.log
+          gcc --version | head -1; cmake --version | head -1
+
+      - name: Dependency check (no MSYS2 / MinGW runtime DLL may remain)
+        shell: msys2 {0}
+        run: |
+          S=build/stage/BlueberryASRLab
+          bad=0
+          for f in $S/*.exe $S/engines/*.dll; do
+            echo "== $f"; ldd "$f" | grep -i -E "ucrt64|msys" && bad=1 || true
+          done
+          test $bad = 0
+          du -b $S/*.exe $S/engines/*.dll
+
+      - name: Test - synthetic host contract tests (fake engine; no real model, no speech)
+        shell: msys2 {0}
+        run: |
+          mkdir -p evidence
+          S=build/stage/BlueberryASRLab
+          $S/bb_asr_tests.exe "$(cygpath -m $RUNNER_TEMP)/bbt" | tee evidence/bb_asr_tests.txt
+          $S/bbasr.exe engines | tee evidence/engines.jsonl
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Test - C and Python normalisation agree (benchmark scorer == lab scorer)
+        shell: pwsh
+        run: |
+          python spikes/persian_asr/bench/check_norm.py --tests build/stage/BlueberryASRLab/bb_asr_tests.exe | Tee-Object evidence/norm_crosscheck.txt
+          if ($LASTEXITCODE -ne 0) { throw "normalisation mismatch" }
+
+      - name: Test - real pack download / verify / remove / offline import (tinyasr en-fa, upstream URL)
+        shell: pwsh
+        run: |
+          $S = "build/stage/BlueberryASRLab"
+          & $S/bbasr.exe packs catalog | Tee-Object evidence/catalog.txt
+          & $S/bbasr.exe packs install asr.fa.tinyasr-en-fa | Tee-Object evidence/pack_lifecycle.txt
+          & $S/bbasr.exe packs verify asr.fa.tinyasr-en-fa | Tee-Object -Append evidence/pack_lifecycle.txt
+          New-Item -ItemType Directory -Force $env:RUNNER_TEMP/imp | Out-Null
+          Copy-Item $S/packs/.downloads/asr.fa.tinyasr-en-fa__* $env:RUNNER_TEMP/imp/
+          Get-ChildItem $env:RUNNER_TEMP/imp | ForEach-Object { Rename-Item $_.FullName ($_.Name -replace '^asr\.fa\.tinyasr-en-fa__','') }
+          & $S/bbasr.exe packs remove asr.fa.tinyasr-en-fa | Tee-Object -Append evidence/pack_lifecycle.txt
+          Remove-Item -Recurse -Force $S/packs/.downloads
+          & $S/bbasr.exe packs import asr.fa.tinyasr-en-fa $env:RUNNER_TEMP/imp | Tee-Object -Append evidence/pack_lifecycle.txt
+          & $S/bbasr.exe packs list | Tee-Object -Append evidence/pack_lifecycle.txt
+          & $S/bbasr.exe packs remove asr.fa.tinyasr-en-fa | Tee-Object -Append evidence/pack_lifecycle.txt
+          if (Test-Path $S/packs/asr.fa.tinyasr-en-fa) { throw "remove left files" }
+
+      - name: Package unsigned portable artifact + SHA-256 (no model weights inside)
+        shell: msys2 {0}
+        run: |
+          cd build/stage
+          rm -rf BlueberryASRLab/packs/* BlueberryASRLab/packs/.staging BlueberryASRLab/packs/.downloads
+          (cd BlueberryASRLab && find . -type f | sort | xargs sha256sum > SHA256SUMS.txt)
+          "/c/Program Files/7-Zip/7z.exe" a -tzip ../../$ART.zip BlueberryASRLab > /dev/null
+          cd ../..
+          sha256sum $ART.zip | tee $ART.zip.sha256
+          cp build.log evidence/
+          du -sb build/stage/BlueberryASRLab | tee evidence/stage_bytes.txt
+          ls -la $ART.zip
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BlueberryASRLab-phase01r-a-win64
+          path: |
+            BlueberryASRLab-phase01r-a-win64.zip
+            BlueberryASRLab-phase01r-a-win64.zip.sha256
+          retention-days: 30
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: phase01r-a-evidence-build
+          path: evidence/
+          retention-days: 30
+
+  bench:
+    name: Bench ${{ matrix.plan }} (CPU, CI VM, natural Persian speech)
+    needs: build
+    if: github.event_name == 'push' || inputs.bench
+    runs-on: windows-2025
+    timeout-minutes: 340
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - plan: tinyasr
+            packs: "asr.fa.tinyasr-en-fa asr.fa.shenava-rizeh-v1.5-tzf asr.fa.shenava-rizeh-v1.6-tzf"
+            sets: "fleurs_test,fleurs_core,fleurs_dev40,cv_test400,noise,fleurs_long,hambam_long"
+          - plan: tract
+            packs: "asr.fa.shenava-rizeh-v1.0-tract-int4 asr.fa.shenava-rizeh-v1.0-tract-int8 asr.fa.shenava-rizeh-v1.0-tract-fp32 asr.fa.shenava-rizeh-pizeh-v1.0-tract-int4"
+            sets: "fleurs_test,fleurs_core,fleurs_dev40,cv_test400,noise,fleurs_long,hambam_long"
+          - plan: vosk
+            packs: "engine.vosk-runtime-win64 asr.fa.vosk-small-fa-0.42"
+            sets: "fleurs_test,fleurs_core,fleurs_dev40,cv_test400,noise,fleurs_long,hambam_long"
+          - plan: whisper_a
+            packs: "asr.fa.whisper-large-v3-turbo-q5_0"
+            sets: "fleurs_core,fleurs_dev40"
+          - plan: whisper_b
+            packs: "asr.fa.whisper-large-v3-turbo-q5_0"
+            sets: "cv_test400,noise,fleurs_long,hambam_long"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: BlueberryASRLab-phase01r-a-win64
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Unpack lab + Python dev tooling
+        shell: pwsh
+        run: |
+          Expand-Archive "$env:ART.zip" -DestinationPath lab
+          python -m pip install -q numpy==2.3.5 pyarrow==22.0.0
+          New-Item -ItemType Directory -Force evidence | Out-Null
+          Get-CimInstance Win32_Processor | Select-Object Name,NumberOfCores,NumberOfLogicalProcessors,MaxClockSpeed | Format-List | Out-File evidence/ci_machine_${{ matrix.plan }}.txt
+          Get-CimInstance Win32_OperatingSystem | Select-Object Caption,Version,TotalVisibleMemorySize | Format-List | Out-File -Append evidence/ci_machine_${{ matrix.plan }}.txt
+          Get-Content evidence/ci_machine_${{ matrix.plan }}.txt
+      - uses: actions/cache@v4
+        with:
+          path: fxcache
+          key: phase01r-a-sources-v1
+      - name: Media pack (FFmpeg worker, also used to prepare fixtures)
+        shell: pwsh
+        run: |
+          lab/BlueberryASRLab/bbasr.exe packs install media.ffmpeg-lgpl-win64 | Tee-Object evidence/media_pack_${{ matrix.plan }}.txt
+          lab/BlueberryASRLab/packs/media.ffmpeg-lgpl-win64/bin/ffmpeg.exe -version | Select-Object -First 1
+      - name: Prepare natural-speech fixtures (pinned, checksum-verified downloads)
+        shell: pwsh
+        run: |
+          python spikes/persian_asr/bench/prepare.py --out fx --cache fxcache --ffmpeg lab/BlueberryASRLab/packs/media.ffmpeg-lgpl-win64/bin/ffmpeg.exe --sets "${{ matrix.sets }}"
+          if ($LASTEXITCODE -ne 0) { throw "prepare failed" }
+      - name: Install model packs (download from upstream, SHA-256 verified)
+        shell: pwsh
+        run: |
+          foreach ($p in "${{ matrix.packs }}".Split(" ")) {
+            lab/BlueberryASRLab/bbasr.exe packs install $p | Tee-Object -Append evidence/packs_${{ matrix.plan }}.txt
+          }
+          lab/BlueberryASRLab/bbasr.exe packs list | Tee-Object -Append evidence/packs_${{ matrix.plan }}.txt
+          Get-ChildItem -Recurse lab/BlueberryASRLab/packs -File | Where-Object { $_.FullName -notmatch '\\\.downloads\\' } | Measure-Object -Property Length -Sum | Out-File -Append evidence/packs_${{ matrix.plan }}.txt
+      - name: Offline inference check (outbound network blocked for bbasr.exe by firewall rule)
+        if: matrix.plan == 'tinyasr' || matrix.plan == 'tract'
+        shell: pwsh
+        run: |
+          $exe = (Resolve-Path lab/BlueberryASRLab/bbasr.exe).Path
+          New-NetFirewallRule -DisplayName "bb-offline" -Direction Outbound -Program $exe -Action Block | Out-Null
+          $p = ("${{ matrix.packs }}".Split(" "))[0]
+          $w = (Get-Content fx/fleurs_dev40.tsv | Select-Object -First 1).Split("`t")[1]
+          & $exe transcribe $p $w --threads 4 | Tee-Object evidence/offline_${{ matrix.plan }}.txt
+          $rc = $LASTEXITCODE
+          Remove-NetFirewallRule -DisplayName "bb-offline"
+          if ($rc -ne 0) { throw "offline inference failed" }
+      - name: Benchmark (native bbasr, one process per model x set x variant)
+        shell: pwsh
+        run: |
+          python spikes/persian_asr/bench/run_bench.py --lab lab/BlueberryASRLab --fixtures fx --out runs --plan ${{ matrix.plan }}
+      - name: ASR Lab end-to-end (headless software renderer, real models, EN + FA screenshots)
+        if: matrix.plan == 'tinyasr' || matrix.plan == 'tract'
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force evidence/lab | Out-Null
+          $row = (Get-Content fx/fleurs_long.ref.jsonl | Select-Object -Skip 3 -First 1) | ConvertFrom-Json
+          [IO.File]::WriteAllText("$PWD/evidence/lab/ref.txt", $row.ref, [Text.UTF8Encoding]::new($false))
+          $wav = "fx/" + $row.wav
+          $pk = "${{ matrix.packs }}".Split(" ") -join ","
+          $p = Start-Process -FilePath lab/BlueberryASRLab/bb_asr_lab.exe -ArgumentList "--auto",$wav,"evidence/lab/ref.txt","evidence/lab",$pk -PassThru -NoNewWindow
+          if (-not $p.WaitForExit(3000000)) { $p.Kill(); throw "lab auto timed out" }
+          $p = Start-Process -FilePath lab/BlueberryASRLab/bb_asr_lab.exe -ArgumentList "--auto",$wav,"-","evidence/lab",("${{ matrix.packs }}".Split(" "))[0],"--fa" -PassThru -NoNewWindow
+          if (-not $p.WaitForExit(1200000)) { $p.Kill() }
+          Get-ChildItem evidence/lab
+      - name: Collect fixture references (no audio)
+        if: always()
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force refs | Out-Null
+          Copy-Item fx/*.ref.jsonl, fx/provenance.json refs/ -ErrorAction SilentlyContinue
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: phase01r-a-bench-${{ matrix.plan }}
+          path: |
+            runs/
+            refs/
+            evidence/
+          retention-days: 30
+
+  align:
+    name: Reference word timings (MMS-FA forced alignment, dev-only, Linux CPU)
+    if: github.event_name == 'push' || inputs.bench
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Dev-only tooling (torch/torchaudio 2.8 CPU, uroman) - never shipped
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null
+          python -m pip install -q --index-url https://download.pytorch.org/whl/cpu torch==2.8.0 torchaudio==2.8.0
+          python -m pip install -q uroman==1.3.1.1 numpy==2.3.5 pyarrow==22.0.0
+          free -g; nproc
+      - uses: actions/cache@v4
+        with:
+          path: fxcache
+          key: phase01r-a-sources-linux-v1
+      - name: Prepare fleurs_core (same pinned sources as the Windows bench)
+        run: python spikes/persian_asr/bench/prepare.py --out fx --cache fxcache --ffmpeg ffmpeg --sets fleurs_core
+      - name: Forced alignment of the reference text
+        run: |
+          mkdir -p align
+          python spikes/persian_asr/bench/align_mms.py --fixtures fx --set fleurs_core --out align/fleurs_core.mms.jsonl 2>&1 | tail -n 20
+          wc -l align/fleurs_core.mms.jsonl
+          cp fx/fleurs_core.ref.jsonl align/
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: phase01r-a-align
+          path: align/
+          retention-days: 30
+
+  report:
+    name: Score + timing validation
+    needs: [bench, align]
+    if: always() && needs.bench.result != 'skipped'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: phase01r-a-bench-*
+          path: dl
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: phase01r-a-align
+          path: align
+      - name: Merge + score
+        run: |
+          mkdir -p runs refs out
+          for d in dl/*/; do cp -n $d/runs/* runs/ 2>/dev/null || true; cp -n $d/refs/* refs/ 2>/dev/null || true; done
+          ls runs | wc -l
+          python spikes/persian_asr/bench/score.py --fixtures refs --runs runs --out out/results.json --md out/results.md --env "CI-Win windows-2025 4 vCPU"
+          python spikes/persian_asr/bench/timing.py --fixtures refs --runs runs --align align/fleurs_core.mms.jsonl --out out/timing.json
+          cp runs/probe__* out/ 2>/dev/null || true
+          cat out/results.md
+      - uses: actions/upload-artifact@v4
+        with:
+          name: phase01r-a-results
+          path: out/
+          retention-days: 30

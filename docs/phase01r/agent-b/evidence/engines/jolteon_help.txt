@@ -1,0 +1,39 @@
+jolteon v0.1.0 — Headless pure-Rust/WASM EEVEE-Lite + Cycles-Lite renderer
+Usage:
+  jolteon spec [--gbnf]
+  jolteon render <file.glb|obj|stl|usda|blend|-> [options]
+  jolteon eval [script.jolt] [options]
+  jolteon inspect <file.glb|...> [--probe u,v]
+
+Render options:
+  --mode realtime|fast|pt  Engine mode (realtime = 3-cascade CSM + SIMD V-Buffer + GTAO + TAA/FXAA;
+                           fast = EEVEE-Lite PCSS+LTC+SSILVB+SSR; pt = Cycles-Lite path tracer)
+  --backend auto|cpu|gpu   Compute backend (Tier 2 Apple Metal GPU requires `--features gpu`)
+  --res WxH                Resolution (default: 512x512)
+  --spp N                  Path tracer samples per pixel (default: 16)
+  --taa N                  Real-Time mode Halton-jittered TAA accumulation frames (default: 1 = FXAA)
+  --csm N                  Real-Time mode Cascaded Shadow Map splits 1..4 (default: 3)
+  --rt-scale FLOAT         Real-Time internal render scale 0.5..1.0 (Schuiten pattern, default: 1.0)
+  --sharpen FLOAT          Real-Time Contrast-Adaptive Sharpening 0.0..1.0 (CAS, default: 0.35)
+  --no-fxaa                Disable FXAA 3.11 in Real-Time mode
+  --turntable-bench N      Benchmark N consecutive Real-Time orbit frames (reusing BVH/IBL + TAA)
+  --tone agx|agx_punchy|pbr_neutral|aces|standard  Tone mapper (default: agx)
+  --denoise atrous|fast|off  Zero-ML À-Trous denoiser (default: atrous)
+  --env PRESET|path.hdr    studio_soft|studio_3point|product_dark_rim|arch_overcast|clear_day_sky|golden_hour_sky|sky or Radiance .hdr
+  --env-rot DEG            Environment HDRI azimuth rotation in degrees (default: 0.0)
+  --env-ev FLOAT           Environment HDRI exposure EV offset (default: 0.0)
+  --ev FLOAT               Exposure EV offset (default: 0.0)
+  --az DEG --el DEG        Camera orbit azimuth / elevation (default: 32, 22)
+  --fill FLOAT             Hero framing fill factor (default: 0.72)
+  --format glb|obj|stl|usda  Format when reading from stdin `-`
+  --eval-blender           Layer 2 cached Blender depsgraph bridge for dynamic .blend files
+  --include-hulls          Render Hullyeah UCX_* collision hulls (default: auto-hidden)
+  --lod N                  Select LOD level (default: 0)
+  --transparent            Transparent background alpha
+  --strict | --no-strict   Enforce 9-invariant mathematical render oracle (default: strict)
+  --out path.png           Write PNG render
+  --exr path.exr           Write linear multi-AOV + Cryptomatte OpenEXR 2.0
+  --sheet turn6|4view      Write 1-call contact sheet PNG to --out
+  --dump-aov DIR           Dump raw GPU pre-denoise/post-denoise AOV tensors for autoresearch
+  --rr-weights FILE        Override embedded 1,416 B MetalRR KPCN fp16 weights at runtime
+  --sr-weights FILE        Override embedded 552 B MetalSR controller fp16 weights at runtime

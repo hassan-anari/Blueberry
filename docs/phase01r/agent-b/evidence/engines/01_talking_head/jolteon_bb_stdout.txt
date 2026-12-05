@@ -1,0 +1,26 @@
+OK [137.8ms cpu:fast] 270x480 hash=fa1ce7ec870fb322 strict=PASS
+cam: pos=(0.00,0.02,0.93) fov=52 clear=0.84m clip=1496 nan=0
+photo: Y_p05=0.38 p50=0.45 p95=0.73 | black=0.0% blown=0.0% stdev=0.13 | noise_p95=0.000 (100.0% conv)
+objs(21):
+  floor: OFF_SCREEN (vis=0%)
+  walls: OFF_SCREEN (vis=0%)
+  backdrop: uv=[0.00..1.00,0.00..0.75] fill=100x75% vis=58% border=754 dom=#6a7782
+  chair: OCCLUDED (vis=0% behind=desk)
+  desk: uv=[0.00..1.00,0.76..1.00] fill=100x24% vis=100% border=454 dom=#c7a07c
+  mic: uv=[0.90..1.00,0.79..0.89] fill=10x10% vis=11% border=48 dom=#494340
+  laptop: OFF_SCREEN (vis=0%)
+  cup: OFF_SCREEN (vis=0%)
+  plant: OFF_SCREEN (vis=0%)
+  shelf: OCCLUDED (vis=0% behind=backdrop)
+  host: uv=[0.00..1.00,0.08..0.75] fill=100x68% vis=80% border=240 dom=#5e7a98
+  key: OFF_SCREEN (vis=0%)
+  key: OFF_SCREEN (vis=0%)
+  fill: OFF_SCREEN (vis=0%)
+  fill: OFF_SCREEN (vis=0%)
+  rim: OCCLUDED (vis=0% behind=cam_close)
+  rim: OFF_SCREEN (vis=0%)
+  cam_close: OFF_SCREEN (vis=0%)
+  cam_close: OCCLUDED (vis=0% behind=desk)
+  cam_wide: OFF_SCREEN (vis=0%)
+  cam_wide: OFF_SCREEN (vis=0%)
+lights(7): key=1% fill=4% rim=1% p_key=54% p_fill=16% p_rim=18% env=6% (shadow_cov=90%)

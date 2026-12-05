@@ -1,0 +1,28 @@
+OK [28.73ms] parts=13
+- p_bench: V=32 F=56 WT=ok NM=0 B=0 g=0 vol=0.078 bbox=[0.80,0.77,0.00]..[2.40,1.24,0.85] size=[1.60,0.47,0.85]
+  tags: back(12) bottom(12) front(12) left(8) right(8) top(4)
+- p_bounce: V=72 F=140 WT=ok NM=0 B=0 g=0 vol=0.088 bbox=[2.32,-0.64,0.00]..[2.88,-0.16,1.65] size=[0.56,0.48,1.65]
+  tags: back(2) bottom(66) front(2) left(2) right(2) side(64) top(2)
+- p_building_a: V=8 F=6 WT=ok NM=0 B=0 g=0 vol=168.000 bbox=[-7.50,4.50,0.00]..[-1.50,8.50,7.00] size=[6.00,4.00,7.00]
+  tags: back(1) bottom(1) front(1) left(1) right(1) top(1)
+- p_building_b: V=8 F=6 WT=ok NM=0 B=0 g=0 vol=168.000 bbox=[-0.50,4.80,0.00]..[5.50,8.80,7.00] size=[6.00,4.00,7.00]
+  tags: back(1) bottom(1) front(1) left(1) right(1) top(1)
+- p_guest: V=558 F=1108 WT=ok NM=0 B=0 g=0 vol=0.073 bbox=[1.43,0.72,0.38]..[1.77,1.32,1.28] size=[0.34,0.59,0.90]
+  tags: back(2) bottom(25) front(2) left(4) right(4) side(68) surface(960) top(43)
+- p_host: V=546 F=546 WT=ok NM=0 B=0 g=0 vol=0.139 bbox=[-3.17,1.83,0.00]..[-2.83,2.17,1.76] size=[0.34,0.34,1.76]
+  tags: bottom(1) side(32) surface(512) top(1)
+- p_lamp: V=72 F=140 WT=ok NM=0 B=0 g=0 vol=0.056 bbox=[-0.72,3.52,0.00]..[-0.47,3.98,3.91] size=[0.25,0.45,3.91]
+  tags: back(2) bottom(66) front(2) left(2) right(2) side(64) top(2)
+- p_lamp_b: V=72 F=140 WT=ok NM=0 B=0 g=0 vol=0.056 bbox=[4.88,3.52,0.00]..[5.12,3.98,3.91] size=[0.25,0.45,3.91]
+  tags: back(2) bottom(66) front(2) left(2) right(2) side(64) top(2)
+- p_sidewalk: V=8 F=6 WT=ok NM=0 B=0 g=0 vol=7.290 bbox=[-9.00,0.70,-0.13]..[9.00,3.70,0.01] size=[18.00,3.00,0.14]
+  tags: back(1) bottom(1) front(1) left(1) right(1) top(1)
+- p_tree_a: V=545 F=1086 WT=ok NM=0 B=0 g=0 vol=7.250 bbox=[-5.80,-0.90,0.00]..[-3.40,1.50,4.20] size=[2.40,2.40,4.20]
+  tags: bottom(30) side(64) surface(992)
+- p_tree_b: V=545 F=1086 WT=ok NM=0 B=0 g=0 vol=7.250 bbox=[2.60,-1.00,0.00]..[5.00,1.40,4.20] size=[2.40,2.40,4.20]
+  tags: bottom(30) side(64) surface(992)
+- p_tree_c: V=545 F=1086 WT=ok NM=0 B=0 g=0 vol=7.250 bbox=[5.30,-4.20,0.00]..[7.70,-1.80,4.20] size=[2.40,2.40,4.20]
+  tags: bottom(30) side(64) surface(992)
+- set_floor: V=8 F=6 WT=ok NM=0 B=0 g=0 vol=6.400 bbox=[-10.00,-8.00,-0.02]..[10.00,8.00,0.00] size=[20.00,16.00,0.02]
+  tags: back(1) bottom(1) front(1) left(1) right(1) top(1)
+diff: +p_bench (vol=0.078); +p_bounce (vol=0.088); +p_building_a (vol=168.000); +p_building_b (vol=168.000); +p_guest (vol=0.073); +p_host (vol=0.139); +p_lamp (vol=0.056); +p_lamp_b (vol=0.056); +p_sidewalk (vol=7.290); +p_tree_a (vol=7.250); +p_tree_b (vol=7.250); +p_tree_c (vol=7.250); +set_floor (vol=6.400)

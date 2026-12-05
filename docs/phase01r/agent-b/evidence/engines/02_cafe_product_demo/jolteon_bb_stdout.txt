@@ -1,0 +1,27 @@
+OK [138.0ms cpu:fast] 270x480 hash=9f69c50dfd7ad04d strict=PASS
+cam: pos=(0.00,0.54,1.36) fov=55 clear=0.80m clip=1496 nan=0
+photo: Y_p05=0.22 p50=0.36 p95=0.63 | black=0.0% blown=0.0% stdev=0.14 | noise_p95=0.000 (100.0% conv)
+objs(22):
+  floor: OFF_SCREEN (vis=0%)
+  walls: uv=[0.00..1.00,0.00..1.00] fill=100x100% vis=61% border=980 dom=#a9937d
+  counter: OFF_SCREEN (vis=0%)
+  product: OFF_SCREEN (vis=0%)
+  cup_a: OFF_SCREEN (vis=0%)
+  cup_b: OFF_SCREEN (vis=0%)
+  shelf_back: OFF_SCREEN (vis=0%)
+  shelf_back2: uv=[0.05..1.00,0.23..1.00] fill=94x77% vis=17% border=86 dom=#5b3d27
+  plant: OCCLUDED (vis=0% behind=product)
+  stool_a: OFF_SCREEN (vis=0%)
+  table_side: OFF_SCREEN (vis=0%)
+  chair_side: OFF_SCREEN (vis=0%)
+  host: uv=[0.00..1.00,0.13..1.00] fill=100x87% vis=100% border=430 dom=#974a3d
+  softbox_key: OFF_SCREEN (vis=0%)
+  softbox_key: OFF_SCREEN (vis=0%)
+  softbox_fill: OCCLUDED (vis=0% behind=cam_room)
+  softbox_fill: OFF_SCREEN (vis=0%)
+  cafe_pendant: OFF_SCREEN (vis=0%)
+  cam_product: OFF_SCREEN (vis=0%)
+  cam_product: OFF_SCREEN (vis=0%)
+  cam_room: OFF_SCREEN (vis=0%)
+  cam_room: OFF_SCREEN (vis=0%)
+lights(7): softbox_key=3% softbox_fill=5% cafe_pendant=8% p_softbox_key=45% p_softbox_fill=18% p_cafe_pendant=9% env=11% (shadow_cov=77%)

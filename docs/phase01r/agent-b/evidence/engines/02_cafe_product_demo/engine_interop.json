@@ -1,0 +1,51 @@
+{
+  "kind": "blueberry.director3d.engine_interop",
+  "scene": "cafe-product-01",
+  "forma": {
+    "exit_code": 0,
+    "wall_ms": 44.5677,
+    "timed_out": false,
+    "glb_bytes": 96084,
+    "stdout_head": "OK [13.47ms] parts=17\n- p_chair_side: V=48 F=92 WT=ok NM=0 B=0 g=0 vol=0.018 bbox=[-2.33,-0.78,0.00]..[-1.88,-0.33,0.91] size=[0.45,0.45,0.91]\n  tags: back(12) bottom(34) front(12) left(14) right(14) top(6)\n- p_counter: V=8 F=6 WT=ok NM=0 B=0 g=0 vol=0.960 bbox=[-0.80,0.60,0.00]..[0.80,1.20,1.00] size=[1.60,0.60,1.00]\n  tags: back(1) bottom(1) front(1) left(1) right(1) top(1)\n- p_cup_a: V=64 F=34 WT=ok NM=0 B=0 g=0 vol=0.001 bbox=[-0.39,0.71,1.00]..[-0.31,0.79,1.10] size=[0.08,0.08,0.10]\n  tags: bottom(1) side(32) top(1)\n- p_cup_b: V=64 F=34 WT=ok NM=0 B=0 g=0 vol=0.001 bbox=[-0.54,0.81,1.00]..[-0.46,0.89,1.10] size=[0.08,0.08,0.10]\n  tags: bottom(1) side(32) top(1)\n- p_host: V=546 F=546 WT=ok NM=0 B=0 g=0 vol=0.134 bbox=[-0.17,1.28,0.00]..[0.17,1.62,1.70] size=[0.34,0.34,1.70]\n  tags: bottom(1) side(32) surface(512) top(1)\n- p_plant: V=546 F=546 WT=ok NM=0 B=0 g=0 vol=0.161 bbox=[2.08,1.68,0.00]..[2.72,2.32,1.04] size=[0.64,0.64,1.04]\n  tags: bottom(1) side(32) surface(512) top(1)\n- p_product: V=8 F=6 WT=ok NM=0 B=0 g=0 vol=0.007 bbox=[0.14,0.72,1.00]..[0.36,0.88,1.28] size=[0.22,0.17,0.28]\n  tags: back(1) bottom(1) front(1) left(1) right(1) top(1)\n- p_shelf_back: V=40 F=76 WT=ok NM=0 B=0 g=0 vol=0.203 bbox=[-1.80,2.12,0.00]..[-0.60,2.47,1.80] size=[1.20,0.35,1.80]\n  tags: back(26) bottom(10) front(10) left(10) right(10) top(10)\n- p_shelf_back2: V=40 F=76 WT=ok NM=0 B=0 g=0 vol=0.203 bbox=[-0.40,2.12,0.00]..[0.80,2.47,1.80] size=[1.20,0.35,1.80]\n  tags: back(26) bottom(10) f",
+    "stderr_head": "",
+    "glb_nodes": 17,
+    "glb_triangles": 3316,
+    "glb_materials": 15,
+    "glb_bbox_min_zup": [-3.1, -2.5, -0.02],
+    "glb_bbox_max_zup": [3.1, 2.6, 3],
+    "status": "PASS"
+  },
+  "jolteon": {
+    "exit_code": 0,
+    "wall_ms": 181.8848,
+    "stdout_head": "OK [138.0ms cpu:fast] 270x480 hash=9f69c50dfd7ad04d strict=PASS\ncam: pos=(0.00,0.54,1.36) fov=55 clear=0.80m clip=1496 nan=0\nphoto: Y_p05=0.22 p50=0.36 p95=0.63 | black=0.0% blown=0.0% stdev=0.14 | noise_p95=0.000 (100.0% conv)\nobjs(22):\n  floor: OFF_SCREEN (vis=0%)\n  walls: uv=[0.00..1.00,0.00..1.00] fill=100x100% vis=61% border=980 dom=#a9937d\n  counter: OFF_SCREEN (vis=0%)\n  product: OFF_SCREEN (vis=0%)\n  cup_a: OFF_SCREEN (vis=0%)\n  cup_b: OFF_SCREEN (vis=0%)\n  shelf_back: OFF_SCREEN (vis=0%)\n  shelf_back2: uv=[0.05..1.00,0.23..1.00] fill=94x77% vis=17% border=86 dom=#5b3d27\n  plant: OCCLUDED (vis=0% behind=product)\n  stool_a: OFF_SCREEN (vis=0%)\n  table_side: OFF_SCREEN (vis=0%)\n  chair_side: OFF_SCREEN (vis=0%)\n  host: uv=[0.00..1.00,0.13..1.00] fill=100x87% vis=100% border=430 dom=#974a3d\n  softbox_key: OFF_SCREEN (vis=0%)\n  softbox_key: OFF_SCREEN (vis=0%)\n  softbox_fill: OCCLUDED (vis=0% behind=cam_room)\n  softbox_fill: OFF_SCREEN (vis=0%)\n  cafe_pendant: OFF_SCREEN (vis=0%)\n  cam_product: OFF_SCREEN (vis=0%)\n  cam_product: OFF_SCREEN (vis=0%)\n  cam_room: OFF_SCREEN (vis=0%)\n  cam_room: OFF_SCREEN (vis=0%)\nlights(7): softbox_key=3% softbox_fill=5% cafe_pendant=8% p_softbox_key=45% p_softbox_fill=18% p_cafe_pendant=9% env=11% (shadow_cov=77%)\n",
+    "stderr_head": "",
+    "subject_uv_jolteon": [
+      0,
+      1,
+      0.13,
+      1
+    ],
+    "subject_uv_blueberry_clipped": [
+      0,
+      1,
+      0.1314,
+      1
+    ],
+    "framing_max_abs_diff_top_and_sides": 0.0014,
+    "forma_glb_exit_code": 0,
+    "forma_glb_wall_ms": 162.2418,
+    "status": "RUN"
+  },
+  "bonedry": {
+    "exit_code": 0,
+    "wall_ms": 113.6135,
+    "stdout_head": "{\n  \"links\": 16,\n  \"joints\": 15,\n  \"loops\": 0,\n  \"total_mass_kg\": 16.0,\n  \"clip_name\": \"blocking\",\n  \"clip_frames\": 16,\n  \"max_loop_residual_m\": 0.0,\n  \"exported\": [\n    \"bonedry_walk.png\",\n    \"bonedry_walk.glb\"\n  ],\n  \"lint\": {\n    \"issues\": [\n      {\n        \"severity\": \"warning\",\n        \"code\": \"LDLJ_JERK_SPIKE\",\n        \"message\": \"unphysical jerk on 'shin_L': LDLJ=-9.27, peak=679.1 m/s^3\",\n        \"time_range\": [\n          0.0,\n          0.64\n        ],\n        \"links\": [\n          \"shin_L\"\n        ]\n      },\n      {\n        \"severity\": \"warning\",\n        \"code\": \"LDLJ_JERK_SPIKE\",\n        \"message\": \"unphysical jerk on 'foot_L': LDLJ=-8.22, peak=303.6 m/s^3\",\n        \"time_range\": [\n          0.0,\n          0.64\n        ],\n        \"links\": [\n          \"foot_L\"\n        ]\n      },\n      {\n        \"severity\": \"warning\",\n        \"code\": \"LDLJ_JERK_SPIKE\",\n        \"message\": \"unphysical jerk on 'shin_R': LDLJ=-8.67, peak=436.8 m/s^3\",\n        \"time_range\": [\n          0.0,\n          0.64\n        ],\n        \"links\": [\n          \"shin_R\"\n        ]\n      }\n    ],\n    \"collisions\": [],\n    \"max_ldlj\": -9.265181817608099\n  }\n}\n",
+    "stderr_head": "",
+    "glb_skins": 1,
+    "glb_animations": 1,
+    "glb_triangles": 3240,
+    "glb_nodes": 18,
+    "status": "PASS"
+  }
+}

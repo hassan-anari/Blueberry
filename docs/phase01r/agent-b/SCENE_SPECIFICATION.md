@@ -101,4 +101,4 @@ Errors are collected (up to 32) with a JSON path and a plain message, e.g. `obje
 
 ## 8. Evidence
 `selftest`: `scene_valid[1-3]`, `json_roundtrip[1-3]` (save → load → identical canonical bytes), `deterministic_render[1-3]` (two fresh worlds, same pixel hash),
-`malformed_inputs_rejected` (18/18 with the expected message), `missing_scene_file`, `oversized_*`, `import_glb_scene`. Results: PERFORMANCE_REPORT.md §1 and the CI evidence artifact.
+`malformed_inputs_rejected` (18/18 with the expected message), `missing_scene_file`, `oversized_*`, `import_glb_scene`. Results: `evidence/selftest.txt` (Windows CI run 47570979367).

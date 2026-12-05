@@ -21,7 +21,7 @@ The host links **only CUI**; it shares the plain-data scene header and calls eve
 |---|---|---|
 | **A. Own CPU rasteriser → RGBA → CUI texture** | ~1 000 lines of C99, no GPU/driver dependency, identical pixels for viewport, preview, storyboard and tests; deterministic; works headless on CI; CUI already displays images (`cui_image_update`) and PR #4's Lab used the same pattern for video frames. Cost: CPU time scales with pixels (measured §5). | **Chosen for the spike** |
 | B. OpenGL viewport through CUI's GL renderer | Faster per pixel, but: the CI VM has no GPU (Phase 01A finding), GL context sharing with CUI's renderer is not an exposed CUI API, storyboard PNGs would need a second path or GL readback, and pixel output would vary by driver. | Deferred: an optional acceleration backend behind the same `render()` call if measurements on owner hardware require it |
-| C. Jolteon as the interactive renderer | Headless CLI renderer; ~100–160 ms per 270×480 frame on CPU (measured); GPU path is Apple Metal only (`jolteon-gpu` is `cfg(target_os = "macos")`). Not an interactive viewport. | Used only as an optional high-quality still renderer through the process boundary |
+| C. Jolteon as the interactive renderer | Headless CLI renderer; 145–192 ms wall (97–138 ms engine-internal, `fast` mode) per 270×480 frame on CPU (measured, Windows CI); GPU path is Apple Metal only (`jolteon-gpu` is `cfg(target_os = "macos")`). Not an interactive viewport. | Used only as an optional high-quality still renderer through the process boundary |
 | D. Three.js / Electron / Unity / Unreal / Blender | Excluded by the assignment (heavy, non-native, or mandatory large runtimes). | Not evaluated |
 
 ## 3. Data flow and incremental regeneration (option C "hybrid" in practice)
@@ -50,7 +50,7 @@ The host links **only CUI**; it shares the plain-data scene header and calls eve
 | Shot preview | separate 9:16 canvas, same renderer, safe/thirds guides, updates on every edit (screenshots lab_02, lab_03) |
 
 Interaction is exercised headlessly in CI: `director_lab --shots` injects real mouse events (`cui_input_mouse_move/button`) into the CUI context — click to select,
-press-drag the actor 0.3 m (result logged: host x = 0.289 m on the Linux dev run), drag the key light, RMB orbit — then captures the window with CUI's software renderer.
+press-drag the actor 0.3 m (result logged on Windows CI: host x = 0.289 m, `screenshots/lab_shots_log.txt`), drag the key light, RMB orbit — then captures the window with CUI's software renderer.
 
 ## 5. Cost model (measured, details in PERFORMANCE_REPORT.md)
 Frame cost ≈ shadow pass (only when geometry/light changed) + O(pixels covered) raster + O(triangles) transform/shading. Scenes here are 1.5–1.7 k

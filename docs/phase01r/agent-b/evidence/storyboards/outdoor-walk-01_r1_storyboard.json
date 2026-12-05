@@ -1,0 +1,112 @@
+{
+  "kind": "blueberry.director3d.storyboard",
+  "version": 1,
+  "scene_id": "outdoor-walk-01",
+  "revision": 1,
+  "scene_hash": "eaaaa6b2d9db3ae5",
+  "renderer": "bb3d_render CPU rasteriser (same code path as the interactive preview)",
+  "shots": [
+    {
+      "id": "s1_walk",
+      "camera": "cam_track",
+      "framing": "custom",
+      "move": "dolly",
+      "move_amount": 3.6,
+      "duration_s": 6,
+      "frames": [
+        {
+          "t": 0,
+          "file": "outdoor-walk-01_r1_s1_walk_start.png",
+          "width": 540,
+          "height": 960,
+          "pixel_hash": "d9d3cff4c32d5b7f",
+          "pixel_sha256": "3ff191a1cfed17da5bfe59ee65958abd8ab612734e09e0dd041e7788d3574db4",
+          "camera_pos": [-2.2, -2.2, 1.5],
+          "camera_target": [-2.2, 2, 1.2],
+          "fov_v_deg": 58,
+          "roll": 0
+        },
+        {
+          "t": 6,
+          "file": "outdoor-walk-01_r1_s1_walk_end.png",
+          "width": 540,
+          "height": 960,
+          "pixel_hash": "8a6429d2689cbb77",
+          "pixel_sha256": "529cf20504c7c7d7e7d565bc068907bef81fa589d6525faf56dca3b13be7cb9d",
+          "camera_pos": [1.4, -2.2, 1.5],
+          "camera_target": [1.4, 2, 1.2],
+          "fov_v_deg": 58,
+          "roll": 0
+        }
+      ],
+      "camera_height_m": 1.5,
+      "subject_distance_m": 4.2762,
+      "focal_equiv_mm_long_edge_36mm": 32.4729,
+      "subject_vertical_fill": 0.3904
+    },
+    {
+      "id": "s2_guest",
+      "camera": "cam_guest",
+      "framing": "medium",
+      "move": "static",
+      "move_amount": 0,
+      "duration_s": 5,
+      "frames": [
+        {
+          "t": 0,
+          "file": "outdoor-walk-01_r1_s2_guest_start.png",
+          "width": 540,
+          "height": 960,
+          "pixel_hash": "164e72dcc2bac408",
+          "pixel_sha256": "92b56e51bd296a7b376d97ef2fb4ba6e4ed0920830ebd950bb6ccfc974a13b9f",
+          "camera_pos": [1.6, 0.1618, 0.888],
+          "camera_target": [1.6, 1.15, 0.888],
+          "fov_v_deg": 50,
+          "roll": 0
+        }
+      ],
+      "camera_height_m": 0.888,
+      "subject_distance_m": 0.9955,
+      "focal_equiv_mm_long_edge_36mm": 38.6011,
+      "subject_vertical_fill": 0.9222
+    },
+    {
+      "id": "s3_reaction",
+      "camera": "cam_orbit",
+      "framing": "closeup",
+      "move": "orbit",
+      "move_amount": 25,
+      "duration_s": 4,
+      "frames": [
+        {
+          "t": 0,
+          "file": "outdoor-walk-01_r1_s3_reaction_start.png",
+          "width": 540,
+          "height": 960,
+          "pixel_hash": "39578ec37104c85b",
+          "pixel_sha256": "19cb845e6f21838af991a652a4fb8789e1d113fe92c2adff2f6057499b23b59c",
+          "camera_pos": [1.8277, 0.6377, 1.0608],
+          "camera_target": [1.6, 1.15, 1.0608],
+          "fov_v_deg": 48,
+          "roll": 0
+        },
+        {
+          "t": 4,
+          "file": "outdoor-walk-01_r1_s3_reaction_end.png",
+          "width": 540,
+          "height": 960,
+          "pixel_hash": "62960c4c80386d57",
+          "pixel_sha256": "a36f76c2879743141a264e42f9a0d41ab832fde2d89c1d6623d79c981fa01402",
+          "camera_pos": [2.0229, 0.7819, 1.0608],
+          "camera_target": [1.6, 1.15, 1.0608],
+          "fov_v_deg": 48,
+          "roll": 0
+        }
+      ],
+      "camera_height_m": 1.0608,
+      "subject_distance_m": 0.5631,
+      "focal_equiv_mm_long_edge_36mm": 40.4287,
+      "subject_vertical_fill": 0.9283
+    }
+  ]
+}

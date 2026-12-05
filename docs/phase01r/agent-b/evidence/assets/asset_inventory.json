@@ -1,0 +1,303 @@
+{
+  "kind": "blueberry.director3d.asset_inventory",
+  "provenance": "original procedural geometry, generated in code (src/core/bb3d_assets.c); no external files",
+  "assets": [
+    {
+      "id": "mannequin",
+      "category": "people",
+      "name_en": "Human mannequin (posable)",
+      "name_fa": "آدمک انسان (قابل ژست)",
+      "triangles": 388,
+      "vertices": 262,
+      "mesh_bytes": 9352,
+      "bbox_size_m": [0.5989, 0.29, 1.735],
+      "build_ms": 0.0474
+    },
+    {
+      "id": "smartphone",
+      "category": "device",
+      "name_en": "Smartphone",
+      "name_fa": "گوشی هوشمند",
+      "triangles": 12,
+      "vertices": 8,
+      "mesh_bytes": 288,
+      "bbox_size_m": [0.075, 0.009, 0.16],
+      "build_ms": 0.0015
+    },
+    {
+      "id": "camera",
+      "category": "device",
+      "name_en": "Mirrorless camera",
+      "name_fa": "دوربین بدون آینه",
+      "triangles": 64,
+      "vertices": 38,
+      "mesh_bytes": 1480,
+      "bbox_size_m": [0.13, 0.165, 0.09],
+      "build_ms": 0.0078
+    },
+    {
+      "id": "laptop",
+      "category": "device",
+      "name_en": "Laptop (open)",
+      "name_fa": "لپ‌تاپ",
+      "triangles": 14,
+      "vertices": 12,
+      "mesh_bytes": 368,
+      "bbox_size_m": [0.32, 0.27, 0.22],
+      "build_ms": 0.0014
+    },
+    {
+      "id": "tripod",
+      "category": "support",
+      "name_en": "Tripod (1.4 m)",
+      "name_fa": "سه‌پایه",
+      "triangles": 72,
+      "vertices": 44,
+      "mesh_bytes": 1680,
+      "bbox_size_m": [0.5947, 0.5182, 1.4037],
+      "build_ms": 0.0047
+    },
+    {
+      "id": "phone_on_tripod",
+      "category": "support",
+      "name_en": "Phone on tripod (portrait)",
+      "name_fa": "گوشی روی سه‌پایه",
+      "triangles": 108,
+      "vertices": 68,
+      "mesh_bytes": 2544,
+      "bbox_size_m": [0.5947, 0.5183, 1.6136],
+      "build_ms": 0.0068
+    },
+    {
+      "id": "camera_on_tripod",
+      "category": "support",
+      "name_en": "Camera on tripod",
+      "name_fa": "دوربین روی سه‌پایه",
+      "triangles": 136,
+      "vertices": 82,
+      "mesh_bytes": 3160,
+      "bbox_size_m": [0.5947, 0.5183, 1.5786],
+      "build_ms": 0.0086
+    },
+    {
+      "id": "light_stand",
+      "category": "support",
+      "name_en": "Light stand (1.8 m)",
+      "name_fa": "پایه نور",
+      "triangles": 72,
+      "vertices": 44,
+      "mesh_bytes": 1680,
+      "bbox_size_m": [0.567, 0.496, 1.8067],
+      "build_ms": 0.0094
+    },
+    {
+      "id": "ring_light",
+      "category": "light",
+      "name_en": "Ring light 18in on stand",
+      "name_fa": "رینگ‌لایت روی پایه",
+      "triangles": 284,
+      "vertices": 152,
+      "mesh_bytes": 6368,
+      "bbox_size_m": [0.567, 0.496, 1.7117],
+      "build_ms": 0.0198
+    },
+    {
+      "id": "softbox",
+      "category": "light",
+      "name_en": "Softbox 60x90 on stand",
+      "name_fa": "سافت‌باکس روی پایه",
+      "triangles": 82,
+      "vertices": 64,
+      "mesh_bytes": 2080,
+      "bbox_size_m": [0.6, 0.6774, 2.0567],
+      "build_ms": 0.006
+    },
+    {
+      "id": "led_panel",
+      "category": "light",
+      "name_en": "LED panel on stand",
+      "name_fa": "پنل LED روی پایه",
+      "triangles": 86,
+      "vertices": 56,
+      "mesh_bytes": 2048,
+      "bbox_size_m": [0.567, 0.496, 1.8067],
+      "build_ms": 0.0053
+    },
+    {
+      "id": "microphone",
+      "category": "audio",
+      "name_en": "Desk microphone on arm",
+      "name_fa": "میکروفون رومیزی",
+      "triangles": 92,
+      "vertices": 52,
+      "mesh_bytes": 2096,
+      "bbox_size_m": [0.14, 0.1834, 0.3434],
+      "build_ms": 0.0052
+    },
+    {
+      "id": "boom_mic",
+      "category": "audio",
+      "name_en": "Boom microphone on stand",
+      "name_fa": "میکروفون بوم",
+      "triangles": 124,
+      "vertices": 74,
+      "mesh_bytes": 2872,
+      "bbox_size_m": [0.567, 1.2725, 2.0181],
+      "build_ms": 0.0055
+    },
+    {
+      "id": "table",
+      "category": "furniture",
+      "name_en": "Table 120x70",
+      "name_fa": "میز",
+      "triangles": 60,
+      "vertices": 40,
+      "mesh_bytes": 1440,
+      "bbox_size_m": [1.2, 0.7, 0.75],
+      "build_ms": 0.0028
+    },
+    {
+      "id": "counter",
+      "category": "furniture",
+      "name_en": "Shop counter 160x60",
+      "name_fa": "پیشخوان فروشگاه",
+      "triangles": 24,
+      "vertices": 16,
+      "mesh_bytes": 576,
+      "bbox_size_m": [1.6, 0.6, 1],
+      "build_ms": 0.0081
+    },
+    {
+      "id": "chair",
+      "category": "furniture",
+      "name_en": "Chair",
+      "name_fa": "صندلی",
+      "triangles": 72,
+      "vertices": 48,
+      "mesh_bytes": 1728,
+      "bbox_size_m": [0.45, 0.45, 0.915],
+      "build_ms": 0.0042
+    },
+    {
+      "id": "stool",
+      "category": "furniture",
+      "name_en": "Bar stool",
+      "name_fa": "چهارپایه",
+      "triangles": 60,
+      "vertices": 40,
+      "mesh_bytes": 1440,
+      "bbox_size_m": [0.38, 0.38, 0.74],
+      "build_ms": 0.0023
+    },
+    {
+      "id": "shelf",
+      "category": "furniture",
+      "name_en": "Wall shelf unit",
+      "name_fa": "قفسه",
+      "triangles": 84,
+      "vertices": 56,
+      "mesh_bytes": 2016,
+      "bbox_size_m": [1.23, 0.35, 1.8],
+      "build_ms": 0.0038
+    },
+    {
+      "id": "backdrop",
+      "category": "set",
+      "name_en": "Paper backdrop 2.7 m",
+      "name_fa": "پس‌زمینه کاغذی",
+      "triangles": 188,
+      "vertices": 130,
+      "mesh_bytes": 4568,
+      "bbox_size_m": [3.267, 1.1187, 2.4267],
+      "build_ms": 0.0115
+    },
+    {
+      "id": "plant",
+      "category": "prop",
+      "name_en": "Potted plant",
+      "name_fa": "گلدان گیاه",
+      "triangles": 74,
+      "vertices": 53,
+      "mesh_bytes": 1820,
+      "bbox_size_m": [0.6083, 0.624, 1.04],
+      "build_ms": 0.0052
+    },
+    {
+      "id": "product_box",
+      "category": "prop",
+      "name_en": "Product box",
+      "name_fa": "جعبه محصول",
+      "triangles": 12,
+      "vertices": 8,
+      "mesh_bytes": 288,
+      "bbox_size_m": [0.2, 0.12, 0.28],
+      "build_ms": 0.0017
+    },
+    {
+      "id": "coffee_cup",
+      "category": "prop",
+      "name_en": "Coffee cup",
+      "name_fa": "فنجان قهوه",
+      "triangles": 40,
+      "vertices": 22,
+      "mesh_bytes": 904,
+      "bbox_size_m": [0.09, 0.0856, 0.1],
+      "build_ms": 0.0027
+    },
+    {
+      "id": "tree",
+      "category": "environment",
+      "name_en": "Tree (low-poly)",
+      "name_fa": "درخت",
+      "triangles": 94,
+      "vertices": 75,
+      "mesh_bytes": 2404,
+      "bbox_size_m": [2.2812, 2.3398, 4.2],
+      "build_ms": 0.0066
+    },
+    {
+      "id": "bench",
+      "category": "environment",
+      "name_en": "Park bench",
+      "name_fa": "نیمکت پارک",
+      "triangles": 48,
+      "vertices": 32,
+      "mesh_bytes": 1152,
+      "bbox_size_m": [1.6, 0.465, 0.855],
+      "build_ms": 0.0024
+    },
+    {
+      "id": "building_block",
+      "category": "environment",
+      "name_en": "Building facade block",
+      "name_fa": "بلوک ساختمان",
+      "triangles": 24,
+      "vertices": 32,
+      "mesh_bytes": 768,
+      "bbox_size_m": [6, 4.005, 7],
+      "build_ms": 0.0028
+    },
+    {
+      "id": "wall_segment",
+      "category": "environment",
+      "name_en": "Wall segment 2 m",
+      "name_fa": "دیوار",
+      "triangles": 12,
+      "vertices": 8,
+      "mesh_bytes": 288,
+      "bbox_size_m": [2, 0.15, 2.7],
+      "build_ms": 0.0018
+    },
+    {
+      "id": "street_lamp",
+      "category": "environment",
+      "name_en": "Street lamp",
+      "name_fa": "چراغ خیابان",
+      "triangles": 36,
+      "vertices": 22,
+      "mesh_bytes": 840,
+      "bbox_size_m": [0.25, 0.45, 3.91],
+      "build_ms": 0.004
+    }
+  ]
+}

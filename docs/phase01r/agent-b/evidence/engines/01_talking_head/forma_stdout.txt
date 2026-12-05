@@ -1,0 +1,34 @@
+OK [16.33ms] parts=16
+- p_backdrop: V=16 F=12 WT=ok NM=0 B=0 g=0 vol=0.255 bbox=[-1.30,1.76,0.00]..[1.30,2.38,2.35] size=[2.60,0.62,2.35]
+  tags: back(2) bottom(2) front(2) left(2) right(2) top(2)
+- p_chair: V=48 F=92 WT=ok NM=0 B=0 g=0 vol=0.018 bbox=[-0.23,0.82,0.00]..[0.23,1.28,0.91] size=[0.45,0.45,0.91]
+  tags: back(12) bottom(34) front(12) left(14) right(14) top(6)
+- p_cup: V=64 F=34 WT=ok NM=0 B=0 g=0 vol=0.001 bbox=[0.38,0.26,0.75]..[0.46,0.34,0.85] size=[0.08,0.08,0.10]
+  tags: bottom(1) side(32) top(1)
+- p_desk: V=40 F=76 WT=ok NM=0 B=0 g=0 vol=0.042 bbox=[-0.60,0.12,0.00]..[0.60,0.72,0.75] size=[1.20,0.59,0.75]
+  tags: back(10) bottom(34) front(10) left(10) right(10) top(2)
+- p_fill: V=72 F=140 WT=ok NM=0 B=0 g=0 vol=0.088 bbox=[1.00,-0.18,0.00]..[1.50,0.38,1.90] size=[0.50,0.55,1.90]
+  tags: back(2) bottom(66) front(2) left(2) right(2) side(64) top(2)
+- p_host: V=558 F=1108 WT=ok NM=0 B=0 g=0 vol=0.076 bbox=[-0.17,0.57,0.40]..[0.17,1.17,1.33] size=[0.34,0.59,0.93]
+  tags: back(2) bottom(25) front(2) left(4) right(4) side(68) surface(960) top(43)
+- p_key: V=72 F=140 WT=ok NM=0 B=0 g=0 vol=0.089 bbox=[-1.36,-0.32,0.00]..[-0.84,0.22,2.20] size=[0.53,0.53,2.20]
+  tags: back(2) bottom(66) front(2) left(2) right(2) side(64) top(2)
+- p_laptop: V=16 F=28 WT=ok NM=0 B=0 g=0 vol=0.003 bbox=[-0.51,0.20,0.75]..[-0.13,0.54,0.97] size=[0.38,0.33,0.22]
+  tags: back(4) bottom(4) front(4) left(6) right(6) top(4)
+- p_mic: V=128 F=68 WT=ok NM=0 B=0 g=0 vol=0.001 bbox=[0.11,0.45,0.75]..[0.25,0.59,1.09] size=[0.14,0.14,0.34]
+  tags: bottom(2) side(64) top(2)
+- p_plant: V=546 F=546 WT=ok NM=0 B=0 g=0 vol=0.161 bbox=[1.13,1.58,0.00]..[1.77,2.22,1.04] size=[0.64,0.64,1.04]
+  tags: bottom(1) side(32) surface(512) top(1)
+- p_rim: V=72 F=140 WT=ok NM=0 B=0 g=0 vol=0.089 bbox=[0.60,1.37,0.00]..[1.10,1.93,2.35] size=[0.49,0.55,2.35]
+  tags: back(2) bottom(66) front(2) left(2) right(2) side(64) top(2)
+- p_shelf: V=40 F=76 WT=ok NM=0 B=0 g=0 vol=0.203 bbox=[-2.10,2.08,0.00]..[-0.90,2.42,1.80] size=[1.20,0.35,1.80]
+  tags: back(26) bottom(10) front(10) left(10) right(10) top(10)
+- set_floor: V=8 F=6 WT=ok NM=0 B=0 g=0 vol=0.400 bbox=[-2.00,-2.50,-0.02]..[2.00,2.50,0.00] size=[4.00,5.00,0.02]
+  tags: back(1) bottom(1) front(1) left(1) right(1) top(1)
+- set_wall_e: V=8 F=6 WT=ok NM=0 B=0 g=0 vol=1.350 bbox=[2.00,-2.50,0.00]..[2.10,2.50,2.70] size=[0.10,5.00,2.70]
+  tags: back(1) bottom(1) front(1) left(1) right(1) top(1)
+- set_wall_n: V=8 F=6 WT=ok NM=0 B=0 g=0 vol=1.080 bbox=[-2.00,2.50,0.00]..[2.00,2.60,2.70] size=[4.00,0.10,2.70]
+  tags: back(1) bottom(1) front(1) left(1) right(1) top(1)
+- set_wall_w: V=8 F=6 WT=ok NM=0 B=0 g=0 vol=1.350 bbox=[-2.10,-2.50,0.00]..[-2.00,2.50,2.70] size=[0.10,5.00,2.70]
+  tags: back(1) bottom(1) front(1) left(1) right(1) top(1)
+diff: +p_backdrop (vol=0.255); +p_chair (vol=0.018); +p_cup (vol=0.001); +p_desk (vol=0.042); +p_fill (vol=0.088); +p_host (vol=0.076); +p_key (vol=0.089); +p_laptop (vol=0.003); +p_mic (vol=0.001); +p_plant (vol=0.161); +p_rim (vol=0.089); +p_shelf (vol=0.203); +set_floor (vol=0.400); +set_wall_e (vol=1.350); +set_wall_n (vol=1.080); +set_wall_w (vol=1.350)

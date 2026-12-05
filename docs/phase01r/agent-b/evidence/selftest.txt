@@ -1,0 +1,50 @@
+RESULT scene_valid[1]                     PASS    talking-head-01 objects=8 actors=1 lights=3 cameras=3 shots=3
+RESULT json_roundtrip[1]                  PASS    canonical bytes 5655, hash 5e6297d0d702757b
+RESULT deterministic_render[1]            PASS    9e9a6b4396307fe8 vs 9e9a6b4396307fe8 (270x480)
+RESULT shots_frame_subject[1]             PASS    s1_intro fill=0.92 d=0.99m 37mm | s2_point fill=0.92 d=0.75m 52mm | s3_broll fill=0.94 d=2.27m 28mm 
+RESULT storyboard_export[1]               PASS    6 PNGs, sheet ../../../evidence/selftest/storyboard/talking-head-01_r1_storyboard.png
+RESULT storyboard_matches_preview[1]      PASS    preview pixel hash 09c9c5e57db1b15d found in storyboard manifest
+RESULT glb_export_reimport[1]             PASS    glb unique-mesh tris=1576, instanced tris=1622 == world tris=1622; nodes=30 meshes=21 cameras=3 lights=3 bytes=135280
+RESULT scene_valid[2]                     PASS    cafe-product-01 objects=10 actors=1 lights=3 cameras=3 shots=3
+RESULT json_roundtrip[2]                  PASS    canonical bytes 5882, hash f3f2f11be6d3e8be
+RESULT deterministic_render[2]            PASS    91a244dae490f8df vs 91a244dae490f8df (270x480)
+RESULT shots_frame_subject[2]             PASS    s1_hello fill=0.87 d=0.91m 35mm | s2_product fill=0.60 d=0.66m 43mm | s3_space fill=0.84 d=1.60m 30mm 
+RESULT storyboard_export[2]               PASS    6 PNGs, sheet ../../../evidence/selftest/storyboard/cafe-product-01_r1_storyboard.png
+RESULT storyboard_matches_preview[2]      PASS    preview pixel hash 3fe16994a993cdea found in storyboard manifest
+RESULT glb_export_reimport[2]             PASS    glb unique-mesh tris=1276, instanced tris=1482 == world tris=1482; nodes=31 meshes=19 cameras=3 lights=3 bytes=111136
+RESULT scene_valid[3]                     PASS    outdoor-walk-01 objects=9 actors=2 lights=2 cameras=3 shots=3
+RESULT json_roundtrip[3]                  PASS    canonical bytes 5721, hash eaaaa6b2d9db3ae5
+RESULT deterministic_render[3]            PASS    ba8178d2a6919a6c vs ba8178d2a6919a6c (270x480)
+RESULT shots_frame_subject[3]             PASS    s1_walk fill=0.39 d=4.28m 32mm | s2_guest fill=0.92 d=1.00m 39mm | s3_reaction fill=0.93 d=0.56m 40mm 
+RESULT storyboard_export[3]               PASS    6 PNGs, sheet ../../../evidence/selftest/storyboard/outdoor-walk-01_r1_storyboard.png
+RESULT storyboard_matches_preview[3]      PASS    preview pixel hash d9d3cff4c32d5b7f found in storyboard manifest
+RESULT glb_export_reimport[3]             PASS    glb unique-mesh tris=1410, instanced tris=1634 == world tris=1634; nodes=25 meshes=16 cameras=3 lights=2 bytes=120388
+    bad_json_syntax.json -> JSON: line 241: unterminated string
+    bad_trailing_comma.json -> JSON: line 7: expected member name
+    bad_schema_version.json -> $: unsupported schema_version 99 (this build reads 1)
+    bad_unknown_field.json -> objects[0]: unknown field "shell_command"
+    bad_out_of_range.json -> objects[1]: "pos"[1] = 1e+06 out of range [-100, 100]
+    bad_nan_string.json -> cameras[0]: "fov_v_deg" must be a number
+    bad_missing_asset.json -> objects[0] ("backdrop"): unknown asset "spaceship"
+    bad_duplicate_id.json -> duplicate id "backdrop"
+    bad_shot_camera.json -> shots[0] ("s1_intro"): unknown camera "cam_missing"
+    bad_path_traversal.json -> imports[0]: "file" must be a safe relative path to a .glb inside the scene folder
+    bad_absolute_path.json -> imports[0]: "file" must be a safe relative path to a .glb inside the scene folder
+    bad_import_hash.json -> imports[0]: sha256 mismatch for "import_ok_copy.glb"
+    bad_too_many_objects.json -> $: "objects" has 200 entries, limit 128
+    bad_deep_nesting.json -> JSON: line 1: nesting deeper than 32
+    bad_duplicate_key.json -> JSON: line 7: duplicate key "revision"
+    bad_invalid_utf8.json -> JSON: line 11: invalid UTF-8
+    bad_id_chars.json -> objects[0]: "id" = "Back Drop; DROP TABLE" is not a valid id ([a-z0-9][a-z0-9_:-]*)
+    bad_camera_degenerate.json -> cameras[0] ("cam_medium"): target must be at least 5 cm from pos
+RESULT malformed_inputs_rejected          PASS    18/18 rejected with the expected message 
+RESULT missing_scene_file                 PASS    cannot read "does/not/exist.json"
+RESULT oversized_scene_file               PASS    "../../../evidence/selftest/oversized_scene.json" is larger than the 1 MiB scene limit
+RESULT oversized_geometry_rejected        PASS    200001 triangles exceeds the limit of 200000
+RESULT oversized_file_rejected            PASS    16813556 bytes: file is 16813556 bytes, limit 16777216
+RESULT import_glb_scene                   PASS    scene with import: world tris=2300
+RESULT storyboard_cancellation            PASS    returned -2 after 2 frames, sheet not written
+RESULT engine_process_timeout_kill        PASS    started=1 timed_out=1 elapsed=410 ms
+RESULT repeated_create_destroy_150        PASS    rss before 6.4 MB, after 6.4 MB (delta -0.02), peak 43.6 MB
+RESULT module_load_unload_30              PASS    30/30 cycles used the API; mapped after unload: 0; avg load 0.17 ms; rss after 1st 4.7 MB, after 30: 4.7 MB
+SUMMARY pass=31 fail=0 not_run=0

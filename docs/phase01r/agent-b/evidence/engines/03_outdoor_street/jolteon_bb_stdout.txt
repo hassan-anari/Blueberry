@@ -1,0 +1,22 @@
+OK [97.4ms cpu:fast] 270x480 hash=4f83458e66f39cad strict=PASS
+cam: pos=(-2.20,-2.20,1.50) fov=58 clear=1.50m clip=1474 nan=0
+photo: Y_p05=0.38 p50=0.56 p95=0.71 | black=0.0% blown=0.0% stdev=0.11 | noise_p95=0.000 (100.0% conv)
+objs(17):
+  floor: uv=[0.00..1.00,0.57..1.00] fill=100x43% vis=100% border=404 dom=#97a396
+  sidewalk: uv=[0.00..1.00,0.66..0.89] fill=100x23% vis=100% border=218 dom=#b1b2b7
+  building_a: uv=[0.00..0.67,0.00..0.63] fill=67x63% vis=100% border=486 dom=#978a84
+  building_b: uv=[0.74..1.00,0.00..0.62] fill=25x62% vis=100% border=356 dom=#5e789b
+  tree_a: OFF_SCREEN (vis=0%)
+  tree_b: OFF_SCREEN (vis=0%)
+  tree_c: OFF_SCREEN (vis=0%)
+  bench: OFF_SCREEN (vis=0%)
+  lamp: uv=[0.90..1.00,0.04..0.66] fill=10x62% vis=55% border=10 dom=#273041
+  lamp_b: OFF_SCREEN (vis=0%)
+  host: uv=[0.12..0.25,0.38..0.76] fill=13x38% vis=90% border=0 dom=#4a7072
+  guest: OFF_SCREEN (vis=0%)
+  bounce: OFF_SCREEN (vis=0%)
+  bounce: OFF_SCREEN (vis=0%)
+  cam_guest: OFF_SCREEN (vis=0%)
+  cam_guest: OFF_SCREEN (vis=0%)
+  cam_orbit: OFF_SCREEN (vis=0%)
+lights(5): sun=44% bounce=0% p_sun=30% p_bounce=1% env=25% (shadow_cov=12%)

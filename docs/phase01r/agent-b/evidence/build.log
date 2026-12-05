@@ -1,0 +1,87 @@
+[1/85] Building C object CMakeFiles/bb3d_core.dir/src/core/bb3d_mesh.c.obj
+[2/85] Building C object CMakeFiles/bb3d_core.dir/src/core/bb3d_json.c.obj
+[3/85] Building C object CMakeFiles/bb3d_core.dir/src/core/bb3d_sys.c.obj
+[4/85] Building C object CMakeFiles/bb3d_core.dir/src/core/bb3d_assets.c.obj
+[5/85] Building C object CMakeFiles/bb3d_core.dir/src/core/bb3d_scene.c.obj
+[6/85] Building C object CMakeFiles/bb3d_core.dir/src/core/bb3d_revise.c.obj
+[7/85] Building C object CMakeFiles/bb3d_core.dir/src/core/bb3d_proc.c.obj
+[8/85] Building C object CMakeFiles/bb3d_core.dir/src/core/bb3d_render.c.obj
+[9/85] Building C object CMakeFiles/bb3d_core.dir/src/core/bb3d_adapters.c.obj
+[10/85] Building C object _deps/cui-build/CMakeFiles/cui.dir/src/cui_theme.c.obj
+[11/85] Building C object CMakeFiles/bb3d_core.dir/src/core/bb3d_story.c.obj
+[12/85] Building C object _deps/cui-build/CMakeFiles/cui.dir/src/cui_core.c.obj
+[13/85] Building C object _deps/cui-build/CMakeFiles/cui.dir/src/cui_draw.c.obj
+[14/85] Building C object CMakeFiles/bb3d_core.dir/src/core/bb3d_glb.c.obj
+[15/85] Building C object _deps/cui-build/CMakeFiles/cui.dir/src/cui_layout.c.obj
+[16/85] Building C object _deps/cui-build/CMakeFiles/cui.dir/src/cui_widgets.c.obj
+[17/85] Building C object _deps/cui-build/CMakeFiles/cui.dir/src/cui_controls.c.obj
+[18/85] Building C object _deps/cui-build/CMakeFiles/cui.dir/src/cui_text.c.obj
+[19/85] Building C object _deps/cui-build/CMakeFiles/cui.dir/src/cui_data.c.obj
+[20/85] Building C object _deps/cui-build/CMakeFiles/cui.dir/src/cui_textedit.c.obj
+[21/85] Building C object _deps/cui-build/CMakeFiles/cui.dir/src/cui_extras.c.obj
+[22/85] Building C object _deps/cui-build/CMakeFiles/cui.dir/src/cui_overlay.c.obj
+[23/85] Building C object _deps/cui-build/CMakeFiles/cui.dir/src/cui_actions.c.obj
+[24/85] Building C object _deps/cui-build/CMakeFiles/cui.dir/src/cui_charts.c.obj
+[25/85] Building C object _deps/cui-build/CMakeFiles/cui.dir/src/cui_disclosure.c.obj
+[26/85] Building C object _deps/cui-build/CMakeFiles/cui.dir/src/cui_loading.c.obj
+[27/85] Building C object _deps/cui-build/CMakeFiles/cui.dir/src/cui_grid.c.obj
+[28/85] Building C object _deps/cui-build/CMakeFiles/cui.dir/src/cui_pickers.c.obj
+[29/85] Building C object _deps/cui-build/CMakeFiles/cui.dir/src/cui_treetable.c.obj
+[30/85] Building C object _deps/cui-build/CMakeFiles/cui.dir/src/cui_code.c.obj
+[31/85] Building C object _deps/cui-build/CMakeFiles/cui.dir/src/cui_tools.c.obj
+[32/85] Building C object _deps/cui-build/CMakeFiles/cui.dir/src/cui_editor.c.obj
+[33/85] Building C object _deps/cui-build/CMakeFiles/cui.dir/src/cui_social.c.obj
+[34/85] Building C object _deps/cui-build/CMakeFiles/cui.dir/src/cui_diff.c.obj
+[35/85] Building C object _deps/cui-build/CMakeFiles/cui.dir/src/cui_hex.c.obj
+[36/85] Building C object _deps/cui-build/CMakeFiles/cui.dir/src/cui_markdown.c.obj
+[37/85] Building C object _deps/cui-build/CMakeFiles/cui.dir/src/cui_media.c.obj
+[38/85] Building C object _deps/cui-build/CMakeFiles/cui.dir/src/cui_planning.c.obj
+[39/85] Building C object _deps/cui-build/CMakeFiles/cui.dir/src/cui_chrome.c.obj
+[40/85] Building C object _deps/cui-build/CMakeFiles/cui.dir/src/cui_dock.c.obj
+[41/85] Building C object _deps/cui-build/CMakeFiles/cui.dir/src/cui_motion.c.obj
+[42/85] Building C object _deps/cui-build/CMakeFiles/cui.dir/src/cui_voice.c.obj
+[43/85] Building C object _deps/cui-build/CMakeFiles/cui.dir/src/cui_ai.c.obj
+[44/85] Building C object _deps/cui-build/CMakeFiles/cui.dir/src/cui_viz.c.obj
+[45/85] Building C object _deps/cui-build/CMakeFiles/cui.dir/src/cui_flame.c.obj
+[46/85] Building C object _deps/cui-build/CMakeFiles/cui.dir/src/cui_nodes.c.obj
+[47/85] Building C object _deps/cui-build/CMakeFiles/cui.dir/src/cui_image.c.obj
+[48/85] Building C object _deps/cui-build/CMakeFiles/cui.dir/src/cui_curves.c.obj
+[49/85] Building C object _deps/cui-build/CMakeFiles/cui.dir/src/cui_dials.c.obj
+[50/85] Building C object _deps/cui-build/CMakeFiles/cui.dir/src/cui_strings.c.obj
+[51/85] Building C object _deps/cui-build/CMakeFiles/cui.dir/src/cui_month.c.obj
+[52/85] Building C object _deps/cui-build/CMakeFiles/cui.dir/src/cui_timeline.c.obj
+[53/85] Building C object _deps/cui-build/CMakeFiles/cui.dir/src/cui_graph.c.obj
+[54/85] Building C object _deps/cui-build/CMakeFiles/cui.dir/src/cui_devpanels.c.obj
+[55/85] Building C object _deps/cui-build/CMakeFiles/cui.dir/src/cui_regex.c.obj
+[56/85] Building C object _deps/cui-build/CMakeFiles/cui.dir/src/cui_devtools.c.obj
+[57/85] Building C object _deps/cui-build/CMakeFiles/cui.dir/src/cui_devviews.c.obj
+[58/85] Building C object _deps/cui-build/CMakeFiles/cui.dir/src/cui_canvas.c.obj
+[59/85] Building C object _deps/cui-build/CMakeFiles/cui.dir/src/cui_tour.c.obj
+[60/85] Building C object _deps/cui-build/CMakeFiles/cui.dir/src/cui_instrument.c.obj
+[61/85] Building C object _deps/cui-build/CMakeFiles/cui.dir/src/cui_photo.c.obj
+[62/85] Building C object _deps/cui-build/CMakeFiles/cui.dir/src/cui_creative.c.obj
+[63/85] Building C object _deps/cui-build/CMakeFiles/cui.dir/src/cui_terminal.c.obj
+[64/85] Building C object _deps/cui-build/CMakeFiles/cui.dir/src/render/cui_render_gl.c.obj
+[65/85] Building C object _deps/cui-build/CMakeFiles/cui.dir/src/cui_font_data.c.obj
+[66/85] Building C object _deps/cui-build/CMakeFiles/cui.dir/src/cui_files.c.obj
+[67/85] Building C object _deps/cui-build/CMakeFiles/cui.dir/src/cui_inflate.c.obj
+[68/85] Building C object _deps/cui-build/CMakeFiles/cui.dir/src/platform/cui_app.c.obj
+[69/85] Building C object _deps/cui-build/CMakeFiles/cui.dir/src/cui_emoji.c.obj
+[70/85] Building C object _deps/cui-build/CMakeFiles/cui.dir/src/platform/cui_dialogs.c.obj
+[71/85] Building C object _deps/cui-build/CMakeFiles/cui.dir/src/render/cui_render_sw.c.obj
+[72/85] Building C object _deps/cui-build/CMakeFiles/cui.dir/src/cui_bidi.c.obj
+[73/85] Linking C static library libbb3d_core.a
+[74/85] Building C object _deps/cui-build/CMakeFiles/cui.dir/src/platform/cui_win32_composition.c.obj
+[75/85] Building C object CMakeFiles/director_3d.dir/src/module/director_3d_module.c.obj
+[76/85] Building C object _deps/cui-build/CMakeFiles/cui.dir/src/platform/cui_app_win32.c.obj
+[77/85] Linking C shared library director_3d.dll
+[78/85] Building C object CMakeFiles/d3dtool.dir/tools/d3dtool.c.obj
+[79/85] Linking C executable d3dtool.exe
+[80/85] Building C object _deps/cui-build/CMakeFiles/cui.dir/src/cui_shape.c.obj
+[81/85] Linking C static library _deps\cui-build\libcui.a
+[82/85] Building C object CMakeFiles/director_lab.dir/apps/director_lab.c.obj
+[83/85] Linking C executable director_lab.exe
+lto-wrapper.exe: warning: using serial compilation of 6 LTRANS jobs
+lto-wrapper.exe: note: see the '-flto' option documentation for more information
+[84/85] C:\Windows\system32\cmd.exe /C "cd /D D:\a\Blueberry\Blueberry\build && D:\a\_temp\msys64\ucrt64\bin\cmake.exe -E make_directory D:/a/Blueberry/Blueberry/build/stage/BlueberryDirectorLab/scenes D:/a/Blueberry/Blueberry/build/stage/BlueberryDirectorLab/fixtures D:/a/Blueberry/Blueberry/build/stage/BlueberryDirectorLab/licenses D:/a/Blueberry/Blueberry/build/stage/BlueberryDirectorLab/exports && D:\a\_temp\msys64\ucrt64\bin\cmake.exe -E copy_directory D:/a/Blueberry/Blueberry/spikes/director_3d/scenes D:/a/Blueberry/Blueberry/build/stage/BlueberryDirectorLab/scenes && D:\a\_temp\msys64\ucrt64\bin\cmake.exe -E copy_directory D:/a/Blueberry/Blueberry/spikes/director_3d/fixtures D:/a/Blueberry/Blueberry/build/stage/BlueberryDirectorLab/fixtures && D:\a\_temp\msys64\ucrt64\bin\cmake.exe -E copy_directory D:/a/Blueberry/Blueberry/spikes/director_3d/package D:/a/Blueberry/Blueberry/build/stage/BlueberryDirectorLab && D:\a\_temp\msys64\ucrt64\bin\cmake.exe -E copy D:/a/Blueberry/Blueberry/build/d3dtool.exe D:/a/Blueberry/Blueberry/build/director_3d.dll D:/a/Blueberry/Blueberry/build/stage/BlueberryDirectorLab/ && D:\a\_temp\msys64\ucrt64\bin\cmake.exe -E copy D:/a/Blueberry/Blueberry/build/_deps_dl/include/cgltf.h D:/a/Blueberry/Blueberry/build/stage/BlueberryDirectorLab/licenses/cgltf.h.txt"
+[85/85] Running utility command for stage

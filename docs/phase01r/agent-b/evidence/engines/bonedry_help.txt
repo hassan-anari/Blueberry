@@ -1,0 +1,8 @@
+BoneDry 0.1.0 — Headless Rigging, Kinematics & Procedural Animation Engine
+Usage:
+	bonedry spec [--gbnf]
+	bonedry eval [--strict] [--json] [--in <mesh.glb | ->] [-e <code>] [--out <path | -> ...] [--format <glb|png|mjcf|urdf|usda>] [script.bd | -]
+	bonedry inspect [--in <mesh.glb | ->] [-e <code>] [script.bd | -]
+	bonedry addons
+	bonedry mcp
+Exit codes: 0=ok, 1=parse/eval error, 2=strict lint fail, 3=I/O error

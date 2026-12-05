@@ -1,0 +1,157 @@
+{"kind":"blueberry.director3d.selftest","results":[
+  {
+    "test": "scene_valid[1]",
+    "status": "PASS",
+    "detail": "talking-head-01 objects=8 actors=1 lights=3 cameras=3 shots=3"
+  },
+  {
+    "test": "json_roundtrip[1]",
+    "status": "PASS",
+    "detail": "canonical bytes 5655, hash 5e6297d0d702757b"
+  },
+  {
+    "test": "deterministic_render[1]",
+    "status": "PASS",
+    "detail": "9e9a6b4396307fe8 vs 9e9a6b4396307fe8 (270x480)"
+  },
+  {
+    "test": "shots_frame_subject[1]",
+    "status": "PASS",
+    "detail": "s1_intro fill=0.92 d=0.99m 37mm | s2_point fill=0.92 d=0.75m 52mm | s3_broll fill=0.94 d=2.27m 28mm "
+  },
+  {
+    "test": "storyboard_export[1]",
+    "status": "PASS",
+    "detail": "6 PNGs, sheet ../../../evidence/selftest/storyboard/talking-head-01_r1_storyboard.png"
+  },
+  {
+    "test": "storyboard_matches_preview[1]",
+    "status": "PASS",
+    "detail": "preview pixel hash 09c9c5e57db1b15d found in storyboard manifest"
+  },
+  {
+    "test": "glb_export_reimport[1]",
+    "status": "PASS",
+    "detail": "glb unique-mesh tris=1576, instanced tris=1622 == world tris=1622; nodes=30 meshes=21 cameras=3 lights=3 bytes=135280"
+  },
+  {
+    "test": "scene_valid[2]",
+    "status": "PASS",
+    "detail": "cafe-product-01 objects=10 actors=1 lights=3 cameras=3 shots=3"
+  },
+  {
+    "test": "json_roundtrip[2]",
+    "status": "PASS",
+    "detail": "canonical bytes 5882, hash f3f2f11be6d3e8be"
+  },
+  {
+    "test": "deterministic_render[2]",
+    "status": "PASS",
+    "detail": "91a244dae490f8df vs 91a244dae490f8df (270x480)"
+  },
+  {
+    "test": "shots_frame_subject[2]",
+    "status": "PASS",
+    "detail": "s1_hello fill=0.87 d=0.91m 35mm | s2_product fill=0.60 d=0.66m 43mm | s3_space fill=0.84 d=1.60m 30mm "
+  },
+  {
+    "test": "storyboard_export[2]",
+    "status": "PASS",
+    "detail": "6 PNGs, sheet ../../../evidence/selftest/storyboard/cafe-product-01_r1_storyboard.png"
+  },
+  {
+    "test": "storyboard_matches_preview[2]",
+    "status": "PASS",
+    "detail": "preview pixel hash 3fe16994a993cdea found in storyboard manifest"
+  },
+  {
+    "test": "glb_export_reimport[2]",
+    "status": "PASS",
+    "detail": "glb unique-mesh tris=1276, instanced tris=1482 == world tris=1482; nodes=31 meshes=19 cameras=3 lights=3 bytes=111136"
+  },
+  {
+    "test": "scene_valid[3]",
+    "status": "PASS",
+    "detail": "outdoor-walk-01 objects=9 actors=2 lights=2 cameras=3 shots=3"
+  },
+  {
+    "test": "json_roundtrip[3]",
+    "status": "PASS",
+    "detail": "canonical bytes 5721, hash eaaaa6b2d9db3ae5"
+  },
+  {
+    "test": "deterministic_render[3]",
+    "status": "PASS",
+    "detail": "ba8178d2a6919a6c vs ba8178d2a6919a6c (270x480)"
+  },
+  {
+    "test": "shots_frame_subject[3]",
+    "status": "PASS",
+    "detail": "s1_walk fill=0.39 d=4.28m 32mm | s2_guest fill=0.92 d=1.00m 39mm | s3_reaction fill=0.93 d=0.56m 40mm "
+  },
+  {
+    "test": "storyboard_export[3]",
+    "status": "PASS",
+    "detail": "6 PNGs, sheet ../../../evidence/selftest/storyboard/outdoor-walk-01_r1_storyboard.png"
+  },
+  {
+    "test": "storyboard_matches_preview[3]",
+    "status": "PASS",
+    "detail": "preview pixel hash d9d3cff4c32d5b7f found in storyboard manifest"
+  },
+  {
+    "test": "glb_export_reimport[3]",
+    "status": "PASS",
+    "detail": "glb unique-mesh tris=1410, instanced tris=1634 == world tris=1634; nodes=25 meshes=16 cameras=3 lights=2 bytes=120388"
+  },
+  {
+    "test": "malformed_inputs_rejected",
+    "status": "PASS",
+    "detail": "18/18 rejected with the expected message "
+  },
+  {
+    "test": "missing_scene_file",
+    "status": "PASS",
+    "detail": "cannot read \"does/not/exist.json\""
+  },
+  {
+    "test": "oversized_scene_file",
+    "status": "PASS",
+    "detail": "\"../../../evidence/selftest/oversized_scene.json\" is larger than the 1 MiB scene limit"
+  },
+  {
+    "test": "oversized_geometry_rejected",
+    "status": "PASS",
+    "detail": "200001 triangles exceeds the limit of 200000"
+  },
+  {
+    "test": "oversized_file_rejected",
+    "status": "PASS",
+    "detail": "16813556 bytes: file is 16813556 bytes, limit 16777216"
+  },
+  {
+    "test": "import_glb_scene",
+    "status": "PASS",
+    "detail": "scene with import: world tris=2300"
+  },
+  {
+    "test": "storyboard_cancellation",
+    "status": "PASS",
+    "detail": "returned -2 after 2 frames, sheet not written"
+  },
+  {
+    "test": "engine_process_timeout_kill",
+    "status": "PASS",
+    "detail": "started=1 timed_out=1 elapsed=410 ms"
+  },
+  {
+    "test": "repeated_create_destroy_150",
+    "status": "PASS",
+    "detail": "rss before 6.4 MB, after 6.4 MB (delta -0.02), peak 43.6 MB"
+  },
+  {
+    "test": "module_load_unload_30",
+    "status": "PASS",
+    "detail": "30/30 cycles used the API; mapped after unload: 0; avg load 0.17 ms; rss after 1st 4.7 MB, after 30: 4.7 MB"
+  }
+],"pass":31,"fail":0,"not_run":0}

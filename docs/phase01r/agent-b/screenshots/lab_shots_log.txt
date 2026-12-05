@@ -1,0 +1,5 @@
+rss_core_only_mb 11.8
+module_load_ms 0.28 rss_with_scene_mb 36.5
+drag_actor: scene hash 5e6297d0d702757b -> 2b30e0c3a654078d, host x = 0.289, selected=131072
+ai: Revision r2: removed 2, added 1, modified 3, unchanged 15 entities. Geometry: 2 new meshes, 20 reused (r1 had 24).
+close_3d: rss before 41.7 MB after unload 13.2 MB

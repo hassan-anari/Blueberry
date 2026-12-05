@@ -1,7 +1,9 @@
 # Phase 01R-C — Minimal FFmpeg build (ADR-A04 implemented)
-Revision 0.1.0 | 2026-12-06 | Agent A. Files: `spikes/native_media/ffmpeg/build_ffmpeg.sh`, `spikes/native_media/ffmpeg/deps.lock`.
-CI: step "Build minimal FFmpeg from pinned sources", cached with `actions/cache` under
-`ffmpeg-min-ucrt64-<hashFiles(spikes/native_media/ffmpeg/**)>-v1` (any change to the script or lock rebuilds; otherwise restored).
+Revision 1.0 | 2026-12-06 | Agent A. Files: `spikes/native_media/ffmpeg/build_ffmpeg.sh`, `spikes/native_media/ffmpeg/deps.lock`.
+CI: step "Build minimal FFmpeg from pinned sources", cached under `ffmpeg-min-ucrt64-<hashFiles(spikes/native_media/ffmpeg/**)>-v1`
+(any change to the script or lock rebuilds; otherwise restored). The cache uses `actions/cache/restore` + `actions/cache/save`; the save
+step runs right after a successful build with `if: always()`, so a later failing test gate no longer discards the ~10 min build
+(observed in run 47571322613; verified in run 47573833065: build → save succeeded although a later gate failed).
 
 ## 1. Pinned sources (`deps.lock`; each cloned at the tag and the checked-out commit verified, build fails on mismatch)
 | Component | Tag | Commit | Licence | Linked |
@@ -116,7 +118,7 @@ Linux cross-compile (validation only, used in the agent sandbox): `CROSS=x86_64-
 mingw-w64, meson, nasm, cmake.
 
 ## 5. Size and optimisation
-Source: CI-Win, GitHub `windows-2025` VM (software renderer, no GPU), run [47576232528](https://github.com/hassan-anari/Blueberry/actions/runs/47576232528), artifact `phase01rc-evidence-windows` (`package_inventory.py`).
+Source: CI-Win, GitHub `windows-2025` VM (software renderer, no GPU), run [47578125119](https://github.com/hassan-anari/Blueberry/actions/runs/47578125119), artifact `phase01rc-evidence-windows` (`package_inventory.py`).
 
 | File | Phase 01A (BtbN n8.1.4 LGPL full) extracted | compressed | Phase 01R-C minimal extracted | compressed | change |
 |---|---:|---:|---:|---:|---:|
@@ -137,8 +139,8 @@ Evaluated options:
 * **Dead-code elimination**: `--disable-everything` + explicit list is the effective DCE for FFmpeg (registration tables only reference
   enabled components); our executables add `-ffunction-sections -fdata-sections -Wl,--gc-sections` (done). Section GC on the FFmpeg DLLs
   themselves gains little because exported API symbols keep their code alive.
-* **`--enable-small`** (optimise for size): not used — it drops per-codec long names and compiles `-Os`, costing decode speed
-  (4K H.264/HEVC preview) for ~10–15 % of DLL size; the size target is met without it.
+* **`--enable-small`** (optimise for size): not used — it drops per-codec long names and compiles `-Os`, expected to cost decode
+  speed (4K H.264/HEVC preview) for a modest DLL size gain (neither effect measured in this phase); the size target is met without it.
 * **LTO**: not used (fragile with MinGW DLL export tables; marginal after component removal).
 * **Static libstdc++ duplication**: libvpl (avutil) is C++ and pulls ~0.9 MB of libstdc++ locale/iostream code; shipping
   `libstdc++-6.dll` instead would be larger (2.5 MB) and adds a runtime DLL. Accepted.

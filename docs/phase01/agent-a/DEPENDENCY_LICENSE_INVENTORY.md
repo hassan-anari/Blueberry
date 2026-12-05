@@ -79,10 +79,60 @@ Obligations when distributing (prototype as shipped):
 
 ## 5. Gaps (tracked in GATE_REGISTER)
 
-1. Lucide version inside CUI is not recorded upstream; ask CUI upstream to record it in `THIRD_PARTY.md`, or Blueberry
+1. *(Resolved in 01R-C, §6.2: Lucide 1.69.0.)* Lucide version inside CUI is not recorded upstream; ask CUI upstream to record it in `THIRD_PARTY.md`, or Blueberry
    ships its own pinned Lucide subset (build script exists: `tools/build_fonts.py --lucide`).
 2. FFmpeg corresponding-source delivery mechanism for releases (mirror + written offer) — Phase 09.
-3. OpenH264 patent coverage — see §3; LEGAL REVIEW.
+3. OpenH264 patent coverage — see §3; LEGAL REVIEW. *(01R-C: OpenH264 no longer shipped, §6.1.)*
 4. Model redistribution: Whisper weights are MIT and could be bundled; kept as a verified optional download for size.
    If a fine-tuned Persian model is adopted later, its training data license must be audited separately (G09/G11).
 5. A machine-generated SBOM (SPDX/CycloneDX) is not produced in this spike; proposed for the Phase 02 pipeline.
+
+
+## 6. Phase 01R-C update (2026-12-06)
+Supersedes the FFmpeg rows of §1–§2 for the 01R-C artifacts (Phase 01A text above kept for the record). Evidence: CI-Win run
+[47578125119](https://github.com/hassan-anari/Blueberry/actions/runs/47578125119), head `1cf1377`.
+
+### 6.1 FFmpeg — now built from pinned sources (MINIMAL_FFMPEG_BUILD.md)
+| Component | Version / commit | License | How linked in the runtime |
+|---|---|---|---|
+| FFmpeg | n8.1.4 `b591b1fc0f69af869a2462963b96ef8aeeb456b6` | **LGPL-2.1-or-later** (no `--enable-version3`, no `--enable-gpl`, no `--enable-nonfree`) | 6 replaceable DLLs: avcodec-62, avformat-62, avfilter-11, avutil-60, swresample-6, swscale-9 |
+| zlib | v1.3.1 `51b7f2ab…` | Zlib | static in the FFmpeg DLLs |
+| FreeType | VER-2-14-3 `0a0221a1…` | FTL (of FTL/GPLv2 dual) | static in avfilter |
+| FriBidi | v1.0.16 `68162bab…` | LGPL-2.1-or-later | static inside the LGPL avfilter DLL (replaceable as a whole) |
+| HarfBuzz | 11.5.1 `7497c414…` | MIT | static in avfilter |
+| libass | 0.17.4 `bbb3c7f1…` | ISC | static in avfilter; **no fontconfig, no system font provider** — only bundled/imported fonts |
+| dav1d | 1.5.3 `b546257f…` | BSD-2-Clause | static in avcodec |
+| nv-codec-headers | n12.2.72.0 `c6927834…` | MIT (headers) | headers only; NVIDIA driver at run time |
+| AMF headers | v1.5.0 `afed28d3…` | MIT (headers) | headers only; AMD driver at run time |
+| libvpl (oneVPL dispatcher) | v2.15.0 `c45b5d78…` | MIT | static in avcodec/avutil (QSV); Intel runtime from the driver |
+| MinGW-w64 / GCC runtime | MSYS2 UCRT64 GCC 16.2 | GCC Runtime Library Exception / MIT-style | static (`-static-libgcc -static`); no `libwinpthread-1.dll`, `libstdc++-6.dll`, `libgcc_s_seh-1.dll` shipped (DLL-closure gate) |
+
+**Removed** from what users receive: every library listed in §2 that the code does not use (libaom, rav1e, SVT-AV1, kvazaar, vvenc, libvpx,
+libwebp, libjxl, zimg, libplacebo, Vulkan, OpenCL, opencore-amr, lame, libopus/libvorbis, fontconfig, network/TLS), `avdevice-62.dll`,
+`ffmpeg.exe`, `ffprobe.exe`, and **OpenH264** (ADR-A05 revised: the CPU fallback encoder is the Windows Media Foundation H.264 software MFT,
+part of the OS — no Cisco binary/licence handling needed). The BtbN full build (§1, SHA-256 `9b5b5201…`) is still downloaded **in CI
+only**, to generate synthetic fixtures and as the "before" FFmpeg of the A/B benchmark; it is not in any 01R-C artifact.
+
+Distribution obligations (engineering view): LGPL text, exact source revisions and build script ship with the runtime
+(`licenses/LICENSE-FFmpeg*.txt`, `licenses/FFmpeg-SOURCES.txt`, `licenses/FFmpeg-CONFIGURE_FLAGS.txt`) and in this repository; DLLs are
+replaceable. H.264/HEVC/AAC patent position unchanged — *LEGAL REVIEW* (§3).
+
+### 6.2 Lucide provenance (closes the §5 gap)
+CUI's embedded `Lucide-CUI.ttf` (SHA-256 `950ce3a0…8660`) was compared with the `lucide-static` npm releases: its `head.created`
+timestamp (3876703728 = 2026-11-05 06:08:48 UTC) equals that of `lucide-static@1.69.0` `font/lucide.ttf` (SHA-256 `ea3f67d1…`), and all
+168 glyph outlines in the subset are identical to 1.69.0 (1.68.0 has identical outlines but a different `created` stamp). Conclusion:
+**Lucide 1.69.0**, upstream lucide commit `91a1359b`. License ISC (with the Feather-derived icons under MIT), notice
+`licenses/CUI-LICENSE-Lucide.txt`.
+
+### 6.3 CUI patches carried (both ours, MIT, applied at configure time to the pinned CUI commit)
+* `patches/cui/0001-textarea-rtl-shaping.patch` — **BB-CUI-001**: shaped, bidi-ordered Persian/mixed multi-line text area (upstream
+  CUI documents multi-line RTL as unsupported).
+* `patches/cui/0002-image-update-no-redraw-in-frame.patch` — **BB-CUI-002**: `cui_image_update()` no longer requests another frame when
+  called while a frame is being built (root cause of the Phase 01A paused redraw loop).
+Maintenance strategy (UPDATED_ADR_PROPOSALS.md "CUI patch maintenance strategy"): patches stay isolated (one function each), are
+re-applied and re-verified by pinned tests (`ui_text_probe` TA-*/SL-*, `bb_lab --bench-media` steady-state counts) on every CUI pin
+bump, and are offered upstream; a patch is deleted once the pinned commit contains an equivalent change.
+
+### 6.4 Unchanged
+whisper.cpp v1.9.6 `96ec4d98…` (static, ASR component only; now fully static incl. libstdc++/winpthread, `GGML_OPENMP=OFF`), Whisper
+weights (not bundled), SQLite 3.54.1, Vazirmatn v33.003, Inter v4.1, FLEURS (CI only).

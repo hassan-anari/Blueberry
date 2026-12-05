@@ -1,5 +1,5 @@
 # Phase 01R-C — Windows validation guide (owner hardware)
-Revision 0.1.0 | 2026-12-06 | Agent A. Complements `../WINDOWS_VALIDATION_GUIDE.md` (Phase 01A, still valid for the UI
+Revision 1.0 | 2026-12-06 | Agent A. Complements `../WINDOWS_VALIDATION_GUIDE.md` (Phase 01A, still valid for the UI
 checks U1–U15). Everything here is **NOT RUN on physical hardware** until you send results back.
 
 ## 1. Download and verify

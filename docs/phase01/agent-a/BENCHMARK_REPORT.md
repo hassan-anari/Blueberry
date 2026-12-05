@@ -11,6 +11,9 @@ Revision 0.1.1 | 2026-12-06 (evidence corrections only; Phase 01A numbers unchan
 >   not touch `tools/bbasr.c`, `src/asr/`, `scripts/asr_eval.py` or the whisper.cpp pin, so the ASR numbers describe the same ASR code
 >   as `5bee12f`. They were **not re-run** in Phase 01R-C and do not describe the 01R-C build (different link flags: `bbasr.exe` is now
 >   statically linked; whisper.cpp pin unchanged).
+> * The Phase 01A `bb_lab --bench` JSON field `process_age_at_first_frame_s` was sampled when the JSON was written (≈ total bench run time,
+>   ~20 s), not at the first frame; it is not a startup number and is not used in this report. Fixed in 01R-C (field now taken at the first
+>   frame; `process_age_at_exit_s` added).
 > * Phase 01R-C measurements are in `remediation/BEFORE_AFTER_BENCHMARK.md`; nothing in this file was re-measured.
 
 > **Read this first.** Every number here comes from a **GitHub-hosted CI VM** (`windows-2025`, 4 vCPU, no usable GPU, Microsoft basic

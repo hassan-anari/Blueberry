@@ -70,3 +70,32 @@ produced: **CI-Win** = GitHub Actions `windows-2025` VM, run `47351065297` (head
 | F-01 | G11 | — | Dependency/licence inventory with pins and checksums | DEPENDENCY_LICENSE_INVENTORY.md | PASS (document) |
 | F-02 | G11 | MEDIA-013/014 | H.264 / AAC / HEVC patent obligations for distribution | needs counsel | **BLOCKED** (legal) |
 | G-01 | — | CORE-001 | Unsigned Windows x64 artifact with SHA-256 | `BlueberryLab-phase01a-win64.zip` sha256 `38c93f32fad4980727376a4e31d561b0d74bb5fe69f9b845bb17f083d47e1013` (run 47351065297, artifact id 15850199725) | PASS |
+
+
+## Phase 01R-C addendum (2026-12-06) — native media foundation refinement
+Evidence: **CI-Win** run [47578125119](https://github.com/hassan-anari/Blueberry/actions/runs/47578125119), head `1cf1377`, artifacts
+`BlueberryLab-runtime-phase01rc-win64`, `BlueberryLab-qa-phase01rc-win64`, `BlueberryLab-asr-phase01rc-win64`, `phase01rc-evidence-windows`.
+Phase 01A rows above are unchanged except the evidence correction below. Details: `remediation/*.md`.
+
+**Evidence correction (Phase 01A rows).** The UI/media numbers in BENCHMARK_REPORT §2–3 and the ASR results (D-02…D-04) came from run
+`47332005488`, which built head **`7c79d49`**, not `5bee12f`. The ASR code (`tools/bbasr.c`, `src/asr/`, `scripts/asr_eval.py`, whisper.cpp
+pin `96ec4d98`) is identical between `7c79d49`, `5bee12f` and the 01R-C head; ASR was **not re-run** in 01R-C.
+
+| ID | Gate | Check | Evidence | Status |
+|---|---|---|---|---|
+| R-01 | G11 | Minimal LGPL-2.1 FFmpeg n8.1.4 built from pinned sources (10 components, commits verified), cached; configure flags + sources shipped in `licenses/` | MINIMAL_FFMPEG_BUILD.md, `evidence/CONFIGURE_FLAGS.txt`, `SOURCES.txt` | PASS (CI-Win) |
+| R-02 | G11 | User runtime ZIP ≤ ~25 MB, extracted ≤ ~60 MB (no ASR weights) | 9.15 MB / 22.81 MB (Phase 01A 70.1 / 173.2 MB) — PACKAGE_SIZE_AUDIT.md | PASS (CI-Win) |
+| R-03 | G11 | Runtime / QA / ASR split; no file in two components; BBStage copies only the six linked FFmpeg DLLs, no ffmpeg/ffprobe/avdevice | MODULAR_RUNTIME_BOUNDARIES.md, inventories | PASS |
+| R-04 | G11 | DLL closure: every import packaged or a Windows system DLL / UCRT API set; no MinGW runtime DLLs (incl. `bbasr.exe`, now fully static) | `evidence/dll_closure.txt` RESULT PASS | PASS (CI-Win) |
+| R-05 | G11 | Clean environment: runtime ZIP extracted, PATH = System32 only, MSYS/MinGW vars removed → `--hwdiag` and `--bench` run | `evidence/clean/` (hwdiag exit 0, bench exit 0) | PASS (CI-Win); clean Windows install on owner PC NOT RUN |
+| R-06 | G08 | Preview: no re-upload of unchanged frames; paused = 1 upload then no frames; minimized/other tab = 0 uploads; playing ≈ 1 upload per video frame | PREVIEW_RENDERING_REPORT.md §3, `SUB-PREVIEW-IDENTITY`, `SUB-PREVIEW-REOPEN-NEW-ID` | PASS (CI-Win, software renderer); GPU 3D % NOT RUN |
+| R-07 | G07 | BB-CUI-002 (no redraw request from `cui_image_update` inside a frame) + BB-CUI-001 still apply on the pinned CUI; UI probe, 32 screenshots | `ui_text_probe` failures=0, shots=32 | PASS (CI-Win) |
+| R-08 | G08 | Hardware decode diagnostics report delivered hw/sw frames, not device init; encoder probe cached once per process | HARDWARE_ACCELERATION_REPORT.md, `MEDIA-ENCODER-SELECT-CACHED` | PASS (diagnostics); physical GPU decode/encode **NOT RUN** |
+| R-09 | G08 | CPU fallback export after OpenH264 removal (ADR-A05): Media Foundation software MFT encodes every CI export; quality vs Phase 01A export 99 dB at 5/6 timestamps (one 44.6 dB: subtitle raster) | BEFORE_AFTER_BENCHMARK.md §3 | PASS (CI-Win) |
+| R-10 | G08 | Preview-vs-export golden frames, 4 presets, minimal FFmpeg | `SUB-GOLDEN:*` (worst ≥ 41 dB, tol. 30/28) | PASS (CI-Win) |
+| R-11 | G08/G12 | Resource lifecycle: ≥ 20 import→play→seek→export→close cycles; live engine objects 0, no texture alive, handles flat, memory bounded | RESOURCE_LIFECYCLE_REPORT.md | PASS (no leak: 20/20 exports, 0 live objects, no texture alive); **OPEN observation**: bounded bimodal ~50 MB private-bytes retention from cycle ~10, cause not attributed |
+| R-12 | G08 | Media self-test with minimal FFmpeg | `bbmedia selftest`: 86 PASS / 0 FAIL / 20 NOT RUN (NOT RUN = hardware decode/encode rows, HEVC fixture missing) | PASS (CI-Win) |
+| R-13 | G11 | Before/after on the same VM: sizes, startup, idle/loaded/playback/export/post-export RAM, uploads, CPU, decode/export throughput, export quality | BEFORE_AFTER_BENCHMARK.md | MEASURED (CI-Win) |
+| R-14 | — | Owner hardware: GPU utilisation paused/playing, NVENC/AMF/QSV, D3D11VA frames, startup/RAM on the owner PC, DPI/IME | WINDOWS_VALIDATION_GUIDE.md (remediation) | **NOT RUN** |
+| R-15 | G11 | Lucide provenance: CUI `Lucide-CUI.ttf` = lucide-static **1.69.0** (`head.created` identical, 168/168 glyph outlines identical; upstream commit `91a1359b`) | DEPENDENCY_LICENSE_INVENTORY §1 (01R-C update) | PASS (closes the §5 gap) |
+| R-16 | G08 | HEVC decode/export on CI | no LGPL HEVC encoder for the fixture on the CI VM | NOT RUN (unchanged from 01A) |

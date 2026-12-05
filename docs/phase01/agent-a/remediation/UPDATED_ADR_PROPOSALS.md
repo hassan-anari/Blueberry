@@ -1,5 +1,5 @@
 # Phase 01R-C — Updated ADR proposals
-Revision 0.1.0 | 2026-12-06 | Agent A. Supersedes the listed parts of `../ADR_PROPOSALS.md` (Phase 01A, preserved unchanged).
+Revision 1.0 | 2026-12-06 | Agent A. Supersedes the listed parts of `../ADR_PROPOSALS.md` (Phase 01A, preserved unchanged).
 All remain **PROPOSED** until the owner accepts them; physical-hardware evidence is NOT RUN unless stated.
 
 ## ADR-A04 (revised) — Own minimal LGPL-2.1 FFmpeg, built from pinned source, implemented

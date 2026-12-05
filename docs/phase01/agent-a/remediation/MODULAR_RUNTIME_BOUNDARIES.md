@@ -1,5 +1,5 @@
 # Phase 01R-C — Modular runtime boundaries (foundation)
-Revision 0.1.0 | 2026-12-06 | Agent A | Scope: `spikes/native_media` distribution only. Consistent with the owner direction in
+Revision 1.0 | 2026-12-06 | Agent A | Scope: `spikes/native_media` distribution only. Consistent with the owner direction in
 PR #5 (`docs/phase00/MODULAR_RUNTIME_AND_LANGUAGE_PACKS.md` @ `f8d144a`): lightweight core, optional local-media,
 ASR runtime/model packs, hardware components, fonts/templates, shared dependencies installed once. **No package manager is
 implemented** (that contract is Phase 02 work); this is the folder/zip boundary the Lab ships today and the evidence that the core

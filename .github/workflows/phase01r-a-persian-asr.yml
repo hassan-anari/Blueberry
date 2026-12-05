@@ -54,6 +54,8 @@ jobs:
 
       - name: tinyasr source (pinned commit, sparse, no model blobs)
         shell: bash
+        env:
+          MSYS_NO_PATHCONV: "1"
         run: |
           set -e
           d=spikes/persian_asr/_deps/tinyasr
@@ -64,7 +66,7 @@ jobs:
           git fetch -q --depth 1 --filter=blob:none origin $TINYASR_COMMIT
           git checkout -q FETCH_HEAD
           test "$(git rev-parse HEAD)" = "$TINYASR_COMMIT"
-          ls
+          ls; test -f Cargo.toml && test -d src
 
       - name: Rust engine plugins (tinyasr, tract-ctc) - MSVC, static CRT
         shell: pwsh

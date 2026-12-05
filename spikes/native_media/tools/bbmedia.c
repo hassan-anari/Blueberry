@@ -89,6 +89,12 @@ static const fixture fixtures[] = {
     { "h264_2160x3840_30.mp4", "-f lavfi -i testsrc2=s=2160x3840:r=30:d=4 -f lavfi -i sine=f=770:r=48000:d=4 -c:v libopenh264 -b:v 25M -c:a aac -shortest", "H.264 portrait 4K" },
     { "vp9_720x1280.webm", "-f lavfi -i testsrc2=s=720x1280:r=30:d=4 -f lavfi -i sine=f=880:r=48000:d=4 -c:v libvpx-vp9 -b:v 2M -deadline realtime -c:a libopus -shortest", "VP9/Opus WebM" },
     { "h264_mov_60.mov", "-f lavfi -i testsrc2=s=1080x1920:r=60:d=4 -f lavfi -i sine=f=990:r=48000:d=4 -c:v libopenh264 -b:v 8M -c:a aac -shortest", "H.264 60fps MOV" },
+    /* Phase 01R-C: codec coverage of the minimal FFmpeg (AV1, VP8/Vorbis, MP3, PCM-in-MOV, WAV) */
+    { "av1_720x1280.mkv", "-f lavfi -i testsrc2=s=720x1280:r=30:d=4 -f lavfi -i sine=f=500:r=48000:d=4 -c:v libsvtav1 -preset 10 -b:v 1500k -c:a libopus -shortest", "AV1 (SVT-AV1) + Opus MKV" },
+    { "vp8_640x360.webm", "-f lavfi -i testsrc2=s=640x360:r=30:d=4 -f lavfi -i sine=f=600:r=48000:d=4 -c:v libvpx -b:v 1M -c:a libvorbis -shortest", "VP8 + Vorbis WebM" },
+    { "h264_mp3.mkv", "-f lavfi -i testsrc2=s=720x1280:r=30:d=4 -f lavfi -i sine=f=700:r=44100:d=4 -c:v libopenh264 -b:v 2M -c:a libmp3lame -b:a 128k -shortest", "H.264 + MP3 MKV" },
+    { "h264_pcm.mov", "-f lavfi -i testsrc2=s=720x1280:r=30:d=4 -f lavfi -i sine=f=800:r=48000:d=4 -c:v libopenh264 -b:v 2M -c:a pcm_s16le -shortest", "H.264 + PCM s16le MOV" },
+    { "tone_48k.wav", "-f lavfi -i sine=f=900:r=48000:d=3 -c:a pcm_s16le", "WAV PCM audio only" },
     { "av_sync_flash.mp4", "-f lavfi -i color=c=black:s=720x1280:r=30:d=6 -f lavfi -i aevalsrc='if(lt(mod(t\\,1)\\,0.05)\\,sin(2*PI*1000*t)\\,0)':s=48000:d=6 -vf drawbox=enable='lt(mod(t\\,1)\\,0.0334)':c=white:t=fill -c:v libopenh264 -b:v 2M -c:a aac -shortest", "A/V sync: white flash + 1 kHz beep every second" },
 };
 #define N_FIXTURES ((int)(sizeof fixtures / sizeof fixtures[0]))
@@ -113,6 +119,14 @@ static int make_fixtures(const char *ffmpeg, const char *dir) {
 #else
         int r = system(cmd);
 #endif
+        if (r != 0 && strstr(fixtures[i].name, "av1")) {   /* SVT-AV1 missing/failing: libaom */
+            snprintf(cmd, sizeof cmd, "\"%s\" -hide_banner -loglevel warning -y -f lavfi -i testsrc2=s=720x1280:r=30:d=4 -f lavfi -i sine=f=500:r=48000:d=4 -c:v libaom-av1 -cpu-used 8 -b:v 1500k -c:a libopus -shortest \"%s\"", ffmpeg, out);
+#ifdef _WIN32
+            snprintf(wrapped, sizeof wrapped, "\"%s\"", cmd); r = system(wrapped);
+#else
+            r = system(cmd);
+#endif
+        }
         if (r != 0 && strstr(fixtures[i].name, "hevc")) {
             /* HEVC encoder fallbacks (LGPL build has no x265): single-threaded kvazaar, then Media Foundation */
             static const char *alts[] = {
@@ -162,6 +176,11 @@ static void t_probe(const char *dir) {
         snprintf(p, sizeof p, "%s/%s", dir, fixtures[i].name);
         snprintf(id, sizeof id, "MEDIA-PROBE:%s", fixtures[i].name);
         if (!file_exists(p)) { result(id, "NOT_RUN", "fixture missing"); continue; }
+        if (strstr(fixtures[i].name, ".wav")) {   /* audio-only container */
+            bb_media_info ai; int ar = bb_media_probe(p, &ai, err, sizeof err);
+            result(id, PASSFAIL(ar == 0 && !ai.has_video && ai.has_audio && ai.sample_rate == 48000), "wav: audio=%s %d Hz", ar == 0 ? ai.acodec : "?", ar == 0 ? ai.sample_rate : 0);
+            continue;
+        }
         bb_media_info mi;
         int r = bb_media_probe(p, &mi, err, sizeof err);
         if (r) { result(id, "FAIL", "%s %s", bb_err_name(r), err); continue; }
@@ -193,6 +212,7 @@ static void t_decode(const char *dir, const char *hwmode) {
         char p[1024], id[128], err[256];
         snprintf(p, sizeof p, "%s/%s", dir, fixtures[i].name);
         snprintf(id, sizeof id, "MEDIA-DECODE-%s:%s", hwmode, fixtures[i].name);
+        if (strstr(fixtures[i].name, ".wav")) continue;
         if (!file_exists(p)) { result(id, "NOT_RUN", "fixture missing"); continue; }
         bb_decode_opts o = { .hw = !strcmp(hwmode, "hw") ? BB_HW_AUTO : BB_HW_NONE, .max_width = 540, .max_height = 960, .apply_rotation = true };
         double t0 = now_s();
@@ -277,6 +297,15 @@ static void t_audio(const char *dir, const char *out) {
         if (d) bb_decoder_close(d);
         result("MEDIA-AV-SYNC", PASSFAIL(onsets >= 5 && flashes >= 5 && worst <= 25 && vworst <= 34), "audio onsets=%d worst=%.0fms video flashes=%d worst=%.0fms (tolerance 25/34 ms, waveform 10 ms buckets)", onsets, worst, flashes, vworst);
     } else result("MEDIA-AV-SYNC", "NOT_RUN", "fixture missing");
+    /* every fixture's audio track through the decoders of this build (envelope must be non-silent) */
+    for (int i = 0; i < N_FIXTURES; i++) {
+        char fp[1024], id[128]; snprintf(fp, sizeof fp, "%s/%s", dir, fixtures[i].name); snprintf(id, sizeof id, "MEDIA-AUDIO-DECODE:%s", fixtures[i].name);
+        if (!file_exists(fp)) { result(id, "NOT_RUN", "fixture missing"); continue; }
+        bb_media_info mi; char e[256]; if (bb_media_probe(fp, &mi, e, sizeof e) || !mi.has_audio) continue;
+        float pk[50]; int r2 = bb_audio_waveform(fp, pk, 50, &job);
+        float mx = 0; for (int k = 0; k < 50; k++) if (pk[k] > mx) mx = pk[k];
+        result(id, PASSFAIL(r2 == 0 && mx > 0.05f), "codec=%s %d Hz ch=%d peak=%.3f", mi.acodec, mi.sample_rate, mi.channels, mx);
+    }
     bb_sha256_file(snprintf(p, sizeof p, "%s/h264_1080x1920_30.mp4", dir) ? p : p, after);
     result("MEDIA-ORIGINAL-UNCHANGED:audio", PASSFAIL(!strcmp(before, after)), "sha256 %s", after);
 }
@@ -386,9 +415,62 @@ static void t_export(const char *dir, const char *out, const char *fonts) {
             result("SUB-PREVIEW-PIPELINE", PASSFAIL(worst >= 99), "persistent pipeline vs one-shot graph identical (min PSNR %.1f) across sequential + seek; 540x960 playback with subtitles %.1f fps", worst, fps);
         }
     }
+    /* Phase 01R-C: preview frame identity (no re-render / re-upload of an unchanged frame) */
+    {
+        bb_render_desc d = { .src = src, .ass_path = ass, .fonts_dir = fonts, .out_w = 540, .out_h = 960 };
+        char e[256]; bb_preview *pv = bb_preview_open(&d, e, sizeof e);
+        if (!pv) result("SUB-PREVIEW-IDENTITY", "FAIL", "%s", e);
+        else {
+            const uint8_t *a; int aw, ah; bb_preview_stats s0, s1, s2, s3;
+            int ok = bb_preview_frame_at(pv, 1501000, &a, &aw, &ah) == 0; bb_preview_get_stats(pv, &s0);
+            for (int k = 0; k < 50 && ok; k++) ok = bb_preview_frame_at(pv, 1501000 + k * 100, &a, &aw, &ah) == 0;   /* paused / same frame interval */
+            bb_preview_get_stats(pv, &s1);
+            ok = ok && bb_preview_frame_at(pv, 1534000, &a, &aw, &ah) == 0; bb_preview_get_stats(pv, &s2);     /* next frame */
+            ok = ok && bb_preview_frame_at(pv, 1534500, &a, &aw, &ah) == 0; bb_preview_get_stats(pv, &s3);
+            int same = s1.serial == s0.serial && s1.decoded_frames == s0.decoded_frames && s1.rendered_frames == s0.rendered_frames;
+            int next = s2.serial != s1.serial && s2.shown_pts_us > s1.shown_pts_us && s2.rendered_frames == s1.rendered_frames + 1;
+            int lookahead = s2.next_pts_us > s2.shown_pts_us && s3.serial == s2.serial;
+            result("SUB-PREVIEW-IDENTITY", PASSFAIL(ok && same && next && lookahead),
+                   "51 requests in one frame interval: serial %llu->%llu decoded %lld->%lld rendered %lld->%lld; next frame: serial changed=%d pts %lld->%lld rendered +%lld; next_pts=%lld",
+                   (unsigned long long)s0.serial, (unsigned long long)s1.serial, (long long)s0.decoded_frames, (long long)s1.decoded_frames,
+                   (long long)s0.rendered_frames, (long long)s1.rendered_frames, s2.serial != s1.serial, (long long)s1.shown_pts_us, (long long)s2.shown_pts_us,
+                   (long long)(s2.rendered_frames - s1.rendered_frames), (long long)s2.next_pts_us);
+            bb_preview_close(pv);
+            /* a re-opened pipeline (style / source revision) never reuses an image id */
+            pv = bb_preview_open(&d, e, sizeof e);
+            if (pv && bb_preview_frame_at(pv, 1501000, &a, &aw, &ah) == 0) { bb_preview_stats s4; bb_preview_get_stats(pv, &s4);
+                result("SUB-PREVIEW-REOPEN-NEW-ID", PASSFAIL(s4.serial != s0.serial && s4.serial != s3.serial), "serial after reopen %llu (before %llu)", (unsigned long long)s4.serial, (unsigned long long)s3.serial); }
+            else result("SUB-PREVIEW-REOPEN-NEW-ID", "FAIL", "reopen failed");
+            bb_preview_close(pv);
+        }
+    }
+    /* Phase 01R-C: export encoder selection is probed once per process */
+    {
+        double t0 = now_s(); char why[512]; const char *e1 = bb_select_encoder(why, sizeof why); double t1 = now_s(); const char *e2 = bb_select_encoder(NULL, 0); double t2 = now_s();
+        result("MEDIA-ENCODER-SELECT-CACHED", PASSFAIL(e1[0] && !strcmp(e1, e2) && (t2 - t1) < 0.005), "selected=%s first=%.1fms second=%.3fms skipped=[%s]", e1, (t1 - t0) * 1000, (t2 - t1) * 1000, why);
+    }
+    /* Phase 01R-C: hardware decode through the real export graph (downloaded frames), vs software */
+    {
+        char d1[1024], d2[1024]; snprintf(d1, sizeof d1, "%s/hwdec.mp4", out); snprintf(d2, sizeof d2, "%s/swdec.mp4", out);
+        bb_render_desc dh = { .src = src, .dst = d1, .ass_path = ass, .fonts_dir = fonts, .out_w = 1080, .out_h = 1920, .out_us = 3000000, .hw_decode = BB_HW_AUTO };
+        bb_render_desc ds = dh; ds.dst = d2; ds.hw_decode = BB_HW_NONE;
+        bb_job j1, j2; memset(&j1, 0, sizeof j1); memset(&j2, 0, sizeof j2); bb_render_result r1, r2;
+        int a1 = bb_render_export(&dh, &j1, &r1), a2 = bb_render_export(&ds, &j2, &r2);
+        if (a1 || a2) result("MEDIA-HWDEC-EXPORT", "FAIL", "hw=%s sw=%s %s %s", bb_err_name(a1), bb_err_name(a2), j1.error, j2.error);
+        else if (r1.hw_frames == 0) result("MEDIA-HWDEC-EXPORT", "NOT_RUN", "no hardware-decoded frames on this machine (device=%s, sw_frames=%lld): software fallback exported OK", r1.hw_decode, (long long)r1.sw_frames);
+        else {
+            double worst = 99;
+            for (int k = 0; k < 3; k++) { uint8_t *x = NULL, *y = NULL; int xw, xh, yw, yh; int64_t t = 500000 + k * 1000000;
+                if (bb_decode_frame_at(d1, t, &x, &xw, &xh) || bb_decode_frame_at(d2, t, &y, &yw, &yh) || xw != yw || xh != yh) worst = -1;
+                else { double q = bb_psnr_rgba(x, y, xw, xh, 0, 0, 0, 0); if (q < worst) worst = q; }
+                bb_free(x); bb_free(y); }
+            result("MEDIA-HWDEC-EXPORT", PASSFAIL(worst >= 35), "hw_frames=%lld sw_frames=%lld device=%s; hw-vs-sw decoded export PSNR worst %.2f dB (tolerance 35)", (long long)r1.hw_frames, (long long)r1.sw_frames, r1.hw_decode, worst);
+        }
+    }
     /* rotation + 4K + HEVC + VFR sources through the same graph (no subtitles) */
-    const char *srcs[] = { "h264_1920x1080_rot90.mp4", "hevc_1080x1920_30.mp4", "h264_vfr.mkv", "h264_2160x3840_30.mp4", "vp9_720x1280.webm" };
-    for (int i = 0; i < 5; i++) {
+    const char *srcs[] = { "h264_1920x1080_rot90.mp4", "hevc_1080x1920_30.mp4", "h264_vfr.mkv", "h264_2160x3840_30.mp4", "vp9_720x1280.webm",
+                           "av1_720x1280.mkv", "vp8_640x360.webm", "h264_mp3.mkv", "h264_pcm.mov" };
+    for (int i = 0; i < 9; i++) {
         char p[1024], id[128]; snprintf(p, sizeof p, "%s/%s", dir, srcs[i]); snprintf(id, sizeof id, "MEDIA-EXPORT:%s", srcs[i]);
         if (!file_exists(p)) { result(id, "NOT_RUN", "fixture missing"); continue; }
         snprintf(dst, sizeof dst, "%s/export_%d.mp4", out, i);
@@ -569,7 +651,8 @@ static void usage(void) {
          "        subs WORDS.tsv W H static|highlight|pop|rise OUT.ass [OUT.srt]\n"
          "        export SRC DST [--ass F --fonts DIR --size WxH --enc NAME --in MS --out MS --bitrate KBPS --pad]\n"
          "        frame FILE MS OUT.png | preview SRC ASS FONTS MS W H OUT.png | sha256 FILE\n"
-         "        make-fixtures FFMPEG DIR | selftest FIXTURES_DIR OUT_DIR FONTS_DIR [quick]");
+         "        make-fixtures FFMPEG DIR | selftest FIXTURES_DIR OUT_DIR FONTS_DIR [quick]\n"
+         "        psnr-video A.mp4 B.mp4 MS... | hwdiag [VIDEO [FONTS_DIR [TMP_DIR]]]");
 }
 
 int main(int argc, char **argv) {
@@ -590,6 +673,26 @@ int main(int argc, char **argv) {
         double dt = now_s() - t0;
         printf("{\"hw\":\"%s\",\"frames\":%d,\"seconds\":%.3f,\"fps\":%.2f,\"peak_rss_mb\":%.1f}\n", bb_decoder_hw(d), n, dt, n / dt, peak_rss_mb());
         bb_decoder_close(d); return 0;
+    }
+    if (!strcmp(c, "psnr-video") && argc > 4) {   /* PSNR of the frames displayed at each ms in two same-size videos */
+        printf("{\"a\":\"%s\",\"b\":\"%s\",\"frames\":[", argv[2], argv[3]);
+        double worst = 99; int bad = 0;
+        for (int i = 4; i < argc; i++) {
+            uint8_t *a = NULL, *b = NULL; int aw = 0, ah = 0, bw = 0, bh = 0; double q = -1;
+            if (bb_decode_frame_at(argv[2], atoll(argv[i]) * 1000, &a, &aw, &ah) == 0 && bb_decode_frame_at(argv[3], atoll(argv[i]) * 1000, &b, &bw, &bh) == 0 && aw == bw && ah == bh)
+                q = bb_psnr_rgba(a, b, aw, ah, 0, 0, 0, 0);
+            else bad++;
+            if (q < worst) worst = q;
+            printf("%s{\"ms\":%s,\"psnr_db\":%.2f}", i > 4 ? "," : "", argv[i], q);
+            bb_free(a); bb_free(b);
+        }
+        printf("],\"worst_db\":%.2f}\n", worst);
+        return bad ? 1 : 0;
+    }
+    if (!strcmp(c, "hwdiag")) {   /* same report as bb_lab --hwdiag */
+        size_t cap = 65536; char *buf = malloc(cap);
+        bb_hw_diagnose(argc > 2 ? argv[2] : NULL, argc > 3 ? argv[3] : ".", argc > 4 ? argv[4] : ".", buf, cap);
+        fputs(buf, stdout); free(buf); return 0;
     }
     if (!strcmp(c, "frame") && argc > 4) { uint8_t *px; int w, h; int r = bb_decode_frame_at(argv[2], atoll(argv[3]) * 1000, &px, &w, &h); if (r) return 1; bb_write_png_rgba(argv[4], px, w, h); bb_free(px); return 0; }
     if (!strcmp(c, "preview") && argc > 8) {
@@ -618,11 +721,12 @@ int main(int argc, char **argv) {
             else if (!strcmp(argv[i], "--out") && i + 1 < argc) d.out_us = atoll(argv[++i]) * 1000;
             else if (!strcmp(argv[i], "--bitrate") && i + 1 < argc) d.bitrate_kbps = atoi(argv[++i]);
             else if (!strcmp(argv[i], "--pad")) d.fit_pad = true;
+            else if (!strcmp(argv[i], "--hwdec")) d.hw_decode = BB_HW_AUTO;
         }
         bb_job j; memset(&j, 0, sizeof j); bb_render_result res; double t0 = now_s();
         int r = bb_render_export(&d, &j, &res);
         if (r) { fprintf(stderr, "%s: %s\n", bb_err_name(r), j.error); return 1; }
-        printf("{\"encoder\":\"%s\",\"frames\":%lld,\"seconds\":%.2f,\"fps\":%.1f,\"manifest\":%s}\n", res.encoder, (long long)res.frames, now_s() - t0, res.frames / (now_s() - t0), res.manifest_json);
+        printf("{\"encoder\":\"%s\",\"hw_decode\":\"%s\",\"hw_frames\":%lld,\"sw_frames\":%lld,\"frames\":%lld,\"seconds\":%.2f,\"fps\":%.1f,\"peak_rss_mb\":%.1f,\"manifest\":%s}\n", res.encoder, res.hw_decode, (long long)res.hw_frames, (long long)res.sw_frames, (long long)res.frames, now_s() - t0, res.frames / (now_s() - t0), peak_rss_mb(), res.manifest_json);
         return 0;
     }
     if (!strcmp(c, "selftest") && argc > 4) {
@@ -643,6 +747,9 @@ int main(int argc, char **argv) {
         GetModuleFileNameA(NULL, self, sizeof self);
 #endif
         t_store(self, out);
+        { bb_live_counts lc; bb_live_get(&lc);
+          result("MEDIA-LIFECYCLE-LIVE-OBJECTS", PASSFAIL(!lc.previews && !lc.decoders && !lc.sources && !lc.graphs && !lc.exports),
+                 "after all tests: previews=%d decoders=%d sources=%d graphs=%d exports=%d (all must be 0)", lc.previews, lc.decoders, lc.sources, lc.graphs, lc.exports); }
         printf("SUMMARY pass=%d fail=%d not_run=%d seconds=%.1f peak_rss_mb=%.1f\n", n_pass, n_fail, n_notrun, now_s() - t0, peak_rss_mb());
         if (results) fclose(results);
         return n_fail ? 1 : 0;

@@ -9,6 +9,11 @@ set(BB_FFMPEG_DIR "" CACHE PATH "Prebuilt FFmpeg (LGPL shared) with include/ lib
 set(BB_DEPS_DIR "${CMAKE_BINARY_DIR}/_deps_dl" CACHE PATH "Download cache")
 
 include(FetchContent)
+if(MINGW AND CMAKE_BUILD_TYPE STREQUAL "Release")
+  # Phase 01R-C: dead-code elimination + symbol stripping for the shipped executables
+  add_compile_options(-ffunction-sections -fdata-sections)
+  add_link_options(-Wl,--gc-sections -s)
+endif()
 set(FETCHCONTENT_UPDATES_DISCONNECTED ON)
 include(cmake/BBDeps.cmake)
 
@@ -22,7 +27,7 @@ endif()
 FetchContent_Declare(cui
   GIT_REPOSITORY https://github.com/yappologistic/CUI.git
   GIT_TAG ${BB_CUI_COMMIT}
-  PATCH_COMMAND git apply --ignore-whitespace --whitespace=nowarn ${CMAKE_CURRENT_SOURCE_DIR}/patches/cui/0001-textarea-rtl-shaping.patch
+  PATCH_COMMAND git apply --ignore-whitespace --whitespace=nowarn ${CMAKE_CURRENT_SOURCE_DIR}/patches/cui/0001-textarea-rtl-shaping.patch ${CMAKE_CURRENT_SOURCE_DIR}/patches/cui/0002-image-update-no-redraw-in-frame.patch
   UPDATE_DISCONNECTED ON)
 FetchContent_MakeAvailable(cui)
 
@@ -93,23 +98,25 @@ if(BB_WITH_WHISPER)
   if(WIN32)
     target_link_libraries(bbasr PRIVATE psapi)
   endif()
+  if(MINGW)
+    target_link_options(bbasr PRIVATE -static)   # no libwinpthread-1.dll / libstdc++ DLL next to the ASR component
+  endif()
 endif()
 
-# ---------------------------------------------------------------- staging (portable folder)
-set(BB_STAGE ${CMAKE_BINARY_DIR}/stage/BlueberryLab)
+# ---------------------------------------------------------------- staging (runtime / QA / ASR component folders)
+set(BB_STAGE ${CMAKE_BINARY_DIR}/stage)
 add_custom_target(stage ALL
-  COMMAND ${CMAKE_COMMAND} -E make_directory ${BB_STAGE}/fonts ${BB_STAGE}/subtitle_fonts ${BB_STAGE}/licenses ${BB_STAGE}/models
   COMMAND ${CMAKE_COMMAND} -DSTAGE=${BB_STAGE} -DFONTS=${BB_FONT_DIR} -DFFMPEG=${BB_FFMPEG_DIR} -DSRC=${CMAKE_CURRENT_SOURCE_DIR}
           -DCUI_SRC=${cui_SOURCE_DIR} -DWHISPER_SRC=${whisper_SOURCE_DIR} -DSQLITE=${BB_SQLITE_DIR}
           -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/BBStage.cmake
-  COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_FILE:bbmedia> $<TARGET_FILE:ui_text_probe> ${BB_STAGE}/
+  COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_FILE:bbmedia> $<TARGET_FILE:ui_text_probe> ${BB_STAGE}/qa/BlueberryLab/
   VERBATIM)
 if(BB_BUILD_LAB)
-  add_custom_command(TARGET stage POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_FILE:bb_lab> ${BB_STAGE}/)
+  add_custom_command(TARGET stage POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_FILE:bb_lab> ${BB_STAGE}/runtime/BlueberryLab/)
   add_dependencies(stage bb_lab)
 endif()
 if(BB_WITH_WHISPER)
-  add_custom_command(TARGET stage POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_FILE:bbasr> ${BB_STAGE}/)
+  add_custom_command(TARGET stage POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_FILE:bbasr> ${BB_STAGE}/asr/BlueberryLab/)
   add_dependencies(stage bbasr)
 endif()
 add_dependencies(stage bbmedia ui_text_probe)

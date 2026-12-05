@@ -1,30 +1,29 @@
-Blueberry Lab — Phase 01A feasibility prototype (UNSIGNED, NOT A PRODUCT BUILD)
-==============================================================================
+Blueberry Lab - Phase 01R-C feasibility prototype (UNSIGNED, NOT A PRODUCT BUILD)
+==================================================================================
 
-What this is: the evidence prototype for gates G07 (CUI + Persian), G08 (local media),
-G09 (Persian ASR) of docs/phase00. It is not Blueberry, has no accounts, no network
-features and no installer. Unzip anywhere and run; nothing is written outside
-%TEMP%\BlueberryLab and the folder you choose for test output.
+What this is: the evidence prototype for gates G07 (CUI + Persian) and G08 (local media) of
+docs/phase00. No accounts, no network features, no installer. Unzip anywhere and run; nothing is
+written outside %TEMP%\BlueberryLab and the folders you choose for output.
 
 Windows SmartScreen will warn because the files are unsigned: "More info" -> "Run anyway".
-Verify the download first:  certutil -hashfile <file> SHA256  and compare with SHA256SUMS.txt
+Verify the download first:  certutil -hashfile <zip> SHA256   and compare with the .sha256 file.
 
-Programs
-  bb_lab.exe          the interactive lab: Text / Workspace / Agent / Subtitles pages,
-                      English <-> فارسی switch, light/dark theme. Subtitles page: open an
-                      MP4/MOV, play/scrub, edit cue text, drag cues/words on the timeline,
-                      style controls, safe-area guides, Export MP4/SRT/ASS.
-  bbmedia.exe         media engine CLI + self-test (probe, decode, seek, export, store crash test)
-  bbasr.exe           local Persian speech recognition (whisper.cpp), needs a model (MODELS.md)
-  ui_text_probe.exe   automated CUI Persian text editing checks (writes PNG evidence)
-  ffmpeg.exe/ffprobe.exe  FFmpeg LGPL build used only to generate synthetic test fixtures
+This zip is the USER RUNTIME (core + local media). Optional parts are separate zips that extract
+into this same folder (nothing is duplicated between them):
+  BlueberryLab-asr-*.zip   local Persian speech recognition (bbasr.exe + model download script)
+  BlueberryLab-qa-*.zip    QA tools, synthetic fixtures and the self-test script
+The app starts and works without them; "Transcribe (local)" reports that ASR is not installed.
 
-Quick start
-  1. Double-click run_selftest.cmd           -> results in .\selftest_out\  (about 2-5 minutes)
-  2. Double-click bb_lab.exe                 -> try the pages; see WINDOWS_VALIDATION_GUIDE.md in the PR
-  3. Optional: models\download_models.ps1    -> then "Transcribe (local)" on the Subtitles page
-  4. Optional: run_benchmark.cmd             -> benchmark JSON for your physical machine
+Files
+  bb_lab.exe            the lab: Text / Workspace / Agent / Subtitles, English <-> فارسی, light/dark.
+                        Subtitles: open MP4/MOV/MKV/WebM, play/scrub, edit cues, timeline, styles,
+                        safe-area guides, Export MP4 / SRT / ASS.
+  av*.dll sw*.dll       FFmpeg n8.1.4, minimal LGPL build made for this app (licenses\FFmpeg-*.txt)
+  fonts\                UI fonts (Inter 4.1, Vazirmatn 33.003; OFL)
+  subtitle_fonts\       subtitle font library (Regular+Bold); "Import font" adds yours here
+  run_benchmark.cmd     benchmark JSON for your machine:   run_benchmark.cmd C:\path\your_video.mp4
+  hw_diagnostics.cmd    hardware decode/encode diagnostics: hw_diagnostics.cmd C:\path\your_video.mp4
 
-Licenses are in .\licenses\. FFmpeg is LGPL-2.1-or-later/LGPL-3 (version3 build), dynamically
-linked; the corresponding source is FFmpeg n8.1.4 (see licenses\LICENSE-FFmpeg-LGPL.txt and
-DEPENDENCY_LICENSE_INVENTORY.md in the PR for the exact build and source links).
+Options (environment variables, for testing)
+  BB_HWDEC=auto         hardware video decode for preview/export (default: software)
+  BB_ENCODER=<name>     force an export encoder, e.g. libopenh264 (CPU) or h264_nvenc

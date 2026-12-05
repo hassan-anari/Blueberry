@@ -81,8 +81,22 @@ typedef struct bb_hwcaps {
     char encoders_failed[512];  /* name:reason */
     char selected_encoder[32];  /* first ok in preference order */
 } bb_hwcaps;
-/* Preference: hardware (nvenc, amf, qsv, mf) then CPU (libopenh264). */
+/* Preference: hardware (nvenc, amf, qsv, mf) then CPU (libopenh264). Full probe: opens every
+ * candidate (loads every vendor runtime present) - diagnostics only. */
 void bb_hwcaps_probe(bb_hwcaps *caps);
+/* Encoder selection for export: tries candidates in preference order and stops at the first that
+ * encodes test frames; the result is cached for the process (no per-export re-probe).
+ * Returns the encoder name ("" when none); `why` (optional) gets the failures that preceded it. */
+const char *bb_select_encoder(char *why, size_t whycap);
+
+/* Owner-run hardware diagnostics (Phase 01R-C): DXGI adapters, hw device init per type, real
+ * hardware-decoded vs software frame counts with fallback reason and throughput, encoder probe,
+ * and a short export with hardware decode on/off. `video` may be NULL (device/encoder part only).
+ * Writes UTF-8 JSON into buf. Returns BB_OK. */
+int bb_hw_diagnose(const char *video, const char *fonts_dir, const char *tmp_dir, char *buf, size_t cap);
+/* Library build identification: FFmpeg version + configure line (for evidence). */
+const char *bb_ffmpeg_version(void);
+const char *bb_ffmpeg_configuration(void);
 
 /* ---- decode / seek / frame step (preview path, RGBA out) ---- */
 typedef enum bb_hw_mode { BB_HW_NONE = 0, BB_HW_AUTO = 1 } bb_hw_mode;
@@ -103,6 +117,8 @@ typedef struct bb_decode_opts {
 
 bb_decoder *bb_decoder_open(const char *path, const bb_decode_opts *opts, char *err, size_t errcap);
 const char *bb_decoder_hw(const bb_decoder *d);   /* "none" or hardware device type opened */
+/* why frames are (or may be) software: device creation error, driver refused profile, ... ("" when unknown) */
+const char *bb_decoder_hw_reason(const bb_decoder *d);
 /* frames that really came from the hardware path vs software (a device can open and still fall back per stream) */
 void bb_decoder_frame_paths(const bb_decoder *d, int64_t *hw_frames, int64_t *sw_frames);
 /* Seeks so that the next bb_decoder_next returns the frame displayed at t_us
@@ -131,10 +147,14 @@ typedef struct bb_render_desc {
     int bitrate_kbps;           /* 0 = automatic by resolution */
     bool copy_audio;            /* else re-encode AAC */
     bool skip_verify;
+    int hw_decode;              /* bb_hw_mode: BB_HW_AUTO = try D3D11VA/DXVA2 (frames downloaded to
+                                 * system memory, same graph), software fallback per stream */
 } bb_render_desc;
 
 typedef struct bb_render_result {
     char encoder[32];
+    char hw_decode[32];         /* "none" or the device type that delivered frames */
+    int64_t hw_frames, sw_frames;   /* decoded frames by path */
     int64_t frames, out_bytes;
     double seconds, fps;
     char manifest_json[2048];
@@ -151,7 +171,25 @@ bb_preview *bb_preview_open(const bb_render_desc *d, char *err, size_t errcap);
 /* Frame displayed at t_us, RGBA (owned by the pipeline, valid until the next call). */
 int bb_preview_frame_at(bb_preview *p, int64_t t_us, const uint8_t **rgba, int *w, int *h);
 int64_t bb_preview_duration_us(const bb_preview *p);
+/* Frame identity + instrumentation (Phase 01R-C). `serial` changes only when the pipeline produced
+ * a NEW output image, so a caller can skip re-uploading an unchanged frame. */
+typedef struct bb_preview_stats {
+    uint64_t serial;            /* id of the image last returned by bb_preview_frame_at (0 = none) */
+    int64_t shown_pts_us;       /* pts of that image (INT64_MIN = none) */
+    int64_t next_pts_us;        /* pts of the decoded look-ahead frame (INT64_MIN = unknown / EOF) */
+    int64_t decoded_frames;     /* video frames out of the decoder */
+    int64_t rendered_frames;    /* frames pushed through the filter graph (subtitle render + scale) */
+    int64_t seeks;
+    int64_t hw_frames, sw_frames;
+    char hw[32];
+} bb_preview_stats;
+void bb_preview_get_stats(const bb_preview *p, bb_preview_stats *st);
 void bb_preview_close(bb_preview *p);
+
+/* Live-object counters for lifecycle tests: every open/alloc of these engine objects increments,
+ * every close decrements. All zero when nothing is open. */
+typedef struct bb_live_counts { int previews, decoders, sources, graphs, exports; } bb_live_counts;
+void bb_live_get(bb_live_counts *c);
 
 /* Decodes the frame displayed at t_us from any file to RGBA at its display size. */
 int bb_decode_frame_at(const char *path, int64_t t_us, uint8_t **rgba, int *w, int *h);

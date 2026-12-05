@@ -1,7 +1,8 @@
 # Pinned third-party inputs (Phase 01A). Changing any value here is a dependency change:
 # update docs/phase01/agent-a/DEPENDENCY_LICENSE_INVENTORY.md in the same commit.
 
-# CUI master on 2026-12-03 (after v1.5.0); patched by patches/cui/0001-textarea-rtl-shaping.patch
+# CUI master on 2026-12-03 (after v1.5.0); patched by patches/cui/0001-textarea-rtl-shaping.patch (BB-CUI-001)
+# and patches/cui/0002-image-update-no-redraw-in-frame.patch (BB-CUI-002, Phase 01R-C)
 set(BB_CUI_COMMIT 0b8113f89134d5fc6771d4e97c1be76959261a81)
 # whisper.cpp v1.9.6
 set(BB_WHISPER_COMMIT 96ec4d9823e9d0211944172da35f9f29134af990)

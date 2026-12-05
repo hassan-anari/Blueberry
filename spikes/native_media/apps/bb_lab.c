@@ -11,6 +11,20 @@
  *   bb_lab                       interactive
  *   bb_lab --shots OUT_DIR       headless software-rendered PNGs: page x lang x theme x {100,150,200}%
  *   bb_lab --bench SECONDS OUT   interactive window: startup, idle CPU/RAM, frame times -> JSON
+ *   bb_lab --bench-media SECONDS OUT [VIDEO]
+ *                                interactive window, Subtitles page: memory/CPU/redraws/texture uploads
+ *                                per phase (loaded+paused, playing, minimized, other tab, export) -> JSON
+ *   bb_lab --soak CYCLES OUT VIDEO   import -> play -> export -> close cycles with memory/handle counts
+ *   bb_lab --hwdiag OUT [VIDEO]  hardware decode/encode diagnostics (adapters, devices, real hw frames)
+ * Env: BB_HWDEC=auto  hardware decode for preview/export (default off: software, deterministic)
+ *      BB_PREVIEW_LEGACY=1  Phase 01A behaviour (re-upload the texture every frame) for A/B measurement
+ *
+ * Preview invalidation (Phase 01R-C): the video texture is uploaded only when the identity of the
+ * displayed image changes: (pipeline generation, image serial) from the preview pipeline, where the
+ * generation bumps on every source/style change (both re-open the pipeline) and the serial on every
+ * new image (new frame pts, or same pts re-rendered). Size changes re-create the texture. Paused
+ * video therefore costs no decode, no filter, no upload and no redraw; during playback the next
+ * redraw is scheduled at the next frame's presentation time instead of every display refresh.
  */
 #if !defined(_WIN32) && !defined(_POSIX_C_SOURCE)
 #define _POSIX_C_SOURCE 200809L
@@ -87,6 +101,14 @@ static void exe_dir(char *out, size_t cap, const char *argv0) {
     if (s) *s = 0; else snprintf(out, cap, ".");
 }
 
+static void sleep_ms(int ms) {
+#ifdef _WIN32
+    Sleep((DWORD)ms);
+#else
+    struct timespec t = { ms / 1000, (ms % 1000) * 1000000L }; nanosleep(&t, NULL);
+#endif
+}
+
 typedef void (*job_fn)(void *);
 typedef struct { job_fn fn; void *arg; } job_start;
 #ifdef _WIN32
@@ -126,6 +148,12 @@ typedef struct lab {
     bb_subs *subs; bb_sub_style style; int anim; int font_idx; char fonts[16][64]; int nfonts;
     char ass_path[1200]; bool style_dirty;
     bb_preview *pv; cui_texture tex; int tex_w, tex_h; float time, duration; bool playing; double play_t0; float play_from;
+    uint64_t pv_gen;                  /* bumps whenever the pipeline is re-opened (video source or style revision) */
+    struct { uint64_t gen, serial; int64_t pts; int w, h; } tex_key;   /* identity of the image in the texture */
+    double style_t;                   /* last pipeline rebuild (style changes are coalesced) */
+    bool legacy_upload; int hw_decode;
+    /* instrumentation */
+    struct { int64_t frames, uploads, tex_creates, frame_requests, redraw_requests, wakeups, pv_opens; } st;
     float peaks[600]; bool have_peaks;
     cui_timeline_track tracks[2]; cui_timeline_clip cue_clips[BB_SUB_MAX_CUES], word_clips[BB_SUB_MAX_WORDS];
     int sel_cue; char cue_text[1024]; int cue_text_for;
@@ -134,6 +162,7 @@ typedef struct lab {
     float size, outline, shadow; bool box;
     /* jobs */
     volatile int busy; bb_job job; char status[512];
+    char asr_exe[1100]; bool have_asr;   /* optional ASR component (bbasr.exe + models) */
 } lab;
 
 #define T(L, s) ((L)->fa ? FA[s] : EN[s])
@@ -150,13 +179,29 @@ static void rebuild_style(lab *L) {
     if (L->anim != BB_ANIM_RISE) { L->style.alignment = 2; L->style.margin_v = (int)(L->subs->canvas_h * L->vpos); }
     bb_subs_write_ass(L->subs, &L->style, L->ass_path);
     bb_preview_close(L->pv); L->pv = NULL;
+    L->pv_gen++;
     if (L->src[0]) {
-        bb_render_desc d = { .src = L->src, .ass_path = L->ass_path, .fonts_dir = L->subfonts_dir, .out_w = 540, .out_h = 960 };
+        bb_render_desc d = { .src = L->src, .ass_path = L->ass_path, .fonts_dir = L->subfonts_dir, .out_w = 540, .out_h = 960, .hw_decode = L->hw_decode };
         char e[256]; L->pv = bb_preview_open(&d, e, sizeof e);
+        L->st.pv_opens++;
         if (!L->pv) snprintf(L->status, sizeof L->status, "preview: %s", e);
         else L->duration = (float)(bb_preview_duration_us(L->pv) / 1e6);
     }
     L->style_dirty = false;
+    L->style_t = now_s();
+}
+
+static void release_texture(lab *L) {
+    if (L->tex) cui_image_destroy(L->ui, L->tex);
+    L->tex = 0; L->tex_w = L->tex_h = 0;
+    memset(&L->tex_key, 0, sizeof L->tex_key);
+}
+
+/* the editor closes its video: pipeline, texture and waveform go; subtitles stay */
+static void close_video(lab *L) {
+    bb_preview_close(L->pv); L->pv = NULL; L->pv_gen++;
+    release_texture(L);
+    L->src[0] = 0; L->have_peaks = false; L->playing = false; L->time = 0; L->duration = 0;
 }
 
 static void sync_clips(lab *L) {
@@ -231,6 +276,7 @@ static void demo_subs(lab *L) {
 }
 
 static void load_video(lab *L, const char *path) {
+    close_video(L);   /* video switch: previous pipeline + texture released before the new one opens */
     snprintf(L->src, sizeof L->src, "%s", path);
     bb_job j; memset(&j, 0, sizeof j);
     L->have_peaks = bb_audio_waveform(path, L->peaks, 600, &j) == BB_OK;
@@ -240,7 +286,7 @@ static void load_video(lab *L, const char *path) {
 /* background jobs */
 static void export_job(void *p) {
     lab *L = p; char dst[1300]; snprintf(dst, sizeof dst, "%s/blueberry_export.mp4", L->tmp_dir);
-    bb_render_desc d = { .src = L->src, .dst = dst, .ass_path = L->ass_path, .fonts_dir = L->subfonts_dir, .out_w = 1080, .out_h = 1920 };
+    bb_render_desc d = { .src = L->src, .dst = dst, .ass_path = L->ass_path, .fonts_dir = L->subfonts_dir, .out_w = 1080, .out_h = 1920, .hw_decode = L->hw_decode };
     bb_render_result r; int rc = bb_render_export(&d, &L->job, &r);
     if (rc == BB_OK) snprintf(L->status, sizeof L->status, "Exported %s (%s, %lld frames)", dst, r.encoder, (long long)r.frames);
     else snprintf(L->status, sizeof L->status, "Export %s: %s", bb_err_name(rc), L->job.error);
@@ -248,6 +294,10 @@ static void export_job(void *p) {
 }
 static void transcribe_job(void *p) {
     lab *L = p; char wav[1300], tsv[1300], model[1300], cmd[5000];
+    if (!L->have_asr) {   /* optional component: the default runtime ships without ASR */
+        snprintf(L->status, sizeof L->status, L->fa ? "بستهٔ اختیاری رونویسی محلی نصب نیست (ASR component)" : "Local ASR is an optional component and is not installed (see README)");
+        L->busy = 0; return;
+    }
     snprintf(wav, sizeof wav, "%s/asr_input.wav", L->tmp_dir); snprintf(tsv, sizeof tsv, "%s/asr_words.tsv", L->tmp_dir);
     int rc = bb_audio_extract_wav(L->src, wav, 16000, &L->job);
     const char *cands[] = { "ggml-large-v3-turbo-q5_0.bin", "ggml-small-q8_0.bin", "ggml-small.bin", "ggml-base-q8_0.bin", "ggml-base.bin", NULL };
@@ -368,20 +418,52 @@ static void paint_surface(cui_ctx *ui, cui_rect r, void *user) {
     }
 }
 
+static bool minimized(lab *L) { return L->app && cui_app_window_state(L->app) == CUI_WINDOW_MINIMIZED; }
+
+/* Brings the texture to the image displayed at L->time; uploads only when its identity changed. */
+static void update_video_texture(lab *L) {
+    cui_ctx *ui = L->ui;
+    if (!L->pv) return;
+    const uint8_t *px; int w, h;
+    L->st.frame_requests++;
+    if (bb_preview_frame_at(L->pv, (int64_t)(L->time * 1e6), &px, &w, &h) != BB_OK) return;
+    bb_preview_stats ps; bb_preview_get_stats(L->pv, &ps);
+    bool same = L->tex && L->tex_key.gen == L->pv_gen && L->tex_key.serial == ps.serial && L->tex_key.w == w && L->tex_key.h == h;
+    if (same && !L->legacy_upload) return;
+    if (!L->tex || w != L->tex_w || h != L->tex_h) {
+        if (L->tex) cui_image_destroy(ui, L->tex);
+        L->tex = cui_image_create(ui, w, h, px); L->tex_w = w; L->tex_h = h; L->st.tex_creates++;
+        cui_request_redraw(ui);
+    } else cui_image_update(ui, L->tex, 0, 0, w, h, px, w * 4);   /* (cui_image_update requests the redraw) */
+    L->st.uploads++;
+    L->tex_key.gen = L->pv_gen; L->tex_key.serial = ps.serial; L->tex_key.pts = ps.shown_pts_us; L->tex_key.w = w; L->tex_key.h = h;
+}
+
 static void page_subtitles(lab *L) {
     cui_ctx *ui = L->ui;
-    if (L->style_dirty && !L->busy) rebuild_style(L);
+    if (L->style_dirty && !L->busy) {
+        /* coalesce rapid style edits (slider drags): at most one pipeline re-open per 100 ms */
+        double wait = 0.1 - (now_s() - L->style_t);
+        if (wait <= 0) rebuild_style(L);
+        else { cui_request_wakeup(ui, (float)wait); L->st.wakeups++; }
+    }
     if (L->playing) {
+        /* media clock: wall time since play started, anchored at the media position */
         L->time = L->play_from + (float)(now_s() - L->play_t0);
         if (L->time >= L->duration) { L->time = L->duration; L->playing = false; }
-        cui_request_redraw(ui);
     }
-    if (L->pv) {
-        const uint8_t *px; int w, h;
-        if (bb_preview_frame_at(L->pv, (int64_t)(L->time * 1e6), &px, &w, &h) == BB_OK) {
-            if (!L->tex || w != L->tex_w || h != L->tex_h) { if (L->tex) cui_image_destroy(ui, L->tex); L->tex = cui_image_create(ui, w, h, px); L->tex_w = w; L->tex_h = h; }
-            else cui_image_update(ui, L->tex, 0, 0, w, h, px, w * 4);
+    if (!minimized(L)) update_video_texture(L);   /* minimized: no decode/upload; the clock keeps running */
+    if (L->playing) {
+        /* next redraw when the next frame is due (not every display refresh) */
+        float dt = 0.25f;   /* minimized / unknown: just keep the clock and end-of-media checked */
+        if (L->pv && !minimized(L)) {
+            bb_preview_stats ps; bb_preview_get_stats(L->pv, &ps);
+            if (ps.next_pts_us != INT64_MIN) dt = (float)(ps.next_pts_us / 1e6 - L->time);
+            else dt = L->duration - L->time;
+            if (dt < 0.001f) dt = 0.001f;
+            if (dt > 0.25f) dt = 0.25f;
         }
+        cui_request_wakeup(ui, dt); L->st.wakeups++;
     }
     cui_row(ui, .gap = 16, .width = CUI_FILL, .height = CUI_FILL, .align = CUI_ALIGN_START) {
         cui_column(ui, .gap = 8, .width = CUI_PX(300)) {
@@ -489,6 +571,14 @@ static void lab_init(lab *L, cui_ctx *ui, const char *dir) {
     snprintf(L->tmp_dir, sizeof L->tmp_dir, "/tmp");
 #endif
     snprintf(L->ass_path, sizeof L->ass_path, "%s/preview.ass", L->tmp_dir);
+    L->legacy_upload = getenv("BB_PREVIEW_LEGACY") && atoi(getenv("BB_PREVIEW_LEGACY")) > 0;
+    L->hw_decode = getenv("BB_HWDEC") && !strcmp(getenv("BB_HWDEC"), "auto") ? BB_HW_AUTO : BB_HW_NONE;
+#ifdef _WIN32
+    snprintf(L->asr_exe, sizeof L->asr_exe, "%s/bbasr.exe", dir);
+#else
+    snprintf(L->asr_exe, sizeof L->asr_exe, "%s/bbasr", dir);
+#endif
+    { FILE *f = fopen(L->asr_exe, "rb"); L->have_asr = f != NULL; if (f) fclose(f); }
     if (!bb_design_init(&L->d, ui, L->fonts_dir)) fprintf(stderr, "design: %s\n", L->d.error);
     bb_design_apply(&L->d, ui, BB_LANG_EN, false);
     snprintf(L->single, sizeof L->single, "«سلام دنیا» Reels 2026");
@@ -533,19 +623,262 @@ static int shots(const char *dir, const char *out) {
     return written > 0 ? 0 : 1;
 }
 
+/* ------------------------------------------------------------ measurement (bench-media / soak) */
+
+typedef struct memsnap { double ws_mb, private_mb, peak_ws_mb; long handles, gdi, user; } memsnap;
+static void mem_now(memsnap *m) {
+    memset(m, 0, sizeof *m);
+#ifdef _WIN32
+    PROCESS_MEMORY_COUNTERS_EX p; memset(&p, 0, sizeof p);
+    if (GetProcessMemoryInfo(GetCurrentProcess(), (PROCESS_MEMORY_COUNTERS *)&p, sizeof p)) {
+        m->ws_mb = p.WorkingSetSize / 1048576.0; m->private_mb = p.PrivateUsage / 1048576.0; m->peak_ws_mb = p.PeakWorkingSetSize / 1048576.0;
+    }
+    DWORD h = 0; GetProcessHandleCount(GetCurrentProcess(), &h); m->handles = (long)h;
+    m->gdi = (long)GetGuiResources(GetCurrentProcess(), GR_GDIOBJECTS); m->user = (long)GetGuiResources(GetCurrentProcess(), GR_USEROBJECTS);
+#else
+    m->ws_mb = m->peak_ws_mb = rss_mb(true);
+#endif
+}
+
+/* background sampler: per-phase max working set / private bytes, and GPU 3D engine utilisation of
+ * this process (Windows PDH "GPU Engine" counters; null where the machine exposes none, e.g. CI VMs) */
+typedef struct sampler {
+    volatile int phase, stop;
+    double max_ws[16], max_priv[16], gpu_sum[16], gpu_max[16]; int gpu_n[16];
+    bool gpu_available;
+} sampler;
+#ifdef _WIN32
+#include <pdh.h>
+#include <pdhmsg.h>
+typedef LONG (WINAPI *pdh_open_t)(LPCWSTR, DWORD_PTR, PDH_HQUERY *);
+typedef LONG (WINAPI *pdh_add_t)(PDH_HQUERY, LPCWSTR, DWORD_PTR, PDH_HCOUNTER *);
+typedef LONG (WINAPI *pdh_collect_t)(PDH_HQUERY);
+typedef LONG (WINAPI *pdh_array_t)(PDH_HCOUNTER, DWORD, LPDWORD, LPDWORD, PPDH_FMT_COUNTERVALUE_ITEM_W);
+typedef LONG (WINAPI *pdh_close_t)(PDH_HQUERY);
+static DWORD WINAPI sampler_main(LPVOID u) {
+    sampler *s = u;
+    HMODULE m = LoadLibraryA("pdh.dll");
+    pdh_open_t popen = m ? (pdh_open_t)(void *)GetProcAddress(m, "PdhOpenQueryW") : NULL;
+    pdh_add_t padd = m ? (pdh_add_t)(void *)GetProcAddress(m, "PdhAddEnglishCounterW") : NULL;
+    pdh_collect_t pcol = m ? (pdh_collect_t)(void *)GetProcAddress(m, "PdhCollectQueryData") : NULL;
+    pdh_array_t parr = m ? (pdh_array_t)(void *)GetProcAddress(m, "PdhGetFormattedCounterArrayW") : NULL;
+    pdh_close_t pclose = m ? (pdh_close_t)(void *)GetProcAddress(m, "PdhCloseQuery") : NULL;
+    PDH_HQUERY q = NULL; PDH_HCOUNTER c = NULL;
+    if (popen && padd && pcol && parr && popen(NULL, 0, &q) == ERROR_SUCCESS) {
+        wchar_t path[160]; _snwprintf(path, 160, L"\\GPU Engine(pid_%lu_*engtype_3D)\\Utilization Percentage", (unsigned long)GetCurrentProcessId());
+        if (padd(q, path, 0, &c) != ERROR_SUCCESS) c = NULL; else pcol(q);
+    }
+    int tick = 0;
+    while (!s->stop) {
+        memsnap mm; mem_now(&mm); int ph = s->phase & 15;
+        if (mm.ws_mb > s->max_ws[ph]) s->max_ws[ph] = mm.ws_mb;
+        if (mm.private_mb > s->max_priv[ph]) s->max_priv[ph] = mm.private_mb;
+        if (c && ++tick % 10 == 0 && pcol(q) == ERROR_SUCCESS) {   /* every 500 ms */
+            DWORD size = 0, n = 0;
+            if (parr(c, PDH_FMT_DOUBLE, &size, &n, NULL) == (LONG)PDH_MORE_DATA && size) {
+                PPDH_FMT_COUNTERVALUE_ITEM_W it = malloc(size);
+                if (it && parr(c, PDH_FMT_DOUBLE, &size, &n, it) == ERROR_SUCCESS) {
+                    double sum = 0; for (DWORD k = 0; k < n; k++) if (it[k].FmtValue.CStatus == ERROR_SUCCESS) sum += it[k].FmtValue.doubleValue;
+                    s->gpu_sum[ph] += sum; s->gpu_n[ph]++; if (sum > s->gpu_max[ph]) s->gpu_max[ph] = sum; s->gpu_available = true;
+                }
+                free(it);
+            } else if (n == 0) { s->gpu_n[ph]++; s->gpu_available = true; }   /* counter set exists, no 3D engine instance active */
+        }
+        Sleep(50);
+    }
+    if (q && pclose) pclose(q);
+    return 0;
+}
+static void sampler_start(sampler *s) { HANDLE h = CreateThread(NULL, 0, sampler_main, s, 0, NULL); if (h) CloseHandle(h); }
+#else
+static void *sampler_main(void *u) {
+    sampler *s = u;
+    while (!s->stop) { memsnap mm; mem_now(&mm); int ph = s->phase & 15; if (mm.ws_mb > s->max_ws[ph]) s->max_ws[ph] = mm.ws_mb; sleep_ms(50); }
+    return NULL;
+}
+static void sampler_start(sampler *s) { pthread_t t; if (!pthread_create(&t, NULL, sampler_main, s)) pthread_detach(t); }
+#endif
+
+typedef struct phase_rec {
+    const char *name; double seconds, cpu_s; int64_t frames, steady_frames, steady_uploads, uploads, tex_creates, frame_requests, wakeups, decoded, rendered;
+    memsnap end;
+} phase_rec;
+static int64_t pv_counter(lab *L, int which) {   /* decoded (0) / rendered (1) frames of the live pipeline */
+    if (!L->pv) return 0;
+    bb_preview_stats ps; bb_preview_get_stats(L->pv, &ps);
+    return which ? ps.rendered_frames : ps.decoded_frames;
+}
+
+static void wait_job(lab *L, double timeout_s) {   /* exit/close: never free state under a running job */
+    if (!L->busy) return;
+    L->job.cancel = 1;
+    for (double t0 = now_s(); L->busy && now_s() - t0 < timeout_s;) sleep_ms(10);
+}
+
+static void lab_destroy(lab *L) {
+    wait_job(L, 30);
+    bb_preview_close(L->pv); L->pv = NULL;
+    release_texture(L);
+    free(L->subs); L->subs = NULL;
+}
+
+/* bench-media: a scripted session in the real window; phases switch on time, nothing else wakes the loop */
+static int bench_media(cui_app *app, lab *L, double S, const char *out, const char *video) {
+    static const char *names[] = { "idle_no_video", "loaded_paused", "playing", "playing_minimized", "playing_other_tab", "paused_after_play", "export", "after_export" };
+    enum { NPH = 8 };
+    phase_rec ph[NPH]; memset(ph, 0, sizeof ph);
+    sampler *sm = calloc(1, sizeof *sm); sampler_start(sm);
+    char exported[512] = "";
+    int cur = -1; double t_phase = 0, cpu0 = 0; int64_t f0 = 0, u0 = 0, c0 = 0, r0 = 0, w0 = 0, d0 = 0, n0 = 0;
+    bool started_export = false, steady_on = false; int64_t sf0 = 0, su0 = 0; double ts0 = 0;
+    double steady_s[NPH]; memset(steady_s, 0, sizeof steady_s);
+    double t_start = now_s();
+    while (cui_app_frame(app)) {
+        frame(L);
+        L->st.frames++;
+        double t = now_s();
+        /* steady state: frames/uploads after the 1.5 s that page switches / transitions need to settle */
+        if (cur >= 0 && t - t_phase >= 1.5) { if (!steady_on) { steady_on = true; sf0 = L->st.frames - 1; su0 = L->st.uploads; ts0 = t; } }
+        bool advance = cur < 0 || (cur != 6 && t - t_phase >= S) || (cur == 6 && started_export && !L->busy);
+        if (cur == 6 && t - t_phase > 600) advance = true;   /* export safety timeout */
+        if (advance) {
+            if (cur >= 0) {   /* close the phase */
+                phase_rec *p = &ph[cur];
+                p->name = names[cur]; p->seconds = t - t_phase; p->cpu_s = cpu_s() - cpu0;
+                p->frames = L->st.frames - f0; p->uploads = L->st.uploads - u0; p->tex_creates = L->st.tex_creates - c0;
+                p->frame_requests = L->st.frame_requests - r0; p->wakeups = L->st.wakeups - w0;
+                p->decoded = pv_counter(L, 0) - d0; p->rendered = pv_counter(L, 1) - n0;
+                if (steady_on) { p->steady_frames = L->st.frames - 1 - sf0; p->steady_uploads = L->st.uploads - su0; steady_s[cur] = t - ts0; }
+                steady_on = false;
+                mem_now(&p->end);
+            }
+            cur++;
+            if (cur >= NPH) break;
+            sm->phase = cur;
+            /* enter the phase */
+            switch (cur) {
+            case 0: L->page = 0; break;
+            case 1: if (video && video[0]) load_video(L, video); L->page = 3; break;
+            case 2: L->playing = true; L->play_t0 = now_s(); L->play_from = 0; break;
+            case 3: cui_app_minimize(app); break;
+            case 4: cui_app_restore(app); L->page = 1; break;
+            case 5: L->page = 3; L->playing = false; break;
+            case 6: if (L->src[0]) { L->busy = 2; memset(&L->job, 0, sizeof L->job); run_async(export_job, L); started_export = true; } break;
+            case 7: snprintf(exported, sizeof exported, "%s", L->status); break;
+            }
+            /* counters restart after the switch (the switch frame itself is part of the new phase) */
+            t_phase = now_s(); cpu0 = cpu_s(); f0 = L->st.frames; u0 = L->st.uploads; c0 = L->st.tex_creates; r0 = L->st.frame_requests; w0 = L->st.wakeups;
+            d0 = pv_counter(L, 0); n0 = pv_counter(L, 1);
+            cui_request_redraw(L->ui);
+        }
+        /* the harness's own wake-up: phase end (export polls its completion twice a second) */
+        if (cur == 2 || cur == 3 || cur == 4) {   /* loop the clip while "playing" phases last */
+            if (!L->playing) { L->playing = true; L->play_t0 = now_s(); L->play_from = 0; }
+        }
+        double left = cur == 6 ? 0.5 : S - (now_s() - t_phase);
+        cui_request_wakeup(L->ui, (float)(left > 0.01 ? left : 0.01));
+    }
+    sm->stop = 1;
+    bb_preview_stats ps; bb_preview_get_stats(L->pv, &ps);
+    FILE *o = fopen(out, "wb");
+    if (o) {
+        fprintf(o, "{\"schema\":\"bb.bench_media.v1\",\"video\":\"%s\",\"phase_seconds\":%.1f,\"backend\":\"%s\",\"software_renderer\":%s,\"dpi_scale\":%.2f,"
+                   "\"legacy_upload\":%s,\"hw_decode\":\"%s\",\"preview_hw_frames\":%lld,\"preview_sw_frames\":%lld,\"ffmpeg\":\"%s\",\"export_status\":\"",
+                video ? "(given)" : "", S, cui_app_backend(app), cui_app_is_software(app) ? "true" : "false", cui_dpi_scale(L->ui),
+                L->legacy_upload ? "true" : "false", ps.hw, (long long)ps.hw_frames, (long long)ps.sw_frames, bb_ffmpeg_version());
+        for (const char *c = exported; *c; c++) { if (*c == '"' || *c == '\\') fputc('\\', o); fputc(*c == '\n' ? ' ' : *c, o); }
+        fprintf(o, "\",\"gpu_counters_available\":%s,\"total_seconds\":%.1f,\"phases\":[", sm->gpu_available ? "true" : "false", now_s() - t_start);
+        for (int k = 0; k < NPH; k++) {
+            phase_rec *p = &ph[k];
+            fprintf(o, "%s{\"phase\":\"%s\",\"steady_seconds\":%.2f,\"steady_frames_per_s\":%.2f,\"steady_uploads_per_s\":%.2f,\"seconds\":%.2f,\"cpu_percent_of_one_core\":%.2f,\"frames\":%lld,\"frames_per_s\":%.2f,\"texture_uploads\":%lld,"
+                       "\"uploads_per_s\":%.2f,\"texture_creates\":%lld,\"preview_requests\":%lld,\"decoded_frames\":%lld,\"rendered_frames\":%lld,\"wakeups\":%lld,"
+                       "\"ws_end_mb\":%.1f,\"private_end_mb\":%.1f,\"ws_max_mb\":%.1f,\"private_max_mb\":%.1f,\"handles_end\":%ld,\"gdi_end\":%ld,\"user_end\":%ld,",
+                    k ? "," : "", p->name ? p->name : names[k], steady_s[k], steady_s[k] > 0 ? p->steady_frames / steady_s[k] : 0,
+                    steady_s[k] > 0 ? p->steady_uploads / steady_s[k] : 0, p->seconds, p->seconds > 0 ? 100 * p->cpu_s / p->seconds : 0, (long long)p->frames,
+                    p->seconds > 0 ? p->frames / p->seconds : 0, (long long)p->uploads, p->seconds > 0 ? p->uploads / p->seconds : 0, (long long)p->tex_creates,
+                    (long long)p->frame_requests, (long long)p->decoded, (long long)p->rendered, (long long)p->wakeups,
+                    p->end.ws_mb, p->end.private_mb, sm->max_ws[k], sm->max_priv[k], p->end.handles, p->end.gdi, p->end.user);
+            if (sm->gpu_n[k]) fprintf(o, "\"gpu3d_avg_percent\":%.2f,\"gpu3d_max_percent\":%.2f}", sm->gpu_sum[k] / sm->gpu_n[k], sm->gpu_max[k]);
+            else fprintf(o, "\"gpu3d_avg_percent\":null,\"gpu3d_max_percent\":null}");
+        }
+        fprintf(o, "]}\n");
+        fclose(o);
+    }
+    return 0;
+}
+
+/* soak: N x (import -> play 1 s -> 3 seeks -> export -> close), metrics after every close */
+static int soak(cui_app *app, lab *L, int cycles, const char *out, const char *video) {
+    FILE *o = fopen(out, "wb");
+    if (!o) return 1;
+    memsnap m0; mem_now(&m0);
+    fprintf(o, "{\"schema\":\"bb.soak.v1\",\"cycles\":%d,\"ffmpeg\":\"%s\",\"baseline\":{\"ws_mb\":%.1f,\"private_mb\":%.1f,\"handles\":%ld,\"gdi\":%ld,\"user\":%ld},\"per_cycle\":[",
+            cycles, bb_ffmpeg_version(), m0.ws_mb, m0.private_mb, m0.handles, m0.gdi, m0.user);
+    int step = 0, cycle = 0; double t_step = now_s(); int fails = 0;
+    L->page = 3;
+    while (cycle < cycles && cui_app_frame(app)) {
+        frame(L);
+        L->st.frames++;
+        double t = now_s();
+        switch (step) {
+        case 0: load_video(L, video); step = 1; t_step = t; break;                                         /* import */
+        case 1: if (t - t_step > 0.3) { L->playing = true; L->play_t0 = t; L->play_from = 0; step = 2; t_step = t; } break;
+        case 2: if (t - t_step > 1.0) { L->playing = false; step = 3; t_step = t; } break;                 /* played 1 s */
+        case 3: L->time = L->duration * 0.7f; step = 4; break;                                             /* seeks */
+        case 4: L->time = L->duration * 0.2f; step = 5; break;
+        case 5: L->time = L->duration * 0.5f; step = 6; break;
+        case 6: L->busy = 2; memset(&L->job, 0, sizeof L->job); run_async(export_job, L); step = 7; break;  /* export (UI path) */
+        case 7: if (!L->busy) { if (strncmp(L->status, "Exported", 8)) fails++; step = 8; } break;
+        case 8: {                                                                                         /* close */
+            close_video(L);
+            memsnap m; mem_now(&m); bb_live_counts lc; bb_live_get(&lc);
+            fprintf(o, "%s{\"cycle\":%d,\"ws_mb\":%.1f,\"private_mb\":%.1f,\"peak_ws_mb\":%.1f,\"handles\":%ld,\"gdi\":%ld,\"user\":%ld,"
+                       "\"live\":{\"previews\":%d,\"decoders\":%d,\"sources\":%d,\"graphs\":%d,\"exports\":%d},\"texture_alive\":%s,\"export\":\"%s\"}",
+                    cycle ? "," : "", cycle + 1, m.ws_mb, m.private_mb, m.peak_ws_mb, m.handles, m.gdi, m.user,
+                    lc.previews, lc.decoders, lc.sources, lc.graphs, lc.exports, L->tex ? "true" : "false", strncmp(L->status, "Exported", 8) ? "FAILED" : "ok");
+            fflush(o);
+            cycle++; step = 0; break; }
+        }
+        cui_request_wakeup(L->ui, 0.02f);
+    }
+    memsnap m1; mem_now(&m1);
+    fprintf(o, "],\"export_failures\":%d,\"end\":{\"ws_mb\":%.1f,\"private_mb\":%.1f,\"handles\":%ld}}\n", fails, m1.ws_mb, m1.private_mb, m1.handles);
+    fclose(o);
+    return fails ? 1 : 0;
+}
+
 int main(int argc, char **argv) {
     double t_start = now_s();
     char dir[1024]; exe_dir(dir, sizeof dir, argv[0]);
     if (argc > 2 && !strcmp(argv[1], "--shots")) return shots(dir, argv[2]);
+    if (argc > 2 && !strcmp(argv[1], "--hwdiag")) {
+        char fonts[1100], tmp[1100];
+        snprintf(fonts, sizeof fonts, "%s/subtitle_fonts", dir);
+#ifdef _WIN32
+        char t[MAX_PATH]; GetTempPathA(MAX_PATH, t); snprintf(tmp, sizeof tmp, "%sBlueberryLab", t); CreateDirectoryA(tmp, NULL);
+#else
+        snprintf(tmp, sizeof tmp, "/tmp");
+#endif
+        size_t cap = 65536; char *buf = malloc(cap);
+        bb_hw_diagnose(argc > 3 ? argv[3] : NULL, fonts, tmp, buf, cap);
+        FILE *o = fopen(argv[2], "wb"); if (o) { fputs(buf, o); fclose(o); }
+        fputs(buf, stdout); free(buf);
+        return 0;
+    }
     double bench = argc > 3 && !strcmp(argv[1], "--bench") ? atof(argv[2]) : 0;
+    double bench_media_s = argc > 3 && !strcmp(argv[1], "--bench-media") ? atof(argv[2]) : 0;
+    int soak_cycles = argc > 4 && !strcmp(argv[1], "--soak") ? atoi(argv[2]) : 0;
     cui_app *app = cui_app_create(&(cui_app_desc){ .title = "Blueberry Lab — Phase 01A", .width = 1280, .height = 820, .min_width = 900, .min_height = 600 });
     if (!app) return 1;
     lab *L = malloc(sizeof *L); lab_init(L, cui_app_ui(app), dir); L->app = app;
+    int rc = 0;
+    if (bench_media_s > 0) { rc = bench_media(app, L, bench_media_s, argv[3], argc > 4 ? argv[4] : NULL); goto done; }
+    if (soak_cycles > 0) { rc = soak(app, L, soak_cycles, argv[3], argv[4]); goto done; }
     double first_frame = -1, idle_cpu0 = 0, idle_t0 = 0; int frames = 0;
-    double frame_ms[400]; int nf = 0;
+    int nf = 0;
     while (cui_app_frame(app)) {
         frame(L);
-        frames++;
+        frames++; L->st.frames++;
         if (first_frame < 0 && frames == 2) {
             first_frame = now_s() - t_start;
             if (bench > 0) { idle_cpu0 = cpu_s(); idle_t0 = now_s(); }
@@ -556,28 +889,28 @@ int main(int argc, char **argv) {
             /* responsiveness: 300 frames of synthetic pointer motion over the workspace page */
             if (nf == 0) { L->page = 1; }
             if (nf < 300) {
-                double t0 = now_s();
                 cui_input_mouse_move(cui_app_ui(app), 200.0f + (nf % 100) * 6, 300.0f + (nf % 40) * 5);
                 cui_request_redraw(cui_app_ui(app));
-                frame_ms[nf % 400] = 0;
-                (void)t0;
                 nf++;
                 continue;
             }
             double idle_cpu = cpu_s() - idle_cpu0;
+            memsnap m; mem_now(&m);
             FILE *o = fopen(argv[3], "wb");
             if (o) {
                 fprintf(o, "{\"startup_to_first_frame_s\":%.3f,\"process_age_at_first_frame_s\":%.3f,\"idle_seconds\":%.1f,\"idle_cpu_seconds\":%.3f,"
-                           "\"idle_cpu_percent_of_one_core\":%.2f,\"working_set_mb\":%.1f,\"peak_working_set_mb\":%.1f,\"frames\":%d,\"backend\":\"%s\",\"software\":%s,"
+                           "\"idle_cpu_percent_of_one_core\":%.2f,\"working_set_mb\":%.1f,\"peak_working_set_mb\":%.1f,\"private_mb\":%.1f,\"handles\":%ld,\"frames\":%d,\"backend\":\"%s\",\"software\":%s,"
                            "\"interactive_frames\":%d,\"interactive_seconds\":%.3f,\"dpi_scale\":%.2f}\n",
-                        first_frame, process_age_s(), bench, idle_cpu, 100.0 * idle_cpu / bench, rss_mb(false), rss_mb(true), frames,
+                        first_frame, process_age_s(), bench, idle_cpu, 100.0 * idle_cpu / bench, rss_mb(false), rss_mb(true), m.private_mb, m.handles, frames,
                         cui_app_backend(app), cui_app_is_software(app) ? "true" : "false", nf, now_s() - idle_t0 - bench, cui_dpi_scale(cui_app_ui(app)));
                 fclose(o);
             }
             cui_app_quit(app);
         }
     }
-    bb_preview_close(L->pv);
+done:
+    lab_destroy(L);
+    free(L);
     cui_app_destroy(app);
-    return 0;
+    return rc;
 }

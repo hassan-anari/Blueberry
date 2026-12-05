@@ -1,0 +1,21 @@
+[package]
+name = "bb_engine_tinyasr"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-or-later"
+description = "Blueberry Phase 01R-A ASR plugin: tinyasr (Zipformer2 transducer) behind bb_asr_plugin.h"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+# dkaraush/tinyasr pinned at 70dc7786290e6481693242ab9f296b6e446576e1, fetched by scripts/fetch_deps.py (sparse, no model blobs)
+tinyasr = { path = "../../_deps/tinyasr" }
+flate2 = { version = "=1.1.5", default-features = false, features = ["rust_backend"] }
+bb_plugin_util = { path = "../plugin_util" }
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+panic = "abort"

@@ -29,3 +29,5 @@ Stable UUIDs; every operation carries `workspace_id`, `brand_id`, `entity`, `ent
 - Deletion: `tombstone(entity, id, rev)` + `content.delete` operation in the same transaction.
 
 All cases are T18 (9 scenarios) and T22, deterministic fixture server; class **synthetic/fixture**, Linux and Windows CI.
+
+Final evidence: T18 and T22 PASS on Windows CI run 47669960365 (source 4901a42), build and integration jobs; E10 offline reopen PASS (MODULE_INTEGRATION_REPORT).

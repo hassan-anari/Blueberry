@@ -1,0 +1,5 @@
+
+  shenava-rizeh-v1.5.tzf   0.0%2026-12-06T16:05:41.437Z WARN  [pkg] download attempt 1: no HTTP response from http://127.0.0.1:18766/pkgs/blob-shenava-rizeh-v1.5.tzf
+2026-12-06T16:05:41.441Z WARN  [pkg] install of asr.fa.shenava-rizeh-v1.5@1.5.0 rolled back: no HTTP response from http://127.0.0.1:18766/pkgs/blob-shenava-rizeh-v1.5.tzf
+
+E_NETWORK: no HTTP response from http://127.0.0.1:18766/pkgs/blob-shenava-rizeh-v1.5.tzf

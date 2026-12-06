@@ -1,0 +1,11 @@
+---- E10 new process: reopen the saved project and installed packages, offline
+  [ok] core restarted in 6.8 ms
+  [ok] phase 2 opened the phase 1 project of this run (marker "complete fail=0 content=662c39dd-6b72-4c36-bba6-b7d14f35e3fe")
+  [ok] content item with transcription, scene link and template pin restored
+  [ok] completed export reference (caption@1) restored
+  [ok] external media still resolves: [{"id":"ebd40ac0-89ad-4e65-b051-312034b724d9","mode":"external","path":"e2ein\\clip.mp4","status":"ok"}]
+  [ok] caption document rev 1 pinned template.fa.bold-pop@1.1.0
+  [ok] edited Director scene reopens from the project (ok)
+==== PASS E10 new process: reopen the saved project and installed packages, offline (35 ms) 
+
+SUMMARY pass=1 fail=0 not_run=0

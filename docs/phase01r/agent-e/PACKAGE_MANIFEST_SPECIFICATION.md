@@ -83,3 +83,5 @@ Gap recorded: the Phase 01R-E fixtures use an earlier draft schema name `blueber
 
 ## 7. Hostile fixtures (all rejected, never active — T05, 21 cases)
 bad signature, untrusted key, content key signing native code, tampered manifest after signing, tampered payload, identity mismatch, wrong OS, newer core API, missing dependency, dependency cycle, newer-version requirement, executable in data, entry in data package, extra undeclared file, zip traversal `../`, absolute path, drive path `C:`, UNC, symlink entry, reserved names (`CON`, `NUL.txt`), case-folding duplicates, NTFS alternate data stream (`a.txt:evil`), decompression bomb (ratio > 200 above 1 MiB, totals 4 GiB / file 2 GiB / 20,000 files), PE magic disguised as `.png`.
+
+Final evidence: T03–T10, T19 and the extracted Integration Lab test PASS on Windows CI run 47669960365 (source 4901a42); see PACKAGE_LIFECYCLE_REPORT.md.

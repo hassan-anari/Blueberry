@@ -1,0 +1,31 @@
+{"check":"text.rect","result":"PASS","class":"synthetic-ui","detail":"RTL text area at 16,185 1197x130"}
+{"check":"text.type_persian_zwnj","result":"PASS","class":"synthetic-ui","detail":"typed text with ZWNJ preserved (165 -> 181 bytes)"}
+{"check":"text.ime_caret_rect","result":"PASS","class":"synthetic-ui","detail":"CUI reported the caret rectangle for IME candidate placement 10 times (last 705,214 h=21)"}
+{"check":"text.mixed_latin_digits","result":"PASS","class":"synthetic-ui","detail":"Latin + digits typed inside RTL paragraph"}
+{"check":"text.undo","result":"PASS","class":"synthetic-ui","detail":"Ctrl+Z removed the last insertion"}
+{"check":"text.redo","result":"PASS","class":"synthetic-ui","detail":"Ctrl+Y restored it"}
+{"check":"text.copy","result":"PASS","class":"synthetic-ui","detail":"Ctrl+A, Ctrl+C put 196 bytes on the clipboard"}
+{"check":"text.select_all_replace","result":"PASS","class":"synthetic-ui","detail":"typing over a full selection replaced it: \"متن جایگزین\""}
+{"check":"text.paste","result":"PASS","class":"synthetic-ui","detail":"Ctrl+V pasted the copied text (217 bytes)"}
+{"check":"text.word_selection","result":"PASS","class":"synthetic-ui","detail":"Ctrl+Shift+Left (RTL forward) selected exactly the first word and typing replaced it: \"X جایگزینسلام! این یک م\" (expected \"X جایگزینسلام! این یک م\")"}
+{"check":"text.multiline_persian","result":"PASS","class":"synthetic-ui","detail":"Enter + typing created a second Persian line (212 -> 224 bytes, newline stored)"}
+{"check":"kanban.rects","result":"PASS","class":"synthetic-ui","detail":"card 1021,251 184x43 -> column 3 595,214"}
+{"check":"kanban.drag_cross_column","result":"PASS","class":"synthetic-ui","detail":"drag moved the content item to 'shoot' in SQLite"}
+{"check":"kanban.undo","result":"PASS","class":"synthetic-ui","detail":"undo restored the column"}
+{"check":"kanban.reorder_within_column","result":"PASS","class":"synthetic-ui","detail":"dragged card 0 now at position 7 of 8 in the same column (fractional rank 1796572741910.0; one row written)"}
+{"check":"calendar.drag_reschedule","result":"PASS","class":"synthetic-ui","detail":"event moved by +1.00 days (stored UTC instant changed, zone kept)"}
+{"check":"calendar.views","result":"PASS","class":"synthetic-ui","detail":"month (Jalali custom), month (Gregorian CUI), week (CUI) each drew distinct content (ink 77096 / 79538 / 109779 px)"}
+{"check":"timeline.drag_clip","result":"PASS","class":"synthetic-ui","detail":"clip start 12.500 -> 13.000 s (snap: 0.1 s grid)"}
+{"check":"timeline.snap_to_edge","result":"PASS","class":"synthetic-ui","detail":"clip snapped to the previous clip's end (item 0 end)"}
+{"check":"timeline.playhead","result":"PASS","class":"synthetic-ui","detail":"playhead at 4.000 s"}
+{"check":"timeline.range_select","result":"PASS","class":"synthetic-ui","detail":"range 2.625-4.625 s"}
+{"check":"timeline.zoom","result":"PASS","class":"synthetic-ui","detail":"Ctrl+wheel zoom 80.0 -> 100.0 px/s"}
+{"check":"timeline.undo","result":"PASS","class":"synthetic-ui","detail":"Ctrl+Z restored the clip start 12.000 -> 13.000 s (expected 13.000)"}
+{"check":"shell.dialog_escape","result":"PASS","class":"synthetic-ui","detail":"Esc closed the modal dialog"}
+{"check":"shell.keyboard_focus","result":"PASS","class":"synthetic-ui","detail":"Tab moves focus (7fc8aaab -> 8ea97f18)"}
+{"check":"data.virtual_scroll","result":"PASS","class":"synthetic-ui","detail":"scrolled to row 1171 of 10008; frame (build + software render 1440x900) avg 3.75 ms, max 12.96 ms; WS 19.9 -> 25.3 MB"}
+{"metric":"ui_large_list","rows":10008,"frames":120,"avg_ms":3.751,"max_ms":12.957,"ws_before_mb":19.9,"ws_after_mb":25.3,"thumbs_loaded":32}
+{"check":"data.search_filter","result":"PASS","class":"synthetic-ui","detail":"Persian search narrowed to 1250 rows"}
+{"check":"data.thumbnails_incremental","result":"PASS","class":"synthetic-ui","detail":"32 thumbnails created over several frames (max 4 per frame)"}
+{"check":"dpi.matrix","result":"PASS","class":"synthetic-ui","detail":"100/125/150/200 % text screen ink 57106/88321/117232/187754 px (x2.05 at 150 %, x3.29 at 200 %; ideal 2.25 / 4.0)"}
+{"summary":"ui","pass":29,"fail":0}

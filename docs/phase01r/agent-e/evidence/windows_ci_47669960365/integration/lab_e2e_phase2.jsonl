@@ -1,0 +1,2 @@
+{"test":"E10 new process: reopen the saved project and installed packages, offline","class":"real","result":"PASS","ms":59.1,"detail":"","failures":""}
+{"summary":"e2e","pass":1,"fail":0,"not_run":0}

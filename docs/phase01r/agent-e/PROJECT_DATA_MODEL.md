@@ -54,3 +54,5 @@ Canonical timestamps are UTC milliseconds. `calendar_entry.tz` keeps the IANA zo
 
 ## 7. Schema migration
 v1 → v2 adds `content_item.pillar` and `content_pin` (backfilled from caption heads), re-creates brand triggers, inside `BEGIN IMMEDIATE`; a consistent backup (`sqlite3_backup`) is written first. T13 migrates a real v1 database fixture created by the v1 schema code; T15 kills the process during migration and verifies the database still opens at v1 with the backup present, then migrates.
+
+Final evidence: T13, T14, T21, T22 and E04/E06/E10 (transcription, caption, scene link, export persisted and reopened) PASS on Windows CI run 47669960365 (source 4901a42).

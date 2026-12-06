@@ -1,0 +1,7 @@
+openssl verifies bbf_pack signature: catalog.json
+openssl verifies bbf_pack signature: module.echo-1.0.0.manifest.json
+openssl verifies bbf_pack signature: placeholder.ai-provider-0.0.1.manifest.json
+openssl verifies bbf_pack signature: placeholder.asr-en-0.0.1.manifest.json
+tampered catalogue with original signature: openssl rejected
+bbf_pack verifies OpenSSL signature: OK
+{"openssl":"OpenSSL 4.1.0 23 Oct 2026 (Library: OpenSSL 4.1.0 23 Oct 2026)","bbf_signed_checked":4,"openssl_verified":4,"tamper":"rejected","reverse":"OK"}

@@ -74,7 +74,7 @@ E04's crash (run 47659556266) was D used as a busy probe: the queued ASR job was
 
 The adapter talks to `director_3d.dll` through PR #6's own table `bb3d_api` (symbol `bb3d_get_api`).
 
-| Case | Windows CI (run 47657127549) | Linux arm64 |
+| Case | Windows CI (run 47657127549; re-verified in final run 47669960365) | Linux arm64 |
 |---|---|---|
 | A frozen adapter + frozen engine 1bb1044: open, render, edit, changed render, save, close, unload (both DLLs unmapped), reload, reopen saved scene, identical render | PASS | PASS |
 | B frozen adapter + newer engine bbb9a9d dropped in | refused cleanly: "engine table has another version (adapter expects bb3d_api v1)" — no crash | same |

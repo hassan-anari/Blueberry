@@ -38,3 +38,5 @@ The application directory is read-only at runtime (fonts, licences, `trust/` in 
 
 ## 5. Limits
 Controlled process termination (`BBF_CRASH_AT` → `TerminateProcess`/`_exit`) is tested; physical power loss and disk-full are **not**. SQLite `synchronous=FULL` + `FlushFileBuffers` are the documented basis but unverified on hardware.
+
+Final evidence: T13–T17, T22 PASS and E10 offline reopen PASS on Windows CI run 47669960365 (source 4901a42).

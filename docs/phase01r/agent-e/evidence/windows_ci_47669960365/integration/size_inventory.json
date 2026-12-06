@@ -1,0 +1,813 @@
+{
+ "total_bytes": 83462462,
+ "files": 153,
+ "by_component": {
+  "build/stage/BlueberryFoundation": 14384817,
+  "build/stage/devtools": 402432,
+  "build/stage/module-binaries": 1930752,
+  "ffmpeg-min/bin/avcodec-62.dll": 10433536,
+  "ffmpeg-min/bin/avcodec.lib": 131356,
+  "ffmpeg-min/bin/avfilter-11.dll": 3560960,
+  "ffmpeg-min/bin/avfilter.lib": 57188,
+  "ffmpeg-min/bin/avformat-62.dll": 906240,
+  "ffmpeg-min/bin/avformat.lib": 123614,
+  "ffmpeg-min/bin/avutil-60.dll": 2557952,
+  "ffmpeg-min/bin/avutil.lib": 498950,
+  "ffmpeg-min/bin/swresample-6.dll": 176640,
+  "ffmpeg-min/bin/swresample.lib": 19876,
+  "ffmpeg-min/bin/swscale-9.dll": 2032128,
+  "ffmpeg-min/bin/swscale.lib": 33288,
+  "fx/repo/pkgs": 46212733
+ },
+ "duplicate_bytes": 22349,
+ "duplicates": [
+  {
+   "sha256": "315fadf484dc8be92e3f5e042c61dc26f19069e3f019fea2640c2e797d448248",
+   "bytes": 11008,
+   "copies": 3,
+   "paths": [
+    "fx/repo/pkgs/module.echo-1.0.0.zip",
+    "fx/repo/pkgs/test.content-native-1.0.0.zip",
+    "fx/repo/pkgs/test.wrong-os-1.0.0.zip"
+   ]
+  },
+  {
+   "sha256": "cdbb5c496860862db76b8c928090e2392860ddeefb40af99506781aabba02ef2",
+   "bytes": 111,
+   "copies": 4,
+   "paths": [
+    "fx/repo/pkgs/test.bad-payload-1.0.0.zip",
+    "fx/repo/pkgs/test.bad-sig-1.0.0.zip",
+    "fx/repo/pkgs/test.core-api-1.0.0.zip",
+    "fx/repo/pkgs/test.untrusted-1.0.0.zip"
+   ]
+  }
+ ],
+ "inventory": [
+  {
+   "path": "build/stage/BlueberryFoundation/bbf.exe",
+   "bytes": 3232768,
+   "sha256": "1df3c43daf6c20a9bb4f9b0eab7d75d0ebacd675db4820d2318e178931cac26e"
+  },
+  {
+   "path": "build/stage/BlueberryFoundation/BlueberryLab.exe",
+   "bytes": 8982016,
+   "sha256": "1b2ece0727f169b8a168078e8cceedcf17bb79755a3d4511f23260a1c058309f"
+  },
+  {
+   "path": "build/stage/BlueberryFoundation/fonts/Inter-Bold.ttf",
+   "bytes": 420428,
+   "sha256": "288316099b1e0a47a4716d159098005eef7c0066921f34e3200393dbdb01947f"
+  },
+  {
+   "path": "build/stage/BlueberryFoundation/fonts/Inter-Medium.ttf",
+   "bytes": 417300,
+   "sha256": "97ad806f526e41546d46365bb3a393145f75b7b1568913db74549ad8b8dba872"
+  },
+  {
+   "path": "build/stage/BlueberryFoundation/fonts/Inter-Regular.ttf",
+   "bytes": 411640,
+   "sha256": "40d692fce188e4471e2b3cba937be967878f631ad3ebbbdcd587687c7ebe0c82"
+  },
+  {
+   "path": "build/stage/BlueberryFoundation/fonts/Inter-SemiBold.ttf",
+   "bytes": 419744,
+   "sha256": "78a843fade9d4612a5567302fb595b56976eb5fcebf4fea5a5912d638bafcde3"
+  },
+  {
+   "path": "build/stage/BlueberryFoundation/fonts/Vazirmatn-Bold.ttf",
+   "bytes": 123036,
+   "sha256": "f635fdbea28f265de395ba83b4b1570dcf2f58d13c65469e61903b1c2d2ae723"
+  },
+  {
+   "path": "build/stage/BlueberryFoundation/fonts/Vazirmatn-Medium.ttf",
+   "bytes": 122656,
+   "sha256": "b986623e4ddef10755e04be39f8ea7bcb1dc08bfe8dd0aa6af395736f256ad4a"
+  },
+  {
+   "path": "build/stage/BlueberryFoundation/fonts/Vazirmatn-Regular.ttf",
+   "bytes": 122752,
+   "sha256": "b69fd4c680b8f3f225feabcc655a2c585d97627b8f5f5c0f9985e894069f3a56"
+  },
+  {
+   "path": "build/stage/BlueberryFoundation/fonts/Vazirmatn-SemiBold.ttf",
+   "bytes": 122920,
+   "sha256": "3f239d8364c14ee32c46b6839fa197c28958358b82a9673d2c6acc8506d78bc5"
+  },
+  {
+   "path": "build/stage/BlueberryFoundation/licenses/LICENSE-Inter-OFL-1.1.txt",
+   "bytes": 4380,
+   "sha256": "262481e844521b326f5ecd053e59b98c8b2da78c8ee1bdbb6e8174305e54935a"
+  },
+  {
+   "path": "build/stage/BlueberryFoundation/licenses/LICENSE-Vazirmatn-OFL-1.1.txt",
+   "bytes": 4391,
+   "sha256": "17e355067c8284f47743a1ee3b1ef7ff684ff0601eda357f9353b10b3016ab31"
+  },
+  {
+   "path": "build/stage/BlueberryFoundation/licenses/NOTICE.txt",
+   "bytes": 431,
+   "sha256": "98e0577a43cb61429891344442ea986af019965fd3b67a9e49eb9d5b784d1ca4"
+  },
+  {
+   "path": "build/stage/BlueberryFoundation/trust/dev-trust.json",
+   "bytes": 355,
+   "sha256": "5cf560650e871a3519d86bbda8ecae4539fd09477d5e4afe95e0cfd43d26ce3a"
+  },
+  {
+   "path": "build/stage/devtools/bbf_director_check.exe",
+   "bytes": 139776,
+   "sha256": "615f05b879c4d21d58263f165bdeeae8222b962dbb8f309de97e4d8cde4debb5"
+  },
+  {
+   "path": "build/stage/devtools/bbf_pack.exe",
+   "bytes": 262656,
+   "sha256": "fcad71d86a61676d92b6e8c6d21c3ce379e4ccce4b52a418857c11545abab36d"
+  },
+  {
+   "path": "build/stage/module-binaries/bbf_asr.dll",
+   "bytes": 107520,
+   "sha256": "2a621e5a5133df2e89a66fccde99401dfee48ce6526a5243dca2ffad898e8da5"
+  },
+  {
+   "path": "build/stage/module-binaries/bbf_director.dll",
+   "bytes": 29184,
+   "sha256": "84a01ca4f4eaef54f80d9c5674c031d738fc3fe269986e23f69c02f282c84718"
+  },
+  {
+   "path": "build/stage/module-binaries/bbf_echo.dll",
+   "bytes": 27136,
+   "sha256": "b407de63006f0e6880052c4713a61a9be0446c6d14442dad6bbc038a4a359dc2"
+  },
+  {
+   "path": "build/stage/module-binaries/bbf_media.dll",
+   "bytes": 80384,
+   "sha256": "031b5792625195a9520b932cdb5252748f46785ecff59028321899334f533c64"
+  },
+  {
+   "path": "build/stage/module-binaries/bb_engine_tinyasr.dll",
+   "bytes": 1289728,
+   "sha256": "ebf0055187ad0f72eb0729ae5eed1c099abdc6192b0a16539aa1b540d277f15d"
+  },
+  {
+   "path": "build/stage/module-binaries/director_3d.dll",
+   "bytes": 396800,
+   "sha256": "152825688635d874fc4ab32e38782b67dc187c176bd07786e9f08bc7a4affafe"
+  },
+  {
+   "path": "ffmpeg-min/bin/avcodec-62.dll",
+   "bytes": 10433536,
+   "sha256": "69404aebaa0ba841ee27207157bf9a3461861598eead21a29978a9b0a3a24b08"
+  },
+  {
+   "path": "ffmpeg-min/bin/avcodec.lib",
+   "bytes": 131356,
+   "sha256": "5b4b5b093e51665d6d99d301605e5f711c47dbaf98f9221f77bc7e948dbc4122"
+  },
+  {
+   "path": "ffmpeg-min/bin/avfilter-11.dll",
+   "bytes": 3560960,
+   "sha256": "f65631cfd1dc01fe6f4edc945a9a86c3bd54436ffb2f9ace25124f2af2f574a1"
+  },
+  {
+   "path": "ffmpeg-min/bin/avfilter.lib",
+   "bytes": 57188,
+   "sha256": "884f974c9e3ab67b5ffae3c595ee6c1ab312f6b45278b018921cea05874059fe"
+  },
+  {
+   "path": "ffmpeg-min/bin/avformat-62.dll",
+   "bytes": 906240,
+   "sha256": "b4932d9abaaba303a04aeeb952f1219b2ec8fc311b47f747737c0068a2954d01"
+  },
+  {
+   "path": "ffmpeg-min/bin/avformat.lib",
+   "bytes": 123614,
+   "sha256": "21d95fe7707617587d13db8ab23704ce933e0370528e9ceff182f82ae84ceb00"
+  },
+  {
+   "path": "ffmpeg-min/bin/avutil-60.dll",
+   "bytes": 2557952,
+   "sha256": "7bf9488d6c0b6bf9bc0367b2ff365d00fba22171c2e8f5319961e8a3a51ba98a"
+  },
+  {
+   "path": "ffmpeg-min/bin/avutil.lib",
+   "bytes": 498950,
+   "sha256": "6ba4abdd90969540d3714f3f432ab5e827ba0c0f119b6ebbda8e91b0235bcd1e"
+  },
+  {
+   "path": "ffmpeg-min/bin/swresample-6.dll",
+   "bytes": 176640,
+   "sha256": "7c7af570fba4bb7b7e464f6224afbdb2bc64b6c84ef1deb6f3b8a58174d33ca5"
+  },
+  {
+   "path": "ffmpeg-min/bin/swresample.lib",
+   "bytes": 19876,
+   "sha256": "50a4f7b4163d3eea1518032837f65183bc86329ab63d34872b3cb36ec03d077c"
+  },
+  {
+   "path": "ffmpeg-min/bin/swscale-9.dll",
+   "bytes": 2032128,
+   "sha256": "3f12f63476700920cb4417c20be2cc6619b90da3edae16afd692415774f1e3af"
+  },
+  {
+   "path": "ffmpeg-min/bin/swscale.lib",
+   "bytes": 33288,
+   "sha256": "5e41d5749ad7c417b1298e279976ff8473708fc85aed5e3f69542c55efb6b6de"
+  },
+  {
+   "path": "fx/repo/pkgs/asr.fa.shenava-rizeh-v1.5-1.5.0.manifest.json",
+   "bytes": 2214,
+   "sha256": "b3130c5275a17ab91be656d20cfef1f9e50eaf64d088a4f52d5593346d09fbf9"
+  },
+  {
+   "path": "fx/repo/pkgs/asr.fa.shenava-rizeh-v1.5-1.5.0.manifest.json.sig",
+   "bytes": 179,
+   "sha256": "1de7734fc276b809627ef23ec72e853d4a7201286d06b7f695d20e256bb69bf5"
+  },
+  {
+   "path": "fx/repo/pkgs/asset.director.demo-props-1.0.0.manifest.json",
+   "bytes": 1307,
+   "sha256": "ae176071591a5bfb58a0f653e4b7f77eefa2aeda3a9c9be8e43b088aa2fc5bae"
+  },
+  {
+   "path": "fx/repo/pkgs/asset.director.demo-props-1.0.0.manifest.json.sig",
+   "bytes": 182,
+   "sha256": "fe4502358883efd07a6d7f596bf7cbdc8c756c77d910ced2e3de6c5698984934"
+  },
+  {
+   "path": "fx/repo/pkgs/asset.director.demo-props-1.0.0.zip",
+   "bytes": 7680,
+   "sha256": "1bd4c64ee6270dd01c1596d742496f9bdfae922e46b0ac94f227236d98559caa"
+  },
+  {
+   "path": "fx/repo/pkgs/blob-shenava-rizeh-v1.5.tzf",
+   "bytes": 34619127,
+   "sha256": "e04254685527e8d8a708d0cfd2e0dc18d1a589a002e9beb898057c6904dfd78a"
+  },
+  {
+   "path": "fx/repo/pkgs/blob-silero_vad.onnx",
+   "bytes": 2204103,
+   "sha256": "f6f4407b41e05e277e7f5cfd9b9ae957b1dfe763c6076a934734c0b448e09b31"
+  },
+  {
+   "path": "fx/repo/pkgs/engine.tinyasr-0.1.0-70dc778.manifest.json",
+   "bytes": 1349,
+   "sha256": "c5487fbf0d10e0dd0f547fea55cccbc1d7477945a0316d69bcb7fb33866cc594"
+  },
+  {
+   "path": "fx/repo/pkgs/engine.tinyasr-0.1.0-70dc778.manifest.json.sig",
+   "bytes": 179,
+   "sha256": "d32d242da49e8b3392f9c606f621e995602c1aac22b7f51ce98925e00609a2b0"
+  },
+  {
+   "path": "fx/repo/pkgs/engine.tinyasr-0.1.0-70dc778.zip",
+   "bytes": 644623,
+   "sha256": "13c6c8d5566743676990dcc37fde8d4efe2d2b96e8b5287301430161dfead376"
+  },
+  {
+   "path": "fx/repo/pkgs/font.vazirmatn-33.3.0.manifest.json",
+   "bytes": 1417,
+   "sha256": "0522cc189d0a770514760a422b348b1a184f54593bb5395b02824236f26b158e"
+  },
+  {
+   "path": "fx/repo/pkgs/font.vazirmatn-33.3.0.manifest.json.sig",
+   "bytes": 182,
+   "sha256": "e6619832826e80953860a802b3c831046116c2f31515935b07ba709c5c208749"
+  },
+  {
+   "path": "fx/repo/pkgs/font.vazirmatn-33.3.0.zip",
+   "bytes": 136825,
+   "sha256": "f0a613a76e0f0e5a6ac74b0bf7c1e5e6b0a13fa34c88508cfc92c0603ea3b39d"
+  },
+  {
+   "path": "fx/repo/pkgs/module.asr-0.1.0.manifest.json",
+   "bytes": 1377,
+   "sha256": "a794a9176721aa8d4eb2797dd848cf3667c4770552e2a5a154b58d4b6a52cea3"
+  },
+  {
+   "path": "fx/repo/pkgs/module.asr-0.1.0.manifest.json.sig",
+   "bytes": 179,
+   "sha256": "fe247d2e23a80e43bccdc20a799c14632b093cf996ba4884a91d4be413ec07a8"
+  },
+  {
+   "path": "fx/repo/pkgs/module.asr-0.1.0.zip",
+   "bytes": 52669,
+   "sha256": "66e4ef8109eae9237732feada5b7d9fb2e92d5e20975dca5939cb93ff0dad9f5"
+  },
+  {
+   "path": "fx/repo/pkgs/module.director3d-0.1.0.manifest.json",
+   "bytes": 1478,
+   "sha256": "dd23ec709a357f3ad81543f2672fd937cefd0ab67d175ca32ca1532c8759ce6a"
+  },
+  {
+   "path": "fx/repo/pkgs/module.director3d-0.1.0.manifest.json.sig",
+   "bytes": 179,
+   "sha256": "3b2e4aaa2027c5f29246413c1f9f555ed7d922cbb8d9a698c9c5567e9b4abf30"
+  },
+  {
+   "path": "fx/repo/pkgs/module.director3d-0.1.0.zip",
+   "bytes": 203491,
+   "sha256": "69e6b942d6bd5c72b31739d9455327f8e57560fd67f9d2a1a6753cee16b8b14b"
+  },
+  {
+   "path": "fx/repo/pkgs/module.echo-1.0.0.manifest.json",
+   "bytes": 1250,
+   "sha256": "e1eb65a412df4e7937b885bf74d086f6914b3d5d8da0447a0b914eddc24f4af0"
+  },
+  {
+   "path": "fx/repo/pkgs/module.echo-1.0.0.manifest.json.sig",
+   "bytes": 179,
+   "sha256": "713a4edd113dbdf91fabc6c7b7917c95c88eaeb49fe4dfc34d90185af2a5928c"
+  },
+  {
+   "path": "fx/repo/pkgs/module.echo-1.0.0.zip",
+   "bytes": 11008,
+   "sha256": "315fadf484dc8be92e3f5e042c61dc26f19069e3f019fea2640c2e797d448248"
+  },
+  {
+   "path": "fx/repo/pkgs/module.media-0.1.0.manifest.json",
+   "bytes": 1393,
+   "sha256": "e5450fcfdb7f8463020eacd763332803328bc3dfe4cc74a121291d790aeb9f57"
+  },
+  {
+   "path": "fx/repo/pkgs/module.media-0.1.0.manifest.json.sig",
+   "bytes": 179,
+   "sha256": "4c482008ad4f76bb1931b036058607dccd9e97b42527cc2778d85dd0dac40fe9"
+  },
+  {
+   "path": "fx/repo/pkgs/module.media-0.1.0.zip",
+   "bytes": 36616,
+   "sha256": "98696e60a8b66b96152294e469081c6bb5d2455603681934ad42dfcbaa05fa2e"
+  },
+  {
+   "path": "fx/repo/pkgs/placeholder.ai-provider-0.0.1.manifest.json",
+   "bytes": 964,
+   "sha256": "76b7f925b69f881cc44793780005ff78344581a4335e0798b338ab2942e378a6"
+  },
+  {
+   "path": "fx/repo/pkgs/placeholder.ai-provider-0.0.1.manifest.json.sig",
+   "bytes": 179,
+   "sha256": "b8620b6b8288faa335adfb076c4da78214347a3b66944a41fb418b6d59452ae8"
+  },
+  {
+   "path": "fx/repo/pkgs/placeholder.asr-en-0.0.1.manifest.json",
+   "bytes": 965,
+   "sha256": "8e8ab7b6c10a90cd79362d251570779f27dfe0042eabb5fa5d83f5ad5ef2e6b2"
+  },
+  {
+   "path": "fx/repo/pkgs/placeholder.asr-en-0.0.1.manifest.json.sig",
+   "bytes": 179,
+   "sha256": "4b673fc6282073eb25bf3f35f50853dd6c7a0afea5b4629a4320c97845eda2fd"
+  },
+  {
+   "path": "fx/repo/pkgs/placeholder.instagram-0.0.1.manifest.json",
+   "bytes": 981,
+   "sha256": "b7f96e268ebd110ba3c4d3285fe9ddb0cfd0e1a54ced924154a997ef5b9cf6e6"
+  },
+  {
+   "path": "fx/repo/pkgs/placeholder.instagram-0.0.1.manifest.json.sig",
+   "bytes": 179,
+   "sha256": "26276869ada3c0200fe666437a5b4da6ba0eedb1e22d6eca1f2cae99da8a4675"
+  },
+  {
+   "path": "fx/repo/pkgs/placeholder.social-next-0.0.1.manifest.json",
+   "bytes": 976,
+   "sha256": "44c2db65d16928575ce856264e4b359e3877c62afec77b62c0edf2492f79094a"
+  },
+  {
+   "path": "fx/repo/pkgs/placeholder.social-next-0.0.1.manifest.json.sig",
+   "bytes": 179,
+   "sha256": "271beb523564048d8333eb3b63542e4895fda89c72cf6d6d335149ab502d426d"
+  },
+  {
+   "path": "fx/repo/pkgs/placeholder.subtitle-intelligence-0.0.1.manifest.json",
+   "bytes": 1026,
+   "sha256": "ab3ea02905c7508a6757a62839754f12b69d553c3ace2d2cf8c37e0934190636"
+  },
+  {
+   "path": "fx/repo/pkgs/placeholder.subtitle-intelligence-0.0.1.manifest.json.sig",
+   "bytes": 179,
+   "sha256": "adc7a530f155a64d43b1f4893790f82356f9ddafa279fe3a5c6e9a5e780b0a56"
+  },
+  {
+   "path": "fx/repo/pkgs/placeholder.template-marketplace-0.0.1.manifest.json",
+   "bytes": 1002,
+   "sha256": "e7d6b12da84ed1db38ce7c5d9a292b38ccf89ebf97b7ca0ffb8410a000ef3b11"
+  },
+  {
+   "path": "fx/repo/pkgs/placeholder.template-marketplace-0.0.1.manifest.json.sig",
+   "bytes": 179,
+   "sha256": "122ef9ba0de54c6d2a4c78503aa2f4be0736bdabd3222b8a3a07436539bebb1f"
+  },
+  {
+   "path": "fx/repo/pkgs/placeholder.video-editor-0.0.1.manifest.json",
+   "bytes": 971,
+   "sha256": "19ecb723609be61d61dded7ec479a8200568010c5a9e52841aa9b80dc2e0417a"
+  },
+  {
+   "path": "fx/repo/pkgs/placeholder.video-editor-0.0.1.manifest.json.sig",
+   "bytes": 179,
+   "sha256": "0268104783f80fa00408cd596b846b44cf8978bf51e48df69aa5adc375ccec59"
+  },
+  {
+   "path": "fx/repo/pkgs/placeholder.visual-model-0.0.1.manifest.json",
+   "bytes": 972,
+   "sha256": "0c67433baf2bd33db71a7cbffef770684c93b8ba9c4579a12f23013fdb173fdc"
+  },
+  {
+   "path": "fx/repo/pkgs/placeholder.visual-model-0.0.1.manifest.json.sig",
+   "bytes": 179,
+   "sha256": "6b9e60a6216bfcd0380bf1c89e57ccf73f38ebe84d3e8d6a20eb9bc67f697f6a"
+  },
+  {
+   "path": "fx/repo/pkgs/runtime.ffmpeg-min-8.1.4-bb1.manifest.json",
+   "bytes": 4852,
+   "sha256": "ffe795f461f86347fdf01f4a8a44258674f280df25381032eba6206799207a9f"
+  },
+  {
+   "path": "fx/repo/pkgs/runtime.ffmpeg-min-8.1.4-bb1.manifest.json.sig",
+   "bytes": 179,
+   "sha256": "167bf1dd18a18bb29d091056af32173b9b237e10f938b887e3793ab20f115ec4"
+  },
+  {
+   "path": "fx/repo/pkgs/runtime.ffmpeg-min-8.1.4-bb1.zip",
+   "bytes": 7900426,
+   "sha256": "2209671ce0eba24f341225209975fe1806b73db356675a34c50853c9865b55ee"
+  },
+  {
+   "path": "fx/repo/pkgs/template.fa.bold-pop-1.0.0.manifest.json",
+   "bytes": 1457,
+   "sha256": "ce4b31a1836100af51b87752871550c771af724a533d68cb1dd06381675a71db"
+  },
+  {
+   "path": "fx/repo/pkgs/template.fa.bold-pop-1.0.0.manifest.json.sig",
+   "bytes": 182,
+   "sha256": "369aa6cd25a3933338c40eb8f3b7dc6eb0d5e6a0852b005ccba108964b832150"
+  },
+  {
+   "path": "fx/repo/pkgs/template.fa.bold-pop-1.0.0.zip",
+   "bytes": 702,
+   "sha256": "01f130876d8ac1e15a428ddc02907e4287b9fad112f81c3396aab0e03be732fc"
+  },
+  {
+   "path": "fx/repo/pkgs/template.fa.bold-pop-1.1.0.manifest.json",
+   "bytes": 1457,
+   "sha256": "90a1c2e8df1e0cbc86cf24236ece839f6be22f45fae466719fa5259553669a6c"
+  },
+  {
+   "path": "fx/repo/pkgs/template.fa.bold-pop-1.1.0.manifest.json.sig",
+   "bytes": 182,
+   "sha256": "b8228fc39fb84679f92ac21c243f5bc6cc00b812882c3699756e8660ca90aacc"
+  },
+  {
+   "path": "fx/repo/pkgs/template.fa.bold-pop-1.1.0.zip",
+   "bytes": 702,
+   "sha256": "563215de228227628b29c8e69d71397c4aba3e82f1e9bd104559f6b3f556c840"
+  },
+  {
+   "path": "fx/repo/pkgs/template.fa.karaoke-adv-1.0.0.manifest.json",
+   "bytes": 1491,
+   "sha256": "5f1fd57ff98af1f6c71a928364d4dde40d1ef6b96e05794b139bf5e8d291980f"
+  },
+  {
+   "path": "fx/repo/pkgs/template.fa.karaoke-adv-1.0.0.manifest.json.sig",
+   "bytes": 182,
+   "sha256": "4115bb2d5e4101f9c692304f413e887a625e0123f9b03b9a4314f8ab30768e02"
+  },
+  {
+   "path": "fx/repo/pkgs/template.fa.karaoke-adv-1.0.0.zip",
+   "bytes": 712,
+   "sha256": "03ee8edf733963e6ddaa1551694280c7a2151d36c9781b1f8f79ce9d43e40ee8"
+  },
+  {
+   "path": "fx/repo/pkgs/test.bad-payload-1.0.0.manifest.json",
+   "bytes": 1192,
+   "sha256": "7ea1a34ab7efb2ef1872822fb1f42783e41a5ae23a891ed7cfb4a03070c1dd72"
+  },
+  {
+   "path": "fx/repo/pkgs/test.bad-payload-1.0.0.manifest.json.sig",
+   "bytes": 182,
+   "sha256": "6cdbcae8fca28706c1429c9ab7bf01a25d93334624b3dd7c11bb7742d0ec9a6e"
+  },
+  {
+   "path": "fx/repo/pkgs/test.bad-payload-1.0.0.zip",
+   "bytes": 111,
+   "sha256": "cdbb5c496860862db76b8c928090e2392860ddeefb40af99506781aabba02ef2"
+  },
+  {
+   "path": "fx/repo/pkgs/test.bad-sig-1.0.0.manifest.json",
+   "bytes": 1161,
+   "sha256": "ec58291232fa52b90efecb7a10922830300c7b54321ab5202158ef6a18d6f9ce"
+  },
+  {
+   "path": "fx/repo/pkgs/test.bad-sig-1.0.0.manifest.json.sig",
+   "bytes": 182,
+   "sha256": "6a0c467b4e16906bb7b8a5d2844fd29e37b4f99cd5a08a845a5e63a45575f5b6"
+  },
+  {
+   "path": "fx/repo/pkgs/test.bad-sig-1.0.0.zip",
+   "bytes": 111,
+   "sha256": "cdbb5c496860862db76b8c928090e2392860ddeefb40af99506781aabba02ef2"
+  },
+  {
+   "path": "fx/repo/pkgs/test.content-native-1.0.0.manifest.json",
+   "bytes": 1294,
+   "sha256": "78698060ae38f909523da8baafe90eca7130377eaafe68db38ec673b7d4ceaef"
+  },
+  {
+   "path": "fx/repo/pkgs/test.content-native-1.0.0.manifest.json.sig",
+   "bytes": 182,
+   "sha256": "5d183244965e30c5e477ac36ff62b2caf55fd7b179336da9e8634dba398701fa"
+  },
+  {
+   "path": "fx/repo/pkgs/test.content-native-1.0.0.zip",
+   "bytes": 11008,
+   "sha256": "315fadf484dc8be92e3f5e042c61dc26f19069e3f019fea2640c2e797d448248"
+  },
+  {
+   "path": "fx/repo/pkgs/test.core-api-1.0.0.manifest.json",
+   "bytes": 1166,
+   "sha256": "d80c6eee969dd06f7d06e054bf9301565647b1b6f44337a7b023bc64ef60dfd8"
+  },
+  {
+   "path": "fx/repo/pkgs/test.core-api-1.0.0.manifest.json.sig",
+   "bytes": 182,
+   "sha256": "166febc436f6b71245d0bd2ba5e54a9e746460285dbdb47fdf96a6ff0278ccc0"
+  },
+  {
+   "path": "fx/repo/pkgs/test.core-api-1.0.0.zip",
+   "bytes": 111,
+   "sha256": "cdbb5c496860862db76b8c928090e2392860ddeefb40af99506781aabba02ef2"
+  },
+  {
+   "path": "fx/repo/pkgs/test.cycle-a-1.0.0.manifest.json",
+   "bytes": 1198,
+   "sha256": "2b89a9494cb5db9085cc3fb74653b6b8d60f83a9bba567dc37d96c506d6e9b92"
+  },
+  {
+   "path": "fx/repo/pkgs/test.cycle-a-1.0.0.manifest.json.sig",
+   "bytes": 182,
+   "sha256": "9318311ae3760bb1b7c1e73e9b31331e4958835bd6e2036ac49289d2e577fe7b"
+  },
+  {
+   "path": "fx/repo/pkgs/test.cycle-a-1.0.0.zip",
+   "bytes": 111,
+   "sha256": "804160593744949aba34d0c438ab8ca6afdbe0b355274fc258887bfa66d915ce"
+  },
+  {
+   "path": "fx/repo/pkgs/test.cycle-b-1.0.0.manifest.json",
+   "bytes": 1198,
+   "sha256": "694f7fba9c8e48ea75f40ce634fedec862c697ddf1edcd21045652ec41d8deaf"
+  },
+  {
+   "path": "fx/repo/pkgs/test.cycle-b-1.0.0.manifest.json.sig",
+   "bytes": 182,
+   "sha256": "892c40da4d01b787ef2e3920c6a902f8c7b0ed9f0c154ff8e4382dadf64e70b3"
+  },
+  {
+   "path": "fx/repo/pkgs/test.cycle-b-1.0.0.zip",
+   "bytes": 111,
+   "sha256": "015a44144da148ab7b0b3206d84eb27fae4107853c82b560bf93cf1d4c35f482"
+  },
+  {
+   "path": "fx/repo/pkgs/test.entry-in-data-1.0.0.manifest.json",
+   "bytes": 1248,
+   "sha256": "890f4c759393569e977dce3a8fb3444cb058cc28ba32c1ba5ce4ce5900a30987"
+  },
+  {
+   "path": "fx/repo/pkgs/test.entry-in-data-1.0.0.manifest.json.sig",
+   "bytes": 182,
+   "sha256": "528bb7839ad5b888176bd28110e3d8b33495ff46b07d510cb4cd411f30d76efd"
+  },
+  {
+   "path": "fx/repo/pkgs/test.entry-in-data-1.0.0.zip",
+   "bytes": 128,
+   "sha256": "9ee0b2d09fedbb9e1b5df573f1c42861cc307d899beb6d68c5722ee4b5058178"
+  },
+  {
+   "path": "fx/repo/pkgs/test.exe-in-data-1.0.0.manifest.json",
+   "bytes": 1321,
+   "sha256": "d2c7f2fff690feec6096abd9124954f4be88bbac627df06965760bce82829a2d"
+  },
+  {
+   "path": "fx/repo/pkgs/test.exe-in-data-1.0.0.manifest.json.sig",
+   "bytes": 182,
+   "sha256": "351c85e6ebe6890c348b48eb5c5e93c1795e209bf918088134a3229fa1db62ee"
+  },
+  {
+   "path": "fx/repo/pkgs/test.exe-in-data-1.0.0.zip",
+   "bytes": 226,
+   "sha256": "69ec01f43bc06681f73bcd0b7881131ab6801ab5e5d84247ccdbcf2a1ce64e11"
+  },
+  {
+   "path": "fx/repo/pkgs/test.extra-file-1.0.0.manifest.json",
+   "bytes": 1164,
+   "sha256": "dda48ca795e49636ceb2d923e0a8d34043c67179f7683d53132c0322ac585a18"
+  },
+  {
+   "path": "fx/repo/pkgs/test.extra-file-1.0.0.manifest.json.sig",
+   "bytes": 182,
+   "sha256": "5555b65c2451f485c38e34fb1c8b476aa3dac9970334be1bca55119a9f940fec"
+  },
+  {
+   "path": "fx/repo/pkgs/test.extra-file-1.0.0.zip",
+   "bytes": 223,
+   "sha256": "5661a27cde57542d51a53476c27763cb84e007e0bfb3ea5b4f057543b8a75e4a"
+  },
+  {
+   "path": "fx/repo/pkgs/test.needs-missing-1.0.0.manifest.json",
+   "bytes": 1233,
+   "sha256": "6bac511bc40f94e3d61e640cfbc195760076f993437fa980969c5428a64db1c6"
+  },
+  {
+   "path": "fx/repo/pkgs/test.needs-missing-1.0.0.manifest.json.sig",
+   "bytes": 182,
+   "sha256": "b3029cbe9b878464e9b0c0dd4d7467421202749df775658f09e00ff562ded614"
+  },
+  {
+   "path": "fx/repo/pkgs/test.needs-missing-1.0.0.zip",
+   "bytes": 111,
+   "sha256": "fd62ca520f82fa37863a2d23d5fb7a31ee108f36f066895e5072c8096d1431e5"
+  },
+  {
+   "path": "fx/repo/pkgs/test.needs-newer-1.0.0.manifest.json",
+   "bytes": 1241,
+   "sha256": "bf71c66c8009541234c6dbeedc92fa9ce33ff62c6b5905ad79503339f21d28a6"
+  },
+  {
+   "path": "fx/repo/pkgs/test.needs-newer-1.0.0.manifest.json.sig",
+   "bytes": 182,
+   "sha256": "da6eb34882bcf5a3cda8e5ea3a56d0706a81fe4f5546f5c6c9f26b4d24dc4f69"
+  },
+  {
+   "path": "fx/repo/pkgs/test.needs-newer-1.0.0.zip",
+   "bytes": 111,
+   "sha256": "eb62a9ee2b1b1339a329f6429660941fd23bf86b2c4635b3c2e29fc327d9527d"
+  },
+  {
+   "path": "fx/repo/pkgs/test.untrusted-1.0.0.manifest.json",
+   "bytes": 1160,
+   "sha256": "b1e90c078e01d2c43fce12a901ff86543bb1a57f01c62c56e2c6c9b8427cc513"
+  },
+  {
+   "path": "fx/repo/pkgs/test.untrusted-1.0.0.manifest.json.sig",
+   "bytes": 180,
+   "sha256": "e27eef1c53d220f96f6ce35ed6fb56168fa064ff862d22dd2f2cb79a35622d65"
+  },
+  {
+   "path": "fx/repo/pkgs/test.untrusted-1.0.0.zip",
+   "bytes": 111,
+   "sha256": "cdbb5c496860862db76b8c928090e2392860ddeefb40af99506781aabba02ef2"
+  },
+  {
+   "path": "fx/repo/pkgs/test.wrong-os-1.0.0.manifest.json",
+   "bytes": 1231,
+   "sha256": "9927b40d779430db0d9156d69e911e815ce5e38e8ebcddfd95e5de49ac5b5606"
+  },
+  {
+   "path": "fx/repo/pkgs/test.wrong-os-1.0.0.manifest.json.sig",
+   "bytes": 179,
+   "sha256": "1908994806a449bd7df15b9de8091b8e3dfd7b11f083c5a599b44407290a47fd"
+  },
+  {
+   "path": "fx/repo/pkgs/test.wrong-os-1.0.0.zip",
+   "bytes": 11008,
+   "sha256": "315fadf484dc8be92e3f5e042c61dc26f19069e3f019fea2640c2e797d448248"
+  },
+  {
+   "path": "fx/repo/pkgs/test.zip-absolute-1.0.0.manifest.json",
+   "bytes": 1181,
+   "sha256": "70e49bad461fa5d0d85e36c7664245084526c696dd599d42d58c6c4850e4a08a"
+  },
+  {
+   "path": "fx/repo/pkgs/test.zip-absolute-1.0.0.manifest.json.sig",
+   "bytes": 182,
+   "sha256": "150f5e2a324599f65d6fea221b8a24dc1eda4c2e183b4e9595c80383ad5ae797"
+  },
+  {
+   "path": "fx/repo/pkgs/test.zip-absolute-1.0.0.zip",
+   "bytes": 220,
+   "sha256": "486bb4d2133eb1880610274d3f75ea270bf9d4f9b59000b338d7f53d6bee22f5"
+  },
+  {
+   "path": "fx/repo/pkgs/test.zip-ads-1.0.0.manifest.json",
+   "bytes": 1151,
+   "sha256": "1850ce8f00bbe4a5e715dcaba357a0159df8a7228bb73b911f7001b6b13822f8"
+  },
+  {
+   "path": "fx/repo/pkgs/test.zip-ads-1.0.0.manifest.json.sig",
+   "bytes": 182,
+   "sha256": "ba02e709546adb4836f473bdd2f597a7029abb84ab7ff8e3546c5718d297f8fc"
+  },
+  {
+   "path": "fx/repo/pkgs/test.zip-ads-1.0.0.zip",
+   "bytes": 222,
+   "sha256": "eba96ee2c2dc37ee5a7e5d69f5d79d3146174b5f35003e65ea8bcf56acc7f89c"
+  },
+  {
+   "path": "fx/repo/pkgs/test.zip-bomb-1.0.0.manifest.json",
+   "bytes": 1163,
+   "sha256": "2fb5e9aa8c4ab2b857636f86555602a730f71378d59aa11c1a337ae2e4408935"
+  },
+  {
+   "path": "fx/repo/pkgs/test.zip-bomb-1.0.0.manifest.json.sig",
+   "bytes": 182,
+   "sha256": "28c27c9562991ae42ca191faf1ef85ff9b226b22ade1a1b0a6d2f6b604991061"
+  },
+  {
+   "path": "fx/repo/pkgs/test.zip-bomb-1.0.0.zip",
+   "bytes": 305969,
+   "sha256": "3d1440f7c97fbe569faa1316fd0276d67eb3fb6f2dddb6eaf5c01095aa8286cb"
+  },
+  {
+   "path": "fx/repo/pkgs/test.zip-drive-1.0.0.manifest.json",
+   "bytes": 1163,
+   "sha256": "25e6ec8ac29c3c22a1a72bfdba886e3625ee071256bdce7334c8a848859a67e3"
+  },
+  {
+   "path": "fx/repo/pkgs/test.zip-drive-1.0.0.manifest.json.sig",
+   "bytes": 182,
+   "sha256": "e0a99b567c0513b478a953848fa1b7115048b0808712c7404f916674db815b23"
+  },
+  {
+   "path": "fx/repo/pkgs/test.zip-drive-1.0.0.zip",
+   "bytes": 234,
+   "sha256": "4ae8b4f58f120bd2f7a3d6f072ea0797411eff09603ca9e37e831ea79f986688"
+  },
+  {
+   "path": "fx/repo/pkgs/test.zip-dupcase-1.0.0.manifest.json",
+   "bytes": 1175,
+   "sha256": "b7afaddfcf8176cda3a349b19ece7d4f2bfcc268964c5f14b58e0220cbb09ab2"
+  },
+  {
+   "path": "fx/repo/pkgs/test.zip-dupcase-1.0.0.manifest.json.sig",
+   "bytes": 182,
+   "sha256": "13dcf0558afb2d5827c118e9029f3c73756a8ef43fcc1775aad1bb61e81a0f9a"
+  },
+  {
+   "path": "fx/repo/pkgs/test.zip-dupcase-1.0.0.zip",
+   "bytes": 208,
+   "sha256": "9413696e78e7377765c2a2ff53952df8c2657719800a21a6d342b46703e57a36"
+  },
+  {
+   "path": "fx/repo/pkgs/test.zip-exe-sig-1.0.0.manifest.json",
+   "bytes": 1175,
+   "sha256": "e342c1e733e8e8c909cc00316d6be9fb042a0964f3aaa3d147138c92b8c9a9f2"
+  },
+  {
+   "path": "fx/repo/pkgs/test.zip-exe-sig-1.0.0.manifest.json.sig",
+   "bytes": 182,
+   "sha256": "0d8e17d539e51aaa893367f22110bb05cecccaed679184e409d15e66a3c32856"
+  },
+  {
+   "path": "fx/repo/pkgs/test.zip-exe-sig-1.0.0.zip",
+   "bytes": 218,
+   "sha256": "093133b96cc0bc05c06aa2a609f50094fb0fa3ecfc4eedaf9043c48f81876935"
+  },
+  {
+   "path": "fx/repo/pkgs/test.zip-reserved-1.0.0.manifest.json",
+   "bytes": 1181,
+   "sha256": "e71df4d181e84a684d7002070f13961a97c129c8cdfaa2ef0178eeb77e43753c"
+  },
+  {
+   "path": "fx/repo/pkgs/test.zip-reserved-1.0.0.manifest.json.sig",
+   "bytes": 182,
+   "sha256": "6cc4510ea284da26c38ab62a1b9a57ef997ba6270d31f18b41a944c4a1a23feb"
+  },
+  {
+   "path": "fx/repo/pkgs/test.zip-reserved-1.0.0.zip",
+   "bytes": 210,
+   "sha256": "451d32d5c07226bb3f7c945ffd3a0062ff6d0c73a9ad1fa469059e784b2dc409"
+  },
+  {
+   "path": "fx/repo/pkgs/test.zip-symlink-1.0.0.manifest.json",
+   "bytes": 1175,
+   "sha256": "e3ca833d761ce26aaf915967ab18672cf7a46125d3d16d1612bc678a79e9f7cf"
+  },
+  {
+   "path": "fx/repo/pkgs/test.zip-symlink-1.0.0.manifest.json.sig",
+   "bytes": 182,
+   "sha256": "f12cf41627dd81f87a8cbeaf763dc3d34307fc86574cef678a5b199f9608ef9d"
+  },
+  {
+   "path": "fx/repo/pkgs/test.zip-symlink-1.0.0.zip",
+   "bytes": 208,
+   "sha256": "a5a8927edcb5c40d289ccdfab644c4213017d5040c74bdd09e3934fd06bcfc82"
+  },
+  {
+   "path": "fx/repo/pkgs/test.zip-traversal-1.0.0.manifest.json",
+   "bytes": 1187,
+   "sha256": "0ae3a8cb51a537d909928a6ff5cb0a76f38ed3439ead046ce687ab5665f6f2d1"
+  },
+  {
+   "path": "fx/repo/pkgs/test.zip-traversal-1.0.0.manifest.json.sig",
+   "bytes": 182,
+   "sha256": "cfed85438da3350a065fe27f5a7d1d0edfe4d82c11fc113d2cd4de3b5a9be5cd"
+  },
+  {
+   "path": "fx/repo/pkgs/test.zip-traversal-1.0.0.zip",
+   "bytes": 228,
+   "sha256": "ed37117efae7d90c75282b1b8c640372c00076b0680d3a93064f49461a39bdb7"
+  }
+ ]
+}

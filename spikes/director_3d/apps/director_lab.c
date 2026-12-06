@@ -16,6 +16,7 @@
 #include <cui/cui_render.h>
 #include <cui/cui_icons.h>
 #include "../include/director_3d_api.h"
+#include "../include/director_3d_gpu.h"
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -75,8 +76,10 @@ static void exe_dir(char *out, size_t cap, const char *argv0) {
 }
 #ifdef _WIN32
 #define MODULE_FILE "director_3d.dll"
+#define GPU_FILE "bb3d_gpu_r3d.dll"
 #else
 #define MODULE_FILE "libdirector_3d.so"
+#define GPU_FILE "libbb3d_gpu_r3d.so"
 #endif
 
 /* ------------------------------------------------------------ strings (EN / FA) */
@@ -130,6 +133,10 @@ typedef struct lab {
     bool hq; int refine_pending; double refine_at; int last_quality;
     bool show_ref; cui_texture ref_tex; int ref_w, ref_h; char ref_msg[400]; char ref_for[1300];
     bb3d_errors import_errs; char import_msg[400];
+    /* renderer refinement: optional material/asset packs and optional GPU backend (CPU stays the fallback) */
+    const bb3d_api_ext *ext; struct bb3d_matlib *mats; bool use_mats, use_gpu; int gpu_active;
+    void *gpu_mod; const bb3d_gpu_backend *gb; bb3d_gpu *gpu; bb3d_gpu_caps gcaps; bb3d_gpu_stats gst; char gpu_msg[300], mat_msg[300];
+    bb3d_frame pick_f; int pick_valid;
 } lab;
 #define T(L, s) ((L)->fa ? FA[s] : EN[s])
 
@@ -140,6 +147,62 @@ static const char *move_name(bb3d_move_type m) { static const char *n[] = { "sta
 static const char *SCENE_FILES[N_SCENES] = { "scenes/01_talking_head.json", "scenes/02_cafe_product_demo.json", "scenes/03_outdoor_street.json",
     "locations/owner_01_home_office.plan.json", "locations/owner_02_coffee_shop.plan.json", "locations/owner_03_clothing_boutique.plan.json",
     "locations/supp_cabinet_room_1946.plan.json" };
+
+/* ------------------------------------------------------------ optional packs + GPU backend */
+/* Installed packs: packs/INSTALLED lists one pack directory per line (relative to the Lab folder), first = material base.
+ * Installing a pack = copying its folder + adding a line; the executable is never rebuilt. */
+static void packs_load(lab *L) {
+    char p[1300], line[600]; FILE *f; int n = 0;
+    L->mats = NULL; L->mat_msg[0] = 0;
+    if (!L->ext) { snprintf(L->mat_msg, sizeof L->mat_msg, "module has no extension table: flat colours"); return; }
+    snprintf(p, sizeof p, "%s/packs/INSTALLED", L->dir);
+    if (!(f = fopen(p, "r"))) { snprintf(L->mat_msg, sizeof L->mat_msg, "no packs installed: flat colours"); return; }
+    while (fgets(line, sizeof line, f)) {
+        char full[1300], err[256] = ""; size_t k = strlen(line);
+        while (k && (line[k - 1] == '\n' || line[k - 1] == '\r' || line[k - 1] == ' ')) line[--k] = 0;
+        if (!k || line[0] == '#') continue;
+        snprintf(full, sizeof full, "%s/%s", L->dir, line);
+        if (!L->mats) { L->mats = L->ext->materials_load(full, err, sizeof err); if (!L->mats) { snprintf(L->mat_msg, sizeof L->mat_msg, "pack %s unusable: %s", line, err); continue; } }
+        else if (L->ext->materials_add_pack(L->mats, full, err, sizeof err)) { snprintf(L->mat_msg, sizeof L->mat_msg, "pack %s skipped: %s", line, err); continue; }
+        n++;
+    }
+    fclose(f);
+    if (L->mats && !L->mat_msg[0]) L->ext->materials_summary(L->mats, L->mat_msg, sizeof L->mat_msg);
+    (void)n;
+}
+static void gpu_close(lab *L) {
+    if (L->gpu && L->gb) L->gb->destroy(L->gpu);
+    L->gpu = NULL;
+    if (L->gpu_mod) {
+#ifdef _WIN32
+        FreeLibrary((HMODULE)L->gpu_mod);
+#else
+        dlclose(L->gpu_mod);
+#endif
+    }
+    L->gpu_mod = NULL; L->gb = NULL; L->gpu_active = 0;
+}
+/* load the optional GPU backend only when the user selects it; any failure leaves the CPU renderer active */
+static int gpu_open(lab *L) {
+    char p[1300], err[256] = ""; bb3d_gpu_get_backend_fn fn = NULL;
+    if (L->gpu) { L->gpu_active = 1; return 0; }
+    snprintf(p, sizeof p, "%s/%s", L->dir, GPU_FILE);
+#ifdef _WIN32
+    L->gpu_mod = (void *)LoadLibraryA(p);
+    if (L->gpu_mod) fn = (bb3d_gpu_get_backend_fn)(void (*)(void))GetProcAddress((HMODULE)L->gpu_mod, BB3D_GPU_GET_BACKEND_SYMBOL);
+#else
+    L->gpu_mod = dlopen(p, RTLD_NOW | RTLD_LOCAL);
+    if (L->gpu_mod) *(void **)(&fn) = dlsym(L->gpu_mod, BB3D_GPU_GET_BACKEND_SYMBOL);
+#endif
+    if (!fn) { snprintf(L->gpu_msg, sizeof L->gpu_msg, "GPU backend not installed (%s): CPU renderer", GPU_FILE); gpu_close(L); return -1; }
+    L->gb = fn();
+    if (!L->gb || L->gb->api_version != BB3D_GPU_API_VERSION) { snprintf(L->gpu_msg, sizeof L->gpu_msg, "GPU backend API mismatch: CPU renderer"); gpu_close(L); return -1; }
+    if (L->gb->precheck(&L->gcaps, err, sizeof err)) { snprintf(L->gpu_msg, sizeof L->gpu_msg, "GPU unavailable: %s -> CPU renderer", err); gpu_close(L); return -1; }
+    L->gpu = L->gb->create(640, 360, err, sizeof err);
+    if (!L->gpu) { snprintf(L->gpu_msg, sizeof L->gpu_msg, "GPU init failed: %s -> CPU renderer", err); gpu_close(L); return -1; }
+    snprintf(L->gpu_msg, sizeof L->gpu_msg, "GPU %s on %s (%s)%s", L->gb->name, L->gcaps.renderer, L->gcaps.version, L->gcaps.software ? " [software]" : "");
+    L->gpu_active = 1; return 0;
+}
 
 /* ------------------------------------------------------------ module load / unload */
 static int module_open(lab *L) {
@@ -158,6 +221,13 @@ static int module_open(lab *L) {
     L->api = fn();
     if (!L->api || L->api->api_version != BB3D_API_VERSION) { snprintf(L->mod_msg, sizeof L->mod_msg, "API version mismatch"); L->api = NULL; return -1; }
     L->load_ms = (now_s() - t0) * 1000.0;
+#ifdef _WIN32
+    L->ext = (const bb3d_api_ext *)NULL; { bb3d_get_api_ext_fn ef = (bb3d_get_api_ext_fn)(void (*)(void))GetProcAddress((HMODULE)L->mod, BB3D_GET_API_EXT_SYMBOL); if (ef) L->ext = ef(); }
+#else
+    L->ext = NULL; { bb3d_get_api_ext_fn ef = NULL; *(void **)(&ef) = dlsym(L->mod, BB3D_GET_API_EXT_SYMBOL); if (ef) L->ext = ef(); }
+#endif
+    if (L->ext && L->ext->ext_version != BB3D_API_EXT_VERSION) L->ext = NULL;
+    packs_load(L);
     return 0;
 }
 static void scene_close(lab *L) {
@@ -165,7 +235,8 @@ static void scene_close(lab *L) {
     if (L->vp_tex) { cui_image_destroy(L->ui, L->vp_tex); L->vp_tex = 0; }
     if (L->pv_tex) { cui_image_destroy(L->ui, L->pv_tex); L->pv_tex = 0; }
     if (L->ref_tex) { cui_image_destroy(L->ui, L->ref_tex); L->ref_tex = 0; } L->ref_for[0] = 0; L->ref_msg[0] = 0;
-    L->api->frame_free(&L->vp); L->api->frame_free(&L->pv);
+    L->api->frame_free(&L->vp); L->api->frame_free(&L->pv); L->api->frame_free(&L->pick_f); L->pick_valid = 0;
+    if (L->gpu && L->gb) L->gb->trim(L->gpu);
     if (L->world) L->api->world_destroy(L->world);
     if (L->scene) L->api->scene_free(L->scene);
     if (L->r1_backup) L->api->scene_free(L->r1_backup);
@@ -173,6 +244,9 @@ static void scene_close(lab *L) {
 }
 static void module_close(lab *L) {
     scene_close(L);
+    gpu_close(L);
+    if (L->mats && L->ext) L->ext->materials_free(L->mats);
+    L->mats = NULL; L->ext = NULL;
     if (L->mod) {
 #ifdef _WIN32
         FreeLibrary((HMODULE)L->mod);
@@ -202,6 +276,7 @@ static int scene_open_path(lab *L, const char *path) {
     }
     snprintf(dir, sizeof dir, "%s", path); sl = strrchr(dir, '/'); if (!sl) sl = strrchr(dir, '\\'); if (sl) *sl = 0;
     L->api->world_set_base_dir(L->world, dir);
+    if (L->ext && L->use_mats) L->ext->world_set_materials(L->world, L->mats);
     L->shot = 0; L->t = 0; L->playing = 0; L->sel = 0;
     reset_view(L);
     L->rss_loaded = rss_mb(0);
@@ -248,7 +323,10 @@ static void render_viewport_q(lab *L, int quality) {
     o.shot = L->shot; o.time_s = L->t; o.selected = L->sel;
     o.exclude_camera = L->view_mode == 3 ? 0 : -1;
     if (L->view_mode == 3) { int ci; for (ci = 0; ci < L->scene->n_cameras; ci++) if (!strcmp(L->scene->cameras[ci].id, L->scene->shots[L->shot].camera)) o.exclude_camera = ci; o.flags &= ~(unsigned)BB3D_DRAW_FRUSTA; }
-    L->api->render(L->world, L->scene, &o, &L->vp);
+    L->pick_valid = 0;
+    if (L->gpu_active && L->gpu) {   /* optional GPU backend: overview presentation lighting except in the camera view */
+        if (L->gb->render(L->gpu, L->world, L->scene, &o, L->view_mode != 3, &L->vp, &L->gst)) { snprintf(L->gpu_msg, sizeof L->gpu_msg, "GPU render failed -> CPU renderer"); gpu_close(L); L->use_gpu = false; L->api->render(L->world, L->scene, &o, &L->vp); }
+    } else L->api->render(L->world, L->scene, &o, &L->vp);
     L->vp_ms = (now_s() - t0) * 1000.0; L->frames_rendered++;
     upload(L, &L->vp, &L->vp_tex, &L->vp_tw, &L->vp_th);
     L->vp_dirty = 0;
@@ -257,7 +335,8 @@ static void render_preview_q(lab *L, int quality) {
     int H = (int)(L->pv_rect.h * L->scale); double t0;
     if (H < 32 || !L->scene) return;
     t0 = now_s();
-    if (L->api->render_shot(L->world, L->scene, L->shot, L->t, H, BB3D_DRAW_SAFE_GUIDES | (quality ? BB3D_DRAW_QUALITY : 0), &L->pv)) return;
+    if (L->gpu_active && L->gpu) { if (L->gb->render_shot(L->gpu, L->world, L->scene, L->shot, L->t, H, BB3D_DRAW_SAFE_GUIDES | (quality ? BB3D_DRAW_QUALITY : 0), &L->pv, &L->gst)) return; }
+    else if (L->api->render_shot(L->world, L->scene, L->shot, L->t, H, BB3D_DRAW_SAFE_GUIDES | (quality ? BB3D_DRAW_QUALITY : 0), &L->pv)) return;
     L->pv_ms = (now_s() - t0) * 1000.0;
     upload(L, &L->pv, &L->pv_tex, &L->pv_tw, &L->pv_th);
     L->pv_dirty = 0;
@@ -308,9 +387,19 @@ static int ray_plane(lab *L, float mx, float my, float z, v3 *hit) {
     *hit = v3add(o, v3scale(d, t)); return 0;
 }
 static uint32_t pick(lab *L, float mx, float my) {
-    int x = (int)(mx * L->scale), y = (int)(my * L->scale); uint32_t id;
+    int x = (int)(mx * L->scale), y = (int)(my * L->scale); uint32_t id; const bb3d_frame *src = &L->vp;
     if (!L->vp.ids || x < 0 || y < 0 || x >= L->vp.w || y >= L->vp.h) return 0;
-    id = L->vp.ids[y * L->vp.w + x];
+    if (L->gpu_active && L->gpu) {   /* GPU frames carry no ids: one CPU id pass of the same view, on demand (same picking semantics) */
+        if (!L->pick_valid) {
+            bb3d_render_opts o; memset(&o, 0, sizeof o);
+            if (!L->pick_f.rgba || L->pick_f.w != L->vp.w || L->pick_f.h != L->vp.h) { L->api->frame_free(&L->pick_f); if (L->api->frame_alloc(&L->pick_f, L->vp.w, L->vp.h)) return 0; }
+            current_view(L, &o.view, L->vp.w, L->vp.h);
+            o.flags = BB3D_DRAW_FIXTURES | BB3D_DRAW_CAMERAS; o.shot = L->shot; o.time_s = L->t; o.exclude_camera = -1;
+            L->api->render(L->world, L->scene, &o, &L->pick_f); L->pick_valid = 1;
+        }
+        src = &L->pick_f;
+    }
+    id = src->ids[y * src->w + x];
     if (!id) return 0;
     id -= 1;
     return BB3D_ENTITY_KIND(id) == BB3D_KIND_ROOM ? 0 : id;
@@ -451,6 +540,7 @@ static int import_location(lab *L, const char *path) {
     snprintf(L->scene_path, sizeof L->scene_path, "%s", path);
     snprintf(dir, sizeof dir, "%s", path); sl = strrchr(dir, '/'); if (!sl) sl = strrchr(dir, '\\'); if (sl) *sl = 0; else snprintf(dir, sizeof dir, ".");
     L->api->world_set_base_dir(L->world, dir);
+    if (L->ext && L->use_mats) L->ext->world_set_materials(L->world, L->mats);
     L->scene_idx = -1; L->ai_mode = 0; L->shot = 0; L->t = 0; L->playing = 0; L->sel = 0; L->import_errs.n = 0;
     reset_view(L);
     { int i, nl = 0; for (i = 0; i < ns->n_objects; i++) nl += ns->objects[i].origin;
@@ -692,6 +782,8 @@ static void frame(lab *L) {
                     if (cui_switch(ui, T(L, S_SHADOWS), &L->shadows)) L->vp_dirty = L->pv_dirty = 1;
                     if (cui_switch(ui, T(L, S_QUALITY), &L->hq)) L->vp_dirty = L->pv_dirty = 1;
                     if (cui_switch(ui, T(L, S_REF), &L->show_ref)) { L->ref_for[0] = 0; L->vp_dirty = 1; }
+                    if (cui_switch(ui, L->fa ? "متریال‌ها" : "Materials", &L->use_mats)) { if (L->ext && L->world) L->ext->world_set_materials(L->world, L->use_mats ? L->mats : NULL); L->vp_dirty = L->pv_dirty = 1; }
+                    if (cui_switch(ui, L->fa ? "پردازنده گرافیکی" : "GPU (R3D)", &L->use_gpu)) { if (L->use_gpu) { if (gpu_open(L)) L->use_gpu = false; } else { gpu_close(L); snprintf(L->gpu_msg, sizeof L->gpu_msg, "CPU renderer"); } L->vp_dirty = L->pv_dirty = 1; }
                     if (cui_button(ui, T(L, S_RESET), .size = CUI_SIZE_SM, .icon = CUI_ICON_ROTATE_CCW)) reset_view(L);
                 }
                 memset(&ip, 0, sizeof ip); ip.tex = L->vp_tex; ip.w = L->vp_tw; ip.h = L->vp_th; ip.wheel = cui_make_id(ui, "vp_wheel");
@@ -721,6 +813,10 @@ static void frame(lab *L) {
                 snprintf(buf, sizeof buf, "viewport %dx%d %.1f ms · preview %.1f ms · %d tris, %d instances · meshes new %d / reused %d · RSS %.1f MB · frames rendered %d · %s",
                          L->vp.w, L->vp.h, L->vp_ms, L->pv_ms, L->last_stats.triangles, L->last_stats.instances, L->last_stats.meshes_generated, L->last_stats.meshes_reused, rss_mb(0), L->frames_rendered, L->status);
                 cui_text(ui, buf, .size = 11, .color = CUI_COLOR_TEXT_SECONDARY, .nowrap = true);
+                snprintf(buf, sizeof buf, "renderer: %s%s · %s", L->gpu_active ? "GPU" : "CPU", L->gpu_active ? "" : " (fallback/default)", L->gpu_msg[0] ? L->gpu_msg : "CPU renderer");
+                if (L->gpu_active) { size_t k = strlen(buf); snprintf(buf + k, sizeof buf - k, " · render %.1f ms, readback %.2f ms, overlays %.2f ms, %d draws, GPU objects %d, VRAM est %.1f MB", L->gst.render_ms, L->gst.readback_ms, L->gst.overlay_ms, L->gst.draws, L->gb->live_objects(L->gpu), L->gst.vram_est_bytes / 1048576.0); }
+                cui_text(ui, buf, .size = 11, .color = CUI_COLOR_TEXT_SECONDARY, .nowrap = true);
+                cui_text(ui, L->mat_msg[0] ? L->mat_msg : "materials: none", .size = 11, .color = CUI_COLOR_TEXT_SECONDARY, .nowrap = true);
             }
             panel_right(L);
         }
@@ -765,7 +861,7 @@ static void lab_init(lab *L, cui_ctx *ui, const char *dir, int open3d) {
 #else
     mkdir(L->out_dir, 0755);
 #endif
-    L->grid = L->frusta = L->paths = L->shadows = true; L->dark = 1; L->hq = true;
+    L->grid = L->frusta = L->paths = L->shadows = true; L->dark = 1; L->hq = true; L->use_mats = true;
     cui_set_theme(ui, CUI_THEME_DARK);
     load_fonts(L);
     if (open3d && !module_open(L)) scene_open(L, 0);
@@ -894,6 +990,34 @@ static int shots(const char *dir, const char *out) {
     if (log) fprintf(log, "supp reference panel: %s\n", L->ref_msg);
     L->show_ref = false; L->view_mode = 0; L->shot = 0; L->vp_dirty = L->pv_dirty = 1; run_frames(L, 4);
     snap(L, sw, out, "lab_21_supp_cabinet_room_perspective_en", W, H, &written);
+    /* ---- renderer refinement: materials off/on (A0 vs A1 in the Lab), optional GPU backend, GPU picking + drag, release */
+    scene_open(L, 3); L->view_mode = 0; L->shot = 0; L->t = 0;
+    L->use_mats = false; if (L->ext) L->ext->world_set_materials(L->world, NULL); L->vp_dirty = L->pv_dirty = 1; run_frames(L, 4);
+    snap(L, sw, out, "lab_22_home_office_materials_off_cpu_en", W, H, &written);
+    L->use_mats = true; if (L->ext) L->ext->world_set_materials(L->world, L->mats); L->vp_dirty = L->pv_dirty = 1; run_frames(L, 4);
+    snap(L, sw, out, "lab_23_home_office_materials_on_cpu_en", W, H, &written);
+    if (log) fprintf(log, "materials: %s\n", L->mat_msg);
+    L->use_gpu = true;
+    if (gpu_open(L) == 0) {
+        uint32_t chair = 0; int i; char hb[64];
+        L->vp_dirty = L->pv_dirty = 1; run_frames(L, 4);
+        snap(L, sw, out, "lab_24_home_office_gpu_r3d_materials_en", W, H, &written);
+        (void)i; chair = L->scene->n_actors ? BB3D_ENTITY(BB3D_KIND_ACTOR, 0) : 0;   /* presenter: grab point on the head (same as lab_02) */
+        snprintf(hb, sizeof hb, "%016llx", (unsigned long long)L->api->scene_hash(L->scene));
+        if (chair) drag_entity(L, chair, 0.25f, 0);
+        if (log) fprintf(log, "gpu: %s | pick+drag presenter via CPU id pass: selected=%u (expected %u) scene hash %s -> %016llx | render %.1f ms readback %.2f ms overlays %.2f ms | live GPU objects %d\n",
+                         L->gpu_msg, (unsigned)L->sel, (unsigned)chair, hb, (unsigned long long)L->api->scene_hash(L->scene), L->gst.render_ms, L->gst.readback_ms, L->gst.overlay_ms, L->gb->live_objects(L->gpu));
+        snap(L, sw, out, "lab_25_gpu_presenter_dragged_en", W, H, &written);
+        L->view_mode = 3; L->shot = 1; L->vp_dirty = L->pv_dirty = 1; run_frames(L, 3);
+        snap(L, sw, out, "lab_26_gpu_camera_view_shot_lights_only_en", W, H, &written);
+        L->fa = 1; scene_open(L, 4); L->view_mode = 0; L->shot = 0; L->vp_dirty = L->pv_dirty = 1; run_frames(L, 4);
+        snap(L, sw, out, "lab_27_gpu_coffee_shop_fa", W, H, &written);
+        L->fa = 0;
+        { double before = rss_mb(0); module_close(L); run_frames(L, 2);
+          if (log) fprintf(log, "gpu close: module + GPU backend unloaded, rss %.1f -> %.1f MB, gpu handle %p\n", before, rss_mb(0), (void *)L->gpu); }
+        if (module_open(L) || scene_open(L, 3)) return 1;
+    } else if (log) fprintf(log, "gpu: %s (CPU fallback kept)\n", L->gpu_msg);
+    L->use_gpu = false;
     /* PRIVATE owner-pack shots (reference panel filled with the owner's photos from refs/). Only when explicitly asked:
      * never in CI, never committed (owner photos are not redistributable). */
     if (getenv("BB_LAB_PRIVATE_REF_SHOTS")) {

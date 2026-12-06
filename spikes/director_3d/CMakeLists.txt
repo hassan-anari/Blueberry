@@ -90,6 +90,9 @@ add_custom_target(stage ALL
   COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_CURRENT_SOURCE_DIR}/locations ${D3_STAGE}/locations
   COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_CURRENT_SOURCE_DIR}/schemas ${D3_STAGE}/schemas
   COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_CURRENT_SOURCE_DIR}/refs ${D3_STAGE}/refs
+  # optional material pack (base install); further packs are installed after the build (packs/INSTALLED)
+  COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_CURRENT_SOURCE_DIR}/packs/bb.materials.core ${D3_STAGE}/packs/bb.materials.core
+  COMMAND ${CMAKE_COMMAND} -E copy ${CMAKE_CURRENT_SOURCE_DIR}/package/packs_INSTALLED.txt ${D3_STAGE}/packs/INSTALLED
   COMMAND ${CMAKE_COMMAND} -E copy ${CMAKE_CURRENT_SOURCE_DIR}/../../docs/phase01r/agent-b/PHOTO_TO_SCENE_AI_PROMPT.md ${D3_STAGE}/PHOTO_TO_SCENE_AI_PROMPT.md
   COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_FILE:d3dtool> $<TARGET_FILE:d3dgpu> $<TARGET_FILE:director_3d> ${D3_STAGE}/
   COMMAND ${CMAKE_COMMAND} -E copy ${D3_THIRD_PARTY_INCLUDE}/cgltf.h ${D3_STAGE}/licenses/cgltf.h.txt

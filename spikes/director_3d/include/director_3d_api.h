@@ -70,4 +70,20 @@ typedef struct bb3d_api {
 
 typedef const bb3d_api *(*bb3d_get_api_fn)(void);
 #define BB3D_GET_API_SYMBOL "bb3d_get_api"
+
+/* Optional extension table (renderer refinement). Additive: the v2 table above is unchanged; a host resolves this second
+ * symbol only if present, so older modules keep working and the Unified Foundation boundary check stays valid. */
+#define BB3D_API_EXT_VERSION 1
+struct bb3d_matlib;
+typedef struct bb3d_api_ext {
+    uint32_t ext_version;
+    struct bb3d_matlib *(*materials_load)(const char *pack_dir, char *err, size_t errcap);    /* NULL = unusable pack */
+    int (*materials_add_pack)(struct bb3d_matlib *lib, const char *pack_dir, char *err, size_t errcap);
+    void (*materials_free)(struct bb3d_matlib *lib);
+    void (*world_set_materials)(bb3d_world *w, const struct bb3d_matlib *lib);              /* NULL = flat colours */
+    void (*render_overlays)(bb3d_world *w, const bb3d_scene *s, const bb3d_render_opts *o, bb3d_frame *f);
+    void (*materials_summary)(const struct bb3d_matlib *lib, char *out, size_t cap);
+} bb3d_api_ext;
+typedef const bb3d_api_ext *(*bb3d_get_api_ext_fn)(void);
+#define BB3D_GET_API_EXT_SYMBOL "bb3d_get_api_ext"
 #endif

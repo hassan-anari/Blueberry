@@ -1,7 +1,9 @@
-/* director_3d shared library: exports exactly one symbol, bb3d_get_api. */
+/* director_3d shared library: exports bb3d_get_api (stable v2 table) and the optional, additive bb3d_get_api_ext. */
 #include "../../include/director_3d_api.h"
 #include "../core/bb3d_glb.h"
 #include "../core/bb3d_sys.h"
+#include "../core/bb3d_material.h"
+#include <stdio.h>
 #include <stdlib.h>
 
 static bb3d_scene *scene_new(void) { bb3d_scene *s = (bb3d_scene *)malloc(sizeof *s); if (s) bb3d_scene_init(s); return s; }
@@ -25,3 +27,13 @@ static const bb3d_api API = {
 };
 
 BB3D_EXPORT const bb3d_api *bb3d_get_api(void) { return &API; }
+
+static void mat_summary(const bb3d_matlib *l, char *out, size_t cap) {
+    if (!l) { snprintf(out, cap, "materials: off"); return; }
+    snprintf(out, cap, "packs %d: %s%s%s | %d materials, %d textures (%.1f MB decoded), %d models, %d missing, %d integrity failures",
+             l->npacks, l->packs[0], l->npacks > 1 ? ", " : "", l->npacks > 1 ? l->packs[1] : "", l->n, l->ntex, l->texture_bytes / 1048576.0, l->nmodels, l->missing_textures, l->hash_mismatches);
+}
+static const bb3d_api_ext API_EXT = {
+    BB3D_API_EXT_VERSION, bb3d_matlib_load, bb3d_matlib_add_pack, bb3d_matlib_free, bb3d_world_set_materials, bb3d_render_overlays, mat_summary
+};
+BB3D_EXPORT const bb3d_api_ext *bb3d_get_api_ext(void) { return &API_EXT; }

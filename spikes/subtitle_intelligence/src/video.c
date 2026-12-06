@@ -146,8 +146,11 @@ static void aud_close(aud *a) {
 static aud *aud_open(const char *in, AVFormatContext *oc, int64_t start_us, int64_t dur_us, int force_transcode, int *rc, bbsi_err *e) {
     *rc = 0; aud *a = (aud *)calloc(1, sizeof *a); a->start_us = start_us; a->last_us = -1;
     if (avformat_open_input(&a->fc, in, NULL, NULL) < 0 || avformat_find_stream_info(a->fc, NULL) < 0) { *rc = BBSI_EIO; bbsi_seterr(e, *rc, "audio: cannot reopen input"); aud_close(a); return NULL; }
-    const AVCodec *dc = NULL; a->si = av_find_best_stream(a->fc, AVMEDIA_TYPE_AUDIO, -1, -1, &dc, 0);
-    if (a->si == AVERROR_STREAM_NOT_FOUND) { aud_close(a); return NULL; }
+    /* no decoder argument: with one, a stream whose decoder is absent from the minimal build returns
+     * AVERROR_DECODER_NOT_FOUND (negative index) - previously dereferenced (Windows CI crash on ALAC). */
+    const AVCodec *dc = NULL; a->si = av_find_best_stream(a->fc, AVMEDIA_TYPE_AUDIO, -1, -1, NULL, 0);
+    if (a->si < 0) { aud_close(a); return NULL; }   /* no audio stream at all */
+    dc = avcodec_find_decoder(a->fc->streams[a->si]->codecpar->codec_id);
     a->is = a->fc->streams[a->si];
     const char *cname = avcodec_get_name(a->is->codecpar->codec_id);
     a->ip = av_packet_alloc(); a->op = av_packet_alloc();
@@ -155,7 +158,6 @@ static aud *aud_open(const char *in, AVFormatContext *oc, int64_t start_us, int6
         a->copy = 1; a->os = avformat_new_stream(oc, NULL); avcodec_parameters_copy(a->os->codecpar, a->is->codecpar);
         a->os->codecpar->codec_tag = 0; a->os->time_base = a->is->time_base; snprintf(a->desc, sizeof a->desc, "copy:aac"); return a;
     }
-    if (!dc) dc = avcodec_find_decoder(a->is->codecpar->codec_id);
     const AVCodec *ec = avcodec_find_encoder(AV_CODEC_ID_AAC);
     if (!dc || !ec) { *rc = BBSI_ECAP; bbsi_seterr(e, *rc, "audio codec '%s' cannot be %s by this build; export refused (audio would be lost). Use --strip-audio to export without audio explicitly",
                                                     cname, dc ? "re-encoded (no AAC encoder)" : "decoded"); aud_close(a); return NULL; }

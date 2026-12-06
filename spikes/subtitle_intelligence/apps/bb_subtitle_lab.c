@@ -533,6 +533,17 @@ static int shot(lab *L, cui_sw_renderer *sw, const char *out, const char *name) 
     cui_sw_render(sw, cui_get_draw_data(L->ui), px, W, H, W * 4, CUI_SW_RGBA);
     char p[1300]; snprintf(p, sizeof p, "%s/%s", out, name); int ok = cui_write_png(p, px, W, H, W * 4); free(px); return ok;
 }
+/* JSON string escaping for the --auto report (Windows paths contain backslashes) */
+static void json_esc(const char *in, char *out, size_t cap) {
+    size_t n = 0;
+    for (; *in && n + 7 < cap; in++) {
+        unsigned char c = (unsigned char)*in;
+        if (c == '"' || c == '\\') { out[n++] = '\\'; out[n++] = (char)c; }
+        else if (c < 0x20) n += (size_t)snprintf(out + n, cap - n, "\\u%04x", c);
+        else out[n++] = (char)c;
+    }
+    out[n] = 0;
+}
 static int auto_mode(const char *dir, int argc, char **argv) {
     const char *media = argv[2], *asr = argv[3], *out = argv[4]; bb_mkdirs(out);
     cui_sw_renderer *sw = cui_sw_create(); cui_ctx *ui = cui_create(&(cui_ctx_desc){.renderer = cui_sw_iface(sw)});
@@ -541,7 +552,7 @@ static int auto_mode(const char *dir, int argc, char **argv) {
     int fa = argc > 5 && !strcmp(argv[5], "--fa"); if (fa) { L->fa = true; bb_design_apply(&L->d, ui, BB_LANG_FA, false); }
     FILE *js = NULL; char jp[1300]; snprintf(jp, sizeof jp, "%s/lab_auto%s.json", out, fa ? "_fa" : ""); js = bb_fopen(jp, "wb");
     fprintf(js, "{\"steps\":[");
-#define STEP(name, ok, ...) do { char _d[700]; snprintf(_d, sizeof _d, __VA_ARGS__); fprintf(js, "%s{\"step\":\"%s\",\"ok\":%s,\"detail\":\"%s\"}", nst++ ? "," : "", name, (ok) ? "true" : "false", _d); if (!(ok)) bad++; printf("%s %s %s\n", (ok) ? "OK  " : "FAIL", name, _d); } while (0)
+#define STEP(name, ok, ...) do { char _d[700], _j[1500]; snprintf(_d, sizeof _d, __VA_ARGS__); json_esc(_d, _j, sizeof _j); fprintf(js, "%s{\"step\":\"%s\",\"ok\":%s,\"detail\":\"%s\"}", nst++ ? "," : "", name, (ok) ? "true" : "false", _j); if (!(ok)) bad++; printf("%s %s %s\n", (ok) ? "OK  " : "FAIL", name, _d); } while (0)
     int nst = 0, bad = 0; bbsi_err e = {0};
     int rc = open_video(L, media); STEP("open_video", rc == 0, "%dx%d rot=%d vfr=%d", L->vi.w, L->vi.h, L->vi.rot, L->vi.vfr);
     rc = import_asr(L, asr); STEP("import_transcription", rc == 0 && L->doc, "%d words", L->doc ? L->doc->nw : 0);

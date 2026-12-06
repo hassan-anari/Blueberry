@@ -11,7 +11,9 @@ Everything needed to resume is on GitHub; no private sandbox state is required.
 | 93f13b2 | audio preservation, Lab worker snapshots + mutex job state, async tinyasr, input validation, pinned base fonts, portable staging (81 tests) |
 | 51989ac | Windows workflow + CI harnesses, karaoke/podcast parameter fixes (renderer 0.2.0, bb.podcast 1.0.1), emoji fallback font |
 | 27902a6 | Latin-term digit policy (compositor + ASS), ASS font weights, asset validation, segmentation pins, renderer/libass + rotation + typography evidence (88 tests) |
-| (this commit) | bounded-memory segmentation harness, this handoff |
+| dec823e | bounded-memory segmentation harness, this handoff |
+| 43cea6e | specs (caption, template), factory workflow, marketplace, trend register; catalog feature checks (factory 40/40) |
+| (this commit) | Windows CI fixes: ALAC crash (decoder-less audio stream, now explicit refusal), Lab --auto JSON escaping of Windows paths; renderer/typography docs |
 
 Latest checkpoint SHA: see `git log -1` on the branch (this file is committed in that checkpoint).
 
@@ -31,7 +33,14 @@ Latest checkpoint SHA: see `git log -1` on the branch (this file is committed in
 - Native WordPiece tokenizer: 115/115 identical ids + word maps vs the committed HF reference.
 - Renderer vs libass visual comparison: `results/renderer/renderer_vs_libass.png` + unsupported-feature reports.
 
-## In progress
+## First Windows CI result (run 47659665084 on 27902a6)
+
+https://github.com/hassan-anari/Blueberry/actions/runs/47659665084 — build, Rust plugin, staging, unit 88/88, tokenizer 115/115,
+Lab EN+FA `--auto`, DLL closure PASS, clean environment PASS, template collection 21 families PASS, bench PASS.
+Failures fixed in the next commit: media `AUDIO-ALAC` (access violation: minimal FFmpeg has no ALAC decoder and
+`av_find_best_stream(...,&dec)` returned a negative index) and factory (Lab `lab_auto.json` had unescaped Windows backslashes).
+
+## In progress (older notes)
 
 - CI run on 27902a6: https://github.com/hassan-anari/Blueberry/actions/runs/47659665084 (build-test only; the semantic jobs need `workflow_dispatch` with `semantic=true`).
   Earlier run 47658496639 (51989ac) was cancelled by the workflow's own concurrency group after the build step succeeded.

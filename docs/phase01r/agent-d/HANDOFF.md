@@ -13,7 +13,7 @@ Everything needed to resume is on GitHub; no private sandbox state is required.
 | 27902a6 | Latin-term digit policy (compositor + ASS), ASS font weights, asset validation, segmentation pins, renderer/libass + rotation + typography evidence (88 tests) |
 | dec823e | bounded-memory segmentation harness, this handoff |
 | 43cea6e | specs (caption, template), factory workflow, marketplace, trend register; catalog feature checks (factory 40/40) |
-| (this commit) | Windows CI fixes: ALAC crash (decoder-less audio stream, now explicit refusal), Lab --auto JSON escaping of Windows paths; renderer/typography docs |
+| 482a390 | Windows CI fixes: ALAC crash (decoder-less audio stream, now explicit refusal), Lab --auto JSON escaping of Windows paths; renderer/typography docs |
 
 Latest checkpoint SHA: see `git log -1` on the branch (this file is committed in that checkpoint).
 
@@ -33,6 +33,14 @@ Latest checkpoint SHA: see `git log -1` on the branch (this file is committed in
 - Native WordPiece tokenizer: 115/115 identical ids + word maps vs the committed HF reference.
 - Renderer vs libass visual comparison: `results/renderer/renderer_vs_libass.png` + unsupported-feature reports.
 
+| c9429b8..b499158 | Windows run-1 evidence, preview/export, inventory, owner guide, ADRs, Lab refresh button |
+| (this commit) | segmentation results + report; workflow PYTHONUTF8 (semantic parity step crashed printing rho on cp1252) |
+
+## Second CI run (workflow_dispatch semantic=true on 482a390)
+https://github.com/hassan-anari/Blueberry/actions/runs/47660968279 — dev-time ONNX conversion OK (fp32 189cd1a5…, int8 ae0fce4f…, INT8 vs torch max 0.0275),
+Windows build+acceptance job SUCCESS (all gates incl. media + factory), native semantic job FAILED only at parity print (UnicodeEncodeError); sem-eval
+ran: model mean 61.3 ms (INT8, 2 threads), 20.5 ms second model run, hybrid 62.0 ms, rules 0.01 ms. Re-dispatch after this commit.
+
 ## First Windows CI result (run 47659665084 on 27902a6)
 
 https://github.com/hassan-anari/Blueberry/actions/runs/47659665084 — build, Rust plugin, staging, unit 88/88, tokenizer 115/115,
@@ -50,8 +58,8 @@ Failures fixed in the next commit: media `AUDIO-ALAC` (access violation: minimal
 
 1. Read CI run results; fix Windows-only failures (most likely: Rust MSVC plugin step, DLL closure, clean-environment step paths).
 2. Dispatch the workflow with `semantic=true` -> artifact D + Windows INT8/FP32 parity + thread scaling + unload memory.
-3. Commit segmentation results (`docs/phase01r/agent-d/results/segmentation/`), moving-mask composite demo, verdict.
-4. Write the 18 reports listed in the assignment (only TEMPLATE_GENERATION_AI_PROMPT.md exists) + GATE_REGISTER + NOT RUN register.
+3. DONE: segmentation results (`docs/phase01r/agent-d/results/segmentation/`), moving-mask composite demo, verdict.
+4. Reports still missing: FEASIBILITY_REPORT, SHENAVASANJ_NATIVE_EVALUATION, PERSIAN_SEMANTIC_EVALUATION, PERFORMANCE_REPORT, GATE_REGISTER (+NOT RUN register). All others written.
 5. Update PR #8 description with final SHA, CI URL, artifacts, checksums.
 
 ## Reproduce locally (Linux)

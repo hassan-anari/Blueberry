@@ -45,6 +45,8 @@ const char *bbsi_fa_tag_name(uint32_t bit);
 /* digit display transform (does not change stored text): mode 0 keep, 1 Persian digits, 2 Latin digits */
 void bbsi_fa_digits(const char *in, char *out, size_t cap, int mode);
 /* ZWNJ/half-space suggestions (never applied automatically). returns 1 if a suggestion was produced */
+/* context-aware display policy (Latin terms and numbers next to Latin words keep their digits) */
+void bbsi_fa_digits_ctx(const char *word, const char *prev, const char *next, char *out, size_t cap, int mode);
 int bbsi_fa_zwnj_suggest(const char *word, const char *next, char *out, size_t cap);
 int bbsi_utf8_len(const char *s);
 int bbsi_utf8_next(const char *s, uint32_t *cp);  /* bytes consumed */

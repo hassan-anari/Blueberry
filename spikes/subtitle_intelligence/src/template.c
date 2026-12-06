@@ -304,6 +304,19 @@ int tpl_rebuild(bbsi_tpl *t, bbsi_err *e) {
         snprintf(t->fonts[t->nfonts++], 128, "%s", f);
     }
     if (!t->nfonts) fail(c, "at least one font required%s", "");
+    /* assets (reserved for image/texture primitives; no renderer primitive consumes them yet): bare file names of allowed
+     * data types that must exist inside the package directory when one is given */
+    snprintf(C.path, sizeof C.path, "assets");
+    const cJSON *as = cJSON_GetObjectItem(root, "assets");
+    if (as && (!cJSON_IsArray(as) || cJSON_GetArraySize(as) > 8)) fail(c, "assets: array of at most 8%s", "");
+    cJSON_ArrayForEach(x, as) {
+        static const char *const K[] = {"file", "sha256", "license", "role", 0};
+        if (!only_keys(c, x, K)) break;
+        const char *f = str(c, x, "file", "", 127); size_t L = strlen(f);
+        if (!f[0] || strchr(f, '/') || strchr(f, '\\') || strchr(f, ':') || strstr(f, "..") || f[0] == '.') { fail(c, "asset '%s' must be a bare file name", f); break; }
+        if (L < 5 || (strcmp(f + L - 4, ".png") && strcmp(f + L - 4, ".jpg") && strcmp(f + L - 5, ".webp"))) { fail(c, "asset '%s' must be .png/.jpg/.webp", f); break; }
+        if (t->base_dir[0] && strcmp(t->base_dir, ".")) { char ap[1300]; bb_path_join(ap, sizeof ap, t->base_dir, f); if (!bb_file_exists(ap)) { fail(c, "asset '%s' missing from the package", f); break; } }
+    }
     /* typography */
     snprintf(C.path, sizeof C.path, "typography");
     const cJSON *ty = cJSON_GetObjectItem(root, "typography");

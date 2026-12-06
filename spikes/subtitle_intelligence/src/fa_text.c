@@ -174,3 +174,16 @@ int bbsi_fa_zwnj_suggest(const char *w, const char *next, char *out, size_t cap)
     }
     return 0;
 }
+
+/* digit display policy shared by the compositor and the ASS export (01R-D continuation):
+ * mode 1 (Persian) converts digits except inside tokens containing Latin letters (MP4, 1080p) and in numeric tokens
+ * adjacent to a Latin word in the same phrase/line ("iOS 18", "iPhone 15"). */
+static int has_ascii_letter(const char *w) { for (; w && *w; w++) if ((*w >= 'A' && *w <= 'Z') || (*w >= 'a' && *w <= 'z')) return 1; return 0; }
+void bbsi_fa_digits_ctx(const char *w, const char *prev, const char *next, char *out, size_t cap, int mode) {
+    if (mode == 1) {
+        int keep = has_ascii_letter(w);
+        if (!keep && (bbsi_fa_tags(w) & BBSI_TAG_NUMBER) && ((prev && (bbsi_fa_tags(prev) & BBSI_TAG_LATIN)) || (next && (bbsi_fa_tags(next) & BBSI_TAG_LATIN)))) keep = 1;
+        if (keep) mode = 0;
+    }
+    bbsi_fa_digits(w, out, cap, mode);
+}

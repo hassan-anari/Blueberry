@@ -1,0 +1,3 @@
+phrase fade: APPROXIMATED as \fad(150,120)
+karaoke: APPROXIMATED as \kf (fill sweep uses SecondaryColour; per-word timing kept)
+line breaking: ASS uses \N at analysis line breaks; the native compositor wraps by measured pixel width (may differ)

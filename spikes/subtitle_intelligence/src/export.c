@@ -76,7 +76,8 @@ static void ass_cue(void *uu, const bbsi_doc *d, int a, int b, int64_t s, int64_
         }
         if (u->pop) { long st = (long)((w->start_us - s + (int64_t)(t->lead_in_ms * 1000)) / 1000); if (st < 0) st = 0;
             fprintf(u->f, "{\\t(%ld,%ld,\\fscx112\\fscy112)\\t(%ld,%ld,\\fscx100\\fscy100)}", st, st + 90, st + 90, st + 180); }
-        char tx[300]; bbsi_fa_digits(w->text, tx, sizeof tx, t->digits); fputs(tx, u->f);
+        int pk = k - 1, nk = k + 1; while (pk >= a && d->w[pk].deleted) pk--; while (nk <= b && d->w[nk].deleted) nk++;
+        char tx[300]; bbsi_fa_digits_ctx(w->text, pk >= a ? d->w[pk].text : NULL, nk <= b ? d->w[nk].text : NULL, tx, sizeof tx, t->digits); fputs(tx, u->f);
         if (w->highlight) fprintf(u->f, "{\\c%s\\fscx100\\fscy100}", bc);
     }
     fputs("\r\n", u->f);
@@ -86,7 +87,10 @@ int bbsi_export_ass(const bbsi_doc *d, const bbsi_tpl *t, int W, int H, const ch
     FILE *f = bb_fopen(tmp, "wb"); if (!f) return -1;
     if (report && cap) report[0] = 0;
     ass_u u = {f, t, W, H, report, cap, 0, 0, 0, t->size * H};
-    char fam[128]; snprintf(fam, sizeof fam, "%s", t->fonts[0]); char *dot = strrchr(fam, '.'); if (dot) *dot = 0; char *dash = strchr(fam, '-'); if (dash) *dash = 0; char *br = strchr(fam, '['); if (br) *br = 0;
+    char fam[128]; snprintf(fam, sizeof fam, "%s", t->fonts[0]); char *dot = strrchr(fam, '.'); if (dot) *dot = 0; char *br = strchr(fam, '['); if (br) *br = 0;
+    /* full font name ("Vazirmatn Black") so libass selects the template's weight; "-Regular" maps to the family */
+    { size_t L = strlen(fam); if (L > 8 && !strcmp(fam + L - 8, "-Regular")) fam[L - 8] = 0; for (char *q = fam; *q; q++) if (*q == '-') *q = ' ';
+      if (!strcmp(fam, "Vazirmatn RD Bold")) snprintf(fam, sizeof fam, "Vazirmatn RD Bold"); }
     char pc[24], sc[24], oc[24], bk[24]; ass_color(pc, t->base.fill); ass_color(sc, t->st_highlight.set_mask & WS_FILL ? t->st_highlight.fill : t->base.fill);
     ass_color(oc, t->base.stroke); ass_color(bk, t->bg.kind == BG_BOX || t->bg.kind == BG_PILL || t->bg.kind == BG_LINE_BOX ? t->bg.color : t->base.shadow);
     int border_style = (t->bg.kind == BG_BOX || t->bg.kind == BG_LINE_BOX || t->bg.kind == BG_PILL) ? 3 : 1;

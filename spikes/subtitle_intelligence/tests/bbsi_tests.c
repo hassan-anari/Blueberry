@@ -304,6 +304,29 @@ static void t_input_validation(void) {
     t = bbsi_tpl_parse(j, ".", &e); CHECK("VAL-TPL-BIND-BAD-TRACK-INDEX", !t, "%s", e.msg);
     snprintf(j, sizeof j, TPL_MIN, ",\"params\":[{\"id\":\"d\",\"type\":\"choice\",\"default\":\"explode\",\"choices\":[\"explode\"],\"label\":{\"fa\":\"م\",\"en\":\"D\"},\"bind\":[{\"path\":\"animation.0.primitive\"}]}]");
     t = bbsi_tpl_parse(j, ".", &e); CHECK("VAL-TPL-BIND-PRIMITIVE-FORBIDDEN", !t, "%s", e.msg);
+    snprintf(j, sizeof j, TPL_MIN, ",\"assets\":[{\"file\":\"sticker.png\"}]");
+    t = bbsi_tpl_parse(j, WORK, &e); CHECK("VAL-TPL-MISSING-ASSET", !t && strstr(e.msg, "missing"), "%s", e.msg);
+    snprintf(j, sizeof j, TPL_MIN, ",\"assets\":[{\"file\":\"run.exe\"}]");
+    t = bbsi_tpl_parse(j, WORK, &e); CHECK("VAL-TPL-ASSET-EXECUTABLE", !t, "%s", e.msg);
+    snprintf(j, sizeof j, TPL_MIN, ""); repl(j, sizeof j, "Vazirmatn-Bold.ttf", "NoSuchFont-Bold.ttf");
+    t = bbsi_tpl_parse(j, WORK, &e);
+    { bbsi_renderer *rr = bbsi_render_new(FONTS, &e); bbsi_doc *dd = bbsi_doc_import_asr_json(ASR, "f.mp4", &e); int rc2 = t ? bbsi_render_prepare(rr, dd, t, 360, 640, &e) : -1;
+      CHECK("VAL-TPL-MISSING-FONT", t && rc2 == BBSI_EMISSING, "%s", e.msg); bbsi_render_free(rr); bbsi_doc_free(dd); bbsi_tpl_free(t); }
+    /* Persian digit display must not touch digits inside Latin terms (MP4, 1080p) but converts standalone numbers */
+    { bbsi_doc *dd = bbsi_doc_import_text("فرمت MP4 با کیفیت 1080p و ۲ ساعت 3 دقیقه", 0, 300000, &e);
+      bbsi_tpl *tp = NULL, *tk = NULL;
+      snprintf(j, sizeof j, TPL_MIN, ",\"typography\":{\"digits\":\"persian\"}"); tp = bbsi_tpl_parse(j, ".", &e);
+      snprintf(j, sizeof j, TPL_MIN, ",\"typography\":{\"digits\":\"keep\"}"); tk = bbsi_tpl_parse(j, ".", &e);
+      bbsi_renderer *rp = bbsi_render_new(FONTS, &e), *rk = bbsi_render_new(FONTS, &e);
+      int ok = tp && tk && !bbsi_render_prepare(rp, dd, tp, 540, 960, &e) && !bbsi_render_prepare(rk, dd, tk, 540, 960, &e);
+      int same_latin = 0, changed_num = 0;
+      for (int i = 0; ok && i < bbsi_render_word_count(rp); i++) { int di; float x, y, w, h; int ln, ph, rtl, gl, runs; bbsi_render_word_info(rp, i, &di, &x, &y, &w, &h, &ln, &ph, &rtl, &gl, &runs);
+          unsigned ga[64], gb[64]; int na = bbsi_render_word_glyphs(rp, i, ga, 64), nb = bbsi_render_word_glyphs(rk, i, gb, 64);
+          int eq = na == nb && !memcmp(ga, gb, sizeof(unsigned) * (size_t)(na > 0 ? na : 0));
+          if ((!strcmp(dd->w[di].text, "MP4") || !strcmp(dd->w[di].text, "1080p")) && eq) same_latin++;
+          if (!strcmp(dd->w[di].text, "3") && !eq) changed_num = 1; }
+      CHECK("TYPO-DIGITS-LATIN-TERMS-KEPT", ok && same_latin == 2 && changed_num, "latin terms unchanged=%d/2, standalone 3 -> Persian digit=%d", same_latin, changed_num);
+      bbsi_render_free(rp); bbsi_render_free(rk); bbsi_tpl_free(tp); bbsi_tpl_free(tk); bbsi_doc_free(dd); }
     /* caption documents */
     bbsi_doc *d = bbsi_doc_import_asr_json(ASR, "f.mp4", &e); char *s = bbsi_doc_serialize(d); bbsi_doc_free(d);
     char *m1 = (char *)malloc(strlen(s) + 64); m1[0] = 0; strcpy(m1, s); repl(m1, strlen(s) + 64, "\"w000002\"", "\"w000001\"");

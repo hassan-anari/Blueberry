@@ -4,7 +4,7 @@
   seg_eval.py MODELS_DIR FIXTURE.mp4 OUT_DIR [--tract PATH_TO_bb_seg_tract_probe]
 
 Candidates (pinned in segmentation/MODELS.json): MediaPipe Selfie Segmentation (256x256, Apache-2.0) fp32/int8 and
-MODNet portrait matting (512x288 for 9:16 input, Apache-2.0) fp32/int8, all as published ONNX on Hugging Face.
+MODNet portrait matting (512x896 for 9:16 input, published contract shortest_edge 512 / divisible by 32, Apache-2.0) fp32/int8, all as published ONNX on Hugging Face.
 Measures with onnxruntime (CPU, dev-time reference) and, if --tract is given, the native tract probe on the same frames:
 init, per-frame latency, effective FPS, peak RSS, temporal stability, edge softness, cross-model agreement, movement
 (synthetic camera pan of the same clip), partial occlusion (synthetic moving occluder), per-frame vs every-3rd-frame +
@@ -26,7 +26,7 @@ def frames(path, w, h, vf_extra=""):
 
 CANDS = {
     "mediapipe_selfie_fp32": ("mp_fp32.onnx", 256, 256, "mp"), "mediapipe_selfie_int8": ("mp_int8.onnx", 256, 256, "mp"),
-    "modnet_fp32": ("modnet_fp32.onnx", 288, 512, "modnet"), "modnet_int8": ("modnet_int8.onnx", 288, 512, "modnet"),
+    "modnet_fp32": ("modnet_fp32.onnx", 512, 896, "modnet"), "modnet_int8": ("modnet_int8.onnx", 512, 896, "modnet"),
 }
 def prep(fr, mode):
     x = fr.astype(np.float32) / 255.0

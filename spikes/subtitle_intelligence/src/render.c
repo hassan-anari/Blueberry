@@ -92,6 +92,8 @@ static int face_has_all(bbsi_renderer *r, int fi, const uint32_t *cp, int n) {
     }
     return 1;
 }
+/* a token with any ASCII letter is a Latin term (product names, resolutions, codecs): its digits stay as written */
+static int has_latin_letter(const char *w) { for (; *w; w++) if ((*w >= 'A' && *w <= 'Z') || (*w >= 'a' && *w <= 'z')) return 1; return 0; }
 static void shape_run(bbsi_renderer *r, run_t *ru, const uint32_t *cp, int n, int rtl, int px) {
     int fi = -1;
     for (int k = 0; k < r->nchain; k++) if (face_has_all(r, r->chain[k], cp, n)) { fi = r->chain[k]; if (k > 0) r->fallbacks++; break; }
@@ -254,8 +256,8 @@ static void shape_phrase(bbsi_renderer *r, int p, float fit) {
         wsprite *s = &r->ws[k];
         /* digits: Persian conversion is skipped for a numeric token next to a Latin word (e.g. "iPhone 15") */
         if (t->digits == 1) {
-            const char *orig = d->w[s->doc_index].text; int keep = 0;
-            if ((bbsi_fa_tags(orig) & BBSI_TAG_NUMBER) && !(bbsi_fa_tags(orig) & BBSI_TAG_LATIN)) {
+            const char *orig = d->w[s->doc_index].text; int keep = has_latin_letter(orig);   /* "MP4", "1080p", "H264": never convert */
+            if (!keep && (bbsi_fa_tags(orig) & BBSI_TAG_NUMBER)) {
                 if (k > P->first && is_latin_word(d->w[r->ws[k - 1].doc_index].text)) keep = 1;
                 if (k < P->last && is_latin_word(d->w[r->ws[k + 1].doc_index].text)) keep = 1;
             }
@@ -353,7 +355,7 @@ int bbsi_render_prepare(bbsi_renderer *r, bbsi_doc *d, const bbsi_tpl *t, int W,
         if (d->w[i].ov_highlight >= 0) hl = d->w[i].ov_highlight;
         s->highlight = hl;
         s->price = (d->w[i].tags & (BBSI_TAG_PRICE)) != 0 || ((d->w[i].tags & BBSI_TAG_NUMBER) && (d->w[i].tags & BBSI_TAG_CURRENCY));
-        bbsi_fa_digits(d->w[i].text, s->text, sizeof s->text, t->digits);
+        bbsi_fa_digits(d->w[i].text, s->text, sizeof s->text, t->digits == 1 && has_latin_letter(d->w[i].text) ? 0 : t->digits);
         r->nws++;
     }
     /* active windows */

@@ -1,0 +1,66 @@
+{"test":"T01 version comparison and constraints (SemVer 2.0)","class":"synthetic","result":"PASS","ms":0.1,"detail":"12 comparisons, 11 constraints","failures":""}
+{"test":"T02 SHA-256 and Ed25519 (RFC 8032) vectors","class":"synthetic","result":"PASS","ms":493.2,"detail":"Monocypher 4.0.2 crypto_ed25519 (RFC 8032), PR #7 SHA-256","failures":""}
+{"test":"T03 path policy for manifests and archives","class":"synthetic","result":"PASS","ms":0.1,"detail":"","failures":""}
+{"test":"T04 catalogue, dependency resolution, transactional install from the controlled HTTP source","class":"synthetic","result":"FAIL","ms":221.7,"detail":"","failures":"native module package installs (no version of module.echo satisfies \"*\" on linux-arm64); capability echo@1 -> "}
+{"test":"T05 invalid, hostile and unresolvable packages are rejected and never become active","class":"synthetic","result":"FAIL","ms":266.9,"detail":"21 rejection cases (some returned an unexpected code)","failures":"test.content-native (content key may not sign native code): E_INCOMPATIBLE -> no version of test.content-native satisfies \"*\" on linux-arm64"}
+{"test":"T08 update side by side, pinned versions, rollback, removal impact","class":"synthetic","result":"PASS","ms":137.0,"detail":"","failures":""}
+{"test":"T06 interrupted download is resumed with an HTTP Range request","class":"synthetic","result":"PASS","ms":464.1,"detail":"partial 20000 bytes reused","failures":""}
+{"test":"T07 cancellation during download leaves nothing active","class":"synthetic","result":"PASS","ms":339.8,"detail":"","failures":""}
+{"test":"T09 process killed at each install stage: recovery keeps last-known-good, partial installs neve","class":"synthetic","result":"FAIL","ms":1009.6,"detail":"controlled process termination (TerminateProcess/_exit), not power loss","failures":"pkg.download.mid: install succeeds afterwards"}
+{"test":"T10 offline import, cached catalogue, catalogue replay protection","class":"synthetic","result":"PASS","ms":194.4,"detail":"","failures":""}
+{"test":"T11 module registry: lazy load of a real DLL, refusal to unload with live work, unload unmaps, ","class":"synthetic","result":"FAIL","ms":155.5,"detail":"ws 9.8->9.8 MB private 2.0->2.0 MB (8 MiB module buffer freed on destroy)","failures":"installed, not loaded (unavailable); require loads the module (no installed module provides echo@1); 25 more load/unload cycles (loads 0, unloads 0)"}
+{"test":"T12 background jobs: progress, cancellation, owner accounting","class":"synthetic","result":"PASS","ms":65.8,"detail":"","failures":""}
+{"test":"T13 project: schema v1 workspace migrates (backup first), shared content identity, save/restore","class":"synthetic","result":"PASS","ms":180.4,"detail":"","failures":""}
+{"test":"T14 brand isolation: API scope checks and SQLite triggers","class":"synthetic","result":"PASS","ms":21.9,"detail":"","failures":""}
+{"test":"T15 process killed during save, autosave, migration, media import, derived generation and expor","class":"synthetic","result":"PASS","ms":623.3,"detail":"controlled process termination; power-loss behaviour NOT tested (relies on SQLite WAL + FlushFileBuffers, unverified on hardware)","failures":""}
+{"test":"T16 missing media detection and relink by fingerprint; external media never copied or deleted","class":"synthetic","result":"PASS","ms":55.1,"detail":"","failures":""}
+{"test":"T17 online backup, validated restore, corrupted backup rejected","class":"synthetic","result":"PASS","ms":83.7,"detail":"","failures":""}
+{"test":"T18 outbox + idempotency: interrupted, repeated, duplicated, unknown-outcome, divergent, stale ","class":"synthetic","result":"PASS","ms":380.7,"detail":"deterministic in-process fixture server (SQLite), injected faults; no production sync server","failures":""}
+{"test":"T19 template packages: install, version pinning, missing pinned version, renderer negotiation, ","class":"synthetic","result":"PASS","ms":353.1,"detail":"fixture-level template handling; the advanced renderer is not part of this phase","failures":""}
+{"test":"T20 offline startup: no network at startup, cached catalogue, cloud features report offline","class":"synthetic","result":"PASS","ms":271.7,"detail":"Windows CI additionally runs this with an outbound firewall block (see workflow)","failures":""}
+{"test":"T21 synthetic dataset: 10,000 content items, paging and search","class":"synthetic","result":"PASS","ms":5318.7,"detail":"insert 5198 ms, page 89.04 ms, search 3.67 ms","failures":""}
+{"summary":"selftest","pass":17,"fail":4,"not_run":0}
+{"test":"T01 version comparison and constraints (SemVer 2.0)","class":"synthetic","result":"PASS","ms":0.1,"detail":"12 comparisons, 11 constraints","failures":""}
+{"test":"T02 SHA-256 and Ed25519 (RFC 8032) vectors","class":"synthetic","result":"PASS","ms":7.0,"detail":"Monocypher 4.0.2 crypto_ed25519 (RFC 8032), PR #7 SHA-256","failures":""}
+{"test":"T03 path policy for manifests and archives","class":"synthetic","result":"PASS","ms":0.1,"detail":"","failures":""}
+{"test":"T04 catalogue, dependency resolution, transactional install from the controlled HTTP source","class":"synthetic","result":"PASS","ms":827.7,"detail":"","failures":""}
+{"test":"T05 invalid, hostile and unresolvable packages are rejected and never become active","class":"synthetic","result":"PASS","ms":243.3,"detail":"21 rejection cases","failures":""}
+{"test":"T08 update side by side, pinned versions, rollback, removal impact","class":"synthetic","result":"PASS","ms":201.0,"detail":"","failures":""}
+{"test":"T06 interrupted download is resumed with an HTTP Range request","class":"synthetic","result":"PASS","ms":447.7,"detail":"partial 20000 bytes reused","failures":""}
+{"test":"T07 cancellation during download leaves nothing active","class":"synthetic","result":"PASS","ms":343.3,"detail":"","failures":""}
+{"test":"T09 process killed at each install stage: recovery keeps last-known-good, partial installs neve","class":"synthetic","result":"FAIL","ms":909.2,"detail":"controlled process termination (TerminateProcess/_exit), not power loss","failures":"pkg.download.mid: install succeeds afterwards"}
+{"test":"T10 offline import, cached catalogue, catalogue replay protection","class":"synthetic","result":"PASS","ms":282.9,"detail":"","failures":""}
+{"test":"T11 module registry: lazy load of a real DLL, refusal to unload with live work, unload unmaps, ","class":"synthetic","result":"FAIL","ms":11026.6,"detail":"ws 10.0->18.2 MB private 2.1->10.3 MB (8 MiB module buffer freed on destroy)","failures":"state busy, module threads 0"}
+{"test":"T12 background jobs: progress, cancellation, owner accounting","class":"synthetic","result":"PASS","ms":65.8,"detail":"","failures":""}
+{"test":"T13 project: schema v1 workspace migrates (backup first), shared content identity, save/restore","class":"synthetic","result":"PASS","ms":206.3,"detail":"","failures":""}
+{"test":"T14 brand isolation: API scope checks and SQLite triggers","class":"synthetic","result":"PASS","ms":16.9,"detail":"","failures":""}
+{"test":"T15 process killed during save, autosave, migration, media import, derived generation and expor","class":"synthetic","result":"PASS","ms":577.8,"detail":"controlled process termination; power-loss behaviour NOT tested (relies on SQLite WAL + FlushFileBuffers, unverified on hardware)","failures":""}
+{"test":"T16 missing media detection and relink by fingerprint; external media never copied or deleted","class":"synthetic","result":"PASS","ms":50.2,"detail":"","failures":""}
+{"test":"T17 online backup, validated restore, corrupted backup rejected","class":"synthetic","result":"PASS","ms":84.7,"detail":"","failures":""}
+{"test":"T18 outbox + idempotency: interrupted, repeated, duplicated, unknown-outcome, divergent, stale ","class":"synthetic","result":"PASS","ms":287.7,"detail":"deterministic in-process fixture server (SQLite), injected faults; no production sync server","failures":""}
+{"test":"T19 template packages: install, version pinning, missing pinned version, renderer negotiation, ","class":"synthetic","result":"PASS","ms":437.8,"detail":"fixture-level template handling; the advanced renderer is not part of this phase","failures":""}
+{"test":"T20 offline startup: no network at startup, cached catalogue, cloud features report offline","class":"synthetic","result":"PASS","ms":188.4,"detail":"Windows CI additionally runs this with an outbound firewall block (see workflow)","failures":""}
+{"test":"T21 synthetic dataset: 10,000 content items, paging and search","class":"synthetic","result":"PASS","ms":5299.5,"detail":"insert 5180 ms, page 86.94 ms, search 3.79 ms","failures":""}
+{"summary":"selftest","pass":19,"fail":2,"not_run":0}
+{"test":"T01 version comparison and constraints (SemVer 2.0)","class":"synthetic","result":"PASS","ms":0.1,"detail":"12 comparisons, 11 constraints","failures":""}
+{"test":"T02 SHA-256 and Ed25519 (RFC 8032) vectors","class":"synthetic","result":"PASS","ms":22.6,"detail":"Monocypher 4.0.2 crypto_ed25519 (RFC 8032), PR #7 SHA-256","failures":""}
+{"test":"T03 path policy for manifests and archives","class":"synthetic","result":"PASS","ms":0.1,"detail":"","failures":""}
+{"test":"T04 catalogue, dependency resolution, transactional install from the controlled HTTP source","class":"synthetic","result":"PASS","ms":859.9,"detail":"","failures":""}
+{"test":"T05 invalid, hostile and unresolvable packages are rejected and never become active","class":"synthetic","result":"PASS","ms":274.9,"detail":"21 rejection cases","failures":""}
+{"test":"T08 update side by side, pinned versions, rollback, removal impact","class":"synthetic","result":"PASS","ms":110.2,"detail":"","failures":""}
+{"test":"T06 interrupted download is resumed with an HTTP Range request","class":"synthetic","result":"PASS","ms":456.2,"detail":"partial 20000 bytes reused","failures":""}
+{"test":"T07 cancellation during download leaves nothing active","class":"synthetic","result":"PASS","ms":443.8,"detail":"","failures":""}
+{"test":"T09 process killed at each install stage: recovery keeps last-known-good, partial installs neve","class":"synthetic","result":"PASS","ms":1149.2,"detail":"controlled process termination (TerminateProcess/_exit), not power loss","failures":""}
+{"test":"T10 offline import, cached catalogue, catalogue replay protection","class":"synthetic","result":"PASS","ms":297.4,"detail":"","failures":""}
+{"test":"T11 module registry: lazy load of a real DLL, refusal to unload with live work, unload unmaps, ","class":"synthetic","result":"FAIL","ms":11030.7,"detail":"ws 10.0->18.2 MB private 2.1->10.3 MB (8 MiB module buffer freed on destroy)","failures":"state busy, module threads 0"}
+{"test":"T12 background jobs: progress, cancellation, owner accounting","class":"synthetic","result":"PASS","ms":65.8,"detail":"","failures":""}
+{"test":"T13 project: schema v1 workspace migrates (backup first), shared content identity, save/restore","class":"synthetic","result":"PASS","ms":170.7,"detail":"","failures":""}
+{"test":"T14 brand isolation: API scope checks and SQLite triggers","class":"synthetic","result":"PASS","ms":18.1,"detail":"","failures":""}
+{"test":"T15 process killed during save, autosave, migration, media import, derived generation and expor","class":"synthetic","result":"PASS","ms":695.8,"detail":"controlled process termination; power-loss behaviour NOT tested (relies on SQLite WAL + FlushFileBuffers, unverified on hardware)","failures":""}
+{"test":"T16 missing media detection and relink by fingerprint; external media never copied or deleted","class":"synthetic","result":"PASS","ms":58.8,"detail":"","failures":""}
+{"test":"T17 online backup, validated restore, corrupted backup rejected","class":"synthetic","result":"PASS","ms":80.4,"detail":"","failures":""}
+{"test":"T18 outbox + idempotency: interrupted, repeated, duplicated, unknown-outcome, divergent, stale ","class":"synthetic","result":"PASS","ms":304.5,"detail":"deterministic in-process fixture server (SQLite), injected faults; no production sync server","failures":""}
+{"test":"T19 template packages: install, version pinning, missing pinned version, renderer negotiation, ","class":"synthetic","result":"PASS","ms":415.7,"detail":"fixture-level template handling; the advanced renderer is not part of this phase","failures":""}
+{"test":"T20 offline startup: no network at startup, cached catalogue, cloud features report offline","class":"synthetic","result":"PASS","ms":184.7,"detail":"Windows CI additionally runs this with an outbound firewall block (see workflow)","failures":""}
+{"test":"T21 synthetic dataset: 10,000 content items, paging and search","class":"synthetic","result":"PASS","ms":5318.9,"detail":"insert 5209 ms, page 82.27 ms, search 3.74 ms","failures":""}
+{"summary":"selftest","pass":20,"fail":1,"not_run":0}

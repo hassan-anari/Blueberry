@@ -3,6 +3,12 @@ name: phase01r-b-director-3d
 # measurements, external engine evaluation (Forma / Jolteon / BoneDry built from pinned sources), portable artifact.
 on:
   workflow_dispatch:
+    inputs:
+      scope:
+        description: "all = every job; gpu = only the optional R3D GPU backend job (renderer refinement iterations)"
+        default: all
+        type: choice
+        options: [all, gpu]
   push:
     branches: [feasibility/phase01r-b-director-3d]
     paths:
@@ -17,6 +23,12 @@ permissions:
   contents: read
 
 env:
+  R3D_REPO: https://github.com/Bigfoot71/r3d.git
+  R3D_SHA: 86303391c92e32418181a8133848a15ba02f060d       # tag v0.11.0
+  RAYLIB_SHA: c1ab645ca298a2801097931d1079b10ff7eb9df8    # R3D v0.11.0 vendored submodule
+  # CI-only software OpenGL for functional validation of the GPU backend (never shipped in the user runtime)
+  MESA_URL: https://github.com/pal1000/mesa-dist-win/releases/download/26.3.1/mesa3d-26.3.1-release-mingw.7z
+  MESA_SHA256: c7d8c39f43a248a06debb5523d39facb58d0e029e0334ed49bfd23273e4809cf
   FORMA_REPO: https://github.com/wrong-nebula/forma.git
   FORMA_SHA: 20fd619dc243f4e904d3c71c2d15c256ec667dbd      # main @ 2026-12-06 (after v0.4.5)
   JOLTEON_REPO: https://github.com/wrong-nebula/jolteon.git
@@ -27,6 +39,7 @@ env:
 jobs:
   windows:
     name: Windows x64 build + tests + engines + artifact
+    if: github.event_name != 'workflow_dispatch' || inputs.scope != 'gpu'
     runs-on: windows-2025
     timeout-minutes: 75
     defaults:
@@ -285,3 +298,78 @@ jobs:
         run: |
           echo "selftest=${{ steps.t_self.outcome }} ai=${{ steps.t_ai.outcome }} export=${{ steps.t_export.outcome }} shots=${{ steps.t_shots.outcome }} loc=${{ steps.t_loc.outcome }} legacy=${{ steps.t_legacy.outcome }} abcd=${{ steps.t_abcd.outcome }} bench=${{ steps.t_bench.outcome }} winbench=${{ steps.t_winbench.outcome }} engines_build=${{ steps.t_engines_build.outcome }} engines=${{ steps.t_engines.outcome }}"
           test "${{ steps.t_self.outcome }}" = success && test "${{ steps.t_ai.outcome }}" = success && test "${{ steps.t_shots.outcome }}" = success && test "${{ steps.t_export.outcome }}" = success && test "${{ steps.t_loc.outcome }}" = success
+
+  gpu_r3d:
+    name: Optional GPU backend (R3D) - Windows x64 build + functional run on CI software OpenGL
+    runs-on: windows-2025
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: false
+          install: >-
+            git
+            zip
+            p7zip
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-cmake
+            mingw-w64-ucrt-x86_64-ninja
+            mingw-w64-ucrt-x86_64-python
+      - name: Fetch R3D (pinned) + apply no-Assimp patch
+        run: |
+          git config --global core.autocrlf false
+          mkdir -p evidence_gpu
+          git init -q r3d && cd r3d && git remote add origin "$R3D_REPO" && git fetch -q --depth 1 origin "$R3D_SHA" && git checkout -q FETCH_HEAD
+          git submodule update --init --depth 1 external/raylib
+          test "$(git -C external/raylib rev-parse HEAD)" = "$RAYLIB_SHA"
+          git apply ../spikes/director_3d/gpu/r3d/patches/r3d_v0.11.0_no_assimp.patch
+          { echo "r3d=$(git rev-parse HEAD)"; echo "raylib=$(git -C external/raylib rev-parse HEAD)"; gcc --version | head -1; } | tee ../evidence_gpu/r3d_revisions.txt
+      - name: Build core + R3D probe (C99 core, MinGW UCRT GCC, Release, static runtime)
+        run: |
+          cmake -S spikes/director_3d -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DD3_BUILD_LAB=OFF -DD3_BUILD_R3D=ON -DD3_R3D_DIR="$PWD/r3d" \
+            -DCMAKE_EXE_LINKER_FLAGS="-static-libgcc -Wl,-Bstatic -lwinpthread -Wl,-Bdynamic" 2>&1 | tail -5
+          cmake --build build -j4 2>&1 | tee evidence_gpu/build.log | tail -5
+          ls -la build/gpu/r3d/*.exe | tee evidence_gpu/binary_sizes.txt
+          ldd build/gpu/r3d/bb3d_r3d_probe.exe | tee evidence_gpu/dll_dependencies.txt
+      - name: Fetch pinned Mesa llvmpipe (CI only) + verify SHA-256
+        run: |
+          curl -sSL -o mesa.7z "$MESA_URL"
+          echo "$MESA_SHA256  mesa.7z" | sha256sum -c -
+          7z x -y -omesa mesa.7z > /dev/null
+          ls mesa/x64 | head -40
+      - name: Test - R3D functional run on Windows (hidden context, caps, offscreen target, real scenes, readback)
+        id: t_r3d
+        continue-on-error: true
+        run: |
+          S=build/stage/BlueberryDirectorLab
+          mkdir -p ci_mesa && cp build/gpu/r3d/bb3d_r3d_probe.exe ci_mesa/ && cp mesa/x64/*.dll ci_mesa/
+          export GALLIUM_DRIVER=llvmpipe
+          rc=0
+          for L in owner_01_home_office owner_02_coffee_shop owner_03_clothing_boutique; do
+            ./ci_mesa/bb3d_r3d_probe.exe $S/locations/$L.plan.json evidence_gpu/B0_win/$L 2>&1 | tee evidence_gpu/probe_$L.txt
+            grep -q "RESULT r3d_probe PASS" evidence_gpu/probe_$L.txt || rc=1
+          done
+          ./ci_mesa/bb3d_r3d_probe.exe $S/locations/owner_01_home_office.plan.json evidence_gpu/bench --frames 30 2>&1 | tee evidence_gpu/probe_bench.txt
+          exit $rc
+      - name: "Test - no Mesa beside the exe = system OpenGL path (expected on CI: GDI GL 1.1, caps FAIL, CPU fallback code 5)"
+        id: t_fallback
+        continue-on-error: true
+        run: |
+          set +e
+          ./build/gpu/r3d/bb3d_r3d_probe.exe build/stage/BlueberryDirectorLab/locations/owner_01_home_office.plan.json evidence_gpu/sysgl 2>&1 | tee evidence_gpu/probe_system_gl.txt
+          echo "exit=$?" | tee -a evidence_gpu/probe_system_gl.txt
+          exit 0
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: phase01r-b-gpu-r3d-evidence-windows
+          path: evidence_gpu/
+          retention-days: 30
+      - name: Gate
+        if: always()
+        run: test "${{ steps.t_r3d.outcome }}" = success

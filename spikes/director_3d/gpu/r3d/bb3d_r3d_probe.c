@@ -29,6 +29,23 @@
 #endif
 extern const unsigned char *BB3D_GLAPI glGetString(unsigned int name);   /* system OpenGL (opengl32 / libGL) */
 extern void BB3D_GLAPI glFinish(void);
+extern void BB3D_GLAPI glGetIntegerv(unsigned int pname, int *data);
+typedef const unsigned char *(BB3D_GLAPI *pfn_getstringi)(unsigned int, unsigned int);
+#ifdef _WIN32
+extern void *__stdcall wglGetProcAddress(const char *);
+static void *gl_proc(const char *n) { return wglGetProcAddress(n); }
+#else
+extern void *glXGetProcAddressARB(const unsigned char *);
+static void *gl_proc(const char *n) { return glXGetProcAddressARB((const unsigned char *)n); }
+#endif
+/* required by R3D v0.11.0: GL 3.3 core + GL_ARB_texture_cube_map_array (core in 4.0) */
+static int gl_has_ext(const char *name) {
+    pfn_getstringi gsi = (pfn_getstringi)gl_proc("glGetStringi"); int n = 0, i;
+    if (!gsi) return -1;
+    glGetIntegerv(0x821D /* GL_NUM_EXTENSIONS */, &n);
+    for (i = 0; i < n; i++) { const char *e = (const char *)gsi(0x1F03 /* GL_EXTENSIONS */, (unsigned)i); if (e && !strcmp(e, name)) return 1; }
+    return 0;
+}
 #define MAXM 4096
 typedef struct { const bb3d_mesh *src; R3D_Mesh gpu; int tris; } gmesh;
 static gmesh g_meshes[MAXM]; static int g_nm;
@@ -177,6 +194,10 @@ int main(int argc, char **argv) {
     InitWindow(64, 64, "bb3d-r3d-offscreen");
     if (!IsWindowReady()) { printf("RESULT r3d_context FAIL no OpenGL context\n"); return 3; }
     printf("GL_VENDOR=%s\nGL_RENDERER=%s\nGL_VERSION=%s\n", (const char *)glGetString(0x1F00), (const char *)glGetString(0x1F01), (const char *)glGetString(0x1F02));
+    { int maj = 0, mn = 0, cma; glGetIntegerv(0x821B, &maj); glGetIntegerv(0x821C, &mn); cma = gl_has_ext("GL_ARB_texture_cube_map_array");
+      printf("GL_CONTEXT=%d.%d GL_ARB_texture_cube_map_array=%d\n", maj, mn, cma);
+      if (maj * 10 + mn < 33 || (cma != 1 && maj * 10 + mn < 40)) { printf("RESULT r3d_caps FAIL (needs GL 3.3 + cube map arrays) -> CPU fallback\n"); CloseWindow(); return 5; }
+      printf("RESULT r3d_caps PASS\n"); }
     R3D_SetHint(R3D_HINT_SHADOW_DIR_SIZE, 2048); R3D_SetHint(R3D_HINT_SHADOW_SPOT_SIZE, 1024);
     if (!R3D_Init(W, H)) { printf("RESULT r3d_init FAIL\n"); CloseWindow(); return 4; }
     R3D_SetAntiAliasingMode(R3D_ANTI_ALIASING_MODE_FXAA);

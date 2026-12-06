@@ -10,6 +10,9 @@ struct bb3d_world;
 int bb3d_glb_export(const char *path, const bb3d_scene *s, struct bb3d_world *w, int shot);
 /* Import every triangle primitive of a GLB into one mesh (Y-up -> Z-up), refusing more than max_tris. */
 int bb3d_glb_import(const char *path, bb3d_mesh *out, int max_tris, char *err, int errcap);
+/* curated assets: also keep TEXCOORD_0 (out->uv) and map glTF material names to pack materials (out->tmat) */
+struct bb3d_matlib;
+int bb3d_glb_import_ex(const char *path, bb3d_mesh *out, int max_tris, const struct bb3d_matlib *lib, char *err, int errcap);
 /* Inspect a GLB: counts for interoperability reports. */
 typedef struct { int nodes, meshes, primitives, triangles, instanced_triangles, cameras, lights, skins, animations, materials; float lo[3], hi[3];
                  int primitives_with_normals, has_normals; float normal_face_dev_deg; } bb3d_glb_info;

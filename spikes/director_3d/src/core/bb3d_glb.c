@@ -1,4 +1,5 @@
 #include "bb3d_glb.h"
+#include "bb3d_material.h"
 #include "bb3d_render.h"
 #include "bb3d_sys.h"
 #include <stdio.h>
@@ -199,8 +200,9 @@ static int count_tris(const cgltf_primitive *p) {
     { cgltf_size a; for (a = 0; a < p->attributes_count; a++) if (p->attributes[a].type == cgltf_attribute_type_position) return (int)(p->attributes[a].data->count / 3); }
     return 0;
 }
-int bb3d_glb_import(const char *path, bb3d_mesh *out, int max_tris, char *err, int errcap) {
-    cgltf_data *d = NULL; cgltf_size ni, pi; int total = 0, missing_normals = out->nv > 0 && !out->n;
+int bb3d_glb_import(const char *path, bb3d_mesh *out, int max_tris, char *err, int errcap) { return bb3d_glb_import_ex(path, out, max_tris, NULL, err, errcap); }
+int bb3d_glb_import_ex(const char *path, bb3d_mesh *out, int max_tris, const struct bb3d_matlib *lib, char *err, int errcap) {
+    cgltf_data *d = NULL; int want_uv = lib != NULL, cap_uv = 0; float *uvs = NULL; uint16_t *tm = NULL; int cap_tm = 0; cgltf_size ni, pi; int total = 0, missing_normals = out->nv > 0 && !out->n;
     if (load_gltf(path, &d, err, errcap)) return -1;
     for (ni = 0; ni < d->nodes_count; ni++) if (d->nodes[ni].mesh) for (pi = 0; pi < d->nodes[ni].mesh->primitives_count; pi++) total += count_tris(&d->nodes[ni].mesh->primitives[pi]);
     if (total > max_tris) { snprintf(err, (size_t)errcap, "%d triangles exceeds the limit of %d", total, max_tris); cgltf_free(d); return -1; }
@@ -221,7 +223,7 @@ int bb3d_glb_import(const char *path, bb3d_mesh *out, int max_tris, char *err, i
             #undef AE
         }
         for (pi = 0; pi < nd->mesh->primitives_count; pi++) {
-            const cgltf_primitive *p = &nd->mesh->primitives[pi]; const cgltf_accessor *pos = NULL, *nrm = NULL; cgltf_size a, t, nt; int base = out->nv; float rgb[3] = {0.7f, 0.7f, 0.7f};
+            const cgltf_primitive *p = &nd->mesh->primitives[pi]; const cgltf_accessor *pos = NULL, *nrm = NULL, *tc = NULL; cgltf_size a, t, nt; int base = out->nv; float rgb[3] = {0.7f, 0.7f, 0.7f}; int pmat = 0;
             if (p->type != cgltf_primitive_type_triangles) continue;
             for (a = 0; a < p->attributes_count; a++) if (p->attributes[a].type == cgltf_attribute_type_position) pos = p->attributes[a].data;
             for (a = 0; a < p->attributes_count; a++) if (p->attributes[a].type == cgltf_attribute_type_normal && p->attributes[a].data->count >= (pos ? pos->count : 0)) nrm = p->attributes[a].data;
@@ -230,11 +232,23 @@ int bb3d_glb_import(const char *path, bb3d_mesh *out, int max_tris, char *err, i
             if (p->material && p->material->has_pbr_metallic_roughness) {
                 int c; for (c = 0; c < 3; c++) rgb[c] = sqrtf(bb3d_clampf(p->material->pbr_metallic_roughness.base_color_factor[c], 0, 1)); /* linear -> ~sRGB */
             }
+            if (want_uv) {   /* curated asset: glTF material name = pack material id (texture_mode "albedo"); TEXCOORD_0 kept */
+                for (a = 0; a < p->attributes_count; a++) if (p->attributes[a].type == cgltf_attribute_type_texcoord && p->attributes[a].index == 0) tc = p->attributes[a].data;
+                if (p->material && p->material->name) pmat = bb3d_matlib_find(lib, p->material->name);
+                if (pmat && bb3d_matlib_get(lib, pmat)->albedo) { const float *bf = p->material->pbr_metallic_roughness.base_color_factor; int c;
+                    for (c = 0; c < 3; c++) rgb[c] = 0.9063f * sqrtf(bb3d_clampf(bf[c], 0, 1)); }   /* sRGB 0.906 = linear 0.80 (x base colour factor) */
+            }
             for (a = 0; a < pos->count; a++) {
                 float v[3] = {0, 0, 0}; v3 q;
                 cgltf_accessor_read_float(pos, a, v, 3);
                 q = m4point(M, v3make(v[0], v[1], v[2]));
                 bb3d_mesh_add_vertex(out, v3make(q.x, -q.z, q.y));    /* glTF Y-up -> Blueberry Z-up */
+                if (want_uv && !out->failed) {
+                    float uv[2] = {0, 0};
+                    if (out->nv > cap_uv) { int nc = out->cap_v > out->nv ? out->cap_v : out->nv * 2; float *nu = (float *)realloc(uvs, sizeof(float) * 2 * (size_t)nc); if (!nu) { out->failed = 1; continue; } memset(nu + cap_uv * 2, 0, sizeof(float) * 2 * (size_t)(nc - cap_uv)); uvs = nu; cap_uv = nc; }
+                    if (tc) cgltf_accessor_read_float(tc, a, uv, 2);
+                    uvs[(out->nv - 1) * 2] = uv[0]; uvs[(out->nv - 1) * 2 + 1] = 1.0f - uv[1];   /* glTF v down -> texture v up (CPU/GPU flip back) */
+                }
                 if (!missing_normals && !out->failed) {
                     float nv[3] = {0, 0, 1}; v3 nn;
                     if (!out->n) { out->n = (v3 *)calloc((size_t)out->cap_v, sizeof(v3)); if (!out->n) { out->failed = 1; continue; } }
@@ -251,11 +265,16 @@ int bb3d_glb_import(const char *path, bb3d_mesh *out, int max_tris, char *err, i
                 if (p->indices) { i0 = cgltf_accessor_read_index(p->indices, i0); i1 = cgltf_accessor_read_index(p->indices, i1); i2 = cgltf_accessor_read_index(p->indices, i2); }
                 if (i0 >= pos->count || i1 >= pos->count || i2 >= pos->count) continue;
                 bb3d_mesh_add_tri(out, base + (int)i0, base + (int)i1, base + (int)i2, rgb, 0);
+                if (want_uv && !out->failed) {
+                    if (out->nt > cap_tm) { int nc = out->nt * 2 + 64; uint16_t *nm = (uint16_t *)realloc(tm, sizeof(uint16_t) * (size_t)nc); if (!nm) { out->failed = 1; continue; } tm = nm; cap_tm = nc; }
+                    tm[out->nt - 1] = (uint16_t)(tc ? pmat : 0);
+                }
             }
         }
     }
     cgltf_free(d);
-    if (out->failed) { snprintf(err, (size_t)errcap, "out of memory"); return -1; }
+    if (out->failed) { free(uvs); free(tm); snprintf(err, (size_t)errcap, "out of memory"); return -1; }
+    if (want_uv) { free(out->uv); out->uv = uvs; free(out->tmat); out->tmat = tm; }
     /* any primitive without NORMAL (or authored normals switched off): drop them, the world crease-smooths the mesh */
     if (missing_normals && out->n) { free(out->n); out->n = NULL; }
     return 0;

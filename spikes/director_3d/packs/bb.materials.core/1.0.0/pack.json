@@ -10,7 +10,7 @@
  "license": "CC0-1.0",
  "provenance": "PROVENANCE.json",
  "requires": {
-  "director_api": ">=1",
+  "director_api": ">=2",
   "renderer_caps": {
    "cpu": "detail-texture",
    "gpu": "pbr"

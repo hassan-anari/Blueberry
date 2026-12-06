@@ -74,7 +74,7 @@ static int cmd_reframe(const char *in, const char *out) {
 static const struct bb3d_matlib *g_matlib = NULL;   /* --materials=<pack dir>: optional material pack */
 static bb3d_world *tool_world(void) { bb3d_world *w = bb3d_world_create(); if (w && g_matlib) bb3d_world_set_materials(w, g_matlib); return w; }
 static unsigned g_quality = 0;   /* BB3D_DRAW_QUALITY when --quality is given */
-static int g_no_guides = 0, g_location_only = 0;
+static int g_no_guides = 0, g_location_only = 0, g_clean = 0;   /* --clean: overviews without editor overlays (visual comparisons) */
 static float g_yaw = 28, g_pitch = 30, g_distk = 1;   /* --yaw=D --pitch=D --dist=K for perspective overviews */   /* --no-guides, --location-only (photo comparisons: drop the shot plan's people and equipment) */
 static void strip_plan(bb3d_scene *s) {
     int i, n;
@@ -105,7 +105,7 @@ static int render_overview(bb3d_world *w, const bb3d_scene *s, const char *mode,
     if (!strcmp(mode, "top")) bb3d_view_top(&o.view, v3make(0, 0, 0), ext + 0.5f, (float)W / H);
     else if (!strcmp(mode, "iso")) bb3d_view_iso(&o.view, v3make(0, 0, 0.8f), ext * 1.05f, (float)W / H);
     else bb3d_view_orbit(&o.view, v3make(0, s->room.indoor ? 0.3f : 1.0f, 0.9f), g_yaw, g_pitch, (s->room.indoor ? ext * 1.25f : ext * 0.75f) * g_distk, 50, (float)W / H);
-    o.flags = BB3D_DRAW_OVERVIEW | g_quality; o.shot = shot; o.exclude_camera = -1; o.selected = sel;
+    o.flags = (g_clean ? (BB3D_DRAW_FIXTURES | BB3D_DRAW_CAMERAS | BB3D_DRAW_SHADOWS) : BB3D_DRAW_OVERVIEW) | g_quality; o.shot = shot; o.exclude_camera = -1; o.selected = sel;
     bb3d_world_sync(w, s, shot, 0, NULL);
     bb3d_render(w, s, &o, f);
     return 0;
@@ -951,8 +951,10 @@ static void usage(void) {
          "  flags: --quality --no-guides --location-only --yaw=D --pitch=D --dist=K");
 }
 int main(int argc, char **argv) {
-    { int a, b2 = 1; for (a = 1; a < argc; a++) { if (!strcmp(argv[a], "--quality")) g_quality = BB3D_DRAW_QUALITY; else if (!strcmp(argv[a], "--no-guides")) g_no_guides = 1; else if (!strcmp(argv[a], "--location-only")) g_location_only = 1; else if (!strncmp(argv[a], "--yaw=", 6)) g_yaw = (float)atof(argv[a] + 6); else if (!strncmp(argv[a], "--pitch=", 8)) g_pitch = (float)atof(argv[a] + 8); else if (!strncmp(argv[a], "--dist=", 7)) g_distk = (float)atof(argv[a] + 7);
-        else if (!strncmp(argv[a], "--materials=", 12)) { char e[256] = ""; g_matlib = bb3d_matlib_load(argv[a] + 12, e, sizeof e);
+    { int a, b2 = 1; for (a = 1; a < argc; a++) { if (!strcmp(argv[a], "--quality")) g_quality = BB3D_DRAW_QUALITY; else if (!strcmp(argv[a], "--clean")) g_clean = 1; else if (!strcmp(argv[a], "--no-guides")) g_no_guides = 1; else if (!strcmp(argv[a], "--location-only")) g_location_only = 1; else if (!strncmp(argv[a], "--yaw=", 6)) g_yaw = (float)atof(argv[a] + 6); else if (!strncmp(argv[a], "--pitch=", 8)) g_pitch = (float)atof(argv[a] + 8); else if (!strncmp(argv[a], "--dist=", 7)) g_distk = (float)atof(argv[a] + 7);
+        else if (!strncmp(argv[a], "--materials=", 12)) { char e[256] = "", list[2048], *tok; snprintf(list, sizeof list, "%s", argv[a] + 12); tok = strtok(list, ",");
+            g_matlib = tok ? bb3d_matlib_load(tok, e, sizeof e) : NULL;
+            while (g_matlib && (tok = strtok(NULL, ",")) != NULL) if (bb3d_matlib_add_pack((bb3d_matlib *)g_matlib, tok, e, sizeof e)) fprintf(stderr, "pack %s: %s\n", tok, e);
             if (!g_matlib) { fprintf(stderr, "material pack: %s (continuing with flat colours)\n", e); }
             else fprintf(stderr, "material pack %s %s: %d materials, %d textures (%zu bytes decoded), %d missing\n", g_matlib->id, g_matlib->version, g_matlib->n, g_matlib->ntex, g_matlib->texture_bytes, g_matlib->missing_textures); } else argv[b2++] = argv[a]; } argc = b2; }
     if (argc < 2) { usage(); return 2; }

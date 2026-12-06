@@ -1,0 +1,191 @@
+{
+ "schema": "blueberry.director.asset-pack/1",
+ "id": "bb.assets.interior",
+ "version": "1.0.0",
+ "kind": "assets",
+ "title": {
+  "en": "Curated interior assets (CC0)",
+  "fa": "\u0627\u0634\u06cc\u0627\u06cc \u062f\u0627\u062e\u0644\u06cc \u0645\u0646\u062a\u062e\u0628"
+ },
+ "license": "CC0-1.0",
+ "provenance": "ASSETS.json",
+ "requires": {
+  "director_api": ">=2",
+  "renderer_caps": {
+   "cpu": "detail-texture",
+   "gpu": "pbr"
+  }
+ },
+ "materials": "materials.json",
+ "bindings": "bindings.json",
+ "dependencies": [
+  "bb.materials.core@1.0.0"
+ ],
+ "files": [
+  {
+   "path": "ASSETS.json",
+   "bytes": 25898,
+   "sha256": "1cc986479888f15bc89c466f5f73017d9fdb02027580d3d306949dd27e7ef648"
+  },
+  {
+   "path": "bindings.json",
+   "bytes": 277,
+   "sha256": "a35d62f19e3ae84e30b75e2571f46f062f77c230b30a04c190236df70aba051b"
+  },
+  {
+   "path": "materials.json",
+   "bytes": 7276,
+   "sha256": "5c3120a92bc3766b8be83e53f480d4cd184fe9c03afc4c9997320c750fd31558"
+  },
+  {
+   "path": "models/chair_arm_modern.glb",
+   "bytes": 242436,
+   "sha256": "bf8917f752849aab99e6ccb240b9fa47f3f793e31334f9e988b5cf4eb8af577e"
+  },
+  {
+   "path": "models/chair_lounge_midcentury.glb",
+   "bytes": 172552,
+   "sha256": "2934121a9813e20fa164511e5743fc90050f440459ff044fed3ff9eefe3c6b51"
+  },
+  {
+   "path": "models/frame_hanging_print.glb",
+   "bytes": 85848,
+   "sha256": "d0b57e02a2c12d886da720e6c27c3d0a77cf95256524b8273b7a2135a7361412"
+  },
+  {
+   "path": "models/lamp_ceiling_dome.glb",
+   "bytes": 149068,
+   "sha256": "74d16ba774e26dad83dabb7ca50bd723acb6341f4c30c14dccc2dab516f6abdc"
+  },
+  {
+   "path": "models/ottoman_leather.glb",
+   "bytes": 116348,
+   "sha256": "67682bf82e75c7a690f59c460dafff8b03f513a9c0b477efd1c2bae4cacff2b7"
+  },
+  {
+   "path": "models/plant_potted_succulent.glb",
+   "bytes": 234348,
+   "sha256": "56c95227bbf7beefc21103e8819cd68688a934038e4344658e7ec498f7b99b10"
+  },
+  {
+   "path": "models/shelves_display_oak.glb",
+   "bytes": 108896,
+   "sha256": "ef427cfabe20bcc34847d1061c0e19ec019f8e4f6e14d6da19f5101fb9dd6331"
+  },
+  {
+   "path": "models/shelves_steel_frame.glb",
+   "bytes": 262980,
+   "sha256": "380c563a6e55841e4a08d8d434844d22cf4a9458d013cbaa8a90c6449993917a"
+  },
+  {
+   "path": "models/sofa_two_seat.glb",
+   "bytes": 76588,
+   "sha256": "038c08053558255009d1e127aecdffdcd7d076d7741c2e032a5c80013b3e92a2"
+  },
+  {
+   "path": "models/table_coffee_round.glb",
+   "bytes": 127312,
+   "sha256": "3234f434b03584a9a075b7034fad59ebbb9959842bac87039ae94816f785d72c"
+  },
+  {
+   "path": "models/table_side_oak.glb",
+   "bytes": 118932,
+   "sha256": "0feed3b08f891ea874deafce0d6c62c5f22147ec49b48f2727137cbbbf29280b"
+  },
+  {
+   "path": "models/vase_ceramic_white.glb",
+   "bytes": 240372,
+   "sha256": "4f567beeeb6f603873f0955a4acc9376f13a7845adb25c111aec4d5f012f8816"
+  },
+  {
+   "path": "textures/chair_arm_modern_m0_albedo.jpg",
+   "bytes": 45583,
+   "sha256": "f825f6f28fac4e9d14e3f3ccf859642312d52170d010b3c2a0686efb13b9ef6a"
+  },
+  {
+   "path": "textures/chair_arm_modern_m1_albedo.jpg",
+   "bytes": 16268,
+   "sha256": "f55690d0d2d48a0a15e79bae98a2aed46c60f653cb831b8ef1b942168879ecc9"
+  },
+  {
+   "path": "textures/chair_lounge_midcentury_m0_albedo.jpg",
+   "bytes": 53293,
+   "sha256": "a417a02a963bcc0f2997af7086fd32db543c16818bc2a3b420ecc1e918395f7c"
+  },
+  {
+   "path": "textures/frame_hanging_print_m0_albedo.jpg",
+   "bytes": 29319,
+   "sha256": "fc2984367f69dd72ccddf53b4b557d463b0fea1f7e11acb13626dd70e9adfad5"
+  },
+  {
+   "path": "textures/frame_hanging_print_m1_albedo.jpg",
+   "bytes": 11464,
+   "sha256": "b0695dc931360452b21ceb0ef49151c2c10c28e6b24bcec3d2406e7b6e9feb69"
+  },
+  {
+   "path": "textures/frame_hanging_print_m2_albedo.jpg",
+   "bytes": 29319,
+   "sha256": "fc2984367f69dd72ccddf53b4b557d463b0fea1f7e11acb13626dd70e9adfad5"
+  },
+  {
+   "path": "textures/lamp_ceiling_dome_m0_albedo.jpg",
+   "bytes": 28356,
+   "sha256": "41b04078f71f6471bb1eee0c7d31d9f8d35212d31a1cca206360dccc1bf966f8"
+  },
+  {
+   "path": "textures/lamp_ceiling_dome_m1_albedo.jpg",
+   "bytes": 28356,
+   "sha256": "41b04078f71f6471bb1eee0c7d31d9f8d35212d31a1cca206360dccc1bf966f8"
+  },
+  {
+   "path": "textures/lamp_ceiling_dome_m2_albedo.jpg",
+   "bytes": 28356,
+   "sha256": "41b04078f71f6471bb1eee0c7d31d9f8d35212d31a1cca206360dccc1bf966f8"
+  },
+  {
+   "path": "textures/ottoman_leather_m0_albedo.jpg",
+   "bytes": 34018,
+   "sha256": "b3d5468882e7d69d9a4ffdf9d006577dd35a7ddf8c2664acc5d87ea4d3b893a0"
+  },
+  {
+   "path": "textures/plant_potted_succulent_m0_albedo.jpg",
+   "bytes": 63149,
+   "sha256": "7578c5b7910599408ea62a7accc34eb02405d4e99b083fdd58304f189b72341c"
+  },
+  {
+   "path": "textures/shelves_display_oak_m0_albedo.jpg",
+   "bytes": 47139,
+   "sha256": "8c2488edb2a32c8ac074dbcec8679b4b2f8471dd19f726ab10bb78a86752be73"
+  },
+  {
+   "path": "textures/shelves_steel_frame_m0_albedo.jpg",
+   "bytes": 40420,
+   "sha256": "91a84fffbc5333a4f0b8be0457283c66ffa23a9340ca5ce3d448583908438508"
+  },
+  {
+   "path": "textures/shelves_steel_frame_m1_albedo.jpg",
+   "bytes": 53058,
+   "sha256": "5458d85bb9208fa9ced3b2437998286701152da4929ec991e45e2f11ed7c77c9"
+  },
+  {
+   "path": "textures/sofa_two_seat_m0_albedo.jpg",
+   "bytes": 30326,
+   "sha256": "d57195a6e75d7a3a564c3831a4d4b700c7da03fe4fe4f0ea63e44b48b0c48018"
+  },
+  {
+   "path": "textures/table_coffee_round_m0_albedo.jpg",
+   "bytes": 36835,
+   "sha256": "3e97902c09d29e7e45491a4647b23ed1e8504a052184abbc4db1cc87c6d88cf2"
+  },
+  {
+   "path": "textures/table_side_oak_m0_albedo.jpg",
+   "bytes": 58647,
+   "sha256": "d309b3f609208e481434a46ca2bfd370ad7d5183df65f7b44a8e954dbba94491"
+  },
+  {
+   "path": "textures/vase_ceramic_white_m0_albedo.jpg",
+   "bytes": 8622,
+   "sha256": "b401f50e34ad2a12b14be38699519764abbc2574aa80e75d00ba2b9f5f963dc3"
+  }
+ ]
+}

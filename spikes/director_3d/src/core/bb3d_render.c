@@ -227,8 +227,22 @@ int bb3d_world_sync(bb3d_world *w, const bb3d_scene *s, int shot, float t, bb3d_
                     }
                 }
             } else {
+                const char *glb = w->mat ? bb3d_matlib_model_for(w->mat, o->asset) : NULL;
                 bb3d_asset_build(o->asset, &w->cache[ce].mesh, o->has_color ? o->color : NULL);
-                if (w->mat) bb3d_matlib_bind_asset(w->mat, o->asset, o->has_color ? o->color : NULL, &w->cache[ce].mesh);
+                if (glb) {   /* curated model from an asset pack: fitted inside the procedural asset's bounds (same footprint, same base) */
+                    bb3d_mesh cm; char e[160]; v3 plo, phi, clo, chi; bb3d_mesh_init(&cm);
+                    bb3d_mesh_bounds(&w->cache[ce].mesh, &plo, &phi);
+                    if (bb3d_glb_import_ex(glb, &cm, BB3D_IMPORT_MAX_TRIS, w->mat, e, sizeof e) == 0 && cm.nv > 0) {
+                        float sx, sy, sz, sc; int j; v3 pc, cc;
+                        bb3d_mesh_bounds(&cm, &clo, &chi);
+                        sx = (phi.x - plo.x) / fmaxf(chi.x - clo.x, 1e-4f); sy = (phi.y - plo.y) / fmaxf(chi.y - clo.y, 1e-4f); sz = (phi.z - plo.z) / fmaxf(chi.z - clo.z, 1e-4f);
+                        sc = fminf(sx, fminf(sy, sz));
+                        pc = v3make((plo.x + phi.x) * 0.5f, (plo.y + phi.y) * 0.5f, plo.z); cc = v3make((clo.x + chi.x) * 0.5f, (clo.y + chi.y) * 0.5f, clo.z);
+                        for (j = 0; j < cm.nv; j++) cm.v[j] = v3add(pc, v3scale(v3sub(cm.v[j], cc), sc));
+                        bb3d_mesh_free(&w->cache[ce].mesh); w->cache[ce].mesh = cm;
+                    } else bb3d_mesh_free(&cm);   /* unreadable model: keep the procedural asset */
+                }
+                if (w->mat && !glb) bb3d_matlib_bind_asset(w->mat, o->asset, o->has_color ? o->color : NULL, &w->cache[ce].mesh);
             }
         }
         add_inst(w, ce, m4trs(v3make(o->pos[0], o->pos[1], o->pos[2]), v3make(o->rot[0], o->rot[1], o->rot[2]), v3make(o->scale[0], o->scale[1], o->scale[2])),

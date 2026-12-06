@@ -143,11 +143,11 @@ static gmat *get_mat(bb3d_gpu *g, const bb3d_matlib *lib, int idx1, int room) {
     gm->m.orm.roughness = room ? 0.85f : 0.6f;
     if (pm) {
         gm->m.orm.roughness = pm->roughness; gm->m.orm.metalness = pm->metallic;
-        if (pm->tex_path[0]) { bb3d_join(path, sizeof path, lib->dir, pm->tex_path); gm->m.albedo = R3D_LoadAlbedoMap(path, WHITE); gm->has_tex[0] = gm->m.albedo.texture.id != 0;
+        if (pm->tex_path[0]) { snprintf(path, sizeof path, "%s", pm->tex_path); gm->m.albedo = R3D_LoadAlbedoMap(path, WHITE); gm->has_tex[0] = gm->m.albedo.texture.id != 0;
                                if (gm->has_tex[0]) g->vram_est += (size_t)gm->m.albedo.texture.width * gm->m.albedo.texture.height * 4 * 4 / 3; }
-        if (pm->orm_path[0]) { bb3d_join(path, sizeof path, lib->dir, pm->orm_path); gm->m.orm = R3D_LoadOrmMap(path, 1.0f, 1.0f, pm->metallic > 0.5f ? 1.0f : 0.0f, 0.5f); gm->has_tex[1] = gm->m.orm.texture.id != 0;
+        if (pm->orm_path[0]) { snprintf(path, sizeof path, "%s", pm->orm_path); gm->m.orm = R3D_LoadOrmMap(path, 1.0f, 1.0f, pm->metallic > 0.5f ? 1.0f : 0.0f, 0.5f); gm->has_tex[1] = gm->m.orm.texture.id != 0;
                                if (gm->has_tex[1]) g->vram_est += (size_t)gm->m.orm.texture.width * gm->m.orm.texture.height * 4 * 4 / 3; }
-        if (pm->nrm_path[0]) { bb3d_join(path, sizeof path, lib->dir, pm->nrm_path); gm->m.normal = R3D_LoadNormalMap(path, pm->normal_scale); gm->has_tex[2] = gm->m.normal.texture.id != 0;
+        if (pm->nrm_path[0]) { snprintf(path, sizeof path, "%s", pm->nrm_path); gm->m.normal = R3D_LoadNormalMap(path, pm->normal_scale); gm->has_tex[2] = gm->m.normal.texture.id != 0;
                                if (gm->has_tex[2]) g->vram_est += (size_t)gm->m.normal.texture.width * gm->m.normal.texture.height * 4 * 4 / 3; }
         if (pm->opacity < 0.99f) { gm->m.transparencyMode = R3D_TRANSPARENCY_ALPHA; gm->m.cullMode = R3D_CULL_NONE; gm->m.orm.roughness = 0.05f; }
         if (pm->emissive > 0) gm->m.unlit = true;

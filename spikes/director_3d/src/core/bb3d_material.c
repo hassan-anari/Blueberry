@@ -68,45 +68,50 @@ static void load_rules(const bj_doc *d, const bj_node *arr, const bb3d_matlib *l
     }
 }
 
-bb3d_matlib *bb3d_matlib_load(const char *dir, char *err, size_t ec) {
-    bb3d_matlib *lib; bj_doc pk, md, bd; char path[800]; const bj_node *r, *arr, *e; int i;
-    if (load_json((bb3d_join(path, sizeof path, dir, "pack.json"), path), &pk, err, ec)) return NULL;
+int bb3d_matlib_add_pack(bb3d_matlib *lib, const char *dir, char *err, size_t ec) {
+    bj_doc pk, md, bd; char path[800]; const bj_node *r, *arr, *e; int i;
+    if (err && ec) err[0] = 0;
+    if (load_json((bb3d_join(path, sizeof path, dir, "pack.json"), path), &pk, err, ec)) return -1;
     r = bj_root(&pk);
-    if (!jstr(&pk, r, "schema") || strcmp(jstr(&pk, r, "schema"), "blueberry.director.asset-pack/1")) { snprintf(err, ec, "pack.json: unsupported schema"); bj_free(&pk); return NULL; }
-    lib = (bb3d_matlib *)calloc(1, sizeof *lib);
-    if (!lib) { bj_free(&pk); return NULL; }
-    snprintf(lib->dir, sizeof lib->dir, "%s", dir);
-    snprintf(lib->id, sizeof lib->id, "%s", jstr(&pk, r, "id") ? jstr(&pk, r, "id") : "?");
-    snprintf(lib->version, sizeof lib->version, "%s", jstr(&pk, r, "version") ? jstr(&pk, r, "version") : "?");
-    if (!jstr(&pk, r, "materials") || !file_ok(&pk, dir, jstr(&pk, r, "materials")) ||
-        load_json((bb3d_join(path, sizeof path, dir, jstr(&pk, r, "materials")), path), &md, err, ec)) {
-        if (!err[0]) snprintf(err, ec, "materials.json missing or hash mismatch"); bj_free(&pk); free(lib); return NULL;
+    if (!jstr(&pk, r, "schema") || strcmp(jstr(&pk, r, "schema"), "blueberry.director.asset-pack/1")) { snprintf(err, ec, "pack.json: unsupported schema"); bj_free(&pk); return -1; }
+    if (lib->npacks < 4) { snprintf(lib->packs[lib->npacks], sizeof lib->packs[0], "%s@%s", jstr(&pk, r, "id") ? jstr(&pk, r, "id") : "?", jstr(&pk, r, "version") ? jstr(&pk, r, "version") : "?"); lib->npacks++; }
+    if (!lib->dir[0]) {
+        snprintf(lib->dir, sizeof lib->dir, "%s", dir);
+        snprintf(lib->id, sizeof lib->id, "%s", jstr(&pk, r, "id") ? jstr(&pk, r, "id") : "?");
+        snprintf(lib->version, sizeof lib->version, "%s", jstr(&pk, r, "version") ? jstr(&pk, r, "version") : "?");
     }
-    arr = bj_get(&md, bj_root(&md), "materials");
-    for (i = 0; arr && (e = bj_child(&md, arr, i)) != NULL && lib->n < BB3D_MAX_MATERIALS; i++) {
-        bb3d_material *m = &lib->m[lib->n]; const char *id = jstr(&md, e, "id"), *tp = jstr(&md, e, "base_color_texture"); const bj_node *tile = bj_get(&md, e, "tile_m"), *em = bj_get(&md, e, "emissive");
-        if (!id) continue;
-        memset(m, 0, sizeof *m); snprintf(m->id, sizeof m->id, "%s", id); m->version = (int)jnum(&md, e, "version", 1); m->tex = -1;
-        m->tile[0] = m->tile[1] = 1;
-        if (tile && tile->count == 2) { m->tile[0] = (float)bj_child(&md, tile, 0)->num; m->tile[1] = (float)bj_child(&md, tile, 1)->num; }
-        if (m->tile[0] < 0.01f) m->tile[0] = 0.01f; if (m->tile[1] < 0.01f) m->tile[1] = 0.01f;
-        m->roughness = (float)jnum(&md, e, "roughness", 0.8); m->metallic = (float)jnum(&md, e, "metallic", 0); m->opacity = (float)jnum(&md, e, "opacity", 1);
-        m->emissive = em && em->count == 3 && bj_child(&md, em, 0)->num > 0 ? 1.0f : 0.0f;
-        m->normal_scale = (float)jnum(&md, e, "normal_scale", 1);
-        if (jstr(&md, e, "orm_texture") && file_ok(&pk, dir, jstr(&md, e, "orm_texture"))) snprintf(m->orm_path, sizeof m->orm_path, "%s", jstr(&md, e, "orm_texture"));
-        if (jstr(&md, e, "normal_texture") && file_ok(&pk, dir, jstr(&md, e, "normal_texture"))) snprintf(m->nrm_path, sizeof m->nrm_path, "%s", jstr(&md, e, "normal_texture"));
-        if (tp) {
-            if (file_ok(&pk, dir, tp) && lib->ntex < BB3D_MAX_MATERIALS && load_detail(lib, (bb3d_join(path, sizeof path, dir, tp), path), &lib->tex[lib->ntex]) == 0) {
-                m->tex = lib->ntex++; snprintf(m->tex_path, sizeof m->tex_path, "%s", tp);
-            } else lib->missing_textures++;   /* optional texture: the material degrades to its flat colour */
+    if (jstr(&pk, r, "materials")) {
+        if (!file_ok(&pk, dir, jstr(&pk, r, "materials")) || load_json((bb3d_join(path, sizeof path, dir, jstr(&pk, r, "materials")), path), &md, err, ec)) {
+            if (!err[0]) snprintf(err, ec, "materials.json missing or hash mismatch"); lib->hash_mismatches++; bj_free(&pk); return -1;
         }
-        lib->n++;
+        arr = bj_get(&md, bj_root(&md), "materials");
+        for (i = 0; arr && (e = bj_child(&md, arr, i)) != NULL && lib->n < BB3D_MAX_MATERIALS; i++) {
+            bb3d_material *m = &lib->m[lib->n]; const char *id = jstr(&md, e, "id"), *tp = jstr(&md, e, "base_color_texture"), *mode = jstr(&md, e, "texture_mode");
+            const bj_node *tile = bj_get(&md, e, "tile_m"), *em = bj_get(&md, e, "emissive");
+            if (!id || bb3d_matlib_find(lib, id)) continue;          /* first pack wins: immutable ids */
+            memset(m, 0, sizeof *m); snprintf(m->id, sizeof m->id, "%s", id); m->version = (int)jnum(&md, e, "version", 1); m->tex = -1;
+            m->albedo = mode && !strcmp(mode, "albedo");
+            m->tile[0] = m->tile[1] = 1;
+            if (tile && tile->count == 2) { m->tile[0] = (float)bj_child(&md, tile, 0)->num; m->tile[1] = (float)bj_child(&md, tile, 1)->num; }
+            if (m->tile[0] < 0.01f) m->tile[0] = 0.01f; if (m->tile[1] < 0.01f) m->tile[1] = 0.01f;
+            m->roughness = (float)jnum(&md, e, "roughness", 0.8); m->metallic = (float)jnum(&md, e, "metallic", 0); m->opacity = (float)jnum(&md, e, "opacity", 1);
+            m->emissive = em && em->count == 3 && bj_child(&md, em, 0)->num > 0 ? 1.0f : 0.0f;
+            m->normal_scale = (float)jnum(&md, e, "normal_scale", 1);
+            if (jstr(&md, e, "orm_texture") && file_ok(&pk, dir, jstr(&md, e, "orm_texture"))) bb3d_join(m->orm_path, sizeof m->orm_path, dir, jstr(&md, e, "orm_texture"));
+            if (jstr(&md, e, "normal_texture") && file_ok(&pk, dir, jstr(&md, e, "normal_texture"))) bb3d_join(m->nrm_path, sizeof m->nrm_path, dir, jstr(&md, e, "normal_texture"));
+            if (tp) {
+                if (file_ok(&pk, dir, tp) && lib->ntex < BB3D_MAX_MATERIALS && load_detail(lib, (bb3d_join(path, sizeof path, dir, tp), path), &lib->tex[lib->ntex]) == 0) {
+                    m->tex = lib->ntex++; bb3d_join(m->tex_path, sizeof m->tex_path, dir, tp);
+                } else lib->missing_textures++;   /* optional texture: the material degrades to its flat colour */
+            }
+            lib->n++;
+        }
+        bj_free(&md);
     }
-    bj_free(&md);
     if (jstr(&pk, r, "bindings") && file_ok(&pk, dir, jstr(&pk, r, "bindings")) &&
         load_json((bb3d_join(path, sizeof path, dir, jstr(&pk, r, "bindings")), path), &bd, err, ec) == 0) {
-        const bj_node *room = bj_get(&bd, bj_root(&bd), "room"), *as = bj_get(&bd, bj_root(&bd), "assets"), *a;
-        if (room) {
+        const bj_node *room = bj_get(&bd, bj_root(&bd), "room"), *as = bj_get(&bd, bj_root(&bd), "assets"), *mo = bj_get(&bd, bj_root(&bd), "models"), *a;
+        if (room && !lib->nfloor) {
             load_rules(&bd, bj_get(&bd, room, "floor"), lib, lib->floor, &lib->nfloor);
             load_rules(&bd, bj_get(&bd, room, "wall"), lib, lib->wall, &lib->nwall);
             lib->floor_default = bb3d_matlib_find(lib, jstr(&bd, room, "floor_default"));
@@ -120,10 +125,29 @@ bb3d_matlib *bb3d_matlib_load(const char *dir, char *err, size_t ec) {
                 if (x->type == BJ_STR && x->key) { b->acc_rgb[b->nacc] = (uint32_t)strtoul(x->key, NULL, 16); b->acc_mat[b->nacc] = bb3d_matlib_find(lib, x->str); b->nacc++; }
             lib->nb++;
         }
+        for (a = mo && mo->first >= 0 ? bj_at(&bd, mo->first) : NULL; a && lib->nmodels < 64; a = a->next >= 0 ? bj_at(&bd, a->next) : NULL) {
+            const char *f = jstr(&bd, a, "file"); bb3d_model_override *m = &lib->models[lib->nmodels];
+            if (!a->key || !f) continue;
+            if (!file_ok(&pk, dir, f)) { lib->hash_mismatches++; continue; }   /* missing/corrupt model: the procedural asset stays */
+            memset(m, 0, sizeof *m); snprintf(m->asset, sizeof m->asset, "%s", a->key); bb3d_join(m->file, sizeof m->file, dir, f);
+            snprintf(m->id, sizeof m->id, "%s", jstr(&bd, a, "id") ? jstr(&bd, a, "id") : a->key);
+            lib->nmodels++;
+        }
         bj_free(&bd);
-    } else err[0] = 0;
+    } else if (err) err[0] = 0;
     bj_free(&pk);
+    return 0;
+}
+bb3d_matlib *bb3d_matlib_load(const char *dir, char *err, size_t ec) {
+    bb3d_matlib *lib = (bb3d_matlib *)calloc(1, sizeof *lib);
+    if (!lib) return NULL;
+    if (bb3d_matlib_add_pack(lib, dir, err, ec)) { bb3d_matlib_free(lib); return NULL; }
     return lib;
+}
+const char *bb3d_matlib_model_for(const bb3d_matlib *lib, const char *asset) {
+    int i; if (!lib || !asset) return NULL;
+    for (i = 0; i < lib->nmodels; i++) if (!strcmp(lib->models[i].asset, asset)) return lib->models[i].file;
+    return NULL;
 }
 void bb3d_matlib_free(bb3d_matlib *lib) { int i; if (!lib) return; for (i = 0; i < lib->ntex; i++) free(lib->tex[i].mul); free(lib); }
 
@@ -184,7 +208,7 @@ void bb3d_tri_box_uv(const bb3d_mesh *m, int t, v3 s, const float tile[2], float
     }
 }
 void bb3d_tex_sample(const bb3d_tex *t, float u, float v, float out[3]) {
-    float x = (u - floorf(u)) * t->w - 0.5f, y = (v - floorf(v)) * t->h - 0.5f, fx, fy; int x0, y0, x1, y1, k;
+    float vv = 1.0f - v, x = (u - floorf(u)) * t->w - 0.5f, y = (vv - floorf(vv)) * t->h - 0.5f, fx, fy;   /* v up, image rows top-down */ int x0, y0, x1, y1, k;
     x0 = (int)floorf(x); y0 = (int)floorf(y); fx = x - x0; fy = y - y0;
     x0 = ((x0 % t->w) + t->w) % t->w; y0 = ((y0 % t->h) + t->h) % t->h; x1 = (x0 + 1) % t->w; y1 = (y0 + 1) % t->h;
     for (k = 0; k < 3; k++) {

@@ -169,9 +169,11 @@ int main(int argc, char **argv) {
         else if (n < 8) pos[n++] = argv[a];
     }
     if (g_frames < 2) g_frames = 2;
-    if (g_mat_dir) { char e[256] = ""; g_lib = bb3d_matlib_load(g_mat_dir, e, sizeof e);
+    if (g_mat_dir) { char e[256] = "", list[2048], *tok; snprintf(list, sizeof list, "%s", g_mat_dir); tok = strtok(list, ",");
+        g_lib = tok ? bb3d_matlib_load(tok, e, sizeof e) : NULL;
+        while (g_lib && (tok = strtok(NULL, ",")) != NULL) if (bb3d_matlib_add_pack(g_lib, tok, e, sizeof e)) printf("pack %s: %s\n", tok, e);
         if (!g_lib) printf("material pack unusable (%s): flat colours\n", e);
-        else printf("material pack %s %s: %d materials, %d textures, %d missing, %d hash mismatches\n", g_lib->id, g_lib->version, g_lib->n, g_lib->ntex, g_lib->missing_textures, g_lib->hash_mismatches); }
+        else printf("material packs %d (first %s %s): %d materials, %d textures, %d models, %d missing, %d hash mismatches\n", g_lib->npacks, g_lib->id, g_lib->version, g_lib->n, g_lib->ntex, g_lib->nmodels, g_lib->missing_textures, g_lib->hash_mismatches); }
     if (n >= 5 && !strcmp(pos[1], "views")) return cmd_views(pos[2], pos[3], pos[4]);
     if (n >= 4 && !strcmp(pos[1], "bench")) return cmd_bench(pos[2], pos[3]);
     if (n >= 5 && !strcmp(pos[1], "lifecycle")) return cmd_lifecycle(pos[2], pos[3], pos[4]);

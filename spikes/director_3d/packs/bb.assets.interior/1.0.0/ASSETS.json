@@ -1,0 +1,926 @@
+{
+ "schema": "blueberry.director.asset-inventory/1",
+ "assets": [
+  {
+   "id": "plant_potted_succulent",
+   "version": "1.0.0",
+   "category": "plant",
+   "file": "models/plant_potted_succulent.glb",
+   "replaces_procedural": [
+    "plant",
+    "plant_large"
+   ],
+   "source": "https://polyhaven.com/a/potted_plant_04",
+   "license": "CC0-1.0",
+   "authors": {
+    "James Ray Cock": "All"
+   },
+   "source_files": [
+    {
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/potted_plant_04/potted_plant_04_1k.gltf",
+     "md5": "077d481764145f6e5e256593aab427bb"
+    },
+    {
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/8k/potted_plant_04/potted_plant_04.bin",
+     "md5": "03774ca8e28e2aa30fb26cb68d5e0093"
+    },
+    {
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/potted_plant_04/potted_plant_04_nor_gl_1k.jpg",
+     "md5": "1c0b87906fd92c7b7ce5508110976474"
+    },
+    {
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/potted_plant_04/potted_plant_04_arm_1k.jpg",
+     "md5": "ed0030c6085bba45b6f63f3043b0b237"
+    },
+    {
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/potted_plant_04/potted_plant_04_diff_1k.jpg",
+     "md5": "4a72fb3667fd3686ca4014f6676f59c4"
+    }
+   ],
+   "units": "metre",
+   "axes": "glTF Y-up (imported as Blueberry Z-up)",
+   "pivot": "as authored; fitted to the procedural asset's footprint, base on the floor",
+   "bbox_min_m": [
+    -0.0839,
+    0.0004,
+    -0.0839
+   ],
+   "bbox_max_m": [
+    0.0839,
+    0.2678,
+    0.1008
+   ],
+   "dimensions_m": [
+    0.1679,
+    0.2675,
+    0.1848
+   ],
+   "triangles": 8929,
+   "materials": [
+    "plant_potted_succulent_m0"
+   ],
+   "textures": [
+    {
+     "file": "textures/plant_potted_succulent_m0_albedo.jpg",
+     "px": [
+      512,
+      512
+     ],
+     "source_px": 1024
+    }
+   ],
+   "model_bytes": 234348,
+   "texture_bytes": 63149,
+   "sha256": "56c95227bbf7beefc21103e8819cd68688a934038e4344658e7ec498f7b99b10"
+  },
+  {
+   "id": "chair_lounge_midcentury",
+   "version": "1.0.0",
+   "category": "seating",
+   "file": "models/chair_lounge_midcentury.glb",
+   "replaces_procedural": [],
+   "source": "https://polyhaven.com/a/mid_century_lounge_chair",
+   "license": "CC0-1.0",
+   "authors": {
+    "Kuutti Siitonen": "All"
+   },
+   "source_files": [
+    {
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/mid_century_lounge_chair/mid_century_lounge_chair_1k.gltf",
+     "md5": "474bed17d25e794f39e60d1748dafcc6"
+    },
+    {
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/mid_century_lounge_chair/mid_century_lounge_chair_nor_gl_1k.jpg",
+     "md5": "2caa258ba4e50a6be6533ac9ff96587e"
+    },
+    {
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/mid_century_lounge_chair/mid_century_lounge_chair_diff_1k.jpg",
+     "md5": "7ab2bc1b5ac85a7664a82eedf6c85dde"
+    },
+    {
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/mid_century_lounge_chair/mid_century_lounge_chair_arm_1k.jpg",
+     "md5": "a0a839c4ae18eb06a5ececc72c0e066f"
+    },
+    {
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/8k/mid_century_lounge_chair/mid_century_lounge_chair.bin",
+     "md5": "bded2f717792aefe222dca07633b94ce"
+    }
+   ],
+   "units": "metre",
+   "axes": "glTF Y-up (imported as Blueberry Z-up)",
+   "pivot": "as authored; fitted to the procedural asset's footprint, base on the floor",
+   "bbox_min_m": [
+    -0.5043,
+    -0.0,
+    -0.6614
+   ],
+   "bbox_max_m": [
+    0.5043,
+    1.1691,
+    0.5289
+   ],
+   "dimensions_m": [
+    1.0086,
+    1.1691,
+    1.1903
+   ],
+   "triangles": 6148,
+   "materials": [
+    "chair_lounge_midcentury_m0"
+   ],
+   "textures": [
+    {
+     "file": "textures/chair_lounge_midcentury_m0_albedo.jpg",
+     "px": [
+      512,
+      512
+     ],
+     "source_px": 1024
+    }
+   ],
+   "model_bytes": 172552,
+   "texture_bytes": 53293,
+   "sha256": "2934121a9813e20fa164511e5743fc90050f440459ff044fed3ff9eefe3c6b51"
+  },
+  {
+   "id": "chair_arm_modern",
+   "version": "1.0.0",
+   "category": "seating",
+   "file": "models/chair_arm_modern.glb",
+   "replaces_procedural": [],
+   "source": "https://polyhaven.com/a/modern_arm_chair_01",
+   "license": "CC0-1.0",
+   "authors": {
+    "Vibrant Nordic": "All"
+   },
+   "source_files": [
+    {
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/modern_arm_chair_01/modern_arm_chair_01_1k.gltf",
+     "md5": "a5ce303bc2962fe98b733fcdfa5a842b"
+    },
+    {
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/modern_arm_chair_01/modern_arm_chair_01_pillow_nor_gl_1k.jpg",
+     "md5": "6804f34108fcc755f0c84dd3c638270c"
+    },
+    {
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/modern_arm_chair_01/modern_arm_chair_01_legs_nor_gl_1k.jpg",
+     "md5": "7cece7eccf75588af5b5df9b095d2c97"
+    },
+    {
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/modern_arm_chair_01/modern_arm_chair_01_pillow_arm_1k.jpg",
+     "md5": "772495ddbf26ca3de4b31298f10113b9"
+    },
+    {
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/modern_arm_chair_01/modern_arm_chair_01_legs_diff_1k.jpg",
+     "md5": "778f1897e07ff81b2bc338f3d463ad1f"
+    },
+    {
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/modern_arm_chair_01/modern_arm_chair_01_legs_arm_1k.jpg",
+     "md5": "9c69cb001df175bddf6d1c2436567fb7"
+    },
+    {
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/8k/modern_arm_chair_01/modern_arm_chair_01.bin",
+     "md5": "5a8f2ea1c79ea484140e484b2a621670"
+    },
+    {
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/modern_arm_chair_01/modern_arm_chair_01_pillow_diff_1k.jpg",
+     "md5": "2e4f64c633c3cb1656ad3eabdb3f0607"
+    }
+   ],
+   "units": "metre",
+   "axes": "glTF Y-up (imported as Blueberry Z-up)",
+   "pivot": "as authored; fitted to the procedural asset's footprint, base on the floor",
+   "bbox_min_m": [
+    -0.4068,
+    0.0004,
+    -0.5755
+   ],
+   "bbox_max_m": [
+    0.4135,
+    1.0232,
+    0.4111
+   ],
+   "dimensions_m": [
+    0.8203,
+    1.0229,
+    0.9866
+   ],
+   "triangles": 8916,
+   "materials": [
+    "chair_arm_modern_m0",
+    "chair_arm_modern_m1"
+   ],
+   "textures": [
+    {
+     "file": "textures/chair_arm_modern_m0_albedo.jpg",
+     "px": [
+      512,
+      512
+     ],
+     "source_px": 1024
+    },
+    {
+     "file": "textures/chair_arm_modern_m1_albedo.jpg",
+     "px": [
+      512,
+      512
+     ],
+     "source_px": 1024
+    }
+   ],
+   "model_bytes": 242436,
+   "texture_bytes": 61851,
+   "sha256": "bf8917f752849aab99e6ccb240b9fa47f3f793e31334f9e988b5cf4eb8af577e"
+  },
+  {
+   "id": "ottoman_leather",
+   "version": "1.0.0",
+   "category": "seating",
+   "file": "models/ottoman_leather.glb",
+   "replaces_procedural": [],
+   "source": "https://polyhaven.com/a/Ottoman_01",
+   "license": "CC0-1.0",
+   "authors": {
+    "Caspian Fortune": "All"
+   },
+   "source_files": [
+    {
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/Ottoman_01/Ottoman_01_1k.gltf",
+     "md5": "48acca9b9feae8092e95e291b9e8107b"
+    },
+    {
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/Ottoman_01/Ottoman_01_arm_1k.jpg",
+     "md5": "79da86b6af7c611f753821fc35bafa54"
+    },
+    {
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/4k/Ottoman_01/Ottoman_01.bin",
+     "md5": "7acac7b0744e80e7988c531677d6d57b"
+    },
+    {
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/Ottoman_01/Ottoman_01_diff_1k.jpg",
+     "md5": "20121319f4f9346481bce2abfcb1d2b0"
+    },
+    {
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/Ottoman_01/Ottoman_01_nor_gl_1k.jpg",
+     "md5": "1e9fd1ac43f716b9e6e97a656517a275"
+    }
+   ],
+   "units": "metre",
+   "axes": "glTF Y-up (imported as Blueberry Z-up)",
+   "pivot": "as authored; fitted to the procedural asset's footprint, base on the floor",
+   "bbox_min_m": [
+    -0.4402,
+    -0.0,
+    -0.3097
+   ],
+   "bbox_max_m": [
+    0.4444,
+    0.6243,
+    0.3115
+   ],
+   "dimensions_m": [
+    0.8846,
+    0.6243,
+    0.6211
+   ],
+   "triangles": 4240,
+   "materials": [
+    "ottoman_leather_m0"
+   ],
+   "textures": [
+    {
+     "file": "textures/ottoman_leather_m0_albedo.jpg",
+     "px": [
+      512,
+      512
+     ],
+     "source_px": 1024
+    }
+   ],
+   "model_bytes": 116348,
+   "texture_bytes": 34018,
+   "sha256": "67682bf82e75c7a690f59c460dafff8b03f513a9c0b477efd1c2bae4cacff2b7"
+  },
+  {
+   "id": "sofa_two_seat",
+   "version": "1.0.0",
+   "category": "seating",
+   "file": "models/sofa_two_seat.glb",
+   "replaces_procedural": [],
+   "source": "https://polyhaven.com/a/sofa_02",
+   "license": "CC0-1.0",
+   "authors": {
+    "Kirill Sannikov": "All"
+   },
+   "source_files": [
+    {
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/sofa_02/sofa_02_1k.gltf",
+     "md5": "ec2590dc8433a523d0fe9e507766c16f"
+    },
+    {
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/sofa_02/sofa_02_diff_1k.jpg",
+     "md5": "0452c7d8dd3ef414d5ed3055085028a1"
+    },
+    {
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/sofa_02/sofa_02_arm_1k.jpg",
+     "md5": "78799d978a1117ba83dbffed9af0fa33"
+    },
+    {
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/sofa_02/sofa_02_nor_gl_1k.jpg",
+     "md5": "968528a369bced172d34275dba5aebf1"
+    },
+    {
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/4k/sofa_02/sofa_02.bin",
+     "md5": "024d6f57a7c2ee7915430cd6e1c2651e"
+    }
+   ],
+   "units": "metre",
+   "axes": "glTF Y-up (imported as Blueberry Z-up)",
+   "pivot": "as authored; fitted to the procedural asset's footprint, base on the floor",
+   "bbox_min_m": [
+    -0.9036,
+    -0.0,
+    -0.509
+   ],
+   "bbox_max_m": [
+    0.9036,
+    0.7095,
+    0.3088
+   ],
+   "dimensions_m": [
+    1.8072,
+    0.7095,
+    0.8178
+   ],
+   "triangles": 2728,
+   "materials": [
+    "sofa_two_seat_m0"
+   ],
+   "textures": [
+    {
+     "file": "textures/sofa_two_seat_m0_albedo.jpg",
+     "px": [
+      512,
+      512
+     ],
+     "source_px": 1024
+    }
+   ],
+   "model_bytes": 76588,
+   "texture_bytes": 30326,
+   "sha256": "038c08053558255009d1e127aecdffdcd7d076d7741c2e032a5c80013b3e92a2"
+  },
+  {
+   "id": "table_side_oak",
+   "version": "1.0.0",
+   "category": "table",
+   "file": "models/table_side_oak.glb",
+   "replaces_procedural": [],
+   "source": "https://polyhaven.com/a/side_table_01",
+   "license": "CC0-1.0",
+   "authors": {
+    "James Ray Cock": "All"
+   },
+   "source_files": [
+    {
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/side_table_01/side_table_01_1k.gltf",
+     "md5": "4f72b88ca0cb4329d09d87788df495f3"
+    },
+    {
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/8k/side_table_01/side_table_01.bin",
+     "md5": "344e55dbf8dc39b1bca0ca66b956a8dc"
+    },
+    {
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/side_table_01/side_table_01_diff_1k.jpg",
+     "md5": "858d3b2c5f7f4c733a5c6a32183b11de"
+    },
+    {
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/side_table_01/side_table_01_nor_gl_1k.jpg",
+     "md5": "9252911489f1024faad8bb1443d31d9e"
+    },
+    {
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/side_table_01/side_table_01_arm_1k.jpg",
+     "md5": "79435258a51369b735349763689f1cba"
+    }
+   ],
+   "units": "metre",
+   "axes": "glTF Y-up (imported as Blueberry Z-up)",
+   "pivot": "as authored; fitted to the procedural asset's footprint, base on the floor",
+   "bbox_min_m": [
+    -0.275,
+    -0.0024,
+    -0.225
+   ],
+   "bbox_max_m": [
+    0.275,
+    0.5483,
+    0.225
+   ],
+   "dimensions_m": [
+    0.55,
+    0.5507,
+    0.45
+   ],
+   "triangles": 2756,
+   "materials": [
+    "table_side_oak_m0"
+   ],
+   "textures": [
+    {
+     "file": "textures/table_side_oak_m0_albedo.jpg",
+     "px": [
+      512,
+      512
+     ],
+     "source_px": 1024
+    }
+   ],
+   "model_bytes": 118932,
+   "texture_bytes": 58647,
+   "sha256": "0feed3b08f891ea874deafce0d6c62c5f22147ec49b48f2727137cbbbf29280b"
+  },
+  {
+   "id": "table_coffee_round",
+   "version": "1.0.0",
+   "category": "table",
+   "file": "models/table_coffee_round.glb",
+   "replaces_procedural": [],
+   "source": "https://polyhaven.com/a/coffee_table_round_01",
+   "license": "CC0-1.0",
+   "authors": {
+    "Ulan Cabanilla": "All"
+   },
+   "source_files": [
+    {
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/coffee_table_round_01/coffee_table_round_01_1k.gltf",
+     "md5": "fa8772e8942e1863230b6745105c9a8e"
+    },
+    {
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/coffee_table_round_01/coffee_table_round_01_diff_1k.jpg",
+     "md5": "601977ab1b864988194728e1dda076a8"
+    },
+    {
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/coffee_table_round_01/coffee_table_round_01_arm_1k.jpg",
+     "md5": "b44425836ab0c932fe4ff136ce6f2fe8"
+    },
+    {
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/8k/coffee_table_round_01/coffee_table_round_01.bin",
+     "md5": "a664b067fa0ae9b6e0a8fa5878986816"
+    },
+    {
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/coffee_table_round_01/coffee_table_round_01_nor_gl_1k.jpg",
+     "md5": "81a9885a83ff0b259514e8bce38b6b69"
+    }
+   ],
+   "units": "metre",
+   "axes": "glTF Y-up (imported as Blueberry Z-up)",
+   "pivot": "as authored; fitted to the procedural asset's footprint, base on the floor",
+   "bbox_min_m": [
+    -0.6507,
+    -0.0014,
+    -0.6507
+   ],
+   "bbox_max_m": [
+    0.6507,
+    0.4896,
+    0.6507
+   ],
+   "dimensions_m": [
+    1.3013,
+    0.491,
+    1.3013
+   ],
+   "triangles": 4044,
+   "materials": [
+    "table_coffee_round_m0"
+   ],
+   "textures": [
+    {
+     "file": "textures/table_coffee_round_m0_albedo.jpg",
+     "px": [
+      512,
+      512
+     ],
+     "source_px": 1024
+    }
+   ],
+   "model_bytes": 127312,
+   "texture_bytes": 36835,
+   "sha256": "3234f434b03584a9a075b7034fad59ebbb9959842bac87039ae94816f785d72c"
+  },
+  {
+   "id": "shelves_display_oak",
+   "version": "1.0.0",
+   "category": "storage",
+   "file": "models/shelves_display_oak.glb",
+   "replaces_procedural": [],
+   "source": "https://polyhaven.com/a/wooden_display_shelves_01",
+   "license": "CC0-1.0",
+   "authors": {
+    "James Ray Cock": "All"
+   },
+   "source_files": [
+    {
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/wooden_display_shelves_01/wooden_display_shelves_01_1k.gltf",
+     "md5": "e807901382c7223238c5c3fd5bad5d8e"
+    },
+    {
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/wooden_display_shelves_01/wooden_display_shelves_01_arm_1k.jpg",
+     "md5": "526dc6c49a7ce366b61f04ab794107ee"
+    },
+    {
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/wooden_display_shelves_01/wooden_display_shelves_01_nor_gl_1k.jpg",
+     "md5": "696f1c48d08ffcc4bfc90e4aabc91286"
+    },
+    {
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/8k/wooden_display_shelves_01/wooden_display_shelves_01.bin",
+     "md5": "d26e27c0c3a7c6b247b220a49379298f"
+    },
+    {
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/wooden_display_shelves_01/wooden_display_shelves_01_diff_1k.jpg",
+     "md5": "b3f7519052957a3f0199e5fcd742a0b6"
+    }
+   ],
+   "units": "metre",
+   "axes": "glTF Y-up (imported as Blueberry Z-up)",
+   "pivot": "as authored; fitted to the procedural asset's footprint, base on the floor",
+   "bbox_min_m": [
+    -0.1858,
+    0.0004,
+    -0.5389
+   ],
+   "bbox_max_m": [
+    0.1858,
+    1.5566,
+    0.5389
+   ],
+   "dimensions_m": [
+    0.3715,
+    1.5562,
+    1.0778
+   ],
+   "triangles": 3174,
+   "materials": [
+    "shelves_display_oak_m0"
+   ],
+   "textures": [
+    {
+     "file": "textures/shelves_display_oak_m0_albedo.jpg",
+     "px": [
+      512,
+      512
+     ],
+     "source_px": 1024
+    }
+   ],
+   "model_bytes": 108896,
+   "texture_bytes": 47139,
+   "sha256": "ef427cfabe20bcc34847d1061c0e19ec019f8e4f6e14d6da19f5101fb9dd6331"
+  },
+  {
+   "id": "shelves_steel_frame",
+   "version": "1.0.0",
+   "category": "storage",
+   "file": "models/shelves_steel_frame.glb",
+   "replaces_procedural": [],
+   "source": "https://polyhaven.com/a/steel_frame_shelves_03",
+   "license": "CC0-1.0",
+   "authors": {
+    "Ulan Cabanilla": "All"
+   },
+   "source_files": [
+    {
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/steel_frame_shelves_03/steel_frame_shelves_03_1k.gltf",
+     "md5": "e389462d732290668ee1e33475afcd8d"
+    },
+    {
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/steel_frame_shelves_03/steel_frame_shelves_03_drawers_arm_1k.jpg",
+     "md5": "7316de210ab4f9b762e0aced9fe6ba20"
+    },
+    {
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/steel_frame_shelves_03/steel_frame_shelves_03_diff_1k.jpg",
+     "md5": "b3618cb3cb90a8c1539604b45941f2cb"
+    },
+    {
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/4k/steel_frame_shelves_03/steel_frame_shelves_03.bin",
+     "md5": "2e253fa77e783e48fe1b09fb0e371a8f"
+    },
+    {
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/steel_frame_shelves_03/steel_frame_shelves_03_drawers_nor_gl_1k.jpg",
+     "md5": "912c158eb332ed3d59c2727c083978d1"
+    },
+    {
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/steel_frame_shelves_03/steel_frame_shelves_03_arm_1k.jpg",
+     "md5": "960ad4572f3f43ed5a8783c06a70164f"
+    },
+    {
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/steel_frame_shelves_03/steel_frame_shelves_03_drawers_diff_1k.jpg",
+     "md5": "0e132ec1c91856326b0e286d4c5b307d"
+    },
+    {
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/steel_frame_shelves_03/steel_frame_shelves_03_nor_gl_1k.jpg",
+     "md5": "e1f11e6173107c6d2046f233b94da2e0"
+    }
+   ],
+   "units": "metre",
+   "axes": "glTF Y-up (imported as Blueberry Z-up)",
+   "pivot": "as authored; fitted to the procedural asset's footprint, base on the floor",
+   "bbox_min_m": [
+    -1.0445,
+    -0.05,
+    -0.6157
+   ],
+   "bbox_max_m": [
+    1.3066,
+    2.3116,
+    0.3601
+   ],
+   "dimensions_m": [
+    2.3511,
+    2.3616,
+    0.9759
+   ],
+   "triangles": 8396,
+   "materials": [
+    "shelves_steel_frame_m0",
+    "shelves_steel_frame_m1"
+   ],
+   "textures": [
+    {
+     "file": "textures/shelves_steel_frame_m0_albedo.jpg",
+     "px": [
+      512,
+      512
+     ],
+     "source_px": 1024
+    },
+    {
+     "file": "textures/shelves_steel_frame_m1_albedo.jpg",
+     "px": [
+      512,
+      512
+     ],
+     "source_px": 1024
+    }
+   ],
+   "model_bytes": 262980,
+   "texture_bytes": 93478,
+   "sha256": "380c563a6e55841e4a08d8d434844d22cf4a9458d013cbaa8a90c6449993917a"
+  },
+  {
+   "id": "lamp_ceiling_dome",
+   "version": "1.0.0",
+   "category": "lighting",
+   "file": "models/lamp_ceiling_dome.glb",
+   "replaces_procedural": [],
+   "source": "https://polyhaven.com/a/modern_ceiling_lamp_01",
+   "license": "CC0-1.0",
+   "authors": {
+    "James Ray Cock": "All"
+   },
+   "source_files": [
+    {
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/modern_ceiling_lamp_01/modern_ceiling_lamp_01_1k.gltf",
+     "md5": "b85c212ffcc2cb9c74b9e68f314fec3b"
+    },
+    {
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/modern_ceiling_lamp_01/modern_ceiling_lamp_01_arm_1k.jpg",
+     "md5": "6667aa4091a273a041715dccd3b83bc8"
+    },
+    {
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/modern_ceiling_lamp_01/modern_ceiling_lamp_01_diff_1k.jpg",
+     "md5": "7197acc141761c4c417023b9fb58db95"
+    },
+    {
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/8k/modern_ceiling_lamp_01/modern_ceiling_lamp_01.bin",
+     "md5": "48b86e7e6db78e6d3dfd85b765c3ab68"
+    },
+    {
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/modern_ceiling_lamp_01/modern_ceiling_lamp_01_nor_gl_1k.jpg",
+     "md5": "f3ebd90aa565968ce1faf25a03b1f912"
+    }
+   ],
+   "units": "metre",
+   "axes": "glTF Y-up (imported as Blueberry Z-up)",
+   "pivot": "as authored; fitted to the procedural asset's footprint, base on the floor",
+   "bbox_min_m": [
+    -0.2158,
+    0.2211,
+    -0.2143
+   ],
+   "bbox_max_m": [
+    0.2159,
+    1.1726,
+    0.2173
+   ],
+   "dimensions_m": [
+    0.4316,
+    0.9516,
+    0.4317
+   ],
+   "triangles": 5602,
+   "materials": [
+    "lamp_ceiling_dome_m0",
+    "lamp_ceiling_dome_m1",
+    "lamp_ceiling_dome_m2"
+   ],
+   "textures": [
+    {
+     "file": "textures/lamp_ceiling_dome_m0_albedo.jpg",
+     "px": [
+      512,
+      512
+     ],
+     "source_px": 1024
+    },
+    {
+     "file": "textures/lamp_ceiling_dome_m1_albedo.jpg",
+     "px": [
+      512,
+      512
+     ],
+     "source_px": 1024
+    },
+    {
+     "file": "textures/lamp_ceiling_dome_m2_albedo.jpg",
+     "px": [
+      512,
+      512
+     ],
+     "source_px": 1024
+    }
+   ],
+   "model_bytes": 149068,
+   "texture_bytes": 85068,
+   "sha256": "74d16ba774e26dad83dabb7ca50bd723acb6341f4c30c14dccc2dab516f6abdc"
+  },
+  {
+   "id": "vase_ceramic_white",
+   "version": "1.0.0",
+   "category": "decor",
+   "file": "models/vase_ceramic_white.glb",
+   "replaces_procedural": [],
+   "source": "https://polyhaven.com/a/ceramic_vase_01",
+   "license": "CC0-1.0",
+   "authors": {
+    "James Ray Cock": "All"
+   },
+   "source_files": [
+    {
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/ceramic_vase_01/ceramic_vase_01_1k.gltf",
+     "md5": "8f11b5472424578c2c505dee271a0868"
+    },
+    {
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/ceramic_vase_01/ceramic_vase_01_nor_gl_1k.jpg",
+     "md5": "46081f52a4e9bb58d706477318627a22"
+    },
+    {
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/ceramic_vase_01/ceramic_vase_01_diff_1k.jpg",
+     "md5": "52337c4fedc46490476d46a8950e1d6b"
+    },
+    {
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/ceramic_vase_01/ceramic_vase_01_arm_1k.jpg",
+     "md5": "14e56f6d0f810525ddcf9305fa09f495"
+    },
+    {
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/8k/ceramic_vase_01/ceramic_vase_01.bin",
+     "md5": "73f8a0f911f2d377e3b925b0ae9c7d4c"
+    }
+   ],
+   "units": "metre",
+   "axes": "glTF Y-up (imported as Blueberry Z-up)",
+   "pivot": "as authored; fitted to the procedural asset's footprint, base on the floor",
+   "bbox_min_m": [
+    -0.1018,
+    0.0012,
+    -0.1018
+   ],
+   "bbox_max_m": [
+    0.1018,
+    0.4015,
+    0.1018
+   ],
+   "dimensions_m": [
+    0.2036,
+    0.4003,
+    0.2036
+   ],
+   "triangles": 10296,
+   "materials": [
+    "vase_ceramic_white_m0"
+   ],
+   "textures": [
+    {
+     "file": "textures/vase_ceramic_white_m0_albedo.jpg",
+     "px": [
+      512,
+      512
+     ],
+     "source_px": 1024
+    }
+   ],
+   "model_bytes": 240372,
+   "texture_bytes": 8622,
+   "sha256": "4f567beeeb6f603873f0955a4acc9376f13a7845adb25c111aec4d5f012f8816"
+  },
+  {
+   "id": "frame_hanging_print",
+   "version": "1.0.0",
+   "category": "decor",
+   "file": "models/frame_hanging_print.glb",
+   "replaces_procedural": [],
+   "source": "https://polyhaven.com/a/hanging_picture_frame_01",
+   "license": "CC0-1.0",
+   "authors": {
+    "James Ray Cock": "All"
+   },
+   "source_files": [
+    {
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/hanging_picture_frame_01/hanging_picture_frame_01_1k.gltf",
+     "md5": "54726d9c81e19d8745b3d26d18b89c89"
+    },
+    {
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/hanging_picture_frame_01/hanging_picture_frame_01_artwork_roughness_1k.jpg",
+     "md5": "b8e5b8431b0c53b20d83ec0bcff51747"
+    },
+    {
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/8k/hanging_picture_frame_01/hanging_picture_frame_01.bin",
+     "md5": "ed2c512ea5e3dcdcfc70c53b4de24099"
+    },
+    {
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/hanging_picture_frame_01/hanging_picture_frame_01_artwork_diff_1k.jpg",
+     "md5": "bf926c376e335ac3272564924f9d4e52"
+    },
+    {
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/hanging_picture_frame_01/hanging_picture_frame_01_artwork_nor_gl_1k.jpg",
+     "md5": "6c3858a15263cfd9621d88c2eabe9d71"
+    },
+    {
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/hanging_picture_frame_01/hanging_picture_frame_01_arm_1k.jpg",
+     "md5": "8d9dd625ec0705f3ac0a2ec2b402844e"
+    },
+    {
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/hanging_picture_frame_01/hanging_picture_frame_01_nor_gl_1k.jpg",
+     "md5": "2ff7cca9a9b2918b5476d39c13592214"
+    },
+    {
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/hanging_picture_frame_01/hanging_picture_frame_01_diff_1k.jpg",
+     "md5": "4311cd03620cafa59976f9e8b7b26f88"
+    }
+   ],
+   "units": "metre",
+   "axes": "glTF Y-up (imported as Blueberry Z-up)",
+   "pivot": "as authored; fitted to the procedural asset's footprint, base on the floor",
+   "bbox_min_m": [
+    -0.297,
+    -0.4205,
+    0.0001
+   ],
+   "bbox_max_m": [
+    0.297,
+    0.4205,
+    0.0159
+   ],
+   "dimensions_m": [
+    0.594,
+    0.841,
+    0.0157
+   ],
+   "triangles": 2586,
+   "materials": [
+    "frame_hanging_print_m0",
+    "frame_hanging_print_m1",
+    "frame_hanging_print_m2"
+   ],
+   "textures": [
+    {
+     "file": "textures/frame_hanging_print_m0_albedo.jpg",
+     "px": [
+      512,
+      512
+     ],
+     "source_px": 1024
+    },
+    {
+     "file": "textures/frame_hanging_print_m1_albedo.jpg",
+     "px": [
+      512,
+      512
+     ],
+     "source_px": 1024
+    },
+    {
+     "file": "textures/frame_hanging_print_m2_albedo.jpg",
+     "px": [
+      512,
+      512
+     ],
+     "source_px": 1024
+    }
+   ],
+   "model_bytes": 85848,
+   "texture_bytes": 70102,
+   "sha256": "d0b57e02a2c12d886da720e6c27c3d0a77cf95256524b8273b7a2135a7361412"
+  }
+ ]
+}

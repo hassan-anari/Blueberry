@@ -27,10 +27,12 @@ typedef struct {
     int tex;                       /* index into lib->tex, -1 none */
     float tile[2];                 /* metres per texture repeat */
     float roughness, metallic, opacity, emissive;
-    char tex_path[160], orm_path[160], nrm_path[160]; float normal_scale;   /* relative to the pack dir; "" = none */
+    char tex_path[600], orm_path[600], nrm_path[600]; float normal_scale;   /* full paths (pack dir joined); "" = none */
+    int albedo;                    /* texture_mode "albedo": texture is the colour (curated assets), triangles carry linear 0.80 grey */
 } bb3d_material;
 typedef struct { char kw[6][24]; int nkw; int mat; } bb3d_room_rule;
 typedef struct { char asset[48]; int primary, other; int nacc; uint32_t acc_rgb[8]; int acc_mat[8]; } bb3d_binding;
+typedef struct { char asset[48]; char file[600]; char id[64]; } bb3d_model_override;   /* curated GLB replacing a procedural asset kind */
 
 typedef struct bb3d_matlib {
     char dir[512], id[64], version[32];
@@ -38,6 +40,8 @@ typedef struct bb3d_matlib {
     bb3d_tex tex[BB3D_MAX_MATERIALS]; int ntex;
     bb3d_room_rule floor[8], wall[8]; int nfloor, nwall, floor_default, wall_default;
     bb3d_binding b[BB3D_MAX_BINDINGS]; int nb;
+    bb3d_model_override models[64]; int nmodels;
+    char packs[4][96]; int npacks;     /* "id@version" of every pack merged into this library */
     int missing_textures, hash_mismatches; size_t texture_bytes;
 } bb3d_matlib;
 
@@ -45,6 +49,9 @@ typedef struct bb3d_matlib {
  * mismatching texture only disables that texture (the material falls back to its flat colour) and is counted.
  * Returns NULL (err filled) only when the pack descriptor itself is unusable. */
 bb3d_matlib *bb3d_matlib_load(const char *pack_dir, char *err, size_t errcap);
+/* merge another pack (e.g. a curated asset pack) into the library; later packs add materials, bindings, model overrides */
+int bb3d_matlib_add_pack(bb3d_matlib *lib, const char *pack_dir, char *err, size_t errcap);
+const char *bb3d_matlib_model_for(const bb3d_matlib *lib, const char *asset);   /* full GLB path or NULL */
 void bb3d_matlib_free(bb3d_matlib *lib);
 int bb3d_matlib_find(const bb3d_matlib *lib, const char *id);          /* material index + 1, 0 = not found */
 const bb3d_material *bb3d_matlib_get(const bb3d_matlib *lib, int idx1);

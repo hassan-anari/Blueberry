@@ -1,0 +1,12 @@
+install asr.fa.whisper-large-v3-turbo-q5_0: OK  (5.6 s)
+{"package_id":"asr.fa.whisper-large-v3-turbo-q5_0","version":"v3-turbo-q5_0-5359861","engine":"whisper.cpp","installed_bytes":574041195,"source":"download","dir":"asr.fa.whisper-large-v3-turbo-q5_0"}
+{"package_id":"media.ffmpeg-lgpl-win64","version":"n8.1.4-btbn-2026-12-03","engine":"none","installed_bytes":202308792,"source":"download","dir":"media.ffmpeg-lgpl-win64"}
+
+Count             : 226
+Average           : 
+Sum               : 776385439
+Maximum           : 
+Minimum           : 
+StandardDeviation : 
+Property          : Length
+

@@ -1,0 +1,6 @@
+install asr.fa.tinyasr-en-fa: OK  (2.0 s)
+verify asr.fa.tinyasr-en-fa: OK (2 files intact)
+remove asr.fa.tinyasr-en-fa: OK 
+import asr.fa.tinyasr-en-fa: OK 
+{"package_id":"asr.fa.tinyasr-en-fa","version":"2026.12.05-70dc778","engine":"tinyasr","installed_bytes":32048492,"source":"import","dir":"asr.fa.tinyasr-en-fa"}
+remove asr.fa.tinyasr-en-fa: OK 

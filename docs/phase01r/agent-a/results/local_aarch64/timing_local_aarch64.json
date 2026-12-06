@@ -1,0 +1,341 @@
+{
+ "schema": "blueberry.phase01r.timing/1",
+ "results": [
+  {
+   "set": "fleurs_core",
+   "package": "asr.fa.pizeh-int4",
+   "variant": "t2",
+   "word_ts": "ctc_aggregated",
+   "sanity": {
+    "words": 3154,
+    "non_monotonic": 0,
+    "end_before_start": 0,
+    "outside_audio": 0,
+    "overlap_gt_50ms": 0,
+    "zero_length": 0
+   },
+   "word_onset_vs_mms": {
+    "n": 2314,
+    "median_ms": 264.0,
+    "mean_ms": 266.0,
+    "p90_ms": 353.0,
+    "within_100ms": 0.004,
+    "within_200ms": 0.161
+   },
+   "word_offset_vs_mms": {
+    "n": 2314,
+    "median_ms": 364.0,
+    "mean_ms": 475.1,
+    "p90_ms": 768.0,
+    "within_100ms": 0.001,
+    "within_200ms": 0.115
+   },
+   "onset_signed_median_ms": 264.0,
+   "offset_signed_median_ms": 364.0,
+   "word_onset_bias_removed_in_sample": {
+    "n": 2314,
+    "median_ms": 46.0,
+    "mean_ms": 54.3,
+    "p90_ms": 108.0,
+    "within_100ms": 0.873,
+    "within_200ms": 0.994
+   },
+   "word_offset_bias_removed_in_sample": {
+    "n": 2314,
+    "median_ms": 111.0,
+    "mean_ms": 222.7,
+    "p90_ms": 404.0,
+    "within_100ms": 0.462,
+    "within_200ms": 0.805
+   }
+  },
+  {
+   "set": "fleurs_core",
+   "package": "asr.fa.rizeh-int4",
+   "variant": "t2",
+   "word_ts": "ctc_aggregated",
+   "sanity": {
+    "words": 3185,
+    "non_monotonic": 0,
+    "end_before_start": 0,
+    "outside_audio": 0,
+    "overlap_gt_50ms": 0,
+    "zero_length": 0
+   },
+   "word_onset_vs_mms": {
+    "n": 2677,
+    "median_ms": 286.0,
+    "mean_ms": 285.7,
+    "p90_ms": 371.0,
+    "within_100ms": 0.005,
+    "within_200ms": 0.097
+   },
+   "word_offset_vs_mms": {
+    "n": 2677,
+    "median_ms": 369.0,
+    "mean_ms": 490.8,
+    "p90_ms": 778.0,
+    "within_100ms": 0.003,
+    "within_200ms": 0.051
+   },
+   "onset_signed_median_ms": 286.0,
+   "offset_signed_median_ms": 369.0,
+   "word_onset_bias_removed_in_sample": {
+    "n": 2677,
+    "median_ms": 42.0,
+    "mean_ms": 54.0,
+    "p90_ms": 112.0,
+    "within_100ms": 0.863,
+    "within_200ms": 0.988
+   },
+   "word_offset_bias_removed_in_sample": {
+    "n": 2677,
+    "median_ms": 100.0,
+    "mean_ms": 221.5,
+    "p90_ms": 409.0,
+    "within_100ms": 0.504,
+    "within_200ms": 0.809
+   }
+  },
+  {
+   "set": "fleurs_core",
+   "package": "asr.fa.rizeh-int8",
+   "variant": "t2",
+   "word_ts": "ctc_aggregated",
+   "sanity": {
+    "words": 3189,
+    "non_monotonic": 0,
+    "end_before_start": 0,
+    "outside_audio": 0,
+    "overlap_gt_50ms": 0,
+    "zero_length": 0
+   },
+   "word_onset_vs_mms": {
+    "n": 2688,
+    "median_ms": 285.0,
+    "mean_ms": 283.6,
+    "p90_ms": 370.0,
+    "within_100ms": 0.007,
+    "within_200ms": 0.105
+   },
+   "word_offset_vs_mms": {
+    "n": 2688,
+    "median_ms": 368.5,
+    "mean_ms": 489.0,
+    "p90_ms": 775.0,
+    "within_100ms": 0.003,
+    "within_200ms": 0.062
+   },
+   "onset_signed_median_ms": 284.0,
+   "offset_signed_median_ms": 368.0,
+   "word_onset_bias_removed_in_sample": {
+    "n": 2688,
+    "median_ms": 44.0,
+    "mean_ms": 55.2,
+    "p90_ms": 115.0,
+    "within_100ms": 0.858,
+    "within_200ms": 0.986
+   },
+   "word_offset_bias_removed_in_sample": {
+    "n": 2688,
+    "median_ms": 101.0,
+    "mean_ms": 223.8,
+    "p90_ms": 407.0,
+    "within_100ms": 0.495,
+    "within_200ms": 0.804
+   }
+  },
+  {
+   "set": "fleurs_core",
+   "package": "asr.fa.shenava-rizeh-v1.5-tzf",
+   "variant": "t2",
+   "word_ts": "native",
+   "sanity": {
+    "words": 2873,
+    "non_monotonic": 0,
+    "end_before_start": 0,
+    "outside_audio": 0,
+    "overlap_gt_50ms": 0,
+    "zero_length": 0
+   },
+   "word_onset_vs_mms": {
+    "n": 2889,
+    "median_ms": 71.0,
+    "mean_ms": 104.7,
+    "p90_ms": 234.0,
+    "within_100ms": 0.627,
+    "within_200ms": 0.863
+   },
+   "word_offset_vs_mms": {
+    "n": 2889,
+    "median_ms": 77.0,
+    "mean_ms": 106.9,
+    "p90_ms": 212.0,
+    "within_100ms": 0.611,
+    "within_200ms": 0.889
+   },
+   "onset_signed_median_ms": 47.0,
+   "offset_signed_median_ms": -14.0,
+   "word_onset_bias_removed_in_sample": {
+    "n": 2889,
+    "median_ms": 61.0,
+    "mean_ms": 94.3,
+    "p90_ms": 210.0,
+    "within_100ms": 0.694,
+    "within_200ms": 0.888
+   },
+   "word_offset_bias_removed_in_sample": {
+    "n": 2889,
+    "median_ms": 78.0,
+    "mean_ms": 106.1,
+    "p90_ms": 209.0,
+    "within_100ms": 0.615,
+    "within_200ms": 0.89
+   }
+  },
+  {
+   "set": "fleurs_core",
+   "package": "asr.fa.shenava-rizeh-v1.6-tzf",
+   "variant": "t2",
+   "word_ts": "native",
+   "sanity": {
+    "words": 2879,
+    "non_monotonic": 0,
+    "end_before_start": 0,
+    "outside_audio": 0,
+    "overlap_gt_50ms": 0,
+    "zero_length": 0
+   },
+   "word_onset_vs_mms": {
+    "n": 2889,
+    "median_ms": 72.0,
+    "mean_ms": 104.4,
+    "p90_ms": 235.0,
+    "within_100ms": 0.627,
+    "within_200ms": 0.855
+   },
+   "word_offset_vs_mms": {
+    "n": 2889,
+    "median_ms": 82.0,
+    "mean_ms": 107.7,
+    "p90_ms": 212.0,
+    "within_100ms": 0.602,
+    "within_200ms": 0.888
+   },
+   "onset_signed_median_ms": 46.0,
+   "offset_signed_median_ms": -12.0,
+   "word_onset_bias_removed_in_sample": {
+    "n": 2889,
+    "median_ms": 61.0,
+    "mean_ms": 95.1,
+    "p90_ms": 217.0,
+    "within_100ms": 0.691,
+    "within_200ms": 0.882
+   },
+   "word_offset_bias_removed_in_sample": {
+    "n": 2889,
+    "median_ms": 79.0,
+    "mean_ms": 107.1,
+    "p90_ms": 206.0,
+    "within_100ms": 0.606,
+    "within_200ms": 0.889
+   }
+  },
+  {
+   "set": "fleurs_core",
+   "package": "asr.fa.tinyasr-en-fa",
+   "variant": "t2",
+   "word_ts": "native",
+   "sanity": {
+    "words": 2866,
+    "non_monotonic": 0,
+    "end_before_start": 0,
+    "outside_audio": 0,
+    "overlap_gt_50ms": 0,
+    "zero_length": 0
+   },
+   "word_onset_vs_mms": {
+    "n": 2866,
+    "median_ms": 72.0,
+    "mean_ms": 101.8,
+    "p90_ms": 230.0,
+    "within_100ms": 0.63,
+    "within_200ms": 0.863
+   },
+   "word_offset_vs_mms": {
+    "n": 2866,
+    "median_ms": 75.0,
+    "mean_ms": 103.6,
+    "p90_ms": 209.0,
+    "within_100ms": 0.621,
+    "within_200ms": 0.893
+   },
+   "onset_signed_median_ms": 48.0,
+   "offset_signed_median_ms": -15.0,
+   "word_onset_bias_removed_in_sample": {
+    "n": 2866,
+    "median_ms": 60.0,
+    "mean_ms": 91.4,
+    "p90_ms": 203.0,
+    "within_100ms": 0.7,
+    "within_200ms": 0.895
+   },
+   "word_offset_bias_removed_in_sample": {
+    "n": 2866,
+    "median_ms": 76.0,
+    "mean_ms": 102.5,
+    "p90_ms": 206.0,
+    "within_100ms": 0.622,
+    "within_200ms": 0.894
+   }
+  },
+  {
+   "set": "fleurs_core",
+   "package": "asr.fa.vosk-small-fa-0.42",
+   "variant": "t2",
+   "word_ts": "native",
+   "sanity": {
+    "words": 2986,
+    "non_monotonic": 0,
+    "end_before_start": 0,
+    "outside_audio": 0,
+    "overlap_gt_50ms": 0,
+    "zero_length": 0
+   },
+   "word_onset_vs_mms": {
+    "n": 2765,
+    "median_ms": 42.0,
+    "mean_ms": 66.8,
+    "p90_ms": 115.0,
+    "within_100ms": 0.875,
+    "within_200ms": 0.949
+   },
+   "word_offset_vs_mms": {
+    "n": 2765,
+    "median_ms": 51.0,
+    "mean_ms": 85.7,
+    "p90_ms": 152.0,
+    "within_100ms": 0.81,
+    "within_200ms": 0.924
+   },
+   "onset_signed_median_ms": -42.0,
+   "offset_signed_median_ms": 51.0,
+   "word_onset_bias_removed_in_sample": {
+    "n": 2765,
+    "median_ms": 19.0,
+    "mean_ms": 43.6,
+    "p90_ms": 74.0,
+    "within_100ms": 0.925,
+    "within_200ms": 0.951
+   },
+   "word_offset_bias_removed_in_sample": {
+    "n": 2765,
+    "median_ms": 26.0,
+    "mean_ms": 57.9,
+    "p90_ms": 102.0,
+    "within_100ms": 0.897,
+    "within_200ms": 0.936
+   }
+  }
+ ]
+}

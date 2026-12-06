@@ -345,6 +345,7 @@ static void templates_panel(lab *L) {
     cui_ctx *ui = L->ui;
     cui_heading(ui, T(L, S_TEMPLATES), 5);
     if (cui_search(ui, "tsearch", L->search, sizeof L->search, .placeholder = T(L, S_SEARCH), .width = CUI_FILL) & CUI_CHANGED) refresh_catalog(L);
+    if (cui_button(ui, L->fa ? "به‌روزرسانی فهرست" : "Refresh catalog", .size = CUI_SIZE_SM)) { refresh_catalog(L); set_status(L, "catalog refreshed%s", ""); }
     static const char *cats[] = {"(all)", "viral", "word-pop", "semantic", "karaoke", "education", "cinematic", "editorial", "podcast", "product", "kinetic", "pastel", "pill",
                                  "outline", "stacking", "qa", "layered", "depth", "minimal", "community"};
     int prev = L->sel_cat; cui_select(ui, "tcat", cats, 20, &L->sel_cat, .width = CUI_FILL); if (prev != L->sel_cat) refresh_catalog(L);

@@ -51,6 +51,7 @@ typedef struct lab {
     int cal_mode, cal_jalali; cui_cal_event week_ev[24]; int week_n; char week_titles[24][96];
     struct { int64_t start_ms; char title[96]; char entry_id[37]; int64_t rev; } jcal[64]; int jcal_n; int jcal_drag; float jdrag_x, jdrag_y;
     timeline tl;
+    int64_t tl_s1;               /* ui-test: clip start before the snap drag (timeline.undo assertion) */
     float split_ratio, split_ratio2; int sidebar_collapsed, shell_tab; bool dialog_open;
     char search[128]; int list_total; int list_first, list_last; double frame_ms, frame_ms_max; int thumbs_loaded;
     cui_texture thumbs[64]; int thumb_ready[64];

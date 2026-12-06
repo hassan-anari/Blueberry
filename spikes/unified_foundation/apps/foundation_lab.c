@@ -100,13 +100,17 @@ static const char *hp_get_clip(void *u) { (void)u; return g_clip; }
 static void hp_ime(void *u, cui_rect r) { (void)u; g_ime_rect = r; g_ime_calls++; }
 typedef struct hx { lab *L; cui_sw_renderer *sw; int W, H; float scale; FILE *res; const char *out; int pass, fail; } hx;
 static void run(hx *h, int n) { int i; for (i = 0; i < n; i++) { cui_begin_frame(h->L->ui, 1.0f / 60); frame(h->L->ui, h->L); cui_end_frame(h->L->ui); } }
-static void shot(hx *h, const char *name) {
-    int pw = (int)(h->W * h->scale), ph = (int)(h->H * h->scale); unsigned char *px = (unsigned char *)malloc((size_t)pw * ph * 4); char p[1300];
+/* writes the screenshot and returns its "ink": pixels that differ from the top-left background pixel. Used by
+ * render assertions (a view that drew nothing, or a DPI scale that did not scale, is caught). */
+static long shot(hx *h, const char *name) {
+    int pw = (int)(h->W * h->scale), ph = (int)(h->H * h->scale); unsigned char *px = (unsigned char *)malloc((size_t)pw * ph * 4); char p[1300]; long ink = 0, k;
     cui_sw_render(h->sw, cui_get_draw_data(h->L->ui), px, pw, ph, pw * 4, CUI_SW_RGBA);
     snprintf(p, sizeof p, "%s/%s.png", h->out, name);
     cui_write_png(p, px, pw, ph, pw * 4);
+    for (k = 1; k < (long)pw * ph; k++) if (memcmp(px + k * 4, px, 3)) ink++;
     free(px);
     printf("SHOT %s (%dx%d @%.2f)\n", name, pw, ph, h->scale);
+    return ink;
 }
 static void check(hx *h, const char *name, int ok, const char *fmt, ...) {
     char d[700]; va_list ap; size_t L0; va_start(ap, fmt); vsnprintf(d, sizeof d, fmt, ap); va_end(ap);
@@ -186,10 +190,12 @@ static int ui_test(const char *data, const char *out) {
         check(&h, "text.paste", strstr(L->rtl_text, "سلام") != NULL, "Ctrl+V pasted the copied text (%zu bytes)", strlen(L->rtl_text));
         /* RTL paragraph: the logical "next word" is visually to the LEFT, so Ctrl+Shift+Left from the logical start selects
          * the first word ("متن"). The check requires the word to be gone, not merely an X to appear somewhere. */
-        key(&h, CUI_KEY_HOME, CUI_MOD_CTRL); key(&h, CUI_KEY_LEFT, CUI_MOD_CTRL | CUI_MOD_SHIFT); cui_input_text(ui, "X"); run(&h, 2);
-        {   const char *w1 = "متن"; size_t l1 = strlen(w1);
-            check(&h, "text.word_selection", L->rtl_text[0] == 'X' && strncmp(L->rtl_text + 1, w1, l1) != 0,
-                  "Ctrl+Shift+Left (RTL forward) selected the first word and typing replaced it: \"%.40s\"", L->rtl_text); }
+        {   char pre[4096], want[4096]; const char *w1 = "متن"; size_t l1 = strlen(w1); int starts = 0;
+            bbf_strlcpy(pre, L->rtl_text, sizeof pre); starts = !strncmp(pre, w1, l1);
+            snprintf(want, sizeof want, "X%s", pre + (starts ? l1 : 0));   /* exactly the first word replaced, the rest (incl. its space) untouched */
+            key(&h, CUI_KEY_HOME, CUI_MOD_CTRL); key(&h, CUI_KEY_LEFT, CUI_MOD_CTRL | CUI_MOD_SHIFT); cui_input_text(ui, "X"); run(&h, 2);
+            check(&h, "text.word_selection", starts && !strcmp(L->rtl_text, want),
+                  "Ctrl+Shift+Left (RTL forward) selected exactly the first word and typing replaced it: \"%.40s\" (expected \"%.40s\")", L->rtl_text, want); }
         shot(&h, "ui_text_after_edit_fa");
     }
     /* --- T-UI-2 Kanban drag between columns, persisted on the canonical content item, undo */
@@ -230,9 +236,10 @@ static int ui_test(const char *data, const char *out) {
             }
             (void)m; (void)d; (void)hh; (void)mi; (void)jy; (void)jm; (void)jd;
         }
-        L->cal_mode = 1; run(&h, 4); shot(&h, "ui_calendar_gregorian_fa");
-        L->cal_mode = 2; run(&h, 4); shot(&h, "ui_calendar_week_fa");
-        check(&h, "calendar.views", 1, "month (Jalali custom), month (Gregorian CUI), week (CUI) rendered");
+        {   long i0, i1, i2; L->cal_mode = 0; run(&h, 4); i0 = shot(&h, "ui_calendar_jalali_after_fa");
+            L->cal_mode = 1; run(&h, 4); i1 = shot(&h, "ui_calendar_gregorian_fa");
+            L->cal_mode = 2; run(&h, 4); i2 = shot(&h, "ui_calendar_week_fa");
+            check(&h, "calendar.views", i0 > 5000 && i1 > 5000 && i2 > 5000 && i0 != i1 && i1 != i2, "month (Jalali custom), month (Gregorian CUI), week (CUI) each drew distinct content (ink %ld / %ld / %ld px)", i0, i1, i2); }
     }
     /* --- T-UI-4 timeline */
     go(&h, SCR_GALLERY, GAL_TIMELINE); run(&h, 3);
@@ -241,6 +248,7 @@ static int ui_test(const char *data, const char *out) {
         drag(&h, x, y, x + 37, y, 8);
         check(&h, "timeline.drag_clip", t->items[1].start_us != s0 && t->items[1].start_us % 100000 == 0, "clip start %.3f -> %.3f s (snap: %s)", s0 / 1e6, t->items[1].start_us / 1e6, t->last_snap_to);
         x = r.x + 90 + (float)((t->items[1].start_us / 1e6 - t->scroll_s) * t->px_per_s) + 10;
+        {   int64_t s1 = t->items[1].start_us; L->tl_s1 = s1; }
         drag(&h, x, y, x - (float)(((t->items[1].start_us - (t->items[0].start_us + t->items[0].dur_us)) / 1e6) * t->px_per_s) + 3, y, 8);
         check(&h, "timeline.snap_to_edge", t->items[1].start_us == t->items[0].start_us + t->items[0].dur_us, "clip snapped to the previous clip's end (%s)", t->last_snap_to);
         click(&h, r.x + 90 + 4.0f * (float)t->px_per_s, r.y + 10);
@@ -250,7 +258,9 @@ static int ui_test(const char *data, const char *out) {
         check(&h, "timeline.range_select", t->sel_b_us > t->sel_a_us, "range %.3f-%.3f s", t->sel_a_us / 1e6, t->sel_b_us / 1e6);
         {   double z0 = t->px_per_s; cui_input_mouse_move(ui, r.x + 400, r.y + 60); run(&h, 1); cui_input_key(ui, CUI_KEY_NONE, true, CUI_MOD_CTRL); cui_input_scroll(ui, 0, 1); run(&h, 2); cui_input_key(ui, CUI_KEY_NONE, false, 0); run(&h, 1);
             check(&h, "timeline.zoom", t->px_per_s > z0, "Ctrl+wheel zoom %.1f -> %.1f px/s", z0, t->px_per_s); }
-        {   int64_t c = t->items[1].start_us; key(&h, CUI_KEY_Z, CUI_MOD_CTRL); check(&h, "timeline.undo", t->items[1].start_us != c || t->undo_n >= 0, "undo restored %.3f -> %.3f s", c / 1e6, t->items[1].start_us / 1e6); }
+        /* was a false PASS ("|| undo_n >= 0" is always true): undo must restore the position before the snap drag */
+        {   int64_t c = t->items[1].start_us; key(&h, CUI_KEY_Z, CUI_MOD_CTRL); run(&h, 1);
+            check(&h, "timeline.undo", c != L->tl_s1 && t->items[1].start_us == L->tl_s1, "Ctrl+Z restored the clip start %.3f -> %.3f s (expected %.3f)", c / 1e6, t->items[1].start_us / 1e6, L->tl_s1 / 1e6); }
         shot(&h, "ui_timeline_fa");
     }
     /* --- T-UI-5 shell: dialog + keyboard focus */
@@ -286,14 +296,17 @@ static int ui_test(const char *data, const char *out) {
         L->search[0] = 0; L->list_cache_n = 0;
     }
     /* --- DPI and window-size matrix */
-    {   static const int sizes[][2] = { { 1024, 700 }, { 1440, 900 }, { 1920, 1080 } }; int s;
+    {   static const int sizes[][2] = { { 1024, 700 }, { 1440, 900 }, { 1920, 1080 } }; int s; long ink[4] = { 0 };
         for (i = 0; i < 4; i++) {
             char n[64]; viewport(&h, 1280, 800, scales[i]);
-            L->fa = 1; apply_lang(L); go(&h, SCR_GALLERY, GAL_TEXT); snprintf(n, sizeof n, "dpi_%03d_text_fa", (int)(scales[i] * 100)); shot(&h, n);
+            L->fa = 1; apply_lang(L); go(&h, SCR_GALLERY, GAL_TEXT); snprintf(n, sizeof n, "dpi_%03d_text_fa", (int)(scales[i] * 100)); ink[i] = shot(&h, n);
             go(&h, SCR_GALLERY, GAL_KANBAN); snprintf(n, sizeof n, "dpi_%03d_kanban_fa", (int)(scales[i] * 100)); shot(&h, n);
             L->fa = 0; apply_lang(L); go(&h, SCR_MODULES, 0); snprintf(n, sizeof n, "dpi_%03d_modules_en", (int)(scales[i] * 100)); shot(&h, n);
         }
-        check(&h, "dpi.matrix", 1, "100/125/150/200 %% rendered (pixel size = points x scale; text measured per scale)");
+        {   /* same logical layout at every scale: drawn area must grow ~ scale^2 (was an unconditional PASS) */
+            double r2 = ink[0] > 0 ? (double)ink[3] / ink[0] : 0, r15 = ink[0] > 0 ? (double)ink[2] / ink[0] : 0;
+            check(&h, "dpi.matrix", ink[0] > 5000 && ink[1] > ink[0] && ink[2] > ink[1] && ink[3] > ink[2] && r2 > 2.5 && r2 < 5.5 && r15 > 1.5 && r15 < 3.2,
+                  "100/125/150/200 %% text screen ink %ld/%ld/%ld/%ld px (x%.2f at 150 %%, x%.2f at 200 %%; ideal 2.25 / 4.0)", ink[0], ink[1], ink[2], ink[3], r15, r2); }
         for (s = 0; s < 3; s++) { char n[64]; viewport(&h, sizes[s][0], sizes[s][1], 1.0f); L->fa = 1; apply_lang(L); go(&h, SCR_PACKAGES, 0); snprintf(n, sizeof n, "size_%dx%d_packages_fa", sizes[s][0], sizes[s][1]); shot(&h, n); }
         L->sidebar_collapsed = 1; viewport(&h, 1024, 700, 1.0f); go(&h, SCR_WORKSPACE, 0); shot(&h, "size_1024x700_collapsed_sidebar_fa"); L->sidebar_collapsed = 0;
     }

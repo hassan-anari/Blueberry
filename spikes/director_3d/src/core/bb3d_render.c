@@ -1,4 +1,5 @@
 #include "bb3d_render.h"
+#include "bb3d_material.h"
 #include "bb3d_assets.h"
 #include "bb3d_glb.h"
 #include "bb3d_sys.h"
@@ -111,6 +112,7 @@ struct bb3d_world {
     float *occ; uint64_t occ_key; float occ_ext; m4 occ_vp;
     uint8_t *aa_buf; size_t aa_cap;
     uint8_t *s_rgba; float *s_depth; uint32_t *s_ids; size_t strip_cap;
+    const bb3d_matlib *mat;            /* optional material pack (borrowed) */
 };
 bb3d_world *bb3d_world_create(void) { bb3d_world *w = (bb3d_world *)calloc(1, sizeof *w); if (w) w->cancel_after = -1; return w; }
 void bb3d_world_set_cancel_after(bb3d_world *w, int n) { w->cancel_after = n; }
@@ -129,6 +131,8 @@ void bb3d_world_release(bb3d_world *w) {
     free(w->s_rgba); free(w->s_depth); free(w->s_ids); w->s_rgba = NULL; w->s_depth = NULL; w->s_ids = NULL; w->strip_cap = 0;
 }
 void bb3d_world_destroy(bb3d_world *w) { if (!w) return; bb3d_world_release(w); free(w); }
+void bb3d_world_set_materials(bb3d_world *w, const bb3d_matlib *lib) { if (w->mat != lib) { bb3d_world_release(w); w->mat = lib; } }
+const bb3d_matlib *bb3d_world_materials(const bb3d_world *w) { return w->mat; }
 void bb3d_world_set_base_dir(bb3d_world *w, const char *dir) { snprintf(w->base_dir, sizeof w->base_dir, "%s", dir ? dir : ""); }
 
 static int cache_get(bb3d_world *w, uint64_t key, int *created) {
@@ -196,11 +200,13 @@ int bb3d_world_sync(bb3d_world *w, const bb3d_scene *s, int shot, float t, bb3d_
 #define GET(key) (ce = cache_get(w, (key), &created), (created ? gen_count++ : reuse++), ce)
     /* room: floor and walls */
     k = bb3d_fnv1a(&s->room, sizeof s->room, bb3d_fnv1a("room", 4, 0));
-    if (GET(k) >= 0 && created) { bb3d_mesh tmpw; bb3d_mesh_init(&tmpw); build_room(s, &w->cache[ce].mesh, &tmpw); bb3d_mesh_free(&tmpw); }
+    if (GET(k) >= 0 && created) { bb3d_mesh tmpw; bb3d_mesh_init(&tmpw); build_room(s, &w->cache[ce].mesh, &tmpw); bb3d_mesh_free(&tmpw);
+        if (w->mat) bb3d_matlib_bind_room(w->mat, s->loc.floor_material, NULL, s->room.floor_color, s->room.wall_color, &w->cache[ce].mesh, NULL); }
     add_inst(w, ce, m4identity(), BB3D_ENTITY(BB3D_KIND_ROOM, 0), 0, -1, -1);
     if (s->room.indoor) {
         k = bb3d_fnv1a(&s->room, sizeof s->room, bb3d_fnv1a("walls", 5, 0));
-        if (GET(k) >= 0 && created) { bb3d_mesh tmpf; bb3d_mesh_init(&tmpf); build_room(s, &tmpf, &w->cache[ce].mesh); bb3d_mesh_free(&tmpf); }
+        if (GET(k) >= 0 && created) { bb3d_mesh tmpf; bb3d_mesh_init(&tmpf); build_room(s, &tmpf, &w->cache[ce].mesh); bb3d_mesh_free(&tmpf);
+            if (w->mat) bb3d_matlib_bind_room(w->mat, NULL, s->loc.wall_material, s->room.floor_color, s->room.wall_color, NULL, &w->cache[ce].mesh); }
         add_inst(w, ce, m4identity(), BB3D_ENTITY(BB3D_KIND_ROOM, 1), INST_CULL_BACK, -1, -1);
     }
     (void)ROOM_FLOOR_OUT;
@@ -220,7 +226,10 @@ int bb3d_world_sync(bb3d_world *w, const bb3d_scene *s, int shot, float t, bb3d_
                         float red[3] = {1, 0, 1}; bb3d_box(&w->cache[ce].mesh, m4identity(), v3make(0, 0, 0.25f), v3make(0.5f, 0.5f, 0.5f), red); /* visible placeholder */
                     }
                 }
-            } else bb3d_asset_build(o->asset, &w->cache[ce].mesh, o->has_color ? o->color : NULL);
+            } else {
+                bb3d_asset_build(o->asset, &w->cache[ce].mesh, o->has_color ? o->color : NULL);
+                if (w->mat) bb3d_matlib_bind_asset(w->mat, o->asset, o->has_color ? o->color : NULL, &w->cache[ce].mesh);
+            }
         }
         add_inst(w, ce, m4trs(v3make(o->pos[0], o->pos[1], o->pos[2]), v3make(o->rot[0], o->rot[1], o->rot[2]), v3make(o->scale[0], o->scale[1], o->scale[2])),
                  BB3D_ENTITY(BB3D_KIND_OBJECT, i), 0, -1, -1);
@@ -353,12 +362,13 @@ int bb3d_entity_screen_box(const bb3d_world *w, const bb3d_view *v, int fw, int 
  *     wider PCF and a larger shadow map; ids/depth resolved to the output grid so picking stays exact
  * Everything is single-threaded and order-fixed, so identical input gives identical pixels. */
 #define VSTRIDE_IRR 6
-typedef struct { float x, y, z, w; float lc[4]; float irr[VSTRIDE_IRR]; } cvert;
+typedef struct { float x, y, z, w; float lc[4]; float irr[VSTRIDE_IRR]; float uv[2]; } cvert;
 typedef struct {
     float alb[3];                     /* linear albedo */
     int emissive;                     /* 1: unlit (alb shown as is) */
     int use_shadow;                   /* 1: per-pixel deferred shadow test against the key light */
     uint32_t id;
+    const bb3d_tex *tex;              /* optional detail texture (material pack); uv in cvert */
 } tri_shade;
 typedef struct {
     /* colour target (NULL in depth-only passes) */
@@ -395,6 +405,7 @@ static int clip_near(const cvert in[3], cvert out[4]) {
             c.x = a->x + (b->x - a->x) * t; c.y = a->y + (b->y - a->y) * t; c.z = a->z + (b->z - a->z) * t; c.w = a->w + (b->w - a->w) * t;
             for (q = 0; q < 4; q++) c.lc[q] = a->lc[q] + (b->lc[q] - a->lc[q]) * t;
             for (q = 0; q < VSTRIDE_IRR; q++) c.irr[q] = a->irr[q] + (b->irr[q] - a->irr[q]) * t;
+            c.uv[0] = a->uv[0] + (b->uv[0] - a->uv[0]) * t; c.uv[1] = a->uv[1] + (b->uv[1] - a->uv[1]) * t;
             out[n++] = c;
         }
     }
@@ -462,14 +473,18 @@ static void raster_tri(raster_ctx *rc, const cvert *v0, const cvert *v1, const c
                 pw0 *= s; pw1 *= s; pw2 *= s;
                 if (ts->emissive) { p[0] = tone8(ts->alb[0]); p[1] = tone8(ts->alb[1]); p[2] = tone8(ts->alb[2]); if (rc->gflag) rc->gflag[o] = 0; }
                 else {
-                    float bs[3], ky[3];
-                    for (q = 0; q < 3; q++) { bs[q] = v[0]->irr[q] * pw0 + v[1]->irr[q] * pw1 + v[2]->irr[q] * pw2; ky[q] = v[0]->irr[3 + q] * pw0 + v[1]->irr[3 + q] * pw1 + v[2]->irr[3 + q] * pw2; }
-                    p[0] = tone8(ts->alb[0] * (bs[0] + ky[0])); p[1] = tone8(ts->alb[1] * (bs[1] + ky[1])); p[2] = tone8(ts->alb[2] * (bs[2] + ky[2]));
+                    float bs[3], ky[3], al[3];
+                    for (q = 0; q < 3; q++) { bs[q] = v[0]->irr[q] * pw0 + v[1]->irr[q] * pw1 + v[2]->irr[q] * pw2; ky[q] = v[0]->irr[3 + q] * pw0 + v[1]->irr[3 + q] * pw1 + v[2]->irr[3 + q] * pw2; al[q] = ts->alb[q]; }
+                    if (ts->tex) {   /* material pack: perspective-correct UV, bilinear detail texture x observed colour */
+                        float mu[3]; bb3d_tex_sample(ts->tex, v[0]->uv[0] * pw0 + v[1]->uv[0] * pw1 + v[2]->uv[0] * pw2, v[0]->uv[1] * pw0 + v[1]->uv[1] * pw1 + v[2]->uv[1] * pw2, mu);
+                        for (q = 0; q < 3; q++) al[q] *= mu[q];
+                    }
+                    p[0] = tone8(al[0] * (bs[0] + ky[0])); p[1] = tone8(al[1] * (bs[1] + ky[1])); p[2] = tone8(al[2] * (bs[2] + ky[2]));
                     if (ts->use_shadow) {
                         /* light-space clip coords are linear in world space: perspective-correct interpolation; the test itself runs once
                          * per visible pixel after all triangles (deferred), so overdraw does not pay for it */
                         for (q = 0; q < 4; q++) rc->glc[(size_t)o * 4 + q] = v[0]->lc[q] * pw0 + v[1]->lc[q] * pw1 + v[2]->lc[q] * pw2;
-                        rc->gsh[(size_t)o * 3] = tone8(ts->alb[0] * bs[0]); rc->gsh[(size_t)o * 3 + 1] = tone8(ts->alb[1] * bs[1]); rc->gsh[(size_t)o * 3 + 2] = tone8(ts->alb[2] * bs[2]);
+                        rc->gsh[(size_t)o * 3] = tone8(al[0] * bs[0]); rc->gsh[(size_t)o * 3 + 1] = tone8(al[1] * bs[1]); rc->gsh[(size_t)o * 3 + 2] = tone8(al[2] * bs[2]);
                         rc->gflag[o] = 1;
                     } else if (rc->gflag) rc->gflag[o] = 0;
                 }
@@ -857,7 +872,19 @@ void bb3d_render(bb3d_world *w, const bb3d_scene *s, const bb3d_render_opts *o, 
                 ts.emissive = m->emis[j];
                 ts.use_shadow = key >= 0 && !m->emis[j] && !(in->flags & INST_NO_SHADOW);
                 ts.id = in->entity + 1;   /* +1 so that 0 means "nothing" even for room 0 */
+                ts.tex = NULL;
                 vi[0] = ia; vi[1] = ib; vi[2] = ic;
+                {   float uv6[6] = {0, 0, 0, 0, 0, 0};
+                    if (w->mat && m->tmat && m->tmat[j] && !m->emis[j]) {
+                        const bb3d_material *mt = bb3d_matlib_get(w->mat, m->tmat[j]);
+                        if (mt && mt->tex >= 0) {
+                            ts.tex = &w->mat->tex[mt->tex];
+                            if (m->uv) for (k = 0; k < 3; k++) { uv6[k * 2] = m->uv[m->idx[j * 3 + k] * 2]; uv6[k * 2 + 1] = m->uv[m->idx[j * 3 + k] * 2 + 1]; }
+                            else bb3d_tri_box_uv(m, j, v3make(v3len(v3make(in->xf.m[0], in->xf.m[1], in->xf.m[2])), v3len(v3make(in->xf.m[4], in->xf.m[5], in->xf.m[6])), v3len(v3make(in->xf.m[8], in->xf.m[9], in->xf.m[10]))), mt->tile, uv6);
+                        }
+                    }
+                    for (k = 0; k < 3; k++) { cv[k].uv[0] = uv6[k * 2]; cv[k].uv[1] = uv6[k * 2 + 1]; }
+                }
                 for (k = 0; k < 3; k++) {
                     const float *cc = w->vclip + (size_t)vi[k] * 4; int q2;
                     cv[k].x = cc[0]; cv[k].y = cc[1]; cv[k].z = cc[2]; cv[k].w = cc[3];

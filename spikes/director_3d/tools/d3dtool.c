@@ -4,6 +4,7 @@
 #include "../src/core/bb3d_scene.h"
 #include "../src/core/bb3d_render.h"
 #include "../src/core/bb3d_story.h"
+#include "../src/core/bb3d_material.h"
 #include "../src/core/bb3d_glb.h"
 #include "../src/core/bb3d_assets.h"
 #include "../src/core/bb3d_revise.h"
@@ -70,6 +71,8 @@ static int cmd_reframe(const char *in, const char *out) {
     if (bb3d_scene_save(s, out)) { fprintf(stderr, "cannot write %s\n", out); return 1; }
     printf("reframed %d shots -> %s\n", s->n_shots, out); free(s); return 0;
 }
+static const struct bb3d_matlib *g_matlib = NULL;   /* --materials=<pack dir>: optional material pack */
+static bb3d_world *tool_world(void) { bb3d_world *w = bb3d_world_create(); if (w && g_matlib) bb3d_world_set_materials(w, g_matlib); return w; }
 static unsigned g_quality = 0;   /* BB3D_DRAW_QUALITY when --quality is given */
 static int g_no_guides = 0, g_location_only = 0;
 static float g_yaw = 28, g_pitch = 30, g_distk = 1;   /* --yaw=D --pitch=D --dist=K for perspective overviews */   /* --no-guides, --location-only (photo comparisons: drop the shot plan's people and equipment) */
@@ -85,7 +88,7 @@ static void strip_plan(bb3d_scene *s) {
     for (i = 0; i < s->n_shots; i++) { s->shots[i].n_lights = 0; if (bb3d_find_actor(s, s->shots[i].subject) >= 0) s->shots[i].subject[0] = 0; }
 }
 static int cmd_render(const char *path, const char *shot, float t, const char *out, int long_px) {
-    bb3d_scene *s = scene_alloc(); bb3d_world *w = bb3d_world_create(); bb3d_frame f; int si; char dir[600];
+    bb3d_scene *s = scene_alloc(); bb3d_world *w = tool_world(); bb3d_frame f; int si; char dir[600];
     memset(&f, 0, sizeof f);
     if (load_or_report(s, path)) return 1;
     strip_plan(s);
@@ -108,14 +111,14 @@ static int render_overview(bb3d_world *w, const bb3d_scene *s, const char *mode,
     return 0;
 }
 static int cmd_overview(const char *path, const char *out, const char *mode, int W, int H, int shot) {
-    bb3d_scene *s = scene_alloc(); bb3d_world *w = bb3d_world_create(); bb3d_frame f; memset(&f, 0, sizeof f);
+    bb3d_scene *s = scene_alloc(); bb3d_world *w = tool_world(); bb3d_frame f; memset(&f, 0, sizeof f);
     if (load_or_report(s, path)) return 1;
     strip_plan(s);
     if (render_overview(w, s, mode, W, H, shot, 0, &f) || bb3d_png_write(out, &f)) return 1;
     printf("wrote %s\n", out); bb3d_frame_free(&f); bb3d_world_destroy(w); free(s); return 0;
 }
 static int cmd_storyboard(const char *path, const char *dir) {
-    bb3d_scene *s = scene_alloc(); bb3d_world *w = bb3d_world_create(); bb3d_story_result r; double t0;
+    bb3d_scene *s = scene_alloc(); bb3d_world *w = tool_world(); bb3d_story_result r; double t0;
     if (load_or_report(s, path)) return 1;
     t0 = bb3d_now_ms();
     if (bb3d_storyboard_export(w, s, dir, &r)) { fprintf(stderr, "storyboard failed\n"); return 1; }
@@ -123,7 +126,7 @@ static int cmd_storyboard(const char *path, const char *dir) {
     bb3d_world_destroy(w); free(s); return 0;
 }
 static int cmd_export_glb(const char *path, const char *out, const char *shot) {
-    bb3d_scene *s = scene_alloc(); bb3d_world *w = bb3d_world_create(); int si = 0; bb3d_glb_info gi; char err[200];
+    bb3d_scene *s = scene_alloc(); bb3d_world *w = tool_world(); int si = 0; bb3d_glb_info gi; char err[200];
     if (load_or_report(s, path)) return 1;
     if (shot) si = shot_index(s, shot);
     bb3d_world_sync(w, s, si, 0, NULL);
@@ -157,7 +160,7 @@ static int cmd_assets(const char *out_json, const char *png_dir) {
         bjw_obj_end(&jw);
         if (png_dir) {
             /* thumbnail through the normal pipeline: a one-object scene */
-            bb3d_scene *s = scene_alloc(); bb3d_world *w = bb3d_world_create(); bb3d_render_opts o; char p[600]; float ext = sz[0] > sz[2] ? sz[0] : sz[2];
+            bb3d_scene *s = scene_alloc(); bb3d_world *w = tool_world(); bb3d_render_opts o; char p[600]; float ext = sz[0] > sz[2] ? sz[0] : sz[2];
             if (sz[1] > ext) ext = sz[1];
             snprintf(s->scene_id, sizeof s->scene_id, "asset"); s->room.width = s->room.depth = 4; s->room.wall_north = 0;
             if (!strcmp(a->id, "mannequin")) { s->n_actors = 1; snprintf(s->actors[0].id, BB3D_ID_LEN, "a"); strcpy(s->actors[0].asset, "mannequin"); s->actors[0].height = 1.75f; s->actors[0].yaw = 200; s->actors[0].color[0] = 0.2f; s->actors[0].color[1] = 0.33f; s->actors[0].color[2] = 0.52f; }
@@ -243,7 +246,7 @@ static int cmd_selftest(const char *scenes_dir, const char *fixtures_dir, const 
 
     /* 1. built-in scenes validate, render, round-trip, deterministic, storyboard, GLB */
     for (i = 0; i < 3; i++) {
-        bb3d_scene *s = scene_alloc(), *s2 = scene_alloc(); bb3d_errors e; bb3d_world *w = bb3d_world_create(); bb3d_frame f1, f2; char *j1, *j2;
+        bb3d_scene *s = scene_alloc(), *s2 = scene_alloc(); bb3d_errors e; bb3d_world *w = tool_world(); bb3d_frame f1, f2; char *j1, *j2;
         uint64_t h1, h2; bb3d_story_result sr; bb3d_glb_info gi; char err[200]; char name[64];
         memset(&f1, 0, sizeof f1); memset(&f2, 0, sizeof f2);
         snprintf(p, sizeof p, "%s/%s", scenes_dir, SCENES[i]);
@@ -260,7 +263,7 @@ static int cmd_selftest(const char *scenes_dir, const char *fixtures_dir, const 
         free(j1); free(j2);
         /* deterministic reconstruction: render from the original and from the reloaded scene, fresh worlds */
         bb3d_render_shot(w, s, 0, 0, 480, 0, &f1); h1 = bb3d_frame_hash(&f1);
-        { bb3d_world *w2 = bb3d_world_create(); bb3d_render_shot(w2, s2, 0, 0, 480, 0, &f2); bb3d_world_destroy(w2); }
+        { bb3d_world *w2 = tool_world(); bb3d_render_shot(w2, s2, 0, 0, 480, 0, &f2); bb3d_world_destroy(w2); }
         h2 = bb3d_frame_hash(&f2);
         snprintf(name, sizeof name, "deterministic_render[%d]", i + 1);
         result(name, h1 == h2, "%016llx vs %016llx (%dx%d)", (unsigned long long)h1, (unsigned long long)h2, f1.w, f1.h);
@@ -355,7 +358,7 @@ static int cmd_selftest(const char *scenes_dir, const char *fixtures_dir, const 
         snprintf(p, sizeof p, "%s/import_ok.glb", fixtures_dir);
         snprintf(p2, sizeof p2, "%s/import_scene.json", fixtures_dir);
         {
-            bb3d_scene *s = scene_alloc(); bb3d_errors e; bb3d_world *w = bb3d_world_create(); bb3d_frame f; bb3d_world_stats st; memset(&f, 0, sizeof f);
+            bb3d_scene *s = scene_alloc(); bb3d_errors e; bb3d_world *w = tool_world(); bb3d_frame f; bb3d_world_stats st; memset(&f, 0, sizeof f);
             if (bb3d_file_size(p) < 0) result("import_glb_scene", -1, "fixture %s missing", p);
             else if (bb3d_scene_load(s, p2, &e)) result("import_glb_scene", 0, "%s", e.n ? e.msg[0] : "?");
             else { bb3d_world_set_base_dir(w, fixtures_dir); bb3d_render_shot(w, s, 0, 0, 480, 0, &f); bb3d_world_sync(w, s, 0, 0, &st);
@@ -365,7 +368,7 @@ static int cmd_selftest(const char *scenes_dir, const char *fixtures_dir, const 
     }
     /* 5. cancellation */
     {
-        bb3d_scene *s = scene_alloc(); bb3d_world *w = bb3d_world_create(); bb3d_story_result sr; char d[700];
+        bb3d_scene *s = scene_alloc(); bb3d_world *w = tool_world(); bb3d_story_result sr; char d[700];
         snprintf(p, sizeof p, "%s/%s", scenes_dir, SCENES[1]);
         if (!load_or_report(s, p)) {
             snprintf(d, sizeof d, "%s/cancelled", out_dir);
@@ -392,9 +395,9 @@ static int cmd_selftest(const char *scenes_dir, const char *fixtures_dir, const 
         bb3d_scene *s = scene_alloc(); double rss0, rss1, peak; int c; bb3d_frame f; memset(&f, 0, sizeof f);
         snprintf(p, sizeof p, "%s/%s", scenes_dir, SCENES[2]);
         load_or_report(s, p);
-        { bb3d_world *w = bb3d_world_create(); bb3d_render_shot(w, s, 0, 0, 480, 0, &f); bb3d_world_destroy(w); }
+        { bb3d_world *w = tool_world(); bb3d_render_shot(w, s, 0, 0, 480, 0, &f); bb3d_world_destroy(w); }
         rss0 = bb3d_rss_mb(0);
-        for (c = 0; c < 150; c++) { bb3d_world *w = bb3d_world_create(); bb3d_render_shot(w, s, c % s->n_shots, 0.5f * (c % 8), 480, 0, &f); bb3d_world_destroy(w); }
+        for (c = 0; c < 150; c++) { bb3d_world *w = tool_world(); bb3d_render_shot(w, s, c % s->n_shots, 0.5f * (c % 8), 480, 0, &f); bb3d_world_destroy(w); }
         rss1 = bb3d_rss_mb(0); peak = bb3d_rss_mb(1);
         result("repeated_create_destroy_150", rss1 - rss0 < 8.0, "rss before %.1f MB, after %.1f MB (delta %.2f), peak %.1f MB", rss0, rss1, rss1 - rss0, peak);
         bb3d_frame_free(&f); free(s);
@@ -454,7 +457,7 @@ static int cmd_selftest(const char *scenes_dir, const char *fixtures_dir, const 
         {
             static const char *LAYERS[] = { "supp_cabinet_room_1946.location.json", "owner_01_home_office.location.json" };
             for (i = 0; i < 2; i++) {
-                bb3d_scene *s = scene_alloc(); bb3d_errors e; char name[64]; int ring = 0, phone = 0, nl = 0, j, vert = 0; double t0 = bb3d_now_ms(), dt; bb3d_world *w = bb3d_world_create(); bb3d_world_stats st;
+                bb3d_scene *s = scene_alloc(); bb3d_errors e; char name[64]; int ring = 0, phone = 0, nl = 0, j, vert = 0; double t0 = bb3d_now_ms(), dt; bb3d_world *w = tool_world(); bb3d_world_stats st;
                 snprintf(p, sizeof p, "%s/%s", ldir, LAYERS[i]);
                 snprintf(name, sizeof name, "location_import_starter_plan[%d]", i + 1);
                 if (bb3d_location_import(s, p, &e)) { result(name, 0, "%s: %s", LAYERS[i], e.n ? e.msg[0] : "?"); free(s); bb3d_world_destroy(w); continue; }
@@ -490,7 +493,7 @@ static int cmd_selftest(const char *scenes_dir, const char *fixtures_dir, const 
         }
         /* quality preview: deterministic, differs from interactive, storyboard export uses it */
         {
-            bb3d_scene *s = scene_alloc(); bb3d_errors e; bb3d_world *w = bb3d_world_create(); bb3d_frame a, b, c; double t0, tq, ti; bb3d_story_result sr;
+            bb3d_scene *s = scene_alloc(); bb3d_errors e; bb3d_world *w = tool_world(); bb3d_frame a, b, c; double t0, tq, ti; bb3d_story_result sr;
             memset(&a, 0, sizeof a); memset(&b, 0, sizeof b); memset(&c, 0, sizeof c);
             snprintf(p, sizeof p, "%s/%s", ldir, PLANS[1]);
             if (bb3d_scene_load(s, p, &e)) result("quality_preview_deterministic", 0, "%s", e.n ? e.msg[0] : "?");
@@ -498,7 +501,7 @@ static int cmd_selftest(const char *scenes_dir, const char *fixtures_dir, const 
                 bb3d_world_sync(w, s, 0, 0, NULL);
                 t0 = bb3d_now_ms(); bb3d_render_shot(w, s, 0, 0, 960, 0, &c); ti = bb3d_now_ms() - t0;
                 t0 = bb3d_now_ms(); bb3d_render_shot(w, s, 0, 0, 960, BB3D_DRAW_QUALITY, &a); tq = bb3d_now_ms() - t0;
-                { bb3d_world *w2 = bb3d_world_create(); bb3d_render_shot(w2, s, 0, 0, 960, BB3D_DRAW_QUALITY, &b); bb3d_world_destroy(w2); }
+                { bb3d_world *w2 = tool_world(); bb3d_render_shot(w2, s, 0, 0, 960, BB3D_DRAW_QUALITY, &b); bb3d_world_destroy(w2); }
                 result("quality_preview_deterministic", bb3d_frame_hash(&a) == bb3d_frame_hash(&b) && bb3d_frame_hash(&a) != bb3d_frame_hash(&c),
                        "quality %016llx == %016llx, interactive %016llx; 540x960 interactive %.1f ms, quality %.1f ms", (unsigned long long)bb3d_frame_hash(&a), (unsigned long long)bb3d_frame_hash(&b), (unsigned long long)bb3d_frame_hash(&c), ti, tq);
                 snprintf(p2, sizeof p2, "%s/storyboard_quality", out_dir);
@@ -517,7 +520,7 @@ static int cmd_selftest(const char *scenes_dir, const char *fixtures_dir, const 
 
     /* 9. GLB normals (final validation fix): exporter writes the smoothed vertex normals, importer keeps authored NORMAL */
     {
-        bb3d_scene *s = scene_alloc(); bb3d_errors e; bb3d_world *w = bb3d_world_create(); bb3d_glb_info a, b, c2; char err[200], pa[700], pb[700]; int ra, rb;
+        bb3d_scene *s = scene_alloc(); bb3d_errors e; bb3d_world *w = tool_world(); bb3d_glb_info a, b, c2; char err[200], pa[700], pb[700]; int ra, rb;
         memset(&a, 0, sizeof a); memset(&b, 0, sizeof b); memset(&c2, 0, sizeof c2);
         snprintf(p, sizeof p, "%s/%s", scenes_dir, SCENES[0]);
         if (bb3d_scene_load(s, p, &e)) result("glb_normals_roundtrip", 0, "%s", e.n ? e.msg[0] : "?");
@@ -601,7 +604,7 @@ static double abcd_jolteon(const char *jolteon, const bb3d_scene *s, bb3d_world 
     return r.elapsed_ms;
 }
 static int cmd_abcd(const char *scene_path, const char *forma_glb, const char *out_dir, const char *jolteon) {
-    bb3d_scene *s = scene_alloc(), *c = scene_alloc(); bb3d_world *w = bb3d_world_create(), *wc = bb3d_world_create(), *wl = bb3d_world_create(); bj_writer jw; char p[800], dst[800], hex[65], err[200];
+    bb3d_scene *s = scene_alloc(), *c = scene_alloc(); bb3d_world *w = tool_world(), *wc = tool_world(), *wl = tool_world(); bj_writer jw; char p[800], dst[800], hex[65], err[200];
     double t; uint64_t h; bb3d_glb_info gi; bb3d_world_stats st; int ex, W = 960, H = 540;
     if (load_or_report(s, scene_path)) return 1;
     bb3d_mkdirs(out_dir);
@@ -643,7 +646,7 @@ static int cmd_abcd(const char *scene_path, const char *forma_glb, const char *o
 }
 /* ------------------------------------------------------------------ simulated AI workflow */
 static int cmd_ai_sim(const char *fx, const char *out_dir) {
-    bb3d_script sc; bb3d_constraint c; bb3d_errors e; bb3d_scene *r1 = scene_alloc(), *r2 = scene_alloc(); bb3d_world *w = bb3d_world_create();
+    bb3d_script sc; bb3d_constraint c; bb3d_errors e; bb3d_scene *r1 = scene_alloc(), *r2 = scene_alloc(); bb3d_world *w = tool_world();
     bb3d_revision_report rep; bb3d_world_stats st1, st2; bb3d_story_result sr; char p[700]; int i, ok = 1; double t0, t_apply, t_sync;
     bj_writer jw;
     bb3d_mkdirs(out_dir);
@@ -726,7 +729,7 @@ static int cmd_bench(const char *scenes_dir, const char *out_json, const char *d
         if (bb3d_scene_load(s, p, &e)) { printf("bench: cannot load %s: %s\n", p, e.n ? e.msg[0] : "?"); free(s); continue; }
         for (k = 0; k < n_load; k++) { t0 = bb3d_now_ms(); bb3d_scene_load(s, p, &e); load_ms += bb3d_now_ms() - t0; }
         load_ms /= n_load;
-        w = bb3d_world_create();
+        w = tool_world();
         t0 = bb3d_now_ms(); bb3d_world_sync(w, s, 0, 0, &st); gen_ms = bb3d_now_ms() - t0;
         t0 = bb3d_now_ms(); bb3d_world_sync(w, s, 0, 0, NULL); warm_ms = bb3d_now_ms() - t0;
         for (k = 0; k < 30; k++) { t0 = bb3d_now_ms(); bb3d_render_shot(w, s, k % s->n_shots, 0, 960, 0, &pv); prev[k] = bb3d_now_ms() - t0; }
@@ -802,7 +805,7 @@ static int jolteon_uv(const char *stdout_path, const char *name, float uv[4]) {
     free(t); return ok ? 0 : -1;
 }
 static int cmd_engines(const char *scene_path, const char *out_dir, const char *forma, const char *jolteon, const char *bonedry) {
-    bb3d_scene *s = scene_alloc(); bb3d_world *w = bb3d_world_create(); char p[800], o1[800], o2[800], ab[800]; bj_writer jw; bb3d_proc_result r; int k;
+    bb3d_scene *s = scene_alloc(); bb3d_world *w = tool_world(); char p[800], o1[800], o2[800], ab[800]; bj_writer jw; bb3d_proc_result r; int k;
     char *txt; bb3d_glb_info gi; char err[200];
     if (load_or_report(s, scene_path)) return 1;
     bb3d_mkdirs(out_dir);
@@ -828,7 +831,7 @@ static int cmd_engines(const char *scene_path, const char *out_dir, const char *
             result("forma_scene_generation", 1, "exit 0 in %.0f ms, GLB %lld bytes, %d tris, bbox z %.2f..%.2f m", r.elapsed_ms, bb3d_file_size(p), gi.triangles, (double)gi.lo[2], (double)gi.hi[2]);
             /* Forma geometry imported into the Blueberry viewport */
             {
-                bb3d_scene *si = scene_alloc(); bb3d_world *wi = bb3d_world_create(); bb3d_frame f; bb3d_render_opts o; char hex[65];
+                bb3d_scene *si = scene_alloc(); bb3d_world *wi = tool_world(); bb3d_frame f; bb3d_render_opts o; char hex[65];
                 memset(&f, 0, sizeof f);
                 *si = *s; si->n_objects = 1; si->n_actors = 0; si->n_imports = 1;
                 bb3d_sha256_file(p, hex);
@@ -948,7 +951,10 @@ static void usage(void) {
          "  flags: --quality --no-guides --location-only --yaw=D --pitch=D --dist=K");
 }
 int main(int argc, char **argv) {
-    { int a, b2 = 1; for (a = 1; a < argc; a++) { if (!strcmp(argv[a], "--quality")) g_quality = BB3D_DRAW_QUALITY; else if (!strcmp(argv[a], "--no-guides")) g_no_guides = 1; else if (!strcmp(argv[a], "--location-only")) g_location_only = 1; else if (!strncmp(argv[a], "--yaw=", 6)) g_yaw = (float)atof(argv[a] + 6); else if (!strncmp(argv[a], "--pitch=", 8)) g_pitch = (float)atof(argv[a] + 8); else if (!strncmp(argv[a], "--dist=", 7)) g_distk = (float)atof(argv[a] + 7); else argv[b2++] = argv[a]; } argc = b2; }
+    { int a, b2 = 1; for (a = 1; a < argc; a++) { if (!strcmp(argv[a], "--quality")) g_quality = BB3D_DRAW_QUALITY; else if (!strcmp(argv[a], "--no-guides")) g_no_guides = 1; else if (!strcmp(argv[a], "--location-only")) g_location_only = 1; else if (!strncmp(argv[a], "--yaw=", 6)) g_yaw = (float)atof(argv[a] + 6); else if (!strncmp(argv[a], "--pitch=", 8)) g_pitch = (float)atof(argv[a] + 8); else if (!strncmp(argv[a], "--dist=", 7)) g_distk = (float)atof(argv[a] + 7);
+        else if (!strncmp(argv[a], "--materials=", 12)) { char e[256] = ""; g_matlib = bb3d_matlib_load(argv[a] + 12, e, sizeof e);
+            if (!g_matlib) { fprintf(stderr, "material pack: %s (continuing with flat colours)\n", e); }
+            else fprintf(stderr, "material pack %s %s: %d materials, %d textures (%zu bytes decoded), %d missing\n", g_matlib->id, g_matlib->version, g_matlib->n, g_matlib->ntex, g_matlib->texture_bytes, g_matlib->missing_textures); } else argv[b2++] = argv[a]; } argc = b2; }
     if (argc < 2) { usage(); return 2; }
     if (!strcmp(argv[1], "validate") && argc >= 3) return cmd_validate(argc - 2, argv + 2);
     if (!strcmp(argv[1], "reframe") && argc == 4) return cmd_reframe(argv[2], argv[3]);

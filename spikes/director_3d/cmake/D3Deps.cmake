@@ -11,6 +11,10 @@ set(D3_CGLTF_SHA256 efb169dee911696b5d35fc8e3f7ea0c56d679debc529eba9ca6aa6443ba9
 set(D3_STBIW_URL "https://raw.githubusercontent.com/nothings/stb/6b5799bae8a1fe3792691ef4b72ae26434c3e799/stb_image_write.h")
 set(D3_STBIW_SHA256 5d89edc8bffd848f3e138b2a1dbec67aadbed591894bde16ade7c83dc233af9b)
 
+# stb_image (MIT / public domain) — JPEG/PNG decoder for optional material-pack textures; same pinned stb commit.
+set(D3_STBI_URL "https://raw.githubusercontent.com/nothings/stb/6b5799bae8a1fe3792691ef4b72ae26434c3e799/stb_image.h")
+set(D3_STBI_SHA256 dfc2aadda6295f67f677587773f25e5bf8c8ad427ed0db7c518525c91e72e020)
+
 # Fonts (SIL OFL 1.1) — same pinned releases as Phase 01A.
 set(D3_VAZIRMATN_URL "https://github.com/rastikerdar/vazirmatn/releases/download/v33.003/vazirmatn-v33.003.zip")
 set(D3_VAZIRMATN_SHA256 0a9afd41967e6f57096a56a181a23f81a2b999b62f1f2a4e4b26736580854fdb)
@@ -48,6 +52,7 @@ endfunction()
 
 d3_fetch_file(${D3_CGLTF_URL} ${D3_CGLTF_SHA256} ${D3_DEPS_DIR}/include/cgltf.h)
 d3_fetch_file(${D3_STBIW_URL} ${D3_STBIW_SHA256} ${D3_DEPS_DIR}/include/stb_image_write.h)
+d3_fetch_file(${D3_STBI_URL} ${D3_STBI_SHA256} ${D3_DEPS_DIR}/include/stb_image.h)
 set(D3_THIRD_PARTY_INCLUDE ${D3_DEPS_DIR}/include)
 
 if(D3_BUILD_LAB)

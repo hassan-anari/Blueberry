@@ -51,6 +51,10 @@ typedef struct bb3d_world bb3d_world;
 bb3d_world *bb3d_world_create(void);
 void bb3d_world_destroy(bb3d_world *w);
 void bb3d_world_set_base_dir(bb3d_world *w, const char *dir);    /* for "import:" assets */
+/* optional material pack (borrowed; NULL = flat colours, the pre-refinement look). Changing it drops cached geometry. */
+struct bb3d_matlib;
+void bb3d_world_set_materials(bb3d_world *w, const struct bb3d_matlib *lib);
+const struct bb3d_matlib *bb3d_world_materials(const bb3d_world *w);
 /* Build/refresh instances for the scene at time t. Geometry is cached by content key; moving or rotating
  * an entity re-uses its mesh, only new/changed geometry is generated. Unused cache entries are freed. */
 int bb3d_world_sync(bb3d_world *w, const bb3d_scene *s, int shot, float t, bb3d_world_stats *stats);

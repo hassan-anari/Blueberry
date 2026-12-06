@@ -13,6 +13,8 @@ typedef struct {
     uint32_t *idx; int nt, cap_t;       /* 3 indices per triangle */
     uint8_t *col;                       /* 3 bytes (sRGB) per triangle */
     uint8_t *emis;                      /* 1 byte per triangle: 1 = emissive (light surfaces) */
+    uint16_t *tmat;                     /* optional, per triangle: material index + 1 in the loaded material pack (0 = flat colour) */
+    float *uv;                          /* optional, per vertex (2 floats): authored UVs (curated GLB assets); NULL = box projection */
     int failed;
 } bb3d_mesh;
 

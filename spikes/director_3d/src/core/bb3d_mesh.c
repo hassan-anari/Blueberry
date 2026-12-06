@@ -3,9 +3,9 @@
 #include <string.h>
 
 void bb3d_mesh_init(bb3d_mesh *m) { memset(m, 0, sizeof *m); }
-void bb3d_mesh_free(bb3d_mesh *m) { free(m->v); free(m->n); free(m->idx); free(m->col); free(m->emis); memset(m, 0, sizeof *m); }
-void bb3d_mesh_clear(bb3d_mesh *m) { m->nv = 0; m->nt = 0; m->failed = 0; }
-size_t bb3d_mesh_bytes(const bb3d_mesh *m) { return (size_t)m->cap_v * sizeof(v3) * (m->n ? 2 : 1) + (size_t)m->cap_t * (12 + 3 + 1); }
+void bb3d_mesh_free(bb3d_mesh *m) { free(m->v); free(m->n); free(m->idx); free(m->col); free(m->emis); free(m->tmat); free(m->uv); memset(m, 0, sizeof *m); }
+void bb3d_mesh_clear(bb3d_mesh *m) { m->nv = 0; m->nt = 0; m->failed = 0; free(m->tmat); m->tmat = NULL; free(m->uv); m->uv = NULL; }
+size_t bb3d_mesh_bytes(const bb3d_mesh *m) { return (size_t)m->cap_v * sizeof(v3) * (m->n ? 2 : 1) + (size_t)m->cap_t * (12 + 3 + 1) + (m->tmat ? (size_t)m->nt * 2 : 0) + (m->uv ? (size_t)m->nv * 8 : 0); }
 
 int bb3d_mesh_add_vertex(bb3d_mesh *m, v3 p) {
     if (m->failed) return 0;

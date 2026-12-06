@@ -22,7 +22,7 @@ endif()
 # ---------------------------------------------------------------- 3D core (scene spec, assets, CPU renderer, GLB, storyboard, adapters)
 set(D3_CORE_SOURCES
   src/core/bb3d_json.c src/core/bb3d_sys.c src/core/bb3d_scene.c src/core/bb3d_mesh.c src/core/bb3d_assets.c
-  src/core/bb3d_render.c src/core/bb3d_glb.c src/core/bb3d_story.c src/core/bb3d_revise.c src/core/bb3d_proc.c src/core/bb3d_adapters.c)
+  src/core/bb3d_render.c src/core/bb3d_glb.c src/core/bb3d_story.c src/core/bb3d_revise.c src/core/bb3d_proc.c src/core/bb3d_adapters.c src/core/bb3d_material.c)
 add_library(bb3d_core STATIC ${D3_CORE_SOURCES})
 set_target_properties(bb3d_core PROPERTIES ${D3_C99} POSITION_INDEPENDENT_CODE ON)
 target_include_directories(bb3d_core PUBLIC src/core ${D3_THIRD_PARTY_INCLUDE})

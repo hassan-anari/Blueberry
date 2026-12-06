@@ -1,0 +1,6 @@
+gcc.exe (Rev7, Built by MSYS2 project) 16.2.0
+cmake version 4.5.1
+1.12.1
+Python 3.14.10
+runner: MINGW64_NT-10.0-26100 runnervmadfh8 3.6.12-50c44b7c.x86_64 2026-10-30 16:46 UTC x86_64 Msys
+sha: 27902a64ea0e3406090b771c136401b15fef4b48

@@ -1,0 +1,1 @@
+clean lab exit=0

@@ -1,0 +1,2 @@
+7262d0599fdc3a0448834b482d7ba6d2e37bb06ff22f02e0c2183dd42bca3eba *stage/SubtitleLab/bb_subtitle_lab.exe
+1987af49be67eec2da05fbf54ea5ea295ad0451eee430af1aa5839c5313deabb *stage/SubtitleLab/bbsi.exe

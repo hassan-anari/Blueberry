@@ -9,7 +9,7 @@ case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) X=".exe";; esac
 rm -rf "$O"; mkdir -p "$O/fonts" "$O/templates" "$O/example" "$O/models" "$O/engines"
 cp "$B/bbsi$X" "$O/"; [ -f "$B/bb_subtitle_lab$X" ] && cp "$B/bb_subtitle_lab$X" "$O/"
 cp "$F"/*.ttf "$F"/*-OFL.txt "$O/fonts/" 2>/dev/null || cp "$F"/*.ttf "$O/fonts/"
-if [ -n "$FFBIN" ]; then cp "$FFBIN"/av*.dll "$FFBIN"/sw*.dll "$O/" 2>/dev/null || true; fi
+if [ -n "$FFBIN" ]; then for d in avcodec avformat avutil swresample swscale; do cp "$FFBIN"/$d-*.dll "$O/"; done; fi   # only the libraries the Lab imports (avfilter is not needed)
 # test catalog = initial collection + post-build families (the factory publishes into this same catalog layout)
 TT="$(mktemp -d)"; cp -r "$HERE/templates/initial/." "$TT/"; rm -f "$TT/INVENTORY.json"   # never write manifests into the source tree
 "$O/bbsi$X" catalog-build "$TT" "$O/catalog" >/dev/null; rm -rf "$TT"

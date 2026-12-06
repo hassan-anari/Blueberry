@@ -4,7 +4,7 @@
 #   pack_source_root holds bb.assets.interior/1.0.0 (the pack to install after the build)
 # Exit 0 = every step passed. Writes <out_dir>/pack_install_test.txt (RESULT lines) and the renders.
 set -u
-STAGE=$1; SRC=$2; OUT=$3
+STAGE=$1; SRC=$(cd "$2" && pwd); OUT=$3
 mkdir -p "$OUT"; OUT=$(cd "$OUT" && pwd); LOG="$OUT/pack_install_test.txt"; : > "$LOG"
 T="$OUT/lab_copy"; rm -rf "$T"; cp -r "$STAGE" "$T"
 EXT=""; [ -f "$T/d3dtool.exe" ] && EXT=".exe"
@@ -51,7 +51,7 @@ rm -f packs/INSTALLED.order
 
 # 10: executables / modules unchanged
 hashes > "$OUT/hashes_after.txt"
-cmp -s "$OUT/hashes_before.txt" "$OUT/hashes_after.txt" && res binaries_unchanged PASS "$(echo $MODS | wc -w) files, SHA-256 identical" || res binaries_unchanged FAIL "hash changed"
+[ "$(cat "$OUT/hashes_before.txt")" = "$(cat "$OUT/hashes_after.txt")" ] && res binaries_unchanged PASS "$(echo $MODS | wc -w) files, SHA-256 identical" || res binaries_unchanged FAIL "hash changed"
 cd - > /dev/null; rm -rf "$T"
 echo "SUMMARY pack_install $([ $fail -eq 0 ] && echo PASS || echo FAIL)" | tee -a "$LOG"
 exit $fail

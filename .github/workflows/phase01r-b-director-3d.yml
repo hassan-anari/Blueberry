@@ -105,6 +105,7 @@ jobs:
         id: t_self
         continue-on-error: true
         run: |
+          set +e   # exit codes are captured explicitly below and checked
           cd build/stage/BlueberryDirectorLab
           ./d3dtool.exe selftest scenes fixtures ../../../evidence/selftest director_3d.dll > ../../../evidence/selftest.txt 2>&1; rc=$?
           cat ../../../evidence/selftest.txt | grep -E "^(RESULT|SUMMARY)"
@@ -115,6 +116,7 @@ jobs:
         id: t_mat
         continue-on-error: true
         run: |
+          set +e   # exit codes are captured explicitly below and checked
           cd build/stage/BlueberryDirectorLab
           ./d3dtool.exe materials-test ../../../spikes/director_3d/packs locations ../../../evidence/materials > ../../../evidence/materials_test.txt 2>&1; rc=$?
           rm -rf ../../../evidence/materials/tmp_packs
@@ -125,6 +127,7 @@ jobs:
         id: t_packinst
         continue-on-error: true
         run: |
+          set +e   # exit codes are captured explicitly below and checked
           bash spikes/director_3d/tools/pack_install_test.sh build/stage/BlueberryDirectorLab spikes/director_3d/packs evidence/pack_install; rc=$?
           echo "exit=$rc" | tee -a evidence/pack_install/pack_install_test.txt
           test $rc -eq 0
@@ -133,6 +136,7 @@ jobs:
         id: t_ai
         continue-on-error: true
         run: |
+          set +e   # exit codes are captured explicitly below and checked
           cd build/stage/BlueberryDirectorLab
           ./d3dtool.exe ai-sim fixtures ../../../evidence/ai > ../../../evidence/ai_sim.txt 2>&1; rc=$?
           cat ../../../evidence/ai_sim.txt; echo "exit=$rc" | tee -a ../../../evidence/ai_sim.txt
@@ -201,6 +205,7 @@ jobs:
         id: t_bench
         continue-on-error: true
         run: |
+          set +e   # exit codes are captured explicitly below and checked
           cd build/stage/BlueberryDirectorLab
           ./d3dtool.exe bench scenes ../../../evidence/bench_ci.json director_3d.dll > ../../../evidence/bench_ci.txt 2>&1; rc=$?
           cat ../../../evidence/bench_ci.txt; rm -rf ../../../evidence/bench_ci.json_bench_out
@@ -390,6 +395,7 @@ jobs:
         id: t_r3d
         continue-on-error: true
         run: |
+          set +e   # exit codes are captured explicitly below and checked
           cd lab_mesa; export GALLIUM_DRIVER=llvmpipe; E=../evidence_gpu; rc=0
           M=packs/bb.materials.core/1.0.0,../spikes/director_3d/packs/bb.assets.interior/1.0.0
           for L in owner_01_home_office owner_02_coffee_shop owner_03_clothing_boutique; do
@@ -413,6 +419,7 @@ jobs:
         id: t_life
         continue-on-error: true
         run: |
+          set +e   # exit codes are captured explicitly below and checked
           cd lab_mesa; export GALLIUM_DRIVER=llvmpipe
           ./d3dgpu.exe lifecycle bb3d_gpu_r3d.dll locations/owner_01_home_office.plan.json locations/owner_02_coffee_shop.plan.json --cycles=10 > ../evidence_gpu/lifecycle.txt 2>&1; rc=$?
           cat ../evidence_gpu/lifecycle.txt; echo "exit=$rc" >> ../evidence_gpu/lifecycle.txt
@@ -443,6 +450,7 @@ jobs:
         id: t_fallback_sysgl
         continue-on-error: true
         run: |
+          set +e   # exit codes are captured explicitly below and checked
           cd lab_sysgl; E=../evidence_gpu; rc=0
           ./d3dgpu.exe fallback bb3d_gpu_r3d.dll locations/owner_01_home_office.plan.json > $E/fallback_system_gl.txt 2>&1; r=$?
           echo "exit=$r" >> $E/fallback_system_gl.txt; cat $E/fallback_system_gl.txt
@@ -455,6 +463,7 @@ jobs:
         id: t_fallback_dll
         continue-on-error: true
         run: |
+          set +e   # exit codes are captured explicitly below and checked
           cd lab_sysgl; E=../evidence_gpu; rc=0
           ./d3dgpu.exe fallback does_not_exist.dll locations/owner_01_home_office.plan.json > $E/fallback_missing_dll.txt 2>&1; r=$?
           echo "exit=$r" >> $E/fallback_missing_dll.txt; cat $E/fallback_missing_dll.txt
@@ -498,7 +507,7 @@ jobs:
           cp spikes/director_3d/package/GPU_BACKEND_INSTALL.txt $B/INSTALL.txt
           cp spikes/director_3d/package/gpu_diagnostics.cmd $B/
           cp evidence_gpu/r3d_revisions.txt $B/SOURCE.txt
-          (cd $B && sha256sum * licenses/* > SHA256SUMS.txt)
+          (cd $B && find . -type f ! -name SHA256SUMS.txt | sort | xargs sha256sum > SHA256SUMS.txt)
           (cd dist && zip -qr BlueberryDirectorGPU-R3D-B-win64-$V.zip BlueberryDirectorGPU-R3D && sha256sum *.zip | tee SHA256SUMS-B.txt)
       - uses: actions/upload-artifact@v4
         if: steps.t_package.outcome == 'success'

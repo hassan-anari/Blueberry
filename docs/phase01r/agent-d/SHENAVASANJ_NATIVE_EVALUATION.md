@@ -32,12 +32,28 @@ here and was not carried into the Windows pipeline (the CI INT4 step is skipped 
 Previous agent, **Linux aarch64** (2 threads, `results/shenavasanj/sem_bench_local_aarch64_int8_t2.json`): cold load 1.305 s, first short 49.6 ms,
 warm short (8 words) 40.98 ms, warm long (220 words) 1081.1 ms, peak 350 MB, loaded 264 MB, after unload 165 MB.
 
-**Windows x64 CI** (run 47660968279, 2 threads, 115 texts): INT8 mean 61.31 ms/text, FP32 run mean 20.45 ms/text (see note), hybrid 61.99 ms, rules 0.01 ms.
-Note: the FP32 figure is lower than INT8 on the AVX2 runner — tract's FP32 matmul kernels are better optimised there than its dynamic-INT8 path.
-Thread scaling, cold load and memory from the Windows benchmark step: GATE_REGISTER.md / PERFORMANCE_REPORT.md (from the re-run).
+**Windows x64 CI** (run 47663681173, source 9cceb5d, windows-2025 runner, `results/windows_ci_run2/semantic/`):
 
-## Recommendation
+| Variant | threads | load ms | warm short (8 w) ms | warm long (220 w) ms | peak WS MB | WS after unload MB |
+|---|---|---|---|---|---|---|
+| INT8 | 1 | 1492 | 2512.8 | 56953 | 346 | 2.9 |
+| INT8 | 2 | 1477 | 1286.6 | 29281 | 346 | 7.8 |
+| INT8 | 4 | 1420 | 728.9 | 16860 | 346 | 9.3 |
+| FP32 | 2 | 1021 | 31.3 | 940 | 1323 | 8.7 |
 
-INT8 as the provisional optional model: 4x smaller download than FP32 with Pearson 0.9999 to FP32 and equal P@K. If Windows latency matters more than download
-size, FP32 is a valid alternative; no material quality issue found. Model is never bundled with the core app (artifact D is separate). Offline: the plugin and model
-need no network once extracted.
+Parity on Windows (115 texts, vs committed PyTorch FP32): INT8 Pearson 0.9999, top-30 % 0.9928, max |Δ| 0.0338, P@K 0.7487; FP32 identical to reference (1.0);
+word alignment 115/115 for every provider. Lab `--auto` with the model: analysis, unload (WS 226 → 40 MB), reload, edit during analysis, re-analysis all pass.
+
+**Material issue found: INT8 latency on Windows x64.** On this runner tract's dynamic-INT8 path is ~40x slower than FP32 (1.29 s vs 31 ms per short caption,
+29 s for a 220-word text) and scales roughly linearly with threads, i.e. it runs a generic (non-SIMD) integer kernel. An earlier run on another runner
+(47660968279) measured a mean of 61 ms/text for the same INT8 model, so the slowdown depends on the runner CPU's instruction set — it must be measured on the
+owner's PC. The previous agent's ARM64 INT8 figures (41 ms short) used tract's NEON int8 kernels.
+
+## Recommendation (revised by Windows evidence)
+
+- Quality: INT8 ≈ FP32 (no quality reason to prefer FP32).
+- Windows x64 latency: FP32 is the only variant that was fast on every runner (31 ms short / 0.94 s long), at the cost of a 649 MB download and 1.3 GB peak memory.
+- Provisional: keep **INT8 as the package format** (artifact D, 163 MB) **only after** confirming acceptable latency on the owner's PC with
+  `bbsi sem-bench`; if it is slow there, ship FP32 or run the INT8 model through ONNX Runtime (ORT INT8 measured 3.9 ms on the Linux x64 conversion job)
+  — a runtime decision for the Unified Foundation, not another compression study. Rules remain the default without any model.
+- Unload returns the process to ~8 MB above baseline (in-process plugin is acceptable; no isolated worker needed on this evidence).

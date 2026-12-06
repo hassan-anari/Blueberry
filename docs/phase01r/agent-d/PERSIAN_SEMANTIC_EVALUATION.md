@@ -30,8 +30,8 @@ machine reference, not human preference. `results/semantic/owner_review_dataset.
 Per category (P@K): the model is strongest on names (0.88), tech (0.82), education (0.81) and prices (0.78); weakest on calls-to-action (0.62) and Q&A (0.64).
 Rules are competitive on names (0.74) and CTA (0.73) and poor on long texts (0.30). The INT8–INT4–FP32 P@K differences (≤ 0.015) are within noise for 115 texts.
 
-Windows: the INT8, FP32 and hybrid providers ran on the 115 texts in CI (run 47660968279: 115 examples each, mean 61.3 ms INT8 / hybrid 62.0 ms with 2 threads,
-rules 0.01 ms). The parity summary printer crashed on a non-ASCII character before writing its table; the fixed run's parity numbers are in GATE_REGISTER.md.
+Windows (run 47663681173, `results/windows_ci_run2/semantic/semantic_results.md`): the table above reproduces on Windows x64 —
+rules, frequency, FP32 identical; INT8 Pearson 0.9999, top-30 % 0.9928, P@K 0.7487; hybrid P@K 0.7538; 115/115 alignment. Latency: see SHENAVASANJ_NATIVE_EVALUATION.md.
 
 ## Integrity guarantees (tested)
 

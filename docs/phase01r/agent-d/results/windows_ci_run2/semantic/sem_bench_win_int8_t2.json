@@ -1,0 +1,1 @@
+{"onnx":"shenavasanj_int8.onnx","threads":2,"load_ms":1477.0,"first_infer_ms_short":1286.55,"warm_short_8w_median_ms":1286.58,"warm_long_220w_median_ms":29280.73,"runs":7,"peak_ws":345890816,"peak_private":344399872,"ws_before":6844416,"ws_loaded":109772800,"private_loaded":185937920,"ws_after_unload":7786496,"private_after_unload":7839744}

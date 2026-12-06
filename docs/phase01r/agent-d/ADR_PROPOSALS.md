@@ -31,8 +31,9 @@ Foundation package manager behind the `install / resolve / list_installed` contr
 ## ADR-D06 Semantic enhancement: rules by default, ShenavaSanj INT8 as an optional pack, in-process plugin
 **Decision**: built-in rule provider always available (no download); ShenavaSanj-v1.0 @ c1f2c771, dynamic-INT8 ONNX (163 MB) on tract in a
 separately installed plugin DLL, loaded on demand and unloadable; INT4 not used (larger: 363 MB, embeddings stay FP32).
+**Windows caveat**: tract INT8 was 1.29 s per short caption on one Windows runner (FP32 31 ms); confirm on owner hardware, else FP32 or ORT runtime for this model.
 **Evidence**: SHENAVASANJ_NATIVE_EVALUATION.md, PERSIAN_SEMANTIC_EVALUATION.md (INT8 P@K 0.749 vs rules 0.596 against a *machine-assisted* reference).
-**In-process vs worker process**: see PERFORMANCE_REPORT.md — after unload the process keeps part of the allocator's high-water mark; acceptable for an
+**In-process vs worker process**: see PERFORMANCE_REPORT.md — after unload the Windows process returns to within ~8 MB of its pre-load working set; acceptable for an
 optional feature used per document. Move to an isolated worker process only if owner testing shows memory pressure on low-RAM PCs.
 
 ## ADR-D07 Audio is preserved or the export fails

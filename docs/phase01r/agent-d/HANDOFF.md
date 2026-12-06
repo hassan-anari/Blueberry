@@ -54,13 +54,17 @@ Failures fixed in the next commit: media `AUDIO-ALAC` (access violation: minimal
   Earlier run 47658496639 (51989ac) was cancelled by the workflow's own concurrency group after the build step succeeded.
 - Segmentation evaluation `segmentation/seg_eval.py` (MediaPipe + MODNet, ORT + native tract) running locally with SEG_MAX_FRAMES=90; first attempt OOM-killed with the full clip.
 
-## Pending (in order)
+## Status (final for this agent)
 
-1. Read CI run results; fix Windows-only failures (most likely: Rust MSVC plugin step, DLL closure, clean-environment step paths).
-2. Dispatch the workflow with `semantic=true` -> artifact D + Windows INT8/FP32 parity + thread scaling + unload memory.
-3. DONE: segmentation results (`docs/phase01r/agent-d/results/segmentation/`), moving-mask composite demo, verdict.
-4. Reports still missing: FEASIBILITY_REPORT, SHENAVASANJ_NATIVE_EVALUATION, PERSIAN_SEMANTIC_EVALUATION, PERFORMANCE_REPORT, GATE_REGISTER (+NOT RUN register). All others written.
-5. Update PR #8 description with final SHA, CI URL, artifacts, checksums.
+Tested source 9cceb5d, Windows CI https://github.com/hassan-anari/Blueberry/actions/runs/47663681173 — all 3 jobs success; evidence in `results/windows_ci_run2/`.
+All 18 reports written. Gate G19 (ShenavaSanj INT8 latency on Windows x64) FAILS on that runner — documented, recommendation revised.
+
+## Remaining work for a successor (optional, in priority order)
+
+1. Owner-PC `bbsi sem-bench --model models\shenavasanj --threads 4 out.json` (INT8 vs FP32) → decide INT8/FP32/ORT runtime.
+2. Real tinyasr (PR #7 artifact) inside the Lab on Windows.
+3. Moving-mask subject-depth demo export with MediaPipe FP32 masks (`seg_eval.py` writes masks; `bbsi export-mp4 --mask-dir`).
+4. CI artifacts expire after the repository's retention period (default 90 days); re-dispatch the workflow (`semantic=true`) to regenerate.
 
 ## Reproduce locally (Linux)
 
@@ -77,4 +81,4 @@ Windows: `.github/workflows/phase01r-d-subtitle-intelligence.yml` (MSYS2 UCRT64,
 
 ## Next action to resume
 
-Check https://github.com/hassan-anari/Blueberry/actions?query=branch%3Afeasibility%2Fphase01r-d-subtitle-intelligence for the newest run, fix failing steps, then step 2 above.
+Nothing mandatory remains; start with item 1 of "Remaining work" when the owner reports hardware results.

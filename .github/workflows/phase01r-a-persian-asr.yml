@@ -20,7 +20,8 @@ on:
       - ".github/workflows/phase01r-a-persian-asr.yml"
 
 concurrency:
-  group: phase01r-a-persian-asr-${{ github.ref }}
+  # dispatch runs (probes / build-only) get their own group so they do not cancel a running full benchmark
+  group: phase01r-a-persian-asr-${{ github.ref }}-${{ github.event_name }}-${{ inputs.probes_only }}-${{ inputs.bench }}
   cancel-in-progress: true
 
 permissions:

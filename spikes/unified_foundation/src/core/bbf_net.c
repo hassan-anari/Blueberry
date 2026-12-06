@@ -214,7 +214,7 @@ int bbf_http_serve(const char *dir, int port, uint64_t drop_after, int throttle_
             char buf[16384]; size_t n;
             fseek(f, (long)from, SEEK_SET);
             while ((n = fread(buf, 1, sizeof buf, f)) > 0) {
-                if (drop_after && !dropped_once && sent + n > drop_after && size > (int64_t)drop_after) {
+                if (drop_after && !dropped_once && !strstr(path, "catalog") && sent + n > drop_after && size > (int64_t)drop_after) {   /* payloads only, never the catalogue */
                     size_t part = (size_t)(drop_after - sent);
                     send_all(c, buf, part); dropped_once = 1;
                     fprintf(stderr, "bbf serve: simulated interruption after %llu bytes of %s\n", (unsigned long long)drop_after, path);

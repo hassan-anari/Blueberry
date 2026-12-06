@@ -291,6 +291,7 @@ jobs:
         continue-on-error: true
         run: |
           B=build/stage/BlueberryFoundation
+          mkdir -p $B/trust && cp fx/dev-trust.json $B/trust/   # development trust store (public keys only), as in the Integration Lab
           $B/bbf.exe serve fx/repo 18765 > evidence/fixture_server.log 2>&1 &
           echo $! > srv.pid; sleep 2
           W="$(cygpath -m $RUNNER_TEMP)/e2e"

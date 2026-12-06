@@ -109,7 +109,11 @@ static void shot(hx *h, const char *name) {
     printf("SHOT %s (%dx%d @%.2f)\n", name, pw, ph, h->scale);
 }
 static void check(hx *h, const char *name, int ok, const char *fmt, ...) {
-    char d[700]; va_list ap; va_start(ap, fmt); vsnprintf(d, sizeof d, fmt, ap); va_end(ap);
+    char d[700]; va_list ap; size_t L0; va_start(ap, fmt); vsnprintf(d, sizeof d, fmt, ap); va_end(ap);
+    /* %.Ns may cut a UTF-8 sequence: drop an incomplete trailing sequence so the evidence stays valid UTF-8 */
+    L0 = strlen(d);
+    { size_t k = L0, back = 0; while (k > 0 && back < 4 && ((unsigned char)d[k - 1] & 0xC0) == 0x80) { k--; back++; }
+      if (k > 0 && ((unsigned char)d[k - 1] & 0x80)) { unsigned char lead = (unsigned char)d[k - 1]; size_t need = lead >= 0xF0 ? 4 : lead >= 0xE0 ? 3 : lead >= 0xC0 ? 2 : 1; if (back + 1 < need) d[k - 1] = 0; } }
     if (ok) h->pass++; else h->fail++;
     printf("  [%s] %s: %s\n", ok ? "ok" : "FAIL", name, d);
     if (h->res) { char e[800]; size_t i, o = 0; for (i = 0; d[i] && o < sizeof e - 2; i++) { if (d[i] == '"' || d[i] == '\\') e[o++] = '\\'; e[o++] = (d[i] == '\n') ? ' ' : d[i]; } e[o] = 0;
@@ -180,8 +184,12 @@ static int ui_test(const char *data, const char *out) {
         check(&h, "text.select_all_replace", !strcmp(L->rtl_text, "متن جایگزین"), "typing over a full selection replaced it: \"%s\"", L->rtl_text);
         key(&h, CUI_KEY_V, CUI_MOD_CTRL);
         check(&h, "text.paste", strstr(L->rtl_text, "سلام") != NULL, "Ctrl+V pasted the copied text (%zu bytes)", strlen(L->rtl_text));
-        key(&h, CUI_KEY_HOME, CUI_MOD_CTRL); key(&h, CUI_KEY_RIGHT, CUI_MOD_CTRL | CUI_MOD_SHIFT); cui_input_text(ui, "X"); run(&h, 2);
-        check(&h, "text.word_selection", L->rtl_text[0] == 'X' || strncmp(L->rtl_text, "Xسلام", 6) == 0 || strstr(L->rtl_text, "X") != NULL, "Ctrl+Shift+Right selected a word and typing replaced it: \"%.40s\"", L->rtl_text);
+        /* RTL paragraph: the logical "next word" is visually to the LEFT, so Ctrl+Shift+Left from the logical start selects
+         * the first word ("متن"). The check requires the word to be gone, not merely an X to appear somewhere. */
+        key(&h, CUI_KEY_HOME, CUI_MOD_CTRL); key(&h, CUI_KEY_LEFT, CUI_MOD_CTRL | CUI_MOD_SHIFT); cui_input_text(ui, "X"); run(&h, 2);
+        {   const char *w1 = "متن"; size_t l1 = strlen(w1);
+            check(&h, "text.word_selection", L->rtl_text[0] == 'X' && strncmp(L->rtl_text + 1, w1, l1) != 0,
+                  "Ctrl+Shift+Left (RTL forward) selected the first word and typing replaced it: \"%.40s\"", L->rtl_text); }
         shot(&h, "ui_text_after_edit_fa");
     }
     /* --- T-UI-2 Kanban drag between columns, persisted on the canonical content item, undo */

@@ -119,9 +119,9 @@ static int cmd_catalog(int argc, char **argv) {
     if (!strcmp(op, "list") || !strcmp(op, "search")) {
         int idx[256]; int n = bbsi_cat_search(c, !strcmp(op, "search") && argc > 5 ? argv[5] : "", argc > 6 ? argv[6] : NULL, flag(argc, argv, "--compatible"), idx, 256);
         for (int i = 0; i < n; i++) { const bbsi_cat_entry *x = bbsi_cat_get(c, idx[i]);
-            printf("{\"id\":\"%s\",\"version\":\"%s\",\"category\":\"%s\",\"name_en\":\"%s\",\"name_fa\":\"%s\",\"bytes\":%llu,\"compatible\":%s,\"installed\":%s,\"active\":%s,\"favorite\":%s}\n",
+            printf("{\"id\":\"%s\",\"version\":\"%s\",\"category\":\"%s\",\"name_en\":\"%s\",\"name_fa\":\"%s\",\"bytes\":%llu,\"compatible\":%s,\"installed\":%s,\"active\":%s,\"favorite\":%s,\"renderer_min\":\"%s\",\"preview\":\"%s\"}\n",
                    x->id, x->version, x->category, x->name_en, x->name_fa, (unsigned long long)x->bytes, x->compatible ? "true" : "false", x->installed ? "true" : "false",
-                   x->active ? "true" : "false", x->favorite ? "true" : "false"); }
+                   x->active ? "true" : "false", x->favorite ? "true" : "false", x->renderer_min, x->preview); }
         printf("{\"count\":%d}\n", n);
     } else if (!strcmp(op, "install") && argc > 5) rc = bbsi_cat_install(c, argv[5], argc > 6 ? argv[6] : "", &e);
     else if (!strcmp(op, "activate") && argc > 6) rc = bbsi_cat_activate(c, argv[5], argv[6], &e);

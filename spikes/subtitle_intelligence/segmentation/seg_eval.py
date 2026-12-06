@@ -89,9 +89,16 @@ for name, (f, w, h, mode) in CANDS.items():
         r["movement_occlusion"] = f"NOT RUN: {e!r}"
     # native tract on the same frames
     if tract:
+        # tract cannot unify the published symbolic batch dim recorded in value_info with the concrete input fact:
+        # dev-time fix = static copy (batch 1, intermediate value_info dropped). Weights are untouched.
+        import onnx
+        sm = onnx.load(path); del sm.graph.value_info[:]
+        for io in list(sm.graph.input) + list(sm.graph.output):
+            d0 = io.type.tensor_type.shape.dim[0]; d0.ClearField("dim_param"); d0.dim_value = 1
+        static = os.path.join(out, f"_{name}_static.onnx"); onnx.save(sm, static)
         raw = os.path.join(out, f"_{name}.rgb"); fr.tofile(raw); mo_raw = os.path.join(out, f"_{name}.masks")
         try:
-            p = subprocess.run([tract, path, raw, str(w), str(h), str(len(fr)), mode, mo_raw, "2"], capture_output=True, text=True, timeout=900)
+            p = subprocess.run([tract, static, raw, str(w), str(h), str(len(fr)), mode, mo_raw, "2"], capture_output=True, text=True, timeout=900)
             if p.returncode == 0:
                 tj = json.loads(p.stdout.strip().splitlines()[-1]); tm = np.fromfile(mo_raw, np.uint8).reshape(len(fr), h, w) / 255.0
                 r["tract"] = {"status": "OK", **{k: tj[k] for k in ("load_ms", "first_ms", "warm_median_ms", "fps")},
@@ -100,7 +107,7 @@ for name, (f, w, h, mode) in CANDS.items():
                 r["tract"] = {"status": "FAILED", "stderr": p.stderr.strip()[-600:]}
         except Exception as e:
             r["tract"] = {"status": f"FAILED {e!r}"}
-        for x in (raw, mo_raw):
+        for x in (raw, mo_raw, static):
             if os.path.exists(x): os.remove(x)
     res["models"][name] = r
     # export masks at caption resolution (540x960) for the subject-aware demo

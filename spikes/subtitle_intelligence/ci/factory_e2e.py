@@ -98,5 +98,15 @@ check("V-06-MISSING-VERSION", rc != 0, (so + se).strip()[:160])
 off = os.path.join(out, "no_such_catalog"); rc, so, se = run([bbsi, "catalog", off, library, "installed"])
 rc2, so2, se2 = run([bbsi, "catalog", off, library, "path", "community.sticker-tilt", ""])
 check("V-07-OFFLINE-INSTALLED-USABLE", rc == 0 and "community.sticker-tilt" in so and rc2 == 0, f"{len(so.splitlines())} installed templates usable without the catalog source")
+# ---- catalog prototype features (search, categories, preview media, compatibility, installed status, favourites)
+def cat(*a):
+    rc, so, se = run([bbsi, "catalog", catalog, library, *a]); return [json.loads(l) for l in so.splitlines() if l.startswith("{")]
+r1 = cat("search", "sticker"); r2 = cat("search", "", "community"); r3 = cat("list", "--compatible")
+check("C-01-SEARCH", any(x.get("id") == "community.sticker-tilt" for x in r1), f"'sticker' -> {[x.get('id') for x in r1 if 'id' in x]}")
+check("C-02-CATEGORY", r2 and all(x.get("category") == "community" for x in r2 if "id" in x) and len([x for x in r2 if "id" in x]) >= 4, f"community -> {len([x for x in r2 if 'id' in x])} entries")
+check("C-03-PREVIEW-COMPAT-METADATA", all(x.get("preview") and x.get("renderer_min") for x in r3 if "id" in x), f"{len([x for x in r3 if 'id' in x])} compatible entries with preview + renderer_min")
+run([bbsi, "catalog", catalog, library, "favorite", "community.gradient-rise", "on"])
+r4 = [x for x in cat("search", "gradient-rise") if "id" in x]
+check("C-04-INSTALLED-FAVOURITE-STATUS", r4 and all(x["installed"] and x["favorite"] for x in r4) and sum(1 for x in r4 if x["active"]) == 1, json.dumps(r4)[:220])
 json.dump({"failures": fails, "checks": res, "exe_sha256_before": h0, "exe_sha256_after": h1}, open(os.path.join(out, "factory_e2e.json"), "w", encoding="utf-8"), indent=1)
 print(f"SUMMARY {len(res) - fails} passed, {fails} failed"); sys.exit(fails)

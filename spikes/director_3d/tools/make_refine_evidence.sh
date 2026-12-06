@@ -3,8 +3,12 @@
 # usage: make_refine_evidence.sh <stage_dir> <gpu_backend_lib|-> <packs_dir> <out_dir>
 set -e
 S=$1; G=$2; PK=$3; O=$4
+# native Windows tools do not translate MSYS paths inside a comma list: pass Windows-style (C:/...) paths
+if command -v cygpath > /dev/null 2>&1; then PK=$(cygpath -m "$PK"); O=$(cygpath -m "$O"); fi
 M="$PK/bb.materials.core/1.0.0,$PK/bb.assets.interior/1.0.0"
-cd "$S"
+mkdir -p "$O"; cd "$S"
+# both packs must be active, otherwise A1/B1 would silently lack the curated model substitution
+./d3dtool --materials=$M pack-refs fixtures/asset_gallery/asset_gallery.json > "$O/packs_check.txt" 2>&1 || { cat "$O/packs_check.txt"; echo "packs not active: $M"; exit 1; }
 for L in owner_01_home_office owner_02_coffee_shop owner_03_clothing_boutique; do
   P=locations/$L.plan.json; SH=$(./d3dtool validate $P >/dev/null 2>&1; echo 0)
   mkdir -p "$O/A0" "$O/A1" "$O/B0" "$O/B1"

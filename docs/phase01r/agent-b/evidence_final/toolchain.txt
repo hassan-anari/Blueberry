@@ -1,0 +1,2 @@
+runner_os=windows-2025
+gcc.exe (Rev7, Built by MSYS2 project) 16.2.0

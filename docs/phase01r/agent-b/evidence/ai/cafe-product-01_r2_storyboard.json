@@ -1,0 +1,112 @@
+{
+  "kind": "blueberry.director3d.storyboard",
+  "version": 1,
+  "scene_id": "cafe-product-01",
+  "revision": 2,
+  "scene_hash": "2600cc933eca252e",
+  "renderer": "bb3d_render CPU rasteriser (same code path as the interactive preview)",
+  "shots": [
+    {
+      "id": "s1_hello",
+      "camera": "cam_host",
+      "framing": "medium",
+      "move": "static",
+      "move_amount": 0,
+      "duration_s": 5,
+      "frames": [
+        {
+          "t": 0,
+          "file": "cafe-product-01_r2_s1_hello_start.png",
+          "width": 540,
+          "height": 960,
+          "pixel_hash": "22ce3b2c5d9b7eb6",
+          "pixel_sha256": "dec8631625839470700467ccc599a11b94d3b3eb35e04886db358963d1817560",
+          "camera_pos": [0, 0.5437, 1.3563],
+          "camera_target": [0, 1.45, 1.3563],
+          "fov_v_deg": 55,
+          "roll": 0
+        }
+      ],
+      "camera_height_m": 1.3563,
+      "subject_distance_m": 0.9065,
+      "focal_equiv_mm_long_edge_36mm": 34.5777,
+      "subject_vertical_fill": 0.8686
+    },
+    {
+      "id": "s2_product",
+      "camera": "cam_product",
+      "framing": "closeup",
+      "move": "push_in",
+      "move_amount": 0.3,
+      "duration_s": 4,
+      "frames": [
+        {
+          "t": 0,
+          "file": "cafe-product-01_r2_s2_product_start.png",
+          "width": 540,
+          "height": 960,
+          "pixel_hash": "396249d1c8b49829",
+          "pixel_sha256": "c886ee2800cf1c12880a288b0a19108ec2f5ed29fe7af4b1da905fe714fc978c",
+          "camera_pos": [0.3843, 0.1547, 1.105],
+          "camera_target": [0.25, 0.8, 1.105],
+          "fov_v_deg": 45,
+          "roll": 0
+        },
+        {
+          "t": 4,
+          "file": "cafe-product-01_r2_s2_product_end.png",
+          "width": 540,
+          "height": 960,
+          "pixel_hash": "4184795e8f308daf",
+          "pixel_sha256": "5de6cfbcb32985526b086e64ffbb5d20dbc5d06c605c4cae2349db9c4a4cbe0e",
+          "camera_pos": [0.344, 0.3483, 1.105],
+          "camera_target": [0.25, 0.8, 1.105],
+          "fov_v_deg": 45,
+          "roll": 0
+        }
+      ],
+      "camera_height_m": 1.105,
+      "subject_distance_m": 0.6601,
+      "focal_equiv_mm_long_edge_36mm": 43.4558,
+      "subject_vertical_fill": 0.603
+    },
+    {
+      "id": "s3_space",
+      "camera": "cam_room",
+      "framing": "wide",
+      "move": "pan",
+      "move_amount": -20,
+      "duration_s": 6,
+      "frames": [
+        {
+          "t": 0,
+          "file": "cafe-product-01_r2_s3_space_start.png",
+          "width": 540,
+          "height": 960,
+          "pixel_hash": "c997e47f57d4dcbb",
+          "pixel_sha256": "50fcb26e17582c5a9ce28dc29ed0857bb7628b2a31d584daaea93d3388850775",
+          "camera_pos": [0.8685, 0.1277, 1.6021],
+          "camera_target": [0, 1.45, 0.8158],
+          "fov_v_deg": 62,
+          "roll": 0
+        },
+        {
+          "t": 6,
+          "file": "cafe-product-01_r2_s3_space_end.png",
+          "width": 540,
+          "height": 960,
+          "pixel_hash": "a3166490f85ae447",
+          "pixel_sha256": "c6b353a359195741a49fdd0dd47c69432fe549c5a405deb0cd7eb0c75747d307",
+          "camera_pos": [0.8685, 0.1277, 1.6021],
+          "camera_target": [0.5046, 1.6673, 0.8158],
+          "fov_v_deg": 62,
+          "roll": 0
+        }
+      ],
+      "camera_height_m": 1.6021,
+      "subject_distance_m": 1.5981,
+      "focal_equiv_mm_long_edge_36mm": 29.957,
+      "subject_vertical_fill": 0.8405
+    }
+  ]
+}

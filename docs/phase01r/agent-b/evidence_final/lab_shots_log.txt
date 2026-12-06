@@ -1,0 +1,11 @@
+rss_core_only_mb 11.8
+module_load_ms 0.32 rss_with_scene_mb 51.7
+drag_actor: scene hash 5e6297d0d702757b -> 0c41819043b0228a, host x = 0.289, selected=131072
+ai: Revision r2: removed 2, added 1, modified 3, unchanged 15 entities. Geometry: 2 new meshes, 20 reused (r1 had 24).
+close_3d: rss before 52.3 MB after unload 13.8 MB
+owner boutique: objects=28 selected=65553
+reference panel: Reference photo not present (owner photos are not redistributed). Put 03_clothing_boutique.jpg in the refs folder next to director_lab.exe, or use Load reference image. SHA-256 29ca1e729f94acca…
+import invalid: Import failed: 1 problem(s) in bad_unknown_asset.location.json
+  - location.objects[0]: "asset" = "grand_piano" is not an allowed location asset (see the contract's asset list)
+import valid: Imported location "supp-cabinet-room-1946": 41 objects; starter plan added (presenter, phone on tripod, ring light, 3 shots).
+supp reference panel: cabinet_room_1946_nara_199449.jpg (1280x1030), SHA-256 verified — local file, not redistributed

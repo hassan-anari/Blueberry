@@ -1,0 +1,237 @@
+{
+ "schema": "blueberry.director3d.scene",
+ "schema_version": 1,
+ "scene_id": "owner-clothing-boutique-plan",
+ "content_id": "owner-ref-validation",
+ "revision": 1,
+ "parent_revision": 0,
+ "provenance": "manual-shot-plan-on-photo-location",
+ "title": {
+  "fa": "بوتیک — عبور از ورودی و صحبت کنار میز",
+  "en": "Boutique — walk-through and table talk"
+ },
+ "units": "m",
+ "up_axis": "z",
+ "handedness": "right",
+ "forward_axis": "+y",
+ "location": {
+  "file": "owner_03_clothing_boutique.location.json",
+  "sha256": "bee7aadd7578e68eb4f6214b332ae8baa3ad3f7f3e3945ddd00d9789cb42d5e6"
+ },
+ "objects": [],
+ "actors": [
+  {
+   "id": "presenter",
+   "asset": "mannequin",
+   "pos": [
+    -1.55,
+    -1.0,
+    0
+   ],
+   "yaw": 180,
+   "height": 1.72,
+   "pose": "talking",
+   "color": [
+    0.2,
+    0.2,
+    0.22
+   ],
+   "path": [
+    {
+     "t": 0,
+     "pos": [
+      -1.85,
+      1.6,
+      0
+     ]
+    },
+    {
+     "t": 5.0,
+     "pos": [
+      -1.6,
+      -1.0,
+      0
+     ]
+    },
+    {
+     "t": 8.0,
+     "pos": [
+      -1.55,
+      -1.0,
+      0
+     ]
+    }
+   ]
+  }
+ ],
+ "lights": [
+  {
+   "id": "softbox_key",
+   "type": "softbox",
+   "role": "key",
+   "pos": [
+    -2.6,
+    -3.0,
+    1.95
+   ],
+   "target": [
+    -1.55,
+    -1.0,
+    1.45
+   ],
+   "intensity": 1.3,
+   "color_temp_k": 5600,
+   "size": [
+    0.6,
+    0.9
+   ],
+   "cone_deg": 70,
+   "enabled": true,
+   "show_fixture": true
+  }
+ ],
+ "cameras": [
+  {
+   "id": "main_cam",
+   "body": "camera_on_tripod",
+   "pos": [
+    -1.3,
+    -4.6,
+    1.5
+   ],
+   "target": [
+    -1.5,
+    -1.0,
+    1.3
+   ],
+   "roll": 0,
+   "fov_v_deg": 58,
+   "aspect": "9:16"
+  },
+  {
+   "id": "main_cam_medium",
+   "body": "camera_on_tripod",
+   "pos": [
+    -1.7748,
+    0.7522,
+    1.3563
+   ],
+   "target": [
+    -1.85,
+    1.6,
+    1.3563
+   ],
+   "roll": 0,
+   "fov_v_deg": 58,
+   "aspect": "9:16"
+  },
+  {
+   "id": "main_cam_closeup",
+   "body": "camera_on_tripod",
+   "pos": [
+    -1.8093,
+    1.1408,
+    1.5333
+   ],
+   "target": [
+    -1.85,
+    1.6,
+    1.5333
+   ],
+   "roll": 0,
+   "fov_v_deg": 58,
+   "aspect": "9:16"
+  }
+ ],
+ "shots": [
+  {
+   "id": "s1_wide",
+   "name": {
+    "fa": "نمای باز: عبور مجری از ورودی",
+    "en": "Wide: presenter walks through the opening"
+   },
+   "camera": "main_cam",
+   "framing": "wide",
+   "duration_s": 8,
+   "lights": [
+    "softbox_key",
+    "daylight_east",
+    "track_spot_left",
+    "track_spot_mirror"
+   ],
+   "move": {
+    "type": "push_in",
+    "amount": 0.15
+   },
+   "subject": "presenter"
+  },
+  {
+   "id": "s2_medium",
+   "name": {
+    "fa": "نمای متوسط: کنار میز سنگی",
+    "en": "Medium: by the onyx table"
+   },
+   "camera": "main_cam_medium",
+   "framing": "medium",
+   "duration_s": 5,
+   "lights": [
+    "softbox_key",
+    "daylight_east",
+    "track_spot_left",
+    "track_spot_mirror"
+   ],
+   "move": {
+    "type": "static",
+    "amount": 0
+   },
+   "subject": "presenter"
+  },
+  {
+   "id": "s3_closeup",
+   "name": {
+    "fa": "نمای نزدیک: توضیح جزئیات",
+    "en": "Close-up: product detail line"
+   },
+   "camera": "main_cam_closeup",
+   "framing": "closeup",
+   "duration_s": 4,
+   "lights": [
+    "softbox_key",
+    "daylight_east",
+    "track_spot_left",
+    "track_spot_mirror"
+   ],
+   "move": {
+    "type": "static",
+    "amount": 0
+   },
+   "subject": "presenter"
+  },
+  {
+   "id": "s4_photo_view",
+   "name": {
+    "fa": "نمای مرجع: همان قاب عکس مالک",
+    "en": "Reference view: matches the owner's photo framing"
+   },
+   "camera": "photo_view",
+   "framing": "custom",
+   "duration_s": 3,
+   "lights": [],
+   "move": {
+    "type": "static",
+    "amount": 0
+   }
+  }
+ ],
+ "assumptions": [
+  {
+   "id": "plan_manual",
+   "field": "shot plan",
+   "certainty": "estimated",
+   "text": {
+    "fa": "مسیر مجری از مسیر مشتری استنباط‌شده پیروی می‌کند؛ دوربین و سافت‌باکس برنامه دستی‌اند.",
+    "en": "Presenter path follows the inferred customer path through the opening; camera and softbox are a manual shot plan."
+   }
+  }
+ ]
+}

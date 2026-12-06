@@ -1,0 +1,35 @@
+INVALID fixtures/invalid_location/bad_confidence_range.location.json
+  - location.objects[3].pos: "confidence" = 1.5 out of range [0, 1]
+INVALID fixtures/invalid_location/bad_json_syntax.location.json
+  - location JSON: line 1: unterminated string
+INVALID fixtures/invalid_location/bad_measurement_provenance.location.json
+  - location.scale: method user_measurement needs provenance "user_provided"
+INVALID fixtures/invalid_location/bad_missing_generator.location.json
+  - location.generator: missing generator object (who produced this interpretation)
+INVALID fixtures/invalid_location/bad_oversized.location.json
+  - location: file is 276480 bytes, limit 262144
+INVALID fixtures/invalid_location/bad_person_in_location.location.json
+  - location.objects[0]: "asset" = "mannequin" is not an allowed location asset (see the contract's asset list)
+INVALID fixtures/invalid_location/bad_photo_path.location.json
+  - location.source_photos[0]: "file" must be a bare file name (no folders)
+INVALID fixtures/invalid_location/bad_photo_sha.location.json
+  - location.source_photos[0]: "sha256" must be 64 lowercase hex characters
+  - location.source_photos[0]: "sha256" must be lowercase hex
+INVALID fixtures/invalid_location/bad_provenance_value.location.json
+  - location.objects[1].pos: "provenance" = "guessed" is not one of the allowed values
+INVALID fixtures/invalid_location/bad_room_too_large.location.json
+  - location.room.width: "value" = 500 out of range [1, 60]
+INVALID fixtures/invalid_location/bad_schema_version.location.json
+  - location: unsupported schema_version 7 (this build reads 1)
+INVALID fixtures/invalid_location/bad_units.location.json
+  - location: "units" must be "m"
+INVALID fixtures/invalid_location/bad_unknown_asset.location.json
+  - location.objects[0]: "asset" = "grand_piano" is not an allowed location asset (see the contract's asset list)
+INVALID fixtures/invalid_location/bad_unknown_field.location.json
+  - location.objects[0]: unknown field "height_m"
+INVALID fixtures/invalid_location/bad_unknown_high_confidence.location.json
+  - location.objects[2].pos: a value with provenance "unknown" cannot have confidence above 0.5
+INVALID fixtures/invalid_location/bad_vector_arity.location.json
+  - location.objects[4].pos: "value" must be an array of 3 numbers
+INVALID fixtures/invalid_location/bad_wall_name.location.json
+  - location.room: walls[1] must be north|south|east|west

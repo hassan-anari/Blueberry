@@ -1,0 +1,237 @@
+{
+ "schema": "blueberry.director3d.scene",
+ "schema_version": 1,
+ "scene_id": "owner-coffee-shop-plan",
+ "content_id": "owner-ref-validation",
+ "revision": 1,
+ "parent_revision": 0,
+ "provenance": "manual-shot-plan-on-photo-location",
+ "title": {
+  "fa": "کافه — میزبان در راهرو",
+  "en": "Coffee shop — host in the aisle"
+ },
+ "units": "m",
+ "up_axis": "z",
+ "handedness": "right",
+ "forward_axis": "+y",
+ "location": {
+  "file": "owner_02_coffee_shop.location.json",
+  "sha256": "29b745e7fd10e60677400e36b2c4222a5769a859c308e83d744638a910abb923"
+ },
+ "objects": [],
+ "actors": [
+  {
+   "id": "presenter",
+   "asset": "mannequin",
+   "pos": [
+    0.15,
+    1.25,
+    0
+   ],
+   "yaw": 180,
+   "height": 1.7,
+   "pose": "talking",
+   "color": [
+    0.85,
+    0.78,
+    0.62
+   ],
+   "path": [
+    {
+     "t": 0,
+     "pos": [
+      0.15,
+      1.25,
+      0
+     ]
+    },
+    {
+     "t": 4.0,
+     "pos": [
+      0.15,
+      1.25,
+      0
+     ]
+    },
+    {
+     "t": 7.5,
+     "pos": [
+      0.1,
+      0.2,
+      0
+     ]
+    }
+   ]
+  }
+ ],
+ "lights": [
+  {
+   "id": "ring_key",
+   "type": "ring",
+   "role": "key",
+   "pos": [
+    0.45,
+    -1.2,
+    1.6
+   ],
+   "target": [
+    0.15,
+    1.25,
+    1.5
+   ],
+   "intensity": 1.0,
+   "color_temp_k": 5600,
+   "size": [
+    0.46,
+    0
+   ],
+   "cone_deg": 80,
+   "enabled": true,
+   "show_fixture": true
+  }
+ ],
+ "cameras": [
+  {
+   "id": "phone_cam",
+   "body": "phone_on_tripod",
+   "pos": [
+    0.15,
+    -1.35,
+    1.45
+   ],
+   "target": [
+    0.15,
+    1.25,
+    1.35
+   ],
+   "roll": 0,
+   "fov_v_deg": 62,
+   "aspect": "9:16"
+  },
+  {
+   "id": "phone_cam_medium",
+   "body": "phone_on_tripod",
+   "pos": [
+    0.15,
+    0.474,
+    1.3406
+   ],
+   "target": [
+    0.15,
+    1.25,
+    1.3406
+   ],
+   "roll": 0,
+   "fov_v_deg": 62,
+   "aspect": "9:16"
+  },
+  {
+   "id": "phone_cam_closeup",
+   "body": "phone_on_tripod",
+   "pos": [
+    0.15,
+    0.8297,
+    1.5154
+   ],
+   "target": [
+    0.15,
+    1.25,
+    1.5154
+   ],
+   "roll": 0,
+   "fov_v_deg": 62,
+   "aspect": "9:16"
+  }
+ ],
+ "shots": [
+  {
+   "id": "s1_wide",
+   "name": {
+    "fa": "نمای باز: خوشامد میزبان و قدم به جلو",
+    "en": "Wide: host welcomes, then walks forward"
+   },
+   "camera": "phone_cam",
+   "framing": "wide",
+   "duration_s": 8,
+   "lights": [
+    "ring_key",
+    "daylight_east",
+    "pendants_counter",
+    "pendants_tables"
+   ],
+   "move": {
+    "type": "pan",
+    "amount": 12
+   },
+   "subject": "presenter"
+  },
+  {
+   "id": "s2_medium",
+   "name": {
+    "fa": "نمای متوسط: معرفی منو",
+    "en": "Medium: talking about the menu"
+   },
+   "camera": "phone_cam_medium",
+   "framing": "medium",
+   "duration_s": 5,
+   "lights": [
+    "ring_key",
+    "daylight_east",
+    "pendants_counter",
+    "pendants_tables"
+   ],
+   "move": {
+    "type": "static",
+    "amount": 0
+   },
+   "subject": "presenter"
+  },
+  {
+   "id": "s3_closeup",
+   "name": {
+    "fa": "نمای نزدیک: پوش‌این آرام",
+    "en": "Close-up: slow push-in"
+   },
+   "camera": "phone_cam_closeup",
+   "framing": "closeup",
+   "duration_s": 4,
+   "lights": [
+    "ring_key",
+    "daylight_east",
+    "pendants_counter",
+    "pendants_tables"
+   ],
+   "move": {
+    "type": "push_in",
+    "amount": 0.2
+   },
+   "subject": "presenter"
+  },
+  {
+   "id": "s4_photo_view",
+   "name": {
+    "fa": "نمای مرجع: همان قاب عکس مالک",
+    "en": "Reference view: matches the owner's photo framing"
+   },
+   "camera": "photo_view",
+   "framing": "custom",
+   "duration_s": 3,
+   "lights": [],
+   "move": {
+    "type": "static",
+    "amount": 0
+   }
+  }
+ ],
+ "assumptions": [
+  {
+   "id": "plan_manual",
+   "field": "shot plan",
+   "certainty": "estimated",
+   "text": {
+    "fa": "میزبان، سه‌پایه و رینگ‌لایت برنامه دستی روی مکان استخراج‌شده از عکس‌اند.",
+    "en": "Host, phone tripod and ring light are a manual shot plan on top of the photo-derived location."
+   }
+  }
+ ]
+}

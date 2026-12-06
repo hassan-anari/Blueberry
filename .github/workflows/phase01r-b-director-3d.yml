@@ -1,0 +1,375 @@
+name: phase01r-b-director-3d
+# Phase 01R-B feasibility (agent B): 3D Director / previs spike. Windows x64 build, headless tests, UI screenshots,
+# measurements, external engine evaluation (Forma / Jolteon / BoneDry built from pinned sources), portable artifact.
+on:
+  workflow_dispatch:
+    inputs:
+      scope:
+        description: "all = every job; gpu = only the optional R3D GPU backend job (renderer refinement iterations)"
+        default: all
+        type: choice
+        options: [all, gpu]
+  push:
+    branches: [feasibility/phase01r-b-director-3d]
+    paths:
+      - "spikes/director_3d/**"
+      - ".github/workflows/phase01r-b-director-3d.yml"
+
+concurrency:
+  group: phase01r-b-director-3d-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  R3D_REPO: https://github.com/Bigfoot71/r3d.git
+  R3D_SHA: 86303391c92e32418181a8133848a15ba02f060d       # tag v0.11.0
+  RAYLIB_SHA: c1ab645ca298a2801097931d1079b10ff7eb9df8    # R3D v0.11.0 vendored submodule
+  # CI-only software OpenGL for functional validation of the GPU backend (never shipped in the user runtime)
+  MESA_URL: https://github.com/pal1000/mesa-dist-win/releases/download/26.3.1/mesa3d-26.3.1-release-mingw.7z
+  MESA_SHA256: c7d8c39f43a248a06debb5523d39facb58d0e029e0334ed49bfd23273e4809cf
+  FORMA_REPO: https://github.com/wrong-nebula/forma.git
+  FORMA_SHA: 20fd619dc243f4e904d3c71c2d15c256ec667dbd      # main @ 2026-12-06 (after v0.4.5)
+  JOLTEON_REPO: https://github.com/wrong-nebula/jolteon.git
+  JOLTEON_SHA: b8679b90ecd7f5b21568c15f00e3e0d1a99bb3a4    # main @ 2026-12-06
+  BONEDRY_REPO: https://github.com/wrong-nebula/bonedry.git
+  BONEDRY_SHA: ce5cff72703c77bb389bd628c36032445e6d1e75    # main @ 2026-12-06 (after v0.1.0)
+
+jobs:
+  windows:
+    name: Windows x64 build + tests + engines + artifact
+    if: github.event_name != 'workflow_dispatch' || inputs.scope != 'gpu'
+    runs-on: windows-2025
+    timeout-minutes: 75
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: false
+          install: >-
+            git
+            zip
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-cmake
+            mingw-w64-ucrt-x86_64-ninja
+
+      - name: Toolchain
+        run: |
+          git config --global core.autocrlf false
+          gcc --version | head -1; cmake --version | head -1
+          mkdir -p evidence
+          { echo "runner_os=windows-2025"; gcc --version | head -1; } > evidence/toolchain.txt
+
+      - name: Configure + build (C99, MinGW-w64 UCRT GCC, Release)
+        run: |
+          cmake -S spikes/director_3d -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DD3_BUILD_INFO="phase01r-b ${GITHUB_SHA::12} windows-x64 mingw-ucrt" \
+            -DCMAKE_EXE_LINKER_FLAGS="-static-libgcc -Wl,-Bstatic -lwinpthread -Wl,-Bdynamic" \
+            -DCMAKE_SHARED_LINKER_FLAGS="-static-libgcc -Wl,-Bstatic -lwinpthread -Wl,-Bdynamic"
+          cmake --build build -j4 2>&1 | tee evidence/build.log
+          S=build/stage/BlueberryDirectorLab
+          for f in $S/*.exe $S/*.dll; do ldd "$f" | awk '/ucrt64/ {print $3}' | while read d; do cp -n "$d" $S/ || true; done; done
+          ls -la $S | tee evidence/stage_listing.txt
+          for f in $S/*.exe $S/*.dll; do echo "== $f"; ldd "$f" | grep -vi "windows\|system32" || true; done > evidence/dll_dependencies.txt
+
+      - name: Test - self-test (validation, round trips, determinism, malformed input, limits, cancellation, DLL load/unload)
+        id: t_self
+        continue-on-error: true
+        run: |
+          cd build/stage/BlueberryDirectorLab
+          ./d3dtool.exe selftest scenes fixtures ../../../evidence/selftest director_3d.dll | tee ../../../evidence/selftest.txt
+          test ${PIPESTATUS[0]} -eq 0
+
+      - name: Test - simulated AI workflow (fixtures, no live AI)
+        id: t_ai
+        continue-on-error: true
+        run: |
+          cd build/stage/BlueberryDirectorLab
+          ./d3dtool.exe ai-sim fixtures ../../../evidence/ai | tee ../../../evidence/ai_sim.txt
+          test ${PIPESTATUS[0]} -eq 0
+
+      - name: Storyboards, camera PNGs, GLB exports, asset inventory, overview renders
+        id: t_export
+        continue-on-error: true
+        run: |
+          cd build/stage/BlueberryDirectorLab
+          E=../../../evidence
+          mkdir -p $E/storyboards $E/glb $E/renders $E/assets
+          for s in scenes/*.json; do ./d3dtool.exe storyboard $s $E/storyboards; done
+          for s in scenes/*.json; do n=$(basename $s .json); ./d3dtool.exe export-glb $s $E/glb/$n.glb; ./d3dtool.exe inspect-glb $E/glb/$n.glb >> $E/glb/inspect.jsonl;
+            ./d3dtool.exe overview $s $E/renders/${n}_perspective.png persp 1280 720; ./d3dtool.exe overview $s $E/renders/${n}_top.png top 900 900; ./d3dtool.exe overview $s $E/renders/${n}_iso.png iso 1280 720; done
+          ./d3dtool.exe render scenes/01_talking_head.json s3_broll 2.5 $E/renders/talking_head_s3_16x9_t2.5.png 1280
+          ./d3dtool.exe assets $E/assets/asset_inventory.json $E/assets
+          ./d3dtool.exe validate scenes/*.json | tee $E/validate.txt
+
+      - name: Test - photo-derived locations (validate, Import Location Scene, quality renders, 9:16 previews, storyboards; no photos in outputs)
+        id: t_loc
+        continue-on-error: true
+        run: |
+          cd build/stage/BlueberryDirectorLab
+          E=../../../evidence/locations; mkdir -p $E
+          ./d3dtool.exe validate locations/*.plan.json | tee $E/validate.txt
+          ./d3dtool.exe import-location locations/supp_cabinet_room_1946.location.json $E/imported/supp_cabinet_room_1946.plan.json | tee $E/import.txt
+          for f in fixtures/invalid_location/*.location.json; do ./d3dtool.exe import-location $f || true; done > $E/import_invalid.txt 2>&1
+          for s in locations/*.plan.json; do n=$(basename $s .plan.json); mkdir -p $E/$n
+            ./d3dtool.exe overview $s $E/$n/viewport_interactive.png persp 1280 720
+            ./d3dtool.exe overview $s $E/$n/viewport_quality.png persp 1280 720 --quality
+            ./d3dtool.exe overview $s $E/$n/diorama_quality.png persp 1600 900 --quality --yaw=35 --pitch=42 --dist=1.0
+            ./d3dtool.exe overview $s $E/$n/top.png top 900 900
+            for sh in s1_wide s2_medium s3_closeup; do ./d3dtool.exe render $s $sh 0 $E/$n/${sh}_9x16_quality.png 1280 --quality; done
+            ./d3dtool.exe render $s s1_wide 0 $E/$n/s1_wide_9x16_interactive.png 1280
+            ./d3dtool.exe render $s s4_photo_view 0 $E/$n/photo_view_location_only_quality.png 1280 --quality --no-guides --location-only
+            ./d3dtool.exe storyboard $s $E/$n/storyboard
+          done
+          ls -R $E | head -100
+
+      - name: Measure - legacy renderer A (built from 1bb1044 in this run) on the same JSON as the improved renderer B
+        id: t_legacy
+        continue-on-error: true
+        run: |
+          git -c advice.detachedHead=false clone -q --no-checkout "https://github.com/${GITHUB_REPOSITORY}.git" legacy_src
+          git -C legacy_src fetch -q --depth 1 origin 1bb1044480ec050beadfdc2263d2e4339c07b726 && git -C legacy_src checkout -q FETCH_HEAD
+          cmake -S legacy_src/spikes/director_3d -B build_legacy -G Ninja -DCMAKE_BUILD_TYPE=Release -DD3_BUILD_LAB=OFF > evidence/legacy_build.log 2>&1
+          cmake --build build_legacy --target d3dtool -j4 >> evidence/legacy_build.log 2>&1
+          L=$PWD/build_legacy/d3dtool.exe; S=build/stage/BlueberryDirectorLab; E=evidence/compare; mkdir -p $E/scenes $E/abcd
+          cp $L $S/d3dtool_legacy_A.exe 2>/dev/null; cp build_legacy/*.dll $S/ 2>/dev/null || true
+          cd $S
+          for s in scenes/*.json; do n=$(basename $s .json)
+            ./d3dtool_legacy_A.exe overview $s ../../../$E/scenes/${n}_A_legacy_persp.png persp 1280 720
+            ./d3dtool.exe overview $s ../../../$E/scenes/${n}_B_interactive_persp.png persp 1280 720
+            ./d3dtool.exe overview $s ../../../$E/scenes/${n}_B_quality_persp.png persp 1280 720 --quality
+            case $n in 01_*) sh=s1_intro;; 02_*) sh=s1_hello;; *) sh=s1_walk;; esac
+            ./d3dtool_legacy_A.exe render $s $sh 0 ../../../$E/scenes/${n}_${sh}_A_legacy.png 1280
+            ./d3dtool.exe render $s $sh 0 ../../../$E/scenes/${n}_${sh}_B_interactive.png 1280
+            ./d3dtool.exe render $s $sh 0 ../../../$E/scenes/${n}_${sh}_B_quality.png 1280 --quality
+          done
+          for a in ring_light softbox camera_on_tripod chair; do mkdir -p ../../../$E/abcd/$a; ./d3dtool_legacy_A.exe render fixtures/compare/$a.json cmp 0 ../../../$E/abcd/$a/A_legacy.png 960; done
+          ./d3dtool_legacy_A.exe bench scenes ../../../$E/bench_A_legacy.json | tee ../../../$E/bench_A_legacy.txt
+          rm -rf ../../../$E/bench_A_legacy.json_bench_out
+          rm -f d3dtool_legacy_A.exe
+
+      - name: Test - Director Lab UI screenshots (CUI software renderer, injected mouse input, EN/FA)
+        id: t_shots
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $out = "$PWD\evidence\lab_shots"; New-Item -ItemType Directory -Force $out | Out-Null
+          $p = Start-Process -FilePath build\stage\BlueberryDirectorLab\director_lab.exe -ArgumentList "--shots","$out" -PassThru
+          if (-not $p.WaitForExit(180000)) { $p.Kill(); throw "shots timed out" }
+          Get-ChildItem $out | Format-Table Name,Length
+          Get-Content "$out\lab_shots_log.txt"
+          if ((Get-ChildItem "$out\*.png").Count -lt 21) { throw "missing screenshots" }
+
+      - name: Measure - headless (load, generation, preview/viewport frame times, exports, RSS, DLL)
+        id: t_bench
+        continue-on-error: true
+        run: |
+          cd build/stage/BlueberryDirectorLab
+          ./d3dtool.exe bench scenes ../../../evidence/bench_ci.json director_3d.dll | tee ../../../evidence/bench_ci.txt
+          rm -rf ../../../evidence/bench_ci.json_bench_out
+
+      - name: Measure - interactive window (startup, idle CPU, orbit frames, minimized, module unload)
+        id: t_winbench
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath build\stage\BlueberryDirectorLab\director_lab.exe -ArgumentList "--bench","10","$PWD\evidence\lab_bench_ci.json" -PassThru
+          if (-not $p.WaitForExit(180000)) { $p.Kill(); throw "lab bench timed out" }
+          Get-Content evidence\lab_bench_ci.json
+          Get-CimInstance Win32_Processor | Select-Object Name,NumberOfCores,NumberOfLogicalProcessors | Format-List | Out-File evidence\ci_machine.txt
+          Get-CimInstance Win32_VideoController | Select-Object Name,DriverVersion | Format-List | Out-File -Append evidence\ci_machine.txt
+          Get-Content evidence\ci_machine.txt
+
+      - name: Engines - build Forma / Jolteon / BoneDry from pinned sources (Rust, MSVC host)
+        id: t_engines_build
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Continue"
+          New-Item -ItemType Directory -Force engines, evidence\engines | Out-Null
+          rustc --version | Tee-Object evidence\engines\rust_version.txt
+          cargo --version | Tee-Object -Append evidence\engines\rust_version.txt
+          $specs = @(
+            @{ n="forma";   repo=$env:FORMA_REPO;   sha=$env:FORMA_SHA;   args=@("build","--release","-p","forma-cli");          bin="forma.exe" },
+            @{ n="jolteon"; repo=$env:JOLTEON_REPO; sha=$env:JOLTEON_SHA; args=@("build","--release","--bin","jolteon");     bin="jolteon.exe" },
+            @{ n="bonedry"; repo=$env:BONEDRY_REPO; sha=$env:BONEDRY_SHA; args=@("build","--release","-p","bonedry-cli");    bin="bonedry.exe" })
+          $summary = @()
+          foreach ($s in $specs) {
+            $dir = "C:\eng\$($s.n)"
+            git init -q $dir; git -C $dir remote add origin $s.repo; git -C $dir fetch -q --depth 1 origin $s.sha; git -C $dir checkout -q FETCH_HEAD
+            $t0 = Get-Date
+            Push-Location $dir
+            & cargo @($s.args) *> "$env:GITHUB_WORKSPACE\evidence\engines\$($s.n)_build.log"
+            $code = $LASTEXITCODE
+            Pop-Location
+            $secs = [math]::Round(((Get-Date) - $t0).TotalSeconds, 1)
+            $exe = "$dir\target\release\$($s.bin)"
+            $size = if (Test-Path $exe) { (Get-Item $exe).Length } else { -1 }
+            if (Test-Path $exe) { Copy-Item $exe engines\ ; Copy-Item "$dir\LICENSE*" "engines\" -ErrorAction SilentlyContinue; Get-ChildItem "$dir\LICENSE*" | ForEach-Object { Copy-Item $_.FullName "engines\$($s.n)-$($_.Name).txt" } }
+            $head = git -C $dir rev-parse HEAD
+            $summary += [pscustomobject]@{ engine=$s.n; commit=$head; cargo_exit=$code; build_seconds=$secs; exe_bytes=$size }
+          }
+          $summary | ConvertTo-Json | Tee-Object evidence\engines\build_summary.json
+          Get-ChildItem engines | Format-Table Name,Length
+
+      - name: Engines - interoperability through the process boundary (scene -> Forma GLB -> Blueberry viewport; GLB -> Jolteon shot; BoneDry walk GLB)
+        id: t_engines
+        continue-on-error: true
+        run: |
+          S=build/stage/BlueberryDirectorLab
+          for n in 01_talking_head 02_cafe_product_demo 03_outdoor_street; do
+            mkdir -p evidence/engines/$n
+            $S/d3dtool.exe engines $S/scenes/$n.json evidence/engines/$n --forma "$PWD/engines/forma.exe" --jolteon "$PWD/engines/jolteon.exe" --bonedry "$PWD/engines/bonedry.exe" | tee evidence/engines/$n/engines.txt
+          done
+          for e in forma jolteon bonedry; do test -f engines/$e.exe && ./engines/$e.exe --help > evidence/engines/${e}_help.txt 2>&1 || true; done
+
+      - name: Engines - Forma-baked cinematography assets + A/B/C/D comparison (synthetic scenes only)
+        id: t_abcd
+        continue-on-error: true
+        run: |
+          S=build/stage/BlueberryDirectorLab; E=$PWD/evidence/compare/abcd; mkdir -p $E engines/forma_assets
+          if [ -f engines/forma.exe ]; then
+            cd spikes/director_3d/assets_forma
+            for f in *.forma; do n=${f%.forma}; ../../../engines/forma.exe eval --scene --no-strict --no-fs --out ../../../engines/forma_assets/$n.glb --render ../../../engines/forma_assets/$n.png --view iso $f > ../../../engines/forma_assets/$n.log 2>&1; echo "$n exit $?"; done
+            cp *.forma ../../../engines/forma_assets/
+            cd ../../..
+          fi
+          J=""; [ -f engines/jolteon.exe ] && J="$PWD/engines/jolteon.exe"
+          cd $S
+          for a in ring_light softbox camera_on_tripod chair; do
+            src=$(grep -o "\"$a\": *\"[a-z_]*" fixtures/compare/forma_sources.json | grep -o '[a-z_]*$'); g=../../../engines/forma_assets/$src.glb; [ -f "$g" ] || g=-
+            ./d3dtool.exe abcd fixtures/compare/$a.json $g $E/$a $J | tee $E/$a.txt
+            [ -f "$g" ] && ./d3dtool.exe inspect-glb $g >> $E/forma_glb_inspect.jsonl
+          done
+          ./d3dtool.exe export-glb scenes/01_talking_head.json $E/blueberry_scene01_fixed_normals.glb && ./d3dtool.exe inspect-glb $E/blueberry_scene01_fixed_normals.glb | tee $E/blueberry_glb_inspect.jsonl
+          rm -f $E/*/*.glb $E/*.glb
+
+      - name: Package portable artifact + SHA-256
+        run: |
+          S=build/stage/BlueberryDirectorLab
+          cd build/stage
+          find BlueberryDirectorLab -type f ! -name SHA256SUMS.txt | sort | xargs sha256sum > BlueberryDirectorLab/SHA256SUMS.txt
+          zip -qr ../../BlueberryDirectorLab-phase01r-b-win64.zip BlueberryDirectorLab
+          cd ../..
+          sha256sum BlueberryDirectorLab-phase01r-b-win64.zip | tee BlueberryDirectorLab-phase01r-b-win64.zip.sha256
+          du -b $S/*.exe $S/*.dll | tee evidence/binary_sizes.txt
+          du -sb $S/scenes $S/fixtures $S/fonts $S/locations $S/refs $S | tee -a evidence/binary_sizes.txt
+          ls -l BlueberryDirectorLab-phase01r-b-win64.zip | tee -a evidence/binary_sizes.txt
+          if ls engines/*.exe >/dev/null 2>&1; then
+            { echo "Optional external engines, NOT part of the Director Lab package. Built by CI from:";
+              echo "forma   $FORMA_REPO @ $FORMA_SHA (GPL-3.0-or-later: corresponding source = that commit)";
+              echo "jolteon $JOLTEON_REPO @ $JOLTEON_SHA (MIT)"; echo "bonedry $BONEDRY_REPO @ $BONEDRY_SHA (MIT/Apache-2.0)"; } > engines/SOURCE.txt
+            (cd engines && find . -type f ! -name SHA256SUMS.txt | sort | xargs sha256sum > SHA256SUMS.txt)
+            du -b engines/*.exe | tee -a evidence/binary_sizes.txt
+          fi
+          cp build/stage/BlueberryDirectorLab/SHA256SUMS.txt evidence/package_SHA256SUMS.txt
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BlueberryDirectorLab-phase01r-b-win64
+          path: |
+            BlueberryDirectorLab-phase01r-b-win64.zip
+            BlueberryDirectorLab-phase01r-b-win64.zip.sha256
+          retention-days: 30
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: phase01r-b-evidence-windows
+          path: evidence/
+          retention-days: 30
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: phase01r-b-optional-engines-win64
+          path: engines/
+          if-no-files-found: ignore
+          retention-days: 30
+
+      - name: Gate on core test outcomes (engine outcomes are evidence, not gates)
+        if: always()
+        run: |
+          echo "selftest=${{ steps.t_self.outcome }} ai=${{ steps.t_ai.outcome }} export=${{ steps.t_export.outcome }} shots=${{ steps.t_shots.outcome }} loc=${{ steps.t_loc.outcome }} legacy=${{ steps.t_legacy.outcome }} abcd=${{ steps.t_abcd.outcome }} bench=${{ steps.t_bench.outcome }} winbench=${{ steps.t_winbench.outcome }} engines_build=${{ steps.t_engines_build.outcome }} engines=${{ steps.t_engines.outcome }}"
+          test "${{ steps.t_self.outcome }}" = success && test "${{ steps.t_ai.outcome }}" = success && test "${{ steps.t_shots.outcome }}" = success && test "${{ steps.t_export.outcome }}" = success && test "${{ steps.t_loc.outcome }}" = success
+
+  gpu_r3d:
+    name: Optional GPU backend (R3D) - Windows x64 build + functional run on CI software OpenGL
+    runs-on: windows-2025
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: false
+          install: >-
+            git
+            zip
+            p7zip
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-cmake
+            mingw-w64-ucrt-x86_64-ninja
+            mingw-w64-ucrt-x86_64-python
+      - name: Fetch R3D (pinned) + apply no-Assimp patch
+        run: |
+          git config --global core.autocrlf false
+          mkdir -p evidence_gpu
+          git init -q r3d && cd r3d && git remote add origin "$R3D_REPO" && git fetch -q --depth 1 origin "$R3D_SHA" && git checkout -q FETCH_HEAD
+          git submodule update --init --depth 1 external/raylib
+          test "$(git -C external/raylib rev-parse HEAD)" = "$RAYLIB_SHA"
+          git apply ../spikes/director_3d/gpu/r3d/patches/r3d_v0.11.0_no_assimp.patch
+          { echo "r3d=$(git rev-parse HEAD)"; echo "raylib=$(git -C external/raylib rev-parse HEAD)"; gcc --version | head -1; } | tee ../evidence_gpu/r3d_revisions.txt
+      - name: Build core + R3D probe (C99 core, MinGW UCRT GCC, Release, static runtime)
+        run: |
+          cmake -S spikes/director_3d -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DD3_BUILD_LAB=OFF -DD3_BUILD_R3D=ON -DD3_R3D_DIR="$PWD/r3d" \
+            -DCMAKE_EXE_LINKER_FLAGS="-static-libgcc -Wl,-Bstatic -lwinpthread -Wl,-Bdynamic" 2>&1 | tail -5
+          cmake --build build -j4 2>&1 | tee evidence_gpu/build.log | tail -5
+          ls -la build/gpu/r3d/*.exe | tee evidence_gpu/binary_sizes.txt
+          ldd build/gpu/r3d/bb3d_r3d_probe.exe | tee evidence_gpu/dll_dependencies.txt
+      - name: Fetch pinned Mesa llvmpipe (CI only) + verify SHA-256
+        run: |
+          curl -sSL -o mesa.7z "$MESA_URL"
+          echo "$MESA_SHA256  mesa.7z" | sha256sum -c -
+          7z x -y -omesa mesa.7z > /dev/null
+          ls mesa/x64 | head -40
+      - name: Test - R3D functional run on Windows (hidden context, caps, offscreen target, real scenes, readback)
+        id: t_r3d
+        continue-on-error: true
+        run: |
+          S=build/stage/BlueberryDirectorLab
+          mkdir -p ci_mesa && cp build/gpu/r3d/bb3d_r3d_probe.exe ci_mesa/ && cp mesa/x64/*.dll ci_mesa/
+          export GALLIUM_DRIVER=llvmpipe
+          rc=0
+          for L in owner_01_home_office owner_02_coffee_shop owner_03_clothing_boutique; do
+            ./ci_mesa/bb3d_r3d_probe.exe $S/locations/$L.plan.json evidence_gpu/B0_win/$L 2>&1 | tee evidence_gpu/probe_$L.txt
+            grep -q "RESULT r3d_probe PASS" evidence_gpu/probe_$L.txt || rc=1
+          done
+          ./ci_mesa/bb3d_r3d_probe.exe $S/locations/owner_01_home_office.plan.json evidence_gpu/bench --frames 30 2>&1 | tee evidence_gpu/probe_bench.txt
+          exit $rc
+      - name: "Test - no Mesa beside the exe = system OpenGL path (expected on CI: GDI GL 1.1, caps FAIL, CPU fallback code 5)"
+        id: t_fallback
+        continue-on-error: true
+        run: |
+          set +e
+          ./build/gpu/r3d/bb3d_r3d_probe.exe build/stage/BlueberryDirectorLab/locations/owner_01_home_office.plan.json evidence_gpu/sysgl 2>&1 | tee evidence_gpu/probe_system_gl.txt
+          echo "exit=$?" | tee -a evidence_gpu/probe_system_gl.txt
+          exit 0
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: phase01r-b-gpu-r3d-evidence-windows
+          path: evidence_gpu/
+          retention-days: 30
+      - name: Gate
+        if: always()
+        run: test "${{ steps.t_r3d.outcome }}" = success

@@ -1,0 +1,1923 @@
+{
+ "schema": "blueberry.director3d.location",
+ "schema_version": 1,
+ "location_id": "owner-coffee-shop",
+ "revision": 1,
+ "title": {
+  "fa": "کافه با پیشخوان بار و نیمکت (مرجع مالک ۰۲)",
+  "en": "Coffee shop with bar counter and banquette (owner reference 02)"
+ },
+ "units": "m",
+ "up_axis": "z",
+ "handedness": "right",
+ "forward_axis": "+y",
+ "generator": {
+  "kind": "agent-multimodal-model",
+  "name": "Hark agent multimodal model (identity not exposed; not a third-party provider API)",
+  "prompt_ref": "PHOTO_TO_SCENE_AI_PROMPT.md v1",
+  "note": "Single-photo interpretation by viewing the image; positions from perspective with typical-size assumptions. Unedited output."
+ },
+ "source_photos": [
+  {
+   "id": "p1",
+   "file": "02_coffee_shop.jpg",
+   "sha256": "08c39c4fb113dafc847926675a3d00e2b03e2b5a92fa17a4e6d489df629ceda8",
+   "width_px": 900,
+   "height_px": 600,
+   "rights": "owner-supplied reference photo; source and redistribution rights UNVERIFIED; not redistributed (internal validation only)",
+   "view": "From the entrance end down the length of the cafe: bar counter on the left (west), banquette and tall windows on the right (east), wood-panelled back wall (north)."
+  }
+ ],
+ "scale": {
+  "method": "assumed_typical_sizes",
+  "reference": "Bar counter height 1.0 m, door 2.0 m, cafe table 0.72 m, stool seat 0.65 m; horizon at ~1.4 m read from the counter-top edge.",
+  "provenance": "inferred",
+  "confidence": 0.4
+ },
+ "camera_estimate": {
+  "pos": {
+   "value": [
+    0.25,
+    -2.6,
+    1.4
+   ],
+   "provenance": "inferred",
+   "confidence": 0.35
+  },
+  "target": [
+   0.05,
+   3.2,
+   1.25
+  ],
+  "fov_v_deg": 70,
+  "aspect": "3:2"
+ },
+ "assessment": {
+  "summary": {
+   "en": "Long, narrow kissaten-style cafe about 4.9 x 6.4 m. A long wooden bar counter with six pedestal stools runs down the left side; behind it a back bar with louvred wall cabinets. On the right, a leather banquette under large windows faces a row of small square white-top tables with bentwood chairs. Cone pendants hang over the counter and the tables."
+  },
+  "materials": {
+   "en": "Terracotta tile floor, dark walnut wall panelling, light wood counter top, brown leather upholstery, white table tops, woven brass/rattan lamp shades, white ceiling with recessed downlights."
+  },
+  "lighting": {
+   "en": "Daylight from the east windows (bright, cool) mixed with warm 2700 K pendants and two warm wall sconces; recessed ceiling downlights."
+  }
+ },
+ "room": {
+  "type": "indoor",
+  "width": {
+   "value": 4.9,
+   "provenance": "inferred",
+   "confidence": 0.4
+  },
+  "depth": {
+   "value": 6.4,
+   "provenance": "inferred",
+   "confidence": 0.35,
+   "note": "back wall ~5.8 m from the camera"
+  },
+  "height": {
+   "value": 3.0,
+   "provenance": "inferred",
+   "confidence": 0.35,
+   "note": "ceiling not modelled"
+  },
+  "walls": [
+   "north",
+   "east",
+   "west"
+  ],
+  "floor_color": {
+   "value": [
+    0.66,
+    0.38,
+    0.24
+   ],
+   "provenance": "observed",
+   "confidence": 0.75
+  },
+  "wall_color": {
+   "value": [
+    0.45,
+    0.29,
+    0.18
+   ],
+   "provenance": "observed",
+   "confidence": 0.7
+  },
+  "floor_material": "terracotta tiles",
+  "wall_material": "dark walnut panelling"
+ },
+ "objects": [
+  {
+   "id": "counter",
+   "asset": "counter",
+   "label": "bar counter",
+   "pos": {
+    "value": [
+     -1.55,
+     -0.6,
+     0
+    ],
+    "provenance": "observed",
+    "confidence": 0.55
+   },
+   "yaw": {
+    "value": 90,
+    "provenance": "inferred",
+    "confidence": 0.5
+   },
+   "scale": {
+    "value": [
+     2.94,
+     1.08,
+     1.0
+    ],
+    "provenance": "inferred",
+    "confidence": 0.45
+   },
+   "color": {
+    "value": [
+     0.58,
+     0.4,
+     0.24
+    ],
+    "provenance": "observed",
+    "confidence": 0.6
+   },
+   "material": "light wood top, wood front",
+   "note": "Runs from near the camera to ~1.7 m before the back wall."
+  },
+  {
+   "id": "back_bar",
+   "asset": "box_generic",
+   "label": "back bar",
+   "pos": {
+    "value": [
+     -2.15,
+     -0.6,
+     0
+    ],
+    "provenance": "inferred",
+    "confidence": 0.4
+   },
+   "scale": {
+    "value": [
+     0.5,
+     3.8,
+     0.9
+    ],
+    "provenance": "inferred",
+    "confidence": 0.45
+   },
+   "color": {
+    "value": [
+     0.4,
+     0.25,
+     0.15
+    ],
+    "provenance": "observed",
+    "confidence": 0.6
+   },
+   "material": "dark wood"
+  },
+  {
+   "id": "cabinet_1",
+   "asset": "wall_cabinet",
+   "label": "louvred wall cabinet",
+   "pos": {
+    "value": [
+     -2.28,
+     -1.6,
+     1.75
+    ],
+    "provenance": "observed",
+    "confidence": 0.55
+   },
+   "yaw": {
+    "value": -90,
+    "provenance": "inferred",
+    "confidence": 0.5
+   },
+   "scale": {
+    "value": [
+     1.0,
+     1.0,
+     1.1
+    ],
+    "provenance": "inferred",
+    "confidence": 0.45
+   },
+   "color": {
+    "value": [
+     0.4,
+     0.25,
+     0.15
+    ],
+    "provenance": "observed",
+    "confidence": 0.6
+   },
+   "material": "walnut louvres"
+  },
+  {
+   "id": "cabinet_2",
+   "asset": "wall_cabinet",
+   "label": "louvred wall cabinet",
+   "pos": {
+    "value": [
+     -2.28,
+     -0.6,
+     1.75
+    ],
+    "provenance": "inferred",
+    "confidence": 0.45
+   },
+   "yaw": {
+    "value": -90,
+    "provenance": "inferred",
+    "confidence": 0.5
+   },
+   "scale": {
+    "value": [
+     1.0,
+     1.0,
+     1.1
+    ],
+    "provenance": "inferred",
+    "confidence": 0.45
+   },
+   "color": {
+    "value": [
+     0.4,
+     0.25,
+     0.15
+    ],
+    "provenance": "observed",
+    "confidence": 0.6
+   }
+  },
+  {
+   "id": "hood",
+   "asset": "box_generic",
+   "label": "wood range hood / soffit",
+   "pos": {
+    "value": [
+     -1.95,
+     1.0,
+     2.15
+    ],
+    "provenance": "observed",
+    "confidence": 0.45
+   },
+   "scale": {
+    "value": [
+     0.8,
+     1.4,
+     0.55
+    ],
+    "provenance": "inferred",
+    "confidence": 0.45
+   },
+   "color": {
+    "value": [
+     0.4,
+     0.25,
+     0.15
+    ],
+    "provenance": "observed",
+    "confidence": 0.6
+   }
+  },
+  {
+   "id": "glass_shelf",
+   "asset": "shelf",
+   "label": "glass/cup shelves",
+   "pos": {
+    "value": [
+     -2.25,
+     -0.1,
+     1.05
+    ],
+    "provenance": "observed",
+    "confidence": 0.45
+   },
+   "yaw": {
+    "value": -90,
+    "provenance": "inferred",
+    "confidence": 0.5
+   },
+   "scale": {
+    "value": [
+     0.9,
+     0.7,
+     0.35
+    ],
+    "provenance": "inferred",
+    "confidence": 0.45
+   },
+   "color": {
+    "value": [
+     0.4,
+     0.25,
+     0.15
+    ],
+    "provenance": "observed",
+    "confidence": 0.6
+   },
+   "note": "glasses and jars simplified to shelves"
+  },
+  {
+   "id": "stool_1",
+   "asset": "bar_stool",
+   "label": "bar stool",
+   "pos": {
+    "value": [
+     -0.95,
+     -2.4,
+     0
+    ],
+    "provenance": "observed",
+    "confidence": 0.5
+   },
+   "yaw": {
+    "value": 90,
+    "provenance": "inferred",
+    "confidence": 0.5
+   },
+   "scale": {
+    "value": [
+     1.0,
+     1.0,
+     1.0
+    ],
+    "provenance": "inferred",
+    "confidence": 0.45
+   },
+   "color": {
+    "value": [
+     0.42,
+     0.24,
+     0.16
+    ],
+    "provenance": "observed",
+    "confidence": 0.6
+   },
+   "material": "brown leather seat, black pedestal"
+  },
+  {
+   "id": "stool_2",
+   "asset": "bar_stool",
+   "label": "bar stool",
+   "pos": {
+    "value": [
+     -0.95,
+     -1.6,
+     0
+    ],
+    "provenance": "observed",
+    "confidence": 0.5
+   },
+   "yaw": {
+    "value": 90,
+    "provenance": "inferred",
+    "confidence": 0.5
+   },
+   "scale": {
+    "value": [
+     1.0,
+     1.0,
+     1.0
+    ],
+    "provenance": "inferred",
+    "confidence": 0.45
+   },
+   "color": {
+    "value": [
+     0.42,
+     0.24,
+     0.16
+    ],
+    "provenance": "observed",
+    "confidence": 0.6
+   },
+   "material": "brown leather seat, black pedestal"
+  },
+  {
+   "id": "stool_3",
+   "asset": "bar_stool",
+   "label": "bar stool",
+   "pos": {
+    "value": [
+     -0.95,
+     -0.8,
+     0
+    ],
+    "provenance": "observed",
+    "confidence": 0.5
+   },
+   "yaw": {
+    "value": 90,
+    "provenance": "inferred",
+    "confidence": 0.5
+   },
+   "scale": {
+    "value": [
+     1.0,
+     1.0,
+     1.0
+    ],
+    "provenance": "inferred",
+    "confidence": 0.45
+   },
+   "color": {
+    "value": [
+     0.42,
+     0.24,
+     0.16
+    ],
+    "provenance": "observed",
+    "confidence": 0.6
+   },
+   "material": "brown leather seat, black pedestal"
+  },
+  {
+   "id": "stool_4",
+   "asset": "bar_stool",
+   "label": "bar stool",
+   "pos": {
+    "value": [
+     -0.95,
+     0.0,
+     0
+    ],
+    "provenance": "observed",
+    "confidence": 0.5
+   },
+   "yaw": {
+    "value": 90,
+    "provenance": "inferred",
+    "confidence": 0.5
+   },
+   "scale": {
+    "value": [
+     1.0,
+     1.0,
+     1.0
+    ],
+    "provenance": "inferred",
+    "confidence": 0.45
+   },
+   "color": {
+    "value": [
+     0.42,
+     0.24,
+     0.16
+    ],
+    "provenance": "observed",
+    "confidence": 0.6
+   },
+   "material": "brown leather seat, black pedestal"
+  },
+  {
+   "id": "stool_5",
+   "asset": "bar_stool",
+   "label": "bar stool",
+   "pos": {
+    "value": [
+     -0.95,
+     0.75,
+     0
+    ],
+    "provenance": "observed",
+    "confidence": 0.5
+   },
+   "yaw": {
+    "value": 90,
+    "provenance": "inferred",
+    "confidence": 0.5
+   },
+   "scale": {
+    "value": [
+     1.0,
+     1.0,
+     1.0
+    ],
+    "provenance": "inferred",
+    "confidence": 0.45
+   },
+   "color": {
+    "value": [
+     0.42,
+     0.24,
+     0.16
+    ],
+    "provenance": "observed",
+    "confidence": 0.6
+   },
+   "material": "brown leather seat, black pedestal"
+  },
+  {
+   "id": "stool_6",
+   "asset": "bar_stool",
+   "label": "bar stool",
+   "pos": {
+    "value": [
+     -0.95,
+     1.45,
+     0
+    ],
+    "provenance": "inferred",
+    "confidence": 0.5
+   },
+   "yaw": {
+    "value": 90,
+    "provenance": "inferred",
+    "confidence": 0.5
+   },
+   "scale": {
+    "value": [
+     1.0,
+     1.0,
+     1.0
+    ],
+    "provenance": "inferred",
+    "confidence": 0.45
+   },
+   "color": {
+    "value": [
+     0.42,
+     0.24,
+     0.16
+    ],
+    "provenance": "observed",
+    "confidence": 0.6
+   },
+   "material": "brown leather seat, black pedestal"
+  },
+  {
+   "id": "vase_flowers",
+   "asset": "vase_flowers",
+   "label": "dried-flower arrangement",
+   "pos": {
+    "value": [
+     -1.45,
+     0.15,
+     1.0
+    ],
+    "provenance": "observed",
+    "confidence": 0.55
+   },
+   "yaw": {
+    "value": 0,
+    "provenance": "inferred",
+    "confidence": 0.5
+   },
+   "scale": {
+    "value": [
+     1.5,
+     1.5,
+     1.5
+    ],
+    "provenance": "inferred",
+    "confidence": 0.45
+   },
+   "material": "glass vase"
+  },
+  {
+   "id": "plant_small",
+   "asset": "plant",
+   "label": "small potted plant",
+   "pos": {
+    "value": [
+     -1.5,
+     -1.1,
+     1.0
+    ],
+    "provenance": "observed",
+    "confidence": 0.5
+   },
+   "yaw": {
+    "value": 0,
+    "provenance": "inferred",
+    "confidence": 0.5
+   },
+   "scale": {
+    "value": [
+     0.35,
+     0.35,
+     0.3
+    ],
+    "provenance": "inferred",
+    "confidence": 0.45
+   }
+  },
+  {
+   "id": "sugar_pot",
+   "asset": "coffee_cup",
+   "label": "white pot",
+   "pos": {
+    "value": [
+     -1.35,
+     -0.75,
+     1.0
+    ],
+    "provenance": "observed",
+    "confidence": 0.45
+   },
+   "yaw": {
+    "value": 0,
+    "provenance": "inferred",
+    "confidence": 0.5
+   },
+   "scale": {
+    "value": [
+     1.0,
+     1.0,
+     1.0
+    ],
+    "provenance": "inferred",
+    "confidence": 0.45
+   },
+   "color": {
+    "value": [
+     0.95,
+     0.94,
+     0.9
+    ],
+    "provenance": "observed",
+    "confidence": 0.6
+   }
+  },
+  {
+   "id": "menu_board",
+   "asset": "picture_frame",
+   "label": "handwritten menu board",
+   "pos": {
+    "value": [
+     -1.35,
+     -2.5,
+     1.0
+    ],
+    "provenance": "observed",
+    "confidence": 0.5
+   },
+   "yaw": {
+    "value": -70,
+    "provenance": "inferred",
+    "confidence": 0.5
+   },
+   "scale": {
+    "value": [
+     1.0,
+     1.0,
+     0.6
+    ],
+    "provenance": "inferred",
+    "confidence": 0.45
+   },
+   "color": {
+    "value": [
+     0.96,
+     0.96,
+     0.94
+    ],
+    "provenance": "observed",
+    "confidence": 0.6
+   },
+   "material": "white board"
+  },
+  {
+   "id": "framed_drawing",
+   "asset": "picture_frame",
+   "label": "framed flower drawing",
+   "pos": {
+    "value": [
+     -1.4,
+     1.3,
+     1.02
+    ],
+    "provenance": "observed",
+    "confidence": 0.45
+   },
+   "yaw": {
+    "value": -90,
+    "provenance": "inferred",
+    "confidence": 0.5
+   },
+   "scale": {
+    "value": [
+     0.6,
+     1.0,
+     0.5
+    ],
+    "provenance": "inferred",
+    "confidence": 0.45
+   },
+   "color": {
+    "value": [
+     0.85,
+     0.83,
+     0.6
+    ],
+    "provenance": "observed",
+    "confidence": 0.6
+   }
+  },
+  {
+   "id": "door_back",
+   "asset": "door",
+   "label": "dark wood door",
+   "pos": {
+    "value": [
+     -0.45,
+     3.17,
+     0
+    ],
+    "provenance": "observed",
+    "confidence": 0.55
+   },
+   "yaw": {
+    "value": 180,
+    "provenance": "inferred",
+    "confidence": 0.5
+   },
+   "scale": {
+    "value": [
+     0.75,
+     1.0,
+     0.95
+    ],
+    "provenance": "inferred",
+    "confidence": 0.45
+   },
+   "color": {
+    "value": [
+     0.33,
+     0.2,
+     0.12
+    ],
+    "provenance": "observed",
+    "confidence": 0.6
+   },
+   "material": "walnut"
+  },
+  {
+   "id": "ac_unit",
+   "asset": "ac_unit",
+   "label": "floor-standing air conditioner",
+   "pos": {
+    "value": [
+     -1.0,
+     3.0,
+     0
+    ],
+    "provenance": "observed",
+    "confidence": 0.6
+   },
+   "yaw": {
+    "value": 180,
+    "provenance": "inferred",
+    "confidence": 0.5
+   },
+   "scale": {
+    "value": [
+     1.1,
+     1.0,
+     1.05
+    ],
+    "provenance": "inferred",
+    "confidence": 0.45
+   },
+   "color": {
+    "value": [
+     0.9,
+     0.9,
+     0.88
+    ],
+    "provenance": "observed",
+    "confidence": 0.6
+   }
+  },
+  {
+   "id": "poster",
+   "asset": "picture_frame",
+   "label": "framed poster (teal)",
+   "pos": {
+    "value": [
+     0.75,
+     3.17,
+     1.55
+    ],
+    "provenance": "observed",
+    "confidence": 0.6
+   },
+   "yaw": {
+    "value": 180,
+    "provenance": "inferred",
+    "confidence": 0.5
+   },
+   "scale": {
+    "value": [
+     1.2,
+     1.0,
+     1.15
+    ],
+    "provenance": "inferred",
+    "confidence": 0.45
+   },
+   "color": {
+    "value": [
+     0.55,
+     0.8,
+     0.82
+    ],
+    "provenance": "observed",
+    "confidence": 0.6
+   },
+   "material": "print"
+  },
+  {
+   "id": "pouf",
+   "asset": "box_generic",
+   "label": "leather pouf",
+   "pos": {
+    "value": [
+     -0.05,
+     2.85,
+     0
+    ],
+    "provenance": "observed",
+    "confidence": 0.45
+   },
+   "yaw": {
+    "value": 0,
+    "provenance": "inferred",
+    "confidence": 0.5
+   },
+   "scale": {
+    "value": [
+     0.42,
+     0.42,
+     0.42
+    ],
+    "provenance": "inferred",
+    "confidence": 0.45
+   },
+   "color": {
+    "value": [
+     0.52,
+     0.22,
+     0.15
+    ],
+    "provenance": "observed",
+    "confidence": 0.6
+   }
+  },
+  {
+   "id": "high_table",
+   "asset": "cafe_table",
+   "label": "round pedestal table",
+   "pos": {
+    "value": [
+     0.35,
+     2.55,
+     0
+    ],
+    "provenance": "observed",
+    "confidence": 0.45
+   },
+   "yaw": {
+    "value": 0,
+    "provenance": "inferred",
+    "confidence": 0.5
+   },
+   "scale": {
+    "value": [
+     0.8,
+     0.8,
+     1.0
+    ],
+    "provenance": "inferred",
+    "confidence": 0.45
+   },
+   "color": {
+    "value": [
+     0.95,
+     0.94,
+     0.9
+    ],
+    "provenance": "observed",
+    "confidence": 0.6
+   },
+   "material": "white top, chrome"
+  },
+  {
+   "id": "banquette_back",
+   "asset": "banquette",
+   "label": "banquette (back wall)",
+   "pos": {
+    "value": [
+     1.35,
+     2.88,
+     0
+    ],
+    "provenance": "observed",
+    "confidence": 0.55
+   },
+   "yaw": {
+    "value": 180,
+    "provenance": "inferred",
+    "confidence": 0.5
+   },
+   "scale": {
+    "value": [
+     1.0,
+     1.0,
+     1.0
+    ],
+    "provenance": "inferred",
+    "confidence": 0.45
+   },
+   "color": {
+    "value": [
+     0.42,
+     0.24,
+     0.16
+    ],
+    "provenance": "observed",
+    "confidence": 0.6
+   },
+   "material": "brown leather"
+  },
+  {
+   "id": "banquette_1",
+   "asset": "banquette",
+   "label": "banquette (right wall, far)",
+   "pos": {
+    "value": [
+     2.12,
+     1.95,
+     0
+    ],
+    "provenance": "observed",
+    "confidence": 0.55
+   },
+   "yaw": {
+    "value": 90,
+    "provenance": "inferred",
+    "confidence": 0.5
+   },
+   "scale": {
+    "value": [
+     1.15,
+     1.0,
+     1.0
+    ],
+    "provenance": "inferred",
+    "confidence": 0.45
+   },
+   "color": {
+    "value": [
+     0.42,
+     0.24,
+     0.16
+    ],
+    "provenance": "observed",
+    "confidence": 0.6
+   }
+  },
+  {
+   "id": "banquette_2",
+   "asset": "banquette",
+   "label": "banquette (right wall, middle)",
+   "pos": {
+    "value": [
+     2.12,
+     0.1,
+     0
+    ],
+    "provenance": "observed",
+    "confidence": 0.55
+   },
+   "yaw": {
+    "value": 90,
+    "provenance": "inferred",
+    "confidence": 0.5
+   },
+   "scale": {
+    "value": [
+     1.15,
+     1.0,
+     1.0
+    ],
+    "provenance": "inferred",
+    "confidence": 0.45
+   },
+   "color": {
+    "value": [
+     0.42,
+     0.24,
+     0.16
+    ],
+    "provenance": "observed",
+    "confidence": 0.6
+   }
+  },
+  {
+   "id": "banquette_3",
+   "asset": "banquette",
+   "label": "banquette (right wall, near)",
+   "pos": {
+    "value": [
+     2.12,
+     -1.75,
+     0
+    ],
+    "provenance": "observed",
+    "confidence": 0.5
+   },
+   "yaw": {
+    "value": 90,
+    "provenance": "inferred",
+    "confidence": 0.5
+   },
+   "scale": {
+    "value": [
+     1.15,
+     1.0,
+     1.0
+    ],
+    "provenance": "inferred",
+    "confidence": 0.45
+   },
+   "color": {
+    "value": [
+     0.42,
+     0.24,
+     0.16
+    ],
+    "provenance": "observed",
+    "confidence": 0.6
+   }
+  },
+  {
+   "id": "spindle_divider",
+   "asset": "wall_panel",
+   "label": "turned-spindle divider rail",
+   "pos": {
+    "value": [
+     1.75,
+     0.95,
+     0.95
+    ],
+    "provenance": "observed",
+    "confidence": 0.4
+   },
+   "yaw": {
+    "value": 0,
+    "provenance": "inferred",
+    "confidence": 0.5
+   },
+   "scale": {
+    "value": [
+     1.1,
+     1.0,
+     0.25
+    ],
+    "provenance": "inferred",
+    "confidence": 0.45
+   },
+   "color": {
+    "value": [
+     0.4,
+     0.25,
+     0.15
+    ],
+    "provenance": "observed",
+    "confidence": 0.6
+   },
+   "material": "walnut",
+   "note": "Low spindle screen between booths; drawn as a plain panel."
+  },
+  {
+   "id": "window_far",
+   "asset": "window",
+   "label": "window (far)",
+   "pos": {
+    "value": [
+     2.4,
+     1.9,
+     1.0
+    ],
+    "provenance": "observed",
+    "confidence": 0.55
+   },
+   "yaw": {
+    "value": 90,
+    "provenance": "inferred",
+    "confidence": 0.5
+   },
+   "scale": {
+    "value": [
+     1.4,
+     1.0,
+     1.2
+    ],
+    "provenance": "inferred",
+    "confidence": 0.45
+   },
+   "color": {
+    "value": [
+     0.3,
+     0.2,
+     0.13
+    ],
+    "provenance": "observed",
+    "confidence": 0.6
+   },
+   "material": "dark wood frame"
+  },
+  {
+   "id": "window_near",
+   "asset": "window",
+   "label": "large window (near)",
+   "pos": {
+    "value": [
+     2.4,
+     -0.4,
+     1.0
+    ],
+    "provenance": "observed",
+    "confidence": 0.55
+   },
+   "yaw": {
+    "value": 90,
+    "provenance": "inferred",
+    "confidence": 0.5
+   },
+   "scale": {
+    "value": [
+     2.2,
+     1.0,
+     1.25
+    ],
+    "provenance": "inferred",
+    "confidence": 0.45
+   },
+   "color": {
+    "value": [
+     0.3,
+     0.2,
+     0.13
+    ],
+    "provenance": "observed",
+    "confidence": 0.6
+   },
+   "material": "dark wood frame"
+  },
+  {
+   "id": "table_1",
+   "asset": "cafe_table",
+   "label": "cafe table",
+   "pos": {
+    "value": [
+     1.35,
+     2.05,
+     0
+    ],
+    "provenance": "inferred",
+    "confidence": 0.5
+   },
+   "yaw": {
+    "value": 0,
+    "provenance": "inferred",
+    "confidence": 0.5
+   },
+   "scale": {
+    "value": [
+     1.0,
+     1.0,
+     1.0
+    ],
+    "provenance": "inferred",
+    "confidence": 0.45
+   },
+   "color": {
+    "value": [
+     0.95,
+     0.94,
+     0.9
+    ],
+    "provenance": "observed",
+    "confidence": 0.6
+   },
+   "material": "white top, chrome pedestal"
+  },
+  {
+   "id": "table_2",
+   "asset": "cafe_table",
+   "label": "cafe table",
+   "pos": {
+    "value": [
+     1.35,
+     1.25,
+     0
+    ],
+    "provenance": "observed",
+    "confidence": 0.5
+   },
+   "yaw": {
+    "value": 0,
+    "provenance": "inferred",
+    "confidence": 0.5
+   },
+   "scale": {
+    "value": [
+     1.0,
+     1.0,
+     1.0
+    ],
+    "provenance": "inferred",
+    "confidence": 0.45
+   },
+   "color": {
+    "value": [
+     0.95,
+     0.94,
+     0.9
+    ],
+    "provenance": "observed",
+    "confidence": 0.6
+   },
+   "material": "white top, chrome pedestal"
+  },
+  {
+   "id": "table_3",
+   "asset": "cafe_table",
+   "label": "cafe table",
+   "pos": {
+    "value": [
+     1.35,
+     0.45,
+     0
+    ],
+    "provenance": "observed",
+    "confidence": 0.5
+   },
+   "yaw": {
+    "value": 0,
+    "provenance": "inferred",
+    "confidence": 0.5
+   },
+   "scale": {
+    "value": [
+     1.0,
+     1.0,
+     1.0
+    ],
+    "provenance": "inferred",
+    "confidence": 0.45
+   },
+   "color": {
+    "value": [
+     0.95,
+     0.94,
+     0.9
+    ],
+    "provenance": "observed",
+    "confidence": 0.6
+   },
+   "material": "white top, chrome pedestal"
+  },
+  {
+   "id": "table_4",
+   "asset": "cafe_table",
+   "label": "cafe table",
+   "pos": {
+    "value": [
+     1.35,
+     -0.45,
+     0
+    ],
+    "provenance": "inferred",
+    "confidence": 0.5
+   },
+   "yaw": {
+    "value": 0,
+    "provenance": "inferred",
+    "confidence": 0.5
+   },
+   "scale": {
+    "value": [
+     1.0,
+     1.0,
+     1.0
+    ],
+    "provenance": "inferred",
+    "confidence": 0.45
+   },
+   "color": {
+    "value": [
+     0.95,
+     0.94,
+     0.9
+    ],
+    "provenance": "observed",
+    "confidence": 0.6
+   },
+   "material": "white top, chrome pedestal"
+  },
+  {
+   "id": "table_5",
+   "asset": "cafe_table",
+   "label": "cafe table",
+   "pos": {
+    "value": [
+     1.35,
+     -1.55,
+     0
+    ],
+    "provenance": "observed",
+    "confidence": 0.5
+   },
+   "yaw": {
+    "value": 0,
+    "provenance": "inferred",
+    "confidence": 0.5
+   },
+   "scale": {
+    "value": [
+     1.25,
+     1.1,
+     1.0
+    ],
+    "provenance": "inferred",
+    "confidence": 0.45
+   },
+   "color": {
+    "value": [
+     0.95,
+     0.94,
+     0.9
+    ],
+    "provenance": "observed",
+    "confidence": 0.6
+   },
+   "material": "white top, chrome pedestal"
+  },
+  {
+   "id": "chair_1",
+   "asset": "bentwood_chair",
+   "label": "bentwood chair",
+   "pos": {
+    "value": [
+     0.78,
+     1.25,
+     0
+    ],
+    "provenance": "inferred",
+    "confidence": 0.5
+   },
+   "yaw": {
+    "value": -90,
+    "provenance": "inferred",
+    "confidence": 0.5
+   },
+   "scale": {
+    "value": [
+     1.0,
+     1.0,
+     1.0
+    ],
+    "provenance": "inferred",
+    "confidence": 0.45
+   },
+   "color": {
+    "value": [
+     0.4,
+     0.25,
+     0.15
+    ],
+    "provenance": "observed",
+    "confidence": 0.6
+   },
+   "material": "dark bentwood, brown seat"
+  },
+  {
+   "id": "chair_2",
+   "asset": "bentwood_chair",
+   "label": "bentwood chair",
+   "pos": {
+    "value": [
+     0.78,
+     0.45,
+     0
+    ],
+    "provenance": "observed",
+    "confidence": 0.5
+   },
+   "yaw": {
+    "value": -90,
+    "provenance": "inferred",
+    "confidence": 0.5
+   },
+   "scale": {
+    "value": [
+     1.0,
+     1.0,
+     1.0
+    ],
+    "provenance": "inferred",
+    "confidence": 0.45
+   },
+   "color": {
+    "value": [
+     0.4,
+     0.25,
+     0.15
+    ],
+    "provenance": "observed",
+    "confidence": 0.6
+   },
+   "material": "dark bentwood, brown seat"
+  },
+  {
+   "id": "chair_3",
+   "asset": "bentwood_chair",
+   "label": "bentwood chair",
+   "pos": {
+    "value": [
+     0.78,
+     -0.45,
+     0
+    ],
+    "provenance": "observed",
+    "confidence": 0.5
+   },
+   "yaw": {
+    "value": -90,
+    "provenance": "inferred",
+    "confidence": 0.5
+   },
+   "scale": {
+    "value": [
+     1.0,
+     1.0,
+     1.0
+    ],
+    "provenance": "inferred",
+    "confidence": 0.45
+   },
+   "color": {
+    "value": [
+     0.4,
+     0.25,
+     0.15
+    ],
+    "provenance": "observed",
+    "confidence": 0.6
+   },
+   "material": "dark bentwood, brown seat"
+  },
+  {
+   "id": "chair_4",
+   "asset": "bentwood_chair",
+   "label": "bentwood chair",
+   "pos": {
+    "value": [
+     0.78,
+     -1.55,
+     0
+    ],
+    "provenance": "observed",
+    "confidence": 0.5
+   },
+   "yaw": {
+    "value": -90,
+    "provenance": "inferred",
+    "confidence": 0.5
+   },
+   "scale": {
+    "value": [
+     1.0,
+     1.0,
+     1.0
+    ],
+    "provenance": "inferred",
+    "confidence": 0.45
+   },
+   "color": {
+    "value": [
+     0.4,
+     0.25,
+     0.15
+    ],
+    "provenance": "observed",
+    "confidence": 0.6
+   },
+   "material": "dark bentwood, brown seat"
+  },
+  {
+   "id": "pendant_1",
+   "asset": "pendant_cone",
+   "label": "cone pendant lamp",
+   "pos": {
+    "value": [
+     -1.5,
+     -1.7,
+     2.15
+    ],
+    "provenance": "observed",
+    "confidence": 0.5
+   },
+   "yaw": {
+    "value": 0,
+    "provenance": "inferred",
+    "confidence": 0.5
+   },
+   "scale": {
+    "value": [
+     1.0,
+     1.0,
+     1.0
+    ],
+    "provenance": "inferred",
+    "confidence": 0.45
+   },
+   "color": {
+    "value": [
+     0.8,
+     0.64,
+     0.4
+    ],
+    "provenance": "observed",
+    "confidence": 0.6
+   },
+   "material": "woven brass/rattan shade"
+  },
+  {
+   "id": "pendant_2",
+   "asset": "pendant_cone",
+   "label": "cone pendant lamp",
+   "pos": {
+    "value": [
+     -1.5,
+     -0.3,
+     2.25
+    ],
+    "provenance": "observed",
+    "confidence": 0.5
+   },
+   "yaw": {
+    "value": 0,
+    "provenance": "inferred",
+    "confidence": 0.5
+   },
+   "scale": {
+    "value": [
+     1.0,
+     1.0,
+     1.0
+    ],
+    "provenance": "inferred",
+    "confidence": 0.45
+   },
+   "color": {
+    "value": [
+     0.8,
+     0.64,
+     0.4
+    ],
+    "provenance": "observed",
+    "confidence": 0.6
+   },
+   "material": "woven brass/rattan shade"
+  },
+  {
+   "id": "pendant_3",
+   "asset": "pendant_cone",
+   "label": "cone pendant lamp",
+   "pos": {
+    "value": [
+     -1.5,
+     0.7,
+     2.3
+    ],
+    "provenance": "observed",
+    "confidence": 0.5
+   },
+   "yaw": {
+    "value": 0,
+    "provenance": "inferred",
+    "confidence": 0.5
+   },
+   "scale": {
+    "value": [
+     1.0,
+     1.0,
+     1.0
+    ],
+    "provenance": "inferred",
+    "confidence": 0.45
+   },
+   "color": {
+    "value": [
+     0.8,
+     0.64,
+     0.4
+    ],
+    "provenance": "observed",
+    "confidence": 0.6
+   },
+   "material": "woven brass/rattan shade"
+  },
+  {
+   "id": "pendant_4",
+   "asset": "pendant_cone",
+   "label": "cone pendant lamp",
+   "pos": {
+    "value": [
+     1.3,
+     1.7,
+     2.05
+    ],
+    "provenance": "observed",
+    "confidence": 0.5
+   },
+   "yaw": {
+    "value": 0,
+    "provenance": "inferred",
+    "confidence": 0.5
+   },
+   "scale": {
+    "value": [
+     1.0,
+     1.0,
+     1.0
+    ],
+    "provenance": "inferred",
+    "confidence": 0.45
+   },
+   "color": {
+    "value": [
+     0.8,
+     0.64,
+     0.4
+    ],
+    "provenance": "observed",
+    "confidence": 0.6
+   },
+   "material": "woven brass/rattan shade"
+  },
+  {
+   "id": "pendant_5",
+   "asset": "pendant_cone",
+   "label": "cone pendant lamp",
+   "pos": {
+    "value": [
+     1.35,
+     0.4,
+     1.95
+    ],
+    "provenance": "observed",
+    "confidence": 0.5
+   },
+   "yaw": {
+    "value": 0,
+    "provenance": "inferred",
+    "confidence": 0.5
+   },
+   "scale": {
+    "value": [
+     1.0,
+     1.0,
+     1.0
+    ],
+    "provenance": "inferred",
+    "confidence": 0.45
+   },
+   "color": {
+    "value": [
+     0.8,
+     0.64,
+     0.4
+    ],
+    "provenance": "observed",
+    "confidence": 0.6
+   },
+   "material": "woven brass/rattan shade"
+  }
+ ],
+ "light_sources": [
+  {
+   "id": "daylight_east",
+   "kind": "window",
+   "type": "panel",
+   "pos": {
+    "value": [
+     2.3,
+     0.5,
+     1.8
+    ],
+    "provenance": "observed",
+    "confidence": 0.6
+   },
+   "target": [
+    0.0,
+    0.5,
+    0.8
+   ],
+   "intensity": {
+    "value": 1.1,
+    "provenance": "inferred",
+    "confidence": 0.45
+   },
+   "color_temp_k": {
+    "value": 6500,
+    "provenance": "inferred",
+    "confidence": 0.4
+   },
+   "size": [
+    3.0,
+    1.4
+   ]
+  },
+  {
+   "id": "pendants_counter",
+   "kind": "pendant",
+   "type": "point",
+   "pos": {
+    "value": [
+     -1.5,
+     -0.3,
+     2.15
+    ],
+    "provenance": "observed",
+    "confidence": 0.5
+   },
+   "target": [
+    -1.5,
+    -0.3,
+    0.0
+   ],
+   "intensity": {
+    "value": 0.55,
+    "provenance": "inferred",
+    "confidence": 0.4
+   },
+   "color_temp_k": {
+    "value": 2700,
+    "provenance": "inferred",
+    "confidence": 0.5
+   }
+  },
+  {
+   "id": "pendants_tables",
+   "kind": "pendant",
+   "type": "point",
+   "pos": {
+    "value": [
+     1.3,
+     1.0,
+     1.95
+    ],
+    "provenance": "observed",
+    "confidence": 0.5
+   },
+   "target": [
+    1.3,
+    1.0,
+    0.0
+   ],
+   "intensity": {
+    "value": 0.45,
+    "provenance": "inferred",
+    "confidence": 0.4
+   },
+   "color_temp_k": {
+    "value": 2700,
+    "provenance": "inferred",
+    "confidence": 0.5
+   }
+  },
+  {
+   "id": "downlight",
+   "kind": "ceiling_spot",
+   "type": "spot",
+   "pos": {
+    "value": [
+     0.4,
+     0.6,
+     2.95
+    ],
+    "provenance": "observed",
+    "confidence": 0.45
+   },
+   "target": [
+    0.4,
+    0.6,
+    0.0
+   ],
+   "intensity": {
+    "value": 0.35,
+    "provenance": "inferred",
+    "confidence": 0.3
+   },
+   "color_temp_k": {
+    "value": 3000,
+    "provenance": "inferred",
+    "confidence": 0.35
+   }
+  }
+ ],
+ "walk_paths": [
+  {
+   "id": "aisle",
+   "points": [
+    [
+     0.2,
+     -3.0
+    ],
+    [
+     0.15,
+     -1.0
+    ],
+    [
+     0.2,
+     1.5
+    ],
+    [
+     -0.2,
+     2.6
+    ]
+   ],
+   "provenance": "inferred",
+   "confidence": 0.55
+  }
+ ],
+ "uncertain": [
+  {
+   "id": "south_wall",
+   "area": "south wall",
+   "text": {
+    "en": "Entrance side behind the camera not visible; wall left out."
+   }
+  },
+  {
+   "id": "ceiling",
+   "area": "ceiling",
+   "text": {
+    "en": "Ceiling, recessed downlights and a large woven ceiling fixture at the top edge are not modelled (only the light they give)."
+   }
+  },
+  {
+   "id": "kitchen",
+   "area": "back bar",
+   "text": {
+    "en": "The kitchen/back-bar area behind the counter is only partly visible; depth and fittings are guesses."
+   }
+  },
+  {
+   "id": "counter_near_end",
+   "area": "counter",
+   "text": {
+    "en": "The counter continues out of frame toward the camera; its near end is unknown."
+   }
+  },
+  {
+   "id": "spindle_screen",
+   "area": "booth divider",
+   "text": {
+    "en": "Turned spindles simplified to a panel; exact position along the banquette uncertain."
+   }
+  },
+  {
+   "id": "sconces",
+   "area": "east wall",
+   "text": {
+    "en": "Two small wall sconces near the ceiling are omitted as geometry."
+   }
+  },
+  {
+   "id": "counter_items",
+   "area": "counter top",
+   "text": {
+    "en": "Jars, glasses, the coffee machine area and small decor items are omitted or simplified."
+   }
+  },
+  {
+   "id": "table_count",
+   "area": "tables",
+   "text": {
+    "en": "Five tables assumed (four clearly visible); the nearest table is partly cut off."
+   }
+  },
+  {
+   "id": "scale",
+   "area": "whole room",
+   "text": {
+    "en": "No measurement given; sizes rest on typical bar/table/door heights (confidence ~0.35-0.5)."
+   }
+  }
+ ]
+}

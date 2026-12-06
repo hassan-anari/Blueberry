@@ -1,0 +1,266 @@
+{
+  "schema": "blueberry.director3d.scene",
+  "schema_version": 1,
+  "scene_id": "outdoor-walk-01",
+  "content_id": "demo-content-003",
+  "script_ref": "script-outdoor-walk-01",
+  "revision": 1,
+  "parent_revision": 0,
+  "provenance": "builtin",
+  "title": {
+    "fa": "فیلم‌برداری در فضای باز: پیاده‌رو و پارک",
+    "en": "Outdoor shoot: sidewalk and park"
+  },
+  "units": "m",
+  "up_axis": "z",
+  "handedness": "right",
+  "forward_axis": "+y",
+  "room": {
+    "type": "outdoor",
+    "width": 20,
+    "depth": 16,
+    "certainty": "unknown",
+    "floor_color": [0.46, 0.52, 0.38],
+    "wall_color": [0.8, 0.8, 0.8]
+  },
+  "objects": [
+    {
+      "id": "sidewalk",
+      "asset": "wall_segment",
+      "pos": [0, 2.2, -0.13],
+      "rot": [0, 0, 0],
+      "scale": [9, 20, 0.05],
+      "color": [0.62, 0.6, 0.57]
+    },
+    {
+      "id": "building_a",
+      "asset": "building_block",
+      "pos": [-4.5, 6.5, 0],
+      "rot": [0, 0, 0],
+      "scale": [1, 1, 1],
+      "color": [0.74, 0.62, 0.5]
+    },
+    {
+      "id": "building_b",
+      "asset": "building_block",
+      "pos": [2.5, 6.8, 0],
+      "rot": [0, 0, 0],
+      "scale": [1, 1, 1],
+      "color": [0.66, 0.68, 0.7]
+    },
+    {
+      "id": "tree_a",
+      "asset": "tree",
+      "pos": [-4.6, 0.3, 0],
+      "rot": [0, 0, 0],
+      "scale": [1, 1, 1]
+    },
+    {
+      "id": "tree_b",
+      "asset": "tree",
+      "pos": [3.8, 0.2, 0],
+      "rot": [0, 0, 0],
+      "scale": [1, 1, 1]
+    },
+    {
+      "id": "tree_c",
+      "asset": "tree",
+      "pos": [6.5, -3, 0],
+      "rot": [0, 0, 0],
+      "scale": [1, 1, 1]
+    },
+    {
+      "id": "bench",
+      "asset": "bench",
+      "pos": [1.6, 1, 0],
+      "rot": [180, 0, 0],
+      "scale": [1, 1, 1]
+    },
+    {
+      "id": "lamp",
+      "asset": "street_lamp",
+      "pos": [-0.6, 3.6, 0],
+      "rot": [0, 0, 0],
+      "scale": [1, 1, 1]
+    },
+    {
+      "id": "lamp_b",
+      "asset": "street_lamp",
+      "pos": [5, 3.6, 0],
+      "rot": [0, 0, 0],
+      "scale": [1, 1, 1]
+    }
+  ],
+  "actors": [
+    {
+      "id": "host",
+      "asset": "mannequin",
+      "pos": [-3, 2, 0],
+      "yaw": 90,
+      "height": 1.78,
+      "pose": "walking",
+      "color": [0.18, 0.42, 0.35],
+      "path": [
+        {
+          "t": 0,
+          "pos": [-3, 2, 0]
+        },
+        {
+          "t": 3,
+          "pos": [-0.6, 1.8, 0]
+        },
+        {
+          "t": 6,
+          "pos": [1, 1.9, 0]
+        }
+      ]
+    },
+    {
+      "id": "guest",
+      "asset": "mannequin",
+      "pos": [1.6, 1.15, 0],
+      "yaw": 180,
+      "height": 1.68,
+      "pose": "sitting",
+      "color": [0.62, 0.48, 0.2]
+    }
+  ],
+  "lights": [
+    {
+      "id": "sun",
+      "type": "sun",
+      "role": "key",
+      "pos": [8, -7, 10],
+      "target": [0, 0, 0],
+      "intensity": 1.1,
+      "color_temp_k": 5400,
+      "size": [
+        0,
+        0
+      ],
+      "cone_deg": 60,
+      "enabled": true,
+      "show_fixture": true
+    },
+    {
+      "id": "bounce",
+      "type": "panel",
+      "role": "fill",
+      "pos": [2.6, -0.4, 1.3],
+      "target": [1.6, 1.15, 1],
+      "intensity": 0.35,
+      "color_temp_k": 5600,
+      "size": [
+        0.4,
+        0.6
+      ],
+      "cone_deg": 70,
+      "enabled": true,
+      "show_fixture": true
+    }
+  ],
+  "cameras": [
+    {
+      "id": "cam_track",
+      "body": "camera_on_tripod",
+      "pos": [-2.2, -2.2, 1.5],
+      "target": [-2.2, 2, 1.2],
+      "roll": 0,
+      "fov_v_deg": 58,
+      "aspect": "9:16"
+    },
+    {
+      "id": "cam_guest",
+      "body": "phone_on_tripod",
+      "pos": [1.6, 0.1618, 0.888],
+      "target": [1.6, 1.15, 0.888],
+      "roll": 0,
+      "fov_v_deg": 50,
+      "aspect": "9:16"
+    },
+    {
+      "id": "cam_orbit",
+      "body": "handheld_phone",
+      "pos": [1.8277, 0.6377, 1.0608],
+      "target": [1.6, 1.15, 1.0608],
+      "roll": 0,
+      "fov_v_deg": 48,
+      "aspect": "9:16"
+    }
+  ],
+  "shots": [
+    {
+      "id": "s1_walk",
+      "name": {
+        "fa": "قدم زدن در پیاده‌رو — دالی همراه",
+        "en": "Sidewalk walk - tracking dolly"
+      },
+      "camera": "cam_track",
+      "subject": "host",
+      "framing": "custom",
+      "duration_s": 6,
+      "lights": [],
+      "move": {
+        "type": "dolly",
+        "amount": 3.6
+      }
+    },
+    {
+      "id": "s2_guest",
+      "name": {
+        "fa": "مهمان روی نیمکت — نمای متوسط",
+        "en": "Guest on bench - medium"
+      },
+      "camera": "cam_guest",
+      "subject": "guest",
+      "framing": "medium",
+      "duration_s": 5,
+      "lights": [
+        "sun",
+        "bounce"
+      ],
+      "move": {
+        "type": "static",
+        "amount": 0
+      }
+    },
+    {
+      "id": "s3_reaction",
+      "name": {
+        "fa": "واکنش — نمای نزدیک با چرخش",
+        "en": "Reaction - close-up orbit"
+      },
+      "camera": "cam_orbit",
+      "subject": "guest",
+      "framing": "closeup",
+      "duration_s": 4,
+      "lights": [
+        "sun"
+      ],
+      "move": {
+        "type": "orbit",
+        "amount": 25
+      }
+    }
+  ],
+  "assumptions": [
+    {
+      "id": "a_env",
+      "field": "room",
+      "certainty": "unknown",
+      "text": {
+        "fa": "محیط بیرونی ساده‌سازی شده است؛ ساختمان‌ها نماینده حجم هستند.",
+        "en": "Simplified environment; buildings are massing blocks only."
+      }
+    },
+    {
+      "id": "a_sun",
+      "field": "lights.sun",
+      "certainty": "estimated",
+      "text": {
+        "fa": "جهت خورشید برای عصر فرض شده است.",
+        "en": "Sun direction assumed for late afternoon."
+      }
+    }
+  ]
+}

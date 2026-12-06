@@ -1,0 +1,112 @@
+{
+  "kind": "blueberry.director3d.storyboard",
+  "version": 1,
+  "scene_id": "talking-head-01",
+  "revision": 1,
+  "scene_hash": "5e6297d0d702757b",
+  "renderer": "bb3d_render CPU rasteriser (same code path as the interactive preview)",
+  "shots": [
+    {
+      "id": "s1_intro",
+      "camera": "cam_medium",
+      "framing": "medium",
+      "move": "static",
+      "move_amount": 0,
+      "duration_s": 6,
+      "frames": [
+        {
+          "t": 0,
+          "file": "talking-head-01_r1_s1_intro_start.png",
+          "width": 540,
+          "height": 960,
+          "pixel_hash": "09c9c5e57db1b15d",
+          "pixel_sha256": "7d299093c31d3d62bb60144c35e807b8f2c358d1f35adbd42240670ca72e2a2f",
+          "camera_pos": [0, 0.0159, 0.925],
+          "camera_target": [0, 1, 0.925],
+          "fov_v_deg": 52,
+          "roll": 0
+        }
+      ],
+      "camera_height_m": 0.925,
+      "subject_distance_m": 0.992,
+      "focal_equiv_mm_long_edge_36mm": 36.9055,
+      "subject_vertical_fill": 0.924
+    },
+    {
+      "id": "s2_point",
+      "camera": "cam_close",
+      "framing": "closeup",
+      "move": "push_in",
+      "move_amount": 0.25,
+      "duration_s": 4,
+      "frames": [
+        {
+          "t": 0,
+          "file": "talking-head-01_r1_s2_point_start.png",
+          "width": 540,
+          "height": 960,
+          "pixel_hash": "95eae711f9e58fb2",
+          "pixel_sha256": "59093fdabf64f622202b8e7e332265d5e75eddc01553b6d0ce5b1d30ef8f45ca",
+          "camera_pos": [0.1384, 0.2617, 1.105],
+          "camera_target": [0, 1, 1.105],
+          "fov_v_deg": 38.187,
+          "roll": 0
+        },
+        {
+          "t": 4,
+          "file": "talking-head-01_r1_s2_point_end.png",
+          "width": 540,
+          "height": 960,
+          "pixel_hash": "3adc29c1a955b472",
+          "pixel_sha256": "1bc5c40c895e5b69943898f2286aa07c5deebd9ccba6af42265ac6a8bef35e12",
+          "camera_pos": [0.1038, 0.4463, 1.105],
+          "camera_target": [0, 1, 1.105],
+          "fov_v_deg": 38.187,
+          "roll": 0
+        }
+      ],
+      "camera_height_m": 1.105,
+      "subject_distance_m": 0.7532,
+      "focal_equiv_mm_long_edge_36mm": 52,
+      "subject_vertical_fill": 0.9216
+    },
+    {
+      "id": "s3_broll",
+      "camera": "cam_wide",
+      "framing": "wide",
+      "move": "orbit",
+      "move_amount": 18,
+      "duration_s": 5,
+      "frames": [
+        {
+          "t": 0,
+          "file": "talking-head-01_r1_s3_broll_start.png",
+          "width": 960,
+          "height": 540,
+          "pixel_hash": "2b4e2bc028eb4298",
+          "pixel_sha256": "b936dec30424fc2112396783a1222f89af3e8403ab71799b4829106d6d07f2df",
+          "camera_pos": [1.0767, -0.9997, 1.175],
+          "camera_target": [0, 1, 0.6025],
+          "fov_v_deg": 40,
+          "roll": 0
+        },
+        {
+          "t": 5,
+          "file": "talking-head-01_r1_s3_broll_end.png",
+          "width": 960,
+          "height": 540,
+          "pixel_hash": "5af077ca99d6c729",
+          "pixel_sha256": "a63a9b76a2f556077b54363f681be5880ea8925c4afa58c2d1b8ae2f10769ff9",
+          "camera_pos": [1.6419, -0.5691, 1.175],
+          "camera_target": [0, 1, 0.6025],
+          "fov_v_deg": 40,
+          "roll": 0
+        }
+      ],
+      "camera_height_m": 1.175,
+      "subject_distance_m": 2.2746,
+      "focal_equiv_mm_long_edge_36mm": 27.8182,
+      "subject_vertical_fill": 0.9351
+    }
+  ]
+}

@@ -1,0 +1,51 @@
+{
+  "kind": "blueberry.director3d.engine_interop",
+  "scene": "talking-head-01",
+  "forma": {
+    "exit_code": 0,
+    "wall_ms": 54.0035,
+    "timed_out": false,
+    "glb_bytes": 94784,
+    "stdout_head": "OK [16.33ms] parts=16\n- p_backdrop: V=16 F=12 WT=ok NM=0 B=0 g=0 vol=0.255 bbox=[-1.30,1.76,0.00]..[1.30,2.38,2.35] size=[2.60,0.62,2.35]\n  tags: back(2) bottom(2) front(2) left(2) right(2) top(2)\n- p_chair: V=48 F=92 WT=ok NM=0 B=0 g=0 vol=0.018 bbox=[-0.23,0.82,0.00]..[0.23,1.28,0.91] size=[0.45,0.45,0.91]\n  tags: back(12) bottom(34) front(12) left(14) right(14) top(6)\n- p_cup: V=64 F=34 WT=ok NM=0 B=0 g=0 vol=0.001 bbox=[0.38,0.26,0.75]..[0.46,0.34,0.85] size=[0.08,0.08,0.10]\n  tags: bottom(1) side(32) top(1)\n- p_desk: V=40 F=76 WT=ok NM=0 B=0 g=0 vol=0.042 bbox=[-0.60,0.12,0.00]..[0.60,0.72,0.75] size=[1.20,0.59,0.75]\n  tags: back(10) bottom(34) front(10) left(10) right(10) top(2)\n- p_fill: V=72 F=140 WT=ok NM=0 B=0 g=0 vol=0.088 bbox=[1.00,-0.18,0.00]..[1.50,0.38,1.90] size=[0.50,0.55,1.90]\n  tags: back(2) bottom(66) front(2) left(2) right(2) side(64) top(2)\n- p_host: V=558 F=1108 WT=ok NM=0 B=0 g=0 vol=0.076 bbox=[-0.17,0.57,0.40]..[0.17,1.17,1.33] size=[0.34,0.59,0.93]\n  tags: back(2) bottom(25) front(2) left(4) right(4) side(68) surface(960) top(43)\n- p_key: V=72 F=140 WT=ok NM=0 B=0 g=0 vol=0.089 bbox=[-1.36,-0.32,0.00]..[-0.84,0.22,2.20] size=[0.53,0.53,2.20]\n  tags: back(2) bottom(66) front(2) left(2) right(2) side(64) top(2)\n- p_laptop: V=16 F=28 WT=ok NM=0 B=0 g=0 vol=0.003 bbox=[-0.51,0.20,0.75]..[-0.13,0.54,0.97] size=[0.38,0.33,0.22]\n  tags: back(4) bottom(4) front(4) left(6) right(6) top(4)\n- p_mic: V=128 F=68 WT=ok NM=0 B=0 g=0 vol=0.001 bbox=[0.11,0.45,0.75",
+    "stderr_head": "",
+    "glb_nodes": 16,
+    "glb_triangles": 3304,
+    "glb_materials": 14,
+    "glb_bbox_min_zup": [-2.1, -2.5, -0.02],
+    "glb_bbox_max_zup": [2.1, 2.6, 2.7],
+    "status": "PASS"
+  },
+  "jolteon": {
+    "exit_code": 0,
+    "wall_ms": 192.0618,
+    "stdout_head": "OK [137.8ms cpu:fast] 270x480 hash=fa1ce7ec870fb322 strict=PASS\ncam: pos=(0.00,0.02,0.93) fov=52 clear=0.84m clip=1496 nan=0\nphoto: Y_p05=0.38 p50=0.45 p95=0.73 | black=0.0% blown=0.0% stdev=0.13 | noise_p95=0.000 (100.0% conv)\nobjs(21):\n  floor: OFF_SCREEN (vis=0%)\n  walls: OFF_SCREEN (vis=0%)\n  backdrop: uv=[0.00..1.00,0.00..0.75] fill=100x75% vis=58% border=754 dom=#6a7782\n  chair: OCCLUDED (vis=0% behind=desk)\n  desk: uv=[0.00..1.00,0.76..1.00] fill=100x24% vis=100% border=454 dom=#c7a07c\n  mic: uv=[0.90..1.00,0.79..0.89] fill=10x10% vis=11% border=48 dom=#494340\n  laptop: OFF_SCREEN (vis=0%)\n  cup: OFF_SCREEN (vis=0%)\n  plant: OFF_SCREEN (vis=0%)\n  shelf: OCCLUDED (vis=0% behind=backdrop)\n  host: uv=[0.00..1.00,0.08..0.75] fill=100x68% vis=80% border=240 dom=#5e7a98\n  key: OFF_SCREEN (vis=0%)\n  key: OFF_SCREEN (vis=0%)\n  fill: OFF_SCREEN (vis=0%)\n  fill: OFF_SCREEN (vis=0%)\n  rim: OCCLUDED (vis=0% behind=cam_close)\n  rim: OFF_SCREEN (vis=0%)\n  cam_close: OFF_SCREEN (vis=0%)\n  cam_close: OCCLUDED (vis=0% behind=desk)\n  cam_wide: OFF_SCREEN (vis=0%)\n  cam_wide: OFF_SCREEN (vis=0%)\nlights(7): key=1% fill=4% rim=1% p_key=54% p_fill=16% p_rim=18% env=6% (shadow_cov=90%)\n",
+    "stderr_head": "",
+    "subject_uv_jolteon": [
+      0,
+      1,
+      0.08,
+      0.75
+    ],
+    "subject_uv_blueberry_clipped": [
+      0,
+      1,
+      0.076,
+      1
+    ],
+    "framing_max_abs_diff_top_and_sides": 0.004,
+    "forma_glb_exit_code": 0,
+    "forma_glb_wall_ms": 169.4111,
+    "status": "RUN"
+  },
+  "bonedry": {
+    "exit_code": 0,
+    "wall_ms": 118.2902,
+    "stdout_head": "{\n  \"links\": 16,\n  \"joints\": 15,\n  \"loops\": 0,\n  \"total_mass_kg\": 16.0,\n  \"clip_name\": \"blocking\",\n  \"clip_frames\": 17,\n  \"max_loop_residual_m\": 0.0,\n  \"exported\": [\n    \"bonedry_walk.png\",\n    \"bonedry_walk.glb\"\n  ],\n  \"lint\": {\n    \"issues\": [\n      {\n        \"severity\": \"warning\",\n        \"code\": \"LDLJ_JERK_SPIKE\",\n        \"message\": \"unphysical jerk on 'shin_L': LDLJ=-9.16, peak=630.8 m/s^3\",\n        \"time_range\": [\n          0.0,\n          0.65\n        ],\n        \"links\": [\n          \"shin_L\"\n        ]\n      },\n      {\n        \"severity\": \"warning\",\n        \"code\": \"LDLJ_JERK_SPIKE\",\n        \"message\": \"unphysical jerk on 'foot_L': LDLJ=-8.40, peak=328.8 m/s^3\",\n        \"time_range\": [\n          0.0,\n          0.65\n        ],\n        \"links\": [\n          \"foot_L\"\n        ]\n      },\n      {\n        \"severity\": \"warning\",\n        \"code\": \"LDLJ_JERK_SPIKE\",\n        \"message\": \"unphysical jerk on 'shin_R': LDLJ=-8.81, peak=518.0 m/s^3\",\n        \"time_range\": [\n          0.0,\n          0.65\n        ],\n        \"links\": [\n          \"shin_R\"\n        ]\n      }\n    ],\n    \"collisions\": [],\n    \"max_ldlj\": -9.162800687772283\n  }\n}\n",
+    "stderr_head": "",
+    "glb_skins": 1,
+    "glb_animations": 1,
+    "glb_triangles": 3240,
+    "glb_nodes": 18,
+    "status": "PASS"
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "kind": "blueberry.director3d.ai_simulation",
+  "note": "deterministic fixtures; no AI provider was called",
+  "script": "script-cafe-product-01",
+  "base_revision": 1,
+  "new_revision": 2,
+  "removed": 2,
+  "added": 1,
+  "modified": 3,
+  "unchanged": 15,
+  "meshes_generated_r1": 19,
+  "meshes_generated_r2": 2,
+  "meshes_reused_r2": 20,
+  "log": [
+    "removed light softbox_key (softbox, not in available equipment)",
+    "removed light softbox_fill (softbox, not in available equipment)",
+    "added light ring_1 (ring, role key) at (0.00, 0.57, 1.36)",
+    "shot s1_hello now lit by ring_1",
+    "shot s2_product now lit by ring_1",
+    "shot s3_space now lit by ring_1"
+  ]
+}

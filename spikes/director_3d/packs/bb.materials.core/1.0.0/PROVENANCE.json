@@ -1,0 +1,403 @@
+{
+ "schema": "blueberry.director.material-provenance/1",
+ "sources": [
+  {
+   "material": "wood_oak_floor",
+   "source": "https://polyhaven.com/a/laminate_floor_02",
+   "license": "CC0-1.0",
+   "authors": {
+    "Dario Barresi": "Processing",
+    "Charlotte Baglioni": "photography"
+   },
+   "files": [
+    {
+     "map": "diffuse",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/laminate_floor_02/laminate_floor_02_diff_1k.jpg",
+     "md5": "34ab81c5882c1083028ffa71d40fe44d"
+    },
+    {
+     "map": "rough",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/laminate_floor_02/laminate_floor_02_rough_1k.jpg",
+     "md5": "6ef14a4d438a44103689739248ef50b7"
+    },
+    {
+     "map": "ao",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/laminate_floor_02/laminate_floor_02_ao_1k.jpg",
+     "md5": "3b3461b6272a4b0849e157ecf9712e00"
+    },
+    {
+     "map": "nor_gl",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/laminate_floor_02/laminate_floor_02_nor_gl_1k.jpg",
+     "md5": "40f4b1e4a5cafbd3bd1b02e8367cf3b1"
+    }
+   ],
+   "measured_linear_mean": [
+    0.3304,
+    0.2182,
+    0.1266
+   ]
+  },
+  {
+   "material": "tile_terracotta",
+   "source": "https://polyhaven.com/a/terracotta_floor_tiles",
+   "license": "CC0-1.0",
+   "authors": {
+    "Dimitrios Savva": "All"
+   },
+   "files": [
+    {
+     "map": "diffuse",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/terracotta_floor_tiles/terracotta_floor_tiles_diff_1k.jpg",
+     "md5": "06cc0f29e2a61115580fe147140c0201"
+    },
+    {
+     "map": "rough",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/terracotta_floor_tiles/terracotta_floor_tiles_rough_1k.jpg",
+     "md5": "029c0915fc7cc0e59a426cdbaeac81b3"
+    },
+    {
+     "map": "ao",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/terracotta_floor_tiles/terracotta_floor_tiles_ao_1k.jpg",
+     "md5": "71a788a2420e80eeed88cf85a89db3cc"
+    },
+    {
+     "map": "nor_gl",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/terracotta_floor_tiles/terracotta_floor_tiles_nor_gl_1k.jpg",
+     "md5": "727399912c20adf49b87078c21af8071"
+    }
+   ],
+   "measured_linear_mean": [
+    0.0757,
+    0.0203,
+    0.0103
+   ]
+  },
+  {
+   "material": "concrete_polished",
+   "source": "https://polyhaven.com/a/smooth_concrete_floor",
+   "license": "CC0-1.0",
+   "authors": {
+    "Dimitrios Savva": "All"
+   },
+   "files": [
+    {
+     "map": "diffuse",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/smooth_concrete_floor/smooth_concrete_floor_diff_1k.jpg",
+     "md5": "321efe0af2d0809ab958b78a008fa116"
+    },
+    {
+     "map": "rough",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/smooth_concrete_floor/smooth_concrete_floor_rough_1k.jpg",
+     "md5": "d69e03eafb7442684db178e26896a1ee"
+    },
+    {
+     "map": "ao",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/smooth_concrete_floor/smooth_concrete_floor_ao_1k.jpg",
+     "md5": "a82e9da4279fe53696c6d642846dc734"
+    },
+    {
+     "map": "nor_gl",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/smooth_concrete_floor/smooth_concrete_floor_nor_gl_1k.jpg",
+     "md5": "92b8f007ff471cecb2ef581615989a9d"
+    }
+   ],
+   "measured_linear_mean": [
+    0.0924,
+    0.0465,
+    0.0222
+   ]
+  },
+  {
+   "material": "plaster_painted",
+   "source": "https://polyhaven.com/a/plastered_wall",
+   "license": "CC0-1.0",
+   "authors": {
+    "Amal Kumar": "All"
+   },
+   "files": [
+    {
+     "map": "diffuse",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/plastered_wall/plastered_wall_diff_1k.jpg",
+     "md5": "9f64cd14ded4938e64ab6c6bb3de3c19"
+    },
+    {
+     "map": "rough",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/plastered_wall/plastered_wall_rough_1k.jpg",
+     "md5": "5c5f8e9c43bf183b45274575a7eac318"
+    },
+    {
+     "map": "ao",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/plastered_wall/plastered_wall_ao_1k.jpg",
+     "md5": "906243c7d634ab38c526a0af8e678def"
+    },
+    {
+     "map": "nor_gl",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/plastered_wall/plastered_wall_nor_gl_1k.jpg",
+     "md5": "e3e00c5d9a589621bf3cc541d9fb7d81"
+    }
+   ],
+   "measured_linear_mean": [
+    0.4355,
+    0.392,
+    0.3346
+   ]
+  },
+  {
+   "material": "wood_walnut_panel",
+   "source": "https://polyhaven.com/a/dark_paneled_wood",
+   "license": "CC0-1.0",
+   "authors": {
+    "Dimitrios Savva": "All"
+   },
+   "files": [
+    {
+     "map": "diffuse",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/dark_paneled_wood/dark_paneled_wood_diff_1k.jpg",
+     "md5": "a98bd0eafffbbb37439609b8f5bb0c65"
+    },
+    {
+     "map": "rough",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/dark_paneled_wood/dark_paneled_wood_rough_1k.jpg",
+     "md5": "45d35c54ae9862ebf07b36db1d915f28"
+    },
+    {
+     "map": "ao",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/dark_paneled_wood/dark_paneled_wood_ao_1k.jpg",
+     "md5": "f07d7ff7315b0ad4bf35bb442bbf27f0"
+    },
+    {
+     "map": "nor_gl",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/dark_paneled_wood/dark_paneled_wood_nor_gl_1k.jpg",
+     "md5": "197a6d12bcb5bfb974409487f66cc54a"
+    }
+   ],
+   "measured_linear_mean": [
+    0.0241,
+    0.0079,
+    0.006
+   ]
+  },
+  {
+   "material": "wood_natural",
+   "source": "https://polyhaven.com/a/oak_veneer_01",
+   "license": "CC0-1.0",
+   "authors": {
+    "Jenelle van Heerden": "All"
+   },
+   "files": [
+    {
+     "map": "diffuse",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/oak_veneer_01/oak_veneer_01_diff_1k.jpg",
+     "md5": "39a99df4e328d62d74f3122722a64a95"
+    },
+    {
+     "map": "rough",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/oak_veneer_01/oak_veneer_01_rough_1k.jpg",
+     "md5": "a19b44176a078b9ae93314133848c9aa"
+    },
+    {
+     "map": "ao",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/oak_veneer_01/oak_veneer_01_ao_1k.jpg",
+     "md5": "5b4c6d4315985713cc2270c8573da06c"
+    }
+   ],
+   "measured_linear_mean": [
+    0.3593,
+    0.2107,
+    0.0979
+   ]
+  },
+  {
+   "material": "wood_dark",
+   "source": "https://polyhaven.com/a/walnut_veneer",
+   "license": "CC0-1.0",
+   "authors": {
+    "Jenelle van Heerden": "All"
+   },
+   "files": [
+    {
+     "map": "diffuse",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/walnut_veneer/walnut_veneer_diff_1k.jpg",
+     "md5": "70e160b3d44d414728a2fb4194fde2a6"
+    },
+    {
+     "map": "rough",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/walnut_veneer/walnut_veneer_rough_1k.jpg",
+     "md5": "bc27156b65a17eb96f3aef9548584a66"
+    },
+    {
+     "map": "ao",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/walnut_veneer/walnut_veneer_ao_1k.jpg",
+     "md5": "f5586ea6e77b34bfd598f1dcc2acad69"
+    }
+   ],
+   "measured_linear_mean": [
+    0.2555,
+    0.1428,
+    0.0819
+   ]
+  },
+  {
+   "material": "wood_painted",
+   "source": "https://polyhaven.com/a/white_planks_clean",
+   "license": "CC0-1.0",
+   "authors": {
+    "Rob Tuytel": "All"
+   },
+   "files": [
+    {
+     "map": "diffuse",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/white_planks_clean/white_planks_clean_diff_1k.jpg",
+     "md5": "50b7addfff3f66b46c0182d23faf2882"
+    },
+    {
+     "map": "rough",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/white_planks_clean/white_planks_clean_rough_1k.jpg",
+     "md5": "ae63701219ba6fa760868c43f18dd1eb"
+    },
+    {
+     "map": "ao",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/white_planks_clean/white_planks_clean_ao_1k.jpg",
+     "md5": "3f39802886a8b156a78bf2f2e142b39c"
+    }
+   ],
+   "measured_linear_mean": [
+    0.4595,
+    0.3838,
+    0.3392
+   ]
+  },
+  {
+   "material": "fabric_upholstery",
+   "source": "https://polyhaven.com/a/wool_boucle",
+   "license": "CC0-1.0",
+   "authors": {
+    "colormass": "Photography",
+    "Rico Cilliers": "Processing"
+   },
+   "files": [
+    {
+     "map": "diffuse",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/wool_boucle/wool_boucle_diff_1k.jpg",
+     "md5": "e3d4b30b5f36d4763f9bd2f2e8d92f8e"
+    },
+    {
+     "map": "rough",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/wool_boucle/wool_boucle_rough_1k.jpg",
+     "md5": "48bfe3aac53735ada81add2f1054a3f5"
+    },
+    {
+     "map": "ao",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/wool_boucle/wool_boucle_ao_1k.jpg",
+     "md5": "4d039283875624cf58fc2f97d84e7ca1"
+    },
+    {
+     "map": "nor_gl",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/wool_boucle/wool_boucle_nor_gl_1k.jpg",
+     "md5": "6a413f9a1aa70ab3bb4fede917cf8a64"
+    }
+   ],
+   "measured_linear_mean": [
+    0.2389,
+    0.2011,
+    0.1613
+   ]
+  },
+  {
+   "material": "fabric_linen",
+   "source": "https://polyhaven.com/a/rough_linen",
+   "license": "CC0-1.0",
+   "authors": {
+    "colormass": "Photography",
+    "Rico Cilliers": "Processing"
+   },
+   "files": [
+    {
+     "map": "diffuse",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rough_linen/rough_linen_diff_1k.jpg",
+     "md5": "663db789fb075462b685c1f740e58930"
+    },
+    {
+     "map": "rough",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rough_linen/rough_linen_rough_1k.jpg",
+     "md5": "a380b24cc43cff88c39510305ebf0020"
+    },
+    {
+     "map": "ao",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rough_linen/rough_linen_ao_1k.jpg",
+     "md5": "a0fe2a1cdb3beb2516627d04f217dc5c"
+    }
+   ],
+   "measured_linear_mean": [
+    0.2845,
+    0.4076,
+    0.6131
+   ]
+  },
+  {
+   "material": "leather",
+   "source": "https://polyhaven.com/a/brown_leather",
+   "license": "CC0-1.0",
+   "authors": {
+    "Rob Tuytel": "All"
+   },
+   "files": [
+    {
+     "map": "diffuse",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/brown_leather/brown_leather_albedo_1k.jpg",
+     "md5": "080b3bf1372766ff2c7ff121ed07b5e8"
+    },
+    {
+     "map": "rough",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/brown_leather/brown_leather_rough_1k.jpg",
+     "md5": "0f3a0148c8d2d25fbeca67e64e79bca0"
+    },
+    {
+     "map": "ao",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/brown_leather/brown_leather_ao_1k.jpg",
+     "md5": "1852002bfccee92642945b43f713fe54"
+    },
+    {
+     "map": "nor_gl",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/brown_leather/brown_leather_nor_gl_1k.jpg",
+     "md5": "b63ae0121a415c23d74eed0b07fc6065"
+    }
+   ],
+   "measured_linear_mean": [
+    0.0825,
+    0.0269,
+    0.0053
+   ]
+  },
+  {
+   "material": "metal_brushed",
+   "source": "https://polyhaven.com/a/metal_plate_02",
+   "license": "CC0-1.0",
+   "authors": {
+    "Rob Tuytel": "All"
+   },
+   "files": [
+    {
+     "map": "diffuse",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/metal_plate_02/metal_plate_02_diff_1k.jpg",
+     "md5": "531b7e067dc537e0b3c7962175e04ffd"
+    },
+    {
+     "map": "rough",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/metal_plate_02/metal_plate_02_rough_1k.jpg",
+     "md5": "1fa97d5031aa575656a316bfd404ca4d"
+    },
+    {
+     "map": "ao",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/metal_plate_02/metal_plate_02_ao_1k.jpg",
+     "md5": "c44c71fadf644d3dfad82e9a8b4c1c37"
+    }
+   ],
+   "measured_linear_mean": [
+    0.0898,
+    0.0668,
+    0.0483
+   ]
+  }
+ ]
+}

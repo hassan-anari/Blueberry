@@ -1,0 +1,12 @@
+{
+  "kind": "blueberry.director3d.constraint_update",
+  "scene_id": "cafe-product-01",
+  "base_revision": 1,
+  "provenance": "simulated creator message, deterministic fixture; no AI provider was called",
+  "message": { "fa": "من سافت‌باکس ندارم؛ فقط یک رینگ‌لایت دارم و با گوشی فیلم می‌گیرم.", "en": "I don't have softboxes; I only have one ring light and I shoot on my phone." },
+  "reason": { "fa": "تجهیزات واقعی سازنده: فقط یک رینگ‌لایت و گوشی (به‌جای دو سافت‌باکس).", "en": "Creator's actual equipment: one ring light and a phone (instead of two softboxes)." },
+  "equipment": {
+    "lights": [ { "type": "ring", "count": 1 }, { "type": "point", "count": 1 } ],
+    "camera": { "body": "phone_on_tripod" }
+  }
+}

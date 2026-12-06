@@ -1,0 +1,6 @@
+# Blueberry location asset: high-back upholstered armchair (bounds of library "chair" scaled ~1.15 x 1.1 x 1.25: 0.52 x 0.55 x 1.12 m). Metres, Z-up; sitter faces +Y.
+seat = box(0.50, 0.48, 0.10, at=(0, 0.02, 0.45)) | bevel(all, 0.03, segs=3) | mat("leather", color=(0.20, 0.16, 0.13), roughness=0.55) | smooth(angle=35)
+back = box(0.50, 0.08, 0.62, at=(0, -0.22, 0.80)) | bevel(all, 0.035, segs=3) | mat("leather", color=(0.20, 0.16, 0.13), roughness=0.55) | smooth(angle=35)
+_arm = tube([(0.24, -0.20, 0.50), (0.24, -0.18, 0.66), (0.24, 0.20, 0.66), (0.24, 0.22, 0.42)], r=0.022)
+arms = _arm | add(_arm | mirror(x)) | mat("wood", color=(0.33, 0.21, 0.14), roughness=0.45) | smooth(angle=35)
+legs = cyl(0.022, 0.42, segs=16, z0=0.0, at=[(0.21, 0.21, 0), (-0.21, 0.21, 0), (0.21, -0.21, 0), (-0.21, -0.21, 0)]) | mat("wood", color=(0.33, 0.21, 0.14), roughness=0.45) | smooth(angle=35)

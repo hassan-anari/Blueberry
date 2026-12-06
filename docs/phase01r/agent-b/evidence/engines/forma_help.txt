@@ -1,0 +1,34 @@
+forma 0.4.5 — pure-Rust headless 3D polyhedral modeling engine for AI agents
+
+USAGE:
+forma eval [--scene] [--out FILE] [--render PNG] [--view VIEW] [--size 512] [--draw SVG] [--unit UNIT] [--strict|--no-strict] [--no-fs] [--allow-import-dir DIR] [--critique] [--raw-box] [--json] [--dialect pipe|compact] [file|-]
+forma lint [--unit UNIT] [--strict|--no-strict] [--no-fs] [--allow-import-dir DIR] [--raw-box] [--json] [--dialect pipe|compact] [file|-]
+forma render [--scene] [--no-fs] [--allow-import-dir DIR] [--size 512] [--view quad|front|back|right|left|top|iso] --out preview.png [file|-]
+forma draw [--scene] [--no-fs] [--allow-import-dir DIR] --out blueprint.svg [file|-]
+forma inspect [--unit m|cm|mm|um|in|ft] [--yup|--no-yup] [--json] <file.(glb|obj|stl)>
+forma spec [--dialect pipe|compact] [--topic deform|curves|uv|remesh|scene] [--gbnf]
+forma version | --version | -V
+forma --help
+
+KEY OPTIONS:
+--scene               Export/render/draw ALL named parts together
+(default without --scene exports ONLY the last-modified part)
+--out, -o FILE        Export mesh (.glb, .obj, .stl, .3mf, .step, .blend)
+--render PNG          Render studio preview PNG (combine with --scene for full assembly)
+--view VIEW           Preview angle: quad|front|back|right|left|top|iso (default: quad)
+--size PX             Preview PNG size in pixels (default: 512)
+--draw SVG            Emit 3-view orthographic blueprint SVG (combine with --scene for full assembly)
+--unit, -u UNIT       Model unit: m|cm|mm|um|in|ft (default: m)
+--strict/--no-strict  Enforce watertight manifold geometry (default: --strict)
+--critique            Run deterministic craftsmanship lint & assembly contact checks
+--json                Emit machine-readable JSON observation to stdout
+
+EXAMPLES:
+forma eval --scene --out scene.glb --render preview.png scene.forma
+forma spec --topic deform     # also: curves, uv, remesh, scene
+
+EXIT CODES:
+0  Success
+1  Script, I/O, or export error
+2  Invalid CLI usage or flag
+3  Strict manifold/invariant check failed

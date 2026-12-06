@@ -1,0 +1,2 @@
+# Byte-exact checkout on every OS: location layers are referenced by SHA-256 from their shot plans, fixtures by hash.
+* -text

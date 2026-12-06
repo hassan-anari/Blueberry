@@ -107,6 +107,40 @@
    "roll": 0,
    "fov_v_deg": 62,
    "aspect": "9:16"
+  },
+  {
+   "id": "phone_cam_medium",
+   "body": "phone_on_tripod",
+   "pos": [
+    -2.2417,
+    1.8012,
+    1.38
+   ],
+   "target": [
+    -2.25,
+    2.6,
+    1.38
+   ],
+   "roll": 0,
+   "fov_v_deg": 62,
+   "aspect": "9:16"
+  },
+  {
+   "id": "phone_cam_closeup",
+   "body": "phone_on_tripod",
+   "pos": [
+    -2.2455,
+    2.1673,
+    1.56
+   ],
+   "target": [
+    -2.25,
+    2.6,
+    1.56
+   ],
+   "roll": 0,
+   "fov_v_deg": 62,
+   "aspect": "9:16"
   }
  ],
  "shots": [
@@ -136,7 +170,7 @@
     "fa": "نمای متوسط: صحبت رو به دوربین",
     "en": "Medium: talking to camera"
    },
-   "camera": "phone_cam",
+   "camera": "phone_cam_medium",
    "framing": "medium",
    "duration_s": 5,
    "lights": [
@@ -156,7 +190,7 @@
     "fa": "نمای نزدیک: پوش‌این آرام",
     "en": "Close-up: slow push-in"
    },
-   "camera": "phone_cam",
+   "camera": "phone_cam_closeup",
    "framing": "closeup",
    "duration_s": 4,
    "lights": [

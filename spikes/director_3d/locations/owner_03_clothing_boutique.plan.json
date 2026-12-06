@@ -107,6 +107,40 @@
    "roll": 0,
    "fov_v_deg": 58,
    "aspect": "9:16"
+  },
+  {
+   "id": "main_cam_medium",
+   "body": "camera_on_tripod",
+   "pos": [
+    -1.7748,
+    0.7522,
+    1.3563
+   ],
+   "target": [
+    -1.85,
+    1.6,
+    1.3563
+   ],
+   "roll": 0,
+   "fov_v_deg": 58,
+   "aspect": "9:16"
+  },
+  {
+   "id": "main_cam_closeup",
+   "body": "camera_on_tripod",
+   "pos": [
+    -1.8093,
+    1.1408,
+    1.5333
+   ],
+   "target": [
+    -1.85,
+    1.6,
+    1.5333
+   ],
+   "roll": 0,
+   "fov_v_deg": 58,
+   "aspect": "9:16"
   }
  ],
  "shots": [
@@ -137,7 +171,7 @@
     "fa": "نمای متوسط: کنار میز سنگی",
     "en": "Medium: by the onyx table"
    },
-   "camera": "main_cam",
+   "camera": "main_cam_medium",
    "framing": "medium",
    "duration_s": 5,
    "lights": [
@@ -158,7 +192,7 @@
     "fa": "نمای نزدیک: توضیح جزئیات",
     "en": "Close-up: product detail line"
    },
-   "camera": "main_cam",
+   "camera": "main_cam_closeup",
    "framing": "closeup",
    "duration_s": 4,
    "lights": [

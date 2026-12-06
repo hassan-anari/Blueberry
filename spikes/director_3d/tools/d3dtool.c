@@ -434,6 +434,7 @@ static int cmd_selftest(const char *scenes_dir, const char *fixtures_dir, const 
                 char *line = strtok(t, "\n");
                 while (line) {
                     char *tab = strchr(line, '\t'); bb3d_scene *s = scene_alloc(); bb3d_errors e; int r, hit = 0, q;
+                    { size_t L = strlen(line); while (L && (line[L - 1] == '\r' || line[L - 1] == ' ')) line[--L] = 0; }   /* tolerate CRLF checkouts */
                     if (tab) {
                         *tab = 0; total++;
                         snprintf(p, sizeof p, "%s/invalid_location/%s", fixtures_dir, line);

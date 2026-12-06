@@ -94,7 +94,7 @@ static const char *const EN[S_COUNT] = {
     "LMB: select / drag to move (Shift: up-down) | RMB drag: orbit | MMB or Ctrl+RMB: pan | wheel: zoom | arrows: nudge | Q/E: rotate | F: frame",
     "Nothing selected — click an object, actor, light or camera.", "Approved shot list (text planning, no 3D needed)", "Assumptions",
     "Camera height", "Distance to subject", "≈ FF-equivalent focal*", "Subject height in frame",
-    "Quality", "Reference photo", "Import location scene…", "Load reference image…", "Owner reference rooms (photo-derived)", "Location layer" };
+    "Quality", "Reference photo", "Import location scene…", "Load reference image…", "Photo-derived rooms (3 owner refs + 1 public domain)", "Location layer" };
 static const char *const FA[S_COUNT] = {
     "آزمایشگاه کارگردانی بلوبری — پیش‌نمایش سه‌بعدی (فاز 01R-B)", "English", "باز کردن کارگردان سه‌بعدی", "بستن کارگردان سه‌بعدی",
     "ماژول کارگردان سه‌بعدی بارگذاری نشده است. برنامه‌ریزی متنی نماها بدون آن هم در دسترس است.", "ماژول سه‌بعدی بارگذاری شد", "صحنه‌ها", "نماها", "صحنه",
@@ -105,7 +105,7 @@ static const char *const FA[S_COUNT] = {
     "کلیک چپ: انتخاب / کشیدن برای جابه‌جایی (Shift: بالا-پایین) | کلیک راست: چرخش دید | کلیک وسط: جابه‌جایی دید | چرخ: بزرگ‌نمایی",
     "چیزی انتخاب نشده — روی شیء، بازیگر، نور یا دوربین کلیک کنید.", "فهرست نماهای تأییدشده (برنامه‌ریزی متنی، بدون سه‌بعدی)", "فرض‌ها",
     "ارتفاع دوربین", "فاصله تا سوژه", "≈ فاصله کانونی معادل*", "ارتفاع سوژه در قاب",
-    "کیفیت بالا", "عکس مرجع", "وارد کردن صحنه مکان…", "بارگذاری تصویر مرجع…", "اتاق‌های مرجع مالک (از روی عکس)", "لایه مکان" };
+    "کیفیت بالا", "عکس مرجع", "وارد کردن صحنه مکان…", "بارگذاری تصویر مرجع…", "اتاق‌های ساخته‌شده از عکس (۳ مرجع مالک + ۱ مالکیت عمومی)", "لایه مکان" };
 
 typedef struct lab {
     cui_ctx *ui; cui_app *app; int fa, dark;
@@ -136,9 +136,10 @@ typedef struct lab {
 static const char *ltype_name(bb3d_light_type t) { static const char *n[] = { "softbox", "ring", "spot", "point", "sun", "panel" }; return (unsigned)t < 6 ? n[t] : "?"; }
 static const char *lrole_name(bb3d_light_role r) { static const char *n[] = { "key", "fill", "back", "practical", "ambient" }; return (unsigned)r < 5 ? n[r] : "?"; }
 static const char *move_name(bb3d_move_type m) { static const char *n[] = { "static", "push-in", "pull-out", "pan", "orbit", "dolly" }; return (unsigned)m < 6 ? n[m] : "?"; }
-#define N_SCENES 6
+#define N_SCENES 7
 static const char *SCENE_FILES[N_SCENES] = { "scenes/01_talking_head.json", "scenes/02_cafe_product_demo.json", "scenes/03_outdoor_street.json",
-    "locations/owner_01_home_office.plan.json", "locations/owner_02_coffee_shop.plan.json", "locations/owner_03_clothing_boutique.plan.json" };
+    "locations/owner_01_home_office.plan.json", "locations/owner_02_coffee_shop.plan.json", "locations/owner_03_clothing_boutique.plan.json",
+    "locations/supp_cabinet_room_1946.plan.json" };
 
 /* ------------------------------------------------------------ module load / unload */
 static int module_open(lab *L) {
@@ -489,8 +490,8 @@ static void ai_ring_only(lab *L) {
 /* ------------------------------------------------------------ panels */
 static void panel_left(lab *L) {
     cui_ctx *ui = L->ui; bb3d_scene *s = L->scene; int i; char buf[200];
-    static const char *scenes_en[N_SCENES] = { "Talking head", "Cafe product", "Outdoor walk", "Home office", "Coffee shop", "Clothing boutique" };
-    static const char *scenes_fa[N_SCENES] = { "گفت‌وگوی رو به دوربین", "محصول در کافه", "پیاده‌روی بیرونی", "دفتر کار خانگی", "کافه", "بوتیک لباس" };
+    static const char *scenes_en[N_SCENES] = { "Talking head", "Cafe product", "Outdoor walk", "Home office", "Coffee shop", "Clothing boutique", "Cabinet Room 1946 (public domain, 2 photos)" };
+    static const char *scenes_fa[N_SCENES] = { "گفت‌وگوی رو به دوربین", "محصول در کافه", "پیاده‌روی بیرونی", "دفتر کار خانگی", "کافه", "بوتیک لباس", "اتاق کابینه ۱۹۴۶ (مالکیت عمومی، ۲ عکس)" };
     cui_column(ui, .width = CUI_PX(270), .height = CUI_FILL, .gap = 6, .scroll_y = true, .id = "left") {
         cui_label(ui, T(L, S_SCENES));
         for (i = 0; i < 3; i++) if (cui_list_item(ui, L->fa ? scenes_fa[i] : scenes_en[i], .icon = CUI_ICON_LAYERS, .selected = L->scene_idx == i && !L->ai_mode)) scene_open(L, i);
@@ -887,10 +888,29 @@ static int shots(const char *dir, const char *out) {
     if (!import_location(L, p)) { L->view_mode = 0; L->shot = 1; L->vp_dirty = L->pv_dirty = 1; run_frames(L, 4); }
     snap(L, sw, out, "lab_19_import_location_valid_starter_plan_en", W, H, &written);
     if (log) fprintf(log, "import valid: %s\n", L->import_msg);
+    /* public-domain multi-photo room with its reference photo (committable: NARA, public domain) */
+    L->fa = 0; scene_open(L, 6); L->show_ref = true; L->view_mode = 3; L->shot = 3; L->vp_dirty = L->pv_dirty = 1; run_frames(L, 4);
+    snap(L, sw, out, "lab_20_supp_cabinet_room_reference_panel_en", W, H, &written);
+    if (log) fprintf(log, "supp reference panel: %s\n", L->ref_msg);
+    L->show_ref = false; L->view_mode = 0; L->shot = 0; L->vp_dirty = L->pv_dirty = 1; run_frames(L, 4);
+    snap(L, sw, out, "lab_21_supp_cabinet_room_perspective_en", W, H, &written);
+    /* PRIVATE owner-pack shots (reference panel filled with the owner's photos from refs/). Only when explicitly asked:
+     * never in CI, never committed (owner photos are not redistributable). */
+    if (getenv("BB_LAB_PRIVATE_REF_SHOTS")) {
+        int i; static const char *nm[3] = { "private_owner_01_home_office_reference_panel", "private_owner_02_coffee_shop_reference_panel", "private_owner_03_clothing_boutique_reference_panel" };
+        for (i = 0; i < 3; i++) {
+            scene_open(L, 3 + i); L->show_ref = true; L->view_mode = 3; L->shot = 3; L->vp_dirty = L->pv_dirty = 1; run_frames(L, 4);
+            snap(L, sw, out, nm[i], W, H, &written);
+            L->view_mode = 0; L->shot = 0; L->vp_dirty = L->pv_dirty = 1; run_frames(L, 4);
+            { char n2[120]; snprintf(n2, sizeof n2, "%s_perspective", nm[i]); snap(L, sw, out, n2, W, H, &written); }
+            if (log) fprintf(log, "%s: %s\n", nm[i], L->ref_msg);
+        }
+        L->show_ref = false;
+    }
     if (log) fclose(log);
     cui_destroy(ui); cui_sw_destroy(sw); free(L);
     printf("{\"screenshots\":%d}\n", written);
-    return written >= 19 ? 0 : 1;
+    return written >= 21 ? 0 : 1;
 }
 
 int main(int argc, char **argv) {

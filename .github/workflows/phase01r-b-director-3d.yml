@@ -151,7 +151,7 @@ jobs:
           if (-not $p.WaitForExit(180000)) { $p.Kill(); throw "shots timed out" }
           Get-ChildItem $out | Format-Table Name,Length
           Get-Content "$out\lab_shots_log.txt"
-          if ((Get-ChildItem "$out\*.png").Count -lt 19) { throw "missing screenshots" }
+          if ((Get-ChildItem "$out\*.png").Count -lt 21) { throw "missing screenshots" }
 
       - name: Measure - headless (load, generation, preview/viewport frame times, exports, RSS, DLL)
         id: t_bench
@@ -252,7 +252,7 @@ jobs:
             { echo "Optional external engines, NOT part of the Director Lab package. Built by CI from:";
               echo "forma   $FORMA_REPO @ $FORMA_SHA (GPL-3.0-or-later: corresponding source = that commit)";
               echo "jolteon $JOLTEON_REPO @ $JOLTEON_SHA (MIT)"; echo "bonedry $BONEDRY_REPO @ $BONEDRY_SHA (MIT/Apache-2.0)"; } > engines/SOURCE.txt
-            (cd engines && sha256sum * > SHA256SUMS.txt)
+            (cd engines && find . -type f ! -name SHA256SUMS.txt | sort | xargs sha256sum > SHA256SUMS.txt)
             du -b engines/*.exe | tee -a evidence/binary_sizes.txt
           fi
           cp build/stage/BlueberryDirectorLab/SHA256SUMS.txt evidence/package_SHA256SUMS.txt

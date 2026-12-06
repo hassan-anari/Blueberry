@@ -23,7 +23,7 @@ times = [mid(doc, i) for i in (3, 9, 15, 22)]
 tmix = mid(mix, 6)
 CUSTOM = {"accent": "#FF3B30", "size": "1.2", "y": "0.4", "pill": "#0EA5E9", "box": "#7C3AEDD0", "band": "#7F1D1DD0", "color": "#A7F3D0",
           "text": "#14532D", "glow": "#FF2BD6B0", "price": "#FF9F0A", "qbox": "#BE123CE6", "gold": "#E0F2FE", "gold2": "#0369A1", "edge": "#0EA5E9",
-          "pill_hl": "#22C55E", "contrast": "1.3", "threshold": "0.4", "qy": "0.2"}
+          "pill_hl": "#22C55E", "band": "#1E3A8AD0", "sticker": "#A7F3D0", "sticker_hl": "#C4B5FD", "grad": "#F472B6", "contrast": "1.3", "threshold": "0.4", "qy": "0.2"}
 res = []
 lab = ImageFont.load_default()
 for slug in sorted(os.listdir(tdir)):
@@ -32,8 +32,9 @@ for slug in sorted(os.listdir(tdir)):
     t = json.load(open(tj, encoding="utf-8"))
     pre = os.path.join(out, "frames", slug); os.makedirs(pre, exist_ok=True)
     rec = {"slug": slug, "id": t["id"], "version": t["version"], "frames": [], "ok": True, "issues": []}
-    def run(args, prefix, ts):
-        r = subprocess.run([bbsi, "render", *args, os.path.join(pre, prefix), "--size", size, "--times", ",".join(map(str, ts)), "--bg", "gradient", "--fonts", fonts],
+    def run(args, prefix, ts, extra=()):
+        # positional order matters: render DOC TEMPLATE OUT_PREFIX [options]; --set options go after the prefix
+        r = subprocess.run([bbsi, "render", *args, os.path.join(pre, prefix), *extra, "--size", size, "--times", ",".join(map(str, ts)), "--bg", "gradient", "--fonts", fonts],
                            capture_output=True, text=True, encoding="utf-8")
         if r.returncode: rec["ok"] = False; rec["issues"].append(r.stderr.strip()); return []
         return [json.loads(l) for l in r.stdout.splitlines() if l.startswith("{")]
@@ -41,7 +42,7 @@ for slug in sorted(os.listdir(tdir)):
     sets = []
     for p in t.get("params", []):
         if p["id"] in CUSTOM: sets += ["--set", f"{p['id']}={CUSTOM[p['id']]}"]
-    fc = run([docp, tj, *sets], "custom", [times[1]])
+    fc = run([docp, tj], "custom", [times[1]], sets)
     fm = run([mixp, tj], "mixed", [tmix])
     for f in fr + fc + fm:
         rec["frames"].append(f)
@@ -51,6 +52,8 @@ for slug in sorted(os.listdir(tdir)):
     sa = t.get("layout", {}).get("safe_area", {})
     x0, x1 = int(sa.get("left", 0.06) * W), int(W - sa.get("right", 0.06) * W); y0, y1 = int(sa.get("top", 0.08) * H), int(H - sa.get("bottom", 0.16) * H)
     imgs = [Image.open(f["png"]).convert("RGB") for f in fr + fc + fm]
+    if not imgs:
+        rec["ok"] = False; res.append(rec); print("FAIL", slug, rec["issues"]); continue
     tile_w, tile_h = W // 2, H // 2
     sheet = Image.new("RGB", (tile_w * len(imgs), tile_h + 26), (18, 18, 24))
     d = ImageDraw.Draw(sheet)

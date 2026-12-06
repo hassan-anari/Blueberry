@@ -1,0 +1,30 @@
+{
+  "schema": "blueberry.template/1",
+  "id": "community.gradient-rise",
+  "version": "1.0.0",
+  "name": {"fa": "برخاستن گرادیانی", "en": "Gradient Rise"},
+  "category": "community",
+  "description": {"fa": "جمله‌ی درشت دوخطی که واژه‌هایش با محوشدگی از پایین بالا می‌آیند؛ رنگ گرادیانی و درخشش نرم پشت واژه‌های مهم.", "en": "Large two-line statement whose words rise from below out of a blur, staggered; vertical gradient fill and a soft glow on important words."},
+  "languages": ["fa", "en"],
+  "directions": ["rtl", "ltr"],
+  "renderer": {"min": "0.1.0", "max": "0.999.0"},
+  "requires": ["text.shaping.arabic", "text.bidi", "text.digits", "text.font_fallback", "layout.safe_area", "style.fill", "layout.phrase", "layout.mixed_size", "style.gradient", "style.glow", "anim.slide", "anim.blur", "anim.fade", "semantic.highlight", "semantic.price"],
+  "provenance": {"author": "Template Factory run F1", "method": "ai-generated", "ai_model": "Hark implementation agent (LLM) in-session, following TEMPLATE_GENERATION_AI_PROMPT.md; no external API", "ai_input": "factory/briefs/B3-gradient-rise.txt", "license": "CC0-1.0 (template JSON); fonts OFL-1.1", "created": "2026-12-06", "inspired_by": "generic rise-and-unblur statement captions in explainer shorts"},
+  "fonts": [{"file": "Vazirmatn-ExtraBold.ttf", "family": "Vazirmatn", "license": "OFL-1.1", "source": "package"}],
+  "typography": {"size": 0.056, "line_height": 1.25, "word_gap": 0.24, "digits": "latin"},
+  "layout": {"mode": "phrase", "align": "center", "x": 0.5, "y": 0.36, "max_width": 0.86, "max_lines": 2, "max_chars": 20, "highlight_size": 1.35, "lead_in_ms": 160, "hold_ms": 260},
+  "style": {"fill": "#FFF7ED", "gradient_to": "#FDBA74", "shadow": "#00000066", "shadow_dy": 0.03, "shadow_blur": 0.05},
+  "states": {"highlight": {"glow": "#FB923CB0", "glow_radius": 0.22}, "price": {"fill": "#FFFFFF", "gradient_to": "#FB923C"}},
+  "semantic": {"highlight_threshold": 0.68, "max_highlight_ratio": 0.3, "suppress_fillers": true, "force_highlight": ["price"], "price_style": true},
+  "animation": [
+    {"target": "word", "trigger": "in", "primitive": "slide", "direction": "up", "amplitude": 0.5, "duration_ms": 320, "stagger_ms": 70, "easing": "out_cubic"},
+    {"target": "word", "trigger": "in", "primitive": "blur", "from": 0.25, "to": 0, "duration_ms": 280, "stagger_ms": 70, "easing": "out_quad"},
+    {"target": "word", "trigger": "in", "primitive": "fade", "duration_ms": 200, "stagger_ms": 70, "easing": "linear"}
+  ],
+  "params": [
+    {"id": "grad", "type": "color", "default": "#FDBA74", "label": {"fa": "رنگ پایان گرادیان", "en": "Gradient end colour"}, "bind": [{"path": "style.gradient_to"}]},
+    {"id": "glow", "type": "color", "default": "#FB923CB0", "label": {"fa": "رنگ درخشش", "en": "Glow colour"}, "bind": [{"path": "states.highlight.glow"}]},
+    {"id": "size", "type": "number", "default": 1, "min": 0.6, "max": 1.6, "label": {"fa": "اندازه", "en": "Size"}, "bind": [{"path": "typography.size", "op": "mul"}]}
+  ],
+  "previews": {"image": "preview.png", "video": "preview.mp4"}
+}

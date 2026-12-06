@@ -29,3 +29,6 @@ __pycache__/
 *.lib
 engines/*/target/
 segmentation/*/target/
+# rights-cleared small fixtures are committed explicitly
+!fixtures/media/*.mp4
+!fixtures/media/*.wav

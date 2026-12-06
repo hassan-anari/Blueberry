@@ -1,0 +1,19 @@
+{
+	"schema":	"blueberry.template-package/1",
+	"id":	"community.gradient-rise",
+	"version":	"1.0.0",
+	"files":	[{
+			"path":	"Vazirmatn-ExtraBold.ttf",
+			"sha256":	"5181c2e436cf1d5cf1c5631821b43d81881dca040a12c9a442ef5dc0007001cf",
+			"bytes":	123324
+		}, {
+			"path":	"preview.png",
+			"sha256":	"bc45c7af5e903d55dd38035fe61e36f6b43c9812f2550356eea7881439e96deb",
+			"bytes":	10986
+		}, {
+			"path":	"template.json",
+			"sha256":	"eb0e8c681e109ac8a08e3f3375a1438fad9076fe13a5bb39cf3785db18022795",
+			"bytes":	3207
+		}],
+	"total_bytes":	137517
+}

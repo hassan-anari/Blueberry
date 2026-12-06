@@ -1,0 +1,2 @@
+INVALID factory/runs/F1/negative_unknown_cap.json code=4 unsupported required capability 'anim.particles' (renderer 0.1.0)
+rc=1

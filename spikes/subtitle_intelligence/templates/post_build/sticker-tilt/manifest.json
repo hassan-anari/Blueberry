@@ -1,0 +1,19 @@
+{
+	"schema":	"blueberry.template-package/1",
+	"id":	"community.sticker-tilt",
+	"version":	"1.0.1",
+	"files":	[{
+			"path":	"Vazirmatn-RD-Bold.ttf",
+			"sha256":	"6c1843e0b481117ffddd4df4fa1c6f98e5345b38295eff9ba7990eac59315896",
+			"bytes":	124928
+		}, {
+			"path":	"preview.png",
+			"sha256":	"ead3abf1967124782788003a1858e4442c08f040ffe3e06ec65a18e2d1f5f655",
+			"bytes":	17885
+		}, {
+			"path":	"template.json",
+			"sha256":	"4ba95e4e6e73b3fa95cb9a3c9acb982178327599ffe254c50cbaa0d406690991",
+			"bytes":	4708
+		}],
+	"total_bytes":	147521
+}

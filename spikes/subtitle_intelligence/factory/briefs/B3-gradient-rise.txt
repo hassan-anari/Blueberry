@@ -1,0 +1,6 @@
+Brief B3 (visual-reference description, Phase 01R-D agent, 2026-12-06; describes a generic pattern seen across many
+motivational/explainer shorts, no specific video copied):
+Large two-line statement in the upper-middle of the frame. Each word rises from below with a slight blur that clears,
+staggered by word. Text uses a vertical colour gradient (warm white to peach), no box, a soft glow behind the
+semantically important words, and the important words are bigger than the rest (mixed sizes). Prices and numbers use
+Latin digits for this style. Parameters: gradient end colour, glow colour, size.

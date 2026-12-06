@@ -1,5 +1,14 @@
 # Phase 01R-E — Handoff (checkpoint, work incomplete)
 
+## CURRENT STATUS (update with every checkpoint)
+- Latest pushed checkpoint: see branch head (this commit). Previous: 550dda8 (CI run 47657??? in progress at push time), b6409a9 (CI run 47657127549), 517940a (CI run 47656161260, compile failure, fixed).
+- Windows CI run 47657127549 (b6409a9): **build job PASS on windows-2025** — synthetic 23/23, headless UI 28/28, clean-environment core-only start (diag, 10 s idle: 0.031 s CPU, 6.7 MB WS, 6 threads, 90 handles), DLL closure OK, core-only ZIP artifact produced (installed 14,366,294 bytes). Integration job: full build incl. media module against minimal FFmpeg n8.1.4 **compiled and linked**; tinyasr plugin built; Director newer-revision check **PASS (A/B/C)** on Windows; e2e FAILED because the e2e run had no development trust store (catalogue signer untrusted) -> nothing installed; synthetic T06 failed because the catalogue (now 21 KB with real modules) crossed the fixture server's 20 KB cut point.
+- Fixes pushed in 550dda8: CI copies fx/dev-trust.json to <exe>/trust/ before e2e; fixture server interrupts payloads only.
+- Local (Linux arm64 GCC 14): synthetic 24/24 (T22 atomic outbox, T23 timezone, T24 network boundary), UI 28/28.
+- Known failures: real-engine e2e not yet passing on Windows (re-run pending on 550dda8+).
+- Pending: e2e pass on Windows; post-unload memory classification from e2e metrics; CUI accessibility/IME Windows evaluation; 19 reports; final PR body.
+- Exact next action: read CI result of the newest run; fix e2e failures; then write reports with the measured evidence.
+
 ## Continuation log (replacement agent, Path A — source recovered from 841f03f)
 - 2026-12-06: recovered branch/PR #9 verified (841f03f, 42 files). Rebuilt in a Linux arm64 sandbox with **GCC 14.2 (Debian 13)** instead of zig cc: synthetic suite **21 PASS / 0 FAIL** (T11 re-run after the previous fix: PASS). Evidence: `evidence/selftest_linux_arm64_gcc14_rerun.jsonl`. Linux only — not a Windows result.
 - Media module now **compiles** (Linux, against Debian FFmpeg 7.1 headers as a smoke check only; the Windows build compiles it against PR #4's minimal FFmpeg n8.1.4).

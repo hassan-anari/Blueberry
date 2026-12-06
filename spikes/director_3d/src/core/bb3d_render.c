@@ -271,7 +271,7 @@ int bb3d_world_sync(bb3d_world *w, const bb3d_scene *s, int shot, float t, bb3d_
         if (created) bb3d_camera_body_build(&w->cache[ce].mesh, c->body);
         add_inst(w, ce, orient_to(pos, tg), BB3D_ENTITY(BB3D_KIND_CAMERA, i), INST_CAMERA | INST_NO_SHADOW, -1, i);
         if (strcmp(c->body, "handheld_phone") && pos.z > 0.3f) {
-            float th = pos.z - 0.09f;
+            float th = pos.z - (strcmp(c->body, "camera_on_tripod") ? 0.09f : 0.044f);   /* seat the body on the pan head (no floating gap) */
             k = key_f(th, bb3d_fnv1a("tripod", 6, 0));
             if (GET(k) < 0) continue;
             if (created) bb3d_tripod_build(&w->cache[ce].mesh, th);

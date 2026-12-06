@@ -292,7 +292,9 @@ int bb3d_asset_build(const char *id, bb3d_mesh *m, const float *color) {
     if (!strcmp(id, "tripod")) { bb3d_tripod_build(m, 1.4f); return 0; }
     if (!strcmp(id, "phone_on_tripod") || !strcmp(id, "camera_on_tripod")) {
         float h = 1.45f; bb3d_mesh t; bb3d_mesh_init(&t);
-        bb3d_tripod_build(m, h); bb3d_camera_body_build(&t, id); bb3d_mesh_append(m, &t, m4translate(V(0, 0, h + 0.08f))); bb3d_mesh_free(&t);
+        bb3d_tripod_build(m, h); bb3d_camera_body_build(&t, id);
+        /* the camera body is centred on its origin (0.085 m tall): seat it on the pan head; the phone's clamp stem reaches down 0.09 m */
+        bb3d_mesh_append(m, &t, m4translate(V(0, 0, h + (strcmp(id, "camera_on_tripod") ? 0.08f : 0.044f)))); bb3d_mesh_free(&t);
         return 0;
     }
     if (!strcmp(id, "light_stand")) { bb3d_stand_build(m, 1.8f); return 0; }

@@ -3,7 +3,7 @@ Revision 0.2.0 | 2026-12-06 | Phase 01R-B, Agent B (final validation: G-3D-24 �
 
 Status values: **PASS (CI)** = demonstrated by automated evidence on Windows CI · **PASS (CI, simulated)** = demonstrated with deterministic fixtures,
 no live AI · **PARTIAL** · **PENDING (owner)** = needs the owner's hands-on check (WINDOWS_VALIDATION_GUIDE.md) · **NOT RUN** · **N/A**.
-Evidence paths are relative to this folder; G-3D-01…23 cite run 47570979367 (`evidence/README.md`); the final-validation gates cite run 47649776805 (`evidence_final/README.md`), which also re-ran every earlier test on the current code (selftest 44/44, AI sim 11/11, 21 Lab shots, engines 18/18). Target IDs BB-3D-xxx are from PR #5
+Evidence paths are relative to this folder; G-3D-01…23 cite run 47570979367 (`evidence/README.md`); the final-validation gates cite run 47649776805 (`evidence_final/README.md`), which also re-ran every earlier test on the current code (selftest 44/44, AI sim 11/11, 22 Lab shots lab_00–lab_21, engines 18/18). Target IDs BB-3D-xxx are from PR #5
 `docs/phase00/DIRECTOR_3D_EVALUATION.md` @ `f8d144a`.
 
 | Gate | Requirement (assignment §) | Targets | Status | Evidence |
@@ -63,4 +63,4 @@ Evidence paths are relative to this folder; G-3D-01…23 cite run 47570979367 (`
 | Visually improved lightweight renderer, before/after | G-3D-24, G-3D-25, G-3D-34 | ✔ (CI); owner look/feel pending |
 | A/B/C/D with Forma + Jolteon | G-3D-26, G-3D-27, G-3D-28 | ✔ |
 | Real photo → AI scene JSON → editable 3D → cinematography | G-3D-30…33 | ✔ multi-photo public-domain; single-photo owner rooms privately; owner multi-photo NOT RUN |
-| Regression tests + Windows CI, prior functionality preserved | all | ✔ selftest 44/44, AI sim 11/11, Lab shots 21, engines 18/18 |
+| Regression tests + Windows CI, prior functionality preserved | all | ✔ selftest 44/44, AI sim 11/11, 22 Lab shots, engines 18/18 |

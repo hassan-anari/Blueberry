@@ -107,9 +107,31 @@ static uint64_t hdr_u64(const char *head, const char *name) {
     return (uint64_t)-1;
 }
 
+static const bbf_transport *g_transport;
+void bbf_net_set_transport(const bbf_transport *t) { g_transport = (t && t->abi == 1 && t->size >= sizeof(bbf_transport) && t->download) ? t : NULL; }
+static int is_loopback(const char *h) {
+    return !strcmp(h, "127.0.0.1") || !strcmp(h, "localhost") || !strcmp(h, "[::1]") || !strcmp(h, "::1");
+}
+int bbf_net_url_policy(const char *url, bbf_error *err) {
+    char host[256], port[16], path[1024];
+    if (!url) return bbf_err(err, BBF_E_ARG, "net", "no URL");
+    if (!strncmp(url, "https://", 8)) {
+        if (!g_transport) return bbf_err(err, BBF_E_UNSUPPORTED, "net", "https:// needs the production transport (WinHTTP + TLS), which is not part of this prototype");
+        return 0;
+    }
+    if (!strncmp(url, "http://", 7)) {
+        if (parse_url(url, host, sizeof host, port, sizeof port, path, sizeof path)) return bbf_err(err, BBF_E_ARG, "net", "bad URL %s", url);
+        if (!is_loopback(host)) return bbf_err(err, BBF_E_FORBIDDEN, "net", "plain http:// is only allowed for the local fixture source (loopback); refused %s", host);
+        return 0;
+    }
+    if (strstr(url, "://")) return bbf_err(err, BBF_E_UNSUPPORTED, "net", "unsupported URL scheme: %s", url);
+    return 0;   /* local path */
+}
 int bbf_http_download(const char *url, const char *dst_part, int resume, const bbf_progress *pr, uint64_t *total, bbf_error *err) {
     char host[256], port[16], path[1024], req[1600], head[8192], *body = NULL; size_t bodylen = 0;
     int64_t have = 0; sock_t s; int status = 0; uint64_t clen, got = 0, expect; FILE *f; char buf[65536];
+    if (bbf_net_url_policy(url, err)) return err ? err->code : BBF_E_FORBIDDEN;
+    if (!strncmp(url, "https://", 8)) return g_transport->download(g_transport->user, url, dst_part, resume, pr, total, err);
     net_init();
     if (parse_url(url, host, sizeof host, port, sizeof port, path, sizeof path))
         return bbf_err(err, BBF_E_ARG, "net", "unsupported URL (http:// only in this prototype): %s", url);
@@ -150,7 +172,8 @@ int bbf_http_download(const char *url, const char *dst_part, int resume, const b
 
 char *bbf_http_get_small(const char *url, size_t max_bytes, size_t *len, bbf_error *err) {
     char tmp[1100]; char *data; size_t n;
-    if (strncmp(url, "http://", 7)) {           /* local path */
+    if (bbf_net_url_policy(url, err)) return NULL;
+    if (strncmp(url, "http://", 7) && strncmp(url, "https://", 8)) {           /* local path */
         data = bbf_read_file(url, &n);
         if (!data) { bbf_err(err, BBF_E_NOT_FOUND, "net", "cannot read %s", url); return NULL; }
         if (n > max_bytes) { free(data); bbf_err(err, BBF_E_FORMAT, "net", "%s too large", url); return NULL; }

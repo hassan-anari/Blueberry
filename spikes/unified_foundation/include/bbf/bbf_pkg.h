@@ -100,7 +100,27 @@ int bbf_extract_zip_safe(const char *zip_path, const char *dst, const bbf_extrac
 int bbf_path_component_safe(const char *rel);      /* 1 if a manifest/archive relative path is acceptable */
 int bbf_is_executable_content(const char *name, const uint8_t *head, size_t n);
 
-/* HTTP (http:// only; the controlled test source). Production would use WinHTTP with TLS. */
+/* Network boundary (known limitation 5).
+ *   http://  : plain HTTP is accepted ONLY for loopback hosts (127.0.0.1, ::1, localhost) - the controlled local
+ *              fixture source. Any other http:// host is refused with BBF_E_FORBIDDEN (no downgrade, no redirect).
+ *   https:// : delegated to a registered production transport. None is linked into this prototype; without one the
+ *              call fails with BBF_E_UNSUPPORTED. The production transport (Phase 02) is the OS stack - WinHTTP with
+ *              TLS 1.2+, system certificate validation, proxy settings and Range support - implementing exactly this
+ *              table, so the package manager above it does not change. Integrity never depends on TLS: every file is
+ *              checked against the signed manifest/catalogue hashes regardless of transport.
+ *   other    : local file paths only (offline import / catalogue files); other URL schemes are refused. */
+typedef struct bbf_transport {
+    uint32_t abi, size;            /* abi = 1, size = sizeof(bbf_transport) */
+    const char *name;              /* "winhttp" ... */
+    /* same contract as bbf_http_download: resume => send Range from the current size of dst_part, verify 206 and
+     * Content-Range, fall back to a full transfer on 200; report progress; honour pr->cancel */
+    int (*download)(void *user, const char *url, const char *dst_part, int resume, const bbf_progress *pr, uint64_t *total, bbf_error *err);
+    void *user;
+} bbf_transport;
+void bbf_net_set_transport(const bbf_transport *t);   /* NULL removes; not thread-safe vs. running downloads */
+/* 0 = allowed; BBF_E_FORBIDDEN / BBF_E_UNSUPPORTED / BBF_E_ARG with err filled (exposed for tests) */
+int bbf_net_url_policy(const char *url, bbf_error *err);
+/* HTTP download for the controlled loopback source (see policy above). */
 int bbf_http_download(const char *url, const char *dst_part, int resume, const bbf_progress *pr, uint64_t *total, bbf_error *err);
 char *bbf_http_get_small(const char *url, size_t max_bytes, size_t *len, bbf_error *err);
 /* Tiny static file server for fixtures: serves `dir` on 127.0.0.1:port. drop_after > 0 closes each response

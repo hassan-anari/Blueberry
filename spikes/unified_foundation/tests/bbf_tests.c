@@ -787,13 +787,38 @@ static void t_timezone(bbf_tctx *t, proj *p) {
     t_end(t, "synthetic", "provider %s", bbf_tz_provider());
 }
 
+/* ---------------------------------------------------------------- T24 network boundary */
+static int fake_dl(void *u, const char *url, const char *dst, int resume, const bbf_progress *pr, uint64_t *total, bbf_error *err) {
+    (void)url; (void)resume; (void)pr; (*(int *)u)++; if (total) *total = 5; return bbf_write_file(dst, "hello", 5) ? bbf_err(err, BBF_E_IO, "t", "w") : 0;
+}
+static void t_netpolicy(bbf_tctx *t) {
+    bbf_error e; int calls = 0; bbf_transport tr; char *d; size_t n = 0;
+    t_begin(t, "T24 network boundary: plain HTTP loopback-only, HTTPS only through a registered production transport");
+    t_check(t, bbf_net_url_policy("http://127.0.0.1:18733/catalog.json", &e) == 0, "loopback http allowed (fixture source)");
+    t_check(t, bbf_net_url_policy("http://localhost/x", &e) == 0, "localhost http allowed");
+    t_check(t, bbf_net_url_policy("http://packages.example.com/catalog.json", &e) == BBF_E_FORBIDDEN, "non-loopback http refused: %s", e.message);
+    t_check(t, bbf_net_url_policy("http://127.0.0.1.evil.example/x", &e) == BBF_E_FORBIDDEN, "loopback look-alike host refused");
+    t_check(t, bbf_net_url_policy("ftp://x/y", &e) == BBF_E_UNSUPPORTED, "other schemes refused");
+    bbf_net_set_transport(NULL);
+    t_check(t, bbf_net_url_policy("https://packages.example.com/catalog.json", &e) == BBF_E_UNSUPPORTED, "https without production transport: %s", e.message);
+    d = bbf_http_get_small("https://packages.example.com/catalog.json", 1000, &n, &e);
+    t_check(t, d == NULL && e.code == BBF_E_UNSUPPORTED, "https URL is never read as a local path");
+    memset(&tr, 0, sizeof tr); tr.abi = 1; tr.size = sizeof tr; tr.name = "test"; tr.download = fake_dl; tr.user = &calls;
+    bbf_net_set_transport(&tr);
+    d = bbf_http_get_small("https://packages.example.com/catalog.json", 1000, &n, &e);
+    t_check(t, d && n == 5 && calls == 1, "https routed through the registered transport (%d call)", calls);
+    free(d);
+    bbf_net_set_transport(NULL);
+    t_end(t, "synthetic", "no TLS stack in the prototype; production transport = WinHTTP behind bbf_transport");
+}
+
 int bbf_run_synthetic(bbf_tctx *t) {
     char root[1100], repo[1100], d2[1100]; proj p; srv *s;
     bbf_path_join(repo, sizeof repo, t->fixtures, "repo");
     s = srv_start(repo, 18733, 0, 0);
     snprintf(t->base_url, sizeof t->base_url, "http://127.0.0.1:18733");
     bbf_path_join(root, sizeof root, t->work, "pkgroot");
-    t_versions(t); t_crypto(t); t_paths(t);
+    t_versions(t); t_crypto(t); t_paths(t); t_netpolicy(t);
     t_pkg_basic(t, root); t_pkg_invalid(t, root); t_pkg_update(t, root);
     { char r2[1100]; bbf_path_join(r2, sizeof r2, t->work, "pkgroot-resume"); t_pkg_resume(t, r2, repo);
       bbf_path_join(r2, sizeof r2, t->work, "pkgroot-cancel"); t_pkg_cancel(t, r2, repo);

@@ -1,4 +1,7 @@
 #include "bbf/bbf_app.h"
+#ifdef _WIN32
+#include <windows.h>
+#endif
 #include "cJSON.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -15,6 +18,11 @@ static const struct { const char *id, *pkg; } KNOWN[] = {
 int bbf_app_init(bbf_app *a, const char *root, bbf_error *err) {
     double t0 = bbf_now(); char logp[1200]; int i; bbf_error e2;
     memset(a, 0, sizeof *a);
+#ifdef _WIN32
+    /* process-wide safe DLL search for implicit and delay loads too: application dir, System32 and directories
+     * added with AddDllDirectory (installed runtime packages). Never PATH or the current/project directory. */
+    SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_DEFAULT_DIRS);
+#endif
     if (bbf_paths_init(&a->paths, root, err)) return err->code;
     bbf_path_join(logp, sizeof logp, bbf_root(&a->paths, BBF_ROOT_LOGS), "blueberry.log");
     bbf_log_open(logp);

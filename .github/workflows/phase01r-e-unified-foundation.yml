@@ -59,6 +59,7 @@ jobs:
             mingw-w64-ucrt-x86_64-ninja
             mingw-w64-ucrt-x86_64-python
             mingw-w64-ucrt-x86_64-binutils
+            openssl
       - name: Frozen inputs (PR #4 / #6 / #7 by exact revision)
         run: |
           git config --global core.autocrlf false
@@ -82,6 +83,12 @@ jobs:
           S=build/stage
           python $UF/scripts/make_fixtures.py --out fx --pack $S/devtools/bbf_pack.exe --fonts $S/BlueberryFoundation/fonts \
             --echo $S/module-binaries/bbf_echo.dll --glb $UF/_inputs/pr6_director_3d/fixtures/import_ok.glb --platform windows-x64 | tee evidence/fixtures_summary.json
+      - name: Test - Ed25519 interoperability (bbf_pack/Monocypher <-> OpenSSL, both directions, tamper rejected)
+        id: t_interop
+        continue-on-error: true
+        run: |
+          bash $UF/scripts/ed25519_interop.sh build/stage/devtools/bbf_pack.exe fx 2>&1 | tee evidence/ed25519_interop.txt
+          test ${PIPESTATUS[0]} = 0
       - name: Test - synthetic suite (Windows)
         id: t_syn
         continue-on-error: true
@@ -127,8 +134,8 @@ jobs:
       - name: Gate summary
         if: always()
         run: |
-          echo "synthetic=${{ steps.t_syn.outcome }} ui=${{ steps.t_ui.outcome }} clean=${{ steps.t_clean.outcome }}" | tee evidence/gates_build.txt
-          test "${{ steps.t_syn.outcome }}" = success && test "${{ steps.t_ui.outcome }}" = success && test "${{ steps.t_clean.outcome }}" = success
+          echo "synthetic=${{ steps.t_syn.outcome }} ui=${{ steps.t_ui.outcome }} clean=${{ steps.t_clean.outcome }} interop=${{ steps.t_interop.outcome }}" | tee evidence/gates_build.txt
+          test "${{ steps.t_interop.outcome }}" = success && test "${{ steps.t_syn.outcome }}" = success && test "${{ steps.t_ui.outcome }}" = success && test "${{ steps.t_clean.outcome }}" = success
       - uses: actions/upload-artifact@v4
         if: always()
         with:

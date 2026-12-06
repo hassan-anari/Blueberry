@@ -1,0 +1,348 @@
+name: phase01r-d-subtitle-intelligence
+# Phase 01R-D (agent D): Persian Subtitle Intelligence & Template Factory - Windows x64 feasibility build.
+#  build-test        : minimal FFmpeg (PR #4 pins, cached), libbbsi + bbsi + bbsi_tests + bb_subtitle_lab (MinGW-w64 UCRT, C99),
+#                      ShenavaSanj tract plugin (Rust, MSVC target, static CRT), unit/media/Lab/factory/template acceptance,
+#                      DLL closure, clean-environment run, artifacts A/B/C/F. Fast stage: runs on every push.
+#  semantic-convert  : (expensive, dispatch only) ShenavaSanj-v1.0 @ pinned revision -> FP32 / INT8 ONNX with the checked-in
+#                      reference.py (Linux, dev-time Python only), ONNX representation census (INT4 size explanation).
+#  semantic-windows  : native tract INT8 / FP32 on Windows: parity vs the committed PyTorch FP32 reference, thread scaling,
+#                      cold/warm latency, memory before/after unload, Lab with the optional pack; artifact D.
+on:
+  workflow_dispatch:
+    inputs:
+      semantic:
+        description: "Run the ShenavaSanj conversion + Windows native semantic evaluation (~40 min)"
+        type: boolean
+        default: true
+  push:
+    branches: [feasibility/phase01r-d-subtitle-intelligence]
+    paths:
+      - "spikes/subtitle_intelligence/**"
+      - ".github/workflows/phase01r-d-subtitle-intelligence.yml"
+
+concurrency:
+  group: phase01r-d-subtitle-intelligence-${{ github.ref }}
+  cancel-in-progress: true   # only supersedes runs of THIS workflow on THIS branch
+
+permissions:
+  contents: read
+
+env:
+  SI: spikes/subtitle_intelligence
+  HF_REPO: Reza2kn/ShenavaSanj-v1.0
+  HF_REV: c1f2c771b50e3febf38c095d2c2093063128e195
+
+jobs:
+  build-test:
+    name: Windows x64 build + acceptance + artifacts
+    runs-on: windows-2025
+    timeout-minutes: 150
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - name: Git line endings (CUI patches + FetchContent clones must stay LF)
+        shell: pwsh
+        run: git config --global core.autocrlf false
+
+      - uses: actions/checkout@v4
+
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: false
+          install: >-
+            git make unzip zip
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-cmake
+            mingw-w64-ucrt-x86_64-ninja
+            mingw-w64-ucrt-x86_64-nasm
+            mingw-w64-ucrt-x86_64-meson
+            mingw-w64-ucrt-x86_64-pkgconf
+            mingw-w64-ucrt-x86_64-python
+            mingw-w64-ucrt-x86_64-python-pillow
+            mingw-w64-ucrt-x86_64-python-numpy
+
+      - name: Toolchain versions
+        run: |
+          git config --global core.autocrlf false
+          mkdir -p evidence
+          { gcc --version | head -1; cmake --version | head -1; meson --version; python --version; echo "runner: $(uname -a)"; echo "sha: $GITHUB_SHA"; } | tee evidence/toolchain.txt
+
+      - name: Minimal FFmpeg cache restore (PR #4 build script + pins, byte-identical copy)
+        id: ffcache
+        uses: actions/cache/restore@v4
+        with:
+          path: ffmpeg-min
+          key: ffmpeg-min-ucrt64-${{ hashFiles('spikes/subtitle_intelligence/ffmpeg/**') }}-v1
+
+      - name: Build minimal FFmpeg from pinned sources (cache miss only)
+        id: ffbuild
+        if: steps.ffcache.outputs.cache-hit != 'true'
+        run: |
+          JOBS=4 bash $SI/ffmpeg/build_ffmpeg.sh "$GITHUB_WORKSPACE/ffmpeg-min" /d/ffwork 2>&1 | tee ffmpeg-build.log | tail -40
+          test -f ffmpeg-min/bin/avcodec-62.dll
+
+      - name: Minimal FFmpeg cache save
+        if: always() && steps.ffcache.outputs.cache-hit != 'true' && steps.ffbuild.outcome == 'success'
+        uses: actions/cache/save@v4
+        with:
+          path: ffmpeg-min
+          key: ffmpeg-min-ucrt64-${{ hashFiles('spikes/subtitle_intelligence/ffmpeg/**') }}-v1
+
+      - name: Base fonts (pinned releases, SHA-256 verified)
+        run: bash $SI/fonts/fetch_fonts.sh "$GITHUB_WORKSPACE/basefonts" | tee evidence/fonts.txt
+
+      - name: Configure + build libbbsi / bbsi / bbsi_tests / bb_subtitle_lab (C99, static libgcc)
+        run: |
+          cp ffmpeg-min/share/blueberry/CONFIGURE_FLAGS.txt evidence/ffmpeg_configure_flags.txt 2>/dev/null || true
+          cp ffmpeg-min/share/blueberry/SOURCES.txt evidence/ffmpeg_sources.txt 2>/dev/null || true
+          cmake -S $SI -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DBBSI_WITH_LAB=ON -DBBSI_WITH_FFMPEG=ON \
+            -DBBSI_DEPS_PREFIX="$(cygpath -m "$GITHUB_WORKSPACE/ffmpeg-min")" \
+            -DCMAKE_EXE_LINKER_FLAGS="-static-libgcc" 2>&1 | tee evidence/configure.log
+          cmake --build build -j4 2>&1 | tee evidence/build.log
+          ls -la build/*.exe
+
+      - name: ShenavaSanj tract plugin (Rust MSVC target, static CRT; dev toolchain not shipped)
+        shell: pwsh
+        run: |
+          $env:RUSTFLAGS = "-C target-feature=+crt-static"
+          rustc --version | Tee-Object evidence\rust.txt
+          cargo build --release --locked --manifest-path $env:SI\engines\shenavasanj_tract\Cargo.toml 2>&1 | Select-Object -Last 5
+          Get-Item $env:SI\engines\shenavasanj_tract\target\release\bb_sem_shenavasanj.dll | Format-List Name,Length
+
+      - name: Stage portable Subtitle Lab (artifact A layout)
+        run: |
+          bash $SI/package/stage.sh build "$GITHUB_WORKSPACE/basefonts" stage/SubtitleLab ffmpeg-min/bin
+          cp $SI/engines/shenavasanj_tract/target/release/bb_sem_shenavasanj.dll stage/plugin.dll
+          sha256sum stage/SubtitleLab/*.exe | tee evidence/exe_sha256.txt
+
+      - name: Test - unit/contract (62-test baseline + continuation tests)
+        id: t_unit
+        continue-on-error: true
+        run: ./stage/SubtitleLab/bbsi.exe caps > evidence/caps.txt && PATH="$PWD/stage/SubtitleLab:$PATH" ./build/bbsi_tests.exe "$PWD/basefonts" $SI/templates/initial "$PWD/work/unit" 2>&1 | tee evidence/unit_tests.txt; test ${PIPESTATUS[0]} -eq 0
+
+      - name: Test - native WordPiece tokenizer parity (vocab only, pinned revision)
+        id: t_tok
+        continue-on-error: true
+        run: |
+          mkdir -p work/tok
+          curl -fsSL -o work/tok/vocab.txt "https://huggingface.co/$HF_REPO/resolve/$HF_REV/vocab.txt"
+          echo "8d960672ac78c1c4c7adcf44dcfe0a4a4073f24ae575fd4ad6b8c7c8d5493a3c  work/tok/vocab.txt" | sha256sum -c -
+          ./stage/SubtitleLab/bbsi.exe tokenize work/tok/vocab.txt $SI/eval/semantic_eval_fa.jsonl work/tok/native_ids.jsonl
+          python $SI/ci/tokenizer_parity.py work/tok/native_ids.jsonl docs/phase01r/agent-d/results/shenavasanj/fp32_reference.jsonl | tee evidence/tokenizer_parity.txt
+
+      - name: Test - media (audio preservation, A/V sync, fps/VFR/rotation, cancel, text exports)
+        id: t_media
+        continue-on-error: true
+        run: |
+          python $SI/ci/media_tests.py stage/SubtitleLab/bbsi.exe "$PWD/basefonts" $SI/fixtures/media $SI/templates/initial work/media 2>&1 | tee evidence/media_tests.txt
+          cp work/media/media_tests.json evidence/; test ${PIPESTATUS[0]} -eq 0
+
+      - name: Test - Lab headless end-to-end (real workers, EN + FA screenshots)
+        id: t_lab
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $L = "$PWD\stage\SubtitleLab"; New-Item -ItemType Directory -Force evidence\lab | Out-Null
+          foreach ($lang in @("", "--fa")) {
+            $a = @("--auto", "$L\example\fx_main_portrait30.mp4", "$L\example\fx_main.asr.json", "$PWD\evidence\lab"); if ($lang) { $a += $lang }
+            $p = Start-Process -FilePath "$L\bb_subtitle_lab.exe" -ArgumentList $a -PassThru -NoNewWindow -Wait
+            "lab --auto $lang exit=$($p.ExitCode)" | Tee-Object -Append evidence\lab\lab_exit.txt
+          }
+          Remove-Item evidence\lab\*.mp4 -ErrorAction SilentlyContinue
+          Get-Content evidence\lab\lab_auto.json
+          if ((Get-Content evidence\lab\lab_exit.txt) -match "exit=[1-9]") { exit 1 }
+
+      - name: Test - DLL closure (only package DLLs + Windows system DLLs)
+        id: t_dll
+        continue-on-error: true
+        run: |
+          mkdir -p work/dll && cp stage/plugin.dll work/dll/bb_sem_shenavasanj.dll
+          python $SI/ci/dll_closure.py stage/SubtitleLab work/dll 2>&1 | tee evidence/dll_closure.txt; test ${PIPESTATUS[0]} -eq 0
+
+      - name: Test - clean environment (extracted ZIP, PATH = Windows only, no MSYS2/Python/Rust/VS)
+        id: t_clean
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          Compress-Archive -Path stage\SubtitleLab -DestinationPath clean_probe.zip -Force
+          Remove-Item -Recurse -Force C:\cleanrt -ErrorAction SilentlyContinue; Expand-Archive clean_probe.zip -DestinationPath C:\cleanrt
+          $env:PATH = "C:\Windows\System32;C:\Windows;C:\Windows\System32\WindowsPowerShell\v1.0"
+          Get-ChildItem Env: | Where-Object { $_.Name -match 'MSYS|MINGW|PYTHON|CARGO|RUSTUP|VCPKG' } | ForEach-Object { Remove-Item "Env:$($_.Name)" }
+          New-Item -ItemType Directory -Force evidence\clean | Out-Null
+          $L = "C:\cleanrt\SubtitleLab"
+          & "$L\bbsi.exe" probe "$L\example\fx_main_portrait30.mp4" | Tee-Object evidence\clean\probe.txt
+          $p = Start-Process -FilePath "$L\bb_subtitle_lab.exe" -ArgumentList @("--auto", "$L\example\fx_main_portrait30.mp4", "$L\example\fx_main.asr.json", "C:\cleanrt\out") -PassThru -NoNewWindow
+          if (-not $p.WaitForExit(900000)) { $p.Kill(); throw "lab timed out in the clean environment" }
+          "clean lab exit=$($p.ExitCode)" | Tee-Object evidence\clean\clean_env.txt
+          Copy-Item C:\cleanrt\out\lab_auto.json evidence\clean\ -ErrorAction SilentlyContinue
+          Copy-Item C:\cleanrt\out\lab_en.png evidence\clean\ -ErrorAction SilentlyContinue
+          if ($p.ExitCode -ne 0) { exit 1 }
+
+      - name: Test - Template Factory post-build publication (unchanged executables)
+        id: t_factory
+        continue-on-error: true
+        run: |
+          rm -rf work/factory_lab && cp -r stage/SubtitleLab work/factory_lab
+          python $SI/ci/factory_e2e.py work/factory_lab $SI work/factory 2>&1 | tee evidence/factory_e2e.txt
+          mkdir -p evidence/factory && cp work/factory/factory_e2e.json work/factory/preview_*.png evidence/factory/ 2>/dev/null || true
+          cp work/factory/lab_*/lab_en.png evidence/factory/ 2>/dev/null || true
+          for d in work/factory/lab_*; do cp $d/lab_en.png evidence/factory/$(basename $d).png 2>/dev/null || true; done
+          test ${PIPESTATUS[0]} -eq 0
+
+      - name: Test - template collection (previews, clips, params, pinning, distinctness) + preview/export consistency
+        id: t_tpl
+        continue-on-error: true
+        run: |
+          python $SI/ci/template_collection.py stage/SubtitleLab/bbsi.exe "$PWD/basefonts" $SI work/collection 2>&1 | tee evidence/template_collection.txt
+          mkdir -p evidence/collection && cp work/collection/collection.json work/collection/TEMPLATE_INVENTORY.generated.md work/collection/contact_sheet.png evidence/collection/
+          test ${PIPESTATUS[0]} -eq 0
+
+      - name: Benchmarks (render throughput, export speed) - fast
+        id: t_bench
+        continue-on-error: true
+        run: |
+          B=stage/SubtitleLab/bbsi.exe; mkdir -p evidence/bench
+          for t in viral-bold karaoke neon-glow mixed-size-editorial; do
+            $B bench-render work/collection/doc_long.json $SI/templates/initial/$t/template.json --size 1080x1920 --fps 30 --seconds 5 evidence/bench/render_$t.json --fonts "$PWD/basefonts" | tail -1; done
+          $B export-mp4 $SI/fixtures/media/fx_main_portrait30.mp4 work/collection/doc_main.json $SI/templates/initial/viral-bold/template.json work/bench_1080.mp4 --size 1080x1920 --fonts "$PWD/basefonts" --json evidence/bench/export_1080x1920.json
+          du -sb stage/SubtitleLab > evidence/bench/sizes.txt; ls -l stage/SubtitleLab stage/SubtitleLab/*.dll >> evidence/bench/sizes.txt
+
+      - name: Assemble artifacts (A runtime, B collection, C factory, F evidence)
+        if: always()
+        run: |
+          set -x; mkdir -p dist
+          # A - user runtime
+          cp -r docs/phase01r/agent-d/WINDOWS_VALIDATION_GUIDE.md stage/SubtitleLab/OWNER_GUIDE.md 2>/dev/null || true
+          echo "$GITHUB_SHA" > stage/SubtitleLab/SOURCE_REVISION.txt; echo "UNSIGNED feasibility build. Not code-signed." > stage/SubtitleLab/UNSIGNED.txt
+          (cd stage/SubtitleLab && find . -type f ! -name SHA256SUMS.txt -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS.txt)
+          (cd stage && zip -qr ../dist/BlueberrySubtitleLab-win64.zip SubtitleLab)
+          # B - template collection
+          mkdir -p coll/templates && cp -r $SI/templates/initial coll/templates/ && cp -r $SI/templates/post_build coll/templates/
+          cp -r work/collection/previews work/collection/clips work/collection/contact_sheet.png work/collection/TEMPLATE_INVENTORY.generated.md work/collection/collection.json coll/ 2>/dev/null || true
+          cp stage/SubtitleLab/catalog/catalog.json coll/catalog_index.json; echo "$GITHUB_SHA" > coll/SOURCE_REVISION.txt
+          (cd coll && zip -qr ../dist/BlueberryTemplateCollection.zip .)
+          # C - template factory
+          mkdir -p fac/tools && cp stage/SubtitleLab/bbsi.exe stage/SubtitleLab/*.dll fac/tools/ && cp -r basefonts fac/tools/fonts
+          cp -r $SI/factory $SI/ci $SI/templates/post_build $SI/templates/render_previews.py $SI/templates/build_initial.py fac/
+          cp docs/phase01r/agent-d/TEMPLATE_GENERATION_AI_PROMPT.md docs/phase01r/agent-d/TEMPLATE_FACTORY_WORKFLOW.md docs/phase01r/agent-d/TEMPLATE_PACKAGE_SPECIFICATION.md fac/ 2>/dev/null || true
+          echo "$GITHUB_SHA" > fac/SOURCE_REVISION.txt; (cd fac && zip -qr ../dist/BlueberryTemplateFactory-win64.zip .)
+          # F - evidence
+          echo "${{ steps.t_unit.outcome }} unit | ${{ steps.t_tok.outcome }} tokenizer | ${{ steps.t_media.outcome }} media | ${{ steps.t_lab.outcome }} lab | ${{ steps.t_dll.outcome }} dll | ${{ steps.t_clean.outcome }} clean | ${{ steps.t_factory.outcome }} factory | ${{ steps.t_tpl.outcome }} templates | ${{ steps.t_bench.outcome }} bench" | tee evidence/step_outcomes.txt
+          cp work/media/*.mp4 evidence/ 2>/dev/null | true; mkdir -p evidence/samples; cp work/media/audio_fx_main_portrait30.mp4.mp4 evidence/samples/export_aac_copy.mp4 2>/dev/null || true
+          cp work/media/audio_fx_audio_mp3.mp4.mp4 evidence/samples/export_mp3_to_aac.mp4 2>/dev/null || true; cp work/media/avsync.mp4 evidence/samples/ 2>/dev/null || true
+          rm -f evidence/*.mp4
+          (cd dist && sha256sum *.zip > SHA256SUMS.txt; cat SHA256SUMS.txt) | tee evidence/artifact_sha256.txt
+          (cd evidence && zip -qr ../dist/BlueberrySubtitleLab-evidence.zip .)
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: A-subtitle-lab-win64, path: dist/BlueberrySubtitleLab-win64.zip, if-no-files-found: warn }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: B-template-collection, path: dist/BlueberryTemplateCollection.zip, if-no-files-found: warn }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: C-template-factory-win64, path: dist/BlueberryTemplateFactory-win64.zip, if-no-files-found: warn }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: F-evidence, path: "dist/BlueberrySubtitleLab-evidence.zip\ndist/SHA256SUMS.txt", if-no-files-found: warn }
+      - uses: actions/upload-artifact@v4
+        with: { name: internal-plugin, path: stage/plugin.dll, retention-days: 7 }
+
+      - name: Gate summary (fails the job if any acceptance step failed)
+        run: |
+          cat evidence/step_outcomes.txt
+          ! grep -q failure evidence/step_outcomes.txt
+
+  semantic-convert:
+    name: ShenavaSanj FP32/INT8 ONNX (dev-time conversion, Linux)
+    if: github.event_name == 'workflow_dispatch' && inputs.semantic
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: Pinned model snapshot (SHA-256 verified against shenavasanj/PIN.txt)
+        run: |
+          mkdir -p hf
+          for f in model.safetensors head.pt tokenizer.json vocab.txt config.json tokenizer_config.json special_tokens_map.json; do
+            curl -fsSL --retry 3 -o hf/$f "https://huggingface.co/$HF_REPO/resolve/$HF_REV/$f"; done
+          grep '^sha256' $SI/shenavasanj/PIN.txt | awk '{print $3"  hf/"$2}' | sha256sum -c -
+      - name: Dev-time Python (pinned versions recorded by the original run)
+        run: pip install --index-url https://download.pytorch.org/whl/cpu torch==2.15.0 && pip install transformers==5.26.0 onnx onnxruntime==1.32.0 numpy safetensors
+      - name: FP32 reference + ONNX export + INT8/INT4 quantisation (checked-in reference.py)
+        run: |
+          mkdir -p onnx && REF_THREADS=4 python $SI/shenavasanj/reference.py hf $SI/eval/semantic_eval_fa.jsonl onnx --export --quant 2>&1 | tail -20
+          python $SI/ci/onnx_census.py onnx/shenavasanj_fp32.onnx onnx/shenavasanj_int8.onnx onnx/shenavasanj_int4.onnx | tee onnx/onnx_census.json
+          cd onnx && sha256sum *.onnx | tee onnx_sha256.txt && pip freeze > pip_freeze.txt
+          cp ../hf/vocab.txt . && rm -f shenavasanj_int4.onnx
+      - uses: actions/upload-artifact@v4
+        with: { name: internal-semantic-onnx, path: onnx/, retention-days: 7 }
+
+  semantic-windows:
+    name: Native ShenavaSanj on Windows (tract INT8/FP32) + artifact D
+    needs: [build-test, semantic-convert]
+    if: always() && needs.semantic-convert.result == 'success' && needs.build-test.result != 'cancelled'
+    runs-on: windows-2025
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: A-subtitle-lab-win64, path: dl }
+      - uses: actions/download-artifact@v4
+        with: { name: internal-plugin, path: dl }
+      - uses: actions/download-artifact@v4
+        with: { name: internal-semantic-onnx, path: onnx }
+      - name: Install optional pack into the portable Lab
+        run: |
+          Expand-Archive dl\BlueberrySubtitleLab-win64.zip -DestinationPath C:\sl
+          $L = "C:\sl\SubtitleLab"; New-Item -ItemType Directory -Force "$L\engines","$L\models\shenavasanj" | Out-Null
+          Copy-Item dl\plugin.dll "$L\engines\bb_sem_shenavasanj.dll"; Copy-Item onnx\shenavasanj_int8.onnx,onnx\shenavasanj_fp32.onnx,onnx\vocab.txt "$L\models\shenavasanj\"
+          New-Item -ItemType Directory -Force ev | Out-Null; Get-Content onnx\onnx_sha256.txt | Tee-Object ev\onnx_sha256.txt
+      - name: Semantic eval (115 examples) - rules / freq / INT8 / FP32 / hybrid on tract
+        run: |
+          $L = "C:\sl\SubtitleLab"; $M = "$L\models\shenavasanj"; $E = "$env:SI\eval\semantic_eval_fa.jsonl"
+          & "$L\bbsi.exe" sem-eval $E ev\win_rules.jsonl --provider rules
+          & "$L\bbsi.exe" sem-eval $E ev\win_freq.jsonl --provider freq
+          & "$L\bbsi.exe" sem-eval $E ev\win_int8.jsonl --provider model --model $M --threads 2
+          & "$L\bbsi.exe" sem-eval $E ev\win_fp32.jsonl --provider model --model $M --onnx shenavasanj_fp32.onnx --threads 2
+          & "$L\bbsi.exe" sem-eval $E ev\win_hybrid.jsonl --provider hybrid --model $M --threads 2
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: Parity vs committed PyTorch FP32 reference + machine-assisted P@K
+        run: |
+          pip install numpy
+          python $env:SI\eval\sem_eval.py $env:SI\eval\semantic_eval_fa.jsonl docs\phase01r\agent-d\results\shenavasanj\fp32_reference.jsonl ev\semantic rules=ev\win_rules.jsonl frequency=ev\win_freq.jsonl tract_fp32=ev\win_fp32.jsonl tract_int8=ev\win_int8.jsonl hybrid_int8=ev\win_hybrid.jsonl
+          Get-Content ev\semantic\semantic_results.md
+      - name: Native benchmark (threads 1/2/4, cold/warm, short/long, memory before/after unload)
+        run: |
+          $L = "C:\sl\SubtitleLab"; $M = "$L\models\shenavasanj"
+          foreach ($t in 1,2,4) { & "$L\bbsi.exe" sem-bench --model $M --threads $t --runs 7 "ev\sem_bench_win_int8_t$t.json"; Get-Content "ev\sem_bench_win_int8_t$t.json" }
+          & "$L\bbsi.exe" sem-bench --model $M --onnx shenavasanj_fp32.onnx --threads 2 --runs 5 ev\sem_bench_win_fp32_t2.json; Get-Content ev\sem_bench_win_fp32_t2.json
+      - name: Lab with the optional pack (worker analysis, unload, reload, offline)
+        run: |
+          $L = "C:\sl\SubtitleLab"; $env:BB_LAB_MODEL = "1"
+          $p = Start-Process -FilePath "$L\bb_subtitle_lab.exe" -ArgumentList @("--auto", "$L\example\fx_main_portrait30.mp4", "$L\example\fx_main.asr.json", "$PWD\ev\lab_model") -PassThru -NoNewWindow -Wait
+          "exit=$($p.ExitCode)" | Tee-Object ev\lab_model_exit.txt; Get-Content ev\lab_model\lab_auto.json; Remove-Item ev\lab_model\*.mp4 -ErrorAction SilentlyContinue
+      - name: Artifact D (optional semantic model pack)
+        if: always()
+        run: |
+          New-Item -ItemType Directory -Force pack\engines,pack\models\shenavasanj | Out-Null
+          Copy-Item C:\sl\SubtitleLab\engines\bb_sem_shenavasanj.dll pack\engines\; Copy-Item onnx\shenavasanj_int8.onnx,onnx\vocab.txt pack\models\shenavasanj\
+          Copy-Item $env:SI\shenavasanj\PIN.txt pack\MODEL_PIN.txt; Copy-Item onnx\onnx_census.json,onnx\onnx_sha256.txt,onnx\reference_summary.json,onnx\pip_freeze.txt pack\ -ErrorAction SilentlyContinue
+          "Extract into the SubtitleLab folder (merges engines\ and models\). Offline after extraction. UNSIGNED. Source $env:GITHUB_SHA" | Set-Content pack\INSTALL.txt
+          Compress-Archive -Path pack\* -DestinationPath BlueberrySemanticModel-ShenavaSanj-INT8-win64.zip
+          (Get-FileHash BlueberrySemanticModel-ShenavaSanj-INT8-win64.zip -Algorithm SHA256).Hash | Tee-Object ev\artifact_D_sha256.txt
+          Compress-Archive -Path ev\* -DestinationPath semantic-evidence.zip
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: D-semantic-model-shenavasanj-int8, path: BlueberrySemanticModel-ShenavaSanj-INT8-win64.zip }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: F-semantic-evidence, path: semantic-evidence.zip }

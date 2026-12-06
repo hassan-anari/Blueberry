@@ -140,7 +140,7 @@ tpl("podcast", "bb.podcast", "پادکست", "Podcast Captions", "podcast",
      "semantic": {"highlight_threshold": 1.01},
      "animation": [{"target": "phrase", "trigger": "in", "primitive": "fade", "duration_ms": 150},
                    {"target": "active", "trigger": "active", "primitive": "color", "color_to": "#FFD166", "duration_ms": 80, "release_ms": 250}]},
-    [P("box", "color", "#0B0D12D8", "رنگ کادر", "Box colour", [{"path": "background.color"}]), accent("#FFD166", "states.active.fill"), size(), ypos(0.82)],
+    [P("box", "color", "#0B0D12D8", "رنگ کادر", "Box colour", [{"path": "background.color"}]), accent("#FFD166", "states.active.fill", "animation.1.color_to"), size(), ypos(0.82)],
     "long-form podcast clip captions (box, start alignment)")
 
 tpl("product-price", "bb.product-price", "تأکید قیمت محصول", "Product Price Emphasis", "product",
@@ -291,6 +291,10 @@ tpl("subject-depth", "bb.subject-depth", "عمق پشت سوژه", "Subject-Awar
                    {"target": "highlight", "trigger": "in", "primitive": "scale", "from": 1.25, "duration_ms": 300, "easing": "out_cubic"}]},
     [accent("#FFE600", "states.highlight.fill"), size(), ypos(0.45)], "text-behind-subject depth captions", experimental=True)
 
+# 01R-D continuation revisions (immutable versions: a changed package gets a new version)
+REV = {"podcast": ("1.0.1", "0.2.0")}   # accent now also binds the active colour track (renderer 0.2.0 adds animation.<i>.<field> bindings)
+for slug, t, exp in T:
+    if slug in REV: t["version"], t["renderer"]["min"] = REV[slug]
 os.makedirs(OUT, exist_ok=True)
 inv = []
 for slug, t, exp in T:

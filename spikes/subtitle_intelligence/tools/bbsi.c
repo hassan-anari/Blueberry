@@ -398,6 +398,20 @@ int main(int argc, char **argv) {
             printf("{\"id\":\"%s\",\"type\":\"%s\",\"label_en\":\"%s\",\"label_fa\":\"%s\",\"min\":%g,\"max\":%g,\"value\":\"%s\"}\n", id, ty, le, lf, mn, mx, v); }
         bbsi_tpl_free(t); return 0;
     }
+    if (!strcmp(c, "layout") && argc > 3) {   /* normalised word geometry for preview/export consistency checks */
+        bbsi_doc *d = bbsi_doc_load(argv[2], &e); if (!d) die(&e);
+        bbsi_tpl *t = load_tpl(argc, argv, argv[3]); apply_doc_tpl(d, t);
+        int W, H; size_arg(argc, argv, &W, &H);
+        bbsi_renderer *r = bbsi_render_new(fonts_dir(argc, argv), &e); if (!r) die(&e);
+        if (bbsi_render_prepare(r, d, t, W, H, &e)) die(&e);
+        int x0, y0, x1, y1; bbsi_render_safe_area(r, &x0, &y0, &x1, &y1);
+        printf("{\"size\":[%d,%d],\"safe\":[%.5f,%.5f,%.5f,%.5f],\"words\":[", W, H, (double)x0 / W, (double)y0 / H, (double)x1 / W, (double)y1 / H);
+        for (int i = 0; i < bbsi_render_word_count(r); i++) { int di, line, ph, rtl, gl, runs; float x, y, w, h;
+            bbsi_render_word_info(r, i, &di, &x, &y, &w, &h, &line, &ph, &rtl, &gl, &runs);
+            printf("%s{\"id\":\"%s\",\"x\":%.5f,\"y\":%.5f,\"w\":%.5f,\"h\":%.5f,\"line\":%d,\"phrase\":%d,\"rtl\":%d,\"glyphs\":%d}", i ? "," : "",
+                   di >= 0 && di < d->nw ? d->w[di].id : "?", x / W, y / H, w / W, h / H, line, ph, rtl, gl); }
+        printf("]}\n"); bbsi_render_free(r); bbsi_tpl_free(t); bbsi_doc_free(d); return 0;
+    }
     if (!strcmp(c, "render")) return cmd_render(argc, argv, 0);
     if (!strcmp(c, "render-seq")) return cmd_render(argc, argv, 1);
     if (!strcmp(c, "export-text") && argc > 4) {

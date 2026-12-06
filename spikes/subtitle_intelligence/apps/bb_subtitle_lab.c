@@ -549,9 +549,14 @@ static int auto_mode(const char *dir, int argc, char **argv) {
     step(L, sw, 3, 0);
     STEP("catalog", bbsi_cat_count(L->cat) >= 18, "%d catalog entries, %d shown", bbsi_cat_count(L->cat), L->nidx);
     /* install + use a specific template through the catalog (as the Install button does) */
-    rc = bbsi_cat_install(L->cat, "bb.product-price", "", &e); refresh_catalog(L);
-    rc |= use_installed(L, "bb.product-price", "");
-    STEP("install_template", rc == 0 && L->tpl && !strcmp(bbsi_tpl_id(L->tpl), "bb.product-price"), "%s", L->status);
+    /* BB_LAB_TEMPLATE=id[@version] selects the template (Template Factory: one published after this exe was built) */
+    char tid[96] = "bb.product-price", tver[24] = ""; { const char *ev = getenv("BB_LAB_TEMPLATE"); if (ev && ev[0]) { snprintf(tid, sizeof tid, "%s", ev); char *at = strchr(tid, '@'); if (at) { *at = 0; snprintf(tver, sizeof tver, "%s", at + 1); } } }
+    rc = bbsi_cat_refresh(L->cat, &e); refresh_catalog(L);
+    STEP("catalog_refresh", rc == 0, "%d entries after refresh", bbsi_cat_count(L->cat));
+    rc = bbsi_cat_install(L->cat, tid, tver, &e); refresh_catalog(L);
+    if (!rc && tver[0]) rc = bbsi_cat_activate(L->cat, tid, tver, &e);
+    rc |= use_installed(L, tid, tver);
+    STEP("install_template", rc == 0 && L->tpl && !strcmp(bbsi_tpl_id(L->tpl), tid), "%s %s", L->status, rc ? e.msg : "");
     /* semantic analysis on the worker while the UI keeps drawing */
     L->provider = getenv("BB_LAB_MODEL") ? 2 : 0; start_analysis(L);
     double t0 = bb_now(); while (L->sem_busy && bb_now() - t0 < 300) step(L, sw, 1, 1);
@@ -574,8 +579,10 @@ static int auto_mode(const char *dir, int argc, char **argv) {
     rc = bbsi_doc_replace(L->doc, id, "ویرایش‌شده", &e); rc |= bbsi_doc_set_highlight(L->doc, id, 1, &e); L->dirty_layout = 1;
     STEP("edit_word", rc == 0 && L->doc->w[wi].start_us == s0, "%s now '%s', timing unchanged", id, L->doc->w[wi].text);
     /* parameter customisation */
-    rc = bbsi_tpl_set_param(L->tpl, "price", "#FF9F0A", &e); sync_params_ui(L); L->dirty_layout = 1;
-    STEP("customise_param", rc == 0, "price=#FF9F0A %s", e.msg);
+    { const char *pid = NULL, *pty = NULL; for (int i = 0; i < bbsi_tpl_param_count(L->tpl); i++) { const char *id, *ty; bbsi_tpl_param_info(L->tpl, i, &id, &ty, NULL, NULL, NULL, NULL); if (!strcmp(ty, "color")) { pid = id; pty = ty; break; } }
+      rc = pid ? bbsi_tpl_set_param(L->tpl, pid, "#FF9F0A", &e) : -1; (void)pty; sync_params_ui(L); L->dirty_layout = 1;
+      char pv[64] = ""; if (pid) bbsi_tpl_get_param(L->tpl, pid, pv, sizeof pv);
+      STEP("customise_param", rc == 0 && !strcmp(pv, "#FF9F0A"), "%s=%s %s", pid ? pid : "(no colour parameter)", pv, e.msg); }
     L->doc->pos_y = 0.55; L->doc->revision++; L->dirty_layout = 1;
     L->t_us = L->doc->w[wi].start_us + 30000; step(L, sw, 3, 0);
     STEP("screenshot_edit", shot(L, sw, out, fa ? "lab_fa.png" : "lab_en.png"), "%s", fa ? "lab_fa.png" : "lab_en.png");
@@ -603,7 +610,7 @@ static int auto_mode(const char *dir, int argc, char **argv) {
       char keep[1100]; snprintf(keep, sizeof keep, "%s", L->media);
       start_export(L, "mp4", p); step(L, sw, 2, 1);
       int sw_ok = bb_file_exists(alt) ? open_video(L, alt) == 0 : 0;
-      bbsi_doc_delete(L->doc, L->doc->w[0].id, &e); L->dirty_layout = 1; bbsi_tpl_set_param(L->tpl, "price", "#00FF00", &e);
+      bbsi_doc_delete(L->doc, L->doc->w[0].id, &e); L->dirty_layout = 1; 
       t0 = bb_now(); while (L->exp_busy && bb_now() - t0 < 900) step(L, sw, 1, 1);
       STEP("switch_media_during_export", sw_ok && strstr(L->exp_msg, "OK") != NULL, "%s (switched to %s)", L->exp_msg, alt);
       bbsi_doc_restore(L->doc, L->doc->w[0].id, &e); open_video(L, keep); }

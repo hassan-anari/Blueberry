@@ -20,7 +20,7 @@ extern "C" {
 #endif
 
 #define BBSI_VERSION "0.1.0"
-#define BBSI_RENDERER_VERSION "0.1.0"
+#define BBSI_RENDERER_VERSION "0.2.0"  /* 0.2.0: animation.<i>.<field> parameter bindings, karaoke past-fill colour */
 #define BBSI_DOC_SCHEMA "blueberry.caption/1"
 #define BBSI_TPL_SCHEMA "blueberry.template/1"
 #define BBSI_MAX_MEDIA_US (24LL * 3600 * 1000000)  /* 24 h */

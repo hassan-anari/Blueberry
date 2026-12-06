@@ -159,6 +159,13 @@ static int set_by_path(cJSON *root, const char *path, const char *op, const tpl_
     cJSON *o = root; char *tok = buf, *next;
     while (tok) {
         next = strchr(tok, '.'); if (next) *next++ = 0;
+        if (cJSON_IsArray(o)) {   /* animation.<index>.<field>: existing track only, never creates array entries */
+            char *end = NULL; long k = strtol(tok, &end, 10);
+            if (!tok[0] || *end || k < 0 || k >= cJSON_GetArraySize(o) || !next) return -1;
+            cJSON *x = cJSON_GetArrayItem(o, (int)k); if (!cJSON_IsObject(x)) return -1;
+            if (!strchr(next, '.') && strcmp(next, "color_to") && strcmp(next, "color_from") && strcmp(next, "amplitude") && strcmp(next, "duration_ms")) return -1;
+            o = x; tok = next; continue;
+        }
         cJSON *x = cJSON_GetObjectItem(o, tok);
         if (!next) {
             cJSON *v;
@@ -172,8 +179,8 @@ static int set_by_path(cJSON *root, const char *path, const char *op, const tpl_
             if (x) cJSON_ReplaceItemInObject(o, tok, v); else cJSON_AddItemToObject(o, tok, v);
             return 0;
         }
-        if (!x) { x = cJSON_CreateObject(); cJSON_AddItemToObject(o, tok, x); }
-        if (!cJSON_IsObject(x)) return -1;
+        if (!x) { if (!strcmp(tok, "animation")) return -1; x = cJSON_CreateObject(); cJSON_AddItemToObject(o, tok, x); }
+        if (!cJSON_IsObject(x) && !cJSON_IsArray(x)) return -1;
         o = x; tok = next;
     }
     return -1;
@@ -236,7 +243,7 @@ int tpl_rebuild(bbsi_tpl *t, bbsi_err *e) {
                     const char *pth = str(c, x, "path", "", 63);
                     /* binding may target only presentation sections, never identity/requirements */
                     if (strncmp(pth, "typography.", 11) && strncmp(pth, "layout.", 7) && strncmp(pth, "style.", 6) && strncmp(pth, "states.", 7) &&
-                        strncmp(pth, "background.", 11) && strncmp(pth, "semantic.", 9) && strncmp(pth, "effects.", 8)) fail(c, "bind path '%s' not allowed", pth);
+                        strncmp(pth, "background.", 11) && strncmp(pth, "semantic.", 9) && strncmp(pth, "effects.", 8) && strncmp(pth, "animation.", 10)) fail(c, "bind path '%s' not allowed", pth);
                     snprintf(q->bind[q->nbind], 64, "%s", pth); snprintf(q->op[q->nbind], 8, "%s", str(c, x, "op", "set", 7));
                     if (strcmp(q->op[q->nbind], "set") && strcmp(q->op[q->nbind], "mul")) fail(c, "bind op must be set|mul%s", "");
                     q->nbind++;

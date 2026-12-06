@@ -636,7 +636,11 @@ static void draw_word(bbsi_renderer *r, bbsi_frame *dst, wsprite *s, int64_t t, 
     cov_t bl = {0}; const cov_t *fc = &s->fill; float fox = ox, foy = oy;
     if (p.blur > 0.001f) { int bpx = (int)lroundf(p.blur * em * 0.5f); if (bpx > 0) { box_blur(&s->fill, &bl, bpx); fc = &bl; fox = bl.ox + s->adv_px / 2.f; foy = bl.oy - (s->asc_px - s->desc_px) / 2.f; } }
     A.c = fc; A.m = aff_make(cx, cy, p.scale, p.rot, fox, foy); A.col = fill; A.col2 = st.fill2; A.gradient = st.gradient; A.alpha = p.opacity;
-    A.wipe_on = p.wipe_on && state >= 1; A.wipe = state == 2 ? 1 : p.wipe; A.wipe_col = p.wipe_color;
+    A.wipe_on = p.wipe_on && state >= 1; A.wipe = state == 2 ? 1 : p.wipe;
+    /* karaoke fill colour: the template's "past" state fill when declared (it is the user-bindable "filled" colour), else the
+     * track's color_to. Fix (01R-D continuation): the wipe previously always used color_to, so a parameter bound to
+     * states.past.fill had no visible effect. Default output is unchanged when both colours are equal (bb.karaoke). */
+    A.wipe_col = (T->st_past.set_mask & WS_FILL) ? T->st_past.fill : p.wipe_color;
     draw_cov(dst, &A);
     free(bl.a);
 }

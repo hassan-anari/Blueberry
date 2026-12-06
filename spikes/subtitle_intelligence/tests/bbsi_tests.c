@@ -297,6 +297,13 @@ static void t_input_validation(void) {
     t = bbsi_tpl_parse("{\"schema\":\"blueberry.template/1\",\"id\":", ".", &e); CHECK("VAL-TPL-MALFORMED-JSON", !t, "%s", e.msg);
     { size_t n = 300 * 1024; char *big = (char *)malloc(n + 1); memset(big, ' ', n); big[0] = '{'; big[n - 1] = '}'; big[n] = 0;
       t = bbsi_tpl_parse(big, ".", &e); CHECK("VAL-TPL-OVERSIZED", !t && e.code == BBSI_ELIMIT, "%s", e.msg); free(big); }
+    /* parameter bindings into animation tracks (renderer 0.2.0): existing track + whitelisted field only */
+    snprintf(j, sizeof j, TPL_MIN, ",\"params\":[{\"id\":\"d\",\"type\":\"number\",\"default\":300,\"min\":50,\"max\":900,\"label\":{\"fa\":\"م\",\"en\":\"D\"},\"bind\":[{\"path\":\"animation.0.duration_ms\"}]}]");
+    t = bbsi_tpl_parse(j, ".", &e); CHECK("TPL-BIND-ANIMATION-FIELD", t != NULL && strstr(bbsi_tpl_json(t), "\"duration_ms\":300"), "%s", t ? "bound" : e.msg); bbsi_tpl_free(t);
+    snprintf(j, sizeof j, TPL_MIN, ",\"params\":[{\"id\":\"d\",\"type\":\"color\",\"default\":\"#FFFFFF\",\"label\":{\"fa\":\"م\",\"en\":\"D\"},\"bind\":[{\"path\":\"animation.5.color_to\"}]}]");
+    t = bbsi_tpl_parse(j, ".", &e); CHECK("VAL-TPL-BIND-BAD-TRACK-INDEX", !t, "%s", e.msg);
+    snprintf(j, sizeof j, TPL_MIN, ",\"params\":[{\"id\":\"d\",\"type\":\"choice\",\"default\":\"explode\",\"choices\":[\"explode\"],\"label\":{\"fa\":\"م\",\"en\":\"D\"},\"bind\":[{\"path\":\"animation.0.primitive\"}]}]");
+    t = bbsi_tpl_parse(j, ".", &e); CHECK("VAL-TPL-BIND-PRIMITIVE-FORBIDDEN", !t, "%s", e.msg);
     /* caption documents */
     bbsi_doc *d = bbsi_doc_import_asr_json(ASR, "f.mp4", &e); char *s = bbsi_doc_serialize(d); bbsi_doc_free(d);
     char *m1 = (char *)malloc(strlen(s) + 64); m1[0] = 0; strcpy(m1, s); repl(m1, strlen(s) + 64, "\"w000002\"", "\"w000001\"");

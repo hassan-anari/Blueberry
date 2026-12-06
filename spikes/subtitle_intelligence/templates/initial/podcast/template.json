@@ -1,7 +1,7 @@
 {
   "schema": "blueberry.template/1",
   "id": "bb.podcast",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "name": {
     "fa": "پادکست",
     "en": "Podcast Captions"
@@ -20,7 +20,7 @@
     "ltr"
   ],
   "renderer": {
-    "min": "0.1.0",
+    "min": "0.2.0",
     "max": "0.999.0"
   },
   "requires": [
@@ -136,6 +136,9 @@
       "bind": [
         {
           "path": "states.active.fill"
+        },
+        {
+          "path": "animation.1.color_to"
         }
       ]
     },

@@ -50,6 +50,8 @@ int bbf_content_update(bbf_ws *ws, const bbf_scope *sc, const char *content_id, 
 int bbf_content_move(bbf_ws *ws, const bbf_scope *sc, const char *content_id, int64_t base_rev, const char *column, double rank, int64_t *new_rev, bbf_error *err);
 /* soft delete with tombstone (sync never resurrects older revisions) */
 int bbf_content_delete(bbf_ws *ws, const bbf_scope *sc, const char *content_id, int64_t base_rev, bbf_error *err);
+/* same, joining the caller's transaction when one is open (SAVEPOINT) */
+int bbf_content_delete_in_tx(bbf_ws *ws, const bbf_scope *sc, const char *content_id, int64_t base_rev, bbf_error *err);
 
 /* calendar: canonical UTC instant + IANA zone; presentation calendar is a UI concern */
 int bbf_calendar_set(bbf_ws *ws, const bbf_scope *sc, const char *content_id, int64_t start_utc_ms, int64_t end_utc_ms,

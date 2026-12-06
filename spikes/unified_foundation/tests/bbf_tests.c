@@ -6,6 +6,7 @@
  * processes, project persistence, migration, backup/restore, media relink, brand isolation, sync + outbox, offline. */
 #include "bbf_test.h"
 #include "bbf/bbf_caps.h"
+#include "bbf/bbf_tz.h"
 #include "cJSON.h"
 #include "sqlite3.h"
 #include <stdarg.h>
@@ -682,7 +683,7 @@ static void t_offline_start(bbf_tctx *t, const char *data) {
 #else
     unsetenv("BBF_OFFLINE");
 #endif
-    t_end(t, "synthetic", "Windows CI additionally runs this with an outbound firewall block (see workflow)");
+    t_end(t, "synthetic", "no network access is attempted at startup (verified by the absence of catalogue fetches); an OS-level firewall block is not applied");
 }
 static void t_dataset(bbf_tctx *t, proj *p) {
     bbf_error e; bbf_ws *w = popen_(t, p); bbf_scope sb; double t0, ins, q1, q2; int total = 0; char *s;
@@ -695,6 +696,95 @@ static void t_dataset(bbf_tctx *t, proj *p) {
     t_check(t, total == 10001 && s && strstr(s, "آموزش قهوه"), "%d items; page at offset 5000 %.1f ms; Persian search %.1f ms", total, q1 * 1000, q2 * 1000); bbf_free(s);
     bbf_ws_close(w);
     t_end(t, "synthetic", "insert %.0f ms, page %.2f ms, search %.2f ms", ins * 1000, q1 * 1000, q2 * 1000);
+}
+
+
+/* ---------------------------------------------------------------- T22 transactional outbox (local change + op atomic) */
+static int64_t q_rev(bbf_ws *w, const char *cid) { sqlite3_stmt *q; int64_t r = -1; sqlite3_prepare_v2((sqlite3 *)bbf_ws_sqlite(w), "SELECT rev FROM content_item WHERE id=?", -1, &q, NULL); sqlite3_bind_text(q, 1, cid, -1, SQLITE_TRANSIENT); if (sqlite3_step(q) == SQLITE_ROW) r = sqlite3_column_int64(q, 0); sqlite3_finalize(q); return r; }
+static int q_ops(bbf_ws *w, const char *cid, int64_t rev) { sqlite3_stmt *q; int n = 0; sqlite3_prepare_v2((sqlite3 *)bbf_ws_sqlite(w), "SELECT COUNT(*) FROM pending_operation WHERE entity_id=? AND entity_rev=?", -1, &q, NULL); sqlite3_bind_text(q, 1, cid, -1, SQLITE_TRANSIENT); sqlite3_bind_int64(q, 2, rev); if (sqlite3_step(q) == SQLITE_ROW) n = sqlite3_column_int(q, 0); sqlite3_finalize(q); return n; }
+static int q_title(bbf_ws *w, const char *cid, const char *want) { sqlite3_stmt *q; int ok = 0; sqlite3_prepare_v2((sqlite3 *)bbf_ws_sqlite(w), "SELECT title FROM content_item WHERE id=?", -1, &q, NULL); sqlite3_bind_text(q, 1, cid, -1, SQLITE_TRANSIENT); if (sqlite3_step(q) == SQLITE_ROW) ok = !strcmp((const char *)sqlite3_column_text(q, 0), want); sqlite3_finalize(q); return ok; }
+static void t_atomic_outbox(bbf_tctx *t, proj *p) {
+    bbf_error e; bbf_ws *w = popen_(t, p); bbf_scope sa; char cid[37], op[37], op2[37], rs[32]; int64_t r0, r1 = 0; int rc, i;
+    static const char *const pts[] = { "sync.atomic.after_change", "sync.atomic.after_enqueue", NULL };
+    t_begin(t, "T22 transactional outbox: local change and outbox record commit together, roll back together, survive termination together");
+    if (!w) { t_end(t, "synthetic", NULL); return; }
+    bbf_scope_for(w, p->brand_a, &sa, &e);
+    bbf_content_create(w, &sa, "atomic outbox", "", cid, &e); r0 = q_rev(w, cid);
+    /* 1 success: both */
+    rc = bbf_content_update_synced(w, &sa, cid, r0, "renamed", NULL, "metadata.update", "{\"title\":\"renamed\"}", &r1, op, &e);
+    t_check(t, rc == 0 && r1 == r0 + 1 && q_rev(w, cid) == r1 && q_ops(w, cid, r1) == 1, "update + outbox op committed together (rev %lld -> %lld)", (long long)r0, (long long)r1);
+    /* 2 stale revision: neither */
+    rc = bbf_content_update_synced(w, &sa, cid, r0, "stale", NULL, "metadata.update", "{}", NULL, op2, &e);
+    t_check(t, rc == BBF_E_CONFLICT && q_rev(w, cid) == r1 && q_ops(w, cid, r1 + 1) == 0 && q_title(w, cid, "renamed"), "stale base revision: no change, no op");
+    /* 3 enqueue fails after the change was applied inside the transaction: the change is rolled back */
+    bbf_outbox_enqueue(w, &sa, "content_item", cid, r1 + 1, "metadata.update", NULL, "{}", op2, &e);  /* occupies the next key */
+    rc = bbf_content_update_synced(w, &sa, cid, r1, "must roll back", NULL, "metadata.update", "{}", NULL, op2, &e);
+    t_check(t, rc == BBF_E_CONFLICT && q_rev(w, cid) == r1 && q_title(w, cid, "renamed"), "outbox insert failed -> local change rolled back (rev stays %lld)", (long long)q_rev(w, cid));
+    { char sql[200]; snprintf(sql, sizeof sql, "DELETE FROM pending_operation WHERE entity_id='%s' AND entity_rev=%lld", cid, (long long)(r1 + 1)); bbf_ws_raw_exec(w, sql, NULL, 0); }
+    /* 4 process terminated inside the transaction (after change / after enqueue, before COMMIT): neither survives */
+    for (i = 0; pts[i]; i++) {
+        bbf_ws_close(w);
+        snprintf(rs, sizeof rs, "%lld", (long long)r1);
+        { const char *args[] = { "synced", p->user, p->ws, p->brand_a, cid, rs, NULL }; rc = t_child(t, pts[i], args); }
+        w = popen_(t, p); if (!w) break; bbf_scope_for(w, p->brand_a, &sa, &e);
+        t_check(t, rc != 0 && q_rev(w, cid) == r1 && q_ops(w, cid, r1 + 1) == 0 && q_title(w, cid, "renamed"), "terminated at %s (exit %d): change and op both absent after reopen", pts[i], rc);
+    }
+    /* 5 same child without termination: both present after reopen */
+    if (w) {
+        bbf_ws_close(w);
+        { const char *args[] = { "synced", p->user, p->ws, p->brand_a, cid, rs, NULL }; rc = t_child(t, "none", args); }
+        w = popen_(t, p);
+    }
+    if (w) {
+        bbf_scope_for(w, p->brand_a, &sa, &e);
+        t_check(t, rc == 0 && q_rev(w, cid) == r1 + 1 && q_ops(w, cid, r1 + 1) == 1 && q_title(w, cid, "child edit"), "completed child: change and op both present after reopen");
+        /* 6 delete + tombstone + op atomic */
+        rc = bbf_content_delete_synced(w, &sa, cid, r1 + 1, op, &e);
+        t_check(t, rc == 0 && q_ops(w, cid, r1 + 2) == 1, "delete, tombstone and content.delete op committed together");
+        rc = bbf_content_delete_synced(w, &sa, cid, r1 + 1, op, &e);
+        t_check(t, rc != 0 && q_ops(w, cid, r1 + 2) == 1, "repeated delete with stale revision: nothing added");
+        bbf_ws_close(w);
+    }
+    t_end(t, "synthetic", "controlled process termination inside BEGIN IMMEDIATE ... COMMIT; power loss NOT tested");
+}
+
+/* ---------------------------------------------------------------- T23 time-zone presentation boundary */
+static void t_timezone(bbf_tctx *t, proj *p) {
+    bbf_error e; bbf_ws *w; bbf_scope sa; bbf_local_time lt; int off = 0, rc; int64_t u, stored_s = 0, stored_s2 = 0; char sys[64], cid[37], ce[37];
+    const int64_t T2026 = 1782864000000LL;   /* 2026-07-01T00:00:00Z */
+    const int64_t T2021 = 1622505600000LL;   /* 2021-06-01T00:00:00Z (Iran still observed DST) */
+    const int64_t J2026 = 1767225600000LL;   /* 2026-01-01T00:00:00Z */
+    t_begin(t, "T23 time-zone presentation boundary: OS zone rules, UTC canonical storage unchanged by display zone");
+    rc = bbf_tz_utc_offset_min("Asia/Tehran", T2026, &off); t_check(t, rc == 0 && off == 210, "Asia/Tehran 2026-07-01: UTC%+d min (no DST since 2022) via %s", off, bbf_tz_provider());
+    rc = bbf_tz_utc_offset_min("Asia/Tehran", T2021, &off); t_check(t, rc == 0 && off == 270, "Asia/Tehran 2021-06-01: UTC%+d min (historical DST from the OS rules)", off);
+    rc = bbf_tz_utc_offset_min("America/New_York", J2026, &off); t_check(t, rc == 0 && off == -300, "America/New_York January: %d", off);
+    rc = bbf_tz_utc_offset_min("America/New_York", T2026, &off); t_check(t, rc == 0 && off == -240, "America/New_York July: %d", off);
+    rc = bbf_tz_utc_offset_min("Europe/Berlin", T2026, &off); t_check(t, rc == 0 && off == 120, "Europe/Berlin July: %d", off);
+    rc = bbf_tz_utc_offset_min("UTC", T2026, &off); t_check(t, rc == 0 && off == 0, "UTC: %d", off);
+    rc = bbf_tz_utc_offset_min("Mars/Olympus_Mons", T2026, &off); t_check(t, rc == BBF_E_NOT_FOUND, "unknown zone is an explicit error (rc %d), never a guess", rc);
+    rc = bbf_tz_utc_offset_min("../../etc/passwd", T2026, &off); t_check(t, rc != 0, "path-like zone id refused");
+    rc = bbf_tz_to_local("Asia/Tehran", T2026, &lt); t_check(t, rc == 0 && lt.year == 2026 && lt.month == 7 && lt.day == 1 && lt.hour == 3 && lt.minute == 30 && lt.weekday == 3, "2026-07-01T00:00Z = %04d-%02d-%02d %02d:%02d wd %d Tehran", lt.year, lt.month, lt.day, lt.hour, lt.minute, lt.weekday);
+    rc = bbf_tz_from_local("Asia/Tehran", 2026, 7, 1, 3, 30, &u); t_check(t, rc == 0 && u == T2026, "Tehran wall time -> UTC round trip");
+    rc = bbf_tz_from_local("America/New_York", 2026, 3, 8, 2, 30, &u); t_check(t, rc == 0, "spring-forward gap time resolved (%lld)", (long long)u);
+    rc = bbf_tz_from_local("America/New_York", 2026, 11, 1, 1, 30, &u); { int o2 = 0; bbf_tz_utc_offset_min("America/New_York", u, &o2); t_check(t, rc == 0 && o2 == -240, "fall-back ambiguous time -> earlier instant (EDT)"); }
+    t_check(t, bbf_tz_system(sys, sizeof sys) && sys[0], "OS zone: %s", sys);
+    /* canonical storage: drag-reschedule interpreted in the display zone; stored UTC is independent of later display changes */
+    w = popen_(t, p);
+    if (w) {
+        bbf_scope_for(w, p->brand_a, &sa, &e);
+        bbf_content_create(w, &sa, "tz", "", cid, &e);
+        bbf_tz_from_local("Asia/Tehran", 2026, 12, 20, 18, 30, &u);
+        rc = bbf_calendar_set(w, &sa, cid, u, u + 3600000LL, "Asia/Tehran", ce, &e);
+        {   sqlite3_stmt *q; sqlite3_prepare_v2((sqlite3 *)bbf_ws_sqlite(w), "SELECT start_utc_ms FROM calendar_entry WHERE content_id=?", -1, &q, NULL); sqlite3_bind_text(q, 1, cid, -1, SQLITE_TRANSIENT);
+            if (sqlite3_step(q) == SQLITE_ROW) stored_s = sqlite3_column_int64(q, 0); sqlite3_finalize(q); }
+        t_check(t, rc == 0 && stored_s == 1797778800000LL, "18:30 Tehran on 2026-12-20 stored as UTC %lld (15:00Z)", (long long)stored_s);
+        bbf_tz_to_local("Europe/Berlin", stored_s, &lt);
+        {   sqlite3_stmt *q; sqlite3_prepare_v2((sqlite3 *)bbf_ws_sqlite(w), "SELECT start_utc_ms FROM calendar_entry WHERE content_id=?", -1, &q, NULL); sqlite3_bind_text(q, 1, cid, -1, SQLITE_TRANSIENT);
+            if (sqlite3_step(q) == SQLITE_ROW) stored_s2 = sqlite3_column_int64(q, 0); sqlite3_finalize(q); }
+        t_check(t, lt.hour == 16 && lt.minute == 0 && stored_s2 == stored_s, "displayed in Europe/Berlin as %02d:%02d; stored value unchanged", lt.hour, lt.minute);
+        bbf_ws_close(w);
+    }
+    t_end(t, "synthetic", "provider %s", bbf_tz_provider());
 }
 
 int bbf_run_synthetic(bbf_tctx *t) {
@@ -712,7 +802,7 @@ int bbf_run_synthetic(bbf_tctx *t) {
     bbf_path_join(d2, sizeof d2, t->work, "app-registry"); t_registry(t, d2);
     t_jobs(t);
     memset(&p, 0, sizeof p);
-    t_project(t, &p); t_isolation(t, &p); t_crash_project(t, &p); t_relink(t, &p); t_backup(t, &p); t_sync(t, &p);
+    t_project(t, &p); t_isolation(t, &p); t_crash_project(t, &p); t_relink(t, &p); t_backup(t, &p); t_sync(t, &p); t_atomic_outbox(t, &p); t_timezone(t, &p);
     bbf_path_join(d2, sizeof d2, t->work, "app-templates"); t_templates(t, d2);
     bbf_path_join(d2, sizeof d2, t->work, "app-templates"); t_offline_start(t, d2);
     t_dataset(t, &p);
@@ -769,6 +859,16 @@ int bbf_child_main(int argc, char **argv) {
         bbf_scope_for(w, argv[5], &sc, &e);
         srv = bbf_fixture_open(argv[6], &e);
         bbf_sync_run(w, &sc, srv, 0, &st, &e);
+        return 0;
+    }
+    if (!strcmp(k, "synced") && argc >= 8) {   /* synced <user> <ws> <brand> <cid> <base_rev> */
+        char d[1100], bk[1100], ca[1100], op[37]; bbf_ws *w; bbf_scope sc; int64_t nr;
+        bbf_strlcpy(d, argv[3], sizeof d); { char *sl = strrchr(d, '/'), *s2 = strrchr(d, '\\'); if (s2 > sl) sl = s2; if (sl) *sl = 0; }
+        bbf_path_join(bk, sizeof bk, d, "backups"); bbf_path_join(ca, sizeof ca, d, "cache");
+        w = bbf_ws_open(argv[3], argv[4], bk, ca, &e); if (!w) return 2;
+        bbf_scope_for(w, argv[5], &sc, &e);
+        if (bbf_content_update_synced(w, &sc, argv[6], strtoll(argv[7], NULL, 10), "child edit", NULL, "metadata.update", "{}", &nr, op, &e)) return 4;
+        bbf_ws_close(w);
         return 0;
     }
     fprintf(stderr, "unknown child command\n");

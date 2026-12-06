@@ -16,6 +16,7 @@
 #include <tlhelp32.h>
 #include <bcrypt.h>
 #include <process.h>
+#include <io.h>
 #else
 #include <dlfcn.h>
 #include <pthread.h>

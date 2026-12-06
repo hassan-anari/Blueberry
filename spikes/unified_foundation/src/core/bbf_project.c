@@ -417,13 +417,16 @@ int bbf_content_update(bbf_ws *ws, const bbf_scope *sc, const char *cid, int64_t
 int bbf_content_move(bbf_ws *ws, const bbf_scope *sc, const char *cid, int64_t base_rev, const char *column, double rank, int64_t *new_rev, bbf_error *err) {
     return bump(ws, sc, cid, base_rev, "board_column=?, board_rank=?", "sd", column, rank, new_rev, err);
 }
-int bbf_content_delete(bbf_ws *ws, const bbf_scope *sc, const char *cid, int64_t base_rev, bbf_error *err) {
+int bbf_content_delete_in_tx(bbf_ws *ws, const bbf_scope *sc, const char *cid, int64_t base_rev, bbf_error *err) {
     int rc;
-    exec(ws, "BEGIN IMMEDIATE");
+    if (exec(ws, "SAVEPOINT cd")) return dberr(ws, err, "savepoint");
     rc = bump(ws, sc, cid, base_rev, "deleted_ms=strftime('%s','now')*1000", "", NULL, 0, NULL, err);
     if (!rc) rc = run(prep(ws, "INSERT OR REPLACE INTO tombstone VALUES('content_item', ?, ?, ?, ?, ?)", "sssII", cid, ws->id, sc->brand_id, base_rev + 1, bbf_unix_ms())) ? dberr(ws, err, "tombstone") : 0;
-    exec(ws, rc ? "ROLLBACK" : "COMMIT");
+    exec(ws, rc ? "ROLLBACK TO cd; RELEASE cd" : "RELEASE cd");
     return rc;
+}
+int bbf_content_delete(bbf_ws *ws, const bbf_scope *sc, const char *cid, int64_t base_rev, bbf_error *err) {
+    return bbf_content_delete_in_tx(ws, sc, cid, base_rev, err);   /* a top-level SAVEPOINT is its own transaction */
 }
 int bbf_calendar_set(bbf_ws *ws, const bbf_scope *sc, const char *cid, int64_t s, int64_t e, const char *tz, char out_id[37], bbf_error *err) {
     if (own(ws, sc, cid, err)) return err->code;

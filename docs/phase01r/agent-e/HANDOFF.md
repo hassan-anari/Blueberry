@@ -5,6 +5,9 @@
 - Media module now **compiles** (Linux, against Debian FFmpeg 7.1 headers as a smoke check only; the Windows build compiles it against PR #4's minimal FFmpeg n8.1.4).
 - Director: QA tool `bbf_director_check` drives the real PR #6 engine through module ABI v1. Linux arm64: frozen 1bb1044 render/edit/save/unload/reload **PASS**; frozen adapter **refuses** newer engine bbb9a9d (bb3d_api v2, `bb3d_scene` layout changed: BB3D_TEXT_LEN 320→640 and inserted fields) cleanly; the unchanged adapter source rebuilt against bbb9a9d headers **PASS**. Evidence: `evidence/director_abi_check_linux_arm64.jsonl`.
 - Windows CI workflow written: `.github/workflows/phase01r-e-unified-foundation.yml` (build gate + integration job).
+- Known issue 6 fixed: `bbf_content_update_synced` / `bbf_content_delete_synced` commit the local change and its outbox record in ONE transaction; new T22 tests success, stale revision, enqueue failure rollback, process termination at `sync.atomic.after_change` / `after_enqueue` (both absent after reopen) and completion (both present). Linux: PASS.
+- Known issue 7 fixed: `bbf_tz` presentation boundary (OS zone rules: Windows dynamic TZ via CLDR id map, POSIX TZif incl. footer rule); Lab calendar reads `display_tz` setting (default Asia/Tehran, unknown zone -> UTC fallback flagged); drag-reschedule keeps wall time across DST; storage stays UTC ms. New T23. Linux: 23/23 PASS, UI 28/28 PASS.
+- First Windows CI run 47656161260 failed at compile (`_get_osfhandle` needs `<io.h>`); fixed. MinGW-w64 cross build (Linux host) of all non-media targets now links cleanly.
 - New: `scripts/make_e2e_inputs.py` (FLEURS fa dev utterance 10049006222377318397.wav pinned by SHA-256), `scripts/dll_closure.py`, `scripts/size_inventory.py`, `scripts/director_newer_check.sh`, `tests/bbf_director_check.c`.
 
 

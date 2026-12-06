@@ -62,7 +62,7 @@ endif()
 
 # ---------------------------------------------------------------- core services (static, linked into the shell + CLI)
 add_library(bbf_core STATIC
-  src/core/bbf_util.c src/core/bbf_jobs.c src/core/bbf_l10n.c src/core/bbf_net.c src/core/bbf_archive.c
+  src/core/bbf_util.c src/core/bbf_tz.c src/core/bbf_jobs.c src/core/bbf_l10n.c src/core/bbf_net.c src/core/bbf_archive.c
   src/core/bbf_pkg.c src/core/bbf_registry.c src/core/bbf_project.c src/core/bbf_sync.c src/core/bbf_app.c
   ${PR7}/src/bb_sha256.c                                         # reused unchanged (PR #7 @ 03a0212)
   src/modules/templates/bbf_templates.c ${PR4}/src/subs/bb_subs.c) # built-in template module + PR #4 ASS writer

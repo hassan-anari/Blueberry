@@ -75,6 +75,7 @@ static int lab_init(lab *L, cui_ctx *ui, const char *data) {
     bbf_path_join(fonts, sizeof fonts, bbf_exe_dir(), "fonts");
     if (!bb_design_init(&L->design, ui, fonts)) bbf_log(BBF_LOG_WARN, "lab", "fonts: %s", L->design.error);
     loc = bbf_setting_get(&L->app, "locale", "fa"); L->fa = strcmp(loc, "en") != 0; bbf_free(loc);
+    loc = bbf_setting_get(&L->app, "display_tz", "Asia/Tehran"); lab_set_display_tz(loc); bbf_free(loc);
     apply_lang(L);
     snprintf(L->catalog_url, sizeof L->catalog_url, "http://127.0.0.1:18080/catalog.json");
     bbf_strlcpy(L->rtl_text, "سلام! این یک متن آزمایشی چندخطی است.\nمی‌خواهیم نیم‌فاصله (ZWNJ) و اعداد ۱۲۳ را درست نگه داریم.", sizeof L->rtl_text);

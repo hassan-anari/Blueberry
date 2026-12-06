@@ -5,6 +5,8 @@
 #include "bbf/bbf_caps.h"
 #include <cui/cui.h>
 #include "bb_design.h"
+void lab_set_display_tz(const char *iana);
+const char *lab_display_tz(int *fallback);
 
 enum { SCR_WORKSPACE, SCR_MODULES, SCR_PACKAGES, SCR_MEDIA, SCR_ASR, SCR_DIRECTOR, SCR_TEMPLATES, SCR_PROJECT, SCR_SYNC, SCR_GALLERY, SCR_DIAG, SCR_COUNT };
 enum { GAL_TEXT, GAL_KANBAN, GAL_CALENDAR, GAL_TIMELINE, GAL_SHELL, GAL_DATA, GAL_COUNT };

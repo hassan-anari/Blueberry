@@ -18,11 +18,21 @@ extern "C" {
 #define BBF_OP_CONFLICT       "conflict"        /* remote revision diverged: explicit resolution required */
 #define BBF_OP_BLOCKED        "blocked"         /* approval stale/missing, or offline-only capability */
 
-/* enqueue in the SAME transaction as the local change it describes is the production rule; the prototype enqueues
- * right after the local commit and documents the gap (OFFLINE_SYNC_CONTRACT.md §4). */
+/* Low-level enqueue. Called on its own it is its own (autocommit) statement; when the caller already holds a
+ * transaction (bbf_ws_tx_begin) it joins it. Local mutations that must be synchronised use the atomic helpers below,
+ * which commit the local change and its outbox record in ONE SQLite transaction (all or nothing, crash-safe). */
 int bbf_outbox_enqueue(bbf_ws *ws, const bbf_scope *sc, const char *entity, const char *entity_id, int64_t entity_rev,
                        const char *kind, const char *approval_id, const char *payload_json, char out_op[37], bbf_error *err);
 char *bbf_outbox_list_json(bbf_ws *ws, const bbf_scope *sc);
+
+/* Atomic local change + outbox record (transactional outbox). The content update (optimistic concurrency on
+ * base_rev) and the pending_operation row for the resulting revision are written inside one BEGIN IMMEDIATE ...
+ * COMMIT. Any failure (stale revision, duplicate idempotency key, I/O) rolls back both. A process killed before
+ * COMMIT leaves neither; after COMMIT, both. Crash points: "sync.atomic.after_change", "sync.atomic.after_enqueue". */
+int bbf_content_update_synced(bbf_ws *ws, const bbf_scope *sc, const char *content_id, int64_t base_rev, const char *title,
+                              const char *status, const char *op_kind, const char *payload_json, int64_t *new_rev,
+                              char out_op[37], bbf_error *err);
+int bbf_content_delete_synced(bbf_ws *ws, const bbf_scope *sc, const char *content_id, int64_t base_rev, char out_op[37], bbf_error *err);
 
 /* ---------------------------------------------------------------- fixture server + transport */
 typedef struct bbf_fixture_server bbf_fixture_server;

@@ -1,6 +1,7 @@
 /* Complex CUI component gallery: verifies that the interactions the product needs are technically achievable with
  * the pinned CUI (+ BB-CUI-001/002). Kanban and calendar operate on the canonical content items (no copies). */
 #include "lab.h"
+#include "bbf/bbf_tz.h"
 #include "cJSON.h"
 #include "sqlite3.h"
 #include <stdio.h>
@@ -24,13 +25,19 @@ void lab_jalali(int gy, int gm, int gd, int *jy, int *jm, int *jd) {
     if (days < 186) { *jm = 1 + (int)(days / 31); *jd = 1 + (int)(days % 31); }
     else { *jm = 7 + (int)((days - 186) / 30); *jd = 1 + (int)((days - 186) % 30); }
 }
-static void utc_to_tehran_date(int64_t ms, int *y, int *m, int *d, int *hh, int *mi) {
-    /* Asia/Tehran is UTC+03:30 with no DST since 2022 (IANA tzdata 2022b) - the prototype hard-codes it for display; the
-     * production design keeps the IANA zone per entry and uses the OS zone database (see PROJECT_DATA_MODEL.md). */
-    int64_t s = ms / 1000 + 3 * 3600 + 1800; int64_t days = s / 86400, secs = s % 86400; int64_t z = days + 719468, era = z / 146097, doe, yoe, doy, mp;
-    doe = z - era * 146097; yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365; doy = doe - (365 * yoe + yoe / 4 - yoe / 100); mp = (5 * doy + 2) / 153;
-    *d = (int)(doy - (153 * mp + 2) / 5 + 1); *m = (int)(mp < 10 ? mp + 3 : mp - 9); *y = (int)(yoe + era * 400 + (*m <= 2));
-    *hh = (int)(secs / 3600); *mi = (int)(secs % 3600 / 60);
+/* Calendar presentation boundary: stored times are UTC ms; display uses the zone from settings ("display_tz",
+ * default Asia/Tehran) through bbf_tz (OS zone rules). An unknown zone falls back to UTC and the calendar says so. */
+static char g_disp_tz[64] = "Asia/Tehran";
+static int g_disp_fallback;
+void lab_set_display_tz(const char *iana) {
+    int off; g_disp_fallback = bbf_tz_utc_offset_min(iana && *iana ? iana : "Asia/Tehran", 0, &off) != 0;
+    bbf_strlcpy(g_disp_tz, g_disp_fallback ? "UTC" : (iana && *iana ? iana : "Asia/Tehran"), sizeof g_disp_tz);
+}
+const char *lab_display_tz(int *fallback) { if (fallback) *fallback = g_disp_fallback; return g_disp_tz; }
+static void utc_to_tehran_date(int64_t ms, int *y, int *m, int *d, int *hh, int *mi) {   /* name kept: now "display zone" */
+    bbf_local_time lt;
+    if (bbf_tz_to_local(g_disp_tz, ms, &lt)) bbf_tz_to_local("UTC", ms, &lt);
+    *y = lt.year; *m = lt.month; *d = lt.day; *hh = lt.hour; *mi = lt.minute;
 }
 
 /* ---------------------------------------------------------------- text editing */
@@ -129,7 +136,16 @@ void lab_calendar_load(lab *L) {
     sqlite3_finalize(st);
 }
 int lab_calendar_reschedule(lab *L, int i, int day_delta) {
-    bbf_error e; int64_t s = L->jcal[i].start_ms + (int64_t)day_delta * 86400000LL;
+    /* move by calendar days in the DISPLAY zone keeping the wall-clock time (correct across DST changes), store UTC */
+    bbf_error e; int64_t s = L->jcal[i].start_ms + (int64_t)day_delta * 86400000LL; bbf_local_time lt;
+    if (!bbf_tz_to_local(g_disp_tz, L->jcal[i].start_ms, &lt)) {
+        int y, m, d;
+        {   /* civil day arithmetic via a UTC noon anchor */
+            int64_t anchor; bbf_local_time a;
+            bbf_tz_from_local("UTC", lt.year, lt.month, lt.day, 12, 0, &anchor); anchor += (int64_t)day_delta * 86400000LL;
+            bbf_tz_to_local("UTC", anchor, &a); y = a.year; m = a.month; d = a.day; }
+        bbf_tz_from_local(g_disp_tz, y, m, d, lt.hour, lt.minute, &s);
+    }
     if (bbf_calendar_move(L->app.ws, &L->app.scope, L->jcal[i].entry_id, L->jcal[i].rev, s, s + 3600000LL, &e)) { lab_set_status(L, "%s", e.message); lab_calendar_load(L); return -1; }
     L->jcal[i].start_ms = s; L->jcal[i].rev++;
     return 0;
@@ -174,7 +190,9 @@ static void jgrid_setup(lab *L, jgrid *g, int64_t *now_out, int *jd_out) {
     utc_to_tehran_date(now, &y, &m, &d, &hh, &mi); lab_jalali(y, m, d, &jy, &jm, &jd);
     g->L = L; g->jy = jy; g->jm = jm; g->days = jm <= 6 ? 31 : jm <= 11 ? 30 : 29;
     {   /* weekday of Jalali day 1 (Saturday = 0): step back jd-1 days in Tehran local time */
-        int64_t ms1 = now - (int64_t)(jd - 1) * 86400000LL; int64_t days = (ms1 / 1000 + 12600) / 86400; int wd = (int)((days + 4) % 7); /* 0 = Sunday */
+        int64_t ms1 = now - (int64_t)(jd - 1) * 86400000LL; bbf_local_time lt; int wd;
+        if (bbf_tz_to_local(g_disp_tz, ms1, &lt)) bbf_tz_to_local("UTC", ms1, &lt);
+        wd = lt.weekday;   /* 0 = Sunday */
         g->first_wd = (wd + 1) % 7; g->month0_ms = ms1; }
     if (now_out) *now_out = now;
     if (jd_out) *jd_out = jd;

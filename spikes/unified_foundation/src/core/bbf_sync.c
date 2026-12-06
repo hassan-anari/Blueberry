@@ -29,6 +29,28 @@ int bbf_outbox_enqueue(bbf_ws *ws, const bbf_scope *sc, const char *entity, cons
     if (rc != SQLITE_DONE) return bbf_err(err, BBF_E_DB, "sync", "%s", sqlite3_errmsg(db));
     return BBF_OK;
 }
+/* ---------------------------------------------------------------- transactional outbox (local change + op, one tx) */
+int bbf_content_update_synced(bbf_ws *ws, const bbf_scope *sc, const char *cid, int64_t base_rev, const char *title, const char *status,
+                              const char *kind, const char *payload, int64_t *new_rev, char out_op[37], bbf_error *err) {
+    sqlite3 *db = (sqlite3 *)bbf_ws_sqlite(ws); int64_t r = base_rev; int rc;
+    if (sqlite3_exec(db, "BEGIN IMMEDIATE", NULL, NULL, NULL) != SQLITE_OK) return bbf_err(err, BBF_E_DB, "sync", "begin: %s", sqlite3_errmsg(db));
+    rc = bbf_content_update(ws, sc, cid, base_rev, title, status, &r, err);
+    if (!rc) bbf_crash_point("sync.atomic.after_change");
+    if (!rc) rc = bbf_outbox_enqueue(ws, sc, "content_item", cid, r, kind ? kind : "metadata.update", NULL, payload, out_op, err);
+    if (!rc) bbf_crash_point("sync.atomic.after_enqueue");
+    if (!rc && sqlite3_exec(db, "COMMIT", NULL, NULL, NULL) != SQLITE_OK) rc = bbf_err(err, BBF_E_DB, "sync", "commit: %s", sqlite3_errmsg(db));
+    if (rc) { sqlite3_exec(db, "ROLLBACK", NULL, NULL, NULL); return rc; }
+    if (new_rev) *new_rev = r;
+    return BBF_OK;
+}
+int bbf_content_delete_synced(bbf_ws *ws, const bbf_scope *sc, const char *cid, int64_t base_rev, char out_op[37], bbf_error *err) {
+    sqlite3 *db = (sqlite3 *)bbf_ws_sqlite(ws); int rc;
+    if (sqlite3_exec(db, "SAVEPOINT cds", NULL, NULL, NULL) != SQLITE_OK) return bbf_err(err, BBF_E_DB, "sync", "savepoint");
+    rc = bbf_content_delete_in_tx(ws, sc, cid, base_rev, err);
+    if (!rc) rc = bbf_outbox_enqueue(ws, sc, "content_item", cid, base_rev + 1, "content.delete", NULL, "{}", out_op, err);
+    sqlite3_exec(db, rc ? "ROLLBACK TO cds; RELEASE cds" : "RELEASE cds", NULL, NULL, NULL);
+    return rc;
+}
 char *bbf_outbox_list_json(bbf_ws *ws, const bbf_scope *sc) {
     sqlite3 *db = (sqlite3 *)bbf_ws_sqlite(ws); sqlite3_stmt *st; cJSON *a = cJSON_CreateArray(); char *s;
     sqlite3_prepare_v2(db, "SELECT op_id, kind, entity_id, entity_rev, state, attempts, COALESCE(last_error,''), idempotency_key FROM pending_operation WHERE brand_id=? ORDER BY created_ms", -1, &st, NULL);

@@ -110,11 +110,11 @@ jobs:
           $f = (Select-String -Path evidence\ui\ui_results.jsonl -Pattern '"result":"FAIL"').Count
           $ok = (Select-String -Path evidence\ui\ui_results.jsonl -Pattern '"result":"PASS"').Count
           "ui PASS rows: $ok FAIL rows: $f" | Tee-Object -Append evidence\ui_exit.txt
-          if ($p.ExitCode -ne 0 -or $f -ne 0 -or $ok -lt 28) { exit 1 }
+          if ($p.ExitCode -ne 0 -or $f -ne 0 -or $ok -lt 29) { exit 1 }
       - name: Core-only package (no media / ASR / Director / models)
         run: |
           rm -rf core && mkdir -p core && cp -r build/stage/BlueberryFoundation core/
-          (cd core/BlueberryFoundation && find . -type f | sort | xargs sha256sum > SHA256SUMS.txt)
+          (cd core/BlueberryFoundation && find . -type f ! -name SHA256SUMS.txt -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS.txt)
           (cd core && "/c/Program Files/7-Zip/7z.exe" a -tzip ../BlueberryFoundation-core-win64.zip BlueberryFoundation > /dev/null)
           sha256sum BlueberryFoundation-core-win64.zip | tee BlueberryFoundation-core-win64.zip.sha256
           du -sb core/BlueberryFoundation | tee evidence/core_installed_bytes.txt
@@ -141,7 +141,32 @@ jobs:
           $f = (Select-String -Path evidence\ui_clean\ui_results.jsonl -Pattern '"result":"FAIL"').Count
           $ok = (Select-String -Path evidence\ui_clean\ui_results.jsonl -Pattern '"result":"PASS"').Count
           "clean ui PASS rows: $ok FAIL rows: $f" | Tee-Object -Append evidence\core_clean_ui_exit.txt
-          if ($p.ExitCode -ne 0 -or $f -ne 0 -or $ok -lt 28) { throw "clean-environment UI suite failed" }
+          if ($p.ExitCode -ne 0 -or $f -ne 0 -or $ok -lt 29) { throw "clean-environment UI suite failed" }
+      - name: Investigation (non-gating) - real Win32 window, UI Automation tree, close (bounded; NOT a physical keyboard/IME/screen-reader test)
+        id: t_native
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+          $env:LOCALAPPDATA = "$env:RUNNER_TEMP\lab-native"
+          $p = Start-Process -FilePath build\stage\BlueberryFoundation\BlueberryLab.exe -PassThru
+          $deadline = (Get-Date).AddSeconds(20); $h = 0
+          while ((Get-Date) -lt $deadline -and $h -eq 0 -and -not $p.HasExited) { Start-Sleep -Milliseconds 250; $p.Refresh(); $h = $p.MainWindowHandle }
+          $r = [ordered]@{ started = -not $p.HasExited; hwnd = [int64]$h; title = $p.MainWindowTitle }
+          if ($h -ne 0) {
+            Start-Sleep 2
+            $el = [System.Windows.Automation.AutomationElement]::FromHandle($h)
+            $all = $el.FindAll([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.Condition]::TrueCondition)
+            $r.uia_window_name = $el.Current.Name; $r.uia_control_type = $el.Current.ControlType.ProgrammaticName
+            $r.uia_descendants = $all.Count
+            $r.uia_descendant_names = @($all | Select-Object -First 15 | ForEach-Object { "$($_.Current.ControlType.ProgrammaticName):$($_.Current.Name)" })
+            $r.ws_mb = [math]::Round($p.WorkingSet64 / 1MB, 1); $r.threads = $p.Threads.Count; $r.handles = $p.HandleCount
+            $null = $p.CloseMainWindow()
+            $r.closed_by_wm_close = $p.WaitForExit(15000)
+            if ($r.closed_by_wm_close) { $r.exit_code = $p.ExitCode }
+          }
+          if (-not $p.HasExited) { $p.Kill(); $r.killed = $true }
+          $r | ConvertTo-Json -Depth 4 | Tee-Object evidence\native_window_investigation.json
       - name: Gate summary
         if: always()
         run: |
@@ -358,7 +383,7 @@ jobs:
           # model blobs are not redistributed in the ZIP: the catalogue keeps the model package, and
           # fetch_models.ps1 downloads + SHA-256-verifies them into packages/repo/pkgs (see MODELS.txt)
           ls fx/repo/pkgs/ | grep -E '^blob-' | tee evidence/lab_model_blobs_removed.txt
-          (cd $L && find . -type f | sort | xargs sha256sum > SHA256SUMS.txt)
+          (cd $L && find . -type f ! -name SHA256SUMS.txt -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS.txt)
           (cd lab && "/c/Program Files/7-Zip/7z.exe" a -tzip ../BlueberryFoundation-integration-lab-win64.zip BlueberryFoundationLab > /dev/null)
           sha256sum BlueberryFoundation-integration-lab-win64.zip | tee BlueberryFoundation-integration-lab-win64.zip.sha256
           du -sb $L | tee evidence/integration_lab_bytes.txt
@@ -366,7 +391,7 @@ jobs:
           mkdir -p qa && cp -r evidence qa/ && cp -r fx/evil qa/hostile-fixtures 2>/dev/null || true
           cp e2ein/inputs_info.json qa/ 2>/dev/null || true
           echo "${GITHUB_SHA}" > qa/tested_source_sha.txt
-          (cd qa && find . -type f | sort | xargs sha256sum > SHA256SUMS.txt)
+          (cd qa && find . -type f ! -name SHA256SUMS.txt -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS.txt)
           "/c/Program Files/7-Zip/7z.exe" a -tzip BlueberryFoundation-qa-evidence.zip qa > /dev/null
           sha256sum BlueberryFoundation-qa-evidence.zip | tee BlueberryFoundation-qa-evidence.zip.sha256
       - name: Test - extracted Integration Lab ZIP (clean PATH, own catalogue, missing model, model import, real use)
@@ -383,10 +408,18 @@ jobs:
           foreach ($f in "OWNER_TESTING.txt","MODELS.txt","fetch_models.ps1","trust\dev-trust.json","packages\repo\catalog.json","SHA256SUMS.txt") { if (-not (Test-Path "$L\$f")) { throw "lab is missing $f" } }
           # SHA256SUMS.txt must match the extracted files
           Push-Location $L; $bad = 0
-          foreach ($line in Get-Content SHA256SUMS.txt) { $h, $p = $line -split '  ', 2; $p = $p.TrimStart('*').Replace('./','')
-            if ($p -eq 'SHA256SUMS.txt') { continue }
-            if ((Get-FileHash $p -Algorithm SHA256).Hash.ToLower() -ne $h) { "checksum mismatch: $p"; $bad++ } }
-          Pop-Location; if ($bad) { throw "$bad checksum mismatches" }
+          $n = 0
+          foreach ($line in Get-Content -Encoding utf8 SHA256SUMS.txt) {
+            if ($line -notmatch '^([0-9a-f]{64}) [ *](.+)$') { "unparsable line: $line"; $bad++; continue }
+            $h = $Matches[1]; $p = $Matches[2]; if ($p.StartsWith('./')) { $p = $p.Substring(2) }
+            if ($p -eq 'SHA256SUMS.txt') { "SHA256SUMS.txt lists itself"; $bad++; continue }
+            if (-not (Test-Path -LiteralPath $p)) { "listed file missing: $p"; $bad++; continue }
+            if ((Get-FileHash -LiteralPath $p -Algorithm SHA256).Hash.ToLower() -ne $h) { "checksum mismatch: $p"; $bad++ }
+            $n++ }
+          $files = (Get-ChildItem -Recurse -File | Where-Object { $_.Name -ne 'SHA256SUMS.txt' }).Count
+          Pop-Location
+          "SHA256SUMS: $n verified, $files files on disk, $bad problems" | Tee-Object evidence\lab_sha256_check.txt
+          if ($bad -or $n -ne $files -or $n -eq 0) { throw "SHA256SUMS.txt does not match the extracted Lab" }
           $srv = Start-Process -FilePath "$L\bbf.exe" -ArgumentList "serve","$L\packages\repo","18766" -PassThru -NoNewWindow
           Start-Sleep 2
           & "$L\bbf.exe" diag C:\labx-data | Out-File -Encoding utf8 evidence\lab_diag.json; if ($LASTEXITCODE) { throw "lab diag failed" }

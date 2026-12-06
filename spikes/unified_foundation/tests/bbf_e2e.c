@@ -15,9 +15,15 @@ extern int setenv(const char *, const char *, int);   /* POSIX; the build is str
 typedef struct snap { double ws, pv; int handles, threads, dlls; } snap;
 static snap take(void) { bbf_proc_stats s; snap r; bbf_proc_stats_get(&s); r.ws = s.working_set / 1048576.0; r.pv = s.private_bytes / 1048576.0; r.handles = s.handles; r.threads = s.threads; r.dlls = s.loaded_modules; return r; }
 static void metric(bbf_tctx *t, const char *name, const char *fmt, ...) {
-    char b[1600]; va_list ap; va_start(ap, fmt); vsnprintf(b, sizeof b, fmt, ap); va_end(ap);
+    /* sized to the value: the diagnostics JSON exceeded the old fixed 1600-byte buffer and was truncated into invalid JSONL */
+    va_list ap; int n; char *b;
+    va_start(ap, fmt); n = vsnprintf(NULL, 0, fmt, ap); va_end(ap);
+    if (n < 0) return;
+    b = (char *)malloc((size_t)n + 1); if (!b) return;
+    va_start(ap, fmt); vsnprintf(b, (size_t)n + 1, fmt, ap); va_end(ap);
     printf("METRIC %s %s\n", name, b);
     if (t->json) fprintf(t->json, "{\"metric\":\"%s\",\"value\":%s}\n", name, b);
+    free(b);
 }
 static const char *snapj(const snap *s, char *b, size_t cap) {
     snprintf(b, cap, "{\"ws_mb\":%.1f,\"private_mb\":%.1f,\"handles\":%d,\"threads\":%d,\"dlls\":%d}", s->ws, s->pv, s->handles, s->threads, s->dlls); return b;

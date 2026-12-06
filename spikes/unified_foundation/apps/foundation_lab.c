@@ -196,6 +196,11 @@ static int ui_test(const char *data, const char *out) {
             key(&h, CUI_KEY_HOME, CUI_MOD_CTRL); key(&h, CUI_KEY_LEFT, CUI_MOD_CTRL | CUI_MOD_SHIFT); cui_input_text(ui, "X"); run(&h, 2);
             check(&h, "text.word_selection", starts && !strcmp(L->rtl_text, want),
                   "Ctrl+Shift+Left (RTL forward) selected exactly the first word and typing replaced it: \"%.40s\" (expected \"%.40s\")", L->rtl_text, want); }
+        /* multiline: Enter in the RTL text area starts a new line; the second Persian line is stored after a '\n' and the
+         * first line is unchanged */
+        {   char pre[4096], want[4096]; bbf_strlcpy(pre, L->rtl_text, sizeof pre); snprintf(want, sizeof want, "%s\nخط دوم", pre);
+            key(&h, CUI_KEY_END, CUI_MOD_CTRL); key(&h, CUI_KEY_ENTER, 0); cui_input_text(ui, "خط دوم"); run(&h, 2);
+            check(&h, "text.multiline_persian", !strcmp(L->rtl_text, want), "Enter + typing created a second Persian line (%zu -> %zu bytes, %s)", strlen(pre), strlen(L->rtl_text), strchr(L->rtl_text, '\n') ? "newline stored" : "no newline"); }
         shot(&h, "ui_text_after_edit_fa");
     }
     /* --- T-UI-2 Kanban drag between columns, persisted on the canonical content item, undo */

@@ -693,6 +693,13 @@ static int wall_hidden_object(const bb3d_scene *s, const bb3d_render_opts *o, co
     return 0;
 }
 
+/* public form of the cut-away rule, so every renderer backend hides the same wall-mounted objects (GPU backends) */
+int bb3d_entity_wall_hidden(const bb3d_scene *s, const bb3d_view *v, uint32_t entity) {
+    bb3d_render_opts o; instance in; memset(&o, 0, sizeof o); memset(&in, 0, sizeof in);
+    o.view = *v; in.entity = entity;
+    return wall_hidden_object(s, &o, &in);
+}
+
 static int ensure_vbuf(bb3d_world *w, int nv) {
     if (w->vcap >= nv) return 0;
     free(w->vclip); free(w->virr); free(w->vlc); free(w->vwp);

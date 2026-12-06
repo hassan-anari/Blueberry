@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#define STB_IMAGE_WRITE_STATIC   /* private copy: an optional GPU backend (raylib) links its own stb_image_write */
 #define STB_IMAGE_WRITE_IMPLEMENTATION
 #define STBIW_ASSERT(x) ((void)0)
 #ifdef _MSC_VER

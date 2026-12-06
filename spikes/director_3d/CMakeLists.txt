@@ -4,6 +4,8 @@ cmake_minimum_required(VERSION 3.24)
 project(blueberry_director3d C)
 
 option(D3_BUILD_LAB "Build the interactive CUI Director Lab" ON)
+option(D3_BUILD_R3D "Build the optional R3D (raylib) GPU renderer evaluation; needs D3_R3D_DIR = R3D v0.11.0 checkout" OFF)
+set(D3_R3D_DIR "" CACHE PATH "R3D source checkout (with external/raylib submodule)")
 set(D3_BUILD_INFO "local" CACHE STRING "build identifier embedded in the module")
 
 include(FetchContent)
@@ -64,6 +66,11 @@ if(D3_BUILD_LAB)
     target_link_libraries(director_lab PRIVATE psapi)
   endif()
   cui_app_target(director_lab)
+endif()
+
+# ---------------------------------------------------------------- optional GPU backend evaluation (never linked into Core / director_3d.dll)
+if(D3_BUILD_R3D)
+  add_subdirectory(gpu/r3d)
 endif()
 
 # ---------------------------------------------------------------- portable staging folder

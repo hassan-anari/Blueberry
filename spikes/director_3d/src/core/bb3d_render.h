@@ -65,6 +65,8 @@ int bb3d_world_entity_bounds(const bb3d_world *w, uint32_t entity, v3 *lo, v3 *h
 /* read-only iteration over built instances (GLB export, engine adapters) */
 int bb3d_world_instance_count(const bb3d_world *w);
 int bb3d_world_instance(const bb3d_world *w, int i, const bb3d_mesh **mesh, int *mesh_id, m4 *xf, uint32_t *entity);
+/* cut-away visibility shared by all renderer backends: 1 when a wall-mounted object sits on a wall the view is outside of */
+int bb3d_entity_wall_hidden(const bb3d_scene *s, const bb3d_view *v, uint32_t entity);
 /* projection helpers */
 int bb3d_project(const bb3d_view *v, int w, int h, v3 p, float *sx, float *sy);
 void bb3d_unproject_ray(const bb3d_view *v, int w, int h, float sx, float sy, v3 *origin, v3 *dir);

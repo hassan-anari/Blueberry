@@ -1,0 +1,42 @@
+CHECK F-02-EXE-HASH-RECORDED                       PASS {"bb_subtitle_lab.exe": "393cfeef67c37d9f8f8a3318b9a1080c50a97c9824307cfdcda469ee0c6c36a9", "bbsi.exe": "a0f85fe25c82b54d9bc5ec265fd7db4acfb602df28a6fd42327167bb4c17051a"}
+CHECK F-04-VALIDATE typewriter-lower-third         PASS VALID work/factory/factory_ws/typewriter-lower-third/template.json community.typewriter-lower-third@1.0.0 sha256=9654cc79f514584676f10055449774124e881fdc9cc1098
+CHECK F-05-PREVIEW typewriter-lower-third          PASS 3 frames, words=[6, 6, 3]
+CHECK F-06-PUBLISH typewriter-lower-third          PASS catalog: 20 entries -> work/factory_lab/catalog\catalog.json
+CHECK F-07-REFRESH typewriter-lower-third          PASS 20 entries after refresh
+CHECK F-08-INSTALL typewriter-lower-third          PASS template community.typewriter-lower-third@1.0.0 
+CHECK F-09-CUSTOMISE typewriter-lower-third        PASS band=#FF9F0A 
+CHECK F-10-APPLY+PIN typewriter-lower-third        PASS community.typewriter-lower-third@1.0.0
+CHECK F-11-EXPORT-MP4 typewriter-lower-third       PASS mp4 work/factory/lab_typewriter-lower-third/lab_export.mp4: OK  audio=copy:aac
+CHECK F-10b-PROJECT-PINS-VERSION typewriter-lower-third PASS community.typewriter-lower-third@1.0.0 recorded in project
+CHECK F-04-VALIDATE sticker-tilt                   PASS VALID work/factory/factory_ws/sticker-tilt/template.json community.sticker-tilt@1.0.1 sha256=4ba95e4e6e73b3fa95cb9a3c9acb982178327599ffe254c50cbaa0d406690991 pa
+CHECK F-05-PREVIEW sticker-tilt                    PASS 3 frames, words=[4, 2, 3]
+CHECK F-06-PUBLISH sticker-tilt                    PASS catalog: 21 entries -> work/factory_lab/catalog\catalog.json
+CHECK F-07-REFRESH sticker-tilt                    PASS 21 entries after refresh
+CHECK F-08-INSTALL sticker-tilt                    PASS template community.sticker-tilt@1.0.1 
+CHECK F-09-CUSTOMISE sticker-tilt                  PASS sticker=#FF9F0A 
+CHECK F-10-APPLY+PIN sticker-tilt                  PASS community.sticker-tilt@1.0.1
+CHECK F-11-EXPORT-MP4 sticker-tilt                 PASS mp4 work/factory/lab_sticker-tilt/lab_export.mp4: OK  audio=copy:aac
+CHECK F-10b-PROJECT-PINS-VERSION sticker-tilt      PASS community.sticker-tilt@1.0.1 recorded in project
+CHECK F-04-VALIDATE gradient-rise                  PASS VALID work/factory/factory_ws/gradient-rise/template.json community.gradient-rise@1.0.0 sha256=eb0e8c681e109ac8a08e3f3375a1438fad9076fe13a5bb39cf3785db18022795 
+CHECK F-05-PREVIEW gradient-rise                   PASS 3 frames, words=[5, 5, 3]
+CHECK F-06-PUBLISH gradient-rise                   PASS catalog: 22 entries -> work/factory_lab/catalog\catalog.json
+CHECK F-07-REFRESH gradient-rise                   PASS 22 entries after refresh
+CHECK F-08-INSTALL gradient-rise                   PASS template community.gradient-rise@1.0.0 
+CHECK F-09-CUSTOMISE gradient-rise                 PASS grad=#FF9F0A 
+CHECK F-10-APPLY+PIN gradient-rise                 PASS community.gradient-rise@1.0.0
+CHECK F-11-EXPORT-MP4 gradient-rise                PASS mp4 work/factory/lab_gradient-rise/lab_export.mp4: OK  audio=copy:aac
+CHECK F-10b-PROJECT-PINS-VERSION gradient-rise     PASS community.gradient-rise@1.0.0 recorded in project
+CHECK F-12-EXE-HASH-UNCHANGED                      PASS {"bb_subtitle_lab.exe": "393cfeef67c37d9f8f8a3318b9a1080c50a97c9824307cfdcda469ee0c6c36a9", "bbsi.exe": "a0f85fe25c82b54d9bc5ec265fd7db4acfb602df28a6fd42327167bb4c17051a"}
+CHECK V-01-PUBLISH-NEW-VERSION                     PASS catalog versions ['1.0.0', '1.1.0']
+CHECK V-02-UPDATE-ACTIVATES-1.1.0                  PASS work/factory_lab/templates\community.gradient-rise\1.1.0\template.json
+CHECK V-03-PINNED-PROJECT-UNCHANGED                PASS project pinned to 1.0.0 renders byte-identical frame after 1.1.0 install+activation
+CHECK V-04-ROLLBACK                                PASS work/factory_lab/templates\community.gradient-rise\1.0.0\template.json
+CHECK V-05-IMMUTABLE-REPUBLISH-REFUSED             PASS catalog: 23 entries -> work/factory_lab/catalog\catalog.json
+REFUSED: community.gradient-rise@1.0.0 already published with different content (immutable)
+CHECK V-06-MISSING-VERSION                         PASS catalog path: not installed
+CHECK V-07-OFFLINE-INSTALLED-USABLE                PASS 7 installed templates usable without the catalog source
+CHECK C-01-SEARCH                                  PASS 'sticker' -> ['community.sticker-tilt']
+CHECK C-02-CATEGORY                                PASS community -> 4 entries
+CHECK C-03-PREVIEW-COMPAT-METADATA                 PASS 23 compatible entries with preview + renderer_min
+CHECK C-04-INSTALLED-FAVOURITE-STATUS              PASS [{"id": "community.gradient-rise", "version": "1.0.0", "category": "community", "name_en": "Gradient Rise", "name_fa": "\u0628\u0631\u062e\u0627\u0633\u062a\u0646 \u06af\u0631\u0627\u062f\u06cc\u0627\u0646\u06cc", "bytes
+SUMMARY 40 passed, 0 failed

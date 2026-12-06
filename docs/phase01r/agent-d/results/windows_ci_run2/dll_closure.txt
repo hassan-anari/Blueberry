@@ -1,0 +1,13 @@
+== stage/SubtitleLab
+  avcodec-62.dll: package=['avutil-60.dll', 'swresample-6.dll'] system=['ADVAPI32.dll', 'KERNEL32.dll', 'ole32.dll'] ucrt_apisets=12
+  avformat-62.dll: package=['avcodec-62.dll', 'avutil-60.dll'] system=['KERNEL32.dll'] ucrt_apisets=11
+  avutil-60.dll: package=[] system=['ADVAPI32.dll', 'KERNEL32.dll', 'USER32.dll', 'bcrypt.dll', 'ole32.dll'] ucrt_apisets=12
+  bb_subtitle_lab.exe: package=['avcodec-62.dll', 'avformat-62.dll', 'avutil-60.dll', 'swresample-6.dll', 'swscale-9.dll'] system=['ADVAPI32.dll', 'GDI32.dll', 'IMM32.dll', 'KERNEL32.dll', 'OPENGL32.dll', 'SHELL32.dll', 'USER32.dll', 'comdlg32.dll', 'dwmapi.dll', 'ole32.dll'] ucrt_apisets=12
+  bbsi.exe: package=['avcodec-62.dll', 'avformat-62.dll', 'avutil-60.dll', 'swresample-6.dll', 'swscale-9.dll'] system=['KERNEL32.dll'] ucrt_apisets=12
+  swresample-6.dll: package=['avutil-60.dll'] system=['KERNEL32.dll'] ucrt_apisets=5
+  swscale-9.dll: package=['avutil-60.dll'] system=['KERNEL32.dll'] ucrt_apisets=9
+  start-up package DLLs of bb_subtitle_lab.exe: ['avcodec-62.dll', 'avformat-62.dll', 'avutil-60.dll', 'swresample-6.dll', 'swscale-9.dll'] (16,106,496 bytes)
+  start-up package DLLs of bbsi.exe: ['avcodec-62.dll', 'avformat-62.dll', 'avutil-60.dll', 'swresample-6.dll', 'swscale-9.dll'] (16,106,496 bytes)
+== work/dll
+  bb_sem_shenavasanj.dll: package=[] system=['KERNEL32.dll', 'bcryptprimitives.dll', 'kernel32.dll', 'ntdll.dll'] ucrt_apisets=1
+RESULT PASS

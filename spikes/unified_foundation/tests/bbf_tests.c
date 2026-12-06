@@ -141,7 +141,7 @@ static void t_crypto(bbf_tctx *t) {
 static void t_paths(bbf_tctx *t) {
     static const struct { const char *p; int ok; } P[] = { { "a/b.txt", 1 }, { "fonts/Vazirmatn-Bold.ttf", 1 }, { "../x", 0 }, { "a/../../x", 0 }, { "/abs", 0 }, { "\\abs", 0 },
         { "C:/x", 0 }, { "c:x", 0 }, { "a//b", 0 }, { "con.txt", 0 }, { "LPT1", 0 }, { "a/aux.dat", 0 }, { "x.", 0 }, { "x ", 0 }, { "a:b", 0 }, { "a*b", 0 },
-        { "", 0 }, { "./a", 0 }, { "قالب/پیش‌نمایش.png", 1 } };
+        { "", 0 }, { "./a", 0 }, { "\\\\srv\\share\\x", 0 }, { "//srv/share/x", 0 }, { "a\\..\\..\\x", 0 }, { "\\\\?\\C:\\x", 0 }, { "قالب/پیش‌نمایش.png", 1 } };
     unsigned i;
     t_begin(t, "T03 path policy for manifests and archives");
     for (i = 0; i < sizeof P / sizeof P[0]; i++) t_check(t, bbf_path_component_safe(P[i].p) == P[i].ok, "\"%s\" -> %d", P[i].p, P[i].ok);

@@ -1,13 +1,15 @@
-# Phase 01R-E — Handoff (checkpoint, work incomplete)
+# Phase 01R-E — Handoff (remediation + final acceptance pass in progress)
 
-## CURRENT STATUS (update with every checkpoint)
-- Latest pushed checkpoint: see branch head (this commit). Previous: 550dda8 (CI run 47657??? in progress at push time), b6409a9 (CI run 47657127549), 517940a (CI run 47656161260, compile failure, fixed).
-- Windows CI run 47657127549 (b6409a9): **build job PASS on windows-2025** — synthetic 23/23, headless UI 28/28, clean-environment core-only start (diag, 10 s idle: 0.031 s CPU, 6.7 MB WS, 6 threads, 90 handles), DLL closure OK, core-only ZIP artifact produced (installed 14,366,294 bytes). Integration job: full build incl. media module against minimal FFmpeg n8.1.4 **compiled and linked**; tinyasr plugin built; Director newer-revision check **PASS (A/B/C)** on Windows; e2e FAILED because the e2e run had no development trust store (catalogue signer untrusted) -> nothing installed; synthetic T06 failed because the catalogue (now 21 KB with real modules) crossed the fixture server's 20 KB cut point.
-- Fixes pushed in 550dda8: CI copies fx/dev-trust.json to <exe>/trust/ before e2e; fixture server interrupts payloads only.
-- Local (Linux arm64 GCC 14): synthetic 24/24 (T22 atomic outbox, T23 timezone, T24 network boundary), UI 28/28.
-- Known failures: real-engine e2e not yet passing on Windows (re-run pending on 550dda8+).
-- Pending: e2e pass on Windows; post-unload memory classification from e2e metrics; CUI accessibility/IME Windows evaluation; 19 reports; final PR body.
-- Exact next action: read CI result of the newest run; fix e2e failures; then write reports with the measured evidence.
+## CURRENT STATUS (authoritative; replaces every older status line in this file)
+- Remediation agent (pass 3) started 2026-12-06 from verified remote HEAD `83b58942cc70c2c41431340bd610e89a83632303`.
+- Last Windows CI-tested revision: `bd584533b2129c4db4fd9b82b63523543a024ee0`, run https://github.com/hassan-anari/Blueberry/actions/runs/47659556266
+  - build job: compile PASS, synthetic 24/24, UI 28/28, clean core-only start PASS, DLL closure PASS.
+  - integration job: media + tinyasr + model load PASS; **E2E phase 1 FAIL (exit 139 in E04)**, **E2E phase 2 FAIL** (consequence: phase 1 never persisted its project); newer-Director ABI check PASS; synthetic with real modules 24/24.
+- Commits after bd58453 (be63e12, c1c972e, e5e344f, 83b5894: Ed25519/OpenSSL interop, SetDefaultDllDirectories, UNC/device-path cases, strict Persian word-selection UI check, reports) are **not yet Windows-tested**.
+- Primary blocker under work: E04 calls the destructive `bbf_registry_unload` as if it were a busy probe (see "E04 root cause" once recorded).
+- Exact next action: reproduce E04 failure path, separate busy-check / cancel / cancel-and-unload in the registry contract, fix E04, add deterministic lifecycle test, push, run Windows CI.
+
+## SUPERSEDED HISTORY (kept for traceability; statements below describe earlier checkpoints and are no longer current)
 
 ## Continuation log (replacement agent, Path A — source recovered from 841f03f)
 - 2026-12-06: recovered branch/PR #9 verified (841f03f, 42 files). Rebuilt in a Linux arm64 sandbox with **GCC 14.2 (Debian 13)** instead of zig cc: synthetic suite **21 PASS / 0 FAIL** (T11 re-run after the previous fix: PASS). Evidence: `evidence/selftest_linux_arm64_gcc14_rerun.jsonl`. Linux only — not a Windows result.
@@ -24,7 +26,7 @@ Branch `feasibility/phase01r-e-unified-foundation`, base `main` @ `04964720fe522
 Frozen inputs (not merged; extracted by revision via `spikes/unified_foundation/scripts/fetch_inputs.sh`, pinned in `inputs.lock`):
 PR #4 `0aa0039`, PR #6 `1bb1044`, PR #7 `03a0212` (sources); PR #2 `b35a95e`, #3 `520adf1`, #5 `f8d144a` (documents only).
 
-This is a preservation checkpoint. **No Windows build or CI has run. No feasibility claim is made yet.**
+*(Superseded, initial checkpoint 841f03f: "No Windows build or CI has run" — Windows CI has since run, see CURRENT STATUS.)*
 
 ## Implemented (source in `spikes/unified_foundation/`)
 - `include/bbf/` — versioned C99 contracts: core services (`bbf_core.h`), module ABI v1 (`bbf_module.h`), capability tables media@1 / asr@1 / director.scene@1 / subtitle.template@1 (`bbf_caps.h`), package manager (`bbf_pkg.h`), registry (`bbf_registry.h`), workspace store (`bbf_project.h`), sync/outbox (`bbf_sync.h`), app context (`bbf_app.h`).

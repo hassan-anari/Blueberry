@@ -19,3 +19,8 @@ Temporary project Blueberry; native Windows x64 C99/CUI, FA/EN, Instagram first;
 - [DIRECTOR_3D_EVALUATION.md](DIRECTOR_3D_EVALUATION.md) — candidate engines and Phase 05 validation targets.
 - [PERSIAN_ASR_CANDIDATES.md](PERSIAN_ASR_CANDIDATES.md) — G09 shortlist and test protocol.
 - [MODULAR_RUNTIME_AND_LANGUAGE_PACKS.md](MODULAR_RUNTIME_AND_LANGUAGE_PACKS.md) — Persian-first V1 and shared on-demand package architecture across all modules.
+
+## Current development policy and decisions (2026-12-06)
+
+- [AGENTS.md](../../AGENTS.md) — mandatory incremental GitHub checkpoints, recovery, CI, evidence and scope discipline for all agents.
+- [DEVELOPMENT_DECISIONS.md](DEVELOPMENT_DECISIONS.md) — current owner direction, provisional selections and open feasibility gates; consult before interpreting the historical baseline.

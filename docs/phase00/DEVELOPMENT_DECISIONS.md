@@ -1,0 +1,35 @@
+# Blueberry — development decision register
+
+Snapshot: 2026-12-06. This is an additive owner-direction and evidence-status register, not a rewrite of the frozen Phase 00 inventory or a declaration of production readiness. It supersedes stale candidate-selection statements only where explicitly recorded. Detailed acceptance evidence remains in the cited PRs; final architecture freeze and inventory reconciliation require owner review.
+
+Status terms: OWNER DIRECTION = agreed product/workflow constraint; PROVISIONAL SELECTION = current implementation baseline, subject to outstanding acceptance; OWNER TRIAL = owner reported practical testing, not full formal acceptance; EVALUATION = assigned but not yet selected; OPEN = unresolved gate/debt.
+
+| ID | Status | Decision / boundary | Evidence and remaining work |
+|---|---|---|---|
+| DD-001 | OWNER DIRECTION | All development tasks require incremental remote GitHub checkpoints, early Draft PR, persistent handoff and recovery-first continuation. No unapproved merge or deployment. | Root AGENTS.md is normative. |
+| DD-002 | OWNER DIRECTION | C99/CUI Windows-first, FA/EN UI (Vazirmatn/Inter/Lucide), Persian operational V1, Unicode mixed-script support, open-source direction; exact distribution license still open. | Owner scope addendum and modular runtime document. |
+| DD-003 | OWNER DIRECTION | Local-first media, transcription, captions and Director; independently installable models/engines/fonts/templates/assets; shared package manager and dependencies, lazy load/unload, lightweight core. V2 editor and future platform placeholders remain disabled. | PR #5 baseline; unified proof in PR #9 pending. |
+| DD-004 | PROVISIONAL SELECTION; OWNER TRIAL | tinyasr is the selected Persian ASR engine family; Shenava Rizeh v1.5 provisional default; original en-fa fallback and v1.6 compatible alternative. Do not reopen broad model search absent material evidence. | PR #7: owner reported good practical results; v1.5 7.1% and v1.6 7.0% normalized WER on FLEURS per recorded benchmark; cancellation and full representative owner corpus acceptance remain open. |
+| DD-005 | PROVISIONAL SELECTION; OWNER TRIAL | Minimal FFmpeg foundation from PR #4. Existing owner-tested optimization sufficient for feasibility; do not repeat broad optimization. Share media/audio extraction with ASR where compatible. | PR #4; post-operation memory retention remains unresolved technical debt, not a proven leak or proven allocator behavior. Hardware/format coverage remains incomplete. |
+| DD-006 | OWNER DIRECTION; EVALUATION | Subtitle Intelligence is separate from ASR: preserve original word IDs/text/timestamps, semantic importance, acoustic confidence and user overrides independently. Evaluate ShenavaSanj as an optional native enhancement with deterministic fallback. | PR #8 in progress. Existing ARM64 INT8 evidence is promising, not Windows acceptance; model/runtime size, human relevance, lifecycle, renderer choice still require validation. |
+| DD-007 | OWNER DIRECTION; EVALUATION | Data-driven subtitle template library/marketplace managed centrally in V1; continuous trend research, authoring, validation, previews, publication and installation without rebuilding the host for combinations of existing renderer primitives. No arbitrary code in templates; immutable version pins preserve older projects. No third-party seller/payment marketplace now. | PR #8: Template Factory and catalog prototype; final acceptance pending. New rendering primitives may require a renderer update. Subject masks, tracking and depth effects remain bounded experimental capabilities. |
+| DD-008 | OWNER DIRECTION; OWNER TRIAL | Director is an editable cinematography previsualization tool, not a photo-to-3D reconstruction product. Photos inform an approximate, uncertain location layer; separately editable camera/actor/light/shot plan; never invent metric accuracy. Target a more natural, semi-realistic architectural interior diorama, not photorealism or a game scene. | PR #6: functional CPU baseline and photo-to-scene tested by owner, visual fidelity not yet accepted. Keep layout and equipment faithful; do not expand reconstruction scope. |
+| DD-009 | EVALUATION | Preserve Forma as an optional/development-time geometry source, curated optimized GLB assets and lightweight materials. Compare existing CPU baseline with R3D/raylib GPU backend; bounded D3D11 only if justified. Preserve CUI and Director ABI; optional graphics runtime/asset packs, CPU fallback, no continuously rendering idle scene. | PR #6 active final controlled comparison. No GPU backend or final asset strategy selected. Proposed 20 MB optional pack and 30 FPS targets are hypotheses, not acceptance measurements. |
+| DD-010 | EVALUATION | Unified native foundation: one canonical content identity, brand isolation, local SQLite and external media storage, durable recovery, shared dependencies, versioned module ABI, signed transactional package installation, durable sync outbox and complex CUI component feasibility. | PR #9 active. Real Windows native-engine integration, package security, atomic local-change/outbox, configurable timezone, IME/accessibility and recovery require validation. No production foundation approval. |
+| DD-011 | OPEN | Live Meta OAuth/publication/messaging/analytics, Persian Discovery data, actual AI provider quality and availability, hosting/commerce and release rights remain independent external gates. Mocks are not live evidence. | PR #2 and #3 gate registers. Do not infer platform or regional authorization. |
+| DD-012 | OWNER DIRECTION | Finish the bounded remaining feasibility tasks, review physical Windows results and explicit gaps, then reconcile feature inventory and freeze architecture; design Layout/Design System before full production desktop development. | PR #6, #8 and #9 remain active and unmerged; PR #2–#5/#7 also require review. No automatic merge or production start. |
+
+## Source and handoff map
+
+- [PR #2 — Instagram](https://github.com/hassan-anari/Blueberry/pull/2)
+- [PR #3 — AI/Discovery/cloud](https://github.com/hassan-anari/Blueberry/pull/3)
+- [PR #4 — Native media](https://github.com/hassan-anari/Blueberry/pull/4)
+- [PR #5 — Owner scope and development policy](https://github.com/hassan-anari/Blueberry/pull/5)
+- [PR #6 — Director](https://github.com/hassan-anari/Blueberry/pull/6)
+- [PR #7 — Persian ASR](https://github.com/hassan-anari/Blueberry/pull/7)
+- [PR #8 — Subtitle Intelligence & Template Factory](https://github.com/hassan-anari/Blueberry/pull/8)
+- [PR #9 — Unified Foundation](https://github.com/hassan-anari/Blueberry/pull/9)
+
+## Next documentation checkpoint
+
+After the remaining labs are reviewed, record final stack/dependency pins and ADRs, reconcile original machine-readable feature IDs and new scope, update gate status using exact tested revisions, define reference hardware/acceptance budgets, record unresolved CUI and memory limitations, and approve a Phase 02 work breakdown. Keep preliminary recommendations visibly provisional. Do not edit the historical Phase 00 baseline to pretend prior proposed work was already implemented.

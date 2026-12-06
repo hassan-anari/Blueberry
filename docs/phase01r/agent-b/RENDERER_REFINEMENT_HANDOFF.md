@@ -12,7 +12,7 @@ Original refinement baseline `bbb9a9d39c23a8c475bcda954ea9525401099512`.
 |---|---|
 | Verified starting revision of this pass | `8bfd70218908848d7f844cc31bb0887b5f74f4eb` (remote HEAD = PR #6 head, verified 2026-12-06 21:16 +0330) |
 | Current remote commit | the commit that last touched this file (`git log -1 -- docs/phase01r/agent-b/RENDERER_REFINEMENT_HANDOFF.md`) |
-| Current milestone | **F2 — three fixes reconstructed and pushed; next F3 (CI gate)** |
+| Current milestone | **F9 — pass complete** (final tested source `e765cad3ac41fe55da199e8140605508a00fee52`, run [47685970156](https://github.com/hassan-anari/Blueberry/actions/runs/47685970156): both jobs GATE PASS) |
 | Local build used for quick checks | Linux aarch64, zig cc 0.17.1 (`-mcpu=baseline`), CMake/Ninja from pip, `-DD3_BUILD_LAB=OFF`: `d3dtool selftest` **44/44 PASS** at `8bfd702` |
 
 ## 1. What is already on the branch (read from committed source, not narrative)
@@ -46,13 +46,13 @@ Original refinement baseline `bbb9a9d39c23a8c475bcda954ea9525401099512`.
 |---|---|---|
 | F1 | Verify remote, update this handoff, push | **DONE** (this commit) |
 | F2 | Fix A (materials-test + `--packs-file`), Fix B (two persistent targets + recreation counters), Fix C (Lab GPU presenter drag test) — reconstructed (previous sandbox not accessible) | **DONE** (`54c66a3` + next commit); see §5 |
-| F3 | Correct CI: real exit codes, rebuild gpu job around the DLL + `d3dgpu`, unsupported-GL / missing-DLL / incompatible-DLL fallback as required gates | TODO |
-| F4 | Full Windows acceptance run (both jobs) | TODO |
-| F5 | Fix failures found by F4 | TODO |
-| F6 | Post-build pack installation test (hashes unchanged) | TODO |
-| F7 | Lifecycle + performance measurements | TODO |
-| F8 | Artifacts A (Lab) / B (GPU backend) / C (packs) / D (evidence) | TODO |
-| F9 | Reports + PR #6 body | TODO |
+| F3 | Correct CI: real exit codes, gpu job around the DLL + `d3dgpu` + Lab, fallback outcomes required | **DONE** `d1c5af7`, `3688ac6` |
+| F4 | Full Windows acceptance run | **DONE** run 47683876215 (found 3 CI-script bugs), 47684848609 (green), 47685970156 (green, final) |
+| F5 | Fix failures: msys2 `bash -e` aborting on expected exit 5; relative pack path; `sha256sum` on a dir; A1/B1 evidence silently without the asset pack (MSYS path in a comma list) | **DONE** `3688ac6`, `e765cad` |
+| F6 | Post-build pack installation test | **DONE** 8/8 on Windows |
+| F7 | Lifecycle + performance | **DONE** (software GL; hardware NOT RUN) |
+| F8 | Artifacts A/B/C/D | **DONE** run 47685970156 |
+| F9 | Reports + PR #6 body | **DONE** |
 
 ## 3. Commands
 
@@ -86,6 +86,22 @@ build/stage/BlueberryDirectorLab/d3dtool.exe selftest scenes fixtures <out> dire
 * `tests/gpu_backend_incompatible.c` → `bb3d_gpu_incompatible.dll` (API v1 test double, not staged) for the fallback gate.
 * Windows cross-compile check (zig cc `x86_64-windows-gnu`, Lab ON): all targets except the R3D DLL compile and link.
 
+## 6. Final results (run 47685970156 @ `e765cad`)
+
+| Item | Result |
+|---|---|
+| selftest | 44/44 (also 44/44 from a clean extraction to `C:\bb clean test` with only System32 on PATH) |
+| AI simulation | 11/11 |
+| materials-test | 12/12 |
+| pack install | 8/8, executables + module SHA-256 unchanged |
+| Lab shots (CPU job) | pass (≥ 21 screenshots required, exit 0); Lab shots with `BB_LAB_REQUIRE_GPU` on Mesa: pass |
+| Lab `--gpu-check` on Mesa | exit 0: drag, targets, resize, scene switch, 5 cycles, close/reopen |
+| fallback | GDI GL 1.1 → "OpenGL 1.1 < 3.3", exit 5 (d3dgpu + Lab); missing DLL exit 5; incompatible DLL exit 5 ("API mismatch"); base Lab without DLL exit 5 |
+| artifacts | A `BlueberryDirectorLab-A-win64-phase01r-b-e765cad.zip` 6931524450011f5c67bf76dadcdcffcde3aa3452f35a7555f8375eab0ba60fa2 · B `BlueberryDirectorGPU-R3D-B-win64-phase01r-b-e765cad.zip` f254ff40ce91d5714e6784515441d575145b500093947a938959fa0a7af4a2f2 · C `BlueberryDirectorPacks-C-phase01r-b-e765cad.zip` 468c94b6ff1aa31a6ee523712ef5b635be4dc1a16a663c565091e780aab421fe · D `D-evidence-windows-cpu`, `D-evidence-windows-gpu` |
+
+Commits after `e765cad` change only `docs/phase01r/agent-b/` (no executable source, no workflow), so the artifacts correspond to the final source.
+
 ## 4. Exact next action
 
-F3: rewrite `.github/workflows/phase01r-b-director-3d.yml` gpu job around `bb3d_gpu_r3d.dll` + `d3dgpu` + `director_lab --gpu-check`, with exit codes captured and gated; then dispatch the full run.
+Owner: run WINDOWS_VALIDATION_GUIDE.md §0 on physical hardware (integrated and discrete GPU if available) and return `gpu_diagnostics*` folders.
+Engineering: none in this pass. Do not start another renderer/asset optimisation cycle before the owner's hardware results.

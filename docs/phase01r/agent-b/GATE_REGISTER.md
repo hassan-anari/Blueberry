@@ -1,5 +1,5 @@
 # Gate Register — Phase 01R-B (3D Director feasibility)
-Revision 0.2.0 | 2026-12-06 | Phase 01R-B, Agent B (final validation: G-3D-24 … G-3D-36 added, G-3D-21/22 updated)
+Revision 0.3.0 | 2026-12-06 | Phase 01R-B, Agent B (renderer refinement final pass: G-3D-23 updated, G-3D-37 … G-3D-50 added)
 
 Status values: **PASS (CI)** = demonstrated by automated evidence on Windows CI · **PASS (CI, simulated)** = demonstrated with deterministic fixtures,
 no live AI · **PARTIAL** · **PENDING (owner)** = needs the owner's hands-on check (WINDOWS_VALIDATION_GUIDE.md) · **NOT RUN** · **N/A**.
@@ -30,7 +30,7 @@ Evidence paths are relative to this folder; G-3D-01…23 cite run 47570979367 (`
 | G-3D-20 | Owner judgement: usefulness for real shoots, framing vs. own phone, CPU speed on own PC (guide §4) | — | **PENDING (owner)** | WINDOWS_VALIDATION_GUIDE.md |
 | G-3D-21 | Approximate location layout from photos/measurements (BB-3D-003) | BB-3D-003 | **PASS (CI)** for approximate layout from photos (no metric claims); measurement-based scale implemented, **not exercised with a real measurement** | G-3D-29…31; PHOTO_TO_SCENE_FEASIBILITY.md |
 | G-3D-22 | Live AI provider producing scene specs | — | **NOT RUN** (third-party provider) by design; agent-model-generated location layers exist (G-3D-30) | ADR-B07, ADR-B10 |
-| G-3D-23 | GPU rendering backend on Windows | — | **NOT RUN** — not needed on CI evidence; decide after owner hardware results | ADR-B02 |
+| G-3D-23 | GPU rendering backend on Windows | — | **PASS (CI, software OpenGL)** functional + safe fallback; **PENDING (owner)** on physical GPUs | G-3D-40…44; R3D_INTEGRATION_REPORT.md; ADR-B12 |
 | G-3D-24 | Visual fidelity: smooth normals with hard creases, rounded/bevelled furniture, better mannequin and equipment, AA, soft ambient, AO approximation, soft shadows, consistent clay materials (final §2) | — | **PASS (CI)** for implementation and before/after renders · **PENDING (owner)** look | VISUAL_FIDELITY_REPORT.md; `screenshots/final_validation/scenes/`, `abcd/` |
 | G-3D-25 | Lightweight/deterministic/correct picking preserved after the visual work (final §2) | — | **PASS (CI)** | `deterministic_render[1-3]`, `quality_preview_deterministic`, Lab drag test in `evidence_final/lab_shots_log.txt`, idle 0 renders |
 | G-3D-26 | A/B/C/D comparison with identical geometry/camera/framing, full-res, measured (final §3) | — | **PASS (CI)** | RENDERER_COMPARISON.md; `evidence_final/compare/abcd/*/abcd.json`; 12/12 Jolteon runs exit 0 |
@@ -44,6 +44,26 @@ Evidence paths are relative to this folder; G-3D-01…23 cite run 47570979367 (`
 | G-3D-34 | Before/after performance (final §8) | — | **PASS (CI)** for listed metrics — interactive frames ≈ 3× slower than A; GPU/CPU % while rendering **unmeasured** · owner feel **PENDING** | UPDATED_PERFORMANCE_REPORT.md |
 | G-3D-35 | Updated portable Windows deliverable with photo-derived scenes, import, modes, refs, checksums, guide (final §9) | — | **PASS (CI)** | artifact `BlueberryDirectorLab-phase01r-b-win64`; `evidence_final/package_SHA256SUMS.txt`; WINDOWS_VALIDATION_GUIDE.md |
 | G-3D-36 | Owner photos with unverified rights never published (repo + public Actions artifacts) | — | **PASS** — SHA-256 scan of the tree before every push and of the CI artifacts: 0 matches; private shots only with `BB_LAB_PRIVATE_REF_SHOTS` (never set in CI) | `refs/README.txt`; PR description |
+
+## Renderer refinement final pass (run 47685970156 @ `e765cad3ac41fe55da199e8140605508a00fee52`)
+
+| Gate | Requirement | Status | Evidence (artifacts D-evidence-windows-cpu / -gpu) |
+|---|---|---|---|
+| G-3D-37 | Material system: packs, textures, UVs, bindings, fallback, CPU rendering, A0 compatibility | **PASS (CI)** | `materials_test.txt` 12/12; MATERIAL_SYSTEM_SPECIFICATION.md |
+| G-3D-38 | Curated assets: integrity, provenance, metric size, UVs/normals, versioned references, gallery | **PASS (CI)** (12-asset evaluation scope) | `mat_asset_lookup`, `mat_pack_ref_scene`; CURATED_ASSET_LIBRARY.md; `compare/gallery/` |
+| G-3D-39 | Pack installed after the build without rebuild; versions pinned; missing pack graceful; binaries unchanged | **PASS (CI)** | `pack_install/pack_install_test.txt` 8/8 |
+| G-3D-40 | R3D backend builds on Windows x64 as an optional DLL with only system DLL dependencies | **PASS (CI)** | `gpu_stage_listing.txt`, `dll_dependencies.txt`; 4,002,006 B |
+| G-3D-41 | R3D functional: 3 owner scenes, flat + materials, persp/iso/9:16 | **PASS (CI, Mesa llvmpipe)** | `views_*.txt`, `views_mat_*.txt` |
+| G-3D-42 | Unsupported OpenGL refused before R3D init, no crash, documented exit 5, CPU renderer used — tool **and** real Lab | **PASS (CI)** — GDI Generic GL 1.1: "OpenGL 1.1 < 3.3" | `fallback_system_gl.txt`, `views_system_gl.txt`, `lab_fallback_system_gl/` |
+| G-3D-43 | Missing GPU DLL does not prevent startup; incompatible DLL refused | **PASS (CI)** | `fallback_missing_dll.txt`, `fallback_incompatible_dll.txt`, `lab_fallback_incompatible_dll/`; CPU job `lab_gpu_check_no_backend/`, `clean_extract_lab/` |
+| G-3D-44 | Persistent viewport + preview targets (Fix B): 0 recreations after warm-up | **PASS (CI)** | `bench_*.txt` (29 pairs), `lab_gpu_check_mesa/` (20 pairs) |
+| G-3D-45 | GPU drag of the presenter in the Lab (Fix C): pick, move, scene, viewport, preview, CPU/GPU pick parity | **PASS (CI, Mesa)** | `lab_gpu_check_mesa/lab_gpu_check.txt`, `lab_shots_gpu/lab_gpu_checks.txt` |
+| G-3D-46 | Resource lifecycle: resize, scene switch, CPU↔GPU cycles, module close/reopen, 10 DLL cycles | **PASS (CI, Mesa)** · physical GPU **PENDING (owner)** | RENDERER_RESOURCE_LIFECYCLE.md |
+| G-3D-47 | Acceptance gate cannot pass on a crash or wrong exit code | **PASS** | workflow: explicit exit codes, both functional and fallback outcomes required in the gpu Gate |
+| G-3D-48 | Controlled A0/A1/B0/B1 comparison on the final Windows source | **PASS (CI)** · owner visual verdict **PENDING** | `compare/sheets/`; VISUAL_QUALITY_COMPARISON.md |
+| G-3D-49 | Performance of CPU flat / CPU materials / R3D flat / R3D materials | **PASS (CI)** for VM + software GL · hardware GPU **NOT RUN** · 30 FPS hardware target **NOT DEMONSTRATED** | UPDATED_PERFORMANCE_REPORT.md |
+| G-3D-50 | Portable artifacts A (Lab), B (GPU backend), C (packs), D (evidence) + SHA-256; base Lab runs without B; clean-extract run | **PASS (CI)** | run artifacts; `clean_extract_selftest.txt` |
+| G-3D-51 | Direct3D 11 backend | **NOT RUN** — deferred with reasons | DIRECT3D_COMPARISON.md |
 
 ## Completion criteria (assignment §14)
 | Required reproducible evidence | Gate(s) | Status |

@@ -83,3 +83,20 @@ recorded in `generator.kind`; + photos never need to be redistributed; − recta
 for storyboard export (default) and the explicit Quality toggle / `--quality` renders. Same scene, camera and framing; ids/depth resolved identically so picking is exact.
 Jolteon stays an optional on-demand still renderer behind ADR-B04; no external renderer runs during interaction.
 **Consequences.** + one code path, deterministic output; − quality stills cost ~4× an interactive frame (0.16–0.54 s on the CI VM).
+
+## ADR-B12 — CPU renderer with materials is the default; R3D stays an optional, on-demand backend
+**Context.** Controlled A0/A1/B0/B1 comparisons (Linux llvmpipe earlier, Windows CI in the final pass) show materials (A1) deliver most of the
+visual improvement; R3D (B1) adds soft shadows and SSAO but no decisive gain and can look flatter. Hardware GPU performance is unmeasured.
+**Decision.** Ship the CPU renderer + `bb.materials.core` as the dependable baseline. Keep `bb3d_gpu_r3d.dll` as an optional DLL loaded only when
+the user switches it on, guarded by an API-version check and a WGL capability precheck, falling back to the CPU renderer on any failure.
+Revisit after owner-hardware measurements (`gpu_diagnostics.cmd`).
+**Consequences.** + no mandatory GPU runtime, Core footprint unchanged; + safe on GL 1.1/no-driver PCs; − a second renderer to keep visually
+consistent; − GPU→CPU readback on every GPU frame.
+
+## ADR-B13 — Director asset packs: immutable id@version folders, exact-version references, hash-verified files
+**Decision.** Packs live in `packs/<id>/<version>/`, list every file with SHA-256, declare exact-version dependencies, and are activated by an
+ordered list (`packs/INSTALLED`). Scenes reference curated models as `pack:<model>@x.y.z`; unresolved references render as a visible placeholder.
+Distribution, signing and updates are Unified Foundation's (DIRECTOR_ASSET_PACK_SPECIFICATION.md §5).
+
+## ADR-B14 — Direct3D 11 deferred
+**Decision.** No D3D11 backend in Phase 01R-B; reconsider only under the conditions in DIRECT3D_COMPARISON.md.

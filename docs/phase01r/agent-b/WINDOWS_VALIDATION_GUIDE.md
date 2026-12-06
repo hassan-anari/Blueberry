@@ -1,9 +1,53 @@
 # Windows Validation Guide — Director 3D spike (owner, ~30 minutes)
-Revision 0.2.0 | 2026-12-06 | Phase 01R-B, Agent B (final validation: §3b, §5b and questions 6–7 added)
+Revision 0.3.0 | 2026-12-06 | Phase 01R-B, Agent B (renderer refinement final pass: §0 added — materials, packs, optional GPU backend)
 
 CI proves the build, the headless tests and window behaviour on a GitHub-hosted Windows Server 2025 VM (2 cores, Hyper-V video, no GPU).
 It cannot prove what you will see on your own PC: real DPI, your GPU/driver, mouse feel, and whether the tool is *useful* for planning a shoot.
 This guide is the part only you can do. Please report results as short notes plus the files listed in §6.
+
+## 0. Renderer refinement — owner test (≈ 30 min). Start here.
+
+Artifacts of run 47685970156 (PR #6 → Checks → *phase01r-b-director-3d* → that run → **Artifacts**). All unsigned (SmartScreen: More info → Run anyway).
+
+| Artifact | File | Use |
+|---|---|---|
+| A | `A-BlueberryDirectorLab-win64` → `BlueberryDirectorLab-A-win64-phase01r-b-<sha>.zip` | the Lab (CPU renderer + core materials). Runs alone. |
+| B | `B-BlueberryDirectorGPU-R3D-win64` → `BlueberryDirectorGPU-R3D-B-win64-…zip` | optional GPU backend `bb3d_gpu_r3d.dll` + `gpu_diagnostics.cmd` |
+| C | `C-BlueberryDirectorPacks` → `BlueberryDirectorPacks-C-…zip` | `bb.materials.core` + `bb.assets.interior` packs, previews |
+| D | `D-evidence-windows-cpu`, `D-evidence-windows-gpu` | CI evidence (sheets, logs) |
+
+Check each zip: PowerShell `Get-FileHash <zip> -Algorithm SHA256` = the value in `SHA256SUMS-A-C.txt` / `SHA256SUMS-B.txt`.
+
+1. **Base CPU Lab.** Unzip A to `D:\BlueberryDirectorLab`. Run `director_lab.exe`. Renderer panel: `renderer: CPU (fallback/default)`,
+   `packs 1: bb.materials.core@1.0.0 | 16 materials …`.
+2. **Materials on/off.** Open *Home Office* (left list). Toggle **Materials**: floor wood grain, wall plaster, fabric weave appear/disappear;
+   layout and framing do not move.
+3. **Install the asset pack (no rebuild).** Close the 3D Director. From C copy `packs\bb.assets.interior` into `D:\BlueberryDirectorLab\packs\`,
+   add the line `packs/bb.assets.interior/1.0.0` at the end of `packs\INSTALLED`. Open the 3D Director: `packs 2: …`. The potted plant is now the
+   curated model. Command check: `d3dtool.exe --packs-file=packs\INSTALLED pack-refs fixtures\asset_gallery\asset_gallery.json`
+   → `12 references, 0 unresolved`, exit 0.
+4. **Install the GPU backend.** Copy `bb3d_gpu_r3d.dll` and `gpu_diagnostics.cmd` from B next to `director_lab.exe`.
+5. **Switch CPU ↔ R3D.** Renderer panel → **GPU (R3D)** on. Expected: `GPU r3d-0.11.0+raylib-c1ab645 on <your GPU> (<GL version>)` —
+   or a reason such as `GPU unavailable: OpenGL 1.1 < 3.3` and the CPU renderer keeps working (that is a correct result, please report it).
+6. **Same Home Office scene, both renderers.** Toggle GPU off/on with Materials on and off (A0 / A1 / B0 / B1). Note which you prefer and why.
+7. **Repeat** with *Coffee Shop* and *Clothing Boutique*.
+8. **Interact on each renderer:** right-drag orbit, wheel zoom, left-click the presenter, drag it; Q/E rotate. Selection must hit what is under the cursor.
+9. **9:16 preview:** pick shots s1/s2/s3; compare the preview on CPU vs GPU (framing must be identical; lighting may differ).
+10. **Fixed benchmark.** Double-click `gpu_diagnostics.cmd` (≈ 3–6 min). Output folder `gpu_diagnostics\`:
+    `probe.txt` (driver, GL version), `views_*\gpu_*.png` + `cpu_*.png`, `bench_flat.txt`, `bench_materials.txt`
+    (`gpu_viewport_median_ms`, `p95`, `cpu_viewport_median_ms`, `RESULT gpu_persistent_targets PASS`), `lifecycle.txt`, `lab\lab_gpu_check.txt`
+    (exit 0 = GPU active and all Lab checks passed; 5 = GPU refused → CPU).
+    CPU-only numbers on the same PC: `run_tests.cmd` → `test_output\bench.txt`.
+11. **Diagnostics in the Lab:** the renderer line shows render / readback / overlay ms, draw calls, GPU objects and *VRAM est* (an estimate,
+    not a driver measurement). Task Manager → Details → `director_lab.exe` for memory; Performance → GPU for GPU load.
+12. **Close and reopen.** Click *Close 3D Director* (status line shows memory before/after; the GPU DLL is unloaded), then open it again and
+    switch GPU on: it must work again. Memory should return close to the pre-open value.
+
+**Integrated vs discrete GPU (laptops with two GPUs).** Settings → System → Display → Graphics → add `director_lab.exe` and `d3dgpu.exe` →
+Options → *Power saving* (integrated), run step 10, rename `gpu_diagnostics` to `gpu_diagnostics_integrated`; then *High performance*
+(discrete), run step 10 again → `gpu_diagnostics_discrete`. Send both folders.
+
+**Physical-hardware acceptance is PENDING until these steps are done on your PC.** CI ran the GPU backend only on Mesa software OpenGL.
 
 ## 1. Get the build
 1. Open the Draft PR → Checks → *phase01r-b-director-3d* → the latest green run → **Artifacts** → `BlueberryDirectorLab-phase01r-b-win64`.

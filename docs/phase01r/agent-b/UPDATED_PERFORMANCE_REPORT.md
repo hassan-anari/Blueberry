@@ -70,3 +70,54 @@ Shipped as a separate artifact `phase01r-b-optional-engines-win64`; never loaded
 * Quality mode (~4× interactive) is reserved for stills/storyboards and the explicit toggle, never for continuous interaction.
 * If dragging feels slow on owner hardware, the proportionate fixes are (proposal, not implemented): half-resolution rendering during a drag with
   refinement on release, and splitting the raster across 2–4 threads. No GPU backend is needed to reach that.
+
+---
+
+## Renderer refinement final pass — run 47685970156 @ `e765cad` (Windows CI VM, no GPU)
+
+**Read first.** Every GPU number below is **Mesa 26.3.1 llvmpipe software OpenGL on a 2-core VM** — functional evidence, not
+hardware GPU performance. CI VM speed varies between runs by up to ~1.5× (compare run 47684848609: R3D viewport median 186.8 ms
+vs 124.8 ms here). Hardware integrated / discrete GPU: **NOT RUN** — `gpu_diagnostics.cmd` (WINDOWS_VALIDATION_GUIDE.md §0).
+The 30 FPS hardware target is **not demonstrated**.
+
+### Headless renderer comparison, Home Office (`d3dgpu bench`, 30 orbit frames, 1280×720 viewport + 540×960 preview alternating)
+
+| Variant | Viewport median / p95 | 9:16 preview median / p95 | Readback median |
+|---|---|---|---|
+| CPU flat (A0) | 57.8 / 63.9 ms | — | — |
+| CPU materials (A1) | 88.0 / 97.3 ms | — | — |
+| R3D flat (B0), llvmpipe | 124.8 / 137.9 ms | 162.0 / 175.1 ms | 0.50 ms |
+| R3D materials (B1), llvmpipe | 158.5 / 177.1 ms | 195.9 / 211.7 ms | 0.53 ms |
+
+First frame vs warm frame (R3D, `d3dgpu views`): first 1280×720 perspective frame 1,061.6 ms flat / 1,551.4 ms materials (shader
+compile + uploads); following iso frame and 9:16 shot 198–218 ms. Backend create 43–91 ms (precheck ~40–57 ms).
+CPU id pass for GPU picking: runs only on a click after the view changed; overlay pass on a GPU frame 1.9–2.7 ms.
+
+### CPU renderer, all scenes (`d3dtool bench`, flat vs `--packs-file` materials)
+
+| Scene | viewport median flat → materials | 9:16 preview median flat → materials |
+|---|---|---|
+| owner Home Office | 34.3 → 52.9 ms | 63.1 → 102.9 ms |
+| owner Coffee Shop | 52.6 → 86.3 ms | 43.3 → 67.3 ms |
+| owner Clothing Boutique | 73.5 → 119.6 ms | 40.3 → 63.8 ms |
+Materials cost the CPU renderer ≈ 1.5–1.7× per frame (per-pixel detail-texture sampling).
+
+### Persistent targets (Fix B)
+Warm-up: 1 viewport + 1 preview target + 1 internal resize (→ 1280×960). After warm-up: **0 / 0 / 0** over 29 alternating pairs
+(d3dgpu) and 20 pairs in the real Lab. Before Fix B every alternation recreated the target and reallocated R3D's buffers.
+
+### Lab (interactive window bench, CPU renderer, 388×385 viewport)
+Startup to first frame 0.061 s; open 3D module + scene 24.7 ms; orbit render p50 15.3 ms, p95 17.0 ms; idle 10 s: 0.000 CPU-s, 0 frames;
+minimized: 0 renders; RSS 24.2 MB core only → 47.2 MB with scene → 25.3 MB after closing Director.
+Headless Lab GPU check (960×725 viewport, 281×500 preview): CPU baseline viewport 111.0 ms; GPU backend init 90.7 ms (llvmpipe).
+
+### Memory and footprint
+| Item | Value |
+|---|---|
+| `bb3d_gpu_r3d.dll` | 4,002,006 B (optional artifact B zip 1,791,912 B) |
+| Lab folder (artifact A, base, incl. core materials) | 6,624,648 B; zip 3,562,767 B — unchanged by the GPU backend |
+| `bb.materials.core@1.0.0` | 1,099,880 B on disk, 6.2 MB decoded CPU textures |
+| `bb.assets.interior@1.0.0` | 2,617,414 B; packs zip (artifact C) 5,281,279 B |
+| R3D working set, llvmpipe | 24.2 MB before create → 242.9 MB during bench → 44.1 MB after destroy (llvmpipe allocates its own buffers in process memory) |
+| GPU resources | 27 live objects (flat) / 67 (materials) incl. meshes, materials, textures, 2 targets, lights |
+| VRAM | **estimate only**: 68.9 MB flat / 82.0 MB materials. Actual GPU memory: **NOT MEASURED** |

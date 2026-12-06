@@ -1,6 +1,27 @@
-# R3D Integration Report — Phase 01R-B renderer refinement (INTERIM, M5)
+# R3D Integration Report — Phase 01R-B renderer refinement
 
-Status: **interim**. Functional offscreen integration demonstrated on a software OpenGL path (Mesa llvmpipe, Linux aarch64 agent sandbox). **Windows CI build and Windows functional run: NOT RUN yet. Hardware-GPU performance: NOT RUN.**
+Status (final pass, run 47685970156 @ `e765cad`): **Windows x64 build PASS; Windows functional run on CI software OpenGL (Mesa llvmpipe) PASS;
+unsupported-OpenGL / missing / incompatible backend fallback PASS (required gates); integrated in the Director Lab PASS. Hardware-GPU
+performance and visuals: NOT RUN (owner).** The interim sections below (§1 onward) are kept for history; §0 supersedes them.
+
+## 0. Final-pass state
+
+* Backend = `bb3d_gpu_r3d.dll` (`gpu/r3d/bb3d_gpu_r3d.c` + `bb3d_gpu_precheck.c`), interface `include/director_3d_gpu.h`, **API v2**.
+  Host driver `d3dgpu.exe` (views / bench / lifecycle / fallback) and the Lab (`GPU (R3D)` switch, `--gpu-check`).
+* **Defects found and fixed in this pass:** (1) the committed backend did not compile on Windows (`<windows.h>` + `raylib.h` in one TU) —
+  the WGL precheck moved to its own file; (2) CI still ran the removed probe; (3) the fallback CI step ended with `exit 0` regardless
+  of the crash (exit 139) and the gate ignored it; (4) a single render target shared by viewport and preview was recreated on every
+  alternation (now two persistent targets, R3D internal buffers sized to cover both); (5) a GPU preview failure left the GPU active
+  (now: backend dropped, CPU renders both panels).
+* **Capability check** before any raylib/R3D call: hidden WGL window + legacy context, GL ≥ 3.3 and `GL_ARB_texture_cube_map_array`
+  (or GL ≥ 4.0), software renderer flagged. Result on the CI VM without Mesa: `OpenGL 1.1 < 3.3 (GDI Generic)` → exit 5, CPU renderer.
+* **Context:** raylib owns a hidden 64×64 GLFW window (`FLAG_WINDOW_HIDDEN`); no visible secondary window; context created and destroyed
+  inside the DLL.
+* **Results (llvmpipe):** see UPDATED_PERFORMANCE_REPORT.md, RENDERER_RESOURCE_LIFECYCLE.md, VISUAL_QUALITY_COMPARISON.md.
+* **DLL loading:** absolute path next to the Lab (`<Lab dir>\bb3d_gpu_r3d.dll`), never a PATH search for the backend itself; its
+  imports are only Windows system DLLs (`opengl32`, `gdi32`, `user32`, `kernel32`, `winmm`, `shell32`, `msvcrt`/UCRT api-sets) — checked
+  in CI (`dll_dependencies.txt`; the build step fails on any non-system import). Mesa is never shipped.
+
 
 ## 1. Pinned inputs
 

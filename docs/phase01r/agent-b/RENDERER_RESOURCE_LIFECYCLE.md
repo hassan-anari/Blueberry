@@ -2,7 +2,7 @@
 
 Measured on the Windows CI VM (windows-2025, no GPU) — GPU numbers on **Mesa 26.3.1 llvmpipe (CI-only software OpenGL)**.
 Physical GPU lifecycle: **NOT RUN** (owner hardware pending; `gpu_diagnostics.cmd` collects it).
-Source run: see FINAL_RENDERER_RECOMMENDATION.md §Evidence for the exact run/revision.
+Source: run 47685970156 @ `e765cad` (final tested source); run 47684848609 @ `3688ac6` for comparison where noted.
 
 ## Ownership
 
@@ -27,13 +27,13 @@ Source run: see FINAL_RENDERER_RECOMMENDATION.md §Evidence for the exact run/re
 | same in the real Lab (`--gpu-check`, 20 pairs) | 0 / 0 / 0 recreations |
 | window resize (Lab) | exactly 1 viewport-target recreation, then stable |
 | scene switching under GPU (Lab: coffee shop → boutique → home office) | PASS |
-| 5 CPU→GPU switch cycles (Lab) | RSS after 1st cycle 239.9 MB, after 5 cycles 239.4 MB (−0.4 MB) |
-| close Director with GPU active | RSS 239.4 → 51.5 MB, backend + module unloaded; reopen with GPU PASS |
+| 5 CPU→GPU switch cycles (Lab) | RSS after 1st cycle 240.1 MB, after 5 cycles 251.1 MB (+11.0 MB; the previous run measured −0.4 MB — llvmpipe allocator variance, bounded, re-check on hardware) |
+| close Director with GPU active | RSS 251.1 → 50.8 MB, backend + module unloaded; reopen with GPU PASS |
 | 10 DLL load/create/render×2 scenes/trim/destroy/unload cycles (`d3dgpu lifecycle`) | 0 failures; live objects after trim 6 (targets + lights of the last frame) |
-| working set after close (`d3dgpu lifecycle`) | 44.2–45.4 MB in 8 of 10 cycles, 83.2 MB after cycles 7 and 9 (not cumulative: cycle 8 returned to 45.2 MB; consistent with llvmpipe's thread/arena reuse — re-check on hardware drivers) |
-| `d3dgpu bench` memory | WS 24.9 MB before create → 241.5 MB during bench (llvmpipe) → 44.6 MB after destroy |
+| working set after close (`d3dgpu lifecycle`) | 44.7 MB after the first close, 83.8 MB after the last; in the previous run the value alternated 45 ↔ 83 MB between cycles (not cumulative) — consistent with llvmpipe thread/arena reuse; re-check on hardware drivers |
+| `d3dgpu bench` memory | WS 24.2 MB before create → 242.9 MB during bench (llvmpipe) → 44.1 MB after destroy |
 | CPU module load/unload ×30 (selftest) | 0 mapped after unload; RSS 6.6 → 6.7 MB |
-| Lab close 3D (interactive bench) | RSS 44.6 → 25.0 MB after close + unload |
+| Lab close 3D (interactive bench, CPU) | RSS 44.8 → 25.3 MB after close + unload |
 
 ## Idle / minimized
 

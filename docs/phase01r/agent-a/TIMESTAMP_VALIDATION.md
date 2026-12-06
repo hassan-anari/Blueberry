@@ -43,6 +43,18 @@ _Word timing vs MMS-FA forced alignment (fleurs_core, machine reference)_
 | Shenava v1.6 | t2b4 | native | 2890 | 72/243 | 0.63/0.86 | 82/211 | 45.0 | 62/216 | 0.69/0.88 | 0 |
 | Shenava v1.6 | t4b1 | native | 2878 | 72/245 | 0.62/0.85 | 77/210 | 49.0 | 62/218 | 0.69/0.88 | 0 |
 | Shenava v1.6 | t4b4 | native | 2890 | 72/243 | 0.63/0.86 | 82/211 | 45.0 | 62/216 | 0.69/0.88 | 0 |
+| Rizeh tract INT4 | t1 | ctc_aggregated | 2677 | 286/371 | 0.01/0.10 | 369/778 | 286.0 | 42/112 | 0.86/0.99 | 0 |
+| Rizeh tract INT4 | t2 | ctc_aggregated | 2677 | 286/371 | 0.01/0.10 | 369/778 | 286.0 | 42/112 | 0.86/0.99 | 0 |
+| Rizeh tract INT4 | t4 | ctc_aggregated | 2677 | 286/371 | 0.01/0.10 | 369/778 | 286.0 | 42/112 | 0.86/0.99 | 0 |
+| Rizeh tract INT8 | t1 | ctc_aggregated | 2685 | 285/370 | 0.01/0.10 | 369/775 | 285.0 | 43/115 | 0.86/0.98 | 0 |
+| Rizeh tract INT8 | t2 | ctc_aggregated | 2685 | 285/370 | 0.01/0.10 | 369/775 | 285.0 | 43/115 | 0.86/0.98 | 0 |
+| Rizeh tract INT8 | t4 | ctc_aggregated | 2685 | 285/370 | 0.01/0.10 | 369/775 | 285.0 | 43/115 | 0.86/0.98 | 0 |
+| Rizeh tract FP32 | t1 | ctc_aggregated | 2690 | 285/370 | 0.01/0.10 | 369/778 | 285.0 | 43/114 | 0.86/0.99 | 0 |
+| Rizeh tract FP32 | t2 | ctc_aggregated | 2690 | 285/370 | 0.01/0.10 | 369/778 | 285.0 | 43/114 | 0.86/0.99 | 0 |
+| Rizeh tract FP32 | t4 | ctc_aggregated | 2690 | 285/370 | 0.01/0.10 | 369/778 | 285.0 | 43/114 | 0.86/0.99 | 0 |
+| Pizeh INT4 | t1 | ctc_aggregated | 2314 | 264/353 | 0.00/0.16 | 364/768 | 264.0 | 46/108 | 0.87/0.99 | 0 |
+| Pizeh INT4 | t2 | ctc_aggregated | 2314 | 264/353 | 0.00/0.16 | 364/768 | 264.0 | 46/108 | 0.87/0.99 | 0 |
+| Pizeh INT4 | t4 | ctc_aggregated | 2314 | 264/353 | 0.00/0.16 | 364/768 | 264.0 | 46/108 | 0.87/0.99 | 0 |
 | Vosk small-fa | t1 | native | 2769 | 42/114 | 0.88/0.95 | 51/152 | -42.0 | 19/73 | 0.93/0.95 | 0 |
 | Whisper turbo q5_0 | t4b1 | token | 2492 | 354/1243 | 0.19/0.33 | 214/956 | -327.5 | 246/986 | 0.19/0.39 | 37 |
 <!-- /GEN -->
@@ -68,6 +80,9 @@ _Utterance boundaries vs HUMAN annotation (HamBam colloquial, 6 recordings)_
 | Shenava v1.5 | t4b4 | 212 | 3 | 150/835 | 0.57 | 140/367 | 0.68 | 144.0/-136.0 |
 | Shenava v1.6 | t4b1 | 212 | 3 | 162/826 | 0.55 | 137/367 | 0.69 | 160.0/-132.0 |
 | Shenava v1.6 | t4b4 | 212 | 3 | 158/786 | 0.56 | 137/362 | 0.67 | 150.0/-133.0 |
+| Rizeh tract INT4 | t4 | 212 | 1 | 190/511 | 0.54 | 190/499 | 0.54 | -67.0/-90.0 |
+| Rizeh tract INT8 | t4 | 212 | 2 | 187/533 | 0.54 | 193/533 | 0.52 | -70.0/-87.0 |
+| Pizeh INT4 | t4 | 212 | 1 | 152/499 | 0.62 | 152/453 | 0.62 | -41.0/-73.0 |
 | Vosk small-fa | t1 | 212 | 3 | 101/700 | 0.60 | 60/296 | 0.79 | 68.0/-26.0 |
 <!-- /GEN -->
 
@@ -89,7 +104,7 @@ frames at 25 fps, and the 200 ms share bounds the visibly early/late cues.
 |---|---|---|
 | tinyasr en-fa, Shenava v1.5, v1.6 | **PASS without calibration** | onset median 72 ms, 86 % ≤ 200 ms, constant bias only +45…+50 ms; identical across threads, beam/greedy and the three packs (timing is a property of the shared runtime), no drift over 180 s, 0 sanity issues. The small late bias can be removed by a per-pack constant (in-sample: median 61 ms, 89 % ≤ 200 ms). |
 | Vosk small-fa | PASS (best timing measured) | onset median 42 ms, 95 % ≤ 200 ms; also closest to the human utterance boundaries on HamBam. Not selected because of recognition quality (WER 0.125 vs 0.071) and no punctuation. |
-TRACT_TIMING_ROW
+| Rizeh tract INT4 / INT8 / FP32, Pizeh INT4 | **FAIL raw; conditional after calibration** | constant late onset bias +264…+286 ms (only 10–16 % of onsets ≤ 200 ms); after removing the in-sample bias: median 42–46 ms, 98–99 % ≤ 200 ms. But the signed bias on HamBam utterances is −41…−70 ms, i.e. the offset is not a single constant across material → a per-pack held-out calibration and owner check are required before subtitle use (T-03). Identical across INT4/INT8/FP32 and thread counts. Offsets (CTC peaks) are less precise: median 364–369 ms raw. |
 | Whisper turbo q5_0 | **FAIL** | token timestamps: onset median 354 ms, only 33 % ≤ 200 ms, 37 zero-length words on 120 clips. |
 
 Conclusion: the recommended tinyasr runtime provides word timing adequate for professional subtitle cue placement on read speech,

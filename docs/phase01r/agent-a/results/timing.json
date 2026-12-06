@@ -3,6 +3,48 @@
  "results": [
   {
    "set": "cv_test400",
+   "package": "asr.fa.shenava-rizeh-pizeh-v1.0-tract-int4",
+   "variant": "t4",
+   "word_ts": "ctc_aggregated",
+   "sanity": {
+    "words": 2918,
+    "non_monotonic": 0,
+    "end_before_start": 0,
+    "outside_audio": 0,
+    "overlap_gt_50ms": 0,
+    "zero_length": 0
+   }
+  },
+  {
+   "set": "cv_test400",
+   "package": "asr.fa.shenava-rizeh-v1.0-tract-int4",
+   "variant": "t4",
+   "word_ts": "ctc_aggregated",
+   "sanity": {
+    "words": 2972,
+    "non_monotonic": 0,
+    "end_before_start": 0,
+    "outside_audio": 0,
+    "overlap_gt_50ms": 0,
+    "zero_length": 0
+   }
+  },
+  {
+   "set": "cv_test400",
+   "package": "asr.fa.shenava-rizeh-v1.0-tract-int8",
+   "variant": "t4",
+   "word_ts": "ctc_aggregated",
+   "sanity": {
+    "words": 2980,
+    "non_monotonic": 0,
+    "end_before_start": 0,
+    "outside_audio": 0,
+    "overlap_gt_50ms": 0,
+    "zero_length": 0
+   }
+  },
+  {
+   "set": "cv_test400",
    "package": "asr.fa.shenava-rizeh-v1.5-tzf",
    "variant": "t4b1",
    "word_ts": "native",
@@ -97,6 +139,582 @@
     "outside_audio": 0,
     "overlap_gt_50ms": 0,
     "zero_length": 0
+   }
+  },
+  {
+   "set": "fleurs_core",
+   "package": "asr.fa.shenava-rizeh-pizeh-v1.0-tract-int4",
+   "variant": "t1",
+   "word_ts": "ctc_aggregated",
+   "sanity": {
+    "words": 3154,
+    "non_monotonic": 0,
+    "end_before_start": 0,
+    "outside_audio": 0,
+    "overlap_gt_50ms": 0,
+    "zero_length": 0
+   },
+   "word_onset_vs_mms": {
+    "n": 2314,
+    "median_ms": 264.0,
+    "mean_ms": 266.0,
+    "p90_ms": 353.0,
+    "within_100ms": 0.004,
+    "within_200ms": 0.161
+   },
+   "word_offset_vs_mms": {
+    "n": 2314,
+    "median_ms": 364.0,
+    "mean_ms": 475.1,
+    "p90_ms": 768.0,
+    "within_100ms": 0.001,
+    "within_200ms": 0.115
+   },
+   "onset_signed_median_ms": 264.0,
+   "offset_signed_median_ms": 364.0,
+   "word_onset_bias_removed_in_sample": {
+    "n": 2314,
+    "median_ms": 46.0,
+    "mean_ms": 54.3,
+    "p90_ms": 108.0,
+    "within_100ms": 0.873,
+    "within_200ms": 0.994
+   },
+   "word_offset_bias_removed_in_sample": {
+    "n": 2314,
+    "median_ms": 111.0,
+    "mean_ms": 222.7,
+    "p90_ms": 404.0,
+    "within_100ms": 0.462,
+    "within_200ms": 0.805
+   }
+  },
+  {
+   "set": "fleurs_core",
+   "package": "asr.fa.shenava-rizeh-pizeh-v1.0-tract-int4",
+   "variant": "t2",
+   "word_ts": "ctc_aggregated",
+   "sanity": {
+    "words": 3154,
+    "non_monotonic": 0,
+    "end_before_start": 0,
+    "outside_audio": 0,
+    "overlap_gt_50ms": 0,
+    "zero_length": 0
+   },
+   "word_onset_vs_mms": {
+    "n": 2314,
+    "median_ms": 264.0,
+    "mean_ms": 266.0,
+    "p90_ms": 353.0,
+    "within_100ms": 0.004,
+    "within_200ms": 0.161
+   },
+   "word_offset_vs_mms": {
+    "n": 2314,
+    "median_ms": 364.0,
+    "mean_ms": 475.1,
+    "p90_ms": 768.0,
+    "within_100ms": 0.001,
+    "within_200ms": 0.115
+   },
+   "onset_signed_median_ms": 264.0,
+   "offset_signed_median_ms": 364.0,
+   "word_onset_bias_removed_in_sample": {
+    "n": 2314,
+    "median_ms": 46.0,
+    "mean_ms": 54.3,
+    "p90_ms": 108.0,
+    "within_100ms": 0.873,
+    "within_200ms": 0.994
+   },
+   "word_offset_bias_removed_in_sample": {
+    "n": 2314,
+    "median_ms": 111.0,
+    "mean_ms": 222.7,
+    "p90_ms": 404.0,
+    "within_100ms": 0.462,
+    "within_200ms": 0.805
+   }
+  },
+  {
+   "set": "fleurs_core",
+   "package": "asr.fa.shenava-rizeh-pizeh-v1.0-tract-int4",
+   "variant": "t4",
+   "word_ts": "ctc_aggregated",
+   "sanity": {
+    "words": 3154,
+    "non_monotonic": 0,
+    "end_before_start": 0,
+    "outside_audio": 0,
+    "overlap_gt_50ms": 0,
+    "zero_length": 0
+   },
+   "word_onset_vs_mms": {
+    "n": 2314,
+    "median_ms": 264.0,
+    "mean_ms": 266.0,
+    "p90_ms": 353.0,
+    "within_100ms": 0.004,
+    "within_200ms": 0.161
+   },
+   "word_offset_vs_mms": {
+    "n": 2314,
+    "median_ms": 364.0,
+    "mean_ms": 475.1,
+    "p90_ms": 768.0,
+    "within_100ms": 0.001,
+    "within_200ms": 0.115
+   },
+   "onset_signed_median_ms": 264.0,
+   "offset_signed_median_ms": 364.0,
+   "word_onset_bias_removed_in_sample": {
+    "n": 2314,
+    "median_ms": 46.0,
+    "mean_ms": 54.3,
+    "p90_ms": 108.0,
+    "within_100ms": 0.873,
+    "within_200ms": 0.994
+   },
+   "word_offset_bias_removed_in_sample": {
+    "n": 2314,
+    "median_ms": 111.0,
+    "mean_ms": 222.7,
+    "p90_ms": 404.0,
+    "within_100ms": 0.462,
+    "within_200ms": 0.805
+   }
+  },
+  {
+   "set": "fleurs_core",
+   "package": "asr.fa.shenava-rizeh-v1.0-tract-fp32",
+   "variant": "t1",
+   "word_ts": "ctc_aggregated",
+   "sanity": {
+    "words": 3187,
+    "non_monotonic": 0,
+    "end_before_start": 0,
+    "outside_audio": 0,
+    "overlap_gt_50ms": 0,
+    "zero_length": 0
+   },
+   "word_onset_vs_mms": {
+    "n": 2690,
+    "median_ms": 285.0,
+    "mean_ms": 284.5,
+    "p90_ms": 370.0,
+    "within_100ms": 0.007,
+    "within_200ms": 0.102
+   },
+   "word_offset_vs_mms": {
+    "n": 2690,
+    "median_ms": 369.0,
+    "mean_ms": 491.0,
+    "p90_ms": 778.0,
+    "within_100ms": 0.003,
+    "within_200ms": 0.058
+   },
+   "onset_signed_median_ms": 285.0,
+   "offset_signed_median_ms": 369.0,
+   "word_onset_bias_removed_in_sample": {
+    "n": 2690,
+    "median_ms": 43.0,
+    "mean_ms": 55.2,
+    "p90_ms": 114.0,
+    "within_100ms": 0.859,
+    "within_200ms": 0.986
+   },
+   "word_offset_bias_removed_in_sample": {
+    "n": 2690,
+    "median_ms": 101.0,
+    "mean_ms": 224.6,
+    "p90_ms": 415.0,
+    "within_100ms": 0.494,
+    "within_200ms": 0.805
+   }
+  },
+  {
+   "set": "fleurs_core",
+   "package": "asr.fa.shenava-rizeh-v1.0-tract-fp32",
+   "variant": "t2",
+   "word_ts": "ctc_aggregated",
+   "sanity": {
+    "words": 3187,
+    "non_monotonic": 0,
+    "end_before_start": 0,
+    "outside_audio": 0,
+    "overlap_gt_50ms": 0,
+    "zero_length": 0
+   },
+   "word_onset_vs_mms": {
+    "n": 2690,
+    "median_ms": 285.0,
+    "mean_ms": 284.5,
+    "p90_ms": 370.0,
+    "within_100ms": 0.007,
+    "within_200ms": 0.102
+   },
+   "word_offset_vs_mms": {
+    "n": 2690,
+    "median_ms": 369.0,
+    "mean_ms": 491.0,
+    "p90_ms": 778.0,
+    "within_100ms": 0.003,
+    "within_200ms": 0.058
+   },
+   "onset_signed_median_ms": 285.0,
+   "offset_signed_median_ms": 369.0,
+   "word_onset_bias_removed_in_sample": {
+    "n": 2690,
+    "median_ms": 43.0,
+    "mean_ms": 55.2,
+    "p90_ms": 114.0,
+    "within_100ms": 0.859,
+    "within_200ms": 0.986
+   },
+   "word_offset_bias_removed_in_sample": {
+    "n": 2690,
+    "median_ms": 101.0,
+    "mean_ms": 224.6,
+    "p90_ms": 415.0,
+    "within_100ms": 0.494,
+    "within_200ms": 0.805
+   }
+  },
+  {
+   "set": "fleurs_core",
+   "package": "asr.fa.shenava-rizeh-v1.0-tract-fp32",
+   "variant": "t4",
+   "word_ts": "ctc_aggregated",
+   "sanity": {
+    "words": 3187,
+    "non_monotonic": 0,
+    "end_before_start": 0,
+    "outside_audio": 0,
+    "overlap_gt_50ms": 0,
+    "zero_length": 0
+   },
+   "word_onset_vs_mms": {
+    "n": 2690,
+    "median_ms": 285.0,
+    "mean_ms": 284.5,
+    "p90_ms": 370.0,
+    "within_100ms": 0.007,
+    "within_200ms": 0.102
+   },
+   "word_offset_vs_mms": {
+    "n": 2690,
+    "median_ms": 369.0,
+    "mean_ms": 491.0,
+    "p90_ms": 778.0,
+    "within_100ms": 0.003,
+    "within_200ms": 0.058
+   },
+   "onset_signed_median_ms": 285.0,
+   "offset_signed_median_ms": 369.0,
+   "word_onset_bias_removed_in_sample": {
+    "n": 2690,
+    "median_ms": 43.0,
+    "mean_ms": 55.2,
+    "p90_ms": 114.0,
+    "within_100ms": 0.859,
+    "within_200ms": 0.986
+   },
+   "word_offset_bias_removed_in_sample": {
+    "n": 2690,
+    "median_ms": 101.0,
+    "mean_ms": 224.6,
+    "p90_ms": 415.0,
+    "within_100ms": 0.494,
+    "within_200ms": 0.805
+   }
+  },
+  {
+   "set": "fleurs_core",
+   "package": "asr.fa.shenava-rizeh-v1.0-tract-int4",
+   "variant": "t1",
+   "word_ts": "ctc_aggregated",
+   "sanity": {
+    "words": 3185,
+    "non_monotonic": 0,
+    "end_before_start": 0,
+    "outside_audio": 0,
+    "overlap_gt_50ms": 0,
+    "zero_length": 0
+   },
+   "word_onset_vs_mms": {
+    "n": 2677,
+    "median_ms": 286.0,
+    "mean_ms": 285.7,
+    "p90_ms": 371.0,
+    "within_100ms": 0.005,
+    "within_200ms": 0.097
+   },
+   "word_offset_vs_mms": {
+    "n": 2677,
+    "median_ms": 369.0,
+    "mean_ms": 490.8,
+    "p90_ms": 778.0,
+    "within_100ms": 0.003,
+    "within_200ms": 0.051
+   },
+   "onset_signed_median_ms": 286.0,
+   "offset_signed_median_ms": 369.0,
+   "word_onset_bias_removed_in_sample": {
+    "n": 2677,
+    "median_ms": 42.0,
+    "mean_ms": 54.0,
+    "p90_ms": 112.0,
+    "within_100ms": 0.863,
+    "within_200ms": 0.988
+   },
+   "word_offset_bias_removed_in_sample": {
+    "n": 2677,
+    "median_ms": 100.0,
+    "mean_ms": 221.5,
+    "p90_ms": 409.0,
+    "within_100ms": 0.504,
+    "within_200ms": 0.809
+   }
+  },
+  {
+   "set": "fleurs_core",
+   "package": "asr.fa.shenava-rizeh-v1.0-tract-int4",
+   "variant": "t2",
+   "word_ts": "ctc_aggregated",
+   "sanity": {
+    "words": 3185,
+    "non_monotonic": 0,
+    "end_before_start": 0,
+    "outside_audio": 0,
+    "overlap_gt_50ms": 0,
+    "zero_length": 0
+   },
+   "word_onset_vs_mms": {
+    "n": 2677,
+    "median_ms": 286.0,
+    "mean_ms": 285.7,
+    "p90_ms": 371.0,
+    "within_100ms": 0.005,
+    "within_200ms": 0.097
+   },
+   "word_offset_vs_mms": {
+    "n": 2677,
+    "median_ms": 369.0,
+    "mean_ms": 490.8,
+    "p90_ms": 778.0,
+    "within_100ms": 0.003,
+    "within_200ms": 0.051
+   },
+   "onset_signed_median_ms": 286.0,
+   "offset_signed_median_ms": 369.0,
+   "word_onset_bias_removed_in_sample": {
+    "n": 2677,
+    "median_ms": 42.0,
+    "mean_ms": 54.0,
+    "p90_ms": 112.0,
+    "within_100ms": 0.863,
+    "within_200ms": 0.988
+   },
+   "word_offset_bias_removed_in_sample": {
+    "n": 2677,
+    "median_ms": 100.0,
+    "mean_ms": 221.5,
+    "p90_ms": 409.0,
+    "within_100ms": 0.504,
+    "within_200ms": 0.809
+   }
+  },
+  {
+   "set": "fleurs_core",
+   "package": "asr.fa.shenava-rizeh-v1.0-tract-int4",
+   "variant": "t4",
+   "word_ts": "ctc_aggregated",
+   "sanity": {
+    "words": 3185,
+    "non_monotonic": 0,
+    "end_before_start": 0,
+    "outside_audio": 0,
+    "overlap_gt_50ms": 0,
+    "zero_length": 0
+   },
+   "word_onset_vs_mms": {
+    "n": 2677,
+    "median_ms": 286.0,
+    "mean_ms": 285.7,
+    "p90_ms": 371.0,
+    "within_100ms": 0.005,
+    "within_200ms": 0.097
+   },
+   "word_offset_vs_mms": {
+    "n": 2677,
+    "median_ms": 369.0,
+    "mean_ms": 490.8,
+    "p90_ms": 778.0,
+    "within_100ms": 0.003,
+    "within_200ms": 0.051
+   },
+   "onset_signed_median_ms": 286.0,
+   "offset_signed_median_ms": 369.0,
+   "word_onset_bias_removed_in_sample": {
+    "n": 2677,
+    "median_ms": 42.0,
+    "mean_ms": 54.0,
+    "p90_ms": 112.0,
+    "within_100ms": 0.863,
+    "within_200ms": 0.988
+   },
+   "word_offset_bias_removed_in_sample": {
+    "n": 2677,
+    "median_ms": 100.0,
+    "mean_ms": 221.5,
+    "p90_ms": 409.0,
+    "within_100ms": 0.504,
+    "within_200ms": 0.809
+   }
+  },
+  {
+   "set": "fleurs_core",
+   "package": "asr.fa.shenava-rizeh-v1.0-tract-int8",
+   "variant": "t1",
+   "word_ts": "ctc_aggregated",
+   "sanity": {
+    "words": 3187,
+    "non_monotonic": 0,
+    "end_before_start": 0,
+    "outside_audio": 0,
+    "overlap_gt_50ms": 0,
+    "zero_length": 0
+   },
+   "word_onset_vs_mms": {
+    "n": 2685,
+    "median_ms": 285.0,
+    "mean_ms": 283.8,
+    "p90_ms": 370.0,
+    "within_100ms": 0.007,
+    "within_200ms": 0.104
+   },
+   "word_offset_vs_mms": {
+    "n": 2685,
+    "median_ms": 369.0,
+    "mean_ms": 488.4,
+    "p90_ms": 775.0,
+    "within_100ms": 0.003,
+    "within_200ms": 0.063
+   },
+   "onset_signed_median_ms": 285.0,
+   "offset_signed_median_ms": 369.0,
+   "word_onset_bias_removed_in_sample": {
+    "n": 2685,
+    "median_ms": 43.0,
+    "mean_ms": 55.2,
+    "p90_ms": 115.0,
+    "within_100ms": 0.858,
+    "within_200ms": 0.985
+   },
+   "word_offset_bias_removed_in_sample": {
+    "n": 2685,
+    "median_ms": 102.0,
+    "mean_ms": 223.3,
+    "p90_ms": 406.0,
+    "within_100ms": 0.49,
+    "within_200ms": 0.804
+   }
+  },
+  {
+   "set": "fleurs_core",
+   "package": "asr.fa.shenava-rizeh-v1.0-tract-int8",
+   "variant": "t2",
+   "word_ts": "ctc_aggregated",
+   "sanity": {
+    "words": 3187,
+    "non_monotonic": 0,
+    "end_before_start": 0,
+    "outside_audio": 0,
+    "overlap_gt_50ms": 0,
+    "zero_length": 0
+   },
+   "word_onset_vs_mms": {
+    "n": 2685,
+    "median_ms": 285.0,
+    "mean_ms": 283.8,
+    "p90_ms": 370.0,
+    "within_100ms": 0.007,
+    "within_200ms": 0.104
+   },
+   "word_offset_vs_mms": {
+    "n": 2685,
+    "median_ms": 369.0,
+    "mean_ms": 488.4,
+    "p90_ms": 775.0,
+    "within_100ms": 0.003,
+    "within_200ms": 0.063
+   },
+   "onset_signed_median_ms": 285.0,
+   "offset_signed_median_ms": 369.0,
+   "word_onset_bias_removed_in_sample": {
+    "n": 2685,
+    "median_ms": 43.0,
+    "mean_ms": 55.2,
+    "p90_ms": 115.0,
+    "within_100ms": 0.858,
+    "within_200ms": 0.985
+   },
+   "word_offset_bias_removed_in_sample": {
+    "n": 2685,
+    "median_ms": 102.0,
+    "mean_ms": 223.3,
+    "p90_ms": 406.0,
+    "within_100ms": 0.49,
+    "within_200ms": 0.804
+   }
+  },
+  {
+   "set": "fleurs_core",
+   "package": "asr.fa.shenava-rizeh-v1.0-tract-int8",
+   "variant": "t4",
+   "word_ts": "ctc_aggregated",
+   "sanity": {
+    "words": 3187,
+    "non_monotonic": 0,
+    "end_before_start": 0,
+    "outside_audio": 0,
+    "overlap_gt_50ms": 0,
+    "zero_length": 0
+   },
+   "word_onset_vs_mms": {
+    "n": 2685,
+    "median_ms": 285.0,
+    "mean_ms": 283.8,
+    "p90_ms": 370.0,
+    "within_100ms": 0.007,
+    "within_200ms": 0.104
+   },
+   "word_offset_vs_mms": {
+    "n": 2685,
+    "median_ms": 369.0,
+    "mean_ms": 488.4,
+    "p90_ms": 775.0,
+    "within_100ms": 0.003,
+    "within_200ms": 0.063
+   },
+   "onset_signed_median_ms": 285.0,
+   "offset_signed_median_ms": 369.0,
+   "word_onset_bias_removed_in_sample": {
+    "n": 2685,
+    "median_ms": 43.0,
+    "mean_ms": 55.2,
+    "p90_ms": 115.0,
+    "within_100ms": 0.858,
+    "within_200ms": 0.985
+   },
+   "word_offset_bias_removed_in_sample": {
+    "n": 2685,
+    "median_ms": 102.0,
+    "mean_ms": 223.3,
+    "p90_ms": 406.0,
+    "within_100ms": 0.49,
+    "within_200ms": 0.804
    }
   },
   {
@@ -773,6 +1391,48 @@
   },
   {
    "set": "fleurs_dev40",
+   "package": "asr.fa.shenava-rizeh-pizeh-v1.0-tract-int4",
+   "variant": "t4",
+   "word_ts": "ctc_aggregated",
+   "sanity": {
+    "words": 1058,
+    "non_monotonic": 0,
+    "end_before_start": 0,
+    "outside_audio": 0,
+    "overlap_gt_50ms": 0,
+    "zero_length": 0
+   }
+  },
+  {
+   "set": "fleurs_dev40",
+   "package": "asr.fa.shenava-rizeh-v1.0-tract-int4",
+   "variant": "t4",
+   "word_ts": "ctc_aggregated",
+   "sanity": {
+    "words": 1075,
+    "non_monotonic": 0,
+    "end_before_start": 0,
+    "outside_audio": 0,
+    "overlap_gt_50ms": 0,
+    "zero_length": 0
+   }
+  },
+  {
+   "set": "fleurs_dev40",
+   "package": "asr.fa.shenava-rizeh-v1.0-tract-int8",
+   "variant": "t4",
+   "word_ts": "ctc_aggregated",
+   "sanity": {
+    "words": 1074,
+    "non_monotonic": 0,
+    "end_before_start": 0,
+    "outside_audio": 0,
+    "overlap_gt_50ms": 0,
+    "zero_length": 0
+   }
+  },
+  {
+   "set": "fleurs_dev40",
    "package": "asr.fa.shenava-rizeh-v1.5-tzf",
    "variant": "t4b1",
    "word_ts": "native",
@@ -881,6 +1541,150 @@
     "outside_audio": 0,
     "overlap_gt_50ms": 0,
     "zero_length": 17
+   }
+  },
+  {
+   "set": "fleurs_long",
+   "package": "asr.fa.shenava-rizeh-pizeh-v1.0-tract-int4",
+   "variant": "t4",
+   "word_ts": "ctc_aggregated",
+   "sanity": {
+    "words": 1163,
+    "non_monotonic": 0,
+    "end_before_start": 0,
+    "outside_audio": 0,
+    "overlap_gt_50ms": 0,
+    "zero_length": 0
+   },
+   "word_onset_vs_mms": {
+    "n": 866,
+    "median_ms": 251.0,
+    "mean_ms": 256.7,
+    "p90_ms": 346.0,
+    "within_100ms": 0.008,
+    "within_200ms": 0.189
+   },
+   "word_offset_vs_mms": {
+    "n": 866,
+    "median_ms": 349.0,
+    "mean_ms": 551.7,
+    "p90_ms": 775.0,
+    "within_100ms": 0.006,
+    "within_200ms": 0.151
+   },
+   "onset_signed_median_ms": 251.0,
+   "offset_signed_median_ms": 349.0,
+   "word_onset_bias_removed_in_sample": {
+    "n": 866,
+    "median_ms": 42.0,
+    "mean_ms": 53.9,
+    "p90_ms": 117.0,
+    "within_100ms": 0.857,
+    "within_200ms": 0.997
+   },
+   "word_offset_bias_removed_in_sample": {
+    "n": 866,
+    "median_ms": 113.5,
+    "mean_ms": 312.0,
+    "p90_ms": 426.0,
+    "within_100ms": 0.462,
+    "within_200ms": 0.791
+   }
+  },
+  {
+   "set": "fleurs_long",
+   "package": "asr.fa.shenava-rizeh-v1.0-tract-int4",
+   "variant": "t4",
+   "word_ts": "ctc_aggregated",
+   "sanity": {
+    "words": 1173,
+    "non_monotonic": 0,
+    "end_before_start": 0,
+    "outside_audio": 0,
+    "overlap_gt_50ms": 0,
+    "zero_length": 0
+   },
+   "word_onset_vs_mms": {
+    "n": 1005,
+    "median_ms": 254.0,
+    "mean_ms": 255.3,
+    "p90_ms": 349.0,
+    "within_100ms": 0.022,
+    "within_200ms": 0.218
+   },
+   "word_offset_vs_mms": {
+    "n": 1005,
+    "median_ms": 318.0,
+    "mean_ms": 536.6,
+    "p90_ms": 738.0,
+    "within_100ms": 0.016,
+    "within_200ms": 0.143
+   },
+   "onset_signed_median_ms": 254.0,
+   "offset_signed_median_ms": 318.0,
+   "word_onset_bias_removed_in_sample": {
+    "n": 1005,
+    "median_ms": 48.0,
+    "mean_ms": 59.4,
+    "p90_ms": 123.0,
+    "within_100ms": 0.82,
+    "within_200ms": 0.984
+   },
+   "word_offset_bias_removed_in_sample": {
+    "n": 1005,
+    "median_ms": 96.0,
+    "mean_ms": 308.5,
+    "p90_ms": 420.0,
+    "within_100ms": 0.505,
+    "within_200ms": 0.804
+   }
+  },
+  {
+   "set": "fleurs_long",
+   "package": "asr.fa.shenava-rizeh-v1.0-tract-int8",
+   "variant": "t4",
+   "word_ts": "ctc_aggregated",
+   "sanity": {
+    "words": 1173,
+    "non_monotonic": 0,
+    "end_before_start": 0,
+    "outside_audio": 0,
+    "overlap_gt_50ms": 0,
+    "zero_length": 0
+   },
+   "word_onset_vs_mms": {
+    "n": 1003,
+    "median_ms": 250.0,
+    "mean_ms": 250.8,
+    "p90_ms": 336.0,
+    "within_100ms": 0.028,
+    "within_200ms": 0.256
+   },
+   "word_offset_vs_mms": {
+    "n": 1003,
+    "median_ms": 314.0,
+    "mean_ms": 535.5,
+    "p90_ms": 763.0,
+    "within_100ms": 0.021,
+    "within_200ms": 0.16
+   },
+   "onset_signed_median_ms": 249.0,
+   "offset_signed_median_ms": 313.0,
+   "word_onset_bias_removed_in_sample": {
+    "n": 1003,
+    "median_ms": 49.0,
+    "mean_ms": 64.2,
+    "p90_ms": 124.0,
+    "within_100ms": 0.825,
+    "within_200ms": 0.978
+   },
+   "word_offset_bias_removed_in_sample": {
+    "n": 1003,
+    "median_ms": 100.0,
+    "mean_ms": 314.7,
+    "p90_ms": 450.0,
+    "within_100ms": 0.499,
+    "within_200ms": 0.798
    }
   },
   {
@@ -1221,6 +2025,48 @@
   },
   {
    "set": "fleurs_test",
+   "package": "asr.fa.shenava-rizeh-pizeh-v1.0-tract-int4",
+   "variant": "t4",
+   "word_ts": "ctc_aggregated",
+   "sanity": {
+    "words": 22160,
+    "non_monotonic": 0,
+    "end_before_start": 0,
+    "outside_audio": 0,
+    "overlap_gt_50ms": 0,
+    "zero_length": 0
+   }
+  },
+  {
+   "set": "fleurs_test",
+   "package": "asr.fa.shenava-rizeh-v1.0-tract-int4",
+   "variant": "t4",
+   "word_ts": "ctc_aggregated",
+   "sanity": {
+    "words": 22316,
+    "non_monotonic": 0,
+    "end_before_start": 0,
+    "outside_audio": 0,
+    "overlap_gt_50ms": 0,
+    "zero_length": 0
+   }
+  },
+  {
+   "set": "fleurs_test",
+   "package": "asr.fa.shenava-rizeh-v1.0-tract-int8",
+   "variant": "t4",
+   "word_ts": "ctc_aggregated",
+   "sanity": {
+    "words": 22309,
+    "non_monotonic": 0,
+    "end_before_start": 0,
+    "outside_audio": 0,
+    "overlap_gt_50ms": 0,
+    "zero_length": 0
+   }
+  },
+  {
+   "set": "fleurs_test",
    "package": "asr.fa.shenava-rizeh-v1.5-tzf",
    "variant": "t4b1",
    "word_ts": "native",
@@ -1316,6 +2162,108 @@
     "overlap_gt_50ms": 0,
     "zero_length": 0
    }
+  },
+  {
+   "set": "hambam_long",
+   "package": "asr.fa.shenava-rizeh-pizeh-v1.0-tract-int4",
+   "variant": "t4",
+   "word_ts": "ctc_aggregated",
+   "sanity": {
+    "words": 1234,
+    "non_monotonic": 0,
+    "end_before_start": 0,
+    "outside_audio": 0,
+    "overlap_gt_50ms": 0,
+    "zero_length": 0
+   },
+   "utterance_onset_vs_human": {
+    "n": 211,
+    "median_ms": 152.0,
+    "mean_ms": 211.9,
+    "p90_ms": 499.0,
+    "within_100ms": 0.332,
+    "within_200ms": 0.616
+   },
+   "utterance_offset_vs_human": {
+    "n": 211,
+    "median_ms": 152.0,
+    "mean_ms": 203.9,
+    "p90_ms": 453.0,
+    "within_100ms": 0.341,
+    "within_200ms": 0.621
+   },
+   "utterance_onset_signed_median_ms": -41.0,
+   "utterance_offset_signed_median_ms": -73.0,
+   "utterances": 212,
+   "utterances_without_words": 1
+  },
+  {
+   "set": "hambam_long",
+   "package": "asr.fa.shenava-rizeh-v1.0-tract-int4",
+   "variant": "t4",
+   "word_ts": "ctc_aggregated",
+   "sanity": {
+    "words": 1280,
+    "non_monotonic": 0,
+    "end_before_start": 0,
+    "outside_audio": 0,
+    "overlap_gt_50ms": 0,
+    "zero_length": 0
+   },
+   "utterance_onset_vs_human": {
+    "n": 211,
+    "median_ms": 190.0,
+    "mean_ms": 239.4,
+    "p90_ms": 511.0,
+    "within_100ms": 0.251,
+    "within_200ms": 0.536
+   },
+   "utterance_offset_vs_human": {
+    "n": 211,
+    "median_ms": 190.0,
+    "mean_ms": 231.4,
+    "p90_ms": 499.0,
+    "within_100ms": 0.27,
+    "within_200ms": 0.536
+   },
+   "utterance_onset_signed_median_ms": -67.0,
+   "utterance_offset_signed_median_ms": -90.0,
+   "utterances": 212,
+   "utterances_without_words": 1
+  },
+  {
+   "set": "hambam_long",
+   "package": "asr.fa.shenava-rizeh-v1.0-tract-int8",
+   "variant": "t4",
+   "word_ts": "ctc_aggregated",
+   "sanity": {
+    "words": 1279,
+    "non_monotonic": 0,
+    "end_before_start": 0,
+    "outside_audio": 0,
+    "overlap_gt_50ms": 0,
+    "zero_length": 0
+   },
+   "utterance_onset_vs_human": {
+    "n": 210,
+    "median_ms": 187.0,
+    "mean_ms": 246.1,
+    "p90_ms": 533.0,
+    "within_100ms": 0.238,
+    "within_200ms": 0.543
+   },
+   "utterance_offset_vs_human": {
+    "n": 210,
+    "median_ms": 193.0,
+    "mean_ms": 237.2,
+    "p90_ms": 533.0,
+    "within_100ms": 0.281,
+    "within_200ms": 0.524
+   },
+   "utterance_onset_signed_median_ms": -70.0,
+   "utterance_offset_signed_median_ms": -87.0,
+   "utterances": 212,
+   "utterances_without_words": 2
   },
   {
    "set": "hambam_long",
@@ -1557,6 +2505,48 @@
   },
   {
    "set": "noise_cafe10",
+   "package": "asr.fa.shenava-rizeh-pizeh-v1.0-tract-int4",
+   "variant": "t4",
+   "word_ts": "ctc_aggregated",
+   "sanity": {
+    "words": 3135,
+    "non_monotonic": 0,
+    "end_before_start": 0,
+    "outside_audio": 0,
+    "overlap_gt_50ms": 0,
+    "zero_length": 0
+   }
+  },
+  {
+   "set": "noise_cafe10",
+   "package": "asr.fa.shenava-rizeh-v1.0-tract-int4",
+   "variant": "t4",
+   "word_ts": "ctc_aggregated",
+   "sanity": {
+    "words": 3189,
+    "non_monotonic": 0,
+    "end_before_start": 0,
+    "outside_audio": 0,
+    "overlap_gt_50ms": 0,
+    "zero_length": 0
+   }
+  },
+  {
+   "set": "noise_cafe10",
+   "package": "asr.fa.shenava-rizeh-v1.0-tract-int8",
+   "variant": "t4",
+   "word_ts": "ctc_aggregated",
+   "sanity": {
+    "words": 3189,
+    "non_monotonic": 0,
+    "end_before_start": 0,
+    "outside_audio": 0,
+    "overlap_gt_50ms": 0,
+    "zero_length": 0
+   }
+  },
+  {
+   "set": "noise_cafe10",
    "package": "asr.fa.shenava-rizeh-v1.5-tzf",
    "variant": "t4b1",
    "word_ts": "native",
@@ -1646,6 +2636,48 @@
    "word_ts": "native",
    "sanity": {
     "words": 2976,
+    "non_monotonic": 0,
+    "end_before_start": 0,
+    "outside_audio": 0,
+    "overlap_gt_50ms": 0,
+    "zero_length": 0
+   }
+  },
+  {
+   "set": "noise_cafe5",
+   "package": "asr.fa.shenava-rizeh-pizeh-v1.0-tract-int4",
+   "variant": "t4",
+   "word_ts": "ctc_aggregated",
+   "sanity": {
+    "words": 3009,
+    "non_monotonic": 0,
+    "end_before_start": 0,
+    "outside_audio": 0,
+    "overlap_gt_50ms": 0,
+    "zero_length": 0
+   }
+  },
+  {
+   "set": "noise_cafe5",
+   "package": "asr.fa.shenava-rizeh-v1.0-tract-int4",
+   "variant": "t4",
+   "word_ts": "ctc_aggregated",
+   "sanity": {
+    "words": 3183,
+    "non_monotonic": 0,
+    "end_before_start": 0,
+    "outside_audio": 0,
+    "overlap_gt_50ms": 0,
+    "zero_length": 0
+   }
+  },
+  {
+   "set": "noise_cafe5",
+   "package": "asr.fa.shenava-rizeh-v1.0-tract-int8",
+   "variant": "t4",
+   "word_ts": "ctc_aggregated",
+   "sanity": {
+    "words": 3176,
     "non_monotonic": 0,
     "end_before_start": 0,
     "outside_audio": 0,
@@ -1753,6 +2785,48 @@
   },
   {
    "set": "noise_street10",
+   "package": "asr.fa.shenava-rizeh-pizeh-v1.0-tract-int4",
+   "variant": "t4",
+   "word_ts": "ctc_aggregated",
+   "sanity": {
+    "words": 3137,
+    "non_monotonic": 0,
+    "end_before_start": 0,
+    "outside_audio": 0,
+    "overlap_gt_50ms": 0,
+    "zero_length": 0
+   }
+  },
+  {
+   "set": "noise_street10",
+   "package": "asr.fa.shenava-rizeh-v1.0-tract-int4",
+   "variant": "t4",
+   "word_ts": "ctc_aggregated",
+   "sanity": {
+    "words": 3194,
+    "non_monotonic": 0,
+    "end_before_start": 0,
+    "outside_audio": 0,
+    "overlap_gt_50ms": 0,
+    "zero_length": 0
+   }
+  },
+  {
+   "set": "noise_street10",
+   "package": "asr.fa.shenava-rizeh-v1.0-tract-int8",
+   "variant": "t4",
+   "word_ts": "ctc_aggregated",
+   "sanity": {
+    "words": 3196,
+    "non_monotonic": 0,
+    "end_before_start": 0,
+    "outside_audio": 0,
+    "overlap_gt_50ms": 0,
+    "zero_length": 0
+   }
+  },
+  {
+   "set": "noise_street10",
    "package": "asr.fa.shenava-rizeh-v1.5-tzf",
    "variant": "t4b1",
    "word_ts": "native",
@@ -1842,6 +2916,48 @@
    "word_ts": "native",
    "sanity": {
     "words": 2991,
+    "non_monotonic": 0,
+    "end_before_start": 0,
+    "outside_audio": 0,
+    "overlap_gt_50ms": 0,
+    "zero_length": 0
+   }
+  },
+  {
+   "set": "noise_street5",
+   "package": "asr.fa.shenava-rizeh-pizeh-v1.0-tract-int4",
+   "variant": "t4",
+   "word_ts": "ctc_aggregated",
+   "sanity": {
+    "words": 3090,
+    "non_monotonic": 0,
+    "end_before_start": 0,
+    "outside_audio": 0,
+    "overlap_gt_50ms": 0,
+    "zero_length": 0
+   }
+  },
+  {
+   "set": "noise_street5",
+   "package": "asr.fa.shenava-rizeh-v1.0-tract-int4",
+   "variant": "t4",
+   "word_ts": "ctc_aggregated",
+   "sanity": {
+    "words": 3183,
+    "non_monotonic": 0,
+    "end_before_start": 0,
+    "outside_audio": 0,
+    "overlap_gt_50ms": 0,
+    "zero_length": 0
+   }
+  },
+  {
+   "set": "noise_street5",
+   "package": "asr.fa.shenava-rizeh-v1.0-tract-int8",
+   "variant": "t4",
+   "word_ts": "ctc_aggregated",
+   "sanity": {
+    "words": 3182,
     "non_monotonic": 0,
     "end_before_start": 0,
     "outside_audio": 0,

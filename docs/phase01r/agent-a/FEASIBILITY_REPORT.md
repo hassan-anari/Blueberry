@@ -39,7 +39,7 @@ contingency for the licence decision (ADR-R-A06), not as a shipped fallback.
 | Synthetic tests | PASS — 32/32 contract tests on Windows (fake engine), normaliser C↔Python 15/15 |
 | Pack lifecycle (real pack) | PASS — download → SHA-256 verify → remove → offline import → remove on Windows; checksum mismatch rejected |
 | Offline inference | PASS — tinyasr (and tract) transcribed with outbound network blocked for `bbasr.exe` by a firewall rule |
-| Real inference, CI VM | tinyasr ×3 packs, Vosk, Whisper turbo: full matrix complete; tract-ctc ×4 graphs: see PERSIAN_BENCHMARK_REPORT (CI job status recorded in GATE_REGISTER) |
+| Real inference, CI VM | tinyasr ×3 packs (66 runs), tract-ctc ×4 graphs (39 runs), Vosk (10), Whisper turbo (dev40 + core120 matched; WHISPER_B_STATUS) — all runs rc 0 |
 | Timestamps | PASS for tinyasr against MMS-FA forced alignment (TIMESTAMP_VALIDATION) |
 | Owner hardware / own speech / interactive desktop | **NOT RUN** |
 
@@ -55,8 +55,9 @@ contingency for the licence decision (ADR-R-A06), not as a shipped fallback.
 4. **One runtime serves en-fa and both Shenava TZF fine-tunes** (verified by execution); the tract Shenava models are a different
    architecture (FastConformer CTC) and need the separate tract-ctc runtime.
 5. **Rizeh tract INT4 runs natively** (tract-onnx 0.23.11, no ONNX Runtime, no browser). The published graphs only work with 25-frame
-   steps (the model card's 121-frame chunking produces garbage), INT8 output differs from INT4, INT4 cold load is slow; quality and
-   speed are below tinyasr on every set (PERSIAN_BENCHMARK_REPORT) and FLEURS may be in its training data.
+   steps (the model card's 121-frame chunking produces garbage), INT8 output differs from INT4, INT4 cold load is slow; INT8 output differs from INT4, INT4 cold load is 20.3 s on the CI VM. Measured: FLEURS test WER 0.144 (INT4) / 0.141 (INT8), CV 0.274,
+   RTF 0.106 / 0.166, no thread scaling, word onsets +286 ms late (calibration needed), never writes ZWNJ; Pizeh INT4 is the lightest
+   (14.5 MB, RTF 0.055) but WER 0.277. Below tinyasr on every set although FLEURS may be in its training data.
 6. **Beam vs greedy.** Beam 4 vs greedy: up to 0.8 WER points better (Shenava v1.6 dev40 0.073 vs 0.081), on some sets equal or marginally worse (en-fa long-form, CV), for ~18 % more time; recommended default beam 4 (RTF still ≈ 0.019), greedy as a speed option.
 7. **Timing.** tinyasr word onsets: median 72 ms from forced alignment, 86 % within 200 ms, constant late bias ≈ +48 ms, no drift on
    3-minute files. Vosk has the most accurate word timing; Whisper token times fail the criterion.

@@ -1,0 +1,9 @@
+
+Name                      : AMD EPYC 7763 64-Core Processor                
+NumberOfCores             : 2
+NumberOfLogicalProcessors : 4
+
+
+Name          : Microsoft Hyper-V Video
+DriverVersion : 10.0.26100.1150
+

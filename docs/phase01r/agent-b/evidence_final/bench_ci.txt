@@ -1,0 +1,8 @@
+bench talking-head-01              load 0.11 ms | gen 10.35 ms | warm 0.010 ms | preview med 84.9 ms p95 103.4 | viewport med 40.3 p95 44.0 ms | quality preview 389 ms viewport 160 ms | storyboard 2746 ms | glb 5.1 ms | 15614 tris
+bench cafe-product-01              load 0.10 ms | gen 8.09 ms | warm 0.007 ms | preview med 88.2 ms p95 95.2 | viewport med 50.3 p95 55.2 ms | quality preview 386 ms viewport 221 ms | storyboard 2755 ms | glb 4.6 ms | 15030 tris
+bench outdoor-walk-01              load 0.10 ms | gen 8.98 ms | warm 0.006 ms | preview med 83.3 ms p95 96.2 | viewport med 90.6 p95 142.4 ms | quality preview 385 ms viewport 411 ms | storyboard 2769 ms | glb 6.3 ms | 16122 tris
+bench owner-home-office-plan       load 0.35 ms | gen 10.03 ms | warm 0.008 ms | preview med 112.3 ms p95 120.2 | viewport med 55.4 p95 63.7 ms | quality preview 516 ms viewport 216 ms | storyboard 4266 ms | glb 6.9 ms | 20930 tris
+bench owner-coffee-shop-plan       load 0.68 ms | gen 11.36 ms | warm 0.014 ms | preview med 76.8 ms p95 81.7 | viewport med 85.4 p95 93.3 ms | quality preview 400 ms viewport 337 ms | storyboard 3588 ms | glb 6.9 ms | 30676 tris
+bench owner-clothing-boutique-plan load 0.50 ms | gen 19.42 ms | warm 0.011 ms | preview med 69.4 ms p95 93.8 | viewport med 117.0 p95 150.2 ms | quality preview 350 ms viewport 540 ms | storyboard 2729 ms | glb 13.9 ms | 33862 tris
+bench supp-cabinet-room-plan       load 0.71 ms | gen 11.24 ms | warm 0.013 ms | preview med 69.6 ms p95 82.2 | viewport med 109.4 p95 124.5 ms | quality preview 354 ms viewport 440 ms | storyboard 3126 ms | glb 6.4 ms | 29956 tris
+wrote ../../../evidence/bench_ci.json

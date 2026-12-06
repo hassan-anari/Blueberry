@@ -1,9 +1,9 @@
 # Gate Register — Phase 01R-B (3D Director feasibility)
-Revision 0.1.0 | 2026-12-06 | Phase 01R-B, Agent B
+Revision 0.2.0 | 2026-12-06 | Phase 01R-B, Agent B (final validation: G-3D-24 … G-3D-36 added, G-3D-21/22 updated)
 
 Status values: **PASS (CI)** = demonstrated by automated evidence on Windows CI · **PASS (CI, simulated)** = demonstrated with deterministic fixtures,
 no live AI · **PARTIAL** · **PENDING (owner)** = needs the owner's hands-on check (WINDOWS_VALIDATION_GUIDE.md) · **NOT RUN** · **N/A**.
-Evidence paths are relative to this folder; the source run is 47570979367 (`evidence/README.md`). Target IDs BB-3D-xxx are from PR #5
+Evidence paths are relative to this folder; G-3D-01…23 cite run 47570979367 (`evidence/README.md`); the final-validation gates cite run 47649776805 (`evidence_final/README.md`), which also re-ran every earlier test on the current code (selftest 44/44, AI sim 11/11, 21 Lab shots, engines 18/18). Target IDs BB-3D-xxx are from PR #5
 `docs/phase00/DIRECTOR_3D_EVALUATION.md` @ `f8d144a`.
 
 | Gate | Requirement (assignment §) | Targets | Status | Evidence |
@@ -28,9 +28,22 @@ Evidence paths are relative to this folder; the source run is 47570979367 (`evid
 | G-3D-18 | Measurements without misleading benchmarks: sizes, startup, latencies, frame times, RAM, CPU/GPU, revisions (§10) | — | **PASS (CI)** for what is listed; GPU utilisation and CPU % while rendering **NOT RUN** | PERFORMANCE_REPORT.md (§7 lists unmeasured items) |
 | G-3D-19 | Persian/English UI with Vazirmatn/Inter and Lucide icons (§5) | — | **PASS (CI)** screenshots · **PENDING (owner)** visual check | `lab_05`, `lab_06`, `lab_11`, `lab_12` (FA, RTL) |
 | G-3D-20 | Owner judgement: usefulness for real shoots, framing vs. own phone, CPU speed on own PC (guide §4) | — | **PENDING (owner)** | WINDOWS_VALIDATION_GUIDE.md |
-| G-3D-21 | Approximate location layout from photos/measurements (BB-3D-003) | BB-3D-003 | **NOT RUN** — out of scope here; spec has `certainty` fields; no photogrammetry claims | SCENE_SPECIFICATION §7 |
-| G-3D-22 | Live AI provider producing scene specs | — | **NOT RUN** by design (assignment §9) | ADR-B07 |
+| G-3D-21 | Approximate location layout from photos/measurements (BB-3D-003) | BB-3D-003 | **PASS (CI)** for approximate layout from photos (no metric claims); measurement-based scale implemented, **not exercised with a real measurement** | G-3D-29…31; PHOTO_TO_SCENE_FEASIBILITY.md |
+| G-3D-22 | Live AI provider producing scene specs | — | **NOT RUN** (third-party provider) by design; agent-model-generated location layers exist (G-3D-30) | ADR-B07, ADR-B10 |
 | G-3D-23 | GPU rendering backend on Windows | — | **NOT RUN** — not needed on CI evidence; decide after owner hardware results | ADR-B02 |
+| G-3D-24 | Visual fidelity: smooth normals with hard creases, rounded/bevelled furniture, better mannequin and equipment, AA, soft ambient, AO approximation, soft shadows, consistent clay materials (final §2) | — | **PASS (CI)** for implementation and before/after renders · **PENDING (owner)** look | VISUAL_FIDELITY_REPORT.md; `screenshots/final_validation/scenes/`, `abcd/` |
+| G-3D-25 | Lightweight/deterministic/correct picking preserved after the visual work (final §2) | — | **PASS (CI)** | `deterministic_render[1-3]`, `quality_preview_deterministic`, Lab drag test in `evidence_final/lab_shots_log.txt`, idle 0 renders |
+| G-3D-26 | A/B/C/D comparison with identical geometry/camera/framing, full-res, measured (final §3) | — | **PASS (CI)** | RENDERER_COMPARISON.md; `evidence_final/compare/abcd/*/abcd.json`; 12/12 Jolteon runs exit 0 |
+| G-3D-27 | Normals/material/detail loss in GLB import/export determined (final §3) | — | **PASS (CI)** — loss found in our exporter (flat) and importer (ignored NORMAL), fixed; Forma keeps normals | `glb_normals_roundtrip`; `forma_glb_inspect.jsonl` |
+| G-3D-28 | Forma as development-time baked asset library (final §3) | BB-3D-004 | **PASS (CI)** for 4 representative assets; library curation/licence review **OPEN** | `assets_forma/*.forma`; ADR-B09 |
+| G-3D-29 | Rendering modes: interactive + quality preview on the same scene/camera; no continuous rendering (final §4) | — | **PASS (CI)** | quality vs interactive hashes in `quality_preview_deterministic`; `lab_bench_ci.json` idle/minimized 0 renders |
+| G-3D-30 | ≥ 2 real-photo locations with provenance: single-photo + multi-photo; items 1–12 (final §5) | BB-3D-003 | **PASS (CI)** multi-photo (public domain, Cabinet Room 1946) · **PARTIAL** single-photo: 3 real owner photos, rights unverified → not redistributed (delivered privately) · owner multi-photo **NOT RUN** | PHOTO_TO_SCENE_FEASIBILITY.md; `refs/SOURCES.md` |
+| G-3D-31 | AI boundary: strict JSON Schema, conventions, asset ids, materials, room geometry, confidence/provenance, limits, prompt, valid/invalid examples, clear errors; Import Location Scene (final §6) | BB-3D-002 | **PASS (CI)** | MULTIMODAL_SCENE_GENERATION_CONTRACT.md; `location_invalid_rejected` 17/17; `locations/import_invalid.txt`; `lab_18`, `lab_19` |
+| G-3D-32 | Manual vs AI-generated kept distinct (final §6) | — | **PASS** | `generator.kind` in every layer; categories table in PHOTO_TO_SCENE_FEASIBILITY §2 |
+| G-3D-33 | Cinematography on a reconstructed location: presenter, phone/camera tripod, ring/softbox, ≥ 3 shots W/M/CU, 9:16, move path, editable placement, storyboard; constraint change preserves the location (final §7) | BB-3D-010 | **PASS (CI)** | `location_import_starter_plan[1-2]`, `location_preserved_under_constraint`, `quality_storyboard`; `cabinet_room/` |
+| G-3D-34 | Before/after performance (final §8) | — | **PASS (CI)** for listed metrics — interactive frames ≈ 3× slower than A; GPU/CPU % while rendering **unmeasured** · owner feel **PENDING** | UPDATED_PERFORMANCE_REPORT.md |
+| G-3D-35 | Updated portable Windows deliverable with photo-derived scenes, import, modes, refs, checksums, guide (final §9) | — | **PASS (CI)** | artifact `BlueberryDirectorLab-phase01r-b-win64`; `evidence_final/package_SHA256SUMS.txt`; WINDOWS_VALIDATION_GUIDE.md |
+| G-3D-36 | Owner photos with unverified rights never published (repo + public Actions artifacts) | — | **PASS** — SHA-256 scan of the tree before every push and of the CI artifacts: 0 matches; private shots only with `BB_LAB_PRIVATE_REF_SHOTS` (never set in CI) | `refs/README.txt`; PR description |
 
 ## Completion criteria (assignment §14)
 | Required reproducible evidence | Gate(s) | Status |
@@ -43,3 +56,11 @@ Evidence paths are relative to this folder; the source run is 47570979367 (`evid
 | Lighting setup | G-3D-08 | ✔ illustrative |
 | Storyboard generation | G-3D-07 | ✔ |
 | Scene persistence | G-3D-15 | ✔ |
+
+## Final-validation completion (owner brief §11)
+| Required | Gate(s) | Status |
+|---|---|---|
+| Visually improved lightweight renderer, before/after | G-3D-24, G-3D-25, G-3D-34 | ✔ (CI); owner look/feel pending |
+| A/B/C/D with Forma + Jolteon | G-3D-26, G-3D-27, G-3D-28 | ✔ |
+| Real photo → AI scene JSON → editable 3D → cinematography | G-3D-30…33 | ✔ multi-photo public-domain; single-photo owner rooms privately; owner multi-photo NOT RUN |
+| Regression tests + Windows CI, prior functionality preserved | all | ✔ selftest 44/44, AI sim 11/11, Lab shots 21, engines 18/18 |

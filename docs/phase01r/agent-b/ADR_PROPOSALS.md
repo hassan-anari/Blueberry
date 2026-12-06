@@ -1,5 +1,5 @@
 # Phase 01R-B — Architecture Decision Record proposals (agent B, 3D Director)
-Revision 0.1.0 | 2026-12-05 | Status of every ADR: **PROPOSED** — owner approval required; no 3D dependency is approved for shipping by this document
+Revision 0.2.0 | 2026-12-06 (final validation: B02/B05 amended, B09–B11 added) | Status of every ADR: **PROPOSED** — owner approval required; no 3D dependency is approved for shipping by this document
 (OWNER_SCOPE_ADDENDUM: "No 3D dependency is approved for shipping until practical validation").
 
 ---
@@ -23,7 +23,7 @@ rasteriser (~1 k lines) used identically by the interactive viewport, the 9:16 p
 behind the process boundary (ADR-B04).
 **Consequences.** + 0.42 MB module, no GPU/driver dependency, deterministic pixels, identical preview/export, works headless in CI;
 − CPU cost scales with pixels (measured median 11.7–28.4 ms per 1280×720 viewport frame and 29.7–33.7 ms per 540×960 shadowed preview on the 2-core CI VM without GPU, PERFORMANCE_REPORT §3);
-− flat shading only. An optional GPU backend can be added behind the same `render()` call if owner hardware results require it (not assumed).
+− ~~flat shading only~~ (superseded 2026-12-06: crease-smoothed per-vertex shading, hemi ambient, AO approximation, PCF shadows, edge AA and a 2×2 SSAA quality mode — VISUAL_FIDELITY_REPORT.md; interactive frames ≈ 3× the old cost, UPDATED_PERFORMANCE_REPORT.md). An optional GPU backend can be added behind the same `render()` call if owner hardware results require it (not assumed).
 **Rejected.** A as the default (three external toolchains, ~6 MB of engines, no viewport, Rust build chain, GPL component for geometry, measured 145–192 ms wall
 (97–138 ms engine-internal) per 270×480 Jolteon frame); B without the cache (would regenerate on every edit); Electron/Three.js/Unity/Unreal/Blender (excluded by scope).
 
@@ -46,6 +46,7 @@ results come back only as files that Blueberry validates (GLB through cgltf with
 **Decision.** Assets are generated in code (`bb3d_assets.c`): no external model files, clear provenance (original Blueberry work, same licence as the code),
 tiny footprint, deterministic, parametric colours/poses. External GLB props are allowed only via `imports` with SHA-256 and limits.
 **Consequences.** + zero licence risk; − stylised look. A curated, licensed asset pack (BB-3D-004) can be added later as a separate package.
+**Amendment (2026-12-06).** Library grown 27 → 52 assets with rounded/lathe/loft builders and remodelled equipment; procedural stays the default. Baked GLBs from Forma sources are the proposed route for a richer optional pack (ADR-B09).
 
 ## ADR-B06 — Camera and lens representation
 **Decision.** Store vertical FOV of the delivered frame + aspect; derive a "≈ mm FF-equivalent" only for display under one documented convention (long edge = 36 mm).
@@ -60,3 +61,25 @@ re-render). A future provider produces the *same* JSON (scene or constraint upda
 ## ADR-B08 — BoneDry deferred; procedural poses + linear blocking for V1
 **Decision.** V1 static scenes use 5 procedural mannequin poses and waypoint blocking with a procedural walk pose. BoneDry builds and runs on Windows and
 emits a skinned, animated GLB that cgltf parses, but evaluating skins/animation in our renderer is not implemented; revisit for BB-3D-013/014.
+
+## ADR-B09 — Forma as a development-time asset baker, not a runtime dependency
+**Context.** Owner asked whether Forma-quality geometry can replace the "primitive" look. CI baked four `.forma` sources (ring light, softbox,
+camera on tripod, armchair) to GLB: 512–1 920 tris, 21–46 KiB, smooth normals, render correctly in Blueberry (RENDERER_COMPARISON.md).
+**Decision.** Developers author `.forma` sources in the repo; CI bakes them with a pinned Forma commit (`--no-fs`) into GLBs with SHA-256; an
+optional asset pack ships only GLBs + provenance. The Lab never runs Forma at run time for ordinary editing.
+**Consequences.** + better-looking props without code; + no GPL executable in the core package; − licence position of Forma output and of any
+Forma standard-library content used by a source must be confirmed before shipping a pack (open item); − a second asset path to maintain.
+
+## ADR-B10 — Photo-derived location layer separate from the shot plan
+**Decision.** `blueberry.director3d.location` v1 (MULTIMODAL_SCENE_GENERATION_CONTRACT.md) holds only the environment interpreted from photos,
+with provenance (observed / inferred / user_provided / unknown) and confidence on every value, explicit `uncertain[]`, and photos referenced by
+name + SHA-256 only. The scene/shot plan references it by SHA-256 and owns people, equipment, shots. Any multimodal model (or a person) can produce
+the layer; Blueberry validates it as untrusted input (closed schema, limits, clear JSON-path errors).
+**Consequences.** + equipment changes never touch the reconstructed room (CI `location_preserved_under_constraint`); + AI vs manual is
+recorded in `generator.kind`; + photos never need to be redistributed; − rectangular rooms and a closed asset vocabulary in v1.
+
+## ADR-B11 — Two render modes, one renderer
+**Decision.** Interactive mode (1 sample/pixel + edge smoothing, 640 px shadow map) for editing; quality mode (2×2 SSAA, 1024 px map, wider PCF)
+for storyboard export (default) and the explicit Quality toggle / `--quality` renders. Same scene, camera and framing; ids/depth resolved identically so picking is exact.
+Jolteon stays an optional on-demand still renderer behind ADR-B04; no external renderer runs during interaction.
+**Consequences.** + one code path, deterministic output; − quality stills cost ~4× an interactive frame (0.16–0.54 s on the CI VM).

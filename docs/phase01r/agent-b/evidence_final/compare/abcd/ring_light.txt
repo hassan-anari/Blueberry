@@ -1,0 +1,4 @@
+B ring_light: 4942 tris; quality 206.8 ms
+C forma ring_light: 1920 tris, NORMAL on 4 prims, mean vertex-vs-face 10.92 deg
+D jolteon blueberry: exit 0 528 ms
+D jolteon forma: exit 0 524 ms

@@ -1,0 +1,21 @@
+{
+  "kind": "blueberry.director3d.abcd",
+  "scene": "compare-softbox",
+  "asset": "softbox",
+  "note": "A = legacy renderer built from 1bb1044 (rendered by the workflow with the legacy d3dtool on the same JSON); B/C/D here; identical camera/framing",
+  "B_triangles_world": 3588,
+  "B_interactive_ms": 51.6872,
+  "B_quality_ms": 171.2366,
+  "C_forma_triangles": 552,
+  "C_forma_primitives_with_normals": 4,
+  "C_forma_normal_vs_face_deg": 4.9285,
+  "C_forma_glb_bytes": 21752,
+  "C_quality_ms": 176.4171,
+  "C_interactive_ms": 42.5368,
+  "D_blueberry_ms": 466.7624,
+  "D_blueberry_exit": 0,
+  "D_blueberry_flat_ms": 456.2393,
+  "D_blueberry_flat_exit": 0,
+  "D_forma_ms": 462.4881,
+  "D_forma_exit": 0
+}

@@ -1,0 +1,4 @@
+bench talking-head-01    load 0.11 ms | gen 0.14 ms | warm 0.005 ms | preview med 33.7 ms p95 35.0 | viewport med 11.8 p95 13.6 ms | storyboard 546 ms | glb 1.4 ms | 1622 tris
+bench cafe-product-01    load 0.10 ms | gen 0.10 ms | warm 0.005 ms | preview med 30.8 ms p95 33.4 | viewport med 15.7 p95 18.0 ms | storyboard 509 ms | glb 1.3 ms | 1482 tris
+bench outdoor-walk-01    load 0.10 ms | gen 0.07 ms | warm 0.004 ms | preview med 29.8 ms p95 32.1 | viewport med 28.7 p95 35.4 ms | storyboard 528 ms | glb 1.3 ms | 1634 tris
+wrote ../../../evidence/compare/bench_A_legacy.json

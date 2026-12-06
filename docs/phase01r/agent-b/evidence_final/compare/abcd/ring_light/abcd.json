@@ -1,0 +1,21 @@
+{
+  "kind": "blueberry.director3d.abcd",
+  "scene": "compare-ring-light",
+  "asset": "ring_light",
+  "note": "A = legacy renderer built from 1bb1044 (rendered by the workflow with the legacy d3dtool on the same JSON); B/C/D here; identical camera/framing",
+  "B_triangles_world": 4942,
+  "B_interactive_ms": 55.8815,
+  "B_quality_ms": 206.8486,
+  "C_forma_triangles": 1920,
+  "C_forma_primitives_with_normals": 4,
+  "C_forma_normal_vs_face_deg": 10.9201,
+  "C_forma_glb_bytes": 46800,
+  "C_quality_ms": 171.3697,
+  "C_interactive_ms": 41.5728,
+  "D_blueberry_ms": 528.4934,
+  "D_blueberry_exit": 0,
+  "D_blueberry_flat_ms": 454.831,
+  "D_blueberry_flat_exit": 0,
+  "D_forma_ms": 523.9202,
+  "D_forma_exit": 0
+}

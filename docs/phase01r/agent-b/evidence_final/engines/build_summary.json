@@ -1,0 +1,23 @@
+[
+  {
+    "engine": "forma",
+    "commit": "20fd619dc243f4e904d3c71c2d15c256ec667dbd",
+    "cargo_exit": 0,
+    "build_seconds": 52.6,
+    "exe_bytes": 3321856
+  },
+  {
+    "engine": "jolteon",
+    "commit": "b8679b90ecd7f5b21568c15f00e3e0d1a99bb3a4",
+    "cargo_exit": 0,
+    "build_seconds": 25.1,
+    "exe_bytes": 1154560
+  },
+  {
+    "engine": "bonedry",
+    "commit": "ce5cff72703c77bb389bd628c36032445e6d1e75",
+    "cargo_exit": 0,
+    "build_seconds": 30.6,
+    "exe_bytes": 1609728
+  }
+]

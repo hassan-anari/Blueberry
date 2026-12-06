@@ -11,7 +11,7 @@ Contract details (schema, units, limits, error messages): `MULTIMODAL_SCENE_GENE
 How this prompt was used in this phase: the three owner reference rooms were interpreted by **the Hark agent's own
 multimodal model following this file** (not a third-party provider API; model identity not exposed). Those outputs are
 committed unedited under `spikes/director_3d/locations/*.location.json` with `generator.kind = "agent-multimodal-model"`;
-any later corrections are kept in separate `*.manual.location.json` files and listed in PHOTO_TO_SCENE_FEASIBILITY.md.
+any later corrections would be kept in separate `*.manual.location.json` files and listed in PHOTO_TO_SCENE_FEASIBILITY.md (none were made in this phase).
 
 ---
 
@@ -101,3 +101,18 @@ Return only the JSON object. If something in these rules cannot be satisfied, st
 problem in `uncertain`.
 
 ## Copy until here
+
+---
+
+## Review (2026-12-06, final validation)
+Checked against the C validator, `schemas/location.schema.json` and the four outputs produced with this prompt.
+* **Conformance:** all 4 agent-model outputs (3 owner rooms, 1 two-photo public-domain room) validated first time on Windows CI
+  (`location_plan_valid[1-3]`, `location_import_starter_plan[1]`) and against the JSON Schema (local `jsonschema`, 0 errors). No edits were needed.
+* **Honesty rules worked as intended:** 0 `user_provided` values (no measurement was given), `unknown` used sparingly (1–4 per room, all ≤ 0.5),
+  mean confidence 0.49–0.51, 8–9 `uncertain` entries per room naming the hidden wall, ceiling, cut-off furniture and the scale assumption.
+* **Asset list / ids / limits** in §3–§4 match the validator (51 ids; `mannequin` rejected; limits 112 / 6 / 16 / 256 KiB).
+* **Known weaknesses (not changed, to keep v1 stable):** the asset vocabulary forces substitutions (leather armchairs → `chair`, fireplace →
+  `box_generic` + `wall_panel`, drapes → `wall_panel`, flag → omitted); rooms must be one rectangle; depth from a single photo depends on the assumed FOV (the boutique
+  layer itself says ±25 %). Single-photo depth is the least reliable dimension.
+* **Recommended v1.1 additions (proposal, not implemented):** a `armchair`/`sofa`/`fireplace` asset trio; an optional `measurements[]` array so more
+  than one user measurement can be recorded; asking the model to output `camera_estimate.fov_v_deg` with its own confidence.

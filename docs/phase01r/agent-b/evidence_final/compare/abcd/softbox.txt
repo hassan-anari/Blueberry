@@ -1,0 +1,4 @@
+B softbox: 3588 tris; quality 171.2 ms
+C forma softbox: 552 tris, NORMAL on 4 prims, mean vertex-vs-face 4.93 deg
+D jolteon blueberry: exit 0 467 ms
+D jolteon forma: exit 0 462 ms

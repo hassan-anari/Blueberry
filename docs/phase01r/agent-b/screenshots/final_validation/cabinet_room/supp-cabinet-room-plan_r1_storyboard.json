@@ -1,0 +1,139 @@
+{
+  "kind": "blueberry.director3d.storyboard",
+  "version": 1,
+  "scene_id": "supp-cabinet-room-plan",
+  "revision": 1,
+  "scene_hash": "f663557a26750e04",
+  "renderer": "bb3d_render CPU rasteriser (same code path as the interactive preview)",
+  "render_mode": "quality (2x2 SSAA, 1024 shadow map)",
+  "shots": [
+    {
+      "id": "s1_wide",
+      "camera": "phone_cam",
+      "framing": "wide",
+      "move": "dolly",
+      "move_amount": 0.4,
+      "duration_s": 8,
+      "frames": [
+        {
+          "t": 0,
+          "file": "supp-cabinet-room-plan_r1_s1_wide_start.png",
+          "width": 540,
+          "height": 960,
+          "pixel_hash": "72af9d598a254287",
+          "pixel_sha256": "2996394bb2173df9636c21da842489889b419882d44cebf63061dde60371807b",
+          "camera_pos": [-2.2, -2.2, 1.45],
+          "camera_target": [-2.25, 2.2, 1.35],
+          "fov_v_deg": 62,
+          "roll": 0
+        },
+        {
+          "t": 8,
+          "file": "supp-cabinet-room-plan_r1_s1_wide_end.png",
+          "width": 540,
+          "height": 960,
+          "pixel_hash": "2e296ec2df9a87f3",
+          "pixel_sha256": "a4109e39336214ee2084c4a7f26826ae62472f6add14a557020439990749032e",
+          "camera_pos": [-1.8, -2.1955, 1.45],
+          "camera_target": [-1.85, 2.2045, 1.35],
+          "fov_v_deg": 62,
+          "roll": 0
+        }
+      ],
+      "camera_height_m": 1.45,
+      "subject_distance_m": 4.4006,
+      "focal_equiv_mm_long_edge_36mm": 29.957,
+      "subject_vertical_fill": 0.3069
+    },
+    {
+      "id": "s2_medium",
+      "camera": "phone_cam_medium",
+      "framing": "medium",
+      "move": "static",
+      "move_amount": 0,
+      "duration_s": 5,
+      "frames": [
+        {
+          "t": 0,
+          "file": "supp-cabinet-room-plan_r1_s2_medium_start.png",
+          "width": 540,
+          "height": 960,
+          "pixel_hash": "52a7d153438b4e74",
+          "pixel_sha256": "f8a4efe3bf21532caa21c4117fca7611a1fbddeea3fcafb8134aa4422e04ca91",
+          "camera_pos": [-2.2417, 1.8012, 1.38],
+          "camera_target": [-2.25, 2.6, 1.38],
+          "fov_v_deg": 62,
+          "roll": 0
+        }
+      ],
+      "camera_height_m": 1.38,
+      "subject_distance_m": 0.3994,
+      "focal_equiv_mm_long_edge_36mm": 29.957,
+      "subject_vertical_fill": 0.8695
+    },
+    {
+      "id": "s3_closeup",
+      "camera": "phone_cam_closeup",
+      "framing": "closeup",
+      "move": "push_in",
+      "move_amount": 0.2,
+      "duration_s": 4,
+      "frames": [
+        {
+          "t": 0,
+          "file": "supp-cabinet-room-plan_r1_s3_closeup_start.png",
+          "width": 540,
+          "height": 960,
+          "pixel_hash": "dff118d0633b699f",
+          "pixel_sha256": "e5347e6b378bfc8c85896d2431fc080046be71a22272a5c36b4a1090dbeacda1",
+          "camera_pos": [-2.2455, 2.1673, 1.56],
+          "camera_target": [-2.25, 2.6, 1.56],
+          "fov_v_deg": 62,
+          "roll": 0
+        },
+        {
+          "t": 4,
+          "file": "supp-cabinet-room-plan_r1_s3_closeup_end.png",
+          "width": 540,
+          "height": 960,
+          "pixel_hash": "36006e9f5f64cab6",
+          "pixel_sha256": "2521008f933fe0fec85a581038279d88a709cf839eb2de9ea3a9d14bb1b254b6",
+          "camera_pos": [-2.2464, 2.2538, 1.56],
+          "camera_target": [-2.25, 2.6, 1.56],
+          "fov_v_deg": 62,
+          "roll": 0
+        }
+      ],
+      "camera_height_m": 1.56,
+      "subject_distance_m": 0.1634,
+      "focal_equiv_mm_long_edge_36mm": 29.957,
+      "subject_vertical_fill": 0.8332
+    },
+    {
+      "id": "s4_photo_view",
+      "camera": "photo_view",
+      "framing": "custom",
+      "move": "static",
+      "move_amount": 0,
+      "duration_s": 3,
+      "frames": [
+        {
+          "t": 0,
+          "file": "supp-cabinet-room-plan_r1_s4_photo_view_start.png",
+          "width": 960,
+          "height": 768,
+          "pixel_hash": "1c435f6f8fcc90cf",
+          "pixel_sha256": "cf3703e0a4e622c36626297c16d13925ed9ea409ba9690e98875ddab45652e10",
+          "camera_pos": [0.15, -4.75, 1.35],
+          "camera_target": [0, 5.2, 1.6],
+          "fov_v_deg": 56,
+          "roll": 0
+        }
+      ],
+      "camera_height_m": 1.35,
+      "subject_distance_m": 0,
+      "focal_equiv_mm_long_edge_36mm": 27.0825,
+      "subject_vertical_fill": 0
+    }
+  ]
+}

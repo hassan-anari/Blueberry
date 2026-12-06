@@ -9,7 +9,15 @@ What this is
                        storyboard / GLB export, simulated AI revision. Loaded and unloaded at run time.
   - d3dtool.exe        headless command-line tool: validation, renders, storyboards, GLB, self-tests, measurements.
   - scenes\            three built-in example scenes (talking head, cafe product demo, outdoor walk) - JSON spec v1.
-  - fixtures\          test fixtures: malformed scenes, a Forma-modelled GLB for import, simulated AI inputs.
+  - locations\         photo-derived rooms: *.location.json (environment interpreted from photos by an AI model,
+                       unedited, with provenance/confidence per value) + *.plan.json (manual shot plan on top).
+                       3 owner reference rooms + White House Cabinet Room 1946 (2 public-domain photos).
+  - refs\              reference photos: only the 2 public-domain Cabinet Room photos (see refs\README.txt, SOURCES.md).
+                       The owner's 3 photos are NOT included (rights unverified); copy your own copies here to compare.
+  - schemas\           location.schema.json - strict JSON Schema for AI-generated location layers.
+  - PHOTO_TO_SCENE_AI_PROMPT.md  ready-to-use prompt: photos + this prompt -> any multimodal AI -> location JSON.
+  - fixtures\          test fixtures: malformed scenes and location layers, Forma-modelled GLB, simulated AI inputs,
+                       A/B/C/D renderer-comparison scenes.
   - fonts\             Vazirmatn (Persian) and Inter (English), SIL OFL 1.1.   licenses\  third-party notices.
 
 Try it (owner validation guide: docs/phase01r/agent-b/WINDOWS_VALIDATION_GUIDE.md in the repository)
@@ -22,6 +30,13 @@ Try it (owner validation guide: docs/phase01r/agent-b/WINDOWS_VALIDATION_GUIDE.m
      AI revision (deterministic fixtures, no AI service is contacted).
   4. Export storyboard / GLB / camera PNG / scene JSON: files are written to the exports\ folder.
   5. "Close 3D Director" unloads director_3d.dll; the status line reports memory before/after.
+  6. Quality toggle (viewport toolbar): 2x2 supersampled still for checking the look; leave it off while editing.
+     Storyboard export always renders quality frames.
+  7. Photo-derived rooms (left list): open a room, pick "Reference view", toggle "Reference photo" to compare.
+     "Import location scene..." loads a location JSON (e.g. one an AI produced with PHOTO_TO_SCENE_AI_PROMPT.md);
+     problems are listed with their exact JSON path and nothing is changed. A starter plan (presenter, phone on
+     tripod, ring light, 3 shots) is added; move things and export as usual.
 
 Automated tests: run_tests.cmd (writes test_output\). Exit code 0 = all self-tests passed.
 Everything 3D here is a planning aid: approximate geometry, illustrative light, no lens or photometric accuracy.
+Rooms built from a single photo are approximate (no metric accuracy); one real measurement improves scale.

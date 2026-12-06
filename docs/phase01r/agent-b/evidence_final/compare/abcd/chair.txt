@@ -1,0 +1,4 @@
+B chair: 3122 tris; quality 220.5 ms
+C forma chair: 512 tris, NORMAL on 4 prims, mean vertex-vs-face 6.83 deg
+D jolteon blueberry: exit 0 498 ms
+D jolteon forma: exit 0 482 ms

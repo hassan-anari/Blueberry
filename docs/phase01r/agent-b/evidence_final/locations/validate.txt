@@ -1,0 +1,4 @@
+VALID   locations/owner_01_home_office.plan.json  scene=owner-home-office-plan rev=1 objects=16 actors=1 lights=3 cameras=4 shots=4 hash=c6e5c6b097a19cb6
+VALID   locations/owner_02_coffee_shop.plan.json  scene=owner-coffee-shop-plan rev=1 objects=43 actors=1 lights=5 cameras=4 shots=4 hash=0ab4bf4fdf94e16f
+VALID   locations/owner_03_clothing_boutique.plan.json  scene=owner-clothing-boutique-plan rev=1 objects=28 actors=1 lights=5 cameras=4 shots=4 hash=a52081daab01e4f5
+VALID   locations/supp_cabinet_room_1946.plan.json  scene=supp-cabinet-room-plan rev=1 objects=41 actors=1 lights=5 cameras=4 shots=4 hash=f663557a26750e04

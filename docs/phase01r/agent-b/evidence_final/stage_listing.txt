@@ -1,0 +1,18 @@
+total 1929
+drwxr-xr-x 1 runneradmin None      0 Dec  6 12:33 .
+drwxr-xr-x 1 runneradmin None      0 Dec  6 12:33 ..
+-rwxr-xr-x 1 runneradmin None 641564 Dec  6 12:33 d3dtool.exe
+-rwxr-xr-x 1 runneradmin None 547562 Dec  6 12:33 director_3d.dll
+-rwxr-xr-x 1 runneradmin None 742608 Dec  6 12:33 director_lab.exe
+drwxr-xr-x 1 runneradmin None      0 Dec  6 12:33 exports
+drwxr-xr-x 1 runneradmin None      0 Dec  6 12:33 fixtures
+drwxr-xr-x 1 runneradmin None      0 Dec  6 12:33 fonts
+drwxr-xr-x 1 runneradmin None      0 Dec  6 12:33 licenses
+drwxr-xr-x 1 runneradmin None      0 Dec  6 12:33 locations
+-rw-r--r-- 1 runneradmin None   8551 Dec  6 12:33 PHOTO_TO_SCENE_AI_PROMPT.md
+-rw-r--r-- 1 runneradmin None   2428 Dec  6 12:33 README.txt
+drwxr-xr-x 1 runneradmin None      0 Dec  6 12:33 refs
+-rw-r--r-- 1 runneradmin None    402 Dec  6 12:33 run_bench_window.cmd
+-rw-r--r-- 1 runneradmin None   1189 Dec  6 12:33 run_tests.cmd
+drwxr-xr-x 1 runneradmin None      0 Dec  6 12:33 scenes
+drwxr-xr-x 1 runneradmin None      0 Dec  6 12:33 schemas

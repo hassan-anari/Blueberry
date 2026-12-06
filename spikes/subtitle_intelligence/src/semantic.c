@@ -351,3 +351,32 @@ void bbsi_doc_readability(const bbsi_doc *d, int max_chars, bbsi_readability *r)
     }
     r->mean_cps = nl ? sum / nl : 0; r->highlight_density = nv ? (double)nh / nv : 0;
 }
+
+/* Merge semantic results computed on a snapshot back into the live document (Lab worker -> UI thread).
+ * Only analysis fields are copied (semantic, tags, provider); words, timestamps and user overrides are never touched.
+ * A word is merged only when it still exists with identical text and is not deleted; everything else is counted stale
+ * and keeps "not analysed" (semantic < 0) so the UI can show that the scores are out of date. */
+int bbsi_doc_merge_semantic(bbsi_doc *dst, const bbsi_doc *src, const bbsi_analysis_opts *o, int *merged, int *stale, bbsi_err *e) {
+    int m = 0, s = 0;
+    if (strcmp(dst->document_id, src->document_id)) {
+        if (merged) *merged = 0; if (stale) *stale = src->nw;
+        bbsi_seterr(e, BBSI_EINTEGRITY, "semantic result belongs to another document (%s): discarded", src->document_id); return BBSI_EINTEGRITY;
+    }
+    for (int i = 0; i < src->nw; i++) {
+        const bbsi_word *sw = &src->w[i]; if (sw->deleted || sw->semantic < 0) continue;
+        int j = bbsi_doc_find(dst, sw->id);
+        if (j < 0 || dst->w[j].deleted || strcmp(dst->w[j].text, sw->text)) { s++; if (j >= 0 && !dst->w[j].deleted && strcmp(dst->w[j].text, sw->text)) dst->w[j].semantic = -1; continue; }
+        bbsi_word *dw = &dst->w[j]; dw->semantic = sw->semantic; dw->tags = sw->tags; snprintf(dw->sem_provider, sizeof dw->sem_provider, "%s", sw->sem_provider); m++;
+    }
+    snprintf(dst->sem_provider, sizeof dst->sem_provider, "%s", src->sem_provider);
+    snprintf(dst->sem_provider_version, sizeof dst->sem_provider_version, "%s", src->sem_provider_version); dst->sem_ms = src->sem_ms;
+    if (o) bbsi_doc_group(dst, o);
+    char det[256]; snprintf(det, sizeof det, "{\"provider\":\"%s\",\"merged\":%d,\"stale\":%d}", src->sem_provider, m, s);
+    bbsi_doc_add_rev(dst, "analyze.merge", "system", det);
+    if (merged) *merged = m; if (stale) *stale = s;
+    return 0;
+}
+bbsi_doc *bbsi_doc_clone(const bbsi_doc *d, bbsi_err *e) {
+    char *s = bbsi_doc_serialize(d); if (!s) { bbsi_seterr(e, BBSI_EIO, "serialize failed"); return NULL; }
+    bbsi_doc *c = bbsi_doc_parse(s, e); free(s); return c;
+}

@@ -61,10 +61,7 @@ static bbsi_sem_kind kind_of(const char *p) {
     return !strcmp(p, "freq") ? BBSI_SEM_FREQ : !strcmp(p, "model") ? BBSI_SEM_MODEL : !strcmp(p, "hybrid") ? BBSI_SEM_HYBRID : BBSI_SEM_RULES;
 }
 static uint8_t *read_pgm(const char *p, int *w, int *h) {
-    FILE *f = bb_fopen(p, "rb"); if (!f) return NULL; int mx;
-    if (fscanf(f, "P5 %d %d %d", w, h, &mx) != 3) { fclose(f); return NULL; } fgetc(f);
-    uint8_t *m = (uint8_t *)malloc((size_t)(*w * *h)); if (fread(m, 1, (size_t)(*w * *h), f) != (size_t)(*w * *h)) { free(m); m = NULL; }
-    fclose(f); return m;
+    bbsi_err e = {0}; uint8_t *m = bbsi_pgm_read(p, w, h, &e); if (!m) die(&e); return m;
 }
 static void fill_bg(uint8_t *px, int w, int h, const char *bg) {
     if (!strcmp(bg, "checker")) { for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) { uint8_t v = ((x / 40 + y / 40) & 1) ? 90 : 60; uint8_t *p = px + ((size_t)y * w + x) * 4; p[0] = v; p[1] = v; p[2] = (uint8_t)(v + 20); p[3] = 255; } return; }
@@ -318,6 +315,7 @@ static int cmd_export_mp4(int argc, char **argv) {
     sscanf(opt(argc, argv, "--fps", "30/1"), "%d/%d", &o.fps_num, &o.fps_den); if (o.fps_den <= 0) o.fps_den = 1;
     o.encoder = opt(argc, argv, "--encoder", NULL); o.bitrate_kbps = atoi(opt(argc, argv, "--kbps", "6000")); o.progress = prog;
     o.cancel_after_frames = atoi(opt(argc, argv, "--cancel-after-frames", "0")); o.cancel = &g_cancel;
+    for (int i = 1; i < argc; i++) { if (!strcmp(argv[i], "--strip-audio")) o.strip_audio = 1; if (!strcmp(argv[i], "--force-audio-transcode")) o.force_audio_transcode = 1; }
     int mw = 0, mh = 0; uint8_t *mask = opt(argc, argv, "--mask", NULL) ? read_pgm(opt(argc, argv, "--mask", NULL), &mw, &mh) : NULL;
     o.mask = mask; o.mask_w = mw; o.mask_h = mh; o.mask_dir = opt(argc, argv, "--mask-dir", NULL);
     bbsi_export_stats st; uint64_t ws0; bb_proc_memory(NULL, NULL, &ws0, NULL);
@@ -325,8 +323,8 @@ static int cmd_export_mp4(int argc, char **argv) {
     int rc = bbsi_export_mp4(argv[2], r, argv[5], &o, &st, &e);
     double wall = bb_now() - t0; uint64_t pws, ppv; bb_proc_memory(&pws, &ppv, NULL, NULL);
     const char *js = opt(argc, argv, "--json", NULL);
-    char buf[1400]; snprintf(buf, sizeof buf, "{\"rc\":%d,\"error\":\"%s\",\"frames\":%d,\"media_s\":%.3f,\"wall_s\":%.3f,\"speed_x\":%.3f,\"render_ms\":%.1f,\"encode_ms\":%.1f,\"decode_ms\":%.1f,\"encoder\":\"%s\",\"cancelled\":%d,\"peak_ws\":%llu,\"peak_private\":%llu,\"size\":\"%dx%d\",\"template\":\"%s\"}\n",
-             rc, rc ? e.msg : "", st.frames, st.seconds, wall, wall > 0 ? st.seconds / wall : 0, st.render_ms, st.encode_ms, st.decode_ms, st.encoder, st.cancelled, (unsigned long long)pws, (unsigned long long)ppv, W, H, bbsi_tpl_id(t));
+    char buf[1400]; snprintf(buf, sizeof buf, "{\"rc\":%d,\"error\":\"%s\",\"frames\":%d,\"media_s\":%.3f,\"wall_s\":%.3f,\"speed_x\":%.3f,\"render_ms\":%.1f,\"encode_ms\":%.1f,\"decode_ms\":%.1f,\"encoder\":\"%s\",\"audio\":\"%s\",\"cancelled\":%d,\"peak_ws\":%llu,\"peak_private\":%llu,\"size\":\"%dx%d\",\"template\":\"%s\"}\n",
+             rc, rc ? e.msg : "", st.frames, st.seconds, wall, wall > 0 ? st.seconds / wall : 0, st.render_ms, st.encode_ms, st.decode_ms, st.encoder, st.audio, st.cancelled, (unsigned long long)pws, (unsigned long long)ppv, W, H, bbsi_tpl_id(t));
     fputs(buf, stdout);
     if (js) { FILE *f = bb_fopen(js, "wb"); if (f) { fputs(buf, f); fclose(f); } }
     free(mask); bbsi_render_free(r); bbsi_tpl_free(t); bbsi_doc_free(d);
@@ -429,6 +427,10 @@ int main(int argc, char **argv) {
 #ifdef BBSI_HAVE_VIDEO
     if (!strcmp(c, "export-mp4")) return cmd_export_mp4(argc, argv);
     if (!strcmp(c, "frame")) return cmd_frame(argc, argv);
+    if ((!strcmp(c, "probe") || !strcmp(c, "avsync")) && argc > 2) {
+        char buf[4096]; int rc = !strcmp(c, "probe") ? bbsi_media_probe_json(argv[2], buf, sizeof buf) : bbsi_media_avsync(argv[2], buf, sizeof buf);
+        printf("%s\n", buf); return rc;
+    }
 #else
     if (!strcmp(c, "export-mp4") || !strcmp(c, "frame")) { fprintf(stderr, "this build has no video support (BBSI_WITH_FFMPEG=OFF)\n"); return 5; }
 #endif

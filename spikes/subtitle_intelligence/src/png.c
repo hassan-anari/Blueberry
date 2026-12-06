@@ -51,3 +51,16 @@ int bbsi_png_write(const char *path, const uint8_t *rgba, int w, int h, int stri
     free(z); free(line);
     return fclose(f);
 }
+
+#include "bbsi.h"
+uint8_t *bbsi_pgm_read(const char *path, int *w, int *h, bbsi_err *e) {
+    FILE *f = bb_fopen(path, "rb"); int mx = 0; *w = *h = 0;
+    if (!f) { bbsi_seterr(e, BBSI_EIO, "cannot open mask %s", path); return NULL; }
+    char mg[3] = {0};
+    if (fread(mg, 1, 2, f) != 2 || mg[0] != 'P' || mg[1] != '5' || fscanf(f, "%d %d %d", w, h, &mx) != 3) { fclose(f); bbsi_seterr(e, BBSI_ESCHEMA, "mask is not a binary PGM (P5)"); return NULL; }
+    if (*w <= 0 || *h <= 0 || *w > BBSI_MAX_MASK_DIM || *h > BBSI_MAX_MASK_DIM || mx <= 0 || mx > 255) { fclose(f); bbsi_seterr(e, BBSI_ELIMIT, "mask dimensions/maxval out of range (%dx%d, %d)", *w, *h, mx); *w = *h = 0; return NULL; }
+    fgetc(f);
+    size_t n = (size_t)*w * (size_t)*h; uint8_t *m = (uint8_t *)malloc(n);
+    if (!m || fread(m, 1, n, f) != n) { free(m); fclose(f); bbsi_seterr(e, BBSI_ESCHEMA, "mask truncated"); *w = *h = 0; return NULL; }
+    fclose(f); return m;
+}

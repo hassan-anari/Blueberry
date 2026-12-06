@@ -250,10 +250,76 @@ static void t_catalog(void) {
     bbsi_cat_free(c);
 }
 
+/* Phase 01R-D continuation: worker snapshots / stale semantic results / overrides (Lab threading contract) */
+static void t_semantic_merge(void) {
+    bbsi_err e = {0}; bbsi_analysis_opts o; bbsi_analysis_defaults(&o);
+    bbsi_doc *live = bbsi_doc_import_asr_json(ASR, "fixture.mp4", &e);
+    bbsi_doc_set_highlight(live, "w000002", 1, &e);     /* user override before analysis */
+    char *before = bbsi_doc_text(live, 0); int64_t s5 = live->w[5].start_us, e5 = live->w[5].end_us;
+    bbsi_doc *snap = bbsi_doc_clone(live, &e);
+    CHECK("SNAP-CLONE-IDENTICAL", snap && !strcmp(snap->document_id, live->document_id) && snap->nw == live->nw, "%s", e.msg);
+    bbsi_doc_analyze(snap, &o, &e);                        /* worker side */
+    int m = 0, st = 0; int rc = bbsi_doc_merge_semantic(live, snap, &o, &m, &st, &e);
+    char *after = bbsi_doc_text(live, 0);
+    CHECK("SEM-MERGE-SNAPSHOT", rc == 0 && m == 14 && st == 0 && live->w[3].semantic >= 0, "merged=%d stale=%d", m, st);
+    CHECK("SEM-NEVER-CHANGES-WORDS-OR-TIMES", !strcmp(before, after) && live->w[5].start_us == s5 && live->w[5].end_us == e5, "text and timestamps identical");
+    CHECK("SEM-OVERRIDE-KEPT-AFTER-MERGE", live->w[1].ov_highlight == 1 && live->w[1].highlight == 1, "ov=%d hl=%d", live->w[1].ov_highlight, live->w[1].highlight);
+    free(before); free(after); bbsi_doc_free(snap);
+    /* edit while a (second) analysis is running: the edited word's score is stale, the rest merge */
+    snap = bbsi_doc_clone(live, &e); bbsi_doc_analyze(snap, &o, &e);
+    bbsi_doc_replace(live, "w000004", "دقیقاً", &e); bbsi_doc_delete(live, "w000006", &e);
+    rc = bbsi_doc_merge_semantic(live, snap, &o, &m, &st, &e);
+    int j4 = bbsi_doc_find(live, "w000004");
+    CHECK("SEM-STALE-AFTER-EDIT", rc == 0 && st == 2 && m == 12 && live->w[j4].semantic < 0, "merged=%d stale=%d edited.semantic=%.2f", m, st, live->w[j4].semantic);
+    bbsi_doc_free(snap);
+    /* the document was replaced (new import) while analysis ran: result discarded */
+    snap = bbsi_doc_clone(live, &e); bbsi_doc_analyze(snap, &o, &e);
+    bbsi_doc *other = bbsi_doc_import_text("قیمت این گوشی فقط ۱۲ میلیون تومان است", 0, 300000, &e);
+    rc = bbsi_doc_merge_semantic(other, snap, &o, &m, &st, &e);
+    CHECK("SEM-REPLACED-DOC-DISCARDED", rc == BBSI_EINTEGRITY && m == 0 && other->w[0].semantic < 0, "%s", e.msg);
+    /* recompute with overrides: emphasis override survives a fresh analysis */
+    live->w[2].ov_emphasis = 0.05; bbsi_doc_analyze(live, &o, &e);
+    CHECK("SEM-RECOMPUTE-KEEPS-OVERRIDES", live->w[2].emphasis == 0.05 && live->w[1].highlight == 1, "emph=%.2f", live->w[2].emphasis);
+    bbsi_doc_free(snap); bbsi_doc_free(other); bbsi_doc_free(live);
+}
+
+/* Phase 01R-D continuation: hostile / malformed inputs are rejected without crashing */
+static void t_input_validation(void) {
+    bbsi_err e = {0}; char j[8192]; bbsi_tpl *t;
+    snprintf(j, sizeof j, TPL_MIN, ""); repl(j, sizeof j, "Vazirmatn-Bold.ttf", "../../Windows/evil.ttf");
+    t = bbsi_tpl_parse(j, ".", &e); CHECK("VAL-TPL-FONT-TRAVERSAL", !t, "%s", e.msg);
+    snprintf(j, sizeof j, TPL_MIN, ""); repl(j, sizeof j, "Vazirmatn-Bold.ttf", "C:evil.ttf");
+    t = bbsi_tpl_parse(j, ".", &e); CHECK("VAL-TPL-FONT-DRIVE-PATH", !t, "%s", e.msg);
+    snprintf(j, sizeof j, TPL_MIN, ",\"previews\":{\"image\":\"/etc/passwd\"}");
+    t = bbsi_tpl_parse(j, ".", &e); CHECK("VAL-TPL-PREVIEW-ABSOLUTE", !t, "%s", e.msg);
+    snprintf(j, sizeof j, TPL_MIN, ",\"typography\":{\"size\":1e400}");
+    t = bbsi_tpl_parse(j, ".", &e); CHECK("VAL-TPL-NUMERIC-OVERFLOW", !t, "%s", e.msg);
+    t = bbsi_tpl_parse("{\"schema\":\"blueberry.template/1\",\"id\":", ".", &e); CHECK("VAL-TPL-MALFORMED-JSON", !t, "%s", e.msg);
+    { size_t n = 300 * 1024; char *big = (char *)malloc(n + 1); memset(big, ' ', n); big[0] = '{'; big[n - 1] = '}'; big[n] = 0;
+      t = bbsi_tpl_parse(big, ".", &e); CHECK("VAL-TPL-OVERSIZED", !t && e.code == BBSI_ELIMIT, "%s", e.msg); free(big); }
+    /* caption documents */
+    bbsi_doc *d = bbsi_doc_import_asr_json(ASR, "f.mp4", &e); char *s = bbsi_doc_serialize(d); bbsi_doc_free(d);
+    char *m1 = (char *)malloc(strlen(s) + 64); m1[0] = 0; strcpy(m1, s); repl(m1, strlen(s) + 64, "\"w000002\"", "\"w000001\"");
+    d = bbsi_doc_parse(m1, &e); CHECK("VAL-DOC-DUPLICATE-ID", !d && strstr(e.msg, "duplicate"), "%s", e.msg); bbsi_doc_free(d);
+    d = bbsi_doc_parse("{\"schema\":\"blueberry.caption/1\",\"words\":[{", &e); CHECK("VAL-DOC-MALFORMED-JSON", !d, "%s", e.msg);
+    { char *w = strstr(s, "\"width\":"); char *q = w ? w + 8 : NULL; while (q && (*q == ' ' || *q == '\t')) q++; char *ds = q; while (q && *q >= '0' && *q <= '9') q++;
+      if (w) { size_t pre = (size_t)(ds - s); memcpy(m1, s, pre); strcpy(m1 + pre, "999999"); strcat(m1, q); }
+      d = w ? bbsi_doc_parse(m1, &e) : NULL;
+      CHECK("VAL-DOC-INVALID-DIMENSIONS", w && !d && e.code == BBSI_ELIMIT, "%s", w ? e.msg : "no width field"); bbsi_doc_free(d); }
+    free(m1); free(s);
+    /* masks */
+    const char *mp = P(WORK, "bad_mask.pgm"); FILE *f = bb_fopen(mp, "wb"); fprintf(f, "P5 70000 70000 255\n"); fclose(f);
+    int mw, mh; uint8_t *mk = bbsi_pgm_read(mp, &mw, &mh, &e); CHECK("VAL-MASK-OVERSIZED", !mk && e.code == BBSI_ELIMIT, "%s", e.msg);
+    f = bb_fopen(mp, "wb"); fprintf(f, "P5 64 64 255\n"); fputs("short", f); fclose(f);
+    mk = bbsi_pgm_read(mp, &mw, &mh, &e); CHECK("VAL-MASK-TRUNCATED", !mk, "%s", e.msg);
+    f = bb_fopen(mp, "wb"); fprintf(f, "P5 -4 2147483647 255\n"); fclose(f);
+    mk = bbsi_pgm_read(mp, &mw, &mh, &e); CHECK("VAL-MASK-INT-OVERFLOW", !mk, "%s", e.msg);
+}
+
 int main(int argc, char **argv) {
     if (argc < 4) { fprintf(stderr, "usage: bbsi_tests FONTS TEMPLATES WORK\n"); return 99; }
     FONTS = argv[1]; TPLS = argv[2]; WORK = argv[3]; bb_mkdirs(WORK);
-    t_doc(); t_template(); t_render(); t_catalog();
+    t_doc(); t_template(); t_render(); t_catalog(); t_semantic_merge(); t_input_validation();
     printf("SUMMARY %d passed, %d failed\n", g_pass, g_fail);
     return g_fail;
 }

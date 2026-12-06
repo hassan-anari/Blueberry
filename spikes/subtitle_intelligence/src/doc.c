@@ -336,11 +336,14 @@ bbsi_doc *bbsi_doc_parse(const char *js, bbsi_err *e) {
     return d;
 }
 bbsi_doc *bbsi_doc_load(const char *path, bbsi_err *e) {
+    int64_t sz = bb_file_size(path);
+    if (sz > BBSI_MAX_DOC_BYTES) { bbsi_seterr(e, BBSI_ELIMIT, "caption document larger than 64 MiB"); return NULL; }
     char *s = bb_read_file(path, NULL);
     if (!s) { bbsi_seterr(e, BBSI_EIO, "cannot read %s", path); return NULL; }
     bbsi_doc *d = bbsi_doc_parse(s, e); free(s); return d;
 }
 
+static int cmp_idp(const void *a, const void *b) { return strcmp(*(const char *const *)a, *(const char *const *)b); }
 int bbsi_doc_validate(const bbsi_doc *d, bbsi_err *e) {
     if (strcmp(d->direction, "rtl") && strcmp(d->direction, "ltr")) { bbsi_seterr(e, BBSI_ESCHEMA, "direction must be rtl|ltr"); return BBSI_ESCHEMA; }
     if (!d->language[0]) { bbsi_seterr(e, BBSI_ESCHEMA, "language missing"); return BBSI_ESCHEMA; }
@@ -348,12 +351,26 @@ int bbsi_doc_validate(const bbsi_doc *d, bbsi_err *e) {
     for (int i = 0; i < d->nw; i++) {
         const bbsi_word *w = &d->w[i];
         if (w->id[0] != 'w' || strlen(w->id) < 2) { bbsi_seterr(e, BBSI_ESCHEMA, "bad word id at %d", i); return BBSI_ESCHEMA; }
-        for (int j = 0; j < i; j++) if (!strcmp(d->w[j].id, w->id)) { bbsi_seterr(e, BBSI_ESCHEMA, "duplicate word id %s", w->id); return BBSI_ESCHEMA; }
+        if (!(w->asr_conf <= 1.0) && w->asr_conf == w->asr_conf) { bbsi_seterr(e, BBSI_ESCHEMA, "word %s asr_conf out of range", w->id); return BBSI_ESCHEMA; }
+        if (w->asr_conf != w->asr_conf || w->semantic != w->semantic || w->semantic > 1.0 || w->ov_emphasis != w->ov_emphasis || w->ov_emphasis > 1.0) { bbsi_seterr(e, BBSI_ESCHEMA, "word %s has an invalid score", w->id); return BBSI_ESCHEMA; }
+        if (w->end_us > BBSI_MAX_MEDIA_US || w->start_us > BBSI_MAX_MEDIA_US) { bbsi_seterr(e, BBSI_ELIMIT, "word %s beyond the 24 h media limit", w->id); return BBSI_ELIMIT; }
         if (w->end_us < w->start_us || w->start_us < 0) { bbsi_seterr(e, BBSI_ESCHEMA, "word %s has invalid timing", w->id); return BBSI_ESCHEMA; }
         if (!w->deleted && !w->text[0]) { bbsi_seterr(e, BBSI_ESCHEMA, "word %s empty", w->id); return BBSI_ESCHEMA; }
         if (strchr(w->text, ' ') && !w->deleted) { bbsi_seterr(e, BBSI_ESCHEMA, "word %s contains a space (use split)", w->id); return BBSI_ESCHEMA; }
         if (atoi(w->id + 1) >= d->next_word_seq) { bbsi_seterr(e, BBSI_ESCHEMA, "next_word_seq not above %s", w->id); return BBSI_ESCHEMA; }
     }
+    /* duplicate ids: O(n log n) (the previous O(n^2) scan was a DoS vector for large documents) */
+    if (d->nw > 1) {
+        const char **ids = (const char **)malloc(sizeof(char *) * (size_t)d->nw); for (int i = 0; i < d->nw; i++) ids[i] = d->w[i].id;
+        qsort(ids, (size_t)d->nw, sizeof(char *), cmp_idp); int dup = -1;
+        for (int i = 1; i < d->nw && dup < 0; i++) if (!strcmp(ids[i - 1], ids[i])) dup = i;
+        if (dup >= 0) { bbsi_seterr(e, BBSI_ESCHEMA, "duplicate word id %s", ids[dup]); free(ids); return BBSI_ESCHEMA; }
+        free(ids);
+    }
+    if (d->width < 0 || d->height < 0 || d->width > 16384 || d->height > 16384 || d->out_w < 0 || d->out_h < 0 || d->out_w > 8192 || d->out_h > 8192) {
+        bbsi_seterr(e, BBSI_ELIMIT, "invalid media/output dimensions"); return BBSI_ELIMIT; }
+    if (d->fps_num < 0 || d->fps_den < 0 || d->out_fps_num < 0 || d->out_fps_den < 0 || d->fps_num > 1000 * (d->fps_den > 0 ? d->fps_den : 1) ||
+        d->duration_us < 0 || d->duration_us > BBSI_MAX_MEDIA_US) { bbsi_seterr(e, BBSI_ELIMIT, "invalid frame rate or duration"); return BBSI_ELIMIT; }
     /* visible words must be in non-decreasing start order (edits keep this invariant) */
     int64_t last = -1;
     for (int i = 0; i < d->nw; i++) { if (d->w[i].deleted) continue; if (d->w[i].start_us < last) { bbsi_seterr(e, BBSI_ESCHEMA, "word %s starts before previous word", d->w[i].id); return BBSI_ESCHEMA; } last = d->w[i].start_us; }

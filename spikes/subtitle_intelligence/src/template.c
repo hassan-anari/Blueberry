@@ -292,7 +292,7 @@ int tpl_rebuild(bbsi_tpl *t, bbsi_err *e) {
         static const char *const K[] = {"file", "family", "license", "sha256", "source", 0};
         if (!only_keys(c, x, K) || t->nfonts >= TPL_MAX_FONTS) { fail(c, "at most 4 fonts%s", ""); break; }
         const char *f = str(c, x, "file", "", 127);
-        if (!f[0] || strchr(f, '/') || strchr(f, '\\') || strstr(f, "..")) fail(c, "font file '%s' must be a bare file name", f);
+        if (!f[0] || strchr(f, '/') || strchr(f, '\\') || strchr(f, ':') || strstr(f, "..") || f[0] == '.') fail(c, "font file '%s' must be a bare file name", f);
         size_t L = strlen(f); if (L < 5 || (strcmp(f + L - 4, ".ttf") && strcmp(f + L - 4, ".otf"))) fail(c, "font '%s' must be .ttf/.otf", f);
         snprintf(t->fonts[t->nfonts++], 128, "%s", f);
     }
@@ -381,6 +381,8 @@ int tpl_rebuild(bbsi_tpl *t, bbsi_err *e) {
     }
     const cJSON *pr = cJSON_GetObjectItem(root, "previews");
     snprintf(t->preview_image, sizeof t->preview_image, "%s", str(c, pr, "image", "", 127)); snprintf(t->preview_video, sizeof t->preview_video, "%s", str(c, pr, "video", "", 127));
+    for (int k = 0; k < 2; k++) { const char *pv = k ? t->preview_video : t->preview_image;
+        if (pv[0] && (strchr(pv, '/') || strchr(pv, '\\') || strchr(pv, ':') || strstr(pv, "..") || pv[0] == '.')) fail(c, "preview '%s' must be a bare file name inside the package", pv); }
     free(t->eff_json); t->eff_json = cJSON_PrintUnformatted(root);
     cJSON_Delete(root);
     return C.bad ? BBSI_ESCHEMA : 0;

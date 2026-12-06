@@ -23,6 +23,9 @@ extern "C" {
 #define BBSI_RENDERER_VERSION "0.1.0"
 #define BBSI_DOC_SCHEMA "blueberry.caption/1"
 #define BBSI_TPL_SCHEMA "blueberry.template/1"
+#define BBSI_MAX_MEDIA_US (24LL * 3600 * 1000000)  /* 24 h */
+#define BBSI_MAX_DOC_BYTES (64LL << 20)
+#define BBSI_MAX_MASK_DIM 8192
 
 typedef struct bbsi_err { int code; char msg[512]; } bbsi_err;
 enum { BBSI_OK = 0, BBSI_EINVAL = 1, BBSI_EIO = 2, BBSI_ESCHEMA = 3, BBSI_ECAP = 4, BBSI_EMISSING = 5, BBSI_EINTEGRITY = 6,
@@ -148,6 +151,10 @@ void bbsi_analysis_defaults(bbsi_analysis_opts *o);
 int bbsi_doc_analyze(bbsi_doc *d, const bbsi_analysis_opts *o, bbsi_err *e);
 /* recompute only grouping/emphasis/highlight (after edits or template change) */
 void bbsi_doc_group(bbsi_doc *d, const bbsi_analysis_opts *o);
+/* deep copy (serialize+parse) for immutable worker snapshots */
+bbsi_doc *bbsi_doc_clone(const bbsi_doc *d, bbsi_err *e);
+/* merge snapshot analysis into the live doc: only semantic/tags/provider of words whose id+text still match; overrides kept */
+int bbsi_doc_merge_semantic(bbsi_doc *dst, const bbsi_doc *src, const bbsi_analysis_opts *o, int *merged, int *stale, bbsi_err *e);
 typedef struct bbsi_readability { double max_cps, mean_cps; int lines, lines_over_chars, cues_too_short, cues_too_fast; double highlight_density; } bbsi_readability;
 void bbsi_doc_readability(const bbsi_doc *d, int max_chars, bbsi_readability *r);
 
@@ -222,6 +229,8 @@ int bbsi_pkg_write_manifest(const char *package_dir, bbsi_err *e);
 int bbsi_pkg_verify(const char *package_dir, bbsi_err *e);
 
 /* ------------------------------------------------------------------ misc */
+/* bounded binary PGM (P5, maxval<=255) reader for subject masks; NULL + error on malformed/oversized input */
+uint8_t *bbsi_pgm_read(const char *path, int *w, int *h, bbsi_err *e);
 int bbsi_png_write(const char *path, const uint8_t *rgba, int w, int h, int stride, int premultiplied);
 const char *bbsi_tpl_sha256(const bbsi_tpl *t);
 void bbsi_sem_freq_set_idf(char **keys, double *vals, int n, double def);
@@ -233,11 +242,19 @@ bbsi_video *bbsi_video_open(const char *path, int out_w, int out_h, bbsi_video_i
 /* decode the frame displayed at t (exact: last frame with pts <= t), scaled/cropped to out_w x out_h RGBA */
 int bbsi_video_frame_at(bbsi_video *v, int64_t t_us, uint8_t *rgba, int stride, int64_t *pts_us, bbsi_err *e);
 void bbsi_video_close(bbsi_video *v);
+int64_t bbsi_video_start_us(const bbsi_video *v);
+int bbsi_media_probe_json(const char *path, char *out, size_t cap);   /* validation helper */
+int bbsi_media_avsync(const char *path, char *out, size_t cap);       /* flash/beep A/V offset measurement */
 typedef struct bbsi_export_opts { int w, h, fps_num, fps_den; int bitrate_kbps; const char *encoder; volatile int *cancel;
     void (*progress)(void *u, double done_s, double total_s); void *user; const uint8_t *mask; int mask_w, mask_h; int cancel_after_frames;
-    const char *mask_dir; /* optional per-frame subject masks: <dir>/fNNNNNN.pgm (8-bit, any size), indexed by output frame */ } bbsi_export_opts;
-typedef struct bbsi_export_stats { int frames; double seconds, render_ms, encode_ms, decode_ms; char encoder[32]; int cancelled; } bbsi_export_stats;
-/* burns captions into the video (frames at the output frame rate, audio re-encoded to AAC); atomic: writes OUT.partial then renames */
+    const char *mask_dir; /* optional per-frame subject masks: <dir>/fNNNNNN.pgm (8-bit, any size), indexed by output frame */
+    int strip_audio;            /* 1 = explicitly export without audio (the only way audio is ever omitted) */
+    int force_audio_transcode;  /* 1 = transcode AAC too (test hook) */
+    int (*cancel_cb)(void *user); /* preferred over 'cancel': lets the host synchronise the flag (mutex) */ } bbsi_export_opts;
+typedef struct bbsi_export_stats { int frames; double seconds, render_ms, encode_ms, decode_ms; char encoder[32]; int cancelled; char audio[48]; } bbsi_export_stats;
+/* burns captions into the video (frames at the output frame rate). Audio: AAC is stream-copied, any other decodable codec is
+ * transcoded to AAC; undecodable audio makes the export fail with BBSI_ECAP (never dropped silently) unless strip_audio=1.
+ * Atomic: writes OUT.partial.mp4 then renames; cancellation/failure removes the partial file. */
 int bbsi_export_mp4(const char *in, bbsi_renderer *r, const char *out, const bbsi_export_opts *o, bbsi_export_stats *st, bbsi_err *e);
 
 #ifdef __cplusplus

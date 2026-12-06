@@ -22,7 +22,7 @@ static int ext_ok(const char *name) {
     for (int i = 0; ok[i]; i++) { const char *a = d, *b = ok[i]; int eq = 1; while (*a || *b) { char x = *a >= 'A' && *a <= 'Z' ? *a + 32 : *a; if (x != *b) { eq = 0; break; } a++; b++; } if (eq) return 1; }
     return 0;
 }
-static int name_ok(const char *n) { return n[0] && n[0] != '.' && !strchr(n, '/') && !strchr(n, '\\') && !strstr(n, "..") && strlen(n) < 120; }
+static int name_ok(const char *n) { return n[0] && n[0] != '.' && !strchr(n, '/') && !strchr(n, '\\') && !strchr(n, ':') && !strstr(n, "..") && strlen(n) < 120; }
 static int vercmp(const char *a, const char *b) {
     int x[3] = {0}, y[3] = {0}; sscanf(a, "%d.%d.%d", &x[0], &x[1], &x[2]); sscanf(b, "%d.%d.%d", &y[0], &y[1], &y[2]);
     for (int i = 0; i < 3; i++) if (x[i] != y[i]) return x[i] < y[i] ? -1 : 1; return 0;

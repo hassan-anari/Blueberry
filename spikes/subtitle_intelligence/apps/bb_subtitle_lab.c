@@ -57,14 +57,19 @@ typedef struct lab {
     /* catalog */
     bbsi_cat *cat; char search[128]; int sel_cat; int idx[256], nidx;
     /* semantic */
-    int provider; bbsi_sem_model *model; volatile int sem_busy; double sem_ms; bb_thread *sem_th; char sem_msg[256];
+    /* Background jobs (Phase 01R-D continuation): every worker runs on an immutable snapshot (doc clone, template path +
+     * params JSON, media path, mask copy) and never touches lab-owned objects; the UI thread is the only owner of
+     * L->doc / L->tpl / L->r_prev / L->vid. Job state crossing threads is guarded by L->mx (no volatile-only sync). */
+    bb_mutex *mx;
+    int provider; bbsi_sem_model *model; int sem_busy; double sem_ms; bb_thread *sem_th; char sem_msg[256]; struct sem_job *sem_job;
+    int asr_busy; bb_thread *asr_th; struct asr_job *asr_job; char tpl_path[1300];
     /* editing */
     int sel_word; char edit_buf[256];
     /* params ui */
     double pnum[16]; char pstr[16][16];
     float ypos;
     /* export */
-    volatile int exp_busy, exp_cancel; volatile double exp_done, exp_total; bb_thread *exp_th; char exp_kind[8], exp_path[1100], exp_msg[512];
+    int exp_busy; struct exp_job *exp_job; double exp_done, exp_total; bb_thread *exp_th; char exp_kind[8], exp_path[1100], exp_msg[512];
     bbsi_export_stats exp_st;
     double max_frame_ms_busy; int busy_frames; double max_frame_ms_play;
 } lab;
@@ -92,7 +97,7 @@ static int load_template_path(lab *L, const char *path) {
     bbsi_err e = {0}; bbsi_tpl *t = bbsi_tpl_load(path, &e);
     if (!t) { snprintf(L->status, sizeof L->status, "template rejected: %s", e.msg); return -1; }
     if (L->doc && L->doc->tpl_params_json && L->doc->tpl_id[0] && !strcmp(L->doc->tpl_id, bbsi_tpl_id(t))) bbsi_tpl_apply_params_json(t, L->doc->tpl_params_json, &e);
-    bbsi_tpl_free(L->tpl); L->tpl = t; sync_params_ui(L); apply_template(L);
+    bbsi_tpl_free(L->tpl); L->tpl = t; snprintf(L->tpl_path, sizeof L->tpl_path, "%s", path); sync_params_ui(L); apply_template(L);
     snprintf(L->status, sizeof L->status, "template %s@%s", bbsi_tpl_id(t), bbsi_tpl_version(t));
     return 0;
 }
@@ -122,25 +127,87 @@ static int import_asr(lab *L, const char *path) {
     set_doc(L, d); snprintf(L->status, sizeof L->status, "imported %d words (%s)", d->nw, d->src_word_ts);
     return 0;
 }
+typedef struct sem_job {
+    bb_mutex *mx; int done;                      /* done guarded by mx */
+    bbsi_doc *snap; bbsi_analysis_opts o; bbsi_sem_model *model; /* model ownership moves to the job and back */
+    char plug[1300], onnx[1300], voc[1300]; char msg[256]; double ms; int rc;
+} sem_job;
 static void sem_main(void *u) {
-    lab *L = (lab *)u; bbsi_err e = {0}; bbsi_analysis_opts o; bbsi_analysis_defaults(&o);
-    if (L->tpl) bbsi_tpl_analysis_opts(L->tpl, &o);
-    o.kind = (bbsi_sem_kind)L->provider; o.model = L->model;
-    if (o.kind >= BBSI_SEM_MODEL && !L->model) {
-        char plug[1300], onnx[1300], voc[1300];
-        bb_path_join(plug, sizeof plug, L->dir, "engines/bb_sem_shenavasanj" BB_DLL_EXT);
-        bb_path_join(onnx, sizeof onnx, L->models, "shenavasanj_int8.onnx"); bb_path_join(voc, sizeof voc, L->models, "vocab.txt");
-        L->model = bbsi_sem_model_load(plug, onnx, voc, 2, &e); o.model = L->model;
-        if (!L->model) { snprintf(L->sem_msg, sizeof L->sem_msg, "ShenavaSanj not available (%s): install the optional model pack; using rules", e.msg); o.kind = BBSI_SEM_RULES; }
+    sem_job *j = (sem_job *)u; bbsi_err e = {0};
+    if (j->o.kind >= BBSI_SEM_MODEL && !j->model) {
+        j->model = bbsi_sem_model_load(j->plug, j->onnx, j->voc, 2, &e);
+        if (!j->model) { snprintf(j->msg, sizeof j->msg, "ShenavaSanj not available (%s): install the optional model pack; using rules", e.msg); j->o.kind = BBSI_SEM_RULES; }
     }
+    j->o.model = j->model;
     double t0 = bb_now();
-    int rc = bbsi_doc_analyze(L->doc, &o, &e);
-    L->sem_ms = (bb_now() - t0) * 1000;
-    if (rc) snprintf(L->sem_msg, sizeof L->sem_msg, "analysis failed: %s", e.msg);
-    else if (!L->sem_msg[0]) snprintf(L->sem_msg, sizeof L->sem_msg, "%s: %d words in %.0f ms", L->doc->sem_provider, L->doc->nw, L->sem_ms);
-    L->sem_busy = 2;
+    j->rc = bbsi_doc_analyze(j->snap, &j->o, &e);
+    j->ms = (bb_now() - t0) * 1000;
+    if (j->rc) snprintf(j->msg, sizeof j->msg, "analysis failed: %s", e.msg);
+    bb_mutex_lock(j->mx); j->done = 1; bb_mutex_unlock(j->mx);
 }
-static void start_analysis(lab *L) { if (L->sem_busy || !L->doc || L->exp_busy) return; L->sem_msg[0] = 0; L->sem_busy = 1; L->sem_th = bb_thread_start(sem_main, L); }
+static void start_analysis(lab *L) {
+    if (L->sem_busy || !L->doc) return;
+    bbsi_err e = {0}; sem_job *j = (sem_job *)calloc(1, sizeof *j); j->mx = L->mx;
+    j->snap = bbsi_doc_clone(L->doc, &e); if (!j->snap) { snprintf(L->sem_msg, sizeof L->sem_msg, "snapshot failed: %s", e.msg); free(j); return; }
+    bbsi_analysis_defaults(&j->o); if (L->tpl) bbsi_tpl_analysis_opts(L->tpl, &j->o);
+    j->o.kind = (bbsi_sem_kind)L->provider; j->model = L->model; L->model = NULL;
+    bb_path_join(j->plug, sizeof j->plug, L->dir, "engines/bb_sem_shenavasanj" BB_DLL_EXT);
+    bb_path_join(j->onnx, sizeof j->onnx, L->models, "shenavasanj_int8.onnx"); bb_path_join(j->voc, sizeof j->voc, L->models, "vocab.txt");
+    L->sem_msg[0] = 0; L->sem_job = j; L->sem_busy = 1;
+    L->sem_th = bb_thread_start(sem_main, j);
+    if (!L->sem_th) { L->model = j->model; bbsi_doc_free(j->snap); free(j); L->sem_job = NULL; L->sem_busy = 0; snprintf(L->sem_msg, sizeof L->sem_msg, "could not start the analysis worker"); }
+}
+/* UI thread: collect a finished analysis and merge it into the live document (stale words are left un-scored) */
+static void finish_analysis(lab *L) {
+    sem_job *j = L->sem_job; if (!j) return;
+    bb_mutex_lock(L->mx); int done = j->done; bb_mutex_unlock(L->mx); if (!done) return;
+    bb_thread_join(L->sem_th); L->sem_th = NULL; L->sem_job = NULL; L->sem_busy = 0;
+    L->model = j->model; L->sem_ms = j->ms;
+    if (!j->rc && L->doc) {
+        int m = 0, st = 0; bbsi_err e = {0};
+        if (bbsi_doc_merge_semantic(L->doc, j->snap, &j->o, &m, &st, &e)) snprintf(L->sem_msg, sizeof L->sem_msg, "%s", e.msg);
+        else if (!j->msg[0]) snprintf(L->sem_msg, sizeof L->sem_msg, "%s: %d words in %.0f ms%s", j->snap->sem_provider, m, j->ms, st ? " (some words edited meanwhile: re-analyse)" : "");
+        else snprintf(L->sem_msg, sizeof L->sem_msg, "%s", j->msg);
+        L->dirty_layout = 1;
+    } else snprintf(L->sem_msg, sizeof L->sem_msg, "%s", j->msg[0] ? j->msg : "no document");
+    bbsi_doc_free(j->snap); free(j);
+}
+static void unload_model(lab *L) { if (L->sem_busy || !L->model) return; bbsi_sem_model_free(L->model); L->model = NULL; snprintf(L->sem_msg, sizeof L->sem_msg, "semantic model unloaded"); }
+
+/* tinyasr transcription (PR #7 bbasr subprocess) on a worker: the UI keeps drawing, cancel kills the subprocess */
+typedef struct asr_job { bb_mutex *mx; int done, cancel, rc; char bbasr[1300], media[1100], out[1300], msg[256]; double s; } asr_job;
+static void asr_main(void *u) {
+    asr_job *j = (asr_job *)u; const char *argv[] = {j->bbasr, "transcribe", "asr.fa.shenava-rizeh-v1.5-tzf", j->media, "--json", j->out, NULL};
+    double t0 = bb_now(); bb_proc *p = bb_proc_spawn(argv, NULL); int code = -1, fin = 0;
+    if (!p) { j->rc = -1; snprintf(j->msg, sizeof j->msg, "cannot start %s", j->bbasr); }
+    else {
+        for (;;) {
+            fin = bb_proc_wait(p, 100, &code); if (fin) break;
+            bb_mutex_lock(j->mx); int c = j->cancel; bb_mutex_unlock(j->mx);
+            if (c) { bb_proc_kill(p); bb_proc_wait(p, 5000, &code); j->rc = BBSI_ECANCEL; snprintf(j->msg, sizeof j->msg, "transcription cancelled"); break; }
+        }
+        if (fin) { j->rc = code; if (code) snprintf(j->msg, sizeof j->msg, "tinyasr exited with %d", code); }
+        bb_proc_free(p);
+    }
+    j->s = bb_now() - t0;
+    bb_mutex_lock(j->mx); j->done = 1; bb_mutex_unlock(j->mx);
+}
+static int import_asr(lab *L, const char *path);
+static void start_transcribe(lab *L) {
+    if (L->asr_busy || !L->asr_dir[0] || !L->media[0]) return;
+    asr_job *j = (asr_job *)calloc(1, sizeof *j); j->mx = L->mx;
+    bb_path_join(j->bbasr, sizeof j->bbasr, L->asr_dir, "bbasr" BB_EXE_SUFFIX); bb_path_join(j->out, sizeof j->out, L->out_dir, "asr.json");
+    snprintf(j->media, sizeof j->media, "%s", L->media);
+    L->asr_job = j; L->asr_busy = 1; L->asr_th = bb_thread_start(asr_main, j);
+    if (!L->asr_th) { free(j); L->asr_job = NULL; L->asr_busy = 0; set_status(L, "could not start the transcription worker%s", ""); }
+}
+static void finish_transcribe(lab *L) {
+    asr_job *j = L->asr_job; if (!j) return;
+    bb_mutex_lock(L->mx); int done = j->done; bb_mutex_unlock(L->mx); if (!done) return;
+    bb_thread_join(L->asr_th); L->asr_th = NULL; L->asr_job = NULL; L->asr_busy = 0;
+    if (j->rc == 0) import_asr(L, j->out); else set_status(L, "%s", j->msg);
+    free(j);
+}
 
 /* ------------------------------------------------------------------ media */
 static int open_video(lab *L, const char *path) {
@@ -177,32 +244,60 @@ static void update_preview(lab *L) {
 }
 
 /* ------------------------------------------------------------------ export */
-static void exp_prog(void *u, double d, double t) { lab *L = (lab *)u; L->exp_done = d; L->exp_total = t; }
+typedef struct exp_job {
+    bb_mutex *mx; int done, cancel; double prog_done, prog_total;      /* guarded by mx */
+    bbsi_doc *snap; char tpl_path[1300]; char *params; char kind[8], path[1100], media[1100], fonts[1100];
+    uint8_t *mask; int mw, mh; int rc; char msg[512]; bbsi_export_stats st;
+} exp_job;
+static void exp_prog(void *u, double d, double t) { exp_job *j = (exp_job *)u; bb_mutex_lock(j->mx); j->prog_done = d; j->prog_total = t; bb_mutex_unlock(j->mx); }
+static int exp_cancelled(void *u) { exp_job *j = (exp_job *)u; bb_mutex_lock(j->mx); int c = j->cancel; bb_mutex_unlock(j->mx); return c; }
 static void exp_main(void *u) {
-    lab *L = (lab *)u; bbsi_err e = {0}; int rc = 0;
-    if (!strcmp(L->exp_kind, "txt")) rc = bbsi_export_txt(L->doc, L->exp_path);
-    else if (!strcmp(L->exp_kind, "srt")) rc = bbsi_export_srt(L->doc, L->exp_path);
-    else if (!strcmp(L->exp_kind, "ass")) { char rep[4096]; rc = bbsi_export_ass(L->doc, L->tpl, 1080, 1920, L->exp_path, rep, sizeof rep);
-        char rp[1200]; snprintf(rp, sizeof rp, "%s.unsupported.txt", L->exp_path); bb_write_file_atomic(rp, rep, strlen(rep)); }
+    exp_job *j = (exp_job *)u; bbsi_err e = {0}; int rc = 0;
+    bbsi_tpl *t = bbsi_tpl_load(j->tpl_path, &e);                     /* worker-private template + params snapshot */
+    if (t && j->params) bbsi_tpl_apply_params_json(t, j->params, &e);
+    if (!t) rc = e.code ? e.code : BBSI_EIO;
+    else if (!strcmp(j->kind, "txt")) rc = bbsi_export_txt(j->snap, j->path);
+    else if (!strcmp(j->kind, "srt")) rc = bbsi_export_srt(j->snap, j->path);
+    else if (!strcmp(j->kind, "ass")) { char rep[4096]; rc = bbsi_export_ass(j->snap, t, 1080, 1920, j->path, rep, sizeof rep);
+        char rp[1200]; snprintf(rp, sizeof rp, "%s.unsupported.txt", j->path); bb_write_file_atomic(rp, rep, strlen(rep)); }
 #ifdef BBSI_HAVE_VIDEO
-    else if (!strcmp(L->exp_kind, "mp4") && L->vid) {
-        bbsi_renderer *r = bbsi_render_new(L->fonts, &e);   /* export renderer at full size; same code as the preview */
-        if (r && !bbsi_render_prepare(r, L->doc, L->tpl, 1080, 1920, &e)) {
+    else if (!strcmp(j->kind, "mp4") && j->media[0]) {
+        bbsi_renderer *r = bbsi_render_new(j->fonts, &e);   /* export renderer at full size; same code as the preview */
+        if (r && !bbsi_render_prepare(r, j->snap, t, 1080, 1920, &e)) {
             bbsi_export_opts o; memset(&o, 0, sizeof o); o.w = 1080; o.h = 1920; o.fps_num = 30; o.fps_den = 1; o.bitrate_kbps = 6000;
-            o.cancel = &L->exp_cancel; o.progress = exp_prog; o.user = L; o.mask = L->mask_on ? L->mask : NULL; o.mask_w = L->mw; o.mask_h = L->mh;
-            rc = bbsi_export_mp4(L->media, r, L->exp_path, &o, &L->exp_st, &e);
+            o.cancel_cb = exp_cancelled; o.progress = exp_prog; o.user = j; o.mask = j->mask; o.mask_w = j->mw; o.mask_h = j->mh;
+            rc = bbsi_export_mp4(j->media, r, j->path, &o, &j->st, &e);
         } else rc = BBSI_EIO;
         bbsi_render_free(r);
     }
 #endif
     else { rc = BBSI_ECAP; bbsi_seterr(&e, rc, "no video to export"); }
-    snprintf(L->exp_msg, sizeof L->exp_msg, "%s %s: %s %s", L->exp_kind, L->exp_path, rc == 0 ? "OK" : rc == BBSI_ECANCEL ? "CANCELLED" : "FAILED", rc ? e.msg : "");
-    L->exp_busy = 2;
+    snprintf(j->msg, sizeof j->msg, "%s %s: %s %s%s%s", j->kind, j->path, rc == 0 ? "OK" : rc == BBSI_ECANCEL ? "CANCELLED" : "FAILED", rc ? e.msg : "",
+             !rc && !strcmp(j->kind, "mp4") ? " audio=" : "", !rc && !strcmp(j->kind, "mp4") ? j->st.audio : "");
+    j->rc = rc; bbsi_tpl_free(t);
+    bb_mutex_lock(j->mx); j->done = 1; bb_mutex_unlock(j->mx);
 }
 static void start_export(lab *L, const char *kind, const char *path) {
-    if (L->exp_busy || !L->doc || !L->tpl) return;
+    if (L->exp_busy || !L->doc || !L->tpl || !L->tpl_path[0]) return;
+    bbsi_err e = {0}; exp_job *j = (exp_job *)calloc(1, sizeof *j); j->mx = L->mx;
+    j->snap = bbsi_doc_clone(L->doc, &e); if (!j->snap) { snprintf(L->exp_msg, sizeof L->exp_msg, "snapshot failed: %s", e.msg); free(j); return; }
+    snprintf(j->tpl_path, sizeof j->tpl_path, "%s", L->tpl_path); j->params = bbsi_tpl_params_json(L->tpl);
+    snprintf(j->kind, sizeof j->kind, "%s", kind); snprintf(j->path, sizeof j->path, "%s", path);
+    snprintf(j->media, sizeof j->media, "%s", L->vid ? L->media : ""); snprintf(j->fonts, sizeof j->fonts, "%s", L->fonts);
+    if (L->mask_on && L->mask) { j->mw = L->mw; j->mh = L->mh; j->mask = (uint8_t *)malloc((size_t)L->mw * L->mh); memcpy(j->mask, L->mask, (size_t)L->mw * L->mh); }
     snprintf(L->exp_kind, sizeof L->exp_kind, "%s", kind); snprintf(L->exp_path, sizeof L->exp_path, "%s", path);
-    L->exp_cancel = 0; L->exp_done = 0; L->exp_total = 0; L->exp_busy = 1; L->exp_th = bb_thread_start(exp_main, L);
+    L->exp_done = 0; L->exp_total = 0; L->exp_msg[0] = 0; L->exp_job = j; L->exp_busy = 1;
+    L->exp_th = bb_thread_start(exp_main, j);
+    if (!L->exp_th) { bbsi_doc_free(j->snap); free(j->params); free(j->mask); free(j); L->exp_job = NULL; L->exp_busy = 0; snprintf(L->exp_msg, sizeof L->exp_msg, "could not start the export worker"); }
+}
+static void cancel_export(lab *L) { if (L->exp_job) { bb_mutex_lock(L->mx); L->exp_job->cancel = 1; bb_mutex_unlock(L->mx); } }
+static void poll_export(lab *L) {
+    exp_job *j = L->exp_job; if (!j) return;
+    bb_mutex_lock(L->mx); int done = j->done; L->exp_done = j->prog_done; L->exp_total = j->prog_total; bb_mutex_unlock(L->mx);
+    if (!done) return;
+    bb_thread_join(L->exp_th); L->exp_th = NULL; L->exp_job = NULL; L->exp_busy = 0;
+    snprintf(L->exp_msg, sizeof L->exp_msg, "%s", j->msg); L->exp_st = j->st;
+    bbsi_doc_free(j->snap); free(j->params); free(j->mask); free(j);
 }
 
 /* ------------------------------------------------------------------ UI */
@@ -297,8 +392,7 @@ static void templates_panel(lab *L) {
 }
 static void frame(lab *L) {
     cui_ctx *ui = L->ui;
-    if (L->sem_busy == 2) { bb_thread_join(L->sem_th); L->sem_th = NULL; L->sem_busy = 0; L->dirty_layout = 1; }
-    if (L->exp_busy == 2) { bb_thread_join(L->exp_th); L->exp_th = NULL; L->exp_busy = 0; }
+    finish_analysis(L); poll_export(L); finish_transcribe(L);
     if (L->playing) {
         L->t_us = L->play_anchor_t + (int64_t)((bb_now() - L->play_anchor_wall) * 1e6);
         int64_t dur = L->vid ? L->vi.duration_us : (L->doc ? L->doc->duration_us : 0);
@@ -306,7 +400,7 @@ static void frame(lab *L) {
         int64_t next = grid(L, L->t_us) + 1000000 / 30;
         cui_request_wakeup(ui, (float)((next - L->t_us) / 1e6));
     }
-    if (L->sem_busy || L->exp_busy) cui_request_wakeup(ui, 0.1f);
+    if (L->sem_busy || L->exp_busy || L->asr_busy) cui_request_wakeup(ui, 0.1f);
     update_preview(L);
     cui_column(ui, .width = CUI_FILL, .height = CUI_FILL, .bg = CUI_COLOR_BACKGROUND, .direction = L->fa ? CUI_DIRECTION_RTL : CUI_DIRECTION_LTR) {
         cui_row(ui, .pad = 8, .gap = 10, .width = CUI_FILL, .align = CUI_ALIGN_CENTER) {
@@ -325,11 +419,8 @@ static void frame(lab *L) {
                     if (cui_button(ui, T(L, S_IMPORT_ASR), .size = CUI_SIZE_SM) && L->app &&
                         cui_app_file_dialog(L->app, &(cui_file_dialog_opts){.kind = CUI_FILE_OPEN, .filter_name = "JSON", .filter = "json"}, p, sizeof p)) import_asr(L, p);
                     bool have_asr = L->asr_dir[0] != 0;
-                    if (cui_button(ui, T(L, S_TRANSCRIBE), .size = CUI_SIZE_SM, .disabled = !have_asr || !L->media[0])) {
-                        char bbasr[1300], out[1300]; bb_path_join(bbasr, sizeof bbasr, L->asr_dir, "bbasr" BB_EXE_SUFFIX); bb_path_join(out, sizeof out, L->out_dir, "asr.json");
-                        const char *argv[] = {bbasr, "transcribe", "asr.fa.shenava-rizeh-v1.5-tzf", L->media, "--json", out, NULL};
-                        if (bb_run(argv, NULL) == 0) import_asr(L, out); else set_status(L, "tinyasr run failed (%s)", bbasr);
-                    }
+                    if (cui_button(ui, T(L, S_TRANSCRIBE), .size = CUI_SIZE_SM, .disabled = !have_asr || !L->media[0] || L->asr_busy)) start_transcribe(L);
+                    if (L->asr_busy) { cui_spinner(ui, 16); if (cui_button(ui, T(L, S_CANCEL), .size = CUI_SIZE_SM)) { bb_mutex_lock(L->mx); L->asr_job->cancel = 1; bb_mutex_unlock(L->mx); } }
                     if (cui_button(ui, T(L, S_SAVE), .size = CUI_SIZE_SM, .disabled = !L->doc) && L->app &&
                         cui_app_file_dialog(L->app, &(cui_file_dialog_opts){.kind = CUI_FILE_SAVE, .default_name = "project.bbcap.json", .filter_name = "Caption", .filter = "json"}, p, sizeof p)) {
                         bbsi_err e; if (bbsi_doc_save(L->doc, p, &e)) snprintf(L->status, sizeof L->status, "%s", e.msg); else set_status(L, "saved %s", p); }
@@ -344,6 +435,7 @@ static void frame(lab *L) {
                 cui_row(ui, .gap = 6, .align = CUI_ALIGN_CENTER) {
                     if (cui_button(ui, T(L, S_ANALYZE), .variant = CUI_BUTTON_PRIMARY, .size = CUI_SIZE_SM, .disabled = !L->doc || L->sem_busy)) start_analysis(L);
                     if (L->sem_busy) cui_spinner(ui, 16);
+                    if (L->model && !L->sem_busy && cui_button(ui, L->fa ? "تخلیه‌ی مدل" : "Unload model", .size = CUI_SIZE_SM)) unload_model(L);
                 }
                 if (L->sem_msg[0]) cui_muted(ui, L->sem_msg);
                 templates_panel(L);
@@ -383,7 +475,7 @@ static void frame(lab *L) {
                 }
                 if (L->exp_busy) cui_row(ui, .gap = 6, .align = CUI_ALIGN_CENTER) {
                     cui_progress(ui, L->exp_total > 0 ? (float)(L->exp_done / L->exp_total) : 0, .show_value = true);
-                    if (cui_button(ui, T(L, S_CANCEL), .size = CUI_SIZE_SM)) L->exp_cancel = 1;
+                    if (cui_button(ui, T(L, S_CANCEL), .size = CUI_SIZE_SM)) cancel_export(L);
                 }
                 if (L->exp_msg[0]) cui_muted(ui, L->exp_msg);
                 if (L->status[0]) cui_muted(ui, L->status);
@@ -395,7 +487,7 @@ static void frame(lab *L) {
 }
 
 static void lab_init(lab *L, cui_ctx *ui, const char *dir) {
-    memset(L, 0, sizeof *L); L->ui = ui; L->sel_word = 0; L->shown_key = -1;
+    memset(L, 0, sizeof *L); L->ui = ui; L->sel_word = 0; L->shown_key = -1; L->mx = bb_mutex_new();
     snprintf(L->dir, sizeof L->dir, "%s", dir);
     bb_path_join(L->fonts, sizeof L->fonts, dir, "fonts"); bb_path_join(L->catsrc, sizeof L->catsrc, dir, "catalog");
     bb_path_join(L->catlib, sizeof L->catlib, dir, "templates"); bb_path_join(L->models, sizeof L->models, dir, "models/shenavasanj");
@@ -411,18 +503,19 @@ static void lab_init(lab *L, cui_ctx *ui, const char *dir) {
     if (n) use_installed(L, ids[0], ""); else if (bbsi_cat_count(L->cat)) { const bbsi_cat_entry *x = bbsi_cat_get(L->cat, 0); if (!bbsi_cat_install(L->cat, x->id, x->version, &e)) { refresh_catalog(L); use_installed(L, x->id, x->version); } }
     /* optional mask (subject segmentation output, PGM) next to the exe */
     char mp[1300]; bb_path_join(mp, sizeof mp, dir, "masks/preview_mask.pgm");
-    FILE *f = bb_fopen(mp, "rb"); int mx;
-    if (f) { if (fscanf(f, "P5 %d %d %d", &L->mw, &L->mh, &mx) == 3) { fgetc(f); L->mask = (uint8_t *)malloc((size_t)(L->mw * L->mh)); if (fread(L->mask, 1, (size_t)(L->mw * L->mh), f) != (size_t)(L->mw * L->mh)) { free(L->mask); L->mask = NULL; } } fclose(f); }
+    if (bb_file_exists(mp)) { bbsi_err me = {0}; L->mask = bbsi_pgm_read(mp, &L->mw, &L->mh, &me); if (!L->mask) set_status(L, "mask rejected: %s", me.msg); }
 }
 static void lab_free(lab *L) {
-    if (L->exp_th) { L->exp_cancel = 1; bb_thread_join(L->exp_th); }
-    if (L->sem_th) bb_thread_join(L->sem_th);
+    /* shutdown: cancel and join every worker before any object it could reference is freed */
+    if (L->exp_job) { cancel_export(L); bb_thread_join(L->exp_th); bbsi_doc_free(L->exp_job->snap); free(L->exp_job->params); free(L->exp_job->mask); free(L->exp_job); L->exp_job = NULL; }
+    if (L->asr_job) { bb_mutex_lock(L->mx); L->asr_job->cancel = 1; bb_mutex_unlock(L->mx); bb_thread_join(L->asr_th); free(L->asr_job); L->asr_job = NULL; }
+    if (L->sem_job) { bb_thread_join(L->sem_th); if (L->sem_job->model) bbsi_sem_model_free(L->sem_job->model); bbsi_doc_free(L->sem_job->snap); free(L->sem_job); L->sem_job = NULL; }
 #ifdef BBSI_HAVE_VIDEO
     if (L->vid) bbsi_video_close(L->vid);
 #endif
     if (L->model) bbsi_sem_model_free(L->model);
     bbsi_render_free(L->r_prev); bbsi_tpl_free(L->tpl); bbsi_doc_free(L->doc); bbsi_cat_free(L->cat);
-    free(L->frame); free(L->ov.rgba); free(L->mask);
+    free(L->frame); free(L->ov.rgba); free(L->mask); bb_mutex_free(L->mx);
 }
 
 /* ------------------------------------------------------------------ headless end-to-end */
@@ -463,6 +556,18 @@ static int auto_mode(const char *dir, int argc, char **argv) {
     L->provider = getenv("BB_LAB_MODEL") ? 2 : 0; start_analysis(L);
     double t0 = bb_now(); while (L->sem_busy && bb_now() - t0 < 300) step(L, sw, 1, 1);
     STEP("semantic_analysis", L->doc->sem_provider[0] != 0, "%s", L->sem_msg);
+    /* model lifecycle: process memory with the model resident and after unload (only meaningful with the optional pack) */
+    { uint64_t ws_loaded = 0, ws_unloaded = 0; bb_proc_memory(NULL, NULL, &ws_loaded, NULL); int had = L->model != NULL; unload_model(L); bb_proc_memory(NULL, NULL, &ws_unloaded, NULL);
+      STEP("model_unload", !L->model, "model_loaded=%d ws_with_model=%llu ws_after_unload=%llu", had, (unsigned long long)ws_loaded, (unsigned long long)ws_unloaded);
+      if (had) { start_analysis(L); t0 = bb_now(); while (L->sem_busy && bb_now() - t0 < 300) step(L, sw, 1, 1); STEP("model_reload_after_unload", L->model != NULL, "%s", L->sem_msg); } }
+    /* concurrency: the live document is edited while an analysis job runs on its snapshot -> edited word reported stale */
+    { start_analysis(L); char eid[16]; snprintf(eid, sizeof eid, "%s", L->doc->w[1].id);
+      int er = bbsi_doc_replace(L->doc, eid, "تغییر", &e); L->dirty_layout = 1;
+      t0 = bb_now(); while (L->sem_busy && bb_now() - t0 < 300) step(L, sw, 1, 1);
+      int k1 = bbsi_doc_find(L->doc, eid);
+      STEP("edit_during_analysis", er == 0 && k1 >= 0 && L->doc->w[k1].semantic < 0 && !strcmp(L->doc->w[k1].text, "تغییر"), "%s", L->sem_msg);
+      start_analysis(L); t0 = bb_now(); while (L->sem_busy && bb_now() - t0 < 300) step(L, sw, 1, 1);
+      STEP("reanalyse_after_edit", L->doc->w[k1].semantic >= 0, "%s", L->sem_msg); }
     /* edits + manual highlight override */
     int wi = L->doc->nw > 3 ? 3 : 0; char id[16]; snprintf(id, sizeof id, "%s", L->doc->w[wi].id);
     int64_t s0 = L->doc->w[wi].start_us;
@@ -492,10 +597,20 @@ static int auto_mode(const char *dir, int argc, char **argv) {
         start_export(L, kinds[k], p); t0 = bb_now(); while (L->exp_busy && bb_now() - t0 < 900) step(L, sw, 1, 1);
         STEP(kinds[k], bb_file_exists(p) && strstr(L->exp_msg, "OK"), "%s", L->exp_msg);
     }
+    /* source switching while busy: open another video and edit the document while an MP4 export runs; the export
+     * works on its snapshot (doc clone + media path + template path/params) and must still succeed */
+    { char p[1300], alt[1300]; snprintf(p, sizeof p, "%s/lab_export_switch.mp4", out); bb_path_join(alt, sizeof alt, dir, "example/fx_noaudio.mp4");
+      char keep[1100]; snprintf(keep, sizeof keep, "%s", L->media);
+      start_export(L, "mp4", p); step(L, sw, 2, 1);
+      int sw_ok = bb_file_exists(alt) ? open_video(L, alt) == 0 : 0;
+      bbsi_doc_delete(L->doc, L->doc->w[0].id, &e); L->dirty_layout = 1; bbsi_tpl_set_param(L->tpl, "price", "#00FF00", &e);
+      t0 = bb_now(); while (L->exp_busy && bb_now() - t0 < 900) step(L, sw, 1, 1);
+      STEP("switch_media_during_export", sw_ok && strstr(L->exp_msg, "OK") != NULL, "%s (switched to %s)", L->exp_msg, alt);
+      bbsi_doc_restore(L->doc, L->doc->w[0].id, &e); open_video(L, keep); }
     /* cancellation */
     { char p[1300]; snprintf(p, sizeof p, "%s/lab_cancel.mp4", out); start_export(L, "mp4", p); t0 = bb_now();
       while (L->exp_busy && L->exp_done < 0.5 && bb_now() - t0 < 120) step(L, sw, 1, 1);
-      double tc = bb_now(); L->exp_cancel = 1; while (L->exp_busy && bb_now() - t0 < 300) step(L, sw, 1, 1);
+      double tc = bb_now(); cancel_export(L); while (L->exp_busy && bb_now() - t0 < 300) step(L, sw, 1, 1);
       char part[1400]; snprintf(part, sizeof part, "%s.partial.mp4", p);
       STEP("export_cancel", strstr(L->exp_msg, "CANCELLED") && !bb_file_exists(p) && !bb_file_exists(part), "%s; cancel latency %.0f ms", L->exp_msg, (bb_now() - tc) * 1000); }
     step(L, sw, 3, 0);

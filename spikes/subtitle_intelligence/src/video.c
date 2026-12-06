@@ -9,6 +9,9 @@
 #include <libavutil/display.h>
 #include <libavutil/imgutils.h>
 #include <libavutil/opt.h>
+#include <libavutil/audio_fifo.h>
+#include <libavutil/channel_layout.h>
+#include <libswresample/swresample.h>
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -55,6 +58,7 @@ bbsi_video *bbsi_video_open(const char *path, int ow, int oh, bbsi_video_info *i
     }
     return v;
 }
+int64_t bbsi_video_start_us(const bbsi_video *v) { return v->vs->start_time != AV_NOPTS_VALUE ? to_us(v->vs->start_time, v->vs->time_base) : 0; }
 void bbsi_video_close(bbsi_video *v) {
     if (!v) return;
     av_frame_free(&v->cur); av_frame_free(&v->nxt); av_packet_free(&v->pkt); sws_freeContext(v->sws);
@@ -125,6 +129,138 @@ int bbsi_video_frame_at(bbsi_video *v, int64_t t, uint8_t *rgba, int stride, int
     return 0;
 }
 
+
+/* ------------------------------------------------------------------ audio (preserve: AAC stream copy, otherwise AAC transcode) */
+typedef struct aud {
+    AVFormatContext *fc; int si; AVStream *is, *os; int copy;
+    AVCodecContext *dec, *enc; SwrContext *swr; AVAudioFifo *fifo; AVFrame *df, *ef; AVPacket *ip, *op;
+    int64_t next_pts, out_samples, max_samples, start_us, last_us; int eof, primed; char desc[48];
+} aud;
+static void aud_close(aud *a) {
+    if (!a) return;
+    avcodec_free_context(&a->dec); avcodec_free_context(&a->enc); swr_free(&a->swr); if (a->fifo) av_audio_fifo_free(a->fifo);
+    av_frame_free(&a->df); av_frame_free(&a->ef); av_packet_free(&a->ip); av_packet_free(&a->op);
+    if (a->fc) avformat_close_input(&a->fc); free(a);
+}
+/* returns NULL + *rc=0 when the input has no audio; NULL + *rc!=0 (error set) when audio exists but cannot be preserved */
+static aud *aud_open(const char *in, AVFormatContext *oc, int64_t start_us, int64_t dur_us, int force_transcode, int *rc, bbsi_err *e) {
+    *rc = 0; aud *a = (aud *)calloc(1, sizeof *a); a->start_us = start_us; a->last_us = -1;
+    if (avformat_open_input(&a->fc, in, NULL, NULL) < 0 || avformat_find_stream_info(a->fc, NULL) < 0) { *rc = BBSI_EIO; bbsi_seterr(e, *rc, "audio: cannot reopen input"); aud_close(a); return NULL; }
+    const AVCodec *dc = NULL; a->si = av_find_best_stream(a->fc, AVMEDIA_TYPE_AUDIO, -1, -1, &dc, 0);
+    if (a->si == AVERROR_STREAM_NOT_FOUND) { aud_close(a); return NULL; }
+    a->is = a->fc->streams[a->si];
+    const char *cname = avcodec_get_name(a->is->codecpar->codec_id);
+    a->ip = av_packet_alloc(); a->op = av_packet_alloc();
+    if (a->is->codecpar->codec_id == AV_CODEC_ID_AAC && !force_transcode) {
+        a->copy = 1; a->os = avformat_new_stream(oc, NULL); avcodec_parameters_copy(a->os->codecpar, a->is->codecpar);
+        a->os->codecpar->codec_tag = 0; a->os->time_base = a->is->time_base; snprintf(a->desc, sizeof a->desc, "copy:aac"); return a;
+    }
+    if (!dc) dc = avcodec_find_decoder(a->is->codecpar->codec_id);
+    const AVCodec *ec = avcodec_find_encoder(AV_CODEC_ID_AAC);
+    if (!dc || !ec) { *rc = BBSI_ECAP; bbsi_seterr(e, *rc, "audio codec '%s' cannot be %s by this build; export refused (audio would be lost). Use --strip-audio to export without audio explicitly",
+                                                    cname, dc ? "re-encoded (no AAC encoder)" : "decoded"); aud_close(a); return NULL; }
+    a->dec = avcodec_alloc_context3(dc); avcodec_parameters_to_context(a->dec, a->is->codecpar); a->dec->pkt_timebase = a->is->time_base;
+    if (avcodec_open2(a->dec, dc, NULL) < 0) { *rc = BBSI_ECAP; bbsi_seterr(e, *rc, "audio decoder '%s' failed to open; export refused", dc->name); aud_close(a); return NULL; }
+    a->enc = avcodec_alloc_context3(ec);
+    int sr = a->dec->sample_rate > 0 ? a->dec->sample_rate : 48000, ok = 0;
+    const int *rates = NULL; int nr = 0; avcodec_get_supported_config(a->enc, ec, AV_CODEC_CONFIG_SAMPLE_RATE, 0, (const void **)&rates, &nr);
+    for (int i = 0; rates && i < nr; i++) if (rates[i] == sr) ok = 1;
+    if (rates && nr > 0 && !ok) sr = 48000;
+    a->enc->sample_rate = sr; a->enc->sample_fmt = AV_SAMPLE_FMT_FLTP; a->enc->time_base = (AVRational){1, sr};
+    int ch = a->dec->ch_layout.nb_channels; if (ch < 1) ch = 1; if (ch > 2) ch = 2;
+    av_channel_layout_default(&a->enc->ch_layout, ch);
+    a->enc->bit_rate = ch == 1 ? 96000 : 160000;
+    if (oc->oformat->flags & AVFMT_GLOBALHEADER) a->enc->flags |= AV_CODEC_FLAG_GLOBAL_HEADER;
+    if (avcodec_open2(a->enc, ec, NULL) < 0) { *rc = BBSI_ECAP; bbsi_seterr(e, *rc, "AAC encoder failed to open; export refused"); aud_close(a); return NULL; }
+    AVChannelLayout inl; if (a->dec->ch_layout.nb_channels > 0) av_channel_layout_copy(&inl, &a->dec->ch_layout); else av_channel_layout_default(&inl, 1);
+    if (swr_alloc_set_opts2(&a->swr, &a->enc->ch_layout, a->enc->sample_fmt, sr, &inl, a->dec->sample_fmt, a->dec->sample_rate, 0, NULL) < 0 || swr_init(a->swr) < 0) {
+        av_channel_layout_uninit(&inl); *rc = BBSI_ECAP; bbsi_seterr(e, *rc, "audio resampler init failed; export refused"); aud_close(a); return NULL; }
+    av_channel_layout_uninit(&inl);
+    a->fifo = av_audio_fifo_alloc(a->enc->sample_fmt, ch, 4096); a->df = av_frame_alloc(); a->ef = av_frame_alloc();
+    a->max_samples = av_rescale(dur_us, sr, 1000000);
+    a->os = avformat_new_stream(oc, NULL); avcodec_parameters_from_context(a->os->codecpar, a->enc); a->os->time_base = a->enc->time_base;
+    snprintf(a->desc, sizeof a->desc, "aac-transcode:%s", dc->name);
+    return a;
+}
+static int aud_write_enc(aud *a, AVFormatContext *oc) {
+    for (;;) {
+        int r = avcodec_receive_packet(a->enc, a->op);
+        if (r == AVERROR(EAGAIN) || r == AVERROR_EOF) return 0;
+        if (r < 0) return r;
+        av_packet_rescale_ts(a->op, a->enc->time_base, a->os->time_base); a->op->stream_index = a->os->index;
+        if (av_interleaved_write_frame(oc, a->op) < 0) return -1;
+    }
+}
+static int aud_encode_fifo(aud *a, AVFormatContext *oc, int flush) {
+    int fs = a->enc->frame_size > 0 ? a->enc->frame_size : 1024;
+    while (av_audio_fifo_size(a->fifo) >= fs || (flush && av_audio_fifo_size(a->fifo) > 0)) {
+        int n = av_audio_fifo_size(a->fifo) < fs ? av_audio_fifo_size(a->fifo) : fs;
+        int fill = (n < fs && !(a->enc->codec->capabilities & AV_CODEC_CAP_SMALL_LAST_FRAME)) ? fs : n;
+        av_frame_unref(a->ef); a->ef->nb_samples = fill; a->ef->format = a->enc->sample_fmt; a->ef->sample_rate = a->enc->sample_rate;
+        av_channel_layout_copy(&a->ef->ch_layout, &a->enc->ch_layout);
+        if (av_frame_get_buffer(a->ef, 0) < 0) return -1;
+        if (fill > n) av_samples_set_silence(a->ef->data, n, fill - n, a->enc->ch_layout.nb_channels, a->enc->sample_fmt);
+        if (av_audio_fifo_read(a->fifo, (void **)a->ef->data, n) < n) return -1;
+        a->ef->pts = a->next_pts; a->next_pts += fill;
+        if (avcodec_send_frame(a->enc, a->ef) < 0 || aud_write_enc(a, oc) < 0) return -1;
+    }
+    return 0;
+}
+/* push converted samples to the fifo, honouring the export duration */
+static int aud_push(aud *a, uint8_t **data, int n) {
+    if (a->max_samples > 0 && a->out_samples + n > a->max_samples) n = (int)(a->max_samples - a->out_samples);
+    if (n <= 0) return 0;
+    if (av_audio_fifo_write(a->fifo, (void **)data, n) < n) return -1;
+    a->out_samples += n; return 0;
+}
+static int aud_convert_frame(aud *a, AVFrame *f) {
+    int sr = a->enc->sample_rate, ch = a->enc->ch_layout.nb_channels;
+    if (!a->primed) {   /* align the first sample to the video timeline: pad leading silence or drop early samples */
+        a->primed = 1; int64_t p = f ? f->best_effort_timestamp : AV_NOPTS_VALUE;
+        if (p != AV_NOPTS_VALUE) {
+            int64_t off_us = av_rescale_q(p, a->is->time_base, (AVRational){1, 1000000}) - a->start_us;
+            if (off_us > 0) { int pad = (int)av_rescale(off_us, sr, 1000000); uint8_t **sil = NULL;
+                if (pad > 0 && av_samples_alloc_array_and_samples(&sil, NULL, ch, pad, a->enc->sample_fmt, 0) >= 0) {
+                    av_samples_set_silence(sil, 0, pad, ch, a->enc->sample_fmt); aud_push(a, sil, pad); av_freep(&sil[0]); av_freep(&sil); } }
+            else if (off_us < 0) swr_drop_output(a->swr, (int)av_rescale(-off_us, sr, 1000000));
+        }
+    }
+    int cap = swr_get_out_samples(a->swr, f ? f->nb_samples : 0); if (cap <= 0) return 0;
+    uint8_t **buf = NULL; if (av_samples_alloc_array_and_samples(&buf, NULL, ch, cap, a->enc->sample_fmt, 0) < 0) return -1;
+    int got = swr_convert(a->swr, buf, cap, f ? (const uint8_t **)f->extended_data : NULL, f ? f->nb_samples : 0);
+    int r = got > 0 ? aud_push(a, buf, got) : (got < 0 ? -1 : 0);
+    av_freep(&buf[0]); av_freep(&buf); return r;
+}
+/* feed audio up to limit_us of output time (copy or transcode); final=1 drains everything */
+static int aud_pump(aud *a, AVFormatContext *oc, int64_t limit_us, int64_t dur_us, int final) {
+    while (!a->eof && (final || a->last_us < 0 || a->last_us <= limit_us)) {
+        if (av_read_frame(a->fc, a->ip) < 0) { a->eof = 1; break; }
+        if (a->ip->stream_index != a->si) { av_packet_unref(a->ip); continue; }
+        int64_t pu = a->ip->pts != AV_NOPTS_VALUE ? av_rescale_q(a->ip->pts, a->is->time_base, (AVRational){1, 1000000}) - a->start_us : a->last_us;
+        a->last_us = pu;
+        if (a->copy) {
+            if (pu > dur_us || pu < -100000) { av_packet_unref(a->ip); continue; }
+            int64_t sh = av_rescale_q(a->start_us, (AVRational){1, 1000000}, a->is->time_base);
+            if (a->ip->pts != AV_NOPTS_VALUE) a->ip->pts -= sh; if (a->ip->dts != AV_NOPTS_VALUE) a->ip->dts -= sh;
+            av_packet_rescale_ts(a->ip, a->is->time_base, a->os->time_base); a->ip->stream_index = a->os->index; a->ip->pos = -1;
+            if (av_interleaved_write_frame(oc, a->ip) < 0) return -1;
+            continue;
+        }
+        int r = avcodec_send_packet(a->dec, a->ip); av_packet_unref(a->ip);
+        if (r < 0 && r != AVERROR(EAGAIN)) continue;   /* corrupt packet: skip (decoder resyncs) */
+        while (avcodec_receive_frame(a->dec, a->df) == 0) { if (aud_convert_frame(a, a->df) < 0) return -1; av_frame_unref(a->df); }
+        if (aud_encode_fifo(a, oc, 0) < 0) return -1;
+    }
+    if (final && !a->copy) {
+        avcodec_send_packet(a->dec, NULL);
+        while (avcodec_receive_frame(a->dec, a->df) == 0) { if (aud_convert_frame(a, a->df) < 0) return -1; av_frame_unref(a->df); }
+        if (aud_convert_frame(a, NULL) < 0) return -1;   /* swr flush */
+        if (aud_encode_fifo(a, oc, 1) < 0) return -1;
+        avcodec_send_frame(a->enc, NULL); if (aud_write_enc(a, oc) < 0) return -1;
+    }
+    return 0;
+}
+
 /* ------------------------------------------------------------------ export */
 static const char *const ENC[] = {"h264_nvenc", "h264_amf", "h264_qsv", "h264_mf", "libopenh264", "mpeg4", NULL};
 static AVCodecContext *open_encoder(const char *name, int W, int H, AVRational tb, AVRational fr, int kbps, int global, char *used) {
@@ -156,49 +292,45 @@ int bbsi_export_mp4(const char *in, bbsi_renderer *r, const char *out, const bbs
     memset(st, 0, sizeof *st);
     int W = o->w, H = o->h; AVRational fr = {o->fps_num, o->fps_den}, tb = {o->fps_den, o->fps_num};
     bbsi_video_info vi; bbsi_video *v = bbsi_video_open(in, W, H, &vi, e); if (!v) return e->code;
-    /* a second demuxer for audio packets (stream copy, AAC only) */
-    AVFormatContext *afc = NULL; int ai = -1;
-    if (vi.has_audio && avformat_open_input(&afc, in, NULL, NULL) >= 0 && avformat_find_stream_info(afc, NULL) >= 0) {
-        ai = av_find_best_stream(afc, AVMEDIA_TYPE_AUDIO, -1, -1, NULL, 0);
-        if (ai >= 0 && afc->streams[ai]->codecpar->codec_id != AV_CODEC_ID_AAC) ai = -2;
-    }
     char tmp[1300]; snprintf(tmp, sizeof tmp, "%s.partial.mp4", out);
     AVFormatContext *oc = NULL; avformat_alloc_output_context2(&oc, NULL, "mp4", tmp);
-    if (!oc) { bbsi_seterr(e, BBSI_ECAP, "mp4 muxer missing"); bbsi_video_close(v); if (afc) avformat_close_input(&afc); return BBSI_ECAP; }
+    if (!oc) { bbsi_seterr(e, BBSI_ECAP, "mp4 muxer missing"); bbsi_video_close(v); return BBSI_ECAP; }
     int global = (oc->oformat->flags & AVFMT_GLOBALHEADER) != 0;
     AVCodecContext *enc = NULL;
     if (o->encoder && o->encoder[0]) enc = open_encoder(o->encoder, W, H, tb, fr, o->bitrate_kbps ? o->bitrate_kbps : 6000, global, st->encoder);
     for (int i = 0; !enc && ENC[i] && !(o->encoder && o->encoder[0]); i++) enc = open_encoder(ENC[i], W, H, tb, fr, o->bitrate_kbps ? o->bitrate_kbps : 6000, global, st->encoder);
-    if (!enc) { bbsi_seterr(e, BBSI_ECAP, "no video encoder could be opened"); avformat_free_context(oc); bbsi_video_close(v); if (afc) avformat_close_input(&afc); return BBSI_ECAP; }
+    if (!enc) { bbsi_seterr(e, BBSI_ECAP, "no video encoder could be opened"); avformat_free_context(oc); bbsi_video_close(v); return BBSI_ECAP; }
     AVStream *ovs = avformat_new_stream(oc, NULL); avcodec_parameters_from_context(ovs->codecpar, enc); ovs->time_base = enc->time_base;
-    AVStream *oas = NULL;
-    if (ai >= 0) { oas = avformat_new_stream(oc, NULL); avcodec_parameters_copy(oas->codecpar, afc->streams[ai]->codecpar); oas->codecpar->codec_tag = 0; oas->time_base = afc->streams[ai]->time_base; }
+    int64_t dur = vi.duration_us > 0 ? vi.duration_us : 1000000;
+    aud *A = NULL;
+    if (vi.has_audio && !o->strip_audio) {
+        int arc = 0; A = aud_open(in, oc, bbsi_video_start_us(v), dur, o->force_audio_transcode, &arc, e);
+        if (arc) { avcodec_free_context(&enc); avformat_free_context(oc); bbsi_video_close(v); return arc; }   /* never drop audio silently */
+    }
+    snprintf(st->audio, sizeof st->audio, "%s", A ? A->desc : (vi.has_audio ? "stripped (explicit)" : "none (input has no audio)"));
     if (avio_open(&oc->pb, tmp, AVIO_FLAG_WRITE) < 0 || avformat_write_header(oc, NULL) < 0) {
-        bbsi_seterr(e, BBSI_EIO, "cannot write %s", tmp); avcodec_free_context(&enc); avformat_free_context(oc); bbsi_video_close(v); if (afc) avformat_close_input(&afc); return BBSI_EIO; }
+        bbsi_seterr(e, BBSI_EIO, "cannot write %s", tmp); avcodec_free_context(&enc); aud_close(A); avio_closep(&oc->pb); avformat_free_context(oc); bbsi_video_close(v); remove(tmp); return BBSI_EIO; }
     struct SwsContext *sws = sws_getContext(W, H, AV_PIX_FMT_RGBA, W, H, enc->pix_fmt, SWS_BICUBIC | SWS_ACCURATE_RND | SWS_FULL_CHR_H_INP, NULL, NULL, NULL);
     const int *coef = sws_getCoefficients(SWS_CS_ITU709);
     sws_setColorspaceDetails(sws, coef, 1, coef, 0, 0, 1 << 16, 1 << 16);
     AVFrame *yf = av_frame_alloc(); yf->format = enc->pix_fmt; yf->width = W; yf->height = H; av_frame_get_buffer(yf, 32);
     uint8_t *px = (uint8_t *)malloc((size_t)W * H * 4);
     bbsi_frame ov = {W, H, W * 4, (uint8_t *)malloc((size_t)W * H * 4)};
-    AVPacket *pk = av_packet_alloc(), *ap = av_packet_alloc();
-    int64_t dur = vi.duration_us > 0 ? vi.duration_us : 1000000;
+    AVPacket *pk = av_packet_alloc();
     int64_t nframes = av_rescale(dur, fr.num, (int64_t)fr.den * 1000000);
     int rc = 0; double rms = 0, ems = 0;
-    int64_t apts_us = -1; int a_eof = ai < 0; uint8_t *seqmask = NULL; int seq_w = 0, seq_h = 0;
+    uint8_t *seqmask = NULL; int seq_w = 0, seq_h = 0;
     for (int64_t k = 0; k < nframes; k++) {
-        if (o->cancel && *o->cancel) { st->cancelled = 1; rc = BBSI_ECANCEL; break; }
+        if ((o->cancel_cb && o->cancel_cb(o->user)) || (o->cancel && *o->cancel)) { st->cancelled = 1; rc = BBSI_ECANCEL; break; }
         if (o->cancel_after_frames > 0 && k >= o->cancel_after_frames) { st->cancelled = 1; rc = BBSI_ECANCEL; break; }   /* test hook */
         int64_t t = av_rescale(k, (int64_t)fr.den * 1000000, fr.num);
         if (bbsi_video_frame_at(v, t, px, W * 4, NULL, e)) { rc = BBSI_EIO; break; }
         const uint8_t *mk = o->mask; int mkw = o->mask_w, mkh = o->mask_h;
         if (o->mask_dir) {
             char mp[1300]; snprintf(mp, sizeof mp, "%s/f%06lld.pgm", o->mask_dir, (long long)k);
-            FILE *mf = bb_fopen(mp, "rb"); int w2, h2, mx;
-            if (mf) { if (fscanf(mf, "P5 %d %d %d", &w2, &h2, &mx) == 3 && w2 > 0 && h2 > 0 && w2 <= 4096 && h2 <= 4096) { fgetc(mf);
-                    if (!seqmask || seq_w != w2 || seq_h != h2) { free(seqmask); seqmask = (uint8_t *)malloc((size_t)w2 * h2); seq_w = w2; seq_h = h2; }
-                    if (fread(seqmask, 1, (size_t)w2 * h2, mf) != (size_t)w2 * h2) memset(seqmask, 0, (size_t)w2 * h2); }
-                fclose(mf); }
+            if (bb_file_exists(mp)) { bbsi_err me = {0}; int w2, h2; uint8_t *nm = bbsi_pgm_read(mp, &w2, &h2, &me);
+                if (!nm) { bbsi_seterr(e, me.code, "mask frame %lld: %s", (long long)k, me.msg); rc = me.code; break; }   /* malformed mask: fail, never guess */
+                free(seqmask); seqmask = nm; seq_w = w2; seq_h = h2; }
             if (seqmask) { mk = seqmask; mkw = seq_w; mkh = seq_h; }   /* missing file: keep the previous mask (hold) */
         }
         double a = bb_now();
@@ -213,25 +345,19 @@ int bbsi_export_mp4(const char *in, bbsi_renderer *r, const char *out, const bbs
         if (avcodec_send_frame(enc, yf) < 0 || write_packets(enc, oc, ovs, pk) < 0) { bbsi_seterr(e, BBSI_EIO, "encode failed"); rc = BBSI_EIO; break; }
         ems += (bb_now() - a) * 1000;
         /* interleave audio up to the current video time */
-        while (!a_eof && (apts_us < 0 || apts_us <= t + 500000)) {
-            if (av_read_frame(afc, ap) < 0) { a_eof = 1; break; }
-            if (ap->stream_index != ai) { av_packet_unref(ap); continue; }
-            apts_us = to_us(ap->pts, afc->streams[ai]->time_base);
-            if (apts_us != AV_NOPTS_VALUE && apts_us > dur) { av_packet_unref(ap); continue; }
-            av_packet_rescale_ts(ap, afc->streams[ai]->time_base, oas->time_base); ap->stream_index = oas->index; ap->pos = -1;
-            av_interleaved_write_frame(oc, ap);
-        }
+        if (A && aud_pump(A, oc, t + 500000, dur, 0) < 0) { bbsi_seterr(e, BBSI_EIO, "audio %s failed", A->desc); rc = BBSI_EIO; break; }
         st->frames++;
         if (o->progress) o->progress(o->user, t / 1e6, dur / 1e6);
     }
-    if (!rc) { avcodec_send_frame(enc, NULL); write_packets(enc, oc, ovs, pk); av_write_trailer(oc); }
+    if (!rc) { avcodec_send_frame(enc, NULL); if (write_packets(enc, oc, ovs, pk) < 0) { bbsi_seterr(e, BBSI_EIO, "encode flush failed"); rc = BBSI_EIO; } }
+    if (!rc && A && aud_pump(A, oc, dur, dur, 1) < 0) { bbsi_seterr(e, BBSI_EIO, "audio %s flush failed", A->desc); rc = BBSI_EIO; }
+    if (!rc && av_write_trailer(oc) < 0) { bbsi_seterr(e, BBSI_EIO, "mp4 trailer failed"); rc = BBSI_EIO; }
     avio_closep(&oc->pb);
     st->seconds = st->frames * (double)fr.den / fr.num; st->render_ms = rms; st->encode_ms = ems; st->decode_ms = v->decode_us / 1000.0;
-    free(seqmask); av_packet_free(&pk); av_packet_free(&ap); av_frame_free(&yf); sws_freeContext(sws); free(px); free(ov.rgba);
-    avcodec_free_context(&enc); avformat_free_context(oc); bbsi_video_close(v); if (afc) avformat_close_input(&afc);
+    free(seqmask); av_packet_free(&pk); av_frame_free(&yf); sws_freeContext(sws); free(px); free(ov.rgba);
+    avcodec_free_context(&enc); aud_close(A); avformat_free_context(oc); bbsi_video_close(v);
     if (rc) { remove(tmp); if (rc == BBSI_ECANCEL) bbsi_seterr(e, BBSI_ECANCEL, "export cancelled after %d frames; partial file removed", st->frames); return rc; }
     remove(out);
     if (bb_rename(tmp, out)) { bbsi_seterr(e, BBSI_EIO, "rename failed"); return BBSI_EIO; }
-    if (ai == -2) bbsi_seterr(e, 0, "audio not AAC: dropped (re-encode not implemented in this spike)");
     return 0;
 }

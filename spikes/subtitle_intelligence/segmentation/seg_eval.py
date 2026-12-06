@@ -18,11 +18,13 @@ mdir, fixture, out = sys.argv[1], sys.argv[2], sys.argv[3]
 tract = sys.argv[sys.argv.index("--tract") + 1] if "--tract" in sys.argv else None
 os.makedirs(out, exist_ok=True)
 import onnxruntime as ort
+MAXF = int(os.environ.get("SEG_MAX_FRAMES", "90"))
 
 def frames(path, w, h, vf_extra=""):
     vf = (vf_extra + "," if vf_extra else "") + f"scale={w}:{h}:flags=bilinear,format=rgb24"
     p = subprocess.run(["ffmpeg", "-v", "error", "-i", path, "-vf", vf, "-f", "rawvideo", "-"], capture_output=True, check=True)
-    a = np.frombuffer(p.stdout, np.uint8); return a.reshape(-1, h, w, 3)
+    a = np.frombuffer(p.stdout, np.uint8).reshape(-1, h, w, 3)
+    return a[:MAXF].copy()   # bounded: SEG_MAX_FRAMES (default 90 = 3 s @30 fps) keeps memory within a CI runner
 
 CANDS = {
     "mediapipe_selfie_fp32": ("mp_fp32.onnx", 256, 256, "mp"), "mediapipe_selfie_int8": ("mp_int8.onnx", 256, 256, "mp"),
@@ -36,9 +38,10 @@ def prep(fr, mode):
 def run_ort(model, fr, mode, threads=2):
     so = ort.SessionOptions(); so.intra_op_num_threads = threads
     t0 = time.perf_counter(); s = ort.InferenceSession(model, so, providers=["CPUExecutionProvider"]); init = (time.perf_counter() - t0) * 1000
-    name = s.get_inputs()[0].name; X = prep(fr, mode); out = []; lat = []
+    name = s.get_inputs()[0].name; out = []; lat = []
     for i in range(len(fr)):
-        t = time.perf_counter(); m = s.run(None, {name: X[i:i + 1]})[0][0, 0]; lat.append((time.perf_counter() - t) * 1000); out.append(np.clip(m, 0, 1))
+        X = prep(fr[i:i + 1], mode)   # per frame: avoids a full float32 copy of the clip
+        t = time.perf_counter(); m = s.run(None, {name: X})[0][0, 0]; lat.append((time.perf_counter() - t) * 1000); out.append(np.clip(m, 0, 1))
     return np.stack(out), init, lat
 
 def iou(a, b, th=0.5):

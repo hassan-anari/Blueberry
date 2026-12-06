@@ -1,0 +1,63 @@
+# Phase 01R-D — continuation handoff
+
+Branch `feasibility/phase01r-d-subtitle-intelligence`, Draft PR #8 (open, unmerged). Updated with every checkpoint.
+Everything needed to resume is on GitHub; no private sandbox state is required.
+
+## Checkpoints (continuation agent, 2026-12-06)
+
+| SHA | Content |
+|---|---|
+| d679e10 | starting HEAD (previous agent) |
+| 93f13b2 | audio preservation, Lab worker snapshots + mutex job state, async tinyasr, input validation, pinned base fonts, portable staging (81 tests) |
+| 51989ac | Windows workflow + CI harnesses, karaoke/podcast parameter fixes (renderer 0.2.0, bb.podcast 1.0.1), emoji fallback font |
+| 27902a6 | Latin-term digit policy (compositor + ASS), ASS font weights, asset validation, segmentation pins, renderer/libass + rotation + typography evidence (88 tests) |
+| (this commit) | bounded-memory segmentation harness, this handoff |
+
+Latest checkpoint SHA: see `git log -1` on the branch (this file is committed in that checkpoint).
+
+## Completed and verified locally (Linux aarch64 dev sandbox — NOT Windows evidence)
+
+- Baseline reproduced: original 62/62 tests pass from committed source once the base fonts are supplied
+  (missing input found: base fonts were never committed or scripted -> `spikes/subtitle_intelligence/fonts/fetch_fonts.sh` + `FONTS.lock`).
+- Now 88/88 `bbsi_tests` (new: snapshot/merge/stale semantic, override survival, hostile-input validation, asset/font, digit policy, animation bindings).
+- Audio: AAC copy, PCM/MP3/Opus/ALAC -> AAC transcode, no-audio input, explicit `--strip-audio`, undecodable audio = export refused (never silently dropped).
+  `ci/media_tests.py` 19/19 incl. A/V sync 0.0 ms on the flash/beep fixture, 24/30/60 fps, VFR, rotation, cancel, TXT/SRT/ASS.
+- Rotation: libbbsi `rot=270` for a display matrix ffprobe reports as `90` is the clockwise-degree convention; rendered output matches FFmpeg autorotate
+  (PSNR 32.5 dB vs autorotate, 0.3 dB vs the opposite rotation). Evidence `results/media/rotation_*.png`. Not a bug.
+- Lab `--auto`: real worker threads, snapshot/merge, edit during analysis (stale detected), model unload step, media switch during export, cancel 45 ms, all steps OK.
+- Template Factory `ci/factory_e2e.py`: 36/36 (3 post-build families x 12 steps, exe hashes unchanged, 1.0.0 -> 1.1.0 update with pinned project byte-identical, rollback, immutable republish refused, missing version, offline).
+- Template collection `ci/template_collection.py`: 22 packages, 21 functional non-experimental distinct families, `subject-depth` experimental. Fixed: karaoke accent param had no effect (renderer), podcast accent only bound an unused state (bb.podcast 1.0.1).
+- Preview/export: normalised word geometry 360x640 vs 1080x1920 max diff 0.0037, identical line/phrase assignment; preview vs decoded export ~39-40 dB (codec), pre-encode 360 vs downscaled 1080 31.5-43.7 dB (rasterisation scale, not layout).
+- Native WordPiece tokenizer: 115/115 identical ids + word maps vs the committed HF reference.
+- Renderer vs libass visual comparison: `results/renderer/renderer_vs_libass.png` + unsupported-feature reports.
+
+## In progress
+
+- CI run on 27902a6: https://github.com/hassan-anari/Blueberry/actions/runs/47659665084 (build-test only; the semantic jobs need `workflow_dispatch` with `semantic=true`).
+  Earlier run 47658496639 (51989ac) was cancelled by the workflow's own concurrency group after the build step succeeded.
+- Segmentation evaluation `segmentation/seg_eval.py` (MediaPipe + MODNet, ORT + native tract) running locally with SEG_MAX_FRAMES=90; first attempt OOM-killed with the full clip.
+
+## Pending (in order)
+
+1. Read CI run results; fix Windows-only failures (most likely: Rust MSVC plugin step, DLL closure, clean-environment step paths).
+2. Dispatch the workflow with `semantic=true` -> artifact D + Windows INT8/FP32 parity + thread scaling + unload memory.
+3. Commit segmentation results (`docs/phase01r/agent-d/results/segmentation/`), moving-mask composite demo, verdict.
+4. Write the 18 reports listed in the assignment (only TEMPLATE_GENERATION_AI_PROMPT.md exists) + GATE_REGISTER + NOT RUN register.
+5. Update PR #8 description with final SHA, CI URL, artifacts, checksums.
+
+## Reproduce locally (Linux)
+
+```
+apt-get install cmake pkg-config libharfbuzz-dev libfreetype-dev libfribidi-dev libavformat-dev libavcodec-dev libswscale-dev libswresample-dev libavutil-dev
+SI=spikes/subtitle_intelligence
+bash $SI/fonts/fetch_fonts.sh /tmp/basefonts
+cmake -S $SI -B /tmp/b -DBBSI_WITH_LAB=OFF && cmake --build /tmp/b -j
+/tmp/b/bbsi_tests /tmp/basefonts $SI/templates/initial /tmp/work
+python3 $SI/ci/media_tests.py /tmp/b/bbsi /tmp/basefonts $SI/fixtures/media $SI/templates/initial /tmp/media --encoder libx264
+# Lab (needs X11 dev libs for CUI): -DBBSI_WITH_LAB=ON, then $SI/package/stage.sh BUILD /tmp/basefonts /tmp/lab ; python3 $SI/ci/factory_e2e.py /tmp/lab $SI /tmp/fe
+```
+Windows: `.github/workflows/phase01r-d-subtitle-intelligence.yml` (MSYS2 UCRT64, PR #4 minimal FFmpeg build script copied byte-identical).
+
+## Next action to resume
+
+Check https://github.com/hassan-anari/Blueberry/actions?query=branch%3Afeasibility%2Fphase01r-d-subtitle-intelligence for the newest run, fix failing steps, then step 2 above.

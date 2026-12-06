@@ -89,6 +89,11 @@ add_executable(bbf_pack tools/bbf_pack.c)
 target_link_libraries(bbf_pack PRIVATE bbf_core)
 set_target_properties(bbf_pack PROPERTIES ${BBF_C99} RUNTIME_OUTPUT_DIRECTORY ${DEV_STAGE})
 
+# ---------------------------------------------------------------- QA-only Director ABI check (frozen + newer engine; never in a user runtime)
+add_executable(bbf_director_check tests/bbf_director_check.c)
+target_link_libraries(bbf_director_check PRIVATE bbf_platform bbf_miniz)
+set_target_properties(bbf_director_check PROPERTIES ${BBF_C99} RUNTIME_OUTPUT_DIRECTORY ${DEV_STAGE})
+
 # ---------------------------------------------------------------- test fixture native module
 add_library(bbf_echo SHARED tests/bbf_echo_module.c)
 target_link_libraries(bbf_echo PRIVATE bbf_platform)

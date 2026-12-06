@@ -1,5 +1,13 @@
 # Phase 01R-E — Handoff (checkpoint, work incomplete)
 
+## Continuation log (replacement agent, Path A — source recovered from 841f03f)
+- 2026-12-06: recovered branch/PR #9 verified (841f03f, 42 files). Rebuilt in a Linux arm64 sandbox with **GCC 14.2 (Debian 13)** instead of zig cc: synthetic suite **21 PASS / 0 FAIL** (T11 re-run after the previous fix: PASS). Evidence: `evidence/selftest_linux_arm64_gcc14_rerun.jsonl`. Linux only — not a Windows result.
+- Media module now **compiles** (Linux, against Debian FFmpeg 7.1 headers as a smoke check only; the Windows build compiles it against PR #4's minimal FFmpeg n8.1.4).
+- Director: QA tool `bbf_director_check` drives the real PR #6 engine through module ABI v1. Linux arm64: frozen 1bb1044 render/edit/save/unload/reload **PASS**; frozen adapter **refuses** newer engine bbb9a9d (bb3d_api v2, `bb3d_scene` layout changed: BB3D_TEXT_LEN 320→640 and inserted fields) cleanly; the unchanged adapter source rebuilt against bbb9a9d headers **PASS**. Evidence: `evidence/director_abi_check_linux_arm64.jsonl`.
+- Windows CI workflow written: `.github/workflows/phase01r-e-unified-foundation.yml` (build gate + integration job).
+- New: `scripts/make_e2e_inputs.py` (FLEURS fa dev utterance 10049006222377318397.wav pinned by SHA-256), `scripts/dll_closure.py`, `scripts/size_inventory.py`, `scripts/director_newer_check.sh`, `tests/bbf_director_check.c`.
+
+
 Branch `feasibility/phase01r-e-unified-foundation`, base `main` @ `04964720fe5229d01b0efa18bfacb961a6421e05`.
 Frozen inputs (not merged; extracted by revision via `spikes/unified_foundation/scripts/fetch_inputs.sh`, pinned in `inputs.lock`):
 PR #4 `0aa0039`, PR #6 `1bb1044`, PR #7 `03a0212` (sources); PR #2 `b35a95e`, #3 `520adf1`, #5 `f8d144a` (documents only).

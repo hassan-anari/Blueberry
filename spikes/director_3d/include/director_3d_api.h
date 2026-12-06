@@ -11,7 +11,7 @@
 #include "../src/core/bb3d_revise.h"
 #include "../src/core/bb3d_assets.h"
 
-#define BB3D_API_VERSION 1
+#define BB3D_API_VERSION 2   /* 2: location layers, reference photos, quality render flag */
 
 #if defined(_WIN32)
 #define BB3D_EXPORT __declspec(dllexport)
@@ -61,6 +61,11 @@ typedef struct bb3d_api {
     /* assets */
     int (*asset_count)(void);
     const bb3d_asset_info *(*asset_at)(int i);
+    /* v2: photo-derived location layers */
+    int (*location_import)(bb3d_scene *s, const char *location_path, bb3d_errors *e);
+    int (*scene_save_layers)(bb3d_scene *s, const char *plan_path);
+    int (*sha256_file)(const char *path, char hex_out[65]);
+    const char *(*prov_name)(bb3d_prov p);
 } bb3d_api;
 
 typedef const bb3d_api *(*bb3d_get_api_fn)(void);

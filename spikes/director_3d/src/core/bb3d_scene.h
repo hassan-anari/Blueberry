@@ -20,7 +20,7 @@
 #define BB3D_MAX_IMPORTS 8
 #define BB3D_MAX_SHOT_LIGHTS BB3D_MAX_LIGHTS
 #define BB3D_ID_LEN 48
-#define BB3D_TEXT_LEN 320
+#define BB3D_TEXT_LEN 640
 #define BB3D_POS_LIMIT 100.0f         /* |coordinate| <= 100 m */
 #define BB3D_ROOM_LIMIT 60.0f         /* room extent <= 60 m */
 #define BB3D_IMPORT_MAX_BYTES (16u << 20)
@@ -31,6 +31,19 @@ typedef struct { char fa[BB3D_TEXT_LEN]; char en[BB3D_TEXT_LEN]; } bb3d_text;
 typedef struct { float t; float pos[3]; } bb3d_waypoint;
 
 typedef enum { BB3D_CERT_MEASURED, BB3D_CERT_ESTIMATED, BB3D_CERT_UNKNOWN } bb3d_certainty;
+
+/* Location layer (schema "blueberry.director3d.location" v1, see MULTIMODAL_SCENE_GENERATION_CONTRACT.md):
+ * every interpreted value carries where it came from and how sure the interpreter was. */
+typedef enum { BB3D_PROV_OBSERVED, BB3D_PROV_INFERRED, BB3D_PROV_USER_PROVIDED, BB3D_PROV_UNKNOWN, BB3D_PROV_COUNT } bb3d_prov;
+typedef struct { uint8_t prov; uint8_t set; float conf; } bb3d_pv;     /* set = value present in the layer */
+#define BB3D_LOCATION_SCHEMA_NAME "blueberry.director3d.location"
+#define BB3D_LOCATION_SCHEMA_VERSION 1
+#define BB3D_MAX_PHOTOS 8
+#define BB3D_MAX_WALKPATHS 4
+#define BB3D_MAX_WALKPTS 16
+#define BB3D_MAX_UNCERTAIN 16
+#define BB3D_MAX_LOC_LIGHTS 6
+#define BB3D_LOCATION_MAX_BYTES (256u << 10)
 
 typedef struct {
     int indoor;                    /* 1 indoor room, 0 outdoor ground plane */
@@ -47,6 +60,10 @@ typedef struct {
     float color[3]; int has_color;
     char label[BB3D_ID_LEN];
     int locked;
+    /* location-layer objects only (origin = 1): provenance per field + free text, written back by bb3d_location_to_json */
+    int origin;                    /* 0 shot plan, 1 location layer */
+    bb3d_pv pv_pos, pv_yaw, pv_scale, pv_color;
+    char material[64]; char note[200];
 } bb3d_object;
 
 typedef enum { BB3D_POSE_STANDING, BB3D_POSE_SITTING, BB3D_POSE_TALKING, BB3D_POSE_POINTING, BB3D_POSE_WALKING, BB3D_POSE_COUNT } bb3d_pose;
@@ -73,6 +90,9 @@ typedef struct {
     float cone_deg;                /* spot/softbox spread */
     int enabled;
     int show_fixture;              /* draw a stand + fixture model */
+    int origin;                    /* 0 shot plan, 1 location layer (light sources observed in the photo) */
+    char kind[16];                 /* location light sources: window | pendant | ceiling_spot | lamp | practical */
+    bb3d_pv pv_pos, pv_intensity, pv_cct;
 } bb3d_light;
 
 typedef enum { BB3D_FRAMING_CUSTOM, BB3D_FRAMING_WIDE, BB3D_FRAMING_MEDIUM, BB3D_FRAMING_CLOSEUP, BB3D_FRAMING_COUNT } bb3d_framing;
@@ -84,6 +104,8 @@ typedef struct {
     float pos[3], target[3]; float roll;
     float fov_v_deg;               /* canonical: vertical field of view of the frame, degrees */
     int aspect_w, aspect_h;        /* 9:16 portrait, 16:9 landscape */
+    int origin;                    /* 1: estimated viewpoint of the reference photo (location layer) */
+    bb3d_pv pv_view;
 } bb3d_camera;
 
 typedef struct {
@@ -103,8 +125,25 @@ typedef struct {
     bb3d_text note;
 } bb3d_shot;
 
-typedef struct { char id[BB3D_ID_LEN]; char field[96]; bb3d_certainty certainty; bb3d_text text; } bb3d_assumption;
+typedef struct { char id[BB3D_ID_LEN]; char field[96]; bb3d_certainty certainty; bb3d_text text; int origin; } bb3d_assumption;
 typedef struct { char id[BB3D_ID_LEN]; char file[128]; char sha256[65]; } bb3d_import;
+
+typedef struct { char id[BB3D_ID_LEN]; char file[128]; char sha256[65]; int width_px, height_px; char rights[200]; char view[200]; } bb3d_photo;
+typedef struct { char id[BB3D_ID_LEN]; int n; float pts[BB3D_MAX_WALKPTS][2]; bb3d_pv pv; } bb3d_walkpath;
+typedef struct { char id[BB3D_ID_LEN]; char area[64]; bb3d_text text; } bb3d_uncertain;
+typedef struct {
+    int present;
+    char id[BB3D_ID_LEN]; int revision; bb3d_text title;
+    char file[128], sha256[65];    /* reference written in the shot plan */
+    char path[600];                /* resolved path it was loaded from (not serialised) */
+    char gen_kind[32], gen_name[96], gen_prompt_ref[96]; char gen_note[300];
+    int n_photos; bb3d_photo photos[BB3D_MAX_PHOTOS];
+    char scale_method[32]; char scale_reference[300]; bb3d_pv scale_pv;
+    bb3d_text summary, materials, lighting;
+    bb3d_pv room_w, room_d, room_h, floor_c, wall_c; char floor_material[64], wall_material[64];
+    int n_walk; bb3d_walkpath walk[BB3D_MAX_WALKPATHS];
+    int n_uncertain; bb3d_uncertain uncertain[BB3D_MAX_UNCERTAIN];
+} bb3d_location;
 
 typedef struct bb3d_scene {
     char scene_id[BB3D_ID_LEN], content_id[BB3D_ID_LEN], script_ref[BB3D_ID_LEN];
@@ -119,6 +158,7 @@ typedef struct bb3d_scene {
     int n_shots; bb3d_shot shots[BB3D_MAX_SHOTS];
     int n_assumptions; bb3d_assumption assumptions[BB3D_MAX_ASSUMPTIONS];
     int n_imports; bb3d_import imports[BB3D_MAX_IMPORTS];
+    bb3d_location loc;             /* location layer the plan references (loc.present = 0: self-contained scene) */
 } bb3d_scene;
 
 /* --- errors --- */
@@ -136,6 +176,18 @@ void bb3d_scene_init(bb3d_scene *s);
  * Returns 0 if valid; otherwise errs lists every problem with its JSON path. */
 int bb3d_scene_from_json(bb3d_scene *s, const char *json, size_t len, const char *base_dir, bb3d_errors *errs);
 int bb3d_scene_load(bb3d_scene *s, const char *path, bb3d_errors *errs);
+/* Location layer. A shot plan references one with "location": {"file", "sha256"}; the layer supplies the room, the
+ * observed objects/light sources/photo viewpoint (origin = 1) and its uncertainties. Plans then add actors, cameras,
+ * lights and shots. bb3d_location_import loads a bare location layer (e.g. from an external multimodal AI) and adds a
+ * deterministic starter shot plan (presenter, phone on tripod, ring light, wide/medium/close-up). */
+int bb3d_location_import(bb3d_scene *s, const char *location_path, bb3d_errors *errs);
+/* Canonical location-layer JSON reflecting current (possibly edited) location entities. Caller frees. NULL if none. */
+char *bb3d_location_to_json(const bb3d_scene *s);
+/* Save plan + layer side by side: <dir>/<plan_name> references <dir>/<location_id>_r<rev>.location.json */
+int bb3d_scene_save_layers(bb3d_scene *s, const char *plan_path);
+/* Add the starter shot plan to a scene that has no cameras yet. */
+int bb3d_plan_starter(bb3d_scene *s);
+const char *bb3d_prov_name(bb3d_prov p);
 /* Semantic validation of an in-memory scene (bounds, references, uniqueness). */
 int bb3d_scene_validate(const bb3d_scene *s, bb3d_errors *errs);
 /* Canonical deterministic JSON. Caller frees. */

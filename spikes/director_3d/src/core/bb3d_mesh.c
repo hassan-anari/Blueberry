@@ -3,18 +3,21 @@
 #include <string.h>
 
 void bb3d_mesh_init(bb3d_mesh *m) { memset(m, 0, sizeof *m); }
-void bb3d_mesh_free(bb3d_mesh *m) { free(m->v); free(m->idx); free(m->col); free(m->emis); memset(m, 0, sizeof *m); }
+void bb3d_mesh_free(bb3d_mesh *m) { free(m->v); free(m->n); free(m->idx); free(m->col); free(m->emis); memset(m, 0, sizeof *m); }
 void bb3d_mesh_clear(bb3d_mesh *m) { m->nv = 0; m->nt = 0; m->failed = 0; }
-size_t bb3d_mesh_bytes(const bb3d_mesh *m) { return (size_t)m->cap_v * sizeof(v3) + (size_t)m->cap_t * (12 + 3 + 1); }
+size_t bb3d_mesh_bytes(const bb3d_mesh *m) { return (size_t)m->cap_v * sizeof(v3) * (m->n ? 2 : 1) + (size_t)m->cap_t * (12 + 3 + 1); }
 
 int bb3d_mesh_add_vertex(bb3d_mesh *m, v3 p) {
     if (m->failed) return 0;
     if (m->nv == m->cap_v) {
         int nc = m->cap_v ? m->cap_v * 2 : 64; v3 *nv = (v3 *)realloc(m->v, (size_t)nc * sizeof(v3));
         if (!nv) { m->failed = 1; return 0; }
-        m->v = nv; m->cap_v = nc;
+        m->v = nv;
+        if (m->n) { v3 *nn = (v3 *)realloc(m->n, (size_t)nc * sizeof(v3)); if (!nn) { m->failed = 1; return 0; } m->n = nn; }
+        m->cap_v = nc;
     }
     m->v[m->nv] = p;
+    if (m->n) m->n[m->nv] = v3make(0, 0, 1);
     return m->nv++;
 }
 void bb3d_mesh_add_tri(bb3d_mesh *m, int a, int b, int c, const float rgb[3], int emissive) {
@@ -136,5 +139,184 @@ void bb3d_torus(bb3d_mesh *m, m4 xf, v3 c, float R, float r, int segs, int sides
         int a0 = b + i * sides + j, a1 = b + in * sides + j, b0 = b + i * sides + jn, b1 = b + in * sides + jn;
         bb3d_mesh_add_tri(m, a0, a1, b1, rgb, emissive);
         bb3d_mesh_add_tri(m, a0, b1, b0, rgb, emissive);
+    }
+}
+
+/* ------------------------------------------------------------------ smoothing (crease-angle vertex normals) */
+typedef struct { int32_t q[3]; int v; } weld_key;
+static int cmp_weld(const void *a, const void *b) {
+    const weld_key *x = (const weld_key *)a, *y = (const weld_key *)b; int i;
+    for (i = 0; i < 3; i++) if (x->q[i] != y->q[i]) return x->q[i] < y->q[i] ? -1 : 1;
+    return x->v < y->v ? -1 : x->v > y->v;
+}
+typedef struct { int v; int32_t q[3]; int corner; } split_key;
+static int cmp_split(const void *a, const void *b) {
+    const split_key *x = (const split_key *)a, *y = (const split_key *)b; int i;
+    if (x->v != y->v) return x->v < y->v ? -1 : 1;
+    for (i = 0; i < 3; i++) if (x->q[i] != y->q[i]) return x->q[i] < y->q[i] ? -1 : 1;
+    return x->corner < y->corner ? -1 : x->corner > y->corner;
+}
+static int32_t qf(float f, float s) { return (int32_t)floorf(f * s + 0.5f); }
+int bb3d_mesh_smooth(bb3d_mesh *m, float crease_deg) {
+    int nv = m->nv, nt = m->nt, i, k, rc = -1, nnew = 0;
+    weld_key *wk = NULL; int *weld = NULL, *off = NULL, *adj = NULL, *fill = NULL; v3 *fn = NULL, *fu = NULL, *cn = NULL; split_key *sk = NULL;
+    v3 *nvp = NULL, *nnp = NULL; uint32_t *nidx = NULL; int nweld = 0; float cosc = cosf(BB3D_DEG2RAD(crease_deg));
+    if (m->failed) return -1;
+    if (nt == 0 || nv == 0) { free(m->n); m->n = NULL; return 0; }
+    wk = (weld_key *)malloc(sizeof *wk * (size_t)nv); weld = (int *)malloc(sizeof(int) * (size_t)nv);
+    fn = (v3 *)malloc(sizeof(v3) * (size_t)nt); fu = (v3 *)malloc(sizeof(v3) * (size_t)nt); cn = (v3 *)malloc(sizeof(v3) * (size_t)nt * 3);
+    sk = (split_key *)malloc(sizeof *sk * (size_t)nt * 3);
+    if (!wk || !weld || !fn || !fu || !cn || !sk) goto done;
+    /* 1. weld coincident positions (0.05 mm grid) */
+    for (i = 0; i < nv; i++) { wk[i].q[0] = qf(m->v[i].x, 20000.0f); wk[i].q[1] = qf(m->v[i].y, 20000.0f); wk[i].q[2] = qf(m->v[i].z, 20000.0f); wk[i].v = i; }
+    qsort(wk, (size_t)nv, sizeof *wk, cmp_weld);
+    for (i = 0; i < nv; i++) { if (i == 0 || memcmp(wk[i].q, wk[i - 1].q, sizeof wk[i].q)) nweld++; weld[wk[i].v] = nweld - 1; }
+    /* 2. face normals: raw cross product (area weighted) and unit */
+    for (i = 0; i < nt; i++) {
+        v3 a = m->v[m->idx[i * 3]], b = m->v[m->idx[i * 3 + 1]], c = m->v[m->idx[i * 3 + 2]];
+        fn[i] = v3cross(v3sub(b, a), v3sub(c, a));
+        fu[i] = v3len(fn[i]) > 1e-14f ? v3norm(fn[i]) : v3make(0, 0, 0);
+    }
+    /* 3. faces around each welded position */
+    off = (int *)calloc((size_t)nweld + 1, sizeof(int)); fill = (int *)calloc((size_t)nweld, sizeof(int)); adj = (int *)malloc(sizeof(int) * (size_t)nt * 3);
+    if (!off || !fill || !adj) goto done;
+    for (i = 0; i < nt * 3; i++) off[weld[m->idx[i]] + 1]++;
+    for (i = 0; i < nweld; i++) off[i + 1] += off[i];
+    for (i = 0; i < nt * 3; i++) { int wd = weld[m->idx[i]]; adj[off[wd] + fill[wd]++] = i / 3; }
+    /* 4. corner normals: sum of neighbouring faces within the crease angle of this face */
+    for (i = 0; i < nt; i++) for (k = 0; k < 3; k++) {
+        int wd = weld[m->idx[i * 3 + k]], j; v3 sum = v3make(0, 0, 0), prev = v3make(9, 9, 9);
+        if (fu[i].x == 0 && fu[i].y == 0 && fu[i].z == 0) { cn[i * 3 + k] = v3make(0, 0, 1); continue; }
+        for (j = off[wd]; j < off[wd + 1]; j++) {
+            int f = adj[j];
+            if (f == i || v3dot(fu[f], fu[i]) >= cosc) {
+                /* a face listed twice at one position (degenerate) is counted once */
+                if (j > off[wd] && adj[j - 1] == f) continue;
+                sum = v3add(sum, fn[f]);
+            }
+        }
+        (void)prev;
+        cn[i * 3 + k] = v3len(sum) > 1e-14f ? v3norm(sum) : fu[i];
+    }
+    /* 5. split vertices that need different normals; share the rest */
+    for (i = 0; i < nt * 3; i++) { sk[i].v = (int)m->idx[i]; sk[i].q[0] = qf(cn[i].x, 512.0f); sk[i].q[1] = qf(cn[i].y, 512.0f); sk[i].q[2] = qf(cn[i].z, 512.0f); sk[i].corner = i; }
+    qsort(sk, (size_t)nt * 3, sizeof *sk, cmp_split);
+    nvp = (v3 *)malloc(sizeof(v3) * (size_t)nt * 3); nnp = (v3 *)malloc(sizeof(v3) * (size_t)nt * 3); nidx = (uint32_t *)malloc(sizeof(uint32_t) * (size_t)nt * 3);
+    if (!nvp || !nnp || !nidx) goto done;
+    for (i = 0; i < nt * 3; i++) {
+        if (i == 0 || sk[i].v != sk[i - 1].v || memcmp(sk[i].q, sk[i - 1].q, sizeof sk[i].q)) { nvp[nnew] = m->v[sk[i].v]; nnp[nnew] = cn[sk[i].corner]; nnew++; }
+        nidx[sk[i].corner] = (uint32_t)(nnew - 1);
+    }
+    /* vertex order follows the sort (deterministic); shrink */
+    free(m->v); free(m->n); free(m->idx);
+    m->v = nvp; m->n = nnp; m->cap_v = nt * 3; m->nv = nnew; m->idx = nidx; m->cap_t = nt;
+    nvp = nnp = NULL; nidx = NULL;
+    rc = 0;
+done:
+    free(wk); free(weld); free(fn); free(fu); free(cn); free(sk); free(off); free(fill); free(adj); free(nvp); free(nnp); free(nidx);
+    if (rc) m->failed = 1;
+    return rc;
+}
+
+/* ------------------------------------------------------------------ additional builders */
+void bb3d_grid_quad(bb3d_mesh *m, m4 xf, v3 a, v3 b, v3 c, v3 d, int nu, int nvv, const float rgb[3], int emissive) {
+    int i, j, base = m->nv;
+    if (nu < 1) nu = 1; if (nvv < 1) nvv = 1;
+    for (j = 0; j <= nvv; j++) for (i = 0; i <= nu; i++) {
+        float u = (float)i / (float)nu, v = (float)j / (float)nvv;
+        v3 p0 = v3lerp(a, b, u), p1 = v3lerp(d, c, u);
+        bb3d_mesh_add_vertex(m, m4point(xf, v3lerp(p0, p1, v)));
+    }
+    for (j = 0; j < nvv; j++) for (i = 0; i < nu; i++) {
+        int i0 = base + j * (nu + 1) + i, i1 = i0 + 1, i3 = i0 + nu + 1, i2 = i3 + 1;
+        bb3d_mesh_add_tri(m, i0, i1, i2, rgb, emissive);
+        bb3d_mesh_add_tri(m, i0, i2, i3, rgb, emissive);
+    }
+}
+void bb3d_rbox(bb3d_mesh *m, m4 xf, v3 c, v3 s, float r, int k, const float rgb[3]) {
+    /* rows: 2(k+1) (top hemisphere k+1 rows incl. pole, bottom k+1); columns: 4(k+1) (each quadrant k+1 incl. both ends) */
+    int rows, cols, i, j, base = m->nv; v3 h;
+    float mr = fminf(s.x, fminf(s.y, s.z)) * 0.5f;
+    if (r > mr * 0.95f) r = mr * 0.95f;
+    if (r <= 1e-4f || k < 1) { bb3d_box(m, xf, c, s, rgb); return; }
+    h = v3make(s.x * 0.5f - r, s.y * 0.5f - r, s.z * 0.5f - r);
+    rows = 2 * (k + 1); cols = 4 * (k + 1);
+    for (i = 0; i < rows; i++) {
+        int top = i <= k; float th = top ? (BB3D_PI * 0.5f) * (float)i / (float)k : BB3D_PI * 0.5f + (BB3D_PI * 0.5f) * (float)(i - k - 1) / (float)k;
+        float st = sinf(th), ct = cosf(th), oz = top ? h.z : -h.z;
+        for (j = 0; j < cols; j++) {
+            int q = j / (k + 1), u = j % (k + 1); float ph = (float)q * BB3D_PI * 0.5f + (BB3D_PI * 0.5f) * (float)u / (float)k;
+            float ox = (q == 0 || q == 3) ? h.x : -h.x, oy = (q == 0 || q == 1) ? h.y : -h.y;
+            v3 p = v3make(c.x + ox + r * st * cosf(ph), c.y + oy + r * st * sinf(ph), c.z + oz + r * ct);
+            bb3d_mesh_add_vertex(m, m4point(xf, p));
+        }
+    }
+    for (i = 0; i + 1 < rows; i++) for (j = 0; j < cols; j++) {
+        int jn = (j + 1) % cols, a0 = base + i * cols + j, a1 = base + i * cols + jn, b0 = base + (i + 1) * cols + j, b1 = base + (i + 1) * cols + jn;
+        bb3d_mesh_add_tri(m, a0, b0, b1, rgb, 0);
+        bb3d_mesh_add_tri(m, a0, b1, a1, rgb, 0);
+    }
+    /* flat caps between the four quadrant corners (row 0 = top pole ring, last row = bottom pole ring) */
+    {
+        int t0 = base, t1 = base + (k + 1), t2 = base + 2 * (k + 1), t3 = base + 3 * (k + 1), lb = base + (rows - 1) * cols;
+        bb3d_mesh_add_tri(m, t0, t1, t2, rgb, 0); bb3d_mesh_add_tri(m, t0, t2, t3, rgb, 0);
+        bb3d_mesh_add_tri(m, lb, lb + 2 * (k + 1), lb + (k + 1), rgb, 0); bb3d_mesh_add_tri(m, lb, lb + 3 * (k + 1), lb + 2 * (k + 1), rgb, 0);
+    }
+}
+void bb3d_ellipsoid(bb3d_mesh *m, m4 xf, v3 c, v3 rad, int rings, int segs, const float rgb[3]) {
+    m4 S = m4mul(xf, m4mul(m4translate(c), m4scale(rad)));
+    bb3d_sphere(m, S, v3make(0, 0, 0), 1.0f, rings, segs, rgb);
+}
+static m4 basis_z(v3 a, v3 b, float *len) {
+    v3 d = v3sub(b, a), z, x, y; m4 B = m4identity(); float l = v3len(d);
+    *len = l; if (l < 1e-6f) return B;
+    z = v3scale(d, 1.0f / l);
+    x = fabsf(z.z) < 0.9f ? v3norm(v3cross(v3make(0, 0, 1), z)) : v3norm(v3cross(v3make(1, 0, 0), z));
+    y = v3cross(z, x);
+    B.m[0] = x.x; B.m[1] = x.y; B.m[2] = x.z; B.m[4] = y.x; B.m[5] = y.y; B.m[6] = y.z; B.m[8] = z.x; B.m[9] = z.y; B.m[10] = z.z;
+    B.m[12] = a.x; B.m[13] = a.y; B.m[14] = a.z;
+    return B;
+}
+void bb3d_capsule(bb3d_mesh *m, m4 xf, v3 a, v3 b, float r0, float r1, int segs, const float rgb[3]) {
+    float len, prof[2 * 12]; int n = 0, i, hs = 3; m4 B = basis_z(a, b, &len);
+    if (len < 1e-6f) { bb3d_sphere(m, xf, a, r0, 6, segs, rgb); return; }
+    /* profile from the bottom pole up the cylinder to the top pole */
+    for (i = 0; i <= hs; i++) { float t = (BB3D_PI * 0.5f) * (float)i / (float)hs; prof[n * 2] = r0 * sinf(t); prof[n * 2 + 1] = -r0 * cosf(t); n++; }
+    for (i = 0; i <= hs; i++) { float t = (BB3D_PI * 0.5f) * (float)i / (float)hs; prof[n * 2] = r1 * cosf(t); prof[n * 2 + 1] = len + r1 * sinf(t); n++; }
+    bb3d_lathe(m, m4mul(xf, B), prof, n, segs, rgb, 0);
+}
+void bb3d_lathe(bb3d_mesh *m, m4 xf, const float *rz, int n, int segs, const float rgb[3], int emissive) {
+    int i, j, base = m->nv;
+    if (n < 2 || segs < 3) return;
+    for (i = 0; i < n; i++) for (j = 0; j < segs; j++) {
+        float a = 2 * BB3D_PI * (float)j / (float)segs, r = rz[i * 2];
+        bb3d_mesh_add_vertex(m, m4point(xf, v3make(r * cosf(a), r * sinf(a), rz[i * 2 + 1])));
+    }
+    for (i = 0; i + 1 < n; i++) for (j = 0; j < segs; j++) {
+        int jn = (j + 1) % segs, a0 = base + i * segs + j, a1 = base + i * segs + jn, b0 = base + (i + 1) * segs + j, b1 = base + (i + 1) * segs + jn;
+        int ri = rz[i * 2] > 1e-6f, rn = rz[(i + 1) * 2] > 1e-6f;
+        if (ri) bb3d_mesh_add_tri(m, a0, a1, b1, rgb, emissive);
+        if (rn) bb3d_mesh_add_tri(m, a0, b1, b0, rgb, emissive);
+    }
+    /* close open ends with a fan */
+    if (rz[0] > 1e-6f) { int c0 = bb3d_mesh_add_vertex(m, m4point(xf, v3make(0, 0, rz[1]))); for (j = 0; j < segs; j++) bb3d_mesh_add_tri(m, c0, base + (j + 1) % segs, base + j, rgb, emissive); }
+    if (rz[(n - 1) * 2] > 1e-6f) { int c1 = bb3d_mesh_add_vertex(m, m4point(xf, v3make(0, 0, rz[(n - 1) * 2 + 1]))), lb = base + (n - 1) * segs; for (j = 0; j < segs; j++) bb3d_mesh_add_tri(m, c1, lb + j, lb + (j + 1) % segs, rgb, emissive); }
+}
+void bb3d_loft(bb3d_mesh *m, m4 xf, const float (*rg)[4], int n, int segs, const float rgb[3]) {
+    int i, j, base = m->nv, c0, c1;
+    if (n < 2 || segs < 3) return;
+    for (i = 0; i < n; i++) for (j = 0; j < segs; j++) {
+        float a = 2 * BB3D_PI * (float)j / (float)segs;
+        bb3d_mesh_add_vertex(m, m4point(xf, v3make(rg[i][1] * cosf(a), rg[i][3] + rg[i][2] * sinf(a), rg[i][0])));
+    }
+    for (i = 0; i + 1 < n; i++) for (j = 0; j < segs; j++) {
+        int jn = (j + 1) % segs, a0 = base + i * segs + j, a1 = base + i * segs + jn, b0 = base + (i + 1) * segs + j, b1 = base + (i + 1) * segs + jn;
+        bb3d_mesh_add_tri(m, a0, a1, b1, rgb, 0); bb3d_mesh_add_tri(m, a0, b1, b0, rgb, 0);
+    }
+    c0 = bb3d_mesh_add_vertex(m, m4point(xf, v3make(0, rg[0][3], rg[0][0])));
+    c1 = bb3d_mesh_add_vertex(m, m4point(xf, v3make(0, rg[n - 1][3], rg[n - 1][0])));
+    for (j = 0; j < segs; j++) {
+        bb3d_mesh_add_tri(m, c0, base + (j + 1) % segs, base + j, rgb, 0);
+        bb3d_mesh_add_tri(m, c1, base + (n - 1) * segs + j, base + (n - 1) * segs + (j + 1) % segs, rgb, 0);
     }
 }

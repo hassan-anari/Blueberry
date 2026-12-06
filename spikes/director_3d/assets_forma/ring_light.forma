@@ -1,0 +1,7 @@
+# Blueberry cinematography asset (development-time, baked to GLB): 18in ring light on a light stand. Metres, Z-up, origin on the floor.
+# Forma-Pipe source; built by CI with forma @20fd619 -> ring_light.glb. Matches the bounds of library asset "ring_light" (0.6 x 0.6 x 1.7 m).
+_legs = tube([(0, 0, 0.62), (0.30, 0, 0.0)], r=0.011) | add(tube([(0, 0, 0.62), (-0.15, 0.26, 0.0)], r=0.011)) | add(tube([(0, 0, 0.62), (-0.15, -0.26, 0.0)], r=0.011))
+stand = cyl(0.016, 1.30, segs=24, z0=0.05) | add(cyl(0.024, 0.10, segs=24, z0=0.58)) | add(_legs) | mat("stand", color=(0.13, 0.13, 0.14), roughness=0.6) | smooth(angle=35)
+ring = torus(0.23, 0.035) | rot(90, 0, 0) | move(0, 0, 1.45) | mat("ring", color=(0.97, 0.96, 0.92), emissive=(1.0, 0.97, 0.90), emissive_strength=1.5) | smooth(angle=35)
+yoke = arc_tube(center=(0, 0, 1.45), rx=0.27, rz=0.27, start=-200, end=20, r=0.010) | mat("yoke", color=(0.20, 0.20, 0.22), roughness=0.5) | smooth(angle=35)
+phone_mount = box(0.075, 0.012, 0.15, at=(0, -0.02, 1.45)) | bevel(all, 0.004, segs=2) | mat("phone", color=(0.10, 0.10, 0.12), roughness=0.4) | smooth(angle=35)

@@ -83,7 +83,7 @@ static void exe_dir(char *out, size_t cap, const char *argv0) {
 typedef enum { S_TITLE, S_LANG, S_OPEN3D, S_CLOSE3D, S_MODULE_OFF, S_MODULE_ON, S_SCENES, S_SHOTS, S_OUTLINER, S_PERSP, S_TOP, S_ISO, S_THROUGH,
     S_GRID, S_FRUSTA, S_PATHS, S_SHADOWS, S_RESET, S_SELECT_MOVE, S_ROTATE, S_PREVIEW, S_TIME, S_PLAY, S_PROPS, S_POS, S_YAW, S_FOV, S_FRAMING,
     S_WIDE, S_MEDIUM, S_CLOSE, S_MOVE, S_AMOUNT, S_INTENSITY, S_ON, S_SAVE, S_STORYBOARD, S_GLB, S_CAMPNG, S_AI, S_AI_LOAD, S_AI_RING, S_AI_BACK,
-    S_HELP, S_NOSEL, S_SHOTLIST_ONLY, S_ASSUME, S_HEIGHT, S_DIST, S_FOCAL, S_FILL, S_COUNT } sid;
+    S_HELP, S_NOSEL, S_SHOTLIST_ONLY, S_ASSUME, S_HEIGHT, S_DIST, S_FOCAL, S_FILL, S_QUALITY, S_REF, S_IMPORT, S_LOADREF, S_OWNER, S_LOCATION, S_COUNT } sid;
 static const char *const EN[S_COUNT] = {
     "Blueberry Director Lab — 3D previs (Phase 01R-B)", "فارسی", "Open 3D Director", "Close 3D Director",
     "3D Director module is not loaded. Text shot planning stays available without it.", "3D module loaded", "Scenes", "Shots", "Scene",
@@ -93,7 +93,8 @@ static const char *const EN[S_COUNT] = {
     "Simulated AI workflow (fixtures, no live AI)", "Load approved script + AI scene proposal", "Creator: \"I only have one ring light\"", "Back to built-in scene",
     "LMB: select / drag to move (Shift: up-down) | RMB drag: orbit | MMB or Ctrl+RMB: pan | wheel: zoom | arrows: nudge | Q/E: rotate | F: frame",
     "Nothing selected — click an object, actor, light or camera.", "Approved shot list (text planning, no 3D needed)", "Assumptions",
-    "Camera height", "Distance to subject", "≈ FF-equivalent focal*", "Subject height in frame" };
+    "Camera height", "Distance to subject", "≈ FF-equivalent focal*", "Subject height in frame",
+    "Quality", "Reference photo", "Import location scene…", "Load reference image…", "Owner reference rooms (photo-derived)", "Location layer" };
 static const char *const FA[S_COUNT] = {
     "آزمایشگاه کارگردانی بلوبری — پیش‌نمایش سه‌بعدی (فاز 01R-B)", "English", "باز کردن کارگردان سه‌بعدی", "بستن کارگردان سه‌بعدی",
     "ماژول کارگردان سه‌بعدی بارگذاری نشده است. برنامه‌ریزی متنی نماها بدون آن هم در دسترس است.", "ماژول سه‌بعدی بارگذاری شد", "صحنه‌ها", "نماها", "صحنه",
@@ -103,7 +104,8 @@ static const char *const FA[S_COUNT] = {
     "گردش کار هوش مصنوعی شبیه‌سازی‌شده (بدون هوش مصنوعی زنده)", "بارگذاری فیلم‌نامه تأییدشده و پیشنهاد صحنه", "سازنده: «فقط یک رینگ‌لایت دارم»", "بازگشت به صحنه پیش‌فرض",
     "کلیک چپ: انتخاب / کشیدن برای جابه‌جایی (Shift: بالا-پایین) | کلیک راست: چرخش دید | کلیک وسط: جابه‌جایی دید | چرخ: بزرگ‌نمایی",
     "چیزی انتخاب نشده — روی شیء، بازیگر، نور یا دوربین کلیک کنید.", "فهرست نماهای تأییدشده (برنامه‌ریزی متنی، بدون سه‌بعدی)", "فرض‌ها",
-    "ارتفاع دوربین", "فاصله تا سوژه", "≈ فاصله کانونی معادل*", "ارتفاع سوژه در قاب" };
+    "ارتفاع دوربین", "فاصله تا سوژه", "≈ فاصله کانونی معادل*", "ارتفاع سوژه در قاب",
+    "کیفیت بالا", "عکس مرجع", "وارد کردن صحنه مکان…", "بارگذاری تصویر مرجع…", "اتاق‌های مرجع مالک (از روی عکس)", "لایه مکان" };
 
 typedef struct lab {
     cui_ctx *ui; cui_app *app; int fa, dark;
@@ -124,13 +126,19 @@ typedef struct lab {
     int drag; float last_mx, last_my, down_mx, down_my; v3 drag_off; int prev_l, prev_r, prev_m; float drag_plane_z;
     double vp_ms, pv_ms; int frames_rendered;
     char status[400];
+    /* final validation: quality refinement, reference photo, location import */
+    bool hq; int refine_pending; double refine_at; int last_quality;
+    bool show_ref; cui_texture ref_tex; int ref_w, ref_h; char ref_msg[400]; char ref_for[1300];
+    bb3d_errors import_errs; char import_msg[400];
 } lab;
 #define T(L, s) ((L)->fa ? FA[s] : EN[s])
 
 static const char *ltype_name(bb3d_light_type t) { static const char *n[] = { "softbox", "ring", "spot", "point", "sun", "panel" }; return (unsigned)t < 6 ? n[t] : "?"; }
 static const char *lrole_name(bb3d_light_role r) { static const char *n[] = { "key", "fill", "back", "practical", "ambient" }; return (unsigned)r < 5 ? n[r] : "?"; }
 static const char *move_name(bb3d_move_type m) { static const char *n[] = { "static", "push-in", "pull-out", "pan", "orbit", "dolly" }; return (unsigned)m < 6 ? n[m] : "?"; }
-static const char *SCENE_FILES[3] = { "01_talking_head.json", "02_cafe_product_demo.json", "03_outdoor_street.json" };
+#define N_SCENES 6
+static const char *SCENE_FILES[N_SCENES] = { "scenes/01_talking_head.json", "scenes/02_cafe_product_demo.json", "scenes/03_outdoor_street.json",
+    "locations/owner_01_home_office.plan.json", "locations/owner_02_coffee_shop.plan.json", "locations/owner_03_clothing_boutique.plan.json" };
 
 /* ------------------------------------------------------------ module load / unload */
 static int module_open(lab *L) {
@@ -155,6 +163,7 @@ static void scene_close(lab *L) {
     if (!L->api) return;
     if (L->vp_tex) { cui_image_destroy(L->ui, L->vp_tex); L->vp_tex = 0; }
     if (L->pv_tex) { cui_image_destroy(L->ui, L->pv_tex); L->pv_tex = 0; }
+    if (L->ref_tex) { cui_image_destroy(L->ui, L->ref_tex); L->ref_tex = 0; } L->ref_for[0] = 0; L->ref_msg[0] = 0;
     L->api->frame_free(&L->vp); L->api->frame_free(&L->pv);
     if (L->world) L->api->world_destroy(L->world);
     if (L->scene) L->api->scene_free(L->scene);
@@ -201,7 +210,7 @@ static int scene_open_path(lab *L, const char *path) {
 static int scene_open(lab *L, int idx) {
     char p[1300];
     L->scene_idx = idx; L->ai_mode = 0;
-    snprintf(p, sizeof p, "%s/scenes/%s", L->dir, SCENE_FILES[idx]);
+    snprintf(p, sizeof p, "%s/%s", L->dir, SCENE_FILES[idx]);
     return scene_open_path(L, p);
 }
 
@@ -219,7 +228,9 @@ static void upload(lab *L, bb3d_frame *f, cui_texture *tex, int *tw, int *th) {
     if (!*tex || *tw != f->w || *th != f->h) { if (*tex) cui_image_destroy(L->ui, *tex); *tex = cui_image_create(L->ui, f->w, f->h, f->rgba); *tw = f->w; *th = f->h; }
     else cui_image_update(L->ui, *tex, 0, 0, f->w, f->h, f->rgba, f->w * 4);
 }
-static void render_viewport(lab *L) {
+static void render_viewport_q(lab *L, int quality);
+static void render_viewport(lab *L) { render_viewport_q(L, 0); }
+static void render_viewport_q(lab *L, int quality) {
     int W = (int)(L->vp_rect.w * L->scale), H = (int)(L->vp_rect.h * L->scale); bb3d_render_opts o; double t0;
     if (W < 16 || H < 16 || !L->scene) return;
     if (!L->vp.rgba || L->vp.w != W || L->vp.h != H) { L->api->frame_free(&L->vp); if (L->api->frame_alloc(&L->vp, W, H)) return; }
@@ -232,6 +243,7 @@ static void render_viewport(lab *L) {
     if (L->frusta) o.flags |= BB3D_DRAW_FRUSTA;
     if (L->paths) o.flags |= BB3D_DRAW_CAM_PATHS | BB3D_DRAW_ACTOR_PATHS;
     if (L->shadows) o.flags |= BB3D_DRAW_SHADOWS;
+    if (quality) o.flags |= BB3D_DRAW_QUALITY;
     o.shot = L->shot; o.time_s = L->t; o.selected = L->sel;
     o.exclude_camera = L->view_mode == 3 ? 0 : -1;
     if (L->view_mode == 3) { int ci; for (ci = 0; ci < L->scene->n_cameras; ci++) if (!strcmp(L->scene->cameras[ci].id, L->scene->shots[L->shot].camera)) o.exclude_camera = ci; o.flags &= ~(unsigned)BB3D_DRAW_FRUSTA; }
@@ -240,15 +252,16 @@ static void render_viewport(lab *L) {
     upload(L, &L->vp, &L->vp_tex, &L->vp_tw, &L->vp_th);
     L->vp_dirty = 0;
 }
-static void render_preview(lab *L) {
+static void render_preview_q(lab *L, int quality) {
     int H = (int)(L->pv_rect.h * L->scale); double t0;
     if (H < 32 || !L->scene) return;
     t0 = now_s();
-    if (L->api->render_shot(L->world, L->scene, L->shot, L->t, H, BB3D_DRAW_SAFE_GUIDES, &L->pv)) return;
+    if (L->api->render_shot(L->world, L->scene, L->shot, L->t, H, BB3D_DRAW_SAFE_GUIDES | (quality ? BB3D_DRAW_QUALITY : 0), &L->pv)) return;
     L->pv_ms = (now_s() - t0) * 1000.0;
     upload(L, &L->pv, &L->pv_tex, &L->pv_tw, &L->pv_th);
     L->pv_dirty = 0;
 }
+static void render_preview(lab *L) { render_preview_q(L, 0); }
 static float *entity_pos(lab *L, uint32_t e) {
     int k = BB3D_ENTITY_KIND(e), i = BB3D_ENTITY_INDEX(e); bb3d_scene *s = L->scene;
     if (k == BB3D_KIND_OBJECT && i < s->n_objects) return s->objects[i].pos;
@@ -268,6 +281,7 @@ static void entity_moved(lab *L, uint32_t e, float dx, float dy, float dz) {
     float *p = entity_pos(L, e);
     if (!p) return;
     p[0] += dx; p[1] += dy; p[2] += dz;
+    if (k == BB3D_KIND_OBJECT && s->objects[i].origin) { s->objects[i].pv_pos.prov = BB3D_PROV_USER_PROVIDED; s->objects[i].pv_pos.conf = 0.9f; s->objects[i].pv_pos.set = 1; }
     if (p[2] < 0 && k != BB3D_KIND_LIGHT) p[2] = 0;
     if (k == BB3D_KIND_ACTOR) for (j = 0; j < s->actors[i].n_path; j++) { s->actors[i].path[j].pos[0] += dx; s->actors[i].path[j].pos[1] += dy; }
     L->vp_dirty = L->pv_dirty = 1;
@@ -382,6 +396,69 @@ static void paint_image(cui_ctx *ui, cui_rect r, void *user) {
     }
 }
 
+
+/* ------------------------------------------------------------ reference photo (loaded at runtime, never bundled) */
+static int file_exists(const char *p) { FILE *f = fopen(p, "rb"); if (!f) return 0; fclose(f); return 1; }
+static void ref_load_path(lab *L, const char *path, const char *expect_sha) {
+    int w = 0, h = 0; char hex[65]; cui_texture t; const char *b = strrchr(path, '/'), *b2 = strrchr(path, '\\');
+    if (b2 > b) b = b2;
+    b = b ? b + 1 : path;
+    if (L->ref_tex) { cui_image_destroy(L->ui, L->ref_tex); L->ref_tex = 0; }
+    t = cui_image_load(L->ui, path, &w, &h);
+    if (!t) { snprintf(L->ref_msg, sizeof L->ref_msg, "Cannot decode %s (PNG/JPEG expected).", b); return; }
+    L->ref_tex = t; L->ref_w = w; L->ref_h = h;
+    if (expect_sha && expect_sha[0] && L->api && !L->api->sha256_file(path, hex) && strcmp(hex, expect_sha))
+        snprintf(L->ref_msg, sizeof L->ref_msg, "%s (%dx%d) — SHA-256 differs from the location layer (%.12s… vs %.12s…): not the photo it was derived from?", b, w, h, hex, expect_sha);
+    else snprintf(L->ref_msg, sizeof L->ref_msg, "%s (%dx%d)%s — local file, not redistributed", b, w, h, expect_sha && expect_sha[0] ? ", SHA-256 verified" : "");
+}
+static void ref_auto(lab *L) {
+    const bb3d_photo *ph; char p[1600], ldir[700]; char *sl;
+    if (!L->scene) return;
+    if (!strcmp(L->ref_for, L->scene_path)) return;
+    snprintf(L->ref_for, sizeof L->ref_for, "%s", L->scene_path);
+    if (L->ref_tex) { cui_image_destroy(L->ui, L->ref_tex); L->ref_tex = 0; }
+    if (!L->scene->loc.present || L->scene->loc.n_photos < 1) {
+        snprintf(L->ref_msg, sizeof L->ref_msg, L->fa ? "این صحنه از عکس ساخته نشده و عکس مرجع ندارد." : "This scene is not photo-derived: no reference photo.");
+        return;
+    }
+    ph = &L->scene->loc.photos[0];
+    snprintf(p, sizeof p, "%s/refs/%s", L->dir, ph->file);
+    if (!file_exists(p)) {
+        snprintf(ldir, sizeof ldir, "%s", L->scene->loc.path); sl = strrchr(ldir, '/'); if (!sl) sl = strrchr(ldir, '\\'); if (sl) *sl = 0; else ldir[0] = 0;
+        snprintf(p, sizeof p, "%s/%s", ldir[0] ? ldir : ".", ph->file);
+    }
+    if (file_exists(p)) { ref_load_path(L, p, ph->sha256); return; }
+    snprintf(L->ref_msg, sizeof L->ref_msg, L->fa ? "عکس مرجع موجود نیست (منتشر نمی‌شود). فایل %s را در پوشه refs کنار برنامه بگذارید یا «بارگذاری تصویر مرجع» را بزنید. SHA-256: %.16s…"
+                                              : "Reference photo not present (owner photos are not redistributed). Put %s in the refs folder next to director_lab.exe, or use Load reference image. SHA-256 %.16s…",
+             ph->file, ph->sha256);
+}
+/* ------------------------------------------------------------ Import Location Scene */
+static int import_location(lab *L, const char *path) {
+    bb3d_scene *ns; bb3d_errors e; char dir[1300]; char *sl; const char *b = strrchr(path, '/'), *b2 = strrchr(path, '\\');
+    if (b2 > b) b = b2;
+    b = b ? b + 1 : path;
+    if (!L->api && module_open(L)) return -1;
+    ns = L->api->scene_new();
+    memset(&e, 0, sizeof e);
+    if (L->api->location_import(ns, path, &e)) {
+        L->import_errs = e;
+        snprintf(L->import_msg, sizeof L->import_msg, L->fa ? "وارد کردن ناموفق: %d مشکل در %s" : "Import failed: %d problem(s) in %s", e.n, b);
+        L->api->scene_free(ns); return -1;
+    }
+    scene_close(L);
+    L->scene = ns; L->world = L->api->world_create();
+    snprintf(L->scene_path, sizeof L->scene_path, "%s", path);
+    snprintf(dir, sizeof dir, "%s", path); sl = strrchr(dir, '/'); if (!sl) sl = strrchr(dir, '\\'); if (sl) *sl = 0; else snprintf(dir, sizeof dir, ".");
+    L->api->world_set_base_dir(L->world, dir);
+    L->scene_idx = -1; L->ai_mode = 0; L->shot = 0; L->t = 0; L->playing = 0; L->sel = 0; L->import_errs.n = 0;
+    reset_view(L);
+    { int i, nl = 0; for (i = 0; i < ns->n_objects; i++) nl += ns->objects[i].origin;
+      snprintf(L->import_msg, sizeof L->import_msg, L->fa ? "مکان «%s» وارد شد: %d شیء؛ برنامه نمای اولیه (مجری، گوشی روی سه‌پایه، رینگ‌لایت، ۳ نما) اضافه شد."
+                                                         : "Imported location \"%s\": %d objects; starter plan added (presenter, phone on tripod, ring light, 3 shots).", ns->loc.id, nl); }
+    snprintf(L->status, sizeof L->status, "Imported %s", b);
+    return 0;
+}
+
 /* ------------------------------------------------------------ AI workflow */
 static void ai_load(lab *L) {
     char p[1300]; bb3d_errors e;
@@ -412,14 +489,29 @@ static void ai_ring_only(lab *L) {
 /* ------------------------------------------------------------ panels */
 static void panel_left(lab *L) {
     cui_ctx *ui = L->ui; bb3d_scene *s = L->scene; int i; char buf[200];
-    static const char *scenes_en[3] = { "Talking head", "Cafe product", "Outdoor walk" }, *scenes_fa[3] = { "گفت‌وگوی رو به دوربین", "محصول در کافه", "پیاده‌روی بیرونی" };
+    static const char *scenes_en[N_SCENES] = { "Talking head", "Cafe product", "Outdoor walk", "Home office", "Coffee shop", "Clothing boutique" };
+    static const char *scenes_fa[N_SCENES] = { "گفت‌وگوی رو به دوربین", "محصول در کافه", "پیاده‌روی بیرونی", "دفتر کار خانگی", "کافه", "بوتیک لباس" };
     cui_column(ui, .width = CUI_PX(270), .height = CUI_FILL, .gap = 6, .scroll_y = true, .id = "left") {
         cui_label(ui, T(L, S_SCENES));
         for (i = 0; i < 3; i++) if (cui_list_item(ui, L->fa ? scenes_fa[i] : scenes_en[i], .icon = CUI_ICON_LAYERS, .selected = L->scene_idx == i && !L->ai_mode)) scene_open(L, i);
+        cui_text(ui, T(L, S_OWNER), .size = 12, .color = CUI_COLOR_TEXT_SECONDARY);
+        for (i = 3; i < N_SCENES; i++) if (cui_list_item(ui, L->fa ? scenes_fa[i] : scenes_en[i], .icon = CUI_ICON_IMAGE, .selected = L->scene_idx == i && !L->ai_mode)) scene_open(L, i);
+        if (cui_button(ui, T(L, S_IMPORT), .icon = CUI_ICON_UPLOAD, .size = CUI_SIZE_SM, .full_width = true)) {
+            char path[1300] = ""; cui_file_dialog_opts fo; memset(&fo, 0, sizeof fo);
+            fo.kind = CUI_FILE_OPEN; fo.title = "Import location scene (blueberry.director3d.location JSON)"; fo.filter_name = "Location JSON"; fo.filter = "json";
+            if (L->app && cui_app_file_dialog(L->app, &fo, path, sizeof path)) import_location(L, path);
+        }
+        if (L->import_msg[0]) cui_text(ui, L->import_msg, .size = 12, .color = L->import_errs.n ? CUI_COLOR_DANGER : CUI_COLOR_TEXT_SECONDARY);
+        for (i = 0; i < L->import_errs.n && i < 10; i++) cui_text(ui, L->import_errs.msg[i], .size = 11, .color = CUI_COLOR_DANGER);
         if (!s) return;
         cui_separator(ui);
         cui_text(ui, L->fa ? s->title.fa : s->title.en, .size = 12, .color = CUI_COLOR_TEXT_SECONDARY);
         cui_textf(ui, "rev %d  •  %s", s->revision, s->provenance);
+        if (s->loc.present) {
+            int no = 0; for (i = 0; i < s->n_objects; i++) no += s->objects[i].origin;
+            cui_textf(ui, "%s: %s r%d · %d objects · %s", T(L, S_LOCATION), s->loc.id, s->loc.revision, no, s->loc.gen_kind);
+            if (s->loc.summary.en[0]) cui_text(ui, L->fa && s->loc.summary.fa[0] ? s->loc.summary.fa : s->loc.summary.en, .size = 11, .color = CUI_COLOR_TEXT_SECONDARY);
+        }
         cui_label(ui, T(L, S_SHOTS));
         for (i = 0; i < s->n_shots; i++) {
             const bb3d_shot *sh = &s->shots[i];
@@ -455,6 +547,14 @@ static void panel_props(lab *L) {
                 if (cui_number(ui, ids[a], &v, -50, 50, .step = 0.05, .decimals = 2, .suffix = "m", .width = CUI_FILL)) { float d[3] = {0, 0, 0}; d[a] = (float)v - p[a]; entity_moved(L, L->sel, d[0], d[1], d[2]); }
             }
         }
+    }
+    if (k == BB3D_KIND_OBJECT && s->objects[i].origin) {
+        const bb3d_object *ob = &s->objects[i];
+        cui_textf(ui, "%s · %s", T(L, S_LOCATION), ob->label[0] ? ob->label : ob->asset);
+        cui_textf(ui, "pos: %s %.0f%% · size: %s %.0f%%", L->api->prov_name((bb3d_prov)ob->pv_pos.prov), (double)(ob->pv_pos.conf * 100),
+                  ob->pv_scale.set ? L->api->prov_name((bb3d_prov)ob->pv_scale.prov) : "nominal", (double)(ob->pv_scale.conf * 100));
+        if (ob->material[0]) cui_text(ui, ob->material, .size = 11, .color = CUI_COLOR_TEXT_SECONDARY);
+        if (ob->note[0]) cui_text(ui, ob->note, .size = 11, .color = CUI_COLOR_TEXT_SECONDARY);
     }
     if (k == BB3D_KIND_OBJECT) { float y = s->objects[i].rot[0]; if (cui_slider(ui, T(L, S_YAW), &y, -180, 180, .show_value = true, .width = CUI_FILL)) { s->objects[i].rot[0] = y; L->vp_dirty = L->pv_dirty = 1; } }
     if (k == BB3D_KIND_ACTOR) {
@@ -514,7 +614,7 @@ static void panel_right(lab *L) {
         cui_row(ui, .gap = 6, .wrap = true) {
             if (cui_button(ui, T(L, S_SAVE), .icon = CUI_ICON_SAVE, .size = CUI_SIZE_SM)) {
                 snprintf(p, sizeof p, "%s/%s_r%d.json", L->out_dir, s->scene_id, s->revision);
-                snprintf(L->status, sizeof L->status, "%s %s", L->api->scene_save(s, p) ? "FAILED" : "Saved", p);
+                snprintf(L->status, sizeof L->status, "%s %s%s", L->api->scene_save_layers(s, p) ? "FAILED" : "Saved", p, s->loc.present ? " (+ location layer)" : "");
             }
             if (cui_button(ui, T(L, S_STORYBOARD), .icon = CUI_ICON_IMAGE, .size = CUI_SIZE_SM)) {
                 bb3d_story_result sr; double t0 = now_s(); int rc = L->api->storyboard_export(L->world, s, L->out_dir, &sr);
@@ -559,7 +659,7 @@ static void frame(lab *L) {
             cui_heading(ui, T(L, S_TITLE), 4);
             cui_spacer(ui);
             if (L->api) { if (cui_button(ui, T(L, S_CLOSE3D), .size = CUI_SIZE_SM, .icon = CUI_ICON_X)) module_close(L); }
-            else if (cui_button(ui, T(L, S_OPEN3D), .size = CUI_SIZE_SM, .variant = CUI_BUTTON_PRIMARY, .icon = CUI_ICON_BOX)) { if (!module_open(L)) { scene_open(L, L->scene_idx); snprintf(L->mod_msg, sizeof L->mod_msg, "3D module loaded in %.1f ms", L->load_ms); } }
+            else if (cui_button(ui, T(L, S_OPEN3D), .size = CUI_SIZE_SM, .variant = CUI_BUTTON_PRIMARY, .icon = CUI_ICON_BOX)) { if (!module_open(L)) { scene_open(L, L->scene_idx < 0 ? 0 : L->scene_idx); snprintf(L->mod_msg, sizeof L->mod_msg, "3D module loaded in %.1f ms", L->load_ms); } }
             if (cui_button(ui, T(L, S_LANG), .size = CUI_SIZE_SM)) L->fa = !L->fa;
             if (cui_icon_button(ui, L->dark ? CUI_ICON_SUN : CUI_ICON_MOON, .size = CUI_SIZE_SM)) { L->dark = !L->dark; cui_set_theme(ui, L->dark ? CUI_THEME_DARK : CUI_THEME_LIGHT); }
         }
@@ -589,10 +689,30 @@ static void frame(lab *L) {
                     if (cui_switch(ui, T(L, S_FRUSTA), &L->frusta)) L->vp_dirty = 1;
                     if (cui_switch(ui, T(L, S_PATHS), &L->paths)) L->vp_dirty = 1;
                     if (cui_switch(ui, T(L, S_SHADOWS), &L->shadows)) L->vp_dirty = L->pv_dirty = 1;
+                    if (cui_switch(ui, T(L, S_QUALITY), &L->hq)) L->vp_dirty = L->pv_dirty = 1;
+                    if (cui_switch(ui, T(L, S_REF), &L->show_ref)) { L->ref_for[0] = 0; L->vp_dirty = 1; }
                     if (cui_button(ui, T(L, S_RESET), .size = CUI_SIZE_SM, .icon = CUI_ICON_ROTATE_CCW)) reset_view(L);
                 }
                 memset(&ip, 0, sizeof ip); ip.tex = L->vp_tex; ip.w = L->vp_tw; ip.h = L->vp_th; ip.wheel = cui_make_id(ui, "vp_wheel");
-                r = cui_canvas(ui, "viewport", CUI_FILL, CUI_FILL, paint_image, &ip, sizeof ip);
+                if (L->show_ref) {
+                    ref_auto(L);
+                    cui_row(ui, .gap = 8, .width = CUI_FILL, .height = CUI_FILL) {
+                        r = cui_canvas(ui, "viewport", CUI_FILL, CUI_FILL, paint_image, &ip, sizeof ip);
+                        cui_column(ui, .width = CUI_PX(420), .height = CUI_FILL, .gap = 6) {
+                            img_paint rp; memset(&rp, 0, sizeof rp); rp.tex = L->ref_tex; rp.w = L->ref_w; rp.h = L->ref_h; rp.mode = 1;
+                            cui_label(ui, T(L, S_REF));
+                            cui_canvas(ui, "refphoto", CUI_FILL, CUI_PX(300), paint_image, &rp, sizeof rp);
+                            cui_text(ui, L->ref_msg[0] ? L->ref_msg : "", .size = 11, .color = L->ref_tex ? CUI_COLOR_TEXT_SECONDARY : CUI_COLOR_WARNING);
+                            if (cui_button(ui, T(L, S_LOADREF), .icon = CUI_ICON_IMAGE, .size = CUI_SIZE_SM)) {
+                                char path[1300] = ""; cui_file_dialog_opts fo; memset(&fo, 0, sizeof fo);
+                                fo.kind = CUI_FILE_OPEN; fo.title = "Load reference image"; fo.filter_name = "Images"; fo.filter = "jpg;jpeg;png";
+                                if (L->app && cui_app_file_dialog(L->app, &fo, path, sizeof path))
+                                    ref_load_path(L, path, L->scene->loc.present && L->scene->loc.n_photos ? L->scene->loc.photos[0].sha256 : NULL);
+                            }
+                            if (L->scene->loc.present) cui_text(ui, L->fa ? "برای مقایسه قاب، نمای «مرجع» (photo_view) را انتخاب کنید." : "Tip: pick the \"Reference view\" shot (photo_view camera) to compare framing.", .size = 11, .color = CUI_COLOR_TEXT_SECONDARY);
+                        }
+                    }
+                } else r = cui_canvas(ui, "viewport", CUI_FILL, CUI_FILL, paint_image, &ip, sizeof ip);
                 if (r.rect.w > 0 && (fabsf(r.rect.w - L->vp_rect.w) > 0.5f || fabsf(r.rect.h - L->vp_rect.h) > 0.5f)) L->vp_dirty = 1;
                 L->vp_rect = r.rect;
                 viewport_input(L, r);
@@ -604,9 +724,21 @@ static void frame(lab *L) {
             panel_right(L);
         }
     }
-    /* render only what changed: no continuous rendering of an unchanged scene */
-    if (L->vp_dirty) render_viewport(L);
-    if (L->pv_dirty) render_preview(L);
+    /* render only what changed: no continuous rendering of an unchanged scene. With Quality on, edits render the fast
+     * interactive mode immediately and ONE supersampled refinement frame follows 0.3 s after the last change. */
+    if (L->vp_dirty || L->pv_dirty) {
+        int vd = L->vp_dirty, pd = L->pv_dirty;
+        if (vd) render_viewport_q(L, 0);
+        if (pd) render_preview_q(L, 0);
+        L->last_quality = 0;
+        if (L->hq && L->scene) { L->refine_pending |= (vd ? 1 : 0) | (pd ? 2 : 0); L->refine_at = now_s() + 0.3; cui_request_wakeup(ui, 0.32f); }
+    } else if (L->refine_pending && L->scene && !L->drag && !L->playing) {
+        if (now_s() >= L->refine_at) {
+            if (L->refine_pending & 1) render_viewport_q(L, 1);
+            if (L->refine_pending & 2) render_preview_q(L, 1);
+            L->refine_pending = 0; L->last_quality = 1;
+        } else cui_request_wakeup(ui, (float)(L->refine_at - now_s()) + 0.02f);
+    }
 }
 
 /* ------------------------------------------------------------ setup */
@@ -632,7 +764,7 @@ static void lab_init(lab *L, cui_ctx *ui, const char *dir, int open3d) {
 #else
     mkdir(L->out_dir, 0755);
 #endif
-    L->grid = L->frusta = L->paths = L->shadows = true; L->dark = 1;
+    L->grid = L->frusta = L->paths = L->shadows = true; L->dark = 1; L->hq = true;
     cui_set_theme(ui, CUI_THEME_DARK);
     load_fonts(L);
     if (open3d && !module_open(L)) scene_open(L, 0);
@@ -641,7 +773,8 @@ static void lab_init(lab *L, cui_ctx *ui, const char *dir, int open3d) {
 /* ------------------------------------------------------------ headless screenshots with injected input */
 static void run_frames(lab *L, int n) { int i; for (i = 0; i < n; i++) { cui_begin_frame(L->ui, 1.0f / 60); frame(L); cui_end_frame(L->ui); } }
 static int snap(lab *L, cui_sw_renderer *sw, const char *out, const char *name, int W, int H, int *written) {
-    char p[1400]; unsigned char *px = (unsigned char *)malloc((size_t)W * H * 4); int ok;
+    char p[1400];
+    if (L->refine_pending) { L->refine_at = 0; run_frames(L, 1); }   /* headless: do not wait 0.3 s for the quality refinement */ unsigned char *px = (unsigned char *)malloc((size_t)W * H * 4); int ok;
     cui_sw_render(sw, cui_get_draw_data(L->ui), px, W, H, W * 4, CUI_SW_RGBA);
     snprintf(p, sizeof p, "%s/%s.png", out, name);
     ok = cui_write_png(p, px, W, H, W * 4);
@@ -728,10 +861,36 @@ static int shots(const char *dir, const char *out) {
     { double before = rss_mb(0); module_close(L); run_frames(L, 3);
       if (log) fprintf(log, "close_3d: rss before %.1f MB after unload %.1f MB\n", before, rss_mb(0)); }
     snap(L, sw, out, "lab_12_module_unloaded_fa", W, H, &written);
+    /* ---- final validation: photo-derived owner rooms, quality refinement, reference panel, Import Location Scene */
+    L->fa = 0;
+    if (module_open(L) || scene_open(L, 3)) { printf("cannot open owner scene: %s\n", L->status); return 1; }
+    L->view_mode = 0; L->shot = 1; L->vp_dirty = L->pv_dirty = 1; run_frames(L, 4);
+    snap(L, sw, out, "lab_13_owner_home_office_quality_en", W, H, &written);
+    L->view_mode = 3; L->shot = 3; L->vp_dirty = L->pv_dirty = 1; run_frames(L, 3);
+    snap(L, sw, out, "lab_14_owner_home_office_photo_view_en", W, H, &written);
+    L->fa = 1; scene_open(L, 4); L->view_mode = 0; L->shot = 1; L->vp_dirty = L->pv_dirty = 1; run_frames(L, 4);
+    snap(L, sw, out, "lab_15_owner_coffee_shop_fa", W, H, &written);
+    L->fa = 0; scene_open(L, 5); L->view_mode = 0; L->yaw = -35; L->pitch = 55; L->shot = 0; L->t = 6; L->vp_dirty = L->pv_dirty = 1; run_frames(L, 4);
+    snap(L, sw, out, "lab_16_owner_boutique_walk_path_en", W, H, &written);
+    { uint32_t e = 0; int i; for (i = 0; i < L->scene->n_objects; i++) if (!strcmp(L->scene->objects[i].id, "table_onyx")) e = BB3D_ENTITY(BB3D_KIND_OBJECT, i);
+      if (e) { L->sel = e; L->vp_dirty = 1; run_frames(L, 2); }
+      if (log) fprintf(log, "owner boutique: objects=%d selected=%u\n", L->scene->n_objects, (unsigned)L->sel); }
+    L->show_ref = true; L->view_mode = 3; L->shot = 3; L->vp_dirty = L->pv_dirty = 1; run_frames(L, 4);
+    snap(L, sw, out, "lab_17_reference_panel_en", W, H, &written);
+    if (log) fprintf(log, "reference panel: %s\n", L->ref_msg);
+    L->show_ref = false;
+    snprintf(p, sizeof p, "%s/fixtures/invalid_location/bad_unknown_asset.location.json", dir);
+    import_location(L, p); L->vp_dirty = 1; run_frames(L, 3);
+    snap(L, sw, out, "lab_18_import_location_invalid_en", W, H, &written);
+    if (log) { int i; fprintf(log, "import invalid: %s\n", L->import_msg); for (i = 0; i < L->import_errs.n; i++) fprintf(log, "  - %s\n", L->import_errs.msg[i]); }
+    snprintf(p, sizeof p, "%s/locations/supp_cabinet_room_1946.location.json", dir);
+    if (!import_location(L, p)) { L->view_mode = 0; L->shot = 1; L->vp_dirty = L->pv_dirty = 1; run_frames(L, 4); }
+    snap(L, sw, out, "lab_19_import_location_valid_starter_plan_en", W, H, &written);
+    if (log) fprintf(log, "import valid: %s\n", L->import_msg);
     if (log) fclose(log);
     cui_destroy(ui); cui_sw_destroy(sw); free(L);
     printf("{\"screenshots\":%d}\n", written);
-    return written >= 12 ? 0 : 1;
+    return written >= 19 ? 0 : 1;
 }
 
 int main(int argc, char **argv) {

@@ -126,11 +126,408 @@ static const bj_node *get_arr(pctx *c, const bj_node *o, const char *key, int ma
     return n;
 }
 
+
+/* ------------------------------------------------------------------ location layer (photo-derived environment) */
+static const char *PROV_N[] = { "observed", "inferred", "user_provided", "unknown" };
+const char *bb3d_prov_name(bb3d_prov p) { return (unsigned)p < BB3D_PROV_COUNT ? PROV_N[p] : "?"; }
+/* {"value": <num | [n numbers]>, "provenance": observed|inferred|user_provided|unknown, "confidence": 0..1, "note": "..."} */
+static int get_pv(pctx *c, const bj_node *o, const char *key, float *out, int dim, float lo, float hi, int required, bb3d_pv *pv) {
+    static const char *const K[] = { "value", "provenance", "confidence", "note", NULL };
+    const bj_node *n = bj_get(c->d, o, key); char save[160]; int ok = 0, p = 3; float conf = 0;
+    if (!n) { if (required) err(c, "missing \"%s\"", key); return 0; }
+    if (n->type != BJ_OBJ) { err(c, "\"%s\" must be an object {\"value\", \"provenance\", \"confidence\"}", key); return 0; }
+    snprintf(save, sizeof save, "%s", c->path); { size_t L = strlen(c->path); snprintf(c->path + L, sizeof c->path - L, ".%s", key); }
+    check_keys(c, n, K);
+    if (dim == 0) ok = get_num(c, n, "value", out, lo, hi, 1); else ok = get_vec(c, n, "value", out, dim, lo, hi, 1);
+    if (get_enum(c, n, "provenance", PROV_N, BB3D_PROV_COUNT, &p, 1) && get_num(c, n, "confidence", &conf, 0, 1, 1)) {
+        if (p == BB3D_PROV_UNKNOWN && conf > 0.5f) err(c, "a value with provenance \"unknown\" cannot have confidence above 0.5");
+        if (pv) { pv->prov = (uint8_t)p; pv->conf = conf; pv->set = (uint8_t)ok; }
+    } else ok = 0;
+    { const bj_node *nt = bj_get(c->d, n, "note"); if (nt && (nt->type != BJ_STR || strlen(nt->str) > 300)) err(c, "\"note\" must be a string of at most 300 bytes"); }
+    snprintf(c->path, sizeof c->path, "%s", save);
+    return ok;
+}
+static int get_prov_conf(pctx *c, const bj_node *o, bb3d_pv *pv) {
+    int p = 3; float conf = 0;
+    if (get_enum(c, o, "provenance", PROV_N, BB3D_PROV_COUNT, &p, 1) && get_num(c, o, "confidence", &conf, 0, 1, 1)) { pv->prov = (uint8_t)p; pv->conf = conf; pv->set = 1; return 1; }
+    return 0;
+}
+static int parse_location(bb3d_scene *s, const char *json, size_t len, bb3d_errors *errs) {
+    bj_doc d; bj_limits lim; pctx c; const bj_node *root, *n, *arr; int i, j, iv = 0; bb3d_location *L = &s->loc;
+    static const char *const TOP[] = { "schema", "schema_version", "location_id", "revision", "title", "units", "up_axis", "handedness", "forward_axis",
+        "generator", "source_photos", "scale", "camera_estimate", "assessment", "room", "objects", "light_sources", "walk_paths", "uncertain", NULL };
+    static const char *const GEN[] = { "kind", "name", "prompt_ref", "note", NULL };
+    static const char *const GENK[] = { "agent-multimodal-model", "external-multimodal-model", "manual-reference", "human-measured" };
+    static const char *const PH[] = { "id", "file", "sha256", "width_px", "height_px", "rights", "view", NULL };
+    static const char *const SC[] = { "method", "reference", "provenance", "confidence", NULL };
+    static const char *const SCM[] = { "assumed_typical_sizes", "user_measurement" };
+    static const char *const CE[] = { "pos", "target", "fov_v_deg", "aspect", NULL };
+    static const char *const AS[] = { "summary", "materials", "lighting", NULL };
+    static const char *const RM[] = { "type", "width", "depth", "height", "walls", "floor_color", "wall_color", "floor_material", "wall_material", NULL };
+    static const char *const OB[] = { "id", "asset", "label", "pos", "yaw", "scale", "color", "material", "note", NULL };
+    static const char *const LS[] = { "id", "kind", "type", "pos", "target", "intensity", "color_temp_k", "size", NULL };
+    static const char *const LSK[] = { "window", "pendant", "ceiling_spot", "lamp", "practical" };
+    static const char *const WP[] = { "id", "points", "provenance", "confidence", NULL };
+    static const char *const UN[] = { "id", "area", "text", NULL };
+    static const char *const WALLS[] = { "north", "south", "east", "west" };
+    const float P = BB3D_POS_LIMIT; char tmp[64];
+
+    bj_default_limits(&lim); lim.max_bytes = BB3D_LOCATION_MAX_BYTES;
+    if (bj_parse(&d, json, len, &lim)) { verr(errs, "location JSON: %s", d.error); bj_free(&d); return -1; }
+    memset(&c, 0, sizeof c); c.d = &d; c.e = errs;
+    root = bj_root(&d);
+    if (!root || root->type != BJ_OBJ) { verr(errs, "location: top level must be an object"); bj_free(&d); return -1; }
+    snprintf(c.path, sizeof c.path, "location");
+    check_keys(&c, root, TOP);
+    n = bj_get(&d, root, "schema");
+    if (!n || n->type != BJ_STR || strcmp(n->str, BB3D_LOCATION_SCHEMA_NAME)) err(&c, "\"schema\" must be \"%s\"", BB3D_LOCATION_SCHEMA_NAME);
+    if (get_int(&c, root, "schema_version", &iv, 0, 1000, 1) && iv != BB3D_LOCATION_SCHEMA_VERSION) err(&c, "unsupported schema_version %d (this build reads %d)", iv, BB3D_LOCATION_SCHEMA_VERSION);
+    get_str(&c, root, "location_id", L->id, sizeof L->id, 1, 1);
+    L->revision = 1; get_int(&c, root, "revision", &L->revision, 1, 1000000, 0);
+    get_text(&c, root, "title", &L->title, 1);
+    tmp[0] = 0; get_str(&c, root, "units", tmp, sizeof tmp, 1, 0); if (tmp[0] && strcmp(tmp, "m")) err(&c, "\"units\" must be \"m\"");
+    tmp[0] = 0; get_str(&c, root, "up_axis", tmp, sizeof tmp, 1, 0); if (tmp[0] && strcmp(tmp, "z")) err(&c, "\"up_axis\" must be \"z\"");
+    tmp[0] = 0; get_str(&c, root, "handedness", tmp, sizeof tmp, 0, 0); if (tmp[0] && strcmp(tmp, "right")) err(&c, "\"handedness\" must be \"right\"");
+    tmp[0] = 0; get_str(&c, root, "forward_axis", tmp, sizeof tmp, 0, 0); if (tmp[0] && strcmp(tmp, "+y")) err(&c, "\"forward_axis\" must be \"+y\"");
+    /* generator */
+    n = bj_get(&d, root, "generator"); snprintf(c.path, sizeof c.path, "location.generator");
+    if (!n || n->type != BJ_OBJ) err(&c, "missing generator object (who produced this interpretation)");
+    else { int k = 0; check_keys(&c, n, GEN); if (get_enum(&c, n, "kind", GENK, 4, &k, 1)) snprintf(L->gen_kind, sizeof L->gen_kind, "%s", GENK[k]);
+           get_str(&c, n, "name", L->gen_name, sizeof L->gen_name, 1, 0); get_str(&c, n, "prompt_ref", L->gen_prompt_ref, sizeof L->gen_prompt_ref, 0, 0); get_str(&c, n, "note", L->gen_note, sizeof L->gen_note, 0, 0); }
+    /* photos: referenced by name + hash only; the image itself is never required to load the layer */
+    snprintf(c.path, sizeof c.path, "location");
+    arr = get_arr(&c, root, "source_photos", BB3D_MAX_PHOTOS);
+    if (!arr || arr->count < 1) err(&c, "\"source_photos\" must list 1..%d photos", BB3D_MAX_PHOTOS);
+    else for (i = 0; i < arr->count; i++) {
+        const bj_node *e = bj_child(&d, arr, i); bb3d_photo *ph = &L->photos[L->n_photos++]; float wv = 0;
+        snprintf(c.path, sizeof c.path, "location.source_photos[%d]", i);
+        if (e->type != BJ_OBJ) { err(&c, "must be an object"); continue; }
+        check_keys(&c, e, PH);
+        get_str(&c, e, "id", ph->id, sizeof ph->id, 1, 1);
+        get_str(&c, e, "file", ph->file, sizeof ph->file, 1, 0);
+        if (ph->file[0] && (!bb3d_safe_relpath(ph->file) || strchr(ph->file, '/') || strchr(ph->file, '\\'))) err(&c, "\"file\" must be a bare file name (no folders)");
+        get_str(&c, e, "sha256", ph->sha256, sizeof ph->sha256, 1, 0);
+        if (ph->sha256[0] && strlen(ph->sha256) != 64) err(&c, "\"sha256\" must be 64 lowercase hex characters");
+        { size_t q; for (q = 0; q < strlen(ph->sha256); q++) if (!((ph->sha256[q] >= '0' && ph->sha256[q] <= '9') || (ph->sha256[q] >= 'a' && ph->sha256[q] <= 'f'))) { err(&c, "\"sha256\" must be lowercase hex"); break; } }
+        if (get_num(&c, e, "width_px", &wv, 1, 20000, 0)) ph->width_px = (int)wv;
+        if (get_num(&c, e, "height_px", &wv, 1, 20000, 0)) ph->height_px = (int)wv;
+        get_str(&c, e, "rights", ph->rights, sizeof ph->rights, 1, 0);
+        get_str(&c, e, "view", ph->view, sizeof ph->view, 0, 0);
+    }
+    /* scale */
+    n = bj_get(&d, root, "scale"); snprintf(c.path, sizeof c.path, "location.scale");
+    if (!n || n->type != BJ_OBJ) err(&c, "missing scale object (how metric size was set)");
+    else { int k = 0; check_keys(&c, n, SC); if (get_enum(&c, n, "method", SCM, 2, &k, 1)) snprintf(L->scale_method, sizeof L->scale_method, "%s", SCM[k]);
+           get_str(&c, n, "reference", L->scale_reference, sizeof L->scale_reference, 1, 0); get_prov_conf(&c, n, &L->scale_pv);
+           if (k == 1 && L->scale_pv.prov != BB3D_PROV_USER_PROVIDED) err(&c, "method user_measurement needs provenance \"user_provided\""); }
+    /* assessment */
+    n = bj_get(&d, root, "assessment"); snprintf(c.path, sizeof c.path, "location.assessment");
+    if (n) { if (n->type != BJ_OBJ) err(&c, "must be an object"); else { check_keys(&c, n, AS); get_text(&c, n, "summary", &L->summary, 1); get_text(&c, n, "materials", &L->materials, 0); get_text(&c, n, "lighting", &L->lighting, 0); } }
+    /* room */
+    n = bj_get(&d, root, "room"); snprintf(c.path, sizeof c.path, "location.room");
+    if (!n || n->type != BJ_OBJ) err(&c, "missing room object");
+    else {
+        static const char *const RT[] = { "indoor", "outdoor" }; int t = 0; const bj_node *w;
+        check_keys(&c, n, RM);
+        if (get_enum(&c, n, "type", RT, 2, &t, 1)) s->room.indoor = t == 0;
+        get_pv(&c, n, "width", &s->room.width, 0, 1, BB3D_ROOM_LIMIT, 1, &L->room_w);
+        get_pv(&c, n, "depth", &s->room.depth, 0, 1, BB3D_ROOM_LIMIT, 1, &L->room_d);
+        get_pv(&c, n, "height", &s->room.height, 0, 2, 20, s->room.indoor, &L->room_h);
+        get_pv(&c, n, "floor_color", s->room.floor_color, 3, 0, 1, 0, &L->floor_c);
+        get_pv(&c, n, "wall_color", s->room.wall_color, 3, 0, 1, 0, &L->wall_c);
+        get_str(&c, n, "floor_material", L->floor_material, sizeof L->floor_material, 0, 0);
+        get_str(&c, n, "wall_material", L->wall_material, sizeof L->wall_material, 0, 0);
+        s->room.certainty = (L->room_w.prov == BB3D_PROV_USER_PROVIDED && L->room_d.prov == BB3D_PROV_USER_PROVIDED) ? BB3D_CERT_MEASURED : BB3D_CERT_ESTIMATED;
+        w = get_arr(&c, n, "walls", 4);
+        if (w) for (i = 0; i < w->count; i++) {
+            const bj_node *x = bj_child(&d, w, i); int k = -1, q;
+            if (x->type == BJ_STR) for (q = 0; q < 4; q++) if (!strcmp(x->str, WALLS[q])) k = q;
+            if (k < 0) { err(&c, "walls[%d] must be north|south|east|west", i); continue; }
+            if (k == 0) s->room.wall_north = 1; else if (k == 1) s->room.wall_south = 1; else if (k == 2) s->room.wall_east = 1; else s->room.wall_west = 1;
+        }
+    }
+    /* observed objects */
+    snprintf(c.path, sizeof c.path, "location");
+    arr = get_arr(&c, root, "objects", BB3D_MAX_OBJECTS - 16);
+    if (arr) for (i = 0; i < arr->count; i++) {
+        const bj_node *e = bj_child(&d, arr, i); bb3d_object *o = &s->objects[s->n_objects++]; float yaw = 0;
+        snprintf(c.path, sizeof c.path, "location.objects[%d]", i);
+        o->scale[0] = o->scale[1] = o->scale[2] = 1; o->origin = 1;
+        if (e->type != BJ_OBJ) { err(&c, "must be an object"); continue; }
+        check_keys(&c, e, OB);
+        get_str(&c, e, "id", o->id, sizeof o->id, 1, 1);
+        get_str(&c, e, "asset", o->asset, sizeof o->asset, 1, 1);
+        if (o->asset[0] && (!bb3d_asset_find(o->asset) || !strcmp(o->asset, "mannequin"))) err(&c, "\"asset\" = \"%s\" is not an allowed location asset (see the contract's asset list)", o->asset);
+        get_str(&c, e, "label", o->label, sizeof o->label, 0, 0);
+        get_pv(&c, e, "pos", o->pos, 3, -P, P, 1, &o->pv_pos);
+        if (get_pv(&c, e, "yaw", &yaw, 0, -360, 360, 0, &o->pv_yaw)) o->rot[0] = yaw;
+        get_pv(&c, e, "scale", o->scale, 3, 0.05f, 20, 0, &o->pv_scale);
+        if (get_pv(&c, e, "color", o->color, 3, 0, 1, 0, &o->pv_color)) o->has_color = 1;
+        get_str(&c, e, "material", o->material, sizeof o->material, 0, 0);
+        get_str(&c, e, "note", o->note, sizeof o->note, 0, 0);
+    }
+    /* light sources seen in the photo (planning lights, origin = location, no stand drawn: the fixture is an object) */
+    snprintf(c.path, sizeof c.path, "location");
+    arr = get_arr(&c, root, "light_sources", BB3D_MAX_LOC_LIGHTS);
+    if (arr) for (i = 0; i < arr->count; i++) {
+        const bj_node *e = bj_child(&d, arr, i); bb3d_light *l = &s->lights[s->n_lights++]; int k = 0, t = 0;
+        snprintf(c.path, sizeof c.path, "location.light_sources[%d]", i);
+        l->origin = 1; l->role = BB3D_ROLE_PRACTICAL; l->enabled = 1; l->show_fixture = 0; l->intensity = 0.5f; l->color_temp_k = 4000; l->cone_deg = 90;
+        if (e->type != BJ_OBJ) { err(&c, "must be an object"); continue; }
+        check_keys(&c, e, LS);
+        get_str(&c, e, "id", l->id, sizeof l->id, 1, 1);
+        if (get_enum(&c, e, "kind", LSK, 5, &k, 1)) snprintf(l->kind, sizeof l->kind, "%s", LSK[k]);
+        if (get_enum(&c, e, "type", LTYPE_N, BB3D_LIGHT_TYPE_COUNT, &t, 1)) l->type = (bb3d_light_type)t;
+        if (k == 0) l->role = BB3D_ROLE_AMBIENT;
+        get_pv(&c, e, "pos", l->pos, 3, -P, P, 1, &l->pv_pos);
+        get_vec(&c, e, "target", l->target, 3, -P, P, 1);
+        get_pv(&c, e, "intensity", &l->intensity, 0, 0, 10, 1, &l->pv_intensity);
+        get_pv(&c, e, "color_temp_k", &l->color_temp_k, 0, 1800, 12000, 1, &l->pv_cct);
+        get_vec(&c, e, "size", l->size, 2, 0, 3, 0);
+    }
+    /* estimated viewpoint of the (first) reference photo -> a camera so the plan can compare framing */
+    n = bj_get(&d, root, "camera_estimate"); snprintf(c.path, sizeof c.path, "location.camera_estimate");
+    if (n) {
+        if (n->type != BJ_OBJ) err(&c, "must be an object");
+        else {
+            bb3d_camera *k = &s->cameras[s->n_cameras++]; char asp[16] = "3:2";
+            memset(k, 0, sizeof *k); snprintf(k->id, BB3D_ID_LEN, "photo_view"); k->origin = 1; k->fov_v_deg = 50; k->aspect_w = 3; k->aspect_h = 2;
+            check_keys(&c, n, CE);
+            get_pv(&c, n, "pos", k->pos, 3, -P, P, 1, &k->pv_view);
+            get_vec(&c, n, "target", k->target, 3, -P, P, 1);
+            get_num(&c, n, "fov_v_deg", &k->fov_v_deg, 5, 120, 1);
+            get_str(&c, n, "aspect", asp, sizeof asp, 0, 0);
+            if (sscanf(asp, "%d:%d", &k->aspect_w, &k->aspect_h) != 2 || k->aspect_w < 1 || k->aspect_h < 1 || k->aspect_w > 32 || k->aspect_h > 32) { err(&c, "\"aspect\" must look like 3:2"); k->aspect_w = 3; k->aspect_h = 2; }
+        }
+    }
+    /* walking paths (e.g. customer circulation in a shop) */
+    snprintf(c.path, sizeof c.path, "location");
+    arr = get_arr(&c, root, "walk_paths", BB3D_MAX_WALKPATHS);
+    if (arr) for (i = 0; i < arr->count; i++) {
+        const bj_node *e = bj_child(&d, arr, i), *pts; bb3d_walkpath *wp = &L->walk[L->n_walk++];
+        snprintf(c.path, sizeof c.path, "location.walk_paths[%d]", i);
+        if (e->type != BJ_OBJ) { err(&c, "must be an object"); continue; }
+        check_keys(&c, e, WP);
+        get_str(&c, e, "id", wp->id, sizeof wp->id, 1, 1);
+        get_prov_conf(&c, e, &wp->pv);
+        pts = get_arr(&c, e, "points", BB3D_MAX_WALKPTS);
+        if (!pts || pts->count < 2) { err(&c, "\"points\" needs 2..%d [x, y] pairs", BB3D_MAX_WALKPTS); continue; }
+        for (j = 0; j < pts->count; j++) {
+            const bj_node *pt = bj_child(&d, pts, j), *a, *b;
+            if (pt->type != BJ_ARR || pt->count != 2 || (a = bj_child(&d, pt, 0))->type != BJ_NUM || (b = bj_child(&d, pt, 1))->type != BJ_NUM || fabs(a->num) > P || fabs(b->num) > P) { err(&c, "points[%d] must be [x, y] within +-%g m", j, (double)P); continue; }
+            wp->pts[wp->n][0] = (float)a->num; wp->pts[wp->n][1] = (float)b->num; wp->n++;
+        }
+    }
+    /* explicit uncertainty: occluded / ambiguous areas become scene assumptions */
+    arr = get_arr(&c, root, "uncertain", BB3D_MAX_UNCERTAIN);
+    if (arr) for (i = 0; i < arr->count; i++) {
+        const bj_node *e = bj_child(&d, arr, i); bb3d_uncertain *u = &L->uncertain[L->n_uncertain++];
+        snprintf(c.path, sizeof c.path, "location.uncertain[%d]", i);
+        if (e->type != BJ_OBJ) { err(&c, "must be an object"); continue; }
+        check_keys(&c, e, UN);
+        get_str(&c, e, "id", u->id, sizeof u->id, 1, 1);
+        get_str(&c, e, "area", u->area, sizeof u->area, 1, 0);
+        get_text(&c, e, "text", &u->text, 1);
+        if (s->n_assumptions < BB3D_MAX_ASSUMPTIONS) {
+            bb3d_assumption *a = &s->assumptions[s->n_assumptions++];
+            snprintf(a->id, BB3D_ID_LEN, "loc_%.40s", u->id); snprintf(a->field, sizeof a->field, "location.%s", u->area); a->certainty = BB3D_CERT_UNKNOWN; a->text = u->text; a->origin = 1;
+        }
+    }
+    bj_free(&d);
+    L->present = 1;
+    return errs && errs->n ? -1 : 0;
+}
+static int load_location_file(bb3d_scene *s, const char *full, const char *expect_sha, bb3d_errors *errs) {
+    size_t n; char hex[65]; int r; char *txt;
+    long long sz = bb3d_file_size(full);
+    if (sz < 0) { verr(errs, "location: cannot read \"%s\"", full); return -1; }
+    if (sz > (long long)BB3D_LOCATION_MAX_BYTES) { verr(errs, "location: file is %lld bytes, limit %u", sz, BB3D_LOCATION_MAX_BYTES); return -1; }
+    txt = bb3d_read_file(full, &n, BB3D_LOCATION_MAX_BYTES);
+    if (!txt) { verr(errs, "location: cannot read \"%s\"", full); return -1; }
+    bb3d_sha256(txt, n, hex);
+    if (expect_sha && strcmp(hex, expect_sha)) { verr(errs, "location: sha256 mismatch for \"%s\" (file changed since the shot plan referenced it)", full); free(txt); return -1; }
+    r = parse_location(s, txt, n, errs);
+    free(txt);
+    snprintf(s->loc.sha256, sizeof s->loc.sha256, "%s", hex);
+    snprintf(s->loc.path, sizeof s->loc.path, "%s", full);
+    return r;
+}
+
+/* ---- writing the layer back (canonical; reflects edits made in the Lab) */
+static void w_pvnum(bj_writer *w, const char *key, float v, const bb3d_pv *pv) {
+    bjw_obj_begin(w, key); bjw_num(w, "value", v); bjw_str(w, "provenance", PROV_N[pv->prov < BB3D_PROV_COUNT ? pv->prov : 3]); bjw_num(w, "confidence", pv->conf); bjw_obj_end(w);
+}
+static void w_pvvec(bj_writer *w, const char *key, const float *v, const bb3d_pv *pv) {
+    bjw_obj_begin(w, key); bjw_vec3(w, "value", v); bjw_str(w, "provenance", PROV_N[pv->prov < BB3D_PROV_COUNT ? pv->prov : 3]); bjw_num(w, "confidence", pv->conf); bjw_obj_end(w);
+}
+static void w_text2(bj_writer *w, const char *key, const bb3d_text *t) { bjw_obj_begin(w, key); if (t->fa[0]) bjw_str(w, "fa", t->fa); bjw_str(w, "en", t->en); bjw_obj_end(w); }
+char *bb3d_location_to_json(const bb3d_scene *s) {
+    const bb3d_location *L = &s->loc; bj_writer w; int i, j;
+    if (!L->present) return NULL;
+    bjw_init(&w); bjw_obj_begin(&w, NULL);
+    bjw_str(&w, "schema", BB3D_LOCATION_SCHEMA_NAME); bjw_int(&w, "schema_version", BB3D_LOCATION_SCHEMA_VERSION);
+    bjw_str(&w, "location_id", L->id); bjw_int(&w, "revision", L->revision); w_text2(&w, "title", &L->title);
+    bjw_str(&w, "units", "m"); bjw_str(&w, "up_axis", "z"); bjw_str(&w, "handedness", "right"); bjw_str(&w, "forward_axis", "+y");
+    bjw_obj_begin(&w, "generator"); bjw_str(&w, "kind", L->gen_kind); bjw_str(&w, "name", L->gen_name); if (L->gen_prompt_ref[0]) bjw_str(&w, "prompt_ref", L->gen_prompt_ref); if (L->gen_note[0]) bjw_str(&w, "note", L->gen_note); bjw_obj_end(&w);
+    bjw_arr_begin(&w, "source_photos");
+    for (i = 0; i < L->n_photos; i++) { const bb3d_photo *p = &L->photos[i]; bjw_obj_begin(&w, NULL); bjw_str(&w, "id", p->id); bjw_str(&w, "file", p->file); bjw_str(&w, "sha256", p->sha256);
+        if (p->width_px) bjw_int(&w, "width_px", p->width_px); if (p->height_px) bjw_int(&w, "height_px", p->height_px); bjw_str(&w, "rights", p->rights); if (p->view[0]) bjw_str(&w, "view", p->view); bjw_obj_end(&w); }
+    bjw_arr_end(&w);
+    bjw_obj_begin(&w, "scale"); bjw_str(&w, "method", L->scale_method); bjw_str(&w, "reference", L->scale_reference); bjw_str(&w, "provenance", PROV_N[L->scale_pv.prov]); bjw_num(&w, "confidence", L->scale_pv.conf); bjw_obj_end(&w);
+    for (i = 0; i < s->n_cameras; i++) if (s->cameras[i].origin) {
+        const bb3d_camera *k = &s->cameras[i]; char asp[16];
+        bjw_obj_begin(&w, "camera_estimate"); w_pvvec(&w, "pos", k->pos, &k->pv_view); bjw_vec3(&w, "target", k->target); bjw_num(&w, "fov_v_deg", k->fov_v_deg);
+        snprintf(asp, sizeof asp, "%d:%d", k->aspect_w, k->aspect_h); bjw_str(&w, "aspect", asp); bjw_obj_end(&w); break;
+    }
+    if (L->summary.en[0]) { bjw_obj_begin(&w, "assessment"); w_text2(&w, "summary", &L->summary); if (L->materials.en[0]) w_text2(&w, "materials", &L->materials); if (L->lighting.en[0]) w_text2(&w, "lighting", &L->lighting); bjw_obj_end(&w); }
+    bjw_obj_begin(&w, "room");
+    bjw_str(&w, "type", s->room.indoor ? "indoor" : "outdoor");
+    w_pvnum(&w, "width", s->room.width, &L->room_w); w_pvnum(&w, "depth", s->room.depth, &L->room_d); if (s->room.indoor) w_pvnum(&w, "height", s->room.height, &L->room_h);
+    bjw_arr_begin(&w, "walls");
+    if (s->room.wall_north) bjw_str(&w, NULL, "north"); if (s->room.wall_south) bjw_str(&w, NULL, "south");
+    if (s->room.wall_east) bjw_str(&w, NULL, "east"); if (s->room.wall_west) bjw_str(&w, NULL, "west");
+    bjw_arr_end(&w);
+    if (L->floor_c.set) w_pvvec(&w, "floor_color", s->room.floor_color, &L->floor_c);
+    if (L->wall_c.set) w_pvvec(&w, "wall_color", s->room.wall_color, &L->wall_c);
+    if (L->floor_material[0]) bjw_str(&w, "floor_material", L->floor_material);
+    if (L->wall_material[0]) bjw_str(&w, "wall_material", L->wall_material);
+    bjw_obj_end(&w);
+    bjw_arr_begin(&w, "objects");
+    for (i = 0; i < s->n_objects; i++) if (s->objects[i].origin) {
+        const bb3d_object *o = &s->objects[i];
+        bjw_obj_begin(&w, NULL); bjw_str(&w, "id", o->id); bjw_str(&w, "asset", o->asset); if (o->label[0]) bjw_str(&w, "label", o->label);
+        w_pvvec(&w, "pos", o->pos, &o->pv_pos);
+        if (o->pv_yaw.set || o->rot[0] != 0) w_pvnum(&w, "yaw", o->rot[0], &o->pv_yaw);
+        if (o->pv_scale.set || o->scale[0] != 1 || o->scale[1] != 1 || o->scale[2] != 1) w_pvvec(&w, "scale", o->scale, &o->pv_scale);
+        if (o->has_color) w_pvvec(&w, "color", o->color, &o->pv_color);
+        if (o->material[0]) bjw_str(&w, "material", o->material); if (o->note[0]) bjw_str(&w, "note", o->note);
+        bjw_obj_end(&w);
+    }
+    bjw_arr_end(&w);
+    bjw_arr_begin(&w, "light_sources");
+    for (i = 0; i < s->n_lights; i++) if (s->lights[i].origin) {
+        const bb3d_light *l = &s->lights[i];
+        bjw_obj_begin(&w, NULL); bjw_str(&w, "id", l->id); bjw_str(&w, "kind", l->kind); bjw_str(&w, "type", bb3d_light_type_name(l->type));
+        w_pvvec(&w, "pos", l->pos, &l->pv_pos); bjw_vec3(&w, "target", l->target);
+        w_pvnum(&w, "intensity", l->intensity, &l->pv_intensity); w_pvnum(&w, "color_temp_k", l->color_temp_k, &l->pv_cct);
+        if (l->size[0] > 0 || l->size[1] > 0) { bjw_arr_begin(&w, "size"); bjw_num(&w, NULL, l->size[0]); bjw_num(&w, NULL, l->size[1]); bjw_arr_end(&w); }
+        bjw_obj_end(&w);
+    }
+    bjw_arr_end(&w);
+    if (L->n_walk) {
+        bjw_arr_begin(&w, "walk_paths");
+        for (i = 0; i < L->n_walk; i++) { const bb3d_walkpath *p = &L->walk[i]; bjw_obj_begin(&w, NULL); bjw_str(&w, "id", p->id); bjw_arr_begin(&w, "points");
+            for (j = 0; j < p->n; j++) { bjw_arr_begin(&w, NULL); bjw_num(&w, NULL, p->pts[j][0]); bjw_num(&w, NULL, p->pts[j][1]); bjw_arr_end(&w); }
+            bjw_arr_end(&w); bjw_str(&w, "provenance", PROV_N[p->pv.prov]); bjw_num(&w, "confidence", p->pv.conf); bjw_obj_end(&w); }
+        bjw_arr_end(&w);
+    }
+    bjw_arr_begin(&w, "uncertain");
+    for (i = 0; i < L->n_uncertain; i++) { const bb3d_uncertain *u = &L->uncertain[i]; bjw_obj_begin(&w, NULL); bjw_str(&w, "id", u->id); bjw_str(&w, "area", u->area); w_text2(&w, "text", &u->text); bjw_obj_end(&w); }
+    bjw_arr_end(&w);
+    bjw_obj_end(&w);
+    if (w.failed) { bjw_free(&w); return NULL; }
+    return w.buf;
+}
+int bb3d_scene_save_layers(bb3d_scene *s, const char *plan_path) {
+    char dir[600], lp[800], name[160], hex[65]; char *lj;
+    if (!s->loc.present) return bb3d_scene_save(s, plan_path);
+    lj = bb3d_location_to_json(s);
+    if (!lj) return -1;
+    bb3d_dirname(dir, sizeof dir, plan_path);
+    snprintf(name, sizeof name, "%.60s_r%d.location.json", s->loc.id, s->loc.revision);
+    bb3d_join(lp, sizeof lp, dir, name);
+    if (bb3d_write_file(lp, lj, strlen(lj))) { free(lj); return -1; }
+    bb3d_sha256(lj, strlen(lj), hex); free(lj);
+    snprintf(s->loc.file, sizeof s->loc.file, "%s", name); snprintf(s->loc.sha256, sizeof s->loc.sha256, "%s", hex); snprintf(s->loc.path, sizeof s->loc.path, "%s", lp);
+    return bb3d_scene_save(s, plan_path);
+}
+
+/* ---- deterministic starter plan for an imported bare location */
+typedef struct { float x0, y0, x1, y1; } rect2;
+static int footprint(const bb3d_object *o, rect2 *r) {
+    const bb3d_asset_info *ai = bb3d_asset_find(o->asset); float hx, hy, c, sn, ex, ey;
+    if (!ai) return 0;
+    if (o->pos[2] > 1.2f || ai->nominal_size[2] * o->scale[2] < 0.05f) return 0;     /* hanging / flat things do not block the floor */
+    if (!strcmp(o->asset, "rug") || !strcmp(o->asset, "window") || !strcmp(o->asset, "picture_frame") || !strcmp(o->asset, "wall_panel")) return 0;
+    hx = ai->nominal_size[0] * o->scale[0] * 0.5f; hy = ai->nominal_size[1] * o->scale[1] * 0.5f;
+    c = fabsf(cosf(BB3D_DEG2RAD(o->rot[0]))); sn = fabsf(sinf(BB3D_DEG2RAD(o->rot[0])));
+    ex = hx * c + hy * sn; ey = hx * sn + hy * c;
+    r->x0 = o->pos[0] - ex; r->x1 = o->pos[0] + ex; r->y0 = o->pos[1] - ey; r->y1 = o->pos[1] + ey; return 1;
+}
+static float clearance(const bb3d_scene *s, float x, float y) {
+    float best = 99; int i; rect2 r;
+    for (i = 0; i < s->n_objects; i++) if (footprint(&s->objects[i], &r)) {
+        float dx = fmaxf(fmaxf(r.x0 - x, 0), x - r.x1), dy = fmaxf(fmaxf(r.y0 - y, 0), y - r.y1), d = sqrtf(dx * dx + dy * dy);
+        if (d < best) best = d;
+    }
+    return best;
+}
+int bb3d_plan_starter(bb3d_scene *s) {
+    float hw = s->room.width * 0.5f, hd = s->room.depth * 0.5f, best = -1e9f, bp[2] = {0, 0}, bdir[2] = {0, -1};
+    int gx, gy, dk; static const float DIRS[4][2] = { {0, -1}, {0, 1}, {1, 0}, {-1, 0} };
+    if (s->n_actors || s->n_shots) return -1;
+    if (s->n_actors >= BB3D_MAX_ACTORS || s->n_cameras + 1 > BB3D_MAX_CAMERAS || s->n_lights + 1 > BB3D_MAX_LIGHTS || s->n_shots + 3 > BB3D_MAX_SHOTS) return -1;
+    /* presenter: a free floor spot with a free line toward the open side for a ~2.2 m camera distance */
+    for (gy = 0; gy <= 24; gy++) for (gx = 0; gx <= 24; gx++) for (dk = 0; dk < 4; dk++) {
+        float x = -hw + 0.6f + (s->room.width - 1.2f) * (float)gx / 24.0f, y = -hd + 0.6f + (s->room.depth - 1.2f) * (float)gy / 24.0f;
+        float cx = x + DIRS[dk][0] * 2.2f, cy = y + DIRS[dk][1] * 2.2f, cp = clearance(s, x, y), cc = clearance(s, cx, cy), cm = clearance(s, (x + cx) * 0.5f, (y + cy) * 0.5f), score;
+        if (s->room.width < 1.2f || s->room.depth < 1.2f) continue;
+        if (fabsf(cx) > hw - 0.3f || fabsf(cy) > hd - 0.3f) continue;
+        if (cp < 0.45f || cc < 0.35f || cm < 0.25f) continue;
+        score = -0.6f * sqrtf(x * x + y * y) + fminf(cp, 1.2f) + 0.5f * fminf(cc, 1.0f) + (dk == 0 ? 0.4f : 0) - 0.001f * (float)(gx + gy * 25);
+        if (score > best) { best = score; bp[0] = x; bp[1] = y; bdir[0] = DIRS[dk][0]; bdir[1] = DIRS[dk][1]; }
+    }
+    if (best < -1e8f) { bp[0] = 0; bp[1] = 0; bdir[0] = 0; bdir[1] = -1; }
+    {
+        bb3d_actor *a = &s->actors[s->n_actors++]; bb3d_camera *k = &s->cameras[s->n_cameras++]; bb3d_light *l = &s->lights[s->n_lights++]; int i;
+        float cx = bp[0] + bdir[0] * 2.2f, cy = bp[1] + bdir[1] * 2.2f;
+        memset(a, 0, sizeof *a); snprintf(a->id, BB3D_ID_LEN, "presenter"); strcpy(a->asset, "mannequin");
+        a->pos[0] = bp[0]; a->pos[1] = bp[1]; a->height = 1.72f; a->pose = BB3D_POSE_TALKING; a->color[0] = 0.33f; a->color[1] = 0.45f; a->color[2] = 0.62f;
+        a->yaw = BB3D_RAD2DEG(atan2f(-bdir[0], bdir[1]));
+        memset(k, 0, sizeof *k); snprintf(k->id, BB3D_ID_LEN, "phone_cam"); strcpy(k->body, "phone_on_tripod");
+        k->pos[0] = cx; k->pos[1] = cy; k->pos[2] = 1.45f; k->target[0] = bp[0]; k->target[1] = bp[1]; k->target[2] = 1.4f; k->fov_v_deg = 62; k->aspect_w = 9; k->aspect_h = 16;
+        memset(l, 0, sizeof *l); snprintf(l->id, BB3D_ID_LEN, "ring_key"); l->type = BB3D_LIGHT_RING; l->role = BB3D_ROLE_KEY;
+        l->pos[0] = cx - bdir[1] * 0.35f + bdir[0] * 0.1f; l->pos[1] = cy + bdir[0] * 0.35f + bdir[1] * 0.1f; l->pos[2] = 1.6f;
+        l->target[0] = bp[0]; l->target[1] = bp[1]; l->target[2] = 1.5f; l->intensity = 1.2f; l->color_temp_k = 5600; l->size[0] = 0.46f; l->cone_deg = 80; l->enabled = 1; l->show_fixture = 1;
+        for (i = 0; i < 3; i++) {
+            static const char *ID[3] = { "s1_wide", "s2_medium", "s3_closeup" }, *EN[3] = { "Wide: presenter in the space", "Medium: talking to camera", "Close-up: key line" };
+            static const char *FA[3] = { "نمای باز: مجری در فضا", "نمای متوسط: صحبت رو به دوربین", "نمای نزدیک: جمله کلیدی" };
+            bb3d_shot *sh = &s->shots[s->n_shots++];
+            memset(sh, 0, sizeof *sh); snprintf(sh->id, BB3D_ID_LEN, "%s", ID[i]); snprintf(sh->camera, BB3D_ID_LEN, "phone_cam"); snprintf(sh->subject, BB3D_ID_LEN, "presenter");
+            snprintf(sh->name.en, sizeof sh->name.en, "%s", EN[i]); snprintf(sh->name.fa, sizeof sh->name.fa, "%s", FA[i]);
+            sh->framing = (bb3d_framing)(BB3D_FRAMING_WIDE + i); sh->duration_s = i == 1 ? 6 : 4;
+            if (i == 2) { sh->move.type = BB3D_MOVE_PUSH_IN; sh->move.amount = 0.2f; }
+        }
+        for (i = 0; i < 3; i++) bb3d_apply_framing(s, s->n_shots - 3 + i, (bb3d_framing)(BB3D_FRAMING_WIDE + i));
+        if (s->n_assumptions < BB3D_MAX_ASSUMPTIONS) {
+            bb3d_assumption *as = &s->assumptions[s->n_assumptions++]; memset(as, 0, sizeof *as);
+            snprintf(as->id, BB3D_ID_LEN, "starter_plan"); snprintf(as->field, sizeof as->field, "actors,cameras,lights,shots"); as->certainty = BB3D_CERT_ESTIMATED;
+            snprintf(as->text.en, sizeof as->text.en, "Starter shot plan placed automatically on free floor space; edit presenter, camera and light freely.");
+            snprintf(as->text.fa, sizeof as->text.fa, "برنامه نمای اولیه به‌طور خودکار در فضای خالی چیده شده؛ مجری، دوربین و نور قابل ویرایش‌اند.");
+        }
+    }
+    return 0;
+}
+int bb3d_location_import(bb3d_scene *s, const char *path, bb3d_errors *errs) {
+    const char *b = strrchr(path, '/'), *b2 = strrchr(path, '\\');
+    if (errs) errs->n = 0;
+    bb3d_scene_init(s);
+    s->room.wall_north = s->room.wall_south = s->room.wall_east = s->room.wall_west = 0;
+    if (load_location_file(s, path, NULL, errs)) return -1;
+    if (b2 > b) b = b2;
+    snprintf(s->loc.file, sizeof s->loc.file, "%s", b ? b + 1 : path);
+    snprintf(s->scene_id, BB3D_ID_LEN, "%.30s-plan", s->loc.id); snprintf(s->content_id, BB3D_ID_LEN, "imported-location");
+    snprintf(s->provenance, BB3D_ID_LEN, "location-import"); s->revision = 1;
+    s->title = s->loc.title;
+    if (bb3d_plan_starter(s)) { verr(errs, "could not place a starter shot plan in this location"); return -1; }
+    return bb3d_scene_validate(s, errs);
+}
+
 int bb3d_scene_from_json(bb3d_scene *s, const char *json, size_t len, const char *base_dir, bb3d_errors *errs) {
     bj_doc d; bj_limits lim; pctx c; const bj_node *root, *n, *arr; int i, j, iv = 0; float fv;
     char tmp[64];
     static const char *const TOP[] = { "schema", "schema_version", "scene_id", "content_id", "script_ref", "revision", "parent_revision", "provenance",
-        "title", "units", "up_axis", "handedness", "forward_axis", "room", "objects", "actors", "lights", "cameras", "shots", "assumptions", "imports", NULL };
+        "title", "units", "up_axis", "handedness", "forward_axis", "room", "location", "objects", "actors", "lights", "cameras", "shots", "assumptions", "imports", NULL };
     static const char *const ROOM[] = { "type", "width", "depth", "height", "certainty", "walls", "floor_color", "wall_color", NULL };
     static const char *const OBJ[] = { "id", "asset", "pos", "rot", "scale", "color", "label", "locked", NULL };
     static const char *const ACT[] = { "id", "asset", "pos", "yaw", "height", "pose", "color", "path", NULL };
@@ -167,10 +564,37 @@ int bb3d_scene_from_json(bb3d_scene *s, const char *json, size_t len, const char
     tmp[0] = 0; get_str(&c, root, "handedness", tmp, sizeof tmp, 1, 0); if (tmp[0] && strcmp(tmp, "right")) err(&c, "\"handedness\" must be \"right\"");
     tmp[0] = 0; get_str(&c, root, "forward_axis", tmp, sizeof tmp, 0, 0); if (tmp[0] && strcmp(tmp, "+y")) err(&c, "\"forward_axis\" must be \"+y\"");
 
+    /* location layer reference (room + observed environment come from it) */
+    n = bj_get(&d, root, "location");
+    if (n) {
+        static const char *const LREF[] = { "file", "sha256", NULL };
+        setpath(&c, "location");
+        if (n->type != BJ_OBJ) err(&c, "must be an object {\"file\", \"sha256\"}");
+        else {
+            check_keys(&c, n, LREF);
+            get_str(&c, n, "file", s->loc.file, sizeof s->loc.file, 1, 0);
+            get_str(&c, n, "sha256", s->loc.sha256, sizeof s->loc.sha256, 1, 0);
+            if (bj_get(&d, root, "room")) err(&c, "a plan that references a location layer must not also define \"room\"");
+            if (s->loc.file[0]) {
+                size_t fl = strlen(s->loc.file);
+                if (!bb3d_safe_relpath(s->loc.file) || fl < 15 || strcmp(s->loc.file + fl - 14, ".location.json")) err(&c, "\"file\" must be a safe relative path to a .location.json next to the plan");
+                else if (!base_dir) err(&c, "location layers are not allowed for scenes loaded from memory");
+                else if (!errs || errs->n == 0) {
+                    char full[800], file[128], sha[65];
+                    snprintf(file, sizeof file, "%s", s->loc.file); snprintf(sha, sizeof sha, "%s", s->loc.sha256);
+                    bb3d_join(full, sizeof full, base_dir, file);
+                    s->room.wall_north = s->room.wall_south = s->room.wall_east = s->room.wall_west = 0;
+                    load_location_file(s, full, sha, errs);
+                    snprintf(s->loc.file, sizeof s->loc.file, "%s", file);
+                }
+            }
+        }
+    }
     /* room */
     n = bj_get(&d, root, "room");
     setpath(&c, "room");
-    if (!n || n->type != BJ_OBJ) err(&c, "missing room object");
+    if (bj_get(&d, root, "location")) { /* room comes from the location layer */ }
+    else if (!n || n->type != BJ_OBJ) err(&c, "missing room object");
     else {
         static const char *const RT[] = { "indoor", "outdoor" };
         int t = 0;
@@ -192,7 +616,7 @@ int bb3d_scene_from_json(bb3d_scene *s, const char *json, size_t len, const char
     }
     /* objects */
     setpath(&c, "");
-    arr = get_arr(&c, root, "objects", BB3D_MAX_OBJECTS);
+    arr = get_arr(&c, root, "objects", BB3D_MAX_OBJECTS - s->n_objects);
     if (arr) for (i = 0; i < arr->count; i++) {
         bb3d_object *o = &s->objects[s->n_objects++]; const bj_node *e = bj_child(&d, arr, i);
         setpath(&c, "objects[%d]", i);
@@ -237,7 +661,7 @@ int bb3d_scene_from_json(bb3d_scene *s, const char *json, size_t len, const char
     }
     /* lights */
     setpath(&c, "");
-    arr = get_arr(&c, root, "lights", BB3D_MAX_LIGHTS);
+    arr = get_arr(&c, root, "lights", BB3D_MAX_LIGHTS - s->n_lights);
     if (arr) for (i = 0; i < arr->count; i++) {
         bb3d_light *l = &s->lights[s->n_lights++]; const bj_node *e = bj_child(&d, arr, i); int t = 0;
         setpath(&c, "lights[%d]", i);
@@ -258,7 +682,7 @@ int bb3d_scene_from_json(bb3d_scene *s, const char *json, size_t len, const char
     }
     /* cameras */
     setpath(&c, "");
-    arr = get_arr(&c, root, "cameras", BB3D_MAX_CAMERAS);
+    arr = get_arr(&c, root, "cameras", BB3D_MAX_CAMERAS - s->n_cameras);
     if (arr) for (i = 0; i < arr->count; i++) {
         bb3d_camera *k = &s->cameras[s->n_cameras++]; const bj_node *e = bj_child(&d, arr, i); char asp[16] = "9:16";
         int has_fov, has_mm; float mm = 0;
@@ -276,7 +700,8 @@ int bb3d_scene_from_json(bb3d_scene *s, const char *json, size_t len, const char
         else if (!strcmp(asp, "16:9")) { k->aspect_w = 16; k->aspect_h = 9; }
         else if (!strcmp(asp, "4:5")) { k->aspect_w = 4; k->aspect_h = 5; }
         else if (!strcmp(asp, "1:1")) { k->aspect_w = 1; k->aspect_h = 1; }
-        else err(&c, "\"aspect\" must be 9:16, 16:9, 4:5 or 1:1");
+        else if (!strcmp(asp, "3:2")) { k->aspect_w = 3; k->aspect_h = 2; }
+        else err(&c, "\"aspect\" must be 9:16, 16:9, 4:5, 1:1 or 3:2");
         has_fov = bj_get(&d, e, "fov_v_deg") != NULL; has_mm = bj_get(&d, e, "focal_equiv_mm") != NULL;
         if (has_fov && has_mm) err(&c, "give either fov_v_deg or focal_equiv_mm, not both");
         else if (has_fov) get_num(&c, e, "fov_v_deg", &k->fov_v_deg, 5, 120, 1);
@@ -321,7 +746,7 @@ int bb3d_scene_from_json(bb3d_scene *s, const char *json, size_t len, const char
     }
     /* assumptions */
     setpath(&c, "");
-    arr = get_arr(&c, root, "assumptions", BB3D_MAX_ASSUMPTIONS);
+    arr = get_arr(&c, root, "assumptions", BB3D_MAX_ASSUMPTIONS - s->n_assumptions);
     if (arr) for (i = 0; i < arr->count; i++) {
         bb3d_assumption *a = &s->assumptions[s->n_assumptions++]; const bj_node *e = bj_child(&d, arr, i); int t = 0;
         setpath(&c, "assumptions[%d]", i);
@@ -480,6 +905,8 @@ static void scene_write(bj_writer *w, const bb3d_scene *s) {
     if (s->provenance[0]) bjw_str(w, "provenance", s->provenance);
     w_text(w, "title", &s->title);
     bjw_str(w, "units", "m"); bjw_str(w, "up_axis", "z"); bjw_str(w, "handedness", "right"); bjw_str(w, "forward_axis", "+y");
+    if (s->loc.present) { bjw_obj_begin(w, "location"); bjw_str(w, "file", s->loc.file); bjw_str(w, "sha256", s->loc.sha256); bjw_obj_end(w); }
+    else {
     bjw_obj_begin(w, "room");
     bjw_str(w, "type", s->room.indoor ? "indoor" : "outdoor");
     bjw_num(w, "width", s->room.width); bjw_num(w, "depth", s->room.depth);
@@ -493,14 +920,16 @@ static void scene_write(bj_writer *w, const bb3d_scene *s) {
     }
     bjw_vec3(w, "floor_color", s->room.floor_color); bjw_vec3(w, "wall_color", s->room.wall_color);
     bjw_obj_end(w);
-    bjw_arr_begin(w, "objects"); for (i = 0; i < s->n_objects; i++) w_object(w, &s->objects[i]); bjw_arr_end(w);
+    }
+    bjw_arr_begin(w, "objects"); for (i = 0; i < s->n_objects; i++) if (!s->objects[i].origin) w_object(w, &s->objects[i]); bjw_arr_end(w);
     bjw_arr_begin(w, "actors"); for (i = 0; i < s->n_actors; i++) w_actor(w, &s->actors[i]); bjw_arr_end(w);
-    bjw_arr_begin(w, "lights"); for (i = 0; i < s->n_lights; i++) w_light(w, &s->lights[i]); bjw_arr_end(w);
-    bjw_arr_begin(w, "cameras"); for (i = 0; i < s->n_cameras; i++) w_camera(w, &s->cameras[i]); bjw_arr_end(w);
+    bjw_arr_begin(w, "lights"); for (i = 0; i < s->n_lights; i++) if (!s->lights[i].origin) w_light(w, &s->lights[i]); bjw_arr_end(w);
+    bjw_arr_begin(w, "cameras"); for (i = 0; i < s->n_cameras; i++) if (!s->cameras[i].origin) w_camera(w, &s->cameras[i]); bjw_arr_end(w);
     bjw_arr_begin(w, "shots"); for (i = 0; i < s->n_shots; i++) w_shot(w, &s->shots[i]); bjw_arr_end(w);
     bjw_arr_begin(w, "assumptions");
     for (i = 0; i < s->n_assumptions; i++) {
         const bb3d_assumption *a = &s->assumptions[i];
+        if (a->origin) continue;
         bjw_obj_begin(w, NULL); bjw_str(w, "id", a->id); if (a->field[0]) bjw_str(w, "field", a->field);
         bjw_str(w, "certainty", CERT_N[a->certainty]); w_text(w, "text", &a->text); bjw_obj_end(w);
     }
@@ -529,7 +958,11 @@ uint64_t bb3d_fnv1a(const void *data, size_t n, uint64_t h) {
     for (i = 0; i < n; i++) { h ^= p[i]; h *= 0x100000001b3ull; }
     return h;
 }
-uint64_t bb3d_scene_hash(const bb3d_scene *s) { char *j = bb3d_scene_to_json(s); uint64_t h = j ? bb3d_fnv1a(j, strlen(j), 0) : 0; free(j); return h; }
+uint64_t bb3d_scene_hash(const bb3d_scene *s) {
+    char *j = bb3d_scene_to_json(s), *l = bb3d_location_to_json(s); uint64_t h = j ? bb3d_fnv1a(j, strlen(j), 0) : 0;
+    if (l) h = bb3d_fnv1a(l, strlen(l), h);     /* plan + (possibly edited) location layer */
+    free(j); free(l); return h;
+}
 #define ENTITY_HASH(fn, T, writer) uint64_t fn(const T *x) { bj_writer w; uint64_t h; bjw_init(&w); writer(&w, x); h = w.buf ? bb3d_fnv1a(w.buf, w.len, 0) : 0; bjw_free(&w); return h; }
 ENTITY_HASH(bb3d_object_hash, bb3d_object, w_object)
 ENTITY_HASH(bb3d_actor_hash, bb3d_actor, w_actor)

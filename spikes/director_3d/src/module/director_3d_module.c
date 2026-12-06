@@ -1,6 +1,7 @@
 /* director_3d shared library: exports exactly one symbol, bb3d_get_api. */
 #include "../../include/director_3d_api.h"
 #include "../core/bb3d_glb.h"
+#include "../core/bb3d_sys.h"
 #include <stdlib.h>
 
 static bb3d_scene *scene_new(void) { bb3d_scene *s = (bb3d_scene *)malloc(sizeof *s); if (s) bb3d_scene_init(s); return s; }
@@ -19,7 +20,8 @@ static const bb3d_api API = {
     bb3d_render_shot, bb3d_shot_facts_get,
     bb3d_storyboard_export, bb3d_glb_export, bb3d_png_write,
     bb3d_script_load, bb3d_script_check, bb3d_constraint_load, bb3d_apply_constraint,
-    bb3d_asset_count, bb3d_asset_at
+    bb3d_asset_count, bb3d_asset_at,
+    bb3d_location_import, bb3d_scene_save_layers, bb3d_sha256_file, bb3d_prov_name
 };
 
 BB3D_EXPORT const bb3d_api *bb3d_get_api(void) { return &API; }

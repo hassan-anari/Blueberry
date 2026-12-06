@@ -1,4 +1,4 @@
-/* Procedural low-poly asset library (original Blueberry work, MIT-compatible, no external files).
+/* Procedural low-poly clay asset library (original Blueberry work, MIT-compatible, no external files).
  * Local frame: Z up, origin at floor contact centre, "forward" = +Y. Units: metres. */
 #ifndef BB3D_ASSETS_H
 #define BB3D_ASSETS_H
@@ -27,6 +27,8 @@ void bb3d_mannequin_build(bb3d_mesh *out, bb3d_pose pose, float height, float ph
 /* Light fixture head pointing +Y (built at the light position) and its floor stand of given height. */
 void bb3d_light_fixture_build(bb3d_mesh *out, const bb3d_light *l, int lit);
 void bb3d_stand_build(bb3d_mesh *out, float height);
+/* Tripod legs + centre column + pan head, head plate at `height`. */
+void bb3d_tripod_build(bb3d_mesh *out, float height);
 /* Camera body (phone or camera) pointing +Y at origin. */
 void bb3d_camera_body_build(bb3d_mesh *out, const char *body);
 #endif

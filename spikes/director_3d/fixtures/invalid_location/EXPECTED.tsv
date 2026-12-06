@@ -1,0 +1,17 @@
+bad_unknown_asset.location.json	is not an allowed location asset
+bad_person_in_location.location.json	is not an allowed location asset
+bad_provenance_value.location.json	provenance
+bad_unknown_high_confidence.location.json	cannot have confidence above 0.5
+bad_confidence_range.location.json	confidence
+bad_missing_generator.location.json	missing generator
+bad_photo_path.location.json	bare file name
+bad_photo_sha.location.json	sha256
+bad_units.location.json	"units" must be "m"
+bad_room_too_large.location.json	width
+bad_measurement_provenance.location.json	user_measurement needs provenance
+bad_unknown_field.location.json	unknown
+bad_schema_version.location.json	unsupported schema_version
+bad_wall_name.location.json	walls[1]
+bad_vector_arity.location.json	pos
+bad_oversized.location.json	limit
+bad_json_syntax.location.json	JSON

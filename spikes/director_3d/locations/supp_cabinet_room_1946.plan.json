@@ -1,0 +1,200 @@
+{
+ "schema": "blueberry.director3d.scene",
+ "schema_version": 1,
+ "scene_id": "supp-cabinet-room-plan",
+ "content_id": "owner-ref-validation",
+ "revision": 1,
+ "parent_revision": 0,
+ "provenance": "manual-shot-plan-on-photo-location",
+ "title": {
+  "fa": "اتاق کابینه ۱۹۴۶ — مجری در راهروی غربی",
+  "en": "Cabinet Room 1946 — presenter in the west aisle"
+ },
+ "units": "m",
+ "up_axis": "z",
+ "handedness": "right",
+ "forward_axis": "+y",
+ "location": {
+  "file": "supp_cabinet_room_1946.location.json",
+  "sha256": "a272bb2b8bf2c7c586f8efb103adaefea1f26b74801fe95f42233e14663badab"
+ },
+ "objects": [],
+ "actors": [
+  {
+   "id": "presenter",
+   "asset": "mannequin",
+   "pos": [
+    -2.25,
+    2.2,
+    0
+   ],
+   "yaw": 180,
+   "height": 1.75,
+   "pose": "talking",
+   "color": [
+    0.3,
+    0.42,
+    0.58
+   ],
+   "path": [
+    {
+     "t": 0,
+     "pos": [
+      -2.25,
+      2.6,
+      0
+     ]
+    },
+    {
+     "t": 5.0,
+     "pos": [
+      -2.25,
+      1.4,
+      0
+     ]
+    },
+    {
+     "t": 8.0,
+     "pos": [
+      -2.25,
+      1.2,
+      0
+     ]
+    }
+   ]
+  }
+ ],
+ "lights": [
+  {
+   "id": "ring_key",
+   "type": "ring",
+   "role": "key",
+   "pos": [
+    -2.6,
+    -1.9,
+    1.62
+   ],
+   "target": [
+    -2.25,
+    2.0,
+    1.5
+   ],
+   "intensity": 1.1,
+   "color_temp_k": 5600,
+   "size": [
+    0.46,
+    0
+   ],
+   "cone_deg": 80,
+   "enabled": true,
+   "show_fixture": true
+  }
+ ],
+ "cameras": [
+  {
+   "id": "phone_cam",
+   "body": "phone_on_tripod",
+   "pos": [
+    -2.2,
+    -2.2,
+    1.45
+   ],
+   "target": [
+    -2.25,
+    2.2,
+    1.35
+   ],
+   "roll": 0,
+   "fov_v_deg": 62,
+   "aspect": "9:16"
+  }
+ ],
+ "shots": [
+  {
+   "id": "s1_wide",
+   "name": {
+    "fa": "نمای باز: مجری در راهرو قدم می‌زند",
+    "en": "Wide: presenter walks down the aisle"
+   },
+   "camera": "phone_cam",
+   "framing": "wide",
+   "duration_s": 8,
+   "lights": [
+    "ring_key",
+    "daylight_east",
+    "bowl_pendant"
+   ],
+   "move": {
+    "type": "dolly",
+    "amount": 0.4
+   },
+   "subject": "presenter"
+  },
+  {
+   "id": "s2_medium",
+   "name": {
+    "fa": "نمای متوسط: صحبت رو به دوربین",
+    "en": "Medium: talking to camera"
+   },
+   "camera": "phone_cam",
+   "framing": "medium",
+   "duration_s": 5,
+   "lights": [
+    "ring_key",
+    "daylight_east",
+    "bowl_pendant"
+   ],
+   "move": {
+    "type": "static",
+    "amount": 0
+   },
+   "subject": "presenter"
+  },
+  {
+   "id": "s3_closeup",
+   "name": {
+    "fa": "نمای نزدیک: پوش‌این آرام",
+    "en": "Close-up: slow push-in"
+   },
+   "camera": "phone_cam",
+   "framing": "closeup",
+   "duration_s": 4,
+   "lights": [
+    "ring_key",
+    "daylight_east",
+    "bowl_pendant"
+   ],
+   "move": {
+    "type": "push_in",
+    "amount": 0.2
+   },
+   "subject": "presenter"
+  },
+  {
+   "id": "s4_photo_view",
+   "name": {
+    "fa": "نمای مرجع: همان قاب عکس p1",
+    "en": "Reference view: matches photo p1 framing"
+   },
+   "camera": "photo_view",
+   "framing": "custom",
+   "duration_s": 3,
+   "lights": [],
+   "move": {
+    "type": "static",
+    "amount": 0
+   }
+  }
+ ],
+ "assumptions": [
+  {
+   "id": "plan_manual",
+   "field": "shot plan",
+   "certainty": "estimated",
+   "text": {
+    "fa": "مجری، سه‌پایه گوشی و رینگ‌لایت برنامه دستی روی مکان استخراج‌شده از عکس‌اند.",
+    "en": "Presenter, phone tripod and ring light are a manual shot plan on top of the photo-derived location."
+   }
+  }
+ ]
+}

@@ -69,10 +69,15 @@ endif()
 # ---------------------------------------------------------------- portable staging folder
 set(D3_STAGE ${CMAKE_BINARY_DIR}/stage/BlueberryDirectorLab)
 add_custom_target(stage ALL
-  COMMAND ${CMAKE_COMMAND} -E make_directory ${D3_STAGE}/scenes ${D3_STAGE}/fixtures ${D3_STAGE}/licenses ${D3_STAGE}/exports
+  COMMAND ${CMAKE_COMMAND} -E make_directory ${D3_STAGE}/scenes ${D3_STAGE}/fixtures ${D3_STAGE}/licenses ${D3_STAGE}/exports ${D3_STAGE}/locations ${D3_STAGE}/schemas ${D3_STAGE}/refs
   COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_CURRENT_SOURCE_DIR}/scenes ${D3_STAGE}/scenes
   COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_CURRENT_SOURCE_DIR}/fixtures ${D3_STAGE}/fixtures
   COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_CURRENT_SOURCE_DIR}/package ${D3_STAGE}
+  # photo-derived location layers + JSON Schema + public-domain multi-photo refs (owner photos are NEVER staged: refs/README explains)
+  COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_CURRENT_SOURCE_DIR}/locations ${D3_STAGE}/locations
+  COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_CURRENT_SOURCE_DIR}/schemas ${D3_STAGE}/schemas
+  COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_CURRENT_SOURCE_DIR}/refs ${D3_STAGE}/refs
+  COMMAND ${CMAKE_COMMAND} -E copy ${CMAKE_CURRENT_SOURCE_DIR}/../../docs/phase01r/agent-b/PHOTO_TO_SCENE_AI_PROMPT.md ${D3_STAGE}/PHOTO_TO_SCENE_AI_PROMPT.md
   COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_FILE:d3dtool> $<TARGET_FILE:director_3d> ${D3_STAGE}/
   COMMAND ${CMAKE_COMMAND} -E copy ${D3_THIRD_PARTY_INCLUDE}/cgltf.h ${D3_STAGE}/licenses/cgltf.h.txt
   VERBATIM)

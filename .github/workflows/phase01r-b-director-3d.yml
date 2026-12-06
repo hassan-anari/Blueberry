@@ -95,6 +95,52 @@ jobs:
           ./d3dtool.exe assets $E/assets/asset_inventory.json $E/assets
           ./d3dtool.exe validate scenes/*.json | tee $E/validate.txt
 
+      - name: Test - photo-derived locations (validate, Import Location Scene, quality renders, 9:16 previews, storyboards; no photos in outputs)
+        id: t_loc
+        continue-on-error: true
+        run: |
+          cd build/stage/BlueberryDirectorLab
+          E=../../../evidence/locations; mkdir -p $E
+          ./d3dtool.exe validate locations/*.plan.json | tee $E/validate.txt
+          ./d3dtool.exe import-location locations/supp_cabinet_room_1946.location.json $E/imported/supp_cabinet_room_1946.plan.json | tee $E/import.txt
+          for f in fixtures/invalid_location/*.location.json; do ./d3dtool.exe import-location $f || true; done > $E/import_invalid.txt 2>&1
+          for s in locations/*.plan.json; do n=$(basename $s .plan.json); mkdir -p $E/$n
+            ./d3dtool.exe overview $s $E/$n/viewport_interactive.png persp 1280 720
+            ./d3dtool.exe overview $s $E/$n/viewport_quality.png persp 1280 720 --quality
+            ./d3dtool.exe overview $s $E/$n/diorama_quality.png persp 1600 900 --quality --yaw=35 --pitch=42 --dist=1.0
+            ./d3dtool.exe overview $s $E/$n/top.png top 900 900
+            for sh in s1_wide s2_medium s3_closeup; do ./d3dtool.exe render $s $sh 0 $E/$n/${sh}_9x16_quality.png 1280 --quality; done
+            ./d3dtool.exe render $s s1_wide 0 $E/$n/s1_wide_9x16_interactive.png 1280
+            ./d3dtool.exe render $s s4_photo_view 0 $E/$n/photo_view_location_only_quality.png 1280 --quality --no-guides --location-only
+            ./d3dtool.exe storyboard $s $E/$n/storyboard
+          done
+          ls -R $E | head -100
+
+      - name: Measure - legacy renderer A (built from 1bb1044 in this run) on the same JSON as the improved renderer B
+        id: t_legacy
+        continue-on-error: true
+        run: |
+          git -c advice.detachedHead=false clone -q --no-checkout "https://github.com/${GITHUB_REPOSITORY}.git" legacy_src
+          git -C legacy_src fetch -q --depth 1 origin 1bb1044480ec050beadfdc2263d2e4339c07b726 && git -C legacy_src checkout -q FETCH_HEAD
+          cmake -S legacy_src/spikes/director_3d -B build_legacy -G Ninja -DCMAKE_BUILD_TYPE=Release -DD3_BUILD_LAB=OFF > evidence/legacy_build.log 2>&1
+          cmake --build build_legacy --target d3dtool -j4 >> evidence/legacy_build.log 2>&1
+          L=$PWD/build_legacy/d3dtool.exe; S=build/stage/BlueberryDirectorLab; E=evidence/compare; mkdir -p $E/scenes $E/abcd
+          cp $L $S/d3dtool_legacy_A.exe 2>/dev/null; cp build_legacy/*.dll $S/ 2>/dev/null || true
+          cd $S
+          for s in scenes/*.json; do n=$(basename $s .json)
+            ./d3dtool_legacy_A.exe overview $s ../../../$E/scenes/${n}_A_legacy_persp.png persp 1280 720
+            ./d3dtool.exe overview $s ../../../$E/scenes/${n}_B_interactive_persp.png persp 1280 720
+            ./d3dtool.exe overview $s ../../../$E/scenes/${n}_B_quality_persp.png persp 1280 720 --quality
+            case $n in 01_*) sh=s1_intro;; 02_*) sh=s1_hello;; *) sh=s1_walk;; esac
+            ./d3dtool_legacy_A.exe render $s $sh 0 ../../../$E/scenes/${n}_${sh}_A_legacy.png 1280
+            ./d3dtool.exe render $s $sh 0 ../../../$E/scenes/${n}_${sh}_B_interactive.png 1280
+            ./d3dtool.exe render $s $sh 0 ../../../$E/scenes/${n}_${sh}_B_quality.png 1280 --quality
+          done
+          for a in ring_light softbox camera_on_tripod chair; do mkdir -p ../../../$E/abcd/$a; ./d3dtool_legacy_A.exe render fixtures/compare/$a.json cmp 0 ../../../$E/abcd/$a/A_legacy.png 960; done
+          ./d3dtool_legacy_A.exe bench scenes ../../../$E/bench_A_legacy.json | tee ../../../$E/bench_A_legacy.txt
+          rm -rf ../../../$E/bench_A_legacy.json_bench_out
+          rm -f d3dtool_legacy_A.exe
+
       - name: Test - Director Lab UI screenshots (CUI software renderer, injected mouse input, EN/FA)
         id: t_shots
         continue-on-error: true
@@ -105,7 +151,7 @@ jobs:
           if (-not $p.WaitForExit(180000)) { $p.Kill(); throw "shots timed out" }
           Get-ChildItem $out | Format-Table Name,Length
           Get-Content "$out\lab_shots_log.txt"
-          if ((Get-ChildItem "$out\*.png").Count -lt 12) { throw "missing screenshots" }
+          if ((Get-ChildItem "$out\*.png").Count -lt 19) { throw "missing screenshots" }
 
       - name: Measure - headless (load, generation, preview/viewport frame times, exports, RSS, DLL)
         id: t_bench
@@ -170,6 +216,27 @@ jobs:
           done
           for e in forma jolteon bonedry; do test -f engines/$e.exe && ./engines/$e.exe --help > evidence/engines/${e}_help.txt 2>&1 || true; done
 
+      - name: Engines - Forma-baked cinematography assets + A/B/C/D comparison (synthetic scenes only)
+        id: t_abcd
+        continue-on-error: true
+        run: |
+          S=build/stage/BlueberryDirectorLab; E=$PWD/evidence/compare/abcd; mkdir -p $E engines/forma_assets
+          if [ -f engines/forma.exe ]; then
+            cd spikes/director_3d/assets_forma
+            for f in *.forma; do n=${f%.forma}; ../../../engines/forma.exe eval --scene --no-strict --no-fs --out ../../../engines/forma_assets/$n.glb --render ../../../engines/forma_assets/$n.png --view iso $f > ../../../engines/forma_assets/$n.log 2>&1; echo "$n exit $?"; done
+            cp *.forma ../../../engines/forma_assets/
+            cd ../../..
+          fi
+          J=""; [ -f engines/jolteon.exe ] && J="$PWD/engines/jolteon.exe"
+          cd $S
+          for a in ring_light softbox camera_on_tripod chair; do
+            src=$(grep -o "\"$a\": *\"[a-z_]*" fixtures/compare/forma_sources.json | grep -o '[a-z_]*$'); g=../../../engines/forma_assets/$src.glb; [ -f "$g" ] || g=-
+            ./d3dtool.exe abcd fixtures/compare/$a.json $g $E/$a $J | tee $E/$a.txt
+            [ -f "$g" ] && ./d3dtool.exe inspect-glb $g >> $E/forma_glb_inspect.jsonl
+          done
+          ./d3dtool.exe export-glb scenes/01_talking_head.json $E/blueberry_scene01_fixed_normals.glb && ./d3dtool.exe inspect-glb $E/blueberry_scene01_fixed_normals.glb | tee $E/blueberry_glb_inspect.jsonl
+          rm -f $E/*/*.glb $E/*.glb
+
       - name: Package portable artifact + SHA-256
         run: |
           S=build/stage/BlueberryDirectorLab
@@ -179,7 +246,7 @@ jobs:
           cd ../..
           sha256sum BlueberryDirectorLab-phase01r-b-win64.zip | tee BlueberryDirectorLab-phase01r-b-win64.zip.sha256
           du -b $S/*.exe $S/*.dll | tee evidence/binary_sizes.txt
-          du -sb $S/scenes $S/fixtures $S/fonts $S | tee -a evidence/binary_sizes.txt
+          du -sb $S/scenes $S/fixtures $S/fonts $S/locations $S/refs $S | tee -a evidence/binary_sizes.txt
           ls -l BlueberryDirectorLab-phase01r-b-win64.zip | tee -a evidence/binary_sizes.txt
           if ls engines/*.exe >/dev/null 2>&1; then
             { echo "Optional external engines, NOT part of the Director Lab package. Built by CI from:";
@@ -216,5 +283,5 @@ jobs:
       - name: Gate on core test outcomes (engine outcomes are evidence, not gates)
         if: always()
         run: |
-          echo "selftest=${{ steps.t_self.outcome }} ai=${{ steps.t_ai.outcome }} export=${{ steps.t_export.outcome }} shots=${{ steps.t_shots.outcome }} bench=${{ steps.t_bench.outcome }} winbench=${{ steps.t_winbench.outcome }} engines_build=${{ steps.t_engines_build.outcome }} engines=${{ steps.t_engines.outcome }}"
-          test "${{ steps.t_self.outcome }}" = success && test "${{ steps.t_ai.outcome }}" = success && test "${{ steps.t_shots.outcome }}" = success && test "${{ steps.t_export.outcome }}" = success
+          echo "selftest=${{ steps.t_self.outcome }} ai=${{ steps.t_ai.outcome }} export=${{ steps.t_export.outcome }} shots=${{ steps.t_shots.outcome }} loc=${{ steps.t_loc.outcome }} legacy=${{ steps.t_legacy.outcome }} abcd=${{ steps.t_abcd.outcome }} bench=${{ steps.t_bench.outcome }} winbench=${{ steps.t_winbench.outcome }} engines_build=${{ steps.t_engines_build.outcome }} engines=${{ steps.t_engines.outcome }}"
+          test "${{ steps.t_self.outcome }}" = success && test "${{ steps.t_ai.outcome }}" = success && test "${{ steps.t_shots.outcome }}" = success && test "${{ steps.t_export.outcome }}" = success && test "${{ steps.t_loc.outcome }}" = success

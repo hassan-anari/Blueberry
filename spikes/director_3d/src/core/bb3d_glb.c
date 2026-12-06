@@ -10,6 +10,8 @@
 #include "cgltf.h"
 
 /* ------------------------------------------------------------------ growable buffers */
+/* normal handling (final validation fix): authored NORMAL is imported, smoothed vertex normals are exported */
+static int g_import_authored_normals = 1, g_export_vertex_normals = 1;
 typedef struct { char *p; size_t n, cap; int fail; } gbuf;
 static void gput(gbuf *b, const void *d, size_t n) {
     if (b->fail) return;
@@ -73,7 +75,10 @@ int bb3d_glb_export(const char *path, const bb3d_scene *s, bb3d_world *w, int sh
             for (g = j; g < m->nt; g++) if (((uint32_t)m->col[g * 3] << 16 | (uint32_t)m->col[g * 3 + 1] << 8 | m->col[g * 3 + 2] | (uint32_t)m->emis[g] << 24) == key) {
                 v3 a = m->v[m->idx[g * 3]], b2 = m->v[m->idx[g * 3 + 1]], c = m->v[m->idx[g * 3 + 2]], nn = v3cross(v3sub(b2, a), v3sub(c, a)); float f3[3];
                 nn = v3len(nn) > 1e-12f ? v3norm(nn) : v3make(0, 0, 1); f3[0] = nn.x; f3[1] = nn.y; f3[2] = nn.z;
-                for (k = 0; k < 3; k++) gput(&bin, f3, 12);
+                /* final validation: export the smoothed per-vertex normals the viewport shades with (was: flat face normals
+                 * only, so every curved surface arrived faceted in Jolteon/Forma/any glTF viewer) */
+                if (m->n && g_export_vertex_normals) for (k = 0; k < 3; k++) { v3 vn = m->n[m->idx[g * 3 + k]]; float f[3]; vn = v3len(vn) > 1e-12f ? v3norm(vn) : nn; f[0] = vn.x; f[1] = vn.y; f[2] = vn.z; gput(&bin, f, 12); }
+                else for (k = 0; k < 3; k++) gput(&bin, f3, 12);
             }
             gprintf(&views, ",{\"buffer\":0,\"byteOffset\":%lu,\"byteLength\":%lu,\"target\":34962}", (unsigned long)off, (unsigned long)(cnt * 36));
             gprintf(&acc, ",{\"bufferView\":%d,\"componentType\":5126,\"count\":%d,\"type\":\"VEC3\"}", n_views, cnt * 3);
@@ -195,19 +200,33 @@ static int count_tris(const cgltf_primitive *p) {
     return 0;
 }
 int bb3d_glb_import(const char *path, bb3d_mesh *out, int max_tris, char *err, int errcap) {
-    cgltf_data *d = NULL; cgltf_size ni, pi; int total = 0;
+    cgltf_data *d = NULL; cgltf_size ni, pi; int total = 0, missing_normals = out->nv > 0 && !out->n;
     if (load_gltf(path, &d, err, errcap)) return -1;
     for (ni = 0; ni < d->nodes_count; ni++) if (d->nodes[ni].mesh) for (pi = 0; pi < d->nodes[ni].mesh->primitives_count; pi++) total += count_tris(&d->nodes[ni].mesh->primitives[pi]);
     if (total > max_tris) { snprintf(err, (size_t)errcap, "%d triangles exceeds the limit of %d", total, max_tris); cgltf_free(d); return -1; }
     for (ni = 0; ni < d->nodes_count; ni++) {
-        const cgltf_node *nd = &d->nodes[ni]; float wm[16]; m4 M;
+        const cgltf_node *nd = &d->nodes[ni]; float wm[16], C[9]; m4 M;
         if (!nd->mesh) continue;
         cgltf_node_transform_world(nd, wm); memcpy(M.m, wm, sizeof wm);
+        {   /* cofactor matrix of the upper 3x3 (column-major a[col*4+row]); C laid out column-major too */
+            const float *A = M.m;
+            #define AE(r, c) A[(c) * 4 + (r)]
+            C[0] = AE(1,1) * AE(2,2) - AE(1,2) * AE(2,1); C[1] = AE(1,2) * AE(2,0) - AE(1,0) * AE(2,2); C[2] = AE(1,0) * AE(2,1) - AE(1,1) * AE(2,0);
+            C[3] = AE(0,2) * AE(2,1) - AE(0,1) * AE(2,2); C[4] = AE(0,0) * AE(2,2) - AE(0,2) * AE(2,0); C[5] = AE(0,1) * AE(2,0) - AE(0,0) * AE(2,1);
+            C[6] = AE(0,1) * AE(1,2) - AE(0,2) * AE(1,1); C[7] = AE(0,2) * AE(1,0) - AE(0,0) * AE(1,2); C[8] = AE(0,0) * AE(1,1) - AE(0,1) * AE(1,0);
+            { float t, det = AE(0,0) * C[0] + AE(0,1) * C[1] + AE(0,2) * C[2]; int q;
+              /* the block above filled C row-major (C[r*3+c] = cofactor(r,c)); transpose to the column-major layout used below */
+              t = C[1]; C[1] = C[3]; C[3] = t; t = C[2]; C[2] = C[6]; C[6] = t; t = C[5]; C[5] = C[7]; C[7] = t;
+              if (det < 0) for (q = 0; q < 9; q++) C[q] = -C[q]; }   /* mirrored node: keep normals pointing out */
+            #undef AE
+        }
         for (pi = 0; pi < nd->mesh->primitives_count; pi++) {
-            const cgltf_primitive *p = &nd->mesh->primitives[pi]; const cgltf_accessor *pos = NULL; cgltf_size a, t, nt; int base = out->nv; float rgb[3] = {0.7f, 0.7f, 0.7f};
+            const cgltf_primitive *p = &nd->mesh->primitives[pi]; const cgltf_accessor *pos = NULL, *nrm = NULL; cgltf_size a, t, nt; int base = out->nv; float rgb[3] = {0.7f, 0.7f, 0.7f};
             if (p->type != cgltf_primitive_type_triangles) continue;
             for (a = 0; a < p->attributes_count; a++) if (p->attributes[a].type == cgltf_attribute_type_position) pos = p->attributes[a].data;
+            for (a = 0; a < p->attributes_count; a++) if (p->attributes[a].type == cgltf_attribute_type_normal && p->attributes[a].data->count >= (pos ? pos->count : 0)) nrm = p->attributes[a].data;
             if (!pos) continue;
+            if (!nrm || !g_import_authored_normals) missing_normals = 1;
             if (p->material && p->material->has_pbr_metallic_roughness) {
                 int c; for (c = 0; c < 3; c++) rgb[c] = sqrtf(bb3d_clampf(p->material->pbr_metallic_roughness.base_color_factor[c], 0, 1)); /* linear -> ~sRGB */
             }
@@ -216,6 +235,15 @@ int bb3d_glb_import(const char *path, bb3d_mesh *out, int max_tris, char *err, i
                 cgltf_accessor_read_float(pos, a, v, 3);
                 q = m4point(M, v3make(v[0], v[1], v[2]));
                 bb3d_mesh_add_vertex(out, v3make(q.x, -q.z, q.y));    /* glTF Y-up -> Blueberry Z-up */
+                if (!missing_normals && !out->failed) {
+                    float nv[3] = {0, 0, 1}; v3 nn;
+                    if (!out->n) { out->n = (v3 *)calloc((size_t)out->cap_v, sizeof(v3)); if (!out->n) { out->failed = 1; continue; } }
+                    cgltf_accessor_read_float(nrm, a, nv, 3);
+                    /* normal matrix = cofactor of the node's 3x3 (inverse-transpose up to scale): correct under non-uniform scale */
+                    nn = v3make(C[0] * nv[0] + C[3] * nv[1] + C[6] * nv[2], C[1] * nv[0] + C[4] * nv[1] + C[7] * nv[2], C[2] * nv[0] + C[5] * nv[1] + C[8] * nv[2]);
+                    nn = v3len(nn) > 1e-12f ? v3norm(nn) : v3make(0, 1, 0);
+                    out->n[out->nv - 1] = v3make(nn.x, -nn.z, nn.y);
+                }
             }
             nt = p->indices ? p->indices->count / 3 : pos->count / 3;
             for (t = 0; t < nt; t++) {
@@ -228,7 +256,22 @@ int bb3d_glb_import(const char *path, bb3d_mesh *out, int max_tris, char *err, i
     }
     cgltf_free(d);
     if (out->failed) { snprintf(err, (size_t)errcap, "out of memory"); return -1; }
+    /* any primitive without NORMAL (or authored normals switched off): drop them, the world crease-smooths the mesh */
+    if (missing_normals && out->n) { free(out->n); out->n = NULL; }
     return 0;
+}
+void bb3d_glb_set_normal_modes(int import_authored, int export_vertex) { g_import_authored_normals = import_authored; g_export_vertex_normals = export_vertex; }
+/* mean angle (deg) between each corner's vertex normal and its face normal: 0 = flat-shaded data, larger = smooth */
+static double normal_face_dev(const bb3d_mesh *m) {
+    double sum = 0; long cnt = 0; int t, k;
+    if (!m->n) return 0;
+    for (t = 0; t < m->nt; t++) {
+        v3 a = m->v[m->idx[t * 3]], b = m->v[m->idx[t * 3 + 1]], c = m->v[m->idx[t * 3 + 2]], f = v3cross(v3sub(b, a), v3sub(c, a));
+        if (v3len(f) < 1e-12f) continue;
+        f = v3norm(f);
+        for (k = 0; k < 3; k++) { v3 n = m->n[m->idx[t * 3 + k]]; float d; if (v3len(n) < 1e-12f) continue; d = v3dot(v3norm(n), f); if (d > 1) d = 1; if (d < -1) d = -1; sum += acos(d) * 57.29577951; cnt++; }
+    }
+    return cnt ? sum / cnt : 0;
 }
 int bb3d_glb_inspect(const char *path, bb3d_glb_info *info, char *err, int errcap) {
     cgltf_data *d = NULL; cgltf_size i, p; bb3d_mesh m;
@@ -236,11 +279,15 @@ int bb3d_glb_inspect(const char *path, bb3d_glb_info *info, char *err, int errca
     if (load_gltf(path, &d, err, errcap)) return -1;
     info->nodes = (int)d->nodes_count; info->meshes = (int)d->meshes_count; info->cameras = (int)d->cameras_count; info->lights = (int)d->lights_count;
     info->skins = (int)d->skins_count; info->animations = (int)d->animations_count; info->materials = (int)d->materials_count;
-    for (i = 0; i < d->meshes_count; i++) for (p = 0; p < d->meshes[i].primitives_count; p++) { info->primitives++; info->triangles += count_tris(&d->meshes[i].primitives[p]); }
+    for (i = 0; i < d->meshes_count; i++) for (p = 0; p < d->meshes[i].primitives_count; p++) {
+        cgltf_size a; info->primitives++; info->triangles += count_tris(&d->meshes[i].primitives[p]);
+        for (a = 0; a < d->meshes[i].primitives[p].attributes_count; a++) if (d->meshes[i].primitives[p].attributes[a].type == cgltf_attribute_type_normal) { info->primitives_with_normals++; break; }
+    }
     cgltf_free(d);
     bb3d_mesh_init(&m);
     if (!bb3d_glb_import(path, &m, BB3D_IMPORT_MAX_TRIS, err, errcap)) {
         v3 lo, hi; bb3d_mesh_bounds(&m, &lo, &hi); info->instanced_triangles = m.nt;
+        info->has_normals = m.n != NULL; info->normal_face_dev_deg = (float)normal_face_dev(&m);
         info->lo[0] = lo.x; info->lo[1] = lo.y; info->lo[2] = lo.z; info->hi[0] = hi.x; info->hi[1] = hi.y; info->hi[2] = hi.z;
     }
     bb3d_mesh_free(&m);

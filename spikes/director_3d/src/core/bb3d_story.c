@@ -79,6 +79,9 @@ static void label(bb3d_frame *f, int x, int y, const char *txt, int scale) {
     bb3d_fill_rect(f, x - 4, y - 3, n * 6 * scale + 8, lines * 12 * scale + 4, bg);
     bb3d_draw_text(f, x, y, txt, fg, scale);
 }
+static unsigned g_story_quality = BB3D_DRAW_QUALITY;   /* storyboards are exports: quality mode by default */
+void bb3d_storyboard_set_quality(int on) { g_story_quality = on ? BB3D_DRAW_QUALITY : 0; }
+int bb3d_storyboard_quality(void) { return g_story_quality != 0; }
 int bb3d_storyboard_export(bb3d_world *w, const bb3d_scene *s, const char *dir, bb3d_story_result *res) {
     bb3d_frame fr, plan, sheet, small; int i, frames = 0, cell_w = 270, cell_h = 480, row_h = 480 + 40, sheet_w = 270 * 2 + 300 + 360 + 50;
     char path[700], base[200], txt[600]; bj_writer jw; uint8_t white[4] = {245, 245, 245, 255}, dark[4] = {24, 26, 30, 255};
@@ -97,7 +100,7 @@ int bb3d_storyboard_export(bb3d_world *w, const bb3d_scene *s, const char *dir, 
     bjw_str(&jw, "kind", "blueberry.director3d.storyboard"); bjw_int(&jw, "version", 1);
     bjw_str(&jw, "scene_id", s->scene_id); bjw_int(&jw, "revision", s->revision);
     { char h[20]; snprintf(h, sizeof h, "%016llx", (unsigned long long)bb3d_scene_hash(s)); bjw_str(&jw, "scene_hash", h); }
-    bjw_str(&jw, "renderer", "bb3d_render CPU rasteriser (same code path as the interactive preview)");
+    bjw_str(&jw, "renderer", "bb3d_render CPU rasteriser (same code path as the interactive preview)"); bjw_str(&jw, "render_mode", g_story_quality ? "quality (2x2 SSAA, 1024 shadow map)" : "interactive");
     bjw_arr_begin(&jw, "shots");
     for (i = 0; i < s->n_shots; i++) {
         const bb3d_shot *sh = &s->shots[i]; int moving = sh->move.type != BB3D_MOVE_STATIC, k, y0 = 60 + row_h * i;
@@ -109,7 +112,7 @@ int bb3d_storyboard_export(bb3d_world *w, const bb3d_scene *s, const char *dir, 
         for (k = 0; k < (moving ? 2 : 1); k++) {
             float t = k ? sh->duration_s : 0; char hh[20], sha[65];
             if (bb3d_world_tick_cancel(w)) { bjw_free(&jw); bb3d_frame_free(&fr); bb3d_frame_free(&plan); bb3d_frame_free(&sheet); bb3d_frame_free(&small); res->frames_written = frames; return BB3D_CANCELLED; }
-            if (bb3d_render_shot(w, s, i, t, 960, BB3D_DRAW_SAFE_GUIDES * 0, &fr)) continue;
+            if (bb3d_render_shot(w, s, i, t, 960, g_story_quality, &fr)) continue;
             snprintf(path, sizeof path, "%s/%s_%s_%s.png", dir, base, sh->id, k ? "end" : "start");
             if (bb3d_png_write(path, &fr) == 0) frames++;
             bb3d_shot_camera(s, sh, t, &cs);
@@ -122,7 +125,7 @@ int bb3d_storyboard_export(bb3d_world *w, const bb3d_scene *s, const char *dir, 
             bjw_vec3(&jw, "camera_pos", cs.pos); bjw_vec3(&jw, "camera_target", cs.target); bjw_num(&jw, "fov_v_deg", cs.fov_v_deg); bjw_num(&jw, "roll", cs.roll);
             bjw_obj_end(&jw);
             /* sheet cell (render at cell size — not a downscale — so thin lines stay crisp) */
-            if (!bb3d_render_shot(w, s, i, t, cell_h, BB3D_DRAW_SAFE_GUIDES, &small)) bb3d_blit(&sheet, &small, 16 + k * (cell_w + 8), y0);
+            if (!bb3d_render_shot(w, s, i, t, cell_h, BB3D_DRAW_SAFE_GUIDES | g_story_quality, &small)) bb3d_blit(&sheet, &small, 16 + k * (cell_w + 8), y0);
         }
         bjw_arr_end(&jw);
         if (!bb3d_render_plan(w, s, i, 300, &plan)) bb3d_blit(&sheet, &plan, 16 + 2 * (cell_w + 8), y0);

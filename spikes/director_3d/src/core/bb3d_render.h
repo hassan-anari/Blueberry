@@ -1,6 +1,6 @@
 /* Director 3D CPU renderer: one rasteriser shared by the interactive viewport, the 9:16 shot preview
  * and the exported storyboard frames, so what the user sees is what is exported (same code, same data).
- * Flat-shaded low-poly, z-buffer, illustrative multi-light shading, one shadow map for the key light,
+ * Smooth-shaded (crease-angle normals, Gouraud) low-poly clay, z-buffer, AO approximation, soft PCF shadow, illustrative multi-light shading, one shadow map for the key light,
  * picking id buffer, 3D overlay lines (grid, axes, frusta, paths, light directions). No GPU required. */
 #ifndef BB3D_RENDER_H
 #define BB3D_RENDER_H
@@ -27,6 +27,7 @@ enum {
     BB3D_DRAW_GRID = 1 << 0, BB3D_DRAW_AXES = 1 << 1, BB3D_DRAW_FRUSTA = 1 << 2, BB3D_DRAW_CAM_PATHS = 1 << 3,
     BB3D_DRAW_ACTOR_PATHS = 1 << 4, BB3D_DRAW_LIGHT_DIRS = 1 << 5, BB3D_DRAW_FIXTURES = 1 << 6, BB3D_DRAW_CAMERAS = 1 << 7,
     BB3D_DRAW_SHADOWS = 1 << 8, BB3D_DRAW_SELECTION = 1 << 9, BB3D_DRAW_SAFE_GUIDES = 1 << 10,
+    BB3D_DRAW_QUALITY = 1 << 11,  /* quality preview: 2x2 supersampling, wider PCF, 1024 shadow map (exports, storyboards, on-demand) */
     BB3D_DRAW_OVERVIEW = BB3D_DRAW_GRID | BB3D_DRAW_AXES | BB3D_DRAW_FRUSTA | BB3D_DRAW_CAM_PATHS | BB3D_DRAW_ACTOR_PATHS |
                          BB3D_DRAW_LIGHT_DIRS | BB3D_DRAW_FIXTURES | BB3D_DRAW_CAMERAS | BB3D_DRAW_SHADOWS | BB3D_DRAW_SELECTION,
     BB3D_DRAW_SHOT = BB3D_DRAW_FIXTURES | BB3D_DRAW_SHADOWS  /* cameras are per-shot setups: other setups' bodies are not in frame */

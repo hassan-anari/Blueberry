@@ -11,6 +11,9 @@ int bb3d_glb_export(const char *path, const bb3d_scene *s, struct bb3d_world *w,
 /* Import every triangle primitive of a GLB into one mesh (Y-up -> Z-up), refusing more than max_tris. */
 int bb3d_glb_import(const char *path, bb3d_mesh *out, int max_tris, char *err, int errcap);
 /* Inspect a GLB: counts for interoperability reports. */
-typedef struct { int nodes, meshes, primitives, triangles, instanced_triangles, cameras, lights, skins, animations, materials; float lo[3], hi[3]; } bb3d_glb_info;
+typedef struct { int nodes, meshes, primitives, triangles, instanced_triangles, cameras, lights, skins, animations, materials; float lo[3], hi[3];
+                 int primitives_with_normals, has_normals; float normal_face_dev_deg; } bb3d_glb_info;
+/* A/B switch for the GLB normal fix: import_authored=0 ignores NORMAL (legacy, world re-smooths at 50 deg), export_vertex=0 writes flat face normals (legacy). */
+void bb3d_glb_set_normal_modes(int import_authored, int export_vertex);
 int bb3d_glb_inspect(const char *path, bb3d_glb_info *info, char *err, int errcap);
 #endif

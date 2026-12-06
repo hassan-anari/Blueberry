@@ -106,6 +106,11 @@ struct bb3d_world {
     int cancel_after;
     uint64_t state_hash, smap_key;
     float *glc; uint8_t *gsh, *gflag; size_t gcap;
+    /* final-validation renderer: per-frame vertex stage, AO occupancy map, edge-smoothing and supersampling strip buffers */
+    float *vclip, *virr, *vlc; v3 *vwp; int vcap;
+    float *occ; uint64_t occ_key; float occ_ext; m4 occ_vp;
+    uint8_t *aa_buf; size_t aa_cap;
+    uint8_t *s_rgba; float *s_depth; uint32_t *s_ids; size_t strip_cap;
 };
 bb3d_world *bb3d_world_create(void) { bb3d_world *w = (bb3d_world *)calloc(1, sizeof *w); if (w) w->cancel_after = -1; return w; }
 void bb3d_world_set_cancel_after(bb3d_world *w, int n) { w->cancel_after = n; }
@@ -118,6 +123,10 @@ void bb3d_world_release(bb3d_world *w) {
     free(w->scratch); w->scratch = NULL; w->cap_scratch = 0;
     free(w->smap); w->smap = NULL; w->smap_size = 0; w->smap_key = 0;
     free(w->glc); free(w->gsh); free(w->gflag); w->glc = NULL; w->gsh = w->gflag = NULL; w->gcap = 0;
+    free(w->vclip); free(w->virr); free(w->vlc); free(w->vwp); w->vclip = w->virr = w->vlc = NULL; w->vwp = NULL; w->vcap = 0;
+    free(w->occ); w->occ = NULL; w->occ_key = 0;
+    free(w->aa_buf); w->aa_buf = NULL; w->aa_cap = 0;
+    free(w->s_rgba); free(w->s_depth); free(w->s_ids); w->s_rgba = NULL; w->s_depth = NULL; w->s_ids = NULL; w->strip_cap = 0;
 }
 void bb3d_world_destroy(bb3d_world *w) { if (!w) return; bb3d_world_release(w); free(w); }
 void bb3d_world_set_base_dir(bb3d_world *w, const char *dir) { snprintf(w->base_dir, sizeof w->base_dir, "%s", dir ? dir : ""); }
@@ -153,16 +162,31 @@ static m4 orient_to(v3 pos, v3 target) {
     return m4trs(pos, v3make(yaw, pitch, 0), v3make(1, 1, 1));
 }
 static const float ROOM_FLOOR_OUT[3] = {0.47f, 0.55f, 0.40f};
+static int cells(float len, float cell) { int n = (int)ceilf(len / cell); return n < 1 ? 1 : n > 48 ? 48 : n; }
 static void build_room(const bb3d_scene *s, bb3d_mesh *floor, bb3d_mesh *walls) {
-    float hw = s->room.width * 0.5f, hd = s->room.depth * 0.5f, h = s->room.height; m4 I = m4identity();
-    const float *fc = s->room.indoor ? s->room.floor_color : s->room.floor_color;
-    bb3d_quad(floor, I, v3make(-hw, -hd, 0), v3make(hw, -hd, 0), v3make(hw, hd, 0), v3make(-hw, hd, 0), fc, 0);
+    float hw = s->room.width * 0.5f, hd = s->room.depth * 0.5f, h = s->room.height, cell = s->room.indoor ? 0.2f : fmaxf(0.5f, fmaxf(s->room.width, s->room.depth) / 48.0f), t = 0.1f;
+    m4 I = m4identity(); int nx = cells(s->room.width, cell), ny = cells(s->room.depth, cell), nz = cells(h, 0.25f);
+    const float *fc = s->room.floor_color; float edge[3], cap[3]; (void)cap;
+    /* floor tessellated so per-vertex lighting, light pools and contact AO read smoothly */
+    bb3d_grid_quad(floor, I, v3make(-hw, -hd, 0), v3make(hw, -hd, 0), v3make(hw, hd, 0), v3make(-hw, hd, 0), nx, ny, fc, 0);
     if (!s->room.indoor) return;
-    /* wall quads wound so their normal points into the room */
-    if (s->room.wall_north) bb3d_quad(walls, I, v3make(-hw, hd, 0), v3make(hw, hd, 0), v3make(hw, hd, h), v3make(-hw, hd, h), s->room.wall_color, 0);
-    if (s->room.wall_south) bb3d_quad(walls, I, v3make(hw, -hd, 0), v3make(-hw, -hd, 0), v3make(-hw, -hd, h), v3make(hw, -hd, h), s->room.wall_color, 0);
-    if (s->room.wall_east) bb3d_quad(walls, I, v3make(hw, hd, 0), v3make(hw, -hd, 0), v3make(hw, -hd, h), v3make(hw, hd, h), s->room.wall_color, 0);
-    if (s->room.wall_west) bb3d_quad(walls, I, v3make(-hw, -hd, 0), v3make(-hw, hd, 0), v3make(-hw, hd, h), v3make(-hw, -hd, h), s->room.wall_color, 0);
+    edge[0] = fc[0] * 0.75f; edge[1] = fc[1] * 0.75f; edge[2] = fc[2] * 0.75f;
+    cap[0] = fminf(1, s->room.wall_color[0] * 1.04f); cap[1] = fminf(1, s->room.wall_color[1] * 1.04f); cap[2] = fminf(1, s->room.wall_color[2] * 1.04f);
+    /* diorama base: floor slab edges */
+    bb3d_quad(floor, I, v3make(-hw - t, -hd - t, -t), v3make(hw + t, -hd - t, -t), v3make(hw + t, -hd - t, 0), v3make(-hw - t, -hd - t, 0), edge, 0);
+    bb3d_quad(floor, I, v3make(hw + t, hd + t, -t), v3make(-hw - t, hd + t, -t), v3make(-hw - t, hd + t, 0), v3make(hw + t, hd + t, 0), edge, 0);
+    bb3d_quad(floor, I, v3make(hw + t, -hd - t, -t), v3make(hw + t, hd + t, -t), v3make(hw + t, hd + t, 0), v3make(hw + t, -hd - t, 0), edge, 0);
+    bb3d_quad(floor, I, v3make(-hw - t, hd + t, -t), v3make(-hw - t, -hd - t, -t), v3make(-hw - t, -hd - t, 0), v3make(-hw - t, hd + t, 0), edge, 0);
+    /* border of the slab where no wall stands */
+    if (!s->room.wall_south) bb3d_quad(floor, I, v3make(-hw - t, -hd - t, 0), v3make(hw + t, -hd - t, 0), v3make(hw + t, -hd, 0), v3make(-hw - t, -hd, 0), edge, 0);
+    if (!s->room.wall_north) bb3d_quad(floor, I, v3make(-hw - t, hd, 0), v3make(hw + t, hd, 0), v3make(hw + t, hd + t, 0), v3make(-hw - t, hd + t, 0), edge, 0);
+    if (!s->room.wall_east) bb3d_quad(floor, I, v3make(hw, -hd, 0), v3make(hw + t, -hd, 0), v3make(hw + t, hd, 0), v3make(hw, hd, 0), edge, 0);
+    if (!s->room.wall_west) bb3d_quad(floor, I, v3make(-hw - t, -hd, 0), v3make(-hw, -hd, 0), v3make(-hw, hd, 0), v3make(-hw - t, hd, 0), edge, 0);
+    /* walls wound so their normal points into the room (back-face culled: the near walls disappear from outside), tessellated */
+    if (s->room.wall_north) bb3d_grid_quad(walls, I, v3make(-hw, hd, 0), v3make(hw, hd, 0), v3make(hw, hd, h), v3make(-hw, hd, h), nx, nz, s->room.wall_color, 0);
+    if (s->room.wall_south) bb3d_grid_quad(walls, I, v3make(hw, -hd, 0), v3make(-hw, -hd, 0), v3make(-hw, -hd, h), v3make(hw, -hd, h), nx, nz, s->room.wall_color, 0);
+    if (s->room.wall_east) bb3d_grid_quad(walls, I, v3make(hw, hd, 0), v3make(hw, -hd, 0), v3make(hw, -hd, h), v3make(hw, hd, h), ny, nz, s->room.wall_color, 0);
+    if (s->room.wall_west) bb3d_grid_quad(walls, I, v3make(-hw, -hd, 0), v3make(-hw, hd, 0), v3make(-hw, hd, h), v3make(-hw, -hd, h), ny, nz, s->room.wall_color, 0);
 }
 int bb3d_world_sync(bb3d_world *w, const bb3d_scene *s, int shot, float t, bb3d_world_stats *st) {
     int i, ce = -1, created = 0, gen_count = 0, reuse = 0, evicted = 0, tris = 0;
@@ -250,12 +274,7 @@ int bb3d_world_sync(bb3d_world *w, const bb3d_scene *s, int shot, float t, bb3d_
             float th = pos.z - 0.09f;
             k = key_f(th, bb3d_fnv1a("tripod", 6, 0));
             if (GET(k) < 0) continue;
-            if (created) {
-                int j; m4 I = m4identity(); static const float dark[3] = {0.18f, 0.18f, 0.2f};
-                for (j = 0; j < 3; j++) { float a = BB3D_DEG2RAD(90.0f + 120.0f * (float)j);
-                    bb3d_cyl_between(&w->cache[ce].mesh, I, v3make(0, 0, th * 0.72f), v3make(0.3f * cosf(a), 0.3f * sinf(a), 0), 0.012f, 4, dark); }
-                bb3d_cyl(&w->cache[ce].mesh, I, v3make(0, 0, th * 0.7f), 0.016f, 0.016f, th * 0.3f, 6, dark);
-            }
+            if (created) bb3d_tripod_build(&w->cache[ce].mesh, th);
             add_inst(w, ce, m4translate(v3make(pos.x, pos.y, 0)), BB3D_ENTITY(BB3D_KIND_CAMERA, i), INST_CAMERA | INST_NO_SHADOW, -1, i);
         }
     }
@@ -268,6 +287,8 @@ int bb3d_world_sync(bb3d_world *w, const bb3d_scene *s, int shot, float t, bb3d_
             w->cache[i] = w->cache[--w->n_cache]; evicted++;
         } else i++;
     }
+    /* smooth every newly built mesh once (importers that bring their own normals are left alone) */
+    for (i = 0; i < w->n_cache; i++) if (!w->cache[i].mesh.n && w->cache[i].mesh.nt > 0) bb3d_mesh_smooth(&w->cache[i].mesh, BB3D_CREASE_DEFAULT);
     w->state_hash = 0;
     for (i = 0; i < w->n_inst; i++) {
         tris += w->cache[w->inst[i].ce].mesh.nt;
@@ -321,19 +342,47 @@ int bb3d_entity_screen_box(const bb3d_world *w, const bb3d_view *v, int fw, int 
     return any ? 0 : -1;
 }
 
-/* ------------------------------------------------------------------ rasteriser */
-typedef struct { float x, y, z, w; v3 wp; float lc[4]; } cvert;     /* clip-space vertex + world position + key-light clip coords */
+/* ------------------------------------------------------------------ rasteriser
+ * Phase 01R-B final validation renderer ("soft clay diorama"):
+ *   - vertex stage once per frame: world position + crease-smoothed normal, lighting evaluated per vertex
+ *     (hemispheric ambient x ambient occlusion, every enabled light; the key light kept separate for its shadow)
+ *   - raster stage: perspective-correct interpolation of the lighting (Gouraud), z-buffer, id buffer for picking
+ *   - key-light shadow map resolved once per visible pixel with bilinear PCF (soft edge)
+ *   - interactive mode: 1 sample per pixel + a light edge-smoothing post pass (does not touch ids/depth)
+ *   - quality mode (BB3D_DRAW_QUALITY): 2x2 supersampling rendered in horizontal strips (bounded memory),
+ *     wider PCF and a larger shadow map; ids/depth resolved to the output grid so picking stays exact
+ * Everything is single-threaded and order-fixed, so identical input gives identical pixels. */
+#define VSTRIDE_IRR 6
+typedef struct { float x, y, z, w; float lc[4]; float irr[VSTRIDE_IRR]; } cvert;
 typedef struct {
-    uint8_t lit[3], shadowed[3];      /* sRGB colour with and without the key light */
-    int use_shadow;                   /* 1: per-pixel shadow test */
+    float alb[3];                     /* linear albedo */
+    int emissive;                     /* 1: unlit (alb shown as is) */
+    int use_shadow;                   /* 1: per-pixel deferred shadow test against the key light */
     uint32_t id;
 } tri_shade;
 typedef struct {
-    bb3d_frame *f;
-    const float *smap; int smap_n; m4 light_vp; int light_ortho;
+    /* colour target (NULL in depth-only passes) */
+    uint8_t *rgba; float *depth; uint32_t *ids; int W, Htot, y0, y1;   /* W x (y1-y0) strip of a W x Htot image */
+    float *glc; uint8_t *gsh, *gflag;                                    /* deferred shadow: light clip coords + shadowed colour */
+    const float *smap; int smap_n; m4 light_vp; int light_ortho; int pcf; float pcf_step;
+    /* depth-only target */
     int depth_only; float *zbuf; int zw, zh;
-    float *glc; uint8_t *gsh, *gflag;     /* deferred shadow resolve: light clip coords + shadowed colour of the visible surface */
 } raster_ctx;
+
+/* linear radiance -> display sRGB byte, with a soft highlight shoulder (illustrative tone curve, same in every mode) */
+static uint8_t g_tone_lut[4096]; static int g_tone_ready;
+static void tone_init(void) {
+    int i;
+    if (g_tone_ready) return;
+    for (i = 0; i < 4096; i++) {
+        float q = (float)i / 4095.0f, x = q * q * 4.0f, y;     /* LUT indexed by sqrt(x/4): fine steps in the shadows */
+        y = x <= 0.85f ? x : 0.85f + 0.15f * (1.0f - expf(-(x - 0.85f) / 0.15f));
+        y = y <= 0 ? 0 : powf(y, 1.0f / 2.2f);
+        g_tone_lut[i] = (uint8_t)(bb3d_clampf(y, 0, 1) * 255.0f + 0.5f);
+    }
+    g_tone_ready = 1;
+}
+static inline uint8_t tone8(float x) { int i; if (x <= 0) return 0; if (x >= 4) return g_tone_lut[4095]; i = (int)(sqrtf(x * 0.25f) * 4095.0f + 0.5f); return g_tone_lut[i]; }
 
 static int clip_near(const cvert in[3], cvert out[4]) {
     int i, n = 0;
@@ -342,29 +391,36 @@ static int clip_near(const cvert in[3], cvert out[4]) {
         float da = a->z + a->w, db = b->z + b->w;   /* inside if z >= -w */
         if (da >= 0) out[n++] = *a;
         if ((da >= 0) != (db >= 0)) {
-            float t = da / (da - db); cvert c;
+            float t = da / (da - db); cvert c; int q;
             c.x = a->x + (b->x - a->x) * t; c.y = a->y + (b->y - a->y) * t; c.z = a->z + (b->z - a->z) * t; c.w = a->w + (b->w - a->w) * t;
-            c.wp = v3lerp(a->wp, b->wp, t);
-            { int q; for (q = 0; q < 4; q++) c.lc[q] = a->lc[q] + (b->lc[q] - a->lc[q]) * t; }
+            for (q = 0; q < 4; q++) c.lc[q] = a->lc[q] + (b->lc[q] - a->lc[q]) * t;
+            for (q = 0; q < VSTRIDE_IRR; q++) c.irr[q] = a->irr[q] + (b->irr[q] - a->irr[q]) * t;
             out[n++] = c;
         }
     }
     return n;
 }
-static float shadow_vis(const raster_ctx *rc, const float c[4]) {
-    float u, v, z; int x, y, n = rc->smap_n, k, lit = 0;
-    if (c[3] <= 1e-5f) return 1;
-    u = (c[0] / c[3] * 0.5f + 0.5f) * (float)n; v = (1 - (c[1] / c[3] * 0.5f + 0.5f)) * (float)n; z = c[2] / c[3] * 0.5f + 0.5f;
-    if (u < 0 || v < 0 || u >= n || v >= n || z > 1) return 1;
+/* one bilinear-filtered depth comparison at texel coordinates (u, v) */
+static float shadow_tap(const raster_ctx *rc, float u, float v, float z) {
+    int n = rc->smap_n, x0 = (int)floorf(u), y0 = (int)floorf(v), k; float fx = u - (float)x0, fy = v - (float)y0, r[4];
     for (k = 0; k < 4; k++) {
-        x = (int)u + (k & 1) - 1; y = (int)v + (k >> 1) - 1;
+        int x = x0 + (k & 1), y = y0 + (k >> 1);
         if (x < 0) x = 0; if (y < 0) y = 0; if (x >= n) x = n - 1; if (y >= n) y = n - 1;
-        if (z - (rc->light_ortho ? 0.0015f : 0.0009f) <= rc->smap[y * n + x]) lit++;
+        r[k] = z <= rc->smap[y * n + x] ? 1.0f : 0.0f;
     }
-    return (float)lit / 4.0f;
+    return (r[0] * (1 - fx) + r[1] * fx) * (1 - fy) + (r[2] * (1 - fx) + r[3] * fx) * fy;
+}
+static float shadow_vis(const raster_ctx *rc, const float c[4]) {
+    float u, v, z, sum = 0; int n = rc->smap_n, i, j, k = rc->pcf; float st = rc->pcf_step, o0 = -0.5f * (float)(k - 1) * st;
+    if (c[3] <= 1e-5f) return 1;
+    u = (c[0] / c[3] * 0.5f + 0.5f) * (float)n - 0.5f; v = (1 - (c[1] / c[3] * 0.5f + 0.5f)) * (float)n - 0.5f; z = c[2] / c[3] * 0.5f + 0.5f;
+    if (u < -1 || v < -1 || u > n || v > n || z > 1) return 1;
+    z -= rc->light_ortho ? 0.0015f : 0.0009f;
+    for (j = 0; j < k; j++) for (i = 0; i < k; i++) sum += shadow_tap(rc, u + o0 + (float)i * st, v + o0 + (float)j * st, z);
+    return sum / (float)(k * k);
 }
 static void raster_tri(raster_ctx *rc, const cvert *v0, const cvert *v1, const cvert *v2, const tri_shade *ts) {
-    int W = rc->depth_only ? rc->zw : rc->f->w, H = rc->depth_only ? rc->zh : rc->f->h;
+    int W = rc->depth_only ? rc->zw : rc->W, H = rc->depth_only ? rc->zh : rc->Htot, Y0 = rc->depth_only ? 0 : rc->y0, Y1 = rc->depth_only ? rc->zh : rc->y1;
     float x[3], y[3], z[3], iw[3], area, minx, maxx, miny, maxy; int px0, px1, py0, py1, px, py, i;
     const cvert *v[3]; v[0] = v0; v[1] = v1; v[2] = v2;
     for (i = 0; i < 3; i++) {
@@ -378,7 +434,7 @@ static void raster_tri(raster_ctx *rc, const cvert *v0, const cvert *v1, const c
     minx = fminf(x[0], fminf(x[1], x[2])); maxx = fmaxf(x[0], fmaxf(x[1], x[2]));
     miny = fminf(y[0], fminf(y[1], y[2])); maxy = fmaxf(y[0], fmaxf(y[1], y[2]));
     px0 = (int)floorf(minx); px1 = (int)ceilf(maxx); py0 = (int)floorf(miny); py1 = (int)ceilf(maxy);
-    if (px0 < 0) px0 = 0; if (py0 < 0) py0 = 0; if (px1 > W - 1) px1 = W - 1; if (py1 > H - 1) py1 = H - 1;
+    if (px0 < 0) px0 = 0; if (py0 < Y0) py0 = Y0; if (px1 > W - 1) px1 = W - 1; if (py1 > Y1 - 1) py1 = Y1 - 1;
     if (px0 > px1 || py0 > py1) return;
     {
     /* barycentrics are affine in screen space: evaluate at the row start, then step by constant increments */
@@ -395,22 +451,29 @@ static void raster_tri(raster_ctx *rc, const cvert *v0, const cvert *v1, const c
             if (b0 < -1e-6f || b1 < -1e-6f || b2 < -1e-6f) continue;
             d = b0 * z[0] + b1 * z[1] + b2 * z[2];
             if (d < 0 || d > 1) continue;
-            o = py * W + px;
-            if (rc->depth_only) { if (d < rc->zbuf[o]) rc->zbuf[o] = d; continue; }
-            if (d >= rc->f->depth[o]) continue;
-            rc->f->depth[o] = d;
-            rc->f->ids[o] = ts->id;
+            if (rc->depth_only) { o = py * W + px; if (d < rc->zbuf[o]) rc->zbuf[o] = d; continue; }
+            o = (py - Y0) * W + px;
+            if (d >= rc->depth[o]) continue;
+            rc->depth[o] = d;
+            rc->ids[o] = ts->id;
             {
-                uint8_t *p = rc->f->rgba + (size_t)o * 4; const uint8_t *c = ts->lit;
-                if (ts->use_shadow) {
-                    /* light-space clip coords are linear in world space: perspective-correct interpolation; the shadow test itself
-                     * runs once per visible pixel after all triangles (deferred), so overdraw does not pay for it */
-                    float pw0 = b0 * iw[0], pw1 = b1 * iw[1], pw2 = b2 * iw[2], s = 1.0f / (pw0 + pw1 + pw2); int q;
-                    for (q = 0; q < 4; q++) rc->glc[(size_t)o * 4 + q] = (v[0]->lc[q] * pw0 + v[1]->lc[q] * pw1 + v[2]->lc[q] * pw2) * s;
-                    rc->gsh[(size_t)o * 3] = ts->shadowed[0]; rc->gsh[(size_t)o * 3 + 1] = ts->shadowed[1]; rc->gsh[(size_t)o * 3 + 2] = ts->shadowed[2];
-                    rc->gflag[o] = 1;
-                } else if (rc->gflag) rc->gflag[o] = 0;
-                p[0] = c[0]; p[1] = c[1]; p[2] = c[2]; p[3] = 255;
+                uint8_t *p = rc->rgba + (size_t)o * 4;
+                float pw0 = b0 * iw[0], pw1 = b1 * iw[1], pw2 = b2 * iw[2], s = 1.0f / (pw0 + pw1 + pw2); int q;
+                pw0 *= s; pw1 *= s; pw2 *= s;
+                if (ts->emissive) { p[0] = tone8(ts->alb[0]); p[1] = tone8(ts->alb[1]); p[2] = tone8(ts->alb[2]); if (rc->gflag) rc->gflag[o] = 0; }
+                else {
+                    float bs[3], ky[3];
+                    for (q = 0; q < 3; q++) { bs[q] = v[0]->irr[q] * pw0 + v[1]->irr[q] * pw1 + v[2]->irr[q] * pw2; ky[q] = v[0]->irr[3 + q] * pw0 + v[1]->irr[3 + q] * pw1 + v[2]->irr[3 + q] * pw2; }
+                    p[0] = tone8(ts->alb[0] * (bs[0] + ky[0])); p[1] = tone8(ts->alb[1] * (bs[1] + ky[1])); p[2] = tone8(ts->alb[2] * (bs[2] + ky[2]));
+                    if (ts->use_shadow) {
+                        /* light-space clip coords are linear in world space: perspective-correct interpolation; the test itself runs once
+                         * per visible pixel after all triangles (deferred), so overdraw does not pay for it */
+                        for (q = 0; q < 4; q++) rc->glc[(size_t)o * 4 + q] = v[0]->lc[q] * pw0 + v[1]->lc[q] * pw1 + v[2]->lc[q] * pw2;
+                        rc->gsh[(size_t)o * 3] = tone8(ts->alb[0] * bs[0]); rc->gsh[(size_t)o * 3 + 1] = tone8(ts->alb[1] * bs[1]); rc->gsh[(size_t)o * 3 + 2] = tone8(ts->alb[2] * bs[2]);
+                        rc->gflag[o] = 1;
+                    } else if (rc->gflag) rc->gflag[o] = 0;
+                }
+                p[3] = 255;
             }
         }
     }
@@ -429,7 +492,6 @@ static v3 kelvin_rgb(float k) {
     float n = (5600.0f - 1800.0f) / (12000.0f - 1800.0f);
     return t < n ? v3lerp(warm, neutral, t / n) : v3lerp(neutral, cool, (t - n) / (1 - n));
 }
-static uint8_t to_srgb8(float lin) { float v = lin <= 0 ? 0 : powf(lin, 1.0f / 2.2f); return (uint8_t)(bb3d_clampf(v, 0, 1) * 255.0f + 0.5f); }
 static float smoothstepf(float a, float b, float x) { float t = bb3d_clampf((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }
 
 static int pick_key_light(const bb3d_scene *s, const bb3d_shot *sh) {
@@ -442,20 +504,42 @@ static int pick_key_light(const bb3d_scene *s, const bb3d_shot *sh) {
     }
     return best;
 }
-static v3 light_contrib(const bb3d_light *l, v3 n, v3 c) {
-    v3 col = kelvin_rgb(l->color_temp_k), axis = v3norm(v3make(l->target[0] - l->pos[0], l->target[1] - l->pos[1], l->target[2] - l->pos[2]));
-    if (l->type == BB3D_LIGHT_SUN) { float ndl = v3dot(n, v3scale(axis, -1)); return v3scale(col, (ndl > 0 ? ndl : 0) * l->intensity * 0.95f); }
+/* per-frame light constants */
+typedef struct { int on, sun, point; v3 col, pos, axis; float intensity, cos_outer, cos_inner; } light_k;
+static void light_prepare(const bb3d_light *l, int on, light_k *k) {
+    float half = BB3D_DEG2RAD(bb3d_clampf(l->cone_deg, 5, 170) * 0.5f);
+    k->on = on; k->sun = l->type == BB3D_LIGHT_SUN; k->point = l->type == BB3D_LIGHT_POINT;
+    k->col = kelvin_rgb(l->color_temp_k); k->pos = v3make(l->pos[0], l->pos[1], l->pos[2]);
+    k->axis = v3norm(v3make(l->target[0] - l->pos[0], l->target[1] - l->pos[1], l->target[2] - l->pos[2]));
+    k->intensity = l->intensity; k->cos_outer = cosf(fminf(half + 0.35f, 3.1f)); k->cos_inner = cosf(half * 0.6f);
+}
+/* "wrapped" diffuse (soft terminator, clay look); same distance falloff and cone as the previous renderer */
+static v3 light_contrib(const light_k *l, v3 n, v3 c) {
+    const float wrap = 0.2f;
+    if (l->sun) { float ndl = (v3dot(n, v3scale(l->axis, -1)) + wrap) / (1 + wrap); return v3scale(l->col, (ndl > 0 ? ndl : 0) * l->intensity * 0.95f); }
     {
-        v3 L = v3sub(v3make(l->pos[0], l->pos[1], l->pos[2]), c); float d = v3len(L), ndl, spot = 1, att;
+        v3 L = v3sub(l->pos, c); float d = v3len(L), ndl, spot = 1, att;
         v3 ld = v3scale(L, 1.0f / (d > 1e-4f ? d : 1e-4f));
-        ndl = v3dot(n, ld); if (ndl <= 0) return v3make(0, 0, 0);
-        if (l->type != BB3D_LIGHT_POINT) {
-            float half = BB3D_DEG2RAD(bb3d_clampf(l->cone_deg, 5, 170) * 0.5f), ca = v3dot(v3scale(ld, -1), axis);
-            spot = smoothstepf(cosf(fminf(half + 0.35f, 3.1f)), cosf(half * 0.6f), ca);
-        }
+        ndl = (v3dot(n, ld) + wrap) / (1 + wrap); if (ndl <= 0) return v3make(0, 0, 0);
+        if (!l->point) spot = smoothstepf(l->cos_outer, l->cos_inner, v3dot(v3scale(ld, -1), l->axis));
         att = l->intensity * 1.6f / (0.6f + d * d * 0.5f);
-        return v3scale(col, ndl * spot * att);
+        return v3scale(l->col, ndl * spot * att);
     }
+}
+typedef struct {
+    light_k lk[BB3D_MAX_LIGHTS]; int nl, key;
+    v3 sky, ground; float amb;
+} shade_env;
+static void vertex_light(const shade_env *E, v3 n, v3 p, float ao, float out[6]) {
+    float h = 0.5f + 0.5f * n.z, a = E->amb * ao, dl = 0.55f + 0.45f * ao; v3 base, key = v3make(0, 0, 0); int l;
+    base = v3scale(v3lerp(E->ground, E->sky, h), a);
+    for (l = 0; l < E->nl; l++) {
+        v3 lc;
+        if (!E->lk[l].on) continue;
+        lc = v3scale(light_contrib(&E->lk[l], n, p), dl);
+        if (l == E->key) key = lc; else base = v3add(base, lc);
+    }
+    out[0] = base.x; out[1] = base.y; out[2] = base.z; out[3] = key.x; out[4] = key.y; out[5] = key.z;
 }
 
 static void line3d(bb3d_frame *f, const bb3d_view *v, v3 a, v3 b, const uint8_t c[4], int depth_test, int thick) {
@@ -503,28 +587,143 @@ static void draw_frustum(bb3d_frame *f, const bb3d_view *v, const bb3d_cam_state
     line3d(f, v, v3scale(v3add(cn[2], cn[3]), 0.5f), v3add(v3scale(v3add(cn[2], cn[3]), 0.5f), v3scale(u2, d * th * 0.25f)), c, 1, thick);
 }
 
+/* ---- ambient occlusion helpers ---- */
+#define OCC_N 128
+/* lowest geometry height above each floor cell, rendered from below (orthographic, depth-only) */
+static void occ_build(bb3d_world *w, const bb3d_scene *s) {
+    raster_ctx rc; int i, j; float E = fmaxf(s->room.width, s->room.depth) * 0.5f + 0.5f; m4 lv, lp;
+    uint64_t key = bb3d_fnv1a(&E, sizeof E, w->state_hash ^ 0x5bd1e995ull);
+    if (w->occ && key == w->occ_key) return;
+    if (!w->occ) { w->occ = (float *)malloc(sizeof(float) * OCC_N * OCC_N); if (!w->occ) return; }
+    w->occ_key = key; w->occ_ext = E;
+    lv = m4lookat(v3make(0, 0, -1.0f), v3make(0, 0, 0), 0); lp = m4ortho(-E, E, -E, E, 0.5f, 4.5f);
+    w->occ_vp = m4mul(lp, lv);
+    for (i = 0; i < OCC_N * OCC_N; i++) w->occ[i] = 1.0f;
+    memset(&rc, 0, sizeof rc); rc.depth_only = 1; rc.zbuf = w->occ; rc.zw = rc.zh = OCC_N;
+    for (i = 0; i < w->n_inst; i++) {
+        const instance *in = &w->inst[i]; const bb3d_mesh *m = &w->cache[in->ce].mesh;
+        if (BB3D_ENTITY_KIND(in->entity) == BB3D_KIND_ROOM || (in->flags & INST_CAMERA)) continue;
+        for (j = 0; j < m->nt; j++) {
+            cvert cv[3]; int k; tri_shade ts; memset(&ts, 0, sizeof ts);
+            for (k = 0; k < 3; k++) { float c4[4]; v3 p = m4point(in->xf, m->v[m->idx[j * 3 + k]]); m4xform4(w->occ_vp, p, c4); memset(&cv[k], 0, sizeof cv[k]); cv[k].x = c4[0]; cv[k].y = c4[1]; cv[k].z = c4[2]; cv[k].w = c4[3]; }
+            draw_clip_tri(&rc, cv, &ts);
+        }
+    }
+}
+static float occ_height(const bb3d_world *w, float x, float y) {
+    float c[4]; int u, v; m4xform4(w->occ_vp, v3make(x, y, 0), c);
+    u = (int)((c[0] / c[3] * 0.5f + 0.5f) * OCC_N); v = (int)((1 - (c[1] / c[3] * 0.5f + 0.5f)) * OCC_N);
+    if (u < 0 || v < 0 || u >= OCC_N || v >= OCC_N) return 9.0f;
+    return -0.5f + 4.0f * w->occ[v * OCC_N + u];       /* depth 0..1 over [near 0.5, far 4.5] from z = -1 */
+}
+static float floor_ao(const bb3d_world *w, const bb3d_scene *s, v3 p) {
+    static const float K[13][2] = { {0,0}, {0.12f,0}, {-0.12f,0}, {0,0.12f}, {0,-0.12f},
+        {0.30f,0.0f}, {-0.30f,0.0f}, {0.0f,0.30f}, {0.0f,-0.30f}, {0.21f,0.21f}, {-0.21f,0.21f}, {0.21f,-0.21f}, {-0.21f,-0.21f} };
+    float occ = 0, ao; int i;
+    for (i = 0; i < 13; i++) { float h = occ_height(w, p.x + K[i][0], p.y + K[i][1]); occ += (i == 0 ? 2.0f : 1.0f) * (1.0f - smoothstepf(0.0f, 1.5f, h)); }
+    ao = 1.0f - 0.62f * occ / 14.0f;
+    if (s->room.indoor) {
+        float hw = s->room.width * 0.5f, hd = s->room.depth * 0.5f;
+        if (s->room.wall_north) ao *= 0.62f + 0.38f * smoothstepf(0, 0.55f, hd - p.y);
+        if (s->room.wall_south) ao *= 0.62f + 0.38f * smoothstepf(0, 0.55f, p.y + hd);
+        if (s->room.wall_east) ao *= 0.62f + 0.38f * smoothstepf(0, 0.55f, hw - p.x);
+        if (s->room.wall_west) ao *= 0.62f + 0.38f * smoothstepf(0, 0.55f, p.x + hw);
+    }
+    return ao;
+}
+static float wall_ao(const bb3d_scene *s, v3 p) {
+    float hw = s->room.width * 0.5f, hd = s->room.depth * 0.5f, ao = 0.6f + 0.4f * smoothstepf(0, 0.7f, p.z);
+    /* inside corners: distance to the perpendicular walls that exist */
+    if (fabsf(fabsf(p.y) - hd) < 1e-3f) {
+        if (s->room.wall_east) ao *= 0.7f + 0.3f * smoothstepf(0, 0.5f, hw - p.x);
+        if (s->room.wall_west) ao *= 0.7f + 0.3f * smoothstepf(0, 0.5f, p.x + hw);
+    } else {
+        if (s->room.wall_north) ao *= 0.7f + 0.3f * smoothstepf(0, 0.5f, hd - p.y);
+        if (s->room.wall_south) ao *= 0.7f + 0.3f * smoothstepf(0, 0.5f, p.y + hd);
+    }
+    return ao;
+}
+
+/* light edge smoothing (interactive mode): luma-contrast detection, blend across the dominant edge direction */
+static void edge_smooth(bb3d_world *w, bb3d_frame *f) {
+    int W = f->w, H = f->h, x, y; size_t n = (size_t)W * H; uint8_t *src, *L;
+    if (W < 3 || H < 3) return;
+    if (w->aa_cap < n) { free(w->aa_buf); w->aa_buf = (uint8_t *)malloc(n * 5); w->aa_cap = w->aa_buf ? n : 0; if (!w->aa_buf) return; }
+    src = w->aa_buf; L = w->aa_buf + n * 4;
+    memcpy(src, f->rgba, n * 4);
+    for (x = 0; x < (int)n; x++) L[x] = (uint8_t)((src[x * 4] * 77 + src[x * 4 + 1] * 150 + src[x * 4 + 2] * 29) >> 8);
+    for (y = 1; y < H - 1; y++) for (x = 1; x < W - 1; x++) {
+        int o = y * W + x, lm = L[o], ln = L[o - W], ls = L[o + W], le = L[o + 1], lw = L[o - 1];
+        int mx = lm, mn = lm, range, eh, ev, nb, gn, gs; float blend, sub;
+        if (ln > mx) mx = ln; if (ls > mx) mx = ls; if (le > mx) mx = le; if (lw > mx) mx = lw;
+        if (ln < mn) mn = ln; if (ls < mn) mn = ls; if (le < mn) mn = le; if (lw < mn) mn = lw;
+        range = mx - mn;
+        if (range < 10 || range * 8 < mx) continue;
+        eh = abs(ln + ls - 2 * lm); ev = abs(le + lw - 2 * lm);
+        if (eh >= ev) { gn = abs(ln - lm); gs = abs(ls - lm); nb = gn >= gs ? o - W : o + W; }
+        else { gn = abs(le - lm); gs = abs(lw - lm); nb = gn >= gs ? o + 1 : o - 1; }
+        sub = fabsf((float)(ln + ls + le + lw) * 0.25f - (float)lm) / (float)range;
+        sub = smoothstepf(0, 1, sub);
+        blend = 0.18f + 0.32f * sub;
+        {
+            uint8_t *p = f->rgba + (size_t)o * 4; const uint8_t *a = src + (size_t)o * 4, *b = src + (size_t)nb * 4; int q;
+            for (q = 0; q < 3; q++) p[q] = (uint8_t)((float)a[q] + ((float)b[q] - (float)a[q]) * blend + 0.5f);
+        }
+    }
+}
+
+
+/* cut-away: when the view is outside a wall, that wall is back-face culled; things mounted on it (windows, doors,
+ * frames, panels, mirrors, wall cabinets) are hidden with it so they do not float in front of the room */
+static int wall_hidden_object(const bb3d_scene *s, const bb3d_render_opts *o, const instance *in) {
+    static const char *const MOUNTED[] = { "window", "door", "wall_panel", "picture_frame", "mirror_round", "wall_cabinet", NULL };
+    const bb3d_object *ob; float hw, hd; int k, mounted = 0; v3 toeye_dir;
+    if (!s->room.indoor || BB3D_ENTITY_KIND(in->entity) != BB3D_KIND_OBJECT) return 0;
+    ob = &s->objects[BB3D_ENTITY_INDEX(in->entity)];
+    for (k = 0; MOUNTED[k]; k++) if (!strcmp(ob->asset, MOUNTED[k])) mounted = 1;
+    if (!mounted) return 0;
+    hw = s->room.width * 0.5f; hd = s->room.depth * 0.5f;
+    toeye_dir = o->view.ortho ? v3make(o->view.view.m[2], o->view.view.m[6], o->view.view.m[10]) : v3make(0, 0, 0);
+#define OUTSIDE(px, py, nx, ny) (o->view.ortho ? (toeye_dir.x * (nx) + toeye_dir.y * (ny) < 0) : ((o->view.eye.x - (px)) * (nx) + (o->view.eye.y - (py)) * (ny) < 0))
+    if (s->room.wall_north && fabsf(ob->pos[1] - hd) < 0.35f && OUTSIDE(0, hd, 0, -1)) return 1;
+    if (s->room.wall_south && fabsf(ob->pos[1] + hd) < 0.35f && OUTSIDE(0, -hd, 0, 1)) return 1;
+    if (s->room.wall_east && fabsf(ob->pos[0] - hw) < 0.35f && OUTSIDE(hw, 0, -1, 0)) return 1;
+    if (s->room.wall_west && fabsf(ob->pos[0] + hw) < 0.35f && OUTSIDE(-hw, 0, 1, 0)) return 1;
+#undef OUTSIDE
+    return 0;
+}
+
+static int ensure_vbuf(bb3d_world *w, int nv) {
+    if (w->vcap >= nv) return 0;
+    free(w->vclip); free(w->virr); free(w->vlc); free(w->vwp);
+    w->vclip = (float *)malloc(sizeof(float) * 4 * (size_t)nv); w->virr = (float *)malloc(sizeof(float) * VSTRIDE_IRR * (size_t)nv);
+    w->vlc = (float *)malloc(sizeof(float) * 4 * (size_t)nv); w->vwp = (v3 *)malloc(sizeof(v3) * (size_t)nv);
+    if (!w->vclip || !w->virr || !w->vlc || !w->vwp) { free(w->vclip); free(w->virr); free(w->vlc); free(w->vwp); w->vclip = w->virr = w->vlc = NULL; w->vwp = NULL; w->vcap = 0; return -1; }
+    w->vcap = nv; return 0;
+}
+static m4 normal_matrix(m4 a) {
+    /* cofactor matrix of the upper 3x3 (= inverse transpose times determinant): correct for non-uniform scale */
+    m4 r = m4identity(); const float *m = a.m;
+    r.m[0] = m[5] * m[10] - m[6] * m[9];  r.m[1] = m[6] * m[8] - m[4] * m[10]; r.m[2] = m[4] * m[9] - m[5] * m[8];
+    r.m[4] = m[2] * m[9] - m[1] * m[10]; r.m[5] = m[0] * m[10] - m[2] * m[8]; r.m[6] = m[1] * m[8] - m[0] * m[9];
+    r.m[8] = m[1] * m[6] - m[2] * m[5];  r.m[9] = m[2] * m[4] - m[0] * m[6];  r.m[10] = m[0] * m[5] - m[1] * m[4];
+    return r;
+}
+
 void bb3d_render(bb3d_world *w, const bb3d_scene *s, const bb3d_render_opts *o, bb3d_frame *f) {
     const bb3d_shot *sh = o->shot >= 0 && o->shot < s->n_shots ? &s->shots[o->shot] : NULL;
     m4 vp = m4mul(o->view.proj, o->view.view);
-    raster_ctx rc; int i, j, key = -1, on[BB3D_MAX_LIGHTS]; size_t npx = (size_t)f->w * f->h;
+    raster_ctx rc; int i, j, key = -1, on[BB3D_MAX_LIGHTS], quality = (o->flags & BB3D_DRAW_QUALITY) != 0, ss = quality ? 2 : 1;
+    int total_v = 0, *vbase = NULL, SW = f->w * ss, SH = f->h * ss, rows, y0; shade_env E;
     v3 view_dir = v3make(-o->view.view.m[2], -o->view.view.m[6], -o->view.view.m[10]);
-    float amb = s->room.indoor ? 0.16f : 0.30f;
-
-    /* background */
-    for (i = 0; i < f->h; i++) {
-        float t = (float)i / (float)(f->h > 1 ? f->h - 1 : 1); uint8_t r, g, b;
-        if (s->room.indoor) { r = (uint8_t)(52 - 18 * t); g = (uint8_t)(56 - 18 * t); b = (uint8_t)(64 - 18 * t); }
-        else { r = (uint8_t)(150 + 60 * t); g = (uint8_t)(188 + 40 * t); b = (uint8_t)(230 + 15 * t); }
-        for (j = 0; j < f->w; j++) { uint8_t *p = f->rgba + ((size_t)i * f->w + j) * 4; p[0] = r; p[1] = g; p[2] = b; p[3] = 255; }
-    }
-    for (i = 0; i < (int)npx; i++) { f->depth[i] = 1.0f; f->ids[i] = 0; }
+    tone_init();
     for (i = 0; i < s->n_lights; i++) on[i] = bb3d_shot_light_on(s, sh, i);
 
-    memset(&rc, 0, sizeof rc); rc.f = f;
-    /* shadow map from the key light */
+    memset(&rc, 0, sizeof rc);
+    /* ---- shadow map from the key light (cached while only the view changes) */
     if (o->flags & BB3D_DRAW_SHADOWS) key = pick_key_light(s, sh);
     if (key >= 0) {
-        const bb3d_light *l = &s->lights[key]; m4 lv, lp; int n = 640; float ext = fmaxf(s->room.width, s->room.depth) * 0.75f + 1.0f;
+        const bb3d_light *l = &s->lights[key]; m4 lv, lp; int n = quality ? 1024 : 640; float ext = fmaxf(s->room.width, s->room.depth) * 0.75f + 1.0f;
         v3 lpos = v3make(l->pos[0], l->pos[1], l->pos[2]), ltg = v3make(l->target[0], l->target[1], l->target[2]);
         if (w->smap_size != n) { free(w->smap); w->smap = (float *)malloc((size_t)n * n * sizeof(float)); w->smap_size = w->smap ? n : 0; w->smap_key = 0; }
         if (w->smap) {
@@ -536,97 +735,171 @@ void bb3d_render(bb3d_world *w, const bb3d_scene *s, const bb3d_render_opts *o, 
                 lv = m4lookat(lpos, l->type == BB3D_LIGHT_POINT ? v3add(lpos, v3make(0.001f, 0.001f, -1)) : ltg, 0); lp = m4perspective(fov, 1, 0.1f, 60.0f);
             }
             rc.light_vp = m4mul(lp, lv); rc.smap = w->smap; rc.smap_n = n;
+            rc.pcf = quality ? 3 : 2; rc.pcf_step = quality ? 1.25f : 1.0f;
             {
-                /* the shadow map depends only on geometry + key light: reuse it while orbiting/zooming */
                 uint64_t sk = bb3d_fnv1a(rc.light_vp.m, sizeof rc.light_vp.m, w->state_hash ^ 0x9e3779b97f4a7c15ull);
-                if (sk == w->smap_key) goto shadow_done;
-                w->smap_key = sk;
-            }
-            for (i = 0; i < n * n; i++) w->smap[i] = 1.0f;
-            rc.depth_only = 1; rc.zbuf = w->smap; rc.zw = rc.zh = n;
-            for (i = 0; i < w->n_inst; i++) {
-                const instance *in = &w->inst[i]; const bb3d_mesh *m = &w->cache[in->ce].mesh;
-                if (in->flags & INST_NO_SHADOW) continue;
-                if (BB3D_ENTITY_KIND(in->entity) == BB3D_KIND_ROOM && BB3D_ENTITY_INDEX(in->entity) == 1 && l->type == BB3D_LIGHT_SUN) continue;
-                for (j = 0; j < m->nt; j++) {
-                    cvert cv[3]; int k; tri_shade ts; memset(&ts, 0, sizeof ts);
-                    if (m->emis[j]) continue;
-                    for (k = 0; k < 3; k++) { float c4[4]; v3 p = m4point(in->xf, m->v[m->idx[j * 3 + k]]); m4xform4(rc.light_vp, p, c4); cv[k].x = c4[0]; cv[k].y = c4[1]; cv[k].z = c4[2]; cv[k].w = c4[3]; cv[k].wp = p; }
-                    draw_clip_tri(&rc, cv, &ts);
+                sk = bb3d_fnv1a(&n, sizeof n, sk);
+                if (sk != w->smap_key) {
+                    raster_ctx dc; memset(&dc, 0, sizeof dc);
+                    w->smap_key = sk;
+                    for (i = 0; i < n * n; i++) w->smap[i] = 1.0f;
+                    dc.depth_only = 1; dc.zbuf = w->smap; dc.zw = dc.zh = n;
+                    for (i = 0; i < w->n_inst; i++) {
+                        const instance *in = &w->inst[i]; const bb3d_mesh *m = &w->cache[in->ce].mesh;
+                        if (in->flags & INST_NO_SHADOW) continue;
+                        if (BB3D_ENTITY_KIND(in->entity) == BB3D_KIND_ROOM && BB3D_ENTITY_INDEX(in->entity) == 1 && l->type == BB3D_LIGHT_SUN) continue;
+                        for (j = 0; j < m->nt; j++) {
+                            cvert cv[3]; int k; tri_shade ts; memset(&ts, 0, sizeof ts);
+                            if (m->emis[j]) continue;
+                            for (k = 0; k < 3; k++) { float c4[4]; v3 p = m4point(in->xf, m->v[m->idx[j * 3 + k]]); m4xform4(rc.light_vp, p, c4); memset(&cv[k], 0, sizeof cv[k]); cv[k].x = c4[0]; cv[k].y = c4[1]; cv[k].z = c4[2]; cv[k].w = c4[3]; }
+                            draw_clip_tri(&dc, cv, &ts);
+                        }
+                    }
                 }
             }
-        shadow_done:
-            rc.depth_only = 0;
         } else key = -1;
     }
-    /* deferred shadow buffers */
-    if (key >= 0) {
-        if (w->gcap < npx) {
-            free(w->glc); free(w->gsh); free(w->gflag);
-            w->glc = (float *)malloc(npx * 4 * sizeof(float)); w->gsh = (uint8_t *)malloc(npx * 3); w->gflag = (uint8_t *)malloc(npx);
-            w->gcap = (w->glc && w->gsh && w->gflag) ? npx : 0;
-        }
-        if (w->gcap >= npx) { rc.glc = w->glc; rc.gsh = w->gsh; rc.gflag = w->gflag; memset(w->gflag, 0, npx); }
-        else key = -1;
-    }
-    /* main pass */
+    /* ---- ambient occlusion support (floor occupancy from below) */
+    occ_build(w, s);
+    /* ---- shading environment */
+    memset(&E, 0, sizeof E);
+    E.nl = s->n_lights; E.key = key;
+    for (i = 0; i < s->n_lights; i++) light_prepare(&s->lights[i], on[i], &E.lk[i]);
+    if (s->room.indoor) { E.amb = 0.34f; E.sky = v3make(1.0f, 1.0f, 1.04f); E.ground = v3make(0.62f, 0.56f, 0.50f); }
+    else { E.amb = 0.42f; E.sky = v3make(0.92f, 0.97f, 1.10f); E.ground = v3make(0.55f, 0.55f, 0.48f); }
+    /* ---- vertex stage */
+    vbase = (int *)malloc(sizeof(int) * (size_t)(w->n_inst + 1));
+    if (!vbase) return;
+    for (i = 0; i < w->n_inst; i++) { vbase[i] = total_v; total_v += w->cache[w->inst[i].ce].mesh.nv; }
+    if (ensure_vbuf(w, total_v > 0 ? total_v : 1)) { free(vbase); return; }
     for (i = 0; i < w->n_inst; i++) {
-        const instance *in = &w->inst[i]; const bb3d_mesh *m = &w->cache[in->ce].mesh;
-        int is_floor = BB3D_ENTITY_KIND(in->entity) == BB3D_KIND_ROOM && BB3D_ENTITY_INDEX(in->entity) == 0;
+        const instance *in = &w->inst[i]; const bb3d_mesh *m = &w->cache[in->ce].mesh; m4 nm = normal_matrix(in->xf);
+        int kind = BB3D_ENTITY_KIND(in->entity), idx = BB3D_ENTITY_INDEX(in->entity), b = vbase[i];
         if ((in->flags & INST_FIXTURE) && !(o->flags & BB3D_DRAW_FIXTURES)) continue;
         if ((in->flags & INST_CAMERA) && (!(o->flags & BB3D_DRAW_CAMERAS) || in->camera == o->exclude_camera)) continue;
-        if (w->cap_scratch < m->nv) { free(w->scratch); w->scratch = (v3 *)malloc((size_t)m->nv * sizeof(v3)); w->cap_scratch = w->scratch ? m->nv : 0; if (!w->scratch) return; }
-        for (j = 0; j < m->nv; j++) w->scratch[j] = m4point(in->xf, m->v[j]);
-        for (j = 0; j < m->nt; j++) {
-            v3 a = w->scratch[m->idx[j * 3]], b = w->scratch[m->idx[j * 3 + 1]], c = w->scratch[m->idx[j * 3 + 2]];
-            v3 n = v3cross(v3sub(b, a), v3sub(c, a)), cen = v3scale(v3add(v3add(a, b), c), 1.0f / 3.0f), toeye;
-            v3 alb, base, keyc = v3make(0, 0, 0); tri_shade ts; cvert cv[3]; int k, l;
-            if (v3len(n) < 1e-12f) continue;
-            n = v3norm(n);
-            toeye = o->view.ortho ? v3scale(view_dir, -1) : v3sub(o->view.eye, cen);
-            if (v3dot(n, toeye) < 0) { if (in->flags & INST_CULL_BACK) continue; n = v3scale(n, -1); }
-            alb = v3make(m->col[j * 3] / 255.0f, m->col[j * 3 + 1] / 255.0f, m->col[j * 3 + 2] / 255.0f);
-            alb = v3make(alb.x * alb.x, alb.y * alb.y, alb.z * alb.z);      /* ~sRGB -> linear */
-            if (m->emis[j]) { ts.lit[0] = ts.lit[1] = 255; ts.lit[2] = 236; ts.use_shadow = 0; }
-            else {
-                float hemi = amb * (0.65f + 0.35f * n.z);
-                base = v3make(hemi, hemi, hemi * 1.05f);
-                for (l = 0; l < s->n_lights; l++) {
-                    v3 lc;
-                    if (!on[l]) continue;
-                    lc = light_contrib(&s->lights[l], n, cen);
-                    if (l == key) keyc = lc; else base = v3add(base, lc);
-                }
-                {
-                    v3 full = v3mul(alb, v3add(base, keyc)), shad = v3mul(alb, base);
-                    ts.lit[0] = to_srgb8(full.x); ts.lit[1] = to_srgb8(full.y); ts.lit[2] = to_srgb8(full.z);
-                    ts.shadowed[0] = to_srgb8(shad.x); ts.shadowed[1] = to_srgb8(shad.y); ts.shadowed[2] = to_srgb8(shad.z);
-                    ts.use_shadow = key >= 0 && rc.gflag && (keyc.x + keyc.y + keyc.z) > 0.004f && !(in->flags & INST_NO_SHADOW);
-                }
-            }
-            (void)is_floor;
-            ts.id = in->entity + 1;   /* +1 so that 0 means "nothing" even for room 0 */
-            for (k = 0; k < 3; k++) {
-                float c4[4]; v3 p = k == 0 ? a : k == 1 ? b : c; m4xform4(vp, p, c4); cv[k].x = c4[0]; cv[k].y = c4[1]; cv[k].z = c4[2]; cv[k].w = c4[3]; cv[k].wp = p;
-                if (ts.use_shadow) m4xform4(rc.light_vp, p, cv[k].lc);
-            }
-            draw_clip_tri(&rc, cv, &ts);
+        if (wall_hidden_object(s, o, in)) continue;
+        for (j = 0; j < m->nv; j++) {
+            v3 p = m4point(in->xf, m->v[j]), n = m->n ? v3norm(m4dir(nm, m->n[j])) : v3make(0, 0, 1); float ao = 1;
+            if (kind == BB3D_KIND_ROOM) ao = idx == 0 ? floor_ao(w, s, p) : wall_ao(s, p);
+            else if (kind == BB3D_KIND_OBJECT || kind == BB3D_KIND_ACTOR) ao = 0.6f + 0.4f * smoothstepf(0.0f, 0.3f, p.z);
+            w->vwp[b + j] = p;
+            m4xform4(vp, p, w->vclip + (size_t)(b + j) * 4);
+            if (key >= 0) m4xform4(rc.light_vp, p, w->vlc + (size_t)(b + j) * 4);
+            vertex_light(&E, n, p, ao, w->virr + (size_t)(b + j) * VSTRIDE_IRR);
         }
     }
-    /* deferred shadow resolve: one test per visible pixel */
-    if (key >= 0 && rc.gflag) {
-        size_t o;
-        for (o = 0; o < npx; o++) if (rc.gflag[o]) {
-            float vis = shadow_vis(&rc, rc.glc + o * 4);
-            if (vis < 1) {
-                uint8_t *p = f->rgba + o * 4; const uint8_t *sc = rc.gsh + o * 3;
-                p[0] = (uint8_t)(sc[0] + (p[0] - sc[0]) * vis); p[1] = (uint8_t)(sc[1] + (p[1] - sc[1]) * vis); p[2] = (uint8_t)(sc[2] + (p[2] - sc[2]) * vis);
+    /* ---- raster stage, in strips (one strip covering the frame in interactive mode) */
+    rows = ss > 1 ? 64 : SH;
+    if (ss > 1) {
+        size_t sn = (size_t)SW * rows;
+        if (w->strip_cap < sn) {
+            free(w->s_rgba); free(w->s_depth); free(w->s_ids);
+            w->s_rgba = (uint8_t *)malloc(sn * 4); w->s_depth = (float *)malloc(sn * sizeof(float)); w->s_ids = (uint32_t *)malloc(sn * sizeof(uint32_t));
+            w->strip_cap = (w->s_rgba && w->s_depth && w->s_ids) ? sn : 0;
+            if (!w->strip_cap) { free(vbase); return; }
+        }
+    }
+    {
+        size_t gn = (size_t)SW * rows;
+        if (key >= 0 && w->gcap < gn) {
+            free(w->glc); free(w->gsh); free(w->gflag);
+            w->glc = (float *)malloc(gn * 4 * sizeof(float)); w->gsh = (uint8_t *)malloc(gn * 3); w->gflag = (uint8_t *)malloc(gn);
+            w->gcap = (w->glc && w->gsh && w->gflag) ? gn : 0;
+        }
+        if (key >= 0 && w->gcap < gn) key = -1;
+    }
+    rc.W = SW; rc.Htot = SH;
+    for (y0 = 0; y0 < SH; y0 += rows) {
+        int y1 = y0 + rows > SH ? SH : y0 + rows, r; size_t sn = (size_t)SW * (size_t)(y1 - y0), q;
+        rc.y0 = y0; rc.y1 = y1;
+        rc.rgba = ss > 1 ? w->s_rgba : f->rgba; rc.depth = ss > 1 ? w->s_depth : f->depth; rc.ids = ss > 1 ? w->s_ids : f->ids;
+        rc.glc = key >= 0 ? w->glc : NULL; rc.gsh = key >= 0 ? w->gsh : NULL; rc.gflag = key >= 0 ? w->gflag : NULL;
+        /* background */
+        for (r = y0; r < y1; r++) {
+            float t = (float)(r / ss) / (float)(f->h > 1 ? f->h - 1 : 1); uint8_t cr, cg, cb; int x;
+            if (s->room.indoor) { cr = (uint8_t)(58 - 20 * t); cg = (uint8_t)(62 - 20 * t); cb = (uint8_t)(70 - 20 * t); }
+            else { cr = (uint8_t)(150 + 60 * t); cg = (uint8_t)(188 + 40 * t); cb = (uint8_t)(230 + 15 * t); }
+            for (x = 0; x < SW; x++) { uint8_t *p = rc.rgba + ((size_t)(r - y0) * SW + x) * 4; p[0] = cr; p[1] = cg; p[2] = cb; p[3] = 255; }
+        }
+        for (q = 0; q < sn; q++) { rc.depth[q] = 1.0f; rc.ids[q] = 0; }
+        if (rc.gflag) memset(rc.gflag, 0, sn);
+        for (i = 0; i < w->n_inst; i++) {
+            const instance *in = &w->inst[i]; const bb3d_mesh *m = &w->cache[in->ce].mesh; int b = vbase[i];
+            int kind = BB3D_ENTITY_KIND(in->entity);
+            if ((in->flags & INST_FIXTURE) && !(o->flags & BB3D_DRAW_FIXTURES)) continue;
+            if ((in->flags & INST_CAMERA) && (!(o->flags & BB3D_DRAW_CAMERAS) || in->camera == o->exclude_camera)) continue;
+            if (wall_hidden_object(s, o, in)) continue;
+            for (j = 0; j < m->nt; j++) {
+                int ia = b + (int)m->idx[j * 3], ib = b + (int)m->idx[j * 3 + 1], ic = b + (int)m->idx[j * 3 + 2], k, vi[3];
+                v3 a = w->vwp[ia], bb = w->vwp[ib], c = w->vwp[ic], n = v3cross(v3sub(bb, a), v3sub(c, a)), toeye; tri_shade ts; cvert cv[3]; int flip = 0;
+                float ymn, ymx;
+                if (v3len(n) < 1e-14f) continue;
+                /* cheap strip rejection on projected y (only when all vertices are in front of the near plane) */
+                if (ss > 1) {
+                    const float *c0 = w->vclip + (size_t)ia * 4, *c1 = w->vclip + (size_t)ib * 4, *c2 = w->vclip + (size_t)ic * 4;
+                    if (c0[2] + c0[3] > 0 && c1[2] + c1[3] > 0 && c2[2] + c2[3] > 0) {
+                        float y0s = (1 - (c0[1] / c0[3] * 0.5f + 0.5f)) * SH, y1s = (1 - (c1[1] / c1[3] * 0.5f + 0.5f)) * SH, y2s = (1 - (c2[1] / c2[3] * 0.5f + 0.5f)) * SH;
+                        ymn = fminf(y0s, fminf(y1s, y2s)); ymx = fmaxf(y0s, fmaxf(y1s, y2s));
+                        if (ymx < (float)y0 - 1 || ymn > (float)y1 + 1) continue;
+                    }
+                }
+                toeye = o->view.ortho ? v3scale(view_dir, -1) : v3sub(o->view.eye, a);
+                if (v3dot(n, toeye) < 0) { if (in->flags & INST_CULL_BACK) continue; flip = 1; }
+                ts.alb[0] = m->col[j * 3] / 255.0f; ts.alb[1] = m->col[j * 3 + 1] / 255.0f; ts.alb[2] = m->col[j * 3 + 2] / 255.0f;
+                for (k = 0; k < 3; k++) ts.alb[k] = ts.alb[k] * ts.alb[k];      /* ~sRGB -> linear */
+                ts.emissive = m->emis[j];
+                ts.use_shadow = key >= 0 && !m->emis[j] && !(in->flags & INST_NO_SHADOW);
+                ts.id = in->entity + 1;   /* +1 so that 0 means "nothing" even for room 0 */
+                vi[0] = ia; vi[1] = ib; vi[2] = ic;
+                for (k = 0; k < 3; k++) {
+                    const float *cc = w->vclip + (size_t)vi[k] * 4; int q2;
+                    cv[k].x = cc[0]; cv[k].y = cc[1]; cv[k].z = cc[2]; cv[k].w = cc[3];
+                    if (key >= 0) memcpy(cv[k].lc, w->vlc + (size_t)vi[k] * 4, sizeof cv[k].lc); else memset(cv[k].lc, 0, sizeof cv[k].lc);
+                    if (!flip) for (q2 = 0; q2 < VSTRIDE_IRR; q2++) cv[k].irr[q2] = w->virr[(size_t)vi[k] * VSTRIDE_IRR + q2];
+                }
+                if (flip) {
+                    /* two-sided surface seen from behind: light it with the reversed normal */
+                    const bb3d_mesh *mm = m; m4 nm = normal_matrix(in->xf);
+                    for (k = 0; k < 3; k++) {
+                        int lv = (int)mm->idx[j * 3 + k]; v3 nn = mm->n ? v3scale(v3norm(m4dir(nm, mm->n[lv])), -1) : v3scale(v3norm(n), -1);
+                        float ao = (kind == BB3D_KIND_OBJECT || kind == BB3D_KIND_ACTOR) ? 0.6f + 0.4f * smoothstepf(0.0f, 0.3f, w->vwp[vi[k]].z) : 1.0f;
+                        vertex_light(&E, nn, w->vwp[vi[k]], ao, cv[k].irr);
+                    }
+                }
+                draw_clip_tri(&rc, cv, &ts);
+            }
+        }
+        /* deferred shadow resolve: one PCF test per visible pixel of the strip */
+        if (key >= 0 && rc.gflag) {
+            for (q = 0; q < sn; q++) if (rc.gflag[q]) {
+                float vis = shadow_vis(&rc, rc.glc + q * 4);
+                if (vis < 1) {
+                    uint8_t *p = rc.rgba + q * 4; const uint8_t *sc = rc.gsh + q * 3;
+                    p[0] = (uint8_t)(sc[0] + (p[0] - sc[0]) * vis + 0.5f); p[1] = (uint8_t)(sc[1] + (p[1] - sc[1]) * vis + 0.5f); p[2] = (uint8_t)(sc[2] + (p[2] - sc[2]) * vis + 0.5f);
+                }
+            }
+        }
+        /* supersampled strip -> output rows (box filter; id of the first sample, nearest depth) */
+        if (ss > 1) {
+            int oy;
+            for (oy = y0 / 2; oy < y1 / 2; oy++) {
+                int x, ry = oy * 2 - y0;
+                for (x = 0; x < f->w; x++) {
+                    size_t s0 = (size_t)ry * SW + (size_t)x * 2, s1 = s0 + 1, s2 = s0 + SW, s3 = s2 + 1, oo = (size_t)oy * f->w + x; int c;
+                    uint8_t *d = f->rgba + oo * 4;
+                    for (c = 0; c < 3; c++) d[c] = (uint8_t)((rc.rgba[s0 * 4 + c] + rc.rgba[s1 * 4 + c] + rc.rgba[s2 * 4 + c] + rc.rgba[s3 * 4 + c] + 2) >> 2);
+                    d[3] = 255;
+                    f->depth[oo] = fminf(fminf(rc.depth[s0], rc.depth[s1]), fminf(rc.depth[s2], rc.depth[s3]));
+                    f->ids[oo] = rc.ids[s0];
+                }
             }
         }
     }
+    free(vbase);
+    if (!quality) edge_smooth(w, f);
     /* overlays */
     if (o->flags & BB3D_DRAW_GRID) {
-        float hw = s->room.width * 0.5f, hd = s->room.depth * 0.5f, x, y; uint8_t minor[4] = {255, 255, 255, 40}, major[4] = {255, 255, 255, 90};
+        float hw = s->room.width * 0.5f, hd = s->room.depth * 0.5f, x, y; uint8_t minor[4] = {255, 255, 255, 34}, major[4] = {255, 255, 255, 80};
         for (x = -floorf(hw / 0.5f) * 0.5f; x <= hw + 1e-3f; x += 0.5f) line3d(f, &o->view, v3make(x, -hd, 0.002f), v3make(x, hd, 0.002f), fabsf(fmodf(x, 1.0f)) < 1e-3f ? major : minor, 1, 1);
         for (y = -floorf(hd / 0.5f) * 0.5f; y <= hd + 1e-3f; y += 0.5f) line3d(f, &o->view, v3make(-hw, y, 0.002f), v3make(hw, y, 0.002f), fabsf(fmodf(y, 1.0f)) < 1e-3f ? major : minor, 1, 1);
     }
@@ -648,6 +921,13 @@ void bb3d_render(bb3d_world *w, const bb3d_scene *s, const bb3d_render_opts *o, 
         for (j = 0; j < a->n_path; j++) { v3 p = v3make(a->path[j].pos[0], a->path[j].pos[1], 0.01f);
             line3d(f, &o->view, v3add(p, v3make(-0.06f, 0, 0)), v3add(p, v3make(0.06f, 0, 0)), c, 0, 2); line3d(f, &o->view, v3add(p, v3make(0, -0.06f, 0)), v3add(p, v3make(0, 0.06f, 0)), c, 0, 2); }
     }
+    if ((o->flags & BB3D_DRAW_ACTOR_PATHS) && s->loc.present) for (i = 0; i < s->loc.n_walk; i++) {
+        /* customer / walking paths read from the location layer: dashed green */
+        const bb3d_walkpath *p = &s->loc.walk[i]; uint8_t c[4] = {90, 210, 120, 220};
+        for (j = 0; j + 1 < p->n; j++) { int k; for (k = 0; k < 8; k += 2) {
+            v3 a = v3make(p->pts[j][0], p->pts[j][1], 0.012f), b = v3make(p->pts[j + 1][0], p->pts[j + 1][1], 0.012f);
+            line3d(f, &o->view, v3lerp(a, b, (float)k / 8.0f), v3lerp(a, b, (float)(k + 1) / 8.0f), c, 1, 2); } }
+    }
     if (o->flags & (BB3D_DRAW_FRUSTA | BB3D_DRAW_CAM_PATHS)) for (i = 0; i < s->n_shots; i++) {
         const bb3d_shot *si = &s->shots[i]; int active = sh == si; bb3d_cam_state cs; int k;
         uint8_t cf[4] = {120, 180, 255, 120}, ca[4] = {80, 220, 255, 255}, cp[4] = {255, 150, 40, 255};
@@ -667,11 +947,11 @@ void bb3d_render(bb3d_world *w, const bb3d_scene *s, const bb3d_render_opts *o, 
         if (!bb3d_world_entity_bounds(w, o->selected, &lo, &hi)) draw_box_lines(f, &o->view, v3sub(lo, v3make(0.02f, 0.02f, 0.02f)), v3add(hi, v3make(0.02f, 0.02f, 0.02f)), c);
     }
     if (o->flags & BB3D_DRAW_SAFE_GUIDES) {
-        uint8_t g[4] = {255, 255, 255, 90}; float x0 = f->w * 0.06f, x1 = f->w * 0.94f, y0 = f->h * 0.11f, y1 = f->h * 0.80f;
+        uint8_t g[4] = {255, 255, 255, 90}; float x0 = f->w * 0.06f, x1 = f->w * 0.94f, yy0 = f->h * 0.11f, yy1 = f->h * 0.80f;
         /* rule-of-thirds and a conservative social-video caption/UI-safe zone (planning guide, not a platform spec) */
         bb3d_draw_line2d(f, f->w / 3.0f, 0, f->w / 3.0f, (float)f->h, g); bb3d_draw_line2d(f, f->w * 2 / 3.0f, 0, f->w * 2 / 3.0f, (float)f->h, g);
         bb3d_draw_line2d(f, 0, f->h / 3.0f, (float)f->w, f->h / 3.0f, g); bb3d_draw_line2d(f, 0, f->h * 2 / 3.0f, (float)f->w, f->h * 2 / 3.0f, g);
-        bb3d_draw_line2d(f, x0, y0, x1, y0, g); bb3d_draw_line2d(f, x1, y0, x1, y1, g); bb3d_draw_line2d(f, x1, y1, x0, y1, g); bb3d_draw_line2d(f, x0, y1, x0, y0, g);
+        bb3d_draw_line2d(f, x0, yy0, x1, yy0, g); bb3d_draw_line2d(f, x1, yy0, x1, yy1, g); bb3d_draw_line2d(f, x1, yy1, x0, yy1, g); bb3d_draw_line2d(f, x0, yy1, x0, yy0, g);
     }
 }
 

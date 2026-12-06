@@ -15,6 +15,9 @@ int bb3d_render_plan(bb3d_world *w, const bb3d_scene *s, int shot, int px, bb3d_
 typedef struct { int frames_written; uint64_t sheet_hash; char sheet_path[600]; char manifest_path[600]; } bb3d_story_result;
 /* Writes <dir>/<scene>_r<rev>_<shot>_{start,end}.png, <dir>/<scene>_r<rev>_storyboard.png and _storyboard.json */
 int bb3d_storyboard_export(bb3d_world *w, const bb3d_scene *s, const char *dir, bb3d_story_result *res);
+/* Storyboard frames use the quality preview (BB3D_DRAW_QUALITY) unless turned off (tests / fast exports). */
+void bb3d_storyboard_set_quality(int on);
+int bb3d_storyboard_quality(void);
 /* Shot facts for labels and UI (distance to subject, camera height, focal equivalent, framing check) */
 typedef struct { float distance_m, height_m, focal_equiv_mm, subject_fill; int subject_visible; } bb3d_shot_facts;
 void bb3d_shot_facts_get(bb3d_world *w, const bb3d_scene *s, int shot, float t, bb3d_shot_facts *f);

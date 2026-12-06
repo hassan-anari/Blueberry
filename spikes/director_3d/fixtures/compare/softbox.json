@@ -1,0 +1,149 @@
+{
+ "schema": "blueberry.director3d.scene",
+ "schema_version": 1,
+ "scene_id": "compare-softbox",
+ "content_id": "renderer-comparison",
+ "revision": 1,
+ "parent_revision": 0,
+ "provenance": "builtin",
+ "title": {
+  "fa": "مقایسه رندر",
+  "en": "Renderer comparison: softbox (Forma source: assets_forma/softbox.forma)"
+ },
+ "units": "m",
+ "up_axis": "z",
+ "handedness": "right",
+ "forward_axis": "+y",
+ "room": {
+  "type": "indoor",
+  "width": 4,
+  "depth": 4,
+  "height": 2.7,
+  "certainty": "estimated",
+  "walls": [
+   "north"
+  ],
+  "floor_color": [
+   0.62,
+   0.6,
+   0.57
+  ],
+  "wall_color": [
+   0.8,
+   0.8,
+   0.78
+  ]
+ },
+ "objects": [
+  {
+   "id": "subject_asset",
+   "asset": "softbox",
+   "pos": [
+    0,
+    0,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ],
+   "scale": [
+    1,
+    1,
+    1
+   ]
+  }
+ ],
+ "actors": [],
+ "lights": [
+  {
+   "id": "key",
+   "type": "softbox",
+   "role": "key",
+   "pos": [
+    -1.6,
+    -1.4,
+    2.2
+   ],
+   "target": [
+    0,
+    0,
+    0.95
+   ],
+   "intensity": 1.1,
+   "color_temp_k": 5600,
+   "size": [
+    0.6,
+    0.9
+   ],
+   "cone_deg": 80,
+   "enabled": true,
+   "show_fixture": false
+  },
+  {
+   "id": "fill",
+   "type": "panel",
+   "role": "fill",
+   "pos": [
+    1.8,
+    -1.0,
+    1.4
+   ],
+   "target": [
+    0,
+    0,
+    0.95
+   ],
+   "intensity": 0.45,
+   "color_temp_k": 5600,
+   "size": [
+    0.4,
+    0.6
+   ],
+   "cone_deg": 90,
+   "enabled": true,
+   "show_fixture": false
+  }
+ ],
+ "cameras": [
+  {
+   "id": "cmp_cam",
+   "body": "camera_on_tripod",
+   "pos": [
+    1.6487,
+    -2.8556,
+    1.7721
+   ],
+   "target": [
+    0,
+    0,
+    0.95
+   ],
+   "roll": 0,
+   "fov_v_deg": 40.0,
+   "aspect": "16:9"
+  }
+ ],
+ "shots": [
+  {
+   "id": "cmp",
+   "name": {
+    "fa": "مقایسه",
+    "en": "comparison"
+   },
+   "camera": "cmp_cam",
+   "framing": "custom",
+   "duration_s": 2,
+   "lights": [
+    "key",
+    "fill"
+   ],
+   "move": {
+    "type": "static",
+    "amount": 0
+   }
+  }
+ ],
+ "assumptions": []
+}

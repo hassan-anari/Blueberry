@@ -1,0 +1,1128 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "https://github.com/hassan-anari/Blueberry/spikes/director_3d/schemas/location.schema.json",
+ "title": "Blueberry Director 3D location layer (photo-derived environment), schema version 1",
+ "description": "Output contract for a multimodal model (or a person) interpreting location photos. Units metres, Z up, right-handed, +Y = the direction the main photo looks (north wall = the far wall). Origin = centre of the room floor rectangle. Mirrors the C validator in bb3d_scene.c (parse_location); the C validator is authoritative for numeric limits.",
+ "type": "object",
+ "additionalProperties": false,
+ "required": [
+  "schema",
+  "schema_version",
+  "location_id",
+  "title",
+  "units",
+  "up_axis",
+  "generator",
+  "source_photos",
+  "scale",
+  "room",
+  "objects",
+  "uncertain"
+ ],
+ "$defs": {
+  "provenance": {
+   "type": "string",
+   "enum": [
+    "observed",
+    "inferred",
+    "user_provided",
+    "unknown"
+   ]
+  },
+  "confidence": {
+   "type": "number",
+   "minimum": 0,
+   "maximum": 1
+  },
+  "note": {
+   "type": "string",
+   "maxLength": 300
+  },
+  "id": {
+   "type": "string",
+   "pattern": "^[a-z0-9][a-z0-9_:-]{0,46}$"
+  },
+  "text": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "en"
+   ],
+   "properties": {
+    "fa": {
+     "type": "string",
+     "maxLength": 639
+    },
+    "en": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 639
+    }
+   }
+  }
+ },
+ "properties": {
+  "schema": {
+   "const": "blueberry.director3d.location"
+  },
+  "schema_version": {
+   "const": 1
+  },
+  "location_id": {
+   "$ref": "#/$defs/id"
+  },
+  "revision": {
+   "type": "integer",
+   "minimum": 1,
+   "maximum": 1000000
+  },
+  "title": {
+   "$ref": "#/$defs/text"
+  },
+  "units": {
+   "const": "m"
+  },
+  "up_axis": {
+   "const": "z"
+  },
+  "handedness": {
+   "const": "right"
+  },
+  "forward_axis": {
+   "const": "+y"
+  },
+  "generator": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "kind",
+    "name"
+   ],
+   "properties": {
+    "kind": {
+     "enum": [
+      "agent-multimodal-model",
+      "external-multimodal-model",
+      "manual-reference",
+      "human-measured"
+     ]
+    },
+    "name": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 95
+    },
+    "prompt_ref": {
+     "type": "string",
+     "maxLength": 95
+    },
+    "note": {
+     "type": "string",
+     "maxLength": 299
+    }
+   }
+  },
+  "source_photos": {
+   "type": "array",
+   "minItems": 1,
+   "maxItems": 8,
+   "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "id",
+     "file",
+     "sha256",
+     "rights"
+    ],
+    "properties": {
+     "id": {
+      "$ref": "#/$defs/id"
+     },
+     "file": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9._-]{1,127}$"
+     },
+     "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+     },
+     "width_px": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 20000
+     },
+     "height_px": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 20000
+     },
+     "rights": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 199
+     },
+     "view": {
+      "type": "string",
+      "maxLength": 199
+     }
+    }
+   }
+  },
+  "scale": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "method",
+    "reference",
+    "provenance",
+    "confidence"
+   ],
+   "properties": {
+    "method": {
+     "enum": [
+      "assumed_typical_sizes",
+      "user_measurement"
+     ]
+    },
+    "reference": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 299
+    },
+    "provenance": {
+     "$ref": "#/$defs/provenance"
+    },
+    "confidence": {
+     "$ref": "#/$defs/confidence"
+    }
+   },
+   "allOf": [
+    {
+     "if": {
+      "properties": {
+       "method": {
+        "const": "user_measurement"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "provenance": {
+        "const": "user_provided"
+       }
+      }
+     }
+    }
+   ]
+  },
+  "camera_estimate": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "pos",
+    "target",
+    "fov_v_deg"
+   ],
+   "properties": {
+    "pos": {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "value",
+      "provenance",
+      "confidence"
+     ],
+     "properties": {
+      "value": {
+       "type": "array",
+       "minItems": 3,
+       "maxItems": 3,
+       "items": {
+        "type": "number",
+        "minimum": -100,
+        "maximum": 100
+       }
+      },
+      "provenance": {
+       "$ref": "#/$defs/provenance"
+      },
+      "confidence": {
+       "$ref": "#/$defs/confidence"
+      },
+      "note": {
+       "$ref": "#/$defs/note"
+      }
+     },
+     "allOf": [
+      {
+       "if": {
+        "properties": {
+         "provenance": {
+          "const": "unknown"
+         }
+        }
+       },
+       "then": {
+        "properties": {
+         "confidence": {
+          "maximum": 0.5
+         }
+        }
+       }
+      }
+     ]
+    },
+    "target": {
+     "type": "array",
+     "minItems": 3,
+     "maxItems": 3,
+     "items": {
+      "type": "number",
+      "minimum": -100,
+      "maximum": 100
+     }
+    },
+    "fov_v_deg": {
+     "type": "number",
+     "minimum": 5,
+     "maximum": 120
+    },
+    "aspect": {
+     "type": "string",
+     "pattern": "^[1-9][0-9]?:[1-9][0-9]?$"
+    }
+   }
+  },
+  "assessment": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "summary"
+   ],
+   "properties": {
+    "summary": {
+     "$ref": "#/$defs/text"
+    },
+    "materials": {
+     "$ref": "#/$defs/text"
+    },
+    "lighting": {
+     "$ref": "#/$defs/text"
+    }
+   }
+  },
+  "room": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "type",
+    "width",
+    "depth"
+   ],
+   "properties": {
+    "type": {
+     "enum": [
+      "indoor",
+      "outdoor"
+     ]
+    },
+    "width": {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "value",
+      "provenance",
+      "confidence"
+     ],
+     "properties": {
+      "value": {
+       "type": "number",
+       "minimum": 1,
+       "maximum": 60
+      },
+      "provenance": {
+       "$ref": "#/$defs/provenance"
+      },
+      "confidence": {
+       "$ref": "#/$defs/confidence"
+      },
+      "note": {
+       "$ref": "#/$defs/note"
+      }
+     },
+     "allOf": [
+      {
+       "if": {
+        "properties": {
+         "provenance": {
+          "const": "unknown"
+         }
+        }
+       },
+       "then": {
+        "properties": {
+         "confidence": {
+          "maximum": 0.5
+         }
+        }
+       }
+      }
+     ]
+    },
+    "depth": {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "value",
+      "provenance",
+      "confidence"
+     ],
+     "properties": {
+      "value": {
+       "type": "number",
+       "minimum": 1,
+       "maximum": 60
+      },
+      "provenance": {
+       "$ref": "#/$defs/provenance"
+      },
+      "confidence": {
+       "$ref": "#/$defs/confidence"
+      },
+      "note": {
+       "$ref": "#/$defs/note"
+      }
+     },
+     "allOf": [
+      {
+       "if": {
+        "properties": {
+         "provenance": {
+          "const": "unknown"
+         }
+        }
+       },
+       "then": {
+        "properties": {
+         "confidence": {
+          "maximum": 0.5
+         }
+        }
+       }
+      }
+     ]
+    },
+    "height": {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "value",
+      "provenance",
+      "confidence"
+     ],
+     "properties": {
+      "value": {
+       "type": "number",
+       "minimum": 2,
+       "maximum": 20
+      },
+      "provenance": {
+       "$ref": "#/$defs/provenance"
+      },
+      "confidence": {
+       "$ref": "#/$defs/confidence"
+      },
+      "note": {
+       "$ref": "#/$defs/note"
+      }
+     },
+     "allOf": [
+      {
+       "if": {
+        "properties": {
+         "provenance": {
+          "const": "unknown"
+         }
+        }
+       },
+       "then": {
+        "properties": {
+         "confidence": {
+          "maximum": 0.5
+         }
+        }
+       }
+      }
+     ]
+    },
+    "walls": {
+     "type": "array",
+     "maxItems": 4,
+     "uniqueItems": true,
+     "items": {
+      "enum": [
+       "north",
+       "south",
+       "east",
+       "west"
+      ]
+     }
+    },
+    "floor_color": {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "value",
+      "provenance",
+      "confidence"
+     ],
+     "properties": {
+      "value": {
+       "type": "array",
+       "minItems": 3,
+       "maxItems": 3,
+       "items": {
+        "type": "number",
+        "minimum": 0,
+        "maximum": 1
+       }
+      },
+      "provenance": {
+       "$ref": "#/$defs/provenance"
+      },
+      "confidence": {
+       "$ref": "#/$defs/confidence"
+      },
+      "note": {
+       "$ref": "#/$defs/note"
+      }
+     },
+     "allOf": [
+      {
+       "if": {
+        "properties": {
+         "provenance": {
+          "const": "unknown"
+         }
+        }
+       },
+       "then": {
+        "properties": {
+         "confidence": {
+          "maximum": 0.5
+         }
+        }
+       }
+      }
+     ]
+    },
+    "wall_color": {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "value",
+      "provenance",
+      "confidence"
+     ],
+     "properties": {
+      "value": {
+       "type": "array",
+       "minItems": 3,
+       "maxItems": 3,
+       "items": {
+        "type": "number",
+        "minimum": 0,
+        "maximum": 1
+       }
+      },
+      "provenance": {
+       "$ref": "#/$defs/provenance"
+      },
+      "confidence": {
+       "$ref": "#/$defs/confidence"
+      },
+      "note": {
+       "$ref": "#/$defs/note"
+      }
+     },
+     "allOf": [
+      {
+       "if": {
+        "properties": {
+         "provenance": {
+          "const": "unknown"
+         }
+        }
+       },
+       "then": {
+        "properties": {
+         "confidence": {
+          "maximum": 0.5
+         }
+        }
+       }
+      }
+     ]
+    },
+    "floor_material": {
+     "type": "string",
+     "maxLength": 63
+    },
+    "wall_material": {
+     "type": "string",
+     "maxLength": 63
+    }
+   },
+   "allOf": [
+    {
+     "if": {
+      "properties": {
+       "type": {
+        "const": "indoor"
+       }
+      }
+     },
+     "then": {
+      "required": [
+       "height"
+      ]
+     }
+    }
+   ]
+  },
+  "objects": {
+   "type": "array",
+   "maxItems": 112,
+   "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "id",
+     "asset",
+     "pos"
+    ],
+    "properties": {
+     "id": {
+      "$ref": "#/$defs/id"
+     },
+     "asset": {
+      "enum": [
+       "smartphone",
+       "camera",
+       "laptop",
+       "tripod",
+       "phone_on_tripod",
+       "camera_on_tripod",
+       "light_stand",
+       "ring_light",
+       "softbox",
+       "led_panel",
+       "microphone",
+       "boom_mic",
+       "table",
+       "counter",
+       "chair",
+       "stool",
+       "shelf",
+       "backdrop",
+       "plant",
+       "product_box",
+       "coffee_cup",
+       "tree",
+       "bench",
+       "building_block",
+       "wall_segment",
+       "street_lamp",
+       "bookshelf",
+       "desk",
+       "office_chair",
+       "monitor",
+       "window",
+       "door",
+       "wall_panel",
+       "box_generic",
+       "pendant_cone",
+       "pendant_linear",
+       "track_light",
+       "bar_stool",
+       "cafe_table",
+       "bentwood_chair",
+       "banquette",
+       "wall_cabinet",
+       "picture_frame",
+       "vase_flowers",
+       "clothing_rack",
+       "mirror_round",
+       "display_table",
+       "rock",
+       "plant_large",
+       "rug",
+       "ac_unit"
+      ]
+     },
+     "label": {
+      "type": "string",
+      "maxLength": 47
+     },
+     "pos": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+       "value",
+       "provenance",
+       "confidence"
+      ],
+      "properties": {
+       "value": {
+        "type": "array",
+        "minItems": 3,
+        "maxItems": 3,
+        "items": {
+         "type": "number",
+         "minimum": -100,
+         "maximum": 100
+        }
+       },
+       "provenance": {
+        "$ref": "#/$defs/provenance"
+       },
+       "confidence": {
+        "$ref": "#/$defs/confidence"
+       },
+       "note": {
+        "$ref": "#/$defs/note"
+       }
+      },
+      "allOf": [
+       {
+        "if": {
+         "properties": {
+          "provenance": {
+           "const": "unknown"
+          }
+         }
+        },
+        "then": {
+         "properties": {
+          "confidence": {
+           "maximum": 0.5
+          }
+         }
+        }
+       }
+      ]
+     },
+     "yaw": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+       "value",
+       "provenance",
+       "confidence"
+      ],
+      "properties": {
+       "value": {
+        "type": "number",
+        "minimum": -360,
+        "maximum": 360
+       },
+       "provenance": {
+        "$ref": "#/$defs/provenance"
+       },
+       "confidence": {
+        "$ref": "#/$defs/confidence"
+       },
+       "note": {
+        "$ref": "#/$defs/note"
+       }
+      },
+      "allOf": [
+       {
+        "if": {
+         "properties": {
+          "provenance": {
+           "const": "unknown"
+          }
+         }
+        },
+        "then": {
+         "properties": {
+          "confidence": {
+           "maximum": 0.5
+          }
+         }
+        }
+       }
+      ]
+     },
+     "scale": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+       "value",
+       "provenance",
+       "confidence"
+      ],
+      "properties": {
+       "value": {
+        "type": "array",
+        "minItems": 3,
+        "maxItems": 3,
+        "items": {
+         "type": "number",
+         "minimum": 0.05,
+         "maximum": 20
+        }
+       },
+       "provenance": {
+        "$ref": "#/$defs/provenance"
+       },
+       "confidence": {
+        "$ref": "#/$defs/confidence"
+       },
+       "note": {
+        "$ref": "#/$defs/note"
+       }
+      },
+      "allOf": [
+       {
+        "if": {
+         "properties": {
+          "provenance": {
+           "const": "unknown"
+          }
+         }
+        },
+        "then": {
+         "properties": {
+          "confidence": {
+           "maximum": 0.5
+          }
+         }
+        }
+       }
+      ]
+     },
+     "color": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+       "value",
+       "provenance",
+       "confidence"
+      ],
+      "properties": {
+       "value": {
+        "type": "array",
+        "minItems": 3,
+        "maxItems": 3,
+        "items": {
+         "type": "number",
+         "minimum": 0,
+         "maximum": 1
+        }
+       },
+       "provenance": {
+        "$ref": "#/$defs/provenance"
+       },
+       "confidence": {
+        "$ref": "#/$defs/confidence"
+       },
+       "note": {
+        "$ref": "#/$defs/note"
+       }
+      },
+      "allOf": [
+       {
+        "if": {
+         "properties": {
+          "provenance": {
+           "const": "unknown"
+          }
+         }
+        },
+        "then": {
+         "properties": {
+          "confidence": {
+           "maximum": 0.5
+          }
+         }
+        }
+       }
+      ]
+     },
+     "material": {
+      "type": "string",
+      "maxLength": 63
+     },
+     "note": {
+      "type": "string",
+      "maxLength": 199
+     }
+    }
+   }
+  },
+  "light_sources": {
+   "type": "array",
+   "maxItems": 6,
+   "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "id",
+     "kind",
+     "type",
+     "pos",
+     "target",
+     "intensity",
+     "color_temp_k"
+    ],
+    "properties": {
+     "id": {
+      "$ref": "#/$defs/id"
+     },
+     "kind": {
+      "enum": [
+       "window",
+       "pendant",
+       "ceiling_spot",
+       "lamp",
+       "practical"
+      ]
+     },
+     "type": {
+      "enum": [
+       "softbox",
+       "ring",
+       "spot",
+       "point",
+       "sun",
+       "panel"
+      ]
+     },
+     "pos": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+       "value",
+       "provenance",
+       "confidence"
+      ],
+      "properties": {
+       "value": {
+        "type": "array",
+        "minItems": 3,
+        "maxItems": 3,
+        "items": {
+         "type": "number",
+         "minimum": -100,
+         "maximum": 100
+        }
+       },
+       "provenance": {
+        "$ref": "#/$defs/provenance"
+       },
+       "confidence": {
+        "$ref": "#/$defs/confidence"
+       },
+       "note": {
+        "$ref": "#/$defs/note"
+       }
+      },
+      "allOf": [
+       {
+        "if": {
+         "properties": {
+          "provenance": {
+           "const": "unknown"
+          }
+         }
+        },
+        "then": {
+         "properties": {
+          "confidence": {
+           "maximum": 0.5
+          }
+         }
+        }
+       }
+      ]
+     },
+     "target": {
+      "type": "array",
+      "minItems": 3,
+      "maxItems": 3,
+      "items": {
+       "type": "number",
+       "minimum": -100,
+       "maximum": 100
+      }
+     },
+     "intensity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+       "value",
+       "provenance",
+       "confidence"
+      ],
+      "properties": {
+       "value": {
+        "type": "number",
+        "minimum": 0,
+        "maximum": 10
+       },
+       "provenance": {
+        "$ref": "#/$defs/provenance"
+       },
+       "confidence": {
+        "$ref": "#/$defs/confidence"
+       },
+       "note": {
+        "$ref": "#/$defs/note"
+       }
+      },
+      "allOf": [
+       {
+        "if": {
+         "properties": {
+          "provenance": {
+           "const": "unknown"
+          }
+         }
+        },
+        "then": {
+         "properties": {
+          "confidence": {
+           "maximum": 0.5
+          }
+         }
+        }
+       }
+      ]
+     },
+     "color_temp_k": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+       "value",
+       "provenance",
+       "confidence"
+      ],
+      "properties": {
+       "value": {
+        "type": "number",
+        "minimum": 1800,
+        "maximum": 12000
+       },
+       "provenance": {
+        "$ref": "#/$defs/provenance"
+       },
+       "confidence": {
+        "$ref": "#/$defs/confidence"
+       },
+       "note": {
+        "$ref": "#/$defs/note"
+       }
+      },
+      "allOf": [
+       {
+        "if": {
+         "properties": {
+          "provenance": {
+           "const": "unknown"
+          }
+         }
+        },
+        "then": {
+         "properties": {
+          "confidence": {
+           "maximum": 0.5
+          }
+         }
+        }
+       }
+      ]
+     },
+     "size": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 2,
+      "items": {
+       "type": "number",
+       "minimum": 0,
+       "maximum": 3
+      }
+     }
+    }
+   }
+  },
+  "walk_paths": {
+   "type": "array",
+   "maxItems": 4,
+   "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "id",
+     "points",
+     "provenance",
+     "confidence"
+    ],
+    "properties": {
+     "id": {
+      "$ref": "#/$defs/id"
+     },
+     "points": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 16,
+      "items": {
+       "type": "array",
+       "minItems": 2,
+       "maxItems": 2,
+       "items": {
+        "type": "number",
+        "minimum": -100,
+        "maximum": 100
+       }
+      }
+     },
+     "provenance": {
+      "$ref": "#/$defs/provenance"
+     },
+     "confidence": {
+      "$ref": "#/$defs/confidence"
+     }
+    }
+   }
+  },
+  "uncertain": {
+   "type": "array",
+   "maxItems": 16,
+   "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "id",
+     "area",
+     "text"
+    ],
+    "properties": {
+     "id": {
+      "$ref": "#/$defs/id"
+     },
+     "area": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 63
+     },
+     "text": {
+      "$ref": "#/$defs/text"
+     }
+    }
+   }
+  }
+ }
+}

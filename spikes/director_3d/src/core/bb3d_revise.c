@@ -104,6 +104,7 @@ int bb3d_apply_constraint(const bb3d_scene *in, const bb3d_constraint *c, bb3d_s
         for (i = 0; i < in->n_lights; i++) keep[i] = 0;
         for (t = 0; t < BB3D_ROLE_COUNT; t++) for (i = 0; i < in->n_lights; i++) {
             const bb3d_light *l = &in->lights[i]; int ok = -1;
+            if (l->origin) { keep[i] = 1; continue; }    /* light observed in the location (window, pendant): environment, not equipment */
             if ((int)l->role != t) continue;
             for (j = 0; j < c->n_light_types; j++) if (c->light_types[j] == l->type && used[l->type] < c->light_counts[j]) ok = j;
             if (ok >= 0) { keep[i] = 1; used[l->type]++; }
@@ -151,6 +152,7 @@ int bb3d_apply_constraint(const bb3d_scene *in, const bb3d_constraint *c, bb3d_s
     }
     if (c->camera_body[0]) for (i = 0; i < out->n_cameras; i++) {
         bb3d_camera *cam = &out->cameras[i];
+        if (cam->origin) continue;                   /* the reference-photo viewpoint is part of the location layer */
         if (strcmp(cam->body, c->camera_body)) { logf_(rep, "camera %s body %s -> %s", cam->id, cam->body[0] ? cam->body : "-", c->camera_body); snprintf(cam->body, sizeof cam->body, "%s", c->camera_body); }
         if (c->camera_focal_equiv_mm > 0) {
             float f = bb3d_fov_from_focal_equiv(c->camera_focal_equiv_mm, cam->aspect_w, cam->aspect_h);

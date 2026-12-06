@@ -10,7 +10,7 @@
 #include "../src/core/bb3d_scene.h"
 #include "../src/core/bb3d_render.h"
 
-#define BB3D_GPU_API_VERSION 1
+#define BB3D_GPU_API_VERSION 2   /* 2: two persistent targets (viewport + 9:16 preview), recreation counters */
 
 typedef struct {
     char vendor[64], renderer[128], version[96];
@@ -21,6 +21,8 @@ typedef struct {
     double sync_ms, render_ms, readback_ms, overlay_ms, total_ms;
     int draws, tris, meshes_live, materials_live, textures_live, target_w, target_h, target_recreated;
     size_t vram_est_bytes;            /* estimate from uploaded vertex/texture sizes (not a driver query) */
+    /* v2: target_slot 0 = interactive viewport, 1 = shot preview; cumulative counters since create() */
+    int target_slot, target_recreations[2], internal_resizes, internal_w, internal_h;
 } bb3d_gpu_stats;
 
 typedef struct bb3d_gpu bb3d_gpu;

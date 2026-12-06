@@ -56,6 +56,10 @@ set_target_properties(d3dgpu PROPERTIES ${D3_C99})
 target_compile_options(d3dgpu PRIVATE ${D3_WARN})
 target_link_libraries(d3dgpu PRIVATE bb3d_core ${CMAKE_DL_LIBS})
 
+# ---------------------------------------------------------------- test double: incompatible GPU backend (CI fallback gate only; not staged)
+add_library(bb3d_gpu_incompatible SHARED tests/gpu_backend_incompatible.c)
+set_target_properties(bb3d_gpu_incompatible PROPERTIES ${D3_C99} PREFIX "" C_VISIBILITY_PRESET hidden)
+
 # ---------------------------------------------------------------- Director Lab (CUI host; does NOT link the 3D core)
 if(D3_BUILD_LAB)
   set(CUI_TEXT_SHAPING ON CACHE BOOL "" FORCE)
@@ -78,6 +82,8 @@ endif()
 if(D3_BUILD_R3D)
   add_subdirectory(gpu/r3d)
 endif()
+# optional GPU backend packaging: built into <build>/gpu_stage/ (artifact B), NOT into the base Lab folder, so the base
+# Lab artifact always runs without it; the owner copies bb3d_gpu_r3d.dll next to director_lab.exe to install it.
 
 # ---------------------------------------------------------------- portable staging folder
 set(D3_STAGE ${CMAKE_BINARY_DIR}/stage/BlueberryDirectorLab)

@@ -1,7 +1,11 @@
 /* Optional GPU renderer backend: raylib + R3D (Phase 01R-B renderer refinement). See include/director_3d_gpu.h.
  *
  * - Hidden context: raylib owns a never-shown 64x64 window purely as the OpenGL context owner.
- * - Persistent offscreen render target, recreated only when the requested size changes.
+ * - Two persistent offscreen render targets (slot 0 interactive viewport, slot 1 9:16 shot preview), each recreated only
+ *   when its own size changes. R3D's internal buffers are sized to cover both live targets (max width x max height) and
+ *   reallocated only when that covering size changes, so alternating viewport / preview frames of unchanged size never
+ *   reallocate anything (R3D_ASPECT_EXPAND scales the internal image into each target; the projection uses the target's
+ *   aspect, so framing is exact; the smaller target is supersampled).
  * - GPU mirror of the CPU world: one GPU mesh per (cached bb3d_mesh, material) pair, created on first use and kept while
  *   the CPU cache keeps the mesh (mark & sweep every frame); pack materials -> R3D PBR materials + textures, cached.
  * - Z-up (Blueberry) -> Y-up (R3D) via one fixed rotation C applied to every instance transform and to the camera.
@@ -36,7 +40,8 @@ extern void BB3D_GLAPI glGetIntegerv(unsigned int pname, int *data);
 typedef struct { const bb3d_mesh *src; int nt, nv; v3 v0, sc; int mat; R3D_Mesh gpu; int tris; int used; size_t bytes; } gmesh;
 typedef struct { const bb3d_matlib *lib; int idx1; int room; R3D_Material m; int has_tex[3]; int used; } gmat;
 struct bb3d_gpu {
-    RenderTexture2D rt; int rw, rh;
+    RenderTexture2D rt[2]; int rw[2], rh[2], recreations[2];   /* slot 0 viewport, slot 1 preview */
+    int iw, ih, internal_resizes;                                /* R3D internal resolution (covers both targets) */
     gmesh *mesh; int nmesh;
     gmat mat[MAX_GMAT]; int nmat;
     R3D_Light lights[64]; int nl;
@@ -44,44 +49,11 @@ struct bb3d_gpu {
     int frame;
 };
 
-/* ------------------------------------------------------------------ safe capability precheck (before raylib) */
-#if defined(_WIN32)
-#include <windows.h>
-static int precheck_impl(bb3d_gpu_caps *c, char *err, size_t ec) {
-    WNDCLASSA wc; HWND h; HDC dc; PIXELFORMATDESCRIPTOR pfd; int pf; HGLRC rc; const char *ver, *ext; int ok = -1;
-    memset(&wc, 0, sizeof wc); wc.lpfnWndProc = DefWindowProcA; wc.hInstance = GetModuleHandleA(NULL); wc.lpszClassName = "bb3d_gpu_probe";
-    RegisterClassA(&wc);
-    h = CreateWindowA("bb3d_gpu_probe", "", WS_OVERLAPPEDWINDOW, 0, 0, 16, 16, NULL, NULL, wc.hInstance, NULL);
-    if (!h) { snprintf(err, ec, "probe window failed"); return -1; }
-    dc = GetDC(h); memset(&pfd, 0, sizeof pfd); pfd.nSize = sizeof pfd; pfd.nVersion = 1;
-    pfd.dwFlags = PFD_DRAW_TO_WINDOW | PFD_SUPPORT_OPENGL | PFD_DOUBLEBUFFER; pfd.iPixelType = PFD_TYPE_RGBA; pfd.cColorBits = 32; pfd.cDepthBits = 24;
-    pf = ChoosePixelFormat(dc, &pfd);
-    if (pf && SetPixelFormat(dc, pf, &pfd) && (rc = wglCreateContext(dc)) != NULL) {
-        if (wglMakeCurrent(dc, rc)) {
-            const char *vn = (const char *)glGetString(0x1F00), *rn = (const char *)glGetString(0x1F01);
-            ver = (const char *)glGetString(0x1F02); ext = (const char *)glGetString(0x1F03);
-            snprintf(c->vendor, sizeof c->vendor, "%s", vn ? vn : "?"); snprintf(c->renderer, sizeof c->renderer, "%s", rn ? rn : "?");
-            snprintf(c->version, sizeof c->version, "%s", ver ? ver : "?");
-            if (ver) sscanf(ver, "%d.%d", &c->gl_major, &c->gl_minor);
-            c->cube_map_array = (ext && strstr(ext, "GL_ARB_texture_cube_map_array")) || c->gl_major * 10 + c->gl_minor >= 40;
-            c->software = rn && (strstr(rn, "GDI Generic") || strstr(rn, "llvmpipe") || strstr(rn, "softpipe") || strstr(rn, "Basic Render"));
-            if (c->gl_major * 10 + c->gl_minor < 33) snprintf(err, ec, "OpenGL %d.%d < 3.3 (%s)", c->gl_major, c->gl_minor, c->renderer);
-            else if (!c->cube_map_array) snprintf(err, ec, "GL_ARB_texture_cube_map_array missing (%s)", c->renderer);
-            else ok = 0;
-            wglMakeCurrent(NULL, NULL);
-        } else snprintf(err, ec, "wglMakeCurrent failed");
-        wglDeleteContext(rc);
-    } else snprintf(err, ec, "no OpenGL pixel format / context (no GL driver)");
-    ReleaseDC(h, dc); DestroyWindow(h); UnregisterClassA("bb3d_gpu_probe", wc.hInstance);
-    return ok;
-}
-#else
-static int precheck_impl(bb3d_gpu_caps *c, char *err, size_t ec) {
-    /* Linux/X11 (development only): raylib's GLFW reports failure without crashing; the real check runs after init. */
-    (void)c; if (!getenv("DISPLAY") && !getenv("WAYLAND_DISPLAY")) { snprintf(err, ec, "no display"); return -1; }
-    return 0;
-}
-#endif
+/* ------------------------------------------------------------------ safe capability precheck (before raylib)
+ * Implemented in bb3d_gpu_precheck.c: <windows.h> cannot share a translation unit with raylib.h (Rectangle, CloseWindow,
+ * ShowCursor, DrawText... clash), so the WGL probe lives in its own file. */
+int bb3d_gpu_precheck_impl(bb3d_gpu_caps *c, char *err, size_t ec);
+#define precheck_impl bb3d_gpu_precheck_impl
 static int gpu_precheck(bb3d_gpu_caps *c, char *err, size_t ec) { memset(c, 0, sizeof *c); if (err && ec) err[0] = 0; return precheck_impl(c, err, ec); }
 
 /* ------------------------------------------------------------------ helpers */
@@ -251,10 +223,12 @@ static bb3d_gpu *gpu_create(int w, int h, char *err, size_t ec) {
     glGetIntegerv(0x821B, &maj); glGetIntegerv(0x821C, &mn);
     if (maj * 10 + mn < 33) { snprintf(err, ec, "OpenGL %d.%d < 3.3", maj, mn); CloseWindow(); return NULL; }
     R3D_SetHint(R3D_HINT_SHADOW_DIR_SIZE, 2048); R3D_SetHint(R3D_HINT_SHADOW_SPOT_SIZE, 1024);
+    if (w < 16) w = 16; if (h < 16) h = 16;
     if (!R3D_Init(w, h)) { snprintf(err, ec, "R3D_Init failed"); CloseWindow(); return NULL; }
     g = (bb3d_gpu *)calloc(1, sizeof *g);
-    g->mesh = (gmesh *)calloc(MAX_GMESH, sizeof(gmesh));
+    if (g) g->mesh = (gmesh *)calloc(MAX_GMESH, sizeof(gmesh));
     if (!g || !g->mesh) { if (g) free(g); R3D_Close(); CloseWindow(); snprintf(err, ec, "out of memory"); return NULL; }
+    g->iw = w; g->ih = h;
     R3D_SetAntiAliasingMode(R3D_ANTI_ALIASING_MODE_FXAA);
     R3D_SetTextureWrap(TEXTURE_WRAP_REPEAT);            /* tiling materials (default wrap clamps -> streaks) */
     R3D_SetTextureFilter(TEXTURE_FILTER_TRILINEAR);
@@ -275,27 +249,38 @@ static int gpu_live(const bb3d_gpu *g) {
     int i, n = 0; if (!g) return 0;
     for (i = 0; i < g->nmesh; i++) n += g->mesh[i].tris > 0;
     for (i = 0; i < g->nmat; i++) n += 1 + g->mat[i].has_tex[0] + g->mat[i].has_tex[1] + g->mat[i].has_tex[2];
-    return n + (g->rw > 0) + g->nl;
+    return n + (g->rw[0] > 0) + (g->rw[1] > 0) + g->nl;
 }
 static void gpu_destroy(bb3d_gpu *g) {
     if (!g) return;
     clear_lights(g); gpu_trim(g);
-    if (g->rw) UnloadRenderTexture(g->rt);
+    { int k; for (k = 0; k < 2; k++) if (g->rw[k]) { UnloadRenderTexture(g->rt[k]); g->rw[k] = g->rh[k] = 0; } }
     free(g->mesh); free(g);
     R3D_Close(); CloseWindow();
 }
 
 /* ------------------------------------------------------------------ render */
-static int draw_frame(bb3d_gpu *g, bb3d_world *w, const bb3d_scene *s, const bb3d_render_opts *o, int presentation, int W, int H, bb3d_frame *out, bb3d_gpu_stats *st) {
+/* make target `slot` W x H (recreated only when its size changes) and size R3D's internal buffers to cover both live
+ * targets. On allocation failure the slot is left empty (size 0) and the other slot is untouched. */
+static int ensure_target(bb3d_gpu *g, int slot, int W, int H, int *recreated) {
+    int nw, nh, k;
+    *recreated = 0;
+    if (g->rw[slot] != W || g->rh[slot] != H) {
+        if (g->rw[slot]) { UnloadRenderTexture(g->rt[slot]); g->rw[slot] = g->rh[slot] = 0; }
+        g->rt[slot] = LoadRenderTexture(W, H);
+        if (!IsRenderTextureValid(g->rt[slot])) { memset(&g->rt[slot], 0, sizeof g->rt[slot]); return -1; }
+        g->rw[slot] = W; g->rh[slot] = H; g->recreations[slot]++; *recreated = 1;
+    }
+    for (nw = 16, nh = 16, k = 0; k < 2; k++) { if (g->rw[k] > nw) nw = g->rw[k]; if (g->rh[k] > nh) nh = g->rh[k]; }
+    if (nw != g->iw || nh != g->ih) { R3D_SetResolution(nw, nh); g->iw = nw; g->ih = nh; g->internal_resizes++; }
+    return 0;
+}
+static int draw_frame(bb3d_gpu *g, int slot, bb3d_world *w, const bb3d_scene *s, const bb3d_render_opts *o, int presentation, int W, int H, bb3d_frame *out, bb3d_gpu_stats *st) {
     const bb3d_matlib *lib = bb3d_world_materials(w); m4 C = conv_m4(); double t0, t1, t2, t3; int i, n, y; bb3d_gpu_stats S;
     R3D_Environment *env = R3D_GetEnvironment();
     memset(&S, 0, sizeof S); g->frame++;
-    if (g->rw != W || g->rh != H) {                        /* persistent target: recreated only on resize */
-        if (g->rw) UnloadRenderTexture(g->rt);
-        g->rt = LoadRenderTexture(W, H); g->rw = W; g->rh = H; S.target_recreated = 1;
-        if (!IsRenderTextureValid(g->rt)) { g->rw = g->rh = 0; return -1; }
-        R3D_SetResolution(W, H);
-    }
+    if (W < 1 || H < 1 || W > 8192 || H > 8192) return -1;
+    if (ensure_target(g, slot, W, H, &S.target_recreated)) return -1;
     if (!out->rgba || out->w != W || out->h != H) { bb3d_frame_free(out); if (bb3d_frame_alloc(out, W, H)) return -1; }
     R3D_SetAntiAliasingMode((o->flags & BB3D_DRAW_QUALITY) ? R3D_ANTI_ALIASING_MODE_SMAA : R3D_ANTI_ALIASING_MODE_FXAA);
     clear_lights(g);
@@ -312,7 +297,7 @@ static int draw_frame(bb3d_gpu *g, bb3d_world *w, const bb3d_scene *s, const bb3
         add_scene_lights(g, s, o->shot, 1.6f);
     }
     t0 = bb3d_now_ms();
-    { R3D_View v; memset(&v, 0, sizeof v); v.camera = camera_from_view(&o->view); v.target = g->rt;
+    { R3D_View v; memset(&v, 0, sizeof v); v.camera = camera_from_view(&o->view); v.target = g->rt[slot];
       R3D_BeginPro(v);
       n = bb3d_world_instance_count(w);
       for (i = 0; i < n; i++) {
@@ -338,8 +323,9 @@ static int draw_frame(bb3d_gpu *g, bb3d_world *w, const bb3d_scene *s, const bb3
       R3D_End(); }
     rlDrawRenderBatchActive(); glFinish();
     t1 = bb3d_now_ms();
-    { Image img = LoadImageFromTexture(g->rt.texture);    /* GPU -> CPU readback */
+    { Image img = LoadImageFromTexture(g->rt[slot].texture);    /* GPU -> CPU readback */
       t2 = bb3d_now_ms();
+      if (!img.data || img.width != W || img.height != H) { UnloadImage(img); return -1; }
       ImageFormat(&img, PIXELFORMAT_UNCOMPRESSED_R8G8B8A8);
       for (y = 0; y < H; y++) memcpy(out->rgba + (size_t)y * W * 4, (uint8_t *)img.data + (size_t)(H - 1 - y) * W * 4, (size_t)W * 4);
       UnloadImage(img); }
@@ -350,14 +336,18 @@ static int draw_frame(bb3d_gpu *g, bb3d_world *w, const bb3d_scene *s, const bb3
     S.render_ms = t1 - t0; S.readback_ms = t2 - t1; S.overlay_ms = t3 - t2; S.total_ms = t3 - t0;
     S.meshes_live = 0; for (i = 0; i < g->nmesh; i++) S.meshes_live += g->mesh[i].tris > 0;
     S.materials_live = g->nmat; for (i = 0; i < g->nmat; i++) S.textures_live += g->mat[i].has_tex[0] + g->mat[i].has_tex[1] + g->mat[i].has_tex[2];
-    S.target_w = W; S.target_h = H; S.vram_est_bytes = g->vram_est + (size_t)W * H * 4 * 6;
+    S.target_w = W; S.target_h = H; S.target_slot = slot;
+    S.target_recreations[0] = g->recreations[0]; S.target_recreations[1] = g->recreations[1];
+    S.internal_resizes = g->internal_resizes; S.internal_w = g->iw; S.internal_h = g->ih;
+    /* estimate: uploaded meshes/textures + both targets (RGBA8 + depth) + ~6 RGBA16F-equivalent internal buffers */
+    S.vram_est_bytes = g->vram_est + ((size_t)g->rw[0] * g->rh[0] + (size_t)g->rw[1] * g->rh[1]) * 8 + (size_t)g->iw * g->ih * 8 * 6;
     if (st) *st = S;
     return 0;
 }
 static int gpu_render(bb3d_gpu *g, bb3d_world *w, const bb3d_scene *s, const bb3d_render_opts *o, int presentation, bb3d_frame *out, bb3d_gpu_stats *st) {
     int W = out->w > 0 ? out->w : 1280, H = out->h > 0 ? out->h : 720;
     if (!g) return -1;
-    return draw_frame(g, w, s, o, presentation, W, H, out, st);
+    return draw_frame(g, 0, w, s, o, presentation, W, H, out, st);
 }
 static int gpu_render_shot(bb3d_gpu *g, bb3d_world *w, const bb3d_scene *s, int shot, float t, int long_px, unsigned extra, bb3d_frame *out, bb3d_gpu_stats *st) {
     bb3d_render_opts o; bb3d_cam_state cs; int W, H;
@@ -367,7 +357,7 @@ static int gpu_render_shot(bb3d_gpu *g, bb3d_world *w, const bb3d_scene *s, int 
     bb3d_world_sync(w, s, shot, t, NULL);
     memset(&o, 0, sizeof o); bb3d_view_shot(&o.view, &cs);
     o.flags = BB3D_DRAW_SHOT | extra; o.shot = shot; o.time_s = t; o.exclude_camera = bb3d_find_camera(s, s->shots[shot].camera);
-    return draw_frame(g, w, s, &o, 0, W, H, out, st);
+    return draw_frame(g, 1, w, s, &o, 0, W, H, out, st);
 }
 
 static const bb3d_gpu_backend BACKEND = {

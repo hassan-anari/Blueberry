@@ -11,7 +11,7 @@ set(R3D_WARNINGS_AS_ERRORS OFF CACHE BOOL "" FORCE)
 set(BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
 set(SUPPORT_MODULE_RAUDIO OFF CACHE BOOL "" FORCE)     # no audio in a renderer backend
 add_subdirectory(${D3_R3D_DIR} ${CMAKE_BINARY_DIR}/r3d EXCLUDE_FROM_ALL)
-add_library(bb3d_gpu_r3d SHARED bb3d_gpu_r3d.c)
+add_library(bb3d_gpu_r3d SHARED bb3d_gpu_r3d.c bb3d_gpu_precheck.c)
 set_target_properties(bb3d_gpu_r3d PROPERTIES C_STANDARD 99 C_STANDARD_REQUIRED ON PREFIX "" C_VISIBILITY_PRESET hidden)
 if(NOT WIN32)
   set_target_properties(bb3d_gpu_r3d PROPERTIES PREFIX "lib")
@@ -21,3 +21,7 @@ target_link_libraries(bb3d_gpu_r3d PRIVATE bb3d_core r3d raylib)
 if(WIN32)
   target_link_libraries(bb3d_gpu_r3d PRIVATE opengl32 gdi32)
 endif()
+add_custom_command(TARGET bb3d_gpu_r3d POST_BUILD
+  COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_BINARY_DIR}/gpu_stage
+  COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_FILE:bb3d_gpu_r3d> ${CMAKE_BINARY_DIR}/gpu_stage/
+  VERBATIM)

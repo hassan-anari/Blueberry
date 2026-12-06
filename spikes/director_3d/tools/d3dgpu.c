@@ -31,7 +31,7 @@ static double mem_mb(double *priv) { long rss = 0; FILE *f = fopen("/proc/self/s
 #endif
 
 static const char *g_mat_dir = NULL; static int g_overlays = 0, g_frames = 60, g_W = 1280, g_H = 720, g_cycles = 10;
-static bb3d_matlib *g_lib = NULL;
+static bb3d_matlib *g_lib = NULL; static int g_bench_fail = 0;
 
 static bb3d_scene *load(const char *p) { bb3d_scene *s = (bb3d_scene *)malloc(sizeof *s); bb3d_errors e; bb3d_scene_init(s); memset(&e, 0, sizeof e);
     if (bb3d_scene_load(s, p, &e)) { fprintf(stderr, "invalid scene %s\n", p); free(s); return NULL; } return s; }
@@ -92,7 +92,7 @@ static int cmd_views(const char *blib, const char *plan, const char *out) {
 static int cmpd(const void *a, const void *b) { double x = *(const double *)a, y = *(const double *)b; return x < y ? -1 : x > y; }
 static int cmd_bench(const char *blib, const char *plan) {
     void *h; const bb3d_gpu_backend *b = open_backend(blib, &h); bb3d_gpu_caps caps; char err[256]; bb3d_gpu *g; bb3d_scene *s; bb3d_world *w; bb3d_frame f;
-    bb3d_gpu_stats st; double *tg, *tr, *tc, *tp, t0, mb0, mb1, pv; int i, recreated = 0; float ext;
+    bb3d_gpu_stats st; double *tg, *tr, *tc, *tp, t0, mb0, mb1, pv; int i, recreated = 0, warm_rec[2] = { 0, 0 }, warm_res = 0; float ext;
     if (!b) return 1;
     if (b->precheck(&caps, err, sizeof err)) { printf("precheck FAIL %s\n", err); return 5; }
     mb0 = mem_mb(&pv);
@@ -109,16 +109,23 @@ static int cmd_bench(const char *blib, const char *plan) {
         b->render(g, w, s, &o, 1, &f, &st); tg[i] = st.total_ms; tr[i] = st.readback_ms; recreated += st.target_recreated;
         t0 = bb3d_now_ms(); bb3d_render(w, s, &o, &f); tc[i] = bb3d_now_ms() - t0;
         t0 = bb3d_now_ms(); b->render_shot(g, w, s, 0, 0, 960, 0, &f, &st); tp[i] = st.total_ms;
+        if (i == 0) { warm_rec[0] = st.target_recreations[0]; warm_rec[1] = st.target_recreations[1]; warm_res = st.internal_resizes; }   /* after warm-up */
         bb3d_frame_free(&f); bb3d_frame_alloc(&f, g_W, g_H);
     }
     mb1 = mem_mb(NULL);
     qsort(tg, g_frames, sizeof(double), cmpd); qsort(tr, g_frames, sizeof(double), cmpd); qsort(tc, g_frames, sizeof(double), cmpd); qsort(tp, g_frames, sizeof(double), cmpd);
     printf("bench frames=%d %dx%d gpu_viewport_median_ms=%.1f p95=%.1f readback_median_ms=%.2f | gpu_shot540x960_median_ms=%.1f p95=%.1f | cpu_viewport_median_ms=%.1f p95=%.1f | target_recreated=%d (1 = persistent)\n",
            g_frames, g_W, g_H, tg[g_frames / 2], tg[(int)(g_frames * 0.95)], tr[g_frames / 2], tp[g_frames / 2], tp[(int)(g_frames * 0.95)], tc[g_frames / 2], tc[(int)(g_frames * 0.95)], recreated);
+    {   int sv = st.target_recreations[0] - warm_rec[0], sp = st.target_recreations[1] - warm_rec[1], sr = st.internal_resizes - warm_res;
+        printf("targets viewport_recreations_total=%d preview_recreations_total=%d internal_resizes_total=%d internal=%dx%d | after warm-up (%d alternating viewport/preview pairs): viewport=%d preview=%d internal=%d\n",
+               st.target_recreations[0], st.target_recreations[1], st.internal_resizes, st.internal_w, st.internal_h, g_frames - 1, sv, sp, sr);
+        printf("RESULT gpu_persistent_targets %s\n", sv == 0 && sp == 0 && sr == 0 ? "PASS" : "FAIL");
+        if (sv || sp || sr) g_bench_fail = 1;
+    }
     printf("mem working_set_mb before_create=%.1f after_bench=%.1f private_mb_before=%.1f vram_est_mb=%.1f live_objects=%d\n", mb0, mb1, pv, st.vram_est_bytes / 1048576.0, b->live_objects(g));
     b->destroy(g); bb3d_frame_free(&f); bb3d_world_destroy(w); free(s); lib_close(h);
-    printf("after_destroy working_set_mb=%.1f\nRESULT gpu_bench PASS\n", mem_mb(NULL));
-    free(tg); free(tr); free(tc); free(tp); return 0;
+    printf("after_destroy working_set_mb=%.1f\nRESULT gpu_bench %s\n", mem_mb(NULL), g_bench_fail ? "FAIL" : "PASS");
+    free(tg); free(tr); free(tc); free(tp); return g_bench_fail ? 1 : 0;
 }
 static int cmd_lifecycle(const char *blib, const char *p1, const char *p2) {
     int c, fail = 0; double m_first = 0, m_last = 0;

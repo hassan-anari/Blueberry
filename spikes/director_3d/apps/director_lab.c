@@ -7,6 +7,7 @@
  *   director_lab                       interactive
  *   director_lab --shots OUT_DIR       headless (CUI software renderer) screenshots driven by injected input
  *   director_lab --bench SECONDS OUT   interactive window measurements (startup, idle CPU, frame times, module RSS)
+ *   director_lab --gpu-check OUT [N]   headless optional-GPU acceptance in the real Lab (exit 0 GPU ok, 5 CPU fallback, 1 fail)
  */
 #if !defined(_WIN32) && !defined(_POSIX_C_SOURCE)
 #define _POSIX_C_SOURCE 200809L
@@ -335,7 +336,11 @@ static void render_preview_q(lab *L, int quality) {
     int H = (int)(L->pv_rect.h * L->scale); double t0;
     if (H < 32 || !L->scene) return;
     t0 = now_s();
-    if (L->gpu_active && L->gpu) { if (L->gb->render_shot(L->gpu, L->world, L->scene, L->shot, L->t, H, BB3D_DRAW_SAFE_GUIDES | (quality ? BB3D_DRAW_QUALITY : 0), &L->pv, &L->gst)) return; }
+    if (L->gpu_active && L->gpu && L->gb->render_shot(L->gpu, L->world, L->scene, L->shot, L->t, H, BB3D_DRAW_SAFE_GUIDES | (quality ? BB3D_DRAW_QUALITY : 0), &L->pv, &L->gst) == 0) {}
+    else if (L->gpu_active && L->gpu) {   /* GPU preview failure: same rule as the viewport - drop the backend, CPU renders both */
+        snprintf(L->gpu_msg, sizeof L->gpu_msg, "GPU preview render failed -> CPU renderer"); gpu_close(L); L->use_gpu = false; L->vp_dirty = 1;
+        if (L->api->render_shot(L->world, L->scene, L->shot, L->t, H, BB3D_DRAW_SAFE_GUIDES | (quality ? BB3D_DRAW_QUALITY : 0), &L->pv)) return;
+    }
     else if (L->api->render_shot(L->world, L->scene, L->shot, L->t, H, BB3D_DRAW_SAFE_GUIDES | (quality ? BB3D_DRAW_QUALITY : 0), &L->pv)) return;
     L->pv_ms = (now_s() - t0) * 1000.0;
     upload(L, &L->pv, &L->pv_tex, &L->pv_tw, &L->pv_th);
@@ -916,8 +921,58 @@ static void orbit_drag(lab *L, float dx, float dy) {
     for (k = 1; k <= 6; k++) { cui_input_mouse_move(L->ui, x + dx * k / 6, y + dy * k / 6); run_frames(L, 1); }
     cui_input_mouse_button(L->ui, CUI_MOUSE_RIGHT, false); run_frames(L, 1);
 }
+static uint64_t frame_fnv(const bb3d_frame *f) {
+    uint64_t h = 1469598103934665603ULL; size_t i, n;
+    if (!f || !f->rgba) return 0;
+    n = (size_t)f->w * f->h * 4;
+    for (i = 0; i < n; i++) { h ^= f->rgba[i]; h *= 1099511628211ULL; }
+    return h;
+}
+/* Fix C (01R-B final pass): GPU-mode presenter drag through the real input path, with explicit acceptance:
+ * the CPU id pass resolves the presenter, only the presenter moves (by about the dragged distance), the scene changes,
+ * the GPU viewport and the 9:16 GPU preview both change, and CPU picking at the same pixel resolves the same entity. */
+static int gpu_drag_check(lab *L, FILE *log, FILE *res) {
+    uint32_t want = BB3D_ENTITY(BB3D_KIND_ACTOR, 0), cpu_id = 0, gpu_id = 0; float before[3], *p; uint64_t sh0, sh1, vh0, vh1, ph0, ph1;
+    bb3d_scene *snap0; int others_same, ok_sel, ok_move, i; float moved; float px = 0, py = 0;
+    if (!L->scene || L->scene->n_actors < 1) { if (res) fprintf(res, "RESULT lab_gpu_presenter_drag NOT_RUN no presenter in scene\n"); return 1; }
+    L->sel = 0; L->vp_dirty = L->pv_dirty = 1; run_frames(L, 3);
+    snap0 = (bb3d_scene *)malloc(sizeof *snap0); memcpy(snap0, L->scene, sizeof *snap0);
+    memcpy(before, L->scene->actors[0].pos, sizeof before);
+    sh0 = L->api->scene_hash(L->scene); vh0 = frame_fnv(&L->vp); ph0 = frame_fnv(&L->pv);
+    drag_entity(L, want, 0.25f, 0);
+    L->vp_dirty = L->pv_dirty = 1; run_frames(L, 3);
+    sh1 = L->api->scene_hash(L->scene); vh1 = frame_fnv(&L->vp); ph1 = frame_fnv(&L->pv);
+    moved = sqrtf((L->scene->actors[0].pos[0] - before[0]) * (L->scene->actors[0].pos[0] - before[0]) + (L->scene->actors[0].pos[1] - before[1]) * (L->scene->actors[0].pos[1] - before[1]));
+    others_same = L->scene->n_objects == snap0->n_objects && L->scene->n_lights == snap0->n_lights && L->scene->n_cameras == snap0->n_cameras;
+    for (i = 0; others_same && i < L->scene->n_objects; i++) others_same = !memcmp(L->scene->objects[i].pos, snap0->objects[i].pos, sizeof snap0->objects[i].pos) && !memcmp(L->scene->objects[i].rot, snap0->objects[i].rot, sizeof snap0->objects[i].rot);
+    for (i = 0; others_same && i < L->scene->n_lights; i++) others_same = !memcmp(L->scene->lights[i].pos, snap0->lights[i].pos, sizeof snap0->lights[i].pos);
+    for (i = 0; others_same && i < L->scene->n_cameras; i++) others_same = !memcmp(L->scene->cameras[i].pos, snap0->cameras[i].pos, sizeof snap0->cameras[i].pos);
+    for (i = 1; others_same && i < L->scene->n_actors; i++) others_same = !memcmp(L->scene->actors[i].pos, snap0->actors[i].pos, sizeof snap0->actors[i].pos);
+    free(snap0);
+    ok_sel = L->sel == want; ok_move = moved > 0.12f && moved < 0.40f;
+    /* CPU vs GPU picking at the presenter's head pixel in the current view */
+    if ((p = entity_pos(L, want)) != NULL) {
+        bb3d_view v; v3 lo, hi; v3 c = v3make(p[0], p[1], p[2] + 1.5f);
+        if (!L->api->entity_bounds(L->world, want, &lo, &hi)) c.z = hi.z - 0.1f;
+        current_view(L, &v, L->vp.w, L->vp.h);
+        if (!project(&v, L->vp.w, L->vp.h, c, &px, &py)) {
+            L->pick_valid = 0; gpu_id = pick(L, px / L->scale, py / L->scale);                    /* GPU mode: CPU id pass */
+            L->gpu_active = 0; render_viewport(L); cpu_id = pick(L, px / L->scale, py / L->scale); /* CPU renderer ids */
+            L->gpu_active = 1; L->vp_dirty = L->pv_dirty = 1; run_frames(L, 2);
+        }
+    }
+    {   int pass = ok_sel && ok_move && others_same && sh1 != sh0 && vh1 != vh0 && ph1 != ph0 && gpu_id == want && cpu_id == want;
+        char d[600];
+        snprintf(d, sizeof d, "selected=%u (want %u) moved=%.3f m (dragged 0.25) others_unchanged=%d scene %016llx->%016llx viewport %s preview %s pick gpu=%u cpu=%u at (%.0f,%.0f)",
+                 (unsigned)L->sel, (unsigned)want, (double)moved, others_same, (unsigned long long)sh0, (unsigned long long)sh1,
+                 vh1 != vh0 ? "changed" : "UNCHANGED", ph1 != ph0 ? "changed" : "UNCHANGED", (unsigned)gpu_id, (unsigned)cpu_id, (double)px, (double)py);
+        if (log) fprintf(log, "gpu_drag_check %s %s\n", pass ? "PASS" : "FAIL", d);
+        if (res) fprintf(res, "RESULT lab_gpu_presenter_drag %s %s\n", pass ? "PASS" : "FAIL", d);
+        return pass;
+    }
+}
 static int shots(const char *dir, const char *out) {
-    int W = 1600, H = 960, written = 0; cui_sw_renderer *sw = cui_sw_create();
+    int W = 1600, H = 960, written = 0, gpu_fail = 0; FILE *gres = NULL; cui_sw_renderer *sw = cui_sw_create();
     cui_ctx *ui = cui_create(&(cui_ctx_desc){ .renderer = cui_sw_iface(sw) });
     lab *L = (lab *)malloc(sizeof *L); FILE *log; char p[1400];
     cui_set_reduced_motion(ui, true); cui_set_viewport(ui, (float)W, (float)H, 1);
@@ -998,15 +1053,15 @@ static int shots(const char *dir, const char *out) {
     snap(L, sw, out, "lab_23_home_office_materials_on_cpu_en", W, H, &written);
     if (log) fprintf(log, "materials: %s\n", L->mat_msg);
     L->use_gpu = true;
+    { char gp[1400]; snprintf(gp, sizeof gp, "%s/lab_gpu_checks.txt", out); gres = fopen(gp, "wb"); }
     if (gpu_open(L) == 0) {
         uint32_t chair = 0; int i; char hb[64];
         L->vp_dirty = L->pv_dirty = 1; run_frames(L, 4);
         snap(L, sw, out, "lab_24_home_office_gpu_r3d_materials_en", W, H, &written);
-        (void)i; chair = L->scene->n_actors ? BB3D_ENTITY(BB3D_KIND_ACTOR, 0) : 0;   /* presenter: grab point on the head (same as lab_02) */
-        snprintf(hb, sizeof hb, "%016llx", (unsigned long long)L->api->scene_hash(L->scene));
-        if (chair) drag_entity(L, chair, 0.25f, 0);
-        if (log) fprintf(log, "gpu: %s | pick+drag presenter via CPU id pass: selected=%u (expected %u) scene hash %s -> %016llx | render %.1f ms readback %.2f ms overlays %.2f ms | live GPU objects %d\n",
-                         L->gpu_msg, (unsigned)L->sel, (unsigned)chair, hb, (unsigned long long)L->api->scene_hash(L->scene), L->gst.render_ms, L->gst.readback_ms, L->gst.overlay_ms, L->gb->live_objects(L->gpu));
+        (void)i; (void)hb; chair = L->scene->n_actors ? BB3D_ENTITY(BB3D_KIND_ACTOR, 0) : 0;   /* presenter: grab point on the head (same as lab_02) */
+        if (!gpu_drag_check(L, log, gres)) gpu_fail++;
+        if (log) fprintf(log, "gpu: %s | render %.1f ms readback %.2f ms overlays %.2f ms | live GPU objects %d | targets viewport=%d preview=%d internal_resizes=%d\n",
+                         L->gpu_msg, L->gst.render_ms, L->gst.readback_ms, L->gst.overlay_ms, L->gb->live_objects(L->gpu), L->gst.target_recreations[0], L->gst.target_recreations[1], L->gst.internal_resizes);
         snap(L, sw, out, "lab_25_gpu_presenter_dragged_en", W, H, &written);
         L->view_mode = 3; L->shot = 1; L->vp_dirty = L->pv_dirty = 1; run_frames(L, 3);
         snap(L, sw, out, "lab_26_gpu_camera_view_shot_lights_only_en", W, H, &written);
@@ -1016,7 +1071,16 @@ static int shots(const char *dir, const char *out) {
         { double before = rss_mb(0); module_close(L); run_frames(L, 2);
           if (log) fprintf(log, "gpu close: module + GPU backend unloaded, rss %.1f -> %.1f MB, gpu handle %p\n", before, rss_mb(0), (void *)L->gpu); }
         if (module_open(L) || scene_open(L, 3)) return 1;
-    } else if (log) fprintf(log, "gpu: %s (CPU fallback kept)\n", L->gpu_msg);
+    } else {
+        if (log) fprintf(log, "gpu: %s (CPU fallback kept)\n", L->gpu_msg);
+        if (gres) fprintf(gres, "RESULT lab_gpu_presenter_drag %s GPU backend unavailable: %s\n", getenv("BB_LAB_REQUIRE_GPU") ? "FAIL" : "NOT_RUN", L->gpu_msg);
+        if (getenv("BB_LAB_REQUIRE_GPU")) gpu_fail++;
+        /* the Lab must stay fully usable on the CPU renderer after a refused/missing GPU backend */
+        L->vp_dirty = L->pv_dirty = 1; run_frames(L, 2);
+        if (gres) fprintf(gres, "RESULT lab_cpu_after_gpu_refusal %s viewport %dx%d preview %dx%d renderer=%s\n", L->vp.rgba && L->pv.rgba && !L->gpu_active ? "PASS" : "FAIL", L->vp.w, L->vp.h, L->pv.w, L->pv.h, L->gpu_active ? "GPU" : "CPU");
+        if (!(L->vp.rgba && L->pv.rgba && !L->gpu_active)) gpu_fail++;
+    }
+    if (gres) fclose(gres);
     L->use_gpu = false;
     /* PRIVATE owner-pack shots (reference panel filled with the owner's photos from refs/). Only when explicitly asked:
      * never in CI, never committed (owner photos are not redistributable). */
@@ -1034,15 +1098,111 @@ static int shots(const char *dir, const char *out) {
     if (log) fclose(log);
     cui_destroy(ui); cui_sw_destroy(sw); free(L);
     printf("{\"screenshots\":%d}\n", written);
-    return written >= 21 ? 0 : 1;
+    if (gpu_fail) printf("GPU acceptance checks failed (%d), see lab_gpu_checks.txt\n", gpu_fail);
+    return written >= 21 && !gpu_fail ? 0 : 1;
 }
 
+/* --gpu-check OUT [CYCLES]: headless acceptance of the optional GPU backend inside the real Lab (01R-B final pass).
+ * Exit 0 = GPU backend active and every check passed; 5 = backend missing/refused and the Lab stayed usable on the CPU
+ * renderer (the documented unsupported-backend outcome); 1 = a check failed. RESULT lines -> OUT/lab_gpu_check.txt. */
+static int gpu_check(const char *dir, const char *out, int cycles) {
+    cui_sw_renderer *sw = cui_sw_create(); cui_ctx *ui = cui_create(&(cui_ctx_desc){ .renderer = cui_sw_iface(sw) });
+    lab *L = (lab *)malloc(sizeof *L); FILE *r; char p[1400]; int fail = 0, c, k; double t0, rss0, rss1, rss_first = 0;
+    cui_set_reduced_motion(ui, true); cui_set_viewport(ui, 1600, 960, 1);
+    lab_init(L, ui, dir, 0);
+#ifdef _WIN32
+    CreateDirectoryA(out, NULL);
+#else
+    mkdir(out, 0755);
+#endif
+    snprintf(p, sizeof p, "%s/lab_gpu_check.txt", out); r = fopen(p, "wb"); if (!r) r = stdout;
+#define RES(name, st, ...) do { fprintf(r, "RESULT %-30s %s ", name, st); fprintf(r, __VA_ARGS__); fputc('\n', r); fflush(r); printf("RESULT %-30s %s ", name, st); printf(__VA_ARGS__); putchar('\n'); } while (0)
+    run_frames(L, 2);
+    if (module_open(L) || scene_open(L, 3)) { RES("lab_open", "FAIL", "%s %s", L->mod_msg, L->status); return 1; }
+    L->use_mats = L->mats != NULL; if (L->ext && L->world) L->ext->world_set_materials(L->world, L->use_mats ? L->mats : NULL);
+    L->vp_dirty = L->pv_dirty = 1; run_frames(L, 3);
+    RES("lab_cpu_baseline", L->vp.rgba && L->pv.rgba ? "PASS" : "FAIL", "viewport %dx%d %.1f ms, preview %dx%d %.1f ms, %s", L->vp.w, L->vp.h, L->vp_ms, L->pv.w, L->pv.h, L->pv_ms, L->mat_msg);
+    if (!(L->vp.rgba && L->pv.rgba)) fail++;
+    rss0 = rss_mb(0);
+    L->use_gpu = true; t0 = now_s();
+    if (gpu_open(L)) {
+        L->use_gpu = false; L->vp_dirty = L->pv_dirty = 1; run_frames(L, 3);
+        RES("lab_gpu_backend", "REFUSED", "%s (%.1f ms)", L->gpu_msg, (now_s() - t0) * 1000);
+        k = L->vp.rgba && L->pv.rgba && !L->gpu_active && L->gpu == NULL && L->gpu_mod == NULL;
+        RES("lab_cpu_fallback", k ? "PASS" : "FAIL", "renderer=%s backend_module=%s viewport %dx%d preview %dx%d", L->gpu_active ? "GPU" : "CPU", L->gpu_mod ? "LOADED" : "unloaded", L->vp.w, L->vp.h, L->pv.w, L->pv.h);
+        L->yaw += 20; L->vp_dirty = 1; run_frames(L, 2);
+        RES("lab_cpu_after_refusal_interactive", L->vp.rgba ? "PASS" : "FAIL", "orbit re-render %.1f ms", L->vp_ms);
+        module_close(L);
+        if (r != stdout) fclose(r);
+        return k && !fail ? 5 : 1;
+    }
+    RES("lab_gpu_backend", "ACTIVE", "%s, init %.1f ms", L->gpu_msg, (now_s() - t0) * 1000);
+    L->vp_dirty = L->pv_dirty = 1; run_frames(L, 3);
+    if (!gpu_drag_check(L, NULL, r)) fail++;
+    {   /* persistent targets: alternate viewport and preview at unchanged sizes */
+        int v0, p0, i0, n = 20;
+        L->vp_dirty = L->pv_dirty = 1; run_frames(L, 2);
+        v0 = L->gst.target_recreations[0]; p0 = L->gst.target_recreations[1]; i0 = L->gst.internal_resizes;
+        for (k = 0; k < n; k++) { L->yaw += 2; L->vp_dirty = 1; render_viewport(L); L->t += 0.05f; render_preview(L); }
+        k = L->gst.target_recreations[0] == v0 && L->gst.target_recreations[1] == p0 && L->gst.internal_resizes == i0;
+        RES("lab_gpu_persistent_targets", k ? "PASS" : "FAIL", "%d alternating viewport %dx%d / preview %dx%d pairs: recreations viewport %d->%d preview %d->%d internal resizes %d->%d",
+            n, L->vp.w, L->vp.h, L->pv.w, L->pv.h, v0, L->gst.target_recreations[0], p0, L->gst.target_recreations[1], i0, L->gst.internal_resizes);
+        if (!k) fail++;
+    }
+    {   /* resize the window: one recreation of the viewport target, then stable */
+        int v0 = L->gst.target_recreations[0];
+        cui_set_viewport(ui, 1280, 800, 1); L->vp_dirty = L->pv_dirty = 1; run_frames(L, 3);
+        k = L->vp.rgba && L->gst.target_recreations[0] >= v0 + 1;
+        { int v1 = L->gst.target_recreations[0]; L->vp_dirty = 1; run_frames(L, 3); k = k && L->gst.target_recreations[0] == v1; }
+        RES("lab_gpu_resize", k ? "PASS" : "FAIL", "viewport now %dx%d, recreations %d->%d", L->vp.w, L->vp.h, v0, L->gst.target_recreations[0]);
+        if (!k) fail++;
+        cui_set_viewport(ui, 1600, 960, 1); L->vp_dirty = L->pv_dirty = 1; run_frames(L, 2);
+    }
+    {   /* scene switching under GPU */
+        int ok = 1, sc[2] = { 4, 5 };
+        for (k = 0; k < 2; k++) { if (scene_open(L, sc[k])) ok = 0; L->vp_dirty = L->pv_dirty = 1; run_frames(L, 3); ok = ok && L->gpu_active && L->vp.rgba && L->pv.rgba; }
+        if (scene_open(L, 3)) ok = 0;
+        L->vp_dirty = L->pv_dirty = 1; run_frames(L, 2);
+        RES("lab_gpu_scene_switch", ok ? "PASS" : "FAIL", "coffee shop, boutique, home office under GPU; live GPU objects %d", L->gb ? L->gb->live_objects(L->gpu) : -1);
+        if (!ok) fail++;
+    }
+    {   /* CPU <-> GPU switching and repeated backend open/close; GPU objects released, memory bounded */
+        int ok = 1;
+        for (c = 0; c < cycles; c++) {
+            gpu_close(L); L->use_gpu = false; L->vp_dirty = L->pv_dirty = 1; run_frames(L, 2);
+            ok = ok && !L->gpu_active && L->gpu == NULL && L->gpu_mod == NULL && L->vp.rgba;
+            L->use_gpu = true; if (gpu_open(L)) { ok = 0; break; }
+            L->vp_dirty = L->pv_dirty = 1; run_frames(L, 2); ok = ok && L->gpu_active && L->vp.rgba;
+            if (c == 0) rss_first = rss_mb(0);
+        }
+        rss1 = rss_mb(0);
+        RES("lab_gpu_switch_cycles", ok ? "PASS" : "FAIL", "%d CPU->GPU cycles; rss before GPU %.1f MB, after 1st cycle %.1f MB, after %d cycles %.1f MB (growth %.1f MB)",
+            cycles, rss0, rss_first, cycles, rss1, rss1 - rss_first);
+        if (!ok) fail++;
+    }
+    {   /* module closure releases the GPU backend; reopen works */
+        double before = rss_mb(0); int ok;
+        module_close(L); run_frames(L, 2);
+        ok = L->gpu == NULL && L->gpu_mod == NULL && L->api == NULL;
+        RES("lab_module_close_releases_gpu", ok ? "PASS" : "FAIL", "rss %.1f -> %.1f MB after closing Director (GPU backend + module unloaded)", before, rss_mb(0));
+        if (!ok) fail++;
+        ok = module_open(L) == 0 && scene_open(L, 3) == 0;
+        L->use_gpu = true; ok = ok && gpu_open(L) == 0; L->vp_dirty = L->pv_dirty = 1; run_frames(L, 3); ok = ok && L->gpu_active && L->vp.rgba;
+        RES("lab_reopen_gpu", ok ? "PASS" : "FAIL", "Director reopened with GPU: %s", L->gpu_msg);
+        if (!ok) fail++;
+        module_close(L);
+    }
+#undef RES
+    if (r != stdout) fclose(r);
+    return fail ? 1 : 0;
+}
 int main(int argc, char **argv) {
     double t_start = now_s(), bench = 0; char dir[1024]; cui_app *app; lab *L; int frames = 0;
     double first_frame = -1, idle_cpu0 = 0, idle_t0 = 0, rss_core_first = 0; int phase = 0, phase_frames0 = 0, nf = 0; double ft[240]; double t_phase = 0;
     double open3d_ms = 0, rss_open = 0, idle_cpu = 0, first_scene_ms = -1; int idle_frames = 0, min_frames = 0, idle_renders = 0, vpw = 0, vph = 0; double rss_before_close = 0;
     exe_dir(dir, sizeof dir, argv[0]);
     if (argc > 2 && !strcmp(argv[1], "--shots")) return shots(dir, argv[2]);
+    if (argc > 2 && !strcmp(argv[1], "--gpu-check")) return gpu_check(dir, argv[2], argc > 3 ? atoi(argv[3]) : 5);
     if (argc > 3 && !strcmp(argv[1], "--bench")) bench = atof(argv[2]);
     app = cui_app_create(&(cui_app_desc){ .title = "Blueberry Director Lab — Phase 01R-B", .width = 1500, .height = 900, .min_width = 1100, .min_height = 680 });
     if (!app) return 1;

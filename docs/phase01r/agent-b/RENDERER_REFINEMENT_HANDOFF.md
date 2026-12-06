@@ -12,7 +12,7 @@ Original refinement baseline `bbb9a9d39c23a8c475bcda954ea9525401099512`.
 |---|---|
 | Verified starting revision of this pass | `8bfd70218908848d7f844cc31bb0887b5f74f4eb` (remote HEAD = PR #6 head, verified 2026-12-06 21:16 +0330) |
 | Current remote commit | the commit that last touched this file (`git log -1 -- docs/phase01r/agent-b/RENDERER_REFINEMENT_HANDOFF.md`) |
-| Current milestone | **F1 — continuation checkpoint** (see §2) |
+| Current milestone | **F2 — three fixes reconstructed and pushed; next F3 (CI gate)** |
 | Local build used for quick checks | Linux aarch64, zig cc 0.17.1 (`-mcpu=baseline`), CMake/Ninja from pip, `-DD3_BUILD_LAB=OFF`: `d3dtool selftest` **44/44 PASS** at `8bfd702` |
 
 ## 1. What is already on the branch (read from committed source, not narrative)
@@ -33,13 +33,19 @@ Original refinement baseline `bbb9a9d39c23a8c475bcda954ea9525401099512`.
 4. `bb3d_gpu_r3d.dll` is not staged into the Lab folder by CMake; no artifact contains it.
 5. Single persistent render target shared by viewport (16:9) and 9:16 preview → recreated on every alternation (Fix B).
 6. `d3dtool materials-test`, `--packs-file`, and the GPU drag test fix were never pushed (Fixes A/C).
+7. **`bb3d_gpu_r3d.c` could not compile on Windows**: it included `<windows.h>` (WGL precheck) together with `raylib.h`
+   (`Rectangle`, `CloseWindow`, `ShowCursor`… clash). Found by a zig `x86_64-windows-gnu` cross-compile; the precheck now
+   lives in `gpu/r3d/bb3d_gpu_precheck.c`. (No Windows CI had ever built the committed backend.)
+8. `ASSETS.json` mis-stated `shelves_steel_frame` bounds (builder used raw accessor bounds, ignoring the drawers' node
+   translations). Corrected metadata (model file unchanged), `pack.json` hash updated, builder fixed.
+9. Scenes could not reference 11 of the 12 curated models (only the plant had a procedural override).
 
 ## 2. Plan of this pass (assignment §20 order)
 
 | # | Step | Status |
 |---|---|---|
 | F1 | Verify remote, update this handoff, push | **DONE** (this commit) |
-| F2 | Fix A (materials-test + `--packs-file`), Fix B (two persistent targets + recreation counters), Fix C (Lab GPU presenter drag test) — reconstructed (previous sandbox not accessible) | TODO |
+| F2 | Fix A (materials-test + `--packs-file`), Fix B (two persistent targets + recreation counters), Fix C (Lab GPU presenter drag test) — reconstructed (previous sandbox not accessible) | **DONE** (`54c66a3` + next commit); see §5 |
 | F3 | Correct CI: real exit codes, rebuild gpu job around the DLL + `d3dgpu`, unsupported-GL / missing-DLL / incompatible-DLL fallback as required gates | TODO |
 | F4 | Full Windows acceptance run (both jobs) | TODO |
 | F5 | Fix failures found by F4 | TODO |
@@ -56,6 +62,30 @@ cmake --build build -j4
 build/stage/BlueberryDirectorLab/d3dtool.exe selftest scenes fixtures <out> director_3d.dll
 ```
 
+## 5. F2 details
+
+* **Fix A** (`tools/d3dtool_materials.inc.c`): `d3dtool materials-test <packs_root> <locations_dir> <out>` — 12 tests: pack parse,
+  texture load, missing-texture fallback, invalid pack rejection (schema / tampered hash / malformed JSON / unsafe id), version
+  resolution (dependency order, duplicate, conflicting version, exact `pack:` refs), UV mapping, binding, asset lookup (12 models
+  import at recorded size), CPU render with materials, A0 compatibility, versioned pack refs in a saved/reopened scene
+  (missing pack → magenta placeholder), malformed inputs (bad refs, 2048 px texture). Local Linux: **12/12**.
+  `--packs-file=<Lab>/packs/INSTALLED` loads the same list as the Lab. New core: `bb3d_matlib_load_installed`,
+  `bb3d_matlib_resolve_ref`, `bb3d_pack_ref_parse`; pack `dependencies` and one-version-per-id now enforced.
+  Asset references `pack:<model>@x.y.z` (fits `BB3D_ID_LEN` 48; the v2 `bb3d_scene` layout is unchanged).
+  Evaluation scene `fixtures/asset_gallery/asset_gallery.json` (labelled: not an owner location).
+* **Fix B** (`gpu/r3d/bb3d_gpu_r3d.c`): slot 0 viewport + slot 1 preview targets, each recreated only on its own size change;
+  R3D internal buffers sized to cover both and reallocated only when that covering size changes. Counters in
+  `bb3d_gpu_stats` (v2 fields) → `BB3D_GPU_API_VERSION` 2 (a v1 DLL is refused by the API check).
+  `d3dgpu bench` prints `RESULT gpu_persistent_targets` (0 recreations after warm-up required).
+* **Fix C** (`apps/director_lab.c`): `gpu_drag_check()` — selected entity must be the presenter, presenter moves 0.12–0.40 m
+  for a 0.25 m drag, every other entity unchanged, scene hash + GPU viewport + GPU 9:16 preview change, CPU-renderer pick
+  and GPU-mode (CPU id pass) pick at the same pixel both resolve the presenter. Used by `--shots` (fails the run when
+  `BB_LAB_REQUIRE_GPU` is set) and by the new `director_lab --gpu-check OUT [N]` (exit 0 GPU ok / 5 CPU fallback / 1 fail):
+  persistent targets, resize, scene switching, N CPU↔GPU cycles, module close/reopen.
+* GPU preview render failure now drops the backend like a viewport failure (consistent state).
+* `tests/gpu_backend_incompatible.c` → `bb3d_gpu_incompatible.dll` (API v1 test double, not staged) for the fallback gate.
+* Windows cross-compile check (zig cc `x86_64-windows-gnu`, Lab ON): all targets except the R3D DLL compile and link.
+
 ## 4. Exact next action
 
-F2: implement the three fixes in `tools/d3dtool.c` (materials-test), `gpu/r3d/bb3d_gpu_r3d.c` (targets), `apps/director_lab.c` (drag test), push with `[skip ci]`.
+F3: rewrite `.github/workflows/phase01r-b-director-3d.yml` gpu job around `bb3d_gpu_r3d.dll` + `d3dgpu` + `director_lab --gpu-check`, with exit codes captured and gated; then dispatch the full run.

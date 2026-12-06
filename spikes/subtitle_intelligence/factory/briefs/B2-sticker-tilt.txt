@@ -1,0 +1,5 @@
+Brief B2 (test design brief, Phase 01R-D agent, 2026-12-06):
+Playful "sticker" captions for lifestyle and food reels. One or two words at a time in rounded word stickers
+(individual pills per word) that are slightly tilted and wobble a little when they land, alternating left/right
+placement between phrases. Chunky rounded Persian font, dark text on bright sticker colours, the important word gets
+a different sticker colour. Soft drop shadow under the stickers. Parameters: sticker colour, highlight sticker colour, size.

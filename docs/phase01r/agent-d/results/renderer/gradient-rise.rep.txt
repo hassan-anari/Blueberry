@@ -1,0 +1,8 @@
+slide: DROPPED (\move per word not emitted)
+entrance blur: DROPPED (\blur is static in this export)
+per-word fade/opacity: DROPPED
+gradient fill: DROPPED (solid PrimaryColour)
+static glow: DROPPED
+price emphasis style: APPROXIMATED as highlight colour
+soft shadow: APPROXIMATED as hard ASS shadow
+line breaking: ASS uses \N at analysis line breaks; the native compositor wraps by measured pixel width (may differ)

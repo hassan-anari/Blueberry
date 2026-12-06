@@ -1,0 +1,1 @@
+{"duration_s":9.400,"video":"h264","video_packets":280,"video_first_s":0.0660,"video_last_s":9.3660,"audio":"aac","audio_packets":148,"audio_first_s":-0.0640,"audio_end_s":9.4000,"audio_rate":16000,"audio_channels":1}

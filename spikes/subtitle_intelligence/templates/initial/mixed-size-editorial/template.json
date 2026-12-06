@@ -1,0 +1,174 @@
+{
+  "schema": "blueberry.template/1",
+  "id": "bb.mixed-size-editorial",
+  "version": "1.0.0",
+  "name": {
+    "fa": "ادیتوریال چنداندازه",
+    "en": "Mixed-Size Editorial"
+  },
+  "category": "editorial",
+  "description": {
+    "fa": "اندازه‌ی هر واژه از اهمیت معنایی‌اش می‌آید؛ واژه‌های کلیدی درشت‌تر و پررنگ‌تر.",
+    "en": "Each word's size follows its semantic importance; key words are larger and bolder in colour."
+  },
+  "languages": [
+    "fa",
+    "en"
+  ],
+  "directions": [
+    "rtl",
+    "ltr"
+  ],
+  "renderer": {
+    "min": "0.1.0",
+    "max": "0.999.0"
+  },
+  "requires": [
+    "text.shaping.arabic",
+    "text.bidi",
+    "text.digits",
+    "text.font_fallback",
+    "layout.safe_area",
+    "style.fill",
+    "layout.phrase",
+    "layout.mixed_size",
+    "style.shadow",
+    "anim.fade",
+    "anim.slide",
+    "semantic.highlight"
+  ],
+  "provenance": {
+    "author": "Blueberry Phase 01R-D implementation agent (hand-written JSON)",
+    "method": "manual",
+    "license": "CC0-1.0 (template JSON); fonts OFL-1.1",
+    "created": "2026-12-06",
+    "inspired_by": "editorial layouts where type size carries hierarchy"
+  },
+  "fonts": [
+    {
+      "file": "Vazirmatn-ExtraBold.ttf",
+      "family": "Vazirmatn",
+      "license": "OFL-1.1",
+      "source": "package"
+    }
+  ],
+  "typography": {
+    "size": 0.042,
+    "line_height": 1.15,
+    "word_gap": 0.22,
+    "digits": "persian"
+  },
+  "layout": {
+    "mode": "phrase",
+    "align": "center",
+    "x": 0.5,
+    "y": 0.62,
+    "max_width": 0.86,
+    "max_lines": 3,
+    "max_chars": 20,
+    "size_by_emphasis": 0.85,
+    "highlight_size": 1.25
+  },
+  "style": {
+    "fill": "#EDEDED",
+    "shadow": "#00000099",
+    "shadow_dy": 0.04,
+    "shadow_blur": 0.08
+  },
+  "states": {
+    "highlight": {
+      "fill": "#FF7A59"
+    }
+  },
+  "semantic": {
+    "highlight_threshold": 0.7,
+    "max_highlight_ratio": 0.3
+  },
+  "animation": [
+    {
+      "target": "word",
+      "trigger": "in",
+      "primitive": "fade",
+      "stagger_ms": 60,
+      "duration_ms": 200
+    },
+    {
+      "target": "word",
+      "trigger": "in",
+      "primitive": "slide",
+      "direction": "down",
+      "amplitude": 0.25,
+      "stagger_ms": 60,
+      "duration_ms": 260
+    }
+  ],
+  "params": [
+    {
+      "id": "accent",
+      "type": "color",
+      "default": "#FF7A59",
+      "label": {
+        "fa": "رنگ تأکید",
+        "en": "Accent colour"
+      },
+      "bind": [
+        {
+          "path": "states.highlight.fill"
+        }
+      ]
+    },
+    {
+      "id": "contrast",
+      "type": "number",
+      "default": 0.85,
+      "label": {
+        "fa": "تفاوت اندازه",
+        "en": "Size contrast"
+      },
+      "bind": [
+        {
+          "path": "layout.size_by_emphasis"
+        }
+      ],
+      "min": 0.0,
+      "max": 1.5
+    },
+    {
+      "id": "size",
+      "type": "number",
+      "default": 1,
+      "label": {
+        "fa": "اندازه",
+        "en": "Size"
+      },
+      "bind": [
+        {
+          "path": "typography.size",
+          "op": "mul"
+        }
+      ],
+      "min": 0.6,
+      "max": 1.6
+    },
+    {
+      "id": "y",
+      "type": "number",
+      "default": 0.62,
+      "label": {
+        "fa": "جای عمودی",
+        "en": "Vertical position"
+      },
+      "bind": [
+        {
+          "path": "layout.y"
+        }
+      ],
+      "min": 0.12,
+      "max": 0.88
+    }
+  ],
+  "previews": {
+    "image": "preview.png",
+    "video": "preview.mp4"
+  }
+}

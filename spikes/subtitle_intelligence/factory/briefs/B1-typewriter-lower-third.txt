@@ -1,0 +1,6 @@
+Brief B1 (written 2026-12-06 by the Phase 01R-D agent as a test design brief; not from a client):
+A calm "typewriter" lower-third for interviews and documentary talking heads. Words of the current phrase appear one
+after another with a hard, step-like reveal (no bouncing), sitting on a dark translucent band across the lower third,
+aligned to the reading start (right edge for Persian). Light weight font, generous letter spacing feel, numbers in
+Persian digits. The spoken word gets a thin underline-like accent colour (amber). Names and numbers always accented.
+User should be able to change the band colour, the accent and the vertical position.

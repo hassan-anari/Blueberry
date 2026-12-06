@@ -1,0 +1,24 @@
+30983147	stage/SubtitleLab
+-rwxr-xr-x 1 runneradmin None 10433536 Dec  6 15:01 stage/SubtitleLab/avcodec-62.dll
+-rwxr-xr-x 1 runneradmin None   906240 Dec  6 15:01 stage/SubtitleLab/avformat-62.dll
+-rwxr-xr-x 1 runneradmin None  2557952 Dec  6 15:01 stage/SubtitleLab/avutil-60.dll
+-rwxr-xr-x 1 runneradmin None   176640 Dec  6 15:01 stage/SubtitleLab/swresample-6.dll
+-rwxr-xr-x 1 runneradmin None  2032128 Dec  6 15:01 stage/SubtitleLab/swscale-9.dll
+
+stage/SubtitleLab:
+total 21848
+-rwxr-xr-x 1 runneradmin None 10433536 Dec  6 15:01 avcodec-62.dll
+-rwxr-xr-x 1 runneradmin None   906240 Dec  6 15:01 avformat-62.dll
+-rwxr-xr-x 1 runneradmin None  2557952 Dec  6 15:01 avutil-60.dll
+-rwxr-xr-x 1 runneradmin None  3401371 Dec  6 15:01 bb_subtitle_lab.exe
+-rwxr-xr-x 1 runneradmin None  2827349 Dec  6 15:01 bbsi.exe
+drwxr-xr-x 1 runneradmin None        0 Dec  6 15:01 catalog
+drwxr-xr-x 1 runneradmin None        0 Dec  6 15:01 engines
+drwxr-xr-x 1 runneradmin None        0 Dec  6 15:01 example
+drwxr-xr-x 1 runneradmin None        0 Dec  6 15:01 fonts
+drwxr-xr-x 1 runneradmin None        0 Dec  6 15:01 models
+drwxr-xr-x 1 runneradmin None        0 Dec  6 15:01 out
+-rw-r--r-- 1 runneradmin None     8655 Dec  6 15:01 SHA256SUMS.txt
+-rwxr-xr-x 1 runneradmin None   176640 Dec  6 15:01 swresample-6.dll
+-rwxr-xr-x 1 runneradmin None  2032128 Dec  6 15:01 swscale-9.dll
+drwxr-xr-x 1 runneradmin None        0 Dec  6 15:01 templates

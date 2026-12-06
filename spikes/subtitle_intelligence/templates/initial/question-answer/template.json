@@ -1,0 +1,166 @@
+{
+  "schema": "blueberry.template/1",
+  "id": "bb.question-answer",
+  "version": "1.0.0",
+  "name": {
+    "fa": "پرسش و پاسخ",
+    "en": "Question & Answer"
+  },
+  "category": "qa",
+  "description": {
+    "fa": "جمله‌های پرسشی بالای تصویر در کادر آبی و پاسخ‌ها پایین با متن سفید نمایش داده می‌شوند.",
+    "en": "Questions appear near the top in a blue box; answers appear lower in plain white."
+  },
+  "languages": [
+    "fa",
+    "en"
+  ],
+  "directions": [
+    "rtl",
+    "ltr"
+  ],
+  "renderer": {
+    "min": "0.1.0",
+    "max": "0.999.0"
+  },
+  "requires": [
+    "text.shaping.arabic",
+    "text.bidi",
+    "text.digits",
+    "text.font_fallback",
+    "layout.safe_area",
+    "style.fill",
+    "layout.phrase",
+    "bg.box",
+    "semantic.question",
+    "anim.slide",
+    "anim.fade",
+    "style.shadow"
+  ],
+  "provenance": {
+    "author": "Blueberry Phase 01R-D implementation agent (hand-written JSON)",
+    "method": "manual",
+    "license": "CC0-1.0 (template JSON); fonts OFL-1.1",
+    "created": "2026-12-06",
+    "inspired_by": "interview / FAQ formats with distinct question styling"
+  },
+  "fonts": [
+    {
+      "file": "Vazirmatn-Bold.ttf",
+      "family": "Vazirmatn",
+      "license": "OFL-1.1",
+      "source": "bundled"
+    }
+  ],
+  "typography": {
+    "size": 0.046,
+    "line_height": 1.3,
+    "word_gap": 0.28,
+    "digits": "persian"
+  },
+  "layout": {
+    "mode": "phrase",
+    "align": "center",
+    "x": 0.5,
+    "y": 0.74,
+    "question_y": 0.3,
+    "max_width": 0.84,
+    "max_lines": 2,
+    "max_chars": 24
+  },
+  "style": {
+    "fill": "#FFFFFF",
+    "shadow": "#000000B0",
+    "shadow_dy": 0.04,
+    "shadow_blur": 0.08
+  },
+  "states": {
+    "question": {
+      "fill": "#FFFFFF"
+    },
+    "highlight": {
+      "fill": "#FFD60A"
+    }
+  },
+  "semantic": {
+    "highlight_threshold": 0.8,
+    "max_highlight_ratio": 0.2,
+    "question_background": {
+      "type": "box",
+      "color": "#1D4ED8E6",
+      "pad_x": 0.5,
+      "pad_y": 0.3,
+      "radius": 0.3
+    }
+  },
+  "animation": [
+    {
+      "target": "phrase",
+      "trigger": "in",
+      "primitive": "slide",
+      "direction": "down",
+      "amplitude": 0.3,
+      "duration_ms": 240,
+      "easing": "out_cubic"
+    },
+    {
+      "target": "phrase",
+      "trigger": "in",
+      "primitive": "fade",
+      "duration_ms": 180
+    }
+  ],
+  "params": [
+    {
+      "id": "qbox",
+      "type": "color",
+      "default": "#1D4ED8E6",
+      "label": {
+        "fa": "رنگ کادر پرسش",
+        "en": "Question box colour"
+      },
+      "bind": [
+        {
+          "path": "semantic.question_background.color"
+        }
+      ]
+    },
+    {
+      "id": "size",
+      "type": "number",
+      "default": 1,
+      "label": {
+        "fa": "اندازه",
+        "en": "Size"
+      },
+      "bind": [
+        {
+          "path": "typography.size",
+          "op": "mul"
+        }
+      ],
+      "min": 0.6,
+      "max": 1.6
+    },
+    {
+      "id": "qy",
+      "type": "number",
+      "default": 0.3,
+      "label": {
+        "fa": "جای پرسش",
+        "en": "Question position"
+      },
+      "bind": [
+        {
+          "path": "layout.question_y"
+        }
+      ],
+      "min": 0.12,
+      "max": 0.6
+    }
+  ],
+  "previews": {
+    "image": "preview.png",
+    "video": "preview.mp4"
+  }
+}

@@ -1,0 +1,159 @@
+{
+  "schema": "blueberry.template/1",
+  "id": "bb.minimal-cinematic",
+  "version": "1.0.0",
+  "name": {
+    "fa": "سینمایی مینیمال",
+    "en": "Minimal Cinematic"
+  },
+  "category": "cinematic",
+  "description": {
+    "fa": "حروف نسخ ظریف و کوچک با سایه‌ی نرم و ظهور آهسته؛ بدون تأکید.",
+    "en": "Small refined Naskh letterforms, soft shadow and a slow fade; no emphasis at all."
+  },
+  "languages": [
+    "fa",
+    "en"
+  ],
+  "directions": [
+    "rtl",
+    "ltr"
+  ],
+  "renderer": {
+    "min": "0.1.0",
+    "max": "0.999.0"
+  },
+  "requires": [
+    "text.shaping.arabic",
+    "text.bidi",
+    "text.digits",
+    "text.font_fallback",
+    "layout.safe_area",
+    "style.fill",
+    "layout.phrase",
+    "style.shadow",
+    "anim.fade",
+    "anim.slide"
+  ],
+  "provenance": {
+    "author": "Blueberry Phase 01R-D implementation agent (hand-written JSON)",
+    "method": "manual",
+    "license": "CC0-1.0 (template JSON); fonts OFL-1.1",
+    "created": "2026-12-06",
+    "inspired_by": "film subtitle restraint (small serif, soft fades)"
+  },
+  "fonts": [
+    {
+      "file": "MarkaziText[wght].ttf",
+      "family": "Markazi Text",
+      "license": "OFL-1.1",
+      "source": "package"
+    }
+  ],
+  "typography": {
+    "size": 0.043,
+    "line_height": 1.35,
+    "word_gap": 0.24,
+    "digits": "persian"
+  },
+  "layout": {
+    "mode": "phrase",
+    "align": "center",
+    "x": 0.5,
+    "y": 0.86,
+    "max_width": 0.8,
+    "max_lines": 2,
+    "max_chars": 34,
+    "lead_in_ms": 250,
+    "hold_ms": 500,
+    "safe_area": {
+      "bottom": 0.08
+    }
+  },
+  "style": {
+    "fill": "#F4EFE6",
+    "shadow": "#000000C8",
+    "shadow_dy": 0.02,
+    "shadow_blur": 0.16
+  },
+  "semantic": {
+    "highlight_threshold": 1.01
+  },
+  "animation": [
+    {
+      "target": "phrase",
+      "trigger": "in",
+      "primitive": "fade",
+      "duration_ms": 450,
+      "easing": "inout_quad"
+    },
+    {
+      "target": "phrase",
+      "trigger": "in",
+      "primitive": "slide",
+      "direction": "up",
+      "amplitude": 0.15,
+      "duration_ms": 450,
+      "easing": "out_cubic"
+    },
+    {
+      "target": "phrase",
+      "trigger": "out",
+      "primitive": "fade",
+      "duration_ms": 350
+    }
+  ],
+  "params": [
+    {
+      "id": "color",
+      "type": "color",
+      "default": "#F4EFE6",
+      "label": {
+        "fa": "رنگ متن",
+        "en": "Text colour"
+      },
+      "bind": [
+        {
+          "path": "style.fill"
+        }
+      ]
+    },
+    {
+      "id": "size",
+      "type": "number",
+      "default": 1,
+      "label": {
+        "fa": "اندازه",
+        "en": "Size"
+      },
+      "bind": [
+        {
+          "path": "typography.size",
+          "op": "mul"
+        }
+      ],
+      "min": 0.6,
+      "max": 1.6
+    },
+    {
+      "id": "y",
+      "type": "number",
+      "default": 0.86,
+      "label": {
+        "fa": "جای عمودی",
+        "en": "Vertical position"
+      },
+      "bind": [
+        {
+          "path": "layout.y"
+        }
+      ],
+      "min": 0.12,
+      "max": 0.88
+    }
+  ],
+  "previews": {
+    "image": "preview.png",
+    "video": "preview.mp4"
+  }
+}

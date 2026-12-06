@@ -1,0 +1,22 @@
+{
+  "schema": "blueberry.segmentation-candidates/1",
+  "observed": "2026-12-06",
+  "note": "Bounded 01R-D feasibility candidates. Downloaded at the pinned revision and verified by SHA-256 (segmentation/fetch_models.sh). Not shipped in any artifact.",
+  "models": [
+    {"key": "mediapipe_selfie_fp32", "file": "mp_fp32.onnx", "repo": "onnx-community/mediapipe_selfie_segmentation", "revision": "be49485c8e027524be38591817fc5cd31bd9d00e",
+     "path": "onnx/model.onnx", "sha256": "3241ac4ad8aa35bdaf33946776db29f7c283a413aa0b0dacb9483594b4531aad", "bytes": 462352, "license": "apache-2.0",
+     "input": {"name": "pixel_values", "layout": "NCHW", "shape": [1, 3, 256, 256], "range": "[0,1] (rescale 1/255, no normalisation)"}, "output": {"name": "alphas", "shape": [1, 1, 256, 256]},
+     "upstream": "Google MediaPipe Selfie Segmentation (general, 256x256), converted to ONNX by onnx-community"},
+    {"key": "mediapipe_selfie_int8", "file": "mp_int8.onnx", "repo": "onnx-community/mediapipe_selfie_segmentation", "revision": "be49485c8e027524be38591817fc5cd31bd9d00e",
+     "path": "onnx/model_int8.onnx", "sha256": "9bc3d56b0b1397acbdafb631ab5c7bf14a889c00fbe2018e36503c65a2b65983", "bytes": 223977, "license": "apache-2.0",
+     "input": {"name": "pixel_values", "layout": "NCHW", "shape": [1, 3, 256, 256], "range": "[0,1]"}, "output": {"name": "alphas", "shape": [1, 1, 256, 256]}},
+    {"key": "modnet_fp32", "file": "modnet_fp32.onnx", "repo": "Xenova/modnet", "revision": "fa2fa546052fba4c08921230a26cc69a333fca12",
+     "path": "onnx/model.onnx", "sha256": "07c308cf0fc7e6e8b2065a12ed7fc07e1de8febb7dc7839d7b7f15dd66584df9", "bytes": 25888640, "license": "apache-2.0",
+     "input": {"name": "input", "layout": "NCHW", "shape": [1, 3, "H", "W"], "range": "[-1,1] (mean 0.5, std 0.5)", "published_resize": "shortest_edge 512, size_divisibility 32 (540x960 -> 512x896)",
+               "harness_resize": "288x512 (shortest edge 288; fully convolutional, smaller than the published contract: recorded as a deviation)"},
+     "output": {"name": "output", "shape": [1, 1, "H", "W"]}, "upstream": "ZHKKKe/MODNet portrait matting (webcam/photographic), ONNX by Xenova"},
+    {"key": "modnet_int8", "file": "modnet_int8.onnx", "repo": "Xenova/modnet", "revision": "fa2fa546052fba4c08921230a26cc69a333fca12",
+     "path": "onnx/model_quantized.onnx", "sha256": "92e49898c3e05a6d7a944fc67a8cb87c4aad754ffb6ebd949528c7d1105fee3a", "bytes": 6632188, "license": "apache-2.0",
+     "input": {"name": "input", "layout": "NCHW", "shape": [1, 3, "H", "W"], "range": "[-1,1]"}, "output": {"name": "output", "shape": [1, 1, "H", "W"]}}
+  ]
+}

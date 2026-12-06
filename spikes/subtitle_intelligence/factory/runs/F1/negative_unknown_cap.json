@@ -1,0 +1,194 @@
+{
+ "schema": "blueberry.template/1",
+ "id": "community.neg-unknown-cap",
+ "version": "1.0.0",
+ "name": {
+  "fa": "برچسب کج",
+  "en": "Tilted Stickers"
+ },
+ "category": "community",
+ "description": {
+  "fa": "یک یا دو واژه روی برچسب‌های گرد رنگی، کمی کج، که هنگام نشستن تکان می‌خورند و عبارت‌ها چپ و راست می‌شوند.",
+  "en": "One or two words on bright rounded word stickers, slightly tilted, wobbling as they land, alternating sides per phrase."
+ },
+ "languages": [
+  "fa",
+  "en"
+ ],
+ "directions": [
+  "rtl",
+  "ltr"
+ ],
+ "renderer": {
+  "min": "0.1.0",
+  "max": "0.999.0"
+ },
+ "requires": [
+  "text.shaping.arabic",
+  "text.bidi",
+  "text.digits",
+  "text.font_fallback",
+  "layout.safe_area",
+  "style.fill",
+  "layout.phrase",
+  "bg.word_pill",
+  "style.shadow",
+  "anim.keyframes",
+  "anim.pop",
+  "semantic.highlight",
+  "anim.particles"
+ ],
+ "provenance": {
+  "author": "Template Factory run F1",
+  "method": "ai-generated",
+  "ai_model": "Hark implementation agent (LLM) in-session, following TEMPLATE_GENERATION_AI_PROMPT.md; no external API",
+  "ai_input": "factory/briefs/B2-sticker-tilt.txt",
+  "license": "CC0-1.0 (template JSON); fonts OFL-1.1",
+  "created": "2026-12-06",
+  "inspired_by": "generic sticker-style word labels in lifestyle short videos"
+ },
+ "fonts": [
+  {
+   "file": "Vazirmatn-RD-Bold.ttf",
+   "family": "Vazirmatn Round-Dots",
+   "license": "OFL-1.1",
+   "source": "package"
+  }
+ ],
+ "typography": {
+  "size": 0.062,
+  "line_height": 1.35,
+  "word_gap": 0.36,
+  "digits": "persian"
+ },
+ "layout": {
+  "mode": "phrase",
+  "align": "alternate",
+  "x": 0.5,
+  "y": 0.62,
+  "max_width": 0.8,
+  "max_lines": 2,
+  "max_chars": 12,
+  "lead_in_ms": 40,
+  "hold_ms": 150
+ },
+ "style": {
+  "fill": "#1C1917",
+  "shadow": "#0000008C",
+  "shadow_dx": 0.03,
+  "shadow_dy": 0.05,
+  "shadow_blur": 0.04
+ },
+ "states": {
+  "highlight": {
+   "fill": "#FFFFFF"
+  }
+ },
+ "background": {
+  "type": "word_pill",
+  "color": "#FDE047",
+  "active_color": "#FB7185",
+  "pad_x": 0.28,
+  "pad_y": 0.1,
+  "radius": 0.6,
+  "follow_active": false
+ },
+ "semantic": {
+  "highlight_threshold": 0.7,
+  "max_highlight_ratio": 0.3,
+  "suppress_fillers": true
+ },
+ "animation": [
+  {
+   "target": "word",
+   "trigger": "in",
+   "primitive": "pop",
+   "from": 0.5,
+   "duration_ms": 180,
+   "stagger_ms": 60,
+   "easing": "out_back"
+  },
+  {
+   "target": "word",
+   "trigger": "in",
+   "primitive": "keyframes",
+   "property": "rotate",
+   "duration_ms": 420,
+   "stagger_ms": 60,
+   "keys": [
+    {
+     "t": 0,
+     "v": -9
+    },
+    {
+     "t": 0.35,
+     "v": 5,
+     "easing": "out_quad"
+    },
+    {
+     "t": 0.7,
+     "v": -4,
+     "easing": "inout_quad"
+    },
+    {
+     "t": 1,
+     "v": -3,
+     "easing": "out_quad"
+    }
+   ],
+   "persist": true
+  }
+ ],
+ "$comment": "Sticker colour change for the important word is approximated by the word_pill active_color; per-word random tilt is approximated by one shared keyframed tilt ending at -3 degrees.",
+ "params": [
+  {
+   "id": "sticker",
+   "type": "color",
+   "default": "#FDE047",
+   "label": {
+    "fa": "رنگ برچسب",
+    "en": "Sticker colour"
+   },
+   "bind": [
+    {
+     "path": "background.color"
+    }
+   ]
+  },
+  {
+   "id": "sticker_hl",
+   "type": "color",
+   "default": "#FB7185",
+   "label": {
+    "fa": "رنگ برچسب واژه‌ی مهم",
+    "en": "Highlight sticker colour"
+   },
+   "bind": [
+    {
+     "path": "background.active_color"
+    }
+   ]
+  },
+  {
+   "id": "size",
+   "type": "number",
+   "default": 1,
+   "min": 0.6,
+   "max": 1.6,
+   "label": {
+    "fa": "اندازه",
+    "en": "Size"
+   },
+   "bind": [
+    {
+     "path": "typography.size",
+     "op": "mul"
+    }
+   ]
+  }
+ ],
+ "previews": {
+  "image": "preview.png",
+  "video": "preview.mp4"
+ }
+}

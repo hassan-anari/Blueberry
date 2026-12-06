@@ -1,0 +1,1 @@
+{"onnx":"shenavasanj_fp32.onnx","threads":2,"load_ms":1020.5,"first_infer_ms_short":30.85,"warm_short_8w_median_ms":31.26,"warm_long_220w_median_ms":939.63,"runs":5,"peak_ws":1323089920,"peak_private":1317711872,"ws_before":6848512,"ws_loaded":673140736,"private_loaded":666935296,"ws_after_unload":8724480,"private_after_unload":7139328}

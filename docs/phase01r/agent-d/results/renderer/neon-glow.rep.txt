@@ -1,0 +1,6 @@
+phrase fade: APPROXIMATED as \fad(150,120)
+keyframe track: DROPPED (no general keyframes in ASS)
+glow: DROPPED (no glow in ASS)
+static glow: DROPPED
+active-word style: DROPPED (except karaoke sweep)
+line breaking: ASS uses \N at analysis line breaks; the native compositor wraps by measured pixel width (may differ)

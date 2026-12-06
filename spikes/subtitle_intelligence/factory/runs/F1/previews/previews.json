@@ -1,0 +1,176 @@
+[
+ {
+  "slug": "gradient-rise",
+  "id": "community.gradient-rise",
+  "version": "1.0.0",
+  "frames": [
+   {
+    "t_ms": 2400,
+    "png": "frames/gradient-rise/default_002400.png",
+    "words": 6,
+    "ms": 3.66,
+    "missing_glyphs": 0,
+    "font_fallbacks": 0
+   },
+   {
+    "t_ms": 5385,
+    "png": "frames/gradient-rise/default_005385.png",
+    "words": 3,
+    "ms": 0.98,
+    "missing_glyphs": 0,
+    "font_fallbacks": 0
+   },
+   {
+    "t_ms": 7920,
+    "png": "frames/gradient-rise/default_007920.png",
+    "words": 4,
+    "ms": 4.1,
+    "missing_glyphs": 0,
+    "font_fallbacks": 0
+   },
+   {
+    "t_ms": 10375,
+    "png": "frames/gradient-rise/default_010375.png",
+    "words": 7,
+    "ms": 3.04,
+    "missing_glyphs": 0,
+    "font_fallbacks": 0
+   },
+   {
+    "t_ms": 5385,
+    "png": "frames/gradient-rise/custom_005385.png",
+    "words": 3,
+    "ms": 2.06,
+    "missing_glyphs": 0,
+    "font_fallbacks": 0
+   },
+   {
+    "t_ms": 2630,
+    "png": "frames/gradient-rise/mixed_002630.png",
+    "words": 8,
+    "ms": 2.65,
+    "missing_glyphs": 0,
+    "font_fallbacks": 1
+   }
+  ],
+  "ok": true,
+  "issues": [],
+  "sheet": "gradient-rise.png"
+ },
+ {
+  "slug": "sticker-tilt",
+  "id": "community.sticker-tilt",
+  "version": "1.0.1",
+  "frames": [
+   {
+    "t_ms": 2400,
+    "png": "frames/sticker-tilt/default_002400.png",
+    "words": 2,
+    "ms": 1.8,
+    "missing_glyphs": 0,
+    "font_fallbacks": 0
+   },
+   {
+    "t_ms": 5385,
+    "png": "frames/sticker-tilt/default_005385.png",
+    "words": 3,
+    "ms": 2.23,
+    "missing_glyphs": 0,
+    "font_fallbacks": 0
+   },
+   {
+    "t_ms": 7920,
+    "png": "frames/sticker-tilt/default_007920.png",
+    "words": 4,
+    "ms": 1.04,
+    "missing_glyphs": 0,
+    "font_fallbacks": 0
+   },
+   {
+    "t_ms": 10375,
+    "png": "frames/sticker-tilt/default_010375.png",
+    "words": 7,
+    "ms": 1.53,
+    "missing_glyphs": 0,
+    "font_fallbacks": 0
+   },
+   {
+    "t_ms": 5385,
+    "png": "frames/sticker-tilt/custom_005385.png",
+    "words": 3,
+    "ms": 3.32,
+    "missing_glyphs": 0,
+    "font_fallbacks": 0
+   },
+   {
+    "t_ms": 2630,
+    "png": "frames/sticker-tilt/mixed_002630.png",
+    "words": 5,
+    "ms": 2.65,
+    "missing_glyphs": 0,
+    "font_fallbacks": 1
+   }
+  ],
+  "ok": true,
+  "issues": [],
+  "sheet": "sticker-tilt.png"
+ },
+ {
+  "slug": "typewriter-lower-third",
+  "id": "community.typewriter-lower-third",
+  "version": "1.0.0",
+  "frames": [
+   {
+    "t_ms": 2400,
+    "png": "frames/typewriter-lower-third/default_002400.png",
+    "words": 7,
+    "ms": 1.37,
+    "missing_glyphs": 0,
+    "font_fallbacks": 0
+   },
+   {
+    "t_ms": 5385,
+    "png": "frames/typewriter-lower-third/default_005385.png",
+    "words": 3,
+    "ms": 0.53,
+    "missing_glyphs": 0,
+    "font_fallbacks": 0
+   },
+   {
+    "t_ms": 7920,
+    "png": "frames/typewriter-lower-third/default_007920.png",
+    "words": 4,
+    "ms": 0.86,
+    "missing_glyphs": 0,
+    "font_fallbacks": 0
+   },
+   {
+    "t_ms": 10375,
+    "png": "frames/typewriter-lower-third/default_010375.png",
+    "words": 7,
+    "ms": 1.15,
+    "missing_glyphs": 0,
+    "font_fallbacks": 0
+   },
+   {
+    "t_ms": 5385,
+    "png": "frames/typewriter-lower-third/custom_005385.png",
+    "words": 3,
+    "ms": 0.98,
+    "missing_glyphs": 0,
+    "font_fallbacks": 0
+   },
+   {
+    "t_ms": 2630,
+    "png": "frames/typewriter-lower-third/mixed_002630.png",
+    "words": 11,
+    "ms": 2.02,
+    "missing_glyphs": 0,
+    "font_fallbacks": 1
+   }
+  ],
+  "ok": true,
+  "issues": [],
+  "sheet": "typewriter-lower-third.png"
+ }
+]

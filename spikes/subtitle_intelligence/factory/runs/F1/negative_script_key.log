@@ -1,0 +1,2 @@
+INVALID factory/runs/F1/negative_script_key.json code=3 template: unknown key 'script'
+rc=1

@@ -1,0 +1,19 @@
+{
+	"schema":	"blueberry.template-package/1",
+	"id":	"community.typewriter-lower-third",
+	"version":	"1.0.0",
+	"files":	[{
+			"path":	"Vazirmatn-Light.ttf",
+			"sha256":	"9ab4f094b861b7d4e318f01953b9771ddeb189d7c79bbb3989d5a95a4b07ff60",
+			"bytes":	122920
+		}, {
+			"path":	"preview.png",
+			"sha256":	"543f9f4797ae7f5f147d719f6d2425599eb0abcb5ea1e1e667fa992bed4234e7",
+			"bytes":	4105
+		}, {
+			"path":	"template.json",
+			"sha256":	"9654cc79f514584676f10055449774124e881fdc9cc1098dcc42984843a56bcd",
+			"bytes":	3036
+		}],
+	"total_bytes":	130061
+}

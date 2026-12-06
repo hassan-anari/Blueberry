@@ -8,6 +8,9 @@
 #include <stdlib.h>
 #include <stdarg.h>
 #include <string.h>
+#ifndef _WIN32
+extern int setenv(const char *, const char *, int);   /* POSIX; the build is strict C99 */
+#endif
 
 typedef struct snap { double ws, pv; int handles, threads, dlls; } snap;
 static snap take(void) { bbf_proc_stats s; snap r; bbf_proc_stats_get(&s); r.ws = s.working_set / 1048576.0; r.pv = s.private_bytes / 1048576.0; r.handles = s.handles; r.threads = s.threads; r.dlls = s.loaded_modules; return r; }
@@ -252,6 +255,7 @@ int bbf_run_e2e(bbf_tctx *t, const char *in, int phase) {
         doc = bbf_caption_head(a.ws, &a.scope, content_id, &rev, tpl_id, tpl_ver, &e);
         rc = tp && doc ? tp->resolve(ti, tpl_id, tpl_ver, &tj, tdir, sizeof tdir, why, sizeof why) : -1;
         t_check(t, rc == 0, "pinned template %s@%s resolved", tpl_id, tpl_ver);
+        if (!m) t_check(t, 0, "media capability unavailable: %s", e.message);
         if (!rc && m && m->size >= sizeof(bbf_media_v1)) {
             bbf_path_join(ass, sizeof ass, t->work, "e2e_captions.ass");
             rc = tp->write_ass(ti, tj, doc, 1080, 1920, ass, why, sizeof why); t_check(t, rc == 0, "ASS written");
@@ -260,6 +264,7 @@ int bbf_run_e2e(bbf_tctx *t, const char *in, int phase) {
             { double t0 = bbf_now(); char err[512]; bbf_progress pr; volatile int c = 0; pr.user = NULL; pr.report = rep; pr.cancel = &c;
               rc = m->export_mp4(mi_, clip, out, ass, fdir, 540, 960, &pr, err, sizeof err);
               bbf_export_finish(a.ws, &a.scope, eid, rc == 0, rc ? err : "ok", &e);
+              metric(t, "media_export_s", "%.3f", bbf_now() - t0);
               t_check(t, rc == 0 && bbf_file_size(out) > 1000, "export %s in %.1f s (%lld bytes) with subtitles from the shared font package", rc ? err : "ok", bbf_now() - t0, (long long)bbf_file_size(out)); }
         }
         bbf_free(doc); if (tp && tj) tp->free_mem(tj);
@@ -278,6 +283,7 @@ int bbf_run_e2e(bbf_tctx *t, const char *in, int phase) {
             if (sc) {
                 sum = d->scene_summary_json(di, sc); t_check(t, sum && strstr(sum, "shots"), "%.300s", sum); d->free_mem(sum);
                 t0 = bbf_now(); rc = d->render_shot_rgba(di, sc, 0, 0, 720, &rgba, &w, &h, err, sizeof err);
+                metric(t, "director_render_ms", "%.1f", (bbf_now() - t0) * 1000);
                 t_check(t, rc == 0 && w > 0, "9:16 shot render %dx%d in %.0f ms", w, h, (bbf_now() - t0) * 1000);
                 if (rgba) { char png[1200]; extern int bbf_test_png(const char *, const uint8_t *, int, int); bbf_path_join(png, sizeof png, t->work, "e2e_director_shot.png"); bbf_test_png(png, rgba, w, h); d->free_mem(rgba); }
                 h0 = d->scene_hash(di, sc); d->move_actor(di, sc, 0, 0.3f, 0); h1 = d->scene_hash(di, sc);
@@ -294,7 +300,7 @@ int bbf_run_e2e(bbf_tctx *t, const char *in, int phase) {
             }
             s2 = take(); metric(t, "director_peak", "%s", snapj(&s2, sj, sizeof sj));
         }
-        t0 = bbf_now(); rc = bbf_registry_unload(a.reg, "director3d", 5000, &e); s2 = take();
+        t0 = bbf_now(); rc = bbf_registry_unload(a.reg, "director3d", 5000, &e); s2 = take(); d = NULL; di = NULL;
         t_check(t, rc == 0 && !dll_loaded_prefix("director_3d") && !dll_loaded_prefix("bbf_director"), "Director closed, both DLLs unmapped in %.1f ms", (bbf_now() - t0) * 1000);
         metric(t, "director_after_unload", "{\"before_load\":%s,\"after_unload\":%s}", snapj(&s1, sj, sizeof sj), snapj(&s2, sj2, sizeof sj2));
     }
@@ -302,26 +308,36 @@ int bbf_run_e2e(bbf_tctx *t, const char *in, int phase) {
 
     /* ---------------------------------------------------------------- E07 switching */
     t_begin(t, "E07 repeated module switching: Media -> Transcription -> Director -> close all, 10 cycles");
-    {   int i; snap first = take(), last; double load_ms[3] = { 0 }, unload_ms[3] = { 0 };
-        char edir[1200], mdir[1200], err[512];
+    {   int i, ok_cycles = 0; snap first = take(), last; double load_ms[3] = { 0 }, unload_ms[3] = { 0 }, model_ms = 0;
+        char edir[1200], mdir[1200], err[512], why[600] = "";
         bbf_registry_unload(a.reg, "media", 5000, &e);
         first = take();
         for (i = 0; i < 10; i++) {
-            bbf_module_inst *x; const bbf_media_v1 *m; const bbf_asr_v1 *as; const bbf_director_v1 *d; double t0;
+            bbf_module_inst *x = NULL; const bbf_media_v1 *m; const bbf_asr_v1 *as; const bbf_director_v1 *d; double t0; int ok = 1, r1, r2, r3;
+            /* every capability/instance pointer is re-acquired after each unload and dropped right after it */
             t0 = bbf_now(); m = (const bbf_media_v1 *)bbf_registry_require(a.reg, BBF_CAP_MEDIA, &x, &e); load_ms[0] += (bbf_now() - t0) * 1000;
-            if (m) { char *pj = NULL; m->probe_json(x, clip, &pj, err, sizeof err); m->free_mem(pj); }
+            if (m) { char *pj = NULL; if (m->probe_json(x, clip, &pj, err, sizeof err)) { ok = 0; snprintf(why, sizeof why, "cycle %d probe: %s", i + 1, err); } if (pj) m->free_mem(pj); }
+            else { ok = 0; snprintf(why, sizeof why, "cycle %d media: %s", i + 1, e.message); }
             t0 = bbf_now(); as = (const bbf_asr_v1 *)bbf_registry_require(a.reg, BBF_CAP_ASR, &x, &e); load_ms[1] += (bbf_now() - t0) * 1000;
             if (as && bbf_pkg_active(a.pm, "engine.tinyasr", NULL, 0, edir, sizeof edir) && bbf_pkg_active(a.pm, "asr.fa.shenava-rizeh-v1.5", NULL, 0, mdir, sizeof mdir)) {
-                as->load_model(x, edir, mdir, err, sizeof err); as->unload_model(x); }
-            t0 = bbf_now(); bbf_registry_unload(a.reg, "asr", 5000, &e); unload_ms[1] += (bbf_now() - t0) * 1000;
+                t0 = bbf_now();
+                if (as->load_model(x, edir, mdir, err, sizeof err)) { ok = 0; snprintf(why, sizeof why, "cycle %d model: %s", i + 1, err); }
+                as->unload_model(x); model_ms += (bbf_now() - t0) * 1000; }
+            else { ok = 0; snprintf(why, sizeof why, "cycle %d asr: %s", i + 1, as ? "packages missing" : e.message); }
+            as = NULL; t0 = bbf_now(); r1 = bbf_registry_unload(a.reg, "asr", 5000, &e); unload_ms[1] += (bbf_now() - t0) * 1000;
             t0 = bbf_now(); d = (const bbf_director_v1 *)bbf_registry_require(a.reg, BBF_CAP_DIRECTOR, &x, &e); load_ms[2] += (bbf_now() - t0) * 1000;
-            if (d) { bbf_director_scene *sc = d->scene_open(x, scene, err, sizeof err); if (sc) d->scene_close(x, sc); }
-            t0 = bbf_now(); bbf_registry_unload(a.reg, "director3d", 5000, &e); unload_ms[2] += (bbf_now() - t0) * 1000;
-            t0 = bbf_now(); bbf_registry_unload(a.reg, "media", 5000, &e); unload_ms[0] += (bbf_now() - t0) * 1000;
+            if (d) { bbf_director_scene *sc = d->scene_open(x, scene, err, sizeof err); if (sc) d->scene_close(x, sc); else { ok = 0; snprintf(why, sizeof why, "cycle %d scene: %s", i + 1, err); } }
+            else { ok = 0; snprintf(why, sizeof why, "cycle %d director: %s", i + 1, e.message); }
+            d = NULL; t0 = bbf_now(); r2 = bbf_registry_unload(a.reg, "director3d", 5000, &e); unload_ms[2] += (bbf_now() - t0) * 1000;
+            m = NULL; t0 = bbf_now(); r3 = bbf_registry_unload(a.reg, "media", 5000, &e); unload_ms[0] += (bbf_now() - t0) * 1000;
+            if (r1 || r2 || r3) { ok = 0; snprintf(why, sizeof why, "cycle %d unload asr=%s director=%s media=%s", i + 1, bbf_status_name(r1), bbf_status_name(r2), bbf_status_name(r3)); }
+            ok_cycles += ok;
             last = take();
             metric(t, "switch_cycle", "{\"cycle\":%d,\"after\":%s}", i + 1, snapj(&last, sj, sizeof sj));
         }
         last = take();
+        t_check(t, ok_cycles == 10, "%d/10 cycles completed every load, operation and unload%s%s", ok_cycles, why[0] ? "; last problem: " : "", why);
+        metric(t, "switch_asr_model_load_unload_avg_ms", "%.1f", model_ms / 10);
         t_check(t, !dll_loaded_prefix("avcodec") && !dll_loaded_prefix("bbf_") && !dll_loaded_prefix("director_3d") && !dll_loaded_prefix("bb_engine"), "after closing everything no module/FFmpeg/engine DLL remains mapped");
         t_check(t, last.threads <= first.threads + 1 && last.handles <= first.handles + 8, "threads %d -> %d, handles %d -> %d over 10 cycles", first.threads, last.threads, first.handles, last.handles);
         t_check(t, last.dlls <= first.dlls + 2, "loaded DLL count %d -> %d", first.dlls, last.dlls);
@@ -352,6 +368,7 @@ int bbf_run_e2e(bbf_tctx *t, const char *in, int phase) {
     }
     t_end(t, "real", NULL);
     {   char *diag = bbf_registry_diag_json(a.reg); metric(t, "diagnostics", "%s", diag); bbf_free(diag); }
+    {   char mk[128]; snprintf(mk, sizeof mk, "complete fail=%d content=%s", t->fail, content_id); bbf_setting_set(&a, "e2e_phase1", mk); }
     bbf_app_shutdown(&a);
     return t->fail;
 
@@ -360,14 +377,21 @@ phase2:
     t_begin(t, "E10 new process: reopen the saved project and installed packages, offline");
 #ifdef _WIN32
     _putenv_s("BBF_OFFLINE", "1");
+#else
+    setenv("BBF_OFFLINE", "1", 1);
 #endif
     rc = bbf_app_init(&a, data, &e);
     t_check(t, rc == 0, "core restarted in %.1f ms", a.startup_ms);
     if (!rc) {
         char *cid = bbf_setting_get(&a, "e2e_content", ""); char *cj, *st, tid[128], tv[64]; int64_t rev = 0;
+        {   char *mk = bbf_setting_get(&a, "e2e_phase1", "");
+            char want[96]; snprintf(want, sizeof want, "complete fail=0 content=%s", cid);
+            t_check(t, cid[0] && !strcmp(mk, want), "phase 2 opened the phase 1 project of this run (marker \"%s\")", mk);
+            bbf_free(mk); }
         bbf_app_open_default_workspace(&a, &e);
         cj = a.ws ? bbf_content_get_json(a.ws, &a.scope, cid, &e) : NULL;
-        t_check(t, cj && strstr(cj, "tinyasr") && strstr(cj, "scenes/scene.json") && strstr(cj, "template.fa.bold-pop"), "content item with transcription, scene link, template pin and export restored");
+        t_check(t, cj && strstr(cj, "tinyasr") && strstr(cj, "scenes/scene.json") && strstr(cj, "template.fa.bold-pop"), "content item with transcription, scene link and template pin restored");
+        t_check(t, cj && strstr(cj, "\"exports\"") && strstr(cj, "\"complete\"") && strstr(cj, "caption@1"), "completed export reference (caption@1) restored");
         st = a.ws ? bbf_asset_status_json(a.ws, &a.scope, cid) : NULL; t_check(t, st && strstr(st, "\"ok\""), "external media still resolves: %.200s", st ? st : "");
         bbf_free(st);
         { char *doc = a.ws ? bbf_caption_head(a.ws, &a.scope, cid, &rev, tid, tv, &e) : NULL; t_check(t, doc && rev == 1 && tv[0], "caption document rev %lld pinned %s@%s", (long long)rev, tid, tv); bbf_free(doc); }

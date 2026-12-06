@@ -94,7 +94,9 @@ jobs:
         continue-on-error: true
         run: |
           ./build/stage/BlueberryFoundation/bbf.exe selftest fx "$(cygpath -m $RUNNER_TEMP)/wk" evidence/selftest_windows.jsonl 2>&1 | tee evidence/selftest_windows.txt
-          test ${PIPESTATUS[0]} = 0
+          rc=${PIPESTATUS[0]}; echo "selftest exit=$rc"; test $rc = 0 || exit 1
+          # no false success from an empty or truncated test set
+          python $UF/scripts/check_summary.py evidence/selftest_windows.jsonl selftest 25
       - name: Test - headless UI interaction suite (software renderer, fa/en, 100-200 % DPI)
         id: t_ui
         continue-on-error: true
@@ -104,9 +106,11 @@ jobs:
           if (-not $p.WaitForExit(600000)) { $p.Kill(); throw "ui-test timeout" }
           "exit=$($p.ExitCode)" | Tee-Object evidence\ui_exit.txt
           Get-Content evidence\ui\ui_results.jsonl
+          if (-not (Test-Path evidence\ui\ui_results.jsonl)) { throw "ui_results.jsonl missing" }
           $f = (Select-String -Path evidence\ui\ui_results.jsonl -Pattern '"result":"FAIL"').Count
-          "ui FAIL rows: $f" | Tee-Object -Append evidence\ui_exit.txt
-          if ($p.ExitCode -ne 0 -or $f -ne 0) { exit 1 }
+          $ok = (Select-String -Path evidence\ui\ui_results.jsonl -Pattern '"result":"PASS"').Count
+          "ui PASS rows: $ok FAIL rows: $f" | Tee-Object -Append evidence\ui_exit.txt
+          if ($p.ExitCode -ne 0 -or $f -ne 0 -or $ok -lt 28) { exit 1 }
       - name: Core-only package (no media / ASR / Director / models)
         run: |
           rm -rf core && mkdir -p core && cp -r build/stage/BlueberryFoundation core/
@@ -128,9 +132,16 @@ jobs:
           & C:\cleancore\BlueberryFoundation\bbf.exe diag C:\cleancore-data | Tee-Object evidence\core_clean_diag.json
           if ($LASTEXITCODE -ne 0) { throw "core diag failed in clean environment" }
           & C:\cleancore\BlueberryFoundation\bbf.exe measure-idle C:\cleancore-data 10 | Tee-Object evidence\core_idle.json
+          if ($LASTEXITCODE -ne 0) { throw "core measure-idle failed in clean environment" }
           $p = Start-Process -FilePath C:\cleancore\BlueberryFoundation\BlueberryLab.exe -ArgumentList "--ui-test","C:\cleancore-ui","$PWD\evidence\ui_clean" -PassThru -NoNewWindow
           if (-not $p.WaitForExit(600000)) { $p.Kill(); throw "clean ui timeout" }
-          "clean ui-test exit=$($p.ExitCode)" | Tee-Object -Append evidence\core_clean_diag.json
+          "clean ui-test exit=$($p.ExitCode)" | Tee-Object evidence\core_clean_ui_exit.txt
+          # propagate the clean-environment UI result into the gate (was only logged before)
+          if (-not (Test-Path evidence\ui_clean\ui_results.jsonl)) { throw "clean ui_results.jsonl missing" }
+          $f = (Select-String -Path evidence\ui_clean\ui_results.jsonl -Pattern '"result":"FAIL"').Count
+          $ok = (Select-String -Path evidence\ui_clean\ui_results.jsonl -Pattern '"result":"PASS"').Count
+          "clean ui PASS rows: $ok FAIL rows: $f" | Tee-Object -Append evidence\core_clean_ui_exit.txt
+          if ($p.ExitCode -ne 0 -or $f -ne 0 -or $ok -lt 28) { throw "clean-environment UI suite failed" }
       - name: Gate summary
         if: always()
         run: |
@@ -140,6 +151,7 @@ jobs:
         if: always()
         with:
           name: BlueberryFoundation-core-win64
+          if-no-files-found: error
           path: |
             BlueberryFoundation-core-win64.zip
             BlueberryFoundation-core-win64.zip.sha256
@@ -302,8 +314,10 @@ jobs:
           $B/bbf.exe serve fx/repo 18765 > evidence/fixture_server.log 2>&1 &
           echo $! > srv.pid; sleep 2
           W="$(cygpath -m $RUNNER_TEMP)/e2e"
-          $B/bbf.exe e2e fx "$W" evidence/e2e_windows.jsonl e2ein http://127.0.0.1:18765 1 2>&1 | tee evidence/e2e_phase1.txt
-          test ${PIPESTATUS[0]} = 0
+          rm -rf "$W"   # phase 1 always starts from a fresh directory (phase 2 verifies the marker phase 1 writes)
+          $B/bbf.exe e2e fx "$W" evidence/e2e_phase1.jsonl e2ein http://127.0.0.1:18765 1 2>&1 | tee evidence/e2e_phase1.txt
+          rc=${PIPESTATUS[0]}; echo "e2e phase 1 exit=$rc" | tee evidence/e2e_phase1_exit.txt; test $rc = 0 || exit 1
+          python $UF/scripts/check_summary.py evidence/e2e_phase1.jsonl e2e 9 E01 E02 E03 E04 E05 E06 E07 E08 E09
       - name: Test - real-engine e2e phase 2 (new process, fixture server stopped = offline reopen and reuse)
         id: t_e2
         continue-on-error: true
@@ -311,14 +325,16 @@ jobs:
           kill $(cat srv.pid) 2>/dev/null || true; sleep 1
           B=build/stage/BlueberryFoundation
           W="$(cygpath -m $RUNNER_TEMP)/e2e"
-          $B/bbf.exe e2e fx "$W" evidence/e2e_windows.jsonl e2ein http://127.0.0.1:18765 2 2>&1 | tee evidence/e2e_phase2.txt
-          test ${PIPESTATUS[0]} = 0
+          $B/bbf.exe e2e fx "$W" evidence/e2e_phase2.jsonl e2ein http://127.0.0.1:18765 2 2>&1 | tee evidence/e2e_phase2.txt
+          rc=${PIPESTATUS[0]}; echo "e2e phase 2 exit=$rc" | tee evidence/e2e_phase2_exit.txt; test $rc = 0 || exit 1
+          python $UF/scripts/check_summary.py evidence/e2e_phase2.jsonl e2e 1 E10
       - name: Test - synthetic suite with real module packages present
         id: t_syn
         continue-on-error: true
         run: |
           ./build/stage/BlueberryFoundation/bbf.exe selftest fx "$(cygpath -m $RUNNER_TEMP)/wk2" evidence/selftest_windows_full.jsonl 2>&1 | tee evidence/selftest_windows_full.txt
-          test ${PIPESTATUS[0]} = 0
+          rc=${PIPESTATUS[0]}; echo "selftest exit=$rc"; test $rc = 0 || exit 1
+          python $UF/scripts/check_summary.py evidence/selftest_windows_full.jsonl selftest 25
       - name: Newer Director (bbb9a9d) through the same ABI boundary (engine built unchanged from its revision)
         id: t_dnew
         continue-on-error: true
@@ -338,7 +354,10 @@ jobs:
           rm -f $L/packages/repo/pkgs/blob-*.tzf $L/packages/repo/pkgs/blob-*.onnx
           mkdir -p $L/trust && cp fx/dev-trust.json $L/trust/
           mkdir -p $L/example && cp e2ein/clip.mp4 e2ein/scene.json $L/example/ 2>/dev/null || true
-          cp $UF/docs_runtime/*.txt $L/ 2>/dev/null || true
+          cp $UF/docs_runtime/*.txt $UF/docs_runtime/*.ps1 $L/
+          # model blobs are not redistributed in the ZIP: the catalogue keeps the model package, and
+          # fetch_models.ps1 downloads + SHA-256-verifies them into packages/repo/pkgs (see MODELS.txt)
+          ls fx/repo/pkgs/ | grep -E '^blob-' | tee evidence/lab_model_blobs_removed.txt
           (cd $L && find . -type f | sort | xargs sha256sum > SHA256SUMS.txt)
           (cd lab && "/c/Program Files/7-Zip/7z.exe" a -tzip ../BlueberryFoundation-integration-lab-win64.zip BlueberryFoundationLab > /dev/null)
           sha256sum BlueberryFoundation-integration-lab-win64.zip | tee BlueberryFoundation-integration-lab-win64.zip.sha256
@@ -350,15 +369,57 @@ jobs:
           (cd qa && find . -type f | sort | xargs sha256sum > SHA256SUMS.txt)
           "/c/Program Files/7-Zip/7z.exe" a -tzip BlueberryFoundation-qa-evidence.zip qa > /dev/null
           sha256sum BlueberryFoundation-qa-evidence.zip | tee BlueberryFoundation-qa-evidence.zip.sha256
+      - name: Test - extracted Integration Lab ZIP (clean PATH, own catalogue, missing model, model import, real use)
+        id: t_lab
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          Remove-Item -Recurse -Force C:\labx, C:\labx-data -ErrorAction SilentlyContinue
+          Expand-Archive BlueberryFoundation-integration-lab-win64.zip -DestinationPath C:\labx
+          $L = "C:\labx\BlueberryFoundationLab"
+          $env:PATH = "C:\Windows\System32;C:\Windows;C:\Windows\System32\WindowsPowerShell\v1.0"
+          Get-ChildItem Env: | Where-Object { $_.Name -match 'MSYS|MINGW' } | ForEach-Object { Remove-Item "Env:$($_.Name)" }
+          foreach ($f in "OWNER_TESTING.txt","MODELS.txt","fetch_models.ps1","trust\dev-trust.json","packages\repo\catalog.json","SHA256SUMS.txt") { if (-not (Test-Path "$L\$f")) { throw "lab is missing $f" } }
+          # SHA256SUMS.txt must match the extracted files
+          Push-Location $L; $bad = 0
+          foreach ($line in Get-Content SHA256SUMS.txt) { $h, $p = $line -split '  ', 2; $p = $p.TrimStart('*').Replace('./','')
+            if ($p -eq 'SHA256SUMS.txt') { continue }
+            if ((Get-FileHash $p -Algorithm SHA256).Hash.ToLower() -ne $h) { "checksum mismatch: $p"; $bad++ } }
+          Pop-Location; if ($bad) { throw "$bad checksum mismatches" }
+          $srv = Start-Process -FilePath "$L\bbf.exe" -ArgumentList "serve","$L\packages\repo","18766" -PassThru -NoNewWindow
+          Start-Sleep 2
+          & "$L\bbf.exe" diag C:\labx-data | Out-File -Encoding utf8 evidence\lab_diag.json; if ($LASTEXITCODE) { throw "lab diag failed" }
+          & "$L\bbf.exe" pkg C:\labx-data catalog http://127.0.0.1:18766/catalog.json; if ($LASTEXITCODE) { throw "lab catalogue not usable" }
+          foreach ($id in "module.media","module.asr","module.director3d","template.fa.bold-pop") { & "$L\bbf.exe" pkg C:\labx-data install $id; if ($LASTEXITCODE) { throw "lab install $id failed" } }
+          # model blobs absent from the ZIP: install must fail cleanly and leave nothing active
+          & "$L\bbf.exe" pkg C:\labx-data install asr.fa.shenava-rizeh-v1.5 2>&1 | Tee-Object evidence\lab_missing_model.txt
+          if ($LASTEXITCODE -eq 0) { throw "model install unexpectedly succeeded without blobs" }
+          $list = & "$L\bbf.exe" pkg C:\labx-data list; if ($list -match 'shenava') { throw "partial model package became active" }
+          # owner path: fetch_models.ps1 (here pointed at the CI-verified cache instead of the network)
+          & powershell -NoProfile -ExecutionPolicy Bypass -File "$L\fetch_models.ps1" -SourceDir "$env:GITHUB_WORKSPACE\modelcache" | Tee-Object evidence\lab_fetch_models.txt
+          if ($LASTEXITCODE) { throw "fetch_models.ps1 failed" }
+          & "$L\bbf.exe" pkg C:\labx-data install asr.fa.shenava-rizeh-v1.5; if ($LASTEXITCODE) { throw "model install after import failed" }
+          Stop-Process -Id $srv.Id -Force
+          # the real-engine e2e (phase 1 + 2) from the extracted Lab binaries and catalogue
+          $srv = Start-Process -FilePath "$L\bbf.exe" -ArgumentList "serve","$L\packages\repo","18767" -PassThru -NoNewWindow; Start-Sleep 2
+          & "$L\bbf.exe" e2e "$L\packages" C:\labx-e2e evidence\lab_e2e_phase1.jsonl "$env:GITHUB_WORKSPACE\e2ein" http://127.0.0.1:18767 1 *> evidence\lab_e2e_phase1.txt
+          $e1 = $LASTEXITCODE; Stop-Process -Id $srv.Id -Force
+          & "$L\bbf.exe" e2e "$L\packages" C:\labx-e2e evidence\lab_e2e_phase2.jsonl "$env:GITHUB_WORKSPACE\e2ein" http://127.0.0.1:18767 2 *> evidence\lab_e2e_phase2.txt
+          $e2 = $LASTEXITCODE
+          "lab e2e phase1 exit=$e1 phase2 exit=$e2" | Tee-Object evidence\lab_e2e_exit.txt
+          if ($e1 -ne 0 -or $e2 -ne 0) { throw "extracted Lab e2e failed" }
       - name: Gate summary
         if: always()
         run: |
-          echo "e2e1=${{ steps.t_e1.outcome }} e2e2=${{ steps.t_e2.outcome }} synthetic=${{ steps.t_syn.outcome }} director_newer=${{ steps.t_dnew.outcome }}" | tee evidence/gates_integration.txt
-          test "${{ steps.t_e1.outcome }}" = success && test "${{ steps.t_e2.outcome }}" = success && test "${{ steps.t_syn.outcome }}" = success
+          echo "e2e1=${{ steps.t_e1.outcome }} e2e2=${{ steps.t_e2.outcome }} synthetic=${{ steps.t_syn.outcome }} director_newer=${{ steps.t_dnew.outcome }} lab_extracted=${{ steps.t_lab.outcome }}" | tee evidence/gates_integration.txt
+          test "${{ steps.t_e1.outcome }}" = success && test "${{ steps.t_e2.outcome }}" = success && test "${{ steps.t_syn.outcome }}" = success \
+            && test "${{ steps.t_dnew.outcome }}" = success && test "${{ steps.t_lab.outcome }}" = success
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: BlueberryFoundation-integration-lab-win64
+          if-no-files-found: error
           path: |
             BlueberryFoundation-integration-lab-win64.zip
             BlueberryFoundation-integration-lab-win64.zip.sha256
@@ -367,6 +428,7 @@ jobs:
         if: always()
         with:
           name: BlueberryFoundation-qa-evidence
+          if-no-files-found: error
           path: |
             BlueberryFoundation-qa-evidence.zip
             BlueberryFoundation-qa-evidence.zip.sha256

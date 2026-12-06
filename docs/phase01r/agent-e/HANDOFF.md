@@ -1,13 +1,24 @@
 # Phase 01R-E — Handoff (remediation + final acceptance pass in progress)
 
 ## CURRENT STATUS (authoritative; replaces every older status line in this file)
-- Remediation agent (pass 3) started 2026-12-06 from verified remote HEAD `83b58942cc70c2c41431340bd610e89a83632303`.
-- Last Windows CI-tested revision: `bd584533b2129c4db4fd9b82b63523543a024ee0`, run https://github.com/hassan-anari/Blueberry/actions/runs/47659556266
-  - build job: compile PASS, synthetic 24/24, UI 28/28, clean core-only start PASS, DLL closure PASS.
-  - integration job: media + tinyasr + model load PASS; **E2E phase 1 FAIL (exit 139 in E04)**, **E2E phase 2 FAIL** (consequence: phase 1 never persisted its project); newer-Director ABI check PASS; synthetic with real modules 24/24.
-- Commits after bd58453 (be63e12, c1c972e, e5e344f, 83b5894: Ed25519/OpenSSL interop, SetDefaultDllDirectories, UNC/device-path cases, strict Persian word-selection UI check, reports) are **not yet Windows-tested**.
-- Primary blocker under work: E04 calls the destructive `bbf_registry_unload` as if it were a busy probe (see "E04 root cause" once recorded).
-- Exact next action: reproduce E04 failure path, separate busy-check / cancel / cancel-and-unload in the registry contract, fix E04, add deterministic lifecycle test, push, run Windows CI.
+- Pass 3 (remediation agent) started 2026-12-06 from verified remote HEAD `83b58942cc70c2c41431340bd610e89a83632303`.
+- Last completed Windows CI before pass 3: run 47659556266 on `bd584533` — build PASS (synthetic 24/24, UI 28/28, clean start);
+  integration: media/tinyasr/model load PASS, **E2E phase 1 FAIL (exit 139 in E04)**, phase 2 FAIL (phase 1 never persisted), newer Director PASS.
+- **E04 root cause CONFIRMED** (reproduced, `evidence/e04_repro/`): the test used cancel-and-unload `bbf_registry_unload(asr, 50)` as a busy probe;
+  the queued job was cancelled before it ran (0.00 s, empty text), the unload then succeeded (log "(OK)"), the MP4 submit returned NULL and
+  `bbf_job_wait(NULL)` crashed (exit 139).
+- Fixed in pass 3 (pushed): lifecycle contract A/B/C/D documented in `include/bbf/bbf_registry.h`; new non-destructive
+  `bbf_registry_unload_check` + `bbf_registry_unload_if_idle`; job API NULL-safe and mutex-synchronised (result published with done);
+  ASR module resolves media@1 on the UI thread (was a registry call from a job thread) and uses an atomic work counter; module JSON freed
+  through the module's `free_mem`; E04 now waits for normal completion, checks native word timestamps + ordering, keeps CER < 0.35,
+  invalidates pointers after unload; E07 counts fully successful cycles; phase 2 verifies the phase 1 marker; E10 checks the export reference;
+  Lab UI: Close = unload-if-idle, explicit "Cancel & close" for busy modules; new deterministic synthetic **T25** lifecycle test.
+- Local (Linux arm64, GCC 14.2): synthetic **25/25 PASS**, 5 consecutive runs. Not a Windows result.
+- CI gate fixes: integration gate now requires director_newer and the extracted-Lab test; clean-environment UI exit code and FAIL rows now
+  fail the build gate; every suite is checked by `scripts/check_summary.py` (summary present, fail=0, minimum pass count, required test ids);
+  artifact uploads fail on missing files. New extracted Integration Lab test (checksums, catalogue, missing model handled, fetch_models.ps1
+  import, real e2e from extracted binaries). Lab now ships OWNER_TESTING.txt, MODELS.txt, fetch_models.ps1.
+- Exact next action: read the Windows CI run triggered by the gate/remediation push; fix any real E04–E10 failure; then reports + PR body.
 
 ## SUPERSEDED HISTORY (kept for traceability; statements below describe earlier checkpoints and are no longer current)
 

@@ -931,7 +931,14 @@ void bb3d_render(bb3d_world *w, const bb3d_scene *s, const bb3d_render_opts *o, 
     }
     free(vbase);
     if (!quality) edge_smooth(w, f);
-    /* overlays */
+    bb3d_render_overlays(w, s, o, f);
+}
+
+/* editor overlays (grid, axes, light directions, paths, frusta, selection, safe guides), depth-tested against f->depth
+ * where the line asks for it. Shared by every renderer backend: a GPU backend fills f->depth with 1.0 (overlays on top). */
+void bb3d_render_overlays(bb3d_world *w, const bb3d_scene *s, const bb3d_render_opts *o, bb3d_frame *f) {
+    const bb3d_shot *sh = o->shot >= 0 && o->shot < s->n_shots ? &s->shots[o->shot] : NULL; int i, j, on[BB3D_MAX_LIGHTS];
+    for (i = 0; i < s->n_lights; i++) on[i] = bb3d_shot_light_on(s, sh, i);
     if (o->flags & BB3D_DRAW_GRID) {
         float hw = s->room.width * 0.5f, hd = s->room.depth * 0.5f, x, y; uint8_t minor[4] = {255, 255, 255, 34}, major[4] = {255, 255, 255, 80};
         for (x = -floorf(hw / 0.5f) * 0.5f; x <= hw + 1e-3f; x += 0.5f) line3d(f, &o->view, v3make(x, -hd, 0.002f), v3make(x, hd, 0.002f), fabsf(fmodf(x, 1.0f)) < 1e-3f ? major : minor, 1, 1);

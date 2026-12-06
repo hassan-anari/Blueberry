@@ -64,6 +64,7 @@ void bb3d_world_set_cancel_after(bb3d_world *w, int n);
 int bb3d_world_tick_cancel(bb3d_world *w);     /* returns 1 when the export must stop */
 #define BB3D_CANCELLED (-2)                         /* free all cached geometry */
 void bb3d_render(bb3d_world *w, const bb3d_scene *s, const bb3d_render_opts *o, bb3d_frame *f);
+void bb3d_render_overlays(bb3d_world *w, const bb3d_scene *s, const bb3d_render_opts *o, bb3d_frame *f);  /* overlays only (used by GPU backends) */
 /* world-space bounds of one entity (for selection boxes and framing) */
 int bb3d_world_entity_bounds(const bb3d_world *w, uint32_t entity, v3 *lo, v3 *hi);
 /* read-only iteration over built instances (GLB export, engine adapters) */

@@ -50,6 +50,12 @@ set_target_properties(d3dtool PROPERTIES ${D3_C99})
 target_compile_options(d3dtool PRIVATE ${D3_WARN})
 target_link_libraries(d3dtool PRIVATE bb3d_core ${CMAKE_DL_LIBS})
 
+# ---------------------------------------------------------------- GPU backend host driver (loads the optional backend at runtime; links only the CPU core)
+add_executable(d3dgpu tools/d3dgpu.c)
+set_target_properties(d3dgpu PROPERTIES ${D3_C99})
+target_compile_options(d3dgpu PRIVATE ${D3_WARN})
+target_link_libraries(d3dgpu PRIVATE bb3d_core ${CMAKE_DL_LIBS})
+
 # ---------------------------------------------------------------- Director Lab (CUI host; does NOT link the 3D core)
 if(D3_BUILD_LAB)
   set(CUI_TEXT_SHAPING ON CACHE BOOL "" FORCE)
@@ -85,10 +91,10 @@ add_custom_target(stage ALL
   COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_CURRENT_SOURCE_DIR}/schemas ${D3_STAGE}/schemas
   COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_CURRENT_SOURCE_DIR}/refs ${D3_STAGE}/refs
   COMMAND ${CMAKE_COMMAND} -E copy ${CMAKE_CURRENT_SOURCE_DIR}/../../docs/phase01r/agent-b/PHOTO_TO_SCENE_AI_PROMPT.md ${D3_STAGE}/PHOTO_TO_SCENE_AI_PROMPT.md
-  COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_FILE:d3dtool> $<TARGET_FILE:director_3d> ${D3_STAGE}/
+  COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_FILE:d3dtool> $<TARGET_FILE:d3dgpu> $<TARGET_FILE:director_3d> ${D3_STAGE}/
   COMMAND ${CMAKE_COMMAND} -E copy ${D3_THIRD_PARTY_INCLUDE}/cgltf.h ${D3_STAGE}/licenses/cgltf.h.txt
   VERBATIM)
-add_dependencies(stage d3dtool director_3d)
+add_dependencies(stage d3dtool d3dgpu director_3d)
 if(D3_BUILD_LAB)
   add_custom_command(TARGET stage POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_FILE:director_lab> ${D3_STAGE}/

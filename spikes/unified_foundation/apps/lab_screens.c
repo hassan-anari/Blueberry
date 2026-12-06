@@ -71,8 +71,13 @@ static void scr_modules(lab *L) {
                 if (mi.state == BBF_MOD_INSTALLED && cui_button(ui, bbf_tr("act.open"), .size = CUI_SIZE_SM)) {
                     if (bbf_registry_load(L->app.reg, mi.id, &e)) lab_set_status(L, "%s", e.message); else lab_set_status(L, "%s %s", mi.id, bbf_tr("state.ready"));
                 }
-                if ((mi.state == BBF_MOD_READY || mi.state == BBF_MOD_BUSY) && cui_button(ui, bbf_tr("act.close"), .size = CUI_SIZE_SM)) {
-                    if (bbf_registry_unload(L->app.reg, mi.id, 1500, &e)) lab_set_status(L, "%s", e.message); else lab_set_status(L, "%s closed", mi.id);
+                /* lifecycle contract (bbf_registry.h): Close = unload only when idle (C, never cancels);
+                 * a busy module offers an explicit Cancel & close (D: cancels its jobs, bounded wait) */
+                if (mi.state == BBF_MOD_READY && cui_button(ui, bbf_tr("act.close"), .size = CUI_SIZE_SM)) {
+                    if (bbf_registry_unload_if_idle(L->app.reg, mi.id, &e)) lab_set_status(L, "%s", e.message); else lab_set_status(L, "%s closed", mi.id);
+                }
+                if (mi.state == BBF_MOD_BUSY && cui_button(ui, lab_tr(L, "Cancel & close", "لغو و بستن"), .size = CUI_SIZE_SM)) {
+                    if (bbf_registry_unload(L->app.reg, mi.id, 1500, &e)) lab_set_status(L, "%s", e.message); else lab_set_status(L, "%s closed (work cancelled)", mi.id);
                 }
                 cui_pop_id(ui);
             }
@@ -197,7 +202,9 @@ static int asr_fn(bbf_job *j, void *arg) {
     p.user = x->L; p.report = asr_prog; p.cancel = &bbf_job_cancel_token(j)->requested;
     rc = x->asr->transcribe(x->inst, x->path, "fa", 4, 4, &p, &json, x->L->asr_msg, sizeof x->L->asr_msg);
     x->L->asr_secs = bbf_now() - t0;
-    if (!rc) { x->L->asr_json = json; } 
+    /* copy into host memory and give the module's buffer back to the module (cross-DLL ownership rule) */
+    if (!rc && json) x->L->asr_json = bbf_strdup(json);
+    if (json) x->asr->free_mem(json);
     free(x);
     return rc;
 }
@@ -230,11 +237,12 @@ static void scr_asr(lab *L) {
                 asrj *x = (asrj *)calloc(1, sizeof *x); x->L = L; x->asr = asr; x->inst = inst; bbf_strlcpy(x->path, L->wav_path, sizeof x->path);
                 bbf_free(L->asr_json); L->asr_json = NULL; L->asr_frac = 0;
                 L->asr_job = bbf_registry_submit(L->app.reg, "asr", "transcribe", asr_fn, x);
+                if (!L->asr_job) { free(x); lab_set_status(L, "%s", lab_tr(L, "Transcription module is not available", "ماژول رونویسی در دسترس نیست")); }
             } else if (!asr) lab_set_status(L, "%s", e.message);
         }
         if (L->asr_job) { cui_progress(ui, (float)L->asr_frac, .width = CUI_PX(140)); if (cui_button(ui, bbf_tr("act.cancel"))) bbf_job_cancel(L->asr_job); }
         if (!L->asr_job && cui_button(ui, lab_tr(L, "Close & release", "بستن و آزادسازی"), .icon = CUI_ICON_X)) {
-            if (bbf_registry_unload(L->app.reg, "asr", 2000, &e)) lab_set_status(L, "%s", e.message); else lab_set_status(L, "%s", lab_tr(L, "ASR module released", "ماژول رونویسی آزاد شد"));
+            if (bbf_registry_unload_if_idle(L->app.reg, "asr", &e)) lab_set_status(L, "%s", e.message); else lab_set_status(L, "%s", lab_tr(L, "ASR module released", "ماژول رونویسی آزاد شد"));
         }
     }
     cui_box(ui, .direction = CUI_DIRECTION_RTL, .width = CUI_FILL) { cui_text(ui, L->asr_text[0] ? L->asr_text : "—", .size = 16); }

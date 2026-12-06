@@ -238,6 +238,25 @@ int bbf_registry_unload(bbf_registry *r, const char *id, int timeout_ms, bbf_err
     bbf_log(BBF_LOG_INFO, "registry", "unloaded %s in %.1f ms", id, m->info.last_unload_ms);
     return BBF_OK;
 }
+int bbf_registry_unload_check(bbf_registry *r, const char *id, int *jobs_active, int *module_work, int *dependents) {
+    mod *m = find(r, id); int j = 0, w = 0, d = 0;
+    if (!m) return BBF_E_NOT_FOUND;
+    if (m->inst) {
+        j = bbf_jobs_active(r->jobs, id);
+        w = m->desc->active_work ? m->desc->active_work(m->inst) : 0;
+        d = m->dependents;
+    }
+    if (jobs_active) *jobs_active = j;
+    if (module_work) *module_work = w;
+    if (dependents) *dependents = d;
+    return (j || w || d) ? BBF_E_BUSY : BBF_OK;
+}
+int bbf_registry_unload_if_idle(bbf_registry *r, const char *id, bbf_error *err) {
+    int j, w, d, rc = bbf_registry_unload_check(r, id, &j, &w, &d);
+    if (rc == BBF_E_NOT_FOUND) return bbf_err(err, rc, "module", "unknown module %s", id);
+    if (rc) return bbf_err(err, BBF_E_BUSY, "module", "%s is busy (%d job(s), %d module work item(s), %d dependent(s)); nothing cancelled", id, j, w, d);
+    return bbf_registry_unload(r, id, 0, err);
+}
 bbf_job *bbf_registry_submit(bbf_registry *r, const char *mid, const char *title, bbf_job_fn fn, void *arg) {
     mod *m = find(r, mid);
     if (!m || !m->inst) return NULL;

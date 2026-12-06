@@ -180,6 +180,10 @@ typedef struct bbf_jobs bbf_jobs;
 typedef struct bbf_job bbf_job;
 typedef struct bbf_cancel { volatile int requested; } bbf_cancel;
 typedef int (*bbf_job_fn)(bbf_job *job, void *arg);        /* runs on a worker thread; returns bbf_status */
+/* Every bbf_job_* accessor accepts a NULL handle (submission failure): done/wait return 0, result BBF_E_ARG.
+ * Observing done via bbf_job_done/bbf_job_wait synchronises with the worker: the result and everything the job
+ * function wrote to its argument before returning are visible afterwards. A job argument must stay valid until
+ * the job is done (not merely until cancellation was requested). */
 bbf_jobs *bbf_jobs_new(int workers);
 void bbf_jobs_free(bbf_jobs *js);                          /* cancels and joins everything */
 /* owner: module id ("core" for the core); title: for the UI. arg is owned by the caller until the job ends. */
@@ -189,8 +193,8 @@ int bbf_job_cancelled(const bbf_job *j);                             /* worker s
 bbf_cancel *bbf_job_cancel_token(bbf_job *j);
 void bbf_job_cancel(bbf_job *j);
 int bbf_job_done(const bbf_job *j);
-int bbf_job_wait(bbf_job *j, int timeout_ms);              /* 1 done, 0 timeout */
-int bbf_job_result(const bbf_job *j);
+int bbf_job_wait(bbf_job *j, int timeout_ms);              /* 1 done, 0 timeout (or NULL handle) */
+int bbf_job_result(const bbf_job *j);                      /* BBF_E_STATE while not done, BBF_E_ARG for NULL */
 double bbf_job_fraction(const bbf_job *j);
 const char *bbf_job_stage(const bbf_job *j);
 const char *bbf_job_title(const bbf_job *j);

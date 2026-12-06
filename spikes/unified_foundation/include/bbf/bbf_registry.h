@@ -47,10 +47,27 @@ void bbf_registry_refresh(bbf_registry *r);
 int bbf_registry_load(bbf_registry *r, const char *id, bbf_error *err);
 /* returns the capability table, loading the providing module when needed; NULL + err when unavailable */
 const void *bbf_registry_require(bbf_registry *r, const char *cap_id, bbf_module_inst **inst, bbf_error *err);
-/* request unload: cancels module jobs, waits (bounded) for active_work()==0, destroy(), FreeLibrary(), verifies
- * the DLL is unmapped. Returns BBF_E_BUSY if work could not drain within timeout_ms (module stays READY/BUSY). */
+/* ---- Unload lifecycle contract (Phase 01R-E remediation; registry, module ABI, Lab UI and tests share it) ----
+ * A. Normal completion: a job submitted with bbf_registry_submit runs to its own result; nothing here interferes.
+ * B. Explicit job cancellation: bbf_job_cancel(job) sets that job's token only; the module stays loaded.
+ * C. Non-destructive eligibility check: bbf_registry_unload_check() never cancels, never changes state.
+ *    bbf_registry_unload_if_idle() unloads only when that check says OK, else returns BBF_E_BUSY untouched.
+ * D. Cancel-and-unload: bbf_registry_unload() REQUESTS CANCELLATION of every queued/running job owned by the
+ *    module and calls the module's cancel_all(), then waits up to timeout_ms for jobs and active_work() to drain.
+ *      - drained: destroy(), FreeLibrary(), DLL-unmap check, returns BBF_OK. Every bbf_module_inst* and capability
+ *        table pointer obtained earlier is INVALID from this point; callers must re-acquire through
+ *        bbf_registry_require() (bbf_mod_info.loads changes on every load and can be used as a generation).
+ *        A queued job cancelled this way never runs its function and completes with BBF_CANCELLED.
+ *      - not drained in time: returns BBF_E_BUSY, the module STAYS LOADED (state BUSY, pointers remain valid),
+ *        but the cancellation requests already delivered are not withdrawn: those jobs may still end CANCELLED.
+ *      - a module other loaded modules depend on: BBF_E_BUSY immediately, nothing cancelled.
+ *    Never use D as a busy probe. */
 int bbf_registry_unload(bbf_registry *r, const char *id, int timeout_ms, bbf_error *err);
-/* submit a job owned by the module (module stays loaded while it runs) */
+/* C: BBF_OK when unloadable right now (or not loaded), BBF_E_BUSY with counts otherwise, BBF_E_NOT_FOUND. */
+int bbf_registry_unload_check(bbf_registry *r, const char *id, int *jobs_active, int *module_work, int *dependents);
+int bbf_registry_unload_if_idle(bbf_registry *r, const char *id, bbf_error *err);
+/* submit a job owned by the module (module stays loaded while it runs). Returns NULL when the module is not loaded
+ * or is being cancelled/unloaded: callers must check before bbf_job_wait/result/release. */
 bbf_job *bbf_registry_submit(bbf_registry *r, const char *module_id, const char *title, bbf_job_fn fn, void *arg);
 int bbf_registry_is_loaded(bbf_registry *r, const char *package_id);
 /* JSON for diagnostics: modules with state, resources, loaded DLLs */

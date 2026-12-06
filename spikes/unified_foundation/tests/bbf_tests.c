@@ -374,6 +374,87 @@ static void t_jobs(bbf_tctx *t) {
     t_end(t, "synthetic", NULL);
 }
 
+
+/* ---------------------------------------------------------------- T25 lifecycle contract (deterministic) */
+/* A builtin module whose jobs block on test-controlled gates: no outcome depends on scheduler timing. Waits poll a
+ * condition (with a generous safety limit that fails the test); they never assume that a sleep was long enough. */
+struct bbf_module_inst { int id; };
+static volatile int lc_work, lc_destroyed, lc_created;
+static int lc_create(const bbf_host_api *h, const char *d, bbf_module_inst **o, char *e, size_t el) { (void)h; (void)d; (void)e; (void)el; *o = (bbf_module_inst *)calloc(1, sizeof **o); (*o)->id = bbf_atomic_add(&lc_created, 1); return 0; }
+static void lc_destroy(bbf_module_inst *m) { bbf_atomic_add(&lc_destroyed, 1); free(m); }
+static const void *lc_query(bbf_module_inst *m, const char *c) { (void)m; return !strcmp(c, "lifecycle@1") ? "lifecycle-table" : NULL; }
+static int lc_active(bbf_module_inst *m) { (void)m; return bbf_atomic_get(&lc_work); }
+static void lc_cancel_all(bbf_module_inst *m) { (void)m; }
+static void lc_res(bbf_module_inst *m, bbf_mod_resources *r) { (void)m; (void)r; }
+static const bbf_module_desc LC_DESC = { BBF_MODULE_ABI, sizeof(bbf_module_desc), "lifecycle", "1.0.0", 1, 0, "lifecycle@1", "", lc_create, lc_destroy, lc_query, lc_active, lc_cancel_all, lc_res };
+typedef struct gate { volatile int started, release, ran; int honor_cancel; } gate;
+static int gated_job(bbf_job *j, void *arg) {
+    gate *g = (gate *)arg;
+    bbf_atomic_add(&g->ran, 1); bbf_atomic_add(&g->started, 1);
+    for (;;) {
+        if (bbf_atomic_get(&g->release)) return BBF_OK;
+        if (g->honor_cancel && bbf_job_cancelled(j)) return BBF_CANCELLED;
+        bbf_sleep_ms(1);
+    }
+}
+static int until(volatile int *flag, int want) { double t0 = bbf_now(); while (bbf_atomic_get(flag) < want) { if (bbf_now() - t0 > 20.0) return 0; bbf_sleep_ms(1); } return 1; }
+static void t_lifecycle(bbf_tctx *t) {
+    bbf_jobs *js = bbf_jobs_new(1); bbf_registry *r = bbf_registry_new(NULL, js, NULL); bbf_error e; bbf_module_inst *i1 = NULL, *i2 = NULL;
+    gate g1 = { 0 }, g2 = { 0 }, g3 = { 0 }, g5 = { 0 }, g6 = { 0 }; bbf_job *j1, *j2, *j3, *j5, *j6; int rc, jobs, work, deps; bbf_mod_info mi;
+    t_begin(t, "T25 module lifecycle contract: normal completion, explicit cancel, non-destructive busy check, cancel-and-unload (deterministic)");
+    lc_work = lc_destroyed = lc_created = 0;
+    bbf_registry_declare(r, "lifecycle", NULL, &LC_DESC);
+    t_check(t, bbf_registry_require(r, "lifecycle@1", &i1, &e) && i1, "module loaded (generation %d)", (bbf_registry_info_by_id(r, "lifecycle", &mi), mi.loads));
+    /* C: busy check is non-destructive */
+    g1.honor_cancel = 0; j1 = bbf_registry_submit(r, "lifecycle", "j1 (ignores cancel)", gated_job, &g1);
+    t_check(t, j1 && until(&g1.started, 1), "job 1 running");
+    rc = bbf_registry_unload_check(r, "lifecycle", &jobs, &work, &deps);
+    t_check(t, rc == BBF_E_BUSY && jobs == 1 && work == 0, "C unload_check while job runs: %s (jobs %d)", bbf_status_name(rc), jobs);
+    rc = bbf_registry_unload_if_idle(r, "lifecycle", &e);
+    t_check(t, rc == BBF_E_BUSY && !bbf_job_cancelled(j1) && lc_destroyed == 0, "C unload_if_idle refused without cancelling: %s", e.message);
+    /* B: explicit cancellation of a QUEUED job (one worker, so job 2 is deterministically queued behind job 1) */
+    g2.honor_cancel = 1; j2 = bbf_registry_submit(r, "lifecycle", "j2 (queued)", gated_job, &g2);
+    bbf_job_cancel(j2);
+    t_check(t, !bbf_job_cancelled(j1) && !bbf_job_done(j2), "B cancelling job 2 does not touch job 1 or the module");
+    /* D with timeout: cancellation requested, job 1 ignores it -> BUSY, module stays loaded and valid */
+    rc = bbf_registry_unload(r, "lifecycle", 30, &e);
+    bbf_registry_info_by_id(r, "lifecycle", &mi);
+    t_check(t, rc == BBF_E_BUSY && lc_destroyed == 0 && mi.state == BBF_MOD_BUSY && bbf_registry_require(r, "lifecycle@1", &i2, &e) && i2 == i1,
+            "D timeout: %s; module still loaded (state %s), same instance", bbf_status_name(rc), bbf_mod_state_name(mi.state));
+    t_check(t, bbf_job_cancelled(j1), "D timeout leaves the delivered cancellation request in place (documented)");
+    /* A: job 1 completes normally once released */
+    g1.release = 1;
+    t_check(t, bbf_job_wait(j1, 20000) && bbf_job_result(j1) == BBF_OK, "A job 1 completed normally: %s", bbf_status_name(bbf_job_result(j1)));
+    t_check(t, bbf_job_wait(j2, 20000) && bbf_job_result(j2) == BBF_CANCELLED && g2.ran == 0, "queued cancelled job 2 never ran its function (%s, ran %d)", bbf_status_name(bbf_job_result(j2)), g2.ran);
+    bbf_job_release(j1); bbf_job_release(j2);
+    t_check(t, bbf_registry_unload_check(r, "lifecycle", NULL, NULL, NULL) == BBF_OK, "idle after completion: unload_check OK");
+    /* module-owned work (active_work) also blocks C and D */
+    bbf_atomic_add(&lc_work, 1);
+    rc = bbf_registry_unload_check(r, "lifecycle", &jobs, &work, &deps); t_check(t, rc == BBF_E_BUSY && work == 1, "module-owned work reported busy (work %d)", work);
+    rc = bbf_registry_unload(r, "lifecycle", 20, &e); t_check(t, rc == BBF_E_BUSY && lc_destroyed == 0, "D refused while module work cannot drain: %s", e.message);
+    bbf_atomic_add(&lc_work, -1);
+    /* D success: the exact E04 sequence (one running job that honours cancel + one queued job), then reacquire */
+    g5.honor_cancel = 1; j5 = bbf_registry_submit(r, "lifecycle", "j5 running", gated_job, &g5);
+    t_check(t, j5 && until(&g5.started, 1), "job 5 running");
+    g6.honor_cancel = 1; j6 = bbf_registry_submit(r, "lifecycle", "j6 queued", gated_job, &g6);
+    rc = bbf_registry_unload(r, "lifecycle", 20000, &e);
+    t_check(t, rc == BBF_OK && lc_destroyed == 1, "D cancel-and-unload: %s, instance destroyed", bbf_status_name(rc));
+    t_check(t, bbf_job_done(j5) && bbf_job_result(j5) == BBF_CANCELLED && bbf_job_done(j6) && bbf_job_result(j6) == BBF_CANCELLED && g6.ran == 0,
+            "running job ended CANCELLED, queued job never ran (the E04 failure mode, now an explicit contract)");
+    bbf_job_release(j5); bbf_job_release(j6);
+    /* after a successful unload: submission refused, NULL handle is safe, pointers must be re-acquired */
+    g3.honor_cancel = 1; j3 = bbf_registry_submit(r, "lifecycle", "after unload", gated_job, &g3);
+    t_check(t, j3 == NULL, "submit to an unloaded module returns NULL");
+    t_check(t, bbf_job_wait(j3, 10) == 0 && bbf_job_result(j3) == BBF_E_ARG && !bbf_job_done(j3) && g3.ran == 0, "NULL job handle: wait 0, result E_ARG, no crash");
+    bbf_job_release(j3);
+    i2 = NULL;
+    t_check(t, bbf_registry_require(r, "lifecycle@1", &i2, &e) && i2 && (bbf_registry_info_by_id(r, "lifecycle", &mi), mi.loads == 2) && lc_created == 2,
+            "re-acquired a NEW instance (generation %d, instances created %d)", mi.loads, lc_created);
+    rc = bbf_registry_unload_if_idle(r, "lifecycle", &e); t_check(t, rc == BBF_OK && lc_destroyed == 2, "idle unload_if_idle succeeds");
+    bbf_registry_free(r); bbf_jobs_free(js);
+    t_end(t, "synthetic", "contract documented in bbf_registry.h; gates are test-controlled, no timing assumptions");
+}
+
 /* ---------------------------------------------------------------- project */
 typedef struct proj { char user[1100], backups[1100], cache[1100], ws[37], brand_a[37], brand_b[37], content[37]; } proj;
 static bbf_ws *popen_(bbf_tctx *t, proj *p) { bbf_error e; bbf_ws *w = bbf_ws_open(p->user, p->ws, p->backups, p->cache, &e); if (!w) t_check(t, 0, "open: %s", e.message); return w; }
@@ -826,6 +907,7 @@ int bbf_run_synthetic(bbf_tctx *t) {
       bbf_path_join(r2, sizeof r2, t->work, "pkgroot-offline"); t_pkg_offline(t, r2); }
     bbf_path_join(d2, sizeof d2, t->work, "app-registry"); t_registry(t, d2);
     t_jobs(t);
+    t_lifecycle(t);
     memset(&p, 0, sizeof p);
     t_project(t, &p); t_isolation(t, &p); t_crash_project(t, &p); t_relink(t, &p); t_backup(t, &p); t_sync(t, &p); t_atomic_outbox(t, &p); t_timezone(t, &p);
     bbf_path_join(d2, sizeof d2, t->work, "app-templates"); t_templates(t, d2);

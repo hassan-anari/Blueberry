@@ -145,35 +145,75 @@ int bbf_run_e2e(bbf_tctx *t, const char *in, int phase) {
     t_end(t, "real", NULL);
 
     /* ---------------------------------------------------------------- E04 ASR */
+    /* Lifecycle contract (bbf_registry.h): the transcription jobs here run to normal completion (A) before the module
+     * is unloaded. Busy-state is probed with the NON-destructive bbf_registry_unload_check (C). Attempted unload during
+     * active work (D) is covered deterministically by synthetic T25, not by racing a real inference job. */
     t_begin(t, "E04 open Transcription: real Persian ASR (tinyasr + Shenava Rizeh v1.5) on a background job, WAV and video input");
-    {   bbf_module_inst *ai; const bbf_asr_v1 *asr; double t0; char edir[1200], mdir[1200], err[512];
+    {   bbf_module_inst *ai = NULL; const bbf_asr_v1 *asr; double t0; char edir[1200], mdir[1200], err[512]; int model_ok = 0;
         s1 = take();
         t0 = bbf_now();
         asr = (const bbf_asr_v1 *)bbf_registry_require(a.reg, BBF_CAP_ASR, &ai, &e);
-        t_check(t, asr != NULL, "ASR module loaded in %.1f ms (%s)", (bbf_now() - t0) * 1000, asr ? "ok" : e.message);
-        if (asr && bbf_pkg_active(a.pm, "engine.tinyasr", NULL, 0, edir, sizeof edir) && bbf_pkg_active(a.pm, "asr.fa.shenava-rizeh-v1.5", NULL, 0, mdir, sizeof mdir)) {
-            tjob j1, j2; bbf_job *job; char *txt, *reftxt;
-            t0 = bbf_now(); rc = asr->load_model(ai, edir, mdir, err, sizeof err);
-            t_check(t, rc == 0, "model loaded in %.0f ms: %s", (bbf_now() - t0) * 1000, rc ? err : asr->engine_info(ai));
+        t_check(t, asr != NULL && ai != NULL, "ASR module loaded in %.1f ms (%s)", (bbf_now() - t0) * 1000, asr ? "ok" : e.message);
+        if (!asr || !ai) t_check(t, 0, "dependent E04 steps skipped: no ASR capability");
+        else if (!bbf_pkg_active(a.pm, "engine.tinyasr", NULL, 0, edir, sizeof edir) || !bbf_pkg_active(a.pm, "asr.fa.shenava-rizeh-v1.5", NULL, 0, mdir, sizeof mdir))
+            t_check(t, 0, "ASR engine/model package missing; dependent E04 steps skipped");
+        else {
+            t0 = bbf_now(); rc = asr->load_model(ai, edir, mdir, err, sizeof err); model_ok = rc == 0 && asr->model_loaded(ai);
+            metric(t, "asr_model_load_ms", "%.1f", (bbf_now() - t0) * 1000);
+            t_check(t, model_ok, "model loaded in %.0f ms: %s", (bbf_now() - t0) * 1000, rc ? err : asr->engine_info(ai));
             s2 = take(); metric(t, "asr_model_loaded", "{\"before\":%s,\"after\":%s}", snapj(&s1, sj, sizeof sj), snapj(&s2, sj2, sizeof sj2));
+        }
+        if (model_ok) {
+            tjob j1, j2; bbf_job *job; char *txt = NULL, *reftxt = NULL; int jobs = 0, work = 0, deps = 0, rc1 = BBF_E_STATE, rc2 = BBF_E_STATE, gen0, gen1;
+            bbf_registry_info_by_id(a.reg, "asr", &mi); gen0 = mi.loads;
+            /* WAV: submit, probe busy state non-destructively, wait for NORMAL completion */
             memset(&j1, 0, sizeof j1); j1.asr = asr; j1.inst = ai; j1.path = wav;
             job = bbf_registry_submit(a.reg, "asr", "transcribe fa.wav", asr_job, &j1);
-            rc = bbf_registry_unload(a.reg, "asr", 50, &e);
-            t_check(t, rc == BBF_E_BUSY || bbf_job_done(job), "unload refused while transcription job runs (%s)", bbf_status_name(rc));
-            bbf_job_wait(job, 600000);
-            rc = bbf_job_result(job); bbf_job_release(job);
-            txt = j1.json ? join_words(j1.json) : bbf_strdup("");
+            t_check(t, job != NULL, "WAV transcription job submitted");
+            if (job) {
+                rc = bbf_registry_unload_check(a.reg, "asr", &jobs, &work, &deps);
+                t_check(t, (rc == BBF_E_BUSY && jobs >= 1) || bbf_job_done(job), "non-destructive busy check while the job is queued/running: %s (jobs %d, work %d)", bbf_status_name(rc), jobs, work);
+                t_check(t, !bbf_job_cancelled(job), "busy check did not cancel the job");
+                if (!bbf_job_wait(job, 600000)) { t_check(t, 0, "WAV job timed out after 600 s; cancelling"); bbf_job_cancel(job); bbf_job_wait(job, 60000); }
+                rc1 = bbf_job_result(job); bbf_job_release(job);
+            }
+            bbf_registry_info_by_id(a.reg, "asr", &mi); gen1 = mi.loads;
+            t_check(t, gen0 == gen1 && mi.state != BBF_MOD_INSTALLED, "ASR module stayed loaded through the job (generation %d, state %s)", gen1, bbf_mod_state_name(mi.state));
+            txt = rc1 == 0 && j1.json ? join_words(j1.json) : bbf_strdup("");
             reftxt = bbf_read_file(ref, NULL);
-            t_check(t, rc == 0 && strlen(txt) > 10, "Persian transcription in %.2f s: \"%.300s\"", j1.secs, txt);
-            if (reftxt) { double c = cer(txt, reftxt); metric(t, "asr_cer_informational", "%.4f", c); t_check(t, c < 0.35, "CER vs FLEURS reference %.3f (informational; PR #7 holds the benchmark)", c); }
-            if (j1.json && strstr(j1.json, "\"words\":[{")) t_check(t, 1, "word timestamps present (%s)", strstr(j1.json, "\"word_ts\":\"native\"") ? "native" : "other");
+            t_check(t, rc1 == 0 && strlen(txt) > 10, "Persian transcription (%s) in %.2f s: \"%.300s\"", bbf_status_name(rc1), j1.secs, rc1 ? j1.err : txt);
+            metric(t, "asr_wav_transcribe_s", "%.3f", j1.secs);
+            if (rc1 == 0 && j1.json) {
+                cJSON *jj = cJSON_Parse(j1.json), *sg, *w; double au = 0; int nw = 0, order_ok = 1; long long prev = -1, last_end = 0;
+                const cJSON *as_ = jj ? cJSON_GetObjectItemCaseSensitive(jj, "audio_s") : NULL; if (cJSON_IsNumber(as_)) au = as_->valuedouble;
+                cJSON_ArrayForEach(sg, (jj ? cJSON_GetObjectItemCaseSensitive(jj, "segments") : (cJSON *)NULL))
+                    cJSON_ArrayForEach(w, cJSON_GetObjectItemCaseSensitive(sg, "words")) {
+                        long long st = (long long)cJSON_GetObjectItemCaseSensitive(w, "start_us")->valuedouble, en = (long long)cJSON_GetObjectItemCaseSensitive(w, "end_us")->valuedouble;
+                        if (st < 0 || en < st || st < prev) order_ok = 0;
+                        prev = st; last_end = en; nw++;
+                    }
+                if (au > 0 && last_end > (long long)(au * 1e6) + 500000) order_ok = 0;
+                metric(t, "asr_wav_rtf", "%.4f", au > 0 ? j1.secs / au : -1.0);
+                t_check(t, nw > 0 && strstr(j1.json, "\"word_ts\":\"native\"") != NULL, "native word timestamps: %d words (%s)", nw, strstr(j1.json, "\"word_ts\":\"native\"") ? "native" : "NOT native");
+                t_check(t, order_ok, "word timestamps ordered, non-negative, end >= start, within %.2f s of audio", au);
+                cJSON_Delete(jj);
+            }
+            if (reftxt) { double c = cer(txt, reftxt); metric(t, "asr_cer_informational", "%.4f", c); t_check(t, c < 0.35, "CER vs FLEURS reference %.3f (threshold 0.35; PR #7 holds the benchmark)", c); }
+            else t_check(t, 0, "FLEURS reference text missing (%s)", ref);
             /* video input: audio goes through media@1 (shared minimal FFmpeg), no ffmpeg.exe, no 81 MB pack */
             memset(&j2, 0, sizeof j2); j2.asr = asr; j2.inst = ai; j2.path = favid;
             job = bbf_registry_submit(a.reg, "asr", "transcribe fa_speech.mp4", asr_job, &j2);
-            bbf_job_wait(job, 600000); rc = bbf_job_result(job); bbf_job_release(job);
-            t_check(t, rc == 0 && j2.json, "transcribed MP4 via the shared media module in %.2f s (%s)", j2.secs, rc ? j2.err : "ok");
+            t_check(t, job != NULL, "MP4 transcription job submitted");
+            if (job) {
+                if (!bbf_job_wait(job, 600000)) { t_check(t, 0, "MP4 job timed out after 600 s; cancelling"); bbf_job_cancel(job); bbf_job_wait(job, 60000); }
+                rc2 = bbf_job_result(job); bbf_job_release(job);
+            }
+            {   char *t2 = rc2 == 0 && j2.json ? join_words(j2.json) : bbf_strdup("");
+                t_check(t, rc2 == 0 && strlen(t2) > 10, "transcribed MP4 via the shared media module in %.2f s (%s): \"%.200s\"", j2.secs, rc2 ? j2.err : "ok", t2);
+                bbf_free(t2); }
+            metric(t, "asr_mp4_transcribe_s", "%.3f", j2.secs);
             t_check(t, !bbf_pkg_active(a.pm, "media.ffmpeg-lgpl-win64", NULL, 0, NULL, 0), "the 81 MB generic FFmpeg pack is not installed");
-            if (a.ws && content_id[0] && j1.json) {
+            if (a.ws && content_id[0] && rc1 == 0 && j1.json) {
                 char tid[37], *doc = caption_doc(j1.json), tv[64] = ""; int64_t crev = 0;
                 bbf_pkg_active(a.pm, "template.fa.bold-pop", tv, sizeof tv, NULL, 0);
                 rc = bbf_transcription_add(a.ws, &a.scope, content_id, NULL, "tinyasr", "asr.fa.shenava-rizeh-v1.5", "1.5.0", j1.json, tid, &e);
@@ -181,16 +221,25 @@ int bbf_run_e2e(bbf_tctx *t, const char *in, int phase) {
                 t_check(t, rc == 0 && crev == 1, "transcription revision + caption document saved, template pinned at %s", tv);
                 bbf_pkg_pin(a.pm, content_id, "template.fa.bold-pop", tv);
                 bbf_free(doc);
-            }
+            } else t_check(t, 0, "transcription not persisted: no successful WAV transcription or no content item");
             s2 = take(); metric(t, "asr_after_transcribe", "%s", snapj(&s2, sj, sizeof sj));
-            bbf_free(txt); bbf_free(reftxt); bbf_free(j1.json); bbf_free(j2.json);
+            bbf_free(txt); bbf_free(reftxt);
+            if (j1.json) asr->free_mem(j1.json); if (j2.json) asr->free_mem(j2.json);   /* module memory back to the module, before it unloads */
             t0 = bbf_now(); asr->unload_model(ai);
-            t_check(t, !dll_loaded_prefix("bb_engine_tinyasr"), "model unloaded, engine DLL unmapped (%.1f ms)", (bbf_now() - t0) * 1000);
-        } else t_check(t, 0, "ASR engine/model package missing");
-        t0 = bbf_now(); rc = bbf_registry_unload(a.reg, "asr", 5000, &e);
-        s2 = take();
-        t_check(t, rc == 0 && !dll_loaded_prefix("bbf_asr"), "Transcription closed, module unmapped in %.1f ms", (bbf_now() - t0) * 1000);
-        metric(t, "asr_after_unload", "{\"before_load\":%s,\"after_unload\":%s}", snapj(&s1, sj, sizeof sj), snapj(&s2, sj3, sizeof sj3));
+            t_check(t, !asr->model_loaded(ai) && !dll_loaded_prefix("bb_engine_tinyasr"), "model unloaded, engine DLL unmapped (%.1f ms)", (bbf_now() - t0) * 1000);
+        }
+        if (asr) {
+            int jobs = 0, work = 0, deps = 0;
+            rc = bbf_registry_unload_check(a.reg, "asr", &jobs, &work, &deps);
+            t_check(t, rc == BBF_OK, "ASR idle before close (jobs %d, work %d, dependents %d)", jobs, work, deps);
+            t0 = bbf_now(); rc = bbf_registry_unload(a.reg, "asr", 5000, &e);
+            asr = NULL; ai = NULL;   /* invalid after a successful unload: never used again */
+            s2 = take();
+            t_check(t, rc == 0 && !dll_loaded_prefix("bbf_asr"), "Transcription closed, module unmapped in %.1f ms (%s)", (bbf_now() - t0) * 1000, rc ? e.message : "ok");
+            metric(t, "asr_unload_ms", "%.1f", (bbf_now() - t0) * 1000);
+            t_check(t, bbf_registry_submit(a.reg, "asr", "after unload", asr_job, NULL) == NULL, "no job can be submitted to the unloaded module");
+            metric(t, "asr_after_unload", "{\"before_load\":%s,\"after_unload\":%s}", snapj(&s1, sj, sizeof sj), snapj(&s2, sj3, sizeof sj3));
+        }
     }
     t_end(t, "real", NULL);
 

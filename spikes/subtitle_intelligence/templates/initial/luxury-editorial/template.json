@@ -1,0 +1,182 @@
+{
+  "schema": "blueberry.template/1",
+  "id": "bb.luxury-editorial",
+  "version": "1.0.0",
+  "name": {
+    "fa": "ادیتوریال لوکس",
+    "en": "Luxury Editorial"
+  },
+  "category": "editorial",
+  "description": {
+    "fa": "نسخ درشت با پرشدگی گرادیان طلایی؛ واژه‌ها یکی‌یکی و آرام از پایین بالا می‌آیند.",
+    "en": "Large Naskh with a gold gradient fill; words rise gently one after another."
+  },
+  "languages": [
+    "fa",
+    "en"
+  ],
+  "directions": [
+    "rtl",
+    "ltr"
+  ],
+  "renderer": {
+    "min": "0.1.0",
+    "max": "0.999.0"
+  },
+  "requires": [
+    "text.shaping.arabic",
+    "text.bidi",
+    "text.digits",
+    "text.font_fallback",
+    "layout.safe_area",
+    "style.fill",
+    "layout.phrase",
+    "style.gradient",
+    "style.shadow",
+    "anim.slide",
+    "anim.fade",
+    "anim.blur"
+  ],
+  "provenance": {
+    "author": "Blueberry Phase 01R-D implementation agent (hand-written JSON)",
+    "method": "manual",
+    "license": "CC0-1.0 (template JSON); fonts OFL-1.1",
+    "created": "2026-12-06",
+    "inspired_by": "magazine/luxury title typography with staggered reveals"
+  },
+  "fonts": [
+    {
+      "file": "NotoNaskhArabic[wght].ttf",
+      "family": "Noto Naskh Arabic",
+      "license": "OFL-1.1",
+      "source": "package"
+    }
+  ],
+  "typography": {
+    "size": 0.06,
+    "line_height": 1.5,
+    "word_gap": 0.26,
+    "digits": "persian"
+  },
+  "layout": {
+    "mode": "phrase",
+    "align": "center",
+    "x": 0.5,
+    "y": 0.62,
+    "max_width": 0.8,
+    "max_lines": 2,
+    "max_chars": 20,
+    "lead_in_ms": 300,
+    "hold_ms": 500
+  },
+  "style": {
+    "fill": "#F7E3A1",
+    "gradient_to": "#B8862B",
+    "shadow": "#00000080",
+    "shadow_dy": 0.03,
+    "shadow_blur": 0.12
+  },
+  "semantic": {
+    "highlight_threshold": 1.01
+  },
+  "animation": [
+    {
+      "target": "word",
+      "trigger": "in",
+      "primitive": "slide",
+      "direction": "up",
+      "amplitude": 0.4,
+      "stagger_ms": 110,
+      "duration_ms": 520,
+      "easing": "out_cubic"
+    },
+    {
+      "target": "word",
+      "trigger": "in",
+      "primitive": "fade",
+      "stagger_ms": 110,
+      "duration_ms": 420
+    },
+    {
+      "target": "word",
+      "trigger": "in",
+      "primitive": "blur",
+      "amplitude": 0.25,
+      "stagger_ms": 110,
+      "duration_ms": 380
+    },
+    {
+      "target": "phrase",
+      "trigger": "out",
+      "primitive": "fade",
+      "duration_ms": 300
+    }
+  ],
+  "params": [
+    {
+      "id": "gold",
+      "type": "color",
+      "default": "#F7E3A1",
+      "label": {
+        "fa": "رنگ روشن گرادیان",
+        "en": "Gradient light"
+      },
+      "bind": [
+        {
+          "path": "style.fill"
+        }
+      ]
+    },
+    {
+      "id": "gold2",
+      "type": "color",
+      "default": "#B8862B",
+      "label": {
+        "fa": "رنگ تیره گرادیان",
+        "en": "Gradient dark"
+      },
+      "bind": [
+        {
+          "path": "style.gradient_to"
+        }
+      ]
+    },
+    {
+      "id": "size",
+      "type": "number",
+      "default": 1,
+      "label": {
+        "fa": "اندازه",
+        "en": "Size"
+      },
+      "bind": [
+        {
+          "path": "typography.size",
+          "op": "mul"
+        }
+      ],
+      "min": 0.6,
+      "max": 1.6
+    },
+    {
+      "id": "y",
+      "type": "number",
+      "default": 0.62,
+      "label": {
+        "fa": "جای عمودی",
+        "en": "Vertical position"
+      },
+      "bind": [
+        {
+          "path": "layout.y"
+        }
+      ],
+      "min": 0.12,
+      "max": 0.88
+    }
+  ],
+  "previews": {
+    "image": "preview.png",
+    "video": "preview.mp4"
+  }
+}

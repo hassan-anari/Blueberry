@@ -1,0 +1,590 @@
+[
+ {
+  "slug": "viral-bold",
+  "id": "bb.viral-bold",
+  "version": "1.0.0",
+  "category": "viral",
+  "name_en": "Bold Viral",
+  "name_fa": "درشت وایرال",
+  "experimental": false,
+  "requires": [
+   "text.shaping.arabic",
+   "text.bidi",
+   "text.digits",
+   "text.font_fallback",
+   "layout.safe_area",
+   "style.fill",
+   "layout.phrase",
+   "style.stroke",
+   "style.shadow",
+   "anim.pop",
+   "anim.scale",
+   "semantic.highlight"
+  ],
+  "fonts": [
+   "Vazirmatn-Black.ttf"
+  ],
+  "params": [
+   "accent",
+   "size",
+   "y"
+  ]
+ },
+ {
+  "slug": "word-pop",
+  "id": "bb.word-pop",
+  "version": "1.0.0",
+  "category": "word-pop",
+  "name_en": "Word-by-Word Pop",
+  "name_fa": "پاپ تک‌واژه",
+  "experimental": false,
+  "requires": [
+   "text.shaping.arabic",
+   "text.bidi",
+   "text.digits",
+   "text.font_fallback",
+   "layout.safe_area",
+   "style.fill",
+   "layout.word",
+   "style.stroke",
+   "style.shadow",
+   "anim.pop",
+   "anim.fade",
+   "semantic.highlight"
+  ],
+  "fonts": [
+   "Vazirmatn-Black.ttf"
+  ],
+  "params": [
+   "accent",
+   "size",
+   "y"
+  ]
+ },
+ {
+  "slug": "semantic-keyword",
+  "id": "bb.semantic-keyword",
+  "version": "1.0.0",
+  "category": "semantic",
+  "name_en": "Semantic Keyword Emphasis",
+  "name_fa": "تأکید معنایی",
+  "experimental": false,
+  "requires": [
+   "text.shaping.arabic",
+   "text.bidi",
+   "text.digits",
+   "text.font_fallback",
+   "layout.safe_area",
+   "style.fill",
+   "layout.phrase",
+   "style.shadow",
+   "style.glow",
+   "anim.fade",
+   "anim.scale",
+   "anim.color",
+   "anim.glow",
+   "semantic.highlight"
+  ],
+  "fonts": [
+   "Vazirmatn-Bold.ttf"
+  ],
+  "params": [
+   "accent",
+   "size",
+   "y",
+   "threshold"
+  ]
+ },
+ {
+  "slug": "karaoke",
+  "id": "bb.karaoke",
+  "version": "1.0.0",
+  "category": "karaoke",
+  "name_en": "Karaoke Highlight",
+  "name_fa": "کارائوکه",
+  "experimental": false,
+  "requires": [
+   "text.shaping.arabic",
+   "text.bidi",
+   "text.digits",
+   "text.font_fallback",
+   "layout.safe_area",
+   "style.fill",
+   "layout.phrase",
+   "style.stroke",
+   "anim.karaoke",
+   "anim.fade"
+  ],
+  "fonts": [
+   "Vazirmatn-Bold.ttf"
+  ],
+  "params": [
+   "accent",
+   "size",
+   "y"
+  ]
+ },
+ {
+  "slug": "clean-education",
+  "id": "bb.clean-education",
+  "version": "1.0.0",
+  "category": "education",
+  "name_en": "Clean Educational",
+  "name_fa": "آموزشی تمیز",
+  "experimental": false,
+  "requires": [
+   "text.shaping.arabic",
+   "text.bidi",
+   "text.digits",
+   "text.font_fallback",
+   "layout.safe_area",
+   "style.fill",
+   "layout.phrase",
+   "bg.line_box",
+   "anim.fade"
+  ],
+  "fonts": [
+   "Vazirmatn-Medium.ttf"
+  ],
+  "params": [
+   "band",
+   "size",
+   "y"
+  ]
+ },
+ {
+  "slug": "minimal-cinematic",
+  "id": "bb.minimal-cinematic",
+  "version": "1.0.0",
+  "category": "cinematic",
+  "name_en": "Minimal Cinematic",
+  "name_fa": "سینمایی مینیمال",
+  "experimental": false,
+  "requires": [
+   "text.shaping.arabic",
+   "text.bidi",
+   "text.digits",
+   "text.font_fallback",
+   "layout.safe_area",
+   "style.fill",
+   "layout.phrase",
+   "style.shadow",
+   "anim.fade",
+   "anim.slide"
+  ],
+  "fonts": [
+   "MarkaziText[wght].ttf"
+  ],
+  "params": [
+   "color",
+   "size",
+   "y"
+  ]
+ },
+ {
+  "slug": "luxury-editorial",
+  "id": "bb.luxury-editorial",
+  "version": "1.0.0",
+  "category": "editorial",
+  "name_en": "Luxury Editorial",
+  "name_fa": "ادیتوریال لوکس",
+  "experimental": false,
+  "requires": [
+   "text.shaping.arabic",
+   "text.bidi",
+   "text.digits",
+   "text.font_fallback",
+   "layout.safe_area",
+   "style.fill",
+   "layout.phrase",
+   "style.gradient",
+   "style.shadow",
+   "anim.slide",
+   "anim.fade",
+   "anim.blur"
+  ],
+  "fonts": [
+   "NotoNaskhArabic[wght].ttf"
+  ],
+  "params": [
+   "gold",
+   "gold2",
+   "size",
+   "y"
+  ]
+ },
+ {
+  "slug": "podcast",
+  "id": "bb.podcast",
+  "version": "1.0.0",
+  "category": "podcast",
+  "name_en": "Podcast Captions",
+  "name_fa": "پادکست",
+  "experimental": false,
+  "requires": [
+   "text.shaping.arabic",
+   "text.bidi",
+   "text.digits",
+   "text.font_fallback",
+   "layout.safe_area",
+   "style.fill",
+   "layout.phrase",
+   "bg.box",
+   "anim.fade",
+   "anim.color"
+  ],
+  "fonts": [
+   "Vazirmatn-Medium.ttf",
+   "Inter-Regular.ttf"
+  ],
+  "params": [
+   "box",
+   "accent",
+   "size",
+   "y"
+  ]
+ },
+ {
+  "slug": "product-price",
+  "id": "bb.product-price",
+  "version": "1.0.0",
+  "category": "product",
+  "name_en": "Product Price Emphasis",
+  "name_fa": "تأکید قیمت محصول",
+  "experimental": false,
+  "requires": [
+   "text.shaping.arabic",
+   "text.bidi",
+   "text.digits",
+   "text.font_fallback",
+   "layout.safe_area",
+   "style.fill",
+   "layout.phrase",
+   "style.stroke",
+   "style.shadow",
+   "anim.pop",
+   "anim.bounce",
+   "semantic.price",
+   "semantic.highlight"
+  ],
+  "fonts": [
+   "Lalezar-Regular.ttf"
+  ],
+  "params": [
+   "price",
+   "size",
+   "y"
+  ]
+ },
+ {
+  "slug": "kinetic-energy",
+  "id": "bb.kinetic-energy",
+  "version": "1.0.0",
+  "category": "kinetic",
+  "name_en": "High-Energy Kinetic",
+  "name_fa": "تایپوگرافی پرانرژی",
+  "experimental": false,
+  "requires": [
+   "text.shaping.arabic",
+   "text.bidi",
+   "text.digits",
+   "text.font_fallback",
+   "layout.safe_area",
+   "style.fill",
+   "layout.phrase",
+   "style.stroke",
+   "anim.rotate",
+   "anim.slide",
+   "anim.bounce",
+   "anim.trail",
+   "anim.scale",
+   "semantic.highlight"
+  ],
+  "fonts": [
+   "Lalezar-Regular.ttf"
+  ],
+  "params": [
+   "accent",
+   "edge",
+   "size",
+   "y"
+  ]
+ },
+ {
+  "slug": "soft-pastel",
+  "id": "bb.soft-pastel",
+  "version": "1.0.0",
+  "category": "pastel",
+  "name_en": "Soft Pastel",
+  "name_fa": "پاستلی نرم",
+  "experimental": false,
+  "requires": [
+   "text.shaping.arabic",
+   "text.bidi",
+   "text.digits",
+   "text.font_fallback",
+   "layout.safe_area",
+   "style.fill",
+   "layout.phrase",
+   "bg.pill",
+   "anim.fade",
+   "anim.scale",
+   "anim.bg"
+  ],
+  "fonts": [
+   "Vazirmatn-RD-Bold.ttf"
+  ],
+  "params": [
+   "pill",
+   "text",
+   "size",
+   "y"
+  ]
+ },
+ {
+  "slug": "animated-pill",
+  "id": "bb.animated-pill",
+  "version": "1.0.0",
+  "category": "pill",
+  "name_en": "Animated Pill",
+  "name_fa": "قرص متحرک",
+  "experimental": false,
+  "requires": [
+   "text.shaping.arabic",
+   "text.bidi",
+   "text.digits",
+   "text.font_fallback",
+   "layout.safe_area",
+   "style.fill",
+   "layout.phrase",
+   "bg.word_pill",
+   "anim.fade",
+   "anim.scale"
+  ],
+  "fonts": [
+   "Vazirmatn-ExtraBold.ttf"
+  ],
+  "params": [
+   "pill",
+   "pill_hl",
+   "size",
+   "y"
+  ]
+ },
+ {
+  "slug": "outline",
+  "id": "bb.outline",
+  "version": "1.0.0",
+  "category": "outline",
+  "name_en": "Outline Typography",
+  "name_fa": "تایپوگرافی دورخط",
+  "experimental": false,
+  "requires": [
+   "text.shaping.arabic",
+   "text.bidi",
+   "text.digits",
+   "text.font_fallback",
+   "layout.safe_area",
+   "style.fill",
+   "layout.phrase",
+   "style.stroke",
+   "anim.fade",
+   "anim.color",
+   "anim.stroke"
+  ],
+  "fonts": [
+   "Vazirmatn-Black.ttf"
+  ],
+  "params": [
+   "accent",
+   "size",
+   "y"
+  ]
+ },
+ {
+  "slug": "mixed-size-editorial",
+  "id": "bb.mixed-size-editorial",
+  "version": "1.0.0",
+  "category": "editorial",
+  "name_en": "Mixed-Size Editorial",
+  "name_fa": "ادیتوریال چنداندازه",
+  "experimental": false,
+  "requires": [
+   "text.shaping.arabic",
+   "text.bidi",
+   "text.digits",
+   "text.font_fallback",
+   "layout.safe_area",
+   "style.fill",
+   "layout.phrase",
+   "layout.mixed_size",
+   "style.shadow",
+   "anim.fade",
+   "anim.slide",
+   "semantic.highlight"
+  ],
+  "fonts": [
+   "Vazirmatn-ExtraBold.ttf"
+  ],
+  "params": [
+   "accent",
+   "contrast",
+   "size",
+   "y"
+  ]
+ },
+ {
+  "slug": "phrase-stacking",
+  "id": "bb.phrase-stacking",
+  "version": "1.0.0",
+  "category": "stacking",
+  "name_en": "Dynamic Phrase Stacking",
+  "name_fa": "چیدمان پله‌ای",
+  "experimental": false,
+  "requires": [
+   "text.shaping.arabic",
+   "text.bidi",
+   "text.digits",
+   "text.font_fallback",
+   "layout.safe_area",
+   "style.fill",
+   "layout.stack",
+   "layout.mixed_size",
+   "style.stroke",
+   "anim.slide",
+   "anim.fade",
+   "semantic.highlight"
+  ],
+  "fonts": [
+   "Vazirmatn-Black.ttf"
+  ],
+  "params": [
+   "accent",
+   "size",
+   "y"
+  ]
+ },
+ {
+  "slug": "question-answer",
+  "id": "bb.question-answer",
+  "version": "1.0.0",
+  "category": "qa",
+  "name_en": "Question & Answer",
+  "name_fa": "پرسش و پاسخ",
+  "experimental": false,
+  "requires": [
+   "text.shaping.arabic",
+   "text.bidi",
+   "text.digits",
+   "text.font_fallback",
+   "layout.safe_area",
+   "style.fill",
+   "layout.phrase",
+   "bg.box",
+   "semantic.question",
+   "anim.slide",
+   "anim.fade",
+   "style.shadow"
+  ],
+  "fonts": [
+   "Vazirmatn-Bold.ttf"
+  ],
+  "params": [
+   "qbox",
+   "size",
+   "qy"
+  ]
+ },
+ {
+  "slug": "layered",
+  "id": "bb.layered",
+  "version": "1.0.0",
+  "category": "layered",
+  "name_en": "Layered Typography",
+  "name_fa": "تایپوگرافی لایه‌ای",
+  "experimental": false,
+  "requires": [
+   "text.shaping.arabic",
+   "text.bidi",
+   "text.digits",
+   "text.font_fallback",
+   "layout.safe_area",
+   "style.fill",
+   "layout.phrase",
+   "style.layers",
+   "style.stroke",
+   "anim.pop",
+   "anim.keyframes"
+  ],
+  "fonts": [
+   "Lalezar-Regular.ttf"
+  ],
+  "params": [
+   "text",
+   "size",
+   "y"
+  ]
+ },
+ {
+  "slug": "neon-glow",
+  "id": "bb.neon-glow",
+  "version": "1.0.0",
+  "category": "kinetic",
+  "name_en": "Neon Glow",
+  "name_fa": "نئون درخشان",
+  "experimental": false,
+  "requires": [
+   "text.shaping.arabic",
+   "text.bidi",
+   "text.digits",
+   "text.font_fallback",
+   "layout.safe_area",
+   "style.fill",
+   "layout.phrase",
+   "style.glow",
+   "anim.glow",
+   "anim.keyframes",
+   "anim.fade"
+  ],
+  "fonts": [
+   "Vazirmatn-Light.ttf"
+  ],
+  "params": [
+   "glow",
+   "size",
+   "y"
+  ]
+ },
+ {
+  "slug": "subject-depth",
+  "id": "bb.subject-depth",
+  "version": "1.0.0",
+  "category": "depth",
+  "name_en": "Subject-Aware Depth",
+  "name_fa": "عمق پشت سوژه",
+  "experimental": true,
+  "requires": [
+   "text.shaping.arabic",
+   "text.bidi",
+   "text.digits",
+   "text.font_fallback",
+   "layout.safe_area",
+   "style.fill",
+   "layout.stack",
+   "layout.mixed_size",
+   "style.shadow",
+   "effect.behind_subject",
+   "anim.fade",
+   "anim.scale",
+   "semantic.highlight"
+  ],
+  "fonts": [
+   "Vazirmatn-Black.ttf"
+  ],
+  "params": [
+   "accent",
+   "size",
+   "y"
+  ]
+ }
+]

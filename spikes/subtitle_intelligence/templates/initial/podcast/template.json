@@ -1,0 +1,180 @@
+{
+  "schema": "blueberry.template/1",
+  "id": "bb.podcast",
+  "version": "1.0.0",
+  "name": {
+    "fa": "پادکست",
+    "en": "Podcast Captions"
+  },
+  "category": "podcast",
+  "description": {
+    "fa": "کادر تیره‌ی پایین با متن هم‌تراز آغاز سطر؛ واژه‌ی در حال ادا روشن‌تر است.",
+    "en": "Dark lower box with start-aligned text; the word being spoken is brighter."
+  },
+  "languages": [
+    "fa",
+    "en"
+  ],
+  "directions": [
+    "rtl",
+    "ltr"
+  ],
+  "renderer": {
+    "min": "0.1.0",
+    "max": "0.999.0"
+  },
+  "requires": [
+    "text.shaping.arabic",
+    "text.bidi",
+    "text.digits",
+    "text.font_fallback",
+    "layout.safe_area",
+    "style.fill",
+    "layout.phrase",
+    "bg.box",
+    "anim.fade",
+    "anim.color"
+  ],
+  "provenance": {
+    "author": "Blueberry Phase 01R-D implementation agent (hand-written JSON)",
+    "method": "manual",
+    "license": "CC0-1.0 (template JSON); fonts OFL-1.1",
+    "created": "2026-12-06",
+    "inspired_by": "long-form podcast clip captions (box, start alignment)"
+  },
+  "fonts": [
+    {
+      "file": "Vazirmatn-Medium.ttf",
+      "family": "Vazirmatn",
+      "license": "OFL-1.1",
+      "source": "bundled"
+    },
+    {
+      "file": "Inter-Regular.ttf",
+      "family": "Inter",
+      "license": "OFL-1.1",
+      "source": "bundled"
+    }
+  ],
+  "typography": {
+    "size": 0.04,
+    "line_height": 1.4,
+    "word_gap": 0.28,
+    "digits": "keep"
+  },
+  "layout": {
+    "mode": "phrase",
+    "align": "start",
+    "x": 0.5,
+    "y": 0.82,
+    "max_width": 0.84,
+    "max_lines": 2,
+    "max_chars": 34,
+    "lead_in_ms": 100,
+    "hold_ms": 300
+  },
+  "style": {
+    "fill": "#C9CED6"
+  },
+  "states": {
+    "active": {
+      "fill": "#FFFFFF"
+    },
+    "past": {
+      "fill": "#E6E9EE"
+    }
+  },
+  "background": {
+    "type": "box",
+    "color": "#0B0D12D8",
+    "pad_x": 0.6,
+    "pad_y": 0.35,
+    "radius": 0.25
+  },
+  "semantic": {
+    "highlight_threshold": 1.01
+  },
+  "animation": [
+    {
+      "target": "phrase",
+      "trigger": "in",
+      "primitive": "fade",
+      "duration_ms": 150
+    },
+    {
+      "target": "active",
+      "trigger": "active",
+      "primitive": "color",
+      "color_to": "#FFD166",
+      "duration_ms": 80,
+      "release_ms": 250
+    }
+  ],
+  "params": [
+    {
+      "id": "box",
+      "type": "color",
+      "default": "#0B0D12D8",
+      "label": {
+        "fa": "رنگ کادر",
+        "en": "Box colour"
+      },
+      "bind": [
+        {
+          "path": "background.color"
+        }
+      ]
+    },
+    {
+      "id": "accent",
+      "type": "color",
+      "default": "#FFD166",
+      "label": {
+        "fa": "رنگ تأکید",
+        "en": "Accent colour"
+      },
+      "bind": [
+        {
+          "path": "states.active.fill"
+        }
+      ]
+    },
+    {
+      "id": "size",
+      "type": "number",
+      "default": 1,
+      "label": {
+        "fa": "اندازه",
+        "en": "Size"
+      },
+      "bind": [
+        {
+          "path": "typography.size",
+          "op": "mul"
+        }
+      ],
+      "min": 0.6,
+      "max": 1.6
+    },
+    {
+      "id": "y",
+      "type": "number",
+      "default": 0.82,
+      "label": {
+        "fa": "جای عمودی",
+        "en": "Vertical position"
+      },
+      "bind": [
+        {
+          "path": "layout.y"
+        }
+      ],
+      "min": 0.12,
+      "max": 0.88
+    }
+  ],
+  "previews": {
+    "image": "preview.png",
+    "video": "preview.mp4"
+  }
+}

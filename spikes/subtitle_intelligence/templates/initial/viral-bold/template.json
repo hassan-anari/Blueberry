@@ -1,0 +1,170 @@
+{
+  "schema": "blueberry.template/1",
+  "id": "bb.viral-bold",
+  "version": "1.0.0",
+  "name": {
+    "fa": "درشت وایرال",
+    "en": "Bold Viral"
+  },
+  "category": "viral",
+  "description": {
+    "fa": "واژه‌های درشت سفید با دورخط سیاه ضخیم؛ واژه‌ی فعال زرد و کمی بزرگ‌تر می‌شود.",
+    "en": "Heavy white words with a thick black outline; the spoken word turns yellow and grows slightly."
+  },
+  "languages": [
+    "fa",
+    "en"
+  ],
+  "directions": [
+    "rtl",
+    "ltr"
+  ],
+  "renderer": {
+    "min": "0.1.0",
+    "max": "0.999.0"
+  },
+  "requires": [
+    "text.shaping.arabic",
+    "text.bidi",
+    "text.digits",
+    "text.font_fallback",
+    "layout.safe_area",
+    "style.fill",
+    "layout.phrase",
+    "style.stroke",
+    "style.shadow",
+    "anim.pop",
+    "anim.scale",
+    "semantic.highlight"
+  ],
+  "provenance": {
+    "author": "Blueberry Phase 01R-D implementation agent (hand-written JSON)",
+    "method": "manual",
+    "license": "CC0-1.0 (template JSON); fonts OFL-1.1",
+    "created": "2026-12-06",
+    "inspired_by": "generic high-contrast outlined short-video caption"
+  },
+  "fonts": [
+    {
+      "file": "Vazirmatn-Black.ttf",
+      "family": "Vazirmatn",
+      "license": "OFL-1.1",
+      "source": "package"
+    }
+  ],
+  "typography": {
+    "size": 0.058,
+    "line_height": 1.22,
+    "word_gap": 0.26,
+    "digits": "persian"
+  },
+  "layout": {
+    "mode": "phrase",
+    "align": "center",
+    "x": 0.5,
+    "y": 0.66,
+    "max_width": 0.86,
+    "max_lines": 2,
+    "max_chars": 18,
+    "lead_in_ms": 80,
+    "hold_ms": 200
+  },
+  "style": {
+    "fill": "#FFFFFF",
+    "stroke": "#000000",
+    "stroke_width": 0.11,
+    "shadow": "#00000099",
+    "shadow_dx": 0.0,
+    "shadow_dy": 0.06,
+    "shadow_blur": 0.05
+  },
+  "states": {
+    "active": {
+      "fill": "#FFE14D",
+      "scale": 1.08
+    },
+    "highlight": {
+      "fill": "#FFE14D"
+    }
+  },
+  "semantic": {
+    "highlight_threshold": 0.7,
+    "max_highlight_ratio": 0.25,
+    "suppress_fillers": true
+  },
+  "animation": [
+    {
+      "target": "phrase",
+      "trigger": "in",
+      "primitive": "pop",
+      "from": 0.7,
+      "duration_ms": 220,
+      "easing": "out_back"
+    },
+    {
+      "target": "active",
+      "trigger": "active",
+      "primitive": "scale",
+      "from": 1.1,
+      "duration_ms": 90,
+      "easing": "out_quad",
+      "release_ms": 120
+    }
+  ],
+  "params": [
+    {
+      "id": "accent",
+      "type": "color",
+      "default": "#FFE14D",
+      "label": {
+        "fa": "رنگ تأکید",
+        "en": "Accent colour"
+      },
+      "bind": [
+        {
+          "path": "states.active.fill"
+        },
+        {
+          "path": "states.highlight.fill"
+        }
+      ]
+    },
+    {
+      "id": "size",
+      "type": "number",
+      "default": 1,
+      "label": {
+        "fa": "اندازه",
+        "en": "Size"
+      },
+      "bind": [
+        {
+          "path": "typography.size",
+          "op": "mul"
+        }
+      ],
+      "min": 0.6,
+      "max": 1.6
+    },
+    {
+      "id": "y",
+      "type": "number",
+      "default": 0.66,
+      "label": {
+        "fa": "جای عمودی",
+        "en": "Vertical position"
+      },
+      "bind": [
+        {
+          "path": "layout.y"
+        }
+      ],
+      "min": 0.12,
+      "max": 0.88
+    }
+  ],
+  "previews": {
+    "image": "preview.png",
+    "video": "preview.mp4"
+  }
+}

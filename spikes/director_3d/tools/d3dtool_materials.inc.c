@@ -204,3 +204,23 @@ static int cmd_materials_test(const char *root, const char *locdir, const char *
     printf("SUMMARY materials pass=%d fail=%d not_run=%d\n", g_pass, g_fail, g_notrun);
     return g_fail ? 1 : 0;
 }
+
+/* d3dtool [--packs-file=F | --materials=D,...] pack-refs SCENE: list every versioned pack reference and whether the active
+ * packs resolve it (exact version). Exit 0 = all resolved (or none), 3 = at least one unresolved (scene still renders
+ * with visible placeholders), 1 = scene invalid. */
+static int cmd_pack_refs(const char *path) {
+    bb3d_scene *s = scene_alloc(); int i, n = 0, bad = 0;
+    if (load_or_report(s, path)) { free(s); return 1; }
+    printf("packs active: %d", g_matlib ? g_matlib->npacks : 0);
+    for (i = 0; g_matlib && i < g_matlib->npacks; i++) printf("%s%s", i ? ", " : " (", g_matlib->packs[i]);
+    printf("%s\n", g_matlib && g_matlib->npacks ? ")" : "");
+    for (i = 0; i < s->n_objects; i++) {
+        const char *ref = s->objects[i].asset; char why[200]; const char *f;
+        if (strncmp(ref, "pack:", 5)) continue;
+        n++; f = bb3d_matlib_resolve_ref(g_matlib, ref, why, sizeof why);
+        if (f) printf("REF %-28s %-40s RESOLVED %s\n", s->objects[i].id, ref, f);
+        else { printf("REF %-28s %-40s UNRESOLVED %s (placeholder)\n", s->objects[i].id, ref, why); bad++; }
+    }
+    printf("RESULT pack_refs %s %d references, %d unresolved\n", bad ? "UNRESOLVED" : "OK", n, bad);
+    free(s); return bad ? 3 : 0;
+}

@@ -3,8 +3,8 @@
 import os, sys
 from PIL import Image, ImageDraw
 E = sys.argv[1]; out = os.path.join(E, "sheets"); os.makedirs(out, exist_ok=True)
-LAB = {"A0": "A0  current geometry + flat colours, CPU renderer", "A1": "A1  materials + curated assets, CPU renderer",
-       "B0": "B0  current geometry + flat colours, R3D GPU", "B1": "B1  materials + curated assets, R3D GPU (PBR)"}
+LAB = {"A0": "A0  current geometry + flat colours, CPU renderer", "A1": "A1  same geometry + materials (+ potted plant, the only faithful curated substitution), CPU",
+       "B0": "B0  current geometry + flat colours, R3D GPU", "B1": "B1  same geometry + materials (+ potted plant), R3D GPU (PBR)"}
 def tile(st, f):
     p = os.path.join(E, st, f); return Image.open(p).convert("RGB") if os.path.exists(p) else None
 for L in ["owner_01_home_office", "owner_02_coffee_shop", "owner_03_clothing_boutique"]:

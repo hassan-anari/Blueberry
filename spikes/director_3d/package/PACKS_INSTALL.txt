@@ -1,0 +1,28 @@
+Blueberry Director packs - artifact C (Phase 01R-B evaluation, unsigned)
+=========================================================================
+
+Contents (Lab install layout: packs\<pack id>\<version>\)
+  packs\bb.materials.core\1.0.0\     16 CC0 interior materials (detail / ORM / normal textures), pack.json, PROVENANCE.json
+  packs\bb.assets.interior\1.0.0\    12 CC0 curated models (gltfpack-optimised GLB + textures), pack.json, ASSETS.json
+  previews\                          renders made by CI from these packs (CPU renderer)
+  SHA256SUMS.txt                     SHA-256 of every file in this folder
+Every pack.json lists each file of the pack with its size and SHA-256; the Lab verifies them when it loads a pack.
+A missing or corrupted texture only disables that texture; a corrupted pack descriptor or materials file disables the pack.
+
+Install into a Director Lab folder (no rebuild, no admin rights, nothing else to install)
+  1. Close the 3D Director (or the Lab).
+  2. Copy the folder packs\bb.assets.interior into <Lab>\packs\  (bb.materials.core 1.0.0 already ships with the Lab;
+     copying it again is harmless - identical files).
+  3. Open <Lab>\packs\INSTALLED in Notepad and add this line at the end:
+         packs/bb.assets.interior/1.0.0
+     Order matters: bb.assets.interior depends on bb.materials.core@1.0.0, which must be listed first.
+  4. Open the 3D Director again. The renderer panel shows "packs 2: bb.materials.core@1.0.0, bb.assets.interior@1.0.0".
+
+What the asset pack does
+  - The potted plant replaces the procedural plant automatically (the only faithful substitution in the owner rooms).
+  - All 12 models can be placed by a scene with a versioned reference, e.g. "asset": "pack:sofa_two_seat@1.0.0".
+    See fixtures\asset_gallery\asset_gallery.json (an EVALUATION gallery, not an owner location).
+  - If the pack is missing or a different version is installed, such objects render as a magenta placeholder box
+    and `d3dtool --packs-file=packs\INSTALLED pack-refs <scene>` lists the reason (exit code 3).
+
+Uninstall: delete the line from packs\INSTALLED (and optionally the folder). Licence: CC0-1.0 (see provenance files).

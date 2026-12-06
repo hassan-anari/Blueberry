@@ -1,14 +1,23 @@
 name: phase01r-b-director-3d
 # Phase 01R-B feasibility (agent B): 3D Director / previs spike. Windows x64 build, headless tests, UI screenshots,
-# measurements, external engine evaluation (Forma / Jolteon / BoneDry built from pinned sources), portable artifact.
+# measurements, optional R3D GPU backend acceptance, portable artifacts A-D.
+#
+# Acceptance rule (01R-B final pass): every test step records its real process exit code. Steps use
+# continue-on-error only so that later evidence steps still run; the final Gate step of each job fails the job unless
+# EVERY required step succeeded. No step may end in an unconditional "exit 0". The unsupported-GPU fallback is a
+# required outcome with an exact expected exit code (5 = backend refused, CPU renderer used), never "anything goes".
 on:
   workflow_dispatch:
     inputs:
       scope:
-        description: "all = every job; gpu = only the optional R3D GPU backend job (renderer refinement iterations)"
+        description: "all = both jobs; gpu = only the optional R3D GPU backend job"
         default: all
         type: choice
         options: [all, gpu]
+      engines:
+        description: "also rebuild + evaluate the external Forma / Jolteon / BoneDry engines (slow, unrelated to renderer work)"
+        default: false
+        type: boolean
   push:
     branches: [feasibility/phase01r-b-director-3d]
     paths:
@@ -35,10 +44,11 @@ env:
   JOLTEON_SHA: b8679b90ecd7f5b21568c15f00e3e0d1a99bb3a4    # main @ 2026-12-06
   BONEDRY_REPO: https://github.com/wrong-nebula/bonedry.git
   BONEDRY_SHA: ce5cff72703c77bb389bd628c36032445e6d1e75    # main @ 2026-12-06 (after v0.1.0)
+  LINK_FLAGS: "-static-libgcc -Wl,-Bstatic -lwinpthread -Wl,-Bdynamic"
 
 jobs:
   windows:
-    name: Windows x64 build + tests + engines + artifact
+    name: Windows x64 - CPU Lab build + tests + pack install + artifacts A/C
     if: github.event_name != 'workflow_dispatch' || inputs.scope != 'gpu'
     runs-on: windows-2025
     timeout-minutes: 75
@@ -55,6 +65,7 @@ jobs:
           install: >-
             git
             zip
+            unzip
             mingw-w64-ucrt-x86_64-gcc
             mingw-w64-ucrt-x86_64-cmake
             mingw-w64-ucrt-x86_64-ninja
@@ -64,40 +75,74 @@ jobs:
           git config --global core.autocrlf false
           gcc --version | head -1; cmake --version | head -1
           mkdir -p evidence
-          { echo "runner_os=windows-2025"; gcc --version | head -1; } > evidence/toolchain.txt
+          { echo "runner_os=windows-2025"; echo "source_sha=$GITHUB_SHA"; gcc --version | head -1; } > evidence/toolchain.txt
 
       - name: Configure + build (C99, MinGW-w64 UCRT GCC, Release)
         run: |
           cmake -S spikes/director_3d -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
             -DD3_BUILD_INFO="phase01r-b ${GITHUB_SHA::12} windows-x64 mingw-ucrt" \
-            -DCMAKE_EXE_LINKER_FLAGS="-static-libgcc -Wl,-Bstatic -lwinpthread -Wl,-Bdynamic" \
-            -DCMAKE_SHARED_LINKER_FLAGS="-static-libgcc -Wl,-Bstatic -lwinpthread -Wl,-Bdynamic"
+            -DCMAKE_EXE_LINKER_FLAGS="$LINK_FLAGS" -DCMAKE_SHARED_LINKER_FLAGS="$LINK_FLAGS"
           cmake --build build -j4 2>&1 | tee evidence/build.log
+          test ${PIPESTATUS[0]} -eq 0
           S=build/stage/BlueberryDirectorLab
           for f in $S/*.exe $S/*.dll; do ldd "$f" | awk '/ucrt64/ {print $3}' | while read d; do cp -n "$d" $S/ || true; done; done
           ls -la $S | tee evidence/stage_listing.txt
-          for f in $S/*.exe $S/*.dll; do echo "== $f"; ldd "$f" | grep -vi "windows\|system32" || true; done > evidence/dll_dependencies.txt
 
-      - name: Test - self-test (validation, round trips, determinism, malformed input, limits, cancellation, DLL load/unload)
+      - name: Test - DLL dependency closure (every non-system DLL ships in the folder)
+        id: t_deps
+        continue-on-error: true
+        run: |
+          S=build/stage/BlueberryDirectorLab; bad=0
+          for f in $S/*.exe $S/*.dll; do echo "== $f"; ldd "$f"; done > evidence/dll_dependencies.txt
+          for f in $S/*.exe $S/*.dll; do
+            for d in $(ldd "$f" | awk '{print $3}' | grep -vi "/c/windows" | grep -v "^$"); do
+              b=$(basename "$d"); [ -f "$S/$b" ] || { echo "MISSING $b needed by $f"; bad=1; }
+            done
+          done | tee evidence/dll_closure.txt
+          ! grep -q MISSING evidence/dll_closure.txt
+
+      - name: Test - self-test (44 baseline cases)
         id: t_self
         continue-on-error: true
         run: |
           cd build/stage/BlueberryDirectorLab
-          ./d3dtool.exe selftest scenes fixtures ../../../evidence/selftest director_3d.dll | tee ../../../evidence/selftest.txt
-          test ${PIPESTATUS[0]} -eq 0
+          ./d3dtool.exe selftest scenes fixtures ../../../evidence/selftest director_3d.dll > ../../../evidence/selftest.txt 2>&1; rc=$?
+          cat ../../../evidence/selftest.txt | grep -E "^(RESULT|SUMMARY)"
+          echo "exit=$rc" | tee -a ../../../evidence/selftest.txt
+          test $rc -eq 0 && grep -q "SUMMARY pass=44 fail=0" ../../../evidence/selftest.txt
+
+      - name: Test - material + asset pack tests (Fix A)
+        id: t_mat
+        continue-on-error: true
+        run: |
+          cd build/stage/BlueberryDirectorLab
+          ./d3dtool.exe materials-test ../../../spikes/director_3d/packs locations ../../../evidence/materials > ../../../evidence/materials_test.txt 2>&1; rc=$?
+          rm -rf ../../../evidence/materials/tmp_packs
+          cat ../../../evidence/materials_test.txt; echo "exit=$rc" | tee -a ../../../evidence/materials_test.txt
+          test $rc -eq 0
+
+      - name: Test - post-build asset pack installation (no rebuild, hashes unchanged)
+        id: t_packinst
+        continue-on-error: true
+        run: |
+          bash spikes/director_3d/tools/pack_install_test.sh build/stage/BlueberryDirectorLab spikes/director_3d/packs evidence/pack_install; rc=$?
+          echo "exit=$rc" | tee -a evidence/pack_install/pack_install_test.txt
+          test $rc -eq 0
 
       - name: Test - simulated AI workflow (fixtures, no live AI)
         id: t_ai
         continue-on-error: true
         run: |
           cd build/stage/BlueberryDirectorLab
-          ./d3dtool.exe ai-sim fixtures ../../../evidence/ai | tee ../../../evidence/ai_sim.txt
-          test ${PIPESTATUS[0]} -eq 0
+          ./d3dtool.exe ai-sim fixtures ../../../evidence/ai > ../../../evidence/ai_sim.txt 2>&1; rc=$?
+          cat ../../../evidence/ai_sim.txt; echo "exit=$rc" | tee -a ../../../evidence/ai_sim.txt
+          test $rc -eq 0
 
       - name: Storyboards, camera PNGs, GLB exports, asset inventory, overview renders
         id: t_export
         continue-on-error: true
         run: |
+          set -e
           cd build/stage/BlueberryDirectorLab
           E=../../../evidence
           mkdir -p $E/storyboards $E/glb $E/renders $E/assets
@@ -112,47 +157,18 @@ jobs:
         id: t_loc
         continue-on-error: true
         run: |
+          set -e
           cd build/stage/BlueberryDirectorLab
           E=../../../evidence/locations; mkdir -p $E
           ./d3dtool.exe validate locations/*.plan.json | tee $E/validate.txt
           ./d3dtool.exe import-location locations/supp_cabinet_room_1946.location.json $E/imported/supp_cabinet_room_1946.plan.json | tee $E/import.txt
-          for f in fixtures/invalid_location/*.location.json; do ./d3dtool.exe import-location $f || true; done > $E/import_invalid.txt 2>&1
+          for f in fixtures/invalid_location/*.location.json; do ./d3dtool.exe import-location $f && { echo "INVALID ACCEPTED: $f"; exit 1; } || true; done > $E/import_invalid.txt 2>&1
           for s in locations/*.plan.json; do n=$(basename $s .plan.json); mkdir -p $E/$n
             ./d3dtool.exe overview $s $E/$n/viewport_interactive.png persp 1280 720
             ./d3dtool.exe overview $s $E/$n/viewport_quality.png persp 1280 720 --quality
-            ./d3dtool.exe overview $s $E/$n/diorama_quality.png persp 1600 900 --quality --yaw=35 --pitch=42 --dist=1.0
-            ./d3dtool.exe overview $s $E/$n/top.png top 900 900
             for sh in s1_wide s2_medium s3_closeup; do ./d3dtool.exe render $s $sh 0 $E/$n/${sh}_9x16_quality.png 1280 --quality; done
-            ./d3dtool.exe render $s s1_wide 0 $E/$n/s1_wide_9x16_interactive.png 1280
-            ./d3dtool.exe render $s s4_photo_view 0 $E/$n/photo_view_location_only_quality.png 1280 --quality --no-guides --location-only
             ./d3dtool.exe storyboard $s $E/$n/storyboard
           done
-          ls -R $E | head -100
-
-      - name: Measure - legacy renderer A (built from 1bb1044 in this run) on the same JSON as the improved renderer B
-        id: t_legacy
-        continue-on-error: true
-        run: |
-          git -c advice.detachedHead=false clone -q --no-checkout "https://github.com/${GITHUB_REPOSITORY}.git" legacy_src
-          git -C legacy_src fetch -q --depth 1 origin 1bb1044480ec050beadfdc2263d2e4339c07b726 && git -C legacy_src checkout -q FETCH_HEAD
-          cmake -S legacy_src/spikes/director_3d -B build_legacy -G Ninja -DCMAKE_BUILD_TYPE=Release -DD3_BUILD_LAB=OFF > evidence/legacy_build.log 2>&1
-          cmake --build build_legacy --target d3dtool -j4 >> evidence/legacy_build.log 2>&1
-          L=$PWD/build_legacy/d3dtool.exe; S=build/stage/BlueberryDirectorLab; E=evidence/compare; mkdir -p $E/scenes $E/abcd
-          cp $L $S/d3dtool_legacy_A.exe 2>/dev/null; cp build_legacy/*.dll $S/ 2>/dev/null || true
-          cd $S
-          for s in scenes/*.json; do n=$(basename $s .json)
-            ./d3dtool_legacy_A.exe overview $s ../../../$E/scenes/${n}_A_legacy_persp.png persp 1280 720
-            ./d3dtool.exe overview $s ../../../$E/scenes/${n}_B_interactive_persp.png persp 1280 720
-            ./d3dtool.exe overview $s ../../../$E/scenes/${n}_B_quality_persp.png persp 1280 720 --quality
-            case $n in 01_*) sh=s1_intro;; 02_*) sh=s1_hello;; *) sh=s1_walk;; esac
-            ./d3dtool_legacy_A.exe render $s $sh 0 ../../../$E/scenes/${n}_${sh}_A_legacy.png 1280
-            ./d3dtool.exe render $s $sh 0 ../../../$E/scenes/${n}_${sh}_B_interactive.png 1280
-            ./d3dtool.exe render $s $sh 0 ../../../$E/scenes/${n}_${sh}_B_quality.png 1280 --quality
-          done
-          for a in ring_light softbox camera_on_tripod chair; do mkdir -p ../../../$E/abcd/$a; ./d3dtool_legacy_A.exe render fixtures/compare/$a.json cmp 0 ../../../$E/abcd/$a/A_legacy.png 960; done
-          ./d3dtool_legacy_A.exe bench scenes ../../../$E/bench_A_legacy.json | tee ../../../$E/bench_A_legacy.txt
-          rm -rf ../../../$E/bench_A_legacy.json_bench_out
-          rm -f d3dtool_legacy_A.exe
 
       - name: Test - Director Lab UI screenshots (CUI software renderer, injected mouse input, EN/FA)
         id: t_shots
@@ -161,18 +177,36 @@ jobs:
         run: |
           $out = "$PWD\evidence\lab_shots"; New-Item -ItemType Directory -Force $out | Out-Null
           $p = Start-Process -FilePath build\stage\BlueberryDirectorLab\director_lab.exe -ArgumentList "--shots","$out" -PassThru
-          if (-not $p.WaitForExit(180000)) { $p.Kill(); throw "shots timed out" }
-          Get-ChildItem $out | Format-Table Name,Length
+          if (-not $p.WaitForExit(240000)) { $p.Kill(); throw "shots timed out" }
           Get-Content "$out\lab_shots_log.txt"
+          if (Test-Path "$out\lab_gpu_checks.txt") { Get-Content "$out\lab_gpu_checks.txt" }
+          "exit=$($p.ExitCode)" | Tee-Object -Append "$out\lab_shots_log.txt"
+          if ($p.ExitCode -ne 0) { throw "director_lab --shots exit $($p.ExitCode)" }
           if ((Get-ChildItem "$out\*.png").Count -lt 21) { throw "missing screenshots" }
+
+      - name: Test - base Lab without GPU backend = CPU renderer (expected exit 5, no crash)
+        id: t_lab_nogpu
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $out = "$PWD\evidence\lab_gpu_check_no_backend"; New-Item -ItemType Directory -Force $out | Out-Null
+          if (Test-Path build\stage\BlueberryDirectorLab\bb3d_gpu_r3d.dll) { throw "base Lab must not contain the GPU backend" }
+          $p = Start-Process -FilePath build\stage\BlueberryDirectorLab\director_lab.exe -ArgumentList "--gpu-check","$out","2" -PassThru
+          if (-not $p.WaitForExit(180000)) { $p.Kill(); throw "timed out" }
+          Get-Content "$out\lab_gpu_check.txt"; "exit=$($p.ExitCode)" | Tee-Object -Append "$out\lab_gpu_check.txt"
+          if ($p.ExitCode -ne 5) { throw "expected exit 5 (CPU fallback), got $($p.ExitCode)" }
+          if (-not (Select-String -Quiet -Path "$out\lab_gpu_check.txt" -Pattern "lab_cpu_fallback\s+PASS")) { throw "CPU fallback check missing" }
 
       - name: Measure - headless (load, generation, preview/viewport frame times, exports, RSS, DLL)
         id: t_bench
         continue-on-error: true
         run: |
           cd build/stage/BlueberryDirectorLab
-          ./d3dtool.exe bench scenes ../../../evidence/bench_ci.json director_3d.dll | tee ../../../evidence/bench_ci.txt
-          rm -rf ../../../evidence/bench_ci.json_bench_out
+          ./d3dtool.exe bench scenes ../../../evidence/bench_ci.json director_3d.dll > ../../../evidence/bench_ci.txt 2>&1; rc=$?
+          cat ../../../evidence/bench_ci.txt; rm -rf ../../../evidence/bench_ci.json_bench_out
+          ./d3dtool.exe --packs-file=packs/INSTALLED bench scenes ../../../evidence/bench_ci_materials.json director_3d.dll > ../../../evidence/bench_ci_materials.txt 2>&1 || rc=1
+          rm -rf ../../../evidence/bench_ci_materials.json_bench_out
+          test $rc -eq 0
 
       - name: Measure - interactive window (startup, idle CPU, orbit frames, minimized, module unload)
         id: t_winbench
@@ -184,42 +218,31 @@ jobs:
           Get-Content evidence\lab_bench_ci.json
           Get-CimInstance Win32_Processor | Select-Object Name,NumberOfCores,NumberOfLogicalProcessors | Format-List | Out-File evidence\ci_machine.txt
           Get-CimInstance Win32_VideoController | Select-Object Name,DriverVersion | Format-List | Out-File -Append evidence\ci_machine.txt
-          Get-Content evidence\ci_machine.txt
+          if ($p.ExitCode -ne 0) { throw "lab bench exit $($p.ExitCode)" }
 
-      - name: Engines - build Forma / Jolteon / BoneDry from pinned sources (Rust, MSVC host)
+      - name: Engines - build Forma / Jolteon / BoneDry from pinned sources (only when requested)
         id: t_engines_build
+        if: github.event_name == 'workflow_dispatch' && inputs.engines
         continue-on-error: true
         shell: pwsh
         run: |
           $ErrorActionPreference = "Continue"
           New-Item -ItemType Directory -Force engines, evidence\engines | Out-Null
-          rustc --version | Tee-Object evidence\engines\rust_version.txt
-          cargo --version | Tee-Object -Append evidence\engines\rust_version.txt
           $specs = @(
             @{ n="forma";   repo=$env:FORMA_REPO;   sha=$env:FORMA_SHA;   args=@("build","--release","-p","forma-cli");          bin="forma.exe" },
             @{ n="jolteon"; repo=$env:JOLTEON_REPO; sha=$env:JOLTEON_SHA; args=@("build","--release","--bin","jolteon");     bin="jolteon.exe" },
             @{ n="bonedry"; repo=$env:BONEDRY_REPO; sha=$env:BONEDRY_SHA; args=@("build","--release","-p","bonedry-cli");    bin="bonedry.exe" })
-          $summary = @()
           foreach ($s in $specs) {
             $dir = "C:\eng\$($s.n)"
             git init -q $dir; git -C $dir remote add origin $s.repo; git -C $dir fetch -q --depth 1 origin $s.sha; git -C $dir checkout -q FETCH_HEAD
-            $t0 = Get-Date
-            Push-Location $dir
-            & cargo @($s.args) *> "$env:GITHUB_WORKSPACE\evidence\engines\$($s.n)_build.log"
-            $code = $LASTEXITCODE
-            Pop-Location
-            $secs = [math]::Round(((Get-Date) - $t0).TotalSeconds, 1)
-            $exe = "$dir\target\release\$($s.bin)"
-            $size = if (Test-Path $exe) { (Get-Item $exe).Length } else { -1 }
-            if (Test-Path $exe) { Copy-Item $exe engines\ ; Copy-Item "$dir\LICENSE*" "engines\" -ErrorAction SilentlyContinue; Get-ChildItem "$dir\LICENSE*" | ForEach-Object { Copy-Item $_.FullName "engines\$($s.n)-$($_.Name).txt" } }
-            $head = git -C $dir rev-parse HEAD
-            $summary += [pscustomobject]@{ engine=$s.n; commit=$head; cargo_exit=$code; build_seconds=$secs; exe_bytes=$size }
+            Push-Location $dir; & cargo @($s.args) *> "$env:GITHUB_WORKSPACE\evidence\engines\$($s.n)_build.log"; Pop-Location
+            $exe = "$dir\target\release\$($s.bin)"; if (Test-Path $exe) { Copy-Item $exe engines\ }
           }
-          $summary | ConvertTo-Json | Tee-Object evidence\engines\build_summary.json
           Get-ChildItem engines | Format-Table Name,Length
 
-      - name: Engines - interoperability through the process boundary (scene -> Forma GLB -> Blueberry viewport; GLB -> Jolteon shot; BoneDry walk GLB)
+      - name: Engines - interoperability through the process boundary (only when requested)
         id: t_engines
+        if: github.event_name == 'workflow_dispatch' && inputs.engines
         continue-on-error: true
         run: |
           S=build/stage/BlueberryDirectorLab
@@ -227,82 +250,90 @@ jobs:
             mkdir -p evidence/engines/$n
             $S/d3dtool.exe engines $S/scenes/$n.json evidence/engines/$n --forma "$PWD/engines/forma.exe" --jolteon "$PWD/engines/jolteon.exe" --bonedry "$PWD/engines/bonedry.exe" | tee evidence/engines/$n/engines.txt
           done
-          for e in forma jolteon bonedry; do test -f engines/$e.exe && ./engines/$e.exe --help > evidence/engines/${e}_help.txt 2>&1 || true; done
 
-      - name: Engines - Forma-baked cinematography assets + A/B/C/D comparison (synthetic scenes only)
-        id: t_abcd
+      - name: Package artifacts A (Lab) + C (packs) + SHA-256, clean-extract execution test
+        id: t_package
         continue-on-error: true
         run: |
-          S=build/stage/BlueberryDirectorLab; E=$PWD/evidence/compare/abcd; mkdir -p $E engines/forma_assets
-          if [ -f engines/forma.exe ]; then
-            cd spikes/director_3d/assets_forma
-            for f in *.forma; do n=${f%.forma}; ../../../engines/forma.exe eval --scene --no-strict --no-fs --out ../../../engines/forma_assets/$n.glb --render ../../../engines/forma_assets/$n.png --view iso $f > ../../../engines/forma_assets/$n.log 2>&1; echo "$n exit $?"; done
-            cp *.forma ../../../engines/forma_assets/
-            cd ../../..
-          fi
-          J=""; [ -f engines/jolteon.exe ] && J="$PWD/engines/jolteon.exe"
-          cd $S
-          for a in ring_light softbox camera_on_tripod chair; do
-            src=$(grep -o "\"$a\": *\"[a-z_]*" fixtures/compare/forma_sources.json | grep -o '[a-z_]*$'); g=../../../engines/forma_assets/$src.glb; [ -f "$g" ] || g=-
-            ./d3dtool.exe abcd fixtures/compare/$a.json $g $E/$a $J | tee $E/$a.txt
-            [ -f "$g" ] && ./d3dtool.exe inspect-glb $g >> $E/forma_glb_inspect.jsonl
-          done
-          ./d3dtool.exe export-glb scenes/01_talking_head.json $E/blueberry_scene01_fixed_normals.glb && ./d3dtool.exe inspect-glb $E/blueberry_scene01_fixed_normals.glb | tee $E/blueberry_glb_inspect.jsonl
-          rm -f $E/*/*.glb $E/*.glb
-
-      - name: Package portable artifact + SHA-256
-        run: |
+          set -e
+          V=phase01r-b-${GITHUB_SHA::7}
           S=build/stage/BlueberryDirectorLab
-          cd build/stage
-          find BlueberryDirectorLab -type f ! -name SHA256SUMS.txt | sort | xargs sha256sum > BlueberryDirectorLab/SHA256SUMS.txt
-          zip -qr ../../BlueberryDirectorLab-phase01r-b-win64.zip BlueberryDirectorLab
-          cd ../..
-          sha256sum BlueberryDirectorLab-phase01r-b-win64.zip | tee BlueberryDirectorLab-phase01r-b-win64.zip.sha256
+          cp spikes/director_3d/package/OWNER_WINDOWS_VALIDATION.txt $S/ 2>/dev/null || true
+          (cd build/stage && find BlueberryDirectorLab -type f ! -name SHA256SUMS.txt | sort | xargs sha256sum > BlueberryDirectorLab/SHA256SUMS.txt)
+          mkdir -p dist
+          (cd build/stage && zip -qr ../../dist/BlueberryDirectorLab-A-win64-$V.zip BlueberryDirectorLab)
+          # C: both packs in the Lab's install layout (packs/<id>/<version>/), manifests, provenance, hashes, previews
+          P=dist/packs_C/BlueberryDirectorPacks; mkdir -p $P/packs/bb.materials.core $P/packs/bb.assets.interior $P/previews
+          cp -r spikes/director_3d/packs/bb.materials.core/1.0.0 $P/packs/bb.materials.core/1.0.0
+          cp -r spikes/director_3d/packs/bb.assets.interior/1.0.0 $P/packs/bb.assets.interior/1.0.0
+          cp spikes/director_3d/package/PACKS_INSTALL.txt $P/INSTALL.txt
+          cp evidence/pack_install/gallery_after_install.png $P/previews/asset_gallery_cpu_materials.png || true
+          cp evidence/lab_shots/lab_23_home_office_materials_on_cpu_en.png $P/previews/ 2>/dev/null || true
+          (cd $P && find . -type f ! -name SHA256SUMS.txt | sort | xargs sha256sum > SHA256SUMS.txt)
+          (cd dist/packs_C && zip -qr ../BlueberryDirectorPacks-C-$V.zip BlueberryDirectorPacks)
+          (cd dist && sha256sum *.zip | tee SHA256SUMS-A-C.txt)
           du -b $S/*.exe $S/*.dll | tee evidence/binary_sizes.txt
-          du -sb $S/scenes $S/fixtures $S/fonts $S/locations $S/refs $S | tee -a evidence/binary_sizes.txt
-          ls -l BlueberryDirectorLab-phase01r-b-win64.zip | tee -a evidence/binary_sizes.txt
-          if ls engines/*.exe >/dev/null 2>&1; then
-            { echo "Optional external engines, NOT part of the Director Lab package. Built by CI from:";
-              echo "forma   $FORMA_REPO @ $FORMA_SHA (GPL-3.0-or-later: corresponding source = that commit)";
-              echo "jolteon $JOLTEON_REPO @ $JOLTEON_SHA (MIT)"; echo "bonedry $BONEDRY_REPO @ $BONEDRY_SHA (MIT/Apache-2.0)"; } > engines/SOURCE.txt
-            (cd engines && find . -type f ! -name SHA256SUMS.txt | sort | xargs sha256sum > SHA256SUMS.txt)
-            du -b engines/*.exe | tee -a evidence/binary_sizes.txt
-          fi
+          du -sb $S spikes/director_3d/packs/bb.materials.core/1.0.0 spikes/director_3d/packs/bb.assets.interior/1.0.0 | tee -a evidence/binary_sizes.txt
+          ls -l dist/*.zip | tee -a evidence/binary_sizes.txt
           cp build/stage/BlueberryDirectorLab/SHA256SUMS.txt evidence/package_SHA256SUMS.txt
+          # clean extraction into a path with spaces, run from there (no build tree, no MSYS2 on PATH for the Lab)
+          rm -rf "/c/bb clean test"; mkdir -p "/c/bb clean test"; unzip -q dist/BlueberryDirectorLab-A-win64-$V.zip -d "/c/bb clean test"
+          cd "/c/bb clean test/BlueberryDirectorLab"
+          PATH=/c/Windows/System32:/c/Windows ./d3dtool.exe selftest scenes fixtures ./test_output director_3d.dll > selftest.txt 2>&1
+          grep -q "SUMMARY pass=44 fail=0" selftest.txt
+          cp selftest.txt "$GITHUB_WORKSPACE/evidence/clean_extract_selftest.txt"
+
+      - name: Test - clean-extracted Lab starts without the GPU backend (expected exit 5)
+        id: t_clean_lab
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $out = "$PWD\evidence\clean_extract_lab"; New-Item -ItemType Directory -Force $out | Out-Null
+          $env:PATH = "C:\Windows\System32;C:\Windows"
+          $p = Start-Process -FilePath "C:\bb clean test\BlueberryDirectorLab\director_lab.exe" -ArgumentList "--gpu-check","$out","1" -PassThru
+          if (-not $p.WaitForExit(180000)) { $p.Kill(); throw "timed out" }
+          Get-Content "$out\lab_gpu_check.txt"; "exit=$($p.ExitCode)" | Tee-Object -Append "$out\lab_gpu_check.txt"
+          if ($p.ExitCode -ne 5) { throw "expected 5, got $($p.ExitCode)" }
 
       - uses: actions/upload-artifact@v4
+        if: steps.t_package.outcome == 'success'
         with:
-          name: BlueberryDirectorLab-phase01r-b-win64
+          name: A-BlueberryDirectorLab-win64
           path: |
-            BlueberryDirectorLab-phase01r-b-win64.zip
-            BlueberryDirectorLab-phase01r-b-win64.zip.sha256
+            dist/BlueberryDirectorLab-A-win64-*.zip
+            dist/SHA256SUMS-A-C.txt
+          retention-days: 30
+
+      - uses: actions/upload-artifact@v4
+        if: steps.t_package.outcome == 'success'
+        with:
+          name: C-BlueberryDirectorPacks
+          path: |
+            dist/BlueberryDirectorPacks-C-*.zip
+            dist/SHA256SUMS-A-C.txt
           retention-days: 30
 
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: phase01r-b-evidence-windows
+          name: D-evidence-windows-cpu
           path: evidence/
           retention-days: 30
 
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: phase01r-b-optional-engines-win64
-          path: engines/
-          if-no-files-found: ignore
-          retention-days: 30
-
-      - name: Gate on core test outcomes (engine outcomes are evidence, not gates)
+      - name: Gate - every required step must have succeeded
         if: always()
         run: |
-          echo "selftest=${{ steps.t_self.outcome }} ai=${{ steps.t_ai.outcome }} export=${{ steps.t_export.outcome }} shots=${{ steps.t_shots.outcome }} loc=${{ steps.t_loc.outcome }} legacy=${{ steps.t_legacy.outcome }} abcd=${{ steps.t_abcd.outcome }} bench=${{ steps.t_bench.outcome }} winbench=${{ steps.t_winbench.outcome }} engines_build=${{ steps.t_engines_build.outcome }} engines=${{ steps.t_engines.outcome }}"
-          test "${{ steps.t_self.outcome }}" = success && test "${{ steps.t_ai.outcome }}" = success && test "${{ steps.t_shots.outcome }}" = success && test "${{ steps.t_export.outcome }}" = success && test "${{ steps.t_loc.outcome }}" = success
+          echo "deps=${{ steps.t_deps.outcome }} self=${{ steps.t_self.outcome }} mat=${{ steps.t_mat.outcome }} packinst=${{ steps.t_packinst.outcome }} ai=${{ steps.t_ai.outcome }} export=${{ steps.t_export.outcome }} loc=${{ steps.t_loc.outcome }} shots=${{ steps.t_shots.outcome }} lab_nogpu=${{ steps.t_lab_nogpu.outcome }} bench=${{ steps.t_bench.outcome }} winbench=${{ steps.t_winbench.outcome }} package=${{ steps.t_package.outcome }} clean_lab=${{ steps.t_clean_lab.outcome }} engines_build=${{ steps.t_engines_build.outcome }} engines=${{ steps.t_engines.outcome }}" | tee gate.txt
+          for o in "${{ steps.t_deps.outcome }}" "${{ steps.t_self.outcome }}" "${{ steps.t_mat.outcome }}" "${{ steps.t_packinst.outcome }}" "${{ steps.t_ai.outcome }}" "${{ steps.t_export.outcome }}" "${{ steps.t_loc.outcome }}" "${{ steps.t_shots.outcome }}" "${{ steps.t_lab_nogpu.outcome }}" "${{ steps.t_bench.outcome }}" "${{ steps.t_winbench.outcome }}" "${{ steps.t_package.outcome }}" "${{ steps.t_clean_lab.outcome }}"; do
+            test "$o" = success || { echo "GATE FAIL"; exit 1; }
+          done
+          echo "GATE PASS"
 
   gpu_r3d:
-    name: Optional GPU backend (R3D) - Windows x64 build + functional run on CI software OpenGL
+    name: Optional GPU backend (R3D) - Windows x64 build, functional run on CI software OpenGL, fallback gates, artifact B
+    if: github.event_name != 'workflow_dispatch' || inputs.scope == 'gpu' || inputs.scope == 'all'
     runs-on: windows-2025
-    timeout-minutes: 40
+    timeout-minutes: 60
     defaults:
       run:
         shell: msys2 {0}
@@ -320,6 +351,7 @@ jobs:
             mingw-w64-ucrt-x86_64-cmake
             mingw-w64-ucrt-x86_64-ninja
             mingw-w64-ucrt-x86_64-python
+            mingw-w64-ucrt-x86_64-python-pillow
       - name: Fetch R3D (pinned) + apply no-Assimp patch
         run: |
           git config --global core.autocrlf false
@@ -328,48 +360,165 @@ jobs:
           git submodule update --init --depth 1 external/raylib
           test "$(git -C external/raylib rev-parse HEAD)" = "$RAYLIB_SHA"
           git apply ../spikes/director_3d/gpu/r3d/patches/r3d_v0.11.0_no_assimp.patch
-          { echo "r3d=$(git rev-parse HEAD)"; echo "raylib=$(git -C external/raylib rev-parse HEAD)"; gcc --version | head -1; } | tee ../evidence_gpu/r3d_revisions.txt
-      - name: Build core + R3D probe (C99 core, MinGW UCRT GCC, Release, static runtime)
+          { echo "source_sha=$GITHUB_SHA"; echo "r3d=$(git rev-parse HEAD)"; echo "raylib=$(git -C external/raylib rev-parse HEAD)"; gcc --version | head -1; } | tee ../evidence_gpu/r3d_revisions.txt
+      - name: Build Lab + core + bb3d_gpu_r3d.dll (Release, static libgcc/winpthread)
         run: |
-          cmake -S spikes/director_3d -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DD3_BUILD_LAB=OFF -DD3_BUILD_R3D=ON -DD3_R3D_DIR="$PWD/r3d" \
-            -DCMAKE_EXE_LINKER_FLAGS="-static-libgcc -Wl,-Bstatic -lwinpthread -Wl,-Bdynamic" 2>&1 | tail -5
+          cmake -S spikes/director_3d -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DD3_BUILD_R3D=ON -DD3_R3D_DIR="$PWD/r3d" \
+            -DD3_BUILD_INFO="phase01r-b ${GITHUB_SHA::12} windows-x64 mingw-ucrt gpu" \
+            -DCMAKE_EXE_LINKER_FLAGS="$LINK_FLAGS" -DCMAKE_SHARED_LINKER_FLAGS="$LINK_FLAGS" 2>&1 | tail -5
           cmake --build build -j4 2>&1 | tee evidence_gpu/build.log | tail -5
-          ls -la build/gpu/r3d/*.exe | tee evidence_gpu/binary_sizes.txt
-          ldd build/gpu/r3d/bb3d_r3d_probe.exe | tee evidence_gpu/dll_dependencies.txt
+          test ${PIPESTATUS[0]} -eq 0
+          cmake --build build --target bb3d_gpu_r3d -j4
+          S=build/stage/BlueberryDirectorLab
+          for f in $S/*.exe $S/*.dll build/gpu_stage/*.dll; do ldd "$f" | awk '/ucrt64/ {print $3}' | while read d; do cp -n "$d" $S/ || true; done; done
+          ls -la build/gpu_stage | tee evidence_gpu/gpu_stage_listing.txt
+          ldd build/gpu_stage/bb3d_gpu_r3d.dll | tee evidence_gpu/dll_dependencies.txt
+          if ldd build/gpu_stage/bb3d_gpu_r3d.dll | awk '{print $3}' | grep -vi "/c/windows" | grep -q .; then echo "GPU DLL needs non-system DLLs"; exit 1; fi
+          du -b build/gpu_stage/bb3d_gpu_r3d.dll | tee evidence_gpu/binary_sizes.txt
       - name: Fetch pinned Mesa llvmpipe (CI only) + verify SHA-256
         run: |
           curl -sSL -o mesa.7z "$MESA_URL"
           echo "$MESA_SHA256  mesa.7z" | sha256sum -c -
           7z x -y -omesa mesa.7z > /dev/null
-          ls mesa/x64 | head -40
-      - name: Test - R3D functional run on Windows (hidden context, caps, offscreen target, real scenes, readback)
+          # run dirs: lab_mesa = Lab + GPU DLL + Mesa (functional); lab_sysgl = Lab + GPU DLL, system OpenGL only (fallback)
+          S=build/stage/BlueberryDirectorLab
+          cp -r $S lab_mesa && cp build/gpu_stage/bb3d_gpu_r3d.dll lab_mesa/ && cp mesa/x64/*.dll lab_mesa/
+          cp -r $S lab_sysgl && cp build/gpu_stage/bb3d_gpu_r3d.dll lab_sysgl/
+          cp -r $S lab_incompat && cp build/bb3d_gpu_incompatible.dll lab_incompat/bb3d_gpu_r3d.dll
+          ls lab_mesa | head -60
+      - name: Test - R3D functional run (views, 3 owner scenes, flat + materials) on Mesa llvmpipe
         id: t_r3d
         continue-on-error: true
         run: |
-          S=build/stage/BlueberryDirectorLab
-          mkdir -p ci_mesa && cp build/gpu/r3d/bb3d_r3d_probe.exe ci_mesa/ && cp mesa/x64/*.dll ci_mesa/
-          export GALLIUM_DRIVER=llvmpipe
-          rc=0
+          cd lab_mesa; export GALLIUM_DRIVER=llvmpipe; E=../evidence_gpu; rc=0
+          M=packs/bb.materials.core/1.0.0,../spikes/director_3d/packs/bb.assets.interior/1.0.0
           for L in owner_01_home_office owner_02_coffee_shop owner_03_clothing_boutique; do
-            ./ci_mesa/bb3d_r3d_probe.exe $S/locations/$L.plan.json evidence_gpu/B0_win/$L 2>&1 | tee evidence_gpu/probe_$L.txt
-            grep -q "RESULT r3d_probe PASS" evidence_gpu/probe_$L.txt || rc=1
+            ./d3dgpu.exe views bb3d_gpu_r3d.dll locations/$L.plan.json $E/views/$L > $E/views_$L.txt 2>&1; r=$?; echo "exit=$r" >> $E/views_$L.txt; [ $r -eq 0 ] || rc=1
+            ./d3dgpu.exe views bb3d_gpu_r3d.dll locations/$L.plan.json $E/views_mat/$L --materials=$M > $E/views_mat_$L.txt 2>&1; r=$?; echo "exit=$r" >> $E/views_mat_$L.txt; [ $r -eq 0 ] || rc=1
+            cat $E/views_$L.txt
           done
-          ./ci_mesa/bb3d_r3d_probe.exe $S/locations/owner_01_home_office.plan.json evidence_gpu/bench --frames 30 2>&1 | tee evidence_gpu/probe_bench.txt
           exit $rc
-      - name: "Test - no Mesa beside the exe = system OpenGL path (expected on CI: GDI GL 1.1, caps FAIL, CPU fallback code 5)"
-        id: t_fallback
+      - name: Test - persistent targets + benchmark (flat + materials) on Mesa llvmpipe (functional, NOT hardware performance)
+        id: t_bench
         continue-on-error: true
         run: |
-          set +e
-          ./build/gpu/r3d/bb3d_r3d_probe.exe build/stage/BlueberryDirectorLab/locations/owner_01_home_office.plan.json evidence_gpu/sysgl 2>&1 | tee evidence_gpu/probe_system_gl.txt
-          echo "exit=$?" | tee -a evidence_gpu/probe_system_gl.txt
-          exit 0
+          cd lab_mesa; export GALLIUM_DRIVER=llvmpipe; E=../evidence_gpu; rc=0
+          M=packs/bb.materials.core/1.0.0,../spikes/director_3d/packs/bb.assets.interior/1.0.0
+          ./d3dgpu.exe bench bb3d_gpu_r3d.dll locations/owner_01_home_office.plan.json --frames=30 > $E/bench_flat.txt 2>&1 || rc=1
+          ./d3dgpu.exe bench bb3d_gpu_r3d.dll locations/owner_01_home_office.plan.json --frames=30 --materials=$M > $E/bench_materials.txt 2>&1 || rc=1
+          cat $E/bench_flat.txt $E/bench_materials.txt
+          grep -q "RESULT gpu_persistent_targets PASS" $E/bench_flat.txt && grep -q "RESULT gpu_persistent_targets PASS" $E/bench_materials.txt || rc=1
+          exit $rc
+      - name: Test - resource lifecycle (10 open/close cycles, scene switching, resize) on Mesa llvmpipe
+        id: t_life
+        continue-on-error: true
+        run: |
+          cd lab_mesa; export GALLIUM_DRIVER=llvmpipe
+          ./d3dgpu.exe lifecycle bb3d_gpu_r3d.dll locations/owner_01_home_office.plan.json locations/owner_02_coffee_shop.plan.json --cycles=10 > ../evidence_gpu/lifecycle.txt 2>&1; rc=$?
+          cat ../evidence_gpu/lifecycle.txt; echo "exit=$rc" >> ../evidence_gpu/lifecycle.txt
+          test $rc -eq 0
+      - name: Test - native Director Lab with GPU (drag, preview, targets, resize, scene switch, 5 switch cycles, module close) on Mesa
+        id: t_lab_gpu
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $out = "$PWD\evidence_gpu\lab_gpu_check_mesa"; New-Item -ItemType Directory -Force $out | Out-Null
+          $env:GALLIUM_DRIVER = "llvmpipe"
+          $p = Start-Process -FilePath lab_mesa\director_lab.exe -ArgumentList "--gpu-check","$out","5" -PassThru
+          if (-not $p.WaitForExit(600000)) { $p.Kill(); throw "timed out" }
+          Get-Content "$out\lab_gpu_check.txt"; "exit=$($p.ExitCode)" | Tee-Object -Append "$out\lab_gpu_check.txt"
+          if ($p.ExitCode -ne 0) { throw "expected exit 0 (GPU active, all checks), got $($p.ExitCode)" }
+      - name: Test - Lab screenshots with GPU required (BB_LAB_REQUIRE_GPU) on Mesa
+        id: t_lab_shots
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $out = "$PWD\evidence_gpu\lab_shots_gpu"; New-Item -ItemType Directory -Force $out | Out-Null
+          $env:GALLIUM_DRIVER = "llvmpipe"; $env:BB_LAB_REQUIRE_GPU = "1"
+          $p = Start-Process -FilePath lab_mesa\director_lab.exe -ArgumentList "--shots","$out" -PassThru
+          if (-not $p.WaitForExit(600000)) { $p.Kill(); throw "timed out" }
+          Get-Content "$out\lab_gpu_checks.txt"; "exit=$($p.ExitCode)" | Tee-Object -Append "$out\lab_shots_log.txt"
+          if ($p.ExitCode -ne 0) { throw "director_lab --shots exit $($p.ExitCode)" }
+      - name: "Gate test - unsupported OpenGL (system GDI GL 1.1, no Mesa): precheck refuses before R3D init, exit 5, no crash"
+        id: t_fallback_sysgl
+        continue-on-error: true
+        run: |
+          cd lab_sysgl; E=../evidence_gpu; rc=0
+          ./d3dgpu.exe fallback bb3d_gpu_r3d.dll locations/owner_01_home_office.plan.json > $E/fallback_system_gl.txt 2>&1; r=$?
+          echo "exit=$r" >> $E/fallback_system_gl.txt; cat $E/fallback_system_gl.txt
+          [ $r -eq 5 ] && grep -q "precheck FAIL" $E/fallback_system_gl.txt && grep -q "cpu_fallback_render" $E/fallback_system_gl.txt || rc=1
+          ./d3dgpu.exe views bb3d_gpu_r3d.dll locations/owner_01_home_office.plan.json $E/sysgl_views > $E/views_system_gl.txt 2>&1; r=$?
+          echo "exit=$r" >> $E/views_system_gl.txt; cat $E/views_system_gl.txt
+          [ $r -eq 5 ] && grep -q "precheck FAIL" $E/views_system_gl.txt || rc=1
+          exit $rc
+      - name: "Gate test - missing and incompatible GPU DLL: refused, CPU renderer, exit 5"
+        id: t_fallback_dll
+        continue-on-error: true
+        run: |
+          cd lab_sysgl; E=../evidence_gpu; rc=0
+          ./d3dgpu.exe fallback does_not_exist.dll locations/owner_01_home_office.plan.json > $E/fallback_missing_dll.txt 2>&1; r=$?
+          echo "exit=$r" >> $E/fallback_missing_dll.txt; cat $E/fallback_missing_dll.txt
+          [ $r -eq 5 ] && grep -q "backend_load FAIL" $E/fallback_missing_dll.txt || rc=1
+          ./d3dgpu.exe fallback ../build/bb3d_gpu_incompatible.dll locations/owner_01_home_office.plan.json > $E/fallback_incompatible_dll.txt 2>&1; r=$?
+          echo "exit=$r" >> $E/fallback_incompatible_dll.txt; cat $E/fallback_incompatible_dll.txt
+          [ $r -eq 5 ] && grep -q "backend_api FAIL" $E/fallback_incompatible_dll.txt || rc=1
+          exit $rc
+      - name: "Gate test - real Lab: unsupported OpenGL / incompatible DLL -> CPU renderer, Lab usable, exit 5"
+        id: t_fallback_lab
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          foreach ($c in @(@{dir="lab_sysgl"; name="system_gl"; pat="GPU unavailable"}, @{dir="lab_incompat"; name="incompatible_dll"; pat="API mismatch"})) {
+            $out = "$PWD\evidence_gpu\lab_fallback_$($c.name)"; New-Item -ItemType Directory -Force $out | Out-Null
+            $p = Start-Process -FilePath "$($c.dir)\director_lab.exe" -ArgumentList "--gpu-check","$out","1" -PassThru
+            if (-not $p.WaitForExit(180000)) { $p.Kill(); throw "$($c.name) timed out" }
+            Get-Content "$out\lab_gpu_check.txt"; "exit=$($p.ExitCode)" | Tee-Object -Append "$out\lab_gpu_check.txt"
+            if ($p.ExitCode -ne 5) { throw "$($c.name): expected exit 5, got $($p.ExitCode)" }
+            if (-not (Select-String -Quiet -Path "$out\lab_gpu_check.txt" -Pattern $c.pat)) { throw "$($c.name): reason '$($c.pat)' not reported" }
+            if (-not (Select-String -Quiet -Path "$out\lab_gpu_check.txt" -Pattern "lab_cpu_fallback\s+PASS")) { throw "$($c.name): CPU fallback not verified" }
+          }
+      - name: Evidence - controlled A0/A1/B0/B1 renders + sheets + gallery (final Windows source)
+        id: t_evidence
+        continue-on-error: true
+        run: |
+          export GALLIUM_DRIVER=llvmpipe
+          cp -r spikes/director_3d/packs/bb.assets.interior lab_mesa/packs/ 2>/dev/null || true
+          sh spikes/director_3d/tools/make_refine_evidence.sh lab_mesa bb3d_gpu_r3d.dll "$PWD/spikes/director_3d/packs" "$PWD/evidence_gpu/compare"
+          python spikes/director_3d/tools/make_refine_sheets.py evidence_gpu/compare
+          ls -R evidence_gpu/compare | head -80
+      - name: Package artifact B (optional GPU backend) + SHA-256
+        id: t_package
+        continue-on-error: true
+        run: |
+          set -e
+          V=phase01r-b-${GITHUB_SHA::7}; B=dist/BlueberryDirectorGPU-R3D; mkdir -p $B/licenses
+          cp build/gpu_stage/bb3d_gpu_r3d.dll $B/
+          cp r3d/LICENSE $B/licenses/R3D-LICENSE.txt
+          cp r3d/external/raylib/LICENSE $B/licenses/raylib-LICENSE.txt
+          cp spikes/director_3d/package/GPU_BACKEND_INSTALL.txt $B/INSTALL.txt
+          cp spikes/director_3d/package/gpu_diagnostics.cmd $B/
+          cp evidence_gpu/r3d_revisions.txt $B/SOURCE.txt
+          (cd $B && sha256sum * licenses/* > SHA256SUMS.txt)
+          (cd dist && zip -qr BlueberryDirectorGPU-R3D-B-win64-$V.zip BlueberryDirectorGPU-R3D && sha256sum *.zip | tee SHA256SUMS-B.txt)
+      - uses: actions/upload-artifact@v4
+        if: steps.t_package.outcome == 'success'
+        with:
+          name: B-BlueberryDirectorGPU-R3D-win64
+          path: |
+            dist/BlueberryDirectorGPU-R3D-B-win64-*.zip
+            dist/SHA256SUMS-B.txt
+          retention-days: 30
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: phase01r-b-gpu-r3d-evidence-windows
+          name: D-evidence-windows-gpu
           path: evidence_gpu/
           retention-days: 30
-      - name: Gate
+      - name: Gate - functional R3D path AND unavailable-GPU fallback are both required
         if: always()
-        run: test "${{ steps.t_r3d.outcome }}" = success
+        run: |
+          echo "r3d=${{ steps.t_r3d.outcome }} bench=${{ steps.t_bench.outcome }} life=${{ steps.t_life.outcome }} lab_gpu=${{ steps.t_lab_gpu.outcome }} lab_shots=${{ steps.t_lab_shots.outcome }} fallback_sysgl=${{ steps.t_fallback_sysgl.outcome }} fallback_dll=${{ steps.t_fallback_dll.outcome }} fallback_lab=${{ steps.t_fallback_lab.outcome }} evidence=${{ steps.t_evidence.outcome }} package=${{ steps.t_package.outcome }}"
+          for o in "${{ steps.t_r3d.outcome }}" "${{ steps.t_bench.outcome }}" "${{ steps.t_life.outcome }}" "${{ steps.t_lab_gpu.outcome }}" "${{ steps.t_lab_shots.outcome }}" "${{ steps.t_fallback_sysgl.outcome }}" "${{ steps.t_fallback_dll.outcome }}" "${{ steps.t_fallback_lab.outcome }}" "${{ steps.t_evidence.outcome }}" "${{ steps.t_package.outcome }}"; do
+            test "$o" = success || { echo "GATE FAIL"; exit 1; }
+          done
+          echo "GATE PASS"

@@ -949,6 +949,7 @@ static void usage(void) {
          "  import-location LOC.json [OUT.plan.json]  validate a location layer, add the starter plan, save both layers\n"
          "  abcd COMPARE_SCENE FORMA.glb|- OUTDIR [JOLTEON_EXE]  B/C/D renderer comparison renders + abcd.json\n"
          "  materials-test PACKS_ROOT LOCATIONS_DIR OUT   material/asset pack tests (Fix A)\n"
+         "  pack-refs SCENE                           versioned pack references + resolution (exit 3 = unresolved)\n"
          "  flags: --packs-file=<Lab>/packs/INSTALLED --materials=DIR[,DIR] --quality --no-guides --location-only --yaw=D --pitch=D --dist=K");
 }
 #include "d3dtool_materials.inc.c"
@@ -979,6 +980,7 @@ int main(int argc, char **argv) {
     if (!strcmp(argv[1], "ai-sim") && argc == 4) return cmd_ai_sim(argv[2], argv[3]);
     if (!strcmp(argv[1], "bench") && argc >= 4) return cmd_bench(argv[2], argv[3], argc > 4 ? argv[4] : NULL);
     if (!strcmp(argv[1], "emit") && argc == 4) return cmd_emit(argv[2], argv[3]);
+    if (!strcmp(argv[1], "pack-refs") && argc == 3) return cmd_pack_refs(argv[2]);
     if (!strcmp(argv[1], "materials-test") && argc == 5) return cmd_materials_test(argv[2], argv[3], argv[4]);
     if (!strcmp(argv[1], "engines") && argc >= 4) {
         const char *f = NULL, *j = NULL, *b = NULL; int i;

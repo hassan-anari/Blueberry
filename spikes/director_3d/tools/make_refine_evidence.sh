@@ -24,3 +24,12 @@ for L in owner_01_home_office owner_02_coffee_shop owner_03_clothing_boutique; d
     rm -rf "$O/_b0_$L" "$O/_b1_$L"
   fi
 done
+# curated-model gallery (EVALUATION scene, not an owner location): every model of bb.assets.interior via pack: references
+mkdir -p "$O/gallery"
+./d3dtool --quality --clean --materials=$M overview fixtures/asset_gallery/asset_gallery.json "$O/gallery/gallery_A1_cpu_persp.png" persp 1280 720 0 > /dev/null 2>&1
+./d3dtool --quality --clean --materials=$M overview fixtures/asset_gallery/asset_gallery.json "$O/gallery/gallery_A1_cpu_iso.png" iso 1280 720 0 > /dev/null 2>&1
+if [ "$G" != "-" ]; then
+  ./d3dgpu views "$G" fixtures/asset_gallery/asset_gallery.json "$O/_gal" --materials=$M > "$O/gallery/gallery_B1_log.txt" 2>&1 || true
+  for v in persp iso; do [ -f "$O/_gal/gpu_$v.png" ] && cp "$O/_gal/gpu_$v.png" "$O/gallery/gallery_B1_gpu_$v.png"; done
+  rm -rf "$O/_gal"
+fi

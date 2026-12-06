@@ -43,6 +43,9 @@ typedef struct bb3d_matlib {
     bb3d_model_override models[64]; int nmodels;
     char packs[4][96]; int npacks;     /* "id@version" of every pack merged into this library */
     int missing_textures, hash_mismatches; size_t texture_bytes;
+    /* asset catalog (packs of kind "assets", from their provenance list): versioned models scenes may reference as
+     * "pack:<id>@<version>"; only hash-verified files are listed */
+    struct { char id[48], version[16], pack[96], file[600]; } catalog[64]; int ncatalog;
 } bb3d_matlib;
 
 /* Load a material pack directory. Integrity: every file listed in pack.json is SHA-256 checked; a missing or
@@ -52,7 +55,11 @@ bb3d_matlib *bb3d_matlib_load(const char *pack_dir, char *err, size_t errcap);
 /* merge another pack (e.g. a curated asset pack) into the library; later packs add materials, bindings, model overrides */
 int bb3d_matlib_add_pack(bb3d_matlib *lib, const char *pack_dir, char *err, size_t errcap);
 const char *bb3d_matlib_model_for(const bb3d_matlib *lib, const char *asset);   /* full GLB path or NULL */
+/* resolve "pack:<model>@<x.y.z>" against the installed packs: exact version only; NULL (+reason) when not installed */
+const char *bb3d_matlib_resolve_ref(const bb3d_matlib *lib, const char *ref, char *why, size_t whycap);
 void bb3d_matlib_free(bb3d_matlib *lib);
+/* load the packs listed in an INSTALLED file (paths relative to root); NULL = none usable; msg = last problem */
+bb3d_matlib *bb3d_matlib_load_installed(const char *installed_file, const char *root, char *msg, size_t msgcap);
 int bb3d_matlib_find(const bb3d_matlib *lib, const char *id);          /* material index + 1, 0 = not found */
 const bb3d_material *bb3d_matlib_get(const bb3d_matlib *lib, int idx1);
 /* fill m->tmat (allocates) for an object mesh built with primary colour `primary` (sRGB 0..1, may be NULL) */

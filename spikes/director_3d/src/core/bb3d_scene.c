@@ -62,12 +62,29 @@ static int valid_id(const char *s) {
     for (i = 0; i < n; i++) { char ch = s[i]; if (!((ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9') || ch == '_' || ch == '-' || ch == ':')) return 0; }
     return 1;
 }
+/* versioned asset-pack model reference "pack:<model_id>@<major>.<minor>.<patch>" (renderer refinement, additive).
+ * The exact version is part of the scene; the model resolves only if an installed pack provides that version. */
+int bb3d_pack_ref_parse(const char *s, char *model, size_t mcap, char *ver, size_t vcap) {
+    const char *at; size_t n, i; int dots = 0;
+    if (!s || strncmp(s, "pack:", 5)) return -1;
+    s += 5; at = strchr(s, '@'); if (!at) return -1;
+    n = (size_t)(at - s); if (n < 1 || n >= mcap || n > 40) return -1;
+    if (!((s[0] >= 'a' && s[0] <= 'z') || (s[0] >= '0' && s[0] <= '9'))) return -1;
+    for (i = 0; i < n; i++) { char ch = s[i]; if (!((ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9') || ch == '_' || ch == '-')) return -1; }
+    if (strlen(at + 1) < 5 || strlen(at + 1) >= vcap || strlen(at + 1) > 16) return -1;
+    for (i = 1; at[i]; i++) { if (at[i] == '.') { if (at[i - 1] == '.' || at[i - 1] == '@' || !at[i + 1]) return -1; dots++; } else if (at[i] < '0' || at[i] > '9') return -1; }
+    if (dots != 2) return -1;
+    if (model) { memcpy(model, s, n); model[n] = 0; }
+    if (ver) snprintf(ver, vcap, "%s", at + 1);
+    return 0;
+}
+static int valid_asset_id(const char *s) { return valid_id(s) || (strlen(s) < BB3D_ID_LEN && bb3d_pack_ref_parse(s, NULL, 64, NULL, 32) == 0); }
 static void get_str(pctx *c, const bj_node *o, const char *key, char *out, size_t cap, int required, int is_id) {
     const bj_node *n = bj_get(c->d, o, key);
     if (!n) { if (required) err(c, "missing \"%s\"", key); return; }
     if (n->type != BJ_STR) { err(c, "\"%s\" must be a string", key); return; }
     if (strlen(n->str) >= cap) { err(c, "\"%s\" longer than %d bytes", key, (int)cap - 1); return; }
-    if (is_id && !valid_id(n->str)) { err(c, "\"%s\" = \"%.40s\" is not a valid id ([a-z0-9][a-z0-9_:-]*)", key, n->str); return; }
+    if (is_id && !(valid_id(n->str) || (!strcmp(key, "asset") && valid_asset_id(n->str)))) { err(c, "\"%s\" = \"%.40s\" is not a valid id ([a-z0-9][a-z0-9_:-]*)", key, n->str); return; }
     strcpy(out, n->str);
 }
 static int get_num(pctx *c, const bj_node *o, const char *key, float *out, float lo, float hi, int required) {
@@ -820,6 +837,8 @@ int bb3d_scene_validate(const bb3d_scene *s, bb3d_errors *errs) {
         if (!strncmp(o->asset, "import:", 7)) {
             int found = 0; for (j = 0; j < s->n_imports; j++) if (!strcmp(s->imports[j].id, o->asset + 7)) found = 1;
             if (!found) verr(errs, "objects[%d] (\"%s\"): unknown import \"%s\"", i, o->id, o->asset + 7);
+        } else if (!strncmp(o->asset, "pack:", 5)) {
+            if (bb3d_pack_ref_parse(o->asset, NULL, 64, NULL, 32)) verr(errs, "objects[%d] (\"%s\"): malformed pack reference \"%s\" (pack:<model>@<x.y.z>)", i, o->id, o->asset);
         } else if (!bb3d_asset_find(o->asset)) verr(errs, "objects[%d] (\"%s\"): unknown asset \"%s\"", i, o->id, o->asset);
         else if (!strcmp(o->asset, "mannequin")) verr(errs, "objects[%d] (\"%s\"): people go in \"actors\", not \"objects\"", i, o->id);
     }

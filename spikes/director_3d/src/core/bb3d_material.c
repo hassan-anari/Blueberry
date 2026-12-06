@@ -2,6 +2,7 @@
 #include "bb3d_material.h"
 #include "bb3d_json.h"
 #include "bb3d_sys.h"
+#include "bb3d_scene.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -74,7 +75,24 @@ int bb3d_matlib_add_pack(bb3d_matlib *lib, const char *dir, char *err, size_t ec
     if (load_json((bb3d_join(path, sizeof path, dir, "pack.json"), path), &pk, err, ec)) return -1;
     r = bj_root(&pk);
     if (!jstr(&pk, r, "schema") || strcmp(jstr(&pk, r, "schema"), "blueberry.director.asset-pack/1")) { snprintf(err, ec, "pack.json: unsupported schema"); bj_free(&pk); return -1; }
-    if (lib->npacks < 4) { snprintf(lib->packs[lib->npacks], sizeof lib->packs[0], "%s@%s", jstr(&pk, r, "id") ? jstr(&pk, r, "id") : "?", jstr(&pk, r, "version") ? jstr(&pk, r, "version") : "?"); lib->npacks++; }
+    {   /* identity, immutability and dependencies: one version per pack id; every "id@version" dependency already loaded */
+        const char *pid = jstr(&pk, r, "id"), *pv = jstr(&pk, r, "version"); const bj_node *deps = bj_get(&pk, r, "dependencies"), *dn; char me[96]; int k;
+        if (!pid || !pv || !pid[0] || !pv[0] || strlen(pid) > 63 || strlen(pv) > 15 || strchr(pid, '/') || strchr(pid, '\\') || strstr(pid, "..")) { snprintf(err, ec, "pack.json: missing or invalid id/version"); bj_free(&pk); return -1; }
+        snprintf(me, sizeof me, "%s@%s", pid, pv);
+        for (k = 0; k < lib->npacks; k++) {
+            size_t L = strlen(pid);
+            if (!strcmp(lib->packs[k], me)) { snprintf(err, ec, "%s already loaded", me); bj_free(&pk); return -1; }
+            if (!strncmp(lib->packs[k], pid, L) && lib->packs[k][L] == '@') { snprintf(err, ec, "version conflict: %s requested, %s already active", me, lib->packs[k]); bj_free(&pk); return -1; }
+        }
+        for (k = 0; deps && deps->type == BJ_ARR && (dn = bj_child(&pk, deps, k)) != NULL; k++) {
+            int q, ok = 0;
+            if (dn->type != BJ_STR) continue;
+            for (q = 0; q < lib->npacks; q++) if (!strcmp(lib->packs[q], dn->str)) ok = 1;
+            if (!ok) { snprintf(err, ec, "%s needs %s (install/activate it first, exact version)", me, dn->str); bj_free(&pk); return -1; }
+        }
+        if (lib->npacks >= 4) { snprintf(err, ec, "too many packs (max 4)"); bj_free(&pk); return -1; }
+        snprintf(lib->packs[lib->npacks], sizeof lib->packs[0], "%s", me); lib->npacks++;
+    }
     if (!lib->dir[0]) {
         snprintf(lib->dir, sizeof lib->dir, "%s", dir);
         snprintf(lib->id, sizeof lib->id, "%s", jstr(&pk, r, "id") ? jstr(&pk, r, "id") : "?");
@@ -82,7 +100,7 @@ int bb3d_matlib_add_pack(bb3d_matlib *lib, const char *dir, char *err, size_t ec
     }
     if (jstr(&pk, r, "materials")) {
         if (!file_ok(&pk, dir, jstr(&pk, r, "materials")) || load_json((bb3d_join(path, sizeof path, dir, jstr(&pk, r, "materials")), path), &md, err, ec)) {
-            if (!err[0]) snprintf(err, ec, "materials.json missing or hash mismatch"); lib->hash_mismatches++; bj_free(&pk); return -1;
+            if (!err[0]) snprintf(err, ec, "materials.json missing or hash mismatch"); lib->hash_mismatches++; lib->npacks--; bj_free(&pk); return -1;
         }
         arr = bj_get(&md, bj_root(&md), "materials");
         for (i = 0; arr && (e = bj_child(&md, arr, i)) != NULL && lib->n < BB3D_MAX_MATERIALS; i++) {
@@ -135,8 +153,35 @@ int bb3d_matlib_add_pack(bb3d_matlib *lib, const char *dir, char *err, size_t ec
         }
         bj_free(&bd);
     } else if (err) err[0] = 0;
+    {   /* asset catalog: kind "assets" packs list their models (id, version, file) in the provenance file */
+        const char *kind = jstr(&pk, r, "kind"), *prov = jstr(&pk, r, "provenance"); bj_doc ad; const bj_node *list, *e2; int k;
+        if (kind && !strcmp(kind, "assets") && prov && file_ok(&pk, dir, prov) && load_json((bb3d_join(path, sizeof path, dir, prov), path), &ad, err, ec) == 0) {
+            list = bj_get(&ad, bj_root(&ad), "assets");
+            for (k = 0; list && (e2 = bj_child(&ad, list, k)) != NULL && lib->ncatalog < 64; k++) {
+                const char *id = jstr(&ad, e2, "id"), *ver = jstr(&ad, e2, "version"), *f = jstr(&ad, e2, "file");
+                if (!id || !ver || !f || strlen(id) > 40 || strlen(ver) > 15) continue;
+                if (!file_ok(&pk, dir, f)) { lib->hash_mismatches++; continue; }
+                snprintf(lib->catalog[lib->ncatalog].id, sizeof lib->catalog[0].id, "%s", id);
+                snprintf(lib->catalog[lib->ncatalog].version, sizeof lib->catalog[0].version, "%s", ver);
+                snprintf(lib->catalog[lib->ncatalog].pack, sizeof lib->catalog[0].pack, "%s", lib->packs[lib->npacks - 1]);
+                bb3d_join(lib->catalog[lib->ncatalog].file, sizeof lib->catalog[0].file, dir, f);
+                lib->ncatalog++;
+            }
+            bj_free(&ad);
+        }
+        if (err) err[0] = 0;
+    }
     bj_free(&pk);
     return 0;
+}
+const char *bb3d_matlib_resolve_ref(const bb3d_matlib *lib, const char *ref, char *why, size_t wc) {
+    char model[64], ver[32]; int i, other = -1;
+    if (why && wc) why[0] = 0;
+    if (bb3d_pack_ref_parse(ref, model, sizeof model, ver, sizeof ver)) { if (why) snprintf(why, wc, "malformed reference"); return NULL; }
+    if (!lib) { if (why) snprintf(why, wc, "no packs installed"); return NULL; }
+    for (i = 0; i < lib->ncatalog; i++) if (!strcmp(lib->catalog[i].id, model)) { if (!strcmp(lib->catalog[i].version, ver)) return lib->catalog[i].file; other = i; }
+    if (why) { if (other >= 0) snprintf(why, wc, "%s@%s not installed (installed: %s)", model, ver, lib->catalog[other].version); else snprintf(why, wc, "model %s not in any installed pack", model); }
+    return NULL;
 }
 bb3d_matlib *bb3d_matlib_load(const char *dir, char *err, size_t ec) {
     bb3d_matlib *lib = (bb3d_matlib *)calloc(1, sizeof *lib);
@@ -216,4 +261,24 @@ void bb3d_tex_sample(const bb3d_tex *t, float u, float v, float out[3]) {
         float c = t->mul[((size_t)y1 * t->w + x0) * 3 + k], d = t->mul[((size_t)y1 * t->w + x1) * 3 + k];
         out[k] = ((a * (1 - fx) + b * fx) * (1 - fy) + (c * (1 - fx) + d * fx) * fy) * (1.0f / 128.0f);
     }
+}
+
+/* packs/INSTALLED format: one pack directory per line relative to `root` ('#' comments, blank lines ignored); the first
+ * usable line is the material base, later lines are merged in order (dependencies must come first). */
+bb3d_matlib *bb3d_matlib_load_installed(const char *installed_file, const char *root, char *msg, size_t mc) {
+    FILE *f = fopen(installed_file, "r"); char line[512], full[900], err[256]; bb3d_matlib *lib = NULL; int bad = 0;
+    if (msg && mc) msg[0] = 0;
+    if (!f) { if (msg) snprintf(msg, mc, "no packs file %s: flat colours", installed_file); return NULL; }
+    while (fgets(line, sizeof line, f)) {
+        size_t n = strlen(line);
+        while (n && (line[n - 1] == '\n' || line[n - 1] == '\r' || line[n - 1] == ' ')) line[--n] = 0;
+        if (!n || line[0] == '#') continue;
+        if (!bb3d_safe_relpath(line)) { bad++; if (msg) snprintf(msg, mc, "unsafe pack path %.80s skipped", line); continue; }
+        bb3d_join(full, sizeof full, root, line); err[0] = 0;
+        if (!lib) { lib = bb3d_matlib_load(full, err, sizeof err); if (!lib) { bad++; if (msg) snprintf(msg, mc, "pack %.80s unusable: %.120s", line, err); } }
+        else if (bb3d_matlib_add_pack(lib, full, err, sizeof err)) { bad++; if (msg) snprintf(msg, mc, "pack %.80s skipped: %.120s", line, err); }
+    }
+    fclose(f);
+    (void)bad;
+    return lib;
 }

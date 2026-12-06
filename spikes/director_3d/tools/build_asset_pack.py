@@ -54,13 +54,21 @@ def glb_write(path, js, binc):
     open(path, "wb").write(out)
 
 def stats(js, binc):
+    # bounds per mesh instance with the node translation applied (01R-B final pass fix: the first version used raw
+    # accessor bounds, which mis-stated shelves_steel_frame whose drawers are translated child nodes). The curated
+    # models use translation-only nodes; rotation/scale nodes are rejected so the bounds can never be silently wrong.
     tris = 0; lo = [1e9] * 3; hi = [-1e9] * 3
     for m in js.get("meshes", []):
         for p in m["primitives"]:
             if "indices" in p: tris += js["accessors"][p["indices"]]["count"] // 3
+    for n in js.get("nodes", []):
+        if "mesh" not in n: continue
+        if "matrix" in n or "rotation" in n or "scale" in n: raise SystemExit("node with rotation/scale/matrix: extend stats()")
+        t = n.get("translation", [0, 0, 0])
+        for p in js["meshes"][n["mesh"]]["primitives"]:
             a = js["accessors"][p["attributes"]["POSITION"]]
             if "min" in a:
-                for k in range(3): lo[k] = min(lo[k], a["min"][k]); hi[k] = max(hi[k], a["max"][k])
+                for k in range(3): lo[k] = min(lo[k], a["min"][k] + t[k]); hi[k] = max(hi[k], a["max"][k] + t[k])
     return tris, lo, hi
 
 def main():

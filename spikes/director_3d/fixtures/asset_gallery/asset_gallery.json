@@ -1,0 +1,382 @@
+{
+  "schema": "blueberry.director3d.scene",
+  "schema_version": 1,
+  "scene_id": "asset-gallery-eval",
+  "content_id": "evaluation-only",
+  "script_ref": "none",
+  "revision": 1,
+  "parent_revision": 0,
+  "provenance": "builtin",
+  "title": {
+    "en": "EVALUATION GALLERY - curated pack models (not an owner location)",
+    "fa": "گالری ارزیابی - مدل‌های بسته (مکان مالک نیست)"
+  },
+  "units": "m",
+  "up_axis": "z",
+  "handedness": "right",
+  "forward_axis": "+y",
+  "room": {
+    "type": "indoor",
+    "width": 7,
+    "depth": 6,
+    "height": 2.8,
+    "certainty": "estimated",
+    "walls": [
+      "north",
+      "west"
+    ],
+    "floor_color": [
+      0.62,
+      0.6,
+      0.57
+    ],
+    "wall_color": [
+      0.88,
+      0.87,
+      0.85
+    ]
+  },
+  "objects": [
+    {
+      "id": "g_plant_potted_succulent",
+      "asset": "pack:plant_potted_succulent@1.0.0",
+      "pos": [
+        -2.4,
+        1.6,
+        0.0
+      ],
+      "rot": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "label": "plant_potted_succulent"
+    },
+    {
+      "id": "g_chair_lounge_midcentury",
+      "asset": "pack:chair_lounge_midcentury@1.0.0",
+      "pos": [
+        -0.8,
+        1.6,
+        0.0
+      ],
+      "rot": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "label": "chair_lounge_midcentury"
+    },
+    {
+      "id": "g_chair_arm_modern",
+      "asset": "pack:chair_arm_modern@1.0.0",
+      "pos": [
+        0.8,
+        1.6,
+        0.0
+      ],
+      "rot": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "label": "chair_arm_modern"
+    },
+    {
+      "id": "g_ottoman_leather",
+      "asset": "pack:ottoman_leather@1.0.0",
+      "pos": [
+        2.4,
+        1.6,
+        0.0
+      ],
+      "rot": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "label": "ottoman_leather"
+    },
+    {
+      "id": "g_sofa_two_seat",
+      "asset": "pack:sofa_two_seat@1.0.0",
+      "pos": [
+        -2.4,
+        0.0,
+        0.0
+      ],
+      "rot": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "label": "sofa_two_seat"
+    },
+    {
+      "id": "g_table_side_oak",
+      "asset": "pack:table_side_oak@1.0.0",
+      "pos": [
+        -0.8,
+        0.0,
+        0.0
+      ],
+      "rot": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "label": "table_side_oak"
+    },
+    {
+      "id": "g_table_coffee_round",
+      "asset": "pack:table_coffee_round@1.0.0",
+      "pos": [
+        0.8,
+        0.0,
+        0.0
+      ],
+      "rot": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "label": "table_coffee_round"
+    },
+    {
+      "id": "g_shelves_display_oak",
+      "asset": "pack:shelves_display_oak@1.0.0",
+      "pos": [
+        2.4,
+        0.0,
+        0.0
+      ],
+      "rot": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "label": "shelves_display_oak"
+    },
+    {
+      "id": "g_shelves_steel_frame",
+      "asset": "pack:shelves_steel_frame@1.0.0",
+      "pos": [
+        -2.4,
+        -1.6,
+        0.0
+      ],
+      "rot": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "label": "shelves_steel_frame"
+    },
+    {
+      "id": "g_lamp_ceiling_dome",
+      "asset": "pack:lamp_ceiling_dome@1.0.0",
+      "pos": [
+        -0.8,
+        -1.6,
+        1.6
+      ],
+      "rot": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "label": "lamp_ceiling_dome"
+    },
+    {
+      "id": "g_vase_ceramic_white",
+      "asset": "pack:vase_ceramic_white@1.0.0",
+      "pos": [
+        0.8,
+        -1.6,
+        0.0
+      ],
+      "rot": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "label": "vase_ceramic_white"
+    },
+    {
+      "id": "g_frame_hanging_print",
+      "asset": "pack:frame_hanging_print@1.0.0",
+      "pos": [
+        2.4,
+        -1.6,
+        0.9
+      ],
+      "rot": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "label": "frame_hanging_print"
+    }
+  ],
+  "actors": [],
+  "lights": [
+    {
+      "id": "key",
+      "type": "softbox",
+      "role": "key",
+      "pos": [
+        -2.5,
+        -2.6,
+        2.4
+      ],
+      "target": [
+        0,
+        0.5,
+        0.4
+      ],
+      "intensity": 1,
+      "color_temp_k": 5600,
+      "size": [
+        0.6,
+        0.9
+      ],
+      "cone_deg": 80,
+      "enabled": true,
+      "show_fixture": false
+    },
+    {
+      "id": "fill",
+      "type": "softbox",
+      "role": "fill",
+      "pos": [
+        2.8,
+        -2.4,
+        2.0
+      ],
+      "target": [
+        0,
+        0.5,
+        0.4
+      ],
+      "intensity": 0.6,
+      "color_temp_k": 5600,
+      "size": [
+        0.6,
+        0.9
+      ],
+      "cone_deg": 80,
+      "enabled": true,
+      "show_fixture": false
+    }
+  ],
+  "cameras": [
+    {
+      "id": "cam_wide",
+      "body": "phone_on_tripod",
+      "pos": [
+        0,
+        -2.8,
+        1.5
+      ],
+      "target": [
+        0,
+        0.4,
+        0.5
+      ],
+      "roll": 0,
+      "fov_v_deg": 60,
+      "aspect": "9:16"
+    }
+  ],
+  "shots": [
+    {
+      "id": "s1_wide",
+      "name": {
+        "en": "Gallery wide",
+        "fa": "نمای باز گالری"
+      },
+      "camera": "cam_wide",
+      "framing": "custom",
+      "duration_s": 4,
+      "lights": [
+        "key",
+        "fill"
+      ],
+      "move": {
+        "type": "static",
+        "amount": 0
+      }
+    }
+  ],
+  "assumptions": [
+    {
+      "id": "a_eval",
+      "field": "room",
+      "certainty": "estimated",
+      "text": {
+        "en": "Evaluation room for the curated asset pack; it does not reconstruct any owner location.",
+        "fa": "اتاق ارزیابی برای بسته اشیا؛ بازسازی هیچ مکان مالک نیست."
+      }
+    }
+  ]
+}

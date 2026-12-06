@@ -948,10 +948,17 @@ static void usage(void) {
          "  emit forma|jolteon|bonedry SCENE          print the engine script the adapter generates\n"
          "  import-location LOC.json [OUT.plan.json]  validate a location layer, add the starter plan, save both layers\n"
          "  abcd COMPARE_SCENE FORMA.glb|- OUTDIR [JOLTEON_EXE]  B/C/D renderer comparison renders + abcd.json\n"
-         "  flags: --quality --no-guides --location-only --yaw=D --pitch=D --dist=K");
+         "  materials-test PACKS_ROOT LOCATIONS_DIR OUT   material/asset pack tests (Fix A)\n"
+         "  flags: --packs-file=<Lab>/packs/INSTALLED --materials=DIR[,DIR] --quality --no-guides --location-only --yaw=D --pitch=D --dist=K");
 }
+#include "d3dtool_materials.inc.c"
+
 int main(int argc, char **argv) {
     { int a, b2 = 1; for (a = 1; a < argc; a++) { if (!strcmp(argv[a], "--quality")) g_quality = BB3D_DRAW_QUALITY; else if (!strcmp(argv[a], "--clean")) g_clean = 1; else if (!strcmp(argv[a], "--no-guides")) g_no_guides = 1; else if (!strcmp(argv[a], "--location-only")) g_location_only = 1; else if (!strncmp(argv[a], "--yaw=", 6)) g_yaw = (float)atof(argv[a] + 6); else if (!strncmp(argv[a], "--pitch=", 8)) g_pitch = (float)atof(argv[a] + 8); else if (!strncmp(argv[a], "--dist=", 7)) g_distk = (float)atof(argv[a] + 7);
+        else if (!strncmp(argv[a], "--packs-file=", 13)) { char e[300] = "", root[700], d1[700]; bb3d_dirname(d1, sizeof d1, argv[a] + 13); bb3d_dirname(root, sizeof root, d1);
+            g_matlib = bb3d_matlib_load_installed(argv[a] + 13, root, e, sizeof e);
+            if (g_matlib) fprintf(stderr, "packs (%s): %d active, %d materials, %d catalog models%s%s\n", argv[a] + 13, g_matlib->npacks, g_matlib->n, g_matlib->ncatalog, e[0] ? " | " : "", e);
+            else fprintf(stderr, "packs: %s (continuing with flat colours)\n", e); }
         else if (!strncmp(argv[a], "--materials=", 12)) { char e[256] = "", list[2048], *tok; snprintf(list, sizeof list, "%s", argv[a] + 12); tok = strtok(list, ",");
             g_matlib = tok ? bb3d_matlib_load(tok, e, sizeof e) : NULL;
             while (g_matlib && (tok = strtok(NULL, ",")) != NULL) if (bb3d_matlib_add_pack((bb3d_matlib *)g_matlib, tok, e, sizeof e)) fprintf(stderr, "pack %s: %s\n", tok, e);
@@ -972,6 +979,7 @@ int main(int argc, char **argv) {
     if (!strcmp(argv[1], "ai-sim") && argc == 4) return cmd_ai_sim(argv[2], argv[3]);
     if (!strcmp(argv[1], "bench") && argc >= 4) return cmd_bench(argv[2], argv[3], argc > 4 ? argv[4] : NULL);
     if (!strcmp(argv[1], "emit") && argc == 4) return cmd_emit(argv[2], argv[3]);
+    if (!strcmp(argv[1], "materials-test") && argc == 5) return cmd_materials_test(argv[2], argv[3], argv[4]);
     if (!strcmp(argv[1], "engines") && argc >= 4) {
         const char *f = NULL, *j = NULL, *b = NULL; int i;
         for (i = 4; i + 1 < argc; i += 2) { if (!strcmp(argv[i], "--forma")) f = argv[i + 1]; else if (!strcmp(argv[i], "--jolteon")) j = argv[i + 1]; else if (!strcmp(argv[i], "--bonedry")) b = argv[i + 1]; }

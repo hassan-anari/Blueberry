@@ -226,6 +226,18 @@ int bb3d_world_sync(bb3d_world *w, const bb3d_scene *s, int shot, float t, bb3d_
                         float red[3] = {1, 0, 1}; bb3d_box(&w->cache[ce].mesh, m4identity(), v3make(0, 0, 0.25f), v3make(0.5f, 0.5f, 0.5f), red); /* visible placeholder */
                     }
                 }
+            } else if (!strncmp(o->asset, "pack:", 5)) {
+                /* versioned curated model from an installed asset pack, at its authored physical size; base centred on
+                 * the object origin. Not installed / wrong version / unreadable -> visible magenta placeholder. */
+                const char *glb = bb3d_matlib_resolve_ref(w->mat, o->asset, NULL, 0); char e[160]; int ok = 0;
+                if (glb && bb3d_glb_import_ex(glb, &w->cache[ce].mesh, BB3D_IMPORT_MAX_TRIS, w->mat, e, sizeof e) == 0 && w->cache[ce].mesh.nv > 0) {
+                    v3 lo, hi, c; int j; bb3d_mesh_bounds(&w->cache[ce].mesh, &lo, &hi);
+                    c = v3make((lo.x + hi.x) * 0.5f, (lo.y + hi.y) * 0.5f, lo.z);
+                    for (j = 0; j < w->cache[ce].mesh.nv; j++) w->cache[ce].mesh.v[j] = v3sub(w->cache[ce].mesh.v[j], c);
+                    ok = 1;
+                }
+                if (!ok) { float red[3] = {1, 0, 1}; bb3d_mesh_free(&w->cache[ce].mesh); bb3d_mesh_init(&w->cache[ce].mesh);
+                           bb3d_box(&w->cache[ce].mesh, m4identity(), v3make(0, 0, 0.25f), v3make(0.5f, 0.5f, 0.5f), red); }
             } else {
                 const char *glb = w->mat ? bb3d_matlib_model_for(w->mat, o->asset) : NULL;
                 bb3d_asset_build(o->asset, &w->cache[ce].mesh, o->has_color ? o->color : NULL);

@@ -24,8 +24,8 @@
  "files": [
   {
    "path": "ASSETS.json",
-   "bytes": 25898,
-   "sha256": "1cc986479888f15bc89c466f5f73017d9fdb02027580d3d306949dd27e7ef648"
+   "bytes": 25900,
+   "sha256": "4ff5b44e1ed36b0a97ec112595a165e9ff6d1236391112c0690da9c21206c08b"
   },
   {
    "path": "bindings.json",

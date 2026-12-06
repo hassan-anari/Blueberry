@@ -55,7 +55,7 @@ typedef struct {
 
 typedef struct {
     char id[BB3D_ID_LEN];
-    char asset[BB3D_ID_LEN];       /* library asset id or "import:<id>" */
+    char asset[BB3D_ID_LEN];       /* library asset id, "import:<id>" or "pack:<model>@<x.y.z>" */
     float pos[3], rot[3], scale[3];/* rot = yaw, pitch, roll (deg) */
     float color[3]; int has_color;
     char label[BB3D_ID_LEN];
@@ -224,4 +224,6 @@ int bb3d_apply_framing(bb3d_scene *s, int shot_index, bb3d_framing f);
  * the LONG edge of the frame maps to 36 mm. Planning aid only. */
 float bb3d_focal_equiv_mm(const bb3d_camera *c);
 float bb3d_fov_from_focal_equiv(float mm, int aspect_w, int aspect_h);
+/* "pack:<model_id>@<x.y.z>" -> model id + exact version; 0 = well-formed */
+int bb3d_pack_ref_parse(const char *s, char *model, size_t mcap, char *ver, size_t vcap);
 #endif

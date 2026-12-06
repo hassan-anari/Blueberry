@@ -27,6 +27,24 @@ No engine has its word times interpolated from segment times.
 
 ## 2. Word timing vs forced alignment (fleurs_core)
 <!-- GEN:Word timing -->
+_Word timing vs MMS-FA forced alignment (fleurs_core, machine reference)_
+
+| model | variant | word_ts | matched words | onset median/p90 ms | onset <=100/<=200 ms | offset median/p90 ms | signed onset bias ms | bias-removed onset median/p90 ms (in-sample) | bias-removed <=100/<=200 | sanity issues |
+|---|---|---|---|---|---|---|---|---|---|---|
+| tinyasr en-fa | t1b4 | native | 2870 | 72/232 | 0.62/0.86 | 76/210 | 48.0 | 61/206 | 0.70/0.89 | 0 |
+| tinyasr en-fa | t2b4 | native | 2870 | 72/232 | 0.62/0.86 | 76/210 | 48.0 | 61/206 | 0.70/0.89 | 0 |
+| tinyasr en-fa | t4b1 | native | 2864 | 72/233 | 0.62/0.86 | 74/207 | 50.0 | 61/207 | 0.70/0.89 | 0 |
+| tinyasr en-fa | t4b4 | native | 2870 | 72/232 | 0.62/0.86 | 76/210 | 48.0 | 61/206 | 0.70/0.89 | 0 |
+| Shenava v1.5 | t1b4 | native | 2887 | 72/235 | 0.63/0.86 | 77/212 | 47.0 | 62/216 | 0.69/0.88 | 0 |
+| Shenava v1.5 | t2b4 | native | 2887 | 72/235 | 0.63/0.86 | 77/212 | 47.0 | 62/216 | 0.69/0.88 | 0 |
+| Shenava v1.5 | t4b1 | native | 2879 | 72/243 | 0.62/0.86 | 76/210 | 49.0 | 61/218 | 0.69/0.88 | 0 |
+| Shenava v1.5 | t4b4 | native | 2887 | 72/235 | 0.63/0.86 | 77/212 | 47.0 | 62/216 | 0.69/0.88 | 0 |
+| Shenava v1.6 | t1b4 | native | 2890 | 72/243 | 0.63/0.86 | 82/211 | 45.0 | 62/216 | 0.69/0.88 | 0 |
+| Shenava v1.6 | t2b4 | native | 2890 | 72/243 | 0.63/0.86 | 82/211 | 45.0 | 62/216 | 0.69/0.88 | 0 |
+| Shenava v1.6 | t4b1 | native | 2878 | 72/245 | 0.62/0.85 | 77/210 | 49.0 | 62/218 | 0.69/0.88 | 0 |
+| Shenava v1.6 | t4b4 | native | 2890 | 72/243 | 0.63/0.86 | 82/211 | 45.0 | 62/216 | 0.69/0.88 | 0 |
+| Vosk small-fa | t1 | native | 2769 | 42/114 | 0.88/0.95 | 51/152 | -42.0 | 19/73 | 0.93/0.95 | 0 |
+| Whisper turbo q5_0 | t4b1 | token | 2492 | 354/1243 | 0.19/0.33 | 214/956 | -327.5 | 246/986 | 0.19/0.39 | 37 |
 <!-- /GEN -->
 
 "signed onset bias" = median of (hypothesis − reference) onset; positive = the engine reports words late. The
@@ -40,6 +58,17 @@ For every engine with word times the `fleurs_long` errors match the short-clip e
 
 ## 4. Utterance boundaries vs human annotation (HamBam, colloquial)
 <!-- GEN:Utterance boundaries -->
+_Utterance boundaries vs HUMAN annotation (HamBam colloquial, 6 recordings)_
+
+| model | variant | utterances | without words | onset median/p90 ms | onset <=200 ms | offset median/p90 ms | offset <=200 ms | signed onset/offset median ms |
+|---|---|---|---|---|---|---|---|---|
+| tinyasr en-fa | t4b1 | 212 | 3 | 160/867 | 0.56 | 137/367 | 0.67 | 160.0/-133.0 |
+| tinyasr en-fa | t4b4 | 212 | 3 | 150/835 | 0.56 | 136/367 | 0.66 | 150.0/-133.0 |
+| Shenava v1.5 | t4b1 | 212 | 3 | 163/835 | 0.56 | 133/352 | 0.69 | 160.0/-128.0 |
+| Shenava v1.5 | t4b4 | 212 | 3 | 150/835 | 0.57 | 140/367 | 0.68 | 144.0/-136.0 |
+| Shenava v1.6 | t4b1 | 212 | 3 | 162/826 | 0.55 | 137/367 | 0.69 | 160.0/-132.0 |
+| Shenava v1.6 | t4b4 | 212 | 3 | 158/786 | 0.56 | 137/362 | 0.67 | 150.0/-133.0 |
+| Vosk small-fa | t1 | 212 | 3 | 101/700 | 0.60 | 60/296 | 0.79 | 68.0/-26.0 |
 <!-- /GEN -->
 
 Spontaneous speech with overlapping talk, laughter and hesitations; the human utterance boundary includes breath / hesitation
@@ -47,7 +76,7 @@ margins, so the systematic "late onset / early offset" (positive signed onset, n
 annotation convention. The p90 tail comes from utterances that start with fillers the engines do not transcribe.
 
 ## 5. Sanity
-All runs with words: 0 non-monotonic words, 0 end-before-start, 0 outside-audio, 0 overlaps > 50 ms, 0 zero-length words
+All tinyasr, Vosk and tract runs: 0 non-monotonic words, 0 end-before-start, 0 outside-audio, 0 overlaps > 50 ms, 0 zero-length words; Whisper: 37 zero-length words (fleurs_core)
 (column "sanity issues" above; full counts per run in `results/timing.json`).
 
 ## 6. Interpretation for professional subtitles
@@ -56,7 +85,15 @@ error ≤ 100 ms and ≥ 80 % of words within 200 ms of the reference**, with ze
 first word of a line, so word-onset accuracy is what determines whether cues appear with the speech; ±100 ms is about 2–3 video
 frames at 25 fps, and the 200 ms share bounds the visibly early/late cues.
 
-TIMESTAMP_VERDICT_PLACEHOLDER
+| Engine / pack | Verdict | Basis |
+|---|---|---|
+| tinyasr en-fa, Shenava v1.5, v1.6 | **PASS without calibration** | onset median 72 ms, 86 % ≤ 200 ms, constant bias only +45…+50 ms; identical across threads, beam/greedy and the three packs (timing is a property of the shared runtime), no drift over 180 s, 0 sanity issues. The small late bias can be removed by a per-pack constant (in-sample: median 61 ms, 89 % ≤ 200 ms). |
+| Vosk small-fa | PASS (best timing measured) | onset median 42 ms, 95 % ≤ 200 ms; also closest to the human utterance boundaries on HamBam. Not selected because of recognition quality (WER 0.125 vs 0.071) and no punctuation. |
+TRACT_TIMING_ROW
+| Whisper turbo q5_0 | **FAIL** | token timestamps: onset median 354 ms, only 33 % ≤ 200 ms, 37 zero-length words on 120 clips. |
+
+Conclusion: the recommended tinyasr runtime provides word timing adequate for professional subtitle cue placement on read speech,
+measured against a machine reference; confirmation on the owner's own colloquial recordings against human-checked timing is still open (O-01, T-02).
 
 ## 7. Not done / limits
 * Human word-level annotation of Persian: **NOT RUN** (no rights-cleared corpus with human word boundaries available; T-02).

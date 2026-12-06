@@ -3,7 +3,15 @@
 Numbers referenced here are in PERSIAN_BENCHMARK_REPORT.md / `results/` (Windows CI VM unless stated otherwise).
 
 ## ADR-R-A01 — Primary Persian ASR engine: tinyasr runtime with a Shenava/tinyasr model pack
-**Status:** proposed. **Decision:** ENGINE_DECISION_PLACEHOLDER
+**Status:** proposed. **Decision (proposed):** one engine, `tinyasr` (plugin `bb_engine_tinyasr.dll`, tinyasr @ `70dc778`), with
+**Shenava Rizeh v1.5** (`asr.fa.shenava-rizeh-v1.5-tzf`) as the default Persian pack, beam 4, 4 threads; the original tinyasr en-fa and
+Shenava v1.6 remain interchangeable packs for the same runtime (owner A/B on own speech, gate O-01). No second ASR runtime in V1.
+**Evidence:** Windows CI, run 47573513113 — FLEURS test 871: WER 0.071 / CER 0.020 / RTF 0.019 / peak working set 106 MB / cold load
+0.16 s; Common Voice 400: WER 0.209; 5 dB cafe noise: 0.099; word onset vs forced alignment median 72 ms, 86 % ≤ 200 ms, no drift over
+180 s. Every alternative is worse on quality *and* slower (tract-ctc, Vosk, Whisper; ASR_ENGINE_COMPARISON §4).
+**Fallback:** the en-fa pack in the same runtime (owner-validated, WER +0.4 pt). A second-engine fallback is **not justified** by the
+measurements; if the GPL-3.0 posture (ADR-R-A06) is rejected, the only measured non-GPL Persian path is tract-ctc + Rizeh tract INT8/INT4,
+at about twice the WER, ~5× the RTF and with a calibrated timing offset required (T-03).
 **Context:** owner requirement = fastest engine that meets Persian quality and professional subtitle timing; owner found
 tinyasr en-fa very good. **Consequences:** one ~1.3 MB Rust plugin DLL + ~35 MB model pack; GPL-3.0-or-later code and weights
 (see ADR-R-A06).

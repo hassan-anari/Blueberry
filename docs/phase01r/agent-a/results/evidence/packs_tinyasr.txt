@@ -1,0 +1,16 @@
+install asr.fa.tinyasr-en-fa: OK  (1.5 s)
+install asr.fa.shenava-rizeh-v1.5-tzf: OK  (2.1 s)
+install asr.fa.shenava-rizeh-v1.6-tzf: OK  (2.3 s)
+{"package_id":"asr.fa.shenava-rizeh-v1.5-tzf","version":"1.5-1ffa079","engine":"tinyasr","installed_bytes":36823230,"source":"download","dir":"asr.fa.shenava-rizeh-v1.5-tzf"}
+{"package_id":"asr.fa.shenava-rizeh-v1.6-tzf","version":"1.6-ba40e47","engine":"tinyasr","installed_bytes":36823230,"source":"download","dir":"asr.fa.shenava-rizeh-v1.6-tzf"}
+{"package_id":"asr.fa.tinyasr-en-fa","version":"2026.12.05-70dc778","engine":"tinyasr","installed_bytes":32048492,"source":"download","dir":"asr.fa.tinyasr-en-fa"}
+{"package_id":"media.ffmpeg-lgpl-win64","version":"n8.1.4-btbn-2026-12-03","engine":"none","installed_bytes":202308792,"source":"download","dir":"media.ffmpeg-lgpl-win64"}
+
+Count             : 233
+Average           : 
+Sum               : 308044037
+Maximum           : 
+Minimum           : 
+StandardDeviation : 
+Property          : Length
+

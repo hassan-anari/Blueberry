@@ -1,0 +1,49 @@
+{
+ "sources": {
+  "fleurs_test_tsv": {
+   "url": "https://huggingface.co/datasets/google/fleurs/resolve/70bb2e84b976b7e960aa89f1c648e09c59f894dd/data/fa_ir/test.tsv",
+   "checksum": "2f96b4df444a63964e689db45ce9445c9759b41578d010a5f758dbd29b004579"
+  },
+  "fleurs_test_tar": {
+   "url": "https://huggingface.co/datasets/google/fleurs/resolve/70bb2e84b976b7e960aa89f1c648e09c59f894dd/data/fa_ir/audio/test.tar.gz",
+   "checksum": "f787ae225da693ed28c734c18aac1932c0f271473c3fb49a98db5e9b222fa11d"
+  },
+  "fleurs_dev_tsv": {
+   "url": "https://huggingface.co/datasets/google/fleurs/resolve/70bb2e84b976b7e960aa89f1c648e09c59f894dd/data/fa_ir/dev.tsv",
+   "checksum": "cac693cd94e40fa00dcffff99a684920d1ff15589f091f977f17a2b702938b12"
+  },
+  "fleurs_dev_tar": {
+   "url": "https://huggingface.co/datasets/google/fleurs/resolve/70bb2e84b976b7e960aa89f1c648e09c59f894dd/data/fa_ir/audio/dev.tar.gz",
+   "checksum": "05e562f18e9b7b99383c5ce487828606265f873d00386fad120592570a7348ef"
+  },
+  "cv_test": {
+   "url": "https://huggingface.co/datasets/aliyzd95/common_voice_26_0_fa/resolve/842a58201a36b4618d9e1ed42f2ed88af59e57f3/data/test-00000-of-00001.parquet",
+   "checksum": "1d814f2ba8af2d419b1c50ca8f25b65e7cdf05dfcac9c98e5d35f2c89695f32b"
+  },
+  "hambam_ann": {
+   "url": "https://fd-repo.uni-bamberg.de/records/v80bg-h0243/files/hambam_annotations.zip?download=1",
+   "checksum": "md5:99609df7e0fdda95ce42be4909b6b39c"
+  },
+  "hambam_mp3": {
+   "url": "https://fd-repo.uni-bamberg.de/records/v80bg-h0243/files/hambam_mp3.zip?download=1",
+   "checksum": "md5:8db25485206e4402ee56519ecc90f3bd"
+  },
+  "demand_cafe": {
+   "url": "https://zenodo.org/records/1227121/files/PCAFETER_16k.zip?download=1",
+   "checksum": "md5:99927d148128254141a9417d051510bb"
+  },
+  "demand_street": {
+   "url": "https://zenodo.org/records/1227121/files/STRAFFIC_16k.zip?download=1",
+   "checksum": "md5:2efa87262f272bbf9ba578088e81939c"
+  }
+ },
+ "sets": {
+  "fleurs_test": "all 871 FLEURS fa_ir test recordings (324 sentences)",
+  "fleurs_core": "first recording of the first 120 FLEURS test sentence ids (numeric order)",
+  "noise": "fleurs_core + DEMAND PCAFETER / STRAFFIC channel 1 at 10 and 5 dB SNR (speech RMS over the clip)",
+  "fleurs_long": "consecutive fleurs_core recordings concatenated (no added gap) to >=30/60/180 s; clip boundaries are known exactly",
+  "fleurs_dev40": "the exact 40 FLEURS dev utterances of the Phase 01A Whisper benchmark",
+  "cv_test400": "400 CV26 fa test clips, one per speaker, ordered by SHA-256 of the clip name",
+  "hambam_long": "HamBam excerpts of ~30/60/180 s cut at human utterance boundaries; Latin-script reference"
+ }
+}

@@ -1,0 +1,14 @@
+install engine.vosk-runtime-win64: OK  (1.0 s)
+install asr.fa.vosk-small-fa-0.42: OK  (76.9 s)
+{"package_id":"asr.fa.vosk-small-fa-0.42","version":"0.42","engine":"vosk","installed_bytes":101241167,"source":"download","dir":"asr.fa.vosk-small-fa-0.42"}
+{"package_id":"engine.vosk-runtime-win64","version":"0.3.45","engine":"vosk","installed_bytes":70283103,"source":"download","dir":"engine.vosk-runtime-win64"}
+{"package_id":"media.ffmpeg-lgpl-win64","version":"n8.1.4-btbn-2026-12-03","engine":"none","installed_bytes":202308792,"source":"download","dir":"media.ffmpeg-lgpl-win64"}
+
+Count             : 250
+Average           : 
+Sum               : 373873570
+Maximum           : 
+Minimum           : 
+StandardDeviation : 
+Property          : Length
+

@@ -6,7 +6,12 @@ language packs, director 3D evaluation); PR #4 @ `1718d50` (Phase 01A reports an
 Persian text fixes). Neither PR was merged.
 
 ## 1. Answer
-DECISION_PLACEHOLDER
+**Feasible. Recommended: one native engine — the tinyasr runtime (Rust plugin, 1.29 MB DLL) — with Shenava Rizeh v1.5 as the default
+Persian model pack.** The original tinyasr en-fa (the owner's baseline) and Shenava v1.6 run unchanged in the *same* runtime and stay
+available as interchangeable packs; the owner's A/B listening test on own speech (O-01) can switch the default without code changes.
+**No second ASR runtime is justified** by the measurements: every other candidate is both less accurate and slower on the same Windows
+CI VM. Fallback = the en-fa pack (same runtime). The only measured non-GPL alternative (tract-ctc + Rizeh tract) is kept as a documented
+contingency for the licence decision (ADR-R-A06), not as a shipped fallback.
 
 ## 2. What was built (spikes/persian_asr/)
 * `include/bb_asr.h` — provider-independent C99 host API: engine/model discovery, capability reporting with explicit
@@ -28,10 +33,38 @@ DECISION_PLACEHOLDER
   pack lifecycle, portable artifact + SHA-256, five benchmark jobs, MMS-FA alignment job, scoring job.
 
 ## 3. Evidence summary
-EVIDENCE_PLACEHOLDER
+| Class | Result |
+|---|---|
+| CI build (Windows x64) | PASS — run 47573513113 @ `6150097`: MSVC Rust plugins + MinGW-w64 GCC host/lab, fully static (no MSYS2/MinGW DLL), portable artifact `BlueberryASRLab-phase01r-a-win64` (no weights inside). Final build: see PR #7 / GATE_REGISTER G-01. |
+| Synthetic tests | PASS — 32/32 contract tests on Windows (fake engine), normaliser C↔Python 15/15 |
+| Pack lifecycle (real pack) | PASS — download → SHA-256 verify → remove → offline import → remove on Windows; checksum mismatch rejected |
+| Offline inference | PASS — tinyasr (and tract) transcribed with outbound network blocked for `bbasr.exe` by a firewall rule |
+| Real inference, CI VM | tinyasr ×3 packs, Vosk, Whisper turbo: full matrix complete; tract-ctc ×4 graphs: see PERSIAN_BENCHMARK_REPORT (CI job status recorded in GATE_REGISTER) |
+| Timestamps | PASS for tinyasr against MMS-FA forced alignment (TIMESTAMP_VALIDATION) |
+| Owner hardware / own speech / interactive desktop | **NOT RUN** |
 
 ## 4. Key findings
-FINDINGS_PLACEHOLDER
+1. **Quality.** FLEURS test (871 recordings, 222 min): tinyasr en-fa WER 0.075, Shenava v1.5 0.071, v1.6 0.070 (CER 0.019–0.022);
+   Vosk 0.125; Whisper turbo q5_0 0.239 on the Phase 01A dev40 subset (Phase 01A: 0.240 — baseline reproduced). Common Voice 400
+   speakers: 0.209–0.213 (tinyasr family) vs 0.282 (Vosk). Recorded noise at 5 dB SNR adds only ~2 points for tinyasr (vs ~10 for Vosk).
+2. **Speed.** tinyasr RTF 0.019 with beam 4 on 4 threads (≈ 53× real time; 3 min of audio in ≈ 2.5 s), 0.016 greedy; scaling saturates
+   at 2 threads (1 → 2 threads: RTF 0.031 → 0.020; 4 threads: 0.019). Cold load 0.16–0.30 s. Whisper turbo is slower than real time
+   (RTF 1.98) — about 100× slower than tinyasr at 3× the WER.
+3. **Memory / footprint.** tinyasr peak working set ≈ 100–115 MB, peak private bytes ≈ 100–130 MB; total installed ≈ 41 MB
+   (host + plugin + Shenava pack). Vosk ≈ 1 GB peak private bytes; Whisper 0.8 GB working set, 1.3 GB private.
+4. **One runtime serves en-fa and both Shenava TZF fine-tunes** (verified by execution); the tract Shenava models are a different
+   architecture (FastConformer CTC) and need the separate tract-ctc runtime.
+5. **Rizeh tract INT4 runs natively** (tract-onnx 0.23.11, no ONNX Runtime, no browser). The published graphs only work with 25-frame
+   steps (the model card's 121-frame chunking produces garbage), INT8 output differs from INT4, INT4 cold load is slow; quality and
+   speed are below tinyasr on every set (PERSIAN_BENCHMARK_REPORT) and FLEURS may be in its training data.
+6. **Beam vs greedy.** Beam 4 vs greedy: up to 0.8 WER points better (Shenava v1.6 dev40 0.073 vs 0.081), on some sets equal or marginally worse (en-fa long-form, CV), for ~18 % more time; recommended default beam 4 (RTF still ≈ 0.019), greedy as a speed option.
+7. **Timing.** tinyasr word onsets: median 72 ms from forced alignment, 86 % within 200 ms, constant late bias ≈ +48 ms, no drift on
+   3-minute files. Vosk has the most accurate word timing; Whisper token times fail the criterion.
+8. **Text details.** tinyasr family outputs punctuation (precision ≈ 0.90, recall ≈ 0.70–0.75) and writes 82–83 % of reference ZWNJ words
+   with ZWNJ; number-token recall ≈ 0.90; Latin-script words in Persian sentences are mostly missed by every engine (≤ 0.19 recall on 26
+   words) — an open quality item for code-switched creator speech (D-04).
+9. **Licence.** tinyasr code and weights, and the Shenava TZF weights, are GPL-3.0-or-later → Blueberry's open-source licence must be
+   GPL-compatible to ship them (ADR-R-A06, owner decision).
 
 ## 5. Status of every case
 See GATE_REGISTER.md (PASS / OPEN / BLOCKED / NOT RUN) — owner hardware, owner speech, human word annotation, interactive desktop use,

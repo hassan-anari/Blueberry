@@ -1,0 +1,28 @@
+Blueberry Foundation - Phase 01R-E Integration Lab: owner testing guide
+=======================================================================
+Feasibility prototype, not a product. Windows 10/11 x64. No installer, no admin rights, no developer tools needed.
+
+1. Unzip BlueberryFoundation-integration-lab-win64.zip anywhere (e.g. C:\BB). Optional: check files against
+   SHA256SUMS.txt (PowerShell: Get-FileHash <file> -Algorithm SHA256).
+2. Core only: double-click BlueberryLab.exe. It starts with no optional modules installed; Modules shows Media,
+   Transcription and Director as "unavailable". Language fa/en switch is in the header.
+3. Optional packages come from the bundled, development-signed catalogue (trust\dev-trust.json holds the
+   development public keys only). Start the local package source in a terminal in the Lab folder:
+       bbf.exe serve packages\repo 18080
+   then in BlueberryLab.exe open Packages, press "Refresh catalogue" (default URL
+   http://127.0.0.1:18080/catalog.json) and install Media, Transcription and Director 3D (or, CLI only, with a
+   separate data folder:  bbf.exe pkg C:\BB-data catalog http://127.0.0.1:18080/catalog.json  and
+              bbf.exe pkg C:\BB-data install module.media   etc.).
+   An offline bundle of the same packages is in packages\offline.
+4. Persian transcription needs the model files: see MODELS.txt (fetch_models.ps1), then install
+   asr.fa.shenava-rizeh-v1.5 (it pulls engine.tinyasr).
+5. Try: Media -> open example\clip.mp4 (probe, frame, waveform). Transcription -> a Persian WAV or MP4.
+   Director -> open example\scene.json, render, move actor, close (engine unloads). Modules -> Close unloads an
+   idle module; a busy module offers "Cancel & close" (cancels its work first).
+6. Diagnostics:  bbf.exe diag C:\BB-data   prints loaded modules, DLLs, memory, handles, threads.
+7. Close everything and reopen: the project, transcription, caption, scene link and export references persist
+   and reopen without network.
+
+Known limits (see docs/phase01r/agent-e/): no screen-reader support, IME composition text is not drawn inline,
+plain HTTP is loopback-only (fixture source), templates are fixture-level static styles, Director is the frozen
+CPU renderer (PR #6 @ 1bb1044) behind bb3d_api v1.

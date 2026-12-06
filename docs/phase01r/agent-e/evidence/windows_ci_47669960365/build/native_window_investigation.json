@@ -1,0 +1,14 @@
+{
+  "started": true,
+  "hwnd": 131482,
+  "title": "Blueberry Foundation Lab",
+  "uia_window_name": "Blueberry Foundation Lab",
+  "uia_control_type": "ControlType.Window",
+  "uia_descendants": 0,
+  "uia_descendant_names": [],
+  "ws_mb": 28.5,
+  "threads": 6,
+  "handles": 204,
+  "closed_by_wm_close": true,
+  "exit_code": 0
+}

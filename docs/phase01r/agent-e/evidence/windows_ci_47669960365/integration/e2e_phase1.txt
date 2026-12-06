@@ -1,0 +1,133 @@
+---- E01 clean startup with no optional engines installed
+  [ok] core started in 10.5 ms
+  [ok] media unavailable
+  [ok] asr unavailable
+  [ok] director unavailable
+  [ok] no FFmpeg / module / engine DLL mapped
+  [ok] opening Media without its package: "no installed module provides media@1"
+METRIC core_idle {"ws_mb":7.2,"private_mb":3.5,"handles":103,"threads":6,"dlls":13}
+METRIC core_startup_ms 10.5
+==== PASS E01 clean startup with no optional engines installed (34 ms) ws 7.2 MB, private 3.5 MB, 6 threads, 13 DLLs
+---- E02 install optional modules and shared runtimes from the catalogue (dependency order, verified)
+  [ok] catalogue ok
+  [ok] module.media installed in 333 ms, plan ["runtime.ffmpeg-min@8.1.4-bb1","module.media@0.1.0"] 
+  [ok] module.asr installed in 32 ms, plan ["engine.tinyasr@0.1.0-70dc778","module.asr@0.1.0"] 
+  [ok] asr.fa.shenava-rizeh-v1.5 installed in 567 ms, plan ["asr.fa.shenava-rizeh-v1.5@1.5.0"] 
+  [ok] module.director3d installed in 13 ms, plan ["module.director3d@0.1.0"] 
+  [ok] template.fa.bold-pop installed in 15 ms, plan ["font.vazirmatn@33.3.0","template.fa.bold-pop@1.1.0"] 
+  [ok] asset.director.demo-props installed in 6 ms, plan ["asset.director.demo-props@1.0.0"] 
+METRIC installed_packages [{"id":"asr.fa.shenava-rizeh-v1.5","version":"1.5.0","class":"model","kind":"asr-model","state":"installed","bytes":36825971,"source":"catalog","active":true,"pins":0,"loaded":false},{"id":"asset.director.demo-props","version":"1.0.0","class":"asset","kind":"3d-asset","state":"installed","bytes":18673,"source":"catalog","active":true,"pins":0,"loaded":false},{"id":"engine.tinyasr","version":"0.1.0-70dc778","class":"native","kind":"asr-runtime","state":"installed","bytes":1291256,"source":"catalog","active":true,"pins":0,"loaded":false},{"id":"font.vazirmatn","version":"33.3.0","class":"data","kind":"font","state":"installed","bytes":247387,"source":"catalog","active":true,"pins":0,"loaded":false},{"id":"module.asr","version":"0.1.0","class":"native","kind":"native_module","state":"installed","bytes":109076,"source":"catalog","active":true,"pins":0,"loaded":false},{"id":"module.director3d","version":"0.1.0","class":"native","kind":"native_module","state":"installed","bytes":427641,"source":"catalog","active":true,"pins":0,"loaded":false},{"id":"module.media","version":"0.1.0","class":"native","kind":"native_module","state":"installed","bytes":81956,"source":"catalog","active":true,"pins":0,"loaded":false},{"id":"runtime.ffmpeg-min","version":"8.1.4-bb1","class":"native","kind":"runtime","state":"installed","bytes":19743025,"source":"catalog","active":true,"pins":0,"loaded":false},{"id":"template.fa.bold-pop","version":"1.1.0","class":"data","kind":"subtitle-template","state":"installed","bytes":2419,"source":"catalog","active":true,"pins":0,"loaded":false}]
+  [ok] installing does not load anything
+==== PASS E02 install optional modules and shared runtimes from the catalogue (dependency order, verified (972 ms) 
+---- E03 open Media: probe, waveform, frame, audio extraction with the shared minimal FFmpeg
+  [ok] media module loaded in 16.6 ms (n8.1.4)
+METRIC media_load {"before":{"ws_mb":8.0,"private_mb":3.7,"handles":110,"threads":6,"dlls":14},"after":{"ws_mb":10.2,"private_mb":7.1,"handles":147,"threads":6,"dlls":30}}
+  [ok] minimal FFmpeg mapped from the runtime package
+  [ok] probe: {"container":"mov,mp4,m4a,3gp,3g2,mj2","duration_us":6000000,"bit_rate":4007185,"file_size":3005389,"video":{"codec":"h264","profile":"Constrained Baseline","pix_fmt":"yuv420p","bit_depth":8,"hdr":fal
+  [ok] waveform 256 buckets (ok)
+  [ok] frame at 1 s: 360x640
+  [ok] audio extracted to 16 kHz WAV in 24 ms (192556 bytes)
+  [ok] clip registered as external asset (not copied)
+METRIC media_peak_during_ops {"ws_mb":14.2,"private_mb":8.9,"handles":147,"threads":6,"dlls":30}
+==== PASS E03 open Media: probe, waveform, frame, audio extraction with the shared minimal FFmpeg (146 ms) 
+---- E04 open Transcription: real Persian ASR (tinyasr + Shenava Rizeh v1.5) on a background job, WAV and video input
+  [ok] ASR module loaded in 1.8 ms (ok)
+METRIC asr_model_load_ms 219.1
+  [ok] model loaded in 219 ms: {"engine":"tinyasr","version":"tinyasr 70dc7786290e6481693242ab9f296b6e446576e1 (lib version 9)","license":"GPL-3.0-or-later","library_bytes":1289728,"model_load_s":0.217,"model":{"asr_bytes_unpacked":34619127,"chunk_ms":320,"languages":["en","fa"],"model":"Shenava Rizeh v1.5","vad_bytes_unpacked":2204103}}
+METRIC asr_model_loaded {"before":{"ws_mb":14.2,"private_mb":8.9,"handles":147,"threads":6,"dlls":30},"after":{"ws_mb":60.1,"private_mb":53.7,"handles":147,"threads":6,"dlls":32}}
+  [ok] WAV transcription job submitted
+  [ok] non-destructive busy check while the job is queued/running: E_BUSY (jobs 1, work 0)
+  [ok] busy check did not cancel the job
+  [ok] ASR module stayed loaded through the job (generation 1, state ready)
+  [ok] Persian transcription (OK) in 0.24 s: "بزرگترین مسابقه سال در ماه دسامبر در زمینهای چوگان لاس کانیگاس اتفاق می‌افتد"
+METRIC asr_wav_transcribe_s 0.238
+METRIC asr_wav_rtf 0.0249
+  [ok] native word timestamps: 13 words (native)
+  [ok] word timestamps ordered, non-negative, end >= start, within 9.54 s of audio
+METRIC asr_cer_informational 0.0746
+  [ok] CER vs FLEURS reference 0.075 (threshold 0.35; PR #7 holds the benchmark)
+  [ok] MP4 transcription job submitted
+  [ok] transcribed MP4 via the shared media module in 0.28 s (ok): "بزرگترین مسابقه سال در ماه دسامبر در زمینهای چوگان لاس کانیگاس اتفاق می‌افتد"
+METRIC asr_mp4_transcribe_s 0.276
+  [ok] the 81 MB generic FFmpeg pack is not installed
+  [ok] transcription revision + caption document saved, template pinned at 1.1.0
+METRIC asr_after_transcribe {"ws_mb":62.2,"private_mb":55.5,"handles":150,"threads":9,"dlls":32}
+  [ok] model unloaded, engine DLL unmapped (6.0 ms)
+  [ok] ASR idle before close (jobs 0, work 0, dependents 0)
+  [ok] Transcription closed, module unmapped in 9.5 ms (ok)
+METRIC asr_unload_ms 9.5
+  [ok] no job can be submitted to the unloaded module
+METRIC asr_after_unload {"before_load":{"ws_mb":14.2,"private_mb":8.9,"handles":147,"threads":6,"dlls":30},"after_unload":{"ws_mb":18.1,"private_mb":14.5,"handles":147,"threads":6,"dlls":30}}
+==== PASS E04 open Transcription: real Persian ASR (tinyasr + Shenava Rizeh v1.5) on a background job, WA (825 ms) 
+---- E05 subtitle template package -> static ASS preview -> local MP4 export through the media module
+  [ok] pinned template template.fa.bold-pop@1.1.0 resolved
+  [ok] ASS written
+[h264_nvenc @ 000001d3ce45d680] Cannot load nvcuda.dll
+[AMF @ 000001d3d16622c0] DLL amfrt64.dll failed to open
+[h264_amf @ 000001d3cc9d86c0] Failed to create  hardware device context (AMF) : Unknown error occurred
+[h264_qsv @ 000001d3ce45d680] Error creating a MFX session: -9.
+[h264_qsv @ 000001d3ce45d680] The current mfx implementation is not supported, try next mfx implementation.
+[h264_qsv @ 000001d3ce45d680] Error creating a MFX session: -9.
+[h264_mf @ 000001d3ce45d680] MFT name: 'H264 Encoder MFT'
+[h264_mf @ 000001d3d0101d80] MFT name: 'H264 Encoder MFT'
+[Parsed_ass_4 @ 000001d3d03c2800] libass API version: 0x1704000
+[Parsed_ass_4 @ 000001d3d03c2800] libass source: meson, commit: 0.17.4-0-gbbb3c7f1570a4a021e52683f3fbdf74fe492ae84
+[Parsed_ass_4 @ 000001d3d03c2800] Shaper: FriBidi 1.0.16 (SIMPLE) HarfBuzz-ng 11.5.1 (COMPLEX)
+[Parsed_ass_4 @ 000001d3d03c2800] Loading font file 'D:/a/_temp/e2e/e2e-data/packages/store/font.vazirmatn/33.3.0\manifest.json'
+[Parsed_ass_4 @ 000001d3d03c2800] Loading font file 'D:/a/_temp/e2e/e2e-data/packages/store/font.vazirmatn/33.3.0\manifest.json.sig'
+[Parsed_ass_4 @ 000001d3d03c2800] Loading font file 'D:/a/_temp/e2e/e2e-data/packages/store/font.vazirmatn/33.3.0\Vazirmatn-Bold.ttf'
+[Parsed_ass_4 @ 000001d3d03c2800] Loading font file 'D:/a/_temp/e2e/e2e-data/packages/store/font.vazirmatn/33.3.0\Vazirmatn-Regular.ttf'
+[Parsed_ass_4 @ 000001d3d03c2800] Error opening memory font 'manifest.json'
+[Parsed_ass_4 @ 000001d3d03c2800] Error opening memory font 'manifest.json.sig'
+[Parsed_ass_4 @ 000001d3d03c2800] can't find selected font provider
+[Parsed_ass_4 @ 000001d3d03c2800] Added subtitle file: 'D:/a/_temp/e2e/e2e_captions.ass' (2 styles, 5 events)
+[Parsed_ass_4 @ 000001d3d03c2800] fontselect: (Vazirmatn, 700, 0) -> Vazirmatn-Bold, 0, Vazirmatn-Bold
+[mp4 @ 000001d3ce4c9a40] Starting second pass: moving the moov atom to the beginning of the file
+[aac @ 000001d3ce55dc00] Qavg: 53384.105
+METRIC media_export_s 1.238
+  [ok] export ok in 1.2 s (2005298 bytes) with subtitles from the shared font package
+==== PASS E05 subtitle template package -> static ASS preview -> local MP4 export through the media modul (1240 ms) static fixture style only (not the advanced renderer)
+---- E06 open Director 3D: load an existing scene, render, edit, save into the project, close, unload
+  [ok] Director module + PR #6 engine loaded in 12.5 ms (pr6-1bb1044 via phase01r-e)
+  [ok] scene opened (ok)
+  [ok] {"scene_id":"talking-head-01","revision":1,"title_en":"Indoor talking-head recording, home studio","title_fa":"ضبط گفت‌وگوی رو به دوربین در استودیوی خانگی","hash":"5e6297d0d702757b","actors":1,"objects":8,"lights":3,"cameras":3,"shots":["s1_intro","s2_point","s3_
+METRIC director_render_ms 28.2
+  [ok] 9:16 shot render 405x720 in 28 ms
+  [ok] actor moved: hash 5e6297d0d702757b -> 4ac45247f26ab6a7
+  [ok] scene saved atomically inside the content folder and linked to the content item
+METRIC director_peak {"ws_mb":24.1,"private_mb":11.8,"handles":230,"threads":9,"dlls":39}
+  [ok] Director closed, both DLLs unmapped in 9.5 ms
+METRIC director_after_unload {"before_load":{"ws_mb":23.9,"private_mb":12.2,"handles":230,"threads":9,"dlls":37},"after_unload":{"ws_mb":23.8,"private_mb":11.8,"handles":230,"threads":9,"dlls":37}}
+==== PASS E06 open Director 3D: load an existing scene, render, edit, save into the project, close, unloa (68 ms) 
+---- E07 repeated module switching: Media -> Transcription -> Director -> close all, 10 cycles
+METRIC switch_cycle {"cycle":1,"after":{"ws_mb":19.9,"private_mb":11.5,"handles":225,"threads":9,"dlls":29}}
+METRIC switch_cycle {"cycle":2,"after":{"ws_mb":19.8,"private_mb":11.9,"handles":225,"threads":9,"dlls":29}}
+METRIC switch_cycle {"cycle":3,"after":{"ws_mb":19.5,"private_mb":9.7,"handles":225,"threads":9,"dlls":29}}
+METRIC switch_cycle {"cycle":4,"after":{"ws_mb":19.9,"private_mb":11.7,"handles":225,"threads":9,"dlls":29}}
+METRIC switch_cycle {"cycle":5,"after":{"ws_mb":20.3,"private_mb":12.3,"handles":225,"threads":9,"dlls":29}}
+METRIC switch_cycle {"cycle":6,"after":{"ws_mb":20.1,"private_mb":11.4,"handles":225,"threads":9,"dlls":29}}
+METRIC switch_cycle {"cycle":7,"after":{"ws_mb":20.5,"private_mb":12.3,"handles":225,"threads":9,"dlls":29}}
+METRIC switch_cycle {"cycle":8,"after":{"ws_mb":20.4,"private_mb":14.0,"handles":225,"threads":9,"dlls":29}}
+METRIC switch_cycle {"cycle":9,"after":{"ws_mb":20.4,"private_mb":13.4,"handles":225,"threads":9,"dlls":29}}
+METRIC switch_cycle {"cycle":10,"after":{"ws_mb":20.7,"private_mb":12.1,"handles":225,"threads":9,"dlls":29}}
+  [ok] 10/10 cycles completed every load, operation and unload
+METRIC switch_asr_model_load_unload_avg_ms 223.4
+  [ok] after closing everything no module/FFmpeg/engine DLL remains mapped
+  [ok] threads 9 -> 9, handles 225 -> 225 over 10 cycles
+  [ok] loaded DLL count 29 -> 29
+METRIC switch_summary {"first":{"ws_mb":19.0,"private_mb":8.9,"handles":225,"threads":9,"dlls":29},"last":{"ws_mb":20.7,"private_mb":12.1,"handles":225,"threads":9,"dlls":29},"avg_load_ms":{"media":2.7,"asr":1.2,"director":2.8},"avg_unload_ms":{"media":1.3,"asr":0.3,"director":0.3}}
+==== PASS E07 repeated module switching: Media -> Transcription -> Director -> close all, 10 cycles (2564 ms) working-set figures are indicative only; leak freedom is argued from module counters + unmapped DLLs, not from WS
+---- E08 idle: no background CPU with modules installed but closed
+METRIC idle_cpu_3s 0.0000
+  [ok] 0.000 s CPU in 3 s idle (idle job workers back off to a 50 ms poll - see PERFORMANCE_REPORT)
+==== PASS E08 idle: no background CPU with modules installed but closed (3019 ms) 
+---- E09 missing-package handling and loaded-binary protection
+  [ok] removing FFmpeg runtime while Media is loaded / required refused: required by: module.media
+  [ok] Director package removed (impact: Removes module.director3d 0.1.0. User projects and media are not touched.)
+  [ok] opening Director now reports: no installed module provides director.scene@1
+  [ok] project still references its scene; nothing in user data was deleted
+  [ok] reinstall restores Director
+==== PASS E09 missing-package handling and loaded-binary protection (19 ms) 
+METRIC diagnostics {"modules":[{"id":"templates","package":"","version":"0.1.0","state":"ready","builtin":true,"provides":"subtitle.template@1","loads":1,"unloads":0,"last_load_ms":0.0011000000199601345,"last_unload_ms":0,"jobs_active":0,"module_threads":0,"module_handles":0,"module_bytes":0,"rendering":false,"dll":"","dll_mapped":false},{"id":"media","package":"module.media","version":"0.1.0","state":"installed","builtin":false,"provides":"media@1","loads":12,"unloads":12,"last_load_ms":2.6267000000075313,"last_unload_ms":0.5853999999771986,"jobs_active":0,"module_threads":0,"module_handles":0,"module_bytes":0,"rendering":false,"dll":"bbf_media.dll","dll_mapped":false},{"id":"asr","package":"module.asr","version":"0.1.0","state":"installed","builtin":false,"provides":"asr@1","loads":11,"unloads":11,"last_load_ms":0.82300000002533125,"last_unload_ms":0.08029999997916093,"jobs_active":0,"module_threads":0,"module_handles":0,"module_bytes":0,"rendering":false,"dll":"bbf_asr.dll","dll_mapped":false},{"id":"director3d","package":"module.director3d","version":"0.1.0","state":"installed","builtin":false,"provides":"director.scene@1","loads":11,"unloads":11,"last_load_ms":2.4907999999754793,"last_unload_ms":0.10009999999738284,"jobs_active":0,"module_threads":0,"module_handles":0,"module_bytes":0,"rendering":false,"dll":"bbf_director.dll","dll_mapped":false},{"id":"echo","package":"module.echo","version":"","state":"unavailable","builtin":false,"provides":"","loads":0,"unloads":0,"last_load_ms":0,"last_unload_ms":0,"jobs_active":0,"module_threads":0,"module_handles":0,"module_bytes":0,"rendering":false,"dll":"","dll_mapped":false},{"id":"subtitle-intelligence","package":"placeholder.subtitle-intelligence","version":"","state":"unavailable","builtin":false,"provides":"","loads":0,"unloads":0,"last_load_ms":0,"last_unload_ms":0,"jobs_active":0,"module_threads":0,"module_handles":0,"module_bytes":0,"rendering":false,"dll":"","dll_mapped":false},{"id":"template-marketplace","package":"placeholder.template-marketplace","version":"","state":"unavailable","builtin":false,"provides":"","loads":0,"unloads":0,"last_load_ms":0,"last_unload_ms":0,"jobs_active":0,"module_threads":0,"module_handles":0,"module_bytes":0,"rendering":false,"dll":"","dll_mapped":false},{"id":"asr-en","package":"placeholder.asr-en","version":"","state":"unavailable","builtin":false,"provides":"","loads":0,"unloads":0,"last_load_ms":0,"last_unload_ms":0,"jobs_active":0,"module_threads":0,"module_handles":0,"module_bytes":0,"rendering":false,"dll":"","dll_mapped":false},{"id":"visual-model","package":"placeholder.visual-model","version":"","state":"unavailable","builtin":false,"provides":"","loads":0,"unloads":0,"last_load_ms":0,"last_unload_ms":0,"jobs_active":0,"module_threads":0,"module_handles":0,"module_bytes":0,"rendering":false,"dll":"","dll_mapped":false},{"id":"ai-provider","package":"placeholder.ai-provider","version":"","state":"unavailable","builtin":false,"provides":"","loads":0,"unloads":0,"last_load_ms":0,"last_unload_ms":0,"jobs_active":0,"module_threads":0,"module_handles":0,"module_bytes":0,"rendering":false,"dll":"","dll_mapped":false},{"id":"instagram","package":"placeholder.instagram","version":"","state":"unavailable","builtin":false,"provides":"","loads":0,"unloads":0,"last_load_ms":0,"last_unload_ms":0,"jobs_active":0,"module_threads":0,"module_handles":0,"module_bytes":0,"rendering":false,"dll":"","dll_mapped":false},{"id":"video-editor","package":"placeholder.video-editor","version":"","state":"unavailable","builtin":false,"provides":"","loads":0,"unloads":0,"last_load_ms":0,"last_unload_ms":0,"jobs_active":0,"module_threads":0,"module_handles":0,"module_bytes":0,"rendering":false,"dll":"","dll_mapped":false},{"id":"social-next","package":"placeholder.social-next","version":"","state":"unavailable","builtin":false,"provides":"","loads":0,"unloads":0,"last_load_ms":0,"last_unload_ms":0,"jobs_active":0,"module_threads":0,"module_handles":0,"module_bytes":0,"rendering":false,"dll":"","dll_mapped":false}],"working_set":21831680,"private_bytes":13074432,"peak_working_set":109432832,"handles":225,"threads":9,"loaded_modules":29,"job_workers":2,"jobs_active":0,"cpu_user_s":5.984375,"cpu_kernel_s":1.21875,"dlls":["bbf.exe","ntdll.dll","KERNEL32.DLL","KERNELBASE.dll","ADVAPI32.dll","msvcrt.dll","sechost.dll","RPCRT4.dll","ucrtbase.dll","WS2_32.dll","bcrypt.dll","kernel.appcore.dll","bcryptprimitives.dll","mswsock.dll","msvcp_win.dll","GDI32.dll","win32u.dll","gdi32full.dll","USER32.dll","combase.dll","IMM32.DLL","CRYPTBASE.DLL","dxcore.dll","cfgmgr32.dll","mfplat.dll","RTWorkQ.DLL","shcore.dll","CompPkgSup.DLL","clbcatq.dll"]}
+
+SUMMARY pass=9 fail=0 not_run=0

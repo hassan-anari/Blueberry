@@ -1,6 +1,6 @@
 # Native Module ABI — Phase 01R-E
 
-Status: feasibility contract, exercised on Windows x64 CI (MinGW-w64 UCRT GCC) and Linux arm64 (GCC 14). Normative headers: `spikes/unified_foundation/include/bbf/bbf_module.h` (module ABI v1) and `bbf_caps.h` (capability tables v1). Source: recovered (841f03f) plus continuation changes listed in HANDOFF.md.
+Status: feasibility contract, exercised on Windows x64 CI (MinGW-w64 UCRT GCC) and Linux arm64 (GCC 14); lifecycle contract revised in remediation pass 3. Normative headers: `spikes/unified_foundation/include/bbf/bbf_module.h` (module ABI v1) and `bbf_caps.h` (capability tables v1). Source: recovered (841f03f) plus continuation changes listed in HANDOFF.md.
 
 ## 1. Binary boundaries and why they exist
 
@@ -42,13 +42,25 @@ No CRT objects (`FILE*`, `malloc` pointers freed by the other side, C++ types, `
 - `create / destroy / query / cancel_all / active_work / resources` run on the host main thread.
 - Long operations (`transcribe`, `extract_audio_wav`, `export_mp4`) run on host jobs (`bbf_registry_submit`) and receive a `bbf_progress { user, report, cancel }`. `report` may be called from that job thread; `cancel` is polled.
 - A module never keeps a host callback past the call that gave it, and only calls back from inside a host call or a host job.
-- `bbf_host_api` is valid from `create()` until `destroy()` returns. `host->require()` lets a module use another capability (ASR uses `media@1` for non-WAV input); the registry pins the provider loaded while the dependent is loaded.
+- `bbf_host_api` is valid from `create()` until `destroy()` returns. `host->require()` lets a module use another capability (ASR uses `media@1` for non-WAV input); the registry pins the provider loaded while the dependent is loaded. `require()` touches the registry, a main-thread object, so it must be called from a host call on the UI thread, never from a job thread (pass 3 moved the ASR module's lazy `require(media@1)` from `transcribe()` — a job — to `load_model()`).
+- Module work counters read by the registry on the UI thread and changed on job threads must be atomic (ASR `active` counter, pass 3).
 
-## 5. Lifecycle (registry states)
+## 5. Lifecycle (registry states) and the unload contract
 
 `UNAVAILABLE → INSTALLED → LOADING → READY ⇄ BUSY → CANCELLING → UNLOADING → INSTALLED`, plus `FAILED` (retry allowed).
 
-Unload is refused (`BBF_E_BUSY`) while any of: host jobs owned by the module, `active_work() > 0` (module threads, pending callbacks), live handles reported by `resources()` (open scenes, decoders, loaded models). The host first calls `cancel_all()`, waits up to the timeout, then `destroy()`, `FreeLibrary`, and verifies the DLL is no longer mapped (`bbf_dl_is_loaded`). Synthetic T11 (echo module) and the Director check verify this on Windows and Linux.
+Pass 3 separated four operations (normative text in `bbf_registry.h`):
+
+| | Operation | API | Busy module |
+|---|---|---|---|
+| A | normal completion | job returns its own result | — |
+| B | explicit job cancellation | `bbf_job_cancel(job)` | only that job's token; module stays loaded |
+| C | eligibility check | `bbf_registry_unload_check()` / `bbf_registry_unload_if_idle()` | returns `BBF_E_BUSY` with job / module-work / dependent counts, **cancels nothing** |
+| D | cancel-and-unload | `bbf_registry_unload(id, timeout_ms)` | **requests cancellation** of every owned job and calls `cancel_all()`, then waits up to the timeout; drained → `destroy()`, `FreeLibrary`, unmap check, `BBF_OK`; not drained → `BBF_E_BUSY`, **module stays loaded** and its pointers stay valid, but the delivered cancellation requests are not withdrawn; a module with loaded dependents → `BBF_E_BUSY` immediately |
+
+After a successful D every `bbf_module_inst*` and capability-table pointer obtained before is invalid; callers re-acquire through `bbf_registry_require()` (`bbf_mod_info.loads` works as a generation number). A queued job cancelled by D completes `BBF_CANCELLED` without running its function. `bbf_registry_submit()` returns NULL for a module that is not loaded or is cancelling/unloading, and every `bbf_job_*` accessor is NULL-safe (wait → 0, result → `BBF_E_ARG`). Job completion publishes the result under the pool mutex, so observing done (via `bbf_job_done`/`bbf_job_wait`) makes the result and the job argument's contents visible.
+
+E04's crash (run 47659556266) was D used as a busy probe: the queued ASR job was cancelled before it ran, the unload succeeded, the next submit returned NULL and `bbf_job_wait(NULL)` crashed (reproduction: `evidence/e04_repro/`). T25 now verifies A–D deterministically with test-controlled gates (no timing assumptions); T11 covers refusal while a module-owned thread is alive.
 
 ## 6. Shutdown order
 

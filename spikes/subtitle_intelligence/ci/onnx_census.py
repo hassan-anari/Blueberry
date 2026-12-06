@@ -6,7 +6,7 @@ import onnx
 from onnx import numpy_helper
 DT = {v: k for k, v in onnx.TensorProto.DataType.items()}
 res = {}
-for p in sys.argv[1:]:
+for p in [x for x in sys.argv[1:] if __import__("os").path.exists(x)]:
     m = onnx.load(p, load_external_data=True); g = m.graph
     gather_in = {n.input[0] for n in g.node if n.op_type == "Gather"}
     byd, emb, ops = {}, {"bytes": 0, "dtypes": {}}, {}

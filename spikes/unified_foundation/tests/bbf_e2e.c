@@ -357,7 +357,7 @@ int bbf_run_e2e(bbf_tctx *t, const char *in, int phase) {
     {   bbf_proc_stats p0, p1; bbf_proc_stats_get(&p0); bbf_sleep_ms(3000); bbf_proc_stats_get(&p1);
         double cpu = (p1.cpu_user_s + p1.cpu_kernel_s) - (p0.cpu_user_s + p0.cpu_kernel_s);
         metric(t, "idle_cpu_3s", "%.4f", cpu);
-        t_check(t, cpu < 0.05, "%.3f s CPU in 3 s idle (job workers poll every 5 ms - see PERFORMANCE_REPORT)", cpu); }
+        t_check(t, cpu < 0.05, "%.3f s CPU in 3 s idle (idle job workers back off to a 50 ms poll - see PERFORMANCE_REPORT)", cpu); }
     t_end(t, "real", NULL);
 
     /* ---------------------------------------------------------------- E09 missing package */

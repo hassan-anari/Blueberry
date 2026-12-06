@@ -49,13 +49,16 @@ static void job_unref(bbf_jobs *js, bbf_job *j) {
 }
 
 static void worker(void *p) {
-    bbf_jobs *js = (bbf_jobs *)p;
+    bbf_jobs *js = (bbf_jobs *)p; int idle_ms = 1;
     for (;;) {
         bbf_job *j = NULL;
         bbf_mutex_lock(js->mu);
         if (js->head) { j = js->head; js->head = j->next; if (!js->head) js->tail = NULL; j->state = 1; }
         bbf_mutex_unlock(js->mu);
-        if (!j) { if (js->stop) return; bbf_sleep_ms(5); continue; }
+        /* idle back-off 1 -> 50 ms: a fixed 5 ms poll cost ~0.047 s CPU per 3 s idle on Windows CI (E08 limit 0.05);
+         * job start latency when idle is bounded by 50 ms. A condition variable would remove polling entirely (ADR-E04). */
+        if (!j) { if (js->stop) return; bbf_sleep_ms(idle_ms); if (idle_ms < 50) idle_ms *= 2; if (idle_ms > 50) idle_ms = 50; continue; }
+        idle_ms = 1;
         {   int res = j->cancel.requested ? BBF_CANCELLED : j->fn(j, j->arg);
             bbf_mutex_lock(js->mu);
             j->result = res; j->state = 2; j->frac = 1.0;   /* result published together with done */

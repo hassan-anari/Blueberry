@@ -7,12 +7,14 @@ The owner starts and resumes every role manually; no role runs continuously or t
 
 | Field | Value |
 |---|---|
-| Gate | **G0-BOOTSTRAP** (A READY pending; awaiting independent E review) |
+| Gate | **G1-WORKSTREAM ACTIVE** — G0-GO accepted by E (verdict on `0b499421cc89db648535dce2583aa41826ffb998`) and by the owner, 2026-12-08 |
 | Baseline | `main@dc5f72968cca36cfa4dddab76f097c0c2eb1bc1e` |
 | Integration branch | `phase02/integration` |
 | Umbrella PR | [#11](https://github.com/hassan-anari/Blueberry/pull/11) (Draft, base `main`, never merged by A) |
-| Contract | **v1.0.0** — `include/bbf/bbf_contract.h` (`BBF_CONTRACT_VERSION "1.0.0"`); contract SHA `b6e0efc1be17e76dab25fe748ec29d8b5767caf5` |
-| Ownership | `OWNERSHIP.md` |
+| Contract | **v1.0.0** — `include/bbf/bbf_contract.h`; contract SHA `b6e0efc1be17e76dab25fe748ec29d8b5767caf5`, reviewed integration baseline `0b499421cc89db648535dce2583aa41826ffb998`. Any `include/bbf/**` change needs E re-review before integration |
+| Ownership | `OWNERSHIP.md` (seed files in B/C/D paths transferred to their owners at G0 GO) |
+| Scope register | `PROGRESS_REGISTER.md` (F-01) |
+| QA | E verdict `docs/development/phase02/qa/G0_VERDICT.md` on `phase02/qa` (PR #12) |
 | Source transfer | `SOURCE_TRANSFER_MAP.md` |
 | Decisions | `DECISION_LOG.md` |
 | Build / CI | `BUILD.md`, `.github/workflows/phase02-build.yml` |
@@ -21,10 +23,10 @@ The owner starts and resumes every role manually; no role runs continuously or t
 
 | Role | Branch | PR base | Handoff |
 |---|---|---|---|
-| A-CORE | `phase02/core` (created by A after G0 GO) | `phase02/integration` | `docs/development/phase02/agents/A-CORE/HANDOFF.md` |
+| A-CORE | `phase02/core` (created by A at G1 start from `0b49942`) | `phase02/integration` | `docs/development/phase02/agents/A-CORE/HANDOFF.md` |
 | B-UI | `phase02/native-ui` (created by B) | `phase02/integration` | `.../agents/B-UI/HANDOFF.md` |
 | C-STORAGE | `phase02/storage` (created by C) | `phase02/integration` | `.../agents/C-STORAGE/HANDOFF.md` |
-| D-PACKAGES | `phase02/packages` (created by D) | `phase02/integration` | `.../agents/D-PACKAGES/HANDOFF.md` |
+| D-PACKAGES | `phase02/packages` (created by D; D not started yet — owner starts D when available) | `phase02/integration` | `.../agents/D-PACKAGES/HANDOFF.md` |
 | E-QA | `phase02/qa` (created by E) | `phase02/integration` | `.../agents/E-QA/HANDOFF.md` |
 
 A does not create B/C/D/E branches. No workstream PR targets `main`.

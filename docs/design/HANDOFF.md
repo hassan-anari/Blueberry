@@ -35,3 +35,6 @@ Added AUTO-01..05, INBOX-01, ANL-01..03 (AUTO-02 with 4 validation variants; flo
 
 ## Checkpoint 7 — Batch 08 Settings drafts (43/43 desktop drafts)
 Added SET-01..05 (SET-01 with 4 validation variants incl. independent Dark/Light palette editor with contrast warning and live preview). All 43 remaining desktop archetypes now have draft PNGs. Next: shared overlays OV-01..11, external WEB/OPS surfaces, galleries, traceability, component and interaction specs.
+
+## Checkpoint 8 — Shared overlays + external surfaces drafts
+Added OV-01..11 (drafts/shared/, OV-04 and OV-05 with 4 validation variants) and WEB-01, WEB-02, OPS-01, OPS-02 (drafts/external/), kept separate from the 46-desktop count. Next: component library sheet, galleries, traceability register, component & screen specifications, validation report.

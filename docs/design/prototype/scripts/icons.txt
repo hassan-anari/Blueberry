@@ -15,3 +15,4 @@ receipt credit-card wallet life-buoy bug file-down file-up file-check file-warni
 dot square-check square-dashed circle cuboid orbit route waypoints locate locate-fixed square-play gallery-vertical-end images image-plus audio-waveform volume-x
 flame sparkle text-cursor-input form-input clipboard-list clipboard-check list-ordered table-2 mouse-pointer-click toggle-right power plug unplug
 ban
+hand

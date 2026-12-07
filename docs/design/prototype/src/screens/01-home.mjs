@@ -13,10 +13,12 @@ const att = (icon, k, title, detail, cta, to) => `<div class="li" ${go(to)} styl
 
 function week() {
   const fa = T('en', 'fa') === 'fa';
-  const days = [7, 8, 9, 10, 11, 12, 13].map((d) => ({ d, j: toJalali(2026, 12, d)[2] }));
-  const names = fa ? ['دوشنبه', 'سه‌شنبه', 'چهارشنبه', 'پنجشنبه', 'جمعه', 'شنبه', 'یکشنبه'] : ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+  // Same calendar week as PLAN-02 (not a rolling 7 days): FA weeks start Saturday, EN weeks start Monday. Today = Mon 7 Dec 2026.
+  const days = (fa ? [5, 6, 7, 8, 9, 10, 11] : [7, 8, 9, 10, 11, 12, 13]).map((d) => ({ d, j: toJalali(2026, 12, d)[2] }));
+  const names = fa ? ['شنبه', 'یکشنبه', 'دوشنبه', 'سه‌شنبه', 'چهارشنبه', 'پنجشنبه', 'جمعه'] : ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+  const TODAY = 7, REST = 11; // fixture today; Friday rest day
   const ev = { 7: [['film', T('Film · Bazaar Story', 'فیلم · قصهٔ بازار')], ['edit', T('Edit due · Travel Promo', 'تدوین · تبلیغ سفر')]], 8: [['pub', T('Tehran rooftops 19:30', 'بام‌های تهران ۱۹:۳۰')]], 9: [['pub', T('Saffron tea 12:00', 'چای زعفران ۱۲:۰۰')], ['pub', T('Travel Promo 19:30', 'تبلیغ سفر ۱۹:۳۰')]], 10: [['film', T('Batch · Forest weekend', 'گروهی · جنگل')], ['appr', T('Approve · Bazaar Story', 'تأیید · قصهٔ بازار')]], 11: [], 12: [['film', T('Film · Desert Road', 'فیلم · جادهٔ کویر')], ['pub', T('Zereshk polo', 'زرشک‌پلو')]], 13: [['pub', T('Balloon morning', 'صبح بالن')]] };
-  return `<div style="display:grid;grid-template-columns:repeat(7,1fr);gap:6px">${days.map(({ d, j }, i) => `<div class="col g4" style="padding:8px;border-radius:8px;border:1px solid ${i === 0 ? 'var(--accentSoft)' : 'var(--line)'};background:${i === 4 ? 'transparent' : 'var(--background)'};min-height:136px"><div class="row fs12"><span class="w6 grow">${names[i]}</span><span class="muted num">${fa ? N(j) : d}</span></div><span class="fs12 faint ${fa ? 'ltr' : ''}" style="text-align:start">${fa ? `${d} Dec` : `${j} Azar`}</span>${(ev[d] || []).map(([k, t]) => `<div class="ev ${k}" style="white-space:normal;line-height:1.3"><span>${t}</span></div>`).join('')}${i === 4 ? `<span class="fs12 faint">${T('No shoots · rest day', 'بدون فیلمبرداری')}</span>` : ''}</div>`).join('')}</div>`;
+  return `<div style="display:grid;grid-template-columns:repeat(7,1fr);gap:6px">${days.map(({ d, j }, i) => `<div class="col g4" style="padding:8px;border-radius:8px;border:1px solid ${d === TODAY ? 'var(--accentSoft)' : 'var(--line)'};background:${d === REST ? 'transparent' : 'var(--background)'};min-height:136px"><div class="row fs12"><span class="w6 grow">${names[i]}</span><span class="muted num">${fa ? N(j) : d}</span></div><span class="fs12 faint ${fa ? 'ltr' : ''}" style="text-align:start">${fa ? `${d} Dec` : `${j} Azar`}</span>${(ev[d] || []).map(([k, t]) => `<div class="ev ${k}" style="white-space:normal;line-height:1.3"><span>${t}</span></div>`).join('')}${d === REST ? `<span class="fs12 faint">${T('No shoots · rest day', 'بدون فیلمبرداری')}</span>` : ''}</div>`).join('')}</div>`;
 }
 
 const HOME01 = {

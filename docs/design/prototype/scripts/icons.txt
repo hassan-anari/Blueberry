@@ -10,10 +10,10 @@ circle-check circle-alert triangle-alert circle-x info badge-check loader circle
 undo-2 redo-2 save log-out log-in fingerprint smartphone laptop qr-code keyboard languages scaling contrast type-outline gauge cpu memory-stick database server
 flag target trending-up trending-down activity chart-line chart-pie chart-bar beaker flask-conical lightbulb-off shuffle repeat calendar-clock calendar-check calendar-x
 inbox tags user-check user-round-cog bot send-horizontal reply corner-down-right square-pen notebook-pen book-open library newspaper rss
-list-filter arrow-up-down sort-desc move-right grip-vertical expand shrink fullscreen picture-in-picture-2 monitor-play aperture focus crop ratio
+list-filter arrow-up-down arrow-down-wide-narrow move-right grip-vertical expand shrink fullscreen picture-in-picture-2 monitor-play aperture focus crop ratio
 receipt credit-card wallet life-buoy bug file-down file-up file-check file-warning shield-alert package-check package-plus package-x package-open
 dot square-check square-dashed circle cuboid orbit route waypoints locate locate-fixed square-play gallery-vertical-end images image-plus audio-waveform volume-x
-flame sparkle text-cursor-input form-input clipboard-list clipboard-check list-ordered table-2 mouse-pointer-click toggle-right power plug unplug
+flame sparkle text-cursor-input rectangle-ellipsis clipboard-list clipboard-check list-ordered table-2 mouse-pointer-click toggle-right power plug unplug
 ban
 hand
 armchair

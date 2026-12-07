@@ -12,11 +12,11 @@
 @font-face { font-family: Vazirmatn; font-weight: 700; src: url(../assets/fonts/vazirmatn-arabic-700-normal.woff2) format("woff2"); unicode-range: U+0600-06FF, U+0750-077F, U+200C-200E, U+FB50-FDFF, U+FE70-FEFF; }
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
-html { --hover: color-mix(in srgb, var(--text) 6%, transparent); --press: color-mix(in srgb, var(--text) 10%, transparent);
+html, .cv-scope { --hover: color-mix(in srgb, var(--text) 6%, transparent); --press: color-mix(in srgb, var(--text) 10%, transparent);
   --sel: color-mix(in srgb, var(--accent) 12%, transparent); --line: var(--border); --soft: color-mix(in srgb, var(--elevated) 60%, var(--surface));
   --ok-bg: color-mix(in srgb, var(--success) 16%, transparent); --warn-bg: color-mix(in srgb, var(--warning) 16%, transparent);
   --err-bg: color-mix(in srgb, var(--error) 16%, transparent); --info-bg: color-mix(in srgb, var(--info) 16%, transparent);
-  --canvas: #111110; /* theme-independent neutral media working surface (VISUAL_DIRECTION: canvas may stay dark) */ }
+  --canvas: var(--cv-surface); /* theme-independent neutral media working surface (DESIGN_TOKENS.json canvas.surface) */ }
 body { width: var(--vw, 1600px); height: var(--vh, 1000px); overflow: hidden; background: var(--background); color: var(--text);
   font-family: Inter, Vazirmatn, system-ui, sans-serif; font-size: 14px; line-height: 1.4; -webkit-font-smoothing: antialiased; }
 html[lang=fa] body { font-family: Vazirmatn, Inter, system-ui, sans-serif; }
@@ -284,5 +284,11 @@ html[dir=rtl] .kv > span[dir=auto] { text-align: right; }
 .collapsed .sb-logo { flex-direction: column; gap: 8px; padding-bottom: 10px; }
 .collapsed .sb-logo .coll { width: 28px; height: 22px; }
 .scrolly { overflow-y: auto; } .scrolly > * { flex: none !important; }
-/* Theme-independent canvas palette for editor viewports (3D scene, previews). Proposed alongside --canvas; pending owner confirmation (OWNER_DECISIONS). */
-:root { --cv-floor: #1E1E1C; --cv-wall: #262522; --cv-wall2: #2B2A27; --cv-raised: #2A2A27; --cv-chip: #1B1B19; --cv-line: #34332F; --cv-text: #F2F0EA; --cv-muted: #B7B3A8; --cv-faint: #8A877D; --cv-rig: #7D7A71; --cv-accent: #C9C3A3; --cv-light: #CEB477; --cv-x: #D18A84; --cv-y: #84B899; --cv-z: #8CA9C8; --cv-talent: #8CA9C8; --cv-talent2: #A9BED6; --cv-prop: #4A3F33; --cv-prop2: #5A4D3E; --cv-glass: #3A3E44; --cv-glass2: #4A4E55; --cv-dark: #141413; --cv-body: #E4E0D6; --cv-lens: #1B1B19; --cv-lightbox: #3B3830; }
+/* --cv-* editor canvas roles are generated into out/tokens.css from DESIGN_TOKENS.json "canvas" (owner-approved 2026-12-08) */
+
+/* Notifications (toasts) live in the free workspace: between the sidebar and an open overlay Agent Dock. Mirror-safe
+   (logical insets only). --sb-w follows the expanded/collapsed sidebar; --dock-occupied is set while the dock overlays. */
+.app { --sb-w: 252px; } .app.collapsed { --sb-w: 68px; }
+body:has(.agent-dock-open) { --dock-occupied: calc(var(--dock-w, 380px) + 24px); }
+.toast-zone { position: fixed; bottom: 22px; inset-inline-start: var(--sb-w, 252px); inset-inline-end: var(--dock-occupied, 0px); display: flex; align-items: center; justify-content: center; gap: 12px; padding-inline: 12px; pointer-events: none; z-index: 31; }
+.toast-zone .toast { pointer-events: auto; max-width: 100%; }

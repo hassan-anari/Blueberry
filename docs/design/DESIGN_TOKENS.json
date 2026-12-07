@@ -1,6 +1,6 @@
 {
-  "revision": "0.2.0-revised-direction",
-  "status": "OWNER_APPROVED_REVISED_DIRECTION_NATIVE_VALIDATION_PENDING",
+  "revision": "0.3.0-final-design-closure",
+  "status": "OWNER_APPROVED_DESIGN_FROZEN_NATIVE_VALIDATION_PENDING",
   "themes": {
     "dark": {
       "background": "#141413",
@@ -16,7 +16,7 @@
       "warning": "#CEB477",
       "error": "#D18A84",
       "info": "#8CA9C8",
-      "textMuted": "#8A867C",
+      "textMuted": "#8F8B80",
       "accentSoft": "#B8B18E",
       "accentHover": "#D7D1B3"
     },
@@ -34,7 +34,7 @@
       "warning": "#785716",
       "error": "#A43F39",
       "info": "#365F89",
-      "textMuted": "#73716A",
+      "textMuted": "#686660",
       "accentSoft": "#595545",
       "accentHover": "#3D3B35"
     }
@@ -67,7 +67,8 @@
     "sizes": [
       18,
       20
-    ]
+    ],
+    "library": "lucide-static 0.468.0 (vendored SVG subset, design prototype only)"
   },
   "spacing": [
     4,
@@ -91,11 +92,16 @@
       12
     ]
   },
-  "themeModes": [
-    "dark",
-    "light",
-    "system"
-  ],
+  "themeModes": {
+    "options": [
+      "system",
+      "dark",
+      "light"
+    ],
+    "default": "system",
+    "fallback": "dark",
+    "note": "System follows the OS appearance; when it is unavailable the fallback is Dark. Dark and Light palettes are independently user-configurable."
+  },
   "effects": {
     "blur": false,
     "glassmorphism": false,
@@ -103,7 +109,7 @@
     "gradient": "rare",
     "animation": "short functional; reduced motion respected"
   },
-  "notes": "Revised pilot direction accepted by owner. Values are design defaults, not pixel measurements. Light-mode extensions and derived roles are initial proposals. Check actual native contrast, DPI, RTL, focus and states before component acceptance.",
+  "notes": "Owner-approved final design tokens (2026-12-08 closure). Values are design defaults in logical px. Native contrast, DPI, RTL, focus and component states must still be validated in Phase 02 before implementation acceptance.",
   "customization": {
     "mode": [
       "dark",
@@ -140,5 +146,44 @@
     "selectedItems": "thin outline or restrained tint",
     "charts": "neutral baseline and purposeful emphasis",
     "heuristic": "70/20/10 neutral/secondary/accent+semantic maximum visual emphasis guide, not pixel quota"
+  },
+  "canvas": {
+    "description": "Theme-independent editor canvas palette (owner-approved 2026-12-08). Used by editor viewports and media/preview frames (DIR-03 3D viewport, SOC-03 phone frame, DIR-05 teleprompter, media canvases). Theme switching never changes these values. Kept separate from application theme colours, user content colours, brand colours and rendered subtitle colours (see THEME_AND_BRANDING.md).",
+    "cssPrefix": "--cv-",
+    "chromeOnCanvas": "Application components placed on the canvas (badges, buttons) resolve with the dark theme roles (.cv-scope) so they keep their contrast in Light mode.",
+    "roles": {
+      "surface": "#111110",
+      "floor": "#1E1E1C",
+      "wall": "#262522",
+      "wall2": "#2B2A27",
+      "raised": "#2A2A27",
+      "chip": "#1B1B19",
+      "line": "#34332F",
+      "text": "#F2F0EA",
+      "muted": "#B7B3A8",
+      "faint": "#8A877D",
+      "rig": "#7D7A71",
+      "accent": "#C9C3A3",
+      "light": "#CEB477",
+      "x": "#D18A84",
+      "y": "#84B899",
+      "z": "#8CA9C8",
+      "talent": "#8CA9C8",
+      "talent2": "#A9BED6",
+      "prop": "#4A3F33",
+      "prop2": "#5A4D3E",
+      "glass": "#3A3E44",
+      "glass2": "#4A4E55",
+      "dark": "#141413",
+      "body": "#E4E0D6",
+      "lens": "#1B1B19",
+      "lightbox": "#3B3830"
+    }
+  },
+  "contrast": {
+    "normalText": 4.5,
+    "largeText": 3.0,
+    "largeTextDefinition": ">= 24 px, or >= 18.66 px at weight >= 700",
+    "2026-12-08": "textMuted raised (dark #8A867C -> #8F8B80, light #73716A -> #686660) so muted readable text reaches >= 4.5:1 on background, surface and elevated. Measured by prototype/scripts/qa_contrast.py; not an accessibility certification."
   }
 }

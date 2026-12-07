@@ -10,7 +10,9 @@ const inventory = JSON.parse(fs.readFileSync(path.join(ROOT, '..', 'SCREEN_INVEN
 const surfaceById = Object.fromEntries(inventory.surfaces.map((s) => [s.id, s]));
 
 const cssVars = (t) => Object.entries(t).map(([k, v]) => `--${k}:${v};`).join('');
-const themeCss = `html{${cssVars(tokens.themes.dark)}color-scheme:dark}html.light{${cssVars(tokens.themes.light)}color-scheme:light}`;
+const cvVars = Object.entries(tokens.canvas.roles).map(([k, v]) => `--cv-${k}:${v};`).join('');
+// Theme roles, then the theme-independent canvas palette; .cv-scope = app components drawn on a canvas keep the dark roles.
+const themeCss = `html{${cssVars(tokens.themes.dark)}color-scheme:dark}html.light{${cssVars(tokens.themes.light)}color-scheme:light}html{${cvVars}}html .cv-scope,html.light .cv-scope{${cssVars(tokens.themes.dark)}color-scheme:dark}`;
 fs.mkdirSync(path.join(ROOT, 'out'), { recursive: true });
 fs.writeFileSync(path.join(ROOT, 'out', 'tokens.css'), `/* generated from DESIGN_TOKENS.json ${tokens.revision} — do not edit */\n${themeCss}\n`);
 
@@ -45,5 +47,8 @@ for (const s of screens) {
   }
 }
 fs.writeFileSync(path.join(ROOT, 'out', 'manifest.json'), JSON.stringify(manifest, null, 1));
-if (ctx.missingIcons.size) console.warn('MISSING ICONS:', [...ctx.missingIcons].join(' '));
+// Icons: every icon used by a screen and every entry of the vendored subset (scripts/icons.txt) must exist in assets/icons.
+const listed = fs.readFileSync(path.join(ROOT, 'scripts', 'icons.txt'), 'utf8').split(/\s+/).filter(Boolean);
+const unvendored = listed.filter((n) => !fs.existsSync(path.join(ROOT, 'assets', 'icons', `${n}.svg`)));
+if (ctx.missingIcons.size || unvendored.length) { console.error('MISSING ICONS:', [...ctx.missingIcons, ...unvendored].join(' ')); process.exitCode = 1; }
 console.log(`built ${manifest.length} html files`);

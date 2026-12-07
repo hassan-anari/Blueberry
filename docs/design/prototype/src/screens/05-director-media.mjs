@@ -153,7 +153,7 @@ const DIR05 = {
     states: ['Script not approved → shows latest approved version with notice', 'Paused', 'Mirror on', 'Window below 1024 px: controls collapse to a bottom bar'],
     minSize: 'Works from 1024 × 640; text column max 960 px; controls auto-hide after 3 s of playback.',
   },
-  render: () => `<div style="height:1000px;background:var(--canvas);color:#F2F0EA;display:flex;flex-direction:column">
+  render: () => `<div class="cv-scope" style="height:1000px;background:var(--canvas);color:#F2F0EA;display:flex;flex-direction:column">
     <header class="row g12" style="height:60px;padding:0 24px;border-bottom:1px solid #2A2A27">${btn(T('Exit', 'خروج'), { icon: 'arrow-left', kind: 'ghost', cls: 'tp' })}<span class="w6 fs16">${T('Teleprompter', 'تله‌پرامپتر')}</span><span class="fs13" style="color:#B7B3A8">${T('Travel Promo · script v3 (approved) · scene 3 of 5', 'تبلیغ سفر · فیلمنامهٔ v3 · صحنهٔ ۳ از ۵')}</span><span class="grow"></span>${badge(T('Approved version', 'نسخهٔ تأییدشده'), 'ok', { icon: 'badge-check' })}<span class="fs13" style="color:#B7B3A8">${T('Elapsed', 'سپری‌شده')} <span class="num">0:14</span> / <span class="num">0:38</span></span></header>
     <div style="flex:1;position:relative;overflow:hidden;display:flex;justify-content:center">
       <div style="position:absolute;top:0;left:0;right:0;height:180px;background:linear-gradient(var(--canvas),transparent);z-index:2"></div>
@@ -161,7 +161,7 @@ const DIR05 = {
       <div style="position:absolute;top:396px;left:0;right:0;height:176px;border-top:1px solid #3A3934;border-bottom:1px solid #3A3934;background:rgba(201,195,163,.06)"></div>
       <div style="position:absolute;top:468px;inset-inline-start:120px;color:#C9C3A3">${I('play', 'l')}</div>
       <div dir="rtl" style="width:960px;font-family:Vazirmatn;font-size:46px;line-height:1.9;font-weight:500;padding-top:96px;text-align:right">
-        <div style="color:#5E5C55">صبح زود راه می‌افتیم؛ مه هنوز روی درخت‌هاست</div>
+        <div style="color:#636159">صبح زود راه می‌افتیم؛ مه هنوز روی درخت‌هاست</div>
         <div style="color:#7D7A71">و هیچ‌کس عجله ندارد.</div>
         <div style="color:#8A877D;font-size:18px;font-weight:400;margin:10px 0">— ${T('Scene 3 · Why we guide slowly', 'صحنهٔ ۳ · چرا آرام')} —</div>
         <div style="color:#F2F0EA">گروه‌های کوچک، راهنمای نُه‌ساله،</div>

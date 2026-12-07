@@ -74,7 +74,7 @@ export const spark = (pts, o = {}) => { const w = o.w || 80, h = o.h || 28; cons
 export const tooltip = (t) => `<span class="tooltip">${t}</span>`;
 export const empty = (icon, title, text, action = '', o = {}) => `<div class="empty" style="${o.style || ''}">${I(icon, 'xl')}<div class="w6" style="color:var(--text)">${title}</div><div class="fs13" style="max-width:340px">${text}</div>${action}</div>`;
 export const menu = (items, o = {}) => `<div class="menu" style="${o.style || ''}">${items.map((m) => (m === '-' ? '<div class="hr" style="margin:4px 0"></div>' : `<div class="${cx('mi', m.hl && 'hl', m.dis && 'dis', m.danger && 'danger')}">${m.icon ? I(m.icon, 's') : ''}<span>${m.label}</span>${m.k ? `<span class="k">${m.k}</span>` : ''}</div>`)).join('')}</div>`;
-export const fixtureTag = () => `<div class="fixture">${T('Design fixture data · Draft proposal — not owner-approved', 'داده‌های نمونهٔ طراحی · پیش‌نویس — تأییدنشده توسط مالک')}</div>`;
+export const fixtureTag = () => `<div class="fixture">${T('Design fixture data · Owner-approved design reference — not production UI', 'داده‌های نمونهٔ طراحی · مرجع طراحی تأییدشده — نه رابط محصول')}</div>`;
 
 /** Inspector section */
 export const insp = (title, body, o = {}) => `<div class="insp-sec" style="${o.style || ''}"><div class="insp-h"><span class="row g8">${o.icon ? I(o.icon, 's') : ''}${title}</span>${o.right || I(o.collapsed ? 'chevron-down' : 'chevron-up', 's')}</div>${o.collapsed ? '' : body}</div>`;

@@ -1,3 +1,7 @@
 # Handoff
 
 New docs-only design branch docs/product-layout, frozen parent 349a0fdf213e6e9535d27131a058e67c04b7a68e. Scope: screen inventory + navigation proposal only. No UI mockups, design tokens, code, dependencies, workflows or changes to freeze. Verification before publishing: 267 feature IDs mapped, no unknown IDs, 46 desktop / 11 shared / 4 external. Verify remote SHA and PR metadata after push. Draft targeting PR #5 branch because freeze is not on main. Never merge without owner approval; retarget only when appropriate after parent approval. Next: review route grouping and approve design direction; make representative screens before scaling. Maintain incremental checkpoints per AGENTS.md.
+
+## Owner direction checkpoint — 2026-12-07
+
+Prior verified design head 4f6491a685d889b63bc790f57613b14f2a3766a6. Owner approved warm minimalist direction, Dark/Light/System, optional user-initiated package downloads and GitHub Releases in-app updates. Added visual spec/tokens and distribution contract; updated navigation, existing routes and indexes. No new feature IDs or screen counts. Root agent instructions link normative supplement; frozen Phase 00 and original freeze inventory unchanged. No production code, build, release or workflow changes. Current task ends at docs; next representative screen visual design. Verify remote head and coverage, record actual SHA in PR #10 body. Preserve stacked base PR #5 unmerged.

@@ -1,0 +1,101 @@
+{
+  "revision": "0.1.0-direction",
+  "status": "OWNER_APPROVED_DIRECTION_TOKEN_VALUES_INITIAL",
+  "themes": {
+    "dark": {
+      "background": "#141413",
+      "surface": "#201F1D",
+      "elevated": "#2B2A27",
+      "border": "#393834",
+      "accent": "#DCD7B9",
+      "text": "#F1F0EB",
+      "textSecondary": "#B8B5AD",
+      "onAccent": "#24231E",
+      "focus": "#DCD7B9",
+      "success": "#84B899",
+      "warning": "#CEB477",
+      "error": "#D18A84",
+      "info": "#8CA9C8"
+    },
+    "light": {
+      "background": "#F3F2EF",
+      "surface": "#FAFAF8",
+      "elevated": "#E9E8E4",
+      "border": "#DAD9D4",
+      "accent": "#292824",
+      "text": "#222220",
+      "textSecondary": "#64635D",
+      "onAccent": "#FAFAF8",
+      "focus": "#595545",
+      "success": "#326B48",
+      "warning": "#785716",
+      "error": "#A43F39",
+      "info": "#365F89"
+    }
+  },
+  "typography": {
+    "latin": "Inter 4.1",
+    "persian": "Vazirmatn 33.003",
+    "body": [
+      14,
+      15
+    ],
+    "secondary": [
+      12,
+      13
+    ],
+    "pageTitle": [
+      24,
+      28
+    ],
+    "weights": [
+      400,
+      500,
+      600,
+      700
+    ],
+    "unit": "logical px at 100% scaling"
+  },
+  "icons": {
+    "family": "Lucide",
+    "sizes": [
+      18,
+      20
+    ]
+  },
+  "spacing": [
+    4,
+    8,
+    12,
+    16,
+    24,
+    32
+  ],
+  "controlHeight": [
+    36,
+    40
+  ],
+  "radius": {
+    "controls": [
+      6,
+      8
+    ],
+    "cards": [
+      10,
+      12
+    ]
+  },
+  "themeModes": [
+    "dark",
+    "light",
+    "system"
+  ],
+  "effects": {
+    "blur": false,
+    "glassmorphism": false,
+    "shadow": "minimal",
+    "gradient": "rare",
+    "animation": "short functional; reduced motion respected"
+  },
+  "notes": "Initial semantic tokens, not pixel-extracted from references. Secondary text, focus, on-accent and light semantic colors added as implementation proposals. Validate contrast, DPI and actual CUI rendering before final freeze."
+}

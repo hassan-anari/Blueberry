@@ -1,7 +1,7 @@
 {
-  "revision": "0.1.0-design-proposal",
+  "revision": "0.2.0-design-direction",
   "base_sha": "349a0fdf213e6e9535d27131a058e67c04b7a68e",
-  "status": "PROPOSED_FOR_OWNER_REVIEW",
+  "status": "OWNER_APPROVED_DIRECTION_LAYOUT_DETAILS_PENDING",
   "counts": {
     "desktop": 46,
     "shared": 11,
@@ -814,7 +814,7 @@
         "BB-CORE-013",
         "BB-CORE-019"
       ],
-      "description": "UI locale/theme, keyboard, scaling and operational language capabilities."
+      "description": "UI locale, Dark/Light/System (Warm Graphite/Warm Neutral), keyboard, scaling, operational language capabilities."
     },
     {
       "id": "SET-02",
@@ -835,7 +835,7 @@
         "BB-TPL-005",
         "BB-3D-004"
       ],
-      "description": "Catalog/installed/version pins/dependencies/download and offline import, size, cancel."
+      "description": "Optional module/resource catalog, installed status and exact versions, size/dependency confirmation, download/update/remove, pins, rollback, offline import; no automatic first-launch pack downloads."
     },
     {
       "id": "SET-03",
@@ -887,7 +887,7 @@
         "BB-CORE-018",
         "BB-SOC-007"
       ],
-      "description": "Version, safe update, module lifecycle state, diagnostic export."
+      "description": "Installed core version, GitHub Releases check, release notes, download size, in-app update and restart, rollback/recovery, module lifecycle and diagnostics."
     },
     {
       "id": "OV-01",
@@ -928,9 +928,10 @@
         "BB-AGT-005",
         "BB-INBOX-011",
         "BB-WORK-013",
-        "BB-MEDIA-012"
+        "BB-MEDIA-012",
+        "BB-CORE-015"
       ],
-      "description": "Cross-module jobs, progress, cancel where supported."
+      "description": "Cross-module jobs, downloads and update staging, progress/cancel where supported; no forced restart during active work."
     },
     {
       "id": "OV-04",
@@ -958,7 +959,7 @@
         "BB-TPL-004",
         "BB-3D-004"
       ],
-      "description": "Dependency/size/trust/pin, retry/offline import."
+      "description": "Contextual install on first use: required vs optional dependencies, incremental download/installed size, consent, verification, retry/cancel/offline import; keep other workflows usable."
     },
     {
       "id": "OV-06",
@@ -1051,9 +1052,10 @@
       "title": "Public product / downloads",
       "kind": "external_surface",
       "features": [
-        "BB-ACC-010"
+        "BB-ACC-010",
+        "BB-CORE-015"
       ],
-      "description": "Public site, compatibility and signed downloads."
+      "description": "Public product site and initial lightweight core download from approved GitHub Release; subsequent updates in-app."
     },
     {
       "id": "WEB-02",
@@ -1104,7 +1106,7 @@
         "BB-CORE-018",
         "BB-CORE-019"
       ],
-      "description": "Cross-cutting implementation/test; no dedicated route needed."
+      "description": "Cross-cutting core-only distribution, independent package versions and verified GitHub Releases updater, storage/recovery and ABI acceptance; no dedicated route needed."
     },
     {
       "id": "SYS-02",
@@ -1338,6 +1340,8 @@
       "surface_ids": [
         "SET-02",
         "SET-05",
+        "OV-03",
+        "WEB-01",
         "SYS-01"
       ]
     },
@@ -3340,5 +3344,12 @@
         "OPS-02"
       ]
     }
-  ]
+  ],
+  "owner_direction": {
+    "date": "2026-12-07",
+    "visual": "Warm Minimalist Creative Workspace",
+    "distribution": "Core only, explicit user-triggered optional packages",
+    "updates": "In-app verified GitHub Releases updates",
+    "details": "Visual mockups and final implementation specifications pending."
+  }
 }

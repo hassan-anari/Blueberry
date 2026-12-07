@@ -97,11 +97,11 @@
 
 | ID | Surface | Route / boundary | Coverage |
 |---|---|---|---|
-| SET-01 | General & appearance | settings/general | UI locale/theme, keyboard, scaling and operational language capabilities. |
-| SET-02 | Packages & resources | settings/packages | Catalog/installed/version pins/dependencies/download and offline import, size, cancel. |
+| SET-01 | General & appearance | settings/general | UI locale, Dark/Light/System (Warm Graphite/Warm Neutral), keyboard, scaling, operational language capabilities. |
+| SET-02 | Packages & resources | settings/packages | Optional module/resource catalog, installed status and exact versions, size/dependency confirmation, download/update/remove, pins, rollback, offline import; no automatic first-launch pack downloads. |
 | SET-03 | Storage, sync & recovery | settings/storage | Autosave, cache, outbox, conflicts, backup/recovery, relink. |
 | SET-04 | Account, privacy & support | settings/account | Session, usage, subscription gated, delete/export data, diagnostics/support. |
-| SET-05 | Updates & diagnostics | settings/diagnostics | Version, safe update, module lifecycle state, diagnostic export. |
+| SET-05 | Updates & diagnostics | settings/diagnostics | Installed core version, GitHub Releases check, release notes, download size, in-app update and restart, rollback/recovery, module lifecycle and diagnostics. |
 
 ## Shared overlays
 
@@ -109,9 +109,9 @@
 |---|---|---|---|
 | OV-01 | Contextual agent dock | shared_surface | Global right/leading dock (mirror per locale), linked content scope. |
 | OV-02 | Global search / workspace switch | shared_surface | Overlay; route to exact item. |
-| OV-03 | Job center / notifications | shared_surface | Cross-module jobs, progress, cancel where supported. |
+| OV-03 | Job center / notifications | shared_surface | Cross-module jobs, downloads and update staging, progress/cancel where supported; no forced restart during active work. |
 | OV-04 | Approval / diff / conflict | shared_surface | Reusable revision-aware modal/sheet; approve exact digest. |
-| OV-05 | Resource install / missing pack | shared_surface | Dependency/size/trust/pin, retry/offline import. |
+| OV-05 | Resource install / missing pack | shared_surface | Contextual install on first use: required vs optional dependencies, incremental download/installed size, consent, verification, retry/cancel/offline import; keep other workflows usable. |
 | OV-06 | Media import / relink / consent | shared_surface | Shared file picker and consent, no raw upload by default. |
 | OV-07 | Capability unavailable / reconnect | shared_surface | Honest offline, disabled, permission, unsupported and provider outage states. |
 | OV-08 | Template preset / version detail | shared_surface | Reusable browser detail, install and pin. |
@@ -123,7 +123,7 @@
 
 | ID | Surface | Route / boundary | Coverage |
 |---|---|---|---|
-| WEB-01 | Public product / downloads | external_surface | Public site, compatibility and signed downloads. |
+| WEB-01 | Public product / downloads | external_surface | Public product site and initial lightweight core download from approved GitHub Release; subsequent updates in-app. |
 | WEB-02 | Account / billing portal | external_surface | Approved provider only; subscription/usage/privacy. |
 | OPS-01 | Support / administration | external_surface | Role-scoped operator console; not creator shell. |
 | OPS-02 | Template Factory | external_surface | Internal authoring, validation, previews, signing/publication; not seller storefront. |
@@ -132,7 +132,7 @@
 
 | ID | Surface | Route / boundary | Coverage |
 |---|---|---|---|
-| SYS-01 | Native shell and persistence | cross_cutting | Cross-cutting implementation/test; no dedicated route needed. |
+| SYS-01 | Native shell and persistence | cross_cutting | Cross-cutting core-only distribution, independent package versions and verified GitHub Releases updater, storage/recovery and ABI acceptance; no dedicated route needed. |
 | SYS-02 | AI service and evaluation | cross_cutting | Adapter, permission, injection and evaluation contracts. |
 | SYS-03 | Provider and scheduler jobs | cross_cutting | Durable service operation; user sees real states. |
 | SYS-04 | Media / render / licensing | cross_cutting | Engine and rights acceptance separate from UI. |
@@ -147,3 +147,7 @@
 | FUT-LATER | Deferred capabilities | deferred | No V1 UI work for mobile companion, translation, character animation or animated previs. |
 
 Exact per-feature mapping in SCREEN_INVENTORY.json. Page routes are stable internal identifiers, not web URLs or required separate windows. Detail route instances share a single layout. Tabs, drawers, wizard steps and states require subsequent interaction specs; do not inflate count into independent pages. No V2 editor or future platform implementation.
+
+## 2026-12-07 owner direction
+
+Visual direction, Core-only installation, user-triggered packages and in-app GitHub Releases update flow approved; no new desktop archetypes. SET-02/SET-05, OV-03/OV-05, WEB-01 and SYS-01 carry updated requirements. See VISUAL_DIRECTION.md and DISTRIBUTION_AND_UPDATES.md. Exact per-feature coverage remains in JSON.

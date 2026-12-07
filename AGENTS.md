@@ -1,6 +1,6 @@
 # Blueberry — mandatory agent instructions
 
-Owner-approved development policy, 2026-12-06. Applies to every development, feasibility, remediation and documentation task in this repository. Read these instructions before changing files. Read [Architecture Freeze](docs/freeze/README.md), [Phase 00](docs/phase00/README.md) and [current decisions](docs/phase00/DEVELOPMENT_DECISIONS.md); use the task's frozen input revisions and explicit scope. More specific owner instructions govern the assigned task. Never treat a proposal or a feasibility result as release approval.
+Owner-approved development policy, 2026-12-06. Applies to every development, feasibility, remediation and documentation task in this repository. Read these instructions before changing files. Read [Architecture Freeze](docs/freeze/README.md), [Phase 00](docs/phase00/README.md) and [current decisions](docs/phase00/DEVELOPMENT_DECISIONS.md); read the [approved visual direction](docs/design/VISUAL_DIRECTION.md) and [distribution/update contract](docs/design/DISTRIBUTION_AND_UPDATES.md) when working on UI, packaging, versioning or releases; use the task's frozen input revisions and explicit scope. More specific owner instructions govern the assigned task. Never treat a proposal or a feasibility result as release approval.
 
 ## Mandatory incremental GitHub checkpoints and recovery
 

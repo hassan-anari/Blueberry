@@ -29,8 +29,10 @@ typedef enum bbf_pkg_class {    /* privilege class, derived from manifest "kind"
 
 typedef struct bbf_pkgmgr bbf_pkgmgr;
 
-/* kind -> class: "module"|"engine"|"runtime" -> NATIVE; "model" -> MODEL; "asset"|"material" -> ASSET;
- * "template"|"font"|"language"|"catalog"|"data" -> DATA; "placeholder" -> PLACEHOLDER; else UNKNOWN. */
+/* manifest kind -> class (PR #9 vocabulary): native_module|asr-runtime|media-component|director-engine|hw-accel|runtime
+ * -> NATIVE; asr-model|language-pack|semantic-model|segmentation-model|visual-model -> MODEL; 3d-asset|asset-pack|emoji
+ * -> ASSET; subtitle-template|font|template-pack|catalog -> DATA; placeholder -> PLACEHOLDER; anything else -> UNKNOWN
+ * (rejected; PR #9 defaulted to DATA — PH02-DEC-014). */
 BBF_API int bbf_pkg_class_of(const char *kind);
 BBF_API const char *bbf_pkg_class_name(int cls);
 
@@ -63,7 +65,7 @@ BBF_API int bbf_pkg_remove(bbf_pkgmgr *pm, const char *id, const char *version, 
 BBF_API int bbf_pkg_rollback(bbf_pkgmgr *pm, const char *id, bbf_error *err);
 BBF_API int bbf_pkg_verify(bbf_pkgmgr *pm, const char *id, bbf_error *err);
 
-/* queries */
+/* queries. bbf_pkg_active: 1 if installed + active (fills version/dir), else 0 — a predicate, fails closed. */
 BBF_API int bbf_pkg_active(bbf_pkgmgr *pm, const char *id, char *version, size_t vcap, char *dir, size_t dcap);
 BBF_API char *bbf_pkg_list_json(bbf_pkgmgr *pm, bbf_error *err);                          /* owned */
 BBF_API int bbf_pkg_provider(bbf_pkgmgr *pm, const char *cap_id, char *package_id, size_t cap);
@@ -79,7 +81,7 @@ typedef struct bbf_extract_limits {
     uint32_t max_files, max_ratio;
 } bbf_extract_limits;
 BBF_API int bbf_extract_zip_safe(const char *zip_path, const char *dst, const bbf_extract_limits *lim, int allow_exec, bbf_error *err);
-BBF_API int bbf_path_component_safe(const char *rel);
+BBF_API int bbf_path_component_safe(const char *rel);   /* 1 if acceptable, else 0 (predicate, fails closed) */
 
 BBF_EXTERN_C_END
 #endif

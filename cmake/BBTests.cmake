@@ -1,0 +1,11 @@
+# Test helpers. Owner: A-CORE. Labels: contract core ui storage packages acceptance heavy.
+function(bb_add_test name label)
+  add_executable(${name} ${ARGN})
+  target_link_libraries(${name} PRIVATE bbf_app)
+  target_include_directories(${name} PRIVATE ${CMAKE_SOURCE_DIR}/tests/contract)
+  if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(${name} PRIVATE -Wall -Wextra -Wno-unused-parameter $<$<BOOL:${BB_WERROR}>:-Werror>)
+  endif()
+  add_test(NAME ${name} COMMAND ${name})
+  set_tests_properties(${name} PROPERTIES LABELS "${label}" TIMEOUT 60)
+endfunction()

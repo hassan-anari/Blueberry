@@ -67,6 +67,13 @@
 /* Linkage for the core API. G0 links the core statically (BBF_STATIC is the only supported mode). */
 #define BBF_API
 
+/* printf-style format checking for variadic logging/error functions. */
+#if defined(__GNUC__) || defined(__clang__)
+#define BBF_PRINTF(fmt_index, first_arg) __attribute__((format(printf, fmt_index, first_arg)))
+#else
+#define BBF_PRINTF(fmt_index, first_arg)
+#endif
+
 /* Exported symbol of a native module DLL. */
 #if defined(_WIN32)
 #define BBF_MODULE_EXPORT __declspec(dllexport)

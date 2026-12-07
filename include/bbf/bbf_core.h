@@ -58,8 +58,8 @@ BBF_API const char *bbf_status_name(int code);
 /* 1 when code is an assigned bbf_status value. */
 BBF_API int bbf_status_is_valid(int code);
 /* Fills err (if non-NULL) and returns code. printf-style message. Thread: any. */
-BBF_API int bbf_err(bbf_error *err, int code, const char *domain, const char *fmt, ...);
-BBF_API int bbf_verr(bbf_error *err, int code, const char *domain, const char *fmt, va_list ap);
+BBF_API int bbf_err(bbf_error *err, int code, const char *domain, const char *fmt, ...) BBF_PRINTF(4, 5);
+BBF_API int bbf_verr(bbf_error *err, int code, const char *domain, const char *fmt, va_list ap) BBF_PRINTF(4, 0);
 BBF_API void bbf_err_clear(bbf_error *err);
 
 /* ------------------------------------------------------------------ memory */
@@ -90,7 +90,7 @@ typedef struct bbf_log_config {
 } bbf_log_config;
 BBF_API int bbf_log_open(const bbf_log_config *cfg, bbf_error *err);   /* G0: BBF_E_NOT_IMPLEMENTED */
 BBF_API void bbf_log_close(void);
-BBF_API void bbf_log(bbf_log_level lv, const char *domain, const char *fmt, ...);   /* G0: stderr */
+BBF_API void bbf_log(bbf_log_level lv, const char *domain, const char *fmt, ...) BBF_PRINTF(3, 4);   /* G0: stderr */
 /* copies the last max_lines lines into buf; returns the count or a negative status */
 BBF_API int bbf_log_tail(char *buf, size_t cap, int max_lines);
 

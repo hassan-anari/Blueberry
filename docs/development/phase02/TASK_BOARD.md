@@ -6,7 +6,7 @@ A-owned. Updated from remote PRs/handoffs at each A invocation. Exact SHAs live 
 
 | Gate | Status | Evidence |
 |---|---|---|
-| G0-BOOTSTRAP | **A: READY FOR REVIEW** (pending E independent GO) | A READY comment on umbrella PR |
+| G0-BOOTSTRAP | **A: READY FOR REVIEW** (pending E independent GO) | executable source `b6e0efc1be17e76dab25fe748ec29d8b5767caf5`, Windows CI [47942131476](https://github.com/hassan-anari/Blueberry/actions/runs/47942131476) PASS; READY comment on PR #11 |
 | G1-WORKSTREAM | TODO — starts only after E GO + owner resume | — |
 | G2-NATIVE-VISUAL | TODO | — |
 | G3-INTEGRATED | TODO | — |
@@ -15,14 +15,14 @@ A-owned. Updated from remote PRs/handoffs at each A invocation. Exact SHAs live 
 
 | Item | Value |
 |---|---|
-| Umbrella Draft PR | _recorded in A handoff and PR comments after creation_ |
+| Umbrella Draft PR | [#11](https://github.com/hassan-anari/Blueberry/pull/11) (Draft, base `main`, do not merge) |
 | Integration branch | `phase02/integration` |
 
 ## G0 tasks (A)
 
 | ID | Task | State |
 |---|---|---|
-| A0-1 | Verify main + frozen heads, read freeze/design, source transfer map | ACCEPTED-BY-A (E review pending) |
+| A0-1 | Verify main + frozen heads, read freeze/design, source transfer map | READY FOR REVIEW |
 | A0-2 | Integration branch + umbrella Draft PR + coordination scaffold | READY FOR REVIEW |
 | A0-3 | Production layout + ownership map | READY FOR REVIEW |
 | A0-4 | Coordination docs + contracts + handoff | READY FOR REVIEW |

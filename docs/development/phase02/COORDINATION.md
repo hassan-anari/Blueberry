@@ -10,8 +10,8 @@ The owner starts and resumes every role manually; no role runs continuously or t
 | Gate | **G0-BOOTSTRAP** (A READY pending; awaiting independent E review) |
 | Baseline | `main@dc5f72968cca36cfa4dddab76f097c0c2eb1bc1e` |
 | Integration branch | `phase02/integration` |
-| Umbrella PR | see `TASK_BOARD.md` (Draft, base `main`, never merged by A) |
-| Contract | **v1.0.0** — `include/bbf/bbf_contract.h` (`BBF_CONTRACT_VERSION "1.0.0"`); contract SHA = the integration commit recorded in the READY comment |
+| Umbrella PR | [#11](https://github.com/hassan-anari/Blueberry/pull/11) (Draft, base `main`, never merged by A) |
+| Contract | **v1.0.0** — `include/bbf/bbf_contract.h` (`BBF_CONTRACT_VERSION "1.0.0"`); contract SHA `b6e0efc1be17e76dab25fe748ec29d8b5767caf5` |
 | Ownership | `OWNERSHIP.md` |
 | Source transfer | `SOURCE_TRANSFER_MAP.md` |
 | Decisions | `DECISION_LOG.md` |

@@ -14,7 +14,7 @@
    - Findings: F-01 scope register (P1 A), F-02 URL policy UNC/bracket (P1 A), F-03 Debug assert CI (P1 A), F-04 trust_add production policy (P1 D), F-05/F-06 (P2 A), F-07 Windows LLP64 layout assert (P1 A). No P0.
 
 ## Status
-G0: **GO** (bound to 0b49942; header change ⇒ re-review). E1: **NOT STARTED** (waits for owner trigger after GO).
+G0: **GO** (bound to 0b49942; header change ⇒ re-review). E1: **IN PROGRESS** — suite `tests/acceptance/` (11 CTest suites, label `acceptance`) committed; status `docs/development/phase02/qa/E1_STATUS.md`. Integration 378ec7b merged (docs-only; headers unchanged).
 
 ## Commands
 ```
@@ -25,4 +25,4 @@ gcc -std=c99 -Iinclude/bbf docs/development/phase02/qa/evidence/g0/negative_prob
 Windows: dispatch `phase02-build.yml` with input `ref=<full SHA>`.
 
 ## Next action
-Owner trigger for E1: write `tests/acceptance/**` against contract v1.0.0 per TEST_MATRIX.md (start E-ABI/E-JOB/E-PKG negative suites, F-02/F-04/F-07 acceptance tests), review G1 candidates on exact heads.
+On explicit owner request: review a candidate PR on its exact head (run `ctest -L acceptance` + Windows dispatch on that head, classify BLOCKED→real results). Fix only QA-side test mistakes. E1b: crash-injection, signed package fixtures, heavy retention once A1/C1/D1 expose hooks. Re-review contract if `include/bbf/**` changes.

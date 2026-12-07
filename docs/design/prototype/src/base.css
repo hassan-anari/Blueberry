@@ -277,3 +277,4 @@ html.light .scrim { background: rgba(30,30,28,.28); }
 .content > .fill, .fill { flex: 1; min-height: 0; }
 
 .col > .prog, .sb-ws .prog { flex: none; width: 100%; }
+html[dir=rtl] .kv > span[dir=auto] { text-align: right; }

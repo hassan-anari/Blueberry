@@ -23,3 +23,6 @@ Prior verified head 3c6cc8688492e4b1a59248154bdd725b5c7e5d55. Added PLAN-01..05 
 
 ## Checkpoint 3 — Batch 04 Discovery & AI drafts
 Added DISC-01..03 and AGENT-01 drafts. Discovery shows Instagram public search as unavailable (gate G01) with manual import; unknown metrics shown as “—”. Next: Batch 05 Director & Media.
+
+## Checkpoint 4 — Batch 05 Director & Media drafts
+Added DIR-01, DIR-02, DIR-04, DIR-05, MEDIA-01, MEDIA-02 (DIR-04 and MEDIA-02 with 4 validation variants). Director continuity: same breadcrumb/tab structure as approved DIR-03; setup diagrams are approximate top-down views of editable scene data, coordinates/time axes stay LTR in RTL. Next: Batch 06 Subtitle & Publishing.

@@ -1,6 +1,118 @@
-# Owner: B-UI (seeded by A-CORE at G0; ownership passes to B-UI at G0 GO — docs/development/phase02/OWNERSHIP.md).
-# Target name `bb_ui` and its link interface are registered by the root CMakeLists.txt (A); everything inside this
-# directory (sources, private headers, internal libraries) is B-UI's to change.
-add_library(bb_ui STATIC bbf_ui_seed_stub.c)
-target_link_libraries(bb_ui PUBLIC bbf_core)
+# B-UI: native UI, design system and application shell. Owner: B-UI (docs/development/phase02/OWNERSHIP.md).
+# Target `bb_ui` (linked by A's composition root) = portable core + the native shell when BB_UI_NATIVE=ON.
+#
+# Portable core (always): generated design tokens/routes/catalogs/identity, theme resolver, router, i18n, calendar.
+#   No third-party code; builds with BB_FETCH_DEPS=OFF.
+# Native shell (BB_UI_NATIVE=ON, requires BB_FETCH_DEPS=ON): CUI at the lock pin BB_CUI_COMMIT with the vendored
+#   Blueberry patches BB-CUI-001/002 applied strictly (PF-04), Inter 4.1 + Vazirmatn 33.003 from the lock.
+#   On Windows it builds the Win32 window backend; on other hosts only the headless software-rendered shell
+#   (tests and visual comparison, never a Windows result).
+
+option(BB_UI_NATIVE "Build the CUI native shell (needs BB_FETCH_DEPS=ON)" ${BB_FETCH_DEPS})
+if(BB_UI_NATIVE AND NOT BB_FETCH_DEPS)
+  message(FATAL_ERROR "BB_UI_NATIVE=ON needs BB_FETCH_DEPS=ON (CUI and fonts come from the pinned lock)")
+endif()
+
+find_package(Python3 COMPONENTS Interpreter REQUIRED)
+
+# ---------------------------------------------------------------- build-time generation from the frozen design contract
+set(BB_UI_GEN_DIR ${CMAKE_CURRENT_BINARY_DIR}/gen)
+set(BB_UI_GEN_INPUTS
+  ${CMAKE_SOURCE_DIR}/docs/design/DESIGN_TOKENS.json
+  ${CMAKE_SOURCE_DIR}/docs/design/navigation/NAVIGATION_ROUTING.json
+  ${CMAKE_SOURCE_DIR}/assets/i18n/en.json
+  ${CMAKE_SOURCE_DIR}/assets/i18n/fa.json
+  ${CMAKE_SOURCE_DIR}/assets/ui/identity.json)
+add_custom_command(
+  OUTPUT ${BB_UI_GEN_DIR}/bb_ui_gen.c ${BB_UI_GEN_DIR}/bb_ui_gen.h
+  COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/bb_ui_gen.py ${CMAKE_SOURCE_DIR} ${BB_UI_GEN_DIR}
+  DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/tools/bb_ui_gen.py ${BB_UI_GEN_INPUTS}
+  COMMENT "B-UI: generating tokens, routes, catalogs and identity from the design contract"
+  VERBATIM)
+
+add_library(bb_ui_core STATIC
+  ${BB_UI_GEN_DIR}/bb_ui_gen.c bb_theme.c bb_i18n.c bb_router.c bb_ui_state.c)
+target_include_directories(bb_ui_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR} ${BB_UI_GEN_DIR})
+target_link_libraries(bb_ui_core PUBLIC bbf_core)
+if(NOT WIN32)
+  target_link_libraries(bb_ui_core PUBLIC m)
+endif()
+bb_target_defaults(bb_ui_core)
+
+if(NOT BB_UI_NATIVE)
+  add_library(bb_ui STATIC bbf_ui.c bb_shell_stub.c)
+  target_link_libraries(bb_ui PUBLIC bb_ui_core bbf_core)
+  bb_target_defaults(bb_ui)
+  return()
+endif()
+
+# ---------------------------------------------------------------- CUI (pinned) + strict Blueberry patches (PF-04)
+set(BB_CUI_PATCH_DIR ${CMAKE_CURRENT_SOURCE_DIR}/third_party/cui)
+set(BB_CUI_PATCHES
+  ${BB_CUI_PATCH_DIR}/0001-textarea-rtl-shaping.patch            # BB-CUI-001
+  ${BB_CUI_PATCH_DIR}/0002-image-update-no-redraw-in-frame.patch) # BB-CUI-002
+set(BB_CUI_PATCH_SHA256
+  7a15afbedd93d46eaf3e626c96c26e25ffbb36c6650c047bd11c3c11e395d06e
+  53a8d5891410a51ea45e93be0efe58f2beaf82daa09186251601cf2183a97477)
+foreach(p h IN ZIP_LISTS BB_CUI_PATCHES BB_CUI_PATCH_SHA256)
+  file(SHA256 ${p} got)
+  if(NOT got STREQUAL h)
+    message(FATAL_ERROR "CUI patch ${p} sha256 ${got} != vendored ${h}")
+  endif()
+endforeach()
+find_package(Git REQUIRED)
+include(FetchContent)
+set(FETCHCONTENT_UPDATES_DISCONNECTED ON)
+set(CUI_TEXT_SHAPING ON CACHE BOOL "" FORCE)
+set(CUI_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
+set(CUI_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+set(CUI_BUILD_SHARED OFF CACHE BOOL "" FORCE)
+set(CUI_STB_IMAGE ON CACHE BOOL "" FORCE)
+if(WIN32)
+  set(CUI_WITH_APP ON CACHE BOOL "" FORCE)
+  set(CUI_PLATFORM "win32" CACHE STRING "" FORCE)
+else()
+  set(CUI_WITH_APP OFF CACHE BOOL "" FORCE)   # headless only off Windows (no X11 dependency in Phase 02)
+endif()
+# strict: --check first, no --ignore-whitespace, no fuzz; a patch that does not apply exactly fails the configure
+FetchContent_Declare(cui
+  GIT_REPOSITORY ${BB_CUI_REPO}
+  GIT_TAG ${BB_CUI_COMMIT}
+  GIT_SHALLOW FALSE
+  PATCH_COMMAND ${GIT_EXECUTABLE} apply --check ${BB_CUI_PATCHES}
+        COMMAND ${GIT_EXECUTABLE} apply ${BB_CUI_PATCHES}
+  UPDATE_DISCONNECTED ON)
+FetchContent_MakeAvailable(cui)
+execute_process(COMMAND ${GIT_EXECUTABLE} -C ${cui_SOURCE_DIR} rev-parse HEAD OUTPUT_VARIABLE BB_CUI_HEAD OUTPUT_STRIP_TRAILING_WHITESPACE)
+if(NOT BB_CUI_HEAD STREQUAL BB_CUI_COMMIT)
+  message(FATAL_ERROR "CUI checkout ${BB_CUI_HEAD} is not the lock pin ${BB_CUI_COMMIT}")
+endif()
+# third-party code: never -Werror on it
+if(TARGET cui)
+  set_target_properties(cui PROPERTIES C_STANDARD 99)
+endif()
+
+# ---------------------------------------------------------------- fonts (lock pins) embedded as resources
+bb_fetch(inter ${BB_INTER_URL} ${BB_INTER_SHA256} BB_INTER_DIR)
+bb_fetch(vazirmatn ${BB_VAZIRMATN_URL} ${BB_VAZIRMATN_SHA256} BB_VAZIRMATN_DIR)
+set(BB_INTER_TTF_DIR ${BB_INTER_DIR}/extras/ttf)
+set(BB_UI_FONT_FILES
+  ${BB_INTER_TTF_DIR}/Inter-Regular.ttf ${BB_INTER_TTF_DIR}/Inter-Medium.ttf ${BB_INTER_TTF_DIR}/Inter-SemiBold.ttf
+  ${BB_VAZIRMATN_DIR}/fonts/ttf/Vazirmatn-Regular.ttf ${BB_VAZIRMATN_DIR}/fonts/ttf/Vazirmatn-Medium.ttf
+  ${BB_VAZIRMATN_DIR}/fonts/ttf/Vazirmatn-SemiBold.ttf)
+add_custom_command(
+  OUTPUT ${BB_UI_GEN_DIR}/bb_fonts.gen.c
+  COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/bb_embed.py ${BB_UI_GEN_DIR}/bb_fonts.gen.c ${BB_UI_FONT_FILES}
+  DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/tools/bb_embed.py ${BB_UI_FONT_FILES}
+  COMMENT "B-UI: embedding Inter 4.1 / Vazirmatn 33.003 (SIL OFL 1.1)"
+  VERBATIM)
+file(MAKE_DIRECTORY ${BB_STAGE}/licenses)
+configure_file(${BB_INTER_DIR}/LICENSE.txt ${BB_STAGE}/licenses/LICENSE-Inter-OFL-1.1.txt COPYONLY)
+configure_file(${BB_VAZIRMATN_DIR}/OFL.txt ${BB_STAGE}/licenses/LICENSE-Vazirmatn-OFL-1.1.txt COPYONLY)
+configure_file(${cui_SOURCE_DIR}/LICENSE ${BB_STAGE}/licenses/LICENSE-CUI-MIT.txt COPYONLY)
+
+add_library(bb_ui STATIC bbf_ui.c bb_shell.c bb_shell_views.c bb_shell_settings.c bb_shell_showcase.c
+  ${BB_UI_GEN_DIR}/bb_fonts.gen.c)
+target_link_libraries(bb_ui PUBLIC bb_ui_core bbf_core PRIVATE cui::cui)
+target_compile_definitions(bb_ui PRIVATE BB_UI_NATIVE=1 $<$<BOOL:${WIN32}>:BB_UI_WIN32=1>)
 bb_target_defaults(bb_ui)

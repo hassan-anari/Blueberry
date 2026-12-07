@@ -1,2 +1,17 @@
-# Owner: B-UI (seeded by A-CORE at G0). Register more tests with bb_add_test(<name> ui <sources>).
-bb_add_test(test_ui_seed ui test_ui_seed.c)
+# B-UI tests (owner: B-UI). Portable tests always run; native shell tests run when BB_UI_NATIVE=ON
+# (headless software-rendered CUI: interaction, focus, routing and visual snapshots — never a Windows GUI PASS).
+bb_add_test(test_ui_tokens ui test_ui_tokens.c)
+bb_add_test(test_ui_theme ui test_ui_theme.c)
+bb_add_test(test_ui_router ui test_ui_router.c)
+bb_add_test(test_ui_i18n ui test_ui_i18n.c)
+bb_add_test(test_ui_contract ui test_ui_contract.c)
+if(BB_UI_NATIVE)
+  # snapshots go to build/ui-evidence, and also to <repo>/evidence/ui when that directory exists (CI uploads it)
+  set(BB_UI_EVIDENCE ${CMAKE_BINARY_DIR}/ui-evidence)
+  if(EXISTS ${CMAKE_SOURCE_DIR}/evidence)
+    set(BB_UI_EVIDENCE ${CMAKE_SOURCE_DIR}/evidence/ui)
+  endif()
+  bb_add_test(test_ui_shell ui test_ui_shell.c)
+  target_compile_definitions(test_ui_shell PRIVATE BB_UI_EVIDENCE="${BB_UI_EVIDENCE}")
+  set_tests_properties(test_ui_shell PROPERTIES TIMEOUT 300)
+endif()

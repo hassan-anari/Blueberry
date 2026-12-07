@@ -29,3 +29,6 @@ Added DIR-01, DIR-02, DIR-04, DIR-05, MEDIA-01, MEDIA-02 (DIR-04 and MEDIA-02 wi
 
 ## Checkpoint 5 — Batch 06 Subtitle & Publishing drafts
 Added SUB-01, SUB-03, SUB-04, SOC-01, SOC-02, SOC-03. Instagram only; YouTube/TikTok disabled; timed deletion shown as unsupported with manual reminder; UNKNOWN publication outcome reconciled before retry. Next: Batch 07 Automation & Analytics.
+
+## Checkpoint 6 — Batch 07 Automation, Inbox & Analytics drafts
+Added AUTO-01..05, INBOX-01, ANL-01..03 (AUTO-02 with 4 validation variants; flow canvas stays LTR in RTL). Unavailable capabilities (follow check, ice-breakers unverified, retention, watch time) shown honestly; analytics never renders missing data as zero. Next: Batch 08 Settings.

@@ -1,7 +1,9 @@
-/* Composition root — G0 skeleton. Owner: A-CORE.
+/* Composition root. Owner: A-CORE.
  * Provenance: PR #9 spikes/unified_foundation/src/core/bbf_app.c @ e078bf7 (single wiring point, offline startup
- * report). G0 wires the real compile/link seam to every service and records each service's actual status; it never
- * reports a service as ready. No network access, no install, no download at startup. */
+ * report). Wires every service through the real compile/link seam and records each service's actual initialisation
+ * status (stubs report NOT_IMPLEMENTED, never success). No network access, no install, no download at startup.
+ * Data roots are created only when a data root is given or the GUI runs; headless CLI probes (--status) write
+ * nothing and log to stderr. */
 #include "bbf/bbf_app.h"
 #include "bbf/bbf_host.h"
 #include "bbf/bbf_jobs.h"
@@ -22,6 +24,8 @@ struct bbf_app {
     bbf_settings *settings;
     bbf_pkgmgr *pkg;
     bbf_ui *ui;
+    bbf_paths paths;
+    int have_paths;
     char report[2048];
 };
 
@@ -46,9 +50,13 @@ bbf_app *bbf_app_init(const bbf_app_config *cfg, bbf_error *err) {
     a->headless = cfg->headless;
 
     a->status[BBF_SVC_PLATFORM] = bbf_platform_init(&e);
+    if (a->status[BBF_SVC_PLATFORM] == BBF_OK && ((cfg->data_root && *cfg->data_root) || !cfg->headless))
+        a->have_paths = bbf_paths_init(&a->paths, cfg->data_root, &e) == BBF_OK;
     {
         bbf_log_config lc;
         BBF_STRUCT_INIT_HEADER(lc, bbf_log_config, 1);
+        lc.dir = a->have_paths ? bbf_root(&a->paths, BBF_ROOT_LOGS) : NULL;
+        lc.min_level = BBF_LOG_INFO;
         a->status[BBF_SVC_LOG] = bbf_log_open(&lc, &e);
     }
     {
@@ -64,6 +72,12 @@ bbf_app *bbf_app_init(const bbf_app_config *cfg, bbf_error *err) {
         hc.jobs = a->jobs;
         hc.trust = NULL;                       /* fail-closed: no native module can load without D's trust gate */
         hc.locale = cfg->locale == BBF_LOCALE_FA ? "fa" : "en";
+        if (a->have_paths) {
+            static const char *roots[BBF_ROOT_COUNT];
+            int r;
+            for (r = 0; r < BBF_ROOT_COUNT; r++) roots[r] = a->paths.root[r];
+            hc.root_paths = roots;
+        }
         a->host = bbf_host_new(&hc, &e);
         a->status[BBF_SVC_HOST] = a->host ? BBF_OK : e.code;
     }
@@ -102,7 +116,7 @@ bbf_app *bbf_app_init(const bbf_app_config *cfg, bbf_error *err) {
 
     used = (size_t)snprintf(a->report, sizeof a->report,
                             "Blueberry %s (contract %s, core API %u, module ABI %u, %s, channel %s, source %s)\n"
-                            "ENGINEERING BUILD - NOT A RELEASE. G0 skeleton: services below are contract stubs.\n",
+                            "ENGINEERING BUILD - NOT A RELEASE. Service status (NOT_IMPLEMENTED = contract only in this build):\n",
                             bbf_build()->core_version, bbf_build()->contract_version, (unsigned)bbf_build()->core_api,
                             (unsigned)bbf_build()->module_abi, bbf_build()->platform, bbf_build()->channel,
                             bbf_build()->source_sha);

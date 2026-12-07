@@ -40,7 +40,7 @@ bb_target_defaults(bbf_platform)
 # ---------------------------------------------------------------- A-CORE: core services
 add_library(bbf_core STATIC
   src/core/bbf_status.c src/core/bbf_memory.c src/core/bbf_version.c src/core/bbf_negotiate.c
-  src/core/bbf_core_misc.c src/core/bbf_crypto.c src/core/bbf_jobs.c src/core/bbf_host_stub.c
+  src/core/bbf_core_misc.c src/core/bbf_crypto.c src/core/bbf_jobs.c src/core/bbf_host.c
   src/core/bbf_assert.c src/core/bbf_log.c)
 target_link_libraries(bbf_core PUBLIC bbf_headers bbf_platform)
 # bbf_platform uses core utilities (bbf_err, bbf_strlcpy, allocator) and core uses the platform: a deliberate static

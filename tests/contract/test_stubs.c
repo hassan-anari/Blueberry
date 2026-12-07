@@ -31,7 +31,7 @@ int main(void) {
         bbf_host_config hc;
         bbf_module_inst *mi = (bbf_module_inst *)&e;
         BBF_STRUCT_INIT_HEADER(hc, bbf_host_config, 1);
-        CHECK(bbf_host_new(&hc, &e) == NULL && e.code == BBF_E_NOT_IMPLEMENTED);
+        CHECK(bbf_host_new(&hc, &e) == NULL && e.code == BBF_E_ARG);   /* implemented in A1: no job pool -> ARG */
         CHECK(bbf_host_require(NULL, "media@1", &mi, &e) == NULL && mi == NULL && NOT_SUCCESS(e.code));
         CHECK(bbf_host_unload(NULL, "x", 10, &e) == BBF_E_ARG);
         CHECK(bbf_host_is_loaded(NULL, "x") == 0);
@@ -88,8 +88,10 @@ int main(void) {
         a = bbf_app_init(&cfg, &e);
         CHECK(a != NULL);
         CHECK_EQ_INT(bbf_app_service_status(a, BBF_SVC_PLATFORM), BBF_OK);
-        for (i = BBF_SVC_HOST; i < BBF_SVC_COUNT; i++) CHECK(NOT_SUCCESS(bbf_app_service_status(a, i)));
-        CHECK_EQ_INT(bbf_app_service_status(a, BBF_SVC_JOBS), BBF_OK);   /* jobs implemented in A1 */
+        for (i = BBF_SVC_STORAGE; i < BBF_SVC_COUNT; i++) CHECK(NOT_SUCCESS(bbf_app_service_status(a, i)));
+        CHECK_EQ_INT(bbf_app_service_status(a, BBF_SVC_LOG), BBF_OK);    /* A1: log, jobs, host implemented */
+        CHECK_EQ_INT(bbf_app_service_status(a, BBF_SVC_JOBS), BBF_OK);
+        CHECK_EQ_INT(bbf_app_service_status(a, BBF_SVC_HOST), BBF_OK);
         CHECK_EQ_INT(bbf_app_service_status(a, BBF_SVC_UI), BBF_E_UNAVAILABLE);   /* headless by request */
         CHECK(strstr(bbf_app_startup_report(a), "NOT A RELEASE") != NULL);
         CHECK(strstr(bbf_app_startup_report(a), "network access: none") != NULL);

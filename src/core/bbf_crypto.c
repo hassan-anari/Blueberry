@@ -3,6 +3,9 @@
  * used by PR #9 is replaced so the core has no cross-spike source dependency); verified by tests/core/test_crypto.c
  * against FIPS/NIST vectors. bbf_hex_* behaviour as PR #9 src/core/bbf_util.c @ e078bf7. */
 #include "bbf/bbf_crypto.h"
+#include "bbf/bbf_platform.h"
+#include "../platform/bbf_platform_internal.h"
+#include <stdio.h>
 #include <string.h>
 
 static const uint32_t K[64] = {
@@ -86,9 +89,25 @@ int bbf_sha256_hex(const void *d, size_t n, char out[65]) {
 }
 
 int bbf_sha256_file(const char *path, char out[65], uint64_t *bytes) {
-    (void)path; (void)bytes;
+    bbf_sha256_ctx c;
+    uint8_t h[32];
+    unsigned char buf[65536];
+    uint64_t total = 0;
+    size_t n;
+    FILE *f;
     if (out) out[0] = 0;
-    return BBF_E_NOT_IMPLEMENTED;   /* needs UTF-8 -> UTF-16 file I/O (src/platform, A1) */
+    if (bytes) *bytes = 0;
+    if (!path || !out) return BBF_E_ARG;
+    f = bbf__fopen_utf8(path, "rb");
+    if (!f) return bbf_exists(path) ? BBF_E_IO : BBF_E_NOT_FOUND;
+    bbf_sha256_init(&c);
+    while ((n = fread(buf, 1, sizeof buf, f)) > 0) { bbf_sha256_update(&c, buf, n); total += n; }
+    if (ferror(f)) { fclose(f); return BBF_E_IO; }
+    fclose(f);
+    bbf_sha256_final(&c, h);
+    bbf_hex_encode(h, 32, out);
+    if (bytes) *bytes = total;
+    return BBF_OK;
 }
 
 int bbf_ed25519_verify(const char *pub_hex, const void *msg, size_t n, const char *sig_hex) {

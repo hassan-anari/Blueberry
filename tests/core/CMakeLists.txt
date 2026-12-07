@@ -9,3 +9,6 @@ target_compile_definitions(test_platform PRIVATE BB_TEST_MODULE_PATH="$<TARGET_F
   BB_TEST_MODULE_FILE="$<TARGET_FILE_NAME:bb_test_module>" BB_TEST_WORK_DIR="${CMAKE_BINARY_DIR}/test-work")
 file(MAKE_DIRECTORY ${CMAKE_BINARY_DIR}/test-work)
 bb_add_test(test_jobs core test_jobs.c)
+bb_add_test(test_log core test_log.c)
+target_compile_definitions(test_log PRIVATE BB_TEST_WORK_DIR="${CMAKE_BINARY_DIR}/test-work")
+target_compile_definitions(test_crypto PRIVATE BB_TEST_WORK_DIR="${CMAKE_BINARY_DIR}/test-work")

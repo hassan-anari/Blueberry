@@ -1,6 +1,4 @@
-/* Logging (G0 minimal), IDs, locale, build identity, capability/module state names.
- * Owner: A-CORE. Logging provenance: PR #9 src/core/bbf_util.c @ e078bf7 (line format, ring buffer) — file logging and
- * rotation are A1 (TB-006); G0 writes WARN/ERROR to stderr only and reports bbf_log_open as NOT_IMPLEMENTED. */
+/* IDs, locale, build identity, capability/module state names. Owner: A-CORE. (Logging: bbf_log.c.) */
 #include "bbf/bbf_core.h"
 #include "bbf/bbf_caps.h"
 #include "bbf/bbf_host.h"
@@ -13,29 +11,6 @@
 #ifndef BBF_SOURCE_SHA
 #define BBF_SOURCE_SHA "unknown"
 #endif
-
-/* ------------------------------------------------------------------ logging */
-int bbf_log_open(const bbf_log_config *cfg, bbf_error *err) {
-    (void)cfg;
-    return bbf_err(err, BBF_E_NOT_IMPLEMENTED, "log", "file logging and rotation are not implemented in G0");
-}
-void bbf_log_close(void) { }
-void bbf_log(bbf_log_level lv, const char *domain, const char *fmt, ...) {
-    static const char *names[] = { "DEBUG", "INFO", "WARN", "ERROR" };
-    char msg[1024];
-    va_list ap;
-    if (lv < BBF_LOG_WARN) return;
-    va_start(ap, fmt);
-    if (fmt) vsnprintf(msg, sizeof msg, fmt, ap);
-    else msg[0] = 0;
-    va_end(ap);
-    fprintf(stderr, "%-5s [%s] %s\n", names[lv & 3], domain ? domain : "-", msg);
-}
-int bbf_log_tail(char *buf, size_t cap, int max_lines) {
-    (void)max_lines;
-    if (buf && cap) buf[0] = 0;
-    return BBF_E_NOT_IMPLEMENTED;
-}
 
 /* ------------------------------------------------------------------ IDs */
 int bbf_uuid_v4(char out[37]) {

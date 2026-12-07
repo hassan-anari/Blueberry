@@ -99,6 +99,20 @@ static int map_errno(int e) {
 }
 #endif
 
+FILE *bbf__fopen_utf8(const char *path, const char *mode) {
+    if (!path || !mode) return NULL;
+#if defined(_WIN32)
+    {
+        wchar_t *w = wide(path), *m = wide(mode);
+        FILE *f = (w && m) ? _wfopen(w, m) : NULL;
+        free(w); free(m);
+        return f;
+    }
+#else
+    return fopen(path, mode);
+#endif
+}
+
 /* ------------------------------------------------------------------ basic operations */
 int bbf_exists(const char *path) {
     if (!path || !*path) return 0;

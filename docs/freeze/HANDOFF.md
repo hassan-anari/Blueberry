@@ -1,0 +1,5 @@
+# Architecture freeze handoff
+
+2026-12-07. Continuation of Draft PR #5, branch docs/owner-scope-3d-persian-asr; previous verified head bf9045d88f11f698751b082e770bb13927da17e2, main 04964720fe5229d01b0efa18bfacb961a6421e05. Input PRs and CI listed in EVIDENCE_AND_GATES.md. Owner accepted all five native feasibility workstreams and deferred defects; no merge or deployment authorized.
+
+This checkpoint adds freeze docs and reconciled working inventory, updates indexes and current decision register; original Phase 00 feature files preserved. No production source, dependency or workflow changes. Validation: generated register has 267 unique IDs, all 248 original IDs, 251 V1/9 V2/7 Future; all NOT_IMPLEMENTED. CI not rerun because documentation-only. Verify remote head and changed paths after publication, record actual SHA in PR description. Next action: owner reviews freeze/priority proposals, then Product Layout & Design System (screen inventory and interaction design). Open release gates and native defects remain in backlog. No new feasibility work unless explicit decision or material evidence.

@@ -24,3 +24,7 @@ Temporary project Blueberry; native Windows x64 C99/CUI, FA/EN, Instagram first;
 
 - [AGENTS.md](../../AGENTS.md) — mandatory incremental GitHub checkpoints, recovery, CI, evidence and scope discipline for all agents.
 - [DEVELOPMENT_DECISIONS.md](DEVELOPMENT_DECISIONS.md) — current owner direction, provisional selections and open feasibility gates; consult before interpreting the historical baseline.
+
+## Current architecture freeze (2026-12-07)
+
+[Current freeze package](../freeze/README.md) supersedes stale candidate/status statements. The original 248-row Phase 00 inventory is retained unchanged; use the [reconciled working register](../freeze/FEATURE_INVENTORY.json) for subsequent design and scoped implementation. Native feasibility frozen; external gates remain open.

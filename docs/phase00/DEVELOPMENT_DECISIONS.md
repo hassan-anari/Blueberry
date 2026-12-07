@@ -1,6 +1,6 @@
 # Blueberry — development decision register
 
-Snapshot: 2026-12-06. This is an additive owner-direction and evidence-status register, not a rewrite of the frozen Phase 00 inventory or a declaration of production readiness. It supersedes stale candidate-selection statements only where explicitly recorded. Detailed acceptance evidence remains in the cited PRs; final architecture freeze and inventory reconciliation require owner review.
+Historical snapshot: 2026-12-06. **Superseded for current status and selections by [Architecture Freeze](../freeze/README.md), 2026-12-07.** This is an additive owner-direction and evidence-status register, not a rewrite of the frozen Phase 00 inventory or a declaration of production readiness. It supersedes stale candidate-selection statements only where explicitly recorded. Detailed acceptance evidence remains in the cited PRs; final architecture freeze and inventory reconciliation require owner review.
 
 Status terms: OWNER DIRECTION = agreed product/workflow constraint; PROVISIONAL SELECTION = current implementation baseline, subject to outstanding acceptance; OWNER TRIAL = owner reported practical testing, not full formal acceptance; EVALUATION = assigned but not yet selected; OPEN = unresolved gate/debt.
 
@@ -33,3 +33,7 @@ Status terms: OWNER DIRECTION = agreed product/workflow constraint; PROVISIONAL 
 ## Next documentation checkpoint
 
 After the remaining labs are reviewed, record final stack/dependency pins and ADRs, reconcile original machine-readable feature IDs and new scope, update gate status using exact tested revisions, define reference hardware/acceptance budgets, record unresolved CUI and memory limitations, and approve a Phase 02 work breakdown. Keep preliminary recommendations visibly provisional. Do not edit the historical Phase 00 baseline to pretend prior proposed work was already implemented.
+
+## 2026-12-07 — owner native feasibility acceptance (current)
+
+DD-003/004/005/006/007/008/009/010: frozen for native feasibility, not production release. tinyasr v1.5 default; minimal shared FFmpeg; native compositor and optional ShenavaSanj (Rules default, Tract INT8 provisional); central declarative template factory; Director CPU/materials default and optional R3D, Forma optional/dev-time, Jolteon/BoneDry/D3D not default; unified C99 host/ABI and signed package architecture. Owner reports GPU interactive hang, Subtitle Playback defect and Foundation UI issues; explicitly deferred to implementation. DD-011 remains open, no live provider acceptance. DD-012 next step is Layout/Design System after review of freeze, not additional native feasibility. See freeze backlog, evidence, dependency register and current inventory. All PRs remain draft/unmerged.

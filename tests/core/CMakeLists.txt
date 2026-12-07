@@ -8,3 +8,4 @@ add_dependencies(test_platform bb_test_module)
 target_compile_definitions(test_platform PRIVATE BB_TEST_MODULE_PATH="$<TARGET_FILE:bb_test_module>"
   BB_TEST_MODULE_FILE="$<TARGET_FILE_NAME:bb_test_module>" BB_TEST_WORK_DIR="${CMAKE_BINARY_DIR}/test-work")
 file(MAKE_DIRECTORY ${CMAKE_BINARY_DIR}/test-work)
+bb_add_test(test_jobs core test_jobs.c)

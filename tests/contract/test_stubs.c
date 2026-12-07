@@ -19,12 +19,8 @@
 int main(void) {
     bbf_error e;
     int i;
-    /* jobs */
+    /* jobs: implemented in A1 (tests/core/test_jobs.c); NULL-handle contract re-checked */
     {
-        bbf_jobs_config jc;
-        BBF_STRUCT_INIT_HEADER(jc, bbf_jobs_config, 1);
-        jc.workers = 1;
-        CHECK(bbf_jobs_new(&jc, &e) == NULL && e.code == BBF_E_NOT_IMPLEMENTED);
         CHECK(bbf_job_submit(NULL, "core", "t", NULL, NULL, &e) == NULL && e.code == BBF_E_ARG);
         CHECK(bbf_job_done(NULL) == 0 && bbf_job_wait(NULL, 0) == 0 && bbf_job_result(NULL) == BBF_E_ARG);
         bbf_job_cancel(NULL); bbf_job_release(NULL); bbf_job_progress(NULL, 0.5, "x");   /* NULL-safe */
@@ -92,7 +88,8 @@ int main(void) {
         a = bbf_app_init(&cfg, &e);
         CHECK(a != NULL);
         CHECK_EQ_INT(bbf_app_service_status(a, BBF_SVC_PLATFORM), BBF_OK);
-        for (i = BBF_SVC_LOG; i < BBF_SVC_COUNT; i++) CHECK(NOT_SUCCESS(bbf_app_service_status(a, i)));
+        for (i = BBF_SVC_HOST; i < BBF_SVC_COUNT; i++) CHECK(NOT_SUCCESS(bbf_app_service_status(a, i)));
+        CHECK_EQ_INT(bbf_app_service_status(a, BBF_SVC_JOBS), BBF_OK);   /* jobs implemented in A1 */
         CHECK_EQ_INT(bbf_app_service_status(a, BBF_SVC_UI), BBF_E_UNAVAILABLE);   /* headless by request */
         CHECK(strstr(bbf_app_startup_report(a), "NOT A RELEASE") != NULL);
         CHECK(strstr(bbf_app_startup_report(a), "network access: none") != NULL);

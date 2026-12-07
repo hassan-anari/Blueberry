@@ -40,9 +40,13 @@ bb_target_defaults(bbf_platform)
 # ---------------------------------------------------------------- A-CORE: core services
 add_library(bbf_core STATIC
   src/core/bbf_status.c src/core/bbf_memory.c src/core/bbf_version.c src/core/bbf_negotiate.c
-  src/core/bbf_core_misc.c src/core/bbf_crypto.c src/core/bbf_jobs_stub.c src/core/bbf_host_stub.c
+  src/core/bbf_core_misc.c src/core/bbf_crypto.c src/core/bbf_jobs.c src/core/bbf_host_stub.c
   src/core/bbf_assert.c)
 target_link_libraries(bbf_core PUBLIC bbf_headers bbf_platform)
+# bbf_platform uses core utilities (bbf_err, bbf_strlcpy, allocator) and core uses the platform: a deliberate static
+# cycle. Declaring both edges makes CMake repeat the pair on the link line (GNU ld is order-sensitive; lld is not).
+target_link_libraries(bbf_platform PUBLIC bbf_core)
+set_property(TARGET bbf_core PROPERTY LINK_INTERFACE_MULTIPLICITY 3)
 target_compile_definitions(bbf_core PRIVATE BBF_SOURCE_SHA="${BB_SOURCE_SHA}")
 bb_target_defaults(bbf_core)
 

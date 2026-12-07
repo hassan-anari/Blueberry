@@ -3,7 +3,7 @@
   "SCREEN_INVENTORY.json",
   "freeze/FEATURE_INVENTORY.json"
  ],
- "status": "RECONCILED_AFTER_OWNER_REVIEW",
+ "status": "FINAL_DESIGN_CLOSURE_2026-12-08",
  "total": 267,
  "with_visual": 246,
  "rows": [
@@ -399,8 +399,8 @@
     },
     {
      "id": "SOC-03",
-     "status": "pending",
-     "image": "docs/design/layouts/drafts/SOC-03-Post-Composer.png"
+     "status": "approved",
+     "image": "docs/design/layouts/SOC-03-Post-Composer.png"
     },
     {
      "id": "OV-04",
@@ -1059,8 +1059,8 @@
    "surfaces": [
     {
      "id": "HOME-01",
-     "status": "pending",
-     "image": "docs/design/layouts/drafts/HOME-01-Overview.png"
+     "status": "approved",
+     "image": "docs/design/layouts/HOME-01-Overview.png"
     },
     {
      "id": "PLAN-02",
@@ -1116,8 +1116,8 @@
    "surfaces": [
     {
      "id": "HOME-01",
-     "status": "pending",
-     "image": "docs/design/layouts/drafts/HOME-01-Overview.png"
+     "status": "approved",
+     "image": "docs/design/layouts/HOME-01-Overview.png"
     },
     {
      "id": "PLAN-02",
@@ -1442,8 +1442,8 @@
    "surfaces": [
     {
      "id": "HOME-01",
-     "status": "pending",
-     "image": "docs/design/layouts/drafts/HOME-01-Overview.png"
+     "status": "approved",
+     "image": "docs/design/layouts/HOME-01-Overview.png"
     },
     {
      "id": "OV-03",
@@ -1685,8 +1685,8 @@
    "surfaces": [
     {
      "id": "HOME-01",
-     "status": "pending",
-     "image": "docs/design/layouts/drafts/HOME-01-Overview.png"
+     "status": "approved",
+     "image": "docs/design/layouts/HOME-01-Overview.png"
     },
     {
      "id": "ANL-03",
@@ -1873,8 +1873,8 @@
     },
     {
      "id": "DIR-03",
-     "status": "pending",
-     "image": "docs/design/layouts/drafts/DIR-03-Director-Scene-Editor.png"
+     "status": "approved",
+     "image": "docs/design/layouts/DIR-03-Director-Scene-Editor.png"
     },
     {
      "id": "OV-06",
@@ -1901,8 +1901,8 @@
     },
     {
      "id": "DIR-03",
-     "status": "pending",
-     "image": "docs/design/layouts/drafts/DIR-03-Director-Scene-Editor.png"
+     "status": "approved",
+     "image": "docs/design/layouts/DIR-03-Director-Scene-Editor.png"
     }
    ],
    "visual": true
@@ -1914,8 +1914,8 @@
    "surfaces": [
     {
      "id": "DIR-03",
-     "status": "pending",
-     "image": "docs/design/layouts/drafts/DIR-03-Director-Scene-Editor.png"
+     "status": "approved",
+     "image": "docs/design/layouts/DIR-03-Director-Scene-Editor.png"
     },
     {
      "id": "DIR-04",
@@ -1932,8 +1932,8 @@
    "surfaces": [
     {
      "id": "DIR-03",
-     "status": "pending",
-     "image": "docs/design/layouts/drafts/DIR-03-Director-Scene-Editor.png"
+     "status": "approved",
+     "image": "docs/design/layouts/DIR-03-Director-Scene-Editor.png"
     },
     {
      "id": "DIR-04",
@@ -2117,8 +2117,8 @@
     },
     {
      "id": "SUB-02",
-     "status": "pending",
-     "image": "docs/design/layouts/drafts/SUB-02-Subtitle-Studio.png"
+     "status": "approved",
+     "image": "docs/design/layouts/SUB-02-Subtitle-Studio.png"
     }
    ],
    "visual": true
@@ -2135,8 +2135,8 @@
     },
     {
      "id": "SUB-02",
-     "status": "pending",
-     "image": "docs/design/layouts/drafts/SUB-02-Subtitle-Studio.png"
+     "status": "approved",
+     "image": "docs/design/layouts/SUB-02-Subtitle-Studio.png"
     },
     {
      "id": "SYS-04",
@@ -2158,8 +2158,8 @@
     },
     {
      "id": "SUB-02",
-     "status": "pending",
-     "image": "docs/design/layouts/drafts/SUB-02-Subtitle-Studio.png"
+     "status": "approved",
+     "image": "docs/design/layouts/SUB-02-Subtitle-Studio.png"
     },
     {
      "id": "SYS-04",
@@ -2181,8 +2181,8 @@
     },
     {
      "id": "SUB-02",
-     "status": "pending",
-     "image": "docs/design/layouts/drafts/SUB-02-Subtitle-Studio.png"
+     "status": "approved",
+     "image": "docs/design/layouts/SUB-02-Subtitle-Studio.png"
     },
     {
      "id": "SYS-04",
@@ -2204,8 +2204,8 @@
     },
     {
      "id": "SUB-02",
-     "status": "pending",
-     "image": "docs/design/layouts/drafts/SUB-02-Subtitle-Studio.png"
+     "status": "approved",
+     "image": "docs/design/layouts/SUB-02-Subtitle-Studio.png"
     },
     {
      "id": "SYS-04",
@@ -2222,8 +2222,8 @@
    "surfaces": [
     {
      "id": "SUB-02",
-     "status": "pending",
-     "image": "docs/design/layouts/drafts/SUB-02-Subtitle-Studio.png"
+     "status": "approved",
+     "image": "docs/design/layouts/SUB-02-Subtitle-Studio.png"
     }
    ],
    "visual": true
@@ -2235,8 +2235,8 @@
    "surfaces": [
     {
      "id": "SUB-02",
-     "status": "pending",
-     "image": "docs/design/layouts/drafts/SUB-02-Subtitle-Studio.png"
+     "status": "approved",
+     "image": "docs/design/layouts/SUB-02-Subtitle-Studio.png"
     }
    ],
    "visual": true
@@ -2253,8 +2253,8 @@
     },
     {
      "id": "SUB-02",
-     "status": "pending",
-     "image": "docs/design/layouts/drafts/SUB-02-Subtitle-Studio.png"
+     "status": "approved",
+     "image": "docs/design/layouts/SUB-02-Subtitle-Studio.png"
     }
    ],
    "visual": true
@@ -2266,8 +2266,8 @@
    "surfaces": [
     {
      "id": "SUB-02",
-     "status": "pending",
-     "image": "docs/design/layouts/drafts/SUB-02-Subtitle-Studio.png"
+     "status": "approved",
+     "image": "docs/design/layouts/SUB-02-Subtitle-Studio.png"
     }
    ],
    "visual": true
@@ -2279,8 +2279,8 @@
    "surfaces": [
     {
      "id": "SUB-02",
-     "status": "pending",
-     "image": "docs/design/layouts/drafts/SUB-02-Subtitle-Studio.png"
+     "status": "approved",
+     "image": "docs/design/layouts/SUB-02-Subtitle-Studio.png"
     }
    ],
    "visual": true
@@ -2292,8 +2292,8 @@
    "surfaces": [
     {
      "id": "SUB-02",
-     "status": "pending",
-     "image": "docs/design/layouts/drafts/SUB-02-Subtitle-Studio.png"
+     "status": "approved",
+     "image": "docs/design/layouts/SUB-02-Subtitle-Studio.png"
     },
     {
      "id": "SUB-04",
@@ -2320,8 +2320,8 @@
    "surfaces": [
     {
      "id": "SUB-02",
-     "status": "pending",
-     "image": "docs/design/layouts/drafts/SUB-02-Subtitle-Studio.png"
+     "status": "approved",
+     "image": "docs/design/layouts/SUB-02-Subtitle-Studio.png"
     },
     {
      "id": "SUB-04",
@@ -2343,8 +2343,8 @@
    "surfaces": [
     {
      "id": "SUB-02",
-     "status": "pending",
-     "image": "docs/design/layouts/drafts/SUB-02-Subtitle-Studio.png"
+     "status": "approved",
+     "image": "docs/design/layouts/SUB-02-Subtitle-Studio.png"
     },
     {
      "id": "SUB-04",
@@ -2366,8 +2366,8 @@
    "surfaces": [
     {
      "id": "SUB-02",
-     "status": "pending",
-     "image": "docs/design/layouts/drafts/SUB-02-Subtitle-Studio.png"
+     "status": "approved",
+     "image": "docs/design/layouts/SUB-02-Subtitle-Studio.png"
     },
     {
      "id": "SUB-04",
@@ -2427,8 +2427,8 @@
     },
     {
      "id": "SOC-03",
-     "status": "pending",
-     "image": "docs/design/layouts/drafts/SOC-03-Post-Composer.png"
+     "status": "approved",
+     "image": "docs/design/layouts/SOC-03-Post-Composer.png"
     },
     {
      "id": "OV-11",
@@ -2455,8 +2455,8 @@
     },
     {
      "id": "SUB-02",
-     "status": "pending",
-     "image": "docs/design/layouts/drafts/SUB-02-Subtitle-Studio.png"
+     "status": "approved",
+     "image": "docs/design/layouts/SUB-02-Subtitle-Studio.png"
     },
     {
      "id": "OV-10",
@@ -2473,8 +2473,8 @@
    "surfaces": [
     {
      "id": "SUB-02",
-     "status": "pending",
-     "image": "docs/design/layouts/drafts/SUB-02-Subtitle-Studio.png"
+     "status": "approved",
+     "image": "docs/design/layouts/SUB-02-Subtitle-Studio.png"
     },
     {
      "id": "OV-10",
@@ -2491,8 +2491,8 @@
    "surfaces": [
     {
      "id": "SUB-02",
-     "status": "pending",
-     "image": "docs/design/layouts/drafts/SUB-02-Subtitle-Studio.png"
+     "status": "approved",
+     "image": "docs/design/layouts/SUB-02-Subtitle-Studio.png"
     },
     {
      "id": "OV-10",
@@ -2514,8 +2514,8 @@
    "surfaces": [
     {
      "id": "SUB-02",
-     "status": "pending",
-     "image": "docs/design/layouts/drafts/SUB-02-Subtitle-Studio.png"
+     "status": "approved",
+     "image": "docs/design/layouts/SUB-02-Subtitle-Studio.png"
     },
     {
      "id": "OV-10",
@@ -2532,8 +2532,8 @@
    "surfaces": [
     {
      "id": "SUB-02",
-     "status": "pending",
-     "image": "docs/design/layouts/drafts/SUB-02-Subtitle-Studio.png"
+     "status": "approved",
+     "image": "docs/design/layouts/SUB-02-Subtitle-Studio.png"
     },
     {
      "id": "OV-10",
@@ -2573,8 +2573,8 @@
     },
     {
      "id": "SUB-02",
-     "status": "pending",
-     "image": "docs/design/layouts/drafts/SUB-02-Subtitle-Studio.png"
+     "status": "approved",
+     "image": "docs/design/layouts/SUB-02-Subtitle-Studio.png"
     },
     {
      "id": "SET-02",
@@ -2601,8 +2601,8 @@
    "surfaces": [
     {
      "id": "SUB-02",
-     "status": "pending",
-     "image": "docs/design/layouts/drafts/SUB-02-Subtitle-Studio.png"
+     "status": "approved",
+     "image": "docs/design/layouts/SUB-02-Subtitle-Studio.png"
     }
    ],
    "visual": true
@@ -2614,8 +2614,8 @@
    "surfaces": [
     {
      "id": "SUB-02",
-     "status": "pending",
-     "image": "docs/design/layouts/drafts/SUB-02-Subtitle-Studio.png"
+     "status": "approved",
+     "image": "docs/design/layouts/SUB-02-Subtitle-Studio.png"
     }
    ],
    "visual": true
@@ -2627,8 +2627,8 @@
    "surfaces": [
     {
      "id": "SUB-02",
-     "status": "pending",
-     "image": "docs/design/layouts/drafts/SUB-02-Subtitle-Studio.png"
+     "status": "approved",
+     "image": "docs/design/layouts/SUB-02-Subtitle-Studio.png"
     }
    ],
    "visual": true
@@ -2640,8 +2640,8 @@
    "surfaces": [
     {
      "id": "SUB-02",
-     "status": "pending",
-     "image": "docs/design/layouts/drafts/SUB-02-Subtitle-Studio.png"
+     "status": "approved",
+     "image": "docs/design/layouts/SUB-02-Subtitle-Studio.png"
     }
    ],
    "visual": true
@@ -2653,8 +2653,8 @@
    "surfaces": [
     {
      "id": "SUB-02",
-     "status": "pending",
-     "image": "docs/design/layouts/drafts/SUB-02-Subtitle-Studio.png"
+     "status": "approved",
+     "image": "docs/design/layouts/SUB-02-Subtitle-Studio.png"
     }
    ],
    "visual": true
@@ -2666,8 +2666,8 @@
    "surfaces": [
     {
      "id": "SUB-02",
-     "status": "pending",
-     "image": "docs/design/layouts/drafts/SUB-02-Subtitle-Studio.png"
+     "status": "approved",
+     "image": "docs/design/layouts/SUB-02-Subtitle-Studio.png"
     }
    ],
    "visual": true
@@ -2679,8 +2679,8 @@
    "surfaces": [
     {
      "id": "SUB-02",
-     "status": "pending",
-     "image": "docs/design/layouts/drafts/SUB-02-Subtitle-Studio.png"
+     "status": "approved",
+     "image": "docs/design/layouts/SUB-02-Subtitle-Studio.png"
     }
    ],
    "visual": true
@@ -2692,8 +2692,8 @@
    "surfaces": [
     {
      "id": "SUB-02",
-     "status": "pending",
-     "image": "docs/design/layouts/drafts/SUB-02-Subtitle-Studio.png"
+     "status": "approved",
+     "image": "docs/design/layouts/SUB-02-Subtitle-Studio.png"
     }
    ],
    "visual": true
@@ -2705,8 +2705,8 @@
    "surfaces": [
     {
      "id": "SUB-02",
-     "status": "pending",
-     "image": "docs/design/layouts/drafts/SUB-02-Subtitle-Studio.png"
+     "status": "approved",
+     "image": "docs/design/layouts/SUB-02-Subtitle-Studio.png"
     }
    ],
    "visual": true
@@ -2718,8 +2718,8 @@
    "surfaces": [
     {
      "id": "SUB-02",
-     "status": "pending",
-     "image": "docs/design/layouts/drafts/SUB-02-Subtitle-Studio.png"
+     "status": "approved",
+     "image": "docs/design/layouts/SUB-02-Subtitle-Studio.png"
     },
     {
      "id": "SUB-03",
@@ -2741,8 +2741,8 @@
    "surfaces": [
     {
      "id": "SUB-02",
-     "status": "pending",
-     "image": "docs/design/layouts/drafts/SUB-02-Subtitle-Studio.png"
+     "status": "approved",
+     "image": "docs/design/layouts/SUB-02-Subtitle-Studio.png"
     },
     {
      "id": "SUB-03",
@@ -2777,8 +2777,8 @@
    "surfaces": [
     {
      "id": "SUB-02",
-     "status": "pending",
-     "image": "docs/design/layouts/drafts/SUB-02-Subtitle-Studio.png"
+     "status": "approved",
+     "image": "docs/design/layouts/SUB-02-Subtitle-Studio.png"
     },
     {
      "id": "OV-10",
@@ -2795,8 +2795,8 @@
    "surfaces": [
     {
      "id": "SUB-02",
-     "status": "pending",
-     "image": "docs/design/layouts/drafts/SUB-02-Subtitle-Studio.png"
+     "status": "approved",
+     "image": "docs/design/layouts/SUB-02-Subtitle-Studio.png"
     },
     {
      "id": "SUB-04",
@@ -2813,8 +2813,8 @@
    "surfaces": [
     {
      "id": "SUB-02",
-     "status": "pending",
-     "image": "docs/design/layouts/drafts/SUB-02-Subtitle-Studio.png"
+     "status": "approved",
+     "image": "docs/design/layouts/SUB-02-Subtitle-Studio.png"
     },
     {
      "id": "SUB-04",
@@ -2831,8 +2831,8 @@
    "surfaces": [
     {
      "id": "SUB-02",
-     "status": "pending",
-     "image": "docs/design/layouts/drafts/SUB-02-Subtitle-Studio.png"
+     "status": "approved",
+     "image": "docs/design/layouts/SUB-02-Subtitle-Studio.png"
     },
     {
      "id": "SUB-04",
@@ -2854,8 +2854,8 @@
    "surfaces": [
     {
      "id": "SOC-03",
-     "status": "pending",
-     "image": "docs/design/layouts/drafts/SOC-03-Post-Composer.png"
+     "status": "approved",
+     "image": "docs/design/layouts/SOC-03-Post-Composer.png"
     }
    ],
    "visual": true
@@ -2867,8 +2867,8 @@
    "surfaces": [
     {
      "id": "SUB-02",
-     "status": "pending",
-     "image": "docs/design/layouts/drafts/SUB-02-Subtitle-Studio.png"
+     "status": "approved",
+     "image": "docs/design/layouts/SUB-02-Subtitle-Studio.png"
     }
    ],
    "visual": true
@@ -2880,8 +2880,8 @@
    "surfaces": [
     {
      "id": "SUB-02",
-     "status": "pending",
-     "image": "docs/design/layouts/drafts/SUB-02-Subtitle-Studio.png"
+     "status": "approved",
+     "image": "docs/design/layouts/SUB-02-Subtitle-Studio.png"
     },
     {
      "id": "SUB-03",
@@ -3170,8 +3170,8 @@
    "surfaces": [
     {
      "id": "SOC-03",
-     "status": "pending",
-     "image": "docs/design/layouts/drafts/SOC-03-Post-Composer.png"
+     "status": "approved",
+     "image": "docs/design/layouts/SOC-03-Post-Composer.png"
     }
    ],
    "visual": true
@@ -3183,8 +3183,8 @@
    "surfaces": [
     {
      "id": "SOC-03",
-     "status": "pending",
-     "image": "docs/design/layouts/drafts/SOC-03-Post-Composer.png"
+     "status": "approved",
+     "image": "docs/design/layouts/SOC-03-Post-Composer.png"
     }
    ],
    "visual": true
@@ -3196,8 +3196,8 @@
    "surfaces": [
     {
      "id": "SOC-03",
-     "status": "pending",
-     "image": "docs/design/layouts/drafts/SOC-03-Post-Composer.png"
+     "status": "approved",
+     "image": "docs/design/layouts/SOC-03-Post-Composer.png"
     }
    ],
    "visual": true
@@ -3209,8 +3209,8 @@
    "surfaces": [
     {
      "id": "SOC-03",
-     "status": "pending",
-     "image": "docs/design/layouts/drafts/SOC-03-Post-Composer.png"
+     "status": "approved",
+     "image": "docs/design/layouts/SOC-03-Post-Composer.png"
     }
    ],
    "visual": true
@@ -3222,8 +3222,8 @@
    "surfaces": [
     {
      "id": "SOC-03",
-     "status": "pending",
-     "image": "docs/design/layouts/drafts/SOC-03-Post-Composer.png"
+     "status": "approved",
+     "image": "docs/design/layouts/SOC-03-Post-Composer.png"
     }
    ],
    "visual": true
@@ -3235,8 +3235,8 @@
    "surfaces": [
     {
      "id": "SOC-03",
-     "status": "pending",
-     "image": "docs/design/layouts/drafts/SOC-03-Post-Composer.png"
+     "status": "approved",
+     "image": "docs/design/layouts/SOC-03-Post-Composer.png"
     }
    ],
    "visual": true
@@ -3248,8 +3248,8 @@
    "surfaces": [
     {
      "id": "SOC-03",
-     "status": "pending",
-     "image": "docs/design/layouts/drafts/SOC-03-Post-Composer.png"
+     "status": "approved",
+     "image": "docs/design/layouts/SOC-03-Post-Composer.png"
     }
    ],
    "visual": true
@@ -3261,8 +3261,8 @@
    "surfaces": [
     {
      "id": "SOC-03",
-     "status": "pending",
-     "image": "docs/design/layouts/drafts/SOC-03-Post-Composer.png"
+     "status": "approved",
+     "image": "docs/design/layouts/SOC-03-Post-Composer.png"
     }
    ],
    "visual": true
@@ -3279,8 +3279,8 @@
     },
     {
      "id": "SOC-03",
-     "status": "pending",
-     "image": "docs/design/layouts/drafts/SOC-03-Post-Composer.png"
+     "status": "approved",
+     "image": "docs/design/layouts/SOC-03-Post-Composer.png"
     }
    ],
    "visual": true
@@ -3372,8 +3372,8 @@
    "surfaces": [
     {
      "id": "SOC-03",
-     "status": "pending",
-     "image": "docs/design/layouts/drafts/SOC-03-Post-Composer.png"
+     "status": "approved",
+     "image": "docs/design/layouts/SOC-03-Post-Composer.png"
     },
     {
      "id": "OV-11",
@@ -3395,8 +3395,8 @@
     },
     {
      "id": "SOC-03",
-     "status": "pending",
-     "image": "docs/design/layouts/drafts/SOC-03-Post-Composer.png"
+     "status": "approved",
+     "image": "docs/design/layouts/SOC-03-Post-Composer.png"
     },
     {
      "id": "OV-07",
@@ -3423,8 +3423,8 @@
     },
     {
      "id": "SOC-03",
-     "status": "pending",
-     "image": "docs/design/layouts/drafts/SOC-03-Post-Composer.png"
+     "status": "approved",
+     "image": "docs/design/layouts/SOC-03-Post-Composer.png"
     },
     {
      "id": "OV-11",
@@ -4064,8 +4064,8 @@
    "surfaces": [
     {
      "id": "HOME-01",
-     "status": "pending",
-     "image": "docs/design/layouts/drafts/HOME-01-Overview.png"
+     "status": "approved",
+     "image": "docs/design/layouts/HOME-01-Overview.png"
     },
     {
      "id": "ANL-01",
@@ -4423,8 +4423,8 @@
    "surfaces": [
     {
      "id": "DIR-03",
-     "status": "pending",
-     "image": "docs/design/layouts/drafts/DIR-03-Director-Scene-Editor.png"
+     "status": "approved",
+     "image": "docs/design/layouts/DIR-03-Director-Scene-Editor.png"
     },
     {
      "id": "SYS-04",
@@ -4441,8 +4441,8 @@
    "surfaces": [
     {
      "id": "DIR-03",
-     "status": "pending",
-     "image": "docs/design/layouts/drafts/DIR-03-Director-Scene-Editor.png"
+     "status": "approved",
+     "image": "docs/design/layouts/DIR-03-Director-Scene-Editor.png"
     }
    ],
    "visual": true
@@ -4459,8 +4459,8 @@
     },
     {
      "id": "DIR-03",
-     "status": "pending",
-     "image": "docs/design/layouts/drafts/DIR-03-Director-Scene-Editor.png"
+     "status": "approved",
+     "image": "docs/design/layouts/DIR-03-Director-Scene-Editor.png"
     }
    ],
    "visual": true
@@ -4472,8 +4472,8 @@
    "surfaces": [
     {
      "id": "DIR-03",
-     "status": "pending",
-     "image": "docs/design/layouts/drafts/DIR-03-Director-Scene-Editor.png"
+     "status": "approved",
+     "image": "docs/design/layouts/DIR-03-Director-Scene-Editor.png"
     },
     {
      "id": "SET-02",
@@ -4495,8 +4495,8 @@
    "surfaces": [
     {
      "id": "DIR-03",
-     "status": "pending",
-     "image": "docs/design/layouts/drafts/DIR-03-Director-Scene-Editor.png"
+     "status": "approved",
+     "image": "docs/design/layouts/DIR-03-Director-Scene-Editor.png"
     }
    ],
    "visual": true
@@ -4508,8 +4508,8 @@
    "surfaces": [
     {
      "id": "DIR-03",
-     "status": "pending",
-     "image": "docs/design/layouts/drafts/DIR-03-Director-Scene-Editor.png"
+     "status": "approved",
+     "image": "docs/design/layouts/DIR-03-Director-Scene-Editor.png"
     }
    ],
    "visual": true
@@ -4521,8 +4521,8 @@
    "surfaces": [
     {
      "id": "DIR-03",
-     "status": "pending",
-     "image": "docs/design/layouts/drafts/DIR-03-Director-Scene-Editor.png"
+     "status": "approved",
+     "image": "docs/design/layouts/DIR-03-Director-Scene-Editor.png"
     }
    ],
    "visual": true
@@ -4534,8 +4534,8 @@
    "surfaces": [
     {
      "id": "DIR-03",
-     "status": "pending",
-     "image": "docs/design/layouts/drafts/DIR-03-Director-Scene-Editor.png"
+     "status": "approved",
+     "image": "docs/design/layouts/DIR-03-Director-Scene-Editor.png"
     }
    ],
    "visual": true
@@ -4552,8 +4552,8 @@
     },
     {
      "id": "DIR-03",
-     "status": "pending",
-     "image": "docs/design/layouts/drafts/DIR-03-Director-Scene-Editor.png"
+     "status": "approved",
+     "image": "docs/design/layouts/DIR-03-Director-Scene-Editor.png"
     },
     {
      "id": "DIR-04",
@@ -4570,8 +4570,8 @@
    "surfaces": [
     {
      "id": "DIR-03",
-     "status": "pending",
-     "image": "docs/design/layouts/drafts/DIR-03-Director-Scene-Editor.png"
+     "status": "approved",
+     "image": "docs/design/layouts/DIR-03-Director-Scene-Editor.png"
     },
     {
      "id": "DIR-04",
@@ -4601,8 +4601,8 @@
    "surfaces": [
     {
      "id": "DIR-03",
-     "status": "pending",
-     "image": "docs/design/layouts/drafts/DIR-03-Director-Scene-Editor.png"
+     "status": "approved",
+     "image": "docs/design/layouts/DIR-03-Director-Scene-Editor.png"
     },
     {
      "id": "DIR-04",
@@ -4724,8 +4724,8 @@
    "surfaces": [
     {
      "id": "SUB-02",
-     "status": "pending",
-     "image": "docs/design/layouts/drafts/SUB-02-Subtitle-Studio.png"
+     "status": "approved",
+     "image": "docs/design/layouts/SUB-02-Subtitle-Studio.png"
     },
     {
      "id": "OV-10",

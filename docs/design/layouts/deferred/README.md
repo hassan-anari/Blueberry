@@ -1,6 +1,6 @@
 # Deferred external surfaces
 
-Visually acceptable to the owner (2026-12-07); implementation and further website development are deferred. Not part of the 46 desktop archetypes.
+Visually acceptable to the owner (2026-12-07; confirmed 2026-12-08); implementation and further website development are deferred. Not part of the 46 desktop archetypes. Their documented requirements stay in SCREEN_INVENTORY.json.
 
 | ID | Surface | Image |
 |---|---|---|

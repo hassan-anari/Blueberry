@@ -3,9 +3,10 @@
  "reviewed_baseline": "5b59797f22ae0556ffb1362d8235f1b29aa5b206",
  "owner_review": "2026-12-07 — Batches 00–10 reviewed by owner",
  "rules": [
-  "Only the owner approves. Agents never change a status to approved.",
-  "Approved images are kept byte-identical; a fix to an approved screen is rendered separately for targeted re-review.",
-  "The 2026-12-07 pilots (HOME-01, DIR-03, SUB-02) are historical references, superseded by corrected proposals."
+  "Only the owner approves. Agents never change a status to approved without an explicit owner instruction (the 2026-12-08 closure statuses were set on the owner's written approval).",
+  "Canonical images are rendered from the canonical prototype source (prototype/) and must stay synchronized with it; superseded revisions remain reachable through Git history.",
+  "The 2026-12-07 pilots (HOME-01, DIR-03, SUB-02) and the rejected SOC-03 render are historical references only (layouts/history/).",
+  "Design approval is not implementation acceptance."
  ],
  "surfaces": {
   "AUTH-01": {
@@ -25,13 +26,15 @@
    "approved_on": "2026-12-07"
   },
   "HOME-01": {
-   "status": "corrected_pending_owner_rereview",
-   "note": "Pilot superseded; redesigned in canonical system"
+   "status": "owner_approved",
+   "approved_on": "2026-12-08",
+   "history": "2026-12-07 pilot superseded → redesigned in canonical system"
   },
   "PLAN-01": {
    "status": "owner_approved",
    "approved_on": "2026-12-07",
-   "targeted_rereview": "undo toast was off-screen in Persian (RTL transform); recentred in all variants"
+   "regression_correction": "undo toast was off-screen in Persian (RTL transform); recentred in all variants",
+   "correction_approved_on": "2026-12-08"
   },
   "PLAN-02": {
    "status": "owner_approved",
@@ -44,7 +47,8 @@
   "PLAN-04": {
    "status": "owner_approved",
    "approved_on": "2026-12-07",
-   "targeted_rereview": "Persian hook in details now right-aligned (dir=auto) — source/render drift in the approved PNG"
+   "regression_correction": "Persian hook in details now right-aligned (dir=auto) — source/render drift in the approved PNG",
+   "correction_approved_on": "2026-12-08"
   },
   "PLAN-05": {
    "status": "owner_approved",
@@ -81,7 +85,8 @@
   "AGENT-01": {
    "status": "owner_approved",
    "approved_on": "2026-12-07",
-   "targeted_rereview": "progress bar inside list item was collapsed (now visible)"
+   "regression_correction": "progress bar inside list item was collapsed (now visible)",
+   "correction_approved_on": "2026-12-08"
   },
   "DIR-01": {
    "status": "owner_approved",
@@ -92,8 +97,9 @@
    "approved_on": "2026-12-07"
   },
   "DIR-03": {
-   "status": "corrected_pending_owner_rereview",
-   "note": "Pilot superseded; redesigned in canonical system"
+   "status": "owner_approved",
+   "approved_on": "2026-12-08",
+   "history": "2026-12-07 pilot superseded → redesigned in canonical system"
   },
   "DIR-04": {
    "status": "owner_approved",
@@ -116,8 +122,9 @@
    "approved_on": "2026-12-07"
   },
   "SUB-02": {
-   "status": "corrected_pending_owner_rereview",
-   "note": "Pilot superseded; redesigned in canonical system"
+   "status": "owner_approved",
+   "approved_on": "2026-12-08",
+   "history": "2026-12-07 pilot superseded → redesigned in canonical system"
   },
   "SUB-03": {
    "status": "owner_approved",
@@ -136,8 +143,9 @@
    "approved_on": "2026-12-07"
   },
   "SOC-03": {
-   "status": "corrected_pending_owner_rereview",
-   "note": "SOC-03 rejected (broken layout) — repaired"
+   "status": "owner_approved",
+   "approved_on": "2026-12-08",
+   "history": "rejected render 5b59797 → repaired"
   },
   "AUTO-01": {
    "status": "owner_approved",
@@ -146,12 +154,14 @@
   "AUTO-02": {
    "status": "owner_approved",
    "approved_on": "2026-12-07",
-   "targeted_rereview": "condition select overflowed the inspector (now truncates with ellipsis); EN Dark + EN Light"
+   "regression_correction": "condition select overflowed the inspector (now truncates with ellipsis); EN Dark + EN Light",
+   "correction_approved_on": "2026-12-08"
   },
   "AUTO-03": {
    "status": "owner_approved",
    "approved_on": "2026-12-07",
-   "targeted_rereview": "DM preview image now honours its 180 px box (was cropped by an inline .thumb)"
+   "regression_correction": "DM preview image now honours its 180 px box (was cropped by an inline .thumb)",
+   "correction_approved_on": "2026-12-08"
   },
   "AUTO-04": {
    "status": "owner_approved",
@@ -180,7 +190,8 @@
   "SET-01": {
    "status": "owner_approved",
    "approved_on": "2026-12-07",
-   "targeted_rereview": "content-language select overflowed the left column (now contained)"
+   "regression_correction": "content-language select overflowed the left column (now contained)",
+   "correction_approved_on": "2026-12-08"
   },
   "SET-02": {
    "status": "owner_approved",
@@ -201,12 +212,14 @@
   "OV-01": {
    "status": "owner_approved",
    "approved_on": "2026-12-07",
-   "targeted_rereview": "undo toast recentred (shared with PLAN-01 host)"
+   "regression_correction": "undo toast recentred (shared with PLAN-01 host)",
+   "correction_approved_on": "2026-12-08"
   },
   "OV-02": {
    "status": "owner_approved",
    "approved_on": "2026-12-07",
-   "targeted_rereview": "undo toast recentred (shared with PLAN-01 host)"
+   "regression_correction": "undo toast recentred (shared with PLAN-01 host)",
+   "correction_approved_on": "2026-12-08"
   },
   "OV-03": {
    "status": "owner_approved",
@@ -280,11 +293,12 @@
   }
  },
  "counts": {
-  "owner_approved_desktop": 42,
+  "owner_approved_desktop": 46,
   "owner_approved_overlays": 11,
   "owner_approved_component_libraries": 2,
-  "corrected_pending": 4,
   "deferred_external": 4,
-  "approved_with_targeted_rereview": 8
- }
+  "base_design_references": 63,
+  "approved_regression_corrections": 8
+ },
+ "final_owner_approval": "2026-12-08 — owner approved the final design outcome (recovery/closure task): the four corrected layouts (HOME-01, DIR-03, SUB-02, SOC-03) and the eight targeted regression corrections. Design frozen at the closure revision recorded in docs/design/HANDOFF.md."
 }

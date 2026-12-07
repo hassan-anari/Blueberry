@@ -72,3 +72,15 @@ Prior verified head 5b59797f22ae0556ffb1362d8235f1b29aa5b206 (owner-reviewed bas
 - Updated `SCREEN_INVENTORY.json/.md` status fields, specs, traceability (246/267 visual; V1 246/251), validation and owner decisions.
 - No CI workflows exist in the repo; validation is local scripts.
 - No production code, dependencies, release or merge. **Gate:** owner re-review of the four corrected layouts and the targeted fixes; the design is not frozen until then.
+
+## Closure recovery — checkpoint C1 (2026-12-08): promotion
+
+Recovery task (owner final approval, 2026-12-08). Starting remote head `7951d224c60dd881fac8fc494a982c06d414992e` (verified on GitHub; no newer commits on `docs/product-layout`; PR #5 head `349a0fd`, main `0496472`). The previous agent's unpushed closure work was lost and is **reconstructed** here from 7951d22, not recovered.
+
+Done in C1 (no source changes yet):
+- Re-render of the baseline source in this environment (Chromium 130.0.6723.31, Playwright 1.48.0, Node 22, linux arm64) reproduces all 110 baseline images (only PLAN-03 118 px and MEDIA-02 EN Light 23 px above the 24-level threshold — the same known AA noise).
+- Promoted HOME-01/DIR-03/SUB-02/SOC-03 (EN Dark, EN Light, FA Dark, FA Light, min-size EN/FA) from `layouts/drafts/` to canonical paths (`layouts/`, `layouts/variants/<v>/`, new `layouts/min-size/<v>/`), byte-identical (git mv).
+- Promoted the 13 regression-fix renders (8 surfaces + 5 variants) over their canonical files, byte-identical; superseded bytes remain at 7951d22.
+- APPROVAL_REGISTER.json: all 59 surfaces owner_approved (4 deferred); counts 46/11/2/4 = 63. SCREEN_INVENTORY.json/.md statuses and paths updated. render.py (`--canonical`) and gen_docs.mjs now use the canonical layout; drafts/README.md is a closed old→new path map.
+
+Pending: targeted fixes (contrast tokens, icons, toast vs Agent Dock, Overview calendar week, `--cv-*` tokens), canonical re-render, contrast/asset/traceability validators, docs reconciliation, full validation, merges.

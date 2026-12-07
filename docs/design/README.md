@@ -22,8 +22,7 @@ Status: owner-approved visual direction and lightweight distribution policy; det
 
 The second-agent design system is the canonical visual and structural reference: one shell, one component system, one token set. The original pilots are historical.
 
-- [Owner-approved gallery](layouts/README.md) — 42 desktop layouts, 11 shared overlay families, 2 component libraries (Dark/Light).
-- [Corrected layouts — owner re-review gallery](layouts/drafts/README.md) — HOME-01, DIR-03, SUB-02, SOC-03 in EN/FA × Dark/Light + 1280 × 800; also fixes to approved screens awaiting targeted re-review. **Not owner-approved.**
+- [Canonical owner-approved gallery](layouts/README.md) — 46 desktop layouts, 11 shared overlay families, 2 component libraries (Dark/Light); the four corrected layouts and eight regression corrections were approved and promoted on 2026-12-08.
 - [Deferred external surfaces](layouts/deferred/README.md) — WEB-01, WEB-02, OPS-01, OPS-02 (visually acceptable, development deferred).
 - [Approval register](APPROVAL_REGISTER.json) · [as table](specifications/APPROVAL_REGISTER.md)
 - [Navigation and routing matrix](navigation/NAVIGATION_ROUTING.md) — design contract; prototype navigation is static.

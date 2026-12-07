@@ -1,10 +1,10 @@
 # Screen interaction specifications
 
-Generated from the editable screen definitions in `prototype/src/screens/*.mjs` and the official mapping in `SCREEN_INVENTORY.json`. Status per screen follows APPROVAL_REGISTER.json; corrected screens are not owner-approved until re-review. Shared navigation: persistent sidebar (collapsible to a 68 px icon rail), top bar with page title or editor breadcrumb, global search (OV-02), Job Center (OV-03), notifications, help and account; contextual Agent dock (OV-01) on the trailing edge. Minimum supported window: 1280 × 720 logical px (sidebar collapses automatically below 1440 px for editor screens). All metrics are logical px at 100 % scaling; layouts are validated at 1600 × 1000 and must scale to 200 % DPI without layout changes beyond the documented collapses.
+Generated from the editable screen definitions in `prototype/src/screens/*.mjs` and the official mapping in `SCREEN_INVENTORY.json`. Status per screen follows APPROVAL_REGISTER.json (design frozen 2026-12-08; design approval is not implementation acceptance). Shared navigation: persistent sidebar (collapsible to a 68 px icon rail), top bar with page title or editor breadcrumb, global search (OV-02), Job Center (OV-03), notifications, help and account; contextual Agent dock (OV-01) on the trailing edge. Minimum supported window: 1280 × 720 logical px (sidebar collapses automatically below 1440 px for editor screens). All metrics are logical px at 100 % scaling; layouts are validated at 1600 × 1000 and must scale to 200 % DPI without layout changes beyond the documented collapses.
 
 ## HOME-01
 
-**Overview** — desktop · route `home` · status: **Corrected — pending owner re-review** · [image](../layouts/drafts/HOME-01-Overview.png) · rendered in EN/FA × Dark/Light · minimum-size render
+**Overview** — desktop · route `home` · status: Owner-approved · [image](../layouts/HOME-01-Overview.png) · rendered in EN/FA × Dark/Light · [minimum-size render](../layouts/min-size/en-dark/HOME-01-Overview.png)
 
 - **Primary workflow:** The workspace dashboard opened after sign-in: resume in-progress content in the module where it stopped, clear blockers, see this week’s production and publication dates, stage counts, plan progress, recent results with denominators, Agent suggestions and running jobs. Every card opens a real destination with the same content ID.
 - **Contextual actions:** Continue → SUB-02 / DIR-01 / PLAN-05 (same content ID); Resolve blocker → OV-04, OV-11 (SOC-02), SOC-01, OV-06 (MEDIA-01); Open week → PLAN-02; stage count → PLAN-01 filtered; Plan progress → PLAN-03; Results → ANL-01; post → ANL-02; Agent suggestion → OV-01 / AGENT-01; Jobs → OV-03; New content → PLAN-04 (new ID)
@@ -204,7 +204,7 @@ Generated from the editable screen definitions in `prototype/src/screens/*.mjs` 
 
 ## DIR-03
 
-**Director Scene Editor** — desktop · route `director/:id/scene/:scene` · status: **Corrected — pending owner re-review** · [image](../layouts/drafts/DIR-03-Director-Scene-Editor.png) · rendered in EN/FA × Dark/Light · minimum-size render
+**Director Scene Editor** — desktop · route `director/:id/scene/:scene` · status: Owner-approved · [image](../layouts/DIR-03-Director-Scene-Editor.png) · rendered in EN/FA × Dark/Light · [minimum-size render](../layouts/min-size/en-dark/DIR-03-Director-Scene-Editor.png)
 
 - **Primary workflow:** Edit one scene of the approved script as an approximate, editable 3D set: place talent, cameras, lights and props from the asset library; frame Camera A against the 9:16 portrait preview; draw a planned camera path (no animation engine); save as a new scene revision and submit for approval; push shots and stills to the storyboard (DIR-04). Same project, content, scene and revision IDs as Script, Shot list and Teleprompter.
 - **Contextual actions:** Select / move / rotate (W E R), orbit / pan / zoom; View: Perspective · Top · Camera A/B; Add asset from library (missing pack → OV-05); Edit transforms, FOV, framing, light placement; Draw planned path waypoints; Set storyboard still → DIR-04 shot 2A; Save revision s7 · Submit for approval (OV-04); Agent: propose layout from script & equipment (diff, approval); Prev / next scene; Collapse hierarchy, library, inspector (focus viewport)
@@ -264,7 +264,7 @@ Generated from the editable screen definitions in `prototype/src/screens/*.mjs` 
 
 ## SUB-02
 
-**Subtitle Studio** — desktop · route `subtitles/:id` · status: **Corrected — pending owner re-review** · [image](../layouts/drafts/SUB-02-Subtitle-Studio.png) · rendered in EN/FA × Dark/Light · minimum-size render
+**Subtitle Studio** — desktop · route `subtitles/:id` · status: Owner-approved · [image](../layouts/SUB-02-Subtitle-Studio.png) · rendered in EN/FA × Dark/Light · [minimum-size render](../layouts/min-size/en-dark/SUB-02-Subtitle-Studio.png)
 
 - **Primary workflow:** Edit the locally transcribed Persian transcript word by word against the synced 9:16 preview and a single-source timeline; style it with the brand template and inspector; then export through SUB-04. Opens from SUB-01 (standalone import or existing content) or from Content detail with the same content ID; never requires planning or Director first.
 - **Contextual actions:** Play / pause / frame step / J K L; Edit word, insert, delete, half-space (ZWNJ), punctuation; Split / merge / drag cue edges, snap to waveform; Reflow words per cue / lines (keeps manual locks); Mark emphasis (manual) · run semantic emphasis (optional model); Align to approved script (hints only); Re-transcribe with installed model (OV-10) · compare revisions; Templates → contextual browser drawer (SUB-03 / OV-08) without leaving the project; Bounded single-source trim (in / out); Export → SUB-04 with project + media revision
@@ -314,7 +314,7 @@ Generated from the editable screen definitions in `prototype/src/screens/*.mjs` 
 
 ## SOC-03
 
-**Post Composer** — desktop · route `publish/:id` · status: **Corrected — pending owner re-review** · [image](../layouts/drafts/SOC-03-Post-Composer.png) · rendered in EN/FA × Dark/Light · minimum-size render
+**Post Composer** — desktop · route `publish/:id` · status: Owner-approved · [image](../layouts/SOC-03-Post-Composer.png) · rendered in EN/FA × Dark/Light · [minimum-size render](../layouts/min-size/en-dark/SOC-03-Post-Composer.png)
 
 - **Primary workflow:** Compose one Instagram post from approved final media: choose type (Reel, image, carousel, story), cover, caption/CTA/hashtags (AI suggestions require explicit acceptance), first comment, account and local time; pass readiness checks; then request approval, schedule, or export for manual publishing.
 - **Contextual actions:** Choose media type and final export; Pick cover frame; Edit caption · accept suggestion; First comment; Select account & time (timezone shown); Request approval / Schedule / Save draft / Manual export & copy caption

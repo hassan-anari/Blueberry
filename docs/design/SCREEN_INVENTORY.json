@@ -1,7 +1,7 @@
 {
   "revision": "0.4.0-owner-review-reconciled",
   "base_sha": "349a0fdf213e6e9535d27131a058e67c04b7a68e",
-  "status": "DESIGN_RECONCILED_CORRECTED_LAYOUTS_PENDING_OWNER_REREVIEW",
+  "status": "DESIGN_FROZEN_OWNER_APPROVED_2026-12-08",
   "counts": {
     "desktop": 46,
     "shared": 11,
@@ -142,15 +142,16 @@
         "width": 1586,
         "height": 992
       },
-      "design_status": "CORRECTED_PENDING_OWNER_REREVIEW",
-      "layout": "layouts/drafts/HOME-01-Overview.png",
+      "design_status": "OWNER_APPROVED",
+      "layout": "layouts/HOME-01-Overview.png",
       "layout_variants": [
-        "layouts/drafts/min-size/en-dark/HOME-01-Overview.png",
-        "layouts/drafts/min-size/fa-dark/HOME-01-Overview.png",
-        "layouts/drafts/variants/en-light/HOME-01-Overview.png",
-        "layouts/drafts/variants/fa-dark/HOME-01-Overview.png",
-        "layouts/drafts/variants/fa-light/HOME-01-Overview.png"
-      ]
+        "layouts/min-size/en-dark/HOME-01-Overview.png",
+        "layouts/min-size/fa-dark/HOME-01-Overview.png",
+        "layouts/variants/en-light/HOME-01-Overview.png",
+        "layouts/variants/fa-dark/HOME-01-Overview.png",
+        "layouts/variants/fa-light/HOME-01-Overview.png"
+      ],
+      "approved_on": "2026-12-08"
     },
     {
       "id": "PLAN-01",
@@ -169,7 +170,8 @@
       "description": "Kanban, filters, stage settings, archive.",
       "design_status": "OWNER_APPROVED",
       "layout": "layouts/PLAN-01-Content-Board.png",
-      "targeted_rereview": "undo toast was off-screen in Persian (RTL transform); recentred in all variants"
+      "regression_correction": "undo toast was off-screen in Persian (RTL transform); recentred in all variants",
+      "regression_correction_status": "OWNER_APPROVED_2026-12-08"
     },
     {
       "id": "PLAN-02",
@@ -235,7 +237,8 @@
       "description": "Canonical content identity with brief, tasks, revisions, files and publication references.",
       "design_status": "OWNER_APPROVED",
       "layout": "layouts/PLAN-04-Content-Detail.png",
-      "targeted_rereview": "Persian hook in details now right-aligned (dir=auto) — source/render drift in the approved PNG"
+      "regression_correction": "Persian hook in details now right-aligned (dir=auto) — source/render drift in the approved PNG",
+      "regression_correction_status": "OWNER_APPROVED_2026-12-08"
     },
     {
       "id": "PLAN-05",
@@ -401,7 +404,8 @@
       "description": "Chat/history, tool progress, citations, proposal review, outage, budget. Also global contextual dock.",
       "design_status": "OWNER_APPROVED",
       "layout": "layouts/AGENT-01-AI-Agent-Workspace.png",
-      "targeted_rereview": "progress bar inside list item was collapsed (now visible)"
+      "regression_correction": "progress bar inside list item was collapsed (now visible)",
+      "regression_correction_status": "OWNER_APPROVED_2026-12-08"
     },
     {
       "id": "DIR-01",
@@ -473,15 +477,16 @@
         "width": 1585,
         "height": 992
       },
-      "design_status": "CORRECTED_PENDING_OWNER_REREVIEW",
-      "layout": "layouts/drafts/DIR-03-Director-Scene-Editor.png",
+      "design_status": "OWNER_APPROVED",
+      "layout": "layouts/DIR-03-Director-Scene-Editor.png",
       "layout_variants": [
-        "layouts/drafts/min-size/en-dark/DIR-03-Director-Scene-Editor.png",
-        "layouts/drafts/min-size/fa-dark/DIR-03-Director-Scene-Editor.png",
-        "layouts/drafts/variants/en-light/DIR-03-Director-Scene-Editor.png",
-        "layouts/drafts/variants/fa-dark/DIR-03-Director-Scene-Editor.png",
-        "layouts/drafts/variants/fa-light/DIR-03-Director-Scene-Editor.png"
-      ]
+        "layouts/min-size/en-dark/DIR-03-Director-Scene-Editor.png",
+        "layouts/min-size/fa-dark/DIR-03-Director-Scene-Editor.png",
+        "layouts/variants/en-light/DIR-03-Director-Scene-Editor.png",
+        "layouts/variants/fa-dark/DIR-03-Director-Scene-Editor.png",
+        "layouts/variants/fa-light/DIR-03-Director-Scene-Editor.png"
+      ],
+      "approved_on": "2026-12-08"
     },
     {
       "id": "DIR-04",
@@ -632,15 +637,16 @@
         "width": 1586,
         "height": 992
       },
-      "design_status": "CORRECTED_PENDING_OWNER_REREVIEW",
-      "layout": "layouts/drafts/SUB-02-Subtitle-Studio.png",
+      "design_status": "OWNER_APPROVED",
+      "layout": "layouts/SUB-02-Subtitle-Studio.png",
       "layout_variants": [
-        "layouts/drafts/min-size/en-dark/SUB-02-Subtitle-Studio.png",
-        "layouts/drafts/min-size/fa-dark/SUB-02-Subtitle-Studio.png",
-        "layouts/drafts/variants/en-light/SUB-02-Subtitle-Studio.png",
-        "layouts/drafts/variants/fa-dark/SUB-02-Subtitle-Studio.png",
-        "layouts/drafts/variants/fa-light/SUB-02-Subtitle-Studio.png"
-      ]
+        "layouts/min-size/en-dark/SUB-02-Subtitle-Studio.png",
+        "layouts/min-size/fa-dark/SUB-02-Subtitle-Studio.png",
+        "layouts/variants/en-light/SUB-02-Subtitle-Studio.png",
+        "layouts/variants/fa-dark/SUB-02-Subtitle-Studio.png",
+        "layouts/variants/fa-light/SUB-02-Subtitle-Studio.png"
+      ],
+      "approved_on": "2026-12-08"
     },
     {
       "id": "SUB-03",
@@ -747,15 +753,16 @@
         "BB-MEDIA-017"
       ],
       "description": "Media type, caption, cover, readiness, upload, approve/schedule/manual export.",
-      "design_status": "CORRECTED_PENDING_OWNER_REREVIEW",
-      "layout": "layouts/drafts/SOC-03-Post-Composer.png",
+      "design_status": "OWNER_APPROVED",
+      "layout": "layouts/SOC-03-Post-Composer.png",
       "layout_variants": [
-        "layouts/drafts/min-size/en-dark/SOC-03-Post-Composer.png",
-        "layouts/drafts/min-size/fa-dark/SOC-03-Post-Composer.png",
-        "layouts/drafts/variants/en-light/SOC-03-Post-Composer.png",
-        "layouts/drafts/variants/fa-dark/SOC-03-Post-Composer.png",
-        "layouts/drafts/variants/fa-light/SOC-03-Post-Composer.png"
-      ]
+        "layouts/min-size/en-dark/SOC-03-Post-Composer.png",
+        "layouts/min-size/fa-dark/SOC-03-Post-Composer.png",
+        "layouts/variants/en-light/SOC-03-Post-Composer.png",
+        "layouts/variants/fa-dark/SOC-03-Post-Composer.png",
+        "layouts/variants/fa-light/SOC-03-Post-Composer.png"
+      ],
+      "approved_on": "2026-12-08"
     },
     {
       "id": "AUTO-01",
@@ -807,7 +814,8 @@
       "description": "Triggers, matching, flow/actions, responses, follow unknown, policy preview; simulator.",
       "design_status": "OWNER_APPROVED",
       "layout": "layouts/AUTO-02-Rule-Flow-Builder.png",
-      "targeted_rereview": "condition select overflowed the inspector (now truncates with ellipsis); EN Dark + EN Light"
+      "regression_correction": "condition select overflowed the inspector (now truncates with ellipsis); EN Dark + EN Light",
+      "regression_correction_status": "OWNER_APPROVED_2026-12-08"
     },
     {
       "id": "AUTO-03",
@@ -826,7 +834,8 @@
       "description": "Reusable responses, FAQ/menu and product cards conditional.",
       "design_status": "OWNER_APPROVED",
       "layout": "layouts/AUTO-03-Response-Library.png",
-      "targeted_rereview": "DM preview image now honours its 180 px box (was cropped by an inline .thumb)"
+      "regression_correction": "DM preview image now honours its 180 px box (was cropped by an inline .thumb)",
+      "regression_correction_status": "OWNER_APPROVED_2026-12-08"
     },
     {
       "id": "AUTO-04",
@@ -962,7 +971,8 @@
       "description": "UI locale, Dark/Light/System, independent palette presets/customization, preview/apply/reset, keyboard/scaling and operational languages.",
       "design_status": "OWNER_APPROVED",
       "layout": "layouts/SET-01-General-Appearance.png",
-      "targeted_rereview": "content-language select overflowed the left column (now contained)"
+      "regression_correction": "content-language select overflowed the left column (now contained)",
+      "regression_correction_status": "OWNER_APPROVED_2026-12-08"
     },
     {
       "id": "SET-02",
@@ -1065,7 +1075,8 @@
       "description": "Global right/leading dock (mirror per locale), linked content scope.",
       "design_status": "OWNER_APPROVED",
       "layout": "layouts/shared/OV-01-Contextual-Agent-Dock.png",
-      "targeted_rereview": "undo toast recentred (shared with PLAN-01 host)"
+      "regression_correction": "undo toast recentred (shared with PLAN-01 host)",
+      "regression_correction_status": "OWNER_APPROVED_2026-12-08"
     },
     {
       "id": "OV-02",
@@ -1079,7 +1090,8 @@
       "description": "Overlay; route to exact item.",
       "design_status": "OWNER_APPROVED",
       "layout": "layouts/shared/OV-02-Global-Search-Workspace-Switch.png",
-      "targeted_rereview": "undo toast recentred (shared with PLAN-01 host)"
+      "regression_correction": "undo toast recentred (shared with PLAN-01 host)",
+      "regression_correction_status": "OWNER_APPROVED_2026-12-08"
     },
     {
       "id": "OV-03",

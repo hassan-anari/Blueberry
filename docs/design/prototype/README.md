@@ -13,7 +13,7 @@ draw and screenshot mockups; it is not, and must not become, a dependency of the
 | `assets/fonts` | Inter + Vazirmatn (OFL, vendored woff2). |
 | `assets/icons` | Vendored Lucide SVG subset (ISC). `scripts/icons.txt` lists them. |
 | `assets/fixtures` | AI-generated fictional photos used as **design fixture data** only. |
-| `scripts/render.py` | Headless Chromium screenshots (1600×1000 @1x; 1280×800 for `compact` screens). Routes output by `../APPROVAL_REGISTER.json`: only *corrected, pending* screens are written to `../layouts/drafts/`; approved images are never overwritten (use `--all --outroot DIR` for QA renders). |
+| `scripts/render.py` | Headless Chromium screenshots (1600×1000 @1x; 1280×800 for `compact` screens). `--canonical` writes every surface to its canonical path in `../layouts/` (all surfaces are owner-approved or deferred in `../APPROVAL_REGISTER.json` since 2026-12-08); `--all --outroot DIR` writes QA renders elsewhere for regression diffs. |
 | `scripts/qa_geometry.py` | Browser-level layout QA (overflow, clipping, unhonoured sizes, overlap, off-screen controls, broken assets) for every built page. |
 | `scripts/gen_docs.mjs` | Generates galleries, approval register table, screen specs and traceability. |
 | `../navigation/routes.py` | Navigation/routing matrix source; validates rendered sidebar state. |
@@ -24,7 +24,7 @@ draw and screenshot mockups; it is not, and must not become, a dependency of the
 cd docs/design/prototype
 node build.mjs                         # Node ≥ 18, no npm dependencies
 pip install playwright==1.48.0 && python3 -m playwright install chromium
-python3 scripts/render.py              # corrected (pending) screens -> ../layouts/drafts/, variants/, min-size/
+python3 scripts/render.py --canonical  # canonical PNGs -> ../layouts/, variants/, min-size/, components/, deferred/external/
 node scripts/gen_docs.mjs && python3 ../navigation/routes.py
 # full regression QA (all 252 pages):
 node build.mjs --all-variants && python3 scripts/qa_geometry.py && python3 scripts/render.py --all --outroot /tmp/qa-render

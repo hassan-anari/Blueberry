@@ -1,7 +1,7 @@
 # E-QA — Independent G0 review checklist (Phase 02)
 
 Role: E-QA (independent; signed-in-role label in comments). Prepared 2026-12-08 against frozen main `dc5f72968cca36cfa4dddab76f097c0c2eb1bc1e`.
-Applies to A's G0-BOOTSTRAP candidate on `phase02/integration` at an **exact full SHA**. A verdict on any other SHA is invalid.
+Applied 2026-12-08 to `0b499421cc89db648535dce2583aa41826ffb998` → G0-GO (see ../../qa/G0_VERDICT.md). Applies to A's G0-BOOTSTRAP candidate on `phase02/integration` at an **exact full SHA**. A verdict on any other SHA is invalid.
 Each item is recorded as PASS / FAIL / PARTIAL / BLOCKED / NOT RUN with evidence (path@SHA, command, log). "Static" = source review only; "Executed" = a command actually run (state platform). Linux host compile ≠ Windows/MinGW PASS.
 
 Severity: **P0 blocker** = foundational contract missing/contradictory → G0-NO-GO. **P1** = must be fixed before the affected workstream's candidate merge (may GO with tracked request). **P2** = minor/doc.

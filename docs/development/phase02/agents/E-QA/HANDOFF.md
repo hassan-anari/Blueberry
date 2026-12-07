@@ -1,27 +1,28 @@
 # E-QA handoff — Phase 02
 
-- Role: E-QA (independent QA/security/acceptance). Signed-in-role label: `[FROM=E-QA]`.
-- Branch: `phase02/qa` (created from verified main `dc5f72968cca36cfa4dddab76f097c0c2eb1bc1e`). Draft PR: **not opened** — target `phase02/integration` does not exist yet; never PR/merge QA into main.
-- Baseline: main `dc5f729…`. Contract SHA: **none published** (A G0 pending).
-- Last verified remote SHA: recorded in the checkpoint report (not embedded here).
-- Owned paths (provisional until A's OWNERSHIP.md): `docs/development/phase02/agents/E-QA/**`.
+- Role: E-QA (independent QA/security/acceptance). Comment label `[PH02][E-QA]` / `[FROM=E-QA]`.
+- Branch: `phase02/qa`. Draft PR → `phase02/integration` (number in PR #11 verdict comment). Never PR/merge into main.
+- Baseline main `dc5f729…`. Reviewed integration `0b499421cc89db648535dce2583aa41826ffb998`; contract v1.0.0, executable source `b6e0efc1be17e76dab25fe748ec29d8b5767caf5`.
+- Previous verified checkpoint: `3de31674239d9927fd5a3f4feec76618b7ce8b33` (E0 prep). Current SHA: see PR comment.
+- Owned paths (OWNERSHIP.md @0b49942): `tests/acceptance/**`, `docs/development/phase02/qa/**`, `docs/development/phase02/agents/E-QA/**`.
 
-## Completed (E0 preparatory)
-1. Read freeze, design, distribution, theme, inventory, routing, PR #9 headers/locks/workflow, PR #4 CUI patches.
-2. `tools/g0_baseline_check.py` — reproducible read-only baseline check; 36/36 PASS on main (Linux host; not Windows).
-3. `G0_REVIEW_CHECKLIST.md` — P0/P1 gate items for A's bootstrap.
-4. `TEST_MATRIX.md` — E1 independent matrix (draft; tests written only after G0-GO).
-5. `evidence/E0_PREPARATORY_REVIEW.md` — findings PF-01…PF-07, executed vs not run.
+## Completed
+1. E0 prep (checklist, matrix, baseline tool) — 3de3167.
+2. Merged `phase02/integration@0b49942` into `phase02/qa` (normal merge, no conflicts; QA files only in E paths).
+3. Full independent G0 review → **G0-GO** on `0b49942` — `docs/development/phase02/qa/G0_VERDICT.md`; evidence `docs/development/phase02/qa/evidence/g0/`.
+   - Executed: baseline 36/36; Linux build + CTest 8/8; 13 headers C99/C++11; ABI layout + status values identical to PR #9; negative probe 47/47; URL probe (F-02); ownership 66 files 0 conflicts; A's CI 47942131476 inspected; E-dispatched Windows CI 47943656034 on exact 0b49942 success.
+   - Findings: F-01 scope register (P1 A), F-02 URL policy UNC/bracket (P1 A), F-03 Debug assert CI (P1 A), F-04 trust_add production policy (P1 D), F-05/F-06 (P2 A), F-07 Windows LLP64 layout assert (P1 A). No P0.
 
 ## Status
-G0: **PENDING / BLOCKED on input** — `phase02/integration` and A's G0-BOOTSTRAP READY checkpoint absent at review time. No verdict issued. E1 not started.
+G0: **GO** (bound to 0b49942; header change ⇒ re-review). E1: **NOT STARTED** (waits for owner trigger after GO).
 
 ## Commands
 ```
-git clone https://github.com/hassan-anari/Blueberry.git && cd Blueberry
-git fetch origin '+refs/heads/*:refs/remotes/origin/*' '+refs/pull/*/head:refs/remotes/pr/*'
-python3 docs/development/phase02/agents/E-QA/tools/g0_baseline_check.py --repo . [--ref <integration SHA>]
+python3 docs/development/phase02/agents/E-QA/tools/g0_baseline_check.py --repo . --ref <SHA>
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug && cmake --build build && ctest --test-dir build
+gcc -std=c99 -Iinclude/bbf docs/development/phase02/qa/evidence/g0/negative_probe.c build/src/ui/libbb_ui.a build/src/storage/libbb_storage.a build/src/packages/libbb_packages.a build/libbbf_app.a build/libbbf_core.a build/libbbf_platform.a -lpthread
 ```
+Windows: dispatch `phase02-build.yml` with input `ref=<full SHA>`.
 
 ## Next action
-On owner resume with A's G0 SHA: run checklist against exact SHA, review A's Windows CI run, post verdict to umbrella PR, open QA Draft PR to integration (merge integration into `phase02/qa` normally first).
+Owner trigger for E1: write `tests/acceptance/**` against contract v1.0.0 per TEST_MATRIX.md (start E-ABI/E-JOB/E-PKG negative suites, F-02/F-04/F-07 acceptance tests), review G1 candidates on exact heads.

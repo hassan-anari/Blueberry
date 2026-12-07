@@ -1,0 +1,552 @@
+[
+ {
+  "path": "components/LIB-01-Component-Library-Dark.png",
+  "changed_px": 0,
+  "pass": true
+ },
+ {
+  "path": "components/LIB-01-Component-Library-Light.png",
+  "changed_px": 0,
+  "pass": true
+ },
+ {
+  "path": "HOME-01-Overview.png",
+  "changed_px": 0,
+  "pass": true
+ },
+ {
+  "path": "variants/en-light/HOME-01-Overview.png",
+  "changed_px": 0,
+  "pass": true
+ },
+ {
+  "path": "variants/fa-dark/HOME-01-Overview.png",
+  "changed_px": 0,
+  "pass": true
+ },
+ {
+  "path": "variants/fa-light/HOME-01-Overview.png",
+  "changed_px": 0,
+  "pass": true
+ },
+ {
+  "path": "min-size/en-dark/HOME-01-Overview.png",
+  "changed_px": 0,
+  "pass": true
+ },
+ {
+  "path": "min-size/fa-dark/HOME-01-Overview.png",
+  "changed_px": 0,
+  "pass": true
+ },
+ {
+  "path": "AUTH-01-Sign-in-Register.png",
+  "changed_px": 0,
+  "pass": true
+ },
+ {
+  "path": "AUTH-02-Recovery-Session.png",
+  "changed_px": 0,
+  "pass": true
+ },
+ {
+  "path": "AUTH-03-Workspace-Chooser.png",
+  "changed_px": 0,
+  "pass": true
+ },
+ {
+  "path": "AUTH-04-Brand-Onboarding.png",
+  "changed_px": 0,
+  "pass": true
+ },
+ {
+  "path": "variants/en-light/AUTH-04-Brand-Onboarding.png",
+  "changed_px": 0,
+  "pass": true
+ },
+ {
+  "path": "variants/fa-dark/AUTH-04-Brand-Onboarding.png",
+  "changed_px": 0,
+  "pass": true
+ },
+ {
+  "path": "variants/fa-light/AUTH-04-Brand-Onboarding.png",
+  "changed_px": 0,
+  "pass": true
+ },
+ {
+  "path": "BRAND-01-Brand-Profile-Strategy.png",
+  "changed_px": 0,
+  "pass": true
+ },
+ {
+  "path": "BRAND-02-Resources-Equipment.png",
+  "changed_px": 0,
+  "pass": true
+ },
+ {
+  "path": "BRAND-03-Memory-Persona.png",
+  "changed_px": 0,
+  "pass": true
+ },
+ {
+  "path": "BRAND-04-Team-Approvals.png",
+  "changed_px": 0,
+  "pass": true
+ },
+ {
+  "path": "PLAN-01-Content-Board.png",
+  "changed_px": 0,
+  "pass": true
+ },
+ {
+  "path": "variants/en-light/PLAN-01-Content-Board.png",
+  "changed_px": 0,
+  "pass": true
+ },
+ {
+  "path": "variants/fa-dark/PLAN-01-Content-Board.png",
+  "changed_px": 0,
+  "pass": true
+ },
+ {
+  "path": "variants/fa-light/PLAN-01-Content-Board.png",
+  "changed_px": 0,
+  "pass": true
+ },
+ {
+  "path": "PLAN-02-Calendar.png",
+  "changed_px": 0,
+  "pass": true
+ },
+ {
+  "path": "variants/en-light/PLAN-02-Calendar.png",
+  "changed_px": 0,
+  "pass": true
+ },
+ {
+  "path": "variants/fa-dark/PLAN-02-Calendar.png",
+  "changed_px": 0,
+  "pass": true
+ },
+ {
+  "path": "variants/fa-light/PLAN-02-Calendar.png",
+  "changed_px": 0,
+  "pass": true
+ },
+ {
+  "path": "PLAN-03-Plan-Builder-Review.png",
+  "changed_px": 0,
+  "pass": true
+ },
+ {
+  "path": "PLAN-04-Content-Detail.png",
+  "changed_px": 0,
+  "pass": true
+ },
+ {
+  "path": "PLAN-05-Batch-Filming.png",
+  "changed_px": 0,
+  "pass": true
+ },
+ {
+  "path": "DISC-01-Research-Search.png",
+  "changed_px": 0,
+  "pass": true
+ },
+ {
+  "path": "DISC-02-Inspiration-Library.png",
+  "changed_px": 0,
+  "pass": true
+ },
+ {
+  "path": "DISC-03-Reference-Detail-Brief.png",
+  "changed_px": 0,
+  "pass": true
+ },
+ {
+  "path": "AGENT-01-AI-Agent-Workspace.png",
+  "changed_px": 0,
+  "pass": true
+ },
+ {
+  "path": "DIR-01-Director-Project-Script.png",
+  "changed_px": 0,
+  "pass": true
+ },
+ {
+  "path": "DIR-02-Location-Library.png",
+  "changed_px": 0,
+  "pass": true
+ },
+ {
+  "path": "DIR-03-Director-Scene-Editor.png",
+  "changed_px": 0,
+  "pass": true
+ },
+ {
+  "path": "variants/en-light/DIR-03-Director-Scene-Editor.png",
+  "changed_px": 0,
+  "pass": true
+ },
+ {
+  "path": "variants/fa-dark/DIR-03-Director-Scene-Editor.png",
+  "changed_px": 0,
+  "pass": true
+ },
+ {
+  "path": "variants/fa-light/DIR-03-Director-Scene-Editor.png",
+  "changed_px": 0,
+  "pass": true
+ },
+ {
+  "path": "min-size/en-dark/DIR-03-Director-Scene-Editor.png",
+  "changed_px": 0,
+  "pass": true
+ },
+ {
+  "path": "min-size/fa-dark/DIR-03-Director-Scene-Editor.png",
+  "changed_px": 0,
+  "pass": true
+ },
+ {
+  "path": "DIR-04-Shot-List-Storyboard.png",
+  "changed_px": 0,
+  "pass": true
+ },
+ {
+  "path": "variants/en-light/DIR-04-Shot-List-Storyboard.png",
+  "changed_px": 0,
+  "pass": true
+ },
+ {
+  "path": "variants/fa-dark/DIR-04-Shot-List-Storyboard.png",
+  "changed_px": 0,
+  "pass": true
+ },
+ {
+  "path": "variants/fa-light/DIR-04-Shot-List-Storyboard.png",
+  "changed_px": 0,
+  "pass": true
+ },
+ {
+  "path": "DIR-05-Teleprompter.png",
+  "changed_px": 0,
+  "pass": true
+ },
+ {
+  "path": "MEDIA-01-Media-Library.png",
+  "changed_px": 0,
+  "pass": true
+ },
+ {
+  "path": "MEDIA-02-Asset-Detail-Preview.png",
+  "changed_px": 0,
+  "pass": true
+ },
+ {
+  "path": "variants/en-light/MEDIA-02-Asset-Detail-Preview.png",
+  "changed_px": 0,
+  "pass": true
+ },
+ {
+  "path": "variants/fa-dark/MEDIA-02-Asset-Detail-Preview.png",
+  "changed_px": 0,
+  "pass": true
+ },
+ {
+  "path": "variants/fa-light/MEDIA-02-Asset-Detail-Preview.png",
+  "changed_px": 0,
+  "pass": true
+ },
+ {
+  "path": "SUB-01-Subtitle-Project-Chooser.png",
+  "changed_px": 0,
+  "pass": true
+ },
+ {
+  "path": "SUB-02-Subtitle-Studio.png",
+  "changed_px": 0,
+  "pass": true
+ },
+ {
+  "path": "variants/en-light/SUB-02-Subtitle-Studio.png",
+  "changed_px": 0,
+  "pass": true
+ },
+ {
+  "path": "variants/fa-dark/SUB-02-Subtitle-Studio.png",
+  "changed_px": 0,
+  "pass": true
+ },
+ {
+  "path": "variants/fa-light/SUB-02-Subtitle-Studio.png",
+  "changed_px": 0,
+  "pass": true
+ },
+ {
+  "path": "min-size/en-dark/SUB-02-Subtitle-Studio.png",
+  "changed_px": 0,
+  "pass": true
+ },
+ {
+  "path": "min-size/fa-dark/SUB-02-Subtitle-Studio.png",
+  "changed_px": 0,
+  "pass": true
+ },
+ {
+  "path": "SUB-03-Template-Catalog.png",
+  "changed_px": 0,
+  "pass": true
+ },
+ {
+  "path": "SUB-04-Export-Review.png",
+  "changed_px": 0,
+  "pass": true
+ },
+ {
+  "path": "SOC-01-Connections.png",
+  "changed_px": 0,
+  "pass": true
+ },
+ {
+  "path": "SOC-02-Publishing-Queue.png",
+  "changed_px": 0,
+  "pass": true
+ },
+ {
+  "path": "SOC-03-Post-Composer.png",
+  "changed_px": 0,
+  "pass": true
+ },
+ {
+  "path": "variants/en-light/SOC-03-Post-Composer.png",
+  "changed_px": 0,
+  "pass": true
+ },
+ {
+  "path": "variants/fa-dark/SOC-03-Post-Composer.png",
+  "changed_px": 0,
+  "pass": true
+ },
+ {
+  "path": "variants/fa-light/SOC-03-Post-Composer.png",
+  "changed_px": 0,
+  "pass": true
+ },
+ {
+  "path": "min-size/en-dark/SOC-03-Post-Composer.png",
+  "changed_px": 0,
+  "pass": true
+ },
+ {
+  "path": "min-size/fa-dark/SOC-03-Post-Composer.png",
+  "changed_px": 0,
+  "pass": true
+ },
+ {
+  "path": "AUTO-01-Automation-Rules.png",
+  "changed_px": 0,
+  "pass": true
+ },
+ {
+  "path": "AUTO-02-Rule-Flow-Builder.png",
+  "changed_px": 0,
+  "pass": true
+ },
+ {
+  "path": "variants/en-light/AUTO-02-Rule-Flow-Builder.png",
+  "changed_px": 0,
+  "pass": true
+ },
+ {
+  "path": "variants/fa-dark/AUTO-02-Rule-Flow-Builder.png",
+  "changed_px": 0,
+  "pass": true
+ },
+ {
+  "path": "variants/fa-light/AUTO-02-Rule-Flow-Builder.png",
+  "changed_px": 0,
+  "pass": true
+ },
+ {
+  "path": "AUTO-03-Response-Library.png",
+  "changed_px": 0,
+  "pass": true
+ },
+ {
+  "path": "AUTO-04-Forms-Leads.png",
+  "changed_px": 0,
+  "pass": true
+ },
+ {
+  "path": "AUTO-05-Delivery-Audit.png",
+  "changed_px": 0,
+  "pass": true
+ },
+ {
+  "path": "INBOX-01-Unified-Inbox.png",
+  "changed_px": 0,
+  "pass": true
+ },
+ {
+  "path": "ANL-01-Analytics-Overview.png",
+  "changed_px": 0,
+  "pass": true
+ },
+ {
+  "path": "ANL-02-Content-Insights.png",
+  "changed_px": 0,
+  "pass": true
+ },
+ {
+  "path": "ANL-03-Review-Experiments.png",
+  "changed_px": 0,
+  "pass": true
+ },
+ {
+  "path": "SET-01-General-Appearance.png",
+  "changed_px": 0,
+  "pass": true
+ },
+ {
+  "path": "variants/en-light/SET-01-General-Appearance.png",
+  "changed_px": 0,
+  "pass": true
+ },
+ {
+  "path": "variants/fa-dark/SET-01-General-Appearance.png",
+  "changed_px": 0,
+  "pass": true
+ },
+ {
+  "path": "variants/fa-light/SET-01-General-Appearance.png",
+  "changed_px": 0,
+  "pass": true
+ },
+ {
+  "path": "SET-02-Packages-Resources.png",
+  "changed_px": 0,
+  "pass": true
+ },
+ {
+  "path": "SET-03-Storage-Sync-Recovery.png",
+  "changed_px": 0,
+  "pass": true
+ },
+ {
+  "path": "SET-04-Account-Privacy-Support.png",
+  "changed_px": 0,
+  "pass": true
+ },
+ {
+  "path": "SET-05-Updates-Diagnostics.png",
+  "changed_px": 0,
+  "pass": true
+ },
+ {
+  "path": "shared/OV-01-Contextual-Agent-Dock.png",
+  "changed_px": 0,
+  "pass": true
+ },
+ {
+  "path": "shared/OV-02-Global-Search-Workspace-Switch.png",
+  "changed_px": 0,
+  "pass": true
+ },
+ {
+  "path": "shared/OV-03-Job-Center-Notifications.png",
+  "changed_px": 0,
+  "pass": true
+ },
+ {
+  "path": "shared/OV-04-Approval-Diff-Conflict.png",
+  "changed_px": 0,
+  "pass": true
+ },
+ {
+  "path": "variants/en-light/shared/OV-04-Approval-Diff-Conflict.png",
+  "changed_px": 0,
+  "pass": true
+ },
+ {
+  "path": "variants/fa-dark/shared/OV-04-Approval-Diff-Conflict.png",
+  "changed_px": 0,
+  "pass": true
+ },
+ {
+  "path": "variants/fa-light/shared/OV-04-Approval-Diff-Conflict.png",
+  "changed_px": 0,
+  "pass": true
+ },
+ {
+  "path": "shared/OV-05-Resource-Install-Missing-Pack.png",
+  "changed_px": 0,
+  "pass": true
+ },
+ {
+  "path": "variants/en-light/shared/OV-05-Resource-Install-Missing-Pack.png",
+  "changed_px": 0,
+  "pass": true
+ },
+ {
+  "path": "variants/fa-dark/shared/OV-05-Resource-Install-Missing-Pack.png",
+  "changed_px": 0,
+  "pass": true
+ },
+ {
+  "path": "variants/fa-light/shared/OV-05-Resource-Install-Missing-Pack.png",
+  "changed_px": 0,
+  "pass": true
+ },
+ {
+  "path": "shared/OV-06-Media-Import-Relink-Consent.png",
+  "changed_px": 0,
+  "pass": true
+ },
+ {
+  "path": "shared/OV-07-Capability-Unavailable-Reconnect.png",
+  "changed_px": 0,
+  "pass": true
+ },
+ {
+  "path": "shared/OV-08-Template-Preset-Version-Detail.png",
+  "changed_px": 0,
+  "pass": true
+ },
+ {
+  "path": "shared/OV-09-Recover-Destructive-Confirmation.png",
+  "changed_px": 0,
+  "pass": true
+ },
+ {
+  "path": "shared/OV-10-Transcription-Setup-Model-Selection.png",
+  "changed_px": 0,
+  "pass": true
+ },
+ {
+  "path": "shared/OV-11-Publication-Readiness-Delivery.png",
+  "changed_px": 0,
+  "pass": true
+ },
+ {
+  "path": "deferred/external/WEB-01-Public-Product-Downloads.png",
+  "changed_px": 0,
+  "pass": true
+ },
+ {
+  "path": "deferred/external/WEB-02-Account-Billing-Portal.png",
+  "changed_px": 0,
+  "pass": true
+ },
+ {
+  "path": "deferred/external/OPS-01-Support-Administration.png",
+  "changed_px": 0,
+  "pass": true
+ },
+ {
+  "path": "deferred/external/OPS-02-Template-Factory.png",
+  "changed_px": 0,
+  "pass": true
+ }
+]

@@ -1,0 +1,304 @@
+{
+ "register": "Blueberry design approval register",
+ "reviewed_baseline": "5b59797f22ae0556ffb1362d8235f1b29aa5b206",
+ "owner_review": "2026-12-07 — Batches 00–10 reviewed by owner",
+ "rules": [
+  "Only the owner approves. Agents never change a status to approved without an explicit owner instruction (the 2026-12-08 closure statuses were set on the owner's written approval).",
+  "Canonical images are rendered from the canonical prototype source (prototype/) and must stay synchronized with it; superseded revisions remain reachable through Git history.",
+  "The 2026-12-07 pilots (HOME-01, DIR-03, SUB-02) and the rejected SOC-03 render are historical references only (layouts/history/).",
+  "Design approval is not implementation acceptance."
+ ],
+ "surfaces": {
+  "AUTH-01": {
+   "status": "owner_approved",
+   "approved_on": "2026-12-07"
+  },
+  "AUTH-02": {
+   "status": "owner_approved",
+   "approved_on": "2026-12-07"
+  },
+  "AUTH-03": {
+   "status": "owner_approved",
+   "approved_on": "2026-12-07"
+  },
+  "AUTH-04": {
+   "status": "owner_approved",
+   "approved_on": "2026-12-07"
+  },
+  "HOME-01": {
+   "status": "owner_approved",
+   "approved_on": "2026-12-08",
+   "history": "2026-12-07 pilot superseded → redesigned in canonical system"
+  },
+  "PLAN-01": {
+   "status": "owner_approved",
+   "approved_on": "2026-12-07",
+   "regression_correction": "undo toast was off-screen in Persian (RTL transform); recentred in all variants",
+   "correction_approved_on": "2026-12-08"
+  },
+  "PLAN-02": {
+   "status": "owner_approved",
+   "approved_on": "2026-12-07"
+  },
+  "PLAN-03": {
+   "status": "owner_approved",
+   "approved_on": "2026-12-07"
+  },
+  "PLAN-04": {
+   "status": "owner_approved",
+   "approved_on": "2026-12-07",
+   "regression_correction": "Persian hook in details now right-aligned (dir=auto) — source/render drift in the approved PNG",
+   "correction_approved_on": "2026-12-08"
+  },
+  "PLAN-05": {
+   "status": "owner_approved",
+   "approved_on": "2026-12-07"
+  },
+  "BRAND-01": {
+   "status": "owner_approved",
+   "approved_on": "2026-12-07"
+  },
+  "BRAND-02": {
+   "status": "owner_approved",
+   "approved_on": "2026-12-07"
+  },
+  "BRAND-03": {
+   "status": "owner_approved",
+   "approved_on": "2026-12-07"
+  },
+  "BRAND-04": {
+   "status": "owner_approved",
+   "approved_on": "2026-12-07"
+  },
+  "DISC-01": {
+   "status": "owner_approved",
+   "approved_on": "2026-12-07"
+  },
+  "DISC-02": {
+   "status": "owner_approved",
+   "approved_on": "2026-12-07"
+  },
+  "DISC-03": {
+   "status": "owner_approved",
+   "approved_on": "2026-12-07"
+  },
+  "AGENT-01": {
+   "status": "owner_approved",
+   "approved_on": "2026-12-07",
+   "regression_correction": "progress bar inside list item was collapsed (now visible)",
+   "correction_approved_on": "2026-12-08"
+  },
+  "DIR-01": {
+   "status": "owner_approved",
+   "approved_on": "2026-12-07"
+  },
+  "DIR-02": {
+   "status": "owner_approved",
+   "approved_on": "2026-12-07"
+  },
+  "DIR-03": {
+   "status": "owner_approved",
+   "approved_on": "2026-12-08",
+   "history": "2026-12-07 pilot superseded → redesigned in canonical system"
+  },
+  "DIR-04": {
+   "status": "owner_approved",
+   "approved_on": "2026-12-07"
+  },
+  "DIR-05": {
+   "status": "owner_approved",
+   "approved_on": "2026-12-07"
+  },
+  "MEDIA-01": {
+   "status": "owner_approved",
+   "approved_on": "2026-12-07"
+  },
+  "MEDIA-02": {
+   "status": "owner_approved",
+   "approved_on": "2026-12-07"
+  },
+  "SUB-01": {
+   "status": "owner_approved",
+   "approved_on": "2026-12-07"
+  },
+  "SUB-02": {
+   "status": "owner_approved",
+   "approved_on": "2026-12-08",
+   "history": "2026-12-07 pilot superseded → redesigned in canonical system"
+  },
+  "SUB-03": {
+   "status": "owner_approved",
+   "approved_on": "2026-12-07"
+  },
+  "SUB-04": {
+   "status": "owner_approved",
+   "approved_on": "2026-12-07"
+  },
+  "SOC-01": {
+   "status": "owner_approved",
+   "approved_on": "2026-12-07"
+  },
+  "SOC-02": {
+   "status": "owner_approved",
+   "approved_on": "2026-12-07"
+  },
+  "SOC-03": {
+   "status": "owner_approved",
+   "approved_on": "2026-12-08",
+   "history": "rejected render 5b59797 → repaired"
+  },
+  "AUTO-01": {
+   "status": "owner_approved",
+   "approved_on": "2026-12-07"
+  },
+  "AUTO-02": {
+   "status": "owner_approved",
+   "approved_on": "2026-12-07",
+   "regression_correction": "condition select overflowed the inspector (now truncates with ellipsis); EN Dark + EN Light",
+   "correction_approved_on": "2026-12-08"
+  },
+  "AUTO-03": {
+   "status": "owner_approved",
+   "approved_on": "2026-12-07",
+   "regression_correction": "DM preview image now honours its 180 px box (was cropped by an inline .thumb)",
+   "correction_approved_on": "2026-12-08"
+  },
+  "AUTO-04": {
+   "status": "owner_approved",
+   "approved_on": "2026-12-07"
+  },
+  "AUTO-05": {
+   "status": "owner_approved",
+   "approved_on": "2026-12-07"
+  },
+  "INBOX-01": {
+   "status": "owner_approved",
+   "approved_on": "2026-12-07"
+  },
+  "ANL-01": {
+   "status": "owner_approved",
+   "approved_on": "2026-12-07"
+  },
+  "ANL-02": {
+   "status": "owner_approved",
+   "approved_on": "2026-12-07"
+  },
+  "ANL-03": {
+   "status": "owner_approved",
+   "approved_on": "2026-12-07"
+  },
+  "SET-01": {
+   "status": "owner_approved",
+   "approved_on": "2026-12-07",
+   "regression_correction": "content-language select overflowed the left column (now contained)",
+   "correction_approved_on": "2026-12-08"
+  },
+  "SET-02": {
+   "status": "owner_approved",
+   "approved_on": "2026-12-07"
+  },
+  "SET-03": {
+   "status": "owner_approved",
+   "approved_on": "2026-12-07"
+  },
+  "SET-04": {
+   "status": "owner_approved",
+   "approved_on": "2026-12-07"
+  },
+  "SET-05": {
+   "status": "owner_approved",
+   "approved_on": "2026-12-07"
+  },
+  "OV-01": {
+   "status": "owner_approved",
+   "approved_on": "2026-12-07",
+   "regression_correction": "undo toast recentred (shared with PLAN-01 host)",
+   "correction_approved_on": "2026-12-08"
+  },
+  "OV-02": {
+   "status": "owner_approved",
+   "approved_on": "2026-12-07",
+   "regression_correction": "undo toast recentred (shared with PLAN-01 host)",
+   "correction_approved_on": "2026-12-08"
+  },
+  "OV-03": {
+   "status": "owner_approved",
+   "approved_on": "2026-12-07"
+  },
+  "OV-04": {
+   "status": "owner_approved",
+   "approved_on": "2026-12-07"
+  },
+  "OV-05": {
+   "status": "owner_approved",
+   "approved_on": "2026-12-07"
+  },
+  "OV-06": {
+   "status": "owner_approved",
+   "approved_on": "2026-12-07"
+  },
+  "OV-07": {
+   "status": "owner_approved",
+   "approved_on": "2026-12-07"
+  },
+  "OV-08": {
+   "status": "owner_approved",
+   "approved_on": "2026-12-07"
+  },
+  "OV-09": {
+   "status": "owner_approved",
+   "approved_on": "2026-12-07"
+  },
+  "OV-10": {
+   "status": "owner_approved",
+   "approved_on": "2026-12-07"
+  },
+  "OV-11": {
+   "status": "owner_approved",
+   "approved_on": "2026-12-07"
+  },
+  "LIB-01-Dark": {
+   "status": "owner_approved",
+   "approved_on": "2026-12-07"
+  },
+  "LIB-01-Light": {
+   "status": "owner_approved",
+   "approved_on": "2026-12-07"
+  },
+  "WEB-01": {
+   "status": "visually_acceptable_deferred",
+   "note": "implementation and website development deferred"
+  },
+  "WEB-02": {
+   "status": "visually_acceptable_deferred",
+   "note": "implementation and website development deferred"
+  },
+  "OPS-01": {
+   "status": "visually_acceptable_deferred",
+   "note": "implementation and website development deferred"
+  },
+  "OPS-02": {
+   "status": "visually_acceptable_deferred",
+   "note": "implementation and website development deferred"
+  }
+ },
+ "history": {
+  "pilots": {
+   "HOME-01": "layouts/history/pilot-2026-12-07/HOME-01-Overview.png",
+   "DIR-03": "layouts/history/pilot-2026-12-07/DIR-03-Director-Scene-Editor.png",
+   "SUB-02": "layouts/history/pilot-2026-12-07/SUB-02-Subtitle-Studio.png"
+  },
+  "rejected": {
+   "SOC-03": "layouts/history/rejected/SOC-03-Post-Composer-5b59797.png"
+  }
+ },
+ "counts": {
+  "owner_approved_desktop": 46,
+  "owner_approved_overlays": 11,
+  "owner_approved_component_libraries": 2,
+  "deferred_external": 4,
+  "base_design_references": 63,
+  "approved_regression_corrections": 8
+ },
+ "final_owner_approval": "2026-12-08 — owner approved the final design outcome (recovery/closure task): the four corrected layouts (HOME-01, DIR-03, SUB-02, SOC-03) and the eight targeted regression corrections. Design frozen at the closure revision recorded in docs/design/HANDOFF.md."
+}

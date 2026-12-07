@@ -1,0 +1,4752 @@
+{
+ "generated_from": [
+  "SCREEN_INVENTORY.json",
+  "freeze/FEATURE_INVENTORY.json"
+ ],
+ "status": "FINAL_DESIGN_CLOSURE_2026-12-08",
+ "total": 267,
+ "with_visual": 246,
+ "rows": [
+  {
+   "feature_id": "BB-CORE-001",
+   "title": "Windows x64 desktop shell",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "SYS-01",
+     "status": "cross_cutting",
+     "image": null
+    }
+   ],
+   "visual": false
+  },
+  {
+   "feature_id": "BB-CORE-002",
+   "title": "C99/CUI application boundary",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "SYS-01",
+     "status": "cross_cutting",
+     "image": null
+    }
+   ],
+   "visual": false
+  },
+  {
+   "feature_id": "BB-CORE-003",
+   "title": "Bilingual interface",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "SET-01",
+     "status": "approved",
+     "image": "docs/design/layouts/SET-01-General-Appearance.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-CORE-004",
+   "title": "Persian text input and editing",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "SET-01",
+     "status": "approved",
+     "image": "docs/design/layouts/SET-01-General-Appearance.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-CORE-005",
+   "title": "Design system and navigation",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "SET-01",
+     "status": "approved",
+     "image": "docs/design/layouts/SET-01-General-Appearance.png"
+    },
+    {
+     "id": "SYS-01",
+     "status": "cross_cutting",
+     "image": null
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-CORE-006",
+   "title": "Workspace identity and switching",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "AUTH-03",
+     "status": "approved",
+     "image": "docs/design/layouts/AUTH-03-Workspace-Chooser.png"
+    },
+    {
+     "id": "OV-02",
+     "status": "approved",
+     "image": "docs/design/layouts/shared/OV-02-Global-Search-Workspace-Switch.png"
+    },
+    {
+     "id": "SYS-05",
+     "status": "cross_cutting",
+     "image": null
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-CORE-007",
+   "title": "Local project database",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "SET-03",
+     "status": "approved",
+     "image": "docs/design/layouts/SET-03-Storage-Sync-Recovery.png"
+    },
+    {
+     "id": "SYS-01",
+     "status": "cross_cutting",
+     "image": null
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-CORE-008",
+   "title": "Offline workflow",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "SET-03",
+     "status": "approved",
+     "image": "docs/design/layouts/SET-03-Storage-Sync-Recovery.png"
+    },
+    {
+     "id": "OV-07",
+     "status": "approved",
+     "image": "docs/design/layouts/shared/OV-07-Capability-Unavailable-Reconnect.png"
+    },
+    {
+     "id": "SYS-01",
+     "status": "cross_cutting",
+     "image": null
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-CORE-009",
+   "title": "Sync and conflicts",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "SET-03",
+     "status": "approved",
+     "image": "docs/design/layouts/SET-03-Storage-Sync-Recovery.png"
+    },
+    {
+     "id": "OV-04",
+     "status": "approved",
+     "image": "docs/design/layouts/shared/OV-04-Approval-Diff-Conflict.png"
+    },
+    {
+     "id": "SYS-01",
+     "status": "cross_cutting",
+     "image": null
+    },
+    {
+     "id": "SYS-05",
+     "status": "cross_cutting",
+     "image": null
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-CORE-010",
+   "title": "Crash recovery and autosave",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "SET-03",
+     "status": "approved",
+     "image": "docs/design/layouts/SET-03-Storage-Sync-Recovery.png"
+    },
+    {
+     "id": "OV-09",
+     "status": "approved",
+     "image": "docs/design/layouts/shared/OV-09-Recover-Destructive-Confirmation.png"
+    },
+    {
+     "id": "SYS-01",
+     "status": "cross_cutting",
+     "image": null
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-CORE-011",
+   "title": "Notifications and job center",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "OV-03",
+     "status": "approved",
+     "image": "docs/design/layouts/shared/OV-03-Job-Center-Notifications.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-CORE-012",
+   "title": "Global search",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "OV-02",
+     "status": "approved",
+     "image": "docs/design/layouts/shared/OV-02-Global-Search-Workspace-Switch.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-CORE-013",
+   "title": "Accessibility and scaling",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "SET-01",
+     "status": "approved",
+     "image": "docs/design/layouts/SET-01-General-Appearance.png"
+    },
+    {
+     "id": "SYS-01",
+     "status": "cross_cutting",
+     "image": null
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-CORE-014",
+   "title": "Diagnostics and privacy controls",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "SET-03",
+     "status": "approved",
+     "image": "docs/design/layouts/SET-03-Storage-Sync-Recovery.png"
+    },
+    {
+     "id": "SET-04",
+     "status": "approved",
+     "image": "docs/design/layouts/SET-04-Account-Privacy-Support.png"
+    },
+    {
+     "id": "SET-05",
+     "status": "approved",
+     "image": "docs/design/layouts/SET-05-Updates-Diagnostics.png"
+    },
+    {
+     "id": "OPS-01",
+     "status": "deferred",
+     "image": "docs/design/layouts/deferred/external/OPS-01-Support-Administration.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-CORE-015",
+   "title": "Safe update mechanism",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "SET-02",
+     "status": "approved",
+     "image": "docs/design/layouts/SET-02-Packages-Resources.png"
+    },
+    {
+     "id": "SET-05",
+     "status": "approved",
+     "image": "docs/design/layouts/SET-05-Updates-Diagnostics.png"
+    },
+    {
+     "id": "OV-03",
+     "status": "approved",
+     "image": "docs/design/layouts/shared/OV-03-Job-Center-Notifications.png"
+    },
+    {
+     "id": "WEB-01",
+     "status": "deferred",
+     "image": "docs/design/layouts/deferred/external/WEB-01-Public-Product-Downloads.png"
+    },
+    {
+     "id": "SYS-01",
+     "status": "cross_cutting",
+     "image": null
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-CORE-016",
+   "title": "Platform capability registry",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "SET-02",
+     "status": "approved",
+     "image": "docs/design/layouts/SET-02-Packages-Resources.png"
+    },
+    {
+     "id": "OV-07",
+     "status": "approved",
+     "image": "docs/design/layouts/shared/OV-07-Capability-Unavailable-Reconnect.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-ACC-001",
+   "title": "Register and authenticate",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "AUTH-01",
+     "status": "approved",
+     "image": "docs/design/layouts/AUTH-01-Sign-in-Register.png"
+    },
+    {
+     "id": "SET-04",
+     "status": "approved",
+     "image": "docs/design/layouts/SET-04-Account-Privacy-Support.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-ACC-002",
+   "title": "Password recovery and session management",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "AUTH-02",
+     "status": "approved",
+     "image": "docs/design/layouts/AUTH-02-Recovery-Session.png"
+    },
+    {
+     "id": "SET-04",
+     "status": "approved",
+     "image": "docs/design/layouts/SET-04-Account-Privacy-Support.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-ACC-003",
+   "title": "Multiple brand workspaces",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "AUTH-03",
+     "status": "approved",
+     "image": "docs/design/layouts/AUTH-03-Workspace-Chooser.png"
+    },
+    {
+     "id": "OV-02",
+     "status": "approved",
+     "image": "docs/design/layouts/shared/OV-02-Global-Search-Workspace-Switch.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-ACC-004",
+   "title": "Team invitations and roles",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "BRAND-04",
+     "status": "approved",
+     "image": "docs/design/layouts/BRAND-04-Team-Approvals.png"
+    },
+    {
+     "id": "SYS-05",
+     "status": "cross_cutting",
+     "image": null
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-ACC-005",
+   "title": "Role-scoped publishing approval",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "BRAND-04",
+     "status": "approved",
+     "image": "docs/design/layouts/BRAND-04-Team-Approvals.png"
+    },
+    {
+     "id": "SOC-03",
+     "status": "approved",
+     "image": "docs/design/layouts/SOC-03-Post-Composer.png"
+    },
+    {
+     "id": "OV-04",
+     "status": "approved",
+     "image": "docs/design/layouts/shared/OV-04-Approval-Diff-Conflict.png"
+    },
+    {
+     "id": "SYS-05",
+     "status": "cross_cutting",
+     "image": null
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-ACC-006",
+   "title": "Assignments and accountability",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "PLAN-01",
+     "status": "approved",
+     "image": "docs/design/layouts/PLAN-01-Content-Board.png"
+    },
+    {
+     "id": "BRAND-04",
+     "status": "approved",
+     "image": "docs/design/layouts/BRAND-04-Team-Approvals.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-ACC-007",
+   "title": "Plan entitlements and quotas",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "SET-04",
+     "status": "approved",
+     "image": "docs/design/layouts/SET-04-Account-Privacy-Support.png"
+    },
+    {
+     "id": "WEB-02",
+     "status": "deferred",
+     "image": "docs/design/layouts/deferred/external/WEB-02-Account-Billing-Portal.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-ACC-008",
+   "title": "Subscription purchase and renewals",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "SET-04",
+     "status": "approved",
+     "image": "docs/design/layouts/SET-04-Account-Privacy-Support.png"
+    },
+    {
+     "id": "WEB-02",
+     "status": "deferred",
+     "image": "docs/design/layouts/deferred/external/WEB-02-Account-Billing-Portal.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-ACC-009",
+   "title": "Billing and usage history",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "SET-04",
+     "status": "approved",
+     "image": "docs/design/layouts/SET-04-Account-Privacy-Support.png"
+    },
+    {
+     "id": "WEB-02",
+     "status": "deferred",
+     "image": "docs/design/layouts/deferred/external/WEB-02-Account-Billing-Portal.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-ACC-010",
+   "title": "Public website and downloads",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "WEB-01",
+     "status": "deferred",
+     "image": "docs/design/layouts/deferred/external/WEB-01-Public-Product-Downloads.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-ACC-011",
+   "title": "Account deletion and retention",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "SET-04",
+     "status": "approved",
+     "image": "docs/design/layouts/SET-04-Account-Privacy-Support.png"
+    },
+    {
+     "id": "OV-09",
+     "status": "approved",
+     "image": "docs/design/layouts/shared/OV-09-Recover-Destructive-Confirmation.png"
+    },
+    {
+     "id": "WEB-02",
+     "status": "deferred",
+     "image": "docs/design/layouts/deferred/external/WEB-02-Account-Billing-Portal.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-ACC-012",
+   "title": "Admin console and support",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "SET-04",
+     "status": "approved",
+     "image": "docs/design/layouts/SET-04-Account-Privacy-Support.png"
+    },
+    {
+     "id": "OPS-01",
+     "status": "deferred",
+     "image": "docs/design/layouts/deferred/external/OPS-01-Support-Administration.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-BRAND-001",
+   "title": "Guided brand onboarding",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "AUTH-04",
+     "status": "approved",
+     "image": "docs/design/layouts/AUTH-04-Brand-Onboarding.png"
+    },
+    {
+     "id": "BRAND-01",
+     "status": "approved",
+     "image": "docs/design/layouts/BRAND-01-Brand-Profile-Strategy.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-BRAND-002",
+   "title": "Website-assisted profile",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "AUTH-04",
+     "status": "approved",
+     "image": "docs/design/layouts/AUTH-04-Brand-Onboarding.png"
+    },
+    {
+     "id": "BRAND-01",
+     "status": "approved",
+     "image": "docs/design/layouts/BRAND-01-Brand-Profile-Strategy.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-BRAND-003",
+   "title": "Audience and customer personas",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "AUTH-04",
+     "status": "approved",
+     "image": "docs/design/layouts/AUTH-04-Brand-Onboarding.png"
+    },
+    {
+     "id": "BRAND-01",
+     "status": "approved",
+     "image": "docs/design/layouts/BRAND-01-Brand-Profile-Strategy.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-BRAND-004",
+   "title": "Business goals and KPIs",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "AUTH-04",
+     "status": "approved",
+     "image": "docs/design/layouts/AUTH-04-Brand-Onboarding.png"
+    },
+    {
+     "id": "BRAND-01",
+     "status": "approved",
+     "image": "docs/design/layouts/BRAND-01-Brand-Profile-Strategy.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-BRAND-005",
+   "title": "Voice and tone profile",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "AUTH-04",
+     "status": "approved",
+     "image": "docs/design/layouts/AUTH-04-Brand-Onboarding.png"
+    },
+    {
+     "id": "BRAND-01",
+     "status": "approved",
+     "image": "docs/design/layouts/BRAND-01-Brand-Profile-Strategy.png"
+    },
+    {
+     "id": "BRAND-03",
+     "status": "approved",
+     "image": "docs/design/layouts/BRAND-03-Memory-Persona.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-BRAND-006",
+   "title": "Transcript-derived persona",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "BRAND-03",
+     "status": "approved",
+     "image": "docs/design/layouts/BRAND-03-Memory-Persona.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-BRAND-007",
+   "title": "Brand visual kit",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "AUTH-04",
+     "status": "approved",
+     "image": "docs/design/layouts/AUTH-04-Brand-Onboarding.png"
+    },
+    {
+     "id": "BRAND-01",
+     "status": "approved",
+     "image": "docs/design/layouts/BRAND-01-Brand-Profile-Strategy.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-BRAND-008",
+   "title": "Content pillars",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "AUTH-04",
+     "status": "approved",
+     "image": "docs/design/layouts/AUTH-04-Brand-Onboarding.png"
+    },
+    {
+     "id": "BRAND-01",
+     "status": "approved",
+     "image": "docs/design/layouts/BRAND-01-Brand-Profile-Strategy.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-BRAND-009",
+   "title": "Products and services",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "AUTH-04",
+     "status": "approved",
+     "image": "docs/design/layouts/AUTH-04-Brand-Onboarding.png"
+    },
+    {
+     "id": "BRAND-01",
+     "status": "approved",
+     "image": "docs/design/layouts/BRAND-01-Brand-Profile-Strategy.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-BRAND-010",
+   "title": "Equipment and crew",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "AUTH-04",
+     "status": "approved",
+     "image": "docs/design/layouts/AUTH-04-Brand-Onboarding.png"
+    },
+    {
+     "id": "BRAND-02",
+     "status": "approved",
+     "image": "docs/design/layouts/BRAND-02-Resources-Equipment.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-BRAND-011",
+   "title": "Budget and schedule constraints",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "AUTH-04",
+     "status": "approved",
+     "image": "docs/design/layouts/AUTH-04-Brand-Onboarding.png"
+    },
+    {
+     "id": "BRAND-01",
+     "status": "approved",
+     "image": "docs/design/layouts/BRAND-01-Brand-Profile-Strategy.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-BRAND-012",
+   "title": "Memory review and versioning",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "BRAND-03",
+     "status": "approved",
+     "image": "docs/design/layouts/BRAND-03-Memory-Persona.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-DISC-001",
+   "title": "Niche/topic search",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "DISC-01",
+     "status": "approved",
+     "image": "docs/design/layouts/DISC-01-Research-Search.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-DISC-002",
+   "title": "Instagram viral-video search at scale",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "DISC-01",
+     "status": "approved",
+     "image": "docs/design/layouts/DISC-01-Research-Search.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-DISC-003",
+   "title": "Competitor watchlist",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "DISC-01",
+     "status": "approved",
+     "image": "docs/design/layouts/DISC-01-Research-Search.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-DISC-004",
+   "title": "Hashtag/topic discovery",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "DISC-01",
+     "status": "approved",
+     "image": "docs/design/layouts/DISC-01-Research-Search.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-DISC-005",
+   "title": "Search filters",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "DISC-01",
+     "status": "approved",
+     "image": "docs/design/layouts/DISC-01-Research-Search.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-DISC-006",
+   "title": "Outlier scoring",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "DISC-01",
+     "status": "approved",
+     "image": "docs/design/layouts/DISC-01-Research-Search.png"
+    },
+    {
+     "id": "DISC-03",
+     "status": "approved",
+     "image": "docs/design/layouts/DISC-03-Reference-Detail-Brief.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-DISC-007",
+   "title": "Sort by observed metrics",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "DISC-01",
+     "status": "approved",
+     "image": "docs/design/layouts/DISC-01-Research-Search.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-DISC-008",
+   "title": "Inspiration library",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "DISC-02",
+     "status": "approved",
+     "image": "docs/design/layouts/DISC-02-Inspiration-Library.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-DISC-009",
+   "title": "Manual link/reference import",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "DISC-02",
+     "status": "approved",
+     "image": "docs/design/layouts/DISC-02-Inspiration-Library.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-DISC-010",
+   "title": "Reference pattern analysis",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "DISC-03",
+     "status": "approved",
+     "image": "docs/design/layouts/DISC-03-Reference-Detail-Brief.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-DISC-011",
+   "title": "Content format library",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "DISC-01",
+     "status": "approved",
+     "image": "docs/design/layouts/DISC-01-Research-Search.png"
+    },
+    {
+     "id": "DISC-02",
+     "status": "approved",
+     "image": "docs/design/layouts/DISC-02-Inspiration-Library.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-DISC-012",
+   "title": "Web research with citations",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "DISC-01",
+     "status": "approved",
+     "image": "docs/design/layouts/DISC-01-Research-Search.png"
+    },
+    {
+     "id": "DISC-03",
+     "status": "approved",
+     "image": "docs/design/layouts/DISC-03-Reference-Detail-Brief.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-DISC-013",
+   "title": "Local market and occasion research",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "DISC-01",
+     "status": "approved",
+     "image": "docs/design/layouts/DISC-01-Research-Search.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-DISC-014",
+   "title": "Repurpose articles and own content",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "DISC-01",
+     "status": "approved",
+     "image": "docs/design/layouts/DISC-01-Research-Search.png"
+    },
+    {
+     "id": "DISC-02",
+     "status": "approved",
+     "image": "docs/design/layouts/DISC-02-Inspiration-Library.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-DISC-015",
+   "title": "Research-to-brief handoff",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "DISC-03",
+     "status": "approved",
+     "image": "docs/design/layouts/DISC-03-Reference-Detail-Brief.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-DISC-016",
+   "title": "Discovery data quality controls",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "DISC-01",
+     "status": "approved",
+     "image": "docs/design/layouts/DISC-01-Research-Search.png"
+    },
+    {
+     "id": "DISC-03",
+     "status": "approved",
+     "image": "docs/design/layouts/DISC-03-Reference-Detail-Brief.png"
+    },
+    {
+     "id": "OV-07",
+     "status": "approved",
+     "image": "docs/design/layouts/shared/OV-07-Capability-Unavailable-Reconnect.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-PLAN-001",
+   "title": "30-day action plan",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "PLAN-03",
+     "status": "approved",
+     "image": "docs/design/layouts/PLAN-03-Plan-Builder-Review.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-PLAN-002",
+   "title": "Editable planning horizon",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "PLAN-03",
+     "status": "approved",
+     "image": "docs/design/layouts/PLAN-03-Plan-Builder-Review.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-PLAN-003",
+   "title": "Content brief structure",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "PLAN-03",
+     "status": "approved",
+     "image": "docs/design/layouts/PLAN-03-Plan-Builder-Review.png"
+    },
+    {
+     "id": "PLAN-04",
+     "status": "approved",
+     "image": "docs/design/layouts/PLAN-04-Content-Detail.png"
+    },
+    {
+     "id": "DISC-03",
+     "status": "approved",
+     "image": "docs/design/layouts/DISC-03-Reference-Detail-Brief.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-PLAN-004",
+   "title": "Goal and pillar balancing",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "PLAN-03",
+     "status": "approved",
+     "image": "docs/design/layouts/PLAN-03-Plan-Builder-Review.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-PLAN-005",
+   "title": "Publishing cadence",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "HOME-01",
+     "status": "approved",
+     "image": "docs/design/layouts/HOME-01-Overview.png"
+    },
+    {
+     "id": "PLAN-02",
+     "status": "approved",
+     "image": "docs/design/layouts/PLAN-02-Calendar.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-PLAN-006",
+   "title": "Calendar views",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "PLAN-02",
+     "status": "approved",
+     "image": "docs/design/layouts/PLAN-02-Calendar.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-PLAN-007",
+   "title": "Solar Hijri and Gregorian calendar",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "PLAN-02",
+     "status": "approved",
+     "image": "docs/design/layouts/PLAN-02-Calendar.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-PLAN-008",
+   "title": "Official and custom occasions",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "PLAN-02",
+     "status": "approved",
+     "image": "docs/design/layouts/PLAN-02-Calendar.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-PLAN-009",
+   "title": "Production vs publication dates",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "HOME-01",
+     "status": "approved",
+     "image": "docs/design/layouts/HOME-01-Overview.png"
+    },
+    {
+     "id": "PLAN-02",
+     "status": "approved",
+     "image": "docs/design/layouts/PLAN-02-Calendar.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-PLAN-010",
+   "title": "Content series and dependencies",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "PLAN-01",
+     "status": "approved",
+     "image": "docs/design/layouts/PLAN-01-Content-Board.png"
+    },
+    {
+     "id": "PLAN-03",
+     "status": "approved",
+     "image": "docs/design/layouts/PLAN-03-Plan-Builder-Review.png"
+    },
+    {
+     "id": "PLAN-04",
+     "status": "approved",
+     "image": "docs/design/layouts/PLAN-04-Content-Detail.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-PLAN-011",
+   "title": "Batch filming planner",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "PLAN-02",
+     "status": "approved",
+     "image": "docs/design/layouts/PLAN-02-Calendar.png"
+    },
+    {
+     "id": "PLAN-03",
+     "status": "approved",
+     "image": "docs/design/layouts/PLAN-03-Plan-Builder-Review.png"
+    },
+    {
+     "id": "PLAN-05",
+     "status": "approved",
+     "image": "docs/design/layouts/PLAN-05-Batch-Filming.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-PLAN-012",
+   "title": "Plan version and approval",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "PLAN-03",
+     "status": "approved",
+     "image": "docs/design/layouts/PLAN-03-Plan-Builder-Review.png"
+    },
+    {
+     "id": "ANL-03",
+     "status": "approved",
+     "image": "docs/design/layouts/ANL-03-Review-Experiments.png"
+    },
+    {
+     "id": "OV-04",
+     "status": "approved",
+     "image": "docs/design/layouts/shared/OV-04-Approval-Diff-Conflict.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-PLAN-013",
+   "title": "Reusable plan templates",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "PLAN-03",
+     "status": "approved",
+     "image": "docs/design/layouts/PLAN-03-Plan-Builder-Review.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-WORK-001",
+   "title": "Unified content ID and project detail",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "PLAN-04",
+     "status": "approved",
+     "image": "docs/design/layouts/PLAN-04-Content-Detail.png"
+    },
+    {
+     "id": "SUB-01",
+     "status": "approved",
+     "image": "docs/design/layouts/SUB-01-Subtitle-Project-Chooser.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-WORK-002",
+   "title": "Kanban board",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "PLAN-01",
+     "status": "approved",
+     "image": "docs/design/layouts/PLAN-01-Content-Board.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-WORK-003",
+   "title": "Configurable workflow stages",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "PLAN-01",
+     "status": "approved",
+     "image": "docs/design/layouts/PLAN-01-Content-Board.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-WORK-004",
+   "title": "External editing path",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "PLAN-04",
+     "status": "approved",
+     "image": "docs/design/layouts/PLAN-04-Content-Detail.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-WORK-005",
+   "title": "Status and activity history",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "PLAN-04",
+     "status": "approved",
+     "image": "docs/design/layouts/PLAN-04-Content-Detail.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-WORK-006",
+   "title": "Checklists and task dependencies",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "PLAN-01",
+     "status": "approved",
+     "image": "docs/design/layouts/PLAN-01-Content-Board.png"
+    },
+    {
+     "id": "PLAN-04",
+     "status": "approved",
+     "image": "docs/design/layouts/PLAN-04-Content-Detail.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-WORK-007",
+   "title": "Draft revisions and comparison",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "PLAN-04",
+     "status": "approved",
+     "image": "docs/design/layouts/PLAN-04-Content-Detail.png"
+    },
+    {
+     "id": "OV-04",
+     "status": "approved",
+     "image": "docs/design/layouts/shared/OV-04-Approval-Diff-Conflict.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-WORK-008",
+   "title": "Asset import",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "PLAN-04",
+     "status": "approved",
+     "image": "docs/design/layouts/PLAN-04-Content-Detail.png"
+    },
+    {
+     "id": "MEDIA-01",
+     "status": "approved",
+     "image": "docs/design/layouts/MEDIA-01-Media-Library.png"
+    },
+    {
+     "id": "SUB-01",
+     "status": "approved",
+     "image": "docs/design/layouts/SUB-01-Subtitle-Project-Chooser.png"
+    },
+    {
+     "id": "OV-06",
+     "status": "approved",
+     "image": "docs/design/layouts/shared/OV-06-Media-Import-Relink-Consent.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-WORK-009",
+   "title": "Media relink and missing files",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "PLAN-04",
+     "status": "approved",
+     "image": "docs/design/layouts/PLAN-04-Content-Detail.png"
+    },
+    {
+     "id": "MEDIA-01",
+     "status": "approved",
+     "image": "docs/design/layouts/MEDIA-01-Media-Library.png"
+    },
+    {
+     "id": "MEDIA-02",
+     "status": "approved",
+     "image": "docs/design/layouts/MEDIA-02-Asset-Detail-Preview.png"
+    },
+    {
+     "id": "SET-03",
+     "status": "approved",
+     "image": "docs/design/layouts/SET-03-Storage-Sync-Recovery.png"
+    },
+    {
+     "id": "OV-06",
+     "status": "approved",
+     "image": "docs/design/layouts/shared/OV-06-Media-Import-Relink-Consent.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-WORK-010",
+   "title": "Asset tagging and search",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "MEDIA-01",
+     "status": "approved",
+     "image": "docs/design/layouts/MEDIA-01-Media-Library.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-WORK-011",
+   "title": "Local cache and storage controls",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "MEDIA-01",
+     "status": "approved",
+     "image": "docs/design/layouts/MEDIA-01-Media-Library.png"
+    },
+    {
+     "id": "SET-03",
+     "status": "approved",
+     "image": "docs/design/layouts/SET-03-Storage-Sync-Recovery.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-WORK-012",
+   "title": "Content archive and recovery",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "PLAN-01",
+     "status": "approved",
+     "image": "docs/design/layouts/PLAN-01-Content-Board.png"
+    },
+    {
+     "id": "PLAN-04",
+     "status": "approved",
+     "image": "docs/design/layouts/PLAN-04-Content-Detail.png"
+    },
+    {
+     "id": "SET-03",
+     "status": "approved",
+     "image": "docs/design/layouts/SET-03-Storage-Sync-Recovery.png"
+    },
+    {
+     "id": "OV-09",
+     "status": "approved",
+     "image": "docs/design/layouts/shared/OV-09-Recover-Destructive-Confirmation.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-WORK-013",
+   "title": "Dashboard and alerts",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "HOME-01",
+     "status": "approved",
+     "image": "docs/design/layouts/HOME-01-Overview.png"
+    },
+    {
+     "id": "OV-03",
+     "status": "approved",
+     "image": "docs/design/layouts/shared/OV-03-Job-Center-Notifications.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-WORK-014",
+   "title": "Project export and backup",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "PLAN-04",
+     "status": "approved",
+     "image": "docs/design/layouts/PLAN-04-Content-Detail.png"
+    },
+    {
+     "id": "SET-03",
+     "status": "approved",
+     "image": "docs/design/layouts/SET-03-Storage-Sync-Recovery.png"
+    },
+    {
+     "id": "OV-09",
+     "status": "approved",
+     "image": "docs/design/layouts/shared/OV-09-Recover-Destructive-Confirmation.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-AGT-001",
+   "title": "Provider-independent AI gateway",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "SYS-02",
+     "status": "cross_cutting",
+     "image": null
+    }
+   ],
+   "visual": false
+  },
+  {
+   "feature_id": "BB-AGT-002",
+   "title": "Context-aware chat",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "AGENT-01",
+     "status": "approved",
+     "image": "docs/design/layouts/AGENT-01-AI-Agent-Workspace.png"
+    },
+    {
+     "id": "OV-01",
+     "status": "approved",
+     "image": "docs/design/layouts/shared/OV-01-Contextual-Agent-Dock.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-AGT-003",
+   "title": "Structured tool calling",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "AGENT-01",
+     "status": "approved",
+     "image": "docs/design/layouts/AGENT-01-AI-Agent-Workspace.png"
+    },
+    {
+     "id": "OV-01",
+     "status": "approved",
+     "image": "docs/design/layouts/shared/OV-01-Contextual-Agent-Dock.png"
+    },
+    {
+     "id": "SYS-02",
+     "status": "cross_cutting",
+     "image": null
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-AGT-004",
+   "title": "Model routing and budget",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "AGENT-01",
+     "status": "approved",
+     "image": "docs/design/layouts/AGENT-01-AI-Agent-Workspace.png"
+    },
+    {
+     "id": "SET-04",
+     "status": "approved",
+     "image": "docs/design/layouts/SET-04-Account-Privacy-Support.png"
+    },
+    {
+     "id": "OV-01",
+     "status": "approved",
+     "image": "docs/design/layouts/shared/OV-01-Contextual-Agent-Dock.png"
+    },
+    {
+     "id": "SYS-02",
+     "status": "cross_cutting",
+     "image": null
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-AGT-005",
+   "title": "Agent task plan and progress",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "AGENT-01",
+     "status": "approved",
+     "image": "docs/design/layouts/AGENT-01-AI-Agent-Workspace.png"
+    },
+    {
+     "id": "OV-01",
+     "status": "approved",
+     "image": "docs/design/layouts/shared/OV-01-Contextual-Agent-Dock.png"
+    },
+    {
+     "id": "OV-03",
+     "status": "approved",
+     "image": "docs/design/layouts/shared/OV-03-Job-Center-Notifications.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-AGT-006",
+   "title": "Multimodal analysis",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "AGENT-01",
+     "status": "approved",
+     "image": "docs/design/layouts/AGENT-01-AI-Agent-Workspace.png"
+    },
+    {
+     "id": "OV-01",
+     "status": "approved",
+     "image": "docs/design/layouts/shared/OV-01-Contextual-Agent-Dock.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-AGT-007",
+   "title": "Long-term memory retrieval",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "BRAND-03",
+     "status": "approved",
+     "image": "docs/design/layouts/BRAND-03-Memory-Persona.png"
+    },
+    {
+     "id": "OV-01",
+     "status": "approved",
+     "image": "docs/design/layouts/shared/OV-01-Contextual-Agent-Dock.png"
+    },
+    {
+     "id": "SYS-02",
+     "status": "cross_cutting",
+     "image": null
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-AGT-008",
+   "title": "Tool permissions and approval",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "AGENT-01",
+     "status": "approved",
+     "image": "docs/design/layouts/AGENT-01-AI-Agent-Workspace.png"
+    },
+    {
+     "id": "OV-01",
+     "status": "approved",
+     "image": "docs/design/layouts/shared/OV-01-Contextual-Agent-Dock.png"
+    },
+    {
+     "id": "OV-04",
+     "status": "approved",
+     "image": "docs/design/layouts/shared/OV-04-Approval-Diff-Conflict.png"
+    },
+    {
+     "id": "SYS-02",
+     "status": "cross_cutting",
+     "image": null
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-AGT-009",
+   "title": "Proposal diff and undo",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "PLAN-03",
+     "status": "approved",
+     "image": "docs/design/layouts/PLAN-03-Plan-Builder-Review.png"
+    },
+    {
+     "id": "AGENT-01",
+     "status": "approved",
+     "image": "docs/design/layouts/AGENT-01-AI-Agent-Workspace.png"
+    },
+    {
+     "id": "OV-01",
+     "status": "approved",
+     "image": "docs/design/layouts/shared/OV-01-Contextual-Agent-Dock.png"
+    },
+    {
+     "id": "OV-04",
+     "status": "approved",
+     "image": "docs/design/layouts/shared/OV-04-Approval-Diff-Conflict.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-AGT-010",
+   "title": "Scheduled analytics review",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "HOME-01",
+     "status": "approved",
+     "image": "docs/design/layouts/HOME-01-Overview.png"
+    },
+    {
+     "id": "ANL-03",
+     "status": "approved",
+     "image": "docs/design/layouts/ANL-03-Review-Experiments.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-AGT-011",
+   "title": "Prompt-injection defenses",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "SYS-02",
+     "status": "cross_cutting",
+     "image": null
+    }
+   ],
+   "visual": false
+  },
+  {
+   "feature_id": "BB-AGT-012",
+   "title": "Source-grounded recommendations",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "BRAND-03",
+     "status": "approved",
+     "image": "docs/design/layouts/BRAND-03-Memory-Persona.png"
+    },
+    {
+     "id": "AGENT-01",
+     "status": "approved",
+     "image": "docs/design/layouts/AGENT-01-AI-Agent-Workspace.png"
+    },
+    {
+     "id": "OV-01",
+     "status": "approved",
+     "image": "docs/design/layouts/shared/OV-01-Contextual-Agent-Dock.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-AGT-013",
+   "title": "Conversation history",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "AGENT-01",
+     "status": "approved",
+     "image": "docs/design/layouts/AGENT-01-AI-Agent-Workspace.png"
+    },
+    {
+     "id": "OV-01",
+     "status": "approved",
+     "image": "docs/design/layouts/shared/OV-01-Contextual-Agent-Dock.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-AGT-014",
+   "title": "Service outage fallback",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "AGENT-01",
+     "status": "approved",
+     "image": "docs/design/layouts/AGENT-01-AI-Agent-Workspace.png"
+    },
+    {
+     "id": "OV-01",
+     "status": "approved",
+     "image": "docs/design/layouts/shared/OV-01-Contextual-Agent-Dock.png"
+    },
+    {
+     "id": "OV-07",
+     "status": "approved",
+     "image": "docs/design/layouts/shared/OV-07-Capability-Unavailable-Reconnect.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-AGT-015",
+   "title": "Agent evaluation suite",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "SYS-02",
+     "status": "cross_cutting",
+     "image": null
+    }
+   ],
+   "visual": false
+  },
+  {
+   "feature_id": "BB-DIR-001",
+   "title": "Personalized script generation",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "DIR-01",
+     "status": "approved",
+     "image": "docs/design/layouts/DIR-01-Director-Project-Script.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-DIR-002",
+   "title": "Script editor and variants",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "DIR-01",
+     "status": "approved",
+     "image": "docs/design/layouts/DIR-01-Director-Project-Script.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-DIR-003",
+   "title": "Estimated speaking duration",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "DIR-01",
+     "status": "approved",
+     "image": "docs/design/layouts/DIR-01-Director-Project-Script.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-DIR-004",
+   "title": "Scene decomposition",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "DIR-01",
+     "status": "approved",
+     "image": "docs/design/layouts/DIR-01-Director-Project-Script.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-DIR-005",
+   "title": "Location library",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "BRAND-02",
+     "status": "approved",
+     "image": "docs/design/layouts/BRAND-02-Resources-Equipment.png"
+    },
+    {
+     "id": "DIR-02",
+     "status": "approved",
+     "image": "docs/design/layouts/DIR-02-Location-Library.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-DIR-006",
+   "title": "Visual location assessment",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "BRAND-02",
+     "status": "approved",
+     "image": "docs/design/layouts/BRAND-02-Resources-Equipment.png"
+    },
+    {
+     "id": "DIR-02",
+     "status": "approved",
+     "image": "docs/design/layouts/DIR-02-Location-Library.png"
+    },
+    {
+     "id": "DIR-03",
+     "status": "approved",
+     "image": "docs/design/layouts/DIR-03-Director-Scene-Editor.png"
+    },
+    {
+     "id": "OV-06",
+     "status": "approved",
+     "image": "docs/design/layouts/shared/OV-06-Media-Import-Relink-Consent.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-DIR-007",
+   "title": "Location selection",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "BRAND-02",
+     "status": "approved",
+     "image": "docs/design/layouts/BRAND-02-Resources-Equipment.png"
+    },
+    {
+     "id": "DIR-02",
+     "status": "approved",
+     "image": "docs/design/layouts/DIR-02-Location-Library.png"
+    },
+    {
+     "id": "DIR-03",
+     "status": "approved",
+     "image": "docs/design/layouts/DIR-03-Director-Scene-Editor.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-DIR-008",
+   "title": "Shot list and camera directions",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "DIR-03",
+     "status": "approved",
+     "image": "docs/design/layouts/DIR-03-Director-Scene-Editor.png"
+    },
+    {
+     "id": "DIR-04",
+     "status": "approved",
+     "image": "docs/design/layouts/DIR-04-Shot-List-Storyboard.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-DIR-009",
+   "title": "Lighting and sound guidance",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "DIR-03",
+     "status": "approved",
+     "image": "docs/design/layouts/DIR-03-Director-Scene-Editor.png"
+    },
+    {
+     "id": "DIR-04",
+     "status": "approved",
+     "image": "docs/design/layouts/DIR-04-Shot-List-Storyboard.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-DIR-010",
+   "title": "B-roll and insert shot plan",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "DIR-01",
+     "status": "approved",
+     "image": "docs/design/layouts/DIR-01-Director-Project-Script.png"
+    },
+    {
+     "id": "DIR-04",
+     "status": "approved",
+     "image": "docs/design/layouts/DIR-04-Shot-List-Storyboard.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-DIR-011",
+   "title": "Storyboard",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "DIR-04",
+     "status": "approved",
+     "image": "docs/design/layouts/DIR-04-Shot-List-Storyboard.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-DIR-012",
+   "title": "Filming checklist",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "PLAN-05",
+     "status": "approved",
+     "image": "docs/design/layouts/PLAN-05-Batch-Filming.png"
+    },
+    {
+     "id": "DIR-01",
+     "status": "approved",
+     "image": "docs/design/layouts/DIR-01-Director-Project-Script.png"
+    },
+    {
+     "id": "DIR-04",
+     "status": "approved",
+     "image": "docs/design/layouts/DIR-04-Shot-List-Storyboard.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-DIR-013",
+   "title": "Batch session and shot grouping",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "PLAN-05",
+     "status": "approved",
+     "image": "docs/design/layouts/PLAN-05-Batch-Filming.png"
+    },
+    {
+     "id": "DIR-04",
+     "status": "approved",
+     "image": "docs/design/layouts/DIR-04-Shot-List-Storyboard.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-DIR-014",
+   "title": "Teleprompter desktop",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "DIR-05",
+     "status": "approved",
+     "image": "docs/design/layouts/DIR-05-Teleprompter.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-DIR-015",
+   "title": "Filming handoff export",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "DIR-04",
+     "status": "approved",
+     "image": "docs/design/layouts/DIR-04-Shot-List-Storyboard.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-DIR-016",
+   "title": "Take notes and footage association",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "PLAN-04",
+     "status": "approved",
+     "image": "docs/design/layouts/PLAN-04-Content-Detail.png"
+    },
+    {
+     "id": "PLAN-05",
+     "status": "approved",
+     "image": "docs/design/layouts/PLAN-05-Batch-Filming.png"
+    },
+    {
+     "id": "DIR-01",
+     "status": "approved",
+     "image": "docs/design/layouts/DIR-01-Director-Project-Script.png"
+    },
+    {
+     "id": "DIR-04",
+     "status": "approved",
+     "image": "docs/design/layouts/DIR-04-Shot-List-Storyboard.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-DIR-017",
+   "title": "Mobile camera recording companion",
+   "version": "Future",
+   "surfaces": [
+    {
+     "id": "FUT-LATER",
+     "status": "deferred",
+     "image": null
+    }
+   ],
+   "visual": false
+  },
+  {
+   "feature_id": "BB-MEDIA-001",
+   "title": "Media probing and format validation",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "MEDIA-01",
+     "status": "approved",
+     "image": "docs/design/layouts/MEDIA-01-Media-Library.png"
+    },
+    {
+     "id": "MEDIA-02",
+     "status": "approved",
+     "image": "docs/design/layouts/MEDIA-02-Asset-Detail-Preview.png"
+    },
+    {
+     "id": "OV-06",
+     "status": "approved",
+     "image": "docs/design/layouts/shared/OV-06-Media-Import-Relink-Consent.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-MEDIA-002",
+   "title": "Local decode and playback",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "MEDIA-02",
+     "status": "approved",
+     "image": "docs/design/layouts/MEDIA-02-Asset-Detail-Preview.png"
+    },
+    {
+     "id": "SUB-02",
+     "status": "approved",
+     "image": "docs/design/layouts/SUB-02-Subtitle-Studio.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-MEDIA-003",
+   "title": "Frame/timebase model",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "MEDIA-02",
+     "status": "approved",
+     "image": "docs/design/layouts/MEDIA-02-Asset-Detail-Preview.png"
+    },
+    {
+     "id": "SUB-02",
+     "status": "approved",
+     "image": "docs/design/layouts/SUB-02-Subtitle-Studio.png"
+    },
+    {
+     "id": "SYS-04",
+     "status": "cross_cutting",
+     "image": null
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-MEDIA-004",
+   "title": "Preview pipeline",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "MEDIA-02",
+     "status": "approved",
+     "image": "docs/design/layouts/MEDIA-02-Asset-Detail-Preview.png"
+    },
+    {
+     "id": "SUB-02",
+     "status": "approved",
+     "image": "docs/design/layouts/SUB-02-Subtitle-Studio.png"
+    },
+    {
+     "id": "SYS-04",
+     "status": "cross_cutting",
+     "image": null
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-MEDIA-005",
+   "title": "Proxy preview",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "MEDIA-02",
+     "status": "approved",
+     "image": "docs/design/layouts/MEDIA-02-Asset-Detail-Preview.png"
+    },
+    {
+     "id": "SUB-02",
+     "status": "approved",
+     "image": "docs/design/layouts/SUB-02-Subtitle-Studio.png"
+    },
+    {
+     "id": "SYS-04",
+     "status": "cross_cutting",
+     "image": null
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-MEDIA-006",
+   "title": "Audio extraction and waveform",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "MEDIA-02",
+     "status": "approved",
+     "image": "docs/design/layouts/MEDIA-02-Asset-Detail-Preview.png"
+    },
+    {
+     "id": "SUB-02",
+     "status": "approved",
+     "image": "docs/design/layouts/SUB-02-Subtitle-Studio.png"
+    },
+    {
+     "id": "SYS-04",
+     "status": "cross_cutting",
+     "image": null
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-MEDIA-007",
+   "title": "Volume adjustment",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "SUB-02",
+     "status": "approved",
+     "image": "docs/design/layouts/SUB-02-Subtitle-Studio.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-MEDIA-008",
+   "title": "Noise reduction",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "SUB-02",
+     "status": "approved",
+     "image": "docs/design/layouts/SUB-02-Subtitle-Studio.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-MEDIA-009",
+   "title": "Aspect ratio and fit controls",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "MEDIA-02",
+     "status": "approved",
+     "image": "docs/design/layouts/MEDIA-02-Asset-Detail-Preview.png"
+    },
+    {
+     "id": "SUB-02",
+     "status": "approved",
+     "image": "docs/design/layouts/SUB-02-Subtitle-Studio.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-MEDIA-010",
+   "title": "Overlay text and bottom gradient",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "SUB-02",
+     "status": "approved",
+     "image": "docs/design/layouts/SUB-02-Subtitle-Studio.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-MEDIA-011",
+   "title": "Bounded trim for subtitle preparation",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "SUB-02",
+     "status": "approved",
+     "image": "docs/design/layouts/SUB-02-Subtitle-Studio.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-MEDIA-012",
+   "title": "Render job management",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "SUB-02",
+     "status": "approved",
+     "image": "docs/design/layouts/SUB-02-Subtitle-Studio.png"
+    },
+    {
+     "id": "SUB-04",
+     "status": "approved",
+     "image": "docs/design/layouts/SUB-04-Export-Review.png"
+    },
+    {
+     "id": "OV-03",
+     "status": "approved",
+     "image": "docs/design/layouts/shared/OV-03-Job-Center-Notifications.png"
+    },
+    {
+     "id": "SYS-04",
+     "status": "cross_cutting",
+     "image": null
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-MEDIA-013",
+   "title": "Hardware encoding and CPU fallback",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "SUB-02",
+     "status": "approved",
+     "image": "docs/design/layouts/SUB-02-Subtitle-Studio.png"
+    },
+    {
+     "id": "SUB-04",
+     "status": "approved",
+     "image": "docs/design/layouts/SUB-04-Export-Review.png"
+    },
+    {
+     "id": "SYS-04",
+     "status": "cross_cutting",
+     "image": null
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-MEDIA-014",
+   "title": "MP4 export profiles",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "SUB-02",
+     "status": "approved",
+     "image": "docs/design/layouts/SUB-02-Subtitle-Studio.png"
+    },
+    {
+     "id": "SUB-04",
+     "status": "approved",
+     "image": "docs/design/layouts/SUB-04-Export-Review.png"
+    },
+    {
+     "id": "SYS-04",
+     "status": "cross_cutting",
+     "image": null
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-MEDIA-015",
+   "title": "Quality and bitrate controls",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "SUB-02",
+     "status": "approved",
+     "image": "docs/design/layouts/SUB-02-Subtitle-Studio.png"
+    },
+    {
+     "id": "SUB-04",
+     "status": "approved",
+     "image": "docs/design/layouts/SUB-04-Export-Review.png"
+    },
+    {
+     "id": "SYS-04",
+     "status": "cross_cutting",
+     "image": null
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-MEDIA-016",
+   "title": "Asset fingerprint and reproducibility",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "MEDIA-01",
+     "status": "approved",
+     "image": "docs/design/layouts/MEDIA-01-Media-Library.png"
+    },
+    {
+     "id": "MEDIA-02",
+     "status": "approved",
+     "image": "docs/design/layouts/MEDIA-02-Asset-Detail-Preview.png"
+    },
+    {
+     "id": "SUB-04",
+     "status": "approved",
+     "image": "docs/design/layouts/SUB-04-Export-Review.png"
+    },
+    {
+     "id": "OV-06",
+     "status": "approved",
+     "image": "docs/design/layouts/shared/OV-06-Media-Import-Relink-Consent.png"
+    },
+    {
+     "id": "SYS-04",
+     "status": "cross_cutting",
+     "image": null
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-MEDIA-017",
+   "title": "Resumable upload of final export",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "SOC-02",
+     "status": "approved",
+     "image": "docs/design/layouts/SOC-02-Publishing-Queue.png"
+    },
+    {
+     "id": "SOC-03",
+     "status": "approved",
+     "image": "docs/design/layouts/SOC-03-Post-Composer.png"
+    },
+    {
+     "id": "OV-11",
+     "status": "approved",
+     "image": "docs/design/layouts/shared/OV-11-Publication-Readiness-Delivery.png"
+    },
+    {
+     "id": "SYS-03",
+     "status": "cross_cutting",
+     "image": null
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-SUB-001",
+   "title": "Local Persian transcription",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "SUB-01",
+     "status": "approved",
+     "image": "docs/design/layouts/SUB-01-Subtitle-Project-Chooser.png"
+    },
+    {
+     "id": "SUB-02",
+     "status": "approved",
+     "image": "docs/design/layouts/SUB-02-Subtitle-Studio.png"
+    },
+    {
+     "id": "OV-10",
+     "status": "approved",
+     "image": "docs/design/layouts/shared/OV-10-Transcription-Setup-Model-Selection.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-SUB-002",
+   "title": "Persian default and language-pack capability",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "SUB-02",
+     "status": "approved",
+     "image": "docs/design/layouts/SUB-02-Subtitle-Studio.png"
+    },
+    {
+     "id": "OV-10",
+     "status": "approved",
+     "image": "docs/design/layouts/shared/OV-10-Transcription-Setup-Model-Selection.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-SUB-003",
+   "title": "Word-level timings",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "SUB-02",
+     "status": "approved",
+     "image": "docs/design/layouts/SUB-02-Subtitle-Studio.png"
+    },
+    {
+     "id": "OV-10",
+     "status": "approved",
+     "image": "docs/design/layouts/shared/OV-10-Transcription-Setup-Model-Selection.png"
+    },
+    {
+     "id": "SYS-04",
+     "status": "cross_cutting",
+     "image": null
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-SUB-004",
+   "title": "Script-assisted alignment",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "SUB-02",
+     "status": "approved",
+     "image": "docs/design/layouts/SUB-02-Subtitle-Studio.png"
+    },
+    {
+     "id": "OV-10",
+     "status": "approved",
+     "image": "docs/design/layouts/shared/OV-10-Transcription-Setup-Model-Selection.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-SUB-005",
+   "title": "Regenerate with alternate model",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "SUB-02",
+     "status": "approved",
+     "image": "docs/design/layouts/SUB-02-Subtitle-Studio.png"
+    },
+    {
+     "id": "OV-10",
+     "status": "approved",
+     "image": "docs/design/layouts/shared/OV-10-Transcription-Setup-Model-Selection.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-SUB-006",
+   "title": "Hybrid audio-only transcription",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "OV-06",
+     "status": "approved",
+     "image": "docs/design/layouts/shared/OV-06-Media-Import-Relink-Consent.png"
+    },
+    {
+     "id": "OV-10",
+     "status": "approved",
+     "image": "docs/design/layouts/shared/OV-10-Transcription-Setup-Model-Selection.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-SUB-007",
+   "title": "Model downloads and offline mode",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "SUB-01",
+     "status": "approved",
+     "image": "docs/design/layouts/SUB-01-Subtitle-Project-Chooser.png"
+    },
+    {
+     "id": "SUB-02",
+     "status": "approved",
+     "image": "docs/design/layouts/SUB-02-Subtitle-Studio.png"
+    },
+    {
+     "id": "SET-02",
+     "status": "approved",
+     "image": "docs/design/layouts/SET-02-Packages-Resources.png"
+    },
+    {
+     "id": "OV-05",
+     "status": "approved",
+     "image": "docs/design/layouts/shared/OV-05-Resource-Install-Missing-Pack.png"
+    },
+    {
+     "id": "OV-10",
+     "status": "approved",
+     "image": "docs/design/layouts/shared/OV-10-Transcription-Setup-Model-Selection.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-SUB-008",
+   "title": "Transcript editor",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "SUB-02",
+     "status": "approved",
+     "image": "docs/design/layouts/SUB-02-Subtitle-Studio.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-SUB-009",
+   "title": "Subtitle timeline",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "SUB-02",
+     "status": "approved",
+     "image": "docs/design/layouts/SUB-02-Subtitle-Studio.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-SUB-010",
+   "title": "Words per cue and line count",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "SUB-02",
+     "status": "approved",
+     "image": "docs/design/layouts/SUB-02-Subtitle-Studio.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-SUB-011",
+   "title": "Dynamic word highlighting",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "SUB-02",
+     "status": "approved",
+     "image": "docs/design/layouts/SUB-02-Subtitle-Studio.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-SUB-012",
+   "title": "Animated captions",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "SUB-02",
+     "status": "approved",
+     "image": "docs/design/layouts/SUB-02-Subtitle-Studio.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-SUB-013",
+   "title": "Per-word emphasis",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "SUB-02",
+     "status": "approved",
+     "image": "docs/design/layouts/SUB-02-Subtitle-Studio.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-SUB-014",
+   "title": "Typography controls",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "SUB-02",
+     "status": "approved",
+     "image": "docs/design/layouts/SUB-02-Subtitle-Studio.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-SUB-015",
+   "title": "Outline, shadow and background",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "SUB-02",
+     "status": "approved",
+     "image": "docs/design/layouts/SUB-02-Subtitle-Studio.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-SUB-016",
+   "title": "Position and safe area",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "SUB-02",
+     "status": "approved",
+     "image": "docs/design/layouts/SUB-02-Subtitle-Studio.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-SUB-017",
+   "title": "Ready-made templates",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "SUB-02",
+     "status": "approved",
+     "image": "docs/design/layouts/SUB-02-Subtitle-Studio.png"
+    },
+    {
+     "id": "SUB-03",
+     "status": "approved",
+     "image": "docs/design/layouts/SUB-03-Template-Catalog.png"
+    },
+    {
+     "id": "OV-08",
+     "status": "approved",
+     "image": "docs/design/layouts/shared/OV-08-Template-Preset-Version-Detail.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-SUB-018",
+   "title": "Save custom template",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "SUB-02",
+     "status": "approved",
+     "image": "docs/design/layouts/SUB-02-Subtitle-Studio.png"
+    },
+    {
+     "id": "SUB-03",
+     "status": "approved",
+     "image": "docs/design/layouts/SUB-03-Template-Catalog.png"
+    },
+    {
+     "id": "OV-08",
+     "status": "approved",
+     "image": "docs/design/layouts/shared/OV-08-Template-Preset-Version-Detail.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-SUB-019",
+   "title": "Translation and bilingual output",
+   "version": "Future",
+   "surfaces": [
+    {
+     "id": "FUT-LATER",
+     "status": "deferred",
+     "image": null
+    }
+   ],
+   "visual": false
+  },
+  {
+   "feature_id": "BB-SUB-020",
+   "title": "Glossary and names",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "SUB-02",
+     "status": "approved",
+     "image": "docs/design/layouts/SUB-02-Subtitle-Studio.png"
+    },
+    {
+     "id": "OV-10",
+     "status": "approved",
+     "image": "docs/design/layouts/shared/OV-10-Transcription-Setup-Model-Selection.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-SUB-021",
+   "title": "SRT import and export",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "SUB-02",
+     "status": "approved",
+     "image": "docs/design/layouts/SUB-02-Subtitle-Studio.png"
+    },
+    {
+     "id": "SUB-04",
+     "status": "approved",
+     "image": "docs/design/layouts/SUB-04-Export-Review.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-SUB-022",
+   "title": "ASS/VTT exports",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "SUB-02",
+     "status": "approved",
+     "image": "docs/design/layouts/SUB-02-Subtitle-Studio.png"
+    },
+    {
+     "id": "SUB-04",
+     "status": "approved",
+     "image": "docs/design/layouts/SUB-04-Export-Review.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-SUB-023",
+   "title": "Burned-in video export",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "SUB-02",
+     "status": "approved",
+     "image": "docs/design/layouts/SUB-02-Subtitle-Studio.png"
+    },
+    {
+     "id": "SUB-04",
+     "status": "approved",
+     "image": "docs/design/layouts/SUB-04-Export-Review.png"
+    },
+    {
+     "id": "SYS-04",
+     "status": "cross_cutting",
+     "image": null
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-SUB-024",
+   "title": "Caption and hashtag generation",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "SOC-03",
+     "status": "approved",
+     "image": "docs/design/layouts/SOC-03-Post-Composer.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-SUB-025",
+   "title": "Music/lyric alignment",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "SUB-02",
+     "status": "approved",
+     "image": "docs/design/layouts/SUB-02-Subtitle-Studio.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-SUB-026",
+   "title": "Batch style application",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "SUB-02",
+     "status": "approved",
+     "image": "docs/design/layouts/SUB-02-Subtitle-Studio.png"
+    },
+    {
+     "id": "SUB-03",
+     "status": "approved",
+     "image": "docs/design/layouts/SUB-03-Template-Catalog.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-TPL-001",
+   "title": "Font library and fallback",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "SUB-03",
+     "status": "approved",
+     "image": "docs/design/layouts/SUB-03-Template-Catalog.png"
+    },
+    {
+     "id": "SET-02",
+     "status": "approved",
+     "image": "docs/design/layouts/SET-02-Packages-Resources.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-TPL-002",
+   "title": "Commercial redistribution review",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "OPS-02",
+     "status": "deferred",
+     "image": "docs/design/layouts/deferred/external/OPS-02-Template-Factory.png"
+    },
+    {
+     "id": "SYS-04",
+     "status": "cross_cutting",
+     "image": null
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-TPL-003",
+   "title": "Template catalog and filters",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "SUB-03",
+     "status": "approved",
+     "image": "docs/design/layouts/SUB-03-Template-Catalog.png"
+    },
+    {
+     "id": "SET-02",
+     "status": "approved",
+     "image": "docs/design/layouts/SET-02-Packages-Resources.png"
+    },
+    {
+     "id": "OV-08",
+     "status": "approved",
+     "image": "docs/design/layouts/shared/OV-08-Template-Preset-Version-Detail.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-TPL-004",
+   "title": "Template package updates",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "SUB-03",
+     "status": "approved",
+     "image": "docs/design/layouts/SUB-03-Template-Catalog.png"
+    },
+    {
+     "id": "SET-02",
+     "status": "approved",
+     "image": "docs/design/layouts/SET-02-Packages-Resources.png"
+    },
+    {
+     "id": "OV-05",
+     "status": "approved",
+     "image": "docs/design/layouts/shared/OV-05-Resource-Install-Missing-Pack.png"
+    },
+    {
+     "id": "OV-08",
+     "status": "approved",
+     "image": "docs/design/layouts/shared/OV-08-Template-Preset-Version-Detail.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-TPL-005",
+   "title": "Template import/export",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "SUB-03",
+     "status": "approved",
+     "image": "docs/design/layouts/SUB-03-Template-Catalog.png"
+    },
+    {
+     "id": "SET-02",
+     "status": "approved",
+     "image": "docs/design/layouts/SET-02-Packages-Resources.png"
+    },
+    {
+     "id": "OV-08",
+     "status": "approved",
+     "image": "docs/design/layouts/shared/OV-08-Template-Preset-Version-Detail.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-TPL-006",
+   "title": "Brand preset defaults",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "SUB-03",
+     "status": "approved",
+     "image": "docs/design/layouts/SUB-03-Template-Catalog.png"
+    },
+    {
+     "id": "OV-08",
+     "status": "approved",
+     "image": "docs/design/layouts/shared/OV-08-Template-Preset-Version-Detail.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-SOC-001",
+   "title": "Official Instagram OAuth",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "SOC-01",
+     "status": "approved",
+     "image": "docs/design/layouts/SOC-01-Connections.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-SOC-002",
+   "title": "Capability and scope negotiation",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "SOC-01",
+     "status": "approved",
+     "image": "docs/design/layouts/SOC-01-Connections.png"
+    },
+    {
+     "id": "OV-07",
+     "status": "approved",
+     "image": "docs/design/layouts/shared/OV-07-Capability-Unavailable-Reconnect.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-SOC-003",
+   "title": "Token storage and renewal",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "SOC-01",
+     "status": "approved",
+     "image": "docs/design/layouts/SOC-01-Connections.png"
+    },
+    {
+     "id": "SYS-03",
+     "status": "cross_cutting",
+     "image": null
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-SOC-004",
+   "title": "Disconnect and revocation",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "SOC-01",
+     "status": "approved",
+     "image": "docs/design/layouts/SOC-01-Connections.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-SOC-005",
+   "title": "Webhook verification",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "SOC-01",
+     "status": "approved",
+     "image": "docs/design/layouts/SOC-01-Connections.png"
+    },
+    {
+     "id": "SYS-03",
+     "status": "cross_cutting",
+     "image": null
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-SOC-006",
+   "title": "Multiple Instagram accounts",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "SOC-01",
+     "status": "approved",
+     "image": "docs/design/layouts/SOC-01-Connections.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-SOC-007",
+   "title": "Rate limits and error mapping",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "SOC-01",
+     "status": "approved",
+     "image": "docs/design/layouts/SOC-01-Connections.png"
+    },
+    {
+     "id": "AUTO-05",
+     "status": "approved",
+     "image": "docs/design/layouts/AUTO-05-Delivery-Audit.png"
+    },
+    {
+     "id": "SET-05",
+     "status": "approved",
+     "image": "docs/design/layouts/SET-05-Updates-Diagnostics.png"
+    },
+    {
+     "id": "OV-07",
+     "status": "approved",
+     "image": "docs/design/layouts/shared/OV-07-Capability-Unavailable-Reconnect.png"
+    },
+    {
+     "id": "SYS-03",
+     "status": "cross_cutting",
+     "image": null
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-SOC-008",
+   "title": "Platform capability placeholders",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "SOC-01",
+     "status": "approved",
+     "image": "docs/design/layouts/SOC-01-Connections.png"
+    },
+    {
+     "id": "OV-07",
+     "status": "approved",
+     "image": "docs/design/layouts/shared/OV-07-Capability-Unavailable-Reconnect.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-PUB-001",
+   "title": "Instagram image publishing",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "SOC-03",
+     "status": "approved",
+     "image": "docs/design/layouts/SOC-03-Post-Composer.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-PUB-002",
+   "title": "Instagram Reel publishing",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "SOC-03",
+     "status": "approved",
+     "image": "docs/design/layouts/SOC-03-Post-Composer.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-PUB-003",
+   "title": "Instagram carousel publishing",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "SOC-03",
+     "status": "approved",
+     "image": "docs/design/layouts/SOC-03-Post-Composer.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-PUB-004",
+   "title": "Instagram Stories publishing",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "SOC-03",
+     "status": "approved",
+     "image": "docs/design/layouts/SOC-03-Post-Composer.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-PUB-005",
+   "title": "Draft and preview",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "SOC-03",
+     "status": "approved",
+     "image": "docs/design/layouts/SOC-03-Post-Composer.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-PUB-006",
+   "title": "Caption editor and AI suggestions",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "SOC-03",
+     "status": "approved",
+     "image": "docs/design/layouts/SOC-03-Post-Composer.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-PUB-007",
+   "title": "Cover image selection",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "SOC-03",
+     "status": "approved",
+     "image": "docs/design/layouts/SOC-03-Post-Composer.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-PUB-008",
+   "title": "First comment scheduling",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "SOC-03",
+     "status": "approved",
+     "image": "docs/design/layouts/SOC-03-Post-Composer.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-PUB-009",
+   "title": "Publication time and timezone",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "SOC-02",
+     "status": "approved",
+     "image": "docs/design/layouts/SOC-02-Publishing-Queue.png"
+    },
+    {
+     "id": "SOC-03",
+     "status": "approved",
+     "image": "docs/design/layouts/SOC-03-Post-Composer.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-PUB-010",
+   "title": "Server-side scheduler",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "SOC-02",
+     "status": "approved",
+     "image": "docs/design/layouts/SOC-02-Publishing-Queue.png"
+    },
+    {
+     "id": "SYS-03",
+     "status": "cross_cutting",
+     "image": null
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-PUB-011",
+   "title": "Recurring posts",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "SOC-02",
+     "status": "approved",
+     "image": "docs/design/layouts/SOC-02-Publishing-Queue.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-PUB-012",
+   "title": "Timed deletion",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "SOC-02",
+     "status": "approved",
+     "image": "docs/design/layouts/SOC-02-Publishing-Queue.png"
+    },
+    {
+     "id": "OV-11",
+     "status": "approved",
+     "image": "docs/design/layouts/shared/OV-11-Publication-Readiness-Delivery.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-PUB-013",
+   "title": "Publication queue and calendar",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "PLAN-02",
+     "status": "approved",
+     "image": "docs/design/layouts/PLAN-02-Calendar.png"
+    },
+    {
+     "id": "SOC-02",
+     "status": "approved",
+     "image": "docs/design/layouts/SOC-02-Publishing-Queue.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-PUB-014",
+   "title": "Reschedule and cancel",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "SOC-02",
+     "status": "approved",
+     "image": "docs/design/layouts/SOC-02-Publishing-Queue.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-PUB-015",
+   "title": "Publication readiness checks",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "SOC-03",
+     "status": "approved",
+     "image": "docs/design/layouts/SOC-03-Post-Composer.png"
+    },
+    {
+     "id": "OV-11",
+     "status": "approved",
+     "image": "docs/design/layouts/shared/OV-11-Publication-Readiness-Delivery.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-PUB-016",
+   "title": "Manual publishing fallback",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "SOC-02",
+     "status": "approved",
+     "image": "docs/design/layouts/SOC-02-Publishing-Queue.png"
+    },
+    {
+     "id": "SOC-03",
+     "status": "approved",
+     "image": "docs/design/layouts/SOC-03-Post-Composer.png"
+    },
+    {
+     "id": "OV-07",
+     "status": "approved",
+     "image": "docs/design/layouts/shared/OV-07-Capability-Unavailable-Reconnect.png"
+    },
+    {
+     "id": "OV-11",
+     "status": "approved",
+     "image": "docs/design/layouts/shared/OV-11-Publication-Readiness-Delivery.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-PUB-017",
+   "title": "Post-publication reconciliation",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "SOC-02",
+     "status": "approved",
+     "image": "docs/design/layouts/SOC-02-Publishing-Queue.png"
+    },
+    {
+     "id": "SOC-03",
+     "status": "approved",
+     "image": "docs/design/layouts/SOC-03-Post-Composer.png"
+    },
+    {
+     "id": "OV-11",
+     "status": "approved",
+     "image": "docs/design/layouts/shared/OV-11-Publication-Readiness-Delivery.png"
+    },
+    {
+     "id": "SYS-03",
+     "status": "cross_cutting",
+     "image": null
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-AUTO-001",
+   "title": "Keyword-triggered comment-to-DM",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "AUTO-01",
+     "status": "approved",
+     "image": "docs/design/layouts/AUTO-01-Automation-Rules.png"
+    },
+    {
+     "id": "AUTO-02",
+     "status": "approved",
+     "image": "docs/design/layouts/AUTO-02-Rule-Flow-Builder.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-AUTO-002",
+   "title": "Public comment auto-reply",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "AUTO-01",
+     "status": "approved",
+     "image": "docs/design/layouts/AUTO-01-Automation-Rules.png"
+    },
+    {
+     "id": "AUTO-02",
+     "status": "approved",
+     "image": "docs/design/layouts/AUTO-02-Rule-Flow-Builder.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-AUTO-003",
+   "title": "Incoming DM keyword response",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "AUTO-01",
+     "status": "approved",
+     "image": "docs/design/layouts/AUTO-01-Automation-Rules.png"
+    },
+    {
+     "id": "AUTO-02",
+     "status": "approved",
+     "image": "docs/design/layouts/AUTO-02-Rule-Flow-Builder.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-AUTO-004",
+   "title": "Rule scope and matching modes",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "AUTO-01",
+     "status": "approved",
+     "image": "docs/design/layouts/AUTO-01-Automation-Rules.png"
+    },
+    {
+     "id": "AUTO-02",
+     "status": "approved",
+     "image": "docs/design/layouts/AUTO-02-Rule-Flow-Builder.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-AUTO-005",
+   "title": "Persian keyword normalization",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "AUTO-01",
+     "status": "approved",
+     "image": "docs/design/layouts/AUTO-01-Automation-Rules.png"
+    },
+    {
+     "id": "AUTO-02",
+     "status": "approved",
+     "image": "docs/design/layouts/AUTO-02-Rule-Flow-Builder.png"
+    },
+    {
+     "id": "SYS-03",
+     "status": "cross_cutting",
+     "image": null
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-AUTO-006",
+   "title": "Response library",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "AUTO-02",
+     "status": "approved",
+     "image": "docs/design/layouts/AUTO-02-Rule-Flow-Builder.png"
+    },
+    {
+     "id": "AUTO-03",
+     "status": "approved",
+     "image": "docs/design/layouts/AUTO-03-Response-Library.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-AUTO-007",
+   "title": "Rich replies and buttons",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "AUTO-02",
+     "status": "approved",
+     "image": "docs/design/layouts/AUTO-02-Rule-Flow-Builder.png"
+    },
+    {
+     "id": "AUTO-03",
+     "status": "approved",
+     "image": "docs/design/layouts/AUTO-03-Response-Library.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-AUTO-008",
+   "title": "FAQ / icebreakers",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "AUTO-02",
+     "status": "approved",
+     "image": "docs/design/layouts/AUTO-02-Rule-Flow-Builder.png"
+    },
+    {
+     "id": "AUTO-03",
+     "status": "approved",
+     "image": "docs/design/layouts/AUTO-03-Response-Library.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-AUTO-009",
+   "title": "Persistent menu",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "AUTO-02",
+     "status": "approved",
+     "image": "docs/design/layouts/AUTO-02-Rule-Flow-Builder.png"
+    },
+    {
+     "id": "AUTO-03",
+     "status": "approved",
+     "image": "docs/design/layouts/AUTO-03-Response-Library.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-AUTO-010",
+   "title": "Product and service carousel",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "AUTO-02",
+     "status": "approved",
+     "image": "docs/design/layouts/AUTO-02-Rule-Flow-Builder.png"
+    },
+    {
+     "id": "AUTO-03",
+     "status": "approved",
+     "image": "docs/design/layouts/AUTO-03-Response-Library.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-AUTO-011",
+   "title": "Conditional follow check",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "AUTO-02",
+     "status": "approved",
+     "image": "docs/design/layouts/AUTO-02-Rule-Flow-Builder.png"
+    },
+    {
+     "id": "SYS-05",
+     "status": "cross_cutting",
+     "image": null
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-AUTO-012",
+   "title": "Form builder",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "AUTO-02",
+     "status": "approved",
+     "image": "docs/design/layouts/AUTO-02-Rule-Flow-Builder.png"
+    },
+    {
+     "id": "AUTO-03",
+     "status": "approved",
+     "image": "docs/design/layouts/AUTO-03-Response-Library.png"
+    },
+    {
+     "id": "AUTO-04",
+     "status": "approved",
+     "image": "docs/design/layouts/AUTO-04-Forms-Leads.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-AUTO-013",
+   "title": "Form response storage and export",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "AUTO-04",
+     "status": "approved",
+     "image": "docs/design/layouts/AUTO-04-Forms-Leads.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-AUTO-014",
+   "title": "Lead capture and deduplication",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "AUTO-04",
+     "status": "approved",
+     "image": "docs/design/layouts/AUTO-04-Forms-Leads.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-AUTO-015",
+   "title": "Reminder and follow-up",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "AUTO-02",
+     "status": "approved",
+     "image": "docs/design/layouts/AUTO-02-Rule-Flow-Builder.png"
+    },
+    {
+     "id": "SYS-05",
+     "status": "cross_cutting",
+     "image": null
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-AUTO-016",
+   "title": "Flow branching and actions",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "AUTO-02",
+     "status": "approved",
+     "image": "docs/design/layouts/AUTO-02-Rule-Flow-Builder.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-AUTO-017",
+   "title": "Test simulator",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "AUTO-02",
+     "status": "approved",
+     "image": "docs/design/layouts/AUTO-02-Rule-Flow-Builder.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-AUTO-018",
+   "title": "Rule activation and versioning",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "AUTO-01",
+     "status": "approved",
+     "image": "docs/design/layouts/AUTO-01-Automation-Rules.png"
+    },
+    {
+     "id": "AUTO-02",
+     "status": "approved",
+     "image": "docs/design/layouts/AUTO-02-Rule-Flow-Builder.png"
+    },
+    {
+     "id": "AUTO-05",
+     "status": "approved",
+     "image": "docs/design/layouts/AUTO-05-Delivery-Audit.png"
+    },
+    {
+     "id": "SYS-03",
+     "status": "cross_cutting",
+     "image": null
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-AUTO-019",
+   "title": "Human handoff and pause",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "AUTO-01",
+     "status": "approved",
+     "image": "docs/design/layouts/AUTO-01-Automation-Rules.png"
+    },
+    {
+     "id": "AUTO-02",
+     "status": "approved",
+     "image": "docs/design/layouts/AUTO-02-Rule-Flow-Builder.png"
+    },
+    {
+     "id": "AUTO-05",
+     "status": "approved",
+     "image": "docs/design/layouts/AUTO-05-Delivery-Audit.png"
+    },
+    {
+     "id": "INBOX-01",
+     "status": "approved",
+     "image": "docs/design/layouts/INBOX-01-Unified-Inbox.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-AUTO-020",
+   "title": "Automation delivery audit",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "AUTO-01",
+     "status": "approved",
+     "image": "docs/design/layouts/AUTO-01-Automation-Rules.png"
+    },
+    {
+     "id": "AUTO-05",
+     "status": "approved",
+     "image": "docs/design/layouts/AUTO-05-Delivery-Audit.png"
+    },
+    {
+     "id": "SYS-03",
+     "status": "cross_cutting",
+     "image": null
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-AUTO-021",
+   "title": "Anti-spam and loop safeguards",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "AUTO-01",
+     "status": "approved",
+     "image": "docs/design/layouts/AUTO-01-Automation-Rules.png"
+    },
+    {
+     "id": "AUTO-02",
+     "status": "approved",
+     "image": "docs/design/layouts/AUTO-02-Rule-Flow-Builder.png"
+    },
+    {
+     "id": "AUTO-05",
+     "status": "approved",
+     "image": "docs/design/layouts/AUTO-05-Delivery-Audit.png"
+    },
+    {
+     "id": "SYS-03",
+     "status": "cross_cutting",
+     "image": null
+    },
+    {
+     "id": "SYS-05",
+     "status": "cross_cutting",
+     "image": null
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-INBOX-001",
+   "title": "Unified Instagram inbox",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "INBOX-01",
+     "status": "approved",
+     "image": "docs/design/layouts/INBOX-01-Unified-Inbox.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-INBOX-002",
+   "title": "Conversation history",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "INBOX-01",
+     "status": "approved",
+     "image": "docs/design/layouts/INBOX-01-Unified-Inbox.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-INBOX-003",
+   "title": "Manual message replies",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "INBOX-01",
+     "status": "approved",
+     "image": "docs/design/layouts/INBOX-01-Unified-Inbox.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-INBOX-004",
+   "title": "Manual comment replies",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "INBOX-01",
+     "status": "approved",
+     "image": "docs/design/layouts/INBOX-01-Unified-Inbox.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-INBOX-005",
+   "title": "Comment moderation",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "INBOX-01",
+     "status": "approved",
+     "image": "docs/design/layouts/INBOX-01-Unified-Inbox.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-INBOX-006",
+   "title": "Unread and follow-up filters",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "INBOX-01",
+     "status": "approved",
+     "image": "docs/design/layouts/INBOX-01-Unified-Inbox.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-INBOX-007",
+   "title": "Tags and categorization",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "INBOX-01",
+     "status": "approved",
+     "image": "docs/design/layouts/INBOX-01-Unified-Inbox.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-INBOX-008",
+   "title": "Conversation assignment and notes",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "INBOX-01",
+     "status": "approved",
+     "image": "docs/design/layouts/INBOX-01-Unified-Inbox.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-INBOX-009",
+   "title": "AI reply drafting",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "INBOX-01",
+     "status": "approved",
+     "image": "docs/design/layouts/INBOX-01-Unified-Inbox.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-INBOX-010",
+   "title": "Export conversations/comments",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "INBOX-01",
+     "status": "approved",
+     "image": "docs/design/layouts/INBOX-01-Unified-Inbox.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-INBOX-011",
+   "title": "Inbox notifications",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "INBOX-01",
+     "status": "approved",
+     "image": "docs/design/layouts/INBOX-01-Unified-Inbox.png"
+    },
+    {
+     "id": "OV-03",
+     "status": "approved",
+     "image": "docs/design/layouts/shared/OV-03-Job-Center-Notifications.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-INBOX-012",
+   "title": "Conversation search",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "INBOX-01",
+     "status": "approved",
+     "image": "docs/design/layouts/INBOX-01-Unified-Inbox.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-ANL-001",
+   "title": "Account-level insights",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "ANL-01",
+     "status": "approved",
+     "image": "docs/design/layouts/ANL-01-Analytics-Overview.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-ANL-002",
+   "title": "Media-level insights",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "ANL-02",
+     "status": "approved",
+     "image": "docs/design/layouts/ANL-02-Content-Insights.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-ANL-003",
+   "title": "Historical metric snapshots",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "ANL-01",
+     "status": "approved",
+     "image": "docs/design/layouts/ANL-01-Analytics-Overview.png"
+    },
+    {
+     "id": "ANL-02",
+     "status": "approved",
+     "image": "docs/design/layouts/ANL-02-Content-Insights.png"
+    },
+    {
+     "id": "SYS-03",
+     "status": "cross_cutting",
+     "image": null
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-ANL-004",
+   "title": "Dashboard and date ranges",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "HOME-01",
+     "status": "approved",
+     "image": "docs/design/layouts/HOME-01-Overview.png"
+    },
+    {
+     "id": "ANL-01",
+     "status": "approved",
+     "image": "docs/design/layouts/ANL-01-Analytics-Overview.png"
+    },
+    {
+     "id": "ANL-02",
+     "status": "approved",
+     "image": "docs/design/layouts/ANL-02-Content-Insights.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-ANL-005",
+   "title": "Content metadata linkage",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "PLAN-04",
+     "status": "approved",
+     "image": "docs/design/layouts/PLAN-04-Content-Detail.png"
+    },
+    {
+     "id": "ANL-02",
+     "status": "approved",
+     "image": "docs/design/layouts/ANL-02-Content-Insights.png"
+    },
+    {
+     "id": "SYS-03",
+     "status": "cross_cutting",
+     "image": null
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-ANL-006",
+   "title": "Age-normalized comparisons",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "ANL-01",
+     "status": "approved",
+     "image": "docs/design/layouts/ANL-01-Analytics-Overview.png"
+    },
+    {
+     "id": "ANL-02",
+     "status": "approved",
+     "image": "docs/design/layouts/ANL-02-Content-Insights.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-ANL-007",
+   "title": "Retention and watch-time metrics",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "ANL-01",
+     "status": "approved",
+     "image": "docs/design/layouts/ANL-01-Analytics-Overview.png"
+    },
+    {
+     "id": "ANL-02",
+     "status": "approved",
+     "image": "docs/design/layouts/ANL-02-Content-Insights.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-ANL-008",
+   "title": "Conversion attribution",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "ANL-01",
+     "status": "approved",
+     "image": "docs/design/layouts/ANL-01-Analytics-Overview.png"
+    },
+    {
+     "id": "ANL-02",
+     "status": "approved",
+     "image": "docs/design/layouts/ANL-02-Content-Insights.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-ANL-009",
+   "title": "Content pillar and format report",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "ANL-01",
+     "status": "approved",
+     "image": "docs/design/layouts/ANL-01-Analytics-Overview.png"
+    },
+    {
+     "id": "ANL-03",
+     "status": "approved",
+     "image": "docs/design/layouts/ANL-03-Review-Experiments.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-ANL-010",
+   "title": "Periodic AI performance review",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "ANL-03",
+     "status": "approved",
+     "image": "docs/design/layouts/ANL-03-Review-Experiments.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-ANL-011",
+   "title": "Adaptive content plan proposal",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "ANL-03",
+     "status": "approved",
+     "image": "docs/design/layouts/ANL-03-Review-Experiments.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-ANL-012",
+   "title": "Experiment tracking",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "ANL-03",
+     "status": "approved",
+     "image": "docs/design/layouts/ANL-03-Review-Experiments.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-ANL-013",
+   "title": "Export reports",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "ANL-01",
+     "status": "approved",
+     "image": "docs/design/layouts/ANL-01-Analytics-Overview.png"
+    },
+    {
+     "id": "ANL-02",
+     "status": "approved",
+     "image": "docs/design/layouts/ANL-02-Content-Insights.png"
+    },
+    {
+     "id": "ANL-03",
+     "status": "approved",
+     "image": "docs/design/layouts/ANL-03-Review-Experiments.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-ANL-014",
+   "title": "Metrics quality and audit",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "ANL-01",
+     "status": "approved",
+     "image": "docs/design/layouts/ANL-01-Analytics-Overview.png"
+    },
+    {
+     "id": "ANL-02",
+     "status": "approved",
+     "image": "docs/design/layouts/ANL-02-Content-Insights.png"
+    },
+    {
+     "id": "SYS-03",
+     "status": "cross_cutting",
+     "image": null
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-FUT-001",
+   "title": "Non-destructive multitrack video timeline",
+   "version": "V2",
+   "surfaces": [
+    {
+     "id": "FUT-EDITOR",
+     "status": "disabled_placeholder",
+     "image": null
+    }
+   ],
+   "visual": false
+  },
+  {
+   "feature_id": "BB-FUT-002",
+   "title": "Clip splitting, assembly and ripple editing",
+   "version": "V2",
+   "surfaces": [
+    {
+     "id": "FUT-EDITOR",
+     "status": "disabled_placeholder",
+     "image": null
+    }
+   ],
+   "visual": false
+  },
+  {
+   "feature_id": "BB-FUT-003",
+   "title": "Transitions, color correction and keyframes",
+   "version": "V2",
+   "surfaces": [
+    {
+     "id": "FUT-EDITOR",
+     "status": "disabled_placeholder",
+     "image": null
+    }
+   ],
+   "visual": false
+  },
+  {
+   "feature_id": "BB-FUT-004",
+   "title": "Auto jump-cut and silence removal",
+   "version": "V2",
+   "surfaces": [
+    {
+     "id": "FUT-EDITOR",
+     "status": "disabled_placeholder",
+     "image": null
+    }
+   ],
+   "visual": false
+  },
+  {
+   "feature_id": "BB-FUT-005",
+   "title": "AI B-roll insertion and stock search",
+   "version": "V2",
+   "surfaces": [
+    {
+     "id": "FUT-EDITOR",
+     "status": "disabled_placeholder",
+     "image": null
+    }
+   ],
+   "visual": false
+  },
+  {
+   "feature_id": "BB-FUT-006",
+   "title": "Stock images, GIFs and green screen",
+   "version": "V2",
+   "surfaces": [
+    {
+     "id": "FUT-EDITOR",
+     "status": "disabled_placeholder",
+     "image": null
+    }
+   ],
+   "visual": false
+  },
+  {
+   "feature_id": "BB-FUT-007",
+   "title": "Long video clipping and audio-to-video",
+   "version": "V2",
+   "surfaces": [
+    {
+     "id": "FUT-EDITOR",
+     "status": "disabled_placeholder",
+     "image": null
+    }
+   ],
+   "visual": false
+  },
+  {
+   "feature_id": "BB-FUT-008",
+   "title": "Music, sound effects and advanced audio mix",
+   "version": "V2",
+   "surfaces": [
+    {
+     "id": "FUT-EDITOR",
+     "status": "disabled_placeholder",
+     "image": null
+    }
+   ],
+   "visual": false
+  },
+  {
+   "feature_id": "BB-FUT-009",
+   "title": "Agent-driven video editing",
+   "version": "V2",
+   "surfaces": [
+    {
+     "id": "FUT-EDITOR",
+     "status": "disabled_placeholder",
+     "image": null
+    }
+   ],
+   "visual": false
+  },
+  {
+   "feature_id": "BB-FUT-010",
+   "title": "YouTube publishing and analytics",
+   "version": "Future",
+   "surfaces": [
+    {
+     "id": "FUT-PLATFORMS",
+     "status": "disabled_placeholder",
+     "image": null
+    }
+   ],
+   "visual": false
+  },
+  {
+   "feature_id": "BB-FUT-011",
+   "title": "TikTok publishing and analytics",
+   "version": "Future",
+   "surfaces": [
+    {
+     "id": "FUT-PLATFORMS",
+     "status": "disabled_placeholder",
+     "image": null
+    }
+   ],
+   "visual": false
+  },
+  {
+   "feature_id": "BB-FUT-012",
+   "title": "Other social networks",
+   "version": "Future",
+   "surfaces": [
+    {
+     "id": "FUT-PLATFORMS",
+     "status": "disabled_placeholder",
+     "image": null
+    }
+   ],
+   "visual": false
+  },
+  {
+   "feature_id": "BB-3D-001",
+   "title": "Versioned scene schema",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "DIR-03",
+     "status": "approved",
+     "image": "docs/design/layouts/DIR-03-Director-Scene-Editor.png"
+    },
+    {
+     "id": "SYS-04",
+     "status": "cross_cutting",
+     "image": null
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-3D-002",
+   "title": "Agent-generated editable scene",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "DIR-03",
+     "status": "approved",
+     "image": "docs/design/layouts/DIR-03-Director-Scene-Editor.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-3D-003",
+   "title": "Approximate photo-informed location",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "DIR-02",
+     "status": "approved",
+     "image": "docs/design/layouts/DIR-02-Location-Library.png"
+    },
+    {
+     "id": "DIR-03",
+     "status": "approved",
+     "image": "docs/design/layouts/DIR-03-Director-Scene-Editor.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-3D-004",
+   "title": "Reusable asset and material library",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "DIR-03",
+     "status": "approved",
+     "image": "docs/design/layouts/DIR-03-Director-Scene-Editor.png"
+    },
+    {
+     "id": "SET-02",
+     "status": "approved",
+     "image": "docs/design/layouts/SET-02-Packages-Resources.png"
+    },
+    {
+     "id": "OV-05",
+     "status": "approved",
+     "image": "docs/design/layouts/shared/OV-05-Resource-Install-Missing-Pack.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-3D-005",
+   "title": "Interactive viewport",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "DIR-03",
+     "status": "approved",
+     "image": "docs/design/layouts/DIR-03-Director-Scene-Editor.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-3D-006",
+   "title": "Editable camera transforms",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "DIR-03",
+     "status": "approved",
+     "image": "docs/design/layouts/DIR-03-Director-Scene-Editor.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-3D-007",
+   "title": "Portrait camera preview",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "DIR-03",
+     "status": "approved",
+     "image": "docs/design/layouts/DIR-03-Director-Scene-Editor.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-3D-008",
+   "title": "Illustrative light placement",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "DIR-03",
+     "status": "approved",
+     "image": "docs/design/layouts/DIR-03-Director-Scene-Editor.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-3D-009",
+   "title": "Scene-to-content linkage",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "DIR-01",
+     "status": "approved",
+     "image": "docs/design/layouts/DIR-01-Director-Project-Script.png"
+    },
+    {
+     "id": "DIR-03",
+     "status": "approved",
+     "image": "docs/design/layouts/DIR-03-Director-Scene-Editor.png"
+    },
+    {
+     "id": "DIR-04",
+     "status": "approved",
+     "image": "docs/design/layouts/DIR-04-Shot-List-Storyboard.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-3D-010",
+   "title": "Scene revisions and approval",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "DIR-03",
+     "status": "approved",
+     "image": "docs/design/layouts/DIR-03-Director-Scene-Editor.png"
+    },
+    {
+     "id": "DIR-04",
+     "status": "approved",
+     "image": "docs/design/layouts/DIR-04-Shot-List-Storyboard.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-3D-011",
+   "title": "Storyboard still export",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "DIR-04",
+     "status": "approved",
+     "image": "docs/design/layouts/DIR-04-Shot-List-Storyboard.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-3D-012",
+   "title": "Planned camera path",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "DIR-03",
+     "status": "approved",
+     "image": "docs/design/layouts/DIR-03-Director-Scene-Editor.png"
+    },
+    {
+     "id": "DIR-04",
+     "status": "approved",
+     "image": "docs/design/layouts/DIR-04-Shot-List-Storyboard.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-3D-013",
+   "title": "Character rigging and animation",
+   "version": "Future",
+   "surfaces": [
+    {
+     "id": "FUT-LATER",
+     "status": "deferred",
+     "image": null
+    }
+   ],
+   "visual": false
+  },
+  {
+   "feature_id": "BB-3D-014",
+   "title": "Animated scene playback",
+   "version": "Future",
+   "surfaces": [
+    {
+     "id": "FUT-LATER",
+     "status": "deferred",
+     "image": null
+    }
+   ],
+   "visual": false
+  },
+  {
+   "feature_id": "BB-CORE-017",
+   "title": "Shared signed package manager",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "SET-02",
+     "status": "approved",
+     "image": "docs/design/layouts/SET-02-Packages-Resources.png"
+    },
+    {
+     "id": "OV-05",
+     "status": "approved",
+     "image": "docs/design/layouts/shared/OV-05-Resource-Install-Missing-Pack.png"
+    },
+    {
+     "id": "SYS-01",
+     "status": "cross_cutting",
+     "image": null
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-CORE-018",
+   "title": "Versioned optional native module lifecycle",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "SET-02",
+     "status": "approved",
+     "image": "docs/design/layouts/SET-02-Packages-Resources.png"
+    },
+    {
+     "id": "SET-05",
+     "status": "approved",
+     "image": "docs/design/layouts/SET-05-Updates-Diagnostics.png"
+    },
+    {
+     "id": "OV-05",
+     "status": "approved",
+     "image": "docs/design/layouts/shared/OV-05-Resource-Install-Missing-Pack.png"
+    },
+    {
+     "id": "SYS-01",
+     "status": "cross_cutting",
+     "image": null
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-CORE-019",
+   "title": "Operational language packs",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "SET-01",
+     "status": "approved",
+     "image": "docs/design/layouts/SET-01-General-Appearance.png"
+    },
+    {
+     "id": "SET-02",
+     "status": "approved",
+     "image": "docs/design/layouts/SET-02-Packages-Resources.png"
+    },
+    {
+     "id": "OV-05",
+     "status": "approved",
+     "image": "docs/design/layouts/shared/OV-05-Resource-Install-Missing-Pack.png"
+    },
+    {
+     "id": "SYS-01",
+     "status": "cross_cutting",
+     "image": null
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-SUB-027",
+   "title": "Optional semantic emphasis",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "SUB-02",
+     "status": "approved",
+     "image": "docs/design/layouts/SUB-02-Subtitle-Studio.png"
+    },
+    {
+     "id": "OV-10",
+     "status": "approved",
+     "image": "docs/design/layouts/shared/OV-10-Transcription-Setup-Model-Selection.png"
+    }
+   ],
+   "visual": true
+  },
+  {
+   "feature_id": "BB-TPL-007",
+   "title": "Central template factory and publication",
+   "version": "V1",
+   "surfaces": [
+    {
+     "id": "OPS-02",
+     "status": "deferred",
+     "image": "docs/design/layouts/deferred/external/OPS-02-Template-Factory.png"
+    }
+   ],
+   "visual": true
+  }
+ ]
+}

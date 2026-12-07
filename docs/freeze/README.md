@@ -12,3 +12,7 @@ Read in order:
 - [HANDOFF.md](HANDOFF.md): checkpoint and verification instructions.
 
 Authority: explicit owner scope > this freeze > non-conflicting Phase 00 requirements > feasibility proposals. Where a live provider is blocked, do not implement a false success path. New proposals explicitly marked pending are not scope approvals. Root AGENTS.md is mandatory. Nothing here merges a spike or authorizes production work; design and subsequent implementation require owner approval.
+
+## Owner-approved design and distribution supplement (2026-12-07)
+
+[Design direction](../design/VISUAL_DIRECTION.md) and [Core-only distribution/GitHub Releases updates](../design/DISTRIBUTION_AND_UPDATES.md) clarify F02/F11 and CORE-015/017–019 without changing frozen feature IDs or closing release gates. In-app updates are required; optional resources download only by user action. These supplements arrived with design PR #10 (final design closure 2026-12-08; design frozen, see ../design/README.md).

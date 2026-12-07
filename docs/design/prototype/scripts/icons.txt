@@ -1,0 +1,22 @@
+house sparkles tag compass columns-2 columns-3 calendar calendar-days clapperboard image captions film send workflow mail chart-column layers package settings
+chevrons-left chevrons-right chevrons-up-down chevron-down chevron-up chevron-right chevron-left search list-checks bell circle-help arrow-right arrow-left arrow-up arrow-down
+check x minus plus ellipsis ellipsis-vertical filter sliders-horizontal list-todo brain panel-right-close panel-left-close panel-right-open
+lock mail-check key-round shield-check shield user users user-plus building-2 globe wifi-off wifi cloud cloud-off cloud-upload cloud-download hard-drive download upload refresh-cw rotate-ccw history
+eye eye-off pencil trash-2 copy archive archive-restore link link-2 external-link paperclip file file-text file-video file-audio folder folder-open
+video camera mic lightbulb sun moon monitor map-pin map mountain trees ruler move rotate-3d scan box boxes play pause skip-back skip-forward square volume-2 maximize scissors
+type bold italic underline align-center align-left align-right palette wand-sparkles star pin grid-2x2 list layout-grid layout-list sun-medium
+instagram youtube music-2 message-circle message-square messages-square at-sign hash heart thumbs-up thumbs-down bookmark bookmark-plus clock clock-3 timer hourglass
+circle-check circle-alert triangle-alert circle-x info badge-check loader circle-dashed circle-pause circle-play circle-dot zap zap-off git-branch git-compare git-merge split
+undo-2 redo-2 save log-out log-in fingerprint smartphone laptop qr-code keyboard languages scaling contrast type-outline gauge cpu memory-stick database server
+flag target trending-up trending-down activity chart-line chart-pie chart-bar beaker flask-conical lightbulb-off shuffle repeat calendar-clock calendar-check calendar-x
+inbox tags user-check user-round-cog bot send-horizontal reply corner-down-right square-pen notebook-pen book-open library newspaper rss
+list-filter arrow-up-down arrow-down-wide-narrow move-right grip-vertical expand shrink fullscreen picture-in-picture-2 monitor-play aperture focus crop ratio
+receipt credit-card wallet life-buoy bug file-down file-up file-check file-warning shield-alert package-check package-plus package-x package-open
+dot square-check square-dashed circle cuboid orbit route waypoints locate locate-fixed square-play gallery-vertical-end images image-plus audio-waveform volume-x
+flame sparkle text-cursor-input rectangle-ellipsis clipboard-list clipboard-check list-ordered table-2 mouse-pointer-click toggle-right power plug unplug
+ban
+hand
+armchair
+lamp
+backpack
+panel-left-close

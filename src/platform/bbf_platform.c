@@ -3,7 +3,8 @@
  * Everything else returns BBF_E_NOT_IMPLEMENTED / NULL until A1 ports PR #9 src/core/bbf_platform.c + bbf_net.c
  * (@ e078bf7) with UTF-8 -> UTF-16 Win32 W APIs, condition variables and disk-space queries.
  * URL policy provenance: PR #9 src/core/bbf_net.c bbf_net_url_policy (loopback-only http, https via a registered
- * transport); change: https without a transport returns BBF_E_UNAVAILABLE (PR #9: BBF_E_UNSUPPORTED). */
+ * transport); changes: https without a transport returns BBF_E_UNAVAILABLE (PR #9: BBF_E_UNSUPPORTED); A1 F-02 hardening
+ * (UNC/device paths, strict authority parsing, case-insensitive scheme). */
 #if !defined(_WIN32) && !defined(_POSIX_C_SOURCE)
 #define _POSIX_C_SOURCE 200809L
 #endif
@@ -130,31 +131,103 @@ int bbf_net_set_transport(const bbf_transport *t) {
     return BBF_OK;
 }
 
+/* URL / source policy (F-02 fix, A1). Fail closed on anything not positively recognised.
+ *   - control characters, backslashes or '%' inside a URL authority, userinfo ('@'), empty host, non-numeric or
+ *     out-of-range port, and a bracketed host not followed by ':' '/' '?' '#' or end    -> BBF_E_ARG / BBF_E_FORBIDDEN
+ *   - scheme compared case-insensitively ("HTTP://" is http)
+ *   - http:// only for the loopback fixture source: 127.0.0.1, localhost, [::1]           -> else BBF_E_FORBIDDEN
+ *   - https:// syntactically valid and a transport registered                             -> else BBF_E_UNAVAILABLE
+ *   - any other "scheme://"                                                                -> BBF_E_UNSUPPORTED
+ *   - local paths: UNC (\\host\share, //host/share), Win32 device / NT namespaces (\\?\, \\.\, \??\) and any path
+ *     starting with two separators are refused (implicit SMB network access)               -> BBF_E_FORBIDDEN
+ *     other local paths (drive-absolute, relative)                                         -> BBF_OK
+ * A user-chosen network share for offline import would need an explicit, separately consented API (not in v1.0.0). */
+static int is_sep(char c) { return c == '/' || c == '\\'; }
+
+static int scheme_is(const char *url, const char *scheme, size_t n) {
+    size_t i;
+    for (i = 0; i < n; i++) {
+        char c = url[i];
+        if (c >= 'A' && c <= 'Z') c = (char)(c - 'A' + 'a');
+        if (c != scheme[i]) return 0;
+    }
+    return 1;
+}
+
+static int has_ctrl(const char *s) {
+    for (; *s; s++) if ((unsigned char)*s < 0x20 || (unsigned char)*s == 0x7f) return 1;
+    return 0;
+}
+
+/* parses "host[:port]" at p (after "scheme://"); writes host span; returns BBF_OK or a status */
+static int parse_authority(const char *p, const char **host, size_t *hn, bbf_error *err) {
+    size_t n = 0, i;
+    const char *q;
+    while (p[n] && p[n] != '/' && p[n] != '?' && p[n] != '#') n++;   /* authority span */
+    for (i = 0; i < n; i++) {
+        if (p[i] == '@') return bbf_err(err, BBF_E_FORBIDDEN, "net", "credentials in URL refused");
+        if (p[i] == '\\' || p[i] == '%' || p[i] == ' ') return bbf_err(err, BBF_E_ARG, "net", "invalid character in URL authority");
+    }
+    if (n == 0) return bbf_err(err, BBF_E_ARG, "net", "empty URL host");
+    if (p[0] == '[') {
+        q = memchr(p, ']', n);
+        if (!q) return bbf_err(err, BBF_E_ARG, "net", "unterminated IPv6 host");
+        *host = p;
+        *hn = (size_t)(q - p) + 1;
+        if (*hn < n && p[*hn] != ':') return bbf_err(err, BBF_E_ARG, "net", "garbage after IPv6 host");
+    } else {
+        *host = p;
+        *hn = 0;
+        while (*hn < n && p[*hn] != ':') (*hn)++;
+        if (*hn == 0) return bbf_err(err, BBF_E_ARG, "net", "empty URL host");
+    }
+    if (*hn < n) {                       /* ":port" */
+        unsigned long port = 0;
+        size_t d = *hn + 1;
+        if (d == n) return bbf_err(err, BBF_E_ARG, "net", "empty port");
+        for (; d < n; d++) {
+            if (p[d] < '0' || p[d] > '9') return bbf_err(err, BBF_E_ARG, "net", "non-numeric port");
+            port = port * 10 + (unsigned long)(p[d] - '0');
+            if (port > 65535) return bbf_err(err, BBF_E_ARG, "net", "port out of range");
+        }
+        if (port == 0) return bbf_err(err, BBF_E_ARG, "net", "port out of range");
+    }
+    return BBF_OK;
+}
+
 static int is_loopback(const char *host, size_t n) {
     return (n == 9 && !strncmp(host, "127.0.0.1", 9)) || (n == 9 && !strncmp(host, "localhost", 9)) ||
            (n == 5 && !strncmp(host, "[::1]", 5));
 }
 
 int bbf_net_url_policy(const char *url, bbf_error *err) {
+    const char *host = NULL;
+    size_t hn = 0;
+    int r;
     if (!url || !*url) return bbf_err(err, BBF_E_ARG, "net", "no URL");
-    if (!strncmp(url, "https://", 8)) {
+    if (has_ctrl(url)) return bbf_err(err, BBF_E_ARG, "net", "control character in URL or path");
+    if (scheme_is(url, "https://", 8)) {
+        if ((r = parse_authority(url + 8, &host, &hn, err)) != BBF_OK) return r;
         if (!g_transport)
             return bbf_err(err, BBF_E_UNAVAILABLE, "net", "https:// needs the production transport (WinHTTP), not linked in this build");
+        bbf_err_clear(err);
         return BBF_OK;
     }
-    if (!strncmp(url, "http://", 7)) {
-        const char *h = url + 7;
-        size_t n = 0;
-        if (*h == '[') { while (h[n] && h[n] != ']') n++; if (h[n] == ']') n++; }
-        else while (h[n] && h[n] != ':' && h[n] != '/' && h[n] != '?' && h[n] != '#' && h[n] != '@') n++;
-        if (h[n] == '@') return bbf_err(err, BBF_E_FORBIDDEN, "net", "credentials in URL refused");
-        if (!n) return bbf_err(err, BBF_E_ARG, "net", "bad URL %s", url);
-        if (!is_loopback(h, n))
+    if (scheme_is(url, "http://", 7)) {
+        if ((r = parse_authority(url + 7, &host, &hn, err)) != BBF_OK) return r;
+        if (!is_loopback(host, hn))
             return bbf_err(err, BBF_E_FORBIDDEN, "net", "plain http:// is only allowed for the loopback fixture source");
+        bbf_err_clear(err);
         return BBF_OK;
     }
     if (strstr(url, "://")) return bbf_err(err, BBF_E_UNSUPPORTED, "net", "unsupported URL scheme");
-    return BBF_OK;   /* local path (offline import) */
+    /* local path */
+    if (is_sep(url[0]) && is_sep(url[1]))
+        return bbf_err(err, BBF_E_FORBIDDEN, "net", "UNC, device and network-share paths are refused (no implicit network access)");
+    if (url[0] == '\\' && url[1] == '?' && url[2] == '?' && url[3] == '\\')
+        return bbf_err(err, BBF_E_FORBIDDEN, "net", "NT namespace paths are refused");
+    bbf_err_clear(err);
+    return BBF_OK;
 }
 
 int bbf_net_available(void) { return 0; }   /* G0: unknown -> report unavailable, never assume network */

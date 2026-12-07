@@ -1,7 +1,6 @@
-/* Platform seam — G0 subset. Owner: A-CORE.
- * Implemented at G0: init/main-thread record, platform tag, monotonic + wall clock, crash point, URL policy (pure).
- * Everything else returns BBF_E_NOT_IMPLEMENTED / NULL until A1 ports PR #9 src/core/bbf_platform.c + bbf_net.c
- * (@ e078bf7) with UTF-8 -> UTF-16 Win32 W APIs, condition variables and disk-space queries.
+/* Platform seam — init, identity, clocks, crash point, network policy. Owner: A-CORE.
+ * Threads/sync: bbf_threads.c. Filesystem/roots/disk/temp/fault injection: bbf_fs.c. Dynamic loading/RNG/process
+ * statistics: bbf_proc.c. (A1 port of PR #9 src/core/bbf_platform.c + bbf_net.c @ e078bf7.)
  * URL policy provenance: PR #9 src/core/bbf_net.c bbf_net_url_policy (loopback-only http, https via a registered
  * transport); changes: https without a transport returns BBF_E_UNAVAILABLE (PR #9: BBF_E_UNSUPPORTED); A1 F-02 hardening
  * (UNC/device paths, strict authority parsing, case-insensitive scheme). */
@@ -9,6 +8,7 @@
 #define _POSIX_C_SOURCE 200809L
 #endif
 #include "bbf/bbf_platform.h"
+#include "bbf_platform_internal.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -26,7 +26,6 @@
 #include <unistd.h>
 #endif
 
-#define NI BBF_E_NOT_IMPLEMENTED
 
 /* ------------------------------------------------------------------ init, identity, time */
 #if defined(_WIN32)
@@ -47,6 +46,8 @@ int bbf_platform_init(bbf_error *err) {
     bbf_err_clear(err);
     return BBF_OK;
 }
+
+int bbf_platform_main_recorded(void) { return g_main_set; }
 
 int bbf_thread_is_main(void) {
     if (!g_main_set) return 0;
@@ -92,11 +93,11 @@ int64_t bbf_unix_ms(void) {
     GetSystemTimeAsFileTime(&ft);
     u.LowPart = ft.dwLowDateTime;
     u.HighPart = ft.dwHighDateTime;
-    return (int64_t)((u.QuadPart - 116444736000000000ULL) / 10000ULL);
+    return (int64_t)((u.QuadPart - 116444736000000000ULL) / 10000ULL) + bbf__fault_clock_offset();
 #else
     struct timespec ts;
     clock_gettime(CLOCK_REALTIME, &ts);
-    return (int64_t)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
+    return (int64_t)ts.tv_sec * 1000 + ts.tv_nsec / 1000000 + bbf__fault_clock_offset();
 #endif
 }
 
@@ -231,47 +232,3 @@ int bbf_net_url_policy(const char *url, bbf_error *err) {
 }
 
 int bbf_net_available(void) { return 0; }   /* G0: unknown -> report unavailable, never assume network */
-
-/* ------------------------------------------------------------------ not implemented in G0 (A1) */
-bbf_thread *bbf_thread_start(void (*fn)(void *), void *arg) { (void)fn; (void)arg; return NULL; }
-int bbf_thread_join(bbf_thread *t) { return t ? NI : BBF_E_ARG; }
-bbf_mutex *bbf_mutex_new(void) { return NULL; }
-void bbf_mutex_lock(bbf_mutex *m) { (void)m; }
-void bbf_mutex_unlock(bbf_mutex *m) { (void)m; }
-void bbf_mutex_free(bbf_mutex *m) { (void)m; }
-bbf_cond *bbf_cond_new(void) { return NULL; }
-int bbf_cond_wait(bbf_cond *c, bbf_mutex *m, int timeout_ms) { (void)m; (void)timeout_ms; return c ? NI : BBF_E_ARG; }
-void bbf_cond_signal(bbf_cond *c) { (void)c; }
-void bbf_cond_broadcast(bbf_cond *c) { (void)c; }
-void bbf_cond_free(bbf_cond *c) { (void)c; }
-void *bbf_dl_open(const char *path, bbf_error *err) { (void)path; bbf_err(err, NI, "platform", "dynamic loading not implemented in G0"); return NULL; }
-void *bbf_dl_sym(void *lib, const char *name) { (void)lib; (void)name; return NULL; }
-int bbf_dl_close(void *lib) { return lib ? NI : BBF_E_ARG; }
-int bbf_dl_is_loaded(const char *basename) { (void)basename; return 0; }
-int bbf_mkdirs(const char *path) { (void)path; return NI; }
-int bbf_rmtree(const char *path) { (void)path; return NI; }
-int bbf_exists(const char *path) { (void)path; return 0; }
-int bbf_rename(const char *src, const char *dst) { (void)src; (void)dst; return NI; }
-int bbf_remove(const char *path) { (void)path; return NI; }
-int bbf_read_file(const char *path, char **data, size_t *len) { (void)path; if (data) *data = NULL; if (len) *len = 0; return NI; }
-int bbf_write_file_atomic(const char *path, const void *data, size_t len) { (void)path; (void)data; (void)len; return NI; }
-int bbf_path_join(char *out, size_t cap, const char *a, const char *b) { (void)a; (void)b; if (out && cap) out[0] = 0; return NI; }
-int bbf_disk_free_bytes(const char *path, uint64_t *free_bytes) { (void)path; if (free_bytes) *free_bytes = 0; return NI; }
-int bbf_temp_cleanup(const char *temp_root, int64_t max_age_s) { (void)temp_root; (void)max_age_s; return NI; }
-int bbf_paths_init(bbf_paths *p, const char *base, bbf_error *err) {
-    (void)base;
-    if (p) memset(p, 0, sizeof *p);
-    return bbf_err(err, NI, "platform", "data roots not implemented in G0");
-}
-const char *bbf_root(const bbf_paths *p, bbf_root_kind k) {
-    if (!p || (int)k < 0 || k >= BBF_ROOT_COUNT) return "";
-    return p->root[k];
-}
-const char *bbf_exe_dir(void) { return ""; }
-int bbf_fault_set(bbf_fault f, const char *path_prefix, int64_t arg) { (void)f; (void)path_prefix; (void)arg; return NI; }
-void bbf_fault_clear_all(void) { }
-int bbf_proc_stats_get(bbf_proc_stats *s) {
-    if (!s) return BBF_E_ARG;
-    if (s->size < (uint32_t)sizeof *s) return BBF_E_INCOMPATIBLE;
-    return NI;
-}

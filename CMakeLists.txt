@@ -7,6 +7,12 @@ project(blueberry VERSION 0.2.0 LANGUAGES C)
 option(BB_BUILD_TESTS "Build CTest suites" ON)
 option(BB_WERROR "Treat warnings as errors" ON)
 option(BB_FETCH_DEPS "Download + verify pinned third-party sources (cmake/BBDepsLock.cmake); OFF at G0" OFF)
+if(CMAKE_BUILD_TYPE STREQUAL "Debug")
+  set(_bb_assert_default ON)
+else()
+  set(_bb_assert_default OFF)
+endif()
+option(BB_ASSERTS "Compile internal assertions incl. thread-affinity checks (F-03)" ${_bb_assert_default})
 option(BB_FAULT_INJECTION "Compile fault-injection hooks (tests only, never in an artifact)" OFF)
 set(BB_SOURCE_SHA "unknown" CACHE STRING "git SHA of the source tree, injected by CI")
 
@@ -21,14 +27,21 @@ add_library(bbf_headers INTERFACE)
 target_include_directories(bbf_headers INTERFACE ${CMAKE_CURRENT_SOURCE_DIR}/include)
 
 # ---------------------------------------------------------------- A-CORE: platform seam
-add_library(bbf_platform STATIC src/platform/bbf_platform.c)
+add_library(bbf_platform STATIC src/platform/bbf_platform.c src/platform/bbf_threads.c src/platform/bbf_fs.c
+  src/platform/bbf_proc.c)
 target_link_libraries(bbf_platform PUBLIC bbf_headers)
+if(WIN32)
+  target_link_libraries(bbf_platform PUBLIC psapi bcrypt)
+else()
+  target_link_libraries(bbf_platform PUBLIC ${CMAKE_DL_LIBS} pthread)
+endif()
 bb_target_defaults(bbf_platform)
 
 # ---------------------------------------------------------------- A-CORE: core services
 add_library(bbf_core STATIC
   src/core/bbf_status.c src/core/bbf_memory.c src/core/bbf_version.c src/core/bbf_negotiate.c
-  src/core/bbf_core_misc.c src/core/bbf_crypto.c src/core/bbf_jobs_stub.c src/core/bbf_host_stub.c)
+  src/core/bbf_core_misc.c src/core/bbf_crypto.c src/core/bbf_jobs_stub.c src/core/bbf_host_stub.c
+  src/core/bbf_assert.c)
 target_link_libraries(bbf_core PUBLIC bbf_headers bbf_platform)
 target_compile_definitions(bbf_core PRIVATE BBF_SOURCE_SHA="${BB_SOURCE_SHA}")
 bb_target_defaults(bbf_core)

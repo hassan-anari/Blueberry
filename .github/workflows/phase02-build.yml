@@ -1,6 +1,7 @@
 name: phase02-build
 # Phase 02 shared CI (A-CORE owned; the only Phase 02 workflow). Windows x64, MSYS2 UCRT64 GCC + CMake + Ninja.
-#   windows-x64  cheap gate: configure, build, CTest (contract/core/ui/storage/packages[/acceptance]), engineering ZIP
+#   windows-x64  matrix: release (artifact) + debug-asserts (BB_ASSERTS + BB_FAULT_INJECTION, F-03); toolchain installed
+#                only from tools/ci/msys2-ucrt64.lock with SHA-256 + exact-version verification (PF-03)
 #   heavy        dispatch-only placeholder for soak/lifecycle/footprint suites (label "heavy"); NOT RUN until A1 adds them
 # No release, no signing, no secrets, no engines/models. Artifacts are review-only Actions artifacts (unsigned).
 on:
@@ -50,9 +51,21 @@ env:
 
 jobs:
   windows-x64:
-    name: Windows x64 build + tests (MinGW-w64 UCRT64)
+    name: Windows x64 ${{ matrix.config }} (MinGW-w64 UCRT64, locked toolchain)
     runs-on: windows-2025
-    timeout-minutes: 30
+    timeout-minutes: 40
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - config: release
+            build_type: Release
+            extra: "-DBB_ASSERTS=OFF -DBB_FAULT_INJECTION=OFF"
+            artifact: true
+          - config: debug-asserts
+            build_type: Debug
+            extra: "-DBB_ASSERTS=ON -DBB_FAULT_INJECTION=ON"
+            artifact: false
     defaults:
       run:
         shell: msys2 {0}
@@ -64,47 +77,54 @@ jobs:
         with:
           ref: ${{ inputs.ref || github.sha }}
           fetch-depth: 1
+      - name: Source SHA (Windows git, before MSYS2)
+        shell: pwsh
+        run: |
+          $sha = (git rev-parse HEAD).Trim()
+          if ($sha.Length -ne 40) { throw "bad SHA $sha" }
+          "BB_SHA=$sha" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
       - uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c   # v2.34.0
         with:
           msystem: UCRT64
           update: false
-          install: >-
-            git
-            mingw-w64-ucrt-x86_64-gcc
-            mingw-w64-ucrt-x86_64-cmake
-            mingw-w64-ucrt-x86_64-ninja
-            mingw-w64-ucrt-x86_64-python
-      - name: Toolchain record (versions recorded, not pinned - PH02-DEC-010)
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: msys2-pkg-cache
+          key: msys2-ucrt64-${{ hashFiles('tools/ci/msys2-ucrt64.lock') }}
+      - name: Locked toolchain (PF-03)
         run: |
           mkdir -p evidence
-          git config --global --add safe.directory "$(pwd)"
-          SHA=$(git rev-parse HEAD)
-          test ${#SHA} = 40
+          bash tools/ci/msys2_install_locked.sh tools/ci/msys2-ucrt64.lock msys2-pkg-cache 2>&1 | tail -5 | tee evidence/toolchain_install.txt
           {
-            echo "source_sha=$SHA"
+            echo "source_sha=$BB_SHA config=${{ matrix.config }}"
             echo "runner=windows-2025 msystem=$MSYSTEM"
+            echo "lock_sha256=$(sha256sum tools/ci/msys2-ucrt64.lock | cut -d' ' -f1)"
             gcc --version | head -1
             gcc -dumpmachine
             cmake --version | head -1
             echo "ninja $(ninja --version)"
             python --version
-            pacman -Q mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-crt-git mingw-w64-ucrt-x86_64-cmake mingw-w64-ucrt-x86_64-ninja 2>/dev/null
+            pacman -Q mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-crt mingw-w64-ucrt-x86_64-cmake mingw-w64-ucrt-x86_64-ninja
           } | tee evidence/toolchain.txt
-          echo "BB_SHA=$SHA" >> $GITHUB_ENV
-      - name: Configure (Release, warnings as errors, no third-party fetch)
+      - name: Configure (${{ matrix.build_type }}, warnings as errors, no third-party fetch)
         run: |
-          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DBB_WERROR=ON -DBB_FETCH_DEPS=OFF \
-            -DBB_SOURCE_SHA=$BB_SHA -DCMAKE_EXE_LINKER_FLAGS="-static" 2>&1 | tee evidence/configure.log
-      - name: Build
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=${{ matrix.build_type }} -DBB_WERROR=ON -DBB_FETCH_DEPS=OFF \
+            ${{ matrix.extra }} -DBB_SOURCE_SHA=$BB_SHA -DCMAKE_EXE_LINKER_FLAGS="-static" 2>&1 | tee evidence/configure.log
+      - name: Build (includes F-07 compile-time ABI layout asserts)
         run: cmake --build build -j4 2>&1 | tee evidence/build.log; test ${PIPESTATUS[0]} = 0
       - name: Tests (CTest, excludes label heavy)
         run: |
-          ctest --test-dir build --output-on-failure -LE heavy --output-junit "$PWD/evidence/ctest-junit.xml" 2>&1 | tee evidence/ctest.log
-          rc=${PIPESTATUS[0]}
-          # no false success from an empty or truncated test set
+          ctest --test-dir build --output-on-failure -V -LE heavy --output-junit "$PWD/evidence/ctest-junit.xml" > evidence/ctest.log 2>&1
+          rc=$?
+          grep -E "Test +#|tests passed|asserts=|fault_injection=|abi_layout|NOT RUN|FAIL" evidence/ctest.log
           n=$(grep -c '<testcase' evidence/ctest-junit.xml || true)
           echo "testcases=$n" | tee -a evidence/ctest.log
-          test "$n" -ge 8 || { echo "expected at least 8 test cases"; exit 1; }
+          test "$n" -ge 12 || { echo "expected at least 12 test cases"; exit 1; }
+          if [ "${{ matrix.config }}" = debug-asserts ]; then
+            grep -q "asserts=on" evidence/ctest.log || { echo "assert config did not run"; exit 1; }
+            grep -q "fault_injection=on" evidence/ctest.log || { echo "fault injection did not run"; exit 1; }
+          fi
+          grep -q "abi_layout pointer_bits=64 platform=windows" evidence/ctest.log || { echo "ABI layout test not run on Windows"; exit 1; }
           exit $rc
       - name: Smoke - entrypoint reports truthful status, no network
         run: |
@@ -115,19 +135,20 @@ jobs:
           grep -q "platform=windows-x64" evidence/smoke_version.txt
           set +e; ./build/stage/Blueberry/blueberry.exe > /dev/null 2> evidence/smoke_gui.txt; rc=$?; set -e
           echo "gui_exit=$rc" | tee -a evidence/smoke_gui.txt
-          test $rc = 3   # UI not implemented in G0: must say so, never pretend
+          test $rc = 3   # UI not implemented yet: must say so, never pretend
       - name: DLL imports (system DLLs only)
         run: |
           objdump -p build/stage/Blueberry/blueberry.exe | grep "DLL Name" | tee evidence/imports.txt
-          if grep -v -i -E "KERNEL32|api-ms-win-crt|ucrtbase|msvcrt|ADVAPI32|USER32|bcrypt|WS2_32" evidence/imports.txt; then
+          if grep -v -i -E "KERNEL32|api-ms-win-crt|ucrtbase|ADVAPI32|USER32|bcrypt|PSAPI|WS2_32" evidence/imports.txt; then
             echo "unexpected DLL import"; exit 1; fi
       - name: Package engineering ZIP + SHA-256 + size inventory
+        if: matrix.artifact
         run: |
           SHORT=${BB_SHA:0:12}
-          NAME=blueberry-ph02-g0-win64-$SHORT
+          NAME=blueberry-ph02-win64-$SHORT
           mkdir -p dist/$NAME
           cp build/stage/Blueberry/blueberry.exe dist/$NAME/
-          printf 'Blueberry Phase 02 G0 ENGINEERING BUILD - NOT A RELEASE, unsigned.\nsource %s\ncontract 1.0.0\n' "$BB_SHA" > dist/$NAME/ENGINEERING_BUILD.txt
+          printf 'Blueberry Phase 02 ENGINEERING BUILD - NOT A RELEASE, unsigned.\nsource %s\ncontract 1.0.0\n' "$BB_SHA" > dist/$NAME/ENGINEERING_BUILD.txt
           (cd dist && python -c "import zipfile,os,sys;n=sys.argv[1];z=zipfile.ZipFile(n+'.zip','w',zipfile.ZIP_DEFLATED);[z.write(os.path.join(r,f),os.path.relpath(os.path.join(r,f),'.')) for r,_,fs in os.walk(n) for f in sorted(fs)];z.close()" $NAME)
           (cd dist && sha256sum $NAME.zip $NAME/blueberry.exe) | tee evidence/SHA256SUMS.txt
           python tools/ci/size_inventory.py dist/$NAME dist/$NAME.zip | tee evidence/size_inventory.json
@@ -135,7 +156,7 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
         if: always()
         with:
-          name: ${{ env.ARTIFACT_NAME || 'blueberry-ph02-g0-win64-failed' }}
+          name: ${{ env.ARTIFACT_NAME || format('blueberry-ph02-evidence-{0}-{1}', matrix.config, github.run_attempt) }}
           path: |
             dist/*.zip
             evidence/
@@ -152,4 +173,4 @@ jobs:
       - name: NOT RUN
         shell: pwsh
         run: |
-          Write-Output "Heavy suites (lifecycle soak, retention, footprint) do not exist at G0; they are added in A1 (TB-004/007). Reported as NOT RUN, not PASS."
+          Write-Output "Heavy suites (lifecycle soak, retention, footprint) are added later in A1 (TB-004/007). Reported as NOT RUN, not PASS."

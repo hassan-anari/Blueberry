@@ -96,11 +96,6 @@ int bbf_ed25519_verify(const char *pub_hex, const void *msg, size_t n, const cha
     return BBF_E_NOT_IMPLEMENTED;   /* never reports a signature as valid before Monocypher is linked (A1) */
 }
 
-int bbf_random_bytes(void *buf, size_t n) {
-    (void)buf; (void)n;
-    return BBF_E_NOT_IMPLEMENTED;
-}
-
 static int hexval(char c) {
     if (c >= '0' && c <= '9') return c - '0';
     if (c >= 'a' && c <= 'f') return c - 'a' + 10;

@@ -6,6 +6,7 @@
 #include "bbf/bbf_host.h"
 #include "bbf/bbf_module.h"
 #include "bbf/bbf_platform.h"
+#include "bbf/bbf_crypto.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -38,8 +39,21 @@ int bbf_log_tail(char *buf, size_t cap, int max_lines) {
 
 /* ------------------------------------------------------------------ IDs */
 int bbf_uuid_v4(char out[37]) {
-    if (out) out[0] = 0;
-    return BBF_E_NOT_IMPLEMENTED;   /* needs the platform CSPRNG (A1) */
+    static const char hx[] = "0123456789abcdef";
+    uint8_t b[16];
+    int i, j = 0, r;
+    if (!out) return BBF_E_ARG;
+    out[0] = 0;
+    if ((r = bbf_random_bytes(b, sizeof b)) != BBF_OK) return r;   /* OS CSPRNG */
+    b[6] = (uint8_t)((b[6] & 0x0f) | 0x40);                        /* version 4 */
+    b[8] = (uint8_t)((b[8] & 0x3f) | 0x80);                        /* RFC 4122 variant */
+    for (i = 0; i < 16; i++) {
+        if (i == 4 || i == 6 || i == 8 || i == 10) out[j++] = '-';
+        out[j++] = hx[b[i] >> 4];
+        out[j++] = hx[b[i] & 15];
+    }
+    out[j] = 0;
+    return BBF_OK;
 }
 int bbf_uuid_is_canonical(const char *s) {
     int i;

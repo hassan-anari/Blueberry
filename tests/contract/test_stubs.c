@@ -41,28 +41,15 @@ int main(void) {
         CHECK(bbf_host_is_loaded(NULL, "x") == 0);
         CHECK(NOT_SUCCESS(bbf_caps_count(NULL)));
     }
-    /* platform */
+    /* platform: implemented in A1 (tests/core/test_platform.c); only the network policy is re-checked here */
     {
-        bbf_paths p;
-        uint64_t freeb = 1;
-        CHECK(bbf_paths_init(&p, NULL, &e) == BBF_E_NOT_IMPLEMENTED);
-        CHECK(bbf_disk_free_bytes(".", &freeb) == BBF_E_NOT_IMPLEMENTED && freeb == 0);
-        CHECK(bbf_write_file_atomic("x", "y", 1) == BBF_E_NOT_IMPLEMENTED);
-        CHECK(bbf_thread_start(NULL, NULL) == NULL && bbf_mutex_new() == NULL);
         CHECK(bbf_net_url_policy("https://api.github.com/repos/x/y/releases", &e) == BBF_E_UNAVAILABLE);
         CHECK(bbf_net_url_policy("http://example.com/catalog.json", &e) == BBF_E_FORBIDDEN);
         CHECK(bbf_net_url_policy("http://127.0.0.1:8080/catalog.json", &e) == BBF_OK);
-        CHECK(bbf_net_url_policy("http://user@127.0.0.1/x", &e) == BBF_E_FORBIDDEN);
-        CHECK(bbf_net_url_policy("ftp://127.0.0.1/x", &e) == BBF_E_UNSUPPORTED);
-        CHECK(bbf_net_url_policy("C:/offline/import", &e) == BBF_OK);
         CHECK(bbf_net_available() == 0);
     }
     /* crypto: no signature is ever valid before verification exists */
     CHECK(NOT_SUCCESS(bbf_ed25519_verify("00", "m", 1, "00")));
-    {
-        unsigned char b[4];
-        CHECK(bbf_random_bytes(b, sizeof b) == BBF_E_NOT_IMPLEMENTED);
-    }
     /* storage + settings (C seed) */
     {
         bbf_store_config sc;

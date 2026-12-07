@@ -34,7 +34,7 @@ candidate stays READY. Conflicts in another owner's paths go back to that owner.
 | `bbf_core` | static lib | A | status, allocator, versions, negotiation, stubs for jobs/host |
 | `bbf_platform` | static lib | A | OS seam (G0: NOT_IMPLEMENTED stubs + monotonic time) |
 | `bbf_app` | static lib | A | composition root |
-| `blueberry` | executable | A | entrypoint; `--version`, `--capabilities` (G0 console; CUI window arrives with B) |
+| `blueberry` | executable | A | entrypoint; `--version`, `--status` (G0 console; CUI window arrives with B). F-06 |
 | `bb_ui` | static lib | B | seeded stub |
 | `bb_storage` | static lib | C | seeded stub |
 | `bb_packages` | static lib | D | seeded stub |

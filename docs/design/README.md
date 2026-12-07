@@ -16,4 +16,8 @@ Status: owner-approved visual direction and lightweight distribution policy; det
 ## Revised pilot acceptance
 
 - [Theme and branding](THEME_AND_BRANDING.md) — independent Dark/Light palette customization, semantic token resolver, centralized owner-configurable product identity. Blueberry remains a working name.
-- Revised restrained-accent Overview / Director / Subtitle visual direction accepted in conversation. Continue remaining 43 desktop designs using the same direction. Reference images not stored in this docs checkpoint; do not infer functionality from mockups.
+- Revised restrained-accent Overview / Director / Subtitle visual direction accepted in conversation. Continue remaining 43 desktop designs using the same direction. Reference images are now stored in the [approved layout gallery](layouts/README.md); do not infer functionality from mockups.
+
+## Approved layout gallery
+
+[Open the approved layout images](layouts/README.md) — 3/46 desktop archetypes, original revised Dark/EN PNGs; remaining 43 and Light/FA validation pending.

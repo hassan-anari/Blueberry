@@ -8,4 +8,8 @@ Prior verified design head 4f6491a685d889b63bc790f57613b14f2a3766a6. Owner appro
 
 ## Revised pilot checkpoint
 
-Prior verified head 0ef34721965d267d9e2240756bf05c81dfb2e703. Owner approved revised low-accent pilot direction, requested configurable Dark/Light palette and product name/identity. Updated VISUAL_DIRECTION and tokens, added THEME_AND_BRANDING, updated existing SET-01/SYS-01 mapping, index/navigation and AGENTS. No new IDs, no new screens, no code, no release. Generated mockup images remain in conversation; no binary reference files added. Remaining 43 desktop archetypes, shared/external designs, Light/FA validation and detailed specs pending. Verify remote head; no merge. 
+Prior verified head 0ef34721965d267d9e2240756bf05c81dfb2e703. Owner approved revised low-accent pilot direction, requested configurable Dark/Light palette and product name/identity. Updated VISUAL_DIRECTION and tokens, added THEME_AND_BRANDING, updated existing SET-01/SYS-01 mapping, index/navigation and AGENTS. No new IDs, no new screens, no code, no release. Generated mockup images remain in conversation; no binary reference files added. Remaining 43 desktop archetypes, shared/external designs, Light/FA validation and detailed specs pending. Verify remote head; no merge.
+
+## Approved image archive checkpoint
+
+Prior verified head c0a5f9699f1faad075e8cb2b8ec36cf28f549dfa. Owner requested the accepted revised layouts in GitHub. Added three original PNGs under docs/design/layouts, verified original Git blob hashes and image identity, linked index and screen JSON. No runtime resources, implementation, CI build, release or merge. 3/46 approved visual-direction references; 43 remaining. Previous conversation-only reference status superseded. Next: continue next approved design series. 

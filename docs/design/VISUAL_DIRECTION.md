@@ -54,3 +54,5 @@ Typography: pinned Inter and Vazirmatn, logical 14–15 px main text, 12–13 px
 
 ## Next visual milestone
 Revised Overview, Director Scene Editor and Subtitle Studio visual direction approved by owner. Continue remaining 43 desktop archetypes in the agreed series; Light/FA validation and exact component specs remain pending. Generated references are visual direction only: Director photorealistic imagery/animation controls and Subtitle English transcript/Translate must not imply implemented V1 capabilities; use approximate editable room/actor/camera/light and portrait preview, Persian transcription with mixed-script support, no active translation or multitrack editor. Keep navigation consistent and disabled future entries explicit. Do not start production implementation from this document.
+
+The original accepted revised pilot images are stored in [layouts/README.md](layouts/README.md), keyed by screen ID. They are documentation only, not runtime resources.

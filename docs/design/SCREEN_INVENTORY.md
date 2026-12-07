@@ -153,3 +153,11 @@ Exact per-feature mapping in SCREEN_INVENTORY.json. Page routes are stable inter
 Visual direction, Core-only installation, user-triggered packages and in-app GitHub Releases update flow approved; no new desktop archetypes. SET-02/SET-05, OV-03/OV-05, WEB-01 and SYS-01 carry updated requirements. See VISUAL_DIRECTION.md and DISTRIBUTION_AND_UPDATES.md. Exact per-feature coverage remains in JSON.
 
 Revised visual pilot direction accepted; SET-01 and SYS-01 include configurable palettes and centralized product display identity. See THEME_AND_BRANDING.md. Counts unchanged.
+
+## Approved visual references
+
+- HOME-01 — [Overview](layouts/HOME-01-Overview.png) (revision 2, Dark/EN; visual direction approved).
+- DIR-03 — [Director Scene Editor](layouts/DIR-03-Director-Scene-Editor.png) (revision 2, Dark/EN; visual direction approved).
+- SUB-02 — [Subtitle Studio](layouts/SUB-02-Subtitle-Studio.png) (revision 2, Dark/EN; visual direction approved).
+
+[Gallery](layouts/README.md). Three of 46 desktop archetypes; 43 remain. No change to requirement coverage or route count.

@@ -123,7 +123,17 @@
         "BB-AGT-010",
         "BB-ANL-004"
       ],
-      "description": "Current plan, upcoming tasks, actionable metrics, blockers."
+      "description": "Current plan, upcoming tasks, actionable metrics, blockers.",
+      "visual_reference": {
+        "path": "layouts/HOME-01-Overview.png",
+        "revision": 2,
+        "mode": "dark",
+        "ui_language": "en",
+        "status": "OWNER_APPROVED_VISUAL_DIRECTION",
+        "sha256": "dffaf10e02284bdf050a68d6ccca05ba1cd7c46c6ee17913662d5d045fc32525",
+        "width": 1586,
+        "height": 992
+      }
     },
     {
       "id": "PLAN-01",
@@ -402,7 +412,17 @@
         "BB-DIR-008",
         "BB-DIR-009"
       ],
-      "description": "Main viewport, portrait preview, scene hierarchy, camera/light/actor inspector, assets, CPU/GPU state."
+      "description": "Main viewport, portrait preview, scene hierarchy, camera/light/actor inspector, assets, CPU/GPU state.",
+      "visual_reference": {
+        "path": "layouts/DIR-03-Director-Scene-Editor.png",
+        "revision": 2,
+        "mode": "dark",
+        "ui_language": "en",
+        "status": "OWNER_APPROVED_VISUAL_DIRECTION",
+        "sha256": "0dc6eced387ecaf1253d42828c6fb583c182cac74a837b87942f7a4309e68a0c",
+        "width": 1585,
+        "height": 992
+      }
     },
     {
       "id": "DIR-04",
@@ -532,7 +552,17 @@
         "BB-MEDIA-014",
         "BB-MEDIA-015"
       ],
-      "description": "Video preview, transcript, timeline, template and style inspector, semantic provider, bounded single-source trim only; no NLE."
+      "description": "Video preview, transcript, timeline, template and style inspector, semantic provider, bounded single-source trim only; no NLE.",
+      "visual_reference": {
+        "path": "layouts/SUB-02-Subtitle-Studio.png",
+        "revision": 2,
+        "mode": "dark",
+        "ui_language": "en",
+        "status": "OWNER_APPROVED_VISUAL_DIRECTION",
+        "sha256": "b7c5df58c8c58772692c1b21dc20cc66733e09a2a6ebe1136f359863dee3d5fe",
+        "width": 1586,
+        "height": 992
+      }
     },
     {
       "id": "SUB-03",

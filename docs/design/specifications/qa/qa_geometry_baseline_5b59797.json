@@ -1,0 +1,1734 @@
+[
+{
+"id": "AUTH-01",
+"variant": "en-dark",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "AUTH-01",
+"variant": "en-light",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "AUTH-01",
+"variant": "fa-dark",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "AUTH-01",
+"variant": "fa-light",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "AUTH-02",
+"variant": "en-dark",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "AUTH-02",
+"variant": "en-light",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "AUTH-02",
+"variant": "fa-dark",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "AUTH-02",
+"variant": "fa-light",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "AUTH-03",
+"variant": "en-dark",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "AUTH-03",
+"variant": "en-light",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "AUTH-03",
+"variant": "fa-dark",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "AUTH-03",
+"variant": "fa-light",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "AUTH-04",
+"variant": "en-dark",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "AUTH-04",
+"variant": "en-light",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "AUTH-04",
+"variant": "fa-dark",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "AUTH-04",
+"variant": "fa-light",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "BRAND-01",
+"variant": "en-dark",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "BRAND-01",
+"variant": "en-light",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "BRAND-01",
+"variant": "fa-dark",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "BRAND-01",
+"variant": "fa-light",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "BRAND-02",
+"variant": "en-dark",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "BRAND-02",
+"variant": "en-light",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "BRAND-02",
+"variant": "fa-dark",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "BRAND-02",
+"variant": "fa-light",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "BRAND-03",
+"variant": "en-dark",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "BRAND-03",
+"variant": "en-light",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "BRAND-03",
+"variant": "fa-dark",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "BRAND-03",
+"variant": "fa-light",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "BRAND-04",
+"variant": "en-dark",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "BRAND-04",
+"variant": "en-light",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "BRAND-04",
+"variant": "fa-dark",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "BRAND-04",
+"variant": "fa-light",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "PLAN-01",
+"variant": "en-dark",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "PLAN-01",
+"variant": "en-light",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"offscreen": [
+".btn.xs \"باز کردن چک‌لیست\""
+],
+"id": "PLAN-01",
+"variant": "fa-dark",
+"viewport": "1600x1000",
+"issues": 1,
+"fonts_failed": []
+},
+{
+"offscreen": [
+".btn.xs \"باز کردن چک‌لیست\""
+],
+"id": "PLAN-01",
+"variant": "fa-light",
+"viewport": "1600x1000",
+"issues": 1,
+"fonts_failed": []
+},
+{
+"id": "PLAN-02",
+"variant": "en-dark",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "PLAN-02",
+"variant": "en-light",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "PLAN-02",
+"variant": "fa-dark",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "PLAN-02",
+"variant": "fa-light",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"truncated": 4,
+"id": "PLAN-03",
+"variant": "en-dark",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"truncated": 4,
+"id": "PLAN-03",
+"variant": "en-light",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "PLAN-03",
+"variant": "fa-dark",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "PLAN-03",
+"variant": "fa-light",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "PLAN-04",
+"variant": "en-dark",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "PLAN-04",
+"variant": "en-light",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "PLAN-04",
+"variant": "fa-dark",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "PLAN-04",
+"variant": "fa-light",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "PLAN-05",
+"variant": "en-dark",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "PLAN-05",
+"variant": "en-light",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "PLAN-05",
+"variant": "fa-dark",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "PLAN-05",
+"variant": "fa-light",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "DISC-01",
+"variant": "en-dark",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "DISC-01",
+"variant": "en-light",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "DISC-01",
+"variant": "fa-dark",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "DISC-01",
+"variant": "fa-light",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"truncated": 1,
+"id": "DISC-02",
+"variant": "en-dark",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"truncated": 1,
+"id": "DISC-02",
+"variant": "en-light",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "DISC-02",
+"variant": "fa-dark",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "DISC-02",
+"variant": "fa-light",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "DISC-03",
+"variant": "en-dark",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "DISC-03",
+"variant": "en-light",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "DISC-03",
+"variant": "fa-dark",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "DISC-03",
+"variant": "fa-light",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"truncated": 1,
+"id": "AGENT-01",
+"variant": "en-dark",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"truncated": 1,
+"id": "AGENT-01",
+"variant": "en-light",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "AGENT-01",
+"variant": "fa-dark",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "AGENT-01",
+"variant": "fa-light",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "DIR-01",
+"variant": "en-dark",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "DIR-01",
+"variant": "en-light",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "DIR-01",
+"variant": "fa-dark",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "DIR-01",
+"variant": "fa-light",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "DIR-02",
+"variant": "en-dark",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "DIR-02",
+"variant": "en-light",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "DIR-02",
+"variant": "fa-dark",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "DIR-02",
+"variant": "fa-light",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"truncated": 1,
+"id": "DIR-04",
+"variant": "en-dark",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"truncated": 1,
+"id": "DIR-04",
+"variant": "en-light",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "DIR-04",
+"variant": "fa-dark",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "DIR-04",
+"variant": "fa-light",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "DIR-05",
+"variant": "en-dark",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "DIR-05",
+"variant": "en-light",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "DIR-05",
+"variant": "fa-dark",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "DIR-05",
+"variant": "fa-light",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"truncated": 3,
+"id": "MEDIA-01",
+"variant": "en-dark",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"truncated": 3,
+"id": "MEDIA-01",
+"variant": "en-light",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "MEDIA-01",
+"variant": "fa-dark",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "MEDIA-01",
+"variant": "fa-light",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "MEDIA-02",
+"variant": "en-dark",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "MEDIA-02",
+"variant": "en-light",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "MEDIA-02",
+"variant": "fa-dark",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "MEDIA-02",
+"variant": "fa-light",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "SUB-01",
+"variant": "en-dark",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "SUB-01",
+"variant": "en-light",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "SUB-01",
+"variant": "fa-dark",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "SUB-01",
+"variant": "fa-light",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"truncated": 1,
+"id": "SUB-03",
+"variant": "en-dark",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"truncated": 1,
+"id": "SUB-03",
+"variant": "en-light",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"truncated": 1,
+"id": "SUB-03",
+"variant": "fa-dark",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"truncated": 1,
+"id": "SUB-03",
+"variant": "fa-light",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "SUB-04",
+"variant": "en-dark",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "SUB-04",
+"variant": "en-light",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "SUB-04",
+"variant": "fa-dark",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "SUB-04",
+"variant": "fa-light",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "SOC-01",
+"variant": "en-dark",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "SOC-01",
+"variant": "en-light",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "SOC-01",
+"variant": "fa-dark",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "SOC-01",
+"variant": "fa-light",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "SOC-02",
+"variant": "en-dark",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "SOC-02",
+"variant": "en-light",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "SOC-02",
+"variant": "fa-dark",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "SOC-02",
+"variant": "fa-light",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"docOverflow": [
+4206,
+1944
+],
+"offscreen": [
+".btn.ghost \"Frame…\""
+],
+"sizeMismatch": [
+".thumb \"\" declared 50 got 960",
+".thumb \"\" declared 50 got 960",
+".thumb \"\" declared 50 got 960",
+".thumb \"\" declared 50 got 960"
+],
+"id": "SOC-03",
+"variant": "en-dark",
+"viewport": "1600x1000",
+"issues": 6,
+"fonts_failed": []
+},
+{
+"docOverflow": [
+4206,
+1944
+],
+"offscreen": [
+".btn.ghost \"Frame…\""
+],
+"sizeMismatch": [
+".thumb \"\" declared 50 got 960",
+".thumb \"\" declared 50 got 960",
+".thumb \"\" declared 50 got 960",
+".thumb \"\" declared 50 got 960"
+],
+"id": "SOC-03",
+"variant": "en-light",
+"viewport": "1600x1000",
+"issues": 6,
+"fonts_failed": []
+},
+{
+"docOverflow": [
+4229,
+1927
+],
+"offscreen": [
+".btn.ghost \"انتخاب فریم…\""
+],
+"sizeMismatch": [
+".thumb \"\" declared 50 got 960",
+".thumb \"\" declared 50 got 960",
+".thumb \"\" declared 50 got 960",
+".thumb \"\" declared 50 got 960"
+],
+"id": "SOC-03",
+"variant": "fa-dark",
+"viewport": "1600x1000",
+"issues": 6,
+"fonts_failed": []
+},
+{
+"docOverflow": [
+4229,
+1927
+],
+"offscreen": [
+".btn.ghost \"انتخاب فریم…\""
+],
+"sizeMismatch": [
+".thumb \"\" declared 50 got 960",
+".thumb \"\" declared 50 got 960",
+".thumb \"\" declared 50 got 960",
+".thumb \"\" declared 50 got 960"
+],
+"id": "SOC-03",
+"variant": "fa-light",
+"viewport": "1600x1000",
+"issues": 6,
+"fonts_failed": []
+},
+{
+"id": "AUTO-01",
+"variant": "en-dark",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "AUTO-01",
+"variant": "en-light",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "AUTO-01",
+"variant": "fa-dark",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "AUTO-01",
+"variant": "fa-light",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"clipped": [
+".select.sm \"Contains · normalized Persian/English\" clipped by .insp \"Condition · Not replied in 24 h R"
+],
+"offscreen": [
+".select.sm \"Contains · normalized Persian/English\""
+],
+"truncated": 2,
+"id": "AUTO-02",
+"variant": "en-dark",
+"viewport": "1600x1000",
+"issues": 2,
+"fonts_failed": []
+},
+{
+"clipped": [
+".select.sm \"Contains · normalized Persian/English\" clipped by .insp \"Condition · Not replied in 24 h R"
+],
+"offscreen": [
+".select.sm \"Contains · normalized Persian/English\""
+],
+"truncated": 2,
+"id": "AUTO-02",
+"variant": "en-light",
+"viewport": "1600x1000",
+"issues": 2,
+"fonts_failed": []
+},
+{
+"id": "AUTO-02",
+"variant": "fa-dark",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "AUTO-02",
+"variant": "fa-light",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "AUTO-03",
+"variant": "en-dark",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "AUTO-03",
+"variant": "en-light",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "AUTO-03",
+"variant": "fa-dark",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "AUTO-03",
+"variant": "fa-light",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "AUTO-04",
+"variant": "en-dark",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "AUTO-04",
+"variant": "en-light",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "AUTO-04",
+"variant": "fa-dark",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "AUTO-04",
+"variant": "fa-light",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "AUTO-05",
+"variant": "en-dark",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "AUTO-05",
+"variant": "en-light",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "AUTO-05",
+"variant": "fa-dark",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "AUTO-05",
+"variant": "fa-light",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "INBOX-01",
+"variant": "en-dark",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "INBOX-01",
+"variant": "en-light",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "INBOX-01",
+"variant": "fa-dark",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "INBOX-01",
+"variant": "fa-light",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "ANL-01",
+"variant": "en-dark",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "ANL-01",
+"variant": "en-light",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "ANL-01",
+"variant": "fa-dark",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "ANL-01",
+"variant": "fa-light",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "ANL-02",
+"variant": "en-dark",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "ANL-02",
+"variant": "en-light",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "ANL-02",
+"variant": "fa-dark",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "ANL-02",
+"variant": "fa-light",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "ANL-03",
+"variant": "en-dark",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "ANL-03",
+"variant": "en-light",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "ANL-03",
+"variant": "fa-dark",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "ANL-03",
+"variant": "fa-light",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "SET-01",
+"variant": "en-dark",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "SET-01",
+"variant": "en-light",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "SET-01",
+"variant": "fa-dark",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "SET-01",
+"variant": "fa-light",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"truncated": 3,
+"id": "SET-02",
+"variant": "en-dark",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"truncated": 3,
+"id": "SET-02",
+"variant": "en-light",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"truncated": 3,
+"id": "SET-02",
+"variant": "fa-dark",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"truncated": 3,
+"id": "SET-02",
+"variant": "fa-light",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "SET-03",
+"variant": "en-dark",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "SET-03",
+"variant": "en-light",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "SET-03",
+"variant": "fa-dark",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "SET-03",
+"variant": "fa-light",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "SET-04",
+"variant": "en-dark",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "SET-04",
+"variant": "en-light",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "SET-04",
+"variant": "fa-dark",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "SET-04",
+"variant": "fa-light",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "SET-05",
+"variant": "en-dark",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "SET-05",
+"variant": "en-light",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "SET-05",
+"variant": "fa-dark",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "SET-05",
+"variant": "fa-light",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "OV-01",
+"variant": "en-dark",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "OV-01",
+"variant": "en-light",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"offscreen": [
+".btn.xs \"باز کردن چک‌لیست\""
+],
+"id": "OV-01",
+"variant": "fa-dark",
+"viewport": "1600x1000",
+"issues": 1,
+"fonts_failed": []
+},
+{
+"offscreen": [
+".btn.xs \"باز کردن چک‌لیست\""
+],
+"id": "OV-01",
+"variant": "fa-light",
+"viewport": "1600x1000",
+"issues": 1,
+"fonts_failed": []
+},
+{
+"id": "OV-02",
+"variant": "en-dark",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "OV-02",
+"variant": "en-light",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"offscreen": [
+".btn.xs \"باز کردن چک‌لیست\""
+],
+"id": "OV-02",
+"variant": "fa-dark",
+"viewport": "1600x1000",
+"issues": 1,
+"fonts_failed": []
+},
+{
+"offscreen": [
+".btn.xs \"باز کردن چک‌لیست\""
+],
+"id": "OV-02",
+"variant": "fa-light",
+"viewport": "1600x1000",
+"issues": 1,
+"fonts_failed": []
+},
+{
+"id": "OV-03",
+"variant": "en-dark",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "OV-03",
+"variant": "en-light",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "OV-03",
+"variant": "fa-dark",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "OV-03",
+"variant": "fa-light",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "OV-04",
+"variant": "en-dark",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "OV-04",
+"variant": "en-light",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "OV-04",
+"variant": "fa-dark",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "OV-04",
+"variant": "fa-light",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "OV-05",
+"variant": "en-dark",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "OV-05",
+"variant": "en-light",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "OV-05",
+"variant": "fa-dark",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "OV-05",
+"variant": "fa-light",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"truncated": 3,
+"id": "OV-06",
+"variant": "en-dark",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"truncated": 3,
+"id": "OV-06",
+"variant": "en-light",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "OV-06",
+"variant": "fa-dark",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "OV-06",
+"variant": "fa-light",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "OV-07",
+"variant": "en-dark",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "OV-07",
+"variant": "en-light",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "OV-07",
+"variant": "fa-dark",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "OV-07",
+"variant": "fa-light",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"truncated": 1,
+"id": "OV-08",
+"variant": "en-dark",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"truncated": 1,
+"id": "OV-08",
+"variant": "en-light",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"truncated": 1,
+"id": "OV-08",
+"variant": "fa-dark",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"truncated": 1,
+"id": "OV-08",
+"variant": "fa-light",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "OV-09",
+"variant": "en-dark",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "OV-09",
+"variant": "en-light",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "OV-09",
+"variant": "fa-dark",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "OV-09",
+"variant": "fa-light",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "OV-10",
+"variant": "en-dark",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "OV-10",
+"variant": "en-light",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "OV-10",
+"variant": "fa-dark",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "OV-10",
+"variant": "fa-light",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "OV-11",
+"variant": "en-dark",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "OV-11",
+"variant": "en-light",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "OV-11",
+"variant": "fa-dark",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "OV-11",
+"variant": "fa-light",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "WEB-01",
+"variant": "en-dark",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "WEB-01",
+"variant": "en-light",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "WEB-01",
+"variant": "fa-dark",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "WEB-01",
+"variant": "fa-light",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "WEB-02",
+"variant": "en-dark",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "WEB-02",
+"variant": "en-light",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "WEB-02",
+"variant": "fa-dark",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "WEB-02",
+"variant": "fa-light",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "OPS-01",
+"variant": "en-dark",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "OPS-01",
+"variant": "en-light",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "OPS-01",
+"variant": "fa-dark",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "OPS-01",
+"variant": "fa-light",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "OPS-02",
+"variant": "en-dark",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "OPS-02",
+"variant": "en-light",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "OPS-02",
+"variant": "fa-dark",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+},
+{
+"id": "OPS-02",
+"variant": "fa-light",
+"viewport": "1600x1000",
+"issues": 0,
+"fonts_failed": []
+}
+]

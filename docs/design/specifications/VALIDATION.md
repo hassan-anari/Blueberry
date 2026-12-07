@@ -39,3 +39,14 @@ Light mode: all validation screens read with neutral surfaces dominant; accent (
 2. Interaction behaviour (drag, hover, keyboard, scaling) is described, not executable; screenshots show one state per screen plus the state sheet.
 3. Contrast was checked for the default palettes only (token values); the prototype does not compute ratios live.
 4. Native CUI rendering, font hinting at 100 % DPI on Windows, IME and screen-reader behaviour require Phase 02 native validation.
+
+## Reconciliation pass — corrected screens (after owner review, baseline 5b59797)
+
+| Screen | EN Dark | EN Light | FA Dark | FA Light | 1280 × 800 EN | 1280 × 800 FA | Automated geometry |
+|---|---|---|---|---|---|---|---|
+| HOME-01 Overview | PASS | PASS | PASS | PASS | PASS (scrolling columns) | PASS | 0 issues |
+| DIR-03 Scene Editor | PASS | PASS (canvas stays dark) | PASS (3D axes and gizmo not mirrored) | PASS | PASS (library folds away, inspector scrolls) | PASS | 0 issues |
+| SUB-02 Subtitle Studio | PASS | PASS | PASS (transcript RTL, timeline LTR) | PASS | PASS | PASS | 0 issues |
+| SOC-03 Post Composer | PASS | PASS | PASS | PASS | PASS (centre column scrolls) | PASS | 0 issues |
+
+Full regression across all 252 pages, including every approved screen in all four variants: [VISUAL_QA_REPORT.md](VISUAL_QA_REPORT.md).

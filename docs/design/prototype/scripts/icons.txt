@@ -16,3 +16,7 @@ dot square-check square-dashed circle cuboid orbit route waypoints locate locate
 flame sparkle text-cursor-input form-input clipboard-list clipboard-check list-ordered table-2 mouse-pointer-click toggle-right power plug unplug
 ban
 hand
+armchair
+lamp
+backpack
+panel-left-close

@@ -1,9 +1,13 @@
-# Design specifications (draft)
+# Design specifications
 
-Supporting documentation for the proposed layouts in `../layouts/drafts/`. Nothing here is owner-approved.
+Status of each screen follows [../APPROVAL_REGISTER.json](../APPROVAL_REGISTER.json): 42 desktop + 11 overlays + 2 component libraries owner-approved; HOME-01, DIR-03, SUB-02, SOC-03 corrected and pending owner re-review; WEB/OPS deferred.
 
-- [Screen interaction specifications](SCREEN_SPECIFICATIONS.md) — per screen: workflow, actions, states, minimum-size behaviour, mapped requirements (generated).
-- [Component specifications](COMPONENT_SPECIFICATIONS.md) — shared components, states, metrics, CUI extension notes.
-- [Traceability register](TRACEABILITY.md) / [JSON](TRACEABILITY.json) — all 267 requirements → screens → visual references (generated).
-- [Theme & localization validation](VALIDATION.md) — EN/FA × Dark/Light results and known limitations.
-- [Owner decisions and open questions](OWNER_DECISIONS.md)
+- [Approval register](APPROVAL_REGISTER.md) (generated)
+- [Screen interaction specifications](SCREEN_SPECIFICATIONS.md) — workflow, actions/destinations, states, minimum-size behaviour, mapped requirements (generated)
+- [Navigation and routing matrix](../navigation/NAVIGATION_ROUTING.md) — design contract (generated from `navigation/routes.py`)
+- [Component specifications](COMPONENT_SPECIFICATIONS.md)
+- [Traceability register](TRACEABILITY.md) / [JSON](TRACEABILITY.json) (generated)
+- [Visual regression & layout QA report](VISUAL_QA_REPORT.md) — raw results in [qa/](qa/), contact sheets in [qa/contact-sheets/](qa/contact-sheets/)
+- [SOC-03 root cause and correction](SOC03_ROOT_CAUSE.md)
+- [Theme & localization validation](VALIDATION.md)
+- [Owner decisions](OWNER_DECISIONS.md)

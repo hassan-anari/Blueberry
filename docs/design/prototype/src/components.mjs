@@ -11,8 +11,10 @@ const ICON_DIR = path.join(ROOT, 'assets', 'icons');
 export const identity = JSON.parse(fs.readFileSync(path.join(ROOT, 'identity.json'), 'utf8'));
 
 // ---------- render context (set per variant by build.mjs) ----------
-export const ctx = { lang: 'en', theme: 'dark', dir: 'ltr', missingIcons: new Set() };
-export function setCtx(lang, theme) { ctx.lang = lang; ctx.theme = theme; ctx.dir = lang === 'fa' ? 'rtl' : 'ltr'; }
+export const ctx = { lang: 'en', theme: 'dark', dir: 'ltr', compact: false, missingIcons: new Set() };
+export function setCtx(lang, theme, compact = false) { ctx.lang = lang; ctx.theme = theme; ctx.dir = lang === 'fa' ? 'rtl' : 'ltr'; ctx.compact = compact; }
+/** Pick a value for the minimum-size (1280 × 800, collapsed sidebar) layout. */
+export const C = (normal, compact) => (ctx.compact ? compact : normal);
 /** Localized string: T('English', 'فارسی'). Falls back to English when no Persian string is supplied. */
 export const T = (en, fa) => (ctx.lang === 'fa' && fa ? fa : en);
 const FA_DIGITS = '۰۱۲۳۴۵۶۷۸۹';
@@ -118,13 +120,14 @@ export function topbar(o = {}) {
   const left = o.crumb
     ? `<div class="crumb">${o.crumb[0]}${o.crumb.slice(1).map((c) => `<span class="sep">/</span><span class="ctx">${c}${I('chevron-down', 's')}</span>`).join('')}</div>`
     : `<div><div class="page-title">${o.title}</div>${o.sub ? `<div class="page-sub">${o.sub}</div>` : ''}</div>`;
-  const search = o.noSearch ? '' : `<div class="search" style="${o.searchW ? `width:${o.searchW}px` : ''}">${I('search', 's')}<span class="ph">${T('Search projects, assets, or anything…', 'جستجوی پروژه، فایل یا هر چیز…')}</span>${kbd('Ctrl K')}</div>`;
+  const search = o.noSearch ? '' : ctx.compact ? iconBtn('search', { b: true }) : `<div class="search" style="${o.searchW ? `width:${o.searchW}px` : ''}">${I('search', 's')}<span class="ph">${T('Search projects, assets, or anything…', 'جستجوی پروژه، فایل یا هر چیز…')}</span>${kbd('Ctrl K')}</div>`;
   return `<header class="topbar ${o.editor ? 'editor' : ''}">${left}<div class="acts">${o.actions || ''}${search}${iconBtn('list-checks', { cnt: o.jobs })}${iconBtn('bell', { pip: o.pip !== false })}${iconBtn('circle-help')}<span class="row g4" style="margin-inline-start:4px">${avatar('HA')}${I('chevron-down', 'xs')}</span></div></header>`;
 }
 
 /** The application shell used by every desktop archetype. */
 export function shell(o) {
-  return `<div class="app ${o.collapsed ? 'collapsed' : ''}">${sidebar(o.nav, o)}<main class="main">${topbar(o)}${o.subnav ? `<div class="subnav">${o.subnav}</div>` : ''}<div class="content ${o.editor ? 'editor' : ''}" style="${o.cstyle || ''}">${o.body}</div></main></div>${o.overlay || ''}${fixtureTag()}`;
+  const collapsed = o.collapsed || ctx.compact;
+  return `<div class="app ${collapsed ? 'collapsed' : ''}">${sidebar(o.nav, { ...o, collapsed })}<main class="main">${topbar(o)}${o.subnav ? `<div class="subnav">${o.subnav}</div>` : ''}<div class="content ${o.editor ? 'editor' : ''}" style="${o.cstyle || ''}">${o.body}</div></main></div>${o.overlay || ''}${fixtureTag()}`;
 }
 
 /** Planning module secondary navigation (Board / Calendar / Plan / Batches) */

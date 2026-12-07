@@ -23,3 +23,7 @@ First launch is Core-only. On entering a feature with missing optional engine/mo
 
 ## Appearance and identity
 SET-01 hosts independent Dark/Light palettes, System mode, preview/apply/reset. Resolve shared semantic tokens across modules. Product name, logo/icon and related localized display metadata come from one owner-controlled identity definition; workspace branding stays separate. See [THEME_AND_BRANDING.md](THEME_AND_BRANDING.md). No new screen archetype.
+
+## Routing matrix (2026-12-07 reconciliation)
+
+The application-wide screen → route → entry/exit → context → overlays → active-state contract is [navigation/NAVIGATION_ROUTING.md](navigation/NAVIGATION_ROUTING.md) (machine-readable `.json`, source `navigation/routes.py`). It is a design contract; the HTML prototype is static.

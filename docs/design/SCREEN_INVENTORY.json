@@ -1,7 +1,7 @@
 {
-  "revision": "0.3.0-revised-pilot",
+  "revision": "0.4.0-owner-review-reconciled",
   "base_sha": "349a0fdf213e6e9535d27131a058e67c04b7a68e",
-  "status": "OWNER_APPROVED_DIRECTION_LAYOUT_DETAILS_PENDING",
+  "status": "DESIGN_RECONCILED_CORRECTED_LAYOUTS_PENDING_OWNER_REREVIEW",
   "counts": {
     "desktop": 46,
     "shared": 11,
@@ -65,7 +65,9 @@
       "features": [
         "BB-ACC-001"
       ],
-      "description": "Signed-out local work availability explicit; cloud requires account."
+      "description": "Signed-out local work availability explicit; cloud requires account.",
+      "design_status": "OWNER_APPROVED",
+      "layout": "layouts/AUTH-01-Sign-in-Register.png"
     },
     {
       "id": "AUTH-02",
@@ -76,7 +78,9 @@
       "features": [
         "BB-ACC-002"
       ],
-      "description": "Recovery, expiry, retry, return to prior context."
+      "description": "Recovery, expiry, retry, return to prior context.",
+      "design_status": "OWNER_APPROVED",
+      "layout": "layouts/AUTH-02-Recovery-Session.png"
     },
     {
       "id": "AUTH-03",
@@ -88,7 +92,9 @@
         "BB-CORE-006",
         "BB-ACC-003"
       ],
-      "description": "Create/select workspace and brand; preserve isolation."
+      "description": "Create/select workspace and brand; preserve isolation.",
+      "design_status": "OWNER_APPROVED",
+      "layout": "layouts/AUTH-03-Workspace-Chooser.png"
     },
     {
       "id": "AUTH-04",
@@ -108,7 +114,9 @@
         "BB-BRAND-010",
         "BB-BRAND-011"
       ],
-      "description": "Wizard steps; website assist optional; manual path."
+      "description": "Wizard steps; website assist optional; manual path.",
+      "design_status": "OWNER_APPROVED",
+      "layout": "layouts/AUTH-04-Brand-Onboarding.png"
     },
     {
       "id": "HOME-01",
@@ -124,16 +132,25 @@
         "BB-ANL-004"
       ],
       "description": "Current plan, upcoming tasks, actionable metrics, blockers.",
-      "visual_reference": {
-        "path": "layouts/HOME-01-Overview.png",
+      "historical_reference": {
+        "path": "layouts/history/pilot-2026-12-07/HOME-01-Overview.png",
         "revision": 2,
         "mode": "dark",
         "ui_language": "en",
-        "status": "OWNER_APPROVED_VISUAL_DIRECTION",
+        "status": "HISTORICAL_PILOT_SUPERSEDED",
         "sha256": "dffaf10e02284bdf050a68d6ccca05ba1cd7c46c6ee17913662d5d045fc32525",
         "width": 1586,
         "height": 992
-      }
+      },
+      "design_status": "CORRECTED_PENDING_OWNER_REREVIEW",
+      "layout": "layouts/drafts/HOME-01-Overview.png",
+      "layout_variants": [
+        "layouts/drafts/min-size/en-dark/HOME-01-Overview.png",
+        "layouts/drafts/min-size/fa-dark/HOME-01-Overview.png",
+        "layouts/drafts/variants/en-light/HOME-01-Overview.png",
+        "layouts/drafts/variants/fa-dark/HOME-01-Overview.png",
+        "layouts/drafts/variants/fa-light/HOME-01-Overview.png"
+      ]
     },
     {
       "id": "PLAN-01",
@@ -149,7 +166,10 @@
         "BB-ACC-006",
         "BB-PLAN-010"
       ],
-      "description": "Kanban, filters, stage settings, archive."
+      "description": "Kanban, filters, stage settings, archive.",
+      "design_status": "OWNER_APPROVED",
+      "layout": "layouts/PLAN-01-Content-Board.png",
+      "targeted_rereview": "undo toast was off-screen in Persian (RTL transform); recentred in all variants"
     },
     {
       "id": "PLAN-02",
@@ -166,7 +186,9 @@
         "BB-PLAN-011",
         "BB-PUB-013"
       ],
-      "description": "Day/week/month, production vs publish dates, Jalaali/Gregorian."
+      "description": "Day/week/month, production vs publish dates, Jalaali/Gregorian.",
+      "design_status": "OWNER_APPROVED",
+      "layout": "layouts/PLAN-02-Calendar.png"
     },
     {
       "id": "PLAN-03",
@@ -185,7 +207,9 @@
         "BB-PLAN-013",
         "BB-AGT-009"
       ],
-      "description": "30-day horizon editable, preview diff and approve; no silent replacement."
+      "description": "30-day horizon editable, preview diff and approve; no silent replacement.",
+      "design_status": "OWNER_APPROVED",
+      "layout": "layouts/PLAN-03-Plan-Builder-Review.png"
     },
     {
       "id": "PLAN-04",
@@ -208,7 +232,10 @@
         "BB-DIR-016",
         "BB-ANL-005"
       ],
-      "description": "Canonical content identity with brief, tasks, revisions, files and publication references."
+      "description": "Canonical content identity with brief, tasks, revisions, files and publication references.",
+      "design_status": "OWNER_APPROVED",
+      "layout": "layouts/PLAN-04-Content-Detail.png",
+      "targeted_rereview": "Persian hook in details now right-aligned (dir=auto) — source/render drift in the approved PNG"
     },
     {
       "id": "PLAN-05",
@@ -222,7 +249,9 @@
         "BB-DIR-013",
         "BB-DIR-016"
       ],
-      "description": "Group shots, checklist and take notes."
+      "description": "Group shots, checklist and take notes.",
+      "design_status": "OWNER_APPROVED",
+      "layout": "layouts/PLAN-05-Batch-Filming.png"
     },
     {
       "id": "BRAND-01",
@@ -241,7 +270,9 @@
         "BB-BRAND-009",
         "BB-BRAND-011"
       ],
-      "description": "Tabs: profile, audience, goals, voice, visual kit, pillars, offers, constraints."
+      "description": "Tabs: profile, audience, goals, voice, visual kit, pillars, offers, constraints.",
+      "design_status": "OWNER_APPROVED",
+      "layout": "layouts/BRAND-01-Brand-Profile-Strategy.png"
     },
     {
       "id": "BRAND-02",
@@ -255,7 +286,9 @@
         "BB-DIR-006",
         "BB-DIR-007"
       ],
-      "description": "Equipment, crew, linked locations."
+      "description": "Equipment, crew, linked locations.",
+      "design_status": "OWNER_APPROVED",
+      "layout": "layouts/BRAND-02-Resources-Equipment.png"
     },
     {
       "id": "BRAND-03",
@@ -270,7 +303,9 @@
         "BB-AGT-007",
         "BB-AGT-012"
       ],
-      "description": "Provenance, proposals vs approved, revisions, delete/redact."
+      "description": "Provenance, proposals vs approved, revisions, delete/redact.",
+      "design_status": "OWNER_APPROVED",
+      "layout": "layouts/BRAND-03-Memory-Persona.png"
     },
     {
       "id": "BRAND-04",
@@ -283,7 +318,9 @@
         "BB-ACC-005",
         "BB-ACC-006"
       ],
-      "description": "Roles, invites, publishing approval, assignment."
+      "description": "Roles, invites, publishing approval, assignment.",
+      "design_status": "OWNER_APPROVED",
+      "layout": "layouts/BRAND-04-Team-Approvals.png"
     },
     {
       "id": "DISC-01",
@@ -305,7 +342,9 @@
         "BB-DISC-014",
         "BB-DISC-016"
       ],
-      "description": "Permitted provider, filter/sort, watchlist/hashtag modes, manual fallback; G01/G10."
+      "description": "Permitted provider, filter/sort, watchlist/hashtag modes, manual fallback; G01/G10.",
+      "design_status": "OWNER_APPROVED",
+      "layout": "layouts/DISC-01-Research-Search.png"
     },
     {
       "id": "DISC-02",
@@ -319,7 +358,9 @@
         "BB-DISC-011",
         "BB-DISC-014"
       ],
-      "description": "Saved references and manual link import."
+      "description": "Saved references and manual link import.",
+      "design_status": "OWNER_APPROVED",
+      "layout": "layouts/DISC-02-Inspiration-Library.png"
     },
     {
       "id": "DISC-03",
@@ -335,7 +376,9 @@
         "BB-DISC-016",
         "BB-PLAN-003"
       ],
-      "description": "Source/observed metrics and missingness, pattern analysis, brief handoff."
+      "description": "Source/observed metrics and missingness, pattern analysis, brief handoff.",
+      "design_status": "OWNER_APPROVED",
+      "layout": "layouts/DISC-03-Reference-Detail-Brief.png"
     },
     {
       "id": "AGENT-01",
@@ -355,7 +398,10 @@
         "BB-AGT-013",
         "BB-AGT-014"
       ],
-      "description": "Chat/history, tool progress, citations, proposal review, outage, budget. Also global contextual dock."
+      "description": "Chat/history, tool progress, citations, proposal review, outage, budget. Also global contextual dock.",
+      "design_status": "OWNER_APPROVED",
+      "layout": "layouts/AGENT-01-AI-Agent-Workspace.png",
+      "targeted_rereview": "progress bar inside list item was collapsed (now visible)"
     },
     {
       "id": "DIR-01",
@@ -373,7 +419,9 @@
         "BB-DIR-016",
         "BB-3D-009"
       ],
-      "description": "Script versions, speaking time, scene breakdown, filming prep."
+      "description": "Script versions, speaking time, scene breakdown, filming prep.",
+      "design_status": "OWNER_APPROVED",
+      "layout": "layouts/DIR-01-Director-Project-Script.png"
     },
     {
       "id": "DIR-02",
@@ -387,7 +435,9 @@
         "BB-DIR-007",
         "BB-3D-003"
       ],
-      "description": "Location cards, consented photo import, measurements and uncertainty."
+      "description": "Location cards, consented photo import, measurements and uncertainty.",
+      "design_status": "OWNER_APPROVED",
+      "layout": "layouts/DIR-02-Location-Library.png"
     },
     {
       "id": "DIR-03",
@@ -413,16 +463,25 @@
         "BB-DIR-009"
       ],
       "description": "Main viewport, portrait preview, scene hierarchy, camera/light/actor inspector, assets, CPU/GPU state.",
-      "visual_reference": {
-        "path": "layouts/DIR-03-Director-Scene-Editor.png",
+      "historical_reference": {
+        "path": "layouts/history/pilot-2026-12-07/DIR-03-Director-Scene-Editor.png",
         "revision": 2,
         "mode": "dark",
         "ui_language": "en",
-        "status": "OWNER_APPROVED_VISUAL_DIRECTION",
+        "status": "HISTORICAL_PILOT_SUPERSEDED",
         "sha256": "0dc6eced387ecaf1253d42828c6fb583c182cac74a837b87942f7a4309e68a0c",
         "width": 1585,
         "height": 992
-      }
+      },
+      "design_status": "CORRECTED_PENDING_OWNER_REREVIEW",
+      "layout": "layouts/drafts/DIR-03-Director-Scene-Editor.png",
+      "layout_variants": [
+        "layouts/drafts/min-size/en-dark/DIR-03-Director-Scene-Editor.png",
+        "layouts/drafts/min-size/fa-dark/DIR-03-Director-Scene-Editor.png",
+        "layouts/drafts/variants/en-light/DIR-03-Director-Scene-Editor.png",
+        "layouts/drafts/variants/fa-dark/DIR-03-Director-Scene-Editor.png",
+        "layouts/drafts/variants/fa-light/DIR-03-Director-Scene-Editor.png"
+      ]
     },
     {
       "id": "DIR-04",
@@ -444,7 +503,9 @@
         "BB-3D-011",
         "BB-3D-012"
       ],
-      "description": "Shot table, still previews, direction, checklist, export."
+      "description": "Shot table, still previews, direction, checklist, export.",
+      "design_status": "OWNER_APPROVED",
+      "layout": "layouts/DIR-04-Shot-List-Storyboard.png"
     },
     {
       "id": "DIR-05",
@@ -455,7 +516,9 @@
       "features": [
         "BB-DIR-014"
       ],
-      "description": "Focused native view, speed, scene nav, return to shot."
+      "description": "Focused native view, speed, scene nav, return to shot.",
+      "design_status": "OWNER_APPROVED",
+      "layout": "layouts/DIR-05-Teleprompter.png"
     },
     {
       "id": "MEDIA-01",
@@ -471,7 +534,9 @@
         "BB-MEDIA-001",
         "BB-MEDIA-016"
       ],
-      "description": "Asset tags, file fingerprints, relink, storage, externally edited masters."
+      "description": "Asset tags, file fingerprints, relink, storage, externally edited masters.",
+      "design_status": "OWNER_APPROVED",
+      "layout": "layouts/MEDIA-01-Media-Library.png"
     },
     {
       "id": "MEDIA-02",
@@ -490,7 +555,9 @@
         "BB-MEDIA-016",
         "BB-WORK-009"
       ],
-      "description": "Probe, playback, waveform, metadata, relink and unsupported format."
+      "description": "Probe, playback, waveform, metadata, relink and unsupported format.",
+      "design_status": "OWNER_APPROVED",
+      "layout": "layouts/MEDIA-02-Asset-Detail-Preview.png"
     },
     {
       "id": "SUB-01",
@@ -504,7 +571,9 @@
         "BB-SUB-001",
         "BB-SUB-007"
       ],
-      "description": "Choose existing content or import; package needs and job state."
+      "description": "Choose existing content or import; package needs and job state.",
+      "design_status": "OWNER_APPROVED",
+      "layout": "layouts/SUB-01-Subtitle-Project-Chooser.png"
     },
     {
       "id": "SUB-02",
@@ -553,16 +622,25 @@
         "BB-MEDIA-015"
       ],
       "description": "Video preview, transcript, timeline, template and style inspector, semantic provider, bounded single-source trim only; no NLE.",
-      "visual_reference": {
-        "path": "layouts/SUB-02-Subtitle-Studio.png",
+      "historical_reference": {
+        "path": "layouts/history/pilot-2026-12-07/SUB-02-Subtitle-Studio.png",
         "revision": 2,
         "mode": "dark",
         "ui_language": "en",
-        "status": "OWNER_APPROVED_VISUAL_DIRECTION",
+        "status": "HISTORICAL_PILOT_SUPERSEDED",
         "sha256": "b7c5df58c8c58772692c1b21dc20cc66733e09a2a6ebe1136f359863dee3d5fe",
         "width": 1586,
         "height": 992
-      }
+      },
+      "design_status": "CORRECTED_PENDING_OWNER_REREVIEW",
+      "layout": "layouts/drafts/SUB-02-Subtitle-Studio.png",
+      "layout_variants": [
+        "layouts/drafts/min-size/en-dark/SUB-02-Subtitle-Studio.png",
+        "layouts/drafts/min-size/fa-dark/SUB-02-Subtitle-Studio.png",
+        "layouts/drafts/variants/en-light/SUB-02-Subtitle-Studio.png",
+        "layouts/drafts/variants/fa-dark/SUB-02-Subtitle-Studio.png",
+        "layouts/drafts/variants/fa-light/SUB-02-Subtitle-Studio.png"
+      ]
     },
     {
       "id": "SUB-03",
@@ -580,7 +658,9 @@
         "BB-SUB-018",
         "BB-SUB-026"
       ],
-      "description": "Filter, preview, install, pin, presets, fonts; common packages; reuse as Studio browser."
+      "description": "Filter, preview, install, pin, presets, fonts; common packages; reuse as Studio browser.",
+      "design_status": "OWNER_APPROVED",
+      "layout": "layouts/SUB-03-Template-Catalog.png"
     },
     {
       "id": "SUB-04",
@@ -598,7 +678,9 @@
         "BB-MEDIA-015",
         "BB-MEDIA-016"
       ],
-      "description": "Output format/quality/encoder, path, progress/cancel/error and revision fingerprint."
+      "description": "Output format/quality/encoder, path, progress/cancel/error and revision fingerprint.",
+      "design_status": "OWNER_APPROVED",
+      "layout": "layouts/SUB-04-Export-Review.png"
     },
     {
       "id": "SOC-01",
@@ -616,7 +698,9 @@
         "BB-SOC-007",
         "BB-SOC-008"
       ],
-      "description": "Official account connection, capability/permission states; future platforms disabled."
+      "description": "Official account connection, capability/permission states; future platforms disabled.",
+      "design_status": "OWNER_APPROVED",
+      "layout": "layouts/SOC-01-Connections.png"
     },
     {
       "id": "SOC-02",
@@ -635,7 +719,9 @@
         "BB-PUB-017",
         "BB-MEDIA-017"
       ],
-      "description": "Scheduled/blocked/unknown/published; manual reminder instead of timed deletion."
+      "description": "Scheduled/blocked/unknown/published; manual reminder instead of timed deletion.",
+      "design_status": "OWNER_APPROVED",
+      "layout": "layouts/SOC-02-Publishing-Queue.png"
     },
     {
       "id": "SOC-03",
@@ -660,7 +746,16 @@
         "BB-ACC-005",
         "BB-MEDIA-017"
       ],
-      "description": "Media type, caption, cover, readiness, upload, approve/schedule/manual export."
+      "description": "Media type, caption, cover, readiness, upload, approve/schedule/manual export.",
+      "design_status": "CORRECTED_PENDING_OWNER_REREVIEW",
+      "layout": "layouts/drafts/SOC-03-Post-Composer.png",
+      "layout_variants": [
+        "layouts/drafts/min-size/en-dark/SOC-03-Post-Composer.png",
+        "layouts/drafts/min-size/fa-dark/SOC-03-Post-Composer.png",
+        "layouts/drafts/variants/en-light/SOC-03-Post-Composer.png",
+        "layouts/drafts/variants/fa-dark/SOC-03-Post-Composer.png",
+        "layouts/drafts/variants/fa-light/SOC-03-Post-Composer.png"
+      ]
     },
     {
       "id": "AUTO-01",
@@ -679,7 +774,9 @@
         "BB-AUTO-020",
         "BB-AUTO-021"
       ],
-      "description": "Rules list, activation/version, audit, eligible status."
+      "description": "Rules list, activation/version, audit, eligible status.",
+      "design_status": "OWNER_APPROVED",
+      "layout": "layouts/AUTO-01-Automation-Rules.png"
     },
     {
       "id": "AUTO-02",
@@ -707,7 +804,10 @@
         "BB-AUTO-019",
         "BB-AUTO-021"
       ],
-      "description": "Triggers, matching, flow/actions, responses, follow unknown, policy preview; simulator."
+      "description": "Triggers, matching, flow/actions, responses, follow unknown, policy preview; simulator.",
+      "design_status": "OWNER_APPROVED",
+      "layout": "layouts/AUTO-02-Rule-Flow-Builder.png",
+      "targeted_rereview": "condition select overflowed the inspector (now truncates with ellipsis); EN Dark + EN Light"
     },
     {
       "id": "AUTO-03",
@@ -723,7 +823,10 @@
         "BB-AUTO-010",
         "BB-AUTO-012"
       ],
-      "description": "Reusable responses, FAQ/menu and product cards conditional."
+      "description": "Reusable responses, FAQ/menu and product cards conditional.",
+      "design_status": "OWNER_APPROVED",
+      "layout": "layouts/AUTO-03-Response-Library.png",
+      "targeted_rereview": "DM preview image now honours its 180 px box (was cropped by an inline .thumb)"
     },
     {
       "id": "AUTO-04",
@@ -736,7 +839,9 @@
         "BB-AUTO-013",
         "BB-AUTO-014"
       ],
-      "description": "Form editor, consent, responses, export/dedupe."
+      "description": "Form editor, consent, responses, export/dedupe.",
+      "design_status": "OWNER_APPROVED",
+      "layout": "layouts/AUTO-04-Forms-Leads.png"
     },
     {
       "id": "AUTO-05",
@@ -751,7 +856,9 @@
         "BB-AUTO-021",
         "BB-SOC-007"
       ],
-      "description": "Versions, attempts, suppression, unknown and handoff."
+      "description": "Versions, attempts, suppression, unknown and handoff.",
+      "design_status": "OWNER_APPROVED",
+      "layout": "layouts/AUTO-05-Delivery-Audit.png"
     },
     {
       "id": "INBOX-01",
@@ -774,7 +881,9 @@
         "BB-INBOX-012",
         "BB-AUTO-019"
       ],
-      "description": "Three-pane conversation/comments, notes, tags, assignment, eligible reply, AI drafts."
+      "description": "Three-pane conversation/comments, notes, tags, assignment, eligible reply, AI drafts.",
+      "design_status": "OWNER_APPROVED",
+      "layout": "layouts/INBOX-01-Unified-Inbox.png"
     },
     {
       "id": "ANL-01",
@@ -793,7 +902,9 @@
         "BB-ANL-013",
         "BB-ANL-014"
       ],
-      "description": "Account dates, available metrics, pillars, age-normalized comparisons; missing null."
+      "description": "Account dates, available metrics, pillars, age-normalized comparisons; missing null.",
+      "design_status": "OWNER_APPROVED",
+      "layout": "layouts/ANL-01-Analytics-Overview.png"
     },
     {
       "id": "ANL-02",
@@ -812,7 +923,9 @@
         "BB-ANL-013",
         "BB-ANL-014"
       ],
-      "description": "Exact remote ID/revision, snapshots, retention only if available, attribution limits."
+      "description": "Exact remote ID/revision, snapshots, retention only if available, attribution limits.",
+      "design_status": "OWNER_APPROVED",
+      "layout": "layouts/ANL-02-Content-Insights.png"
     },
     {
       "id": "ANL-03",
@@ -829,7 +942,9 @@
         "BB-AGT-010",
         "BB-PLAN-012"
       ],
-      "description": "Performance review, experiment tracking, proposal diff and approve."
+      "description": "Performance review, experiment tracking, proposal diff and approve.",
+      "design_status": "OWNER_APPROVED",
+      "layout": "layouts/ANL-03-Review-Experiments.png"
     },
     {
       "id": "SET-01",
@@ -844,7 +959,10 @@
         "BB-CORE-013",
         "BB-CORE-019"
       ],
-      "description": "UI locale, Dark/Light/System, independent palette presets/customization, preview/apply/reset, keyboard/scaling and operational languages."
+      "description": "UI locale, Dark/Light/System, independent palette presets/customization, preview/apply/reset, keyboard/scaling and operational languages.",
+      "design_status": "OWNER_APPROVED",
+      "layout": "layouts/SET-01-General-Appearance.png",
+      "targeted_rereview": "content-language select overflowed the left column (now contained)"
     },
     {
       "id": "SET-02",
@@ -865,7 +983,9 @@
         "BB-TPL-005",
         "BB-3D-004"
       ],
-      "description": "Optional module/resource catalog, installed status and exact versions, size/dependency confirmation, download/update/remove, pins, rollback, offline import; no automatic first-launch pack downloads."
+      "description": "Optional module/resource catalog, installed status and exact versions, size/dependency confirmation, download/update/remove, pins, rollback, offline import; no automatic first-launch pack downloads.",
+      "design_status": "OWNER_APPROVED",
+      "layout": "layouts/SET-02-Packages-Resources.png"
     },
     {
       "id": "SET-03",
@@ -884,7 +1004,9 @@
         "BB-WORK-012",
         "BB-WORK-014"
       ],
-      "description": "Autosave, cache, outbox, conflicts, backup/recovery, relink."
+      "description": "Autosave, cache, outbox, conflicts, backup/recovery, relink.",
+      "design_status": "OWNER_APPROVED",
+      "layout": "layouts/SET-03-Storage-Sync-Recovery.png"
     },
     {
       "id": "SET-04",
@@ -903,7 +1025,9 @@
         "BB-CORE-014",
         "BB-AGT-004"
       ],
-      "description": "Session, usage, subscription gated, delete/export data, diagnostics/support."
+      "description": "Session, usage, subscription gated, delete/export data, diagnostics/support.",
+      "design_status": "OWNER_APPROVED",
+      "layout": "layouts/SET-04-Account-Privacy-Support.png"
     },
     {
       "id": "SET-05",
@@ -917,7 +1041,9 @@
         "BB-CORE-018",
         "BB-SOC-007"
       ],
-      "description": "Installed core version, GitHub Releases check, release notes, download size, in-app update and restart, rollback/recovery, module lifecycle and diagnostics."
+      "description": "Installed core version, GitHub Releases check, release notes, download size, in-app update and restart, rollback/recovery, module lifecycle and diagnostics.",
+      "design_status": "OWNER_APPROVED",
+      "layout": "layouts/SET-05-Updates-Diagnostics.png"
     },
     {
       "id": "OV-01",
@@ -936,7 +1062,10 @@
         "BB-AGT-013",
         "BB-AGT-014"
       ],
-      "description": "Global right/leading dock (mirror per locale), linked content scope."
+      "description": "Global right/leading dock (mirror per locale), linked content scope.",
+      "design_status": "OWNER_APPROVED",
+      "layout": "layouts/shared/OV-01-Contextual-Agent-Dock.png",
+      "targeted_rereview": "undo toast recentred (shared with PLAN-01 host)"
     },
     {
       "id": "OV-02",
@@ -947,7 +1076,10 @@
         "BB-CORE-012",
         "BB-ACC-003"
       ],
-      "description": "Overlay; route to exact item."
+      "description": "Overlay; route to exact item.",
+      "design_status": "OWNER_APPROVED",
+      "layout": "layouts/shared/OV-02-Global-Search-Workspace-Switch.png",
+      "targeted_rereview": "undo toast recentred (shared with PLAN-01 host)"
     },
     {
       "id": "OV-03",
@@ -961,7 +1093,9 @@
         "BB-MEDIA-012",
         "BB-CORE-015"
       ],
-      "description": "Cross-module jobs, downloads and update staging, progress/cancel where supported; no forced restart during active work."
+      "description": "Cross-module jobs, downloads and update staging, progress/cancel where supported; no forced restart during active work.",
+      "design_status": "OWNER_APPROVED",
+      "layout": "layouts/shared/OV-03-Job-Center-Notifications.png"
     },
     {
       "id": "OV-04",
@@ -975,7 +1109,9 @@
         "BB-CORE-009",
         "BB-ACC-005"
       ],
-      "description": "Reusable revision-aware modal/sheet; approve exact digest."
+      "description": "Reusable revision-aware modal/sheet; approve exact digest.",
+      "design_status": "OWNER_APPROVED",
+      "layout": "layouts/shared/OV-04-Approval-Diff-Conflict.png"
     },
     {
       "id": "OV-05",
@@ -989,7 +1125,9 @@
         "BB-TPL-004",
         "BB-3D-004"
       ],
-      "description": "Contextual install on first use: required vs optional dependencies, incremental download/installed size, consent, verification, retry/cancel/offline import; keep other workflows usable."
+      "description": "Contextual install on first use: required vs optional dependencies, incremental download/installed size, consent, verification, retry/cancel/offline import; keep other workflows usable.",
+      "design_status": "OWNER_APPROVED",
+      "layout": "layouts/shared/OV-05-Resource-Install-Missing-Pack.png"
     },
     {
       "id": "OV-06",
@@ -1003,7 +1141,9 @@
         "BB-DIR-006",
         "BB-SUB-006"
       ],
-      "description": "Shared file picker and consent, no raw upload by default."
+      "description": "Shared file picker and consent, no raw upload by default.",
+      "design_status": "OWNER_APPROVED",
+      "layout": "layouts/shared/OV-06-Media-Import-Relink-Consent.png"
     },
     {
       "id": "OV-07",
@@ -1019,7 +1159,9 @@
         "BB-DISC-016",
         "BB-PUB-016"
       ],
-      "description": "Honest offline, disabled, permission, unsupported and provider outage states."
+      "description": "Honest offline, disabled, permission, unsupported and provider outage states.",
+      "design_status": "OWNER_APPROVED",
+      "layout": "layouts/shared/OV-07-Capability-Unavailable-Reconnect.png"
     },
     {
       "id": "OV-08",
@@ -1033,7 +1175,9 @@
         "BB-SUB-017",
         "BB-SUB-018"
       ],
-      "description": "Reusable browser detail, install and pin."
+      "description": "Reusable browser detail, install and pin.",
+      "design_status": "OWNER_APPROVED",
+      "layout": "layouts/shared/OV-08-Template-Preset-Version-Detail.png"
     },
     {
       "id": "OV-09",
@@ -1045,7 +1189,9 @@
         "BB-WORK-014",
         "BB-ACC-011"
       ],
-      "description": "Recover before destructive operations, explicit impact."
+      "description": "Recover before destructive operations, explicit impact.",
+      "design_status": "OWNER_APPROVED",
+      "layout": "layouts/shared/OV-09-Recover-Destructive-Confirmation.png"
     },
     {
       "id": "OV-10",
@@ -1062,7 +1208,9 @@
         "BB-SUB-020",
         "BB-SUB-027"
       ],
-      "description": "Local model settings, glossary, optional permitted audio-only provider; consent."
+      "description": "Local model settings, glossary, optional permitted audio-only provider; consent.",
+      "design_status": "OWNER_APPROVED",
+      "layout": "layouts/shared/OV-10-Transcription-Setup-Model-Selection.png"
     },
     {
       "id": "OV-11",
@@ -1075,7 +1223,9 @@
         "BB-PUB-017",
         "BB-MEDIA-017"
       ],
-      "description": "Verify revision/upload, manual fallback and unknown state."
+      "description": "Verify revision/upload, manual fallback and unknown state.",
+      "design_status": "OWNER_APPROVED",
+      "layout": "layouts/shared/OV-11-Publication-Readiness-Delivery.png"
     },
     {
       "id": "WEB-01",
@@ -1085,7 +1235,9 @@
         "BB-ACC-010",
         "BB-CORE-015"
       ],
-      "description": "Public product site and initial lightweight core download from approved GitHub Release; subsequent updates in-app."
+      "description": "Public product site and initial lightweight core download from approved GitHub Release; subsequent updates in-app.",
+      "design_status": "VISUALLY_ACCEPTABLE_DEFERRED",
+      "layout": "layouts/deferred/external/WEB-01-Public-Product-Downloads.png"
     },
     {
       "id": "WEB-02",
@@ -1097,7 +1249,9 @@
         "BB-ACC-009",
         "BB-ACC-011"
       ],
-      "description": "Approved provider only; subscription/usage/privacy."
+      "description": "Approved provider only; subscription/usage/privacy.",
+      "design_status": "VISUALLY_ACCEPTABLE_DEFERRED",
+      "layout": "layouts/deferred/external/WEB-02-Account-Billing-Portal.png"
     },
     {
       "id": "OPS-01",
@@ -1107,7 +1261,9 @@
         "BB-ACC-012",
         "BB-CORE-014"
       ],
-      "description": "Role-scoped operator console; not creator shell."
+      "description": "Role-scoped operator console; not creator shell.",
+      "design_status": "VISUALLY_ACCEPTABLE_DEFERRED",
+      "layout": "layouts/deferred/external/OPS-01-Support-Administration.png"
     },
     {
       "id": "OPS-02",
@@ -1117,7 +1273,9 @@
         "BB-TPL-002",
         "BB-TPL-007"
       ],
-      "description": "Internal authoring, validation, previews, signing/publication; not seller storefront."
+      "description": "Internal authoring, validation, previews, signing/publication; not seller storefront.",
+      "design_status": "VISUALLY_ACCEPTABLE_DEFERRED",
+      "layout": "layouts/deferred/external/OPS-02-Template-Factory.png"
     },
     {
       "id": "SYS-01",
@@ -3382,7 +3540,9 @@
     "visual": "Warm Minimalist Creative Workspace — revised restrained accent pilot accepted",
     "distribution": "Core only, explicit user-triggered optional packages",
     "updates": "In-app verified GitHub Releases updates",
-    "details": "Visual mockups and final implementation specifications pending.",
+    "details": "Owner review 2026-12-07 (baseline 5b59797): 42 desktop layouts, 11 overlay families and 2 component libraries approved; HOME-01, DIR-03, SUB-02 pilots superseded and SOC-03 rejected — corrected layouts pending owner re-review; WEB/OPS visually acceptable, deferred. Second-agent design system is canonical.",
     "customization": "Independent editable Dark/Light palettes; centralized configurable product display identity (working title Blueberry); settings and build identity distinct."
-  }
+  },
+  "approval_register": "APPROVAL_REGISTER.json",
+  "navigation_matrix": "navigation/NAVIGATION_ROUTING.json"
 }

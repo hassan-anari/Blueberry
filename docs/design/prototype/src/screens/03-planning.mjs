@@ -33,7 +33,7 @@ const PLAN01 = {
       ${kcol(T('Approval', 'تأیید'), 2, `${kcard('balloon', T('Shorts: balloon morning', 'کوتاه: صبح بالن'), { pillar: 'n', pk: 'ok', who: 'SK', prog: 100, chk: '4/4', pub: T('Sun 13', 'یک ۲۳'), fmt: 'reel', dur: '0:15', block: T('Waiting for reviewer · r5', 'منتظر بازبین · r5') })}`, { lock: true, icon: 'badge-check' })}
       ${kcol(T('Scheduled', 'زمان‌بندی‌شده'), 3, `${kcard('city-dusk', T('Tehran rooftops before the tour', 'بام‌های تهران پیش از تور'), { pillar: 'b', who: 'HA', pub: T('Tue 8 · 19:30', 'سه ۱۸ · ۱۹:۳۰'), fmt: 'reel', dur: '0:32' })}${kcard('tea-flatlay', T('Saffron tea ritual', 'آیین چای زعفران'), { pillar: 'c', pk: 'info', who: 'NY', pub: T('Wed 9 · 12:00', 'چهار ۱۹ · ۱۲:۰۰'), fmt: 'carousel' })}`, { icon: 'calendar-clock' })}
     </div>
-    <div class="row g12" style="position:fixed;bottom:22px;inset-inline-start:50%;transform:translateX(-30%)"><div class="toast">${I('triangle-alert', 's warn')}<span>${T('“Desert Road” can’t enter Filming yet — missing: approved script, location permission.', '«جادهٔ کویر» هنوز نمی‌تواند وارد فیلمبرداری شود — کمبود: فیلمنامهٔ تأییدشده، مجوز مکان.')}</span>${btn(T('Open checklist', 'باز کردن چک‌لیست'), { size: 'xs' })}</div></div>`,
+    <div class="row g12" style="position:fixed;bottom:22px;inset-inline-start:252px;inset-inline-end:0;justify-content:center;pointer-events:none"><div class="toast" style="pointer-events:auto">${I('triangle-alert', 's warn')}<span>${T('“Desert Road” can’t enter Filming yet — missing: approved script, location permission.', '«جادهٔ کویر» هنوز نمی‌تواند وارد فیلمبرداری شود — کمبود: فیلمنامهٔ تأییدشده، مجوز مکان.')}</span>${btn(T('Open checklist', 'باز کردن چک‌لیست'), { size: 'xs' })}</div></div>`,
   }),
 };
 

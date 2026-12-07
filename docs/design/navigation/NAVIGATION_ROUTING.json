@@ -1,0 +1,1328 @@
+{
+ "status": "DESIGN CONTRACT — not implemented routing",
+ "screens": [
+  {
+   "id": "AUTH-01",
+   "route": "auth",
+   "module": "Access",
+   "entry_points": [
+    "App start (signed out)",
+    "Sign out",
+    "Session expired (AUTH-02)"
+   ],
+   "outbound": [
+    "AUTH-02 recovery",
+    "AUTH-03 workspaces",
+    "HOME-01 (continue local, signed-out)"
+   ],
+   "context": "none",
+   "overlays": [
+    "OV-07"
+   ],
+   "active_sidebar": "— (signed-out shell, no sidebar)",
+   "secondary_tab": "—"
+  },
+  {
+   "id": "AUTH-02",
+   "route": "auth/recovery",
+   "module": "Access",
+   "entry_points": [
+    "AUTH-01 Forgot password",
+    "Session expired notice"
+   ],
+   "outbound": [
+    "AUTH-01",
+    "AUTH-03"
+   ],
+   "context": "account (email/session)",
+   "overlays": [
+    "OV-07"
+   ],
+   "active_sidebar": "— (signed-out shell)",
+   "secondary_tab": "—"
+  },
+  {
+   "id": "AUTH-03",
+   "route": "workspaces",
+   "module": "Access",
+   "entry_points": [
+    "AUTH-01 after sign-in",
+    "OV-02 workspace switch → Manage"
+   ],
+   "outbound": [
+    "HOME-01 (selected workspace)",
+    "AUTH-04 (new workspace)"
+   ],
+   "context": "account",
+   "overlays": [
+    "OV-07"
+   ],
+   "active_sidebar": "— (pre-workspace shell)",
+   "secondary_tab": "—"
+  },
+  {
+   "id": "AUTH-04",
+   "route": "onboarding",
+   "module": "Access",
+   "entry_points": [
+    "AUTH-03 Create workspace",
+    "HOME-01 empty-workspace checklist"
+   ],
+   "outbound": [
+    "HOME-01 on finish",
+    "BRAND-01 (review profile)"
+   ],
+   "context": "ws (new)",
+   "overlays": [
+    "OV-04",
+    "OV-06"
+   ],
+   "active_sidebar": "— (setup shell)",
+   "secondary_tab": "Step rail"
+  },
+  {
+   "id": "HOME-01",
+   "route": "home",
+   "module": "Overview",
+   "entry_points": [
+    "Sidebar Overview",
+    "AUTH-03 workspace chosen",
+    "AUTH-04 finish",
+    "Logo / Home key",
+    "Back from any module root"
+   ],
+   "outbound": [
+    "SUB-02 subtitles/:id (continue card)",
+    "DIR-01 director/:id/script (continue card)",
+    "PLAN-05 work/batches (filming today)",
+    "PLAN-02 work/calendar (week)",
+    "PLAN-01 work/board?stage= (pipeline row)",
+    "PLAN-03 work/plan (December plan)",
+    "PLAN-04 work/content/new (New content)",
+    "ANL-01 analytics",
+    "ANL-02 analytics/content/:id",
+    "SOC-01 social/accounts (reconnect)",
+    "SOC-02 publish → OV-11 (unknown outcome)",
+    "OV-04 approval (attention row)",
+    "OV-06 relink (missing file)",
+    "OV-01 Agent dock / AGENT-01",
+    "OV-03 Job center"
+   ],
+   "context": "ws",
+   "overlays": [
+    "OV-01",
+    "OV-02",
+    "OV-03",
+    "OV-04",
+    "OV-06",
+    "OV-11"
+   ],
+   "active_sidebar": "Overview",
+   "secondary_tab": "—"
+  },
+  {
+   "id": "PLAN-01",
+   "route": "work/board",
+   "module": "Planning",
+   "entry_points": [
+    "Sidebar Content Board",
+    "HOME-01 pipeline / Content board link",
+    "PLAN-04 Back"
+   ],
+   "outbound": [
+    "PLAN-04 work/content/:id",
+    "PLAN-02/03/05 via planning tabs",
+    "OV-09 archive/delete"
+   ],
+   "context": "ws (+ stage/pillar filter)",
+   "overlays": [
+    "OV-01",
+    "OV-02",
+    "OV-04",
+    "OV-09"
+   ],
+   "active_sidebar": "Content Board",
+   "secondary_tab": "Board"
+  },
+  {
+   "id": "PLAN-02",
+   "route": "work/calendar",
+   "module": "Planning",
+   "entry_points": [
+    "Sidebar Calendar",
+    "HOME-01 This week / Open calendar"
+   ],
+   "outbound": [
+    "PLAN-04 (event)",
+    "SOC-03 publish/:id (publication event)",
+    "PLAN-05 (filming event)",
+    "PLAN-03"
+   ],
+   "context": "ws + date range + timezone",
+   "overlays": [
+    "OV-01",
+    "OV-04"
+   ],
+   "active_sidebar": "Calendar",
+   "secondary_tab": "Calendar"
+  },
+  {
+   "id": "PLAN-03",
+   "route": "work/plan",
+   "module": "Planning",
+   "entry_points": [
+    "Planning tab Plan",
+    "HOME-01 Review plan",
+    "AGENT-01 plan proposal"
+   ],
+   "outbound": [
+    "PLAN-02 after apply",
+    "OV-04 diff/approve proposal"
+   ],
+   "context": "ws + plan revision (pN)",
+   "overlays": [
+    "OV-01",
+    "OV-04"
+   ],
+   "active_sidebar": "Calendar",
+   "secondary_tab": "Plan"
+  },
+  {
+   "id": "PLAN-04",
+   "route": "work/content/:id",
+   "module": "Planning",
+   "entry_points": [
+    "PLAN-01 card",
+    "PLAN-02 event",
+    "HOME-01 New content",
+    "OV-02 search result"
+   ],
+   "outbound": [
+    "DIR-01 director/:id/script",
+    "SUB-02 subtitles/:id (bound project)",
+    "SOC-03 publish/:id",
+    "MEDIA-02 media/:asset",
+    "DISC-03 discovery/ref/:id",
+    "ANL-02 after publish"
+   ],
+   "context": "cnt + content revision",
+   "overlays": [
+    "OV-01",
+    "OV-04",
+    "OV-06",
+    "OV-09"
+   ],
+   "active_sidebar": "Content Board",
+   "secondary_tab": "Board (detail)"
+  },
+  {
+   "id": "PLAN-05",
+   "route": "work/batches",
+   "module": "Planning",
+   "entry_points": [
+    "Planning tab Batch filming",
+    "HOME-01 Filming today"
+   ],
+   "outbound": [
+    "DIR-04 director/:id/shots (per item)",
+    "DIR-05 teleprompter",
+    "DIR-02 location"
+   ],
+   "context": "ws + batch ID",
+   "overlays": [
+    "OV-01"
+   ],
+   "active_sidebar": "Calendar",
+   "secondary_tab": "Batch filming"
+  },
+  {
+   "id": "BRAND-01",
+   "route": "brand/profile",
+   "module": "Brand",
+   "entry_points": [
+    "Sidebar Brand",
+    "AUTH-04 finish → review"
+   ],
+   "outbound": [
+    "BRAND-02/03/04 via tabs",
+    "OV-04 profile changes"
+   ],
+   "context": "ws + brand profile revision",
+   "overlays": [
+    "OV-01",
+    "OV-04"
+   ],
+   "active_sidebar": "Brand",
+   "secondary_tab": "Profile"
+  },
+  {
+   "id": "BRAND-02",
+   "route": "brand/resources",
+   "module": "Brand",
+   "entry_points": [
+    "Brand tab Resources",
+    "DIR-03 Device selector → Manage"
+   ],
+   "outbound": [
+    "DIR-02 locations",
+    "OV-06 import"
+   ],
+   "context": "ws",
+   "overlays": [
+    "OV-06"
+   ],
+   "active_sidebar": "Brand",
+   "secondary_tab": "Resources"
+  },
+  {
+   "id": "BRAND-03",
+   "route": "brand/memory",
+   "module": "Brand",
+   "entry_points": [
+    "Brand tab Memory",
+    "OV-01 'why this suggestion'"
+   ],
+   "outbound": [
+    "OV-04 memory change approval",
+    "OV-09 forget"
+   ],
+   "context": "ws",
+   "overlays": [
+    "OV-01",
+    "OV-04",
+    "OV-09"
+   ],
+   "active_sidebar": "Brand",
+   "secondary_tab": "Memory"
+  },
+  {
+   "id": "BRAND-04",
+   "route": "brand/team",
+   "module": "Brand",
+   "entry_points": [
+    "Brand tab Team",
+    "OV-04 'who approves'"
+   ],
+   "outbound": [
+    "OV-04"
+   ],
+   "context": "ws",
+   "overlays": [
+    "OV-04"
+   ],
+   "active_sidebar": "Brand",
+   "secondary_tab": "Team"
+  },
+  {
+   "id": "DISC-01",
+   "route": "discovery",
+   "module": "Discovery",
+   "entry_points": [
+    "Sidebar Discovery"
+   ],
+   "outbound": [
+    "DISC-03 discovery/ref/:id",
+    "DISC-02",
+    "OV-07 (public search unavailable, G01)"
+   ],
+   "context": "ws + query",
+   "overlays": [
+    "OV-01",
+    "OV-06",
+    "OV-07"
+   ],
+   "active_sidebar": "Discovery",
+   "secondary_tab": "Research"
+  },
+  {
+   "id": "DISC-02",
+   "route": "discovery/saved",
+   "module": "Discovery",
+   "entry_points": [
+    "Discovery tab Inspiration"
+   ],
+   "outbound": [
+    "DISC-03"
+   ],
+   "context": "ws",
+   "overlays": [
+    "OV-06"
+   ],
+   "active_sidebar": "Discovery",
+   "secondary_tab": "Inspiration library"
+  },
+  {
+   "id": "DISC-03",
+   "route": "discovery/ref/:id",
+   "module": "Discovery",
+   "entry_points": [
+    "DISC-01/02 item",
+    "PLAN-04 reference chip"
+   ],
+   "outbound": [
+    "PLAN-04 (create/attach content)",
+    "DIR-01 (brief → script)"
+   ],
+   "context": "reference ID",
+   "overlays": [
+    "OV-01",
+    "OV-04"
+   ],
+   "active_sidebar": "Discovery",
+   "secondary_tab": "—"
+  },
+  {
+   "id": "AGENT-01",
+   "route": "agent",
+   "module": "Agent",
+   "entry_points": [
+    "Sidebar AI Agent",
+    "OV-01 Expand",
+    "HOME-01 Ask Agent"
+   ],
+   "outbound": [
+    "Any proposal's target route (same ID)",
+    "OV-04 approve"
+   ],
+   "context": "ws + conversation ID (+ attached object IDs)",
+   "overlays": [
+    "OV-04",
+    "OV-03"
+   ],
+   "active_sidebar": "AI Agent",
+   "secondary_tab": "—"
+  },
+  {
+   "id": "DIR-01",
+   "route": "director/:id/script",
+   "module": "Director Studio",
+   "entry_points": [
+    "Sidebar Director Studio (last project)",
+    "PLAN-04 Open Director",
+    "HOME-01 continue",
+    "DISC-03 brief"
+   ],
+   "outbound": [
+    "DIR-03 director/:id/scene/:scene (scene row)",
+    "DIR-04 shots",
+    "DIR-05 teleprompter",
+    "DIR-02 locations",
+    "OV-04 script approval"
+   ],
+   "context": "cnt (= Director project key) + script rev (vN)",
+   "overlays": [
+    "OV-01",
+    "OV-04",
+    "OV-05"
+   ],
+   "active_sidebar": "Director Studio",
+   "secondary_tab": "Script"
+  },
+  {
+   "id": "DIR-02",
+   "route": "director/locations",
+   "module": "Director Studio",
+   "entry_points": [
+    "Director tab Locations",
+    "BRAND-02"
+   ],
+   "outbound": [
+    "DIR-03 (place scene at location)",
+    "OV-06 import photos with consent"
+   ],
+   "context": "ws (+ return cnt/scn)",
+   "overlays": [
+    "OV-06"
+   ],
+   "active_sidebar": "Director Studio",
+   "secondary_tab": "Locations"
+  },
+  {
+   "id": "DIR-03",
+   "route": "director/:id/scene/:scene",
+   "module": "Director Studio",
+   "entry_points": [
+    "Director tab Scene editor (last scene)",
+    "DIR-01 scene row",
+    "DIR-04 shot → Edit scene",
+    "Prev/next scene"
+   ],
+   "outbound": [
+    "DIR-01 script (same cnt, script rev)",
+    "DIR-04 shots?scene=:scene",
+    "DIR-05 teleprompter",
+    "DIR-02 locations (return to scene)",
+    "OV-04 scene revision approval",
+    "OV-05 asset/engine pack"
+   ],
+   "context": "cnt + scn + scene rev (sN) + linked script rev",
+   "overlays": [
+    "OV-01",
+    "OV-03",
+    "OV-04",
+    "OV-05",
+    "OV-06"
+   ],
+   "active_sidebar": "Director Studio",
+   "secondary_tab": "Scene editor"
+  },
+  {
+   "id": "DIR-04",
+   "route": "director/:id/shots",
+   "module": "Director Studio",
+   "entry_points": [
+    "Director tab Shot list",
+    "DIR-03 Set still / Shots",
+    "PLAN-05 item"
+   ],
+   "outbound": [
+    "DIR-03 (shot's scene)",
+    "DIR-05",
+    "MEDIA-01 (takes)"
+   ],
+   "context": "cnt (+ scn filter)",
+   "overlays": [
+    "OV-01",
+    "OV-04"
+   ],
+   "active_sidebar": "Director Studio",
+   "secondary_tab": "Shot list"
+  },
+  {
+   "id": "DIR-05",
+   "route": "director/:id/teleprompter",
+   "module": "Director Studio (focus mode)",
+   "entry_points": [
+    "Director tab Teleprompter",
+    "PLAN-05"
+   ],
+   "outbound": [
+    "Exit → previous Director tab (same cnt)"
+   ],
+   "context": "cnt + script rev",
+   "overlays": [],
+   "active_sidebar": "— (full-screen focus mode; sidebar hidden)",
+   "secondary_tab": "Teleprompter"
+  },
+  {
+   "id": "MEDIA-01",
+   "route": "media",
+   "module": "Media",
+   "entry_points": [
+    "Sidebar Media Library"
+   ],
+   "outbound": [
+    "MEDIA-02 media/:asset",
+    "OV-06 import/relink"
+   ],
+   "context": "ws (+ cnt filter)",
+   "overlays": [
+    "OV-06",
+    "OV-09",
+    "OV-03"
+   ],
+   "active_sidebar": "Media Library",
+   "secondary_tab": "All"
+  },
+  {
+   "id": "MEDIA-02",
+   "route": "media/:asset",
+   "module": "Media",
+   "entry_points": [
+    "MEDIA-01 item",
+    "PLAN-04 asset",
+    "SUB-01 source preview"
+   ],
+   "outbound": [
+    "SUB-02 (new/bound subtitle project for this asset)",
+    "PLAN-04 (linked content)"
+   ],
+   "context": "asset ID + media revision",
+   "overlays": [
+    "OV-06",
+    "OV-10"
+   ],
+   "active_sidebar": "Media Library",
+   "secondary_tab": "—"
+  },
+  {
+   "id": "SUB-01",
+   "route": "subtitles",
+   "module": "Subtitle Studio",
+   "entry_points": [
+    "Sidebar Subtitle Studio",
+    "Subtitle tab Projects"
+   ],
+   "outbound": [
+    "SUB-02 subtitles/:id (existing)",
+    "OV-06 → OV-10 → SUB-02 (standalone import, no planning/Director required)"
+   ],
+   "context": "ws",
+   "overlays": [
+    "OV-06",
+    "OV-10",
+    "OV-05"
+   ],
+   "active_sidebar": "Subtitle Studio",
+   "secondary_tab": "Projects"
+  },
+  {
+   "id": "SUB-02",
+   "route": "subtitles/:id",
+   "module": "Subtitle Studio",
+   "entry_points": [
+    "SUB-01 project",
+    "PLAN-04 Open subtitles",
+    "HOME-01 continue",
+    "MEDIA-02",
+    "SUB-04 Back to Studio"
+   ],
+   "outbound": [
+    "SUB-04 subtitles/:id/export?rev=&media=",
+    "Template drawer (?panel=templates → OV-08 detail; no route change)",
+    "SUB-03 templates (full catalog, returns to subtitles/:id)",
+    "OV-10 re-transcribe",
+    "OV-05 semantic model",
+    "OV-06 relink"
+   ],
+   "context": "sp (bound to cnt or standalone) + transcript rev (rN) + media rev",
+   "overlays": [
+    "OV-01",
+    "OV-03",
+    "OV-05",
+    "OV-06",
+    "OV-08",
+    "OV-10"
+   ],
+   "active_sidebar": "Subtitle Studio",
+   "secondary_tab": "Studio"
+  },
+  {
+   "id": "SUB-03",
+   "route": "templates",
+   "module": "Templates (utility)",
+   "entry_points": [
+    "Sidebar Templates",
+    "SUB-02 Browse all templates (return link)"
+   ],
+   "outbound": [
+    "OV-08 detail",
+    "SUB-02 Apply (when opened from a project)"
+   ],
+   "context": "ws (+ return sp)",
+   "overlays": [
+    "OV-08",
+    "OV-05"
+   ],
+   "active_sidebar": "Templates",
+   "secondary_tab": "—"
+  },
+  {
+   "id": "SUB-04",
+   "route": "subtitles/:id/export",
+   "module": "Subtitle Studio",
+   "entry_points": [
+    "SUB-02 Export",
+    "Subtitle tab Export"
+   ],
+   "outbound": [
+    "SUB-02 Back to Studio (same rev)",
+    "SOC-03 publish/:id (attach final export)",
+    "MEDIA-01 (exported file)"
+   ],
+   "context": "sp + transcript rev + media rev (exact)",
+   "overlays": [
+    "OV-03",
+    "OV-05"
+   ],
+   "active_sidebar": "Subtitle Studio",
+   "secondary_tab": "Export"
+  },
+  {
+   "id": "SOC-01",
+   "route": "social/accounts",
+   "module": "Publishing",
+   "entry_points": [
+    "Publishing tab Connections",
+    "HOME-01 Reconnect",
+    "OV-07"
+   ],
+   "outbound": [
+    "Instagram OAuth (external, approved scopes)",
+    "SOC-02"
+   ],
+   "context": "ws",
+   "overlays": [
+    "OV-07"
+   ],
+   "active_sidebar": "Publishing",
+   "secondary_tab": "Connections"
+  },
+  {
+   "id": "SOC-02",
+   "route": "publish",
+   "module": "Publishing",
+   "entry_points": [
+    "Sidebar Publishing",
+    "Publishing tab Queue"
+   ],
+   "outbound": [
+    "SOC-03 publish/:id",
+    "OV-11 delivery details",
+    "OV-04 approval"
+   ],
+   "context": "ws + date range",
+   "overlays": [
+    "OV-04",
+    "OV-11",
+    "OV-07"
+   ],
+   "active_sidebar": "Publishing",
+   "secondary_tab": "Queue"
+  },
+  {
+   "id": "SOC-03",
+   "route": "publish/:id",
+   "module": "Publishing",
+   "entry_points": [
+    "SOC-02 item",
+    "PLAN-04 Publish",
+    "PLAN-02 publication event",
+    "SUB-04 Send to composer"
+   ],
+   "outbound": [
+    "SUB-04 (change export)",
+    "OV-04 Request approval",
+    "OV-11 readiness",
+    "Manual export & copy caption (fallback)",
+    "SOC-02 after Schedule"
+   ],
+   "context": "cnt + post ID + export rev (hash) + caption rev",
+   "overlays": [
+    "OV-01",
+    "OV-04",
+    "OV-07",
+    "OV-11"
+   ],
+   "active_sidebar": "Publishing",
+   "secondary_tab": "Composer"
+  },
+  {
+   "id": "AUTO-01",
+   "route": "automation",
+   "module": "Automation",
+   "entry_points": [
+    "Sidebar Automation"
+   ],
+   "outbound": [
+    "AUTO-02 automation/:rule",
+    "AUTO-03/04/05 via tabs"
+   ],
+   "context": "ws",
+   "overlays": [
+    "OV-07",
+    "OV-09"
+   ],
+   "active_sidebar": "Automation",
+   "secondary_tab": "Rules"
+  },
+  {
+   "id": "AUTO-02",
+   "route": "automation/:rule",
+   "module": "Automation",
+   "entry_points": [
+    "AUTO-01 rule",
+    "New rule"
+   ],
+   "outbound": [
+    "AUTO-03 (response)",
+    "AUTO-05 (audit)",
+    "OV-04 activate"
+   ],
+   "context": "rule ID + rule rev",
+   "overlays": [
+    "OV-04",
+    "OV-07"
+   ],
+   "active_sidebar": "Automation",
+   "secondary_tab": "Rules"
+  },
+  {
+   "id": "AUTO-03",
+   "route": "automation/responses",
+   "module": "Automation",
+   "entry_points": [
+    "Automation tab Responses",
+    "AUTO-02 node"
+   ],
+   "outbound": [
+    "AUTO-02 (used by)"
+   ],
+   "context": "ws",
+   "overlays": [
+    "OV-04"
+   ],
+   "active_sidebar": "Automation",
+   "secondary_tab": "Responses"
+  },
+  {
+   "id": "AUTO-04",
+   "route": "automation/forms",
+   "module": "Automation",
+   "entry_points": [
+    "Automation tab Forms & leads"
+   ],
+   "outbound": [
+    "INBOX-01 (lead thread)"
+   ],
+   "context": "ws",
+   "overlays": [
+    "OV-09"
+   ],
+   "active_sidebar": "Automation",
+   "secondary_tab": "Forms & leads"
+  },
+  {
+   "id": "AUTO-05",
+   "route": "automation/audit",
+   "module": "Automation",
+   "entry_points": [
+    "Automation tab Delivery audit",
+    "AUTO-02"
+   ],
+   "outbound": [
+    "INBOX-01 thread",
+    "AUTO-02 rule"
+   ],
+   "context": "ws + rule filter",
+   "overlays": [
+    "OV-07"
+   ],
+   "active_sidebar": "Automation",
+   "secondary_tab": "Delivery audit"
+  },
+  {
+   "id": "INBOX-01",
+   "route": "inbox",
+   "module": "Inbox",
+   "entry_points": [
+    "Sidebar Inbox"
+   ],
+   "outbound": [
+    "AUTO-02 (rule that replied)",
+    "PLAN-04 (linked content)"
+   ],
+   "context": "ws + thread ID",
+   "overlays": [
+    "OV-01",
+    "OV-07"
+   ],
+   "active_sidebar": "Inbox",
+   "secondary_tab": "—"
+  },
+  {
+   "id": "ANL-01",
+   "route": "analytics",
+   "module": "Analytics",
+   "entry_points": [
+    "Sidebar Analytics",
+    "HOME-01 Last 7 days"
+   ],
+   "outbound": [
+    "ANL-02 analytics/content/:id",
+    "ANL-03"
+   ],
+   "context": "ws + period",
+   "overlays": [
+    "OV-07"
+   ],
+   "active_sidebar": "Analytics",
+   "secondary_tab": "Overview"
+  },
+  {
+   "id": "ANL-02",
+   "route": "analytics/content/:id",
+   "module": "Analytics",
+   "entry_points": [
+    "ANL-01 row",
+    "HOME-01 recently published",
+    "PLAN-04 (published)"
+   ],
+   "outbound": [
+    "PLAN-04 (same cnt)",
+    "ANL-03 (experiment)"
+   ],
+   "context": "cnt + post ID",
+   "overlays": [
+    "OV-07"
+   ],
+   "active_sidebar": "Analytics",
+   "secondary_tab": "Content insights"
+  },
+  {
+   "id": "ANL-03",
+   "route": "analytics/review",
+   "module": "Analytics",
+   "entry_points": [
+    "Analytics tab Review"
+   ],
+   "outbound": [
+    "PLAN-03 (apply learning → plan proposal)",
+    "OV-04"
+   ],
+   "context": "ws + period",
+   "overlays": [
+    "OV-04"
+   ],
+   "active_sidebar": "Analytics",
+   "secondary_tab": "Review & experiments"
+  },
+  {
+   "id": "SET-01",
+   "route": "settings/general",
+   "module": "Settings",
+   "entry_points": [
+    "Sidebar Settings"
+   ],
+   "outbound": [
+    "SET-02..05 via settings nav"
+   ],
+   "context": "ws + app",
+   "overlays": [
+    "OV-09"
+   ],
+   "active_sidebar": "Settings",
+   "secondary_tab": "General & appearance"
+  },
+  {
+   "id": "SET-02",
+   "route": "settings/packages",
+   "module": "Settings",
+   "entry_points": [
+    "Sidebar Packages (alias of the same route)",
+    "Settings nav Packages",
+    "OV-05 Manage packages"
+   ],
+   "outbound": [
+    "OV-05 install",
+    "OV-03 downloads"
+   ],
+   "context": "app",
+   "overlays": [
+    "OV-05",
+    "OV-03",
+    "OV-09"
+   ],
+   "active_sidebar": "Packages",
+   "secondary_tab": "Packages & resources"
+  },
+  {
+   "id": "SET-03",
+   "route": "settings/storage",
+   "module": "Settings",
+   "entry_points": [
+    "Settings nav Storage"
+   ],
+   "outbound": [
+    "OV-09 recover",
+    "OV-06 relink"
+   ],
+   "context": "app + ws",
+   "overlays": [
+    "OV-09"
+   ],
+   "active_sidebar": "Settings",
+   "secondary_tab": "Storage, sync & recovery"
+  },
+  {
+   "id": "SET-04",
+   "route": "settings/account",
+   "module": "Settings",
+   "entry_points": [
+    "Settings nav Account",
+    "Account menu"
+   ],
+   "outbound": [
+    "WEB-02 billing portal (external browser)",
+    "OV-09 delete account"
+   ],
+   "context": "account",
+   "overlays": [
+    "OV-09"
+   ],
+   "active_sidebar": "Settings",
+   "secondary_tab": "Account, privacy & support"
+  },
+  {
+   "id": "SET-05",
+   "route": "settings/diagnostics",
+   "module": "Settings",
+   "entry_points": [
+    "Settings nav Updates",
+    "OV-03 update staged"
+   ],
+   "outbound": [
+    "OV-03"
+   ],
+   "context": "app",
+   "overlays": [
+    "OV-03"
+   ],
+   "active_sidebar": "Settings",
+   "secondary_tab": "Updates & diagnostics"
+  }
+ ],
+ "overlays": {
+  "OV-01": [
+   "Agent dock: Ask Agent / dock button on any shell screen; context = current route's object IDs",
+   "Close returns focus; Expand → AGENT-01 with same conversation"
+  ],
+  "OV-02": [
+   "Ctrl K / search field on any shell screen",
+   "Result → that item's canonical route; workspace switch → HOME-01 of chosen workspace"
+  ],
+  "OV-03": [
+   "Jobs icon in top bar; job notifications",
+   "Job → its source route (same IDs)"
+  ],
+  "OV-04": [
+   "Approve / Submit / conflict on any revisioned object",
+   "Approve or reject the exact revision digest; stays on caller route"
+  ],
+  "OV-05": [
+   "Entering a feature whose optional pack is missing; Install buttons",
+   "Install job → OV-03; returns to caller when ready; never auto-downloads"
+  ],
+  "OV-06": [
+   "Import / Relink / photo consent",
+   "Back to caller with new asset IDs"
+  ],
+  "OV-07": [
+   "Unavailable capability, offline, reconnect",
+   "SOC-01 reconnect or stay"
+  ],
+  "OV-08": [
+   "Template card or SUB-02 template drawer",
+   "Apply/pin to current subtitle project; no route change"
+  ],
+  "OV-09": [
+   "Delete / archive / restore actions",
+   "Recover first; stays on caller (or parent list after delete)"
+  ],
+  "OV-10": [
+   "SUB-01 new project, SUB-02 Re-transcribe, MEDIA-02",
+   "SUB-02 subtitles/:id with new transcript rev"
+  ],
+  "OV-11": [
+   "SOC-02/SOC-03 readiness or delivery row; HOME-01 unknown outcome",
+   "Stays on publish route; manual fallback export"
+  ]
+ },
+ "external": {
+  "WEB-01": "Public site (browser) — download Core from approved GitHub Release; not in desktop shell (deferred)",
+  "WEB-02": "Account/billing portal (browser) — opened from SET-04; deferred",
+  "OPS-01": "Operator console — separate role-scoped app; deferred",
+  "OPS-02": "Template Factory — internal; deferred"
+ },
+ "disabled": {
+  "FUT-EDITOR": "Sidebar 'Video Editor · V2' — disabled, not focusable as a route; tooltip only",
+  "FUT-PLATFORMS": "YouTube/TikTok entries in SOC-01 — disabled cards, no route"
+ },
+ "sidebar": [
+  "Overview→home",
+  "AI Agent→agent",
+  "Brand→brand/profile",
+  "Discovery→discovery",
+  "Content Board→work/board",
+  "Calendar→work/calendar",
+  "Director Studio→director/:last/script (or chooser)",
+  "Media Library→media",
+  "Subtitle Studio→subtitles",
+  "Video Editor V2 (disabled)",
+  "Publishing→publish",
+  "Automation→automation",
+  "Inbox→inbox",
+  "Analytics→analytics",
+  "Templates→templates",
+  "Packages→settings/packages",
+  "Settings→settings/general"
+ ],
+ "prototype_check": [
+  {
+   "id": "AUTH-01",
+   "result": "OK",
+   "expected": "—",
+   "actual": "—"
+  },
+  {
+   "id": "AUTH-02",
+   "result": "OK",
+   "expected": "—",
+   "actual": "—"
+  },
+  {
+   "id": "AUTH-03",
+   "result": "OK",
+   "expected": "—",
+   "actual": "—"
+  },
+  {
+   "id": "AUTH-04",
+   "result": "OK",
+   "expected": "—",
+   "actual": "—"
+  },
+  {
+   "id": "HOME-01",
+   "result": "OK",
+   "expected": "Overview",
+   "actual": "Overview"
+  },
+  {
+   "id": "PLAN-01",
+   "result": "OK",
+   "expected": "Content Board",
+   "actual": "Content Board"
+  },
+  {
+   "id": "PLAN-02",
+   "result": "OK",
+   "expected": "Calendar",
+   "actual": "Calendar"
+  },
+  {
+   "id": "PLAN-03",
+   "result": "OK",
+   "expected": "Calendar",
+   "actual": "Calendar"
+  },
+  {
+   "id": "PLAN-04",
+   "result": "OK",
+   "expected": "Content Board",
+   "actual": "Content Board"
+  },
+  {
+   "id": "PLAN-05",
+   "result": "OK",
+   "expected": "Calendar",
+   "actual": "Calendar"
+  },
+  {
+   "id": "BRAND-01",
+   "result": "OK",
+   "expected": "Brand",
+   "actual": "Brand"
+  },
+  {
+   "id": "BRAND-02",
+   "result": "OK",
+   "expected": "Brand",
+   "actual": "Brand"
+  },
+  {
+   "id": "BRAND-03",
+   "result": "OK",
+   "expected": "Brand",
+   "actual": "Brand"
+  },
+  {
+   "id": "BRAND-04",
+   "result": "OK",
+   "expected": "Brand",
+   "actual": "Brand"
+  },
+  {
+   "id": "DISC-01",
+   "result": "OK",
+   "expected": "Discovery",
+   "actual": "Discovery"
+  },
+  {
+   "id": "DISC-02",
+   "result": "OK",
+   "expected": "Discovery",
+   "actual": "Discovery"
+  },
+  {
+   "id": "DISC-03",
+   "result": "OK",
+   "expected": "Discovery",
+   "actual": "Discovery"
+  },
+  {
+   "id": "AGENT-01",
+   "result": "OK",
+   "expected": "AI Agent",
+   "actual": "AI Agent"
+  },
+  {
+   "id": "DIR-01",
+   "result": "OK",
+   "expected": "Director Studio",
+   "actual": "Director Studio"
+  },
+  {
+   "id": "DIR-02",
+   "result": "OK",
+   "expected": "Director Studio",
+   "actual": "Director Studio"
+  },
+  {
+   "id": "DIR-03",
+   "result": "OK",
+   "expected": "Director Studio",
+   "actual": "Director Studio"
+  },
+  {
+   "id": "DIR-04",
+   "result": "OK",
+   "expected": "Director Studio",
+   "actual": "Director Studio"
+  },
+  {
+   "id": "DIR-05",
+   "result": "OK",
+   "expected": "—",
+   "actual": "—"
+  },
+  {
+   "id": "MEDIA-01",
+   "result": "OK",
+   "expected": "Media Library",
+   "actual": "Media Library"
+  },
+  {
+   "id": "MEDIA-02",
+   "result": "OK",
+   "expected": "Media Library",
+   "actual": "Media Library"
+  },
+  {
+   "id": "SUB-01",
+   "result": "OK",
+   "expected": "Subtitle Studio",
+   "actual": "Subtitle Studio"
+  },
+  {
+   "id": "SUB-02",
+   "result": "OK",
+   "expected": "Subtitle Studio",
+   "actual": "Subtitle Studio"
+  },
+  {
+   "id": "SUB-03",
+   "result": "OK",
+   "expected": "Templates",
+   "actual": "Templates"
+  },
+  {
+   "id": "SUB-04",
+   "result": "OK",
+   "expected": "Subtitle Studio",
+   "actual": "Subtitle Studio"
+  },
+  {
+   "id": "SOC-01",
+   "result": "OK",
+   "expected": "Publishing",
+   "actual": "Publishing"
+  },
+  {
+   "id": "SOC-02",
+   "result": "OK",
+   "expected": "Publishing",
+   "actual": "Publishing"
+  },
+  {
+   "id": "SOC-03",
+   "result": "OK",
+   "expected": "Publishing",
+   "actual": "Publishing"
+  },
+  {
+   "id": "AUTO-01",
+   "result": "OK",
+   "expected": "Automation",
+   "actual": "Automation"
+  },
+  {
+   "id": "AUTO-02",
+   "result": "OK",
+   "expected": "Automation",
+   "actual": "Automation"
+  },
+  {
+   "id": "AUTO-03",
+   "result": "OK",
+   "expected": "Automation",
+   "actual": "Automation"
+  },
+  {
+   "id": "AUTO-04",
+   "result": "OK",
+   "expected": "Automation",
+   "actual": "Automation"
+  },
+  {
+   "id": "AUTO-05",
+   "result": "OK",
+   "expected": "Automation",
+   "actual": "Automation"
+  },
+  {
+   "id": "INBOX-01",
+   "result": "OK",
+   "expected": "Inbox",
+   "actual": "Inbox"
+  },
+  {
+   "id": "ANL-01",
+   "result": "OK",
+   "expected": "Analytics",
+   "actual": "Analytics"
+  },
+  {
+   "id": "ANL-02",
+   "result": "OK",
+   "expected": "Analytics",
+   "actual": "Analytics"
+  },
+  {
+   "id": "ANL-03",
+   "result": "OK",
+   "expected": "Analytics",
+   "actual": "Analytics"
+  },
+  {
+   "id": "SET-01",
+   "result": "OK",
+   "expected": "Settings",
+   "actual": "Settings"
+  },
+  {
+   "id": "SET-02",
+   "result": "OK",
+   "expected": "Packages",
+   "actual": "Packages"
+  },
+  {
+   "id": "SET-03",
+   "result": "OK",
+   "expected": "Settings",
+   "actual": "Settings"
+  },
+  {
+   "id": "SET-04",
+   "result": "OK",
+   "expected": "Settings",
+   "actual": "Settings"
+  },
+  {
+   "id": "SET-05",
+   "result": "OK",
+   "expected": "Settings",
+   "actual": "Settings"
+  }
+ ]
+}

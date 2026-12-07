@@ -61,3 +61,14 @@ python3 scripts/render.py            # PNGs into ../layouts/drafts/
 node scripts/gen_docs.mjs            # galleries, SCREEN_SPECIFICATIONS, TRACEABILITY
 ```
 Next action: owner reviews `layouts/drafts/README.md` and `specifications/OWNER_DECISIONS.md`.
+
+## Checkpoint 10 — owner review reconciliation, corrections and QA (2026-12-07/08)
+
+Prior verified head 5b59797f22ae0556ffb1362d8235f1b29aa5b206 (owner-reviewed baseline). Owner approved 42 desktop layouts, 11 overlay families, 2 component libraries; the second-agent system is canonical; HOME-01/DIR-03/SUB-02 pilots must be redesigned, SOC-03 rejected; WEB/OPS visually acceptable, deferred.
+- Added `APPROVAL_REGISTER.json` (source of truth) and generated `specifications/APPROVAL_REGISTER.md`. Approved PNGs moved to `layouts/` byte-identical; pilots moved to `layouts/history/pilot-2026-12-07/`; rejected SOC-03 to `layouts/history/rejected/`; WEB/OPS to `layouts/deferred/external/`.
+- Rebuilt HOME-01, DIR-03 and SUB-02 in the canonical system, and repaired SOC-03 (root cause: `.thumb` inline in a block parent; see `specifications/SOC03_ROOT_CAUSE.md`). Each in EN/FA × Dark/Light, plus 1280 × 800 collapsed-sidebar renders in `layouts/drafts/`.
+- Regression QA (`prototype/scripts/qa_geometry.py`, 252 pages): baseline had 12 pages with issues, now 0. Shared fixes changed 8 approved screens' renders. Approved files are unchanged; the corrected renders are in `layouts/drafts/regression-fixes/` for targeted re-review.
+- Added `navigation/NAVIGATION_ROUTING.md/.json` (design contract; 46/46 sidebar states match the prototype).
+- Updated `SCREEN_INVENTORY.json/.md` status fields, specs, traceability (246/267 visual; V1 246/251), validation and owner decisions.
+- No CI workflows exist in the repo; validation is local scripts.
+- No production code, dependencies, release or merge. **Gate:** owner re-review of the four corrected layouts and the targeted fixes; the design is not frozen until then.

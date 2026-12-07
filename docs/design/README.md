@@ -18,12 +18,16 @@ Status: owner-approved visual direction and lightweight distribution policy; det
 - [Theme and branding](THEME_AND_BRANDING.md) — independent Dark/Light palette customization, semantic token resolver, centralized owner-configurable product identity. Blueberry remains a working name.
 - Revised restrained-accent Overview / Director / Subtitle visual direction accepted in conversation. Continue remaining 43 desktop designs using the same direction. Reference images are now stored in the [approved layout gallery](layouts/README.md); do not infer functionality from mockups.
 
-## Approved layout gallery
+## Design status — owner review reconciled (2026-12-07)
 
-[Open the approved layout images](layouts/README.md) — 3/46 desktop archetypes, original revised Dark/EN PNGs; remaining 43 and Light/FA validation pending.
+The second-agent design system is the canonical visual and structural reference: one shell, one component system, one token set. The original pilots are historical.
 
-## Proposed layouts (drafts, not owner-approved) — 2026-12-07
+- [Owner-approved gallery](layouts/README.md) — 42 desktop layouts, 11 shared overlay families, 2 component libraries (Dark/Light).
+- [Corrected layouts — owner re-review gallery](layouts/drafts/README.md) — HOME-01, DIR-03, SUB-02, SOC-03 in EN/FA × Dark/Light + 1280 × 800; also fixes to approved screens awaiting targeted re-review. **Not owner-approved.**
+- [Deferred external surfaces](layouts/deferred/README.md) — WEB-01, WEB-02, OPS-01, OPS-02 (visually acceptable, development deferred).
+- [Approval register](APPROVAL_REGISTER.json) · [as table](specifications/APPROVAL_REGISTER.md)
+- [Navigation and routing matrix](navigation/NAVIGATION_ROUTING.md) — design contract; prototype navigation is static.
+- [Visual regression & layout QA report](specifications/VISUAL_QA_REPORT.md) · [SOC-03 root cause](specifications/SOC03_ROOT_CAUSE.md)
+- [Editable design source](prototype/README.md) · [Specifications](specifications/README.md) · [Owner decisions](specifications/OWNER_DECISIONS.md)
 
-- [Draft gallery with navigation](layouts/drafts/README.md) — 43 new desktop archetypes (all remaining), 11 shared overlay families, 4 external surfaces, EN/FA × Dark/Light validation variants, component state sheets.
-- [Editable design source](prototype/README.md) — shared tokens → CSS, identity config, component library, application shell, per-batch screen sources, reproducible render scripts.
-- [Specifications](specifications/README.md) — screen interaction specs, component specs, traceability register, validation report, open owner decisions.
+The design is **not frozen**: it stops at the owner re-review gate for the four corrected layouts. No production implementation is started.

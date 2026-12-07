@@ -154,10 +154,11 @@ Visual direction, Core-only installation, user-triggered packages and in-app Git
 
 Revised visual pilot direction accepted; SET-01 and SYS-01 include configurable palettes and centralized product display identity. See THEME_AND_BRANDING.md. Counts unchanged.
 
-## Approved visual references
+## Design status (owner review 2026-12-07, reconciled)
 
-- HOME-01 — [Overview](layouts/HOME-01-Overview.png) (revision 2, Dark/EN; visual direction approved).
-- DIR-03 — [Director Scene Editor](layouts/DIR-03-Director-Scene-Editor.png) (revision 2, Dark/EN; visual direction approved).
-- SUB-02 — [Subtitle Studio](layouts/SUB-02-Subtitle-Studio.png) (revision 2, Dark/EN; visual direction approved).
+- 42 desktop layouts, 11 shared overlay families and 2 component libraries are **owner-approved** — [approved gallery](layouts/README.md).
+- HOME-01, DIR-03, SUB-02 (pilots superseded) and SOC-03 (rejected) are **corrected, pending owner re-review** — [review gallery](layouts/drafts/README.md).
+- WEB-01, WEB-02, OPS-01, OPS-02 are **visually acceptable, deferred** — [deferred](layouts/deferred/README.md).
+- Original pilots kept as historical references: [history/pilot-2026-12-07](layouts/history/pilot-2026-12-07/). Register: [APPROVAL_REGISTER.json](APPROVAL_REGISTER.json). Routing: [navigation/NAVIGATION_ROUTING.md](navigation/NAVIGATION_ROUTING.md).
 
-[Gallery](layouts/README.md). Three of 46 desktop archetypes; 43 remain. No change to requirement coverage or route count.
+No change to requirement coverage, route count or screen IDs.

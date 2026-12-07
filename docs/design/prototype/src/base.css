@@ -17,7 +17,7 @@ html { --hover: color-mix(in srgb, var(--text) 6%, transparent); --press: color-
   --ok-bg: color-mix(in srgb, var(--success) 16%, transparent); --warn-bg: color-mix(in srgb, var(--warning) 16%, transparent);
   --err-bg: color-mix(in srgb, var(--error) 16%, transparent); --info-bg: color-mix(in srgb, var(--info) 16%, transparent);
   --canvas: #111110; /* theme-independent neutral media working surface (VISUAL_DIRECTION: canvas may stay dark) */ }
-body { width: 1600px; height: 1000px; overflow: hidden; background: var(--background); color: var(--text);
+body { width: var(--vw, 1600px); height: var(--vh, 1000px); overflow: hidden; background: var(--background); color: var(--text);
   font-family: Inter, Vazirmatn, system-ui, sans-serif; font-size: 14px; line-height: 1.4; -webkit-font-smoothing: antialiased; }
 html[lang=fa] body { font-family: Vazirmatn, Inter, system-ui, sans-serif; }
 .ltr { direction: ltr; unicode-bidi: isolate; }
@@ -38,7 +38,7 @@ html[dir=rtl] svg.i.flip { transform: scaleX(-1); }
 .vr { width: 1px; align-self: stretch; background: var(--line); flex: none; }
 
 /* ---------- Application shell ---------- */
-.app { display: grid; grid-template-columns: 252px 1fr; height: 1000px; }
+.app { display: grid; grid-template-columns: 252px 1fr; height: var(--vh, 1000px); }
 .app.collapsed { grid-template-columns: 68px 1fr; }
 .sb { background: var(--background); border-inline-end: 1px solid var(--line); display: flex; flex-direction: column; padding: 18px 14px 14px; gap: 2px; min-height: 0; }
 .sb-logo { display: flex; align-items: center; gap: 10px; padding: 0 6px 16px; }
@@ -165,7 +165,7 @@ html[dir=rtl] .slider b { transform: translateX(50%); }
 .empty { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; text-align: center; color: var(--textSecondary); padding: 20px; border: 1px dashed var(--line); border-radius: 10px; }
 
 /* ---------- Media ---------- */
-.thumb { position: relative; border-radius: 8px; overflow: hidden; background: var(--elevated); flex: none; }
+.thumb { display: block; position: relative; border-radius: 8px; overflow: hidden; background: var(--elevated); flex: none; }
 .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .thumb .dur { position: absolute; bottom: 6px; inset-inline-end: 6px; background: rgba(15,15,14,.78); color: #F2F0EA; font-size: 11.5px; font-weight: 600; padding: 2px 6px; border-radius: 5px; font-family: Inter; }
 .thumb .tl { position: absolute; top: 6px; inset-inline-start: 6px; display: flex; gap: 4px; }
@@ -280,3 +280,9 @@ html.light .scrim { background: rgba(30,30,28,.28); }
 html[dir=rtl] .kv > span[dir=auto] { text-align: right; }
 .insp-sec > .prog, .pb > .prog, .panel .col > .prog { flex: none; width: 100%; }
 .crumb, .crumb .ctx { white-space: nowrap; }
+.frow > span { min-width: 0; }
+.collapsed .sb-logo { flex-direction: column; gap: 8px; padding-bottom: 10px; }
+.collapsed .sb-logo .coll { width: 28px; height: 22px; }
+.scrolly { overflow-y: auto; } .scrolly > * { flex: none !important; }
+/* Theme-independent canvas palette for editor viewports (3D scene, previews). Proposed alongside --canvas; pending owner confirmation (OWNER_DECISIONS). */
+:root { --cv-floor: #1E1E1C; --cv-wall: #262522; --cv-wall2: #2B2A27; --cv-raised: #2A2A27; --cv-chip: #1B1B19; --cv-line: #34332F; --cv-text: #F2F0EA; --cv-muted: #B7B3A8; --cv-faint: #8A877D; --cv-rig: #7D7A71; --cv-accent: #C9C3A3; --cv-light: #CEB477; --cv-x: #D18A84; --cv-y: #84B899; --cv-z: #8CA9C8; --cv-talent: #8CA9C8; --cv-talent2: #A9BED6; --cv-prop: #4A3F33; --cv-prop2: #5A4D3E; --cv-glass: #3A3E44; --cv-glass2: #4A4E55; --cv-dark: #141413; --cv-body: #E4E0D6; --cv-lens: #1B1B19; --cv-lightbox: #3B3830; }

@@ -1,5 +1,6 @@
 // Batch 05 — Director & Media (DIR-01, DIR-02, DIR-04, DIR-05, MEDIA-01, MEDIA-02)
 import { T, N, I, btn, iconBtn, input, select, field, textarea, toggle, check, radio, slider, tabs, utabs, chip, badge, dot, avatar, progress, banner, thumb, panel, viewAll, kv, table, insp, frow, shell, fx, agentDock, wave, spinner, menu } from '../components.mjs';
+import { C } from '../components.mjs';
 
 // Director module navigation — continuity with the approved DIR-03 Scene Editor
 export const dirNav = (a) => tabs([
@@ -244,4 +245,83 @@ const MEDIA02 = {
   }),
 };
 
-export default [DIR01, DIR02, DIR04, DIR05, MEDIA01, MEDIA02];
+
+// ---------- DIR-03 Scene Editor (corrected redesign; supersedes the pilot, pending owner re-review) ----------
+// Approximate oblique projection of the editable scene (metres, Y-up). Illustrative viewport, not a renderer.
+function sceneViewport(o = {}) {
+  const S = 108, cx = 430, cy = 236; const P = (x, y, z) => [cx + (x - z) * 0.866 * S, cy + (x + z) * 0.5 * S - y * S];
+  const pts = (...a) => a.map((p) => P(...p).map((v) => v.toFixed(1)).join(',')).join(' ');
+  const grid = []; for (let i = 0; i <= 8; i++) { const t = i * 0.5; grid.push(`<line x1="${P(t, 0, 0)[0]}" y1="${P(t, 0, 0)[1]}" x2="${P(t, 0, 4)[0]}" y2="${P(t, 0, 4)[1]}"/>`, `<line x1="${P(0, 0, t)[0]}" y1="${P(0, 0, t)[1]}" x2="${P(4, 0, t)[0]}" y2="${P(4, 0, t)[1]}"/>`); }
+  const cam = [1.0, 1.4, 3.4], act = [2.5, 0, 1.6], lit = [3.6, 1.9, 0.5];
+  const [cxp, cyp] = P(...cam), [ax, ay] = P(act[0], 1.1, act[2]);
+  const fr = (dx, dy) => { const [x, y] = P(act[0] + dx, 1.1 + dy, act[2] - 0.3); return `${x.toFixed(1)},${y.toFixed(1)}`; };
+  const ellipse = (x, y, z, rx, ry, fill, stroke = 'none') => { const [px, py] = P(x, y, z); return `<ellipse cx="${px}" cy="${py}" rx="${rx}" ry="${ry}" fill="${fill}" stroke="${stroke}"/>`; };
+  const [lx, ly] = P(...lit); const [p1x, p1y] = P(1.6, 1.4, 2.6);
+  return `<svg viewBox="0 0 860 660" width="100%" height="100%" preserveAspectRatio="xMidYMid meet" style="display:block;direction:ltr">
+    <polygon points="${pts([0, 0, 0], [4, 0, 0], [4, 2.6, 0], [0, 2.6, 0])}" style="fill:var(--cv-wall)"/><polygon points="${pts([0, 0, 0], [0, 0, 4], [0, 2.6, 4], [0, 2.6, 0])}" style="fill:var(--cv-wall2)"/>
+    <polygon points="${pts([0, 0, 0], [4, 0, 0], [4, 0, 4], [0, 0, 4])}" style="fill:var(--cv-floor)"/>
+    <g style="stroke:var(--cv-line)" stroke-width="1">${grid.join('')}</g>
+    <polygon points="${pts([0.6, 0.9, 0], [1.9, 0.9, 0], [1.9, 2.0, 0], [0.6, 2.0, 0])}" style="fill:var(--cv-glass);stroke:var(--cv-glass2)"/>
+    <text x="${P(1.25, 2.15, 0)[0]}" y="${P(1.25, 2.15, 0)[1]}" font-size="11" style="fill:var(--cv-faint)" text-anchor="middle" font-family="Vazirmatn,Inter">${T('window (from photo · ±0.3 m)', 'پنجره (از عکس · ±۰٫۳ متر)')}</text>
+    <polygon points="${pts([2.9, 0, 0.3], [3.8, 0, 0.3], [3.8, 0.45, 0.3], [2.9, 0.45, 0.3])}" style="fill:var(--cv-prop)"/><polygon points="${pts([2.9, 0.45, 0.3], [3.8, 0.45, 0.3], [3.8, 0.45, 0.8], [2.9, 0.45, 0.8])}" style="fill:var(--cv-prop2)"/>
+    ${ellipse(act[0], 0, act[2], 26, 13, 'rgba(0,0,0,.35)')}
+    <path d="M${P(act[0], 0, act[2])[0] - 14} ${P(act[0], 0, act[2])[1]} L${P(act[0], 0, act[2])[0] - 14} ${ay + 6} Q${ax} ${ay - 18} ${P(act[0], 0, act[2])[0] + 14} ${ay + 6} L${P(act[0], 0, act[2])[0] + 14} ${P(act[0], 0, act[2])[1]} Z" style="fill:var(--cv-z)" opacity=".9"/>
+    <circle cx="${ax}" cy="${ay - 26}" r="13" style="fill:var(--cv-talent2)"/>
+    <polygon points="${cxp},${cyp} ${fr(-0.45, 0.8)} ${fr(0.45, 0.8)}" fill="rgba(201,195,163,.10)" stroke="rgba(201,195,163,.55)" stroke-width="1"/>
+    <polygon points="${cxp},${cyp} ${fr(-0.45, -1.0)} ${fr(0.45, -1.0)}" fill="rgba(201,195,163,.06)" stroke="rgba(201,195,163,.35)" stroke-width="1"/>
+    <path d="M${cxp} ${cyp} Q ${(cxp + p1x) / 2 + 30} ${cyp - 10} ${p1x} ${p1y}" fill="none" style="stroke:var(--cv-accent)" stroke-width="2" stroke-dasharray="6 5"/>
+    ${[[cxp, cyp], [(cxp + p1x) / 2 + 14, cyp - 6], [p1x, p1y]].map(([x, y], i) => `<circle cx="${x}" cy="${y}" r="${i === 0 ? 0 : 5}" style="fill:var(--cv-dark);stroke:var(--cv-accent)" stroke-width="2"/>`).join('')}
+    <line x1="${cxp}" y1="${cyp}" x2="${P(cam[0], 0, cam[2])[0] - 18}" y2="${P(cam[0], 0, cam[2])[1]}" style="stroke:var(--cv-rig)" stroke-width="2"/><line x1="${cxp}" y1="${cyp}" x2="${P(cam[0], 0, cam[2])[0] + 18}" y2="${P(cam[0], 0, cam[2])[1]}" style="stroke:var(--cv-rig)" stroke-width="2"/><line x1="${cxp}" y1="${cyp}" x2="${P(cam[0], 0, cam[2])[0]}" y2="${P(cam[0], 0, cam[2])[1] + 10}" style="stroke:var(--cv-rig)" stroke-width="2"/>
+    <rect x="${cxp - 16}" y="${cyp - 12}" width="32" height="22" rx="4" style="fill:var(--cv-body);stroke:var(--cv-accent)" stroke-width="2"/><circle cx="${cxp + 10}" cy="${cyp - 1}" r="7" style="fill:var(--cv-chip);stroke:var(--cv-faint)"/>
+    <g stroke-width="2.5"><line x1="${cxp}" y1="${cyp}" x2="${cxp + 58}" y2="${cyp + 33}" style="stroke:var(--cv-x)"/><line x1="${cxp}" y1="${cyp}" x2="${cxp}" y2="${cyp - 64}" style="stroke:var(--cv-y)"/><line x1="${cxp}" y1="${cyp}" x2="${cxp - 58}" y2="${cyp + 33}" style="stroke:var(--cv-z)"/></g>
+    <rect x="${lx - 20}" y="${ly - 24}" width="40" height="34" rx="3" style="fill:var(--cv-lightbox);stroke:var(--cv-light)" stroke-width="2"/><line x1="${lx}" y1="${ly + 10}" x2="${P(lit[0], 0, lit[2])[0]}" y2="${P(lit[0], 0, lit[2])[1]}" style="stroke:var(--cv-rig)" stroke-width="2"/>
+    <path d="M${lx - 20} ${ly - 7} L${ax + 20} ${ay - 20}" stroke="rgba(206,180,119,.35)" stroke-width="1.5" stroke-dasharray="3 4"/>
+    <text x="${ax + 22}" y="${ay - 40}" font-size="12" style="fill:var(--cv-muted)" font-family="Vazirmatn,Inter">${T('Host · 1.72 m', 'مجری · ۱٫۷۲ متر')}</text>
+    <text x="${cxp - 52}" y="${cyp + 50}" font-size="12" style="fill:var(--cv-text)" font-family="Vazirmatn,Inter">${T('Camera A · 16 mm', 'دوربین A · ۱۶ میلی‌متر')}</text>
+    <text x="${lx - 34}" y="${ly - 32}" font-size="12" style="fill:var(--cv-light)" font-family="Vazirmatn,Inter">${T('Key · softbox', 'نور اصلی · سافت‌باکس')}</text>
+    <text x="${p1x + 8}" y="${p1y - 8}" font-size="11" style="fill:var(--cv-accent)" font-family="Vazirmatn,Inter">${T('path end · 2.0 m push-in', 'پایان مسیر · ۲ متر')}</text>
+  </svg>`;
+}
+// Portrait (9:16) preview from Camera A — flat-shaded approximation consistent with the scene data.
+const portraitPreview = () => `<svg viewBox="0 0 180 320" width="100%" height="100%" preserveAspectRatio="xMidYMid meet" style="display:block;direction:ltr"><rect width="180" height="320" style="fill:var(--cv-wall)"/><polygon points="0,206 180,196 180,320 0,320" style="fill:var(--cv-floor)"/><rect x="18" y="70" width="58" height="66" style="fill:var(--cv-glass)"/><rect x="128" y="178" width="52" height="30" style="fill:var(--cv-prop)"/>
+  <path d="M68 320 L68 196 Q92 150 116 196 L116 320 Z" style="fill:var(--cv-z)"/><circle cx="92" cy="136" r="21" style="fill:var(--cv-talent2)"/>
+  <g stroke="rgba(242,240,234,.25)" stroke-width="1"><line x1="60" y1="0" x2="60" y2="320"/><line x1="120" y1="0" x2="120" y2="320"/><line x1="0" y1="107" x2="180" y2="107"/><line x1="0" y1="213" x2="180" y2="213"/></g>
+  <rect x="10" y="36" width="160" height="214" fill="none" stroke="rgba(201,195,163,.6)" stroke-dasharray="4 4"/><rect x="10" y="250" width="160" height="40" fill="rgba(201,195,163,.08)"/><text x="90" y="273" font-size="9" style="fill:var(--cv-accent)" text-anchor="middle" font-family="Vazirmatn,Inter">${T('subtitle-safe', 'محدودهٔ زیرنویس')}</text></svg>`;
+const tree = (items) => items.map(([lvl, ic, t, o = {}]) => `<div class="row g8 fs13" style="height:30px;padding-inline-start:${8 + lvl * 16}px;border-radius:6px;${o.sel ? 'background:var(--sel);' : ''}">${lvl ? '' : I('chevron-down', 'xs faint')}${I(ic, `s ${o.sel ? 'acc' : 'faint'}`)}<span class="grow ellipsis ${o.dim ? 'faint' : ''}">${t}</span>${o.badge || ''}${I(o.hidden ? 'eye-off' : 'eye', 'xs faint')}</div>`).join('');
+const DIR03 = {
+  id: 'DIR-03', compact: true, slug: 'Director-Scene-Editor', name: 'Director Scene Editor', batch: 'R', validate: true, corrected: true,
+  spec: {
+    workflow: 'Edit one scene of the approved script as an approximate, editable 3D set: place talent, cameras, lights and props from the asset library; frame Camera A against the 9:16 portrait preview; draw a planned camera path (no animation engine); save as a new scene revision and submit for approval; push shots and stills to the storyboard (DIR-04). Same project, content, scene and revision IDs as Script, Shot list and Teleprompter.',
+    actions: ['Select / move / rotate (W E R), orbit / pan / zoom', 'View: Perspective · Top · Camera A/B', 'Add asset from library (missing pack → OV-05)', 'Edit transforms, FOV, framing, light placement', 'Draw planned path waypoints', 'Set storyboard still → DIR-04 shot 2A', 'Save revision s7 · Submit for approval (OV-04)', 'Agent: propose layout from script & equipment (diff, approval)', 'Prev / next scene', 'Collapse hierarchy, library, inspector (focus viewport)'],
+    states: ['CPU renderer active · GPU optional not installed / installed / unavailable', 'Viewport idle (no continuous rendering)', 'Approximate room from consented photos + owner measurements (uncertainty shown)', 'Asset pack missing → OV-05', 'Unsaved changes · autosaved', 'Revision approved (locked) vs draft', 'Agent proposal pending', 'Scene engine not installed → OV-05 before entry'],
+    minSize: 'Viewport keeps ≥ 640 × 400; at < 1440 px library collapses into the hierarchy as a tab; at < 1280 px inspector becomes a drawer and the portrait preview a floating thumbnail. All side panels collapsible (Ctrl+B). 3D coordinates and the gizmo are never mirrored in RTL.',
+  },
+  render: () => shell({ nav: 'director', crumb: dirCrumb(), editor: true, searchW: 200, jobs: 1,
+    actions: `${badge(T('Autosaved', 'ذخیرهٔ خودکار'), 'out', { icon: 'circle-check' })}${btn('', { icon: 'undo-2', kind: 'ghost', size: 'sm' })}${btn('', { icon: 'redo-2', kind: 'ghost', size: 'sm' })}${btn(T('Save s7', 'ذخیرهٔ s7'), { size: 'sm' })}${btn(T('Submit for approval', 'ارسال برای تأیید'), { kind: 'primary', icon: 'badge-check' })}`,
+    body: `<div class="row">${dirNav('scene')}<span class="grow"></span>${btn('', { icon: 'chevron-left', size: 'sm', kind: 'ghost' })}${select(T('Scene 2 · Walking into the fog · 0:09', 'صحنهٔ ۲ · ورود به مه · ۰:۰۹'), { size: 'sm', w: 290, icon: 'clapperboard' })}${btn('', { icon: 'chevron-right', size: 'sm', kind: 'ghost' })}${badge(T('Editing s7 draft · s6 approved', 'ویرایش s7 · s6 تأییدشده'), 'out')}</div>
+    <div style="display:grid;grid-template-columns:${C('250px minmax(0,1fr) 330px', '220px minmax(0,1fr) 290px')};gap:12px" class="fill">
+      <aside class="insp"><div class="insp-sec"><div class="insp-h"><span>${T('Scene', 'صحنه')}</span><span class="row g4">${iconBtn('plus', { size: 's' })}${iconBtn('panel-left-close', { size: 's' })}</span></div>
+        <div class="col" style="gap:1px;margin:0 -8px">${tree([[0, 'box', T('Cabin porch (approx.)', 'ایوان کلبه (تقریبی)'), { badge: badge('±0.3 m', 'warn') }], [1, 'user', T('Host', 'مجری')], [1, 'camera', T('Camera A · 16 mm', 'دوربین A · ۱۶'), { sel: true }], [1, 'camera', T('Camera B · iPhone', 'دوربین B · آیفون'), { dim: true, hidden: true }], [1, 'lightbulb', T('Key · softbox 60', 'نور اصلی · سافت‌باکس')], [1, 'sun', T('Window (from photo)', 'پنجره (از عکس)')], [1, 'boxes', T('Bench', 'نیمکت')], [1, 'route', T('Planned path · 3 pts', 'مسیر · ۳ نقطه')]])}</div></div>
+        <div class="insp-sec" style="flex:1;${C('', 'display:none')}"><div class="insp-h"><span>${T('Asset library', 'کتابخانهٔ دارایی')}</span>${iconBtn('search', { size: 's' })}</div>${tabs([{ label: T('Props', 'وسایل'), active: true }, { label: T('Lights', 'نور') }, { label: T('Cameras', 'دوربین') }])}
+          <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px">${[['armchair', T('Chair', 'صندلی')], ['boxes', T('Box', 'جعبه')], ['lamp', T('Lamp', 'چراغ')], ['backpack', T('Backpack', 'کوله')], ['user', T('Mannequin', 'مانکن')], ['mic', T('Mic stand', 'پایهٔ میکروفون')]].map(([ic, t]) => `<div class="col g4" style="align-items:center;padding:8px 4px;border:1px solid var(--line);border-radius:8px;background:var(--background)">${I(ic)}<span class="fs12 ellipsis" style="max-width:64px">${t}</span></div>`).join('')}</div>
+          <div class="row g8 fs12" style="padding:8px;border:1px dashed var(--line);border-radius:8px">${I('trees', 's faint')}<span class="grow">${T('Outdoor nature pack', 'بستهٔ طبیعت')}<br><span class="faint">${T('not installed · 54 MB', 'نصب‌نشده · ۵۴ مگ')}</span></span>${btn(T('Install', 'نصب'), { size: 'xs' })}</div>
+          <div class="fs12 faint">${T('Low-poly licensed assets · Studio props 1.1.0', 'دارایی‌های کم‌چندضلعی مجوزدار')}</div></div></aside>
+      <section class="col g10" style="min-height:0">
+        <div class="canvas" style="flex:1;min-height:0;position:relative">${sceneViewport()}
+          <div class="row g6" style="position:absolute;top:10px;inset-inline-start:10px">${[['mouse-pointer-click', true], ['move'], ['rotate-3d'], ['orbit'], ['scan']].map(([ic, a]) => `<span class="btn sm icon" style="background:${a ? 'var(--cv-raised)' : 'var(--cv-floor)'};border-color:var(--cv-line);color:${a ? 'var(--cv-accent)' : 'var(--cv-muted)'}">${I(ic, 's')}</span>`).join('')}</div>
+          <div class="row g6" style="position:absolute;top:10px;inset-inline-end:10px"><span class="tabs" style="background:var(--cv-chip);border-color:var(--cv-line)">${[T('Perspective', 'پرسپکتیو'), T('Top', 'بالا'), T('Camera A', 'دوربین A')].map((t, i) => `<span class="tab ${i === 0 ? 'active' : ''}" style="${i === 0 ? 'background:var(--cv-raised);color:var(--cv-text)' : 'color:var(--cv-muted)'}">${t}</span>`).join('')}</span></div>
+          <div class="row g10" style="position:absolute;bottom:10px;left:10px;right:10px;color:var(--cv-muted);font-size:12px;direction:ltr"><span class="row g6" style="background:var(--cv-chip);border:1px solid var(--cv-line);border-radius:6px;padding:3px 8px">${I('cpu', 'xs')}${T('CPU renderer · idle', 'رندر CPU · بیکار')}</span><span style="background:var(--cv-chip);border:1px solid var(--cv-line);border-radius:6px;padding:3px 8px">${T('GPU: optional, not installed', 'GPU: اختیاری، نصب‌نشده')}</span><span class="grow"></span><span style="background:var(--cv-chip);border:1px solid var(--cv-line);border-radius:6px;padding:3px 8px">${T('metres · Y-up · approximate room from 5 photos', 'متر · محور Y بالا · اتاق تقریبی از ۵ عکس')}</span></div>
+        </div>
+        <div class="panel" style="flex:none"><div class="pb row g12" style="padding:10px 12px;gap:12px"><span class="sect-title" style="white-space:nowrap">${T('Shots', 'نماها')}</span>${[['2A', T('Push-in · Cam A', 'حرکت · دوربین A'), true, badge(T('Still set', 'تصویر ثبت شد'), 'ok')], ['2B', T('Insert · Cam B', 'درج · دوربین B'), false, badge(T('Proposed', 'پیشنهادی'), 'acc')]].map(([n, t, sel, b]) => `<div class="row g8" style="padding:6px 8px;border:1px solid ${sel ? 'var(--accentSoft)' : 'var(--line)'};border-radius:8px;white-space:nowrap;flex:none"><span class="badge out ltr">${n}</span><span class="fs13">${t}</span>${b}</div>`).join('')}<span class="grow"></span>${btn(T('Set still', 'ثبت تصویر'), { size: 'sm', icon: 'image' })}</div></div>
+      </section>
+      <aside class="insp ${C('', 'scrolly')}"><div class="insp-sec"><div class="insp-h"><span>${T('Portrait preview · Camera A', 'پیش‌نمایش عمودی · دوربین A')}</span>${badge('9:16', 'out')}</div><div class="row g12" style="align-items:flex-start"><div style="width:140px;height:249px;border-radius:8px;overflow:hidden;border:1px solid var(--line);flex:none">${portraitPreview()}</div><div class="col g6 fs12 muted"><span>${T('Framing: medium', 'کادر: متوسط')}</span><span>${T('Headroom OK', 'فضای بالای سر مناسب')}</span><span class="warn">${T('Talent at 0.62 — near subtitle band', 'بازیگر نزدیک نوار زیرنویس')}</span>${toggle(true)}<span>${T('Safe-area guides', 'راهنمای محدودهٔ امن')}</span></div></div></div>
+        ${insp(T('Camera A', 'دوربین A'), `${frow(T('Position', 'موقعیت'), `<span class="row g4 ltr">${['X 1.00', 'Y 1.40', 'Z 3.40'].map((v) => input(v, { size: 'sm', w: C(66, 58), ltr: true })).join('')}</span>`, { cols: C('80px 1fr', '64px 1fr') })}${frow(T('Rotation', 'چرخش'), `<span class="row g4 ltr">${['−8°', '34°', '0°'].map((v) => input(v, { size: 'sm', w: C(66, 58), ltr: true })).join('')}</span>`, { cols: C('80px 1fr', '64px 1fr') })}${frow(T('FOV', 'زاویه دید'), `${slider(58)}<span class="fs12 num ltr">84° · 16 mm</span>`, { cols: '80px 1fr' })}${frow(T('Device', 'دستگاه'), select('Sony ZV-E10 · gimbal', { size: 'sm', cls: 'grow' }), { cols: '80px 1fr' })}${frow(T('Shot', 'نما'), `${badge('2A', 'out')}<span class="fs12 muted">${T('linked · rev s7', 'پیوندشده · s7')}</span>`, { cols: '80px 1fr' })}`)}
+        ${insp(T('Planned path', 'مسیر برنامه‌ریزی‌شده'), `<div class="fs12 muted">${T('3 waypoints · 2.0 m push-in over 0:06 · shown as a path only, no animation playback', '۳ نقطه · ۲ متر طی ۰:۰۶ · فقط مسیر، بدون پخش انیمیشن')}</div>`, { collapsed: false })}
+        ${insp(T('Key light', 'نور اصلی'), '', { collapsed: true })}
+        ${insp(T('Revisions', 'نسخه‌ها'), `<div class="col g6 fs13"><div class="row g8">${dot('acc')}<span class="grow">s7 · ${T('draft · moved camera, added path', 'پیش‌نویس · جابه‌جایی دوربین، مسیر')}</span></div><div class="row g8">${dot('ok')}<span class="grow">s6 · ${T('approved 5 Dec · used by shots 2A, 2B', 'تأیید ۱۴ آذر · نماهای 2A و 2B')}</span>${btn(T('Compare', 'مقایسه'), { size: 'xs', kind: 'ghost' })}</div></div>`)}
+        <div class="insp-sec" style="margin-top:auto"><div class="row g8 fs12">${I('info', 'xs faint')}<span class="muted">${T('Lighting and room are illustrative estimates from photos and stated equipment — verify on site.', 'نور و اتاق تخمینی‌اند — در محل بررسی شود.')}</span></div></div>
+      </aside></div>`,
+  }),
+};
+
+export default [DIR01, DIR02, DIR03, DIR04, DIR05, MEDIA01, MEDIA02];

@@ -1,0 +1,64 @@
+# Blueberry Phase 02 — root build. Owner: A-CORE (target registration, options, toolchain policy).
+# G0-BOOTSTRAP skeleton: compiles with no third-party code (PH02-DEC-003). Windows x64 MinGW-w64 UCRT is the product
+# target; other hosts build the same sources only for cheap local contract checks (never a Windows PASS).
+cmake_minimum_required(VERSION 3.24)
+project(blueberry VERSION 0.2.0 LANGUAGES C)
+
+option(BB_BUILD_TESTS "Build CTest suites" ON)
+option(BB_WERROR "Treat warnings as errors" ON)
+option(BB_FETCH_DEPS "Download + verify pinned third-party sources (cmake/BBDepsLock.cmake); OFF at G0" OFF)
+option(BB_FAULT_INJECTION "Compile fault-injection hooks (tests only, never in an artifact)" OFF)
+set(BB_SOURCE_SHA "unknown" CACHE STRING "git SHA of the source tree, injected by CI")
+
+include(cmake/BBToolchainPolicy.cmake)
+include(cmake/BBDepsLock.cmake)
+
+set(BB_STAGE ${CMAKE_BINARY_DIR}/stage/Blueberry)
+file(MAKE_DIRECTORY ${BB_STAGE})
+
+# ---------------------------------------------------------------- A-CORE: public headers (shared ABI/API)
+add_library(bbf_headers INTERFACE)
+target_include_directories(bbf_headers INTERFACE ${CMAKE_CURRENT_SOURCE_DIR}/include)
+
+# ---------------------------------------------------------------- A-CORE: platform seam
+add_library(bbf_platform STATIC src/platform/bbf_platform.c)
+target_link_libraries(bbf_platform PUBLIC bbf_headers)
+bb_target_defaults(bbf_platform)
+
+# ---------------------------------------------------------------- A-CORE: core services
+add_library(bbf_core STATIC
+  src/core/bbf_status.c src/core/bbf_memory.c src/core/bbf_version.c src/core/bbf_negotiate.c
+  src/core/bbf_core_misc.c src/core/bbf_crypto.c src/core/bbf_jobs_stub.c src/core/bbf_host_stub.c)
+target_link_libraries(bbf_core PUBLIC bbf_headers bbf_platform)
+target_compile_definitions(bbf_core PRIVATE BBF_SOURCE_SHA="${BB_SOURCE_SHA}")
+bb_target_defaults(bbf_core)
+
+# ---------------------------------------------------------------- owner workstreams (each directory owned by its role)
+add_subdirectory(src/ui)         # B-UI      -> bb_ui
+add_subdirectory(src/storage)    # C-STORAGE -> bb_storage
+add_subdirectory(src/packages)   # D-PACKAGES-> bb_packages
+
+# ---------------------------------------------------------------- A-CORE: composition root + entrypoint
+add_library(bbf_app STATIC src/app/bbf_app.c)
+target_link_libraries(bbf_app PUBLIC bbf_core bb_ui bb_storage bb_packages)
+bb_target_defaults(bbf_app)
+
+add_executable(blueberry src/app/main.c)
+target_link_libraries(blueberry PRIVATE bbf_app)
+bb_target_defaults(blueberry)
+set_target_properties(blueberry PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${BB_STAGE})
+
+# ---------------------------------------------------------------- tests
+if(BB_BUILD_TESTS)
+  enable_testing()
+  include(cmake/BBTests.cmake)
+  add_subdirectory(tests/contract)          # A
+  add_subdirectory(tests/core)              # A
+  add_subdirectory(tests/fixtures/test_module)  # A (never staged)
+  add_subdirectory(tests/ui)                # B
+  add_subdirectory(tests/storage)           # C
+  add_subdirectory(tests/packages)          # D
+  if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/tests/acceptance/CMakeLists.txt)
+    add_subdirectory(tests/acceptance)      # E (added by E on phase02/qa)
+  endif()
+endif()

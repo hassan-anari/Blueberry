@@ -213,7 +213,7 @@
     "OV-09"
    ],
    "active_sidebar": "Content Board",
-   "secondary_tab": "Board (detail)"
+   "secondary_tab": "Board (detail — breadcrumb, no tab strip)"
   },
   {
    "id": "PLAN-05",
@@ -705,7 +705,7 @@
     "OV-11"
    ],
    "active_sidebar": "Publishing",
-   "secondary_tab": "Composer"
+   "secondary_tab": "Composer (detail — breadcrumb, no tab strip)"
   },
   {
    "id": "AUTO-01",
@@ -745,7 +745,7 @@
     "OV-07"
    ],
    "active_sidebar": "Automation",
-   "secondary_tab": "Rules"
+   "secondary_tab": "Rules (detail — breadcrumb, no tab strip)"
   },
   {
    "id": "AUTO-03",

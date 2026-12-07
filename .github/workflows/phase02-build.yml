@@ -69,6 +69,7 @@ jobs:
           msystem: UCRT64
           update: false
           install: >-
+            git
             mingw-w64-ucrt-x86_64-gcc
             mingw-w64-ucrt-x86_64-cmake
             mingw-w64-ucrt-x86_64-ninja
@@ -76,7 +77,9 @@ jobs:
       - name: Toolchain record (versions recorded, not pinned - PH02-DEC-010)
         run: |
           mkdir -p evidence
+          git config --global --add safe.directory "$(pwd)"
           SHA=$(git rev-parse HEAD)
+          test ${#SHA} = 40
           {
             echo "source_sha=$SHA"
             echo "runner=windows-2025 msystem=$MSYSTEM"

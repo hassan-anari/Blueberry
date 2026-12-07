@@ -1,2 +1,26 @@
-# Owner: C-STORAGE (seeded by A-CORE at G0). Register more tests with bb_add_test(<name> storage <sources>).
-bb_add_test(test_storage_seed storage test_storage_seed.c)
+# Owner: C-STORAGE. Register tests with bb_add_test(<name> storage <sources>) (cmake/BBTests.cmake, A).
+# BB_STORAGE_REAL is set by src/storage/CMakeLists.txt: ON when SQLite is available (BB_FETCH_DEPS=ON or A's target),
+# OFF for the G0-style stub build, in which case only the honesty seed test runs.
+if(NOT BB_STORAGE_REAL)
+  bb_add_test(test_storage_seed storage test_storage_seed.c)
+  return()
+endif()
+
+function(bb_storage_test name)
+  bb_add_test(${name} storage ${name}.c stg_test_util.c)
+  target_include_directories(${name} PRIVATE ${CMAKE_SOURCE_DIR}/src/storage ${CMAKE_CURRENT_SOURCE_DIR})
+  target_link_libraries(${name} PRIVATE ${BB_STORAGE_SQLITE_TARGET})
+  if(NOT WIN32)
+    find_package(Threads REQUIRED)
+    target_link_libraries(${name} PRIVATE Threads::Threads)
+  endif()
+  set_tests_properties(${name} PROPERTIES TIMEOUT 120)
+endfunction()
+
+bb_storage_test(test_storage_core)        # fresh DB, reopen, scope isolation, revisions, approvals, refs, FK/immutability
+bb_storage_test(test_storage_migrate)     # idempotent/interrupted migrations, unsupported version, rollback, backup/restore
+bb_storage_test(test_storage_outbox)      # atomicity, idempotency, exact ack, conflicts, crash/replay (fake remote only)
+bb_storage_test(test_storage_assets_pins) # fingerprints, missing/relink/mismatch, immutable pins, GC guard
+bb_storage_test(test_storage_settings)    # app settings: defaults, corrupt fallback, independent palettes, disk full
+bb_storage_test(test_storage_faults)      # disk full (VFS injection), busy/timeout, cancel, concurrency, WAL recovery
+bb_storage_test(test_storage_measure)     # footprint + open/recovery timing (reports numbers; bounds are generous)

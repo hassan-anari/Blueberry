@@ -1,0 +1,3 @@
+# Handoff
+
+New docs-only design branch docs/product-layout, frozen parent 349a0fdf213e6e9535d27131a058e67c04b7a68e. Scope: screen inventory + navigation proposal only. No UI mockups, design tokens, code, dependencies, workflows or changes to freeze. Verification before publishing: 267 feature IDs mapped, no unknown IDs, 46 desktop / 11 shared / 4 external. Verify remote SHA and PR metadata after push. Draft targeting PR #5 branch because freeze is not on main. Never merge without owner approval; retarget only when appropriate after parent approval. Next: review route grouping and approve design direction; make representative screens before scaling. Maintain incremental checkpoints per AGENTS.md.

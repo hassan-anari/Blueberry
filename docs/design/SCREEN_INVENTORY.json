@@ -1,0 +1,3344 @@
+{
+  "revision": "0.1.0-design-proposal",
+  "base_sha": "349a0fdf213e6e9535d27131a058e67c04b7a68e",
+  "status": "PROPOSED_FOR_OWNER_REVIEW",
+  "counts": {
+    "desktop": 46,
+    "shared": 11,
+    "external": 4,
+    "internal": 5,
+    "disabled": 3
+  },
+  "screen_groups": [
+    {
+      "group": "Access",
+      "count": 4
+    },
+    {
+      "group": "Overview & planning",
+      "count": 6
+    },
+    {
+      "group": "Brand",
+      "count": 4
+    },
+    {
+      "group": "Discovery",
+      "count": 3
+    },
+    {
+      "group": "Agent",
+      "count": 1
+    },
+    {
+      "group": "Director",
+      "count": 5
+    },
+    {
+      "group": "Media",
+      "count": 2
+    },
+    {
+      "group": "Subtitle",
+      "count": 4
+    },
+    {
+      "group": "Social",
+      "count": 9
+    },
+    {
+      "group": "Analytics",
+      "count": 3
+    },
+    {
+      "group": "Settings",
+      "count": 5
+    }
+  ],
+  "surfaces": [
+    {
+      "id": "AUTH-01",
+      "group": "Access",
+      "title": "Sign in / register",
+      "route": "auth",
+      "kind": "desktop",
+      "features": [
+        "BB-ACC-001"
+      ],
+      "description": "Signed-out local work availability explicit; cloud requires account."
+    },
+    {
+      "id": "AUTH-02",
+      "group": "Access",
+      "title": "Recovery / session",
+      "route": "auth/recovery",
+      "kind": "desktop",
+      "features": [
+        "BB-ACC-002"
+      ],
+      "description": "Recovery, expiry, retry, return to prior context."
+    },
+    {
+      "id": "AUTH-03",
+      "group": "Access",
+      "title": "Workspace chooser",
+      "route": "workspaces",
+      "kind": "desktop",
+      "features": [
+        "BB-CORE-006",
+        "BB-ACC-003"
+      ],
+      "description": "Create/select workspace and brand; preserve isolation."
+    },
+    {
+      "id": "AUTH-04",
+      "group": "Access",
+      "title": "Brand onboarding",
+      "route": "onboarding",
+      "kind": "desktop",
+      "features": [
+        "BB-BRAND-001",
+        "BB-BRAND-002",
+        "BB-BRAND-003",
+        "BB-BRAND-004",
+        "BB-BRAND-005",
+        "BB-BRAND-007",
+        "BB-BRAND-008",
+        "BB-BRAND-009",
+        "BB-BRAND-010",
+        "BB-BRAND-011"
+      ],
+      "description": "Wizard steps; website assist optional; manual path."
+    },
+    {
+      "id": "HOME-01",
+      "group": "Overview & planning",
+      "title": "Overview",
+      "route": "home",
+      "kind": "desktop",
+      "features": [
+        "BB-WORK-013",
+        "BB-PLAN-005",
+        "BB-PLAN-009",
+        "BB-AGT-010",
+        "BB-ANL-004"
+      ],
+      "description": "Current plan, upcoming tasks, actionable metrics, blockers."
+    },
+    {
+      "id": "PLAN-01",
+      "group": "Overview & planning",
+      "title": "Content board",
+      "route": "work/board",
+      "kind": "desktop",
+      "features": [
+        "BB-WORK-002",
+        "BB-WORK-003",
+        "BB-WORK-006",
+        "BB-WORK-012",
+        "BB-ACC-006",
+        "BB-PLAN-010"
+      ],
+      "description": "Kanban, filters, stage settings, archive."
+    },
+    {
+      "id": "PLAN-02",
+      "group": "Overview & planning",
+      "title": "Calendar",
+      "route": "work/calendar",
+      "kind": "desktop",
+      "features": [
+        "BB-PLAN-005",
+        "BB-PLAN-006",
+        "BB-PLAN-007",
+        "BB-PLAN-008",
+        "BB-PLAN-009",
+        "BB-PLAN-011",
+        "BB-PUB-013"
+      ],
+      "description": "Day/week/month, production vs publish dates, Jalaali/Gregorian."
+    },
+    {
+      "id": "PLAN-03",
+      "group": "Overview & planning",
+      "title": "Plan builder / review",
+      "route": "work/plan",
+      "kind": "desktop",
+      "features": [
+        "BB-PLAN-001",
+        "BB-PLAN-002",
+        "BB-PLAN-003",
+        "BB-PLAN-004",
+        "BB-PLAN-010",
+        "BB-PLAN-011",
+        "BB-PLAN-012",
+        "BB-PLAN-013",
+        "BB-AGT-009"
+      ],
+      "description": "30-day horizon editable, preview diff and approve; no silent replacement."
+    },
+    {
+      "id": "PLAN-04",
+      "group": "Overview & planning",
+      "title": "Content detail",
+      "route": "work/content/:id",
+      "kind": "desktop",
+      "features": [
+        "BB-WORK-001",
+        "BB-WORK-004",
+        "BB-WORK-005",
+        "BB-WORK-006",
+        "BB-WORK-007",
+        "BB-WORK-008",
+        "BB-WORK-009",
+        "BB-WORK-012",
+        "BB-WORK-014",
+        "BB-PLAN-003",
+        "BB-PLAN-010",
+        "BB-DIR-016",
+        "BB-ANL-005"
+      ],
+      "description": "Canonical content identity with brief, tasks, revisions, files and publication references."
+    },
+    {
+      "id": "PLAN-05",
+      "group": "Overview & planning",
+      "title": "Batch filming",
+      "route": "work/batches",
+      "kind": "desktop",
+      "features": [
+        "BB-PLAN-011",
+        "BB-DIR-012",
+        "BB-DIR-013",
+        "BB-DIR-016"
+      ],
+      "description": "Group shots, checklist and take notes."
+    },
+    {
+      "id": "BRAND-01",
+      "group": "Brand",
+      "title": "Brand profile / strategy",
+      "route": "brand/profile",
+      "kind": "desktop",
+      "features": [
+        "BB-BRAND-001",
+        "BB-BRAND-002",
+        "BB-BRAND-003",
+        "BB-BRAND-004",
+        "BB-BRAND-005",
+        "BB-BRAND-007",
+        "BB-BRAND-008",
+        "BB-BRAND-009",
+        "BB-BRAND-011"
+      ],
+      "description": "Tabs: profile, audience, goals, voice, visual kit, pillars, offers, constraints."
+    },
+    {
+      "id": "BRAND-02",
+      "group": "Brand",
+      "title": "Resources & equipment",
+      "route": "brand/resources",
+      "kind": "desktop",
+      "features": [
+        "BB-BRAND-010",
+        "BB-DIR-005",
+        "BB-DIR-006",
+        "BB-DIR-007"
+      ],
+      "description": "Equipment, crew, linked locations."
+    },
+    {
+      "id": "BRAND-03",
+      "group": "Brand",
+      "title": "Memory & persona",
+      "route": "brand/memory",
+      "kind": "desktop",
+      "features": [
+        "BB-BRAND-005",
+        "BB-BRAND-006",
+        "BB-BRAND-012",
+        "BB-AGT-007",
+        "BB-AGT-012"
+      ],
+      "description": "Provenance, proposals vs approved, revisions, delete/redact."
+    },
+    {
+      "id": "BRAND-04",
+      "group": "Brand",
+      "title": "Team & approvals",
+      "route": "brand/team",
+      "kind": "desktop",
+      "features": [
+        "BB-ACC-004",
+        "BB-ACC-005",
+        "BB-ACC-006"
+      ],
+      "description": "Roles, invites, publishing approval, assignment."
+    },
+    {
+      "id": "DISC-01",
+      "group": "Discovery",
+      "title": "Research / search",
+      "route": "discovery",
+      "kind": "desktop",
+      "features": [
+        "BB-DISC-001",
+        "BB-DISC-002",
+        "BB-DISC-003",
+        "BB-DISC-004",
+        "BB-DISC-005",
+        "BB-DISC-006",
+        "BB-DISC-007",
+        "BB-DISC-011",
+        "BB-DISC-012",
+        "BB-DISC-013",
+        "BB-DISC-014",
+        "BB-DISC-016"
+      ],
+      "description": "Permitted provider, filter/sort, watchlist/hashtag modes, manual fallback; G01/G10."
+    },
+    {
+      "id": "DISC-02",
+      "group": "Discovery",
+      "title": "Inspiration library",
+      "route": "discovery/saved",
+      "kind": "desktop",
+      "features": [
+        "BB-DISC-008",
+        "BB-DISC-009",
+        "BB-DISC-011",
+        "BB-DISC-014"
+      ],
+      "description": "Saved references and manual link import."
+    },
+    {
+      "id": "DISC-03",
+      "group": "Discovery",
+      "title": "Reference detail / brief",
+      "route": "discovery/ref/:id",
+      "kind": "desktop",
+      "features": [
+        "BB-DISC-006",
+        "BB-DISC-010",
+        "BB-DISC-012",
+        "BB-DISC-015",
+        "BB-DISC-016",
+        "BB-PLAN-003"
+      ],
+      "description": "Source/observed metrics and missingness, pattern analysis, brief handoff."
+    },
+    {
+      "id": "AGENT-01",
+      "group": "Agent",
+      "title": "Agent workspace",
+      "route": "agent",
+      "kind": "desktop",
+      "features": [
+        "BB-AGT-002",
+        "BB-AGT-003",
+        "BB-AGT-004",
+        "BB-AGT-005",
+        "BB-AGT-006",
+        "BB-AGT-008",
+        "BB-AGT-009",
+        "BB-AGT-012",
+        "BB-AGT-013",
+        "BB-AGT-014"
+      ],
+      "description": "Chat/history, tool progress, citations, proposal review, outage, budget. Also global contextual dock."
+    },
+    {
+      "id": "DIR-01",
+      "group": "Director",
+      "title": "Director project / script",
+      "route": "director/:id/script",
+      "kind": "desktop",
+      "features": [
+        "BB-DIR-001",
+        "BB-DIR-002",
+        "BB-DIR-003",
+        "BB-DIR-004",
+        "BB-DIR-010",
+        "BB-DIR-012",
+        "BB-DIR-016",
+        "BB-3D-009"
+      ],
+      "description": "Script versions, speaking time, scene breakdown, filming prep."
+    },
+    {
+      "id": "DIR-02",
+      "group": "Director",
+      "title": "Location library",
+      "route": "director/locations",
+      "kind": "desktop",
+      "features": [
+        "BB-DIR-005",
+        "BB-DIR-006",
+        "BB-DIR-007",
+        "BB-3D-003"
+      ],
+      "description": "Location cards, consented photo import, measurements and uncertainty."
+    },
+    {
+      "id": "DIR-03",
+      "group": "Director",
+      "title": "Scene editor",
+      "route": "director/:id/scene/:scene",
+      "kind": "desktop",
+      "features": [
+        "BB-3D-001",
+        "BB-3D-002",
+        "BB-3D-003",
+        "BB-3D-004",
+        "BB-3D-005",
+        "BB-3D-006",
+        "BB-3D-007",
+        "BB-3D-008",
+        "BB-3D-009",
+        "BB-3D-010",
+        "BB-3D-012",
+        "BB-DIR-006",
+        "BB-DIR-007",
+        "BB-DIR-008",
+        "BB-DIR-009"
+      ],
+      "description": "Main viewport, portrait preview, scene hierarchy, camera/light/actor inspector, assets, CPU/GPU state."
+    },
+    {
+      "id": "DIR-04",
+      "group": "Director",
+      "title": "Shot list / storyboard",
+      "route": "director/:id/shots",
+      "kind": "desktop",
+      "features": [
+        "BB-DIR-008",
+        "BB-DIR-009",
+        "BB-DIR-010",
+        "BB-DIR-011",
+        "BB-DIR-012",
+        "BB-DIR-013",
+        "BB-DIR-015",
+        "BB-DIR-016",
+        "BB-3D-009",
+        "BB-3D-010",
+        "BB-3D-011",
+        "BB-3D-012"
+      ],
+      "description": "Shot table, still previews, direction, checklist, export."
+    },
+    {
+      "id": "DIR-05",
+      "group": "Director",
+      "title": "Teleprompter",
+      "route": "director/:id/teleprompter",
+      "kind": "desktop",
+      "features": [
+        "BB-DIR-014"
+      ],
+      "description": "Focused native view, speed, scene nav, return to shot."
+    },
+    {
+      "id": "MEDIA-01",
+      "group": "Media",
+      "title": "Media library",
+      "route": "media",
+      "kind": "desktop",
+      "features": [
+        "BB-WORK-008",
+        "BB-WORK-009",
+        "BB-WORK-010",
+        "BB-WORK-011",
+        "BB-MEDIA-001",
+        "BB-MEDIA-016"
+      ],
+      "description": "Asset tags, file fingerprints, relink, storage, externally edited masters."
+    },
+    {
+      "id": "MEDIA-02",
+      "group": "Media",
+      "title": "Asset detail / preview",
+      "route": "media/:asset",
+      "kind": "desktop",
+      "features": [
+        "BB-MEDIA-001",
+        "BB-MEDIA-002",
+        "BB-MEDIA-003",
+        "BB-MEDIA-004",
+        "BB-MEDIA-005",
+        "BB-MEDIA-006",
+        "BB-MEDIA-009",
+        "BB-MEDIA-016",
+        "BB-WORK-009"
+      ],
+      "description": "Probe, playback, waveform, metadata, relink and unsupported format."
+    },
+    {
+      "id": "SUB-01",
+      "group": "Subtitle",
+      "title": "Subtitle project chooser",
+      "route": "subtitles",
+      "kind": "desktop",
+      "features": [
+        "BB-WORK-001",
+        "BB-WORK-008",
+        "BB-SUB-001",
+        "BB-SUB-007"
+      ],
+      "description": "Choose existing content or import; package needs and job state."
+    },
+    {
+      "id": "SUB-02",
+      "group": "Subtitle",
+      "title": "Subtitle Studio",
+      "route": "subtitles/:id",
+      "kind": "desktop",
+      "features": [
+        "BB-SUB-001",
+        "BB-SUB-002",
+        "BB-SUB-003",
+        "BB-SUB-004",
+        "BB-SUB-005",
+        "BB-SUB-007",
+        "BB-SUB-008",
+        "BB-SUB-009",
+        "BB-SUB-010",
+        "BB-SUB-011",
+        "BB-SUB-012",
+        "BB-SUB-013",
+        "BB-SUB-014",
+        "BB-SUB-015",
+        "BB-SUB-016",
+        "BB-SUB-017",
+        "BB-SUB-018",
+        "BB-SUB-020",
+        "BB-SUB-021",
+        "BB-SUB-022",
+        "BB-SUB-023",
+        "BB-SUB-025",
+        "BB-SUB-026",
+        "BB-SUB-027",
+        "BB-MEDIA-002",
+        "BB-MEDIA-003",
+        "BB-MEDIA-004",
+        "BB-MEDIA-005",
+        "BB-MEDIA-006",
+        "BB-MEDIA-007",
+        "BB-MEDIA-008",
+        "BB-MEDIA-009",
+        "BB-MEDIA-010",
+        "BB-MEDIA-011",
+        "BB-MEDIA-012",
+        "BB-MEDIA-013",
+        "BB-MEDIA-014",
+        "BB-MEDIA-015"
+      ],
+      "description": "Video preview, transcript, timeline, template and style inspector, semantic provider, bounded single-source trim only; no NLE."
+    },
+    {
+      "id": "SUB-03",
+      "group": "Subtitle",
+      "title": "Template catalog",
+      "route": "templates",
+      "kind": "desktop",
+      "features": [
+        "BB-TPL-001",
+        "BB-TPL-003",
+        "BB-TPL-004",
+        "BB-TPL-005",
+        "BB-TPL-006",
+        "BB-SUB-017",
+        "BB-SUB-018",
+        "BB-SUB-026"
+      ],
+      "description": "Filter, preview, install, pin, presets, fonts; common packages; reuse as Studio browser."
+    },
+    {
+      "id": "SUB-04",
+      "group": "Subtitle",
+      "title": "Export review",
+      "route": "subtitles/:id/export",
+      "kind": "desktop",
+      "features": [
+        "BB-SUB-021",
+        "BB-SUB-022",
+        "BB-SUB-023",
+        "BB-MEDIA-012",
+        "BB-MEDIA-013",
+        "BB-MEDIA-014",
+        "BB-MEDIA-015",
+        "BB-MEDIA-016"
+      ],
+      "description": "Output format/quality/encoder, path, progress/cancel/error and revision fingerprint."
+    },
+    {
+      "id": "SOC-01",
+      "group": "Social",
+      "title": "Connections",
+      "route": "social/accounts",
+      "kind": "desktop",
+      "features": [
+        "BB-SOC-001",
+        "BB-SOC-002",
+        "BB-SOC-003",
+        "BB-SOC-004",
+        "BB-SOC-005",
+        "BB-SOC-006",
+        "BB-SOC-007",
+        "BB-SOC-008"
+      ],
+      "description": "Official account connection, capability/permission states; future platforms disabled."
+    },
+    {
+      "id": "SOC-02",
+      "group": "Social",
+      "title": "Publishing queue",
+      "route": "publish",
+      "kind": "desktop",
+      "features": [
+        "BB-PUB-009",
+        "BB-PUB-010",
+        "BB-PUB-011",
+        "BB-PUB-012",
+        "BB-PUB-013",
+        "BB-PUB-014",
+        "BB-PUB-016",
+        "BB-PUB-017",
+        "BB-MEDIA-017"
+      ],
+      "description": "Scheduled/blocked/unknown/published; manual reminder instead of timed deletion."
+    },
+    {
+      "id": "SOC-03",
+      "group": "Social",
+      "title": "Post composer",
+      "route": "publish/:id",
+      "kind": "desktop",
+      "features": [
+        "BB-PUB-001",
+        "BB-PUB-002",
+        "BB-PUB-003",
+        "BB-PUB-004",
+        "BB-PUB-005",
+        "BB-PUB-006",
+        "BB-PUB-007",
+        "BB-PUB-008",
+        "BB-PUB-009",
+        "BB-PUB-015",
+        "BB-PUB-016",
+        "BB-PUB-017",
+        "BB-SUB-024",
+        "BB-ACC-005",
+        "BB-MEDIA-017"
+      ],
+      "description": "Media type, caption, cover, readiness, upload, approve/schedule/manual export."
+    },
+    {
+      "id": "AUTO-01",
+      "group": "Social",
+      "title": "Automation rules",
+      "route": "automation",
+      "kind": "desktop",
+      "features": [
+        "BB-AUTO-001",
+        "BB-AUTO-002",
+        "BB-AUTO-003",
+        "BB-AUTO-004",
+        "BB-AUTO-005",
+        "BB-AUTO-018",
+        "BB-AUTO-019",
+        "BB-AUTO-020",
+        "BB-AUTO-021"
+      ],
+      "description": "Rules list, activation/version, audit, eligible status."
+    },
+    {
+      "id": "AUTO-02",
+      "group": "Social",
+      "title": "Rule / flow builder",
+      "route": "automation/:rule",
+      "kind": "desktop",
+      "features": [
+        "BB-AUTO-001",
+        "BB-AUTO-002",
+        "BB-AUTO-003",
+        "BB-AUTO-004",
+        "BB-AUTO-005",
+        "BB-AUTO-006",
+        "BB-AUTO-007",
+        "BB-AUTO-008",
+        "BB-AUTO-009",
+        "BB-AUTO-010",
+        "BB-AUTO-011",
+        "BB-AUTO-012",
+        "BB-AUTO-015",
+        "BB-AUTO-016",
+        "BB-AUTO-017",
+        "BB-AUTO-018",
+        "BB-AUTO-019",
+        "BB-AUTO-021"
+      ],
+      "description": "Triggers, matching, flow/actions, responses, follow unknown, policy preview; simulator."
+    },
+    {
+      "id": "AUTO-03",
+      "group": "Social",
+      "title": "Response library",
+      "route": "automation/responses",
+      "kind": "desktop",
+      "features": [
+        "BB-AUTO-006",
+        "BB-AUTO-007",
+        "BB-AUTO-008",
+        "BB-AUTO-009",
+        "BB-AUTO-010",
+        "BB-AUTO-012"
+      ],
+      "description": "Reusable responses, FAQ/menu and product cards conditional."
+    },
+    {
+      "id": "AUTO-04",
+      "group": "Social",
+      "title": "Forms & leads",
+      "route": "automation/forms",
+      "kind": "desktop",
+      "features": [
+        "BB-AUTO-012",
+        "BB-AUTO-013",
+        "BB-AUTO-014"
+      ],
+      "description": "Form editor, consent, responses, export/dedupe."
+    },
+    {
+      "id": "AUTO-05",
+      "group": "Social",
+      "title": "Delivery audit",
+      "route": "automation/audit",
+      "kind": "desktop",
+      "features": [
+        "BB-AUTO-018",
+        "BB-AUTO-019",
+        "BB-AUTO-020",
+        "BB-AUTO-021",
+        "BB-SOC-007"
+      ],
+      "description": "Versions, attempts, suppression, unknown and handoff."
+    },
+    {
+      "id": "INBOX-01",
+      "group": "Social",
+      "title": "Unified inbox",
+      "route": "inbox",
+      "kind": "desktop",
+      "features": [
+        "BB-INBOX-001",
+        "BB-INBOX-002",
+        "BB-INBOX-003",
+        "BB-INBOX-004",
+        "BB-INBOX-005",
+        "BB-INBOX-006",
+        "BB-INBOX-007",
+        "BB-INBOX-008",
+        "BB-INBOX-009",
+        "BB-INBOX-010",
+        "BB-INBOX-011",
+        "BB-INBOX-012",
+        "BB-AUTO-019"
+      ],
+      "description": "Three-pane conversation/comments, notes, tags, assignment, eligible reply, AI drafts."
+    },
+    {
+      "id": "ANL-01",
+      "group": "Analytics",
+      "title": "Analytics overview",
+      "route": "analytics",
+      "kind": "desktop",
+      "features": [
+        "BB-ANL-001",
+        "BB-ANL-003",
+        "BB-ANL-004",
+        "BB-ANL-006",
+        "BB-ANL-007",
+        "BB-ANL-008",
+        "BB-ANL-009",
+        "BB-ANL-013",
+        "BB-ANL-014"
+      ],
+      "description": "Account dates, available metrics, pillars, age-normalized comparisons; missing null."
+    },
+    {
+      "id": "ANL-02",
+      "group": "Analytics",
+      "title": "Content insights",
+      "route": "analytics/content/:id",
+      "kind": "desktop",
+      "features": [
+        "BB-ANL-002",
+        "BB-ANL-003",
+        "BB-ANL-004",
+        "BB-ANL-005",
+        "BB-ANL-006",
+        "BB-ANL-007",
+        "BB-ANL-008",
+        "BB-ANL-013",
+        "BB-ANL-014"
+      ],
+      "description": "Exact remote ID/revision, snapshots, retention only if available, attribution limits."
+    },
+    {
+      "id": "ANL-03",
+      "group": "Analytics",
+      "title": "Review & experiments",
+      "route": "analytics/review",
+      "kind": "desktop",
+      "features": [
+        "BB-ANL-009",
+        "BB-ANL-010",
+        "BB-ANL-011",
+        "BB-ANL-012",
+        "BB-ANL-013",
+        "BB-AGT-010",
+        "BB-PLAN-012"
+      ],
+      "description": "Performance review, experiment tracking, proposal diff and approve."
+    },
+    {
+      "id": "SET-01",
+      "group": "Settings",
+      "title": "General & appearance",
+      "route": "settings/general",
+      "kind": "desktop",
+      "features": [
+        "BB-CORE-003",
+        "BB-CORE-004",
+        "BB-CORE-005",
+        "BB-CORE-013",
+        "BB-CORE-019"
+      ],
+      "description": "UI locale/theme, keyboard, scaling and operational language capabilities."
+    },
+    {
+      "id": "SET-02",
+      "group": "Settings",
+      "title": "Packages & resources",
+      "route": "settings/packages",
+      "kind": "desktop",
+      "features": [
+        "BB-CORE-015",
+        "BB-CORE-016",
+        "BB-CORE-017",
+        "BB-CORE-018",
+        "BB-CORE-019",
+        "BB-SUB-007",
+        "BB-TPL-001",
+        "BB-TPL-003",
+        "BB-TPL-004",
+        "BB-TPL-005",
+        "BB-3D-004"
+      ],
+      "description": "Catalog/installed/version pins/dependencies/download and offline import, size, cancel."
+    },
+    {
+      "id": "SET-03",
+      "group": "Settings",
+      "title": "Storage, sync & recovery",
+      "route": "settings/storage",
+      "kind": "desktop",
+      "features": [
+        "BB-CORE-007",
+        "BB-CORE-008",
+        "BB-CORE-009",
+        "BB-CORE-010",
+        "BB-CORE-014",
+        "BB-WORK-009",
+        "BB-WORK-011",
+        "BB-WORK-012",
+        "BB-WORK-014"
+      ],
+      "description": "Autosave, cache, outbox, conflicts, backup/recovery, relink."
+    },
+    {
+      "id": "SET-04",
+      "group": "Settings",
+      "title": "Account, privacy & support",
+      "route": "settings/account",
+      "kind": "desktop",
+      "features": [
+        "BB-ACC-001",
+        "BB-ACC-002",
+        "BB-ACC-007",
+        "BB-ACC-008",
+        "BB-ACC-009",
+        "BB-ACC-011",
+        "BB-ACC-012",
+        "BB-CORE-014",
+        "BB-AGT-004"
+      ],
+      "description": "Session, usage, subscription gated, delete/export data, diagnostics/support."
+    },
+    {
+      "id": "SET-05",
+      "group": "Settings",
+      "title": "Updates & diagnostics",
+      "route": "settings/diagnostics",
+      "kind": "desktop",
+      "features": [
+        "BB-CORE-014",
+        "BB-CORE-015",
+        "BB-CORE-018",
+        "BB-SOC-007"
+      ],
+      "description": "Version, safe update, module lifecycle state, diagnostic export."
+    },
+    {
+      "id": "OV-01",
+      "title": "Contextual agent dock",
+      "kind": "shared_surface",
+      "features": [
+        "BB-AGT-002",
+        "BB-AGT-003",
+        "BB-AGT-004",
+        "BB-AGT-005",
+        "BB-AGT-006",
+        "BB-AGT-007",
+        "BB-AGT-008",
+        "BB-AGT-009",
+        "BB-AGT-012",
+        "BB-AGT-013",
+        "BB-AGT-014"
+      ],
+      "description": "Global right/leading dock (mirror per locale), linked content scope."
+    },
+    {
+      "id": "OV-02",
+      "title": "Global search / workspace switch",
+      "kind": "shared_surface",
+      "features": [
+        "BB-CORE-006",
+        "BB-CORE-012",
+        "BB-ACC-003"
+      ],
+      "description": "Overlay; route to exact item."
+    },
+    {
+      "id": "OV-03",
+      "title": "Job center / notifications",
+      "kind": "shared_surface",
+      "features": [
+        "BB-CORE-011",
+        "BB-AGT-005",
+        "BB-INBOX-011",
+        "BB-WORK-013",
+        "BB-MEDIA-012"
+      ],
+      "description": "Cross-module jobs, progress, cancel where supported."
+    },
+    {
+      "id": "OV-04",
+      "title": "Approval / diff / conflict",
+      "kind": "shared_surface",
+      "features": [
+        "BB-AGT-008",
+        "BB-AGT-009",
+        "BB-PLAN-012",
+        "BB-WORK-007",
+        "BB-CORE-009",
+        "BB-ACC-005"
+      ],
+      "description": "Reusable revision-aware modal/sheet; approve exact digest."
+    },
+    {
+      "id": "OV-05",
+      "title": "Resource install / missing pack",
+      "kind": "shared_surface",
+      "features": [
+        "BB-CORE-017",
+        "BB-CORE-018",
+        "BB-CORE-019",
+        "BB-SUB-007",
+        "BB-TPL-004",
+        "BB-3D-004"
+      ],
+      "description": "Dependency/size/trust/pin, retry/offline import."
+    },
+    {
+      "id": "OV-06",
+      "title": "Media import / relink / consent",
+      "kind": "shared_surface",
+      "features": [
+        "BB-WORK-008",
+        "BB-WORK-009",
+        "BB-MEDIA-001",
+        "BB-MEDIA-016",
+        "BB-DIR-006",
+        "BB-SUB-006"
+      ],
+      "description": "Shared file picker and consent, no raw upload by default."
+    },
+    {
+      "id": "OV-07",
+      "title": "Capability unavailable / reconnect",
+      "kind": "shared_surface",
+      "features": [
+        "BB-CORE-008",
+        "BB-CORE-016",
+        "BB-SOC-002",
+        "BB-SOC-007",
+        "BB-SOC-008",
+        "BB-AGT-014",
+        "BB-DISC-016",
+        "BB-PUB-016"
+      ],
+      "description": "Honest offline, disabled, permission, unsupported and provider outage states."
+    },
+    {
+      "id": "OV-08",
+      "title": "Template preset / version detail",
+      "kind": "shared_surface",
+      "features": [
+        "BB-TPL-003",
+        "BB-TPL-004",
+        "BB-TPL-005",
+        "BB-TPL-006",
+        "BB-SUB-017",
+        "BB-SUB-018"
+      ],
+      "description": "Reusable browser detail, install and pin."
+    },
+    {
+      "id": "OV-09",
+      "title": "Recover / destructive confirmation",
+      "kind": "shared_surface",
+      "features": [
+        "BB-CORE-010",
+        "BB-WORK-012",
+        "BB-WORK-014",
+        "BB-ACC-011"
+      ],
+      "description": "Recover before destructive operations, explicit impact."
+    },
+    {
+      "id": "OV-10",
+      "title": "Transcription setup / model selection",
+      "kind": "shared_surface",
+      "features": [
+        "BB-SUB-001",
+        "BB-SUB-002",
+        "BB-SUB-003",
+        "BB-SUB-004",
+        "BB-SUB-005",
+        "BB-SUB-006",
+        "BB-SUB-007",
+        "BB-SUB-020",
+        "BB-SUB-027"
+      ],
+      "description": "Local model settings, glossary, optional permitted audio-only provider; consent."
+    },
+    {
+      "id": "OV-11",
+      "title": "Publication readiness / delivery details",
+      "kind": "shared_surface",
+      "features": [
+        "BB-PUB-012",
+        "BB-PUB-015",
+        "BB-PUB-016",
+        "BB-PUB-017",
+        "BB-MEDIA-017"
+      ],
+      "description": "Verify revision/upload, manual fallback and unknown state."
+    },
+    {
+      "id": "WEB-01",
+      "title": "Public product / downloads",
+      "kind": "external_surface",
+      "features": [
+        "BB-ACC-010"
+      ],
+      "description": "Public site, compatibility and signed downloads."
+    },
+    {
+      "id": "WEB-02",
+      "title": "Account / billing portal",
+      "kind": "external_surface",
+      "features": [
+        "BB-ACC-007",
+        "BB-ACC-008",
+        "BB-ACC-009",
+        "BB-ACC-011"
+      ],
+      "description": "Approved provider only; subscription/usage/privacy."
+    },
+    {
+      "id": "OPS-01",
+      "title": "Support / administration",
+      "kind": "external_surface",
+      "features": [
+        "BB-ACC-012",
+        "BB-CORE-014"
+      ],
+      "description": "Role-scoped operator console; not creator shell."
+    },
+    {
+      "id": "OPS-02",
+      "title": "Template Factory",
+      "kind": "external_surface",
+      "features": [
+        "BB-TPL-002",
+        "BB-TPL-007"
+      ],
+      "description": "Internal authoring, validation, previews, signing/publication; not seller storefront."
+    },
+    {
+      "id": "SYS-01",
+      "title": "Native shell and persistence",
+      "kind": "cross_cutting",
+      "features": [
+        "BB-CORE-001",
+        "BB-CORE-002",
+        "BB-CORE-007",
+        "BB-CORE-008",
+        "BB-CORE-009",
+        "BB-CORE-010",
+        "BB-CORE-013",
+        "BB-CORE-015",
+        "BB-CORE-017",
+        "BB-CORE-018",
+        "BB-CORE-019"
+      ],
+      "description": "Cross-cutting implementation/test; no dedicated route needed."
+    },
+    {
+      "id": "SYS-02",
+      "title": "AI service and evaluation",
+      "kind": "cross_cutting",
+      "features": [
+        "BB-AGT-001",
+        "BB-AGT-003",
+        "BB-AGT-004",
+        "BB-AGT-007",
+        "BB-AGT-008",
+        "BB-AGT-011",
+        "BB-AGT-015"
+      ],
+      "description": "Adapter, permission, injection and evaluation contracts."
+    },
+    {
+      "id": "SYS-03",
+      "title": "Provider and scheduler jobs",
+      "kind": "cross_cutting",
+      "features": [
+        "BB-SOC-003",
+        "BB-SOC-005",
+        "BB-SOC-007",
+        "BB-PUB-010",
+        "BB-PUB-017",
+        "BB-AUTO-005",
+        "BB-AUTO-018",
+        "BB-AUTO-020",
+        "BB-AUTO-021",
+        "BB-ANL-003",
+        "BB-ANL-005",
+        "BB-ANL-014",
+        "BB-MEDIA-017"
+      ],
+      "description": "Durable service operation; user sees real states."
+    },
+    {
+      "id": "SYS-04",
+      "title": "Media / render / licensing",
+      "kind": "cross_cutting",
+      "features": [
+        "BB-MEDIA-003",
+        "BB-MEDIA-004",
+        "BB-MEDIA-005",
+        "BB-MEDIA-006",
+        "BB-MEDIA-012",
+        "BB-MEDIA-013",
+        "BB-MEDIA-014",
+        "BB-MEDIA-015",
+        "BB-MEDIA-016",
+        "BB-SUB-003",
+        "BB-SUB-023",
+        "BB-TPL-002",
+        "BB-3D-001"
+      ],
+      "description": "Engine and rights acceptance separate from UI."
+    },
+    {
+      "id": "SYS-05",
+      "title": "Automation policy and isolation",
+      "kind": "cross_cutting",
+      "features": [
+        "BB-AUTO-011",
+        "BB-AUTO-015",
+        "BB-AUTO-021",
+        "BB-ACC-004",
+        "BB-ACC-005",
+        "BB-CORE-006",
+        "BB-CORE-009"
+      ],
+      "description": "Eligibility, no unauthorized effects and tenant isolation."
+    },
+    {
+      "id": "FUT-EDITOR",
+      "title": "Video Editor — V2",
+      "kind": "disabled_placeholder",
+      "features": [
+        "BB-FUT-001",
+        "BB-FUT-002",
+        "BB-FUT-003",
+        "BB-FUT-004",
+        "BB-FUT-005",
+        "BB-FUT-006",
+        "BB-FUT-007",
+        "BB-FUT-008",
+        "BB-FUT-009"
+      ],
+      "description": "No active editor route or simulated operations."
+    },
+    {
+      "id": "FUT-PLATFORMS",
+      "title": "YouTube/TikTok and other platforms",
+      "kind": "disabled_placeholder",
+      "features": [
+        "BB-FUT-010",
+        "BB-FUT-011",
+        "BB-FUT-012"
+      ],
+      "description": "Visible disabled capability entries only."
+    },
+    {
+      "id": "FUT-LATER",
+      "title": "Deferred capabilities",
+      "kind": "deferred",
+      "features": [
+        "BB-DIR-017",
+        "BB-SUB-019",
+        "BB-3D-013",
+        "BB-3D-014"
+      ],
+      "description": "No V1 UI work for mobile companion, translation, character animation or animated previs."
+    }
+  ],
+  "coverage": [
+    {
+      "feature_id": "BB-CORE-001",
+      "version": "V1",
+      "surface_ids": [
+        "SYS-01"
+      ]
+    },
+    {
+      "feature_id": "BB-CORE-002",
+      "version": "V1",
+      "surface_ids": [
+        "SYS-01"
+      ]
+    },
+    {
+      "feature_id": "BB-CORE-003",
+      "version": "V1",
+      "surface_ids": [
+        "SET-01"
+      ]
+    },
+    {
+      "feature_id": "BB-CORE-004",
+      "version": "V1",
+      "surface_ids": [
+        "SET-01"
+      ]
+    },
+    {
+      "feature_id": "BB-CORE-005",
+      "version": "V1",
+      "surface_ids": [
+        "SET-01"
+      ]
+    },
+    {
+      "feature_id": "BB-CORE-006",
+      "version": "V1",
+      "surface_ids": [
+        "AUTH-03",
+        "OV-02",
+        "SYS-05"
+      ]
+    },
+    {
+      "feature_id": "BB-CORE-007",
+      "version": "V1",
+      "surface_ids": [
+        "SET-03",
+        "SYS-01"
+      ]
+    },
+    {
+      "feature_id": "BB-CORE-008",
+      "version": "V1",
+      "surface_ids": [
+        "SET-03",
+        "OV-07",
+        "SYS-01"
+      ]
+    },
+    {
+      "feature_id": "BB-CORE-009",
+      "version": "V1",
+      "surface_ids": [
+        "SET-03",
+        "OV-04",
+        "SYS-01",
+        "SYS-05"
+      ]
+    },
+    {
+      "feature_id": "BB-CORE-010",
+      "version": "V1",
+      "surface_ids": [
+        "SET-03",
+        "OV-09",
+        "SYS-01"
+      ]
+    },
+    {
+      "feature_id": "BB-CORE-011",
+      "version": "V1",
+      "surface_ids": [
+        "OV-03"
+      ]
+    },
+    {
+      "feature_id": "BB-CORE-012",
+      "version": "V1",
+      "surface_ids": [
+        "OV-02"
+      ]
+    },
+    {
+      "feature_id": "BB-CORE-013",
+      "version": "V1",
+      "surface_ids": [
+        "SET-01",
+        "SYS-01"
+      ]
+    },
+    {
+      "feature_id": "BB-CORE-014",
+      "version": "V1",
+      "surface_ids": [
+        "SET-03",
+        "SET-04",
+        "SET-05",
+        "OPS-01"
+      ]
+    },
+    {
+      "feature_id": "BB-CORE-015",
+      "version": "V1",
+      "surface_ids": [
+        "SET-02",
+        "SET-05",
+        "SYS-01"
+      ]
+    },
+    {
+      "feature_id": "BB-CORE-016",
+      "version": "V1",
+      "surface_ids": [
+        "SET-02",
+        "OV-07"
+      ]
+    },
+    {
+      "feature_id": "BB-ACC-001",
+      "version": "V1",
+      "surface_ids": [
+        "AUTH-01",
+        "SET-04"
+      ]
+    },
+    {
+      "feature_id": "BB-ACC-002",
+      "version": "V1",
+      "surface_ids": [
+        "AUTH-02",
+        "SET-04"
+      ]
+    },
+    {
+      "feature_id": "BB-ACC-003",
+      "version": "V1",
+      "surface_ids": [
+        "AUTH-03",
+        "OV-02"
+      ]
+    },
+    {
+      "feature_id": "BB-ACC-004",
+      "version": "V1",
+      "surface_ids": [
+        "BRAND-04",
+        "SYS-05"
+      ]
+    },
+    {
+      "feature_id": "BB-ACC-005",
+      "version": "V1",
+      "surface_ids": [
+        "BRAND-04",
+        "SOC-03",
+        "OV-04",
+        "SYS-05"
+      ]
+    },
+    {
+      "feature_id": "BB-ACC-006",
+      "version": "V1",
+      "surface_ids": [
+        "PLAN-01",
+        "BRAND-04"
+      ]
+    },
+    {
+      "feature_id": "BB-ACC-007",
+      "version": "V1",
+      "surface_ids": [
+        "SET-04",
+        "WEB-02"
+      ]
+    },
+    {
+      "feature_id": "BB-ACC-008",
+      "version": "V1",
+      "surface_ids": [
+        "SET-04",
+        "WEB-02"
+      ]
+    },
+    {
+      "feature_id": "BB-ACC-009",
+      "version": "V1",
+      "surface_ids": [
+        "SET-04",
+        "WEB-02"
+      ]
+    },
+    {
+      "feature_id": "BB-ACC-010",
+      "version": "V1",
+      "surface_ids": [
+        "WEB-01"
+      ]
+    },
+    {
+      "feature_id": "BB-ACC-011",
+      "version": "V1",
+      "surface_ids": [
+        "SET-04",
+        "OV-09",
+        "WEB-02"
+      ]
+    },
+    {
+      "feature_id": "BB-ACC-012",
+      "version": "V1",
+      "surface_ids": [
+        "SET-04",
+        "OPS-01"
+      ]
+    },
+    {
+      "feature_id": "BB-BRAND-001",
+      "version": "V1",
+      "surface_ids": [
+        "AUTH-04",
+        "BRAND-01"
+      ]
+    },
+    {
+      "feature_id": "BB-BRAND-002",
+      "version": "V1",
+      "surface_ids": [
+        "AUTH-04",
+        "BRAND-01"
+      ]
+    },
+    {
+      "feature_id": "BB-BRAND-003",
+      "version": "V1",
+      "surface_ids": [
+        "AUTH-04",
+        "BRAND-01"
+      ]
+    },
+    {
+      "feature_id": "BB-BRAND-004",
+      "version": "V1",
+      "surface_ids": [
+        "AUTH-04",
+        "BRAND-01"
+      ]
+    },
+    {
+      "feature_id": "BB-BRAND-005",
+      "version": "V1",
+      "surface_ids": [
+        "AUTH-04",
+        "BRAND-01",
+        "BRAND-03"
+      ]
+    },
+    {
+      "feature_id": "BB-BRAND-006",
+      "version": "V1",
+      "surface_ids": [
+        "BRAND-03"
+      ]
+    },
+    {
+      "feature_id": "BB-BRAND-007",
+      "version": "V1",
+      "surface_ids": [
+        "AUTH-04",
+        "BRAND-01"
+      ]
+    },
+    {
+      "feature_id": "BB-BRAND-008",
+      "version": "V1",
+      "surface_ids": [
+        "AUTH-04",
+        "BRAND-01"
+      ]
+    },
+    {
+      "feature_id": "BB-BRAND-009",
+      "version": "V1",
+      "surface_ids": [
+        "AUTH-04",
+        "BRAND-01"
+      ]
+    },
+    {
+      "feature_id": "BB-BRAND-010",
+      "version": "V1",
+      "surface_ids": [
+        "AUTH-04",
+        "BRAND-02"
+      ]
+    },
+    {
+      "feature_id": "BB-BRAND-011",
+      "version": "V1",
+      "surface_ids": [
+        "AUTH-04",
+        "BRAND-01"
+      ]
+    },
+    {
+      "feature_id": "BB-BRAND-012",
+      "version": "V1",
+      "surface_ids": [
+        "BRAND-03"
+      ]
+    },
+    {
+      "feature_id": "BB-DISC-001",
+      "version": "V1",
+      "surface_ids": [
+        "DISC-01"
+      ]
+    },
+    {
+      "feature_id": "BB-DISC-002",
+      "version": "V1",
+      "surface_ids": [
+        "DISC-01"
+      ]
+    },
+    {
+      "feature_id": "BB-DISC-003",
+      "version": "V1",
+      "surface_ids": [
+        "DISC-01"
+      ]
+    },
+    {
+      "feature_id": "BB-DISC-004",
+      "version": "V1",
+      "surface_ids": [
+        "DISC-01"
+      ]
+    },
+    {
+      "feature_id": "BB-DISC-005",
+      "version": "V1",
+      "surface_ids": [
+        "DISC-01"
+      ]
+    },
+    {
+      "feature_id": "BB-DISC-006",
+      "version": "V1",
+      "surface_ids": [
+        "DISC-01",
+        "DISC-03"
+      ]
+    },
+    {
+      "feature_id": "BB-DISC-007",
+      "version": "V1",
+      "surface_ids": [
+        "DISC-01"
+      ]
+    },
+    {
+      "feature_id": "BB-DISC-008",
+      "version": "V1",
+      "surface_ids": [
+        "DISC-02"
+      ]
+    },
+    {
+      "feature_id": "BB-DISC-009",
+      "version": "V1",
+      "surface_ids": [
+        "DISC-02"
+      ]
+    },
+    {
+      "feature_id": "BB-DISC-010",
+      "version": "V1",
+      "surface_ids": [
+        "DISC-03"
+      ]
+    },
+    {
+      "feature_id": "BB-DISC-011",
+      "version": "V1",
+      "surface_ids": [
+        "DISC-01",
+        "DISC-02"
+      ]
+    },
+    {
+      "feature_id": "BB-DISC-012",
+      "version": "V1",
+      "surface_ids": [
+        "DISC-01",
+        "DISC-03"
+      ]
+    },
+    {
+      "feature_id": "BB-DISC-013",
+      "version": "V1",
+      "surface_ids": [
+        "DISC-01"
+      ]
+    },
+    {
+      "feature_id": "BB-DISC-014",
+      "version": "V1",
+      "surface_ids": [
+        "DISC-01",
+        "DISC-02"
+      ]
+    },
+    {
+      "feature_id": "BB-DISC-015",
+      "version": "V1",
+      "surface_ids": [
+        "DISC-03"
+      ]
+    },
+    {
+      "feature_id": "BB-DISC-016",
+      "version": "V1",
+      "surface_ids": [
+        "DISC-01",
+        "DISC-03",
+        "OV-07"
+      ]
+    },
+    {
+      "feature_id": "BB-PLAN-001",
+      "version": "V1",
+      "surface_ids": [
+        "PLAN-03"
+      ]
+    },
+    {
+      "feature_id": "BB-PLAN-002",
+      "version": "V1",
+      "surface_ids": [
+        "PLAN-03"
+      ]
+    },
+    {
+      "feature_id": "BB-PLAN-003",
+      "version": "V1",
+      "surface_ids": [
+        "PLAN-03",
+        "PLAN-04",
+        "DISC-03"
+      ]
+    },
+    {
+      "feature_id": "BB-PLAN-004",
+      "version": "V1",
+      "surface_ids": [
+        "PLAN-03"
+      ]
+    },
+    {
+      "feature_id": "BB-PLAN-005",
+      "version": "V1",
+      "surface_ids": [
+        "HOME-01",
+        "PLAN-02"
+      ]
+    },
+    {
+      "feature_id": "BB-PLAN-006",
+      "version": "V1",
+      "surface_ids": [
+        "PLAN-02"
+      ]
+    },
+    {
+      "feature_id": "BB-PLAN-007",
+      "version": "V1",
+      "surface_ids": [
+        "PLAN-02"
+      ]
+    },
+    {
+      "feature_id": "BB-PLAN-008",
+      "version": "V1",
+      "surface_ids": [
+        "PLAN-02"
+      ]
+    },
+    {
+      "feature_id": "BB-PLAN-009",
+      "version": "V1",
+      "surface_ids": [
+        "HOME-01",
+        "PLAN-02"
+      ]
+    },
+    {
+      "feature_id": "BB-PLAN-010",
+      "version": "V1",
+      "surface_ids": [
+        "PLAN-01",
+        "PLAN-03",
+        "PLAN-04"
+      ]
+    },
+    {
+      "feature_id": "BB-PLAN-011",
+      "version": "V1",
+      "surface_ids": [
+        "PLAN-02",
+        "PLAN-03",
+        "PLAN-05"
+      ]
+    },
+    {
+      "feature_id": "BB-PLAN-012",
+      "version": "V1",
+      "surface_ids": [
+        "PLAN-03",
+        "ANL-03",
+        "OV-04"
+      ]
+    },
+    {
+      "feature_id": "BB-PLAN-013",
+      "version": "V1",
+      "surface_ids": [
+        "PLAN-03"
+      ]
+    },
+    {
+      "feature_id": "BB-WORK-001",
+      "version": "V1",
+      "surface_ids": [
+        "PLAN-04",
+        "SUB-01"
+      ]
+    },
+    {
+      "feature_id": "BB-WORK-002",
+      "version": "V1",
+      "surface_ids": [
+        "PLAN-01"
+      ]
+    },
+    {
+      "feature_id": "BB-WORK-003",
+      "version": "V1",
+      "surface_ids": [
+        "PLAN-01"
+      ]
+    },
+    {
+      "feature_id": "BB-WORK-004",
+      "version": "V1",
+      "surface_ids": [
+        "PLAN-04"
+      ]
+    },
+    {
+      "feature_id": "BB-WORK-005",
+      "version": "V1",
+      "surface_ids": [
+        "PLAN-04"
+      ]
+    },
+    {
+      "feature_id": "BB-WORK-006",
+      "version": "V1",
+      "surface_ids": [
+        "PLAN-01",
+        "PLAN-04"
+      ]
+    },
+    {
+      "feature_id": "BB-WORK-007",
+      "version": "V1",
+      "surface_ids": [
+        "PLAN-04",
+        "OV-04"
+      ]
+    },
+    {
+      "feature_id": "BB-WORK-008",
+      "version": "V1",
+      "surface_ids": [
+        "PLAN-04",
+        "MEDIA-01",
+        "SUB-01",
+        "OV-06"
+      ]
+    },
+    {
+      "feature_id": "BB-WORK-009",
+      "version": "V1",
+      "surface_ids": [
+        "PLAN-04",
+        "MEDIA-01",
+        "MEDIA-02",
+        "SET-03",
+        "OV-06"
+      ]
+    },
+    {
+      "feature_id": "BB-WORK-010",
+      "version": "V1",
+      "surface_ids": [
+        "MEDIA-01"
+      ]
+    },
+    {
+      "feature_id": "BB-WORK-011",
+      "version": "V1",
+      "surface_ids": [
+        "MEDIA-01",
+        "SET-03"
+      ]
+    },
+    {
+      "feature_id": "BB-WORK-012",
+      "version": "V1",
+      "surface_ids": [
+        "PLAN-01",
+        "PLAN-04",
+        "SET-03",
+        "OV-09"
+      ]
+    },
+    {
+      "feature_id": "BB-WORK-013",
+      "version": "V1",
+      "surface_ids": [
+        "HOME-01",
+        "OV-03"
+      ]
+    },
+    {
+      "feature_id": "BB-WORK-014",
+      "version": "V1",
+      "surface_ids": [
+        "PLAN-04",
+        "SET-03",
+        "OV-09"
+      ]
+    },
+    {
+      "feature_id": "BB-AGT-001",
+      "version": "V1",
+      "surface_ids": [
+        "SYS-02"
+      ]
+    },
+    {
+      "feature_id": "BB-AGT-002",
+      "version": "V1",
+      "surface_ids": [
+        "AGENT-01",
+        "OV-01"
+      ]
+    },
+    {
+      "feature_id": "BB-AGT-003",
+      "version": "V1",
+      "surface_ids": [
+        "AGENT-01",
+        "OV-01",
+        "SYS-02"
+      ]
+    },
+    {
+      "feature_id": "BB-AGT-004",
+      "version": "V1",
+      "surface_ids": [
+        "AGENT-01",
+        "SET-04",
+        "OV-01",
+        "SYS-02"
+      ]
+    },
+    {
+      "feature_id": "BB-AGT-005",
+      "version": "V1",
+      "surface_ids": [
+        "AGENT-01",
+        "OV-01",
+        "OV-03"
+      ]
+    },
+    {
+      "feature_id": "BB-AGT-006",
+      "version": "V1",
+      "surface_ids": [
+        "AGENT-01",
+        "OV-01"
+      ]
+    },
+    {
+      "feature_id": "BB-AGT-007",
+      "version": "V1",
+      "surface_ids": [
+        "BRAND-03",
+        "OV-01",
+        "SYS-02"
+      ]
+    },
+    {
+      "feature_id": "BB-AGT-008",
+      "version": "V1",
+      "surface_ids": [
+        "AGENT-01",
+        "OV-01",
+        "OV-04",
+        "SYS-02"
+      ]
+    },
+    {
+      "feature_id": "BB-AGT-009",
+      "version": "V1",
+      "surface_ids": [
+        "PLAN-03",
+        "AGENT-01",
+        "OV-01",
+        "OV-04"
+      ]
+    },
+    {
+      "feature_id": "BB-AGT-010",
+      "version": "V1",
+      "surface_ids": [
+        "HOME-01",
+        "ANL-03"
+      ]
+    },
+    {
+      "feature_id": "BB-AGT-011",
+      "version": "V1",
+      "surface_ids": [
+        "SYS-02"
+      ]
+    },
+    {
+      "feature_id": "BB-AGT-012",
+      "version": "V1",
+      "surface_ids": [
+        "BRAND-03",
+        "AGENT-01",
+        "OV-01"
+      ]
+    },
+    {
+      "feature_id": "BB-AGT-013",
+      "version": "V1",
+      "surface_ids": [
+        "AGENT-01",
+        "OV-01"
+      ]
+    },
+    {
+      "feature_id": "BB-AGT-014",
+      "version": "V1",
+      "surface_ids": [
+        "AGENT-01",
+        "OV-01",
+        "OV-07"
+      ]
+    },
+    {
+      "feature_id": "BB-AGT-015",
+      "version": "V1",
+      "surface_ids": [
+        "SYS-02"
+      ]
+    },
+    {
+      "feature_id": "BB-DIR-001",
+      "version": "V1",
+      "surface_ids": [
+        "DIR-01"
+      ]
+    },
+    {
+      "feature_id": "BB-DIR-002",
+      "version": "V1",
+      "surface_ids": [
+        "DIR-01"
+      ]
+    },
+    {
+      "feature_id": "BB-DIR-003",
+      "version": "V1",
+      "surface_ids": [
+        "DIR-01"
+      ]
+    },
+    {
+      "feature_id": "BB-DIR-004",
+      "version": "V1",
+      "surface_ids": [
+        "DIR-01"
+      ]
+    },
+    {
+      "feature_id": "BB-DIR-005",
+      "version": "V1",
+      "surface_ids": [
+        "BRAND-02",
+        "DIR-02"
+      ]
+    },
+    {
+      "feature_id": "BB-DIR-006",
+      "version": "V1",
+      "surface_ids": [
+        "BRAND-02",
+        "DIR-02",
+        "DIR-03",
+        "OV-06"
+      ]
+    },
+    {
+      "feature_id": "BB-DIR-007",
+      "version": "V1",
+      "surface_ids": [
+        "BRAND-02",
+        "DIR-02",
+        "DIR-03"
+      ]
+    },
+    {
+      "feature_id": "BB-DIR-008",
+      "version": "V1",
+      "surface_ids": [
+        "DIR-03",
+        "DIR-04"
+      ]
+    },
+    {
+      "feature_id": "BB-DIR-009",
+      "version": "V1",
+      "surface_ids": [
+        "DIR-03",
+        "DIR-04"
+      ]
+    },
+    {
+      "feature_id": "BB-DIR-010",
+      "version": "V1",
+      "surface_ids": [
+        "DIR-01",
+        "DIR-04"
+      ]
+    },
+    {
+      "feature_id": "BB-DIR-011",
+      "version": "V1",
+      "surface_ids": [
+        "DIR-04"
+      ]
+    },
+    {
+      "feature_id": "BB-DIR-012",
+      "version": "V1",
+      "surface_ids": [
+        "PLAN-05",
+        "DIR-01",
+        "DIR-04"
+      ]
+    },
+    {
+      "feature_id": "BB-DIR-013",
+      "version": "V1",
+      "surface_ids": [
+        "PLAN-05",
+        "DIR-04"
+      ]
+    },
+    {
+      "feature_id": "BB-DIR-014",
+      "version": "V1",
+      "surface_ids": [
+        "DIR-05"
+      ]
+    },
+    {
+      "feature_id": "BB-DIR-015",
+      "version": "V1",
+      "surface_ids": [
+        "DIR-04"
+      ]
+    },
+    {
+      "feature_id": "BB-DIR-016",
+      "version": "V1",
+      "surface_ids": [
+        "PLAN-04",
+        "PLAN-05",
+        "DIR-01",
+        "DIR-04"
+      ]
+    },
+    {
+      "feature_id": "BB-DIR-017",
+      "version": "Future",
+      "surface_ids": [
+        "FUT-LATER"
+      ]
+    },
+    {
+      "feature_id": "BB-MEDIA-001",
+      "version": "V1",
+      "surface_ids": [
+        "MEDIA-01",
+        "MEDIA-02",
+        "OV-06"
+      ]
+    },
+    {
+      "feature_id": "BB-MEDIA-002",
+      "version": "V1",
+      "surface_ids": [
+        "MEDIA-02",
+        "SUB-02"
+      ]
+    },
+    {
+      "feature_id": "BB-MEDIA-003",
+      "version": "V1",
+      "surface_ids": [
+        "MEDIA-02",
+        "SUB-02",
+        "SYS-04"
+      ]
+    },
+    {
+      "feature_id": "BB-MEDIA-004",
+      "version": "V1",
+      "surface_ids": [
+        "MEDIA-02",
+        "SUB-02",
+        "SYS-04"
+      ]
+    },
+    {
+      "feature_id": "BB-MEDIA-005",
+      "version": "V1",
+      "surface_ids": [
+        "MEDIA-02",
+        "SUB-02",
+        "SYS-04"
+      ]
+    },
+    {
+      "feature_id": "BB-MEDIA-006",
+      "version": "V1",
+      "surface_ids": [
+        "MEDIA-02",
+        "SUB-02",
+        "SYS-04"
+      ]
+    },
+    {
+      "feature_id": "BB-MEDIA-007",
+      "version": "V1",
+      "surface_ids": [
+        "SUB-02"
+      ]
+    },
+    {
+      "feature_id": "BB-MEDIA-008",
+      "version": "V1",
+      "surface_ids": [
+        "SUB-02"
+      ]
+    },
+    {
+      "feature_id": "BB-MEDIA-009",
+      "version": "V1",
+      "surface_ids": [
+        "MEDIA-02",
+        "SUB-02"
+      ]
+    },
+    {
+      "feature_id": "BB-MEDIA-010",
+      "version": "V1",
+      "surface_ids": [
+        "SUB-02"
+      ]
+    },
+    {
+      "feature_id": "BB-MEDIA-011",
+      "version": "V1",
+      "surface_ids": [
+        "SUB-02"
+      ]
+    },
+    {
+      "feature_id": "BB-MEDIA-012",
+      "version": "V1",
+      "surface_ids": [
+        "SUB-02",
+        "SUB-04",
+        "OV-03",
+        "SYS-04"
+      ]
+    },
+    {
+      "feature_id": "BB-MEDIA-013",
+      "version": "V1",
+      "surface_ids": [
+        "SUB-02",
+        "SUB-04",
+        "SYS-04"
+      ]
+    },
+    {
+      "feature_id": "BB-MEDIA-014",
+      "version": "V1",
+      "surface_ids": [
+        "SUB-02",
+        "SUB-04",
+        "SYS-04"
+      ]
+    },
+    {
+      "feature_id": "BB-MEDIA-015",
+      "version": "V1",
+      "surface_ids": [
+        "SUB-02",
+        "SUB-04",
+        "SYS-04"
+      ]
+    },
+    {
+      "feature_id": "BB-MEDIA-016",
+      "version": "V1",
+      "surface_ids": [
+        "MEDIA-01",
+        "MEDIA-02",
+        "SUB-04",
+        "OV-06",
+        "SYS-04"
+      ]
+    },
+    {
+      "feature_id": "BB-MEDIA-017",
+      "version": "V1",
+      "surface_ids": [
+        "SOC-02",
+        "SOC-03",
+        "OV-11",
+        "SYS-03"
+      ]
+    },
+    {
+      "feature_id": "BB-SUB-001",
+      "version": "V1",
+      "surface_ids": [
+        "SUB-01",
+        "SUB-02",
+        "OV-10"
+      ]
+    },
+    {
+      "feature_id": "BB-SUB-002",
+      "version": "V1",
+      "surface_ids": [
+        "SUB-02",
+        "OV-10"
+      ]
+    },
+    {
+      "feature_id": "BB-SUB-003",
+      "version": "V1",
+      "surface_ids": [
+        "SUB-02",
+        "OV-10",
+        "SYS-04"
+      ]
+    },
+    {
+      "feature_id": "BB-SUB-004",
+      "version": "V1",
+      "surface_ids": [
+        "SUB-02",
+        "OV-10"
+      ]
+    },
+    {
+      "feature_id": "BB-SUB-005",
+      "version": "V1",
+      "surface_ids": [
+        "SUB-02",
+        "OV-10"
+      ]
+    },
+    {
+      "feature_id": "BB-SUB-006",
+      "version": "V1",
+      "surface_ids": [
+        "OV-06",
+        "OV-10"
+      ]
+    },
+    {
+      "feature_id": "BB-SUB-007",
+      "version": "V1",
+      "surface_ids": [
+        "SUB-01",
+        "SUB-02",
+        "SET-02",
+        "OV-05",
+        "OV-10"
+      ]
+    },
+    {
+      "feature_id": "BB-SUB-008",
+      "version": "V1",
+      "surface_ids": [
+        "SUB-02"
+      ]
+    },
+    {
+      "feature_id": "BB-SUB-009",
+      "version": "V1",
+      "surface_ids": [
+        "SUB-02"
+      ]
+    },
+    {
+      "feature_id": "BB-SUB-010",
+      "version": "V1",
+      "surface_ids": [
+        "SUB-02"
+      ]
+    },
+    {
+      "feature_id": "BB-SUB-011",
+      "version": "V1",
+      "surface_ids": [
+        "SUB-02"
+      ]
+    },
+    {
+      "feature_id": "BB-SUB-012",
+      "version": "V1",
+      "surface_ids": [
+        "SUB-02"
+      ]
+    },
+    {
+      "feature_id": "BB-SUB-013",
+      "version": "V1",
+      "surface_ids": [
+        "SUB-02"
+      ]
+    },
+    {
+      "feature_id": "BB-SUB-014",
+      "version": "V1",
+      "surface_ids": [
+        "SUB-02"
+      ]
+    },
+    {
+      "feature_id": "BB-SUB-015",
+      "version": "V1",
+      "surface_ids": [
+        "SUB-02"
+      ]
+    },
+    {
+      "feature_id": "BB-SUB-016",
+      "version": "V1",
+      "surface_ids": [
+        "SUB-02"
+      ]
+    },
+    {
+      "feature_id": "BB-SUB-017",
+      "version": "V1",
+      "surface_ids": [
+        "SUB-02",
+        "SUB-03",
+        "OV-08"
+      ]
+    },
+    {
+      "feature_id": "BB-SUB-018",
+      "version": "V1",
+      "surface_ids": [
+        "SUB-02",
+        "SUB-03",
+        "OV-08"
+      ]
+    },
+    {
+      "feature_id": "BB-SUB-019",
+      "version": "Future",
+      "surface_ids": [
+        "FUT-LATER"
+      ]
+    },
+    {
+      "feature_id": "BB-SUB-020",
+      "version": "V1",
+      "surface_ids": [
+        "SUB-02",
+        "OV-10"
+      ]
+    },
+    {
+      "feature_id": "BB-SUB-021",
+      "version": "V1",
+      "surface_ids": [
+        "SUB-02",
+        "SUB-04"
+      ]
+    },
+    {
+      "feature_id": "BB-SUB-022",
+      "version": "V1",
+      "surface_ids": [
+        "SUB-02",
+        "SUB-04"
+      ]
+    },
+    {
+      "feature_id": "BB-SUB-023",
+      "version": "V1",
+      "surface_ids": [
+        "SUB-02",
+        "SUB-04",
+        "SYS-04"
+      ]
+    },
+    {
+      "feature_id": "BB-SUB-024",
+      "version": "V1",
+      "surface_ids": [
+        "SOC-03"
+      ]
+    },
+    {
+      "feature_id": "BB-SUB-025",
+      "version": "V1",
+      "surface_ids": [
+        "SUB-02"
+      ]
+    },
+    {
+      "feature_id": "BB-SUB-026",
+      "version": "V1",
+      "surface_ids": [
+        "SUB-02",
+        "SUB-03"
+      ]
+    },
+    {
+      "feature_id": "BB-TPL-001",
+      "version": "V1",
+      "surface_ids": [
+        "SUB-03",
+        "SET-02"
+      ]
+    },
+    {
+      "feature_id": "BB-TPL-002",
+      "version": "V1",
+      "surface_ids": [
+        "OPS-02",
+        "SYS-04"
+      ]
+    },
+    {
+      "feature_id": "BB-TPL-003",
+      "version": "V1",
+      "surface_ids": [
+        "SUB-03",
+        "SET-02",
+        "OV-08"
+      ]
+    },
+    {
+      "feature_id": "BB-TPL-004",
+      "version": "V1",
+      "surface_ids": [
+        "SUB-03",
+        "SET-02",
+        "OV-05",
+        "OV-08"
+      ]
+    },
+    {
+      "feature_id": "BB-TPL-005",
+      "version": "V1",
+      "surface_ids": [
+        "SUB-03",
+        "SET-02",
+        "OV-08"
+      ]
+    },
+    {
+      "feature_id": "BB-TPL-006",
+      "version": "V1",
+      "surface_ids": [
+        "SUB-03",
+        "OV-08"
+      ]
+    },
+    {
+      "feature_id": "BB-SOC-001",
+      "version": "V1",
+      "surface_ids": [
+        "SOC-01"
+      ]
+    },
+    {
+      "feature_id": "BB-SOC-002",
+      "version": "V1",
+      "surface_ids": [
+        "SOC-01",
+        "OV-07"
+      ]
+    },
+    {
+      "feature_id": "BB-SOC-003",
+      "version": "V1",
+      "surface_ids": [
+        "SOC-01",
+        "SYS-03"
+      ]
+    },
+    {
+      "feature_id": "BB-SOC-004",
+      "version": "V1",
+      "surface_ids": [
+        "SOC-01"
+      ]
+    },
+    {
+      "feature_id": "BB-SOC-005",
+      "version": "V1",
+      "surface_ids": [
+        "SOC-01",
+        "SYS-03"
+      ]
+    },
+    {
+      "feature_id": "BB-SOC-006",
+      "version": "V1",
+      "surface_ids": [
+        "SOC-01"
+      ]
+    },
+    {
+      "feature_id": "BB-SOC-007",
+      "version": "V1",
+      "surface_ids": [
+        "SOC-01",
+        "AUTO-05",
+        "SET-05",
+        "OV-07",
+        "SYS-03"
+      ]
+    },
+    {
+      "feature_id": "BB-SOC-008",
+      "version": "V1",
+      "surface_ids": [
+        "SOC-01",
+        "OV-07"
+      ]
+    },
+    {
+      "feature_id": "BB-PUB-001",
+      "version": "V1",
+      "surface_ids": [
+        "SOC-03"
+      ]
+    },
+    {
+      "feature_id": "BB-PUB-002",
+      "version": "V1",
+      "surface_ids": [
+        "SOC-03"
+      ]
+    },
+    {
+      "feature_id": "BB-PUB-003",
+      "version": "V1",
+      "surface_ids": [
+        "SOC-03"
+      ]
+    },
+    {
+      "feature_id": "BB-PUB-004",
+      "version": "V1",
+      "surface_ids": [
+        "SOC-03"
+      ]
+    },
+    {
+      "feature_id": "BB-PUB-005",
+      "version": "V1",
+      "surface_ids": [
+        "SOC-03"
+      ]
+    },
+    {
+      "feature_id": "BB-PUB-006",
+      "version": "V1",
+      "surface_ids": [
+        "SOC-03"
+      ]
+    },
+    {
+      "feature_id": "BB-PUB-007",
+      "version": "V1",
+      "surface_ids": [
+        "SOC-03"
+      ]
+    },
+    {
+      "feature_id": "BB-PUB-008",
+      "version": "V1",
+      "surface_ids": [
+        "SOC-03"
+      ]
+    },
+    {
+      "feature_id": "BB-PUB-009",
+      "version": "V1",
+      "surface_ids": [
+        "SOC-02",
+        "SOC-03"
+      ]
+    },
+    {
+      "feature_id": "BB-PUB-010",
+      "version": "V1",
+      "surface_ids": [
+        "SOC-02",
+        "SYS-03"
+      ]
+    },
+    {
+      "feature_id": "BB-PUB-011",
+      "version": "V1",
+      "surface_ids": [
+        "SOC-02"
+      ]
+    },
+    {
+      "feature_id": "BB-PUB-012",
+      "version": "V1",
+      "surface_ids": [
+        "SOC-02",
+        "OV-11"
+      ]
+    },
+    {
+      "feature_id": "BB-PUB-013",
+      "version": "V1",
+      "surface_ids": [
+        "PLAN-02",
+        "SOC-02"
+      ]
+    },
+    {
+      "feature_id": "BB-PUB-014",
+      "version": "V1",
+      "surface_ids": [
+        "SOC-02"
+      ]
+    },
+    {
+      "feature_id": "BB-PUB-015",
+      "version": "V1",
+      "surface_ids": [
+        "SOC-03",
+        "OV-11"
+      ]
+    },
+    {
+      "feature_id": "BB-PUB-016",
+      "version": "V1",
+      "surface_ids": [
+        "SOC-02",
+        "SOC-03",
+        "OV-07",
+        "OV-11"
+      ]
+    },
+    {
+      "feature_id": "BB-PUB-017",
+      "version": "V1",
+      "surface_ids": [
+        "SOC-02",
+        "SOC-03",
+        "OV-11",
+        "SYS-03"
+      ]
+    },
+    {
+      "feature_id": "BB-AUTO-001",
+      "version": "V1",
+      "surface_ids": [
+        "AUTO-01",
+        "AUTO-02"
+      ]
+    },
+    {
+      "feature_id": "BB-AUTO-002",
+      "version": "V1",
+      "surface_ids": [
+        "AUTO-01",
+        "AUTO-02"
+      ]
+    },
+    {
+      "feature_id": "BB-AUTO-003",
+      "version": "V1",
+      "surface_ids": [
+        "AUTO-01",
+        "AUTO-02"
+      ]
+    },
+    {
+      "feature_id": "BB-AUTO-004",
+      "version": "V1",
+      "surface_ids": [
+        "AUTO-01",
+        "AUTO-02"
+      ]
+    },
+    {
+      "feature_id": "BB-AUTO-005",
+      "version": "V1",
+      "surface_ids": [
+        "AUTO-01",
+        "AUTO-02",
+        "SYS-03"
+      ]
+    },
+    {
+      "feature_id": "BB-AUTO-006",
+      "version": "V1",
+      "surface_ids": [
+        "AUTO-02",
+        "AUTO-03"
+      ]
+    },
+    {
+      "feature_id": "BB-AUTO-007",
+      "version": "V1",
+      "surface_ids": [
+        "AUTO-02",
+        "AUTO-03"
+      ]
+    },
+    {
+      "feature_id": "BB-AUTO-008",
+      "version": "V1",
+      "surface_ids": [
+        "AUTO-02",
+        "AUTO-03"
+      ]
+    },
+    {
+      "feature_id": "BB-AUTO-009",
+      "version": "V1",
+      "surface_ids": [
+        "AUTO-02",
+        "AUTO-03"
+      ]
+    },
+    {
+      "feature_id": "BB-AUTO-010",
+      "version": "V1",
+      "surface_ids": [
+        "AUTO-02",
+        "AUTO-03"
+      ]
+    },
+    {
+      "feature_id": "BB-AUTO-011",
+      "version": "V1",
+      "surface_ids": [
+        "AUTO-02",
+        "SYS-05"
+      ]
+    },
+    {
+      "feature_id": "BB-AUTO-012",
+      "version": "V1",
+      "surface_ids": [
+        "AUTO-02",
+        "AUTO-03",
+        "AUTO-04"
+      ]
+    },
+    {
+      "feature_id": "BB-AUTO-013",
+      "version": "V1",
+      "surface_ids": [
+        "AUTO-04"
+      ]
+    },
+    {
+      "feature_id": "BB-AUTO-014",
+      "version": "V1",
+      "surface_ids": [
+        "AUTO-04"
+      ]
+    },
+    {
+      "feature_id": "BB-AUTO-015",
+      "version": "V1",
+      "surface_ids": [
+        "AUTO-02",
+        "SYS-05"
+      ]
+    },
+    {
+      "feature_id": "BB-AUTO-016",
+      "version": "V1",
+      "surface_ids": [
+        "AUTO-02"
+      ]
+    },
+    {
+      "feature_id": "BB-AUTO-017",
+      "version": "V1",
+      "surface_ids": [
+        "AUTO-02"
+      ]
+    },
+    {
+      "feature_id": "BB-AUTO-018",
+      "version": "V1",
+      "surface_ids": [
+        "AUTO-01",
+        "AUTO-02",
+        "AUTO-05",
+        "SYS-03"
+      ]
+    },
+    {
+      "feature_id": "BB-AUTO-019",
+      "version": "V1",
+      "surface_ids": [
+        "AUTO-01",
+        "AUTO-02",
+        "AUTO-05",
+        "INBOX-01"
+      ]
+    },
+    {
+      "feature_id": "BB-AUTO-020",
+      "version": "V1",
+      "surface_ids": [
+        "AUTO-01",
+        "AUTO-05",
+        "SYS-03"
+      ]
+    },
+    {
+      "feature_id": "BB-AUTO-021",
+      "version": "V1",
+      "surface_ids": [
+        "AUTO-01",
+        "AUTO-02",
+        "AUTO-05",
+        "SYS-03",
+        "SYS-05"
+      ]
+    },
+    {
+      "feature_id": "BB-INBOX-001",
+      "version": "V1",
+      "surface_ids": [
+        "INBOX-01"
+      ]
+    },
+    {
+      "feature_id": "BB-INBOX-002",
+      "version": "V1",
+      "surface_ids": [
+        "INBOX-01"
+      ]
+    },
+    {
+      "feature_id": "BB-INBOX-003",
+      "version": "V1",
+      "surface_ids": [
+        "INBOX-01"
+      ]
+    },
+    {
+      "feature_id": "BB-INBOX-004",
+      "version": "V1",
+      "surface_ids": [
+        "INBOX-01"
+      ]
+    },
+    {
+      "feature_id": "BB-INBOX-005",
+      "version": "V1",
+      "surface_ids": [
+        "INBOX-01"
+      ]
+    },
+    {
+      "feature_id": "BB-INBOX-006",
+      "version": "V1",
+      "surface_ids": [
+        "INBOX-01"
+      ]
+    },
+    {
+      "feature_id": "BB-INBOX-007",
+      "version": "V1",
+      "surface_ids": [
+        "INBOX-01"
+      ]
+    },
+    {
+      "feature_id": "BB-INBOX-008",
+      "version": "V1",
+      "surface_ids": [
+        "INBOX-01"
+      ]
+    },
+    {
+      "feature_id": "BB-INBOX-009",
+      "version": "V1",
+      "surface_ids": [
+        "INBOX-01"
+      ]
+    },
+    {
+      "feature_id": "BB-INBOX-010",
+      "version": "V1",
+      "surface_ids": [
+        "INBOX-01"
+      ]
+    },
+    {
+      "feature_id": "BB-INBOX-011",
+      "version": "V1",
+      "surface_ids": [
+        "INBOX-01",
+        "OV-03"
+      ]
+    },
+    {
+      "feature_id": "BB-INBOX-012",
+      "version": "V1",
+      "surface_ids": [
+        "INBOX-01"
+      ]
+    },
+    {
+      "feature_id": "BB-ANL-001",
+      "version": "V1",
+      "surface_ids": [
+        "ANL-01"
+      ]
+    },
+    {
+      "feature_id": "BB-ANL-002",
+      "version": "V1",
+      "surface_ids": [
+        "ANL-02"
+      ]
+    },
+    {
+      "feature_id": "BB-ANL-003",
+      "version": "V1",
+      "surface_ids": [
+        "ANL-01",
+        "ANL-02",
+        "SYS-03"
+      ]
+    },
+    {
+      "feature_id": "BB-ANL-004",
+      "version": "V1",
+      "surface_ids": [
+        "HOME-01",
+        "ANL-01",
+        "ANL-02"
+      ]
+    },
+    {
+      "feature_id": "BB-ANL-005",
+      "version": "V1",
+      "surface_ids": [
+        "PLAN-04",
+        "ANL-02",
+        "SYS-03"
+      ]
+    },
+    {
+      "feature_id": "BB-ANL-006",
+      "version": "V1",
+      "surface_ids": [
+        "ANL-01",
+        "ANL-02"
+      ]
+    },
+    {
+      "feature_id": "BB-ANL-007",
+      "version": "V1",
+      "surface_ids": [
+        "ANL-01",
+        "ANL-02"
+      ]
+    },
+    {
+      "feature_id": "BB-ANL-008",
+      "version": "V1",
+      "surface_ids": [
+        "ANL-01",
+        "ANL-02"
+      ]
+    },
+    {
+      "feature_id": "BB-ANL-009",
+      "version": "V1",
+      "surface_ids": [
+        "ANL-01",
+        "ANL-03"
+      ]
+    },
+    {
+      "feature_id": "BB-ANL-010",
+      "version": "V1",
+      "surface_ids": [
+        "ANL-03"
+      ]
+    },
+    {
+      "feature_id": "BB-ANL-011",
+      "version": "V1",
+      "surface_ids": [
+        "ANL-03"
+      ]
+    },
+    {
+      "feature_id": "BB-ANL-012",
+      "version": "V1",
+      "surface_ids": [
+        "ANL-03"
+      ]
+    },
+    {
+      "feature_id": "BB-ANL-013",
+      "version": "V1",
+      "surface_ids": [
+        "ANL-01",
+        "ANL-02",
+        "ANL-03"
+      ]
+    },
+    {
+      "feature_id": "BB-ANL-014",
+      "version": "V1",
+      "surface_ids": [
+        "ANL-01",
+        "ANL-02",
+        "SYS-03"
+      ]
+    },
+    {
+      "feature_id": "BB-FUT-001",
+      "version": "V2",
+      "surface_ids": [
+        "FUT-EDITOR"
+      ]
+    },
+    {
+      "feature_id": "BB-FUT-002",
+      "version": "V2",
+      "surface_ids": [
+        "FUT-EDITOR"
+      ]
+    },
+    {
+      "feature_id": "BB-FUT-003",
+      "version": "V2",
+      "surface_ids": [
+        "FUT-EDITOR"
+      ]
+    },
+    {
+      "feature_id": "BB-FUT-004",
+      "version": "V2",
+      "surface_ids": [
+        "FUT-EDITOR"
+      ]
+    },
+    {
+      "feature_id": "BB-FUT-005",
+      "version": "V2",
+      "surface_ids": [
+        "FUT-EDITOR"
+      ]
+    },
+    {
+      "feature_id": "BB-FUT-006",
+      "version": "V2",
+      "surface_ids": [
+        "FUT-EDITOR"
+      ]
+    },
+    {
+      "feature_id": "BB-FUT-007",
+      "version": "V2",
+      "surface_ids": [
+        "FUT-EDITOR"
+      ]
+    },
+    {
+      "feature_id": "BB-FUT-008",
+      "version": "V2",
+      "surface_ids": [
+        "FUT-EDITOR"
+      ]
+    },
+    {
+      "feature_id": "BB-FUT-009",
+      "version": "V2",
+      "surface_ids": [
+        "FUT-EDITOR"
+      ]
+    },
+    {
+      "feature_id": "BB-FUT-010",
+      "version": "Future",
+      "surface_ids": [
+        "FUT-PLATFORMS"
+      ]
+    },
+    {
+      "feature_id": "BB-FUT-011",
+      "version": "Future",
+      "surface_ids": [
+        "FUT-PLATFORMS"
+      ]
+    },
+    {
+      "feature_id": "BB-FUT-012",
+      "version": "Future",
+      "surface_ids": [
+        "FUT-PLATFORMS"
+      ]
+    },
+    {
+      "feature_id": "BB-3D-001",
+      "version": "V1",
+      "surface_ids": [
+        "DIR-03",
+        "SYS-04"
+      ]
+    },
+    {
+      "feature_id": "BB-3D-002",
+      "version": "V1",
+      "surface_ids": [
+        "DIR-03"
+      ]
+    },
+    {
+      "feature_id": "BB-3D-003",
+      "version": "V1",
+      "surface_ids": [
+        "DIR-02",
+        "DIR-03"
+      ]
+    },
+    {
+      "feature_id": "BB-3D-004",
+      "version": "V1",
+      "surface_ids": [
+        "DIR-03",
+        "SET-02",
+        "OV-05"
+      ]
+    },
+    {
+      "feature_id": "BB-3D-005",
+      "version": "V1",
+      "surface_ids": [
+        "DIR-03"
+      ]
+    },
+    {
+      "feature_id": "BB-3D-006",
+      "version": "V1",
+      "surface_ids": [
+        "DIR-03"
+      ]
+    },
+    {
+      "feature_id": "BB-3D-007",
+      "version": "V1",
+      "surface_ids": [
+        "DIR-03"
+      ]
+    },
+    {
+      "feature_id": "BB-3D-008",
+      "version": "V1",
+      "surface_ids": [
+        "DIR-03"
+      ]
+    },
+    {
+      "feature_id": "BB-3D-009",
+      "version": "V1",
+      "surface_ids": [
+        "DIR-01",
+        "DIR-03",
+        "DIR-04"
+      ]
+    },
+    {
+      "feature_id": "BB-3D-010",
+      "version": "V1",
+      "surface_ids": [
+        "DIR-03",
+        "DIR-04"
+      ]
+    },
+    {
+      "feature_id": "BB-3D-011",
+      "version": "V1",
+      "surface_ids": [
+        "DIR-04"
+      ]
+    },
+    {
+      "feature_id": "BB-3D-012",
+      "version": "V1",
+      "surface_ids": [
+        "DIR-03",
+        "DIR-04"
+      ]
+    },
+    {
+      "feature_id": "BB-3D-013",
+      "version": "Future",
+      "surface_ids": [
+        "FUT-LATER"
+      ]
+    },
+    {
+      "feature_id": "BB-3D-014",
+      "version": "Future",
+      "surface_ids": [
+        "FUT-LATER"
+      ]
+    },
+    {
+      "feature_id": "BB-CORE-017",
+      "version": "V1",
+      "surface_ids": [
+        "SET-02",
+        "OV-05",
+        "SYS-01"
+      ]
+    },
+    {
+      "feature_id": "BB-CORE-018",
+      "version": "V1",
+      "surface_ids": [
+        "SET-02",
+        "SET-05",
+        "OV-05",
+        "SYS-01"
+      ]
+    },
+    {
+      "feature_id": "BB-CORE-019",
+      "version": "V1",
+      "surface_ids": [
+        "SET-01",
+        "SET-02",
+        "OV-05",
+        "SYS-01"
+      ]
+    },
+    {
+      "feature_id": "BB-SUB-027",
+      "version": "V1",
+      "surface_ids": [
+        "SUB-02",
+        "OV-10"
+      ]
+    },
+    {
+      "feature_id": "BB-TPL-007",
+      "version": "V1",
+      "surface_ids": [
+        "OPS-02"
+      ]
+    }
+  ]
+}

@@ -20,3 +20,6 @@ Prior verified head f3a83136cc0c4796d10ad69dfcf4e3ffc9089753. Added editable des
 
 ## Checkpoint 2 — Batch 03 Planning drafts
 Prior verified head 3c6cc8688492e4b1a59248154bdd725b5c7e5d55. Added PLAN-01..05 drafts (PLAN-01/02 with EN/FA × Dark/Light validation variants; FA calendar uses Jalali month grid, Saturday week start). Next: Batch 04 Discovery & AI.
+
+## Checkpoint 3 — Batch 04 Discovery & AI drafts
+Added DISC-01..03 and AGENT-01 drafts. Discovery shows Instagram public search as unavailable (gate G01) with manual import; unknown metrics shown as “—”. Next: Batch 05 Director & Media.

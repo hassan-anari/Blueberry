@@ -1,0 +1,26 @@
+{
+ "stats": {
+  "md_files": 23,
+  "links": 762,
+  "anchors": 1,
+  "json_paths": 541,
+  "canonical_pngs": 110,
+  "history_pngs": 4,
+  "fonts": [
+   "LICENSE-Inter-OFL.txt",
+   "LICENSE-Vazirmatn-OFL.txt",
+   "inter-latin-400-normal.woff2",
+   "inter-latin-500-normal.woff2",
+   "inter-latin-600-normal.woff2",
+   "inter-latin-700-normal.woff2",
+   "vazirmatn-arabic-400-normal.woff2",
+   "vazirmatn-arabic-500-normal.woff2",
+   "vazirmatn-arabic-600-normal.woff2",
+   "vazirmatn-arabic-700-normal.woff2"
+  ],
+  "icons": 272
+ },
+ "failures": [
+  "docs/design/specifications/VISUAL_QA_REPORT.md: missing anchor ../layouts/drafts/README.md#targeted-re-review-of-fixes-to-approved-screens"
+ ]
+}

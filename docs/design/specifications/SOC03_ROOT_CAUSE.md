@@ -1,6 +1,6 @@
 # SOC-03 Post Composer — root cause and correction
 
-Status: corrected, **pending owner re-review**. Rejected render kept as evidence: [layouts/history/rejected/SOC-03-Post-Composer-5b59797.png](../layouts/history/rejected/SOC-03-Post-Composer-5b59797.png). Corrected render: [layouts/drafts/SOC-03-Post-Composer.png](../layouts/drafts/SOC-03-Post-Composer.png).
+Status: corrected and **owner-approved 2026-12-08** (canonical). Rejected render kept as historical defect evidence: [layouts/history/rejected/SOC-03-Post-Composer-5b59797.png](../layouts/history/rejected/SOC-03-Post-Composer-5b59797.png). Canonical render: [layouts/SOC-03-Post-Composer.png](../layouts/SOC-03-Post-Composer.png) (its former draft path, `layouts/drafts/SOC-03-Post-Composer.png`, exists at 7951d22).
 
 ## What was measured (not assumed)
 

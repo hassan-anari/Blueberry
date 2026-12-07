@@ -29,3 +29,10 @@ Blueberry is the temporary development/display name. Keep a single owner-control
 5. Existing package and GitHub Releases contracts unchanged; no forced update/download from appearance settings.
 
 No new dependency, runtime implementation, or release in this document. Scope decision: use owner-controlled product branding plus user-controlled themes as the initial implementation boundary; broader end-user rebranding is deferred unless explicitly requested.
+
+## Final design closure decisions (2026-12-08)
+
+- **Default mode:** System, fallback Dark. Dark and Light palettes stay independently configurable with preview, apply, cancel, reset and validation; the SET-01 palette editor shows the validation state for a rejected user colour (`#7A776F`, 3.9 : 1).
+- **Colour classes are separate:** application theme roles (`themes.dark/light`), the theme-independent editor canvas roles (`canvas`, CSS `--cv-*`, owner-approved), user content colours, brand colours and rendered subtitle colours. Theme switching changes only the application theme roles.
+- **Derived `textMuted`** raised to reach ≥ 4.5 : 1 for readable muted text (dark `#8F8B80`, light `#686660`); disabled and decorative elements are not required to.
+- **Identity:** “Blueberry” and its logo remain temporary and centrally configured (`prototype/identity.json`); no screen hardcodes them. Stable technical identifiers, data paths, signing and update trust are unchanged.

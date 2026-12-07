@@ -1,0 +1,680 @@
+{
+ "checks": {
+  "route-unique": 1,
+  "coverage": 1,
+  "route-match": 47,
+  "destination-ids": 281,
+  "overlay-defined": 106,
+  "parent-module": 46,
+  "sidebar-entry": 46,
+  "external": 4,
+  "identity-contract": 19,
+  "rendered": 46,
+  "sidebar-active": 46,
+  "disabled-future": 41,
+  "module-tab": 36
+ },
+ "failures": [],
+ "rendered": {
+  "AGENT-01": {
+   "side": [
+    "AI Agent"
+   ],
+   "disabledActive": false,
+   "disabled": [
+    "Video Editor"
+   ],
+   "tabs": [
+    "Rebalance December plan"
+   ],
+   "hasSidebar": true,
+   "heading": []
+  },
+  "ANL-01": {
+   "side": [
+    "Analytics"
+   ],
+   "disabledActive": false,
+   "disabled": [
+    "Video Editor"
+   ],
+   "tabs": [
+    "Overview",
+    "Views"
+   ],
+   "hasSidebar": true,
+   "heading": []
+  },
+  "ANL-02": {
+   "side": [
+    "Analytics"
+   ],
+   "disabledActive": false,
+   "disabled": [
+    "Video Editor"
+   ],
+   "tabs": [
+    "Content insights"
+   ],
+   "hasSidebar": true,
+   "heading": [
+    "Analytics / Zereshk polo with a guide’s mom"
+   ]
+  },
+  "ANL-03": {
+   "side": [
+    "Analytics"
+   ],
+   "disabledActive": false,
+   "disabled": [
+    "Video Editor"
+   ],
+   "tabs": [
+    "Review & experiments"
+   ],
+   "hasSidebar": true,
+   "heading": []
+  },
+  "AUTH-01": {
+   "side": [],
+   "disabledActive": false,
+   "disabled": [],
+   "tabs": [
+    "Sign in"
+   ],
+   "hasSidebar": false,
+   "heading": []
+  },
+  "AUTH-02": {
+   "side": [],
+   "disabledActive": false,
+   "disabled": [],
+   "tabs": [],
+   "hasSidebar": false,
+   "heading": []
+  },
+  "AUTH-03": {
+   "side": [],
+   "disabledActive": false,
+   "disabled": [],
+   "tabs": [],
+   "hasSidebar": false,
+   "heading": [
+    "Hassan Anari"
+   ]
+  },
+  "AUTH-04": {
+   "side": [],
+   "disabledActive": false,
+   "disabled": [],
+   "tabs": [
+    "2"
+   ],
+   "hasSidebar": false,
+   "heading": []
+  },
+  "AUTO-01": {
+   "side": [
+    "Automation"
+   ],
+   "disabledActive": false,
+   "disabled": [
+    "Video Editor"
+   ],
+   "tabs": [
+    "Rules"
+   ],
+   "hasSidebar": true,
+   "heading": []
+  },
+  "AUTO-02": {
+   "side": [
+    "Automation"
+   ],
+   "disabledActive": false,
+   "disabled": [
+    "Video Editor"
+   ],
+   "tabs": [],
+   "hasSidebar": true,
+   "heading": [
+    "Automation / Rule: “tour” → DM"
+   ]
+  },
+  "AUTO-03": {
+   "side": [
+    "Automation"
+   ],
+   "disabledActive": false,
+   "disabled": [
+    "Video Editor"
+   ],
+   "tabs": [
+    "Responses",
+    "Replies"
+   ],
+   "hasSidebar": true,
+   "heading": []
+  },
+  "AUTO-04": {
+   "side": [
+    "Automation"
+   ],
+   "disabledActive": false,
+   "disabled": [
+    "Video Editor"
+   ],
+   "tabs": [
+    "Forms & leads"
+   ],
+   "hasSidebar": true,
+   "heading": []
+  },
+  "AUTO-05": {
+   "side": [
+    "Automation"
+   ],
+   "disabledActive": false,
+   "disabled": [
+    "Video Editor"
+   ],
+   "tabs": [
+    "Delivery audit"
+   ],
+   "hasSidebar": true,
+   "heading": []
+  },
+  "BRAND-01": {
+   "side": [
+    "Brand"
+   ],
+   "disabledActive": false,
+   "disabled": [
+    "Video Editor"
+   ],
+   "tabs": [
+    "Profile & strategy",
+    "Overview"
+   ],
+   "hasSidebar": true,
+   "heading": []
+  },
+  "BRAND-02": {
+   "side": [
+    "Brand"
+   ],
+   "disabledActive": false,
+   "disabled": [
+    "Video Editor"
+   ],
+   "tabs": [
+    "Resources",
+    "Equipment"
+   ],
+   "hasSidebar": true,
+   "heading": []
+  },
+  "BRAND-03": {
+   "side": [
+    "Brand"
+   ],
+   "disabledActive": false,
+   "disabled": [
+    "Video Editor"
+   ],
+   "tabs": [
+    "Memory & persona",
+    "All facts"
+   ],
+   "hasSidebar": true,
+   "heading": []
+  },
+  "BRAND-04": {
+   "side": [
+    "Brand"
+   ],
+   "disabledActive": false,
+   "disabled": [
+    "Video Editor"
+   ],
+   "tabs": [
+    "Team & approvals"
+   ],
+   "hasSidebar": true,
+   "heading": []
+  },
+  "DIR-01": {
+   "side": [
+    "Director Studio"
+   ],
+   "disabledActive": false,
+   "disabled": [
+    "Video Editor"
+   ],
+   "tabs": [
+    "Script",
+    "Persian"
+   ],
+   "hasSidebar": true,
+   "heading": [
+    "Director Studio / Project: Travel Promo"
+   ]
+  },
+  "DIR-02": {
+   "side": [
+    "Director Studio"
+   ],
+   "disabledActive": false,
+   "disabled": [
+    "Video Editor"
+   ],
+   "tabs": [
+    "Locations"
+   ],
+   "hasSidebar": true,
+   "heading": [
+    "Director Studio / Project: Travel Promo"
+   ]
+  },
+  "DIR-03": {
+   "side": [
+    "Director Studio"
+   ],
+   "disabledActive": false,
+   "disabled": [
+    "Video Editor"
+   ],
+   "tabs": [
+    "Scene editor",
+    "Props",
+    "Perspective"
+   ],
+   "hasSidebar": true,
+   "heading": [
+    "Director Studio / Project: Travel Promo"
+   ]
+  },
+  "DIR-04": {
+   "side": [
+    "Director Studio"
+   ],
+   "disabledActive": false,
+   "disabled": [
+    "Video Editor"
+   ],
+   "tabs": [
+    "Shot list",
+    "Storyboard"
+   ],
+   "hasSidebar": true,
+   "heading": [
+    "Director Studio / Project: Travel Promo"
+   ]
+  },
+  "DIR-05": {
+   "side": [],
+   "disabledActive": false,
+   "disabled": [],
+   "tabs": [],
+   "hasSidebar": false,
+   "heading": [
+    "Teleprompter"
+   ]
+  },
+  "DISC-01": {
+   "side": [
+    "Discovery"
+   ],
+   "disabledActive": false,
+   "disabled": [
+    "Video Editor"
+   ],
+   "tabs": [
+    "Research",
+    "Topic"
+   ],
+   "hasSidebar": true,
+   "heading": []
+  },
+  "DISC-02": {
+   "side": [
+    "Discovery"
+   ],
+   "disabledActive": false,
+   "disabled": [
+    "Video Editor"
+   ],
+   "tabs": [
+    "Inspiration library",
+    "All references"
+   ],
+   "hasSidebar": true,
+   "heading": []
+  },
+  "DISC-03": {
+   "side": [
+    "Discovery"
+   ],
+   "disabledActive": false,
+   "disabled": [
+    "Video Editor"
+   ],
+   "tabs": [],
+   "hasSidebar": true,
+   "heading": [
+    "Discovery / REF-031 · Three minutes of silence"
+   ]
+  },
+  "HOME-01": {
+   "side": [
+    "Overview"
+   ],
+   "disabledActive": false,
+   "disabled": [
+    "Video Editor"
+   ],
+   "tabs": [
+    "Week"
+   ],
+   "hasSidebar": true,
+   "heading": []
+  },
+  "INBOX-01": {
+   "side": [
+    "Inbox"
+   ],
+   "disabledActive": false,
+   "disabled": [
+    "Video Editor"
+   ],
+   "tabs": [],
+   "hasSidebar": true,
+   "heading": []
+  },
+  "MEDIA-01": {
+   "side": [
+    "Media Library"
+   ],
+   "disabledActive": false,
+   "disabled": [
+    "Video Editor"
+   ],
+   "tabs": [
+    "All"
+   ],
+   "hasSidebar": true,
+   "heading": []
+  },
+  "MEDIA-02": {
+   "side": [
+    "Media Library"
+   ],
+   "disabledActive": false,
+   "disabled": [
+    "Video Editor"
+   ],
+   "tabs": [
+    "16:9",
+    "Fit"
+   ],
+   "hasSidebar": true,
+   "heading": [
+    "Media library / A001_C014.MP4"
+   ]
+  },
+  "PLAN-01": {
+   "side": [
+    "Content Board"
+   ],
+   "disabledActive": false,
+   "disabled": [
+    "Video Editor"
+   ],
+   "tabs": [
+    "Board"
+   ],
+   "hasSidebar": true,
+   "heading": []
+  },
+  "PLAN-02": {
+   "side": [
+    "Calendar"
+   ],
+   "disabledActive": false,
+   "disabled": [
+    "Video Editor"
+   ],
+   "tabs": [
+    "Calendar",
+    "Month",
+    "Gregorian"
+   ],
+   "hasSidebar": true,
+   "heading": []
+  },
+  "PLAN-03": {
+   "side": [
+    "Calendar"
+   ],
+   "disabledActive": false,
+   "disabled": [
+    "Video Editor"
+   ],
+   "tabs": [
+    "Plan builder",
+    "30 days"
+   ],
+   "hasSidebar": true,
+   "heading": []
+  },
+  "PLAN-04": {
+   "side": [
+    "Content Board"
+   ],
+   "disabledActive": false,
+   "disabled": [
+    "Video Editor"
+   ],
+   "tabs": [],
+   "hasSidebar": true,
+   "heading": [
+    "Content / Travel Promo: the journey"
+   ]
+  },
+  "PLAN-05": {
+   "side": [
+    "Calendar"
+   ],
+   "disabledActive": false,
+   "disabled": [
+    "Video Editor"
+   ],
+   "tabs": [
+    "Batch filming"
+   ],
+   "hasSidebar": true,
+   "heading": []
+  },
+  "SET-01": {
+   "side": [
+    "Settings"
+   ],
+   "disabledActive": false,
+   "disabled": [
+    "Video Editor"
+   ],
+   "tabs": [
+    "General & appearance",
+    "English",
+    "Gregorian",
+    "Dark"
+   ],
+   "hasSidebar": true,
+   "heading": []
+  },
+  "SET-02": {
+   "side": [
+    "Packages"
+   ],
+   "disabledActive": false,
+   "disabled": [
+    "Video Editor"
+   ],
+   "tabs": [
+    "Packages & resources",
+    "All"
+   ],
+   "hasSidebar": true,
+   "heading": []
+  },
+  "SET-03": {
+   "side": [
+    "Settings"
+   ],
+   "disabledActive": false,
+   "disabled": [
+    "Video Editor"
+   ],
+   "tabs": [
+    "Storage, sync & recovery"
+   ],
+   "hasSidebar": true,
+   "heading": []
+  },
+  "SET-04": {
+   "side": [
+    "Settings"
+   ],
+   "disabledActive": false,
+   "disabled": [
+    "Video Editor"
+   ],
+   "tabs": [
+    "Account, privacy & support"
+   ],
+   "hasSidebar": true,
+   "heading": []
+  },
+  "SET-05": {
+   "side": [
+    "Settings"
+   ],
+   "disabledActive": false,
+   "disabled": [
+    "Video Editor"
+   ],
+   "tabs": [
+    "Updates & diagnostics"
+   ],
+   "hasSidebar": true,
+   "heading": []
+  },
+  "SOC-01": {
+   "side": [
+    "Publishing"
+   ],
+   "disabledActive": false,
+   "disabled": [
+    "Video Editor"
+   ],
+   "tabs": [
+    "Connections"
+   ],
+   "hasSidebar": true,
+   "heading": []
+  },
+  "SOC-02": {
+   "side": [
+    "Publishing"
+   ],
+   "disabledActive": false,
+   "disabled": [
+    "Video Editor"
+   ],
+   "tabs": [
+    "Queue"
+   ],
+   "hasSidebar": true,
+   "heading": []
+  },
+  "SOC-03": {
+   "side": [
+    "Publishing"
+   ],
+   "disabledActive": false,
+   "disabled": [
+    "Video Editor"
+   ],
+   "tabs": [
+    "Reel"
+   ],
+   "hasSidebar": true,
+   "heading": [
+    "Publishing / Travel Promo: the journey"
+   ]
+  },
+  "SUB-01": {
+   "side": [
+    "Subtitle Studio"
+   ],
+   "disabledActive": false,
+   "disabled": [
+    "Video Editor"
+   ],
+   "tabs": [
+    "Projects",
+    "Ready for subtitles"
+   ],
+   "hasSidebar": true,
+   "heading": []
+  },
+  "SUB-02": {
+   "side": [
+    "Subtitle Studio"
+   ],
+   "disabledActive": false,
+   "disabled": [
+    "Video Editor"
+   ],
+   "tabs": [
+    "Studio",
+    "Transcript"
+   ],
+   "hasSidebar": true,
+   "heading": [
+    "Subtitle Studio / Project: Travel Promo"
+   ]
+  },
+  "SUB-03": {
+   "side": [
+    "Templates"
+   ],
+   "disabledActive": false,
+   "disabled": [
+    "Video Editor"
+   ],
+   "tabs": [
+    "Templates"
+   ],
+   "hasSidebar": true,
+   "heading": []
+  },
+  "SUB-04": {
+   "side": [
+    "Subtitle Studio"
+   ],
+   "disabledActive": false,
+   "disabled": [
+    "Video Editor"
+   ],
+   "tabs": [
+    "Export",
+    "1080p"
+   ],
+   "hasSidebar": true,
+   "heading": [
+    "Subtitle Studio / Project: Travel Promo"
+   ]
+  }
+ }
+}

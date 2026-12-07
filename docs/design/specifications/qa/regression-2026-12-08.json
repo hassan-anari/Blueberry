@@ -470,7 +470,16 @@
    "changed_px": 1596,
    "outside_label_px": 0,
    "outside_bbox": null,
-   "reason": "fixture/provenance label text updated (no longer “Draft proposal — not owner-approved”); muted-text token change is below the 24-level threshold"
+   "reason": "contrast correction: chrome on the always-dark media canvas now uses the dark theme roles in Light mode (badges were 3.1–3.3 : 1; segmented controls follow, matching DIR-03 canvas toolbar); plus fixture label",
+   "second_pass": {
+    "changed_px_vs_C3": 11609,
+    "bbox": [
+     280,
+     86,
+     1178,
+     126
+    ]
+   }
   },
   {
    "id": "MEDIA-02",
@@ -488,7 +497,16 @@
    "changed_px": 1047,
    "outside_label_px": 0,
    "outside_bbox": null,
-   "reason": "fixture/provenance label text updated (no longer “Draft proposal — not owner-approved”); muted-text token change is below the 24-level threshold"
+   "reason": "contrast correction: chrome on the always-dark media canvas now uses the dark theme roles in Light mode (badges were 3.1–3.3 : 1; segmented controls follow, matching DIR-03 canvas toolbar); plus fixture label",
+   "second_pass": {
+    "changed_px_vs_C3": 12141,
+    "bbox": [
+     280,
+     86,
+     1178,
+     126
+    ]
+   }
   },
   {
    "id": "SUB-01",
@@ -1027,5 +1045,6 @@
    "outside_bbox": null,
    "reason": "fixture/provenance label text updated (no longer “Draft proposal — not owner-approved”); muted-text token change is below the 24-level threshold"
   }
- ]
+ ],
+ "second_pass_note": "After C3, the contrast check was tightened (solid editor canvases are measured, not excluded) and found MEDIA-02 Light canvas badges at 3.14/3.29 : 1; fixed by scoping .canvas to the dark roles in Light mode. Only MEDIA-02 en-light/fa-light changed (re-rendered)."
 }

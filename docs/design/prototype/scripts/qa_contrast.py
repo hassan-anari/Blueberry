@@ -8,8 +8,9 @@ opaque root), and computes the WCAG 2.x contrast ratio. Requirement: >= 4.5:1 fo
 EXCLUSIONS (reported separately, never counted as passes):
   disabled   - text inside [disabled], [aria-disabled=true], .disabled, .is-disabled or with effective opacity < 0.75
                (WCAG 1.4.3 exempts inactive UI components)
-  image      - text whose effective background is an <img>/<video>/canvas drawing/background-image (needs pixel sampling;
-               overlaid captions use text shadow / scrims and are listed for visual inspection)
+  image      - text whose effective background is an <img>/<video>/<canvas> element, a thumbnail or a background-image
+               (needs pixel sampling; listed for visual inspection). Solid editor canvases (.canvas, var(--canvas)) are
+               NOT excluded: text on them is measured against the canvas colour. SVG <text> uses its computed fill.
   content    - user/brand content colours, not theme chrome: subtitle and caption style previews (.tpl-prev, .sub-prev,
                [data-content-color]), palette swatches and the SET-01 palette-editor example of a rejected user colour
                ([data-contrast-demo]) which is the documented validation state
@@ -41,11 +42,12 @@ JS = r"""() => {
   // effective background
   const stack = []; let img = false;
   for (let a = e; a; a = a.parentElement) { const st = getComputedStyle(a); if (st.backgroundImage !== 'none' && !/gradient/.test(st.backgroundImage)) { img = true; break; }
-    if (a.matches('.thumb,.canvas,.vp,.phone-media') || [...a.children].some((c) => c !== e && !c.contains(e) && /^(IMG|VIDEO|CANVAS)$/.test(c.tagName) && (() => { const q = c.getBoundingClientRect(); return q.left <= r.left + 1 && q.right >= r.right - 1 && q.top <= r.top + 1 && q.bottom >= r.bottom - 1; })())) { img = true; break; }
+    if (a.matches('.thumb,.phone-media') || [...a.children].some((c) => c !== e && !c.contains(e) && /^(IMG|VIDEO|CANVAS)$/.test(c.tagName) && (() => { const q = c.getBoundingClientRect(); return q.left <= r.left + 1 && q.right >= r.right - 1 && q.top <= r.top + 1 && q.bottom >= r.bottom - 1; })())) { img = true; break; }
     const bg = parse(st.backgroundColor); if (bg && bg[3] > 0) { stack.push(bg); if (bg[3] >= 1) break; } }
+  if (e instanceof SVGElement && cls === 'text') cls = 'image'; // vector drawing: background is drawn shapes, not CSS (visually inspected)
   if (img && cls === 'text') cls = 'image';
   let bg = root; for (let i = stack.length - 1; i >= 0; i--) bg = over(stack[i], bg);
-  let fg = parse(s.color); fg = over(fg, bg);
+  let fg = parse(e instanceof SVGElement && s.fill && s.fill.startsWith('rgb') ? s.fill : s.color); fg = over(fg, bg);
   const px = parseFloat(s.fontSize), w = +s.fontWeight || 400, large = px >= 24 || (px >= 18.66 && w >= 700);
   const cr = ratio(fg, bg), need = large ? 3 : 4.5;
   out.push({ cls, fg: hex(fg), bg: hex(bg), ratio: Math.round(cr * 100) / 100, need, px, w, pass: cr >= need - 0.005, text: (e.textContent || '').trim().slice(0, 40).replace(/\s+/g, ' '), sel: (e.className && typeof e.className === 'string' ? '.' + e.className.trim().split(/\s+/).slice(0, 2).join('.') : e.tagName.toLowerCase()) });

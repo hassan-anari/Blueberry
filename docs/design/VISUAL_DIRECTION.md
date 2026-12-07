@@ -16,7 +16,7 @@ The owner supplied four reference images and their Dribbble links. Use them as i
 The earlier 40/30/20/10 weighting is qualitative inspiration, not a design metric. No reference artwork is licensed for reuse by this approval.
 
 ## Theme and token baseline
-Dark is the primary visual identity; Light and System are first-class modes. Proposed default initial mode: System, falling back to Dark if detection fails; user choice persists locally. Dark/Light switching must not reset editor state, reload unnecessary engines or lose focus. Canvas/video/3D may use neutral dark working surfaces in either theme. Theme-independent media colors must not be changed by chrome.
+Dark is the primary visual identity; Light and System are first-class modes. Default initial mode (owner-confirmed 2026-12-08): System, falling back to Dark if detection fails; user choice persists locally. Dark/Light switching must not reset editor state, reload unnecessary engines or lose focus. Canvas/video/3D may use neutral dark working surfaces in either theme. Theme-independent media colors must not be changed by chrome.
 
 | Role | Dark | Light |
 |---|---|---|
@@ -56,3 +56,7 @@ Typography: pinned Inter and Vazirmatn, logical 14–15 px main text, 12–13 px
 Revised Overview, Director Scene Editor and Subtitle Studio visual direction approved by owner. Continue remaining 43 desktop archetypes in the agreed series; Light/FA validation and exact component specs remain pending. Generated references are visual direction only: Director photorealistic imagery/animation controls and Subtitle English transcript/Translate must not imply implemented V1 capabilities; use approximate editable room/actor/camera/light and portrait preview, Persian transcription with mixed-script support, no active translation or multitrack editor. Keep navigation consistent and disabled future entries explicit. Do not start production implementation from this document.
 
 The original accepted revised pilot images are stored in [layouts/README.md](layouts/README.md), keyed by screen ID. They are documentation only, not runtime resources.
+
+## Final design closure (2026-12-08)
+
+All 46 desktop archetypes, 11 shared overlays and both component libraries are owner-approved and frozen; see [specifications/OWNER_DECISIONS.md](specifications/OWNER_DECISIONS.md) for the finalized decisions (canvas palette, calendar week, RTL semantic axes, System/Dark default, temporary identity, fixture imagery, Instagram gates, contrast). Canonical gallery: [layouts/README.md](layouts/README.md).

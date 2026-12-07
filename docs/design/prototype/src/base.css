@@ -12,7 +12,7 @@
 @font-face { font-family: Vazirmatn; font-weight: 700; src: url(../assets/fonts/vazirmatn-arabic-700-normal.woff2) format("woff2"); unicode-range: U+0600-06FF, U+0750-077F, U+200C-200E, U+FB50-FDFF, U+FE70-FEFF; }
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
-html, .cv-scope { --hover: color-mix(in srgb, var(--text) 6%, transparent); --press: color-mix(in srgb, var(--text) 10%, transparent);
+html, .cv-scope, html.light .canvas { --hover: color-mix(in srgb, var(--text) 6%, transparent); --press: color-mix(in srgb, var(--text) 10%, transparent);
   --sel: color-mix(in srgb, var(--accent) 12%, transparent); --line: var(--border); --soft: color-mix(in srgb, var(--elevated) 60%, var(--surface));
   --ok-bg: color-mix(in srgb, var(--success) 16%, transparent); --warn-bg: color-mix(in srgb, var(--warning) 16%, transparent);
   --err-bg: color-mix(in srgb, var(--error) 16%, transparent); --info-bg: color-mix(in srgb, var(--info) 16%, transparent);
@@ -292,3 +292,4 @@ html[dir=rtl] .kv > span[dir=auto] { text-align: right; }
 body:has(.agent-dock-open) { --dock-occupied: calc(var(--dock-w, 380px) + 24px); }
 .toast-zone { position: fixed; bottom: 22px; inset-inline-start: var(--sb-w, 252px); inset-inline-end: var(--dock-occupied, 0px); display: flex; align-items: center; justify-content: center; gap: 12px; padding-inline: 12px; pointer-events: none; }
 .toast-zone .toast { pointer-events: auto; max-width: 100%; }
+html.light .canvas, .cv-scope { color: var(--text); } /* canvas stays dark in Light mode: chrome on it uses the dark roles */

@@ -1,0 +1,40 @@
+{
+ "summary": {
+  "requirements": 267,
+  "versions": {
+   "V1": 251,
+   "Future": 7,
+   "V2": 9
+  },
+  "v1_with_visual": 246,
+  "v1_cross_cutting_only": [
+   "BB-CORE-001",
+   "BB-CORE-002",
+   "BB-AGT-001",
+   "BB-AGT-011",
+   "BB-AGT-015"
+  ],
+  "with_visual": 246,
+  "surfaces": {
+   "desktop": 46,
+   "shared_surface": 11,
+   "external_surface": 4,
+   "cross_cutting": 5,
+   "disabled_placeholder": 2,
+   "deferred": 1
+  }
+ },
+ "checks": {
+  "counts": 2,
+  "unique-ids": 524,
+  "coverage": 1,
+  "scope": 1,
+  "version": 267,
+  "mapping": 788,
+  "cross-cutting": 8,
+  "freeze-unchanged": 1,
+  "traceability": 268,
+  "approval-consistency": 518
+ },
+ "failures": []
+}

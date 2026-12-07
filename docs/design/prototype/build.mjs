@@ -11,8 +11,8 @@ const surfaceById = Object.fromEntries(inventory.surfaces.map((s) => [s.id, s]))
 
 const cssVars = (t) => Object.entries(t).map(([k, v]) => `--${k}:${v};`).join('');
 const cvVars = Object.entries(tokens.canvas.roles).map(([k, v]) => `--cv-${k}:${v};`).join('');
-// Theme roles, then the theme-independent canvas palette; .cv-scope = app components drawn on a canvas keep the dark roles.
-const themeCss = `html{${cssVars(tokens.themes.dark)}color-scheme:dark}html.light{${cssVars(tokens.themes.light)}color-scheme:light}html{${cvVars}}html .cv-scope,html.light .cv-scope{${cssVars(tokens.themes.dark)}color-scheme:dark}`;
+// Theme roles, then the theme-independent canvas palette; app components drawn on a canvas (.canvas, .cv-scope) keep the dark roles in Light mode.
+const themeCss = `html{${cssVars(tokens.themes.dark)}color-scheme:dark}html.light{${cssVars(tokens.themes.light)}color-scheme:light}html{${cvVars}}html .cv-scope,html.light .cv-scope,html.light .canvas{${cssVars(tokens.themes.dark)}color-scheme:dark}`;
 fs.mkdirSync(path.join(ROOT, 'out'), { recursive: true });
 fs.writeFileSync(path.join(ROOT, 'out', 'tokens.css'), `/* generated from DESIGN_TOKENS.json ${tokens.revision} — do not edit */\n${themeCss}\n`);
 

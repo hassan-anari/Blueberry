@@ -1,6 +1,6 @@
-# Component specifications (draft)
+# Component specifications
 
-Status: **draft proposal, not owner-approved.** Source of truth for the prototype implementation: `prototype/src/components.mjs` (structure) and `prototype/src/base.css` (styling). Visual state sheets: `layouts/drafts/components/LIB-01-Component-Library-Dark.png` and `-Light.png`. Values are logical px at 100 % scaling. Every colour is a semantic token from `DESIGN_TOKENS.json`; no component owns a hard-coded colour except the theme-independent media canvas (`--canvas`, neutral dark working surface allowed by VISUAL_DIRECTION) and rendered content (subtitles, video, brand content colours).
+Status: **owner-approved design reference (component libraries approved 2026-12-07; design frozen 2026-12-08).** Not implementation acceptance: native CUI components are Phase 02 work. Source of truth for the prototype: `prototype/src/components.mjs` (structure) and `prototype/src/base.css` (styling). Visual state sheets: [LIB-01 Dark](../layouts/components/LIB-01-Component-Library-Dark.png) and [Light](../layouts/components/LIB-01-Component-Library-Light.png). Editor canvas colours are the `canvas` roles in `DESIGN_TOKENS.json` (`--cv-*`). Values are logical px at 100 % scaling. Every colour is a semantic token from `DESIGN_TOKENS.json`; no component owns a hard-coded colour except the theme-independent media canvas (`--canvas`, neutral dark working surface allowed by VISUAL_DIRECTION) and rendered content (subtitles, video, brand content colours).
 
 ## Foundations
 

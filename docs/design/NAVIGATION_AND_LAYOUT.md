@@ -1,4 +1,6 @@
-# Navigation and layout — proposed information architecture
+# Navigation and layout — information architecture
+
+> Status 2026-12-08: the owner-approved navigation is the design contract in [navigation/NAVIGATION_ROUTING.md](navigation/NAVIGATION_ROUTING.md) and the canonical layouts in [layouts/README.md](layouts/README.md). This document keeps the original IA rationale; where they differ, the routing matrix governs. Native routing is Phase 02 work.
 
 One native desktop shell, one current workspace/brand, one canonical content identity. Proposed primary navigation grouped by creator job, not backend module names:
 

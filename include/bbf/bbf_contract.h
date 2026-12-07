@@ -1,0 +1,90 @@
+/* Blueberry Phase 02 shared contract — version and binary conventions.
+ *
+ * Owner: A-CORE. Authoritative for every role; documentation references this file, not the reverse.
+ * Changes only through a PH02-CR request (docs/development/phase02/COORDINATION.md).
+ *
+ * Provenance: conventions adopted from PR #9 Foundation include/bbf/bbf_core.h + bbf_module.h
+ * (hassan-anari/Blueberry @ e078bf748b17ebceca0beee26d27562adede5b88, tested source 4901a42), adapted for Phase 02.
+ *
+ * ---------------------------------------------------------------------------------------------------------------
+ * Conventions (apply to every bbf_*.h header unless a function documents otherwise)
+ *
+ * Language / ABI   Plain C99. No C++ types, no CRT objects (FILE*, errno, malloc'd memory) cross a module boundary.
+ *                  Integers have fixed width at binary boundaries; enums cross binary boundaries as int32_t.
+ * Strings          UTF-8, NUL-terminated, everywhere in the ABI. UTF-16 exists only inside src/platform (Win32 W APIs)
+ *                  and src/ui (CUI, IME, UIA). Paths are UTF-8.
+ * Versioned structs Every struct that crosses a binary boundary or may grow starts with bbf_struct_header
+ *                  { uint32_t abi; uint32_t size; }. Structs only grow by appending fields. A reader checks
+ *                  BBF_STRUCT_HAS(ptr, type, field) before touching a field added in a later minor revision.
+ *                  A caller initialises with BBF_STRUCT_INIT(type). A struct with size < the minimum documented
+ *                  size is rejected with BBF_E_INCOMPATIBLE.
+ * Handles          Opaque pointers (struct declared, never defined in public headers). Every function taking a
+ *                  handle accepts NULL and returns BBF_E_ARG (or a documented neutral value); it never crashes.
+ * Memory           const char* returned by a service is borrowed: valid until the owning object is freed (or for the
+ *                  process for static tables). char* / void* documented as "owned" is released with the free
+ *                  function of the provider that returned it: bbf_free() for the core, the capability table's
+ *                  free_mem for a module. Callers may supply a bbf_allocator where a function accepts one.
+ *                  Buffers passed in are never retained after the call unless documented.
+ * Errors           Functions return int status (bbf_status). 0 = BBF_OK. A function that is not implemented returns
+ *                  BBF_E_NOT_IMPLEMENTED; a capability that is not installed/available returns BBF_E_UNAVAILABLE.
+ *                  Neither is ever reported as success. Optional bbf_error* out-parameter carries domain + message.
+ * Threads          Each handle documents its thread: "main" (UI thread that created the host), "any" (internally
+ *                  synchronised), or "owner" (the thread that opened it). Debug builds assert thread affinity.
+ *                  Callbacks state the thread they run on. Long operations run as jobs (bbf_jobs.h) with a cancel
+ *                  token and progress; they never block the main thread.
+ * Lifetime         Objects are created by xxx_new or xxx_open and destroyed only by the matching xxx_free or xxx_close. Capability
+ *                  table pointers and module instances are invalidated only by a *successful* unload.
+ * Time             Durable instants: int64 UTC milliseconds since the Unix epoch (bbf_unix_ms). Media positions:
+ *                  int64 microseconds. Monotonic durations: double seconds (bbf_now). Display time zone is an IANA
+ *                  name stored beside the UTC instant; presentation calendar (Solar Hijri/Gregorian) is a UI concern.
+ * IDs              Stable entity IDs are canonical lowercase RFC 4122 UUID strings (36 chars + NUL, char[37]).
+ *                  Package/module/capability IDs are ASCII "a-z0-9._-" ; capability id = "<name>@<major>".
+ * ---------------------------------------------------------------------------------------------------------------
+ */
+#ifndef BBF_CONTRACT_H
+#define BBF_CONTRACT_H
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>   /* memset for BBF_STRUCT_INIT_HEADER */
+
+/* Phase 02 contract document version (SemVer). Minor = additive/compatible, major = breaking. */
+#define BBF_CONTRACT_VERSION "1.0.0"
+#define BBF_CONTRACT_VERSION_MAJOR 1
+#define BBF_CONTRACT_VERSION_MINOR 0
+#define BBF_CONTRACT_VERSION_PATCH 0
+
+/* Host-facing core API version (PR #9 value retained; bumped only on an incompatible host contract change). */
+#define BBF_CORE_API_VERSION 1
+
+#if defined(__cplusplus)
+#define BBF_EXTERN_C_BEGIN extern "C" {
+#define BBF_EXTERN_C_END }
+#else
+#define BBF_EXTERN_C_BEGIN
+#define BBF_EXTERN_C_END
+#endif
+
+/* Linkage for the core API. G0 links the core statically (BBF_STATIC is the only supported mode). */
+#define BBF_API
+
+/* Exported symbol of a native module DLL. */
+#if defined(_WIN32)
+#define BBF_MODULE_EXPORT __declspec(dllexport)
+#else
+#define BBF_MODULE_EXPORT __attribute__((visibility("default")))
+#endif
+
+typedef struct bbf_struct_header {
+    uint32_t abi;   /* ABI generation of the table/struct family (e.g. BBF_MODULE_ABI) */
+    uint32_t size;  /* sizeof() of the struct as compiled by its producer */
+} bbf_struct_header;
+
+/* offsetof-based "is this field present" check for append-only structs whose first members are {abi,size}. */
+#define BBF_STRUCT_HAS(ptr, type, field) \
+    ((ptr) != NULL && (size_t)((ptr)->size) >= offsetof(type, field) + sizeof(((type *)0)->field))
+
+/* Designated-initialiser-free init (C99-compatible, also usable from C++). */
+#define BBF_STRUCT_INIT_HEADER(var, type, abi_value) \
+    do { memset(&(var), 0, sizeof(var)); (var).abi = (abi_value); (var).size = (uint32_t)sizeof(type); } while (0)
+
+#endif /* BBF_CONTRACT_H */

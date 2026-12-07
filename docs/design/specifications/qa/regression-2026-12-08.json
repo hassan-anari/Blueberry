@@ -1,0 +1,1031 @@
+{
+ "method": "per-channel difference > 24 counted as changed (VISUAL_QA_REPORT convention); fixture label strip = bottom 24 px × 420 px at the trailing edge; reference = canonical files after C1 promotion (owner-approved bytes: 7951d22 approved + promoted drafts/regression-fixes)",
+ "reference_revision": "8492f036c57fff21cc110391e2c02d3c76e2100f",
+ "pages": [
+  {
+   "id": "LIB-01",
+   "variant": "en-dark",
+   "path": "components/LIB-01-Component-Library-Dark.png",
+   "changed_px": 0,
+   "outside_label_px": 0,
+   "outside_bbox": null,
+   "reason": "no pixel above threshold (muted-text token change is sub-threshold)"
+  },
+  {
+   "id": "LIB-01",
+   "variant": "en-light",
+   "path": "components/LIB-01-Component-Library-Light.png",
+   "changed_px": 0,
+   "outside_label_px": 0,
+   "outside_bbox": null,
+   "reason": "no pixel above threshold (muted-text token change is sub-threshold)"
+  },
+  {
+   "id": "HOME-01",
+   "variant": "en-dark",
+   "path": "HOME-01-Overview.png",
+   "changed_px": 1398,
+   "outside_label_px": 0,
+   "outside_bbox": null,
+   "reason": "fixture/provenance label text updated (no longer “Draft proposal — not owner-approved”); muted-text token change is below the 24-level threshold"
+  },
+  {
+   "id": "HOME-01",
+   "variant": "en-light",
+   "path": "variants/en-light/HOME-01-Overview.png",
+   "changed_px": 1633,
+   "outside_label_px": 0,
+   "outside_bbox": null,
+   "reason": "fixture/provenance label text updated (no longer “Draft proposal — not owner-approved”); muted-text token change is below the 24-level threshold"
+  },
+  {
+   "id": "HOME-01",
+   "variant": "fa-dark",
+   "path": "variants/fa-dark/HOME-01-Overview.png",
+   "changed_px": 9075,
+   "outside_label_px": 8067,
+   "outside_bbox": [
+    451,
+    482,
+    1309,
+    618
+   ],
+   "reason": "Overview week strip now the calendar week (FA Saturday start: 5–11 Dec / 14–20 Azar; EN Monday start unchanged); plus fixture label"
+  },
+  {
+   "id": "HOME-01",
+   "variant": "fa-light",
+   "path": "variants/fa-light/HOME-01-Overview.png",
+   "changed_px": 9284,
+   "outside_label_px": 8228,
+   "outside_bbox": [
+    451,
+    482,
+    1309,
+    618
+   ],
+   "reason": "Overview week strip now the calendar week (FA Saturday start: 5–11 Dec / 14–20 Azar; EN Monday start unchanged); plus fixture label"
+  },
+  {
+   "id": "HOME-01",
+   "variant": "en-dark-min",
+   "path": "min-size/en-dark/HOME-01-Overview.png",
+   "changed_px": 1443,
+   "outside_label_px": 0,
+   "outside_bbox": null,
+   "reason": "fixture/provenance label text updated (no longer “Draft proposal — not owner-approved”); muted-text token change is below the 24-level threshold"
+  },
+  {
+   "id": "HOME-01",
+   "variant": "fa-dark-min",
+   "path": "min-size/fa-dark/HOME-01-Overview.png",
+   "changed_px": 9189,
+   "outside_label_px": 8181,
+   "outside_bbox": [
+    371,
+    474,
+    1173,
+    610
+   ],
+   "reason": "Overview week strip now the calendar week (FA Saturday start: 5–11 Dec / 14–20 Azar; EN Monday start unchanged); plus fixture label"
+  },
+  {
+   "id": "AUTH-01",
+   "variant": "en-dark",
+   "path": "AUTH-01-Sign-in-Register.png",
+   "changed_px": 1398,
+   "outside_label_px": 0,
+   "outside_bbox": null,
+   "reason": "fixture/provenance label text updated (no longer “Draft proposal — not owner-approved”); muted-text token change is below the 24-level threshold"
+  },
+  {
+   "id": "AUTH-02",
+   "variant": "en-dark",
+   "path": "AUTH-02-Recovery-Session.png",
+   "changed_px": 1398,
+   "outside_label_px": 0,
+   "outside_bbox": null,
+   "reason": "fixture/provenance label text updated (no longer “Draft proposal — not owner-approved”); muted-text token change is below the 24-level threshold"
+  },
+  {
+   "id": "AUTH-03",
+   "variant": "en-dark",
+   "path": "AUTH-03-Workspace-Chooser.png",
+   "changed_px": 1443,
+   "outside_label_px": 0,
+   "outside_bbox": null,
+   "reason": "fixture/provenance label text updated (no longer “Draft proposal — not owner-approved”); muted-text token change is below the 24-level threshold"
+  },
+  {
+   "id": "AUTH-04",
+   "variant": "en-dark",
+   "path": "AUTH-04-Brand-Onboarding.png",
+   "changed_px": 1443,
+   "outside_label_px": 0,
+   "outside_bbox": null,
+   "reason": "fixture/provenance label text updated (no longer “Draft proposal — not owner-approved”); muted-text token change is below the 24-level threshold"
+  },
+  {
+   "id": "AUTH-04",
+   "variant": "en-light",
+   "path": "variants/en-light/AUTH-04-Brand-Onboarding.png",
+   "changed_px": 1611,
+   "outside_label_px": 0,
+   "outside_bbox": null,
+   "reason": "fixture/provenance label text updated (no longer “Draft proposal — not owner-approved”); muted-text token change is below the 24-level threshold"
+  },
+  {
+   "id": "AUTH-04",
+   "variant": "fa-dark",
+   "path": "variants/fa-dark/AUTH-04-Brand-Onboarding.png",
+   "changed_px": 1008,
+   "outside_label_px": 0,
+   "outside_bbox": null,
+   "reason": "fixture/provenance label text updated (no longer “Draft proposal — not owner-approved”); muted-text token change is below the 24-level threshold"
+  },
+  {
+   "id": "AUTH-04",
+   "variant": "fa-light",
+   "path": "variants/fa-light/AUTH-04-Brand-Onboarding.png",
+   "changed_px": 1056,
+   "outside_label_px": 0,
+   "outside_bbox": null,
+   "reason": "fixture/provenance label text updated (no longer “Draft proposal — not owner-approved”); muted-text token change is below the 24-level threshold"
+  },
+  {
+   "id": "BRAND-01",
+   "variant": "en-dark",
+   "path": "BRAND-01-Brand-Profile-Strategy.png",
+   "changed_px": 1442,
+   "outside_label_px": 0,
+   "outside_bbox": null,
+   "reason": "fixture/provenance label text updated (no longer “Draft proposal — not owner-approved”); muted-text token change is below the 24-level threshold"
+  },
+  {
+   "id": "BRAND-02",
+   "variant": "en-dark",
+   "path": "BRAND-02-Resources-Equipment.png",
+   "changed_px": 1442,
+   "outside_label_px": 0,
+   "outside_bbox": null,
+   "reason": "fixture/provenance label text updated (no longer “Draft proposal — not owner-approved”); muted-text token change is below the 24-level threshold"
+  },
+  {
+   "id": "BRAND-03",
+   "variant": "en-dark",
+   "path": "BRAND-03-Memory-Persona.png",
+   "changed_px": 1442,
+   "outside_label_px": 0,
+   "outside_bbox": null,
+   "reason": "fixture/provenance label text updated (no longer “Draft proposal — not owner-approved”); muted-text token change is below the 24-level threshold"
+  },
+  {
+   "id": "BRAND-04",
+   "variant": "en-dark",
+   "path": "BRAND-04-Team-Approvals.png",
+   "changed_px": 1442,
+   "outside_label_px": 0,
+   "outside_bbox": null,
+   "reason": "fixture/provenance label text updated (no longer “Draft proposal — not owner-approved”); muted-text token change is below the 24-level threshold"
+  },
+  {
+   "id": "PLAN-01",
+   "variant": "en-dark",
+   "path": "PLAN-01-Content-Board.png",
+   "changed_px": 1442,
+   "outside_label_px": 0,
+   "outside_bbox": null,
+   "reason": "fixture/provenance label text updated (no longer “Draft proposal — not owner-approved”); muted-text token change is below the 24-level threshold"
+  },
+  {
+   "id": "PLAN-01",
+   "variant": "en-light",
+   "path": "variants/en-light/PLAN-01-Content-Board.png",
+   "changed_px": 1550,
+   "outside_label_px": 0,
+   "outside_bbox": null,
+   "reason": "fixture/provenance label text updated (no longer “Draft proposal — not owner-approved”); muted-text token change is below the 24-level threshold"
+  },
+  {
+   "id": "PLAN-01",
+   "variant": "fa-dark",
+   "path": "variants/fa-dark/PLAN-01-Content-Board.png",
+   "changed_px": 1008,
+   "outside_label_px": 0,
+   "outside_bbox": null,
+   "reason": "fixture/provenance label text updated (no longer “Draft proposal — not owner-approved”); muted-text token change is below the 24-level threshold"
+  },
+  {
+   "id": "PLAN-01",
+   "variant": "fa-light",
+   "path": "variants/fa-light/PLAN-01-Content-Board.png",
+   "changed_px": 1056,
+   "outside_label_px": 0,
+   "outside_bbox": null,
+   "reason": "fixture/provenance label text updated (no longer “Draft proposal — not owner-approved”); muted-text token change is below the 24-level threshold"
+  },
+  {
+   "id": "PLAN-02",
+   "variant": "en-dark",
+   "path": "PLAN-02-Calendar.png",
+   "changed_px": 1443,
+   "outside_label_px": 0,
+   "outside_bbox": null,
+   "reason": "fixture/provenance label text updated (no longer “Draft proposal — not owner-approved”); muted-text token change is below the 24-level threshold"
+  },
+  {
+   "id": "PLAN-02",
+   "variant": "en-light",
+   "path": "variants/en-light/PLAN-02-Calendar.png",
+   "changed_px": 1610,
+   "outside_label_px": 0,
+   "outside_bbox": null,
+   "reason": "fixture/provenance label text updated (no longer “Draft proposal — not owner-approved”); muted-text token change is below the 24-level threshold"
+  },
+  {
+   "id": "PLAN-02",
+   "variant": "fa-dark",
+   "path": "variants/fa-dark/PLAN-02-Calendar.png",
+   "changed_px": 1008,
+   "outside_label_px": 0,
+   "outside_bbox": null,
+   "reason": "fixture/provenance label text updated (no longer “Draft proposal — not owner-approved”); muted-text token change is below the 24-level threshold"
+  },
+  {
+   "id": "PLAN-02",
+   "variant": "fa-light",
+   "path": "variants/fa-light/PLAN-02-Calendar.png",
+   "changed_px": 1056,
+   "outside_label_px": 0,
+   "outside_bbox": null,
+   "reason": "fixture/provenance label text updated (no longer “Draft proposal — not owner-approved”); muted-text token change is below the 24-level threshold"
+  },
+  {
+   "id": "PLAN-03",
+   "variant": "en-dark",
+   "path": "PLAN-03-Plan-Builder-Review.png",
+   "changed_px": 1560,
+   "outside_label_px": 118,
+   "outside_bbox": [
+    516,
+    536,
+    561,
+    546
+   ],
+   "reason": "rasterization noise (identical 118 px also present when re-rendering the unchanged 7951d22 source); plus fixture label"
+  },
+  {
+   "id": "PLAN-04",
+   "variant": "en-dark",
+   "path": "PLAN-04-Content-Detail.png",
+   "changed_px": 1406,
+   "outside_label_px": 0,
+   "outside_bbox": null,
+   "reason": "fixture/provenance label text updated (no longer “Draft proposal — not owner-approved”); muted-text token change is below the 24-level threshold"
+  },
+  {
+   "id": "PLAN-05",
+   "variant": "en-dark",
+   "path": "PLAN-05-Batch-Filming.png",
+   "changed_px": 1442,
+   "outside_label_px": 0,
+   "outside_bbox": null,
+   "reason": "fixture/provenance label text updated (no longer “Draft proposal — not owner-approved”); muted-text token change is below the 24-level threshold"
+  },
+  {
+   "id": "DISC-01",
+   "variant": "en-dark",
+   "path": "DISC-01-Research-Search.png",
+   "changed_px": 1443,
+   "outside_label_px": 0,
+   "outside_bbox": null,
+   "reason": "fixture/provenance label text updated (no longer “Draft proposal — not owner-approved”); muted-text token change is below the 24-level threshold"
+  },
+  {
+   "id": "DISC-02",
+   "variant": "en-dark",
+   "path": "DISC-02-Inspiration-Library.png",
+   "changed_px": 1442,
+   "outside_label_px": 0,
+   "outside_bbox": null,
+   "reason": "fixture/provenance label text updated (no longer “Draft proposal — not owner-approved”); muted-text token change is below the 24-level threshold"
+  },
+  {
+   "id": "DISC-03",
+   "variant": "en-dark",
+   "path": "DISC-03-Reference-Detail-Brief.png",
+   "changed_px": 1404,
+   "outside_label_px": 0,
+   "outside_bbox": null,
+   "reason": "fixture/provenance label text updated (no longer “Draft proposal — not owner-approved”); muted-text token change is below the 24-level threshold"
+  },
+  {
+   "id": "AGENT-01",
+   "variant": "en-dark",
+   "path": "AGENT-01-AI-Agent-Workspace.png",
+   "changed_px": 1442,
+   "outside_label_px": 0,
+   "outside_bbox": null,
+   "reason": "fixture/provenance label text updated (no longer “Draft proposal — not owner-approved”); muted-text token change is below the 24-level threshold"
+  },
+  {
+   "id": "DIR-01",
+   "variant": "en-dark",
+   "path": "DIR-01-Director-Project-Script.png",
+   "changed_px": 1406,
+   "outside_label_px": 0,
+   "outside_bbox": null,
+   "reason": "fixture/provenance label text updated (no longer “Draft proposal — not owner-approved”); muted-text token change is below the 24-level threshold"
+  },
+  {
+   "id": "DIR-02",
+   "variant": "en-dark",
+   "path": "DIR-02-Location-Library.png",
+   "changed_px": 1404,
+   "outside_label_px": 0,
+   "outside_bbox": null,
+   "reason": "fixture/provenance label text updated (no longer “Draft proposal — not owner-approved”); muted-text token change is below the 24-level threshold"
+  },
+  {
+   "id": "DIR-03",
+   "variant": "en-dark",
+   "path": "DIR-03-Director-Scene-Editor.png",
+   "changed_px": 1406,
+   "outside_label_px": 0,
+   "outside_bbox": null,
+   "reason": "fixture/provenance label text updated (no longer “Draft proposal — not owner-approved”); muted-text token change is below the 24-level threshold"
+  },
+  {
+   "id": "DIR-03",
+   "variant": "en-light",
+   "path": "variants/en-light/DIR-03-Director-Scene-Editor.png",
+   "changed_px": 1599,
+   "outside_label_px": 0,
+   "outside_bbox": null,
+   "reason": "fixture/provenance label text updated (no longer “Draft proposal — not owner-approved”); muted-text token change is below the 24-level threshold"
+  },
+  {
+   "id": "DIR-03",
+   "variant": "fa-dark",
+   "path": "variants/fa-dark/DIR-03-Director-Scene-Editor.png",
+   "changed_px": 967,
+   "outside_label_px": 0,
+   "outside_bbox": null,
+   "reason": "fixture/provenance label text updated (no longer “Draft proposal — not owner-approved”); muted-text token change is below the 24-level threshold"
+  },
+  {
+   "id": "DIR-03",
+   "variant": "fa-light",
+   "path": "variants/fa-light/DIR-03-Director-Scene-Editor.png",
+   "changed_px": 1047,
+   "outside_label_px": 0,
+   "outside_bbox": null,
+   "reason": "fixture/provenance label text updated (no longer “Draft proposal — not owner-approved”); muted-text token change is below the 24-level threshold"
+  },
+  {
+   "id": "DIR-03",
+   "variant": "en-dark-min",
+   "path": "min-size/en-dark/DIR-03-Director-Scene-Editor.png",
+   "changed_px": 1394,
+   "outside_label_px": 0,
+   "outside_bbox": null,
+   "reason": "fixture/provenance label text updated (no longer “Draft proposal — not owner-approved”); muted-text token change is below the 24-level threshold"
+  },
+  {
+   "id": "DIR-03",
+   "variant": "fa-dark-min",
+   "path": "min-size/fa-dark/DIR-03-Director-Scene-Editor.png",
+   "changed_px": 965,
+   "outside_label_px": 0,
+   "outside_bbox": null,
+   "reason": "fixture/provenance label text updated (no longer “Draft proposal — not owner-approved”); muted-text token change is below the 24-level threshold"
+  },
+  {
+   "id": "DIR-04",
+   "variant": "en-dark",
+   "path": "DIR-04-Shot-List-Storyboard.png",
+   "changed_px": 1406,
+   "outside_label_px": 0,
+   "outside_bbox": null,
+   "reason": "fixture/provenance label text updated (no longer “Draft proposal — not owner-approved”); muted-text token change is below the 24-level threshold"
+  },
+  {
+   "id": "DIR-04",
+   "variant": "en-light",
+   "path": "variants/en-light/DIR-04-Shot-List-Storyboard.png",
+   "changed_px": 1599,
+   "outside_label_px": 0,
+   "outside_bbox": null,
+   "reason": "fixture/provenance label text updated (no longer “Draft proposal — not owner-approved”); muted-text token change is below the 24-level threshold"
+  },
+  {
+   "id": "DIR-04",
+   "variant": "fa-dark",
+   "path": "variants/fa-dark/DIR-04-Shot-List-Storyboard.png",
+   "changed_px": 967,
+   "outside_label_px": 0,
+   "outside_bbox": null,
+   "reason": "fixture/provenance label text updated (no longer “Draft proposal — not owner-approved”); muted-text token change is below the 24-level threshold"
+  },
+  {
+   "id": "DIR-04",
+   "variant": "fa-light",
+   "path": "variants/fa-light/DIR-04-Shot-List-Storyboard.png",
+   "changed_px": 1047,
+   "outside_label_px": 0,
+   "outside_bbox": null,
+   "reason": "fixture/provenance label text updated (no longer “Draft proposal — not owner-approved”); muted-text token change is below the 24-level threshold"
+  },
+  {
+   "id": "DIR-05",
+   "variant": "en-dark",
+   "path": "DIR-05-Teleprompter.png",
+   "changed_px": 0,
+   "outside_label_px": 0,
+   "outside_bbox": null,
+   "reason": "no pixel above threshold (muted-text token change is sub-threshold)"
+  },
+  {
+   "id": "MEDIA-01",
+   "variant": "en-dark",
+   "path": "MEDIA-01-Media-Library.png",
+   "changed_px": 1443,
+   "outside_label_px": 0,
+   "outside_bbox": null,
+   "reason": "fixture/provenance label text updated (no longer “Draft proposal — not owner-approved”); muted-text token change is below the 24-level threshold"
+  },
+  {
+   "id": "MEDIA-02",
+   "variant": "en-dark",
+   "path": "MEDIA-02-Asset-Detail-Preview.png",
+   "changed_px": 1404,
+   "outside_label_px": 0,
+   "outside_bbox": null,
+   "reason": "fixture/provenance label text updated (no longer “Draft proposal — not owner-approved”); muted-text token change is below the 24-level threshold"
+  },
+  {
+   "id": "MEDIA-02",
+   "variant": "en-light",
+   "path": "variants/en-light/MEDIA-02-Asset-Detail-Preview.png",
+   "changed_px": 1596,
+   "outside_label_px": 0,
+   "outside_bbox": null,
+   "reason": "fixture/provenance label text updated (no longer “Draft proposal — not owner-approved”); muted-text token change is below the 24-level threshold"
+  },
+  {
+   "id": "MEDIA-02",
+   "variant": "fa-dark",
+   "path": "variants/fa-dark/MEDIA-02-Asset-Detail-Preview.png",
+   "changed_px": 967,
+   "outside_label_px": 0,
+   "outside_bbox": null,
+   "reason": "fixture/provenance label text updated (no longer “Draft proposal — not owner-approved”); muted-text token change is below the 24-level threshold"
+  },
+  {
+   "id": "MEDIA-02",
+   "variant": "fa-light",
+   "path": "variants/fa-light/MEDIA-02-Asset-Detail-Preview.png",
+   "changed_px": 1047,
+   "outside_label_px": 0,
+   "outside_bbox": null,
+   "reason": "fixture/provenance label text updated (no longer “Draft proposal — not owner-approved”); muted-text token change is below the 24-level threshold"
+  },
+  {
+   "id": "SUB-01",
+   "variant": "en-dark",
+   "path": "SUB-01-Subtitle-Project-Chooser.png",
+   "changed_px": 1442,
+   "outside_label_px": 0,
+   "outside_bbox": null,
+   "reason": "fixture/provenance label text updated (no longer “Draft proposal — not owner-approved”); muted-text token change is below the 24-level threshold"
+  },
+  {
+   "id": "SUB-02",
+   "variant": "en-dark",
+   "path": "SUB-02-Subtitle-Studio.png",
+   "changed_px": 1404,
+   "outside_label_px": 0,
+   "outside_bbox": null,
+   "reason": "fixture/provenance label text updated (no longer “Draft proposal — not owner-approved”); muted-text token change is below the 24-level threshold"
+  },
+  {
+   "id": "SUB-02",
+   "variant": "en-light",
+   "path": "variants/en-light/SUB-02-Subtitle-Studio.png",
+   "changed_px": 1597,
+   "outside_label_px": 0,
+   "outside_bbox": null,
+   "reason": "fixture/provenance label text updated (no longer “Draft proposal — not owner-approved”); muted-text token change is below the 24-level threshold"
+  },
+  {
+   "id": "SUB-02",
+   "variant": "fa-dark",
+   "path": "variants/fa-dark/SUB-02-Subtitle-Studio.png",
+   "changed_px": 967,
+   "outside_label_px": 0,
+   "outside_bbox": null,
+   "reason": "fixture/provenance label text updated (no longer “Draft proposal — not owner-approved”); muted-text token change is below the 24-level threshold"
+  },
+  {
+   "id": "SUB-02",
+   "variant": "fa-light",
+   "path": "variants/fa-light/SUB-02-Subtitle-Studio.png",
+   "changed_px": 1047,
+   "outside_label_px": 0,
+   "outside_bbox": null,
+   "reason": "fixture/provenance label text updated (no longer “Draft proposal — not owner-approved”); muted-text token change is below the 24-level threshold"
+  },
+  {
+   "id": "SUB-02",
+   "variant": "en-dark-min",
+   "path": "min-size/en-dark/SUB-02-Subtitle-Studio.png",
+   "changed_px": 1404,
+   "outside_label_px": 0,
+   "outside_bbox": null,
+   "reason": "fixture/provenance label text updated (no longer “Draft proposal — not owner-approved”); muted-text token change is below the 24-level threshold"
+  },
+  {
+   "id": "SUB-02",
+   "variant": "fa-dark-min",
+   "path": "min-size/fa-dark/SUB-02-Subtitle-Studio.png",
+   "changed_px": 967,
+   "outside_label_px": 0,
+   "outside_bbox": null,
+   "reason": "fixture/provenance label text updated (no longer “Draft proposal — not owner-approved”); muted-text token change is below the 24-level threshold"
+  },
+  {
+   "id": "SUB-03",
+   "variant": "en-dark",
+   "path": "SUB-03-Template-Catalog.png",
+   "changed_px": 1442,
+   "outside_label_px": 0,
+   "outside_bbox": null,
+   "reason": "fixture/provenance label text updated (no longer “Draft proposal — not owner-approved”); muted-text token change is below the 24-level threshold"
+  },
+  {
+   "id": "SUB-04",
+   "variant": "en-dark",
+   "path": "SUB-04-Export-Review.png",
+   "changed_px": 1404,
+   "outside_label_px": 0,
+   "outside_bbox": null,
+   "reason": "fixture/provenance label text updated (no longer “Draft proposal — not owner-approved”); muted-text token change is below the 24-level threshold"
+  },
+  {
+   "id": "SOC-01",
+   "variant": "en-dark",
+   "path": "SOC-01-Connections.png",
+   "changed_px": 1442,
+   "outside_label_px": 0,
+   "outside_bbox": null,
+   "reason": "fixture/provenance label text updated (no longer “Draft proposal — not owner-approved”); muted-text token change is below the 24-level threshold"
+  },
+  {
+   "id": "SOC-02",
+   "variant": "en-dark",
+   "path": "SOC-02-Publishing-Queue.png",
+   "changed_px": 2526,
+   "outside_label_px": 1084,
+   "outside_bbox": [
+    417,
+    567,
+    665,
+    579
+   ],
+   "reason": "Instagram capability state: queued Story row states Stories not verified · manual publish fallback; plus fixture label"
+  },
+  {
+   "id": "SOC-03",
+   "variant": "en-dark",
+   "path": "SOC-03-Post-Composer.png",
+   "changed_px": 1406,
+   "outside_label_px": 0,
+   "outside_bbox": null,
+   "reason": "fixture/provenance label text updated (no longer “Draft proposal — not owner-approved”); muted-text token change is below the 24-level threshold"
+  },
+  {
+   "id": "SOC-03",
+   "variant": "en-light",
+   "path": "variants/en-light/SOC-03-Post-Composer.png",
+   "changed_px": 1599,
+   "outside_label_px": 0,
+   "outside_bbox": null,
+   "reason": "fixture/provenance label text updated (no longer “Draft proposal — not owner-approved”); muted-text token change is below the 24-level threshold"
+  },
+  {
+   "id": "SOC-03",
+   "variant": "fa-dark",
+   "path": "variants/fa-dark/SOC-03-Post-Composer.png",
+   "changed_px": 967,
+   "outside_label_px": 0,
+   "outside_bbox": null,
+   "reason": "fixture/provenance label text updated (no longer “Draft proposal — not owner-approved”); muted-text token change is below the 24-level threshold"
+  },
+  {
+   "id": "SOC-03",
+   "variant": "fa-light",
+   "path": "variants/fa-light/SOC-03-Post-Composer.png",
+   "changed_px": 1047,
+   "outside_label_px": 0,
+   "outside_bbox": null,
+   "reason": "fixture/provenance label text updated (no longer “Draft proposal — not owner-approved”); muted-text token change is below the 24-level threshold"
+  },
+  {
+   "id": "SOC-03",
+   "variant": "en-dark-min",
+   "path": "min-size/en-dark/SOC-03-Post-Composer.png",
+   "changed_px": 1406,
+   "outside_label_px": 0,
+   "outside_bbox": null,
+   "reason": "fixture/provenance label text updated (no longer “Draft proposal — not owner-approved”); muted-text token change is below the 24-level threshold"
+  },
+  {
+   "id": "SOC-03",
+   "variant": "fa-dark-min",
+   "path": "min-size/fa-dark/SOC-03-Post-Composer.png",
+   "changed_px": 967,
+   "outside_label_px": 0,
+   "outside_bbox": null,
+   "reason": "fixture/provenance label text updated (no longer “Draft proposal — not owner-approved”); muted-text token change is below the 24-level threshold"
+  },
+  {
+   "id": "AUTO-01",
+   "variant": "en-dark",
+   "path": "AUTO-01-Automation-Rules.png",
+   "changed_px": 1442,
+   "outside_label_px": 0,
+   "outside_bbox": null,
+   "reason": "fixture/provenance label text updated (no longer “Draft proposal — not owner-approved”); muted-text token change is below the 24-level threshold"
+  },
+  {
+   "id": "AUTO-02",
+   "variant": "en-dark",
+   "path": "AUTO-02-Rule-Flow-Builder.png",
+   "changed_px": 1406,
+   "outside_label_px": 0,
+   "outside_bbox": null,
+   "reason": "fixture/provenance label text updated (no longer “Draft proposal — not owner-approved”); muted-text token change is below the 24-level threshold"
+  },
+  {
+   "id": "AUTO-02",
+   "variant": "en-light",
+   "path": "variants/en-light/AUTO-02-Rule-Flow-Builder.png",
+   "changed_px": 1599,
+   "outside_label_px": 0,
+   "outside_bbox": null,
+   "reason": "fixture/provenance label text updated (no longer “Draft proposal — not owner-approved”); muted-text token change is below the 24-level threshold"
+  },
+  {
+   "id": "AUTO-02",
+   "variant": "fa-dark",
+   "path": "variants/fa-dark/AUTO-02-Rule-Flow-Builder.png",
+   "changed_px": 967,
+   "outside_label_px": 0,
+   "outside_bbox": null,
+   "reason": "fixture/provenance label text updated (no longer “Draft proposal — not owner-approved”); muted-text token change is below the 24-level threshold"
+  },
+  {
+   "id": "AUTO-02",
+   "variant": "fa-light",
+   "path": "variants/fa-light/AUTO-02-Rule-Flow-Builder.png",
+   "changed_px": 1047,
+   "outside_label_px": 0,
+   "outside_bbox": null,
+   "reason": "fixture/provenance label text updated (no longer “Draft proposal — not owner-approved”); muted-text token change is below the 24-level threshold"
+  },
+  {
+   "id": "AUTO-03",
+   "variant": "en-dark",
+   "path": "AUTO-03-Response-Library.png",
+   "changed_px": 1445,
+   "outside_label_px": 0,
+   "outside_bbox": null,
+   "reason": "fixture/provenance label text updated (no longer “Draft proposal — not owner-approved”); muted-text token change is below the 24-level threshold"
+  },
+  {
+   "id": "AUTO-04",
+   "variant": "en-dark",
+   "path": "AUTO-04-Forms-Leads.png",
+   "changed_px": 1442,
+   "outside_label_px": 0,
+   "outside_bbox": null,
+   "reason": "fixture/provenance label text updated (no longer “Draft proposal — not owner-approved”); muted-text token change is below the 24-level threshold"
+  },
+  {
+   "id": "AUTO-05",
+   "variant": "en-dark",
+   "path": "AUTO-05-Delivery-Audit.png",
+   "changed_px": 1442,
+   "outside_label_px": 0,
+   "outside_bbox": null,
+   "reason": "fixture/provenance label text updated (no longer “Draft proposal — not owner-approved”); muted-text token change is below the 24-level threshold"
+  },
+  {
+   "id": "INBOX-01",
+   "variant": "en-dark",
+   "path": "INBOX-01-Unified-Inbox.png",
+   "changed_px": 1442,
+   "outside_label_px": 0,
+   "outside_bbox": null,
+   "reason": "fixture/provenance label text updated (no longer “Draft proposal — not owner-approved”); muted-text token change is below the 24-level threshold"
+  },
+  {
+   "id": "ANL-01",
+   "variant": "en-dark",
+   "path": "ANL-01-Analytics-Overview.png",
+   "changed_px": 1442,
+   "outside_label_px": 0,
+   "outside_bbox": null,
+   "reason": "fixture/provenance label text updated (no longer “Draft proposal — not owner-approved”); muted-text token change is below the 24-level threshold"
+  },
+  {
+   "id": "ANL-02",
+   "variant": "en-dark",
+   "path": "ANL-02-Content-Insights.png",
+   "changed_px": 1406,
+   "outside_label_px": 0,
+   "outside_bbox": null,
+   "reason": "fixture/provenance label text updated (no longer “Draft proposal — not owner-approved”); muted-text token change is below the 24-level threshold"
+  },
+  {
+   "id": "ANL-03",
+   "variant": "en-dark",
+   "path": "ANL-03-Review-Experiments.png",
+   "changed_px": 1416,
+   "outside_label_px": 0,
+   "outside_bbox": null,
+   "reason": "fixture/provenance label text updated (no longer “Draft proposal — not owner-approved”); muted-text token change is below the 24-level threshold"
+  },
+  {
+   "id": "SET-01",
+   "variant": "en-dark",
+   "path": "SET-01-General-Appearance.png",
+   "changed_px": 1442,
+   "outside_label_px": 0,
+   "outside_bbox": null,
+   "reason": "fixture/provenance label text updated (no longer “Draft proposal — not owner-approved”); muted-text token change is below the 24-level threshold"
+  },
+  {
+   "id": "SET-01",
+   "variant": "en-light",
+   "path": "variants/en-light/SET-01-General-Appearance.png",
+   "changed_px": 1601,
+   "outside_label_px": 0,
+   "outside_bbox": null,
+   "reason": "fixture/provenance label text updated (no longer “Draft proposal — not owner-approved”); muted-text token change is below the 24-level threshold"
+  },
+  {
+   "id": "SET-01",
+   "variant": "fa-dark",
+   "path": "variants/fa-dark/SET-01-General-Appearance.png",
+   "changed_px": 1008,
+   "outside_label_px": 0,
+   "outside_bbox": null,
+   "reason": "fixture/provenance label text updated (no longer “Draft proposal — not owner-approved”); muted-text token change is below the 24-level threshold"
+  },
+  {
+   "id": "SET-01",
+   "variant": "fa-light",
+   "path": "variants/fa-light/SET-01-General-Appearance.png",
+   "changed_px": 1056,
+   "outside_label_px": 0,
+   "outside_bbox": null,
+   "reason": "fixture/provenance label text updated (no longer “Draft proposal — not owner-approved”); muted-text token change is below the 24-level threshold"
+  },
+  {
+   "id": "SET-02",
+   "variant": "en-dark",
+   "path": "SET-02-Packages-Resources.png",
+   "changed_px": 1442,
+   "outside_label_px": 0,
+   "outside_bbox": null,
+   "reason": "fixture/provenance label text updated (no longer “Draft proposal — not owner-approved”); muted-text token change is below the 24-level threshold"
+  },
+  {
+   "id": "SET-03",
+   "variant": "en-dark",
+   "path": "SET-03-Storage-Sync-Recovery.png",
+   "changed_px": 1442,
+   "outside_label_px": 0,
+   "outside_bbox": null,
+   "reason": "fixture/provenance label text updated (no longer “Draft proposal — not owner-approved”); muted-text token change is below the 24-level threshold"
+  },
+  {
+   "id": "SET-04",
+   "variant": "en-dark",
+   "path": "SET-04-Account-Privacy-Support.png",
+   "changed_px": 1442,
+   "outside_label_px": 0,
+   "outside_bbox": null,
+   "reason": "fixture/provenance label text updated (no longer “Draft proposal — not owner-approved”); muted-text token change is below the 24-level threshold"
+  },
+  {
+   "id": "SET-05",
+   "variant": "en-dark",
+   "path": "SET-05-Updates-Diagnostics.png",
+   "changed_px": 1442,
+   "outside_label_px": 0,
+   "outside_bbox": null,
+   "reason": "fixture/provenance label text updated (no longer “Draft proposal — not owner-approved”); muted-text token change is below the 24-level threshold"
+  },
+  {
+   "id": "OV-01",
+   "variant": "en-dark",
+   "path": "shared/OV-01-Contextual-Agent-Dock.png",
+   "changed_px": 5462,
+   "outside_label_px": 4065,
+   "outside_bbox": [
+    388,
+    930,
+    1208,
+    978
+   ],
+   "reason": "actionable toast moved into the free workspace, clear of the open Agent Dock; plus fixture label"
+  },
+  {
+   "id": "OV-02",
+   "variant": "en-dark",
+   "path": "shared/OV-02-Global-Search-Workspace-Switch.png",
+   "changed_px": 1468,
+   "outside_label_px": 0,
+   "outside_bbox": null,
+   "reason": "fixture/provenance label text updated (no longer “Draft proposal — not owner-approved”); muted-text token change is below the 24-level threshold"
+  },
+  {
+   "id": "OV-03",
+   "variant": "en-dark",
+   "path": "shared/OV-03-Job-Center-Notifications.png",
+   "changed_px": 1404,
+   "outside_label_px": 0,
+   "outside_bbox": null,
+   "reason": "fixture/provenance label text updated (no longer “Draft proposal — not owner-approved”); muted-text token change is below the 24-level threshold"
+  },
+  {
+   "id": "OV-04",
+   "variant": "en-dark",
+   "path": "shared/OV-04-Approval-Diff-Conflict.png",
+   "changed_px": 1468,
+   "outside_label_px": 0,
+   "outside_bbox": null,
+   "reason": "fixture/provenance label text updated (no longer “Draft proposal — not owner-approved”); muted-text token change is below the 24-level threshold"
+  },
+  {
+   "id": "OV-04",
+   "variant": "en-light",
+   "path": "variants/en-light/shared/OV-04-Approval-Diff-Conflict.png",
+   "changed_px": 1201,
+   "outside_label_px": 0,
+   "outside_bbox": null,
+   "reason": "fixture/provenance label text updated (no longer “Draft proposal — not owner-approved”); muted-text token change is below the 24-level threshold"
+  },
+  {
+   "id": "OV-04",
+   "variant": "fa-dark",
+   "path": "variants/fa-dark/shared/OV-04-Approval-Diff-Conflict.png",
+   "changed_px": 861,
+   "outside_label_px": 0,
+   "outside_bbox": null,
+   "reason": "fixture/provenance label text updated (no longer “Draft proposal — not owner-approved”); muted-text token change is below the 24-level threshold"
+  },
+  {
+   "id": "OV-04",
+   "variant": "fa-light",
+   "path": "variants/fa-light/shared/OV-04-Approval-Diff-Conflict.png",
+   "changed_px": 710,
+   "outside_label_px": 0,
+   "outside_bbox": null,
+   "reason": "fixture/provenance label text updated (no longer “Draft proposal — not owner-approved”); muted-text token change is below the 24-level threshold"
+  },
+  {
+   "id": "OV-05",
+   "variant": "en-dark",
+   "path": "shared/OV-05-Resource-Install-Missing-Pack.png",
+   "changed_px": 1463,
+   "outside_label_px": 0,
+   "outside_bbox": null,
+   "reason": "fixture/provenance label text updated (no longer “Draft proposal — not owner-approved”); muted-text token change is below the 24-level threshold"
+  },
+  {
+   "id": "OV-05",
+   "variant": "en-light",
+   "path": "variants/en-light/shared/OV-05-Resource-Install-Missing-Pack.png",
+   "changed_px": 1182,
+   "outside_label_px": 0,
+   "outside_bbox": null,
+   "reason": "fixture/provenance label text updated (no longer “Draft proposal — not owner-approved”); muted-text token change is below the 24-level threshold"
+  },
+  {
+   "id": "OV-05",
+   "variant": "fa-dark",
+   "path": "variants/fa-dark/shared/OV-05-Resource-Install-Missing-Pack.png",
+   "changed_px": 850,
+   "outside_label_px": 0,
+   "outside_bbox": null,
+   "reason": "fixture/provenance label text updated (no longer “Draft proposal — not owner-approved”); muted-text token change is below the 24-level threshold"
+  },
+  {
+   "id": "OV-05",
+   "variant": "fa-light",
+   "path": "variants/fa-light/shared/OV-05-Resource-Install-Missing-Pack.png",
+   "changed_px": 696,
+   "outside_label_px": 0,
+   "outside_bbox": null,
+   "reason": "fixture/provenance label text updated (no longer “Draft proposal — not owner-approved”); muted-text token change is below the 24-level threshold"
+  },
+  {
+   "id": "OV-06",
+   "variant": "en-dark",
+   "path": "shared/OV-06-Media-Import-Relink-Consent.png",
+   "changed_px": 1471,
+   "outside_label_px": 0,
+   "outside_bbox": null,
+   "reason": "fixture/provenance label text updated (no longer “Draft proposal — not owner-approved”); muted-text token change is below the 24-level threshold"
+  },
+  {
+   "id": "OV-07",
+   "variant": "en-dark",
+   "path": "shared/OV-07-Capability-Unavailable-Reconnect.png",
+   "changed_px": 1443,
+   "outside_label_px": 0,
+   "outside_bbox": null,
+   "reason": "fixture/provenance label text updated (no longer “Draft proposal — not owner-approved”); muted-text token change is below the 24-level threshold"
+  },
+  {
+   "id": "OV-08",
+   "variant": "en-dark",
+   "path": "shared/OV-08-Template-Preset-Version-Detail.png",
+   "changed_px": 1206,
+   "outside_label_px": 0,
+   "outside_bbox": null,
+   "reason": "fixture/provenance label text updated (no longer “Draft proposal — not owner-approved”); muted-text token change is below the 24-level threshold"
+  },
+  {
+   "id": "OV-09",
+   "variant": "en-dark",
+   "path": "shared/OV-09-Recover-Destructive-Confirmation.png",
+   "changed_px": 1463,
+   "outside_label_px": 0,
+   "outside_bbox": null,
+   "reason": "fixture/provenance label text updated (no longer “Draft proposal — not owner-approved”); muted-text token change is below the 24-level threshold"
+  },
+  {
+   "id": "OV-10",
+   "variant": "en-dark",
+   "path": "shared/OV-10-Transcription-Setup-Model-Selection.png",
+   "changed_px": 1470,
+   "outside_label_px": 0,
+   "outside_bbox": null,
+   "reason": "fixture/provenance label text updated (no longer “Draft proposal — not owner-approved”); muted-text token change is below the 24-level threshold"
+  },
+  {
+   "id": "OV-11",
+   "variant": "en-dark",
+   "path": "shared/OV-11-Publication-Readiness-Delivery.png",
+   "changed_px": 2167,
+   "outside_label_px": 814,
+   "outside_bbox": [
+    417,
+    567,
+    665,
+    579
+   ],
+   "reason": "host screen SOC-02 (same Stories capability-state line); plus fixture label"
+  },
+  {
+   "id": "WEB-01",
+   "variant": "en-dark",
+   "path": "deferred/external/WEB-01-Public-Product-Downloads.png",
+   "changed_px": 1443,
+   "outside_label_px": 0,
+   "outside_bbox": null,
+   "reason": "fixture/provenance label text updated (no longer “Draft proposal — not owner-approved”); muted-text token change is below the 24-level threshold"
+  },
+  {
+   "id": "WEB-02",
+   "variant": "en-dark",
+   "path": "deferred/external/WEB-02-Account-Billing-Portal.png",
+   "changed_px": 1443,
+   "outside_label_px": 0,
+   "outside_bbox": null,
+   "reason": "fixture/provenance label text updated (no longer “Draft proposal — not owner-approved”); muted-text token change is below the 24-level threshold"
+  },
+  {
+   "id": "OPS-01",
+   "variant": "en-dark",
+   "path": "deferred/external/OPS-01-Support-Administration.png",
+   "changed_px": 1443,
+   "outside_label_px": 0,
+   "outside_bbox": null,
+   "reason": "fixture/provenance label text updated (no longer “Draft proposal — not owner-approved”); muted-text token change is below the 24-level threshold"
+  },
+  {
+   "id": "OPS-02",
+   "variant": "en-dark",
+   "path": "deferred/external/OPS-02-Template-Factory.png",
+   "changed_px": 1443,
+   "outside_label_px": 0,
+   "outside_bbox": null,
+   "reason": "fixture/provenance label text updated (no longer “Draft proposal — not owner-approved”); muted-text token change is below the 24-level threshold"
+  }
+ ]
+}

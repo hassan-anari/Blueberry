@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Browser-level layout QA for built mockups (run `node build.mjs --all-variants` first).
-Checks per page: document overflow, images larger than their box, broken images, content clipped by
+Checks per page: document overflow, toast placement (inside viewport/workspace, clear of sidebar and open Agent Dock), images larger than their box, broken images, content clipped by
 overflow:hidden containers, text spilling out of controls, overlapping sibling panels, controls outside
 the viewport, font availability. Intentional cases are excluded explicitly (see EXCLUDE notes in JS).
 usage: python3 scripts/qa_geometry.py [--only ID,ID] [--viewport 1600x1000] [--out qa.json]"""
@@ -43,6 +43,13 @@ JS = r"""() => {
      if (r.right > pr.right + 3 || r.bottom > pr.bottom + 3 || r.left < pr.left - 3) res.spill.push(`${desc(e).slice(0, 50)} escapes ${desc(pn).slice(0, 30)}`); }); });
  // inline width/height declared but not honoured (e.g. inline element ignoring width)
  res.sizeMismatch = [...document.querySelectorAll('[style*="width:"]')].filter((e) => { const m = /(?:^|;)\s*width:\s*(\d+)px/.exec(e.getAttribute('style')); if (!m || !vis(e)) return false; const w = R(e).width; return Math.abs(w - +m[1]) > 2 && w > +m[1] * 1.5; }).map((e) => `${desc(e).slice(0, 50)} declared ${/width:\s*(\d+)px/.exec(e.getAttribute('style'))[1]} got ${Math.round(R(e).width)}`);
+ // notifications: an actionable toast must be fully inside the viewport and the workspace, and never under an open overlay dock
+ res.toast = [];
+ document.querySelectorAll('.toast').forEach((t) => { if (!vis(t)) return; const r = R(t);
+   if (r.left < 0 || r.top < 0 || r.right > innerWidth || r.bottom > innerHeight) res.toast.push(`${desc(t).slice(0, 40)} off-screen`);
+   const sb = document.querySelector('.sb'); if (sb) { const q = R(sb); if (Math.min(r.right, q.right) - Math.max(r.left, q.left) > 0 && Math.min(r.bottom, q.bottom) - Math.max(r.top, q.top) > 0) res.toast.push(`${desc(t).slice(0, 40)} under sidebar`); }
+   [...document.querySelectorAll('aside.panel')].filter((d) => d.querySelector('.agent-ic') && inFixed(d)).forEach((d) => { const q = R(d); if (Math.min(r.right, q.right) - Math.max(r.left, q.left) > 0 && Math.min(r.bottom, q.bottom) - Math.max(r.top, q.top) > 0) res.toast.push(`${desc(t).slice(0, 40)} obscured by Agent Dock`); });
+   t.querySelectorAll('.btn').forEach((b) => { const q = R(b); if (q.right > r.right + 1 || q.left < r.left - 1) res.toast.push('toast action clipped'); }); });
  res.fonts = { loaded: [...document.fonts].filter((f) => f.status === 'loaded').map((f) => f.family + ' ' + f.weight), failed: [...document.fonts].filter((f) => f.status === 'error').map((f) => f.family + ' ' + f.weight) };
  return res; }"""
 man = json.loads((ROOT / "out" / "manifest.json").read_text())
@@ -55,11 +62,11 @@ with sync_playwright() as p:
         pg.set_viewport_size({"width": m.get("w", vw), "height": m.get("h", vh)})
         pg.goto((ROOT / m["html"]).as_uri()); pg.evaluate("document.fonts.ready"); pg.wait_for_timeout(80)
         r = pg.evaluate(JS); r.update(id=m["id"], variant=m["variant"], viewport=f'{m.get("w", vw)}x{m.get("h", vh)}')
-        r["issues"] = sum(len(r[k]) for k in ("imgOversize", "imgBroken", "clipped", "textSpill", "overlap", "offscreen", "spill", "sizeMismatch")) + len(r["fonts"]["failed"]) + (1 if r["docOverflow"] else 0)
+        r["issues"] = sum(len(r[k]) for k in ("imgOversize", "imgBroken", "clipped", "textSpill", "overlap", "offscreen", "spill", "sizeMismatch", "toast")) + len(r["fonts"]["failed"]) + (1 if r["docOverflow"] else 0)
         report.append(r)
     b.close()
 out = pathlib.Path(arg("--out", str(ROOT / "out" / "qa.json")))
 out.write_text(json.dumps(report, ensure_ascii=False, indent=1))
 for r in report:
-    if r["issues"]: print(f'{r["id"]:9} {r["variant"]:8} issues={r["issues"]} img={len(r["imgOversize"])} clip={len(r["clipped"])} spill={len(r["textSpill"])} ovl={len(r["overlap"])} off={len(r["offscreen"])} spillp={len(r["spill"])} size={len(r["sizeMismatch"])} doc={r["docOverflow"]}')
+    if r["issues"]: print(f'{r["id"]:9} {r["variant"]:8} issues={r["issues"]} img={len(r["imgOversize"])} clip={len(r["clipped"])} spill={len(r["textSpill"])} ovl={len(r["overlap"])} off={len(r["offscreen"])} spillp={len(r["spill"])} size={len(r["sizeMismatch"])} toast={r["toast"]} doc={r["docOverflow"]}')
 print("pages", len(report), "with issues", sum(1 for r in report if r["issues"]))

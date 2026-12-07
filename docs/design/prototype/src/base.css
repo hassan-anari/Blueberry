@@ -290,5 +290,5 @@ html[dir=rtl] .kv > span[dir=auto] { text-align: right; }
    (logical insets only). --sb-w follows the expanded/collapsed sidebar; --dock-occupied is set while the dock overlays. */
 .app { --sb-w: 252px; } .app.collapsed { --sb-w: 68px; }
 body:has(.agent-dock-open) { --dock-occupied: calc(var(--dock-w, 380px) + 24px); }
-.toast-zone { position: fixed; bottom: 22px; inset-inline-start: var(--sb-w, 252px); inset-inline-end: var(--dock-occupied, 0px); display: flex; align-items: center; justify-content: center; gap: 12px; padding-inline: 12px; pointer-events: none; z-index: 31; }
+.toast-zone { position: fixed; bottom: 22px; inset-inline-start: var(--sb-w, 252px); inset-inline-end: var(--dock-occupied, 0px); display: flex; align-items: center; justify-content: center; gap: 12px; padding-inline: 12px; pointer-events: none; }
 .toast-zone .toast { pointer-events: auto; max-width: 100%; }

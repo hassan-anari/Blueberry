@@ -1072,10 +1072,10 @@
   "id": "DIR-03",
   "variant": "en-dark",
   "runs": 114,
-  "checked": 107,
+  "checked": 106,
   "excluded": {
    "disabled": 2,
-   "image": 5
+   "image": 6
   },
   "min_ratio": 5.07,
   "fails": [],
@@ -1085,72 +1085,24 @@
   "id": "DIR-03",
   "variant": "en-light",
   "runs": 114,
-  "checked": 107,
+  "checked": 106,
   "excluded": {
    "disabled": 2,
-   "image": 5
+   "image": 6
   },
   "min_ratio": 4.92,
   "fails": [],
   "excluded_below": [
    {
     "cls": "image",
-    "fg": "#222220",
-    "bg": "#000000",
-    "ratio": 1.32,
+    "fg": "#C9C3A3",
+    "bg": "#FAFAF8",
+    "ratio": 1.7,
     "need": 4.5,
-    "px": 11,
+    "px": 9,
     "w": 400,
     "pass": false,
-    "text": "window (from photo · ±0.3 m)",
-    "sel": "text"
-   },
-   {
-    "cls": "image",
-    "fg": "#222220",
-    "bg": "#000000",
-    "ratio": 1.32,
-    "need": 4.5,
-    "px": 12,
-    "w": 400,
-    "pass": false,
-    "text": "Host · 1.72 m",
-    "sel": "text"
-   },
-   {
-    "cls": "image",
-    "fg": "#222220",
-    "bg": "#000000",
-    "ratio": 1.32,
-    "need": 4.5,
-    "px": 12,
-    "w": 400,
-    "pass": false,
-    "text": "Camera A · 16 mm",
-    "sel": "text"
-   },
-   {
-    "cls": "image",
-    "fg": "#222220",
-    "bg": "#000000",
-    "ratio": 1.32,
-    "need": 4.5,
-    "px": 12,
-    "w": 400,
-    "pass": false,
-    "text": "Key · softbox",
-    "sel": "text"
-   },
-   {
-    "cls": "image",
-    "fg": "#222220",
-    "bg": "#000000",
-    "ratio": 1.32,
-    "need": 4.5,
-    "px": 11,
-    "w": 400,
-    "pass": false,
-    "text": "path end · 2.0 m push-in",
+    "text": "subtitle-safe",
     "sel": "text"
    }
   ]
@@ -1159,10 +1111,10 @@
   "id": "DIR-03",
   "variant": "fa-dark",
   "runs": 114,
-  "checked": 107,
+  "checked": 106,
   "excluded": {
    "disabled": 2,
-   "image": 5
+   "image": 6
   },
   "min_ratio": 5.07,
   "fails": [],
@@ -1172,72 +1124,24 @@
   "id": "DIR-03",
   "variant": "fa-light",
   "runs": 114,
-  "checked": 107,
+  "checked": 106,
   "excluded": {
    "disabled": 2,
-   "image": 5
+   "image": 6
   },
   "min_ratio": 4.92,
   "fails": [],
   "excluded_below": [
    {
     "cls": "image",
-    "fg": "#222220",
-    "bg": "#000000",
-    "ratio": 1.32,
+    "fg": "#C9C3A3",
+    "bg": "#FAFAF8",
+    "ratio": 1.7,
     "need": 4.5,
-    "px": 11,
+    "px": 9,
     "w": 400,
     "pass": false,
-    "text": "پنجره (از عکس · ±۰٫۳ متر)",
-    "sel": "text"
-   },
-   {
-    "cls": "image",
-    "fg": "#222220",
-    "bg": "#000000",
-    "ratio": 1.32,
-    "need": 4.5,
-    "px": 12,
-    "w": 400,
-    "pass": false,
-    "text": "مجری · ۱٫۷۲ متر",
-    "sel": "text"
-   },
-   {
-    "cls": "image",
-    "fg": "#222220",
-    "bg": "#000000",
-    "ratio": 1.32,
-    "need": 4.5,
-    "px": 12,
-    "w": 400,
-    "pass": false,
-    "text": "دوربین A · ۱۶ میلی‌متر",
-    "sel": "text"
-   },
-   {
-    "cls": "image",
-    "fg": "#222220",
-    "bg": "#000000",
-    "ratio": 1.32,
-    "need": 4.5,
-    "px": 12,
-    "w": 400,
-    "pass": false,
-    "text": "نور اصلی · سافت‌باکس",
-    "sel": "text"
-   },
-   {
-    "cls": "image",
-    "fg": "#222220",
-    "bg": "#000000",
-    "ratio": 1.32,
-    "need": 4.5,
-    "px": 11,
-    "w": 400,
-    "pass": false,
-    "text": "پایان مسیر · ۲ متر",
+    "text": "محدودهٔ زیرنویس",
     "sel": "text"
    }
   ]
@@ -1246,9 +1150,9 @@
   "id": "DIR-03",
   "variant": "en-dark-min",
   "runs": 71,
-  "checked": 66,
+  "checked": 65,
   "excluded": {
-   "image": 5
+   "image": 6
   },
   "min_ratio": 5.07,
   "fails": [],
@@ -1258,9 +1162,9 @@
   "id": "DIR-03",
   "variant": "fa-dark-min",
   "runs": 71,
-  "checked": 66,
+  "checked": 65,
   "excluded": {
-   "image": 5
+   "image": 6
   },
   "min_ratio": 5.07,
   "fails": [],
@@ -1436,10 +1340,9 @@
   "id": "MEDIA-02",
   "variant": "en-dark",
   "runs": 81,
-  "checked": 77,
+  "checked": 79,
   "excluded": {
-   "disabled": 2,
-   "image": 2
+   "disabled": 2
   },
   "min_ratio": 5.07,
   "fails": [],
@@ -1449,48 +1352,21 @@
   "id": "MEDIA-02",
   "variant": "en-light",
   "runs": 81,
-  "checked": 77,
+  "checked": 79,
   "excluded": {
-   "disabled": 2,
-   "image": 2
+   "disabled": 2
   },
   "min_ratio": 4.92,
   "fails": [],
-  "excluded_below": [
-   {
-    "cls": "image",
-    "fg": "#64635D",
-    "bg": "#000000",
-    "ratio": 3.48,
-    "need": 4.5,
-    "px": 12,
-    "w": 500,
-    "pass": false,
-    "text": "Proxy 960×540",
-    "sel": ".badge.out"
-   },
-   {
-    "cls": "image",
-    "fg": "#686660",
-    "bg": "#000000",
-    "ratio": 3.66,
-    "need": 4.5,
-    "px": 12,
-    "w": 500,
-    "pass": false,
-    "text": "Original 3840×2160",
-    "sel": ".badge.dis"
-   }
-  ]
+  "excluded_below": []
  },
  {
   "id": "MEDIA-02",
   "variant": "fa-dark",
   "runs": 81,
-  "checked": 77,
+  "checked": 79,
   "excluded": {
-   "disabled": 2,
-   "image": 2
+   "disabled": 2
   },
   "min_ratio": 5.07,
   "fails": [],
@@ -1500,39 +1376,13 @@
   "id": "MEDIA-02",
   "variant": "fa-light",
   "runs": 81,
-  "checked": 77,
+  "checked": 79,
   "excluded": {
-   "disabled": 2,
-   "image": 2
+   "disabled": 2
   },
   "min_ratio": 4.92,
   "fails": [],
-  "excluded_below": [
-   {
-    "cls": "image",
-    "fg": "#64635D",
-    "bg": "#000000",
-    "ratio": 3.48,
-    "need": 4.5,
-    "px": 12,
-    "w": 500,
-    "pass": false,
-    "text": "پروکسی ۹۶۰×۵۴۰",
-    "sel": ".badge.out"
-   },
-   {
-    "cls": "image",
-    "fg": "#686660",
-    "bg": "#000000",
-    "ratio": 3.66,
-    "need": 4.5,
-    "px": 12,
-    "w": 500,
-    "pass": false,
-    "text": "اصل ۳۸۴۰×۲۱۶۰",
-    "sel": ".badge.dis"
-   }
-  ]
+  "excluded_below": []
  },
  {
   "id": "SUB-01",
@@ -1590,10 +1440,10 @@
   "id": "SUB-02",
   "variant": "en-dark",
   "runs": 163,
-  "checked": 157,
+  "checked": 158,
   "excluded": {
    "disabled": 2,
-   "image": 4
+   "image": 3
   },
   "min_ratio": 5.07,
   "fails": [],
@@ -1603,36 +1453,23 @@
   "id": "SUB-02",
   "variant": "en-light",
   "runs": 163,
-  "checked": 157,
+  "checked": 158,
   "excluded": {
    "disabled": 2,
-   "image": 4
+   "image": 3
   },
   "min_ratio": 4.92,
   "fails": [],
-  "excluded_below": [
-   {
-    "cls": "image",
-    "fg": "#222220",
-    "bg": "#000000",
-    "ratio": 1.32,
-    "need": 4.5,
-    "px": 14,
-    "w": 400,
-    "pass": false,
-    "text": "Kooch Calm v2.1",
-    "sel": ".ov"
-   }
-  ]
+  "excluded_below": []
  },
  {
   "id": "SUB-02",
   "variant": "fa-dark",
   "runs": 163,
-  "checked": 157,
+  "checked": 158,
   "excluded": {
    "disabled": 2,
-   "image": 4
+   "image": 3
   },
   "min_ratio": 5.07,
   "fails": [],
@@ -1642,35 +1479,22 @@
   "id": "SUB-02",
   "variant": "fa-light",
   "runs": 163,
-  "checked": 157,
+  "checked": 158,
   "excluded": {
    "disabled": 2,
-   "image": 4
+   "image": 3
   },
   "min_ratio": 4.92,
   "fails": [],
-  "excluded_below": [
-   {
-    "cls": "image",
-    "fg": "#222220",
-    "bg": "#000000",
-    "ratio": 1.32,
-    "need": 4.5,
-    "px": 14,
-    "w": 400,
-    "pass": false,
-    "text": "کوچ آرام v2.1",
-    "sel": ".ov"
-   }
-  ]
+  "excluded_below": []
  },
  {
   "id": "SUB-02",
   "variant": "en-dark-min",
   "runs": 137,
-  "checked": 133,
+  "checked": 134,
   "excluded": {
-   "image": 4
+   "image": 3
   },
   "min_ratio": 5.07,
   "fails": [],
@@ -1680,9 +1504,9 @@
   "id": "SUB-02",
   "variant": "fa-dark-min",
   "runs": 137,
-  "checked": 133,
+  "checked": 134,
   "excluded": {
-   "image": 4
+   "image": 3
   },
   "min_ratio": 5.07,
   "fails": [],
@@ -2066,10 +1890,9 @@
   "id": "AUTO-03",
   "variant": "en-dark",
   "runs": 90,
-  "checked": 83,
+  "checked": 88,
   "excluded": {
-   "disabled": 2,
-   "image": 5
+   "disabled": 2
   },
   "min_ratio": 4.72,
   "fails": [],
@@ -2079,10 +1902,9 @@
   "id": "AUTO-03",
   "variant": "en-light",
   "runs": 90,
-  "checked": 83,
+  "checked": 88,
   "excluded": {
-   "disabled": 2,
-   "image": 5
+   "disabled": 2
   },
   "min_ratio": 4.72,
   "fails": [],
@@ -2092,10 +1914,9 @@
   "id": "AUTO-03",
   "variant": "fa-dark",
   "runs": 90,
-  "checked": 83,
+  "checked": 88,
   "excluded": {
-   "disabled": 2,
-   "image": 5
+   "disabled": 2
   },
   "min_ratio": 4.72,
   "fails": [],
@@ -2105,10 +1926,9 @@
   "id": "AUTO-03",
   "variant": "fa-light",
   "runs": 90,
-  "checked": 83,
+  "checked": 88,
   "excluded": {
-   "disabled": 2,
-   "image": 5
+   "disabled": 2
   },
   "min_ratio": 4.72,
   "fails": [],
@@ -2262,9 +2082,10 @@
   "id": "ANL-01",
   "variant": "en-dark",
   "runs": 102,
-  "checked": 100,
+  "checked": 94,
   "excluded": {
-   "disabled": 2
+   "disabled": 2,
+   "image": 6
   },
   "min_ratio": 5.07,
   "fails": [],
@@ -2274,9 +2095,10 @@
   "id": "ANL-01",
   "variant": "en-light",
   "runs": 102,
-  "checked": 100,
+  "checked": 94,
   "excluded": {
-   "disabled": 2
+   "disabled": 2,
+   "image": 6
   },
   "min_ratio": 4.92,
   "fails": [],
@@ -2286,9 +2108,10 @@
   "id": "ANL-01",
   "variant": "fa-dark",
   "runs": 102,
-  "checked": 100,
+  "checked": 94,
   "excluded": {
-   "disabled": 2
+   "disabled": 2,
+   "image": 6
   },
   "min_ratio": 5.07,
   "fails": [],
@@ -2298,9 +2121,10 @@
   "id": "ANL-01",
   "variant": "fa-light",
   "runs": 102,
-  "checked": 100,
+  "checked": 94,
   "excluded": {
-   "disabled": 2
+   "disabled": 2,
+   "image": 6
   },
   "min_ratio": 4.92,
   "fails": [],
@@ -2310,10 +2134,10 @@
   "id": "ANL-02",
   "variant": "en-dark",
   "runs": 107,
-  "checked": 104,
+  "checked": 96,
   "excluded": {
    "disabled": 2,
-   "image": 1
+   "image": 9
   },
   "min_ratio": 5.07,
   "fails": [],
@@ -2323,10 +2147,10 @@
   "id": "ANL-02",
   "variant": "en-light",
   "runs": 107,
-  "checked": 104,
+  "checked": 96,
   "excluded": {
    "disabled": 2,
-   "image": 1
+   "image": 9
   },
   "min_ratio": 4.92,
   "fails": [],
@@ -2336,10 +2160,10 @@
   "id": "ANL-02",
   "variant": "fa-dark",
   "runs": 107,
-  "checked": 104,
+  "checked": 96,
   "excluded": {
    "disabled": 2,
-   "image": 1
+   "image": 9
   },
   "min_ratio": 5.07,
   "fails": [],
@@ -2349,10 +2173,10 @@
   "id": "ANL-02",
   "variant": "fa-light",
   "runs": 107,
-  "checked": 104,
+  "checked": 96,
   "excluded": {
    "disabled": 2,
-   "image": 1
+   "image": 9
   },
   "min_ratio": 4.92,
   "fails": [],

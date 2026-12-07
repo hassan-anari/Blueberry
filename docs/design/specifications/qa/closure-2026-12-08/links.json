@@ -1,7 +1,7 @@
 {
  "stats": {
   "md_files": 23,
-  "links": 762,
+  "links": 777,
   "anchors": 1,
   "json_paths": 541,
   "canonical_pngs": 110,
@@ -20,7 +20,5 @@
   ],
   "icons": 272
  },
- "failures": [
-  "docs/design/specifications/VISUAL_QA_REPORT.md: missing anchor ../layouts/drafts/README.md#targeted-re-review-of-fixes-to-approved-screens"
- ]
+ "failures": []
 }

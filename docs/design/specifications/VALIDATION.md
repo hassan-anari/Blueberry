@@ -1,6 +1,6 @@
 # Theme, localization and layout validation (draft)
 
-Status: design-stage validation of prototype screenshots only. This is **not** native CUI validation, accessibility certification or owner approval.
+Status: design-stage validation of prototype screenshots only. This is **not** native CUI validation or accessibility certification. Final closure results (2026-12-08): [VISUAL_QA_REPORT.md](VISUAL_QA_REPORT.md).
 
 ## Variant coverage
 
@@ -37,7 +37,7 @@ Light mode: all validation screens read with neutral surfaces dominant; accent (
 
 1. Only the 9 validation screens above are rendered in FA/Light. All other screens build in FA/Light from the same source (`node build.mjs --variants fa-dark`), but several screens have **partial Persian strings** (some fixture labels fall back to English) and were not visually reviewed in FA.
 2. Interaction behaviour (drag, hover, keyboard, scaling) is described, not executable; screenshots show one state per screen plus the state sheet.
-3. Contrast was checked for the default palettes only (token values); the prototype does not compute ratios live.
+3. Contrast is now measured on every rendered page (`scripts/qa_contrast.py`, 254 pages); live in-app contrast validation of user palettes is specified for SET-01 and must be implemented natively.
 4. Native CUI rendering, font hinting at 100 % DPI on Windows, IME and screen-reader behaviour require Phase 02 native validation.
 
 ## Reconciliation pass — corrected screens (after owner review, baseline 5b59797)
@@ -50,3 +50,7 @@ Light mode: all validation screens read with neutral surfaces dominant; accent (
 | SOC-03 Post Composer | PASS | PASS | PASS | PASS | PASS (centre column scrolls) | PASS | 0 issues |
 
 Full regression across all 252 pages, including every approved screen in all four variants: [VISUAL_QA_REPORT.md](VISUAL_QA_REPORT.md).
+
+## Final closure (2026-12-08)
+
+The four corrected screens and eight regression corrections are owner-approved and canonical. Final run over the full matrix: geometry 252 pages / 0 issues; contrast 254 pages / 0 failing runs; routing contract 720 checks / 0 failures; assets and links 0 unresolved; requirements 267 / 0 failures; canonical PNGs synchronized with the source (110/110). Targeted re-checks: Overview week strip FA Saturday / EN Monday start (consistent with PLAN-02); toast clear of the open Agent Dock in EN/FA × Dark/Light at 1600 × 1000 and 1280 × 800; semantic axes stay LTR in RTL (unchanged sources). Details and evidence: [VISUAL_QA_REPORT.md](VISUAL_QA_REPORT.md).

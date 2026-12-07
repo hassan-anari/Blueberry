@@ -84,3 +84,20 @@ Done in C1 (no source changes yet):
 - APPROVAL_REGISTER.json: all 59 surfaces owner_approved (4 deferred); counts 46/11/2/4 = 63. SCREEN_INVENTORY.json/.md statuses and paths updated. render.py (`--canonical`) and gen_docs.mjs now use the canonical layout; drafts/README.md is a closed old→new path map.
 
 Pending: targeted fixes (contrast tokens, icons, toast vs Agent Dock, Overview calendar week, `--cv-*` tokens), canonical re-render, contrast/asset/traceability validators, docs reconciliation, full validation, merges.
+
+## Closure checkpoints C2–C6 (2026-12-08) — final design closure
+
+Remote checkpoints on `docs/product-layout` (each verified with `git ls-remote` after push): C1 `8492f03` promotion · C2 `4415842` source fixes · C3 `ab3030e` canonical re-render · C4 `4f70d91` validators · C5 `13b7aa7` canvas contrast scope + docs · C6 this commit (final reports/handoff; its SHA is the PR #10 head recorded in the PR body and final report).
+
+Reconstructed (not recovered) closure changes:
+- Register and inventory: 59 owner-approved + 4 deferred = 63 base references; all four corrected layouts and eight regression corrections promoted; drafts gallery closed with an old → new path map.
+- Targeted fixes (source, then re-render): `textMuted` dark `#8F8B80` / light `#686660`; `--cv-*` canvas roles moved to `DESIGN_TOKENS.json.canvas`; chrome on canvases uses dark roles in Light (`.canvas`, `.cv-scope`; DIR-05, MEDIA-02); DIR-05 past line `#636159`; icon manifest `sort-desc` → `arrow-down-wide-narrow`, `form-input` → `rectangle-ellipsis` (never used by a screen) and the build fails on missing icons; toast zone clear of the open Agent Dock; Overview week = calendar week (FA Sat, EN Mon); queued Story states “not verified · manual publish fallback”; fixture label text.
+- Validators: `qa_contrast.py`, `qa_routes.py`, `qa_requirements.py`, `qa_links.py`, `qa_sync.py`, toast check in `qa_geometry.py`, `validate_all.sh`.
+
+Final validation (exact commands in prototype/README.md; results in specifications/qa/closure-2026-12-08/): geometry 252 pages 0 issues · contrast 254 pages 0 failing runs · routing 720 checks 0 failures · links/assets 0 unresolved · requirements 2,378 checks 0 failures · render sync 110/110. Report: specifications/VISUAL_QA_REPORT.md.
+
+Toolchain: Chromium 130.0.6723.31, Playwright 1.48.0, Python 3.12.16, Node 22.23.5, Pillow 13.0.0 (linux arm64).
+
+No CI workflows exist in the repository and `main` has no required checks; validation is the local script suite above. No production code, dependencies, releases or provider calls. Feasibility PRs #2, #3, #4, #6, #7, #8, #9 untouched.
+
+Next action after this checkpoint: merge PR #5 (normal merge), retarget PR #10 to `main`, verify its diff is design-only, merge PR #10 (normal merge), verify `main`. Then stop — Phase 02 is a separate task.

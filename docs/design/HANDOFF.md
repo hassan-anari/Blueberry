@@ -26,3 +26,6 @@ Added DISC-01..03 and AGENT-01 drafts. Discovery shows Instagram public search a
 
 ## Checkpoint 4 — Batch 05 Director & Media drafts
 Added DIR-01, DIR-02, DIR-04, DIR-05, MEDIA-01, MEDIA-02 (DIR-04 and MEDIA-02 with 4 validation variants). Director continuity: same breadcrumb/tab structure as approved DIR-03; setup diagrams are approximate top-down views of editable scene data, coordinates/time axes stay LTR in RTL. Next: Batch 06 Subtitle & Publishing.
+
+## Checkpoint 5 — Batch 06 Subtitle & Publishing drafts
+Added SUB-01, SUB-03, SUB-04, SOC-01, SOC-02, SOC-03. Instagram only; YouTube/TikTok disabled; timed deletion shown as unsupported with manual reminder; UNKNOWN publication outcome reconciled before retry. Next: Batch 07 Automation & Analytics.

@@ -278,3 +278,4 @@ html.light .scrim { background: rgba(30,30,28,.28); }
 
 .col > .prog, .sb-ws .prog { flex: none; width: 100%; }
 html[dir=rtl] .kv > span[dir=auto] { text-align: right; }
+.insp-sec > .prog, .pb > .prog, .panel .col > .prog { flex: none; width: 100%; }

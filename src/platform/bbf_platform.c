@@ -12,7 +12,12 @@
 #include <stdlib.h>
 #include <string.h>
 #if defined(_WIN32)
+#ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef _WIN32_WINNT
+#define _WIN32_WINNT 0x0A00   /* Windows 10 API surface; minimum supported OS is an open owner decision (PH02-DEC-008) */
+#endif
 #include <windows.h>
 #else
 #include <pthread.h>

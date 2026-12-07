@@ -38,3 +38,26 @@ Added SET-01..05 (SET-01 with 4 validation variants incl. independent Dark/Light
 
 ## Checkpoint 8 — Shared overlays + external surfaces drafts
 Added OV-01..11 (drafts/shared/, OV-04 and OV-05 with 4 validation variants) and WEB-01, WEB-02, OPS-01, OPS-02 (drafts/external/), kept separate from the 46-desktop count. Next: component library sheet, galleries, traceability register, component & screen specifications, validation report.
+
+## Layout system handoff — 2026-12-07 (current)
+
+Branch `docs/product-layout`, Draft PR #10 (open, unmerged, stacked on PR #5). Docs/design-only; no production code, workflows, releases or freeze changes. `SCREEN_INVENTORY.json`, `FEATURE_INVENTORY.json` and the three approved PNGs are unchanged.
+
+**Completed (draft proposals, not owner-approved)**
+- Desktop (43): AUTH-01..04, BRAND-01..04, PLAN-01..05, DISC-01..03, AGENT-01, DIR-01, DIR-02, DIR-04, DIR-05, MEDIA-01, MEDIA-02, SUB-01, SUB-03, SUB-04, SOC-01..03, AUTO-01..05, INBOX-01, ANL-01..03, SET-01..05.
+- Shared overlays (11): OV-01..OV-11. External (4): WEB-01, WEB-02, OPS-01, OPS-02.
+- Validation variants (EN Light, FA Dark, FA Light): AUTH-04, PLAN-01, PLAN-02, DIR-04, MEDIA-02, AUTO-02, SET-01, OV-04, OV-05.
+- Component library state sheets (Dark, Light). Galleries, screen specs, component specs, traceability (246/251 V1 requirements have a visual; remaining 5 are cross-cutting SYS-only), validation report, owner decisions.
+- Owner-approved references unchanged: HOME-01, DIR-03, SUB-02.
+
+**Outstanding**: owner review/approval; FA/Light review of non-validation screens (partial Persian strings); interactive/native CUI validation; collapsed-sidebar and min-size PNG states are specified but not rendered.
+
+**Reproduce**
+```sh
+cd docs/design/prototype
+node build.mjs                       # Node >= 18, no npm deps; writes out/ (git-ignored)
+pip install playwright==1.48.0 && python3 -m playwright install chromium
+python3 scripts/render.py            # PNGs into ../layouts/drafts/
+node scripts/gen_docs.mjs            # galleries, SCREEN_SPECIFICATIONS, TRACEABILITY
+```
+Next action: owner reviews `layouts/drafts/README.md` and `specifications/OWNER_DECISIONS.md`.

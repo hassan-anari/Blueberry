@@ -13,11 +13,11 @@ with sync_playwright() as p:
     pg = b.new_page(viewport={"width": 1600, "height": 1000}, device_scale_factor=1)
     for m in man:
         if only and m["id"] not in only: continue
-        sub = {"shared_surface": "shared", "external_surface": "external"}.get(m["kind"], "")
-        base = DRAFTS / sub if m["variant"] == "en-dark" else DRAFTS / "variants" / m["variant"] / sub
-        out = base / f'{m["id"]}-{m["slug"]}.png'
+        sub = {"shared_surface": "shared", "external_surface": "external", "library": "components"}.get(m["kind"], "")
+        base = DRAFTS / sub if m["variant"] == "en-dark" or m["kind"] == "library" else DRAFTS / "variants" / m["variant"] / sub
+        out = base / (f'{m["id"]}-{m["slug"]}.png' if m["kind"] != "library" else f'{m["id"]}-{m["slug"]}-{m["variant"].split("-")[1].title()}.png')
         out.parent.mkdir(parents=True, exist_ok=True)
         pg.goto((ROOT / m["html"]).as_uri()); pg.evaluate("document.fonts.ready"); pg.wait_for_timeout(150)
-        pg.screenshot(path=str(out), full_page=False)
+        pg.screenshot(path=str(out), full_page=(m["kind"] == "library"))
         print("rendered", out.relative_to(ROOT.parent.parent.parent))
     b.close()

@@ -28,11 +28,11 @@ const screens = await loadScreens();
 const manifest = [];
 for (const s of screens) {
   if (only && !only.has(s.id)) continue;
-  const inv = surfaceById[s.id];
+  const inv = s.id.startsWith('LIB-') ? { kind: 'library' } : surfaceById[s.id];
   if (!inv) throw new Error(`Unknown screen ID ${s.id} (not in SCREEN_INVENTORY.json)`);
   for (const v of VARIANTS) {
     const [lang, theme] = v.split('-');
-    if (v !== 'en-dark' && !s.validate) continue; // primary review = en-dark; others for the validation set
+    if (s.variants ? !s.variants.includes(v) : v !== 'en-dark' && !s.validate) continue; // primary review = en-dark; others for the validation set
     setCtx(lang, theme);
     const body = s.render();
     const html = `<!doctype html><html lang="${lang}" dir="${ctx.dir}" class="${theme}"><head><meta charset="utf-8"><title>${s.id} ${s.name}</title>

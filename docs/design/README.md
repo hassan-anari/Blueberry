@@ -21,3 +21,9 @@ Status: owner-approved visual direction and lightweight distribution policy; det
 ## Approved layout gallery
 
 [Open the approved layout images](layouts/README.md) — 3/46 desktop archetypes, original revised Dark/EN PNGs; remaining 43 and Light/FA validation pending.
+
+## Proposed layouts (drafts, not owner-approved) — 2026-12-07
+
+- [Draft gallery with navigation](layouts/drafts/README.md) — 43 new desktop archetypes (all remaining), 11 shared overlay families, 4 external surfaces, EN/FA × Dark/Light validation variants, component state sheets.
+- [Editable design source](prototype/README.md) — shared tokens → CSS, identity config, component library, application shell, per-batch screen sources, reproducible render scripts.
+- [Specifications](specifications/README.md) — screen interaction specs, component specs, traceability register, validation report, open owner decisions.

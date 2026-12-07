@@ -12,6 +12,10 @@ Revised dark-mode pilot, accepted by the owner on 2026-12-07. Original generated
 
 These are design-only illustrations, not functional or scope approval. Follow [Visual Direction](../VISUAL_DIRECTION.md), [Theme and Branding](../THEME_AND_BRANDING.md), [Screen Inventory](../SCREEN_INVENTORY.md), and the frozen V1 requirements. In particular, do not implement photorealistic/animated Director features, translation, English ASR, or a full video editor merely because a control or example appears in a mockup. Replace sample display identity/data with centralized configuration and actual state. The images must never be embedded as runtime UI, shipped as Core resources, or treated as templates/assets to download on launch.
 
+## Proposed drafts
+
+New, unapproved proposals are kept separately in [drafts/README.md](drafts/README.md). They are not part of this approved gallery.
+
 ## Visual gallery
 
 ### HOME-01 — Overview

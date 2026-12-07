@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "note": "Centralized owner-controlled product DISPLAY identity for design prototypes. 'Blueberry' is a temporary working name. Display identity is separate from technical/package/update/security identities, which are listed only to show the boundary and are never rendered as UI text.",
+  "display": {
+    "name": { "en": "Blueberry", "fa": "بلوبری" },
+    "shortName": { "en": "Blueberry", "fa": "بلوبری" },
+    "tagline": { "en": "Creative workspace for Persian-first creators", "fa": "فضای کار خلاق برای تولیدکنندگان فارسی‌زبان" },
+    "publisher": { "en": "Blueberry Publisher (placeholder)", "fa": "ناشر بلوبری (موقت)" },
+    "logoDark": "assets/brand/logo-mark.svg",
+    "logoLight": "assets/brand/logo-mark.svg",
+    "appIcon": "assets/brand/app-icon.svg",
+    "website": "https://example.invalid/blueberry",
+    "support": "https://example.invalid/blueberry/support",
+    "about": { "en": "Design prototype build — not a release.", "fa": "نسخهٔ نمونهٔ طراحی — انتشار نیست." }
+  },
+  "technicalBoundary": {
+    "appId": "placeholder.app.core",
+    "dataDirectoryKey": "placeholder-core",
+    "updateChannelSource": "GitHub Releases (owner-approved repository)",
+    "signingIdentity": "not selected",
+    "rule": "Changing display.* must not change any technicalBoundary value."
+  },
+  "fixtureVersion": { "core": "0.4.0-design", "note": "Fictional design fixture version numbers." }
+}

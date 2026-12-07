@@ -13,3 +13,7 @@ Prior verified head 0ef34721965d267d9e2240756bf05c81dfb2e703. Owner approved rev
 ## Approved image archive checkpoint
 
 Prior verified head c0a5f9699f1faad075e8cb2b8ec36cf28f549dfa. Owner requested the accepted revised layouts in GitHub. Added three original PNGs under docs/design/layouts, verified original Git blob hashes and image identity, linked index and screen JSON. No runtime resources, implementation, CI build, release or merge. 3/46 approved visual-direction references; 43 remaining. Previous conversation-only reference status superseded. Next: continue next approved design series. 
+
+## Layout system checkpoint 1 — 2026-12-07 (design source scaffold + Batch 02 draft)
+
+Prior verified head f3a83136cc0c4796d10ad69dfcf4e3ffc9089753. Added editable design prototype (`prototype/`: shared tokens→CSS, identity config, component library, shell, Batch 02 screens, render script) and first draft PNGs under `layouts/drafts/`. Drafts are proposals, NOT owner-approved. Approved references untouched. Next: Batch 03 Planning.

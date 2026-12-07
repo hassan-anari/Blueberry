@@ -17,3 +17,6 @@ Prior verified head c0a5f9699f1faad075e8cb2b8ec36cf28f549dfa. Owner requested th
 ## Layout system checkpoint 1 — 2026-12-07 (design source scaffold + Batch 02 draft)
 
 Prior verified head f3a83136cc0c4796d10ad69dfcf4e3ffc9089753. Added editable design prototype (`prototype/`: shared tokens→CSS, identity config, component library, shell, Batch 02 screens, render script) and first draft PNGs under `layouts/drafts/`. Drafts are proposals, NOT owner-approved. Approved references untouched. Next: Batch 03 Planning.
+
+## Checkpoint 2 — Batch 03 Planning drafts
+Prior verified head 3c6cc8688492e4b1a59248154bdd725b5c7e5d55. Added PLAN-01..05 drafts (PLAN-01/02 with EN/FA × Dark/Light validation variants; FA calendar uses Jalali month grid, Saturday week start). Next: Batch 04 Discovery & AI.

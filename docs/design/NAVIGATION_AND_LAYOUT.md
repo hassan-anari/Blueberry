@@ -15,8 +15,11 @@ Shell proposal: collapsible leading sidebar, top context bar with brand/workspac
 
 Every archetype must include normal, empty/loading/error, offline/blocked/unsupported where applicable; editors add dirty/recovery/busy/cancel/approval states; package install needs size/trust/dependency/version/resume states. Explicit focus, keyboard, DPI and accessible label coverage. Use one shared component for each reusable pattern, not a separate design for every menu/dialog. External web/ops layout is a separate workstream, not included in desktop mockup count.
 
-Next: 3 representative reference layouts (Overview, Director, Subtitle) using the approved visual direction before rolling out all screens. A screenshot does not establish CUI behavior; later native validation required.
+Next: continue remaining 43 desktop archetypes following the accepted revised Overview, Director and Subtitle direction; validate Light/FA variants and detailed interaction specs before final design freeze. A screenshot does not establish CUI behavior; later native validation required.
 
 ## Optional packages and updates
 
 First launch is Core-only. On entering a feature with missing optional engine/model/assets, offer a contextual Install with incremental size/dependencies and user confirmation. Do not auto-download; use global Job Center and Settings > Packages. Settings > Updates & diagnostics shows core version, GitHub Releases update check, notes, size, download/install/restart and recovery. No manual GitHub download after initial install; no forced update during active jobs. See [distribution contract](DISTRIBUTION_AND_UPDATES.md).
+
+## Appearance and identity
+SET-01 hosts independent Dark/Light palettes, System mode, preview/apply/reset. Resolve shared semantic tokens across modules. Product name, logo/icon and related localized display metadata come from one owner-controlled identity definition; workspace branding stays separate. See [THEME_AND_BRANDING.md](THEME_AND_BRANDING.md). No new screen archetype.

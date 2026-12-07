@@ -5,3 +5,7 @@ New docs-only design branch docs/product-layout, frozen parent 349a0fdf213e6e953
 ## Owner direction checkpoint — 2026-12-07
 
 Prior verified design head 4f6491a685d889b63bc790f57613b14f2a3766a6. Owner approved warm minimalist direction, Dark/Light/System, optional user-initiated package downloads and GitHub Releases in-app updates. Added visual spec/tokens and distribution contract; updated navigation, existing routes and indexes. No new feature IDs or screen counts. Root agent instructions link normative supplement; frozen Phase 00 and original freeze inventory unchanged. No production code, build, release or workflow changes. Current task ends at docs; next representative screen visual design. Verify remote head and coverage, record actual SHA in PR #10 body. Preserve stacked base PR #5 unmerged.
+
+## Revised pilot checkpoint
+
+Prior verified head 0ef34721965d267d9e2240756bf05c81dfb2e703. Owner approved revised low-accent pilot direction, requested configurable Dark/Light palette and product name/identity. Updated VISUAL_DIRECTION and tokens, added THEME_AND_BRANDING, updated existing SET-01/SYS-01 mapping, index/navigation and AGENTS. No new IDs, no new screens, no code, no release. Generated mockup images remain in conversation; no binary reference files added. Remaining 43 desktop archetypes, shared/external designs, Light/FA validation and detailed specs pending. Verify remote head; no merge. 

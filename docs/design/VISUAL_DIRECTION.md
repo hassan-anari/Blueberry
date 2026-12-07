@@ -1,6 +1,6 @@
 # Blueberry — Warm Minimalist Creative Workspace
 
-Owner-approved direction, 2026-12-07. The owner accepted the proposed visual direction and existing design grouping. This records the style baseline, not completed mockups or final component-level acceptance.
+Owner-approved direction, 2026-12-07. The owner accepted the revised three-screen Dark-mode pilot direction after requesting less beige emphasis. This records the accepted style baseline, not pixel-perfect approval or final component-level acceptance.
 
 ## References and selection
 
@@ -21,14 +21,14 @@ Dark is the primary visual identity; Light and System are first-class modes. Pro
 | Role | Dark | Light |
 |---|---|---|
 | background | #141413 | #F3F2EF |
-| surface | #201F1D | #FAFAF8 |
-| elevated | #2B2A27 | #E9E8E4 |
-| border | #393834 | #DAD9D4 |
-| accent | #DCD7B9 | #292824 |
-| text | #F1F0EB | #222220 |
-| textSecondary | #B8B5AD | #64635D |
+| surface | #1B1B19 | #FAFAF8 |
+| elevated | #232320 | #E9E8E4 |
+| border | #34332F | #DAD9D4 |
+| accent | #C9C3A3 | #292824 |
+| text | #F2F0EA | #222220 |
+| textSecondary | #B7B3A8 | #64635D |
 | onAccent | #24231E | #FAFAF8 |
-| focus | #DCD7B9 | #595545 |
+| focus | #C9C3A3 | #595545 |
 | success | #84B899 | #326B48 |
 | warning | #CEB477 | #785716 |
 | error | #D18A84 | #A43F39 |
@@ -37,6 +37,11 @@ Dark is the primary visual identity; Light and System are first-class modes. Pro
 See [DESIGN_TOKENS.json](DESIGN_TOKENS.json). Background/surface/accent values follow the owner-approved palette; secondary text, on-accent/focus and contrast-adjusted light semantic values are initial implementation proposals. Validate WCAG-style text/control contrast, color-independent status labels, focus visibility and DPI on actual CUI. Do not rely on color alone. No mandatory gradients, blur, glassmorphism or extra graphics dependencies.
 
 Typography: pinned Inter and Vazirmatn, logical 14–15 px main text, 12–13 px secondary (never use low contrast/tiny text for essential information), 24–28 px page headings. Lucide 18–20 px typical; text or tooltip for unfamiliar icon actions. 4/8 px spacing system, 36–40 px standard controls, 6–8 px control radius, 10–12 px cards. Exact responsive measurements remain design-stage work. Reduced motion and keyboard access required.
+
+## Restrained accent and customization
+- Beige is a sparse emphasis color, never a dominant background. Neutral surfaces for sidebar, cards, inspectors and timeline tracks; thin selection outlines, subtle indicators, one main action; chart colors communicate meaning, not decoration. Approximate 70/20/10 visual hierarchy is a heuristic, not a measured pixel quota.
+- Both Dark and Light palettes are independently configurable with semantic tokens and preview/apply/reset. System follows OS mode and uses the matching palette. See [theme and identity contract](THEME_AND_BRANDING.md).
+- Product name Blueberry remains a working title; display identity and branding assets are centralized, not hardcoded in pages.
 
 ## Interaction rules
 - Visual first, content first: thumbnails, previews, storyboard, progress and simple charts should communicate outcomes; do not make a dashboard of decorative statistics.
@@ -48,4 +53,4 @@ Typography: pinned Inter and Vazirmatn, logical 14–15 px main text, 12–13 px
 - Design normal, empty, loading, offline, unavailable, install, error, busy/cancel, dirty/conflict, approval and recovery states only where relevant; use reusable patterns.
 
 ## Next visual milestone
-Create Overview, Director Scene Editor and Subtitle Studio representative layouts using these tokens, then owner review. Only after approval propagate to 46 desktop archetypes and shared surfaces. Do not start production implementation from this document. Keep public image/mockup references separate from executable UI acceptance.
+Revised Overview, Director Scene Editor and Subtitle Studio visual direction approved by owner. Continue remaining 43 desktop archetypes in the agreed series; Light/FA validation and exact component specs remain pending. Generated references are visual direction only: Director photorealistic imagery/animation controls and Subtitle English transcript/Translate must not imply implemented V1 capabilities; use approximate editable room/actor/camera/light and portrait preview, Persian transcription with mixed-script support, no active translation or multitrack editor. Keep navigation consistent and disabled future entries explicit. Do not start production implementation from this document.

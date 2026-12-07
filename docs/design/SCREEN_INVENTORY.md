@@ -97,7 +97,7 @@
 
 | ID | Surface | Route / boundary | Coverage |
 |---|---|---|---|
-| SET-01 | General & appearance | settings/general | UI locale, Dark/Light/System (Warm Graphite/Warm Neutral), keyboard, scaling, operational language capabilities. |
+| SET-01 | General & appearance | settings/general | UI locale, Dark/Light/System, independent palette presets/customization, preview/apply/reset, keyboard/scaling and operational languages. |
 | SET-02 | Packages & resources | settings/packages | Optional module/resource catalog, installed status and exact versions, size/dependency confirmation, download/update/remove, pins, rollback, offline import; no automatic first-launch pack downloads. |
 | SET-03 | Storage, sync & recovery | settings/storage | Autosave, cache, outbox, conflicts, backup/recovery, relink. |
 | SET-04 | Account, privacy & support | settings/account | Session, usage, subscription gated, delete/export data, diagnostics/support. |
@@ -132,7 +132,7 @@
 
 | ID | Surface | Route / boundary | Coverage |
 |---|---|---|---|
-| SYS-01 | Native shell and persistence | cross_cutting | Cross-cutting core-only distribution, independent package versions and verified GitHub Releases updater, storage/recovery and ABI acceptance; no dedicated route needed. |
+| SYS-01 | Native shell and persistence | cross_cutting | Core-only distribution, versioned packages and verified GitHub Releases updater, storage/recovery, ABI, centralized semantic theme and product identity config; no dedicated route needed. |
 | SYS-02 | AI service and evaluation | cross_cutting | Adapter, permission, injection and evaluation contracts. |
 | SYS-03 | Provider and scheduler jobs | cross_cutting | Durable service operation; user sees real states. |
 | SYS-04 | Media / render / licensing | cross_cutting | Engine and rights acceptance separate from UI. |
@@ -151,3 +151,5 @@ Exact per-feature mapping in SCREEN_INVENTORY.json. Page routes are stable inter
 ## 2026-12-07 owner direction
 
 Visual direction, Core-only installation, user-triggered packages and in-app GitHub Releases update flow approved; no new desktop archetypes. SET-02/SET-05, OV-03/OV-05, WEB-01 and SYS-01 carry updated requirements. See VISUAL_DIRECTION.md and DISTRIBUTION_AND_UPDATES.md. Exact per-feature coverage remains in JSON.
+
+Revised visual pilot direction accepted; SET-01 and SYS-01 include configurable palettes and centralized product display identity. See THEME_AND_BRANDING.md. Counts unchanged.

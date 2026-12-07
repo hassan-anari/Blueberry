@@ -1,21 +1,24 @@
 {
-  "revision": "0.1.0-direction",
-  "status": "OWNER_APPROVED_DIRECTION_TOKEN_VALUES_INITIAL",
+  "revision": "0.2.0-revised-direction",
+  "status": "OWNER_APPROVED_REVISED_DIRECTION_NATIVE_VALIDATION_PENDING",
   "themes": {
     "dark": {
       "background": "#141413",
-      "surface": "#201F1D",
-      "elevated": "#2B2A27",
-      "border": "#393834",
-      "accent": "#DCD7B9",
-      "text": "#F1F0EB",
-      "textSecondary": "#B8B5AD",
+      "surface": "#1B1B19",
+      "elevated": "#232320",
+      "border": "#34332F",
+      "accent": "#C9C3A3",
+      "text": "#F2F0EA",
+      "textSecondary": "#B7B3A8",
       "onAccent": "#24231E",
-      "focus": "#DCD7B9",
+      "focus": "#C9C3A3",
       "success": "#84B899",
       "warning": "#CEB477",
       "error": "#D18A84",
-      "info": "#8CA9C8"
+      "info": "#8CA9C8",
+      "textMuted": "#8A867C",
+      "accentSoft": "#B8B18E",
+      "accentHover": "#D7D1B3"
     },
     "light": {
       "background": "#F3F2EF",
@@ -30,7 +33,10 @@
       "success": "#326B48",
       "warning": "#785716",
       "error": "#A43F39",
-      "info": "#365F89"
+      "info": "#365F89",
+      "textMuted": "#73716A",
+      "accentSoft": "#595545",
+      "accentHover": "#3D3B35"
     }
   },
   "typography": {
@@ -97,5 +103,42 @@
     "gradient": "rare",
     "animation": "short functional; reduced motion respected"
   },
-  "notes": "Initial semantic tokens, not pixel-extracted from references. Secondary text, focus, on-accent and light semantic colors added as implementation proposals. Validate contrast, DPI and actual CUI rendering before final freeze."
+  "notes": "Revised pilot direction accepted by owner. Values are design defaults, not pixel measurements. Light-mode extensions and derived roles are initial proposals. Check actual native contrast, DPI, RTL, focus and states before component acceptance.",
+  "customization": {
+    "mode": [
+      "dark",
+      "light",
+      "system"
+    ],
+    "independentDarkLightOverrides": true,
+    "editableRoles": [
+      "background",
+      "surface",
+      "elevated",
+      "border",
+      "accent",
+      "text",
+      "textSecondary"
+    ],
+    "derivedRoles": [
+      "onAccent",
+      "accentHover",
+      "accentSoft",
+      "focus",
+      "textMuted"
+    ],
+    "semanticColors": "safe defaults; advanced changes only with validation",
+    "presets": "bundled default and custom per-mode palette; additional presets optional",
+    "validation": "contrast, valid colors, visible focus, semantic distinction; reject inaccessible essential combinations or offer correction",
+    "persistence": "local user settings, preview/apply/cancel/reset",
+    "noPerScreenHardcodedColors": true
+  },
+  "accentPolicy": {
+    "largeSurfaces": "neutral",
+    "sidebarSelected": "neutral fill with subtle indicator",
+    "primaryActions": "one dominant action per task context",
+    "selectedItems": "thin outline or restrained tint",
+    "charts": "neutral baseline and purposeful emphasis",
+    "heuristic": "70/20/10 neutral/secondary/accent+semantic maximum visual emphasis guide, not pixel quota"
+  }
 }

@@ -1,5 +1,5 @@
 {
-  "revision": "0.2.0-design-direction",
+  "revision": "0.3.0-revised-pilot",
   "base_sha": "349a0fdf213e6e9535d27131a058e67c04b7a68e",
   "status": "OWNER_APPROVED_DIRECTION_LAYOUT_DETAILS_PENDING",
   "counts": {
@@ -814,7 +814,7 @@
         "BB-CORE-013",
         "BB-CORE-019"
       ],
-      "description": "UI locale, Dark/Light/System (Warm Graphite/Warm Neutral), keyboard, scaling, operational language capabilities."
+      "description": "UI locale, Dark/Light/System, independent palette presets/customization, preview/apply/reset, keyboard/scaling and operational languages."
     },
     {
       "id": "SET-02",
@@ -1104,9 +1104,10 @@
         "BB-CORE-015",
         "BB-CORE-017",
         "BB-CORE-018",
-        "BB-CORE-019"
+        "BB-CORE-019",
+        "BB-CORE-005"
       ],
-      "description": "Cross-cutting core-only distribution, independent package versions and verified GitHub Releases updater, storage/recovery and ABI acceptance; no dedicated route needed."
+      "description": "Core-only distribution, versioned packages and verified GitHub Releases updater, storage/recovery, ABI, centralized semantic theme and product identity config; no dedicated route needed."
     },
     {
       "id": "SYS-02",
@@ -1254,7 +1255,8 @@
       "feature_id": "BB-CORE-005",
       "version": "V1",
       "surface_ids": [
-        "SET-01"
+        "SET-01",
+        "SYS-01"
       ]
     },
     {
@@ -3347,9 +3349,10 @@
   ],
   "owner_direction": {
     "date": "2026-12-07",
-    "visual": "Warm Minimalist Creative Workspace",
+    "visual": "Warm Minimalist Creative Workspace — revised restrained accent pilot accepted",
     "distribution": "Core only, explicit user-triggered optional packages",
     "updates": "In-app verified GitHub Releases updates",
-    "details": "Visual mockups and final implementation specifications pending."
+    "details": "Visual mockups and final implementation specifications pending.",
+    "customization": "Independent editable Dark/Light palettes; centralized configurable product display identity (working title Blueberry); settings and build identity distinct."
   }
 }

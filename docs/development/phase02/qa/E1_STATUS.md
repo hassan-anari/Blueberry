@@ -4,7 +4,9 @@ Suite: `tests/acceptance/` (README there defines PASS / FAIL / BLOCKED / OPEN). 
 Integration base merged into `phase02/qa`: `378ec7b54112f0d8102867e62fd3f86aad23974d` (headers unchanged since G0-GO SHA 0b49942).
 
 ## Run on integration base 378ec7b (Linux host gcc 14.2, aarch64 — host only, not Windows)
-Evidence: `evidence/e1/linux-acceptance-378ec7b.log`. Windows MinGW run: see the QA PR checkpoint comment (CI run on the pushed `phase02/qa` head).
+Evidence: `evidence/e1/linux-acceptance-378ec7b.log`.
+
+Windows x64 (MinGW-w64 UCRT64 gcc 16.2.0, windows-2025, `-Werror`): CI run 47947981602 (push) / 47947991255 (PR #12) on `phase02/qa@c6484fad50b7db8b6575908803fda2629cd5ffa0` — all 11 suites compile; CTest 19 tests: 8 A/B/C/D seed tests Passed, qa_app Passed, qa_net_policy **Failed (F-02, same 5 checks)**, 9 qa_* Skipped (BLOCKED/OPEN). Identical classification to Linux. Excerpt: `evidence/e1/windows-ci-47947981602-ctest-excerpt.log`. The red CI on the QA branch is the open F-02 finding, not a suite defect.
 
 | Suite | PASS | FAIL | BLOCKED | OPEN | Verdict | Meaning |
 |---|---|---|---|---|---|---|

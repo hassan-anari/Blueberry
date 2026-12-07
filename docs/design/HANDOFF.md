@@ -32,3 +32,6 @@ Added SUB-01, SUB-03, SUB-04, SOC-01, SOC-02, SOC-03. Instagram only; YouTube/Ti
 
 ## Checkpoint 6 — Batch 07 Automation, Inbox & Analytics drafts
 Added AUTO-01..05, INBOX-01, ANL-01..03 (AUTO-02 with 4 validation variants; flow canvas stays LTR in RTL). Unavailable capabilities (follow check, ice-breakers unverified, retention, watch time) shown honestly; analytics never renders missing data as zero. Next: Batch 08 Settings.
+
+## Checkpoint 7 — Batch 08 Settings drafts (43/43 desktop drafts)
+Added SET-01..05 (SET-01 with 4 validation variants incl. independent Dark/Light palette editor with contrast warning and live preview). All 43 remaining desktop archetypes now have draft PNGs. Next: shared overlays OV-01..11, external WEB/OPS surfaces, galleries, traceability, component and interaction specs.

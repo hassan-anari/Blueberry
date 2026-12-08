@@ -19,7 +19,13 @@
 #include "bbf/bbf_storage_ext.h"
 #endif
 
-static void vkey(char *out, size_t cap, const char *id, const char *ver) { snprintf(out, cap, "%s@%s", id, ver); }
+static void vkey(char *out, size_t cap, const char *id, const char *ver) {
+    size_t a = strlen(id), b = strlen(ver);
+    if (a + b + 2 > cap) { out[0] = 0; return; }
+    memcpy(out, id, a);
+    out[a] = '@';
+    memcpy(out + a + 1, ver, b + 1);
+}
 static void marker_path(const char *root, char *out, size_t cap) { if (bbf_path_join(out, cap, root, "verify-required") != BBF_OK) out[0] = 0; }
 
 int pkg_is_indet(const bbf_pkgmgr *pm, const char *id, const char *ver) {

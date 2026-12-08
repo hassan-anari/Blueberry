@@ -220,8 +220,11 @@ int bb_router_route_info(const bb_router *r, int i, bbf_route_info *out) {
     return BBF_OK;
 }
 
+/* ui.route value: bb-route/1|<fa|en>|/<path>. The path is written with a leading '/' because C's implementation of the
+ * reviewed ui.* schema (PR #15, bb_stg_settings.c ui_value_ok) refuses a path without it; restore accepts both. */
 size_t bb_router_save(const bb_router *r, char *buf, size_t cap) {
-    int n = snprintf(buf, cap, "bb-route/1|%s|%s", r->locale == BBF_LOCALE_FA ? "fa" : "en", r->hist[r->pos].path);
+    const char *path = r->hist[r->pos].path;
+    int n = snprintf(buf, cap, "bb-route/1|%s|/%s", r->locale == BBF_LOCALE_FA ? "fa" : "en", path[0] == '/' ? path + 1 : path);
     return n < 0 ? 0 : (size_t)n;
 }
 
@@ -235,7 +238,9 @@ int bb_router_restore(bb_router *r, const char *saved, bbf_error *err) {
     if (!strncmp(p, "en|", 3)) loc = BBF_LOCALE_EN;
     else if (!strncmp(p, "fa|", 3)) loc = BBF_LOCALE_FA;
     else goto bad;
-    if (bb_router_match(p + 3, &l) != BBF_OK || l.missing_context || l.index == BB_ROUTE_LIB_INDEX) goto bad;
+    p += 3;
+    if (*p == '/') p++;   /* written with a leading '/' since the final UI pass; earlier values had none */
+    if (bb_router_match(p, &l) != BBF_OK || l.missing_context || l.index == BB_ROUTE_LIB_INDEX) goto bad;
     bb_router_init(r, loc);
     if (r->state[l.index] != BBF_ROUTE_AVAILABLE) goto bad;   /* only an AVAILABLE screen is restored (REQ-5 review) */
     push(r, &l);

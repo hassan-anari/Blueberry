@@ -60,6 +60,8 @@ struct bb_shell {
     int jobs_count, jobs_list_status;
     uint64_t jobs_hidden_upto;       /* "Clear done": finished jobs up to this id are hidden in this window */
     cui_id jobs_live_id;             /* OV-03 live region (BB-CUI-003) */
+    uint64_t cancel_note_id;         /* row whose Cancel answered something worth saying (BBF_E_STATE: already finished) */
+    int cancel_note_rc;
     /* OV-03 overlay: the ONE authoritative state (BB_OV_*). CUI's popup only mirrors it; a dismissal CUI performs
      * (outside click, Escape) is read back into it in the same frame, never overwritten (owner report 2026-12-08). */
     int overlay;
@@ -114,6 +116,7 @@ void bb_view_showcase(bb_shell *sh);
 int bb_jobs_snapshot(bb_shell *sh);
 void bb_jobs_summary(bb_shell *sh, char *out, size_t cap);
 void bb_job_center(bb_shell *sh);
+int bb_jobs_cancel_row(bb_shell *sh, uint64_t id);   /* bbf_jobs_cancel_id (REQ-6); BBF_E_STATE = already finished */
 /* OV-03 overlay state (single source of truth) */
 void bb_overlay_trigger(bb_shell *sh, int slot, int which, bool clicked);   /* call right after the trigger control */
 void bb_overlay_set(bb_shell *sh, int which, cui_id opener);                 /* programmatic open/close */

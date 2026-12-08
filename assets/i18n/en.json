@@ -312,5 +312,17 @@
  "path.refused_body": "Only files on this device are supported. Network shares, mapped network drives and unsupported links are not used. Copy the file to a local folder and try again.",
  "path.invalid": "Enter a file path.",
  "path.retry": "Try again",
- "show.area_ph": "Multi-line text, Persian or English"
+ "show.area_ph": "Multi-line text, Persian or English",
+ "path.network": "Network locations can't be used",
+ "path.network_body": "This file is on a network share or a mapped network drive. Copy it to a folder on this device and try again.",
+ "path.device": "This kind of path isn't supported",
+ "path.device_body": "Device and system namespace paths (such as \\\\?\\ or \\\\.\\) are not used. Choose a regular file in a local folder.",
+ "path.link": "This link can't be followed",
+ "path.link_body": "The path goes through a shortcut or link that Blueberry does not follow. Open the real folder and choose the file there.",
+ "path.cloud": "This file is managed by a cloud sync app",
+ "path.cloud_body": "Its content is on this device, but a sync provider controls the folder, so Blueberry does not use it directly. Copy the file to a regular local folder and try again.",
+ "jobs.cancel": "Cancel",
+ "jobs.already_finished": "Already finished: there was nothing to cancel.",
+ "jobs.not_tracked": "This job is no longer tracked; it has finished.",
+ "jobs.cancel_failed": "Cancellation could not be requested."
 }

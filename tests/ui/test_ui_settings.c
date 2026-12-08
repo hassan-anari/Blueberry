@@ -156,7 +156,7 @@ int main(void) {
         int w;
         bb_router_navigate_id(&st.router, "SET-01", NULL, 0, &e);
         CHECK_EQ_INT(bb_ui_state_save_ui(&st, "ui.route"), BBF_OK);
-        CHECK(!strcmp(val("ui.route"), "bb-route/1|en|settings/general"));
+        CHECK(!strcmp(val("ui.route"), "bb-route/1|en|/settings/general"));
         w = M.writes_keys;
         CHECK_EQ_INT(bb_ui_state_save_ui(&st, "ui.route"), BBF_OK);   /* unchanged: no write */
         CHECK_EQ_INT(M.writes_keys, w);

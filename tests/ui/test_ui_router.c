@@ -102,7 +102,7 @@ int main(void) {
     r.locale = BBF_LOCALE_FA;
     bb_router_navigate_path(&r, "subtitles/sp1/export", &e);
     bb_router_save(&r, buf, sizeof buf);
-    CHECK(!strcmp(buf, "bb-route/1|fa|subtitles/sp1/export"));
+    CHECK(!strcmp(buf, "bb-route/1|fa|/subtitles/sp1/export"));   /* leading '/' (C's ui.route rule) */
     {
         bb_router q;
         bb_router_init(&q, BBF_LOCALE_EN);
@@ -110,6 +110,7 @@ int main(void) {
         CHECK_EQ_INT(bb_router_restore(&q, buf, &e), BBF_E_FORMAT);
         CHECK(!strcmp(bb_router_current(&q)->path, "home"));
         CHECK_EQ_INT(bb_router_restore(&q, "bb-route/1|fa|settings/general", &e), BBF_OK);
+        CHECK_EQ_INT(bb_router_restore(&q, "bb-route/1|fa|/settings/general", &e), BBF_OK);
         CHECK(q.locale == BBF_LOCALE_FA && !strcmp(bb_router_id(bb_router_current(&q)->index), "SET-01"));
         CHECK_EQ_INT(bb_router_restore(&q, "bb-route/2|fa|home", &e), BBF_E_FORMAT);
         CHECK(!strcmp(bb_router_current(&q)->path, "home"));

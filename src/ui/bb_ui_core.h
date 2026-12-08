@@ -89,10 +89,12 @@ const char *bb_identity_publisher(int locale);
 const char *bb_identity_about(int locale);
 
 /* ------------------------------------------------------------------ local-path guidance (F-22, bb_path_guard.c) */
-enum { BB_PATH_LOCAL = 0, BB_PATH_ONLINE_ONLY = 1, BB_PATH_REFUSED = 2, BB_PATH_INVALID = 3 };
-int bb_path_classify(const char *path, bbf_error *diag);   /* never opens or hydrates; bbf_path_is_local decides */
-int bb_path_attrs_online_only(uint32_t attrs);              /* Win32 attribute bits of a cloud placeholder */
-int bb_path_diag_cloud_tag(const char *diag);               /* core diagnostic names IO_REPARSE_TAG_CLOUD_* */
+/* verdicts map A's bbf_path_reason (contract v1.2.0, REQ-7) to guidance; REFUSED = unknown/unsafe (generic) */
+enum { BB_PATH_LOCAL = 0, BB_PATH_ONLINE_ONLY = 1, BB_PATH_REFUSED = 2, BB_PATH_INVALID = 3, BB_PATH_NETWORK = 4,
+       BB_PATH_DEVICE = 5, BB_PATH_LINK = 6, BB_PATH_CLOUD = 7 };
+int bb_path_classify(const char *path, bbf_error *diag);   /* never opens or hydrates; bbf_path_check_local decides */
+int bb_path_verdict_from(int rc, int reason);               /* (bbf status, bbf_path_reason) -> BB_PATH_*, fails closed */
+const char *bb_path_verdict_body_key(int verdict);          /* i18n key of the explanation, or NULL */
 const char *bb_path_verdict_key(int verdict);               /* i18n key of the user-facing message */
 
 /* ------------------------------------------------------------------ calendar */

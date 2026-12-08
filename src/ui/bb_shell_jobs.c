@@ -4,8 +4,10 @@
  *
  * Data: A's bbf_jobs_list (contract v1.1.0) - a consistent snapshot copied into this view each frame the popover is
  * open; nothing here invents a job, a progress value or an ETA. What the contract does not provide is not shown:
- *   - per-job cancel/pause: the contract cancels by handle (submitter) or by owner only, so the row has no Cancel
- *     button (REQ-6 asks A for bbf_jobs_cancel_id); never a button that does nothing.
+ *   - per-row Cancel (contract v1.2.0, B REQ-6): bbf_jobs_cancel_id, a request only. The row shows "Cancelling…"
+ *     from the next snapshot (cancel_requested) and the outcome when the service reports DONE. BBF_E_STATE means the
+ *     job had already finished (terminal, not an error); BBF_E_NOT_FOUND means the pool no longer tracks it. Queued
+ *     and running jobs get the button; finished ones never do. No pause (the contract has none).
  *   - "Clear done" only hides finished jobs in this window (A keeps its own bounded history); it deletes nothing.
  *   - notifications: no notification service exists in Phase 02 -> honest empty state.
  * Accessibility: the summary line ("2 running, 1 queued") is the text a UIA live region announces (BB-CUI-003). */
@@ -55,12 +57,33 @@ void bb_jobs_summary(bb_shell *sh, char *out, size_t cap) {
     snprintf(out, cap, "%s %s \xc2\xb7 %s %s", a, bb_t(sh, "jobs.running"), b, bb_t(sh, "jobs.queued"));
 }
 
+/* per-row Cancel: request only; the answer is remembered for that row so the user sees what happened */
+int bb_jobs_cancel_row(bb_shell *sh, uint64_t id) {
+    int rc;
+    if (!sh || sh->st->jobs_status != BBF_OK || !sh->st->svc.jobs) return BBF_E_UNAVAILABLE;
+    rc = bbf_jobs_cancel_id((bbf_jobs *)sh->st->svc.jobs, id);
+    sh->cancel_note_id = id;
+    sh->cancel_note_rc = rc;
+    if (sh->ui) cui_request_redraw(sh->ui);   /* show the outcome; the next snapshot shows "Cancelling…" */
+    return rc;
+}
+
+static const char *cancel_note_key(int rc) {
+    if (rc == BBF_OK) return NULL;                        /* the row itself says "Cancelling…" */
+    if (rc == BBF_E_STATE) return "jobs.already_finished";   /* terminal: nothing to cancel, not a failure */
+    if (rc == BBF_E_NOT_FOUND) return "jobs.not_tracked";
+    return "jobs.cancel_failed";
+}
+
 static void job_row(bb_shell *sh, const bbf_job_info *j) {
     cui_ctx *ui = sh->ui;
     const char *icon = "loader";
     int role = BB_ROLE_TEXT_MUTED;
     char line[256], pct[24], p2[32];
-    if (j->state == BBF_JOB_QUEUED) { icon = "clock"; snprintf(line, sizeof line, "%s", bb_t(sh, "jobs.queued_one")); }
+    if (j->state == BBF_JOB_QUEUED) {
+        icon = "clock";
+        snprintf(line, sizeof line, "%s", bb_t(sh, j->cancel_requested ? "jobs.cancelling" : "jobs.queued_one"));
+    }
     else if (j->state == BBF_JOB_RUNNING) {
         num(sh, (int)(j->fraction * 100.0 + 0.5), pct, sizeof pct);
         snprintf(p2, sizeof p2, "%s%%", pct);
@@ -84,6 +107,18 @@ static void job_row(bb_shell *sh, const bbf_job_info *j) {
             if (j->state == BBF_JOB_RUNNING)
                 cui_progress(ui, (float)j->fraction, .height = 3);
             cui_text(ui, line, .size = 12.5f, .color = bb_c(sh, BB_ROLE_TEXT_MUTED));
+            if (sh->cancel_note_id == j->id && cancel_note_key(sh->cancel_note_rc))
+                cui_text(ui, bb_t(sh, cancel_note_key(sh->cancel_note_rc)), .size = 12.5f, .color = bb_c(sh, BB_ROLE_TEXT_SECONDARY));
+        }
+        if ((j->state == BBF_JOB_QUEUED || j->state == BBF_JOB_RUNNING) && !j->cancel_requested) {
+            char nm[200];
+            bool hit;
+            cui_push_id_int(ui, (int)(j->id & 0x7FFFFFFF));
+            hit = cui_button(ui, bb_t(sh, "jobs.cancel"), .variant = CUI_BUTTON_GHOST, .size = CUI_SIZE_SM);
+            snprintf(nm, sizeof nm, "%s: %s", bb_t(sh, "jobs.cancel"), j->title[0] ? j->title : j->owner);
+            bb_a11y(sh, 0, CUI_A11Y_BUTTON, nm, "", 0);
+            cui_pop_id(ui);
+            if (hit) bb_jobs_cancel_row(sh, j->id);
         }
     }
 }

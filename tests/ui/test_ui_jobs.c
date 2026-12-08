@@ -1,8 +1,10 @@
 /* B-UI: OV-03 job center on A's real job service (bbf_jobs_list, contract v1.1.0). Owner: B-UI.
  * A real pool runs real jobs (one finished, one running and held at 50 %, one queued behind it); the headless shell
  * shows exactly that snapshot - counts, states, the live-region summary (EN and FA digits) and "Clear done" hiding
- * only finished jobs in the view. Nothing in the job center is simulated. Headless; not a Windows GUI result. */
-#include "bb_shell_priv.h"
+ * only finished jobs in the view. Nothing in the job center is simulated. Per-row Cancel (REQ-6, contract v1.2.0)
+ * through bbf_jobs_cancel_id: a queued job cancelled from its row never runs (BBF_CANCELLED), a finished job answers
+ * BBF_E_STATE and the row says "already finished", an unknown id BBF_E_NOT_FOUND. Headless; not a Windows GUI result. */
+#include "bb_ui_testkit.h"
 #include "bbf_check.h"
 #include <stdio.h>
 #include <string.h>
@@ -90,6 +92,30 @@ int main(void) {
     snprintf(path, sizeof path, "%s/OV-03_fa-dark_1600x1000_jobs.png", BB_UI_EVIDENCE);
     CHECK_EQ_INT(bb_shell_write_png(sh, path), BBF_OK);
 
+    /* per-row Cancel: the queued job, through its own button (accessible name "Cancel: <title>") */
+    bb_ui_state_set_locale(&st, BBF_LOCALE_EN);
+    cui_a11y_enable(tk_ui(sh), true);
+    frames(sh, 5);
+    CHECK(tk_find(sh, "Cancel: Quick check", NULL) < 0);           /* finished rows have no Cancel */
+    CHECK(tk_find(sh, "Cancel: Render travel-promo", NULL) >= 0);  /* running row has one */
+    CHECK(tk_click(sh, "Cancel: Transcribe story"));
+    CHECK_EQ_INT(sh->cancel_note_rc, BBF_OK);
+    frames(sh, 3);
+    CHECK(tk_find(sh, "Cancel: Transcribe story", NULL) < 0);      /* cancel requested: button gone, "Cancelling…" */
+    /* a finished job: BBF_E_STATE is "already finished", never an error state */
+    {
+        uint64_t done_id = 0;
+        for (i = 0; i < sh->jobs_count; i++)
+            if (!strcmp(sh->jobs_view[i].title, "Quick check")) done_id = sh->jobs_view[i].id;
+        CHECK(done_id != 0);
+        CHECK_EQ_INT(bb_jobs_cancel_row(sh, done_id), BBF_E_STATE);
+        frames(sh, 3);
+        CHECK(sh->cancel_note_id == done_id);
+    }
+    CHECK_EQ_INT(bb_jobs_cancel_row(sh, 0xFFFFFFF0ull), BBF_E_NOT_FOUND);
+    snprintf(path, sizeof path, "%s/OV-03_en-dark_1600x1000_cancel.png", BB_UI_EVIDENCE);
+    CHECK_EQ_INT(bb_shell_write_png(sh, path), BBF_OK);
+
     /* "Clear done" hides finished jobs in this view only; the service still lists them */
     for (i = 0; i < sh->jobs_count; i++)
         if (sh->jobs_view[i].state == BBF_JOB_DONE && sh->jobs_view[i].id > sh->jobs_hidden_upto)
@@ -100,6 +126,7 @@ int main(void) {
     /* the service drains: the summary follows it */
     g_release = 1;
     CHECK(bbf_job_wait(b, 5000) == 1 && bbf_job_wait(c, 5000) == 1);
+    CHECK_EQ_INT(bbf_job_result(c), BBF_CANCELLED);                /* the cancelled queued job never ran */
     bb_ui_state_set_locale(&st, BBF_LOCALE_EN);
     frames(sh, 5);
     bb_jobs_summary(sh, sum, sizeof sum);

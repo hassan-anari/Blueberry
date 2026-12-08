@@ -47,6 +47,13 @@ int bbf_pkg__set_transport(bbf_pkgmgr *pm, const bbf_transport *t) {
     return BBF_OK;
 }
 
+int bbf_pkg__set_refs(bbf_pkgmgr *pm, const pkg_refs *refs) {
+    if (!pm) return BBF_E_ARG;
+    if (refs && !refs->referenced) return BBF_E_ARG;
+    if (refs) pm->refs = *refs; else memset(&pm->refs, 0, sizeof pm->refs);
+    return BBF_OK;
+}
+
 bbf_pkgmgr *bbf_pkg_open(const bbf_pkg_config *cfg, bbf_error *err) {
     bbf_pkgmgr *pm;
     if (!cfg) { bbf_err(err, BBF_E_ARG, "pkg", "NULL config"); return NULL; }

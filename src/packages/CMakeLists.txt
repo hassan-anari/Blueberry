@@ -10,8 +10,21 @@
 # does not edit A's root CMakeLists.txt.
 set(BB_PKG_SOURCES
   bbf_pkg_class.c pkg_manifest.c pkg_trust.c pkg_archive.c pkg_registry.c pkg_mgr.c pkg_catalog.c
-  pkg_resolve.c pkg_install.c pkg_ops.c)
+  pkg_resolve.c pkg_install.c pkg_ops.c pkg_refs_store.c pkg_net.c)
 file(GLOB BB_UPDATE_SOURCES ${CMAKE_CURRENT_SOURCE_DIR}/../update/*.c)
+
+# D-03: consume C's storage extension only once C's sources implement it (CR-001 forbids earlier calls)
+set(_bb_pkg_storage_ext 0)
+if(BB_STORAGE_REAL)
+  file(GLOB _stg ${CMAKE_CURRENT_SOURCE_DIR}/../storage/*.c)
+  foreach(_f ${_stg})
+    file(STRINGS ${_f} _hit REGEX "^[ \t]*int[ \t]+bbf_store_package_referenced[ \t]*\\(")
+    if(_hit)
+      set(_bb_pkg_storage_ext 1)
+    endif()
+  endforeach()
+endif()
+message(STATUS "D-PACKAGES: storage extension reference provider: ${_bb_pkg_storage_ext}")
 
 function(bb_pkg_library name)
   add_library(${name} STATIC ${BB_PKG_SOURCES} ${BB_UPDATE_SOURCES})
@@ -20,6 +33,10 @@ function(bb_pkg_library name)
   if(TARGET bb_dep_cjson AND TARGET bb_dep_miniz)
     target_link_libraries(${name} PRIVATE bb_dep_cjson bb_dep_miniz)
     target_compile_definitions(${name} PRIVATE BBF_PKG_HAVE_DEPS=1)
+  endif()
+  target_compile_definitions(${name} PRIVATE BBF_PKG_HAVE_STORAGE_EXT=${_bb_pkg_storage_ext})
+  if(_bb_pkg_storage_ext)
+    target_link_libraries(${name} PRIVATE bb_storage)
   endif()
   bb_target_defaults(${name})
 endfunction()

@@ -10,6 +10,8 @@ static char g_root[600];
 static int g_jobs;
 static int g_backups, g_restores, g_backup_fail;
 
+static int g_use_hook, g_in_use_120;
+static int hk_in_use(void *u, const char *v) { (void)u; return g_in_use_120 && !strcmp(v, "1.2.0"); }
 static int hk_jobs(void *u) { (void)u; return g_jobs; }
 static int hk_save(void *u, bbf_error *e) { (void)u; (void)e; return BBF_OK; }
 static int hk_backup(void *u, const char *from, const char *to, char *id, size_t cap, bbf_error *e) {
@@ -80,6 +82,7 @@ static bbu *open_u(const char *root, const char *cur, bbf_pkgmgr *pm, fx_transpo
     c.releases_url = FX_URL "/releases.json";
     memset(&h, 0, sizeof h);
     h.active_jobs = hk_jobs; h.save_work = hk_save; h.backup_data = hk_backup; h.restore_data = hk_restore;
+    if (g_use_hook) h.version_in_use = hk_in_use;
     return bbu_open(&c, &h, pkg_mgr_trust(pm), ft ? &ft->t : NULL, e);
 }
 
@@ -246,6 +249,28 @@ int main(void) {
     CHECK(bbu_check(u, 1, &found, &e) == BBF_OK && found && st_has(u, "\"available\":\"1.1.0\""));   /* 1.2.0 never auto-retried */
     bbu_close(u);
 
+    {   /* restart recovery: a staging directory left by a killed process is discarded at the next start */
+        char r[700], rp[800], a[4096], x[900];
+        bbu *w;
+        fx_transport f5;
+        fx_root(r, sizeof r, "upd-crash");
+        snprintf(rp, sizeof rp, "%s/repo", r);
+        bbf_mkdirs(rp);
+        release(rp, "1.2.0", 0, a, sizeof a);
+        write_releases(rp, a);
+        fx_transport_init(&f5, rp);
+        w = open_u(r, "1.0.0", pm, &f5, &e);
+        CHECK(bbu_check(w, 1, &found, &e) == BBF_OK && found);
+        bbu_close(w);
+        snprintf(x, sizeof x, "%s/app/versions/1.2.0.staging/blueberry.exe", r);
+        { char d[900]; snprintf(d, sizeof d, "%s/app/versions/1.2.0.staging", r); bbf_mkdirs(d); }
+        fx_write_str(x, "MZ partial");
+        w = open_u(r, "1.0.0", pm, &f5, &e);
+        CHECK(!bbf_exists(x) && bbu_state_get(w) == BBU_AVAILABLE && st_has(w, "interrupted staging"));
+        CHECK(bbu_download_and_stage(w, NULL, &e) == BBF_OK);
+        bbu_close(w);
+        bbf_rmtree(r);
+    }
     /* ---- healthy update path, then a second update, explicit failure, and last-known-good recovery */
     {
         char r[700], rp[800], a[4096], b[4096], list[9000];
@@ -300,12 +325,33 @@ int main(void) {
         bbu_check(w, 1, &found, &e); bbu_download_and_stage(w, NULL, &e); bbu_apply(w, &e); bbu_boot_select(w, v, sizeof v, &e);
         CHECK(bbu_health_ok(w, &e) == BBF_OK && !strcmp(bbu_current(w), "1.3.0"));
         CHECK(bbu_recover_last_known_good(w, &e) == BBF_OK && !strcmp(bbu_current(w), "1.2.0"));
+        CHECK(bbu_recover_last_known_good(w, &e) == BBF_OK && !strcmp(bbu_current(w), "1.3.0"));   /* and back */
+        {   /* 1.4.0 makes 1.2.0 collectable: kept while in use / without a hook, removed otherwise */
+            char c[4096], list3[14000], x[900];
+            int removed = -1;
+            release(rp, "1.4.0", 0, c, sizeof c);
+            snprintf(list3, sizeof list3, "%s,%s,%s", a, b, c);
+            write_releases(rp, list3);
+            bbu_check(w, 1, &found, &e); bbu_download_and_stage(w, NULL, &e); bbu_apply(w, &e); bbu_boot_select(w, v, sizeof v, &e);
+            CHECK(bbu_health_ok(w, &e) == BBF_OK && !strcmp(bbu_current(w), "1.4.0"));
+            CHECK(bbu_gc(w, &removed, &e) == BBF_E_UNAVAILABLE && removed == 0);               /* no in-use hook: keep */
+            bbu_close(w);
+            g_use_hook = 1; g_in_use_120 = 1;
+            w = open_u(r, "1.0.0", pm, &f4, &e);
+            CHECK(bbu_gc(w, &removed, &e) == BBF_OK && removed == 0);                            /* mapped: keep */
+            g_in_use_120 = 0;
+            CHECK(bbu_gc(w, &removed, &e) == BBF_OK && removed == 1);
+            snprintf(x, sizeof x, "%s/app/versions/1.2.0", r);
+            CHECK(!bbf_exists(x));
+            snprintf(x, sizeof x, "%s/app/versions/1.3.0/blueberry.exe", r);
+            CHECK(bbf_exists(x));                                                                /* known-good kept */
+            g_use_hook = 0;
+        }
         {   /* tampered retained version is refused */
             char x[900];
-            CHECK(bbu_recover_last_known_good(w, &e) == BBF_OK && !strcmp(bbu_current(w), "1.3.0"));
-            snprintf(x, sizeof x, "%s/app/versions/1.2.0/lib/core.txt", r);
+            snprintf(x, sizeof x, "%s/app/versions/1.3.0/lib/core.txt", r);
             fx_write_str(x, "tampered");
-            CHECK(bbu_recover_last_known_good(w, &e) == BBF_E_VERIFY && !strcmp(bbu_current(w), "1.3.0"));
+            CHECK(bbu_recover_last_known_good(w, &e) == BBF_E_VERIFY && !strcmp(bbu_current(w), "1.4.0"));
         }
         bbu_close(w);
         bbf_rmtree(r);

@@ -101,6 +101,14 @@ static void trust(bbf_pkgmgr *pm) {
     bbf_pkg_trust_add(pm, g_cat.id, g_cat.pub, "catalog", &e);
 }
 
+static int g_ref_mode;   /* 0 none, 1 error, 2 one reference */
+static int fx_refs(void *u, const char *id, const char *ver, int *count, bbf_error *err) {
+    (void)u; (void)id; (void)ver;
+    if (g_ref_mode == 1) { *count = -1; return bbf_err(err, BBF_E_IO, "storage", "fixture: workspace unreadable"); }
+    *count = g_ref_mode == 2 ? 1 : 0;
+    return BBF_OK;
+}
+
 static int has(const char *json, const char *needle) { return json && strstr(json, needle) != NULL; }
 
 typedef struct prog { int calls; double last; volatile int cancel; int cancel_at_stage; } prog;
@@ -294,7 +302,18 @@ int main(void) {
         CHECK(bbf_pkg_rollback(p2, "bb.font", &e) == BBF_OK);                       /* and forward again */
         CHECK(bbf_pkg_active(p2, "bb.font", v, sizeof v, NULL, 0) == 1 && !strcmp(v, "1.1.0"));
         CHECK(bbf_pkg_remove(p2, "bb.font", "1.0.0", 0, impact, sizeof impact, &e) == BBF_E_BUSY);   /* pinned old version kept */
+        {   /* D-03 GC guard through an external reference provider (fixture for C's bbf_store_package_referenced) */
+            pkg_refs r; r.user = NULL; r.referenced = fx_refs;
+            CHECK(bbf_pkg__set_refs(p2, &r) == BBF_OK);
+            g_ref_mode = 1;
+            CHECK(bbf_pkg_remove(p2, "bb.font", "1.1.0", 1, impact, sizeof impact, &e) == BBF_E_BUSY && strstr(impact, "unavailable"));   /* fail-closed */
+            g_ref_mode = 2;
+            CHECK(bbf_pkg_remove(p2, "bb.font", "1.1.0", 1, impact, sizeof impact, &e) == BBF_E_BUSY && strstr(impact, "referenced"));
+            g_ref_mode = 0;
+            CHECK(bbf_pkg_active(p2, "bb.font", v, sizeof v, NULL, 0) == 1 && !strcmp(v, "1.1.0"));
+        }
         CHECK(bbf_pkg_remove(p2, "bb.font", "1.1.0", 0, impact, sizeof impact, &e) == BBF_OK);       /* active removed -> fallback */
+        bbf_pkg__set_refs(p2, NULL);
         CHECK(bbf_pkg_active(p2, "bb.font", v, sizeof v, NULL, 0) == 1 && !strcmp(v, "1.0.0"));
         bbf_pkg_close(p2);
         p2 = fx_open(root2, &e);                                                     /* persisted across restart */

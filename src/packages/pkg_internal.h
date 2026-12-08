@@ -100,6 +100,15 @@ int pkg_extract(const char *zip_path, const char *dst, const bbf_extract_limits 
 typedef struct pkg_tx { char txid[40]; char op[16]; char id[PKG_ID_MAX]; char version[PKG_VER_MAX]; char state[16];
                         char stage[PKG_PATH_MAX]; char target[PKG_PATH_MAX]; } pkg_tx;
 
+/* Reference provider (GC guard). Removal of a version consults the registry-local pins AND, when set, an external
+ * provider; an external error refuses the removal (fail-closed: never collect on uncertainty). The production provider
+ * is C's bbf_store_package_referenced (bbf_storage_ext.h, v1.1.0) once C ships it (pkg_refs_store.c, compiled only when
+ * the storage sources define it); tests inject fixtures. */
+typedef struct pkg_refs {
+    void *user;
+    int (*referenced)(void *user, const char *package_id, const char *version, int *count, bbf_error *err);
+} pkg_refs;
+
 struct bbf_pkgmgr {
     uint32_t core_api;
     char platform[32];
@@ -112,6 +121,7 @@ struct bbf_pkgmgr {
     int64_t catalog_serial;
     int catalog_stale;          /* verified but expired: viewable offline, never installed from */
     const bbf_transport *transport;   /* D-local injection until A exposes a transport accessor (REQ D-01) */
+    pkg_refs refs;              /* external reference provider (optional) */
     int (*is_loaded)(void *user, const char *id);
     void *loaded_user;
     int64_t test_free_bytes;    /* test library only: -1 = query the volume */
@@ -134,6 +144,10 @@ int pkg_free_bytes(bbf_pkgmgr *pm, const char *path, uint64_t *out);
 int pkg_new_txid(char out[40]);
 /* bbf_path_is_local wrapper with a D error message; called before every security-sensitive open (v1.1.0) */
 int pkg_path_local(const char *path, const char *what, bbf_error *err);
+
+/* network seam (pkg_net.c): URL policy + transport; the only place CR-002 changes */
+int pkg_net_get_small(const bbf_transport *t, const char *url, size_t max_bytes, char **data, size_t *len, bbf_error *err);
+int pkg_net_download(const bbf_transport *t, const char *url, const char *dst_part, int resume, volatile int *cancel, bbf_error *err);
 
 /* resolution (pkg_resolve.c): plan = ordered install list (dependencies first), deduplicated */
 typedef struct pkg_plan_item { char id[PKG_ID_MAX], version[PKG_VER_MAX]; int installed; uint64_t download, disk;
@@ -159,6 +173,11 @@ void pkg_progress(const bbf_progress *pr, double f, const char *stage);
 /* D-internal hooks (not public contract). Production code path: no transport is ever set here by the composition root
  * until A publishes a transport accessor (REQ D-01); bbf_pkg_catalog_fetch/install then report BBF_E_UNAVAILABLE. */
 int bbf_pkg__set_transport(bbf_pkgmgr *pm, const bbf_transport *t);
+int bbf_pkg__set_refs(bbf_pkgmgr *pm, const pkg_refs *refs);   /* NULL clears */
+#if defined(BBF_PKG_HAVE_STORAGE_EXT) && BBF_PKG_HAVE_STORAGE_EXT
+struct bbf_store_config;
+int bbf_pkg__use_store_refs(bbf_pkgmgr *pm, const struct bbf_store_config *cfg);
+#endif
 /* fills a bbf_trust_gate bound to pm for A's composition root (REQ D-05: publish as contract API) */
 struct bbf_trust_gate;
 int bbf_pkg__trust_gate(bbf_pkgmgr *pm, struct bbf_trust_gate *out);

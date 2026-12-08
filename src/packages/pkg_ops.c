@@ -16,10 +16,10 @@ static int fetch_manifest(bbf_pkgmgr *pm, const cJSON *e, char **mb, size_t *mn,
     if ((rc = bbf_net_url_policy(url, err)) != BBF_OK) return rc;
     if (!pm->transport) return bbf_err(err, BBF_E_UNAVAILABLE, "pkg", "no network transport (REQ D-01)");
     snprintf(surl, sizeof surl, "%s.sig", url);
-    if ((rc = pm->transport->get_small(pm->transport->user, url, PKG_MAX_MANIFEST_BYTES, mb, mn, err)) != BBF_OK) return rc;
+    if ((rc = pkg_net_get_small(pm->transport, url, PKG_MAX_MANIFEST_BYTES, mb, mn, err)) != BBF_OK) return rc;
     bbf_sha256_hex(*mb, *mn, h);
     if (strcmp(h, ms->valuestring)) { bbf_free(*mb); *mb = NULL; return bbf_err(err, BBF_E_VERIFY, "pkg", "manifest does not match the catalogue hash (substitution/replay)"); }
-    if ((rc = pm->transport->get_small(pm->transport->user, surl, PKG_MAX_SIG_BYTES, sb, &sn, err)) != BBF_OK) { bbf_free(*mb); *mb = NULL; return rc; }
+    if ((rc = pkg_net_get_small(pm->transport, surl, PKG_MAX_SIG_BYTES, sb, &sn, err)) != BBF_OK) { bbf_free(*mb); *mb = NULL; return rc; }
     if (!*sb || memchr(*sb, 0, sn)) { bbf_free(*mb); bbf_free(*sb); *mb = *sb = NULL; return bbf_err(err, BBF_E_FORMAT, "pkg", "bad signature document"); }
     return BBF_OK;
 }
@@ -221,6 +221,20 @@ int bbf_pkg_remove(bbf_pkgmgr *pm, const char *id, const char *version, int forc
         if (pkg_reg_pinned(pm, id, vers[i], who, sizeof who)) {
             if (impact && icap) snprintf(impact, icap, "pinned by: %s", who);
             return bbf_err(err, BBF_E_BUSY, "pkg", "%s@%s is pinned by projects (%s): release the pins or migrate explicitly", id, vers[i], who);
+        }
+        if (pm->refs.referenced) {   /* cross-workspace references (C storage), fail-closed */
+            int count = -1;
+            bbf_error re;
+            bbf_err_clear(&re);
+            rc = pm->refs.referenced(pm->refs.user, id, vers[i], &count, &re);
+            if (rc != BBF_OK || count < 0) {
+                if (impact && icap) snprintf(impact, icap, "reference check unavailable: %s", re.message);
+                return bbf_err(err, BBF_E_BUSY, "pkg", "%s@%s: reference check failed (%s); not removed (fail-closed)", id, vers[i], bbf_status_name(rc));
+            }
+            if (count > 0) {
+                if (impact && icap) snprintf(impact, icap, "referenced by %d project pin(s) in storage", count);
+                return bbf_err(err, BBF_E_BUSY, "pkg", "%s@%s is referenced by %d stored pin(s): never removed automatically", id, vers[i], count);
+            }
         }
         if (dependents(pm, id, (version && *version) ? vers[i] : NULL, deps, sizeof deps) && !force) {
             if (impact && icap) snprintf(impact, icap, "required by: %s", deps);

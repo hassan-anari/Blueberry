@@ -132,8 +132,8 @@ int bbf_pkg_catalog_fetch(bbf_pkgmgr *pm, const char *url, bbf_error *err) {
     if ((rc = bbf_net_url_policy(url, err)) != BBF_OK) return rc;            /* F-02: scheme/host/UNC policy (A) */
     if (!pm->transport) return bbf_err(err, BBF_E_UNAVAILABLE, "pkg", "no network transport available to the package manager (REQ D-01)");
     snprintf(sigurl, sizeof sigurl, "%s.sig", url);
-    if ((rc = pm->transport->get_small(pm->transport->user, url, PKG_MAX_CATALOG_BYTES, &data, &n, err)) != BBF_OK) goto done;
-    if ((rc = pm->transport->get_small(pm->transport->user, sigurl, PKG_MAX_SIG_BYTES, &sig, &sn, err)) != BBF_OK) goto done;
+    if ((rc = pkg_net_get_small(pm->transport, url, PKG_MAX_CATALOG_BYTES, &data, &n, err)) != BBF_OK) goto done;
+    if ((rc = pkg_net_get_small(pm->transport, sigurl, PKG_MAX_SIG_BYTES, &sig, &sn, err)) != BBF_OK) goto done;
     if (!sig || memchr(sig, 0, sn)) { rc = bbf_err(err, BBF_E_FORMAT, "pkg", "bad signature document"); goto done; }
     if ((rc = pkg_catalog_accept(pm, data, n, sig, 0, err)) != BBF_OK) goto done;
     url_dir(url, pm->catalog_base, sizeof pm->catalog_base);

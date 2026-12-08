@@ -77,7 +77,7 @@ static int obtain_archive(bbf_pkgmgr *pm, const pkg_manifest *m, const char *bas
     {
         volatile int never = 0;
         volatile int *cancel = pr && pr->cancel ? pr->cancel : &never;
-        rc = pm->transport->download(pm->transport->user, url, part, bbf_exists(part), cancel, NULL, NULL, err);
+        rc = pkg_net_download(pm->transport, url, part, bbf_exists(part), cancel, err);
     }
     if (rc == BBF_CANCELLED || pkg_cancelled(pr)) { return bbf_err(err, BBF_CANCELLED, "pkg", "download cancelled (partial kept for resume)"); }
     if (rc != BBF_OK) return rc;   /* .part kept: an interrupted transfer resumes on explicit retry */

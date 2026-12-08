@@ -109,6 +109,16 @@ bbu *bbu_open(const bbu_config *cfg, const bbu_hooks *hooks, const pkg_trust *tr
         save(u, NULL);
     }
     if (!sget(u, "current")[0]) sset(u, "current", u->running);
+    {   /* restart recovery: a staging interrupted by a crash/kill leaves <versions>/<v>.staging; it is never used */
+        const cJSON *av = cJSON_GetObjectItemCaseSensitive(u->st, "available");
+        const cJSON *ver = cJSON_IsObject(av) ? cJSON_GetObjectItemCaseSensitive(av, "version") : NULL;
+        if (cJSON_IsString(ver) && bbf_version_package_valid(ver->valuestring)) {
+            char vd[PKG_PATH_MAX], t[PKG_PATH_MAX + 16];
+            vdir(u, ver->valuestring, vd, sizeof vd);
+            snprintf(t, sizeof t, "%s.staging", vd);
+            if (vd[0] && bbf_exists(t)) { bbf_rmtree(t); sset(u, "last_error", "interrupted staging discarded at start"); save(u, NULL); }
+        }
+    }
     return u;
 }
 
@@ -240,7 +250,7 @@ int bbu_check(bbu *u, int force, int *found, bbf_error *err) {
     if (!u->url[0]) return bbf_err(err, BBF_E_UNAVAILABLE, "update", "no release source configured");
     if ((rc = asset_url_ok(u->url, err)) != BBF_OK) return fail(u, err);
     if (!u->tr) return bbf_err(err, BBF_E_UNAVAILABLE, "update", "no network transport (REQ D-01); installed features keep working offline");
-    rc = u->tr->get_small(u->tr->user, u->url, BBU_MAX_RELEASES_BYTES, &d, &n, err);
+    rc = pkg_net_get_small(u->tr, u->url, BBU_MAX_RELEASES_BYTES, &d, &n, err);
     nset(u, "last_check_ms", now);
     if (rc != BBF_OK) { backoff(u, rc); fail(u, err); return rc; }
     nset(u, "backoff_ms", 0);
@@ -275,8 +285,8 @@ int bbu_check(bbu *u, int force, int *found, bbf_error *err) {
         {
             const char *mu = cJSON_GetObjectItemCaseSensitive(ma, "browser_download_url")->valuestring, *su = cJSON_GetObjectItemCaseSensitive(sa, "browser_download_url")->valuestring;
             if ((rc = asset_url_ok(mu, err)) != BBF_OK || (rc = asset_url_ok(su, err)) != BBF_OK) { cJSON_Delete(rels); return fail(u, err); }
-            if ((rc = u->tr->get_small(u->tr->user, mu, PKG_MAX_MANIFEST_BYTES, &mb, &mn, err)) != BBF_OK) { cJSON_Delete(rels); backoff(u, rc); return fail(u, err); }
-            if ((rc = u->tr->get_small(u->tr->user, su, PKG_MAX_SIG_BYTES, &sb, &sn, err)) != BBF_OK) { bbf_free(mb); cJSON_Delete(rels); backoff(u, rc); return fail(u, err); }
+            if ((rc = pkg_net_get_small(u->tr, mu, PKG_MAX_MANIFEST_BYTES, &mb, &mn, err)) != BBF_OK) { cJSON_Delete(rels); backoff(u, rc); return fail(u, err); }
+            if ((rc = pkg_net_get_small(u->tr, su, PKG_MAX_SIG_BYTES, &sb, &sn, err)) != BBF_OK) { bbf_free(mb); cJSON_Delete(rels); backoff(u, rc); return fail(u, err); }
             snprintf(surl, sizeof surl, "%s", mu);
         }
         rc = (sb && !memchr(sb, 0, sn)) ? pkg_trust_verify(u->trust, PKG_DOMAIN_UPDATE, mb, mn, sb, PKG_ALLOW_UPDATE, NULL, 0, err)
@@ -350,7 +360,7 @@ int bbu_download_and_stage(bbu *u, const bbf_progress *pr, bbf_error *err) {
         volatile int never = 0;
         if ((rc = asset_url_ok(purl, err)) != BBF_OK) { pkg_manifest_free(&m.inv); return fail(u, err); }
         if (!u->tr) { pkg_manifest_free(&m.inv); return bbf_err(err, BBF_E_UNAVAILABLE, "update", "no network transport"); }
-        rc = u->tr->download(u->tr->user, purl, part, bbf_exists(part), pr && pr->cancel ? pr->cancel : &never, NULL, NULL, err);
+        rc = pkg_net_download(u->tr, purl, part, bbf_exists(part), pr && pr->cancel ? pr->cancel : &never, err);
         if (rc == BBF_CANCELLED || pkg_cancelled(pr)) { pkg_manifest_free(&m.inv); return bbf_err(err, BBF_CANCELLED, "update", "download cancelled; resumable"); }
         if (rc != BBF_OK) { pkg_manifest_free(&m.inv); return fail(u, err); }
         if (bbf_sha256_file(part, h, &nb) != BBF_OK || nb != m.bytes || strcmp(h, m.sha)) {
@@ -384,12 +394,20 @@ int bbu_download_and_stage(bbu *u, const bbf_progress *pr, bbf_error *err) {
         bbf_write_file_atomic(mp, cJSON_GetObjectItemCaseSensitive(a, "manifest")->valuestring, strlen(cJSON_GetObjectItemCaseSensitive(a, "manifest")->valuestring));
         bbf_path_join(mp, sizeof mp, tmpd, "update-manifest.json.sig");
         bbf_write_file_atomic(mp, cJSON_GetObjectItemCaseSensitive(a, "manifest_sig")->valuestring, strlen(cJSON_GetObjectItemCaseSensitive(a, "manifest_sig")->valuestring));
+        bbf_crash_point("upd.stage.extracted");
         if (bbf_exists(dst)) bbf_rmtree(dst);         /* never the running/current/previous version (checked above) */
         rc = bbf_rename(tmpd, dst);
         if (rc != BBF_OK) rc = bbf_err(err, rc, "update", "staging rename failed");
     }
     if (rc != BBF_OK) { bbf_rmtree(tmpd); pkg_manifest_free(&m.inv); if (rc == BBF_CANCELLED) return rc; return fail(u, err); }
     sset(u, "staged", m.version);
+    {   /* every version directory D created is recorded, so retention never needs to enumerate or guess */
+        cJSON *vl = cJSON_GetObjectItemCaseSensitive(u->st, "version_dirs"), *x;
+        int have = 0;
+        if (!vl) vl = cJSON_AddArrayToObject(u->st, "version_dirs");
+        cJSON_ArrayForEach(x, vl) if (cJSON_IsString(x) && bbf_version_identical(x->valuestring, m.version)) have = 1;
+        if (!have) cJSON_AddItemToArray(vl, cJSON_CreateString(m.version));
+    }
     set_state(u, BBU_STAGED);
     pkg_manifest_free(&m.inv);
     pkg_progress(pr, 1.0, "staged");
@@ -519,6 +537,31 @@ int bbu_recover_last_known_good(bbu *u, bbf_error *err) {
     sset(u, "previous", cur);
     set_state(u, BBU_ROLLED_BACK);
     sset(u, "last_error", "explicit last-known-good recovery");
+    return save(u, err);
+}
+
+int bbu_gc(bbu *u, int *removed, bbf_error *err) {
+    cJSON *vl, *keep;
+    int i, n, rm = 0;
+    if (removed) *removed = 0;
+    if (!u) return bbf_err(err, BBF_E_ARG, "update", "NULL handle");
+    if (!u->hooks.version_in_use) return bbf_err(err, BBF_E_UNAVAILABLE, "update", "no in-use query: old versions are kept (fail-closed, D-08)");
+    vl = cJSON_GetObjectItemCaseSensitive(u->st, "version_dirs");
+    keep = cJSON_CreateArray();
+    n = cJSON_GetArraySize(vl);
+    for (i = 0; i < n; i++) {
+        const char *v = cJSON_GetArrayItem(vl, i)->valuestring;
+        char d[PKG_PATH_MAX];
+        int k = bbf_version_identical(v, sget(u, "current")) || bbf_version_identical(v, sget(u, "previous")) ||
+                bbf_version_identical(v, sget(u, "pending")) || bbf_version_identical(v, sget(u, "staged")) ||
+                bbf_version_identical(v, u->running) || u->hooks.version_in_use(u->hooks.user, v);
+        vdir(u, v, d, sizeof d);
+        if (!k && d[0] && pkg_path_local(d, "old version", NULL) == BBF_OK && bbf_rmtree(d) == BBF_OK) { rm++; continue; }
+        cJSON_AddItemToArray(keep, cJSON_CreateString(v));
+    }
+    cJSON_ReplaceItemInObjectCaseSensitive(u->st, "version_dirs", keep);
+    if (!vl) cJSON_AddItemToObject(u->st, "version_dirs", keep);
+    if (removed) *removed = rm;
     return save(u, err);
 }
 

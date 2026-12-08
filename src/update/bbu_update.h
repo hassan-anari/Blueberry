@@ -63,6 +63,9 @@ int bbu_health_ok(bbu *u, bbf_error *err);
 int bbu_health_failed(bbu *u, const char *reason, bbf_error *err);
 /* explicit signed last-known-good recovery: back to the retained previous version (the only allowed downgrade) */
 int bbu_recover_last_known_good(bbu *u, bbf_error *err);
+/* retention: removes recorded version directories other than current, known-good, pending/staged and the running
+ * one, and only those the in-use hook reports unused; without the hook nothing is removed (fail-closed) */
+int bbu_gc(bbu *u, int *removed, bbf_error *err);
 char *bbu_status_json(bbu *u);      /* owned; SET-05 typed state */
 int bbu_state_get(bbu *u);
 const char *bbu_current(bbu *u);

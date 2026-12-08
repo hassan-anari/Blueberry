@@ -1,11 +1,10 @@
-/* Logging (G0 minimal), IDs, locale, build identity, capability/module state names.
- * Owner: A-CORE. Logging provenance: PR #9 src/core/bbf_util.c @ e078bf7 (line format, ring buffer) — file logging and
- * rotation are A1 (TB-006); G0 writes WARN/ERROR to stderr only and reports bbf_log_open as NOT_IMPLEMENTED. */
+/* IDs, locale, build identity, capability/module state names. Owner: A-CORE. (Logging: bbf_log.c.) */
 #include "bbf/bbf_core.h"
 #include "bbf/bbf_caps.h"
 #include "bbf/bbf_host.h"
 #include "bbf/bbf_module.h"
 #include "bbf/bbf_platform.h"
+#include "bbf/bbf_crypto.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -13,33 +12,23 @@
 #define BBF_SOURCE_SHA "unknown"
 #endif
 
-/* ------------------------------------------------------------------ logging */
-int bbf_log_open(const bbf_log_config *cfg, bbf_error *err) {
-    (void)cfg;
-    return bbf_err(err, BBF_E_NOT_IMPLEMENTED, "log", "file logging and rotation are not implemented in G0");
-}
-void bbf_log_close(void) { }
-void bbf_log(bbf_log_level lv, const char *domain, const char *fmt, ...) {
-    static const char *names[] = { "DEBUG", "INFO", "WARN", "ERROR" };
-    char msg[1024];
-    va_list ap;
-    if (lv < BBF_LOG_WARN) return;
-    va_start(ap, fmt);
-    if (fmt) vsnprintf(msg, sizeof msg, fmt, ap);
-    else msg[0] = 0;
-    va_end(ap);
-    fprintf(stderr, "%-5s [%s] %s\n", names[lv & 3], domain ? domain : "-", msg);
-}
-int bbf_log_tail(char *buf, size_t cap, int max_lines) {
-    (void)max_lines;
-    if (buf && cap) buf[0] = 0;
-    return BBF_E_NOT_IMPLEMENTED;
-}
-
 /* ------------------------------------------------------------------ IDs */
 int bbf_uuid_v4(char out[37]) {
-    if (out) out[0] = 0;
-    return BBF_E_NOT_IMPLEMENTED;   /* needs the platform CSPRNG (A1) */
+    static const char hx[] = "0123456789abcdef";
+    uint8_t b[16];
+    int i, j = 0, r;
+    if (!out) return BBF_E_ARG;
+    out[0] = 0;
+    if ((r = bbf_random_bytes(b, sizeof b)) != BBF_OK) return r;   /* OS CSPRNG */
+    b[6] = (uint8_t)((b[6] & 0x0f) | 0x40);                        /* version 4 */
+    b[8] = (uint8_t)((b[8] & 0x3f) | 0x80);                        /* RFC 4122 variant */
+    for (i = 0; i < 16; i++) {
+        if (i == 4 || i == 6 || i == 8 || i == 10) out[j++] = '-';
+        out[j++] = hx[b[i] >> 4];
+        out[j++] = hx[b[i] & 15];
+    }
+    out[j] = 0;
+    return BBF_OK;
 }
 int bbf_uuid_is_canonical(const char *s) {
     int i;

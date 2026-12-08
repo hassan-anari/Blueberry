@@ -1,5 +1,6 @@
 /* Core unit test: SHA-256 against FIPS 180-4 / NIST CAVP vectors; hex helpers. Owner: A-CORE. */
 #include "bbf/bbf_crypto.h"
+#include "bbf/bbf_platform.h"
 #include "../contract/bbf_check.h"
 #include <string.h>
 
@@ -37,6 +38,18 @@ int main(void) {
     CHECK(bbf_hex_decode("DEADbeef", back, 4) == BBF_OK && memcmp(raw, back, 4) == 0);
     CHECK(bbf_hex_decode("deadbee", back, 4) == BBF_E_FORMAT && bbf_hex_decode("deadbeeg", back, 4) == BBF_E_FORMAT);
     CHECK(bbf_sha256_hex(NULL, 1, h) == BBF_E_ARG);
-    CHECK(bbf_sha256_file("x", h, NULL) == BBF_E_NOT_IMPLEMENTED);
+    /* file hashing streams through the UTF-8 file layer: 1,000,000 x 'a' (NIST long vector) */
+    {
+        char path[1100];
+        uint64_t nbytes = 0;
+        static char big[1000000];
+        memset(big, 'a', sizeof big);
+        bbf_path_join(path, sizeof path, BB_TEST_WORK_DIR, "sha-million-a.bin");
+        CHECK(bbf_write_file_atomic(path, big, sizeof big) == BBF_OK);
+        CHECK(bbf_sha256_file(path, h, &nbytes) == BBF_OK && nbytes == 1000000);
+        CHECK(strcmp(h, "cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0") == 0);
+        bbf_remove(path);
+        CHECK(bbf_sha256_file(path, h, &nbytes) == BBF_E_NOT_FOUND && h[0] == 0);
+    }
     return CHECK_DONE("test_crypto");
 }

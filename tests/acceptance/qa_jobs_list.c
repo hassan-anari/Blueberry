@@ -153,8 +153,25 @@ int main(void) {
         for (i = 1; i < want; i++) { bbf_job *x = bbf_job_submit(js, "qa.many", "t.q", job_noop, NULL, &e); if (x) { got++; bbf_job_release(x); } }
         n = bbf_jobs_list(js, NULL, 0);
         qa_expect("JL-11", got == want - 1 && n == want, "max_queued=2000, %d live jobs: bbf_jobs_list total = %d (contract: total available)", want, n);
-        g.gate = 1; bbf_job_wait(first, 10000); bbf_job_release(first);
-        bbf_jobs_free(js);
+        {   /* JL-12: snapshots stay consistent while 1100 queued jobs drain (> 1024 live, concurrent readers) */
+            qa_thread_t t1, t2; int k, drained = 0;
+            g_js = js; g_stop = 0; g_bad = 0;
+            t1 = qa_thread_start(hammer, (void *)0); t2 = qa_thread_start(hammer, (void *)1);
+            g.gate = 1; bbf_job_wait(first, 10000);
+            for (k = 0; k < 2000 && !drained; k++) { if (bbf_jobs_active(js, NULL) == 0) drained = 1; else qa_sleep_ms(5); }
+            g_stop = 1; qa_thread_join(t1); qa_thread_join(t2);
+            qa_expect("JL-12", !g_bad && drained, "1100 jobs drained with 2 concurrent listing threads: every snapshot consistent%s%s",
+                      g_bad ? ": " : "", g_bad ? g_why : "");
+        }
+        bbf_job_release(first);
+        {   /* JL-13: a snapshot owns its data: readable after every handle is released and the pool is freed */
+            bbf_job_info snap[4]; int m;
+            init_out(&snap[0]); m = bbf_jobs_list(js, snap, 4);
+            bbf_jobs_free(js); js = NULL;
+            qa_expect("JL-13", m >= 1 && snap[0].state == BBF_JOB_DONE && memchr(snap[0].title, 0, sizeof snap[0].title) &&
+                      snap[0].id > 0 && strlen(snap[0].owner) > 0, "snapshot copies outlive the pool (no pointers into live jobs; owner \"%s\")",
+                      m >= 1 ? snap[0].owner : "");
+        }
     }
     return qa_end();
 }

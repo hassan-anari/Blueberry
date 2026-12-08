@@ -44,3 +44,7 @@ add_dependencies(test_activation bb_test_child blueberry-launcher)
 target_compile_definitions(test_activation PRIVATE BB_TEST_WORK_DIR="${CMAKE_BINARY_DIR}/test-work"
   BB_TEST_CHILD_PATH="$<TARGET_FILE:bb_test_child>" BB_TEST_LAUNCHER_PATH="$<TARGET_FILE:blueberry-launcher>")
 bb_add_test(test_trust_gate core test_trust_gate.c)
+# CR-002 r2: B REQ-6 cancel by id; CR-C-05 long paths + B REQ-7 refusal reasons
+bb_add_test(test_jobs_cancel_id core test_jobs_cancel_id.c)
+bb_add_test(test_longpath core test_longpath.c)
+target_compile_definitions(test_longpath PRIVATE BB_TEST_WORK_DIR="${CMAKE_BINARY_DIR}/test-work")

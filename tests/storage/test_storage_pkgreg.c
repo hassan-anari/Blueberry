@@ -52,12 +52,12 @@ static int child_cas(const char *root) {   /* 50 read-modify-write increments of
     bbf_error e;
     char dir[BB_STG_PATH_MAX], doc[64];
     bbf_pkgreg *r;
-    int i, done = 0, tries = 0;
+    int done = 0, tries = 0;
     if (!root) return 9;
     pkdir(root, dir, sizeof dir);
     r = bbf_pkgreg_open(dir, NULL, &e);
     if (!r) return 3;
-    for (i = 0; done < 50 && tries < 5000; i++, tries++) {
+    for (; done < 50 && tries < 5000; tries++) {
         int64_t rev = 0, nr = 0;
         char *j = bbf_pkgreg_get(r, &rev, &e);
         long long n = 0;
@@ -731,6 +731,22 @@ static void test_pins(stg_env *v) {
         CHECK(j && stg_contains(j, "\"released_reason\":\"fenced\"") && stg_contains(j, "\"released_reason\":\"fence_changed\""));
         bbf_free(j);
         printf("pin_interleavings=checked (fence set, fence retired before P2, registry restored)\n");
+    }
+    /* CR-C-06 reproducible case (observation, not a pass): a version removed COMPLETELY (R1..R4: fence set, then the
+     * fence retired) before bbf_pin_add starts leaves no fence and an unchanged epoch across P0..P2, so the pin succeeds
+     * although the version is gone. bbf_pin_add has no input naming the registry state the caller observed. */
+    {
+        r = bbf_pkgreg_open(pk, NULL, &e);
+        bbf_free(r ? bbf_pkgreg_get(r, &rev, &e) : NULL);
+        q = req(rev); q.fence_set_id = "pkg.gone"; q.fence_set_version = "1.0.0"; q.fence_txid = "rm-gone";
+        q.doc = "{\"packages\":{\"pkg.gone\":{\"inactive\":\"1.0.0\"}}}";
+        CHECK(r && bbf_pkgreg_commit(r, &q, &nr, &e) == BBF_OK);
+        q = req(nr); q.fence_clear_id = "pkg.gone"; q.fence_clear_version = "1.0.0"; q.doc = "{\"packages\":{}}";
+        CHECK(r && bbf_pkgreg_commit(r, &q, &nr, &e) == BBF_OK);
+        bbf_pkgreg_close(r);
+        rc = bbf_pin_add(s, &sc, "brand", br, "pkg.gone", "1.0.0", pin, &e);
+        printf("OBSERVED CR-C-06 residual: pin of a fully removed version -> %s (expected after CR-C-06: BBF_E_STATE)\n", bbf_status_name(rc));
+        if (rc == BBF_OK) CHECK(bbf_pin_release(s, &sc, pin, &e) == BBF_OK);
     }
     /* the registry cannot be read: fail closed */
     {

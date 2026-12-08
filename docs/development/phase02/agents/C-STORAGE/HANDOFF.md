@@ -5,9 +5,9 @@
 | Role | C-STORAGE |
 | Branch / PR | `phase02/storage` → `phase02/integration`, Draft PR #15 |
 | Baseline | `0b499421cc89db648535dce2583aa41826ffb998` (G0 GO) |
-| Contract | v1.0.0, `include/bbf/bbf_storage.h` + `include/bbf/bbf_settings.h` — **unchanged** (no header edits) |
-| Last verified remote SHA in this file | `af65b5bbc33b56abc3cff98bff0e4bd7e8c613a7` (checkpoint 3); the current head is in the latest PR comment |
-| Status | G1 candidate for review (source + local tests). **Windows runtime NOT RUN** (see Gates) |
+| Contract | v1.2.0 (PH02-CR-002 r2): `bbf_storage.h`, `bbf_settings.h`, `bbf_storage_ext.h`, `bbf_pkgreg.h` — implemented; **no header edits by C** |
+| Last verified remote SHA in this file | see § v1.2.0 final candidate (the newest PR #15 comment carries the current head) |
+| Status | Phase 02 Storage final candidate (v1.2.0, DEC-011 implementation) for independent acceptance. See § v1.2.0 final candidate |
 
 ## Owned paths (only these were written)
 `src/storage/**` (incl. `src/storage/migrations/**`), `tests/storage/**`, `docs/development/phase02/agents/C-STORAGE/**`.
@@ -151,6 +151,11 @@ evidence for this head is NOT RUN. That is a shared-CI configuration limit; C do
 
 ## v1.1.0 adoption (CR-001 r4) — 2026-12-08
 
+> **Superseded statements (2026-12-08, v1.2.0 sync).** QA PRs #20, #21, #23 and #24 are merged into integration and are
+> part of baseline `2baa1ed`. F-23 is fixed upstream; `phase02/storage-evidence` is obsolete and must not be merged.
+> CR-C-05 is accepted and C's shims are removed. The storage-private `bb_storage_pkgreg.h` is replaced by the public
+> `bbf_pkgreg.h`. The current state is § v1.2.0 final candidate.
+
 Baseline: `phase02/integration@299f3f8` (A2 PR #17 @ 70e762d, contract v1.1.0, CR-001 r4) merged into
 `phase02/storage` by a normal merge, merge commit `4a88475` (parents `aed0c78`, `299f3f8`). **QA PR #20 is NOT merged into
 integration** (open at `252ef3b`; it only touches `qa_net_policy.c` and E docs), so it is not part of this baseline.
@@ -205,3 +210,49 @@ E's file; the storage branch itself stays red in release/debug-asserts until E f
 3. C+D: DEC-011 final layout (`packages.db` vs one file); D moves `pkg_registry.c` onto the published interface.
 4. QA PR #20 is not integrated (not a storage dependency).
 5. Live sync (TB-009) stays Phase 03; outbox verified against the deterministic fake remote only.
+
+## v1.2.0 final candidate (contract v1.2.0, CR-002 r2, DEC-011) — 2026-12-08
+
+### Baseline sync
+`phase02/integration@2baa1ed8a1442c7c09d9f95ecce8c192dbd9e091` ("PH02 CR-002 r2 ACCEPTED", tree `12752dad`) was merged by a
+normal, non-rewriting merge: merge commit `7bb650a02ac91093bf8e57b6443f64b87e1d3a59` (parents `599fdae`, `2baa1ed`).
+There were no conflicts, and the merge changed no storage-owned file. Windows CI on the merge (run 48108352756) was green
+in all three configs.
+
+### What changed (storage-owned paths only)
+| Item | Implementation | Tests |
+|---|---|---|
+| CR-C-05 adoption | The `lp_*` long-path shim, `is_long`/`BB_STG_LONG` and the `bbf_sha256_file` BUSY re-classification are deleted from `bb_stg_fs.c`. Every forwarded call goes to the platform at any path length. Private helpers with no contract equivalent (stat, list_dir, rmdir, OS lock, temp-orphan check) apply exactly the platform rule: drive paths of 240+ UTF-16 units use `GetFullPathNameW` plus `\\?\`, and rooted forms pass through verbatim. `bb_stg_sqlite_open` keeps its `win32-longpath` VFS selection: that is SQLite's own file layer, which the platform helpers do not cover. It is not a duplicate of the shim. | `test_storage_winpaths` (long Persian root; db, settings, pkgreg backup/restore), sharing violation, disk full, `test_storage_faults`, `test_storage_migrate` |
+| F-34 settings cleanup | `bb_stg_tmp_orphan`: a `<t>.<pid hex>-<n hex>.tmp` is removed only when its writer process no longer exists. A live process (including access-denied, reused pids and this process) keeps its temp; this process's own temps are removed only after 1 h. Legacy `<t>.tmp`/`.bbtmp` are removed only after 10 min. Used by settings open (limited to `settings.json.*`) and the workspace/backups/temp sweep. `.restoring` is swept only in the workspace directory, under the shared lock. | `test_storage_settings`: dead-pid orphan removed, live other-process and own-process temps kept, legacy fresh temp kept, a 300-save vs 300-open two-process race with no lost save, and no temp left after disk full. `test_storage_faults`: sweep |
+| DEC-011 `bbf_pkgreg.h` | `bb_stg_pkgreg.c`. One `packages.db`, migrations 1→2 (fences, append-only fence history with commit rev, incarnation, legacy decision), synchronous=FULL, quick_check first. CAS commit of doc + journal put/retire + fence set/clear in ONE transaction. `bbf_pkgreg_fenced` is a fresh read. 2 s bounded BUSY. `packages.lock` shared per handle; restore takes it exclusive without waiting. Verified online backup. Restore verifies identity (VERIFY), damage (VERIFY), newer schema (INCOMPATIBLE) and open journal/fences (STATE). It keeps `packages.db.pre-restore-<ms>`, sets rev above both histories and renews the incarnation. Idempotent legacy import. `bbf_pkgreg_bind_storage` (once; test hook to rebind). Stubs in `bbf_pkgreg_stub.c` (all NOT_IMPLEMENTED; `fenced` < 0). `bb_storage_pkgreg.h` is deleted. | `test_storage_pkgreg` (189 checks), `test_storage_seed` (stub) |
+| Pin protocol | `bbf_pin_add`: P0 fresh probe → P1 durable pin commit (state `pending` + epoch) → P2 fresh probe on a NEW connection after the commit → P3 release with a reason, or P4 verified. Refused inside an explicit transaction (D11-3) and while unbound (`BBF_E_UNAVAILABLE`). | interleavings via test hook: fence set, fence retired before P2, registry restored |
+| Workspace schema 3 | `0003_pin_verify`: `package_pin_state(pin_id, state pending/restored/released, epoch, reason)`. Reversible when empty. Pin rows stay immutable. | `test_storage_migrate` (v1→v3, rollback plans) |
+
+### D11-1..D11-9: storage-owned parts and D-owned obligations
+| | Storage (implemented) | D obligation (documented, not implemented by C) |
+|---|---|---|
+| D11-1 | Persistent set `<user_root>/workspace-set/<id>`, written durably at create and on open; pre-existing workspaces are recorded on the first reference check. `bbf_store_package_referenced` counts every workspace directory plus every recorded workspace. A recorded workspace that is missing, locked (restore/downgrade), unreadable or of an unknown schema → error (fail closed). Storage never removes a marker; there is no workspace-delete API. | Treat any error from `bbf_store_package_referenced` as R2e (revert, delete nothing). |
+| D11-2 | P2 opens a new SQLite connection after P1's commit returned, and reads fence + epoch in one fresh transaction under the shared `packages.lock`. An epoch change between P0 and P2 also refuses. **Residual before P0 → CR-C-06.** | Interim post-pin re-check (CR-C-06). |
+| D11-3 | Both databases run synchronous=FULL in WAL. `bbf_pkgreg_commit` and `bbf_pin_add` are durable at return. `bbf_pin_add` refuses inside an explicit transaction. | Run R1/R3/R4 as separate commits, in order. |
+| D11-4 | Fences are cleared only by an explicit `fence_clear`; journal entries persist until `journal_retire`; both survive crash and reopen. | Clear the fence and retire `removing:committed` only after every file is confirmed deleted; keep both on a partial delete. |
+| D11-5 | `bbf_pkgreg_fenced` (fresh read, < 0 = fenced). A duplicate `fence_set` → `BBF_E_CONFLICT`. Pins of a fenced version are refused. | Refuse install/reinstall while `bbf_pkgreg_fenced` != 0. |
+| D11-6 | Workspace restore writes `pins.reconcile` before activation. The next open marks unreleased pins `restored` (still counted, listed with `fenced`). Never verified implicitly, never released or collected silently. | Reconcile restored pins against the registry; release the stale ones with `bbf_pin_release`. |
+| D11-7 | `bbf_pkgreg_restore` refuses while journal entries or fences are open (STATE), keeps the replaced DB, moves rev forward and renews the incarnation (stale CAS fails; straddling pins refuse). Identity/damage/schema checks. | Verify installed versions against signed inventories after a restore; mark missing/partial versions not installed. packages.db first, then workspaces, as resumable steps. |
+| D11-8 | The legacy decision is recorded once (`legacy_checked`, sha256). A `registry.json` written later (rollback to a pre-DEC-011 build) is recorded (`legacy_divergence_*`), reported in `info.report` on every open, and never re-imported. Schema-1 (proposal) databases migrate to 2 without import. | Block rollbacks below DEC-011, or reconcile on the divergence report. |
+| D11-9 | `bbf_pin_list_json` additive keys: `state` (verified/unverified/restored/released), `fenced` (true/false/null), `released_reason`. Pending/restored pins are counted and releasable. Storage releases only inside `bbf_pin_add`'s own P3, and records the reason. | Present stale pins; offer removal. |
+
+### Contract request raised
+**CR-C-06** (`CR-C-06.md`, to A): `bbf_pin_add` cannot exclude a version that was completely removed **before** the call,
+because the caller's registry observation is not an input. The reproducible case is in `test_storage_pkgreg`
+("OBSERVED CR-C-06 residual ... BBF_OK"). It proposes the additive `bbf_pin_add_observed(..., observed_rev, ...)`;
+storage already records the commit rev of every fence event. It also asks A to document the three additive
+`bbf_pin_list_json` keys. No semantics were invented beyond the accepted header: the residual is reported, not hidden.
+
+### Downstream adoption (D and A)
+1. A (composition root): call `bbf_pkgreg_bind_storage(<packages_root>)` once at startup, before any `bbf_pin_add`.
+2. D: replace `pkg_registry.c` file persistence with `bbf_pkgreg_open/get/commit`. Finish legacy `journal.json`
+   recovery first (open returns `BBF_E_STATE` while it holds entries). Removal: R1 commit {fence_set, journal_put
+   "removing:fenced", doc}; R2 `bbf_store_package_referenced` (error or > 0 → revert); R3; R4 delete, then
+   {journal_retire, fence_clear}. Never open SQLite.
+3. D: check `bbf_pkgreg_fenced` before install; apply the interim post-pin re-check until CR-C-06.
+4. Consumers of `bbf_pin_list_json` must ignore unknown keys (only additive keys were added).

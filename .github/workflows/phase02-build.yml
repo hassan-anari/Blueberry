@@ -157,7 +157,7 @@ jobs:
           rc=${PIPESTATUS[0]}
           set -e
           echo "::group::summary"
-          grep -E "Test +#|tests passed|asserts=|fault_injection=|abi_layout|ed25519=|sqlite=|remote_drive=|symlink_unc=|junction=|reparse_parse=|nt_namespace=|net_policy_layer=|tls_plain_port=|cancel_latency_s=|launcher=|trust_gate=|file_symlink=|file_junction=|file_hardlink=|version_dir_link=|header_injection=|revoke_in_flight=|jobs_cancel_id|long_path|sharing_violation=|reason_|atomic_hardlink_dst=|config real_|QA-SUMMARY|NOT RUN" evidence/ctest.log || true
+          grep -E "Test +#|tests passed|asserts=|fault_injection=|abi_layout|ed25519=|sqlite=|remote_drive=|symlink_unc=|junction=|reparse_parse=|nt_namespace=|net_policy_layer=|tls_plain_port=|cancel_latency_s=|launcher=|trust_gate=|file_symlink=|file_junction=|file_hardlink=|version_dir_link=|header_injection=|revoke_in_flight=|jobs_cancel_id|long_path|sharing_violation=|reason_|atomic_hardlink_dst=|atomic_temp_scheme=|partial_preserved=|reader_share_delete=|winhttp_import=|config real_|QA-SUMMARY|NOT RUN" evidence/ctest.log || true
           echo "::endgroup::"
           # skipped is never reported as passed: CTest skips (E BLOCKED / UNAVAILABLE-BY-CONFIG) are listed separately
           grep -E "\*\*\*Skipped|\*\*\*Not Run" evidence/ctest.log | tee evidence/ctest-skipped.txt || true
@@ -191,7 +191,7 @@ jobs:
           # CR-002 (D-01/02/05/08): the Windows production backend and the Windows link checks must actually run
           grep -q "net_policy_layer=checked backend=winhttp" evidence/ctest.log || { echo "::error::WinHTTP backend tests did not run"; exit 1; }
           grep -q "tls_plain_port=BBF_E_NETWORK" evidence/ctest.log || { echo "::error::TLS fail-closed check did not run"; exit 1; }
-          for m in launcher=checked trust_gate=checked file_symlink=checked file_hardlink=checked version_dir_link=checked header_injection=checked revoke_in_flight=BBF_E_FORBIDDEN jobs_cancel_id=checked long_paths=checked sharing_violation=checked atomic_hardlink_dst=checked reason_link_unc=checked; do
+          for m in launcher=checked trust_gate=checked file_symlink=checked file_hardlink=checked version_dir_link=checked header_injection=checked revoke_in_flight=BBF_E_FORBIDDEN jobs_cancel_id=checked long_paths=checked sharing_violation=checked atomic_hardlink_dst=checked reason_link_unc=checked atomic_temp_scheme=checked partial_preserved=checked reader_share_delete=checked; do
             grep -q "$m" evidence/ctest.log || { echo "::error::marker $m missing"; exit 1; }
           done
       - name: Heavy suites (dispatch with heavy=true only; otherwise NOT RUN)
@@ -207,7 +207,7 @@ jobs:
           ./build/stage/Blueberry/blueberry.exe --version | tee evidence/smoke_version.txt
           ./build/stage/Blueberry/blueberry.exe --status | tee evidence/smoke_status.txt
           grep -q "NOT A RELEASE" evidence/smoke_status.txt
-          grep -q "contract=1.2.0" evidence/smoke_version.txt
+          grep -q "contract=1.3.0" evidence/smoke_version.txt
           grep -q "platform=windows-x64" evidence/smoke_version.txt
           grep -q "network access: none" evidence/smoke_status.txt
           # CR-002 D-08: the launcher refuses to start anything without an activation record (exit 3), never guesses
@@ -225,10 +225,15 @@ jobs:
             test $rc = 3   # UI not implemented in this tree: must say so, never pretend
           fi
       - name: DLL imports (system DLLs only; GUI set allowed for the native shell)
+        # REQ D-11 (PH02-CR-003): WINHTTP is the accepted CR-002 D-01 production network backend (system HTTP stack,
+        # src/platform/bbf_net_winhttp.c; CMake links winhttp to bbf_platform). It is added to the allow-list by its exact
+        # name only; the gate itself is unchanged and every other DLL still fails it.
         run: |
           objdump -p build/stage/Blueberry/blueberry.exe | grep "DLL Name" | tee evidence/imports.txt
-          if grep -v -i -E "DLL Name: (KERNEL32|api-ms-win-crt-[a-z0-9-]+|ucrtbase|ADVAPI32|USER32|bcrypt|PSAPI|WS2_32|GDI32|IMM32|OPENGL32|dwmapi|ole32|oleaut32|comdlg32|SHELL32|UxTheme)\.dll" evidence/imports.txt; then
+          if grep -v -i -E "DLL Name: (KERNEL32|api-ms-win-crt-[a-z0-9-]+|ucrtbase|ADVAPI32|USER32|bcrypt|PSAPI|WS2_32|GDI32|IMM32|OPENGL32|dwmapi|ole32|oleaut32|comdlg32|SHELL32|UxTheme|WINHTTP)\.dll" evidence/imports.txt; then
             echo "::error::unexpected DLL import"; exit 1; fi
+          if grep -q -i "DLL Name: WINHTTP.dll" evidence/imports.txt; then echo "winhttp_import=present (accepted CR-002 D-01 backend)"; else echo "winhttp_import=absent (no production network call linked)"; fi
+          objdump -p build/stage/Blueberry/blueberry-launcher.exe | grep "DLL Name" | tee evidence/imports-launcher.txt || true
       - name: Package engineering ZIP (+ licenses/) + SHA-256 + size inventory
         if: matrix.artifact
         run: |

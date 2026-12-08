@@ -18,7 +18,15 @@
  *   closing its request handle (the documented way to abort a synchronous call). Handle lifetime: the handle is only
  *   closed by the watchdog while the worker is INSIDE a WinHTTP call on it (in_call, under the lock); otherwise the
  *   watchdog only marks the connection aborted and the worker, which checks the mark under the same lock before every
- *   call, never touches the handle again. The worker closes whatever is left after joining the watchdog. */
+ *   call, never touches the handle again. The worker closes whatever is left after joining the watchdog.
+ *   F-36 (v1.3.0): with the synchronous API the worker cannot enter the WinHTTP call atomically with setting in_call, so
+ *   the watchdog may close the handle in the short window after call_begin and before the call starts; the worker then
+ *   passes a closed handle value once (WinHTTP normally fails it with ERROR_INVALID_HANDLE). Correction: call_end reports
+ *   the abort and the result of that call is discarded in every case, so the request fails with the abort's status
+ *   (CANCELLED / TIMEOUT / FORBIDDEN) and no byte, header or status from it is used. Residual (P3, recorded): if a
+ *   concurrent request in the same process were handed the same handle value in that window, the one stale call could
+ *   act on that other request; its own policy layer, byte bounds and signed-manifest verification still apply. Removing
+ *   it entirely needs the asynchronous WinHTTP callback model (a later CR; the accepted transport is not replaced). */
 #if defined(_WIN32)
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
@@ -106,10 +114,18 @@ static HINTERNET call_begin(bbf__net_conn *c) {
     LeaveCriticalSection(&c->lock);
     return r;
 }
-static void call_end(bbf__net_conn *c) {
+/* F-36 (v1.3.0): returns the abort reason observed when the call ended (0 = not aborted). An abort that happened at any
+ * point between call_begin and here — including the window before the worker entered WinHTTP, where the watchdog may
+ * already have closed the handle value the worker then passed — overrides the call's own result: every caller treats
+ * the call as failed and discards whatever it returned (bytes, status, headers). So no data or status obtained through
+ * a handle the watchdog closed is ever used, whatever WinHTTP returned for the stale handle value. */
+static int call_end(bbf__net_conn *c) {
+    int why;
     EnterCriticalSection(&c->lock);
     c->in_call = 0;
+    why = c->aborted;
     LeaveCriticalSection(&c->lock);
+    return why;
 }
 
 static int fail(bbf__net_conn *c, const char *what, bbf_error *err) {
@@ -249,11 +265,11 @@ int bbf__net_backend_open(const bbf__net_hop *hop, bbf__net_head *head, bbf__net
         BOOL ok;
         if (!(r = call_begin(c))) { int rc = fail(c, "aborted", err); bbf__net_backend_close(c); return rc; }
         ok = WinHttpSendRequest(r, WINHTTP_NO_ADDITIONAL_HEADERS, 0, WINHTTP_NO_REQUEST_DATA, 0, 0, 0);
-        call_end(c);
+        if (call_end(c)) ok = FALSE;
         if (!ok) { int rc = fail(c, "WinHttpSendRequest", err); bbf__net_backend_close(c); return rc; }
         if (!(r = call_begin(c))) { int rc = fail(c, "aborted", err); bbf__net_backend_close(c); return rc; }
         ok = WinHttpReceiveResponse(r, NULL);
-        call_end(c);
+        if (call_end(c)) ok = FALSE;
         if (!ok) { int rc = fail(c, "WinHttpReceiveResponse", err); bbf__net_backend_close(c); return rc; }
         if (!(r = call_begin(c))) { int rc = fail(c, "aborted", err); bbf__net_backend_close(c); return rc; }
         sz = sizeof status;
@@ -271,7 +287,7 @@ int bbf__net_backend_open(const bbf__net_hop *hop, bbf__net_head *head, bbf__net
                 free(raw);
             }
         }
-        call_end(c);
+        if (call_end(c)) ok = FALSE;      /* F-36: headers read through an aborted handle are discarded */
         if (!ok) { int rc = fail(c, "status", err); bbf__net_backend_close(c); return rc; }
     }
     *out = c;
@@ -285,7 +301,7 @@ int bbf__net_backend_read(bbf__net_conn *c, void *buf, size_t cap, size_t *got, 
     *got = 0;
     if (!r) return fail(c, "aborted", err);
     ok = WinHttpReadData(r, buf, cap > 0x100000 ? 0x100000 : (DWORD)cap, &n);
-    call_end(c);
+    if (call_end(c)) { ok = FALSE; n = 0; }   /* F-36: bytes read through an aborted handle are never delivered */
     if (!ok) return fail(c, "WinHttpReadData", err);
     *got = n;
     return BBF_OK;

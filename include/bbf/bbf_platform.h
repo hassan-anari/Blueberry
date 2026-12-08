@@ -45,7 +45,19 @@ BBF_API int bbf_exists(const char *path);
 BBF_API int bbf_rename(const char *src, const char *dst);              /* replaces an existing file */
 BBF_API int bbf_remove(const char *path);
 BBF_API int bbf_read_file(const char *path, char **data, size_t *len); /* owned, NUL-terminated; bbf_free */
-/* write <path>.tmp, flush + fsync, rename over path; BBF_E_DISK_FULL on ENOSPC */
+/* writes a NEW uniquely named temporary file in the same directory, flushes + fsyncs it and renames it over path
+ * (v1.2.0 r2 F-26; text corrected in v1.3.0, F-34). Temporary name: "<path>.<pid>-<n>.tmp", where <pid> is the writer's
+ * process id and <n> a per-process sequence number, both lowercase hexadecimal without leading zeros (e.g.
+ * "settings.json.1a2c-3.tmp"). It is created exclusively (CREATE_NEW / O_EXCL|O_NOFOLLOW), so an existing file or link
+ * at that name is never opened. On success and on every reported failure the temporary is removed; only a crash (or
+ * power loss) between creation and rename can leave one behind. Sweepers must match the full pattern and must not
+ * remove a temporary whose <pid> is a live process (C's bb_stg_tmp_orphan rule). The legacy name "<path>.tmp" is never
+ * written by v1.2.0+. Windows replacement (F-37, v1.3.0): the temporary is renamed over path through its own handle with
+ * POSIX semantics (FileRenameInfoEx REPLACE_IF_EXISTS|POSIX_SEMANTICS), so it succeeds while readers that share delete
+ * (every bbf_read_file / bbf_sha256_file reader) hold path open; they keep reading the old object. Where the volume or
+ * OS lacks that operation it falls back to MoveFileExW(REPLACE_EXISTING|WRITE_THROUGH) (v1.2.0 behaviour).
+ * BBF_E_DISK_FULL on ENOSPC; BBF_E_BUSY when the destination is held open without delete sharing (e.g. a bbf_file writer,
+ * another program) — callers that must not fail on that keep a bounded retry. */
 BBF_API int bbf_write_file_atomic(const char *path, const void *data, size_t len);
 BBF_API int bbf_path_join(char *out, size_t cap, const char *a, const char *b);
 BBF_API int bbf_disk_free_bytes(const char *path, uint64_t *free_bytes);

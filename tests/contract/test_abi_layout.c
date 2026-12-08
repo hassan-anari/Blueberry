@@ -3,6 +3,7 @@
  * bbf_module_desc 96 B, bbf_host_api 56, bbf_mod_resources 32, bbf_progress 24, field offsets below.
  * A mismatch fails the BUILD (negative array size), so the Windows CI build itself is the evidence. Owner: A-CORE. */
 #include "bbf/bbf_module.h"
+#include "bbf/bbf_pkgreg.h"   /* v1.3.0 (PH02-CR-003): new versioned struct */
 #include "bbf_check.h"
 
 #define BB_STATIC_ASSERT(name, cond) typedef char bb_static_assert_##name[(cond) ? 1 : -1]
@@ -40,6 +41,19 @@ BB_STATIC_ASSERT(prog_size, sizeof(bbf_progress) == 24);
 BB_STATIC_ASSERT(prog_report, offsetof(bbf_progress, report) == 8);
 BB_STATIC_ASSERT(prog_cancel, offsetof(bbf_progress, cancel) == 16);
 BB_STATIC_ASSERT(status_width, sizeof(bbf_status) == 4);
+/* v1.3.0 (PH02-CR-003): bbf_pkgreg_installed_change, append-only from here on */
+BB_STATIC_ASSERT(pic_size, sizeof(bbf_pkgreg_installed_change) == 56);
+BB_STATIC_ASSERT(pic_abi, offsetof(bbf_pkgreg_installed_change, abi) == 0);
+BB_STATIC_ASSERT(pic_sz, offsetof(bbf_pkgreg_installed_change, size) == 4);
+BB_STATIC_ASSERT(pic_reset, offsetof(bbf_pkgreg_installed_change, reset) == 8);
+BB_STATIC_ASSERT(pic_rm_id, offsetof(bbf_pkgreg_installed_change, remove_id) == 16);
+BB_STATIC_ASSERT(pic_rm_ver, offsetof(bbf_pkgreg_installed_change, remove_version) == 24);
+BB_STATIC_ASSERT(pic_add_id, offsetof(bbf_pkgreg_installed_change, add_id) == 32);
+BB_STATIC_ASSERT(pic_add_ver, offsetof(bbf_pkgreg_installed_change, add_version) == 40);
+BB_STATIC_ASSERT(pic_valid, offsetof(bbf_pkgreg_installed_change, mark_valid) == 48);
+/* v1.2.0 structs are unchanged by v1.3.0 */
+BB_STATIC_ASSERT(pcr_size, sizeof(bbf_pkgreg_commit_req) == 88);
+BB_STATIC_ASSERT(pri_size, sizeof(bbf_pkgreg_info) == 544);
 #else
 #define BB_PTR64 0
 #endif

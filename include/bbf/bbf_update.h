@@ -1,4 +1,5 @@
-/* Blueberry core update manager — public interface (PH02-CR-002 D-07, contract v1.2.0).
+/* Blueberry core update manager — public interface (PH02-CR-002 D-07, contract v1.2.0; v1.3.0 adds
+ * bbf_update_resume_restore, PH02-CR-003 REQ D-10).
  *
  * Interface owner: A-CORE (this header). Implementation owner: D-PACKAGES (src/update/, derived from the reviewed
  * private interface src/update/bbu_update.h on phase02/packages @ bdfc901). Until D's implementation is integrated this
@@ -79,6 +80,23 @@ BBF_API int bbf_update_health_ok(bbf_update *u, bbf_error *err);
 BBF_API int bbf_update_health_failed(bbf_update *u, const char *reason, bbf_error *err);
 /* explicit last-known-good recovery (the only downgrade): previous version + its data backup */
 BBF_API int bbf_update_recover_last_known_good(bbf_update *u, bbf_error *err);
+/* v1.3.0 (PH02-CR-003, REQ D-10): resume a persisted restore plan (an updater rollback / last-known-good recovery
+ * interrupted by a crash or by a package manager that had to stay open) WITHOUT a package manager handle. Static: call
+ * at startup BEFORE bbf_pkg_open and before any bbf_store_open; no package manager or workspace handle may be open in any
+ * process (else BBF_E_BUSY, nothing changed; storage's locks never wait). Steps, each atomic and idempotent and recorded
+ * in D's update state as it completes: packages.db first (bbf_pkg_registry_restore semantics, including the
+ * verify-required marker), then each workspace (hooks->restore_data). A crash between steps is resumed by repeating the
+ * remaining steps. A rollback to a build whose storage predates the current packages.db schema (r2, CR3-01) always
+ * includes the packages.db step, restoring the compatible pre-update registry (pre-migration backup) before the older
+ * build may use it; a plan whose packages.db step cannot be completed leaves the registry quarantined, never shared
+ * with the older build. *resumed = number of steps performed now (0 when no plan was pending). BBF_OK when no plan is pending
+ * or it completed; on any failure the plan stays pending, the error is returned, and the composition root must not
+ * open the package manager on that registry (fail closed: no package-backed capability, no native module). cfg is used
+ * for the call only (app_root, temp_root, current_version); no network; trust is not needed (backups are local and
+ * verified by storage). hooks may be NULL only when no workspace step is pending (else BBF_E_ARG). Stub configuration:
+ * BBF_E_NOT_IMPLEMENTED with *resumed = 0 (a build without D's update manager cannot have persisted a plan). */
+BBF_API int bbf_update_resume_restore(const bbf_update_config *cfg, const bbf_update_hooks *hooks, int *resumed,
+                                      bbf_error *err);
 BBF_API char *bbf_update_status_json(bbf_update *u);   /* owned (bbf_free); typed state for the settings page */
 BBF_API int bbf_update_state_get(bbf_update *u);         /* bbf_update_state; BBF_E_ARG for NULL */
 BBF_API const char *bbf_update_current(bbf_update *u);   /* borrowed */

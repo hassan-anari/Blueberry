@@ -12,8 +12,9 @@ set(_qa_strict_qa_dll      ${_src}/core/bbf_host.c)
 set(_qa_strict_qa_jobs_list ${_src}/core/bbf_jobs.c)
 set(_qa_strict_qa_version  ${_src}/core/bbf_version.c)
 set(_qa_strict_qa_cr002    ${_src}/platform/bbf_net.c)
+set(_qa_strict_qa_cr003    ${_src}/platform/bbf_net.c)
 set(_qa_suites qa_abi qa_crypto qa_net_policy qa_platform qa_jobs qa_jobs_list qa_version qa_host qa_dll qa_storage qa_settings qa_packages
-  qa_ui qa_app qa_storage_mp qa_cr002)
+  qa_ui qa_app qa_storage_mp qa_cr002 qa_cr003)
 # configuration-aware strictness (PH02-CR-001): owners set these when their real implementation is compiled
 set(_qa_cfg_qa_storage BB_STORAGE_REAL)
 set(_qa_cfg_qa_settings BB_STORAGE_REAL)
@@ -39,6 +40,9 @@ foreach(s ${_qa_suites})
   target_compile_definitions(${s} PRIVATE QA_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
   if(s STREQUAL "qa_storage_mp" AND _qa_have_storage_ext)
     target_compile_definitions(${s} PRIVATE QA_HAVE_STORAGE_EXT=1)
+  endif()
+  if(s STREQUAL "qa_cr003" AND WIN32)
+    target_link_libraries(${s} PRIVATE ws2_32)
   endif()
   if(s STREQUAL "qa_cr002" AND EXISTS ${CMAKE_SOURCE_DIR}/include/bbf/bbf_net.h)
     target_compile_definitions(${s} PRIVATE QA_HAVE_CR002=1)
@@ -96,4 +100,24 @@ if(TARGET bb_test_module)
   target_compile_definitions(qa_dll PRIVATE QA_TEST_MODULE_PATH="$<TARGET_FILE:bb_test_module>"
     QA_TEST_MODULE_FILE="$<TARGET_FILE_NAME:bb_test_module>")
   add_dependencies(qa_dll bb_test_module)
+endif()
+
+# E-QA combined real-registry acceptance (2026-12-08): D's test-trust library in the PKGREG configuration over C's REAL
+# bbf_pkgreg + workspace pins. Built only when the tree holds both real implementations; otherwise reported BLOCKED
+# (never silently absent, never a pass).
+if(TARGET bb_packages_testtrust AND BB_STORAGE_REAL AND EXISTS ${CMAKE_SOURCE_DIR}/src/storage/bb_stg_pkgreg.c
+   AND TARGET bb_dep_monocypher AND TARGET bb_dep_miniz AND TARGET bb_dep_cjson)
+  add_executable(qa_registry_real ${CMAKE_CURRENT_SOURCE_DIR}/qa_registry_real.c)
+  target_link_libraries(qa_registry_real PRIVATE bb_packages_testtrust bb_storage bbf_core bb_dep_monocypher bb_dep_miniz bb_dep_cjson Threads::Threads)
+  target_include_directories(qa_registry_real PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_SOURCE_DIR}/tests/contract ${CMAKE_SOURCE_DIR}/src/packages)
+  target_compile_definitions(qa_registry_real PRIVATE QA_SOURCE_DIR="${CMAKE_SOURCE_DIR}" QA_STRICT=1 BBF_PKG_HAVE_STORAGE_EXT=1)
+  if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(qa_registry_real PRIVATE -Wall -Wextra -Wno-unused-parameter $<$<BOOL:${BB_WERROR}>:-Werror>)
+  endif()
+  add_test(NAME qa_registry_real COMMAND qa_registry_real)
+  set_tests_properties(qa_registry_real PROPERTIES LABELS acceptance SKIP_RETURN_CODE 79 TIMEOUT 300)
+else()
+  add_test(NAME qa_registry_real COMMAND ${CMAKE_COMMAND} -E echo
+    "QA-SUMMARY suite=registry_real pass=0 fail=0 blocked=1 open=0 unavailable_by_config=0 verdict=BLOCKED (needs real storage bbf_pkgreg + D test-trust library in one tree)")
+  set_tests_properties(qa_registry_real PROPERTIES LABELS acceptance SKIP_REGULAR_EXPRESSION "verdict=BLOCKED")
 endif()

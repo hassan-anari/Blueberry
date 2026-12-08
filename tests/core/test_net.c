@@ -423,6 +423,61 @@ int main(void) {
         }
 #endif
     }
+    /* F-35 (v1.3.0): every refusable request field is validated BEFORE the partial file is opened, truncated or appended
+     * to. An existing partial download stays byte-for-byte identical for every refused input, resume or not. */
+    {
+        static const char partial[] = "PARTIAL-\x01\xff-bytes-0123456789";
+        static const char *bad_values[] = { "a\r\nX-Injected: 1", "a\nb", "tab-ok\x01", " lead", "trail ", "\x7f" };
+        bbf_file *f = NULL;
+        bbf_net_response bad_rs;
+        char *data = NULL;
+        size_t dl = 0, k;
+        int resume, cases = 0, kept = 0;
+        CHECK_EQ_INT(bbf_net_authorize(1, "test: F-35"), BBF_OK);
+        for (resume = 0; resume <= 1; resume++) {
+            for (k = 0; k < sizeof bad_values / sizeof bad_values[0] + 5; k++) {
+                bbf_net_request r = RQ(U("/range"), 4000);
+                bbf_net_response *prs = &rs;
+                int want = BBF_E_ARG, rc;
+                char longv[BBF_NET_HEADER_VALUE_MAX + 2];
+                bbf_remove(part);
+                CHECK_EQ_INT(bbf_file_open(part, BBF_FILE_CREATE_NEW, 1000, &f, &e), BBF_OK);
+                CHECK_EQ_INT(bbf_file_write(f, partial, sizeof partial - 1, &e), BBF_OK);
+                bbf_file_close(f);
+                if (k < sizeof bad_values / sizeof bad_values[0]) {
+                    if (k % 2) r.accept = bad_values[k]; else r.if_none_match = bad_values[k];
+                } else if (k == sizeof bad_values / sizeof bad_values[0]) {
+                    memset(longv, 'a', sizeof longv - 1); longv[sizeof longv - 1] = 0; r.accept = longv;   /* over-length */
+                } else if (k == sizeof bad_values / sizeof bad_values[0] + 1) {
+                    r.url = "file:///C:/Windows/win.ini"; want = -1;                       /* refused by URL policy */
+                } else if (k == sizeof bad_values / sizeof bad_values[0] + 2) {
+                    r.url = "https://example.invalid/x";  want = BBF_E_UNAVAILABLE;          /* no registered https transport... */
+                    if (bbf_net_url_policy(r.url, NULL) == BBF_OK) { want = -9999; }         /* ...unless the adapter is registered */
+                } else if (k == sizeof bad_values / sizeof bad_values[0] + 3) {
+                    r.size = 4; want = BBF_E_INCOMPATIBLE;                                   /* truncated request struct */
+                } else {
+                    memset(&bad_rs, 0, sizeof bad_rs); bad_rs.abi = 7; bad_rs.size = (uint32_t)sizeof bad_rs;
+                    prs = &bad_rs; want = BBF_E_INCOMPATIBLE;                                /* foreign response struct */
+                }
+                if (want == -9999) continue;   /* https allowed while authorized: not a refusal case in this build */
+                rc = bbf_net_download(&r, part, resume, prs, &e);
+                cases++;
+                if (want == BBF_E_UNAVAILABLE || want == -1) CHECK(rc != BBF_OK); else CHECK_EQ_INT(rc, want);
+                CHECK_EQ_INT(bbf_read_file(part, &data, &dl), BBF_OK);
+                if (dl == sizeof partial - 1 && data && !memcmp(data, partial, dl)) kept++;
+                else printf("F-35 partial changed: resume=%d case=%u rc=%s len=%u\n", resume, (unsigned)k, bbf_status_name(rc), (unsigned)dl);
+                bbf_free(data); data = NULL;
+            }
+        }
+        CHECK_EQ_INT(kept, cases);
+        /* control: a valid resume still appends after the preserved bytes */
+        {
+            bbf_net_request r = RQ(U("/norange"), 4000);
+            CHECK_EQ_INT(bbf_net_download(&r, part, 1, &rs, &e), BBF_OK);
+        }
+        bbf_remove(part);
+        printf("partial_preserved=checked cases=%d kept=%d\n", cases, kept);
+    }
     /* F-27: revocation aborts a request that is in flight (blocked in the backend) promptly with FORBIDDEN */
     {
         bbf_net_request r = RQ(U("/slow"), 1000);

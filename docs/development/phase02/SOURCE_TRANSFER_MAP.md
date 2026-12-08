@@ -70,5 +70,6 @@ decision (G11, `DECISION_LOG.md` PH02-DEC-007). Third-party licenses below are u
 | CUI | `0b8113f89134d5fc6771d4e97c1be76959261a81` + BB-CUI-001/002 | git commit | MIT (embeds Inter/Geist/Lucide) | B shell |
 | Vazirmatn | 33.003 | `0a9afd41967e6f57096a56a181a23f81a2b999b62f1f2a4e4b26736580854fdb` | OFL-1.1 | UI font |
 | Inter | 4.1 | `9883fdd4a49d4fb66bd8177ba6625ef9a64aa45899767dde3d36aa425756b11e` | OFL-1.1 | UI font |
-| lucide-static | **0.468.0** (approved icon subset, 272 icons) | tarball `d87c47325f0b2ac3ad2d6f056889da32b8f1216eafe4ed6534bc02786effe8cc` | ISC (+MIT Feather-derived) | see PH02-DEC-005 |
+| @hugeicons/core-free-icons (Stroke Rounded) | **4.4.0** (upstream `4fd1c2d5572f832eb908d401ca95a18013069abf`; 182 semantic ids + 16 mirrored = 198 glyphs) | tarball `c69dae55981a6316bcfe90037dc54dab008367d032344930d1f021a3c691c3d1`; font `f2593f18d41417f4283964104457eb7162332d050cd095f35a1d44541027ac20` | MIT | B icon font (PH02-DEC-021; UI PR #14 @ `28ddfd8`; pins in `assets/ui/icons/HUGEICONS.lock`) |
+| lucide-static (superseded) | **0.468.0** (approved icon subset, 272 icons) | tarball `d87c47325f0b2ac3ad2d6f056889da32b8f1216eafe4ed6534bc02786effe8cc` | ISC (+MIT Feather-derived) | historical (PH02-DEC-005, superseded by PH02-DEC-021); removed from the lock after PR #14 integrates |
 | cgltf, stb_image_write | PR #6 pins | — | MIT | **NOT in core** (Director, Phase 05) |

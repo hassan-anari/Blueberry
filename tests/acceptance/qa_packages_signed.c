@@ -71,8 +71,13 @@ int main(int argc, char **argv) {
     qa_expect("PKS-01", bbf_pkg_trust_count(pm) == 0, "test-trust manager starts with no keys (count %d)", bbf_pkg_trust_count(pm));
     st = bbf_pkg_trust_add(pm, "e-qa-not-test", kd.pub, "data", &e);
     qa_expect("PKS-02", st != BBF_OK, "even the test library refuses a key id without the test- prefix (%s)", bbf_status_name(st));
-    qa_expect("PKS-03", bbf_pkg_trust_add(pm, kd.id, kd.pub, "data", &e) == BBF_OK && bbf_pkg_trust_add(pm, kn.id, kn.pub, "native", &e) == BBF_OK &&
-              bbf_pkg_trust_count(pm) == 2, "fixture keys added in the test library only (count %d)", bbf_pkg_trust_count(pm));
+    {   /* evaluated in order before reporting: argument evaluation order is unspecified (Windows CI printed count 0) */
+        int s_d = bbf_pkg_trust_add(pm, kd.id, kd.pub, "data", &e);
+        int s_n = bbf_pkg_trust_add(pm, kn.id, kn.pub, "native", &e);
+        int cnt = bbf_pkg_trust_count(pm);
+        qa_expect("PKS-03", s_d == BBF_OK && s_n == BBF_OK && cnt == 2, "fixture keys added in the test library only (data %s, native %s, count %d)",
+                  bbf_status_name(s_d), bbf_status_name(s_n), cnt);
+    }
 
     /* signed install */
     snprintf(d, sizeof d, "%s/in-ok", root);

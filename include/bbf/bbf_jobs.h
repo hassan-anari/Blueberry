@@ -1,10 +1,10 @@
 /* Blueberry jobs — bounded worker pool, progress, cooperative cancel, events for an idle (no-spin) UI.
  *
- * Owner: A-CORE (src/core/). Contract v1.0.0. Conventions: bbf_contract.h.
+ * Owner: A-CORE (src/core/). Contract v1.1.0 (v1.0.0 + bbf_jobs_list). Conventions: bbf_contract.h.
  * Provenance: PR #9 bbf_core.h jobs section + src/core/bbf_jobs.c @ e078bf7 (NULL-safe accessors, publication of
  * results on done, reference counting, per-owner cancel). Phase 02 additions: bounded queue, BBF_E_TIMEOUT from
  * waits, an event sequence so the UI sleeps until something changes (TB-004 "bounded wait / no idle spin", R1).
- * G0 status: declarations only; bbf_jobs_new returns NULL with BBF_E_NOT_IMPLEMENTED (A1).
+ * Status: implemented (A1).
  *
  * Threads: submit/cancel/query from any thread; job functions run on pool threads and must only touch their own
  * argument plus thread-safe services. Observing done (bbf_job_done/bbf_job_wait) synchronises with the worker: the
@@ -60,6 +60,25 @@ BBF_API uint64_t bbf_jobs_sequence(bbf_jobs *js);
 BBF_API uint64_t bbf_jobs_wait_change(bbf_jobs *js, uint64_t last_seen, int timeout_ms);
 /* fn is called on the thread that caused the change; it must only post a wake-up (thread: any). */
 BBF_API int bbf_jobs_set_wakeup(bbf_jobs *js, void (*fn)(void *user), void *user);
+
+/* ------------------------------------------------------------------ enumeration (v1.1.0, B REQ-2: job center OV-03)
+ * A consistent snapshot copied into caller memory (no pointers into live jobs). Order: queued and running jobs by
+ * submission, then the most recently finished jobs (newest first, at most BBF_JOBS_HISTORY), so the job center can
+ * show outcomes after the submitter released its handle. Thread: any. */
+#define BBF_JOBS_HISTORY 32
+typedef struct bbf_job_info {
+    uint32_t abi, size;             /* abi = 1; caller sets both on out[0] (all entries use out[0].size) */
+    uint64_t id;                    /* unique per pool, increasing with submission */
+    char owner[64], title[128], stage[64];
+    int state;                      /* bbf_job_state */
+    int result;                     /* bbf_status when DONE, else BBF_E_STATE */
+    int cancel_requested;           /* 1 once cancellation was requested */
+    double fraction;                /* 0..1 */
+    int64_t submitted_ms, finished_ms;   /* bbf_unix_ms; finished_ms = 0 while not done */
+} bbf_job_info;
+/* Fills up to cap entries; returns the total number available (may exceed cap) or a negative status
+ * (BBF_E_ARG for NULL js/out with cap > 0, BBF_E_INCOMPATIBLE when out[0].abi/size are not a known header). */
+BBF_API int bbf_jobs_list(bbf_jobs *js, bbf_job_info *out, int cap);
 
 BBF_EXTERN_C_END
 #endif

@@ -13,11 +13,18 @@ wins and the document is a defect. Conventions shared by every header: `include/
 | Native module ABI 1 (PR #9 binary compatible) + negotiation | `include/bbf/bbf_module.h` | A | A | negotiation implemented and tested |
 | Capability discovery and truthful states | `include/bbf/bbf_caps.h` | A | A | implemented (A1) |
 | Host/registry lifecycle, A/B/C/D unload contract, trust gate | `include/bbf/bbf_host.h` | A | A (trust gate: D) | implemented (A1); no trust gate = no native load (fail-closed) until D provides one |
-| Storage: scope, transactions, revisions, outbox | `include/bbf/bbf_storage.h` | A | C | NOT_IMPLEMENTED seed |
+| Storage: scope, transactions, revisions, outbox | `include/bbf/bbf_storage.h` | A | C | C real store on phase02/storage (not integrated); seed in integration |
+| Storage extension (v1.1.0 proposal) | `include/bbf/bbf_storage_ext.h` | A | C | proposed, CR-001 |
 | Settings and theme persistence | `include/bbf/bbf_settings.h` | A | C (schema with B) | NOT_IMPLEMENTED seed |
 | Packages: classes, trust, catalog, install/remove/rollback, safe extract | `include/bbf/bbf_pkg.h` | A | D | kind→class implemented; rest NOT_IMPLEMENTED seed (predicates fail closed) |
 | UI route registry and capability view model | `include/bbf/bbf_ui.h` | A | B | NOT_IMPLEMENTED seed |
 | Composition root | `include/bbf/bbf_app.h` | A | A | skeleton: wires every service, reports real status |
+
+## Pending revision
+
+**v1.1.0 — PH02-CR-001** (`CR-001.md`): job enumeration, storage extension header, strict SemVer (F-08), version label
+(F-12), mapped-drive policy (F-09). Proposed on the A follow-up PR; not integrated before independent E GO. B/C
+request dispositions: `INTEGRATION_ENABLEMENT.md`.
 
 ## Versioning
 

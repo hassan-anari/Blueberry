@@ -47,10 +47,20 @@
 #include <stdint.h>
 #include <string.h>   /* memset for BBF_STRUCT_INIT_HEADER */
 
-/* Phase 02 contract document version (SemVer). Minor = additive/compatible, major = breaking. */
-#define BBF_CONTRACT_VERSION "1.0.0"
+/* Phase 02 contract document version (SemVer). Minor = additive/compatible, major = breaking.
+ * 1.1.0 (PH02-CR-001, pending independent E review): bbf_jobs_list + bbf_job_info (B REQ-2); bbf_storage_ext.h
+ *       (C CR-C-01, additive); strict canonical SemVer in bbf_version_* (F-08, corrective: non-canonical strings such
+ *       as "v1.2.3", "01.2.3" and "1.2" are invalid instead of silently equal); BBF_CORE_VERSION label (F-12);
+ *       local-path policy names mapped network drives (F-09).
+ *       Revision r2/r3 (A2 NO-GO follow-up, same version number, still pending E review): whole-range validation and one
+ *       pre-release rule for bbf_version_satisfies, bbf_version_range_valid, package identity = exact canonical string
+ *       without build metadata (bbf_version_package_valid/identical) (F-13/F-15/F-17); bbf_jobs_list true total (F-16);
+ *       link-resolving bbf_path_is_local (F-14); storage-ext JSON shapes, asset path policy, cross-process restore
+ *       exclusion, exact pin identity (F-18); bbf_settings fell_back 0/1/2 (F-19).
+ *       No struct layout, status value or ABI change. */
+#define BBF_CONTRACT_VERSION "1.1.0"
 #define BBF_CONTRACT_VERSION_MAJOR 1
-#define BBF_CONTRACT_VERSION_MINOR 0
+#define BBF_CONTRACT_VERSION_MINOR 1
 #define BBF_CONTRACT_VERSION_PATCH 0
 
 /* Host-facing core API version (PR #9 value retained; bumped only on an incompatible host contract change). */

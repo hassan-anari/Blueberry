@@ -36,7 +36,8 @@ BBF_API bbf_store *bbf_store_open(const bbf_store_config *cfg, const char *works
 BBF_API void bbf_store_close(bbf_store *s);
 BBF_API int bbf_store_schema_version(bbf_store *s);
 BBF_API const char *bbf_store_open_report(bbf_store *s);  /* borrowed */
-BBF_API char *bbf_store_list_workspaces_json(const bbf_store_config *cfg, bbf_error *err);   /* owned */
+/* owned: [ {"id","name","schema":N,"state":"ok"|"missing_database"|"unreadable"|"newer_schema"}, ... ]; read-only */
+BBF_API char *bbf_store_list_workspaces_json(const bbf_store_config *cfg, bbf_error *err);
 
 /* brands and scope */
 BBF_API int bbf_brand_create(bbf_store *s, const char *name, const char *locale, char out_brand_id[37], bbf_error *err);
@@ -69,7 +70,11 @@ BBF_API int bbf_outbox_enqueue(bbf_store *s, const bbf_scope *sc, const char *en
 /* atomic local change + outbox record in one transaction (all or nothing) */
 BBF_API int bbf_content_update_synced(bbf_store *s, const bbf_scope *sc, const char *content_id, int64_t base_rev,
                                       const char *patch_json, const char *op_kind, int64_t *new_rev, char out_op_id[37], bbf_error *err);
-BBF_API char *bbf_outbox_list_json(bbf_store *s, const bbf_scope *sc, bbf_error *err);  /* owned */
+/* owned. Shape (F-18.1, v1.1.0 r3; JSON keys differ from bbf_outbox_op field names):
+ * [ {"op":<op_id>,"seq","entity","entity_id","rev":<entity_rev>,"kind","key":<idempotency_key>,"state":BBF_OP_*,
+ *    "attempts","last_error"|null,"remote_ref"|null,"acked_rev"|null}, ... ] ordered by seq; [] when empty.
+ * Readers ignore unknown keys; absent optional values are null. */
+BBF_API char *bbf_outbox_list_json(bbf_store *s, const bbf_scope *sc, bbf_error *err);
 
 BBF_EXTERN_C_END
 #endif

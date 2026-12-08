@@ -38,7 +38,17 @@ typedef struct bbf_appearance {
 
 BBF_API bbf_settings *bbf_settings_open(const char *user_root, bbf_error *err);
 BBF_API void bbf_settings_close(bbf_settings *s);
-/* fills defaults when missing/corrupt and reports that through *fell_back (1) */
+/* Fills *out with stored values, substituting safe defaults where needed, and reports through *fell_back (v1.1.0 r3,
+ * F-19; NULL allowed):
+ *   0  stored appearance used as saved;
+ *   1  normal defaults: first run (no settings file) or no appearance saved yet. Returns BBF_OK. Not an error, not a
+ *      warning: the UI shows no recovery notice;
+ *   2  corrupt-file recovery: the settings file exists but is unreadable/invalid, or a saved appearance field is
+ *      invalid; defaults replace the bad values, BBF_OK is returned, and the file is NOT rewritten by reads (the user's
+ *      file is preserved until an explicit save, which keeps a copy first). The UI may show a recovery notice.
+ * Compatibility with v1.0.0 ("missing/corrupt -> 1"): non-zero still means "defaults are in use", so callers testing
+ * *fell_back != 0 are unaffected; 1 keeps its first-run meaning; only "corrupt" moves from 1 to 2 (affected: C
+ * implementation, E SET-09; B tests != 0). Never values other than 0, 1, 2. */
 BBF_API int bbf_settings_get_appearance(bbf_settings *s, bbf_appearance *out, int *fell_back, bbf_error *err);
 /* validated by the caller (B) before commit; atomic write */
 BBF_API int bbf_settings_set_appearance(bbf_settings *s, const bbf_appearance *in, bbf_error *err);

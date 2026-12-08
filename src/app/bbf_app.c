@@ -24,10 +24,14 @@ struct bbf_app {
     bbf_settings *settings;
     bbf_pkgmgr *pkg;
     bbf_ui *ui;
+    bbf_trust_gate gate;
+    int have_gate;
     bbf_paths paths;
     int have_paths;
     char report[2048];
 };
+
+static int app_is_loaded(void *user, const char *id) { return bbf_host_is_loaded((bbf_host *)user, id) == 1; }
 
 const char *bbf_app_service_name(int svc) {
     static const char *n[BBF_SVC_COUNT] = { "platform", "log", "jobs", "host", "storage", "settings", "packages", "ui" };
@@ -67,21 +71,6 @@ bbf_app *bbf_app_init(const bbf_app_config *cfg, bbf_error *err) {
         a->status[BBF_SVC_JOBS] = a->jobs ? BBF_OK : e.code;
     }
     {
-        bbf_host_config hc;
-        BBF_STRUCT_INIT_HEADER(hc, bbf_host_config, 1);
-        hc.jobs = a->jobs;
-        hc.trust = NULL;                       /* fail-closed: no native module can load without D's trust gate */
-        hc.locale = cfg->locale == BBF_LOCALE_FA ? "fa" : "en";
-        if (a->have_paths) {
-            static const char *roots[BBF_ROOT_COUNT];
-            int r;
-            for (r = 0; r < BBF_ROOT_COUNT; r++) roots[r] = a->paths.root[r];
-            hc.root_paths = roots;
-        }
-        a->host = bbf_host_new(&hc, &e);
-        a->status[BBF_SVC_HOST] = a->host ? BBF_OK : e.code;
-    }
-    {
         bbf_store_config sc;
         BBF_STRUCT_INIT_HEADER(sc, bbf_store_config, 1);
         /* storage is probed without side effects: listing workspaces under no root must not create anything */
@@ -101,6 +90,25 @@ bbf_app *bbf_app_init(const bbf_app_config *cfg, bbf_error *err) {
         a->pkg = bbf_pkg_open(&pc, &e);
         a->status[BBF_SVC_PACKAGES] = a->pkg ? BBF_OK : e.code;
     }
+    /* D-05 (CR-002): the host's trust gate is bound to the package manager. No package manager -> trust = NULL and no
+     * native module can load (fail-closed). The package manager learns which binaries the host holds loaded. */
+    if (a->pkg && bbf_pkg_trust_gate(a->pkg, &a->gate, &e) == BBF_OK) a->have_gate = 1;
+    {
+        bbf_host_config hc;
+        BBF_STRUCT_INIT_HEADER(hc, bbf_host_config, 1);
+        hc.jobs = a->jobs;
+        hc.trust = a->have_gate ? &a->gate : NULL;   /* fail-closed without a package manager */
+        hc.locale = cfg->locale == BBF_LOCALE_FA ? "fa" : "en";
+        if (a->have_paths) {
+            static const char *roots[BBF_ROOT_COUNT];
+            int r;
+            for (r = 0; r < BBF_ROOT_COUNT; r++) roots[r] = a->paths.root[r];
+            hc.root_paths = roots;
+        }
+        a->host = bbf_host_new(&hc, &e);
+        a->status[BBF_SVC_HOST] = a->host ? BBF_OK : e.code;
+    }
+    if (a->pkg && a->host) bbf_pkg_set_loaded_query(a->pkg, app_is_loaded, a->host);
     if (!a->headless) {
         bbf_ui_services us;
         BBF_STRUCT_INIT_HEADER(us, bbf_ui_services, 1);
@@ -132,9 +140,10 @@ bbf_app *bbf_app_init(const bbf_app_config *cfg, bbf_error *err) {
 void bbf_app_shutdown(bbf_app *a) {
     if (!a) return;
     bbf_ui_free(a->ui);
+    bbf_host_free(a->host);          /* before the package manager: the host's trust gate borrows it */
+    if (a->pkg) bbf_pkg_set_loaded_query(a->pkg, NULL, NULL);
     bbf_pkg_close(a->pkg);
     bbf_settings_close(a->settings);
-    bbf_host_free(a->host);
     bbf_jobs_free(a->jobs);
     bbf_log_close();
     bbf_free(a);

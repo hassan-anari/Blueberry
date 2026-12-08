@@ -16,6 +16,7 @@
 #define BBF_PKG_H
 #include "bbf_core.h"
 #include "bbf_module.h"
+#include "bbf_host.h"   /* bbf_trust_gate (v1.2.0, D-05) */
 BBF_EXTERN_C_BEGIN
 
 typedef enum bbf_pkg_class {    /* privilege class, derived from manifest "kind" */
@@ -74,6 +75,14 @@ BBF_API int bbf_pkg_pin(bbf_pkgmgr *pm, const char *project_id, const char *id, 
 /* host integration: loaded-binary protection + native entry verification (implements bbf_trust_gate) */
 BBF_API void bbf_pkg_set_loaded_query(bbf_pkgmgr *pm, int (*is_loaded)(void *user, const char *id), void *user);
 BBF_API int bbf_pkg_native_entry(bbf_pkgmgr *pm, const char *id, char *dll_path, size_t cap, bbf_error *err);
+/* v1.2.0 (PH02-CR-002 D-05): fills *gate with the host trust gate bound to pm, for bbf_host_config.trust.
+ * Implementation owner: A-CORE (src/app/bbf_pkg_gate.c), an adapter over the two functions above that D already
+ * implements: verify_native_entry -> bbf_pkg_native_entry (re-verifies the entry binary against the signed inventory
+ * of an installed native-class package under the CURRENT trust store, writes its absolute path; anything but BBF_OK
+ * aborts the load), package_state -> bbf_pkg_active (BBF_CAP_INSTALLED when installed + active, else
+ * BBF_CAP_NOT_INSTALLED). Fail-closed: NULL pm or gate -> BBF_E_ARG and *gate zeroed; the composition root then
+ * passes trust = NULL (no native module can load). The gate borrows pm: valid until bbf_pkg_close. Thread: main. */
+BBF_API int bbf_pkg_trust_gate(bbf_pkgmgr *pm, bbf_trust_gate *gate, bbf_error *err);
 
 /* archive safety policy (exposed for tests) */
 typedef struct bbf_extract_limits {

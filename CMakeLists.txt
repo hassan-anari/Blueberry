@@ -29,10 +29,11 @@ target_include_directories(bbf_headers INTERFACE ${CMAKE_CURRENT_SOURCE_DIR}/inc
 
 # ---------------------------------------------------------------- A-CORE: platform seam
 add_library(bbf_platform STATIC src/platform/bbf_platform.c src/platform/bbf_threads.c src/platform/bbf_fs.c
-  src/platform/bbf_proc.c)
+  src/platform/bbf_proc.c src/platform/bbf_file.c src/platform/bbf_net.c src/platform/bbf_net_winhttp.c
+  src/platform/bbf_net_posix.c src/platform/bbf_activation.c)
 target_link_libraries(bbf_platform PUBLIC bbf_headers)
 if(WIN32)
-  target_link_libraries(bbf_platform PUBLIC psapi bcrypt)
+  target_link_libraries(bbf_platform PUBLIC psapi bcrypt winhttp)
 else()
   target_link_libraries(bbf_platform PUBLIC ${CMAKE_DL_LIBS} pthread)
 endif()
@@ -75,7 +76,7 @@ file(WRITE ${BB_STAGE}/BUILD_CONFIG.txt
   "build_type=${CMAKE_BUILD_TYPE}\nsource=${BB_SOURCE_SHA}\n")
 
 # ---------------------------------------------------------------- A-CORE: composition root + entrypoint
-add_library(bbf_app STATIC src/app/bbf_app.c)
+add_library(bbf_app STATIC src/app/bbf_app.c src/app/bbf_pkg_gate.c)
 target_link_libraries(bbf_app PUBLIC bbf_core bb_ui bb_storage bb_packages)
 bb_target_defaults(bbf_app)
 
@@ -83,6 +84,12 @@ add_executable(blueberry src/app/main.c)
 target_link_libraries(blueberry PRIVATE bbf_app)
 bb_target_defaults(blueberry)
 set_target_properties(blueberry PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${BB_STAGE})
+
+# CR-002 D-08: versioned-activation launcher (Core only; never links UI, storage, packages or update code)
+add_executable(blueberry-launcher src/app/launcher_main.c)
+target_link_libraries(blueberry-launcher PRIVATE bbf_core bbf_platform)
+bb_target_defaults(blueberry-launcher)
+set_target_properties(blueberry-launcher PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${BB_STAGE})
 
 # ---------------------------------------------------------------- tests
 if(BB_BUILD_TESTS)

@@ -48,7 +48,7 @@ foreach(t bb_dep_monocypher bbf_sqlite3 bb_dep_cjson bb_dep_miniz)
 endforeach()
 
 # license texts (only components that can be linked into shipped binaries; B stages its own: CUI, fonts, icons —
-# Hugeicons 4.4.0 MIT per PH02-DEC-021 from UI PR #14; Lucide in the accepted baseline until #14 is integrated)
+# Hugeicons 4.4.0 MIT per PH02-DEC-021 from UI PR #14; no Lucide asset ships)
 file(MAKE_DIRECTORY ${BB_STAGE}/licenses)
 configure_file(${BB_DEPS_DIR}/monocypher/monocypher-4.0.2/LICENCE.md ${BB_STAGE}/licenses/LICENSE-Monocypher-BSD-2-Clause-or-CC0.txt COPYONLY)
 configure_file(${BB_DEPS_DIR}/cjson/cJSON-1.7.18/LICENSE ${BB_STAGE}/licenses/LICENSE-cJSON-MIT.txt COPYONLY)

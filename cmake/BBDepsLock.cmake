@@ -31,10 +31,8 @@ set(BB_INTER_SHA256 9883fdd4a49d4fb66bd8177ba6625ef9a64aa45899767dde3d36aa425756
 # generated offline and committed by B). PH02-CR-003.
 set(BB_HUGEICONS_URL "https://registry.npmjs.org/@hugeicons/core-free-icons/-/core-free-icons-4.4.0.tgz")
 set(BB_HUGEICONS_SHA256 c69dae55981a6316bcfe90037dc54dab008367d032344930d1f021a3c691c3d1)
-# Historical (accepted baseline 2baa1ed, PH02-DEC-005, ISC): kept until PR #14 is integrated, then removed by A. No
-# target in the core tree fetches it.
-set(BB_LUCIDE_URL "https://registry.npmjs.org/lucide-static/-/lucide-static-0.468.0.tgz")
-set(BB_LUCIDE_SHA256 d87c47325f0b2ac3ad2d6f056889da32b8f1216eafe4ed6534bc02786effe8cc)
+# Lucide 0.468.0 (PH02-DEC-005, superseded by PH02-DEC-021): lock entry removed by A in the final Phase 02
+# composition, once UI PR #14 was integrated and no target, asset or staged license used it.
 
 set(BB_DEPS_DIR "${CMAKE_BINARY_DIR}/_deps_dl" CACHE PATH "verified download cache")
 

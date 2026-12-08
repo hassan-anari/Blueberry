@@ -78,6 +78,18 @@ DEC-007 (distribution licence), DEC-008, DEC-009 (production trust roots, empty)
 
 Final-candidate items: physical-GPU M-PERF and every manual M-* test; IME, DPI, Narrator and high contrast with real assistive tech; PW-03 non-elevated; TD-F32 junction race; F-37 non-NTFS / older Windows; live network, TLS and revocation (F-30); cloud placeholders; launcher restart; signed distribution; an authoritative Linux (GCC) run. S1–S19 on real C+D are E evidence (heavy 48174241266 on `b24e0bc`), not final-candidate evidence, unless the final heavy run repeats them.
 
-## Final evidence
+## Final evidence (CI)
 
-Filled from the final Windows heavy run on the exact executable candidate. See "Final evidence (CI)" below.
+| Item | Value |
+|---|---|
+| Executable candidate | **`b9f91f3f9f9f5679e43004f9f2f0863f04cdff9c`** (later commits on the branch are docs-only `[skip ci]`) |
+| Run | [48187909736](https://github.com/hassan-anari/Blueberry/actions/runs/48187909736): workflow_dispatch, `heavy=true`, **success**. Jobs: release 147907749489, debug-asserts 147907749059, stubs 147907749640 |
+| release | CTest 97/97 (`-LE heavy`) + heavy 1/1 (`soak cycles=300 ran=300`). qa_registry_real 41/0, qa_cr002 126/0, qa_ui 11/0, qa_app 8/0, abi 49/0, crypto 26/0 (real Ed25519), net_policy 69/0. Self-test: `997 frames, fonts ok, backend win32, screenshots 21/21, uia walks 9/9`, gui_exit=0. launcher_exit=3 (no activation). `winhttp_import=present` with the positive gate enforced. test_pkg_f04_artifacts PASS (no fixture trust in production lib/exe) |
+| debug-asserts | CTest 97/97 + heavy 1/1. qa_registry_real 41/0, qa_cr002 126/0. Self-test 1000 frames, 21/21 screenshots, 9/9 UIA |
+| stubs | CTest 51/51. qa_crypto UNAVAILABLE-BY-CONFIG (exact). Storage/settings/packages/ui/registry_real BLOCKED by configuration, as gated. gui_exit=3 (no native UI). winhttp_import=present (the gate applies only to real compositions) |
+| `--status` (release) | probe mode, `network access: none`. storage/settings/packages report `BBF_E_ARG` (no root configured, unchanged accepted probe behaviour), update `BBF_E_UNAVAILABLE`, registry not bound |
+| Artifact (unsigned, engineering) | `blueberry-ph02-win64-b9f91f3f9f9f.zip`: **2,256,195 bytes**, SHA-256 `ff50c33a5b2f06e8d497c59dec475c6adeefd14e8adcc636671b6070514cd7a2`. `blueberry.exe`: **4,636,672 bytes**, SHA-256 `ddb00947e03b11e7177a40c4587b82ac3691d473ee5d369553dc00ad0754281f` (matches `evidence/SHA256SUMS.txt`) |
+| Actions artifacts | `blueberry-ph02-win64-b9f91f3f9f9f` (id 16231425527, 16,736,759 bytes, digest `sha256:3e0ca7c1…2885`, ZIP + release evidence), `blueberry-ph02-evidence-debug-asserts-1` (16229658057), `blueberry-ph02-evidence-stubs-1` (16229094623) |
+| Earlier attempts on this branch | 790ab17 heavy 48186772456: release and stubs failed the build on a GCC `-Wformat-truncation` in `hk_backup` (fixed in b9f91f3); debug-asserts 97/97. 78104b3 runs cancelled (superseded) |
+
+Not shown by this run, and not claimed: settings/theme persistence across a real process restart, and the SET-02/SET-05/OV-05 flows driven through the GUI on Windows. They are covered by unit/integration tests (`test_ui_settings`, `test_ui_live_services`, `test_ui_services`), not by a GUI walk. Real IME, Narrator and high contrast, manual M-*, clean machine, TD-F32, F-37, F-30/live network, the launcher restart and signing are still on the NOT RUN list above.

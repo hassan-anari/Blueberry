@@ -43,8 +43,6 @@ struct bbf_file {
 };
 
 #if defined(_WIN32)
-    return w;
-}
 static int fmap(DWORD e) {
     switch (e) {
     case ERROR_FILE_NOT_FOUND: case ERROR_PATH_NOT_FOUND: return BBF_E_NOT_FOUND;

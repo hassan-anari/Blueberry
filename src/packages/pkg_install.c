@@ -147,6 +147,11 @@ int pkg_install_verified(bbf_pkgmgr *pm, const char *mbytes, size_t mlen, const 
         else rc = BBF_OK;
         goto out;
     }
+    /* D11-5: never (re)install a version that is being removed (fence). Unknown fence state = fenced. */
+    {
+        int f = pkg_reg_fenced(pm, m.id, m.version);
+        if (f != 0) { rc = bbf_err(err, BBF_E_STATE, "pkg", "%s@%s is being removed (fenced%s): install refused until the removal completes", m.id, m.version, f < 0 ? ", state unknown" : ""); goto out; }
+    }
     {
         cJSON *pk = pkg_reg_pkg(pm, m.id, 0), *fl = pk ? cJSON_GetObjectItemCaseSensitive(pk, "floor") : NULL;
         if (cJSON_IsString(fl) && fl->valuestring[0] && bbf_version_cmp(m.version, fl->valuestring) < 0) {
@@ -241,21 +246,18 @@ int pkg_install_verified(bbf_pkgmgr *pm, const char *mbytes, size_t mlen, const 
     pkg_progress(pr, 0.9, "activate");
     bbf_sha256_hex(mbytes, mlen, msha);
     reg_record(pm, &m, source, msha, signer);
-    if ((rc = pkg_reg_save(pm, err)) != BBF_OK) {
-        cJSON_DeleteItemFromObjectCaseSensitive(cJSON_GetObjectItemCaseSensitive(pkg_reg_pkg(pm, m.id, 1), "versions"), m.version);
-        {
-            /* registry write failed: reload the durable copy so memory equals disk, then undo the move */
-            cJSON_Delete(pm->reg);
-            pm->reg = NULL;
-            if (pkg_reg_load(pm, NULL) != BBF_OK && !pm->reg) pm->reg = cJSON_CreateObject();
+    {   /* registry + journal retirement in ONE commit (PKGREG: atomic; the commit reloads memory on failure) */
+        pkg_commit c;
+        memset(&c, 0, sizeof c);
+        c.doc = 1;
+        c.jretire = tx.txid;
+        if ((rc = pkg_reg_commit(pm, &c, err)) != BBF_OK) {
+            bbf_rmtree(tx.target);
+            goto rollback;
         }
-        bbf_rmtree(tx.target);
-        goto rollback;
+        journaled = 0;
     }
     bbf_crash_point("pkg.install.committed");
-    bbf_strlcpy(tx.state, "committed", sizeof tx.state);
-    pkg_journal_put(pm, &tx, NULL);
-    pkg_journal_del(pm, tx.txid);
     pkg_progress(pr, 1.0, "done");
     rc = BBF_OK;
     goto out;

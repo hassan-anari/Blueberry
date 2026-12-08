@@ -97,8 +97,22 @@ int pkg_extract(const char *zip_path, const char *dst, const bbf_extract_limits 
                 const bbf_progress *pr, uint32_t *files_out, uint64_t *bytes_out, bbf_error *err);
 
 /* ------------------------------------------------------------------ manager */
-typedef struct pkg_tx { char txid[40]; char op[16]; char id[PKG_ID_MAX]; char version[PKG_VER_MAX]; char state[16];
-                        char stage[PKG_PATH_MAX]; char target[PKG_PATH_MAX]; } pkg_tx;
+#if defined(BBF_PKG_REGISTRY_PKGREG) && BBF_PKG_REGISTRY_PKGREG
+#define PKG_BACKEND_PKGREG 1
+#else
+#define PKG_BACKEND_PKGREG 0
+#endif
+typedef struct pkg_tx { char txid[40]; char op[16]; char id[PKG_ID_MAX]; char version[PKG_VER_MAX]; char state[24];
+                        char stage[PKG_PATH_MAX]; char target[PKG_PATH_MAX]; const cJSON *undo; } pkg_tx;
+/* one atomic registry change (PKGREG: one bbf_pkgreg_commit) */
+typedef struct pkg_commit {
+    int doc;                                   /* 1: write the in-memory document */
+    const pkg_tx *jput;                        /* journal upsert */
+    const char *jretire;                       /* journal retire */
+    const char *fset_id, *fset_ver, *fset_txid;
+    const char *fclear_id, *fclear_ver;
+} pkg_commit;
+struct bbf_pkgreg;
 
 /* Reference provider (GC guard). Removal of a version consults the registry-local pins AND, when set, an external
  * provider; an external error refuses the removal (fail-closed: never collect on uncertainty). The production provider
@@ -116,6 +130,9 @@ struct bbf_pkgmgr {
          dl[PKG_PATH_MAX], reg_path[PKG_PATH_MAX], journal_path[PKG_PATH_MAX];
     pkg_trust trust;
     cJSON *reg;                 /* registry document (owned) */
+    struct bbf_pkgreg *rg;      /* PKGREG backend handle (NULL in the interim JSON build) */
+    int64_t rev;                /* PKGREG CAS revision of the document in memory */
+    int legacy_imported_now;    /* this open imported registry.json into packages.db */
     cJSON *catalog;             /* verified catalogue (owned) or NULL */
     char catalog_base[PKG_PATH_MAX];
     int64_t catalog_serial;
@@ -125,6 +142,9 @@ struct bbf_pkgmgr {
     int (*is_loaded)(void *user, const char *id);
     void *loaded_user;
     int64_t test_free_bytes;    /* test library only: -1 = query the volume */
+    void (*test_after_fence)(void *user, const char *id, const char *ver);   /* test library only: race injection */
+    void *test_user;
+    int test_fail_delete;       /* test library only: > 0 simulates that many failed deletions (sharing violation) */
     char report[2048];
 };
 
@@ -138,6 +158,14 @@ int pkg_reg_pinned(bbf_pkgmgr *pm, const char *id, const char *ver, char *who, s
 int pkg_journal_put(bbf_pkgmgr *pm, const pkg_tx *tx, bbf_error *err);
 int pkg_journal_del(bbf_pkgmgr *pm, const char *txid);
 int pkg_recover(bbf_pkgmgr *pm);
+int pkg_reg_commit(bbf_pkgmgr *pm, const pkg_commit *c, bbf_error *err);
+int pkg_reg_fenced(bbf_pkgmgr *pm, const char *id, const char *ver);   /* 1 / 0 / <0 (= fenced, fail closed) */
+char *pkg_reg_fences_json(bbf_pkgmgr *pm, bbf_error *err);
+void pkg_reg_close(bbf_pkgmgr *pm);
+const char *pkg_reg_backend_name(void);
+int pkg_removal_revert(bbf_pkgmgr *pm, const pkg_tx *tx, const cJSON *undo, bbf_error *err);
+int pkg_removal_finish(bbf_pkgmgr *pm, const pkg_tx *tx, bbf_error *err);
+int pkg_verify_version(bbf_pkgmgr *pm, const char *id, const char *ver, bbf_error *err);   /* signed inventory */
 void pkg_store_dir(const bbf_pkgmgr *pm, const char *id, const char *ver, char *out, size_t cap);
 int pkg_handle_live(const bbf_pkgmgr *pm);   /* 1 only for an open manager (rejects closed/foreign/fake pointers) */
 void pkg_report(bbf_pkgmgr *pm, const char *fmt, ...) BBF_PRINTF(2, 3);
@@ -176,7 +204,20 @@ void pkg_progress(const bbf_progress *pr, double f, const char *stage);
  * until A publishes a transport accessor (REQ D-01); bbf_pkg_catalog_fetch/install then report BBF_E_UNAVAILABLE. */
 #ifdef BBF_PKG_TEST_TRUST
 int bbf_pkg__set_transport(bbf_pkgmgr *pm, const bbf_transport *t);   /* test-trust library only */
+/* test-trust library only: called between the fence commit (R1) and the reference count (R2) */
+int bbf_pkg__test_after_fence(bbf_pkgmgr *pm, void (*fn)(void *user, const char *id, const char *ver), void *user);
+int bbf_pkg__test_fail_delete(bbf_pkgmgr *pm, int times);
 #endif
+/* D11-6 / D11-9: reconcile a workspace's pins (bbf_pin_list_json array, after a workspace restore/import) against the
+ * registry: *stale_json = [ {"pin_id","package_id","version","reason":"not_installed"|"fenced"|"broken"|"invalid"} ]
+ * for every UNRELEASED pin that does not name an installed, unfenced version. Nothing is released or resurrected here;
+ * the caller (composition root) reports them and releases them through storage on the user's decision. */
+int bbf_pkg__reconcile_pins(bbf_pkgmgr *pm, const char *pins_json, char **stale_json, int *nstale, bbf_error *err);
+/* D11-7: packages.db restore as one resumable step: refuses while removals are open (journal entries or fences in the
+ * current database), writes a durable verify marker, restores through storage, and the next bbf_pkg_open re-verifies
+ * every installed version against its signed inventory (missing/partial -> broken, never activated). */
+int bbf_pkg__registry_restore(const char *packages_root, const char *backup_path, bbf_error *err);
+int bbf_pkg__registry_backup(bbf_pkgmgr *pm, const char *dest_path, bbf_error *err);
 int bbf_pkg__set_refs(bbf_pkgmgr *pm, const pkg_refs *refs);   /* NULL clears */
 #if defined(BBF_PKG_HAVE_STORAGE_EXT) && BBF_PKG_HAVE_STORAGE_EXT
 struct bbf_store_config;

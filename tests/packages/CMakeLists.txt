@@ -39,6 +39,17 @@ foreach(_t ${_pkg_tests})
     bb_pkg_test(${_n} ${_t})
   endif()
 endforeach()
+# PKGREG adapter against the TEST-ONLY bbf_pkgreg fixture (FIXTURE evidence; real registry acceptance needs C's
+# implementation). Same helper, different library: bb_packages_testtrust_pkgreg + pkgreg_fixture.c.
+add_executable(test_reg_pkgreg test_reg_pkgreg.c pkg_fixture.c pkgreg_fixture.c ${CMAKE_SOURCE_DIR}/src/app/bbf_pkg_gate.c)
+target_link_libraries(test_reg_pkgreg PRIVATE bb_packages_testtrust_pkgreg bbf_core bb_dep_cjson bb_dep_miniz bb_dep_monocypher)
+target_include_directories(test_reg_pkgreg PRIVATE ${CMAKE_SOURCE_DIR}/tests/contract ${CMAKE_SOURCE_DIR}/src/packages
+                           ${CMAKE_SOURCE_DIR}/src/update ${CMAKE_CURRENT_SOURCE_DIR})
+if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+  target_compile_options(test_reg_pkgreg PRIVATE -Wall -Wextra -Wno-unused-parameter $<$<BOOL:${BB_WERROR}>:-Werror>)
+endif()
+add_test(NAME test_reg_pkgreg COMMAND test_reg_pkgreg)
+set_tests_properties(test_reg_pkgreg PROPERTIES LABELS "packages" TIMEOUT 120)
 if(WIN32 AND TARGET test_pkg_net)
   target_link_libraries(test_pkg_net PRIVATE ws2_32)
 endif()

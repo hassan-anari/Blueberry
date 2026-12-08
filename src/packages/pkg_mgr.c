@@ -3,6 +3,9 @@
  * @ e078bf7, adapted to the contract v1.0.0 signatures (config struct, err out-params) and the JSON registry seam. */
 #include "pkg_internal.h"
 #include "bbu_update.h"
+#if PKG_BACKEND_PKGREG
+#include "bbf/bbf_pkgreg.h"
+#endif
 #include <stdio.h>
 #include <string.h>
 
@@ -41,6 +44,17 @@ int pkg_cancelled(const bbf_progress *pr) { return pr && pr->cancel && *pr->canc
 void pkg_progress(const bbf_progress *pr, double f, const char *stage) { if (pr && pr->report) pr->report(pr->user, f, stage); }
 
 #ifdef BBF_PKG_TEST_TRUST
+int bbf_pkg__test_after_fence(bbf_pkgmgr *pm, void (*fn)(void *user, const char *id, const char *ver), void *user) {
+    if (!pkg_handle_live(pm)) return BBF_E_ARG;
+    pm->test_after_fence = fn;
+    pm->test_user = user;
+    return BBF_OK;
+}
+int bbf_pkg__test_fail_delete(bbf_pkgmgr *pm, int times) {
+    if (!pkg_handle_live(pm)) return BBF_E_ARG;
+    pm->test_fail_delete = times;
+    return BBF_OK;
+}
 /* test-trust library only: loopback fixture transport (production uses bbf_net exclusively, pkg_net.c) */
 int bbf_pkg__set_transport(bbf_pkgmgr *pm, const bbf_transport *t) {
     if (!pkg_handle_live(pm)) return BBF_E_ARG;
@@ -98,7 +112,31 @@ bbf_pkgmgr *bbf_pkg_open(const bbf_pkg_config *cfg, bbf_error *err) {
         return NULL;
     }
     pkg_trust_init_production(&pm->trust);
-    if (pkg_reg_load(pm, err) != BBF_OK) { bbf_free(pm); return NULL; }
+    if (pkg_reg_load(pm, err) != BBF_OK) { pkg_reg_close(pm); bbf_free(pm); return NULL; }
+#if PKG_BACKEND_PKGREG
+    {   /* D11-8: remember what was migrated; a later change of registry.json means an older build ran after migration */
+        char h[65];
+        uint64_t n = 0;
+        const cJSON *rec = cJSON_GetObjectItemCaseSensitive(pm->reg, "legacy_import_sha256");
+        int have = bbf_exists(pm->reg_path) && bbf_sha256_file(pm->reg_path, h, &n) == BBF_OK;
+        if (pm->legacy_imported_now || !cJSON_GetObjectItemCaseSensitive(pm->reg, "registry_format")) {
+            cJSON_DeleteItemFromObjectCaseSensitive(pm->reg, "registry_format");
+            cJSON_AddNumberToObject(pm->reg, "registry_format", 2);
+            cJSON_DeleteItemFromObjectCaseSensitive(pm->reg, "legacy_import_sha256");
+            cJSON_AddStringToObject(pm->reg, "legacy_import_sha256", have ? h : "");
+            pkg_reg_save(pm, NULL);
+        } else if (cJSON_IsString(rec) && have && strcmp(rec->valuestring, h)) {
+            cJSON *d = cJSON_CreateObject();
+            cJSON_AddStringToObject(d, "registry_json_sha256", h);
+            cJSON_AddNumberToObject(d, "detected_ms", (double)bbf_unix_ms());
+            cJSON_DeleteItemFromObjectCaseSensitive(pm->reg, "legacy_divergence");
+            cJSON_AddItemToObject(pm->reg, "legacy_divergence", d);
+            pkg_reg_save(pm, NULL);
+            pkg_report(pm, "registry.json changed after the packages.db migration (a pre-DEC-011 build ran): NOT imported; "
+                           "packages it installed are not registered and are verified/marked on use");
+        }
+    }
+#endif
     {   /* signed revocations seen earlier stay in force across restarts */
         const cJSON *r;
         cJSON_ArrayForEach(r, cJSON_GetObjectItemCaseSensitive(pm->reg, "revoked_keys"))
@@ -108,14 +146,14 @@ bbf_pkgmgr *bbf_pkg_open(const bbf_pkg_config *cfg, bbf_error *err) {
 #ifdef BBF_PKG_TEST_TRUST
     pkg_report(pm, "TEST TRUST LIBRARY (fixture keys only; never a production build)");
 #endif
-    if (!live_add(pm)) { cJSON_Delete(pm->reg); bbf_free(pm); bbf_err(err, BBF_E_BUSY, "pkg", "too many open package managers"); return NULL; }
+    if (!live_add(pm)) { pkg_reg_close(pm); bbf_free(pm); bbf_err(err, BBF_E_BUSY, "pkg", "too many open package managers"); return NULL; }
     return pm;
 }
 
 void bbf_pkg_close(bbf_pkgmgr *pm) {
     if (!pkg_handle_live(pm)) return;
     live_del(pm);
-    cJSON_Delete(pm->reg);
+    pkg_reg_close(pm);
     cJSON_Delete(pm->catalog);
     bbf_free(pm);
 }
@@ -153,6 +191,13 @@ char *bbf_pkg_list_json(bbf_pkgmgr *pm, bbf_error *err) {
     out = cJSON_CreateObject();
     cJSON_AddStringToObject(out, "trust_mode", pkg_trust_is_test_build() ? "test-fixture" : "production");
     cJSON_AddNumberToObject(out, "trusted_keys", pm->trust.nkeys);
+    cJSON_AddStringToObject(out, "registry_backend", pkg_reg_backend_name());
+    {
+        char *f = pkg_reg_fences_json(pm, NULL);
+        cJSON *fj = f ? cJSON_Parse(f) : NULL;
+        bbf_free(f);
+        cJSON_AddItemToObject(out, "fences", cJSON_IsArray(fj) ? fj : (cJSON_Delete(fj), cJSON_CreateArray()));
+    }
     arr = cJSON_AddArrayToObject(out, "packages");
     pk = cJSON_GetObjectItemCaseSensitive(pm->reg, "packages");
     cJSON_ArrayForEach(p, pk) {
@@ -224,3 +269,83 @@ int bbf_pkg_pin(bbf_pkgmgr *pm, const char *project_id, const char *id, const ch
 
 /* the update manager verifies with the same (production: empty) trust store as packages */
 const pkg_trust *pkg_mgr_trust(bbf_pkgmgr *pm) { return pm ? &pm->trust : NULL; }
+
+/* ------------------------------------------------------------------ D11-6 / D11-9 pin reconciliation */
+int bbf_pkg__reconcile_pins(bbf_pkgmgr *pm, const char *pins_json, char **stale_json, int *nstale, bbf_error *err) {
+    cJSON *in, *out, *x;
+    int n = 0;
+    if (stale_json) *stale_json = NULL;
+    if (nstale) *nstale = 0;
+    if (!pkg_handle_live(pm) || !pins_json || !stale_json) return bbf_err(err, BBF_E_ARG, "pkg", "bad arguments");
+    in = cJSON_Parse(pins_json);
+    if (!cJSON_IsArray(in)) { cJSON_Delete(in); return bbf_err(err, BBF_E_FORMAT, "pkg", "pin list is not a JSON array"); }
+    out = cJSON_CreateArray();
+    cJSON_ArrayForEach(x, in) {
+        const cJSON *pid = cJSON_GetObjectItemCaseSensitive(x, "id"), *pk = cJSON_GetObjectItemCaseSensitive(x, "package_id"),
+                    *pv = cJSON_GetObjectItemCaseSensitive(x, "version"), *rel = cJSON_GetObjectItemCaseSensitive(x, "released_ms");
+        const char *why = NULL;
+        cJSON *v;
+        if (rel && !cJSON_IsNull(rel)) continue;   /* released pins are history, not references */
+        if (!cJSON_IsString(pk) || !cJSON_IsString(pv) || !pkg_id_valid(pk->valuestring) || !bbf_version_package_valid(pv->valuestring)) why = "invalid";
+        else if (pkg_reg_fenced(pm, pk->valuestring, pv->valuestring) != 0) why = "fenced";
+        else if (!(v = pkg_reg_ver(pm, pk->valuestring, pv->valuestring))) why = "not_installed";   /* absent fence proves nothing */
+        else {
+            const cJSON *st = cJSON_GetObjectItemCaseSensitive(v, "state");
+            if (!cJSON_IsString(st) || strcmp(st->valuestring, "installed")) why = "broken";
+        }
+        if (why) {
+            cJSON *o = cJSON_CreateObject();
+            cJSON_AddStringToObject(o, "pin_id", cJSON_IsString(pid) ? pid->valuestring : "");
+            cJSON_AddStringToObject(o, "package_id", cJSON_IsString(pk) ? pk->valuestring : "");
+            cJSON_AddStringToObject(o, "version", cJSON_IsString(pv) ? pv->valuestring : "");
+            cJSON_AddStringToObject(o, "reason", why);
+            cJSON_AddItemToArray(out, o);
+            n++;
+        }
+    }
+    cJSON_Delete(in);
+    {
+        char *s = cJSON_PrintUnformatted(out);
+        *stale_json = bbf_strdup(s ? s : "[]");
+        cJSON_free(s);
+    }
+    cJSON_Delete(out);
+    if (nstale) *nstale = n;
+    return BBF_OK;
+}
+
+/* ------------------------------------------------------------------ D11-7 packages.db backup / restore */
+int bbf_pkg__registry_backup(bbf_pkgmgr *pm, const char *dest_path, bbf_error *err) {
+    if (!pkg_handle_live(pm) || !dest_path) return bbf_err(err, BBF_E_ARG, "pkg", "bad arguments");
+#if PKG_BACKEND_PKGREG
+    return bbf_pkgreg_backup(pm->rg, dest_path, err);
+#else
+    return bbf_err(err, BBF_E_UNSUPPORTED, "pkg", "registry backup needs packages.db (DEC-011 storage implementation not in this build)");
+#endif
+}
+
+int bbf_pkg__registry_restore(const char *packages_root, const char *backup_path, bbf_error *err) {
+#if PKG_BACKEND_PKGREG
+    bbf_pkgreg *r;
+    char *j, *f, marker[PKG_PATH_MAX];
+    int open_items, rc;
+    if (!packages_root || !backup_path) return bbf_err(err, BBF_E_ARG, "pkg", "bad arguments");
+    r = bbf_pkgreg_open(packages_root, NULL, err);
+    if (!r) return err && err->code ? err->code : BBF_E_UNAVAILABLE;
+    j = bbf_pkgreg_journal_json(r, err);
+    f = bbf_pkgreg_fences_json(r, err);
+    open_items = !j || !f || strcmp(j, "[]") || strcmp(f, "[]");
+    bbf_free(j);
+    bbf_free(f);
+    bbf_pkgreg_close(r);
+    if (open_items) return bbf_err(err, BBF_E_STATE, "pkg", "package removals are in progress (journal/fences open): restore refused; open the package manager once to finish them");
+    if (bbf_path_join(marker, sizeof marker, packages_root, "verify-required") != BBF_OK) return bbf_err(err, BBF_E_ARG, "pkg", "path too long");
+    if ((rc = bbf_write_file_atomic(marker, "restore\n", 8)) != BBF_OK) return bbf_err(err, rc, "pkg", "cannot record the verification step");
+    rc = bbf_pkgreg_restore(packages_root, backup_path, err);
+    if (rc != BBF_OK) bbf_remove(marker);   /* nothing replaced: no verification owed */
+    return rc;
+#else
+    (void)packages_root; (void)backup_path;
+    return bbf_err(err, BBF_E_UNSUPPORTED, "pkg", "registry restore needs packages.db (DEC-011 storage implementation not in this build)");
+#endif
+}

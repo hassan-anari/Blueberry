@@ -49,7 +49,7 @@ out:
     return rc;
 }
 
-static int remove_version(bbf_pkgmgr *pm, const char *id, const char *ver, bbf_error *err);
+static int remove_version(bbf_pkgmgr *pm, const char *id, const char *ver, char *impact, size_t icap, bbf_error *err);
 
 int bbf_pkg_install(bbf_pkgmgr *pm, const char *id, const char *constraint, const bbf_progress *pr, bbf_error *err) {
     pkg_plan p;
@@ -85,7 +85,7 @@ int bbf_pkg_install(bbf_pkgmgr *pm, const char *id, const char *constraint, cons
         for (k = nfresh - 1; k >= 0; k--) {
             char *at = strchr(fresh[k], '@');
             *at = 0;
-            remove_version(pm, fresh[k], at + 1, &ignore);
+            remove_version(pm, fresh[k], at + 1, NULL, 0, &ignore);   /* full protocol: a concurrent pin keeps it */
         }
     }
     return rc;
@@ -159,42 +159,100 @@ static int dependents(bbf_pkgmgr *pm, const char *id, const char *ver, char *out
     return count;
 }
 
-static int remove_version(bbf_pkgmgr *pm, const char *id, const char *ver, bbf_error *err) {
+/* Reference count for R2: D's registry pins plus every workspace through the reference provider (C's
+ * bbf_store_package_referenced: all workspaces under the user root; any unreadable workspace = error). In the PKGREG
+ * configuration a provider is REQUIRED: without one the count is unknown and the removal is refused (D11-1). */
+static int count_refs(bbf_pkgmgr *pm, const char *id, const char *ver, int *count, char *why, size_t wcap, bbf_error *err) {
+    int local = pkg_reg_pinned(pm, id, ver, NULL, 0), ext = 0, rc;
+    *count = -1;
+    if (pm->refs.referenced) {
+        bbf_error re;
+        bbf_err_clear(&re);
+        rc = pm->refs.referenced(pm->refs.user, id, ver, &ext, &re);
+        if (rc != BBF_OK || ext < 0) {
+            if (why && wcap) snprintf(why, wcap, "reference check unavailable: %s", re.message);
+            return bbf_err(err, BBF_E_BUSY, "pkg", "%s@%s: reference check failed (%s); not removed (fail-closed)", id, ver, bbf_status_name(rc ? rc : BBF_E_STATE));
+        }
+    } else if (PKG_BACKEND_PKGREG) {
+        if (why && wcap) snprintf(why, wcap, "reference check unavailable: no workspace reference provider bound");
+        return bbf_err(err, BBF_E_UNAVAILABLE, "pkg", "%s@%s: workspace references cannot be counted (no provider bound, REQ D-09); not removed", id, ver);
+    }
+    *count = local + ext;
+    if (*count > 0 && why && wcap) snprintf(why, wcap, "referenced by %d pin(s)", *count);
+    return BBF_OK;
+}
+
+static int remove_version(bbf_pkgmgr *pm, const char *id, const char *ver, char *impact, size_t icap, bbf_error *err) {
     pkg_tx tx;
-    cJSON *p = pkg_reg_pkg(pm, id, 0), *vs;
+    pkg_commit c;
+    cJSON *p = pkg_reg_pkg(pm, id, 0), *vs, *undo, *v;
     const char *act;
-    int rc;
-    if (!p || !pkg_reg_ver(pm, id, ver)) return bbf_err(err, BBF_E_NOT_FOUND, "pkg", "%s@%s is not installed", id, ver);
+    int rc, count = -1;
+    if (!p || !(v = pkg_reg_ver(pm, id, ver))) return bbf_err(err, BBF_E_NOT_FOUND, "pkg", "%s@%s is not installed", id, ver);
+    if (pkg_reg_fenced(pm, id, ver) != 0) return bbf_err(err, BBF_E_STATE, "pkg", "%s@%s: a removal is already in progress", id, ver);
     memset(&tx, 0, sizeof tx);
     pkg_new_txid(tx.txid);
     bbf_strlcpy(tx.op, "remove", sizeof tx.op);
     bbf_strlcpy(tx.id, id, sizeof tx.id);
     bbf_strlcpy(tx.version, ver, sizeof tx.version);
-    bbf_strlcpy(tx.state, "removing", sizeof tx.state);
+    bbf_strlcpy(tx.state, "removing:fenced", sizeof tx.state);
     pkg_store_dir(pm, id, ver, tx.target, sizeof tx.target);
-    if ((rc = pkg_journal_put(pm, &tx, err)) != BBF_OK) return rc;
+    undo = cJSON_CreateObject();   /* what R2e restores */
+    {
+        cJSON *a = cJSON_GetObjectItemCaseSensitive(p, "active"), *pv = cJSON_GetObjectItemCaseSensitive(p, "previous"),
+              *st = cJSON_GetObjectItemCaseSensitive(v, "state");
+        cJSON_AddStringToObject(undo, "active", cJSON_IsString(a) ? a->valuestring : "");
+        cJSON_AddStringToObject(undo, "previous", cJSON_IsString(pv) ? pv->valuestring : "");
+        cJSON_AddStringToObject(undo, "state", cJSON_IsString(st) ? st->valuestring : "installed");
+    }
+    tx.undo = undo;
+    /* R1: the version becomes inactive (never selected again) and fenced, in one commit */
     vs = cJSON_GetObjectItemCaseSensitive(p, "versions");
     act = pkg_reg_active(pm, id);
     if (act && bbf_version_identical(act, ver)) {
         /* active removed: fall back to the previous version when still installed, else the highest remaining */
-        const cJSON *pv = cJSON_GetObjectItemCaseSensitive(p, "previous"), *v;
+        const cJSON *pv = cJSON_GetObjectItemCaseSensitive(p, "previous"), *w;
         char next[PKG_VER_MAX] = "";
         if (cJSON_IsString(pv) && pv->valuestring[0] && !bbf_version_identical(pv->valuestring, ver) && cJSON_GetObjectItemCaseSensitive(vs, pv->valuestring))
             bbf_strlcpy(next, pv->valuestring, sizeof next);
-        else cJSON_ArrayForEach(v, vs) if (!bbf_version_identical(v->string, ver) && (!next[0] || bbf_version_cmp(v->string, next) > 0)) bbf_strlcpy(next, v->string, sizeof next);
+        else cJSON_ArrayForEach(w, vs) if (!bbf_version_identical(w->string, ver) && (!next[0] || bbf_version_cmp(w->string, next) > 0)) bbf_strlcpy(next, w->string, sizeof next);
         cJSON_ReplaceItemInObjectCaseSensitive(p, "active", cJSON_CreateString(next));
         cJSON_ReplaceItemInObjectCaseSensitive(p, "previous", cJSON_CreateString(""));
     } else {
         const cJSON *pv = cJSON_GetObjectItemCaseSensitive(p, "previous");
         if (cJSON_IsString(pv) && bbf_version_identical(pv->valuestring, ver)) cJSON_ReplaceItemInObjectCaseSensitive(p, "previous", cJSON_CreateString(""));
     }
-    cJSON_DeleteItemFromObjectCaseSensitive(vs, ver);
+    cJSON_ReplaceItemInObjectCaseSensitive(v, "state", cJSON_CreateString("removing"));
+    memset(&c, 0, sizeof c);
+    c.doc = 1; c.jput = &tx; c.fset_id = id; c.fset_ver = ver; c.fset_txid = tx.txid;
+    if ((rc = pkg_reg_commit(pm, &c, err)) != BBF_OK) { cJSON_Delete(undo); return rc; }
+    bbf_crash_point("pkg.remove.fenced");
+    /* R2: count AFTER the fence is durable (a later pin sees the fence; an earlier one is counted here) */
+    rc = count_refs(pm, id, ver, &count, impact, icap, err);
+    if (pm->test_after_fence) pm->test_after_fence(pm->test_user, id, ver);
+    if (rc != BBF_OK || count != 0) {
+        bbf_error e2;
+        int r2 = pkg_removal_revert(pm, &tx, undo, &e2);
+        cJSON_Delete(undo);
+        if (r2 != BBF_OK) return bbf_err(err, r2, "pkg", "%s@%s: removal refused and its revert failed (%s): fence kept, recovered at next start", id, ver, e2.message);
+        if (rc != BBF_OK) return rc;
+        return bbf_err(err, BBF_E_BUSY, "pkg", "%s@%s is referenced (%d): never removed automatically", id, ver, count);
+    }
+    /* R3: drop the version from the document; fence kept */
+    cJSON_DeleteItemFromObjectCaseSensitive(cJSON_GetObjectItemCaseSensitive(pkg_reg_pkg(pm, id, 0), "versions"), ver);
     /* the downgrade floor is kept even when every version is removed (replay of an old version stays refused) */
-    if ((rc = pkg_reg_save(pm, err)) != BBF_OK) { pkg_journal_del(pm, tx.txid); return rc; }
+    bbf_strlcpy(tx.state, "removing:committed", sizeof tx.state);
+    tx.undo = NULL;
+    cJSON_Delete(undo);
+    memset(&c, 0, sizeof c);
+    c.doc = 1; c.jput = &tx;
+    if ((rc = pkg_reg_commit(pm, &c, err)) != BBF_OK) {
+        /* the R1 state is durable: recovery reverts it at the next open (it was never committed as removed) */
+        return rc;
+    }
     bbf_crash_point("pkg.remove.committed");
-    bbf_rmtree(tx.target);
-    pkg_journal_del(pm, tx.txid);
-    return BBF_OK;
+    /* R4 */
+    return pkg_removal_finish(pm, &tx, err);
 }
 
 int bbf_pkg_remove(bbf_pkgmgr *pm, const char *id, const char *version, int force, char *impact, size_t icap, bbf_error *err) {
@@ -221,26 +279,13 @@ int bbf_pkg_remove(bbf_pkgmgr *pm, const char *id, const char *version, int forc
             if (impact && icap) snprintf(impact, icap, "pinned by: %s", who);
             return bbf_err(err, BBF_E_BUSY, "pkg", "%s@%s is pinned by projects (%s): release the pins or migrate explicitly", id, vers[i], who);
         }
-        if (pm->refs.referenced) {   /* cross-workspace references (C storage), fail-closed */
-            int count = -1;
-            bbf_error re;
-            bbf_err_clear(&re);
-            rc = pm->refs.referenced(pm->refs.user, id, vers[i], &count, &re);
-            if (rc != BBF_OK || count < 0) {
-                if (impact && icap) snprintf(impact, icap, "reference check unavailable: %s", re.message);
-                return bbf_err(err, BBF_E_BUSY, "pkg", "%s@%s: reference check failed (%s); not removed (fail-closed)", id, vers[i], bbf_status_name(rc));
-            }
-            if (count > 0) {
-                if (impact && icap) snprintf(impact, icap, "referenced by %d project pin(s) in storage", count);
-                return bbf_err(err, BBF_E_BUSY, "pkg", "%s@%s is referenced by %d stored pin(s): never removed automatically", id, vers[i], count);
-            }
-        }
         if (dependents(pm, id, (version && *version) ? vers[i] : NULL, deps, sizeof deps) && !force) {
             if (impact && icap) snprintf(impact, icap, "required by: %s", deps);
             return bbf_err(err, BBF_E_DEPENDENCY, "pkg", "%s@%s is required by %s", id, vers[i], deps);
         }
     }
-    for (i = 0; i < nv; i++) if ((rc = remove_version(pm, id, vers[i], err)) != BBF_OK) return rc;
+    /* workspace references are counted inside the protocol, after the fence (R2) — never before it */
+    for (i = 0; i < nv; i++) if ((rc = remove_version(pm, id, vers[i], impact, icap, err)) != BBF_OK) return rc;
     return BBF_OK;
 }
 
@@ -258,6 +303,7 @@ int bbf_pkg_rollback(bbf_pkgmgr *pm, const char *id, bbf_error *err) {
         return bbf_err(err, BBF_E_STATE, "pkg", "%s has no retained previous version to roll back to", id);
     bbf_strlcpy(prev, pv->valuestring, sizeof prev);
     if (pm->is_loaded && pm->is_loaded(pm->loaded_user, id)) return bbf_err(err, BBF_E_BUSY, "pkg", "%s is loaded: unload before rollback", id);
+    if (pkg_reg_fenced(pm, id, prev) != 0) return bbf_err(err, BBF_E_STATE, "pkg", "%s@%s is being removed: rollback refused", id, prev);
     /* the rollback target is re-verified (signature against the current trust store + inventory) before activation */
     if ((rc = pkg_load_installed(pm, id, prev, &m, dir, sizeof dir, err)) != BBF_OK) return rc;
     bbf_path_join(payload, sizeof payload, dir, "payload");
@@ -267,6 +313,17 @@ int bbf_pkg_rollback(bbf_pkgmgr *pm, const char *id, bbf_error *err) {
     cJSON_ReplaceItemInObjectCaseSensitive(p, "active", cJSON_CreateString(prev));
     cJSON_ReplaceItemInObjectCaseSensitive(p, "previous", cJSON_CreateString(act));
     return pkg_reg_save(pm, err);
+}
+
+int pkg_verify_version(bbf_pkgmgr *pm, const char *id, const char *ver, bbf_error *err) {
+    char dir[PKG_PATH_MAX], payload[PKG_PATH_MAX];
+    pkg_manifest m;
+    int rc = pkg_load_installed(pm, id, ver, &m, dir, sizeof dir, err);   /* re-verifies the signature (current trust) */
+    if (rc != BBF_OK) return rc;
+    bbf_path_join(payload, sizeof payload, dir, "payload");
+    rc = pkg_verify_inventory(&m, payload, 1, err);
+    pkg_manifest_free(&m);
+    return rc;
 }
 
 int bbf_pkg_verify(bbf_pkgmgr *pm, const char *id, bbf_error *err) {

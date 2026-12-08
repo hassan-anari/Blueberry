@@ -25,9 +25,26 @@ if(BB_STORAGE_REAL)
   endforeach()
 endif()
 message(STATUS "D-PACKAGES: storage extension reference provider: ${_bb_pkg_storage_ext}")
+# PH02-DEC-011: the registry backend is bbf_pkgreg (packages.db) as soon as C's storage implements it; until then the
+# build is a documented pre-DEC-011 configuration (interim JSON registry). Chosen here, never at run time.
+set(_bb_pkg_pkgreg 0)
+if(BB_STORAGE_REAL)
+  foreach(_f ${_stg})
+    file(STRINGS ${_f} _hit REGEX "^[ \t]*int[ \t]+bbf_pkgreg_commit[ \t]*\\(")
+    if(_hit)
+      set(_bb_pkg_pkgreg 1)
+    endif()
+  endforeach()
+endif()
+if(_bb_pkg_pkgreg)
+  message(STATUS "D-PACKAGES: registry backend = pkgreg (packages.db via bbf_pkgreg)")
+else()
+  message(STATUS "D-PACKAGES: registry backend = interim-json (no storage implementation of bbf_pkgreg in this tree)")
+endif()
 
-function(bb_pkg_library name)
+function(bb_pkg_library name pkgreg)
   add_library(${name} STATIC ${BB_PKG_SOURCES} ${BB_UPDATE_SOURCES})
+  target_compile_definitions(${name} PRIVATE BBF_PKG_REGISTRY_PKGREG=${pkgreg})
   target_link_libraries(${name} PUBLIC bbf_core)
   target_include_directories(${name} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/../update)
   if(TARGET bb_dep_cjson AND TARGET bb_dep_miniz)
@@ -51,11 +68,16 @@ if(NOT TARGET bb_dep_cjson OR NOT TARGET bb_dep_miniz)
   return()
 endif()
 
-bb_pkg_library(bb_packages)
+bb_pkg_library(bb_packages ${_bb_pkg_pkgreg})
 # configuration record (PH02-CR-001, D-06): the real package manager is compiled into this build; read by the root
 # BUILD_CONFIG.txt (real_packages=1) and the configuration-aware tests/contract/test_stubs.c.
 set(BB_PACKAGES_REAL ON PARENT_SCOPE)
 if(BB_BUILD_TESTS)
-  bb_pkg_library(bb_packages_testtrust)
+  bb_pkg_library(bb_packages_testtrust ${_bb_pkg_pkgreg})
   target_compile_definitions(bb_packages_testtrust PUBLIC BBF_PKG_TEST_TRUST=1)
+  # TEST-ONLY: the same sources in the PKGREG configuration, linked by tests/packages against an explicit FIXTURE
+  # implementation of bbf_pkgreg (tests/packages/pkgreg_fixture.c). Proves D's adapter semantics before C's real
+  # implementation exists; never real-registry integration evidence.
+  bb_pkg_library(bb_packages_testtrust_pkgreg 1)
+  target_compile_definitions(bb_packages_testtrust_pkgreg PUBLIC BBF_PKG_TEST_TRUST=1)
 endif()

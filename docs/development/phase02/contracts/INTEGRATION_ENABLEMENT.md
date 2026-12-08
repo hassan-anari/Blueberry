@@ -1,4 +1,4 @@
-# Integration enablement — A responses to B (PR #14) and C (PR #15) requests
+# Integration enablement — A responses to B (PR #14), C (PR #15) and D (PR #16) requests
 
 A-owned. Delivered with the A follow-up PR (`phase02/core`, PH02-CR-001). Nothing here edits B-, C-, D- or E-owned
 paths; each item says what A changed and what the owner does next.
@@ -71,3 +71,21 @@ Lucide `0.468.0` is the visual baseline (PH02-DEC-005 decided), under ISC with b
 (`THIRD_PARTY_NOTICES.md`). B's report: CUI widgets still draw glyphs from CUI's embedded icon font (Lucide 1.69).
 Request to B (posted on PR #14): replace CUI icon-font usage with the 0.468.0 vector set (or pin CUI's font to glyphs
 byte-identical to 0.468.0) so one icon version is shipped; E checks the 272-icon inventory against 0.468.0.
+
+## D requests (PR #16, D1 candidate `bdfc901`) — A dispositions (CR-001 r3)
+
+Scope rule for this round (owner): no production transport, package manager or updater implementation by A. A
+"deferred" item is scheduling, not a waiver: D's production acceptance for that item stays BLOCKED, and fixture-only
+results (loopback transport, fixture releases, test trust) are never production evidence.
+
+| Req | Request | Disposition | Status after r3 | Next |
+|---|---|---|---|---|
+| D-01 | public transport accessor/calls (`get_small`/`download` via the registered transport) + response status/headers (ETag, rate-limit reset) | **Accepted in principle, deferred to PH02-CR-002** (needs the WinHTTP transport and a struct extension; outside CR-001 and outside this round). Interim: D keeps its private `bbf_pkg__set_transport` seam for tests only; production fetch returns `BBF_E_UNAVAILABLE` (truthful). | BLOCKED (production network) | A drafts CR-002 with the transport; E reviews |
+| D-02 | public streaming file API (UTF-8 open/write/close) + `bbf_path_is_link` | **Partially resolved.** Link safety: `bbf_path_is_local` (v1.1.0) resolves every link/junction and refuses network targets and unknown reparse tags — D calls it before extract/install opens. Streaming write API and an explicit link query: **deferred to CR-002**. D's capped in-memory extraction (`max_total_bytes + 1 MiB`) is acceptable meanwhile. | link policy RESOLVED; streaming API DEFERRED | CR-002 |
+| D-03 | storage extension: pins, GC guard, backup/restore, registry migration | **Resolved at contract level** by `bbf_storage_ext.h` (CR-001) with r3 precision: exact pin identity (F-13/F-18.4), fail-closed `bbf_store_package_referenced`, cross-process restore exclusion (F-18.3), JSON shapes (F-18.1). Implementation is C's (PR #15) after E GO; registry persistence stays PH02-DEC-011 (C+D CR for the migration). | contract RESOLVED; executable BLOCKED until C adopts `bbf_` names | C adopts; D consumes only `bbf_storage_ext.h` |
+| D-04 | `bbf_path_is_local` for mapped drives (F-09) | **Resolved.** Public in v1.1.0; mapped/SUBST/remote drives and links to shares refused (F-09/F-14). | RESOLVED (Windows run 47980399677: `remote_drive=checked Z:`, `symlink_unc=checked`, `junction=checked`) | D replaces its "BLOCKED" mapped-drive case with a call |
+| D-05 | contract API to obtain the host trust gate from a package manager + composition-root wiring | **Accepted, deferred to CR-002.** `bbf_trust_gate` and `bbf_host_config.trust` already exist (v1.0.0); missing is a public `bbf_pkg_*` accessor and the `src/app` wiring. Until then the host runs with `trust = NULL` (no native module loads — fail-closed). | DEFERRED (fail-closed) | CR-002 after D1 E verdict |
+| D-06 | update `tests/contract/test_stubs.c` (G0 package-stub assertions) | **Resolved** in r1 (`5fe18f3`): the test is configuration-aware (`BB_REAL_PACKAGES`); stub builds still require exact `BBF_E_NOT_IMPLEMENTED`. | RESOLVED | D sets `BB_PACKAGES_REAL ON PARENT_SCOPE` when the real manager compiles |
+| D-07 | public `bbf_update.h` | **Deferred to CR-002** (after D1 E verdict; interface derived from D's private `src/update/bbu_update.h`). No public update contract in v1.1.0. | DEFERRED | CR-002 |
+| D-08 | launcher/restart helper + Windows evidence for versioned EXE/DLL activation | **Not in this round** (production updater). Stays **BLOCKED / NOT RUN**; the related P0 acceptance items are not waived. | BLOCKED | owner schedules after CR-002 |
+| F-08 | shared strict SemVer | **Resolved** (CR-001 item 4 + r2 F-13/F-15/F-17). D must use `bbf_version_package_valid` for package versions and `bbf_version_identical` for identity. | RESOLVED | D aligns manifests/catalogue/pins |

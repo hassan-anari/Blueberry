@@ -442,7 +442,26 @@ int bb_stg_write_file_atomic(const char *path, const void *data, size_t len) {
 int bb_stg_sha256_file(const char *path, char out[65], uint64_t *bytes) {
     if (out) out[0] = 0;
     if (!path || !out) return BBF_E_ARG;
-    return is_long(path) ? lp_sha256_file(path, out, bytes) : bbf_sha256_file(path, out, bytes);
+    if (is_long(path)) return lp_sha256_file(path, out, bytes);
+    {
+        int rc = bbf_sha256_file(path, out, bytes);
+#if defined(_WIN32)
+        /* CR-C-05 finding: bbf_sha256_file reports every open failure as BBF_E_IO. Storage must tell a sharing violation
+         * (BBF_E_BUSY: retry later, nothing is wrong with the file) from a real I/O error, so on BBF_E_IO it re-opens
+         * the file once, read-only with full sharing, and maps the Win32 error. Removed when A maps it. */
+        if (rc == BBF_E_IO) {
+            wchar_t *w = wpath(path);
+            HANDLE h = w ? CreateFileW(w, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL, OPEN_EXISTING,
+                                       FILE_ATTRIBUTE_NORMAL, NULL) : INVALID_HANDLE_VALUE;
+            DWORD e = GetLastError();
+            free(w);
+            if (h != INVALID_HANDLE_VALUE) CloseHandle(h);
+            else rc = werr(e);
+            if (rc != BBF_OK && out) out[0] = 0;
+        }
+#endif
+        return rc;
+    }
 }
 
 int bb_stg_random(void *buf, size_t n) { return bbf_random_bytes(buf, n); }

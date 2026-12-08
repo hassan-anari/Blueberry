@@ -249,14 +249,56 @@ Do not merge PR #21 before E GO and owner approval.
 
 ---
 
-## Core final (PH02-CR-003, contract v1.3.0) — IN PROGRESS (checkpoint 0: plan, unverified)
+## Core final (PH02-CR-003, contract v1.3.0) — READY FOR INDEPENDENT E REVIEW
 
 | Field | Value |
 |---|---|
-| Branch / PR | `phase02/core-final` → Draft PR to `phase02/integration` |
+| Branch / PR | `phase02/core-final` → Draft PR [#26](https://github.com/hassan-anari/Blueberry/pull/26) (base `phase02/integration`); not merged |
 | Baseline | `phase02/integration@2baa1ed8a1442c7c09d9f95ecce8c192dbd9e091` (CR-002 r2 accepted; not reopened) |
-| Downstream read (exact) | Storage PR #15 head `d0d3ac6` (tested `494667c`, heavy 48118249215); Packages PR #16 head `d2748c0` (tested `893b80e`, heavy 48115917902); UI PR #14 head `3ea8e96` (tested executable `28ddfd8`) |
-| Scope | CR-C-06 pin validity; REQ D-09/D-10/D-11; F-34..F-37; DEC-021 notices sync; composition plan |
-| Plan | `contracts/CR-003.md` (design, adoption contract, composition order); code changes in A paths only |
+| **Tested executable source** | **`e8a58a4f5db57f64e88eae136fe70cff185d53a7`** (later commits docs-only, `[skip ci]`; exact head in the PR READY comment) |
+| Contract | **v1.3.0** (additive), `BBF_CORE_API_VERSION 1`, `BBF_MODULE_ABI 1` |
+| Downstream read (exact) | Storage PR #15 `d0d3ac6` (tested `494667c`, heavy 48118249215); Packages PR #16 `d2748c0` (tested `893b80e`, heavy 48115917902); UI PR #14 `3ea8e96` (tested executable `28ddfd8`) |
+| Design / adoption / composition | `contracts/CR-003.md` (authoritative text in the headers) |
+| Decisions | PH02-DEC-022 PROPOSED (CR-003); DEC-021 sync recorded; DEC-007/008/009 OPEN; TD-F32/F-33 OPEN (mandatory pre-release, non-elevated only, no waiver) |
 
-Next action: implement, local cheap check, push, Windows CI (release, debug-asserts, stubs, heavy).
+### Checkpoints (remote SHAs, verified on `refs/heads/phase02/core-final` after each REST push, PH02-DEC-013)
+| Remote SHA | Content | Windows CI |
+|---|---|---|
+| `d0b0e2becf570644bfd68a45cefce98528db044d` | checkpoint 0: plan (docs, `[skip ci]`) | — |
+| `bd14e2d5480ead4c68c4631e8ed3316b48f1f58d` | checkpoint 1: v1.3.0 headers, F-34/F-35/F-36/F-37 (share-delete only), D-11 | dispatch 48151475732 (+ push 48151454497, PR 48151470148): **FAIL** in all three configs, only `test_platform` F-37: `replace=BBF_E_BUSY` — MoveFileExW cannot replace an open file even with delete sharing (evidence that drove the fix) |
+| `e8a58a4f5db57f64e88eae136fe70cff185d53a7` | checkpoint 2: F-37 POSIX rename through the temp handle; CR-003.md; DEC-021 sync; DEC-022 | **PASS**: dispatch heavy=true [48152665343](https://github.com/hassan-anari/Blueberry/actions/runs/48152665343) (release 147783631142, debug-asserts 147783631661, stubs 147783631636); push 48152632745 success; PR 48152648010 success |
+
+### Evidence on `e8a58a4` (run 48152665343, windows-2025, locked MSYS2 UCRT64 GCC 16, `-Werror`)
+| Config | CTest | Skipped (not passes) | Heavy |
+|---|---|---|---|
+| release | 39/39 pass (100 %) | 5 BLOCKED: qa_storage, qa_settings, qa_packages, qa_ui, qa_storage_mp (C/D/B seeds in the core tree) | soak 300 cycles PASS; threads 6→6, handles 58→58, modules 9→9, ws 4,288,512→4,321,280 |
+| debug-asserts | 39/39 pass | same 5 | soak PASS; 6→6, 58→58, 9→9, ws 4,292,608→4,325,376 |
+| stubs | 38/38 pass | same 5 + qa_crypto UNAVAILABLE-BY-CONFIG (17 pass) | NOT RUN by design |
+
+- E suites (unmodified, every config): qa_cr002 **126/0**, qa_net_policy 69/0, qa_abi 49/0, qa_crypto 26/0 (stubs 17 + UNAVAILABLE-BY-CONFIG); qa_dll retention 6→6 / 58→58 / 9→9.
+- A suites: test_platform 89/0 (debug 92/0), test_net 224/0, test_file 279/0, test_activation 137/0, test_trust_gate 20/0, test_longpath 60/0.
+- New markers (gated in CI): `atomic_temp_scheme=checked leftover=0 planted_seen=1`; `partial_preserved=checked cases=20 kept=20` (Windows: the https case is not a refusal while authorized, so 10 kinds × 2); `reader_share_delete=checked replace=BBF_OK chunks=4 mixed=0`.
+- Smoke: `contract=1.3.0 … source=e8a58a4f5db5…`, `network access: none`, `launcher_exit=3`.
+- Imports: `blueberry.exe` KERNEL32, api-ms-win-crt-*, bcrypt; `winhttp_import=absent` in this tree (no production network call linked until D integrates). Allow-list behaviour checked locally with the exact CI expression: `{KERNEL32, WINHTTP}` accepted; `{WINHTTP, WININET}` and `{winhttp, CRYPT32}` rejected. Positive WINHTTP evidence is D's run 48115917902 (`blueberry.exe` imports `WINHTTP.dll`).
+- Artifacts (unsigned, NOT A RELEASE): release `blueberry-ph02-win64-e8a58a4f5db5` 16209289660 sha256:26d55916ffc390558e6035c21b60b1ed31a26c4f7ad48f5806950476160467cb; evidence debug-asserts 16209229864 sha256:00eff8b2…e163c8; stubs 16211092977 sha256:6275cf59…ba8e97.
+- Local cheap check (zig cc 0.17.1, linux-arm64, `-mcpu=generic`; not Windows evidence): release 39 tests, 34 pass + 5 skipped; F-35 regression run against the 2baa1ed `bbf_net.c` reports the partial truncated (`len=0`), i.e. the test detects the original defect.
+
+### Contract-only (no implementation in the core tree; nothing calls them)
+`bbf_pkgreg_commit_ex`, `bbf_pkgreg_installed`, `bbf_pkgreg_membership_json`, `bbf_pkgreg_installed_change` (C);
+`bbf_pin_add_verified`, pin-list key `installed` (C); `bbf_pkg_bind_storage`, `bbf_pkg_reconcile_pins`,
+`bbf_pkg_registry_restore` (D); `bbf_update_resume_restore` (D). Composition plan (CR-003 §6) specified, not wired.
+
+### Not verified / limits
+- No C/D implementation of the new interfaces exists, so S1–S18 are a required matrix for C/D/E, not results.
+- F-36: static correction; the remaining handle-value-reuse window is recorded (async WinHTTP = later CR).
+- F-37 fallback path (`MoveFileExW` when FileRenameInfoEx is unsupported) is not exercised on NTFS CI.
+- TD-F32/F-33, F-30 live revocation, cloud placeholders, PW-03 non-elevated: unchanged, NOT RUN / OPEN.
+
+### Exact commands
+CI: `POST /actions/workflows/phase02-build.yml/dispatches {"ref":"phase02/core-final","inputs":{"ref":"<sha>","heavy":"true"}}`.
+Local: `cmake -S . -B b -G Ninja -DCMAKE_BUILD_TYPE=Release -DBB_WERROR=ON -DBB_FETCH_DEPS=ON && cmake --build b && ctest --test-dir b -LE heavy`.
+
+### Next action
+STOP. Independent E review of `e8a58a4f5db57f64e88eae136fe70cff185d53a7` (CR-003 §10). Then C and D adopt per CR-003 §7;
+A wires §6 and removes the Lucide lock/notice entries only after those are integrated and on owner instruction. PR #14,
+#15, #16 and #26 are not merged by A.

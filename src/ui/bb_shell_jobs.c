@@ -133,7 +133,7 @@ void bb_job_center(bb_shell *sh) {
         } else {
             char sum[128];
             bb_jobs_summary(sh, sum, sizeof sum);
-            cui_text(ui, sum, .size = 12.5f, .color = bb_c(sh, BB_ROLE_TEXT_MUTED));
+            if (sh->jobs_count > 0) cui_text(ui, sum, .size = 12.5f, .color = bb_c(sh, BB_ROLE_TEXT_MUTED));
             for (i = 0; i < sh->jobs_count; i++) {
                 if (!visible(sh, &sh->jobs_view[i])) continue;
                 if (shown++) cui_box(ui, .width = CUI_FILL, .height = CUI_PX(1), .bg = bb_c(sh, BB_ROLE_BORDER)) {}

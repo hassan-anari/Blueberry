@@ -1,0 +1,43 @@
+# B-UI tests: automated checks and manual acceptance (Phase 02)
+
+Automated results prove only what they run. A headless (software-rendered) pass is not a Windows GUI, IME, Narrator or
+DPI result. Manual tests below are NOT RUN until someone records the run, the machine and the result.
+
+## A. Automated checks
+
+| ID | Check | Where | Runs on |
+|---|---|---|---|
+| A-01 | Token generation from `DESIGN_TOKENS.json` (revision, roles, contrast set) | `test_ui_tokens` | all configs, Linux + Windows CI |
+| A-02 | Theme resolver: System→Dark fallback, independent palettes, contrast validation and correction, preview/apply/cancel/reset | `test_ui_theme` | all configs |
+| A-03 | Route registry: 46 + 11 routes, params, back/forward, overlays outside history, restore only AVAILABLE routes | `test_ui_router` | all configs |
+| A-04 | FA/EN catalog parity, digits, bidi isolation, Jalali/Gregorian, week starts | `test_ui_i18n` | all configs |
+| A-05 | `bbf_ui.h` contract (struct headers, NULL handling, route info) | `test_ui_contract` | all configs |
+| A-06 | Settings persistence (B side): `ui.*` read/validate/write, route written only on change, unknown values not rewritten, recovery notice only for `fell_back == 2`, NOT_IMPLEMENTED/absent store never "saved" | `test_ui_settings` (in-memory store via test seam) | all configs |
+| A-07 | F-22 path classification: Win32 placeholder attributes, cloud tag parsing, real `bbf_path_is_local` for empty/relative/UNC/local paths | `test_ui_paths` | all configs (UNC/local cases on Windows only) |
+| A-08 | Native shell headless: focus traversal, Enter activation, shortcuts, theme/locale switches keep route, RTL pixel checks, 40+ snapshots incl. F-22 guidance | `test_ui_shell` | `release`, `debug-asserts`, Linux native |
+| A-09 | OV-03 on a real `bbf_jobs` pool: done/running/queued counts, progress and stage, EN/FA live summary, Clear done | `test_ui_jobs` | `release`, `debug-asserts`, Linux native |
+| A-10 | Native window on Windows: `BB_UI_SELFTEST=1` exits 0, 16 states captured from the Win32 render with manifest | CI smoke step | `release`, `debug-asserts` |
+| A-11 | Build gates: strict CUI patch apply (SHA-256, `--check`), CUI pin equals lock, Lucide 0.468.0 version check, icon-font glyph map, DLL allow-list, licenses in ZIP | CMake configure + CI | `release`, `debug-asserts` |
+| A-12 | Stub configuration: no native UI (`ui_native=0`), GUI exit 3 | CI `stubs` | `stubs` |
+
+Commands (local): `cmake -S . -B b -G Ninja -DBB_FETCH_DEPS=ON -DCMAKE_BUILD_TYPE=Debug -DBB_ASSERTS=ON && cmake --build b && ctest --test-dir b -L ui`.
+
+## B. Manual acceptance tests (owner / E on Windows 10 22H2 or Windows 11 x64)
+
+| ID | Test | Pass criterion | Status |
+|---|---|---|---|
+| M-RUN-01 | Unzip the G2 artifact, run `blueberry.exe` (unsigned: SmartScreen "More info → Run anyway") | Window opens in System theme, Overview shown, no network access, closes cleanly | NOT RUN |
+| M-VIS-01 | Compare HOME-01, SET-01, OV-03 with `docs/design/layouts` in Dark/Light × EN/FA at 1600×1000 and 1280×800 | Layout, colours, type and icons match the frozen design; differences listed | NOT RUN |
+| M-DPI-01 | 100/125/150/200 % and per-monitor move between two DPIs | Crisp text and icons, no clipped controls, minimum 1280×720 logical respected | NOT RUN |
+| M-THM-01 | Change Windows light/dark while running in System mode | App follows within ~2 s; explicit Dark/Light unaffected | NOT RUN |
+| M-HC-01 | Windows high contrast | Text readable, focus visible (behaviour recorded; HC palette mapping is a known gap) | NOT RUN |
+| M-KBD-01 | Keyboard only: Tab/Shift+Tab, Enter, Esc, Ctrl K, Ctrl J, Alt ←/→ | Every AVAILABLE control reachable with visible focus | NOT RUN |
+| M-SET-01 | Change language, calendar, digits, reduce motion, palette; restart | Without C's store: SET-01 says changes are not kept, and they are not. With C's store: values restored | NOT RUN |
+| M-JOB-01 | Open the job center from the top bar and from Overview | Popover anchored under the button, empty state honest | NOT RUN |
+| M-CLOUD-01 | OneDrive Files On-Demand: online-only file in LIB-01 local file check | "This file is online-only" guidance, file NOT downloaded (cloud icon unchanged in Explorer); after "Always keep on this device", Try again → usable | NOT RUN |
+| M-CLOUD-02 | UNC path and mapped network drive in the local file check | "This location can't be used" guidance; no SMB traffic | NOT RUN |
+| M-NAR-01 | Narrator over every AVAILABLE route | Names, roles, reading order (RTL in FA), live announcement of job changes | BLOCKED until BB-CUI-003 |
+| M-IME-01 | Persian keyboard (standard) typing and editing in multi-line text, RTL caret | Correct shaping, caret and selection | BLOCKED until BB-CUI-005 |
+| M-IME-02 | Microsoft Japanese / Chinese IME (TSF): inline composition, candidate window at caret on 100 % and 200 % monitors, reconversion | Composition inline, candidates at caret, reconversion works | BLOCKED until BB-CUI-004 |
+| M-PERF-01 | Idle CPU and memory on Overview for 5 minutes | Idle CPU ~0 % (no busy loop), memory recorded | NOT RUN |
+| M-CLIP-01 | Copy/paste Persian and English text | Round-trips without corruption | NOT RUN |

@@ -27,3 +27,24 @@ add_dependencies(test_lifecycle_soak bb_test_module)
 target_compile_definitions(test_lifecycle_soak PRIVATE BB_TEST_MODULE_PATH="$<TARGET_FILE:bb_test_module>"
   BB_TEST_MODULE_FILE="$<TARGET_FILE_NAME:bb_test_module>")
 set_tests_properties(test_lifecycle_soak PROPERTIES TIMEOUT 600)
+
+# PH02-CR-002: D-02 bounded files, D-01 network policy + backend (loopback fixture server), D-08 activation/launcher,
+# D-05 trust gate adapter
+bb_add_test(test_file core test_file.c)
+target_compile_definitions(test_file PRIVATE BB_TEST_WORK_DIR="${CMAKE_BINARY_DIR}/test-work")
+bb_add_test(test_net core test_net.c)
+target_compile_definitions(test_net PRIVATE BB_TEST_WORK_DIR="${CMAKE_BINARY_DIR}/test-work")
+if(WIN32)
+  target_link_libraries(test_net PRIVATE ws2_32)
+else()
+  target_link_libraries(test_net PRIVATE pthread)
+endif()
+bb_add_test(test_activation core test_activation.c)
+add_dependencies(test_activation bb_test_child blueberry-launcher)
+target_compile_definitions(test_activation PRIVATE BB_TEST_WORK_DIR="${CMAKE_BINARY_DIR}/test-work"
+  BB_TEST_CHILD_PATH="$<TARGET_FILE:bb_test_child>" BB_TEST_LAUNCHER_PATH="$<TARGET_FILE:blueberry-launcher>")
+bb_add_test(test_trust_gate core test_trust_gate.c)
+# CR-002 r2: B REQ-6 cancel by id; CR-C-05 long paths + B REQ-7 refusal reasons
+bb_add_test(test_jobs_cancel_id core test_jobs_cancel_id.c)
+bb_add_test(test_longpath core test_longpath.c)
+target_compile_definitions(test_longpath PRIVATE BB_TEST_WORK_DIR="${CMAKE_BINARY_DIR}/test-work")

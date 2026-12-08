@@ -195,3 +195,54 @@ configs. `test_url_policy` 184/0 with `nt_namespace`, `volume_guid_link`, `junct
 debug-asserts 16134776930, stubs 16134796780.
 
 **Next action:** STOP. E review of `0309cf9` for A2 GO. Do not merge PR #17 before E GO and owner instruction.
+
+---
+
+## Integration checkpoint + CR-002 (2026-12-08)
+
+**Integration (owner-authorized):** PR #17 merged as `299f3f8` (parents `ce331fd`, `70e762d`; heavy run 48062425654 PASS);
+E PR #20 merged as `e9f1bb5` (parents `299f3f8`, `252ef3b`; heavy run 48062866797 PASS, qa_net_policy 66/0); docs
+acceptance record `57cd39a` (CR-001 + PH02-DEC-019 ACCEPTED). `phase02/core` fast-forwarded to `57cd39a`.
+
+**CR-002 (contract v1.2.0, additive):** branch `phase02/core-cr002` → separate Draft PR to integration. See
+`contracts/CR-002.md` for the design, the ownership/dependency boundaries and the E checklist. New A files:
+`include/bbf/bbf_{net,file,update,activation}.h`, `src/platform/bbf_{net,net_winhttp,net_posix,file,activation}.c`,
+`src/platform/bbf_net_internal.h`, `src/app/{bbf_pkg_gate,launcher_main}.c`, tests `tests/core/test_{net,file,activation,trust_gate}.c`,
+fixture `tests/fixtures/test_child`. Changed: `bbf_pkg.h` (+`bbf_pkg_trust_gate`), `bbf_contract.h` (1.2.0),
+`bbf_platform.c` (+internal getter), `src/app/bbf_app.c` (wiring), root/tests CMake, CI gates.
+
+**Next action:** E review of the exact CR-002 head; then D adopts (`bbf_net_transport`, `bbf_file`, `bbf_update`,
+`bbf_activation`). Do not integrate before E GO and owner instruction.
+
+---
+
+## CR-002 r2 — consolidated remediation candidate (2026-12-08)
+
+| Field | Value |
+|---|---|
+| Branch / PR | `phase02/core-cr002` → Draft PR #21 (base `phase02/integration`) |
+| Integration baseline | `48a2f52` = `57cd39a` + E PR #23 `ac62b60` (baseline run 48087632531, merged-SHA heavy run 48088559950, both PASS); synced into core-cr002 by normal merge `1499f27` |
+| Tested executable candidate | see PR #21 READY comment (`bc3cbaf` unless superseded); later commits docs-only `[skip ci]` |
+| Design / dispositions / checklist | `contracts/CR-002.md` §"Revision r2" |
+| Decisions | DEC-011 DECIDED (layout), DEC-020 PROPOSED r2, DEC-021 Hugeicons (B implements); DEC-007/008/009 OPEN |
+
+**Production implementation (A):** F-24..F-32 fixes (`src/platform/bbf_net*.c`, `bbf_file.c`, `bbf_activation.c`,
+`src/app/launcher_main.c`); CR-C-05 long paths + BUSY (`bbf_fs.c`, `src/core/bbf_crypto.c`); REQ-6 (`src/core/bbf_jobs.c`);
+REQ-7 (`bbf_fs.c`). **Interface-only:** `bbf_pkgreg.h` (C implements), `bbf_update.h` (D implements). **Fixture
+evidence:** loopback HTTP fixture (no live endpoint), local links/junctions/hard links, mapped drive Z: on CI.
+**NOT RUN (manual):** live certificate revocation, cloud placeholder reasons, ACCESS_DENIED wait on a non-elevated
+host, clean-machine activation.
+
+**Local notes:** Linux evidence only for sanitizers (ASan+UBSan: all A suites + qa_cr002 PASS when SIGPIPE is ignored;
+E's fixture server sends after a client closes, which raises SIGPIPE under ctest on Linux only — QA-owned, Windows
+unaffected). The sandbox workspace filesystem (FUSE) reports stale hard-link counts; run link tests from /tmp.
+
+**Next action:** independent E review of the exact candidate; then B/C/D adoption per CR-002 §"Adoption instructions".
+Do not merge PR #21 before E GO and owner approval.
+
+## CR-002 r2 ACCEPTED — integration checkpoint (2026-12-08)
+- E CR-002-GO (qa/CR002_R2_REVIEW.md, E run 48095326609, qa_cr002 126/0); owner authorization 2026-12-08.
+- `phase02/integration`: PR #21 @ 78780ce merged → `a3c2270` (heavy 48097599888 success); E PR #24 @ abe1a50 (QA-only) merged → **`3b7e40019bd4546dbcee8799bdacef561255f794`** (heavy **48098207824** success; qa_cr002 126/0 in release, debug-asserts, stubs). Artifact 16183049298 sha256:58cefe80…8182c (unsigned, NOT A RELEASE). This acceptance record is a docs-only commit on top.
+- Accepted: v1.2.0 additive contract, F-24..F-31, F-32 non-elevated deferral, CR-C-05, REQ-6, REQ-7, DEC-011 **interface**. Registry implementation NOT accepted; D11-1..D11-9 binding on C/D.
+- Open: TD-F32/F-33 (pre-release security gate; non-elevated engineering execution only), F-34 + F-35 (final Core integration pass), F-36 (technical debt, disposition required). No implementation started.
+- Adoption instructions: CR-002.md §Acceptance. Stopped here per owner: no main merge, release, P0 waiver or Phase 03.

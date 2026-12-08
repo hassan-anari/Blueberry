@@ -32,3 +32,31 @@ A2-NO-GO on `phase02/core@5fe18f3e03e0badec4e039919745746ae5572d04` (PR #17). Bl
 
 ## 2026-12-08 A2 delta review (CR-001 r3)
 A2-NO-GO on `phase02/core@9e0dfdbebd42601f4108a24be6be669025e3a3e9`. F-13, F-15, F-16 and F-17 are RESOLVED. One blocker remains, **F-21**: NT prefixes are compared case-sensitively and the `Global` alias is not handled, so lower-case and `Global` link targets pass `bbf_path_is_local` and reach SMB. Downstream C/B/D conditions are listed separately. See `docs/development/phase02/qa/A2_R3_REVIEW.md`. QA suite: Draft PR #19 (`92ff7f8`).
+
+## 2026-12-08 A2 final delta (F-21, CR-001 r4)
+A2-GO for `phase02/core@70e762dd133fd00942e4a0cbbd9e863bb3078eff`. F-21 is resolved. Evidence: R5 `cd0b70d` (run 47988845236, heavy) and A's run 47986047997. Downstream C, B and D conditions remain open. See `docs/development/phase02/qa/A2_R4_REVIEW.md`. QA suite: F14-19..29 in a new Draft PR.
+
+## 2026-12-08 CR-002 review (continuation session; earlier session hit its usage limit)
+- Verified remote `phase02/qa@045c671a1b4f1a741f9bd78143013804c7f29f7b` (Draft PR #23) before continuing; F-23 checkpoint (`9cfa928`, `7077680`) preserved.
+- **CR-002-NO-GO** on PR #21 `phase02/core-cr002@3c2f22cf27abfddd26b1f0048e9398ac683d84cc`. Review commit R7b `dfaa4ca` (= 3c2f22c + tests/acceptance@045c671, verified byte-identical), Windows run 48080352920: qa_cr002 69 PASS / 1 FAIL (NH-01) in release, debug-asserts and stubs. Blocking F-24 (R), F-25 (S), F-26 (R); F-27 (R), F-28 (R), F-29 (S) P1; F-30, F-31 (S/Rec) P2; F-32 reassessed to P2 (S/Rec). Document `docs/development/phase02/qa/CR002_REVIEW.md` is reconstructed from remote source + CI logs, not recovered. Evidence `docs/development/phase02/qa/evidence/cr002/`.
+- Packages checkpoint: `5105a91` fixes qa_pkg_sign.h:48/:73 format-truncation with checked bounded construction (QA-FIXTURE FAIL on any fixture failure; PKS-03 reporting order). R9 `c44f3eb` = PR #16 `2dd15b1` + suite; run 48083730363 heavy: release/debug-asserts 42 tests 0 failed, packages 33/0, packages_signed 19/0, pkg_isolation PASS; stubs 31/0. See `docs/development/phase02/qa/PACKAGES_CHECKPOINT.md`.
+- CR-002 regression acceptance (F-24..F-32) added to `qa_cr002.c`; see `tests/acceptance/README.md`. Validated on the defective head: R10 `55cb749` (3c2f22c + suite@197d176), run 48084951308: qa_cr002 73 PASS / 16 FAIL in all three configs, exactly the expected F-24..F-29 cases; positive controls pass. PW-03 did not reach ACCESS_DENIED on the elevated runner (F-29 covered by SRC-02). Production code untouched.
+- Next: wait for A's corrected PR #21 head. Then build a review commit (head + tests/acceptance from the current phase02/qa), dispatch `phase02-build.yml` with `ref=<review SHA>` (release, debug-asserts, stubs) and issue the verdict. No CR-002 GO before that.
+- Commands: review commits are created with the Git Data API (tree = candidate tree with `tests/acceptance` replaced; parents = candidate head, QA head), then `POST /actions/workflows/phase02-build.yml/dispatches {"ref":"<candidate branch>","inputs":{"ref":"<review SHA>","heavy":true|false}}`.
+
+## 2026-12-08 — CR-002 r2 review (QA PR #24)
+
+- **Verdict:** **CR-002-GO** on PR #21 @ `78780cef7526c661befd38c27dd3f5a534cdb019` (executable source `bc3cbaf`).
+- **Review commit:** R11 `e6c0498b78d6f358e3eedce929c78351aa3d2800`.
+- **E's run:** heavy run 48095326609, success. qa_cr002 126/0 in release, debug-asserts and stubs.
+- **A's run:** 48092221201, re-read independently. qa_cr002 89/0 confirmed.
+- **F-24..F-29:** CLOSED. F-30 and F-31 ACCEPTED; live revocation NOT RUN.
+- **F-32:** deferral accepted for the non-elevated threat model only. Mandatory pre-release item TD-F32.
+- **New findings:**
+  - F-33 (P2, before any release): no elevation guard.
+  - F-34 (P3): temp name vs header text, and the C settings sweep.
+  - F-35 (P3): partial file truncated before header refusal.
+  - F-36 (P3, static): WinHTTP handle window.
+- **DEC-011:** interface reviewed; implementation NOT ACCEPTED. Conditions D11-1..9.
+- **Details:** `docs/development/phase02/qa/CR002_R2_REVIEW.md`.
+- **Next for E:** C/D registry implementation review; manual acceptance items.

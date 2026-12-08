@@ -1,0 +1,182 @@
+19: -- PASS test_pkg_f04_artifacts: production lib + staged exe free of fixture-trust code; test lib marker present
+30: [PASS] jobs/JOB-00: NULL job accessors are safe (done/wait 0, result ARG)
+30: [PASS] jobs/JOB-01: job pool created (2 workers)
+30: [PASS] jobs/JOB-02: completes; result and job writes visible after wait
+30: [PASS] jobs/JOB-03: error result propagated
+30: [PASS] jobs/JOB-04: wait times out (0) after ~100 ms; result BBF_E_STATE while running
+30: [PASS] jobs/JOB-05: bbf_job_cancel only requests, never blocks
+30: [PASS] jobs/JOB-06: cooperative cancel -> BBF_CANCELLED
+30: [PASS] jobs/JOB-07: cancel flag address exposed for engines
+30: [PASS] jobs/JOB-08: sequence advances on submit/complete (14 -> 17)
+30: [PASS] jobs/JOB-09: wait_change with no events returns after the timeout
+30: [PASS] jobs/JOB-10: idle wait_change consumes no CPU (0.000 s over 300 ms)
+30: [PASS] jobs/JOB-11: queue bound enforced: submit returns NULL + BBF_E_BUSY (accepted 2)
+30: [PASS] jobs/JOB-12: per-owner active count
+30: [PASS] jobs/JOB-13: cancel_owner signals that owner's jobs
+30: [PASS] jobs/JOB-14: 300 submit/cancel/release race drains, no crash
+30: [PASS] jobs/JOB-15: jobs_free cancels and joins running work promptly
+30: QA-SUMMARY suite=jobs pass=16 fail=0 blocked=0 open=0 unavailable_by_config=0 verdict=PASS
+31: [PASS] jobs_list/JL-01: empty pool lists 0 (cap 0 counts only)
+31: [PASS] jobs_list/JL-02: NULL pool / NULL out with cap > 0 / negative cap -> BBF_E_ARG
+31: [PASS] jobs_list/JL-03: unknown abi -> BBF_E_INCOMPATIBLE
+31: [PASS] jobs_list/JL-04: size below the v1.1.0 struct -> BBF_E_INCOMPATIBLE
+31: [PASS] jobs_list/JL-05: live jobs in submission order with owner/title/stage/fraction/cancel_requested (n=3)
+31: [PASS] jobs_list/JL-06: larger caller struct: entries strided by out[0].size, tail zeroed
+31: [PASS] jobs_list/JL-07: cap smaller than total: returns total, fills cap
+31: [PASS] jobs_list/JL-08: finished jobs newest first with results (cancelled queued job: BBF_CANCELLED)
+31: [PASS] jobs_list/JL-09: history bounded to BBF_JOBS_HISTORY=32 after handles released (n=32), newest first
+31: [PASS] jobs_list/JL-10: 1920 jobs with 2 concurrent listing threads: every snapshot consistent
+31: [PASS] jobs_list/JL-11: max_queued=2000, 1100 live jobs: bbf_jobs_list total = 1100 (contract: total available)
+31: [PASS] jobs_list/JL-12: 1100 jobs drained with 2 concurrent listing threads: every snapshot consistent
+31: [PASS] jobs_list/JL-13: snapshot copies outlive the pool (no pointers into live jobs; owner "qa.many")
+31: QA-SUMMARY suite=jobs_list pass=13 fail=0 blocked=0 open=0 unavailable_by_config=0 verdict=PASS
+32: [PASS] version/VS-01: canonical SemVer 2.0.0 forms accepted (incl. build metadata, leading-zero build ids)
+32: [PASS] version/VS-02: non-canonical forms rejected (v-prefix, leading zeros, partial, whitespace, empty ids, overflow, non-ASCII)
+32: [PASS] version/VS-03: SemVer 2.0.0 section 11 precedence chain
+32: [PASS] version/VS-04: numeric pre-release identifiers numeric and overflow-free; numeric < alphanumeric; fewer fields lower
+32: [PASS] version/VS-05: F-08: a non-canonical spelling never equals a canonical version; invalid sorts below every valid version
+32: [PASS] version/VS-06: bbf_version_cmp is a total order (antisymmetric, transitive) over valid and invalid strings
+32: [PASS] version/VS-07: build metadata ignored for precedence (SemVer 2.0.0 section 10); identity must therefore be the exact string (see A2 review F-13)
+32: [PASS] version/VS-08: constraint grammar: partial operands, caret/tilde (incl. 0.x), alternatives
+32: [PASS] version/VS-09: non-canonical version or malformed clause fails closed
+32: [PASS] version/VS-10: empty alternative fails closed (header: malformed constraints fail closed)
+32: [PASS] version/VS-11: r3: NULL/empty/whitespace/empty-alternative/malformed ranges are invalid and match nothing
+32: [PASS] version/VS-14: r3: well-formed ranges are valid
+32: [PASS] version/VS-12: r3: one pre-release admission rule for every operator (incl. *, ^, ~, <, alternatives)
+32: [PASS] version/VS-15: r3: partial caret/tilde bounds as documented (~1 = <2.0.0, ^0 = <1.0.0, ^0.2 = <0.3.0, ^0.0.3 = <0.0.4)
+32: [PASS] version/VS-16: package versions: canonical SemVer without build metadata
+32: [PASS] version/VS-17: identity is byte-exact on package-valid versions only; cmp()==0 (build metadata ignored) is not identity
+32: [PASS] version/VS-13: downgrade guard: non-canonical candidate never newer; pre-release older than release; build-metadata-only change is not newer
+32: QA-SUMMARY suite=version pass=17 fail=0 blocked=0 open=0 unavailable_by_config=0 verdict=PASS
+33: [PASS] host/HST-00: module state names (implemented at G0)
+33: [PASS] host/HST-00b: NULL host handle is safe
+33: [PASS] host/HST-01: host created
+33: [PASS] host/HST-02: declare builtin qa.echo -> BBF_OK
+33: [PASS] host/HST-03: declared but not loaded (lazy, no create())
+33: [PASS] host/HST-04: load qa.echo -> BBF_OK
+33: [PASS] host/HST-05: READY, loads=1, create() once
+33: [PASS] host/HST-06: require returns the table + instance
+33: [PASS] host/HST-07: different major qa.echo@2 not served
+33: [PASS] host/HST-08: unknown capability -> NULL + UNAVAILABLE (BBF_E_UNAVAILABLE)
+33: [PASS] host/HST-09: unload_check reports module work, cancels nothing
+33: [PASS] host/HST-10: unload_if_idle -> BUSY, untouched
+33: [PASS] host/HST-11: undrained unload -> BBF_E_TIMEOUT, still loaded, destroy() not called (BBF_E_TIMEOUT)
+33: [PASS] host/HST-12: drained unload -> OK, destroy() once, unloads=1
+33: [PASS] host/HST-13: running module job counted by unload_check (jobs=1)
+33: [PASS] host/HST-14: explicit job cancel -> CANCELLED, module stays loaded
+33: [PASS] host/HST-15: cancel-and-unload cancels the module's running job then unloads
+33: [PASS] host/HST-16: submit to an unloaded module -> NULL
+33: [PASS] host/HST-17: provider with a loaded dependent -> BUSY immediately, nothing cancelled
+33: [PASS] host/HST-18: incompatible builtin never loads (declare BBF_E_INCOMPATIBLE, load BBF_E_NOT_FOUND)
+33: [PASS] host/HST-18b: create() failure -> FAILED with message (qa: simulated create failure)
+33: [PASS] host/HST-18c: retry after failure loads
+33: [PASS] host/HST-18d: second concurrent host refused with BBF_E_STATE (DEC-017)
+33: [PASS] host/HST-19: native module without a trust gate never loads
+33: [PASS] host/HST-20: 200 load/unload cycles balanced (loads=203 unloads=203)
+33: [PASS] host/CAPS-01: capability discovery names provider and a valid state
+33: [PASS] host/HST-21: host_free unloads loaded modules
+33: [PASS] host/HST-22: denying trust gate is consulted and aborts the load (BBF_E_UNTRUSTED)
+33: QA-SUMMARY suite=host pass=28 fail=0 blocked=0 open=0 unavailable_by_config=0 verdict=PASS
+34: [PASS] dll/DLL-01: host with E-authored trust gate
+34: [PASS] dll/DLL-02: declare native module bb.test.echo (package pkg.echo) -> BBF_OK
+34: [PASS] dll/DLL-03: declared: not loaded, not mapped, gate not consulted (lazy)
+34: [PASS] dll/DLL-04: gate refusal (tampered inventory) -> VERIFY, FAILED, binary never mapped
+34: [PASS] dll/DLL-05: gate returns a relative/missing path -> load fails (BBF_E_MODULE)
+34: [PASS] dll/DLL-06: binary whose descriptor id differs from the declared module -> INCOMPATIBLE and unmapped again (BBF_E_INCOMPATIBLE)
+34: [PASS] dll/DLL-07: retry after failures loads the verified DLL ()
+34: [PASS] dll/DLL-08: require(echo@1) across the DLL boundary; UTF-8 round trip
+34: [PASS] dll/DLL-09: non-cooperative work -> TIMEOUT, module + binary stay (BBF_E_TIMEOUT)
+34: [PASS] dll/DLL-10: after TIMEOUT the instance is still callable and unload_if_idle stays BUSY
+34: [PASS] dll/DLL-11: drained unload -> OK and the binary is unmapped
+34: [PASS] dll/DLL-12: 150 load -> require -> unload cycles over the DLL boundary, unmapped after each
+34: [PASS] dll/DLL-13: no thread, module or handle growth; private bytes growth 0 B < 1 MiB
+34: [PASS] dll/DLL-14: host_free unmaps loaded native modules
+34: [PASS] dll/DLL-15: main-only bbf_host_load from a foreign thread aborts in an assert build (F-03): spawn=1 code=-1073740791
+34: QA-SUMMARY suite=dll pass=15 fail=0 blocked=0 open=0 unavailable_by_config=0 verdict=PASS
+35: [PASS] storage/STO-00: NULL config/handle safe and never success
+35: [BLOCKED] storage/STO-01: bbf_store_create_workspace not implemented; dependent checks not run: STO-02..STO-22 (scope, revisions, tx, outbox, persistence)
+35: QA-SUMMARY suite=storage pass=1 fail=0 blocked=1 open=0 unavailable_by_config=0 verdict=BLOCKED
+36: [PASS] settings/SET-00: NULL handle never success
+36: [BLOCKED] settings/SET-01: bbf_settings_open not implemented; dependent checks not run: SET-02..SET-10 (SET-01 persistence, theme fallback)
+36: QA-SUMMARY suite=settings pass=1 fail=0 blocked=1 open=0 unavailable_by_config=0 verdict=BLOCKED
+37: [PASS] packages/CLS-01: 19 PR #9 kinds map to their privilege class
+37: [PASS] packages/CLS-02: unknown / case-variant / padded kinds -> UNKNOWN (never DATA)
+37: [PASS] packages/CLS-03: class names
+37: [PASS] packages/PATH-01: plain relative paths accepted (incl. UTF-8)
+37: [PASS] packages/PATH-02: traversal, absolute, drive, reserved device, ADS, trailing dot/space, empty components rejected
+37: [PASS] packages/PATH-03: NULL -> 0
+37: [PASS] packages/ZIP-01: two plain files: extracted intact (BBF_OK)
+37: [PASS] packages/ZIP-02: ../ escape -> BBF_E_UNSAFE, expected BBF_E_UNSAFE; nothing written outside dst
+37: [PASS] packages/ZIP-03: nested ../ escape -> BBF_E_UNSAFE, expected BBF_E_UNSAFE; nothing written outside dst
+37: [PASS] packages/ZIP-04: backslash-separated parent escape -> BBF_E_UNSAFE, expected BBF_E_UNSAFE; nothing written outside dst
+37: [PASS] packages/ZIP-05: absolute path -> BBF_E_UNSAFE, expected BBF_E_UNSAFE; nothing written outside dst
+37: [PASS] packages/ZIP-06: drive letter -> BBF_E_UNSAFE, expected BBF_E_UNSAFE; nothing written outside dst
+37: [PASS] packages/ZIP-07: unix symlink entry -> BBF_E_UNSAFE, expected BBF_E_UNSAFE; nothing written outside dst
+37: [PASS] packages/ZIP-08: PE executable in a no-code package -> BBF_E_UNSAFE, expected BBF_E_UNSAFE; nothing written outside dst
+37: [PASS] packages/ZIP-09: PE content behind a data extension -> BBF_E_UNSAFE, expected BBF_E_UNSAFE; nothing written outside dst
+37: [PASS] packages/ZIP-10: 4 MiB of zeros deflated (ratio > limit) -> BBF_E_UNSAFE, expected BBF_E_UNSAFE; nothing written outside dst
+37: [PASS] packages/ZIP-11: Windows reserved device name -> BBF_E_UNSAFE, expected BBF_E_UNSAFE; nothing written outside dst
+37: [PASS] packages/ZIP-12: NTFS alternate data stream -> BBF_E_UNSAFE, expected BBF_E_UNSAFE; nothing written outside dst
+37: [PASS] packages/ZIP-13: case-insensitive duplicate -> BBF_E_UNSAFE, expected BBF_E_UNSAFE; nothing written outside dst
+37: [PASS] packages/ZIP-NULL: NULL archive path never success (BBF_E_ARG)
+37: [PASS] packages/PKG-00: NULL manager never success, never trusted
+37: [PASS] packages/PKG-01: package manager opened on empty roots
+37: [PASS] packages/PKG-02: recovery report present after open (crash recovery ran)
+37: [PASS] packages/PKG-03: production trust store empty / fail-closed (DEC-009): count=0
+37: [PASS] packages/PKG-04: catalogue over plain http to a public host -> FORBIDDEN (BBF_E_FORBIDDEN)
+37: [PASS] packages/PKG-05: catalogue from UNC (F-02 path) refused (BBF_E_FORBIDDEN)
+37: [PASS] packages/PKG-06: install without a trusted catalogue refused (BBF_E_STATE)
+37: [PASS] packages/PKG-07: unsigned offline import refused (BBF_E_UNTRUSTED)
+37: [PASS] packages/PKG-08: native entry for a package that is not installed refused (BBF_E_UNAVAILABLE)
+37: [PASS] packages/PKG-09: rollback of unknown package refused (BBF_E_NOT_FOUND)
+37: [PASS] packages/PKG-10a: production library refuses runtime insertion of a test-* key (BBF_E_FORBIDDEN, count 0)
+37: [PASS] packages/PKG-10b: production library refuses runtime insertion of any root (BBF_E_FORBIDDEN, count 0)
+37: [PASS] packages/PKG-10c: package correctly signed by a fixture key is UNTRUSTED in production (BBF_E_UNTRUSTED)
+37: QA-SUMMARY suite=packages pass=33 fail=0 blocked=0 open=0 unavailable_by_config=0 verdict=PASS
+38: [PASS] ui/FRZ-01: frozen NAVIGATION_ROUTING.json unchanged (sha256 6bef07bdac0fc0e0afb3d4e7947a7247de3ba6a267507581b2d5082b13ca0e7c)
+38: [PASS] ui/FRZ-02: frozen counts 46/11/4/2
+38: [PASS] ui/UI-00: NULL ui handle safe
+38: [BLOCKED] ui/UI-01: bbf_ui_new (headless, no services) not implemented; dependent checks not run: UI-02..UI-08 route registry
+38: QA-SUMMARY suite=ui pass=3 fail=0 blocked=1 open=0 unavailable_by_config=0 verdict=BLOCKED
+39: [PASS] app/APP-01: headless composition root starts with an explicit data root
+39: [PASS] app/APP-02: every service reports a valid status; platform OK (4 OK, 3 not implemented/unavailable)
+39: [PASS] app/APP-03: headless start does not claim a UI
+39: [PASS] app/APP-04: out-of-range service never OK
+39: [PASS] app/APP-05: startup report labels the engineering build
+39: [PASS] app/APP-06: run() in headless mode does not pretend to show a window (BBF_E_NOT_IMPLEMENTED)
+39: [PASS] app/APP-07: no network transfer at launch/shutdown (transport calls=0)
+39: [PASS] app/APP-08: 50 init/shutdown cycles, no network (cpu 0.031 s)
+39: QA-SUMMARY suite=app pass=8 fail=0 blocked=0 open=0 unavailable_by_config=0 verdict=PASS
+40: [BLOCKED] storage_mp/MP-01..MP-07: pending implementation acceptance: no bbf_store_restore/bbf_store_downgrade implementation in this tree (bbf_storage_ext.h, C-STORAGE); two-process exclusion not executed
+40: QA-SUMMARY suite=storage_mp pass=0 fail=0 blocked=1 open=0 unavailable_by_config=0 verdict=BLOCKED
+41: QA-SUMMARY suite=cr002 pass=0 fail=0 blocked=0 open=0 unavailable_by_config=1 verdict=UNAVAILABLE-BY-CONFIG
+42: [PASS] packages_signed/PKS-01: test-trust manager starts with no keys (count 0)
+42: [PASS] packages_signed/PKS-02: even the test library refuses a key id without the test- prefix (BBF_E_ARG)
+42: [PASS] packages_signed/PKS-03: fixture keys added in the test library only (data BBF_OK, native BBF_OK, count 2)
+42: [PASS] packages_signed/PKS-04: signed data package imports, becomes active and verifies (BBF_OK, active 1.0.0)
+42: [PASS] packages_signed/PKS-05: manifest altered after signing -> refused, nothing installed (BBF_E_VERIFY)
+42: [PASS] packages_signed/PKS-06: archive altered after hashing -> refused, nothing installed (BBF_E_VERIFY)
+42: [PASS] packages_signed/PKS-07: signature made for the catalogue domain (cross-document replay) -> refused, nothing installed (BBF_E_VERIFY)
+42: [PASS] packages_signed/PKS-08: no signature file -> refused, nothing installed (BBF_E_UNTRUSTED)
+42: [PASS] packages_signed/PKS-09: signer not in the store -> UNTRUSTED (BBF_E_UNTRUSTED)
+42: [PASS] packages_signed/PKS-10: data package signed by a native-only key -> UNTRUSTED (separate classes) (BBF_E_UNTRUSTED)
+42: [PASS] packages_signed/PKS-11: data-class package carrying an executable -> refused (BBF_E_UNSAFE)
+42: [PASS] packages_signed/PKS-12: signed update 1.0.0 -> 1.1.0 (BBF_OK, active 1.1.0)
+42: [PASS] packages_signed/PKS-13: validly signed lower version (downgrade below the floor) refused (BBF_E_CONFLICT, active 1.1.0)
+42: [PASS] packages_signed/PKS-14: replaying the old signed 1.0.0 does not change the active version (BBF_OK, active 1.1.0)
+42: [PASS] packages_signed/PKS-15: explicit rollback to the retained, re-verified 1.0.0 (BBF_OK, active 1.0.0)
+42: [PASS] packages_signed/PKS-16: installed payload altered on disk -> verify fails (BBF_E_VERIFY)
+42: [PASS] packages_signed/PKS-17: crash at pkg.install.staged: after recovery the package is either active and verifying, or absent and installable again (active 0, verify BBF_OK, reinstall BBF_OK); report: discarded interrupted staging qa.crash@1.0.0; TEST TRUST LIBRARY (fixture keys only; never a production build)
+42: [PASS] packages_signed/PKS-18: crash at pkg.install.moved: after recovery the package is either active and verifying, or absent and installable again (active 0, verify BBF_OK, reinstall BBF_OK); report: rolled back interrupted install qa.crash@1.0.0; TEST TRUST LIBRARY (fixture keys only; never a production build)
+42: [PASS] packages_signed/PKS-19: crash at pkg.install.committed: after recovery the package is either active and verifying, or absent and installable again (active 1, verify BBF_OK, reinstall BBF_OK); report: completed install qa.crash@1.0.0; TEST TRUST LIBRARY (fixture keys only; never a production build)
+42: QA-SUMMARY suite=packages_signed pass=19 fail=0 blocked=0 open=0 unavailable_by_config=0 verdict=PASS
+43: [PASS] packages/PKG-10d: fixture-trust markers present in the test-trust library, absent from bb_packages and blueberry
+43: QA-SUMMARY suite=pkg_isolation pass=1 fail=0 blocked=0 open=0 unavailable_by_config=0 verdict=PASS
+100% tests passed out of 42
+	 35 - qa_storage (Skipped)
+	 36 - qa_settings (Skipped)
+	 38 - qa_ui (Skipped)
+	 40 - qa_storage_mp (Skipped)
+	 41 - qa_cr002 (Skipped)
+15: soak cycles=300 elapsed_s=0.08 ran=300
+100% tests passed out of 1

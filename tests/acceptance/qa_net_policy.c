@@ -37,6 +37,32 @@ static int qa_mount_point(const wchar_t *dir, const wchar_t *subst) {
     if (!ok) { RemoveDirectoryW(dir); return 0; }
     return 1;
 }
+/* crafted directory symlink (IO_REPARSE_TAG_SYMLINK) with an arbitrary substitute name and flags (1 = relative); the OS
+ * stores the bytes verbatim, so drive-relative / rooted "relative" targets that CreateSymbolicLinkW would normalise can be
+ * exercised. Needs SeCreateSymbolicLinkPrivilege (CI runners are elevated); failure is reported BLOCKED, never PASS */
+static int qa_raw_symlink(const wchar_t *dir, const wchar_t *subst, unsigned flags) {
+    unsigned char buf[2048]; size_t sl = wcslen(subst) * 2, k, dl; DWORD got = 0; HANDLE h; BOOL ok;
+    if (!CreateDirectoryW(dir, NULL)) return 0;
+    memset(buf, 0, sizeof buf);
+    dl = 12 + sl + sl;                                                            /* header + substitute + print */
+    if (8 + dl > sizeof buf) { RemoveDirectoryW(dir); return 0; }
+    buf[0] = 0x0C; buf[1] = 0x00; buf[2] = 0x00; buf[3] = 0xA0;                 /* IO_REPARSE_TAG_SYMLINK */
+    buf[4] = (unsigned char)(dl & 0xFF); buf[5] = (unsigned char)(dl >> 8);
+    buf[8] = 0; buf[9] = 0; buf[10] = (unsigned char)(sl & 0xFF); buf[11] = (unsigned char)(sl >> 8);  /* substitute @0 */
+    buf[12] = (unsigned char)(sl & 0xFF); buf[13] = (unsigned char)(sl >> 8);                          /* print @sl */
+    buf[14] = (unsigned char)(sl & 0xFF); buf[15] = (unsigned char)(sl >> 8);
+    buf[16] = (unsigned char)(flags & 0xFF);
+    for (k = 0; k < sl / 2; k++) {
+        buf[20 + 2 * k] = (unsigned char)(subst[k] & 0xFF); buf[21 + 2 * k] = (unsigned char)(subst[k] >> 8);
+        buf[20 + sl + 2 * k] = (unsigned char)(subst[k] & 0xFF); buf[21 + sl + 2 * k] = (unsigned char)(subst[k] >> 8);
+    }
+    h = CreateFileW(dir, GENERIC_WRITE, 0, NULL, OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT | FILE_FLAG_BACKUP_SEMANTICS, NULL);
+    if (h == INVALID_HANDLE_VALUE) { RemoveDirectoryW(dir); return 0; }
+    ok = DeviceIoControl(h, FSCTL_SET_REPARSE_POINT, buf, (DWORD)(8 + dl), NULL, 0, &got, NULL);
+    CloseHandle(h);
+    if (!ok) { RemoveDirectoryW(dir); return 0; }
+    return 1;
+}
 static int qa_reachable(const wchar_t *p) {   /* does following the link actually reach the target? (evidence only) */
     HANDLE h = CreateFileW(p, 0, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, NULL);
     if (h == INVALID_HANDLE_VALUE) return 0;
@@ -127,6 +153,97 @@ static void qa_reparse_suite(const char *rd) {
             } else printf("   note: F14-16 NOT RUN (%lu)\n", (unsigned long)GetLastError());
         }
         RemoveDirectoryW(wl);
+    }
+    {   /* F-21 namespace classification (r4): crafted junctions with substitute names in every unsupported namespace,
+         * case-variant local forms, and volume-GUID traversal through a real local volume */
+        static const struct { const char *id, *why; const wchar_t *sub; int want_ok; } ns[] = {
+            { "F14-19", "junction -> \\??\\UnC\\localhost\\C$ (mixed case)", L"\\??\\UnC\\localhost\\C$\\Windows", 0 },
+            { "F14-20", "junction -> \\??\\GLOBAL??\\UNC\\localhost\\C$", L"\\??\\GLOBAL??\\UNC\\localhost\\C$\\Windows", 0 },
+            { "F14-21", "junction -> \\??\\gLoBaLrOoT\\Device\\Mup\\localhost\\C$", L"\\??\\gLoBaLrOoT\\Device\\Mup\\localhost\\C$\\Windows", 0 },
+            { "F14-22", "junction -> \\??\\pipe\\x", L"\\??\\pipe\\x", 0 },
+            { "F14-23", "junction -> \\??\\Volume{not-a-guid}\\", L"\\??\\Volume{not-a-guid}\\", 0 },
+            { "F14-24", "junction -> \\??\\Device\\Mup\\localhost\\C$", L"\\??\\Device\\Mup\\localhost\\C$", 0 },
+        };
+        size_t q; int st;
+        for (q = 0; q < sizeof ns / sizeof *ns; q++) {
+            swprintf(wl, 700, L"%ls\\ns%u", wd, (unsigned)q);
+            if (!qa_mount_point(wl, ns[q].sub)) { printf("   note: %s NOT RUN (FSCTL refused: %lu)\n", ns[q].id, (unsigned long)GetLastError()); continue; }
+            swprintf(wx, 800, L"%ls\\win.ini", wl); WideCharToMultiByte(CP_UTF8, 0, wx, -1, u8, sizeof u8, NULL, NULL);
+            st = bbf_path_is_local(u8, &e);
+            qa_expect(ns[q].id, st == BBF_E_FORBIDDEN, "%s: %s", ns[q].why, bbf_status_name(st));
+            RemoveDirectoryW(wl);
+        }
+        {   /* local volume GUID of the temp drive: lower/upper case, trailing paths, '..' refused */
+            wchar_t root3[4] = { wd[0], L':', L'\\', 0 }, vg[64], sub[160], lowc[160];
+            if (GetVolumeNameForVolumeMountPointW(root3, vg, 64)) {      /* "\\?\Volume{...}\" */
+                size_t L = wcslen(vg), c;
+                swprintf(sub, 160, L"\\??\\%ls", vg + 4);                 /* "\??\Volume{...}\" */
+                swprintf(wl, 700, L"%ls\\vol_up", wd);
+                if (qa_mount_point(wl, sub)) {
+                    swprintf(wx, 800, L"%ls\\Windows\\win.ini", wl); WideCharToMultiByte(CP_UTF8, 0, wx, -1, u8, sizeof u8, NULL, NULL);
+                    st = bbf_path_is_local(u8, &e);
+                    qa_expect("F14-25", st == BBF_OK, "junction -> local \\??\\Volume{GUID}\\ allowed and walked: %s", bbf_status_name(st));
+                    RemoveDirectoryW(wl);
+                } else printf("   note: F14-25 NOT RUN (%lu)\n", (unsigned long)GetLastError());
+                wcscpy(lowc, sub); for (c = 0; lowc[c]; c++) if (lowc[c] >= L'A' && lowc[c] <= L'Z') lowc[c] = (wchar_t)(lowc[c] + 32);
+                swprintf(wl, 700, L"%ls\\vol_low", wd);
+                if (qa_mount_point(wl, lowc)) {
+                    swprintf(wx, 800, L"%ls\\x.zip", wl); WideCharToMultiByte(CP_UTF8, 0, wx, -1, u8, sizeof u8, NULL, NULL);
+                    st = bbf_path_is_local(u8, &e);
+                    qa_expect("F14-26", st == BBF_OK, "junction -> \\??\\volume{guid}\\ (lower case) allowed: %s", bbf_status_name(st));
+                    RemoveDirectoryW(wl);
+                } else printf("   note: F14-26 NOT RUN (%lu)\n", (unsigned long)GetLastError());
+                (void)L;
+                {   /* volume GUID path that walks into a symlink to UNC: still refused after traversal */
+                    wchar_t inner[700], rel[700], sub2[700];
+                    swprintf(inner, 700, L"%ls\\vin", wd); CreateDirectoryW(inner, NULL);
+                    swprintf(rel, 700, L"%ls\\vin\\to_unc", wd);
+                    if (CreateSymbolicLinkW(rel, L"\\\\localhost\\C$\\Windows", 0x3)) {
+                        swprintf(sub2, 700, L"%ls%ls", sub, wd + 3);          /* \??\Volume{..}\<temp path without X:\> */
+                        swprintf(wl, 700, L"%ls\\vol_deep", wd);
+                        if (qa_mount_point(wl, sub2)) {
+                            swprintf(wx, 800, L"%ls\\vin\\to_unc\\win.ini", wl); WideCharToMultiByte(CP_UTF8, 0, wx, -1, u8, sizeof u8, NULL, NULL);
+                            st = bbf_path_is_local(u8, &e);
+                            qa_expect("F14-27", st == BBF_E_FORBIDDEN, "volume-GUID junction -> dir holding a symlink to UNC: %s", bbf_status_name(st));
+                            RemoveDirectoryW(wl);
+                        } else printf("   note: F14-27 NOT RUN (%lu)\n", (unsigned long)GetLastError());
+                        RemoveDirectoryW(rel);
+                    } else printf("   note: F14-27 NOT RUN (%lu)\n", (unsigned long)GetLastError());
+                    RemoveDirectoryW(inner);
+                }
+            } else printf("   note: F14-25..27 NOT RUN (no volume GUID: %lu)\n", (unsigned long)GetLastError());
+        }
+        {   /* F14-28 (tightened, F-21 spec: a relative symlink whose target contains ':' or starts with a separator is
+             * ambiguous -> BBF_E_FORBIDDEN). The reparse data is written verbatim with SYMLINK_FLAG_RELATIVE so the OS does
+             * not normalise it (CreateSymbolicLinkW turned "d:" into an absolute target, which made the r4 case vacuous). */
+            static const struct { const char *id; const wchar_t *sub; const char *why; } dr[] = {
+                { "F14-28", L"C:Windows", "relative symlink, drive-relative target \"C:Windows\"" },
+                { "F14-28b", L"\\Windows", "relative symlink, root-relative target \"\\Windows\"" },
+                { "F14-28c", L"sub:stream", "relative symlink, target with ':' (stream syntax)" },
+                { "F14-28d", L"\\\\localhost\\C$", "relative-flagged symlink, UNC target" },
+            };
+            wchar_t dl[8] = { (wchar_t)(wd[0] | 0x20), L':', 0 }, sub[700];
+            size_t q2;
+            (void)dl;
+            for (q2 = 0; q2 < sizeof dr / sizeof *dr; q2++) {
+                swprintf(wl, 700, L"%ls\\drel%u", wd, (unsigned)q2);
+                if (qa_raw_symlink(wl, dr[q2].sub, 1u)) {
+                    swprintf(wx, 800, L"%ls\\win.ini", wl); WideCharToMultiByte(CP_UTF8, 0, wx, -1, u8, sizeof u8, NULL, NULL);
+                    st = bbf_path_is_local(u8, &e);
+                    qa_expect(dr[q2].id, st == BBF_E_FORBIDDEN, "%s -> BBF_E_FORBIDDEN: %s", dr[q2].why, bbf_status_name(st));
+                    RemoveDirectoryW(wl);
+                } else qa_blocked(dr[q2].id, "FSCTL_SET_REPARSE_POINT for a raw relative symlink refused (%lu); case not exercised",
+                                  (unsigned long)GetLastError());
+            }
+            swprintf(sub, 700, L"\\??\\%c:\\Windows", (wchar_t)(wd[0] | 0x20));
+            swprintf(wl, 700, L"%ls\\jlowdrive", wd);
+            if (qa_mount_point(wl, sub)) {
+                swprintf(wx, 800, L"%ls\\win.ini", wl); WideCharToMultiByte(CP_UTF8, 0, wx, -1, u8, sizeof u8, NULL, NULL);
+                st = bbf_path_is_local(u8, &e);
+                qa_expect("F14-29", st == BBF_OK, "junction -> \\??\\%c:\\Windows (lower-case drive) allowed: %s", (char)(wd[0] | 0x20), bbf_status_name(st));
+                RemoveDirectoryW(wl);
+            } else printf("   note: F14-29 NOT RUN (%lu)\n", (unsigned long)GetLastError());
+        }
     }
     if (rd && rd[0] && rd[1] == ':') {   /* links into the mapped network drive */
         int st;

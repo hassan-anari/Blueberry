@@ -858,6 +858,55 @@ int bbf_read_file(const char *path, char **data, size_t *len) {
  * O_NOFOLLOW): a pre-placed file, symlink or hard link at a temporary name is never opened or truncated. The rename then
  * replaces the destination's directory entry (MoveFileExW REPLACE_EXISTING|WRITE_THROUGH / rename), so an existing hard
  * link or symlink at `path` is replaced, never written through. */
+#if defined(_WIN32)
+/* F-37 (v1.3.0): replace `dst` with the file open on `h` (opened with DELETE access) using POSIX rename semantics
+ * (SetFileInformationByHandle FileRenameInfoEx, FILE_RENAME_FLAG_REPLACE_IF_EXISTS | FILE_RENAME_FLAG_POSIX_SEMANTICS,
+ * Windows 10 1607+ on NTFS/ReFS). Legacy MoveFileExW refuses to replace a destination that any process holds open, even
+ * with delete sharing (measured: run 48151475732, BBF_E_BUSY); POSIX semantics replace the directory entry while such
+ * handles stay valid and keep reading the old object. Renaming through the handle also means the object renamed is
+ * exactly the temporary this call created (no second open by name). Returns BBF_OK, a mapped status, or 1 when the
+ * volume/OS does not support the operation (the caller then falls back to MoveFileExW, the v1.2.0 behaviour). The
+ * destination name is resolved like Win32 (GetFullPathNameW) and passed in "\\?\X:\..." form; rooted forms (UNC,
+ * device, NT) are not handled here (1: fallback, where the existing rules apply). */
+typedef struct bbf__rename_info_ex { DWORD flags; HANDLE root; DWORD name_bytes; WCHAR name[1]; } bbf__rename_info_ex;
+static int rename_by_handle_posix(HANDLE h, const char *dst) {
+    wchar_t *w = wide_raw(dst), *full;
+    DWORD need, got, e;
+    size_t n, bytes;
+    bbf__rename_info_ex *ri;
+    BOOL ok;
+    if (!w) return BBF_E_FORMAT;
+    if (w[0] == L'\\' || w[0] == L'/') { free(w); return 1; }
+    need = GetFullPathNameW(w, 0, NULL, NULL);
+    if (need == 0 || need > 32767) { free(w); return 1; }
+    full = (wchar_t *)malloc(sizeof(wchar_t) * (need + 5));
+    if (!full) { free(w); return BBF_E_INTERNAL; }
+    wcscpy(full, L"\\\\?\\");
+    got = GetFullPathNameW(w, need + 1, full + 4, NULL);
+    free(w);
+    if (got == 0 || got > need || !(((full[4] | 0x20) >= L'a' && (full[4] | 0x20) <= L'z') && full[5] == L':' && full[6] == L'\\')) {
+        free(full);
+        return 1;
+    }
+    n = wcslen(full);
+    bytes = offsetof(bbf__rename_info_ex, name) + (n + 1) * sizeof(WCHAR);
+    ri = (bbf__rename_info_ex *)calloc(1, bytes);
+    if (!ri) { free(full); return BBF_E_INTERNAL; }
+    ri->flags = 0x1 /* FILE_RENAME_FLAG_REPLACE_IF_EXISTS */ | 0x2 /* FILE_RENAME_FLAG_POSIX_SEMANTICS */;
+    ri->root = NULL;
+    ri->name_bytes = (DWORD)(n * sizeof(WCHAR));
+    memcpy((char *)ri + offsetof(bbf__rename_info_ex, name), full, (n + 1) * sizeof(WCHAR));   /* variable-length tail */
+    free(full);
+    ok = SetFileInformationByHandle(h, (FILE_INFO_BY_HANDLE_CLASS)22 /* FileRenameInfoEx */, ri, (DWORD)bytes);
+    e = ok ? 0 : GetLastError();
+    free(ri);
+    if (ok) return BBF_OK;
+    if (e == ERROR_INVALID_PARAMETER || e == ERROR_NOT_SUPPORTED || e == ERROR_INVALID_FUNCTION || e == ERROR_CALL_NOT_IMPLEMENTED)
+        return 1;
+    return map_win_err(e);
+}
+#endif
+
 int bbf_write_file_atomic(const char *path, const void *data, size_t len) {
     static volatile long seq;
     char *tmp;
@@ -883,7 +932,7 @@ int bbf_write_file_atomic(const char *path, const void *data, size_t len) {
             HANDLE h;
             DWORD wr = 0, e;
             if (!w) { free(tmp); return BBF_E_FORMAT; }
-            h = CreateFileW(w, GENERIC_WRITE, 0, NULL, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, NULL);
+            h = CreateFileW(w, GENERIC_WRITE | DELETE, 0, NULL, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, NULL);
             if (h == INVALID_HANDLE_VALUE) {
                 e = GetLastError();
                 free(w);
@@ -902,9 +951,15 @@ int bbf_write_file_atomic(const char *path, const void *data, size_t len) {
                 }
             }
             if (r == BBF_OK && !FlushFileBuffers(h)) r = map_win_err(GetLastError());
+            if (r != BBF_OK) { CloseHandle(h); DeleteFileW(w); free(w); free(tmp); return r; }
+            bbf_crash_point("fs.atomic.before_rename");
+            r = rename_by_handle_posix(h, path);              /* F-37: replaces even while readers hold the target */
             CloseHandle(h);
-            if (r != BBF_OK) { DeleteFileW(w); free(w); free(tmp); return r == BBF_OK ? BBF_E_IO : r; }
+            if (r == 1) r = bbf_rename(tmp, path);           /* unsupported volume/OS: v1.2.0 MoveFileExW path */
+            if (r != BBF_OK) DeleteFileW(w);                 /* the temporary is still at its own name */
             free(w);
+            free(tmp);
+            return r;
         }
 #else
         {

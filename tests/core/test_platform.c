@@ -176,7 +176,9 @@ int main(void) {
         CHECK(bad == 0);                                /* a new reader sees the complete new content */
         bbf_free(data); data = NULL;
         CHECK_EQ_INT(count_atomic_temps(p1, "reader-replace.bin"), 0);
-        printf("reader_share_delete=checked replace=%s chunks=%d mixed=%d\n", bbf_status_name(st.replace_rc), st.chunks, st.mixed);
+        printf("reader_share_delete=%s replace=%s chunks=%d mixed=%d\n",
+               (st.replace_rc == BBF_OK && st.mixed == 0 && st.chunks >= 2 && bad == 0 && len == 100000) ? "checked" : "FAILED",
+               bbf_status_name(st.replace_rc), st.chunks, st.mixed);
         CHECK_EQ_INT(bbf_remove(rp), BBF_OK);
     }
     CHECK(bbf_read_file("definitely/not/here.json", &data, &len) == BBF_E_NOT_FOUND && data == NULL);

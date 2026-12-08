@@ -69,6 +69,10 @@ Until then E reports these checks as BLOCKED/NOT RUN, never PASS.
 ## Icons — Hugeicons Stroke Rounded (owner decision 2026-12-08, PH02-DEC-021; supersedes the Lucide direction below)
 B implements the migration in `src/ui/**` (assets, notices, licence check for DEC-007); no competing icon system. The
 Lucide notes below are historical until B completes the migration.
+**Status (PH02-CR-003):** B's migration is implemented on UI PR #14 @ `28ddfd8` (Hugeicons free 4.4.0, MIT, one committed
+font, configure gate `bb_iconfont_check.py`). Core-owned references (`THIRD_PARTY_NOTICES.md`, `SOURCE_TRANSFER_MAP.md`,
+`cmake/BBDepsLock.cmake`) now name it; Lucide entries stay labelled as superseded until #14 is integrated. Central design
+documents that still name Lucide are listed in `CR-003.md` §8 for the final integration.
 
 ## Icons — Lucide (owner confirmation 2026-12-08, superseded by PH02-DEC-021)
 Lucide `0.468.0` is the visual baseline (PH02-DEC-005 decided), under ISC with brand-icon trademark obligations

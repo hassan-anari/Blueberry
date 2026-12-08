@@ -23,7 +23,16 @@ set(BB_VAZIRMATN_URL "https://github.com/rastikerdar/vazirmatn/releases/download
 set(BB_VAZIRMATN_SHA256 0a9afd41967e6f57096a56a181a23f81a2b999b62f1f2a4e4b26736580854fdb)
 set(BB_INTER_URL "https://github.com/rsms/inter/releases/download/v4.1/Inter-4.1.zip")
 set(BB_INTER_SHA256 9883fdd4a49d4fb66bd8177ba6625ef9a64aa45899767dde3d36aa425756b11e)
-# --- icons (B-UI, ISC): PH02-DEC-005 — approved 272-icon subset is byte-identical to 0.468.0; no upgrade to 1.69.0
+# --- icons (B-UI)
+# PH02-DEC-021 (owner 2026-12-08) supersedes the Lucide direction of PH02-DEC-005. Exact implementation in UI PR #14 @
+# 28ddfd8: Hugeicons Stroke Rounded free, npm @hugeicons/core-free-icons 4.4.0 (MIT), upstream hugeicons/hugeicons
+# @4fd1c2d5572f832eb908d401ca95a18013069abf. B's assets/ui/icons/HUGEICONS.lock is authoritative (font, map and license
+# SHA-256, configure-time gate); these two values mirror it for reference and are not fetched by the build (the font is
+# generated offline and committed by B). PH02-CR-003.
+set(BB_HUGEICONS_URL "https://registry.npmjs.org/@hugeicons/core-free-icons/-/core-free-icons-4.4.0.tgz")
+set(BB_HUGEICONS_SHA256 c69dae55981a6316bcfe90037dc54dab008367d032344930d1f021a3c691c3d1)
+# Historical (accepted baseline 2baa1ed, PH02-DEC-005, ISC): kept until PR #14 is integrated, then removed by A. No
+# target in the core tree fetches it.
 set(BB_LUCIDE_URL "https://registry.npmjs.org/lucide-static/-/lucide-static-0.468.0.tgz")
 set(BB_LUCIDE_SHA256 d87c47325f0b2ac3ad2d6f056889da32b8f1216eafe4ed6534bc02786effe8cc)
 

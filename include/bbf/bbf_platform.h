@@ -52,7 +52,12 @@ BBF_API int bbf_read_file(const char *path, char **data, size_t *len); /* owned,
  * at that name is never opened. On success and on every reported failure the temporary is removed; only a crash (or
  * power loss) between creation and rename can leave one behind. Sweepers must match the full pattern and must not
  * remove a temporary whose <pid> is a live process (C's bb_stg_tmp_orphan rule). The legacy name "<path>.tmp" is never
- * written by v1.2.0+. BBF_E_DISK_FULL on ENOSPC; BBF_E_BUSY when the destination is held open without delete sharing. */
+ * written by v1.2.0+. Windows replacement (F-37, v1.3.0): the temporary is renamed over path through its own handle with
+ * POSIX semantics (FileRenameInfoEx REPLACE_IF_EXISTS|POSIX_SEMANTICS), so it succeeds while readers that share delete
+ * (every bbf_read_file / bbf_sha256_file reader) hold path open; they keep reading the old object. Where the volume or
+ * OS lacks that operation it falls back to MoveFileExW(REPLACE_EXISTING|WRITE_THROUGH) (v1.2.0 behaviour).
+ * BBF_E_DISK_FULL on ENOSPC; BBF_E_BUSY when the destination is held open without delete sharing (e.g. a bbf_file writer,
+ * another program) — callers that must not fail on that keep a bounded retry. */
 BBF_API int bbf_write_file_atomic(const char *path, const void *data, size_t len);
 BBF_API int bbf_path_join(char *out, size_t cap, const char *a, const char *b);
 BBF_API int bbf_disk_free_bytes(const char *path, uint64_t *free_bytes);

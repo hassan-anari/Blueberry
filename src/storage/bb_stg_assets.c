@@ -89,10 +89,10 @@ int bb_asset_check(bbf_store *s, const bbf_scope *sc, const char *asset_id, int 
         if (rc == BBF_E_NOT_FOUND) st = BB_ASSET_MISSING;
         else if (rc) return bbf_err(err, rc, "storage", "cannot hash asset");
         else st = strcmp(sha, r.sha) == 0 ? BB_ASSET_OK : BB_ASSET_MISMATCH;
+    } else if (!strcmp(r.status, BB_ASSET_MISMATCH)) {
+        st = BB_ASSET_MISMATCH;   /* a quick check never clears or softens a proven mismatch */
     } else if ((int64_t)size != r.size || mtime != r.mtime) {
         st = BB_ASSET_STALE;
-    } else if (!strcmp(r.status, BB_ASSET_MISMATCH)) {
-        st = BB_ASSET_MISMATCH;   /* a quick check never clears a proven mismatch */
     }
     bbf_strlcpy(out_status, st, 16);
     rc = bb_stg_wbegin(s, err);
@@ -141,9 +141,9 @@ char *bb_asset_get_json(bbf_store *s, const bbf_scope *sc, const char *asset_id,
     if (!bb_stg_valid_id(asset_id)) { bbf_err(err, BBF_E_ARG, "storage", "invalid asset id"); return NULL; }
     out = bb_stg_query_json(s->db, "SELECT json_object('id',a.id,'content_id',a.content_id,'kind',a.kind,'path',a.path,'size',a.size,"
                                    "'mtime_ms',a.mtime_ms,'sha256',a.sha256,'status',a.status,'rev',a.rev,'verified_ms',a.verified_ms,"
-                                   "'history',(SELECT json_group_array(json_object('event',event,'old_path',old_path,'new_path',new_path,"
+                                   "'history',json((SELECT json_group_array(json_object('event',event,'old_path',old_path,'new_path',new_path,"
                                    "'old_sha256',old_sha256,'new_sha256',new_sha256,'status',status,'at_ms',at_ms)) FROM"
-                                   " (SELECT * FROM asset_event e WHERE e.asset_id=a.id ORDER BY seq)))"
+                                   " (SELECT * FROM asset_event e WHERE e.asset_id=a.id ORDER BY seq))))"
                                    " FROM asset a WHERE a.id=? AND a.workspace_id=? AND a.brand_id=?",
                             "sss", asset_id, sc->workspace_id, sc->brand_id);
     if (!out) bbf_err(err, BBF_E_NOT_FOUND, "storage", "asset not found in this scope");

@@ -245,6 +245,41 @@ static void test_explicit_transactions(stg_env *v) {
     bbf_store_close(s);
 }
 
+/* long paths (> 260 chars, Windows MAX_PATH): asset files must work (\\?\ prefix inside storage); the database under a
+ * long root must either work or fail cleanly with nothing half-created. The outcome is printed as evidence. */
+static void test_long_paths(stg_env *v) {
+    bbf_error e;
+    char deep[BB_STG_PATH_MAX], f[BB_STG_PATH_MAX], sha[65], ws[37];
+    stg_env lv;
+    int i, rc;
+    bbf_strlcpy(deep, v->root, sizeof deep);
+    for (i = 0; i < 6; i++) {
+        char tmp[BB_STG_PATH_MAX];
+        bbf_strlcpy(tmp, deep, sizeof tmp);
+        bb_stg_join(deep, sizeof deep, tmp, "a long directory name with spaces \xd9\x85\xd8\xb3\xdb\x8c\xd8\xb1");
+    }
+    CHECK(strlen(deep) > 260);
+    CHECK(bb_stg_mkdirs(deep) == BBF_OK);
+    bb_stg_join(f, sizeof f, deep, "clip.bin");
+    CHECK(stg_write_text(f, "long path bytes") == BBF_OK);
+    CHECK(bb_stg_sha256_file(f, sha, NULL) == BBF_OK);
+    memset(&lv, 0, sizeof lv);
+    bbf_strlcpy(lv.root, deep, sizeof lv.root);
+    lv.cfg = v->cfg;
+    lv.cfg.user_root = deep;
+    rc = bbf_store_create_workspace(&lv.cfg, "deep", ws, &e);
+    printf("EVIDENCE long_path_len=%u db_create=%s%s%s\n", (unsigned)strlen(deep), bbf_status_name(rc), rc ? " " : "", rc ? e.message : "");
+    if (rc == BBF_OK) {
+        bbf_store *s = bbf_store_open(&lv.cfg, ws, &e);
+        CHECK(s != NULL);
+        bbf_store_close(s);
+    } else {
+        char *j = bbf_store_list_workspaces_json(&lv.cfg, &e);
+        CHECK(j && !strcmp(j, "[]"));                     /* nothing half-created is listed */
+        bbf_free(j);
+    }
+}
+
 int main(void) {
     stg_env v;
     stg_env_init(&v, "core");
@@ -253,6 +288,7 @@ int main(void) {
     test_integrity_rules(&v);
     test_api_guards(&v);
     test_explicit_transactions(&v);
+    test_long_paths(&v);
     stg_rmtree(v.root);
     return CHECK_DONE("test_storage_core");
 }

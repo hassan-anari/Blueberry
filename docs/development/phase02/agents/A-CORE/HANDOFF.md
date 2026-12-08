@@ -213,3 +213,29 @@ fixture `tests/fixtures/test_child`. Changed: `bbf_pkg.h` (+`bbf_pkg_trust_gate`
 
 **Next action:** E review of the exact CR-002 head; then D adopts (`bbf_net_transport`, `bbf_file`, `bbf_update`,
 `bbf_activation`). Do not integrate before E GO and owner instruction.
+
+---
+
+## CR-002 r2 — consolidated remediation candidate (2026-12-08)
+
+| Field | Value |
+|---|---|
+| Branch / PR | `phase02/core-cr002` → Draft PR #21 (base `phase02/integration`) |
+| Integration baseline | `48a2f52` = `57cd39a` + E PR #23 `ac62b60` (baseline run 48087632531, merged-SHA heavy run 48088559950, both PASS); synced into core-cr002 by normal merge `1499f27` |
+| Tested executable candidate | see PR #21 READY comment (`bc3cbaf` unless superseded); later commits docs-only `[skip ci]` |
+| Design / dispositions / checklist | `contracts/CR-002.md` §"Revision r2" |
+| Decisions | DEC-011 DECIDED (layout), DEC-020 PROPOSED r2, DEC-021 Hugeicons (B implements); DEC-007/008/009 OPEN |
+
+**Production implementation (A):** F-24..F-32 fixes (`src/platform/bbf_net*.c`, `bbf_file.c`, `bbf_activation.c`,
+`src/app/launcher_main.c`); CR-C-05 long paths + BUSY (`bbf_fs.c`, `src/core/bbf_crypto.c`); REQ-6 (`src/core/bbf_jobs.c`);
+REQ-7 (`bbf_fs.c`). **Interface-only:** `bbf_pkgreg.h` (C implements), `bbf_update.h` (D implements). **Fixture
+evidence:** loopback HTTP fixture (no live endpoint), local links/junctions/hard links, mapped drive Z: on CI.
+**NOT RUN (manual):** live certificate revocation, cloud placeholder reasons, ACCESS_DENIED wait on a non-elevated
+host, clean-machine activation.
+
+**Local notes:** Linux evidence only for sanitizers (ASan+UBSan: all A suites + qa_cr002 PASS when SIGPIPE is ignored;
+E's fixture server sends after a client closes, which raises SIGPIPE under ctest on Linux only — QA-owned, Windows
+unaffected). The sandbox workspace filesystem (FUSE) reports stale hard-link counts; run link tests from /tmp.
+
+**Next action:** independent E review of the exact candidate; then B/C/D adoption per CR-002 §"Adoption instructions".
+Do not merge PR #21 before E GO and owner approval.

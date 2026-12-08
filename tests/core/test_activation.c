@@ -17,7 +17,7 @@
 #include <unistd.h>
 #endif
 
-static char root[1024], root2[1024];
+static char root[512], root2[512];
 static bbf_error e;
 
 static void native(char *p) {

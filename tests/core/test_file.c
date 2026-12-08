@@ -16,7 +16,7 @@
 #include <unistd.h>
 #endif
 
-static char base[1024];
+static char base[512];
 static void P(char *out, const char *name) { snprintf(out, 1024, "%s/%s", base, name); }
 
 int main(void) {

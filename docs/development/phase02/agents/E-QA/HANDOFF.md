@@ -60,3 +60,12 @@ A2-GO for `phase02/core@70e762dd133fd00942e4a0cbbd9e863bb3078eff`. F-21 is resol
 - **DEC-011:** interface reviewed; implementation NOT ACCEPTED. Conditions D11-1..9.
 - **Details:** `docs/development/phase02/qa/CR002_R2_REVIEW.md`.
 - **Next for E:** C/D registry implementation review; manual acceptance items.
+
+## 2026-12-08 — Storage PR #15 / Packages PR #16 focused acceptance (QA PR #25)
+Baseline `2baa1ed` (phase02/qa fast-forwarded). Candidates: C `d0d3ac6` (code `494667c`), D `d2748c0` (code `893b80e`).
+Review-only combined candidate R12e `60a1ef1` (normal merge tree of C+D + tests/acceptance @ `88cc7fa`), run 48151536628.
+Verdicts: Storage **GO** (conditions); Packages **conditional GO on interim-json only**, F-38 (P1) in the pkgreg
+configuration; combined real registry **NO-GO** (REQ D-09, REQ D-10, CR-C-06 missing; F-38). qa_registry_real 24/0/1 OPEN
+(CR-C-06 reproduced). New: F-38 (P1, D + A), F-39 (P2, D). REQ D-11 WINHTTP gate unresolved (A). Details:
+`docs/development/phase02/qa/STORAGE_PACKAGES_REVIEW.md`. Next for E: re-run qa_registry_real once D-09/D-10/CR-C-06 land
+and D fixes F-38/F-39; then the import gate and heavy soak on the combined tree.

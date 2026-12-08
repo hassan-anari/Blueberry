@@ -1,8 +1,11 @@
 /* C-STORAGE package-version pins: content/brand/workspace/template holders reference an EXACT package version.
- * D's garbage collector asks bb_store_package_referenced() before removing a version; the answer covers every
+ * D's garbage collector asks bbf_store_package_referenced() before removing a version; the answer covers every
  * workspace and fails closed when any workspace cannot be read. Pins are released, never deleted (history).
  * Provenance: content_pin table from PR #9 src/core/bbf_project.c migration v1->v2 @ e078bf7, generalised to typed
- * holders with release semantics (DEC-011: D persists through C's API, no private package DB handle). */
+ * holders with release semantics (DEC-011: D persists through C's API, no private package DB handle).
+ * Identity (v1.1.0 F-13/F-18.4): a pin names exactly one version. version must satisfy bbf_version_package_valid()
+ * (canonical SemVer 2.0.0 without build metadata), else BBF_E_ARG; matching is byte-exact (BINARY collation on a STRICT
+ * TEXT column, the same rule as bbf_version_identical), never precedence-equal and never a range. */
 #include "bb_stg_internal.h"
 #include <string.h>
 
@@ -13,15 +16,15 @@ static int pkg_id_ok(const char *p) {
     return 1;
 }
 
-int bb_pin_add(bbf_store *s, const bbf_scope *sc, const char *holder_kind, const char *holder_id, const char *package_id,
+int bbf_pin_add(bbf_store *s, const bbf_scope *sc, const char *holder_kind, const char *holder_id, const char *package_id,
                const char *version, char out_pin_id[37], bbf_error *err) {
     int rc;
     if (out_pin_id) out_pin_id[0] = 0;
     rc = bb_stg_check_scope(s, sc, err);
     if (rc) return rc;
     if (s->schema < 2) return bbf_err(err, BBF_E_STATE, "storage", "pins require schema 2");
-    if (!out_pin_id || !holder_kind || !bb_stg_valid_id(holder_id) || !pkg_id_ok(package_id) || !bbf_version_valid(version))
-        return bbf_err(err, BBF_E_ARG, "storage", "invalid pin (package id a-z0-9._-, exact SemVer version)");
+    if (!out_pin_id || !holder_kind || !bb_stg_valid_id(holder_id) || !pkg_id_ok(package_id) || !bbf_version_package_valid(version))
+        return bbf_err(err, BBF_E_ARG, "storage", "invalid pin (package id a-z0-9._-, canonical SemVer without build metadata)");
     if (!strcmp(holder_kind, "content")) {
         sqlite3_stmt *st = bb_stg_prep(s->db, "SELECT 1 FROM content_item WHERE id=? AND workspace_id=? AND brand_id=?", "sss",
                                        holder_id, sc->workspace_id, sc->brand_id);
@@ -47,7 +50,7 @@ int bb_pin_add(bbf_store *s, const bbf_scope *sc, const char *holder_kind, const
     return rc;
 }
 
-int bb_pin_release(bbf_store *s, const bbf_scope *sc, const char *pin_id, bbf_error *err) {
+int bbf_pin_release(bbf_store *s, const bbf_scope *sc, const char *pin_id, bbf_error *err) {
     int rc = bb_stg_check_scope(s, sc, err);
     if (rc) return rc;
     if (!bb_stg_valid_id(pin_id)) return bbf_err(err, BBF_E_ARG, "storage", "invalid pin id");
@@ -60,7 +63,7 @@ int bb_pin_release(bbf_store *s, const bbf_scope *sc, const char *pin_id, bbf_er
     return bb_stg_wend(s, rc, err);
 }
 
-char *bb_pin_list_json(bbf_store *s, const bbf_scope *sc, bbf_error *err) {
+char *bbf_pin_list_json(bbf_store *s, const bbf_scope *sc, bbf_error *err) {
     char *out;
     if (bb_stg_check_scope(s, sc, err)) return NULL;
     out = bb_stg_query_json(s->db, "SELECT COALESCE(json_group_array(json_object('id',id,'holder_kind',holder_kind,'holder_id',holder_id,"
@@ -79,9 +82,15 @@ static void ref_one(const char *name, int is_dir, void *u) {
     sqlite3_stmt *st;
     int schema;
     if (!is_dir || !bb_stg_valid_id(name) || c->bad) return;
+    bb_stg_lock lk;
+    int lrc;
     if (bb_stg_ws_dir(c->cfg, name, dir, sizeof dir) || bb_stg_join(dbp, sizeof dbp, dir, BB_STG_DB_NAME)) { c->bad = BBF_E_ARG; return; }
-    if (sqlite3_open_v2(dbp, &db, SQLITE_OPEN_READONLY, NULL) != SQLITE_OK) {
+    if (bb_stg_exists(dbp) != 1) { c->bad = bbf_err(c->err, BBF_E_DB, "storage", "workspace %s has no database: not safe to collect", name); return; }
+    lrc = bb_stg_lock_acquire(dir, 0, &lk);   /* a restore/downgrade in progress: unknown pins, fail closed */
+    if (lrc) { c->bad = bbf_err(c->err, lrc, "storage", "workspace %s is locked (%s): not safe to collect", name, bbf_status_name(lrc)); return; }
+    if (bb_stg_sqlite_open(dbp, &db, SQLITE_OPEN_READONLY, NULL) != SQLITE_OK) {
         sqlite3_close(db);
+        bb_stg_lock_release(&lk);
         c->bad = bbf_err(c->err, BBF_E_DB, "storage", "workspace %s unreadable: not safe to collect", name);
         return;
     }
@@ -96,15 +105,17 @@ static void ref_one(const char *name, int is_dir, void *u) {
         sqlite3_finalize(st);
     }
     sqlite3_close(db);
+    bb_stg_lock_release(&lk);
 }
 
-int bb_store_package_referenced(const bbf_store_config *cfg, const char *package_id, const char *version, int *count, bbf_error *err) {
+int bbf_store_package_referenced(const bbf_store_config *cfg, const char *package_id, const char *version, int *count, bbf_error *err) {
     char base[BB_STG_PATH_MAX];
     ref_ctx c;
     int rc = bb_stg_cfg_ok(cfg, err);
     if (count) *count = 0;
     if (rc) return rc;
-    if (!count || !pkg_id_ok(package_id) || !bbf_version_valid(version)) return bbf_err(err, BBF_E_ARG, "storage", "invalid package reference query");
+    if (!count || !pkg_id_ok(package_id) || !bbf_version_package_valid(version))
+        return bbf_err(err, BBF_E_ARG, "storage", "invalid package reference query (canonical SemVer without build metadata)");
     memset(&c, 0, sizeof c);
     c.cfg = cfg; c.pkg = package_id; c.ver = version; c.err = err;
     if (bb_stg_join(base, sizeof base, cfg->user_root, "workspaces") == BBF_OK && bb_stg_exists(base) == 2) {

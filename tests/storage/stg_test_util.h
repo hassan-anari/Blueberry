@@ -26,4 +26,10 @@ double stg_now(void);
  * test roots (F-20: children read a mangled root and exited 2); this re-reads the command line as UTF-16
  * (GetCommandLineW + CommandLineToArgvW) and converts to UTF-8. Elsewhere argv is already UTF-8. Static storage. */
 const char *stg_arg(int argc, char **argv, int i);
+/* asynchronous child "<self> <mode> <root>" (UTF-16 command line on Windows); handle, or -1 */
+intptr_t stg_spawn(const char *self, const char *mode, const char *root);
+void stg_kill(intptr_t child);                 /* hard termination (TerminateProcess / SIGKILL), waits for exit */
+int stg_wait(intptr_t child);                  /* exit code */
+int stg_wait_file(const char *path, int ms);   /* 1 when path exists within ms */
+void stg_sleep_ms(int ms);
 #endif

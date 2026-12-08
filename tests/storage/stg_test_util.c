@@ -9,6 +9,7 @@
 #include <windows.h>
 #include <shellapi.h>
 #else
+#include <signal.h>
 #include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
@@ -137,4 +138,63 @@ const char *stg_arg(int argc, char **argv, int i) {
 #else
     return (i >= 0 && i < argc) ? argv[i] : NULL;
 #endif
+}
+
+intptr_t stg_spawn(const char *self, const char *mode, const char *root) {
+#if defined(_WIN32)
+    char cmd[2600];
+    wchar_t wcmd[2600];
+    STARTUPINFOW si;
+    PROCESS_INFORMATION pi;
+    snprintf(cmd, sizeof cmd, "\"%s\" %s \"%s\"", self, mode, root);
+    if (MultiByteToWideChar(CP_UTF8, 0, cmd, -1, wcmd, 2600) <= 0) return -1;
+    memset(&si, 0, sizeof si);
+    si.cb = sizeof si;
+    if (!CreateProcessW(NULL, wcmd, NULL, NULL, FALSE, 0, NULL, NULL, &si, &pi)) return -1;
+    CloseHandle(pi.hThread);
+    return (intptr_t)pi.hProcess;
+#else
+    pid_t p = fork();
+    if (p == 0) { execl(self, self, mode, root, (char *)NULL); _exit(127); }
+    return p > 0 ? (intptr_t)p : -1;
+#endif
+}
+void stg_kill(intptr_t c) {
+    if (c == -1) return;
+#if defined(_WIN32)
+    TerminateProcess((HANDLE)c, 9);
+    WaitForSingleObject((HANDLE)c, 20000);
+    CloseHandle((HANDLE)c);
+#else
+    kill((pid_t)c, SIGKILL);
+    waitpid((pid_t)c, NULL, 0);
+#endif
+}
+int stg_wait(intptr_t c) {
+#if defined(_WIN32)
+    DWORD code = 1;
+    if (c == -1) return -1;
+    WaitForSingleObject((HANDLE)c, 60000);
+    GetExitCodeProcess((HANDLE)c, &code);
+    CloseHandle((HANDLE)c);
+    return (int)code;
+#else
+    int st = 0;
+    if (c == -1) return -1;
+    waitpid((pid_t)c, &st, 0);
+    return WIFEXITED(st) ? WEXITSTATUS(st) : 128;
+#endif
+}
+void stg_sleep_ms(int ms) {
+#if defined(_WIN32)
+    Sleep((DWORD)ms);
+#else
+    struct timespec ts;
+    ts.tv_sec = ms / 1000; ts.tv_nsec = (long)(ms % 1000) * 1000000L;
+    nanosleep(&ts, NULL);
+#endif
+}
+int stg_wait_file(const char *path, int ms) {
+    for (; ms > 0; ms -= 20) { if (bb_stg_exists(path)) return 1; stg_sleep_ms(20); }
+    return bb_stg_exists(path) != 0;
 }

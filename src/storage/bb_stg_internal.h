@@ -9,14 +9,18 @@
 #include "bbf/bbf_platform.h"
 #include "bb_storage_ext.h"
 #include "sqlite3.h"
+#include <stdint.h>
 #include <stdio.h>
 
 #define BB_STG_PATH_MAX 1100
 #define BB_STG_DB_NAME "workspace.db"
 #define BB_STG_DEFAULT_BUSY_MS 5000
 
+typedef struct bb_stg_lock { intptr_t h; int held; } bb_stg_lock;   /* OS workspace lock (bb_stg_fs.c) */
+
 struct bbf_store {
     sqlite3 *db;
+    bb_stg_lock lock;                /* shared workspace lock held for the life of the handle (F-18.3) */
     char id[37];
     char dir[BB_STG_PATH_MAX];       /* <user_root>/workspaces/<id> */
     char dbpath[BB_STG_PATH_MAX];
@@ -48,6 +52,7 @@ int bb_stg_list_dir(const char *dir, bb_stg_dir_cb cb, void *user);
 int bb_stg_valid_id(const char *s);                /* canonical lowercase UUID */
 
 /* ---------------------------------------------------------------- db helpers (bb_stg_db.c) */
+int bb_stg_sqlite_open(const char *path, sqlite3 **db, int flags, const char *vfs);   /* long-path aware */
 int bb_stg_db_open(const char *path, int create, int busy_ms, sqlite3 **out, bbf_error *err);
 void bb_stg_db_close(sqlite3 *db);
 /* fmt letters: s = const char* (NULL binds NULL), i = int, I = int64_t */
@@ -86,5 +91,8 @@ void bb_stg_buf_json_str(bb_stg_buf *b, const char *s);   /* quoted + escaped JS
 void bb_stg_buf_fmt(bb_stg_buf *b, const char *fmt, ...) BBF_PRINTF(2, 3);
 char *bb_stg_buf_take(bb_stg_buf *b);                       /* owned (bbf_free); NULL on OOM */
 int bb_stg_rmdir(const char *path);
+/* cross-process workspace lock: never waits; BBF_E_BUSY when the other mode is held by anyone (any process/handle) */
+int bb_stg_lock_acquire(const char *ws_dir, int exclusive, bb_stg_lock *out);
+void bb_stg_lock_release(bb_stg_lock *l);
 
 #endif

@@ -33,9 +33,9 @@ static int child(const char *root) {   /* leaves 200 in-flight ops and an un-che
     s = bbf_store_open(&w.cfg, ws, &e);
     if (!s || bbf_scope_for(s, brand, &sc, &e)) return 3;
     for (i = 0; i < 200; i++) {
-        bb_outbox_op o;
-        BBF_STRUCT_INIT_HEADER(o, bb_outbox_op, 1);
-        if (bb_outbox_claim(s, &sc, 0, &o, &e)) return 4;
+        bbf_outbox_op o;
+        BBF_STRUCT_INIT_HEADER(o, bbf_outbox_op, 1);
+        if (bbf_outbox_claim(s, &sc, 0, &o, &e)) return 4;
     }
     bbf_crash_point("test.measure.crash");
     return 0;

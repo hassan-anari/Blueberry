@@ -104,13 +104,15 @@ int bbf_store_create_workspace(const bbf_store_config *cfg, const char *name, ch
 }
 
 /* ---------------------------------------------------------------- open / close */
-const char *bb_store_id(bbf_store *s) { return s ? s->id : ""; }
-const char *bb_store_db_path(bbf_store *s) { return s ? s->dbpath : ""; }
+const char *bbf_store_id(bbf_store *s) { return s ? s->id : ""; }
+const char *bbf_store_db_path(bbf_store *s) { return s ? s->dbpath : ""; }
 int bbf_store_schema_version(bbf_store *s) { return s ? s->schema : BBF_E_ARG; }
 const char *bbf_store_open_report(bbf_store *s) { return s ? s->report : ""; }
+#if defined(BB_STG_TEST_HOOKS)
 void *bb_stg_test_sqlite(bbf_store *s) { return s ? s->db : NULL; }
+#endif
 
-int bb_store_integrity(bbf_store *s, char *out, size_t cap) {
+int bbf_store_integrity(bbf_store *s, char *out, size_t cap) {
     sqlite3_stmt *st;
     int bad = 1;
     if (!s) return BBF_E_ARG;
@@ -133,7 +135,10 @@ static void sweep_tmp(const char *name, int is_dir, void *u) {
     sweep_ctx *c = (sweep_ctx *)u;
     size_t l = strlen(name);
     char p[BB_STG_PATH_MAX];
-    if (is_dir || l <= 6 || strcmp(name + l - 6, ".bbtmp") != 0) return;
+    /* "<name>.tmp" is bbf_write_file_atomic's temp (CR-C-04); "<name>.bbtmp" the pre-CR-C-04 name, still swept */
+    /* "<db>.restoring" is a restore staged by a process that ended before activating it: the live database is intact */
+    if (is_dir || !((l > 6 && !strcmp(name + l - 6, ".bbtmp")) || (l > 4 && !strcmp(name + l - 4, ".tmp")) ||
+                    (l > 10 && !strcmp(name + l - 10, ".restoring")))) return;
     if (bb_stg_join(p, sizeof p, c->dir, name) == BBF_OK && bb_stg_remove(p) == BBF_OK) c->n++;
 }
 
@@ -177,8 +182,15 @@ bbf_store *bbf_store_open(const bbf_store_config *cfg, const char *workspace_id,
     }
     if (cfg->temp_root) bbf_strlcpy(s->temp, cfg->temp_root, sizeof s->temp);
     if (bb_stg_exists(s->dbpath) != 1) { bbf_err(err, BBF_E_NOT_FOUND, "storage", "workspace %s not found", workspace_id); bbf_free(s); return NULL; }
+    /* shared OS lock for the life of the handle: a restore/downgrade in progress anywhere makes this BBF_E_BUSY */
+    rc = bb_stg_lock_acquire(s->dir, 0, &s->lock);
+    if (rc) {
+        bbf_err(err, rc, "storage", rc == BBF_E_BUSY ? "workspace %s is being restored or downgraded" : "cannot lock workspace %s", workspace_id);
+        bbf_free(s);
+        return NULL;
+    }
     rc = bb_stg_db_open(s->dbpath, 0, s->busy_ms, &s->db, err);
-    if (rc) { bbf_free(s); return NULL; }
+    if (rc) { bb_stg_lock_release(&s->lock); bbf_free(s); return NULL; }
     {   /* integrity first: a damaged file is reported, never silently "repaired" */
         sqlite3_stmt *st = bb_stg_prep(s->db, "PRAGMA quick_check", "");
         int good = 0;
@@ -187,7 +199,7 @@ bbf_store *bbf_store_open(const bbf_store_config *cfg, const char *workspace_id,
         sqlite3_finalize(st);
         if (!good) {
             bbf_err(err, BBF_E_FORMAT, "storage", "workspace database failed integrity check (%s): restore from backup", ic);
-            bb_stg_db_close(s->db); bbf_free(s); return NULL;
+            bb_stg_db_close(s->db); bb_stg_lock_release(&s->lock); bbf_free(s); return NULL;
         }
     }
     rc = bb_stg_migrate(s, bb_stg_target_schema(), err);
@@ -198,7 +210,7 @@ bbf_store *bbf_store_open(const bbf_store_config *cfg, const char *workspace_id,
         sqlite3_finalize(st);
         if (n != 1) rc = bbf_err(err, BBF_E_FORMAT, "storage", "database does not belong to workspace %s", workspace_id);
     }
-    if (rc) { bb_stg_db_close(s->db); bbf_free(s); return NULL; }
+    if (rc) { bb_stg_db_close(s->db); bb_stg_lock_release(&s->lock); bbf_free(s); return NULL; }
     bb_stg_recover(s);
     reg_open(s->id, 1);
     if (s->report[0]) bbf_log(BBF_LOG_INFO, "storage", "open %s: %s", s->id, s->report);
@@ -211,6 +223,7 @@ void bbf_store_close(bbf_store *s) {
     sqlite3_exec(s->db, "PRAGMA optimize", NULL, NULL, NULL);
     sqlite3_exec(s->db, "PRAGMA wal_checkpoint(PASSIVE)", NULL, NULL, NULL);
     bb_stg_db_close(s->db);
+    bb_stg_lock_release(&s->lock);   /* after the database handle is closed */
     reg_open(s->id, -1);
     bbf_free(s);
 }
@@ -227,7 +240,7 @@ static void list_one(const char *name, int is_dir, void *u) {
     if (!is_dir || !bb_stg_valid_id(name)) return;   /* skips .creating-* and foreign entries */
     if (bb_stg_ws_dir(c->cfg, name, dir, sizeof dir) || bb_stg_join(dbp, sizeof dbp, dir, BB_STG_DB_NAME)) return;
     if (bb_stg_exists(dbp) != 1) state = "missing_database";
-    else if (sqlite3_open_v2(dbp, &db, SQLITE_OPEN_READONLY, NULL) != SQLITE_OK) state = "unreadable";
+    else if (bb_stg_sqlite_open(dbp, &db, SQLITE_OPEN_READONLY, NULL) != SQLITE_OK) state = "unreadable";
     else {
         sqlite3_stmt *st;
         sqlite3_busy_timeout(db, 1000);
@@ -300,14 +313,14 @@ int bbf_scope_for(bbf_store *s, const char *brand_id, bbf_scope *out, bbf_error 
 }
 
 /* ---------------------------------------------------------------- workspace-scope settings */
-char *bb_ws_setting_get(bbf_store *s, const char *key, const char *def) {
+char *bbf_ws_setting_get(bbf_store *s, const char *key, const char *def) {
     char *v;
     if (!s || !key || s->schema < 2) return bbf_strdup(def);
     v = bb_stg_query_json(s->db, "SELECT v FROM workspace_setting WHERE k=?", "s", key);
     return v ? v : bbf_strdup(def);
 }
 
-int bb_ws_setting_set(bbf_store *s, const char *key, const char *value, bbf_error *err) {
+int bbf_ws_setting_set(bbf_store *s, const char *key, const char *value, bbf_error *err) {
     int rc;
     if (!s) return bbf_err(err, BBF_E_ARG, "storage", "NULL handle");
     if (!key || !key[0] || strlen(key) > 128 || !value) return bbf_err(err, BBF_E_ARG, "storage", "invalid setting");

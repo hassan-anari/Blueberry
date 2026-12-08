@@ -79,7 +79,7 @@ char *bbf_outbox_list_json(bbf_store *s, const bbf_scope *sc, bbf_error *err) {
     return out;
 }
 
-char *bb_outbox_get_json(bbf_store *s, const bbf_scope *sc, const char *op_id, bbf_error *err) {
+char *bbf_outbox_get_json(bbf_store *s, const bbf_scope *sc, const char *op_id, bbf_error *err) {
     char *out;
     if (bb_stg_check_scope(s, sc, err)) return NULL;
     if (!bb_stg_valid_id(op_id)) { bbf_err(err, BBF_E_ARG, "storage", "invalid op id"); return NULL; }
@@ -115,10 +115,10 @@ static int set_state(bbf_store *s, const bbf_scope *sc, const char *op_id, const
     return BBF_OK;
 }
 
-int bb_outbox_claim(bbf_store *s, const bbf_scope *sc, int64_t now_ms, bb_outbox_op *out, bbf_error *err) {
+int bbf_outbox_claim(bbf_store *s, const bbf_scope *sc, int64_t now_ms, bbf_outbox_op *out, bbf_error *err) {
     sqlite3_stmt *st;
     int rc, found = 0;
-    if (!out || out->abi != 1 || out->size < sizeof(bb_outbox_op)) return bbf_err(err, BBF_E_ARG, "storage", "invalid bb_outbox_op");
+    if (!out || out->abi != 1 || out->size < sizeof(bbf_outbox_op)) return bbf_err(err, BBF_E_ARG, "storage", "invalid bbf_outbox_op");
     rc = bb_stg_check_scope(s, sc, err);
     if (rc) return rc;
     if (s->schema < 2) return bbf_err(err, BBF_E_STATE, "storage", "outbox requires schema 2");
@@ -151,7 +151,7 @@ int bb_outbox_claim(bbf_store *s, const bbf_scope *sc, int64_t now_ms, bb_outbox
     return bb_stg_wend(s, rc, err);
 }
 
-int bb_outbox_ack(bbf_store *s, const bbf_scope *sc, const char *op_id, int64_t acked_rev, const char *remote_ref, bbf_error *err) {
+int bbf_outbox_ack(bbf_store *s, const bbf_scope *sc, const char *op_id, int64_t acked_rev, const char *remote_ref, bbf_error *err) {
     char state[16];
     int64_t rev = 0;
     int rc = bb_stg_check_scope(s, sc, err);
@@ -167,29 +167,29 @@ int bb_outbox_ack(bbf_store *s, const bbf_scope *sc, const char *op_id, int64_t 
     return bb_stg_wend(s, rc, err);
 }
 
-int bb_outbox_fail(bbf_store *s, const bbf_scope *sc, const char *op_id, int outcome, const char *reason, int64_t retry_at_ms,
+int bbf_outbox_fail(bbf_store *s, const bbf_scope *sc, const char *op_id, int outcome, const char *reason, int64_t retry_at_ms,
                    bbf_error *err) {
     char state[16];
     const char *to;
     int rc = bb_stg_check_scope(s, sc, err);
     if (rc) return rc;
     switch (outcome) {
-    case BB_OUT_RETRY: to = "retry_wait"; break;
-    case BB_OUT_FAILED: to = "failed"; break;
-    case BB_OUT_UNKNOWN: to = "unknown"; break;
-    case BB_OUT_BLOCKED: to = "blocked"; break;
+    case BBF_OUTBOX_RETRY: to = "retry_wait"; break;
+    case BBF_OUTBOX_FAILED: to = "failed"; break;
+    case BBF_OUTBOX_UNKNOWN: to = "unknown"; break;
+    case BBF_OUTBOX_BLOCKED: to = "blocked"; break;
     default: return bbf_err(err, BBF_E_ARG, "storage", "invalid outcome");
     }
     rc = bb_stg_wbegin(s, err);
     if (rc) return rc;
     rc = op_state(s, sc, op_id, state, NULL, err);
-    if (!rc && strcmp(state, "in_flight") != 0 && !(outcome == BB_OUT_BLOCKED && !strcmp(state, "pending")))
+    if (!rc && strcmp(state, "in_flight") != 0 && !(outcome == BBF_OUTBOX_BLOCKED && !strcmp(state, "pending")))
         rc = bbf_err(err, BBF_E_STATE, "storage", "operation is %s, not in_flight", state);
-    if (!rc) rc = set_state(s, sc, op_id, state, to, reason ? reason : to, NULL, 0, outcome == BB_OUT_RETRY ? retry_at_ms : 0, 0, err);
+    if (!rc) rc = set_state(s, sc, op_id, state, to, reason ? reason : to, NULL, 0, outcome == BBF_OUTBOX_RETRY ? retry_at_ms : 0, 0, err);
     return bb_stg_wend(s, rc, err);
 }
 
-int bb_outbox_conflict(bbf_store *s, const bbf_scope *sc, const char *op_id, int64_t remote_rev, const char *detail,
+int bbf_outbox_conflict(bbf_store *s, const bbf_scope *sc, const char *op_id, int64_t remote_rev, const char *detail,
                        char out_conflict_id[37], bbf_error *err) {
     char state[16];
     int64_t rev = 0;
@@ -216,7 +216,7 @@ int bb_outbox_conflict(bbf_store *s, const bbf_scope *sc, const char *op_id, int
     return rc;
 }
 
-int bb_outbox_reconcile(bbf_store *s, const bbf_scope *sc, const char *op_id, int remote_applied, const char *remote_ref,
+int bbf_outbox_reconcile(bbf_store *s, const bbf_scope *sc, const char *op_id, int remote_applied, const char *remote_ref,
                         bbf_error *err) {
     char state[16];
     int64_t rev = 0;

@@ -31,7 +31,7 @@ static int applied(fake_remote *r, const char *key) {
     return 0;
 }
 /* HTTP-like: 201 applied, 208 duplicate, 409 conflict; 0 = no response after the effect; -1 = never reached; 503 */
-static int remote_handle(fake_remote *r, const bb_outbox_op *op) {
+static int remote_handle(fake_remote *r, const bbf_outbox_op *op) {
     int64_t *rr;
     if (applied(r, op->idempotency_key)) return 208;
     rr = remote_rev(r, op->entity_id);
@@ -41,7 +41,7 @@ static int remote_handle(fake_remote *r, const bb_outbox_op *op) {
     r->effects++;
     return 201;
 }
-static int remote_send(fake_remote *r, const bb_outbox_op *op) {
+static int remote_send(fake_remote *r, const bbf_outbox_op *op) {
     fault f = r->next;
     int code;
     r->next = F_NONE;
@@ -54,20 +54,20 @@ static int remote_send(fake_remote *r, const bb_outbox_op *op) {
 }
 /* one sync pass: maps transport outcomes onto the storage outbox primitives; returns ops attempted */
 static int sync_once(bbf_store *s, const bbf_scope *sc, fake_remote *r, int64_t now) {
-    bb_outbox_op op;
+    bbf_outbox_op op;
     bbf_error e;
     int n = 0;
     for (;;) {
         int code;
         char cid[37];
-        BBF_STRUCT_INIT_HEADER(op, bb_outbox_op, 1);
-        if (bb_outbox_claim(s, sc, now, &op, &e) != BBF_OK) break;
+        BBF_STRUCT_INIT_HEADER(op, bbf_outbox_op, 1);
+        if (bbf_outbox_claim(s, sc, now, &op, &e) != BBF_OK) break;
         n++;
         code = remote_send(r, &op);
-        if (code == 201 || code == 208) CHECK(bb_outbox_ack(s, sc, op.op_id, op.entity_rev, "remote-ref", &e) == BBF_OK);
-        else if (code == -1 || code == 503) CHECK(bb_outbox_fail(s, sc, op.op_id, BB_OUT_RETRY, "transient", now + 1000, &e) == BBF_OK);
-        else if (code == 0) CHECK(bb_outbox_fail(s, sc, op.op_id, BB_OUT_UNKNOWN, "no response after send", 0, &e) == BBF_OK);
-        else if (code == 409) CHECK(bb_outbox_conflict(s, sc, op.op_id, *remote_rev(r, op.entity_id), "remote diverged", cid, &e) == BBF_OK);
+        if (code == 201 || code == 208) CHECK(bbf_outbox_ack(s, sc, op.op_id, op.entity_rev, "remote-ref", &e) == BBF_OK);
+        else if (code == -1 || code == 503) CHECK(bbf_outbox_fail(s, sc, op.op_id, BBF_OUTBOX_RETRY, "transient", now + 1000, &e) == BBF_OK);
+        else if (code == 0) CHECK(bbf_outbox_fail(s, sc, op.op_id, BBF_OUTBOX_UNKNOWN, "no response after send", 0, &e) == BBF_OK);
+        else if (code == 409) CHECK(bbf_outbox_conflict(s, sc, op.op_id, *remote_rev(r, op.entity_id), "remote diverged", cid, &e) == BBF_OK);
         if (n > 50) break;
     }
     return n;
@@ -149,7 +149,7 @@ static void test_idempotency_and_ack(stg_env *v) {
     bbf_scope sa, sb;
     bbf_error e;
     char op1[37], op2[37];
-    bb_outbox_op op;
+    bbf_outbox_op op;
     bbf_store *s = setup(v, &f, &sa, &sb);
     if (!s) { CHECK(0); return; }
     CHECK(bbf_outbox_enqueue(s, &sa, "content_item", f.ca, 1, "metadata.update", "{\"a\":1}", op1, &e) == BBF_OK);
@@ -160,20 +160,20 @@ static void test_idempotency_and_ack(stg_env *v) {
     CHECK(bbf_outbox_enqueue(s, &sa, "content_item", f.ca, 1, "x.y", "{broken", op2, &e) == BBF_E_FORMAT);
     CHECK_EQ_INT(q(s, "SELECT count(*) FROM pending_operation"), 1);
     /* claim is durable before return; ack must name the exact revision */
-    BBF_STRUCT_INIT_HEADER(op, bb_outbox_op, 1);
-    CHECK(bb_outbox_claim(s, &sa, 0, &op, &e) == BBF_OK && !strcmp(op.op_id, op1) && op.entity_rev == 1 && op.attempts == 1);
+    BBF_STRUCT_INIT_HEADER(op, bbf_outbox_op, 1);
+    CHECK(bbf_outbox_claim(s, &sa, 0, &op, &e) == BBF_OK && !strcmp(op.op_id, op1) && op.entity_rev == 1 && op.attempts == 1);
     CHECK_EQ_INT(q(s, "SELECT count(*) FROM pending_operation WHERE state='in_flight' AND attempts=1"), 1);
-    CHECK(bb_outbox_claim(s, &sa, 0, &op, &e) == BBF_E_NOT_FOUND);
-    CHECK(bb_outbox_ack(s, &sb, op1, 1, "r", &e) == BBF_E_NOT_FOUND);                 /* other brand: invisible */
-    CHECK(bb_outbox_get_json(s, &sb, op1, &e) == NULL && e.code == BBF_E_NOT_FOUND);
-    CHECK(bb_outbox_ack(s, &sa, op1, 2, "r", &e) == BBF_E_CONFLICT);
+    CHECK(bbf_outbox_claim(s, &sa, 0, &op, &e) == BBF_E_NOT_FOUND);
+    CHECK(bbf_outbox_ack(s, &sb, op1, 1, "r", &e) == BBF_E_NOT_FOUND);                 /* other brand: invisible */
+    CHECK(bbf_outbox_get_json(s, &sb, op1, &e) == NULL && e.code == BBF_E_NOT_FOUND);
+    CHECK(bbf_outbox_ack(s, &sa, op1, 2, "r", &e) == BBF_E_CONFLICT);
     CHECK_EQ_INT(q(s, "SELECT count(*) FROM pending_operation WHERE state='in_flight' AND acked_rev IS NULL"), 1);
-    CHECK(bb_outbox_ack(s, &sa, op1, 1, "remote-1", &e) == BBF_OK);
+    CHECK(bbf_outbox_ack(s, &sa, op1, 1, "remote-1", &e) == BBF_OK);
     CHECK_EQ_INT(q(s, "SELECT count(*) FROM pending_operation WHERE state='succeeded' AND acked_rev=1 AND remote_ref='remote-1'"), 1);
-    CHECK(bb_outbox_ack(s, &sa, op1, 1, "again", &e) == BBF_E_STATE);
+    CHECK(bbf_outbox_ack(s, &sa, op1, 1, "again", &e) == BBF_E_STATE);
     CHECK((stg_sql_exec(s, "UPDATE pending_operation SET state='pending'") & 0xff) == SQLITE_CONSTRAINT);   /* final */
     CHECK((stg_sql_exec(s, "UPDATE pending_operation SET payload='{}'") & 0xff) == SQLITE_CONSTRAINT);     /* immutable */
-    CHECK(bb_outbox_fail(s, &sa, op1, 99, "x", 0, &e) == BBF_E_ARG);
+    CHECK(bbf_outbox_fail(s, &sa, op1, 99, "x", 0, &e) == BBF_E_ARG);
     bbf_store_close(s);
 }
 
@@ -184,7 +184,7 @@ static void test_ordering_and_faults(stg_env *v) {
     char op[37], cy[37];
     int64_t r = 1, rev;
     int i;
-    bb_outbox_op o;
+    bbf_outbox_op o;
     fake_remote rem;
     bbf_store *s = setup(v, &f, &sa, &sb);
     if (!s) { CHECK(0); return; }
@@ -193,19 +193,19 @@ static void test_ordering_and_faults(stg_env *v) {
     CHECK(bbf_content_create(s, &sa, "second entity", cy, &rev, &e) == BBF_OK);
     CHECK(bbf_outbox_enqueue(s, &sa, "content_item", cy, 1, "entity.create", "{}", op, &e) == BBF_OK);
     /* X@2 fails transiently -> X@3/X@4 must wait behind it; Y may go */
-    BBF_STRUCT_INIT_HEADER(o, bb_outbox_op, 1);
-    CHECK(bb_outbox_claim(s, &sa, 1000, &o, &e) == BBF_OK && o.entity_rev == 2 && !strcmp(o.entity_id, f.ca));
-    CHECK(bb_outbox_fail(s, &sa, o.op_id, BB_OUT_RETRY, "503", 5000, &e) == BBF_OK);
-    CHECK(bb_outbox_claim(s, &sa, 1000, &o, &e) == BBF_OK && !strcmp(o.entity_id, cy));
-    CHECK(bb_outbox_ack(s, &sa, o.op_id, 1, "ry", &e) == BBF_OK);
-    CHECK(bb_outbox_claim(s, &sa, 1000, &o, &e) == BBF_E_NOT_FOUND);                      /* X@2 not due yet */
+    BBF_STRUCT_INIT_HEADER(o, bbf_outbox_op, 1);
+    CHECK(bbf_outbox_claim(s, &sa, 1000, &o, &e) == BBF_OK && o.entity_rev == 2 && !strcmp(o.entity_id, f.ca));
+    CHECK(bbf_outbox_fail(s, &sa, o.op_id, BBF_OUTBOX_RETRY, "503", 5000, &e) == BBF_OK);
+    CHECK(bbf_outbox_claim(s, &sa, 1000, &o, &e) == BBF_OK && !strcmp(o.entity_id, cy));
+    CHECK(bbf_outbox_ack(s, &sa, o.op_id, 1, "ry", &e) == BBF_OK);
+    CHECK(bbf_outbox_claim(s, &sa, 1000, &o, &e) == BBF_E_NOT_FOUND);                      /* X@2 not due yet */
     bbf_store_close(s);
     s = bbf_store_open(&v->cfg, f.ws, &e);                                                 /* order survives restart */
     if (!s) { CHECK(0); return; }
-    CHECK(bb_outbox_claim(s, &sa, 6000, &o, &e) == BBF_OK && o.entity_rev == 2 && o.attempts == 2);
+    CHECK(bbf_outbox_claim(s, &sa, 6000, &o, &e) == BBF_OK && o.entity_rev == 2 && o.attempts == 2);
     rem.next = F_DUPLICATE;                                                                /* delivered twice */
     CHECK(remote_send(&rem, &o) == 201);
-    CHECK(bb_outbox_ack(s, &sa, o.op_id, 2, "rx2", &e) == BBF_OK);
+    CHECK(bbf_outbox_ack(s, &sa, o.op_id, 2, "rx2", &e) == BBF_OK);
     CHECK_EQ_INT(rem.effects, 1);
     rem.next = F_503;
     CHECK(sync_once(s, &sa, &rem, 6000) == 1);                                             /* X@3 -> retry_wait */
@@ -238,7 +238,7 @@ static void test_interrupted_replay(stg_env *v) {
     bbf_error e;
     char op[37];
     int64_t r;
-    bb_outbox_op o;
+    bbf_outbox_op o;
     fake_remote rem;
     bbf_store *s = setup(v, &f, &sa, &sb);
     if (!s) { CHECK(0); return; }
@@ -251,11 +251,11 @@ static void test_interrupted_replay(stg_env *v) {
     if (!s) { CHECK(0); return; }
     CHECK(stg_contains(bbf_store_open_report(s), "marked unknown"));
     CHECK_EQ_INT(q(s, "SELECT count(*) FROM pending_operation WHERE state='unknown' AND attempts=1"), 1);
-    BBF_STRUCT_INIT_HEADER(o, bb_outbox_op, 1);
-    CHECK(bb_outbox_claim(s, &sa, 0, &o, &e) == BBF_E_NOT_FOUND);                         /* never blind-retried */
+    BBF_STRUCT_INIT_HEADER(o, bbf_outbox_op, 1);
+    CHECK(bbf_outbox_claim(s, &sa, 0, &o, &e) == BBF_E_NOT_FOUND);                         /* never blind-retried */
     /* the remote had in fact applied it (lost response): reconcile -> succeeded, still one effect */
     {
-        bb_outbox_op same;
+        bbf_outbox_op same;
         memset(&same, 0, sizeof same);
         {
             char *k = stg_sql_text(s, "SELECT idempotency_key FROM pending_operation");
@@ -270,21 +270,21 @@ static void test_interrupted_replay(stg_env *v) {
     }
     {
         char *opid = stg_sql_text(s, "SELECT op_id FROM pending_operation");
-        CHECK(bb_outbox_reconcile(s, &sb, opid, 1, "r", &e) == BBF_E_NOT_FOUND);            /* scoped */
-        CHECK(bb_outbox_reconcile(s, &sa, opid, 1, "remote-recon", &e) == BBF_OK);
-        CHECK(bb_outbox_reconcile(s, &sa, opid, 1, "remote-recon", &e) == BBF_E_STATE);
+        CHECK(bbf_outbox_reconcile(s, &sb, opid, 1, "r", &e) == BBF_E_NOT_FOUND);            /* scoped */
+        CHECK(bbf_outbox_reconcile(s, &sa, opid, 1, "remote-recon", &e) == BBF_OK);
+        CHECK(bbf_outbox_reconcile(s, &sa, opid, 1, "remote-recon", &e) == BBF_E_STATE);
         bbf_free(opid);
     }
     CHECK_EQ_INT(q(s, "SELECT count(*) FROM pending_operation WHERE state='succeeded' AND acked_rev=2"), 1);
     CHECK_EQ_INT(rem.effects, 1);
     /* second case: remote never saw it -> back to pending -> sent exactly once */
     CHECK(bbf_content_update_synced(s, &sa, f.ca, 2, "{\"title\":\"t3\"}", "metadata.update", &r, op, &e) == BBF_OK);
-    BBF_STRUCT_INIT_HEADER(o, bb_outbox_op, 1);
-    CHECK(bb_outbox_claim(s, &sa, 0, &o, &e) == BBF_OK);
+    BBF_STRUCT_INIT_HEADER(o, bbf_outbox_op, 1);
+    CHECK(bbf_outbox_claim(s, &sa, 0, &o, &e) == BBF_OK);
     rem.next = F_DROP_REQUEST;
     CHECK(remote_send(&rem, &o) == -1);
-    CHECK(bb_outbox_fail(s, &sa, o.op_id, BB_OUT_UNKNOWN, "timeout", 0, &e) == BBF_OK);
-    CHECK(bb_outbox_reconcile(s, &sa, o.op_id, applied(&rem, o.idempotency_key), NULL, &e) == BBF_OK);
+    CHECK(bbf_outbox_fail(s, &sa, o.op_id, BBF_OUTBOX_UNKNOWN, "timeout", 0, &e) == BBF_OK);
+    CHECK(bbf_outbox_reconcile(s, &sa, o.op_id, applied(&rem, o.idempotency_key), NULL, &e) == BBF_OK);
     CHECK(sync_once(s, &sa, &rem, 0) == 1);
     CHECK_EQ_INT(rem.effects, 2);
     CHECK_EQ_INT(q(s, "SELECT count(*) FROM pending_operation WHERE state='succeeded'"), 2);
@@ -293,7 +293,7 @@ static void test_interrupted_replay(stg_env *v) {
     rem.next = F_DROP_RESPONSE;
     CHECK(sync_once(s, &sa, &rem, 0) == 1);
     CHECK_EQ_INT(q(s, "SELECT count(*) FROM pending_operation WHERE state='unknown'"), 1);
-    CHECK(bb_outbox_reconcile(s, &sa, op, 1, "r4", &e) == BBF_OK);
+    CHECK(bbf_outbox_reconcile(s, &sa, op, 1, "r4", &e) == BBF_OK);
     CHECK(sync_once(s, &sa, &rem, 0) == 0);
     CHECK_EQ_INT(rem.effects, 3);
     bbf_store_close(s);
@@ -318,9 +318,9 @@ static int child(const char *mode, const char *root) {
     if (!strcmp(mode, "synced")) {
         if (bbf_content_update_synced(s, &sa, ca, 1, "{\"title\":\"child\"}", "metadata.update", &r, op, &e)) return 5;
     } else {
-        bb_outbox_op o;
-        BBF_STRUCT_INIT_HEADER(o, bb_outbox_op, 1);
-        if (bb_outbox_claim(s, &sa, 0, &o, &e)) return 6;
+        bbf_outbox_op o;
+        BBF_STRUCT_INIT_HEADER(o, bbf_outbox_op, 1);
+        if (bbf_outbox_claim(s, &sa, 0, &o, &e)) return 6;
         bbf_crash_point("test.after_claim");               /* request "sent", process dies before any answer */
     }
     bbf_store_close(s);

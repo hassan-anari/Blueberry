@@ -1,7 +1,11 @@
 /* TB-006 / C2 settings persistence (bbf_settings.h): first-run defaults (System mode, fa locale, DESIGN_TOKENS palettes),
  * independent Dark/Light palettes across restart, corrupt / partially invalid / newer-schema files fall back safely
  * WITHOUT being rewritten on read, preserved copy before the first explicit save, generic keys, disk-full injection
- * leaves the previous file intact, interrupted-save temp cleanup. */
+ * leaves the previous file intact, interrupted-save temp cleanup.
+ * v1.1.0 (F-19): fell_back 0 stored / 1 first-run defaults / 2 corrupt-file recovery. ui.* schema (B REQ-5).
+ * Disk full uses the shared platform injection (bbf_fault_set, BBF_FAULT_INJECTION builds); without it that case is
+ * reported "NOT RUN (fault injection compiled out)" and is NOT counted as a pass. */
+#include "bbf/bbf_platform.h"
 #include "stg_test_util.h"
 #include "bbf_check.h"
 #include "bbf/bbf_settings.h"
@@ -45,12 +49,12 @@ int main(void) {
     CHECK(bbf_settings_open(NULL, &e) == NULL && e.code == BBF_E_ARG);
     CHECK(bbf_settings_get_appearance(NULL, &a, &fb, &e) == BBF_E_ARG);
 
-    /* first run: defaults, not a fallback, nothing written */
+    /* first run: normal defaults (fell_back 1, no recovery notice), nothing written */
     s = bbf_settings_open(v.user, &e);
     CHECK(s != NULL);
     if (!s) return CHECK_DONE("test_storage_settings");
     a = get(s, &fb);
-    CHECK(fb == 0 && a.mode == BBF_THEME_SYSTEM && a.locale == BBF_LOCALE_FA);
+    CHECK(fb == 1 && a.mode == BBF_THEME_SYSTEM && a.locale == BBF_LOCALE_FA);
     CHECK(!strcmp(a.dark.background, "#141413") && !strcmp(a.light.background, "#F3F2EF") && !strcmp(a.dark.preset, "default"));
     CHECK(bb_stg_exists(path) == 0);
 
@@ -63,7 +67,34 @@ int main(void) {
     bbf_strlcpy(a.light.surface, "#fefefe", 8);
     CHECK(bbf_settings_set_appearance(s, &a, &e) == BBF_OK);
     CHECK(bbf_settings_set(s, "update.check_daily", "1", &e) == BBF_OK);
+    /* values but no appearance saved yet: still first-run defaults (1) */
+    {
+        int fb2 = -1;
+        bbf_appearance a2 = get(s, &fb2);
+        CHECK(fb2 == 0 && a2.mode == BBF_THEME_LIGHT);   /* appearance was saved above */
+    }
     CHECK(bbf_settings_set(s, "ui.last_route", "\xd8\xaa\xd9\x86\xd8\xb8\xdb\x8c\xd9\x85\xd8\xa7\xd8\xaa \"quoted\"", &e) == BBF_OK);
+    /* ui.* schema: known keys take exactly their values, <= 256 bytes, printable UTF-8; unknown ui.* keys preserved */
+    CHECK(bbf_settings_set(s, "ui.digits", "persian", &e) == BBF_OK && bbf_settings_set(s, "ui.digits", "arabic", &e) == BBF_E_ARG);
+    CHECK(bbf_settings_set(s, "ui.calendar", "jalali", &e) == BBF_OK && bbf_settings_set(s, "ui.calendar", "hijri", &e) == BBF_E_ARG);
+    CHECK(bbf_settings_set(s, "ui.reduce_motion", "1", &e) == BBF_OK && bbf_settings_set(s, "ui.reduce_motion", "yes", &e) == BBF_E_ARG);
+    CHECK(bbf_settings_set(s, "ui.sidebar_collapsed", "0", &e) == BBF_OK && bbf_settings_set(s, "ui.sidebar_collapsed", "2", &e) == BBF_E_ARG);
+    CHECK(bbf_settings_set(s, "ui.route", "bb-route/1|fa|/home", &e) == BBF_OK);
+    CHECK(bbf_settings_set(s, "ui.route", "", &e) == BBF_OK);
+    CHECK(bbf_settings_set(s, "ui.route", "bb-route/2|fa|/home", &e) == BBF_E_ARG && bbf_settings_set(s, "ui.route", "bb-route/1|de|/x", &e) == BBF_E_ARG);
+    CHECK(bbf_settings_set(s, "ui.route", "bb-route/1|en|/a|b", &e) == BBF_E_ARG && bbf_settings_set(s, "ui.route", "bb-route/1|en|x", &e) == BBF_E_ARG);
+    CHECK(bbf_settings_set(s, "ui.route", "bb-route/1|en|/sub/\xd8\xaa", &e) == BBF_OK);
+    CHECK(bbf_settings_set(s, "ui.future_key", "tab\tbad", &e) == BBF_E_ARG);   /* control characters */
+    CHECK(bbf_settings_set(s, "ui.future_key", "\xc3\x28", &e) == BBF_E_ARG);   /* invalid UTF-8 */
+    {
+        char big[300];
+        memset(big, 'a', 257); big[257] = 0;
+        CHECK(bbf_settings_set(s, "ui.future_key", big, &e) == BBF_E_ARG);
+        big[256] = 0;
+        CHECK(bbf_settings_set(s, "ui.future_key", big, &e) == BBF_OK);
+        memset(big, 'b', 1000 > sizeof big - 1 ? sizeof big - 1 : 1000); big[sizeof big - 1] = 0;
+        CHECK(bbf_settings_set(s, "other.long", big, &e) == BBF_OK);     /* non-ui keys keep the 4096-byte rule */
+    }
     bbf_settings_close(s);
     s = bbf_settings_open(v.user, &e);
     a = get(s, &fb);
@@ -75,6 +106,15 @@ int main(void) {
     bbf_free(val);
     val = bbf_settings_get(s, "missing.key", "fallback");
     CHECK(val && !strcmp(val, "fallback"));
+    bbf_free(val);
+    val = bbf_settings_get(s, "ui.digits", "follow");
+    CHECK(val && !strcmp(val, "persian"));
+    bbf_free(val);
+    val = bbf_settings_get(s, "ui.route", "none");
+    CHECK(val && !strcmp(val, "bb-route/1|en|/sub/\xd8\xaa"));
+    bbf_free(val);
+    val = bbf_settings_get(s, "ui.future_key", "x");
+    CHECK(val && strlen(val) == 256);                                   /* unknown ui.* key preserved */
     bbf_free(val);
 
     /* invalid input is rejected, file unchanged */
@@ -92,18 +132,25 @@ int main(void) {
     }
     bbf_free(doc);
 
-    /* disk full on save (controlled injection): error, previous file intact, no temp left */
+    /* disk full on save (shared platform injection): error, previous file intact, no temp left */
+    snprintf(tmp, sizeof tmp, "%s.tmp", path);
+#if defined(BBF_FAULT_INJECTION)
     doc = read_all(path);
-    bb_stg_test_fail_writes(1);
+    CHECK(bbf_fault_set(BBF_FAULT_DISK_FULL, path, 0) == BBF_OK);
     CHECK(bbf_settings_set(s, "update.check_daily", "0", &e) == BBF_E_DISK_FULL);
+    bbf_fault_clear_all();
     {
         char *now = read_all(path);
         CHECK(doc && now && !strcmp(doc, now));
         bbf_free(now);
     }
     bbf_free(doc);
-    snprintf(tmp, sizeof tmp, "%s.bbtmp", path);
     CHECK(bb_stg_exists(tmp) == 0);
+    printf("settings_disk_full=checked\n");
+#else
+    CHECK(bbf_fault_set(BBF_FAULT_DISK_FULL, path, 0) == BBF_E_UNSUPPORTED);   /* production build: hooks compiled out */
+    printf("NOT RUN settings disk-full injection (fault injection compiled out in this configuration)\n");
+#endif
     val = bbf_settings_get(s, "update.check_daily", "?");
     CHECK(val && !strcmp(val, "1"));
     bbf_free(val);
@@ -117,13 +164,26 @@ int main(void) {
     CHECK(fb == 0 && a.mode == BBF_THEME_LIGHT);
     bbf_settings_close(s);
 
+    /* a hand-edited invalid ui.* value reads as the caller's default; the file is not rewritten */
+    CHECK(stg_write_text(path, "{\"schema\":1,\"values\":{\"ui.digits\":\"klingon\",\"ui.unknown\":\"kept\"}}") == BBF_OK);
+    s = bbf_settings_open(v.user, &e);
+    val = bbf_settings_get(s, "ui.digits", "follow");
+    CHECK(val && !strcmp(val, "follow"));
+    bbf_free(val);
+    val = bbf_settings_get(s, "ui.unknown", "x");
+    CHECK(val && !strcmp(val, "kept"));
+    bbf_free(val);
+    a = get(s, &fb);
+    CHECK(fb == 1);                                                     /* values but no appearance: first-run defaults */
+    bbf_settings_close(s);
+
     /* partially invalid values: only bad fields fall back */
     CHECK(stg_write_text(path, "{\"schema\":1,\"appearance\":{\"mode\":\"neon\",\"locale\":\"en\",\"dark\":{\"preset\":\"custom\","
                                "\"background\":\"#000000\",\"surface\":\"red\",\"elevated\":\"#232320\",\"border\":\"#34332F\",\"accent\":\"#C9C3A3\","
                                "\"text_primary\":\"#F2F0EA\",\"text_secondary\":\"#B7B3A8\"},\"light\":42},\"values\":{}}") == BBF_OK);
     s = bbf_settings_open(v.user, &e);
     a = get(s, &fb);
-    CHECK(fb == 1 && a.mode == BBF_THEME_SYSTEM && a.locale == BBF_LOCALE_EN);
+    CHECK(fb == 2 && a.mode == BBF_THEME_SYSTEM && a.locale == BBF_LOCALE_EN);
     CHECK(!strcmp(a.dark.background, "#000000") && !strcmp(a.dark.surface, "#1B1B19") && !strcmp(a.light.background, "#F3F2EF"));
     bbf_settings_close(s);
 
@@ -131,7 +191,7 @@ int main(void) {
     CHECK(stg_write_text(path, "{ this is not json") == BBF_OK);
     s = bbf_settings_open(v.user, &e);
     a = get(s, &fb);
-    CHECK(fb == 1 && a.mode == BBF_THEME_SYSTEM && a.locale == BBF_LOCALE_FA);
+    CHECK(fb == 2 && a.mode == BBF_THEME_SYSTEM && a.locale == BBF_LOCALE_FA);
     val = bbf_settings_get(s, "update.check_daily", "dflt");
     CHECK(val && !strcmp(val, "dflt"));
     bbf_free(val);
@@ -146,7 +206,7 @@ int main(void) {
     CHECK(stg_write_text(path, "{\"schema\":7,\"appearance\":{\"mode\":\"dark\"}}") == BBF_OK);
     s = bbf_settings_open(v.user, &e);
     a = get(s, &fb);
-    CHECK(fb == 1 && a.mode == BBF_THEME_SYSTEM);
+    CHECK(fb == 2 && a.mode == BBF_THEME_SYSTEM);
     doc = read_all(path);
     CHECK(doc && stg_contains(doc, "\"schema\":7"));
     bbf_free(doc);

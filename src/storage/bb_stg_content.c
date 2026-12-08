@@ -157,7 +157,7 @@ int bbf_content_update_synced(bbf_store *s, const bbf_scope *sc, const char *con
     return update_common(s, sc, content_id, base_rev, patch_json, 0, op_kind ? op_kind : "metadata.update", new_rev, out_op_id, err);
 }
 
-char *bb_content_list_json(bbf_store *s, const bbf_scope *sc, int include_deleted, bbf_error *err) {
+char *bbf_content_list_json(bbf_store *s, const bbf_scope *sc, int include_deleted, bbf_error *err) {
     char *out;
     if (bb_stg_check_scope(s, sc, err)) return NULL;
     out = bb_stg_query_json(s->db, "SELECT COALESCE(json_group_array(json(j)),'[]') FROM (SELECT " SNAPSHOT_SQL " AS j FROM content_item"
@@ -167,7 +167,7 @@ char *bb_content_list_json(bbf_store *s, const bbf_scope *sc, int include_delete
     return out;
 }
 
-char *bb_content_revisions_json(bbf_store *s, const bbf_scope *sc, const char *content_id, bbf_error *err) {
+char *bbf_content_revisions_json(bbf_store *s, const bbf_scope *sc, const char *content_id, bbf_error *err) {
     if (bb_stg_check_scope(s, sc, err)) return NULL;
     if (!bb_stg_valid_id(content_id)) { bbf_err(err, BBF_E_ARG, "storage", "invalid content id"); return NULL; }
     if (locate(s, sc, "content_item", content_id, err)) return NULL;
@@ -178,7 +178,7 @@ char *bb_content_revisions_json(bbf_store *s, const bbf_scope *sc, const char *c
 }
 
 /* ---------------------------------------------------------------- approvals (exact revision binding) */
-int bb_approval_grant(bbf_store *s, const bbf_scope *sc, const char *content_id, int64_t content_rev, const char *approver,
+int bbf_approval_grant(bbf_store *s, const bbf_scope *sc, const char *content_id, int64_t content_rev, const char *approver,
                       char out_id[37], bbf_error *err) {
     int rc;
     if (out_id) out_id[0] = 0;
@@ -201,7 +201,7 @@ int bb_approval_grant(bbf_store *s, const bbf_scope *sc, const char *content_id,
     return rc;
 }
 
-int bb_approval_revoke(bbf_store *s, const bbf_scope *sc, const char *approval_id, bbf_error *err) {
+int bbf_approval_revoke(bbf_store *s, const bbf_scope *sc, const char *approval_id, bbf_error *err) {
     int rc = bb_stg_check_scope(s, sc, err);
     if (rc) return rc;
     if (!bb_stg_valid_id(approval_id)) return bbf_err(err, BBF_E_ARG, "storage", "invalid approval id");
@@ -216,7 +216,7 @@ int bb_approval_revoke(bbf_store *s, const bbf_scope *sc, const char *approval_i
     return bb_stg_wend(s, rc, err);
 }
 
-int bb_approval_check(bbf_store *s, const bbf_scope *sc, const char *approval_id, bbf_error *err) {
+int bbf_approval_check(bbf_store *s, const bbf_scope *sc, const char *approval_id, bbf_error *err) {
     sqlite3_stmt *st;
     int rc = bb_stg_check_scope(s, sc, err), found = 0, revoked = 0;
     int64_t bound = 0, head = 0;
@@ -233,7 +233,7 @@ int bb_approval_check(bbf_store *s, const bbf_scope *sc, const char *approval_id
     return BBF_OK;
 }
 
-int bb_content_ref_add(bbf_store *s, const bbf_scope *sc, const char *content_id, int64_t content_rev, const char *ref_kind,
+int bbf_content_ref_add(bbf_store *s, const bbf_scope *sc, const char *content_id, int64_t content_rev, const char *ref_kind,
                        const char *ref_id, int64_t ref_rev, char out_id[37], bbf_error *err) {
     int rc;
     if (out_id) out_id[0] = 0;

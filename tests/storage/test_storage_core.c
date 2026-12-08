@@ -44,7 +44,7 @@ static void test_fresh_and_reopen(stg_env *v) {
     j = bbf_content_get_json(s, &sc, cid, &e);
     CHECK(stg_contains(j, "\"title\":\"two\"") && stg_contains(j, "\"rev\":2") && stg_contains(j, "\"status\":\"in_progress\""));
     bbf_free(j);
-    j = bb_content_revisions_json(s, &sc, cid, &e);
+    j = bbf_content_revisions_json(s, &sc, cid, &e);
     CHECK(stg_contains(j, "\"rev\":1,\"parent_rev\":null,\"op\":\"create\"") && stg_contains(j, "\"rev\":2,\"parent_rev\":1,\"op\":\"update\""));
     bbf_free(j);
     CHECK(stg_sql_int(s, "SELECT count(*) FROM content_revision") == 2);
@@ -53,10 +53,10 @@ static void test_fresh_and_reopen(stg_env *v) {
     CHECK(bbf_content_update(s, &sc, cid, 3, "{\"title\":\"zombie\"}", &nrev, &e) == BBF_E_STATE);
     CHECK(stg_sql_int(s, "SELECT count(*) FROM content_item WHERE deleted_ms IS NOT NULL") == 1);
     CHECK(stg_sql_int(s, "SELECT count(*) FROM content_revision WHERE op='delete' AND rev=3 AND parent_rev=2") == 1);
-    j = bb_content_list_json(s, &sc, 0, &e);
+    j = bbf_content_list_json(s, &sc, 0, &e);
     CHECK(j && !strcmp(j, "[]"));
     bbf_free(j);
-    j = bb_content_list_json(s, &sc, 1, &e);
+    j = bbf_content_list_json(s, &sc, 1, &e);
     CHECK(stg_contains(j, cid));
     bbf_free(j);
     bbf_store_close(s);
@@ -97,12 +97,12 @@ static void test_scope_isolation(stg_env *v) {
     j = bbf_outbox_list_json(s1, &sa, &e);
     CHECK(j && !strcmp(j, "[]"));                         /* brand A sees none of brand B's operations */
     bbf_free(j);
-    j = bb_content_list_json(s1, &sb, 1, &e);
+    j = bbf_content_list_json(s1, &sb, 1, &e);
     CHECK(stg_contains(j, cb) && !stg_contains(j, ca));
     bbf_free(j);
     {
         char ap[37];
-        CHECK(bb_approval_grant(s1, &sb, ca, 1, "me", ap, &e) == BBF_E_FORBIDDEN);
+        CHECK(bbf_approval_grant(s1, &sb, ca, 1, "me", ap, &e) == BBF_E_FORBIDDEN);
     }
     CHECK(stg_sql_int(s1, "SELECT rev FROM content_item WHERE title='a-item'") == 1);
 
@@ -160,34 +160,34 @@ static void test_integrity_rules(stg_env *v) {
     CHECK(stg_sql_int(s, "SELECT count(*) FROM content_item WHERE brand_id IS NOT NULL") == 1);
 
     /* approvals bind an exact revision; a later edit makes them stale; revocation is one-way */
-    CHECK(bb_approval_grant(s, &sa, ca, 1, "owner", ap, &e) == BBF_OK);
-    CHECK(bb_approval_check(s, &sa, ap, &e) == BBF_OK);
-    CHECK(bb_approval_grant(s, &sa, ca, 9, "owner", ref, &e) == BBF_E_NOT_FOUND);   /* rev 9 never existed */
+    CHECK(bbf_approval_grant(s, &sa, ca, 1, "owner", ap, &e) == BBF_OK);
+    CHECK(bbf_approval_check(s, &sa, ap, &e) == BBF_OK);
+    CHECK(bbf_approval_grant(s, &sa, ca, 9, "owner", ref, &e) == BBF_E_NOT_FOUND);   /* rev 9 never existed */
     CHECK(bbf_content_update(s, &sa, ca, 1, "{\"title\":\"edited\"}", &nrev, &e) == BBF_OK);
-    CHECK(bb_approval_check(s, &sa, ap, &e) == BBF_E_CONFLICT);
-    CHECK(bb_approval_revoke(s, &sa, ap, &e) == BBF_OK);
-    CHECK(bb_approval_revoke(s, &sa, ap, &e) == BBF_E_STATE);
-    CHECK(bb_approval_check(s, &sa, ap, &e) == BBF_E_STATE);
+    CHECK(bbf_approval_check(s, &sa, ap, &e) == BBF_E_CONFLICT);
+    CHECK(bbf_approval_revoke(s, &sa, ap, &e) == BBF_OK);
+    CHECK(bbf_approval_revoke(s, &sa, ap, &e) == BBF_E_STATE);
+    CHECK(bbf_approval_check(s, &sa, ap, &e) == BBF_E_STATE);
     CHECK((stg_sql_exec(s, "UPDATE approval SET revoked_ms=NULL") & 0xff) == SQLITE_CONSTRAINT);
     CHECK((stg_sql_exec(s, "DELETE FROM approval") & 0xff) == SQLITE_CONSTRAINT);
     CHECK(stg_sql_int(s, "SELECT count(*) FROM approval WHERE revoked_ms IS NOT NULL AND content_rev=1") == 1);
 
     /* typed references to exact revisions (extension point for transcript/template/export/publication) */
-    CHECK(bb_content_ref_add(s, &sa, ca, 2, "transcript", "tr-1", 1, ref, &e) == BBF_OK);
-    CHECK(bb_content_ref_add(s, &sa, ca, 7, "transcript", "tr-1", 1, ref, &e) == BBF_E_FORBIDDEN);   /* missing revision */
-    CHECK(bb_content_ref_add(s, &sa, ca, 2, "invoice", "x", 1, ref, &e) == BBF_E_ARG);
+    CHECK(bbf_content_ref_add(s, &sa, ca, 2, "transcript", "tr-1", 1, ref, &e) == BBF_OK);
+    CHECK(bbf_content_ref_add(s, &sa, ca, 7, "transcript", "tr-1", 1, ref, &e) == BBF_E_FORBIDDEN);   /* missing revision */
+    CHECK(bbf_content_ref_add(s, &sa, ca, 2, "invoice", "x", 1, ref, &e) == BBF_E_ARG);
     CHECK(stg_sql_int(s, "SELECT count(*) FROM content_ref") == 1);
 
     /* workspace-scope settings */
-    CHECK(bb_ws_setting_set(s, "calendar.tz", "Asia/Tehran", &e) == BBF_OK);
+    CHECK(bbf_ws_setting_set(s, "calendar.tz", "Asia/Tehran", &e) == BBF_OK);
     {
-        char *t = bb_ws_setting_get(s, "calendar.tz", "UTC"), *d = bb_ws_setting_get(s, "nope", "dflt");
+        char *t = bbf_ws_setting_get(s, "calendar.tz", "UTC"), *d = bbf_ws_setting_get(s, "nope", "dflt");
         CHECK(t && !strcmp(t, "Asia/Tehran") && d && !strcmp(d, "dflt"));
         bbf_free(t); bbf_free(d);
     }
     {
         char ic[64];
-        CHECK(bb_store_integrity(s, ic, sizeof ic) == BBF_OK);
+        CHECK(bbf_store_integrity(s, ic, sizeof ic) == BBF_OK);
     }
     bbf_store_close(s);
 }
@@ -232,7 +232,7 @@ static void test_explicit_transactions(stg_env *v) {
     CHECK(bbf_tx_begin(s, &e) == BBF_OK);
     CHECK(bbf_content_create(s, &sa, "kept", c1, &rev, &e) == BBF_OK);
     CHECK(bbf_content_update(s, &sa, c1, 5, "{\"title\":\"stale\"}", &rev, &e) == BBF_E_CONFLICT);
-    CHECK(bb_store_in_tx(s) == 1);
+    CHECK(bbf_store_tx_depth(s) == 1);
     CHECK(bbf_tx_commit(s, &e) == BBF_OK);
     CHECK(bbf_tx_commit(s, &e) == BBF_E_STATE);
     CHECK(stg_sql_int(s, "SELECT count(*) FROM content_item WHERE title='kept' AND rev=1") == 1);

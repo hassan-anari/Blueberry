@@ -108,7 +108,7 @@ static void test_disk_full(stg_env *v) {
     g_full = 1;
     CHECK(bbf_content_create(s, &sc, "lost", op, &rev, &e) == BBF_E_DISK_FULL);
     CHECK(bbf_content_update_synced(s, &sc, c, 1, "{\"title\":\"lost\"}", "metadata.update", &nr, op, &e) == BBF_E_DISK_FULL);
-    CHECK(bb_store_in_tx(s) == 0);
+    CHECK(bbf_store_tx_depth(s) == 0);
     g_full = 0;
     CHECK(bbf_content_create(s, &sc, "after", op, &rev, &e) == BBF_OK);                  /* recovers once space returns */
     bbf_store_close(s);
@@ -118,7 +118,7 @@ static void test_disk_full(stg_env *v) {
     if (!s) return;
     {
         char ic[32];
-        CHECK(bb_store_integrity(s, ic, sizeof ic) == BBF_OK);
+        CHECK(bbf_store_integrity(s, ic, sizeof ic) == BBF_OK);
     }
     CHECK_EQ_INT(stg_sql_int(s, "SELECT count(*) FROM content_item"), 2);
     CHECK_EQ_INT(stg_sql_int(s, "SELECT count(*) FROM content_item WHERE title='lost'"), 0);
@@ -139,8 +139,8 @@ static void test_busy_cancel(stg_env *v) {
     if (!s1) { CHECK(0); return; }
     s2 = bbf_store_open(&v->cfg, ws, &e);
     if (!s2) { CHECK(0); return; }
-    CHECK(bb_store_set_busy_timeout(s2, 250) == BBF_OK);
-    CHECK(bb_store_set_busy_timeout(s2, -1) == BBF_E_ARG);
+    CHECK(bbf_store_set_busy_timeout(s2, 250) == BBF_OK);
+    CHECK(bbf_store_set_busy_timeout(s2, -1) == BBF_E_ARG);
     CHECK(bbf_tx_begin(s1, &e) == BBF_OK);                                                /* holds the write lock */
     t0 = stg_now();
     CHECK(bbf_content_create(s2, &sc, "waits", c, &rev, &e) == BBF_E_BUSY);
@@ -151,13 +151,13 @@ static void test_busy_cancel(stg_env *v) {
     CHECK(bbf_tx_commit(s1, &e) == BBF_OK);
     CHECK(bbf_content_create(s2, &sc, "now", c, &rev, &e) == BBF_OK);
     /* cancellation: before work starts, and inside a running statement (progress handler) */
-    CHECK(bb_store_set_cancel(s2, &cancel) == BBF_OK);
+    CHECK(bbf_store_set_cancel(s2, &cancel) == BBF_OK);
     cancel = 1;
     CHECK(bbf_content_create(s2, &sc, "cancelled", c, &rev, &e) == BBF_CANCELLED);
     CHECK(stg_sql_int(s2, "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<5000000) SELECT count(*) FROM n") == -1);
     CHECK((sqlite3_errcode((sqlite3 *)bb_stg_test_sqlite(s2)) & 0xff) == SQLITE_INTERRUPT);
     cancel = 0;
-    CHECK(bb_store_set_cancel(s2, NULL) == BBF_OK);
+    CHECK(bbf_store_set_cancel(s2, NULL) == BBF_OK);
     CHECK(stg_sql_int(s1, "SELECT count(*) FROM content_item") == 1);
     bbf_store_close(s2);
     bbf_store_close(s1);
@@ -257,7 +257,7 @@ static void test_concurrency(stg_env *v) {
         CHECK_EQ_INT(stg_sql_int(s, sql), 1 + NT * NUPD);                                  /* no lost update */
         snprintf(sql, sizeof sql, "SELECT count(*) FROM content_revision WHERE content_id='%s'", shared);
         CHECK_EQ_INT(stg_sql_int(s, sql), 1 + NT * NUPD);                                  /* exact chain */
-        CHECK(bb_store_integrity(s, ic, sizeof ic) == BBF_OK);
+        CHECK(bbf_store_integrity(s, ic, sizeof ic) == BBF_OK);
     }
     bbf_store_close(s);
 }
@@ -300,7 +300,7 @@ static void test_wal_recovery_and_temp(stg_env *v) {
     CHECK_EQ_INT(stg_sql_int(s, "SELECT count(*) FROM content_item"), 25);
     {
         char ic[32];
-        CHECK(bb_store_integrity(s, ic, sizeof ic) == BBF_OK);
+        CHECK(bbf_store_integrity(s, ic, sizeof ic) == BBF_OK);
     }
     /* a second handle in the same process; closing in any order is clean */
     s2 = bbf_store_open(&v->cfg, ws, &e);

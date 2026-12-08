@@ -3,17 +3,20 @@
  * Policy (documented for D in the C-STORAGE handoff):
  *  - Every upgrade of an existing workspace writes a verified pre-migration backup first (bb_stg_migrate).
  *  - A downgrade is offered only when every step above the target is reversible without data loss
- *    (bb_stg_step_reversible); otherwise rollback = restore the pre-migration backup (bb_store_rollback_plan_json
+ *    (bb_stg_step_reversible); otherwise rollback = restore the pre-migration backup (bbf_store_rollback_plan_json
  *    names it). A downgrade also writes its own backup first.
  *  - Restore verifies integrity, workspace identity and schema compatibility of the backup BEFORE touching the live
- *    database, keeps the replaced database as a pre-restore backup, and refuses while any handle is open in-process.
+ *    database, keeps the replaced database as a pre-restore backup.
+ *  - Exclusion (F-18.3): restore and downgrade take the workspace lock EXCLUSIVELY, without waiting, before touching
+ *    any file, and hold it until the replacement is durable. Any bbf_store handle (this or another process) holds the
+ *    lock shared, so either is BBF_E_BUSY with nothing changed. A killed holder's lock is released by the OS.
  * Crash safety of restore: the live DB is checkpointed (WAL emptied) and snapshotted; the verified copy is staged as
  * workspace.db.restoring; -wal/-shm are removed; the staged file is renamed over workspace.db. A crash at any point
  * leaves either the old database or the restored one, plus the pre-restore snapshot. */
 #include "bb_stg_internal.h"
 #include <string.h>
 
-int bb_store_backup(bbf_store *s, const char *dest_path, bbf_error *err) {
+int bbf_store_backup(bbf_store *s, const char *dest_path, bbf_error *err) {
     if (!s) return bbf_err(err, BBF_E_ARG, "storage", "NULL handle");
     if (!dest_path || !dest_path[0]) return bbf_err(err, BBF_E_ARG, "storage", "destination required");
     if (bb_stg_exists(dest_path)) return bbf_err(err, BBF_E_STATE, "storage", "backup destination already exists");
@@ -26,7 +29,7 @@ static int verify_backup(const char *path, const char *ws_id, int *schema, bbf_e
     sqlite3_stmt *st;
     int ok = 0, n = 0;
     if (bb_stg_exists(path) != 1) return bbf_err(err, BBF_E_NOT_FOUND, "storage", "backup not found");
-    if (sqlite3_open_v2(path, &db, SQLITE_OPEN_READONLY, NULL) != SQLITE_OK) {
+    if (bb_stg_sqlite_open(path, &db, SQLITE_OPEN_READONLY, NULL) != SQLITE_OK) {
         sqlite3_close(db);
         return bbf_err(err, BBF_E_VERIFY, "storage", "backup cannot be opened");
     }
@@ -66,19 +69,45 @@ static int snapshot_live(const bbf_store_config *cfg, const char *ws, const char
     return bb_stg_copy_file(dbp, out) == BBF_OK ? BBF_OK : bbf_err(err, BBF_E_IO, "storage", "cannot preserve the current database");
 }
 
-int bb_store_restore(const bbf_store_config *cfg, const char *workspace_id, const char *backup_path, bbf_error *err) {
-    char dir[BB_STG_PATH_MAX], dbp[BB_STG_PATH_MAX], staged[BB_STG_PATH_MAX + 16], p[BB_STG_PATH_MAX + 8], keep[BB_STG_PATH_MAX];
-    int rc, schema = 0;
+/* exclusive workspace lock, no wait; in-process handles also hold it shared, the registry check only names the cause */
+static int exclusive(const char *dir, const char *ws, bb_stg_lock *lk, bbf_error *err) {
+    int rc = bb_stg_lock_acquire(dir, 1, lk);
+    if (rc == BBF_E_BUSY || (rc == BBF_OK && bb_stg_open_count(ws) > 0)) {
+        bb_stg_lock_release(lk);
+        return bbf_err(err, BBF_E_BUSY, "storage", "workspace %s is open (this or another process): close every handle first", ws);
+    }
+    if (rc) return bbf_err(err, rc, "storage", "cannot lock workspace %s", ws);
+    return BBF_OK;
+}
+
+static int restore_locked(const bbf_store_config *cfg, const char *workspace_id, const char *backup_path, const char *dir,
+                          const char *dbp, bbf_error *err);
+
+int bbf_store_restore(const bbf_store_config *cfg, const char *workspace_id, const char *backup_path, bbf_error *err) {
+    char dir[BB_STG_PATH_MAX], dbp[BB_STG_PATH_MAX];
+    bb_stg_lock lk;
+    int rc;
     rc = bb_stg_cfg_ok(cfg, err);
     if (rc) return rc;
     if (!bb_stg_valid_id(workspace_id) || !backup_path) return bbf_err(err, BBF_E_ARG, "storage", "invalid restore request");
-    if (bb_stg_open_count(workspace_id) > 0) return bbf_err(err, BBF_E_BUSY, "storage", "close every handle to the workspace before restoring");
-    rc = verify_backup(backup_path, workspace_id, &schema, err);
-    if (rc) return rc;
     if (bb_stg_ws_dir(cfg, workspace_id, dir, sizeof dir) || bb_stg_join(dbp, sizeof dbp, dir, BB_STG_DB_NAME))
         return bbf_err(err, BBF_E_ARG, "storage", "path too long");
-    rc = bb_stg_mkdirs(dir);
+    rc = bb_stg_mkdirs(dir);   /* restoring a workspace whose directory was lost is allowed */
     if (rc) return bbf_err(err, rc, "storage", "cannot create workspace directory");
+    rc = exclusive(dir, workspace_id, &lk, err);
+    if (rc) return rc;
+    rc = restore_locked(cfg, workspace_id, backup_path, dir, dbp, err);
+    bb_stg_lock_release(&lk);
+    return rc;
+}
+
+static int restore_locked(const bbf_store_config *cfg, const char *workspace_id, const char *backup_path, const char *dir,
+                          const char *dbp, bbf_error *err) {
+    char staged[BB_STG_PATH_MAX + 16], p[BB_STG_PATH_MAX + 8], keep[BB_STG_PATH_MAX];
+    int rc, schema = 0;
+    (void)dir;
+    rc = verify_backup(backup_path, workspace_id, &schema, err);
+    if (rc) return rc;
     if (bb_stg_exists(dbp) == 1) {
         rc = snapshot_live(cfg, workspace_id, dbp, "pre-restore", keep, sizeof keep, err);
         if (rc) return rc;
@@ -106,14 +135,14 @@ static void find_backup(const char *name, int is_dir, void *u) {
     }
 }
 
-char *bb_store_rollback_plan_json(const bbf_store_config *cfg, const char *workspace_id, int target_version, bbf_error *err) {
+char *bbf_store_rollback_plan_json(const bbf_store_config *cfg, const char *workspace_id, int target_version, bbf_error *err) {
     char dir[BB_STG_PATH_MAX], dbp[BB_STG_PATH_MAX], bdir[BB_STG_PATH_MAX], bpath[BB_STG_PATH_MAX];
     sqlite3 *db = NULL;
     int cur, v, reversible = 1;
     bb_stg_buf b;
     find_ctx fc;
     if (bb_stg_cfg_ok(cfg, err)) return NULL;
-    if (!bb_stg_valid_id(workspace_id) || target_version < 1) { bbf_err(err, BBF_E_ARG, "storage", "invalid rollback request"); return NULL; }
+    if (!bb_stg_valid_id(workspace_id) || target_version < 0) { bbf_err(err, BBF_E_ARG, "storage", "invalid rollback request"); return NULL; }
     if (bb_stg_ws_dir(cfg, workspace_id, dir, sizeof dir) || bb_stg_join(dbp, sizeof dbp, dir, BB_STG_DB_NAME)) { bbf_err(err, BBF_E_ARG, "storage", "path too long"); return NULL; }
     if (bb_stg_db_open(dbp, 0, BB_STG_DEFAULT_BUSY_MS, &db, err)) return NULL;
     cur = bb_stg_read_schema(db);
@@ -143,16 +172,29 @@ char *bb_store_rollback_plan_json(const bbf_store_config *cfg, const char *works
     return bb_stg_buf_take(&b);
 }
 
-int bb_store_downgrade(const bbf_store_config *cfg, const char *workspace_id, int target_version, bbf_error *err) {
-    char dir[BB_STG_PATH_MAX], dbp[BB_STG_PATH_MAX], keep[BB_STG_PATH_MAX], why[256];
-    sqlite3 *db = NULL;
-    int rc, cur, v;
+static int downgrade_locked(const bbf_store_config *cfg, const char *workspace_id, int target_version, const char *dbp, bbf_error *err);
+
+int bbf_store_downgrade(const bbf_store_config *cfg, const char *workspace_id, int target_version, bbf_error *err) {
+    char dir[BB_STG_PATH_MAX], dbp[BB_STG_PATH_MAX];
+    bb_stg_lock lk;
+    int rc;
     rc = bb_stg_cfg_ok(cfg, err);
     if (rc) return rc;
-    if (!bb_stg_valid_id(workspace_id) || target_version < 1) return bbf_err(err, BBF_E_ARG, "storage", "invalid downgrade request");
-    if (bb_stg_open_count(workspace_id) > 0) return bbf_err(err, BBF_E_BUSY, "storage", "close every handle to the workspace first");
+    if (!bb_stg_valid_id(workspace_id) || target_version < 0) return bbf_err(err, BBF_E_ARG, "storage", "invalid downgrade request");
     if (bb_stg_ws_dir(cfg, workspace_id, dir, sizeof dir) || bb_stg_join(dbp, sizeof dbp, dir, BB_STG_DB_NAME))
         return bbf_err(err, BBF_E_ARG, "storage", "path too long");
+    if (bb_stg_exists(dbp) != 1) return bbf_err(err, BBF_E_NOT_FOUND, "storage", "workspace %s not found", workspace_id);
+    rc = exclusive(dir, workspace_id, &lk, err);   /* before any read: a held workspace is BUSY, never "unsupported" */
+    if (rc) return rc;
+    rc = downgrade_locked(cfg, workspace_id, target_version, dbp, err);
+    bb_stg_lock_release(&lk);
+    return rc;
+}
+
+static int downgrade_locked(const bbf_store_config *cfg, const char *workspace_id, int target_version, const char *dbp, bbf_error *err) {
+    char keep[BB_STG_PATH_MAX], why[256];
+    sqlite3 *db = NULL;
+    int rc, cur, v;
     rc = bb_stg_db_open(dbp, 0, BB_STG_DEFAULT_BUSY_MS, &db, err);
     if (rc) return rc;
     cur = bb_stg_read_schema(db);

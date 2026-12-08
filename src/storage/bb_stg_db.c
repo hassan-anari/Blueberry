@@ -7,15 +7,39 @@
 #include <stdlib.h>
 #include <string.h>
 
+#if defined(BB_STG_TEST_HOOKS)
 static const char *g_test_vfs;          /* tests only (bb_stg_test_set_vfs) */
 void bb_stg_test_set_vfs(const char *vfs_name) { g_test_vfs = vfs_name; }
+#else
+#define g_test_vfs ((const char *)0)
+#endif
+
+/* Every SQLite open in storage goes through here. Windows drive paths of 240+ bytes are handed to SQLite in the
+ * "\\?\X:\..." form through SQLite's own "win32-longpath" VFS (prefix accepted, -wal/-shm names derive from it), so
+ * workspaces under a long user root work without a longPathAware manifest. POSIX: the unix VFS limits a database path
+ * to 512 bytes (SQLITE_MAX_PATHNAME, A's compile options); a POSIX-only limit, reported by the tests. */
+int bb_stg_sqlite_open(const char *path, sqlite3 **db, int flags, const char *vfs) {
+#if defined(_WIN32)
+    char buf[BB_STG_PATH_MAX + 8];
+    size_t n = path ? strlen(path) : 0, i;
+    if (n >= 240 && path[1] == ':' && (path[2] == '\\' || path[2] == '/') && n + 5 < sizeof buf) {
+        memcpy(buf, "\\\\?\\", 4);
+        memcpy(buf + 4, path, n + 1);
+        for (i = 4; buf[i]; i++) if (buf[i] == '/') buf[i] = '\\';
+        /* "win32-longpath" (SQLite's own win32 VFS with a 32767-character path limit) unless a test VFS is forced */
+        if (!vfs && sqlite3_vfs_find("win32-longpath")) vfs = "win32-longpath";
+        return sqlite3_open_v2(buf, db, flags, vfs);
+    }
+#endif
+    return sqlite3_open_v2(path, db, flags, vfs);
+}
 
 int bb_stg_db_open(const char *path, int create, int busy_ms, sqlite3 **out, bbf_error *err) {
     sqlite3 *db = NULL;
     int flags = SQLITE_OPEN_READWRITE | SQLITE_OPEN_NOMUTEX | SQLITE_OPEN_EXRESCODE | (create ? SQLITE_OPEN_CREATE : 0);
     int rc;
     *out = NULL;
-    rc = sqlite3_open_v2(path, &db, flags, g_test_vfs);
+    rc = bb_stg_sqlite_open(path, &db, flags, g_test_vfs);
     if (rc != SQLITE_OK) {
         int code = (rc & 0xff) == SQLITE_CANTOPEN ? BBF_E_NOT_FOUND : (rc & 0xff) == SQLITE_NOTADB ? BBF_E_FORMAT : BBF_E_DB;
         bbf_err(err, code, "storage", "open failed: %s", db ? sqlite3_errmsg(db) : sqlite3_errstr(rc));
@@ -146,21 +170,21 @@ static int progress_cb(void *u) {
     return s->cancel && *s->cancel ? 1 : 0;
 }
 
-int bb_store_set_cancel(bbf_store *s, volatile int *flag) {
+int bbf_store_set_cancel(bbf_store *s, volatile int *flag) {
     if (!s) return BBF_E_ARG;
     s->cancel = flag;
     sqlite3_progress_handler(s->db, flag ? 1000 : 0, flag ? progress_cb : NULL, s);
     return BBF_OK;
 }
 
-int bb_store_set_busy_timeout(bbf_store *s, int ms) {
+int bbf_store_set_busy_timeout(bbf_store *s, int ms) {
     if (!s || ms < 0 || ms > 60000) return BBF_E_ARG;
     s->busy_ms = ms;
     sqlite3_busy_timeout(s->db, ms);
     return BBF_OK;
 }
 
-int bb_store_in_tx(bbf_store *s) { return s ? s->tx_depth : 0; }
+int bbf_store_tx_depth(bbf_store *s) { return s ? s->tx_depth : 0; }
 
 int bbf_tx_begin(bbf_store *s, bbf_error *err) {
     int rc;

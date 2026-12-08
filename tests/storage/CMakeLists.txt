@@ -9,7 +9,11 @@ endif()
 function(bb_storage_test name)
   bb_add_test(${name} storage ${name}.c stg_test_util.c)
   target_include_directories(${name} PRIVATE ${CMAKE_SOURCE_DIR}/src/storage ${CMAKE_CURRENT_SOURCE_DIR})
-  target_link_libraries(${name} PRIVATE ${BB_STORAGE_SQLITE_TARGET})
+  if(BB_FAULT_INJECTION)
+    target_compile_definitions(${name} PRIVATE BBF_FAULT_INJECTION=1)   # platform disk-full injection cases run
+  endif()
+  # storage objects with test hooks, linked as objects so they take precedence over the hook-free bb_storage archive
+  target_link_libraries(${name} PRIVATE bb_storage_testhooks ${BB_STORAGE_SQLITE_TARGET})
   if(WIN32)
     target_link_libraries(${name} PRIVATE shell32)   # CommandLineToArgvW: UTF-8 argv for crash-test children (F-20)
   else()
@@ -25,4 +29,7 @@ bb_storage_test(test_storage_outbox)      # atomicity, idempotency, exact ack, c
 bb_storage_test(test_storage_assets_pins) # fingerprints, missing/relink/mismatch, immutable pins, GC guard
 bb_storage_test(test_storage_settings)    # app settings: defaults, corrupt fallback, independent palettes, disk full
 bb_storage_test(test_storage_faults)      # disk full (VFS injection), busy/timeout, cancel, concurrency, WAL recovery
+bb_storage_test(test_storage_ext)         # v1.1.0 adoption: JSON key sets, asset path policy, pin identity, cross-process lock
+bb_storage_test(test_storage_pkgreg)      # package registry persistence for D (CR-C-05 proposal): migration, CAS, journal, crash
+bb_storage_test(test_storage_winpaths)    # long Unicode paths, sharing violations, disk full, backup integrity
 bb_storage_test(test_storage_measure)     # footprint + open/recovery timing (reports numbers; bounds are generous)

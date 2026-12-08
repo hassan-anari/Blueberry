@@ -133,7 +133,7 @@ static void test_interrupted(stg_env *v, const char *point) {
     CHECK(s && bbf_store_schema_version(s) == 2);
     if (s) {
         char ic[32];
-        CHECK(bb_store_integrity(s, ic, sizeof ic) == BBF_OK);
+        CHECK(bbf_store_integrity(s, ic, sizeof ic) == BBF_OK);
         CHECK(stg_sql_int(s, "SELECT count(*) FROM content_item") == 1);
         bbf_store_close(s);
     }
@@ -200,13 +200,13 @@ static void test_rollback(stg_env *v) {
     CHECK(s != NULL);
     if (!s) return;
     bbf_store_close(s);
-    plan = bb_store_rollback_plan_json(&v->cfg, ws, 1, &e);
+    plan = bbf_store_rollback_plan_json(&v->cfg, ws, 1, &e);
     CHECK(stg_contains(plan, "\"current\":2") && stg_contains(plan, "\"reversible\":true") && stg_contains(plan, "pre-migration-v1-to-v2-"));
     bbf_free(plan);
     s = bbf_store_open(&v->cfg, ws, &e);
-    CHECK(bb_store_downgrade(&v->cfg, ws, 1, &e) == BBF_E_BUSY);   /* open handle */
+    CHECK(bbf_store_downgrade(&v->cfg, ws, 1, &e) == BBF_E_BUSY);   /* open handle */
     bbf_store_close(s);
-    CHECK(bb_store_downgrade(&v->cfg, ws, 1, &e) == BBF_OK);
+    CHECK(bbf_store_downgrade(&v->cfg, ws, 1, &e) == BBF_OK);
     CHECK_EQ_INT(raw_int(db, "PRAGMA user_version"), 1);
     CHECK_EQ_INT(raw_int(db, "SELECT count(*) FROM sqlite_schema WHERE name='pending_operation'"), 0);
     CHECK_EQ_INT(raw_int(db, "SELECT count(*) FROM content_item"), 1);
@@ -218,10 +218,10 @@ static void test_rollback(stg_env *v) {
     stg_scope(s, brand, &sc);
     CHECK(bbf_outbox_enqueue(s, &sc, "content_item", cid, 1, "metadata.update", "{}", op, &e) == BBF_OK);
     bbf_store_close(s);
-    plan = bb_store_rollback_plan_json(&v->cfg, ws, 1, &e);
+    plan = bbf_store_rollback_plan_json(&v->cfg, ws, 1, &e);
     CHECK(stg_contains(plan, "\"reversible\":false") && stg_contains(plan, "pending_operation") && stg_contains(plan, "pre-migration-v1-to-v2-"));
     bbf_free(plan);
-    CHECK(bb_store_downgrade(&v->cfg, ws, 1, &e) == BBF_E_UNSUPPORTED);
+    CHECK(bbf_store_downgrade(&v->cfg, ws, 1, &e) == BBF_E_UNSUPPORTED);
     CHECK_EQ_INT(raw_int(db, "PRAGMA user_version"), 2);
     CHECK_EQ_INT(raw_int(db, "SELECT count(*) FROM pending_operation"), 1);
 }
@@ -239,26 +239,26 @@ static void test_backup_restore(stg_env *v) {
     stg_scope(s, brand, &sc);
     CHECK(bbf_content_create(s, &sc, "before backup", c1, &rev, &e) == BBF_OK);
     bb_stg_join(bk, sizeof bk, v->root, "manual backup \xd9\xbe.db");
-    CHECK(bb_store_backup(s, bk, &e) == BBF_OK);
-    CHECK(bb_store_backup(s, bk, &e) == BBF_E_STATE);     /* never overwrites */
+    CHECK(bbf_store_backup(s, bk, &e) == BBF_OK);
+    CHECK(bbf_store_backup(s, bk, &e) == BBF_E_STATE);     /* never overwrites */
     CHECK(bbf_content_create(s, &sc, "after backup", c2, &rev, &e) == BBF_OK);
-    CHECK(bb_store_restore(&v->cfg, ws, bk, &e) == BBF_E_BUSY);
+    CHECK(bbf_store_restore(&v->cfg, ws, bk, &e) == BBF_E_BUSY);
     bbf_store_close(s);
     /* a backup of another workspace and a corrupt file are refused before anything changes */
     CHECK(bbf_store_create_workspace(&v->cfg, "other", ws2, &e) == BBF_OK);
     s2 = bbf_store_open(&v->cfg, ws2, &e);
     bb_stg_join(bk2, sizeof bk2, v->root, "other.db");
-    CHECK(s2 && bb_store_backup(s2, bk2, &e) == BBF_OK);
+    CHECK(s2 && bbf_store_backup(s2, bk2, &e) == BBF_OK);
     bbf_store_close(s2);
-    CHECK(bb_store_restore(&v->cfg, ws, bk2, &e) == BBF_E_VERIFY);
+    CHECK(bbf_store_restore(&v->cfg, ws, bk2, &e) == BBF_E_VERIFY);
     bb_stg_join(bad, sizeof bad, v->root, "bad.db");
     stg_write_text(bad, "garbage garbage garbage garbage garbage garbage garbage garbage garbage garbage garbage garbage");
-    CHECK(bb_store_restore(&v->cfg, ws, bad, &e) == BBF_E_VERIFY);
+    CHECK(bbf_store_restore(&v->cfg, ws, bad, &e) == BBF_E_VERIFY);
     s = bbf_store_open(&v->cfg, ws, &e);
     CHECK(s && stg_sql_int(s, "SELECT count(*) FROM content_item") == 2);
     bbf_store_close(s);
     /* restore: exact snapshot state comes back, replaced database preserved */
-    CHECK(bb_store_restore(&v->cfg, ws, bk, &e) == BBF_OK);
+    CHECK(bbf_store_restore(&v->cfg, ws, bk, &e) == BBF_OK);
     CHECK_EQ_INT(count_backups(v, ws, "pre-restore-"), 1);
     s = bbf_store_open(&v->cfg, ws, &e);
     CHECK(s != NULL);
@@ -266,7 +266,7 @@ static void test_backup_restore(stg_env *v) {
         char ic[32];
         CHECK(stg_sql_int(s, "SELECT count(*) FROM content_item") == 1);
         CHECK(stg_sql_int(s, "SELECT count(*) FROM content_item WHERE title='before backup'") == 1);
-        CHECK(bb_store_integrity(s, ic, sizeof ic) == BBF_OK);
+        CHECK(bbf_store_integrity(s, ic, sizeof ic) == BBF_OK);
         bbf_store_close(s);
     }
 }

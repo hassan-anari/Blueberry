@@ -34,7 +34,9 @@ static const bb_migration MIGRATIONS[] = {
 #define N_MIGRATIONS ((int)(sizeof MIGRATIONS / sizeof MIGRATIONS[0]))
 
 static int g_test_target;   /* tests only: stop migrating at this version (0 = latest) */
+#if defined(BB_STG_TEST_HOOKS)
 void bb_stg_test_set_target_schema(int version) { g_test_target = version; }
+#endif
 int bb_stg_latest_schema(void) { return MIGRATIONS[N_MIGRATIONS - 1].version; }
 int bb_stg_target_schema(void) {
     return (g_test_target > 0 && g_test_target < bb_stg_latest_schema()) ? g_test_target : bb_stg_latest_schema();
@@ -110,7 +112,7 @@ static int backup_db(sqlite3 *src, const char *dst, bbf_error *err) {
     sqlite3 *d = NULL;
     sqlite3_backup *b;
     int rc;
-    if (sqlite3_open_v2(dst, &d, SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE, NULL) != SQLITE_OK) {
+    if (bb_stg_sqlite_open(dst, &d, SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE, NULL) != SQLITE_OK) {
         sqlite3_close(d);
         return bbf_err(err, BBF_E_IO, "storage", "cannot create backup %s", dst);
     }

@@ -33,43 +33,43 @@ static void test_assets(stg_env *v) {
     stg_scope(s, b, &sb);
     CHECK(bbf_content_create(s, &sa, "a", ca, &rev, &e) == BBF_OK && bbf_content_create(s, &sb, "b", cb, &rev, &e) == BBF_OK);
 
-    CHECK(bb_asset_register(s, &sa, ca, "video", f1, id, &e) == BBF_OK);
-    CHECK(bb_asset_register(s, &sa, cb, "video", f1, id2, &e) == BBF_E_FORBIDDEN);        /* content of another brand */
-    CHECK(bb_asset_register(s, &sa, NULL, "Video!", f1, id2, &e) == BBF_E_ARG);
-    CHECK(bb_asset_register(s, &sa, NULL, "video", "no such file.mp4", id2, &e) == BBF_E_NOT_FOUND);
-    j = bb_asset_get_json(s, &sa, id, &e);
+    CHECK(bbf_asset_register(s, &sa, ca, "video", f1, id, &e) == BBF_OK);
+    CHECK(bbf_asset_register(s, &sa, cb, "video", f1, id2, &e) == BBF_E_FORBIDDEN);        /* content of another brand */
+    CHECK(bbf_asset_register(s, &sa, NULL, "Video!", f1, id2, &e) == BBF_E_ARG);
+    CHECK(bbf_asset_register(s, &sa, NULL, "video", "no such file.mp4", id2, &e) == BBF_E_NOT_FOUND);
+    j = bbf_asset_get_json(s, &sa, id, &e);
     CHECK(stg_contains(j, sha) && stg_contains(j, "\"status\":\"ok\"") && stg_contains(j, "\"event\":\"register\""));
     bbf_free(j);
-    CHECK(bb_asset_get_json(s, &sb, id, &e) == NULL && e.code == BBF_E_NOT_FOUND);
-    CHECK(bb_asset_check(s, &sb, id, 0, st, &e) == BBF_E_NOT_FOUND);
-    CHECK(bb_asset_check(s, &sa, id, 0, st, &e) == BBF_OK && !strcmp(st, "ok"));
+    CHECK(bbf_asset_get_json(s, &sb, id, &e) == NULL && e.code == BBF_E_NOT_FOUND);
+    CHECK(bbf_asset_check(s, &sb, id, 0, st, &e) == BBF_E_NOT_FOUND);
+    CHECK(bbf_asset_check(s, &sa, id, 0, st, &e) == BBF_OK && !strcmp(st, "ok"));
 
     /* size change -> stale (quick); same size, different bytes -> mismatch (deep); quick never softens a mismatch */
     CHECK(stg_write_text(f1, "short") == BBF_OK);
-    CHECK(bb_asset_check(s, &sa, id, 0, st, &e) == BBF_OK && !strcmp(st, "stale"));
+    CHECK(bbf_asset_check(s, &sa, id, 0, st, &e) == BBF_OK && !strcmp(st, "stale"));
     CHECK(stg_write_text(f1, other) == BBF_OK);
-    CHECK(bb_asset_check(s, &sa, id, 1, st, &e) == BBF_OK && !strcmp(st, "mismatch"));
-    CHECK(bb_asset_check(s, &sa, id, 0, st, &e) == BBF_OK && !strcmp(st, "mismatch"));
+    CHECK(bbf_asset_check(s, &sa, id, 1, st, &e) == BBF_OK && !strcmp(st, "mismatch"));
+    CHECK(bbf_asset_check(s, &sa, id, 0, st, &e) == BBF_OK && !strcmp(st, "mismatch"));
     CHECK_EQ_INT(stg_sql_int(s, "SELECT count(*) FROM asset WHERE status='mismatch'"), 1);
     CHECK(stg_write_text(f1, body) == BBF_OK);                                            /* original bytes back */
-    CHECK(bb_asset_check(s, &sa, id, 1, st, &e) == BBF_OK && !strcmp(st, "ok"));
-    CHECK(bb_asset_check(s, &sa, id, 0, st, &e) == BBF_OK && !strcmp(st, "ok"));         /* re-baselined mtime */
+    CHECK(bbf_asset_check(s, &sa, id, 1, st, &e) == BBF_OK && !strcmp(st, "ok"));
+    CHECK(bbf_asset_check(s, &sa, id, 0, st, &e) == BBF_OK && !strcmp(st, "ok"));         /* re-baselined mtime */
 
     /* the user moves the file: missing; relink verifies the checksum before accepting */
     CHECK(bb_stg_rename(f1, f2) == BBF_OK);
-    CHECK(bb_asset_check(s, &sa, id, 0, st, &e) == BBF_OK && !strcmp(st, "missing"));
+    CHECK(bbf_asset_check(s, &sa, id, 0, st, &e) == BBF_OK && !strcmp(st, "missing"));
     CHECK(stg_write_text(f3, other) == BBF_OK);
-    CHECK(bb_asset_relink(s, &sa, id, f3, 0, &e) == BBF_E_VERIFY);
+    CHECK(bbf_asset_relink(s, &sa, id, f3, 0, &e) == BBF_E_VERIFY);
     {
         char *p = stg_sql_text(s, "SELECT status FROM asset");
         CHECK(p && !strcmp(p, "missing"));                                              /* refused relink changed nothing */
         bbf_free(p);
     }
-    CHECK(bb_asset_relink(s, &sb, id, f2, 0, &e) == BBF_E_NOT_FOUND);
-    CHECK(bb_asset_relink(s, &sa, id, f2, 0, &e) == BBF_OK);
-    CHECK(bb_asset_check(s, &sa, id, 1, st, &e) == BBF_OK && !strcmp(st, "ok"));
-    CHECK(bb_asset_relink(s, &sa, id, f3, 1, &e) == BBF_OK);                              /* explicit acceptance */
-    j = bb_asset_get_json(s, &sa, id, &e);
+    CHECK(bbf_asset_relink(s, &sb, id, f2, 0, &e) == BBF_E_NOT_FOUND);
+    CHECK(bbf_asset_relink(s, &sa, id, f2, 0, &e) == BBF_OK);
+    CHECK(bbf_asset_check(s, &sa, id, 1, st, &e) == BBF_OK && !strcmp(st, "ok"));
+    CHECK(bbf_asset_relink(s, &sa, id, f3, 1, &e) == BBF_OK);                              /* explicit acceptance */
+    j = bbf_asset_get_json(s, &sa, id, &e);
     CHECK(stg_contains(j, "\"event\":\"relink\"") && stg_contains(j, "\"event\":\"relink_changed\"") && stg_contains(j, "\"rev\":3"));
     bbf_free(j);
     CHECK_EQ_INT(stg_sql_int(s, "SELECT count(*) FROM asset_event"), 7);   /* register, stale, mismatch, ok, missing, relink, relink_changed */
@@ -109,23 +109,23 @@ static void test_pins(stg_env *v) {
     stg_scope(s2, x, &s2a);
     CHECK(bbf_content_create(s, &sa, "uses template", ca, &rev, &e) == BBF_OK);
 
-    CHECK(bb_pin_add(s, &sa, "content", ca, "bb.subtitle.minimal", "1.2.0", p1, &e) == BBF_OK);
-    CHECK(bb_pin_add(s, &sa, "brand", a, "bb.font.vazirmatn", "33.3.0", p2, &e) == BBF_OK);
-    CHECK(bb_pin_add(s2, &s2a, "workspace", ws2, "bb.subtitle.minimal", "1.2.0", p3, &e) == BBF_OK);
-    CHECK(bb_pin_add(s, &sb, "content", ca, "bb.subtitle.minimal", "1.2.0", x, &e) == BBF_E_FORBIDDEN);   /* other brand's item */
-    CHECK(bb_pin_add(s, &sa, "brand", b, "bb.x", "1.0.0", x, &e) == BBF_E_FORBIDDEN);
-    CHECK(bb_pin_add(s, &sa, "content", ca, "bb.subtitle.minimal", "latest", x, &e) == BBF_E_ARG);         /* exact only */
-    CHECK(bb_pin_add(s, &sa, "content", ca, "BB/Bad", "1.0.0", x, &e) == BBF_E_ARG);
-    CHECK(bb_store_package_referenced(&v->cfg, "bb.subtitle.minimal", "1.2.0", &count, &e) == BBF_OK && count == 2);
-    CHECK(bb_store_package_referenced(&v->cfg, "bb.subtitle.minimal", "1.3.0", &count, &e) == BBF_OK && count == 0);
-    j = bb_pin_list_json(s, &sb, &e);
+    CHECK(bbf_pin_add(s, &sa, "content", ca, "bb.subtitle.minimal", "1.2.0", p1, &e) == BBF_OK);
+    CHECK(bbf_pin_add(s, &sa, "brand", a, "bb.font.vazirmatn", "33.3.0", p2, &e) == BBF_OK);
+    CHECK(bbf_pin_add(s2, &s2a, "workspace", ws2, "bb.subtitle.minimal", "1.2.0", p3, &e) == BBF_OK);
+    CHECK(bbf_pin_add(s, &sb, "content", ca, "bb.subtitle.minimal", "1.2.0", x, &e) == BBF_E_FORBIDDEN);   /* other brand's item */
+    CHECK(bbf_pin_add(s, &sa, "brand", b, "bb.x", "1.0.0", x, &e) == BBF_E_FORBIDDEN);
+    CHECK(bbf_pin_add(s, &sa, "content", ca, "bb.subtitle.minimal", "latest", x, &e) == BBF_E_ARG);         /* exact only */
+    CHECK(bbf_pin_add(s, &sa, "content", ca, "BB/Bad", "1.0.0", x, &e) == BBF_E_ARG);
+    CHECK(bbf_store_package_referenced(&v->cfg, "bb.subtitle.minimal", "1.2.0", &count, &e) == BBF_OK && count == 2);
+    CHECK(bbf_store_package_referenced(&v->cfg, "bb.subtitle.minimal", "1.3.0", &count, &e) == BBF_OK && count == 0);
+    j = bbf_pin_list_json(s, &sb, &e);
     CHECK(j && !strcmp(j, "[]"));
     bbf_free(j);
 
-    CHECK(bb_pin_release(s, &sb, p1, &e) == BBF_E_NOT_FOUND);                             /* scoped */
-    CHECK(bb_pin_release(s, &sa, p1, &e) == BBF_OK);
-    CHECK(bb_pin_release(s, &sa, p1, &e) == BBF_E_NOT_FOUND);
-    CHECK(bb_store_package_referenced(&v->cfg, "bb.subtitle.minimal", "1.2.0", &count, &e) == BBF_OK && count == 1);
+    CHECK(bbf_pin_release(s, &sb, p1, &e) == BBF_E_NOT_FOUND);                             /* scoped */
+    CHECK(bbf_pin_release(s, &sa, p1, &e) == BBF_OK);
+    CHECK(bbf_pin_release(s, &sa, p1, &e) == BBF_E_NOT_FOUND);
+    CHECK(bbf_store_package_referenced(&v->cfg, "bb.subtitle.minimal", "1.2.0", &count, &e) == BBF_OK && count == 1);
     CHECK((stg_sql_exec(s, "UPDATE package_pin SET version='9.9.9'") & 0xff) == SQLITE_CONSTRAINT);
     CHECK((stg_sql_exec(s, "UPDATE package_pin SET released_ms=NULL") & 0xff) == SQLITE_CONSTRAINT);
     CHECK((stg_sql_exec(s, "DELETE FROM package_pin") & 0xff) == SQLITE_CONSTRAINT);
@@ -141,7 +141,7 @@ static void test_pins(stg_env *v) {
         bb_stg_join(dbp, sizeof dbp, dir, BB_STG_DB_NAME);
         stg_write_text(dbp, "corrupt corrupt corrupt corrupt corrupt corrupt corrupt corrupt corrupt corrupt corrupt");
         count = 42;
-        CHECK(bb_store_package_referenced(&v->cfg, "bb.subtitle.minimal", "1.2.0", &count, &e) != BBF_OK && count == 0);
+        CHECK(bbf_store_package_referenced(&v->cfg, "bb.subtitle.minimal", "1.2.0", &count, &e) != BBF_OK && count == 0);
     }
 }
 

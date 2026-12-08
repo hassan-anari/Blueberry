@@ -5,11 +5,18 @@
  * Rules (THEME_AND_BRANDING, SET-01): defaults are Mode System (resolver falls back to Dark), locale fa (Persian
  * operational default, FEATURE_INVENTORY BB-SUB-002), Dark/Light palettes independent, default values from
  * docs/design/DESIGN_TOKENS.json themes.{dark,light}. A missing, corrupt, unknown-version or partially invalid file never
- * crashes and is never rewritten on read: get_* report *fell_back=1 and return safe defaults for the bad fields. The user's
+ * crashes and is never rewritten on read. get_appearance reports *fell_back (v1.1.0 r3, F-19): 0 stored values,
+ * 1 first-run defaults (no file / no appearance saved), 2 corrupt-file recovery (unreadable, invalid, newer schema, or
+ * an invalid saved field) with safe defaults for the bad fields. The user's
  * file is replaced only by an explicit set_*; before replacing a corrupt or newer-schema file a copy is preserved beside
  * it (settings.json.corrupt-<ms> / settings.json.schema<N>-<ms>). Appearance never touches app id, data paths, package
  * ids, trust keys or update source (none of those live here). Contrast validation is B's resolver (bbf_settings.h).
- * Workspace-scope settings live in the workspace database (bb_ws_setting_*).
+ * Workspace-scope settings live in the workspace database (bbf_ws_setting_*).
+ * ui.* keys (B REQ-5 schema, INTEGRATION_ENABLEMENT.md): app scope, values <= 256 bytes of printable UTF-8. Storage
+ * validates syntax only: the known keys accept exactly their listed values (set refuses anything else with BBF_E_ARG;
+ * get returns the caller's default for a stored value that is not valid, e.g. a hand-edited file); unknown ui.* keys
+ * are stored and preserved as given. Storage never interprets them (B resolves defaults such as ui.calendar by locale
+ * and ui.route against the frozen registry).
  * Provenance: PR #9 bbf_app.h small atomic user/settings.json @ e078bf7, generalised to a versioned schema. JSON is
  * parsed with SQLite JSON1 on a private in-memory connection (no second JSON parser in storage). */
 #include "bb_stg_internal.h"
@@ -53,6 +60,47 @@ static int key_ok(const char *k) {
     return 1;
 }
 
+/* ui.* (B REQ-5): returns 1 when value is acceptable for key. Non-ui keys: always 1 (generic 4096-byte rule). */
+static int utf8_printable(const char *v) {
+    const unsigned char *p = (const unsigned char *)v;
+    while (*p) {
+        if (*p < 0x20 || *p == 0x7f) return 0;
+        if (*p < 0x80) { p++; continue; }
+        {
+            int n = (*p & 0xe0) == 0xc0 ? 1 : (*p & 0xf0) == 0xe0 ? 2 : (*p & 0xf8) == 0xf0 ? 3 : -1, i;
+            if (n < 0 || (n == 1 && *p < 0xc2) || *p > 0xf4) return 0;
+            for (i = 1; i <= n; i++) if ((p[i] & 0xc0) != 0x80) return 0;
+            p += n + 1;
+        }
+    }
+    return 1;
+}
+static int one_of(const char *v, const char *const *set) {
+    for (; *set; set++) if (!strcmp(v, *set)) return 1;
+    return 0;
+}
+static int ui_value_ok(const char *key, const char *v) {
+    static const char *const DIGITS[] = { "follow", "latin", "persian", NULL };
+    static const char *const CAL[] = { "jalali", "gregorian", NULL };
+    static const char *const BIT[] = { "0", "1", NULL };
+    if (strncmp(key, "ui.", 3) != 0) return 1;
+    if (!v || strlen(v) > 256 || !utf8_printable(v)) return 0;
+    if (!strcmp(key, "ui.digits")) return one_of(v, DIGITS);
+    if (!strcmp(key, "ui.calendar")) return one_of(v, CAL);
+    if (!strcmp(key, "ui.reduce_motion") || !strcmp(key, "ui.sidebar_collapsed")) return one_of(v, BIT);
+    if (!strcmp(key, "ui.route")) {
+        /* "" (no route) or bb-route/1|<fa|en>|<path>, path starting with '/' and holding no further '|' */
+        const char *p;
+        if (!v[0]) return 1;
+        if (strncmp(v, "bb-route/1|", 11) != 0) return 0;
+        p = v + 11;
+        if (strncmp(p, "fa|", 3) != 0 && strncmp(p, "en|", 3) != 0) return 0;
+        p += 3;
+        return p[0] == '/' && strchr(p, '|') == NULL;
+    }
+    return 1;   /* unknown ui.* key: stored and preserved as given (forward compatibility) */
+}
+
 static void default_palette(bbf_palette *p, int dark) {
     int i;
     BBF_STRUCT_INIT_HEADER(*p, bbf_palette, 1);
@@ -62,6 +110,12 @@ static void default_palette(bbf_palette *p, int dark) {
 
 static char *jget(bbf_settings *s, const char *path) {
     return s->doc ? bb_stg_query_json(s->mem, "SELECT json_extract(?1, ?2)", "ss", s->doc, path) : NULL;
+}
+static int jget_exists(bbf_settings *s, const char *path) {
+    char *t = s->doc ? bb_stg_query_json(s->mem, "SELECT json_type(?1, ?2)", "ss", s->doc, path) : NULL;
+    int r = t != NULL;
+    bbf_free(t);
+    return r;
 }
 static int jtype_is(bbf_settings *s, const char *path, const char *type) {
     char *t = s->doc ? bb_stg_query_json(s->mem, "SELECT json_type(?1, ?2)", "ss", s->doc, path) : NULL;
@@ -110,7 +164,7 @@ bbf_settings *bbf_settings_open(const char *user_root, bbf_error *err) {
     }
     {   /* a temp file left by an interrupted save is discarded; the previous settings.json is intact */
         char tmp[BB_STG_PATH_MAX + 8];
-        snprintf(tmp, sizeof tmp, "%s.bbtmp", s->path);
+        snprintf(tmp, sizeof tmp, "%s.tmp", s->path);   /* bbf_write_file_atomic's temp name */
         if (bb_stg_exists(tmp) == 1) bb_stg_remove(tmp);
     }
     load(s);
@@ -164,23 +218,23 @@ int bbf_settings_get_appearance(bbf_settings *s, bbf_appearance *out, int *fell_
     default_palette(&out->dark, 1);
     default_palette(&out->light, 0);
     if (s->doc_state != 1) {
-        fb = s->doc_state != 0;   /* a missing file is a first run, not a fallback */
+        fb = s->doc_state == 0 ? 1 : 2;   /* missing file: first run (1); unreadable/invalid/newer: recovery (2) */
     } else if (!jtype_is(s, "$.appearance", "object")) {
-        fb = 0;                   /* no appearance saved yet */
+        fb = jtype_is(s, "$.appearance", "null") || !jget_exists(s, "$.appearance") ? 1 : 2;   /* nothing saved yet: 1 */
     } else {
         v = jget(s, "$.appearance.mode");
         if (v && !strcmp(v, "system")) out->mode = BBF_THEME_SYSTEM;
         else if (v && !strcmp(v, "dark")) out->mode = BBF_THEME_DARK;
         else if (v && !strcmp(v, "light")) out->mode = BBF_THEME_LIGHT;
-        else fb = 1;
+        else fb = 2;
         bbf_free(v);
         v = jget(s, "$.appearance.locale");
         if (v && !strcmp(v, "fa")) out->locale = BBF_LOCALE_FA;
         else if (v && !strcmp(v, "en")) out->locale = BBF_LOCALE_EN;
-        else fb = 1;
+        else fb = 2;
         bbf_free(v);
-        fb |= read_palette(s, "dark", &out->dark, 1);
-        fb |= read_palette(s, "light", &out->light, 0);
+        if (read_palette(s, "dark", &out->dark, 1)) fb = 2;
+        if (read_palette(s, "light", &out->light, 0)) fb = 2;
     }
     if (fell_back) *fell_back = fb;
     return BBF_OK;
@@ -288,6 +342,7 @@ char *bbf_settings_get(bbf_settings *s, const char *key, const char *def) {
     snprintf(path, sizeof path, "$.values.\"%s\"", key);
     if (!jtype_is(s, path, "text")) return bbf_strdup(def);
     v = jget(s, path);
+    if (v && !ui_value_ok(key, v)) { bbf_free(v); return bbf_strdup(def); }   /* invalid stored ui.* value */
     return v ? v : bbf_strdup(def);
 }
 
@@ -295,5 +350,6 @@ int bbf_settings_set(bbf_settings *s, const char *key, const char *value, bbf_er
     if (!s) return bbf_err(err, BBF_E_ARG, "settings", "NULL handle");
     if (!key_ok(key)) return bbf_err(err, BBF_E_ARG, "settings", "keys are 1-128 chars of a-z0-9._-");
     if (!value || strlen(value) > 4096) return bbf_err(err, BBF_E_ARG, "settings", "value missing or longer than 4096 bytes");
+    if (!ui_value_ok(key, value)) return bbf_err(err, BBF_E_ARG, "settings", "invalid value for %s (ui.* schema, <= 256 bytes)", key);
     return save(s, NULL, key, value, err);
 }

@@ -80,5 +80,18 @@ typedef struct bbf_job_info {
  * (BBF_E_ARG for NULL js/out with cap > 0, BBF_E_INCOMPATIBLE when out[0].abi/size are not a known header). */
 BBF_API int bbf_jobs_list(bbf_jobs *js, bbf_job_info *out, int cap);
 
+/* ------------------------------------------------------------------ cancel by id (v1.2.0, B REQ-6: per-row Cancel)
+ * Requests cooperative cancellation of the job with this id (bbf_job_info.id) without holding its handle. Request only:
+ * it never blocks and never reports that the job stopped; the job's DONE state (result BBF_CANCELLED, or its own
+ * result if it finished first) is observed through bbf_jobs_list / bbf_jobs_wait_change. The lookup and the flag are
+ * done under the pool lock against the pool's own live-job list, so a job that finishes or is released concurrently
+ * is never touched after it is freed. Returns:
+ *   BBF_OK                 queued or running job: cancellation requested now, or already requested (idempotent)
+ *   BBF_E_STATE            the job exists but is already DONE (terminal; nothing to cancel)
+ *   BBF_E_NOT_FOUND        no job with this id in this pool (never submitted, or finished and no longer tracked)
+ *   BBF_E_ARG              NULL pool or id 0
+ * A queued job that is cancelled never runs its function. Thread: any. */
+BBF_API int bbf_jobs_cancel_id(bbf_jobs *js, uint64_t id);
+
 BBF_EXTERN_C_END
 #endif

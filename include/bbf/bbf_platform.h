@@ -89,6 +89,22 @@ BBF_API int bbf_net_url_policy(const char *url, bbf_error *err);
  * it to every local path. Security-sensitive callers (package install, extraction, asset registration) call it
  * again immediately before opening. POSIX hosts resolve symlinks but do not classify network filesystems. */
 BBF_API int bbf_path_is_local(const char *path, bbf_error *err);
+/* v1.2.0 (B REQ-7): the same check with a stable refusal reason for localized guidance (never parse err->message).
+ * Returns exactly what bbf_path_is_local returns; *reason (may be NULL) is BBF_PATH_LOCAL on BBF_OK, else one of the
+ * values below. The reason is derived only from metadata the check already reads: directory entries, attributes,
+ * reparse tags and link targets. A cloud placeholder is never opened, recalled or hydrated to classify it. */
+typedef enum bbf_path_reason {
+    BBF_PATH_LOCAL = 0,
+    BBF_PATH_ONLINE_ONLY = 1,        /* cloud placeholder whose content is not on this device (offline / recall) */
+    BBF_PATH_NETWORK = 2,            /* UNC share, mapped/remote drive, SUBST to a share, link to a share */
+    BBF_PATH_DEVICE = 3,             /* \\?\, \\.\, \??\, \Device\, GLOBALROOT, pipes and other device namespaces */
+    BBF_PATH_UNSUPPORTED_LINK = 4,   /* unsupported reparse tag (AppExecLink, WCI, ...), link loop/depth, unresolvable */
+    BBF_PATH_INVALID = 5,            /* empty, not UTF-8, unresolvable, non-existent drive, ambiguous volume path */
+    BBF_PATH_UNKNOWN_OR_UNSAFE = 6,  /* a component exists but cannot be inspected, unknown drive type, internal */
+    BBF_PATH_CLOUD_PROVIDER = 7      /* file managed by a cloud sync provider whose content is local (still refused, F-22) */
+} bbf_path_reason;
+BBF_API int bbf_path_check_local(const char *path, int *reason, bbf_error *err);
+BBF_API const char *bbf_path_reason_name(int reason);   /* "LOCAL", "ONLINE_ONLY", ... (static) */
 BBF_API int bbf_net_available(void);                       /* best-effort OS hint, never a network call */
 
 /* ------------------------------------------------------------------ fault injection (tests only)

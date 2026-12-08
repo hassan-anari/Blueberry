@@ -9,7 +9,19 @@ static bbf_store_config mkcfg(const char *root, char *b, char *t) {
     bbf_store_config c; memset(&c, 0, sizeof c); c.abi = 1; c.size = (uint32_t)sizeof c;
     c.user_root = root; c.backups_root = b; c.temp_root = t; return c;
 }
-static int count_ops(const char *json) { int n = 0; const char *p = json; while (p && (p = strstr(p, "\"op_id\"")) != NULL) { n++; p++; } return n; }
+/* number of elements of a top-level JSON array (strings skipped). QA fix 2026-12-08 (A2 review): v1 counted the key
+ * "op_id", which bbf_storage.h does not specify (C emits "op"); element count + op id presence need no key names. */
+static int count_ops(const char *json) {
+    int n = 0, depth = 0, instr = 0, any = 0; const char *p = json;
+    if (!p) return -1;
+    for (; *p; p++) {
+        if (instr) { if (*p == '\\' && p[1]) p++; else if (*p == '"') instr = 0; continue; }
+        if (*p == '"') { instr = 1; if (depth == 1) any = 1; continue; }
+        if (*p == '[' || *p == '{') { if (depth == 1 && !any) any = 1; if (depth == 1 && *p == '{') n++; depth++; continue; }
+        if (*p == ']' || *p == '}') { depth--; continue; }
+    }
+    return n;
+}
 
 int main(void) {
     bbf_error e; char root[512], bk[600], tmp[600], ws1[37], ws2[37], brA[37], brB[37], cid[37], cidB[37], op[37];
@@ -80,12 +92,14 @@ int main(void) {
         qa_expect("OUT-01", st == BBF_OK && rev3 > rev2 && bbf_uuid_is_canonical(op) && j && strstr(j, op) && strstr(j, BBF_OP_PENDING) &&
                   count_ops(j) == before + 1, "update_synced: change + pending outbox op in one step");
         bbf_free(j);
-        st = bbf_content_update_synced(s, &scA, cid, rev2, "{\"title\":\"lost\"}", "content.update", &rev, op, &e);
+        { char op_lost[37] = "";   /* QA fix 2026-12-08: v1 reused op as the out buffer; a failed call may clear it, and
+                                 * strstr(j, "") then matched everything (false OUT-03 FAIL) */
+          st = bbf_content_update_synced(s, &scA, cid, rev2, "{\"title\":\"lost\"}", "content.update", &rev, op_lost, &e); }
         j = bbf_outbox_list_json(s, &scA, &e);
         qa_expect("OUT-02", st == BBF_E_CONFLICT && count_ops(j) == before + 1, "conflicting update_synced leaves no outbox op (all or nothing)");
         bbf_free(j);
         j = bbf_outbox_list_json(s, &scB, &e);
-        qa_expect("OUT-03", j && strstr(j, op) == NULL, "outbox listing is brand-scoped"); bbf_free(j);
+        qa_expect("OUT-03", j && op[0] && strstr(j, op) == NULL, "outbox listing is brand-scoped"); bbf_free(j);
         bbf_tx_begin(s, &e);
         bbf_outbox_enqueue(s, &scA, "content", cid, rev3, "content.publish", "{}", op, &e);
         bbf_tx_rollback(s);

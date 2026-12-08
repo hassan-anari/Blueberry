@@ -98,6 +98,7 @@ if(BB_BUILD_TESTS)
   add_subdirectory(tests/contract)          # A
   add_subdirectory(tests/core)              # A
   add_subdirectory(tests/fixtures/test_module)  # A (never staged)
+  add_subdirectory(tests/fixtures/test_child)   # A (never staged; CR-002 activation tests)
   add_subdirectory(tests/ui)                # B
   add_subdirectory(tests/storage)           # C
   add_subdirectory(tests/packages)          # D

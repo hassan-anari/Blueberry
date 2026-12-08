@@ -319,9 +319,10 @@ static int child_walwrite(const char *root) {
     bbf_scope sc;
     int64_t r;
     int i;
+    if (!root) return 9;                                   /* command line not readable as UTF-16 */
     stg_env_reuse(&w, root);
     bb_stg_join(p, sizeof p, w.root, "fx.txt");
-    if (bb_stg_read_file(p, &txt, &n, 200) || sscanf(txt, "%36s %36s", ws, brand) != 2) return 2;
+    if (bb_stg_read_file(p, &txt, &n, 200) || sscanf(txt, "%36s %36s", ws, brand) != 2) { fprintf(stderr, "child: cannot read fixture %s\n", p); return 2; }
     bbf_free(txt);
     s = bbf_store_open(&w.cfg, ws, &e);
     if (!s || bbf_scope_for(s, brand, &sc, &e)) return 3;
@@ -333,8 +334,8 @@ static int child_walwrite(const char *root) {
 
 int main(int argc, char **argv) {
     stg_env v;
-    g_self = argv[0];
-    if (argc == 3 && !strcmp(argv[1], "walwrite")) return child_walwrite(argv[2]);
+    g_self = stg_arg(argc, argv, 0) ? stg_arg(argc, argv, 0) : argv[0];
+    if (argc == 3 && !strcmp(argv[1], "walwrite")) return child_walwrite(stg_arg(argc, argv, 2));
     stg_env_init(&v, "faults");
     test_disk_full(&v);
     test_busy_cancel(&v);

@@ -273,15 +273,16 @@ static void test_backup_restore(stg_env *v) {
 
 int main(int argc, char **argv) {
     stg_env v;
-    g_self = argv[0];
+    g_self = stg_arg(argc, argv, 0) ? stg_arg(argc, argv, 0) : argv[0];
     if (argc == 3 && !strcmp(argv[1], "open")) {          /* child: open the saved workspace (crash point may fire) */
         char p[BB_STG_PATH_MAX], *id = NULL;
         size_t n;
         bbf_error e;
         bbf_store *s;
-        stg_env_reuse(&v, argv[2]);
+        if (!stg_arg(argc, argv, 2)) return 9;
+        stg_env_reuse(&v, stg_arg(argc, argv, 2));
         bb_stg_join(p, sizeof p, v.root, "wsid.txt");
-        if (bb_stg_read_file(p, &id, &n, 64)) return 2;
+        if (bb_stg_read_file(p, &id, &n, 64)) { fprintf(stderr, "child: cannot read fixture %s\n", p); return 2; }
         s = bbf_store_open(&v.cfg, id, &e);
         bbf_free(id);
         bbf_store_close(s);

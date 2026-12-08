@@ -22,4 +22,8 @@ int stg_sql_exec(bbf_store *s, const char *sql);            /* raw SQLite rc */
 void stg_scope(bbf_store *s, const char *brand, bbf_scope *out);
 int stg_contains(const char *hay, const char *needle);
 double stg_now(void);
+/* argv[i] as UTF-8. On Windows a narrow main() receives argv in the ANSI code page, which cannot represent the Persian
+ * test roots (F-20: children read a mangled root and exited 2); this re-reads the command line as UTF-16
+ * (GetCommandLineW + CommandLineToArgvW) and converts to UTF-8. Elsewhere argv is already UTF-8. Static storage. */
+const char *stg_arg(int argc, char **argv, int i);
 #endif

@@ -7,6 +7,7 @@
 #if defined(_WIN32)
 #include <direct.h>
 #include <windows.h>
+#include <shellapi.h>
 #else
 #include <sys/wait.h>
 #include <time.h>
@@ -116,5 +117,24 @@ double stg_now(void) {
     struct timespec ts;
     clock_gettime(CLOCK_MONOTONIC, &ts);
     return (double)ts.tv_sec + ts.tv_nsec / 1e9;
+#endif
+}
+
+const char *stg_arg(int argc, char **argv, int i) {
+#if defined(_WIN32)
+    static char buf[8][2048];
+    int wn = 0;
+    LPWSTR *wv;
+    if (i < 0 || i >= argc || i >= 8) return NULL;
+    wv = CommandLineToArgvW(GetCommandLineW(), &wn);
+    if (!wv || wn != argc || WideCharToMultiByte(CP_UTF8, 0, wv[i], -1, buf[i], (int)sizeof buf[i], NULL, NULL) <= 0) {
+        if (wv) LocalFree(wv);
+        fprintf(stderr, "stg_arg: cannot read UTF-16 command line (argc %d vs %d)\n", argc, wn);
+        return NULL;
+    }
+    LocalFree(wv);
+    return buf[i];
+#else
+    return (i >= 0 && i < argc) ? argv[i] : NULL;
 #endif
 }

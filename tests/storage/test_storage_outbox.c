@@ -307,9 +307,10 @@ static int child(const char *mode, const char *root) {
     bbf_store *s;
     bbf_scope sa;
     int64_t r;
+    if (!root) return 9;                                   /* command line not readable as UTF-16 */
     stg_env_reuse(&w, root);
     bb_stg_join(p, sizeof p, w.root, "fx.txt");
-    if (bb_stg_read_file(p, &txt, &n, 400) || sscanf(txt, "%36s %36s %36s", ws, a, ca) != 3) return 2;
+    if (bb_stg_read_file(p, &txt, &n, 400) || sscanf(txt, "%36s %36s %36s", ws, a, ca) != 3) { fprintf(stderr, "child: cannot read fixture %s\n", p); return 2; }
     bbf_free(txt);
     s = bbf_store_open(&w.cfg, ws, &e);
     if (!s) return 3;
@@ -328,8 +329,8 @@ static int child(const char *mode, const char *root) {
 
 int main(int argc, char **argv) {
     stg_env v;
-    g_self = argv[0];
-    if (argc == 3) return child(argv[1], argv[2]);
+    g_self = stg_arg(argc, argv, 0) ? stg_arg(argc, argv, 0) : argv[0];
+    if (argc == 3) return child(argv[1], stg_arg(argc, argv, 2));
     printf("NOTE remote side = deterministic in-memory fake adapter (no network); live sync is TB-009, Phase 03\n");
     stg_env_init(&v, "outbox a"); test_atomic(&v); stg_rmtree(v.root);
     stg_env_init(&v, "outbox b"); test_idempotency_and_ack(&v); stg_rmtree(v.root);

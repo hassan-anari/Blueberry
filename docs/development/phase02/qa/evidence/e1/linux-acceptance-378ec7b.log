@@ -1,0 +1,182 @@
+== E-QA acceptance suite abi (contract 1.0.0, platform build linux-arm64)
+[PASS] abi/ABI-01: 27 assigned status values keep their frozen names
+[PASS] abi/ABI-02: unassigned values are not valid statuses
+[PASS] abi/ABI-03: CANCELLED / NOT_IMPLEMENTED / UNAVAILABLE are never success
+[PASS] abi/ABI-04: module ABI 1, core API 1
+[PASS] abi/ABI-05: bbf_module_desc layout equals PR #9 e078bf7 (96 B)
+[PASS] abi/ABI-06: bbf_host_api layout equals PR #9 (56 B)
+[PASS] abi/ABI-07: bbf_mod_resources (32 B) and bbf_progress (24 B) layout
+[PASS] abi/ABI-08: {abi,size} header leads versioned structs
+[PASS] abi/NEG-01: valid descriptor -> BBF_OK
+[PASS] abi/NEG-02: error cleared on success
+[PASS] abi/NEG-03: NULL descriptor (module refused host ABI) -> BBF_E_INCOMPATIBLE
+[PASS] abi/NEG-04: host ABI 2 vs module ABI 1 -> BBF_E_INCOMPATIBLE
+[PASS] abi/NEG-05: bbf_error carries domain+message
+[PASS] abi/NEG-06: module ABI 0 -> BBF_E_INCOMPATIBLE
+[PASS] abi/NEG-07: core API above module range -> BBF_E_INCOMPATIBLE
+[PASS] abi/NEG-08: core API below module range -> BBF_E_INCOMPATIBLE
+[PASS] abi/NEG-09: inverted range -> BBF_E_INCOMPATIBLE
+[PASS] abi/NEG-10: descriptor truncated before resources -> BBF_E_INCOMPATIBLE
+[PASS] abi/NEG-11: larger (newer minor) descriptor accepted -> BBF_OK
+[PASS] abi/NEG-12: empty id -> BBF_E_FORMAT
+[PASS] abi/NEG-13: NULL id -> BBF_E_FORMAT
+[PASS] abi/NEG-14: garbage version -> BBF_E_FORMAT
+[OPEN] abi/NEG-14b: F-08: module version "1.2" -> BBF_OK; contract says SemVer 2.0 but does not state strictness
+[PASS] abi/NEG-15: NULL version -> BBF_E_FORMAT
+[PASS] abi/NEG-16: each missing mandatory entry point is rejected with BBF_E_FORMAT
+[PASS] abi/NEG-17: NULL bbf_error tolerated -> BBF_E_FORMAT
+[PASS] abi/CAP-01: table abi+size ok -> BBF_OK
+[PASS] abi/CAP-02: missing table -> BBF_E_UNAVAILABLE
+[PASS] abi/CAP-03: table shorter than required -> BBF_E_INCOMPATIBLE
+[PASS] abi/CAP-04: table ABI 2 when 1 expected -> BBF_E_INCOMPATIBLE
+[PASS] abi/CAP-05: BBF_STRUCT_HAS honours producer size and NULL
+[PASS] abi/CAP-06: capability list match is exact (no prefix match), NULL-safe
+[PASS] abi/MEM-01: default allocator is a versioned table
+[PASS] abi/MEM-02: default allocator round trip
+[PASS] abi/MEM-03: bbf_alloc/bbf_free, bbf_free(NULL) no-op
+[PASS] abi/MEM-04: bbf_strdup copies UTF-8 bytes, NULL -> NULL
+[PASS] abi/MEM-05: bbf_strlcpy truncates, NUL-terminates, returns source length
+[PASS] abi/ERR-01: bbf_err returns code and truncates domain/message safely
+[PASS] abi/ERR-02: bbf_err tolerates NULL error
+[PASS] abi/ERR-03: bbf_err_clear resets
+[PASS] abi/BLD-01: build info versioned
+[PASS] abi/BLD-02: build identity matches headers
+[PASS] abi/BLD-03: channel is engineering (never release) in Phase 02
+[PASS] abi/BLD-04: source SHA is a full 40-char SHA or explicitly unknown (unknown)
+[PASS] abi/BLD-05: platform tag present (linux-arm64)
+[PASS] abi/VER-01: SemVer 2.0 precedence incl. pre-release and build metadata
+[PASS] abi/VER-02: version validity: empty, dangling '-', 4 components rejected
+[OPEN] abi/VER-02b: F-08: bbf_version_valid accepts non-SemVer-2.0 forms: 1 1.2 v1.2.3 01.2.3 1.2.3-01 (PR #9 lenient parser; strictness undecided in contract)
+[PASS] abi/VER-03: constraint grammar (AND, ||, ^, ~, *) fails closed on garbage
+QA-SUMMARY suite=abi pass=47 fail=0 blocked=0 open=2 verdict=BLOCKED
+exit=79
+== E-QA acceptance suite crypto (contract 1.0.0, platform build linux-arm64)
+[PASS] crypto/SHA-01: SHA-256 empty
+[PASS] crypto/SHA-02: SHA-256 abc
+[PASS] crypto/SHA-03: SHA-256 448-bit message (padding boundary)
+[PASS] crypto/SHA-04: SHA-256 one million 'a'
+[PASS] crypto/SHA-05: streaming update equals one-shot for lengths 0..200 and chunk sizes 1..130
+[BLOCKED] crypto/SHA-06: bbf_sha256_file on a UTF-8 path: service not implemented (BBF_E_NOT_IMPLEMENTED)
+[BLOCKED] crypto/SHA-08: bbf_sha256_file not implemented
+[BLOCKED] crypto/ED-01: Ed25519 verify not implemented (A1/Monocypher); stub correctly does not report valid
+[PASS] crypto/ED-00: stub never reports a signature valid
+[BLOCKED] crypto/RNG-01: bbf_random_bytes not implemented (A1)
+[BLOCKED] crypto/UUID-01: bbf_uuid_v4 not implemented (needs RNG, A1)
+[PASS] crypto/UUID-03: canonical UUID predicate
+[PASS] crypto/HEX-01: hex encode lowercase
+[PASS] crypto/HEX-02: hex decode round trip
+[PASS] crypto/HEX-03: hex decode rejects odd length and non-hex
+QA-SUMMARY suite=crypto pass=10 fail=0 blocked=5 open=0 verdict=BLOCKED
+exit=79
+== E-QA acceptance suite net_policy (contract 1.0.0, platform build linux-arm64)
+[PASS] net_policy/URL-01: loopback fixture IPv4: "http://127.0.0.1:8080/catalog.json" -> BBF_OK (expected BBF_OK)
+[PASS] net_policy/URL-02: loopback fixture name: "http://localhost/x" -> BBF_OK (expected BBF_OK)
+[PASS] net_policy/URL-03: loopback fixture IPv6: "http://[::1]:9/x" -> BBF_OK (expected BBF_OK)
+[PASS] net_policy/URL-04: plain http to a public host: "http://example.com/x" -> BBF_E_FORBIDDEN (expected BBF_E_FORBIDDEN)
+[PASS] net_policy/URL-05: loopback-prefixed public host: "http://127.0.0.1.evil.example/x" -> BBF_E_FORBIDDEN (expected BBF_E_FORBIDDEN)
+[PASS] net_policy/URL-06: localhost-prefixed public host: "http://localhost.evil.example/x" -> BBF_E_FORBIDDEN (expected BBF_E_FORBIDDEN)
+[PASS] net_policy/URL-07: credentials / userinfo host confusion: "http://localhost@evil.example/x" -> BBF_E_FORBIDDEN (expected BBF_E_FORBIDDEN)
+[PASS] net_policy/URL-08: credentials in loopback URL: "http://user:pw@127.0.0.1/x" -> BBF_E_FORBIDDEN (expected BBF_E_FORBIDDEN)
+[PASS] net_policy/URL-09: unsupported scheme: "ftp://example.com/x" -> BBF_E_UNSUPPORTED (expected BBF_E_UNSUPPORTED)
+[PASS] net_policy/URL-10: file:// scheme: "file:///C:/x.zip" -> BBF_E_UNSUPPORTED (expected BBF_E_UNSUPPORTED)
+[PASS] net_policy/URL-11: empty URL: "" -> BBF_E_ARG (expected BBF_E_ARG)
+[PASS] net_policy/URL-12: local drive path (offline import): "C:\pkgs\a.zip" -> BBF_OK (expected BBF_OK)
+[PASS] net_policy/URL-13: relative local path: "pkgs/a.zip" -> BBF_OK (expected BBF_OK)
+[FAIL] net_policy/F02-01: UNC path = implicit SMB network access: "\\attacker\share\pkg.zip" -> BBF_OK (expected BBF_E_FORBIDDEN)
+[FAIL] net_policy/F02-02: //host path = UNC on Windows: "//attacker/share/pkg.zip" -> BBF_OK (expected BBF_E_FORBIDDEN)
+[FAIL] net_policy/F02-03: extended-length UNC: "\\?\UNC\attacker\share\pkg.zip" -> BBF_OK (expected BBF_E_FORBIDDEN)
+[FAIL] net_policy/F02-04: device namespace: "\\.\pipe\x" -> BBF_OK (expected BBF_E_FORBIDDEN)
+[FAIL] net_policy/F02-05: garbage after bracketed loopback host: "http://[::1]evil.example/x" -> BBF_OK (expected BBF_E_FORBIDDEN)
+[PASS] net_policy/URL-14: NULL URL -> ARG
+[PASS] net_policy/URL-15: upper-case scheme to public host is not allowed (BBF_E_UNSUPPORTED)
+[PASS] net_policy/NET-01: https:// without the production transport -> BBF_E_UNAVAILABLE
+[PASS] net_policy/NET-02: register test transport -> BBF_OK
+[PASS] net_policy/NET-03: https:// allowed once a transport exists -> BBF_OK
+[PASS] net_policy/NET-04: transport with wrong ABI rejected -> BBF_E_INCOMPATIBLE
+[PASS] net_policy/NET-05: truncated transport rejected -> BBF_E_INCOMPATIBLE
+[PASS] net_policy/NET-06: transport without download rejected -> BBF_E_INCOMPATIBLE
+[PASS] net_policy/NET-07: policy checks never perform a transfer (calls=0/0)
+[PASS] net_policy/NET-08: transport removal takes effect -> BBF_E_UNAVAILABLE
+[PASS] net_policy/NET-09: availability hint is a boolean, never a network call
+QA-SUMMARY suite=net_policy pass=24 fail=5 blocked=0 open=0 verdict=FAIL
+exit=1
+== E-QA acceptance suite platform (contract 1.0.0, platform build linux-arm64)
+[PASS] platform/PLT-01: bbf_platform_init -> BBF_OK
+[PASS] platform/PLT-02: platform tag linux-arm64
+[PASS] platform/PLT-03: monotonic clock advances; UTC ms plausible (>2025)
+[PASS] platform/THR-01: init thread is main
+[PASS] platform/THR-02: foreign thread is not main (thread-affinity basis, TB-004)
+[BLOCKED] platform/THR-03: bbf_thread_start returned NULL (not implemented at G0)
+[PASS] platform/THR-04: join(NULL) -> ARG
+[BLOCKED] platform/SYNC-01: mutex/condition variable not implemented (A1); TB-004 wait semantics not run
+[PASS] platform/SYNC-04: cond_wait(NULL) -> ARG
+[BLOCKED] platform/FS-01: bbf_mkdirs (UTF-8 Persian path) not implemented; dependent checks not run: FS-02..FS-09
+[BLOCKED] platform/FS-10: bbf_path_join not implemented
+[BLOCKED] platform/DISK-01: bbf_disk_free_bytes not implemented (TB-006 preflight)
+[BLOCKED] platform/DISK-02: fault injection unavailable in this build (BBF_E_UNSUPPORTED); disk-full path not run
+[BLOCKED] platform/ROOT-01: bbf_paths_init(explicit base) not implemented; dependent checks not run: ROOT-02
+[BLOCKED] platform/DL-01: dynamic loading not implemented (A1)
+[PASS] platform/DL-02: dl_sym/dl_close NULL-safe
+[PASS] platform/CRASH-01: crash point without BBF_CRASH_AT is a no-op
+[BLOCKED] platform/STAT-01: process statistics not implemented (TB-007 measurements need it)
+QA-SUMMARY suite=platform pass=9 fail=0 blocked=9 open=0 verdict=BLOCKED
+exit=79
+== E-QA acceptance suite jobs (contract 1.0.0, platform build linux-arm64)
+[PASS] jobs/JOB-00: NULL job accessors are safe (done/wait 0, result ARG)
+[BLOCKED] jobs/JOB-01: bbf_jobs_new not implemented; dependent checks not run: JOB-02..JOB-14 (TB-004 jobs)
+QA-SUMMARY suite=jobs pass=1 fail=0 blocked=1 open=0 verdict=BLOCKED
+exit=79
+== E-QA acceptance suite host (contract 1.0.0, platform build linux-arm64)
+[PASS] host/HST-00: module state names (implemented at G0)
+[PASS] host/HST-00b: NULL host handle is safe
+[BLOCKED] host/HST-01: bbf_host_new not implemented; dependent checks not run: HST-02..HST-20 (TB-004 unload contract A-D, TB-007 cycles)
+QA-SUMMARY suite=host pass=2 fail=0 blocked=1 open=0 verdict=BLOCKED
+exit=79
+== E-QA acceptance suite storage (contract 1.0.0, platform build linux-arm64)
+[PASS] storage/STO-00: NULL config/handle safe and never success
+[BLOCKED] storage/STO-01: bbf_store_create_workspace not implemented; dependent checks not run: STO-02..STO-22 (scope, revisions, tx, outbox, persistence)
+QA-SUMMARY suite=storage pass=1 fail=0 blocked=1 open=0 verdict=BLOCKED
+exit=79
+== E-QA acceptance suite settings (contract 1.0.0, platform build linux-arm64)
+[PASS] settings/SET-00: NULL handle never success
+[BLOCKED] settings/SET-01: bbf_settings_open not implemented; dependent checks not run: SET-02..SET-10 (SET-01 persistence, theme fallback)
+QA-SUMMARY suite=settings pass=1 fail=0 blocked=1 open=0 verdict=BLOCKED
+exit=79
+== E-QA acceptance suite packages (contract 1.0.0, platform build linux-arm64)
+[PASS] packages/CLS-01: 19 PR #9 kinds map to their privilege class
+[PASS] packages/CLS-02: unknown / case-variant / padded kinds -> UNKNOWN (never DATA)
+[PASS] packages/CLS-03: class names
+[BLOCKED] packages/PATH-01: positive control rejected (fail-closed stub or over-strict); negative matrix undecidable
+[PASS] packages/PATH-03: NULL -> 0
+[BLOCKED] packages/ZIP-ALL: bbf_extract_zip_safe not implemented (D1); 13 hostile archives not run
+[PASS] packages/ZIP-NULL: NULL archive path never success (BBF_E_NOT_IMPLEMENTED)
+[PASS] packages/PKG-00: NULL manager never success, never trusted
+[BLOCKED] packages/PKG-01: bbf_pkg_open not implemented; dependent checks not run: PKG-02..PKG-09, TB-005 signed fixtures
+QA-SUMMARY suite=packages pass=6 fail=0 blocked=3 open=0 verdict=BLOCKED
+exit=79
+== E-QA acceptance suite ui (contract 1.0.0, platform build linux-arm64)
+[PASS] ui/FRZ-01: frozen NAVIGATION_ROUTING.json unchanged (sha256 6bef07bdac0fc0e0afb3d4e7947a7247de3ba6a267507581b2d5082b13ca0e7c)
+[PASS] ui/FRZ-02: frozen counts 46/11/4/2
+[PASS] ui/UI-00: NULL ui handle safe
+[BLOCKED] ui/UI-01: bbf_ui_new (headless, no services) not implemented; dependent checks not run: UI-02..UI-08 route registry
+QA-SUMMARY suite=ui pass=3 fail=0 blocked=1 open=0 verdict=BLOCKED
+exit=79
+== E-QA acceptance suite app (contract 1.0.0, platform build linux-arm64)
+[PASS] app/APP-01: headless composition root starts with an explicit data root
+   platform  BBF_OK
+   log       BBF_E_NOT_IMPLEMENTED
+   jobs      BBF_E_NOT_IMPLEMENTED
+   host      BBF_E_NOT_IMPLEMENTED
+   storage   BBF_E_NOT_IMPLEMENTED
+   settings  BBF_E_NOT_IMPLEMENTED
+   packages  BBF_E_NOT_IMPLEMENTED
+   ui        BBF_E_UNAVAILABLE
+[PASS] app/APP-02: every service reports a valid status; platform OK (1 OK, 7 not implemented/unavailable)
+[PASS] app/APP-03: headless start does not claim a UI
+[PASS] app/APP-04: out-of-range service never OK
+[PASS] app/APP-05: startup report labels the engineering build
+[PASS] app/APP-06: run() in headless mode does not pretend to show a window (BBF_E_NOT_IMPLEMENTED)
+[PASS] app/APP-07: no network transfer at launch/shutdown (transport calls=0)
+[PASS] app/APP-08: 50 init/shutdown cycles, no network (cpu 0.000 s)
+QA-SUMMARY suite=app pass=8 fail=0 blocked=0 open=0 verdict=PASS
+exit=0

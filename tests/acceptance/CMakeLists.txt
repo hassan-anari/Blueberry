@@ -1,0 +1,33 @@
+# tests/acceptance — E-QA independent acceptance suite (owner E-QA). Picked up by the root build when present.
+# Exit codes: 0 PASS, 1 FAIL, 79 BLOCKED/OPEN -> CTest "Skipped", never "Passed".
+# Strict mode: once a suite's real implementation source exists in the tree, BLOCKED in that suite is a FAIL, so a
+# delivered service can never regress into a silent skip (stub configuration guard).
+find_package(Threads REQUIRED)
+set(_src ${CMAKE_SOURCE_DIR}/src)
+set(_qa_strict_qa_crypto   ${_src}/platform/bbf_threads.c)
+set(_qa_strict_qa_platform ${_src}/platform/bbf_threads.c)
+set(_qa_strict_qa_jobs     ${_src}/core/bbf_jobs.c)
+set(_qa_strict_qa_host     ${_src}/core/bbf_host.c)
+set(_qa_strict_qa_dll      ${_src}/core/bbf_host.c)
+set(_qa_suites qa_abi qa_crypto qa_net_policy qa_platform qa_jobs qa_host qa_dll qa_storage qa_settings qa_packages qa_ui qa_app)
+foreach(s ${_qa_suites})
+  bb_add_test(${s} acceptance ${CMAKE_CURRENT_SOURCE_DIR}/${s}.c)
+  target_include_directories(${s} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+  target_link_libraries(${s} PRIVATE Threads::Threads)
+  target_compile_definitions(${s} PRIVATE QA_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
+  if(NOT BB_FAULT_INJECTION)
+    target_compile_definitions(${s} PRIVATE QA_NO_FAULT_INJECTION=1)
+  endif()
+  if(BB_ASSERTS)
+    target_compile_definitions(${s} PRIVATE QA_ASSERTS=1)
+  endif()
+  if(DEFINED _qa_strict_${s} AND EXISTS ${_qa_strict_${s}})
+    target_compile_definitions(${s} PRIVATE QA_STRICT=1)
+  endif()
+  set_tests_properties(${s} PROPERTIES SKIP_RETURN_CODE 79 TIMEOUT 180)
+endforeach()
+if(TARGET bb_test_module)
+  target_compile_definitions(qa_dll PRIVATE QA_TEST_MODULE_PATH="$<TARGET_FILE:bb_test_module>"
+    QA_TEST_MODULE_FILE="$<TARGET_FILE_NAME:bb_test_module>")
+  add_dependencies(qa_dll bb_test_module)
+endif()

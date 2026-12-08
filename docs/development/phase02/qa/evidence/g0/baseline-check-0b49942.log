@@ -1,0 +1,37 @@
+PASS     B01.main-frozen              dc5f72968cca36cfa4dddab76f097c0c2eb1bc1e
+PASS     B02.pin-pr2                  b35a95e86509e695b91a89ab17c50f5cc1a654d7
+PASS     B02.pin-pr3                  520adf1ca572467162771cf1572ddae4f2112378
+PASS     B02.pin-pr4                  0aa0039e59cdadd04ce89f8f8b50afe2a0cb2f7a
+PASS     B02.pin-pr6                  1f7250bf15921bf3b2b47cf7149470a1edf63173
+PASS     B02.pin-pr7                  03a02128c19406b810ed12cb3151c128bfa93f53
+PASS     B02.pin-pr8                  62cd866b592a4f49ebb7b83bdc9583dce03d8d0a
+PASS     B02.pin-pr9                  e078bf748b17ebceca0beee26d27562adede5b88
+PASS     B03.remote-pr2-unchanged     b35a95e86509e695b91a89ab17c50f5cc1a654d7
+PASS     B03.remote-pr3-unchanged     520adf1ca572467162771cf1572ddae4f2112378
+PASS     B03.remote-pr4-unchanged     0aa0039e59cdadd04ce89f8f8b50afe2a0cb2f7a
+PASS     B03.remote-pr6-unchanged     1f7250bf15921bf3b2b47cf7149470a1edf63173
+PASS     B03.remote-pr7-unchanged     03a02128c19406b810ed12cb3151c128bfa93f53
+PASS     B03.remote-pr8-unchanged     62cd866b592a4f49ebb7b83bdc9583dce03d8d0a
+PASS     B03.remote-pr9-unchanged     e078bf748b17ebceca0beee26d27562adede5b88
+PASS     B04.pr9-tested-vs-head       ancestor=True source-diff=none
+PASS     B05.frozen-hash              docs/freeze/FEATURE_INVENTORY.json 8cbdaee97768b3cc
+PASS     B05.frozen-hash              docs/design/SCREEN_INVENTORY.json 4faa87cc02922d54
+PASS     B05.frozen-hash              docs/design/navigation/NAVIGATION_ROUTING.json 6bef07bdac0fc0e0
+PASS     B05.frozen-hash              docs/design/DESIGN_TOKENS.json 5a27cfbb73d438e4
+PASS     B05.frozen-hash              docs/design/APPROVAL_REGISTER.json 2cdfe995f43dfbe0
+PASS     B06.inventory-267            n=267 unique=267 {'V1': 251, 'Future': 7, 'V2': 9}
+PASS     B07.routes-46-11-4           46/11/4
+PASS     B08.design-refs-63           counts=63 surfaces=63
+PASS     B09.canonical-png-110        110
+PASS     B10.cui-patch-hash           0001-textarea-rtl-shaping.patch 7a15afbedd93d46e
+PASS     B10.cui-patch-hash           0002-image-update-no-redraw-in-frame.patch 53a8d5891410a51e
+PASS     B11.pr9-header-c99           bbf_app.h (host gcc, not MinGW/Windows)
+PASS     B11.pr9-header-c99           bbf_caps.h (host gcc, not MinGW/Windows)
+PASS     B11.pr9-header-c99           bbf_core.h (host gcc, not MinGW/Windows)
+PASS     B11.pr9-header-c99           bbf_module.h (host gcc, not MinGW/Windows)
+PASS     B11.pr9-header-c99           bbf_pkg.h (host gcc, not MinGW/Windows)
+PASS     B11.pr9-header-c99           bbf_project.h (host gcc, not MinGW/Windows)
+PASS     B11.pr9-header-c99           bbf_registry.h (host gcc, not MinGW/Windows)
+PASS     B11.pr9-header-c99           bbf_sync.h (host gcc, not MinGW/Windows)
+PASS     B11.pr9-header-c99           bbf_tz.h (host gcc, not MinGW/Windows)
+SUMMARY total=36 pass=36 other=0

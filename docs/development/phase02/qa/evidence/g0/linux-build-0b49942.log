@@ -1,0 +1,56 @@
+[1/56] Building C object CMakeFiles/bbf_core.dir/src/core/bbf_status.c.o
+[2/56] Building C object CMakeFiles/bbf_core.dir/src/core/bbf_memory.c.o
+[3/56] Building C object CMakeFiles/bbf_platform.dir/src/platform/bbf_platform.c.o
+[4/56] Building C object CMakeFiles/bbf_core.dir/src/core/bbf_version.c.o
+[5/56] Linking C static library libbbf_platform.a
+[6/56] Building C object CMakeFiles/bbf_core.dir/src/core/bbf_negotiate.c.o
+[7/56] Building C object CMakeFiles/bbf_core.dir/src/core/bbf_crypto.c.o
+[8/56] Building C object CMakeFiles/bbf_core.dir/src/core/bbf_core_misc.c.o
+[9/56] Building C object CMakeFiles/bbf_core.dir/src/core/bbf_jobs_stub.c.o
+[10/56] Building C object CMakeFiles/bbf_core.dir/src/core/bbf_host_stub.c.o
+[11/56] Building C object src/ui/CMakeFiles/bb_ui.dir/bbf_ui_seed_stub.c.o
+[12/56] Building C object src/storage/CMakeFiles/bb_storage.dir/bbf_storage_seed_stub.c.o
+[13/56] Building C object src/packages/CMakeFiles/bb_packages.dir/bbf_pkg_class.c.o
+[14/56] Building C object src/packages/CMakeFiles/bb_packages.dir/bbf_pkg_seed_stub.c.o
+[15/56] Linking C static library libbbf_core.a
+[16/56] Linking C static library src/ui/libbb_ui.a
+[17/56] Building C object tests/fixtures/test_module/CMakeFiles/bb_test_module_static.dir/bb_test_module.c.o
+[18/56] Building C object CMakeFiles/bbf_app.dir/src/app/bbf_app.c.o
+[19/56] Linking C static library src/storage/libbb_storage.a
+[20/56] Linking C static library src/packages/libbb_packages.a
+[21/56] Building C object CMakeFiles/blueberry.dir/src/app/main.c.o
+[22/56] Linking C static library libbbf_app.a
+[23/56] Building C object tests/contract/CMakeFiles/test_status.dir/test_status.c.o
+[24/56] Building C object tests/contract/CMakeFiles/test_abi.dir/test_abi.c.o
+[25/56] Building C object tests/core/CMakeFiles/test_version.dir/test_version.c.o
+[26/56] Building C object tests/contract/CMakeFiles/test_stubs.dir/test_stubs.c.o
+[27/56] Linking C static library tests/fixtures/test_module/libbb_test_module_static.a
+[28/56] Building C object tests/core/CMakeFiles/test_crypto.dir/test_crypto.c.o
+[29/56] Building C object tests/fixtures/test_module/CMakeFiles/bb_test_module.dir/bb_test_module.c.o
+[30/56] Building C object tests/ui/CMakeFiles/test_ui_seed.dir/test_ui_seed.c.o
+[31/56] Building C object tests/storage/CMakeFiles/test_storage_seed.dir/test_storage_seed.c.o
+[32/56] Building C object tests/packages/CMakeFiles/test_packages_seed.dir/test_packages_seed.c.o
+[33/56] Linking C executable tests/contract/test_status
+[34/56] Linking C executable tests/contract/test_abi
+[35/56] Building C object tests/contract/CMakeFiles/test_headers_selfcontained.dir/selfcontained_bbf_app.c.o
+[36/56] Linking C executable stage/Blueberry/blueberry
+[37/56] Building C object tests/contract/CMakeFiles/test_headers_selfcontained.dir/selfcontained_bbf_caps.c.o
+[38/56] Building C object tests/contract/CMakeFiles/test_headers_selfcontained.dir/selfcontained_bbf_contract.c.o
+[39/56] Building C object tests/contract/CMakeFiles/test_headers_selfcontained.dir/selfcontained_bbf_core.c.o
+[40/56] Building C object tests/contract/CMakeFiles/test_headers_selfcontained.dir/selfcontained_bbf_crypto.c.o
+[41/56] Building C object tests/contract/CMakeFiles/test_headers_selfcontained.dir/selfcontained_bbf_host.c.o
+[42/56] Building C object tests/contract/CMakeFiles/test_headers_selfcontained.dir/selfcontained_bbf_jobs.c.o
+[43/56] Building C object tests/contract/CMakeFiles/test_headers_selfcontained.dir/selfcontained_bbf_module.c.o
+[44/56] Building C object tests/contract/CMakeFiles/test_headers_selfcontained.dir/selfcontained_bbf_pkg.c.o
+[45/56] Linking C executable tests/contract/test_stubs
+[46/56] Building C object tests/contract/CMakeFiles/test_headers_selfcontained.dir/selfcontained_bbf_platform.c.o
+[47/56] Building C object tests/contract/CMakeFiles/test_headers_selfcontained.dir/selfcontained_bbf_settings.c.o
+[48/56] Building C object tests/contract/CMakeFiles/test_headers_selfcontained.dir/selfcontained_bbf_storage.c.o
+[49/56] Building C object tests/contract/CMakeFiles/test_headers_selfcontained.dir/selfcontained_bbf_ui.c.o
+[50/56] Building CXX object tests/contract/CMakeFiles/test_headers_cxx.dir/headers_cxx.cpp.o
+[51/56] Linking C shared library test-modules/bb_test_module.so
+[52/56] Linking C executable tests/core/test_version
+[53/56] Linking C executable tests/core/test_crypto
+[54/56] Linking C executable tests/ui/test_ui_seed
+[55/56] Linking C executable tests/storage/test_storage_seed
+[56/56] Linking C executable tests/packages/test_packages_seed

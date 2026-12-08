@@ -1,0 +1,56 @@
+ 1/32 Test  #1: test_status ......................   Passed    0.00 sec
+ 2/32 Test  #2: test_abi .........................   Passed    0.00 sec
+ 3/32 Test  #3: test_stubs .......................   Passed    0.00 sec
+ 4/32 Test  #4: test_abi_layout ..................   Passed    0.00 sec
+ 5/32 Test  #5: test_version .....................   Passed    0.00 sec
+ 6/32 Test  #6: test_crypto ......................   Passed    0.04 sec
+ 7/32 Test  #7: test_url_policy ..................   Passed    0.00 sec
+ 8/32 Test  #8: test_asserts .....................   Passed    0.00 sec
+ 9/32 Test  #9: test_platform ....................   Passed    1.19 sec
+10/32 Test #10: test_jobs ........................   Passed    0.47 sec
+11/32 Test #11: test_log .........................   Passed    0.06 sec
+12/32 Test #12: test_host ........................   Passed    0.20 sec
+13/32 Test #13: test_ed25519 .....................   Passed    0.00 sec
+14/32 Test #14: test_lifecycle_soak ..............   Passed    0.06 sec
+15/32 Test #15: test_ui_seed .....................   Passed    0.00 sec
+16/32 Test #16: test_storage_seed ................   Passed    0.00 sec
+17/32 Test #17: test_packages_seed ...............   Passed    0.00 sec
+18: QA-SUMMARY suite=abi pass=49 fail=0 blocked=0 open=0 unavailable_by_config=0 verdict=PASS
+18/32 Test #18: qa_abi ...........................   Passed    0.00 sec
+19: [UNAVAILABLE-BY-CONFIG] crypto/ED-01..ED-10: RFC 8032 vectors and negative cases not executed: stub configuration has no Ed25519
+19: QA-SUMMARY suite=crypto pass=17 fail=0 blocked=0 open=0 unavailable_by_config=1 verdict=UNAVAILABLE-BY-CONFIG
+19/32 Test #19: qa_crypto ........................***Skipped   0.02 sec
+20: QA-SUMMARY suite=net_policy pass=34 fail=0 blocked=0 open=0 unavailable_by_config=0 verdict=PASS
+20/32 Test #20: qa_net_policy ....................   Passed    0.00 sec
+21: QA-SUMMARY suite=platform pass=29 fail=0 blocked=0 open=0 unavailable_by_config=0 verdict=PASS
+21/32 Test #21: qa_platform ......................   Passed    0.27 sec
+22: QA-SUMMARY suite=jobs pass=16 fail=0 blocked=0 open=0 unavailable_by_config=0 verdict=PASS
+22/32 Test #22: qa_jobs ..........................   Passed    0.42 sec
+23: QA-SUMMARY suite=jobs_list pass=13 fail=0 blocked=0 open=0 unavailable_by_config=0 verdict=PASS
+23/32 Test #23: qa_jobs_list .....................   Passed    1.16 sec
+24: QA-SUMMARY suite=version pass=17 fail=0 blocked=0 open=0 unavailable_by_config=0 verdict=PASS
+24/32 Test #24: qa_version .......................   Passed    0.00 sec
+25: QA-SUMMARY suite=host pass=28 fail=0 blocked=0 open=0 unavailable_by_config=0 verdict=PASS
+25/32 Test #25: qa_host ..........................   Passed    0.16 sec
+26: QA-SUMMARY suite=dll pass=14 fail=0 blocked=0 open=0 unavailable_by_config=0 verdict=PASS
+26/32 Test #26: qa_dll ...........................   Passed    0.19 sec
+27: [BLOCKED] storage/STO-01: bbf_store_create_workspace not implemented; dependent checks not run: STO-02..STO-22 (scope, revisions, tx, outbox, persistence)
+27: QA-SUMMARY suite=storage pass=1 fail=0 blocked=1 open=0 unavailable_by_config=0 verdict=BLOCKED
+27/32 Test #27: qa_storage .......................***Skipped   0.00 sec
+28: [BLOCKED] settings/SET-01: bbf_settings_open not implemented; dependent checks not run: SET-02..SET-10 (SET-01 persistence, theme fallback)
+28: QA-SUMMARY suite=settings pass=1 fail=0 blocked=1 open=0 unavailable_by_config=0 verdict=BLOCKED
+28/32 Test #28: qa_settings ......................***Skipped   0.00 sec
+29: [BLOCKED] packages/PATH-01: positive control rejected (fail-closed stub or over-strict); negative matrix undecidable
+29: [BLOCKED] packages/ZIP-ALL: bbf_extract_zip_safe not implemented (D1); 13 hostile archives not run
+29: [BLOCKED] packages/PKG-01: bbf_pkg_open not implemented; dependent checks not run: PKG-02..PKG-09, TB-005 signed fixtures
+29: QA-SUMMARY suite=packages pass=6 fail=0 blocked=3 open=0 unavailable_by_config=0 verdict=BLOCKED
+29/32 Test #29: qa_packages ......................***Skipped   0.00 sec
+30: [BLOCKED] ui/UI-01: bbf_ui_new (headless, no services) not implemented; dependent checks not run: UI-02..UI-08 route registry
+30: QA-SUMMARY suite=ui pass=3 fail=0 blocked=1 open=0 unavailable_by_config=0 verdict=BLOCKED
+30/32 Test #30: qa_ui ............................***Skipped   0.00 sec
+31: QA-SUMMARY suite=app pass=8 fail=0 blocked=0 open=0 unavailable_by_config=0 verdict=PASS
+31/32 Test #31: qa_app ...........................   Passed    0.01 sec
+32: [BLOCKED] storage_mp/MP-01..MP-07: pending implementation acceptance: no bbf_store_restore/bbf_store_downgrade implementation in this tree (bbf_storage_ext.h, C-STORAGE); two-process exclusion not executed
+32: QA-SUMMARY suite=storage_mp pass=0 fail=0 blocked=1 open=0 unavailable_by_config=0 verdict=BLOCKED
+32/32 Test #32: qa_storage_mp ....................***Skipped   0.00 sec
+100% tests passed out of 32

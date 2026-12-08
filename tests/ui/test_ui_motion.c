@@ -121,7 +121,8 @@ int main(void) {
 
     /* ---------------- agent dock: open with its trigger, trailing edge, close with its button, focus back */
     for (loc = 0; loc < 2; loc++) {
-        cui_rect dock, content;
+        cui_rect dock = { 0, 0, 0, 0 }, content = { 0, 0, 0, 0 };
+        int dock_idx;
         bb_ui_state_set_locale(&st, loc ? BBF_LOCALE_FA : BBF_LOCALE_EN);
         tk_frames(sh, 5);
         CHECK(tk_click(sh, bb_t(sh, "shell.ask_agent")));
@@ -129,17 +130,22 @@ int main(void) {
         fprintf(stdout, "dock open (%s): %d frames\n", loc ? "fa" : "en", n);
         CHECK(n >= 8 && n <= 15);                             /* 0.20 s */
         CHECK(sh->dock_open && sh->mo_dock.value == 1.0f);
-        CHECK(tk_find(sh, bb_t(sh, "common.close"), &dock) >= 0);
+        dock_idx = tk_find(sh, bb_t(sh, "common.close"), &dock);
+        CHECK(dock_idx >= 0);
         CHECK(tk_find(sh, bb_t(sh, "shell.ask_agent"), &content) >= 0);
-        if (loc) CHECK(dock.x < 600);                         /* FA: leading edge is right, the dock is on the left */
-        else CHECK(dock.x > 1000);
+        if (dock_idx >= 0) {                                  /* dock.x is meaningful only when the lookup succeeded */
+            if (loc) CHECK(dock.x < 600);                     /* FA: leading edge is right, the dock is on the left */
+            else CHECK(dock.x > 1000);
+        }
         CHECK_EQ_INT(idle_requests(sh), 0);
         snprintf(path, sizeof path, "%s/OV-01_%s-dark_1600x1000_dock.png", BB_UI_EVIDENCE, loc ? "fa" : "en");
         CHECK_EQ_INT(bb_shell_write_png(sh, path), BBF_OK);
         {
-            cui_rect cr;
+            cui_rect cr = { 0, 0, 0, 0 };
             int idx = tk_find(sh, bb_t(sh, "common.close"), &cr);
-            fprintf(stdout, "close control #%d at %.0f,%.0f %.0fx%.0f\n", idx, (double)cr.x, (double)cr.y, (double)cr.w, (double)cr.h);
+            CHECK(idx >= 0);
+            if (idx >= 0)
+                fprintf(stdout, "close control #%d at %.0f,%.0f %.0fx%.0f\n", idx, (double)cr.x, (double)cr.y, (double)cr.w, (double)cr.h);
         }
         CHECK(tk_click(sh, bb_t(sh, "common.close")));
         tk_frames(sh, 1);

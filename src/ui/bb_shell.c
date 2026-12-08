@@ -687,6 +687,7 @@ int bb_shell_run(bb_shell *sh, bbf_error *err) {
 #if defined(BB_UI_WIN32)
     cui_app_desc d;
     cui_app *app;
+    int selftest, frames_run = 0;
     if (!sh) return bbf_err(err, BBF_E_ARG, "ui", "NULL shell");
     memset(&d, 0, sizeof d);
     d.title = bb_identity_name(sh->st->locale);
@@ -694,6 +695,10 @@ int bb_shell_run(bb_shell *sh, bbf_error *err) {
     d.min_width = 1024; d.min_height = 700;
     d.theme = bb_theme_effective(&sh->st->theme, 0) == BB_PAL_DARK ? CUI_THEME_DARK : CUI_THEME_LIGHT;
     d.follow_system_theme = false;
+    /* BB_UI_SELFTEST=1: hidden window, a bounded number of real frames through the Win32 backend, then exit 0.
+     * Lets CI smoke-test the native shell without an interactive session (not a visual or input test). */
+    selftest = getenv("BB_UI_SELFTEST") && !strcmp(getenv("BB_UI_SELFTEST"), "1");
+    d.hidden = selftest;
     app = cui_app_create(&d);
     if (!app) return bbf_err(err, BBF_E_UNAVAILABLE, "ui", "could not create the native window");
     sh->app = app;
@@ -711,7 +716,13 @@ int bb_shell_run(bb_shell *sh, bbf_error *err) {
         }
         win_frame(cui_app_ui(app), sh);
         cui_app_set_title(app, bb_identity_name(sh->st->locale));
+        if (selftest) {
+            cui_request_redraw(cui_app_ui(app));
+            if (++frames_run >= 30) cui_app_quit(app);
+        }
     }
+    if (selftest) fprintf(stdout, "ui selftest: %d frames, fonts %s, backend %s\n", frames_run, sh->fonts_ok ? "ok" : "missing",
+                          cui_app_backend(app));
     cui_app_destroy(app);
     sh->app = NULL;
     sh->ui = NULL;

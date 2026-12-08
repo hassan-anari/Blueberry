@@ -93,10 +93,35 @@ hard-link APPEND = known Linux sandbox artifact (A, see E review §1).
 | D11-1..9 | `test_pkg_*` + `qa_registry_real` RR-05..RR-17 on real storage | `test_reg_pkgreg` |
 | F-39 | `test_pkg_cr003` real: intact version INDETERMINATE without trust (untouched, inactive, STATE for pin/remove/load, `verification_pending`, marker kept), VERIFIED after trust_add; tampered → broken without trust | same |
 
-## Verification
-(filled at the end of this round; see PR comment for the exact run ids)
+## Verification (Windows CI, authoritative)
+| Run | Source | Legs | Result |
+|---|---|---|---|
+| push 48168037610 | `c255576` (D tree, interim-json + fixture pkgreg) | release 147838335802 / debug-asserts 147838335340 / stubs 147838335990 | **all PASS**: 60/60 CTest (all D suites twice: own backend + `_pkgreg_fx`; `test_pkg_cr003_pkgreg_fx`), qa_packages 33/0, qa_packages_signed 19/0 (PKS-01..19), qa_pkg_isolation PASS, test_pkg_f04_artifacts PASS, cr002 126/0, cr003 17/0; DLL gate PASS with `winhttp_import=present (accepted CR-002 D-01 backend)`; qa_registry_real BLOCKED by config (no C in D's tree) |
+| dispatch 48168805588 | combined `089416a` (review-only, C @707ef64 real v1.3.0) | release 147840859253 / debug-asserts 147840859384 / stubs 147840858768 | stubs PASS; release + debug-asserts: 70/71 — every D suite on the REAL pkgreg backend PASS incl. `test_pkg_cr003` (real), lifecycle/recovery/update (all 17 F-38 cases), qa_packages 33/0, packages_signed 19/0, cr002 126/0, cr003 17/0, storage 34/0, settings 13/0; only `qa_registry_real` 22/2/1 (RR-01c/RR-02 = E fixture predates S17/CR3-02; CR-C-06 OPEN = legacy `bbf_pin_add` by contract). Gate + soak NOT RUN on the combined tree (CTest stops first) |
+| dispatch 48169497378 (heavy=true) | `f41415e` (= `c255576` + docs only) | release 147843320179 / debug-asserts 147843320446 / stubs 147843320555 | **all PASS** (final acceptance): 60/60, heavy soak PASS (300 cycles), DLL gate PASS `winhttp_import=present`, isolation PASS, PKS-01..19 19/0, qa_packages 33/0, cr002 126/0, cr003 17/0 |
+Superseded/duplicate runs cancelled (own): 48166710859, 48167683311, 48168053638; 48168266180 failed at checkout (dispatched before the review commit was pushed).
 
-## Composition-root requirements (A) — see section below, updated for v1.3.0
+## Composition-root requirements (A, `src/app`; D did not edit it)
+1. §6 order is implementable now: step 1 `bbf_update_resume_restore(cfg, hooks{restore_data}, &n)` before any storage /
+   package handle (non-OK and not NOT_IMPLEMENTED → quarantine: no `bbf_pkgreg_bind_storage`, no pm, no pins); step 2
+   `bbf_pkgreg_bind_storage`; step 3 `bbf_pkg_open` → `bbf_pkg_bind_storage(pm, &store_cfg)` (bind failure → close pm).
+2. `bbf_pkg_open` may return a handle with versions `verification_pending` (trust not ready): do not treat as failure;
+   supply trust (none in production, DEC-009) — D retries automatically.
+3. `bbf_update_health_failed` / `bbf_update_recover_last_known_good` leave a packages.db step pending when needed
+   (`registry_restore_pending:true` in `bbf_update_status_json`): close UI package views → update → host → pm, call
+   `bbf_update_resume_restore`, then `bbf_restart_via_launcher`; never start the older build with the step pending.
+4. After every workspace restore/import: `bbf_pin_list_json` → `bbf_pkg_reconcile_pins`; offer release only for `stale`
+   entries whose reason is not `verification_pending`.
+5. Holders that pin installed packages use `bbf_pin_add_verified` (or D's internal `bbf_pkg__pin_installed`); no pin in a
+   quarantined run (CR3-04).
+6. `bbf_net_authorize` stays UI-only (D never calls it).
+
+## Requests / open items
+- **E-QA:** update `qa_registry_real` RR-01c/RR-02 legacy fixture (`bb.old` manifests `"{}"` are DEFINITIVELY INVALID
+  under S17/CR3-02 — use signed packages) and move CR-C-06 to `bbf_pin_add_verified`; run S1–S19 independently on the
+  combined candidate; `settings_live_writer_race` (F-37) after integration.
+- **C:** final heavy run on 707ef64 pending (owner notice); D needs no further C symbol.
+- Unchanged: launcher restart evidence, signed distribution, Authenticode, elevated install (TD-F32/F-33), live network.
 
 ---
 # History (v1.2.0 round, superseded where it conflicts)

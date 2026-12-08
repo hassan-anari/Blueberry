@@ -23,7 +23,9 @@ void bb_view_showcase(bb_shell *sh) {
             cui_button(ui, bb_t(sh, "show.disabled"), .disabled = true);
             cui_button(ui, bb_t(sh, "show.saving"), .loading = true);
             cui_button(ui, bb_t(sh, "show.error"), .variant = CUI_BUTTON_DANGER);
+            cui_push_id(ui, "showcase");   /* the header has a bell button too: one id each */
             cui_icon_button(ui, CUI_ICON_BELL, .tooltip = bb_t(sh, "shell.notifications"));
+            cui_pop_id(ui);
             bb_a11y(sh, 0, CUI_A11Y_BUTTON, bb_t(sh, "shell.notifications"), "", 0);
         }
         section(sh, "show.focus");

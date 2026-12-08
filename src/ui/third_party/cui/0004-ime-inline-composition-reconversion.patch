@@ -22,10 +22,22 @@ index 4ca7ae9..d5e7ebc 100644
  }
  #endif
 diff --git a/src/cui_a11y.c b/src/cui_a11y.c
-index 5dd4367..0762f16 100644
+index 5dd4367..d1458b4 100644
 --- a/src/cui_a11y.c
 +++ b/src/cui_a11y.c
-@@ -298,3 +298,39 @@ void cui__a11y_after(cui_ctx *ui) {
+@@ -202,6 +202,11 @@ static int add_node(build *b, int parent, cui_id id, int role, unsigned state, c
+     }
+     nm = pool_add(&a->tpool, &a->tpool_len, &a->tpool_cap, name, -1);
+     vl = pool_add(&a->tpool, &a->tpool_len, &a->tpool_cap, value, -1);
++    if (id) {   /* an id the app used twice must not give two elements one identity (clients would loop): the later is anonymous */
++        int k;
++        for (k = 0; k < b->count; k++)
++            if (a->tnodes[k].id == id) { id = 0; break; }
++    }
+     t = &a->tnodes[b->count];
+     memset(t, 0, sizeof *t);
+     t->id = id; t->parent = parent; t->role = (cui_a11y_role)role; t->state = state; t->rect = r;
+@@ -298,3 +303,39 @@ void cui__a11y_after(cui_ctx *ui) {
      cui__a11y *a = (cui__a11y *)ui->a11y;
      if (a && a->req_count) run_requests(ui, a);
  }

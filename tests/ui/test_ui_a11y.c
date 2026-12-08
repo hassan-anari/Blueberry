@@ -23,6 +23,23 @@ static int find_name(const cui_a11y_tree *t, int role, const char *name) {
     return -1;
 }
 
+/* identity and structure a UIA client relies on: every non-zero id once, child lists finite and consistent */
+static int structure_ok(const cui_a11y_tree *t) {
+    int i, j, ok = 1;
+    for (i = 0; i < t->count; i++) {
+        int n = 0, k, prev = -1;
+        if (t->nodes[i].id)
+            for (j = i + 1; j < t->count; j++)
+                if (t->nodes[j].id == t->nodes[i].id) { fprintf(stderr, "duplicate id: #%d [%s] and #%d [%s]\n", i, t->nodes[i].name, j, t->nodes[j].name); ok = 0; }
+        for (k = t->nodes[i].first_child; k >= 0 && n <= t->count; k = t->nodes[k].next_sibling, n++) {
+            if (t->nodes[k].parent != i || t->nodes[k].prev_sibling != prev) { fprintf(stderr, "child list of #%d broken at #%d\n", i, k); ok = 0; break; }
+            prev = k;
+        }
+        if (n > t->count) { fprintf(stderr, "child cycle under #%d\n", i); ok = 0; }
+    }
+    return ok;
+}
+
 static void dump(const cui_a11y_tree *t, const char *name) {
     char path[512];
     FILE *f;
@@ -80,6 +97,7 @@ int main(void) {
             t = tree(sh);
             CHECK(t && t->count > 20);
             if (!t) continue;
+            CHECK(structure_ok(t));
             for (i = 0; i < t->count; i++) {
                 const cui_a11y_node *n = &t->nodes[i];
                 if (n->state & CUI_A11Y_FOCUSABLE) {

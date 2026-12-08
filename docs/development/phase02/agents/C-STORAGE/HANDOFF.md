@@ -148,3 +148,37 @@ evidence for this head is NOT RUN. That is a shared-CI configuration limit; C do
 5. CR-C-04: forward `bb_stg_fs.c` helpers to A1 platform FS/RNG once A states the API is stable.
 6. Release-config Windows run on the integrated head, once items 1–3 make the matrix green.
 7. Still unverified on Windows: paths >260 chars and open-handle (sharing-violation) behaviour, which need dedicated tests. Unicode and space paths are now exercised by every suite above.
+
+## v1.1.0 adoption (CR-001 r4) — 2026-12-08
+
+Baseline: `phase02/integration@299f3f8` (A2 PR #17 @ 70e762d, contract v1.1.0, CR-001 r4) merged into
+`phase02/storage` by a normal merge, merge commit `4a88475` (parents `aed0c78`, `299f3f8`). **QA PR #20 is NOT merged into
+integration** (open at `252ef3b`; it only touches `qa_net_policy.c` and E docs), so it is not part of this baseline.
+F-20 harness correction (`stg_arg`, UTF-8 child argv) is preserved unchanged.
+
+| Item | Status | Where / evidence |
+|---|---|---|
+| `bbf_storage_ext.h` in the real configuration | implemented, every function | `src/storage/*.c`; `test_storage_ext` |
+| stub configuration | every v1.1.0 function `BBF_E_NOT_IMPLEMENTED`, owned NULL + err, out-params cleared | `bbf_storage_ext_stub.c`; `test_storage_seed` |
+| test hooks / raw `sqlite3*` private | hooks only in OBJECT lib `bb_storage_testhooks` (`BB_STG_TEST_HOOKS`) linked by tests/storage; `libbb_storage.a` has 0 `bb_stg_test_*` symbols (nm) | `src/storage/CMakeLists.txt` |
+| single SQLite (CR-C-02) | links `bbf_sqlite3` only; no fetch/build in storage | same |
+| CR-C-04 forwarding | join/exists/mkdirs/remove/rename/read/atomic write, sha256, random, uuid → platform; disk-full tests via `bbf_fault_set`. Private per table: stat, list_dir, copy_file, rmdir. **Interim:** Windows paths ≥ 240 bytes use C's `\\?\` shim (platform helpers have no long-path support), and a `BBF_E_IO` from `bbf_sha256_file` is re-classified (sharing violation → `BBF_E_BUSY`) — both requested from A as CR-C-05 | `bb_stg_fs.c` |
+| settings `fell_back` 0/1/2 (F-19) | done | `test_storage_settings`; E `qa_settings` 13/0 |
+| `ui.*` schema (B REQ-5) | known keys validated on set (`BBF_E_ARG`), invalid stored value reads as default, ≤ 256 bytes printable UTF-8, unknown `ui.*` preserved | `bb_stg_settings.c` |
+| cross-process restore/downgrade exclusion (F-18.3) | `workspace.lock`, LockFileEx/flock, never waits; handles hold shared, restore/downgrade exclusive before any file access; GC guard fails closed on a locked workspace | `test_storage_ext`; E `qa_storage_mp` 7/0 |
+| asset path policy (F-18.2) | `bbf_path_is_local` immediately before every stat/hash in register, quick/deep check, relink; refusals record and change nothing | `test_storage_ext` |
+| pin identity (F-13/F-18.4) | `bbf_version_package_valid` + byte-exact match | `test_storage_ext` |
+| JSON shapes (F-18.1) | exact key sets asserted for every `*_json` | `test_storage_ext` |
+| package registry for D (PR #16, REQ D-03) | storage-private proposal `bb_storage_pkgreg.h` (packages.db, migration 1, CAS document, journal, atomic commit + retire, legacy `registry.json` import, fail-safe on pending file journal). **Not a contract**: D cannot call it until A publishes it (CR-C-05); DEC-011 layout still open for C+D | `test_storage_pkgreg` |
+| long Unicode paths, sharing violation, disk full, crash, rollback, backup integrity | Windows-verified (see evidence) | `test_storage_winpaths`, `test_storage_migrate`, `test_storage_faults` |
+
+### Requests raised
+- **CR-C-05 (A):** (1) long-path (`\\?\`) support in `bbf_mkdirs`/`bbf_rename`/`bbf_remove`/`bbf_read_file`/
+  `bbf_write_file_atomic`/`bbf_sha256_file` (1024-byte buffers, no prefix today); (2) `bbf_sha256_file` to map
+  `ERROR_SHARING_VIOLATION` to `BBF_E_BUSY` like `map_win_err`; (3) publish the package-registry persistence interface
+  (`bb_storage_pkgreg.h` as proposed, or a revision) for D. C deletes its shims when (1)–(2) land.
+- **F-23 (E):** `tests/acceptance/qa_storage_mp.c:90` fails `-Werror=format-truncation` (`rel[700]` ← `ready[700]` +
+  ".release") as soon as `QA_HAVE_STORAGE_EXT=1`, i.e. once storage implements `bbf_store_restore`. This breaks the
+  release and debug-asserts builds of `phase02/storage` (run 48066211801: jobs 147476801613, 147476801317; stubs
+  147476800838 passed). C does not edit E's file on this branch. For evidence only, branch `phase02/storage-evidence`
+  carries a two-character widening (`rel[720]`, no logic change) on top of the storage head; it is not for merge.

@@ -170,7 +170,7 @@
  "set.reset_all": "Reset all",
  "set.use": "Use",
  "set.not_persisted": "Settings storage is not available in this build — changes last until you close the app.",
- "set.fell_back": "Saved appearance was unreadable; safe defaults are in use.",
+ "set.fell_back": "Your settings file could not be read. Safe defaults are in use, and the file stays unchanged until you save.",
  "set.saved": "Appearance saved",
  "set.nav_general": "General & appearance",
  "val.syntax": "Not a colour — use #RRGGBB",

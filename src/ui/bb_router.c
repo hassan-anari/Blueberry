@@ -237,6 +237,7 @@ int bb_router_restore(bb_router *r, const char *saved, bbf_error *err) {
     else goto bad;
     if (bb_router_match(p + 3, &l) != BBF_OK || l.missing_context || l.index == BB_ROUTE_LIB_INDEX) goto bad;
     bb_router_init(r, loc);
+    if (r->state[l.index] != BBF_ROUTE_AVAILABLE) goto bad;   /* only an AVAILABLE screen is restored (REQ-5 review) */
     push(r, &l);
     bbf_err_clear(err);
     return BBF_OK;

@@ -184,9 +184,10 @@ static void general_appearance(bb_shell *sh) {
     if (sh->st->settings_status != BBF_OK) {
         bool open = true;
         cui_banner(ui, bb_t(sh, "set.not_persisted"), &open, .tone = CUI_TONE_INFO, .icon = CUI_ICON_INFO);
-    } else if (sh->st->settings_fell_back) {
+    } else if (bb_ui_state_recovery_notice(sh->st)) {   /* only corrupt-file recovery (fell_back == 2), never first run */
         bool open = true;
         cui_banner(ui, bb_t(sh, "set.fell_back"), &open, .tone = CUI_TONE_WARNING, .icon = CUI_ICON_TRIANGLE_ALERT);
+        if (!open) sh->st->recovery_dismissed = 1;
     }
     cui_row(ui, .width = CUI_FILL, .gap = 16, .align = CUI_ALIGN_START) {
         bb_panel_begin(sh, bb_t(sh, "set.lang_region"), NULL);
@@ -204,8 +205,9 @@ static void general_appearance(bb_shell *sh) {
             }
             cui_row(ui, .width = CUI_FILL) {
                 cui_text(ui, bb_t(sh, "set.calendar"), .size = 13.5f, .color = bb_c(sh, BB_ROLE_TEXT_SECONDARY), .width = CUI_PX(150));
+                before = ci;
                 cui_segmented(ui, "cal", cals, 2, &ci, .size = CUI_SIZE_MD);
-                sh->st->calendar_jalali = ci == 0;
+                if (ci != before) { sh->st->calendar_jalali = ci == 0; bb_ui_state_save_ui(sh->st, "ui.calendar"); }
             }
             cui_row(ui, .width = CUI_FILL) {
                 char k[24];
@@ -233,12 +235,15 @@ static void general_appearance(bb_shell *sh) {
             cui_row(ui, .width = CUI_FILL) {
                 cui_text(ui, bb_t(sh, "set.reduce_motion"), .size = 13.5f, .color = bb_c(sh, BB_ROLE_TEXT_SECONDARY), .width = CUI_PX(150));
                 cui_switch(ui, "##reduce-motion", &rm, .disabled = false);
-                sh->st->reduce_motion = rm;
+                if ((rm ? 1 : 0) != (sh->st->reduce_motion ? 1 : 0)) {
+                    sh->st->reduce_motion = rm;
+                    bb_ui_state_save_ui(sh->st, "ui.reduce_motion");   /* an explicit choice stops following the OS */
+                }
             }
             cui_row(ui, .width = CUI_FILL) {
                 cui_text(ui, bb_t(sh, "set.digits"), .size = 13.5f, .color = bb_c(sh, BB_ROLE_TEXT_SECONDARY), .width = CUI_PX(150));
                 cui_select(ui, "digits", digits, 3, &di, .width = CUI_FILL);
-                sh->st->digits = di;
+                if (di != sh->st->digits) { sh->st->digits = di; bb_ui_state_save_ui(sh->st, "ui.digits"); }
             }
         }
         bb_panel_end(sh);

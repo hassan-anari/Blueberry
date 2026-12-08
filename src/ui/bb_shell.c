@@ -330,8 +330,10 @@ static void sidebar(bb_shell *sh) {
                 cui_spacer(ui);
             }
             if (cui_icon_button(ui, collapsed ? CUI_ICON_CHEVRONS_RIGHT : CUI_ICON_CHEVRONS_LEFT, .size = CUI_SIZE_SM,
-                                .tooltip = bb_t(sh, collapsed ? "shell.expand" : "shell.collapse")))
+                                .tooltip = bb_t(sh, collapsed ? "shell.expand" : "shell.collapse"))) {
                 sh->st->sidebar_collapsed = !collapsed;
+                bb_ui_state_save_ui(sh->st, "ui.sidebar_collapsed");
+            }
             if (cui_focused_id(ui) == cui_last_id(ui)) bb_note_focus(sh, bb_t(sh, collapsed ? "shell.expand" : "shell.collapse"));
         }
         for (i = 0; i < BB_SIDEBAR_COUNT; i++) {
@@ -539,6 +541,7 @@ static void frame(bb_shell *sh) {
     agent_dock(sh);
     cui_box_end(ui);
     overlays(sh);
+    if (sh->st->settings_status == BBF_OK) bb_ui_state_save_ui(sh->st, "ui.route");   /* writes only on change */
     sh->frame_count++;
 }
 
@@ -815,6 +818,10 @@ int bb_shell_run(bb_shell *sh, bbf_error *err) {
         if (!selftest && (sh->frame_count % 120) == 0) {   /* System mode follows OS appearance changes (registry read) */
             int dark = os_dark_now();
             if (dark != sh->last_os_dark) { sh->last_os_dark = dark; bb_theme_set_os(&sh->st->theme, dark >= 0, dark > 0); }
+            if (sh->st->reduce_motion_follow_os) {   /* ui.reduce_motion absent: Windows "Animation effects" */
+                BOOL anim = TRUE;
+                if (SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &anim, 0)) sh->st->reduce_motion = !anim;
+            }
         }
         if (selftest) selftest_step(sh, app, &cap, frames_run);
         win_frame(cui_app_ui(app), sh);

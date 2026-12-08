@@ -106,8 +106,11 @@ int main(void) {
     {
         bb_router q;
         bb_router_init(&q, BBF_LOCALE_EN);
-        CHECK_EQ_INT(bb_router_restore(&q, buf, &e), BBF_OK);
-        CHECK(q.locale == BBF_LOCALE_FA && !strcmp(bb_router_id(bb_router_current(&q)->index), "SUB-04"));
+        /* SUB-04 exists but is NOT_IMPLEMENTED in Phase 02: never restored (REQ-5 review), Overview instead */
+        CHECK_EQ_INT(bb_router_restore(&q, buf, &e), BBF_E_FORMAT);
+        CHECK(!strcmp(bb_router_current(&q)->path, "home"));
+        CHECK_EQ_INT(bb_router_restore(&q, "bb-route/1|fa|settings/general", &e), BBF_OK);
+        CHECK(q.locale == BBF_LOCALE_FA && !strcmp(bb_router_id(bb_router_current(&q)->index), "SET-01"));
         CHECK_EQ_INT(bb_router_restore(&q, "bb-route/2|fa|home", &e), BBF_E_FORMAT);
         CHECK(!strcmp(bb_router_current(&q)->path, "home"));
         CHECK_EQ_INT(bb_router_restore(&q, "bb-route/1|de|home", &e), BBF_E_FORMAT);

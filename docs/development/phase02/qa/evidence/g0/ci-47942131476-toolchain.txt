@@ -1,0 +1,11 @@
+source_sha=b6e0efc1be17e76dab25fe748ec29d8b5767caf5
+runner=windows-2025 msystem=UCRT64
+gcc.exe (Rev7, Built by MSYS2 project) 16.2.0
+x86_64-w64-mingw32
+cmake version 4.5.1
+ninja 1.13.2
+Python 3.14.10
+mingw-w64-ucrt-x86_64-gcc 16.2.0-7
+mingw-w64-ucrt-x86_64-crt 14.0.0.r598.ge3d18511f-1
+mingw-w64-ucrt-x86_64-cmake 4.5.1-1
+mingw-w64-ucrt-x86_64-ninja 1.13.2-1

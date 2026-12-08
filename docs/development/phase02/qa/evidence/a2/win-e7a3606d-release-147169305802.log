@@ -1,0 +1,186 @@
+[36;1mecho "msys2_base_packages_sha256=$(sha256sum evidence/msys2-base-packages.txt | cut -d' ' -f1) count=$(wc -l < evidence/msys2-base-packages.txt)"[0m
+[36;1m  echo "source_sha=$BB_SHA config=release"[0m
+[36;1m  echo "msys2_base_packages_sha256=$(sha256sum evidence/msys2-base-packages.txt | cut -d' ' -f1)"[0m
+msys2_base_packages_sha256=06e85f6c1485778d01b06ab588ad0267692294035e670a913f1e09cf7ef6f70a count=84
+toolchain matches lock
+source_sha=e7a3606d90d7c639450520184570e2fc4a5b1974 config=release
+msys2_base_packages_sha256=06e85f6c1485778d01b06ab588ad0267692294035e670a913f1e09cf7ef6f70a
+[36;1mgrep -E "Test +#|tests passed|asserts=|fault_injection=|abi_layout|ed25519=|sqlite=|remote_drive=|config real_|QA-SUMMARY|NOT RUN" evidence/ctest.log || true[0m
+ 1/37 Test  #1: test_status ......................   Passed    0.01 sec
+ 2/37 Test  #2: test_abi .........................   Passed    0.01 sec
+3: config real_storage=1 real_packages=0 real_ui=0
+ 3/37 Test  #3: test_stubs .......................   Passed    0.01 sec
+4: abi_layout pointer_bits=64 platform=windows
+ 4/37 Test  #4: test_abi_layout ..................   Passed    0.01 sec
+ 5/37 Test  #5: test_version .....................   Passed    0.01 sec
+ 6/37 Test  #6: test_crypto ......................   Passed    0.02 sec
+7: remote_drive=checked Z:
+ 7/37 Test  #7: test_url_policy ..................   Passed    0.01 sec
+8: asserts=off
+ 8/37 Test  #8: test_asserts .....................   Passed    0.01 sec
+9: fault_injection=off (NOT RUN: disk-full/clock cases)
+ 9/37 Test  #9: test_platform ....................   Passed    1.18 sec
+10/37 Test #10: test_jobs ........................   Passed    0.51 sec
+11/37 Test #11: test_log .........................   Passed    0.04 sec
+12/37 Test #12: test_host ........................   Passed    0.21 sec
+13: ed25519=monocypher-4.0.2
+13/37 Test #13: test_ed25519 .....................   Passed    0.01 sec
+14/37 Test #14: test_deps ........................   Passed    0.01 sec
+15/37 Test #16: test_ui_seed .....................   Passed    0.01 sec
+16/37 Test #17: test_storage_core ................   Passed    0.10 sec
+18: FAIL D:/a/Blueberry/Blueberry/tests/storage/test_storage_migrate.c:126 code == 77 (2 != 77)
+18: FAIL D:/a/Blueberry/Blueberry/tests/storage/test_storage_migrate.c:126 code == 77 (2 != 77)
+18: FAIL test_storage_migrate: 90 passed, 2 failed
+17/37 Test #18: test_storage_migrate .............***Failed    0.29 sec
+19: FAIL D:/a/Blueberry/Blueberry/tests/storage/test_storage_outbox.c:129 stg_child(g_self, "synced", w.root, points[i]) == 77 (2 != 77)
+19: FAIL D:/a/Blueberry/Blueberry/tests/storage/test_storage_outbox.c:138 stg_child(g_self, "synced", w.root, NULL) == 0 (2 != 0)
+19: FAIL D:/a/Blueberry/Blueberry/tests/storage/test_storage_outbox.c:140 t && q(t, "SELECT rev FROM content_item") == 2 && q(t, "SELECT count(*) FROM pending_operation WHERE entity_rev=2") == 1
+19: FAIL D:/a/Blueberry/Blueberry/tests/storage/test_storage_outbox.c:129 stg_child(g_self, "synced", w.root, points[i]) == 77 (2 != 77)
+19: FAIL D:/a/Blueberry/Blueberry/tests/storage/test_storage_outbox.c:138 stg_child(g_self, "synced", w.root, NULL) == 0 (2 != 0)
+19: FAIL D:/a/Blueberry/Blueberry/tests/storage/test_storage_outbox.c:140 t && q(t, "SELECT rev FROM content_item") == 2 && q(t, "SELECT count(*) FROM pending_operation WHERE entity_rev=2") == 1
+19: FAIL D:/a/Blueberry/Blueberry/tests/storage/test_storage_outbox.c:129 stg_child(g_self, "synced", w.root, points[i]) == 77 (2 != 77)
+19: FAIL D:/a/Blueberry/Blueberry/tests/storage/test_storage_outbox.c:138 stg_child(g_self, "synced", w.root, NULL) == 0 (2 != 0)
+19: FAIL D:/a/Blueberry/Blueberry/tests/storage/test_storage_outbox.c:140 t && q(t, "SELECT rev FROM content_item") == 2 && q(t, "SELECT count(*) FROM pending_operation WHERE entity_rev=2") == 1
+19: FAIL D:/a/Blueberry/Blueberry/tests/storage/test_storage_outbox.c:249 stg_child(g_self, "claim", v->root, "test.after_claim") == 77 (2 != 77)
+19: FAIL D:/a/Blueberry/Blueberry/tests/storage/test_storage_outbox.c:252 stg_contains(bbf_store_open_report(s), "marked unknown")
+19: FAIL D:/a/Blueberry/Blueberry/tests/storage/test_storage_outbox.c:253 q(s, "SELECT count(*) FROM pending_operation WHERE state='unknown' AND attempts=1") == 1 (0 != 1)
+19: FAIL D:/a/Blueberry/Blueberry/tests/storage/test_storage_outbox.c:255 bb_outbox_claim(s, &sa, 0, &o, &e) == BBF_E_NOT_FOUND
+19: FAIL D:/a/Blueberry/Blueberry/tests/storage/test_storage_outbox.c:274 bb_outbox_reconcile(s, &sa, opid, 1, "remote-recon", &e) == BBF_OK
+19: FAIL D:/a/Blueberry/Blueberry/tests/storage/test_storage_outbox.c:278 q(s, "SELECT count(*) FROM pending_operation WHERE state='succeeded' AND acked_rev=2") == 1 (0 != 1)
+19: FAIL D:/a/Blueberry/Blueberry/tests/storage/test_storage_outbox.c:283 bb_outbox_claim(s, &sa, 0, &o, &e) == BBF_OK
+19: FAIL D:/a/Blueberry/Blueberry/tests/storage/test_storage_outbox.c:286 bb_outbox_fail(s, &sa, o.op_id, BB_OUT_UNKNOWN, "timeout", 0, &e) == BBF_OK
+19: FAIL D:/a/Blueberry/Blueberry/tests/storage/test_storage_outbox.c:287 bb_outbox_reconcile(s, &sa, o.op_id, applied(&rem, o.idempotency_key), NULL, &e) == BBF_OK
+19: FAIL D:/a/Blueberry/Blueberry/tests/storage/test_storage_outbox.c:288 sync_once(s, &sa, &rem, 0) == 1
+19: FAIL D:/a/Blueberry/Blueberry/tests/storage/test_storage_outbox.c:289 rem.effects == 2 (1 != 2)
+19: FAIL D:/a/Blueberry/Blueberry/tests/storage/test_storage_outbox.c:290 q(s, "SELECT count(*) FROM pending_operation WHERE state='succeeded'") == 2 (0 != 2)
+19: FAIL D:/a/Blueberry/Blueberry/tests/storage/test_storage_outbox.c:294 sync_once(s, &sa, &rem, 0) == 1
+19: FAIL D:/a/Blueberry/Blueberry/tests/storage/test_storage_outbox.c:295 q(s, "SELECT count(*) FROM pending_operation WHERE state='unknown'") == 1 (0 != 1)
+19: FAIL D:/a/Blueberry/Blueberry/tests/storage/test_storage_outbox.c:296 bb_outbox_reconcile(s, &sa, op, 1, "r4", &e) == BBF_OK
+19: FAIL D:/a/Blueberry/Blueberry/tests/storage/test_storage_outbox.c:298 rem.effects == 3 (1 != 3)
+19: FAIL test_storage_outbox: 103 passed, 25 failed
+18/37 Test #19: test_storage_outbox ..............***Failed    0.26 sec
+19/37 Test #20: test_storage_assets_pins .........   Passed    0.07 sec
+20/37 Test #21: test_storage_settings ............   Passed    0.02 sec
+22: FAIL D:/a/Blueberry/Blueberry/tests/storage/test_storage_faults.c:280 stg_child(g_self, "walwrite", v->root, "test.exit_without_close") == 77 (2 != 77)
+22: FAIL D:/a/Blueberry/Blueberry/tests/storage/test_storage_faults.c:284 bb_stg_stat(wal, &walsz, NULL) == BBF_OK && walsz > 0
+22: FAIL D:/a/Blueberry/Blueberry/tests/storage/test_storage_faults.c:300 stg_sql_int(s, "SELECT count(*) FROM content_item") == 25 (0 != 25)
+22: FAIL D:/a/Blueberry/Blueberry/tests/storage/test_storage_faults.c:307 s2 != NULL && stg_sql_int(s2, "SELECT count(*) FROM content_item") == 25
+22: FAIL D:/a/Blueberry/Blueberry/tests/storage/test_storage_faults.c:309 s2 && stg_sql_int(s2, "SELECT count(*) FROM content_item") == 25
+22: FAIL test_storage_faults: 45 passed, 5 failed
+21/37 Test #22: test_storage_faults ..............***Failed    0.73 sec
+23: FAIL D:/a/Blueberry/Blueberry/tests/storage/test_storage_measure.c:100 stg_child(g_self, "crash", v.root, "test.measure.crash") == 77 (2 != 77)
+23: FAIL D:/a/Blueberry/Blueberry/tests/storage/test_storage_measure.c:107 stg_contains(bbf_store_open_report(s), "200 in-flight operation(s) marked unknown")
+23: FAIL D:/a/Blueberry/Blueberry/tests/storage/test_storage_measure.c:108 stg_sql_int(s, "SELECT count(*) FROM pending_operation WHERE state='unknown'") == 200 (0 != 200)
+23: FAIL test_storage_measure: 12 passed, 3 failed
+22/37 Test #23: test_storage_measure .............***Failed    0.45 sec
+23/37 Test #24: test_packages_seed ...............   Passed    0.01 sec
+25: QA-SUMMARY suite=abi pass=49 fail=0 blocked=0 open=0 unavailable_by_config=0 verdict=PASS
+24/37 Test #25: qa_abi ...........................   Passed    0.01 sec
+26: QA-SUMMARY suite=crypto pass=26 fail=0 blocked=0 open=0 unavailable_by_config=0 verdict=PASS
+25/37 Test #26: qa_crypto ........................   Passed    0.02 sec
+27: [OPEN] net_policy/F09-04: path through a local directory symlink to \\localhost\C$ -> BBF_OK: the policy is lexical (contract v1.1.0 names UNC/device/NT/mapped-drive paths only); reparse targets are not resolved (A2 review F-14)
+27: QA-SUMMARY suite=net_policy pass=37 fail=0 blocked=0 open=1 unavailable_by_config=0 verdict=BLOCKED
+26/37 Test #27: qa_net_policy ....................***Skipped   0.01 sec
+28: QA-SUMMARY suite=platform pass=30 fail=0 blocked=0 open=0 unavailable_by_config=0 verdict=PASS
+27/37 Test #28: qa_platform ......................   Passed    0.32 sec
+29: QA-SUMMARY suite=jobs pass=16 fail=0 blocked=0 open=0 unavailable_by_config=0 verdict=PASS
+28/37 Test #29: qa_jobs ..........................   Passed    0.51 sec
+30: [FAIL] jobs_list/JL-11: max_queued=2000, 1100 live jobs: bbf_jobs_list total = 1024 (contract: total available)
+30: QA-SUMMARY suite=jobs_list pass=10 fail=1 blocked=0 open=0 unavailable_by_config=0 verdict=FAIL
+29/37 Test #30: qa_jobs_list .....................***Failed    0.48 sec
+31: [FAIL] version/VS-10: empty alternative fails closed (header: malformed constraints fail closed); 0.5.0 satisfied ">=1.0.0 || || <0.1.0"
+31: [OPEN] version/VS-11: empty / whitespace-only constraint matches every version; bbf_core.h does not define it (decide: same as "*" or fail closed)
+31: [OPEN] version/VS-12: pre-release admission differs by operator: ~1.2.3 -> 0, >=1.2.3 <1.3.0 -> 1, >=1.2.3 admits 1.3.0-beta -> 1; bbf_core.h must state the rule (D update eligibility depends on it)
+31: QA-SUMMARY suite=version pass=10 fail=1 blocked=0 open=2 unavailable_by_config=0 verdict=FAIL
+30/37 Test #31: qa_version .......................***Failed    0.01 sec
+32: QA-SUMMARY suite=host pass=28 fail=0 blocked=0 open=0 unavailable_by_config=0 verdict=PASS
+31/37 Test #32: qa_host ..........................   Passed    0.18 sec
+33:    retention: threads 6->6 handles 58->58 modules 9->9 private 1282048->1282048 ws 4370432->4403200
+33: QA-SUMMARY suite=dll pass=14 fail=0 blocked=0 open=0 unavailable_by_config=0 verdict=PASS
+32/37 Test #33: qa_dll ...........................   Passed    0.22 sec
+34: QA-SUMMARY suite=storage pass=34 fail=0 blocked=0 open=0 unavailable_by_config=0 verdict=PASS
+33/37 Test #34: qa_storage .......................   Passed    0.05 sec
+35: [FAIL] settings/SET-02: fresh: defaults reported as fallback, mode System, both palettes valid #RRGGBB
+35: QA-SUMMARY suite=settings pass=10 fail=1 blocked=0 open=0 unavailable_by_config=0 verdict=FAIL
+34/37 Test #35: qa_settings ......................***Failed    0.01 sec
+36: [BLOCKED] packages/PATH-01: positive control rejected (fail-closed stub or over-strict); negative matrix undecidable
+36: [BLOCKED] packages/ZIP-ALL: bbf_extract_zip_safe not implemented (D1); 13 hostile archives not run
+36: [BLOCKED] packages/PKG-01: bbf_pkg_open not implemented; dependent checks not run: PKG-02..PKG-09, TB-005 signed fixtures
+36: QA-SUMMARY suite=packages pass=6 fail=0 blocked=3 open=0 unavailable_by_config=0 verdict=BLOCKED
+35/37 Test #36: qa_packages ......................***Skipped   0.01 sec
+37: [BLOCKED] ui/UI-01: bbf_ui_new (headless, no services) not implemented; dependent checks not run: UI-02..UI-08 route registry
+37: QA-SUMMARY suite=ui pass=3 fail=0 blocked=1 open=0 unavailable_by_config=0 verdict=BLOCKED
+36/37 Test #37: qa_ui ............................***Skipped   0.01 sec
+38: QA-SUMMARY suite=app pass=8 fail=0 blocked=0 open=0 unavailable_by_config=0 verdict=PASS
+37/37 Test #38: qa_app ...........................   Passed    0.04 sec
+81% tests passed, 7 tests failed out of 37
+ 1/37 Test  #1: test_status ......................   Passed    0.01 sec
+ 2/37 Test  #2: test_abi .........................   Passed    0.01 sec
+3: config real_storage=1 real_packages=0 real_ui=0
+ 3/37 Test  #3: test_stubs .......................   Passed    0.01 sec
+4: abi_layout pointer_bits=64 platform=windows
+ 4/37 Test  #4: test_abi_layout ..................   Passed    0.01 sec
+ 5/37 Test  #5: test_version .....................   Passed    0.01 sec
+ 6/37 Test  #6: test_crypto ......................   Passed    0.02 sec
+7: remote_drive=checked Z:
+ 7/37 Test  #7: test_url_policy ..................   Passed    0.01 sec
+8: asserts=off
+ 8/37 Test  #8: test_asserts .....................   Passed    0.01 sec
+9: fault_injection=off (NOT RUN: disk-full/clock cases)
+ 9/37 Test  #9: test_platform ....................   Passed    1.18 sec
+10/37 Test #10: test_jobs ........................   Passed    0.51 sec
+11/37 Test #11: test_log .........................   Passed    0.04 sec
+12/37 Test #12: test_host ........................   Passed    0.21 sec
+13: ed25519=monocypher-4.0.2
+13/37 Test #13: test_ed25519 .....................   Passed    0.01 sec
+14/37 Test #14: test_deps ........................   Passed    0.01 sec
+15/37 Test #16: test_ui_seed .....................   Passed    0.01 sec
+16/37 Test #17: test_storage_core ................   Passed    0.10 sec
+17/37 Test #18: test_storage_migrate .............***Failed    0.29 sec
+18/37 Test #19: test_storage_outbox ..............***Failed    0.26 sec
+19/37 Test #20: test_storage_assets_pins .........   Passed    0.07 sec
+20/37 Test #21: test_storage_settings ............   Passed    0.02 sec
+21/37 Test #22: test_storage_faults ..............***Failed    0.73 sec
+22/37 Test #23: test_storage_measure .............***Failed    0.45 sec
+23/37 Test #24: test_packages_seed ...............   Passed    0.01 sec
+25: QA-SUMMARY suite=abi pass=49 fail=0 blocked=0 open=0 unavailable_by_config=0 verdict=PASS
+24/37 Test #25: qa_abi ...........................   Passed    0.01 sec
+26: QA-SUMMARY suite=crypto pass=26 fail=0 blocked=0 open=0 unavailable_by_config=0 verdict=PASS
+25/37 Test #26: qa_crypto ........................   Passed    0.02 sec
+27: QA-SUMMARY suite=net_policy pass=37 fail=0 blocked=0 open=1 unavailable_by_config=0 verdict=BLOCKED
+26/37 Test #27: qa_net_policy ....................***Skipped   0.01 sec
+28: QA-SUMMARY suite=platform pass=30 fail=0 blocked=0 open=0 unavailable_by_config=0 verdict=PASS
+27/37 Test #28: qa_platform ......................   Passed    0.32 sec
+29: QA-SUMMARY suite=jobs pass=16 fail=0 blocked=0 open=0 unavailable_by_config=0 verdict=PASS
+28/37 Test #29: qa_jobs ..........................   Passed    0.51 sec
+30: QA-SUMMARY suite=jobs_list pass=10 fail=1 blocked=0 open=0 unavailable_by_config=0 verdict=FAIL
+29/37 Test #30: qa_jobs_list .....................***Failed    0.48 sec
+31: QA-SUMMARY suite=version pass=10 fail=1 blocked=0 open=2 unavailable_by_config=0 verdict=FAIL
+30/37 Test #31: qa_version .......................***Failed    0.01 sec
+32: QA-SUMMARY suite=host pass=28 fail=0 blocked=0 open=0 unavailable_by_config=0 verdict=PASS
+31/37 Test #32: qa_host ..........................   Passed    0.18 sec
+33: QA-SUMMARY suite=dll pass=14 fail=0 blocked=0 open=0 unavailable_by_config=0 verdict=PASS
+32/37 Test #33: qa_dll ...........................   Passed    0.22 sec
+34: QA-SUMMARY suite=storage pass=34 fail=0 blocked=0 open=0 unavailable_by_config=0 verdict=PASS
+33/37 Test #34: qa_storage .......................   Passed    0.05 sec
+35: QA-SUMMARY suite=settings pass=10 fail=1 blocked=0 open=0 unavailable_by_config=0 verdict=FAIL
+34/37 Test #35: qa_settings ......................***Failed    0.01 sec
+36: QA-SUMMARY suite=packages pass=6 fail=0 blocked=3 open=0 unavailable_by_config=0 verdict=BLOCKED
+35/37 Test #36: qa_packages ......................***Skipped   0.01 sec
+37: QA-SUMMARY suite=ui pass=3 fail=0 blocked=1 open=0 unavailable_by_config=0 verdict=BLOCKED
+36/37 Test #37: qa_ui ............................***Skipped   0.01 sec
+38: QA-SUMMARY suite=app pass=8 fail=0 blocked=0 open=0 unavailable_by_config=0 verdict=PASS
+37/37 Test #38: qa_app ...........................   Passed    0.04 sec
+81% tests passed, 7 tests failed out of 37
+##[error]CTest failed (rc=8); failing tests:
+17/37 Test #18: test_storage_migrate .............***Failed    0.29 sec
+18/37 Test #19: test_storage_outbox ..............***Failed    0.26 sec
+21/37 Test #22: test_storage_faults ..............***Failed    0.73 sec
+22/37 Test #23: test_storage_measure .............***Failed    0.45 sec
+30: [FAIL] jobs_list/JL-11: max_queued=2000, 1100 live jobs: bbf_jobs_list total = 1024 (contract: total available)
+29/37 Test #30: qa_jobs_list .....................***Failed    0.48 sec
+31: [FAIL] version/VS-10: empty alternative fails closed (header: malformed constraints fail closed); 0.5.0 satisfied ">=1.0.0 || || <0.1.0"
+30/37 Test #31: qa_version .......................***Failed    0.01 sec
+35: [FAIL] settings/SET-02: fresh: defaults reported as fallback, mode System, both palettes valid #RRGGBB
+34/37 Test #35: qa_settings ......................***Failed    0.01 sec
+##[error]Process completed with exit code 8.

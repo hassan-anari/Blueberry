@@ -1,7 +1,7 @@
 # Single dependency lock for Phase 02. Owner: A-CORE. Pins copied unchanged from PR #9
 # spikes/unified_foundation/cmake/BBFDeps.cmake @ e078bf748b17ebceca0beee26d27562adede5b88 (SHA-256 verified on
 # download, TLS verified). Changing a line is a dependency change (PH02-CR + DECISION_LOG). No opportunistic upgrades.
-# G0: BB_FETCH_DEPS=OFF, nothing is downloaded or compiled (PH02-DEC-003). Engines (FFmpeg, tinyasr, Director, models)
+# G0: BB_FETCH_DEPS=OFF, nothing downloaded (PH02-DEC-003). A1: CI builds with BB_FETCH_DEPS=ON; targets in BBDeps.cmake. Engines (FFmpeg, tinyasr, Director, models)
 # are NOT core dependencies and are intentionally absent from this lock.
 
 # --- UI (B-UI): CUI master + Blueberry patches BB-CUI-001/002 (patch files from PR #4 @ 0aa0039)

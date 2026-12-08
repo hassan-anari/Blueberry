@@ -1,7 +1,14 @@
 name: phase02-build
 # Phase 02 shared CI (A-CORE owned; the only Phase 02 workflow). Windows x64, MSYS2 UCRT64 GCC + CMake + Ninja.
-#   windows-x64  cheap gate: configure, build, CTest (contract/core/ui/storage/packages[/acceptance]), engineering ZIP
-#   heavy        dispatch-only placeholder for soak/lifecycle/footprint suites (label "heavy"); NOT RUN until A1 adds them
+#   windows-x64  matrix (configuration-aware, PH02-CR-001):
+#                  release        BB_FETCH_DEPS=ON: real implementations present in the tree (A core, C SQLite store, B
+#                                 native CUI shell when merged); engineering ZIP with licenses/ (artifact)
+#                  debug-asserts  same sources, Debug + BB_ASSERTS + BB_FAULT_INJECTION (F-03)
+#                  stubs          BB_FETCH_DEPS=OFF: explicit stub-only configuration; contract tests require exact
+#                                 BBF_E_NOT_IMPLEMENTED from every unimplemented service; all suites incl. qa_crypto
+#                MSYS2 base = setup-msys2 pinned installer (2026-11-20, SHA-256 checked by the action, no update) and the
+#                toolchain only from tools/ci/msys2-ucrt64.lock with SHA-256 + exact-version verification (PF-03, F-10)
+#   heavy        workflow_dispatch heavy=true runs CTest label "heavy" (lifecycle soak) in both configs; otherwise NOT RUN
 # No release, no signing, no secrets, no engines/models. Artifacts are review-only Actions artifacts (unsigned).
 on:
   workflow_dispatch:
@@ -50,9 +57,36 @@ env:
 
 jobs:
   windows-x64:
-    name: Windows x64 build + tests (MinGW-w64 UCRT64)
+    name: Windows x64 ${{ matrix.config }} (MinGW-w64 UCRT64, locked toolchain)
     runs-on: windows-2025
-    timeout-minutes: 30
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - config: release
+            build_type: Release
+            extra: "-DBB_FETCH_DEPS=ON -DBB_ASSERTS=OFF -DBB_FAULT_INJECTION=OFF"
+            artifact: true
+            min_tests: 31
+            ctest_exclude: heavy
+            ctest_extra: ""
+          - config: debug-asserts
+            build_type: Debug
+            extra: "-DBB_FETCH_DEPS=ON -DBB_ASSERTS=ON -DBB_FAULT_INJECTION=ON"
+            artifact: false
+            min_tests: 31
+            ctest_exclude: heavy
+            ctest_extra: ""
+          - config: stubs
+            build_type: Release
+            extra: "-DBB_FETCH_DEPS=OFF -DBB_ASSERTS=OFF -DBB_FAULT_INJECTION=OFF"
+            artifact: false
+            min_tests: 30
+            ctest_exclude: heavy
+            # every suite runs, qa_crypto included: E-REQ-A2-01 (PR #18, integrated at 56c0931) keys Ed25519 strictness on
+            # the Monocypher target, so a stub build must report exactly NOT_IMPLEMENTED + UNAVAILABLE-BY-CONFIG (gated below)
+            ctest_extra: ""
     defaults:
       run:
         shell: msys2 {0}
@@ -64,70 +98,136 @@ jobs:
         with:
           ref: ${{ inputs.ref || github.sha }}
           fetch-depth: 1
-      - uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c   # v2.34.0
+      - name: Source SHA (Windows git, before MSYS2)
+        shell: pwsh
+        run: |
+          $sha = (git rev-parse HEAD).Trim()
+          if ($sha.Length -ne 40) { throw "bad SHA $sha" }
+          "BB_SHA=$sha" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+      - name: Mapped network drive for F-09 (best effort; NOT RUN when the runner refuses)
+        shell: pwsh
+        continue-on-error: true
+        run: |
+          net use Z: \\localhost\C$ /persistent:no 2>&1 | Out-String | Write-Output
+          if (Test-Path Z:\) { "BB_TEST_REMOTE_DRIVE=Z:" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8; Write-Output "mapped Z:" }
+          else { Write-Output "no mapped drive available" }
+      - uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c   # v2.34.0 (installer 2026-11-20, SHA-256 pinned in the action)
         with:
           msystem: UCRT64
+          release: true
           update: false
-          install: >-
-            git
-            mingw-w64-ucrt-x86_64-gcc
-            mingw-w64-ucrt-x86_64-cmake
-            mingw-w64-ucrt-x86_64-ninja
-            mingw-w64-ucrt-x86_64-python
-      - name: Toolchain record (versions recorded, not pinned - PH02-DEC-010)
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: msys2-pkg-cache
+          key: msys2-ucrt64-${{ hashFiles('tools/ci/msys2-ucrt64.lock') }}
+      - name: Locked toolchain (PF-03) + MSYS2 base record (F-10)
         run: |
           mkdir -p evidence
-          git config --global --add safe.directory "$(pwd)"
-          SHA=$(git rev-parse HEAD)
-          test ${#SHA} = 40
+          pacman -Q > evidence/msys2-base-packages.txt
+          echo "msys2_base_packages_sha256=$(sha256sum evidence/msys2-base-packages.txt | cut -d' ' -f1) count=$(wc -l < evidence/msys2-base-packages.txt)"
+          bash tools/ci/msys2_install_locked.sh tools/ci/msys2-ucrt64.lock msys2-pkg-cache 2>&1 | tail -5 | tee evidence/toolchain_install.txt
           {
-            echo "source_sha=$SHA"
-            echo "runner=windows-2025 msystem=$MSYSTEM"
+            echo "source_sha=$BB_SHA config=${{ matrix.config }}"
+            echo "runner=windows-2025 msystem=$MSYSTEM setup-msys2=v2.34.0 installer=2026-11-20"
+            echo "lock_sha256=$(sha256sum tools/ci/msys2-ucrt64.lock | cut -d' ' -f1)"
+            echo "msys2_base_packages_sha256=$(sha256sum evidence/msys2-base-packages.txt | cut -d' ' -f1)"
             gcc --version | head -1
             gcc -dumpmachine
             cmake --version | head -1
             echo "ninja $(ninja --version)"
             python --version
-            pacman -Q mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-crt-git mingw-w64-ucrt-x86_64-cmake mingw-w64-ucrt-x86_64-ninja 2>/dev/null
+            pacman -Q mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-crt mingw-w64-ucrt-x86_64-cmake mingw-w64-ucrt-x86_64-ninja
           } | tee evidence/toolchain.txt
-          echo "BB_SHA=$SHA" >> $GITHUB_ENV
-      - name: Configure (Release, warnings as errors, no third-party fetch)
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        if: matrix.config != 'stubs'
+        with:
+          path: deps-cache
+          key: bb-deps-${{ hashFiles('cmake/BBDepsLock.cmake') }}
+      - name: Configure (${{ matrix.config }}, warnings as errors)
         run: |
-          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DBB_WERROR=ON -DBB_FETCH_DEPS=OFF \
-            -DBB_SOURCE_SHA=$BB_SHA -DCMAKE_EXE_LINKER_FLAGS="-static" 2>&1 | tee evidence/configure.log
-      - name: Build
-        run: cmake --build build -j4 2>&1 | tee evidence/build.log; test ${PIPESTATUS[0]} = 0
-      - name: Tests (CTest, excludes label heavy)
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=${{ matrix.build_type }} -DBB_WERROR=ON ${{ matrix.extra }} \
+            -DBB_DEPS_DIR="$PWD/deps-cache" -DBB_SOURCE_SHA=$BB_SHA -DCMAKE_EXE_LINKER_FLAGS="-static" 2>&1 | tee evidence/configure.log
+          cat build/stage/Blueberry/BUILD_CONFIG.txt | tee evidence/build_config.txt
+      - name: Build (includes F-07 compile-time ABI layout asserts)
+        run: cmake --build build -j4 2>&1 | tee evidence/build.log
+      - name: Tests (CTest, excludes label heavy; full output in console and artifact — F-11)
         run: |
-          ctest --test-dir build --output-on-failure -LE heavy --output-junit "$PWD/evidence/ctest-junit.xml" 2>&1 | tee evidence/ctest.log
+          set +e
+          ctest --test-dir build --output-on-failure -V -LE "${{ matrix.ctest_exclude }}" ${{ matrix.ctest_extra }} --output-junit "$PWD/evidence/ctest-junit.xml" 2>&1 | tee evidence/ctest.log
           rc=${PIPESTATUS[0]}
-          # no false success from an empty or truncated test set
+          set -e
+          echo "::group::summary"
+          grep -E "Test +#|tests passed|asserts=|fault_injection=|abi_layout|ed25519=|sqlite=|remote_drive=|symlink_unc=|junction=|reparse_parse=|config real_|QA-SUMMARY|NOT RUN" evidence/ctest.log || true
+          echo "::endgroup::"
+          # skipped is never reported as passed: CTest skips (E BLOCKED / UNAVAILABLE-BY-CONFIG) are listed separately
+          grep -E "\*\*\*Skipped|\*\*\*Not Run" evidence/ctest.log | tee evidence/ctest-skipped.txt || true
+          echo "skipped=$(grep -c . evidence/ctest-skipped.txt || true)" | tee -a evidence/ctest.log
           n=$(grep -c '<testcase' evidence/ctest-junit.xml || true)
           echo "testcases=$n" | tee -a evidence/ctest.log
-          test "$n" -ge 8 || { echo "expected at least 8 test cases"; exit 1; }
+          if [ $rc != 0 ]; then
+            echo "::error::CTest failed (rc=$rc); failing tests:"
+            grep -E "\*\*\*Failed|\*\*\*Exception|\*\*\*Timeout|^FAIL |\[FAIL\]" evidence/ctest.log | head -100
+            exit $rc
+          fi
+          test "$n" -ge ${{ matrix.min_tests }} || { echo "::error::expected at least ${{ matrix.min_tests }} test cases, got $n"; exit 1; }
+          grep -q "abi_layout pointer_bits=64 platform=windows" evidence/ctest.log || { echo "::error::ABI layout test not run on Windows"; exit 1; }
+          if [ "${{ matrix.config }}" = debug-asserts ]; then
+            grep -q "asserts=on" evidence/ctest.log || { echo "::error::assert config did not run"; exit 1; }
+            grep -q "fault_injection=on" evidence/ctest.log || { echo "::error::fault injection did not run"; exit 1; }
+          fi
+          if [ "${{ matrix.config }}" = stubs ]; then
+            grep -q "ed25519=unavailable" evidence/ctest.log || { echo "::error::stub config built Monocypher"; exit 1; }
+            grep -q "config real_storage=0 real_packages=0 real_ui=0" evidence/ctest.log || { echo "::error::stub config is not stub-only"; exit 1; }
+            grep -qE "QA-SUMMARY suite=crypto pass=[1-9][0-9]* fail=0 blocked=0 open=0 unavailable_by_config=1 verdict=UNAVAILABLE-BY-CONFIG" evidence/ctest.log || { echo "::error::qa_crypto did not run in stubs or did not report exact NOT_IMPLEMENTED (E-REQ-A2-01)"; exit 1; }
+          else
+            grep -q "ed25519=monocypher-4.0.2" evidence/ctest.log || { echo "::error::Ed25519 vectors did not run"; exit 1; }
+            grep -qE "QA-SUMMARY suite=crypto pass=[1-9][0-9]* fail=0 blocked=0 open=0 unavailable_by_config=0 verdict=PASS" evidence/ctest.log || { echo "::error::mandatory qa_crypto vectors did not all pass"; exit 1; }
+          fi
+          # mandatory A2 acceptance (F-13..F-17, F-09/F-14): strict SemVer, job list, net/path policy must PASS in every config
+          for suite in version jobs_list net_policy abi; do
+            grep -qE "QA-SUMMARY suite=$suite pass=[1-9][0-9]* fail=0 blocked=0 open=0 .*verdict=PASS" evidence/ctest.log || { echo "::error::E suite $suite is not a clean PASS"; exit 1; }
+          done
+          grep -q "reparse_parse=checked" evidence/ctest.log || { echo "::error::reparse parser regression did not run"; exit 1; }
+      - name: Heavy suites (dispatch with heavy=true only; otherwise NOT RUN)
+        if: github.event_name == 'workflow_dispatch' && inputs.heavy && matrix.config != 'stubs'
+        run: |
+          set +e
+          ctest --test-dir build --output-on-failure -V -L heavy 2>&1 | tee evidence/ctest-heavy.log
+          rc=${PIPESTATUS[0]}
+          grep -E "soak|tests passed|FAIL" evidence/ctest-heavy.log
           exit $rc
-      - name: Smoke - entrypoint reports truthful status, no network
+      - name: Smoke - entrypoint reports truthful status, no network; native window self-test when the UI is native
         run: |
           ./build/stage/Blueberry/blueberry.exe --version | tee evidence/smoke_version.txt
           ./build/stage/Blueberry/blueberry.exe --status | tee evidence/smoke_status.txt
           grep -q "NOT A RELEASE" evidence/smoke_status.txt
-          grep -q "contract=1.0.0" evidence/smoke_version.txt
+          grep -q "contract=1.1.0" evidence/smoke_version.txt
           grep -q "platform=windows-x64" evidence/smoke_version.txt
-          set +e; ./build/stage/Blueberry/blueberry.exe > /dev/null 2> evidence/smoke_gui.txt; rc=$?; set -e
-          echo "gui_exit=$rc" | tee -a evidence/smoke_gui.txt
-          test $rc = 3   # UI not implemented in G0: must say so, never pretend
-      - name: DLL imports (system DLLs only)
+          grep -q "network access: none" evidence/smoke_status.txt
+          if grep -q "^ui_native=1" build/stage/Blueberry/BUILD_CONFIG.txt; then
+            set +e; BB_UI_SELFTEST=1 ./build/stage/Blueberry/blueberry.exe > evidence/smoke_gui.txt 2>&1; rc=$?; set -e
+            cat evidence/smoke_gui.txt; echo "gui_exit=$rc" | tee -a evidence/smoke_gui.txt
+            test $rc = 0 && grep -q "ui selftest:" evidence/smoke_gui.txt
+          else
+            set +e; ./build/stage/Blueberry/blueberry.exe > /dev/null 2> evidence/smoke_gui.txt; rc=$?; set -e
+            echo "gui_exit=$rc (no native UI in this configuration)" | tee -a evidence/smoke_gui.txt
+            test $rc = 3   # UI not implemented in this tree: must say so, never pretend
+          fi
+      - name: DLL imports (system DLLs only; GUI set allowed for the native shell)
         run: |
           objdump -p build/stage/Blueberry/blueberry.exe | grep "DLL Name" | tee evidence/imports.txt
-          if grep -v -i -E "KERNEL32|api-ms-win-crt|ucrtbase|msvcrt|ADVAPI32|USER32|bcrypt|WS2_32" evidence/imports.txt; then
-            echo "unexpected DLL import"; exit 1; fi
-      - name: Package engineering ZIP + SHA-256 + size inventory
+          if grep -v -i -E "DLL Name: (KERNEL32|api-ms-win-crt-[a-z0-9-]+|ucrtbase|ADVAPI32|USER32|bcrypt|PSAPI|WS2_32|GDI32|IMM32|OPENGL32|dwmapi|ole32|oleaut32|comdlg32|SHELL32|UxTheme)\.dll" evidence/imports.txt; then
+            echo "::error::unexpected DLL import"; exit 1; fi
+      - name: Package engineering ZIP (+ licenses/) + SHA-256 + size inventory
+        if: matrix.artifact
         run: |
           SHORT=${BB_SHA:0:12}
-          NAME=blueberry-ph02-g0-win64-$SHORT
+          NAME=blueberry-ph02-win64-$SHORT
           mkdir -p dist/$NAME
-          cp build/stage/Blueberry/blueberry.exe dist/$NAME/
-          printf 'Blueberry Phase 02 G0 ENGINEERING BUILD - NOT A RELEASE, unsigned.\nsource %s\ncontract 1.0.0\n' "$BB_SHA" > dist/$NAME/ENGINEERING_BUILD.txt
+          cp build/stage/Blueberry/blueberry.exe build/stage/Blueberry/BUILD_CONFIG.txt dist/$NAME/
+          cp -r build/stage/Blueberry/licenses dist/$NAME/licenses
+          test -f dist/$NAME/licenses/THIRD_PARTY_NOTICES.md
+          { echo "Blueberry Phase 02 ENGINEERING BUILD - NOT A RELEASE, unsigned."; echo "source $BB_SHA"; cat evidence/smoke_version.txt; } > dist/$NAME/ENGINEERING_BUILD.txt
           (cd dist && python -c "import zipfile,os,sys;n=sys.argv[1];z=zipfile.ZipFile(n+'.zip','w',zipfile.ZIP_DEFLATED);[z.write(os.path.join(r,f),os.path.relpath(os.path.join(r,f),'.')) for r,_,fs in os.walk(n) for f in sorted(fs)];z.close()" $NAME)
           (cd dist && sha256sum $NAME.zip $NAME/blueberry.exe) | tee evidence/SHA256SUMS.txt
           python tools/ci/size_inventory.py dist/$NAME dist/$NAME.zip | tee evidence/size_inventory.json
@@ -135,21 +235,9 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
         if: always()
         with:
-          name: ${{ env.ARTIFACT_NAME || 'blueberry-ph02-g0-win64-failed' }}
+          name: ${{ env.ARTIFACT_NAME || format('blueberry-ph02-evidence-{0}-{1}', matrix.config, github.run_attempt) }}
           path: |
             dist/*.zip
             evidence/
           if-no-files-found: warn
           retention-days: 30
-
-  heavy:
-    name: Heavy suites (dispatch only)
-    if: github.event_name == 'workflow_dispatch' && inputs.heavy
-    needs: windows-x64
-    runs-on: windows-2025
-    timeout-minutes: 5
-    steps:
-      - name: NOT RUN
-        shell: pwsh
-        run: |
-          Write-Output "Heavy suites (lifecycle soak, retention, footprint) do not exist at G0; they are added in A1 (TB-004/007). Reported as NOT RUN, not PASS."

@@ -1,0 +1,19 @@
+{
+ "zip_bytes": 33580,
+ "installed_bytes": 333951,
+ "files": [
+  {
+   "path": "ENGINEERING_BUILD.txt",
+   "bytes": 127
+  },
+  {
+   "path": "blueberry.exe",
+   "bytes": 333824
+  }
+ ],
+ "goal_zip_bytes": 5000000,
+ "goal_installed_bytes": 20000000,
+ "zip_within_goal": true,
+ "installed_within_goal": true,
+ "note": "G0 skeleton only; not representative of the Phase 02 core footprint"
+}

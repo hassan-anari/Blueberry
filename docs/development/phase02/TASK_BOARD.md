@@ -6,8 +6,8 @@ A-owned. Updated from remote PRs/handoffs at each A invocation. Exact SHAs live 
 
 | Gate | Status | Evidence |
 |---|---|---|
-| G0-BOOTSTRAP | **A: READY FOR REVIEW** (pending E independent GO) | executable source `b6e0efc1be17e76dab25fe748ec29d8b5767caf5`, Windows CI [47942131476](https://github.com/hassan-anari/Blueberry/actions/runs/47942131476) PASS; READY comment on PR #11 |
-| G1-WORKSTREAM | TODO — starts only after E GO + owner resume | — |
+| G0-BOOTSTRAP | **ACCEPTED** — E G0-GO + owner GO on `0b499421cc89db648535dce2583aa41826ffb998` (E CI [47943656034](https://github.com/hassan-anari/Blueberry/actions/runs/47943656034)) | executable source `b6e0efc1be17e76dab25fe748ec29d8b5767caf5`, Windows CI [47942131476](https://github.com/hassan-anari/Blueberry/actions/runs/47942131476) PASS; READY comment on PR #11 |
+| G1-WORKSTREAM | **IN PROGRESS** (activated 2026-12-08) | per-workstream PRs to `phase02/integration` |
 | G2-NATIVE-VISUAL | TODO | — |
 | G3-INTEGRATED | TODO | — |
 
@@ -22,23 +22,37 @@ A-owned. Updated from remote PRs/handoffs at each A invocation. Exact SHAs live 
 
 | ID | Task | State |
 |---|---|---|
-| A0-1 | Verify main + frozen heads, read freeze/design, source transfer map | READY FOR REVIEW |
-| A0-2 | Integration branch + umbrella Draft PR + coordination scaffold | READY FOR REVIEW |
-| A0-3 | Production layout + ownership map | READY FOR REVIEW |
-| A0-4 | Coordination docs + contracts + handoff | READY FOR REVIEW |
-| A0-5 | Compilable skeleton, public headers, stubs, contract tests | READY FOR REVIEW |
-| A0-6 | Local build commands + Windows CI workflow | READY FOR REVIEW |
-| A0-7 | READY status + E review request | READY FOR REVIEW |
+| A0-1 | Verify main + frozen heads, read freeze/design, source transfer map | ACCEPTED |
+| A0-2 | Integration branch + umbrella Draft PR + coordination scaffold | ACCEPTED |
+| A0-3 | Production layout + ownership map | ACCEPTED |
+| A0-4 | Coordination docs + contracts + handoff | ACCEPTED |
+| A0-5 | Compilable skeleton, public headers, stubs, contract tests | ACCEPTED |
+| A0-6 | Local build commands + Windows CI workflow | ACCEPTED |
+| A0-7 | READY status + E review request | ACCEPTED |
 
-## G1 workstreams (not started; blocked on G0 GO)
+## G1 workstreams
 
 | ID | Owner | Scope | Depends on | State |
 |---|---|---|---|---|
-| A1 | A | host lifecycle, F02 negotiation, jobs/events, trust handshake, logging/paths/disk-full/log rotation, deps closure, footprint, TB-003/004/006/007 | G0 GO | BLOCKED (G0) |
-| B1 | B | CUI pin + BB-CUI-001/002, shell, router (route registry from `NAVIGATION_ROUTING.json`), theme resolver, FA/EN, Overview, SET-01, component showcase, icons per PH02-DEC-005, TB-001/002 | G0 GO; settings API (C) | BLOCKED (G0) |
-| C1 | C | SQLite WAL store, scope/isolation, revisions, outbox, settings persistence, migrations, recovery (TB-006 part), G12 local | G0 GO | BLOCKED (G0) |
-| D1 | D | package manager from PR #9, trust classes, safe ZIP, catalog fixtures, install/remove/rollback, update helper, D01–D05 fixtures, TB-005 | G0 GO; storage API (C) | BLOCKED (G0) |
-| E1 | E | independent G0 review; acceptance tests against G0 contract | G0 READY | TODO (owner triggers) |
+| A1 | A | F-02 URL policy (first), F-03/F-07 assert + Windows ABI asserts, PF-03 toolchain pin, F-05/F-06; platform port, jobs/events (condvar), host lifecycle + trust gate hook, logging/rotation, paths/disk-full/temp cleanup, Monocypher Ed25519, deps lock build, footprint; TB-003/004/006/007 | G0 GO | **A1 INTEGRATED** — PR #13 `e3de6c7` → integration `f7d700e` (run 47968565188 PASS). A2 follow-up (CR-001, F-08…F-12, B/C enablement): IN REVIEW on `phase02/core` |
+| B1 | B | CUI pin + BB-CUI-001/002 (PF-04), shell, router, theme resolver, FA/EN, Overview, SET-01, showcase, icons per PH02-DEC-005, TB-001/002 | G0 GO; settings API (C) | STARTED BY OWNER |
+| C1 | C | SQLite WAL store, scope/isolation, revisions, outbox, settings persistence, migrations, recovery | G0 GO | STARTED BY OWNER |
+| D1 | D | package manager, trust classes (F-04), safe ZIP, catalog fixtures, install/remove/rollback, update helper; depends on A1 F-02 fix | G0 GO; A1 F-02; storage API (C) | NOT STARTED (owner starts D when available) |
+| E1 | E | acceptance tests against contract v1.0.0; review of each candidate head | G0 GO | suite INTEGRATED (PR #12 `9db2c99` → `389e203`, run 47969125258 PASS) |
+
+## QA findings (G0 verdict) — disposition
+
+| ID | Sev | Owner | Disposition | State |
+|---|---|---|---|---|
+| F-01 | P1 | A | `PROGRESS_REGISTER.md` maps all 31 phase-2 inventory rows | READY FOR REVIEW |
+| F-02 | P1 | A | URL policy: reject UNC/device/`//` paths, strict bracket host; first A1 item | READY FOR REVIEW (`a652b05`; test_url_policy 37 cases) |
+| F-03 | P1 | A | assert-enabled (Debug) CTest job in CI | READY FOR REVIEW (debug-asserts job; off-thread assert fires) |
+| F-04 | P1 | D (A contract) | production trust restriction; contract note via PH02-CR when D starts | TODO (D) |
+| F-05 | P2 | A | predicate vs status conventions documented in `contracts/README.md` | READY FOR REVIEW |
+| F-06 | P2 | A | INTEGRATION_PLAN aligned to `--version`/`--status` | DONE (this commit) |
+| F-07 | P1 | A | Windows LLP64 static asserts for ABI structs | READY FOR REVIEW (test_abi_layout, Windows build) |
+| PF-03 | P1 | A | MSYS2 toolchain pinning (archived package URLs + SHA-256) | READY FOR REVIEW (DEC-010 lock) |
+| PF-04 | P1 | B | CUI patch vendoring + strict apply | TODO (B1) |
 
 ## Requests (PH02-CR-NNN)
 
@@ -51,3 +65,16 @@ A-owned. Updated from remote PRs/handoffs at each A invocation. Exact SHAs live 
 | Candidate | PR | Head SHA | E verdict | Merged SHA / parents |
 |---|---|---|---|---|
 | — | — | — | — | — |
+
+## A2 follow-up (owner instruction 2026-12-08)
+
+| ID | Item | State |
+|---|---|---|
+| F-08 | strict canonical SemVer (P1, before D1 GO) | IN REVIEW (CR-001) |
+| F-09 | mapped network drives refused | IN REVIEW |
+| F-10 | MSYS2 base reproducibility (pinned installer + recorded base) | IN REVIEW |
+| F-11 | CI failure diagnostics in console + artifact | IN REVIEW |
+| F-12 | version label `0.2.0-ph02.dev` | IN REVIEW (CR-001) |
+| B REQ-1/2/3, C CR-C-01..04 | enablement + contract v1.1.0 | IN REVIEW (see contracts/INTEGRATION_ENABLEMENT.md on the PR) |
+| B REQ-4 | CUI UIA/IME plan (P0, not waived) | PLAN PUBLISHED; B implements |
+| B REQ-5 | UI settings keys | REVIEWED; C implements |

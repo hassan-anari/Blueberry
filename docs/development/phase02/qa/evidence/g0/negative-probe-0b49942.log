@@ -1,0 +1,48 @@
+PASS negotiate valid desc OK
+PASS NULL desc -> INCOMPATIBLE
+PASS host ABI 2 vs module 1 rejected
+PASS core API outside range rejected
+PASS truncated descriptor rejected
+PASS missing entry point rejected
+PASS invalid SemVer rejected
+PASS inverted core range rejected
+PASS NULL cap table -> UNAVAILABLE
+PASS short cap table rejected
+PASS cap table wrong abi rejected
+PASS cap list contains exact
+PASS cap list no prefix false-positive
+PASS SHA-256('abc') NIST vector
+PASS SHA-256('') vector
+PASS Ed25519 stub never valid
+PASS RNG stub not OK
+PASS uuid_v4 stub not OK (no fake randomness)
+PASS canonical uuid accepted
+PASS uppercase uuid rejected
+PASS unknown package kind -> UNKNOWN (fail-closed)
+PASS NULL kind -> UNKNOWN
+PASS path ../ rejected
+PASS drive path rejected
+PASS absolute path rejected
+PASS pkg_open stub returns NULL
+PASS trust count NULL -> no keys
+PASS pkg_verify NULL not OK
+PASS pkg_install NULL not OK
+PASS extract stub not OK
+PASS store_open stub NULL
+PASS tx_begin NULL not OK
+PASS settings_open stub NULL
+PASS ui_new stub NULL
+PASS route count NULL <=0
+PASS jobs_new stub NULL
+PASS job_result(NULL) -> E_ARG
+PASS job cancel/release NULL safe
+PASS job_wait NULL -> 0 (not done, per contract boolean)
+PASS host_new stub NULL
+PASS host_unload NULL not OK
+PASS caps_count NULL <=0
+PASS semver numeric compare
+PASS prerelease < release
+PASS caret constraint
+PASS status names
+PASS build channel engineering
+SUMMARY 47 checks, 0 fail

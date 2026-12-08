@@ -1,0 +1,51 @@
+# PR #9 e078bf7 vs integration 0b49942 (gcc 14.2, aarch64 Linux)
+IDENTICAL
+sizeof desc 96 host 56 res 32 prog 24
+bbf_module_desc.id 8
+bbf_module_desc.version 16
+bbf_module_desc.core_api_min 24
+bbf_module_desc.provides 32
+bbf_module_desc.requires_caps 40
+bbf_module_desc.create 48
+bbf_module_desc.destroy 56
+bbf_module_desc.query 64
+bbf_module_desc.active_work 72
+bbf_module_desc.cancel_all 80
+bbf_module_desc.resources 88
+bbf_host_api.core_api 8
+bbf_host_api.log 16
+bbf_host_api.require 24
+bbf_host_api.path 32
+bbf_host_api.locale 40
+bbf_host_api.network_available 48
+bbf_mod_resources.worker_threads 8
+bbf_mod_resources.bytes_reserved 16
+bbf_mod_resources.rendering 24
+bbf_progress.report 8
+bbf_progress.cancel 16
+
+# status values
+IDENTICAL
+BBF_OK 0
+BBF_CANCELLED 1
+BBF_E_ARG -1
+BBF_E_IO -2
+BBF_E_NOT_FOUND -3
+BBF_E_FORMAT -4
+BBF_E_VERIFY -5
+BBF_E_UNTRUSTED -6
+BBF_E_INCOMPATIBLE -7
+BBF_E_DEPENDENCY -8
+BBF_E_UNSAFE -9
+BBF_E_BUSY -10
+BBF_E_STATE -11
+BBF_E_NETWORK -12
+BBF_E_INTERRUPTED -13
+BBF_E_CONFLICT -14
+BBF_E_FORBIDDEN -15
+BBF_E_OFFLINE -16
+BBF_E_UNKNOWN_OUTCOME -17
+BBF_E_DB -18
+BBF_E_MODULE -19
+BBF_E_UNSUPPORTED -20
+BBF_E_INTERNAL -99

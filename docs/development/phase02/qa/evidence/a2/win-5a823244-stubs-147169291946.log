@@ -1,0 +1,126 @@
+[36;1mecho "msys2_base_packages_sha256=$(sha256sum evidence/msys2-base-packages.txt | cut -d' ' -f1) count=$(wc -l < evidence/msys2-base-packages.txt)"[0m
+[36;1m  echo "source_sha=$BB_SHA config=stubs"[0m
+[36;1m  echo "msys2_base_packages_sha256=$(sha256sum evidence/msys2-base-packages.txt | cut -d' ' -f1)"[0m
+msys2_base_packages_sha256=06e85f6c1485778d01b06ab588ad0267692294035e670a913f1e09cf7ef6f70a count=84
+toolchain matches lock
+source_sha=5a8232447d09ec27ebd475eaa01f8672ecef71c9 config=stubs
+msys2_base_packages_sha256=06e85f6c1485778d01b06ab588ad0267692294035e670a913f1e09cf7ef6f70a
+[36;1mgrep -E "Test +#|tests passed|asserts=|fault_injection=|abi_layout|ed25519=|sqlite=|remote_drive=|config real_|QA-SUMMARY|NOT RUN" evidence/ctest.log || true[0m
+ 1/29 Test  #1: test_status ......................   Passed    0.02 sec
+ 2/29 Test  #2: test_abi .........................   Passed    0.01 sec
+3: config real_storage=0 real_packages=0 real_ui=0
+ 3/29 Test  #3: test_stubs .......................   Passed    0.02 sec
+4: abi_layout pointer_bits=64 platform=windows
+ 4/29 Test  #4: test_abi_layout ..................   Passed    0.01 sec
+ 5/29 Test  #5: test_version .....................   Passed    0.01 sec
+ 6/29 Test  #6: test_crypto ......................   Passed    0.33 sec
+7: remote_drive=checked Z:
+ 7/29 Test  #7: test_url_policy ..................   Passed    0.02 sec
+8: asserts=off
+ 8/29 Test  #8: test_asserts .....................   Passed    0.02 sec
+9: fault_injection=off (NOT RUN: disk-full/clock cases)
+ 9/29 Test  #9: test_platform ....................   Passed    1.31 sec
+10/29 Test #10: test_jobs ........................   Passed    0.53 sec
+11/29 Test #11: test_log .........................   Passed    0.16 sec
+12/29 Test #12: test_host ........................   Passed    0.22 sec
+13: ed25519=unavailable (NOT RUN: RFC 8032 vectors; build without BB_FETCH_DEPS)
+13/29 Test #13: test_ed25519 .....................   Passed    0.13 sec
+14/29 Test #15: test_ui_seed .....................   Passed    0.01 sec
+15/29 Test #16: test_storage_seed ................   Passed    0.01 sec
+16/29 Test #17: test_packages_seed ...............   Passed    0.01 sec
+18: QA-SUMMARY suite=abi pass=49 fail=0 blocked=0 open=0 unavailable_by_config=0 verdict=PASS
+17/29 Test #18: qa_abi ...........................   Passed    0.01 sec
+19: [OPEN] net_policy/F09-04: path through a local directory symlink to \\localhost\C$ -> BBF_OK: the policy is lexical (contract v1.1.0 names UNC/device/NT/mapped-drive paths only); reparse targets are not resolved (A2 review F-14)
+19: QA-SUMMARY suite=net_policy pass=37 fail=0 blocked=0 open=1 unavailable_by_config=0 verdict=BLOCKED
+18/29 Test #19: qa_net_policy ....................***Skipped   0.01 sec
+20: QA-SUMMARY suite=platform pass=30 fail=0 blocked=0 open=0 unavailable_by_config=0 verdict=PASS
+19/29 Test #20: qa_platform ......................   Passed    0.31 sec
+21: QA-SUMMARY suite=jobs pass=16 fail=0 blocked=0 open=0 unavailable_by_config=0 verdict=PASS
+20/29 Test #21: qa_jobs ..........................   Passed    0.51 sec
+22: [FAIL] jobs_list/JL-11: max_queued=2000, 1100 live jobs: bbf_jobs_list total = 1024 (contract: total available)
+22: QA-SUMMARY suite=jobs_list pass=10 fail=1 blocked=0 open=0 unavailable_by_config=0 verdict=FAIL
+21/29 Test #22: qa_jobs_list .....................***Failed    0.31 sec
+23: [FAIL] version/VS-10: empty alternative fails closed (header: malformed constraints fail closed); 0.5.0 satisfied ">=1.0.0 || || <0.1.0"
+23: [OPEN] version/VS-11: empty / whitespace-only constraint matches every version; bbf_core.h does not define it (decide: same as "*" or fail closed)
+23: [OPEN] version/VS-12: pre-release admission differs by operator: ~1.2.3 -> 0, >=1.2.3 <1.3.0 -> 1, >=1.2.3 admits 1.3.0-beta -> 1; bbf_core.h must state the rule (D update eligibility depends on it)
+23: QA-SUMMARY suite=version pass=10 fail=1 blocked=0 open=2 unavailable_by_config=0 verdict=FAIL
+22/29 Test #23: qa_version .......................***Failed    0.01 sec
+24: QA-SUMMARY suite=host pass=28 fail=0 blocked=0 open=0 unavailable_by_config=0 verdict=PASS
+23/29 Test #24: qa_host ..........................   Passed    0.20 sec
+25:    retention: threads 6->6 handles 58->58 modules 9->9 private 1277952->1277952 ws 4362240->4395008
+25: QA-SUMMARY suite=dll pass=14 fail=0 blocked=0 open=0 unavailable_by_config=0 verdict=PASS
+24/29 Test #25: qa_dll ...........................   Passed    0.22 sec
+26: [BLOCKED] storage/STO-01: bbf_store_create_workspace not implemented; dependent checks not run: STO-02..STO-22 (scope, revisions, tx, outbox, persistence)
+26: QA-SUMMARY suite=storage pass=1 fail=0 blocked=1 open=0 unavailable_by_config=0 verdict=BLOCKED
+25/29 Test #26: qa_storage .......................***Skipped   0.01 sec
+27: [BLOCKED] settings/SET-01: bbf_settings_open not implemented; dependent checks not run: SET-02..SET-10 (SET-01 persistence, theme fallback)
+27: QA-SUMMARY suite=settings pass=1 fail=0 blocked=1 open=0 unavailable_by_config=0 verdict=BLOCKED
+26/29 Test #27: qa_settings ......................***Skipped   0.01 sec
+28: [BLOCKED] packages/PATH-01: positive control rejected (fail-closed stub or over-strict); negative matrix undecidable
+28: [BLOCKED] packages/ZIP-ALL: bbf_extract_zip_safe not implemented (D1); 13 hostile archives not run
+28: [BLOCKED] packages/PKG-01: bbf_pkg_open not implemented; dependent checks not run: PKG-02..PKG-09, TB-005 signed fixtures
+28: QA-SUMMARY suite=packages pass=6 fail=0 blocked=3 open=0 unavailable_by_config=0 verdict=BLOCKED
+27/29 Test #28: qa_packages ......................***Skipped   0.01 sec
+29: [BLOCKED] ui/UI-01: bbf_ui_new (headless, no services) not implemented; dependent checks not run: UI-02..UI-08 route registry
+29: QA-SUMMARY suite=ui pass=3 fail=0 blocked=1 open=0 unavailable_by_config=0 verdict=BLOCKED
+28/29 Test #29: qa_ui ............................***Skipped   0.01 sec
+30: QA-SUMMARY suite=app pass=8 fail=0 blocked=0 open=0 unavailable_by_config=0 verdict=PASS
+29/29 Test #30: qa_app ...........................   Passed    0.03 sec
+The following tests passed:
+93% tests passed, 2 tests failed out of 29
+ 1/29 Test  #1: test_status ......................   Passed    0.02 sec
+ 2/29 Test  #2: test_abi .........................   Passed    0.01 sec
+3: config real_storage=0 real_packages=0 real_ui=0
+ 3/29 Test  #3: test_stubs .......................   Passed    0.02 sec
+4: abi_layout pointer_bits=64 platform=windows
+ 4/29 Test  #4: test_abi_layout ..................   Passed    0.01 sec
+ 5/29 Test  #5: test_version .....................   Passed    0.01 sec
+ 6/29 Test  #6: test_crypto ......................   Passed    0.33 sec
+7: remote_drive=checked Z:
+ 7/29 Test  #7: test_url_policy ..................   Passed    0.02 sec
+8: asserts=off
+ 8/29 Test  #8: test_asserts .....................   Passed    0.02 sec
+9: fault_injection=off (NOT RUN: disk-full/clock cases)
+ 9/29 Test  #9: test_platform ....................   Passed    1.31 sec
+10/29 Test #10: test_jobs ........................   Passed    0.53 sec
+11/29 Test #11: test_log .........................   Passed    0.16 sec
+12/29 Test #12: test_host ........................   Passed    0.22 sec
+13: ed25519=unavailable (NOT RUN: RFC 8032 vectors; build without BB_FETCH_DEPS)
+13/29 Test #13: test_ed25519 .....................   Passed    0.13 sec
+14/29 Test #15: test_ui_seed .....................   Passed    0.01 sec
+15/29 Test #16: test_storage_seed ................   Passed    0.01 sec
+16/29 Test #17: test_packages_seed ...............   Passed    0.01 sec
+18: QA-SUMMARY suite=abi pass=49 fail=0 blocked=0 open=0 unavailable_by_config=0 verdict=PASS
+17/29 Test #18: qa_abi ...........................   Passed    0.01 sec
+19: QA-SUMMARY suite=net_policy pass=37 fail=0 blocked=0 open=1 unavailable_by_config=0 verdict=BLOCKED
+18/29 Test #19: qa_net_policy ....................***Skipped   0.01 sec
+20: QA-SUMMARY suite=platform pass=30 fail=0 blocked=0 open=0 unavailable_by_config=0 verdict=PASS
+19/29 Test #20: qa_platform ......................   Passed    0.31 sec
+21: QA-SUMMARY suite=jobs pass=16 fail=0 blocked=0 open=0 unavailable_by_config=0 verdict=PASS
+20/29 Test #21: qa_jobs ..........................   Passed    0.51 sec
+22: QA-SUMMARY suite=jobs_list pass=10 fail=1 blocked=0 open=0 unavailable_by_config=0 verdict=FAIL
+21/29 Test #22: qa_jobs_list .....................***Failed    0.31 sec
+23: QA-SUMMARY suite=version pass=10 fail=1 blocked=0 open=2 unavailable_by_config=0 verdict=FAIL
+22/29 Test #23: qa_version .......................***Failed    0.01 sec
+24: QA-SUMMARY suite=host pass=28 fail=0 blocked=0 open=0 unavailable_by_config=0 verdict=PASS
+23/29 Test #24: qa_host ..........................   Passed    0.20 sec
+25: QA-SUMMARY suite=dll pass=14 fail=0 blocked=0 open=0 unavailable_by_config=0 verdict=PASS
+24/29 Test #25: qa_dll ...........................   Passed    0.22 sec
+26: QA-SUMMARY suite=storage pass=1 fail=0 blocked=1 open=0 unavailable_by_config=0 verdict=BLOCKED
+25/29 Test #26: qa_storage .......................***Skipped   0.01 sec
+27: QA-SUMMARY suite=settings pass=1 fail=0 blocked=1 open=0 unavailable_by_config=0 verdict=BLOCKED
+26/29 Test #27: qa_settings ......................***Skipped   0.01 sec
+28: QA-SUMMARY suite=packages pass=6 fail=0 blocked=3 open=0 unavailable_by_config=0 verdict=BLOCKED
+27/29 Test #28: qa_packages ......................***Skipped   0.01 sec
+29: QA-SUMMARY suite=ui pass=3 fail=0 blocked=1 open=0 unavailable_by_config=0 verdict=BLOCKED
+28/29 Test #29: qa_ui ............................***Skipped   0.01 sec
+30: QA-SUMMARY suite=app pass=8 fail=0 blocked=0 open=0 unavailable_by_config=0 verdict=PASS
+29/29 Test #30: qa_app ...........................   Passed    0.03 sec
+The following tests passed:
+93% tests passed, 2 tests failed out of 29
+##[error]CTest failed (rc=8); failing tests:
+22: [FAIL] jobs_list/JL-11: max_queued=2000, 1100 live jobs: bbf_jobs_list total = 1024 (contract: total available)
+21/29 Test #22: qa_jobs_list .....................***Failed    0.31 sec
+23: [FAIL] version/VS-10: empty alternative fails closed (header: malformed constraints fail closed); 0.5.0 satisfied ">=1.0.0 || || <0.1.0"
+22/29 Test #23: qa_version .......................***Failed    0.01 sec
+##[error]Process completed with exit code 8.

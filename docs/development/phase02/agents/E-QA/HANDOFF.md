@@ -1,0 +1,34 @@
+# E-QA handoff — Phase 02
+
+- Role: E-QA (independent QA/security/acceptance). Comment label `[PH02][E-QA]` / `[FROM=E-QA]`.
+- Branch: `phase02/qa`. Draft PR → `phase02/integration` (number in PR #11 verdict comment). Never PR/merge into main.
+- Baseline main `dc5f729…`. Reviewed integration `0b499421cc89db648535dce2583aa41826ffb998`; contract v1.0.0, executable source `b6e0efc1be17e76dab25fe748ec29d8b5767caf5`.
+- Previous verified checkpoint: `3de31674239d9927fd5a3f4feec76618b7ce8b33` (E0 prep). Current SHA: see PR comment.
+- Owned paths (OWNERSHIP.md @0b49942): `tests/acceptance/**`, `docs/development/phase02/qa/**`, `docs/development/phase02/agents/E-QA/**`.
+
+## Completed
+1. E0 prep (checklist, matrix, baseline tool) — 3de3167.
+2. Merged `phase02/integration@0b49942` into `phase02/qa` (normal merge, no conflicts; QA files only in E paths).
+3. Full independent G0 review → **G0-GO** on `0b49942` — `docs/development/phase02/qa/G0_VERDICT.md`; evidence `docs/development/phase02/qa/evidence/g0/`.
+   - Executed: baseline 36/36; Linux build + CTest 8/8; 13 headers C99/C++11; ABI layout + status values identical to PR #9; negative probe 47/47; URL probe (F-02); ownership 66 files 0 conflicts; A's CI 47942131476 inspected; E-dispatched Windows CI 47943656034 on exact 0b49942 success.
+   - Findings: F-01 scope register (P1 A), F-02 URL policy UNC/bracket (P1 A), F-03 Debug assert CI (P1 A), F-04 trust_add production policy (P1 D), F-05/F-06 (P2 A), F-07 Windows LLP64 layout assert (P1 A). No P0.
+
+## Status
+G0: **GO** (bound to 0b49942; header change ⇒ re-review). A1 review: **A1-GO (conditional)** on `phase02/core@e3de6c7ca79cb47a20171068b07a7e3cd1821471` — `docs/development/phase02/qa/A1_REVIEW.md`. E1: **IN PROGRESS** — suite `tests/acceptance/` (11 CTest suites, label `acceptance`) committed; status `docs/development/phase02/qa/E1_STATUS.md`. Integration 378ec7b merged (docs-only; headers unchanged).
+
+## Commands
+```
+python3 docs/development/phase02/agents/E-QA/tools/g0_baseline_check.py --repo . --ref <SHA>
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug && cmake --build build && ctest --test-dir build
+gcc -std=c99 -Iinclude/bbf docs/development/phase02/qa/evidence/g0/negative_probe.c build/src/ui/libbb_ui.a build/src/storage/libbb_storage.a build/src/packages/libbb_packages.a build/libbbf_app.a build/libbbf_core.a build/libbbf_platform.a -lpthread
+```
+Windows: dispatch `phase02-build.yml` with input `ref=<full SHA>`.
+
+## Next action
+On explicit owner request: review a candidate PR on its exact head (run `ctest -L acceptance` + Windows dispatch on that head, classify BLOCKED→real results). Fix only QA-side test mistakes. E1b: crash-injection, signed package fixtures, heavy retention once A1/C1/D1 expose hooks. Re-review contract if `include/bbf/**` changes.
+
+## 2026-12-08 A2 review
+A2-NO-GO on `phase02/core@5fe18f3e03e0badec4e039919745746ae5572d04` (PR #17). Blockers: F-15 (empty constraint alternative fails open) and F-16 (`bbf_jobs_list` total truncated above 1024). Contract text items F-13/F-14/F-17/F-18/F-19. See `docs/development/phase02/qa/A2_REVIEW.md`. QA changes are in Draft PR #18 (E-REQ-A2-01, new suites qa_jobs_list and qa_version, storage test fixes). Next: re-review the fixed A2 head only on owner or A request.
+
+## 2026-12-08 A2 delta review (CR-001 r3)
+A2-NO-GO on `phase02/core@9e0dfdbebd42601f4108a24be6be669025e3a3e9`. F-13, F-15, F-16 and F-17 are RESOLVED. One blocker remains, **F-21**: NT prefixes are compared case-sensitively and the `Global` alias is not handled, so lower-case and `Global` link targets pass `bbf_path_is_local` and reach SMB. Downstream C/B/D conditions are listed separately. See `docs/development/phase02/qa/A2_R3_REVIEW.md`. QA suite: Draft PR #19 (`92ff7f8`).

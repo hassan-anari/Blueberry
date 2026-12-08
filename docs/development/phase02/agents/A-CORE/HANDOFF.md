@@ -55,3 +55,143 @@ cmake --build build && ctest --test-dir build --output-on-failure -LE heavy`.
 ## Next action
 STOP. Owner arranges independent E review of `b6e0efc1be17e76dab25fe748ec29d8b5767caf5`. A1 starts only on owner
 instruction after E GO (see TASK_BOARD G1 row A1).
+
+---
+
+## A1 — core foundation (G1) — READY FOR REVIEW
+
+| Field | Value |
+|---|---|
+| Branch / PR | `phase02/core` → Draft PR #13 (base `phase02/integration`), branched from G0-GO baseline `0b499421cc89db648535dce2583aa41826ffb998` |
+| Candidate head | `e3de6c7ca79cb47a20171068b07a7e3cd1821471` |
+| Contract | v1.0.0 **unchanged** — no `include/bbf/**` change in A1; no contract revision requested |
+| Windows CI | dispatch run [47950259331](https://github.com/hassan-anari/Blueberry/actions/runs/47950259331) (`heavy=true`) PASS; push 47950240395 + PR 47950245959 PASS |
+| Artifact | Actions artifact 16117169959 `blueberry-ph02-win64-e3de6c7ca79c` (digest `sha256:03f9ef6b9c2387f197abe610de2784e76e208b605e1857fb5109377032f4e49d`), unsigned engineering build, NOT A RELEASE |
+
+### Delivered
+- **F-02** URL/source policy: UNC, `//`, `\\?\`, `\\.\`, `\??\` and mixed-separator paths → FORBIDDEN; strict authority (bracket host, userinfo, backslash/percent/space, ports); case-insensitive scheme. `tests/core/test_url_policy.c` (37 cases incl. all 13 E probe cases).
+- **Platform** (`src/platform/`): threads, SRW mutex, condition variables (TIMEOUT), UTF-8 W-API filesystem (atomic write + fsync + rename, rmtree not following reparse points, DISK_FULL mapping), data roots + portable flag, disk space, temp cleanup, safe DLL search order, CSPRNG, UUID v4, process stats, fault injection (test builds only).
+- **Jobs** (TB-004): condvar pool, bounded queue (BUSY), cooperative cancel, queued-cancelled never runs, event sequence + wake-up hook, no busy waiting (CPU-time checked).
+- **Host + capabilities** (TB-003/TB-004, BB-CORE-016/018): trust gate is the only route to a native binary (none = fail-closed), negotiation, lazy load via `require()`, dependency edges, A/B/C/D unload contract incl. TIMEOUT that keeps the module loaded, unmap check, capability states + events, diagnostics JSON.
+- **Logging** (TB-006): sanitised single-line records, rotation, ring tail; headless `--status` writes nothing to disk.
+- **Crypto**: Ed25519 (RFC 8032 vectors) via Monocypher 4.0.2; streaming file SHA-256.
+- **Deps** (DEC-016): `bb_dep_monocypher`, `bb_dep_sqlite3` (3.54.1), `bb_dep_cjson` (1.7.18), `bb_dep_miniz` (3.0.2) for C/D.
+- **F-03** debug-asserts CI config; **F-07** compile-time ABI offsets on Windows; **PF-03** locked toolchain; **F-05** conventions doc; **F-01/F-06** docs.
+
+### Evidence (Windows, run 47950259331)
+- CTest 17/17 in both configs; debug-asserts prints `asserts=on`, `fault_injection=on`; `abi_layout pointer_bits=64 platform=windows`; `ed25519=monocypher-4.0.2`; `sqlite=3.54.1 cjson=1.7.18 miniz=11.0.2` (miniz 3.0.2 release string).
+- Heavy (label `heavy`, 300 load→require→job→unload cycles): PASS; threads 6→6, handles 58→58, mapped modules 9→9, working set 4,268,032→4,300,800 B after warm-up.
+- Imports: KERNEL32, api-ms-win-crt-*, bcrypt only.
+- Run 47947482659 (a6191bd) FAIL: GNU ld static-cycle order → fixed. Run 47949314540 (81e3b91) FAIL: GCC -Wformat-truncation in bbf_log.c → fixed.
+
+### Not done / limits (stated, not claimed)
+- Footprint/startup **gates** need the CUI shell (B1); A1 reports measurements only. GUI, IME, UIA, DPI: B. Storage/settings: C. Packages and the real trust gate: D (not started; F-02 fix is in place first as instructed).
+- Production HTTPS transport (WinHTTP) not linked: `https://` → UNAVAILABLE (local-first).
+- `ghpush` REST pushes squash multiple local commits into one remote commit (89c4c47 carries jobs + link fix).
+- Owner decisions still open: license (DEC-007), minimum Windows (DEC-008), signing (DEC-009), Lucide pin confirmation (DEC-005).
+
+### Next for A (after E review + owner merge authorization)
+Merge `phase02/core` into `phase02/integration` only on owner instruction; then integrate B/C/D candidates as they reach E verdicts; G2 integration build.
+
+---
+
+## A2 follow-up (CR-001 r3) — recovery session after A2-NO-GO — READY FOR INDEPENDENT E REVIEW
+
+| Field | Value |
+|---|---|
+| Branch / PR | `phase02/core` → Draft PR #17 (base `phase02/integration@56c093100c3962378f22ee20b48631a95dbeb1e3`, which contains E PR #18) |
+| Tested executable source (candidate) | `87e517baf59c4db4f69736e3e4bf2a7932520710` |
+| Later commits | docs-only (this handoff), `[skip ci]`; exact head posted in the PR comment |
+| Main | `dc5f72968cca36cfa4dddab76f097c0c2eb1bc1e` (unchanged) |
+| Contract | v1.1.0 (PH02-CR-001 r3), `BBF_CORE_API_VERSION 1`, `BBF_MODULE_ABI 1`; no struct/status/ABI change |
+
+### Recovered vs reconstructed (explicit)
+- **Recovered from remote (preserved, re-verified, not re-implemented):** `0fb772d` (F-13, F-15, F-16, F-17) and `2ca8fa6` (F-14).
+- **Fixed in this session:** `7a38671` — r2 broke the Windows `-Werror` build in all three configs (run 47978498690):
+  `local_walk_w` freed the raw `FSCTL_GET_REPARSE_POINT` buffer and then read `r->tag` / `r->u.sym.flags` through the
+  aliasing pointer (GCC `-Wuse-after-free`). Root-cause fix: bounds-checked portable `bbf__reparse_parse` copies
+  tag/flags/target; `read_reparse` owns and frees the raw buffer before returning. Also: malformed reparse data fails
+  closed; local volume mount points are walked through instead of ending the check (stricter); Debug
+  `-Wformat-truncation` in `bbf_version.c` partial-operand completion (same run) fixed with explicit lengths.
+  Regressions in `tests/core/test_url_policy.c`: parser ownership/unsupported-tag/8 malformed shapes (all hosts),
+  Windows junction→local OK and junction→symlink→UNC FORBIDDEN. No warning suppressed, Werror kept, no test removed.
+- **Reconstructed (the earlier session's unpushed local work was unavailable; verified absent remotely first):**
+  `87e517b` — F-18 (JSON shapes, asset path policy, cross-process restore exclusion, exact pin identity) and F-19
+  (`fell_back` 0/1/2) as header text; `-E ^qa_crypto$` removed from `stubs`; CI acceptance gates; CR-001 r3 table +
+  checklist 7–11; D-01…D-08 dispositions (`contracts/INTEGRATION_ENABLEMENT.md`, PR #16 comment 7505080855);
+  PH02-DEC-019 (proposed).
+
+### Evidence on `87e517b` (Windows x64, windows-2025, locked UCRT64 GCC 16)
+| Run | Event | Result |
+|---|---|---|
+| [47981088021](https://github.com/hassan-anari/Blueberry/actions/runs/47981088021) | workflow_dispatch `heavy=true`, exact SHA | **PASS** (3/3 jobs) |
+| [47981071967](https://github.com/hassan-anari/Blueberry/actions/runs/47981071967) / [47981079443](https://github.com/hassan-anari/Blueberry/actions/runs/47981079443) | push / pull_request | PASS / PASS |
+| [47980399677](https://github.com/hassan-anari/Blueberry/actions/runs/47980399677) | push on `7a38671` (build fix) | PASS (3/3) |
+| [47978498690](https://github.com/hassan-anari/Blueberry/actions/runs/47978498690) | push on `2ca8fa6` | FAIL (build; fixed by `7a38671`) |
+
+| Config | CTest | PASS | Skipped (not passes) | Heavy |
+|---|---|---|---|---|
+| release | 31 | 27 | 4: qa_storage, qa_settings, qa_packages, qa_ui = **BLOCKED** (C/D/B implementations absent from the core tree) | soak 300 cycles PASS; threads 6→6, handles 58→58, modules 9→9, ws 4,288,512→4,321,280 B |
+| debug-asserts | 31 | 27 | same 4 BLOCKED | soak PASS; 6→6, 58→58, 9→9, ws 4,284,416→4,317,184 B |
+| stubs | 30 | 25 | qa_crypto **UNAVAILABLE-BY-CONFIG** (17 PASS, exact NOT_IMPLEMENTED) + same 4 BLOCKED | NOT RUN (by design; heavy runs in real configs only) |
+
+E suites, every config: qa_version 13/0 (VS-10/11/12 PASS), qa_jobs_list 11/0 (JL-11 PASS: total 1100 of 1100), qa_net_policy
+38/0 (F09-01..04 PASS), qa_abi 49/0, qa_dll/qa_host/qa_jobs/qa_platform/qa_app PASS (qa_dll retention 6→6, 58→58, 9→9).
+qa_crypto 26/0 in release and debug-asserts (all RFC 8032 vectors). Test markers: `reparse_parse=checked`,
+`symlink_unc=checked`, `junction=checked`, `remote_drive=checked Z:`. Smoke: `blueberry 0.2.0-ph02.dev contract=1.1.0
+… source=87e517baf59c…`. Artifacts: release `blueberry-ph02-win64-87e517baf59c` (16131433875,
+sha256:0a86edaac7d0d0aeeea34976dd36605332bfc86319cf35d667902f038184d256, unsigned, NOT A RELEASE); evidence
+debug-asserts 16132129483 (sha256:e14794b1…56cf), stubs 16133095664 (sha256:4dd6fde1…fb89).
+Local cheap check (zig cc 0.17.1, linux x86_64, not Windows evidence): real 31/31, stubs 30/30 (same skips).
+
+### Not verified / limits (stated, not claimed)
+- F-18 and F-19 are contract text only; storage is C's (PR #15 `aed0c78`, not modified). qa_settings/qa_storage are
+  BLOCKED on this tree, so SET-02/SET-09 are **NOT RUN** here. After C adopts F-19, E SET-09 needs **E-REQ-A2-02**
+  (expect 2 for corrupt); SET-02 (expects 1) passes as written. E should add a two-process restore case (F-18.3).
+- No fixture result is offered as production acceptance. Production transport (D-01), trust-gate wiring (D-05),
+  public update contract (D-07) and launcher (D-08) are deferred/BLOCKED; no P0 waived.
+- Push method: REST Git Data API, fast-forward only (PH02-DEC-013); each remote ref verified.
+
+### Exact commands
+Local: `cmake -S . -B b -G Ninja -DCMAKE_BUILD_TYPE=Release -DBB_FETCH_DEPS=ON && cmake --build b && ctest --test-dir b -LE heavy --output-on-failure`
+(stubs: `-DBB_FETCH_DEPS=OFF`). CI: `gh workflow run phase02-build.yml --ref phase02/core -f ref=<sha> -f heavy=true`.
+
+### Next action
+STOP. Independent E review of `87e517baf59c4db4f69736e3e4bf2a7932520710` against the A2 GO conditions. Do not merge PR #17
+before E GO and owner instruction. Then: C adopts `bbf_` storage-ext names + F-18/F-19; E-REQ-A2-02; CR-002 draft (D-01/02/05/07).
+
+---
+
+## A2 r4 — F-21 final remediation — READY FOR INDEPENDENT E REVIEW
+
+| Field | Value |
+|---|---|
+| Tested executable source (candidate) | `0309cf9bb974c13ee712441403fbacd61de6b14b` (F-21 code `71621fa` + docs `0309cf9`) |
+| Later commits | docs-only (this handoff), `[skip ci]` |
+| QA sync | E PR #19 (`4f10f5a`, suite `92ff7f8`) reviewed by A (E paths only; contract-aware: on v1.0.0 integration the v1.1.0 suites report UNAVAILABLE-BY-CONFIG, `qa_storage_mp` BLOCKED, no FAIL) and merged into integration on owner authorization: `ce331fd` (parents `56c0931`, `4f10f5a`). Core synced by normal merge `1afb8c1` (parents `9e0dfdb`, `ce331fd`). |
+| Main | `dc5f729` unchanged |
+
+**F-21 root cause / fix:** see CR-001 r4. `local_walk_w` now classifies every reparse target with `bbf__nt_target_classify`
+(fail-closed: `\??\` / `\\?\` + `X:\` or `Volume{GUID}\`, case-insensitive; everything else FORBIDDEN, no prefix
+stripping, relative symlinks plain-relative only); volume-GUID targets walked component by component. Non-doc delta since
+r3 (excluding the QA merge): `src/platform/bbf_fs.c`, `src/platform/bbf_platform_internal.h`, `tests/core/test_url_policy.c`.
+**F-22:** fail-closed kept; downstream UI guidance item recorded in `contracts/INTEGRATION_ENABLEMENT.md`.
+
+**Evidence (Windows, exact SHA `0309cf9`, suite `92ff7f8`):** heavy=true dispatch
+[47986047997](https://github.com/hassan-anari/Blueberry/actions/runs/47986047997) PASS (3/3); PR run 47985798723 PASS;
+push run on `71621fa` 47985695146 PASS.
+
+| Config | CTest | PASS | Skipped (not passes) | Heavy |
+|---|---|---|---|---|
+| release | 32 | 27 | 5 BLOCKED: qa_storage, qa_settings, qa_packages, qa_ui, qa_storage_mp (implementations absent from core tree) | soak PASS 6→6 / 58→58 / 9→9, ws 4,292,608→4,325,376 |
+| debug-asserts | 32 | 27 | same 5 BLOCKED | soak PASS 6→6 / 58→58 / 9→9, ws 4,280,320→4,313,088 |
+| stubs | 31 | 25 | qa_crypto UNAVAILABLE-BY-CONFIG (17 PASS) + same 5 BLOCKED | NOT RUN (by design) |
+
+E suites every config: qa_net_policy 55/0 (F14-01..18 all PASS), qa_version 17/0, qa_jobs_list 13/0, qa_abi 49/0,
+qa_platform 30/0, qa_jobs 16/0, qa_host 28/0, qa_dll PASS (retention 6→6, 58→58, 9→9), qa_app 8/0; qa_crypto 26/0 in real
+configs. `test_url_policy` 184/0 with `nt_namespace`, `volume_guid_link`, `junction_lowercase_drive`, `symlink_unc`,
+`junction`, `reparse_parse`, `remote_drive Z:` all checked. Artifacts: release 16134103141
+(sha256:583afb09c70c9678a82927b72cd5cf5e5905b5c53110857e1b73d7857f9d8253, unsigned, NOT A RELEASE); evidence
+debug-asserts 16134776930, stubs 16134796780.
+
+**Next action:** STOP. E review of `0309cf9` for A2 GO. Do not merge PR #17 before E GO and owner instruction.

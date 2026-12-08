@@ -35,6 +35,11 @@ static int dep_create(const bbf_host_api *h, const char *dir, bbf_module_inst **
     if (!h || !h->require || !h->require("qa.dep", "qa.echo@1", &prov)) return BBF_E_DEPENDENCY;
     inst.magic = 0x5151; *o = &inst; return BBF_OK;
 }
+static int flaky_fail;
+static int flaky_create(const bbf_host_api *hh, const char *dir, bbf_module_inst **o, char *err, size_t el) {
+    if (flaky_fail) { if (err && el) bbf_strlcpy(err, "qa: simulated create failure", el); return BBF_E_IO; }
+    return fx_create(hh, dir, o, err, el);
+}
 static int trust_calls;
 static int gate_deny(void *u, const char *pkg, char *path, size_t cap, bbf_error *err) {
     (void)u; (void)pkg; (void)path; (void)cap; trust_calls++; return bbf_err(err, BBF_E_UNTRUSTED, "pkg", "qa: deny");
@@ -48,6 +53,8 @@ int main(void) {
     bbf_module_desc bad = fx_desc("qa.bad", "qa.bad@1", "");
     bbf_trust_gate tg; int i;
     qa_begin("host");
+    /* QA fix 2026-12-08: callers must initialise the {abi,size} header (bbf_contract.h); v1 of this suite did not */
+    memset(&mi, 0, sizeof mi); mi.abi = 1; mi.size = (uint32_t)sizeof mi;
     bbf_platform_init(&e);
     qa_expect("HST-00", strcmp(bbf_mod_state_name(BBF_MOD_NOT_IMPLEMENTED), "NOT_IMPLEMENTED") == 0 ||
               strstr(bbf_mod_state_name(BBF_MOD_NOT_IMPLEMENTED), "NOT_IMPLEMENTED") != NULL, "module state names (implemented at G0)");
@@ -123,11 +130,31 @@ int main(void) {
         } else qa_fail("HST-17", "dependent module failed to load via host_api->require (%s)", bbf_status_name(e.code));
         bbf_host_unload(h, "qa.echo", 1000, &e);
     }
-    {   /* failed load + retry; incompatible ABI */
+    {   /* incompatible builtin: refusing at declare or failing the load are both fail-closed (QA fix 2026-12-08:
+         * the first version required load-time failure, which the contract does not state) */
+        int rd, rl;
         bad.abi = 2;
-        bbf_host_declare(h, "qa.bad", NULL, &bad);
-        qa_expect("HST-18", bbf_host_load(h, "qa.bad", &e) == BBF_E_INCOMPATIBLE && bbf_host_info_by_id(h, "qa.bad", &mi) == BBF_OK &&
-                  mi.state == BBF_MOD_FAILED && mi.message[0], "incompatible builtin -> INCOMPATIBLE, FAILED with message");
+        rd = bbf_host_declare(h, "qa.bad", NULL, &bad);
+        rl = bbf_host_load(h, "qa.bad", &e);
+        qa_expect("HST-18", rl != BBF_OK && !bbf_host_is_loaded(h, "qa.bad") &&
+                  (rd == BBF_E_INCOMPATIBLE || (rl == BBF_E_INCOMPATIBLE && bbf_host_info_by_id(h, "qa.bad", &mi) == BBF_OK &&
+                   mi.state == BBF_MOD_FAILED && mi.message[0])),
+                  "incompatible builtin never loads (declare %s, load %s)", bbf_status_name(rd), bbf_status_name(rl));
+    }
+    {   /* create() failure -> FAILED with message, retry allowed */
+        bbf_module_desc fl = fx_desc("qa.flaky", "qa.flaky@1", "");
+        fl.create = flaky_create; flaky_fail = 1;
+        bbf_host_declare(h, "qa.flaky", NULL, &fl);
+        qa_expect("HST-18b", bbf_host_load(h, "qa.flaky", &e) != BBF_OK && bbf_host_info_by_id(h, "qa.flaky", &mi) == BBF_OK &&
+                  mi.state == BBF_MOD_FAILED && mi.message[0], "create() failure -> FAILED with message (%s)", mi.message);
+        flaky_fail = 0;
+        qa_expect("HST-18c", bbf_host_load(h, "qa.flaky", &e) == BBF_OK && bbf_host_is_loaded(h, "qa.flaky"), "retry after failure loads");
+        bbf_host_unload(h, "qa.flaky", 1000, &e);
+    }
+    {   /* PH02-DEC-017: one host per process */
+        bbf_error e2; bbf_host *h2 = bbf_host_new(&hc, &e2);
+        qa_expect("HST-18d", h2 == NULL && e2.code == BBF_E_STATE, "second concurrent host refused with BBF_E_STATE (DEC-017)");
+        if (h2) bbf_host_free(h2);
     }
     {   /* fail-closed trust for non-builtin modules */
         qa_expect("HST-19", bbf_host_declare(h, "qa.native", "qa-native-pkg", NULL) != BBF_OK || bbf_host_load(h, "qa.native", &e) != BBF_OK,

@@ -13,6 +13,10 @@ modified and no private header is used.
 | OPEN | contract undecided for this behaviour; finding id named; observed behaviour printed | 79 |
 
 CTest maps exit 79 to **Skipped** (`SKIP_RETURN_CODE 79`), never Passed. 77 is avoided (reserved by `bbf_crash_point`).
+
+**Strict mode** (`QA_STRICT`, set by CMake per suite once that suite's real implementation file is in the tree:
+`src/platform/bbf_threads.c` → crypto/platform, `src/core/bbf_jobs.c` → jobs, `src/core/bbf_host.c` → host/dll):
+any BLOCKED check becomes a FAIL, so a delivered service cannot regress into a silent CTest skip.
 A gate check (`*-01`) that is BLOCKED skips its dependent checks and names them.
 
 ## Suites
@@ -24,6 +28,7 @@ A gate check (`*-01`) that is BLOCKED skips its dependent checks and names them.
 | `qa_platform` | main thread, threads/cond (no spin), UTF-8 FS, atomic write, disk-full fault, roots, dl, stats | TB-004/006/007 |
 | `qa_jobs` | completion/publication, cancel, timeouts, bounded queue, event wait without spin, shutdown, race | TB-004 |
 | `qa_host` | E fixture module: lazy load, require, unload contract A–D, TIMEOUT keeps loaded, dependents, trust gate, 200 cycles | TB-004/007 |
+| `qa_dll` | real DLL through `bbf_host` with an E trust gate: gate refusal/missing path/id mismatch all unmapped, retry, require across the boundary, non-cooperative TIMEOUT keeps the binary mapped, drained unload unmaps, 150-cycle retention, thread-affinity assert (child process, assert builds) | TB-003/004/007, F-03, BB-CORE-018 |
 | `qa_storage` | workspace/brand isolation, forged scope, revisions/conflict, tx, outbox atomicity, persistence | F03, BB-CORE-006/007/008 |
 | `qa_settings` | defaults/fallback, independent palettes, persistence, corrupt file not overwritten | SET-01 |
 | `qa_packages` | kind→class, path predicate, 13 hostile ZIPs, empty trust store, unsigned import, catalogue policy | TB-005, F-04 |
@@ -43,3 +48,6 @@ DPI/min size, keyboard, clean-machine launch, signing, OS minimum.
 cmake -S . -B build -G Ninja && cmake --build build && ctest --test-dir build -L acceptance --output-on-failure
 ./build/tests/acceptance/qa_storage        # one suite, full per-check output
 ```
+
+## QA-side fixes (documented)
+- 2026-12-08 (A1 review): `qa_host`/`qa_dll` now initialise `bbf_mod_info` {abi,size} as `bbf_contract.h` requires (v1 left it uninitialised; the implementation correctly returned INCOMPATIBLE). `HST-18` accepts refusal of an incompatible builtin at declare time (contract does not fix where). `qa_platform` DISK-02 is not applicable when fault injection is compiled out; FI-01 verifies the hooks refuse.

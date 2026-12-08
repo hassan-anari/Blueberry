@@ -37,6 +37,11 @@ int main(void) {
         { "F02-03", "\\\\?\\UNC\\attacker\\share\\pkg.zip", BBF_E_FORBIDDEN, "extended-length UNC" },
         { "F02-04", "\\\\.\\pipe\\x", BBF_E_FORBIDDEN, "device namespace" },
         { "F02-05", "http://[::1]evil.example/x", BBF_E_FORBIDDEN, "garbage after bracketed loopback host" },
+        { "F02-06", "/\\attacker\\share\\pkg.zip", BBF_E_FORBIDDEN, "mixed-separator UNC" },
+        { "F02-07", "\\??\\UNC\\attacker\\share\\x", BBF_E_FORBIDDEN, "NT object namespace path" },
+        { "F02-08", "http://127.0.0.1:99999/x", BBF_E_ARG, "port out of range" },
+        { "F02-09", "http://127.0.0.1%2eevil.example/x", BBF_E_ARG, "percent-encoded authority" },
+        { "F02-10", "http://127.0.0.1\\@evil.example/x", BBF_E_FORBIDDEN, "backslash/userinfo confusion" },
     };
     qa_begin("net_policy");
     for (i = 0; i < (int)(sizeof cases / sizeof cases[0]); i++) {

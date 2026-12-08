@@ -9,6 +9,8 @@
  *            behaviour is printed, nothing is claimed either way until A/D decide
  * Exit code: any FAIL -> 1; else any BLOCKED or OPEN -> QA_SKIP_CODE (CTest "Skipped", never "Passed"); else 0.
  * QA_SKIP_CODE is 79 because 77 is reserved by bbf_crash_point().
+ * QA_STRICT (set by CMake when the suite's real implementation source is present in the tree): BLOCKED is reported
+ * as FAIL, so an implemented service can never regress into a silent CTest "Skipped". OPEN stays a skip.
  */
 #ifndef BB_QA_H
 #define BB_QA_H
@@ -93,6 +95,13 @@ static QA_UNUSED void qa_begin(const char *suite) {
            bbf_build() ? bbf_build()->platform : "?");
 }
 static QA_UNUSED int qa_end(void) {
+#if defined(QA_STRICT) && QA_STRICT
+    if (qa_g.blocked) {
+        printf("[FAIL] %s/STRICT: %d BLOCKED check(s) in a suite whose implementation is present; a delivered service "
+               "must not return NOT_IMPLEMENTED\n", qa_g.suite, qa_g.blocked);
+        qa_g.fail++;
+    }
+#endif
     printf("QA-SUMMARY suite=%s pass=%d fail=%d blocked=%d open=%d verdict=%s\n", qa_g.suite, qa_g.pass, qa_g.fail,
            qa_g.blocked, qa_g.open, qa_g.fail ? "FAIL" : ((qa_g.blocked || qa_g.open) ? "BLOCKED" : "PASS"));
     fflush(stdout);
@@ -188,6 +197,26 @@ static QA_UNUSED int qa_run_thread(void (*fn)(void *), void *arg) {
     qa_thr t; pthread_t h; t.fn = fn; t.arg = arg;
     if (pthread_create(&h, NULL, qa_thr_main, &t) != 0) return -1;
     return pthread_join(h, NULL) == 0 ? 0 : -1;
+}
+#endif
+/* run this executable again with one extra argument; returns 0 on normal exit (code in *code), 1 when it was
+ * terminated abnormally (signal / abort), -1 when it could not be started */
+#if defined(_WIN32)
+static QA_UNUSED int qa_spawn_self(const char *self, const char *arg, int *code) {
+    intptr_t r = _spawnl(_P_WAIT, self, self, arg, (const char *)NULL);
+    if (r == -1) return -1;
+    *code = (int)r;
+    return (r == 3 || (unsigned)r >= 0xC0000000u) ? 1 : 0;   /* abort() exits 3; NTSTATUS crash codes */
+}
+#else
+#include <sys/wait.h>
+static QA_UNUSED int qa_spawn_self(const char *self, const char *arg, int *code) {
+    pid_t p = fork(); int st = 0;
+    if (p < 0) return -1;
+    if (p == 0) { execl(self, self, arg, (char *)NULL); _exit(127); }
+    if (waitpid(p, &st, 0) < 0) return -1;
+    if (WIFSIGNALED(st)) { *code = WTERMSIG(st); return 1; }
+    *code = WEXITSTATUS(st); return 0;
 }
 #endif
 #endif

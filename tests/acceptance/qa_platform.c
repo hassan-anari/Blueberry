@@ -88,11 +88,15 @@ int main(void) {
         if (st == BBF_E_NOT_IMPLEMENTED) qa_blocked("DISK-01", "bbf_disk_free_bytes not implemented (TB-006 preflight)");
         else qa_expect("DISK-01", st == BBF_OK && fb > 0, "free bytes %llu", (unsigned long long)fb);
 #if defined(QA_NO_FAULT_INJECTION)
-        st = BBF_E_UNSUPPORTED;   /* hooks compiled out (BB_FAULT_INJECTION=OFF): never trust a no-op */
+        /* hooks compiled out by design (release/artifact config): DISK-02 runs in the fault-injection config; FI-01 below
+         * verifies the hooks refuse instead of silently doing nothing (QA fix 2026-12-08: no BLOCKED for a by-design gap) */
+        st = -1000;
+        printf("   note: DISK-02 runs only with BB_FAULT_INJECTION=ON\n");
 #else
         st = bbf_fault_set(BBF_FAULT_DISK_FULL, d2, 0);
 #endif
-        if (st == BBF_E_NOT_IMPLEMENTED || st == BBF_E_UNSUPPORTED)
+        if (st == -1000) { /* not applicable in this configuration */ }
+        else if (st == BBF_E_NOT_IMPLEMENTED || st == BBF_E_UNSUPPORTED)
             qa_blocked("DISK-02", "fault injection unavailable in this build (%s); disk-full path not run", bbf_status_name(st));
         else if (st != BBF_OK) qa_fail("DISK-02", "bbf_fault_set -> %s", bbf_status_name(st));
         else {
@@ -129,6 +133,15 @@ int main(void) {
                        "missing module -> NULL with MODULE/NOT_FOUND (%s)", bbf_status_name(e.code));
         qa_expect("DL-02", bbf_dl_sym(NULL, "x") == NULL && bbf_dl_close(NULL) != BBF_OK, "dl_sym/dl_close NULL-safe");
     }
+#if defined(QA_NO_FAULT_INJECTION)
+    {   int r = bbf_fault_set(BBF_FAULT_DISK_FULL, "x", 0);
+        qa_expect("FI-01", r != BBF_OK, "fault injection compiled out: bbf_fault_set refuses (%s), never a silent no-op", bbf_status_name(r)); }
+#endif
+#if defined(_WIN32)
+    {   void *lib = bbf_dl_open("version.dll", &e);   /* bare name: must not use the legacy DLL search order */
+        qa_expect("DL-03", lib == NULL, "bare (non-absolute) DLL name refused by the restricted search path");
+        if (lib) bbf_dl_close(lib); }
+#endif
     bbf_crash_point("qa.never.set");   /* env BBF_CRASH_AT is not set: must be a no-op */
     qa_pass("CRASH-01", "crash point without BBF_CRASH_AT is a no-op");
     {

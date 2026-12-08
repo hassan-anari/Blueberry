@@ -89,3 +89,12 @@ results (loopback transport, fixture releases, test trust) are never production 
 | D-07 | public `bbf_update.h` | **Deferred to CR-002** (after D1 E verdict; interface derived from D's private `src/update/bbu_update.h`). No public update contract in v1.1.0. | DEFERRED | CR-002 |
 | D-08 | launcher/restart helper + Windows evidence for versioned EXE/DLL activation | **Not in this round** (production updater). Stays **BLOCKED / NOT RUN**; the related P0 acceptance items are not waived. | BLOCKED | owner schedules after CR-002 |
 | F-08 | shared strict SemVer | **Resolved** (CR-001 item 4 + r2 F-13/F-15/F-17). D must use `bbf_version_package_valid` for package versions and `bbf_version_identical` for identity. | RESOLVED | D aligns manifests/catalogue/pins |
+
+## F-22 — cloud-file placeholders (owner disposition 2026-12-08, CR-001 r4)
+
+Phase 02 keeps the fail-closed behaviour: a path through a cloud placeholder (OneDrive/Files On-Demand and any other
+unsupported reparse tag) is refused by `bbf_path_is_local` with `BBF_E_FORBIDDEN`. Core never hydrates a placeholder
+implicitly and never downloads from a local-path check. **Downstream UI requirement (B, separate milestone, not
+waived):** when an import/package/asset path is refused for this reason, the UI shows a clear, localised (FA/EN)
+message that the file is online-only and must be made available on this device first, with a retry action. The error
+text from core ("unsupported reparse point (tag 0x...)") is diagnostic only and is not shown to users verbatim.

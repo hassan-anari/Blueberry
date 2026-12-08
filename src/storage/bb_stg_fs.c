@@ -207,9 +207,19 @@ int bb_stg_read_file(const char *path, char **data, size_t *len, size_t max_byte
     return rc;
 }
 
+/* Windows: the platform reader (bbf_read_file / bbf_sha256_file) opens without FILE_SHARE_DELETE, so the final
+ * MoveFileExW of an atomic write fails (ERROR_ACCESS_DENIED -> BBF_E_BUSY) while another process is reading the same file.
+ * Nothing is damaged (the temp is removed, the previous file stays); storage retries a bounded number of times
+ * (BB_STG_WRITE_RETRIES x 25 ms, never an unbounded wait) and then reports BBF_E_BUSY. Reported to A (HANDOFF, F-37). */
+#define BB_STG_WRITE_RETRIES 20
 int bb_stg_write_file_atomic(const char *path, const void *data, size_t len) {
+    int rc, i;
     if (!path || (!data && len)) return BBF_E_ARG;
-    return bbf_write_file_atomic(path, data, len);
+    for (i = 0;; i++) {
+        rc = bbf_write_file_atomic(path, data, len);
+        if (rc != BBF_E_BUSY || i >= BB_STG_WRITE_RETRIES) return rc;
+        bbf_sleep_ms(25);
+    }
 }
 
 int bb_stg_sha256_file(const char *path, char out[65], uint64_t *bytes) {

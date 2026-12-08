@@ -64,7 +64,7 @@ static int child_saver(const char *root) {
     stg_write_text(ready, "1");
     for (i = 0; i < 300; i++) {
         snprintf(val, sizeof val, "%d", i);
-        if (bbf_settings_set(s, "ui.test_counter", val, &e) != BBF_OK) { bad++; fprintf(stderr, "save %d: %s\n", i, e.message); }
+        if (bbf_settings_set(s, "ui.test_counter", val, &e) != BBF_OK) { bad++; fprintf(stderr, "save %d: %s (%s)\n", i, bbf_status_name(e.code), e.message); }
     }
     bbf_settings_close(s);
     return bad ? 4 : 0;

@@ -230,6 +230,7 @@ int main(int argc, char **argv) {
     CHECK_EQ_INT(code, 77);
     s = bbf_store_open(&v.cfg, ws, &e);
     CHECK(s != NULL);
+    if (!s) printf("open after killed restore: %s: %s\n", bbf_status_name(e.code), e.message);
     j = s ? bbf_content_get_json(s, &sc, cid, &e) : NULL;
     CHECK(j && stg_contains(j, "after-backup"));
     bbf_free(j);

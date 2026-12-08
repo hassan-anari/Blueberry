@@ -1,0 +1,11 @@
+Blueberry 0.2.0-ph02-g0 (contract 1.0.0, core API 1, module ABI 1, windows-x64, channel engineering, source 758c5378fafbffcb652ee1d5e41d5ee7843e0c67)
+ENGINEERING BUILD - NOT A RELEASE. Service status (NOT_IMPLEMENTED = contract only in this build):
+  platform  BBF_OK
+  log       BBF_OK
+  jobs      BBF_OK
+  host      BBF_OK
+  storage   BBF_E_NOT_IMPLEMENTED
+  settings  BBF_E_NOT_IMPLEMENTED
+  packages  BBF_E_NOT_IMPLEMENTED
+  ui        BBF_E_UNAVAILABLE
+  startup  0.181 ms, network access: none

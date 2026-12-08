@@ -14,7 +14,7 @@
    - Findings: F-01 scope register (P1 A), F-02 URL policy UNC/bracket (P1 A), F-03 Debug assert CI (P1 A), F-04 trust_add production policy (P1 D), F-05/F-06 (P2 A), F-07 Windows LLP64 layout assert (P1 A). No P0.
 
 ## Status
-G0: **GO** (bound to 0b49942; header change ⇒ re-review). E1: **IN PROGRESS** — suite `tests/acceptance/` (11 CTest suites, label `acceptance`) committed; status `docs/development/phase02/qa/E1_STATUS.md`. Integration 378ec7b merged (docs-only; headers unchanged).
+G0: **GO** (bound to 0b49942; header change ⇒ re-review). A1 review: **A1-GO (conditional)** on `phase02/core@e3de6c7ca79cb47a20171068b07a7e3cd1821471` — `docs/development/phase02/qa/A1_REVIEW.md`. E1: **IN PROGRESS** — suite `tests/acceptance/` (11 CTest suites, label `acceptance`) committed; status `docs/development/phase02/qa/E1_STATUS.md`. Integration 378ec7b merged (docs-only; headers unchanged).
 
 ## Commands
 ```

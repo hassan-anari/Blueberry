@@ -35,3 +35,6 @@ that run and fixes only QA-side mistakes (with a note), never production code.
 
 ## New finding
 - **F-08 (P2, A):** `bbf_version_valid` (PR #9 parser) accepts `1`, `1.2`, `v1.2.3`, `01.2.3`, `1.2.3-01`; negotiation therefore accepts module version `1.2`. Contract says SemVer 2.0 without stating strictness. Decide strict vs documented-lenient; packages/pins (D) depend on it.
+
+## Update 2026-12-08 — A1 review
+Suite at `phase02/qa@0cff76fe839e6bcefa435fffc3b08b755562f709` adds `qa_dll`, strict mode and four documented QA-side fixes. Against A1 candidate `e3de6c7` (combined review commit `758c5378`, Windows run 47960387727): crypto, net_policy, platform, jobs, host, dll and app all PASS on Windows in both configs; abi OPEN (F-08); C/D/B suites BLOCKED. See `A1_REVIEW.md`.

@@ -33,7 +33,7 @@ static bbf_pkgmgr *open_pm(bbf_error *e) {
     if (pm) bbf_pkg_trust_add(pm, g_kd.id, g_kd.pub, "data", e);
     return pm;
 }
-static char g_last[300];
+static char g_last[512];
 static int import(bbf_pkgmgr *pm, const char *id, const char *ver) {
     char d[900];
     bbf_error e;

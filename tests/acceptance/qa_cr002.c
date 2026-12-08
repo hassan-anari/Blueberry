@@ -802,7 +802,8 @@ static void src_cases(void) {
     snprintf(path, sizeof path, "%s/src/platform/bbf_net.c", QA_SOURCE_DIR);
     nc = qa_read(path, &len);
     if (nc) {
-        const char *t = strstr(nc, "static int tr_download(void *user");
+        const char *t = NULL, *q = nc;   /* the definition is the last occurrence (the first is the prototype) */
+        while ((q = strstr(q, "static int tr_download(void *user")) != NULL) { t = q; q++; }
         const char *m = t ? strstr(t, "rq.max_bytes =") : NULL;
         char line[160] = "not found";
         if (m) { size_t k = strcspn(m, ";\n"); if (k > sizeof line - 1) k = sizeof line - 1; memcpy(line, m, k); line[k] = 0; }

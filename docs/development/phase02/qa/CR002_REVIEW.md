@@ -91,3 +91,15 @@ What passed (not affected by the verdict): authorization default-deny (NA-01..10
 ## Next
 - A-CORE: fix F-24..F-29 on PR #21 (no change requested to v1.1.0 / CR-001 behaviour).
 - E-QA: regression acceptance for F-24..F-32 is prepared in `qa_cr002.c` (see HANDOFF). A new verdict is issued only on the corrected head, with Windows release / debug-asserts / stubs on a fresh review commit.
+
+## Regression acceptance prepared (Task 3, test-only)
+`qa_cr002.c` on `phase02/qa@197d176` turns F-24..F-29 into required cases and keeps F-30..F-32 (and NA-12, NH-08) as observations. Validated against the **defective** head to prove each case detects its defect:
+
+- Review commit R10 `55cb749ff0baa5089603dbbfb23f8f900204096b` = `3c2f22c` + `tests/acceptance@197d176` (verified byte-identical). [Run 48084951308](https://github.com/hassan-anari/Blueberry/actions/runs/48084951308): release, debug-asserts and stubs each **qa_cr002 73 PASS / 16 FAIL**; every other suite unchanged (only qa_cr002 failed).
+- Expected FAILs, all reproduced: NH-01..06 (F-24, `conns +1`, header injected), SRC-01 (F-25: unchecked `WinHttpSetOption` 2/4, `WinHttpAddRequestHeaders` 1/1, `WinHttpSetTimeouts` 1/1), FL-11, FL-11b, NF-02, NF-03 (F-26: other file modified), NA-11 (F-27: hop opened after revocation), AC-15, AC-15b, AC-15c (F-28), SRC-02 (F-29).
+- Positive controls PASS: NH-07 (valid Accept with HTAB and If-None-Match still sent), PW-01 (live process times out), PW-02 (nonexistent pid is exited).
+- PW-03 PASS on the runner but did **not** reach the ACCESS_DENIED path (the elevated runner could open every process), so F-29 rests on SRC-02 (static) on Windows CI. Recorded as a limitation, not as runtime evidence.
+- Observations: F-30 revocation checking not enabled; F-32 no post-open locality check; NA-12 download completed after revocation; NH-08 399-byte If-None-Match silently dropped. The F-31 observation printed the wrong function (`tr_get_small`) in R10; fixed afterwards (observation only, no verdict impact).
+- Status codes are not pinned where the contract revision has not fixed them; cases require refusal plus the safety property. If the owner's final CR-002 contract pins codes or dispositions F-27/F-28/F-29 differently, the cases are adjusted to that text before the re-review.
+
+Evidence: `evidence/cr002/win-55cb749-regression-{release,debug-asserts,stubs}-<job>-qa_cr002.log`.

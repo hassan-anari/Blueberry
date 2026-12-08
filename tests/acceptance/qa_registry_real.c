@@ -752,7 +752,7 @@ int main(void) {
         snprintf(rjp, sizeof rjp, "%s/registry.json", g_pk);
         b0 = qa_read(db, &n0);
         if (!b0 || n0 < 100 || wal_nonempty(wal)) {
-            qa_fail("RR-19", "setup: packages.db unreadable or WAL not checkpointed after the last close (%zu bytes)", n0);
+            qa_fail("RR-19", "setup: packages.db unreadable or WAL not checkpointed after the last close (%lu bytes)", (unsigned long)n0);
         } else {
             unsigned char *u = (unsigned char *)b0;
             char *orig = (char *)malloc(n0);

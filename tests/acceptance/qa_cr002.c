@@ -20,6 +20,8 @@
 #include "bbf/bbf_file.h"
 #include "bbf/bbf_activation.h"
 #include "bbf/bbf_pkg.h"
+#include "bbf/bbf_jobs.h"
+#include "bbf/bbf_crypto.h"
 #if defined(_WIN32)
 typedef SOCKET qsock;
 #define QS_BAD INVALID_SOCKET
@@ -29,6 +31,7 @@ typedef SOCKET qsock;
 #include <netinet/in.h>
 #include <sys/socket.h>
 #include <unistd.h>
+#include <signal.h>
 #include <sys/stat.h>
 typedef int qsock;
 #define QS_BAD (-1)
@@ -85,6 +88,8 @@ static void serve_one(qsock c) {
         for (i = 0; i < 64 && !srv.stop; i++) { if (send(c, blk, sizeof blk, 0) <= 0) break; qa_sleep_ms(50); }
     }
     else if (!strcmp(path, "/stall")) { hdr(c, "200 OK", "", 10); { int i; for (i = 0; i < 60 && !srv.stop; i++) qa_sleep_ms(50); } }
+    else if (!strcmp(path, "/huge-cl")) { sputs(c, "HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: 3000000000\r\n\r\n0123456789"); }
+    else if (!strcmp(path, "/ten")) { hdr(c, "200 OK", "", 10); sputs(c, "0123456789"); }
     else if (!strcmp(path, "/redir-slow")) { qa_sleep_ms(700); hdr(c, "302 Found", "Location: /ok\r\n", 0); }
     else if (!strcmp(path, "/redir-loop")) { srv.hits_loop++; hdr(c, "302 Found", "Location: /redir-loop\r\n", 0); }
     else if (!strcmp(path, "/redir-ok")) { hdr(c, "302 Found", "Location: /ok\r\n", 0); }
@@ -196,11 +201,12 @@ static int mk_hardlink(const char *existing, const char *lnk) {
 }
 
 /* ------------------------------------------------------------------ threads used by revocation/cancel cases */
-typedef struct { int delay_ms; volatile int *flag; int revoke; } later_t;
+typedef struct { int delay_ms; volatile int *flag; int revoke; } later_t;   /* revoke: 1 revoke, 2 grant */
 static void later_main(void *p) {
     later_t *l = (later_t *)p;
     qa_sleep_ms(l->delay_ms);
-    if (l->revoke) bbf_net_authorize(0, "E-QA: revoke during request");
+    if (l->revoke == 1) bbf_net_authorize(0, "E-QA: revoke during request");
+    else if (l->revoke == 2) bbf_net_authorize(1, "E-QA: grant during request");
     if (l->flag) *l->flag = 1;
 }
 
@@ -822,12 +828,383 @@ static void src_cases(void) {
 #endif
 }
 
+/* ================================================================== CR-002 r2 acceptance (2026-12-08, E-QA)
+ * Shared interfaces added in r2 and the F-27/F-31 refinements. Built only against a tree with the r2 symbols
+ * (BBF_NET_GET_MAX marks r2); a v1.2.0 tree without them is the rejected r1 and FAILs R2-00. */
+#if defined(BBF_NET_GET_MAX)
+typedef struct { volatile int gate, started, ran; } jc_arg;
+static int jc_until_cancel(bbf_job *j, void *a) { jc_arg *x = (jc_arg *)a; x->started = 1; x->ran = 1; while (!bbf_job_cancelled(j)) qa_sleep_ms(2); return BBF_CANCELLED; }
+static int jc_mark(bbf_job *j, void *a) { jc_arg *x = (jc_arg *)a; (void)j; x->ran = 1; return BBF_OK; }
+static int jc_noop(bbf_job *j, void *a) { (void)j; (void)a; return BBF_OK; }
+static uint64_t jc_id(bbf_jobs *js, const char *title) {
+    bbf_job_info inf[64];
+    int n, i;
+    memset(inf, 0, sizeof inf);
+    inf[0].abi = 1; inf[0].size = (uint32_t)sizeof inf[0];
+    n = bbf_jobs_list(js, inf, 64);
+    for (i = 0; i < n && i < 64; i++) if (!strcmp(inf[i].title, title)) return inf[i].id;
+    return 0;
+}
+typedef struct { bbf_jobs *js; volatile int stop; volatile int bad; volatile int calls; } jc_race;
+static void jc_race_main(void *p) {
+    jc_race *r = (jc_race *)p;
+    uint64_t id = 1;
+    while (!r->stop) {
+        int st = bbf_jobs_cancel_id(r->js, id);
+        if (st != BBF_OK && st != BBF_E_STATE && st != BBF_E_NOT_FOUND) r->bad++;
+        r->calls++;
+        id = id % 600 + 1;
+    }
+}
+static void req6_cases(void) {
+    bbf_error e;
+    bbf_jobs_config cfg;
+    bbf_jobs *js;
+    jc_arg a, b;
+    bbf_job *j1, *j2;
+    uint64_t id1, id2;
+    int st;
+    memset(&cfg, 0, sizeof cfg); cfg.abi = 1; cfg.size = (uint32_t)sizeof cfg; cfg.workers = 1; cfg.max_queued = 0;
+    qa_expect("JC-01", bbf_jobs_cancel_id(NULL, 1) == BBF_E_ARG, "NULL pool -> ARG (REQ-6)");
+    js = bbf_jobs_new(&cfg, &e);
+    if (!js) { qa_fail("JC-02", "bbf_jobs_new failed (%s)", bbf_status_name(e.code)); return; }
+    qa_expect("JC-02", bbf_jobs_cancel_id(js, 0) == BBF_E_ARG && bbf_jobs_cancel_id(js, 0xFFFFFFFFFFFFull) == BBF_E_NOT_FOUND,
+              "id 0 -> ARG; unknown id -> NOT_FOUND");
+    memset(&a, 0, sizeof a); memset(&b, 0, sizeof b);
+    j1 = bbf_job_submit(js, "qa", "jc-run", jc_until_cancel, &a, &e);
+    while (j1 && !a.started) qa_sleep_ms(1);
+    j2 = bbf_job_submit(js, "qa", "jc-queued", jc_mark, &b, &e);     /* one worker: stays queued behind j1 */
+    id1 = jc_id(js, "jc-run"); id2 = jc_id(js, "jc-queued");
+    st = bbf_jobs_cancel_id(js, id2);
+    qa_expect("JC-03", j2 && id2 && st == BBF_OK && bbf_jobs_cancel_id(js, id2) == BBF_OK, "queued job: cancel requested, repeat is idempotent (%s)", bbf_status_name(st));
+    {
+        double t0 = qa_wall();
+        st = bbf_jobs_cancel_id(js, id1);
+        qa_expect("JC-04", j1 && id1 && st == BBF_OK && qa_wall() - t0 < 0.05, "running job: request only, never blocks (%s)", bbf_status_name(st));
+    }
+    qa_expect("JC-05", j1 && bbf_job_wait(j1, 5000) == 1 && bbf_job_result(j1) == BBF_CANCELLED, "running job ends CANCELLED");
+    qa_expect("JC-06", j2 && bbf_job_wait(j2, 5000) == 1 && bbf_job_result(j2) == BBF_CANCELLED && b.ran == 0,
+              "cancelled queued job never runs its function (ran %d)", b.ran);
+    st = bbf_jobs_cancel_id(js, id1);
+    qa_expect("JC-07", st == BBF_E_STATE, "terminal job still held -> STATE, nothing changed (%s)", bbf_status_name(st));
+    bbf_job_release(j1); bbf_job_release(j2);
+    st = bbf_jobs_cancel_id(js, id2);
+    qa_expect("JC-08", st == BBF_E_STATE || st == BBF_E_NOT_FOUND, "terminal job after release -> STATE (history) or NOT_FOUND, never OK (%s)", bbf_status_name(st));
+    {   /* lifetime: cancel_id against ids that are being submitted, finished and released concurrently */
+        jc_race r;
+        qa_thread_t t;
+        int i, sub = 0;
+        memset(&r, 0, sizeof r); r.js = js;
+        t = qa_thread_start(jc_race_main, &r);
+        for (i = 0; i < 500; i++) {
+            bbf_job *j = bbf_job_submit(js, "qa", "jc-race", jc_noop, NULL, &e);
+            if (j) { sub++; if (i % 3 == 0) bbf_job_wait(j, 2000); bbf_job_release(j); }
+            else qa_sleep_ms(1);
+        }
+        r.stop = 1;
+        qa_thread_join(t);
+        qa_expect("JC-09", r.bad == 0 && sub > 0 && r.calls > 0, "cancel_id raced with submit/finish/release: %d calls, %d submits, only OK/STATE/NOT_FOUND (bad %d)",
+                  r.calls, sub, r.bad);
+    }
+    bbf_jobs_free(js);
+}
+
+/* REQ-7: bbf_path_check_local is exactly bbf_path_is_local plus a reason */
+static void req7_cases(const char *dir) {
+    static const char *const corpus[] = {
+        "\\\\server\\share\\x.bin", "//server/share/x.bin", "\\\\?\\UNC\\server\\share\\x", "\\\\.\\NUL", "\\\\?\\GLOBALROOT\\Device\\X",
+        "\\??\\C:\\x", "\\\\.\\pipe\\x", "\\Device\\HarddiskVolume1\\x", "", "C:", "Z:\\definitely\\absent\\x", "relative/dir/file.txt",
+        "\xff\xfe-not-utf8", "\\\\?\\C:\\Windows\\win.ini", "/tmp/qa-local", "C:\\Windows\\..\\Windows\\win.ini", NULL };
+    char local[1100];
+    int i, mism = 0, badreason = 0, n = 0;
+    char where[512] = "";
+    bbf_error e1, e2;
+    for (i = 0; corpus[i]; i++) {
+        int r = -1, a = bbf_path_is_local(corpus[i], &e1), b = bbf_path_check_local(corpus[i], &r, &e2);
+        n++;
+        if (a != b) { mism++; if (strlen(where) < 400) { size_t wl = strlen(where); if (snprintf(where + wl, sizeof where - wl, " [%d:%s/%s]", i, bbf_status_name(a), bbf_status_name(b)) < 0) where[0] = 0; } }
+        if ((b == BBF_OK) != (r == BBF_PATH_LOCAL) || r < 0 || r > 7) badreason++;
+    }
+    snprintf(local, sizeof local, "%s/req7-local.txt", dir);
+    wfile(local, "x");
+    {
+        int r = -1, a = bbf_path_is_local(local, &e1), b = bbf_path_check_local(local, &r, &e2);
+        n++;
+        if (a != b) mism++;
+        if ((b == BBF_OK) != (r == BBF_PATH_LOCAL)) badreason++;
+        qa_expect("PR-02", b == BBF_OK && r == BBF_PATH_LOCAL && bbf_path_check_local(local, NULL, &e2) == BBF_OK,
+                  "local file -> OK + LOCAL; NULL reason pointer accepted (%s, %s)", bbf_status_name(b), bbf_path_reason_name(r));
+    }
+    qa_expect("PR-01", mism == 0 && badreason == 0, "%d paths: check_local status == path_is_local status, reason LOCAL iff OK (mismatch %d%s, bad reason %d)",
+              n, mism, where, badreason);
+    {
+        int r = -1, b = bbf_path_check_local("\\\\server\\share\\x.bin", &r, &e2);
+        qa_expect("PR-03", b != BBF_OK && r == BBF_PATH_NETWORK, "UNC -> NETWORK (%s, %s)", bbf_status_name(b), bbf_path_reason_name(r));
+        b = bbf_path_check_local("", &r, &e2);
+        qa_expect("PR-04", b != BBF_OK && r == BBF_PATH_INVALID, "empty -> INVALID (%s, %s)", bbf_status_name(b), bbf_path_reason_name(r));
+#if defined(_WIN32)
+        b = bbf_path_check_local("\\\\.\\NUL", &r, &e2);
+        qa_expect("PR-05", b != BBF_OK && r == BBF_PATH_DEVICE, "\\\\.\\NUL -> DEVICE (%s, %s)", bbf_status_name(b), bbf_path_reason_name(r));
+#endif
+    }
+    {
+        int k, ok = 1;
+        for (k = 0; k <= 7; k++) { const char *nm = bbf_path_reason_name(k); if (!nm || !*nm) ok = 0; }
+        qa_expect("PR-06", ok && !strcmp(bbf_path_reason_name(BBF_PATH_LOCAL), "LOCAL"), "reason names 0..7 are non-empty; LOCAL for 0");
+    }
+    printf("   note: ONLINE_ONLY / CLOUD_PROVIDER reasons NOT RUN (need a real cloud provider placeholder)\n");
+}
+
+/* CR-C-05: long Unicode paths, sharing violations, atomic writes and hard links, CR-001 restrictions preserved */
+static QA_UNUSED int count_tmp_siblings(const char *dir, const char *base) {
+    int n = 0;
+#if defined(_WIN32)
+    wchar_t pat[2200];
+    WIN32_FIND_DATAW fd;
+    HANDLE h;
+    char p8[2100];
+    snprintf(p8, sizeof p8, "%s\\*", dir);
+    if (!MultiByteToWideChar(CP_UTF8, 0, p8, -1, pat, 2200)) return -1;
+    {   /* long directory: \\?\ form */
+        wchar_t full[2300];
+        DWORD k = GetFullPathNameW(pat, 2300, full, NULL);
+        if (k > 0 && k < 2290 && wcsncmp(full, L"\\\\?\\", 4)) { wchar_t t[2300]; wcscpy(t, L"\\\\?\\"); wcscat(t, full); h = FindFirstFileW(t, &fd); }
+        else h = FindFirstFileW(pat, &fd);
+    }
+    if (h == INVALID_HANDLE_VALUE) return -1;
+    do {
+        char nm[1100];
+        size_t bl = strlen(base), nl;
+        WideCharToMultiByte(CP_UTF8, 0, fd.cFileName, -1, nm, sizeof nm, NULL, NULL);
+        nl = strlen(nm);
+        if (nl >= bl + 4 && !strncmp(nm, base, bl) && !strcmp(nm + nl - 4, ".tmp")) n++;
+    } while (FindNextFileW(h, &fd));
+    FindClose(h);
+#else
+    (void)dir; (void)base;
+#endif
+    return n;
+}
+static void crc05_cases(const char *dir) {
+    char deep[2100], f1[2200], f2[2200];
+    int st, k;
+    size_t units = 0;
+    /* > MAX_PATH: Persian components with spaces */
+    snprintf(deep, sizeof deep, "%s/lp", dir);
+    for (k = 0; k < 8; k++) {
+        size_t l = strlen(deep);
+        if (snprintf(deep + l, sizeof deep - l, "/پوشه طولانی برای آزمون مسیر %d", k) >= (int)(sizeof deep - l)) break;
+    }
+    snprintf(f1, sizeof f1, "%s/فایل نهایی.bin", deep);
+#if defined(_WIN32)
+    { wchar_t w[2300]; int m = MultiByteToWideChar(CP_UTF8, 0, f1, -1, w, 2300); units = m > 0 ? (size_t)m - 1 : 0; }
+#else
+    units = strlen(f1);
+#endif
+    st = bbf_mkdirs(deep);
+    qa_expect("LP-01", units > 260 && st == BBF_OK && bbf_exists(deep) == 1, "mkdirs beyond MAX_PATH (%u UTF-16 units) (%s)", (unsigned)units, bbf_status_name(st));
+    st = bbf_write_file_atomic(f1, "long-path-payload", 17);
+    {
+        char *d = NULL; size_t l = 0; int r2 = bbf_read_file(f1, &d, &l);
+        qa_expect("LP-02", st == BBF_OK && r2 == BBF_OK && l == 17 && d && !memcmp(d, "long-path-payload", 17), "atomic write + read beyond MAX_PATH (%s, %s)",
+                  bbf_status_name(st), bbf_status_name(r2));
+        bbf_free(d);
+    }
+    {
+        char hx[65]; uint64_t by = 0;
+        st = bbf_sha256_file(f1, hx, &by);
+        qa_expect("LP-03", st == BBF_OK && by == 17, "sha256_file beyond MAX_PATH (%s, %llu bytes)", bbf_status_name(st), (unsigned long long)by);
+    }
+    {
+        bbf_file *f = NULL; bbf_error e; uint64_t sz = 0;
+        snprintf(f2, sizeof f2, "%s/stream.part", deep);
+        st = bbf_file_open(f2, BBF_FILE_CREATE_NEW, 64, &f, &e);
+        if (st == BBF_OK) { bbf_file_write(f, "abc", 3, &e); bbf_file_size(f, &sz); bbf_file_close(f); }
+        qa_expect("LP-04", st == BBF_OK && sz == 3, "bbf_file CREATE_NEW/write beyond MAX_PATH (%s)", bbf_status_name(st));
+        st = bbf_path_is_local(f2, &e);
+        qa_expect("LP-05", st == BBF_OK, "bbf_path_is_local walks a long local path (%s)", bbf_status_name(st));
+    }
+    {
+        char f3[2300];
+        snprintf(f3, sizeof f3, "%s/renamed.bin", deep);
+        st = bbf_rename(f2, f3);
+        qa_expect("LP-06", st == BBF_OK && bbf_exists(f3) == 1 && bbf_exists(f2) != 1 && bbf_remove(f3) == BBF_OK && bbf_exists(f3) != 1,
+                  "rename + remove beyond MAX_PATH (%s)", bbf_status_name(st));
+    }
+    {   /* the long form names the same object as the short form: ".." normalised before the \\?\ prefix */
+        char viadots[2300]; char *d = NULL; size_t l = 0;
+        if (snprintf(viadots, sizeof viadots, "%s/../%s/فایل نهایی.bin", deep, strrchr(deep, '/') + 1) >= (int)sizeof viadots) st = BBF_E_ARG;
+        else st = bbf_read_file(viadots, &d, &l);
+        qa_expect("LP-07", st == BBF_OK && l == 17, "'..' in a long path is normalised to the same file (%s)", bbf_status_name(st));
+        bbf_free(d);
+    }
+#if defined(_WIN32)
+    {   /* CR-001 restrictions preserved for long forms */
+        char unc[2300]; bbf_error e; bbf_file *f = NULL; int a, b2, r = -1;
+        snprintf(unc, sizeof unc, "\\\\localhost\\C$%s", deep + 2);
+        for (k = (int)strlen(unc); k < 400 && k < (int)sizeof unc - 1; k++) unc[k] = 'u';
+        unc[k] = 0;
+        for (k = 2; unc[k]; k++) if (unc[k] == '/') unc[k] = '\\';
+        a = bbf_path_is_local(unc, &e);
+        b2 = bbf_file_open(unc, BBF_FILE_READ, 0, &f, &e); bbf_file_close(f); f = NULL;
+        bbf_path_check_local(unc, &r, &e);
+        qa_expect("LP-08", a == BBF_E_FORBIDDEN && b2 != BBF_OK && r == BBF_PATH_NETWORK, "long UNC path still refused, never prefixed into a local form (%s, %s, %s)",
+                  bbf_status_name(a), bbf_status_name(b2), bbf_path_reason_name(r));
+        snprintf(unc, sizeof unc, "\\\\?\\UNC\\localhost\\C$\\%0300d", 0);
+        a = bbf_path_is_local(unc, &e);
+        qa_expect("LP-09", a != BBF_OK, "long \\\\?\\UNC\\ path refused (%s)", bbf_status_name(a));
+    }
+    {   /* sharing violation -> BUSY */
+        wchar_t w[2300]; HANDLE h; char hx[65]; char *d = NULL; size_t l = 0; bbf_file *f = NULL; bbf_error e; int r1, r2, r3;
+        char lk[2300];
+        snprintf(lk, sizeof lk, "%s/locked.bin", deep);
+        bbf_write_file_atomic(lk, "locked", 6);
+        { wchar_t t[2300]; MultiByteToWideChar(CP_UTF8, 0, lk, -1, t, 2300); { DWORD q = GetFullPathNameW(t, 2290, w, NULL); (void)q; }
+          { wchar_t pre[2300]; wcscpy(pre, L"\\\\?\\"); wcscat(pre, w); wcscpy(w, pre); } }
+        h = CreateFileW(w, GENERIC_READ | GENERIC_WRITE, 0, NULL, OPEN_EXISTING, 0, NULL);
+        if (h != INVALID_HANDLE_VALUE) {
+            r1 = bbf_read_file(lk, &d, &l); bbf_free(d);
+            r2 = bbf_sha256_file(lk, hx, NULL);
+            r3 = bbf_file_open(lk, BBF_FILE_READ, 0, &f, &e); bbf_file_close(f);
+            CloseHandle(h);
+            qa_expect("SV-01", r1 == BBF_E_BUSY && r2 == BBF_E_BUSY && r3 == BBF_E_BUSY, "sharing violation -> BUSY for read_file, sha256_file, bbf_file (%s, %s, %s)",
+                      bbf_status_name(r1), bbf_status_name(r2), bbf_status_name(r3));
+        } else qa_fail("SV-01", "cannot hold an exclusive handle on the long path (%lu)", (unsigned long)GetLastError());
+    }
+#endif
+    {   /* atomic write never writes through a hard link at the destination; no temp file left */
+        char other[2300], dst[2300], oldtmp[2300];
+        snprintf(other, sizeof other, "%s/aw-other.txt", dir); snprintf(dst, sizeof dst, "%s/aw-dst.txt", dir);
+        if (snprintf(oldtmp, sizeof oldtmp, "%s.tmp", dst) >= (int)sizeof oldtmp) oldtmp[0] = 0;
+        wfile(other, "PRECIOUS");
+        wfile(oldtmp, "PLANTED");
+        if (mk_hardlink(other, dst)) {
+            st = bbf_write_file_atomic(dst, "NEW", 3);
+            qa_expect("AW-01", st == BBF_OK && fcontent(other, "PRECIOUS") && fcontent(dst, "NEW"), "atomic write onto a hard-linked destination replaces the name, other file untouched (%s)",
+                      bbf_status_name(st));
+            qa_expect("AW-02", fcontent(oldtmp, "PLANTED"), "a pre-placed '<path>.tmp' is never opened or truncated");
+#if defined(_WIN32)
+            {
+                int left = count_tmp_siblings(dir, "aw-dst.txt");
+                qa_expect("AW-03", left == 1, "only the planted '<path>.tmp' remains; the writer left no temporary file (%d *.tmp)", left);
+            }
+#endif
+        } else qa_blocked("AW-01", "cannot create a hard link");
+        printf("   observation F-34: bbf_write_file_atomic temporary name is '<path>.<pid>-<n>.tmp'; bbf_platform.h still documents '<path>.tmp'\n");
+    }
+    bbf_rmtree(deep);
+}
+
+/* F-27 refinements, F-31 limits and exact-size streaming */
+static void r2_net_cases(const char *dir) {
+    bbf_error e;
+    char *d = NULL, part[1100];
+    size_t l = 0;
+    int st;
+    qa_thread_t t;
+    bbf_net_authorize(1, "E-QA r2");
+    {   /* revoke + immediate re-grant: the old request must not be revived by the new grant */
+        later_t lt = { 250, NULL, 1 };
+        int ok0 = srv.hits_ok;
+        t = qa_thread_start(later_main, &lt);
+        qa_sleep_ms(300);
+        bbf_net_authorize(1, "E-QA re-grant");
+        st = get("/redir-slow", 64, 5, NULL, &d, &l, &e);   /* started after the re-grant: must succeed */
+        qa_thread_join(t);
+        qa_expect("NA-13", st == BBF_OK && srv.hits_ok == ok0 + 1, "a request started under a new grant succeeds (%s)", bbf_status_name(st));
+        bbf_free(d); d = NULL;
+    }
+    {   /* revoked at 250 ms and re-granted at 400 ms, before the 302 arrives at 700 ms: the old request stays dead */
+        later_t lr = { 250, NULL, 1 }, lg = { 400, NULL, 2 };
+        qa_thread_t t2;
+        int ok0 = srv.hits_ok;
+        bbf_net_authorize(1, "E-QA");
+        t = qa_thread_start(later_main, &lr);
+        t2 = qa_thread_start(later_main, &lg);
+        st = get("/redir-slow", 64, 5, NULL, &d, &l, &e);
+        qa_thread_join(t); qa_thread_join(t2);
+        qa_expect("NA-14", st == BBF_E_FORBIDDEN && srv.hits_ok == ok0 && d == NULL,
+                  "revoke then re-grant during a request: the new grant never revives it, no redirect hop (%s, hop %s)", bbf_status_name(st),
+                  srv.hits_ok > ok0 ? "OPENED" : "not opened");
+        bbf_free(d); d = NULL;
+        bbf_net_authorize(1, "E-QA");
+    }
+    {   /* re-authorizing while authorized keeps the grant: no spurious abort */
+        bbf_net_request rq; later_t lt = { 300, NULL, 2 };
+        BBF_STRUCT_INIT_HEADER(rq, bbf_net_request, 1); rq.url = U("/slow"); rq.max_bytes = 1 << 20;
+        snprintf(part, sizeof part, "%s/regrant.part", dir);
+        t = qa_thread_start(later_main, &lt);
+        st = bbf_net_download(&rq, part, 0, NULL, &e);
+        qa_thread_join(t);
+        qa_expect("NA-15", st == BBF_OK && fsize(part) == 65536, "grant while authorized does not abort a running download (%s, %lld bytes)",
+                  bbf_status_name(st), (long long)fsize(part));
+    }
+    {   /* handle lifetime: revoke / cancel at many points of a request; only defined outcomes, no crash */
+        int i, bad = 0;
+        for (i = 0; i < 24; i++) {
+            volatile int cancel = 0;
+            later_t lt;
+            bbf_net_request rq;
+            bbf_net_authorize(1, "E-QA stress");
+            lt.delay_ms = (i * 7) % 90; lt.flag = (i & 1) ? &cancel : NULL; lt.revoke = !(i & 1);
+            BBF_STRUCT_INIT_HEADER(rq, bbf_net_request, 1); rq.url = U((i % 3) ? "/slow" : "/redir-slow"); rq.max_bytes = 1 << 20; rq.cancel = &cancel;
+            rq.total_timeout_ms = 10000;
+            t = qa_thread_start(later_main, &lt);
+            st = bbf_net_get(&rq, NULL, &d, &l, &e);
+            qa_thread_join(t);
+            if (!(st == BBF_OK || st == BBF_E_FORBIDDEN || st == BBF_CANCELLED) || (st != BBF_OK && d)) bad++;
+            bbf_free(d); d = NULL;
+        }
+        bbf_net_authorize(1, "E-QA");
+        qa_expect("NA-16", bad == 0, "24 revoke/cancel points across connect, redirect and body: only OK/FORBIDDEN/CANCELLED, nothing returned on refusal (bad %d)", bad);
+    }
+    /* F-31 */
+    {
+        bbf_net_request rq; BBF_STRUCT_INIT_HEADER(rq, bbf_net_request, 1); rq.url = U("/ok"); rq.max_bytes = (uint64_t)BBF_NET_GET_MAX + 1;
+        st = bbf_net_get(&rq, NULL, &d, &l, &e);
+        qa_expect("NB-08", st == BBF_E_ARG && d == NULL, "bbf_net_get above BBF_NET_GET_MAX (16 MiB) refused (%s)", bbf_status_name(st));
+        bbf_free(d); d = NULL;
+        rq.max_bytes = BBF_NET_GET_MAX;
+        st = bbf_net_get(&rq, NULL, &d, &l, &e);
+        qa_expect("NB-09", st == BBF_OK && l == 5 && BBF_NET_GET_MAX == 16u * 1024u * 1024u, "exactly 16 MiB bound accepted (%s)", bbf_status_name(st));
+        bbf_free(d); d = NULL;
+    }
+    {
+        const bbf_transport *tr = bbf_net_transport();
+        snprintf(part, sizeof part, "%s/huge.part", dir);
+        st = tr && tr->download ? tr->download(tr->user, U("/huge-cl"), part, 0, NULL, NULL, NULL, &e) : BBF_E_INTERNAL;
+        qa_expect("NB-10", st == BBF_E_UNSAFE && fsize(part) <= 0 && BBF_NET_ADAPTER_DOWNLOAD_MAX == (uint64_t)2 * 1024 * 1024 * 1024,
+                  "generic adapter refuses a 3 GB Content-Length before the body (2 GiB ceiling) (%s, %lld bytes)", bbf_status_name(st), (long long)fsize(part));
+    }
+    {   /* exact-size streaming path used by D (manifest archive_bytes) */
+        bbf_net_request rq; BBF_STRUCT_INIT_HEADER(rq, bbf_net_request, 1); rq.url = U("/ten"); rq.max_bytes = 10;
+        snprintf(part, sizeof part, "%s/exact.part", dir);
+        st = bbf_net_download(&rq, part, 0, NULL, &e);
+        qa_expect("NB-11", st == BBF_OK && fcontent(part, "0123456789"), "exact bound (10) streams the whole body (%s)", bbf_status_name(st));
+        rq.max_bytes = 9;
+        st = bbf_net_download(&rq, part, 0, NULL, &e);
+        qa_expect("NB-12", st == BBF_E_UNSAFE && fsize(part) <= 9, "bound one byte short -> UNSAFE before the body (%s, %lld bytes)", bbf_status_name(st), (long long)fsize(part));
+    }
+    {   /* F-24 ordering on downloads (observation): is an existing partial file touched before a header is refused? */
+        bbf_net_request rq; BBF_STRUCT_INIT_HEADER(rq, bbf_net_request, 1); rq.url = U("/ok"); rq.max_bytes = 64; rq.accept = "bad\r\nX: 1";
+        snprintf(part, sizeof part, "%s/keep.part", dir);
+        wfile(part, "PARTIAL");
+        st = bbf_net_download(&rq, part, 0, NULL, &e);
+        printf("   observation NH-09 (P3): download with a refused header -> %s; existing partial file %s\n", bbf_status_name(st),
+               fcontent(part, "PARTIAL") ? "kept" : "TRUNCATED before the refusal");
+    }
+}
+#endif
+
 int main(int argc, char **argv) {
     char dir[512];
     qa_thread_t t;
     bbf_error e;
     (void)argc; (void)argv;
     qa_begin("cr002");
+#if !defined(_WIN32)
+    signal(SIGPIPE, SIG_IGN);   /* the fixture writes to peers that hang up on purpose (QA fix: Linux runs died on SIGPIPE) */
+#endif
     bbf_platform_init(&e);
     if (qa_tmpdir(dir, sizeof dir, "cr002") != 0) { qa_fail("CR-00", "temp dir"); return qa_end(); }
     {
@@ -842,9 +1219,19 @@ int main(int argc, char **argv) {
     act_cases(dir);
     proc_cases();
     src_cases();
+#if defined(BBF_NET_GET_MAX)
+    req6_cases();
+    req7_cases(dir);
+    crc05_cases(dir);
+#else
+    qa_fail("R2-00", "contract v1.2.0 r2 symbols (BBF_NET_GET_MAX ...) absent: this is the rejected r1 tree");
+#endif
     if (!srv_start()) { qa_fail("NET-00", "loopback fixture server"); return qa_end(); }
     t = qa_thread_start(srv_main, NULL);
     net_cases(dir);
+#if defined(BBF_NET_GET_MAX)
+    r2_net_cases(dir);
+#endif
     bbf_net_authorize(0, "E-QA done");
     srv_stop(t);
     return qa_end();

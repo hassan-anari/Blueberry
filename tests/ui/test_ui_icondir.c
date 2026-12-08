@@ -61,14 +61,14 @@ static int pointing(bb_shell *sh, int x0, int y0, int x1, int y1, int arrow, con
 }
 
 static int control_points(bb_shell *sh, const char *name, int arrow, const char *tag) {
-    cui_rect r;
+    cui_rect r = { 0, 0, 0, 0 };
     if (!find_rect(sh, name, &r)) { fprintf(stdout, "icondir %s: control \"%s\" not found\n", tag, name); return 0; }
     return pointing(sh, (int)r.x + 2, (int)r.y + 2, (int)(r.x + r.w) - 2, (int)(r.y + r.h) - 2, arrow, tag);
 }
 
 /* trailing icon of a text button: the last 26 px in reading direction */
 static int trailing_points(bb_shell *sh, const char *name, int rtl, const char *tag) {
-    cui_rect r;
+    cui_rect r = { 0, 0, 0, 0 };
     int x0, x1;
     if (!find_rect(sh, name, &r)) { fprintf(stdout, "icondir %s: control \"%s\" not found\n", tag, name); return 0; }
     x0 = rtl ? (int)r.x + 3 : (int)(r.x + r.w) - 29;

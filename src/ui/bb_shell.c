@@ -133,6 +133,8 @@ typedef struct nav_paint {
     int selected, rtl, collapsed, focused;
     cui_font font;
     float size;
+    int hovered;
+    cui_color hover;
 } nav_paint;
 
 static void paint_nav(cui_ctx *ui, cui_rect r, void *user) {
@@ -140,6 +142,7 @@ static void paint_nav(cui_ctx *ui, cui_rect r, void *user) {
     float ix, tx;
     cui_rect ir;
     if (p->fill.a) cui_draw_rect(ui, r, CUI_CORNERS(8), p->fill);
+    else if (p->hovered) cui_draw_rect(ui, r, CUI_CORNERS(8), p->hover);
     if (p->selected) {
         cui_rect ind = { p->rtl ? r.x + r.w - 3 : r.x, r.y + 9, 3, r.h - 18 };
         cui_draw_rect(ui, ind, CUI_CORNERS(1.5f), p->ind);
@@ -192,11 +195,15 @@ bool bb_nav_row(bb_shell *sh, const char *id, const char *icon, const char *labe
     p.focus = bb_c(sh, BB_ROLE_FOCUS);
     p.focused = cui_focus_visible(ui, cid);
     if (selected) p.fill = bb_c(sh, BB_ROLE_ELEVATED);
+    /* Hover (owner report 2026-12-08): 27f99c6 called cui_request_redraw() on EVERY frame while a row stayed hovered,
+     * i.e. continuous rendering under a resting pointer, and painted nothing for it. Now the row paints the hover
+     * tint from the previous frame's answer and the frame asks for exactly one more frame when the hovered row
+     * changes (frame(): nav_hover vs nav_hover_next). A resting pointer costs nothing. */
+    p.hovered = !selected && !disabled && sh->nav_hover == cid;
+    p.hover = with_alpha(bb_c(sh, BB_ROLE_TEXT), 15);   /* the shell's hover tint (+6 % text, sync_theme) */
     r = cui_canvas_ex(ui, id, collapsed ? CUI_PX(40) : CUI_FILL, CUI_PX(40), paint_nav, &p, sizeof p, &o);
-    if (r.hovered && !selected && !disabled) {
-        /* hover overlay drawn next frame through the fill (cheap and calm) */
-        cui_request_redraw(ui);
-    }
+    if (r.hovered && !selected && !disabled) sh->nav_hover_next = cid;
+    if (!strcmp(id, "nav-settings")) sh->probe_nav_rect = cui_last_rect(ui);
     {
         char nm[160];
         snprintf(nm, sizeof nm, "%s%s%s", label, tag ? ", " : "", tag ? tag : "");
@@ -573,6 +580,38 @@ static void build_today(bb_shell *sh) {
     }
 }
 
+/* Event-driven rendering (owner report 2026-12-08). CUI draws a frame only for input, a requested redraw, or a
+ * wakeup that is due; this decides the latter two for the shell, once per frame:
+ *  - hovered sidebar row changed: one more frame (the tint follows), never a frame per frame;
+ *  - jobs queued or running: a frame every 0.5 s for progress, only while some job is active and the window is not
+ *    minimized (the summary text is also the UIA live region, so it must keep updating while visible);
+ *  - the date line: one wakeup at the next local midnight (capped at an hour, CUI's timer range).
+ * Animations, caret blink, tooltips and toasts ask CUI themselves; UIA events and IME input arrive as messages. */
+static void schedule(bb_shell *sh) {
+    cui_ctx *ui = sh->ui;
+    if (sh->nav_hover_next != sh->nav_hover) {
+        sh->nav_hover = sh->nav_hover_next;
+        cui_request_redraw(ui);
+    }
+    sh->nav_hover_next = 0;
+    if (!sh->minimized && sh->st->jobs_status == BBF_OK && sh->st->svc.jobs &&
+        bbf_jobs_active((bbf_jobs *)sh->st->svc.jobs, NULL) > 0)
+        cui_request_wakeup(ui, 0.5f);
+    {
+        time_t now = time(NULL);
+        struct tm tmv;
+        long left;
+        bb_localtime(now, &tmv);
+        left = 86400L - (tmv.tm_hour * 3600L + tmv.tm_min * 60L + tmv.tm_sec) + 1;
+        cui_request_wakeup(ui, (float)(left < 3600 ? left : 3600));
+    }
+}
+
+int bb_shell_wants_frame(bb_shell *sh, float *wake) {
+    if (wake) *wake = sh && sh->ui ? cui_next_wakeup(sh->ui) : -1.0f;
+    return sh && sh->ui && cui_needs_redraw(sh->ui);
+}
+
 static void frame(bb_shell *sh) {
     cui_ctx *ui = sh->ui;
     int bare;
@@ -597,6 +636,7 @@ static void frame(bb_shell *sh) {
     overlays(sh);
     bb_overlay_check_route(sh);   /* any navigation this frame (sidebar, tabs, Alt+arrows, palette) closes OV-03 */
     if (sh->st->settings_status == BBF_OK) bb_ui_state_save_ui(sh->st, "ui.route");   /* writes only on change */
+    schedule(sh);
     sh->frame_count++;
 }
 
@@ -742,12 +782,20 @@ typedef struct selftest_cap { char dir[400]; FILE *manifest; int shot, frame, sa
 int bb_uia_walk_start(void *hwnd, const char *tsv_path);   /* bb_uia_selftest_win32.c */
 int bb_uia_walk_poll(char *summary, size_t cap);
 
-/* Selftest only: CI desktops are often 1024 x 768, and Windows clamps a window to the screen through
- * WM_GETMINMAXINFO. The hidden self-test window lifts that clamp so the requested design sizes are really rendered. */
-static WNDPROC selftest_prev_proc;
-static LRESULT CALLBACK selftest_proc(HWND w, UINT m, WPARAM wp, LPARAM lp) {
-    LRESULT r = CallWindowProcW(selftest_prev_proc, w, m, wp, lp);
-    if (m == WM_GETMINMAXINFO) {
+/* One window subclass for every mode.
+ * - WM_SETTINGCHANGE / WM_THEMECHANGED / WM_SYSCOLORCHANGE: Windows broadcasts these when the app theme or the
+ *   animation setting changes; the message itself wakes the event loop, and the shell re-reads the registry once.
+ *   (27f99c6 re-read it every 120 frames, which only worked because the window was redrawn continuously.)
+ * - Selftest only: CI desktops are often 1024 x 768, and Windows clamps a window to the screen through
+ *   WM_GETMINMAXINFO. The hidden self-test window lifts that clamp so the requested design sizes are really rendered. */
+static WNDPROC shell_prev_proc;
+static bb_shell *shell_proc_owner;
+static int shell_proc_unclamp;
+static LRESULT CALLBACK shell_proc(HWND w, UINT m, WPARAM wp, LPARAM lp) {
+    LRESULT r = CallWindowProcW(shell_prev_proc, w, m, wp, lp);
+    if ((m == WM_SETTINGCHANGE || m == WM_THEMECHANGED || m == WM_SYSCOLORCHANGE) && shell_proc_owner)
+        shell_proc_owner->os_settings_dirty = 1;
+    if (m == WM_GETMINMAXINFO && shell_proc_unclamp) {
         MINMAXINFO *mm = (MINMAXINFO *)lp;
         mm->ptMaxTrackSize.x = 8192;
         mm->ptMaxTrackSize.y = 8192;
@@ -756,11 +804,94 @@ static LRESULT CALLBACK selftest_proc(HWND w, UINT m, WPARAM wp, LPARAM lp) {
     return r;
 }
 
-static void selftest_unclamp(cui_app *app) {
+static void shell_subclass(bb_shell *sh, cui_app *app, int unclamp) {
     HWND w = (HWND)cui_app_native_window(app);
     if (!w) return;
-    selftest_prev_proc = (WNDPROC)(LONG_PTR)GetWindowLongPtrW(w, GWLP_WNDPROC);
-    if (selftest_prev_proc) SetWindowLongPtrW(w, GWLP_WNDPROC, (LONG_PTR)selftest_proc);
+    shell_proc_owner = sh;
+    shell_proc_unclamp = unclamp;
+    shell_prev_proc = (WNDPROC)(LONG_PTR)GetWindowLongPtrW(w, GWLP_WNDPROC);
+    if (shell_prev_proc) SetWindowLongPtrW(w, GWLP_WNDPROC, (LONG_PTR)shell_proc);
+}
+
+static void read_os_settings(bb_shell *sh) {
+    int dark = os_dark_now();
+    if (dark != sh->last_os_dark) { sh->last_os_dark = dark; bb_theme_set_os(&sh->st->theme, dark >= 0, dark > 0); }
+    if (sh->st->reduce_motion_follow_os) {   /* ui.reduce_motion absent: Windows "Animation effects" */
+        BOOL anim = TRUE;
+        if (SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &anim, 0)) sh->st->reduce_motion = !anim;
+    }
+}
+
+/* ------------------------------------------------------------------ BB_UI_IDLE_PROBE=1 (Windows engineering evidence)
+ * Measures what the PRODUCTION loop does when nothing happens: no forced redraws (unlike the self-test), the real
+ * event wait, the real backend (CUI_RENDERER=software|opengl picks one; auto otherwise). A hidden window, then:
+ *   idle     3 s, pointer outside the window;
+ *   hover    3 s after ONE WM_MOUSEMOVE that leaves the pointer resting on the "Settings" sidebar row;
+ *   overlay  3 s with OV-03 open (popover entrance animation included), pointer resting on the content.
+ * Each frame here is one render and one present by CUI. The probe only observes between frames and asks CUI for a
+ * single wake at the end of each window, which is counted. Prints one line, writes it to $BB_UI_SELFTEST_DIR or
+ * ./evidence/ui-idle.txt when ./evidence exists, and fails when a window exceeds its bound. This is a frame count
+ * on whatever machine runs it (CI: no physical GPU), not a CPU/GPU utilisation measurement. */
+typedef struct idle_probe { int phase, f0, frames[3]; ULONGLONG t0; } idle_probe;
+#define PROBE_WINDOW_MS 3000
+static const int probe_bound[3] = { 3, 30, 45 };
+static const char *const probe_name[3] = { "idle", "hover", "overlay" };
+
+static void probe_mouse(cui_app *app, float x, float y) {
+    HWND w = (HWND)cui_app_native_window(app);
+    float s = cui_dpi_scale(cui_app_ui(app));
+    if (w) PostMessageW(w, WM_MOUSEMOVE, 0, MAKELPARAM((int)(x * s), (int)(y * s)));
+}
+
+/* returns 1 when finished */
+static int idle_probe_after(bb_shell *sh, cui_app *app, idle_probe *p) {
+    ULONGLONG now = GetTickCount64();
+    float wake;
+    if (p->phase == 0) {   /* settle: start once a frame asks for nothing more (fonts, first layout, fades) */
+        if ((++p->f0 < 3 || bb_shell_wants_frame(sh, &wake)) && p->f0 < 600) {
+            cui_request_wakeup(cui_app_ui(app), 0.05f);
+            return 0;
+        }
+        p->phase = 1;
+        p->t0 = now;
+        p->f0 = sh->frame_count;
+    } else if (now - p->t0 >= PROBE_WINDOW_MS) {
+        p->frames[p->phase - 1] = sh->frame_count - p->f0;
+        if (p->phase == 3) return 1;
+        p->phase++;
+        p->t0 = now;
+        p->f0 = sh->frame_count;
+        if (p->phase == 2) {   /* one pointer move onto a sidebar row, then nothing */
+            cui_rect r = sh->probe_nav_rect;
+            probe_mouse(app, r.x + r.w / 2, r.y + r.h / 2);
+        } else {
+            bb_overlay_set(sh, BB_OV_JOBS, 0);
+            probe_mouse(app, sh->width * 0.5f, sh->height * 0.75f);
+        }
+    }
+    cui_request_wakeup(cui_app_ui(app), (float)(PROBE_WINDOW_MS - (int)(GetTickCount64() - p->t0) + 5) / 1000.0f);
+    return 0;
+}
+
+static int idle_probe_report(bb_shell *sh, cui_app *app, const idle_probe *p) {
+    char line[320], path[460];
+    const char *env = getenv("BB_UI_SELFTEST_DIR");
+    DWORD a = GetFileAttributesA("evidence");
+    int i, ok = 1;
+    FILE *f = NULL;
+    for (i = 0; i < 3; i++) ok &= p->frames[i] <= probe_bound[i];
+    snprintf(line, sizeof line,
+             "ui idle probe: backend %s, %s %d frames/3 s (bound %d), %s %d frames/3 s (bound %d), %s %d frames/3 s (bound %d), %s\n",
+             cui_app_backend(app), probe_name[0], p->frames[0], probe_bound[0], probe_name[1], p->frames[1], probe_bound[1],
+             probe_name[2], p->frames[2], probe_bound[2], ok ? "PASS" : "FAIL");
+    fputs(line, stdout);
+    (void)sh;
+    if (env && *env) snprintf(path, sizeof path, "%s/ui-idle.txt", env);
+    else if (a != INVALID_FILE_ATTRIBUTES && (a & FILE_ATTRIBUTE_DIRECTORY)) snprintf(path, sizeof path, "evidence/ui-idle.txt");
+    else path[0] = 0;
+    if (path[0]) f = fopen(path, "ab");
+    if (f) { fputs(line, f); fclose(f); }
+    return ok;
 }
 
 static void selftest_open(selftest_cap *c) {
@@ -874,10 +1005,12 @@ int bb_shell_run(bb_shell *sh, bbf_error *err) {
 #if defined(BB_UI_WIN32)
     cui_app_desc d;
     cui_app *app;
-    int selftest, frames_run = 0;
+    int selftest, probe, frames_run = 0;
     selftest_cap cap;
+    idle_probe prb;
     if (!sh) return bbf_err(err, BBF_E_ARG, "ui", "NULL shell");
     memset(&cap, 0, sizeof cap);
+    memset(&prb, 0, sizeof prb);
     memset(&d, 0, sizeof d);
     d.title = bb_identity_name(sh->st->locale);
     d.width = 1440; d.height = 900;
@@ -887,7 +1020,9 @@ int bb_shell_run(bb_shell *sh, bbf_error *err) {
     /* BB_UI_SELFTEST=1: hidden window, a bounded number of real frames through the Win32 backend, then exit 0.
      * Lets CI smoke-test the native shell without an interactive session (not a visual or input test). */
     selftest = getenv("BB_UI_SELFTEST") && !strcmp(getenv("BB_UI_SELFTEST"), "1");
-    d.hidden = selftest;
+    /* BB_UI_IDLE_PROBE=1: hidden window, production scheduling, frame counts while idle (see idle_probe_after) */
+    probe = !selftest && getenv("BB_UI_IDLE_PROBE") && !strcmp(getenv("BB_UI_IDLE_PROBE"), "1");
+    d.hidden = selftest || probe;
     app = cui_app_create(&d);
     if (!app) return bbf_err(err, BBF_E_UNAVAILABLE, "ui", "could not create the native window");
     sh->app = app;
@@ -898,24 +1033,33 @@ int bb_shell_run(bb_shell *sh, bbf_error *err) {
         return bbf_err(err, BBF_E_INTERNAL, "ui", "embedded fonts failed to load");
     }
     sh->fonts_ok = 1;
-    if (selftest) { selftest_open(&cap); selftest_unclamp(app); }
+    if (selftest) selftest_open(&cap);
+    shell_subclass(sh, app, selftest);
+    snprintf(sh->title_set, sizeof sh->title_set, "%s", d.title);
+    if (!selftest) read_os_settings(sh);   /* the self-test sets its own themes; it never followed the OS */
     while (cui_app_frame(app)) {
-        if (!selftest && (sh->frame_count % 120) == 0) {   /* System mode follows OS appearance changes (registry read) */
-            int dark = os_dark_now();
-            if (dark != sh->last_os_dark) { sh->last_os_dark = dark; bb_theme_set_os(&sh->st->theme, dark >= 0, dark > 0); }
-            if (sh->st->reduce_motion_follow_os) {   /* ui.reduce_motion absent: Windows "Animation effects" */
-                BOOL anim = TRUE;
-                if (SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &anim, 0)) sh->st->reduce_motion = !anim;
-            }
-        }
+        if (sh->os_settings_dirty && !selftest) { sh->os_settings_dirty = 0; read_os_settings(sh); }
+        sh->minimized = cui_app_window_state(app) == CUI_WINDOW_MINIMIZED;
         if (selftest) selftest_step(sh, app, &cap, frames_run);
         win_frame(cui_app_ui(app), sh);
-        cui_app_set_title(app, bb_identity_name(sh->st->locale));
-        if (selftest) {
+        {   /* the title only when it changes: cui_app_set_title() also requests a redraw, and 27f99c6 called it after
+             * every frame, which kept the window redrawing at the display rate forever (owner report 2026-12-08) */
+            const char *t = bb_identity_name(sh->st->locale);
+            if (strcmp(t, sh->title_set)) { snprintf(sh->title_set, sizeof sh->title_set, "%s", t); cui_app_set_title(app, t); }
+        }
+        if (selftest) {   /* self-test scheduling only: it captures screenshots on a fixed frame budget */
             cui_request_redraw(cui_app_ui(app));
             frames_run++;
             if (selftest_after(sh, app, &cap)) cui_app_quit(app);
+        } else if (probe && idle_probe_after(sh, app, &prb)) {
+            cui_app_quit(app);
         }
+    }
+    if (probe && !idle_probe_report(sh, app, &prb)) {
+        cui_app_destroy(app);
+        sh->app = NULL;
+        sh->ui = NULL;
+        return bbf_err(err, BBF_E_IO, "ui", "idle probe: the window rendered while idle");
     }
     if (selftest) {
         if (cap.manifest) fclose(cap.manifest);

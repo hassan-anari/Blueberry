@@ -43,7 +43,7 @@ static void click_at(bb_shell *sh, float x, float y) {
 }
 
 static int click_nth(bb_shell *sh, const char *name, int nth) {
-    cui_rect r;
+    cui_rect r = { 0, 0, 0, 0 };
     if (find_nth(sh, name, nth, &r) < 0) { fprintf(stderr, "control not found: %s #%d\n", name, nth); return 0; }
     click_at(sh, r.x + r.w / 2, r.y + r.h / 2);
     return 1;
@@ -76,7 +76,7 @@ static int stays(bb_shell *sh, int want) {
 static int inside(cui_rect a, float w, float h) { return a.x >= 0 && a.y >= 0 && a.x + a.w <= w + 0.5f && a.y + a.h <= h + 0.5f; }
 
 static void placement(bb_shell *sh, const char *tag) {
-    cui_rect trig, panel;
+    cui_rect trig = { 0, 0, 0, 0 }, panel;
     int fa = bb_rtl(sh);
     CHECK(find(sh, bb_t(sh, "shell.jobs"), &trig) >= 0);
     panel = bb_overlay_panel_rect(sh);
@@ -102,7 +102,7 @@ int main(void) {
     bbf_job *j;
     bbf_ui_services svc;
     int loc;
-    cui_rect content;
+    cui_rect content = { 0, 0, 0, 0 };
 
     setvbuf(stdout, NULL, _IONBF, 0);
     BBF_STRUCT_INIT_HEADER(jc, bbf_jobs_config, 1);

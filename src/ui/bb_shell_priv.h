@@ -70,8 +70,13 @@ struct bb_shell {
     bool ov_mouse_down;              /* pointer button state last frame (press edge for outside dismissal) */
     cui_id ov_anchor;                /* the jobs button's id when the popover was placed */
     cui_rect ov_panel;               /* where the panel was laid out (tests, placement checks) */
-    /* idle rendering (owner report 2026-12-08): what the frame asked of the host */
-    char title_set[160];             /* window title last given to the OS (set only on change) */
+    /* idle rendering (owner report 2026-12-08): a static UI draws nothing until input, a timer or a state change */
+    char title_set[160];             /* window title last given to the OS (set only on change: setting it redraws) */
+    cui_id nav_hover, nav_hover_next;   /* hovered sidebar row: painted from last frame's answer, redraw only on change */
+    int minimized;                   /* host window minimized: no periodic wakeups */
+    volatile int os_settings_dirty;  /* WM_SETTINGCHANGE / WM_THEMECHANGED seen: re-read theme and animation settings */
+    unsigned long long redraw_requests;  /* frames that ended asking for another frame (tests, probe) */
+    cui_rect probe_nav_rect;         /* idle probe: where the "Settings" row is (stationary hover target) */
 };
 
 /* tokens -> CUI */
@@ -93,6 +98,10 @@ void bb_status_line(bb_shell *sh, const char *icon, int role, const char *text);
 void bb_note_focus(bb_shell *sh, const char *name);   /* records the focused control's accessible name */
 /* BB-CUI-003: describe a control for UI Automation (id 0 = the previous component); no-op without a client */
 void bb_a11y(bb_shell *sh, cui_id id, int role, const char *name, const char *value, unsigned state);
+
+/* idle rendering: what the frame asked of the host (1 = wants another frame now; wake = seconds until a timed
+ * frame, or < 0 for "only on input") */
+int bb_shell_wants_frame(bb_shell *sh, float *wake);
 
 /* views */
 #include <time.h>

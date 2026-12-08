@@ -35,6 +35,18 @@ if(BB_UI_NATIVE)
   target_compile_definitions(test_ui_icondir PRIVATE BB_UI_EVIDENCE="${BB_UI_EVIDENCE}")
   target_link_libraries(test_ui_icondir PRIVATE cui::cui)
   set_tests_properties(test_ui_icondir PROPERTIES TIMEOUT 300)
+  # idle rendering (owner report 2026-12-08): no frames asked for by a static UI, a resting pointer or an open popover
+  bb_add_test(test_ui_idle ui test_ui_idle.c)
+  target_link_libraries(test_ui_idle PRIVATE cui::cui)
+  set_tests_properties(test_ui_idle PROPERTIES TIMEOUT 300)
+  if(WIN32 AND TARGET blueberry)
+    # the production loop on the real Win32 window: frame counts while idle, per renderer (CUI_RENDERER)
+    foreach(r software opengl)
+      add_test(NAME test_ui_idle_win32_${r} COMMAND $<TARGET_FILE:blueberry>)
+      set_tests_properties(test_ui_idle_win32_${r} PROPERTIES LABELS ui TIMEOUT 120
+        ENVIRONMENT "BB_UI_IDLE_PROBE=1;CUI_RENDERER=${r}" PASS_REGULAR_EXPRESSION "ui idle probe: .* PASS")
+    endforeach()
+  endif()
   # secure system DLL loading (CUI patch 0005): pure checks everywhere, loader + planted-DLL checks on Windows
   bb_add_test(test_ui_sysdll ui test_ui_sysdll.c)
   target_link_libraries(test_ui_sysdll PRIVATE cui::cui)

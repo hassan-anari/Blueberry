@@ -91,7 +91,7 @@ GPU 5.8–13.1 %, network 0 Mbps; popover could not be dismissed reliably.
 |---|---|---|---|
 | R4 | OV-03 Jobs/Notifications popover: one authoritative overlay state | FIXED (checkpoint 1) | `test_ui_overlay` |
 | R3 | Semantic RTL/LTR icon direction resolver | FIXED (checkpoint 1) | `test_ui_icondir` |
-| R2 | Idle CPU/GPU: event-driven rendering | PENDING (checkpoint 2) | |
+| R2 | Idle CPU/GPU: event-driven rendering | FIXED (checkpoint 2); Windows frame counts from CI probe | `test_ui_idle`, `test_ui_idle_win32_{software,opengl}` |
 | R1 | Hugeicons Stroke Rounded (free, MIT) replaces Lucide | PENDING (checkpoint 3) | |
 
 ### R4 popover (reproduced, then fixed)
@@ -108,6 +108,32 @@ back; Escape returns focus to the opener; any route change (sidebar, tabs, Alt+a
 it (`bb_overlay_check_route`); a renamed trigger (live locale switch) re-anchors it; triggers show the selected look;
 job rows, live region and names unchanged. `test_ui_overlay`: 113 checks, EN and FA, placement under the trigger inside
 the window in both locales and across live switches.
+
+### R2 idle rendering (rendering lifecycle audit)
+CUI is event-driven: `cui_app_frame` waits in `MsgWaitForMultipleObjectsEx` (INFINITE, or until `cui_next_wakeup`)
+unless a frame ends with `cui_needs_redraw` (an animation, `cui_request_redraw`, input settling). Each wake is one
+frame = one render + one present. Audit of what kept 27f99c6 awake:
+
+| Source | 27f99c6 | Now |
+|---|---|---|
+| `cui_app_set_title()` after EVERY frame in `bb_shell_run` | sets `force_present` and calls `cui_request_redraw` (CUI `cui_app.c`), so every frame asked for the next: continuous rendering at the display rate (vsync / 60 Hz pacing) for the whole session, idle or not. Main cause of the observed idle CPU/GPU | title set only when it changes (`title_set`) |
+| Sidebar row hover (`bb_shell.c` ~169) | `cui_request_redraw` on every frame while a row stayed hovered, and the tint was never painted. Headless before: 120/120 frames asked for another (`evidence/idle_before_hover_27f99c6.txt`) | tint painted from the previous frame's answer; one extra frame only when the hovered row changes |
+| OS theme / animation setting | registry read every 120 frames (only worked because of the continuous loop) | `WM_SETTINGCHANGE`/`WM_THEMECHANGED`/`WM_SYSCOLORCHANGE` (window subclass) wake the loop; re-read once |
+| Job progress | updated only because of the continuous loop | `cui_request_wakeup(0.5 s)` while a job is queued/running and the window is not minimized |
+| Date line (midnight) | continuous loop | one wakeup at the next local midnight (capped at 1 h, CUI's timer range) |
+| Popover / hover fades, caret blink, tooltips, toasts | CUI animations | unchanged: CUI asks only while they run |
+| UIA events, IME, input | messages | unchanged (messages wake the loop; `cui__uia_sync` forces a frame only when it has queued work) |
+| Textures | `cui_image_update` no redraw in frame (patch 0002) | unchanged; the shell has no per-frame texture upload |
+| Minimized | continuous | no periodic wakeups; CUI skips presenting an iconic window |
+| Self-test | forced `cui_request_redraw` per frame | unchanged and separate: only `BB_UI_SELFTEST=1` forces frames (fixed capture budget) |
+
+Measurement: `test_ui_idle` (headless, every platform): after settling, 0 of 120 frames ask for another on Overview,
+pointer resting on a nav row, OV-03 open, collapsed sidebar, SET-01, EN and FA; a running job asks only for a 0.5 s
+wakeup. Windows: `BB_UI_IDLE_PROBE=1 blueberry.exe` runs the production loop on a hidden real window and counts frames
+in three 3 s windows (idle, one WM_MOUSEMOVE onto a nav row then nothing, OV-03 open); CTest runs it once with
+`CUI_RENDERER=software` and once with `CUI_RENDERER=opengl` (`test_ui_idle_win32_*`). On CI the "opengl" run gets
+whatever GL the runner has (no physical GPU); these are frame/present counts, not CPU or GPU utilisation. Hardware
+acceleration is not disabled. The owner's Task Manager figures need a manual re-run on the new artifact (M-PERF-01).
 
 ### R3 directional icons
 `bb_icon_dir.c/.h` (portable): callers name the meaning (sidebar collapse/expand, back/forward, previous/next,

@@ -1,7 +1,15 @@
 /* E-QA independent acceptance: PH02-CR-002 (contract v1.2.0) — bbf_net (D-01), bbf_file (D-02), trust gate (D-05),
  * activation record (D-08). Owner: E-QA. Not production code.
  * Built only when include/bbf/bbf_net.h exists (QA_HAVE_CR002); otherwise UNAVAILABLE-BY-CONFIG.
- * Network: a loopback HTTP/1.1 fixture server in this process (127.0.0.1, ephemeral port). No live endpoint. */
+ * Network: a loopback HTTP/1.1 fixture server in this process (127.0.0.1, ephemeral port). No live endpoint.
+ * CR-002 regression acceptance (2026-12-08, after CR-002-NO-GO on 3c2f22c, docs/development/phase02/qa/CR002_REVIEW.md):
+ *   F-24 NH-01..NH-07 (CR/LF/CTL in Accept and If-None-Match refused before any connection; valid values still sent),
+ *   F-25 SRC-01 (static: every security-relevant WinHTTP call's result is checked), F-26 FL-11/FL-11b/NF-02 (writers
+ *   refuse a file with more than one hard link, other file untouched), F-27 NA-11 (no redirect hop after revocation),
+ *   F-28 AC-15 (duplicate key -> FORMAT), F-29 PW-01..03 (an inaccessible live process is never reported as exited).
+ *   F-30/F-31/F-32 and NA-12 are recommendations: reported as observations, never PASS/FAIL.
+ *   Exact status codes are not pinned where the contract revision has not fixed them: the cases require "refused"
+ *   (st != BBF_OK) plus the observable safety property, and print the status for the record. */
 #if defined(_WIN32)
 #include <winsock2.h>   /* before windows.h (qa.h) */
 #include <ws2tcpip.h>
@@ -33,7 +41,7 @@ static struct {
     int port;
     volatile int stop;
     volatile int conns;
-    volatile int hits_ok, hits_loop;
+    volatile int hits_ok, hits_loop, hits_hdr;
     char last_req[4096];
 } srv;
 
@@ -61,7 +69,7 @@ static void serve_one(qsock c) {
     memcpy(srv.last_req, req, sizeof req);
     if (sscanf(req, "GET %511s", path) != 1) { qclose(c); return; }
     if (!strcmp(path, "/ok")) { srv.hits_ok++; hdr(c, "200 OK", "ETag: \"v1\"\r\n", 5); sputs(c, "hello"); }
-    else if (!strcmp(path, "/hdr")) { hdr(c, "200 OK", "", 2); sputs(c, "ok"); }
+    else if (!strcmp(path, "/hdr")) { srv.hits_hdr++; hdr(c, "200 OK", "", 2); sputs(c, "ok"); }
     else if (!strcmp(path, "/big-cl")) { hdr(c, "200 OK", "", 100000); sputs(c, "xxxxxxxxxx"); qa_sleep_ms(200); }
     else if (!strcmp(path, "/big-nocl")) {
         static char blk[8192]; int i;
@@ -177,6 +185,16 @@ static int fcontent(const char *p, const char *want) {
 }
 static void wfile(const char *p, const char *s) { FILE *f = qa_fopen(p, "wb"); if (f) { fputs(s, f); fclose(f); } }
 
+static int mk_hardlink(const char *existing, const char *lnk) {
+#if defined(_WIN32)
+    wchar_t a[1100], b[1100];
+    MultiByteToWideChar(CP_UTF8, 0, existing, -1, a, 1100); MultiByteToWideChar(CP_UTF8, 0, lnk, -1, b, 1100);
+    return CreateHardLinkW(b, a, NULL) != 0;
+#else
+    return link(existing, lnk) == 0;
+#endif
+}
+
 /* ------------------------------------------------------------------ threads used by revocation/cancel cases */
 typedef struct { int delay_ms; volatile int *flag; int revoke; } later_t;
 static void later_main(void *p) {
@@ -238,7 +256,8 @@ static void net_cases(const char *dir) {
     st = bbf_net_url_policy("https://example.invalid/x", &e);
     qa_expect("NA-10", st != BBF_OK, "revocation unregisters the adapter: https refused again (%s)", bbf_status_name(st));
 #endif
-    /* revocation while a request is in flight (contract: "revokes it for later requests"; observation only) */
+    /* revocation while a request is in flight. F-27: a redirect is a new hop (new connection, possibly a new host) and
+     * must re-check authorization -> NA-11 is REQUIRED. Aborting a body already streaming (NA-12) is a recommendation. */
     bbf_net_authorize(1, "E-QA");
     {
         later_t lt = { 250, NULL, 1 };
@@ -246,8 +265,9 @@ static void net_cases(const char *dir) {
         t = qa_thread_start(later_main, &lt);
         st = get("/redir-slow", 64, 5, NULL, &d, &l, &e);
         qa_thread_join(t);
-        printf("   observation NA-11: revoked 250 ms into a request whose 302 arrives at 700 ms -> %s; redirect hop opened %s "
-               "(contract revokes for later requests only)\n", bbf_status_name(st), srv.hits_ok > ok0 ? "AFTER revocation" : "no");
+        qa_expect("NA-11", st != BBF_OK && srv.hits_ok == ok0 && d == NULL,
+                  "revoked 250 ms into a request whose 302 arrives at 700 ms -> refused, no redirect hop after revocation (%s, hop %s) [F-27]",
+                  bbf_status_name(st), srv.hits_ok > ok0 ? "OPENED" : "not opened");
         printf("   na11_hop_after_revoke=%d\n", srv.hits_ok > ok0);
         bbf_free(d); d = NULL;
     }
@@ -259,7 +279,7 @@ static void net_cases(const char *dir) {
         t = qa_thread_start(later_main, &lt);
         st = bbf_net_download(&rq, part, 0, NULL, &e);
         qa_thread_join(t);
-        printf("   observation NA-12: revoked 300 ms into a 3.2 s download -> %s, %lld bytes written\n", bbf_status_name(st), (long long)fsize(part));
+        printf("   observation NA-12 (recommendation, F-27): revoked 300 ms into a 3.2 s download -> %s, %lld bytes written\n", bbf_status_name(st), (long long)fsize(part));
         printf("   na12_download_after_revoke=%s\n", bbf_status_name(st));
     }
     bbf_net_authorize(1, "E-QA");
@@ -388,13 +408,52 @@ static void net_cases(const char *dir) {
         qa_expect("NM-04", st == BBF_E_UNSAFE, "existing partial already above the bound -> UNSAFE (%s)", bbf_status_name(st));
     }
 
-    /* ---- request header injection (caller-supplied Accept / If-None-Match) */
+    /* ---- request header injection (F-24): caller-supplied Accept / If-None-Match must never add or split headers.
+     * Required: a value with CR, LF or another control character (except HTAB) is refused before any connection; the
+     * injected text never reaches the wire. Positive controls: valid values are still sent. */
+    {
+        static const struct { const char *id, *why, *accept, *inm; } inj[] = {
+            { "NH-01", "CR/LF in Accept", "text/plain\r\nX-QA-Injected: 1", NULL },
+            { "NH-02", "CR/LF in If-None-Match", NULL, "\"v1\"\r\nX-QA-Injected: 1" },
+            { "NH-03", "bare LF in Accept", "text/plain\nX-QA-Injected: 1", NULL },
+            { "NH-04", "bare CR in If-None-Match", NULL, "\"v1\"\rX-QA-Injected: 1" },
+            { "NH-05", "control character 0x01 in Accept", "text/plain\001X-QA-Injected", NULL },
+            { "NH-06", "DEL 0x7F in If-None-Match", NULL, "\"v1\"\177X-QA-Injected" },
+        };
+        size_t i;
+        for (i = 0; i < sizeof inj / sizeof *inj; i++) {
+            bbf_net_request rq; int h0 = srv.hits_hdr; c0 = srv.conns;
+            BBF_STRUCT_INIT_HEADER(rq, bbf_net_request, 1);
+            rq.url = U("/hdr"); rq.max_bytes = 64; rq.accept = inj[i].accept; rq.if_none_match = inj[i].inm;
+            rq.total_timeout_ms = 10000; rq.connect_timeout_ms = 5000;
+            memset(srv.last_req, 0, sizeof srv.last_req);
+            st = bbf_net_get(&rq, NULL, &d, &l, &e);
+            qa_sleep_ms(30);
+            qa_expect(inj[i].id, st != BBF_OK && d == NULL && srv.conns == c0 && srv.hits_hdr == h0 && strstr(srv.last_req, "X-QA-Injected") == NULL,
+                      "%s -> refused before any connection, nothing injected (%s, conns +%d) [F-24]", inj[i].why, bbf_status_name(st), srv.conns - c0);
+            bbf_free(d); d = NULL;
+        }
+    }
     {
         bbf_net_request rq; BBF_STRUCT_INIT_HEADER(rq, bbf_net_request, 1);
-        rq.url = U("/hdr"); rq.max_bytes = 64; rq.accept = "text/plain\r\nX-QA-Injected: 1";
+        rq.url = U("/hdr"); rq.max_bytes = 64; rq.accept = "application/json,\ttext/plain;q=0.5"; rq.if_none_match = "\"qa-etag\"";
+        rq.total_timeout_ms = 10000; rq.connect_timeout_ms = 5000;
+        memset(srv.last_req, 0, sizeof srv.last_req);
         st = bbf_net_get(&rq, NULL, &d, &l, &e);
-        qa_expect("NH-01", strstr(srv.last_req, "X-QA-Injected") == NULL,
-                  "CR/LF in a caller-supplied header value never reaches the wire as a new header (%s)", bbf_status_name(st));
+        qa_expect("NH-07", st == BBF_OK && strstr(srv.last_req, "application/json") != NULL && strstr(srv.last_req, "If-None-Match: \"qa-etag\"") != NULL,
+                  "positive control: valid Accept (with HTAB) and If-None-Match are still sent (%s)", bbf_status_name(st));
+        bbf_free(d); d = NULL;
+    }
+    {   /* over-length values: v1.2.0 silently drops them (Accept >= 200, If-None-Match >= 150). Recommendation only. */
+        char big[400]; bbf_net_request rq;
+        memset(big, 'a', sizeof big - 1); big[sizeof big - 1] = 0;
+        BBF_STRUCT_INIT_HEADER(rq, bbf_net_request, 1);
+        rq.url = U("/hdr"); rq.max_bytes = 64; rq.if_none_match = big;
+        rq.total_timeout_ms = 10000; rq.connect_timeout_ms = 5000;
+        memset(srv.last_req, 0, sizeof srv.last_req);
+        st = bbf_net_get(&rq, NULL, &d, &l, &e);
+        printf("   observation NH-08 (recommendation): 399-byte If-None-Match -> %s, header %s\n", bbf_status_name(st),
+               st != BBF_OK ? "refused" : strstr(srv.last_req, "If-None-Match:") ? "sent" : "SILENTLY DROPPED");
         bbf_free(d); d = NULL;
     }
     /* ---- total timeout (last: the stalled fixture stays busy ~3 s) */
@@ -430,18 +489,24 @@ static void net_cases(const char *dir) {
         } else qa_blocked("NF-01", "cannot create a symlink");
 #endif
     }
+    /* ---- F-26: a download never writes through a hard link into another file */
+    {
+        char other[1100], hl[1100];
+        bbf_net_request rq; BBF_STRUCT_INIT_HEADER(rq, bbf_net_request, 1); rq.url = U("/ok"); rq.max_bytes = 64;
+        snprintf(other, sizeof other, "%s/net-other.txt", dir); snprintf(hl, sizeof hl, "%s/net-hl.part", dir);
+        wfile(other, "PRECIOUS");
+        if (mk_hardlink(other, hl)) {
+            st = bbf_net_download(&rq, hl, 0, NULL, &e);
+            qa_expect("NF-02", st != BBF_OK && fcontent(other, "PRECIOUS"), "download onto a hard-linked .part -> refused, other file untouched (%s) [F-26]",
+                      bbf_status_name(st));
+            st = bbf_net_download(&rq, hl, 1, NULL, &e);
+            qa_expect("NF-03", st != BBF_OK && fcontent(other, "PRECIOUS"), "resume onto a hard-linked .part -> refused, other file untouched (%s) [F-26]",
+                      bbf_status_name(st));
+        } else qa_blocked("NF-02", "cannot create a hard link");
+    }
 }
 
 /* ------------------------------------------------------------------ bbf_file */
-static int mk_hardlink(const char *existing, const char *lnk) {
-#if defined(_WIN32)
-    wchar_t a[1100], b[1100];
-    MultiByteToWideChar(CP_UTF8, 0, existing, -1, a, 700); MultiByteToWideChar(CP_UTF8, 0, lnk, -1, b, 700);
-    return CreateHardLinkW(b, a, NULL) != 0;
-#else
-    return link(existing, lnk) == 0;
-#endif
-}
 static void file_cases(const char *dir) {
     bbf_error e;
     bbf_file *f = NULL;
@@ -501,7 +566,8 @@ static void file_cases(const char *dir) {
                       "symlink at the final component refused in every mode, target untouched (%d opened)", bad);
         } else qa_blocked("FL-10", "cannot create a file symlink");
     }
-    /* hard link: a writer reaching another file's data through a second name */
+    /* hard link (F-26): a writer must never reach another file's data through a second name. Required: TRUNCATE and
+     * APPEND on a file whose link count is > 1 are refused before any byte changes; the other name is untouched. */
     {
         char other[1100], hl[1100];
         snprintf(other, sizeof other, "%s/other.txt", dir); snprintf(hl, sizeof hl, "%s/hl.part", dir);
@@ -509,10 +575,18 @@ static void file_cases(const char *dir) {
         if (mk_hardlink(other, hl)) {
             st = bbf_file_open(hl, BBF_FILE_TRUNCATE, 64, &f, &e);
             if (st == BBF_OK) { bbf_file_write(f, "X", 1, &e); bbf_file_close(f); f = NULL; }
-            printf("   observation FL-11: TRUNCATE on a hard link to another file -> %s; other file %s\n", bbf_status_name(st),
-                   fcontent(other, "PRECIOUS") ? "unchanged" : "MODIFIED through the second name");
+            qa_expect("FL-11", st != BBF_OK && fcontent(other, "PRECIOUS"), "TRUNCATE on a hard link to another file -> refused, other file %s (%s) [F-26]",
+                      fcontent(other, "PRECIOUS") ? "unchanged" : "MODIFIED", bbf_status_name(st));
             printf("   fl11_hardlink_writer=%s\n", bbf_status_name(st));
-        } else printf("   note: FL-11 NOT RUN (hard link)\n");
+            wfile(other, "PRECIOUS");
+            st = bbf_file_open(hl, BBF_FILE_APPEND, 64, &f, &e);
+            if (st == BBF_OK) { bbf_file_write(f, "X", 1, &e); bbf_file_close(f); f = NULL; }
+            qa_expect("FL-11b", st != BBF_OK && fcontent(other, "PRECIOUS"), "APPEND on a hard link to another file -> refused, other file %s (%s) [F-26]",
+                      fcontent(other, "PRECIOUS") ? "unchanged" : "MODIFIED", bbf_status_name(st));
+            st = bbf_file_open(hl, BBF_FILE_READ, 0, &f, &e);
+            printf("   observation FL-11c: READ through a hard link -> %s (reading is not a finding)\n", bbf_status_name(st));
+            bbf_file_close(f); f = NULL;
+        } else qa_blocked("FL-11", "cannot create a hard link");
     }
     qa_expect("FL-12", bbf_path_is_link(NULL) < 0 && bbf_path_is_link("") < 0, "bbf_path_is_link NULL/empty -> negative");
     snprintf(q, sizeof q, "%s/nope", dir);
@@ -573,16 +647,16 @@ static void act_cases(const char *dir) {
             { "AC-14", "path traversal in version", "{\"schema\": 1, \"current\": \"../../x\"}" },
             { "AC-15", "duplicate key (later value would win)", "{\"schema\": 1, \"current\": \"1.0.0\", \"current\": \"1.1.0\"}" },
             { "AC-16", "attempts above range", "{\"schema\": 1, \"current\": \"1.0.0\", \"attempts\": 101}" },
+            { "AC-15b", "duplicate schema key", "{\"schema\": 1, \"schema\": 1, \"current\": \"1.0.0\"}" },
+            { "AC-15c", "duplicate pending key", "{\"schema\": 1, \"current\": \"1.0.0\", \"pending\": \"1.1.0\", \"pending\": \"1.1.0\"}" },
         };
         size_t i;
         for (i = 0; i < sizeof bad / sizeof *bad; i++) {
             wfile(rec, bad[i].body);
             st = bbf_activation_select(root, v, sizeof v, &trial, &e);
-            if (i == 7)
-                printf("   observation AC-15: duplicate key -> %s (selected \"%s\")\n   ac15_duplicate_key=%s\n", bbf_status_name(st), v, bbf_status_name(st));
-            else
-                qa_expect(bad[i].id, st == BBF_E_FORMAT && !v[0] && fcontent(rec, bad[i].body), "%s -> FORMAT, nothing selected, record untouched (%s)",
-                          bad[i].why, bbf_status_name(st));
+            if (i == 7) printf("   ac15_duplicate_key=%s\n", bbf_status_name(st));   /* F-28: AC-15 is REQUIRED like AC-08..16 */
+            qa_expect(bad[i].id, st == BBF_E_FORMAT && !v[0] && fcontent(rec, bad[i].body), "%s -> FORMAT, nothing selected, record untouched (%s)",
+                      bad[i].why, bbf_status_name(st));
         }
     }
     /* link in versions/<v>: a broken trial is rolled back, never launched */
@@ -611,6 +685,142 @@ static void act_cases(const char *dir) {
     }
 }
 
+/* ------------------------------------------------------------------ F-29: process wait */
+#if defined(_WIN32)
+#include <tlhelp32.h>
+/* a live process this test cannot open for SYNCHRONIZE (protected/minimal system processes), or 0 when none */
+static DWORD inaccessible_pid(void) {
+    HANDLE sn = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+    PROCESSENTRY32W pe;
+    DWORD found = 0;
+    if (sn == INVALID_HANDLE_VALUE) return 0;
+    pe.dwSize = sizeof pe;
+    if (Process32FirstW(sn, &pe)) do {
+        HANDLE h;
+        if (pe.th32ProcessID == 0) continue;
+        h = OpenProcess(SYNCHRONIZE, FALSE, pe.th32ProcessID);
+        if (h) { CloseHandle(h); continue; }
+        if (GetLastError() == ERROR_ACCESS_DENIED) { found = pe.th32ProcessID; break; }
+    } while (Process32NextW(sn, &pe));
+    CloseHandle(sn);
+    return found;
+}
+#endif
+static void proc_cases(void) {
+    int st;
+    st = bbf_process_wait_exit(bbf_process_id(), 50);
+    qa_expect("PW-01", st == BBF_E_TIMEOUT, "positive control: waiting on this live process times out (%s)", bbf_status_name(st));
+    st = bbf_process_wait_exit(0x7FFFFFF0u, 50);
+    qa_expect("PW-02", st == BBF_OK, "a process id that does not exist is reported as exited (%s)", bbf_status_name(st));
+#if defined(_WIN32)
+    {
+        DWORD pid = inaccessible_pid();
+        if (pid) {
+            st = bbf_process_wait_exit((uint32_t)pid, 100);
+            qa_expect("PW-03", st != BBF_OK, "live process that cannot be opened (pid %lu, ACCESS_DENIED) is never reported as exited (%s) [F-29]",
+                      (unsigned long)pid, bbf_status_name(st));
+        } else {
+            /* every process was openable (elevated runner): the property is still checked on a live system process */
+            st = bbf_process_wait_exit(4u, 100);
+            qa_expect("PW-03", st != BBF_OK, "live System process is never reported as exited (%s) [F-29; ACCESS_DENIED path not reachable on this runner]",
+                      bbf_status_name(st));
+            printf("   note: PW-03 no ACCESS_DENIED process found; F-29 denied path covered by SRC-02\n");
+        }
+    }
+#else
+    st = bbf_process_wait_exit(1u, 50);
+    qa_expect("PW-03", st != BBF_OK, "live pid 1 (EPERM for non-root) is never reported as exited (%s) [F-29]", bbf_status_name(st));
+#endif
+}
+
+/* ------------------------------------------------------------------ static source checks (F-25, F-29) + observations */
+/* counts occurrences of call( in src whose statement starts with the call (result ignored); comment lines skipped */
+static int unchecked_calls(const char *src, const char *call, int *total) {
+    const char *p = src;
+    int bad = 0;
+    size_t n = strlen(call);
+    *total = 0;
+    while ((p = strstr(p, call)) != NULL) {
+        const char *ls = p, *q;
+        int only_ws = 1, comment = 0;
+        if (p[n] != '(') { p += n; continue; }
+        while (ls > src && ls[-1] != '\n') ls--;
+        for (q = ls; q < p; q++) {
+            if (*q == ' ' || *q == '\t') continue;
+            if (*q == '*' || (*q == '/' && (q[1] == '*' || q[1] == '/'))) comment = 1;
+            only_ws = 0;
+            break;
+        }
+        if (!comment) {
+            (*total)++;
+            if (only_ws || !strncmp(ls + strspn(ls, " \t"), "(void)", 6)) bad++;
+        }
+        p += n;
+    }
+    return bad;
+}
+static void src_cases(void) {
+#if defined(QA_SOURCE_DIR)
+    char path[1200];
+    size_t len = 0;
+    char *w, *nc, *fc, *ac;
+    snprintf(path, sizeof path, "%s/src/platform/bbf_net_winhttp.c", QA_SOURCE_DIR);
+    w = qa_read(path, &len);
+    if (!w) { qa_fail("SRC-01", "cannot read %s", path); }
+    else {
+        static const char *const calls[] = { "WinHttpSetOption", "WinHttpAddRequestHeaders", "WinHttpSetTimeouts" };
+        int i, bad = 0, tot = 0, t1;
+        char what[256] = "";
+        for (i = 0; i < 3; i++) {
+            int b = unchecked_calls(w, calls[i], &t1);
+            size_t wl = strlen(what);
+            bad += b; tot += t1;
+            if (snprintf(what + wl, sizeof what - wl, "%s%s %d/%d", i ? ", " : "", calls[i], b, t1) >= (int)(sizeof what - wl))
+                what[sizeof what - 1] = 0;
+        }
+        qa_expect("SRC-01", tot > 0 && bad == 0, "static: every security-relevant WinHTTP call result is checked (unchecked: %s) [F-25]", what);
+        printf("   observation F-30 (recommendation): certificate revocation checking %s in bbf_net_winhttp.c\n",
+               strstr(w, "WINHTTP_ENABLE_SSL_REVOCATION") ? "ENABLED" : "not enabled");
+        free(w);
+    }
+    snprintf(path, sizeof path, "%s/src/platform/bbf_activation.c", QA_SOURCE_DIR);
+    ac = qa_read(path, &len);
+    if (!ac) qa_fail("SRC-02", "cannot read %s", path);
+    else {
+        const char *f = strstr(ac, "bbf_process_wait_exit(uint32_t");
+        const char *o = f ? strstr(f, "OpenProcess(") : NULL;
+        const char *end = o ? strstr(o, "WaitForSingleObject") : NULL;
+        int distinguishes = 0;
+        if (o && end) {
+            const char *k = strstr(o, "ERROR_INVALID_PARAMETER");
+            distinguishes = k && k < end;
+        }
+        qa_expect("SRC-02", o && end && distinguishes,
+                  "static: OpenProcess failure is only 'exited' for ERROR_INVALID_PARAMETER (other errors never mean exited) [F-29]");
+        free(ac);
+    }
+    snprintf(path, sizeof path, "%s/src/platform/bbf_net.c", QA_SOURCE_DIR);
+    nc = qa_read(path, &len);
+    if (nc) {
+        const char *t = strstr(nc, "static int tr_download(void *user");
+        const char *m = t ? strstr(t, "rq.max_bytes =") : NULL;
+        char line[160] = "not found";
+        if (m) { size_t k = strcspn(m, ";\n"); if (k > sizeof line - 1) k = sizeof line - 1; memcpy(line, m, k); line[k] = 0; }
+        printf("   observation F-31 (recommendation): generic transport adapter ceiling: %s\n", line);
+        free(nc);
+    }
+    snprintf(path, sizeof path, "%s/src/platform/bbf_file.c", QA_SOURCE_DIR);
+    fc = qa_read(path, &len);
+    if (fc) {
+        printf("   observation F-32 (recommendation, P2): post-open handle locality check %s in bbf_file.c\n",
+               (strstr(fc, "GetFinalPathNameByHandle") || strstr(fc, "GetVolumeInformationByHandle")) ? "present" : "absent");
+        free(fc);
+    }
+#else
+    qa_fail("SRC-01", "QA_SOURCE_DIR not defined");
+#endif
+}
+
 int main(int argc, char **argv) {
     char dir[512];
     qa_thread_t t;
@@ -629,6 +839,8 @@ int main(int argc, char **argv) {
     }
     file_cases(dir);
     act_cases(dir);
+    proc_cases();
+    src_cases();
     if (!srv_start()) { qa_fail("NET-00", "loopback fixture server"); return qa_end(); }
     t = qa_thread_start(srv_main, NULL);
     net_cases(dir);

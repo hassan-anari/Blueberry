@@ -91,3 +91,12 @@ cmake -S . -B build -G Ninja && cmake --build build && ctest --test-dir build -L
     - crash recovery at `pkg.install.staged`, `moved` and `committed`, through `BBF_CRASH_AT` in a child process.
   - Production network, signing custody (DEC-009) and clean-machine update evidence stay out of scope; these are fixture results only.
 - 2026-12-08: qa_cr002 NT-02 QA defect fixed. The case required a non-empty partial file at cancellation, but how many bytes arrive within 300 ms is a timing property of the fixture, not a contract rule. Windows release run 48079313571 cancelled before the first chunk arrived. The case now requires CANCELLED within 0.5 s and a partial file that exists and is shorter than the full body.
+- 2026-12-08 (CR-002 regression acceptance, after CR-002-NO-GO on PR #21 @ 3c2f22c): `qa_cr002` cases for F-24..F-32.
+  - **F-24** NH-01..06: CR/LF, bare LF, bare CR, 0x01 and 0x7F in `accept` / `if_none_match` are refused before any connection and nothing is injected; NH-07 positive control (valid values incl. HTAB still sent); NH-08 over-length value is an observation.
+  - **F-25** SRC-01 (static): every `WinHttpSetOption`, `WinHttpAddRequestHeaders` and `WinHttpSetTimeouts` result in `bbf_net_winhttp.c` is checked.
+  - **F-26** FL-11 / FL-11b (TRUNCATE / APPEND through a hard link refused, other file untouched), NF-02 / NF-03 (download and resume onto a hard-linked `.part`).
+  - **F-27** NA-11 is now an assertion (no redirect hop after revocation); NA-12 stays an observation (recommendation).
+  - **F-28** AC-15 is now an assertion; AC-15b/c add duplicate `schema` and `pending`.
+  - **F-29** PW-01 (live, positive control), PW-02 (nonexistent pid), PW-03 (live process that cannot be opened is never "exited"); SRC-02 (static: only `ERROR_INVALID_PARAMETER` means exited).
+  - **F-30 / F-31 / F-32**: observations only (revocation checking, adapter ceiling, post-open locality check). Never PASS/FAIL.
+  - Status codes are not pinned where the contract revision has not fixed them: cases require refusal plus the observable safety property and print the status.

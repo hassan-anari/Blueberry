@@ -68,8 +68,9 @@ BBF_API const char *bbf_exe_dir(void);
  * Policy (PR #9): http:// only for loopback fixture hosts; https:// through the registered transport (WinHTTP,
  * TLS 1.2+, system certificate validation, proxy, Range) — absent at G0 -> BBF_E_UNAVAILABLE; any other scheme
  * refused. Integrity never depends on TLS: payloads are verified against signed manifests (D). No startup network.
- * Local paths (v1.1.0, F-02/F-09): UNC, device and NT-namespace paths and paths on a drive letter the OS reports as a
- * remote (mapped network) drive are refused with BBF_E_FORBIDDEN — local-only operations never reach SMB implicitly. */
+ * Local paths (v1.1.0, F-02/F-09/F-14): UNC, device and NT-namespace paths, paths on a remote/mapped drive, and paths
+ * whose existing links resolve to a network share are refused with BBF_E_FORBIDDEN (bbf_path_is_local) — local-only
+ * operations never reach SMB implicitly. */
 typedef struct bbf_transport {
     uint32_t abi, size;             /* abi = 1 */
     const char *name;
@@ -80,6 +81,14 @@ typedef struct bbf_transport {
 } bbf_transport;
 BBF_API int bbf_net_set_transport(const bbf_transport *t);  /* NULL removes; tests inject fixtures here */
 BBF_API int bbf_net_url_policy(const char *url, bbf_error *err);
+/* v1.1.0 (F-09, F-14, D-04): BBF_OK only when `path` (absolute or relative) is on a local volume through every
+ * existing component: drive not remote/unknown/SUBST-to-UNC, and every symbolic link or junction resolves (without
+ * being followed for I/O, depth <= 16) to a local target; links to UNC shares or devices, unsupported reparse tags
+ * (cloud placeholders, AppExecLink, ...) and components that cannot be inspected give BBF_E_FORBIDDEN; NULL/empty
+ * BBF_E_ARG. Non-existent trailing components are allowed (files about to be created). bbf_net_url_policy() applies
+ * it to every local path. Security-sensitive callers (package install, extraction, asset registration) call it
+ * again immediately before opening. POSIX hosts resolve symlinks but do not classify network filesystems. */
+BBF_API int bbf_path_is_local(const char *path, bbf_error *err);
 BBF_API int bbf_net_available(void);                       /* best-effort OS hint, never a network call */
 
 /* ------------------------------------------------------------------ fault injection (tests only)

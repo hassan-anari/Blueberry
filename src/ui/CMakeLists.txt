@@ -74,8 +74,8 @@ set(CUI_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
 set(CUI_BUILD_TESTS OFF CACHE BOOL "" FORCE)
 set(CUI_BUILD_SHARED OFF CACHE BOOL "" FORCE)
 set(CUI_STB_IMAGE ON CACHE BOOL "" FORCE)
-# one icon version and one font stack: CUI's embedded Inter/Geist/Lucide 1.x are not compiled in; Blueberry sets every
-# font role itself (Inter 4.1 + Vazirmatn, Lucide 0.468.0 icon font built below)
+# one icon set and one font stack: CUI's embedded Inter/Geist/Lucide 1.x are not compiled in; Blueberry sets every
+# font role itself (Inter 4.1 + Vazirmatn, Hugeicons Stroke Rounded icon font from assets/ui/icons)
 set(CUI_DEFAULT_FONTS OFF CACHE BOOL "" FORCE)
 if(WIN32)
   set(CUI_WITH_APP ON CACHE BOOL "" FORCE)
@@ -109,15 +109,21 @@ if(TARGET cui)
 endif()
 
 # ---------------------------------------------------------------- fonts (lock pins) embedded as resources
-bb_fetch(lucide ${BB_LUCIDE_URL} ${BB_LUCIDE_SHA256} BB_LUCIDE_DIR)
-# CUI icon-role font: CUI_ICON_* code points -> Lucide 0.468.0 glyphs copied byte for byte (tools/bb_iconfont.py)
+# ---------------------------------------------------------------- icons: Hugeicons Stroke Rounded (free, MIT), owner
+# decision 2026-12-08 superseding Lucide 0.468.0. The subset font is generated offline from the pinned npm package
+# (tools/bb_hugeicons_font.py, pins in assets/ui/icons/HUGEICONS.lock) and committed; this step verifies it (SHA-256,
+# every CUI_ICON_* code point, every icon name the shell uses) and writes the glyph table. Nothing is downloaded.
+set(BB_UI_ICON_DIR ${CMAKE_SOURCE_DIR}/assets/ui/icons)
+file(GLOB BB_UI_SHELL_SOURCES ${CMAKE_CURRENT_SOURCE_DIR}/*.c)
 add_custom_command(
-  OUTPUT ${BB_UI_GEN_DIR}/Lucide-0468-CUI.ttf ${BB_UI_GEN_DIR}/lucide-0468-cui-icons.tsv
-  COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/bb_iconfont.py ${BB_LUCIDE_DIR}/package
-          ${cui_SOURCE_DIR}/include/cui/cui_icons.h ${BB_UI_GEN_DIR}/Lucide-0468-CUI.ttf
-          ${BB_UI_GEN_DIR}/lucide-0468-cui-icons.tsv
-  DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/tools/bb_iconfont.py
-  COMMENT "B-UI: CUI icon role font from Lucide 0.468.0 (ISC)"
+  OUTPUT ${BB_UI_GEN_DIR}/bb_icon_glyphs.gen.c
+  COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/bb_iconfont_check.py ${BB_UI_ICON_DIR}
+          ${cui_SOURCE_DIR}/include/cui/cui_icons.h ${CMAKE_CURRENT_SOURCE_DIR} ${BB_UI_GEN_DIR}/bb_ui_gen.c
+          ${BB_UI_GEN_DIR}/bb_icon_glyphs.gen.c
+  DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/tools/bb_iconfont_check.py ${BB_UI_ICON_DIR}/HUGEICONS.lock
+          ${BB_UI_ICON_DIR}/Blueberry-Hugeicons-SR.ttf ${BB_UI_ICON_DIR}/hugeicons-map.tsv
+          ${BB_UI_ICON_DIR}/LICENSE-Hugeicons-MIT.txt ${BB_UI_GEN_DIR}/bb_ui_gen.c ${BB_UI_SHELL_SOURCES}
+  COMMENT "B-UI: verifying the Hugeicons 4.4.0 icon font (MIT) and generating the glyph table"
   VERBATIM)
 bb_fetch(inter ${BB_INTER_URL} ${BB_INTER_SHA256} BB_INTER_DIR)
 bb_fetch(vazirmatn ${BB_VAZIRMATN_URL} ${BB_VAZIRMATN_SHA256} BB_VAZIRMATN_DIR)
@@ -125,22 +131,15 @@ set(BB_INTER_TTF_DIR ${BB_INTER_DIR}/extras/ttf)
 set(BB_UI_FONT_FILES
   ${BB_INTER_TTF_DIR}/Inter-Regular.ttf ${BB_INTER_TTF_DIR}/Inter-Medium.ttf ${BB_INTER_TTF_DIR}/Inter-SemiBold.ttf
   ${BB_VAZIRMATN_DIR}/fonts/ttf/Vazirmatn-Regular.ttf ${BB_VAZIRMATN_DIR}/fonts/ttf/Vazirmatn-Medium.ttf
-  ${BB_VAZIRMATN_DIR}/fonts/ttf/Vazirmatn-SemiBold.ttf ${BB_UI_GEN_DIR}/Lucide-0468-CUI.ttf)
+  ${BB_VAZIRMATN_DIR}/fonts/ttf/Vazirmatn-SemiBold.ttf ${BB_UI_ICON_DIR}/Blueberry-Hugeicons-SR.ttf)
 add_custom_command(
   OUTPUT ${BB_UI_GEN_DIR}/bb_fonts.gen.c
   COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/bb_embed.py ${BB_UI_GEN_DIR}/bb_fonts.gen.c ${BB_UI_FONT_FILES}
   DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/tools/bb_embed.py ${BB_UI_FONT_FILES}
-  COMMENT "B-UI: embedding Inter 4.1 / Vazirmatn 33.003 (SIL OFL 1.1)"
-  VERBATIM)
-add_custom_command(
-  OUTPUT ${BB_UI_GEN_DIR}/bb_icons.gen.c
-  COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/bb_icons_gen.py ${BB_LUCIDE_DIR}/package
-          ${CMAKE_CURRENT_SOURCE_DIR}/icons.txt ${BB_UI_GEN_DIR}/bb_icons.gen.c
-  DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/tools/bb_icons_gen.py ${CMAKE_CURRENT_SOURCE_DIR}/icons.txt
-  COMMENT "B-UI: Lucide 0.468.0 icons -> native vector strokes (ISC)"
+  COMMENT "B-UI: embedding Inter 4.1 / Vazirmatn 33.003 (SIL OFL 1.1) and the Hugeicons icon font (MIT)"
   VERBATIM)
 file(MAKE_DIRECTORY ${BB_STAGE}/licenses)
-configure_file(${BB_LUCIDE_DIR}/package/LICENSE ${BB_STAGE}/licenses/LICENSE-Lucide-ISC.txt COPYONLY)
+configure_file(${BB_UI_ICON_DIR}/LICENSE-Hugeicons-MIT.txt ${BB_STAGE}/licenses/LICENSE-Hugeicons-MIT.txt COPYONLY)
 configure_file(${BB_INTER_DIR}/LICENSE.txt ${BB_STAGE}/licenses/LICENSE-Inter-OFL-1.1.txt COPYONLY)
 configure_file(${BB_VAZIRMATN_DIR}/OFL.txt ${BB_STAGE}/licenses/LICENSE-Vazirmatn-OFL-1.1.txt COPYONLY)
 configure_file(${cui_SOURCE_DIR}/LICENSE ${BB_STAGE}/licenses/LICENSE-CUI-MIT.txt COPYONLY)
@@ -156,13 +155,12 @@ endif()
 string(SUBSTRING "${_bb_stb}" ${_bb_at} -1 _bb_stb_lic)
 file(WRITE ${BB_STAGE}/licenses/LICENSE-stb-PublicDomain-or-MIT.txt
   "stb_truetype, stb_image, stb_image_write, stb_rect_pack (Sean Barrett), as vendored in CUI ${BB_CUI_COMMIT}\n\n${_bb_stb_lic}")
-# the icon manifest (CUI name -> Lucide 0.468.0 name, code points, glyph SHA-256) for the E inventory check
-add_custom_target(bb_ui_icon_manifest ALL
-  COMMAND ${CMAKE_COMMAND} -E copy ${BB_UI_GEN_DIR}/lucide-0468-cui-icons.tsv ${BB_STAGE}/licenses/Lucide-0.468.0-CUI-icon-map.tsv
-  DEPENDS ${BB_UI_GEN_DIR}/lucide-0468-cui-icons.tsv)
+# the icon manifest (semantic id -> Hugeicons component, code points, source module and glyph SHA-256) and the pin
+configure_file(${BB_UI_ICON_DIR}/hugeicons-glyphs.tsv ${BB_STAGE}/licenses/Hugeicons-4.4.0-icon-map.tsv COPYONLY)
+configure_file(${BB_UI_ICON_DIR}/HUGEICONS.lock ${BB_STAGE}/licenses/HUGEICONS.lock.txt COPYONLY)
 
 add_library(bb_ui STATIC bbf_ui.c bb_shell.c bb_shell_views.c bb_shell_settings.c bb_shell_showcase.c bb_shell_jobs.c bb_shell_paths.c bb_uia_selftest_win32.c
-  ${BB_UI_GEN_DIR}/bb_fonts.gen.c ${BB_UI_GEN_DIR}/bb_icons.gen.c)
+  ${BB_UI_GEN_DIR}/bb_fonts.gen.c ${BB_UI_GEN_DIR}/bb_icon_glyphs.gen.c)
 target_link_libraries(bb_ui PUBLIC bb_ui_core bbf_core PRIVATE cui::cui)
 target_compile_definitions(bb_ui PRIVATE BB_UI_NATIVE=1 $<$<BOOL:${WIN32}>:BB_UI_WIN32=1>)
 bb_target_defaults(bb_ui)

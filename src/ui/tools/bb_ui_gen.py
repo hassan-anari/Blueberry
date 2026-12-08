@@ -40,7 +40,7 @@ SIDEBAR_KEYS = {  # NAVIGATION_ROUTING.json "active_sidebar" label -> stable nav
     "Subtitle Studio": "subtitles", "Publishing": "publish", "Automation": "automation", "Inbox": "inbox",
     "Analytics": "analytics", "Templates": "templates", "Packages": "packages", "Settings": "settings",
 }
-NAV_ICONS = {  # Lucide names used by the approved sidebar (prototype NAV())
+NAV_ICONS = {  # semantic icon ids (the prototype's Lucide names) -> Hugeicons glyphs via assets/ui/icons/hugeicons-map.tsv
     "home": "house", "agent": "sparkles", "brand": "tag", "discovery": "compass", "board": "columns-2",
     "calendar": "calendar", "director": "clapperboard", "media": "image", "subtitles": "captions", "editor": "film",
     "publish": "send", "automation": "workflow", "inbox": "mail", "analytics": "chart-column", "templates": "layers",

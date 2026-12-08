@@ -2,7 +2,7 @@
 #ifndef BB_SHELL_PRIV_H
 #define BB_SHELL_PRIV_H
 #include "bb_shell.h"
-#include "bb_icons.h"
+#include "bb_icon_glyphs.h"
 #include "bb_icon_dir.h"
 #include <cui/cui.h>
 #include <cui/cui_a11y.h>

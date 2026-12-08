@@ -43,15 +43,22 @@ const char *bb_t(bb_shell *sh, const char *key) { return bb_tr(sh->st->locale, k
 int bb_rtl(bb_shell *sh) { return sh->st->locale == BBF_LOCALE_FA; }
 void bb_note_focus(bb_shell *sh, const char *name) { sh->focus_name = name; }
 
-const bb_icon_def *bb_icon_find(const char *name) {
-    int lo = 0, hi = bb_icon_count - 1;
+const bb_icon_glyph_def *bb_icon_glyph_find(const char *name) {
+    int lo = 0, hi = bb_icon_glyph_count - 1;
+    if (!name) return NULL;
     while (lo <= hi) {
-        int mid = (lo + hi) / 2, c = strcmp(bb_icons[mid].name, name);
-        if (!c) return &bb_icons[mid];
+        int mid = (lo + hi) / 2, c = strcmp(bb_icon_glyphs[mid].name, name);
+        if (!c) return &bb_icon_glyphs[mid];
         if (c < 0) lo = mid + 1;
         else hi = mid - 1;
     }
     return NULL;
+}
+
+const char *bb_icon_glyph(const char *name, int rtl) {
+    const bb_icon_glyph_def *d = bb_icon_glyph_find(name);
+    if (!d) return NULL;
+    return rtl && d->utf8_rtl ? d->utf8_rtl : d->utf8;
 }
 
 static cui_color with_alpha(cui_color c, int a) { c.a = (uint8_t)a; return c; }
@@ -63,71 +70,44 @@ static const bb_res *res(const char *name) {
     return NULL;
 }
 
-/* ------------------------------------------------------------------ vector icons */
-typedef struct icon_paint { const bb_icon_def *def; cui_color color; int mirror; } icon_paint;
+/* ------------------------------------------------------------------ icons: Hugeicons glyphs from the icon font
+ * Application icons are glyphs of the same font CUI's widgets use (CUI_FONT_ICONS = Blueberry-Hugeicons-SR.ttf), drawn
+ * in a square of the requested size; the font's em box is that square (ascent 1000, descent 0, 1000 units/em). */
+typedef struct icon_paint { const char *glyph; cui_color color; } icon_paint;
 
-static void paint_icon_def(cui_ctx *ui, cui_rect r, const bb_icon_def *def, cui_color color, int mirror) {
-    float s = r.w / 24.0f, ox = r.x, oy = r.y;
-    cui_vec2 pts[256];
-    int k;
-    for (k = 0; k < def->stroke_count; k++) {
-        const bb_icon_stroke *st = &bb_icon_stroke_table[def->first_stroke + k];
-        int i, n = st->count < 256 ? st->count : 256;
-        for (i = 0; i < n; i++) {
-            float x = bb_icon_points[st->first + i][0], y = bb_icon_points[st->first + i][1];
-            if (mirror) x = 24.0f - x;
-            pts[i].x = ox + x * s;
-            pts[i].y = oy + y * s;
-        }
-        cui_draw_polyline(ui, pts, n, 1.75f * s * 0.9f + 0.35f, color, st->closed != 0);
-    }
+static void paint_glyph(cui_ctx *ui, cui_rect r, const char *glyph, cui_color color) {
+    if (glyph) cui_draw_text(ui, CUI_FONT_ICONS, r.w, (cui_vec2){ r.x, r.y }, color, glyph, -1);
 }
 
 static void paint_icon(cui_ctx *ui, cui_rect r, void *user) {
     icon_paint *p = (icon_paint *)user;
-    paint_icon_def(ui, r, p->def, p->color, p->mirror);
+    paint_glyph(ui, r, p->glyph, p->color);
 }
 
 void bb_icon(bb_shell *sh, const char *name, float size, cui_color color) {
     icon_paint p;
-    p.def = bb_icon_find(name);
-    if (!p.def) { cui_gap(sh->ui, size); return; }
+    p.glyph = bb_icon_glyph(name, bb_rtl(sh));   /* rtl=mirror ids (send, log-out, ...) use their mirrored glyph */
+    if (!p.glyph) { cui_gap(sh->ui, size); return; }
     p.color = cui_color_of(sh->ui, color);
-    p.mirror = bb_rtl(sh) && p.def->mirror_rtl;
     cui_canvas(sh->ui, NULL, CUI_PX(size), CUI_PX(size), paint_icon, &p, sizeof p);
 }
 
 /* ------------------------------------------------------------------ directional icons (one resolver)
  * bb_icon_dir.c decides which way a semantic icon points (EN: collapse left / expand right; FA: collapse right /
- * expand left; playback and time axes never mirror). This maps the resolved PHYSICAL glyph to the icon font.
- * CUI's own text layer swaps its left/right chevron and arrow code points inside RTL containers (cui_layout.c, for
- * its built-in widgets), so in RTL the code point handed to CUI is the partner that RENDERS as the resolved glyph.
- * That compensation lives only here; test_ui_icondir checks the rendered pixels, not this table. */
-static const struct { const char *name, *cp, *partner; } bb_dir_glyphs[] = {
-    { "chevron-left", CUI_ICON_CHEVRON_LEFT, CUI_ICON_CHEVRON_RIGHT },
-    { "chevron-right", CUI_ICON_CHEVRON_RIGHT, CUI_ICON_CHEVRON_LEFT },
-    { "chevrons-left", CUI_ICON_CHEVRONS_LEFT, CUI_ICON_CHEVRONS_RIGHT },
-    { "chevrons-right", CUI_ICON_CHEVRONS_RIGHT, CUI_ICON_CHEVRONS_LEFT },
-    { "arrow-left", CUI_ICON_ARROW_LEFT, CUI_ICON_ARROW_RIGHT },
-    { "arrow-right", CUI_ICON_ARROW_RIGHT, CUI_ICON_ARROW_LEFT },
-    { "play", CUI_ICON_PLAY, NULL },
-    { "skip-forward", CUI_ICON_SKIP_FORWARD, NULL },
-    { "skip-back", CUI_ICON_SKIP_BACK, NULL },
-};
-
+ * expand left; playback and time axes never mirror); the answer is a PHYSICAL glyph name. Its Blueberry code point
+ * (U+F500 range) is outside CUI's RTL left/right swap set (CUI swaps only its own CUI_ICON_* chevrons/arrows for its
+ * built-in widgets), so what is resolved is what is drawn, in every container direction. test_ui_icondir reads the
+ * rendered pixels back. */
 const char *bb_dir_icon(bb_shell *sh, bb_sem_icon sem) {
     bb_icon_resolved r = bb_icon_resolve(sem, bb_rtl(sh));
-    size_t i;
-    for (i = 0; r.glyph && i < sizeof bb_dir_glyphs / sizeof bb_dir_glyphs[0]; i++)
-        if (!strcmp(bb_dir_glyphs[i].name, r.glyph))
-            return bb_rtl(sh) && bb_dir_glyphs[i].partner ? bb_dir_glyphs[i].partner : bb_dir_glyphs[i].cp;
-    return CUI_ICON_CHEVRON_RIGHT;
+    const char *g = r.glyph ? bb_icon_glyph(r.glyph, 0) : NULL;
+    return g ? g : CUI_ICON_CHEVRON_RIGHT;
 }
 
 /* ------------------------------------------------------------------ sidebar row (spec: 40 h, icon 20, gap 13,
  * selected = elevated fill + accent icon + 3 px leading indicator, disabled = muted + "V2" tag) */
 typedef struct nav_paint {
-    const bb_icon_def *icon;
+    const char *icon;
     const char *label, *tag;
     cui_color fill, fg, icon_c, ind, tag_c, focus;
     int selected, rtl, collapsed, focused;
@@ -150,7 +130,7 @@ static void paint_nav(cui_ctx *ui, cui_rect r, void *user) {
     if (p->focused) cui_draw_rect_border(ui, r, CUI_CORNERS(8), with_alpha(p->fill, 0), p->focus, 2);
     ix = p->collapsed ? r.x + (r.w - 20) / 2 : (p->rtl ? r.x + r.w - 14 - 20 : r.x + 14);
     ir.x = ix; ir.y = r.y + (r.h - 20) / 2; ir.w = 20; ir.h = 20;
-    if (p->icon) paint_icon_def(ui, ir, p->icon, p->icon_c, p->rtl && p->icon->mirror_rtl);
+    paint_glyph(ui, ir, p->icon, p->icon_c);
     if (p->collapsed) return;
     {
         cui_text_metrics m = cui_measure_text(ui, p->font, p->size, p->label, -1);
@@ -180,7 +160,7 @@ bool bb_nav_row(bb_shell *sh, const char *id, const char *icon, const char *labe
     memset(&p, 0, sizeof p);
     memset(&o, 0, sizeof o);
     o.focusable = !disabled;
-    p.icon = bb_icon_find(icon);
+    p.icon = bb_icon_glyph(icon, bb_rtl(sh));
     p.label = cui_frame_strdup(ui, label);
     p.tag = tag ? cui_frame_strdup(ui, tag) : NULL;
     p.selected = selected;
@@ -339,8 +319,9 @@ static int load_fonts(bb_shell *sh) {
     cui_font_set_role(sh->ui, CUI_FONT_MEDIUM, f[1]);
     cui_font_set_role(sh->ui, CUI_FONT_DISPLAY, f[2]);           /* no second (Geist) display stack */
     cui_font_set_role(sh->ui, CUI_FONT_MONO, f[0]);              /* CUI's Geist Mono is not shipped; tabular Inter */
-    {   /* CUI's built-in widget icons: Lucide 0.468.0 glyphs at CUI's code points (tools/bb_iconfont.py) */
-        const bb_res *r = res("Lucide-0468-CUI.ttf");
+    {   /* one icon font for CUI's widget icons (CUI_ICON_* code points) and the shell's icons: Hugeicons Stroke Rounded
+         * 4.4.0 (MIT), assets/ui/icons/Blueberry-Hugeicons-SR.ttf, verified at build time (tools/bb_iconfont_check.py) */
+        const bb_res *r = res("Blueberry-Hugeicons-SR.ttf");
         cui_font ic = r ? cui_font_load_memory(sh->ui, r->data, r->size, false) : -1;
         if (ic < 0) return 0;
         cui_font_set_role(sh->ui, CUI_FONT_ICONS, ic);
@@ -881,8 +862,9 @@ static int idle_probe_report(bb_shell *sh, cui_app *app, const idle_probe *p) {
     FILE *f = NULL;
     for (i = 0; i < 3; i++) ok &= p->frames[i] <= probe_bound[i];
     snprintf(line, sizeof line,
-             "ui idle probe: backend %s, %s %d frames/3 s (bound %d), %s %d frames/3 s (bound %d), %s %d frames/3 s (bound %d), %s\n",
-             cui_app_backend(app), probe_name[0], p->frames[0], probe_bound[0], probe_name[1], p->frames[1], probe_bound[1],
+             "ui idle probe: backend %s, renderer %s (CUI_RENDERER=%s), %s %d frames/3 s (bound %d), %s %d frames/3 s (bound %d), %s %d frames/3 s (bound %d), %s\n",
+             cui_app_backend(app), cui_app_is_software(app) ? "software" : "hardware (OpenGL)",
+             getenv("CUI_RENDERER") ? getenv("CUI_RENDERER") : "auto", probe_name[0], p->frames[0], probe_bound[0], probe_name[1], p->frames[1], probe_bound[1],
              probe_name[2], p->frames[2], probe_bound[2], ok ? "PASS" : "FAIL");
     fputs(line, stdout);
     (void)sh;

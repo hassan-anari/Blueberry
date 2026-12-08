@@ -21,8 +21,8 @@ changes nothing outside them; the only non-B files on the branch arrive through 
 | FA/EN catalogs (parity enforced at build), FA Saturday / EN Monday weeks, Jalali/Gregorian, Persian digits | DONE | `assets/i18n/*.json`, `bb_i18n.c` |
 | Native CUI shell (sidebar, top bar, tab rails, OV-01 dock shell, OV-02 palette, OV-03 popover), RTL mirroring, shortcuts | DONE, **runs on Windows** (G2) | `bb_shell*.c` |
 | Window minimum 1280 × 720 logical (`docs/design/specifications/VALIDATION.md`) | DONE | `bb_shell.c` |
-| **One icon version: Lucide 0.468.0.** Shell icons are native vector strokes from the lock tarball. CUI's built-in widget icons (checkbox, select chevron, close, search, toasts, ...) use a TrueType font built at configure time from `lucide-static@0.468.0/font/lucide.ttf`: every `CUI_ICON_*` code point maps to the 0.468.0 glyph of the same name, with outlines copied byte for byte (`unlock`→`lock-open`, `plus-circle`→`circle-plus` are 0.468.0 aliases). CUI's embedded Inter/Geist/Lucide 1.x are not compiled (`CUI_DEFAULT_FONTS=OFF`). The per-glyph map with SHA-256 ships as `licenses/Lucide-0.468.0-CUI-icon-map.tsv` for E's inventory check | DONE | `tools/bb_iconfont.py`, `tools/bb_icons_gen.py`, `icons.txt` |
-| Third-party licenses in the ZIP: CUI (MIT), CUI's Unicode 17 data (Unicode V3), stb (public domain or MIT), Inter and Vazirmatn (OFL 1.1), Lucide (ISC), `CUI-THIRD_PARTY.md`, plus A's dependency texts | DONE | `src/ui/CMakeLists.txt` |
+| **One icon set: Hugeicons Stroke Rounded (free, `@hugeicons/core-free-icons` 4.4.0, MIT)**, owner decision 2026-12-08, superseding Lucide 0.468.0. One TrueType font `assets/ui/icons/Blueberry-Hugeicons-SR.ttf` (198 glyphs, 50 312 bytes) is CUI's icon role: CUI widgets reach it through every `CUI_ICON_*` code point, the shell through semantic ids (the former Lucide names) with Blueberry code points and mirrored variants for directional ids. Generated offline from the pinned package (`tools/bb_hugeicons_font.py`), committed with its pin, map, glyph manifest and license; verified at configure time (`tools/bb_iconfont_check.py`). No Lucide code or data is compiled or shipped any more; CUI's embedded fonts stay off (`CUI_DEFAULT_FONTS=OFF`) | DONE | `assets/ui/icons/`, `bb_icon_glyphs.h` |
+| Third-party licenses in the ZIP: CUI (MIT), CUI's Unicode 17 data (Unicode V3), stb (public domain or MIT), Inter and Vazirmatn (OFL 1.1), Hugeicons (MIT, `LICENSE-Hugeicons-MIT.txt`, plus `Hugeicons-4.4.0-icon-map.tsv` and `HUGEICONS.lock.txt`), `CUI-THIRD_PARTY.md`, plus A's dependency texts. `LICENSE-Lucide-ISC.txt` is no longer staged (no Lucide asset ships) | DONE | `src/ui/CMakeLists.txt` |
 | OV-03 job center on `bbf_jobs_list`: popover under the jobs button (frozen design), Jobs/Notifications tabs, one row per job with state icon, progress and status line, live summary text, "Clear done" hides finished jobs in this window only | DONE | `bb_shell_jobs.c` |
 | UI settings persistence through `bbf_settings` (A's REQ-5 review): `bbf_appearance` + `ui.digits`, `ui.calendar`, `ui.reduce_motion` (absent = follow Windows animation setting), `ui.sidebar_collapsed`, `ui.route` (restored only if AVAILABLE, else Overview; written only on change). Unknown values → defaults in memory, not rewritten | DONE on B's side. C's store is still the stub, so the shipped build says "changes last until you close the app" | `bb_ui_state.c` |
 | Settings recovery notice only when `fell_back == 2`; first run (1) shows nothing; dismissible; cleared by an explicit save | DONE | `bb_ui_state.c`, `bb_shell_settings.c` |
@@ -92,7 +92,7 @@ GPU 5.8–13.1 %, network 0 Mbps; popover could not be dismissed reliably.
 | R4 | OV-03 Jobs/Notifications popover: one authoritative overlay state | FIXED (checkpoint 1) | `test_ui_overlay` |
 | R3 | Semantic RTL/LTR icon direction resolver | FIXED (checkpoint 1) | `test_ui_icondir` |
 | R2 | Idle CPU/GPU: event-driven rendering | FIXED (checkpoint 2); Windows frame counts from CI probe | `test_ui_idle`, `test_ui_idle_win32_{software,opengl}` |
-| R1 | Hugeicons Stroke Rounded (free, MIT) replaces Lucide | PENDING (checkpoint 3) | |
+| R1 | Hugeicons Stroke Rounded (free, MIT) replaces Lucide | DONE (checkpoint 3) | `test_ui_icons`, configure gate |
 
 ### R4 popover (reproduced, then fixed)
 Reproduced headless on the 27f99c6 logic (`evidence/ov03_repro_27f99c6.txt`): second click on Notifications kept it
@@ -108,6 +108,41 @@ back; Escape returns focus to the opener; any route change (sidebar, tabs, Alt+a
 it (`bb_overlay_check_route`); a renamed trigger (live locale switch) re-anchors it; triggers show the selected look;
 job rows, live region and names unchanged. `test_ui_overlay`: 113 checks, EN and FA, placement under the trigger inside
 the window in both locales and across live switches.
+
+### R1 Hugeicons icon system (owner decision 2026-12-08: supersedes Lucide 0.468.0, PH02-DEC-005 baseline)
+- Source and license: npm `@hugeicons/core-free-icons` 4.4.0, MIT (package.json, `LICENSE.md`, README: "free package
+  includes 6,000+ icons in the Stroke Rounded style"; Pro styles are a separate product and not used). Tarball SHA-256
+  `c69dae55981a6316bcfe90037dc54dab008367d032344930d1f021a3c691c3d1`, SHA-1 `4057bf3b…`, npm integrity sha512 recorded;
+  upstream `github.com/hugeicons/hugeicons` (MIT) at `gitHead` `4fd1c2d5572f832eb908d401ca95a18013069abf`, whose
+  `packages/core-free-icons/LICENSE.md` is byte-identical to the tarball's (SHA-256 `1658d821…`). All in
+  `assets/ui/icons/HUGEICONS.lock`.
+- Font: `tools/bb_hugeicons_font.py` turns each mapped icon's SVG elements (stroke 1.5, caps/joins as declared) into
+  outlines (picosvg + skia-pathops), unions them, converts to TrueType quadratics (cu2qu, ≤ 0.5/1000 em) in the same
+  em box CUI's icon role used (1000 upm, ascent 1000, descent 0), so sizes and positions are unchanged. Deterministic
+  (fixed timestamps; regenerated twice with identical SHA-256). 182 semantic ids (all 168 `CUI_ICON_*` + 14 app-only),
+  16 mirrored variants = 198 glyphs, 50 312 bytes (Lucide CUI font was built at configure time from a 0.468.0
+  tarball). The tools (fonttools 4.61.1, picosvg 0.23.0, skia-pathops 0.9.2) run only when the font is regenerated;
+  the build needs the standard library only.
+- Manifest: `assets/ui/icons/hugeicons-map.tsv` (semantic id → Hugeicons component → rtl policy) and
+  `hugeicons-glyphs.tsv` (code points, source module + SHA-256, glyph outline SHA-256, font SHA-256); shipped in the
+  ZIP as `licenses/Hugeicons-4.4.0-icon-map.tsv`.
+- Build gate (`tools/bb_iconfont_check.py`, configure/build time): lock SHA-256 of font, map and license; a glyph for
+  every `CUI_ICON_*` code point of the pinned CUI header and for every semantic id; every icon name the shell uses
+  (sources + generated sidebar table) exists. A missing glyph fails the build.
+- Code: `bb_icon()` and sidebar rows draw glyphs of the icon font (the Lucide vector-stroke path, `bb_icons.h`,
+  `icons.txt`, `tools/bb_icons_gen.py`, `tools/bb_iconfont.py` are removed); `bb_dir_icon()` uses Blueberry code points
+  that CUI never RTL-swaps, so the R3 compensation table is gone. Semantic identifiers kept (`CUI_ICON_*`, the former
+  Lucide names). No runtime download, WebView or browser component; Inter, Vazirmatn and themes unchanged.
+- Mapping notes: a few Lucide concepts have no identical Hugeicons drawing: `dot` → `Record` (ring), `rotate-ccw` →
+  `Undo`, `maximize-2/minimize-2` → `ArrowExpand01/ArrowShrink01`, `chevrons-up-down` → `UnfoldMore`. Visual review in
+  the contact sheet (`evidence/ui/icons_hugeicons_contact_sheet.png`) and the Win32 screenshots.
+- Central documentation that still names Lucide and needs synchronization by its owners (not edited by B):
+  `docs/design/DESIGN_TOKENS.json` (`icons.family`/`library`, frozen), `docs/design/VISUAL_DIRECTION.md` and
+  `docs/design/specifications/COMPONENT_SPECIFICATIONS.md` (icon family/stroke, frozen; owner approval needed),
+  `docs/phase00/DEVELOPMENT_DECISIONS.md` / `docs/development/phase02/DECISION_LOG.md` (PH02-DEC-005 superseded by the
+  owner decision of 2026-12-08), `cmake/BBDepsLock.cmake` (`BB_LUCIDE_URL`/`SHA256` now unused; a Hugeicons entry could
+  move the pin from `assets/ui/icons/HUGEICONS.lock` into the central lock), `THIRD_PARTY_NOTICES.md` (replace the
+  Lucide row with Hugeicons 4.4.0, MIT), and E's inventory checks that may expect `Lucide-0.468.0-CUI-icon-map.tsv`.
 
 ### R2 idle rendering (rendering lifecycle audit)
 CUI is event-driven: `cui_app_frame` waits in `MsgWaitForMultipleObjectsEx` (INFINITE, or until `cui_next_wakeup`)
@@ -139,7 +174,7 @@ acceleration is not disabled. The owner's Task Manager figures need a manual re-
 `bb_icon_dir.c/.h` (portable): callers name the meaning (sidebar collapse/expand, back/forward, previous/next,
 breadcrumb separator, disclosure, go) and get the physical glyph: EN collapse left / expand right, FA collapse right /
 expand left; playback, skip and timeline axes are FIXED (never mirrored). `bb_dir_icon()` maps the glyph to the icon
-font and is the only place that compensates CUI's own RTL swap of its chevron/arrow code points. Audit: sidebar
+font (since R1: Blueberry code points outside CUI's own RTL chevron/arrow swap, so no compensation is needed). Audit: sidebar
 collapse/expand, top-bar Back, Overview "Open calendar" arrow use it; there is no forward button (Alt+Right only), no
 app-level breadcrumb or pager; CUI's built-in pager/calendar/breadcrumb chevrons are mirrored by CUI itself in RTL
 containers (semantic), playback icons are not in CUI's swap set. Rendered check before the fix

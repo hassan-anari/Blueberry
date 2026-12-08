@@ -2,7 +2,7 @@
  * 1. The resolver (bb_icon_dir.c): EN collapse left / expand right, FA collapse right / expand left; back/forward,
  *    previous/next, breadcrumb separator, disclosure and "go" mirror; playback and time axes never mirror.
  * 2. What is really drawn: the headless native shell is rendered and the pixels of each directional control are read
- *    back, so a double swap (Blueberry + CUI's own RTL code point swap) cannot pass. Checked in EN and FA, sidebar
+ *    back, so a double swap (Blueberry + CUI's own RTL code point swap, the 27f99c6 defect) cannot pass. Checked in EN and FA, sidebar
  *    expanded and collapsed, after route navigation (Back enabled) and across live locale switches.
  * Headless software render; not a Windows GUI result. */
 #include "bb_shell_priv.h"
@@ -27,37 +27,57 @@ static int find_rect(bb_shell *sh, const char *name, cui_rect *r) {
 }
 
 /* Which way the glyph inside [x0,x1) x [y0,y1) points: -1 left, +1 right, 0 unknown.
- * Ink = pixels that differ from the corner background. A chevron's tip column is short and its open end tall; an
- * arrow's head end is tall and its shaft end short. */
+ * Ink = pixels that differ from the corner background. A chevron's tip sits on the middle rows and its open ends on
+ * the top/bottom rows; an arrow's shaft fills the middle rows and its barbs reach the top/bottom rows at the head.
+ * So: mean x of the middle rows vs mean x of the top and bottom quarter of the ink box. */
 static int pointing(bb_shell *sh, int x0, int y0, int x1, int y1, int arrow, const char *tag) {
-    int w, h, x, y, bx0 = 1 << 30, bx1 = -1, third, ext[2] = { 0, 0 }, k;
+    int w, h, x, y, by0 = 1 << 30, by1 = -1, pass;
+    double sx[2] = { 0, 0 }, n[2] = { 0, 0 }, mid, edge;
     const unsigned char *p = bb_shell_pixels(sh, &w, &h);
-    const unsigned char *bg = p + ((size_t)y0 * (size_t)w + (size_t)x0) * 4;
+    const unsigned char *bg;
     if (x0 < 0) x0 = 0;
     if (x1 > w) x1 = w;
-    for (y = y0; y < y1; y++)
-        for (x = x0; x < x1; x++) {
-            const unsigned char *q = p + ((size_t)y * (size_t)w + (size_t)x) * 4;
-            int d = abs(q[0] - bg[0]) + abs(q[1] - bg[1]) + abs(q[2] - bg[2]);
-            if (d > 60) { if (x < bx0) bx0 = x; if (x > bx1) bx1 = x; }
-        }
-    if (bx1 < bx0 + 4) { fprintf(stdout, "icondir %s: no glyph ink\n", tag); return 0; }
-    third = (bx1 - bx0 + 1) / 3;
-    if (third < 1) third = 1;
-    for (k = 0; k < 2; k++) {
-        int cx0 = k ? bx1 - third + 1 : bx0, cx1 = k ? bx1 + 1 : bx0 + third, ymin = 1 << 30, ymax = -1;
+    bg = p + ((size_t)y0 * (size_t)w + (size_t)x0) * 4;
+    for (pass = 0; pass < 2; pass++)
         for (y = y0; y < y1; y++)
-            for (x = cx0; x < cx1; x++) {
+            for (x = x0; x < x1; x++) {
                 const unsigned char *q = p + ((size_t)y * (size_t)w + (size_t)x) * 4;
                 int d = abs(q[0] - bg[0]) + abs(q[1] - bg[1]) + abs(q[2] - bg[2]);
-                if (d > 60) { if (y < ymin) ymin = y; if (y > ymax) ymax = y; }
+                if (d <= 60) continue;
+                if (pass == 0) { if (y < by0) by0 = y; if (y > by1) by1 = y; continue; }
+                {
+                    int span = by1 - by0 + 1, c = (by0 + by1) / 2, quarter = span / 4 > 0 ? span / 4 : 1;
+                    if (y >= c - 1 && y <= c + 1) { sx[0] += x * d; n[0] += d; }
+                    else if (y < by0 + quarter || y > by1 - quarter) { sx[1] += x * d; n[1] += d; }
+                }
             }
-        ext[k] = ymax >= ymin ? ymax - ymin + 1 : 0;
+    if (by1 < by0 + 4 || n[0] <= 0 || n[1] <= 0) { fprintf(stdout, "icondir %s: no glyph ink\n", tag); return 0; }
+    mid = sx[0] / n[0];
+    edge = sx[1] / n[1];
+    fprintf(stdout, "icondir %s: ink rows %d..%d, middle-row mean x %.1f, top/bottom mean x %.1f\n", tag, by0, by1, mid, edge);
+    if (arrow) {   /* arrows: the head end of the ink box is tall, the shaft end short */
+        int bx0 = 1 << 30, bx1 = -1, third, k, ext[2] = { 0, 0 };
+        for (y = by0; y <= by1; y++)
+            for (x = x0; x < x1; x++) {
+                const unsigned char *q = p + ((size_t)y * (size_t)w + (size_t)x) * 4;
+                if (abs(q[0] - bg[0]) + abs(q[1] - bg[1]) + abs(q[2] - bg[2]) > 60) { if (x < bx0) bx0 = x; if (x > bx1) bx1 = x; }
+            }
+        third = (bx1 - bx0 + 1) / 3 > 0 ? (bx1 - bx0 + 1) / 3 : 1;
+        for (k = 0; k < 2; k++) {
+            int cx0 = k ? bx1 - third + 1 : bx0, cx1 = k ? bx1 + 1 : bx0 + third, ymin = 1 << 30, ymax = -1;
+            for (y = by0; y <= by1; y++)
+                for (x = cx0; x < cx1; x++) {
+                    const unsigned char *q = p + ((size_t)y * (size_t)w + (size_t)x) * 4;
+                    if (abs(q[0] - bg[0]) + abs(q[1] - bg[1]) + abs(q[2] - bg[2]) > 60) { if (y < ymin) ymin = y; if (y > ymax) ymax = y; }
+                }
+            ext[k] = ymax >= ymin ? ymax - ymin + 1 : 0;
+        }
+        fprintf(stdout, "icondir %s: arrow left-third height %d, right-third height %d\n", tag, ext[0], ext[1]);
+        if (ext[0] == ext[1]) return 0;
+        return ext[0] > ext[1] ? -1 : 1;
     }
-    fprintf(stdout, "icondir %s: ink x %d..%d, left-third height %d, right-third height %d\n", tag, bx0, bx1, ext[0], ext[1]);
-    if (ext[0] == ext[1]) return 0;
-    if (arrow) return ext[0] > ext[1] ? -1 : 1;
-    return ext[0] < ext[1] ? -1 : 1;
+    if (mid > edge - 0.5 && mid < edge + 0.5) return 0;   /* chevrons: the tip is on the middle rows */
+    return mid < edge ? -1 : 1;
 }
 
 static int control_points(bb_shell *sh, const char *name, int arrow, const char *tag) {

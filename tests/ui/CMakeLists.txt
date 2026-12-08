@@ -35,6 +35,10 @@ if(BB_UI_NATIVE)
   target_compile_definitions(test_ui_icondir PRIVATE BB_UI_EVIDENCE="${BB_UI_EVIDENCE}")
   target_link_libraries(test_ui_icondir PRIVATE cui::cui)
   set_tests_properties(test_ui_icondir PROPERTIES TIMEOUT 300)
+  # Hugeicons icon font: every glyph draws, mirrored variants mirror, CUI code points = semantic glyphs, contact sheet
+  bb_add_test(test_ui_icons ui test_ui_icons.c)
+  target_compile_definitions(test_ui_icons PRIVATE BB_UI_EVIDENCE="${BB_UI_EVIDENCE}")
+  target_link_libraries(test_ui_icons PRIVATE cui::cui)
   # idle rendering (owner report 2026-12-08): no frames asked for by a static UI, a resting pointer or an open popover
   bb_add_test(test_ui_idle ui test_ui_idle.c)
   target_link_libraries(test_ui_idle PRIVATE cui::cui)

@@ -11,6 +11,7 @@
  *     file-vs-directory collisions, declared or real size over limits, ratio bomb, executable content in data class;
  *   - cooperative cancellation between entries and inside inflate (internal pkg_extract). */
 #include "pkg_internal.h"
+#include "bbf/bbf_file.h"
 #include "miniz.h"
 #include <ctype.h>
 #include <stdlib.h>
@@ -84,25 +85,66 @@ static void fold(const char *in, char *out, size_t cap) {
 }
 static int cmpstr(const void *a, const void *b) { return strcmp(*(char *const *)a, *(char *const *)b); }
 
-typedef struct wbuf { uint8_t *p; size_t n, cap; uint64_t limit, *total, total_limit; int over;
-                      const bbf_progress *pr; int cancelled; } wbuf;
+/* ---- streaming I/O over A's bbf_file (v1.2.0, D-02): the archive is read through a forward-only cursor (miniz reads
+ * the central directory once, then local entries in ascending order; a backward seek reopens and skips), and each
+ * entry is inflated straight into a NEW file bounded by its declared size. Neither the archive nor an entry is held
+ * whole in memory. */
+typedef struct zsrc { const char *path; bbf_file *f; uint64_t pos, size; int failed; } zsrc;
+static size_t zsrc_read(void *op, mz_uint64 ofs, void *buf, size_t n) {
+    zsrc *z = (zsrc *)op;
+    unsigned char skip[16384];
+    size_t done = 0;
+    if (z->failed) return 0;
+    if (ofs < z->pos || !z->f) {
+        bbf_file_close(z->f);
+        z->f = NULL;
+        z->pos = 0;
+        if (bbf_file_open(z->path, BBF_FILE_READ, 0, &z->f, NULL) != BBF_OK) { z->failed = 1; return 0; }
+    }
+    while (z->pos < ofs) {
+        size_t want = (size_t)((ofs - z->pos) < sizeof skip ? (ofs - z->pos) : sizeof skip), got = 0;
+        if (bbf_file_read(z->f, skip, want, &got, NULL) != BBF_OK || !got) { z->failed = 1; return 0; }
+        z->pos += got;
+    }
+    while (done < n) {
+        size_t got = 0;
+        if (bbf_file_read(z->f, (char *)buf + done, n - done, &got, NULL) != BBF_OK) { z->failed = 1; return done; }
+        if (!got) break;
+        done += got;
+        z->pos += got;
+    }
+    return done;
+}
+
+typedef struct wsink { bbf_file *f; const char *name; uint64_t n, limit, *total, total_limit; int over, exec, io, cancelled, allow_exec;
+                       unsigned char head[16]; size_t hn; const bbf_progress *pr; bbf_error *err; } wsink;
+static int sink_flush_head(wsink *w) {
+    if (!w->allow_exec && pkg_is_executable_content(w->name, w->head, w->hn)) { w->exec = 1; return 0; }
+    if (w->hn && bbf_file_write(w->f, w->head, w->hn, w->err) != BBF_OK) { w->io = 1; return 0; }
+    w->hn = (size_t)-1;   /* head released: later chunks go straight to the file */
+    return 1;
+}
 static size_t write_cb(void *op, mz_uint64 ofs, const void *buf, size_t n) {
-    wbuf *w = (wbuf *)op;
+    wsink *w = (wsink *)op;
     (void)ofs;
     if (pkg_cancelled(w->pr)) { w->cancelled = 1; return 0; }
     if (w->n + n > w->limit || *w->total + n > w->total_limit) { w->over = 1; return 0; }   /* abort the inflate */
-    if (w->n + n > w->cap) {
-        size_t nc = w->cap ? w->cap * 2 : 65536;
-        uint8_t *q;
-        while (nc < w->n + n) nc *= 2;
-        q = (uint8_t *)bbf_alloc(nc);
-        if (!q) { w->over = 1; return 0; }
-        if (w->n) memcpy(q, w->p, w->n);
-        bbf_free(w->p);
-        w->p = q;
-        w->cap = nc;
+    if (w->hn != (size_t)-1) {   /* executable signature check on the first bytes before anything is written */
+        size_t take = sizeof w->head - w->hn < n ? sizeof w->head - w->hn : n;
+        memcpy(w->head + w->hn, buf, take);
+        w->hn += take;
+        w->n += take;
+        *w->total += take;
+        if (w->hn < sizeof w->head) return n;
+        if (!sink_flush_head(w)) return 0;
+        buf = (const char *)buf + take;
+        if (take == n) return n;
+        if (bbf_file_write(w->f, buf, n - take, w->err) != BBF_OK) { w->io = 1; return 0; }
+        w->n += n - take;
+        *w->total += n - take;
+        return n;
     }
-    memcpy(w->p + w->n, buf, n);
+    if (bbf_file_write(w->f, buf, n, w->err) != BBF_OK) { w->io = 1; return 0; }
     w->n += n;
     *w->total += n;
     return n;
@@ -112,8 +154,8 @@ int pkg_extract(const char *zip_path, const char *dst, const bbf_extract_limits 
                 const bbf_progress *pr, uint32_t *files_out, uint64_t *bytes_out, bbf_error *err) {
     uint32_t nfiles = 0;
     mz_zip_archive z;
-    char *zdata = NULL, **keys = NULL;
-    size_t zlen = 0;
+    char **keys = NULL;
+    zsrc src;
     mz_uint i, n = 0;
     int rc = BBF_OK, inited = 0;
     uint64_t total = 0, declared = 0, zcap;
@@ -123,11 +165,16 @@ int pkg_extract(const char *zip_path, const char *dst, const bbf_extract_limits 
     /* v1.1.0: archive and destination must be local through every existing component (no SMB, no link to a share) */
     if ((rc = pkg_path_local(zip_path, "archive", err)) != BBF_OK || (rc = pkg_path_local(dst, "extraction destination", err)) != BBF_OK) return rc;
     if (bbf_exists(dst)) return bbf_err(err, BBF_E_UNSAFE, "archive", "destination exists (must be a fresh directory)");
-    if ((rc = bbf_read_file(zip_path, &zdata, &zlen)) != BBF_OK) return bbf_err(err, rc, "archive", "cannot read %s", zip_path);
+    memset(&src, 0, sizeof src);
+    src.path = zip_path;
+    if ((rc = bbf_file_open(zip_path, BBF_FILE_READ, 0, &src.f, err)) != BBF_OK) return rc;   /* no-follow, local, regular */
+    bbf_file_size(src.f, &src.size);
     zcap = lim->max_total_bytes + 1024u * 1024u;
-    if ((uint64_t)zlen > zcap) { rc = bbf_err(err, BBF_E_UNSAFE, "archive", "archive larger than the extraction limit"); goto done; }
+    if (src.size > zcap) { rc = bbf_err(err, BBF_E_UNSAFE, "archive", "archive larger than the extraction limit"); goto done; }
     memset(&z, 0, sizeof z);
-    if (!mz_zip_reader_init_mem(&z, zdata, zlen, 0)) { rc = bbf_err(err, BBF_E_FORMAT, "archive", "not a valid zip archive"); goto done; }
+    z.m_pRead = zsrc_read;
+    z.m_pIO_opaque = &src;
+    if (!mz_zip_reader_init(&z, src.size, 0)) { rc = bbf_err(err, BBF_E_FORMAT, "archive", "not a valid zip archive"); goto done; }
     inited = 1;
     n = mz_zip_reader_get_num_files(&z);
     if (n > lim->max_files) { rc = bbf_err(err, BBF_E_UNSAFE, "archive", "too many entries (%u > %u)", n, lim->max_files); goto done; }
@@ -171,7 +218,7 @@ int pkg_extract(const char *zip_path, const char *dst, const bbf_extract_limits 
     for (i = 0; i < n; i++) {
         mz_zip_archive_file_stat st;
         char out[PKG_PATH_MAX], dir[PKG_PATH_MAX], *s;
-        wbuf w;
+        wsink w;
         if (pkg_cancelled(pr)) { rc = BBF_CANCELLED; bbf_err(err, BBF_CANCELLED, "archive", "cancelled"); goto done; }
         mz_zip_reader_file_stat(&z, i, &st);
         if (bbf_path_join(out, sizeof out, dst, st.m_filename) != BBF_OK) { rc = bbf_err(err, BBF_E_UNSAFE, "archive", "path too long"); goto done; }
@@ -186,24 +233,29 @@ int pkg_extract(const char *zip_path, const char *dst, const bbf_extract_limits 
         { char *s2 = strrchr(dir, '\\'); if (s2 > s) s = s2; }
         if (s && (size_t)(s - dir) > strlen(dst)) { *s = 0; if ((rc = bbf_mkdirs(dir)) != BBF_OK) { rc = bbf_err(err, rc, "archive", "mkdir failed"); goto done; } }
         if (bbf_exists(out)) { rc = bbf_err(err, BBF_E_UNSAFE, "archive", "%s: would overwrite an existing entry", st.m_filename); goto done; }
+        if ((rc = pkg_path_local(out, "extracted entry", err)) != BBF_OK) goto done;   /* re-checked right before the open */
         memset(&w, 0, sizeof w);
-        w.limit = lim->max_file_bytes; w.total = &total; w.total_limit = lim->max_total_bytes; w.pr = pr;
-        if (!mz_zip_reader_extract_to_callback(&z, i, write_cb, &w, 0) || w.over || w.cancelled) {
-            bbf_free(w.p);
+        w.name = st.m_filename; w.limit = st.m_uncomp_size; w.total = &total; w.total_limit = lim->max_total_bytes; w.pr = pr;
+        w.allow_exec = allow_exec; w.err = err;
+        /* NEW file only (never replaces, never follows a link), bounded by the entry's declared size */
+        if ((rc = bbf_file_open(out, BBF_FILE_CREATE_NEW, st.m_uncomp_size ? st.m_uncomp_size : 1, &w.f, err)) != BBF_OK) {
+            rc = bbf_err(err, rc == BBF_E_CONFLICT ? BBF_E_UNSAFE : rc, "archive", "%s: cannot create (%s)", st.m_filename, bbf_status_name(rc));
+            goto done;
+        }
+        if (!mz_zip_reader_extract_to_callback(&z, i, write_cb, &w, 0) || w.over || w.cancelled || w.exec || w.io ||
+            (w.hn != (size_t)-1 && !sink_flush_head(&w))) {
+            bbf_file_close(w.f);
             if (w.cancelled) { rc = BBF_CANCELLED; bbf_err(err, BBF_CANCELLED, "archive", "cancelled"); }
+            else if (w.exec) rc = bbf_err(err, BBF_E_UNSAFE, "archive", "%s: executable content (by signature) in a non-native package", st.m_filename);
             else if (w.over) rc = bbf_err(err, BBF_E_UNSAFE, "archive", "%s: decompressed beyond the size limit (bomb)", st.m_filename);
+            else if (w.io) rc = err && err->code ? err->code : BBF_E_IO;
             else rc = bbf_err(err, BBF_E_FORMAT, "archive", "%s: corrupt data (CRC/inflate error)", st.m_filename);
             goto done;
         }
-        if ((uint64_t)w.n != st.m_uncomp_size) { bbf_free(w.p); rc = bbf_err(err, BBF_E_FORMAT, "archive", "%s: size differs from header", st.m_filename); goto done; }
-        if (!allow_exec && pkg_is_executable_content(st.m_filename, w.p, w.n)) {
-            bbf_free(w.p);
-            rc = bbf_err(err, BBF_E_UNSAFE, "archive", "%s: executable content (by signature) in a non-native package", st.m_filename); goto done;
-        }
-        if ((rc = pkg_path_local(out, "extracted entry", err)) != BBF_OK) { bbf_free(w.p); goto done; }   /* re-checked right before the open */
-        rc = bbf_write_file_atomic(out, w.n ? (const void *)w.p : (const void *)"", w.n);
-        bbf_free(w.p);
-        if (rc != BBF_OK) { rc = bbf_err(err, rc, "archive", "%s: write failed (%s)", st.m_filename, bbf_status_name(rc)); goto done; }
+        rc = bbf_file_flush(w.f, err);
+        bbf_file_close(w.f);
+        if (rc != BBF_OK) goto done;
+        if (w.n != st.m_uncomp_size) { rc = bbf_err(err, BBF_E_FORMAT, "archive", "%s: size differs from header", st.m_filename); goto done; }
         nfiles++;
         if (pr && pr->report && n) pkg_progress(pr, (double)(i + 1) / (double)n, "extract");
     }
@@ -212,7 +264,7 @@ int pkg_extract(const char *zip_path, const char *dst, const bbf_extract_limits 
 done:
     if (keys) { for (i = 0; i < n; i++) bbf_free(keys[i]); bbf_free(keys); }
     if (inited) mz_zip_reader_end(&z);
-    bbf_free(zdata);
+    bbf_file_close(src.f);
     if (rc != BBF_OK && bbf_exists(dst)) bbf_rmtree(dst);   /* never leave a partial tree */
     return rc;
 }

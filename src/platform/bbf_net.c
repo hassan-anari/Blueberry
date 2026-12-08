@@ -7,19 +7,52 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+/* Authorization state (F-27): 0 = denied; otherwise the token of the current grant. A request captures the token
+ * when it starts and stays valid only while the same grant is in force: revocation (or a new grant after one) makes
+ * every in-flight request fail with BBF_E_FORBIDDEN before its next hop, at its next body chunk, and - through the
+ * backend watchdog / poll loop - while it is blocked inside the backend. */
 #if defined(_WIN32)
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
 #endif
 #include <windows.h>
-static volatile LONG g_authorized;
-static void auth_store(int v) { InterlockedExchange(&g_authorized, v ? 1 : 0); }
-static int auth_load(void) { return InterlockedCompareExchange(&g_authorized, 0, 0) != 0; }
+static volatile LONG g_auth, g_auth_gen;
+static uint32_t auth_load_tok(void) { return (uint32_t)InterlockedCompareExchange(&g_auth, 0, 0); }
+static void auth_grant(void) {
+    LONG g = InterlockedIncrement(&g_auth_gen);
+    if (g == 0) g = InterlockedIncrement(&g_auth_gen);
+    InterlockedCompareExchange(&g_auth, g, 0);          /* an existing grant is kept (no spurious abort) */
+}
+static void auth_revoke(void) { InterlockedExchange(&g_auth, 0); }
 #else
-static volatile int g_authorized;
-static void auth_store(int v) { __atomic_store_n(&g_authorized, v ? 1 : 0, __ATOMIC_SEQ_CST); }
-static int auth_load(void) { return __atomic_load_n(&g_authorized, __ATOMIC_SEQ_CST) != 0; }
+static volatile uint32_t g_auth, g_auth_gen;
+static uint32_t auth_load_tok(void) { return __atomic_load_n(&g_auth, __ATOMIC_SEQ_CST); }
+static void auth_grant(void) {
+    uint32_t g = __atomic_add_fetch(&g_auth_gen, 1, __ATOMIC_SEQ_CST), z = 0;
+    if (g == 0) g = __atomic_add_fetch(&g_auth_gen, 1, __ATOMIC_SEQ_CST);
+    __atomic_compare_exchange_n(&g_auth, &z, g, 0, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST);
+}
+static void auth_revoke(void) { __atomic_store_n(&g_auth, 0, __ATOMIC_SEQ_CST); }
 #endif
+static int auth_load(void) { return auth_load_tok() != 0; }
+uint32_t bbf__net_auth_token(void) { return auth_load_tok(); }
+int bbf__net_auth_valid(uint32_t tok) { return tok != 0 && auth_load_tok() == tok; }
+
+/* F-24: caller-controlled header values. Printable ASCII and HTAB only (no CR, LF, NUL, other C0 controls or DEL),
+ * no leading/trailing whitespace, bounded length. A refused value never reaches a backend (BBF_E_ARG). */
+int bbf__net_header_value_ok(const char *v, size_t max) {
+    size_t i, n;
+    if (!v) return 1;
+    n = strlen(v);
+    if (n == 0 || n > max) return 0;
+    if (v[0] == ' ' || v[0] == '\t' || v[n - 1] == ' ' || v[n - 1] == '\t') return 0;
+    for (i = 0; i < n; i++) {
+        unsigned char c = (unsigned char)v[i];
+        if (c == '\t') continue;
+        if (c < 0x20 || c > 0x7e) return 0;
+    }
+    return 1;
+}
 
 #define NET_DEFAULT_CONNECT_MS 15000u
 #define NET_DEFAULT_TOTAL_MS 60000u
@@ -38,10 +71,10 @@ int bbf_net_authorized(void) { return auth_load(); }
 int bbf_net_authorize(int allowed, const char *reason) {
     const bbf_transport *cur = bbf__net_registered_transport();
     if (allowed) {
-        auth_store(1);
+        auth_grant();
         if (!cur && bbf__net_backend_production()) bbf_net_set_transport(&g_adapter);
     } else {
-        auth_store(0);
+        auth_revoke();                                   /* in-flight requests abort (F-27) */
         if (cur == &g_adapter) bbf_net_set_transport(NULL);
     }
     bbf_log(BBF_LOG_INFO, "net", "network access %s (%s)", allowed ? "AUTHORIZED" : "revoked", reason ? reason : "no reason given");
@@ -169,6 +202,7 @@ static void fill_resp(bbf_net_response *rs, const bbf__net_head *h, const char *
 static int run(const bbf_net_request *rq, net_sink *sk, int resume, bbf_net_response *rs, bbf_error *err) {
     char url[NET_URL_MAX], next[NET_URL_MAX];
     int redirects = 0, maxr, rc;
+    uint32_t tok;
     double deadline;
     bbf__net_head h;
     bbf__net_conn *c = NULL;
@@ -180,7 +214,11 @@ static int run(const bbf_net_request *rq, net_sink *sk, int resume, bbf_net_resp
     }
     if (!rq || rq->abi != 1 || rq->size < (uint32_t)sizeof(bbf_net_request)) return bbf_err(err, BBF_E_INCOMPATIBLE, "net", "bbf_net_request abi/size");
     if (!rq->url || !rq->max_bytes) return bbf_err(err, BBF_E_ARG, "net", "url and max_bytes are required");
-    if (!auth_load()) return bbf_err(err, BBF_E_FORBIDDEN, "net", "network access is not authorized (explicit user action required)");
+    if (!bbf__net_header_value_ok(rq->accept, BBF_NET_HEADER_VALUE_MAX))
+        return bbf_err(err, BBF_E_ARG, "net", "Accept value refused (control characters, CR/LF, surrounding space or over %d bytes)", BBF_NET_HEADER_VALUE_MAX);
+    if (!bbf__net_header_value_ok(rq->if_none_match, BBF_NET_HEADER_VALUE_MAX))
+        return bbf_err(err, BBF_E_ARG, "net", "If-None-Match value refused (control characters, CR/LF, surrounding space or over %d bytes)", BBF_NET_HEADER_VALUE_MAX);
+    if ((tok = auth_load_tok()) == 0) return bbf_err(err, BBF_E_FORBIDDEN, "net", "network access is not authorized (explicit user action required)");
     if ((rc = url_ok(rq->url, err)) != BBF_OK) return rc;
     maxr = rq->max_redirects < 0 ? 0 : rq->max_redirects == 0 ? NET_DEFAULT_REDIRECTS : rq->max_redirects;
     if (maxr > BBF_NET_MAX_REDIRECTS_CAP) maxr = BBF_NET_MAX_REDIRECTS_CAP;
@@ -197,7 +235,12 @@ static int run(const bbf_net_request *rq, net_sink *sk, int resume, bbf_net_resp
         hop.connect_timeout_ms = rq->connect_timeout_ms ? rq->connect_timeout_ms : NET_DEFAULT_CONNECT_MS;
         hop.deadline = deadline;
         hop.cancel = rq->cancel;
+        hop.auth_token = tok;
         if (rq->cancel && *rq->cancel) return bbf_err(err, BBF_CANCELLED, "net", "cancelled");
+        if (!bbf__net_auth_valid(tok)) {                  /* F-27: every hop, including redirect hops */
+            fill_resp(rs, &h, url, redirects, 0);
+            return bbf_err(err, BBF_E_FORBIDDEN, "net", "network authorization was revoked: no further request is made");
+        }
         bbf__net_head_init(&h);
         rc = bbf__net_backend_open(&hop, &h, &c, err);
         if (rc != BBF_OK) { fill_resp(rs, &h, url, redirects, 0); return rc; }
@@ -243,6 +286,7 @@ static int run(const bbf_net_request *rq, net_sink *sk, int resume, bbf_net_resp
         for (;;) {
             size_t got = 0;
             if (rq->cancel && *rq->cancel) { bbf__net_backend_close(c); return bbf_err(err, BBF_CANCELLED, "net", "cancelled"); }
+            if (!bbf__net_auth_valid(tok)) { bbf__net_backend_close(c); return bbf_err(err, BBF_E_FORBIDDEN, "net", "network authorization was revoked during the transfer"); }
             if (bbf_now() > deadline) { bbf__net_backend_close(c); return bbf_err(err, BBF_E_TIMEOUT, "net", "total timeout"); }
             rc = bbf__net_backend_read(c, chunk, sizeof chunk, &got, err);
             if (rc != BBF_OK) {
@@ -290,7 +334,7 @@ int bbf_net_get(const bbf_net_request *rq, bbf_net_response *rs, char **data, si
     if (data) *data = NULL;
     if (len) *len = 0;
     if (!data || !len) return bbf_err(err, BBF_E_ARG, "net", "NULL data/len");
-    if (rq && rq->max_bytes > (uint64_t)256 * 1024 * 1024) return bbf_err(err, BBF_E_ARG, "net", "bbf_net_get is for small bodies (<= 256 MiB); use bbf_net_download");
+    if (rq && rq->max_bytes > BBF_NET_GET_MAX) return bbf_err(err, BBF_E_ARG, "net", "bbf_net_get is for small bodies (<= %u bytes); stream larger bodies with bbf_net_download", (unsigned)BBF_NET_GET_MAX);
     memset(&sk, 0, sizeof sk);
     rc = run(rq, &sk, 0, rs, err);
     if (rc != BBF_OK) { bbf_free(sk.buf); return rc; }
@@ -327,7 +371,7 @@ static int tr_get_small(void *user, const char *url, size_t max_bytes, char **da
     (void)user;
     BBF_STRUCT_INIT_HEADER(rq, bbf_net_request, 1);
     rq.url = url;
-    rq.max_bytes = max_bytes;
+    rq.max_bytes = max_bytes;                      /* the caller's bound; above BBF_NET_GET_MAX -> BBF_E_ARG */
     return bbf_net_get(&rq, NULL, data, len, err);
 }
 typedef struct tr_prog { void (*fn)(void *, uint64_t, uint64_t); void *u; } tr_prog;
@@ -341,8 +385,11 @@ static int tr_download(void *user, const char *url, const char *dst_part, int re
     p.u = pu;
     BBF_STRUCT_INIT_HEADER(rq, bbf_net_request, 1);
     rq.url = url;
-    rq.max_bytes = (uint64_t)8 * 1024 * 1024 * 1024;   /* v1 seam carries no bound: 8 GiB ceiling; the consumer verifies size+hash */
-    rq.total_timeout_ms = 6u * 60u * 60u * 1000u;
+    /* F-31: the v1 seam carries no bound, so the adapter applies a fixed operation ceiling (streamed to disk, never
+     * held in memory). Consumers that know the size (D: manifest archive_bytes) call bbf_net_download with that exact
+     * bound instead; anything larger than the ceiling must do so. */
+    rq.max_bytes = BBF_NET_ADAPTER_DOWNLOAD_MAX;
+    rq.total_timeout_ms = BBF_NET_ADAPTER_TIMEOUT_MS;
     rq.cancel = cancel;
     rq.progress = tr_progress;
     rq.progress_user = &p;

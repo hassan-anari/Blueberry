@@ -15,6 +15,7 @@ typedef struct bbf__net_hop {
     uint32_t connect_timeout_ms;
     double deadline;                  /* bbf_now() value after which the hop is aborted */
     volatile int *cancel;
+    uint32_t auth_token;              /* grant the hop runs under; revoked -> abort with BBF_E_FORBIDDEN (F-27) */
 } bbf__net_hop;
 
 typedef struct bbf__net_head {
@@ -38,6 +39,11 @@ uint32_t bbf__net_tls_ignore_flags(void);
 /* header value helpers shared by backends (portable) */
 void bbf__net_head_init(bbf__net_head *h);
 void bbf__net_head_field(bbf__net_head *h, const char *name, size_t nlen, const char *val, size_t vlen);
+/* authorization grant (bbf_net.c): token of the current grant (0 = denied); 1 while tok is still in force */
+uint32_t bbf__net_auth_token(void);
+int bbf__net_auth_valid(uint32_t tok);
+/* F-24: 1 when v is NULL or an acceptable header value (printable ASCII + HTAB, no surrounding space, 1..max bytes) */
+int bbf__net_header_value_ok(const char *v, size_t max);
 /* registered bbf_transport (bbf_platform.c) */
 const bbf_transport *bbf__net_registered_transport(void);
 #endif

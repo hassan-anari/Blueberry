@@ -39,6 +39,10 @@
 BBF_EXTERN_C_BEGIN
 
 #define BBF_NET_MAX_REDIRECTS_CAP 10
+#define BBF_NET_HEADER_VALUE_MAX 256                      /* Accept / If-None-Match (r2, F-24) */
+#define BBF_NET_GET_MAX (16u * 1024u * 1024u)             /* in-memory body ceiling of bbf_net_get (r2, F-31) */
+#define BBF_NET_ADAPTER_DOWNLOAD_MAX ((uint64_t)2 * 1024 * 1024 * 1024)   /* bbf_transport v1 download ceiling (F-31) */
+#define BBF_NET_ADAPTER_TIMEOUT_MS (2u * 60u * 60u * 1000u)              /* bbf_transport v1 download total timeout */
 
 typedef struct bbf_net_request {
     uint32_t abi, size;             /* abi = 1 */

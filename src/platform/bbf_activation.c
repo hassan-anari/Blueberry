@@ -9,6 +9,7 @@
 #include "bbf/bbf_activation.h"
 #include "bbf/bbf_file.h"
 #include "bbf/bbf_platform.h"
+#include "bbf_platform_internal.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -93,7 +94,7 @@ static int lock_take(const char *app_root, act_lock *lk, bbf_error *err) {
     if (bbf_path_is_link(p) == 1) return bbf_err(err, BBF_E_FORBIDDEN, "activation", "lock file is a link: refused");
 #if defined(_WIN32)
     {
-        wchar_t *w = aw8(p);
+        wchar_t *w = bbf__wpath(p);
         if (!w) return bbf_err(err, BBF_E_ARG, "activation", "path");
         for (;;) {
             lk->h = CreateFileW(w, GENERIC_READ | GENERIC_WRITE, 0, NULL, OPEN_ALWAYS,
@@ -174,6 +175,9 @@ static int act_parse(const char *s, bbf_activation *a) {
     char key[32], sv[64];
     int64_t iv;
     int seen_schema = 0;
+    unsigned seen = 0;                                    /* F-28: one bit per known key; a repeat is malformed */
+    static const char *const keys[] = { "schema", "current", "pending", "previous", "rolled_back_from", "attempts",
+                                        "max_attempts", "last_event", "updated_ms", "failed" };
     act_init(a);
     j.p = s;
     ws(&j);
@@ -182,6 +186,14 @@ static int act_parse(const char *s, bbf_activation *a) {
         ws(&j);
         if (*j.p == '}') { j.p++; break; }
         if (!jstr(&j, key, sizeof key)) return 0;
+        {
+            unsigned k;
+            for (k = 0; k < sizeof keys / sizeof *keys; k++)
+                if (!strcmp(key, keys[k])) break;
+            if (k == sizeof keys / sizeof *keys) return 0;     /* unknown key */
+            if (seen & (1u << k)) return 0;                    /* duplicate key: no last-key-wins */
+            seen |= 1u << k;
+        }
         ws(&j);
         if (*j.p++ != ':') return 0;
         if (!strcmp(key, "failed")) {
@@ -192,6 +204,10 @@ static int act_parse(const char *s, bbf_activation *a) {
             else for (;;) {
                 if (a->failed_count >= BBF_ACTIVATION_MAX_FAILED || !jstr(&j, a->failed[a->failed_count], 64)) return 0;
                 if (!bbf_version_package_valid(a->failed[a->failed_count])) return 0;
+                {
+                    int q;
+                    for (q = 0; q < a->failed_count; q++) if (!strcmp(a->failed[q], a->failed[a->failed_count])) return 0;
+                }
                 a->failed_count++;
                 ws(&j);
                 if (*j.p == ',') { j.p++; continue; }
@@ -567,21 +583,38 @@ int bbf_process_spawn(const char *exe, const char *const *args, int nargs, int w
     return BBF_OK;
 }
 
+/* F-29: "exited" is reported only when the OS confirms that no such process exists (or its handle is signalled).
+ * Windows: OpenProcess failing with ERROR_INVALID_PARAMETER means no process with that id; ERROR_ACCESS_DENIED or any
+ * other failure means it may still run -> BBF_E_FORBIDDEN (never "exited"). WaitForSingleObject failing -> BBF_E_IO.
+ * POSIX: kill(pid, 0) ESRCH = exited; EPERM = alive (wait); anything else -> BBF_E_IO. pid 0 -> BBF_E_ARG. */
 int bbf_process_wait_exit(uint32_t pid, int timeout_ms) {
+    if (pid == 0) return BBF_E_ARG;
 #if defined(_WIN32)
-    HANDLE h = OpenProcess(SYNCHRONIZE, FALSE, (DWORD)pid);
-    DWORD w;
-    if (!h) return BBF_OK;                         /* not running (or not ours to see) */
-    w = WaitForSingleObject(h, timeout_ms < 0 ? INFINITE : (DWORD)timeout_ms);
-    CloseHandle(h);
-    return w == WAIT_OBJECT_0 ? BBF_OK : BBF_E_TIMEOUT;
-#else
-    double until = bbf_now() + (timeout_ms < 0 ? 1e12 : timeout_ms / 1000.0);
-    while (kill((pid_t)pid, 0) == 0 || errno == EPERM) {
-        if (bbf_now() > until) return BBF_E_TIMEOUT;
-        sleep_ms(10);
+    {
+        HANDLE h = OpenProcess(SYNCHRONIZE, FALSE, (DWORD)pid);
+        DWORD w;
+        if (!h) {
+            DWORD e = GetLastError();
+            if (e == ERROR_INVALID_PARAMETER) return BBF_OK;          /* no such process */
+            return e == ERROR_ACCESS_DENIED ? BBF_E_FORBIDDEN : BBF_E_IO;
+        }
+        w = WaitForSingleObject(h, timeout_ms < 0 ? INFINITE : (DWORD)timeout_ms);
+        CloseHandle(h);
+        if (w == WAIT_OBJECT_0) return BBF_OK;
+        return w == WAIT_TIMEOUT ? BBF_E_TIMEOUT : BBF_E_IO;
     }
-    return BBF_OK;
+#else
+    {
+        double until = bbf_now() + (timeout_ms < 0 ? 1e12 : timeout_ms / 1000.0);
+        for (;;) {
+            if (kill((pid_t)pid, 0) != 0) {
+                if (errno == ESRCH) return BBF_OK;
+                if (errno != EPERM) return BBF_E_IO;
+            }
+            if (bbf_now() > until) return BBF_E_TIMEOUT;
+            sleep_ms(10);
+        }
+    }
 #endif
 }
 

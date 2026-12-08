@@ -33,9 +33,13 @@ int main(int argc, char **argv) {
         else { fprintf(stderr, "launcher: unknown argument %s\n", argv[i]); return 2; }
     }
     if (!root) root = bbf_exe_dir();
-    if (wait_pid && bbf_process_wait_exit((uint32_t)wait_pid, 60000) != BBF_OK) {
-        fprintf(stderr, "launcher: process %lu did not exit within 60 s\n", wait_pid);
-        return 4;
+    if (wait_pid) {                                   /* F-29: proceed only on confirmed exit */
+        int w = bbf_process_wait_exit((uint32_t)wait_pid, 60000);
+        if (w != BBF_OK) {
+            fprintf(stderr, "launcher: previous process %lu: %s (exit not confirmed; nothing started)\n", wait_pid,
+                    w == BBF_E_TIMEOUT ? "still running after 60 s" : bbf_status_name(w));
+            return 4;
+        }
     }
     rc = bbf_activation_select(root, ver, sizeof ver, &trial, &e);
     if (rc != BBF_OK) { fprintf(stderr, "launcher: %s: %s\n", bbf_status_name(rc), e.message); return 3; }

@@ -24,6 +24,7 @@ struct bbf__net_conn {
     int fd;
     double deadline;
     volatile int *cancel;
+    uint32_t tok;
     char buf[8192];
     size_t have, off;
     int64_t remaining;                 /* body bytes left (Content-Length), -1 = until close */
@@ -38,6 +39,7 @@ static int wait_fd(bbf__net_conn *c, short ev, double until, bbf_error *err) {
         struct pollfd p;
         int r;
         if (c->cancel && *c->cancel) return bbf_err(err, BBF_CANCELLED, "net", "cancelled");
+        if (!bbf__net_auth_valid(c->tok)) return bbf_err(err, BBF_E_FORBIDDEN, "net", "network authorization was revoked");
         if (bbf_now() > until) return bbf_err(err, BBF_E_TIMEOUT, "net", "timed out");
         p.fd = c->fd;
         p.events = ev;
@@ -69,6 +71,8 @@ int bbf__net_backend_open(const bbf__net_hop *hop, bbf__net_head *head, bbf__net
     bbf__net_conn *c;
     *out = NULL;
     if (strncmp(u, "http://", 7) != 0) return bbf_err(err, BBF_E_UNAVAILABLE, "net", "no production HTTPS backend on this platform");
+    if (!bbf__net_header_value_ok(hop->accept, 256) || !bbf__net_header_value_ok(hop->if_none_match, 256))
+        return bbf_err(err, BBF_E_ARG, "net", "header value refused");   /* defence in depth (F-24) */
     hs = u + 7;
     path = hs;
     while (*path && *path != '/' && *path != '?') path++;
@@ -85,6 +89,7 @@ int bbf__net_backend_open(const bbf__net_hop *hop, bbf__net_head *head, bbf__net
     if (!c) return bbf_err(err, BBF_E_INTERNAL, "net", "out of memory");
     c->deadline = hop->deadline;
     c->cancel = hop->cancel;
+    c->tok = hop->auth_token;
     c->remaining = -1;
     c->fd = socket(AF_INET, SOCK_STREAM, 0);
     if (c->fd < 0) { free(c); return bbf_err(err, BBF_E_NETWORK, "net", "socket failed"); }

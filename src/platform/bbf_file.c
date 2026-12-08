@@ -10,6 +10,7 @@
 #endif
 #include "bbf/bbf_file.h"
 #include "bbf/bbf_platform.h"
+#include "bbf_platform_internal.h"
 #include <errno.h>
 #include <stdlib.h>
 #include <string.h>
@@ -42,12 +43,6 @@ struct bbf_file {
 };
 
 #if defined(_WIN32)
-static wchar_t *fwide8(const char *s) {
-    int n = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, s, -1, NULL, 0);
-    wchar_t *w;
-    if (n <= 0) return NULL;
-    w = (wchar_t *)malloc(sizeof(wchar_t) * (size_t)n);
-    if (w && MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, s, -1, w, n) <= 0) { free(w); w = NULL; }
     return w;
 }
 static int fmap(DWORD e) {
@@ -72,11 +67,48 @@ static int fmap(int e) {
 }
 #endif
 
+#if defined(_WIN32)
+/* F-32: the opened object must live on a local volume. GetFinalPathNameByHandleW reports where the handle really points
+ * after every link and intermediate component was resolved by the OS: "\\?\UNC\..." (a share) is refused; "\\?\X:\..."
+ * needs a local drive type; an object on a volume without a drive letter is checked by its volume GUID root. Any failure
+ * to establish this is a refusal (fail closed). */
+static wchar_t *final_path(HANDLE h, DWORD flags) {
+    DWORD n = GetFinalPathNameByHandleW(h, NULL, 0, flags), m;
+    wchar_t *b;
+    if (n == 0 || n > 32768) return NULL;
+    b = (wchar_t *)malloc(sizeof(wchar_t) * (n + 1));
+    if (!b) return NULL;
+    m = GetFinalPathNameByHandleW(h, b, n + 1, flags);
+    if (m == 0 || m > n) { free(b); return NULL; }
+    return b;
+}
+static int handle_is_local(HANDLE h) {
+    wchar_t root[64], *p = final_path(h, FILE_NAME_NORMALIZED | VOLUME_NAME_DOS);
+    UINT dt;
+    if (!p) {                                              /* no DOS name: a local volume mounted in a folder? */
+        p = final_path(h, FILE_NAME_NORMALIZED | VOLUME_NAME_GUID);
+        if (!p) return BBF_E_FORBIDDEN;
+        if (wcsncmp(p, L"\\\\?\\Volume{", 11) != 0 || wcslen(p) < 49 || p[48] != L'\\') { free(p); return BBF_E_FORBIDDEN; }
+        memcpy(root, p, 49 * sizeof(wchar_t));
+        root[49] = 0;
+    } else {
+        if (!_wcsnicmp(p, L"\\\\?\\UNC\\", 8) || wcsncmp(p, L"\\\\?\\", 4) != 0 || wcslen(p) < 7 || p[5] != L':' || p[6] != L'\\') {
+            free(p);
+            return BBF_E_FORBIDDEN;
+        }
+        root[0] = p[4]; root[1] = L':'; root[2] = L'\\'; root[3] = 0;
+    }
+    free(p);
+    dt = GetDriveTypeW(root);
+    return (dt == DRIVE_REMOTE || dt == DRIVE_UNKNOWN || dt == DRIVE_NO_ROOT_DIR) ? BBF_E_FORBIDDEN : BBF_OK;
+}
+#endif
+
 int bbf_path_is_link(const char *path) {
     if (!path || !*path) return BBF_E_ARG;
 #if defined(_WIN32)
     {
-        wchar_t *w = fwide8(path);
+        wchar_t *w = bbf__wpath(path);
         DWORD a;
         if (!w) return BBF_E_ARG;
         a = GetFileAttributesW(w);
@@ -111,22 +143,39 @@ int bbf_file_open(const char *path, int mode, uint64_t max_bytes, bbf_file **out
     f->max_bytes = max_bytes;
 #if defined(_WIN32)
     {
-        wchar_t *w = fwide8(path);
+        wchar_t *w = bbf__wpath(path);                    /* CR-C-05: long local paths */
         DWORD acc, share, disp, e;
         BY_HANDLE_FILE_INFORMATION bi;
         LARGE_INTEGER sz;
+        int created;
         if (!w) { free(f); return bbf_err(err, BBF_E_ARG, "file", "path is not valid UTF-8"); }
-        acc = mode == BBF_FILE_READ ? GENERIC_READ : (GENERIC_READ | GENERIC_WRITE);
+        acc = mode == BBF_FILE_READ ? GENERIC_READ : (GENERIC_READ | GENERIC_WRITE | DELETE);
         share = mode == BBF_FILE_READ ? FILE_SHARE_READ : FILE_SHARE_READ;
         disp = mode == BBF_FILE_READ ? OPEN_EXISTING : mode == BBF_FILE_CREATE_NEW ? CREATE_NEW : OPEN_ALWAYS;
         f->h = CreateFileW(w, acc, share, NULL, disp, FILE_ATTRIBUTE_NORMAL | FILE_FLAG_OPEN_REPARSE_POINT, NULL);
         e = GetLastError();
         free(w);
         if (f->h == INVALID_HANDLE_VALUE) { free(f); return bbf_err(err, fmap(e), "file", "cannot open %s (%lu)", path, (unsigned long)e); }
+        created = mode == BBF_FILE_CREATE_NEW || (mode != BBF_FILE_READ && e != ERROR_ALREADY_EXISTS);
+        /* every check below runs on the OPENED HANDLE and before any truncation or write */
         if (GetFileType(f->h) != FILE_TYPE_DISK || !GetFileInformationByHandle(f->h, &bi) ||
             (bi.dwFileAttributes & (FILE_ATTRIBUTE_REPARSE_POINT | FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_DEVICE))) {
             CloseHandle(f->h); free(f);
             return bbf_err(err, BBF_E_FORBIDDEN, "file", "%s is a link, reparse point, directory or device: refused", path);
+        }
+        if (mode != BBF_FILE_READ && bi.nNumberOfLinks != 1) {         /* F-26: never write through a hard link */
+            CloseHandle(f->h); free(f);
+            return bbf_err(err, BBF_E_FORBIDDEN, "file", "%s has %lu hard links: a writer never modifies a shared file",
+                           path, (unsigned long)bi.nNumberOfLinks);
+        }
+        if ((rc = handle_is_local(f->h)) != BBF_OK) {                  /* F-32: post-open locality of the object itself */
+            if (created) {
+                FILE_DISPOSITION_INFO di;
+                di.DeleteFile = TRUE;
+                SetFileInformationByHandle(f->h, FileDispositionInfo, &di, sizeof di);
+            }
+            CloseHandle(f->h); free(f);
+            return bbf_err(err, BBF_E_FORBIDDEN, "file", "%s resolved to a non-local volume after opening: refused", path);
         }
         if (mode == BBF_FILE_TRUNCATE) {
             LARGE_INTEGER z;
@@ -164,6 +213,11 @@ int bbf_file_open(const char *path, int mode, uint64_t max_bytes, bbf_file **out
         if (fstat(f->fd, &st) != 0 || !S_ISREG(st.st_mode)) {
             close(f->fd); free(f);
             return bbf_err(err, BBF_E_FORBIDDEN, "file", "%s is not a regular file: refused", path);
+        }
+        if (mode != BBF_FILE_READ && st.st_nlink != 1) {               /* F-26: never write through a hard link */
+            close(f->fd); free(f);
+            return bbf_err(err, BBF_E_FORBIDDEN, "file", "%s has %lu hard links: a writer never modifies a shared file",
+                           path, (unsigned long)st.st_nlink);
         }
 #ifdef O_NONBLOCK
         if (mode == BBF_FILE_READ) fcntl(f->fd, F_SETFL, fcntl(f->fd, F_GETFL) & ~O_NONBLOCK);

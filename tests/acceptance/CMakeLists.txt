@@ -68,6 +68,30 @@ if(TARGET bb_dep_monocypher)
 else()
   target_compile_definitions(qa_crypto PRIVATE QA_ED25519_STUB=1)
 endif()
+# PKG-10/PKG-11 (package acceptance on D's real build): fixture-signed imports need test-side Monocypher + miniz.
+if(TARGET bb_dep_monocypher AND TARGET bb_dep_miniz)
+  target_link_libraries(qa_packages PRIVATE bb_dep_monocypher bb_dep_miniz)
+  target_compile_definitions(qa_packages PRIVATE QA_HAVE_PKG_SIGN=1)
+endif()
+# qa_packages_signed links D's TEST-ONLY trust library and never bbf_app (the production and test-trust libraries are
+# never in one binary). qa_pkg_isolation scans the production artifacts for fixture-trust code (positive control on
+# the test library).
+if(TARGET bb_packages_testtrust AND TARGET bb_dep_monocypher AND TARGET bb_dep_miniz)
+  add_executable(qa_packages_signed ${CMAKE_CURRENT_SOURCE_DIR}/qa_packages_signed.c)
+  target_link_libraries(qa_packages_signed PRIVATE bb_packages_testtrust bbf_core bb_dep_monocypher bb_dep_miniz Threads::Threads)
+  target_include_directories(qa_packages_signed PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_SOURCE_DIR}/tests/contract)
+  target_compile_definitions(qa_packages_signed PRIVATE QA_SOURCE_DIR="${CMAKE_SOURCE_DIR}" QA_STRICT=1)
+  if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(qa_packages_signed PRIVATE -Wall -Wextra -Wno-unused-parameter $<$<BOOL:${BB_WERROR}>:-Werror>)
+  endif()
+  add_test(NAME qa_packages_signed COMMAND qa_packages_signed)
+  set_tests_properties(qa_packages_signed PROPERTIES LABELS acceptance SKIP_RETURN_CODE 79 TIMEOUT 180)
+  if(TARGET blueberry)
+    add_test(NAME qa_pkg_isolation COMMAND ${CMAKE_COMMAND} -DPROD_LIB=$<TARGET_FILE:bb_packages>
+      -DTEST_LIB=$<TARGET_FILE:bb_packages_testtrust> -DEXE=$<TARGET_FILE:blueberry> -P ${CMAKE_CURRENT_SOURCE_DIR}/qa_pkg_isolation.cmake)
+    set_tests_properties(qa_pkg_isolation PROPERTIES LABELS acceptance TIMEOUT 60)
+  endif()
+endif()
 if(TARGET bb_test_module)
   target_compile_definitions(qa_dll PRIVATE QA_TEST_MODULE_PATH="$<TARGET_FILE:bb_test_module>"
     QA_TEST_MODULE_FILE="$<TARGET_FILE_NAME:bb_test_module>")

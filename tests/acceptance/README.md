@@ -78,3 +78,15 @@ cmake -S . -B build -G Ninja && cmake --build build && ctest --test-dir build -L
   - **bbf_file:** FL-01..15. FL-11 (hard link) is an observation.
   - **Activation record:** AC-01..17. AC-15 (duplicate key) is an observation.
   - **Trust gate:** TG-01.
+- 2026-12-08 (package acceptance, D PR #16): the PKG-10 and PKG-11 placeholders are replaced with independent tests.
+  - **`qa_packages` PKG-10a..c**, run against the production library through bbf_app:
+    - runtime trust insertion is refused for a test-* key and for any root, and the key count stays 0;
+    - a package correctly signed by a fixture key is UNTRUSTED. This uses E-built signing through `qa_pkg_sign.h`, Monocypher and miniz, and is built only when those dependencies exist.
+  - **`qa_pkg_isolation` (PKG-10d):** a CMake string probe. The fixture-trust markers must be present in `bb_packages_testtrust` (positive control) and absent from `bb_packages` and `blueberry`.
+  - **`qa_packages_signed` (PKG-11 → PKS-01..19):** links D's test-only `bb_packages_testtrust` and never bbf_app. Coverage:
+    - E-signed install;
+    - tampering: manifest, archive, cross-domain signature, missing signature;
+    - unknown signer, wrong-class key, executable in a data package;
+    - update, downgrade floor, replay, rollback, on-disk payload tamper;
+    - crash recovery at `pkg.install.staged`, `moved` and `committed`, through `BBF_CRASH_AT` in a child process.
+  - Production network, signing custody (DEC-009) and clean-machine update evidence stay out of scope; these are fixture results only.

@@ -101,10 +101,23 @@ BBF_API int bbf_log_tail(char *buf, size_t cap, int max_lines);
  * compare bytewise, so a non-canonical spelling never equals a canonical version. */
 BBF_API int bbf_version_cmp(const char *a, const char *b);
 BBF_API int bbf_version_valid(const char *v);
-/* constraint grammar (PR #9): space-separated AND of clauses "OP VERSION" with OP in = == > >= < <= ^ ~, a bare
- * version means "=", "*" matches anything, "||" separates alternatives. Returns 1/0. The version argument must be
- * canonical. Clause operands may be partial ("1", "1.2" = 1.0.0, 1.2.0) but otherwise canonical; anything else fails
- * closed. */
+/* Package identity (F-13): package, manifest, catalogue and pin versions are canonical SemVer WITHOUT build metadata
+ * (bbf_version_package_valid). Two package versions are the same package version only when byte-identical
+ * (bbf_version_identical); never use bbf_version_cmp() == 0 for identity (it ignores build metadata by design). */
+BBF_API int bbf_version_package_valid(const char *v);
+BBF_API int bbf_version_identical(const char *a, const char *b);
+/* Ranges (F-15, F-17). Grammar: range = alt *("||" alt); alt = clause *(SP clause); clause = "*" | [OP] operand with
+ * OP in = == > >= < <= ^ ~ and no space between OP and operand; a bare operand means "=". Operands are canonical; a
+ * partial operand ("1", "1.2", zeros completed) is allowed only with >= < ^ ~ (^1 = >=1.0.0 <2.0.0, ^0.2 = <0.3.0,
+ * ~1 = <2.0.0, ~1.2 = <1.3.0; caret/tilde upper bounds are exclusive on MAJOR.MINOR.PATCH).
+ * The whole expression is validated before any alternative is evaluated. NULL, "", whitespace-only, an empty
+ * alternative ("||", "a ||", "|| a", "a || || b"), an unknown operator or any malformed operand make the range INVALID:
+ * bbf_version_range_valid() returns 0 and bbf_version_satisfies() matches nothing. Use "*" for "any release".
+ * Pre-release admission, identical for every operator: a version with a pre-release satisfies an alternative only if
+ * all its clauses hold AND one clause operand in that alternative carries a pre-release on the same MAJOR.MINOR.PATCH
+ * (so ~1.2.3, >=1.2.3 <1.3.0 and * all exclude 1.2.4-rc.1; >=1.2.4-rc.0 <1.3.0 admits it). The version argument must
+ * be canonical. Returns 1/0. */
+BBF_API int bbf_version_range_valid(const char *range);
 BBF_API int bbf_version_satisfies(const char *version, const char *constraint);
 
 /* ------------------------------------------------------------------ IDs and time */

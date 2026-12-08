@@ -1,7 +1,9 @@
 /* SemVer 2.0.0 precedence and constraint matching. Owner: A-CORE.
  * Provenance: PR #9 spikes/unified_foundation/src/core/bbf_util.c @ e078bf7 (clause_ok, bbf_version_satisfies,
  * constraint grammar). Contract v1.1.0 (F-08): parsing is strict canonical SemVer 2.0.0 — PR #9 accepted "v1.2.3",
- * "01.2.3" and "1.2" and treated them as equal to "1.2.3"; those are now invalid. Re-entrant, any thread. */
+ * "01.2.3" and "1.2" and treated them as equal to "1.2.3"; those are now invalid. Ranges are parsed and validated as a
+ * whole before matching (F-15); one pre-release admission rule for all operators (F-17); package identity is the exact
+ * canonical string without build metadata (F-13). Re-entrant, any thread. */
 #include "bbf/bbf_core.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -109,84 +111,161 @@ int bbf_version_cmp(const char *a, const char *b) {
     return pre_cmp(x.pre, y.pre);
 }
 
-/* Constraint operands may be partial ("1", "1.2" = 1.0.0, 1.2.0), as in common range syntax; each present numeric
- * part must still be canonical (no "v", no leading zeros). Writes the completed canonical version to out. */
-static int complete_operand(const char *v, char *out, size_t cap) {
-    int dots = 0;
-    const char *p;
-    if (sv_parse(v).ok) { bbf_strlcpy(out, v, cap); return 1; }
-    for (p = v; *p; p++) {
-        if (*p == '.') dots++;
-        else if (*p < '0' || *p > '9') return 0;     /* partial operands are plain numbers only */
-    }
-    if (dots > 1 || strlen(v) + 5 > cap) return 0;
-    snprintf(out, cap, "%s%s", v, dots == 0 ? ".0.0" : ".0");
-    return sv_parse(out).ok;
+/* ------------------------------------------------------------------ package identity (F-13) */
+/* package versions: canonical SemVer 2.0.0 WITHOUT build metadata (precedence ignores build metadata, so "1.2.3+a"
+ * and "1.2.3+b" would be different packages with equal precedence). Identity = exact byte equality. */
+int bbf_version_package_valid(const char *v) { return sv_parse(v).ok && !strchr(v, '+'); }
+
+int bbf_version_identical(const char *a, const char *b) {
+    return bbf_version_package_valid(a) && bbf_version_package_valid(b) && strcmp(a, b) == 0;
 }
 
-static int clause_ok(const char *ver, const char *cl) {
-    char op[3] = { 0, 0, 0 };
-    char vbuf[96];
-    const char *v = cl;
-    int c;
-    sv base;
-    if (!*cl || !strcmp(cl, "*")) return 1;
-    if (v[0] == '>' || v[0] == '<' || v[0] == '=' || v[0] == '^' || v[0] == '~') {
-        op[0] = v[0]; v++;
-        if (*v == '=') { op[1] = '='; v++; }
-    } else op[0] = '=';
-    if (!complete_operand(v, vbuf, sizeof vbuf)) return 0;
-    v = vbuf;
-    base = sv_parse(v);
-    if (!base.ok) return 0;
-    c = bbf_version_cmp(ver, v);
-    if (!strcmp(op, "=") || !strcmp(op, "==")) return c == 0;
-    if (!strcmp(op, ">")) return c > 0;
-    if (!strcmp(op, ">=")) return c >= 0;
-    if (!strcmp(op, "<")) return c < 0;
-    if (!strcmp(op, "<=")) return c <= 0;
-    if (op[0] == '^' || op[0] == '~') {
-        sv x = sv_parse(ver);
-        char upper[64];
-        if (c < 0 || !x.ok) return 0;
-        if (op[0] == '^') {
-            if (base.m[0] > 0) snprintf(upper, sizeof upper, "%ld.0.0", base.m[0] + 1);
-            else if (base.m[1] > 0) snprintf(upper, sizeof upper, "0.%ld.0", base.m[1] + 1);
-            else snprintf(upper, sizeof upper, "0.0.%ld", base.m[2] + 1);
-        } else snprintf(upper, sizeof upper, "%ld.%ld.0", base.m[0], base.m[1] + 1);
-        return bbf_version_cmp(ver, upper) < 0 && (x.pre[0] == 0 || base.pre[0] != 0);
-    }
-    return 0;
-}
+/* ------------------------------------------------------------------ ranges (F-15, F-17)
+ * range := alt ( "||" alt )*        alt := clause ( SP+ clause )*        (leading/trailing spaces allowed)
+ * clause := "*" | OP? operand       OP := "=" "==" ">" ">=" "<" "<=" "^" "~"
+ * operand: canonical version; or a partial "M" / "M.m" (canonical numbers) ONLY with ">=", "<", "^", "~".
+ * The WHOLE expression is parsed and validated before any alternative is evaluated; NULL, empty, whitespace-only,
+ * an empty alternative ("||", "a ||", "|| a", "a || || b"), an unknown operator, whitespace between operator and
+ * operand, or any invalid operand makes the range invalid and nothing matches (fail closed).
+ * Pre-release admission (one rule for every operator): a version with a pre-release satisfies an alternative only if
+ * every clause holds AND at least one clause operand of that alternative has a pre-release on the same
+ * MAJOR.MINOR.PATCH. Release versions are unaffected. "*" matches every release version. */
+#define BBF_RANGE_MAX_CLAUSES 64
+typedef struct rclause { char op[3]; sv base; sv upper; int has_upper; int any; } rclause;
+typedef struct ralt { int first, count; } ralt;
 
-/* all space-separated clauses of [s, e) must hold */
-static int all_clauses(const char *version, const char *s, const char *e) {
-    while (s < e) {
-        char tok[96];
-        size_t n;
-        while (s < e && *s == ' ') s++;
-        if (s >= e) break;
-        n = 0;
-        while (s + n < e && s[n] != ' ') n++;
-        if (n >= sizeof tok) return 0;
-        memcpy(tok, s, n);
-        tok[n] = 0;
-        if (!clause_ok(version, tok)) return 0;
-        s += n;
+static int parse_clause(const char *tok, size_t n, rclause *c) {
+    char buf[96], full[96];
+    const char *v;
+    int parts = 1, i;
+    size_t k;
+    memset(c, 0, sizeof *c);
+    if (n == 0 || n >= sizeof buf) return 0;
+    memcpy(buf, tok, n);
+    buf[n] = 0;
+    if (!strcmp(buf, "*")) { c->any = 1; return 1; }
+    v = buf;
+    if (*v == '>' || *v == '<' || *v == '=' || *v == '^' || *v == '~') {
+        c->op[0] = *v++;
+        if (*v == '=' && (c->op[0] == '>' || c->op[0] == '<' || c->op[0] == '=')) c->op[1] = *v++;
+    } else c->op[0] = '=';
+    if (!*v) return 0;
+    c->base = sv_parse(v);
+    if (!c->base.ok) {
+        /* partial operand: digits with at most one dot, canonical numbers, only for >= < ^ ~ */
+        int dots = 0;
+        if (!(!strcmp(c->op, ">=") || !strcmp(c->op, "<") || !strcmp(c->op, "^") || !strcmp(c->op, "~"))) return 0;
+        for (k = 0; v[k]; k++) {
+            if (v[k] == '.') dots++;
+            else if (v[k] < '0' || v[k] > '9') return 0;
+        }
+        if (dots > 1 || strlen(v) + 5 > sizeof full) return 0;
+        snprintf(full, sizeof full, "%s%s", v, dots == 0 ? ".0.0" : ".0");
+        c->base = sv_parse(full);
+        if (!c->base.ok) return 0;
+        parts = dots + 1;
+    } else parts = 3;
+    if (c->op[0] == '^' || c->op[0] == '~') {
+        long M = c->base.m[0], m = c->base.m[1], p = c->base.m[2];
+        memset(&c->upper, 0, sizeof c->upper);
+        c->upper.ok = 1;
+        if (c->op[0] == '^') {
+            if (M > 0 || parts == 1) { c->upper.m[0] = M + 1; }
+            else if (m > 0 || parts == 2) { c->upper.m[1] = m + 1; }
+            else { c->upper.m[2] = p + 1; }
+        } else {
+            if (parts == 1) c->upper.m[0] = M + 1;
+            else { c->upper.m[0] = M; c->upper.m[1] = m + 1; }
+        }
+        c->has_upper = 1;   /* exclusive on the MAJOR.MINOR.PATCH tuple (2.0.0-alpha is outside ^1.x) */
     }
+    for (i = 0; i < 3; i++) if (c->base.m[i] < 0) return 0;
     return 1;
 }
 
-int bbf_version_satisfies(const char *version, const char *constraint) {
-    const char *p;
-    if (!bbf_version_valid(version)) return 0;
-    if (!constraint || !*constraint) return 1;
-    p = constraint;
+static int sv_cmp(const sv *x, const sv *y) {
+    int i;
+    for (i = 0; i < 3; i++) if (x->m[i] != y->m[i]) return x->m[i] < y->m[i] ? -1 : 1;
+    return pre_cmp(x->pre, y->pre);
+}
+
+static int clause_holds(const sv *x, const rclause *c) {
+    int cmp;
+    if (c->any) return 1;
+    cmp = sv_cmp(x, &c->base);
+    if (c->op[0] == '^' || c->op[0] == '~') {
+        sv up = c->upper;
+        int i, ux;
+        if (cmp < 0) return 0;
+        /* exclusive upper bound on the tuple: any version whose tuple reaches the upper tuple is out */
+        ux = 0;
+        for (i = 0; i < 3 && !ux; i++) if (x->m[i] != up.m[i]) ux = x->m[i] < up.m[i] ? -1 : 1;
+        return ux < 0;
+    }
+    if (!strcmp(c->op, "=") || !strcmp(c->op, "==")) return cmp == 0;
+    if (!strcmp(c->op, ">")) return cmp > 0;
+    if (!strcmp(c->op, ">=")) return cmp >= 0;
+    if (!strcmp(c->op, "<")) return cmp < 0;
+    if (!strcmp(c->op, "<=")) return cmp <= 0;
+    return 0;
+}
+
+/* parses the whole range; returns number of alternatives (> 0) or 0 when invalid */
+static int parse_range(const char *r, rclause *cl, int *ncl, ralt *alts, int maxalt) {
+    const char *p = r;
+    int na = 0;
+    *ncl = 0;
+    if (!r) return 0;
     for (;;) {
         const char *bar = strstr(p, "||");
         const char *end = bar ? bar : p + strlen(p);
-        if (all_clauses(version, p, end)) return 1;
-        if (!bar) return 0;
+        const char *q = p;
+        int count = 0;
+        if (na >= maxalt) return 0;
+        alts[na].first = *ncl;
+        while (q < end) {
+            size_t n = 0;
+            while (q < end && *q == ' ') q++;
+            if (q >= end) break;
+            while (q + n < end && q[n] != ' ') n++;
+            if (*ncl >= BBF_RANGE_MAX_CLAUSES || !parse_clause(q, n, &cl[*ncl])) return 0;
+            (*ncl)++;
+            count++;
+            q += n;
+        }
+        if (count == 0) return 0;                               /* empty alternative or empty range */
+        alts[na].count = count;
+        na++;
+        if (!bar) break;
         p = bar + 2;
     }
+    return na;
+}
+
+int bbf_version_range_valid(const char *range) {
+    rclause cl[BBF_RANGE_MAX_CLAUSES];
+    ralt alts[BBF_RANGE_MAX_CLAUSES];
+    int n;
+    return parse_range(range, cl, &n, alts, BBF_RANGE_MAX_CLAUSES) > 0;
+}
+
+int bbf_version_satisfies(const char *version, const char *constraint) {
+    rclause cl[BBF_RANGE_MAX_CLAUSES];
+    ralt alts[BBF_RANGE_MAX_CLAUSES];
+    int ncl, na, a, i;
+    sv x = sv_parse(version);
+    if (!x.ok) return 0;
+    na = parse_range(constraint, cl, &ncl, alts, BBF_RANGE_MAX_CLAUSES);
+    if (na <= 0) return 0;                                      /* validated as a whole before any matching */
+    for (a = 0; a < na; a++) {
+        int all = 1, admit = x.pre[0] == 0;
+        for (i = alts[a].first; i < alts[a].first + alts[a].count; i++) {
+            if (!clause_holds(&x, &cl[i])) { all = 0; break; }
+            if (!admit && !cl[i].any && cl[i].base.pre[0] && cl[i].base.m[0] == x.m[0] && cl[i].base.m[1] == x.m[1] &&
+                cl[i].base.m[2] == x.m[2])
+                admit = 1;
+        }
+        if (all && admit) return 1;
+    }
+    return 0;
 }

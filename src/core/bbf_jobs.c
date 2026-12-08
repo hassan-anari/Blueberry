@@ -8,6 +8,7 @@
 #include "bbf/bbf_jobs.h"
 #include "bbf/bbf_platform.h"
 #include <stdlib.h>
+#include <limits.h>
 #include <string.h>
 
 struct bbf_job {
@@ -384,26 +385,33 @@ int bbf_jobs_set_wakeup(bbf_jobs *js, void (*fn)(void *user), void *user) {
 
 int bbf_jobs_list(bbf_jobs *js, bbf_job_info *out, int cap) {
     bbf_job *j;
-    bbf_job *live[1024];
-    int nlive = 0, total, i, k = 0;
+    int nlive = 0, total, i, k;
     uint32_t esize;
     if (!js || cap < 0 || (cap > 0 && !out)) return BBF_E_ARG;
     if (cap > 0) {
         if (out[0].abi != 1 || out[0].size < (uint32_t)sizeof(bbf_job_info)) return BBF_E_INCOMPATIBLE;
         esize = out[0].size;
     } else esize = (uint32_t)sizeof(bbf_job_info);
+    /* one critical section: counts and copies come from the same state (snapshot consistency). No fixed-size buffer:
+     * every live job is counted (F-16); js->all is newest-first, so job number i (0 = newest) lands at slot
+     * nlive - 1 - i, giving submission order without extra memory. */
     bbf_mutex_lock(js->mu);
-    for (j = js->all; j && nlive < 1024; j = j->all_next) if (j->state != BBF_JOB_DONE) live[nlive++] = j;
+    for (j = js->all; j; j = j->all_next) if (j->state != BBF_JOB_DONE) nlive++;
+    if (nlive > INT_MAX - js->hist_count) { bbf_mutex_unlock(js->mu); return BBF_E_INTERNAL; }
     total = nlive + js->hist_count;
-    /* js->all is newest-first: emit oldest submission first */
-    for (i = nlive - 1; i >= 0 && k < cap; i--, k++) {
-        bbf_job_info *o = (bbf_job_info *)((char *)out + (size_t)k * esize);
-        memset(o, 0, esize);
-        o->abi = 1;
-        o->size = esize;
-        fill_info(live[i], o);
+    i = 0;
+    for (j = js->all; j; j = j->all_next) {
+        if (j->state == BBF_JOB_DONE) continue;
+        k = nlive - 1 - i++;
+        if (k < cap) {
+            bbf_job_info *o = (bbf_job_info *)((char *)out + (size_t)k * esize);
+            memset(o, 0, esize);
+            o->abi = 1;
+            o->size = esize;
+            fill_info(j, o);
+        }
     }
-    for (i = 0; i < js->hist_count && k < cap; i++, k++) {
+    for (i = 0, k = nlive; i < js->hist_count && k < cap; i++, k++) {
         int idx = (js->hist_next - 1 - i + 2 * BBF_JOBS_HISTORY) % BBF_JOBS_HISTORY;
         bbf_job_info *o = (bbf_job_info *)((char *)out + (size_t)k * esize);
         memset(o, 0, esize);

@@ -45,7 +45,7 @@ int main(void) {
     CHECK(bbf_version_satisfies("1.5.0", ">=1.0.0 <2.0.0") && !bbf_version_satisfies("2.0.0", ">=1.0.0 <2.0.0"));
     CHECK(bbf_version_satisfies("3.0.0", "<2.0.0 || >=3.0.0") && !bbf_version_satisfies("2.5.0", "<2.0.0 || >=3.0.0"));
     CHECK(bbf_version_satisfies("1.0.0", "=1.0.0") && bbf_version_satisfies("1.0.0", "1.0.0") && bbf_version_satisfies("9.9.9", "*"));
-    CHECK(!bbf_version_satisfies("1.3.0-rc.1", "^1.2.0"));         /* prerelease excluded unless the base has one */
+    CHECK(!bbf_version_satisfies("1.3.0-rc.1", "^1.2.0"));         /* prerelease excluded unless an operand admits its tuple */
     CHECK(bbf_version_satisfies("1.2.0-rc.2", "^1.2.0-rc.1"));
     CHECK(!bbf_version_satisfies("not-a-version", "*"));
     CHECK(!bbf_version_satisfies("1.0.0", ">=bogus"));
@@ -53,5 +53,45 @@ int main(void) {
     /* partial constraint operands complete with zeros, but stay canonical */
     CHECK(bbf_version_satisfies("1.4.2", ">=1.2 <2") && !bbf_version_satisfies("2.0.0", ">=1.2 <2"));
     CHECK(bbf_version_satisfies("0.9.0", "^1 || ~0.9") && !bbf_version_satisfies("1.2.3", ">=01.2") && !bbf_version_satisfies("1.2.3", ">=1.x"));
+    /* F-15: the whole range is validated before matching; empty alternatives / empty ranges fail closed */
+    {
+        static const char *badr[] = { NULL, "", "   ", "||", ">=1.0.0 ||", "|| >=1.0.0", ">=1.0.0 ||   ", ">=1.0.0 || || <0.1.0",
+            "> 1.0.0", ">=", "=", "=>1.0.0", ">>1.0.0", "^=1.0.0", "~>1.0.0", "!1.0.0", ">=1.0.0 junk", "1.x", "*.*", "1.2",
+            "=1", ">1.2", "<=1", ">=01.2", "^v1", "<1.0.0 ||| >2.0.0", "1.0.0 || 1.0.0 ||" };
+        for (i = 0; i < sizeof badr / sizeof badr[0]; i++) {
+            if (bbf_version_range_valid(badr[i]) || bbf_version_satisfies("0.5.0", badr[i]) || bbf_version_satisfies("1.0.0", badr[i]))
+                printf("  range accepted: %s\n", badr[i] ? badr[i] : "(null)");
+            CHECK(!bbf_version_range_valid(badr[i]));
+            CHECK(!bbf_version_satisfies("0.5.0", badr[i]) && !bbf_version_satisfies("1.0.0", badr[i]) && !bbf_version_satisfies("3.0.0", badr[i]));
+        }
+        /* an invalid alternative anywhere invalidates the whole range, even if an earlier alternative would match */
+        CHECK(!bbf_version_satisfies("1.0.0", "=1.0.0 || >=bogus"));
+        CHECK(bbf_version_range_valid("*") && bbf_version_range_valid(" >=1.0.0  <2.0.0 ") && bbf_version_range_valid("^1 || ~0.9"));
+        CHECK(bbf_version_satisfies("1.0.0", "  =1.0.0  "));
+    }
+    /* partial operands only with >= < ^ ~ ; caret/tilde partial semantics */
+    CHECK(bbf_version_satisfies("1.9.9", "^1") && !bbf_version_satisfies("2.0.0", "^1"));
+    CHECK(bbf_version_satisfies("0.9.0", "^0") && !bbf_version_satisfies("1.0.0", "^0"));
+    CHECK(bbf_version_satisfies("0.2.9", "^0.2") && !bbf_version_satisfies("0.3.0", "^0.2"));
+    CHECK(bbf_version_satisfies("0.0.9", "^0.0") && !bbf_version_satisfies("0.1.0", "^0.0"));
+    CHECK(bbf_version_satisfies("0.0.3", "^0.0.3") && !bbf_version_satisfies("0.0.4", "^0.0.3"));
+    CHECK(bbf_version_satisfies("1.9.0", "~1") && !bbf_version_satisfies("2.0.0", "~1"));
+    CHECK(bbf_version_satisfies("1.2.9", "~1.2") && !bbf_version_satisfies("1.3.0", "~1.2"));
+    /* F-17: one pre-release admission rule for every operator */
+    CHECK(!bbf_version_satisfies("1.2.4-rc.1", "~1.2.3") && !bbf_version_satisfies("1.2.4-rc.1", ">=1.2.3 <1.3.0"));
+    CHECK(!bbf_version_satisfies("1.3.0-beta", ">=1.2.3") && !bbf_version_satisfies("1.3.0-beta", "*"));
+    CHECK(!bbf_version_satisfies("2.0.0-alpha", "^1.2.3") && !bbf_version_satisfies("2.0.0-alpha", "<2.0.0"));
+    CHECK(bbf_version_satisfies("1.2.4-rc.1", ">=1.2.4-rc.0 <1.3.0") && !bbf_version_satisfies("1.2.5-rc.1", ">=1.2.4-rc.0 <1.3.0"));
+    CHECK(bbf_version_satisfies("1.2.4-rc.1", "=1.2.4-rc.1") && !bbf_version_satisfies("1.2.4-rc.1", "=1.2.4-rc.2"));
+    CHECK(bbf_version_satisfies("1.2.4", ">=1.2.4-rc.0 <1.3.0"));   /* releases unaffected */
+    /* admission is per alternative: a pre-release operand in another alternative does not admit */
+    CHECK(!bbf_version_satisfies("1.2.4-rc.1", ">=1.2.0 || =1.2.4-rc.0"));
+    /* F-13: package identity excludes build metadata and is exact */
+    CHECK(bbf_version_package_valid("1.2.3") && bbf_version_package_valid("1.2.3-rc.1") && !bbf_version_package_valid("1.2.3+b"));
+    CHECK(!bbf_version_package_valid("v1.2.3") && !bbf_version_package_valid(NULL) && !bbf_version_package_valid("1.2"));
+    CHECK(bbf_version_identical("1.2.3", "1.2.3") && bbf_version_identical("1.0.0-rc.1", "1.0.0-rc.1"));
+    CHECK(!bbf_version_identical("1.2.3+a", "1.2.3+a") && !bbf_version_identical("1.2.3+a", "1.2.3") && !bbf_version_identical("1.2.3", "1.2.4"));
+    CHECK(!bbf_version_identical(NULL, NULL) && !bbf_version_identical("01.2.3", "01.2.3"));
+    CHECK(bbf_version_cmp("1.2.3+a", "1.2.3+b") == 0);   /* precedence unchanged (SemVer section 10) */
     return CHECK_DONE("test_version");
 }

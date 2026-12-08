@@ -182,3 +182,26 @@ F-20 harness correction (`stg_arg`, UTF-8 child argv) is preserved unchanged.
   release and debug-asserts builds of `phase02/storage` (run 48066211801: jobs 147476801613, 147476801317; stubs
   147476800838 passed). C does not edit E's file on this branch. For evidence only, branch `phase02/storage-evidence`
   carries a two-character widening (`rel[720]`, no logic change) on top of the storage head; it is not for merge.
+
+### Windows evidence (windows-2025, MSYS2 UCRT64, locked toolchain)
+| Head | Run | Job (config) | Result |
+|---|---|---|---|
+| `phase02/storage@4dc4887` (checkpoint 2) | 48067679646 | 147481891812 stubs | **success** (test_storage_seed: every v1.1.0 function NOT_IMPLEMENTED) |
+| same | 48067679646 | 147481891248 release / 147481891728 debug-asserts | **failure: build** — F-23, E's `qa_storage_mp.c:90` `-Werror=format-truncation`; no test ran |
+| `phase02/storage-evidence@9dd9d9e` (= 4dc4887 + F-23 widening only) | 48067726928 | 147482056450 release | **success**, 41/41 (skipped 2: qa_packages, qa_ui BLOCKED on D/B) |
+| same | 48067726928 | 147482056561 debug-asserts | **success**, 41/41 (fault_injection=on: settings_disk_full, restore_disk_full checked) |
+| same | 48067726928 | 147482056939 stubs | **success**, 31/31 |
+
+Release and debug-asserts on the evidence head: all 10 C suites pass (core, migrate, outbox, assets_pins, settings,
+faults, ext, pkgreg, winpaths, measure); E `qa_storage` 34/0, `qa_settings` 13/0, `qa_storage_mp` 7/0 (two-process,
+killed-holder lock release); `long_path_db_utf16_units=384`, `sharing_violation=checked`. Release has no fault injection,
+so its disk-full cases print NOT RUN (they are not counted as passes). The evidence head differs from the storage head only by
+E's file; the storage branch itself stays red in release/debug-asserts until E fixes F-23.
+
+### Remaining dependencies
+1. E: fix F-23 (`qa_storage_mp.c` buffer), then rerun release/debug-asserts on the integrated head.
+2. A: CR-C-05 (long-path platform helpers, sharing-violation mapping in `bbf_sha256_file`, publish the package-registry
+   interface); C removes its shims after (1)–(2).
+3. C+D: DEC-011 final layout (`packages.db` vs one file); D moves `pkg_registry.c` onto the published interface.
+4. QA PR #20 is not integrated (not a storage dependency).
+5. Live sync (TB-009) stays Phase 03; outbox verified against the deterministic fake remote only.

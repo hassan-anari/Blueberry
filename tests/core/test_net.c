@@ -67,6 +67,11 @@ static void serve(sock_t c) {
         if (r <= 0) break;
         n += r;
         req[n] = 0;
+        if (req[0] != 'G') {   /* not plain HTTP (e.g. a TLS ClientHello): answer in plain text and close at once */
+            send_all(c, "HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n", 47);
+            CLOSESOCK(c);
+            return;
+        }
         if (strstr(req, "\r\n\r\n")) break;
     }
     req[n] = 0;

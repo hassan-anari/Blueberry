@@ -17,11 +17,11 @@ option(BB_FAULT_INJECTION "Compile fault-injection hooks (tests only, never in a
 set(BB_SOURCE_SHA "unknown" CACHE STRING "git SHA of the source tree, injected by CI")
 
 include(cmake/BBToolchainPolicy.cmake)
+set(BB_STAGE ${CMAKE_BINARY_DIR}/stage/Blueberry)
+file(MAKE_DIRECTORY ${BB_STAGE}/licenses)
+configure_file(${CMAKE_CURRENT_SOURCE_DIR}/THIRD_PARTY_NOTICES.md ${BB_STAGE}/licenses/THIRD_PARTY_NOTICES.md COPYONLY)
 include(cmake/BBDepsLock.cmake)
 include(cmake/BBDeps.cmake)
-
-set(BB_STAGE ${CMAKE_BINARY_DIR}/stage/Blueberry)
-file(MAKE_DIRECTORY ${BB_STAGE})
 
 # ---------------------------------------------------------------- A-CORE: public headers (shared ABI/API)
 add_library(bbf_headers INTERFACE)
@@ -59,6 +59,20 @@ bb_target_defaults(bbf_core)
 add_subdirectory(src/ui)         # B-UI      -> bb_ui
 add_subdirectory(src/storage)    # C-STORAGE -> bb_storage
 add_subdirectory(src/packages)   # D-PACKAGES-> bb_packages
+
+# configuration record (CI smoke and test_stubs are configuration-aware; PH02-CR-001). 1 = owner's real implementation
+# compiled in this build. Owners set: B BB_UI_NATIVE, C BB_STORAGE_REAL, D BB_PACKAGES_REAL.
+foreach(_v BB_UI_NATIVE BB_STORAGE_REAL BB_PACKAGES_REAL BB_FETCH_DEPS BB_ASSERTS BB_FAULT_INJECTION)
+  if(${_v})
+    set(_${_v} 1)
+  else()
+    set(_${_v} 0)
+  endif()
+endforeach()
+file(WRITE ${BB_STAGE}/BUILD_CONFIG.txt
+  "ui_native=${_BB_UI_NATIVE}\nreal_storage=${_BB_STORAGE_REAL}\nreal_packages=${_BB_PACKAGES_REAL}\n"
+  "fetch_deps=${_BB_FETCH_DEPS}\nasserts=${_BB_ASSERTS}\nfault_injection=${_BB_FAULT_INJECTION}\n"
+  "build_type=${CMAKE_BUILD_TYPE}\nsource=${BB_SOURCE_SHA}\n")
 
 # ---------------------------------------------------------------- A-CORE: composition root + entrypoint
 add_library(bbf_app STATIC src/app/bbf_app.c)

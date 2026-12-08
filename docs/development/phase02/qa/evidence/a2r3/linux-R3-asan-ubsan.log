@@ -1,0 +1,11 @@
+ 1/10 Test  #3: test_stubs .......................   Passed    0.02 sec
+ 2/10 Test  #5: test_version .....................   Passed    0.01 sec
+ 3/10 Test  #7: test_url_policy ..................   Passed    0.01 sec
+ 4/10 Test #10: test_jobs ........................   Passed    0.47 sec
+ 5/10 Test #19: qa_abi ...........................   Passed    0.01 sec
+ 6/10 Test #20: qa_crypto ........................   Passed    0.12 sec
+ 7/10 Test #21: qa_net_policy ....................   Passed    0.01 sec
+ 8/10 Test #23: qa_jobs ..........................   Passed    0.42 sec
+ 9/10 Test #24: qa_jobs_list .....................   Passed    0.78 sec
+10/10 Test #25: qa_version .......................   Passed    0.01 sec
+100% tests passed out of 10

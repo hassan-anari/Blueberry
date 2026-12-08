@@ -94,11 +94,16 @@ static cJSON *entry_of(const pkg_tx *tx) {
 }
 
 /* ------------------------------------------------------------------ legacy file journal (read side shared) */
+static int g_journal_corrupt;   /* set by file_journal_load: the file exists but is not a JSON array */
 static cJSON *file_journal_load(bbf_pkgmgr *pm) {
     char *d = NULL;
     size_t n = 0;
     cJSON *j = NULL;
-    if (bbf_read_file(pm->journal_path, &d, &n) == BBF_OK && n) j = cJSON_ParseWithLength(d, n);
+    g_journal_corrupt = 0;
+    if (bbf_read_file(pm->journal_path, &d, &n) == BBF_OK && n) {
+        j = cJSON_ParseWithLength(d, n);
+        if (!cJSON_IsArray(j)) g_journal_corrupt = 1;
+    }
     bbf_free(d);
     if (!cJSON_IsArray(j)) { cJSON_Delete(j); j = cJSON_CreateArray(); }
     return j;
@@ -115,8 +120,13 @@ static int file_journal_store(bbf_pkgmgr *pm, cJSON *j) {
 /* a journal path is only ever acted on when it lies inside our own staging/store roots (defence against a tampered
  * journal pointing rmtree elsewhere) */
 static int inside(const char *path, const char *root) {
-    size_t n = strlen(root);
-    return path[0] && !strncmp(path, root, n) && (path[n] == '/' || path[n] == '\\') && !strstr(path + n, "..");
+    size_t i, n = strlen(root);
+    if (!path[0] || strlen(path) <= n) return 0;
+    for (i = 0; i < n; i++) {   /* separator-insensitive prefix ('/' and '\\' are the same on Windows) */
+        char a = path[i] == '\\' ? '/' : path[i], b = root[i] == '\\' ? '/' : root[i];
+        if (a != b) return 0;
+    }
+    return (path[n] == '/' || path[n] == '\\') && !strstr(path + n, "..");
 }
 static const char *js(const cJSON *o, const char *k) {
     const cJSON *v = cJSON_GetObjectItemCaseSensitive(o, k);
@@ -131,6 +141,10 @@ static int legacy_recover_files(bbf_pkgmgr *pm, bbf_error *err) {
     int handled = 0, rc;
     char *d = NULL;
     size_t n = 0;
+    if (g_journal_corrupt) {   /* never discard an unreadable write-ahead log: no migration until it is inspected */
+        cJSON_Delete(j);
+        return bbf_err(err, BBF_E_FORMAT, "pkg", "legacy journal.json is unreadable; packages.db not opened (kept for recovery)");
+    }
     if (!cJSON_GetArraySize(j)) { cJSON_Delete(j); return BBF_OK; }
     if (bbf_read_file(pm->reg_path, &d, &n) == BBF_OK && n) legacy = cJSON_ParseWithLength(d, n);
     bbf_free(d);

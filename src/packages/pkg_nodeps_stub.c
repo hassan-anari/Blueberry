@@ -26,3 +26,23 @@ void bbf_pkg_set_loaded_query(bbf_pkgmgr *pm, int (*q)(void *, const char *), vo
 int bbf_pkg_native_entry(bbf_pkgmgr *pm, const char *i, char *d, size_t c, bbf_error *err) { ARGCHK(pm); (void)i; (void)d; (void)c; return NI("native_entry"); }
 int bbf_extract_zip_safe(const char *z, const char *d, const bbf_extract_limits *l, int a, bbf_error *err) { (void)z; (void)d; (void)l; (void)a; return NI("extract"); }
 int bbf_path_component_safe(const char *rel) { (void)rel; return 0; }
+
+/* bbf_update.h (v1.2.0) in the stub configuration: fail closed, never touches anything */
+#include "bbf/bbf_update.h"
+const char *bbf_update_state_name(int state) { (void)state; return "unknown"; }
+bbf_update *bbf_update_open(const bbf_update_config *cfg, const bbf_update_hooks *hooks, bbf_pkgmgr *pm, bbf_error *err) {
+    (void)cfg; (void)hooks; (void)pm;
+    bbf_err(err, BBF_E_NOT_IMPLEMENTED, "update", "update manager not in this build (BB_FETCH_DEPS=OFF)");
+    return NULL;
+}
+void bbf_update_close(bbf_update *u) { (void)u; }
+int bbf_update_check(bbf_update *u, int force, int *found, bbf_error *err) { (void)u; (void)force; if (found) *found = 0; return bbf_err(err, BBF_E_ARG, "update", "NULL handle"); }
+int bbf_update_download_and_stage(bbf_update *u, const bbf_progress *pr, bbf_error *err) { (void)u; (void)pr; return bbf_err(err, BBF_E_ARG, "update", "NULL handle"); }
+int bbf_update_apply(bbf_update *u, bbf_error *err) { (void)u; return bbf_err(err, BBF_E_ARG, "update", "NULL handle"); }
+int bbf_update_postpone(bbf_update *u, int64_t until_ms) { (void)u; (void)until_ms; return BBF_E_ARG; }
+int bbf_update_health_ok(bbf_update *u, bbf_error *err) { (void)u; return bbf_err(err, BBF_E_ARG, "update", "NULL handle"); }
+int bbf_update_health_failed(bbf_update *u, const char *reason, bbf_error *err) { (void)u; (void)reason; return bbf_err(err, BBF_E_ARG, "update", "NULL handle"); }
+int bbf_update_recover_last_known_good(bbf_update *u, bbf_error *err) { (void)u; return bbf_err(err, BBF_E_ARG, "update", "NULL handle"); }
+char *bbf_update_status_json(bbf_update *u) { (void)u; return NULL; }
+int bbf_update_state_get(bbf_update *u) { (void)u; return BBF_E_ARG; }
+const char *bbf_update_current(bbf_update *u) { (void)u; return ""; }

@@ -19,6 +19,7 @@ static fx_transport g_ft;
 static int g_refs_mode;     /* 0: count 0; 1: error (unreadable workspace); 2: one pin */
 static int g_pins;          /* storage pins emulated by fx_storage_pin_add */
 static char g_pkroot[900];
+static char g_pkroot_json[900];   /* the same path with '/' separators, safe inside a JSON string */
 
 static int refs(void *u, const char *id, const char *ver, int *count, bbf_error *err) {
     (void)u; (void)id; (void)ver;
@@ -64,6 +65,7 @@ int main(void) {
     snprintf(g_pkroot, sizeof g_pkroot, "%s/packages", root);
     bbf_mkdirs(g_repo);
     bbf_mkdirs(g_pkroot);
+    { size_t k; bbf_strlcpy(g_pkroot_json, g_pkroot, sizeof g_pkroot_json); for (k = 0; g_pkroot_json[k]; k++) if (g_pkroot_json[k] == '\\') g_pkroot_json[k] = '/'; }
     fx_key_make(&g_data, "test-data", 51);
     fx_key_make(&g_cat, "test-catalog", 52);
     {
@@ -87,12 +89,21 @@ int main(void) {
         snprintf(p, sizeof p, "%s/store/bb.old/2.0.0/manifest.json", g_pkroot); fx_write_str(p, "{}");
         snprintf(p, sizeof p, "%s/store/bb.old/1.0.0", g_pkroot); bbf_mkdirs(p);
         snprintf(p, sizeof p, "%s/store/bb.old/1.0.0/manifest.json", g_pkroot); fx_write_str(p, "{}");
-        snprintf(leftover, sizeof leftover, "%s/store/bb.half/1.0.0", g_pkroot); bbf_mkdirs(leftover);
+        snprintf(leftover, sizeof leftover, "%s/store/bb.half/1.0.0", g_pkroot_json); bbf_mkdirs(leftover);
         snprintf(p, sizeof p, "%s/journal.json", g_pkroot);
         {
             char jj[2400];
             snprintf(jj, sizeof jj, "[{\"txid\":\"tx-legacy\",\"op\":\"install\",\"id\":\"bb.half\",\"version\":\"1.0.0\",\"state\":\"moving\",\"stage\":\"\",\"target\":\"%s\"}]", leftover);
             fx_write_str(p, jj);
+        }
+        {   /* an unreadable legacy journal is never discarded: no migration, manager refuses to open */
+            char jp[1000], *keep; size_t kn;
+            snprintf(jp, sizeof jp, "%s/journal.json", g_pkroot);
+            keep = fx_read(jp, &kn);
+            fx_write_str(jp, "[{not json");
+            CHECK(open_pm(root, &e) == NULL && e.code == BBF_E_FORMAT);
+            fx_write(jp, keep, kn);
+            bbf_free(keep);
         }
         {   /* storage refuses to import while the legacy journal is open (guard proven on the fixture) */
             bbf_pkgreg *r = bbf_pkgreg_open(g_pkroot, NULL, &e);
@@ -197,7 +208,7 @@ int main(void) {
         cJSON_ReplaceItemInObjectCaseSensitive(vv, "state", cJSON_CreateString("removing"));
         cJSON_ReplaceItemInObjectCaseSensitive(pk, "active", cJSON_CreateString(""));
         nd = cJSON_PrintUnformatted(d);
-        snprintf(entry, sizeof entry, "{\"op\":\"remove\",\"id\":\"bb.font\",\"version\":\"1.1.0\",\"state\":\"removing:fenced\",\"stage\":\"\",\"target\":\"%s/store/bb.font/1.1.0\",\"undo\":{\"active\":\"1.1.0\",\"previous\":\"\",\"state\":\"installed\"}}", g_pkroot);
+        snprintf(entry, sizeof entry, "{\"op\":\"remove\",\"id\":\"bb.font\",\"version\":\"1.1.0\",\"state\":\"removing:fenced\",\"stage\":\"\",\"target\":\"%s/store/bb.font/1.1.0\",\"undo\":{\"active\":\"1.1.0\",\"previous\":\"\",\"state\":\"installed\"}}", g_pkroot_json);
         BBF_STRUCT_INIT_HEADER(q, bbf_pkgreg_commit_req, 1);
         q.expected_rev = rev; q.doc = nd; q.journal_put_txid = "tx-crash-r1"; q.journal_put_entry = entry;
         q.fence_set_id = "bb.font"; q.fence_set_version = "1.1.0"; q.fence_txid = "tx-crash-r1";

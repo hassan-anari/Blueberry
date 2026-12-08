@@ -4,7 +4,9 @@
 #                         archive building. These executables never link bbf_app, so the production library and the
 #                         test-trust library are never in one binary.
 if(NOT TARGET bb_packages_testtrust)
-  return()   # BB_FETCH_DEPS=OFF: only the fail-closed stub exists
+  # BB_FETCH_DEPS=OFF: only the fail-closed stub exists; prove it links (production path through bbf_app) and refuses
+  bb_add_test(test_pkg_stub packages test_pkg_stub.c)
+  return()
 endif()
 bb_add_test(test_pkg_production packages test_pkg_production.c)
 target_include_directories(test_pkg_production PRIVATE ${CMAKE_SOURCE_DIR}/src/packages)

@@ -22,3 +22,8 @@ if(BB_FETCH_DEPS)
   bb_add_test(test_deps core test_deps.c)
   target_link_libraries(test_deps PRIVATE bb_dep_sqlite3 bb_dep_cjson bb_dep_miniz)
 endif()
+bb_add_test(test_lifecycle_soak heavy test_lifecycle_soak.c)
+add_dependencies(test_lifecycle_soak bb_test_module)
+target_compile_definitions(test_lifecycle_soak PRIVATE BB_TEST_MODULE_PATH="$<TARGET_FILE:bb_test_module>"
+  BB_TEST_MODULE_FILE="$<TARGET_FILE_NAME:bb_test_module>")
+set_tests_properties(test_lifecycle_soak PROPERTIES TIMEOUT 600)

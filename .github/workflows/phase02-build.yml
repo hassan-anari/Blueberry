@@ -2,7 +2,7 @@ name: phase02-build
 # Phase 02 shared CI (A-CORE owned; the only Phase 02 workflow). Windows x64, MSYS2 UCRT64 GCC + CMake + Ninja.
 #   windows-x64  matrix: release (artifact) + debug-asserts (BB_ASSERTS + BB_FAULT_INJECTION, F-03); toolchain installed
 #                only from tools/ci/msys2-ucrt64.lock with SHA-256 + exact-version verification (PF-03)
-#   heavy        dispatch-only placeholder for soak/lifecycle/footprint suites (label "heavy"); NOT RUN until A1 adds them
+#   heavy        workflow_dispatch heavy=true runs CTest label "heavy" (lifecycle soak) in both configs; otherwise NOT RUN
 # No release, no signing, no secrets, no engines/models. Artifacts are review-only Actions artifacts (unsigned).
 on:
   workflow_dispatch:
@@ -132,6 +132,12 @@ jobs:
           fi
           grep -q "abi_layout pointer_bits=64 platform=windows" evidence/ctest.log || { echo "ABI layout test not run on Windows"; exit 1; }
           exit $rc
+      - name: Heavy suites (dispatch with heavy=true only; otherwise NOT RUN)
+        if: github.event_name == 'workflow_dispatch' && inputs.heavy
+        run: |
+          ctest --test-dir build --output-on-failure -V -L heavy > evidence/ctest-heavy.log 2>&1; rc=$?
+          grep -E "soak|tests passed|FAIL" evidence/ctest-heavy.log
+          exit $rc
       - name: Smoke - entrypoint reports truthful status, no network
         run: |
           ./build/stage/Blueberry/blueberry.exe --version | tee evidence/smoke_version.txt
@@ -168,15 +174,3 @@ jobs:
             evidence/
           if-no-files-found: warn
           retention-days: 30
-
-  heavy:
-    name: Heavy suites (dispatch only)
-    if: github.event_name == 'workflow_dispatch' && inputs.heavy
-    needs: windows-x64
-    runs-on: windows-2025
-    timeout-minutes: 5
-    steps:
-      - name: NOT RUN
-        shell: pwsh
-        run: |
-          Write-Output "Heavy suites (lifecycle soak, retention, footprint) are added later in A1 (TB-004/007). Reported as NOT RUN, not PASS."

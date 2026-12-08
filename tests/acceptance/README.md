@@ -100,3 +100,10 @@ cmake -S . -B build -G Ninja && cmake --build build && ctest --test-dir build -L
   - **F-29** PW-01 (live, positive control), PW-02 (nonexistent pid), PW-03 (live process that cannot be opened is never "exited"); SRC-02 (static: only `ERROR_INVALID_PARAMETER` means exited).
   - **F-30 / F-31 / F-32**: observations only (revocation checking, adapter ceiling, post-open locality check). Never PASS/FAIL.
   - Status codes are not pinned where the contract revision has not fixed them: cases require refusal plus the observable safety property and print the status.
+- 2026-12-08 (CR-002 r2 review, PR #21 @ 78780ce): `qa_cr002` adds r2 cases, built only when the r2 symbols exist (`BBF_NET_GET_MAX`; otherwise R2-00 FAIL):
+  - **F-27 refinements:** NA-13 (a request started under a new grant succeeds), NA-14 (revoke then re-grant mid-request never revives it), NA-15 (grant while authorized never aborts), NA-16 (24 revoke/cancel points; only OK/FORBIDDEN/CANCELLED).
+  - **F-31:** NB-08/09 (16 MiB `bbf_net_get` ceiling), NB-10 (adapter refuses a 3 GB Content-Length, 2 GiB ceiling), NB-11/12 (exact-size streaming bound). NH-09 is an observation (is a partial file truncated before a refused header?).
+  - **REQ-6:** JC-01..09 (`bbf_jobs_cancel_id`: ARG/NOT_FOUND, queued never runs, idempotent, non-blocking, terminal STATE, release, 500-job lifetime race).
+  - **REQ-7:** PR-01..06 (`bbf_path_check_local` status identical to `bbf_path_is_local` over a 17-path corpus, reason LOCAL iff OK, NETWORK/INVALID/DEVICE, names). ONLINE_ONLY / CLOUD_PROVIDER are NOT RUN.
+  - **CR-C-05:** LP-01..09 (Persian long paths beyond MAX_PATH: mkdirs, atomic write/read, sha256, bbf_file, is_local walk, rename/remove, `..` normalisation; long UNC and `\\?\UNC\` still refused), SV-01 (sharing violation gives BUSY in read_file, sha256_file and bbf_file), AW-01..03 (atomic write over a hard-linked destination, planted `<path>.tmp` untouched, no temporary file left), F-34 observation (temporary name).
+  - **QA fix:** SIGPIPE is ignored on POSIX (the fixture writes to peers that hang up on purpose; A reported Linux runs dying).

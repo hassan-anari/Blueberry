@@ -43,3 +43,20 @@ A2-GO for `phase02/core@70e762dd133fd00942e4a0cbbd9e863bb3078eff`. F-21 is resol
 - CR-002 regression acceptance (F-24..F-32) added to `qa_cr002.c`; see `tests/acceptance/README.md`. Validated on the defective head: R10 `55cb749` (3c2f22c + suite@197d176), run 48084951308: qa_cr002 73 PASS / 16 FAIL in all three configs, exactly the expected F-24..F-29 cases; positive controls pass. PW-03 did not reach ACCESS_DENIED on the elevated runner (F-29 covered by SRC-02). Production code untouched.
 - Next: wait for A's corrected PR #21 head. Then build a review commit (head + tests/acceptance from the current phase02/qa), dispatch `phase02-build.yml` with `ref=<review SHA>` (release, debug-asserts, stubs) and issue the verdict. No CR-002 GO before that.
 - Commands: review commits are created with the Git Data API (tree = candidate tree with `tests/acceptance` replaced; parents = candidate head, QA head), then `POST /actions/workflows/phase02-build.yml/dispatches {"ref":"<candidate branch>","inputs":{"ref":"<review SHA>","heavy":true|false}}`.
+
+## 2026-12-08 — CR-002 r2 review (QA PR #24)
+
+- **Verdict:** **CR-002-GO** on PR #21 @ `78780cef7526c661befd38c27dd3f5a534cdb019` (executable source `bc3cbaf`).
+- **Review commit:** R11 `e6c0498b78d6f358e3eedce929c78351aa3d2800`.
+- **E's run:** heavy run 48095326609, success. qa_cr002 126/0 in release, debug-asserts and stubs.
+- **A's run:** 48092221201, re-read independently. qa_cr002 89/0 confirmed.
+- **F-24..F-29:** CLOSED. F-30 and F-31 ACCEPTED; live revocation NOT RUN.
+- **F-32:** deferral accepted for the non-elevated threat model only. Mandatory pre-release item TD-F32.
+- **New findings:**
+  - F-33 (P2, before any release): no elevation guard.
+  - F-34 (P3): temp name vs header text, and the C settings sweep.
+  - F-35 (P3): partial file truncated before header refusal.
+  - F-36 (P3, static): WinHTTP handle window.
+- **DEC-011:** interface reviewed; implementation NOT ACCEPTED. Conditions D11-1..9.
+- **Details:** `docs/development/phase02/qa/CR002_R2_REVIEW.md`.
+- **Next for E:** C/D registry implementation review; manual acceptance items.

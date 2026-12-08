@@ -83,3 +83,10 @@ and D fixes F-38/F-39; then the import gate and heavy soak on the combined tree.
   - Headers: C99 per-header compile 38/38 and C++11 all-headers OK (E, local).
   - CR3-01..04 resolved. CR3-05 (P3 editorial): CR-003.md §3 reconcile cell is stale; the header governs.
   - R13b run 48156013623 reused. F-38/F-39 and downstream conditions preserved. CR-003.md §12.
+
+## Combined C+D implementation acceptance (2026-12-09) — verdict **COMBINED C+D GO** on `b24e0bcbc692613021be6c978582c496c4dd45a0`
+- Candidate = D's reproducible `089416a` (tree `83d68e0` = clean merge c255576 + 707ef64) + tests/acceptance @ `phase02/qa@019a1ab`; branch `review/e-qa-cr003-combined-final` (review-only).
+- Heavy run **48174241266 success**: release 71/71, debug-asserts 71/71, stubs 40/40; real SQLite pkgreg backend; qa_registry_real 41/0; positive WINHTTP gate; isolation; settings_live_writer_race; soak 300 PASS. Superseded 48173168529 (QA `%zu` compile error).
+- qa_registry_real v1.3.0: signed legacy fixture + `"{}"` negative control; CR-C-06 via bbf_pin_add_verified (legacy observation kept); public D-09/D-10 entries; new RR-17c..g (F-39 / pending not stale), RR-18 (unscoped bbf_pkg_pin vs removal), RR-19 (newer schema quarantine).
+- F-38 and F-39 closed. Combined real-registry NO-GO replaced by GO. Non-blocking N-1..N-4. Details: `docs/development/phase02/qa/CR003_COMBINED_ACCEPTANCE.md`.
+- Preserved: TD-F32/F-33 mandatory pre-release gate; manual/release items NOT RUN; production trust roots empty.

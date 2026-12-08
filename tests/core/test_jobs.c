@@ -4,6 +4,7 @@
 #include "bbf/bbf_jobs.h"
 #include "bbf/bbf_platform.h"
 #include "../contract/bbf_check.h"
+#include <stdlib.h>
 #include <string.h>
 
 typedef struct gate { bbf_mutex *m; bbf_cond *c; int open, started; int payload[64]; } gate;
@@ -124,6 +125,77 @@ int main(void) {
             bbf_job_wait(j, 5000);
             bbf_job_release(j);
         }
+    }
+    /* v1.1.0 enumeration: live jobs in submission order, then finished history newest first */
+    {
+        bbf_job_info info[8];
+        int n, k;
+        g.open = 0; g.started = 0;
+        {
+            bbf_job *blk = bbf_job_submit(js, "mod.list", "running", blocking_job, &g, &e);
+            bbf_job *q = bbf_job_submit(js, "mod.list", "queued", never_runs, &g, &e);
+            wait_started(&g, 1);
+            memset(info, 0, sizeof info);
+            info[0].abi = 1; info[0].size = (uint32_t)sizeof info[0];
+            n = bbf_jobs_list(js, info, 8);
+            CHECK(n >= 4);
+            CHECK(!strcmp(info[0].title, "running") && info[0].state == BBF_JOB_RUNNING && info[0].result == BBF_E_STATE);
+            CHECK(!strcmp(info[1].title, "queued") && info[1].state == BBF_JOB_QUEUED && info[1].id > info[0].id);
+            CHECK(info[2].state == BBF_JOB_DONE && info[2].finished_ms >= info[2].submitted_ms && info[2].finished_ms > 0);
+            for (k = 0; k < (n < 8 ? n : 8); k++) CHECK(info[k].abi == 1 && info[k].size == sizeof info[0]);
+            bbf_job_cancel(q);
+            g.open = 1;
+            bbf_job_wait(blk, 5000); bbf_job_wait(q, 5000);
+            n = bbf_jobs_list(js, info, 8);
+            CHECK(n >= 2 && info[0].state == BBF_JOB_DONE && !strcmp(info[0].title, "queued") && info[0].result == BBF_CANCELLED && info[0].cancel_requested);
+            CHECK(!strcmp(info[1].title, "running") && info[1].result == BBF_OK);
+            bbf_job_release(blk); bbf_job_release(q);
+        }
+        CHECK(bbf_jobs_list(js, NULL, 0) >= 2);                       /* count only */
+        CHECK(bbf_jobs_list(NULL, info, 8) == BBF_E_ARG);
+        info[0].size = 8;
+        CHECK(bbf_jobs_list(js, info, 8) == BBF_E_INCOMPATIBLE);
+        {   /* history is bounded */
+            for (k = 0; k < BBF_JOBS_HISTORY + 5; k++) { bbf_job *x = bbf_job_submit(js, "core", "h", fill_job, &g, &e); bbf_job_wait(x, 5000); bbf_job_release(x); }
+            CHECK(bbf_jobs_list(js, NULL, 0) == BBF_JOBS_HISTORY);
+        }
+    }
+    /* F-16: the total counts every live job (no internal cap), the snapshot stays ordered */
+    {
+        bbf_jobs_config big;
+        bbf_jobs *bj;
+        bbf_job_info *info2;
+        bbf_job *blk2, **many;
+        int want = 1500, n2, k2, ok = 1, ran2 = 0;
+        memset(&big, 0, sizeof big); big.abi = 1; big.size = (uint32_t)sizeof big; big.workers = 1; big.max_queued = 2000;
+        bj = bbf_jobs_new(&big, &e);
+        CHECK(bj != NULL);
+        many = (bbf_job **)calloc((size_t)want, sizeof *many);
+        info2 = (bbf_job_info *)calloc((size_t)want + 8, sizeof *info2);
+        g.open = 0; g.started = 0;
+        blk2 = bbf_job_submit(bj, "core", "blocker", blocking_job, &g, &e);
+        wait_started(&g, 1);
+        for (k2 = 0; k2 < want - 1; k2++) many[k2] = bbf_job_submit(bj, "core", "q", never_runs, &ran2, &e);
+        n2 = bbf_jobs_list(bj, NULL, 0);
+        CHECK_EQ_INT(n2, want);
+        info2[0].abi = 1; info2[0].size = (uint32_t)sizeof info2[0];
+        n2 = bbf_jobs_list(bj, info2, want + 8);
+        CHECK_EQ_INT(n2, want);
+        CHECK(!strcmp(info2[0].title, "blocker") && info2[0].state == BBF_JOB_RUNNING);
+        for (k2 = 1; k2 < want; k2++) if (info2[k2].id <= info2[k2 - 1].id || info2[k2].state != BBF_JOB_QUEUED) ok = 0;
+        CHECK(ok);
+        info2[0].abi = 1; info2[0].size = (uint32_t)sizeof info2[0];
+        CHECK_EQ_INT(bbf_jobs_list(bj, info2, 10), want);              /* cap smaller than total: total still exact */
+        CHECK(info2[9].id == info2[0].id + 9);
+        for (k2 = 0; k2 < want - 1; k2++) bbf_job_cancel(many[k2]);
+        g.open = 1;
+        bbf_job_wait(blk2, 10000);
+        for (k2 = 0; k2 < want - 1; k2++) { bbf_job_wait(many[k2], 10000); bbf_job_release(many[k2]); }
+        bbf_job_release(blk2);
+        CHECK_EQ_INT(bbf_jobs_list(bj, NULL, 0), BBF_JOBS_HISTORY);
+        CHECK(ran2 == 0);
+        bbf_jobs_free(bj);
+        free(many); free(info2);
     }
     /* NULL-handle contract */
     CHECK(bbf_job_done(NULL) == 0 && bbf_job_wait(NULL, 10) == 0 && bbf_job_result(NULL) == BBF_E_ARG);

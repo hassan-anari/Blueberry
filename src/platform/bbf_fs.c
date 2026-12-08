@@ -113,6 +113,371 @@ FILE *bbf__fopen_utf8(const char *path, const char *mode) {
 #endif
 }
 
+/* ------------------------------------------------------------------ local-path safety (F-09, F-14)
+ * bbf_path_is_local: lexical checks (UNC, device, NT namespace) PLUS a walk over every existing component of the
+ * resolved path. Reparse points are inspected without being followed (FILE_FLAG_OPEN_REPARSE_POINT, local volume
+ * metadata only, so the check itself never touches the network):
+ *   - symbolic link / junction to a drive path: the target (plus the rest of the path) is checked again, depth <= 16
+ *   - target classification is fail-closed (F-21, bbf__nt_target_classify): only "\??\" or "\\?\" followed by a
+ *     local drive "X:\" or "Volume{GUID}\" (case-insensitive) is accepted; UNC in any case, Global/GLOBALROOT aliases,
+ *     \Device\, \GLOBAL??\ and every other namespace -> FORBIDDEN; an unknown prefix is never stripped
+ *   - remote/unknown/SUBST-to-UNC drive or remote/unknown volume -> FORBIDDEN
+ *   - volume GUID targets are walked component by component like drive paths
+ *   - any other reparse tag (cloud placeholders, AppExecLink, WCI, unknown) -> FORBIDDEN (fail closed)
+ *   - a component that exists but cannot be inspected -> FORBIDDEN; non-existent tail components are fine
+ * POSIX: symlinks are resolved the same way (depth <= 16, loops fail closed); network filesystems are not classified
+ * (cheap-check host only). Time-of-check: callers that open a security-sensitive file must check again right
+ * before use and open it with the platform helpers (they refuse to follow reparse points they did not check). */
+#define BBF_LINK_DEPTH 16
+
+/* Portable, bounds-checked parser for a REPARSE_DATA_BUFFER as returned by FSCTL_GET_REPARSE_POINT (little-endian
+ * bytes; read byte-wise, so no alignment or aliasing assumptions). Everything the caller needs is COPIED out of `buf`
+ * (tag, flags, substitute name), so the raw buffer can be released immediately afterwards: ownership of the reparse
+ * buffer never outlives the parse (root cause of the A2-r2 use-after-free, CI run 47978498690).
+ *   symbolic link (0xA000000C): tag,len,res | sub_off,sub_len,print_off,print_len | flags | PathBuffer @ 20
+ *   mount point   (0xA0000003): tag,len,res | sub_off,sub_len,print_off,print_len | PathBuffer @ 16
+ * Returns BBF__REPARSE_OK with *target an owned, NUL-terminated UTF-16 copy (free()), BBF__REPARSE_UNSUPPORTED for
+ * any other tag (*tag still set), BBF__REPARSE_MALFORMED for a truncated/inconsistent buffer, BBF__REPARSE_NOMEM. */
+static uint32_t rp_le16(const unsigned char *b) { return (uint32_t)b[0] | ((uint32_t)b[1] << 8); }
+static uint32_t rp_le32(const unsigned char *b) { return rp_le16(b) | (rp_le16(b + 2) << 16); }
+int bbf__reparse_parse(const unsigned char *buf, size_t len, uint32_t *tag, uint32_t *flags, uint16_t **target,
+                       size_t *target_len) {
+    size_t data_len, path_at, sub_off, sub_len, k;
+    uint16_t *t;
+    if (tag) *tag = 0;
+    if (flags) *flags = 0;
+    if (target) *target = NULL;
+    if (target_len) *target_len = 0;
+    if (!buf || !tag || !flags || !target || !target_len || len < 8) return BBF__REPARSE_MALFORMED;
+    *tag = rp_le32(buf);
+    data_len = rp_le16(buf + 4);
+    if (*tag == BBF__REPARSE_TAG_SYMLINK) path_at = 20;
+    else if (*tag == BBF__REPARSE_TAG_MOUNT_POINT) path_at = 16;
+    else return BBF__REPARSE_UNSUPPORTED;
+    if (8 + data_len > len || 8 + data_len < path_at) return BBF__REPARSE_MALFORMED;
+    sub_off = rp_le16(buf + 8);
+    sub_len = rp_le16(buf + 10);
+    if (*tag == BBF__REPARSE_TAG_SYMLINK) *flags = rp_le32(buf + 16);
+    if ((sub_off | sub_len) & 1u) return BBF__REPARSE_MALFORMED;               /* UTF-16 code units only */
+    if (sub_len == 0 || path_at + sub_off + sub_len > 8 + data_len) return BBF__REPARSE_MALFORMED;
+    t = (uint16_t *)malloc(sub_len + sizeof(uint16_t));
+    if (!t) return BBF__REPARSE_NOMEM;
+    for (k = 0; k < sub_len / 2; k++) {
+        t[k] = (uint16_t)rp_le16(buf + path_at + sub_off + 2 * k);
+        if (t[k] == 0) { free(t); return BBF__REPARSE_MALFORMED; }            /* embedded NUL: never truncate silently */
+    }
+    t[sub_len / 2] = 0;
+    *target = t;
+    *target_len = sub_len / 2;
+    return BBF__REPARSE_OK;
+}
+
+/* F-21: fail-closed classification of a reparse substitute name (UTF-16 code units, portable for unit tests).
+ * Absolute targets (junctions, absolute symlinks) must be in the NT DOS-device namespace, spelled exactly "\??\" or
+ * "\\?\", followed by one of the two supported local forms, compared case-insensitively:
+ *   X:\...                      drive path (X = A-Z/a-z; "X:" alone allowed)         -> BBF__NT_DRIVE
+ *   Volume{8-4-4-4-12 hex}\...  volume GUID path ("Volume{..}" alone allowed)         -> BBF__NT_VOLUME
+ * Everything else is BBF__NT_FORBIDDEN: UNC (any case), Global / GLOBALROOT aliases, \Device\, \GLOBAL??\, \\.\,
+ * pipes, rooted paths without a namespace, an empty remainder, forward-slash separators after the namespace, ... An
+ * unrecognised prefix is NEVER stripped and the remainder is never reinterpreted as a relative path.
+ * Relative symlinks (SYMLINK_FLAG_RELATIVE): only plain relative paths -> BBF__NT_RELATIVE; a leading "\" or "/"
+ * (drive-root-relative or namespace), or any ":" (drive-relative, stream) is ambiguous -> BBF__NT_FORBIDDEN.
+ * *path_off receives the index where the usable path starts (after the namespace prefix; 0 for relative). */
+static int nt_lower(uint16_t c) { return (c >= 'A' && c <= 'Z') ? c + 32 : c; }
+static int nt_hex(uint16_t c) { return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F'); }
+/* length of a valid "Volume{GUID}" token at t (case-insensitive), followed by end or '\'; 0 if not valid */
+size_t bbf__nt_volume_token(const uint16_t *t, size_t n) {
+    static const char vol[] = "volume{";
+    static const unsigned char grp[5] = { 8, 4, 4, 4, 12 };
+    size_t k = 0, g, j;
+    for (j = 0; vol[j]; j++, k++) if (k >= n || nt_lower(t[k]) != (uint16_t)vol[j]) return 0;
+    for (g = 0; g < 5; g++) {
+        for (j = 0; j < grp[g]; j++, k++) if (k >= n || !nt_hex(t[k])) return 0;
+        if (g < 4) { if (k >= n || t[k] != '-') return 0; k++; }
+    }
+    if (k >= n || t[k] != '}') return 0;
+    k++;
+    if (k < n && t[k] != '\\') return 0;
+    return k;
+}
+int bbf__nt_target_classify(const uint16_t *t, size_t n, int relative, size_t *path_off) {
+    const uint16_t *r;
+    size_t rn, k;
+    if (path_off) *path_off = 0;
+    if (!t || n == 0) return BBF__NT_FORBIDDEN;
+    for (k = 0; k < n; k++) if (t[k] == 0) return BBF__NT_FORBIDDEN;
+    if (relative) {
+        if (t[0] == '\\' || t[0] == '/') return BBF__NT_FORBIDDEN;
+        for (k = 0; k < n; k++) if (t[k] == ':') return BBF__NT_FORBIDDEN;
+        return BBF__NT_RELATIVE;
+    }
+    if (n < 4 || t[0] != '\\' || t[3] != '\\' || t[2] != '?' || !(t[1] == '?' || t[1] == '\\')) return BBF__NT_FORBIDDEN;
+    r = t + 4;
+    rn = n - 4;
+    if (rn >= 2 && ((r[0] >= 'A' && r[0] <= 'Z') || (r[0] >= 'a' && r[0] <= 'z')) && r[1] == ':' &&
+        (rn == 2 || r[2] == '\\')) {
+        if (path_off) *path_off = 4;
+        return BBF__NT_DRIVE;
+    }
+    if (bbf__nt_volume_token(r, rn)) {
+        if (path_off) *path_off = 4;
+        return BBF__NT_VOLUME;
+    }
+    return BBF__NT_FORBIDDEN;
+}
+
+#if defined(_WIN32)
+#include <winioctl.h>
+typedef char bb_wchar_is_utf16[sizeof(wchar_t) == sizeof(uint16_t) ? 1 : -1];
+
+static int drive_is_remote_w(const wchar_t *full) {
+    wchar_t root[4], target[1024];
+    if (!((full[0] >= L'A' && full[0] <= L'Z') || (full[0] >= L'a' && full[0] <= L'z')) || full[1] != L':') return 1;
+    root[0] = full[0]; root[1] = L':'; root[2] = L'\\'; root[3] = 0;
+    switch (GetDriveTypeW(root)) {
+    case DRIVE_REMOTE: case DRIVE_NO_ROOT_DIR: case DRIVE_UNKNOWN: return 1;
+    default: break;
+    }
+    root[2] = 0;                                               /* "X:" for QueryDosDeviceW (SUBST targets) */
+    if (QueryDosDeviceW(root, target, 1024)) {
+        if (!wcsncmp(target, L"\\??\\UNC\\", 8) || !wcsncmp(target, L"\\Device\\LanmanRedirector", 24) ||
+            !wcsncmp(target, L"\\Device\\Mup", 11))
+            return 1;
+    }
+    return 0;
+}
+
+/* Reads and parses the reparse data of the existing object `p` without following it. The raw buffer is local to this
+ * function; on BBF__REPARSE_OK the caller owns *target (free()). */
+static int read_reparse(const wchar_t *p, uint32_t *tag, uint32_t *flags, wchar_t **target) {
+    static const DWORD cap = MAXIMUM_REPARSE_DATA_BUFFER_SIZE;
+    unsigned char *rb;
+    DWORD got = 0;
+    BOOL ok;
+    size_t tl = 0;
+    uint16_t *t = NULL;
+    int rc;
+    HANDLE h = CreateFileW(p, 0, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL, OPEN_EXISTING,
+                           FILE_FLAG_OPEN_REPARSE_POINT | FILE_FLAG_BACKUP_SEMANTICS, NULL);
+    *target = NULL;
+    *tag = *flags = 0;
+    if (h == INVALID_HANDLE_VALUE) return BBF__REPARSE_MALFORMED;
+    rb = (unsigned char *)malloc(cap);
+    if (!rb) { CloseHandle(h); return BBF__REPARSE_NOMEM; }
+    ok = DeviceIoControl(h, FSCTL_GET_REPARSE_POINT, NULL, 0, rb, cap, &got, NULL);
+    CloseHandle(h);
+    rc = ok ? bbf__reparse_parse(rb, (size_t)got, tag, flags, &t, &tl) : BBF__REPARSE_MALFORMED;
+    free(rb);                                                  /* nothing below refers to rb */
+    *target = (wchar_t *)t;
+    return rc;
+}
+
+/* "." / ".." / empty components in a volume-GUID remainder are refused: \\?\ paths are not normalised by Win32, so a
+ * lexical step there would be interpreted differently by the walk and by the OS (ambiguous -> fail closed) */
+static int volume_rest_ambiguous(const wchar_t *p) {
+    while (*p) {
+        const wchar_t *c;
+        size_t l;
+        if (*p != L'\\') return 1;
+        c = ++p;
+        while (*p && *p != L'\\') p++;
+        l = (size_t)(p - c);
+        if (l == 0 && *p) return 1;                            /* "\\" */
+        if ((l == 1 && c[0] == L'.') || (l == 2 && c[0] == L'.' && c[1] == L'.')) return 1;
+        { size_t q; for (q = 0; q < l; q++) if (c[q] == L'/' || c[q] == L':') return 1; }
+    }
+    return 0;
+}
+
+/* returns BBF_OK or BBF_E_FORBIDDEN; `full` is an absolute drive path ("X:\...", from GetFullPathNameW) or, after a
+ * link to a volume GUID, "\\?\Volume{GUID}\..." (validated by bbf__nt_volume_token, never normalised) */
+static int local_walk_w(const wchar_t *full, int depth, bbf_error *err) {
+    size_t n = wcslen(full), i, root;
+    static const size_t cap = 32768;
+    if (depth > BBF_LINK_DEPTH) return bbf_err(err, BBF_E_FORBIDDEN, "fs", "too many links (loop?)");
+    if (n >= 4 && full[0] == L'\\' && full[1] == L'\\' && full[2] == L'?' && full[3] == L'\\') {
+        size_t vt = bbf__nt_volume_token((const uint16_t *)full + 4, n - 4);
+        wchar_t vroot[64];
+        UINT dt;
+        if (!vt || vt + 4 + 2 > 64) return bbf_err(err, BBF_E_FORBIDDEN, "fs", "unsupported NT namespace path");
+        memcpy(vroot, full, (4 + vt) * sizeof(wchar_t));
+        vroot[4 + vt] = L'\\';
+        vroot[4 + vt + 1] = 0;
+        dt = GetDriveTypeW(vroot);
+        if (dt == DRIVE_REMOTE || dt == DRIVE_UNKNOWN || dt == DRIVE_NO_ROOT_DIR)
+            return bbf_err(err, BBF_E_FORBIDDEN, "fs", "volume is remote or unknown");
+        if (volume_rest_ambiguous(full + 4 + vt)) return bbf_err(err, BBF_E_FORBIDDEN, "fs", "ambiguous volume path");
+        root = 4 + vt + 1;                                     /* index after "\\?\Volume{..}\" */
+        if (root > n) root = n;
+    } else {
+        if (n < 3 || full[0] == L'\\' || full[0] == L'/') return bbf_err(err, BBF_E_FORBIDDEN, "fs", "UNC or device path");
+        if (drive_is_remote_w(full)) return bbf_err(err, BBF_E_FORBIDDEN, "fs", "path is on a remote, mapped or unknown drive");
+        if (full[2] != L'\\' && full[2] != L'/') return bbf_err(err, BBF_E_FORBIDDEN, "fs", "drive path is not absolute");
+        root = 3;
+    }
+    for (i = root; i <= n; i++) {
+        wchar_t *prefix;
+        DWORD attr;
+        if (i < n && full[i] != L'\\' && full[i] != L'/') continue;
+        if (i == root) continue;                                /* the root itself was classified above */
+        prefix = (wchar_t *)malloc(sizeof(wchar_t) * (i + 1));
+        if (!prefix) return bbf_err(err, BBF_E_INTERNAL, "fs", "out of memory");
+        memcpy(prefix, full, sizeof(wchar_t) * i);
+        prefix[i] = 0;
+        attr = GetFileAttributesW(prefix);
+        if (attr == INVALID_FILE_ATTRIBUTES) {
+            DWORD e = GetLastError();
+            free(prefix);
+            if (e == ERROR_FILE_NOT_FOUND || e == ERROR_PATH_NOT_FOUND) return BBF_OK;   /* rest does not exist yet */
+            return bbf_err(err, BBF_E_FORBIDDEN, "fs", "path component cannot be inspected (%lu)", (unsigned long)e);
+        }
+        if (attr & FILE_ATTRIBUTE_REPARSE_POINT) {
+            uint32_t tag = 0, flags = 0;
+            wchar_t *tgt = NULL, *next = NULL;
+            size_t rest_len = n - i, off = 0;
+            int res = read_reparse(prefix, &tag, &flags, &tgt), kind;
+            if (res == BBF__REPARSE_UNSUPPORTED) {
+                free(prefix);
+                return bbf_err(err, BBF_E_FORBIDDEN, "fs", "unsupported reparse point (tag 0x%08lx): refused", (unsigned long)tag);
+            }
+            if (res == BBF__REPARSE_NOMEM) { free(prefix); return bbf_err(err, BBF_E_INTERNAL, "fs", "out of memory"); }
+            if (res != BBF__REPARSE_OK) { free(prefix); return bbf_err(err, BBF_E_FORBIDDEN, "fs", "reparse point cannot be inspected"); }
+            kind = bbf__nt_target_classify((const uint16_t *)tgt, wcslen(tgt),
+                                           tag == BBF__REPARSE_TAG_SYMLINK && (flags & 1u), &off);
+            if (kind == BBF__NT_FORBIDDEN) {
+                free(tgt); free(prefix);
+                return bbf_err(err, BBF_E_FORBIDDEN, "fs",
+                               "link target is not a local drive or volume path (network share, device or unsupported namespace)");
+            }
+            if (kind == BBF__NT_RELATIVE) {                          /* parent dir of the link + target + rest */
+                size_t pl = i;
+                while (pl > 0 && prefix[pl - 1] != L'\\' && prefix[pl - 1] != L'/') pl--;
+                next = (wchar_t *)malloc(sizeof(wchar_t) * (pl + wcslen(tgt) + rest_len + 2));
+                if (next) {
+                    memcpy(next, prefix, pl * sizeof(wchar_t));
+                    wcscpy(next + pl, tgt);
+                    wcscat(next, full + i);
+                }
+            } else if (kind == BBF__NT_DRIVE) {                      /* "X:\..." after the namespace prefix */
+                next = (wchar_t *)malloc(sizeof(wchar_t) * (wcslen(tgt + off) + rest_len + 3));
+                if (next) {
+                    wcscpy(next, tgt + off);
+                    if (next[2] == 0) { next[2] = L'\\'; next[3] = 0; }  /* "X:" -> "X:\" (never drive-relative) */
+                    wcscat(next, full + i);
+                }
+            } else {                                                 /* BBF__NT_VOLUME: "\\?\Volume{..}..." + rest */
+                next = (wchar_t *)malloc(sizeof(wchar_t) * (4 + wcslen(tgt + off) + rest_len + 2));
+                if (next) {
+                    size_t tl = wcslen(tgt + off);
+                    wcscpy(next, L"\\\\?\\");
+                    wcscat(next, tgt + off);
+                    if (tl && tgt[off + tl - 1] == L'\\' && full[i] == L'\\') next[4 + tl - 1] = 0;   /* "Volume{..}\" + "\x" */
+                    wcscat(next, full + i);
+                }
+                free(tgt); free(prefix);
+                if (!next) return bbf_err(err, BBF_E_INTERNAL, "fs", "out of memory");
+                res = local_walk_w(next, depth + 1, err);          /* \\?\ paths are walked verbatim, not normalised */
+                free(next);
+                return res;
+            }
+            free(tgt); free(prefix);
+            if (!next) return bbf_err(err, BBF_E_INTERNAL, "fs", "out of memory");
+            {
+                wchar_t *resolved = (wchar_t *)malloc(sizeof(wchar_t) * cap);
+                DWORD rn = resolved ? GetFullPathNameW(next, (DWORD)cap, resolved, NULL) : 0;
+                free(next);
+                if (rn == 0 || rn >= cap) { free(resolved); return bbf_err(err, BBF_E_FORBIDDEN, "fs", "link target cannot be resolved"); }
+                res = local_walk_w(resolved, depth + 1, err);
+                free(resolved);
+                return res;
+            }
+        }
+        free(prefix);
+    }
+    return BBF_OK;
+}
+#else
+#include <sys/stat.h>
+static int local_walk_posix(const char *path, int depth, bbf_error *err) {
+    size_t n = strlen(path), i;
+    char *prefix;
+    if (depth > BBF_LINK_DEPTH) return bbf_err(err, BBF_E_FORBIDDEN, "fs", "too many links (loop?)");
+    prefix = (char *)malloc(n + 1);
+    if (!prefix) return bbf_err(err, BBF_E_INTERNAL, "fs", "out of memory");
+    for (i = 1; i <= n; i++) {
+        struct stat st;
+        if (i < n && path[i] != '/') continue;
+        memcpy(prefix, path, i);
+        prefix[i] = 0;
+        if (lstat(prefix, &st) != 0) {
+            int e = errno;
+            free(prefix);
+            if (e == ENOENT || e == ENOTDIR) return BBF_OK;
+            return bbf_err(err, BBF_E_FORBIDDEN, "fs", "path component cannot be inspected");
+        }
+        if (S_ISLNK(st.st_mode)) {
+            char tgt[4096], *next;
+            ssize_t l = readlink(prefix, tgt, sizeof tgt - 1);
+            size_t pl = i, need;
+            int res;
+            if (l <= 0) { free(prefix); return bbf_err(err, BBF_E_FORBIDDEN, "fs", "link cannot be read"); }
+            tgt[l] = 0;
+            if (tgt[0] == '/' && tgt[1] == '/') { free(prefix); return bbf_err(err, BBF_E_FORBIDDEN, "fs", "link targets a network path"); }
+            while (pl > 0 && prefix[pl - 1] != '/') pl--;
+            need = (tgt[0] == '/' ? 0 : pl) + (size_t)l + (n - i) + 1;
+            next = (char *)malloc(need);
+            if (!next) { free(prefix); return bbf_err(err, BBF_E_INTERNAL, "fs", "out of memory"); }
+            if (tgt[0] == '/') snprintf(next, need, "%s%s", tgt, path + i);
+            else snprintf(next, need, "%.*s%s%s", (int)pl, prefix, tgt, path + i);
+            free(prefix);
+            res = local_walk_posix(next, depth + 1, err);
+            free(next);
+            return res;
+        }
+    }
+    free(prefix);
+    return BBF_OK;
+}
+#endif
+
+int bbf_path_is_local(const char *path, bbf_error *err) {
+    int r;
+    if (!path || !*path) return bbf_err(err, BBF_E_ARG, "fs", "no path");
+    if ((path[0] == '\\' || path[0] == '/') && (path[1] == '\\' || path[1] == '/'))
+        return bbf_err(err, BBF_E_FORBIDDEN, "fs", "UNC, device and network-share paths are refused");
+    if (path[0] == '\\' && path[1] == '?' && path[2] == '?' && path[3] == '\\')
+        return bbf_err(err, BBF_E_FORBIDDEN, "fs", "NT namespace paths are refused");
+#if defined(_WIN32)
+    {
+        static const DWORD cap = 32768;
+        wchar_t *w = wide(path), *full;
+        DWORD n;
+        if (!w) return bbf_err(err, BBF_E_ARG, "fs", "path is not valid UTF-8");
+        full = (wchar_t *)malloc(sizeof(wchar_t) * cap);
+        n = full ? GetFullPathNameW(w, cap, full, NULL) : 0;
+        free(w);
+        if (n == 0 || n >= cap) { free(full); return bbf_err(err, BBF_E_FORBIDDEN, "fs", "path cannot be resolved"); }
+        r = local_walk_w(full, 0, err);
+        free(full);
+    }
+#else
+    if (path[0] == '/') r = local_walk_posix(path, 0, err);
+    else {
+        char cwd[4096], *abs;
+        size_t need;
+        if (!getcwd(cwd, sizeof cwd)) return bbf_err(err, BBF_E_FORBIDDEN, "fs", "current directory cannot be resolved");
+        need = strlen(cwd) + strlen(path) + 2;
+        abs = (char *)malloc(need);
+        if (!abs) return bbf_err(err, BBF_E_INTERNAL, "fs", "out of memory");
+        snprintf(abs, need, "%s/%s", cwd, path);
+        r = local_walk_posix(abs, 0, err);
+        free(abs);
+    }
+#endif
+    if (r == BBF_OK) bbf_err_clear(err);
+    return r;
+}
+
 /* ------------------------------------------------------------------ basic operations */
 int bbf_exists(const char *path) {
     if (!path || !*path) return 0;

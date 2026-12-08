@@ -68,21 +68,21 @@ jobs:
             build_type: Release
             extra: "-DBB_FETCH_DEPS=ON -DBB_ASSERTS=OFF -DBB_FAULT_INJECTION=OFF"
             artifact: true
-            min_tests: 36
+            min_tests: 39
             ctest_exclude: heavy
             ctest_extra: ""
           - config: debug-asserts
             build_type: Debug
             extra: "-DBB_FETCH_DEPS=ON -DBB_ASSERTS=ON -DBB_FAULT_INJECTION=ON"
             artifact: false
-            min_tests: 36
+            min_tests: 39
             ctest_exclude: heavy
             ctest_extra: ""
           - config: stubs
             build_type: Release
             extra: "-DBB_FETCH_DEPS=OFF -DBB_ASSERTS=OFF -DBB_FAULT_INJECTION=OFF"
             artifact: false
-            min_tests: 35
+            min_tests: 38
             ctest_exclude: heavy
             # every suite runs, qa_crypto included: E-REQ-A2-01 (PR #18, integrated at 56c0931) keys Ed25519 strictness on
             # the Monocypher target, so a stub build must report exactly NOT_IMPLEMENTED + UNAVAILABLE-BY-CONFIG (gated below)
@@ -157,7 +157,7 @@ jobs:
           rc=${PIPESTATUS[0]}
           set -e
           echo "::group::summary"
-          grep -E "Test +#|tests passed|asserts=|fault_injection=|abi_layout|ed25519=|sqlite=|remote_drive=|symlink_unc=|junction=|reparse_parse=|nt_namespace=|net_policy_layer=|tls_plain_port=|cancel_latency_s=|launcher=|trust_gate=|file_symlink=|file_junction=|version_dir_link=|config real_|QA-SUMMARY|NOT RUN" evidence/ctest.log || true
+          grep -E "Test +#|tests passed|asserts=|fault_injection=|abi_layout|ed25519=|sqlite=|remote_drive=|symlink_unc=|junction=|reparse_parse=|nt_namespace=|net_policy_layer=|tls_plain_port=|cancel_latency_s=|launcher=|trust_gate=|file_symlink=|file_junction=|file_hardlink=|version_dir_link=|header_injection=|revoke_in_flight=|jobs_cancel_id|long_path|sharing_violation=|reason_|atomic_hardlink_dst=|config real_|QA-SUMMARY|NOT RUN" evidence/ctest.log || true
           echo "::endgroup::"
           # skipped is never reported as passed: CTest skips (E BLOCKED / UNAVAILABLE-BY-CONFIG) are listed separately
           grep -E "\*\*\*Skipped|\*\*\*Not Run" evidence/ctest.log | tee evidence/ctest-skipped.txt || true
@@ -184,14 +184,14 @@ jobs:
             grep -qE "QA-SUMMARY suite=crypto pass=[1-9][0-9]* fail=0 blocked=0 open=0 unavailable_by_config=0 verdict=PASS" evidence/ctest.log || { echo "::error::mandatory qa_crypto vectors did not all pass"; exit 1; }
           fi
           # mandatory A2 acceptance (F-13..F-17, F-09/F-14): strict SemVer, job list, net/path policy must PASS in every config
-          for suite in version jobs_list net_policy abi; do
+          for suite in version jobs_list net_policy abi cr002; do
             grep -qE "QA-SUMMARY suite=$suite pass=[1-9][0-9]* fail=0 blocked=0 open=0 .*verdict=PASS" evidence/ctest.log || { echo "::error::E suite $suite is not a clean PASS"; exit 1; }
           done
           grep -q "reparse_parse=checked" evidence/ctest.log || { echo "::error::reparse parser regression did not run"; exit 1; }
           # CR-002 (D-01/02/05/08): the Windows production backend and the Windows link checks must actually run
           grep -q "net_policy_layer=checked backend=winhttp" evidence/ctest.log || { echo "::error::WinHTTP backend tests did not run"; exit 1; }
           grep -q "tls_plain_port=BBF_E_NETWORK" evidence/ctest.log || { echo "::error::TLS fail-closed check did not run"; exit 1; }
-          for m in launcher=checked trust_gate=checked file_symlink=checked version_dir_link=checked; do
+          for m in launcher=checked trust_gate=checked file_symlink=checked file_hardlink=checked version_dir_link=checked header_injection=checked revoke_in_flight=BBF_E_FORBIDDEN jobs_cancel_id=checked long_paths=checked sharing_violation=checked atomic_hardlink_dst=checked reason_link_unc=checked; do
             grep -q "$m" evidence/ctest.log || { echo "::error::marker $m missing"; exit 1; }
           done
       - name: Heavy suites (dispatch with heavy=true only; otherwise NOT RUN)

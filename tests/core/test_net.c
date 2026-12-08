@@ -146,10 +146,12 @@ static void *server_main(void *arg)
 
 static volatile int g_cancel;
 #if defined(_WIN32)
+static DWORD WINAPI revoker(void *arg) { (void)arg; msleep(300); bbf_net_authorize(0, "test: revoke in flight"); return 0; }
 static DWORD WINAPI canceller(void *arg) { (void)arg; msleep(300); g_cancel = 1; return 0; }
 static void start_thread(DWORD (WINAPI *fn)(void *)) { HANDLE h = CreateThread(NULL, 0, fn, NULL, 0, NULL); if (h) CloseHandle(h); }
 #else
 static void *canceller(void *arg) { (void)arg; msleep(300); g_cancel = 1; return NULL; }
+static void *revoker(void *arg) { (void)arg; msleep(300); bbf_net_authorize(0, "test: revoke in flight"); return NULL; }
 static void start_thread(void *(*fn)(void *)) { pthread_t t; if (pthread_create(&t, NULL, fn, NULL) == 0) pthread_detach(t); }
 #endif
 
@@ -296,6 +298,40 @@ int main(void) {
     CHECK_EQ_INT(get("/nothere", 100, &rs, &d, &n), BBF_E_NETWORK);
     CHECK_EQ_INT(get("/short", 1000, &rs, &d, &n), BBF_E_NETWORK);
     CHECK(d == NULL);
+    /* F-24: caller-controlled header values are validated before anything is sent */
+    {
+        static const char *bad[] = { "text/plain\r\nX-Injected: 1", "text/plain\nX-Injected: 1", "a\rb", "a\001b",
+                                     "a\177b", " leading", "trailing ", "" };
+        char longv[300];
+        size_t k;
+        for (k = 0; k < sizeof bad / sizeof *bad; k++) {
+            bbf_net_request r = RQ(U("/ok"), 100);
+            r.accept = bad[k];
+            CHECK_EQ_INT(bbf_net_get(&r, &rs, &d, &n, &e), BBF_E_ARG);
+            CHECK(d == NULL);
+            r.accept = NULL;
+            r.if_none_match = bad[k];
+            CHECK_EQ_INT(bbf_net_get(&r, &rs, &d, &n, &e), BBF_E_ARG);
+            CHECK(d == NULL);
+        }
+        memset(longv, 'a', sizeof longv - 1);
+        longv[sizeof longv - 1] = 0;                                    /* 299 > BBF_NET_HEADER_VALUE_MAX: refused, not dropped */
+        {
+            bbf_net_request r = RQ(U("/ok"), 100);
+            r.if_none_match = longv;
+            CHECK_EQ_INT(bbf_net_get(&r, &rs, &d, &n, &e), BBF_E_ARG);
+            r.if_none_match = "\"v1\"\tx";                           /* HTAB inside is a legal value */
+            r.accept = "application/json, text/plain;q=0.5";
+            CHECK_EQ_INT(bbf_net_get(&r, &rs, &d, &n, &e), BBF_OK);
+            bbf_free(d); d = NULL;
+        }
+        printf("header_injection=checked\n");
+    }
+    /* F-31: in-memory bodies are bounded by BBF_NET_GET_MAX */
+    {
+        bbf_net_request r = RQ(U("/ok"), (uint64_t)BBF_NET_GET_MAX + 1);
+        CHECK_EQ_INT(bbf_net_get(&r, &rs, &d, &n, &e), BBF_E_ARG);
+    }
     /* URL policy on the request itself */
     {
         bbf_net_request r = RQ("http://example.com/x", 100);
@@ -386,6 +422,20 @@ int main(void) {
             CHECK_EQ_INT(bbf_net_download(&r, lk, 0, &rs, &e), BBF_E_FORBIDDEN);
         }
 #endif
+    }
+    /* F-27: revocation aborts a request that is in flight (blocked in the backend) promptly with FORBIDDEN */
+    {
+        bbf_net_request r = RQ(U("/slow"), 1000);
+        double t0 = bbf_now();
+        int rc;
+        start_thread(revoker);
+        rc = bbf_net_get(&r, &rs, &d, &n, &e);
+        CHECK_EQ_INT(rc, BBF_E_FORBIDDEN);
+        CHECK(d == NULL);
+        CHECK(bbf_now() - t0 < 2.0);
+        printf("revoke_in_flight=%s latency_s=%.3f\n", bbf_status_name(rc), bbf_now() - t0);
+        CHECK_EQ_INT(bbf_net_authorized(), 0);
+        CHECK_EQ_INT(bbf_net_authorize(1, "test: re-grant"), BBF_OK);
     }
     /* v1 bbf_transport adapter: same gate and policy */
     {

@@ -107,6 +107,43 @@ int main(void) {
         CHECK_EQ_INT(bad, 0);
     }
 
+    /* F-26: a writer never modifies a file through a second hard link (checked on the handle, before truncation) */
+    {
+        char h1[1024], h2[1024], *data = NULL;
+        size_t dn = 0;
+        int made;
+        P(h1, "precious.bin"); P(h2, "alias.part");
+        CHECK_EQ_INT(bbf_write_file_atomic(h1, "PRECIOUS", 8), BBF_OK);
+#if defined(_WIN32)
+        {
+            wchar_t w1[1024], w2[1024];
+            MultiByteToWideChar(CP_UTF8, 0, h1, -1, w1, 1024);
+            MultiByteToWideChar(CP_UTF8, 0, h2, -1, w2, 1024);
+            made = CreateHardLinkW(w2, w1, NULL) != 0;
+        }
+#else
+        made = link(h1, h2) == 0;
+#endif
+        if (made) {
+            CHECK_EQ_INT(bbf_file_open(h2, BBF_FILE_TRUNCATE, 100, &f, &e), BBF_E_FORBIDDEN);
+            CHECK_EQ_INT(bbf_file_open(h2, BBF_FILE_APPEND, 100, &f, &e), BBF_E_FORBIDDEN);
+            CHECK_EQ_INT(bbf_file_open(h1, BBF_FILE_TRUNCATE, 100, &f, &e), BBF_E_FORBIDDEN);   /* either name */
+            CHECK_EQ_INT(bbf_file_open(h2, BBF_FILE_CREATE_NEW, 100, &f, &e), BBF_E_CONFLICT);
+            CHECK_EQ_INT(bbf_file_open(h2, BBF_FILE_READ, 0, &f, &e), BBF_OK);                  /* reading is fine */
+            bbf_file_close(f);
+            f = NULL;
+            CHECK_EQ_INT(bbf_read_file(h1, &data, &dn), BBF_OK);
+            CHECK(dn == 8 && data && !memcmp(data, "PRECIOUS", 8));
+            bbf_free(data);
+            bbf_remove(h2);
+            CHECK_EQ_INT(bbf_remove(h2) == BBF_OK || !bbf_exists(h2), 1);
+            CHECK_EQ_INT(bbf_file_open(h1, BBF_FILE_APPEND, 100, &f, &e), BBF_OK);              /* single link again */
+            bbf_file_close(f);
+            f = NULL;
+            printf("file_hardlink=checked\n");
+        } else printf("file_hardlink=NOT RUN\n");
+    }
+
     /* directories are never opened as files */
     CHECK_EQ_INT(bbf_mkdirs(d), BBF_OK);
     CHECK(bbf_file_open(d, BBF_FILE_READ, 0, &f, &e) != BBF_OK);

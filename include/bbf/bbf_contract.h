@@ -63,9 +63,16 @@
  *       adapter); bbf_file.h (D-02: bounded streaming files, no-follow opens, bbf_path_is_link); bbf_pkg_trust_gate
  *       in bbf_pkg.h (D-05, implemented by A in src/app; composition root wires the host's trust gate to the package
  *       manager, NULL without one); bbf_update.h (D-07, interface only, D implements); bbf_activation.h (D-08:
- *       versioned activation record, launcher selection, process spawn/restart). No existing struct, prototype,
- *       status value, module ABI (1) or core API (1) changes; startup stays offline; production trust roots stay
- *       empty. */
+ *       versioned activation record, launcher selection, process spawn/restart).
+ *       Revision r2 (E CR-002-NO-GO follow-up, same version number, never integrated before): F-24 header values
+ *       validated (BBF_NET_HEADER_VALUE_MAX); F-25 security policy calls fail closed; F-26 writers refuse hard-linked
+ *       files; F-27 revocation aborts in-flight requests and every later hop; F-28 duplicate record keys refused;
+ *       F-29 process exit only when confirmed; F-30 certificate revocation (hard fail); F-31 BBF_NET_GET_MAX and
+ *       adapter ceilings; F-32 post-open locality. New shared interfaces: bbf_jobs_cancel_id (B REQ-6);
+ *       bbf_path_check_local + bbf_path_reason (B REQ-7); long-path file helpers and BBF_E_BUSY on sharing violations
+ *       (C CR-C-05, behaviour only); bbf_pkgreg.h (PH02-DEC-011 shared package registry; interface only, C implements).
+ *       No existing struct, prototype, status value, module ABI (1) or core API (1) changes; startup stays offline;
+ *       production trust roots stay empty. */
 #define BBF_CONTRACT_VERSION "1.2.0"
 #define BBF_CONTRACT_VERSION_MAJOR 1
 #define BBF_CONTRACT_VERSION_MINOR 2

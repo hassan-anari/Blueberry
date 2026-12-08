@@ -213,6 +213,9 @@ int main(void) {
             "{\"schema\":1,\"current\":\"1.0.0\",\"evil\":1}", "{\"schema\":1,\"current\":\"1.0.0\",\"max_attempts\":99}",
             "{\"schema\":1,\"current\":\"1.0.0\",\"pending\":\"v2\"}", "{\"schema\":1,\"current\":\"1.0.0\"} trailing",
             "{\"schema\":1,\"current\":\"1.0.\\u0030\"}",
+            "{\"schema\":1,\"current\":\"1.0.0\",\"current\":\"1.1.0\"}",                 /* F-28 duplicate keys */
+            "{\"schema\":1,\"schema\":1,\"current\":\"1.0.0\"}",
+            "{\"schema\":1,\"current\":\"1.0.0\",\"failed\":[\"1.1.0\",\"1.1.0\"]}",
         };
         char *orig = NULL;
         size_t on = 0, k;
@@ -241,7 +244,9 @@ int main(void) {
         av[0] = "--log"; av[1] = "x y \"quoted\" \\ end"; av[2] = "--exit"; av[3] = "0";
         CHECK_EQ_INT(bbf_process_spawn(child, av, 4, -1, &code, &e), BBF_OK);   /* argument quoting round-trips */
         CHECK_EQ_INT(code, 0);
-        CHECK_EQ_INT(bbf_process_wait_exit(2147483000u, 1000), BBF_OK);
+        CHECK_EQ_INT(bbf_process_wait_exit(2147483000u, 1000), BBF_OK);        /* no such process: confirmed */
+        CHECK_EQ_INT(bbf_process_wait_exit(bbf_process_id(), 50), BBF_E_TIMEOUT);   /* alive */
+        CHECK_EQ_INT(bbf_process_wait_exit(0, 50), BBF_E_ARG);
         CHECK_EQ_INT(bbf_restart_via_launcher("relative-launcher", NULL, 0, &e), BBF_E_ARG);
     }
 

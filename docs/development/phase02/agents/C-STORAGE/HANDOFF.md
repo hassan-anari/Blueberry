@@ -5,9 +5,9 @@
 | Role | C-STORAGE |
 | Branch / PR | `phase02/storage` → `phase02/integration`, Draft PR #15 |
 | Baseline | `0b499421cc89db648535dce2583aa41826ffb998` (G0 GO) |
-| Contract | v1.2.0 (PH02-CR-002 r2): `bbf_storage.h`, `bbf_settings.h`, `bbf_storage_ext.h`, `bbf_pkgreg.h` — implemented; **no header edits by C** |
+| Contract | v1.3.0 (PH02-CR-003 r2, frozen at `870f086`): `bbf_storage.h`, `bbf_settings.h`, `bbf_storage_ext.h`, `bbf_pkgreg.h` — implemented incl. installed-version membership; **no header edits by C** |
 | Last verified remote SHA in this file | see § v1.2.0 final candidate (the newest PR #15 comment carries the current head) |
-| Status | Phase 02 Storage final candidate (v1.2.0, DEC-011 implementation) for independent acceptance. See § v1.2.0 final candidate |
+| Status | Phase 02 Storage final candidate (v1.3.0, CR-003 §7 C adoption) for independent acceptance. See § v1.3.0 final candidate |
 
 ## Owned paths (only these were written)
 `src/storage/**` (incl. `src/storage/migrations/**`), `tests/storage/**`, `docs/development/phase02/agents/C-STORAGE/**`.
@@ -303,3 +303,86 @@ target. No data is lost. Storage retries up to 20 × 25 ms (`bb_stg_write_file_a
 Storage candidate head for acceptance: `494667cdd65a0bb6087dafffa6734d5d9a8487f5` (code). The HANDOFF-only commit after it
 is `[skip ci]` and changes no code. Nothing has been merged; no main/integration change, release, deployment, waiver or
 Phase 03 work.
+
+## v1.3.0 final candidate (contract v1.3.0, CR-003 r2 §7 C adoption) — 2026-12-09
+
+### Baseline sync
+- Verified before syncing: PR #26 (`514ca1f`) merged into `phase02/integration` as `b4bfb861f4d9ee16937ecd70570faf16230b6621`,
+  QA PR #25 (`ca81fb1e`) as `f3d7ab4e5f719333048a5f0e8c4b2bb66979702b`; accepted/frozen record `870f086f012b99eb91ea14bae1f0c9896cd197df`.
+- Normal merge of `phase02/integration@870f086` into `phase02/storage@d0d3ac6`: remote merge commit
+  `82731c3a54760aec220e061deedeb6e497c41bb8` (no conflicts). The storage change after it touches only C-owned paths
+  (`git diff 870f086..HEAD` outside `src/storage/**`, `tests/storage/**`, C docs: empty). No shared header, workflow or
+  QA-owned test was modified. Accepted v1.2.0 behaviour (storage, settings, locking, backup, migration, recovery,
+  legacy `bbf_pin_add`, F-34 sweep, D11-1/6/8/9) is unchanged; its suites pass unmodified apart from the expected
+  schema numbers (packages.db 3, workspace 4) and the new `installed` pin-list key.
+
+### What changed (storage-owned paths only)
+| §7 C item | Implementation |
+|---|---|
+| C1 membership | `packages.db` tables `pkgreg_member` (authoritative installed set, never derived from the document), append-only `pkgreg_member_event` (add/remove/reset/valid/invalid with commit rev and a note), meta `membership_valid`. `bbf_pkgreg_commit_ex`: one SQLite transaction in the header order (CAS, document, journal put, journal retire, fence clear, reset, remove, add, fence set, mark_valid), then the invariant check "no fenced member" over the resulting state (`BBF_E_STATE`, nothing changed). Add of a fenced pair `BBF_E_STATE` (D11-5), remove absent `NOT_FOUND`, add present `CONFLICT`, bad change abi/size `INCOMPATIBLE`. `bbf_pkgreg_commit` = `commit_ex(m = NULL)`. `bbf_pkgreg_installed`: one autocommit statement (new read transaction), `BBF_E_STATE` while INVALID. `bbf_pkgreg_membership_json`: `{"valid","rev","installed":[{package_id,version,since_rev}]}` ordered by id, version. INVALID on create, schema migration, legacy import, restore and reset. |
+| C1a schema increment (CR3-01) | Schema 3 = registered migration; `pkgreg_migration` stores the SHA-256 of every step's SQL and is verified at every open (mismatch `BBF_E_FORMAT`). An existing schema 1/2 registry migrates only after a verified pre-migration backup beside it (`packages.db.pre-migration-s<from>-<ms>`: online snapshot, integrity check, registry identity, source schema re-read); without it nothing is migrated. A newer schema is refused (`BBF_E_INCOMPATIBLE`) by a read-only header peek before WAL setup, integrity check, migration or any write; the membership/fence probes and backup verification refuse it too. A restored older backup is migrated on the staged copy (the backup file stays untouched) with the set INVALID. S19 test included. `registry_changed` is a distinct release reason. |
+| C2 `bbf_pin_add_verified` | V0..V4 (`bb_stg_pins.c`, probe `bb_stg_member_probe`): fresh probes on a new connection with the shared `packages.lock`; epoch `<incarnation>:<max fence seq>:<max membership seq>` over ALL versions; V2 order: new incarnation → `registry_changed`, INVALID → `membership_invalid`, fenced → `fenced`, not a member → `not_installed`, any other event → `registry_changed`, unreadable → `registry_unreadable` (status BUSY/UNAVAILABLE). V4 deletes the pending state and writes the immutable historical proof in one transaction. A registry not yet migrated to schema 3 reads as INVALID. |
+| C2 `installed` key | Workspace schema 4 (`m0004_pin_installed.h`, reversible while empty): `package_pin_installed(pin_id, epoch, verified_ms)`, update/delete refused by triggers. `bbf_pin_list_json` adds `"installed": true` only for V4 pins; legacy pins and every other pin `false`. Historical only (CR3-03). |
+| C2 legacy | `bbf_pin_add` unchanged (per-version fence epoch, P0..P4); documented in code as never proof of installation. |
+| C3 binding | `bbf_pkgreg_bind_storage` already copied the path, same path `BBF_OK`, other path `BBF_E_STATE`; now tested (buffer reuse). |
+| C4 stubs | `bbf_pkgreg_commit_ex`, `bbf_pkgreg_installed` (`BBF_E_NOT_IMPLEMENTED`, "not installed"), `bbf_pkgreg_membership_json` (NULL + err), `bbf_pin_add_verified` (out_pin_id cleared); `test_storage_seed` asserts them. |
+| C5 tests | New `tests/storage/test_storage_membership.c` (S1..S19 storage side). `test_storage_pkgreg`: the CR-C-06 print is kept as an observation of the documented legacy guarantee and followed by a passing assertion that `bbf_pin_add_verified` refuses the same version. |
+| C6 F-37 | The bounded atomic-write retry (20 × 25 ms on `BBF_E_BUSY`) is kept until E re-runs `settings_live_writer_race` on the integrated tree. |
+
+### Scenario matrix (storage side; `test_storage_membership`, markers in the CI log)
+| | Where | Result |
+|---|---|---|
+| S1 | removed R1..R4 before the call | V0 `BBF_E_STATE`, nothing written (legacy `bbf_pin_add` still `BBF_OK`: observation) |
+| S2 | never installed | V0 `BBF_E_STATE`, nothing written |
+| S3 | hook R1 between V1 and V2 | released `fenced`, `BBF_E_STATE` |
+| S4 | verified pin counted by `bbf_store_package_referenced` | count includes it (R2 reverts) |
+| S5 | fence retired (R4) | still not a member, refused |
+| S6 | reinstall after R4 | accepted |
+| S7 | removal + reinstall between V0 and V2 | released `registry_changed` |
+| S8 | restored / INVALID set | refused until `mark_valid`; restored members kept for D (`valid:false`) |
+| S9 | restore between V0 and V2 | released `registry_changed` (new incarnation) |
+| S10 | no caller observation is an input | by construction (signature) |
+| S11 | 2 processes × 15 verified pins of one version | all 30 succeed, counted 30 |
+| S12 | membership or fence event on another version between V0 and V2 | released `registry_changed` |
+| S13 | crash after V1 (`storage.pinv.after_commit`) | pending, `unverified`, `installed:false`, counted, releasable |
+| S14 | crash inside `commit_ex` (`storage.pkgreg.commit.before_commit`) | nothing of document/journal/fence/membership/events applied; without the crash all of it |
+| S15 | R1 → R2e (re-add) and R1 → R3/R4 (stays absent) | as specified |
+| S16 | unbound / locked registry / unreadable at V2 | `UNAVAILABLE` / `BUSY`, nothing kept (V2: released `registry_unreadable`) |
+| S17 | legacy import, first v1.3.0 open of a schema-2 registry | INVALID (`legacy_import` / `migrated` events) |
+| S18 | workspace restore with a verified pin | `state:restored`, unreleased, counted |
+| S19 | schema-2 writer removes a version after the v1.3.0 registry had it as member | refused while schema 2; re-migrated INVALID (second pre-migration backup); after `mark_valid` refused `not installed` |
+| also | newer schema byte-for-byte unchanged, no WAL; checksum mismatch refused; pre-migration backup failure → no migration; crash inside migration 3 → still schema 2; invariant/ordering/reset/mark_valid; append-only history | pass |
+
+D11-1..9: D11-1 (persistent set, unchanged code), D11-2 (V2 fresh read on a new connection after V1), D11-3 (V1 durable,
+commit_ex durable, refusal inside an explicit transaction), D11-4 (unchanged), D11-5 (membership add of a fenced pair
+refused), D11-6 (restored pins, unchanged), D11-7 (restore INVALID), D11-8 (legacy decision never re-imported,
+unchanged), D11-9 (`installed` key, nothing collected silently) — all exercised by the existing suites plus the matrix above.
+
+### Checkpoints (remote SHAs, verified after each push)
+| Commit | Remote SHA | Evidence |
+|---|---|---|
+| merge `870f086` | `82731c3a54760aec220e061deedeb6e497c41bb8` | (built as part of the next) |
+| checkpoint 1 (code) | `707ef64d5e7eb12377a618a9c4db72d1fd624b79` | push run 48165273659 (jobs debug-asserts 147828340727, stubs 147828341333, release 147828342258), PR run 48165286695 (stubs 147828391118, release 147828391752, debug-asserts 147828391814): all green |
+| final heavy (dispatch `heavy=true`, ref `707ef64`) | same | run 48165957933: release 147830820160, debug-asserts 147830820011 (heavy step ran: label `heavy` = `test_lifecycle_soak` 8/0, 1/1), stubs 147830819606 (heavy skipped by design); all green |
+
+Windows evidence on `707ef64` (push run): release and debug-asserts 51/51 CTest, stubs 40/40; `test_storage_membership`
+185/0 in both real configs; `test_storage_pkgreg` 192/0 (debug-asserts) and 188/0 (release: fault injection compiled out);
+qa_cr003 17/0, qa_storage 34/0, qa_storage_mp 7/0 (stubs: BLOCKED by configuration), `settings_live_writer_race=checked`.
+qa_registry_real BLOCKED (needs D's test-trust library in the same tree).
+
+### Combined tree for Packages
+D can consume the real implementation by merging `phase02/storage@707ef64` (or later) into a test branch with PR #16.
+No D file is touched here; `bbf_pkg_*` / `bbf_update_resume_restore` remain D's (§7 D).
+
+### Open / not done (explicit)
+- Combined C+D acceptance (qa_registry_real, D's adoption step, verified pins for every holder) needs D's implementation.
+- F-37: retry stays; E re-runs `settings_live_writer_race` on the integrated tree.
+- Release-config disk-full fault injection: NOT RUN (compiled out), passes in debug-asserts.
+- Local Linux (non-authoritative): `test_storage_ext` killed-restore reopen can report BUSY under parallel ctest load in
+  this sandbox (also on the merged tree before this change); serial runs and Windows pass.
+- CR-C-06 is superseded by CR-003 (membership, proposal D); `CR-C-06.md` marked accordingly.
+
+### Candidate
+Storage v1.3.0 candidate head for acceptance: `707ef64d5e7eb12377a618a9c4db72d1fd624b79` (code). The HANDOFF-only commit
+after it is `[skip ci]` and changes no code. Nothing has been merged; no main/integration change, release, deployment,
+waiver or Phase 03 work. The "heavy" CI label in this tree is A's lifecycle soak; the combined C+D heavy (G3) waits for D.

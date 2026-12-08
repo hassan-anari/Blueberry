@@ -1,5 +1,10 @@
 # CR-C-06 — pin verification needs the caller's registry observation (DEC-011, D11-2 residual)
 
+> **Status (2026-12-09): RESOLVED by PH02-CR-003 r2 (contract v1.3.0, accepted).** Proposal C (`bbf_pin_add_observed`)
+> was rejected; proposal D (authoritative installed-version membership + `bbf_pin_add_verified`) was chosen and is
+> implemented by C on PR #15 from `707ef64` (see HANDOFF § v1.3.0 final candidate). Legacy `bbf_pin_add` keeps its
+> v1.2.0 behaviour and is documented as never proof of installation.
+
 | | |
 |---|---|
 | Raised by | C-STORAGE, 2026-12-08 |

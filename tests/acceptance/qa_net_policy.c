@@ -84,12 +84,23 @@ int main(void) {
         const char *rd = getenv("BB_TEST_REMOTE_DRIVE");
         DWORD drives = GetLogicalDrives(); char unused = 0, p[64]; int c;
         for (c = 'Z'; c >= 'D' && !unused; c--) if (!(drives & (1u << (c - 'A')))) unused = (char)c;
+#if BBF_CONTRACT_VERSION_MAJOR == 1 && BBF_CONTRACT_VERSION_MINOR < 1
+        /* QA fix 2026-12-08: mapped-drive refusal is contract v1.1.0 (F-09); a v1.0.0 tree does not promise it */
+        qa_unavailable("F09-01..03", "contract %s in this tree; mapped-drive refusal is v1.1.0", BBF_CONTRACT_VERSION);
+        (void)rd; unused = 0;
+        if (0) {
+#else
         if (unused) {
+#endif
             snprintf(p, sizeof p, "%c:\\bbqa\\pkg.zip", unused);
             qa_expect_status("F09-01", bbf_net_url_policy(p, &e), BBF_E_FORBIDDEN, "drive letter that does not exist (cannot classify) fails closed");
         }
         qa_expect_status("F09-02", bbf_net_url_policy("C:\\Windows\\Temp\\bbqa.zip", &e), BBF_OK, "fixed local drive stays allowed");
+#if BBF_CONTRACT_VERSION_MAJOR == 1 && BBF_CONTRACT_VERSION_MINOR < 1
+        if (0) {
+#else
         if (rd && rd[0] && rd[1] == ':') {
+#endif
             static const char *fmt[] = { "%c:\\bbqa\\pkg.zip", "%c:/bbqa/pkg.zip", "%c:bbqa\\pkg.zip", "%c:", "%c:\\..\\..\\pkg.zip" };
             int i, ok = 1, st = 0; char low[64];
             for (i = 0; i < 5; i++) {

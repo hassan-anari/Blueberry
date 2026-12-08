@@ -72,10 +72,20 @@
  *       bbf_path_check_local + bbf_path_reason (B REQ-7); long-path file helpers and BBF_E_BUSY on sharing violations
  *       (C CR-C-05, behaviour only); bbf_pkgreg.h (PH02-DEC-011 shared package registry; interface only, C implements).
  *       No existing struct, prototype, status value, module ABI (1) or core API (1) changes; startup stays offline;
- *       production trust roots stay empty. */
-#define BBF_CONTRACT_VERSION "1.2.0"
+ *       production trust roots stay empty. ACCEPTED 2026-12-08 (E CR-002-GO).
+ * 1.3.0 (PH02-CR-003, pending independent E review): additive only — installed-version membership in bbf_pkgreg.h
+ *       (bbf_pkgreg_installed_change, bbf_pkgreg_commit_ex, bbf_pkgreg_installed, bbf_pkgreg_membership_json) and
+ *       bbf_pin_add_verified in bbf_storage_ext.h (CR-C-06; legacy bbf_pin_add guarantees stated, unchanged); documented
+ *       bbf_pin_list_json keys state/fenced/released_reason (+ new "installed"); D11-1 reference-set definition;
+ *       bbf_pkg_bind_storage (REQ D-09), bbf_pkg_reconcile_pins and bbf_pkg_registry_restore (REQ D-10) in bbf_pkg.h;
+ *       bbf_update_resume_restore (REQ D-10) in bbf_update.h. Interface only until C/D implement (contract-only in the
+ *       core tree). Behaviour corrections with no prototype change: bbf_write_file_atomic temp-name text (F-34),
+ *       bbf_net_download validates before touching the partial file (F-35), aborted WinHTTP calls discard their result
+ *       (F-36), platform reader shares delete (F-37). No existing struct, prototype, status value, module ABI (1) or core
+ *       API (1) changes. */
+#define BBF_CONTRACT_VERSION "1.3.0"
 #define BBF_CONTRACT_VERSION_MAJOR 1
-#define BBF_CONTRACT_VERSION_MINOR 2
+#define BBF_CONTRACT_VERSION_MINOR 3
 #define BBF_CONTRACT_VERSION_PATCH 0
 
 /* Host-facing core API version (PR #9 value retained; bumped only on an incompatible host contract change). */

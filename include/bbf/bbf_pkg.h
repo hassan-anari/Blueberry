@@ -2,7 +2,8 @@
  * assets and fonts (F11, D01–D05).
  *
  * Interface owner: A-CORE (this header). Implementation owner: D-PACKAGES (src/packages/, src/update/).
- * Contract v1.0.0. Conventions: bbf_contract.h.
+ * Contract v1.0.0; v1.2.0 trust gate (D-05); v1.3.0 storage binding, pin reconciliation, registry restore (D-09/D-10).
+ * Conventions: bbf_contract.h.
  * Provenance: PR #9 include/bbf/bbf_pkg.h @ e078bf7 — privilege classes, plan/install/import/remove/rollback/verify,
  * pins, loaded-binary protection, safe-extract limits. Network functions moved to bbf_platform.h (A transport).
  * G0 status: bbf_pkg_class_of/bbf_pkg_class_name implemented (pure); everything else BBF_E_NOT_IMPLEMENTED.
@@ -17,6 +18,7 @@
 #include "bbf_core.h"
 #include "bbf_module.h"
 #include "bbf_host.h"   /* bbf_trust_gate (v1.2.0, D-05) */
+#include "bbf_storage.h"   /* bbf_store_config (v1.3.0, REQ D-09); declarations only, no SQLite */
 BBF_EXTERN_C_BEGIN
 
 typedef enum bbf_pkg_class {    /* privilege class, derived from manifest "kind" */
@@ -83,6 +85,44 @@ BBF_API int bbf_pkg_native_entry(bbf_pkgmgr *pm, const char *id, char *dll_path,
  * BBF_CAP_NOT_INSTALLED). Fail-closed: NULL pm or gate -> BBF_E_ARG and *gate zeroed; the composition root then
  * passes trust = NULL (no native module can load). The gate borrows pm: valid until bbf_pkg_close. Thread: main. */
 BBF_API int bbf_pkg_trust_gate(bbf_pkgmgr *pm, bbf_trust_gate *gate, bbf_error *err);
+
+/* ---------------------------------------------------------------- v1.3.0 (PH02-CR-003): REQ D-09 / D-10
+ * Implementation owner: D-PACKAGES (src/packages/). Interface only in the core tree until D adopts. D never opens
+ * SQLite: every database access below goes through C's public storage API (bbf_storage_ext.h, bbf_pkgreg.h).
+ * Stub configuration (no real package manager): every function returns BBF_E_NOT_IMPLEMENTED; owned outputs NULL. */
+
+/* REQ D-09: give the package manager the storage configuration that removal needs for the cross-workspace reference
+ * count (bbf_store_package_referenced, D11-1). Copying: user_root, backups_root and temp_root are deep-copied into pm
+ * (the caller's struct and strings may be freed after the call); the copy lives until bbf_pkg_close. Validation: abi 1,
+ * size >= v1 size (else BBF_E_INCOMPATIBLE); every root non-empty and bbf_path_is_local (else BBF_E_ARG /
+ * BBF_E_FORBIDDEN). Once per pm: a second call with identical roots is BBF_OK; with different roots BBF_E_STATE
+ * (nothing changed). No I/O and no lock at bind time. Until bound, bbf_pkg_remove (and recovery that would delete a
+ * version) fails closed with BBF_E_UNAVAILABLE and deletes nothing. Any error from the reference count is R2e (revert,
+ * nothing deleted). Thread: owner of pm. Ordering: after bbf_pkg_open and after bbf_pkgreg_bind_storage. */
+BBF_API int bbf_pkg_bind_storage(bbf_pkgmgr *pm, const bbf_store_config *cfg, bbf_error *err);
+
+/* REQ D-10 (D11-6): classify the pins of one workspace after a workspace restore or import. pin_list_json is the
+ * output of bbf_pin_list_json for that workspace (borrowed). *report_json (owned, bbf_free):
+ *   {"stale":[{"pin_id","package_id","version","reason"}, ...], "ok":N}
+ * where reason is "not_installed" (bbf_pkgreg_installed != 1, including an INVALID set or an unreadable registry:
+ * fail closed), "fenced", "broken" or "invalid_identity". An absent fence is never proof of installation. Pure
+ * classification: nothing is released, installed, resurrected or deleted; the caller presents the stale pins and
+ * releases only on the user's decision (bbf_pin_release). Unknown keys in the input are ignored; malformed JSON ->
+ * BBF_E_FORMAT. Thread: owner of pm. */
+BBF_API int bbf_pkg_reconcile_pins(bbf_pkgmgr *pm, const char *pin_list_json, char **report_json, bbf_error *err);
+
+/* REQ D-10 (D11-7): restore <packages_root>/packages.db from a verified backup. Static: NO package manager may be open
+ * in any process (storage's exclusive packages.lock: BBF_E_BUSY, nothing changed, without waiting). Order: (1) refuse
+ * with BBF_E_STATE while the CURRENT registry has open journal entries or fences (or carry them forward: not in
+ * v1.3.0); (2) durably write D's "verify-required" marker under packages_root; (3) bbf_pkgreg_restore (storage keeps
+ * the replaced database; the restored membership set is INVALID); on failure the marker stays (the next open verifies
+ * anyway: harmless). The next bbf_pkg_open sees the marker and, BEFORE it returns a handle, re-verifies every installed
+ * version against its signed inventory under the current trust store; missing, partial or failing versions become
+ * not installed (never active, membership removed); it then commits the verified membership with mark_valid and
+ * removes the marker. If that verification cannot complete (I/O, BUSY), bbf_pkg_open fails with that status and keeps
+ * the marker (retry on the next open); it never returns a handle over an unverified registry. cfg as for bbf_pkg_open
+ * (copied for the call only). Workspace databases are NOT touched (separate steps, bbf_store_restore, D's update plan). */
+BBF_API int bbf_pkg_registry_restore(const bbf_pkg_config *cfg, const char *backup_path, bbf_error *err);
 
 /* archive safety policy (exposed for tests) */
 typedef struct bbf_extract_limits {

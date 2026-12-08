@@ -766,8 +766,15 @@ int bbf_rmtree(const char *path) {
 #endif
 }
 
-/* chunked shared read (share read+write, as fopen "rb" did): the common reader of bbf_read_file and bbf_sha256_file (CR-C-05: long paths, sharing violation
- * -> BBF_E_BUSY, not found -> BBF_E_NOT_FOUND). Directories are refused (BBF_E_IO). */
+/* chunked shared read: the common reader of bbf_read_file and bbf_sha256_file (CR-C-05: long paths, sharing violation
+ * -> BBF_E_BUSY, not found -> BBF_E_NOT_FOUND). Directories are refused (BBF_E_IO).
+ * Sharing (F-37, v1.3.0): FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE. Delete sharing lets
+ * bbf_write_file_atomic's rename replace the file while a reader holds it open (before, the rename failed with
+ * BBF_E_BUSY for the reader's lifetime). The reader keeps reading the object it opened, so it sees the complete old
+ * content or, if it opens after the rename, the complete new content, never a mix. Path and security guarantees are
+ * unchanged: the open itself is identical (same path conversion, OPEN_EXISTING, FILE_TYPE_DISK check); no check after
+ * the open depends on the name, and the bytes returned are those of the object opened. Like before, nothing pins the
+ * name after the handle is closed, so callers that verify then use a file (D's native entry) must keep re-verifying. */
 int bbf__read_chunks(const char *path, int (*fn)(void *user, const void *data, size_t n), void *user) {
     static const size_t chunk = 65536;
     unsigned char *buf;
@@ -780,7 +787,8 @@ int bbf__read_chunks(const char *path, int (*fn)(void *user, const void *data, s
         wchar_t *w = wide(path);
         HANDLE h;
         if (!w) { free(buf); return BBF_E_FORMAT; }
-        h = CreateFileW(w, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL, OPEN_EXISTING, FILE_FLAG_SEQUENTIAL_SCAN, NULL);
+        h = CreateFileW(w, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL, OPEN_EXISTING,
+                        FILE_FLAG_SEQUENTIAL_SCAN, NULL);
         if (h == INVALID_HANDLE_VALUE) { r = map_win_err(GetLastError()); free(w); free(buf); return r; }
         free(w);
         if (GetFileType(h) != FILE_TYPE_DISK) { CloseHandle(h); free(buf); return BBF_E_IO; }

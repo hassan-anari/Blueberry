@@ -1,0 +1,54 @@
+atomic_temp_scheme=checked leftover=0 planted_seen=1
+reader_share_delete=checked replace=BBF_OK chunks=4 mixed=0
+partial_preserved=checked cases=20 kept=20
+QA-SUMMARY suite=abi pass=49 fail=0 blocked=0 open=0 unavailable_by_config=0 verdict=PASS
+QA-SUMMARY suite=crypto pass=17 fail=0 blocked=0 open=0 unavailable_by_config=1 verdict=UNAVAILABLE-BY-CONFIG
+QA-SUMMARY suite=net_policy pass=69 fail=0 blocked=0 open=0 unavailable_by_config=0 verdict=PASS
+QA-SUMMARY suite=platform pass=30 fail=0 blocked=0 open=0 unavailable_by_config=0 verdict=PASS
+QA-SUMMARY suite=jobs pass=16 fail=0 blocked=0 open=0 unavailable_by_config=0 verdict=PASS
+QA-SUMMARY suite=jobs_list pass=13 fail=0 blocked=0 open=0 unavailable_by_config=0 verdict=PASS
+QA-SUMMARY suite=version pass=17 fail=0 blocked=0 open=0 unavailable_by_config=0 verdict=PASS
+QA-SUMMARY suite=host pass=28 fail=0 blocked=0 open=0 unavailable_by_config=0 verdict=PASS
+QA-SUMMARY suite=dll pass=14 fail=0 blocked=0 open=0 unavailable_by_config=0 verdict=PASS
+QA-SUMMARY suite=storage pass=1 fail=0 blocked=1 open=0 unavailable_by_config=0 verdict=BLOCKED
+QA-SUMMARY suite=settings pass=1 fail=0 blocked=1 open=0 unavailable_by_config=0 verdict=BLOCKED
+QA-SUMMARY suite=packages pass=6 fail=0 blocked=3 open=0 unavailable_by_config=0 verdict=BLOCKED
+QA-SUMMARY suite=ui pass=3 fail=0 blocked=1 open=0 unavailable_by_config=0 verdict=BLOCKED
+QA-SUMMARY suite=app pass=8 fail=0 blocked=0 open=0 unavailable_by_config=0 verdict=PASS
+QA-SUMMARY suite=storage_mp pass=0 fail=0 blocked=1 open=0 unavailable_by_config=0 verdict=BLOCKED
+QA-SUMMARY suite=cr002 pass=126 fail=0 blocked=0 open=0 unavailable_by_config=0 verdict=PASS
+Test command: D:\a\Blueberry\Blueberry\build\tests\acceptance\qa_cr003.exe
+== E-QA acceptance suite cr003 (contract 1.3.0, platform build windows-x64)
+[PASS] cr003/AB-01: contract version 1.3.0
+[PASS] cr003/AB-02: v1.2.0 registry structs unchanged (commit_req 88, info 544)
+[PASS] cr003/AB-03: new membership change struct is versioned (abi/size header) and zero-initialised by BBF_STRUCT_INIT_HEADER (56 bytes)
+[PASS] cr003/TS-01: after 25 replacements no temporary of any name remains (scheme 0, *.tmp 0)
+[PASS] cr003/TS-02: crash before rename leaves exactly one '<path>.<pid hex>-<n hex>.tmp' (lowercase, no leading zeros) whose pid is the dead writer's (2440 vs 2440); target unchanged (exit 77)
+[PASS] cr003/TS-03: scheme parser rejects a leading-zero pid (scheme 1, *.tmp 2)
+[PASS] cr003/RS-01: replace while a delete-sharing reader holds the file: OK (BBF_OK); the reader saw only the old object, whole (300000 bytes, 0 foreign)
+[PASS] cr003/RS-02: a new reader sees the complete replacement; no temporary left
+[PASS] cr003/RS-03: holder without delete sharing: BUSY, destination unchanged, temporary removed (BBF_E_BUSY)
+[PASS] cr003/RS-04: hard-linked destination under a reader: name replaced, other link untouched (BBF_OK)
+[PASS] cr003/RS-05: directory destination refused (BBF_E_BUSY), no temporary left
+[PASS] cr003/RS-06: long path (353 bytes) replaced under a delete-sharing reader (BBF_OK)
+[PASS] cr003/RS-07: rooted '\\?\' destination (fallback path) under a reader -> BBF_E_BUSY; destination whole, no temporary left
+[PASS] cr003/SRC-36: F-36: every WinHTTP call result is gated on call_end's abort report (4 calls, 0 unchecked)
+[PASS] cr003/WF-11: REQ D-11: the single import gate allows exactly the v1.2.0 set plus WINHTTP, and still fails on anything else
+[PASS] cr003/NP-01: F-35: 26 invalid/unauthorized downloads (13 kinds x resume 0/1): all refused (26) and the partial file byte-identical in 26
+[PASS] cr003/NP-02: control: a valid request replaces the partial with the body (BBF_OK)
+QA-SUMMARY suite=cr003 pass=17 fail=0 blocked=0 open=0 unavailable_by_config=0 verdict=PASS
+Test command: D:\a\_temp\msys64\ucrt64\bin\cmake.exe "-E" "echo" "QA-SUMMARY suite=registry_real pass=0 fail=0 blocked=1 open=0 unavailable_by_config=0 verdict=BLOCKED (needs real storage bbf_pkgreg + D test-trust library in one tree)"
+QA-SUMMARY suite=registry_real pass=0 fail=0 blocked=1 open=0 unavailable_by_config=0 verdict=BLOCKED (needs real storage bbf_pkgreg + D test-trust library in one tree)
+[36;1mgrep -E "Test +#|tests passed|asserts=|fault_injection=|abi_layout|ed25519=|sqlite=|remote_drive=|symlink_unc=|junction=|reparse_parse=|nt_namespace=|net_policy_layer=|tls_plain_port=|cancel_latency_s=|launcher=|trust_gate=|file_symlink=|file_junction=|file_hardlink=|version_dir_link=|header_injection=|revoke_in_flight=|jobs_cancel_id|long_path|sharing_violation=|reason_|atomic_hardlink_dst=|atomic_temp_scheme=|partial_preserved=|reader_share_delete=|winhttp_import=|config real_|QA-SUMMARY|NOT RUN" evidence/ctest.log || true[0m
+100% tests passed out of 40
+	 25 - qa_crypto (Skipped)
+	 33 - qa_storage (Skipped)
+	 34 - qa_settings (Skipped)
+	 35 - qa_packages (Skipped)
+	 36 - qa_ui (Skipped)
+	 38 - qa_storage_mp (Skipped)
+	 41 - qa_registry_real (Skipped)
+[36;1mgrep -q "contract=1.3.0" evidence/smoke_version.txt[0m
+blueberry 0.2.0-ph02.dev contract=1.3.0 core_api=1 module_abi=1 platform=windows-x64 channel=engineering source=3225f7d461be5d8100a70f22a23566b1a1b855de
+[36;1mif grep -q -i "DLL Name: WINHTTP.dll" evidence/imports.txt; then echo "winhttp_import=present (accepted CR-002 D-01 backend)"; else echo "winhttp_import=absent (no production network call linked)"; fi[0m
+winhttp_import=absent (no production network call linked)

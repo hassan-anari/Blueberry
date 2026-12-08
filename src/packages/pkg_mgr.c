@@ -2,6 +2,7 @@
  * Provenance: PR #9 spikes/unified_foundation/src/core/bbf_pkg.c bbf_pkg_open/close/active/list_json/provider/pin
  * @ e078bf7, adapted to the contract v1.0.0 signatures (config struct, err out-params) and the JSON registry seam. */
 #include "pkg_internal.h"
+#include "bbu_update.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -198,3 +199,6 @@ int bbf_pkg_pin(bbf_pkgmgr *pm, const char *project_id, const char *id, const ch
     cJSON_AddItemToArray(pins, o);
     return pkg_reg_save(pm, err);
 }
+
+/* the update manager verifies with the same (production: empty) trust store as packages */
+const pkg_trust *pkg_mgr_trust(bbf_pkgmgr *pm) { return pm ? &pm->trust : NULL; }

@@ -106,9 +106,14 @@ jobs:
             python --version
             pacman -Q mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-crt mingw-w64-ucrt-x86_64-cmake mingw-w64-ucrt-x86_64-ninja
           } | tee evidence/toolchain.txt
-      - name: Configure (${{ matrix.build_type }}, warnings as errors, no third-party fetch)
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: deps-cache
+          key: bb-deps-${{ hashFiles('cmake/BBDepsLock.cmake') }}
+      - name: Configure (${{ matrix.build_type }}, warnings as errors, pinned deps verified by SHA-256)
         run: |
-          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=${{ matrix.build_type }} -DBB_WERROR=ON -DBB_FETCH_DEPS=OFF \
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=${{ matrix.build_type }} -DBB_WERROR=ON -DBB_FETCH_DEPS=ON \
+            -DBB_DEPS_DIR="$PWD/deps-cache" \
             ${{ matrix.extra }} -DBB_SOURCE_SHA=$BB_SHA -DCMAKE_EXE_LINKER_FLAGS="-static" 2>&1 | tee evidence/configure.log
       - name: Build (includes F-07 compile-time ABI layout asserts)
         run: cmake --build build -j4 2>&1 | tee evidence/build.log; test ${PIPESTATUS[0]} = 0
@@ -116,10 +121,11 @@ jobs:
         run: |
           ctest --test-dir build --output-on-failure -V -LE heavy --output-junit "$PWD/evidence/ctest-junit.xml" > evidence/ctest.log 2>&1
           rc=$?
-          grep -E "Test +#|tests passed|asserts=|fault_injection=|abi_layout|NOT RUN|FAIL" evidence/ctest.log
+          grep -E "Test +#|tests passed|asserts=|fault_injection=|abi_layout|ed25519=|sqlite=|NOT RUN|FAIL" evidence/ctest.log
           n=$(grep -c '<testcase' evidence/ctest-junit.xml || true)
           echo "testcases=$n" | tee -a evidence/ctest.log
-          test "$n" -ge 12 || { echo "expected at least 12 test cases"; exit 1; }
+          test "$n" -ge 17 || { echo "expected at least 17 test cases"; exit 1; }
+          grep -q "ed25519=monocypher-4.0.2" evidence/ctest.log || { echo "Ed25519 vectors did not run"; exit 1; }
           if [ "${{ matrix.config }}" = debug-asserts ]; then
             grep -q "asserts=on" evidence/ctest.log || { echo "assert config did not run"; exit 1; }
             grep -q "fault_injection=on" evidence/ctest.log || { echo "fault injection did not run"; exit 1; }

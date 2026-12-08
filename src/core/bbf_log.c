@@ -101,7 +101,7 @@ void bbf_log_close(void) {
 }
 
 void bbf_log(bbf_log_level lv, const char *domain, const char *fmt, ...) {
-    char msg[LINE_MAX_BYTES - 64], line[LINE_MAX_BYTES];
+    char msg[LINE_MAX_BYTES - 64], line[LINE_MAX_BYTES + 128];   /* room for the header; ring copy truncates */
     va_list ap;
     int64_t ms;
     time_t t;

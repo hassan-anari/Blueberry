@@ -6,7 +6,7 @@ project(blueberry VERSION 0.2.0 LANGUAGES C)
 
 option(BB_BUILD_TESTS "Build CTest suites" ON)
 option(BB_WERROR "Treat warnings as errors" ON)
-option(BB_FETCH_DEPS "Download + verify pinned third-party sources (cmake/BBDepsLock.cmake); OFF at G0" OFF)
+option(BB_FETCH_DEPS "Download + verify pinned third-party sources (cmake/BBDepsLock.cmake) and build them (cmake/BBDeps.cmake)" OFF)
 if(CMAKE_BUILD_TYPE STREQUAL "Debug")
   set(_bb_assert_default ON)
 else()
@@ -18,6 +18,7 @@ set(BB_SOURCE_SHA "unknown" CACHE STRING "git SHA of the source tree, injected b
 
 include(cmake/BBToolchainPolicy.cmake)
 include(cmake/BBDepsLock.cmake)
+include(cmake/BBDeps.cmake)
 
 set(BB_STAGE ${CMAKE_BINARY_DIR}/stage/Blueberry)
 file(MAKE_DIRECTORY ${BB_STAGE})
@@ -43,6 +44,10 @@ add_library(bbf_core STATIC
   src/core/bbf_core_misc.c src/core/bbf_crypto.c src/core/bbf_jobs.c src/core/bbf_host.c
   src/core/bbf_assert.c src/core/bbf_log.c)
 target_link_libraries(bbf_core PUBLIC bbf_headers bbf_platform)
+if(TARGET bb_dep_monocypher)
+  target_link_libraries(bbf_core PRIVATE bb_dep_monocypher)
+  target_compile_definitions(bbf_core PRIVATE BBF_HAVE_MONOCYPHER=1)
+endif()
 # bbf_platform uses core utilities (bbf_err, bbf_strlcpy, allocator) and core uses the platform: a deliberate static
 # cycle. Declaring both edges makes CMake repeat the pair on the link line (GNU ld is order-sensitive; lld is not).
 target_link_libraries(bbf_platform PUBLIC bbf_core)

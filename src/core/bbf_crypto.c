@@ -110,10 +110,27 @@ int bbf_sha256_file(const char *path, char out[65], uint64_t *bytes) {
     return BBF_OK;
 }
 
+#if defined(BBF_HAVE_MONOCYPHER)
+#include "monocypher-ed25519.h"
+/* RFC 8032 Ed25519 (SHA-512) via Monocypher 4.0.2 crypto_ed25519_check — the variant PR #7/#9 used. Strict hex:
+ * exactly 64 hex chars of public key and 128 of signature. Never returns BBF_OK for anything but a valid signature. */
+int bbf_ed25519_verify(const char *pub_hex, const void *msg, size_t n, const char *sig_hex) {
+    uint8_t pub[32], sig[64];
+    if (!pub_hex || !sig_hex || (!msg && n)) return BBF_E_ARG;
+    if (strlen(pub_hex) != 64 || strlen(sig_hex) != 128) return BBF_E_FORMAT;
+    if (bbf_hex_decode(pub_hex, pub, 32) != BBF_OK || bbf_hex_decode(sig_hex, sig, 64) != BBF_OK) return BBF_E_FORMAT;
+    return crypto_ed25519_check(sig, pub, (const uint8_t *)(msg ? msg : ""), n) == 0 ? BBF_OK : BBF_E_VERIFY;
+}
+int bbf__ed25519_available(void);
+int bbf__ed25519_available(void) { return 1; }
+#else
 int bbf_ed25519_verify(const char *pub_hex, const void *msg, size_t n, const char *sig_hex) {
     (void)pub_hex; (void)msg; (void)n; (void)sig_hex;
-    return BBF_E_NOT_IMPLEMENTED;   /* never reports a signature as valid before Monocypher is linked (A1) */
+    return BBF_E_NOT_IMPLEMENTED;   /* built without BB_FETCH_DEPS: never reports a signature as valid */
 }
+int bbf__ed25519_available(void);
+int bbf__ed25519_available(void) { return 0; }
+#endif
 
 static int hexval(char c) {
     if (c >= '0' && c <= '9') return c - '0';

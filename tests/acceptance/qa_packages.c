@@ -7,6 +7,9 @@
 #include "bbf/bbf_pkg.h"
 #include "bbf/bbf_platform.h"
 #include "qa_zip_fixtures.h"
+#if defined(QA_HAVE_PKG_SIGN)
+#include "qa_pkg_sign.h"
+#endif
 
 int main(void) {
     bbf_error e; int i, st; char root[512], pk[600], tmp[600];
@@ -109,8 +112,31 @@ int main(void) {
             st = bbf_pkg_rollback(pm, "qa.absent", &e);
             qa_expect("PKG-09", st != BBF_OK, "rollback of unknown package refused (%s)", bbf_status_name(st));
         }
-        qa_open("PKG-10", "F-04 open: production policy for bbf_pkg_trust_add not yet in the contract; test-key isolation check pending CR");
-        qa_blocked("PKG-11", "signed fixture lifecycle (install/tamper/replay/downgrade/rollback/atomic update) waits for D's manifest schema + Ed25519 (A1)");
+        /* PKG-10 (F-04, test-key isolation in the PRODUCTION library linked through bbf_app). The artifact scan is the
+         * separate CTest qa_pkg_isolation; the signed lifecycle (PKG-11) is qa_packages_signed (test-trust library). */
+        {
+            static const char *pub = "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a";   /* RFC 8032 test 1 */
+            st = bbf_pkg_trust_add(pm, "test-e-qa-data", pub, "data", &e);
+            qa_expect("PKG-10a", st == BBF_E_FORBIDDEN && bbf_pkg_trust_count(pm) == 0,
+                      "production library refuses runtime insertion of a test-* key (%s, count %d)", bbf_status_name(st), bbf_pkg_trust_count(pm));
+            st = bbf_pkg_trust_add(pm, "e-qa-root", pub, "native,catalog,update", &e);
+            qa_expect("PKG-10b", st == BBF_E_FORBIDDEN && bbf_pkg_trust_count(pm) == 0,
+                      "production library refuses runtime insertion of any root (%s, count %d)", bbf_status_name(st), bbf_pkg_trust_count(pm));
+#if defined(QA_HAVE_PKG_SIGN)
+            {
+                static const qfile F[] = { { "fonts/readme.txt", "E-QA isolation probe\n" } };
+                qk k; char d[700], v[64], dir[700];
+                key_make(&k, "test-e-qa-data", 0x51);
+                snprintf(d, sizeof d, "%s/iso", root);
+                build_pkg(d, &k, "qa.iso", "1.0.0", "font", F, 1, 0);
+                st = bbf_pkg_import(pm, d, "qa.iso", "1.0.0", NULL, &e);
+                qa_expect("PKG-10c", st == BBF_E_UNTRUSTED && bbf_pkg_active(pm, "qa.iso", v, sizeof v, dir, sizeof dir) != 1,
+                          "package correctly signed by a fixture key is UNTRUSTED in production (%s)", bbf_status_name(st));
+            }
+#else
+            qa_unavailable("PKG-10c", "no Monocypher/miniz in this configuration: fixture-signed import not built");
+#endif
+        }
         bbf_pkg_close(pm);
     }
     return qa_end();

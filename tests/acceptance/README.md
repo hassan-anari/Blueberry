@@ -61,3 +61,42 @@ cmake -S . -B build -G Ninja && cmake --build build && ctest --test-dir build -L
 - 2026-12-08 (A2 review, push run 47974644448 on integration v1.0.0): `qa_net_policy` F09-01 asserted the v1.1.0 mapped-drive rule on a v1.0.0 tree (false FAIL); F09-01..03 are now UNAVAILABLE-BY-CONFIG below contract 1.1.0.
 - 2026-12-08 (A2 delta review, CR-001 r3): `qa_version` asserts the r3 range grammar (NULL/empty/whitespace/empty-alternative/malformed ranges invalid and matching nothing), the single pre-release admission rule, partial caret/tilde bounds, and package identity (`bbf_version_package_valid`, `bbf_version_identical`). `qa_settings` implements E-REQ-A2-02: stored → `fell_back` 0, first run or no saved appearance → 1, corrupt-file recovery → 2 (1 on v1.0.0 trees), and an explicit save after recovery → 0. `qa_net_policy` F14-01..F14-18: network-targeted symlinks, junctions crafted with `FSCTL_SET_REPARSE_POINT` (including lower-case and `Global` NT prefixes), file symlinks, chains, loops, depth > 16, links into a mapped drive, and no false positives on local links or junctions. `qa_jobs_list` JL-12 (concurrent readers while more than 1024 jobs drain) and JL-13 (a snapshot outlives the pool). New `qa_storage_mp` (above).
 - 2026-12-08 (A2 F-21 delta review, CR-001 r4): `qa_net_policy` F14-19..F14-29. Junctions crafted in unsupported namespaces (mixed-case `UnC`, `GLOBAL??`, `gLoBaLrOoT`, `pipe`, a malformed `Volume{}`, `Device`) must be refused. A local `Volume{GUID}` (upper or lower case) must be allowed and walked, and a volume-GUID path that reaches a symlink to UNC must be refused. A drive-relative symlink target must be handled, and a lower-case drive junction allowed.
+- 2026-12-08 (F-23 and the F14-28 tightening, E-QA):
+  - `qa_storage_mp.c`: `rel[]` is widened from 700 to 720 in `child_hold` and `main`. `ready[700]` + ".release" + NUL needs up to 708 bytes, so GCC `-Werror=format-truncation` fired at line 90 once `QA_HAVE_STORAGE_EXT=1`. This was a QA defect (F-23, reported by C, evidence branch `phase02/storage-evidence@9dd9d9e`). No assertion or logic changed, and `-Werror` is kept.
+  - `qa_net_policy` F14-28 is tightened. The r4 case let CreateSymbolicLinkW normalise "d:" into an absolute target and accepted OK or FORBIDDEN, so it proved nothing.
+    - It now writes raw IO_REPARSE_TAG_SYMLINK data with SYMLINK_FLAG_RELATIVE (`qa_raw_symlink`) and requires `BBF_E_FORBIDDEN` for four targets: drive-relative `C:Windows` (F14-28), root-relative `\Windows` (F14-28b), stream syntax `sub:stream` (F14-28c), and UNC with the relative flag (F14-28d).
+    - If the reparse data cannot be written, the case reports BLOCKED, never PASS.
+- 2026-12-08 (CR-002 review, contract v1.2.0): new suite `qa_cr002`. It is built against the implementation only when `include/bbf/bbf_net.h` exists; otherwise it reports UNAVAILABLE-BY-CONFIG. It is strict when `src/platform/bbf_net.c` is present. It runs against an in-process loopback HTTP fixture only; no live endpoint is contacted. Coverage:
+  - **Network authorization:** NA-01..10 deny-by-default and revocation for later requests. NA-11 and NA-12 are observations of revocation while a request is in flight.
+  - **Bounds:** NB-01..07.
+  - **Redirect policy:** NR-01..10.
+  - **Status mapping:** NS-01..04.
+  - **Cancellation and timeout:** NT-01 and NT-02.
+  - **Resume integrity:** NM-01..04.
+  - **Header injection:** NH-01.
+  - **Link at the download destination:** NF-01.
+  - **bbf_file:** FL-01..15. FL-11 (hard link) is an observation.
+  - **Activation record:** AC-01..17. AC-15 (duplicate key) is an observation.
+  - **Trust gate:** TG-01.
+- 2026-12-08 (package acceptance, D PR #16): the PKG-10 and PKG-11 placeholders are replaced with independent tests.
+  - **`qa_packages` PKG-10a..c**, run against the production library through bbf_app:
+    - runtime trust insertion is refused for a test-* key and for any root, and the key count stays 0;
+    - a package correctly signed by a fixture key is UNTRUSTED. This uses E-built signing through `qa_pkg_sign.h`, Monocypher and miniz, and is built only when those dependencies exist.
+  - **`qa_pkg_isolation` (PKG-10d):** a CMake string probe. The fixture-trust markers must be present in `bb_packages_testtrust` (positive control) and absent from `bb_packages` and `blueberry`.
+  - **`qa_packages_signed` (PKG-11 → PKS-01..19):** links D's test-only `bb_packages_testtrust` and never bbf_app. Coverage:
+    - E-signed install;
+    - tampering: manifest, archive, cross-domain signature, missing signature;
+    - unknown signer, wrong-class key, executable in a data package;
+    - update, downgrade floor, replay, rollback, on-disk payload tamper;
+    - crash recovery at `pkg.install.staged`, `moved` and `committed`, through `BBF_CRASH_AT` in a child process.
+  - Production network, signing custody (DEC-009) and clean-machine update evidence stay out of scope; these are fixture results only.
+- 2026-12-08: qa_cr002 NT-02 QA defect fixed. The case required a non-empty partial file at cancellation, but how many bytes arrive within 300 ms is a timing property of the fixture, not a contract rule. Windows release run 48079313571 cancelled before the first chunk arrived. The case now requires CANCELLED within 0.5 s and a partial file that exists and is shorter than the full body.
+- 2026-12-08 (CR-002 regression acceptance, after CR-002-NO-GO on PR #21 @ 3c2f22c): `qa_cr002` cases for F-24..F-32.
+  - **F-24** NH-01..06: CR/LF, bare LF, bare CR, 0x01 and 0x7F in `accept` / `if_none_match` are refused before any connection and nothing is injected; NH-07 positive control (valid values incl. HTAB still sent); NH-08 over-length value is an observation.
+  - **F-25** SRC-01 (static): every `WinHttpSetOption`, `WinHttpAddRequestHeaders` and `WinHttpSetTimeouts` result in `bbf_net_winhttp.c` is checked.
+  - **F-26** FL-11 / FL-11b (TRUNCATE / APPEND through a hard link refused, other file untouched), NF-02 / NF-03 (download and resume onto a hard-linked `.part`).
+  - **F-27** NA-11 is now an assertion (no redirect hop after revocation); NA-12 stays an observation (recommendation).
+  - **F-28** AC-15 is now an assertion; AC-15b/c add duplicate `schema` and `pending`.
+  - **F-29** PW-01 (live, positive control), PW-02 (nonexistent pid), PW-03 (live process that cannot be opened is never "exited"); SRC-02 (static: only `ERROR_INVALID_PARAMETER` means exited).
+  - **F-30 / F-31 / F-32**: observations only (revocation checking, adapter ceiling, post-open locality check). Never PASS/FAIL.
+  - Status codes are not pinned where the contract revision has not fixed them: cases require refusal plus the observable safety property and print the status.

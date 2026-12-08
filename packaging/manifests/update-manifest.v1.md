@@ -10,7 +10,7 @@ Release layout (proposal per DISTRIBUTION_AND_UPDATES D03; asset names are a D p
 
 ```json
 { "schema": 1, "product": "blueberry-core", "version": "1.2.0", "platform": "windows-x64", "channel": "stable",
-  "core_api": 1, "entry": "blueberry.exe", "data_migration": false, "registry_format": 2,
+  "core_api": 1, "entry": "blueberry.exe", "data_migration": false, "registry_format": 3,
   "payload": { "name": "Blueberry-core-windows-x64-1.2.0.zip", "sha256": "<64 hex>", "bytes": 1, "unpacked_bytes": 2 },
   "files": [ { "path": "blueberry.exe", "sha256": "<64 hex>", "bytes": 2 } ] }
 ```
@@ -23,7 +23,15 @@ or the highest healthy version, and versions that failed a trial, are never offe
 v1.2.0 additions (schema stays 1; both fields are covered by the signature):
 - `entry` must equal the platform's launcher entry `BBF_ACTIVATION_ENTRY` (`blueberry.exe` on Windows), because Core's
   launcher starts exactly `versions/<version>/<entry>` (`bbf_activation.h`).
-- `registry_format` (optional, integer 1 or 2; absent = 1): 1 = the build persists packages in `registry.json`,
-  2 = the build uses `packages.db` through `bbf_pkgreg` (PH02-DEC-011). An explicit last-known-good recovery to a
-  version whose format is lower than this installation's is refused with `BBF_E_INCOMPATIBLE` (D11-8): such a build
-  would write `registry.json`, which is never imported again.
+- `registry_format` (optional, integer 1, 2 or 3; absent = 1): 1 = the build persists packages in `registry.json`,
+  2 = the build uses `packages.db` through `bbf_pkgreg` (PH02-DEC-011, v1.2.0 storage), 3 = `packages.db` with the
+  v1.3.0 installed-version membership schema increment (PH02-CR-003). Rules (D11-8, CR3-01):
+  - recovery to a format-1 build from a packages.db installation is refused (`BBF_E_INCOMPATIBLE`): it would write
+    `registry.json`, which is never imported again;
+  - recovery / rollback to a build with format 2 from a format-3 installation REQUIRES the compatible pre-update
+    `packages.db` backup taken when that build was left (every apply in a packages.db build takes one); the restore
+    runs first, pm-less, through `bbf_update_resume_restore`; without that backup recovery is refused, and a rollback
+    the newer build could not take part in leaves the registry quarantined until the restore completes;
+  - an update whose format is lower than the installation's is never applied (`BBF_E_INCOMPATIBLE`).
+  The update state records per transition `packages_db`, `packages_root`, `packages_db_schema`, `from_registry_format`,
+  `registry_format` and `data_migration`.

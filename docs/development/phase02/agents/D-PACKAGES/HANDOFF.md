@@ -2,26 +2,104 @@
 
 | Field | Value |
 |---|---|
-| Branch / PR | `phase02/packages` → Draft PR #16 to `phase02/integration` (not merged) |
-| Baseline | `phase02/integration@2baa1ed8a1442c7c09d9f95ecce8c192dbd9e091` (CR-002 r2 accepted, contract v1.2.0; E-QA PR #24), merged normally as `b4665dd` (parents `2dd15b1`, `2baa1ed`; no history rewrite). Earlier baselines: `299f3f8` via `60e328f`, `389e203` |
-| Contract | v1.2.0 headers at the baseline; `include/bbf/**`, `src/app/**`, `src/platform/**`, `src/storage/**`, `tests/acceptance/**`, `tests/core/**` unchanged by D |
-| Status | **D1 r3 on v1.2.0**: all independent adoption done; stops at the C-STORAGE dependency boundary (real `bbf_pkgreg` and `bbf_store_package_referenced` implementations) |
-| Last verified remote SHA | recorded in the PR body/comment (this file is committed inside that SHA) |
+| Branch / PR | `phase02/packages` → Draft PR #16 to `phase02/integration` (open, not merged) |
+| Baseline | `phase02/integration@870f086f012b99eb91ea14bae1f0c9896cd197df` (contract v1.3.0 ACCEPTED/FROZEN, CR3-05), merged normally as `be6845d` (after `fbfff5d` = integration@f3d7ab4). No history rewrite |
+| Contract | v1.3.0 headers; `include/**`, `src/app/**`, `src/platform/**`, `src/storage/**`, `tests/acceptance/**`, workflow unchanged by D |
+| Status | **CR-003 adoption implemented (D items 1, 2, 2a, 2b, 3, 4, 5); F-38 root-caused and fixed (17/17); F-39 fixed (three-valued verification)**. Combined real-registry candidate with C @707ef64 built (review-only) |
+| Last verified remote SHA | recorded in the PR comment (this file is committed inside that SHA) |
 
-## Owned paths touched
-`src/packages/**`, `src/update/**`, `tests/packages/**`, `packaging/manifests/**`, this file.
-`src/update/*.c` is compiled into D's own targets from `src/packages/CMakeLists.txt` (root CMake not edited).
-
-## v1.2.0 adoption (r3)
-| Item | D change | Evidence class |
+## CR-003 adoption — checkpoints on `phase02/packages`
+| SHA | Content | CI |
 |---|---|---|
-| D-01 network | `pkg_net.c` is the only network seam: `bbf_net_get` (bounds 256 KiB manifest / 16 KiB sig / 4 MiB catalogue / 1 MiB releases, all ≤ `BBF_NET_GET_MAX`) and `bbf_net_download` with `max_bytes` = the **exact signed size** (never `BBF_NET_ADAPTER_DOWNLOAD_MAX`), streamed to disk; post-download size gate (> signed = removed, < signed = resumable). Authorization, URL policy per hop, TLS/revocation, redirects, timeouts, cancellation are A's. Fixture transport injection exists **only** in the test-trust library | `test_pkg_net` runs through the real `bbf_net` (loopback HTTP, POSIX backend / WinHTTP): unauthorized → FORBIDDEN with zero requests, oversized body cut at the signed size (UNSAFE), truncated body refused, honest 3 MiB package installed, revocation applies to the next request. Fixture-signed; no TLS/GitHub |
-| D-02 files | extraction reads the archive through a forward-only `bbf_file` cursor (no whole-archive read) and inflates each entry into a **new** no-follow `bbf_file` bounded by its declared size; executable signature checked on the first bytes before any write; all earlier checks kept (traversal, absolute/drive/device, ADS, symlink/reparse attrs, case-dup, bombs, limits, exec-in-data, exact inventory) | all D suites + E PKS-01..19 |
-| D-05 trust gate | private `bbf_pkg__trust_gate` removed; A's public `bbf_pkg_trust_gate` (`src/app/bbf_pkg_gate.c`) is used unchanged. D added a live-handle registry so a closed/foreign/fake `bbf_pkgmgr*` reaching D through an adapter is refused, never dereferenced (A's `test_trust_gate` passes a fake handle in real builds) | `test_pkg_lifecycle`, A `test_trust_gate` 20/0 |
-| D-07 update | `bbf_update.h` implemented in `src/update/bbf_update.c`; private `bbu_update.h`/`bbu_*` removed (`bbf_update_internal.h` keeps `bbf_update__gc` and the test-only transport hook) | `test_upd_update` 74 |
-| D-08 activation | apply → `bbf_activation_set_pending`; launcher `bbf_activation_select` counts attempts and rolls back; `health_ok` → `bbf_activation_confirm`; `health_failed` → `bbf_activation_fail`; last-known-good → `bbf_activation_recover_previous`. D mirrors current/previous from the record and reacts to ROLLED_BACK/RECOVERED. Update `entry` must equal `BBF_ACTIVATION_ENTRY` | FIXTURE: the test drives `bbf_activation_select` as the launcher; no process is replaced or restarted |
-| DEC-011 registry | backend selected at build time: **pkgreg** (`bbf_pkgreg` only; one `bbf_pkgreg_commit` per state change = CAS + document + journal + fence) when C's storage implements it, else the documented **interim-json** configuration (reported as `registry_backend` in `bbf_pkg_list_json`; never chosen at run time; no fallback). PKGREG: legacy `journal.json` recovered and emptied **before** `bbf_pkgreg_open`; an unreadable legacy journal refuses migration (`BBF_E_FORMAT`, never discarded); storage imports `registry.json` once; D records `registry_format: 2` + `legacy_import_sha256` and detects a later change (D11-8 divergence: reported, recorded, never imported). No JSON registry write exists in the pkgreg build | `test_reg_pkgreg` 62 against the TEST-ONLY fixture `tests/packages/pkgreg_fixture.c` — **fixture evidence, not real registry acceptance** |
+| `47ef85f` [skip ci] | membership via `bbf_pkgreg_commit_ex`, three-valued verification, D-09/D-10 entries, resume, CR3-01 | — |
+| `2a4f183` | `test_pkg_cr003`, stub coverage, D11-8 divergence recorded once | push 48166695471: debug-asserts PASS, stubs PASS, release FAIL (GCC `-Wformat-truncation` in `pkg_verify.c` vkey) |
+| `210cb9f` | `test_pkg_cr003` also on REAL storage; interim post-pin re-check dropped | push run cancelled (same compile defect) |
+| `c255576` | vkey fix (executable source of this round) | push 48168037610 (see "Verification") |
 
+## F-38 — actual cause of every previously failing real-registry case (reproduced, then fixed)
+Reproduced exactly (Linux, zig cc, non-authoritative) on a local normal merge of `be6845d` + `phase02/storage@d0d3ac6`
+(C v1.2.0 real `bbf_pkgreg`): lifecycle 125/2, recovery 30/4, update 63/11 — the same 17 assertions E saw on Windows.
+Diagnostics printed the failing status for each.
+| # | Case (old line) | Actual cause | Fix |
+|---|---|---|---|
+| 1 | lifecycle :247 remove | `count_refs`: no reference provider in the pkgreg build → `BBF_E_UNAVAILABLE` ("no provider bound, REQ D-09") | public `bbf_pkg_bind_storage` (deep copy); provider = C `bbf_store_package_referenced` over the bound copy; suites bind via `fx_open` (composition order) |
+| 2 | lifecycle :401 closure-failure rollback leaves dependency | the install rollback calls the full removal protocol (`remove_version`), refused for the same reason (UNAVAILABLE) → dependency stayed active | same binding |
+| 3–6 | recovery :134, :137, :138, :139 | child `remove` returned 4 with `BBF_E_UNAVAILABLE` before R1, so the crash point `pkg.remove.committed` was never reached (exit 4 ≠ 77); :137–:139 are consequences (version still active, store present, no recovery text) | same binding (child opens through `fx_open`) |
+| 7–9 | update :278, :279, :284 rollback restore | **not** a binding problem: the restore plan's first step (packages.db, present only in the pkgreg build) runs `bbf_pkgreg_restore`, which needs storage's EXCLUSIVE lock; `bbf_update_open` always holds a package manager (the test's and its own `pm`) → `BBF_E_BUSY` "packages.db is open"; steps are ordered, so the workspace restore never ran (data not restored, `restore_pending:true`) | `bbf_update_resume_restore` (pm-less) runs the plan before `bbf_pkg_open`; `bbf_update_open` never attempts the packages.db step (pending + `registry_restore_pending`); test follows §6 (close pm → resume → reopen) |
+| 10–12 | update :385, :386, :387 last-known-good | fixture update manifests carried no `registry_format` (= 1, registry.json era) while the pkgreg build is format 2 → D11-8 correctly refused (`BBF_E_INCOMPATIBLE` "predates the packages.db migration"); :386/:387 follow | test fixture now signs the build's `PKG_REGISTRY_FORMAT`; D11-8 (format-1) case kept for the interim build; CR3-01 schema case added for pkgreg builds |
+| 13–17 | update :405, :407, :409, :411, :420 GC / tampered recovery | cascade of #10: recovery never happened, so current/previous/version set differed from the scenario (proven: they pass once only #10 is fixed) | none beyond #10 |
+After the fixes: all D suites pass on real C storage v1.2.0 (local, `review/d-cr003-f38-realstorage-v1.2-4bb37a4`) and v1.3.0 (local + Windows, below).
+
+## v1.3.0 implementation (D)
+- **Membership (item 1):** `pkg_commit` carries reset/remove/add/mark_valid → one `bbf_pkgreg_commit_ex` with the
+  document/journal/fence change. Install/import commit adds; R1 removes (undo records `"member"`); R2e re-adds when it
+  was a member; R3/R4 keep absent; broken / failed verification / missing manifest remove (`pkg_set_state`); recovery
+  `removing:fenced` → R2e (re-add), `removing:committed` → R4 (absent). Build-time detection: `bbf_pkgreg_commit_ex` and
+  `bbf_pin_add_verified` in C's sources (`BBF_PKG_MEMBERSHIP`, `BBF_PKG_HAVE_PIN_VERIFIED`); a pkgreg tree without them is
+  reported `pkgreg-v1.2` (interim, never a fallback). `registry_format` = 3 with membership.
+- **Adoption / migration / restore (item 2, 2a, F-39):** `pkg_membership_pass` in `bbf_pkg_open` whenever the set is
+  INVALID (new db, legacy import, schema migration, restore, reset), the `verify-required` marker exists, or D11-8
+  divergence (reset). `pkg_verify3`: VERIFIED → member; DEFINITIVELY INVALID (missing files, hash mismatch even while
+  trust is undecided, malformed manifest/signature, invalid signature under a loaded key, revoked/class-unpermitted key,
+  fixture key in production) → broken + not member; INDETERMINATE (no key / empty trust, validity window, no crypto,
+  transient I/O) → files and document untouched, kept in memory (`pm->indet`), never active/loadable/pinnable/removable
+  (`BBF_E_STATE`), set stays INVALID, marker kept, listed `verification_pending`. Retried after successful trust insertion,
+  at next open, and before any operation on the version (`pkg_indet_gate`). `mark_valid` + marker removal only when none
+  is INDETERMINATE; a commit failure while recording fails `bbf_pkg_open` (marker kept). Handle is returned otherwise.
+- **Interfaces (item 4):** `bbf_pkg_bind_storage` (validation, deep copy, idempotent, `STATE` on other roots; unbound →
+  `bbf_pkg_remove` `UNAVAILABLE` before any change); `bbf_pkg_reconcile_pins` (`{"stale":[{pin_id,package_id,version,reason}],"ok":N}`,
+  reasons `not_installed|fenced|broken|invalid_identity|verification_pending`, fresh `bbf_pkgreg_installed`, INVALID set →
+  `verification_pending`, never the pin's `installed` key, `FORMAT` for malformed input); `bbf_pkg_registry_restore`
+  (static; `BUSY` if a manager is open on that root, storage lock for other processes; `STATE` with open journal/fences;
+  durable marker before `bbf_pkgreg_restore`, kept on failure); `bbf_update_resume_restore` (pm-less; detects a
+  launcher-driven rollback from the activation record; packages.db first via the same restore; workspace via
+  `hooks->restore_data`; `ARG` when a workspace step is pending without hooks; idempotent persisted steps; `*resumed`).
+  Stubs: `BBF_E_NOT_IMPLEMENTED`, `*report_json = NULL`, `*resumed = 0` (`test_pkg_stub` 12).
+- **CR3-01 (item 2b):** every apply in a packages.db build takes a storage-verified backup and records
+  `packages_db, packages_root, packages_db_schema, from_registry_format, registry_format, data_migration`; rollback plans
+  include packages.db when the update migrated data or the target build's format is lower (`required`; a missing backup
+  keeps the plan pending = quarantine); last-known-good to an older-schema build requires that backup or is refused;
+  updates with a lower format are never applied. `packaging/manifests/update-manifest.v1.md` updated.
+- **Verified pins (item 3):** holder path through D `bbf_pkg__pin_installed` → `bbf_pin_add_verified`. The interim
+  post-pin re-check was **dropped** after verification against C @707ef64 (without `bbf_pin_add_verified` the call returns
+  `UNAVAILABLE`, never a weaker pin). `bbf_pkg_pin` (v1.0.0 signature, no workspace scope) keeps registry-local pins
+  inside packages.db but requires installed ∧ ¬INDETERMINATE ∧ ¬fenced ∧ fresh `bbf_pkgreg_installed == 1`, committed
+  with CAS on the same database (same-database V0..V2). No D code calls legacy `bbf_pin_add`.
+- Never opens SQLite; never calls `bbf_net_authorize`; network/trust/streaming code unchanged except `pkg_trust_verify3`
+  (classification only; accept/reject decisions identical).
+
+## Combined real-registry candidate (item 8) — review only, NOT for merge
+Recipe: `git checkout c255576db3780f88118f5337eb3c5fc05fb87200 && git merge --no-edit 707ef64d5e7eb12377a618a9c4db72d1fd624b79`
+(no conflicts) → commit `089416aaebbef534f16beebae8ca492de4f4016a`, tree `83d68e0f4fb8c4c1822c0e9db43435459198ac24`, pushed as
+`review/d-cr003-combined-089416a`. CMake: `registry backend = pkgreg (packages.db via bbf_pkgreg, v1.3.0 membership)`,
+membership 1, verified pins 1. C's final heavy run on 707ef64 is **pending** (owner notice).
+Local (Linux, non-authoritative) on the same merge: all 19 packages tests PASS, incl. `test_pkg_cr003` on REAL storage
+(63/0) and the fixture variants; `qa_cr003` 16/0 PASS; `qa_registry_real` 22 PASS / 2 FAIL / 1 OPEN (below); `test_file`
+hard-link APPEND = known Linux sandbox artifact (A, see E review §1).
+- `qa_registry_real` RR-01c/RR-02 FAIL: E's legacy fixture `bb.old` has manifests `"{}"`; under v1.3.0 S17/CR3-02 the
+  adoption step classifies a malformed manifest as DEFINITIVELY INVALID → broken, so "active 2.0.0" no longer holds. This
+  is the contract-mandated change; **E must update its fixture** (signed bb.old) — D did not touch tests/acceptance.
+- CR-C-06 OPEN in qa_registry_real: E's case uses legacy `bbf_pin_add`, which keeps its v1.2.0 guarantees by contract;
+  the verified path refuses it (D `test_pkg_cr003` S1/S5 on real storage). E to switch the case to `bbf_pin_add_verified`.
+
+## S1–S19 / D11 coverage (evidence class)
+| Scenario | Real storage (combined) | Fixture |
+|---|---|---|
+| S1/S5 removed before call, S2 never installed, S4 counted→BUSY + R2e re-add, S6 reinstall, S8 restore→refused until mark_valid, S11 concurrent, S15 (R2e re-add; R4 finish absent), S16 unbound, S18 reconcile | `test_pkg_cr003` | `test_pkg_cr003_pkgreg_fx`, `test_reg_pkgreg` |
+| S3, S7/S12 (V1–V2 race injection), S9, S14 (commit fault), S19 (older-schema writer) | NOT RUN here (storage-side injection; C `test_storage_membership`) | `test_pkg_cr003_pkgreg_fx` (S3, S7, S14, S19) |
+| S10 (no caller observation input) | by API shape | — |
+| S13 crash between V1/V3 | storage-side (C) | — |
+| S17 legacy import INVALID until adoption | `qa_registry_real` RR-01c shows adoption classifying (see above) | `test_reg_pkgreg` |
+| D11-1..9 | `test_pkg_*` + `qa_registry_real` RR-05..RR-17 on real storage | `test_reg_pkgreg` |
+| F-39 | `test_pkg_cr003` real: intact version INDETERMINATE without trust (untouched, inactive, STATE for pin/remove/load, `verification_pending`, marker kept), VERIFIED after trust_add; tampered → broken without trust | same |
+
+## Verification
+(filled at the end of this round; see PR comment for the exact run ids)
+
+## Composition-root requirements (A) — see section below, updated for v1.3.0
+
+---
+# History (v1.2.0 round, superseded where it conflicts)
 ## Removal protocol and D11-1..9 (Packages-owned parts)
 - R1 `commit{fence_set, journal "removing:fenced" (+undo: active/previous/state), version state "removing", active falls back}` → crash point `pkg.remove.fenced`
 - R2 count = D registry pins + reference provider (C: `bbf_store_package_referenced`, all workspaces). Provider error/negative count → **revert** (R2e: restore doc, retire, clear fence) + `BBF_E_BUSY`; count > 0 → revert + `BBF_E_BUSY`; **no provider bound in the pkgreg build → `BBF_E_UNAVAILABLE`, nothing removed** (D11-1)

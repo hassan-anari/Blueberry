@@ -35,3 +35,8 @@ A2-NO-GO on `phase02/core@9e0dfdbebd42601f4108a24be6be669025e3a3e9`. F-13, F-15,
 
 ## 2026-12-08 A2 final delta (F-21, CR-001 r4)
 A2-GO for `phase02/core@70e762dd133fd00942e4a0cbbd9e863bb3078eff`. F-21 is resolved. Evidence: R5 `cd0b70d` (run 47988845236, heavy) and A's run 47986047997. Downstream C, B and D conditions remain open. See `docs/development/phase02/qa/A2_R4_REVIEW.md`. QA suite: F14-19..29 in a new Draft PR.
+
+## 2026-12-08 CR-002 review (continuation session; earlier session hit its usage limit)
+- Verified remote `phase02/qa@045c671a1b4f1a741f9bd78143013804c7f29f7b` (Draft PR #23) before continuing; F-23 checkpoint (`9cfa928`, `7077680`) preserved.
+- **CR-002-NO-GO** on PR #21 `phase02/core-cr002@3c2f22cf27abfddd26b1f0048e9398ac683d84cc`. Review commit R7b `dfaa4ca` (= 3c2f22c + tests/acceptance@045c671, verified byte-identical), Windows run 48080352920: qa_cr002 69 PASS / 1 FAIL (NH-01) in release, debug-asserts and stubs. Blocking F-24 (R), F-25 (S), F-26 (R); F-27 (R), F-28 (R), F-29 (S) P1; F-30, F-31 (S/Rec) P2; F-32 reassessed to P2 (S/Rec). Document `docs/development/phase02/qa/CR002_REVIEW.md` is reconstructed from remote source + CI logs, not recovered. Evidence `docs/development/phase02/qa/evidence/cr002/`.
+- Pending: Task 2 (qa_pkg_sign.h:48/:73 format-truncation on PR #16 `2dd15b1`, run 48080094566 release), Task 3 (F-24..F-32 regression cases in qa_cr002.c). No new CR-002 GO until A publishes a corrected head.

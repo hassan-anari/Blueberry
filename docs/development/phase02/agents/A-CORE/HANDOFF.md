@@ -55,3 +55,40 @@ cmake --build build && ctest --test-dir build --output-on-failure -LE heavy`.
 ## Next action
 STOP. Owner arranges independent E review of `b6e0efc1be17e76dab25fe748ec29d8b5767caf5`. A1 starts only on owner
 instruction after E GO (see TASK_BOARD G1 row A1).
+
+---
+
+## A1 — core foundation (G1) — READY FOR REVIEW
+
+| Field | Value |
+|---|---|
+| Branch / PR | `phase02/core` → Draft PR #13 (base `phase02/integration`), branched from G0-GO baseline `0b499421cc89db648535dce2583aa41826ffb998` |
+| Candidate head | `e3de6c7ca79cb47a20171068b07a7e3cd1821471` |
+| Contract | v1.0.0 **unchanged** — no `include/bbf/**` change in A1; no contract revision requested |
+| Windows CI | dispatch run [47950259331](https://github.com/hassan-anari/Blueberry/actions/runs/47950259331) (`heavy=true`) PASS; push 47950240395 + PR 47950245959 PASS |
+| Artifact | Actions artifact 16117169959 `blueberry-ph02-win64-e3de6c7ca79c` (digest `sha256:03f9ef6b9c2387f197abe610de2784e76e208b605e1857fb5109377032f4e49d`), unsigned engineering build, NOT A RELEASE |
+
+### Delivered
+- **F-02** URL/source policy: UNC, `//`, `\\?\`, `\\.\`, `\??\` and mixed-separator paths → FORBIDDEN; strict authority (bracket host, userinfo, backslash/percent/space, ports); case-insensitive scheme. `tests/core/test_url_policy.c` (37 cases incl. all 13 E probe cases).
+- **Platform** (`src/platform/`): threads, SRW mutex, condition variables (TIMEOUT), UTF-8 W-API filesystem (atomic write + fsync + rename, rmtree not following reparse points, DISK_FULL mapping), data roots + portable flag, disk space, temp cleanup, safe DLL search order, CSPRNG, UUID v4, process stats, fault injection (test builds only).
+- **Jobs** (TB-004): condvar pool, bounded queue (BUSY), cooperative cancel, queued-cancelled never runs, event sequence + wake-up hook, no busy waiting (CPU-time checked).
+- **Host + capabilities** (TB-003/TB-004, BB-CORE-016/018): trust gate is the only route to a native binary (none = fail-closed), negotiation, lazy load via `require()`, dependency edges, A/B/C/D unload contract incl. TIMEOUT that keeps the module loaded, unmap check, capability states + events, diagnostics JSON.
+- **Logging** (TB-006): sanitised single-line records, rotation, ring tail; headless `--status` writes nothing to disk.
+- **Crypto**: Ed25519 (RFC 8032 vectors) via Monocypher 4.0.2; streaming file SHA-256.
+- **Deps** (DEC-016): `bb_dep_monocypher`, `bb_dep_sqlite3` (3.54.1), `bb_dep_cjson` (1.7.18), `bb_dep_miniz` (3.0.2) for C/D.
+- **F-03** debug-asserts CI config; **F-07** compile-time ABI offsets on Windows; **PF-03** locked toolchain; **F-05** conventions doc; **F-01/F-06** docs.
+
+### Evidence (Windows, run 47950259331)
+- CTest 17/17 in both configs; debug-asserts prints `asserts=on`, `fault_injection=on`; `abi_layout pointer_bits=64 platform=windows`; `ed25519=monocypher-4.0.2`; `sqlite=3.54.1 cjson=1.7.18 miniz=11.0.2` (miniz 3.0.2 release string).
+- Heavy (label `heavy`, 300 load→require→job→unload cycles): PASS; threads 6→6, handles 58→58, mapped modules 9→9, working set 4,268,032→4,300,800 B after warm-up.
+- Imports: KERNEL32, api-ms-win-crt-*, bcrypt only.
+- Run 47947482659 (a6191bd) FAIL: GNU ld static-cycle order → fixed. Run 47949314540 (81e3b91) FAIL: GCC -Wformat-truncation in bbf_log.c → fixed.
+
+### Not done / limits (stated, not claimed)
+- Footprint/startup **gates** need the CUI shell (B1); A1 reports measurements only. GUI, IME, UIA, DPI: B. Storage/settings: C. Packages and the real trust gate: D (not started; F-02 fix is in place first as instructed).
+- Production HTTPS transport (WinHTTP) not linked: `https://` → UNAVAILABLE (local-first).
+- `ghpush` REST pushes squash multiple local commits into one remote commit (89c4c47 carries jobs + link fix).
+- Owner decisions still open: license (DEC-007), minimum Windows (DEC-008), signing (DEC-009), Lucide pin confirmation (DEC-005).
+
+### Next for A (after E review + owner merge authorization)
+Merge `phase02/core` into `phase02/integration` only on owner instruction; then integrate B/C/D candidates as they reach E verdicts; G2 integration build.

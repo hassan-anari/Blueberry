@@ -32,3 +32,6 @@ A2-NO-GO on `phase02/core@5fe18f3e03e0badec4e039919745746ae5572d04` (PR #17). Bl
 
 ## 2026-12-08 A2 delta review (CR-001 r3)
 A2-NO-GO on `phase02/core@9e0dfdbebd42601f4108a24be6be669025e3a3e9`. F-13, F-15, F-16 and F-17 are RESOLVED. One blocker remains, **F-21**: NT prefixes are compared case-sensitively and the `Global` alias is not handled, so lower-case and `Global` link targets pass `bbf_path_is_local` and reach SMB. Downstream C/B/D conditions are listed separately. See `docs/development/phase02/qa/A2_R3_REVIEW.md`. QA suite: Draft PR #19 (`92ff7f8`).
+
+## 2026-12-08 A2 final delta (F-21, CR-001 r4)
+A2-GO for `phase02/core@70e762dd133fd00942e4a0cbbd9e863bb3078eff`. F-21 is resolved. Evidence: R5 `cd0b70d` (run 47988845236, heavy) and A's run 47986047997. Downstream C, B and D conditions remain open. See `docs/development/phase02/qa/A2_R4_REVIEW.md`. QA suite: F14-19..29 in a new Draft PR.

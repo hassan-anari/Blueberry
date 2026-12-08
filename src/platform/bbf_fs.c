@@ -113,6 +113,36 @@ FILE *bbf__fopen_utf8(const char *path, const char *mode) {
 #endif
 }
 
+int bbf__path_is_remote(const char *path) {
+#if defined(_WIN32)
+    wchar_t *w, full[1024], root[4], target[1024];
+    DWORD n;
+    if (!path || !*path) return 0;
+    w = wide(path);
+    if (!w) return 0;
+    n = GetFullPathNameW(w, 1024, full, NULL);
+    free(w);
+    if (n == 0 || n >= 1024) return 1;                         /* cannot resolve: fail closed */
+    if (full[0] == L'\\' && full[1] == L'\\') return 1;          /* resolved to UNC / device */
+    if (!((full[0] >= L'A' && full[0] <= L'Z') || (full[0] >= L'a' && full[0] <= L'z')) || full[1] != L':') return 1;
+    root[0] = full[0]; root[1] = L':'; root[2] = L'\\'; root[3] = 0;
+    switch (GetDriveTypeW(root)) {
+    case DRIVE_REMOTE: case DRIVE_NO_ROOT_DIR: case DRIVE_UNKNOWN: return 1;
+    default: break;
+    }
+    root[2] = 0;                                               /* "X:" for QueryDosDeviceW (SUBST targets) */
+    if (QueryDosDeviceW(root, target, 1024)) {
+        if (!wcsncmp(target, L"\\??\\UNC\\", 8) || !wcsncmp(target, L"\\Device\\LanmanRedirector", 24) ||
+            !wcsncmp(target, L"\\Device\\Mup", 11))
+            return 1;
+    }
+    return 0;
+#else
+    (void)path;
+    return 0;   /* POSIX hosts are cheap-check only; network filesystems are not classified (documented) */
+#endif
+}
+
 /* ------------------------------------------------------------------ basic operations */
 int bbf_exists(const char *path) {
     if (!path || !*path) return 0;

@@ -2,7 +2,12 @@
  * (docs/development/phase02/qa/evidence/g0/url-policy-probe-0b49942.log) with the corrected expectations. */
 #include "bbf/bbf_platform.h"
 #include "../contract/bbf_check.h"
+#include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
+#if defined(_WIN32)
+#include <windows.h>
+#endif
 
 static int fake_dl(void *u, const char *url, const char *dst, int resume, volatile int *cancel,
                    void (*progress)(void *, uint64_t, uint64_t), void *pu, bbf_error *err) {
@@ -53,5 +58,25 @@ int main(void) {
     CHECK_EQ_INT(bbf_net_set_transport(&t), BBF_E_INCOMPATIBLE);
     CHECK_EQ_INT(bbf_net_set_transport(NULL), BBF_OK);
     CHECK_EQ_INT(bbf_net_url_policy("https://api.github.com/", &e), BBF_E_UNAVAILABLE);
+    /* F-09: mapped network drives (Windows). CI maps one with "net use" when the runner allows it and passes the
+     * letter in BB_TEST_REMOTE_DRIVE; otherwise that case is reported NOT RUN. */
+#if defined(_WIN32)
+    {
+        const char *rd = getenv("BB_TEST_REMOTE_DRIVE");
+        DWORD mask = GetLogicalDrives();
+        char p[16];
+        int letter;
+        for (letter = 'Z'; letter >= 'D'; letter--) if (!(mask & (1u << (letter - 'A')))) break;
+        snprintf(p, sizeof p, "%c:\\pkg.zip", letter);
+        CHECK_EQ_INT(bbf_net_url_policy(p, &e), BBF_E_FORBIDDEN);          /* no such volume: fail closed */
+        if (rd && rd[0]) {
+            snprintf(p, sizeof p, "%c:\\pkg.zip", rd[0]);
+            CHECK_EQ_INT(bbf_net_url_policy(p, &e), BBF_E_FORBIDDEN);
+            printf("remote_drive=checked %c:\n", rd[0]);
+        } else printf("remote_drive=NOT RUN (no mapped network drive available on this runner)\n");
+    }
+#else
+    printf("remote_drive=NOT RUN (Windows-only check)\n");
+#endif
     return CHECK_DONE("test_url_policy");
 }

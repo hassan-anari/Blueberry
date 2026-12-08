@@ -11,7 +11,7 @@
 #include <stdarg.h>
 BBF_EXTERN_C_BEGIN
 
-#define BBF_CORE_VERSION "0.2.0-ph02-g0"   /* core implementation version (SemVer), independent of the contract */
+#define BBF_CORE_VERSION "0.2.0-ph02.dev"   /* core implementation version (SemVer), independent of the contract (F-12) */
 
 /* ------------------------------------------------------------------ status (values are frozen; append only) */
 typedef enum bbf_status {
@@ -94,12 +94,17 @@ BBF_API void bbf_log(bbf_log_level lv, const char *domain, const char *fmt, ...)
 /* copies the last max_lines lines into buf; returns the count or a negative status */
 BBF_API int bbf_log_tail(char *buf, size_t cap, int max_lines);
 
-/* ------------------------------------------------------------------ versions (SemVer 2.0) */
-/* <0, 0, >0 by precedence; build metadata ignored; missing MINOR/PATCH count as 0. Invalid input sorts first. */
+/* ------------------------------------------------------------------ versions (strict SemVer 2.0.0, v1.1.0 / F-08) */
+/* Valid = canonical SemVer 2.0.0 only: MAJOR.MINOR.PATCH all present, no leading zeros in numeric identifiers (max 18
+ * digits), no "v" prefix or whitespace, pre-release <= 63 bytes. "v1.2.3", "01.2.3", "1.2" are INVALID.
+ * cmp: <0, 0, >0 by SemVer precedence (build metadata ignored). Total order: invalid < valid; two invalid strings
+ * compare bytewise, so a non-canonical spelling never equals a canonical version. */
 BBF_API int bbf_version_cmp(const char *a, const char *b);
 BBF_API int bbf_version_valid(const char *v);
 /* constraint grammar (PR #9): space-separated AND of clauses "OP VERSION" with OP in = == > >= < <= ^ ~, a bare
- * version means "=", "*" matches anything, "||" separates alternatives. Returns 1/0. */
+ * version means "=", "*" matches anything, "||" separates alternatives. Returns 1/0. The version argument must be
+ * canonical. Clause operands may be partial ("1", "1.2" = 1.0.0, 1.2.0) but otherwise canonical; anything else fails
+ * closed. */
 BBF_API int bbf_version_satisfies(const char *version, const char *constraint);
 
 /* ------------------------------------------------------------------ IDs and time */

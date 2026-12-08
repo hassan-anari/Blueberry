@@ -227,6 +227,8 @@ int bbf_net_url_policy(const char *url, bbf_error *err) {
         return bbf_err(err, BBF_E_FORBIDDEN, "net", "UNC, device and network-share paths are refused (no implicit network access)");
     if (url[0] == '\\' && url[1] == '?' && url[2] == '?' && url[3] == '\\')
         return bbf_err(err, BBF_E_FORBIDDEN, "net", "NT namespace paths are refused");
+    if (bbf__path_is_remote(url))
+        return bbf_err(err, BBF_E_FORBIDDEN, "net", "path is on a mapped network drive (no implicit network access)");
     bbf_err_clear(err);
     return BBF_OK;
 }

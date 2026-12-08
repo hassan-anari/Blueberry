@@ -1,8 +1,12 @@
-# A-CORE contract tests (contract v1.0.0).
+# A-CORE contract tests (contract v1.1.0).
 bb_add_test(test_status contract test_status.c)
 bb_add_test(test_abi contract test_abi.c)
 target_link_libraries(test_abi PRIVATE bb_test_module_static)
 bb_add_test(test_stubs contract test_stubs.c)
+# configuration awareness: owners' directories set these when their real implementation is compiled
+# (C: BB_STORAGE_REAL; B: BB_UI_NATIVE; D: BB_PACKAGES_REAL)
+target_compile_definitions(test_stubs PRIVATE BB_REAL_STORAGE=$<BOOL:${BB_STORAGE_REAL}>
+  BB_REAL_PACKAGES=$<BOOL:${BB_PACKAGES_REAL}> BB_REAL_UI=$<BOOL:${BB_UI_NATIVE}>)
 
 # Header self-containment: each public header compiles alone, C99 -pedantic, as the first include of a TU.
 file(GLOB BB_PUBLIC_HEADERS RELATIVE ${CMAKE_SOURCE_DIR}/include/bbf ${CMAKE_SOURCE_DIR}/include/bbf/*.h)

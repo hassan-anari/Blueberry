@@ -18,6 +18,8 @@ struct bbf_job {
     int state;                 /* bbf_job_state, under pool->mu */
     int result;
     int refs;                  /* pool reference (until done) + submitter reference (until release) */
+    uint64_t id;
+    int64_t submitted_ms, finished_ms;
     double frac;
     bbf_jobs *pool;
     bbf_job *next;             /* queue link */
@@ -36,6 +38,9 @@ struct bbf_jobs {
     uint64_t seq;
     void (*wake)(void *);
     void *wake_user;
+    uint64_t next_id;
+    bbf_job_info history[BBF_JOBS_HISTORY];   /* ring of finished jobs (v1.1.0 enumeration) */
+    int hist_next, hist_count;
 };
 
 static void pool_destroy(bbf_jobs *js) {
@@ -64,11 +69,34 @@ static int unref_locked(bbf_job *j) {
     return js->freed && js->live_jobs == 0;
 }
 
+static void fill_info(const bbf_job *j, bbf_job_info *o) {
+    o->id = j->id;
+    bbf_strlcpy(o->owner, j->owner, sizeof o->owner);
+    bbf_strlcpy(o->title, j->title, sizeof o->title);
+    bbf_strlcpy(o->stage, j->stage, sizeof o->stage);
+    o->state = j->state;
+    o->result = j->state == BBF_JOB_DONE ? j->result : BBF_E_STATE;
+    o->cancel_requested = j->cancel != 0;
+    o->fraction = j->frac;
+    o->submitted_ms = j->submitted_ms;
+    o->finished_ms = j->finished_ms;
+}
+
 static void finish_locked(bbf_job *j, int result) {
+    bbf_jobs *js = j->pool;
+    bbf_job_info *h;
     j->result = result;
     j->state = BBF_JOB_DONE;
+    j->finished_ms = bbf_unix_ms();
     if (result == BBF_OK) j->frac = 1.0;
-    bump(j->pool);
+    h = &js->history[js->hist_next];
+    memset(h, 0, sizeof *h);
+    h->abi = 1;
+    h->size = (uint32_t)sizeof *h;
+    fill_info(j, h);
+    js->hist_next = (js->hist_next + 1) % BBF_JOBS_HISTORY;
+    if (js->hist_count < BBF_JOBS_HISTORY) js->hist_count++;
+    bump(js);
 }
 
 static void worker_main(void *arg) {
@@ -175,9 +203,11 @@ bbf_job *bbf_job_submit(bbf_jobs *js, const char *owner, const char *title, bbf_
     j->arg = arg;
     j->refs = 2;
     j->pool = js;
+    j->submitted_ms = bbf_unix_ms();
     bbf_mutex_lock(js->mu);
     if (js->stop || js->freed) { bbf_mutex_unlock(js->mu); free(j); bbf_err(err, BBF_E_STATE, "jobs", "pool is stopping"); return NULL; }
     if (js->queued >= js->max_queued) { bbf_mutex_unlock(js->mu); free(j); bbf_err(err, BBF_E_BUSY, "jobs", "job queue full"); return NULL; }
+    j->id = ++js->next_id;
     j->all_next = js->all;
     if (js->all) js->all->all_prev = j;
     js->all = j;
@@ -350,4 +380,36 @@ int bbf_jobs_set_wakeup(bbf_jobs *js, void (*fn)(void *user), void *user) {
     js->wake_user = user;
     bbf_mutex_unlock(js->mu);
     return BBF_OK;
+}
+
+int bbf_jobs_list(bbf_jobs *js, bbf_job_info *out, int cap) {
+    bbf_job *j;
+    bbf_job *live[1024];
+    int nlive = 0, total, i, k = 0;
+    uint32_t esize;
+    if (!js || cap < 0 || (cap > 0 && !out)) return BBF_E_ARG;
+    if (cap > 0) {
+        if (out[0].abi != 1 || out[0].size < (uint32_t)sizeof(bbf_job_info)) return BBF_E_INCOMPATIBLE;
+        esize = out[0].size;
+    } else esize = (uint32_t)sizeof(bbf_job_info);
+    bbf_mutex_lock(js->mu);
+    for (j = js->all; j && nlive < 1024; j = j->all_next) if (j->state != BBF_JOB_DONE) live[nlive++] = j;
+    total = nlive + js->hist_count;
+    /* js->all is newest-first: emit oldest submission first */
+    for (i = nlive - 1; i >= 0 && k < cap; i--, k++) {
+        bbf_job_info *o = (bbf_job_info *)((char *)out + (size_t)k * esize);
+        memset(o, 0, esize);
+        o->abi = 1;
+        o->size = esize;
+        fill_info(live[i], o);
+    }
+    for (i = 0; i < js->hist_count && k < cap; i++, k++) {
+        int idx = (js->hist_next - 1 - i + 2 * BBF_JOBS_HISTORY) % BBF_JOBS_HISTORY;
+        bbf_job_info *o = (bbf_job_info *)((char *)out + (size_t)k * esize);
+        memset(o, 0, esize);
+        memcpy(o, &js->history[idx], sizeof *o);
+        o->size = esize;
+    }
+    bbf_mutex_unlock(js->mu);
+    return total;
 }

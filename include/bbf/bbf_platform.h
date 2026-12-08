@@ -67,7 +67,9 @@ BBF_API const char *bbf_exe_dir(void);
 /* ------------------------------------------------------------------ network (A owns transport; D consumes)
  * Policy (PR #9): http:// only for loopback fixture hosts; https:// through the registered transport (WinHTTP,
  * TLS 1.2+, system certificate validation, proxy, Range) — absent at G0 -> BBF_E_UNAVAILABLE; any other scheme
- * refused. Integrity never depends on TLS: payloads are verified against signed manifests (D). No startup network. */
+ * refused. Integrity never depends on TLS: payloads are verified against signed manifests (D). No startup network.
+ * Local paths (v1.1.0, F-02/F-09): UNC, device and NT-namespace paths and paths on a drive letter the OS reports as a
+ * remote (mapped network) drive are refused with BBF_E_FORBIDDEN — local-only operations never reach SMB implicitly. */
 typedef struct bbf_transport {
     uint32_t abi, size;             /* abi = 1 */
     const char *name;

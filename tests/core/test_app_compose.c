@@ -247,7 +247,7 @@ static int mode_quarantine(void) {
     }
 #else
     CHECK(bbf_app_service_status(a, BBF_SVC_PACKAGES) != BBF_OK);
-    (void)ws; (void)pin;
+    (void)ws; (void)pin; (void)e;
 #endif
     bbf_app_shutdown(a);
     CHECK(net_calls == 0);

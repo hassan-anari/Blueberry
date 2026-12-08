@@ -518,8 +518,13 @@ const char *bbf_app_startup_report(bbf_app *a) { return a ? a->report : ""; }
 
 int bbf_app_run(bbf_app *a, bbf_error *err) {
     if (!a) return bbf_err(err, BBF_E_ARG, "app", "NULL app");
-    if (!a->ui) return bbf_err(err, a->status[BBF_SVC_UI] == BBF_OK ? BBF_E_STATE : a->status[BBF_SVC_UI], "app",
-                               "no native UI in this run (%s)", bbf_status_name(a->status[BBF_SVC_UI]));
+    if (!a->ui) {   /* headless, or no native shell in this configuration: say so, never pretend (exit 3 in main) */
+        int ui = a->status[BBF_SVC_UI];
+        if (ui != BBF_OK && ui != BBF_E_UNAVAILABLE && ui != BBF_E_NOT_IMPLEMENTED)
+            return bbf_err(err, ui, "app", "the native UI failed to start (%s)", bbf_status_name(ui));
+        return bbf_err(err, BBF_E_NOT_IMPLEMENTED, "app", "no native UI window in this run (%s)",
+                       a->headless ? "headless" : "native window backend not in this build");
+    }
     return bbf_ui_run(a->ui, err);
 }
 

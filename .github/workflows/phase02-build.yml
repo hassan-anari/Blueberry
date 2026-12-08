@@ -232,7 +232,12 @@ jobs:
           objdump -p build/stage/Blueberry/blueberry.exe | grep "DLL Name" | tee evidence/imports.txt
           if grep -v -i -E "DLL Name: (KERNEL32|api-ms-win-crt-[a-z0-9-]+|ucrtbase|ADVAPI32|USER32|bcrypt|PSAPI|WS2_32|GDI32|IMM32|OPENGL32|dwmapi|ole32|oleaut32|comdlg32|SHELL32|UxTheme|WINHTTP)\.dll" evidence/imports.txt; then
             echo "::error::unexpected DLL import"; exit 1; fi
-          if grep -q -i "DLL Name: WINHTTP.dll" evidence/imports.txt; then echo "winhttp_import=present (accepted CR-002 D-01 backend)"; else echo "winhttp_import=absent (no production network call linked)"; fi
+          if grep -q -i "DLL Name: WINHTTP.dll" evidence/imports.txt; then echo "winhttp_import=present (accepted CR-002 D-01 backend)" | tee -a evidence/imports.txt; else echo "winhttp_import=absent (no production network call linked)" | tee -a evidence/imports.txt; fi
+          # final composition (REQ-9): the update check is wired through bbf_net -> the WinHTTP backend, so a real
+          # composition MUST link it (positive gate); the stubs configuration has no update manager to call it
+          if grep -q "^real_packages=1" build/stage/Blueberry/BUILD_CONFIG.txt; then
+            grep -q "winhttp_import=present" evidence/imports.txt || { echo "::error::real composition without the WinHTTP backend"; exit 1; }
+          fi
           objdump -p build/stage/Blueberry/blueberry-launcher.exe | grep "DLL Name" | tee evidence/imports-launcher.txt || true
       - name: Package engineering ZIP (+ licenses/) + SHA-256 + size inventory
         if: matrix.artifact

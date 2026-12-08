@@ -14,9 +14,11 @@ modified and no private header is used.
 
 CTest maps exit 79 to **Skipped** (`SKIP_RETURN_CODE 79`), never Passed. 77 is avoided (reserved by `bbf_crash_point`).
 
+**Outcomes:** PASS, FAIL, BLOCKED (service not implemented), OPEN (contract decision pending), UNAVAILABLE-BY-CONFIG (the CMake configuration deliberately excludes the implementation, e.g. Ed25519 in the stub build; never converted by strict mode). Any FAIL → exit 1; otherwise BLOCKED/OPEN/UNAVAILABLE → exit 79 (CTest Skipped).
+
 **Strict mode** (`QA_STRICT`, set by CMake per suite once that suite's real implementation file is in the tree:
 `src/platform/bbf_threads.c` → crypto/platform, `src/core/bbf_jobs.c` → jobs, `src/core/bbf_host.c` → host/dll):
-any BLOCKED check becomes a FAIL, so a delivered service cannot regress into a silent CTest skip.
+any BLOCKED check becomes a FAIL, so a delivered service cannot regress into a silent CTest skip. Configuration-aware strictness (CR-001): `qa_storage`/`qa_settings` when `BB_STORAGE_REAL`, `qa_packages` when `BB_PACKAGES_REAL`, `qa_ui` when `BB_UI_NATIVE`. `qa_crypto` Ed25519 follows the build configuration (E-REQ-A2-01): with the Monocypher target every RFC 8032 vector is mandatory and NOT_IMPLEMENTED is a FAIL; without it Ed25519 must be exactly NOT_IMPLEMENTED and the vectors are UNAVAILABLE-BY-CONFIG. Suites for contract v1.1.0 report UNAVAILABLE-BY-CONFIG on a v1.0.0 tree.
 A gate check (`*-01`) that is BLOCKED skips its dependent checks and names them.
 
 ## Suites
@@ -29,6 +31,8 @@ A gate check (`*-01`) that is BLOCKED skips its dependent checks and names them.
 | `qa_jobs` | completion/publication, cancel, timeouts, bounded queue, event wait without spin, shutdown, race | TB-004 |
 | `qa_host` | E fixture module: lazy load, require, unload contract A–D, TIMEOUT keeps loaded, dependents, trust gate, 200 cycles | TB-004/007 |
 | `qa_dll` | real DLL through `bbf_host` with an E trust gate: gate refusal/missing path/id mismatch all unmapped, retry, require across the boundary, non-cooperative TIMEOUT keeps the binary mapped, drained unload unmaps, 150-cycle retention, thread-affinity assert (child process, assert builds) | TB-003/004/007, F-03, BB-CORE-018 |
+| `qa_jobs_list` | contract v1.1.0 `bbf_jobs_list`: arguments, header negotiation, caller stride, order, states/results, history bound after release, concurrent snapshot consistency, total beyond 1024 live jobs | CR-001 item 2, B REQ-2 |
+| `qa_version` | contract v1.1.0 strict SemVer: validity, section 11 precedence, total order, F-08 identity, overflow, build metadata, constraint fail-closed, pre-release admission, downgrade guard | CR-001 item 4, F-08 |
 | `qa_storage` | workspace/brand isolation, forged scope, revisions/conflict, tx, outbox atomicity, persistence | F03, BB-CORE-006/007/008 |
 | `qa_settings` | defaults/fallback, independent palettes, persistence, corrupt file not overwritten | SET-01 |
 | `qa_packages` | kind→class, path predicate, 13 hostile ZIPs, empty trust store, unsigned import, catalogue policy | TB-005, F-04 |
@@ -52,3 +56,5 @@ cmake -S . -B build -G Ninja && cmake --build build && ctest --test-dir build -L
 ## QA-side fixes (documented)
 - 2026-12-08 (A1 review): `qa_host`/`qa_dll` now initialise `bbf_mod_info` {abi,size} as `bbf_contract.h` requires (v1 left it uninitialised; the implementation correctly returned INCOMPATIBLE). `HST-18` accepts refusal of an incompatible builtin at declare time (contract does not fix where). `qa_platform` DISK-02 is not applicable when fault injection is compiled out; FI-01 verifies the hooks refuse.
 - 2026-12-08 (A1 review, Windows run 47959636821): test-side file helpers used narrow `fopen()`, which on Windows uses the ANSI code page, so `crypto/SHA-06` wrote its Persian-named fixture under a different name (false FAIL) and `platform/FS-06` could not see a `.tmp` residue under a Persian directory (would-be false PASS). Helpers now convert UTF-8 to UTF-16 (`qa_fopen` → `_wfopen`).
+- 2026-12-08 (A2 review): `qa_storage` OUT-01..OUT-04 and PER-02 counted outbox entries by the key `"op_id"`, which `bbf_storage.h` does not specify (C emits `"op"`); entries are now counted structurally. OUT-03 reused the `op` buffer as the out parameter of the deliberately failing update, so a cleared buffer made `strstr(j, "")` match (false FAIL); it now uses its own buffer and requires a non-empty id. `qa_crypto` Ed25519 handling follows the build configuration (E-REQ-A2-01, above).
+- 2026-12-08 (A2 review, push run 47974644448 on integration v1.0.0): `qa_net_policy` F09-01 asserted the v1.1.0 mapped-drive rule on a v1.0.0 tree (false FAIL); F09-01..03 are now UNAVAILABLE-BY-CONFIG below contract 1.1.0.

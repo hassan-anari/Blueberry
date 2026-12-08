@@ -26,3 +26,6 @@ Windows: dispatch `phase02-build.yml` with input `ref=<full SHA>`.
 
 ## Next action
 On explicit owner request: review a candidate PR on its exact head (run `ctest -L acceptance` + Windows dispatch on that head, classify BLOCKED→real results). Fix only QA-side test mistakes. E1b: crash-injection, signed package fixtures, heavy retention once A1/C1/D1 expose hooks. Re-review contract if `include/bbf/**` changes.
+
+## 2026-12-08 A2 review
+A2-NO-GO on `phase02/core@5fe18f3e03e0badec4e039919745746ae5572d04` (PR #17). Blockers: F-15 (empty constraint alternative fails open) and F-16 (`bbf_jobs_list` total truncated above 1024). Contract text items F-13/F-14/F-17/F-18/F-19. See `docs/development/phase02/qa/A2_REVIEW.md`. QA changes are in Draft PR #18 (E-REQ-A2-01, new suites qa_jobs_list and qa_version, storage test fixes). Next: re-review the fixed A2 head only on owner or A request.

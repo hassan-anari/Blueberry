@@ -78,3 +78,8 @@ and D fixes F-38/F-39; then the import gate and heavy soak on the combined tree.
 - Required in r2: CR3-01 (P1, downgrade/older build bypasses membership → verified pin of a removed version; require schema increment + S19), CR3-02 (P2, post-restore verification must be three-valued; indeterminate trust never marks versions not installed — F-39). CR3-03/04 (P3 text).
 - Unchanged: combined real registry NO-GO; F-38/F-39 open (D); TD-F32/F-33 mandatory pre-release gate; C bounded retry stays until `settings_live_writer_race` re-runs on the integrated tree.
 - Next E step (only on owner request): review r2 text; then C/D implementation against S1–S19 + D11-1..9.
+- 2026-12-09 r2 delta re-review: **CR-003-GO on exact head `514ca1f47e8d30af2600cb31a5b8429d571bd1fa`**.
+  - The delta is text only: header non-comment tokens are identical, and src/tests/cmake/workflow are identical to `e8a58a4`.
+  - Headers: C99 per-header compile 38/38 and C++11 all-headers OK (E, local).
+  - CR3-01..04 resolved. CR3-05 (P3 editorial): CR-003.md §3 reconcile cell is stale; the header governs.
+  - R13b run 48156013623 reused. F-38/F-39 and downstream conditions preserved. CR-003.md §12.

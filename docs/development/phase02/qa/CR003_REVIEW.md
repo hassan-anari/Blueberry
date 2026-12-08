@@ -160,3 +160,33 @@ Strict compiler warnings (`-Werror`) unchanged; no assertion of any earlier suit
 ## 10. NOT RUN / BLOCKED
 
 Membership/verified-pin/D-09/D-10 behaviour (no implementation); composition wiring; `settings_live_writer_race` with F-37; F-37 fallback on non-NTFS / older Windows; positive WINHTTP gate; live network/TLS/revocation (F-30); cloud placeholders; PW-03 non-elevated; TD-F32 junction race; launcher restart; signed distribution; authoritative Linux (GCC) run.
+
+---
+
+## 12. r2 delta re-review (2026-12-09) — verdict **CR-003-GO on exact head `514ca1f47e8d30af2600cb31a5b8429d571bd1fa`**
+
+Scope: only the r2 delta `5304c82..514ca1f` (one commit, `514ca1f`). Heavy CI, the accepted Core reviews (F-34..F-37, D-11) and the architecture audit were not repeated.
+
+**Delta confined to text.** 7 files: `docs/.../A-CORE/HANDOFF.md`, `contracts/CR-003.md`, and comment-only edits in `bbf_contract.h`, `bbf_pkg.h`, `bbf_pkgreg.h`, `bbf_storage_ext.h`, `bbf_update.h`. For every changed header the non-comment token stream (comments stripped) is byte-identical between `5304c82` and `514ca1f`: no prototype, struct, macro, status value or `BBF_CONTRACT_VERSION` change, so the ABI is unchanged. `src`, `tests`, `cmake`, `CMakeLists.txt` and `.github` are identical to `5304c82` and to the tested source `e8a58a4`.
+
+**Header compilation (E, local, independent).** All 19 public headers compile alone under C99 `-pedantic -Wall -Wextra -Werror` for aarch64-linux and x86_64-windows-gnu (38/38). All headers together compile under C++11 `-pedantic -Werror` on both targets. No CI run exists on `514ca1f` (text-only). The authoritative ABI and runtime evidence stays R13b `3225f7d` with E heavy run 48156013623 (success). Executable content is identical, so that evidence applies to `514ca1f` unchanged.
+
+| Finding | Resolution checked in | Result |
+|---|---|---|
+| CR3-01 (P1) | `bbf_pkgreg.h` "Schema" makes the schema increment normative: newer schema → `BBF_E_INCOMPATIBLE`, migration only after a verified pre-migration backup, set INVALID after migration. Rollback restores the compatible registry first; a rollback the newer build cannot take part in leaves the older build quarantined until `bbf_update_resume_restore`; re-migration is always INVALID with re-verify. Also checked: `bbf_storage_ext.h` correctness list (downgrade line), `bbf_update.h` (packages.db step mandatory for a pre-membership target), `bbf_pkg.h` restore text, CR-003 §2 bullet + **S19**, D11-8 note, §7 C1a / D2b, §6 step 1. | **Resolved.** The scenario from the first review (an older build removes a version, then the v1.3.0 build verified-pins it) now ends in refusal at every path: the older build cannot open the registry, or it works on a restored older-schema copy that is re-migrated INVALID and re-verified. |
+| CR3-02 (P2) | `bbf_pkg.h` "Verification outcomes" (normative for adoption, legacy and schema migration, post-restore and re-verification), restore text (r1 wording replaced; handle returned; indeterminate versions not active, loadable, pinnable or removable), reconcile `verification_pending`; `bbf_pkgreg.h` Validity (`mark_valid` only when every version is decided); CR-003 §3 reconciliation row, D11-7, §7 D2a, B. | **Resolved.** Trust that isn't ready can no longer mark a healthy package broken. This is the contract basis for the F-39 fix; the F-39 implementation stays OPEN with D. |
+| CR3-03 (P3) | `bbf_storage_ext.h` `installed` key normative; `bbf_pkg.h` reconcile never uses it; §7 B / every holder. | **Resolved.** |
+| CR3-04 (P3) | `bbf_pkgreg.h` bind text normative; `bbf_storage_ext.h` correctness list; §6 steps 1–2; §7 B / every holder. | **Resolved.** |
+
+**CR3-05 (P3, editorial, non-blocking; owner A, at integration).** One cell was not updated: CR-003.md §3, row "Pin reconciliation after workspace restore/import", still says "unreadable / INVALID registry → pins reported `not_installed`". The header (`bbf_pkg.h`: INVALID set or INDETERMINATE → `verification_pending`, never offered as stale), §7 D2a and the B instruction all say otherwise. §3 is titled "headers are authoritative", so the header governs. **D must implement the header.** E will treat a stale-offer of an INVALID-set pin as a defect in the implementation review. Correct the cell with the next A docs change; it does not block this verdict.
+
+**Preserved, unchanged by this GO:**
+- Contract-only status of every v1.3.0 storage, package and update interface. No C/D implementation acceptance.
+- F-38 (P1, D) OPEN. F-39 (P2, D) OPEN; the fix must follow the three-valued rule.
+- Combined real registry NO-GO.
+- C bounded atomic-write retry stays until `settings_live_writer_race` runs on the integrated tree.
+- Downstream acceptance: S1–S19 and D11-1..9 on real C+D, verified pins for every installed-package holder, storage binding (F-38), `bbf_update_resume_restore` proof.
+- Positive WINHTTP import gate on the combined Packages build; heavy soak on the combined tree.
+- Manual items: F-30 live revocation, cloud placeholders, PW-03 non-elevated, TD-F32 junction race, launcher restart.
+- TD-F32 / F-33: mandatory pre-release gate.
+- F-36 P3 residual: accepted for Phase 02.

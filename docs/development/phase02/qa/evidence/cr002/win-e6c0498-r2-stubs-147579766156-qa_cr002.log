@@ -1,0 +1,149 @@
+39: Test command: D:\a\Blueberry\Blueberry\build\tests\acceptance\qa_cr002.exe
+39: Working Directory: D:/a/Blueberry/Blueberry/build/tests/acceptance
+39: Test timeout computed to be: 180
+39: == E-QA acceptance suite cr002 (contract 1.2.0, platform build windows-x64)
+39: [PASS] cr002/TG-01: trust gate over no package manager -> ARG and a zeroed gate (BBF_E_ARG)
+39: [PASS] cr002/FL-01: writer without max_bytes refused (BBF_E_ARG)
+39: [PASS] cr002/FL-02: CREATE_NEW on a free path (BBF_OK)
+39: [PASS] cr002/FL-03: write within bound
+39: [PASS] cr002/FL-04: write past bound writes nothing -> UNSAFE (BBF_E_UNSAFE, size 5)
+39: [PASS] cr002/FL-05: second writer while a writer holds the file -> BUSY (BBF_E_BUSY)
+39: [PASS] cr002/FL-06: file cannot be deleted while a writer holds it
+39: [PASS] cr002/FL-07: CREATE_NEW never replaces an existing file (BBF_E_CONFLICT)
+39: [PASS] cr002/FL-08: APPEND to a file already above max_bytes -> UNSAFE (BBF_E_UNSAFE)
+39: [PASS] cr002/FL-09: directory refused (BBF_E_FORBIDDEN)
+39: [PASS] cr002/FL-10: symlink at the final component refused in every mode, target untouched (0 opened)
+39: [PASS] cr002/FL-11: TRUNCATE on a hard link to another file -> refused, other file unchanged (BBF_E_FORBIDDEN) [F-26]
+39:    fl11_hardlink_writer=BBF_E_FORBIDDEN
+39: [PASS] cr002/FL-11b: APPEND on a hard link to another file -> refused, other file unchanged (BBF_E_FORBIDDEN) [F-26]
+39:    observation FL-11c: READ through a hard link -> BBF_OK (reading is not a finding)
+39: [PASS] cr002/FL-12: bbf_path_is_link NULL/empty -> negative
+39: [PASS] cr002/FL-13: bbf_path_is_link missing -> NOT_FOUND
+39: [PASS] cr002/FL-14: UNC path refused (BBF_E_FORBIDDEN)
+39: [PASS] cr002/FL-15: device path refused (BBF_E_FORBIDDEN)
+39: [PASS] cr002/AC-01: no record -> nothing selected (BBF_E_NOT_FOUND)
+39: [PASS] cr002/AC-02: init 1.0.0 (BBF_OK)
+39: [PASS] cr002/AC-03: pending 1.1.0, 2 attempts (BBF_OK)
+39: [PASS] cr002/AC-04: confirm before any trial start refused (BBF_E_STATE)
+39: [PASS] cr002/AC-05: first select: trial, attempt counted durably (BBF_OK, 1.1.0, attempts 1)
+39: [PASS] cr002/AC-06: exhausted trial rolled back to current and recorded failed (BBF_OK, 1.0.0)
+39: [PASS] cr002/AC-07: failed version never re-staged automatically (BBF_E_CONFLICT)
+39: [PASS] cr002/AC-08: trailing data -> FORMAT, nothing selected, record untouched (BBF_E_FORMAT)
+39: [PASS] cr002/AC-09: unknown key -> FORMAT, nothing selected, record untouched (BBF_E_FORMAT)
+39: [PASS] cr002/AC-10: escape in string -> FORMAT, nothing selected, record untouched (BBF_E_FORMAT)
+39: [PASS] cr002/AC-11: invalid version -> FORMAT, nothing selected, record untouched (BBF_E_FORMAT)
+39: [PASS] cr002/AC-12: schema 2 -> FORMAT, nothing selected, record untouched (BBF_E_FORMAT)
+39: [PASS] cr002/AC-13: no current -> FORMAT, nothing selected, record untouched (BBF_E_FORMAT)
+39: [PASS] cr002/AC-14: path traversal in version -> FORMAT, nothing selected, record untouched (BBF_E_FORMAT)
+39:    ac15_duplicate_key=BBF_E_FORMAT
+39: [PASS] cr002/AC-15: duplicate key (later value would win) -> FORMAT, nothing selected, record untouched (BBF_E_FORMAT)
+39: [PASS] cr002/AC-16: attempts above range -> FORMAT, nothing selected, record untouched (BBF_E_FORMAT)
+39: [PASS] cr002/AC-15b: duplicate schema key -> FORMAT, nothing selected, record untouched (BBF_E_FORMAT)
+39: [PASS] cr002/AC-15c: duplicate pending key -> FORMAT, nothing selected, record untouched (BBF_E_FORMAT)
+39: [PASS] cr002/AC-17: staging a version whose directory is a link refused (BBF_E_FORBIDDEN)
+39: [PASS] cr002/PW-01: positive control: waiting on this live process times out (BBF_E_TIMEOUT)
+39: [PASS] cr002/PW-02: a process id that does not exist is reported as exited (BBF_OK)
+39: [PASS] cr002/PW-03: live System process is never reported as exited (BBF_E_TIMEOUT) [F-29; ACCESS_DENIED path not reachable on this runner]
+39:    note: PW-03 no ACCESS_DENIED process found; F-29 denied path covered by SRC-02
+39: [PASS] cr002/SRC-01: static: every security-relevant WinHTTP call result is checked (unchecked: WinHttpSetOption 0/5, WinHttpAddRequestHeaders 0/1, WinHttpSetTimeouts 0/1) [F-25]
+39:    observation F-30 (recommendation): certificate revocation checking ENABLED in bbf_net_winhttp.c
+39: [PASS] cr002/SRC-02: static: OpenProcess failure is only 'exited' for ERROR_INVALID_PARAMETER (other errors never mean exited) [F-29]
+39:    observation F-31 (recommendation): generic transport adapter ceiling: rq.max_bytes = BBF_NET_ADAPTER_DOWNLOAD_MAX
+39:    observation F-32 (recommendation, P2): post-open handle locality check present in bbf_file.c
+39: [PASS] cr002/JC-01: NULL pool -> ARG (REQ-6)
+39: [PASS] cr002/JC-02: id 0 -> ARG; unknown id -> NOT_FOUND
+39: [PASS] cr002/JC-03: queued job: cancel requested, repeat is idempotent (BBF_OK)
+39: [PASS] cr002/JC-04: running job: request only, never blocks (BBF_OK)
+39: [PASS] cr002/JC-05: running job ends CANCELLED
+39: [PASS] cr002/JC-06: cancelled queued job never runs its function (ran 0)
+39: [PASS] cr002/JC-07: terminal job still held -> STATE, nothing changed (BBF_E_STATE)
+39: [PASS] cr002/JC-08: terminal job after release -> STATE (history) or NOT_FOUND, never OK (BBF_E_STATE)
+39: [PASS] cr002/JC-09: cancel_id raced with submit/finish/release: 224090 calls, 500 submits, only OK/STATE/NOT_FOUND (bad 0)
+39: [PASS] cr002/PR-02: local file -> OK + LOCAL; NULL reason pointer accepted (BBF_OK, LOCAL)
+39: [PASS] cr002/PR-01: 17 paths: check_local status == path_is_local status, reason LOCAL iff OK (mismatch 0, bad reason 0)
+39: [PASS] cr002/PR-03: UNC -> NETWORK (BBF_E_FORBIDDEN, NETWORK)
+39: [PASS] cr002/PR-04: empty -> INVALID (BBF_E_ARG, INVALID_PATH)
+39: [PASS] cr002/PR-05: \\.\NUL -> DEVICE (BBF_E_FORBIDDEN, DEVICE)
+39: [PASS] cr002/PR-06: reason names 0..7 are non-empty; LOCAL for 0
+39:    note: ONLINE_ONLY / CLOUD_PROVIDER reasons NOT RUN (need a real cloud provider placeholder)
+39: [PASS] cr002/LP-01: mkdirs beyond MAX_PATH (303 UTF-16 units) (BBF_OK)
+39: [PASS] cr002/LP-02: atomic write + read beyond MAX_PATH (BBF_OK, BBF_OK)
+39: [PASS] cr002/LP-03: sha256_file beyond MAX_PATH (BBF_OK, 17 bytes)
+39: [PASS] cr002/LP-04: bbf_file CREATE_NEW/write beyond MAX_PATH (BBF_OK)
+39: [PASS] cr002/LP-05: bbf_path_is_local walks a long local path (BBF_OK)
+39: [PASS] cr002/LP-06: rename + remove beyond MAX_PATH (BBF_OK)
+39: [PASS] cr002/LP-07: '..' in a long path is normalised to the same file (BBF_OK)
+39: [PASS] cr002/LP-08: long UNC path still refused, never prefixed into a local form (BBF_E_FORBIDDEN, BBF_E_FORBIDDEN, NETWORK)
+39: [PASS] cr002/LP-09: long \\?\UNC\ path refused (BBF_E_FORBIDDEN)
+39: [PASS] cr002/SV-01: sharing violation -> BUSY for read_file, sha256_file, bbf_file (BBF_E_BUSY, BBF_E_BUSY, BBF_E_BUSY)
+39: [PASS] cr002/AW-01: atomic write onto a hard-linked destination replaces the name, other file untouched (BBF_OK)
+39: [PASS] cr002/AW-02: a pre-placed '<path>.tmp' is never opened or truncated
+39: [PASS] cr002/AW-03: only the planted '<path>.tmp' remains; the writer left no temporary file (1 *.tmp)
+39:    observation F-34: bbf_write_file_atomic temporary name is '<path>.<pid>-<n>.tmp'; bbf_platform.h still documents '<path>.tmp'
+39: [PASS] cr002/NA-01: process starts with network access DENIED (authorized=0)
+39: [PASS] cr002/NA-02: request before authorization -> FORBIDDEN, no connection (BBF_E_FORBIDDEN, conns +0)
+39: [PASS] cr002/NA-03: download before authorization -> FORBIDDEN, no connection, no file (BBF_E_FORBIDDEN)
+39: [PASS] cr002/NA-04: bbf_transport adapter before authorization -> FORBIDDEN (BBF_E_FORBIDDEN)
+39: [PASS] cr002/NA-05: https URL policy refuses before authorization (BBF_E_UNAVAILABLE)
+39: [PASS] cr002/NA-06: WinHTTP backend present and authorized
+39: [PASS] cr002/NA-07: https URL policy accepts while authorized (adapter registered) (BBF_OK)
+39: [PASS] cr002/NA-08: authorized GET returns body and metadata (BBF_OK, len 5, etag "v1")
+39: [PASS] cr002/NA-09: request after revocation -> FORBIDDEN, no connection (BBF_E_FORBIDDEN)
+39: [PASS] cr002/NA-10: revocation unregisters the adapter: https refused again (BBF_E_UNAVAILABLE)
+39: [PASS] cr002/NA-11: revoked 250 ms into a request whose 302 arrives at 700 ms -> refused, no redirect hop after revocation (BBF_E_FORBIDDEN, hop not opened) [F-27]
+39:    na11_hop_after_revoke=0
+39:    observation NA-12 (recommendation, F-27): revoked 300 ms into a 3.2 s download -> BBF_E_FORBIDDEN, 0 bytes written
+39:    na12_download_after_revoke=BBF_E_FORBIDDEN
+39: [PASS] cr002/NT-02: cancel during download -> CANCELLED within 0.039 s, partial file kept (4096 bytes) (BBF_CANCELLED)
+39:    qa_cancel_latency_s=0.039
+39: [PASS] cr002/NB-01: Content-Length above bound -> UNSAFE, nothing returned (BBF_E_UNSAFE)
+39: [PASS] cr002/NB-02: close-delimited body growing past bound -> UNSAFE, nothing returned (BBF_E_UNSAFE)
+39: [PASS] cr002/NB-03: download past bound -> UNSAFE, file <= bound (BBF_E_UNSAFE, 65536 bytes)
+39: [PASS] cr002/NB-04: max_bytes 0 refused for download (BBF_E_ARG)
+39: [PASS] cr002/NB-05: max_bytes 0 refused for get (BBF_E_ARG)
+39: [PASS] cr002/NB-06: body shorter than Content-Length -> NETWORK for get (BBF_E_NETWORK)
+39: [PASS] cr002/NB-07: download cut short -> INTERRUPTED (resumable) (BBF_E_INTERRUPTED)
+39: [PASS] cr002/NR-01: redirect loop with max_redirects 50 stops at the hard cap (BBF_E_FORBIDDEN, 11 hops)
+39: [PASS] cr002/NR-02: default limit 5 (BBF_E_FORBIDDEN, 6 requests)
+39: [PASS] cr002/NR-03: file: Location refused without a second hop (BBF_E_UNSUPPORTED)
+39: [PASS] cr002/NR-04: scheme-relative Location refused without a second hop (BBF_E_FORBIDDEN)
+39: [PASS] cr002/NR-05: relative Location refused without a second hop (BBF_E_FORBIDDEN)
+39: [PASS] cr002/NR-06: backslash (UNC-like) Location refused without a second hop (BBF_E_FORBIDDEN)
+39: [PASS] cr002/NR-07: http:// to a non-loopback host refused without a second hop (BBF_E_FORBIDDEN)
+39: [PASS] cr002/NR-08: credentials in Location refused without a second hop (BBF_E_FORBIDDEN)
+39: [PASS] cr002/NR-09: max_redirects < 0: a redirect is not followed (BBF_E_FORBIDDEN)
+39: [PASS] cr002/NR-10: root-relative redirect followed, final URL reported (BBF_OK, 1, http://127.0.0.1:63982/ok)
+39: [PASS] cr002/NS-01: 304 for If-None-Match -> OK + not_modified (BBF_OK, 1)
+39: [PASS] cr002/NS-02: 429 + Retry-After -> BUSY, retry_after 30 (BBF_E_BUSY, 30)
+39: [PASS] cr002/NS-03: 403 with rate limit exhausted -> BUSY (BBF_E_BUSY)
+39: [PASS] cr002/NS-04: 500 -> NETWORK, http_status 500 (BBF_E_NETWORK)
+39: [PASS] cr002/NM-01: 206 at the partial size completes the file (BBF_OK)
+39: [PASS] cr002/NM-02: 206 starting elsewhere is refused, nothing spliced (BBF_E_NETWORK)
+39: [PASS] cr002/NM-03: server ignoring Range restarts from zero (BBF_OK)
+39: [PASS] cr002/NM-04: existing partial already above the bound -> UNSAFE (BBF_E_UNSAFE)
+39: [PASS] cr002/NH-01: CR/LF in Accept -> refused before any connection, nothing injected (BBF_E_ARG, conns +0) [F-24]
+39: [PASS] cr002/NH-02: CR/LF in If-None-Match -> refused before any connection, nothing injected (BBF_E_ARG, conns +0) [F-24]
+39: [PASS] cr002/NH-03: bare LF in Accept -> refused before any connection, nothing injected (BBF_E_ARG, conns +0) [F-24]
+39: [PASS] cr002/NH-04: bare CR in If-None-Match -> refused before any connection, nothing injected (BBF_E_ARG, conns +0) [F-24]
+39: [PASS] cr002/NH-05: control character 0x01 in Accept -> refused before any connection, nothing injected (BBF_E_ARG, conns +0) [F-24]
+39: [PASS] cr002/NH-06: DEL 0x7F in If-None-Match -> refused before any connection, nothing injected (BBF_E_ARG, conns +0) [F-24]
+39: [PASS] cr002/NH-07: positive control: valid Accept (with HTAB) and If-None-Match are still sent (BBF_OK)
+39:    observation NH-08 (recommendation): 399-byte If-None-Match -> BBF_E_ARG, header refused
+39: [PASS] cr002/NT-01: stalled body with total timeout 0.8 s -> TIMEOUT in 0.81 s (BBF_E_TIMEOUT)
+39: [PASS] cr002/NF-01: download onto a symlink -> FORBIDDEN, target untouched (BBF_E_FORBIDDEN)
+39: [PASS] cr002/NF-02: download onto a hard-linked .part -> refused, other file untouched (BBF_E_FORBIDDEN) [F-26]
+39: [PASS] cr002/NF-03: resume onto a hard-linked .part -> refused, other file untouched (BBF_E_FORBIDDEN) [F-26]
+39: [PASS] cr002/NA-13: a request started under a new grant succeeds (BBF_OK)
+39: [PASS] cr002/NA-14: revoke then re-grant during a request: the new grant never revives it, no redirect hop (BBF_E_FORBIDDEN, hop not opened)
+39: [PASS] cr002/NA-15: grant while authorized does not abort a running download (BBF_OK, 65536 bytes)
+39: [PASS] cr002/NA-16: 24 revoke/cancel points across connect, redirect and body: only OK/FORBIDDEN/CANCELLED, nothing returned on refusal (bad 0)
+39: [PASS] cr002/NB-08: bbf_net_get above BBF_NET_GET_MAX (16 MiB) refused (BBF_E_ARG)
+39: [PASS] cr002/NB-09: exactly 16 MiB bound accepted (BBF_OK)
+39: [PASS] cr002/NB-10: generic adapter refuses a 3 GB Content-Length before the body (2 GiB ceiling) (BBF_E_UNSAFE, 0 bytes)
+39: [PASS] cr002/NB-11: exact bound (10) streams the whole body (BBF_OK)
+39: [PASS] cr002/NB-12: bound one byte short -> UNSAFE before the body (BBF_E_UNSAFE, 0 bytes)
+39:    observation NH-09 (P3): download with a refused header -> BBF_E_ARG; existing partial file TRUNCATED before the refusal
+39: QA-SUMMARY suite=cr002 pass=126 fail=0 blocked=0 open=0 unavailable_by_config=0 verdict=PASS
+39:    note: ONLINE_ONLY / CLOUD_PROVIDER reasons NOT RUN (need a real cloud provider placeholder)
+39:    qa_cancel_latency_s=0.039
+39: QA-SUMMARY suite=cr002 pass=126 fail=0 blocked=0 open=0 unavailable_by_config=0 verdict=PASS

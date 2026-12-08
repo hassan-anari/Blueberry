@@ -20,6 +20,7 @@ int pkg_verify_inventory(const pkg_manifest *m, const char *payload_dir, int exa
         uint64_t n = 0;
         int rc;
         if (bbf_path_join(p, sizeof p, payload_dir, m->files[i].path) != BBF_OK) return bbf_err(err, BBF_E_ARG, "pkg", "path too long");
+        if ((rc = pkg_path_local(p, "installed file", err)) != BBF_OK) return rc;
         rc = bbf_sha256_file(p, h, &n);
         if (rc != BBF_OK) return bbf_err(err, BBF_E_VERIFY, "pkg", "%s@%s: %s missing (%s)", m->id, m->version, m->files[i].path, bbf_status_name(rc));
         if (n != m->files[i].bytes || strcmp(h, m->files[i].sha256))
@@ -40,7 +41,7 @@ int pkg_load_installed(bbf_pkgmgr *pm, const char *id, const char *ver, pkg_mani
     bbf_path_join(p, sizeof p, d, "manifest.sig");
     if ((rc = bbf_read_file(p, &sb, &sn)) != BBF_OK) { bbf_free(mb); return bbf_err(err, BBF_E_VERIFY, "pkg", "%s@%s: signature missing", id, ver); }
     rc = pkg_manifest_parse(mb, mn, m, err);
-    if (rc == BBF_OK && (strcmp(m->id, id) || strcmp(m->version, ver))) { pkg_manifest_free(m); rc = bbf_err(err, BBF_E_VERIFY, "pkg", "installed manifest identity mismatch"); }
+    if (rc == BBF_OK && (strcmp(m->id, id) || !bbf_version_identical(m->version, ver))) { pkg_manifest_free(m); rc = bbf_err(err, BBF_E_VERIFY, "pkg", "installed manifest identity mismatch"); }
     if (rc == BBF_OK) {
         need = pkg_allow_bit_for_class(m->cls);
         rc = pkg_trust_verify(&pm->trust, PKG_DOMAIN_MANIFEST, mb, mn, sb, need, NULL, 0, err);
@@ -64,6 +65,7 @@ static int obtain_archive(bbf_pkgmgr *pm, const pkg_manifest *m, const char *bas
     uint64_t n = 0;
     int rc;
     if (bbf_path_join(out, cap, pm->dl, m->archive_sha256) != BBF_OK) return bbf_err(err, BBF_E_ARG, "pkg", "path too long");
+    if ((rc = pkg_path_local(out, "download cache", err)) != BBF_OK) return rc;
     if (bbf_exists(out)) {
         if (bbf_sha256_file(out, h, &n) == BBF_OK && n == m->archive_bytes && !strcmp(h, m->archive_sha256)) return BBF_OK;  /* cached valid */
         bbf_remove(out);
@@ -179,6 +181,7 @@ int pkg_install_verified(bbf_pkgmgr *pm, const char *mbytes, size_t mlen, const 
     if (m.cls != BBF_PKG_PLACEHOLDER) {
         if (archive_src) {
             char h[65];
+            if ((rc = pkg_path_local(archive_src, "import archive", err)) != BBF_OK) goto out;
             uint64_t n = 0;
             if ((rc = bbf_sha256_file(archive_src, h, &n)) != BBF_OK) { rc = bbf_err(err, BBF_E_NOT_FOUND, "pkg", "archive missing"); goto out; }
             if (n != m.archive_bytes || strcmp(h, m.archive_sha256)) { rc = bbf_err(err, BBF_E_VERIFY, "pkg", "%s@%s: archive does not match the signed hash/size", m.id, m.version); goto out; }
@@ -196,6 +199,7 @@ int pkg_install_verified(bbf_pkgmgr *pm, const char *mbytes, size_t mlen, const 
     bbf_path_join(tx.stage, sizeof tx.stage, pm->staging, tx.txid);
     pkg_store_dir(pm, m.id, m.version, tx.target, sizeof tx.target);
     if (!tx.target[0]) { rc = bbf_err(err, BBF_E_ARG, "pkg", "store path too long"); goto out; }
+    if ((rc = pkg_path_local(tx.stage, "staging", err)) != BBF_OK || (rc = pkg_path_local(tx.target, "package store", err)) != BBF_OK) goto out;
     if ((rc = pkg_journal_put(pm, &tx, err)) != BBF_OK) goto out;
     journaled = 1;
     if ((rc = bbf_mkdirs(tx.stage)) != BBF_OK) { rc = bbf_err(err, rc, "pkg", "cannot create staging"); goto rollback; }
@@ -230,6 +234,7 @@ int pkg_install_verified(bbf_pkgmgr *pm, const char *mbytes, size_t mlen, const 
     if ((rc = pkg_journal_put(pm, &tx, err)) != BBF_OK) goto rollback;
     bbf_path_join(storeid, sizeof storeid, pm->store, m.id);
     if ((rc = bbf_mkdirs(storeid)) != BBF_OK) { rc = bbf_err(err, rc, "pkg", "cannot create store"); goto rollback; }
+    if ((rc = pkg_path_local(tx.target, "package store", err)) != BBF_OK) goto rollback;   /* immediately before the move */
     if (bbf_exists(tx.target)) bbf_rmtree(tx.target);   /* not in the registry (checked above): stale leftover */
     if ((rc = bbf_rename(tx.stage, tx.target)) != BBF_OK) { rc = bbf_err(err, rc, "pkg", "activation move failed (%s)", bbf_status_name(rc)); goto rollback; }
     bbf_crash_point("pkg.install.moved");

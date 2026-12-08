@@ -10,6 +10,12 @@ bb_add_test(test_pkg_production packages test_pkg_production.c)
 target_include_directories(test_pkg_production PRIVATE ${CMAKE_SOURCE_DIR}/src/packages)
 target_link_libraries(test_pkg_production PRIVATE bb_dep_cjson)
 
+# F-04: production artifacts contain no fixture-trust code (string scan of the archive and the staged executable)
+add_test(NAME test_pkg_f04_artifacts COMMAND ${CMAKE_COMMAND} -DPROD_LIB=$<TARGET_FILE:bb_packages>
+  -DTEST_LIB=$<TARGET_FILE:bb_packages_testtrust> -DEXE=$<TARGET_FILE:blueberry>
+  -P ${CMAKE_CURRENT_SOURCE_DIR}/check_production_artifacts.cmake)
+set_tests_properties(test_pkg_f04_artifacts PROPERTIES LABELS "packages" TIMEOUT 60)
+
 function(bb_pkg_test name)
   add_executable(${name} ${ARGN} pkg_fixture.c)
   target_link_libraries(${name} PRIVATE bb_packages_testtrust bbf_core bb_dep_cjson bb_dep_miniz bb_dep_monocypher)

@@ -98,8 +98,9 @@ int bbf_pkg_import(bbf_pkgmgr *pm, const char *dir, const char *id, const char *
     pkg_manifest m;
     int rc;
     if (!pm) return bbf_err(err, BBF_E_ARG, "pkg", "NULL handle");
-    if (!dir || !pkg_local_path_ok(dir)) return bbf_err(err, BBF_E_FORBIDDEN, "pkg", "offline import needs a local directory (F-09: no network share)");
-    if (!pkg_id_valid(id) || !pkg_semver_strict(version)) return bbf_err(err, BBF_E_ARG, "pkg", "import needs a valid id and canonical version");
+    if (!dir) return bbf_err(err, BBF_E_ARG, "pkg", "no import folder");
+    if ((rc = pkg_path_local(dir, "offline import folder", err)) != BBF_OK) return rc;   /* F-09: never SMB implicitly */
+    if (!pkg_id_valid(id) || !bbf_version_package_valid(version)) return bbf_err(err, BBF_E_ARG, "pkg", "import needs a valid id and canonical version");
     snprintf(name, sizeof name, "%s-%s.manifest.json", id, version);
     if (bbf_path_join(mp, sizeof mp, dir, name) != BBF_OK) return bbf_err(err, BBF_E_ARG, "pkg", "path too long");
     if (!bbf_exists(mp)) bbf_path_join(mp, sizeof mp, dir, "manifest.json");
@@ -110,7 +111,7 @@ int bbf_pkg_import(bbf_pkgmgr *pm, const char *dir, const char *id, const char *
         return bbf_err(err, BBF_E_UNTRUSTED, "pkg", "offline import of an unsigned package refused");
     }
     if ((rc = pkg_manifest_parse(mb, mn, &m, err)) != BBF_OK) goto out;
-    if (strcmp(m.id, id) || strcmp(m.version, version)) {
+    if (strcmp(m.id, id) || !bbf_version_identical(m.version, version)) {
         rc = bbf_err(err, BBF_E_VERIFY, "pkg", "folder holds %s@%s, not the requested %s@%s", m.id, m.version, id, version);
         pkg_manifest_free(&m);
         goto out;
@@ -149,7 +150,7 @@ static int dependents(bbf_pkgmgr *pm, const char *id, const char *ver, char *out
                 int other = 0;
                 if (strcmp(di, id) || (ver && !bbf_version_satisfies(ver, dc))) continue;
                 ovs = cJSON_GetObjectItemCaseSensitive(pkg_reg_pkg(pm, id, 0), "versions");
-                cJSON_ArrayForEach(ov, ovs) if ((!ver || strcmp(ov->string, ver)) && ver && bbf_version_satisfies(ov->string, dc)) other = 1;
+                cJSON_ArrayForEach(ov, ovs) if ((!ver || !bbf_version_identical(ov->string, ver)) && ver && bbf_version_satisfies(ov->string, dc)) other = 1;
                 if (other) continue;
                 if (out && cap) { size_t l = strlen(out); snprintf(out + l, cap - l, "%s%s@%s", l ? ", " : "", p->string, v->string); }
                 count++;
@@ -175,18 +176,18 @@ static int remove_version(bbf_pkgmgr *pm, const char *id, const char *ver, bbf_e
     if ((rc = pkg_journal_put(pm, &tx, err)) != BBF_OK) return rc;
     vs = cJSON_GetObjectItemCaseSensitive(p, "versions");
     act = pkg_reg_active(pm, id);
-    if (act && !strcmp(act, ver)) {
+    if (act && bbf_version_identical(act, ver)) {
         /* active removed: fall back to the previous version when still installed, else the highest remaining */
         const cJSON *pv = cJSON_GetObjectItemCaseSensitive(p, "previous"), *v;
         char next[PKG_VER_MAX] = "";
-        if (cJSON_IsString(pv) && pv->valuestring[0] && strcmp(pv->valuestring, ver) && cJSON_GetObjectItemCaseSensitive(vs, pv->valuestring))
+        if (cJSON_IsString(pv) && pv->valuestring[0] && !bbf_version_identical(pv->valuestring, ver) && cJSON_GetObjectItemCaseSensitive(vs, pv->valuestring))
             bbf_strlcpy(next, pv->valuestring, sizeof next);
-        else cJSON_ArrayForEach(v, vs) if (strcmp(v->string, ver) && (!next[0] || bbf_version_cmp(v->string, next) > 0)) bbf_strlcpy(next, v->string, sizeof next);
+        else cJSON_ArrayForEach(v, vs) if (!bbf_version_identical(v->string, ver) && (!next[0] || bbf_version_cmp(v->string, next) > 0)) bbf_strlcpy(next, v->string, sizeof next);
         cJSON_ReplaceItemInObjectCaseSensitive(p, "active", cJSON_CreateString(next));
         cJSON_ReplaceItemInObjectCaseSensitive(p, "previous", cJSON_CreateString(""));
     } else {
         const cJSON *pv = cJSON_GetObjectItemCaseSensitive(p, "previous");
-        if (cJSON_IsString(pv) && !strcmp(pv->valuestring, ver)) cJSON_ReplaceItemInObjectCaseSensitive(p, "previous", cJSON_CreateString(""));
+        if (cJSON_IsString(pv) && bbf_version_identical(pv->valuestring, ver)) cJSON_ReplaceItemInObjectCaseSensitive(p, "previous", cJSON_CreateString(""));
     }
     cJSON_DeleteItemFromObjectCaseSensitive(vs, ver);
     /* the downgrade floor is kept even when every version is removed (replay of an old version stays refused) */
@@ -204,15 +205,15 @@ int bbf_pkg_remove(bbf_pkgmgr *pm, const char *id, const char *version, int forc
     const char *act;
     if (impact && icap) impact[0] = 0;
     if (!pm) return bbf_err(err, BBF_E_ARG, "pkg", "NULL handle");
-    if (!pkg_id_valid(id) || (version && *version && !pkg_semver_strict(version))) return bbf_err(err, BBF_E_ARG, "pkg", "invalid id/version");
+    if (!pkg_id_valid(id) || (version && *version && !bbf_version_package_valid(version))) return bbf_err(err, BBF_E_ARG, "pkg", "invalid id/version");
     if (!(p = pkg_reg_pkg(pm, id, 0))) return bbf_err(err, BBF_E_NOT_FOUND, "pkg", "%s is not installed", id);
     cJSON_ArrayForEach(v, cJSON_GetObjectItemCaseSensitive(p, "versions"))
-        if ((!version || !*version || !strcmp(v->string, version)) && nv < 32) bbf_strlcpy(vers[nv++], v->string, PKG_VER_MAX);
+        if ((!version || !*version || bbf_version_identical(v->string, version)) && nv < 32) bbf_strlcpy(vers[nv++], v->string, PKG_VER_MAX);
     if (!nv) return bbf_err(err, BBF_E_NOT_FOUND, "pkg", "%s@%s is not installed", id, version ? version : "*");
     act = pkg_reg_active(pm, id);
     /* checks first, all-or-nothing; force overrides dependents only — never pins and never a loaded module */
     for (i = 0; i < nv; i++) {
-        int is_act = act && !strcmp(act, vers[i]);
+        int is_act = act && bbf_version_identical(act, vers[i]);
         if (is_act && pm->is_loaded && pm->is_loaded(pm->loaded_user, id)) {
             if (impact && icap) snprintf(impact, icap, "loaded: %s@%s is in use", id, vers[i]);
             return bbf_err(err, BBF_E_BUSY, "pkg", "%s is loaded: unload it first (never deleted while in use)", id);
@@ -292,11 +293,13 @@ int bbf_pkg_native_entry(bbf_pkgmgr *pm, const char *id, char *dll_path, size_t 
     if ((rc = pkg_manifest_compatible(&m, pm->platform, pm->core_api, err)) != BBF_OK) { pkg_manifest_free(&m); return rc; }
     bbf_path_join(payload, sizeof payload, dir, "payload");
     bbf_path_join(p, sizeof p, payload, m.entry);
-    rc = bbf_sha256_file(p, h, &n);
+    rc = pkg_path_local(p, "native entry", err);
+    if (rc == BBF_OK) rc = bbf_sha256_file(p, h, &n);
     for (i = 0; rc == BBF_OK && i < m.nfiles; i++)
         if (!strcmp(m.files[i].path, m.entry) && (n != m.files[i].bytes || strcmp(h, m.files[i].sha256)))
             rc = bbf_err(err, BBF_E_VERIFY, "pkg", "%s: entry binary does not match the signed inventory", id);
     pkg_manifest_free(&m);
+    if (rc == BBF_E_FORBIDDEN) return rc;   /* path policy refusal is not a package defect */
     if (rc != BBF_OK) { pkg_set_state(pm, id, ver, "broken"); return rc == BBF_E_VERIFY ? rc : bbf_err(err, BBF_E_VERIFY, "pkg", "%s: entry binary missing", id); }
     if (strlen(p) >= cap) return bbf_err(err, BBF_E_ARG, "pkg", "output buffer too small");
     bbf_strlcpy(dll_path, p, cap);

@@ -24,22 +24,25 @@ int main(void) {
     int i, rc;
     bbf_error e;
     bbf_platform_init(&e);
-    {   /* F-08 strict canonical SemVer */
+    {   /* contract v1.1.0 version API as D uses it: package identity + ranges (F-08/F-13/F-15/F-17) */
         static const char *ok[] = { "0.0.0", "1.2.3", "10.20.30", "1.0.0-alpha", "1.0.0-alpha.1", "1.0.0-0.3.7", "1.0.0-x.7.z.92",
-                                    "1.0.0+20130313144700", "1.0.0-beta+exp.sha.5114f85", "1.0.0-rc.1+build.1", "999999999.0.0" };
+                                    "1.0.0-rc.1", "999999999.0.0" };
         static const char *no[] = { "", "1", "1.2", "v1.2.3", "01.2.3", "1.02.3", "1.2.03", "1.2.3-", "1.2.3+", "1.2.3-01",
-                                    "1.2.3-a..b", "1.2.3.4", " 1.2.3", "1.2.3 ", "1.2.3-α", "1.2.-3", "-1.2.3", "1.2.3+a+b",
-                                    "1000000000.0.0", "1.2.3-a_b" };
-        for (i = 0; i < (int)(sizeof ok / sizeof ok[0]); i++) { if (!pkg_semver_strict(ok[i])) printf("rejected %s\n", ok[i]); CHECK(pkg_semver_strict(ok[i])); }
-        for (i = 0; i < (int)(sizeof no / sizeof no[0]); i++) { if (pkg_semver_strict(no[i])) printf("accepted %s\n", no[i]); CHECK(!pkg_semver_strict(no[i])); }
-        CHECK(!pkg_semver_strict(NULL));
-        /* the shared lenient parser accepts some of these (F-08 open in A): D refuses them before comparison */
-        CHECK(bbf_version_valid("v1.2") == 1 && !pkg_semver_strict("v1.2"));
-        CHECK(pkg_constraint_strict("^1.0.0") && pkg_constraint_strict(">=1.0.0 <2.0.0") && pkg_constraint_strict("*") &&
-              pkg_constraint_strict("1.2.3") && pkg_constraint_strict("~1.2.0 || ^2.0.0") && pkg_constraint_strict("==1.0.0"));
-        CHECK(!pkg_constraint_strict("^1.0") && !pkg_constraint_strict(">=v1.0.0") && !pkg_constraint_strict("") &&
-              !pkg_constraint_strict("1.0.0 ||") && !pkg_constraint_strict("|| 1.0.0") && !pkg_constraint_strict("=>1.0.0") &&
-              !pkg_constraint_strict(NULL));
+                                    "1.2.3-a..b", "1.2.3.4", " 1.2.3", "1.2.3 ", "1.2.-3", "-1.2.3", "1.2.3-a_b",
+                                    "1.0.0+20130313144700", "1.0.0-beta+exp.sha.5114f85" /* build metadata: not a package version */ };
+        for (i = 0; i < (int)(sizeof ok / sizeof ok[0]); i++) { if (!bbf_version_package_valid(ok[i])) printf("rejected %s\n", ok[i]); CHECK(bbf_version_package_valid(ok[i])); }
+        for (i = 0; i < (int)(sizeof no / sizeof no[0]); i++) { if (bbf_version_package_valid(no[i])) printf("accepted %s\n", no[i]); CHECK(!bbf_version_package_valid(no[i])); }
+        CHECK(!bbf_version_package_valid(NULL));
+        CHECK(bbf_version_identical("1.2.3", "1.2.3") && !bbf_version_identical("1.2.3", "1.2.3-rc.1") && !bbf_version_identical("1.2.3", "v1.2.3"));
+        CHECK(bbf_version_valid("1.2.3+b") && bbf_version_cmp("1.2.3+b", "1.2.3") == 0 && !bbf_version_package_valid("1.2.3+b"));
+        CHECK(bbf_version_range_valid("^1.0.0") && bbf_version_range_valid(">=1.0.0 <2.0.0") && bbf_version_range_valid("*") &&
+              bbf_version_range_valid("1.2.3") && bbf_version_range_valid("~1.2.0 || ^2.0.0") && bbf_version_range_valid("==1.0.0") &&
+              bbf_version_range_valid("^1"));
+        CHECK(!bbf_version_range_valid(">=v1.0.0") && !bbf_version_range_valid("") && !bbf_version_range_valid("1.0.0 ||") &&
+              !bbf_version_range_valid("|| 1.0.0") && !bbf_version_range_valid("=>1.0.0") && !bbf_version_range_valid(NULL) &&
+              !bbf_version_range_valid("=1.2") && !bbf_version_range_valid("a || || b"));
+        /* pre-release admission rule (one rule for every operator) */
+        CHECK(!bbf_version_satisfies("1.2.4-rc.1", "~1.2.3") && !bbf_version_satisfies("1.2.4-rc.1", "*") && bbf_version_satisfies("1.2.4-rc.1", ">=1.2.4-rc.0 <1.3.0"));
     }
     {   /* manifest: positive controls */
         CHECK(parse("\"kind\":\"font\",\"signing_class\":\"data\",", GOOD_FILES, NULL) == BBF_OK);
@@ -70,7 +73,7 @@ int main(void) {
             { "\"kind\":\"font\",\"signing_class\":\"data\",", "\"archive\":{\"url\":\"a.zip\",\"sha256\":\"ABCD\",\"bytes\":1,\"unpacked_bytes\":3},"
               "\"files\":[{\"path\":\"a\",\"sha256\":\"1111111111111111111111111111111111111111111111111111111111111111\",\"bytes\":3}],", BBF_E_FORMAT, "bad hash" },
             { "\"kind\":\"font\",\"signing_class\":\"data\",", "\"dependencies\":[{\"id\":\"bb.t\",\"version\":\"^1.0.0\"}],", BBF_E_FORMAT, "self dependency" },
-            { "\"kind\":\"font\",\"signing_class\":\"data\",", "\"dependencies\":[{\"id\":\"bb.x\",\"version\":\"^1.0\"}],", BBF_E_FORMAT, "lenient constraint" },
+            { "\"kind\":\"font\",\"signing_class\":\"data\",", "\"dependencies\":[{\"id\":\"bb.x\",\"version\":\"=1.0\"}],", BBF_E_FORMAT, "partial operand with = (invalid range)" },
             { "\"kind\":\"font\",\"signing_class\":\"data\",", "\"dependencies\":[{\"id\":\"bb.x\",\"version\":\"^1.0.0\"},{\"id\":\"bb.x\",\"version\":\"^1.0.0\"}],", BBF_E_FORMAT, "duplicate dependency" },
             { "\"kind\":\"font\",\"signing_class\":\"data\",", "\"capabilities\":[\"font\"],", BBF_E_FORMAT, "capability without @major" },
             { "\"kind\":\"font\",\"signing_class\":\"data\",", "\"locales\":[\"de\"],", BBF_E_FORMAT, "unsupported locale" },

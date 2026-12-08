@@ -53,20 +53,20 @@ static int validate_catalog(const cJSON *c, bbf_error *err) {
                     *ms = cJSON_GetObjectItemCaseSensitive(e, "manifest_sha256"), *pl = cJSON_GetObjectItemCaseSensitive(e, "platforms"),
                     *deps = cJSON_GetObjectItemCaseSensitive(e, "dependencies"), *d;
         if (!cJSON_IsObject(e) || !cJSON_IsString(id) || !pkg_id_valid(id->valuestring) || !cJSON_IsString(ver) ||
-            !pkg_semver_strict(ver->valuestring) || !cJSON_IsString(kind) || bbf_pkg_class_of(kind->valuestring) == BBF_PKG_UNKNOWN ||
+            !bbf_version_package_valid(ver->valuestring) || !cJSON_IsString(kind) || bbf_pkg_class_of(kind->valuestring) == BBF_PKG_UNKNOWN ||
             !cJSON_IsString(mf) || !cJSON_IsString(ms) || !pkg_sha256_hex_valid(ms->valuestring) || !cJSON_IsArray(pl))
             return bbf_err(err, BBF_E_FORMAT, "pkg", "catalogue: invalid entry (id/version/kind/manifest/manifest_sha256/platforms)");
         if (deps) {
             if (!cJSON_IsArray(deps)) return bbf_err(err, BBF_E_FORMAT, "pkg", "catalogue: dependencies must be an array");
             cJSON_ArrayForEach(d, deps) {
                 const cJSON *di = cJSON_GetObjectItemCaseSensitive(d, "id"), *dv = cJSON_GetObjectItemCaseSensitive(d, "version");
-                if (!cJSON_IsString(di) || !pkg_id_valid(di->valuestring) || !cJSON_IsString(dv) || !pkg_constraint_strict(dv->valuestring))
+                if (!cJSON_IsString(di) || !pkg_id_valid(di->valuestring) || !cJSON_IsString(dv) || !bbf_version_range_valid(dv->valuestring))
                     return bbf_err(err, BBF_E_FORMAT, "pkg", "catalogue: bad dependency of %s", id->valuestring);
             }
         }
         for (e2 = e->next; e2; e2 = e2->next) {
             const cJSON *i2 = cJSON_GetObjectItemCaseSensitive(e2, "id"), *v2 = cJSON_GetObjectItemCaseSensitive(e2, "version");
-            if (cJSON_IsString(i2) && cJSON_IsString(v2) && !strcmp(i2->valuestring, id->valuestring) && !strcmp(v2->valuestring, ver->valuestring))
+            if (cJSON_IsString(i2) && cJSON_IsString(v2) && !strcmp(i2->valuestring, id->valuestring) && bbf_version_identical(v2->valuestring, ver->valuestring))
                 return bbf_err(err, BBF_E_FORMAT, "pkg", "catalogue: duplicate entry %s@%s", id->valuestring, ver->valuestring);
         }
     }
@@ -190,7 +190,7 @@ char *bbf_pkg_catalog_json(bbf_pkgmgr *pm, bbf_error *err) {
         const cJSON *pl = cJSON_GetObjectItemCaseSensitive(e, "platforms"), *q;
         int compat = 0;
         cJSON_ArrayForEach(q, pl) if (cJSON_IsString(q) && (!strcmp(q->valuestring, pm->platform) || !strcmp(q->valuestring, "any"))) compat = 1;
-        cJSON_AddStringToObject(x, "state", !compat ? "incompatible" : act && !strcmp(act, ver->valuestring) ? "active" : rv ? "installed" : "available");
+        cJSON_AddStringToObject(x, "state", !compat ? "incompatible" : act && bbf_version_identical(act, ver->valuestring) ? "active" : rv ? "installed" : "available");
         cJSON_AddItemToArray(arr, x);
     }
     s = cJSON_PrintUnformatted(o);

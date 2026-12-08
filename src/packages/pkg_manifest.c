@@ -105,7 +105,7 @@ int pkg_manifest_parse(const char *bytes, size_t n, pkg_manifest *m, bbf_error *
     TRY(get_str(root, "id", m->id, sizeof m->id, 1, err));
     if (!pkg_id_valid(m->id)) { rc = BAD(err, "manifest: invalid id \"%s\" (a-z0-9._-)", m->id); goto done; }
     TRY(get_str(root, "version", m->version, sizeof m->version, 1, err));
-    if (!pkg_semver_strict(m->version)) { rc = bbf_err(err, BBF_E_FORMAT, "pkg", "manifest: version \"%s\" is not canonical SemVer (F-08)", m->version); goto done; }
+    if (!bbf_version_package_valid(m->version)) { rc = bbf_err(err, BBF_E_FORMAT, "pkg", "manifest: version \"%s\" is not a package version (canonical SemVer, no build metadata; F-08/F-13)", m->version); goto done; }
     TRY(get_str(root, "kind", m->kind, sizeof m->kind, 1, err));
     m->cls = bbf_pkg_class_of(m->kind);
     if (m->cls == BBF_PKG_UNKNOWN) { rc = bbf_err(err, BBF_E_UNTRUSTED, "pkg", "manifest: unknown kind \"%s\" (PH02-DEC-014)", m->kind); goto done; }
@@ -164,7 +164,7 @@ int pkg_manifest_parse(const char *bytes, size_t n, pkg_manifest *m, bbf_error *
             TRY(get_str(it, "id", d->id, sizeof d->id, 1, err));
             TRY(get_str(it, "version", d->constraint, sizeof d->constraint, 1, err));
             if (!pkg_id_valid(d->id) || !strcmp(d->id, m->id)) { rc = BAD(err, "manifest: invalid or self dependency \"%s\"", d->id); goto done; }
-            if (!pkg_constraint_strict(d->constraint)) { rc = BAD(err, "manifest: dependency constraint \"%s\" invalid (strict SemVer)", d->constraint); goto done; }
+            if (!bbf_version_range_valid(d->constraint)) { rc = BAD(err, "manifest: dependency constraint \"%s\" invalid (bbf_version_range_valid)", d->constraint); goto done; }
             for (i = 0; i < m->ndeps; i++) if (!strcmp(m->deps[i].id, d->id)) { rc = BAD(err, "manifest: duplicate dependency \"%s\"", d->id); goto done; }
             m->ndeps++;
         }

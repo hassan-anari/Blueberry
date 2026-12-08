@@ -169,7 +169,8 @@ int main(void) {
     CHECK(bbf_pkg_plan(pm, "bb.conf", NULL, &j, &e) == BBF_E_DEPENDENCY && strstr(e.message, "conflicting"));
     CHECK(bbf_pkg_plan(pm, "bb.arm", NULL, &j, &e) == BBF_E_INCOMPATIBLE);
     CHECK(bbf_pkg_plan(pm, "bb.nothing", NULL, &j, &e) == BBF_E_NOT_FOUND);
-    CHECK(bbf_pkg_plan(pm, "bb.font", "^1.0", &j, &e) == BBF_E_ARG);              /* lenient constraint refused (F-08) */
+    CHECK(bbf_pkg_plan(pm, "bb.font", "=1.0", &j, &e) == BBF_E_ARG);              /* invalid range refused (bbf_version_range_valid) */
+    CHECK(bbf_pkg_plan(pm, "bb.font", "^1", &j, &e) == BBF_OK); bbf_free(j);    /* partial caret operand is a valid v1.1.0 range */
 
     /* ---- install closure: dependency first, installed once, then reused */
     {
@@ -265,6 +266,12 @@ int main(void) {
     /* ---- offline import of the older version is a downgrade (floor 1.1.0) -> refused */
     CHECK(bbf_pkg_import(pm, g_repo, "bb.font", "1.0.0", NULL, &e) == BBF_E_CONFLICT);
     CHECK(bbf_pkg_import(pm, "\\\\server\\share", "bb.font", "1.0.0", NULL, &e) == BBF_E_FORBIDDEN);   /* F-09 */
+    CHECK(bbf_pkg_import(pm, "\\\\?\\GLOBALROOT\\Device\\Mup\\srv\\share", "bb.font", "1.0.0", NULL, &e) == BBF_E_FORBIDDEN);   /* F-21 NT namespace */
+    {   /* v1.1.0: extraction refuses non-local archive and destination before opening anything */
+        bbf_extract_limits lim; lim.max_total_bytes = 1024; lim.max_file_bytes = 1024; lim.max_files = 4; lim.max_ratio = 10;
+        CHECK(bbf_extract_zip_safe("//server/share/a.zip", "x-out", &lim, 0, &e) == BBF_E_FORBIDDEN);
+        CHECK(bbf_extract_zip_safe("a.zip", "\\\\server\\share\\out", &lim, 0, &e) == BBF_E_FORBIDDEN);
+    }
     CHECK(bbf_pkg_import(pm, g_repo, "bb.font", "1.0", NULL, &e) == BBF_E_ARG);
 
     bbf_pkg_close(pm);

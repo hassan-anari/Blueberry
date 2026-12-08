@@ -58,7 +58,7 @@ int main(void) {
         if (pkg_manifest_parse(m2, mn, &pm, &e) == BBF_OK) {
             parsed_ok++;
             /* anything that parses still satisfies the schema invariants */
-            CHECK(pkg_id_valid(pm.id) && pkg_semver_strict(pm.version) && pm.cls != BBF_PKG_UNKNOWN);
+            CHECK(pkg_id_valid(pm.id) && bbf_version_package_valid(pm.version) && pm.cls != BBF_PKG_UNKNOWN);
             pkg_manifest_free(&pm);
         }
         free(m2);

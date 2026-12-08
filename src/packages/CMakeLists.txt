@@ -9,7 +9,7 @@
 # src/update/ (D-owned) is compiled into the same targets: the root build registers no separate update target and D
 # does not edit A's root CMakeLists.txt.
 set(BB_PKG_SOURCES
-  bbf_pkg_class.c pkg_semver.c pkg_manifest.c pkg_trust.c pkg_archive.c pkg_registry.c pkg_mgr.c pkg_catalog.c
+  bbf_pkg_class.c pkg_manifest.c pkg_trust.c pkg_archive.c pkg_registry.c pkg_mgr.c pkg_catalog.c
   pkg_resolve.c pkg_install.c pkg_ops.c)
 file(GLOB BB_UPDATE_SOURCES ${CMAKE_CURRENT_SOURCE_DIR}/../update/*.c)
 
@@ -30,10 +30,14 @@ if(NOT TARGET bb_dep_cjson OR NOT TARGET bb_dep_miniz)
   add_library(bb_packages STATIC bbf_pkg_class.c pkg_nodeps_stub.c)
   target_link_libraries(bb_packages PUBLIC bbf_core)
   bb_target_defaults(bb_packages)
+  set(BB_PACKAGES_REAL OFF PARENT_SCOPE)   # configuration record: stub (PH02-CR-001, D-06)
   return()
 endif()
 
 bb_pkg_library(bb_packages)
+# configuration record (PH02-CR-001, D-06): the real package manager is compiled into this build; read by the root
+# BUILD_CONFIG.txt (real_packages=1) and the configuration-aware tests/contract/test_stubs.c.
+set(BB_PACKAGES_REAL ON PARENT_SCOPE)
 if(BB_BUILD_TESTS)
   bb_pkg_library(bb_packages_testtrust)
   target_compile_definitions(bb_packages_testtrust PUBLIC BBF_PKG_TEST_TRUST=1)

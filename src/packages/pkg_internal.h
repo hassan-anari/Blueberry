@@ -42,13 +42,9 @@ enum {
 unsigned pkg_allow_bit_for_class(int cls);
 int pkg_allow_parse(const char *allow, unsigned *bits);
 
-/* ------------------------------------------------------------------ strict SemVer gate (F-08, D-local) */
-/* 1 when v is canonical SemVer 2.0.0: MAJOR.MINOR.PATCH, no leading zeros, no "v" prefix, valid pre-release/build
- * identifiers. The shared bbf_version_valid is lenient (PR #9 behaviour; F-08 correction pending in A); D refuses
- * anything this gate rejects BEFORE calling the shared comparator. */
-int pkg_semver_strict(const char *v);
-/* 1 when every version inside the constraint grammar of bbf_version_satisfies is strict and the grammar is valid */
-int pkg_constraint_strict(const char *c);
+/* Versions (contract v1.1.0, F-08/F-13/F-15/F-17): package/manifest/catalogue/pin versions are validated with
+ * bbf_version_package_valid, compared for identity with bbf_version_identical (never bbf_version_cmp()==0), ranges
+ * validated with bbf_version_range_valid before use. D-local SemVer validators were removed (one implementation). */
 
 /* ------------------------------------------------------------------ manifest */
 typedef struct pkg_dep { char id[PKG_ID_MAX]; char constraint[128]; } pkg_dep;
@@ -136,7 +132,8 @@ void pkg_store_dir(const bbf_pkgmgr *pm, const char *id, const char *ver, char *
 void pkg_report(bbf_pkgmgr *pm, const char *fmt, ...) BBF_PRINTF(2, 3);
 int pkg_free_bytes(bbf_pkgmgr *pm, const char *path, uint64_t *out);
 int pkg_new_txid(char out[40]);
-int pkg_local_path_ok(const char *path);        /* F-09: lexical refusal of UNC / device / network-share forms */
+/* bbf_path_is_local wrapper with a D error message; called before every security-sensitive open (v1.1.0) */
+int pkg_path_local(const char *path, const char *what, bbf_error *err);
 
 /* resolution (pkg_resolve.c): plan = ordered install list (dependencies first), deduplicated */
 typedef struct pkg_plan_item { char id[PKG_ID_MAX], version[PKG_VER_MAX]; int installed; uint64_t download, disk;

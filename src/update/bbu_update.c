@@ -59,7 +59,7 @@ static int fail(bbu *u, bbf_error *err) {   /* persist the last error for SET-05
 static int is_bad(bbu *u, const char *ver) {
     const cJSON *b, *x;
     b = cJSON_GetObjectItemCaseSensitive(u->st, "bad_versions");
-    cJSON_ArrayForEach(x, b) if (cJSON_IsString(x) && !strcmp(x->valuestring, ver)) return 1;
+    cJSON_ArrayForEach(x, b) if (cJSON_IsString(x) && bbf_version_identical(x->valuestring, ver)) return 1;
     return 0;
 }
 static void mark_bad(bbu *u, const char *ver) {
@@ -74,9 +74,9 @@ bbu *bbu_open(const bbu_config *cfg, const bbu_hooks *hooks, const pkg_trust *tr
     char *d = NULL;
     size_t n = 0;
     if (!cfg || !cfg->app_root || !cfg->temp_root || !cfg->current_version || !cfg->platform || !trust) { bbf_err(err, BBF_E_ARG, "update", "incomplete config"); return NULL; }
-    if (!pkg_semver_strict(cfg->current_version)) { bbf_err(err, BBF_E_ARG, "update", "running version \"%s\" is not canonical SemVer", cfg->current_version); return NULL; }
+    if (!bbf_version_package_valid(cfg->current_version)) { bbf_err(err, BBF_E_ARG, "update", "running version \"%s\" is not canonical SemVer", cfg->current_version); return NULL; }
     if (cfg->allow_prerelease) { bbf_err(err, BBF_E_UNSUPPORTED, "update", "pre-release channel is a future opt-in, not in Phase 02"); return NULL; }
-    if (!pkg_local_path_ok(cfg->app_root) || !pkg_local_path_ok(cfg->temp_root)) { bbf_err(err, BBF_E_FORBIDDEN, "update", "local paths only (F-09)"); return NULL; }
+    if (pkg_path_local(cfg->app_root, "app_root", err) != BBF_OK || pkg_path_local(cfg->temp_root, "temp_root", err) != BBF_OK) return NULL;
     if (strlen(cfg->app_root) > 700 || strlen(cfg->temp_root) > 700 || strlen(cfg->platform) >= 32) { bbf_err(err, BBF_E_ARG, "update", "path too long"); return NULL; }
     u = (bbu *)bbf_alloc(sizeof *u);
     if (!u) { bbf_err(err, BBF_E_INTERNAL, "update", "out of memory"); return NULL; }
@@ -158,7 +158,7 @@ static int parse_update_manifest(bbu *u, const char *d, size_t n, const char *ta
         if (!cJSON_IsNumber(v) || v->valuedouble != 1.0 || strcmp(product, "blueberry-core")) {
             rc = bbf_err(err, BBF_E_FORMAT, "update", "not a schema-1 blueberry-core update manifest"); goto out;
         }
-        if (!pkg_semver_strict(ver) || strcmp(ver, tag_ver)) {
+        if (!bbf_version_package_valid(ver) || !bbf_version_identical(ver, tag_ver)) {
             rc = bbf_err(err, BBF_E_VERIFY, "update", "signed version does not match the release tag %s (tag alone is never trusted)", tag_ver); goto out;
         }
         bbf_strlcpy(m->version, ver, sizeof m->version);
@@ -254,7 +254,7 @@ int bbu_check(bbu *u, int force, int *found, bbf_error *err) {
         const cJSON *tag = cJSON_GetObjectItemCaseSensitive(r, "tag_name");
         const char *tv;
         if (cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(r, "draft")) || cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(r, "prerelease"))) continue;
-        if (!cJSON_IsString(tag) || tag->valuestring[0] != 'v' || !pkg_semver_strict(tag->valuestring + 1)) continue;   /* never lexicographic */
+        if (!cJSON_IsString(tag) || tag->valuestring[0] != 'v' || !bbf_version_package_valid(tag->valuestring + 1)) continue;   /* never lexicographic */
         tv = tag->valuestring + 1;
         if (strchr(tv, '-')) continue;                                       /* stable channel: no pre-release tags */
         if (bbf_version_cmp(tv, sget(u, "current")) <= 0 || bbf_version_cmp(tv, sget(u, "floor")) <= 0 || is_bad(u, tv)) continue;
@@ -343,6 +343,7 @@ int bbu_download_and_stage(bbu *u, const bbf_progress *pr, bbf_error *err) {
         return fail(u, err);
     }
     bbf_path_join(dl, sizeof dl, u->temp, m.sha);
+    if ((rc = pkg_path_local(dl, "update download", err)) != BBF_OK || (rc = pkg_path_local(dst, "update version directory", err)) != BBF_OK) { pkg_manifest_free(&m.inv); return fail(u, err); }
     snprintf(part, sizeof part, "%s.part", dl);
     if (!bbf_exists(dl)) {
         const char *purl = cJSON_GetObjectItemCaseSensitive(cJSON_GetObjectItemCaseSensitive(u->st, "available"), "payload_url")->valuestring;
@@ -495,6 +496,7 @@ int bbu_recover_last_known_good(bbu *u, bbf_error *err) {
     bbf_strlcpy(prev, sget(u, "previous"), sizeof prev);
     if (!prev[0]) return bbf_err(err, BBF_E_STATE, "update", "no retained known-good version");
     vdir(u, prev, d, sizeof d);
+    if (pkg_path_local(d, "known-good version", err) != BBF_OK) return err ? err->code : BBF_E_FORBIDDEN;
     {   /* the retained version must still carry its signed manifest and intact inventory */
         char mp[PKG_PATH_MAX], sp[PKG_PATH_MAX], *mb = NULL, *sb = NULL;
         size_t mn = 0, sn = 0;

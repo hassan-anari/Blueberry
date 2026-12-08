@@ -120,6 +120,8 @@ int pkg_extract(const char *zip_path, const char *dst, const bbf_extract_limits 
     if (!zip_path || !dst || !lim) return bbf_err(err, BBF_E_ARG, "archive", "NULL argument");
     if (!lim->max_files || !lim->max_file_bytes || !lim->max_total_bytes || !lim->max_ratio)
         return bbf_err(err, BBF_E_ARG, "archive", "all limits must be set");
+    /* v1.1.0: archive and destination must be local through every existing component (no SMB, no link to a share) */
+    if ((rc = pkg_path_local(zip_path, "archive", err)) != BBF_OK || (rc = pkg_path_local(dst, "extraction destination", err)) != BBF_OK) return rc;
     if (bbf_exists(dst)) return bbf_err(err, BBF_E_UNSAFE, "archive", "destination exists (must be a fresh directory)");
     if ((rc = bbf_read_file(zip_path, &zdata, &zlen)) != BBF_OK) return bbf_err(err, rc, "archive", "cannot read %s", zip_path);
     zcap = lim->max_total_bytes + 1024u * 1024u;
@@ -198,6 +200,7 @@ int pkg_extract(const char *zip_path, const char *dst, const bbf_extract_limits 
             bbf_free(w.p);
             rc = bbf_err(err, BBF_E_UNSAFE, "archive", "%s: executable content (by signature) in a non-native package", st.m_filename); goto done;
         }
+        if ((rc = pkg_path_local(out, "extracted entry", err)) != BBF_OK) { bbf_free(w.p); goto done; }   /* re-checked right before the open */
         rc = bbf_write_file_atomic(out, w.n ? (const void *)w.p : (const void *)"", w.n);
         bbf_free(w.p);
         if (rc != BBF_OK) { rc = bbf_err(err, rc, "archive", "%s: write failed (%s)", st.m_filename, bbf_status_name(rc)); goto done; }

@@ -27,7 +27,7 @@ const cJSON *pkg_catalog_best(bbf_pkgmgr *pm, const char *id, const char *constr
     if (!pm->catalog) return NULL;
     cJSON_ArrayForEach(e, cJSON_GetObjectItemCaseSensitive(pm->catalog, "packages")) {
         const char *eid = cJSON_GetObjectItemCaseSensitive(e, "id")->valuestring, *ev = cJSON_GetObjectItemCaseSensitive(e, "version")->valuestring;
-        if (strcmp(eid, id) || !pkg_semver_strict(ev) || !entry_platform_ok(pm, e) || !entry_api_ok(pm, e)) continue;
+        if (strcmp(eid, id) || !bbf_version_package_valid(ev) || !entry_platform_ok(pm, e) || !entry_api_ok(pm, e)) continue;
         if (constraint && *constraint && !bbf_version_satisfies(ev, constraint)) continue;
         if (!best || bbf_version_cmp(ev, cJSON_GetObjectItemCaseSensitive(best, "version")->valuestring) > 0) best = e;
     }
@@ -97,7 +97,7 @@ static int resolve_rec(bbf_pkgmgr *pm, const char *id, const char *constraint, p
     {
         const char *ev = cJSON_GetObjectItemCaseSensitive(e, "version")->valuestring;
         cJSON *pk = pkg_reg_pkg(pm, id, 0), *fl = pk ? cJSON_GetObjectItemCaseSensitive(pk, "floor") : NULL;
-        if (act && root && bbf_version_cmp(ev, act) == 0) {
+        if (act && root && bbf_version_identical(ev, act)) {
             it = &p->items[p->n++];
             memset(it, 0, sizeof *it);
             bbf_strlcpy(it->id, id, sizeof it->id);
@@ -140,7 +140,7 @@ int pkg_resolve(bbf_pkgmgr *pm, const char *id, const char *constraint, pkg_plan
     memset(p, 0, sizeof *p);
     memset(&rs, 0, sizeof rs);
     if (!pkg_id_valid(id)) return bbf_err(err, BBF_E_ARG, "pkg", "invalid package id");
-    if (constraint && *constraint && !pkg_constraint_strict(constraint)) return bbf_err(err, BBF_E_ARG, "pkg", "constraint \"%s\" is not strict SemVer", constraint);
+    if (constraint && *constraint && !bbf_version_range_valid(constraint)) return bbf_err(err, BBF_E_ARG, "pkg", "constraint \"%s\" is not a valid range (bbf_version_range_valid)", constraint);
     if (!pm->catalog && !pkg_reg_active(pm, id)) return bbf_err(err, BBF_E_STATE, "pkg", "no verified catalogue loaded (fetch on explicit request, or load the cached copy)");
     return resolve_rec(pm, id, constraint, p, &rs, 1, err);
 }

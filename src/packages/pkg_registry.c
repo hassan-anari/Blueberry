@@ -112,7 +112,7 @@ int pkg_reg_pinned(bbf_pkgmgr *pm, const char *id, const char *ver, char *who, s
         const cJSON *pi = cJSON_GetObjectItemCaseSensitive(p, "id"), *pv = cJSON_GetObjectItemCaseSensitive(p, "version"),
                     *pp = cJSON_GetObjectItemCaseSensitive(p, "project");
         if (!cJSON_IsString(pi) || strcmp(pi->valuestring, id)) continue;
-        if (ver && (!cJSON_IsString(pv) || strcmp(pv->valuestring, ver))) continue;
+        if (ver && (!cJSON_IsString(pv) || !bbf_version_identical(pv->valuestring, ver))) continue;
         if (who && cap && cJSON_IsString(pp)) {
             size_t l = strlen(who);
             snprintf(who + l, cap - l, "%s%s@%s", l ? ", " : "", pp->valuestring, cJSON_IsString(pv) ? pv->valuestring : "?");

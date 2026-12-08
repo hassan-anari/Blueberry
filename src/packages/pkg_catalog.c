@@ -118,8 +118,8 @@ int pkg_catalog_accept(bbf_pkgmgr *pm, const char *data, size_t n, const char *s
     pm->catalog = c;
     pm->catalog_serial = serial;
     pm->catalog_stale = bbf_unix_ms() > expires;
-    cJSON_ReplaceItemInObjectCaseSensitive(pm->reg, "catalog_sha256", cJSON_CreateString(hex));
-    if (!cJSON_GetObjectItemCaseSensitive(pm->reg, "catalog_sha256")) cJSON_AddStringToObject(pm->reg, "catalog_sha256", hex);
+    if (cJSON_GetObjectItemCaseSensitive(pm->reg, "catalog_sha256")) cJSON_ReplaceItemInObjectCaseSensitive(pm->reg, "catalog_sha256", cJSON_CreateString(hex));
+    else cJSON_AddStringToObject(pm->reg, "catalog_sha256", hex);
     return pkg_reg_save(pm, err);
 }
 

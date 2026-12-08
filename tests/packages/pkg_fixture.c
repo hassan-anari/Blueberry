@@ -71,6 +71,7 @@ int fx_zip(const char *path, const fx_entry *e, int n) {
         if (!mz_zip_writer_add_mem(&z, e[i].name, e[i].data, e[i].len, MZ_BEST_COMPRESSION)) { mz_zip_writer_end(&z); return BBF_E_INTERNAL; }
     if (!mz_zip_writer_finalize_heap_archive(&z, &buf, &len)) { mz_zip_writer_end(&z); return BBF_E_INTERNAL; }
     rc = fx_write(path, buf, len);
+    mz_free(buf);
     mz_zip_writer_end(&z);
     return rc;
 }

@@ -108,7 +108,7 @@ static void json_shapes(bbf_store *s, const bbf_scope *sc, const char *cid, cons
     bbf_free(j);
     CHECK(bbf_pin_add(s, sc, "brand", sc->brand_id, "runtime.ffmpeg-min", "1.2.3", pin, &e) == BBF_OK);
     j = bbf_pin_list_json(s, sc, &e);
-    CHECK(keys_exact(j, "$", "id,holder_kind,holder_id,package_id,version,created_ms,released_ms,state,fenced,released_reason"));
+    CHECK(keys_exact(j, "$", "id,holder_kind,holder_id,package_id,version,created_ms,released_ms,state,fenced,released_reason,installed"));
     bbf_free(j);
     CHECK(bbf_approval_grant(s, sc, cid, 2, "owner", apr, &e) == BBF_OK && bbf_approval_check(s, sc, apr, &e) == BBF_OK);
     CHECK(bbf_content_ref_add(s, sc, cid, 2, "asset", aid, 1, ref, &e) == BBF_OK);

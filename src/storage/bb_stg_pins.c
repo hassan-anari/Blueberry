@@ -17,8 +17,9 @@
  *   P4 otherwise mark it verified (delete its state row) and succeed.
  * A crash between P1 and P3/P4 leaves a 'pending' pin: it still counts as a reference (fail-safe), is listed with
  * "state":"unverified" and can be released (D11-9); nothing is collected silently.
- * Residual (CR-C-06, raised): bbf_pin_add cannot tell whether the version was removed completely BEFORE P0 (its fence
- * already cleared); the caller must hold a registry observation of the version as installed. See HANDOFF. */
+ * Documented guarantee (contract v1.3.0, CR-C-06): bbf_pin_add never establishes installation; it cannot tell a version
+ * removed completely before P0 (fence set and cleared) or never installed from an installed one. Holders that need an
+ * installed package use bbf_pin_add_verified (installed-version membership, V0..V4, below). */
 #include "bb_stg_internal.h"
 #include <string.h>
 
@@ -38,11 +39,10 @@ static int pkg_id_ok(const char *p) {
     return 1;
 }
 
-int bbf_pin_add(bbf_store *s, const bbf_scope *sc, const char *holder_kind, const char *holder_id, const char *package_id,
-               const char *version, char out_pin_id[37], bbf_error *err) {
-    int rc;
-    if (out_pin_id) out_pin_id[0] = 0;
-    rc = bb_stg_check_scope(s, sc, err);
+/* scope, identity and holder checks shared by bbf_pin_add and bbf_pin_add_verified (nothing written) */
+static int pin_validate(bbf_store *s, const bbf_scope *sc, const char *holder_kind, const char *holder_id, const char *package_id,
+                        const char *version, char out_pin_id[37], bbf_error *err) {
+    int rc = bb_stg_check_scope(s, sc, err);
     if (rc) return rc;
     if (s->schema < 2) return bbf_err(err, BBF_E_STATE, "storage", "pins require schema 2");
     if (!out_pin_id || !holder_kind || !bb_stg_valid_id(holder_id) || !pkg_id_ok(package_id) || !bbf_version_package_valid(version))
@@ -60,8 +60,44 @@ int bbf_pin_add(bbf_store *s, const bbf_scope *sc, const char *holder_kind, cons
     } else if (strcmp(holder_kind, "template") != 0) {
         return bbf_err(err, BBF_E_ARG, "storage", "unknown holder kind");
     }
-    if (s->tx_depth) return bbf_err(err, BBF_E_STATE, "storage", "bbf_pin_add commits on its own: finish the explicit transaction first (D11-3)");
+    if (s->tx_depth) return bbf_err(err, BBF_E_STATE, "storage", "a pin commits on its own: finish the explicit transaction first (D11-3)");
     if (s->schema < 3) return bbf_err(err, BBF_E_STATE, "storage", "pins require schema 3");
+    return BBF_OK;
+}
+
+/* record a released pin (P3/V3): the pin stays listed with its reason; nothing is deleted */
+static void pin_release_reason(bbf_store *s, const char *pin_id, const char *why) {
+    int r3 = bb_stg_wbegin(s, NULL);
+    if (!r3) r3 = bb_stg_step_done(bb_stg_prep(s->db, "UPDATE package_pin SET released_ms=? WHERE id=? AND released_ms IS NULL", "Is", bbf_unix_ms(), pin_id));
+    if (!r3) r3 = bb_stg_step_done(bb_stg_prep(s->db, "UPDATE package_pin_state SET state='released', reason=?, updated_ms=? WHERE pin_id=?", "sIs", why, bbf_unix_ms(), pin_id));
+    r3 = bb_stg_wend(s, r3 ? bb_stg_map(s->db, r3, NULL, "release") : BBF_OK, NULL);
+    if (r3) bbf_log(BBF_LOG_WARN, "storage", "pin %s stays unverified (release failed: %s); it is listed and can be released", pin_id, bbf_status_name(r3));
+}
+
+/* P1/V1: the pin and its 'pending' state with the epoch read at P0/V0, one durable transaction */
+static int pin_commit_pending(bbf_store *s, const bbf_scope *sc, const char *holder_kind, const char *holder_id, const char *package_id,
+                              const char *version, const char *epoch, char out_pin_id[37], bbf_error *err) {
+    int rc;
+    if (bb_stg_uuid(out_pin_id)) { out_pin_id[0] = 0; return bbf_err(err, BBF_E_INTERNAL, "storage", "no OS randomness for ids"); }
+    rc = bb_stg_wbegin(s, err);
+    if (rc) { out_pin_id[0] = 0; return rc; }
+    rc = bb_stg_step_done(bb_stg_prep(s->db, "INSERT INTO package_pin(id,workspace_id,brand_id,holder_kind,holder_id,package_id,version,created_ms)"
+                                             " VALUES(?,?,?,?,?,?,?,?)", "sssssssI", out_pin_id, sc->workspace_id, sc->brand_id, holder_kind,
+                                      holder_id, package_id, version, bbf_unix_ms()));
+    if (!rc) rc = bb_stg_step_done(bb_stg_prep(s->db, "INSERT INTO package_pin_state(pin_id,state,epoch,reason,updated_ms) VALUES(?,'pending',?,NULL,?)",
+                                               "ssI", out_pin_id, epoch, bbf_unix_ms()));
+    if (rc) rc = bb_stg_map(s->db, rc, err, "pin");
+    rc = bb_stg_wend(s, rc, err);
+    if (rc) out_pin_id[0] = 0;
+    return rc;
+}
+
+int bbf_pin_add(bbf_store *s, const bbf_scope *sc, const char *holder_kind, const char *holder_id, const char *package_id,
+               const char *version, char out_pin_id[37], bbf_error *err) {
+    int rc;
+    if (out_pin_id) out_pin_id[0] = 0;
+    rc = pin_validate(s, sc, holder_kind, holder_id, package_id, version, out_pin_id, err);
+    if (rc) return rc;
     {
         int fenced = 1;
         char e0[80], e1[80];
@@ -69,17 +105,8 @@ int bbf_pin_add(bbf_store *s, const bbf_scope *sc, const char *holder_kind, cons
         rc = bb_stg_fence_probe(package_id, version, &fenced, e0, err);                       /* P0 */
         if (rc) return rc;
         if (fenced) return bbf_err(err, BBF_E_STATE, "storage", "%s %s is being removed (fenced): pin refused", package_id, version);
-        if (bb_stg_uuid(out_pin_id)) return bbf_err(err, BBF_E_INTERNAL, "storage", "no OS randomness for ids");
-        rc = bb_stg_wbegin(s, err);                                                           /* P1 */
-        if (rc) { out_pin_id[0] = 0; return rc; }
-        rc = bb_stg_step_done(bb_stg_prep(s->db, "INSERT INTO package_pin(id,workspace_id,brand_id,holder_kind,holder_id,package_id,version,created_ms)"
-                                                 " VALUES(?,?,?,?,?,?,?,?)", "sssssssI", out_pin_id, sc->workspace_id, sc->brand_id, holder_kind,
-                                          holder_id, package_id, version, bbf_unix_ms()));
-        if (!rc) rc = bb_stg_step_done(bb_stg_prep(s->db, "INSERT INTO package_pin_state(pin_id,state,epoch,reason,updated_ms) VALUES(?,'pending',?,NULL,?)",
-                                                   "ssI", out_pin_id, e0, bbf_unix_ms()));
-        if (rc) rc = bb_stg_map(s->db, rc, err, "pin");
-        rc = bb_stg_wend(s, rc, err);
-        if (rc) { out_pin_id[0] = 0; return rc; }
+        rc = pin_commit_pending(s, sc, holder_kind, holder_id, package_id, version, e0, out_pin_id, err);   /* P1 */
+        if (rc) return rc;
         bbf_crash_point("storage.pin.after_commit");
         PIN_HOOK();
         {
@@ -91,11 +118,7 @@ int bbf_pin_add(bbf_store *s, const bbf_scope *sc, const char *holder_kind, cons
         }
         bbf_crash_point("storage.pin.after_probe");
         if (why) {                                                                           /* P3 */
-            int r3 = bb_stg_wbegin(s, NULL);
-            if (!r3) r3 = bb_stg_step_done(bb_stg_prep(s->db, "UPDATE package_pin SET released_ms=? WHERE id=? AND released_ms IS NULL", "Is", bbf_unix_ms(), out_pin_id));
-            if (!r3) r3 = bb_stg_step_done(bb_stg_prep(s->db, "UPDATE package_pin_state SET state='released', reason=?, updated_ms=? WHERE pin_id=?", "sIs", why, bbf_unix_ms(), out_pin_id));
-            r3 = bb_stg_wend(s, r3 ? bb_stg_map(s->db, r3, NULL, "release") : BBF_OK, NULL);
-            if (r3) bbf_log(BBF_LOG_WARN, "storage", "pin %s stays unverified (release failed: %s); it is listed and can be released", out_pin_id, bbf_status_name(r3));
+            pin_release_reason(s, out_pin_id, why);
             out_pin_id[0] = 0;
             return rc;
         }
@@ -111,6 +134,68 @@ int bbf_pin_add(bbf_store *s, const bbf_scope *sc, const char *holder_kind, cons
         }
         return BBF_OK;
     }
+}
+
+/* v1.3.0 (PH02-CR-003, resolves CR-C-06): pin a version the registry's authoritative membership says is INSTALLED.
+ *   V0 fresh membership probe (new connection, new read transaction): valid set, member, not fenced -> else BBF_E_STATE
+ *      (BBF_E_UNAVAILABLE / BBF_E_BUSY when it cannot be read), nothing written;
+ *   V1 commit the pin 'pending' with the V0 registry epoch (durable, refused inside an explicit transaction: D11-3);
+ *   V2 AFTER V1 returned: a second fresh probe; the incarnation and the whole epoch (every fence and membership event of
+ *      ANY version) must be unchanged and the version still a valid, unfenced member;
+ *   V3 otherwise release it with the reason (registry_changed for a new incarnation or any event, membership_invalid,
+ *      fenced, not_installed, registry_unreadable) and fail; out_pin_id cleared, the released pin stays listed;
+ *   V4 mark it verified and record the historical installed proof (package_pin_installed) in ONE transaction.
+ * No caller observation is an input: storage decides only from its own fresh reads (S10). A crash between V1 and V3/V4
+ * leaves a 'pending' pin: listed unverified with "installed": false, counted, releasable (S13, D11-9). */
+int bbf_pin_add_verified(bbf_store *s, const bbf_scope *sc, const char *holder_kind, const char *holder_id, const char *package_id,
+                         const char *version, char out_pin_id[37], bbf_error *err) {
+    bb_stg_member_state v0, v2;
+    const char *why = NULL;
+    int rc;
+    if (out_pin_id) out_pin_id[0] = 0;
+    rc = pin_validate(s, sc, holder_kind, holder_id, package_id, version, out_pin_id, err);
+    if (rc) return rc;
+    if (s->schema < 4) return bbf_err(err, BBF_E_STATE, "storage", "verified pins require workspace schema 4");
+    rc = bb_stg_member_probe(package_id, version, &v0, err);                                  /* V0 */
+    if (rc) return rc;
+    if (!v0.valid) return bbf_err(err, BBF_E_STATE, "storage", "installed-version membership is not verified yet (INVALID): %s %s cannot be pinned", package_id, version);
+    if (v0.fenced) return bbf_err(err, BBF_E_STATE, "storage", "%s %s is being removed (fenced): pin refused", package_id, version);
+    if (!v0.member) return bbf_err(err, BBF_E_STATE, "storage", "%s %s is not installed: pin refused", package_id, version);
+    rc = pin_commit_pending(s, sc, holder_kind, holder_id, package_id, version, v0.epoch, out_pin_id, err);   /* V1 */
+    if (rc) return rc;
+    bbf_crash_point("storage.pinv.after_commit");
+    PIN_HOOK();
+    {
+        bbf_error e2;
+        int prc = bb_stg_member_probe(package_id, version, &v2, &e2);                       /* V2 */
+        if (prc) { why = "registry_unreadable"; rc = prc; if (err) *err = e2; }
+        else if (strcmp(v0.incarnation, v2.incarnation) != 0) why = "registry_changed";
+        else if (!v2.valid) why = "membership_invalid";
+        else if (v2.fenced) why = "fenced";
+        else if (!v2.member) why = "not_installed";
+        else if (strcmp(v0.epoch, v2.epoch) != 0) why = "registry_changed";
+        if (why && !prc)
+            rc = bbf_err(err, BBF_E_STATE, "storage", "%s %s: %s while the pin was committed: pin released", package_id, version,
+                         !strcmp(why, "registry_changed") ? "the registry changed" : !strcmp(why, "membership_invalid") ? "membership became unverified" :
+                         !strcmp(why, "fenced") ? "the version was fenced" : "the version was removed");
+    }
+    bbf_crash_point("storage.pinv.after_probe");
+    if (why) {                                                                               /* V3 */
+        pin_release_reason(s, out_pin_id, why);
+        out_pin_id[0] = 0;
+        return rc;
+    }
+    rc = bb_stg_wbegin(s, err);                                                               /* V4 */
+    if (!rc) {
+        rc = bb_stg_step_done(bb_stg_prep(s->db, "DELETE FROM package_pin_state WHERE pin_id=? AND state='pending'", "s", out_pin_id));
+        if (!rc && sqlite3_changes(s->db) != 1) rc = SQLITE_CONSTRAINT;
+        if (!rc) rc = bb_stg_step_done(bb_stg_prep(s->db, "INSERT INTO package_pin_installed(pin_id, epoch, verified_ms) VALUES(?,?,?)", "ssI",
+                                                   out_pin_id, v2.epoch, bbf_unix_ms()));
+        if (rc) rc = bb_stg_map(s->db, rc, err, "pin verify");
+        rc = bb_stg_wend(s, rc, err);
+    }
+    if (rc) { out_pin_id[0] = 0; return rc; }   /* not recorded: stays 'pending' (listed unverified, counted) */
+    return BBF_OK;
 }
 
 int bbf_pin_release(bbf_store *s, const bbf_scope *sc, const char *pin_id, bbf_error *err) {
@@ -143,13 +228,22 @@ char *bbf_pin_list_json(bbf_store *s, const bbf_scope *sc, bbf_error *err) {
     int first = 1, n = 0;
     fence_cache fc[16];
     if (bb_stg_check_scope(s, sc, err)) return NULL;
-    st = bb_stg_prep(s->db, s->schema >= 3 ?
-        "SELECT p.id,p.holder_kind,p.holder_id,p.package_id,p.version,p.created_ms,p.released_ms,"
-        " CASE WHEN p.released_ms IS NOT NULL THEN 'released' WHEN ps.state='pending' THEN 'unverified' WHEN ps.state='restored' THEN 'restored'"
-        " ELSE 'verified' END, ps.reason FROM package_pin p LEFT JOIN package_pin_state ps ON ps.pin_id=p.id"
-        " WHERE p.workspace_id=? AND p.brand_id=? ORDER BY p.created_ms, p.id" :
-        "SELECT id,holder_kind,holder_id,package_id,version,created_ms,released_ms, CASE WHEN released_ms IS NULL THEN 'verified'"
-        " ELSE 'released' END, NULL FROM package_pin WHERE workspace_id=? AND brand_id=? ORDER BY created_ms, id", "ss", sc->workspace_id, sc->brand_id);
+    {
+        static const char *const Q4 =
+            "SELECT p.id,p.holder_kind,p.holder_id,p.package_id,p.version,p.created_ms,p.released_ms,"
+            " CASE WHEN p.released_ms IS NOT NULL THEN 'released' WHEN ps.state='pending' THEN 'unverified' WHEN ps.state='restored' THEN 'restored'"
+            " ELSE 'verified' END, ps.reason, pi.pin_id IS NOT NULL FROM package_pin p LEFT JOIN package_pin_state ps ON ps.pin_id=p.id"
+            " LEFT JOIN package_pin_installed pi ON pi.pin_id=p.id WHERE p.workspace_id=? AND p.brand_id=? ORDER BY p.created_ms, p.id";
+        static const char *const Q3 =
+            "SELECT p.id,p.holder_kind,p.holder_id,p.package_id,p.version,p.created_ms,p.released_ms,"
+            " CASE WHEN p.released_ms IS NOT NULL THEN 'released' WHEN ps.state='pending' THEN 'unverified' WHEN ps.state='restored' THEN 'restored'"
+            " ELSE 'verified' END, ps.reason, 0 FROM package_pin p LEFT JOIN package_pin_state ps ON ps.pin_id=p.id"
+            " WHERE p.workspace_id=? AND p.brand_id=? ORDER BY p.created_ms, p.id";
+        static const char *const Q2 =
+            "SELECT id,holder_kind,holder_id,package_id,version,created_ms,released_ms, CASE WHEN released_ms IS NULL THEN 'verified'"
+            " ELSE 'released' END, NULL, 0 FROM package_pin WHERE workspace_id=? AND brand_id=? ORDER BY created_ms, id";
+        st = bb_stg_prep(s->db, s->schema >= 4 ? Q4 : s->schema >= 3 ? Q3 : Q2, "ss", sc->workspace_id, sc->brand_id);
+    }
     if (!st) { bbf_err(err, BBF_E_DB, "storage", "pin list failed"); return NULL; }
     memset(&b, 0, sizeof b);
     bb_stg_buf_add(&b, "[");
@@ -181,8 +275,10 @@ char *bbf_pin_list_json(bbf_store *s, const bbf_scope *sc, bbf_error *err) {
         else bb_stg_buf_fmt(&b, ",\"released_ms\":%lld", (long long)sqlite3_column_int64(st, 6));
         bb_stg_buf_add(&b, ",\"state\":"); bb_stg_buf_json_str(&b, bb_stg_col(st, 7));
         bb_stg_buf_add(&b, f < 0 ? ",\"fenced\":null" : f ? ",\"fenced\":true" : ",\"fenced\":false");
-        if (sqlite3_column_type(st, 8) == SQLITE_NULL) bb_stg_buf_add(&b, ",\"released_reason\":null}");
-        else { bb_stg_buf_add(&b, ",\"released_reason\":"); bb_stg_buf_json_str(&b, bb_stg_col(st, 8)); bb_stg_buf_add(&b, "}"); }
+        if (sqlite3_column_type(st, 8) == SQLITE_NULL) bb_stg_buf_add(&b, ",\"released_reason\":null");
+        else { bb_stg_buf_add(&b, ",\"released_reason\":"); bb_stg_buf_json_str(&b, bb_stg_col(st, 8)); }
+        /* v1.3.0 "installed": historical proof recorded at V4 of bbf_pin_add_verified (CR3-03: never current installation) */
+        bb_stg_buf_add(&b, sqlite3_column_int(st, 9) ? ",\"installed\":true}" : ",\"installed\":false}");
     }
     sqlite3_finalize(st);
     bb_stg_buf_add(&b, "]");

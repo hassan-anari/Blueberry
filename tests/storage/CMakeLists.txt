@@ -31,5 +31,6 @@ bb_storage_test(test_storage_settings)    # app settings: defaults, corrupt fall
 bb_storage_test(test_storage_faults)      # disk full (VFS injection), busy/timeout, cancel, concurrency, WAL recovery
 bb_storage_test(test_storage_ext)         # v1.1.0 adoption: JSON key sets, asset path policy, pin identity, cross-process lock
 bb_storage_test(test_storage_pkgreg)      # package registry persistence for D (CR-C-05 proposal): migration, CAS, journal, crash
+bb_storage_test(test_storage_membership) # v1.3.0 CR-003: installed-version membership, schema 3, bbf_pin_add_verified, S1..S19
 bb_storage_test(test_storage_winpaths)    # long Unicode paths, sharing violations, disk full, backup integrity
 bb_storage_test(test_storage_measure)     # footprint + open/recovery timing (reports numbers; bounds are generous)

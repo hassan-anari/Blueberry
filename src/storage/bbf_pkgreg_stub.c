@@ -1,4 +1,5 @@
-/* Stub configuration of the shared package registry (include/bbf/bbf_pkgreg.h, PH02-DEC-011, contract v1.2.0).
+/* Stub configuration of the shared package registry (include/bbf/bbf_pkgreg.h, PH02-DEC-011, contract v1.2.0;
+ * v1.3.0 PH02-CR-003 membership functions included).
  * Owner: C-STORAGE. Compiled only when no SQLite target exists (BB_FETCH_DEPS=OFF). Fail closed: every function returns
  * BBF_E_NOT_IMPLEMENTED (handles and owned strings: NULL + err), out-parameters are cleared, and bbf_pkgreg_fenced
  * returns BBF_E_NOT_IMPLEMENTED, which callers treat as fenced. Nothing is ever reported as success. */
@@ -37,3 +38,14 @@ int bbf_pkgreg_restore(const char *packages_root, const char *backup_path, bbf_e
     return NI("bbf_pkgreg_restore");
 }
 int bbf_pkgreg_bind_storage(const char *packages_root, bbf_error *err) { (void)packages_root; return NI("bbf_pkgreg_bind_storage"); }
+/* v1.3.0 (PH02-CR-003 §7 C4): membership is never established without the real storage (callers: "not installed") */
+int bbf_pkgreg_commit_ex(bbf_pkgreg *r, const bbf_pkgreg_commit_req *q, const bbf_pkgreg_installed_change *m, int64_t *new_rev, bbf_error *err) {
+    (void)r; (void)q; (void)m;
+    if (new_rev) *new_rev = 0;
+    return NI("bbf_pkgreg_commit_ex");
+}
+int bbf_pkgreg_installed(bbf_pkgreg *r, const char *package_id, const char *version) {
+    (void)r; (void)package_id; (void)version;
+    return BBF_E_NOT_IMPLEMENTED;   /* < 0: callers treat it as not installed */
+}
+char *bbf_pkgreg_membership_json(bbf_pkgreg *r, bbf_error *err) { (void)r; NI("bbf_pkgreg_membership_json"); return NULL; }

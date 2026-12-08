@@ -111,6 +111,12 @@ int bb_stg_pkgreg_bound(char *out, size_t cap);
  * *fenced 1/0, epoch = "<incarnation>:<last fence event seq>" for that (id, version). Any failure is a negative status
  * (callers treat it as fenced). */
 int bb_stg_fence_probe(const char *package_id, const char *version, int *fenced, char epoch[80], bbf_error *err);
+/* v1.3.0 (CR-003): fresh read (new connection, new read transaction, shared packages lock without waiting) of the
+ * installed-version membership for bbf_pin_add_verified V0/V2: validity, membership and fence of (id, version), and the
+ * registry epoch "<incarnation>:<max fence event seq>:<max membership event seq>" over ALL versions. A registry not yet
+ * migrated to schema 3 reads as INVALID. Any failure is a negative status (callers refuse the pin). */
+typedef struct bb_stg_member_state { int valid, member, fenced; char incarnation[40]; char epoch[80]; } bb_stg_member_state;
+int bb_stg_member_probe(const char *package_id, const char *version, bb_stg_member_state *out, bbf_error *err);
 /* known-workspace set (D11-1): <user_root>/workspace-set/<id> markers */
 int bb_stg_ws_mark_known(const bbf_store_config *cfg, const char *id);
 #define BB_STG_PIN_RECONCILE "pins.reconcile"   /* D11-6 marker in a restored workspace directory */

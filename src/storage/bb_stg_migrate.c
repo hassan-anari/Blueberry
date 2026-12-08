@@ -19,6 +19,7 @@
 #include "migrations/m0001_identity.h"
 #include "migrations/m0002_operations.h"
 #include "migrations/m0003_pin_verify.h"
+#include "migrations/m0004_pin_installed.h"
 
 typedef struct bb_migration {
     int version;
@@ -32,6 +33,7 @@ static const bb_migration MIGRATIONS[] = {
     { 1, "0001_identity", M0001_UP, NULL, NULL },
     { 2, "0002_operations", M0002_UP, M0002_DOWN, M0002_DOWN_EMPTY },
     { 3, "0003_pin_verify", M0003_UP, M0003_DOWN, M0003_DOWN_EMPTY },
+    { 4, "0004_pin_installed", M0004_UP, M0004_DOWN, M0004_DOWN_EMPTY },
 };
 #define N_MIGRATIONS ((int)(sizeof MIGRATIONS / sizeof MIGRATIONS[0]))
 

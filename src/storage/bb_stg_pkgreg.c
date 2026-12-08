@@ -12,6 +12,16 @@
  *   2  pkgreg_fence (active fences, one per (package_id, version)), pkgreg_fence_event (append-only history of every
  *      fence set/clear with the document rev of its commit), meta "incarnation" (random id, renewed by every restore)
  *      and "legacy_checked" (the one-time legacy import decision, D11-8).
+ *   3  (contract v1.3.0, PH02-CR-003 r2, CR3-01) installed-version membership: pkgreg_member (the authoritative set of
+ *      installed (package_id, version) pairs, written only by D through bbf_pkgreg_commit_ex, never derived from the
+ *      document), pkgreg_member_event (append-only history of every add/remove/reset/valid/invalid with its commit rev),
+ *      meta "membership_valid" (0/1) and pkgreg_migration (registered steps with their SHA-256 checksums, verified at
+ *      every open). The migration to 3 runs only after a verified pre-migration backup kept beside the database
+ *      (packages.db.pre-migration-s<from>-<ms>); the migrated set starts INVALID, so does a new database, a legacy
+ *      import, a restore and a reset, until D commits mark_valid. A database whose schema is newer than this build is
+ *      refused (BBF_E_INCOMPATIBLE) before anything is read beyond its user_version, written or migrated.
+ * Registry epoch for bbf_pin_add_verified (V0..V4): "<incarnation>:<max fence_event seq>:<max member_event seq>" over
+ * ALL versions, so any fence or membership event, and any restore (new incarnation), between V0 and V2 is detected.
  * Fence epoch (D11-2, adversarial interleaving "fence read after fence retirement"): for one (package_id, version) the
  * epoch is "<incarnation>:<max fence_event seq>". bbf_pin_add reads it before committing the pin and again, in a fresh
  * read, after the commit; any difference (a fence was set or cleared, or packages.db was restored, in between) means
@@ -26,7 +36,7 @@
 #include <string.h>
 
 #define PKGREG_BUSY_MS 2000
-#define PKGREG_LATEST 2
+#define PKGREG_LATEST 3
 
 struct bbf_pkgreg {
     sqlite3 *db;
@@ -59,6 +69,20 @@ static const char *const PKGREG_M2 =
     "CREATE TRIGGER pkgreg_fence_event_no_delete BEFORE DELETE ON pkgreg_fence_event BEGIN"
     "  SELECT RAISE(ABORT, 'immutable: fence history is append-only'); END;"
     "PRAGMA user_version = 2;";
+static const char *const PKGREG_M3 =
+    "CREATE TABLE pkgreg_migration(version INTEGER PRIMARY KEY, checksum TEXT NOT NULL CHECK(length(checksum) = 64),"
+    "  applied_ms INTEGER NOT NULL) STRICT;"
+    "CREATE TABLE pkgreg_member(package_id TEXT NOT NULL CHECK(length(package_id) BETWEEN 1 AND 128 AND"
+    "  package_id NOT GLOB '*[^a-z0-9._-]*'), version TEXT NOT NULL CHECK(length(version) BETWEEN 1 AND 64),"
+    "  since_rev INTEGER NOT NULL, PRIMARY KEY(package_id, version)) STRICT;"
+    "CREATE TABLE pkgreg_member_event(seq INTEGER PRIMARY KEY AUTOINCREMENT, package_id TEXT, version TEXT,"
+    "  kind TEXT NOT NULL CHECK(kind IN ('add','remove','reset','valid','invalid')), note TEXT, rev INTEGER NOT NULL,"
+    "  ms INTEGER NOT NULL);"
+    "CREATE TRIGGER pkgreg_member_event_no_update BEFORE UPDATE ON pkgreg_member_event BEGIN"
+    "  SELECT RAISE(ABORT, 'immutable: membership history is append-only'); END;"
+    "CREATE TRIGGER pkgreg_member_event_no_delete BEFORE DELETE ON pkgreg_member_event BEGIN"
+    "  SELECT RAISE(ABORT, 'immutable: membership history is append-only'); END;"
+    "PRAGMA user_version = 3;";
 
 /* ---------------------------------------------------------------- storage binding (bbf_pkgreg_bind_storage) */
 static char g_bound[BB_STG_PATH_MAX];
@@ -123,6 +147,13 @@ static int64_t q_int(sqlite3 *db, const char *sql, int64_t def) {
     sqlite3_finalize(st);
     return v;
 }
+static int64_t q_int_ss(sqlite3 *db, const char *sql, const char *a, const char *b) {
+    sqlite3_stmt *st = bb_stg_prep(db, sql, "ss", a, b);
+    int64_t v = -1;
+    if (st && sqlite3_step(st) == SQLITE_ROW) v = sqlite3_column_int64(st, 0);
+    sqlite3_finalize(st);
+    return v;
+}
 static int meta_get(sqlite3 *db, const char *k, char *out, size_t cap) {
     sqlite3_stmt *st = bb_stg_prep(db, "SELECT v FROM pkgreg_meta WHERE k=?", "s", k);
     int found = 0;
@@ -130,6 +161,10 @@ static int meta_get(sqlite3 *db, const char *k, char *out, size_t cap) {
     if (st && sqlite3_step(st) == SQLITE_ROW) { found = 1; if (out) bbf_strlcpy(out, bb_stg_col(st, 0), cap); }
     sqlite3_finalize(st);
     return found;
+}
+static int meta_get_is(sqlite3 *db, const char *k, const char *want) {
+    char v[40];
+    return meta_get(db, k, v, sizeof v) && !strcmp(v, want);
 }
 static int meta_put(sqlite3 *db, const char *k, const char *v) {
     return bb_stg_step_done(bb_stg_prep(db, "INSERT INTO pkgreg_meta(k, v) VALUES(?, ?) ON CONFLICT(k) DO UPDATE SET v=excluded.v", "ss", k, v));
@@ -167,11 +202,67 @@ static int rollback_map(sqlite3 *db, int rc, bbf_error *err, const char *what) {
     return code ? code : bbf_err(err, BBF_E_DB, "storage", "%s failed", what);
 }
 
+static int64_t doc_rev(sqlite3 *db) { return q_int(db, "SELECT COALESCE((SELECT rev FROM pkgreg_doc WHERE id=1), 0)", 0); }
+static int member_event(sqlite3 *db, const char *id, const char *ver, const char *kind, const char *note, int64_t rev) {
+    return bb_stg_step_done(bb_stg_prep(db, "INSERT INTO pkgreg_member_event(package_id, version, kind, note, rev, ms) VALUES(?,?,?,?,?,?)",
+                                        "ssssII", id, ver, kind, note, rev, bbf_unix_ms()));
+}
+/* mark the membership set INVALID (inside the caller's transaction) and record why */
+static int membership_invalidate(sqlite3 *db, const char *note, int64_t rev) {
+    int rc = meta_put(db, "membership_valid", "0");
+    if (!rc) rc = member_event(db, NULL, NULL, "invalid", note, rev);
+    return rc;
+}
+/* registered steps: SHA-256 of each step's SQL is the step's recorded identity (pkgreg_migration, schema >= 3) */
+static const char *step_sql(int v) { return v == 1 ? PKGREG_M1 : v == 2 ? PKGREG_M2 : v == 3 ? PKGREG_M3 : NULL; }
+static void step_sum(int v, char out[65]) {
+    const char *q = step_sql(v);
+    if (bbf_sha256_hex(q, strlen(q), out) != BBF_OK) out[0] = 0;
+    out[64] = 0;
+}
+/* schema step 3 inside the caller's transaction: membership tables, registered checksums of steps 1..3, set INVALID */
+static int apply_m3(sqlite3 *db, const char *note) {
+    int rc = sqlite3_exec(db, PKGREG_M3, NULL, NULL, NULL), v;
+    for (v = 1; !rc && v <= 3; v++) {
+        char sum[65];
+        step_sum(v, sum);
+        rc = bb_stg_step_done(bb_stg_prep(db, "INSERT INTO pkgreg_migration(version, checksum, applied_ms) VALUES(?,?,?)", "isI", v, sum, bbf_unix_ms()));
+    }
+    if (!rc) rc = membership_invalidate(db, note, doc_rev(db));
+    return rc;
+}
+static int verify_steps(sqlite3 *db, int v, bbf_error *err) {
+    int i;
+    if (v < 3) return BBF_OK;   /* steps 1 and 2 predate the registry; they are registered when step 3 runs */
+    for (i = 1; i <= v; i++) {
+        char sum[65], have[80];
+        sqlite3_stmt *st = bb_stg_prep(db, "SELECT checksum FROM pkgreg_migration WHERE version=?", "i", i);
+        int ok = st && sqlite3_step(st) == SQLITE_ROW;
+        if (ok) bbf_strlcpy(have, bb_stg_col(st, 0), sizeof have);
+        sqlite3_finalize(st);
+        step_sum(i, sum);
+        if (!ok || strcmp(have, sum) != 0)
+            return bbf_err(err, BBF_E_FORMAT, "storage", "packages.db schema step %d checksum mismatch (database from a different build): refused", i);
+    }
+    return BBF_OK;
+}
+#if defined(BB_STG_TEST_HOOKS)
+static int g_pkgreg_fail_backup;
+void bb_stg_test_pkgreg_fail_premigration_backup(int on) { g_pkgreg_fail_backup = on; }
+#endif
+/* verified pre-migration backup beside packages.db, named with its source schema (CR3-01) */
+static int premigration_backup(bbf_pkgreg *r, int from, bbf_error *err);
+static int verify_pkg_backup(const char *path, int *schema, int64_t *rev, bbf_error *err);
+
 /* ---------------------------------------------------------------- migrations (each step one transaction) */
 static int migrate(bbf_pkgreg *r, bbf_error *err) {
     int v = user_version(r->db), rc;
     if (v < 0) return bbf_err(err, BBF_E_FORMAT, "storage", "packages.db: unreadable schema");
     if (v > PKGREG_LATEST) return bbf_err(err, BBF_E_INCOMPATIBLE, "storage", "packages.db schema %d is newer than this build (%d)", v, PKGREG_LATEST);
+    if (v >= 1 && v < PKGREG_LATEST) {   /* an existing older registry: never migrated without a verified backup */
+        rc = premigration_backup(r, v, err);
+        if (rc) return rc;
+    }
     if (v > 0 && !q_int(r->db, "SELECT count(*) FROM sqlite_schema WHERE type='table' AND name='pkgreg_meta'", 0))
         return bbf_err(err, BBF_E_FORMAT, "storage", "packages.db is not a Blueberry package registry");
     if (v == 0 && q_int(r->db, "SELECT count(*) FROM sqlite_schema", 0) != 0)
@@ -198,6 +289,17 @@ static int migrate(bbf_pkgreg *r, bbf_error *err) {
         rep(r, "migrated packages.db 1 -> 2");
         v = 2;
     }
+    if (v == 2) {
+        rc = bb_stg_exec(r->db, "BEGIN IMMEDIATE");
+        if (!rc) rc = apply_m3(r->db, q_int(r->db, "SELECT count(*) FROM pkgreg_doc", 0) || meta_get(r->db, "legacy_checked", NULL, 0) ? "migrated" : "created");
+        bbf_crash_point("storage.pkgreg.migrate3.before_commit");
+        if (!rc) rc = bb_stg_exec(r->db, "COMMIT");
+        if (rc) return rollback_map(r->db, rc, err, "packages.db migration 3");
+        rep(r, "migrated packages.db 2 -> 3 (installed-version membership INVALID until verified)");
+        v = 3;
+    }
+    rc = verify_steps(r->db, v, err);
+    if (rc) return rc;
     r->schema = v;
     return BBF_OK;
 }
@@ -254,6 +356,7 @@ static int import_legacy(bbf_pkgreg *r, bbf_error *err) {
     if (!rc && have_file) rc = meta_put(r->db, "legacy_sha256", sha);
     if (!rc && have_file) rc = meta_put(r->db, "legacy_path", reg);
     if (!rc) rc = meta_put(r->db, "legacy_checked", "1");
+    if (!rc && have_file) rc = membership_invalidate(r->db, "legacy_import", doc_rev(r->db));   /* S17: no implicit trust */
     bbf_crash_point("storage.pkgreg.import.before_commit");
     if (!rc) rc = bb_stg_exec(r->db, "COMMIT");
     bbf_free(d);
@@ -274,12 +377,28 @@ static void fill_info(bbf_pkgreg *r, bbf_pkgreg_info *info) {
     info->journal_entries = (int)q_int(r->db, "SELECT count(*) FROM pkgreg_journal", 0);
     info->fences = (int)q_int(r->db, "SELECT count(*) FROM pkgreg_fence", 0);
     info->rev = q_int(r->db, "SELECT COALESCE((SELECT rev FROM pkgreg_doc WHERE id=1), 0)", 0);
+    if (r->schema >= 3 && !meta_get_is(r->db, "membership_valid", "1"))
+        rep(r, "installed-version membership INVALID: the package manager must verify inventories and mark it valid");
     if (info->journal_entries) {
         char m[96];
         snprintf(m, sizeof m, "%d open journal entr%s: the package manager must recover", info->journal_entries, info->journal_entries == 1 ? "y" : "ies");
         rep(r, m);
     }
     bbf_strlcpy(info->report, r->report, sizeof info->report);
+}
+
+/* user_version of an existing packages.db through a read-only connection (the header page only): BBF_E_INCOMPATIBLE
+ * when it is newer than this build (CR3-01, normative: nothing else read, nothing written, nothing migrated) */
+static int peek_newer(const char *path, bbf_error *err) {
+    sqlite3 *db = NULL;
+    int v;
+    if (bb_stg_exists(path) != 1) return BBF_OK;
+    if (bb_stg_sqlite_open(path, &db, SQLITE_OPEN_READONLY, NULL) != SQLITE_OK) { sqlite3_close(db); return BBF_OK; }   /* reported by the normal open */
+    v = user_version(db);
+    sqlite3_close(db);
+    if (v > PKGREG_LATEST)
+        return bbf_err(err, BBF_E_INCOMPATIBLE, "storage", "packages.db schema %d is newer than this build (%d): refused, nothing changed", v, PKGREG_LATEST);
+    return BBF_OK;
 }
 
 bbf_pkgreg *bbf_pkgreg_open(const char *packages_root, bbf_pkgreg_info *info, bbf_error *err) {
@@ -298,7 +417,8 @@ bbf_pkgreg *bbf_pkgreg_open(const char *packages_root, bbf_pkgreg_info *info, bb
     if (rc) { bbf_err(err, rc, "storage", "cannot create packages root"); bbf_free(r); return NULL; }
     rc = bb_stg_lock_named(packages_root, BB_STG_PKGREG_LOCK, 0, &r->lock);
     if (rc) { bbf_err(err, rc, "storage", rc == BBF_E_BUSY ? "packages.db is being restored" : "cannot lock packages.db"); bbf_free(r); return NULL; }
-    rc = bb_stg_db_open(r->path, 1, PKGREG_BUSY_MS, &r->db, err);
+    rc = peek_newer(r->path, err);   /* a newer schema: refused before WAL setup, integrity check or any write */
+    if (!rc) rc = bb_stg_db_open(r->path, 1, PKGREG_BUSY_MS, &r->db, err);
     if (!rc) {   /* integrity first: a damaged registry is reported, never reset */
         sqlite3_stmt *st = bb_stg_prep(r->db, "PRAGMA quick_check", "");
         int good = st && sqlite3_step(st) == SQLITE_ROW && strcmp(bb_stg_col(st, 0), "ok") == 0;
@@ -351,13 +471,28 @@ static int fence_event(sqlite3 *db, const char *id, const char *ver, const char 
                                         "ssssII", id, ver, txid, kind, rev, bbf_unix_ms()));
 }
 
-int bbf_pkgreg_commit(bbf_pkgreg *r, const bbf_pkgreg_commit_req *q, int64_t *new_rev, bbf_error *err) {
+static int ver_ok(const char *v) { return v && bbf_version_package_valid(v); }
+static int is_fenced(sqlite3 *db, const char *id, const char *ver) {
+    return q_int_ss(db, "SELECT count(*) FROM pkgreg_fence WHERE package_id=? AND version=?", id, ver) > 0;
+}
+static int is_member(sqlite3 *db, const char *id, const char *ver) {
+    return q_int_ss(db, "SELECT count(*) FROM pkgreg_member WHERE package_id=? AND version=?", id, ver) > 0;
+}
+
+/* v1.3.0 (PH02-CR-003): bbf_pkgreg_commit plus an optional installed-version membership change, ONE transaction.
+ * Application order (header, normative): CAS, document, journal put, journal retire, fence clear, membership reset,
+ * remove, add, fence set, mark_valid; then the invariant "no fenced member" over the resulting state. Every membership
+ * change and every fence set/clear appends an event with the commit rev (cur + 1). Any error rolls everything back. */
+int bbf_pkgreg_commit_ex(bbf_pkgreg *r, const bbf_pkgreg_commit_req *q, const bbf_pkgreg_installed_change *m,
+                         int64_t *new_rev, bbf_error *err) {
     int64_t cur = 0;
     int rc;
     const char *step = "registry commit";
     if (new_rev) *new_rev = 0;
     if (!r || !q) return bbf_err(err, BBF_E_ARG, "storage", "NULL registry or request");
     if (q->abi != 1 || q->size < (uint32_t)sizeof *q) return bbf_err(err, BBF_E_ARG, "storage", "bbf_pkgreg_commit_req abi/size not supported");
+    if (m && (m->abi != 1 || m->size < (uint32_t)sizeof *m))
+        return bbf_err(err, BBF_E_INCOMPATIBLE, "storage", "bbf_pkgreg_installed_change abi/size not supported");
     if (q->expected_rev < 0) return bbf_err(err, BBF_E_ARG, "storage", "expected_rev must be >= 0");
     if (q->doc && !obj_ok(r->db, q->doc)) return bbf_err(err, BBF_E_FORMAT, "storage", "registry document must be a JSON object of at most 16 MiB");
     if ((q->journal_put_txid != NULL) != (q->journal_put_entry != NULL)) return bbf_err(err, BBF_E_ARG, "storage", "journal put needs txid and entry");
@@ -365,21 +500,24 @@ int bbf_pkgreg_commit(bbf_pkgreg *r, const bbf_pkgreg_commit_req *q, int64_t *ne
     if (q->journal_put_entry && !obj_ok(r->db, q->journal_put_entry)) return bbf_err(err, BBF_E_FORMAT, "storage", "journal entry must be a JSON object");
     if (q->journal_retire_txid && !txid_ok(q->journal_retire_txid)) return bbf_err(err, BBF_E_ARG, "storage", "invalid transaction id");
     if (q->fence_set_id || q->fence_set_version || q->fence_txid) {
-        if (!pkg_id_ok(q->fence_set_id) || !q->fence_set_version || !bbf_version_package_valid(q->fence_set_version) || !txid_ok(q->fence_txid))
+        if (!pkg_id_ok(q->fence_set_id) || !ver_ok(q->fence_set_version) || !txid_ok(q->fence_txid))
             return bbf_err(err, BBF_E_ARG, "storage", "fence set needs a package id, a canonical version and a transaction id");
     }
     if (q->fence_clear_id || q->fence_clear_version) {
-        if (!pkg_id_ok(q->fence_clear_id) || !q->fence_clear_version || !bbf_version_package_valid(q->fence_clear_version))
+        if (!pkg_id_ok(q->fence_clear_id) || !ver_ok(q->fence_clear_version))
             return bbf_err(err, BBF_E_ARG, "storage", "fence clear needs a package id and a canonical version");
     }
+    if (m && (m->remove_id || m->remove_version) && (!pkg_id_ok(m->remove_id) || !ver_ok(m->remove_version)))
+        return bbf_err(err, BBF_E_ARG, "storage", "membership remove needs a package id and a canonical version");
+    if (m && (m->add_id || m->add_version) && (!pkg_id_ok(m->add_id) || !ver_ok(m->add_version)))
+        return bbf_err(err, BBF_E_ARG, "storage", "membership add needs a package id and a canonical version");
+    if (m && r->schema < 3) return bbf_err(err, BBF_E_STATE, "storage", "packages.db has no installed-version membership (schema %d)", r->schema);
     rc = bb_stg_exec(r->db, "BEGIN IMMEDIATE");
     if (rc) return bb_stg_map(r->db, rc, err, "registry transaction");
+#define FAIL(code, ...) do { bb_stg_exec(r->db, "ROLLBACK"); return bbf_err(err, code, "storage", __VA_ARGS__); } while (0)
     cur = q_int(r->db, "SELECT COALESCE((SELECT rev FROM pkgreg_doc WHERE id=1), 0)", -1);
-    if (cur < 0) { bb_stg_exec(r->db, "ROLLBACK"); return bbf_err(err, BBF_E_DB, "storage", "registry read failed"); }
-    if (cur != q->expected_rev) {
-        bb_stg_exec(r->db, "ROLLBACK");
-        return bbf_err(err, BBF_E_CONFLICT, "storage", "registry changed (rev %lld, expected %lld)", (long long)cur, (long long)q->expected_rev);
-    }
+    if (cur < 0) FAIL(BBF_E_DB, "registry read failed");
+    if (cur != q->expected_rev) FAIL(BBF_E_CONFLICT, "registry changed (rev %lld, expected %lld)", (long long)cur, (long long)q->expected_rev);
     /* document: replace, or keep the body and still advance rev */
     if (cur == 0) rc = bb_stg_step_done(bb_stg_prep(r->db, "INSERT INTO pkgreg_doc(id, body, rev, updated_ms) VALUES(1, json(?), 1, ?)",
                                                     "sI", q->doc ? q->doc : "{}", bbf_unix_ms()));
@@ -395,25 +533,7 @@ int bbf_pkgreg_commit(bbf_pkgreg *r, const bbf_pkgreg_commit_req *q, int64_t *ne
     if (!rc && q->journal_retire_txid) {
         step = "journal retire";
         rc = bb_stg_step_done(bb_stg_prep(r->db, "DELETE FROM pkgreg_journal WHERE txid=?", "s", q->journal_retire_txid));
-        if (!rc && sqlite3_changes(r->db) != 1) {
-            bb_stg_exec(r->db, "ROLLBACK");
-            return bbf_err(err, BBF_E_NOT_FOUND, "storage", "journal entry %s not found (nothing changed)", q->journal_retire_txid);
-        }
-    }
-    if (!rc && q->fence_set_id) {
-        step = "fence set";
-        {
-            sqlite3_stmt *st = bb_stg_prep(r->db, "SELECT txid FROM pkgreg_fence WHERE package_id=? AND version=?", "ss", q->fence_set_id, q->fence_set_version);
-            int exists = st && sqlite3_step(st) == SQLITE_ROW;
-            sqlite3_finalize(st);
-            if (exists) {
-                bb_stg_exec(r->db, "ROLLBACK");
-                return bbf_err(err, BBF_E_CONFLICT, "storage", "%s %s is already fenced (nothing changed)", q->fence_set_id, q->fence_set_version);
-            }
-        }
-        rc = bb_stg_step_done(bb_stg_prep(r->db, "INSERT INTO pkgreg_fence(package_id, version, txid, created_ms) VALUES(?,?,?,?)",
-                                          "sssI", q->fence_set_id, q->fence_set_version, q->fence_txid, bbf_unix_ms()));
-        if (!rc) rc = fence_event(r->db, q->fence_set_id, q->fence_set_version, q->fence_txid, "set", cur + 1);
+        if (!rc && sqlite3_changes(r->db) != 1) FAIL(BBF_E_NOT_FOUND, "journal entry %s not found (nothing changed)", q->journal_retire_txid);
     }
     if (!rc && q->fence_clear_id) {
         char txid[80];
@@ -422,13 +542,48 @@ int bbf_pkgreg_commit(bbf_pkgreg *r, const bbf_pkgreg_commit_req *q, int64_t *ne
         if (exists) bbf_strlcpy(txid, bb_stg_col(st, 0), sizeof txid);
         sqlite3_finalize(st);
         step = "fence clear";
-        if (!exists) {
-            bb_stg_exec(r->db, "ROLLBACK");
-            return bbf_err(err, BBF_E_NOT_FOUND, "storage", "%s %s is not fenced (nothing changed)", q->fence_clear_id, q->fence_clear_version);
-        }
+        if (!exists) FAIL(BBF_E_NOT_FOUND, "%s %s is not fenced (nothing changed)", q->fence_clear_id, q->fence_clear_version);
         rc = bb_stg_step_done(bb_stg_prep(r->db, "DELETE FROM pkgreg_fence WHERE package_id=? AND version=?", "ss", q->fence_clear_id, q->fence_clear_version));
         if (!rc) rc = fence_event(r->db, q->fence_clear_id, q->fence_clear_version, txid, "clear", cur + 1);
     }
+    if (!rc && m && m->reset) {
+        step = "membership reset";
+        rc = bb_stg_exec(r->db, "DELETE FROM pkgreg_member");
+        if (!rc) rc = member_event(r->db, NULL, NULL, "reset", NULL, cur + 1);
+        if (!rc) rc = membership_invalidate(r->db, "reset", cur + 1);
+    }
+    if (!rc && m && m->remove_id) {
+        step = "membership remove";
+        rc = bb_stg_step_done(bb_stg_prep(r->db, "DELETE FROM pkgreg_member WHERE package_id=? AND version=?", "ss", m->remove_id, m->remove_version));
+        if (!rc && sqlite3_changes(r->db) != 1) FAIL(BBF_E_NOT_FOUND, "%s %s is not an installed member (nothing changed)", m->remove_id, m->remove_version);
+        if (!rc) rc = member_event(r->db, m->remove_id, m->remove_version, "remove", NULL, cur + 1);
+    }
+    if (!rc && m && m->add_id) {
+        step = "membership add";
+        if (is_member(r->db, m->add_id, m->add_version)) FAIL(BBF_E_CONFLICT, "%s %s is already an installed member (nothing changed)", m->add_id, m->add_version);
+        if (is_fenced(r->db, m->add_id, m->add_version))   /* D11-5: never installed while being removed */
+            FAIL(BBF_E_STATE, "%s %s is fenced (being removed): membership add refused, nothing changed", m->add_id, m->add_version);
+        rc = bb_stg_step_done(bb_stg_prep(r->db, "INSERT INTO pkgreg_member(package_id, version, since_rev) VALUES(?,?,?)", "ssI", m->add_id, m->add_version, cur + 1));
+        if (!rc) rc = member_event(r->db, m->add_id, m->add_version, "add", NULL, cur + 1);
+    }
+    if (!rc && q->fence_set_id) {
+        step = "fence set";
+        if (is_fenced(r->db, q->fence_set_id, q->fence_set_version)) FAIL(BBF_E_CONFLICT, "%s %s is already fenced (nothing changed)", q->fence_set_id, q->fence_set_version);
+        rc = bb_stg_step_done(bb_stg_prep(r->db, "INSERT INTO pkgreg_fence(package_id, version, txid, created_ms) VALUES(?,?,?,?)",
+                                          "sssI", q->fence_set_id, q->fence_set_version, q->fence_txid, bbf_unix_ms()));
+        if (!rc) rc = fence_event(r->db, q->fence_set_id, q->fence_set_version, q->fence_txid, "set", cur + 1);
+    }
+    if (!rc && m && m->mark_valid) {
+        step = "membership mark_valid";
+        rc = meta_put(r->db, "membership_valid", "1");
+        if (!rc) rc = member_event(r->db, NULL, NULL, "valid", NULL, cur + 1);
+    }
+    if (!rc && r->schema >= 3) {   /* invariant over the resulting state: a member is never fenced */
+        int64_t bad = q_int(r->db, "SELECT count(*) FROM pkgreg_member mb JOIN pkgreg_fence f ON f.package_id=mb.package_id AND f.version=mb.version", -1);
+        if (bad != 0) FAIL(bad < 0 ? BBF_E_DB : BBF_E_STATE, "%s", bad < 0 ? "registry invariant check failed" :
+                           "an installed member would be fenced: remove the membership in the same commit as fence_set (nothing changed)");
+    }
+#undef FAIL
     if (!rc) {
         bbf_crash_point("storage.pkgreg.commit.before_commit");
         rc = bb_stg_exec(r->db, "COMMIT");
@@ -436,6 +591,43 @@ int bbf_pkgreg_commit(bbf_pkgreg *r, const bbf_pkgreg_commit_req *q, int64_t *ne
     if (rc) return rollback_map(r->db, rc, err, step);
     if (new_rev) *new_rev = cur + 1;
     return BBF_OK;
+}
+
+int bbf_pkgreg_commit(bbf_pkgreg *r, const bbf_pkgreg_commit_req *q, int64_t *new_rev, bbf_error *err) {
+    return bbf_pkgreg_commit_ex(r, q, NULL, new_rev, err);
+}
+
+/* fresh read: autocommit handle, so this one statement is its own new read transaction (never a cached snapshot) */
+int bbf_pkgreg_installed(bbf_pkgreg *r, const char *package_id, const char *version) {
+    sqlite3_stmt *st;
+    int rc, out;
+    if (!r) return BBF_E_ARG;
+    if (!pkg_id_ok(package_id) || !ver_ok(version)) return BBF_E_ARG;
+    if (r->schema < 3) return BBF_E_STATE;
+    if (!sqlite3_get_autocommit(r->db)) return BBF_E_STATE;
+    st = bb_stg_prep(r->db, "SELECT COALESCE((SELECT v FROM pkgreg_meta WHERE k='membership_valid'), '0'),"
+                            " (SELECT count(*) FROM pkgreg_member WHERE package_id=?1 AND version=?2),"
+                            " (SELECT count(*) FROM pkgreg_fence WHERE package_id=?1 AND version=?2)", "ss", package_id, version);
+    if (!st) return BBF_E_DB;
+    rc = sqlite3_step(st);
+    if (rc == SQLITE_ROW) {
+        if (strcmp(bb_stg_col(st, 0), "1") != 0) out = BBF_E_STATE;
+        else out = sqlite3_column_int(st, 1) > 0 && sqlite3_column_int(st, 2) == 0;
+    } else out = (rc & 0xff) == SQLITE_BUSY ? BBF_E_BUSY : BBF_E_DB;
+    sqlite3_finalize(st);
+    return out;
+}
+
+char *bbf_pkgreg_membership_json(bbf_pkgreg *r, bbf_error *err) {
+    char *out;
+    if (!r) { bbf_err(err, BBF_E_ARG, "storage", "NULL registry"); return NULL; }
+    if (r->schema < 3) { bbf_err(err, BBF_E_STATE, "storage", "packages.db has no installed-version membership"); return NULL; }
+    out = bb_stg_query_json(r->db, "SELECT json_object('valid', json(CASE WHEN COALESCE((SELECT v FROM pkgreg_meta WHERE k='membership_valid'),'0')='1'"
+                                   " THEN 'true' ELSE 'false' END), 'rev', COALESCE((SELECT rev FROM pkgreg_doc WHERE id=1), 0),"
+                                   " 'installed', json(COALESCE((SELECT json_group_array(json_object('package_id',package_id,'version',version,"
+                                   "'since_rev',since_rev)) FROM (SELECT * FROM pkgreg_member ORDER BY package_id, version)), '[]')))", "");
+    if (!out) bbf_err(err, BBF_E_DB, "storage", "membership read failed");
+    return out;
 }
 
 /* ---------------------------------------------------------------- listings and the fence predicate */
@@ -507,6 +699,58 @@ int bb_stg_fence_probe(const char *package_id, const char *version, int *fenced,
     return BBF_OK;
 }
 
+/* ---------------------------------------------------------------- membership probe for bbf_pin_add_verified (V0/V2) */
+int bb_stg_member_probe(const char *package_id, const char *version, bb_stg_member_state *out, bbf_error *err) {
+    char root[BB_STG_PATH_MAX], path[BB_STG_PATH_MAX], inc[40];
+    bb_stg_lock lk;
+    sqlite3 *db = NULL;
+    sqlite3_stmt *st;
+    int rc, ok = 0, uv;
+    memset(out, 0, sizeof *out);
+    if (bb_stg_pkgreg_bound(root, sizeof root) != BBF_OK)
+        return bbf_err(err, BBF_E_UNAVAILABLE, "storage", "package registry not bound (bbf_pkgreg_bind_storage): pins refused");
+    if (bb_stg_join(path, sizeof path, root, BB_STG_PKGREG_DB) || bb_stg_exists(path) != 1)
+        return bbf_err(err, BBF_E_UNAVAILABLE, "storage", "package registry database not found: installation unknown, pin refused");
+    rc = bb_stg_lock_named(root, BB_STG_PKGREG_LOCK, 0, &lk);   /* a restore in progress: unknown, fail closed */
+    if (rc) return bbf_err(err, rc == BBF_E_BUSY ? BBF_E_BUSY : BBF_E_UNAVAILABLE, "storage", "package registry locked or unreadable: pin refused");
+    rc = peek_newer(path, NULL);
+    if (rc) { bb_stg_lock_release(&lk); return bbf_err(err, BBF_E_UNAVAILABLE, "storage", "package registry schema is newer than this build: pin refused"); }
+    rc = bb_stg_db_open(path, 0, PKGREG_BUSY_MS, &db, NULL);   /* a NEW connection: its first read is a NEW transaction */
+    if (rc) { bb_stg_lock_release(&lk); return bbf_err(err, rc == BBF_E_BUSY ? BBF_E_BUSY : BBF_E_UNAVAILABLE, "storage", "package registry unreadable: pin refused"); }
+    rc = bb_stg_exec(db, "BEGIN");   /* one snapshot for validity, membership, fence and epoch */
+    uv = rc ? -1 : user_version(db);
+    if (!rc && uv >= 2 && uv <= PKGREG_LATEST && meta_get(db, "incarnation", inc, sizeof inc)) {
+        if (uv < 3) {   /* not migrated by a v1.3.0+ build yet: no membership exists, so nothing is provably installed */
+            st = bb_stg_prep(db, "SELECT (SELECT count(*) FROM pkgreg_fence WHERE package_id=?1 AND version=?2),"
+                                 " (SELECT COALESCE(MAX(seq), 0) FROM pkgreg_fence_event)", "ss", package_id, version);
+            if (st && sqlite3_step(st) == SQLITE_ROW) {
+                ok = 1; out->valid = 0; out->member = 0; out->fenced = sqlite3_column_int(st, 0) > 0;
+                snprintf(out->epoch, sizeof out->epoch, "%s:%lld:0", inc, (long long)sqlite3_column_int64(st, 1));
+            } else rc = st ? sqlite3_errcode(db) : SQLITE_ERROR;
+        } else {
+            st = bb_stg_prep(db, "SELECT COALESCE((SELECT v FROM pkgreg_meta WHERE k='membership_valid'), '0'),"
+                                 " (SELECT count(*) FROM pkgreg_member WHERE package_id=?1 AND version=?2),"
+                                 " (SELECT count(*) FROM pkgreg_fence WHERE package_id=?1 AND version=?2),"
+                                 " (SELECT COALESCE(MAX(seq), 0) FROM pkgreg_fence_event),"
+                                 " (SELECT COALESCE(MAX(seq), 0) FROM pkgreg_member_event)", "ss", package_id, version);
+            if (st && sqlite3_step(st) == SQLITE_ROW) {
+                ok = 1;
+                out->valid = strcmp(bb_stg_col(st, 0), "1") == 0;
+                out->member = sqlite3_column_int(st, 1) > 0;
+                out->fenced = sqlite3_column_int(st, 2) > 0;
+                snprintf(out->epoch, sizeof out->epoch, "%s:%lld:%lld", inc, (long long)sqlite3_column_int64(st, 3), (long long)sqlite3_column_int64(st, 4));
+            } else rc = st ? sqlite3_errcode(db) : SQLITE_ERROR;
+        }
+        sqlite3_finalize(st);
+    } else if (!rc) rc = SQLITE_ERROR;
+    if (!sqlite3_get_autocommit(db)) bb_stg_exec(db, "COMMIT");
+    bb_stg_db_close(db);
+    bb_stg_lock_release(&lk);
+    if (!ok) return bbf_err(err, (rc & 0xff) == SQLITE_BUSY ? BBF_E_BUSY : BBF_E_UNAVAILABLE, "storage", "installation state cannot be established: pin refused");
+    bbf_strlcpy(out->incarnation, inc, sizeof out->incarnation);
+    return BBF_OK;
+}
+
 /* ---------------------------------------------------------------- backup / restore (D11-7) */
 int bbf_pkgreg_backup(bbf_pkgreg *r, const char *dest_path, bbf_error *err) {
     if (!r) return bbf_err(err, BBF_E_ARG, "storage", "NULL registry");
@@ -535,9 +779,35 @@ static int verify_pkg_backup(const char *path, int *schema, int64_t *rev, bbf_er
         return bbf_err(err, BBF_E_VERIFY, "storage", "backup is not a Blueberry package registry");
     }
     if (v > PKGREG_LATEST) { sqlite3_close(db); return bbf_err(err, BBF_E_INCOMPATIBLE, "storage", "backup schema %d is newer than this build (%d)", v, PKGREG_LATEST); }
+    if (verify_steps(db, v, NULL) != BBF_OK) { sqlite3_close(db); return bbf_err(err, BBF_E_VERIFY, "storage", "backup schema steps do not match this build"); }
     *schema = v;
     *rev = q_int(db, "SELECT COALESCE((SELECT rev FROM pkgreg_doc WHERE id=1), 0)", 0);
     sqlite3_close(db);
+    return BBF_OK;
+}
+
+static int premigration_backup(bbf_pkgreg *r, int from, bbf_error *err) {
+    char dst[BB_STG_PATH_MAX + 64];
+    int rc, bs = 0;
+    int64_t brev = 0;
+    snprintf(dst, sizeof dst, "%s.pre-migration-s%d-%lld", r->path, from, (long long)bbf_unix_ms());
+    if (bb_stg_exists(dst)) return bbf_err(err, BBF_E_STATE, "storage", "pre-migration backup name already in use: retry");
+#if defined(BB_STG_TEST_HOOKS)
+    if (g_pkgreg_fail_backup) return bbf_err(err, BBF_E_DISK_FULL, "storage", "pre-migration backup failed (test): packages.db not migrated");
+#endif
+    rc = bb_stg_backup_raw(r->db, dst, err);   /* online snapshot + integrity check */
+    if (!rc) rc = verify_pkg_backup(dst, &bs, &brev, err);
+    if (!rc && bs != from) rc = bbf_err(err, BBF_E_VERIFY, "storage", "pre-migration backup has schema %d, expected %d", bs, from);
+    if (rc) {
+        bb_stg_remove(dst);
+        return bbf_err(err, rc, "storage", "no verified pre-migration backup of packages.db (schema %d): not migrated, nothing changed", from);
+    }
+    bbf_crash_point("storage.pkgreg.premigration.after_backup");
+    {
+        char m[96];
+        snprintf(m, sizeof m, "pre-migration backup of schema %d kept beside packages.db", from);
+        rep(r, m);
+    }
     return BBF_OK;
 }
 
@@ -579,7 +849,9 @@ static int restore_locked(const char *root, const char *live, const char *backup
     /* adjust the staged copy before activation, in one transaction:
      *  - rev continues ABOVE both the live and the backup rev, so a CAS based on any rev read before the restore fails;
      *  - a new incarnation, so a pin straddling the restore sees its fence epoch change (D11-2);
-     *  - the legacy import decision stays taken (a restore never re-imports registry.json, D11-8). */
+     *  - the legacy import decision stays taken (a restore never re-imports registry.json, D11-8);
+     *  - an older backup is brought to this build's schema (the backup file itself stays untouched: it is the verified
+     *    pre-migration copy) and the restored installed-version membership is INVALID until D re-verifies (D11-7, S8). */
     rc = bb_stg_db_open(staged, 0, PKGREG_BUSY_MS, &db, err);
     if (!rc) {
         int64_t nrev = (lrev > brev ? lrev : brev) + 1;
@@ -591,6 +863,7 @@ static int restore_locked(const char *root, const char *live, const char *backup
         if (!src) src = bb_stg_step_done(bb_stg_prep(db, q_int(db, "SELECT count(*) FROM pkgreg_doc", 0) ?
                                                          "UPDATE pkgreg_doc SET rev=?, updated_ms=? WHERE id=1" :
                                                          "INSERT INTO pkgreg_doc(id, body, rev, updated_ms) VALUES(1, '{}', ?, ?)", "II", nrev, bbf_unix_ms()));
+        if (!src) src = user_version(db) < 3 ? apply_m3(db, "restore") : membership_invalidate(db, "restore", nrev);
         if (!src) src = bb_stg_exec(db, "COMMIT");
         if (src) rc = rollback_map(db, src, err, "stage restore");
         if (!rc) {

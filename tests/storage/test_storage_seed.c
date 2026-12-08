@@ -61,6 +61,18 @@ int main(void) {
         CHECK(bbf_pkgreg_fenced(NULL, "a", "1.0.0") < 0);
         CHECK(bbf_pkgreg_backup(NULL, "x", &e) == BBF_E_NOT_IMPLEMENTED && bbf_pkgreg_restore("p", "x", &e) == BBF_E_NOT_IMPLEMENTED);
         CHECK(bbf_pkgreg_bind_storage("p", &e) == BBF_E_NOT_IMPLEMENTED);
+        {   /* v1.3.0 (CR-003 §7 C4): membership and verified pins never succeed without the real storage */
+            bbf_pkgreg_installed_change m;
+            memset(&m, 0, sizeof m);
+            m.abi = 1; m.size = (uint32_t)sizeof m; m.mark_valid = 1;
+            nr = 9;
+            CHECK(bbf_pkgreg_commit_ex(NULL, &q, &m, &nr, &e) == BBF_E_NOT_IMPLEMENTED && nr == 0);
+            CHECK(bbf_pkgreg_installed(NULL, "a", "1.0.0") == BBF_E_NOT_IMPLEMENTED);   /* < 0: "not installed" */
+            e.code = 0;
+            CHECK(bbf_pkgreg_membership_json(NULL, &e) == NULL && e.code == BBF_E_NOT_IMPLEMENTED);
+            id[0] = 'x';
+            CHECK(NI(bbf_pin_add_verified(NULL, &sc, "brand", "x", "p", "1.0.0", id, &e)) && id[0] == 0);
+        }
         bbf_pkgreg_close(NULL);
     }
     return CHECK_DONE("test_storage_seed");

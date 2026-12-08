@@ -1,4 +1,4 @@
-/* Shared package registry persistence (include/bbf/bbf_pkgreg.h, PH02-DEC-011, contract v1.2.0) and the storage-owned
+/* Shared package registry persistence (include/bbf/bbf_pkgreg.h, PH02-DEC-011, contract v1.2.0; schema 3 since v1.3.0) and the storage-owned
  * part of the CR-002 r2 conditions D11-1..D11-9. Owner: C-STORAGE. Every root contains Persian text and spaces.
  *
  *   PR-01 open/migrate/info, empty document            PR-10 crash inside commit (child killed): all-or-nothing
@@ -133,8 +133,9 @@ static void test_basics(stg_env *v) {
     r = bbf_pkgreg_open(dir, &info, &e);
     CHECK(r != NULL);
     if (!r) return;
-    CHECK(info.abi == 1 && info.schema_version == 2 && info.legacy_imported == 0 && info.journal_entries == 0 && info.fences == 0 && info.rev == 0);
-    CHECK(stg_contains(info.report, "0 -> 1") && stg_contains(info.report, "1 -> 2"));
+    CHECK(info.abi == 1 && info.schema_version == 3 && info.legacy_imported == 0 && info.journal_entries == 0 && info.fences == 0 && info.rev == 0);
+    CHECK(stg_contains(info.report, "0 -> 1") && stg_contains(info.report, "1 -> 2") && stg_contains(info.report, "2 -> 3"));
+    CHECK(stg_contains(info.report, "membership INVALID") && !stg_contains(info.report, "pre-migration backup"));   /* new db: no backup needed */
     j = bbf_pkgreg_get(r, &rev, &e);
     CHECK(j && !strcmp(j, "{}") && rev == 0);
     bbf_free(j);
@@ -417,7 +418,8 @@ static void test_legacy(stg_env *v) {
         sqlite3_close(db);
         CHECK(stg_write_text(r5, legacy) == BBF_OK);
         r = bbf_pkgreg_open(d5, &info, &e);
-        CHECK(r && info.schema_version == 2 && info.legacy_imported == 0 && info.rev == 5 && stg_contains(info.report, "1 -> 2"));
+        CHECK(r && info.schema_version == 3 && info.legacy_imported == 0 && info.rev == 5 && stg_contains(info.report, "1 -> 2") &&
+              stg_contains(info.report, "pre-migration backup of schema 1"));
         j = r ? bbf_pkgreg_get(r, &rev, &e) : NULL;
         CHECK(j && rev == 5 && stg_contains(j, "schema1") && !stg_contains(j, "vazirmatn"));
         bbf_free(j);
@@ -732,7 +734,7 @@ static void test_pins(stg_env *v) {
         bbf_free(j);
         printf("pin_interleavings=checked (fence set, fence retired before P2, registry restored)\n");
     }
-    /* CR-C-06 reproducible case (observation, not a pass): a version removed COMPLETELY (R1..R4: fence set, then the
+    /* CR-C-06 case (kept as an observation of the documented legacy guarantee, contract v1.3.0): a version removed COMPLETELY (R1..R4: fence set, then the
      * fence retired) before bbf_pin_add starts leaves no fence and an unchanged epoch across P0..P2, so the pin succeeds
      * although the version is gone. bbf_pin_add has no input naming the registry state the caller observed. */
     {
@@ -745,8 +747,11 @@ static void test_pins(stg_env *v) {
         CHECK(r && bbf_pkgreg_commit(r, &q, &nr, &e) == BBF_OK);
         bbf_pkgreg_close(r);
         rc = bbf_pin_add(s, &sc, "brand", br, "pkg.gone", "1.0.0", pin, &e);
-        printf("OBSERVED CR-C-06 residual: pin of a fully removed version -> %s (expected after CR-C-06: BBF_E_STATE)\n", bbf_status_name(rc));
+        printf("OBSERVED CR-C-06 legacy bbf_pin_add: pin of a fully removed version -> %s (documented v1.3.0 guarantee: never proof of installation)\n", bbf_status_name(rc));
         if (rc == BBF_OK) CHECK(bbf_pin_release(s, &sc, pin, &e) == BBF_OK);
+        /* CR-003 §7 C5 / S1: the verified path refuses it (here the set is not even VALID; test_storage_membership covers S1..S19) */
+        CHECK(bbf_pin_add_verified(s, &sc, "brand", br, "pkg.gone", "1.0.0", pin, &e) == BBF_E_STATE && pin[0] == 0);
+        CHECK(stg_sql_int(s, "SELECT count(*) FROM package_pin WHERE package_id='pkg.gone' AND released_ms IS NULL") == 0);
     }
     /* the registry cannot be read: fail closed */
     {

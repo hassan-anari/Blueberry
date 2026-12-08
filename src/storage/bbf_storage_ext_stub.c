@@ -219,6 +219,18 @@ int bbf_pin_add(bbf_store *s, const bbf_scope *sc, const char *holder_kind, cons
     return NI("bbf_pin_add");
 }
 
+/* v1.3.0 (PH02-CR-003 §7 C4): never pins without the real storage; out_pin_id cleared, nothing written */
+int bbf_pin_add_verified(bbf_store *s, const bbf_scope *sc, const char *holder_kind, const char *holder_id, const char *package_id, const char *version, char out_pin_id[37], bbf_error *err) {
+    (void)s;
+    (void)sc;
+    (void)holder_kind;
+    (void)holder_id;
+    (void)package_id;
+    (void)version;
+    if (out_pin_id) out_pin_id[0] = 0;
+    return NI("bbf_pin_add_verified");
+}
+
 int bbf_pin_release(bbf_store *s, const bbf_scope *sc, const char *pin_id, bbf_error *err) {
     (void)s;
     (void)sc;

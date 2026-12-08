@@ -396,9 +396,10 @@ static void topbar(bb_shell *sh) {
         } else if (cui_icon_button(ui, CUI_ICON_SEARCH, .tooltip = bb_t(sh, "shell.search"), .shortcut = "Ctrl K")) {
             sh->search_open = true;
         }
-        if (cui_icon_button(ui, CUI_ICON_LIST_CHECKS, .tooltip = bb_t(sh, "shell.jobs"))) sh->jobs_open = true;
+        if (cui_icon_button(ui, CUI_ICON_LIST_CHECKS, .tooltip = bb_t(sh, "shell.jobs"))) { sh->jobs_open = !sh->jobs_open; sh->jobs_tab = 0; }
         if (cui_focused_id(ui) == cui_last_id(ui)) bb_note_focus(sh, bb_t(sh, "shell.jobs"));
-        if (cui_icon_button(ui, CUI_ICON_BELL, .tooltip = bb_t(sh, "shell.notifications"))) sh->notif_open = true;
+        bb_job_center(sh);             /* OV-03 popover anchored to the jobs button (frozen design) */
+        if (cui_icon_button(ui, CUI_ICON_BELL, .tooltip = bb_t(sh, "shell.notifications"))) { sh->jobs_open = true; sh->jobs_tab = 1; }
         cui_icon_button(ui, CUI_ICON_CIRCLE_HELP, .tooltip = bb_t(sh, "shell.help"), .disabled = true);
         cui_icon_button(ui, CUI_ICON_CIRCLE_USER, .tooltip = bb_t(sh, "shell.account"), .disabled = true);
     }
@@ -449,21 +450,6 @@ static void overlays(bb_shell *sh) {
             bb_router_navigate_id(&sh->st->router, bb_gen_screens[idx[pick]].id, NULL, 0, &e);
             sh->search_open = false;
         }
-    }
-    /* OV-03 job center: reads A's job service; no list API yet -> active count or the honest unavailable state */
-    if (cui_sheet_begin(ui, bb_t(sh, "jobs.title"), &sh->jobs_open, &(cui_sheet_opts){ .side = bb_rtl(sh) ? CUI_SIDE_LEFT : CUI_SIDE_RIGHT, .size = 440 })) {
-        if (sh->st->jobs_status != BBF_OK) {
-            cui_empty_state(ui, bb_t(sh, "home.jobs_unavailable"), .icon = CUI_ICON_LIST_CHECKS, .description = bbf_status_name(sh->st->jobs_status));
-        } else {
-            int n = bbf_jobs_active((bbf_jobs *)sh->st->svc.jobs, NULL);
-            if (n <= 0) cui_empty_state(ui, bb_t(sh, "home.jobs_none"), .icon = CUI_ICON_LIST_CHECKS);
-            else cui_textf(ui, "%d", n);
-        }
-        cui_sheet_end(ui);
-    }
-    if (cui_sheet_begin(ui, bb_t(sh, "notif.title"), &sh->notif_open, &(cui_sheet_opts){ .side = bb_rtl(sh) ? CUI_SIDE_LEFT : CUI_SIDE_RIGHT, .size = 400 })) {
-        cui_empty_state(ui, bb_t(sh, "notif.empty"), .icon = CUI_ICON_BELL);
-        cui_sheet_end(ui);
     }
 }
 
@@ -695,6 +681,27 @@ static const selftest_shot selftest_shots[] = {
 #define SELFTEST_SETTLE 45     /* frames per state: gliding highlights and fades settle */
 typedef struct selftest_cap { char dir[400]; FILE *manifest; int shot, frame, saved; } selftest_cap;
 
+/* Selftest only: CI desktops are often 1024 x 768, and Windows clamps a window to the screen through
+ * WM_GETMINMAXINFO. The hidden self-test window lifts that clamp so the requested design sizes are really rendered. */
+static WNDPROC selftest_prev_proc;
+static LRESULT CALLBACK selftest_proc(HWND w, UINT m, WPARAM wp, LPARAM lp) {
+    LRESULT r = CallWindowProcW(selftest_prev_proc, w, m, wp, lp);
+    if (m == WM_GETMINMAXINFO) {
+        MINMAXINFO *mm = (MINMAXINFO *)lp;
+        mm->ptMaxTrackSize.x = 8192;
+        mm->ptMaxTrackSize.y = 8192;
+        return 0;
+    }
+    return r;
+}
+
+static void selftest_unclamp(cui_app *app) {
+    HWND w = (HWND)cui_app_native_window(app);
+    if (!w) return;
+    selftest_prev_proc = (WNDPROC)(LONG_PTR)GetWindowLongPtrW(w, GWLP_WNDPROC);
+    if (selftest_prev_proc) SetWindowLongPtrW(w, GWLP_WNDPROC, (LONG_PTR)selftest_proc);
+}
+
 static void selftest_open(selftest_cap *c) {
     const char *env = getenv("BB_UI_SELFTEST_DIR");
     DWORD a = GetFileAttributesA("evidence");
@@ -786,7 +793,7 @@ int bb_shell_run(bb_shell *sh, bbf_error *err) {
     memset(&d, 0, sizeof d);
     d.title = bb_identity_name(sh->st->locale);
     d.width = 1440; d.height = 900;
-    d.min_width = 1024; d.min_height = 700;
+    d.min_width = 1280; d.min_height = 720;   /* design minimum (specifications/VALIDATION.md: 1280 x 720 logical) */
     d.theme = bb_theme_effective(&sh->st->theme, 0) == BB_PAL_DARK ? CUI_THEME_DARK : CUI_THEME_LIGHT;
     d.follow_system_theme = false;
     /* BB_UI_SELFTEST=1: hidden window, a bounded number of real frames through the Win32 backend, then exit 0.
@@ -803,7 +810,7 @@ int bb_shell_run(bb_shell *sh, bbf_error *err) {
         return bbf_err(err, BBF_E_INTERNAL, "ui", "embedded fonts failed to load");
     }
     sh->fonts_ok = 1;
-    if (selftest) selftest_open(&cap);
+    if (selftest) { selftest_open(&cap); selftest_unclamp(app); }
     while (cui_app_frame(app)) {
         if (!selftest && (sh->frame_count % 120) == 0) {   /* System mode follows OS appearance changes (registry read) */
             int dark = os_dark_now();

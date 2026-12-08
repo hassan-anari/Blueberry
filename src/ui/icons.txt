@@ -49,3 +49,6 @@ refresh-cw
 panel-right-close
 lock
 history
+loader
+clock
+cloud-download

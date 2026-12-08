@@ -286,5 +286,18 @@
  "tab.Studio": "استودیو",
  "tab.Team": "تیم",
  "tab.Teleprompter": "تله‌پرامپتر",
- "tab.Updates & diagnostics": "به‌روزرسانی و عیب‌یابی"
+ "tab.Updates & diagnostics": "به‌روزرسانی و عیب‌یابی",
+ "jobs.tab_jobs": "کارها",
+ "jobs.running": "در حال اجرا",
+ "jobs.queued": "در صف",
+ "jobs.queued_one": "در صف",
+ "jobs.cancelling": "در حال لغو…",
+ "jobs.done": "انجام شد",
+ "jobs.cancelled": "لغو شد",
+ "jobs.failed": "ناموفق",
+ "jobs.clear_done": "پاک کردن انجام‌شده‌ها",
+ "jobs.list_failed": "فهرست کارها خوانده نشد",
+ "jobs.more": "مورد دیگر نمایش داده نشده",
+ "jobs.footer": "تا وقتی کاری در حال اجراست، برنامه هرگز دوباره راه‌اندازی نمی‌شود.",
+ "notif.unavailable": "اعلان‌ها در این نسخه در دسترس نیستند."
 }

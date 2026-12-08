@@ -1,0 +1,153 @@
+/* OV-03 job center (owner: B-UI). Frozen design: layouts/shared/OV-03-Job-Center-Notifications.png - a popover under
+ * the top-bar jobs button with "Jobs N | Notifications N" tabs, "Clear done", one row per job (state icon, title,
+ * progress, one status line) and the restart note at the bottom.
+ *
+ * Data: A's bbf_jobs_list (contract v1.1.0) - a consistent snapshot copied into this view each frame the popover is
+ * open; nothing here invents a job, a progress value or an ETA. What the contract does not provide is not shown:
+ *   - per-job cancel/pause: the contract cancels by handle (submitter) or by owner only, so the row has no Cancel
+ *     button (REQ-6 asks A for bbf_jobs_cancel_id); never a button that does nothing.
+ *   - "Clear done" only hides finished jobs in this window (A keeps its own bounded history); it deletes nothing.
+ *   - notifications: no notification service exists in Phase 02 -> honest empty state.
+ * Accessibility: the summary line ("2 running, 1 queued") is the text a UIA live region announces (BB-CUI-003). */
+#include "bb_shell_priv.h"
+#include "bbf/bbf_jobs.h"
+#include <stdio.h>
+#include <string.h>
+
+
+static void num(bb_shell *sh, int v, char *out, size_t cap) {
+    char a[24];
+    snprintf(a, sizeof a, "%d", v);
+    bb_digits(sh->st->locale, sh->st->digits, a, out, cap);
+}
+
+/* fills sh->jobs_view from the service; returns the total the service reported (may exceed the cap) */
+int bb_jobs_snapshot(bb_shell *sh) {
+    bbf_job_info *out = sh->jobs_view;
+    int n;
+    sh->jobs_count = 0;
+    if (sh->st->jobs_status != BBF_OK || !sh->st->svc.jobs) return 0;
+    memset(out, 0, sizeof sh->jobs_view);
+    out[0].abi = 1;
+    out[0].size = (uint32_t)sizeof(bbf_job_info);
+    n = bbf_jobs_list((bbf_jobs *)sh->st->svc.jobs, out, BB_JOBS_VIEW_MAX);
+    if (n < 0) { sh->jobs_list_status = n; return 0; }
+    sh->jobs_list_status = BBF_OK;
+    sh->jobs_count = n < BB_JOBS_VIEW_MAX ? n : BB_JOBS_VIEW_MAX;
+    return n;
+}
+
+static int visible(bb_shell *sh, const bbf_job_info *j) {
+    return !(j->state == BBF_JOB_DONE && j->id <= sh->jobs_hidden_upto);
+}
+
+/* "2 running · 1 queued" - also the live-region text */
+void bb_jobs_summary(bb_shell *sh, char *out, size_t cap) {
+    int running = 0, queued = 0, i;
+    char a[24], b[24];
+    for (i = 0; i < sh->jobs_count; i++) {
+        if (sh->jobs_view[i].state == BBF_JOB_RUNNING) running++;
+        else if (sh->jobs_view[i].state == BBF_JOB_QUEUED) queued++;
+    }
+    if (!running && !queued) { snprintf(out, cap, "%s", bb_t(sh, "home.jobs_none")); return; }
+    num(sh, running, a, sizeof a);
+    num(sh, queued, b, sizeof b);
+    snprintf(out, cap, "%s %s \xc2\xb7 %s %s", a, bb_t(sh, "jobs.running"), b, bb_t(sh, "jobs.queued"));
+}
+
+static void job_row(bb_shell *sh, const bbf_job_info *j) {
+    cui_ctx *ui = sh->ui;
+    const char *icon = "loader";
+    int role = BB_ROLE_TEXT_MUTED;
+    char line[256], pct[24], p2[32];
+    if (j->state == BBF_JOB_QUEUED) { icon = "clock"; snprintf(line, sizeof line, "%s", bb_t(sh, "jobs.queued_one")); }
+    else if (j->state == BBF_JOB_RUNNING) {
+        num(sh, (int)(j->fraction * 100.0 + 0.5), pct, sizeof pct);
+        snprintf(p2, sizeof p2, "%s%%", pct);
+        if (j->cancel_requested) snprintf(line, sizeof line, "%s \xc2\xb7 %s", p2, bb_t(sh, "jobs.cancelling"));
+        else if (j->stage[0]) snprintf(line, sizeof line, "%s \xc2\xb7 %s", p2, j->stage);
+        else snprintf(line, sizeof line, "%s", p2);
+        role = BB_ROLE_ACCENT;
+    } else if (j->result == BBF_OK) {
+        icon = "circle-check"; role = BB_ROLE_SUCCESS;
+        snprintf(line, sizeof line, "%s", bb_t(sh, "jobs.done"));
+    } else if (j->cancel_requested) {
+        icon = "circle-x"; snprintf(line, sizeof line, "%s", bb_t(sh, "jobs.cancelled"));
+    } else {
+        icon = "circle-x"; role = BB_ROLE_ERROR;
+        snprintf(line, sizeof line, "%s (%s)", bb_t(sh, "jobs.failed"), bbf_status_name(j->result));
+    }
+    cui_row(ui, .gap = 12, .pad_y = 10, .width = CUI_FILL) {
+        bb_icon(sh, icon, 16, bb_c(sh, role));
+        cui_column(ui, .gap = 6, .width = CUI_FILL) {
+            cui_text(ui, j->title[0] ? j->title : j->owner, .font = sh->f_medium, .size = 13.5f, .color = bb_c(sh, BB_ROLE_TEXT));
+            if (j->state == BBF_JOB_RUNNING)
+                cui_progress(ui, (float)j->fraction, .height = 3);
+            cui_text(ui, line, .size = 12.5f, .color = bb_c(sh, BB_ROLE_TEXT_MUTED));
+        }
+    }
+}
+
+/* Call right after the top-bar jobs button: the popover anchors to the previous component. */
+void bb_job_center(bb_shell *sh) {
+    cui_ctx *ui = sh->ui;
+    int i, shown = 0, total, done = 0;
+    if (sh->jobs_open && !cui_popover_is_open(ui, "ov-03")) cui_popover_open(ui, "ov-03");
+    else if (!sh->jobs_open && cui_popover_is_open(ui, "ov-03")) cui_popover_close(ui, "ov-03");
+    if (!cui_popover_begin(ui, "ov-03", &(cui_popover_opts){ .placement = bb_rtl(sh) ? CUI_PLACE_BOTTOM_START : CUI_PLACE_BOTTOM_END,
+                                                             .width = 420, .pad = 16, .gap = 8 })) {
+        sh->jobs_open = false;
+        return;
+    }
+    sh->jobs_open = true;
+    total = bb_jobs_snapshot(sh);
+    for (i = 0; i < sh->jobs_count; i++) if (sh->jobs_view[i].state == BBF_JOB_DONE && visible(sh, &sh->jobs_view[i])) done++;
+    cui_column(ui, .gap = 8, .width = CUI_FILL, .id = "job-center") {
+        char t0[64], t1[64], a[24];
+        const char *tabs[2];
+        cui_row(ui, .gap = 8, .width = CUI_FILL) {
+            int vis = 0;
+            for (i = 0; i < sh->jobs_count; i++) vis += visible(sh, &sh->jobs_view[i]);
+            num(sh, vis, a, sizeof a);
+            snprintf(t0, sizeof t0, "%s %s", bb_t(sh, "jobs.tab_jobs"), a);
+            num(sh, 0, a, sizeof a);
+            snprintf(t1, sizeof t1, "%s %s", bb_t(sh, "notif.title"), a);
+            tabs[0] = t0; tabs[1] = t1;
+            cui_segmented(ui, "ov-03-tabs", tabs, 2, &sh->jobs_tab, .size = CUI_SIZE_SM);
+            cui_spacer(ui);
+            if (sh->jobs_tab == 0 &&
+                cui_button(ui, bb_t(sh, "jobs.clear_done"), .variant = CUI_BUTTON_GHOST, .size = CUI_SIZE_SM, .disabled = done == 0)) {
+                for (i = 0; i < sh->jobs_count; i++)
+                    if (sh->jobs_view[i].state == BBF_JOB_DONE && sh->jobs_view[i].id > sh->jobs_hidden_upto)
+                        sh->jobs_hidden_upto = sh->jobs_view[i].id;
+            }
+        }
+        if (sh->jobs_tab == 1) {
+            cui_empty_state(ui, bb_t(sh, "notif.empty"), .icon = CUI_ICON_BELL, .description = bb_t(sh, "notif.unavailable"));
+        } else if (sh->st->jobs_status != BBF_OK) {
+            cui_empty_state(ui, bb_t(sh, "home.jobs_unavailable"), .icon = CUI_ICON_LIST_CHECKS,
+                            .description = bbf_status_name(sh->st->jobs_status));
+        } else if (sh->jobs_list_status != BBF_OK) {
+            cui_empty_state(ui, bb_t(sh, "jobs.list_failed"), .icon = CUI_ICON_LIST_CHECKS,
+                            .description = bbf_status_name(sh->jobs_list_status));
+        } else {
+            char sum[128];
+            bb_jobs_summary(sh, sum, sizeof sum);
+            cui_text(ui, sum, .size = 12.5f, .color = bb_c(sh, BB_ROLE_TEXT_MUTED));
+            for (i = 0; i < sh->jobs_count; i++) {
+                if (!visible(sh, &sh->jobs_view[i])) continue;
+                if (shown++) cui_box(ui, .width = CUI_FILL, .height = CUI_PX(1), .bg = bb_c(sh, BB_ROLE_BORDER)) {}
+                job_row(sh, &sh->jobs_view[i]);
+            }
+            if (!shown) cui_empty_state(ui, bb_t(sh, "jobs.empty"), .icon = CUI_ICON_LIST_CHECKS);
+            if (total > sh->jobs_count) {
+                char more[96], n2[24];
+                num(sh, total - sh->jobs_count, n2, sizeof n2);
+                snprintf(more, sizeof more, "%s %s", n2, bb_t(sh, "jobs.more"));
+                cui_text(ui, more, .size = 12.5f, .color = bb_c(sh, BB_ROLE_TEXT_MUTED));
+            }
+        }
+        cui_text(ui, bb_t(sh, "jobs.footer"), .size = 12, .color = bb_c(sh, BB_ROLE_TEXT_MUTED));
+    }
+    cui_popover_end(ui);
+}

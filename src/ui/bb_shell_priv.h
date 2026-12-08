@@ -4,6 +4,9 @@
 #include "bb_shell.h"
 #include "bb_icons.h"
 #include <cui/cui.h>
+#include "bbf/bbf_jobs.h"
+
+#define BB_JOBS_VIEW_MAX 48
 
 enum { BB_FONT_SEMIBOLD_SLOT = 0 };
 
@@ -43,6 +46,10 @@ struct bb_shell {
     bb_shell_settings_view set;
     bb_shell_showcase_view show;
     char today[192];
+    /* OV-03 job center (bbf_jobs_list snapshot while open) */
+    bbf_job_info jobs_view[BB_JOBS_VIEW_MAX];
+    int jobs_count, jobs_list_status, jobs_tab;
+    uint64_t jobs_hidden_upto;       /* "Clear done": finished jobs up to this id are hidden in this window */
 };
 
 /* tokens -> CUI */
@@ -68,4 +75,8 @@ void bb_view_home(bb_shell *sh);
 void bb_view_placeholder(bb_shell *sh, int index);
 void bb_view_settings(bb_shell *sh);
 void bb_view_showcase(bb_shell *sh);
+/* OV-03 */
+int bb_jobs_snapshot(bb_shell *sh);
+void bb_jobs_summary(bb_shell *sh, char *out, size_t cap);
+void bb_job_center(bb_shell *sh);
 #endif

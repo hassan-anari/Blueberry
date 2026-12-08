@@ -286,5 +286,18 @@
  "tab.Studio": "Studio",
  "tab.Team": "Team",
  "tab.Teleprompter": "Teleprompter",
- "tab.Updates & diagnostics": "Updates & diagnostics"
+ "tab.Updates & diagnostics": "Updates & diagnostics",
+ "jobs.tab_jobs": "Jobs",
+ "jobs.running": "running",
+ "jobs.queued": "queued",
+ "jobs.queued_one": "Queued",
+ "jobs.cancelling": "Cancelling…",
+ "jobs.done": "Done",
+ "jobs.cancelled": "Cancelled",
+ "jobs.failed": "Failed",
+ "jobs.clear_done": "Clear done",
+ "jobs.list_failed": "Could not read the job list",
+ "jobs.more": "more not shown",
+ "jobs.footer": "Restarts never happen while jobs run.",
+ "notif.unavailable": "Notifications are not available in this build."
 }

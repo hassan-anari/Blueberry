@@ -223,3 +223,7 @@ B stops at the verified remediation checkpoint `28ddfd8` (owner instruction) and
 1. Owner / independent QA: manual M-* tests on the latest checkpoint artifact; independent review of BB-CUI-SEC-01.
 2. Add per-row Cancel to OV-03 when REQ-6 lands; switch F-22 classification to the reason code when REQ-7 lands.
 3. Wire SET-02/SET-05/OV-05 when D/C APIs are implemented (nothing faked before then).
+
+## Owner review — 2026-12-08 (superseding next-action scheduling)
+
+The owner re-tested the `28ddfd8` artifact and accepted the overall visual direction and the four remediation items qualitatively. The measured physical-GPU idle benchmark and detailed manual matrices remain unverified. See [OWNER_REVIEW_2026-12-08.md](OWNER_REVIEW_2026-12-08.md) for the closed feedback, evidence limits, and three OPEN polish requests (Overview card alignment, native transitions, Skeleton/Thinking states). UI remains on hold while C and D finish; combine these requests with final v1.2.0 service adoption. No additional implementation, merge or release authorized.

@@ -11,9 +11,12 @@
 #include "bbf/bbf_update.h"
 #include "bbf_check.h"
 #include <string.h>
+#include "bbf/bbf_storage_ext.h"
 #if defined(BBF_PKG_TEST_REG_FIXTURE)
 #include "pkgreg_fixture.h"
-#include "bbf/bbf_storage_ext.h"
+#define FX 1
+#else
+#define FX 0   /* REAL storage (C's v1.3.0 implementation in a combined tree): injection-only cases are reported NOT RUN */
 #endif
 
 static fx_key g_data, g_cat;
@@ -35,9 +38,50 @@ static void cfg_of(bbf_pkg_config *c, char *tmp, size_t cap) {
 }
 static int member(bbf_pkgmgr *pm, const char *v) { return bbf_pkgreg_installed(pm->rg, "bb.font", v); }
 
-#if defined(BBF_PKG_TEST_REG_FIXTURE)
 static bbf_store *g_ws;
 static bbf_scope g_sc;
+static char g_wsid[37], g_brand[37];   /* holder_id = the workspace id (storage validates it) */
+/* the workspace that holds the pins: under the user_root bound to the package manager, so R2 counts it */
+static int ws_open(int create) {
+    char user[800];
+    snprintf(user, sizeof user, "%s/user", g_root);
+#if FX
+    (void)create;
+    bbf_strlcpy(g_wsid, "00000000-0000-4000-8000-0000000000d1", sizeof g_wsid);
+    g_brand[0] = 0;
+    g_ws = fx_store_open(user);
+    memset(&g_sc, 0, sizeof g_sc);
+    return g_ws ? BBF_OK : BBF_E_INTERNAL;
+#else
+    {
+        bbf_store_config sc;
+        char b[800], t[800];
+        bbf_error e;
+        snprintf(b, sizeof b, "%s/backups", g_root); snprintf(t, sizeof t, "%s/temp", g_root);
+        memset(&sc, 0, sizeof sc);
+        sc.abi = 1; sc.size = (uint32_t)sizeof sc; sc.user_root = user; sc.backups_root = b; sc.temp_root = t;
+        if (create && bbf_store_create_workspace(&sc, "D cr003", g_wsid, &e) != BBF_OK) { printf("ws create: %s\n", e.message); return e.code; }
+        if (!(g_ws = bbf_store_open(&sc, g_wsid, &e))) { printf("ws open: %s\n", e.message); return e.code; }
+        if (!g_brand[0] && bbf_brand_create(g_ws, "D", "fa", g_brand, &e) != BBF_OK) return e.code;
+        return bbf_scope_for(g_ws, g_brand, &g_sc, &e);
+    }
+#endif
+}
+static void ws_close(void) {
+#if FX
+    fx_store_close(g_ws);
+#else
+    bbf_store_close(g_ws);
+#endif
+    g_ws = NULL;
+}
+static int vpin(const char *ver, char id[37]) {
+    bbf_error e;
+    int rc = bbf_pin_add_verified(g_ws, &g_sc, "workspace", g_wsid, "bb.font", ver, id, &e);
+    if (rc) printf("   verified pin %s -> %s (%s)\n", ver, bbf_status_name(rc), e.message);
+    return rc;
+}
+#if FX
 static bbf_pkgmgr *g_race_pm;
 static int g_race_mode;
 static void between(void *u) {   /* runs between V1 and V2 of bbf_pin_add_verified */
@@ -66,7 +110,6 @@ static void between(void *u) {   /* runs between V1 and V2 of bbf_pin_add_verifi
         bbf_pkg_registry_restore(&c, bk, &e);
     }
 }
-static int vpin(const char *ver, char id[37]) { bbf_error e; return bbf_pin_add_verified(g_ws, &g_sc, "workspace", "doc-1", "bb.font", ver, id, &e); }
 static void undo_s3(void) {        /* revert the injected R1 (R2e as D commits it) */
     bbf_error e;
     bbf_pkgreg *r = bbf_pkgreg_open(g_pk, NULL, &e);
@@ -139,26 +182,26 @@ int main(void) {
     CHECK(member(pm, "1.0.0") == 0);
     CHECK(bbf_pkg_install(pm, "bb.font", "=1.0.0", NULL, &e) == BBF_OK && member(pm, "1.0.0") == 1);
 
-#if defined(BBF_PKG_TEST_REG_FIXTURE)
     {
-        char user[800], pid[37], pid2[37], *pins, *rep = NULL;
-        snprintf(user, sizeof user, "%s/user", g_root);
-        g_ws = fx_store_open(user);
-        memset(&g_sc, 0, sizeof g_sc);
+        char pid[37], pid2[37], *pins, *rep = NULL;
+        CHECK(ws_open(1) == BBF_OK);
+#if FX
         fx_reg_unbind();
+#endif
         /* S16: storage not bound to the registry -> every package pin refused, nothing kept */
         CHECK(vpin("1.0.0", pid) == BBF_E_UNAVAILABLE && !pid[0]);
         CHECK(bbf_pkgreg_bind_storage(g_pk, &e) == BBF_OK && bbf_pkgreg_bind_storage(g_pk, &e) == BBF_OK);
         /* S2: never installed, no fence history */
         CHECK(vpin("9.9.9", pid) == BBF_E_STATE);
         /* S11 + holder path through D (D-3: bbf_pin_add_verified) */
-        CHECK(vpin("1.0.0", pid) == BBF_OK && bbf_pkg__pin_installed(pm, g_ws, &g_sc, "workspace", "doc-2", "bb.font", "1.0.0", pid2, &e) == BBF_OK && pid2[0]);
+        CHECK(vpin("1.0.0", pid) == BBF_OK && bbf_pkg__pin_installed(pm, g_ws, &g_sc, "workspace", g_wsid, "bb.font", "1.0.0", pid2, &e) == BBF_OK && pid2[0]);
         pins = bbf_pin_list_json(g_ws, &g_sc, &e);
         CHECK(has(pins, "\"state\":\"verified\"") && has(pins, "\"installed\":true"));
         bbf_free(pins);
         /* S4: pins exist -> R2 counts them -> removal reverted (BUSY), membership re-added by R2e */
         CHECK(bbf_pkg_remove(pm, "bb.font", "1.0.0", 0, impact, sizeof impact, &e) == BBF_E_BUSY && member(pm, "1.0.0") == 1);
         CHECK(bbf_pin_release(g_ws, &g_sc, pid, &e) == BBF_OK && bbf_pin_release(g_ws, &g_sc, pid2, &e) == BBF_OK);
+#if FX
         /* S3: R1 between V0 and V2 -> released, refused */
         g_fx_pin_between = between; g_race_mode = 1;
         CHECK(vpin("1.0.0", pid) == BBF_E_STATE && !pid[0]);
@@ -180,6 +223,10 @@ int main(void) {
         /* S14: a failed commit is all-or-nothing: R1 fails -> no fence, membership untouched */
         g_fx_reg_fail_commit = BBF_E_DISK_FULL;
         CHECK(bbf_pkg_remove(pm, "bb.font", "1.0.0", 0, impact, sizeof impact, &e) == BBF_E_DISK_FULL && member(pm, "1.0.0") == 1 && bbf_pkgreg_fenced(pm->rg, "bb.font", "1.0.0") == 0);
+#else
+        CHECK(bbf_pkg_install(pm, "bb.font", "=1.1.0", NULL, &e) == BBF_OK && member(pm, "1.1.0") == 1);
+        printf("NOT RUN (real storage): S3/S7/S12 V1-V2 race injection and S14 commit-fault injection are storage-side (C test_storage_membership)\n");
+#endif
         /* S15b: removal committed (R3) but files busy -> removing:committed kept; recovery finishes R4, stays absent */
         bbf_pkg__test_fail_delete(pm, 1);
         CHECK(bbf_pkg_remove(pm, "bb.font", "1.0.0", 0, impact, sizeof impact, &e) == BBF_E_BUSY && member(pm, "1.0.0") == 0 && bbf_pkgreg_fenced(pm->rg, "bb.font", "1.0.0") == 1);
@@ -198,6 +245,7 @@ int main(void) {
         if (rc) printf("reinstall: %s\n", e.message);
         CHECK(rc == BBF_OK && member(pm, "1.1.0") == 1);
         CHECK(vpin("1.1.0", pid) == BBF_OK);
+#if FX
         /* S19: a writer without membership (older build after a rollback) removes 1.1.0 and leaves an older-schema
          * registry; the next v1.3.0 open re-migrates with the set INVALID and re-verifies: never a stale member */
         bbf_pkg_close(pm);
@@ -228,8 +276,13 @@ int main(void) {
         rc = bbf_pkg_install(pm, "bb.font", "=1.1.0", NULL, &e);
         if (rc) printf("S19 reinstall: %s\n", e.message);
         CHECK(rc == BBF_OK && member(pm, "1.1.0") == 1);
+#else
+        printf("NOT RUN (real storage): S19 older-schema writer simulation needs the fixture (C covers S19 in test_storage_pkgreg)\n");
+#endif
         /* S18 / D11-6: a workspace restore brings pins back; reconciliation classifies, releases nothing */
+#if FX
         CHECK(fx_store_mark_restored(g_ws) == BBF_OK);
+#endif
         pins = bbf_pin_list_json(g_ws, &g_sc, &e);
         {   /* add a stale pin to a removed version and one with a bad identity */
             cJSON *a = cJSON_Parse(pins), *o = cJSON_CreateObject(), *o2 = cJSON_CreateObject();
@@ -317,12 +370,11 @@ int main(void) {
                 CHECK(bbf_pkg_registry_restore(&pc, bk, &e) == BBF_E_STATE);
             }
         }
-        fx_store_close(g_ws);
+        ws_close();
+#if FX
         fx_reg_unbind();
-    }
-#else
-    printf("NOT RUN here: storage-side verified-pin scenarios (S1-S16) need the fixture; E's combined review runs them on C's real storage\n");
 #endif
+    }
     if (pm) bbf_pkg_close(pm);
 
     /* ---- bbf_update_resume_restore argument rules (pm-less) */

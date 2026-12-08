@@ -268,9 +268,9 @@ int bbf_pkg__set_refs(bbf_pkgmgr *pm, const pkg_refs *refs);   /* NULL clears (t
 /* classification shared by bbf_pkg_reconcile_pins and the legacy internal entry: "ok" or a reason token */
 const char *pkg_pin_reason(bbf_pkgmgr *pm, const char *package_id, const char *version, int fresh_ok);
 #if defined(BBF_PKG_HAVE_STORAGE_EXT) && BBF_PKG_HAVE_STORAGE_EXT
-/* CR-003 D-3: the holder path through D for a workspace pin of an INSTALLED version: bbf_pin_add_verified when the
- * storage implementation provides it; while it is absent (v1.2.0 storage), bbf_pin_add + the interim post-pin re-check
- * (fresh registry read; the pin is released again and BBF_E_STATE returned when the version is not installed). */
+/* CR-003 D-3: the holder path through D for a workspace pin of an INSTALLED version: bbf_pin_add_verified only (the
+ * interim post-pin re-check over bbf_pin_add was dropped after verification against C @707ef64; a storage without
+ * bbf_pin_add_verified gets BBF_E_UNAVAILABLE, never a weaker pin). */
 struct bbf_store;
 int bbf_pkg__pin_installed(bbf_pkgmgr *pm, struct bbf_store *s, const bbf_scope *sc, const char *holder_kind,
                            const char *holder_id, const char *id, const char *ver, char out_pin_id[37], bbf_error *err);

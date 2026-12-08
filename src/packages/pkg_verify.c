@@ -486,15 +486,10 @@ int bbf_pkg__pin_installed(bbf_pkgmgr *pm, struct bbf_store *s, const bbf_scope 
 #if defined(BBF_PKG_HAVE_PIN_VERIFIED) && BBF_PKG_HAVE_PIN_VERIFIED
     return bbf_pin_add_verified(s, sc, holder_kind, holder_id, id, ver, out_pin_id, err);
 #else
-    /* INTERIM (only while storage lacks bbf_pin_add_verified, CR-003 D-3): legacy fence-consistent pin, then a fresh
-     * registry read AFTER the durable pin commit; not installed -> release the pin again, BBF_E_STATE */
-    if ((rc = bbf_pin_add(s, sc, holder_kind, holder_id, id, ver, out_pin_id, err)) != BBF_OK) { out_pin_id[0] = 0; return rc; }
-    if (!installed_now(pm, id, ver)) {
-        bbf_pin_release(s, sc, out_pin_id, NULL);
-        out_pin_id[0] = 0;
-        return bbf_err(err, BBF_E_STATE, "pkg", "%s@%s is not installed (post-pin re-check): pin released", id, ver);
-    }
-    return BBF_OK;
+    /* the interim post-pin re-check over legacy bbf_pin_add was DROPPED once C's bbf_pin_add_verified (phase02/storage
+     * @707ef64) was verified in the combined candidate (CR-003 D-3): without it, no installed-package pin is taken */
+    (void)s; (void)sc; (void)holder_kind; (void)holder_id;
+    return bbf_err(err, BBF_E_UNAVAILABLE, "pkg", "verified pins need storage's bbf_pin_add_verified (v1.3.0); not taken");
 #endif
 }
 #endif

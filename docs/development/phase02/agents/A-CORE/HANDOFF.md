@@ -159,3 +159,39 @@ Local: `cmake -S . -B b -G Ninja -DCMAKE_BUILD_TYPE=Release -DBB_FETCH_DEPS=ON &
 ### Next action
 STOP. Independent E review of `87e517baf59c4db4f69736e3e4bf2a7932520710` against the A2 GO conditions. Do not merge PR #17
 before E GO and owner instruction. Then: C adopts `bbf_` storage-ext names + F-18/F-19; E-REQ-A2-02; CR-002 draft (D-01/02/05/07).
+
+---
+
+## A2 r4 — F-21 final remediation — READY FOR INDEPENDENT E REVIEW
+
+| Field | Value |
+|---|---|
+| Tested executable source (candidate) | `0309cf9bb974c13ee712441403fbacd61de6b14b` (F-21 code `71621fa` + docs `0309cf9`) |
+| Later commits | docs-only (this handoff), `[skip ci]` |
+| QA sync | E PR #19 (`4f10f5a`, suite `92ff7f8`) reviewed by A (E paths only; contract-aware: on v1.0.0 integration the v1.1.0 suites report UNAVAILABLE-BY-CONFIG, `qa_storage_mp` BLOCKED, no FAIL) and merged into integration on owner authorization: `ce331fd` (parents `56c0931`, `4f10f5a`). Core synced by normal merge `1afb8c1` (parents `9e0dfdb`, `ce331fd`). |
+| Main | `dc5f729` unchanged |
+
+**F-21 root cause / fix:** see CR-001 r4. `local_walk_w` now classifies every reparse target with `bbf__nt_target_classify`
+(fail-closed: `\??\` / `\\?\` + `X:\` or `Volume{GUID}\`, case-insensitive; everything else FORBIDDEN, no prefix
+stripping, relative symlinks plain-relative only); volume-GUID targets walked component by component. Non-doc delta since
+r3 (excluding the QA merge): `src/platform/bbf_fs.c`, `src/platform/bbf_platform_internal.h`, `tests/core/test_url_policy.c`.
+**F-22:** fail-closed kept; downstream UI guidance item recorded in `contracts/INTEGRATION_ENABLEMENT.md`.
+
+**Evidence (Windows, exact SHA `0309cf9`, suite `92ff7f8`):** heavy=true dispatch
+[47986047997](https://github.com/hassan-anari/Blueberry/actions/runs/47986047997) PASS (3/3); PR run 47985798723 PASS;
+push run on `71621fa` 47985695146 PASS.
+
+| Config | CTest | PASS | Skipped (not passes) | Heavy |
+|---|---|---|---|---|
+| release | 32 | 27 | 5 BLOCKED: qa_storage, qa_settings, qa_packages, qa_ui, qa_storage_mp (implementations absent from core tree) | soak PASS 6→6 / 58→58 / 9→9, ws 4,292,608→4,325,376 |
+| debug-asserts | 32 | 27 | same 5 BLOCKED | soak PASS 6→6 / 58→58 / 9→9, ws 4,280,320→4,313,088 |
+| stubs | 31 | 25 | qa_crypto UNAVAILABLE-BY-CONFIG (17 PASS) + same 5 BLOCKED | NOT RUN (by design) |
+
+E suites every config: qa_net_policy 55/0 (F14-01..18 all PASS), qa_version 17/0, qa_jobs_list 13/0, qa_abi 49/0,
+qa_platform 30/0, qa_jobs 16/0, qa_host 28/0, qa_dll PASS (retention 6→6, 58→58, 9→9), qa_app 8/0; qa_crypto 26/0 in real
+configs. `test_url_policy` 184/0 with `nt_namespace`, `volume_guid_link`, `junction_lowercase_drive`, `symlink_unc`,
+`junction`, `reparse_parse`, `remote_drive Z:` all checked. Artifacts: release 16134103141
+(sha256:583afb09c70c9678a82927b72cd5cf5e5905b5c53110857e1b73d7857f9d8253, unsigned, NOT A RELEASE); evidence
+debug-asserts 16134776930, stubs 16134796780.
+
+**Next action:** STOP. E review of `0309cf9` for A2 GO. Do not merge PR #17 before E GO and owner instruction.

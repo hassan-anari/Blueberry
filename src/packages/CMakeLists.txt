@@ -10,7 +10,7 @@
 # does not edit A's root CMakeLists.txt.
 set(BB_PKG_SOURCES
   bbf_pkg_class.c pkg_manifest.c pkg_trust.c pkg_archive.c pkg_registry.c pkg_mgr.c pkg_catalog.c
-  pkg_resolve.c pkg_install.c pkg_ops.c pkg_refs_store.c pkg_net.c)
+  pkg_resolve.c pkg_install.c pkg_ops.c pkg_refs_store.c pkg_net.c pkg_verify.c)
 file(GLOB BB_UPDATE_SOURCES ${CMAKE_CURRENT_SOURCE_DIR}/../update/*.c)
 
 # D-03: consume C's storage extension only once C's sources implement it (CR-001 forbids earlier calls)
@@ -36,8 +36,26 @@ if(BB_STORAGE_REAL)
     endif()
   endforeach()
 endif()
-if(_bb_pkg_pkgreg)
-  message(STATUS "D-PACKAGES: registry backend = pkgreg (packages.db via bbf_pkgreg)")
+# v1.3.0 (PH02-CR-003): installed-version membership and verified pins, consumed only once C implements them.
+set(_bb_pkg_membership 0)
+set(_bb_pkg_pin_verified 0)
+if(BB_STORAGE_REAL)
+  foreach(_f ${_stg})
+    file(STRINGS ${_f} _hit REGEX "^[ \t]*int[ \t]+bbf_pkgreg_commit_ex[ \t]*\\(")
+    if(_hit)
+      set(_bb_pkg_membership 1)
+    endif()
+    file(STRINGS ${_f} _hit REGEX "^[ \t]*int[ \t]+bbf_pin_add_verified[ \t]*\\(")
+    if(_hit)
+      set(_bb_pkg_pin_verified 1)
+    endif()
+  endforeach()
+endif()
+message(STATUS "D-PACKAGES: installed-version membership (bbf_pkgreg_commit_ex): ${_bb_pkg_membership}; verified pins (bbf_pin_add_verified): ${_bb_pkg_pin_verified}")
+if(_bb_pkg_pkgreg AND _bb_pkg_membership)
+  message(STATUS "D-PACKAGES: registry backend = pkgreg (packages.db via bbf_pkgreg, v1.3.0 membership)")
+elseif(_bb_pkg_pkgreg)
+  message(STATUS "D-PACKAGES: registry backend = pkgreg-v1.2 (packages.db via bbf_pkgreg; storage lacks v1.3.0 membership: INTERIM, CR-003 adoption BLOCKED on C)")
 else()
   message(STATUS "D-PACKAGES: registry backend = interim-json (no storage implementation of bbf_pkgreg in this tree)")
 endif()
@@ -45,6 +63,17 @@ endif()
 function(bb_pkg_library name pkgreg)
   add_library(${name} STATIC ${BB_PKG_SOURCES} ${BB_UPDATE_SOURCES})
   target_compile_definitions(${name} PRIVATE BBF_PKG_REGISTRY_PKGREG=${pkgreg})
+  if(ARGV2 STREQUAL "fixture")
+    # TEST-ONLY fixture configuration: every v1.3.0 storage symbol comes from tests/packages/pkgreg_fixture.c
+    target_compile_definitions(${name} PRIVATE BBF_PKG_MEMBERSHIP=1 BBF_PKG_HAVE_PIN_VERIFIED=1 BBF_PKG_HAVE_STORAGE_EXT=1)
+    target_link_libraries(${name} PUBLIC bbf_core)
+    target_include_directories(${name} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/../update)
+    target_link_libraries(${name} PRIVATE bb_dep_cjson bb_dep_miniz)
+    target_compile_definitions(${name} PRIVATE BBF_PKG_HAVE_DEPS=1)
+    bb_target_defaults(${name})
+    return()
+  endif()
+  target_compile_definitions(${name} PRIVATE BBF_PKG_MEMBERSHIP=${_bb_pkg_membership} BBF_PKG_HAVE_PIN_VERIFIED=${_bb_pkg_pin_verified})
   target_link_libraries(${name} PUBLIC bbf_core)
   target_include_directories(${name} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/../update)
   if(TARGET bb_dep_cjson AND TARGET bb_dep_miniz)
@@ -69,6 +98,9 @@ if(NOT TARGET bb_dep_cjson OR NOT TARGET bb_dep_miniz)
 endif()
 
 bb_pkg_library(bb_packages ${_bb_pkg_pkgreg})
+# the same configuration record for tests/packages (tests include pkg_internal.h and must agree on the build-time macros)
+set(BB_PKG_TEST_DEFS BBF_PKG_REGISTRY_PKGREG=${_bb_pkg_pkgreg} BBF_PKG_MEMBERSHIP=${_bb_pkg_membership}
+    BBF_PKG_HAVE_STORAGE_EXT=${_bb_pkg_storage_ext} BBF_PKG_HAVE_PIN_VERIFIED=${_bb_pkg_pin_verified} CACHE INTERNAL "")
 # configuration record (PH02-CR-001, D-06): the real package manager is compiled into this build; read by the root
 # BUILD_CONFIG.txt (real_packages=1) and the configuration-aware tests/contract/test_stubs.c.
 set(BB_PACKAGES_REAL ON PARENT_SCOPE)
@@ -78,6 +110,6 @@ if(BB_BUILD_TESTS)
   # TEST-ONLY: the same sources in the PKGREG configuration, linked by tests/packages against an explicit FIXTURE
   # implementation of bbf_pkgreg (tests/packages/pkgreg_fixture.c). Proves D's adapter semantics before C's real
   # implementation exists; never real-registry integration evidence.
-  bb_pkg_library(bb_packages_testtrust_pkgreg 1)
+  bb_pkg_library(bb_packages_testtrust_pkgreg 1 fixture)
   target_compile_definitions(bb_packages_testtrust_pkgreg PUBLIC BBF_PKG_TEST_TRUST=1)
 endif()

@@ -18,11 +18,18 @@ add_test(NAME test_pkg_f04_artifacts COMMAND ${CMAKE_COMMAND} -DPROD_LIB=$<TARGE
   -P ${CMAKE_CURRENT_SOURCE_DIR}/check_production_artifacts.cmake)
 set_tests_properties(test_pkg_f04_artifacts PROPERTIES LABELS "packages" TIMEOUT 60)
 
-function(bb_pkg_test name)
+# Every D suite is built twice (F-38, CR-003 D-4):
+#   <name>            against bb_packages_testtrust: the tree's own backend (interim-json in D's tree; pkgreg over C's REAL
+#                     storage in a combined C+D tree, where it is the real-registry evidence);
+#   <name>_pkgreg_fx  against bb_packages_testtrust_pkgreg + the TEST-ONLY fixture tests/packages/pkgreg_fixture.c
+#                     (bbf_pkgreg v1.3.0 + storage-extension emulation): FIXTURE evidence for the pkgreg/membership logic
+#                     while C's v1.3.0 implementation is absent. Never production, never a second SQLite.
+function(bb_pkg_test name lib defs)
   # the public trust-gate adapter is A's source (src/app/bbf_pkg_gate.c), compiled in unchanged: linking bbf_app would
   # pull the PRODUCTION package library into a test-trust binary (never both in one binary).
   add_executable(${name} ${ARGN} pkg_fixture.c ${CMAKE_SOURCE_DIR}/src/app/bbf_pkg_gate.c)
-  target_link_libraries(${name} PRIVATE bb_packages_testtrust bbf_core bb_dep_cjson bb_dep_miniz bb_dep_monocypher)
+  target_link_libraries(${name} PRIVATE ${lib} bbf_core bb_dep_cjson bb_dep_miniz bb_dep_monocypher)
+  target_compile_definitions(${name} PRIVATE ${defs})
   target_include_directories(${name} PRIVATE ${CMAKE_SOURCE_DIR}/tests/contract ${CMAKE_SOURCE_DIR}/src/packages
                              ${CMAKE_SOURCE_DIR}/src/update ${CMAKE_CURRENT_SOURCE_DIR})
   if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
@@ -31,27 +38,24 @@ function(bb_pkg_test name)
   if(BB_FAULT_INJECTION)
     target_compile_definitions(${name} PRIVATE BBF_FAULT_INJECTION=1)
   endif()
+  if(WIN32)
+    target_link_libraries(${name} PRIVATE ws2_32)
+  endif()
   add_test(NAME ${name} COMMAND ${name})
-  set_tests_properties(${name} PROPERTIES LABELS "packages" TIMEOUT 120)
+  set_tests_properties(${name} PROPERTIES LABELS "packages" TIMEOUT 180)
 endfunction()
+set(_fx_defs BBF_PKG_REGISTRY_PKGREG=1 BBF_PKG_MEMBERSHIP=1 BBF_PKG_HAVE_STORAGE_EXT=1 BBF_PKG_HAVE_PIN_VERIFIED=1 BBF_PKG_TEST_REG_FIXTURE=1)
 file(GLOB _pkg_tests ${CMAKE_CURRENT_SOURCE_DIR}/test_pkg_*.c ${CMAKE_CURRENT_SOURCE_DIR}/test_upd_*.c)
 foreach(_t ${_pkg_tests})
   get_filename_component(_n ${_t} NAME_WE)
-  if(NOT _n STREQUAL "test_pkg_production")
-    bb_pkg_test(${_n} ${_t})
+  if(_n STREQUAL "test_pkg_production")
+    continue()
   endif()
+  # test_pkg_cr003 needs the v1.3.0 storage symbols: fixture always; the tree's backend only when C implements them
+  if(NOT _n STREQUAL "test_pkg_cr003" OR "BBF_PKG_MEMBERSHIP=1" IN_LIST BB_PKG_TEST_DEFS)
+    bb_pkg_test(${_n} bb_packages_testtrust "${BB_PKG_TEST_DEFS}" ${_t})
+  endif()
+  bb_pkg_test(${_n}_pkgreg_fx bb_packages_testtrust_pkgreg "${_fx_defs}" ${_t} pkgreg_fixture.c)
 endforeach()
-# PKGREG adapter against the TEST-ONLY bbf_pkgreg fixture (FIXTURE evidence; real registry acceptance needs C's
-# implementation). Same helper, different library: bb_packages_testtrust_pkgreg + pkgreg_fixture.c.
-add_executable(test_reg_pkgreg test_reg_pkgreg.c pkg_fixture.c pkgreg_fixture.c ${CMAKE_SOURCE_DIR}/src/app/bbf_pkg_gate.c)
-target_link_libraries(test_reg_pkgreg PRIVATE bb_packages_testtrust_pkgreg bbf_core bb_dep_cjson bb_dep_miniz bb_dep_monocypher)
-target_include_directories(test_reg_pkgreg PRIVATE ${CMAKE_SOURCE_DIR}/tests/contract ${CMAKE_SOURCE_DIR}/src/packages
-                           ${CMAKE_SOURCE_DIR}/src/update ${CMAKE_CURRENT_SOURCE_DIR})
-if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
-  target_compile_options(test_reg_pkgreg PRIVATE -Wall -Wextra -Wno-unused-parameter $<$<BOOL:${BB_WERROR}>:-Werror>)
-endif()
-add_test(NAME test_reg_pkgreg COMMAND test_reg_pkgreg)
-set_tests_properties(test_reg_pkgreg PROPERTIES LABELS "packages" TIMEOUT 120)
-if(WIN32 AND TARGET test_pkg_net)
-  target_link_libraries(test_pkg_net PRIVATE ws2_32)
-endif()
+# DEC-011 adapter suite (fixture backend only)
+bb_pkg_test(test_reg_pkgreg bb_packages_testtrust_pkgreg "${_fx_defs}" test_reg_pkgreg.c pkgreg_fixture.c)

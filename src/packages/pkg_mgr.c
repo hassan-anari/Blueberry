@@ -78,10 +78,13 @@ int bbf_pkg__set_refs(bbf_pkgmgr *pm, const pkg_refs *refs) {
 static bbf_pkgmgr *g_live[PKG_LIVE_MAX];
 static int live_add(bbf_pkgmgr *pm) { int i; for (i = 0; i < PKG_LIVE_MAX; i++) if (!g_live[i]) { g_live[i] = pm; return 1; } return 0; }
 static void live_del(bbf_pkgmgr *pm) { int i; for (i = 0; i < PKG_LIVE_MAX; i++) if (g_live[i] == pm) g_live[i] = NULL; }
+int pkg_live_on_root(const char *root) { int i; for (i = 0; i < PKG_LIVE_MAX; i++) if (g_live[i] && root && !strcmp(g_live[i]->root, root)) return 1; return 0; }
+int pkg_live_any(void) { int i; for (i = 0; i < PKG_LIVE_MAX; i++) if (g_live[i]) return 1; return 0; }
 int pkg_handle_live(const bbf_pkgmgr *pm) { int i; if (!pm) return 0; for (i = 0; i < PKG_LIVE_MAX; i++) if (g_live[i] == pm) return 1; return 0; }
 
 bbf_pkgmgr *bbf_pkg_open(const bbf_pkg_config *cfg, bbf_error *err) {
     bbf_pkgmgr *pm;
+    int diverged = 0, rc;
     if (!cfg) { bbf_err(err, BBF_E_ARG, "pkg", "NULL config"); return NULL; }
     if (cfg->abi != 1 || cfg->size < (uint32_t)sizeof(bbf_pkg_config)) { bbf_err(err, BBF_E_INCOMPATIBLE, "pkg", "config abi/size"); return NULL; }
     if (!cfg->packages_root || !cfg->temp_root || !*cfg->packages_root || !*cfg->temp_root || !cfg->platform || !cfg->core_api) { bbf_err(err, BBF_E_ARG, "pkg", "config incomplete"); return NULL; }
@@ -119,13 +122,17 @@ bbf_pkgmgr *bbf_pkg_open(const bbf_pkg_config *cfg, bbf_error *err) {
         uint64_t n = 0;
         const cJSON *rec = cJSON_GetObjectItemCaseSensitive(pm->reg, "legacy_import_sha256");
         int have = bbf_exists(pm->reg_path) && bbf_sha256_file(pm->reg_path, h, &n) == BBF_OK;
-        if (pm->legacy_imported_now || !cJSON_GetObjectItemCaseSensitive(pm->reg, "registry_format")) {
+        const cJSON *rf = cJSON_GetObjectItemCaseSensitive(pm->reg, "registry_format");
+        if (pm->legacy_imported_now || !rf || (cJSON_IsNumber(rf) && (int)rf->valuedouble < PKG_REGISTRY_FORMAT)) {
             cJSON_DeleteItemFromObjectCaseSensitive(pm->reg, "registry_format");
-            cJSON_AddNumberToObject(pm->reg, "registry_format", 2);
+            cJSON_AddNumberToObject(pm->reg, "registry_format", PKG_REGISTRY_FORMAT);
             cJSON_DeleteItemFromObjectCaseSensitive(pm->reg, "legacy_import_sha256");
             cJSON_AddStringToObject(pm->reg, "legacy_import_sha256", have ? h : "");
             pkg_reg_save(pm, NULL);
-        } else if (cJSON_IsString(rec) && have && strcmp(rec->valuestring, h)) {
+        } else if (cJSON_IsString(rec) && have && strcmp(rec->valuestring, h) &&
+                   strcmp(h, cJSON_IsString(cJSON_GetObjectItemCaseSensitive(cJSON_GetObjectItemCaseSensitive(pm->reg, "legacy_divergence"), "registry_json_sha256"))
+                                 ? cJSON_GetObjectItemCaseSensitive(cJSON_GetObjectItemCaseSensitive(pm->reg, "legacy_divergence"), "registry_json_sha256")->valuestring : "")) {
+            /* a NEW divergence (not the one already recorded): record it once and reset + re-populate membership */
             cJSON *d = cJSON_CreateObject();
             cJSON_AddStringToObject(d, "registry_json_sha256", h);
             cJSON_AddNumberToObject(d, "detected_ms", (double)bbf_unix_ms());
@@ -134,6 +141,7 @@ bbf_pkgmgr *bbf_pkg_open(const bbf_pkg_config *cfg, bbf_error *err) {
             pkg_reg_save(pm, NULL);
             pkg_report(pm, "registry.json changed after the packages.db migration (a pre-DEC-011 build ran): NOT imported; "
                            "packages it installed are not registered and are verified/marked on use");
+            diverged = 1;   /* D11-8 (v1.3.0): reset + re-populate + mark_valid */
         }
     }
 #endif
@@ -143,10 +151,18 @@ bbf_pkgmgr *bbf_pkg_open(const bbf_pkg_config *cfg, bbf_error *err) {
             if (cJSON_IsString(r)) pkg_trust_revoke(&pm->trust, r->valuestring);
     }
     pkg_recover(pm);
+    /* CR3-02 / D11-7 / adoption: signed-inventory verification that decides membership. A failure to RECORD outcomes
+     * fails the open (marker kept); INDETERMINATE outcomes do not: the handle is returned so trust can be supplied. */
+    if ((rc = pkg_membership_pass(pm, diverged, err)) != BBF_OK) {
+        pkg_reg_close(pm);
+        cJSON_Delete(pm->indet);
+        bbf_free(pm);
+        return NULL;
+    }
 #ifdef BBF_PKG_TEST_TRUST
     pkg_report(pm, "TEST TRUST LIBRARY (fixture keys only; never a production build)");
 #endif
-    if (!live_add(pm)) { pkg_reg_close(pm); bbf_free(pm); bbf_err(err, BBF_E_BUSY, "pkg", "too many open package managers"); return NULL; }
+    if (!live_add(pm)) { pkg_reg_close(pm); cJSON_Delete(pm->indet); bbf_free(pm); bbf_err(err, BBF_E_BUSY, "pkg", "too many open package managers"); return NULL; }
     return pm;
 }
 
@@ -155,6 +171,7 @@ void bbf_pkg_close(bbf_pkgmgr *pm) {
     live_del(pm);
     pkg_reg_close(pm);
     cJSON_Delete(pm->catalog);
+    cJSON_Delete(pm->indet);
     bbf_free(pm);
 }
 
@@ -172,6 +189,7 @@ int bbf_pkg_active(bbf_pkgmgr *pm, const char *id, char *version, size_t vcap, c
     if (version && vcap) version[0] = 0;
     if (dir && dcap) dir[0] = 0;
     if (!pkg_handle_live(pm) || !id || !(a = pkg_reg_active(pm, id))) return 0;
+    if (pkg_is_indet(pm, id, a)) return 0;   /* CR3-02: INDETERMINATE is never active */
     v = pkg_reg_ver(pm, id, a);
     st = v ? cJSON_GetObjectItemCaseSensitive(v, "state") : NULL;
     if (!cJSON_IsString(st) || strcmp(st->valuestring, "installed")) return 0;
@@ -192,6 +210,10 @@ char *bbf_pkg_list_json(bbf_pkgmgr *pm, bbf_error *err) {
     cJSON_AddStringToObject(out, "trust_mode", pkg_trust_is_test_build() ? "test-fixture" : "production");
     cJSON_AddNumberToObject(out, "trusted_keys", pm->trust.nkeys);
     cJSON_AddStringToObject(out, "registry_backend", pkg_reg_backend_name());
+    cJSON_AddNumberToObject(out, "registry_format", PKG_REGISTRY_FORMAT);
+    cJSON_AddBoolToObject(out, "membership", PKG_MEMBERSHIP);
+    cJSON_AddBoolToObject(out, "storage_bound", pm->storage_bound);
+    cJSON_AddNumberToObject(out, "verification_pending", pm->indet ? cJSON_GetArraySize(pm->indet) : 0);
     {
         char *f = pkg_reg_fences_json(pm, NULL);
         cJSON *fj = f ? cJSON_Parse(f) : NULL;
@@ -208,7 +230,8 @@ char *bbf_pkg_list_json(bbf_pkgmgr *pm, bbf_error *err) {
             char who[256];
             cJSON_AddStringToObject(o, "id", p->string);
             cJSON_AddStringToObject(o, "version", v->string);
-            cJSON_AddBoolToObject(o, "active", act && bbf_version_identical(act, v->string));
+            if (pkg_is_indet(pm, p->string, v->string)) cJSON_ReplaceItemInObjectCaseSensitive(o, "state", cJSON_CreateString("verification_pending"));
+            cJSON_AddBoolToObject(o, "active", act && bbf_version_identical(act, v->string) && !pkg_is_indet(pm, p->string, v->string));
             /* installed != loaded: loaded status comes from the host query, never from installation */
             cJSON_AddBoolToObject(o, "loaded", pm->is_loaded && pm->is_loaded(pm->loaded_user, p->string) && act && !strcmp(act, v->string));
             cJSON_AddNumberToObject(o, "pins", pkg_reg_pinned(pm, p->string, v->string, who, sizeof who));
@@ -229,7 +252,7 @@ int bbf_pkg_provider(bbf_pkgmgr *pm, const char *cap_id, char *package_id, size_
     cJSON_ArrayForEach(p, pk) {
         const char *act = pkg_reg_active(pm, p->string);
         cJSON *v = act ? pkg_reg_ver(pm, p->string, act) : NULL, *caps, *c, *st;
-        if (!v) continue;
+        if (!v || pkg_is_indet(pm, p->string, act)) continue;
         st = cJSON_GetObjectItemCaseSensitive(v, "state");
         if (!cJSON_IsString(st) || strcmp(st->valuestring, "installed")) continue;
         caps = cJSON_GetObjectItemCaseSensitive(v, "capabilities");
@@ -249,6 +272,22 @@ int bbf_pkg_pin(bbf_pkgmgr *pm, const char *project_id, const char *id, const ch
     if (!project_id || !*project_id || strlen(project_id) > 128 || !pkg_id_valid(id) || !bbf_version_package_valid(version))
         return bbf_err(err, BBF_E_ARG, "pkg", "pin needs project id, package id and an exact canonical version");
     if (!pkg_reg_ver(pm, id, version)) return bbf_err(err, BBF_E_NOT_FOUND, "pkg", "%s@%s is not installed", id, version);
+    {   /* CR-003: a pin names an INSTALLED version: never INDETERMINATE, broken or fenced, and (membership builds) a member of
+         * a VALID set in a FRESH read; the pin itself is committed into the same packages.db with CAS on the revision
+         * read here, so no fence/membership event can slip in between check and commit (a same-database V0..V2). */
+        int rc, mem;
+        const cJSON *st = cJSON_GetObjectItemCaseSensitive(pkg_reg_ver(pm, id, version), "state");
+        if ((rc = pkg_indet_gate(pm, id, version, err)) != BBF_OK) return rc == BBF_E_VERIFY ? bbf_err(err, BBF_E_STATE, "pkg", "%s@%s is broken: not pinnable", id, version) : rc;
+        st = cJSON_GetObjectItemCaseSensitive(pkg_reg_ver(pm, id, version), "state");
+        if (!cJSON_IsString(st) || strcmp(st->valuestring, "installed")) return bbf_err(err, BBF_E_STATE, "pkg", "%s@%s is not installed (%s): not pinnable", id, version, cJSON_IsString(st) ? st->valuestring : "?");
+        if (pkg_reg_fenced(pm, id, version) != 0) return bbf_err(err, BBF_E_STATE, "pkg", "%s@%s is being removed: not pinnable", id, version);
+#if PKG_MEMBERSHIP
+        mem = bbf_pkgreg_installed(pm->rg, id, version);
+        if (mem != 1) return bbf_err(err, BBF_E_STATE, "pkg", "%s@%s is not an installed member of a valid registry set (%d): not pinnable", id, version, mem);
+#else
+        (void)mem;
+#endif
+    }
     if (pkg_reg_pinned(pm, id, version, NULL, 0)) {
         const cJSON *p;
         cJSON_ArrayForEach(p, cJSON_GetObjectItemCaseSensitive(pm->reg, "pins")) {
@@ -270,50 +309,6 @@ int bbf_pkg_pin(bbf_pkgmgr *pm, const char *project_id, const char *id, const ch
 /* the update manager verifies with the same (production: empty) trust store as packages */
 const pkg_trust *pkg_mgr_trust(bbf_pkgmgr *pm) { return pm ? &pm->trust : NULL; }
 
-/* ------------------------------------------------------------------ D11-6 / D11-9 pin reconciliation */
-int bbf_pkg__reconcile_pins(bbf_pkgmgr *pm, const char *pins_json, char **stale_json, int *nstale, bbf_error *err) {
-    cJSON *in, *out, *x;
-    int n = 0;
-    if (stale_json) *stale_json = NULL;
-    if (nstale) *nstale = 0;
-    if (!pkg_handle_live(pm) || !pins_json || !stale_json) return bbf_err(err, BBF_E_ARG, "pkg", "bad arguments");
-    in = cJSON_Parse(pins_json);
-    if (!cJSON_IsArray(in)) { cJSON_Delete(in); return bbf_err(err, BBF_E_FORMAT, "pkg", "pin list is not a JSON array"); }
-    out = cJSON_CreateArray();
-    cJSON_ArrayForEach(x, in) {
-        const cJSON *pid = cJSON_GetObjectItemCaseSensitive(x, "id"), *pk = cJSON_GetObjectItemCaseSensitive(x, "package_id"),
-                    *pv = cJSON_GetObjectItemCaseSensitive(x, "version"), *rel = cJSON_GetObjectItemCaseSensitive(x, "released_ms");
-        const char *why = NULL;
-        cJSON *v;
-        if (rel && !cJSON_IsNull(rel)) continue;   /* released pins are history, not references */
-        if (!cJSON_IsString(pk) || !cJSON_IsString(pv) || !pkg_id_valid(pk->valuestring) || !bbf_version_package_valid(pv->valuestring)) why = "invalid";
-        else if (pkg_reg_fenced(pm, pk->valuestring, pv->valuestring) != 0) why = "fenced";
-        else if (!(v = pkg_reg_ver(pm, pk->valuestring, pv->valuestring))) why = "not_installed";   /* absent fence proves nothing */
-        else {
-            const cJSON *st = cJSON_GetObjectItemCaseSensitive(v, "state");
-            if (!cJSON_IsString(st) || strcmp(st->valuestring, "installed")) why = "broken";
-        }
-        if (why) {
-            cJSON *o = cJSON_CreateObject();
-            cJSON_AddStringToObject(o, "pin_id", cJSON_IsString(pid) ? pid->valuestring : "");
-            cJSON_AddStringToObject(o, "package_id", cJSON_IsString(pk) ? pk->valuestring : "");
-            cJSON_AddStringToObject(o, "version", cJSON_IsString(pv) ? pv->valuestring : "");
-            cJSON_AddStringToObject(o, "reason", why);
-            cJSON_AddItemToArray(out, o);
-            n++;
-        }
-    }
-    cJSON_Delete(in);
-    {
-        char *s = cJSON_PrintUnformatted(out);
-        *stale_json = bbf_strdup(s ? s : "[]");
-        cJSON_free(s);
-    }
-    cJSON_Delete(out);
-    if (nstale) *nstale = n;
-    return BBF_OK;
-}
-
 /* ------------------------------------------------------------------ D11-7 packages.db backup / restore */
 int bbf_pkg__registry_backup(bbf_pkgmgr *pm, const char *dest_path, bbf_error *err) {
     if (!pkg_handle_live(pm) || !dest_path) return bbf_err(err, BBF_E_ARG, "pkg", "bad arguments");
@@ -324,28 +319,3 @@ int bbf_pkg__registry_backup(bbf_pkgmgr *pm, const char *dest_path, bbf_error *e
 #endif
 }
 
-int bbf_pkg__registry_restore(const char *packages_root, const char *backup_path, bbf_error *err) {
-#if PKG_BACKEND_PKGREG
-    bbf_pkgreg *r;
-    char *j, *f, marker[PKG_PATH_MAX];
-    int open_items, rc;
-    if (!packages_root || !backup_path) return bbf_err(err, BBF_E_ARG, "pkg", "bad arguments");
-    r = bbf_pkgreg_open(packages_root, NULL, err);
-    if (!r) return err && err->code ? err->code : BBF_E_UNAVAILABLE;
-    j = bbf_pkgreg_journal_json(r, err);
-    f = bbf_pkgreg_fences_json(r, err);
-    open_items = !j || !f || strcmp(j, "[]") || strcmp(f, "[]");
-    bbf_free(j);
-    bbf_free(f);
-    bbf_pkgreg_close(r);
-    if (open_items) return bbf_err(err, BBF_E_STATE, "pkg", "package removals are in progress (journal/fences open): restore refused; open the package manager once to finish them");
-    if (bbf_path_join(marker, sizeof marker, packages_root, "verify-required") != BBF_OK) return bbf_err(err, BBF_E_ARG, "pkg", "path too long");
-    if ((rc = bbf_write_file_atomic(marker, "restore\n", 8)) != BBF_OK) return bbf_err(err, rc, "pkg", "cannot record the verification step");
-    rc = bbf_pkgreg_restore(packages_root, backup_path, err);
-    if (rc != BBF_OK) bbf_remove(marker);   /* nothing replaced: no verification owed */
-    return rc;
-#else
-    (void)packages_root; (void)backup_path;
-    return bbf_err(err, BBF_E_UNSUPPORTED, "pkg", "registry restore needs packages.db (DEC-011 storage implementation not in this build)");
-#endif
-}

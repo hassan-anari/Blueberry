@@ -89,6 +89,12 @@ int pkg_trust_revoke(pkg_trust *t, const char *key_id);   /* revocations only ac
  * BBF_E_VERIFY: a trusted key's signature does not verify; BBF_E_FORMAT: malformed envelope. */
 int pkg_trust_verify(const pkg_trust *t, const char *domain, const void *data, size_t n, const char *sig_json,
                      unsigned need_bit, char *signer, size_t scap, bbf_error *err);
+/* same, plus the CR3-02 class of a failure: PKG_V_VERIFIED on success, PKG_V_INVALID when proven bad (invalid signature
+ * under a loaded key, malformed envelope, revoked / class-unpermitted key, fixture key in production) and
+ * PKG_V_INDETERMINATE when it cannot be decided now (no trust key for the signer, empty or uninitialised trust store,
+ * validity window, no Ed25519 in the build) */
+int pkg_trust_verify3(const pkg_trust *t, const char *domain, const void *data, size_t n, const char *sig_json,
+                      unsigned need_bit, char *signer, size_t scap, int *outcome, bbf_error *err);
 
 /* ------------------------------------------------------------------ archive */
 int pkg_is_executable_content(const char *name, const uint8_t *head, size_t n);
@@ -102,6 +108,19 @@ int pkg_extract(const char *zip_path, const char *dst, const bbf_extract_limits 
 #else
 #define PKG_BACKEND_PKGREG 0
 #endif
+/* v1.3.0 (PH02-CR-003): installed-version membership (bbf_pkgreg_commit_ex) is maintained only when the storage
+ * implementation in the tree provides it (BBF_PKG_MEMBERSHIP=1, detected at build time like the backend). A pkgreg build
+ * against a v1.2.0 storage (no membership) is a documented interim configuration ("pkgreg-v1.2"), never a fallback. */
+#if PKG_BACKEND_PKGREG && defined(BBF_PKG_MEMBERSHIP) && BBF_PKG_MEMBERSHIP
+#define PKG_MEMBERSHIP 1
+#else
+#define PKG_MEMBERSHIP 0
+#endif
+/* DEC-011 / CR3-01 registry format of THIS build: 1 registry.json era, 2 packages.db (v1.2.0 storage), 3 packages.db
+ * with the installed-version membership schema increment (v1.3.0). Signed into update manifests as "registry_format". */
+#define PKG_REGISTRY_FORMAT (PKG_MEMBERSHIP ? 3 : PKG_BACKEND_PKGREG ? 2 : 1)
+/* three-valued verification outcome (bbf_pkg.h "Verification outcomes", CR3-02) */
+enum { PKG_V_VERIFIED = 0, PKG_V_INVALID = 1, PKG_V_INDETERMINATE = 2 };
 typedef struct pkg_tx { char txid[40]; char op[16]; char id[PKG_ID_MAX]; char version[PKG_VER_MAX]; char state[24];
                         char stage[PKG_PATH_MAX]; char target[PKG_PATH_MAX]; const cJSON *undo; } pkg_tx;
 /* one atomic registry change (PKGREG: one bbf_pkgreg_commit) */
@@ -111,6 +130,9 @@ typedef struct pkg_commit {
     const char *jretire;                       /* journal retire */
     const char *fset_id, *fset_ver, *fset_txid;
     const char *fclear_id, *fclear_ver;
+    /* membership change (applied only in PKG_MEMBERSHIP builds, same transaction: bbf_pkgreg_commit_ex) */
+    int m_reset, m_valid;
+    const char *mrem_id, *mrem_ver, *madd_id, *madd_ver;
 } pkg_commit;
 struct bbf_pkgreg;
 
@@ -145,6 +167,13 @@ struct bbf_pkgmgr {
     void (*test_after_fence)(void *user, const char *id, const char *ver);   /* test library only: race injection */
     void *test_user;
     int test_fail_delete;       /* test library only: > 0 simulates that many failed deletions (sharing violation) */
+    /* REQ D-09: deep copy of the storage configuration (bbf_pkg_bind_storage) */
+    int storage_bound;
+    char s_user[PKG_PATH_MAX], s_backups[PKG_PATH_MAX], s_temp[PKG_PATH_MAX];
+    bbf_store_config scfg;
+    int schema_version;         /* packages.db schema reported by storage at open (0 interim) */
+    cJSON *indet;               /* {"id@ver": "reason"}: INDETERMINATE versions (never active/loadable/pinnable/removable) */
+    int membership_valid;       /* 1 when this manager last saw (or committed) a VALID membership set */
     char report[2048];
 };
 
@@ -166,8 +195,25 @@ const char *pkg_reg_backend_name(void);
 int pkg_removal_revert(bbf_pkgmgr *pm, const pkg_tx *tx, const cJSON *undo, bbf_error *err);
 int pkg_removal_finish(bbf_pkgmgr *pm, const pkg_tx *tx, bbf_error *err);
 int pkg_verify_version(bbf_pkgmgr *pm, const char *id, const char *ver, bbf_error *err);   /* signed inventory */
+/* three-valued signed-inventory verification (CR3-02): PKG_V_VERIFIED / PKG_V_INVALID / PKG_V_INDETERMINATE */
+int pkg_verify3(bbf_pkgmgr *pm, const char *id, const char *ver, bbf_error *err);
+/* membership verification pass (adoption, legacy/schema migration, post-restore, re-verification): decides every
+ * installed version, commits the outcomes, mark_valid + marker removal only when nothing is INDETERMINATE.
+ * force_reset: reset the set first (D11-8 divergence). Returns BBF_OK or the commit error (open then fails). */
+int pkg_membership_pass(bbf_pkgmgr *pm, int force_reset, bbf_error *err);
+int pkg_is_indet(const bbf_pkgmgr *pm, const char *id, const char *ver);
+/* before any operation on an INDETERMINATE version: retry its verification; BBF_OK when usable now, else BBF_E_STATE
+ * (still indeterminate) / BBF_E_VERIFY (proven invalid, now broken) */
+int pkg_indet_gate(bbf_pkgmgr *pm, const char *id, const char *ver, bbf_error *err);
+/* 1 member, 0 not a member, < 0 unknown (presence in the set regardless of its validity) */
+int pkg_member(bbf_pkgmgr *pm, const char *id, const char *ver);
+int pkg_trust_changed(bbf_pkgmgr *pm);   /* after bbf_pkg_trust_add: re-verify INDETERMINATE versions */
 void pkg_store_dir(const bbf_pkgmgr *pm, const char *id, const char *ver, char *out, size_t cap);
 int pkg_handle_live(const bbf_pkgmgr *pm);   /* 1 only for an open manager (rejects closed/foreign/fake pointers) */
+int pkg_live_on_root(const char *packages_root);   /* 1 when a manager of this process is open on that root */
+int pkg_live_any(void);
+/* bbf_pkg_registry_restore semantics for one packages_root (also the updater's packages.db restore step) */
+int pkg_registry_restore_root(const char *packages_root, const char *backup_path, bbf_error *err);
 void pkg_report(bbf_pkgmgr *pm, const char *fmt, ...) BBF_PRINTF(2, 3);
 int pkg_free_bytes(bbf_pkgmgr *pm, const char *path, uint64_t *out);
 int pkg_new_txid(char out[40]);
@@ -197,7 +243,7 @@ int pkg_verify_inventory(const pkg_manifest *m, const char *payload_dir, int exa
 int pkg_cancelled(const bbf_progress *pr);
 /* reads store/<id>/<ver>/manifest.json, re-verifies its signature against the CURRENT trust store (revocation) */
 int pkg_load_installed(bbf_pkgmgr *pm, const char *id, const char *ver, pkg_manifest *m, char *dir, size_t dcap, bbf_error *err);
-int pkg_set_state(bbf_pkgmgr *pm, const char *id, const char *ver, const char *state);
+int pkg_set_state(bbf_pkgmgr *pm, const char *id, const char *ver, const char *state);   /* + membership */
 void pkg_progress(const bbf_progress *pr, double f, const char *stage);
 
 /* D-internal hooks (not public contract). Production code path: no transport is ever set here by the composition root
@@ -218,10 +264,21 @@ int bbf_pkg__reconcile_pins(bbf_pkgmgr *pm, const char *pins_json, char **stale_
  * every installed version against its signed inventory (missing/partial -> broken, never activated). */
 int bbf_pkg__registry_restore(const char *packages_root, const char *backup_path, bbf_error *err);
 int bbf_pkg__registry_backup(bbf_pkgmgr *pm, const char *dest_path, bbf_error *err);
-int bbf_pkg__set_refs(bbf_pkgmgr *pm, const pkg_refs *refs);   /* NULL clears */
+int bbf_pkg__set_refs(bbf_pkgmgr *pm, const pkg_refs *refs);   /* NULL clears (the bound storage provider stays) */
+/* classification shared by bbf_pkg_reconcile_pins and the legacy internal entry: "ok" or a reason token */
+const char *pkg_pin_reason(bbf_pkgmgr *pm, const char *package_id, const char *version, int fresh_ok);
+#if defined(BBF_PKG_HAVE_STORAGE_EXT) && BBF_PKG_HAVE_STORAGE_EXT
+/* CR-003 D-3: the holder path through D for a workspace pin of an INSTALLED version: bbf_pin_add_verified when the
+ * storage implementation provides it; while it is absent (v1.2.0 storage), bbf_pin_add + the interim post-pin re-check
+ * (fresh registry read; the pin is released again and BBF_E_STATE returned when the version is not installed). */
+struct bbf_store;
+int bbf_pkg__pin_installed(bbf_pkgmgr *pm, struct bbf_store *s, const bbf_scope *sc, const char *holder_kind,
+                           const char *holder_id, const char *id, const char *ver, char out_pin_id[37], bbf_error *err);
+#endif
 #if defined(BBF_PKG_HAVE_STORAGE_EXT) && BBF_PKG_HAVE_STORAGE_EXT
 struct bbf_store_config;
 int bbf_pkg__use_store_refs(bbf_pkgmgr *pm, const struct bbf_store_config *cfg);
+void bbf_pkg__bound_refs(bbf_pkgmgr *pm, pkg_refs *out);   /* C's count over the bbf_pkg_bind_storage copy */
 #endif
 /* releases one project's pins (interim until C's package_pin release API) */
 int bbf_pkg__unpin_project(bbf_pkgmgr *pm, const char *project_id);

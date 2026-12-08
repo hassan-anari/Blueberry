@@ -115,12 +115,15 @@ int main(void) {
         CHECK(has(bbf_pkg_recovery_report(pm), "legacy journal recovered") && has(bbf_pkg_recovery_report(pm), "packages.db"));
         CHECK(!bbf_exists(leftover));                                           /* interrupted legacy install rolled back */
         { size_t n; char *jt; snprintf(p, sizeof p, "%s/journal.json", g_pkroot); jt = fx_read(p, &n); CHECK(jt && !strcmp(jt, "[]")); bbf_free(jt); }
-        CHECK(bbf_pkg_active(pm, "bb.old", v, sizeof v, NULL, 0) == 1 && !strcmp(v, "2.0.0"));
+        /* S17 / CR3-02: the legacy import leaves membership INVALID until D's adoption step decided every version; bb.old's
+         * store holds malformed manifests ("{}"): DEFINITIVELY invalid -> broken, never active, never a member */
+        CHECK(bbf_pkg_active(pm, "bb.old", v, sizeof v, NULL, 0) == 0 && has(bbf_pkg_recovery_report(pm), "bb.old@2.0.0 fails signed-inventory verification"));
+        CHECK(bbf_pkgreg_installed(pm->rg, "bb.old", "2.0.0") == 0);              /* set VALID after adoption, not a member */
         j = bbf_pkg_list_json(pm, &e);
         CHECK(has(j, "\"registry_backend\":\"pkgreg\"") && has(j, "\"fences\":[]"));
         bbf_free(j);
         st = fixture_state();
-        CHECK(has(st, "\\\"floor\\\":\\\"2.0.0\\\"") && has(st, "\\\"catalog_serial\\\":5") && has(st, "test-gone") && has(st, "\\\"registry_format\\\":2"));
+        CHECK(has(st, "\\\"floor\\\":\\\"2.0.0\\\"") && has(st, "\\\"catalog_serial\\\":5") && has(st, "test-gone") && has(st, "\\\"registry_format\\\":3"));
         bbf_free(st);
         bbf_pkg_close(pm);
         /* idempotent: a second open imports nothing; an older build writing registry.json afterwards is detected */
@@ -131,7 +134,7 @@ int main(void) {
         fx_write_str(p, "{\"schema\":1,\"catalog_serial\":9,\"packages\":{},\"pins\":[]}");
         pm = open_pm(root, &e);
         CHECK(pm != NULL && has(bbf_pkg_recovery_report(pm), "NOT imported"));
-        CHECK(bbf_pkg_active(pm, "bb.old", v, sizeof v, NULL, 0) == 1 && !strcmp(v, "2.0.0"));   /* never re-imported */
+        CHECK(bbf_pkg_active(pm, "bb.old", v, sizeof v, NULL, 0) == 0 && has(bbf_pkg_recovery_report(pm), "(reset)"));   /* never re-imported; D11-8: reset + re-populate */
         st = fixture_state();
         CHECK(has(st, "legacy_divergence"));
         bbf_free(st);
@@ -153,9 +156,26 @@ int main(void) {
     snprintf(p, sizeof p, "%s/store/bb.font/1.0.0/manifest.json", g_pkroot);
     CHECK(bbf_exists(p));
     st = fixture_state(); CHECK(has(st, "\"journal\":[]") && has(st, "\"fences\":[]")); bbf_free(st);
-    /* no reference provider bound at all -> refused (D11-1, REQ D-09) */
+    /* no reference provider bound at all -> refused (D11-1, REQ D-09): a manager never given bbf_pkg_bind_storage */
+    {
+        bbf_pkg_config c;
+        bbf_pkgmgr *raw;
+        char tmp[800];
+        snprintf(tmp, sizeof tmp, "%s/temp", root);
+        memset(&c, 0, sizeof c);
+        c.abi = 1; c.size = (uint32_t)sizeof c; c.packages_root = g_pkroot; c.temp_root = tmp; c.platform = bbf_platform_tag(); c.core_api = BBF_CORE_API_VERSION;
+        raw = bbf_pkg_open(&c, &e);
+        CHECK(raw && bbf_pkg_remove(raw, "bb.font", "1.0.0", 0, impact, sizeof impact, &e) == BBF_E_UNAVAILABLE && bbf_exists(p));
+        bbf_pkg_close(raw);
+    }
+    /* bound storage, provider fails -> R2e (BUSY), nothing deleted */
     bbf_pkg__set_refs(pm, NULL);
-    CHECK(bbf_pkg_remove(pm, "bb.font", "1.0.0", 0, impact, sizeof impact, &e) == BBF_E_UNAVAILABLE && bbf_exists(p));
+    g_fx_refs_fail = BBF_E_BUSY;
+    rc = bbf_pkg_remove(pm, "bb.font", "1.0.0", 0, impact, sizeof impact, &e);
+    if (rc != BBF_E_BUSY) printf("bound-provider failure: %d %s\n", rc, e.message);
+    CHECK(rc == BBF_E_BUSY && bbf_exists(p));
+    CHECK(bbf_pkgreg_installed(pm->rg, "bb.font", "1.0.0") == 1);              /* R2e re-added the membership (S15) */
+    g_fx_refs_fail = 0;
     { pkg_refs r; r.user = NULL; r.referenced = refs; bbf_pkg__set_refs(pm, &r); }
     /* referenced -> refused, active version untouched */
     g_refs_mode = 2;
@@ -208,11 +228,18 @@ int main(void) {
         cJSON_ReplaceItemInObjectCaseSensitive(vv, "state", cJSON_CreateString("removing"));
         cJSON_ReplaceItemInObjectCaseSensitive(pk, "active", cJSON_CreateString(""));
         nd = cJSON_PrintUnformatted(d);
-        snprintf(entry, sizeof entry, "{\"op\":\"remove\",\"id\":\"bb.font\",\"version\":\"1.1.0\",\"state\":\"removing:fenced\",\"stage\":\"\",\"target\":\"%s/store/bb.font/1.1.0\",\"undo\":{\"active\":\"1.1.0\",\"previous\":\"\",\"state\":\"installed\"}}", g_pkroot_json);
+        snprintf(entry, sizeof entry, "{\"op\":\"remove\",\"id\":\"bb.font\",\"version\":\"1.1.0\",\"state\":\"removing:fenced\",\"stage\":\"\",\"target\":\"%s/store/bb.font/1.1.0\",\"undo\":{\"active\":\"1.1.0\",\"previous\":\"\",\"state\":\"installed\",\"member\":true}}", g_pkroot_json);
         BBF_STRUCT_INIT_HEADER(q, bbf_pkgreg_commit_req, 1);
         q.expected_rev = rev; q.doc = nd; q.journal_put_txid = "tx-crash-r1"; q.journal_put_entry = entry;
         q.fence_set_id = "bb.font"; q.fence_set_version = "1.1.0"; q.fence_txid = "tx-crash-r1";
-        CHECK(bbf_pkgreg_commit(r, &q, NULL, &e) == BBF_OK);
+        CHECK(bbf_pkgreg_commit(r, &q, NULL, &e) == BBF_E_STATE);               /* storage: a member is never fenced */
+        {   /* R1 exactly as D commits it: fence_set + membership removal in ONE transaction */
+            bbf_pkgreg_installed_change m;
+            BBF_STRUCT_INIT_HEADER(m, bbf_pkgreg_installed_change, 1);
+            m.remove_id = "bb.font"; m.remove_version = "1.1.0";
+            CHECK(bbf_pkgreg_commit_ex(r, &q, &m, NULL, &e) == BBF_OK);
+            CHECK(bbf_pkgreg_installed(r, "bb.font", "1.1.0") == 0);
+        }
         cJSON_free(nd); cJSON_Delete(d); bbf_free(doc);
         bbf_pkgreg_close(r);
     }
@@ -291,7 +318,7 @@ int main(void) {
         snprintf(p, sizeof p, "%s/verify-required", g_pkroot);
         CHECK(bbf_exists(p));
         pm = open_pm(root, &e);
-        CHECK(pm != NULL && has(bbf_pkg_recovery_report(pm), "post-restore verification done") && !bbf_exists(p));
+        CHECK(pm != NULL && has(bbf_pkg_recovery_report(pm), "inventory verification") && !bbf_exists(p));
         CHECK(has(bbf_pkg_recovery_report(pm), "bb.font@1.1.0 fails signed-inventory verification"));
         CHECK(bbf_pkg_active(pm, "bb.font", v, sizeof v, NULL, 0) == 0);        /* modified files: never active */
         j = bbf_pkg_list_json(pm, &e);

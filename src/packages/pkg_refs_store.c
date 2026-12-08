@@ -18,6 +18,10 @@ int bbf_pkg__use_store_refs(bbf_pkgmgr *pm, const struct bbf_store_config *cfg) 
     r.referenced = store_referenced;
     return bbf_pkg__set_refs(pm, &r);
 }
+void bbf_pkg__bound_refs(bbf_pkgmgr *pm, pkg_refs *out) {
+    out->user = (void *)&pm->scfg;
+    out->referenced = store_referenced;
+}
 #else
 typedef int pkg_refs_store_compiled_out;   /* ISO C forbids an empty translation unit */
 #endif

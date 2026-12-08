@@ -164,19 +164,26 @@ static int dependents(bbf_pkgmgr *pm, const char *id, const char *ver, char *out
  * configuration a provider is REQUIRED: without one the count is unknown and the removal is refused (D11-1). */
 static int count_refs(bbf_pkgmgr *pm, const char *id, const char *ver, int *count, char *why, size_t wcap, bbf_error *err) {
     int local = pkg_reg_pinned(pm, id, ver, NULL, 0), ext = 0, rc;
+    pkg_refs r = pm->refs;
     *count = -1;
-    if (pm->refs.referenced) {
+#if defined(BBF_PKG_HAVE_STORAGE_EXT) && BBF_PKG_HAVE_STORAGE_EXT
+    if (!r.referenced && pm->storage_bound) bbf_pkg__bound_refs(pm, &r);   /* REQ D-09 binding: C's reference count */
+#endif
+    if (r.referenced) {
         bbf_error re;
         bbf_err_clear(&re);
-        rc = pm->refs.referenced(pm->refs.user, id, ver, &ext, &re);
+        rc = r.referenced(r.user, id, ver, &ext, &re);
         if (rc != BBF_OK || ext < 0) {
             if (why && wcap) snprintf(why, wcap, "reference check unavailable: %s", re.message);
             return bbf_err(err, BBF_E_BUSY, "pkg", "%s@%s: reference check failed (%s); not removed (fail-closed)", id, ver, bbf_status_name(rc ? rc : BBF_E_STATE));
         }
-    } else if (PKG_BACKEND_PKGREG) {
-        if (why && wcap) snprintf(why, wcap, "reference check unavailable: no workspace reference provider bound");
-        return bbf_err(err, BBF_E_UNAVAILABLE, "pkg", "%s@%s: workspace references cannot be counted (no provider bound, REQ D-09); not removed", id, ver);
+    } else if (!pm->storage_bound) {
+        /* bbf_pkg.h (v1.3.0, REQ D-09): until bbf_pkg_bind_storage, every removal fails closed, nothing deleted */
+        if (why && wcap) snprintf(why, wcap, "reference check unavailable: storage not bound (bbf_pkg_bind_storage)");
+        return bbf_err(err, BBF_E_UNAVAILABLE, "pkg", "%s@%s: workspace references cannot be counted (storage not bound: bbf_pkg_bind_storage); not removed", id, ver);
     }
+    /* bound, and the tree has no storage implementation at all (interim configuration): no workspace database and
+     * therefore no workspace pin can exist; only D's registry pins count */
     *count = local + ext;
     if (*count > 0 && why && wcap) snprintf(why, wcap, "referenced by %d pin(s)", *count);
     return BBF_OK;
@@ -188,8 +195,15 @@ static int remove_version(bbf_pkgmgr *pm, const char *id, const char *ver, char 
     cJSON *p = pkg_reg_pkg(pm, id, 0), *vs, *undo, *v;
     const char *act;
     int rc, count = -1;
+    int member;
     if (!p || !(v = pkg_reg_ver(pm, id, ver))) return bbf_err(err, BBF_E_NOT_FOUND, "pkg", "%s@%s is not installed", id, ver);
     if (pkg_reg_fenced(pm, id, ver) != 0) return bbf_err(err, BBF_E_STATE, "pkg", "%s@%s: a removal is already in progress", id, ver);
+    if (pkg_is_indet(pm, id, ver)) return bbf_err(err, BBF_E_STATE, "pkg", "%s@%s: verification pending (trust not ready): not removable", id, ver);
+    member = pkg_member(pm, id, ver);
+    if (member < 0) return bbf_err(err, BBF_E_STATE, "pkg", "%s@%s: installed-version membership cannot be read; not removed", id, ver);
+    p = pkg_reg_pkg(pm, id, 0);
+    v = pkg_reg_ver(pm, id, ver);
+    if (!p || !v) return bbf_err(err, BBF_E_NOT_FOUND, "pkg", "%s@%s is not installed", id, ver);
     memset(&tx, 0, sizeof tx);
     pkg_new_txid(tx.txid);
     bbf_strlcpy(tx.op, "remove", sizeof tx.op);
@@ -204,6 +218,7 @@ static int remove_version(bbf_pkgmgr *pm, const char *id, const char *ver, char 
         cJSON_AddStringToObject(undo, "active", cJSON_IsString(a) ? a->valuestring : "");
         cJSON_AddStringToObject(undo, "previous", cJSON_IsString(pv) ? pv->valuestring : "");
         cJSON_AddStringToObject(undo, "state", cJSON_IsString(st) ? st->valuestring : "installed");
+        cJSON_AddBoolToObject(undo, "member", member == 1);   /* R2e re-adds the membership only when it existed */
     }
     tx.undo = undo;
     /* R1: the version becomes inactive (never selected again) and fenced, in one commit */
@@ -225,6 +240,7 @@ static int remove_version(bbf_pkgmgr *pm, const char *id, const char *ver, char 
     cJSON_ReplaceItemInObjectCaseSensitive(v, "state", cJSON_CreateString("removing"));
     memset(&c, 0, sizeof c);
     c.doc = 1; c.jput = &tx; c.fset_id = id; c.fset_ver = ver; c.fset_txid = tx.txid;
+    if (member == 1) { c.mrem_id = id; c.mrem_ver = ver; }   /* R1: fence_set and membership removal, one commit */
     if ((rc = pkg_reg_commit(pm, &c, err)) != BBF_OK) { cJSON_Delete(undo); return rc; }
     bbf_crash_point("pkg.remove.fenced");
     /* R2: count AFTER the fence is durable (a later pin sees the fence; an earlier one is counted here) */
@@ -264,9 +280,12 @@ int bbf_pkg_remove(bbf_pkgmgr *pm, const char *id, const char *version, int forc
     if (!pkg_handle_live(pm)) return bbf_err(err, BBF_E_ARG, "pkg", "NULL handle");
     if (!pkg_id_valid(id) || (version && *version && !bbf_version_package_valid(version))) return bbf_err(err, BBF_E_ARG, "pkg", "invalid id/version");
     if (!(p = pkg_reg_pkg(pm, id, 0))) return bbf_err(err, BBF_E_NOT_FOUND, "pkg", "%s is not installed", id);
+    if (!pm->storage_bound && !pm->refs.referenced)   /* REQ D-09: unbound -> refused before anything is changed */
+        return bbf_err(err, BBF_E_UNAVAILABLE, "pkg", "%s: workspace references cannot be counted (storage not bound: bbf_pkg_bind_storage); nothing removed", id);
     cJSON_ArrayForEach(v, cJSON_GetObjectItemCaseSensitive(p, "versions"))
         if ((!version || !*version || bbf_version_identical(v->string, version)) && nv < 32) bbf_strlcpy(vers[nv++], v->string, PKG_VER_MAX);
     if (!nv) return bbf_err(err, BBF_E_NOT_FOUND, "pkg", "%s@%s is not installed", id, version ? version : "*");
+    for (i = 0; i < nv; i++) if ((rc = pkg_indet_gate(pm, id, vers[i], err)) != BBF_OK && rc != BBF_E_VERIFY) return rc;
     act = pkg_reg_active(pm, id);
     /* checks first, all-or-nothing; force overrides dependents only — never pins and never a loaded module */
     for (i = 0; i < nv; i++) {
@@ -304,12 +323,15 @@ int bbf_pkg_rollback(bbf_pkgmgr *pm, const char *id, bbf_error *err) {
     bbf_strlcpy(prev, pv->valuestring, sizeof prev);
     if (pm->is_loaded && pm->is_loaded(pm->loaded_user, id)) return bbf_err(err, BBF_E_BUSY, "pkg", "%s is loaded: unload before rollback", id);
     if (pkg_reg_fenced(pm, id, prev) != 0) return bbf_err(err, BBF_E_STATE, "pkg", "%s@%s is being removed: rollback refused", id, prev);
-    /* the rollback target is re-verified (signature against the current trust store + inventory) before activation */
-    if ((rc = pkg_load_installed(pm, id, prev, &m, dir, sizeof dir, err)) != BBF_OK) return rc;
-    bbf_path_join(payload, sizeof payload, dir, "payload");
-    rc = pkg_verify_inventory(&m, payload, 1, err);
-    pkg_manifest_free(&m);
-    if (rc != BBF_OK) return rc;
+    if ((rc = pkg_indet_gate(pm, id, prev, err)) != BBF_OK) return rc;
+    /* the rollback target is re-verified (signature against the current trust store + inventory) before activation,
+     * with the three CR3-02 outcomes: proven invalid -> broken (membership removed); undecidable -> refused, untouched */
+    (void)m; (void)dir; (void)payload;
+    {
+        int o = pkg_verify3(pm, id, prev, err);
+        if (o == PKG_V_INVALID) { pkg_set_state(pm, id, prev, "broken"); return err && err->code ? err->code : BBF_E_VERIFY; }
+        if (o == PKG_V_INDETERMINATE) return bbf_err(err, BBF_E_STATE, "pkg", "%s@%s cannot be verified now (%s): rollback refused", id, prev, err ? err->message : "");
+    }
     cJSON_ReplaceItemInObjectCaseSensitive(p, "active", cJSON_CreateString(prev));
     cJSON_ReplaceItemInObjectCaseSensitive(p, "previous", cJSON_CreateString(act));
     return pkg_reg_save(pm, err);
@@ -327,21 +349,17 @@ int pkg_verify_version(bbf_pkgmgr *pm, const char *id, const char *ver, bbf_erro
 }
 
 int bbf_pkg_verify(bbf_pkgmgr *pm, const char *id, bbf_error *err) {
-    char ver[PKG_VER_MAX], dir[PKG_PATH_MAX], payload[PKG_PATH_MAX];
-    pkg_manifest m;
-    int rc;
+    char ver[PKG_VER_MAX];
+    int o;
     if (!pkg_handle_live(pm)) return bbf_err(err, BBF_E_ARG, "pkg", "NULL handle");
     if (!id || !pkg_reg_active(pm, id)) return bbf_err(err, BBF_E_NOT_FOUND, "pkg", "%s is not installed", id ? id : "");
     bbf_strlcpy(ver, pkg_reg_active(pm, id), sizeof ver);
-    rc = pkg_load_installed(pm, id, ver, &m, dir, sizeof dir, err);
-    if (rc == BBF_OK) {
-        bbf_path_join(payload, sizeof payload, dir, "payload");
-        rc = pkg_verify_inventory(&m, payload, 1, err);
-        pkg_manifest_free(&m);
-    }
-    if (rc != BBF_OK) pkg_set_state(pm, id, ver, "broken");
-    else pkg_set_state(pm, id, ver, "installed");
-    return rc;
+    if (pkg_is_indet(pm, id, ver)) return pkg_indet_gate(pm, id, ver, err);
+    o = pkg_verify3(pm, id, ver, err);
+    if (o == PKG_V_VERIFIED) { pkg_set_state(pm, id, ver, "installed"); return BBF_OK; }
+    if (o == PKG_V_INVALID) { pkg_set_state(pm, id, ver, "broken"); return err && err->code ? err->code : BBF_E_VERIFY; }
+    /* INDETERMINATE (trust not ready / transient I/O): never marked broken, nothing touched; reported as such */
+    return err && err->code ? err->code : BBF_E_UNTRUSTED;
 }
 
 int bbf_pkg_native_entry(bbf_pkgmgr *pm, const char *id, char *dll_path, size_t cap, bbf_error *err) {
@@ -355,6 +373,7 @@ int bbf_pkg_native_entry(bbf_pkgmgr *pm, const char *id, char *dll_path, size_t 
     if (!dll_path || !cap) return bbf_err(err, BBF_E_ARG, "pkg", "no output buffer");
     if (!id || !pkg_reg_active(pm, id)) return bbf_err(err, BBF_E_UNAVAILABLE, "pkg", "%s is not installed", id ? id : "");
     bbf_strlcpy(ver, pkg_reg_active(pm, id), sizeof ver);
+    if ((rc = pkg_indet_gate(pm, id, ver, err)) != BBF_OK) return rc;   /* INDETERMINATE: not loadable */
     v = pkg_reg_ver(pm, id, ver);
     st = cJSON_GetObjectItemCaseSensitive(v, "state");
     if (!cJSON_IsString(st) || strcmp(st->valuestring, "installed")) return bbf_err(err, BBF_E_VERIFY, "pkg", "%s@%s is marked broken", id, ver);

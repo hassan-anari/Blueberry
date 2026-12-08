@@ -26,6 +26,10 @@ void bbf_pkg_set_loaded_query(bbf_pkgmgr *pm, int (*q)(void *, const char *), vo
 int bbf_pkg_native_entry(bbf_pkgmgr *pm, const char *i, char *d, size_t c, bbf_error *err) { ARGCHK(pm); (void)i; (void)d; (void)c; return NI("native_entry"); }
 int bbf_extract_zip_safe(const char *z, const char *d, const bbf_extract_limits *l, int a, bbf_error *err) { (void)z; (void)d; (void)l; (void)a; return NI("extract"); }
 int bbf_path_component_safe(const char *rel) { (void)rel; return 0; }
+/* v1.3.0 (PH02-CR-003, REQ D-09/D-10): stub configuration -> BBF_E_NOT_IMPLEMENTED, owned outputs NULL */
+int bbf_pkg_bind_storage(bbf_pkgmgr *pm, const bbf_store_config *cfg, bbf_error *err) { (void)pm; (void)cfg; return NI("bind_storage"); }
+int bbf_pkg_reconcile_pins(bbf_pkgmgr *pm, const char *pins, char **report_json, bbf_error *err) { (void)pm; (void)pins; if (report_json) *report_json = NULL; return NI("reconcile_pins"); }
+int bbf_pkg_registry_restore(const bbf_pkg_config *cfg, const char *backup, bbf_error *err) { (void)cfg; (void)backup; return NI("registry_restore"); }
 
 /* bbf_update.h (v1.2.0) in the stub configuration: fail closed, never touches anything */
 #include "bbf/bbf_update.h"
@@ -46,3 +50,8 @@ int bbf_update_recover_last_known_good(bbf_update *u, bbf_error *err) { (void)u;
 char *bbf_update_status_json(bbf_update *u) { (void)u; return NULL; }
 int bbf_update_state_get(bbf_update *u) { (void)u; return BBF_E_ARG; }
 const char *bbf_update_current(bbf_update *u) { (void)u; return ""; }
+int bbf_update_resume_restore(const bbf_update_config *cfg, const bbf_update_hooks *hooks, int *resumed, bbf_error *err) {
+    (void)cfg; (void)hooks;
+    if (resumed) *resumed = 0;   /* a build without D's update manager cannot have persisted a plan */
+    return bbf_err(err, BBF_E_NOT_IMPLEMENTED, "update", "update manager not in this build (BB_FETCH_DEPS=OFF)");
+}

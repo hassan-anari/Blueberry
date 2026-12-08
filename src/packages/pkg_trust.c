@@ -92,11 +92,12 @@ static int hexlen_ok(const char *s, size_t n) {
 
 /* one envelope: {"alg":"ed25519","key_id":"...","sig":"<128 hex>"} */
 static int verify_one(const pkg_trust *t, const cJSON *env, const uint8_t *msg, size_t mn, unsigned need,
-                      char *signer, size_t scap, int *saw_trusted, bbf_error *err) {
+                      char *signer, size_t scap, int *saw_trusted, int *cls, bbf_error *err) {
     const cJSON *alg = cJSON_GetObjectItemCaseSensitive(env, "alg"), *kid = cJSON_GetObjectItemCaseSensitive(env, "key_id"),
                 *sig = cJSON_GetObjectItemCaseSensitive(env, "sig");
     int i, rc;
     int64_t now = bbf_unix_ms();
+    *cls = PKG_V_INVALID;
     if (!cJSON_IsObject(env) || !cJSON_IsString(alg) || strcmp(alg->valuestring, "ed25519") || !cJSON_IsString(kid) ||
         !cJSON_IsString(sig) || !hexlen_ok(sig->valuestring, 128))
         return bbf_err(err, BBF_E_FORMAT, "trust", "malformed signature envelope (need alg=ed25519, key_id, 128-hex sig)");
@@ -109,21 +110,33 @@ static int verify_one(const pkg_trust *t, const cJSON *env, const uint8_t *msg, 
             return bbf_err(err, BBF_E_UNTRUSTED, "trust", "fixture key in a production build (F-04)");
         if (is_revoked(t, k)) return bbf_err(err, BBF_E_UNTRUSTED, "trust", "key \"%s\" is revoked", k->id);
         if ((k->not_before_ms && now < k->not_before_ms) || (k->not_after_ms && now > k->not_after_ms))
-            return bbf_err(err, BBF_E_UNTRUSTED, "trust", "key \"%s\" is outside its validity window (rotation)", k->id);
+            { *cls = PKG_V_INDETERMINATE; return bbf_err(err, BBF_E_UNTRUSTED, "trust", "key \"%s\" is outside its validity window (rotation)", k->id); }
         if (!(k->allow & need))
             return bbf_err(err, BBF_E_UNTRUSTED, "trust", "key \"%s\" is not allowed to sign this class (separate native/data trust)", k->id);
         *saw_trusted = 1;
         rc = bbf_ed25519_verify(k->pub, msg, mn, sig->valuestring);
-        if (rc == BBF_OK) { if (signer) bbf_strlcpy(signer, k->id, scap); return BBF_OK; }
+        if (rc == BBF_OK) { *cls = PKG_V_VERIFIED; if (signer) bbf_strlcpy(signer, k->id, scap); return BBF_OK; }
+        if (rc == BBF_E_NOT_IMPLEMENTED) *cls = PKG_V_INDETERMINATE;
         if (rc == BBF_E_NOT_IMPLEMENTED) return bbf_err(err, rc, "trust", "Ed25519 not available in this build: nothing can be trusted");
         return bbf_err(err, BBF_E_VERIFY, "trust", "signature by \"%s\" does not verify (tampered or wrong document type)", k->id);
     }
+    *cls = PKG_V_INDETERMINATE;   /* no key for this signer (or an empty / not yet initialised trust store) */
     return bbf_err(err, BBF_E_UNTRUSTED, "trust", "signer \"%s\" is not in the trust store%s", kid->valuestring,
                    t->nkeys == 0 ? " (production trust store is empty: fail-closed, PH02-DEC-009)" : "");
 }
 
 int pkg_trust_verify(const pkg_trust *t, const char *domain, const void *data, size_t n, const char *sig_json,
                      unsigned need, char *signer, size_t scap, bbf_error *err) {
+    int o;
+    return pkg_trust_verify3(t, domain, data, n, sig_json, need, signer, scap, &o, err);
+}
+
+/* CR3-02: VERIFIED if any envelope verifies; else INVALID if any envelope is proven bad by signature or format (a
+ * trusted-but-invalid signature is tampering); else INDETERMINATE if any envelope could not be decided (missing key,
+ * validity window, no crypto); else INVALID (every signer revoked / not permitted for the class). */
+int pkg_trust_verify3(const pkg_trust *t, const char *domain, const void *data, size_t n, const char *sig_json,
+                      unsigned need, char *signer, size_t scap, int *outcome, bbf_error *err) {
+    int hard = 0, indet = 0, cls = PKG_V_INVALID;
     cJSON *s;
     const cJSON *list, *e;
     uint8_t *msg;
@@ -131,6 +144,7 @@ int pkg_trust_verify(const pkg_trust *t, const char *domain, const void *data, s
     int rc = BBF_E_UNTRUSTED, saw = 0, count = 0;
     bbf_error last;
     if (signer && scap) signer[0] = 0;
+    *outcome = PKG_V_INVALID;
     if (!t || !domain || !data || !sig_json || !need) return bbf_err(err, BBF_E_ARG, "trust", "bad arguments");
     if (strlen(sig_json) > PKG_MAX_SIG_BYTES) return bbf_err(err, BBF_E_FORMAT, "trust", "signature file too large");
     s = cJSON_Parse(sig_json);
@@ -152,16 +166,20 @@ int pkg_trust_verify(const pkg_trust *t, const char *domain, const void *data, s
         }
         cJSON_ArrayForEach(e, list) {
             count++;
-            rc = verify_one(t, e, msg, mn, need, signer, scap, &saw, &last);
-            if (rc == BBF_OK) goto out;
+            rc = verify_one(t, e, msg, mn, need, signer, scap, &saw, &cls, &last);
+            if (rc == BBF_OK) { *outcome = PKG_V_VERIFIED; goto out; }
+            if (cls == PKG_V_INDETERMINATE) indet = 1;
+            else if (rc == BBF_E_VERIFY || rc == BBF_E_FORMAT) hard = 1;
             if (rc == BBF_E_FORMAT || rc == BBF_E_NOT_IMPLEMENTED) break;
         }
         /* a document with a trusted-but-invalid signature is tampered: report VERIFY over UNTRUSTED */
         if (err) *err = last;
         rc = last.code;
         (void)count;
+        *outcome = hard ? PKG_V_INVALID : indet ? PKG_V_INDETERMINATE : PKG_V_INVALID;
     } else {
-        rc = verify_one(t, s, msg, mn, need, signer, scap, &saw, err);
+        rc = verify_one(t, s, msg, mn, need, signer, scap, &saw, &cls, err);
+        *outcome = cls;
     }
 out:
     bbf_free(msg);
@@ -173,7 +191,7 @@ out:
 int bbf_pkg_trust_add(bbf_pkgmgr *pm, const char *key_id, const char *pub_hex, const char *allow, bbf_error *err) {
     if (!pkg_handle_live(pm)) return bbf_err(err, BBF_E_ARG, "pkg", "NULL handle");
 #ifdef BBF_PKG_TEST_TRUST
-    return bbf_pkg__test_trust_add_ex(pm, key_id, pub_hex, allow, 0, 0, err);
+    return bbf_pkg__test_trust_add_ex(pm, key_id, pub_hex, allow, 0, 0, err);   /* retries INDETERMINATE versions */
 #else
     (void)key_id; (void)pub_hex; (void)allow;
     return bbf_err(err, BBF_E_FORBIDDEN, "pkg", "runtime trust-root insertion is disabled in production builds (F-04); "
@@ -207,6 +225,7 @@ int bbf_pkg__test_trust_add_ex(bbf_pkgmgr *pm, const char *key_id, const char *p
     k->not_before_ms = not_before_ms;
     k->not_after_ms = not_after_ms;
     for (i = 0; i < pm->trust.nrevoked; i++) if (!strcmp(pm->trust.revoked[i], key_id)) k->revoked = 1;
+    pkg_trust_changed(pm);   /* CR3-02: a successful trust insertion retries every INDETERMINATE version */
     return BBF_OK;
 }
 int bbf_pkg__test_revoke(bbf_pkgmgr *pm, const char *key_id) { return pm ? pkg_trust_revoke(&pm->trust, key_id) : BBF_E_ARG; }

@@ -235,5 +235,21 @@ bbf_pkgmgr *fx_open(const char *root, bbf_error *e) {
     snprintf(tmp, sizeof tmp, "%s/temp", root);
     memset(&c, 0, sizeof c);
     c.abi = 1; c.size = (uint32_t)sizeof c; c.packages_root = pk; c.temp_root = tmp; c.platform = bbf_platform_tag(); c.core_api = BBF_CORE_API_VERSION;
-    return bbf_pkg_open(&c, e);
+    {   /* composition order (CR-003 §6 step 3): bbf_pkg_open, then bbf_pkg_bind_storage (REQ D-09) */
+        bbf_pkgmgr *pm = bbf_pkg_open(&c, e);
+        if (pm && fx_bind(pm, root, e) != BBF_OK) { bbf_pkg_close(pm); return NULL; }
+        return pm;
+    }
+}
+
+int fx_bind(bbf_pkgmgr *pm, const char *root, bbf_error *e) {
+    char u[800], b[800], t[800];
+    bbf_store_config sc;
+    snprintf(u, sizeof u, "%s/user", root);
+    snprintf(b, sizeof b, "%s/backups", root);
+    snprintf(t, sizeof t, "%s/temp", root);
+    bbf_mkdirs(u); bbf_mkdirs(b); bbf_mkdirs(t);
+    memset(&sc, 0, sizeof sc);
+    sc.abi = 1; sc.size = (uint32_t)sizeof sc; sc.user_root = u; sc.backups_root = b; sc.temp_root = t;
+    return bbf_pkg_bind_storage(pm, &sc, e);
 }

@@ -46,5 +46,7 @@ typedef struct fx_transport {
 void fx_transport_init(fx_transport *ft, const char *dir);
 #define FX_URL "http://127.0.0.1/repo"
 
+/* opens <root>/packages and binds storage roots <root>/{user,backups,temp} (bbf_pkg_bind_storage, REQ D-09) */
 bbf_pkgmgr *fx_open(const char *root, bbf_error *e);
+int fx_bind(bbf_pkgmgr *pm, const char *root, bbf_error *e);
 #endif

@@ -52,11 +52,20 @@ int pkg_load_installed(bbf_pkgmgr *pm, const char *id, const char *ver, pkg_mani
     return rc;
 }
 
+/* state change + membership in ONE commit (CR-003): "broken" removes the version from the installed set, "installed"
+ * (re-verified) adds it back when it is not fenced */
 int pkg_set_state(bbf_pkgmgr *pm, const char *id, const char *ver, const char *state) {
     cJSON *v = pkg_reg_ver(pm, id, ver);
+    pkg_commit c;
+    int mem;
     if (!v) return BBF_E_NOT_FOUND;
     cJSON_ReplaceItemInObjectCaseSensitive(v, "state", cJSON_CreateString(state));
-    return pkg_reg_save(pm, NULL);
+    memset(&c, 0, sizeof c);
+    c.doc = 1;
+    mem = pkg_member(pm, id, ver);
+    if (!strcmp(state, "installed")) { if (mem == 0 && pkg_reg_fenced(pm, id, ver) == 0) { c.madd_id = id; c.madd_ver = ver; } }
+    else if (mem == 1) { c.mrem_id = id; c.mrem_ver = ver; }
+    return pkg_reg_commit(pm, &c, NULL);
 }
 
 /* fetch (or reuse) the archive into the content-addressed download cache and verify it */
@@ -139,6 +148,8 @@ int pkg_install_verified(bbf_pkgmgr *pm, const char *mbytes, size_t mlen, const 
     /* 2. compatibility */
     if ((rc = pkg_manifest_compatible(&m, pm->platform, pm->core_api, err)) != BBF_OK) goto out;
     /* 3. immutability / idempotence / downgrade */
+    if (pkg_reg_ver(pm, m.id, m.version) && pkg_is_indet(pm, m.id, m.version) && (rc = pkg_indet_gate(pm, m.id, m.version, err)) != BBF_OK && rc != BBF_E_VERIFY)
+        goto out;   /* CR3-02: install over an INDETERMINATE version is refused (BBF_E_STATE) */
     if (pkg_reg_ver(pm, m.id, m.version)) {
         cJSON *v = pkg_reg_ver(pm, m.id, m.version), *ms = cJSON_GetObjectItemCaseSensitive(v, "manifest_sha256");
         bbf_sha256_hex(mbytes, mlen, msha);
@@ -251,6 +262,7 @@ int pkg_install_verified(bbf_pkgmgr *pm, const char *mbytes, size_t mlen, const 
         memset(&c, 0, sizeof c);
         c.doc = 1;
         c.jretire = tx.txid;
+        if (pkg_member(pm, m.id, m.version) != 1) { c.madd_id = m.id; c.madd_ver = m.version; }   /* installed now: member */
         if ((rc = pkg_reg_commit(pm, &c, err)) != BBF_OK) {
             bbf_rmtree(tx.target);
             goto rollback;

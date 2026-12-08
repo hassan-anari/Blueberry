@@ -37,6 +37,10 @@ static int hk_restore(void *u, const char *id, bbf_error *e) {
     return BBF_OK;
 }
 
+/* the composition root's restart sequence (CR-003 §6 step 1): every package manager closed, the persisted restore plan
+ * resumed WITHOUT a package manager (packages.db first), then the package manager opened again */
+static char g_pmroot[700];
+static bbf_pkgmgr *reopen_pm(bbf_pkgmgr *pm, const char *root, int *resumed, int *rrc);
 static const char EXE[] = "MZ fixture core executable (not a real PE)";
 
 /* release v<ver> with signed manifest; mode: 0 ok, 1 tamper manifest after signing, 2 sign with data key,
@@ -55,9 +59,9 @@ static void release(const char *repo, const char *ver, int mode, char *json, siz
     bbf_sha256_hex(EXE, sizeof EXE - 1, h1);
     bbf_sha256_hex(lib, strlen(lib), h2);
     snprintf(m, sizeof m, "{\"schema\":1,\"product\":\"blueberry-core\",\"version\":\"%s\",\"platform\":\"%s\",\"channel\":\"stable\",\"core_api\":1,"
-             "\"entry\":\"%s\",\"data_migration\":%s,\"payload\":{\"name\":\"%s\",\"sha256\":\"%s\",\"bytes\":%llu,\"unpacked_bytes\":%u},"
+             "\"entry\":\"%s\",\"data_migration\":%s,\"registry_format\":%d,\"payload\":{\"name\":\"%s\",\"sha256\":\"%s\",\"bytes\":%llu,\"unpacked_bytes\":%u},"
              "\"files\":[{\"path\":\"%s\",\"sha256\":\"%s\",\"bytes\":%u},{\"path\":\"lib/core.txt\",\"sha256\":\"%s\",\"bytes\":%u}]}",
-             mode == 3 ? "7.7.7" : ver, mode == 4 ? "macos-arm64" : bbf_platform_tag(), BBF_ACTIVATION_ENTRY, mode == 7 ? "true" : "false", z, zsha,
+             mode == 3 ? "7.7.7" : ver, mode == 4 ? "macos-arm64" : bbf_platform_tag(), BBF_ACTIVATION_ENTRY, mode == 7 ? "true" : "false", PKG_REGISTRY_FORMAT, z, zsha,
              (unsigned long long)zb, (unsigned)(sizeof EXE - 1 + strlen(lib)), BBF_ACTIVATION_ENTRY, h1, (unsigned)(sizeof EXE - 1), h2, (unsigned)strlen(lib));
     snprintf(mp, sizeof mp, "%s/blueberry-update-%s-%s.json", repo, bbf_platform_tag(), ver);
     snprintf(sp, sizeof sp, "%s.sig", mp);
@@ -144,6 +148,26 @@ static int scenario(bbf_pkgmgr *pm, const char *tag, int mode, int *found) {
     return rc;
 }
 
+static bbf_pkgmgr *reopen_pm(bbf_pkgmgr *pm, const char *root, int *resumed, int *rrc) {
+    bbf_update_config c;
+    bbf_update_hooks h;
+    bbf_error e;
+    char app[800], tmp[800];
+    bbf_pkg_close(pm);
+    snprintf(app, sizeof app, "%s/app", root);
+    snprintf(tmp, sizeof tmp, "%s/tmp", root);
+    BBF_STRUCT_INIT_HEADER(c, bbf_update_config, 1);
+    c.app_root = app; c.temp_root = tmp; c.current_version = "1.0.0"; c.platform = bbf_platform_tag(); c.core_api = 1;
+    BBF_STRUCT_INIT_HEADER(h, bbf_update_hooks, 1);
+    h.restore_data = hk_restore;
+    *rrc = bbf_update_resume_restore(&c, &h, resumed, &e);
+    if (*rrc) printf("resume_restore: %s\n", e.message);
+    pm = fx_open(g_pmroot, &e);
+    bbf_pkg_trust_add(pm, k_upd.id, k_upd.pub, "update", &e);
+    bbf_pkg_trust_add(pm, k_data.id, k_data.pub, "data", &e);
+    return pm;
+}
+
 int main(void) {
     bbf_error e;
     char pmroot[600], repo[800], rels[16384], r1[4096], r2[4096], r3[4096], dp[900];
@@ -157,7 +181,7 @@ int main(void) {
     fx_root(pmroot, sizeof pmroot, "upd-pm");
     empty = fx_open(pmroot, &e);                          /* trust store with no keys (production shape) */
     {
-        char r[700]; fx_root(r, sizeof r, "upd-pm2"); pm = fx_open(r, &e);
+        fx_root(g_pmroot, sizeof g_pmroot, "upd-pm2"); pm = fx_open(g_pmroot, &e);
         bbf_pkg_trust_add(pm, k_upd.id, k_upd.pub, "update", &e);
         bbf_pkg_trust_add(pm, k_data.id, k_data.pub, "data", &e);
     }
@@ -274,7 +298,15 @@ int main(void) {
         bbf_update_close(u);
         CHECK(!strcmp(launch(g_root, &trial), "1.2.0") && trial == 1);             /* attempt 2 of 2 */
         CHECK(!strcmp(launch(g_root, &trial), "1.0.0") && trial == 0);             /* exhausted -> known-good */
-        u = open_u(g_root, "1.0.0", pm, &ft, &e);                                   /* old app: restore plan runs */
+        {   /* F-38: the packages.db step needs storage's exclusive lock, so it never runs while a package manager is open;
+             * the old app's startup resumes the plan pm-less first (bbf_update_resume_restore), packages.db first */
+            int resumed = -1, rrc = -1;
+            pm = reopen_pm(pm, g_root, &resumed, &rrc);
+            CHECK(rrc == BBF_OK && resumed == (PKG_BACKEND_PKGREG ? 2 : 1) && pm != NULL);
+            pm = reopen_pm(pm, g_root, &resumed, &rrc);
+            CHECK(rrc == BBF_OK && resumed == 0);                                      /* idempotent: nothing pending */
+        }
+        u = open_u(g_root, "1.0.0", pm, &ft, &e);                                   /* old app: plan already done */
         CHECK(bbf_update_state_get(u) == BBF_UPD_ROLLED_BACK && g_restores == 1 && st_has(u, "\"restore_pending\":false"));
         { size_t n; char *d = fx_read(dp, &n); CHECK(d && n == 12 && !memcmp(d, "user data v1", 12)); bbf_free(d); }   /* old data intact */
         CHECK(st_has(u, "\"bad_versions\":[\"1.2.0\"]"));
@@ -378,11 +410,27 @@ int main(void) {
         launch(r, &trial);
         w = open_u(r, "1.3.0", pm, &f4, &e);
         CHECK(bbf_update_health_ok(w, &e) == BBF_OK && !strcmp(bbf_update_current(w), "1.3.0"));
+#if PKG_REGISTRY_FORMAT == 1
         /* D11-8: an installation migrated to packages.db never recovers to a build that predates it */
         cJSON_AddNumberToObject(pm->reg, "registry_format", 2);
         CHECK(bbf_update_recover_last_known_good(w, &e) == BBF_E_INCOMPATIBLE && !strcmp(bbf_update_current(w), "1.3.0"));
         cJSON_DeleteItemFromObjectCaseSensitive(pm->reg, "registry_format");
         CHECK(bbf_update_recover_last_known_good(w, &e) == BBF_OK && !strcmp(bbf_update_current(w), "1.2.0"));
+#else
+        {   /* CR3-01: the installation's registry is one schema newer than the known-good build: recovery is allowed only
+             * with the compatible pre-update packages.db (taken when 1.2.0 -> 1.3.0 was applied) restored FIRST, pm-less */
+            int resumed = -1, rrc = -1;
+            cJSON_DeleteItemFromObjectCaseSensitive(pm->reg, "registry_format");
+            cJSON_AddNumberToObject(pm->reg, "registry_format", PKG_REGISTRY_FORMAT + 1);
+            CHECK(bbf_update_recover_last_known_good(w, &e) == BBF_OK && !strcmp(bbf_update_current(w), "1.2.0"));
+            CHECK(st_has(w, "\"registry_restore_pending\":true"));                   /* quarantined until resumed */
+            bbf_update_close(w);
+            pm = reopen_pm(pm, r, &resumed, &rrc);
+            CHECK(rrc == BBF_OK && resumed == 1 && pm != NULL);
+            w = open_u(r, "1.2.0", pm, &f4, &e);
+            CHECK(w && st_has(w, "\"restore_pending\":false"));
+        }
+#endif
         CHECK(!strcmp(launch(r, &trial), "1.2.0") && trial == 0);
         CHECK(bbf_update_recover_last_known_good(w, &e) == BBF_E_STATE);           /* Core keeps no second step back */
         bbf_update_close(w);

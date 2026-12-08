@@ -38,7 +38,7 @@ const char *bbf_update_state_name(int s) {
 }
 static int registry_format_now(bbf_update *u);
 static int sync_activation(bbf_update *u);
-static int run_restore_plan(bbf_update *u, bbf_error *err);
+static int run_restore_plan(bbf_update *u, int pm_less, int *done, bbf_error *err);
 
 static const char *sget(bbf_update *u, const char *k) {
     const cJSON *v = cJSON_GetObjectItemCaseSensitive(u->st, k);
@@ -140,7 +140,9 @@ bbf_update *bbf_update_open(const bbf_update_config *cfg, const bbf_update_hooks
         }
     }
     sync_activation(u);              /* trial detection / launcher rollback -> restore plan */
-    run_restore_plan(u, NULL);       /* resumes an unfinished rollback restore (each step idempotent) */
+    /* resumes an unfinished rollback restore (each step idempotent). A packages.db step never runs here: this process
+     * holds a package manager (storage's exclusive lock) -> it stays pending for bbf_update_resume_restore (v1.3.0) */
+    run_restore_plan(u, 0, NULL, NULL);
     return u;
 }
 
@@ -213,7 +215,8 @@ static int parse_update_manifest(bbf_update *u, const char *d, size_t n, const c
     /* DEC-011 boundary marker: 1 = registry.json era, 2 = packages.db (bbf_pkgreg). Absent = 1 (older manifests). */
     v = cJSON_GetObjectItemCaseSensitive(j, "registry_format");
     m->registry_format = v ? (cJSON_IsNumber(v) ? (int)v->valuedouble : -1) : 1;
-    if (m->registry_format < 1 || m->registry_format > 2) { rc = bbf_err(err, BBF_E_FORMAT, "update", "registry_format must be 1 or 2"); goto out; }
+    /* 3 = packages.db with the v1.3.0 installed-version membership schema increment (CR-003 / CR3-01) */
+    if (m->registry_format < 1 || m->registry_format > 3) { rc = bbf_err(err, BBF_E_FORMAT, "update", "registry_format must be 1, 2 or 3"); goto out; }
     p = cJSON_GetObjectItemCaseSensitive(j, "payload");
     if (!cJSON_IsObject(p) || !cJSON_IsString(cJSON_GetObjectItemCaseSensitive(p, "name")) ||
         !cJSON_IsString(cJSON_GetObjectItemCaseSensitive(p, "sha256")) || !pkg_sha256_hex_valid(cJSON_GetObjectItemCaseSensitive(p, "sha256")->valuestring) ||
@@ -452,17 +455,10 @@ int bbf_update_download_and_stage(bbf_update *u, const bbf_progress *pr, bbf_err
 
 /* ------------------------------------------------------------------ DEC-011 boundary */
 static int registry_format_now(bbf_update *u) {
-    char *j = bbf_pkg_list_json(u->pm, NULL);
-    int f = PKG_BACKEND_PKGREG ? 2 : 1;
-    cJSON *o = j ? cJSON_Parse(j) : NULL;
-    bbf_free(j);
-    if (o && cJSON_IsString(cJSON_GetObjectItemCaseSensitive(o, "registry_backend")) &&
-        !strcmp(cJSON_GetObjectItemCaseSensitive(o, "registry_backend")->valuestring, "pkgreg")) f = 2;
-    cJSON_Delete(o);
-    {   /* an installation that was ever migrated records it in its registry document */
-        const cJSON *rf = u->pm && u->pm->reg ? cJSON_GetObjectItemCaseSensitive(u->pm->reg, "registry_format") : NULL;
-        if (cJSON_IsNumber(rf) && (int)rf->valuedouble > f) f = (int)rf->valuedouble;
-    }
+    int f = PKG_REGISTRY_FORMAT;   /* this build: 1 registry.json, 2 packages.db, 3 packages.db + membership schema */
+    /* an installation that was ever migrated further records it in its registry document */
+    const cJSON *rf = u->pm && u->pm->reg ? cJSON_GetObjectItemCaseSensitive(u->pm->reg, "registry_format") : NULL;
+    if (cJSON_IsNumber(rf) && (int)rf->valuedouble > f) f = (int)rf->valuedouble;
     return f;
 }
 
@@ -481,42 +477,70 @@ static void plan_add(bbf_update *u, const char *kind, const char *key, const cha
     cJSON_AddBoolToObject(x, "done", 0);
     cJSON_AddItemToArray(pl, x);
 }
-
-static int run_restore_plan(bbf_update *u, bbf_error *err) {
+/* packages.db step (always first). required = the target build's storage predates the current packages.db schema
+ * (CR3-01): the step is recorded even without a backup, so the plan can never complete and the registry stays
+ * quarantined instead of being shared with the older build. */
+static void plan_add_db(bbf_update *u, const cJSON *b, int required) {
     cJSON *pl = cJSON_GetObjectItemCaseSensitive(u->st, "restore_plan"), *x;
+    const char *bk = b ? jstr(b, "packages_db") : "", *root = b ? jstr(b, "packages_root") : "";
+    if (!bk[0] && !required) return;
+    if (!pl) pl = cJSON_AddArrayToObject(u->st, "restore_plan");
+    x = cJSON_CreateObject();
+    cJSON_AddStringToObject(x, "kind", "packages_db");
+    cJSON_AddStringToObject(x, "backup", bk);
+    cJSON_AddStringToObject(x, "packages_root", root[0] ? root : (u->pm ? u->pm->root : ""));
+    cJSON_AddBoolToObject(x, "required", required);
+    cJSON_AddBoolToObject(x, "done", 0);
+    cJSON_InsertItemInArray(pl, 0, x);
+}
+
+static int run_restore_plan(bbf_update *u, int pm_less, int *done, bbf_error *err) {
+    cJSON *pl = cJSON_GetObjectItemCaseSensitive(u->st, "restore_plan"), *x;
+    bbf_error local;
     int rc = BBF_OK;
+    if (!err) err = &local;
+    bbf_err_clear(err);
+    if (done) *done = 0;
     if (!cJSON_IsArray(pl) || !cJSON_GetArraySize(pl)) return BBF_OK;
     cJSON_ArrayForEach(x, pl) {
         const cJSON *dn = cJSON_GetObjectItemCaseSensitive(x, "done"), *k = cJSON_GetObjectItemCaseSensitive(x, "kind");
         if (cJSON_IsTrue(dn)) continue;
         if (cJSON_IsString(k) && !strcmp(k->valuestring, "packages_db")) {
-            const cJSON *bp = cJSON_GetObjectItemCaseSensitive(x, "backup");
-            rc = bbf_pkg__registry_restore(u->pm ? u->pm->root : "", cJSON_IsString(bp) ? bp->valuestring : "", err);
+            const char *bk = jstr(x, "backup"), *root = jstr(x, "packages_root");
+            if (!pm_less) rc = bbf_err(err, BBF_E_BUSY, "update", "packages.db restore pending: it runs only through bbf_update_resume_restore before bbf_pkg_open (registry quarantined until then)");
+            else if (!bk[0]) rc = bbf_err(err, BBF_E_NOT_FOUND, "update", "no compatible pre-update packages.db backup: the registry stays quarantined (never shared with an older build)");
+            else if (!root[0]) rc = bbf_err(err, BBF_E_FORMAT, "update", "restore step without packages_root");
+            else rc = pkg_registry_restore_root(root, bk, err);
         } else if (cJSON_IsString(k) && !strcmp(k->valuestring, "workspace")) {
             const cJSON *id = cJSON_GetObjectItemCaseSensitive(x, "backup_id");
             rc = u->hooks.restore_data ? u->hooks.restore_data(u->hooks.user, cJSON_IsString(id) ? id->valuestring : "", err)
                                        : bbf_err(err, BBF_E_UNAVAILABLE, "update", "no data restore hook");
         } else rc = bbf_err(err, BBF_E_FORMAT, "update", "unknown restore step");
         if (rc != BBF_OK) {
-            sset(u, "last_error", err && err->message[0] ? err->message : "restore step pending");
+            sset(u, "last_error", err->message[0] ? err->message : "restore step pending");
             save(u, NULL);
             return rc;                   /* later steps never run before an earlier one is done */
         }
         cJSON_ReplaceItemInObjectCaseSensitive(x, "done", cJSON_CreateBool(1));
-        if (save(u, err) != BBF_OK) return err ? err->code : BBF_E_IO;
+        if (done) (*done)++;
+        if (save(u, err) != BBF_OK) return err->code ? err->code : BBF_E_IO;
     }
     cJSON_DeleteItemFromObjectCaseSensitive(u->st, "restore_plan");
     return save(u, err);
 }
 
-/* rollback of the pending version (failed trial): record it as bad, plan its backups' restore */
+/* rollback of the pending version (failed trial): record it as bad, plan its backups' restore (packages.db first when
+ * the update migrated data or the build rolled back to predates the current registry format, CR3-01) */
 static void plan_rollback_of(bbf_update *u, const char *failed, const char *why) {
     const cJSON *b = cJSON_GetObjectItemCaseSensitive(cJSON_GetObjectItemCaseSensitive(u->st, "backups"), failed);
+    const cJSON *ff = cJSON_IsObject(b) ? cJSON_GetObjectItemCaseSensitive(b, "from_registry_format") : NULL;
+    int from_fmt = cJSON_IsNumber(ff) ? (int)ff->valuedouble : registry_format_now(u);
+    int required = from_fmt < registry_format_now(u) && from_fmt >= 2;
     mark_bad(u, failed);
     if (cJSON_IsObject(b)) {
-        plan_add(u, "packages_db", "backup", cJSON_IsString(cJSON_GetObjectItemCaseSensitive(b, "packages_db")) ? cJSON_GetObjectItemCaseSensitive(b, "packages_db")->valuestring : "");
-        plan_add(u, "workspace", "backup_id", cJSON_IsString(cJSON_GetObjectItemCaseSensitive(b, "workspace")) ? cJSON_GetObjectItemCaseSensitive(b, "workspace")->valuestring : "");
-    }
+        plan_add_db(u, cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(b, "data_migration")) || required ? b : NULL, required);
+        plan_add(u, "workspace", "backup_id", jstr(b, "workspace"));
+    } else if (required) plan_add_db(u, NULL, 1);
     sset(u, "pending", "");
     sset(u, "staged", "");
     sset(u, "last_error", why);
@@ -560,24 +584,33 @@ int bbf_update_apply(bbf_update *u, bbf_error *err) {
     if (jobs > 0) return bbf_err(err, BBF_E_BUSY, "update", "%d active job(s): finish or cancel them first; the update stays staged", jobs);
     if (u->hooks.save_work && (rc = u->hooks.save_work(u->hooks.user, err)) != BBF_OK) return rc;
     if ((rc = load_available(u, &m, err)) != BBF_OK) return fail(u, err);
+    if (m.registry_format < registry_format_now(u)) {   /* a build that cannot open this registry is never made pending */
+        int f = m.registry_format;
+        pkg_manifest_free(&m.inv);
+        return bbf_err(err, BBF_E_INCOMPATIBLE, "update", "update %s uses registry format %d < %d of this installation: refused", m.version, f, registry_format_now(u));
+    }
     if (m.migration) {
         if (!u->hooks.backup_data) { pkg_manifest_free(&m.inv); return bbf_err(err, BBF_E_UNAVAILABLE, "update", "data migration needs the storage backup hook"); }
         if ((rc = u->hooks.backup_data(u->hooks.user, bbf_update_current(u), m.version, backup, sizeof backup, err)) != BBF_OK) { pkg_manifest_free(&m.inv); return fail(u, err); }
-        if (PKG_BACKEND_PKGREG) {   /* packages.db is backed up too: restored first on rollback */
-            char bn[PKG_VER_MAX + 40];
-            snprintf(bn, sizeof bn, "packages-db-before-%s.bak", m.version);
-            if (bbf_path_join(rbk, sizeof rbk, u->root, bn) != BBF_OK) { pkg_manifest_free(&m.inv); return bbf_err(err, BBF_E_ARG, "update", "path too long"); }
-            if (bbf_exists(rbk)) bbf_remove(rbk);
-            if ((rc = bbf_pkg__registry_backup(u->pm, rbk, err)) != BBF_OK) { pkg_manifest_free(&m.inv); return fail(u, err); }
-        }
+    }
+    if (PKG_BACKEND_PKGREG) {   /* CR3-01: verified pre-update packages.db backup on EVERY apply (storage-verified copy) */
+        char bn[PKG_VER_MAX + 40];
+        snprintf(bn, sizeof bn, "packages-db-before-%s.bak", m.version);
+        if (bbf_path_join(rbk, sizeof rbk, u->root, bn) != BBF_OK) { pkg_manifest_free(&m.inv); return bbf_err(err, BBF_E_ARG, "update", "path too long"); }
+        if (bbf_exists(rbk)) bbf_remove(rbk);
+        if ((rc = bbf_pkg__registry_backup(u->pm, rbk, err)) != BBF_OK) { pkg_manifest_free(&m.inv); return fail(u, err); }
     }
     {   /* backups of THIS transition, keyed by the version they protect against */
         cJSON *bs = cJSON_GetObjectItemCaseSensitive(u->st, "backups"), *b = cJSON_CreateObject();
         if (!bs) bs = cJSON_AddObjectToObject(u->st, "backups");
         cJSON_AddStringToObject(b, "workspace", backup);
         cJSON_AddStringToObject(b, "packages_db", rbk);
+        cJSON_AddStringToObject(b, "packages_root", u->pm->root);
+        cJSON_AddNumberToObject(b, "packages_db_schema", u->pm->schema_version);
         cJSON_AddStringToObject(b, "from", bbf_update_current(u));
+        cJSON_AddNumberToObject(b, "from_registry_format", registry_format_now(u));
         cJSON_AddNumberToObject(b, "registry_format", m.registry_format);
+        cJSON_AddBoolToObject(b, "data_migration", m.migration);
         cJSON_DeleteItemFromObjectCaseSensitive(bs, m.version);
         cJSON_AddItemToObject(bs, m.version, b);
     }
@@ -626,7 +659,9 @@ int bbf_update_health_failed(bbf_update *u, const char *reason, bbf_error *err) 
     plan_rollback_of(u, failed, reason ? reason : "health check failed");
     sync_activation(u);
     save(u, NULL);
-    /* the restore steps run in the restarted (known-good) process: bbf_update_open resumes the plan */
+    /* the restore steps run before the known-good build uses the registry: the composition root closes the package
+     * manager and calls bbf_update_resume_restore (packages.db first) before restarting; a launcher-driven start of an
+     * older build without it finds the newer-schema registry INCOMPATIBLE and runs quarantined (CR3-01) */
     return bbf_err(err, BBF_E_STATE, "update", "update %s rolled back to %s: %s (restart required)", failed, bbf_update_current(u), reason ? reason : "health check failed");
 }
 
@@ -661,13 +696,18 @@ int bbf_update_recover_last_known_good(bbf_update *u, bbf_error *err) {
         if (rc != BBF_OK) return rc;
     }
     /* D11-8: a build from before packages.db would write registry.json, which is never re-imported */
-    if (prev_fmt < registry_format_now(u))
+    if (prev_fmt < 2 && registry_format_now(u) >= 2)
         return bbf_err(err, BBF_E_INCOMPATIBLE, "update", "%s predates the packages.db migration (registry format %d < %d): recovery refused", prev, prev_fmt, registry_format_now(u));
-    {   /* the backups taken when moving to the current version restore the known-good version's data */
+    {   /* the backups taken when moving to the current version restore the known-good version's data; a known-good
+         * build whose storage predates the current packages.db schema (CR3-01) REQUIRES the compatible pre-update
+         * registry taken when leaving it, else recovery is refused (the newer registry is never shared) */
         const cJSON *b = cJSON_GetObjectItemCaseSensitive(cJSON_GetObjectItemCaseSensitive(u->st, "backups"), cur);
+        int required = prev_fmt < registry_format_now(u);
+        if (required && (!cJSON_IsObject(b) || !jstr(b, "packages_db")[0] || !bbf_version_identical(jstr(b, "from")[0] ? jstr(b, "from") : "0.0.0", prev)))
+            return bbf_err(err, BBF_E_INCOMPATIBLE, "update", "%s predates this registry schema (format %d < %d) and no compatible pre-update packages.db backup exists: recovery refused", prev, prev_fmt, registry_format_now(u));
         if (cJSON_IsObject(b)) {
-            plan_add(u, "packages_db", "backup", cJSON_GetObjectItemCaseSensitive(b, "packages_db")->valuestring);
-            plan_add(u, "workspace", "backup_id", cJSON_GetObjectItemCaseSensitive(b, "workspace")->valuestring);
+            plan_add_db(u, cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(b, "data_migration")) || required ? b : NULL, required);
+            plan_add(u, "workspace", "backup_id", jstr(b, "workspace"));
         }
     }
     if ((rc = save(u, err)) != BBF_OK) return rc;   /* plan durable before the activation changes */
@@ -675,7 +715,7 @@ int bbf_update_recover_last_known_good(bbf_update *u, bbf_error *err) {
     set_state(u, BBF_UPD_ROLLED_BACK);
     sset(u, "last_error", "explicit last-known-good recovery (restart required)");
     sync_activation(u);
-    run_restore_plan(u, NULL);      /* BBF_E_BUSY while handles are open: resumed at the next start */
+    run_restore_plan(u, 0, NULL, NULL);   /* packages.db step: bbf_update_resume_restore before the next bbf_pkg_open */
     return save(u, err);
 }
 
@@ -727,6 +767,13 @@ char *bbf_update_status_json(bbf_update *u) {
     cJSON_AddItemToObject(o, "bad_versions", cJSON_Duplicate(cJSON_GetObjectItemCaseSensitive(u->st, "bad_versions"), 1));
     cJSON_AddStringToObject(o, "trust_mode", pkg_trust_is_test_build() ? "test-fixture" : "production");
     cJSON_AddBoolToObject(o, "restore_pending", cJSON_GetArraySize(cJSON_GetObjectItemCaseSensitive(u->st, "restore_plan")) > 0);
+    {   /* a pending packages.db step means the root must quarantine the registry until bbf_update_resume_restore ran */
+        const cJSON *x;
+        int db = 0;
+        cJSON_ArrayForEach(x, cJSON_GetObjectItemCaseSensitive(u->st, "restore_plan"))
+            if (!strcmp(jstr(x, "kind"), "packages_db") && !cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(x, "done"))) db = 1;
+        cJSON_AddBoolToObject(o, "registry_restore_pending", db);
+    }
     cJSON_AddBoolToObject(o, "activation", u->activation_ok);
     cJSON_AddNumberToObject(o, "registry_format", registry_format_now(u));
     s = cJSON_PrintUnformatted(o);
@@ -734,4 +781,54 @@ char *bbf_update_status_json(bbf_update *u) {
     r = s ? bbf_strdup(s) : NULL;
     cJSON_free(s);
     return r;
+}
+
+/* ------------------------------------------------------------------ v1.3.0 REQ D-10: pm-less restore-plan resume */
+int bbf_update_resume_restore(const bbf_update_config *cfg, const bbf_update_hooks *hooks, int *resumed, bbf_error *err) {
+    bbf_update *u;
+    char *d = NULL;
+    size_t n = 0;
+    int rc, done = 0, ws_pending = 0;
+    const cJSON *x;
+    bbf_activation act;
+    if (resumed) *resumed = 0;
+    if (!resumed || !cfg || !cfg->app_root || !cfg->temp_root || !cfg->current_version) return bbf_err(err, BBF_E_ARG, "update", "incomplete config");
+    if (cfg->abi != 1 || cfg->size < (uint32_t)sizeof *cfg) return bbf_err(err, BBF_E_INCOMPATIBLE, "update", "config abi/size");
+    if (hooks && (hooks->abi != 1 || hooks->size < (uint32_t)sizeof *hooks)) return bbf_err(err, BBF_E_INCOMPATIBLE, "update", "hooks abi/size");
+    if (!bbf_version_package_valid(cfg->current_version)) return bbf_err(err, BBF_E_ARG, "update", "running version is not canonical SemVer");
+    if ((rc = pkg_path_local(cfg->app_root, "app_root", err)) != BBF_OK) return rc;
+    if (strlen(cfg->app_root) > 700 || strlen(cfg->temp_root) > 700) return bbf_err(err, BBF_E_ARG, "update", "path too long");
+    u = (bbf_update *)bbf_alloc(sizeof *u);
+    if (!u) return bbf_err(err, BBF_E_INTERNAL, "update", "out of memory");
+    memset(u, 0, sizeof *u);
+    bbf_strlcpy(u->root, cfg->app_root, sizeof u->root);
+    bbf_path_join(u->versions, sizeof u->versions, u->root, "versions");
+    bbf_path_join(u->state_path, sizeof u->state_path, u->root, "update-state.json");
+    bbf_strlcpy(u->running, cfg->current_version, sizeof u->running);
+    if (hooks) u->hooks = *hooks;
+    if (bbf_read_file(u->state_path, &d, &n) != BBF_OK || !n) { bbf_free(d); bbf_free(u); return BBF_OK; }   /* never updated */
+    u->st = cJSON_ParseWithLength(d, n);
+    bbf_free(d);
+    if (!cJSON_IsObject(u->st)) { cJSON_Delete(u->st); bbf_free(u); return bbf_err(err, BBF_E_FORMAT, "update", "update state unreadable: registry stays quarantined"); }
+    BBF_STRUCT_INIT_HEADER(act, bbf_activation, 1);
+    if (bbf_activation_read(u->root, &act, NULL) == BBF_OK) u->activation_ok = 1;
+    /* a launcher-driven rollback this build could not take part in is detected here (CR3-01) */
+    sync_activation(u);
+    cJSON_ArrayForEach(x, cJSON_GetObjectItemCaseSensitive(u->st, "restore_plan")) {
+        if (cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(x, "done"))) continue;
+        if (!strcmp(jstr(x, "kind"), "workspace")) ws_pending = 1;
+        if (!strcmp(jstr(x, "kind"), "packages_db") && pkg_live_on_root(jstr(x, "packages_root"))) {
+            cJSON_Delete(u->st); bbf_free(u);
+            return bbf_err(err, BBF_E_BUSY, "update", "a package manager is open on the registry to restore (nothing changed)");
+        }
+    }
+    if (ws_pending && (!hooks || !hooks->restore_data)) {
+        cJSON_Delete(u->st); bbf_free(u);
+        return bbf_err(err, BBF_E_ARG, "update", "a workspace restore step is pending: hooks->restore_data required (nothing changed)");
+    }
+    rc = run_restore_plan(u, 1, &done, err);
+    *resumed = done;
+    cJSON_Delete(u->st);
+    bbf_free(u);
+    return rc;
 }

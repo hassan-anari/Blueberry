@@ -183,6 +183,7 @@ int pkg_reg_load(bbf_pkgmgr *pm, bbf_error *err) {
         pm->rg = bbf_pkgreg_open(pm->root, &info, err);
         if (!pm->rg) return err && err->code ? err->code : BBF_E_UNAVAILABLE;   /* no fallback to JSON */
         if (info.legacy_imported) pm->legacy_imported_now = 1;
+        pm->schema_version = info.schema_version;
         if (info.report[0]) pkg_report(pm, "packages.db: %s", info.report);
     }
     d = bbf_pkgreg_get(pm->rg, &rev, err);
@@ -253,6 +254,19 @@ int pkg_reg_commit(bbf_pkgmgr *pm, const pkg_commit *c, bbf_error *err) {
         q.journal_retire_txid = c->jretire;
         q.fence_set_id = c->fset_id; q.fence_set_version = c->fset_ver; q.fence_txid = c->fset_id ? c->fset_txid : NULL;
         q.fence_clear_id = c->fclear_id; q.fence_clear_version = c->fclear_ver;
+#if PKG_MEMBERSHIP
+        if (c->m_reset || c->m_valid || c->mrem_id || c->madd_id) {
+            bbf_pkgreg_installed_change m;   /* same transaction as the document / journal / fence change (CR-003) */
+            BBF_STRUCT_INIT_HEADER(m, bbf_pkgreg_installed_change, 1);
+            m.reset = c->m_reset;
+            m.remove_id = c->mrem_id; m.remove_version = c->mrem_id ? c->mrem_ver : NULL;
+            m.add_id = c->madd_id; m.add_version = c->madd_id ? c->madd_ver : NULL;
+            m.mark_valid = c->m_valid;
+            rc = bbf_pkgreg_commit_ex(pm->rg, &q, &m, &nr, err);
+            if (rc == BBF_OK && c->m_valid) pm->membership_valid = 1;
+            if (rc == BBF_OK && c->m_reset && !c->m_valid) pm->membership_valid = 0;
+        } else
+#endif
         rc = bbf_pkgreg_commit(pm->rg, &q, &nr, err);
         if (rc == BBF_OK) pm->rev = nr;
     }
@@ -418,7 +432,8 @@ static void restore_undo(bbf_pkgmgr *pm, const char *id, const char *ver, const 
     if (v) cJSON_ReplaceItemInObjectCaseSensitive(v, "state", cJSON_CreateString(js(undo, "state")[0] ? js(undo, "state") : "installed"));
 }
 
-/* R2e: revert a fenced (not yet committed) removal: restore the document, retire the entry, clear the fence */
+/* R2e: revert a fenced (not yet committed) removal: restore the document, retire the entry, clear the fence and, when
+ * the version was a member before R1 (journal undo "member"), re-add its membership in the same commit (CR-003) */
 int pkg_removal_revert(bbf_pkgmgr *pm, const pkg_tx *tx, const cJSON *undo, bbf_error *err) {
     pkg_commit c;
     restore_undo(pm, tx->id, tx->version, undo);
@@ -427,6 +442,10 @@ int pkg_removal_revert(bbf_pkgmgr *pm, const pkg_tx *tx, const cJSON *undo, bbf_
     c.jretire = tx->txid;
     c.fclear_id = tx->id;
     c.fclear_ver = tx->version;
+    if (cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(undo, "member")) && pkg_member(pm, tx->id, tx->version) == 0) {
+        c.madd_id = tx->id;
+        c.madd_ver = tx->version;
+    }
     return pkg_reg_commit(pm, &c, err);
 }
 
@@ -512,25 +531,42 @@ int pkg_recover(bbf_pkgmgr *pm) {
         handled++;
     }
     cJSON_Delete(j);
-    /* consistency (D11-7): every registered version must still have its signed manifest; after a packages.db restore
-     * (verify marker) every installed version is re-verified against its signed inventory */
+    /* consistency: every registered version must still have its signed manifest. A missing manifest is a DEFINITIVE
+     * failure (missing files, CR3-02): broken, membership removed in the same commit. The signed-inventory pass that
+     * decides membership (adoption, migration, post-restore: pkg_membership_pass) runs after recovery, in bbf_pkg_open. */
     {
-        char marker[PKG_PATH_MAX];
-        int deep;
-        cJSON *pk = cJSON_GetObjectItemCaseSensitive(pm->reg, "packages"), *p;
-        bbf_path_join(marker, sizeof marker, pm->root, "verify-required");
-        deep = bbf_exists(marker);
+        cJSON *pk = cJSON_GetObjectItemCaseSensitive(pm->reg, "packages"), *p, *rm = cJSON_CreateArray(), *bx;
         cJSON_ArrayForEach(p, pk) {
             cJSON *vs = cJSON_GetObjectItemCaseSensitive(p, "versions"), *v;
             cJSON_ArrayForEach(v, vs) {
                 char dir[PKG_PATH_MAX], mf[PKG_PATH_MAX];
                 pkg_store_dir(pm, p->string, v->string, dir, sizeof dir);
-                if (bbf_path_join(mf, sizeof mf, dir, "manifest.json") != BBF_OK || !bbf_exists(mf)) broken += mark_broken(pm, p->string, v->string, "missing on disk");
-                else if (deep && pkg_verify_version(pm, p->string, v->string, NULL) != BBF_OK) broken += mark_broken(pm, p->string, v->string, "fails signed-inventory verification");
+                if ((bbf_path_join(mf, sizeof mf, dir, "manifest.json") != BBF_OK || !bbf_exists(mf)) && mark_broken(pm, p->string, v->string, "missing on disk")) {
+                    cJSON *o = cJSON_CreateArray();
+                    cJSON_AddItemToArray(o, cJSON_CreateString(p->string));
+                    cJSON_AddItemToArray(o, cJSON_CreateString(v->string));
+                    cJSON_AddItemToArray(rm, o);
+                    broken++;
+                }
             }
         }
-        if (broken) pkg_reg_save(pm, NULL);
-        if (deep && pkg_reg_save(pm, NULL) == BBF_OK) { bbf_remove(marker); pkg_report(pm, "post-restore verification done"); }
+        if (broken) {   /* first commit: document (+ first membership removal); then one removal per commit */
+            int first = 1;
+            cJSON_ArrayForEach(bx, rm) {
+                pkg_commit c;
+                const char *xi = cJSON_GetArrayItem(bx, 0)->valuestring, *xv = cJSON_GetArrayItem(bx, 1)->valuestring;
+                int mem = pkg_member(pm, xi, xv);
+                memset(&c, 0, sizeof c);
+                c.doc = first;
+                if (mem == 1) { c.mrem_id = xi; c.mrem_ver = xv; }
+                if ((first || c.mrem_id) && pkg_reg_commit(pm, &c, &e2) != BBF_OK) {
+                    pkg_report(pm, "recording broken versions failed (%s)", e2.message);
+                    break;
+                }
+                first = 0;
+            }
+        }
+        cJSON_Delete(rm);
     }
     /* staging root is ours alone: anything left there without a journal entry is garbage */
     if (bbf_exists(pm->staging)) bbf_rmtree(pm->staging);

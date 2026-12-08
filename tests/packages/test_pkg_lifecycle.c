@@ -321,6 +321,7 @@ int main(void) {
         bbf_pkg_close(p2);
         p2 = fx_open(root2, &e);                                                     /* persisted across restart */
         CHECK(p2 && bbf_pkg_active(p2, "bb.font", v, sizeof v, NULL, 0) == 1 && !strcmp(v, "1.0.0"));
+        if (p2) printf("recovery after restart: %s\n", bbf_pkg_recovery_report(p2));
         CHECK(p2 && strstr(bbf_pkg_recovery_report(p2), "clean") != NULL);
         /* signed catalogue revocation: after revoking the data key nothing it signed verifies */
         trust(p2);

@@ -1097,6 +1097,12 @@ int bb_shell_run(bb_shell *sh, bbf_error *err) {
         sh->minimized = cui_app_window_state(app) == CUI_WINDOW_MINIMIZED;
         if (selftest) selftest_step(sh, app, &cap, frames_run);
         win_frame(cui_app_ui(app), sh);
+        /* CR-003 §6 step 8: once, after the first frame that left nothing to redraw (the shell is usable and idle) */
+        if (!selftest && !probe && !sh->first_idle_done && !cui_needs_redraw(cui_app_ui(app))) {
+            const bbf_ui_context *c = sh->st->svc.context;
+            sh->first_idle_done = 1;
+            if (c && c->first_idle) c->first_idle(c->user);
+        }
         {   /* the title only when it changes: cui_app_set_title() also requests a redraw, and 27f99c6 called it after
              * every frame, which kept the window redrawing at the display rate forever (owner report 2026-12-08) */
             const char *t = bb_identity_name(sh->st->locale);

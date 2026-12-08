@@ -2,16 +2,17 @@
  *
  * The UI calls only the accepted public contracts (bbf_pkg.h, bbf_update.h, bbf_storage_ext.h v1.3.0). Each service
  * is a handle plus the contract functions bound to it; a NULL handle is "unavailable" and is shown as such, with the
- * reason, never as loading and never as an empty success. In the product the handles come from the composition root;
- * contract v1.3.0's bbf_ui_services has no package-manager / update / workspace fields yet and CR-003 §6 is specified
- * but not wired, so in this build they are NULL (B REQ-9 asks A for the additive fields). Tests install LABELLED
- * fixtures through bb_services_set (never the product): the views show a "Test fixture" badge then.
+ * reason, never as loading and never as an empty success. In the product the handles come from the composition root
+ * through the live REQ-9 context (bbf_ui_services.context, bbf_ui.h), re-read on every access, so a workspace switch,
+ * a workspace close or a registry restore is seen at once. Tests install LABELLED fixtures through bb_services_set
+ * (never the product): the views show a "Test fixture" badge then.
  *
  * Nothing here implements package, storage or update functionality: every operation is the service's own call. */
 #ifndef BB_SERVICES_H
 #define BB_SERVICES_H
 #include "bbf/bbf_core.h"
 #include "bbf/bbf_module.h"   /* bbf_progress */
+#include "bbf/bbf_ui.h"       /* bbf_ui_context (REQ-9) */
 
 typedef struct bb_pkg_service {
     void *pm;                        /* bbf_pkgmgr*; NULL = unavailable */
@@ -41,10 +42,18 @@ typedef struct bb_update_service {
     int (*check)(void *u, int force, int *found, bbf_error *err);   /* bbf_update_check: network, run on a job */
 } bb_update_service;
 
-/* the services the UI uses now (product: handles NULL in this build; tests: fixtures) */
+/* the services the UI uses now (product: the live context; tests: fixtures). The returned struct is refreshed from the
+ * context on every call: an operation that outlives the frame keeps its own copy (bb_shell_packages.c). */
 const bb_pkg_service *bb_services_pkg(void);
 const bb_update_service *bb_services_update(void);
 void bb_services_set(const bb_pkg_service *pkg, const bb_update_service *upd);   /* tests only; NULL restores */
+/* REQ-9: bbf_ui_new binds the root's live context (NULL: none, "not connected"); bbf_ui_free unbinds it */
+void bb_services_bind(const bbf_ui_context *ctx);
+/* the context's generation (0 without one): changes whenever the root replaced a handle or the workspace */
+uint64_t bb_services_generation(void);
+/* cancel every UI service operation and wait (bounded) until none runs (bbf_ui_quiesce); BBF_E_BUSY when one still
+ * runs after timeout_ms (it is kept). bb_shell_packages.c (native) / bb_shell_stub.c. */
+int bb_ops_quiesce(int timeout_ms);
 
 /* small JSON readers over the services' owned documents (cJSON; unknown keys ignored, missing values reported) */
 typedef struct bb_pkg_row { char id[96], version[48], state[32], kind[32]; int active, pins; double disk_bytes; } bb_pkg_row;

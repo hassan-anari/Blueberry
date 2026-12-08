@@ -116,7 +116,11 @@ void bb_ui_state_init(bb_ui_state *s, const bbf_ui_services *svc, int locale) {
     bbf_appearance a;
     bbf_error e;
     memset(s, 0, sizeof *s);
-    if (svc) s->svc = *svc;
+    if (svc) {   /* REQ-9: copy only what the caller declared (v1 callers have no context); the rest stays zero */
+        uint32_t n = svc->size < (uint32_t)sizeof s->svc ? svc->size : (uint32_t)sizeof s->svc;
+        memcpy(&s->svc, svc, n);
+        s->svc.size = (uint32_t)sizeof s->svc;
+    }
     s->locale = locale == BBF_LOCALE_FA ? BBF_LOCALE_FA : BBF_LOCALE_EN;
     bb_theme_init(&s->theme);
     s->settings_status = BBF_E_UNAVAILABLE;

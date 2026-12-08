@@ -107,6 +107,7 @@ struct bb_shell {
     float home_head_h;
     /* SET-02 / SET-05 / OV-05 (bb_shell_packages.c) */
     char pkg_note[160];
+    int first_idle_done;          /* REQ-9: the root was told about the first usable idle frame (trial health) */
     unsigned pkg_pin_calls, pkg_release_calls;   /* user decisions passed to the services (tests) */
     int pins_stale_shown, pins_pending_shown;
     bool ov05_open;

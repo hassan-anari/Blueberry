@@ -1,5 +1,10 @@
 /* Shell stub for builds without CUI (BB_UI_NATIVE=OFF). Owner: B-UI. Reports the absence honestly. */
 #include "bb_shell.h"
+#include "bb_services.h"
+
+/* REQ-9 without the native shell: no UI operation can run, so there is nothing to bind or quiesce */
+void bb_services_bind(const bbf_ui_context *ctx) { (void)ctx; }
+int bb_ops_quiesce(int timeout_ms) { (void)timeout_ms; return BBF_OK; }
 
 int bb_shell_available(void) { return 0; }
 int bb_shell_default_locale(void) { return BBF_LOCALE_EN; }

@@ -7,8 +7,9 @@
  *    pending state is the skeleton + "Thinking…", with cancel and a deadline; they also appear in the Job Center;
  *  - current installation comes only from the registry (package list "state"); a pin's "installed" key is historical
  *    and never read (CR3-03);
- *  - pins are taken only through the package manager (bbf_pkg_pin: D's verified pin, CR-003 §7 D3), never while the
- *    registry is quarantined (CR3-04), never without an open workspace;
+ *  - workspace pins are taken with storage's verified pin (bbf_pin_add_verified in the open workspace's scope, CR-003
+ *    §7 D3 / CR-C-06, bound in bb_services.c), never while the registry is quarantined (CR3-04), never without an
+ *    open workspace;
  *  - reconciled pins: "stale" may be released on the user's decision; "verification_pending" is listed apart and is
  *    never offered for release (CR3-02 / CR3-05);
  *  - network: authorized only for the user's explicit Check / Install, revoked when that action ends (CR-003 §6). */
@@ -30,6 +31,8 @@ typedef struct bb_op {
     char a[160], b[64];              /* arguments (id, version / path) */
     const bb_pkg_service *pkg;
     const bb_update_service *upd;
+    bb_pkg_service pkgv;             /* REQ-9: the job's own copy; the live service struct is refreshed every frame */
+    bb_update_service updv;
 } bb_op;
 enum { OP_LIST = 0, OP_UPDATE_CHECK, OP_PLAN, OP_INSTALL, OP_IMPORT, OP_COUNT };
 static bb_op g_ops[OP_COUNT];       /* UI thread owns them; a job only writes its own op until DONE */
@@ -72,8 +75,10 @@ static int op_start(bb_shell *sh, int kind, const char *title, double timeout, i
     o->kind = kind;
     o->rc = BBF_E_STATE;
     o->found = 0;
-    o->pkg = bb_services_pkg();
-    o->upd = bb_services_update();
+    o->pkgv = *bb_services_pkg();
+    o->updv = *bb_services_update();
+    o->pkg = &o->pkgv;
+    o->upd = &o->updv;
     o->net = needs_net;
     if (needs_net) bbf_net_authorize(1, title);   /* the user's explicit action; revoked when it ends */
     bb_pending_begin(&o->p, bbf_now(), timeout * g_timeout_scale, 0);
@@ -88,9 +93,20 @@ static int op_start(bb_shell *sh, int kind, const char *title, double timeout, i
     return 1;
 }
 
+/* workspace pins of the open workspace, reconciled once per context generation (not every frame) */
+static struct { uint64_t gen; int valid, rc, dirty; char *report; } g_pins;
+
 /* UI thread, every frame: collect finished jobs, enforce deadlines (a timed-out job is cancelled), end network grants */
+static uint64_t g_seen_gen;
 void bb_ops_poll(bb_shell *sh) {
     int k;
+    if (bb_services_generation() != g_seen_gen) {   /* REQ-9: the root replaced a handle or the workspace */
+        g_seen_gen = bb_services_generation();
+        for (k = 0; k < OP_COUNT; k++)
+            if (!g_ops[k].job && (k == OP_LIST || k == OP_PLAN)) memset(&g_ops[k].p, 0, sizeof g_ops[k].p);   /* re-read */
+        g_pins.dirty = 1;
+        if (sh->ui) cui_request_redraw(sh->ui);
+    }
     for (k = 0; k < OP_COUNT; k++) {
         bb_op *o = &g_ops[k];
         if (!o->job) continue;
@@ -110,6 +126,8 @@ void bb_ops_poll(bb_shell *sh) {
 
 void bb_ops_cancel_all(void) {
     int k;
+    bbf_free(g_pins.report);
+    memset(&g_pins, 0, sizeof g_pins);
     for (k = 0; k < OP_COUNT; k++) {
         bb_op *o = &g_ops[k];
         if (o->job) { bbf_job_cancel(o->job); bbf_job_wait(o->job, 10000); bbf_job_release(o->job); o->job = NULL; }
@@ -117,6 +135,30 @@ void bb_ops_cancel_all(void) {
         bbf_free(o->out);
         memset(o, 0, sizeof *o);
     }
+}
+
+int bb_ops_quiesce(int timeout_ms) {
+    int k, busy = 0;
+    double until = bbf_now() + (timeout_ms > 0 ? timeout_ms : 0) / 1000.0;
+    for (k = 0; k < OP_COUNT; k++) if (g_ops[k].job) bbf_job_cancel(g_ops[k].job);
+    for (k = 0; k < OP_COUNT; k++) {
+        bb_op *o = &g_ops[k];
+        int left;
+        if (!o->job) continue;
+        left = (int)((until - bbf_now()) * 1000.0);
+        if (!bbf_job_done(o->job) && bbf_job_wait(o->job, left > 0 ? left : 0) != BBF_OK && !bbf_job_done(o->job)) { busy = 1; continue; }
+        bb_pending_finish(&o->p, BBF_CANCELLED);
+        bbf_job_release(o->job);
+        o->job = NULL;
+        if (o->net) { bbf_net_authorize(0, "ui: services replaced"); o->net = 0; }
+        bbf_free(o->out);
+        o->out = NULL;
+        memset(&o->p, 0, sizeof o->p);   /* idle: the view starts again on the new handles */
+    }
+    bbf_free(g_pins.report);
+    memset(&g_pins, 0, sizeof g_pins);
+    g_pins.dirty = 1;
+    return busy ? BBF_E_BUSY : BBF_OK;
 }
 
 int bb_op_state(int kind) { return kind >= 0 && kind < OP_COUNT ? g_ops[kind].p.state : -1; }
@@ -202,6 +244,7 @@ static void pkg_rows(bb_shell *sh, const bb_pkg_service *svc) {
                 int rc = svc->pin(svc->pm, svc->project_id, r->id, r->version, &e);
                 snprintf(sh->pkg_note, sizeof sh->pkg_note, "%.150s", bb_t(sh, rc == BBF_OK ? "pkg.pinned" : "pkg.pin_refused"));
                 sh->pkg_pin_calls++;
+                g_pins.dirty = 1;
             }
             snprintf(nm, sizeof nm, "%.60s: %.95s %.47s", bb_t(sh, "pkg.pin"), r->id, r->version);
             bb_a11y(sh, 0, CUI_A11Y_BUTTON, nm, "", can_pin ? 0u : CUI_A11Y_DISABLED);
@@ -223,9 +266,23 @@ static void pin_section(bb_shell *sh, const bb_pkg_service *svc) {
         bb_panel_end(sh);
         return;
     }
-    pins = svc->pin_list_json(svc->store, &e);
-    if (!pins || svc->reconcile(svc->pm, pins, &report, &e) != BBF_OK ||
-        bb_pin_report(report, stale, 16, &ns, pend, 16, &np, &ok) != BBF_OK) {
+    if (svc->fixture || g_pins.dirty || !g_pins.valid || g_pins.gen != bb_services_generation()) {
+        /* N-3: D lists verification_pending entries inside "stale"; bb_pin_report keeps them apart by reason */
+        bbf_free(g_pins.report);
+        g_pins.report = NULL;
+        pins = svc->pin_list_json(svc->store, &e);
+        g_pins.rc = pins ? svc->reconcile(svc->pm, pins, &g_pins.report, &e) : (e.code ? e.code : BBF_E_IO);
+        bbf_free(pins);
+        pins = NULL;
+        g_pins.gen = bb_services_generation();
+        g_pins.valid = g_pins.rc != BBF_E_BUSY;   /* busy: try again on a later frame, nothing shown as a result */
+        g_pins.dirty = 0;
+        if (!g_pins.valid && sh->ui) cui_request_wakeup(ui, 0.5f);
+    }
+    report = g_pins.report;
+    if (g_pins.rc == BBF_E_BUSY) {
+        bb_status_line(sh, "clock", BB_ROLE_TEXT_MUTED, bb_t(sh, "svc.busy"));
+    } else if (g_pins.rc != BBF_OK || bb_pin_report(report, stale, 16, &ns, pend, 16, &np, &ok) != BBF_OK) {
         bb_status_line(sh, "circle-alert", BB_ROLE_ERROR, bb_t(sh, "pins.unreadable"));
     } else {
         char line[200], a[24], d[64];
@@ -245,6 +302,7 @@ static void pin_section(bb_shell *sh, const bb_pkg_service *svc) {
                 if (cui_button(ui, bb_t(sh, "pins.release"), .variant = CUI_BUTTON_OUTLINE, .size = CUI_SIZE_SM, .disabled = !svc->pin_release)) {
                     svc->pin_release(svc->store, stale[i].pin_id, &e);   /* only on the user's decision */
                     sh->pkg_release_calls++;
+                    g_pins.dirty = 1;
                 }
                 snprintf(nm, sizeof nm, "%.40s: %.95s %.47s", bb_t(sh, "pins.release"), stale[i].package_id, stale[i].version);
                 bb_a11y(sh, 0, CUI_A11Y_BUTTON, nm, "", 0);
@@ -263,8 +321,11 @@ static void pin_section(bb_shell *sh, const bb_pkg_service *svc) {
         sh->pins_stale_shown = ns;
         sh->pins_pending_shown = np;
     }
-    bbf_free(pins);
-    bbf_free(report);
+    if (svc->fixture) {   /* fixtures change between frames in tests: never cached */
+        bbf_free(g_pins.report);
+        g_pins.report = NULL;
+        g_pins.valid = 0;
+    }
     bb_panel_end(sh);
 }
 

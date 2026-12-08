@@ -51,11 +51,11 @@ BBF_API int bbf_app_run(bbf_app *a, bbf_error *err);
 /* 1 when this run is registry-quarantined (no registry binding, no package manager, no package pin), else 0 */
 BBF_API int bbf_app_registry_quarantined(bbf_app *a);
 /* the open workspace context the UI uses for pins. Opening replaces (closes) the current one; brand_id NULL: the
- * workspace has no brand yet and one named "Default" is created; project_id is the holder id pins are taken for.
+ * workspace's default brand (created once, named "Default", when it has none recorded). Pins of the UI are held by the
+ * workspace itself (holder_kind "workspace", holder_id = workspace id): Phase 02 has no project entity.
  * The selection is persisted (setting "app.workspace") so the user's last workspace is known after a restart; it is
  * never opened by startup. After every open, pins are reconciled (bbf_pkg_reconcile_pins) and the report is kept. */
-BBF_API int bbf_app_workspace_open(bbf_app *a, const char *workspace_id, const char *brand_id, const char *project_id,
-                                   bbf_error *err);
+BBF_API int bbf_app_workspace_open(bbf_app *a, const char *workspace_id, const char *brand_id, bbf_error *err);
 BBF_API int bbf_app_workspace_close(bbf_app *a);
 /* the last reconcile report of the open workspace (borrowed, NULL when none) */
 BBF_API const char *bbf_app_pin_report(bbf_app *a);

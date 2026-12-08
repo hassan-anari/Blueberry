@@ -48,3 +48,11 @@ bb_add_test(test_trust_gate core test_trust_gate.c)
 bb_add_test(test_jobs_cancel_id core test_jobs_cancel_id.c)
 bb_add_test(test_longpath core test_longpath.c)
 target_compile_definitions(test_longpath PRIVATE BB_TEST_WORK_DIR="${CMAKE_BINARY_DIR}/test-work")
+# Phase 02 final composition: CR-003 r2 §6 order, quarantine, restore ordering, REQ-9 context (one process per mode:
+# the registry binding is process-wide)
+bb_add_test(test_app_compose core test_app_compose.c)
+target_compile_definitions(test_app_compose PRIVATE BB_TEST_WORK_DIR="${CMAKE_BINARY_DIR}/test-work"
+  BB_REAL_STORAGE=$<BOOL:${BB_STORAGE_REAL}> BB_REAL_PACKAGES=$<BOOL:${BB_PACKAGES_REAL}>)
+add_test(NAME test_app_compose_real COMMAND test_app_compose compose)
+add_test(NAME test_app_quarantine COMMAND test_app_compose quarantine)
+set_tests_properties(test_app_compose_real test_app_quarantine PROPERTIES LABELS core TIMEOUT 120)

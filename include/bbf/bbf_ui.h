@@ -53,7 +53,8 @@ typedef struct bbf_ui_context {
     int update_status;              /* bbf status explaining a NULL update manager */
     bbf_store *workspace;           /* the open workspace; NULL: none open (pins hidden, nothing reconciled) */
     bbf_scope scope;                /* scope pins are taken in (workspace + brand), valid with workspace */
-    char project_id[64];            /* holder id workspace pins are taken for ("" with no workspace) */
+    char project_id[64];            /* holder id pins are taken for: the workspace id (holder_kind "workspace"; Phase 02
+                                     * has no project entity); "" with no workspace */
     void *user;                     /* first argument of the callbacks below */
     /* called once by the UI on the main thread after its first usable idle frame (trial health, CR-003 §6 step 8) */
     void (*first_idle)(void *user);

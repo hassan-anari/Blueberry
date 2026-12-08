@@ -1,68 +1,362 @@
 /* Composition root. Owner: A-CORE.
  * Provenance: PR #9 spikes/unified_foundation/src/core/bbf_app.c @ e078bf7 (single wiring point, offline startup
- * report). Wires every service through the real compile/link seam and records each service's actual initialisation
- * status (stubs report NOT_IMPLEMENTED, never success). No network access, no install, no download at startup.
- * Data roots are created only when a data root is given or the GUI runs; headless CLI probes (--status) write
- * nothing and log to stderr. */
+ * report). Phase 02 final composition: CR-003 r2 §6 wired in order, REQ-9 live UI context (contracts/CR-004.md).
+ *
+ * Modes (bbf_app.h):
+ *   probe   headless without a data root (blueberry --status): the accepted read-only probes, nothing created or
+ *           written, no recovery, no registry binding, network denied;
+ *   compose a data root, or the GUI: §6 steps 0..8. Every step records its real status; a failed step leaves the
+ *           earlier steps open and skips its dependants (never a weaker mode: no gate without a package manager, no
+ *           removal without binding, no pin without registry binding).
+ * Ownership: every handle below is owned here and closed in the reverse order by bbf_app_shutdown. The UI only
+ * borrows them through the live bbf_ui_context, which is changed only on the main thread after bbf_ui_quiesce.
+ * No network access, no install, no download at startup; bbf_net_authorize is never called with 1 here. */
 #include "bbf/bbf_app.h"
+#include "bbf/bbf_activation.h"
 #include "bbf/bbf_host.h"
 #include "bbf/bbf_jobs.h"
+#include "bbf/bbf_net.h"
 #include "bbf/bbf_pkg.h"
+#include "bbf/bbf_pkgreg.h"
 #include "bbf/bbf_platform.h"
 #include "bbf/bbf_settings.h"
 #include "bbf/bbf_storage.h"
+#include "bbf/bbf_storage_ext.h"
 #include "bbf/bbf_ui.h"
+#include "bbf/bbf_update.h"
+#include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
 
+#define APP_DRAIN_MS 15000      /* bounded wait for jobs to observe cancellation (shutdown, restore) */
+#define APP_QUIESCE_MS 10000
+
 struct bbf_app {
     int status[BBF_SVC_COUNT];
-    int headless;
+    int headless, probe;
     double startup_ms;
     bbf_jobs *jobs;
     bbf_host *host;
     bbf_settings *settings;
     bbf_pkgmgr *pkg;
+    bbf_update *upd;
     bbf_ui *ui;
     bbf_trust_gate gate;
     int have_gate;
     bbf_paths paths;
     int have_paths;
-    char report[2048];
+    int locale;
+    /* §6 configuration copies (strings live in paths / below) */
+    bbf_store_config scfg;
+    bbf_pkg_config pcfg;
+    bbf_update_config ucfg;
+    bbf_update_hooks hooks;
+    char app_root[1024], version[64];
+    int launched, trial;
+    /* §6 step 1/2 outcome */
+    int recovery_status, resumed, quarantined, registry_bound;
+    /* step 8 */
+    int health_done, health_status;
+    /* REQ-9 live context + workspace */
+    bbf_ui_context ctx;
+    bbf_store *ws;
+    char *pin_report;
+    /* shutdown: 1 when jobs did not drain in time (handles then outlive the pool's join) */
+    int undrained;
+    char report[4096];
+    size_t rlen;
 };
 
 static int app_is_loaded(void *user, const char *id) { return bbf_host_is_loaded((bbf_host *)user, id) == 1; }
 
 const char *bbf_app_service_name(int svc) {
-    static const char *n[BBF_SVC_COUNT] = { "platform", "log", "jobs", "host", "storage", "settings", "packages", "ui" };
+    static const char *n[BBF_SVC_COUNT] = { "platform", "log", "jobs", "host", "storage", "settings", "packages", "ui",
+                                            "update" };
     return (svc >= 0 && svc < BBF_SVC_COUNT) ? n[svc] : "unknown";
+}
+
+static void note(bbf_app *a, const char *fmt, ...) BBF_PRINTF(2, 3);
+static void note(bbf_app *a, const char *fmt, ...) {
+    va_list ap;
+    int n;
+    if (a->rlen >= sizeof a->report - 1) return;
+    va_start(ap, fmt);
+    n = vsnprintf(a->report + a->rlen, sizeof a->report - a->rlen, fmt, ap);
+    va_end(ap);
+    if (n > 0) a->rlen += (size_t)n < sizeof a->report - a->rlen ? (size_t)n : sizeof a->report - a->rlen - 1;
+}
+
+/* ------------------------------------------------------------------ update hooks (C storage, A jobs) */
+static int hk_active_jobs(void *user) {
+    bbf_app *a = (bbf_app *)user;
+    return a->jobs ? bbf_jobs_active(a->jobs, NULL) : 0;
+}
+static int hk_save_work(void *user, bbf_error *err) {   /* Phase 02 holds no unsaved project state outside storage */
+    (void)user;
+    bbf_err_clear(err);
+    return BBF_OK;
+}
+/* the workspace ids of the persistent set, from bbf_store_list_workspaces_json ([{"id":"<uuid>",...}]) */
+static int ws_ids(const bbf_store_config *cfg, char ids[][37], int cap, bbf_error *err) {
+    char *j = bbf_store_list_workspaces_json(cfg, err), *p;
+    int n = 0;
+    if (!j) return err && err->code < 0 ? err->code : BBF_E_INTERNAL;
+    for (p = strstr(j, "\"id\":\""); p && n < cap; p = strstr(p, "\"id\":\"")) {
+        p += 6;
+        if (strlen(p) >= 37 && p[36] == '"') { memcpy(ids[n], p, 36); ids[n][36] = 0; n++; }
+    }
+    bbf_free(j);
+    return n;
+}
+/* backup_id = "upd-<ms>": <backups>/upd-<ms>/<workspace>.db for every workspace + manifest.txt (one id per line) */
+static int hk_backup(void *user, const char *from_ver, const char *to_ver, char *backup_id, size_t cap, bbf_error *err) {
+    bbf_app *a = (bbf_app *)user;
+    char ids[64][37], dir[1100], path[1200], man[64 * 38 + 1];
+    int n, i, rc;
+    size_t ml = 0;
+    (void)from_ver; (void)to_ver;
+    if (!backup_id || cap < 32) return bbf_err(err, BBF_E_ARG, "app", "backup id buffer");
+    snprintf(backup_id, cap, "upd-%lld", (long long)bbf_unix_ms());
+    if ((n = ws_ids(&a->scfg, ids, 64, err)) < 0) return n;
+    if (bbf_path_join(dir, sizeof dir, a->scfg.backups_root, backup_id) != BBF_OK || bbf_mkdirs(dir) != BBF_OK)
+        return bbf_err(err, BBF_E_IO, "app", "cannot create the update backup directory");
+    man[0] = 0;
+    for (i = 0; i < n; i++) {
+        bbf_store *s;
+        char f[48];
+        snprintf(f, sizeof f, "%s.db", ids[i]);
+        if (bbf_path_join(path, sizeof path, dir, f) != BBF_OK) return bbf_err(err, BBF_E_ARG, "app", "path too long");
+        s = bbf_store_open(&a->scfg, ids[i], err);
+        if (!s) return err && err->code ? err->code : BBF_E_IO;
+        rc = bbf_store_backup(s, path, err);
+        bbf_store_close(s);
+        if (rc != BBF_OK) return rc;
+        ml += (size_t)snprintf(man + ml, sizeof man - ml, "%s\n", ids[i]);
+    }
+    if (bbf_path_join(path, sizeof path, dir, "manifest.txt") != BBF_OK || bbf_write_file_atomic(path, man, ml) != BBF_OK)
+        return bbf_err(err, BBF_E_IO, "app", "cannot record the update backup manifest");
+    bbf_err_clear(err);
+    return BBF_OK;
+}
+static int hk_restore(void *user, const char *backup_id, bbf_error *err) {
+    bbf_app *a = (bbf_app *)user;
+    char dir[1100], path[1200], *man = NULL, *p;
+    size_t ml = 0;
+    int rc = BBF_OK;
+    if (!backup_id || strncmp(backup_id, "upd-", 4) != 0 || strpbrk(backup_id, "/\\:."))
+        return bbf_err(err, BBF_E_ARG, "app", "unknown backup id");
+    if (bbf_path_join(dir, sizeof dir, a->scfg.backups_root, backup_id) != BBF_OK ||
+        bbf_path_join(path, sizeof path, dir, "manifest.txt") != BBF_OK || bbf_read_file(path, &man, &ml) != BBF_OK)
+        return bbf_err(err, BBF_E_NOT_FOUND, "app", "update backup %s has no manifest", backup_id);
+    for (p = man; p && *p && rc == BBF_OK;) {
+        char id[37], f[48];
+        char *nl = strchr(p, '\n');
+        if (!nl || nl - p != 36) break;
+        memcpy(id, p, 36);
+        id[36] = 0;
+        snprintf(f, sizeof f, "%s.db", id);
+        if (bbf_path_join(path, sizeof path, dir, f) != BBF_OK) rc = bbf_err(err, BBF_E_ARG, "app", "path too long");
+        else rc = bbf_store_restore(&a->scfg, id, path, err);   /* exclusive, never waits (BBF_E_BUSY) */
+        p = nl + 1;
+    }
+    bbf_free(man);
+    return rc;
+}
+static int hk_version_in_use(void *user, const char *version) {
+    bbf_app *a = (bbf_app *)user;
+    return version && !strcmp(version, a->version);
+}
+
+/* ------------------------------------------------------------------ §6 steps 3..5 (also reopened after a restore) */
+static void ctx_sync(bbf_app *a) {
+    a->ctx.pkgmgr = a->pkg;
+    a->ctx.pkgmgr_status = a->status[BBF_SVC_PACKAGES];
+    a->ctx.registry_quarantined = a->quarantined;
+    a->ctx.registry_status = a->quarantined ? (a->recovery_status != BBF_OK ? a->recovery_status : a->status[BBF_SVC_PACKAGES]) : BBF_OK;
+    a->ctx.update = a->upd;
+    a->ctx.update_status = a->status[BBF_SVC_UPDATE];
+    a->ctx.workspace = a->ws;
+    if (!a->ws) { memset(&a->ctx.scope, 0, sizeof a->ctx.scope); a->ctx.project_id[0] = 0; }
+    a->ctx.generation++;
+}
+
+static void open_packages(bbf_app *a) {
+    bbf_error e;
+    memset(&e, 0, sizeof e);
+    a->pkg = NULL;
+    a->upd = NULL;
+    a->have_gate = 0;
+    if (a->quarantined) {   /* step 1 failed: no package manager in this run (CR3-04) */
+        a->status[BBF_SVC_PACKAGES] = a->recovery_status != BBF_OK ? a->recovery_status : BBF_E_STATE;
+        a->status[BBF_SVC_UPDATE] = BBF_E_UNAVAILABLE;
+        return;
+    }
+    /* step 3: open (D recovery, legacy migration, post-restore verification) -> bind the storage config */
+    a->pkg = bbf_pkg_open(&a->pcfg, &e);
+    a->status[BBF_SVC_PACKAGES] = a->pkg ? BBF_OK : e.code;
+    if (!a->pkg && e.code == BBF_E_INCOMPATIBLE) {   /* packages.db of a newer schema: quarantined run (CR3-01/S19) */
+        a->quarantined = 1;
+        note(a, "  registry  quarantined: packages.db is not a compatible schema (%s)\n", e.message);
+    }
+    if (a->pkg && bbf_pkg_bind_storage(a->pkg, &a->scfg, &e) != BBF_OK) {
+        /* removal must never run unbound and installs are not worth a half-bound manager: close it again */
+        a->status[BBF_SVC_PACKAGES] = e.code;
+        note(a, "  packages  storage binding failed (%s): package manager closed\n", bbf_status_name(e.code));
+        bbf_pkg_close(a->pkg);
+        a->pkg = NULL;
+    }
+    /* step 4: update manager, only with a package manager (opening never touches the network) */
+    if (a->pkg) {
+        a->upd = bbf_update_open(&a->ucfg, &a->hooks, a->pkg, &e);
+        a->status[BBF_SVC_UPDATE] = a->upd ? BBF_OK : e.code;
+    } else {
+        a->status[BBF_SVC_UPDATE] = BBF_E_UNAVAILABLE;
+    }
+    /* step 5 (gate half): D-05, the host's trust gate is bound to the package manager; else fail closed */
+    if (a->pkg && bbf_pkg_trust_gate(a->pkg, &a->gate, &e) == BBF_OK) a->have_gate = 1;
+}
+
+static void open_host(bbf_app *a) {
+    bbf_host_config hc;
+    bbf_error e;
+    static const char *roots[BBF_ROOT_COUNT];
+    BBF_STRUCT_INIT_HEADER(hc, bbf_host_config, 1);
+    hc.jobs = a->jobs;
+    hc.trust = a->have_gate ? &a->gate : NULL;   /* fail-closed without a package manager */
+    hc.locale = a->locale == BBF_LOCALE_FA ? "fa" : "en";
+    if (a->have_paths) {
+        int r;
+        for (r = 0; r < BBF_ROOT_COUNT; r++) roots[r] = a->paths.root[r];
+        hc.root_paths = roots;
+    }
+    a->host = bbf_host_new(&hc, &e);
+    a->status[BBF_SVC_HOST] = a->host ? BBF_OK : e.code;
+    if (a->pkg && a->host) bbf_pkg_set_loaded_query(a->pkg, app_is_loaded, a->host);
+}
+
+/* closes host, update manager and package manager in the accepted order (host first: its gate borrows pm) */
+static void close_packages_and_host(bbf_app *a) {
+    bbf_host_free(a->host);
+    a->host = NULL;
+    if (a->pkg) bbf_pkg_set_loaded_query(a->pkg, NULL, NULL);
+    bbf_update_close(a->upd);
+    a->upd = NULL;
+    bbf_pkg_close(a->pkg);
+    a->pkg = NULL;
+    a->have_gate = 0;
+}
+
+/* cancels every job and waits (bounded) until none is active; 1 when drained */
+static int drain_jobs(bbf_app *a, int timeout_ms) {
+    double until = bbf_now() + timeout_ms / 1000.0;
+    if (!a->jobs) return 1;
+    {   /* every unfinished job, whoever owns it (bbf_jobs_cancel_owner needs an owner) */
+        bbf_job_info ji[64];
+        int n, i;
+        for (i = 0; i < 64; i++) BBF_STRUCT_INIT_HEADER(ji[i], bbf_job_info, 1);
+        n = bbf_jobs_list(a->jobs, ji, 64);
+        for (i = 0; i < n && i < 64; i++) if (ji[i].state != BBF_JOB_DONE) bbf_jobs_cancel_id(a->jobs, ji[i].id);
+    }
+    while (bbf_jobs_active(a->jobs, NULL) > 0) {
+        if (bbf_now() > until) return 0;
+        bbf_jobs_wait_change(a->jobs, bbf_jobs_sequence(a->jobs), 100);
+    }
+    return 1;
+}
+
+static void first_idle(void *user) {
+    bbf_app *a = (bbf_app *)user;
+    bbf_error e;
+    int required_ok, i;
+    static const int req[] = { BBF_SVC_PLATFORM, BBF_SVC_LOG, BBF_SVC_JOBS, BBF_SVC_HOST, BBF_SVC_STORAGE,
+                               BBF_SVC_SETTINGS, BBF_SVC_PACKAGES, BBF_SVC_UI, BBF_SVC_UPDATE };
+    if (!a || a->health_done) return;
+    a->health_done = 1;
+    if (!a->trial) { a->health_status = BBF_OK; return; }   /* a normal start has nothing to confirm */
+    required_ok = !a->quarantined;
+    for (i = 0; i < (int)(sizeof req / sizeof req[0]); i++) if (a->status[req[i]] != BBF_OK) required_ok = 0;
+    memset(&e, 0, sizeof e);
+    if (required_ok && a->upd) {
+        a->health_status = bbf_update_health_ok(a->upd, &e);   /* -> bbf_activation_confirm */
+        bbf_log(a->health_status == BBF_OK ? BBF_LOG_INFO : BBF_LOG_ERROR, "app", "trial %s: health confirmation %s",
+                a->version, bbf_status_name(a->health_status));
+    } else {   /* never confirm a degraded trial (§6 step 8) */
+        if (a->upd) a->health_status = bbf_update_health_failed(a->upd, "required startup step failed", &e);
+        else a->health_status = bbf_activation_fail(a->app_root, a->version, "required startup step failed", &e);
+        bbf_log(BBF_LOG_ERROR, "app", "trial %s degraded: not confirmed (%s); restart through the launcher to return to the known-good version",
+                a->version, e.message);
+    }
+}
+
+/* ------------------------------------------------------------------ init */
+static void derive_app_root(bbf_app *a, const bbf_app_config *cfg, int v2) {
+    const char *given = v2 ? cfg->app_root : NULL;
+    a->app_root[0] = 0;
+    if (given && *given) { bbf_strlcpy(a->app_root, given, sizeof a->app_root); return; }
+    if (a->launched) {   /* launcher layout: <app_root>/versions/<v>/blueberry.exe */
+        char d[1024];
+        size_t n;
+        bbf_strlcpy(d, bbf_exe_dir(), sizeof d);
+        for (n = strlen(d); n && (d[n - 1] == '/' || d[n - 1] == '\\'); n--) d[n - 1] = 0;
+        {
+            char *s1 = strrchr(d, '/'), *b1 = strrchr(d, '\\');
+            char *cut = s1 > b1 ? s1 : b1;
+            if (cut && !strcmp(cut + 1, a->version)) {
+                *cut = 0;
+                s1 = strrchr(d, '/'); b1 = strrchr(d, '\\');
+                cut = s1 > b1 ? s1 : b1;
+                if (cut && !strcmp(cut + 1, "versions")) { *cut = 0; bbf_strlcpy(a->app_root, d, sizeof a->app_root); return; }
+            }
+        }
+    }
+    /* started directly (engineering ZIP, tests): a private app root under the data root; no activation record can
+     * exist there, so nothing can be made pending (apply -> BBF_E_STATE), but the update state is real */
+    if (a->have_paths) bbf_path_join(a->app_root, sizeof a->app_root, bbf_root(&a->paths, BBF_ROOT_BASE), "app");
 }
 
 bbf_app *bbf_app_init(const bbf_app_config *cfg, bbf_error *err) {
     bbf_app *a;
     bbf_error e;
     double t0 = bbf_now();
-    size_t used;
-    int i;
-    if (!cfg || cfg->abi != 1 || cfg->size < (uint32_t)sizeof(bbf_app_config)) {
+    int i, v2;
+    if (!cfg || cfg->abi != 1 || cfg->size < BBF_APP_CONFIG_V1_SIZE) {
         bbf_err(err, BBF_E_INCOMPATIBLE, "app", "bbf_app_config abi/size mismatch");
         return NULL;
     }
+    v2 = cfg->size >= (uint32_t)sizeof(bbf_app_config);   /* fields beyond the caller's size are never read */
     a = (bbf_app *)bbf_alloc(sizeof *a);
     if (!a) { bbf_err(err, BBF_E_INTERNAL, "app", "out of memory"); return NULL; }
     memset(a, 0, sizeof *a);
+    memset(&e, 0, sizeof e);
     a->headless = cfg->headless;
+    a->probe = cfg->headless && !(cfg->data_root && *cfg->data_root);
+    a->locale = cfg->locale == BBF_LOCALE_FA ? BBF_LOCALE_FA : BBF_LOCALE_EN;
+    a->launched = v2 && cfg->launch_version && *cfg->launch_version;
+    a->trial = v2 && a->launched && cfg->trial;
+    bbf_strlcpy(a->version, a->launched ? cfg->launch_version : bbf_build()->core_version, sizeof a->version);
+    for (i = 0; i < BBF_SVC_COUNT; i++) a->status[i] = BBF_E_UNAVAILABLE;
+    BBF_STRUCT_INIT_HEADER(a->ctx, bbf_ui_context, 1);
+    a->ctx.user = a;
+    a->ctx.first_idle = first_idle;
 
+    note(a, "Blueberry %s (contract %s, core API %u, module ABI %u, %s, channel %s, source %s)\n"
+            "ENGINEERING BUILD - NOT A RELEASE. Service status (NOT_IMPLEMENTED = contract only in this build):\n",
+         bbf_build()->core_version, bbf_build()->contract_version, (unsigned)bbf_build()->core_api,
+         (unsigned)bbf_build()->module_abi, bbf_build()->platform, bbf_build()->channel, bbf_build()->source_sha);
+
+    /* step 0: platform, data roots, log; network DENIED (it starts denied; stated again, never granted here) */
     a->status[BBF_SVC_PLATFORM] = bbf_platform_init(&e);
-    if (a->status[BBF_SVC_PLATFORM] == BBF_OK && ((cfg->data_root && *cfg->data_root) || !cfg->headless))
+    bbf_net_authorize(0, "startup: network denied by default");
+    if (a->status[BBF_SVC_PLATFORM] == BBF_OK && !a->probe)
         a->have_paths = bbf_paths_init(&a->paths, cfg->data_root, &e) == BBF_OK;
     {
         bbf_log_config lc;
         BBF_STRUCT_INIT_HEADER(lc, bbf_log_config, 1);
-        lc.dir = a->have_paths ? bbf_root(&a->paths, BBF_ROOT_LOGS) : NULL;
+        lc.dir = a->have_paths ? bbf_root(&a->paths, BBF_ROOT_LOGS) : NULL;   /* probe: stderr only, no file */
         lc.min_level = BBF_LOG_INFO;
         a->status[BBF_SVC_LOG] = bbf_log_open(&lc, &e);
     }
+    /* step 6 (pool first, accepted order): the only executor for long operations; startup schedules nothing */
     {
         bbf_jobs_config jc;
         BBF_STRUCT_INIT_HEADER(jc, bbf_jobs_config, 1);
@@ -70,79 +364,144 @@ bbf_app *bbf_app_init(const bbf_app_config *cfg, bbf_error *err) {
         a->jobs = bbf_jobs_new(&jc, &e);
         a->status[BBF_SVC_JOBS] = a->jobs ? BBF_OK : e.code;
     }
-    {
+
+    if (a->probe) {
+        /* accepted --status behaviour: read-only probes, nothing created, no recovery, no binding */
         bbf_store_config sc;
         BBF_STRUCT_INIT_HEADER(sc, bbf_store_config, 1);
-        /* storage is probed without side effects: listing workspaces under no root must not create anything */
         {
             char *list = bbf_store_list_workspaces_json(&sc, &e);
             a->status[BBF_SVC_STORAGE] = list ? BBF_OK : e.code;
             bbf_free(list);
         }
-    }
-    a->settings = bbf_settings_open(NULL, &e);
-    a->status[BBF_SVC_SETTINGS] = a->settings ? BBF_OK : e.code;
-    {
-        bbf_pkg_config pc;
-        BBF_STRUCT_INIT_HEADER(pc, bbf_pkg_config, 1);
-        pc.platform = bbf_platform_tag();
-        pc.core_api = BBF_CORE_API_VERSION;
-        a->pkg = bbf_pkg_open(&pc, &e);
-        a->status[BBF_SVC_PACKAGES] = a->pkg ? BBF_OK : e.code;
-    }
-    /* D-05 (CR-002): the host's trust gate is bound to the package manager. No package manager -> trust = NULL and no
-     * native module can load (fail-closed). The package manager learns which binaries the host holds loaded. */
-    if (a->pkg && bbf_pkg_trust_gate(a->pkg, &a->gate, &e) == BBF_OK) a->have_gate = 1;
-    {
-        bbf_host_config hc;
-        BBF_STRUCT_INIT_HEADER(hc, bbf_host_config, 1);
-        hc.jobs = a->jobs;
-        hc.trust = a->have_gate ? &a->gate : NULL;   /* fail-closed without a package manager */
-        hc.locale = cfg->locale == BBF_LOCALE_FA ? "fa" : "en";
-        if (a->have_paths) {
-            static const char *roots[BBF_ROOT_COUNT];
-            int r;
-            for (r = 0; r < BBF_ROOT_COUNT; r++) roots[r] = a->paths.root[r];
-            hc.root_paths = roots;
+        a->settings = bbf_settings_open(NULL, &e);
+        a->status[BBF_SVC_SETTINGS] = a->settings ? BBF_OK : e.code;
+        {
+            bbf_pkg_config pc;
+            BBF_STRUCT_INIT_HEADER(pc, bbf_pkg_config, 1);
+            pc.platform = bbf_platform_tag();
+            pc.core_api = BBF_CORE_API_VERSION;
+            a->pkg = bbf_pkg_open(&pc, &e);
+            a->status[BBF_SVC_PACKAGES] = a->pkg ? BBF_OK : e.code;
         }
-        a->host = bbf_host_new(&hc, &e);
-        a->status[BBF_SVC_HOST] = a->host ? BBF_OK : e.code;
-    }
-    if (a->pkg && a->host) bbf_pkg_set_loaded_query(a->pkg, app_is_loaded, a->host);
-    if (!a->headless) {
-        bbf_ui_services us;
-        BBF_STRUCT_INIT_HEADER(us, bbf_ui_services, 1);
-        us.host = a->host;
-        us.settings = a->settings;
-        us.jobs = a->jobs;
-        a->ui = bbf_ui_new(&us, &e);
-        a->status[BBF_SVC_UI] = a->ui ? BBF_OK : e.code;
+        if (a->pkg && bbf_pkg_trust_gate(a->pkg, &a->gate, &e) == BBF_OK) a->have_gate = 1;
+        a->status[BBF_SVC_UPDATE] = BBF_E_UNAVAILABLE;   /* not opened by a probe (it would write update state) */
+        open_host(a);
+        a->status[BBF_SVC_UI] = BBF_E_UNAVAILABLE;      /* headless: no window by request */
+        note(a, "  mode      probe (--status): read-only, no data root, no recovery, no registry binding\n");
     } else {
-        a->status[BBF_SVC_UI] = BBF_E_UNAVAILABLE;   /* headless: no window by request */
+        /* configuration from the actual data roots */
+        BBF_STRUCT_INIT_HEADER(a->scfg, bbf_store_config, 1);
+        BBF_STRUCT_INIT_HEADER(a->pcfg, bbf_pkg_config, 1);
+        BBF_STRUCT_INIT_HEADER(a->ucfg, bbf_update_config, 1);
+        BBF_STRUCT_INIT_HEADER(a->hooks, bbf_update_hooks, 1);
+        if (a->have_paths) {
+            a->scfg.user_root = bbf_root(&a->paths, BBF_ROOT_USER);
+            a->scfg.backups_root = bbf_root(&a->paths, BBF_ROOT_BACKUPS);
+            a->scfg.temp_root = bbf_root(&a->paths, BBF_ROOT_TEMP);
+            a->pcfg.packages_root = bbf_root(&a->paths, BBF_ROOT_PACKAGES);
+            a->pcfg.temp_root = bbf_root(&a->paths, BBF_ROOT_TEMP);
+        }
+        a->pcfg.platform = bbf_platform_tag();
+        a->pcfg.core_api = BBF_CORE_API_VERSION;
+        derive_app_root(a, cfg, v2);
+        a->ucfg.app_root = a->app_root;
+        a->ucfg.temp_root = a->have_paths ? bbf_root(&a->paths, BBF_ROOT_TEMP) : NULL;
+        a->ucfg.current_version = a->version;
+        a->ucfg.platform = bbf_platform_tag();
+        a->ucfg.core_api = BBF_CORE_API_VERSION;
+        a->ucfg.releases_url = NULL;      /* no release source is configured in Phase 02 (owner decision, DEC-009) */
+        a->ucfg.allow_prerelease = 0;
+        a->hooks.user = a;
+        a->hooks.active_jobs = hk_active_jobs;
+        a->hooks.save_work = hk_save_work;
+        a->hooks.backup_data = hk_backup;
+        a->hooks.restore_data = hk_restore;
+        a->hooks.version_in_use = hk_version_in_use;
+
+        if (!a->have_paths) {
+            a->recovery_status = e.code ? e.code : BBF_E_IO;
+            a->quarantined = 1;
+            note(a, "  paths     data roots unavailable (%s): storage, packages and update are not opened\n",
+                 bbf_status_name(a->recovery_status));
+        } else {
+            /* step 1: pm-less update recovery before any registry or workspace handle */
+            a->recovery_status = bbf_update_resume_restore(&a->ucfg, &a->hooks, &a->resumed, &e);
+            if (a->recovery_status == BBF_E_NOT_IMPLEMENTED) {
+                a->recovery_status = BBF_OK;   /* stub build: no plan can exist */
+            } else if (a->recovery_status != BBF_OK) {
+                a->quarantined = 1;
+                note(a, "  registry  quarantined: update recovery did not complete (%s: %s)\n",
+                     bbf_status_name(a->recovery_status), e.message);
+                bbf_log(BBF_LOG_ERROR, "app", "registry quarantined: %s", e.message);
+            } else if (a->resumed) {
+                note(a, "  recovery  %d restore step(s) completed before startup\n", a->resumed);
+            }
+            /* step 2: registry binding only when recovery permits it (process-wide, before any pin) */
+            if (!a->quarantined) {
+                int rb = bbf_pkgreg_bind_storage(a->pcfg.packages_root, &e);
+                a->registry_bound = rb == BBF_OK;
+                if (rb != BBF_OK && rb != BBF_E_NOT_IMPLEMENTED)
+                    note(a, "  registry  storage binding failed (%s): package pins refused\n", bbf_status_name(rb));
+            }
+        }
+        /* step 2 (cont.): storage configuration + settings; workspaces are opened lazily by features, never here */
+        if (a->have_paths) {
+            char *list = bbf_store_list_workspaces_json(&a->scfg, &e);   /* read-only probe of the real store */
+            a->status[BBF_SVC_STORAGE] = list ? BBF_OK : e.code;
+            bbf_free(list);
+            a->settings = bbf_settings_open(a->scfg.user_root, &e);
+            a->status[BBF_SVC_SETTINGS] = a->settings ? BBF_OK : e.code;
+        }
+        /* steps 3-5 */
+        if (a->have_paths) open_packages(a);
+        else { a->status[BBF_SVC_PACKAGES] = BBF_E_UNAVAILABLE; a->status[BBF_SVC_UPDATE] = BBF_E_UNAVAILABLE; }
+        open_host(a);
+        ctx_sync(a);
+        /* step 7: UI last, with the live context */
+        if (!a->headless) {
+            bbf_ui_services us;
+            BBF_STRUCT_INIT_HEADER(us, bbf_ui_services, 1);
+            us.host = a->host;
+            us.settings = a->settings;
+            us.jobs = a->jobs;
+            us.context = &a->ctx;
+            a->ui = bbf_ui_new(&us, &e);
+            a->status[BBF_SVC_UI] = a->ui ? BBF_OK : e.code;
+        } else {
+            a->status[BBF_SVC_UI] = BBF_E_UNAVAILABLE;
+        }
+        note(a, "  mode      compose: data root %s, app root %s, version %s%s\n", bbf_root(&a->paths, BBF_ROOT_BASE),
+             a->app_root[0] ? a->app_root : "-", a->version, a->trial ? " (trial)" : "");
+        if (a->trial && a->headless) note(a, "  trial     not confirmed headless (needs the first idle UI frame)\n");
     }
     a->startup_ms = (bbf_now() - t0) * 1000.0;
-
-    used = (size_t)snprintf(a->report, sizeof a->report,
-                            "Blueberry %s (contract %s, core API %u, module ABI %u, %s, channel %s, source %s)\n"
-                            "ENGINEERING BUILD - NOT A RELEASE. Service status (NOT_IMPLEMENTED = contract only in this build):\n",
-                            bbf_build()->core_version, bbf_build()->contract_version, (unsigned)bbf_build()->core_api,
-                            (unsigned)bbf_build()->module_abi, bbf_build()->platform, bbf_build()->channel,
-                            bbf_build()->source_sha);
-    for (i = 0; i < BBF_SVC_COUNT && used < sizeof a->report; i++)
-        used += (size_t)snprintf(a->report + used, sizeof a->report - used, "  %-9s %s\n", bbf_app_service_name(i),
-                                 bbf_status_name(a->status[i]));
-    if (used < sizeof a->report)
-        snprintf(a->report + used, sizeof a->report - used, "  startup  %.3f ms, network access: none\n", a->startup_ms);
+    for (i = 0; i < BBF_SVC_COUNT; i++) note(a, "  %-9s %s\n", bbf_app_service_name(i), bbf_status_name(a->status[i]));
+    note(a, "  registry  %s\n", a->probe ? "not bound (probe)" : a->quarantined ? "QUARANTINED (no binding, no package manager, no pins)"
+                                         : a->registry_bound ? "bound" : "not bound (no storage implementation)");
+    note(a, "  startup  %.3f ms, network access: none\n", a->startup_ms);
     bbf_err_clear(err);
     return a;
 }
 
 void bbf_app_shutdown(bbf_app *a) {
     if (!a) return;
-    bbf_ui_free(a->ui);
-    bbf_host_free(a->host);          /* before the package manager: the host's trust gate borrows it */
-    if (a->pkg) bbf_pkg_set_loaded_query(a->pkg, NULL, NULL);
-    bbf_pkg_close(a->pkg);
+    /* close (reverse, always): UI -> cancel and drain jobs -> network revoked -> host -> loaded query -> update -> pm
+     * -> workspace -> settings -> jobs -> log */
+    bbf_ui_free(a->ui);   /* cancels and waits for its own operations */
+    a->ui = NULL;
+    if (!drain_jobs(a, APP_DRAIN_MS)) {
+        /* a job did not observe cancellation in time: join the pool FIRST so no job can touch a freed handle */
+        a->undrained = 1;
+        bbf_log(BBF_LOG_WARN, "app", "jobs did not drain in %d ms: joining the pool before closing services", APP_DRAIN_MS);
+        bbf_jobs_free(a->jobs);
+        a->jobs = NULL;
+    }
+    bbf_net_authorize(0, "shutdown");
+    close_packages_and_host(a);
+    bbf_store_close(a->ws);
+    a->ws = NULL;
+    bbf_free(a->pin_report);
     bbf_settings_close(a->settings);
     bbf_jobs_free(a->jobs);
     bbf_log_close();
@@ -159,6 +518,126 @@ const char *bbf_app_startup_report(bbf_app *a) { return a ? a->report : ""; }
 
 int bbf_app_run(bbf_app *a, bbf_error *err) {
     if (!a) return bbf_err(err, BBF_E_ARG, "app", "NULL app");
-    if (!a->ui) return bbf_err(err, BBF_E_NOT_IMPLEMENTED, "app", "native UI shell is not implemented in G0 (B-UI, G1)");
+    if (!a->ui) return bbf_err(err, a->status[BBF_SVC_UI] == BBF_OK ? BBF_E_STATE : a->status[BBF_SVC_UI], "app",
+                               "no native UI in this run (%s)", bbf_status_name(a->status[BBF_SVC_UI]));
     return bbf_ui_run(a->ui, err);
+}
+
+/* ------------------------------------------------------------------ workspace context, restore */
+int bbf_app_registry_quarantined(bbf_app *a) { return a && !a->probe && a->quarantined ? 1 : 0; }
+const char *bbf_app_pin_report(bbf_app *a) { return a ? a->pin_report : NULL; }
+
+static int compose_only(bbf_app *a, bbf_error *err) {
+    if (!a) return bbf_err(err, BBF_E_ARG, "app", "NULL app");
+    if (a->probe || !a->have_paths) return bbf_err(err, BBF_E_STATE, "app", "not available in probe mode");
+    return BBF_OK;
+}
+
+/* after a workspace open / restore / import: public pin reconciliation; the report is kept, nothing is released */
+static void reconcile(bbf_app *a) {
+    bbf_error e;
+    char *pins;
+    bbf_free(a->pin_report);
+    a->pin_report = NULL;
+    if (!a->ws || !a->pkg) return;
+    pins = bbf_pin_list_json(a->ws, &a->ctx.scope, &e);
+    if (pins && bbf_pkg_reconcile_pins(a->pkg, pins, &a->pin_report, &e) != BBF_OK) a->pin_report = NULL;
+    bbf_free(pins);
+}
+
+int bbf_app_workspace_close(bbf_app *a) {
+    bbf_error e;
+    int rc;
+    if ((rc = compose_only(a, &e)) != BBF_OK) return rc;
+    if (!a->ws) return BBF_OK;
+    if ((rc = bbf_ui_quiesce(a->ui, APP_QUIESCE_MS)) != BBF_OK) return rc;
+    bbf_store_close(a->ws);
+    a->ws = NULL;
+    bbf_free(a->pin_report);
+    a->pin_report = NULL;
+    if (a->settings) bbf_settings_set(a->settings, "app.workspace", "", &e);
+    ctx_sync(a);
+    return BBF_OK;
+}
+
+int bbf_app_workspace_open(bbf_app *a, const char *workspace_id, const char *brand_id, bbf_error *err) {
+    bbf_store *s;
+    bbf_scope sc;
+    char bid[37], sel[200];
+    int rc;
+    if ((rc = compose_only(a, err)) != BBF_OK) return rc;
+    if (!workspace_id || strlen(workspace_id) != 36 || (brand_id && strlen(brand_id) != 36))
+        return bbf_err(err, BBF_E_ARG, "app", "workspace id and brand id are 36-character ids");
+    if ((rc = bbf_ui_quiesce(a->ui, APP_QUIESCE_MS)) != BBF_OK) return bbf_err(err, rc, "app", "a UI operation is still running");
+    s = bbf_store_open(&a->scfg, workspace_id, err);
+    if (!s) return err && err->code ? err->code : BBF_E_IO;
+    if (brand_id) bbf_strlcpy(bid, brand_id, sizeof bid);
+    else {
+        char *d = bbf_ws_setting_get(s, "app.default_brand", "");
+        bbf_strlcpy(bid, d ? d : "", sizeof bid);
+        bbf_free(d);
+        if (strlen(bid) != 36) {
+            if ((rc = bbf_brand_create(s, "Default", a->locale == BBF_LOCALE_FA ? "fa" : "en", bid, err)) != BBF_OK ||
+                (rc = bbf_ws_setting_set(s, "app.default_brand", bid, err)) != BBF_OK) {
+                bbf_store_close(s);
+                return rc;
+            }
+        }
+    }
+    if ((rc = bbf_scope_for(s, bid, &sc, err)) != BBF_OK) { bbf_store_close(s); return rc; }
+    bbf_store_close(a->ws);   /* switching: the previous context ends before the new one is published */
+    a->ws = s;
+    a->ctx.scope = sc;
+    bbf_strlcpy(a->ctx.project_id, workspace_id, sizeof a->ctx.project_id);   /* holder: the workspace */
+    snprintf(sel, sizeof sel, "%s|%s", workspace_id, bid);
+    if (a->settings) bbf_settings_set(a->settings, "app.workspace", sel, NULL);
+    reconcile(a);
+    ctx_sync(a);
+    bbf_err_clear(err);
+    return BBF_OK;
+}
+
+int bbf_app_workspace_restore(bbf_app *a, const char *workspace_id, const char *backup_path, bbf_error *err) {
+    char ws_id[37] = "", bid[37] = "";
+    int was_open = 0, rc, rc2;
+    if ((rc = compose_only(a, err)) != BBF_OK) return rc;
+    if (!workspace_id || !backup_path) return bbf_err(err, BBF_E_ARG, "app", "workspace id and backup path required");
+    if (a->ws && !strcmp(bbf_store_id(a->ws), workspace_id)) {
+        was_open = 1;
+        bbf_strlcpy(ws_id, workspace_id, sizeof ws_id);
+        bbf_strlcpy(bid, a->ctx.scope.brand_id, sizeof bid);
+        if ((rc = bbf_ui_quiesce(a->ui, APP_QUIESCE_MS)) != BBF_OK) return bbf_err(err, rc, "app", "a UI operation is still running");
+        bbf_store_close(a->ws);
+        a->ws = NULL;
+        ctx_sync(a);
+    }
+    rc = bbf_store_restore(&a->scfg, workspace_id, backup_path, err);   /* exclusive; BBF_E_BUSY never waits */
+    if (was_open) {
+        bbf_error e2;
+        rc2 = bbf_app_workspace_open(a, ws_id, bid, &e2);   /* reconciles the restored pins */
+        if (rc == BBF_OK && rc2 != BBF_OK) { if (err) *err = e2; rc = rc2; }
+    }
+    return rc;
+}
+
+int bbf_app_registry_restore(bbf_app *a, const char *backup_path, bbf_error *err) {
+    int rc;
+    if ((rc = compose_only(a, err)) != BBF_OK) return rc;
+    if (!backup_path || !*backup_path) return bbf_err(err, BBF_E_ARG, "app", "backup path required");
+    if (a->quarantined) return bbf_err(err, BBF_E_STATE, "app", "registry quarantined in this run: restart after recovery");
+    /* UI package views first: nothing of the UI may use pm / update while they close */
+    if ((rc = bbf_ui_quiesce(a->ui, APP_QUIESCE_MS)) != BBF_OK) return bbf_err(err, rc, "app", "a UI operation is still running (nothing changed)");
+    if (a->jobs && bbf_jobs_active(a->jobs, NULL) > 0) return bbf_err(err, BBF_E_BUSY, "app", "jobs are running (nothing changed)");
+    a->ctx.pkgmgr = NULL;
+    a->ctx.update = NULL;
+    a->ctx.generation++;
+    /* update manager -> host (native modules unloaded) -> package manager */
+    close_packages_and_host(a);
+    rc = bbf_pkg_registry_restore(&a->pcfg, backup_path, err);
+    /* reopen steps 3-5 (the next open verifies the restored inventory; INDETERMINATE stays pending, CR3-02) */
+    open_packages(a);
+    open_host(a);
+    reconcile(a);
+    ctx_sync(a);
+    return rc;
 }

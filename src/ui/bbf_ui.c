@@ -6,6 +6,7 @@
  * With BB_UI_NATIVE=ON the shell in bb_shell.c owns the window and the message loop. */
 #include "bb_ui_state.h"
 #include "bb_shell.h"
+#include "bb_services.h"
 #include <string.h>
 
 struct bbf_ui {
@@ -13,7 +14,8 @@ struct bbf_ui {
     bb_shell *shell;
 };
 
-static int services_ok(const bbf_ui_services *svc) { return svc && svc->abi == 1 && svc->size >= (uint32_t)sizeof *svc; }
+/* REQ-9: every size from the v1 struct up is accepted; fields beyond the caller's size are never read */
+static int services_ok(const bbf_ui_services *svc) { return svc && svc->abi == 1 && svc->size >= BBF_UI_SERVICES_V1_SIZE; }
 
 bbf_ui *bbf_ui_new(const bbf_ui_services *svc, bbf_error *err) {
     bbf_ui *ui;
@@ -33,6 +35,7 @@ bbf_ui *bbf_ui_new(const bbf_ui_services *svc, bbf_error *err) {
     }
     memset(ui, 0, sizeof *ui);
     bb_ui_state_init(&ui->st, svc, bb_shell_default_locale());
+    bb_services_bind(ui->st.svc.context);   /* REQ-9 live package / update / workspace context (NULL: none) */
     bbf_err_clear(err);
     return ui;
 }
@@ -40,6 +43,7 @@ bbf_ui *bbf_ui_new(const bbf_ui_services *svc, bbf_error *err) {
 void bbf_ui_free(bbf_ui *ui) {
     if (!ui) return;
     bb_shell_destroy(ui->shell);
+    bb_services_bind(NULL);   /* the context belongs to the root: never read after the UI is gone */
     bbf_free(ui);
 }
 
@@ -60,6 +64,11 @@ int bbf_ui_navigate(bbf_ui *ui, const char *route_id, bbf_error *err) {
     /* an id ("SET-01") or a concrete path ("settings/general", "work/content/<id>") */
     if (bb_router_find_id(route_id) >= 0) return bb_router_navigate_id(&ui->st.router, route_id, NULL, 0, err);
     return bb_router_navigate_path(&ui->st.router, route_id, err);
+}
+
+int bbf_ui_quiesce(bbf_ui *ui, int timeout_ms) {
+    if (!ui) return BBF_OK;
+    return bb_ops_quiesce(timeout_ms);
 }
 
 int bbf_ui_run(bbf_ui *ui, bbf_error *err) {

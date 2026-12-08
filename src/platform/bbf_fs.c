@@ -118,8 +118,11 @@ FILE *bbf__fopen_utf8(const char *path, const char *mode) {
  * resolved path. Reparse points are inspected without being followed (FILE_FLAG_OPEN_REPARSE_POINT, local volume
  * metadata only, so the check itself never touches the network):
  *   - symbolic link / junction to a drive path: the target (plus the rest of the path) is checked again, depth <= 16
- *   - target that is UNC (\??\UNC\, \\server), a device, a remote/unknown/SUBST-to-UNC drive -> FORBIDDEN
- *   - volume mount point: allowed only when the mounted volume is not remote; the walk continues through it
+ *   - target classification is fail-closed (F-21, bbf__nt_target_classify): only "\??\" or "\\?\" followed by a
+ *     local drive "X:\" or "Volume{GUID}\" (case-insensitive) is accepted; UNC in any case, Global/GLOBALROOT aliases,
+ *     \Device\, \GLOBAL??\ and every other namespace -> FORBIDDEN; an unknown prefix is never stripped
+ *   - remote/unknown/SUBST-to-UNC drive or remote/unknown volume -> FORBIDDEN
+ *   - volume GUID targets are walked component by component like drive paths
  *   - any other reparse tag (cloud placeholders, AppExecLink, WCI, unknown) -> FORBIDDEN (fail closed)
  *   - a component that exists but cannot be inspected -> FORBIDDEN; non-existent tail components are fine
  * POSIX: symlinks are resolved the same way (depth <= 16, loops fail closed); network filesystems are not classified
@@ -169,6 +172,60 @@ int bbf__reparse_parse(const unsigned char *buf, size_t len, uint32_t *tag, uint
     return BBF__REPARSE_OK;
 }
 
+/* F-21: fail-closed classification of a reparse substitute name (UTF-16 code units, portable for unit tests).
+ * Absolute targets (junctions, absolute symlinks) must be in the NT DOS-device namespace, spelled exactly "\??\" or
+ * "\\?\", followed by one of the two supported local forms, compared case-insensitively:
+ *   X:\...                      drive path (X = A-Z/a-z; "X:" alone allowed)         -> BBF__NT_DRIVE
+ *   Volume{8-4-4-4-12 hex}\...  volume GUID path ("Volume{..}" alone allowed)         -> BBF__NT_VOLUME
+ * Everything else is BBF__NT_FORBIDDEN: UNC (any case), Global / GLOBALROOT aliases, \Device\, \GLOBAL??\, \\.\,
+ * pipes, rooted paths without a namespace, an empty remainder, forward-slash separators after the namespace, ... An
+ * unrecognised prefix is NEVER stripped and the remainder is never reinterpreted as a relative path.
+ * Relative symlinks (SYMLINK_FLAG_RELATIVE): only plain relative paths -> BBF__NT_RELATIVE; a leading "\" or "/"
+ * (drive-root-relative or namespace), or any ":" (drive-relative, stream) is ambiguous -> BBF__NT_FORBIDDEN.
+ * *path_off receives the index where the usable path starts (after the namespace prefix; 0 for relative). */
+static int nt_lower(uint16_t c) { return (c >= 'A' && c <= 'Z') ? c + 32 : c; }
+static int nt_hex(uint16_t c) { return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F'); }
+/* length of a valid "Volume{GUID}" token at t (case-insensitive), followed by end or '\'; 0 if not valid */
+size_t bbf__nt_volume_token(const uint16_t *t, size_t n) {
+    static const char vol[] = "volume{";
+    static const unsigned char grp[5] = { 8, 4, 4, 4, 12 };
+    size_t k = 0, g, j;
+    for (j = 0; vol[j]; j++, k++) if (k >= n || nt_lower(t[k]) != (uint16_t)vol[j]) return 0;
+    for (g = 0; g < 5; g++) {
+        for (j = 0; j < grp[g]; j++, k++) if (k >= n || !nt_hex(t[k])) return 0;
+        if (g < 4) { if (k >= n || t[k] != '-') return 0; k++; }
+    }
+    if (k >= n || t[k] != '}') return 0;
+    k++;
+    if (k < n && t[k] != '\\') return 0;
+    return k;
+}
+int bbf__nt_target_classify(const uint16_t *t, size_t n, int relative, size_t *path_off) {
+    const uint16_t *r;
+    size_t rn, k;
+    if (path_off) *path_off = 0;
+    if (!t || n == 0) return BBF__NT_FORBIDDEN;
+    for (k = 0; k < n; k++) if (t[k] == 0) return BBF__NT_FORBIDDEN;
+    if (relative) {
+        if (t[0] == '\\' || t[0] == '/') return BBF__NT_FORBIDDEN;
+        for (k = 0; k < n; k++) if (t[k] == ':') return BBF__NT_FORBIDDEN;
+        return BBF__NT_RELATIVE;
+    }
+    if (n < 4 || t[0] != '\\' || t[3] != '\\' || t[2] != '?' || !(t[1] == '?' || t[1] == '\\')) return BBF__NT_FORBIDDEN;
+    r = t + 4;
+    rn = n - 4;
+    if (rn >= 2 && ((r[0] >= 'A' && r[0] <= 'Z') || (r[0] >= 'a' && r[0] <= 'z')) && r[1] == ':' &&
+        (rn == 2 || r[2] == '\\')) {
+        if (path_off) *path_off = 4;
+        return BBF__NT_DRIVE;
+    }
+    if (bbf__nt_volume_token(r, rn)) {
+        if (path_off) *path_off = 4;
+        return BBF__NT_VOLUME;
+    }
+    return BBF__NT_FORBIDDEN;
+}
+
 #if defined(_WIN32)
 #include <winioctl.h>
 typedef char bb_wchar_is_utf16[sizeof(wchar_t) == sizeof(uint16_t) ? 1 : -1];
@@ -215,18 +272,54 @@ static int read_reparse(const wchar_t *p, uint32_t *tag, uint32_t *flags, wchar_
     return rc;
 }
 
-/* returns BBF_OK or BBF_E_FORBIDDEN; `full` is an absolute drive path */
+/* "." / ".." / empty components in a volume-GUID remainder are refused: \\?\ paths are not normalised by Win32, so a
+ * lexical step there would be interpreted differently by the walk and by the OS (ambiguous -> fail closed) */
+static int volume_rest_ambiguous(const wchar_t *p) {
+    while (*p) {
+        const wchar_t *c;
+        size_t l;
+        if (*p != L'\\') return 1;
+        c = ++p;
+        while (*p && *p != L'\\') p++;
+        l = (size_t)(p - c);
+        if (l == 0 && *p) return 1;                            /* "\\" */
+        if ((l == 1 && c[0] == L'.') || (l == 2 && c[0] == L'.' && c[1] == L'.')) return 1;
+        { size_t q; for (q = 0; q < l; q++) if (c[q] == L'/' || c[q] == L':') return 1; }
+    }
+    return 0;
+}
+
+/* returns BBF_OK or BBF_E_FORBIDDEN; `full` is an absolute drive path ("X:\...", from GetFullPathNameW) or, after a
+ * link to a volume GUID, "\\?\Volume{GUID}\..." (validated by bbf__nt_volume_token, never normalised) */
 static int local_walk_w(const wchar_t *full, int depth, bbf_error *err) {
-    size_t n = wcslen(full), i;
+    size_t n = wcslen(full), i, root;
     static const size_t cap = 32768;
     if (depth > BBF_LINK_DEPTH) return bbf_err(err, BBF_E_FORBIDDEN, "fs", "too many links (loop?)");
-    if (n < 3 || (full[0] == L'\\' && full[1] == L'\\')) return bbf_err(err, BBF_E_FORBIDDEN, "fs", "UNC or device path");
-    if (drive_is_remote_w(full)) return bbf_err(err, BBF_E_FORBIDDEN, "fs", "path is on a remote, mapped or unknown drive");
-    for (i = 3; i <= n; i++) {
+    if (n >= 4 && full[0] == L'\\' && full[1] == L'\\' && full[2] == L'?' && full[3] == L'\\') {
+        size_t vt = bbf__nt_volume_token((const uint16_t *)full + 4, n - 4);
+        wchar_t vroot[64];
+        UINT dt;
+        if (!vt || vt + 4 + 2 > 64) return bbf_err(err, BBF_E_FORBIDDEN, "fs", "unsupported NT namespace path");
+        memcpy(vroot, full, (4 + vt) * sizeof(wchar_t));
+        vroot[4 + vt] = L'\\';
+        vroot[4 + vt + 1] = 0;
+        dt = GetDriveTypeW(vroot);
+        if (dt == DRIVE_REMOTE || dt == DRIVE_UNKNOWN || dt == DRIVE_NO_ROOT_DIR)
+            return bbf_err(err, BBF_E_FORBIDDEN, "fs", "volume is remote or unknown");
+        if (volume_rest_ambiguous(full + 4 + vt)) return bbf_err(err, BBF_E_FORBIDDEN, "fs", "ambiguous volume path");
+        root = 4 + vt + 1;                                     /* index after "\\?\Volume{..}\" */
+        if (root > n) root = n;
+    } else {
+        if (n < 3 || full[0] == L'\\' || full[0] == L'/') return bbf_err(err, BBF_E_FORBIDDEN, "fs", "UNC or device path");
+        if (drive_is_remote_w(full)) return bbf_err(err, BBF_E_FORBIDDEN, "fs", "path is on a remote, mapped or unknown drive");
+        if (full[2] != L'\\' && full[2] != L'/') return bbf_err(err, BBF_E_FORBIDDEN, "fs", "drive path is not absolute");
+        root = 3;
+    }
+    for (i = root; i <= n; i++) {
         wchar_t *prefix;
         DWORD attr;
         if (i < n && full[i] != L'\\' && full[i] != L'/') continue;
-        if (i == 3 && (full[2] == L'\\' || full[2] == L'/')) continue;
+        if (i == root) continue;                                /* the root itself was classified above */
         prefix = (wchar_t *)malloc(sizeof(wchar_t) * (i + 1));
         if (!prefix) return bbf_err(err, BBF_E_INTERNAL, "fs", "out of memory");
         memcpy(prefix, full, sizeof(wchar_t) * i);
@@ -241,35 +334,22 @@ static int local_walk_w(const wchar_t *full, int depth, bbf_error *err) {
         if (attr & FILE_ATTRIBUTE_REPARSE_POINT) {
             uint32_t tag = 0, flags = 0;
             wchar_t *tgt = NULL, *next = NULL;
-            size_t rest_len = n - i;
-            int res = read_reparse(prefix, &tag, &flags, &tgt);
+            size_t rest_len = n - i, off = 0;
+            int res = read_reparse(prefix, &tag, &flags, &tgt), kind;
             if (res == BBF__REPARSE_UNSUPPORTED) {
                 free(prefix);
                 return bbf_err(err, BBF_E_FORBIDDEN, "fs", "unsupported reparse point (tag 0x%08lx): refused", (unsigned long)tag);
             }
             if (res == BBF__REPARSE_NOMEM) { free(prefix); return bbf_err(err, BBF_E_INTERNAL, "fs", "out of memory"); }
             if (res != BBF__REPARSE_OK) { free(prefix); return bbf_err(err, BBF_E_FORBIDDEN, "fs", "reparse point cannot be inspected"); }
-            if (!wcsncmp(tgt, L"\\??\\UNC\\", 8) || (tgt[0] == L'\\' && tgt[1] == L'\\') || !wcsncmp(tgt, L"\\Device\\", 8) ||
-                !wcsncmp(tgt, L"\\??\\GLOBALROOT", 14) || !wcsncmp(tgt, L"\\\\?\\UNC\\", 8)) {
+            kind = bbf__nt_target_classify((const uint16_t *)tgt, wcslen(tgt),
+                                           tag == BBF__REPARSE_TAG_SYMLINK && (flags & 1u), &off);
+            if (kind == BBF__NT_FORBIDDEN) {
                 free(tgt); free(prefix);
-                return bbf_err(err, BBF_E_FORBIDDEN, "fs", "link targets a network share or device (no implicit network access)");
+                return bbf_err(err, BBF_E_FORBIDDEN, "fs",
+                               "link target is not a local drive or volume path (network share, device or unsupported namespace)");
             }
-            if (!wcsncmp(tgt, L"\\??\\Volume{", 11)) {          /* volume mount point */
-                wchar_t vol[64];
-                size_t k = 0;
-                const wchar_t *v = tgt + 4;
-                UINT dt;
-                vol[k++] = L'\\'; vol[k++] = L'\\'; vol[k++] = L'?'; vol[k++] = L'\\';
-                while (*v && *v != L'\\' && k < 60) vol[k++] = *v++;
-                vol[k++] = L'\\'; vol[k] = 0;
-                dt = GetDriveTypeW(vol);
-                free(tgt); free(prefix);
-                if (dt == DRIVE_REMOTE || dt == DRIVE_UNKNOWN || dt == DRIVE_NO_ROOT_DIR)
-                    return bbf_err(err, BBF_E_FORBIDDEN, "fs", "mounted volume is remote or unknown");
-                continue;   /* local volume: keep walking the remaining components through the mount point */
-            }
-            if (!wcsncmp(tgt, L"\\??\\", 4)) memmove(tgt, tgt + 4, (wcslen(tgt + 4) + 1) * sizeof(wchar_t));
-            if (tag == BBF__REPARSE_TAG_SYMLINK && (flags & 1u)) {      /* relative symlink: parent dir + target */
+            if (kind == BBF__NT_RELATIVE) {                          /* parent dir of the link + target + rest */
                 size_t pl = i;
                 while (pl > 0 && prefix[pl - 1] != L'\\' && prefix[pl - 1] != L'/') pl--;
                 next = (wchar_t *)malloc(sizeof(wchar_t) * (pl + wcslen(tgt) + rest_len + 2));
@@ -278,9 +358,27 @@ static int local_walk_w(const wchar_t *full, int depth, bbf_error *err) {
                     wcscpy(next + pl, tgt);
                     wcscat(next, full + i);
                 }
-            } else {
-                next = (wchar_t *)malloc(sizeof(wchar_t) * (wcslen(tgt) + rest_len + 2));
-                if (next) { wcscpy(next, tgt); wcscat(next, full + i); }
+            } else if (kind == BBF__NT_DRIVE) {                      /* "X:\..." after the namespace prefix */
+                next = (wchar_t *)malloc(sizeof(wchar_t) * (wcslen(tgt + off) + rest_len + 3));
+                if (next) {
+                    wcscpy(next, tgt + off);
+                    if (next[2] == 0) { next[2] = L'\\'; next[3] = 0; }  /* "X:" -> "X:\" (never drive-relative) */
+                    wcscat(next, full + i);
+                }
+            } else {                                                 /* BBF__NT_VOLUME: "\\?\Volume{..}..." + rest */
+                next = (wchar_t *)malloc(sizeof(wchar_t) * (4 + wcslen(tgt + off) + rest_len + 2));
+                if (next) {
+                    size_t tl = wcslen(tgt + off);
+                    wcscpy(next, L"\\\\?\\");
+                    wcscat(next, tgt + off);
+                    if (tl && tgt[off + tl - 1] == L'\\' && full[i] == L'\\') next[4 + tl - 1] = 0;   /* "Volume{..}\" + "\x" */
+                    wcscat(next, full + i);
+                }
+                free(tgt); free(prefix);
+                if (!next) return bbf_err(err, BBF_E_INTERNAL, "fs", "out of memory");
+                res = local_walk_w(next, depth + 1, err);          /* \\?\ paths are walked verbatim, not normalised */
+                free(next);
+                return res;
             }
             free(tgt); free(prefix);
             if (!next) return bbf_err(err, BBF_E_INTERNAL, "fs", "out of memory");

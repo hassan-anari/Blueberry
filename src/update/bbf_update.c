@@ -1,50 +1,64 @@
-/* Core update manager — GitHub Releases discovery, signed update manifest, staging, deferral, trial boot, health
- * check, rollback with data restore. Owner: D-PACKAGES. See bbu_update.h for the model.
- * New in Phase 02 (PR #9 had no core updater). Reuses D's verifier (pkg_trust_verify), safe extraction (pkg_extract),
- * inventory check (pkg_verify_inventory) and A's transport/URL policy/atomic file writes; no second HTTP stack. */
-#include "bbu_update.h"
+/* Core update manager — public contract bbf_update.h (contract v1.2.0, PH02-CR-002 D-07). Owner: D-PACKAGES.
+ * GitHub Releases discovery, signed update manifest, staging into a NEW versions/<v>/ directory, active-job deferral,
+ * data backup, then Core's versioned activation (bbf_activation.h, D-08): apply -> bbf_activation_set_pending; the
+ * launcher's bbf_activation_select counts trial attempts and rolls back; health_ok -> bbf_activation_confirm;
+ * health_failed -> bbf_activation_fail; last-known-good -> bbf_activation_recover_previous. D keeps only its policy
+ * state in <app_root>/update-state.json (available release, staged version, backups, restore plan, failed versions,
+ * backoff, recorded version directories); WHICH version runs is Core's activation record.
+ * Rollback restores are a persisted plan of individually atomic, idempotent steps (packages.db first, then workspace
+ * data), resumed at the next start until every step is done (bbf_pkgreg.h). A downgrade across the DEC-011 registry
+ * migration (target manifest registry_format lower than this installation's) is refused.
+ * Network only through pkg_net.c (bbf_net); D never authorizes network access itself. Reuses D's verifier, safe
+ * streaming extraction and inventory check. */
+#include "bbf_update_internal.h"
+#include "bbf/bbf_activation.h"
 #include <stdio.h>
 #include <string.h>
 
 #define BBU_MAX_RELEASES_BYTES (1024u * 1024u)
 #define BBU_DAY_MS 86400000LL
 
-struct bbu {
+struct bbf_update {
     char root[PKG_PATH_MAX], versions[PKG_PATH_MAX], temp[PKG_PATH_MAX], state_path[PKG_PATH_MAX];
     char running[PKG_VER_MAX], platform[32], url[PKG_PATH_MAX];
     uint32_t core_api;
     int64_t interval;
     int max_attempts;
-    bbu_hooks hooks;
+    int activation_ok;              /* an activation record exists (or was created) for app_root */
+    bbf_update_hooks hooks;
+    bbf_pkgmgr *pm;
     const pkg_trust *trust;
-    const bbf_transport *tr;
+    const bbf_transport *tr;        /* test-trust library only (bbf_update__set_transport); production: bbf_net */
     cJSON *st;
 };
 
-const char *bbu_state_name(int s) {
+const char *bbf_update_state_name(int s) {
     static const char *n[] = { "idle", "available", "staged", "pending_restart", "trial", "updated", "rolled_back", "failed" };
-    return s >= 0 && s <= BBU_FAILED ? n[s] : "unknown";
+    return s >= 0 && s <= BBF_UPD_FAILED ? n[s] : "unknown";
 }
+static int registry_format_now(bbf_update *u);
+static int sync_activation(bbf_update *u);
+static int run_restore_plan(bbf_update *u, bbf_error *err);
 
-static const char *sget(bbu *u, const char *k) {
+static const char *sget(bbf_update *u, const char *k) {
     const cJSON *v = cJSON_GetObjectItemCaseSensitive(u->st, k);
     return cJSON_IsString(v) ? v->valuestring : "";
 }
-static int64_t nget(bbu *u, const char *k) {
+static int64_t nget(bbf_update *u, const char *k) {
     const cJSON *v = cJSON_GetObjectItemCaseSensitive(u->st, k);
     return cJSON_IsNumber(v) ? (int64_t)v->valuedouble : 0;
 }
-static void sset(bbu *u, const char *k, const char *v) {
+static void sset(bbf_update *u, const char *k, const char *v) {
     if (cJSON_GetObjectItemCaseSensitive(u->st, k)) cJSON_ReplaceItemInObjectCaseSensitive(u->st, k, cJSON_CreateString(v ? v : ""));
     else cJSON_AddStringToObject(u->st, k, v ? v : "");
 }
-static void nset(bbu *u, const char *k, int64_t v) {
+static void nset(bbf_update *u, const char *k, int64_t v) {
     if (cJSON_GetObjectItemCaseSensitive(u->st, k)) cJSON_ReplaceItemInObjectCaseSensitive(u->st, k, cJSON_CreateNumber((double)v));
     else cJSON_AddNumberToObject(u->st, k, (double)v);
 }
-static int state(bbu *u) { return (int)nget(u, "state"); }
-static void set_state(bbu *u, int s) { nset(u, "state", s); sset(u, "state_name", bbu_state_name(s)); }
-static int save(bbu *u, bbf_error *err) {
+static int state(bbf_update *u) { return (int)nget(u, "state"); }
+static void set_state(bbf_update *u, int s) { nset(u, "state", s); sset(u, "state_name", bbf_update_state_name(s)); }
+static int save(bbf_update *u, bbf_error *err) {
     char *s = cJSON_Print(u->st);
     int rc;
     if (!s) return bbf_err(err, BBF_E_INTERNAL, "update", "serialisation failed");
@@ -52,33 +66,37 @@ static int save(bbu *u, bbf_error *err) {
     cJSON_free(s);
     return rc == BBF_OK ? BBF_OK : bbf_err(err, rc, "update", "update state write failed (%s)", bbf_status_name(rc));
 }
-static int fail(bbu *u, bbf_error *err) {   /* persist the last error for SET-05 */
+static int fail(bbf_update *u, bbf_error *err) {   /* persist the last error for SET-05 */
     if (err && err->code != BBF_OK) { sset(u, "last_error", err->message); save(u, NULL); }
     return err ? err->code : BBF_E_INTERNAL;
 }
-static int is_bad(bbu *u, const char *ver) {
+static int is_bad(bbf_update *u, const char *ver) {
     const cJSON *b, *x;
     b = cJSON_GetObjectItemCaseSensitive(u->st, "bad_versions");
     cJSON_ArrayForEach(x, b) if (cJSON_IsString(x) && bbf_version_identical(x->valuestring, ver)) return 1;
     return 0;
 }
-static void mark_bad(bbu *u, const char *ver) {
+static void mark_bad(bbf_update *u, const char *ver) {
     cJSON *b = cJSON_GetObjectItemCaseSensitive(u->st, "bad_versions");
     if (!b) b = cJSON_AddArrayToObject(u->st, "bad_versions");
     if (!is_bad(u, ver)) cJSON_AddItemToArray(b, cJSON_CreateString(ver));
 }
-static void vdir(bbu *u, const char *ver, char *out, size_t cap) { if (bbf_path_join(out, cap, u->versions, ver) != BBF_OK) out[0] = 0; }
+static void vdir(bbf_update *u, const char *ver, char *out, size_t cap) { if (bbf_path_join(out, cap, u->versions, ver) != BBF_OK) out[0] = 0; }
 
-bbu *bbu_open(const bbu_config *cfg, const bbu_hooks *hooks, const pkg_trust *trust, const bbf_transport *transport, bbf_error *err) {
-    bbu *u;
+bbf_update *bbf_update_open(const bbf_update_config *cfg, const bbf_update_hooks *hooks, bbf_pkgmgr *pm, bbf_error *err) {
+    bbf_update *u;
     char *d = NULL;
     size_t n = 0;
-    if (!cfg || !cfg->app_root || !cfg->temp_root || !cfg->current_version || !cfg->platform || !trust) { bbf_err(err, BBF_E_ARG, "update", "incomplete config"); return NULL; }
+    bbf_activation act;
+    if (!cfg || !cfg->app_root || !cfg->temp_root || !cfg->current_version || !cfg->platform || !pkg_handle_live(pm)) { bbf_err(err, BBF_E_ARG, "update", "incomplete config or no package manager"); return NULL; }
+    if (cfg->abi != 1 || cfg->size < (uint32_t)sizeof *cfg) { bbf_err(err, BBF_E_INCOMPATIBLE, "update", "config abi/size"); return NULL; }
+    if (hooks && (hooks->abi != 1 || hooks->size < (uint32_t)sizeof *hooks)) { bbf_err(err, BBF_E_INCOMPATIBLE, "update", "hooks abi/size"); return NULL; }
     if (!bbf_version_package_valid(cfg->current_version)) { bbf_err(err, BBF_E_ARG, "update", "running version \"%s\" is not canonical SemVer", cfg->current_version); return NULL; }
     if (cfg->allow_prerelease) { bbf_err(err, BBF_E_UNSUPPORTED, "update", "pre-release channel is a future opt-in, not in Phase 02"); return NULL; }
+    if (cfg->max_boot_attempts < 0 || cfg->max_boot_attempts > BBF_ACTIVATION_MAX_ATTEMPTS) { bbf_err(err, BBF_E_ARG, "update", "max_boot_attempts out of range"); return NULL; }
     if (pkg_path_local(cfg->app_root, "app_root", err) != BBF_OK || pkg_path_local(cfg->temp_root, "temp_root", err) != BBF_OK) return NULL;
     if (strlen(cfg->app_root) > 700 || strlen(cfg->temp_root) > 700 || strlen(cfg->platform) >= 32) { bbf_err(err, BBF_E_ARG, "update", "path too long"); return NULL; }
-    u = (bbu *)bbf_alloc(sizeof *u);
+    u = (bbf_update *)bbf_alloc(sizeof *u);
     if (!u) { bbf_err(err, BBF_E_INTERNAL, "update", "out of memory"); return NULL; }
     memset(u, 0, sizeof *u);
     bbf_strlcpy(u->root, cfg->app_root, sizeof u->root);
@@ -90,10 +108,10 @@ bbu *bbu_open(const bbu_config *cfg, const bbu_hooks *hooks, const pkg_trust *tr
     bbf_strlcpy(u->url, cfg->releases_url ? cfg->releases_url : "", sizeof u->url);
     u->core_api = cfg->core_api ? cfg->core_api : BBF_CORE_API_VERSION;
     u->interval = cfg->check_interval_ms > 0 ? cfg->check_interval_ms : BBU_DAY_MS;
-    u->max_attempts = cfg->max_boot_attempts > 0 ? cfg->max_boot_attempts : 2;
+    u->max_attempts = cfg->max_boot_attempts > 0 ? cfg->max_boot_attempts : BBF_ACTIVATION_DEFAULT_ATTEMPTS;
     if (hooks) u->hooks = *hooks;
-    u->trust = trust;
-    u->tr = transport;
+    u->pm = pm;
+    u->trust = pkg_mgr_trust(pm);
     bbf_mkdirs(u->versions);
     bbf_mkdirs(u->temp);
     if (bbf_read_file(u->state_path, &d, &n) == BBF_OK && n) u->st = cJSON_ParseWithLength(d, n);
@@ -101,14 +119,16 @@ bbu *bbu_open(const bbu_config *cfg, const bbu_hooks *hooks, const pkg_trust *tr
     if (!cJSON_IsObject(u->st)) {
         cJSON_Delete(u->st);
         u->st = cJSON_CreateObject();
-        cJSON_AddNumberToObject(u->st, "schema", 1);
-        set_state(u, BBU_IDLE);
-        sset(u, "current", u->running);
-        sset(u, "previous", "");
+        cJSON_AddNumberToObject(u->st, "schema", 2);
+        set_state(u, BBF_UPD_IDLE);
         sset(u, "floor", u->running);
         save(u, NULL);
     }
-    if (!sget(u, "current")[0]) sset(u, "current", u->running);
+    /* activation record (Core): created on first run for the running version when its entry is installed in
+     * versions/<v>/; without one nothing can be made pending (apply -> BBF_E_STATE), nothing else changes */
+    BBF_STRUCT_INIT_HEADER(act, bbf_activation, 1);
+    if (bbf_activation_read(u->root, &act, NULL) == BBF_OK) u->activation_ok = 1;
+    else if (bbf_activation_init(u->root, u->running, NULL) == BBF_OK) u->activation_ok = 1;
     {   /* restart recovery: a staging interrupted by a crash/kill leaves <versions>/<v>.staging; it is never used */
         const cJSON *av = cJSON_GetObjectItemCaseSensitive(u->st, "available");
         const cJSON *ver = cJSON_IsObject(av) ? cJSON_GetObjectItemCaseSensitive(av, "version") : NULL;
@@ -119,12 +139,21 @@ bbu *bbu_open(const bbu_config *cfg, const bbu_hooks *hooks, const pkg_trust *tr
             if (vd[0] && bbf_exists(t)) { bbf_rmtree(t); sset(u, "last_error", "interrupted staging discarded at start"); save(u, NULL); }
         }
     }
+    sync_activation(u);              /* trial detection / launcher rollback -> restore plan */
+    run_restore_plan(u, NULL);       /* resumes an unfinished rollback restore (each step idempotent) */
     return u;
 }
 
-void bbu_close(bbu *u) { if (!u) return; cJSON_Delete(u->st); bbf_free(u); }
-int bbu_state_get(bbu *u) { return u ? state(u) : BBF_E_ARG; }
-const char *bbu_current(bbu *u) { return u ? sget(u, "current") : ""; }
+void bbf_update_close(bbf_update *u) { if (!u) return; cJSON_Delete(u->st); bbf_free(u); }
+int bbf_update_state_get(bbf_update *u) { return u ? state(u) : BBF_E_ARG; }
+/* borrowed: the activation record's current (Core), else the running version */
+const char *bbf_update_current(bbf_update *u) {
+    if (!u) return "";
+    return sget(u, "current")[0] ? sget(u, "current") : u->running;
+}
+#ifdef BBF_PKG_TEST_TRUST
+int bbf_update__set_transport(bbf_update *u, const bbf_transport *t) { if (!u) return BBF_E_ARG; u->tr = t; return BBF_OK; }
+#endif
 
 /* release asset URLs come from GitHub metadata: only GitHub hosts over https, or the loopback fixture over http */
 static int asset_url_ok(const char *url, bbf_error *err) {
@@ -153,9 +182,9 @@ static const char *jstr(const cJSON *j, const char *k) {
     return cJSON_IsString(v) && v->valuestring ? v->valuestring : "";
 }
 
-typedef struct umf { char version[PKG_VER_MAX], payload[256], sha[65], entry[256]; uint64_t bytes, unpacked; int migration; pkg_manifest inv; } umf;
+typedef struct umf { char version[PKG_VER_MAX], payload[256], sha[65], entry[256]; uint64_t bytes, unpacked; int migration, registry_format; pkg_manifest inv; } umf;
 
-static int parse_update_manifest(bbu *u, const char *d, size_t n, const char *tag_ver, umf *m, bbf_error *err) {
+static int parse_update_manifest(bbf_update *u, const char *d, size_t n, const char *tag_ver, umf *m, bbf_error *err) {
     cJSON *j = cJSON_ParseWithLength(d, n);
     const cJSON *v, *p, *f;
     int rc = BBF_OK;
@@ -175,10 +204,16 @@ static int parse_update_manifest(bbu *u, const char *d, size_t n, const char *ta
         if (strcmp(plat, u->platform)) { rc = bbf_err(err, BBF_E_INCOMPATIBLE, "update", "update is for %s, this is %s", plat[0] ? plat : "?", u->platform); goto out; }
         if (strcmp(chan, "stable")) { rc = bbf_err(err, BBF_E_UNSUPPORTED, "update", "only the stable channel is accepted"); goto out; }
         if (!entry[0] || !bbf_path_component_safe(entry)) { rc = bbf_err(err, BBF_E_FORMAT, "update", "entry missing/unsafe"); goto out; }
+        /* the launcher starts exactly versions/<v>/BBF_ACTIVATION_ENTRY (bbf_activation.h) */
+        if (strcmp(entry, BBF_ACTIVATION_ENTRY)) { rc = bbf_err(err, BBF_E_FORMAT, "update", "entry must be %s for this platform's launcher", BBF_ACTIVATION_ENTRY); goto out; }
         bbf_strlcpy(m->entry, entry, sizeof m->entry);
     }
     v = cJSON_GetObjectItemCaseSensitive(j, "data_migration");
     m->migration = cJSON_IsTrue(v);
+    /* DEC-011 boundary marker: 1 = registry.json era, 2 = packages.db (bbf_pkgreg). Absent = 1 (older manifests). */
+    v = cJSON_GetObjectItemCaseSensitive(j, "registry_format");
+    m->registry_format = v ? (cJSON_IsNumber(v) ? (int)v->valuedouble : -1) : 1;
+    if (m->registry_format < 1 || m->registry_format > 2) { rc = bbf_err(err, BBF_E_FORMAT, "update", "registry_format must be 1 or 2"); goto out; }
     p = cJSON_GetObjectItemCaseSensitive(j, "payload");
     if (!cJSON_IsObject(p) || !cJSON_IsString(cJSON_GetObjectItemCaseSensitive(p, "name")) ||
         !cJSON_IsString(cJSON_GetObjectItemCaseSensitive(p, "sha256")) || !pkg_sha256_hex_valid(cJSON_GetObjectItemCaseSensitive(p, "sha256")->valuestring) ||
@@ -223,7 +258,7 @@ out:
 }
 
 /* transport errors -> bounded exponential backoff, persisted (no retry storm, no startup dependency) */
-static void backoff(bbu *u, int code) {
+static void backoff(bbf_update *u, int code) {
     int64_t b = nget(u, "backoff_ms");
     /* only transport failures back off; "not authorized" (the user has not allowed network access) or a policy
      * refusal is not a server problem and must not delay the user's next explicit check */
@@ -235,7 +270,7 @@ static void backoff(bbu *u, int code) {
     nset(u, "next_check_ms", bbf_unix_ms() + b);
 }
 
-int bbu_check(bbu *u, int force, int *found, bbf_error *err) {
+int bbf_update_check(bbf_update *u, int force, int *found, bbf_error *err) {
     char *d = NULL;
     size_t n = 0;
     cJSON *rels = NULL;
@@ -246,7 +281,7 @@ int bbu_check(bbu *u, int force, int *found, bbf_error *err) {
     if (found) *found = 0;
     if (!u) return bbf_err(err, BBF_E_ARG, "update", "NULL handle");
     s = state(u);
-    if (s == BBU_STAGED || s == BBU_PENDING_RESTART || s == BBU_TRIAL) return bbf_err(err, BBF_E_STATE, "update", "an update is already %s", bbu_state_name(s));
+    if (s == BBF_UPD_STAGED || s == BBF_UPD_PENDING_RESTART || s == BBF_UPD_TRIAL) return bbf_err(err, BBF_E_STATE, "update", "an update is already %s", bbf_update_state_name(s));
     if (now < nget(u, "next_check_ms") && (!force || nget(u, "backoff_ms"))) {
         return bbf_err(err, nget(u, "backoff_ms") ? BBF_E_BUSY : BBF_OK, "update", "next check not before %lld", (long long)nget(u, "next_check_ms"));
     }
@@ -269,12 +304,12 @@ int bbu_check(bbu *u, int force, int *found, bbf_error *err) {
         if (!cJSON_IsString(tag) || tag->valuestring[0] != 'v' || !bbf_version_package_valid(tag->valuestring + 1)) continue;   /* never lexicographic */
         tv = tag->valuestring + 1;
         if (strchr(tv, '-')) continue;                                       /* stable channel: no pre-release tags */
-        if (bbf_version_cmp(tv, sget(u, "current")) <= 0 || bbf_version_cmp(tv, sget(u, "floor")) <= 0 || is_bad(u, tv)) continue;
+        if (bbf_version_cmp(tv, bbf_update_current(u)) <= 0 || bbf_version_cmp(tv, sget(u, "floor")) <= 0 || is_bad(u, tv)) continue;
         if (best && bbf_version_cmp(tv, best_ver) <= 0) continue;
         best = r;
         bbf_strlcpy(best_ver, tv, sizeof best_ver);
     }
-    if (!best) { cJSON_Delete(rels); sset(u, "last_error", ""); set_state(u, BBU_IDLE); return save(u, err); }
+    if (!best) { cJSON_Delete(rels); sset(u, "last_error", ""); set_state(u, BBF_UPD_IDLE); return save(u, err); }
     {   /* signed update manifest from the release's own assets */
         char mname[96], *mb = NULL, *sb = NULL, surl[PKG_PATH_MAX + 8];
         size_t mn = 0, sn = 0;
@@ -311,7 +346,7 @@ int bbu_check(bbu *u, int force, int *found, bbf_error *err) {
                 cJSON_AddStringToObject(a, "manifest_sig", sb);
                 cJSON_DeleteItemFromObjectCaseSensitive(u->st, "available");
                 cJSON_AddItemToObject(u->st, "available", a);
-                set_state(u, BBU_AVAILABLE);
+                set_state(u, BBF_UPD_AVAILABLE);
                 sset(u, "last_error", "");
                 if (found) *found = 1;
             }
@@ -325,7 +360,7 @@ int bbu_check(bbu *u, int force, int *found, bbf_error *err) {
     return save(u, err);
 }
 
-static int load_available(bbu *u, umf *m, bbf_error *err) {
+static int load_available(bbf_update *u, umf *m, bbf_error *err) {
     const cJSON *a = cJSON_GetObjectItemCaseSensitive(u->st, "available"), *mf, *sg;
     int rc;
     if (!cJSON_IsObject(a)) return bbf_err(err, BBF_E_STATE, "update", "no update available");
@@ -337,7 +372,7 @@ static int load_available(bbu *u, umf *m, bbf_error *err) {
     return parse_update_manifest(u, mf->valuestring, strlen(mf->valuestring), cJSON_GetObjectItemCaseSensitive(a, "version")->valuestring, m, err);
 }
 
-int bbu_download_and_stage(bbu *u, const bbf_progress *pr, bbf_error *err) {
+int bbf_update_download_and_stage(bbf_update *u, const bbf_progress *pr, bbf_error *err) {
     umf m;
     char part[PKG_PATH_MAX + 8], dl[PKG_PATH_MAX], dst[PKG_PATH_MAX], tmpd[PKG_PATH_MAX + 16], h[65];
     uint64_t freeb = 0, nb = 0;
@@ -345,7 +380,7 @@ int bbu_download_and_stage(bbu *u, const bbf_progress *pr, bbf_error *err) {
     int rc;
     bbf_extract_limits lim;
     if (!u) return bbf_err(err, BBF_E_ARG, "update", "NULL handle");
-    if (state(u) != BBU_AVAILABLE) return bbf_err(err, BBF_E_STATE, "update", "nothing to download (state %s)", bbu_state_name(state(u)));
+    if (state(u) != BBF_UPD_AVAILABLE) return bbf_err(err, BBF_E_STATE, "update", "nothing to download (state %s)", bbf_update_state_name(state(u)));
     if ((rc = load_available(u, &m, err)) != BBF_OK) return fail(u, err);
     vdir(u, m.version, dst, sizeof dst);
     if (!dst[0] || (u->hooks.version_in_use && u->hooks.version_in_use(u->hooks.user, m.version))) { pkg_manifest_free(&m.inv); return bbf_err(err, BBF_E_BUSY, "update", "target version directory is in use"); }
@@ -409,110 +444,203 @@ int bbu_download_and_stage(bbu *u, const bbf_progress *pr, bbf_error *err) {
         cJSON_ArrayForEach(x, vl) if (cJSON_IsString(x) && bbf_version_identical(x->valuestring, m.version)) have = 1;
         if (!have) cJSON_AddItemToArray(vl, cJSON_CreateString(m.version));
     }
-    set_state(u, BBU_STAGED);
+    set_state(u, BBF_UPD_STAGED);
     pkg_manifest_free(&m.inv);
     pkg_progress(pr, 1.0, "staged");
     return save(u, err);
 }
 
-int bbu_apply(bbu *u, bbf_error *err) {
-    char backup[256] = "";
+/* ------------------------------------------------------------------ DEC-011 boundary */
+static int registry_format_now(bbf_update *u) {
+    char *j = bbf_pkg_list_json(u->pm, NULL);
+    int f = PKG_BACKEND_PKGREG ? 2 : 1;
+    cJSON *o = j ? cJSON_Parse(j) : NULL;
+    bbf_free(j);
+    if (o && cJSON_IsString(cJSON_GetObjectItemCaseSensitive(o, "registry_backend")) &&
+        !strcmp(cJSON_GetObjectItemCaseSensitive(o, "registry_backend")->valuestring, "pkgreg")) f = 2;
+    cJSON_Delete(o);
+    {   /* an installation that was ever migrated records it in its registry document */
+        const cJSON *rf = u->pm && u->pm->reg ? cJSON_GetObjectItemCaseSensitive(u->pm->reg, "registry_format") : NULL;
+        if (cJSON_IsNumber(rf) && (int)rf->valuedouble > f) f = (int)rf->valuedouble;
+    }
+    return f;
+}
+
+/* ------------------------------------------------------------------ restore plan (rollback data) */
+/* steps: [ {"kind":"packages_db","backup":path,"done":bool}, {"kind":"workspace","backup_id":id,"done":bool} ],
+ * packages.db first. Each step is atomic on its own (storage) and idempotent; "done" is persisted after each one, so a
+ * crash in between repeats only what is missing. A step that cannot run now (e.g. BBF_E_BUSY: handles open) keeps the
+ * plan pending; bbf_update_status_json reports "restore_pending". */
+static void plan_add(bbf_update *u, const char *kind, const char *key, const char *val) {
+    cJSON *pl = cJSON_GetObjectItemCaseSensitive(u->st, "restore_plan"), *x;
+    if (!val || !val[0]) return;
+    if (!pl) pl = cJSON_AddArrayToObject(u->st, "restore_plan");
+    x = cJSON_CreateObject();
+    cJSON_AddStringToObject(x, "kind", kind);
+    cJSON_AddStringToObject(x, key, val);
+    cJSON_AddBoolToObject(x, "done", 0);
+    cJSON_AddItemToArray(pl, x);
+}
+
+static int run_restore_plan(bbf_update *u, bbf_error *err) {
+    cJSON *pl = cJSON_GetObjectItemCaseSensitive(u->st, "restore_plan"), *x;
+    int rc = BBF_OK;
+    if (!cJSON_IsArray(pl) || !cJSON_GetArraySize(pl)) return BBF_OK;
+    cJSON_ArrayForEach(x, pl) {
+        const cJSON *dn = cJSON_GetObjectItemCaseSensitive(x, "done"), *k = cJSON_GetObjectItemCaseSensitive(x, "kind");
+        if (cJSON_IsTrue(dn)) continue;
+        if (cJSON_IsString(k) && !strcmp(k->valuestring, "packages_db")) {
+            const cJSON *bp = cJSON_GetObjectItemCaseSensitive(x, "backup");
+            rc = bbf_pkg__registry_restore(u->pm ? u->pm->root : "", cJSON_IsString(bp) ? bp->valuestring : "", err);
+        } else if (cJSON_IsString(k) && !strcmp(k->valuestring, "workspace")) {
+            const cJSON *id = cJSON_GetObjectItemCaseSensitive(x, "backup_id");
+            rc = u->hooks.restore_data ? u->hooks.restore_data(u->hooks.user, cJSON_IsString(id) ? id->valuestring : "", err)
+                                       : bbf_err(err, BBF_E_UNAVAILABLE, "update", "no data restore hook");
+        } else rc = bbf_err(err, BBF_E_FORMAT, "update", "unknown restore step");
+        if (rc != BBF_OK) {
+            sset(u, "last_error", err && err->message[0] ? err->message : "restore step pending");
+            save(u, NULL);
+            return rc;                   /* later steps never run before an earlier one is done */
+        }
+        cJSON_ReplaceItemInObjectCaseSensitive(x, "done", cJSON_CreateBool(1));
+        if (save(u, err) != BBF_OK) return err ? err->code : BBF_E_IO;
+    }
+    cJSON_DeleteItemFromObjectCaseSensitive(u->st, "restore_plan");
+    return save(u, err);
+}
+
+/* rollback of the pending version (failed trial): record it as bad, plan its backups' restore */
+static void plan_rollback_of(bbf_update *u, const char *failed, const char *why) {
+    const cJSON *b = cJSON_GetObjectItemCaseSensitive(cJSON_GetObjectItemCaseSensitive(u->st, "backups"), failed);
+    mark_bad(u, failed);
+    if (cJSON_IsObject(b)) {
+        plan_add(u, "packages_db", "backup", cJSON_IsString(cJSON_GetObjectItemCaseSensitive(b, "packages_db")) ? cJSON_GetObjectItemCaseSensitive(b, "packages_db")->valuestring : "");
+        plan_add(u, "workspace", "backup_id", cJSON_IsString(cJSON_GetObjectItemCaseSensitive(b, "workspace")) ? cJSON_GetObjectItemCaseSensitive(b, "workspace")->valuestring : "");
+    }
+    sset(u, "pending", "");
+    sset(u, "staged", "");
+    sset(u, "last_error", why);
+    set_state(u, BBF_UPD_ROLLED_BACK);
+}
+
+/* the activation record is the truth about versions; D mirrors current/previous and reacts to Core's events */
+static int sync_activation(bbf_update *u) {
+    bbf_activation a;
+    int s = state(u), i, failed = 0;
+    const char *pend = sget(u, "pending");
+    BBF_STRUCT_INIT_HEADER(a, bbf_activation, 1);
+    if (!u->activation_ok || bbf_activation_read(u->root, &a, NULL) != BBF_OK) return BBF_OK;
+    for (i = 0; i < a.failed_count && i < BBF_ACTIVATION_MAX_FAILED; i++) if (pend[0] && !strcmp(a.failed[i], pend)) failed = 1;
+    if ((s == BBF_UPD_PENDING_RESTART || s == BBF_UPD_TRIAL) && pend[0]) {
+        if (a.pending[0] && !strcmp(a.pending, pend) && !strcmp(u->running, pend) && a.attempts > 0) set_state(u, BBF_UPD_TRIAL);
+        else if (failed || (!a.pending[0] && strcmp(a.current, pend))) {
+            /* the launcher rolled the trial back (attempts exhausted, entry unusable) or it failed itself */
+            plan_rollback_of(u, pend, a.last_event == BBF_ACT_ROLLED_BACK ? "new version did not report healthy within the allowed attempts (launcher rolled back)" : "update rolled back");
+        } else if (!strcmp(a.current, pend)) {   /* confirmed by a previous run whose D state was not saved */
+            sset(u, "floor", pend);
+            sset(u, "pending", "");
+            sset(u, "staged", "");
+            set_state(u, BBF_UPD_UPDATED);
+        }
+    }
+    sset(u, "current", a.current);
+    sset(u, "previous", a.previous);
+    return save(u, NULL);
+}
+
+int bbf_update_apply(bbf_update *u, bbf_error *err) {
+    char backup[256] = "", rbk[PKG_PATH_MAX] = "";
     int rc, jobs;
     umf m;
     if (!u) return bbf_err(err, BBF_E_ARG, "update", "NULL handle");
-    if (state(u) != BBU_STAGED) return bbf_err(err, BBF_E_STATE, "update", "nothing staged");
+    if (state(u) != BBF_UPD_STAGED) return bbf_err(err, BBF_E_STATE, "update", "nothing staged");
+    if (!u->activation_ok) return bbf_err(err, BBF_E_STATE, "update", "no activation record for this installation (the running version is not a versioned install)");
     if (nget(u, "postponed_until") > bbf_unix_ms()) return bbf_err(err, BBF_E_STATE, "update", "postponed by the user");
     jobs = u->hooks.active_jobs ? u->hooks.active_jobs(u->hooks.user) : 0;
     if (jobs > 0) return bbf_err(err, BBF_E_BUSY, "update", "%d active job(s): finish or cancel them first; the update stays staged", jobs);
     if (u->hooks.save_work && (rc = u->hooks.save_work(u->hooks.user, err)) != BBF_OK) return rc;
     if ((rc = load_available(u, &m, err)) != BBF_OK) return fail(u, err);
     if (m.migration) {
-        if (!u->hooks.backup_data) { pkg_manifest_free(&m.inv); return bbf_err(err, BBF_E_UNAVAILABLE, "update", "data migration needs the storage backup API (REQ D-03)"); }
-        if ((rc = u->hooks.backup_data(u->hooks.user, sget(u, "current"), m.version, backup, sizeof backup, err)) != BBF_OK) { pkg_manifest_free(&m.inv); return fail(u, err); }
+        if (!u->hooks.backup_data) { pkg_manifest_free(&m.inv); return bbf_err(err, BBF_E_UNAVAILABLE, "update", "data migration needs the storage backup hook"); }
+        if ((rc = u->hooks.backup_data(u->hooks.user, bbf_update_current(u), m.version, backup, sizeof backup, err)) != BBF_OK) { pkg_manifest_free(&m.inv); return fail(u, err); }
+        if (PKG_BACKEND_PKGREG) {   /* packages.db is backed up too: restored first on rollback */
+            char bn[PKG_VER_MAX + 40];
+            snprintf(bn, sizeof bn, "packages-db-before-%s.bak", m.version);
+            if (bbf_path_join(rbk, sizeof rbk, u->root, bn) != BBF_OK) { pkg_manifest_free(&m.inv); return bbf_err(err, BBF_E_ARG, "update", "path too long"); }
+            if (bbf_exists(rbk)) bbf_remove(rbk);
+            if ((rc = bbf_pkg__registry_backup(u->pm, rbk, err)) != BBF_OK) { pkg_manifest_free(&m.inv); return fail(u, err); }
+        }
+    }
+    {   /* backups of THIS transition, keyed by the version they protect against */
+        cJSON *bs = cJSON_GetObjectItemCaseSensitive(u->st, "backups"), *b = cJSON_CreateObject();
+        if (!bs) bs = cJSON_AddObjectToObject(u->st, "backups");
+        cJSON_AddStringToObject(b, "workspace", backup);
+        cJSON_AddStringToObject(b, "packages_db", rbk);
+        cJSON_AddStringToObject(b, "from", bbf_update_current(u));
+        cJSON_AddNumberToObject(b, "registry_format", m.registry_format);
+        cJSON_DeleteItemFromObjectCaseSensitive(bs, m.version);
+        cJSON_AddItemToObject(bs, m.version, b);
     }
     pkg_manifest_free(&m.inv);
+    if ((rc = save(u, err)) != BBF_OK) return rc;          /* backups recorded BEFORE the version becomes pending */
+    if ((rc = bbf_activation_set_pending(u->root, sget(u, "staged"), u->max_attempts, err)) != BBF_OK) return fail(u, err);
     sset(u, "pending", sget(u, "staged"));
-    sset(u, "backup_id", backup);
-    nset(u, "attempts", 0);
-    set_state(u, BBU_PENDING_RESTART);
-    return save(u, err);   /* caller (A launcher) exits cleanly; bbu_boot_select starts the pending version */
+    set_state(u, BBF_UPD_PENDING_RESTART);
+    return save(u, err);   /* the caller offers the restart (bbf_restart_via_launcher); the launcher starts the trial */
 }
 
-int bbu_postpone(bbu *u, int64_t until_ms) {
+int bbf_update_postpone(bbf_update *u, int64_t until_ms) {
     if (!u) return BBF_E_ARG;
     nset(u, "postponed_until", until_ms);
     return save(u, NULL);
 }
 
-static int do_rollback(bbu *u, const char *why, bbf_error *err) {
-    const char *b = sget(u, "backup_id");
-    int rc = BBF_OK;
-    char failed[PKG_VER_MAX];
-    bbf_strlcpy(failed, sget(u, "pending"), sizeof failed);
-    if (b[0] && u->hooks.restore_data) rc = u->hooks.restore_data(u->hooks.user, b, err);   /* old data with old app */
-    mark_bad(u, failed);
-    sset(u, "pending", "");
-    sset(u, "staged", "");
-    sset(u, "last_error", why);
-    nset(u, "attempts", 0);
-    set_state(u, rc == BBF_OK ? BBU_ROLLED_BACK : BBU_FAILED);
-    save(u, NULL);
-    if (rc != BBF_OK) return bbf_err(err, rc, "update", "rolled back to %s but data restore failed: manual recovery needed (%s)", sget(u, "current"), err ? err->message : "");
-    return bbf_err(err, BBF_E_STATE, "update", "update %s rolled back to %s: %s", failed, sget(u, "current"), why);
+static void retention(bbf_update *u) {
+    int removed = 0;
+    if (u->hooks.version_in_use) bbf_update__gc(u, &removed, NULL);   /* without the in-use query nothing is deleted */
 }
 
-int bbu_boot_select(bbu *u, char *version, size_t cap, bbf_error *err) {
-    int64_t a;
-    char d[PKG_PATH_MAX];
-    if (!u || !version || !cap) return bbf_err(err, BBF_E_ARG, "update", "bad arguments");
-    if ((state(u) == BBU_PENDING_RESTART || state(u) == BBU_TRIAL) && sget(u, "pending")[0]) {
-        a = nget(u, "attempts");
-        vdir(u, sget(u, "pending"), d, sizeof d);
-        if (a >= u->max_attempts || !bbf_exists(d)) {
-            bbf_error e2;
-            do_rollback(u, a >= u->max_attempts ? "new version did not report healthy within the allowed attempts" : "staged version missing", &e2);
-            bbf_strlcpy(version, sget(u, "current"), cap);
-            return BBF_OK;
-        }
-        nset(u, "attempts", a + 1);                       /* durable BEFORE launch: a crash loop cannot run forever */
-        set_state(u, BBU_TRIAL);
-        if (save(u, err) != BBF_OK) { bbf_strlcpy(version, sget(u, "current"), cap); return BBF_OK; }
-        bbf_strlcpy(version, sget(u, "pending"), cap);
-        return BBF_OK;
-    }
-    bbf_strlcpy(version, sget(u, "current"), cap);
+int bbf_update_health_ok(bbf_update *u, bbf_error *err) {
+    int rc;
+    if (!u) return bbf_err(err, BBF_E_ARG, "update", "NULL handle");
+    if (state(u) != BBF_UPD_TRIAL) return BBF_OK;                       /* normal start: nothing to confirm */
+    if ((rc = bbf_activation_confirm(u->root, u->running, err)) != BBF_OK) return fail(u, err);
+    sset(u, "floor", u->running);
+    sset(u, "pending", "");
+    sset(u, "staged", "");
+    cJSON_DeleteItemFromObjectCaseSensitive(u->st, "available");
+    set_state(u, BBF_UPD_UPDATED);
+    sync_activation(u);
+    if ((rc = save(u, err)) != BBF_OK) return rc;
+    retention(u);
     return BBF_OK;
 }
 
-int bbu_health_ok(bbu *u, bbf_error *err) {
-    char prev[PKG_VER_MAX];
+int bbf_update_health_failed(bbf_update *u, const char *reason, bbf_error *err) {
+    int rc;
+    char failed[PKG_VER_MAX];
     if (!u) return bbf_err(err, BBF_E_ARG, "update", "NULL handle");
-    if (state(u) != BBU_TRIAL) return BBF_OK;                       /* normal start: nothing to confirm */
-    bbf_strlcpy(prev, sget(u, "current"), sizeof prev);
-    sset(u, "previous", prev);                                      /* known-good retained */
-    sset(u, "current", sget(u, "pending"));
-    sset(u, "floor", sget(u, "pending"));
-    sset(u, "pending", "");
-    sset(u, "staged", "");
-    sset(u, "backup_id", "");
-    nset(u, "attempts", 0);
-    cJSON_DeleteItemFromObjectCaseSensitive(u->st, "available");
-    set_state(u, BBU_UPDATED);
-    /* retention: current + previous (known-good) are kept; older version directories are never deleted
-     * automatically in Phase 02 (cleanup needs A's launcher to prove they are not mapped: REQ D-08) */
-    return save(u, err);
+    if (state(u) != BBF_UPD_TRIAL) return bbf_err(err, BBF_E_STATE, "update", "no trial in progress");
+    bbf_strlcpy(failed, u->running, sizeof failed);
+    if ((rc = bbf_activation_fail(u->root, u->running, reason ? reason : "health check failed", err)) != BBF_OK) return fail(u, err);
+    plan_rollback_of(u, failed, reason ? reason : "health check failed");
+    sync_activation(u);
+    save(u, NULL);
+    /* the restore steps run in the restarted (known-good) process: bbf_update_open resumes the plan */
+    return bbf_err(err, BBF_E_STATE, "update", "update %s rolled back to %s: %s (restart required)", failed, bbf_update_current(u), reason ? reason : "health check failed");
 }
 
-int bbu_health_failed(bbu *u, const char *reason, bbf_error *err) {
-    if (!u) return bbf_err(err, BBF_E_ARG, "update", "NULL handle");
-    if (state(u) != BBU_TRIAL) return bbf_err(err, BBF_E_STATE, "update", "no trial in progress");
-    return do_rollback(u, reason ? reason : "health check failed", err);
-}
-
-int bbu_recover_last_known_good(bbu *u, bbf_error *err) {
+int bbf_update_recover_last_known_good(bbf_update *u, bbf_error *err) {
     char prev[PKG_VER_MAX], d[PKG_PATH_MAX], cur[PKG_VER_MAX];
+    int rc, prev_fmt = 1;
+    bbf_activation a;
     if (!u) return bbf_err(err, BBF_E_ARG, "update", "NULL handle");
-    bbf_strlcpy(prev, sget(u, "previous"), sizeof prev);
+    if (!u->activation_ok) return bbf_err(err, BBF_E_STATE, "update", "no activation record");
+    if (cJSON_GetArraySize(cJSON_GetObjectItemCaseSensitive(u->st, "restore_plan"))) return bbf_err(err, BBF_E_STATE, "update", "a previous restore is still pending");
+    BBF_STRUCT_INIT_HEADER(a, bbf_activation, 1);
+    if ((rc = bbf_activation_read(u->root, &a, err)) != BBF_OK) return rc;
+    bbf_strlcpy(prev, a.previous, sizeof prev);
+    bbf_strlcpy(cur, a.current, sizeof cur);
     if (!prev[0]) return bbf_err(err, BBF_E_STATE, "update", "no retained known-good version");
     vdir(u, prev, d, sizeof d);
     if (pkg_path_local(d, "known-good version", err) != BBF_OK) return err ? err->code : BBF_E_FORBIDDEN;
@@ -520,7 +648,6 @@ int bbu_recover_last_known_good(bbu *u, bbf_error *err) {
         char mp[PKG_PATH_MAX], sp[PKG_PATH_MAX], *mb = NULL, *sb = NULL;
         size_t mn = 0, sn = 0;
         umf m;
-        int rc;
         bbf_path_join(mp, sizeof mp, d, "update-manifest.json");
         bbf_path_join(sp, sizeof sp, d, "update-manifest.json.sig");
         if (bbf_read_file(mp, &mb, &mn) != BBF_OK || bbf_read_file(sp, &sb, &sn) != BBF_OK) {
@@ -529,19 +656,30 @@ int bbu_recover_last_known_good(bbu *u, bbf_error *err) {
         }
         rc = pkg_trust_verify(u->trust, PKG_DOMAIN_UPDATE, mb, mn, sb, PKG_ALLOW_UPDATE, NULL, 0, err);
         if (rc == BBF_OK) rc = parse_update_manifest(u, mb, mn, prev, &m, err);
-        if (rc == BBF_OK) { rc = pkg_verify_inventory(&m.inv, d, 1, err); pkg_manifest_free(&m.inv); }
+        if (rc == BBF_OK) { prev_fmt = m.registry_format; rc = pkg_verify_inventory(&m.inv, d, 1, err); pkg_manifest_free(&m.inv); }
         bbf_free(mb); bbf_free(sb);
         if (rc != BBF_OK) return rc;
     }
-    bbf_strlcpy(cur, sget(u, "current"), sizeof cur);
-    sset(u, "current", prev);
-    sset(u, "previous", cur);
-    set_state(u, BBU_ROLLED_BACK);
-    sset(u, "last_error", "explicit last-known-good recovery");
+    /* D11-8: a build from before packages.db would write registry.json, which is never re-imported */
+    if (prev_fmt < registry_format_now(u))
+        return bbf_err(err, BBF_E_INCOMPATIBLE, "update", "%s predates the packages.db migration (registry format %d < %d): recovery refused", prev, prev_fmt, registry_format_now(u));
+    {   /* the backups taken when moving to the current version restore the known-good version's data */
+        const cJSON *b = cJSON_GetObjectItemCaseSensitive(cJSON_GetObjectItemCaseSensitive(u->st, "backups"), cur);
+        if (cJSON_IsObject(b)) {
+            plan_add(u, "packages_db", "backup", cJSON_GetObjectItemCaseSensitive(b, "packages_db")->valuestring);
+            plan_add(u, "workspace", "backup_id", cJSON_GetObjectItemCaseSensitive(b, "workspace")->valuestring);
+        }
+    }
+    if ((rc = save(u, err)) != BBF_OK) return rc;   /* plan durable before the activation changes */
+    if ((rc = bbf_activation_recover_previous(u->root, err)) != BBF_OK) return fail(u, err);
+    set_state(u, BBF_UPD_ROLLED_BACK);
+    sset(u, "last_error", "explicit last-known-good recovery (restart required)");
+    sync_activation(u);
+    run_restore_plan(u, NULL);      /* BBF_E_BUSY while handles are open: resumed at the next start */
     return save(u, err);
 }
 
-int bbu_gc(bbu *u, int *removed, bbf_error *err) {
+int bbf_update__gc(bbf_update *u, int *removed, bbf_error *err) {
     cJSON *vl, *keep;
     int i, n, rm = 0;
     if (removed) *removed = 0;
@@ -566,14 +704,15 @@ int bbu_gc(bbu *u, int *removed, bbf_error *err) {
     return save(u, err);
 }
 
-char *bbu_status_json(bbu *u) {
+char *bbf_update_status_json(bbf_update *u) {
     cJSON *o;
     char *s, *r;
     const cJSON *a;
     if (!u) return NULL;
     o = cJSON_CreateObject();
-    cJSON_AddStringToObject(o, "state", bbu_state_name(state(u)));
-    cJSON_AddStringToObject(o, "current", sget(u, "current"));
+    cJSON_AddStringToObject(o, "state", bbf_update_state_name(state(u)));
+    cJSON_AddStringToObject(o, "current", bbf_update_current(u));
+    cJSON_AddStringToObject(o, "running", u->running);
     cJSON_AddStringToObject(o, "known_good", sget(u, "previous"));
     cJSON_AddStringToObject(o, "pending", sget(u, "pending"));
     a = cJSON_GetObjectItemCaseSensitive(u->st, "available");
@@ -584,9 +723,12 @@ char *bbu_status_json(bbu *u) {
     }
     cJSON_AddStringToObject(o, "last_error", sget(u, "last_error"));
     cJSON_AddNumberToObject(o, "next_check_ms", (double)nget(u, "next_check_ms"));
-    cJSON_AddBoolToObject(o, "restart_required", state(u) == BBU_PENDING_RESTART);
+    cJSON_AddBoolToObject(o, "restart_required", state(u) == BBF_UPD_PENDING_RESTART);
     cJSON_AddItemToObject(o, "bad_versions", cJSON_Duplicate(cJSON_GetObjectItemCaseSensitive(u->st, "bad_versions"), 1));
     cJSON_AddStringToObject(o, "trust_mode", pkg_trust_is_test_build() ? "test-fixture" : "production");
+    cJSON_AddBoolToObject(o, "restore_pending", cJSON_GetArraySize(cJSON_GetObjectItemCaseSensitive(u->st, "restore_plan")) > 0);
+    cJSON_AddBoolToObject(o, "activation", u->activation_ok);
+    cJSON_AddNumberToObject(o, "registry_format", registry_format_now(u));
     s = cJSON_PrintUnformatted(o);
     cJSON_Delete(o);
     r = s ? bbf_strdup(s) : NULL;

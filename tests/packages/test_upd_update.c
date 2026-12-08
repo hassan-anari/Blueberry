@@ -1,8 +1,11 @@
-/* Core update manager against controlled GitHub Releases fixtures (loopback transport; NO live GitHub, NO release
- * publication). Every result here is a FIXTURE result, not production integration evidence. Owner: D-PACKAGES. */
+/* Core update manager (public bbf_update.h, v1.2.0) against controlled GitHub Releases fixtures (loopback transport;
+ * NO live GitHub, NO release publication) and Core's activation record (bbf_activation.h) driven as the launcher
+ * would (bbf_activation_select), with fixture version directories. No process is replaced or restarted: every result
+ * here is a FIXTURE result, not production integration evidence (REQ D-08 Windows evidence). Owner: D-PACKAGES. */
 #include "pkg_fixture.h"
 #include "bbf/bbf_net.h"
-#include "bbu_update.h"
+#include "bbf_update_internal.h"
+#include "bbf/bbf_activation.h"
 #include "bbf_check.h"
 #include <string.h>
 
@@ -11,8 +14,8 @@ static char g_root[600];
 static int g_jobs;
 static int g_backups, g_restores, g_backup_fail;
 
-static int g_use_hook, g_in_use_120;
-static int hk_in_use(void *u, const char *v) { (void)u; return g_in_use_120 && !strcmp(v, "1.2.0"); }
+static int g_use_hook, g_in_use_130;
+static int hk_in_use(void *u, const char *v) { (void)u; return g_in_use_130 && !strcmp(v, "1.3.0"); }
 static int hk_jobs(void *u) { (void)u; return g_jobs; }
 static int hk_save(void *u, bbf_error *e) { (void)u; (void)e; return BBF_OK; }
 static int hk_backup(void *u, const char *from, const char *to, char *id, size_t cap, bbf_error *e) {
@@ -43,7 +46,7 @@ static void release(const char *repo, const char *ver, int mode, char *json, siz
     uint64_t zb = 0;
     const char *lib = "core library v";
     fx_entry f[2];
-    f[0].name = "blueberry.exe"; f[0].data = EXE; f[0].len = sizeof EXE - 1;
+    f[0].name = BBF_ACTIVATION_ENTRY; f[0].data = EXE; f[0].len = sizeof EXE - 1;
     f[1].name = "lib/core.txt"; f[1].data = lib; f[1].len = strlen(lib);
     snprintf(z, sizeof z, "Blueberry-core-%s-%s.zip", bbf_platform_tag(), ver);
     snprintf(zp, sizeof zp, "%s/%s", repo, z);
@@ -52,10 +55,10 @@ static void release(const char *repo, const char *ver, int mode, char *json, siz
     bbf_sha256_hex(EXE, sizeof EXE - 1, h1);
     bbf_sha256_hex(lib, strlen(lib), h2);
     snprintf(m, sizeof m, "{\"schema\":1,\"product\":\"blueberry-core\",\"version\":\"%s\",\"platform\":\"%s\",\"channel\":\"stable\",\"core_api\":1,"
-             "\"entry\":\"blueberry.exe\",\"data_migration\":%s,\"payload\":{\"name\":\"%s\",\"sha256\":\"%s\",\"bytes\":%llu,\"unpacked_bytes\":%u},"
-             "\"files\":[{\"path\":\"blueberry.exe\",\"sha256\":\"%s\",\"bytes\":%u},{\"path\":\"lib/core.txt\",\"sha256\":\"%s\",\"bytes\":%u}]}",
-             mode == 3 ? "7.7.7" : ver, mode == 4 ? "macos-arm64" : bbf_platform_tag(), mode == 7 ? "true" : "false", z, zsha,
-             (unsigned long long)zb, (unsigned)(sizeof EXE - 1 + strlen(lib)), h1, (unsigned)(sizeof EXE - 1), h2, (unsigned)strlen(lib));
+             "\"entry\":\"%s\",\"data_migration\":%s,\"payload\":{\"name\":\"%s\",\"sha256\":\"%s\",\"bytes\":%llu,\"unpacked_bytes\":%u},"
+             "\"files\":[{\"path\":\"%s\",\"sha256\":\"%s\",\"bytes\":%u},{\"path\":\"lib/core.txt\",\"sha256\":\"%s\",\"bytes\":%u}]}",
+             mode == 3 ? "7.7.7" : ver, mode == 4 ? "macos-arm64" : bbf_platform_tag(), BBF_ACTIVATION_ENTRY, mode == 7 ? "true" : "false", z, zsha,
+             (unsigned long long)zb, (unsigned)(sizeof EXE - 1 + strlen(lib)), BBF_ACTIVATION_ENTRY, h1, (unsigned)(sizeof EXE - 1), h2, (unsigned)strlen(lib));
     snprintf(mp, sizeof mp, "%s/blueberry-update-%s-%s.json", repo, bbf_platform_tag(), ver);
     snprintf(sp, sizeof sp, "%s.sig", mp);
     sig = fx_sign(mode == 2 ? &k_data : &k_upd, PKG_DOMAIN_UPDATE, m, strlen(m));
@@ -72,19 +75,43 @@ static void release(const char *repo, const char *ver, int mode, char *json, siz
              mode == 5 ? "https://evil.example.com/x" : FX_URL, z);
 }
 
-static bbu *open_u(const char *root, const char *cur, bbf_pkgmgr *pm, fx_transport *ft, bbf_error *e) {
-    bbu_config c;
-    bbu_hooks h;
+/* the originally installed core: versions/<cur>/<entry> exists (installer's job), so Core can create the record */
+static void base_install(const char *root, const char *cur) {
+    char d[900], f[1000];
+    snprintf(d, sizeof d, "%s/app/versions/%s", root, cur);
+    snprintf(f, sizeof f, "%s/%s", d, BBF_ACTIVATION_ENTRY);
+    if (!bbf_exists(f)) { bbf_mkdirs(d); fx_write_str(f, "MZ original core"); }
+}
+
+static bbf_update *open_u(const char *root, const char *running, bbf_pkgmgr *pm, fx_transport *ft, bbf_error *e) {
+    bbf_update_config c;
+    bbf_update_hooks h;
+    bbf_update *u;
     char app[800], tmp[800];
     snprintf(app, sizeof app, "%s/app", root);
     snprintf(tmp, sizeof tmp, "%s/tmp", root);
-    memset(&c, 0, sizeof c);
-    c.app_root = app; c.temp_root = tmp; c.current_version = cur; c.platform = bbf_platform_tag(); c.core_api = 1;
+    base_install(root, "1.0.0");
+    BBF_STRUCT_INIT_HEADER(c, bbf_update_config, 1);
+    c.app_root = app; c.temp_root = tmp; c.current_version = running; c.platform = bbf_platform_tag(); c.core_api = 1;
     c.releases_url = FX_URL "/releases.json";
-    memset(&h, 0, sizeof h);
+    BBF_STRUCT_INIT_HEADER(h, bbf_update_hooks, 1);
     h.active_jobs = hk_jobs; h.save_work = hk_save; h.backup_data = hk_backup; h.restore_data = hk_restore;
     if (g_use_hook) h.version_in_use = hk_in_use;
-    return bbu_open(&c, &h, pkg_mgr_trust(pm), ft ? &ft->t : NULL, e);
+    u = bbf_update_open(&c, &h, pm, e);
+    if (u && ft) bbf_update__set_transport(u, &ft->t);
+    return u;
+}
+
+/* the launcher (Core): chooses and counts; returns the version it would start */
+static const char *launch(const char *root, int *trial) {
+    static char v[64];
+    char app[800];
+    bbf_error e;
+    int t = 0;
+    snprintf(app, sizeof app, "%s/app", root);
+    if (bbf_activation_select(app, v, sizeof v, &t, &e) != BBF_OK) { printf("select: %s\n", e.message); v[0] = 0; }
+    if (trial) *trial = t;
+    return v;
 }
 
 static void write_releases(const char *repo, const char *items) {
@@ -94,13 +121,13 @@ static void write_releases(const char *repo, const char *items) {
     fx_write_str(p, b);
 }
 
-static int st_has(bbu *u, const char *needle) { char *s = bbu_status_json(u); int r = s && strstr(s, needle); if (!r) printf("status: %s\n", s ? s : "(null)"); bbf_free(s); return r; }
+static int st_has(bbf_update *u, const char *needle) { char *s = bbf_update_status_json(u); int r = s && strstr(s, needle); if (!r) printf("status: %s\n", s ? s : "(null)"); bbf_free(s); return r; }
 
-/* scenario: one release with the given mode; returns bbu_check status */
+/* scenario: one release with the given mode; returns bbf_update_check status */
 static int scenario(bbf_pkgmgr *pm, const char *tag, int mode, int *found) {
     char root[700], repo[800], rel[4096];
     fx_transport ft;
-    bbu *u;
+    bbf_update *u;
     bbf_error e;
     int rc;
     fx_root(root, sizeof root, tag);
@@ -110,19 +137,19 @@ static int scenario(bbf_pkgmgr *pm, const char *tag, int mode, int *found) {
     write_releases(repo, rel);
     fx_transport_init(&ft, repo);
     u = open_u(root, "1.0.0", pm, &ft, &e);
-    rc = bbu_check(u, 1, found, &e);
-    if (rc == BBF_OK && *found && mode == 6) rc = bbu_download_and_stage(u, NULL, &e);
-    bbu_close(u);
+    rc = bbf_update_check(u, 1, found, &e);
+    if (rc == BBF_OK && *found && mode == 6) rc = bbf_update_download_and_stage(u, NULL, &e);
+    bbf_update_close(u);
     bbf_rmtree(root);
     return rc;
 }
 
 int main(void) {
     bbf_error e;
-    char pmroot[600], repo[800], rels[16384], r1[4096], r2[4096], r3[4096], v[64], dp[900];
+    char pmroot[600], repo[800], rels[16384], r1[4096], r2[4096], r3[4096], dp[900];
     bbf_pkgmgr *pm, *empty;
     fx_transport ft;
-    bbu *u;
+    bbf_update *u;
     int found = 0, rc;
     bbf_platform_init(&e);
     fx_key_make(&k_upd, "test-update", 31);
@@ -153,38 +180,41 @@ int main(void) {
 
     /* no network at open; production path (bbf_net) without the user's authorization -> FORBIDDEN, no backoff */
     u = open_u(g_root, "1.0.0", pm, NULL, &e);
-    CHECK(u != NULL && bbu_state_get(u) == BBU_IDLE && ft.requests == 0);
-    CHECK(bbf_net_authorized() == 0 && bbu_check(u, 1, &found, &e) == BBF_E_FORBIDDEN && !found);
-    bbu_close(u);
-    {   /* pre-release channel is a future opt-in */
-        bbu_config c; memset(&c, 0, sizeof c); c.app_root = g_root; c.temp_root = g_root; c.current_version = "1.0.0"; c.platform = "x"; c.allow_prerelease = 1;
-        CHECK(bbu_open(&c, NULL, pkg_mgr_trust(pm), NULL, &e) == NULL && e.code == BBF_E_UNSUPPORTED);
+    CHECK(u != NULL && bbf_update_state_get(u) == BBF_UPD_IDLE && ft.requests == 0);
+    CHECK(bbf_net_authorized() == 0 && bbf_update_check(u, 1, &found, &e) == BBF_E_FORBIDDEN && !found);
+    bbf_update_close(u);
+    {   /* pre-release channel is a future opt-in; strict versions; a package manager is required */
+        bbf_update_config c; BBF_STRUCT_INIT_HEADER(c, bbf_update_config, 1); c.app_root = g_root; c.temp_root = g_root; c.current_version = "1.0.0"; c.platform = "x"; c.allow_prerelease = 1;
+        CHECK(bbf_update_open(&c, NULL, pm, &e) == NULL && e.code == BBF_E_UNSUPPORTED);
         c.allow_prerelease = 0; c.current_version = "v1.0";
-        CHECK(bbu_open(&c, NULL, pkg_mgr_trust(pm), NULL, &e) == NULL && e.code == BBF_E_ARG);   /* F-08 */
+        CHECK(bbf_update_open(&c, NULL, pm, &e) == NULL && e.code == BBF_E_ARG);   /* F-08 */
+        c.current_version = "1.0.0";
+        CHECK(bbf_update_open(&c, NULL, NULL, &e) == NULL && e.code == BBF_E_ARG);
+        CHECK(bbf_update_state_get(NULL) == BBF_E_ARG && !strcmp(bbf_update_state_name(BBF_UPD_TRIAL), "trial"));
     }
     /* empty (production-shaped) trust store: nothing is ever offered */
     {
-        char r[700]; bbu *u0; fx_root(r, sizeof r, "upd-empty");
+        char r[700]; bbf_update *u0; fx_root(r, sizeof r, "upd-empty");
         u0 = open_u(r, "1.0.0", empty, &ft, &e);
-        CHECK(bbu_check(u0, 1, &found, &e) == BBF_E_UNTRUSTED && !found);
-        bbu_close(u0); bbf_rmtree(r);
+        CHECK(bbf_update_check(u0, 1, &found, &e) == BBF_E_UNTRUSTED && !found);
+        bbf_update_close(u0); bbf_rmtree(r);
     }
     /* network down -> bounded backoff honoured even by a manual check; rate limit -> >= 1 h */
     {
-        char r[700]; bbu *u0; fx_transport f2; fx_root(r, sizeof r, "upd-net");
+        char r[700]; bbf_update *u0; fx_transport f2; fx_root(r, sizeof r, "upd-net");
         fx_transport_init(&f2, repo);
         f2.fail_mode = 1;
         u0 = open_u(r, "1.0.0", pm, &f2, &e);
-        CHECK(bbu_check(u0, 1, &found, &e) == BBF_E_NETWORK);
+        CHECK(bbf_update_check(u0, 1, &found, &e) == BBF_E_NETWORK);
         f2.fail_mode = 0;
-        CHECK(bbu_check(u0, 1, &found, &e) == BBF_E_BUSY && f2.requests == 1);      /* no retry storm */
-        bbu_close(u0); bbf_rmtree(r);
+        CHECK(bbf_update_check(u0, 1, &found, &e) == BBF_E_BUSY && f2.requests == 1);      /* no retry storm */
+        bbf_update_close(u0); bbf_rmtree(r);
         fx_root(r, sizeof r, "upd-rate");
         f2.fail_mode = 3;
         u0 = open_u(r, "1.0.0", pm, &f2, &e);
-        CHECK(bbu_check(u0, 1, &found, &e) == BBF_E_BUSY);
+        CHECK(bbf_update_check(u0, 1, &found, &e) == BBF_E_BUSY);
         CHECK(st_has(u0, "\"next_check_ms\":"));
-        bbu_close(u0); bbf_rmtree(r);
+        bbf_update_close(u0); bbf_rmtree(r);
     }
     /* ---- negative releases (each in isolation) */
     CHECK(scenario(pm, "u-tamper", 1, &found) == BBF_E_VERIFY && !found);
@@ -196,63 +226,68 @@ int main(void) {
 
     /* ---- happy path: discover 1.2.0 (not 1.10.0 pre-release, not the draft, not lexicographic) */
     u = open_u(g_root, "1.0.0", pm, &ft, &e);
-    rc = bbu_check(u, 1, &found, &e);
+    rc = bbf_update_check(u, 1, &found, &e);
     if (rc) printf("check: %s\n", e.message);
-    CHECK(rc == BBF_OK && found && bbu_state_get(u) == BBU_AVAILABLE && st_has(u, "\"available\":\"1.2.0\""));
-    CHECK(bbu_check(u, 0, &found, &e) == BBF_OK && !found);                        /* interval: no automatic re-check */
-    CHECK(bbu_apply(u, &e) == BBF_E_STATE);                                         /* nothing staged yet */
+    CHECK(rc == BBF_OK && found && bbf_update_state_get(u) == BBF_UPD_AVAILABLE && st_has(u, "\"available\":\"1.2.0\""));
+    CHECK(bbf_update_check(u, 0, &found, &e) == BBF_OK && !found);                        /* interval: no automatic re-check */
+    CHECK(bbf_update_apply(u, &e) == BBF_E_STATE);                                         /* nothing staged yet */
     {   /* interrupted download, then cancellation, then success (resume path) */
         volatile int cancel = 0;
         bbf_progress pr;
         pr.user = NULL; pr.report = NULL; pr.cancel = &cancel;
         ft.fail_mode = 2;
-        CHECK(bbu_download_and_stage(u, NULL, &e) == BBF_E_INTERRUPTED && bbu_state_get(u) == BBU_AVAILABLE);
+        CHECK(bbf_update_download_and_stage(u, NULL, &e) == BBF_E_INTERRUPTED && bbf_update_state_get(u) == BBF_UPD_AVAILABLE);
         cancel = 1;
-        CHECK(bbu_download_and_stage(u, &pr, &e) == BBF_CANCELLED && bbu_state_get(u) == BBU_AVAILABLE);
+        CHECK(bbf_update_download_and_stage(u, &pr, &e) == BBF_CANCELLED && bbf_update_state_get(u) == BBF_UPD_AVAILABLE);
         cancel = 0;
-        rc = bbu_download_and_stage(u, &pr, &e);
+        rc = bbf_update_download_and_stage(u, &pr, &e);
         if (rc) printf("stage: %s\n", e.message);
-        CHECK(rc == BBF_OK && bbu_state_get(u) == BBU_STAGED);
+        CHECK(rc == BBF_OK && bbf_update_state_get(u) == BBF_UPD_STAGED);
     }
     {
         char x[900];
-        snprintf(x, sizeof x, "%s/app/versions/1.2.0/blueberry.exe", g_root);
+        snprintf(x, sizeof x, "%s/app/versions/1.2.0/%s", g_root, BBF_ACTIVATION_ENTRY);
         CHECK(bbf_exists(x));
-        snprintf(x, sizeof x, "%s/app/versions/1.0.0", g_root);
-        CHECK(!bbf_exists(x));                                                       /* running version untouched */
+        snprintf(x, sizeof x, "%s/app/versions/1.0.0/%s", g_root, BBF_ACTIVATION_ENTRY);
+        { size_t n; char *d = fx_read(x, &n); CHECK(d && !strcmp(d, "MZ original core")); bbf_free(d); }   /* running version untouched */
     }
     /* active jobs defer the restart; postponement respected; failed backup leaves everything staged */
     g_jobs = 2;
-    CHECK(bbu_apply(u, &e) == BBF_E_BUSY && bbu_state_get(u) == BBU_STAGED);
+    CHECK(bbf_update_apply(u, &e) == BBF_E_BUSY && bbf_update_state_get(u) == BBF_UPD_STAGED);
     g_jobs = 0;
-    bbu_postpone(u, bbf_unix_ms() + 3600000);
-    CHECK(bbu_apply(u, &e) == BBF_E_STATE);
-    bbu_postpone(u, 0);
+    bbf_update_postpone(u, bbf_unix_ms() + 3600000);
+    CHECK(bbf_update_apply(u, &e) == BBF_E_STATE);
+    bbf_update_postpone(u, 0);
     g_backup_fail = 1;
-    CHECK(bbu_apply(u, &e) == BBF_E_DISK_FULL && bbu_state_get(u) == BBU_STAGED);
+    CHECK(bbf_update_apply(u, &e) == BBF_E_DISK_FULL && bbf_update_state_get(u) == BBF_UPD_STAGED);
     g_backup_fail = 0;
-    CHECK(bbu_apply(u, &e) == BBF_OK && bbu_state_get(u) == BBU_PENDING_RESTART && g_backups == 1 && st_has(u, "\"restart_required\":true"));
-    bbu_close(u);
+    CHECK(bbf_update_apply(u, &e) == BBF_OK && bbf_update_state_get(u) == BBF_UPD_PENDING_RESTART && g_backups == 1 && st_has(u, "\"restart_required\":true"));
+    bbf_update_close(u);
 
-    /* ---- launcher: trial boots counted durably; never healthy -> rollback + data restore, no retry loop */
-    u = open_u(g_root, "1.0.0", pm, &ft, &e);
-    CHECK(bbu_boot_select(u, v, sizeof v, &e) == BBF_OK && !strcmp(v, "1.2.0") && bbu_state_get(u) == BBU_TRIAL);
-    fx_write_str(dp, "user data MIGRATED by 1.2.0 then crashed");                 /* the failed version touched data */
-    bbu_close(u);
-    u = open_u(g_root, "1.0.0", pm, &ft, &e);                                       /* crash: reopened by launcher */
-    CHECK(bbu_boot_select(u, v, sizeof v, &e) == BBF_OK && !strcmp(v, "1.2.0"));   /* attempt 2 of 2 */
-    bbu_close(u);
-    u = open_u(g_root, "1.0.0", pm, &ft, &e);
-    CHECK(bbu_boot_select(u, v, sizeof v, &e) == BBF_OK && !strcmp(v, "1.0.0"));   /* attempts exhausted -> old app */
-    CHECK(bbu_state_get(u) == BBU_ROLLED_BACK && g_restores == 1);
-    { size_t n; char *d = fx_read(dp, &n); CHECK(d && n == 12 && !memcmp(d, "user data v1", 12)); bbf_free(d); }   /* old data intact */
-    CHECK(st_has(u, "\"bad_versions\":[\"1.2.0\"]"));
-    CHECK(bbu_check(u, 1, &found, &e) == BBF_OK && found && st_has(u, "\"available\":\"1.1.0\""));   /* 1.2.0 never auto-retried */
-    bbu_close(u);
+    /* ---- launcher (Core) counts trial boots durably; never healthy -> Core rolls back, D restores data, no retry loop */
+    {
+        int trial = 0;
+        CHECK(!strcmp(launch(g_root, &trial), "1.2.0") && trial == 1);
+        u = open_u(g_root, "1.2.0", pm, &ft, &e);                                   /* the trial process starts... */
+        CHECK(bbf_update_state_get(u) == BBF_UPD_TRIAL);
+        fx_write_str(dp, "user data MIGRATED by 1.2.0 then crashed");             /* ...touches data and crashes */
+        bbf_update_close(u);
+        CHECK(!strcmp(launch(g_root, &trial), "1.2.0") && trial == 1);             /* attempt 2 of 2 */
+        CHECK(!strcmp(launch(g_root, &trial), "1.0.0") && trial == 0);             /* exhausted -> known-good */
+        u = open_u(g_root, "1.0.0", pm, &ft, &e);                                   /* old app: restore plan runs */
+        CHECK(bbf_update_state_get(u) == BBF_UPD_ROLLED_BACK && g_restores == 1 && st_has(u, "\"restore_pending\":false"));
+        { size_t n; char *d = fx_read(dp, &n); CHECK(d && n == 12 && !memcmp(d, "user data v1", 12)); bbf_free(d); }   /* old data intact */
+        CHECK(st_has(u, "\"bad_versions\":[\"1.2.0\"]"));
+        CHECK(bbf_update_check(u, 1, &found, &e) == BBF_OK && found && st_has(u, "\"available\":\"1.1.0\""));   /* 1.2.0 never auto-retried */
+        bbf_update_close(u);
+        u = open_u(g_root, "1.0.0", pm, &ft, &e);                                   /* restore is not repeated */
+        CHECK(g_restores == 1);
+        bbf_update_close(u);
+    }
 
     {   /* restart recovery: a staging directory left by a killed process is discarded at the next start */
         char r[700], rp[800], a[4096], x[900];
-        bbu *w;
+        bbf_update *w;
         fx_transport f5;
         fx_root(r, sizeof r, "upd-crash");
         snprintf(rp, sizeof rp, "%s/repo", r);
@@ -261,22 +296,23 @@ int main(void) {
         write_releases(rp, a);
         fx_transport_init(&f5, rp);
         w = open_u(r, "1.0.0", pm, &f5, &e);
-        CHECK(bbu_check(w, 1, &found, &e) == BBF_OK && found);
-        bbu_close(w);
-        snprintf(x, sizeof x, "%s/app/versions/1.2.0.staging/blueberry.exe", r);
+        CHECK(bbf_update_check(w, 1, &found, &e) == BBF_OK && found);
+        bbf_update_close(w);
+        snprintf(x, sizeof x, "%s/app/versions/1.2.0.staging/%s", r, BBF_ACTIVATION_ENTRY);
         { char d[900]; snprintf(d, sizeof d, "%s/app/versions/1.2.0.staging", r); bbf_mkdirs(d); }
         fx_write_str(x, "MZ partial");
         w = open_u(r, "1.0.0", pm, &f5, &e);
-        CHECK(!bbf_exists(x) && bbu_state_get(w) == BBU_AVAILABLE && st_has(w, "interrupted staging"));
-        CHECK(bbu_download_and_stage(w, NULL, &e) == BBF_OK);
-        bbu_close(w);
+        CHECK(!bbf_exists(x) && bbf_update_state_get(w) == BBF_UPD_AVAILABLE && st_has(w, "interrupted staging"));
+        CHECK(bbf_update_download_and_stage(w, NULL, &e) == BBF_OK);
+        bbf_update_close(w);
         bbf_rmtree(r);
     }
     /* ---- healthy update path, then a second update, explicit failure, and last-known-good recovery */
     {
         char r[700], rp[800], a[4096], b[4096], list[9000];
-        bbu *w;
+        bbf_update *w;
         fx_transport f3;
+        int trial;
         fx_root(r, sizeof r, "upd-ok");
         snprintf(rp, sizeof rp, "%s/repo", r);
         bbf_mkdirs(rp);
@@ -284,34 +320,47 @@ int main(void) {
         write_releases(rp, a);
         fx_transport_init(&f3, rp);
         w = open_u(r, "1.0.0", pm, &f3, &e);
-        CHECK(bbu_check(w, 1, &found, &e) == BBF_OK && found);
-        CHECK(bbu_download_and_stage(w, NULL, &e) == BBF_OK && bbu_apply(w, &e) == BBF_OK);
-        CHECK(bbu_boot_select(w, v, sizeof v, &e) == BBF_OK && !strcmp(v, "1.2.0"));
-        CHECK(bbu_health_ok(w, &e) == BBF_OK && !strcmp(bbu_current(w), "1.2.0") && st_has(w, "\"known_good\":\"1.0.0\""));
-        CHECK(bbu_boot_select(w, v, sizeof v, &e) == BBF_OK && !strcmp(v, "1.2.0"));
-        CHECK(bbu_check(w, 1, &found, &e) == BBF_OK && !found);                   /* replay of current: nothing */
+        CHECK(bbf_update_health_ok(w, &e) == BBF_OK && bbf_update_state_get(w) == BBF_UPD_IDLE);   /* no trial: no-op */
+        CHECK(bbf_update_health_failed(w, "x", &e) == BBF_E_STATE);
+        CHECK(bbf_update_check(w, 1, &found, &e) == BBF_OK && found);
+        CHECK(bbf_update_download_and_stage(w, NULL, &e) == BBF_OK && bbf_update_apply(w, &e) == BBF_OK);
+        CHECK(bbf_update_check(w, 1, &found, &e) == BBF_E_STATE);                  /* pending: no new check */
+        bbf_update_close(w);
+        CHECK(!strcmp(launch(r, &trial), "1.2.0") && trial == 1);
+        w = open_u(r, "1.2.0", pm, &f3, &e);
+        CHECK(bbf_update_state_get(w) == BBF_UPD_TRIAL);
+        CHECK(bbf_update_health_ok(w, &e) == BBF_OK && !strcmp(bbf_update_current(w), "1.2.0") && st_has(w, "\"known_good\":\"1.0.0\""));
+        CHECK(bbf_update_health_ok(w, &e) == BBF_OK);                              /* idempotent */
+        CHECK(!strcmp(launch(r, &trial), "1.2.0") && trial == 0);
+        CHECK(bbf_update_check(w, 1, &found, &e) == BBF_OK && !found);             /* replay of current: nothing */
         /* signed downgrade offered by the server is ignored (floor) */
         release(rp, "1.1.0", 0, b, sizeof b);
         write_releases(rp, b);
-        CHECK(bbu_check(w, 1, &found, &e) == BBF_OK && !found);
+        CHECK(bbf_update_check(w, 1, &found, &e) == BBF_OK && !found);
         /* 1.3.0: explicit health failure -> immediate rollback to 1.2.0 */
         release(rp, "1.3.0", 0, b, sizeof b);
         snprintf(list, sizeof list, "%s,%s", a, b);
         write_releases(rp, list);
-        CHECK(bbu_check(w, 1, &found, &e) == BBF_OK && found && bbu_download_and_stage(w, NULL, &e) == BBF_OK && bbu_apply(w, &e) == BBF_OK);
-        CHECK(bbu_boot_select(w, v, sizeof v, &e) == BBF_OK && !strcmp(v, "1.3.0"));
-        CHECK(bbu_health_failed(w, "fixture: health probe failed", &e) == BBF_E_STATE && !strcmp(bbu_current(w), "1.2.0"));
-        CHECK(bbu_boot_select(w, v, sizeof v, &e) == BBF_OK && !strcmp(v, "1.2.0"));
-        CHECK(bbu_check(w, 1, &found, &e) == BBF_OK && !found);                   /* failed 1.3.0 not offered again */
+        CHECK(bbf_update_check(w, 1, &found, &e) == BBF_OK && found && bbf_update_download_and_stage(w, NULL, &e) == BBF_OK && bbf_update_apply(w, &e) == BBF_OK);
+        bbf_update_close(w);
+        CHECK(!strcmp(launch(r, &trial), "1.3.0") && trial == 1);
+        w = open_u(r, "1.3.0", pm, &f3, &e);
+        CHECK(bbf_update_health_failed(w, "fixture: health probe failed", &e) == BBF_E_STATE && !strcmp(bbf_update_current(w), "1.2.0"));
+        bbf_update_close(w);
+        CHECK(!strcmp(launch(r, &trial), "1.2.0") && trial == 0);
+        w = open_u(r, "1.2.0", pm, &f3, &e);
+        CHECK(bbf_update_state_get(w) == BBF_UPD_ROLLED_BACK);
+        CHECK(bbf_update_check(w, 1, &found, &e) == BBF_OK && !found);             /* failed 1.3.0 not offered again */
         /* explicit last-known-good recovery to the retained 1.0.0: original core has no signed update manifest */
-        CHECK(bbu_recover_last_known_good(w, &e) == BBF_E_VERIFY);
-        bbu_close(w);
+        CHECK(bbf_update_recover_last_known_good(w, &e) == BBF_E_VERIFY);
+        bbf_update_close(w);
         bbf_rmtree(r);
     }
-    {   /* last-known-good recovery between two signed updates */
+    {   /* last-known-good recovery between two signed updates; DEC-011 boundary; retention */
         char r[700], rp[800], a[4096], b[4096], list[9000];
-        bbu *w;
+        bbf_update *w;
         fx_transport f4;
+        int trial;
         fx_root(r, sizeof r, "upd-lkg");
         snprintf(rp, sizeof rp, "%s/repo", r);
         bbf_mkdirs(rp);
@@ -319,45 +368,61 @@ int main(void) {
         write_releases(rp, a);
         fx_transport_init(&f4, rp);
         w = open_u(r, "1.0.0", pm, &f4, &e);
-        bbu_check(w, 1, &found, &e); bbu_download_and_stage(w, NULL, &e); bbu_apply(w, &e); bbu_boot_select(w, v, sizeof v, &e); bbu_health_ok(w, &e);
+        bbf_update_check(w, 1, &found, &e); bbf_update_download_and_stage(w, NULL, &e); bbf_update_apply(w, &e); bbf_update_close(w);
+        launch(r, &trial);
+        w = open_u(r, "1.2.0", pm, &f4, &e); bbf_update_health_ok(w, &e);
         release(rp, "1.3.0", 0, b, sizeof b);
         snprintf(list, sizeof list, "%s,%s", a, b);
         write_releases(rp, list);
-        bbu_check(w, 1, &found, &e); bbu_download_and_stage(w, NULL, &e); bbu_apply(w, &e); bbu_boot_select(w, v, sizeof v, &e);
-        CHECK(bbu_health_ok(w, &e) == BBF_OK && !strcmp(bbu_current(w), "1.3.0"));
-        CHECK(bbu_recover_last_known_good(w, &e) == BBF_OK && !strcmp(bbu_current(w), "1.2.0"));
-        CHECK(bbu_recover_last_known_good(w, &e) == BBF_OK && !strcmp(bbu_current(w), "1.3.0"));   /* and back */
-        {   /* 1.4.0 makes 1.2.0 collectable: kept while in use / without a hook, removed otherwise */
+        bbf_update_check(w, 1, &found, &e); bbf_update_download_and_stage(w, NULL, &e); bbf_update_apply(w, &e); bbf_update_close(w);
+        launch(r, &trial);
+        w = open_u(r, "1.3.0", pm, &f4, &e);
+        CHECK(bbf_update_health_ok(w, &e) == BBF_OK && !strcmp(bbf_update_current(w), "1.3.0"));
+        /* D11-8: an installation migrated to packages.db never recovers to a build that predates it */
+        cJSON_AddNumberToObject(pm->reg, "registry_format", 2);
+        CHECK(bbf_update_recover_last_known_good(w, &e) == BBF_E_INCOMPATIBLE && !strcmp(bbf_update_current(w), "1.3.0"));
+        cJSON_DeleteItemFromObjectCaseSensitive(pm->reg, "registry_format");
+        CHECK(bbf_update_recover_last_known_good(w, &e) == BBF_OK && !strcmp(bbf_update_current(w), "1.2.0"));
+        CHECK(!strcmp(launch(r, &trial), "1.2.0") && trial == 0);
+        CHECK(bbf_update_recover_last_known_good(w, &e) == BBF_E_STATE);           /* Core keeps no second step back */
+        bbf_update_close(w);
+        {   /* 1.4.0 from 1.2.0 makes 1.3.0 collectable: kept while in use / without a hook, removed otherwise */
             char c[4096], list3[14000], x[900];
             int removed = -1;
             release(rp, "1.4.0", 0, c, sizeof c);
             snprintf(list3, sizeof list3, "%s,%s,%s", a, b, c);
             write_releases(rp, list3);
-            bbu_check(w, 1, &found, &e); bbu_download_and_stage(w, NULL, &e); bbu_apply(w, &e); bbu_boot_select(w, v, sizeof v, &e);
-            CHECK(bbu_health_ok(w, &e) == BBF_OK && !strcmp(bbu_current(w), "1.4.0"));
-            CHECK(bbu_gc(w, &removed, &e) == BBF_E_UNAVAILABLE && removed == 0);               /* no in-use hook: keep */
-            bbu_close(w);
-            g_use_hook = 1; g_in_use_120 = 1;
-            w = open_u(r, "1.0.0", pm, &f4, &e);
-            CHECK(bbu_gc(w, &removed, &e) == BBF_OK && removed == 0);                            /* mapped: keep */
-            g_in_use_120 = 0;
-            CHECK(bbu_gc(w, &removed, &e) == BBF_OK && removed == 1);
-            snprintf(x, sizeof x, "%s/app/versions/1.2.0", r);
+            w = open_u(r, "1.2.0", pm, &f4, &e);
+            CHECK(bbf_update_check(w, 1, &found, &e) == BBF_OK && found && bbf_update_download_and_stage(w, NULL, &e) == BBF_OK && bbf_update_apply(w, &e) == BBF_OK);
+            bbf_update_close(w);
+            launch(r, &trial);
+            w = open_u(r, "1.4.0", pm, &f4, &e);
+            CHECK(bbf_update_health_ok(w, &e) == BBF_OK && !strcmp(bbf_update_current(w), "1.4.0"));
+            CHECK(bbf_update__gc(w, &removed, &e) == BBF_E_UNAVAILABLE && removed == 0);       /* no in-use hook: keep */
+            bbf_update_close(w);
+            g_use_hook = 1; g_in_use_130 = 1;
+            w = open_u(r, "1.4.0", pm, &f4, &e);
+            CHECK(bbf_update__gc(w, &removed, &e) == BBF_OK && removed == 0);                    /* mapped: keep */
+            g_in_use_130 = 0;
+            CHECK(bbf_update__gc(w, &removed, &e) == BBF_OK && removed == 1);
+            snprintf(x, sizeof x, "%s/app/versions/1.3.0", r);
             CHECK(!bbf_exists(x));
-            snprintf(x, sizeof x, "%s/app/versions/1.3.0/blueberry.exe", r);
+            snprintf(x, sizeof x, "%s/app/versions/1.2.0/%s", r, BBF_ACTIVATION_ENTRY);
             CHECK(bbf_exists(x));                                                                /* known-good kept */
+            snprintf(x, sizeof x, "%s/app/versions/1.0.0/%s", r, BBF_ACTIVATION_ENTRY);
+            CHECK(bbf_exists(x));                                                                /* never D's to delete */
             g_use_hook = 0;
         }
         {   /* tampered retained version is refused */
             char x[900];
-            snprintf(x, sizeof x, "%s/app/versions/1.3.0/lib/core.txt", r);
+            snprintf(x, sizeof x, "%s/app/versions/1.2.0/lib/core.txt", r);
             fx_write_str(x, "tampered");
-            CHECK(bbu_recover_last_known_good(w, &e) == BBF_E_VERIFY && !strcmp(bbu_current(w), "1.4.0"));
+            CHECK(bbf_update_recover_last_known_good(w, &e) == BBF_E_VERIFY && !strcmp(bbf_update_current(w), "1.4.0"));
         }
-        bbu_close(w);
+        bbf_update_close(w);
         bbf_rmtree(r);
     }
-    printf("NOT RUN (BLOCKED): real Windows EXE/DLL replacement + restart helper (A launcher, REQ D-08); Authenticode; live GitHub Releases\n");
+    printf("NOT RUN (BLOCKED): real process replacement/restart through the launcher, signed distribution, Authenticode, elevated install, live GitHub Releases\n");
     bbf_pkg_close(pm);
     bbf_pkg_close(empty);
     bbf_rmtree(g_root);

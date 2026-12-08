@@ -2,7 +2,7 @@
  * Provenance: PR #9 spikes/unified_foundation/src/core/bbf_pkg.c bbf_pkg_open/close/active/list_json/provider/pin
  * @ e078bf7, adapted to the contract v1.0.0 signatures (config struct, err out-params) and the JSON registry seam. */
 #include "pkg_internal.h"
-#include "bbu_update.h"
+#include "bbf_update_internal.h"
 #if PKG_BACKEND_PKGREG
 #include "bbf/bbf_pkgreg.h"
 #endif

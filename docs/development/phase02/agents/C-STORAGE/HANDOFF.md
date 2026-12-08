@@ -256,3 +256,50 @@ storage already records the commit rev of every fence event. It also asks A to d
    {journal_retire, fence_clear}. Never open SQLite.
 3. D: check `bbf_pkgreg_fenced` before install; apply the interim post-pin re-check until CR-C-06.
 4. Consumers of `bbf_pin_list_json` must ignore unknown keys (only additive keys were added).
+
+### Checkpoints (remote SHAs, verified after each push)
+| Commit | Content | Windows CI |
+|---|---|---|
+| `7bb650a02ac91093bf8e57b6443f64b87e1d3a59` | merge of `2baa1ed` | push run 48108352756, PR run 48108372531: release / debug-asserts / stubs **success** |
+| `68d1314e1cfb9ade5c720c117e3274a76516c73e` | checkpoint 1: public `bbf_pkgreg`, CR-C-05, F-34, D11 | runs 48113372225 / 48113390752 / 48113430473: **build failure** in release + debug-asserts (`test_storage_pkgreg.c:55`, `-Werror=unused-but-set-variable`, runner GCC); stubs success |
+| `0024cf090f164df480754ba2051d4a403a3d7fa7` | checkpoint 2: warning fix, CR-C-06, HANDOFF | runs 48115357843 / 48115360562 / 48115370154: release + debug-asserts **1 failure**: `test_storage_settings` live-writer race, saves 101–102 of 300 → BBF_E_BUSY (F-37 below); stubs success |
+| `494667cdd65a0bb6087dafffa6734d5d9a8487f5` | checkpoint 3: bounded retry on BUSY in atomic writes | **success, all configs**: push 48118245884 (jobs 147661417515 release, 147661416700 debug-asserts, 147661417269 stubs); PR 48118260189 (147661468874, 147661469465, 147661469360); heavy dispatch 48118249215 (147661438506 release, 147661438054 debug-asserts, 147661438547 stubs) |
+
+### Verified evidence: `494667c`, heavy dispatch run 48118249215
+| Config (job) | CTest | Storage suites | E QA (accepted suites, unmodified) | Heavy |
+|---|---|---|---|---|
+| release (147661438506) | 48/48 passed; 2 **Skipped**: qa_packages, qa_ui (E BLOCKED on D/B, not storage) | all 10 pass | qa_storage 34/0, qa_settings 13/0, qa_storage_mp 7/0, verdict PASS | test_lifecycle_soak 1/1 (8/0, 300 cycles) |
+| debug-asserts (147661438054) | 48/48 passed; same 2 Skipped | all 10 pass, with fault injection | same, PASS | 1/1 |
+| stubs (147661438547) | 38/38 passed; Skipped: qa_crypto, qa_storage, qa_settings, qa_packages, qa_ui, qa_storage_mp (BLOCKED by stub configuration, as designed) | test_storage_seed incl. `bbf_pkgreg` stubs (all NOT_IMPLEMENTED, fenced < 0) | n/a (stub) | NOT RUN (the workflow runs heavy only in non-stub configs) |
+
+Storage markers on Windows (release and debug-asserts): `registry_basics`, `registry_crash`, `registry_cas_processes` (4
+processes × 50 CAS increments, no lost update), `registry_disk_full`, `registry_legacy`, `registry_refusals`,
+`restore_busy_other_process`, `registry_backup_restore`, `pin_interleavings` (fence set / fence retired before P2 /
+registry restored), `pin_stale_reporting`, `pin_restore_reconcile`, `workspace_set_fail_closed`, `pkgreg_long_path`,
+`settings_orphan_temps`, `settings_live_writer_race`, `asset_path_policy`, `cross_process_lock`, long workspace DB path
+318 units, `sharing_violation=checked` (A's long-path suite). The `OBSERVED CR-C-06 residual ... BBF_OK` line prints in both
+configs; it is an observation, not a pass.
+
+### Skipped / BLOCKED / NOT RUN (listed separately, never counted as passes)
+- **Release:** `settings_disk_full` and `restore_disk_full` (settings, winpaths, pkgreg) are NOT RUN, because fault
+  injection is compiled out. They run and pass in debug-asserts. The SQLite-VFS disk-full cases (`registry_disk_full`,
+  `test_storage_faults`) run in every config.
+- qa_packages (3 BLOCKED) and qa_ui (1 BLOCKED): E suites waiting on D/B; not storage.
+- Stubs: every real-implementation QA suite is BLOCKED by configuration; heavy NOT RUN.
+- `reason_online_only` / CLOUD_PROVIDER: NOT RUN (A's suite; needs a real cloud placeholder).
+- Long paths with live sharing violations on the *same* long path: covered only by A's `test_longpath`
+  (`sharing_violation=checked`), not by a storage-specific long-path sharing case.
+- Local Linux (non-authoritative): A's `test_file` fails one hard-link APPEND case in this sandbox (A-owned, unrelated). One
+  `-j8` run showed a single failed reopen after the killed restore in `test_storage_ext`; it did not reproduce in 10 further
+  parallel runs or on Windows, and a diagnostic message is now printed if it recurs.
+
+### F-37 (to A, P3): platform reader blocks rename-over
+`bbf__read_chunks` (`bbf_read_file`, `bbf_sha256_file`) opens with `FILE_SHARE_READ | FILE_SHARE_WRITE`, without
+`FILE_SHARE_DELETE`. So `bbf_write_file_atomic`'s final `MoveFileExW` fails (BUSY) while another process reads the
+target. No data is lost. Storage retries up to 20 × 25 ms (`bb_stg_write_file_atomic`). Suggested fix (A): add
+`FILE_SHARE_DELETE` to the reader. Evidence: run 48115357843, `test_storage_settings` "save 101: settings not saved".
+
+### Candidate
+Storage candidate head for acceptance: `494667cdd65a0bb6087dafffa6734d5d9a8487f5` (code). The HANDOFF-only commit after it
+is `[skip ci]` and changes no code. Nothing has been merged; no main/integration change, release, deployment, waiver or
+Phase 03 work.

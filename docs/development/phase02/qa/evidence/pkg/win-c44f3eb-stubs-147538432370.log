@@ -1,0 +1,20 @@
+30: [PASS] app/APP-01: headless composition root starts with an explicit data root
+30: [PASS] app/APP-02: every service reports a valid status; platform OK (4 OK, 4 not implemented/unavailable)
+30: [PASS] app/APP-03: headless start does not claim a UI
+30: [PASS] app/APP-04: out-of-range service never OK
+30: [PASS] app/APP-05: startup report labels the engineering build
+30: [PASS] app/APP-06: run() in headless mode does not pretend to show a window (BBF_E_NOT_IMPLEMENTED)
+30: [PASS] app/APP-07: no network transfer at launch/shutdown (transport calls=0)
+30: [PASS] app/APP-08: 50 init/shutdown cycles, no network (cpu 0.016 s)
+30: QA-SUMMARY suite=app pass=8 fail=0 blocked=0 open=0 unavailable_by_config=0 verdict=PASS
+31: [BLOCKED] storage_mp/MP-01..MP-07: pending implementation acceptance: no bbf_store_restore/bbf_store_downgrade implementation in this tree (bbf_storage_ext.h, C-STORAGE); two-process exclusion not executed
+31: QA-SUMMARY suite=storage_mp pass=0 fail=0 blocked=1 open=0 unavailable_by_config=0 verdict=BLOCKED
+32: QA-SUMMARY suite=cr002 pass=0 fail=0 blocked=0 open=0 unavailable_by_config=1 verdict=UNAVAILABLE-BY-CONFIG
+100% tests passed out of 31
+	 18 - qa_crypto (Skipped)
+	 26 - qa_storage (Skipped)
+	 27 - qa_settings (Skipped)
+	 28 - qa_packages (Skipped)
+	 29 - qa_ui (Skipped)
+	 31 - qa_storage_mp (Skipped)
+	 32 - qa_cr002 (Skipped)

@@ -66,7 +66,11 @@ Plan (B implements, A reviews; vendored patches with SHA-256 and strict apply, a
 5. **Upstream:** offer patches to CUI upstream; the Blueberry fork remains the pinned commit + patches, no silent fork.
 Until then E reports these checks as BLOCKED/NOT RUN, never PASS.
 
-## Icons — Lucide (owner confirmation 2026-12-08)
+## Icons — Hugeicons Stroke Rounded (owner decision 2026-12-08, PH02-DEC-021; supersedes the Lucide direction below)
+B implements the migration in `src/ui/**` (assets, notices, licence check for DEC-007); no competing icon system. The
+Lucide notes below are historical until B completes the migration.
+
+## Icons — Lucide (owner confirmation 2026-12-08, superseded by PH02-DEC-021)
 Lucide `0.468.0` is the visual baseline (PH02-DEC-005 decided), under ISC with brand-icon trademark obligations
 (`THIRD_PARTY_NOTICES.md`). B's report: CUI widgets still draw glyphs from CUI's embedded icon font (Lucide 1.69).
 Request to B (posted on PR #14): replace CUI icon-font usage with the 0.468.0 vector set (or pin CUI's font to glyphs
@@ -89,6 +93,26 @@ results (loopback transport, fixture releases, test trust) are never production 
 | D-07 | public `bbf_update.h` | **Deferred to CR-002** (after D1 E verdict; interface derived from D's private `src/update/bbu_update.h`). No public update contract in v1.1.0. | DEFERRED | CR-002 |
 | D-08 | launcher/restart helper + Windows evidence for versioned EXE/DLL activation | **Not in this round** (production updater). Stays **BLOCKED / NOT RUN**; the related P0 acceptance items are not waived. | BLOCKED | owner schedules after CR-002 |
 | F-08 | shared strict SemVer | **Resolved** (CR-001 item 4 + r2 F-13/F-15/F-17). D must use `bbf_version_package_valid` for package versions and `bbf_version_identical` for identity. | RESOLVED | D aligns manifests/catalogue/pins |
+
+## D requests — CR-002 status (2026-12-08, contract v1.2.0 proposal, pending E review)
+
+| Request | CR-002 disposition | Status |
+|---|---|---|
+| D-01 | `bbf_net.h`: authorized WinHTTP transport, policy and metadata; `bbf_net_transport()` adapter for D's existing seam | IMPLEMENTED (A), pending E; D adoption is D's |
+| D-02 | `bbf_file.h`: bounded no-follow streaming + `bbf_path_is_link` | IMPLEMENTED (A), pending E; D streaming extraction is D's |
+| D-05 | `bbf_pkg_trust_gate` (A adapter) + `src/app` wiring, fail-closed without a package manager | IMPLEMENTED (A), pending E |
+| D-07 | `bbf_update.h` public interface | INTERFACE (A), implementation D |
+| D-08 | `bbf_activation.h` + `blueberry-launcher` (Core portions) | IMPLEMENTED (A), pending E; D policy portions and clean-machine EXE/DLL upgrade evidence remain D / Phase 09; P0 not waived |
+
+## CR-002 r2 (2026-12-08) — B/C shared requests
+
+| Request | Disposition | Status |
+|---|---|---|
+| B REQ-6 cancel by id | `bbf_jobs_cancel_id` (finished → `BBF_E_STATE`, unknown → `BBF_E_NOT_FOUND`) | IMPLEMENTED (A), pending E |
+| B REQ-7 refusal reason | `bbf_path_check_local` + `bbf_path_reason` (no hydration) | IMPLEMENTED (A), pending E; ONLINE_ONLY manual |
+| B REQ-8 UIA import | not needed; runtime System32-only loader kept | CLOSED (no A change) |
+| C CR-C-05 (1)(2) long paths, BUSY | shared helpers | IMPLEMENTED (A), pending E; C removes shims |
+| C CR-C-05 (3) / DEC-011 registry | `bbf_pkgreg.h` | INTERFACE (A), implementation C, adoption D |
 
 ## F-22 — cloud-file placeholders (owner disposition 2026-12-08, CR-001 r4)
 

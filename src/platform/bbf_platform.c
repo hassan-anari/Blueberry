@@ -9,6 +9,7 @@
 #endif
 #include "bbf/bbf_platform.h"
 #include "bbf_platform_internal.h"
+#include "bbf_net_internal.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -131,6 +132,7 @@ int bbf_net_set_transport(const bbf_transport *t) {
     g_transport = t;
     return BBF_OK;
 }
+const bbf_transport *bbf__net_registered_transport(void) { return g_transport; }   /* CR-002: bbf_net authorization */
 
 /* URL / source policy (F-02 fix, A1). Fail closed on anything not positively recognised.
  *   - control characters, backslashes or '%' inside a URL authority, userinfo ('@'), empty host, non-numeric or

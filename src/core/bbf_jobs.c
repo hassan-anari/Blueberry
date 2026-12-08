@@ -347,6 +347,27 @@ int bbf_jobs_cancel_owner(bbf_jobs *js, const char *owner) {
     return n;
 }
 
+int bbf_jobs_cancel_id(bbf_jobs *js, uint64_t id) {
+    bbf_job *j;
+    int r = BBF_E_NOT_FOUND, i;
+    if (!js || id == 0) return BBF_E_ARG;
+    bbf_mutex_lock(js->mu);
+    for (j = js->all; j; j = j->all_next) {
+        if (j->id != id) continue;
+        if (j->state == BBF_JOB_DONE) r = BBF_E_STATE;
+        else {
+            if (!j->cancel) { j->cancel = 1; bump(js); }
+            r = BBF_OK;
+        }
+        break;
+    }
+    if (r == BBF_E_NOT_FOUND)                          /* finished and released: still known from the history ring */
+        for (i = 0; i < js->hist_count; i++)
+            if (js->history[i].id == id) { r = BBF_E_STATE; break; }
+    bbf_mutex_unlock(js->mu);
+    return r;
+}
+
 uint64_t bbf_jobs_sequence(bbf_jobs *js) {
     uint64_t s;
     if (!js) return 0;

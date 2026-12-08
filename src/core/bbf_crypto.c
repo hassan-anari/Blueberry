@@ -88,25 +88,27 @@ int bbf_sha256_hex(const void *d, size_t n, char out[65]) {
     return BBF_OK;
 }
 
+typedef struct sha_acc { bbf_sha256_ctx c; uint64_t total; } sha_acc;
+static int sha_take(void *u, const void *d, size_t n) {
+    sha_acc *a = (sha_acc *)u;
+    bbf_sha256_update(&a->c, d, n);
+    a->total += n;
+    return BBF_OK;
+}
+/* CR-C-05: long paths and BBF_E_BUSY for a sharing violation come from the platform reader (bbf__read_chunks) */
 int bbf_sha256_file(const char *path, char out[65], uint64_t *bytes) {
-    bbf_sha256_ctx c;
+    sha_acc a;
     uint8_t h[32];
-    unsigned char buf[65536];
-    uint64_t total = 0;
-    size_t n;
-    FILE *f;
+    int r;
     if (out) out[0] = 0;
     if (bytes) *bytes = 0;
     if (!path || !out) return BBF_E_ARG;
-    f = bbf__fopen_utf8(path, "rb");
-    if (!f) return bbf_exists(path) ? BBF_E_IO : BBF_E_NOT_FOUND;
-    bbf_sha256_init(&c);
-    while ((n = fread(buf, 1, sizeof buf, f)) > 0) { bbf_sha256_update(&c, buf, n); total += n; }
-    if (ferror(f)) { fclose(f); return BBF_E_IO; }
-    fclose(f);
-    bbf_sha256_final(&c, h);
+    bbf_sha256_init(&a.c);
+    a.total = 0;
+    if ((r = bbf__read_chunks(path, sha_take, &a)) != BBF_OK) return r;
+    bbf_sha256_final(&a.c, h);
     bbf_hex_encode(h, 32, out);
-    if (bytes) *bytes = total;
+    if (bytes) *bytes = a.total;
     return BBF_OK;
 }
 

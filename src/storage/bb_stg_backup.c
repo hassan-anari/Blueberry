@@ -12,7 +12,10 @@
  *    lock shared, so either is BBF_E_BUSY with nothing changed. A killed holder's lock is released by the OS.
  * Crash safety of restore: the live DB is checkpointed (WAL emptied) and snapshotted; the verified copy is staged as
  * workspace.db.restoring; -wal/-shm are removed; the staged file is renamed over workspace.db. A crash at any point
- * leaves either the old database or the restored one, plus the pre-restore snapshot. */
+ * leaves either the old database or the restored one, plus the pre-restore snapshot.
+ * D11-6: before activation a pins.reconcile marker is written; the next open marks the restored unreleased pins
+ * "restored" (bb_stg_recover). A crash before activation leaves the marker with the old database, whose pins are then
+ * marked restored too: conservative (they stay counted and are only re-labelled). */
 #include "bb_stg_internal.h"
 #include <string.h>
 
@@ -105,7 +108,6 @@ static int restore_locked(const bbf_store_config *cfg, const char *workspace_id,
                           const char *dbp, bbf_error *err) {
     char staged[BB_STG_PATH_MAX + 16], p[BB_STG_PATH_MAX + 8], keep[BB_STG_PATH_MAX];
     int rc, schema = 0;
-    (void)dir;
     rc = verify_backup(backup_path, workspace_id, &schema, err);
     if (rc) return rc;
     if (bb_stg_exists(dbp) == 1) {
@@ -116,6 +118,13 @@ static int restore_locked(const bbf_store_config *cfg, const char *workspace_id,
     rc = bb_stg_copy_file(backup_path, staged);
     if (rc) { bb_stg_remove(staged); return bbf_err(err, rc, "storage", rc == BBF_E_DISK_FULL ? "disk full while staging the restore" : "cannot stage restore"); }
     bbf_crash_point("storage.restore.staged");
+    {   /* D11-6: the restored pins must be reconciled at the next open; durable before the restored file goes live */
+        char mk[BB_STG_PATH_MAX];
+        if (bb_stg_join(mk, sizeof mk, dir, BB_STG_PIN_RECONCILE) || bb_stg_write_file_atomic(mk, "1\n", 2) != BBF_OK) {
+            bb_stg_remove(staged);
+            return bbf_err(err, BBF_E_IO, "storage", "cannot record pin reconciliation: restore not activated");
+        }
+    }
     snprintf(p, sizeof p, "%s-wal", dbp); bb_stg_remove(p);
     snprintf(p, sizeof p, "%s-shm", dbp); bb_stg_remove(p);
     rc = bb_stg_rename(staged, dbp);

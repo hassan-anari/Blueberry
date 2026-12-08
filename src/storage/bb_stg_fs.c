@@ -1,25 +1,23 @@
 /* C-STORAGE file and OS helpers: forwards to the shared platform (CR-C-04, INTEGRATION_ENABLEMENT.md).
  *
- * Forwarded (one implementation of UTF-8 -> UTF-16 W APIs, error mapping and fault injection, owned by A):
+ * Forwarded (one implementation of UTF-8 -> UTF-16 W APIs, long paths, error mapping and fault injection, owned by A):
  *   join -> bbf_path_join; exists/mkdirs/remove/rename -> bbf_exists/bbf_mkdirs/bbf_remove/bbf_rename;
- *   read -> bbf_read_file (+ C's max_bytes guard); atomic write -> bbf_write_file_atomic ("<path>.tmp", flush, rename,
- *   BBF_E_DISK_FULL, crash point fs.atomic.before_rename); sha256 -> bbf_sha256_file; random/uuid/id check ->
- *   bbf_random_bytes/bbf_uuid_v4/bbf_uuid_is_canonical; disk-full injection -> bbf_fault_set (BBF_FAULT_INJECTION).
- * Private by the CR-C-04 table (no contract equivalent): stat, list_dir, copy_file, rmdir.
- * Long-path shim (CR-C-05, A): the platform helpers pass paths to Win32 without the \\?\ prefix and bbf_mkdirs uses
- * a 1024-byte buffer, so a path at or beyond MAX_PATH fails there. For a Windows drive path of >= BB_STG_LONG bytes
- * only, storage uses its own \\?\-prefixed W API calls below (same semantics, same error mapping). Every shorter path,
- * and every path on POSIX, goes to the platform. The shim is removed when A's helpers accept long paths. */
+ *   read -> bbf_read_file (+ C's max_bytes guard); atomic write -> bbf_write_file_atomic (unique "<path>.<pid>-<n>.tmp",
+ *   flush, rename, BBF_E_DISK_FULL, crash point fs.atomic.before_rename); sha256 -> bbf_sha256_file (BBF_E_BUSY on a
+ *   sharing/lock violation since CR-C-05); random/uuid/id check -> bbf_random_bytes/bbf_uuid_v4/bbf_uuid_is_canonical.
+ * CR-C-05 (accepted, contract v1.2.0): the platform helpers take long drive paths themselves, so storage's former
+ * "\\?\" long-path shim (lp_*) and its sha256 BUSY re-classification are removed; every forwarded call goes to the
+ * platform whatever the path length.
+ * Private by the CR-C-04 table (no contract equivalent): stat, list_dir, copy_file, rmdir, the OS workspace lock and
+ * the temp-orphan classification. Their UTF-16 conversion (wpath) applies exactly the platform rule (bbf_fs.c
+ * wide()): only a drive path whose UTF-16 form reaches 240 units is normalised with GetFullPathNameW and then given
+ * the "\\?\" prefix; UNC, device and other rooted forms pass verbatim (and are refused by bbf_path_is_local where a
+ * caller requires locality). */
 #if !defined(_WIN32)
 #define _POSIX_C_SOURCE 200809L
 #endif
 #include "bb_stg_internal.h"
 #include "bbf/bbf_crypto.h"
-#if defined(__GNUC__)
-#define BB_STG_LP static __attribute__((unused))
-#else
-#define BB_STG_LP static
-#endif
 #include <stdlib.h>
 #include <string.h>
 
@@ -35,36 +33,40 @@
 #include <sys/file.h>
 #include <fcntl.h>
 #include <sys/stat.h>
+#include <signal.h>
 #include <sys/types.h>
 #include <unistd.h>
 #endif
 
-#define BB_STG_LONG 240   /* UTF-8 bytes; >= the UTF-16 length, so every path the platform cannot take lands here */
 #if defined(_WIN32)
-static int is_long(const char *p) {
-    return p && strlen(p) >= BB_STG_LONG && p[0] && p[1] == ':' && (p[2] == '\\' || p[2] == '/');
-}
-#else
-#define is_long(p) 0
-#endif
-
-#if defined(_WIN32)
-/* UTF-8 -> UTF-16 with \\?\ prefix for absolute drive paths that would exceed MAX_PATH. Owned (free). */
+/* UTF-8 -> UTF-16 for the private W calls, the platform's long-path rule (see the file comment). Owned (free). */
 static wchar_t *wpath(const char *p) {
-    int n, extra = 0, i;
-    wchar_t *w;
-    size_t len;
+    int n;
+    wchar_t *w, *full, *o;
+    DWORD need, got;
+    size_t fl;
     if (!p) return NULL;
-    len = strlen(p);
-    if (len >= 200 && ((p[0] && p[1] == ':' && (p[2] == '\\' || p[2] == '/')))) extra = 4;
     n = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, p, -1, NULL, 0);
-    if (n <= 0) return NULL;
-    w = (wchar_t *)malloc(sizeof(wchar_t) * (size_t)(n + extra));
+    if (n <= 0) return NULL;                         /* invalid UTF-8 is refused, never guessed */
+    w = (wchar_t *)malloc(sizeof(wchar_t) * (size_t)n);
     if (!w) return NULL;
-    if (extra) { w[0] = L'\\'; w[1] = L'\\'; w[2] = L'?'; w[3] = L'\\'; }
-    MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, p, -1, w + extra, n);
-    if (extra) for (i = extra; w[i]; i++) if (w[i] == L'/') w[i] = L'\\';   /* \\?\ disables / translation */
-    return w;
+    if (MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, p, -1, w, n) <= 0) { free(w); return NULL; }
+    if (wcslen(w) < 240 || w[0] == L'\\' || w[0] == L'/') return w;   /* short, or rooted: verbatim */
+    need = GetFullPathNameW(w, 0, NULL, NULL);
+    if (need == 0 || need > 32767) return w;
+    full = (wchar_t *)malloc(sizeof(wchar_t) * (need + 1));
+    if (!full) { free(w); return NULL; }
+    got = GetFullPathNameW(w, need + 1, full, NULL);
+    if (got == 0 || got > need) { free(full); return w; }
+    free(w);
+    fl = wcslen(full);
+    if (fl < 240 || !(((full[0] | 0x20) >= L'a' && (full[0] | 0x20) <= L'z') && full[1] == L':' && full[2] == L'\\')) return full;
+    o = (wchar_t *)malloc(sizeof(wchar_t) * (fl + 5));
+    if (!o) { free(full); return NULL; }
+    wcscpy(o, L"\\\\?\\");
+    wcscat(o, full);
+    free(full);
+    return o;
 }
 static int werr(DWORD e) {
     if (e == ERROR_DISK_FULL || e == ERROR_HANDLE_DISK_FULL) return BBF_E_DISK_FULL;
@@ -80,80 +82,6 @@ static int perr(int e) {
     return BBF_E_IO;
 }
 #endif
-
-BB_STG_LP int lp_exists(const char *path) {
-#if defined(_WIN32)
-    wchar_t *w = wpath(path);
-    DWORD a;
-    if (!w) return 0;
-    a = GetFileAttributesW(w);
-    free(w);
-    if (a == INVALID_FILE_ATTRIBUTES) return 0;
-    return (a & FILE_ATTRIBUTE_DIRECTORY) ? 2 : 1;
-#else
-    struct stat st;
-    if (!path || stat(path, &st) != 0) return 0;
-    return S_ISDIR(st.st_mode) ? 2 : 1;
-#endif
-}
-
-BB_STG_LP int lp_mkdirs(const char *path) {
-    char buf[BB_STG_PATH_MAX];
-    size_t i, n;
-    if (!path || !path[0]) return BBF_E_ARG;
-    n = strlen(path);
-    if (n >= sizeof buf) return BBF_E_ARG;
-    memcpy(buf, path, n + 1);
-    for (i = 1; i <= n; i++) {
-        if (buf[i] == '/' || buf[i] == '\\' || buf[i] == 0) {
-            char c = buf[i];
-            if (i == 2 && buf[1] == ':') continue;     /* "C:" drive */
-            buf[i] = 0;
-            if (buf[0] && !lp_exists(buf)) {
-#if defined(_WIN32)
-                wchar_t *w = wpath(buf);
-                BOOL ok = w ? CreateDirectoryW(w, NULL) : FALSE;
-                DWORD e = GetLastError();
-                free(w);
-                if (!ok && e != ERROR_ALREADY_EXISTS) return werr(e);
-#else
-                if (mkdir(buf, 0700) != 0 && errno != EEXIST) return perr(errno);
-#endif
-            }
-            buf[i] = c;
-        }
-    }
-    return lp_exists(path) == 2 ? BBF_OK : BBF_E_IO;
-}
-
-BB_STG_LP int lp_remove(const char *path) {
-#if defined(_WIN32)
-    wchar_t *w = wpath(path);
-    BOOL ok;
-    DWORD e;
-    if (!w) return BBF_E_ARG;
-    ok = DeleteFileW(w);
-    e = GetLastError();
-    free(w);
-    return ok ? BBF_OK : werr(e);
-#else
-    if (!path) return BBF_E_ARG;
-    return unlink(path) == 0 ? BBF_OK : perr(errno);
-#endif
-}
-
-BB_STG_LP int lp_rename(const char *src, const char *dst) {
-#if defined(_WIN32)
-    wchar_t *a = wpath(src), *b = wpath(dst);
-    BOOL ok = (a && b) ? MoveFileExW(a, b, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) : FALSE;
-    DWORD e = GetLastError();
-    free(a); free(b);
-    return ok ? BBF_OK : werr(e);
-#else
-    if (!src || !dst) return BBF_E_ARG;
-    return rename(src, dst) == 0 ? BBF_OK : perr(errno);
-#endif
-}
 
 int bb_stg_stat(const char *path, uint64_t *size, int64_t *mtime_ms) {
 #if defined(_WIN32)
@@ -184,93 +112,6 @@ int bb_stg_stat(const char *path, uint64_t *size, int64_t *mtime_ms) {
 #endif
 }
 
-BB_STG_LP int lp_read_file(const char *path, char **data, size_t *len, size_t max_bytes) {
-    uint64_t sz = 0;
-    char *buf;
-    size_t got = 0;
-    int rc;
-    if (data) *data = NULL;
-    if (len) *len = 0;
-    if (!path || !data) return BBF_E_ARG;
-    rc = bb_stg_stat(path, &sz, NULL);
-    if (rc) return rc;
-    if (max_bytes && sz > max_bytes) return BBF_E_FORMAT;
-    buf = (char *)bbf_alloc((size_t)sz + 1);
-    if (!buf) return BBF_E_INTERNAL;
-#if defined(_WIN32)
-    {
-        wchar_t *w = wpath(path);
-        HANDLE h = w ? CreateFileW(w, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL, OPEN_EXISTING,
-                                   FILE_ATTRIBUTE_NORMAL, NULL) : INVALID_HANDLE_VALUE;
-        free(w);
-        if (h == INVALID_HANDLE_VALUE) { bbf_free(buf); return werr(GetLastError()); }
-        while (got < (size_t)sz) {
-            DWORD r = 0;
-            if (!ReadFile(h, buf + got, (DWORD)((size_t)sz - got > 1u << 30 ? 1u << 30 : (size_t)sz - got), &r, NULL) || r == 0) break;
-            got += r;
-        }
-        CloseHandle(h);
-    }
-#else
-    {
-        int fd = open(path, O_RDONLY);
-        if (fd < 0) { bbf_free(buf); return perr(errno); }
-        while (got < (size_t)sz) {
-            ssize_t r = read(fd, buf + got, (size_t)sz - got);
-            if (r <= 0) break;
-            got += (size_t)r;
-        }
-        close(fd);
-    }
-#endif
-    buf[got] = 0;
-    *data = buf;
-    if (len) *len = got;
-    return got == (size_t)sz ? BBF_OK : BBF_E_IO;
-}
-
-/* long paths only: write <path>.tmp, flush to disk, rename over path (same contract as bbf_write_file_atomic). */
-BB_STG_LP int lp_write_file_atomic(const char *path, const void *data, size_t len) {
-    char tmp[BB_STG_PATH_MAX];
-    int rc = BBF_OK;
-    if (!path || (!data && len)) return BBF_E_ARG;
-    if (strlen(path) + 7 >= sizeof tmp) return BBF_E_ARG;
-    snprintf(tmp, sizeof tmp, "%s.tmp", path);   /* same temp name as bbf_write_file_atomic */
-#if defined(_WIN32)
-    {
-        wchar_t *w = wpath(tmp);
-        HANDLE h = w ? CreateFileW(w, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL) : INVALID_HANDLE_VALUE;
-        size_t off = 0;
-        free(w);
-        if (h == INVALID_HANDLE_VALUE) return werr(GetLastError());
-        while (off < len && rc == BBF_OK) {
-            DWORD wr = 0;
-            DWORD chunk = (DWORD)(len - off > (1u << 30) ? (1u << 30) : len - off);
-            if (!WriteFile(h, (const char *)data + off, chunk, &wr, NULL) || wr == 0) rc = werr(GetLastError());
-            off += wr;
-        }
-        if (rc == BBF_OK && !FlushFileBuffers(h)) rc = werr(GetLastError());
-        CloseHandle(h);
-    }
-#else
-    {
-        int fd = open(tmp, O_WRONLY | O_CREAT | O_TRUNC, 0600);
-        size_t off = 0;
-        if (fd < 0) return perr(errno);
-        while (off < len && rc == BBF_OK) {
-            ssize_t wr = write(fd, (const char *)data + off, len - off);
-            if (wr <= 0) rc = perr(errno);
-            else off += (size_t)wr;
-        }
-        if (rc == BBF_OK && fsync(fd) != 0) rc = perr(errno);
-        close(fd);
-    }
-#endif
-    if (rc == BBF_OK) { bbf_crash_point("fs.atomic.before_rename"); rc = lp_rename(tmp, path); }
-    if (rc != BBF_OK) lp_remove(tmp);
-    return rc;
-}
-
 int bb_stg_copy_file(const char *src, const char *dst) {
     char *d = NULL;
     size_t n = 0;
@@ -278,61 +119,6 @@ int bb_stg_copy_file(const char *src, const char *dst) {
     if (rc == BBF_OK) rc = bb_stg_write_file_atomic(dst, d, n);
     bbf_free(d);
     return rc;
-}
-
-BB_STG_LP int lp_sha256_file(const char *path, char out[65], uint64_t *bytes) {
-    bbf_sha256_ctx c;
-    uint8_t dig[32];
-    static const char hx[] = "0123456789abcdef";
-    uint64_t total = 0;
-    int i, rc = BBF_OK;
-    char *buf;
-    if (out) out[0] = 0;
-    if (!path || !out) return BBF_E_ARG;
-    buf = (char *)bbf_alloc(1 << 16);
-    if (!buf) return BBF_E_INTERNAL;
-    bbf_sha256_init(&c);
-#if defined(_WIN32)
-    {
-        wchar_t *w = wpath(path);
-        HANDLE h = w ? CreateFileW(w, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL, OPEN_EXISTING,
-                                   FILE_FLAG_SEQUENTIAL_SCAN, NULL) : INVALID_HANDLE_VALUE;
-        free(w);
-        if (h == INVALID_HANDLE_VALUE) rc = werr(GetLastError());
-        else {
-            for (;;) {
-                DWORD r = 0;
-                if (!ReadFile(h, buf, 1 << 16, &r, NULL)) { rc = BBF_E_IO; break; }
-                if (r == 0) break;
-                bbf_sha256_update(&c, buf, r);
-                total += r;
-            }
-            CloseHandle(h);
-        }
-    }
-#else
-    {
-        int fd = open(path, O_RDONLY);
-        if (fd < 0) rc = perr(errno);
-        else {
-            for (;;) {
-                ssize_t r = read(fd, buf, 1 << 16);
-                if (r < 0) { rc = BBF_E_IO; break; }
-                if (r == 0) break;
-                bbf_sha256_update(&c, buf, (size_t)r);
-                total += (uint64_t)r;
-            }
-            close(fd);
-        }
-    }
-#endif
-    bbf_free(buf);
-    if (rc) return rc;
-    bbf_sha256_final(&c, dig);
-    for (i = 0; i < 32; i++) { out[2 * i] = hx[dig[i] >> 4]; out[2 * i + 1] = hx[dig[i] & 15]; }
-    out[64] = 0;
-    if (bytes) *bytes = total;
-    return BBF_OK;
 }
 
 int bb_stg_list_dir(const char *dir, bb_stg_dir_cb cb, void *user) {
@@ -395,7 +181,6 @@ int bb_stg_join(char *out, size_t cap, const char *a, const char *b) { return bb
 
 int bb_stg_exists(const char *path) {
     if (!path || !path[0]) return 0;
-    if (is_long(path)) return lp_exists(path);
     if (!bbf_exists(path)) return 0;
     {
         uint64_t sz;
@@ -404,20 +189,9 @@ int bb_stg_exists(const char *path) {
     }
 }
 
-int bb_stg_mkdirs(const char *path) {
-    if (!path || !path[0]) return BBF_E_ARG;
-    return is_long(path) ? lp_mkdirs(path) : bbf_mkdirs(path);
-}
-
-int bb_stg_remove(const char *path) {
-    if (!path || !path[0]) return BBF_E_ARG;
-    return is_long(path) ? lp_remove(path) : bbf_remove(path);
-}
-
-int bb_stg_rename(const char *src, const char *dst) {
-    if (!src || !dst) return BBF_E_ARG;
-    return (is_long(src) || is_long(dst)) ? lp_rename(src, dst) : bbf_rename(src, dst);
-}
+int bb_stg_mkdirs(const char *path) { return (!path || !path[0]) ? BBF_E_ARG : bbf_mkdirs(path); }
+int bb_stg_remove(const char *path) { return (!path || !path[0]) ? BBF_E_ARG : bbf_remove(path); }
+int bb_stg_rename(const char *src, const char *dst) { return (!src || !dst) ? BBF_E_ARG : bbf_rename(src, dst); }
 
 int bb_stg_read_file(const char *path, char **data, size_t *len, size_t max_bytes) {
     uint64_t sz = 0;
@@ -425,7 +199,6 @@ int bb_stg_read_file(const char *path, char **data, size_t *len, size_t max_byte
     if (data) *data = NULL;
     if (len) *len = 0;
     if (!path || !data) return BBF_E_ARG;
-    if (is_long(path)) return lp_read_file(path, data, len, max_bytes);
     rc = bb_stg_stat(path, &sz, NULL);            /* C keeps the max_bytes guard before reading (CR-C-04) */
     if (rc) return rc;
     if (max_bytes && sz > max_bytes) return BBF_E_FORMAT;
@@ -436,32 +209,102 @@ int bb_stg_read_file(const char *path, char **data, size_t *len, size_t max_byte
 
 int bb_stg_write_file_atomic(const char *path, const void *data, size_t len) {
     if (!path || (!data && len)) return BBF_E_ARG;
-    return is_long(path) ? lp_write_file_atomic(path, data, len) : bbf_write_file_atomic(path, data, len);
+    return bbf_write_file_atomic(path, data, len);
 }
 
 int bb_stg_sha256_file(const char *path, char out[65], uint64_t *bytes) {
+    int rc;
     if (out) out[0] = 0;
     if (!path || !out) return BBF_E_ARG;
-    if (is_long(path)) return lp_sha256_file(path, out, bytes);
-    {
-        int rc = bbf_sha256_file(path, out, bytes);
-#if defined(_WIN32)
-        /* CR-C-05 finding: bbf_sha256_file reports every open failure as BBF_E_IO. Storage must tell a sharing violation
-         * (BBF_E_BUSY: retry later, nothing is wrong with the file) from a real I/O error, so on BBF_E_IO it re-opens
-         * the file once, read-only with full sharing, and maps the Win32 error. Removed when A maps it. */
-        if (rc == BBF_E_IO) {
-            wchar_t *w = wpath(path);
-            HANDLE h = w ? CreateFileW(w, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL, OPEN_EXISTING,
-                                       FILE_ATTRIBUTE_NORMAL, NULL) : INVALID_HANDLE_VALUE;
-            DWORD e = GetLastError();
-            free(w);
-            if (h != INVALID_HANDLE_VALUE) CloseHandle(h);
-            else rc = werr(e);
-            if (rc != BBF_OK && out) out[0] = 0;
-        }
-#endif
-        return rc;
+    rc = bbf_sha256_file(path, out, bytes);   /* CR-C-05: sharing / lock violation -> BBF_E_BUSY in the platform */
+    if (rc != BBF_OK) out[0] = 0;
+    return rc;
+}
+
+/* ---------------------------------------------------------------- temp orphans (F-34)
+ * bbf_write_file_atomic writes "<target>.<pid hex>-<n hex>.tmp" (contract v1.2.0, CR-C-05/F-26). A temp file may be
+ * removed only when it is certainly an orphan: its writer process no longer exists. Classification of a directory entry
+ * `name` in `dir`:
+ *   - "<target>.<pid>-<n>.tmp" (both hex, pid != 0): another process -> orphan only when that pid is not running
+ *     (Windows: OpenProcess fails with ERROR_INVALID_PARAMETER, or the process has exited; POSIX: kill(pid, 0) == ESRCH).
+ *     ACCESS_DENIED / EPERM means a live process we may not inspect: kept. A reused pid keeps the file (safe side).
+ *     This process (pid == ours) -> a writer in another thread may be live: kept unless older than BB_STG_ORPHAN_SELF_MS.
+ *   - "<target>.tmp" (pre-v1.2.0 platform name) and "<target>.bbtmp" (pre-CR-C-04 storage name): the writer cannot be
+ *     identified, so only a file older than BB_STG_ORPHAN_LEGACY_MS is an orphan.
+ *   - anything else: not a temp file. */
+#define BB_STG_ORPHAN_SELF_MS (60LL * 60 * 1000)
+#define BB_STG_ORPHAN_LEGACY_MS (10LL * 60 * 1000)
+
+static int hexrun(const char *s, size_t n, unsigned long *v) {
+    size_t i;
+    unsigned long x = 0;
+    if (n == 0 || n > 16) return 0;
+    for (i = 0; i < n; i++) {
+        char c = s[i];
+        int d = (c >= '0' && c <= '9') ? c - '0' : (c >= 'a' && c <= 'f') ? c - 'a' + 10 : -1;
+        if (d < 0) return 0;
+        x = x * 16 + (unsigned long)d;
     }
+    *v = x;
+    return 1;
+}
+
+int bb_stg_tmp_parse(const char *name, size_t *target_len, unsigned long *pid) {
+    size_t l = name ? strlen(name) : 0, i, dash = 0, dot = 0;
+    if (pid) *pid = 0;
+    if (l > 6 && !strcmp(name + l - 6, ".bbtmp")) { if (target_len) *target_len = l - 6; return 2; }
+    if (l < 5 || strcmp(name + l - 4, ".tmp") != 0) return 0;
+    /* "<target>.<pid>-<n>.tmp": find the last '.' before ".tmp" and a '-' after it */
+    for (i = l - 4; i > 0; i--) if (name[i - 1] == '.') { dot = i - 1; break; }
+    if (dot > 0) {
+        for (i = dot + 1; i < l - 4; i++) if (name[i] == '-') { dash = i; break; }
+        if (dash) {
+            unsigned long p = 0, n = 0;
+            if (hexrun(name + dot + 1, dash - dot - 1, &p) && hexrun(name + dash + 1, l - 4 - dash - 1, &n) && p != 0) {
+                if (target_len) *target_len = dot;
+                if (pid) *pid = p;
+                return 1;
+            }
+        }
+    }
+    if (target_len) *target_len = l - 4;   /* "<target>.tmp" (legacy platform name) */
+    return 2;
+}
+
+static int pid_running(unsigned long pid) {
+#if defined(_WIN32)
+    HANDLE h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, (DWORD)pid);
+    DWORD code = 0;
+    if (!h) return GetLastError() == ERROR_INVALID_PARAMETER ? 0 : 1;   /* access denied etc.: assume alive */
+    if (GetExitCodeProcess(h, &code) && code != STILL_ACTIVE) { CloseHandle(h); return 0; }
+    CloseHandle(h);
+    return 1;
+#else
+    if (pid > 0x7fffffffUL) return 0;
+    if (kill((pid_t)pid, 0) == 0) return 1;
+    return errno == ESRCH ? 0 : 1;
+#endif
+}
+
+unsigned long bb_stg_self_pid(void) {
+#if defined(_WIN32)
+    return (unsigned long)GetCurrentProcessId();
+#else
+    return (unsigned long)getpid();
+#endif
+}
+
+int bb_stg_tmp_orphan(const char *dir, const char *name, const char *only_target) {
+    size_t tl = 0;
+    unsigned long pid = 0;
+    int kind = bb_stg_tmp_parse(name, &tl, &pid);
+    char p[BB_STG_PATH_MAX];
+    int64_t mt = 0;
+    if (!kind || tl == 0) return 0;
+    if (only_target && (strlen(only_target) != tl || strncmp(name, only_target, tl) != 0)) return 0;
+    if (bb_stg_join(p, sizeof p, dir, name) || bb_stg_stat(p, NULL, &mt) != BBF_OK) return 0;
+    if (kind == 1 && pid != bb_stg_self_pid()) return !pid_running(pid);
+    return bbf_unix_ms() - mt > (kind == 1 ? BB_STG_ORPHAN_SELF_MS : BB_STG_ORPHAN_LEGACY_MS);
 }
 
 int bb_stg_random(void *buf, size_t n) { return bbf_random_bytes(buf, n); }
@@ -481,10 +324,14 @@ int bb_stg_valid_id(const char *s) { return s && bbf_uuid_is_canonical(s); }
  * holding process ends, however it ends. */
 #define BB_STG_LOCK_NAME "workspace.lock"
 int bb_stg_lock_acquire(const char *ws_dir, int exclusive, bb_stg_lock *out) {
+    return bb_stg_lock_named(ws_dir, BB_STG_LOCK_NAME, exclusive, out);
+}
+
+int bb_stg_lock_named(const char *dir, const char *lock_name, int exclusive, bb_stg_lock *out) {
     char p[BB_STG_PATH_MAX];
     if (!out) return BBF_E_ARG;
     out->held = 0;
-    if (!ws_dir || bb_stg_join(p, sizeof p, ws_dir, BB_STG_LOCK_NAME)) return BBF_E_ARG;
+    if (!dir || !lock_name || bb_stg_join(p, sizeof p, dir, lock_name)) return BBF_E_ARG;
 #if defined(_WIN32)
     {
         wchar_t *w = wpath(p);

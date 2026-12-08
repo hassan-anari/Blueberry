@@ -148,6 +148,24 @@ static void load(bbf_settings *s) {
     s->doc_state = 1;
 }
 
+/* F-34: bbf_write_file_atomic writes "settings.json.<pid>-<n>.tmp" (contract v1.2.0). Remove only certain orphans
+ * (bb_stg_tmp_orphan: the writing process is gone, or a legacy "settings.json.tmp" older than the legacy age); a
+ * temp of a live writer (another process or thread saving right now) is never touched, so its rename still lands. */
+typedef struct orphan_ctx { const char *dir; int n; } orphan_ctx;
+static void orphan_one(const char *name, int is_dir, void *u) {
+    orphan_ctx *c = (orphan_ctx *)u;
+    char p[BB_STG_PATH_MAX];
+    if (is_dir || !bb_stg_tmp_orphan(c->dir, name, SETTINGS_FILE)) return;
+    if (bb_stg_join(p, sizeof p, c->dir, name) == BBF_OK && bb_stg_remove(p) == BBF_OK) c->n++;
+}
+static int sweep_orphans(const char *user_root) {
+    orphan_ctx c;
+    c.dir = user_root;
+    c.n = 0;
+    if (bb_stg_exists(user_root) == 2) bb_stg_list_dir(user_root, orphan_one, &c);
+    return c.n;
+}
+
 bbf_settings *bbf_settings_open(const char *user_root, bbf_error *err) {
     bbf_settings *s;
     if (!user_root || !user_root[0]) { bbf_err(err, BBF_E_ARG, "settings", "user_root is required"); return NULL; }
@@ -162,11 +180,7 @@ bbf_settings *bbf_settings_open(const char *user_root, bbf_error *err) {
         bbf_free(s);
         return NULL;
     }
-    {   /* a temp file left by an interrupted save is discarded; the previous settings.json is intact */
-        char tmp[BB_STG_PATH_MAX + 8];
-        snprintf(tmp, sizeof tmp, "%s.tmp", s->path);   /* bbf_write_file_atomic's temp name */
-        if (bb_stg_exists(tmp) == 1) bb_stg_remove(tmp);
-    }
+    sweep_orphans(user_root);   /* F-34: interrupted saves; the previous settings.json is intact */
     load(s);
     return s;
 }

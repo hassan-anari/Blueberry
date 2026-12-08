@@ -93,6 +93,26 @@ char *bb_stg_buf_take(bb_stg_buf *b);                       /* owned (bbf_free);
 int bb_stg_rmdir(const char *path);
 /* cross-process workspace lock: never waits; BBF_E_BUSY when the other mode is held by anyone (any process/handle) */
 int bb_stg_lock_acquire(const char *ws_dir, int exclusive, bb_stg_lock *out);
+int bb_stg_lock_named(const char *dir, const char *lock_name, int exclusive, bb_stg_lock *out);   /* same rules */
 void bb_stg_lock_release(bb_stg_lock *l);
+/* F-34 temp orphans (bb_stg_fs.c): 1 atomic-writer temp "<t>.<pid>-<n>.tmp", 2 legacy "<t>.tmp"/"<t>.bbtmp", 0 other */
+int bb_stg_tmp_parse(const char *name, size_t *target_len, unsigned long *pid);
+/* 1 when dir/name is a temp file whose writer is certainly gone (see bb_stg_fs.c); only_target (may be NULL) limits
+ * the match to temps of that file name */
+int bb_stg_tmp_orphan(const char *dir, const char *name, const char *only_target);
+unsigned long bb_stg_self_pid(void);
+
+/* ---------------------------------------------------------------- package registry (bb_stg_pkgreg.c, DEC-011) */
+#define BB_STG_PKGREG_DB "packages.db"
+#define BB_STG_PKGREG_LOCK "packages.lock"
+/* the packages root given to bbf_pkgreg_bind_storage, or BBF_E_UNAVAILABLE when unbound */
+int bb_stg_pkgreg_bound(char *out, size_t cap);
+/* fresh read (new connection, new read transaction, shared packages lock without waiting) of one version's fence:
+ * *fenced 1/0, epoch = "<incarnation>:<last fence event seq>" for that (id, version). Any failure is a negative status
+ * (callers treat it as fenced). */
+int bb_stg_fence_probe(const char *package_id, const char *version, int *fenced, char epoch[80], bbf_error *err);
+/* known-workspace set (D11-1): <user_root>/workspace-set/<id> markers */
+int bb_stg_ws_mark_known(const bbf_store_config *cfg, const char *id);
+#define BB_STG_PIN_RECONCILE "pins.reconcile"   /* D11-6 marker in a restored workspace directory */
 
 #endif

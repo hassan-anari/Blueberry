@@ -151,6 +151,7 @@ int main(void) {
     test_assets(&v);
     stg_rmtree(v.root);
     stg_env_init(&v, "pins");
+    CHECK(stg_bind_registry(&v, NULL, 0) == BBF_OK);
     test_pins(&v);
     stg_rmtree(v.root);
     return CHECK_DONE("test_storage_assets_pins");

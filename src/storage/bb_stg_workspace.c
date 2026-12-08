@@ -94,6 +94,10 @@ int bbf_store_create_workspace(const bbf_store_config *cfg, const char *name, ch
         rc = bb_stg_rename(tmpdir, final);   /* publish atomically: a half-created workspace is never listed */
         if (rc) bbf_err(err, rc, "storage", "cannot publish workspace directory");
     }
+    /* D11-1: record it in the persistent workspace set. A crash before this leaves a published but unrecorded workspace,
+     * which every reference check still counts (directory enumeration) and records then. */
+    if (!rc && bb_stg_ws_mark_known(cfg, out_workspace_id) != BBF_OK)
+        bbf_log(BBF_LOG_WARN, "storage", "workspace %s created; recording it in the workspace set failed (retried on open)", out_workspace_id);
     if (rc) {
         remove_db_files(dbp);
         bb_stg_rmdir(tmpdir);
@@ -130,15 +134,22 @@ int bbf_store_integrity(bbf_store *s, char *out, size_t cap) {
     return bad ? BBF_E_FORMAT : BBF_OK;
 }
 
-typedef struct sweep_ctx { const char *dir; int n; } sweep_ctx;
+typedef struct sweep_ctx { const char *dir; int n, live_dir; } sweep_ctx;
 static void sweep_tmp(const char *name, int is_dir, void *u) {
     sweep_ctx *c = (sweep_ctx *)u;
     size_t l = strlen(name);
     char p[BB_STG_PATH_MAX];
-    /* "<name>.tmp" is bbf_write_file_atomic's temp (CR-C-04); "<name>.bbtmp" the pre-CR-C-04 name, still swept */
-    /* "<db>.restoring" is a restore staged by a process that ended before activating it: the live database is intact */
-    if (is_dir || !((l > 6 && !strcmp(name + l - 6, ".bbtmp")) || (l > 4 && !strcmp(name + l - 4, ".tmp")) ||
-                    (l > 10 && !strcmp(name + l - 10, ".restoring")))) return;
+    if (is_dir) return;
+    /* "<db>.restoring" (workspace directory only) is a restore staged by a process that ended before activating it: we
+     * hold the workspace lock shared, so no restore is running, and the live database is intact */
+    if (c->live_dir && l > 10 && !strcmp(name + l - 10, ".restoring")) {
+        if (bb_stg_join(p, sizeof p, c->dir, name) == BBF_OK && bb_stg_remove(p) == BBF_OK) c->n++;
+        return;
+    }
+    /* F-34: atomic-writer temps "<t>.<pid>-<n>.tmp" and legacy "<t>.tmp" / "<t>.bbtmp" only when certainly orphaned
+     * (bb_stg_tmp_orphan): a concurrent writer (another process sharing this workspace, the backups or temp root) keeps
+     * its file */
+    if (!bb_stg_tmp_orphan(c->dir, name, NULL)) return;
     if (bb_stg_join(p, sizeof p, c->dir, name) == BBF_OK && bb_stg_remove(p) == BBF_OK) c->n++;
 }
 
@@ -156,8 +167,30 @@ void bb_stg_recover(bbf_store *s) {
                 bb_stg_report(s, "%d in-flight operation(s) marked unknown (needs reconciliation)", n);
         }
     }
+    if (s->schema >= 3) {
+        /* D11-6: a restored workspace database brings back pins that never passed the fence check against the current
+         * registry. bbf_store_restore leaves pins.reconcile (written before the restored file is activated); here every
+         * unreleased, otherwise verified pin is marked 'restored': still counted as a reference, listed as restored with its
+         * current fence state, never verified implicitly, never released or collected silently. The marker goes only
+         * after the marking commits. */
+        char mk[BB_STG_PATH_MAX];
+        if (bb_stg_join(mk, sizeof mk, s->dir, BB_STG_PIN_RECONCILE) == BBF_OK && bb_stg_exists(mk) == 1) {
+            int rc = bb_stg_exec(s->db, "BEGIN IMMEDIATE"), n = 0;
+            if (!rc) rc = bb_stg_step_done(bb_stg_prep(s->db, "INSERT INTO package_pin_state(pin_id,state,epoch,reason,updated_ms)"
+                                                              " SELECT id,'restored',NULL,NULL,? FROM package_pin WHERE released_ms IS NULL"
+                                                              " AND id NOT IN (SELECT pin_id FROM package_pin_state)", "I", bbf_unix_ms()));
+            if (!rc) n = sqlite3_changes(s->db);
+            if (!rc) rc = bb_stg_exec(s->db, "COMMIT");
+            if (rc) { if (!sqlite3_get_autocommit(s->db)) bb_stg_exec(s->db, "ROLLBACK"); bb_stg_report(s, "restored pins not yet reconciled (retried on next open)"); }
+            else {
+                bb_stg_remove(mk);
+                bb_stg_report(s, "%d pin(s) restored with the workspace: listed as \"restored\" until the package manager reconciles them", n);
+            }
+        }
+    }
     sc.n = 0;
-    sc.dir = s->dir; bb_stg_list_dir(s->dir, sweep_tmp, &sc);
+    sc.dir = s->dir; sc.live_dir = 1; bb_stg_list_dir(s->dir, sweep_tmp, &sc);
+    sc.live_dir = 0;
     if (s->backups[0] && bb_stg_exists(s->backups) == 2) { sc.dir = s->backups; bb_stg_list_dir(s->backups, sweep_tmp, &sc); }
     if (s->temp[0] && bb_stg_exists(s->temp) == 2) { sc.dir = s->temp; bb_stg_list_dir(s->temp, sweep_tmp, &sc); }
     if (sc.n) bb_stg_report(s, "removed %d interrupted temporary file(s)", sc.n);
@@ -212,6 +245,7 @@ bbf_store *bbf_store_open(const bbf_store_config *cfg, const char *workspace_id,
     }
     if (rc) { bb_stg_db_close(s->db); bb_stg_lock_release(&s->lock); bbf_free(s); return NULL; }
     bb_stg_recover(s);
+    if (bb_stg_ws_mark_known(cfg, s->id) != BBF_OK) bb_stg_report(s, "workspace not yet recorded in the workspace set (retried)");
     reg_open(s->id, 1);
     if (s->report[0]) bbf_log(BBF_LOG_INFO, "storage", "open %s: %s", s->id, s->report);
     return s;

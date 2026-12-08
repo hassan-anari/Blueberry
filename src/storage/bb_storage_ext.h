@@ -13,6 +13,9 @@ void bb_stg_test_set_target_schema(int version);   /* 0 = latest */
 void bb_stg_test_set_vfs(const char *vfs_name);     /* NULL = default VFS */
 void *bb_stg_test_sqlite(bbf_store *s);             /* raw sqlite3* for negative tests */
 void bb_stg_test_fail_writes(int n);               /* next n storage file writes report disk full */
+void bb_stg_test_unbind_pkgreg(void);
+/* called inside bbf_pin_add between the pin commit (P1) and the fresh fence read (P2): adversarial interleavings */
+void bb_stg_test_set_pin_hook(void (*fn)(void *user), void *user);              /* forget bbf_pkgreg_bind_storage (each test binds its own root) */
 #endif
 int bb_stg_latest_schema(void);
 

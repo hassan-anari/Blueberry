@@ -4,6 +4,7 @@
 #include "bbf/bbf_settings.h"
 #include "bbf/bbf_storage.h"
 #include "bbf/bbf_storage_ext.h"
+#include "bbf/bbf_pkgreg.h"
 #include "bbf_check.h"
 #include <string.h>
 
@@ -46,5 +47,21 @@ int main(void) {
     CHECK(bbf_ws_setting_get(NULL, "k", "d") == NULL && NI(bbf_ws_setting_set(NULL, "k", "v", &e)));
     CHECK(NI(bbf_store_backup(NULL, "b.db", &e)) && NI(bbf_store_restore(&c, "w", "b.db", &e)));
     CHECK(bbf_store_rollback_plan_json(&c, "w", 1, &e) == NULL && NI(e.code) && NI(bbf_store_downgrade(&c, "w", 1, &e)));
+    /* bbf_pkgreg.h (DEC-011): fail closed; fenced < 0 means "treat as fenced" */
+    {
+        bbf_pkgreg_info info;
+        bbf_pkgreg_commit_req q;
+        int64_t nr = 9, r2 = 9;
+        memset(&q, 0, sizeof q);
+        q.abi = 1; q.size = (uint32_t)sizeof q;
+        CHECK(bbf_pkgreg_open("p", &info, &e) == NULL && e.code == BBF_E_NOT_IMPLEMENTED && info.abi == 1 && info.rev == 0);
+        CHECK(bbf_pkgreg_get(NULL, &r2, &e) == NULL && r2 == 0 && e.code == BBF_E_NOT_IMPLEMENTED);
+        CHECK(bbf_pkgreg_commit(NULL, &q, &nr, &e) == BBF_E_NOT_IMPLEMENTED && nr == 0);
+        CHECK(bbf_pkgreg_journal_json(NULL, &e) == NULL && bbf_pkgreg_fences_json(NULL, &e) == NULL);
+        CHECK(bbf_pkgreg_fenced(NULL, "a", "1.0.0") < 0);
+        CHECK(bbf_pkgreg_backup(NULL, "x", &e) == BBF_E_NOT_IMPLEMENTED && bbf_pkgreg_restore("p", "x", &e) == BBF_E_NOT_IMPLEMENTED);
+        CHECK(bbf_pkgreg_bind_storage("p", &e) == BBF_E_NOT_IMPLEMENTED);
+        bbf_pkgreg_close(NULL);
+    }
     return CHECK_DONE("test_storage_seed");
 }

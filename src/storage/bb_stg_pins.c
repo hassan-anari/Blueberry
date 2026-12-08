@@ -6,8 +6,30 @@
  * Identity (v1.1.0 F-13/F-18.4): a pin names exactly one version. version must satisfy bbf_version_package_valid()
  * (canonical SemVer 2.0.0 without build metadata), else BBF_E_ARG; matching is byte-exact (BINARY collation on a STRICT
  * TEXT column, the same rule as bbf_version_identical), never precedence-equal and never a range. */
+/* DEC-011 pin protocol (bbf_pkgreg.h "pinner", CR-002 r2 D11-2/D11-3/D11-9), storage-owned part:
+ *   P0 fresh fence probe (bb_stg_fence_probe: new connection, new read transaction): fenced or unknown -> refuse, no pin;
+ *   P1 commit the pin with state 'pending' and the epoch read at P0 (its own durable transaction: synchronous=FULL;
+ *      bbf_pin_add refuses inside an explicit transaction, whose commit would come after P2, BBF_E_STATE);
+ *   P2 fresh fence probe AFTER the P1 commit returned;
+ *   P3 fenced, unknown, or the epoch changed since P0 (a fence was set or cleared, or packages.db was restored, while the
+ *      pin was being committed: an absent fence alone never proves the version is installed) -> release the pin with a
+ *      recorded reason and fail (BBF_E_STATE, or BBF_E_BUSY / BBF_E_UNAVAILABLE when the state cannot be read);
+ *   P4 otherwise mark it verified (delete its state row) and succeed.
+ * A crash between P1 and P3/P4 leaves a 'pending' pin: it still counts as a reference (fail-safe), is listed with
+ * "state":"unverified" and can be released (D11-9); nothing is collected silently.
+ * Residual (CR-C-06, raised): bbf_pin_add cannot tell whether the version was removed completely BEFORE P0 (its fence
+ * already cleared); the caller must hold a registry observation of the version as installed. See HANDOFF. */
 #include "bb_stg_internal.h"
 #include <string.h>
+
+#if defined(BB_STG_TEST_HOOKS)
+static void (*g_pin_hook)(void *);
+static void *g_pin_hook_user;
+void bb_stg_test_set_pin_hook(void (*fn)(void *user), void *user) { g_pin_hook = fn; g_pin_hook_user = user; }
+#define PIN_HOOK() do { if (g_pin_hook) g_pin_hook(g_pin_hook_user); } while (0)
+#else
+#define PIN_HOOK() do { } while (0)
+#endif
 
 static int pkg_id_ok(const char *p) {
     size_t i, n = p ? strlen(p) : 0;
@@ -38,16 +60,57 @@ int bbf_pin_add(bbf_store *s, const bbf_scope *sc, const char *holder_kind, cons
     } else if (strcmp(holder_kind, "template") != 0) {
         return bbf_err(err, BBF_E_ARG, "storage", "unknown holder kind");
     }
-    if (bb_stg_uuid(out_pin_id)) return bbf_err(err, BBF_E_INTERNAL, "storage", "no OS randomness for ids");
-    rc = bb_stg_wbegin(s, err);
-    if (rc) return rc;
-    rc = bb_stg_step_done(bb_stg_prep(s->db, "INSERT INTO package_pin(id,workspace_id,brand_id,holder_kind,holder_id,package_id,version,created_ms)"
-                                             " VALUES(?,?,?,?,?,?,?,?)", "sssssssI", out_pin_id, sc->workspace_id, sc->brand_id, holder_kind,
-                                      holder_id, package_id, version, bbf_unix_ms()));
-    if (rc) rc = bb_stg_map(s->db, rc, err, "pin");
-    rc = bb_stg_wend(s, rc, err);
-    if (rc) out_pin_id[0] = 0;
-    return rc;
+    if (s->tx_depth) return bbf_err(err, BBF_E_STATE, "storage", "bbf_pin_add commits on its own: finish the explicit transaction first (D11-3)");
+    if (s->schema < 3) return bbf_err(err, BBF_E_STATE, "storage", "pins require schema 3");
+    {
+        int fenced = 1;
+        char e0[80], e1[80];
+        const char *why = NULL;
+        rc = bb_stg_fence_probe(package_id, version, &fenced, e0, err);                       /* P0 */
+        if (rc) return rc;
+        if (fenced) return bbf_err(err, BBF_E_STATE, "storage", "%s %s is being removed (fenced): pin refused", package_id, version);
+        if (bb_stg_uuid(out_pin_id)) return bbf_err(err, BBF_E_INTERNAL, "storage", "no OS randomness for ids");
+        rc = bb_stg_wbegin(s, err);                                                           /* P1 */
+        if (rc) { out_pin_id[0] = 0; return rc; }
+        rc = bb_stg_step_done(bb_stg_prep(s->db, "INSERT INTO package_pin(id,workspace_id,brand_id,holder_kind,holder_id,package_id,version,created_ms)"
+                                                 " VALUES(?,?,?,?,?,?,?,?)", "sssssssI", out_pin_id, sc->workspace_id, sc->brand_id, holder_kind,
+                                          holder_id, package_id, version, bbf_unix_ms()));
+        if (!rc) rc = bb_stg_step_done(bb_stg_prep(s->db, "INSERT INTO package_pin_state(pin_id,state,epoch,reason,updated_ms) VALUES(?,'pending',?,NULL,?)",
+                                                   "ssI", out_pin_id, e0, bbf_unix_ms()));
+        if (rc) rc = bb_stg_map(s->db, rc, err, "pin");
+        rc = bb_stg_wend(s, rc, err);
+        if (rc) { out_pin_id[0] = 0; return rc; }
+        bbf_crash_point("storage.pin.after_commit");
+        PIN_HOOK();
+        {
+            bbf_error e2;
+            int prc = bb_stg_fence_probe(package_id, version, &fenced, e1, &e2);                /* P2 */
+            if (prc) { why = "fence_unreadable"; rc = prc; if (err) *err = e2; }
+            else if (fenced) { why = "fenced"; rc = bbf_err(err, BBF_E_STATE, "storage", "%s %s was fenced while the pin was committed: pin released", package_id, version); }
+            else if (strcmp(e0, e1) != 0) { why = "fence_changed"; rc = bbf_err(err, BBF_E_STATE, "storage", "%s %s: the removal state changed while the pin was committed: pin released, retry after checking the registry", package_id, version); }
+        }
+        bbf_crash_point("storage.pin.after_probe");
+        if (why) {                                                                           /* P3 */
+            int r3 = bb_stg_wbegin(s, NULL);
+            if (!r3) r3 = bb_stg_step_done(bb_stg_prep(s->db, "UPDATE package_pin SET released_ms=? WHERE id=? AND released_ms IS NULL", "Is", bbf_unix_ms(), out_pin_id));
+            if (!r3) r3 = bb_stg_step_done(bb_stg_prep(s->db, "UPDATE package_pin_state SET state='released', reason=?, updated_ms=? WHERE pin_id=?", "sIs", why, bbf_unix_ms(), out_pin_id));
+            r3 = bb_stg_wend(s, r3 ? bb_stg_map(s->db, r3, NULL, "release") : BBF_OK, NULL);
+            if (r3) bbf_log(BBF_LOG_WARN, "storage", "pin %s stays unverified (release failed: %s); it is listed and can be released", out_pin_id, bbf_status_name(r3));
+            out_pin_id[0] = 0;
+            return rc;
+        }
+        rc = bb_stg_wbegin(s, err);                                                           /* P4 */
+        if (!rc) {
+            rc = bb_stg_step_done(bb_stg_prep(s->db, "DELETE FROM package_pin_state WHERE pin_id=? AND state='pending'", "s", out_pin_id));
+            if (rc) rc = bb_stg_map(s->db, rc, err, "pin verify");
+            rc = bb_stg_wend(s, rc, err);
+        }
+        if (rc) {   /* verified but not recorded: the pin stays 'pending' (listed unverified, still counted); caller sees the error */
+            out_pin_id[0] = 0;
+            return rc;
+        }
+        return BBF_OK;
+    }
 }
 
 int bbf_pin_release(bbf_store *s, const bbf_scope *sc, const char *pin_id, bbf_error *err) {
@@ -60,18 +123,74 @@ int bbf_pin_release(bbf_store *s, const bbf_scope *sc, const char *pin_id, bbf_e
                                       "Isss", bbf_unix_ms(), pin_id, sc->workspace_id, sc->brand_id));
     if (rc) rc = bb_stg_map(s->db, rc, err, "release pin");
     else if (sqlite3_changes(s->db) != 1) rc = bbf_err(err, BBF_E_NOT_FOUND, "storage", "pin not found in this scope or already released");
+    else if (s->schema >= 3) {   /* an unverified / restored pin released by its holder (D11-9): state recorded, not deleted */
+        rc = bb_stg_step_done(bb_stg_prep(s->db, "UPDATE package_pin_state SET state='released', reason='released_by_holder', updated_ms=? WHERE pin_id=?",
+                                          "Is", bbf_unix_ms(), pin_id));
+        if (rc) rc = bb_stg_map(s->db, rc, err, "release pin");
+    }
     return bb_stg_wend(s, rc, err);
 }
 
+/* D11-9: every pin is listed with its verification state and, for an unreleased pin, whether its version is fenced now:
+ *   additive keys (contract keys unchanged): "state": "verified" | "unverified" (P1 committed, P2 never finished) |
+ *   "restored" (came back with a restored workspace, never verified against the current registry, D11-6) | "released";
+ *   "fenced": true | false | null (registry not bound or unreadable: unknown); "released_reason": null | "fenced" |
+ *   "fence_changed" | "fence_unreadable" | "released_by_holder". Stale pins are reported, never collected. */
+typedef struct fence_cache { char id[130], ver[70]; int f; } fence_cache;
 char *bbf_pin_list_json(bbf_store *s, const bbf_scope *sc, bbf_error *err) {
-    char *out;
+    sqlite3_stmt *st;
+    bb_stg_buf b;
+    int first = 1, n = 0;
+    fence_cache fc[16];
     if (bb_stg_check_scope(s, sc, err)) return NULL;
-    out = bb_stg_query_json(s->db, "SELECT COALESCE(json_group_array(json_object('id',id,'holder_kind',holder_kind,'holder_id',holder_id,"
-                                   "'package_id',package_id,'version',version,'created_ms',created_ms,'released_ms',released_ms)),'[]')"
-                                   " FROM (SELECT * FROM package_pin WHERE workspace_id=? AND brand_id=? ORDER BY created_ms, id)",
-                            "ss", sc->workspace_id, sc->brand_id);
-    if (!out) bbf_err(err, BBF_E_DB, "storage", "pin list failed");
-    return out;
+    st = bb_stg_prep(s->db, s->schema >= 3 ?
+        "SELECT p.id,p.holder_kind,p.holder_id,p.package_id,p.version,p.created_ms,p.released_ms,"
+        " CASE WHEN p.released_ms IS NOT NULL THEN 'released' WHEN ps.state='pending' THEN 'unverified' WHEN ps.state='restored' THEN 'restored'"
+        " ELSE 'verified' END, ps.reason FROM package_pin p LEFT JOIN package_pin_state ps ON ps.pin_id=p.id"
+        " WHERE p.workspace_id=? AND p.brand_id=? ORDER BY p.created_ms, p.id" :
+        "SELECT id,holder_kind,holder_id,package_id,version,created_ms,released_ms, CASE WHEN released_ms IS NULL THEN 'verified'"
+        " ELSE 'released' END, NULL FROM package_pin WHERE workspace_id=? AND brand_id=? ORDER BY created_ms, id", "ss", sc->workspace_id, sc->brand_id);
+    if (!st) { bbf_err(err, BBF_E_DB, "storage", "pin list failed"); return NULL; }
+    memset(&b, 0, sizeof b);
+    bb_stg_buf_add(&b, "[");
+    for (;;) {
+        int rc = sqlite3_step(st), i, f = -1;
+        const char *pkg, *ver;
+        if (rc == SQLITE_DONE) break;
+        if (rc != SQLITE_ROW) { sqlite3_finalize(st); bbf_free(bb_stg_buf_take(&b)); bb_stg_map(s->db, rc, err, "pin list"); return NULL; }
+        pkg = bb_stg_col(st, 3);
+        ver = bb_stg_col(st, 4);
+        if (sqlite3_column_type(st, 6) == SQLITE_NULL) {   /* fresh fence read per (id, version), at most 16 cached per call */
+            for (i = 0; i < n; i++) if (!strcmp(fc[i].id, pkg) && !strcmp(fc[i].ver, ver)) { f = fc[i].f; break; }
+            if (i == n) {
+                int fenced = 0;
+                char ep[80];
+                f = bb_stg_fence_probe(pkg, ver, &fenced, ep, NULL) == BBF_OK ? fenced : -1;
+                if (n < 16) { bbf_strlcpy(fc[n].id, pkg, sizeof fc[n].id); bbf_strlcpy(fc[n].ver, ver, sizeof fc[n].ver); fc[n].f = f; n++; }
+            }
+        }
+        bb_stg_buf_add(&b, first ? "{\"id\":" : ",{\"id\":");
+        first = 0;
+        bb_stg_buf_json_str(&b, bb_stg_col(st, 0));
+        bb_stg_buf_add(&b, ",\"holder_kind\":"); bb_stg_buf_json_str(&b, bb_stg_col(st, 1));
+        bb_stg_buf_add(&b, ",\"holder_id\":"); bb_stg_buf_json_str(&b, bb_stg_col(st, 2));
+        bb_stg_buf_add(&b, ",\"package_id\":"); bb_stg_buf_json_str(&b, pkg);
+        bb_stg_buf_add(&b, ",\"version\":"); bb_stg_buf_json_str(&b, ver);
+        bb_stg_buf_fmt(&b, ",\"created_ms\":%lld", (long long)sqlite3_column_int64(st, 5));
+        if (sqlite3_column_type(st, 6) == SQLITE_NULL) bb_stg_buf_add(&b, ",\"released_ms\":null");
+        else bb_stg_buf_fmt(&b, ",\"released_ms\":%lld", (long long)sqlite3_column_int64(st, 6));
+        bb_stg_buf_add(&b, ",\"state\":"); bb_stg_buf_json_str(&b, bb_stg_col(st, 7));
+        bb_stg_buf_add(&b, f < 0 ? ",\"fenced\":null" : f ? ",\"fenced\":true" : ",\"fenced\":false");
+        if (sqlite3_column_type(st, 8) == SQLITE_NULL) bb_stg_buf_add(&b, ",\"released_reason\":null}");
+        else { bb_stg_buf_add(&b, ",\"released_reason\":"); bb_stg_buf_json_str(&b, bb_stg_col(st, 8)); bb_stg_buf_add(&b, "}"); }
+    }
+    sqlite3_finalize(st);
+    bb_stg_buf_add(&b, "]");
+    {
+        char *out = bb_stg_buf_take(&b);
+        if (!out) bbf_err(err, BBF_E_INTERNAL, "storage", "out of memory");
+        return out;
+    }
 }
 
 typedef struct ref_ctx { const bbf_store_config *cfg; const char *pkg, *ver; int count, bad; bbf_error *err; } ref_ctx;
@@ -108,19 +227,63 @@ static void ref_one(const char *name, int is_dir, void *u) {
     bb_stg_lock_release(&lk);
 }
 
+/* D11-1: "all workspaces" is a defined, persistent set: every workspace directory under <user_root>/workspaces PLUS every
+ * workspace ever recorded in <user_root>/workspace-set/ (a marker written when a workspace is created or first opened,
+ * never removed by storage). A recorded workspace whose directory or database is gone, locked (restore/downgrade in
+ * progress), unreadable or of an unknown schema makes the whole answer an error: the remover must fail closed. */
+typedef struct known_ctx { ref_ctx *rc; const char *base; } known_ctx;
+static void known_one(const char *name, int is_dir, void *u) {
+    known_ctx *k = (known_ctx *)u;
+    char dir[BB_STG_PATH_MAX];
+    if (is_dir || k->rc->bad) return;
+    if (!bb_stg_valid_id(name)) return;   /* not a marker (e.g. an atomic-write temp) */
+    if (bb_stg_ws_dir(k->rc->cfg, name, dir, sizeof dir) || bb_stg_exists(dir) != 2) {
+        k->rc->bad = bbf_err(k->rc->err, BBF_E_NOT_FOUND, "storage", "known workspace %s is missing: references cannot be counted, not safe to collect", name);
+    }
+}
+static void mark_one(const char *name, int is_dir, void *u) {
+    const bbf_store_config *cfg = (const bbf_store_config *)u;
+    if (is_dir && bb_stg_valid_id(name)) bb_stg_ws_mark_known(cfg, name);
+}
+
+int bb_stg_ws_mark_known(const bbf_store_config *cfg, const char *id) {
+    char dir[BB_STG_PATH_MAX], p[BB_STG_PATH_MAX];
+    int rc;
+    if (!cfg || !bb_stg_valid_id(id)) return BBF_E_ARG;
+    if (bb_stg_join(dir, sizeof dir, cfg->user_root, "workspace-set") || bb_stg_join(p, sizeof p, dir, id)) return BBF_E_ARG;
+    if (bb_stg_exists(p) == 1) return BBF_OK;
+    rc = bb_stg_mkdirs(dir);
+    if (!rc) rc = bb_stg_write_file_atomic(p, "1\n", 2);   /* flushed + renamed: durable before the caller continues */
+    return rc;
+}
+
 int bbf_store_package_referenced(const bbf_store_config *cfg, const char *package_id, const char *version, int *count, bbf_error *err) {
-    char base[BB_STG_PATH_MAX];
+    char base[BB_STG_PATH_MAX], set[BB_STG_PATH_MAX];
     ref_ctx c;
-    int rc = bb_stg_cfg_ok(cfg, err);
+    int rc = bb_stg_cfg_ok(cfg, err), have_base, have_set;
     if (count) *count = 0;
     if (rc) return rc;
     if (!count || !pkg_id_ok(package_id) || !bbf_version_package_valid(version))
         return bbf_err(err, BBF_E_ARG, "storage", "invalid package reference query (canonical SemVer without build metadata)");
     memset(&c, 0, sizeof c);
     c.cfg = cfg; c.pkg = package_id; c.ver = version; c.err = err;
-    if (bb_stg_join(base, sizeof base, cfg->user_root, "workspaces") == BBF_OK && bb_stg_exists(base) == 2) {
-        rc = bb_stg_list_dir(base, ref_one, &c);
+    if (bb_stg_join(base, sizeof base, cfg->user_root, "workspaces") || bb_stg_join(set, sizeof set, cfg->user_root, "workspace-set"))
+        return bbf_err(err, BBF_E_ARG, "storage", "path too long");
+    have_base = bb_stg_exists(base);
+    have_set = bb_stg_exists(set);
+    if ((have_base && have_base != 2) || (have_set && have_set != 2))
+        return bbf_err(err, BBF_E_IO, "storage", "workspace set is not a directory: not safe to collect");
+    if (have_base == 2) {
+        rc = bb_stg_list_dir(base, mark_one, (void *)cfg);   /* record pre-existing workspaces in the persistent set */
+        if (!rc) rc = bb_stg_list_dir(base, ref_one, &c);
         if (rc) return bbf_err(err, rc, "storage", "cannot enumerate workspaces: not safe to collect");
+    }
+    if (c.bad) return c.bad;
+    if (bb_stg_exists(set) == 2) {
+        known_ctx k;
+        k.rc = &c; k.base = base;
+        rc = bb_stg_list_dir(set, known_one, &k);
+        if (rc) return bbf_err(err, rc, "storage", "cannot enumerate the known workspace set: not safe to collect");
     }
     if (c.bad) return c.bad;
     *count = c.count;

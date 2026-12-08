@@ -9,7 +9,7 @@
 #include "bbf_check.h"
 #include "bbf/bbf_platform.h"
 #include "bbf/bbf_settings.h"
-#include "bb_storage_pkgreg.h"
+#include "bbf/bbf_pkgreg.h"
 #include <string.h>
 #if defined(_WIN32)
 #include <windows.h>
@@ -135,11 +135,22 @@ int main(void) {
     {
         char pk[BB_STG_PATH_MAX];
         int64_t nr = 0;
-        bb_pkgreg *r;
+        bbf_pkgreg *r;
+        bbf_pkgreg_commit_req q;
+        char pb[BB_STG_PATH_MAX];
+        memset(&q, 0, sizeof q);
+        q.abi = 1; q.size = (uint32_t)sizeof q; q.doc = "{\"packages\":{}}";
         bb_stg_join(pk, sizeof pk, longroot, "packages");
-        r = bb_pkgreg_open(pk, &e);
-        CHECK(r != NULL && bb_pkgreg_put_json(r, "{\"packages\":{}}", 0, &nr, &e) == BBF_OK && nr == 1);
-        bb_pkgreg_close(r);
+        r = bbf_pkgreg_open(pk, NULL, &e);
+        CHECK(r != NULL && bbf_pkgreg_commit(r, &q, &nr, &e) == BBF_OK && nr == 1);
+        bb_stg_join(pb, sizeof pb, longroot, "packages-backup.db");
+        CHECK(r && bbf_pkgreg_backup(r, pb, &e) == BBF_OK);
+        bbf_pkgreg_close(r);
+        CHECK(bbf_pkgreg_restore(pk, pb, &e) == BBF_OK);      /* long Persian path: backup, verify, stage, activate */
+        r = bbf_pkgreg_open(pk, NULL, &e);
+        CHECK(r != NULL);
+        bbf_pkgreg_close(r);
+        printf("pkgreg_long_path=checked\n");
     }
     bbf_store_close(s);
 

@@ -13,6 +13,9 @@ typedef struct stg_env {
 void stg_env_init(stg_env *e, const char *name);          /* fresh root (removed first) */
 void stg_env_reuse(stg_env *e, const char *root);          /* child processes: same root */
 void stg_rmtree(const char *path);
+/* creates <root>/packages/packages.db (bbf_pkgreg_open) and binds storage to it (bbf_pkgreg_bind_storage), replacing any
+ * earlier binding of this process (test hook); returns BBF_OK. out (may be NULL) receives the packages root. */
+int stg_bind_registry(const stg_env *e, char *out, size_t cap);
 /* runs "<self> <mode> <root>" with BBF_CRASH_AT=<crash> (NULL = unset); returns the child's exit code */
 int stg_child(const char *self, const char *mode, const char *root, const char *crash);
 int stg_write_text(const char *path, const char *text);
@@ -28,8 +31,12 @@ double stg_now(void);
 const char *stg_arg(int argc, char **argv, int i);
 /* asynchronous child "<self> <mode> <root>" (UTF-16 command line on Windows); handle, or -1 */
 intptr_t stg_spawn(const char *self, const char *mode, const char *root);
+unsigned long stg_child_pid(intptr_t child);   /* OS process id of a stg_spawn child */
 void stg_kill(intptr_t child);                 /* hard termination (TerminateProcess / SIGKILL), waits for exit */
 int stg_wait(intptr_t child);                  /* exit code */
 int stg_wait_file(const char *path, int ms);   /* 1 when path exists within ms */
 void stg_sleep_ms(int ms);
+/* SQLite VFS "bbfault_util" (select with bb_stg_test_set_vfs): writes report SQLITE_FULL while armed */
+void stg_fault_vfs_register(void);
+void stg_fault_vfs_full(int on);
 #endif

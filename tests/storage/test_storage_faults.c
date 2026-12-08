@@ -285,17 +285,24 @@ static void test_wal_recovery_and_temp(stg_env *v) {
     /* stray temporaries from interrupted writes in every storage-owned directory */
     {
         char t1[BB_STG_PATH_MAX], t2[BB_STG_PATH_MAX], t3[BB_STG_PATH_MAX], bd[BB_STG_PATH_MAX];
-        bb_stg_join(t1, sizeof t1, d, "x.bbtmp");
+        char live[BB_STG_PATH_MAX + 48], legacy[BB_STG_PATH_MAX];
+        /* F-34: orphans of the shared atomic writer ("<t>.<pid>-<n>.tmp" of a process that no longer exists) */
+        bb_stg_join(t1, sizeof t1, d, "x.json.7ffffff0-1.tmp");
         bb_stg_join(bd, sizeof bd, v->backups, ws);
         bb_stg_mkdirs(bd);
-        bb_stg_join(t2, sizeof t2, bd, "y.db.bbtmp");
-        bb_stg_join(t3, sizeof t3, v->temp, "z.bbtmp");
+        bb_stg_join(t2, sizeof t2, bd, "y.db.7ffffff0-2.tmp");
+        bb_stg_join(t3, sizeof t3, v->temp, "z.bin.7ffffff0-3.tmp");
         stg_write_text(t1, "partial"); stg_write_text(t2, "partial"); stg_write_text(t3, "partial");
+        snprintf(live, sizeof live, "%s/w.json.%lx-1.tmp", v->temp, bb_stg_self_pid());   /* a live writer: kept */
+        bb_stg_join(legacy, sizeof legacy, d, "x.bbtmp");                                   /* unknown writer, fresh: kept */
+        stg_write_text(live, "partial"); stg_write_text(legacy, "partial");
         s = bbf_store_open(&v->cfg, ws, &e);
         CHECK(s != NULL);
         if (!s) return;
         CHECK(bb_stg_exists(t1) == 0 && bb_stg_exists(t2) == 0 && bb_stg_exists(t3) == 0);
+        CHECK(bb_stg_exists(live) == 1 && bb_stg_exists(legacy) == 1);
         CHECK(stg_contains(bbf_store_open_report(s), "removed 3 interrupted temporary file(s)"));
+        bb_stg_remove(live); bb_stg_remove(legacy);
     }
     CHECK_EQ_INT(stg_sql_int(s, "SELECT count(*) FROM content_item"), 25);
     {

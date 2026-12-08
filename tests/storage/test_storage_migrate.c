@@ -93,15 +93,15 @@ static void test_upgrade_and_idempotent(stg_env *v) {
     s = bbf_store_open(&v->cfg, ws, &e);
     CHECK(s != NULL);
     if (!s) return;
-    CHECK_EQ_INT(bbf_store_schema_version(s), 2);
+    CHECK_EQ_INT(bbf_store_schema_version(s), bb_stg_latest_schema());
     CHECK(stg_contains(bbf_store_open_report(s), "pre-migration backup") && stg_contains(bbf_store_open_report(s), "migrated schema 1 -> 2"));
-    CHECK(stg_sql_int(s, "SELECT count(*) FROM schema_migration") == 2);
+    CHECK(stg_sql_int(s, "SELECT count(*) FROM schema_migration") == bb_stg_latest_schema());
     CHECK(stg_sql_int(s, "SELECT count(*) FROM content_item WHERE title='kept across migration'") == 1);
     bbf_store_close(s);
-    CHECK_EQ_INT(count_backups(v, ws, "pre-migration-v1-to-v2-"), 1);
+    CHECK_EQ_INT(count_backups(v, ws, "pre-migration-v1-to-v3-"), 1);
     {   /* the backup is a sound v1 snapshot with the data */
         char bp[BB_STG_PATH_MAX];
-        CHECK(find_backup(v, ws, "pre-migration-v1-to-v2-", bp, sizeof bp));
+        CHECK(find_backup(v, ws, "pre-migration-v1-to-v3-", bp, sizeof bp));
         CHECK_EQ_INT(raw_int(bp, "PRAGMA user_version"), 1);
         CHECK_EQ_INT(raw_int(bp, "SELECT count(*) FROM content_item WHERE title='kept across migration'"), 1);
         CHECK_EQ_INT(raw_int(bp, "SELECT count(*) FROM sqlite_schema WHERE name='pending_operation'"), 0);
@@ -111,7 +111,7 @@ static void test_upgrade_and_idempotent(stg_env *v) {
     CHECK(s && !stg_contains(bbf_store_open_report(s), "migrated"));
     bbf_store_close(s);
     CHECK_EQ_INT(count_backups(v, ws, "pre-migration-"), 1);
-    CHECK(raw_int(db, "PRAGMA user_version") == 2);
+    CHECK(raw_int(db, "PRAGMA user_version") == bb_stg_latest_schema());
 }
 
 static void test_interrupted(stg_env *v, const char *point) {
@@ -130,7 +130,7 @@ static void test_interrupted(stg_env *v, const char *point) {
     CHECK_EQ_INT(raw_int(db, "SELECT count(*) FROM sqlite_schema WHERE name='pending_operation'"), 0);
     CHECK_EQ_INT(raw_int(db, "SELECT count(*) FROM content_item"), 1);
     s = bbf_store_open(&v->cfg, ws, &e);                  /* retry completes the migration */
-    CHECK(s && bbf_store_schema_version(s) == 2);
+    CHECK(s && bbf_store_schema_version(s) == bb_stg_latest_schema());
     if (s) {
         char ic[32];
         CHECK(bbf_store_integrity(s, ic, sizeof ic) == BBF_OK);
@@ -201,7 +201,7 @@ static void test_rollback(stg_env *v) {
     if (!s) return;
     bbf_store_close(s);
     plan = bbf_store_rollback_plan_json(&v->cfg, ws, 1, &e);
-    CHECK(stg_contains(plan, "\"current\":2") && stg_contains(plan, "\"reversible\":true") && stg_contains(plan, "pre-migration-v1-to-v2-"));
+    CHECK(stg_contains(plan, "\"current\":3") && stg_contains(plan, "\"reversible\":true") && stg_contains(plan, "pre-migration-v1-to-v3-"));
     bbf_free(plan);
     s = bbf_store_open(&v->cfg, ws, &e);
     CHECK(bbf_store_downgrade(&v->cfg, ws, 1, &e) == BBF_E_BUSY);   /* open handle */
@@ -213,16 +213,16 @@ static void test_rollback(stg_env *v) {
     CHECK_EQ_INT(count_backups(v, ws, "pre-downgrade-"), 1);
     /* upgrade again, queue data in a v2-only table: downgrade becomes lossy -> refused, restore is the path */
     s = bbf_store_open(&v->cfg, ws, &e);
-    CHECK(s && bbf_store_schema_version(s) == 2);
+    CHECK(s && bbf_store_schema_version(s) == bb_stg_latest_schema());
     if (!s) return;
     stg_scope(s, brand, &sc);
     CHECK(bbf_outbox_enqueue(s, &sc, "content_item", cid, 1, "metadata.update", "{}", op, &e) == BBF_OK);
     bbf_store_close(s);
     plan = bbf_store_rollback_plan_json(&v->cfg, ws, 1, &e);
-    CHECK(stg_contains(plan, "\"reversible\":false") && stg_contains(plan, "pending_operation") && stg_contains(plan, "pre-migration-v1-to-v2-"));
+    CHECK(stg_contains(plan, "\"reversible\":false") && stg_contains(plan, "pending_operation") && stg_contains(plan, "pre-migration-v1-to-v3-"));
     bbf_free(plan);
     CHECK(bbf_store_downgrade(&v->cfg, ws, 1, &e) == BBF_E_UNSUPPORTED);
-    CHECK_EQ_INT(raw_int(db, "PRAGMA user_version"), 2);
+    CHECK_EQ_INT(raw_int(db, "PRAGMA user_version"), bb_stg_latest_schema());
     CHECK_EQ_INT(raw_int(db, "SELECT count(*) FROM pending_operation"), 1);
 }
 

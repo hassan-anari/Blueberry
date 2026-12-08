@@ -36,7 +36,50 @@ static bbf_appearance get(bbf_settings *s, int *fb) {
     return a;
 }
 
-int main(void) {
+/* F-34 helpers: count "settings.json.*.tmp" temps in the user root */
+typedef struct tcount { int n; } tcount;
+static void tcount_one(const char *name, int is_dir, void *u) {
+    size_t l = strlen(name);
+    if (!is_dir && !strncmp(name, "settings.json.", 14) && l > 18 && !strcmp(name + l - 4, ".tmp")) ((tcount *)u)->n++;
+}
+static int count_tmps(const char *dir) {
+    tcount c;
+    c.n = 0;
+    bb_stg_list_dir(dir, tcount_one, &c);
+    return c.n;
+}
+
+/* child "saver <root>": 300 saves while the parent opens settings (and runs the orphan sweep) concurrently */
+static int child_saver(const char *root) {
+    stg_env v;
+    bbf_error e;
+    bbf_settings *s;
+    int i, bad = 0;
+    char ready[BB_STG_PATH_MAX], val[16];
+    if (!root) return 9;
+    stg_env_reuse(&v, root);
+    s = bbf_settings_open(v.user, &e);
+    if (!s) return 3;
+    bb_stg_join(ready, sizeof ready, root, "saver-ready");
+    stg_write_text(ready, "1");
+    for (i = 0; i < 300; i++) {
+        snprintf(val, sizeof val, "%d", i);
+        if (bbf_settings_set(s, "ui.test_counter", val, &e) != BBF_OK) { bad++; fprintf(stderr, "save %d: %s\n", i, e.message); }
+    }
+    bbf_settings_close(s);
+    return bad ? 4 : 0;
+}
+
+/* child "idle <root>": a live process that does nothing until <root>/idle-stop exists (max 30 s) */
+static int child_idle(const char *root) {
+    char stop[BB_STG_PATH_MAX];
+    if (!root) return 9;
+    bb_stg_join(stop, sizeof stop, root, "idle-stop");
+    stg_wait_file(stop, 30000);
+    return 0;
+}
+
+int main(int argc, char **argv) {
     stg_env v;
     bbf_error e;
     bbf_settings *s;
@@ -44,6 +87,9 @@ int main(void) {
     int fb = -1;
     char path[BB_STG_PATH_MAX], tmp[BB_STG_PATH_MAX + 8], *doc, *val;
 
+    const char *self = stg_arg(argc, argv, 0) ? stg_arg(argc, argv, 0) : argv[0];
+    if (argc == 3 && !strcmp(argv[1], "saver")) return child_saver(stg_arg(argc, argv, 2));
+    if (argc == 3 && !strcmp(argv[1], "idle")) return child_idle(stg_arg(argc, argv, 2));
     stg_env_init(&v, "settings");
     bb_stg_join(path, sizeof path, v.user, "settings.json");
     CHECK(bbf_settings_open(NULL, &e) == NULL && e.code == BBF_E_ARG);
@@ -145,7 +191,7 @@ int main(void) {
         bbf_free(now);
     }
     bbf_free(doc);
-    CHECK(bb_stg_exists(tmp) == 0);
+    CHECK_EQ_INT(count_tmps(v.user), 0);   /* F-34: no "<path>.<pid>-<n>.tmp" left by the failed save */
     printf("settings_disk_full=checked\n");
 #else
     CHECK(bbf_fault_set(BBF_FAULT_DISK_FULL, path, 0) == BBF_E_UNSUPPORTED);   /* production build: hooks compiled out */
@@ -156,13 +202,69 @@ int main(void) {
     bbf_free(val);
     bbf_settings_close(s);
 
-    /* interrupted save left a temp: discarded on open, settings intact */
-    CHECK(stg_write_text(tmp, "{\"schema\":1,\"appearance\":{\"mode\":\"da") == BBF_OK);
-    s = bbf_settings_open(v.user, &e);
-    CHECK(bb_stg_exists(tmp) == 0);
-    a = get(s, &fb);
-    CHECK(fb == 0 && a.mode == BBF_THEME_LIGHT);
-    bbf_settings_close(s);
+    /* F-34: temps of the shared atomic writer are "settings.json.<pid hex>-<n hex>.tmp".
+     *  - an orphan of a process that no longer exists is removed on open; settings stay intact;
+     *  - a temp of a LIVE writer (another running process, or this process) is never removed;
+     *  - a legacy "settings.json.tmp" whose writer cannot be identified is kept until it is old (10 min). */
+    {
+        char dead[BB_STG_PATH_MAX + 32], mine[BB_STG_PATH_MAX + 32], other[BB_STG_PATH_MAX + 32], idle_stop[BB_STG_PATH_MAX];
+        char foreign[BB_STG_PATH_MAX];
+        intptr_t ch;
+        unsigned long cpid;
+        snprintf(dead, sizeof dead, "%s.7ffffff0-1.tmp", path);          /* no such process (above every pid limit) */
+        snprintf(mine, sizeof mine, "%s.%lx-99.tmp", path, bb_stg_self_pid());
+        bb_stg_join(foreign, sizeof foreign, v.user, "other.json.7ffffff0-2.tmp");   /* not a settings temp: untouched */
+        CHECK(stg_write_text(dead, "{\"schema\":1,\"appearance\":{\"mode\":\"da") == BBF_OK);
+        CHECK(stg_write_text(mine, "{\"partial\"") == BBF_OK);
+        CHECK(stg_write_text(tmp, "{\"legacy\"") == BBF_OK);
+        CHECK(stg_write_text(foreign, "x") == BBF_OK);
+        bb_stg_join(idle_stop, sizeof idle_stop, v.root, "idle-stop");
+        bb_stg_remove(idle_stop);
+        ch = stg_spawn(self, "idle", v.root);
+        cpid = stg_child_pid(ch);
+        CHECK(ch != -1 && cpid != 0);
+        snprintf(other, sizeof other, "%s.%lx-1.tmp", path, cpid);
+        CHECK(stg_write_text(other, "{\"live\"") == BBF_OK);
+        s = bbf_settings_open(v.user, &e);
+        CHECK(bb_stg_exists(dead) == 0);       /* orphan recovered */
+        CHECK(bb_stg_exists(other) == 1);      /* live writer in another process: kept */
+        CHECK(bb_stg_exists(mine) == 1);       /* this process: kept */
+        CHECK(bb_stg_exists(tmp) == 1);        /* legacy, fresh: kept */
+        CHECK(bb_stg_exists(foreign) == 1);
+        a = get(s, &fb);
+        CHECK(fb == 0 && a.mode == BBF_THEME_LIGHT);
+        bbf_settings_close(s);
+        stg_write_text(idle_stop, "1");
+        CHECK(ch != -1 && stg_wait(ch) == 0);
+        s = bbf_settings_open(v.user, &e);   /* the writer process is gone now: its temp is an orphan */
+        CHECK(bb_stg_exists(other) == 0 && bb_stg_exists(mine) == 1);
+        bbf_settings_close(s);
+        bb_stg_remove(mine); bb_stg_remove(tmp); bb_stg_remove(foreign);
+        printf("settings_orphan_temps=checked\n");
+    }
+    /* F-34 live race: another process saves 300 times while this one opens settings 300 times (each open sweeps);
+     * no save of the live writer may lose its temp file */
+    {
+        char ready[BB_STG_PATH_MAX];
+        intptr_t ch;
+        int i, code;
+        bb_stg_join(ready, sizeof ready, v.root, "saver-ready");
+        bb_stg_remove(ready);
+        ch = stg_spawn(self, "saver", v.root);
+        CHECK(ch != -1 && stg_wait_file(ready, 20000));
+        for (i = 0; i < 300; i++) { s = bbf_settings_open(v.user, &e); bbf_settings_close(s); }
+        code = ch != -1 ? stg_wait(ch) : -1;
+        CHECK_EQ_INT(code, 0);
+        CHECK_EQ_INT(count_tmps(v.user), 0);
+        s = bbf_settings_open(v.user, &e);
+        val = bbf_settings_get(s, "ui.test_counter", "?");
+        CHECK(val && !strcmp(val, "299"));
+        bbf_free(val);
+        a = get(s, &fb);
+        CHECK(fb == 0 && a.mode == BBF_THEME_LIGHT);
+        bbf_settings_close(s);
+        printf("settings_live_writer_race=checked\n");
+    }
 
     /* a hand-edited invalid ui.* value reads as the caller's default; the file is not rewritten */
     CHECK(stg_write_text(path, "{\"schema\":1,\"values\":{\"ui.digits\":\"klingon\",\"ui.unknown\":\"kept\"}}") == BBF_OK);

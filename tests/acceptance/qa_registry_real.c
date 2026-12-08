@@ -92,7 +92,7 @@ static void ws_close(ws *w) { bbf_store_close(w->s); w->s = NULL; }
 static int pin(ws *w, const char *ver, char out[37]) {
     bbf_error e;
     char tmp[37];
-    return bbf_pin_add(w->s, &w->sc, "project", "e-qa-project", "qa.font", ver, out ? out : tmp, &e);
+    return bbf_pin_add(w->s, &w->sc, "workspace", w->id, "qa.font", ver, out ? out : tmp, &e);
 }
 /* number of UNRELEASED pins of qa.font@ver whose state is "verified" */
 static int verified_pins(ws *w, const char *ver, int *total_unreleased) {
@@ -247,23 +247,23 @@ int main(void) {
         ext = r ? bbf_pkgreg_commit(r, &q, &nr, &e) : BBF_E_INTERNAL;    /* external writer bumps rev under D */
         bbf_free(doc);
         bbf_pkgreg_close(r);
-        st = import(pm, "qa.font", "1.0.1");
+        st = import(pm, "qa.font", "1.2.0");   /* above the installed floor: only the CAS can refuse it */
         s = reg_json(0, NULL);
-        qa_expect("RR-04", stale == BBF_E_CONFLICT && ext == BBF_OK && (st == BBF_OK || st == BBF_E_CONFLICT) && (st != BBF_OK || has(s, "1.0.1")),
+        qa_expect("RR-04", stale == BBF_E_CONFLICT && ext == BBF_OK && (st == BBF_OK || st == BBF_E_CONFLICT) && (st != BBF_OK || has(s, "1.2.0")),
                   "stale CAS -> CONFLICT; D after an external commit: %s (no lost or partial write)", bbf_status_name(st));
         printf("   observation RR-04: D's next state change after an external packages.db commit -> %s (%s)\n", bbf_status_name(st), g_last);
         if (st != BBF_OK) {
             char *jj = reg_json(1, NULL), *ff = reg_json(2, NULL);
-            printf("   observation RR-04: after the refused change: store/qa.font/1.0.1 %s, journal %s, fences %s\n",
-                   store_dir_exists("qa.font", "1.0.1") ? "PRESENT" : "absent", jj ? jj : "?", ff ? ff : "?");
+            printf("   observation RR-04: after the refused change: store/qa.font/1.2.0 %s, journal %s, fences %s\n",
+                   store_dir_exists("qa.font", "1.2.0") ? "PRESENT" : "absent", jj ? jj : "?", ff ? ff : "?");
             bbf_free(jj); bbf_free(ff);
         }
         bbf_free(s);
         if (st != BBF_OK) {   /* D's in-memory revision is stale: reopen as a caller would */
             bbf_pkg_close(pm); pm = open_pm(&e);
-            st = pm ? import(pm, "qa.font", "1.0.1") : BBF_E_INTERNAL;
+            st = pm ? import(pm, "qa.font", "1.2.0") : BBF_E_INTERNAL;
             qa_expect("RR-04b", st == BBF_OK, "after reopen the change commits (%s: %s; store dir %s)", bbf_status_name(st), g_last,
-                      store_dir_exists("qa.font", "1.0.1") ? "PRESENT" : "absent");
+                      store_dir_exists("qa.font", "1.2.0") ? "PRESENT" : "absent");
         }
     }
     /* ---- RR-05 no public reference binding (REQ D-09): removal fails closed */
@@ -310,7 +310,7 @@ int main(void) {
         char *pins, *stale = NULL;
         int n = -1, a = pin(&w1, "1.0.0", pid), rc;
         if (a == BBF_OK) qa_open("CR-C-06", "pin of a fully removed version (fence already retired) -> BBF_OK: residual REPRODUCED with real storage + D (needs bbf_pin_add_observed / installed-set contract)");
-        else qa_pass("CR-C-06", "pin of a removed version refused (%s)", bbf_status_name(a));
+        else qa_expect("CR-C-06", a == BBF_E_STATE, "pin of a removed version refused by the registry (%s)", bbf_status_name(a));
         pins = bbf_pin_list_json(w1.s, &w1.sc, &e);
         rc = bbf_pkg__reconcile_pins(pm, pins, &stale, &n, &e);
         qa_expect("RR-09", rc == BBF_OK && (a != BBF_OK || (n >= 1 && has(stale, pid) && has(stale, "not_installed"))),
@@ -322,35 +322,36 @@ int main(void) {
     {
         int r2, re, pi, rs;
         char *j;
-        int im = import(pm, "qa.font", "1.0.2");
+        int im = import(pm, "qa.font", "2.5.0"), im2 = import(pm, "qa.font", "2.6.0");   /* 2.5.0 not active */
         bbf_pkg__test_fail_delete(pm, 1);
-        r2 = bbf_pkg_remove(pm, "qa.font", "1.0.2", 0, NULL, 0, &e);
+        r2 = bbf_pkg_remove(pm, "qa.font", "2.5.0", 0, NULL, 0, &e);
         j = reg_json(1, NULL);
-        qa_expect("RR-10", im == BBF_OK && r2 != BBF_OK && fenced("qa.font", "1.0.2") == 1 && has(j, "removing:committed"),
+        qa_expect("RR-10", im == BBF_OK && im2 == BBF_OK && r2 != BBF_OK && fenced("qa.font", "2.5.0") == 1 && has(j, "removing:committed"),
                   "D11-4: partial delete keeps the fence and removing:committed (import %s, remove %s)", bbf_status_name(im), bbf_status_name(r2));
         bbf_free(j);
-        re = import(pm, "qa.font", "1.0.2");
-        pi = pin(&w1, "1.0.2", NULL);
-        qa_expect("RR-11", re != BBF_OK && pi != BBF_OK, "D11-5: fenced version: reinstall refused (%s), pin refused (%s)", bbf_status_name(re), bbf_status_name(pi));
+        re = import(pm, "qa.font", "2.5.0");
+        pi = pin(&w1, "2.5.0", NULL);
+        qa_expect("RR-11", re != BBF_OK && pi == BBF_E_STATE, "D11-5: fenced version: reinstall refused (%s), pin refused (%s)", bbf_status_name(re), bbf_status_name(pi));
         bbf_pkg_close(pm);
         snprintf(p, sizeof p, "%s/registry-backup.db", g_root);
         rs = bbf_pkg__registry_restore(g_pk, p, &e);
-        qa_expect("RR-12", rs == BBF_E_STATE && fenced("qa.font", "1.0.2") == 1, "D11-7: packages.db restore refused while a removal is open (%s)", bbf_status_name(rs));
+        qa_expect("RR-12", rs == BBF_E_STATE && fenced("qa.font", "2.5.0") == 1, "D11-7: packages.db restore refused while a removal is open (%s)", bbf_status_name(rs));
         pm = open_pm(&e);
         if (pm) bbf_pkg__use_store_refs(pm, &g_scfg);
-        qa_expect("RR-13", pm && !store_dir_exists("qa.font", "1.0.2") && clean_reg(), "recovery at open finishes R4: files gone, fence and journal retired (%s)",
+        qa_expect("RR-13", pm && !store_dir_exists("qa.font", "2.5.0") && clean_reg(), "recovery at open finishes R4: files gone, fence and journal retired (%s)",
                   pm ? bbf_pkg_recovery_report(pm) : "open failed");
         if (!pm) { ws_close(&w1); return qa_end(); }
     }
     /* ---- RR-14 pin attempted between R1 and R2 */
-    st = import(pm, "qa.font", "2.0.0");
+    st = import(pm, "qa.font", "3.0.0");
+    if (st == BBF_OK) st = import(pm, "qa.font", "3.1.0");   /* 3.0.0 not active */
     g_hook_ws = &w1; g_hook_pin = -999;
     bbf_pkg__test_after_fence(pm, after_fence, NULL);
     {
-        int r2 = bbf_pkg_remove(pm, "qa.font", "2.0.0", 0, NULL, 0, &e), tot = 0, ver = verified_pins(&w1, "2.0.0", &tot);
+        int r2 = bbf_pkg_remove(pm, "qa.font", "3.0.0", 0, NULL, 0, &e), tot = 0, ver = verified_pins(&w1, "3.0.0", &tot);
         bbf_pkg__test_after_fence(pm, NULL, NULL);
         g_hook_ws = NULL;
-        qa_expect("RR-14", st == BBF_OK && ((g_hook_pin != BBF_OK && r2 == BBF_OK) || (g_hook_pin == BBF_OK && r2 == BBF_E_BUSY)) && !(r2 == BBF_OK && ver > 0),
+        qa_expect("RR-14", st == BBF_OK && ((g_hook_pin == BBF_E_STATE && r2 == BBF_OK) || (g_hook_pin == BBF_OK && r2 == BBF_E_BUSY)) && !(r2 == BBF_OK && ver > 0),
                   "pin between fence and count: refused and removed, or counted and kept (pin %s, remove %s, verified pins left %d)",
                   bbf_status_name(g_hook_pin), bbf_status_name(r2), ver);
     }
@@ -360,15 +361,16 @@ int main(void) {
         qa_thread_t t;
         int r2 = BBF_E_INTERNAL, ver, tot = 0;
         memset(&rc, 0, sizeof rc);
-        rc.ver = "2.1.0";
-        st = import(pm, "qa.font", "2.1.0");
+        rc.ver = "3.2.0";
+        st = import(pm, "qa.font", "3.2.0");
+        if (st == BBF_OK) st = import(pm, "qa.font", "3.3.0");   /* 3.2.0 not active */
         snprintf(rc.w.id, sizeof rc.w.id, "%s", w1.id);
         snprintf(rc.w.brand, sizeof rc.w.brand, "%s", w1.brand);
         if (st == BBF_OK && ws_open(&rc.w, 0) == BBF_OK) {
             t = qa_thread_start(race_main, &rc);
             qa_sleep_ms(30);
             for (i = 0; i < 40; i++) {
-                r2 = bbf_pkg_remove(pm, "qa.font", "2.1.0", 0, NULL, 0, &e);
+                r2 = bbf_pkg_remove(pm, "qa.font", "3.2.0", 0, NULL, 0, &e);
                 if (r2 == BBF_OK) break;
                 if (i % 2 == 0) {   /* release what the racer pinned so a removal can win */
                     char *j = bbf_pin_list_json(w1.s, &w1.sc, &e), *q = j;
@@ -382,8 +384,8 @@ int main(void) {
             }
             rc.stop = 1;
             qa_thread_join(t);
-            ver = verified_pins(&w1, "2.1.0", &tot);
-            qa_expect("RR-15", rc.other == 0 && (r2 != BBF_OK || (ver == 0 && !store_dir_exists("qa.font", "2.1.0"))) && clean_reg(),
+            ver = verified_pins(&w1, "3.2.0", &tot);
+            qa_expect("RR-15", rc.other == 0 && (r2 != BBF_OK || (ver == 0 && !store_dir_exists("qa.font", "3.2.0"))) && clean_reg(),
                       "racing pinner vs removal: removal %s; pins ok %d refused %d other %d; verified unreleased pins to the removed version %d",
                       bbf_status_name(r2), rc.ok, rc.refused, rc.other, ver);
             printf("   note RR-15: unreleased pins listed after the race: %d (non-verified ones are stale by design, D11-9)\n", tot);
@@ -395,7 +397,7 @@ int main(void) {
         char pid[37], bkp[900];
         int a, b, rs, tot = 0;
         char *j;
-        a = pin(&w1, "1.1.0", pid);
+        a = pin(&w1, "3.3.0", pid);
         snprintf(bkp, sizeof bkp, "%s/w1-backup.db", g_root);
         b = bbf_store_backup(w1.s, bkp, &e);
         bbf_pin_release(w1.s, &w1.sc, pid, &e);
@@ -403,7 +405,7 @@ int main(void) {
         rs = bbf_store_restore(&g_scfg, w1.id, bkp, &e);
         ws_open(&w1, 0);
         j = bbf_pin_list_json(w1.s, &w1.sc, &e);
-        verified_pins(&w1, "1.1.0", &tot);
+        verified_pins(&w1, "3.3.0", &tot);
         qa_expect("RR-16", a == BBF_OK && b == BBF_OK && rs == BBF_OK && tot >= 1 && has(j, "\"state\":\"restored\""),
                   "workspace restore: the pin returns unreleased with state restored, still counted (%s %s %s, %d)", bbf_status_name(a), bbf_status_name(b),
                   bbf_status_name(rs), tot);

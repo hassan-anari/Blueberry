@@ -162,7 +162,7 @@ static int finalize(bbf_pkgmgr *pm, bbf_error *err) {
         if ((rc = pkg_reg_commit(pm, &c, err)) != BBF_OK) return rc;
     }
     marker_path(pm->root, mk, sizeof mk);
-    if (mk[0] && bbf_exists(mk)) { bbf_remove(mk); pkg_report(pm, "inventory verification complete: membership valid, marker removed"); }
+    if (mk[0] && bbf_exists(mk)) { bbf_remove(mk); pkg_report(pm, "inventory verification complete: membership valid, marker removed (post-restore verification done)"); }
     return BBF_OK;
 }
 
@@ -170,6 +170,7 @@ int pkg_membership_pass(bbf_pkgmgr *pm, int force_reset, bbf_error *err) {
     char mk[PKG_PATH_MAX];
     int marker, valid, nver = 0, nok = 0, nbad = 0, nind = 0, rc = BBF_OK, i;
     cJSON *pk, *p, *ok;
+    if (!PKG_MEMBERSHIP) force_reset = 0;   /* D11-8 reset + re-populate concerns the membership set only */
     marker_path(pm->root, mk, sizeof mk);
     marker = mk[0] && bbf_exists(mk);
     valid = set_valid(pm);
@@ -229,7 +230,7 @@ int pkg_membership_pass(bbf_pkgmgr *pm, int force_reset, bbf_error *err) {
         pkg_report(pm, "recording verification outcomes failed (%s): marker kept", err ? err->message : "");
         return rc;
     }
-    if (!nind && marker && mk[0]) bbf_remove(mk);
+    if (!nind && marker && mk[0]) { bbf_remove(mk); pkg_report(pm, "post-restore verification done"); }
     pkg_report(pm, "inventory verification%s: %d version(s), %d verified, %d broken, %d pending%s", force_reset ? " (reset)" : "",
                nver, nok, nbad, nind, nind ? " (membership stays INVALID until trust is available)" : "");
     (void)valid;

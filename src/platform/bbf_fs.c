@@ -67,14 +67,49 @@ int64_t bbf__fault_clock_offset(void) { return 0; }
 
 /* ------------------------------------------------------------------ UTF-8 <-> UTF-16 */
 #if defined(_WIN32)
-static wchar_t *wide(const char *s) {
+static wchar_t *wide_raw(const char *s) {
     int n = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, s, -1, NULL, 0);
     wchar_t *w;
     if (n <= 0) return NULL;                      /* invalid UTF-8 is refused, never guessed */
     w = (wchar_t *)malloc(sizeof(wchar_t) * (size_t)n);
-    if (w) MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, s, -1, w, n);
+    if (w && MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, s, -1, w, n) <= 0) { free(w); w = NULL; }
     return w;
 }
+/* CR-C-05 long paths. A drive path (absolute "X:\...", drive-relative or relative) whose UTF-16 form reaches
+ * BBF__LP_THRESHOLD units is normalised exactly as Win32 would (GetFullPathNameW: '/', '.', '..', trailing dots and
+ * spaces) and only then given the "\\?\" prefix, so the long form names the same object as the short form would.
+ * UNC, "\\?\", "\\.\", "\??\" and other rooted forms are passed through verbatim: they are never prefixed or
+ * rewritten here, and the locality policy (bbf_path_is_local) is unchanged. Owned (free()). */
+#define BBF__LP_THRESHOLD 240
+static wchar_t *lp_prefix_w(const wchar_t *full) {
+    size_t n = wcslen(full);
+    wchar_t *o;
+    if (n < BBF__LP_THRESHOLD || !(((full[0] | 0x20) >= L'a' && (full[0] | 0x20) <= L'z') && full[1] == L':' && full[2] == L'\\'))
+        return NULL;
+    o = (wchar_t *)malloc(sizeof(wchar_t) * (n + 5));
+    if (!o) return NULL;
+    wcscpy(o, L"\\\\?\\");
+    wcscat(o, full);
+    return o;
+}
+static wchar_t *wide(const char *s) {
+    wchar_t *w = wide_raw(s), *full, *o;
+    DWORD need, got;
+    if (!w) return NULL;
+    if (wcslen(w) < BBF__LP_THRESHOLD) return w;
+    if (w[0] == L'\\' || w[0] == L'/') return w;              /* UNC / device / NT / rooted: verbatim */
+    need = GetFullPathNameW(w, 0, NULL, NULL);
+    if (need == 0 || need > 32767) return w;                 /* the OS call reports the error */
+    full = (wchar_t *)malloc(sizeof(wchar_t) * (need + 1));
+    if (!full) { free(w); return NULL; }
+    got = GetFullPathNameW(w, need + 1, full, NULL);
+    if (got == 0 || got > need) { free(full); return w; }
+    free(w);
+    o = lp_prefix_w(full);
+    if (o) { free(full); return o; }
+    return full;
+}
+wchar_t *bbf__wpath(const char *utf8) { return utf8 ? wide(utf8) : NULL; }
 static int narrow(const wchar_t *w, char *out, size_t cap) {
     int n = WideCharToMultiByte(CP_UTF8, 0, w, -1, out, (int)cap, NULL, NULL);
     if (n <= 0) { if (cap) out[0] = 0; return BBF_E_FORMAT; }
@@ -230,19 +265,43 @@ int bbf__nt_target_classify(const uint16_t *t, size_t n, int relative, size_t *p
 #include <winioctl.h>
 typedef char bb_wchar_is_utf16[sizeof(wchar_t) == sizeof(uint16_t) ? 1 : -1];
 
+/* REQ-7 reason for a reparse point that is not a symlink/junction (no handle is opened for these) */
+#define BBF__TAG_ONEDRIVE 0x80000021UL
+static int reparse_reason(uint32_t tag, DWORD attrs) {
+    if ((tag & 0xFFFF0FFFUL) == 0x9000001AUL || tag == BBF__TAG_ONEDRIVE)          /* cloud files (CLOUD, CLOUD_1..F) */
+        return (attrs & (FILE_ATTRIBUTE_OFFLINE | 0x00040000UL /* RECALL_ON_OPEN */ | 0x00400000UL /* RECALL_ON_DATA_ACCESS */))
+                   ? BBF_PATH_ONLINE_ONLY : BBF_PATH_CLOUD_PROVIDER;
+    return BBF_PATH_UNSUPPORTED_LINK;
+}
+/* REQ-7 reason for a refused link target (lexical, case-insensitive; the target is never opened) */
+static int target_reason(const wchar_t *t) {
+    wchar_t lo[24];
+    size_t i;
+    for (i = 0; i < 23 && t[i]; i++) lo[i] = (t[i] >= L'A' && t[i] <= L'Z') ? (wchar_t)(t[i] + 32) : t[i];
+    lo[i] = 0;
+    if (!wcsncmp(lo, L"\\??\\unc\\", 8) || !wcsncmp(lo, L"\\\\?\\unc\\", 8) ||
+        (lo[0] == L'\\' && lo[1] == L'\\' && lo[2] != L'?' && lo[2] != L'.') || (lo[0] == L'/' && lo[1] == L'/'))
+        return BBF_PATH_NETWORK;
+    if (wcsstr(lo, L"device\\") || wcsstr(lo, L"globalroot") || wcsstr(lo, L"global??") || wcsstr(lo, L"pipe\\") ||
+        !wcsncmp(lo, L"\\\\.\\", 4))
+        return BBF_PATH_DEVICE;
+    return BBF_PATH_UNSUPPORTED_LINK;
+}
 static int drive_is_remote_w(const wchar_t *full) {
     wchar_t root[4], target[1024];
-    if (!((full[0] >= L'A' && full[0] <= L'Z') || (full[0] >= L'a' && full[0] <= L'z')) || full[1] != L':') return 1;
+    if (!((full[0] >= L'A' && full[0] <= L'Z') || (full[0] >= L'a' && full[0] <= L'z')) || full[1] != L':') return BBF_PATH_INVALID;
     root[0] = full[0]; root[1] = L':'; root[2] = L'\\'; root[3] = 0;
     switch (GetDriveTypeW(root)) {
-    case DRIVE_REMOTE: case DRIVE_NO_ROOT_DIR: case DRIVE_UNKNOWN: return 1;
+    case DRIVE_REMOTE: return BBF_PATH_NETWORK;
+    case DRIVE_NO_ROOT_DIR: return BBF_PATH_INVALID;
+    case DRIVE_UNKNOWN: return BBF_PATH_UNKNOWN_OR_UNSAFE;
     default: break;
     }
     root[2] = 0;                                               /* "X:" for QueryDosDeviceW (SUBST targets) */
     if (QueryDosDeviceW(root, target, 1024)) {
         if (!wcsncmp(target, L"\\??\\UNC\\", 8) || !wcsncmp(target, L"\\Device\\LanmanRedirector", 24) ||
             !wcsncmp(target, L"\\Device\\Mup", 11))
-            return 1;
+            return BBF_PATH_NETWORK;
     }
     return 0;
 }
@@ -291,60 +350,90 @@ static int volume_rest_ambiguous(const wchar_t *p) {
 
 /* returns BBF_OK or BBF_E_FORBIDDEN; `full` is an absolute drive path ("X:\...", from GetFullPathNameW) or, after a
  * link to a volume GUID, "\\?\Volume{GUID}\..." (validated by bbf__nt_volume_token, never normalised) */
-static int local_walk_w(const wchar_t *full, int depth, bbf_error *err) {
+static int local_walk_w(const wchar_t *full, int depth, int *why, bbf_error *err) {
     size_t n = wcslen(full), i, root;
     static const size_t cap = 32768;
-    if (depth > BBF_LINK_DEPTH) return bbf_err(err, BBF_E_FORBIDDEN, "fs", "too many links (loop?)");
+    if (depth > BBF_LINK_DEPTH) return (*why = BBF_PATH_UNSUPPORTED_LINK, bbf_err(err, BBF_E_FORBIDDEN, "fs", "too many links (loop?)"));
     if (n >= 4 && full[0] == L'\\' && full[1] == L'\\' && full[2] == L'?' && full[3] == L'\\') {
         size_t vt = bbf__nt_volume_token((const uint16_t *)full + 4, n - 4);
         wchar_t vroot[64];
         UINT dt;
-        if (!vt || vt + 4 + 2 > 64) return bbf_err(err, BBF_E_FORBIDDEN, "fs", "unsupported NT namespace path");
+        if (!vt || vt + 4 + 2 > 64) return (*why = BBF_PATH_DEVICE, bbf_err(err, BBF_E_FORBIDDEN, "fs", "unsupported NT namespace path"));
         memcpy(vroot, full, (4 + vt) * sizeof(wchar_t));
         vroot[4 + vt] = L'\\';
         vroot[4 + vt + 1] = 0;
         dt = GetDriveTypeW(vroot);
         if (dt == DRIVE_REMOTE || dt == DRIVE_UNKNOWN || dt == DRIVE_NO_ROOT_DIR)
-            return bbf_err(err, BBF_E_FORBIDDEN, "fs", "volume is remote or unknown");
-        if (volume_rest_ambiguous(full + 4 + vt)) return bbf_err(err, BBF_E_FORBIDDEN, "fs", "ambiguous volume path");
+            return (*why = dt == DRIVE_REMOTE ? BBF_PATH_NETWORK : BBF_PATH_UNKNOWN_OR_UNSAFE, bbf_err(err, BBF_E_FORBIDDEN, "fs", "volume is remote or unknown"));
+        if (volume_rest_ambiguous(full + 4 + vt)) return (*why = BBF_PATH_INVALID, bbf_err(err, BBF_E_FORBIDDEN, "fs", "ambiguous volume path"));
         root = 4 + vt + 1;                                     /* index after "\\?\Volume{..}\" */
         if (root > n) root = n;
     } else {
-        if (n < 3 || full[0] == L'\\' || full[0] == L'/') return bbf_err(err, BBF_E_FORBIDDEN, "fs", "UNC or device path");
-        if (drive_is_remote_w(full)) return bbf_err(err, BBF_E_FORBIDDEN, "fs", "path is on a remote, mapped or unknown drive");
-        if (full[2] != L'\\' && full[2] != L'/') return bbf_err(err, BBF_E_FORBIDDEN, "fs", "drive path is not absolute");
+        if (n < 3 || full[0] == L'\\' || full[0] == L'/') return (*why = (full[0] == L'\\' && full[1] == L'\\' && (full[2] == L'?' || full[2] == L'.')) ? BBF_PATH_DEVICE : BBF_PATH_NETWORK, bbf_err(err, BBF_E_FORBIDDEN, "fs", "UNC or device path"));
+        { int dr = drive_is_remote_w(full); if (dr) return (*why = dr, bbf_err(err, BBF_E_FORBIDDEN, "fs", "path is on a remote, mapped or unknown drive")); }
+        if (full[2] != L'\\' && full[2] != L'/') return (*why = BBF_PATH_INVALID, bbf_err(err, BBF_E_FORBIDDEN, "fs", "drive path is not absolute"));
         root = 3;
     }
     for (i = root; i <= n; i++) {
         wchar_t *prefix;
-        DWORD attr;
+        DWORD attr, gle;
         if (i < n && full[i] != L'\\' && full[i] != L'/') continue;
         if (i == root) continue;                                /* the root itself was classified above */
         prefix = (wchar_t *)malloc(sizeof(wchar_t) * (i + 1));
         if (!prefix) return bbf_err(err, BBF_E_INTERNAL, "fs", "out of memory");
         memcpy(prefix, full, sizeof(wchar_t) * i);
         prefix[i] = 0;
-        attr = GetFileAttributesW(prefix);
+        {
+            wchar_t *lp = lp_prefix_w(prefix);           /* CR-C-05: inspect long components too (never skipped) */
+            attr = GetFileAttributesW(lp ? lp : prefix);
+            gle = attr == INVALID_FILE_ATTRIBUTES ? GetLastError() : 0;
+            free(lp);
+        }
         if (attr == INVALID_FILE_ATTRIBUTES) {
-            DWORD e = GetLastError();
+            DWORD e = gle;
             free(prefix);
             if (e == ERROR_FILE_NOT_FOUND || e == ERROR_PATH_NOT_FOUND) return BBF_OK;   /* rest does not exist yet */
-            return bbf_err(err, BBF_E_FORBIDDEN, "fs", "path component cannot be inspected (%lu)", (unsigned long)e);
+            return (*why = BBF_PATH_UNKNOWN_OR_UNSAFE, bbf_err(err, BBF_E_FORBIDDEN, "fs", "path component cannot be inspected (%lu)", (unsigned long)e));
         }
         if (attr & FILE_ATTRIBUTE_REPARSE_POINT) {
             uint32_t tag = 0, flags = 0;
+            {   /* REQ-7 / F-22: read the tag from the directory entry (no handle on the object, so a cloud placeholder
+                 * is never opened, recalled or hydrated); only symlinks and junctions are opened for their target */
+                WIN32_FIND_DATAW fd;
+                wchar_t *lp = lp_prefix_w(prefix);
+                HANDLE fh = FindFirstFileExW(lp ? lp : prefix, FindExInfoBasic, &fd, FindExSearchNameMatch, NULL, 0);
+                free(lp);
+                if (fh == INVALID_HANDLE_VALUE) {
+                    free(prefix);
+                    return (*why = BBF_PATH_UNKNOWN_OR_UNSAFE, bbf_err(err, BBF_E_FORBIDDEN, "fs", "reparse point cannot be inspected"));
+                }
+                FindClose(fh);
+                if (fd.dwReserved0 != BBF__REPARSE_TAG_SYMLINK && fd.dwReserved0 != BBF__REPARSE_TAG_MOUNT_POINT) {
+                    free(prefix);
+                    *why = reparse_reason((uint32_t)fd.dwReserved0, attr);
+                    return bbf_err(err, BBF_E_FORBIDDEN, "fs", "unsupported reparse point (tag 0x%08lx%s): refused",
+                                   (unsigned long)fd.dwReserved0, *why == BBF_PATH_ONLINE_ONLY ? ", online-only cloud file" :
+                                   *why == BBF_PATH_CLOUD_PROVIDER ? ", cloud-provider file" : "");
+                }
+            }
             wchar_t *tgt = NULL, *next = NULL;
             size_t rest_len = n - i, off = 0;
-            int res = read_reparse(prefix, &tag, &flags, &tgt), kind;
+            int res, kind;
+            {
+                wchar_t *lp = lp_prefix_w(prefix);
+                res = read_reparse(lp ? lp : prefix, &tag, &flags, &tgt);
+                free(lp);
+            }
             if (res == BBF__REPARSE_UNSUPPORTED) {
                 free(prefix);
-                return bbf_err(err, BBF_E_FORBIDDEN, "fs", "unsupported reparse point (tag 0x%08lx): refused", (unsigned long)tag);
+                return (*why = reparse_reason(tag, 0), bbf_err(err, BBF_E_FORBIDDEN, "fs", "unsupported reparse point (tag 0x%08lx): refused", (unsigned long)tag));
             }
             if (res == BBF__REPARSE_NOMEM) { free(prefix); return bbf_err(err, BBF_E_INTERNAL, "fs", "out of memory"); }
-            if (res != BBF__REPARSE_OK) { free(prefix); return bbf_err(err, BBF_E_FORBIDDEN, "fs", "reparse point cannot be inspected"); }
+            if (res != BBF__REPARSE_OK) { free(prefix); return (*why = BBF_PATH_UNKNOWN_OR_UNSAFE, bbf_err(err, BBF_E_FORBIDDEN, "fs", "reparse point cannot be inspected")); }
             kind = bbf__nt_target_classify((const uint16_t *)tgt, wcslen(tgt),
                                            tag == BBF__REPARSE_TAG_SYMLINK && (flags & 1u), &off);
             if (kind == BBF__NT_FORBIDDEN) {
+                *why = target_reason(tgt);
                 free(tgt); free(prefix);
                 return bbf_err(err, BBF_E_FORBIDDEN, "fs",
                                "link target is not a local drive or volume path (network share, device or unsupported namespace)");
@@ -376,7 +465,7 @@ static int local_walk_w(const wchar_t *full, int depth, bbf_error *err) {
                 }
                 free(tgt); free(prefix);
                 if (!next) return bbf_err(err, BBF_E_INTERNAL, "fs", "out of memory");
-                res = local_walk_w(next, depth + 1, err);          /* \\?\ paths are walked verbatim, not normalised */
+                res = local_walk_w(next, depth + 1, why, err);          /* \\?\ paths are walked verbatim, not normalised */
                 free(next);
                 return res;
             }
@@ -386,8 +475,8 @@ static int local_walk_w(const wchar_t *full, int depth, bbf_error *err) {
                 wchar_t *resolved = (wchar_t *)malloc(sizeof(wchar_t) * cap);
                 DWORD rn = resolved ? GetFullPathNameW(next, (DWORD)cap, resolved, NULL) : 0;
                 free(next);
-                if (rn == 0 || rn >= cap) { free(resolved); return bbf_err(err, BBF_E_FORBIDDEN, "fs", "link target cannot be resolved"); }
-                res = local_walk_w(resolved, depth + 1, err);
+                if (rn == 0 || rn >= cap) { free(resolved); return (*why = BBF_PATH_UNSUPPORTED_LINK, bbf_err(err, BBF_E_FORBIDDEN, "fs", "link target cannot be resolved")); }
+                res = local_walk_w(resolved, depth + 1, why, err);
                 free(resolved);
                 return res;
             }
@@ -398,10 +487,10 @@ static int local_walk_w(const wchar_t *full, int depth, bbf_error *err) {
 }
 #else
 #include <sys/stat.h>
-static int local_walk_posix(const char *path, int depth, bbf_error *err) {
+static int local_walk_posix(const char *path, int depth, int *why, bbf_error *err) {
     size_t n = strlen(path), i;
     char *prefix;
-    if (depth > BBF_LINK_DEPTH) return bbf_err(err, BBF_E_FORBIDDEN, "fs", "too many links (loop?)");
+    if (depth > BBF_LINK_DEPTH) return (*why = BBF_PATH_UNSUPPORTED_LINK, bbf_err(err, BBF_E_FORBIDDEN, "fs", "too many links (loop?)"));
     prefix = (char *)malloc(n + 1);
     if (!prefix) return bbf_err(err, BBF_E_INTERNAL, "fs", "out of memory");
     for (i = 1; i <= n; i++) {
@@ -413,16 +502,16 @@ static int local_walk_posix(const char *path, int depth, bbf_error *err) {
             int e = errno;
             free(prefix);
             if (e == ENOENT || e == ENOTDIR) return BBF_OK;
-            return bbf_err(err, BBF_E_FORBIDDEN, "fs", "path component cannot be inspected");
+            return (*why = BBF_PATH_UNKNOWN_OR_UNSAFE, bbf_err(err, BBF_E_FORBIDDEN, "fs", "path component cannot be inspected"));
         }
         if (S_ISLNK(st.st_mode)) {
             char tgt[4096], *next;
             ssize_t l = readlink(prefix, tgt, sizeof tgt - 1);
             size_t pl = i, need;
             int res;
-            if (l <= 0) { free(prefix); return bbf_err(err, BBF_E_FORBIDDEN, "fs", "link cannot be read"); }
+            if (l <= 0) { free(prefix); return (*why = BBF_PATH_UNKNOWN_OR_UNSAFE, bbf_err(err, BBF_E_FORBIDDEN, "fs", "link cannot be read")); }
             tgt[l] = 0;
-            if (tgt[0] == '/' && tgt[1] == '/') { free(prefix); return bbf_err(err, BBF_E_FORBIDDEN, "fs", "link targets a network path"); }
+            if (tgt[0] == '/' && tgt[1] == '/') { free(prefix); return (*why = BBF_PATH_NETWORK, bbf_err(err, BBF_E_FORBIDDEN, "fs", "link targets a network path")); }
             while (pl > 0 && prefix[pl - 1] != '/') pl--;
             need = (tgt[0] == '/' ? 0 : pl) + (size_t)l + (n - i) + 1;
             next = (char *)malloc(need);
@@ -430,7 +519,7 @@ static int local_walk_posix(const char *path, int depth, bbf_error *err) {
             if (tgt[0] == '/') snprintf(next, need, "%s%s", tgt, path + i);
             else snprintf(next, need, "%.*s%s%s", (int)pl, prefix, tgt, path + i);
             free(prefix);
-            res = local_walk_posix(next, depth + 1, err);
+            res = local_walk_posix(next, depth + 1, why, err);
             free(next);
             return res;
         }
@@ -440,42 +529,61 @@ static int local_walk_posix(const char *path, int depth, bbf_error *err) {
 }
 #endif
 
-int bbf_path_is_local(const char *path, bbf_error *err) {
-    int r;
+static int lexical_unc_reason(const char *p) {
+    return (p[2] == '?' || p[2] == '.') && (p[3] == '\\' || p[3] == '/') ? BBF_PATH_DEVICE : BBF_PATH_NETWORK;
+}
+
+int bbf_path_check_local(const char *path, int *reason, bbf_error *err) {
+    int r, why = BBF_PATH_UNKNOWN_OR_UNSAFE, dummy;
+    if (!reason) reason = &dummy;
+    *reason = BBF_PATH_INVALID;
     if (!path || !*path) return bbf_err(err, BBF_E_ARG, "fs", "no path");
-    if ((path[0] == '\\' || path[0] == '/') && (path[1] == '\\' || path[1] == '/'))
+    if ((path[0] == '\\' || path[0] == '/') && (path[1] == '\\' || path[1] == '/')) {
+        *reason = lexical_unc_reason(path);
         return bbf_err(err, BBF_E_FORBIDDEN, "fs", "UNC, device and network-share paths are refused");
-    if (path[0] == '\\' && path[1] == '?' && path[2] == '?' && path[3] == '\\')
+    }
+    if (path[0] == '\\' && path[1] == '?' && path[2] == '?' && path[3] == '\\') {
+        *reason = BBF_PATH_DEVICE;
         return bbf_err(err, BBF_E_FORBIDDEN, "fs", "NT namespace paths are refused");
+    }
 #if defined(_WIN32)
     {
         static const DWORD cap = 32768;
-        wchar_t *w = wide(path), *full;
+        wchar_t *w = wide_raw(path), *full;   /* the walk works on the normalised drive form, never on \\?\ */
         DWORD n;
         if (!w) return bbf_err(err, BBF_E_ARG, "fs", "path is not valid UTF-8");
         full = (wchar_t *)malloc(sizeof(wchar_t) * cap);
         n = full ? GetFullPathNameW(w, cap, full, NULL) : 0;
         free(w);
         if (n == 0 || n >= cap) { free(full); return bbf_err(err, BBF_E_FORBIDDEN, "fs", "path cannot be resolved"); }
-        r = local_walk_w(full, 0, err);
+        r = local_walk_w(full, 0, &why, err);
         free(full);
     }
 #else
-    if (path[0] == '/') r = local_walk_posix(path, 0, err);
+    if (path[0] == '/') r = local_walk_posix(path, 0, &why, err);
     else {
         char cwd[4096], *abs;
         size_t need;
-        if (!getcwd(cwd, sizeof cwd)) return bbf_err(err, BBF_E_FORBIDDEN, "fs", "current directory cannot be resolved");
+        if (!getcwd(cwd, sizeof cwd)) { *reason = BBF_PATH_UNKNOWN_OR_UNSAFE; return bbf_err(err, BBF_E_FORBIDDEN, "fs", "current directory cannot be resolved"); }
         need = strlen(cwd) + strlen(path) + 2;
         abs = (char *)malloc(need);
-        if (!abs) return bbf_err(err, BBF_E_INTERNAL, "fs", "out of memory");
+        if (!abs) { *reason = BBF_PATH_UNKNOWN_OR_UNSAFE; return bbf_err(err, BBF_E_INTERNAL, "fs", "out of memory"); }
         snprintf(abs, need, "%s/%s", cwd, path);
-        r = local_walk_posix(abs, 0, err);
+        r = local_walk_posix(abs, 0, &why, err);
         free(abs);
     }
 #endif
-    if (r == BBF_OK) bbf_err_clear(err);
+    if (r == BBF_OK) { *reason = BBF_PATH_LOCAL; bbf_err_clear(err); }
+    else *reason = r == BBF_E_FORBIDDEN ? why : BBF_PATH_UNKNOWN_OR_UNSAFE;
     return r;
+}
+
+int bbf_path_is_local(const char *path, bbf_error *err) { return bbf_path_check_local(path, NULL, err); }
+
+const char *bbf_path_reason_name(int reason) {
+    static const char *n[] = { "LOCAL", "ONLINE_ONLY", "NETWORK", "DEVICE", "UNSUPPORTED_LINK", "INVALID_PATH",
+                               "UNKNOWN_OR_UNSAFE", "CLOUD_PROVIDER" };
+    return (reason >= 0 && reason <= BBF_PATH_CLOUD_PROVIDER) ? n[reason] : "UNKNOWN_OR_UNSAFE";
 }
 
 /* ------------------------------------------------------------------ basic operations */
@@ -526,25 +634,31 @@ static int mkdir_one(const char *path) {
 }
 
 int bbf_mkdirs(const char *path) {
-    char buf[1024];
+    char *buf;
     size_t i, n;
-    int r;
+    int r = BBF_OK;
     if (!path || !*path) return BBF_E_ARG;
     n = strlen(path);
-    if (n >= sizeof buf) return BBF_E_ARG;
+    if (n > 32767 * 3) return BBF_E_ARG;
+    buf = (char *)malloc(n + 1);                         /* CR-C-05: no fixed 1 KiB limit */
+    if (!buf) return BBF_E_INTERNAL;
     memcpy(buf, path, n + 1);
-    for (i = 1; i < n; i++) {
+    for (i = 1; i < n && r == BBF_OK; i++) {
         if (buf[i] == '/' || buf[i] == '\\') {
             char c = buf[i];
             if (i == 2 && buf[1] == ':') continue;            /* "C:\" */
+            if (i == 1 && (buf[0] == '/' || buf[0] == '\\')) continue;
             buf[i] = 0;
-            if (!is_dir(buf) && (r = mkdir_one(buf)) != BBF_OK) return r;
+            if (!is_dir(buf)) r = mkdir_one(buf);
             buf[i] = c;
         }
     }
-    if (is_dir(buf)) return BBF_OK;
-    if ((r = mkdir_one(buf)) != BBF_OK) return r;
-    return is_dir(buf) ? BBF_OK : BBF_E_IO;
+    if (r == BBF_OK && !is_dir(buf)) {
+        r = mkdir_one(buf);
+        if (r == BBF_OK && !is_dir(buf)) r = BBF_E_IO;
+    }
+    free(buf);
+    return r;
 }
 
 int bbf_remove(const char *path) {
@@ -602,11 +716,15 @@ int bbf_rmtree(const char *path) {
             free(pat);
             if (h != INVALID_HANDLE_VALUE) {
                 do {
-                    char name[1024], child[2048];
+                    char name[1100], *child;
+                    size_t cn;
                     if (!wcscmp(fd.cFileName, L".") || !wcscmp(fd.cFileName, L"..")) continue;
                     if (narrow(fd.cFileName, name, sizeof name) != BBF_OK) { r = BBF_E_FORMAT; continue; }
-                    if (bbf_path_join(child, sizeof child, path, name) != BBF_OK) { r = BBF_E_ARG; continue; }
-                    if (bbf_rmtree(child) != BBF_OK) r = BBF_E_IO;
+                    cn = strlen(path) + strlen(name) + 2;
+                    if ((child = (char *)malloc(cn)) == NULL) { r = BBF_E_INTERNAL; continue; }
+                    if (bbf_path_join(child, cn, path, name) != BBF_OK) r = BBF_E_ARG;
+                    else if (bbf_rmtree(child) != BBF_OK) r = BBF_E_IO;
+                    free(child);
                 } while (FindNextFileW(h, &fd));
                 FindClose(h);
             }
@@ -630,10 +748,14 @@ int bbf_rmtree(const char *path) {
             struct dirent *e;
             if (d) {
                 while ((e = readdir(d)) != NULL) {
-                    char child[2048];
+                    char *child;
+                    size_t cn;
                     if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..")) continue;
-                    if (bbf_path_join(child, sizeof child, path, e->d_name) != BBF_OK) { r = BBF_E_ARG; continue; }
-                    if (bbf_rmtree(child) != BBF_OK) r = BBF_E_IO;
+                    cn = strlen(path) + strlen(e->d_name) + 2;
+                    if ((child = (char *)malloc(cn)) == NULL) { r = BBF_E_INTERNAL; continue; }
+                    if (bbf_path_join(child, cn, path, e->d_name) != BBF_OK) r = BBF_E_ARG;
+                    else if (bbf_rmtree(child) != BBF_OK) r = BBF_E_IO;
+                    free(child);
                 }
                 closedir(d);
             }
@@ -644,90 +766,228 @@ int bbf_rmtree(const char *path) {
 #endif
 }
 
-int bbf_read_file(const char *path, char **data, size_t *len) {
-    FILE *f = NULL;
-    char *buf = NULL;
-    size_t cap = 0, n = 0, got;
-    if (data) *data = NULL;
-    if (len) *len = 0;
-    if (!path || !data) return BBF_E_ARG;
+/* chunked shared read: the common reader of bbf_read_file and bbf_sha256_file (CR-C-05: long paths, sharing violation
+ * -> BBF_E_BUSY, not found -> BBF_E_NOT_FOUND). Directories are refused (BBF_E_IO).
+ * Sharing (F-37, v1.3.0): FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE. Delete sharing lets
+ * bbf_write_file_atomic's rename replace the file while a reader holds it open (before, the rename failed with
+ * BBF_E_BUSY for the reader's lifetime). The reader keeps reading the object it opened, so it sees the complete old
+ * content or, if it opens after the rename, the complete new content, never a mix. Path and security guarantees are
+ * unchanged: the open itself is identical (same path conversion, OPEN_EXISTING, FILE_TYPE_DISK check); no check after
+ * the open depends on the name, and the bytes returned are those of the object opened. Like before, nothing pins the
+ * name after the handle is closed, so callers that verify then use a file (D's native entry) must keep re-verifying. */
+int bbf__read_chunks(const char *path, int (*fn)(void *user, const void *data, size_t n), void *user) {
+    static const size_t chunk = 65536;
+    unsigned char *buf;
+    int r = BBF_OK;
+    if (!path || !*path || !fn) return BBF_E_ARG;
+    buf = (unsigned char *)malloc(chunk);
+    if (!buf) return BBF_E_INTERNAL;
 #if defined(_WIN32)
     {
         wchar_t *w = wide(path);
-        if (!w) return BBF_E_FORMAT;
-        f = _wfopen(w, L"rb");
-        free(w);
-        if (!f) return errno == ENOENT ? BBF_E_NOT_FOUND : BBF_E_IO;
-    }
-#else
-    f = fopen(path, "rb");
-    if (!f) return map_errno(errno);
-#endif
-    for (;;) {
-        if (n + 65536 + 1 > cap) {
-            char *nb;
-            cap = cap ? cap * 2 : 65536 + 1;
-            nb = (char *)bbf_alloc(cap);
-            if (!nb) { bbf_free(buf); fclose(f); return BBF_E_INTERNAL; }
-            if (n) memcpy(nb, buf, n);
-            bbf_free(buf);
-            buf = nb;
-        }
-        got = fread(buf + n, 1, 65536, f);
-        n += got;
-        if (got < 65536) break;
-    }
-    if (ferror(f)) { fclose(f); bbf_free(buf); return BBF_E_IO; }
-    fclose(f);
-    buf[n] = 0;
-    *data = buf;
-    if (len) *len = n;
-    return BBF_OK;
-}
-
-int bbf_write_file_atomic(const char *path, const void *data, size_t len) {
-    char tmp[1100];
-    int r;
-    if (!path || (!data && len)) return BBF_E_ARG;
-    if ((r = fault_for(path)) != BBF_OK) return r;
-    if (strlen(path) + 5 >= sizeof tmp) return BBF_E_ARG;
-    snprintf(tmp, sizeof tmp, "%s.tmp", path);
-#if defined(_WIN32)
-    {
-        wchar_t *w = wide(tmp);
         HANDLE h;
-        DWORD wr = 0;
-        if (!w) return BBF_E_FORMAT;
-        h = CreateFileW(w, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
-        if (h == INVALID_HANDLE_VALUE) { r = map_win_err(GetLastError()); free(w); return r; }
-        if ((len && (!WriteFile(h, data, (DWORD)len, &wr, NULL) || wr != (DWORD)len)) || !FlushFileBuffers(h)) {
-            r = map_win_err(GetLastError());
-            CloseHandle(h);
-            DeleteFileW(w);
-            free(w);
-            return r == BBF_OK ? BBF_E_IO : r;
+        if (!w) { free(buf); return BBF_E_FORMAT; }
+        h = CreateFileW(w, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL, OPEN_EXISTING,
+                        FILE_FLAG_SEQUENTIAL_SCAN, NULL);
+        if (h == INVALID_HANDLE_VALUE) { r = map_win_err(GetLastError()); free(w); free(buf); return r; }
+        free(w);
+        if (GetFileType(h) != FILE_TYPE_DISK) { CloseHandle(h); free(buf); return BBF_E_IO; }
+        for (;;) {
+            DWORD got = 0;
+            if (!ReadFile(h, buf, (DWORD)chunk, &got, NULL)) { r = map_win_err(GetLastError()); break; }
+            if (got == 0) break;
+            if ((r = fn(user, buf, got)) != BBF_OK) break;
         }
         CloseHandle(h);
-        free(w);
     }
 #else
     {
-        int fd = open(tmp, O_WRONLY | O_CREAT | O_TRUNC, 0600);
-        const char *p = (const char *)data;
-        size_t left = len;
-        if (fd < 0) return map_errno(errno);
-        while (left) {
-            ssize_t k = write(fd, p, left);
-            if (k < 0) { if (errno == EINTR) continue; r = map_errno(errno); close(fd); unlink(tmp); return r; }
-            p += k; left -= (size_t)k;
+        int fd = open(path, O_RDONLY | O_CLOEXEC);
+        struct stat st;
+        if (fd < 0) { r = map_errno(errno); free(buf); return r; }
+        if (fstat(fd, &st) != 0 || S_ISDIR(st.st_mode)) { close(fd); free(buf); return BBF_E_IO; }
+        for (;;) {
+            ssize_t got = read(fd, buf, chunk);
+            if (got < 0) { if (errno == EINTR) continue; r = map_errno(errno); break; }
+            if (got == 0) break;
+            if ((r = fn(user, buf, (size_t)got)) != BBF_OK) break;
         }
-        if (fsync(fd) != 0) { r = map_errno(errno); close(fd); unlink(tmp); return r; }
         close(fd);
     }
 #endif
-    bbf_crash_point("fs.atomic.before_rename");
-    if ((r = bbf_rename(tmp, path)) != BBF_OK) { bbf_remove(tmp); return r; }
+    free(buf);
+    return r;
+}
+
+typedef struct rf_acc { char *buf; size_t n, cap; } rf_acc;
+static int rf_take(void *u, const void *d, size_t n) {
+    rf_acc *a = (rf_acc *)u;
+    if (a->n + n + 1 > a->cap) {
+        size_t nc = a->cap ? a->cap : 65536 + 1;
+        char *nb;
+        while (nc < a->n + n + 1) nc *= 2;
+        nb = (char *)bbf_alloc(nc);
+        if (!nb) return BBF_E_INTERNAL;
+        if (a->n) memcpy(nb, a->buf, a->n);
+        bbf_free(a->buf);
+        a->buf = nb;
+        a->cap = nc;
+    }
+    memcpy(a->buf + a->n, d, n);
+    a->n += n;
     return BBF_OK;
+}
+
+int bbf_read_file(const char *path, char **data, size_t *len) {
+    rf_acc a;
+    int r;
+    if (data) *data = NULL;
+    if (len) *len = 0;
+    if (!path || !data) return BBF_E_ARG;
+    memset(&a, 0, sizeof a);
+    r = bbf__read_chunks(path, rf_take, &a);
+    if (r != BBF_OK) { bbf_free(a.buf); return r; }
+    if (!a.buf && (a.buf = (char *)bbf_alloc(1)) == NULL) return BBF_E_INTERNAL;
+    a.buf[a.n] = 0;
+    *data = a.buf;
+    if (len) *len = a.n;
+    return BBF_OK;
+}
+
+/* F-26 / F-32 / CR-C-05: the temporary file is a NEW, uniquely named regular file (CREATE_NEW / O_CREAT|O_EXCL|
+ * O_NOFOLLOW): a pre-placed file, symlink or hard link at a temporary name is never opened or truncated. The rename then
+ * replaces the destination's directory entry (MoveFileExW REPLACE_EXISTING|WRITE_THROUGH / rename), so an existing hard
+ * link or symlink at `path` is replaced, never written through. */
+#if defined(_WIN32)
+/* F-37 (v1.3.0): replace `dst` with the file open on `h` (opened with DELETE access) using POSIX rename semantics
+ * (SetFileInformationByHandle FileRenameInfoEx, FILE_RENAME_FLAG_REPLACE_IF_EXISTS | FILE_RENAME_FLAG_POSIX_SEMANTICS,
+ * Windows 10 1607+ on NTFS/ReFS). Legacy MoveFileExW refuses to replace a destination that any process holds open, even
+ * with delete sharing (measured: run 48151475732, BBF_E_BUSY); POSIX semantics replace the directory entry while such
+ * handles stay valid and keep reading the old object. Renaming through the handle also means the object renamed is
+ * exactly the temporary this call created (no second open by name). Returns BBF_OK, a mapped status, or 1 when the
+ * volume/OS does not support the operation (the caller then falls back to MoveFileExW, the v1.2.0 behaviour). The
+ * destination name is resolved like Win32 (GetFullPathNameW) and passed in "\\?\X:\..." form; rooted forms (UNC,
+ * device, NT) are not handled here (1: fallback, where the existing rules apply). */
+typedef struct bbf__rename_info_ex { DWORD flags; HANDLE root; DWORD name_bytes; WCHAR name[1]; } bbf__rename_info_ex;
+static int rename_by_handle_posix(HANDLE h, const char *dst) {
+    wchar_t *w = wide_raw(dst), *full;
+    DWORD need, got, e;
+    size_t n, bytes;
+    bbf__rename_info_ex *ri;
+    BOOL ok;
+    if (!w) return BBF_E_FORMAT;
+    if (w[0] == L'\\' || w[0] == L'/') { free(w); return 1; }
+    need = GetFullPathNameW(w, 0, NULL, NULL);
+    if (need == 0 || need > 32767) { free(w); return 1; }
+    full = (wchar_t *)malloc(sizeof(wchar_t) * (need + 5));
+    if (!full) { free(w); return BBF_E_INTERNAL; }
+    wcscpy(full, L"\\\\?\\");
+    got = GetFullPathNameW(w, need + 1, full + 4, NULL);
+    free(w);
+    if (got == 0 || got > need || !(((full[4] | 0x20) >= L'a' && (full[4] | 0x20) <= L'z') && full[5] == L':' && full[6] == L'\\')) {
+        free(full);
+        return 1;
+    }
+    n = wcslen(full);
+    bytes = offsetof(bbf__rename_info_ex, name) + (n + 1) * sizeof(WCHAR);
+    ri = (bbf__rename_info_ex *)calloc(1, bytes);
+    if (!ri) { free(full); return BBF_E_INTERNAL; }
+    ri->flags = 0x1 /* FILE_RENAME_FLAG_REPLACE_IF_EXISTS */ | 0x2 /* FILE_RENAME_FLAG_POSIX_SEMANTICS */;
+    ri->root = NULL;
+    ri->name_bytes = (DWORD)(n * sizeof(WCHAR));
+    memcpy((char *)ri + offsetof(bbf__rename_info_ex, name), full, (n + 1) * sizeof(WCHAR));   /* variable-length tail */
+    free(full);
+    ok = SetFileInformationByHandle(h, (FILE_INFO_BY_HANDLE_CLASS)22 /* FileRenameInfoEx */, ri, (DWORD)bytes);
+    e = ok ? 0 : GetLastError();
+    free(ri);
+    if (ok) return BBF_OK;
+    if (e == ERROR_INVALID_PARAMETER || e == ERROR_NOT_SUPPORTED || e == ERROR_INVALID_FUNCTION || e == ERROR_CALL_NOT_IMPLEMENTED)
+        return 1;
+    return map_win_err(e);
+}
+#endif
+
+int bbf_write_file_atomic(const char *path, const void *data, size_t len) {
+    static volatile long seq;
+    char *tmp;
+    size_t tn;
+    int r, attempt;
+    if (!path || !*path || (!data && len)) return BBF_E_ARG;
+    if ((r = fault_for(path)) != BBF_OK) return r;
+    tn = strlen(path) + 48;
+    if ((tmp = (char *)malloc(tn)) == NULL) return BBF_E_INTERNAL;
+    for (attempt = 0; attempt < 16; attempt++) {
+        unsigned long pid, n;
+#if defined(_WIN32)
+        pid = (unsigned long)GetCurrentProcessId();
+        n = (unsigned long)InterlockedIncrement((volatile LONG *)&seq);
+#else
+        pid = (unsigned long)getpid();
+        n = (unsigned long)__atomic_add_fetch(&seq, 1, __ATOMIC_SEQ_CST);
+#endif
+        snprintf(tmp, tn, "%s.%lx-%lx.tmp", path, pid, n);
+#if defined(_WIN32)
+        {
+            wchar_t *w = wide(tmp);
+            HANDLE h;
+            DWORD wr = 0, e;
+            if (!w) { free(tmp); return BBF_E_FORMAT; }
+            h = CreateFileW(w, GENERIC_WRITE | DELETE, 0, NULL, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, NULL);
+            if (h == INVALID_HANDLE_VALUE) {
+                e = GetLastError();
+                free(w);
+                if (e == ERROR_FILE_EXISTS || e == ERROR_ALREADY_EXISTS) continue;   /* never reuse a name */
+                free(tmp);
+                return map_win_err(e);
+            }
+            r = BBF_OK;
+            {
+                const char *p = (const char *)data;
+                size_t left = len;
+                while (left && r == BBF_OK) {
+                    DWORD want = left > 0x40000000u ? 0x40000000u : (DWORD)left;
+                    if (!WriteFile(h, p, want, &wr, NULL) || wr == 0) r = map_win_err(GetLastError());
+                    else { p += wr; left -= wr; }
+                }
+            }
+            if (r == BBF_OK && !FlushFileBuffers(h)) r = map_win_err(GetLastError());
+            if (r != BBF_OK) { CloseHandle(h); DeleteFileW(w); free(w); free(tmp); return r; }
+            bbf_crash_point("fs.atomic.before_rename");
+            r = rename_by_handle_posix(h, path);              /* F-37: replaces even while readers hold the target */
+            CloseHandle(h);
+            if (r == 1) r = bbf_rename(tmp, path);           /* unsupported volume/OS: v1.2.0 MoveFileExW path */
+            if (r != BBF_OK) DeleteFileW(w);                 /* the temporary is still at its own name */
+            free(w);
+            free(tmp);
+            return r;
+        }
+#else
+        {
+            int fd = open(tmp, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0600);
+            const char *p = (const char *)data;
+            size_t left = len;
+            if (fd < 0) {
+                if (errno == EEXIST) continue;
+                r = map_errno(errno);
+                free(tmp);
+                return r;
+            }
+            while (left) {
+                ssize_t k = write(fd, p, left);
+                if (k < 0) { if (errno == EINTR) continue; r = map_errno(errno); close(fd); unlink(tmp); free(tmp); return r; }
+                p += k; left -= (size_t)k;
+            }
+            if (fsync(fd) != 0) { r = map_errno(errno); close(fd); unlink(tmp); free(tmp); return r; }
+            close(fd);
+        }
+#endif
+        bbf_crash_point("fs.atomic.before_rename");
+        if ((r = bbf_rename(tmp, path)) != BBF_OK) bbf_remove(tmp);
+        free(tmp);
+        return r;
+    }
+    free(tmp);
+    return BBF_E_CONFLICT;
 }
 
 int bbf_path_join(char *out, size_t cap, const char *a, const char *b) {
@@ -790,7 +1050,7 @@ static int temp_walk(const char *dir, int64_t cutoff_s, int *count) {
     free(pat); free(w);
     if (h == INVALID_HANDLE_VALUE) return BBF_OK;
     do {
-        char name[1024], child[2048];
+        char name[1100], child[4096];
         ULARGE_INTEGER t;
         int64_t mtime_s;
         if (!wcscmp(fd.cFileName, L".") || !wcscmp(fd.cFileName, L"..")) continue;

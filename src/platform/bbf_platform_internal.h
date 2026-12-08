@@ -17,4 +17,12 @@ int bbf__reparse_parse(const unsigned char *buf, size_t len, uint32_t *tag, uint
 enum { BBF__NT_FORBIDDEN = 0, BBF__NT_DRIVE = 1, BBF__NT_VOLUME = 2, BBF__NT_RELATIVE = 3 };
 int bbf__nt_target_classify(const uint16_t *t, size_t n, int relative, size_t *path_off);
 size_t bbf__nt_volume_token(const uint16_t *t, size_t n);
+#if defined(_WIN32)
+#include <wchar.h>
+/* CR-C-05: UTF-8 -> UTF-16 for Win32 file APIs; long drive paths normalised then "\\?\"-prefixed; UNC/device/NT
+ * forms verbatim. NULL for invalid UTF-8. Owned (free()). */
+wchar_t *bbf__wpath(const char *utf8);
+#endif
+/* reads a file in chunks (shared read, sharing violation -> BBF_E_BUSY) */
+int bbf__read_chunks(const char *path, int (*fn)(void *user, const void *data, size_t n), void *user);
 #endif

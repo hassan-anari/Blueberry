@@ -1,5 +1,6 @@
 /* Blueberry storage extension — outbox lifecycle, external assets, package pins, approvals/references, workspace
- * settings, backup/restore/migration rollback. Contract v1.1.0 (PH02-CR-001, additive; pending independent E review).
+ * settings, backup/restore/migration rollback. Contract v1.1.0 (PH02-CR-001, additive; accepted); v1.3.0 (PH02-CR-003,
+ * additive): bbf_pin_add_verified, documented pin-list keys, D11-1 reference-set definition.
  *
  * Interface owner: A-CORE. Implementation owner: C-STORAGE (src/storage/). Consumers: D (pins, GC guard,
  * backup/rollback for the updater), B (content lists, settings), future feature phases (references).
@@ -126,12 +127,97 @@ BBF_API int bbf_pin_add(bbf_store *s, const bbf_scope *sc, const char *holder_ki
                         const char *package_id, const char *version /* canonical SemVer */, char out_pin_id[37],
                         bbf_error *err);
 BBF_API int bbf_pin_release(bbf_store *s, const bbf_scope *sc, const char *pin_id, bbf_error *err);
-/* [ {"id","holder_kind","holder_id","package_id","version","created_ms","released_ms"|null}, ... ] ordered by
- * created_ms, id; released pins stay listed with released_ms set */
+/* Guarantees of bbf_pin_add (v1.2.0 behaviour, unchanged; stated explicitly in v1.3.0, PH02-CR-003 / CR-C-06):
+ *   - it never establishes that package_id@version is INSTALLED. An absent fence is not proof of installation.
+ *   - inside its own window it is fence-consistent (bbf_pkgreg.h "pinner" P0..P3): the pin is committed durably, then
+ *     the fence state is read in a fresh transaction on a new connection; a fenced version, an unreadable fence state,
+ *     or any fence event / packages.db restore between its first probe and that read releases the pin again and fails
+ *     (BBF_E_STATE, or BBF_E_BUSY / BBF_E_UNAVAILABLE when the state cannot be read). Unbound storage (bbf_pkgreg_bind_storage not called) -> BBF_E_UNAVAILABLE.
+ *   - it does NOT exclude a version that was completely removed (fence set and cleared) before the call started, nor a
+ *     version that was never installed. Such a pin is harmless for safety (it only blocks a later removal and is listed
+ *     and counted), but it must never be read as "installed".
+ * Production consumers that need an installed package (D, B, any feature holding a package) MUST use
+ * bbf_pin_add_verified. bbf_pin_add stays for compatibility and for holders that pin a version independently of its
+ * installation state. */
+
+/* v1.3.0 (PH02-CR-003, resolves CR-C-06): pin a version that is INSTALLED according to the registry's authoritative
+ * installed-version membership (bbf_pkgreg.h "Installed-version membership"). Same arguments, identity and scope rules
+ * as bbf_pin_add. Protocol (storage; D11-2 and D11-3 preserved):
+ *   V0 fresh probe of packages.db (new read transaction): membership valid, (id, version) a member, not fenced; record
+ *      the probe epoch (registry incarnation + last fence/membership event). Fails -> BBF_E_STATE, nothing written.
+ *   V1 commit the pin durably in the workspace database (state pending; synchronous=FULL; refused with BBF_E_STATE
+ *      inside an explicit transaction).
+ *   V2 AFTER V1 returned: new connection, new read transaction: membership valid, still a member, not fenced, and the
+ *      epoch unchanged (no fence or membership event for ANY version and no restore since V0).
+ *   V3 any V2 failure: release the pin in the workspace database with released_reason ("not_installed", "fenced",
+ *      "registry_changed", "membership_invalid", "registry_unreadable") and return BBF_E_STATE (BBF_E_UNAVAILABLE when the registry is
+ *      unbound or cannot be read). out_pin_id is cleared on every failure; a pin released in V3 stays listed.
+ *   V4 success: state "verified", "installed": true in bbf_pin_list_json; BBF_OK.
+ * Correctness against D's removal protocol (bbf_pkgreg.h; R1 removes the membership in the SAME commit as fence_set):
+ *   removal before the call       -> not a member at V0 (or V2): refused, with or without fence history;
+ *   removal during the call       -> R1 committed before V2's read: not a member / fenced at V2 -> released; R1
+ *                                    committed after V2's read -> R2 starts after R1, so it reads this workspace after
+ *                                    V1 committed -> the pin is counted -> removal reverted (BBF_E_BUSY);
+ *   fence retirement (R4)         -> membership was removed at R1 and only a later install adds it back, so retiring a
+ *                                    fence never makes a removed version pinnable;
+ *   reinstall of the same version -> only after R4 (D11-5) and only through a membership add; a pin then refers to an
+ *                                    installed version. A reinstall between V0 and V2 is an event -> released (registry_changed);
+ *   packages.db restore           -> the restored membership is INVALID until D re-verifies inventories (D11-7) and
+ *                                    commits mark_valid, so every verified pin is refused meanwhile; a restore between V0
+ *                                    and V2 renews the incarnation -> released (registry_changed);
+ *   downgrade / foreign writer    -> a build without membership cannot open the membership schema (INCOMPATIBLE);
+ *                                    after a rollback to the compatible pre-update registry, the next v1.3.0+ open
+ *                                    migrates with the set INVALID and re-verifies (bbf_pkgreg.h "Schema", S19);
+ *   quarantined registry          -> storage is not bound in that run: every package pin is refused (CR3-04);
+ *   stale observations            -> the caller supplies no observation or revision; storage decides only from its own
+ *                                    fresh reads, so a stale caller view can never establish installation;
+ *   concurrent callers            -> each call is independent; SQLite serialises writes; a concurrent membership or
+ *                                    fence event makes the later V2 fail (registry_changed), never pass;
+ *   crash after V1, before V3/V4  -> the pin stays pending: listed ("unverified", "installed": false), counted,
+ *                                    releasable, never verified implicitly (D11-9).
+ * Stub configuration: BBF_E_NOT_IMPLEMENTED, out_pin_id cleared, nothing written. */
+BBF_API int bbf_pin_add_verified(bbf_store *s, const bbf_scope *sc, const char *holder_kind, const char *holder_id,
+                                 const char *package_id, const char *version /* canonical SemVer */,
+                                 char out_pin_id[37], bbf_error *err);
+
+/* [ {"id","holder_kind","holder_id","package_id","version","created_ms","released_ms"|null,
+ *    "state","fenced","released_reason","installed"}, ... ] ordered by created_ms, id; released pins stay listed with
+ * released_ms set. Keys "state", "fenced" and "released_reason" were added additively by C (D11-6/D11-9) and are
+ * documented here in v1.3.0; "installed" is new in v1.3.0. Readers ignore unknown keys.
+ *   "state":           "verified"   passed the post-commit check of the operation that created it (bbf_pin_add: the
+ *                                   fence check only; bbf_pin_add_verified: the membership check, see "installed");
+ *                      "unverified" committed, but its post-commit check never completed (crash between commit and
+ *                                   check). Pins created before workspace schema 3 (no check existed) list as
+ *                                   "verified" with "installed": false;
+ *                      "restored"   came back with a workspace restore/import and was not reconciled yet (D11-6);
+ *                      "released"   released (by the holder, by reconciliation, or by the operation's own P3/V3).
+ *   "fenced":          true / false: the version's fence state read freshly while listing; null when it cannot be read
+ *                      (registry unbound or unreadable). Informational only: never a reason to keep or drop a pin.
+ *   "released_reason": null while unreleased; otherwise a short ASCII token. As implemented by C
+ *                      (@494667c): "released_by_holder" (bbf_pin_release), and the bbf_pin_add P3 reasons "fenced",
+ *                      "fence_changed", "fence_unreadable". Added in v1.3.0 for V3: "not_installed",
+ *                      "membership_invalid", "registry_changed", "registry_unreadable" (and "fenced").
+ *   "installed":       true only for a pin created by bbf_pin_add_verified that reached V4 (installation proven at pin
+ *                      time); false otherwise, including every bbf_pin_add pin. Never re-evaluated later: a later
+ *                      removal is guarded by the remover's reference count, not by this key.
+ *                      r2 (CR3-03, normative): it is a HISTORICAL fact about the pin's creation and is meaningful only
+ *                      together with "state":"verified"; with any other state ("unverified", "restored", "released")
+ *                      it carries no meaning. It is never proof that the version is installed NOW: reconciliation, the
+ *                      UI and every consumer decide current installation only from the registry
+ *                      (bbf_pkgreg_installed / bbf_pkg_reconcile_pins), never from this key.
+ * Unreleased pins in every state are counted by bbf_store_package_referenced and can be released with bbf_pin_release;
+ * nothing is collected silently (D11-9). */
 BBF_API char *bbf_pin_list_json(bbf_store *s, const bbf_scope *sc, bbf_error *err);
 /* across ALL workspaces under cfg->user_root: *count = unreleased pins of package_id@version (byte-exact identity as
  * above; a non-package-valid version is BBF_E_ARG, never "0 references"). Any unreadable
- * workspace makes the answer an error (fail-closed: the caller must not collect). */
+ * workspace makes the answer an error (fail-closed: the caller must not collect).
+ * "ALL workspaces" (D11-1, stated in v1.3.0): the union of every workspace directory under <user_root>/workspaces/ and
+ * every workspace in storage's persistent workspace set (recorded durably at create and at open; never removed by
+ * storage). A known workspace that is missing, locked by a restore/downgrade, unreadable or of an unknown schema makes
+ * the call fail (BBF_E_BUSY for a lock, another error otherwise); a count is never computed over a subset. Unreleased
+ * pins in every "state" are counted. Thread: any; opens and closes its own read handles and holds nothing after it
+ * returns. Stub configuration: BBF_E_NOT_IMPLEMENTED with *count = 0; callers treat every non-OK result as
+ * "referenced" (never delete). */
 BBF_API int bbf_store_package_referenced(const bbf_store_config *cfg, const char *package_id, const char *version,
                                          int *count, bbf_error *err);
 

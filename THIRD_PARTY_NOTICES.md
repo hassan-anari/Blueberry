@@ -16,13 +16,18 @@ listed here when a Phase 02 build can link or embed it; the "Linked when" column
 | CUI (yappologistic/CUI) | commit `0b8113f` + BB-CUI-001/002 | MIT | native UI (B-UI) builds | `LICENSE-CUI-MIT.txt` (staged by B) |
 | Inter | 4.1 | SIL OFL 1.1 | native UI builds (embedded font) | `LICENSE-Inter-OFL-1.1.txt` (staged by B) |
 | Vazirmatn | 33.003 | SIL OFL 1.1 | native UI builds (embedded font) | `LICENSE-Vazirmatn-OFL-1.1.txt` (staged by B) |
-| Lucide icons (`lucide-static`) | 0.468.0 | ISC | native UI builds (vector icons) | `LICENSE-Lucide-ISC.txt` (staged by B) |
+| Hugeicons (`@hugeicons/core-free-icons`, Stroke Rounded) | 4.4.0 (upstream `4fd1c2d`) | MIT | native UI builds that contain UI PR #14 (one committed icon font `Blueberry-Hugeicons-SR.ttf`, 198 glyphs; PH02-DEC-021) | `LICENSE-Hugeicons-MIT.txt`, `Hugeicons-4.4.0-icon-map.tsv`, `HUGEICONS.lock.txt` (staged by B) |
+| Lucide icons (`lucide-static`) — superseded | 0.468.0 | ISC | accepted baseline only, until UI PR #14 is integrated (PH02-DEC-005, superseded by PH02-DEC-021); then removed | `LICENSE-Lucide-ISC.txt` (staged by B before the migration) |
 | MinGW-w64 GCC runtime | GCC 16.2.0 (locked toolchain) | GPL-3.0 with GCC Runtime Library Exception | always (static) | — (exception permits distribution without notice) |
 | Windows Universal C Runtime | system component | Microsoft (OS component) | always (system DLL) | — |
 
 Notes
 - Fonts are embedded under the SIL Open Font License 1.1; the reserved font names are not used for modified versions.
-- Lucide (PH02-DEC-005): 0.468.0 is the visual baseline. The ISC license covers the icon artwork; brand icons that
+- Hugeicons (PH02-DEC-021): the free package's MIT license covers the icon artwork; only the Stroke Rounded style of
+  the free package is used (Pro styles are a separate, unused product). Pins: tarball SHA-256 `c69dae55…c3d1`, license
+  SHA-256 `1658d821…1cde`, font SHA-256 `f2593f18…ac20` (`assets/ui/icons/HUGEICONS.lock`, B). Distribution licence
+  compatibility is part of PH02-DEC-007 (open).
+- Lucide (PH02-DEC-005, **superseded** by PH02-DEC-021 for the product icon family; historical until PR #14 integrates): 0.468.0 was the visual baseline. The ISC license covers the icon artwork; brand icons that
   depict third-party logos (for example `instagram`, `youtube`) remain subject to their owners' trademark guidelines
   and are used only to identify those services.
 - No model weights, engines (FFmpeg, ASR, renderer) or provider SDKs are part of Phase 02 builds.

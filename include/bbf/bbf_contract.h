@@ -57,10 +57,40 @@
  *       without build metadata (bbf_version_package_valid/identical) (F-13/F-15/F-17); bbf_jobs_list true total (F-16);
  *       link-resolving bbf_path_is_local (F-14); storage-ext JSON shapes, asset path policy, cross-process restore
  *       exclusion, exact pin identity (F-18); bbf_settings fell_back 0/1/2 (F-19).
- *       No struct layout, status value or ABI change. */
-#define BBF_CONTRACT_VERSION "1.1.0"
+ *       No struct layout, status value or ABI change. ACCEPTED 2026-12-08 (E A2-GO, PH02-DEC-019).
+ * 1.2.0 (PH02-CR-002, pending independent E review): additive only — bbf_net.h (D-01: explicitly authorized network
+ *       access, WinHTTP production backend, redirect/bound/timeout/cancel policy, response metadata, bbf_transport v1
+ *       adapter); bbf_file.h (D-02: bounded streaming files, no-follow opens, bbf_path_is_link); bbf_pkg_trust_gate
+ *       in bbf_pkg.h (D-05, implemented by A in src/app; composition root wires the host's trust gate to the package
+ *       manager, NULL without one); bbf_update.h (D-07, interface only, D implements); bbf_activation.h (D-08:
+ *       versioned activation record, launcher selection, process spawn/restart).
+ *       Revision r2 (E CR-002-NO-GO follow-up, same version number, never integrated before): F-24 header values
+ *       validated (BBF_NET_HEADER_VALUE_MAX); F-25 security policy calls fail closed; F-26 writers refuse hard-linked
+ *       files; F-27 revocation aborts in-flight requests and every later hop; F-28 duplicate record keys refused;
+ *       F-29 process exit only when confirmed; F-30 certificate revocation (hard fail); F-31 BBF_NET_GET_MAX and
+ *       adapter ceilings; F-32 post-open locality. New shared interfaces: bbf_jobs_cancel_id (B REQ-6);
+ *       bbf_path_check_local + bbf_path_reason (B REQ-7); long-path file helpers and BBF_E_BUSY on sharing violations
+ *       (C CR-C-05, behaviour only); bbf_pkgreg.h (PH02-DEC-011 shared package registry; interface only, C implements).
+ *       No existing struct, prototype, status value, module ABI (1) or core API (1) changes; startup stays offline;
+ *       production trust roots stay empty. ACCEPTED 2026-12-08 (E CR-002-GO).
+ * 1.3.0 (PH02-CR-003, pending independent E review): additive only — installed-version membership in bbf_pkgreg.h
+ *       (bbf_pkgreg_installed_change, bbf_pkgreg_commit_ex, bbf_pkgreg_installed, bbf_pkgreg_membership_json) and
+ *       bbf_pin_add_verified in bbf_storage_ext.h (CR-C-06; legacy bbf_pin_add guarantees stated, unchanged); documented
+ *       bbf_pin_list_json keys state/fenced/released_reason (+ new "installed"); D11-1 reference-set definition;
+ *       bbf_pkg_bind_storage (REQ D-09), bbf_pkg_reconcile_pins and bbf_pkg_registry_restore (REQ D-10) in bbf_pkg.h;
+ *       bbf_update_resume_restore (REQ D-10) in bbf_update.h. Interface only until C/D implement (contract-only in the
+ *       core tree). Behaviour corrections with no prototype change: bbf_write_file_atomic temp-name text (F-34),
+ *       bbf_net_download validates before touching the partial file (F-35), aborted WinHTTP calls discard their result
+ *       (F-36), platform reader shares delete (F-37). No existing struct, prototype, status value, module ABI (1) or core
+ *       API (1) changes.
+ *       Revision r2 (E CR-003 NO-GO follow-up, text only, same version; no prototype, struct, status or code change):
+ *       membership arrives as a packages.db schema increment that older storage refuses, and rollback restores the
+ *       compatible pre-update registry (CR3-01, S19); three-valued verification outcomes, indeterminate trust never
+ *       marks a package broken (CR3-02); pin-list "installed" meaningful only with state "verified" (CR3-03); no package
+ *       pin while the registry is quarantined (CR3-04). */
+#define BBF_CONTRACT_VERSION "1.3.0"
 #define BBF_CONTRACT_VERSION_MAJOR 1
-#define BBF_CONTRACT_VERSION_MINOR 1
+#define BBF_CONTRACT_VERSION_MINOR 3
 #define BBF_CONTRACT_VERSION_PATCH 0
 
 /* Host-facing core API version (PR #9 value retained; bumped only on an incompatible host contract change). */

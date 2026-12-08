@@ -45,7 +45,19 @@ BBF_API int bbf_exists(const char *path);
 BBF_API int bbf_rename(const char *src, const char *dst);              /* replaces an existing file */
 BBF_API int bbf_remove(const char *path);
 BBF_API int bbf_read_file(const char *path, char **data, size_t *len); /* owned, NUL-terminated; bbf_free */
-/* write <path>.tmp, flush + fsync, rename over path; BBF_E_DISK_FULL on ENOSPC */
+/* writes a NEW uniquely named temporary file in the same directory, flushes + fsyncs it and renames it over path
+ * (v1.2.0 r2 F-26; text corrected in v1.3.0, F-34). Temporary name: "<path>.<pid>-<n>.tmp", where <pid> is the writer's
+ * process id and <n> a per-process sequence number, both lowercase hexadecimal without leading zeros (e.g.
+ * "settings.json.1a2c-3.tmp"). It is created exclusively (CREATE_NEW / O_EXCL|O_NOFOLLOW), so an existing file or link
+ * at that name is never opened. On success and on every reported failure the temporary is removed; only a crash (or
+ * power loss) between creation and rename can leave one behind. Sweepers must match the full pattern and must not
+ * remove a temporary whose <pid> is a live process (C's bb_stg_tmp_orphan rule). The legacy name "<path>.tmp" is never
+ * written by v1.2.0+. Windows replacement (F-37, v1.3.0): the temporary is renamed over path through its own handle with
+ * POSIX semantics (FileRenameInfoEx REPLACE_IF_EXISTS|POSIX_SEMANTICS), so it succeeds while readers that share delete
+ * (every bbf_read_file / bbf_sha256_file reader) hold path open; they keep reading the old object. Where the volume or
+ * OS lacks that operation it falls back to MoveFileExW(REPLACE_EXISTING|WRITE_THROUGH) (v1.2.0 behaviour).
+ * BBF_E_DISK_FULL on ENOSPC; BBF_E_BUSY when the destination is held open without delete sharing (e.g. a bbf_file writer,
+ * another program) — callers that must not fail on that keep a bounded retry. */
 BBF_API int bbf_write_file_atomic(const char *path, const void *data, size_t len);
 BBF_API int bbf_path_join(char *out, size_t cap, const char *a, const char *b);
 BBF_API int bbf_disk_free_bytes(const char *path, uint64_t *free_bytes);
@@ -89,6 +101,22 @@ BBF_API int bbf_net_url_policy(const char *url, bbf_error *err);
  * it to every local path. Security-sensitive callers (package install, extraction, asset registration) call it
  * again immediately before opening. POSIX hosts resolve symlinks but do not classify network filesystems. */
 BBF_API int bbf_path_is_local(const char *path, bbf_error *err);
+/* v1.2.0 (B REQ-7): the same check with a stable refusal reason for localized guidance (never parse err->message).
+ * Returns exactly what bbf_path_is_local returns; *reason (may be NULL) is BBF_PATH_LOCAL on BBF_OK, else one of the
+ * values below. The reason is derived only from metadata the check already reads: directory entries, attributes,
+ * reparse tags and link targets. A cloud placeholder is never opened, recalled or hydrated to classify it. */
+typedef enum bbf_path_reason {
+    BBF_PATH_LOCAL = 0,
+    BBF_PATH_ONLINE_ONLY = 1,        /* cloud placeholder whose content is not on this device (offline / recall) */
+    BBF_PATH_NETWORK = 2,            /* UNC share, mapped/remote drive, SUBST to a share, link to a share */
+    BBF_PATH_DEVICE = 3,             /* \\?\, \\.\, \??\, \Device\, GLOBALROOT, pipes and other device namespaces */
+    BBF_PATH_UNSUPPORTED_LINK = 4,   /* unsupported reparse tag (AppExecLink, WCI, ...), link loop/depth, unresolvable */
+    BBF_PATH_INVALID = 5,            /* empty, not UTF-8, unresolvable, non-existent drive, ambiguous volume path */
+    BBF_PATH_UNKNOWN_OR_UNSAFE = 6,  /* a component exists but cannot be inspected, unknown drive type, internal */
+    BBF_PATH_CLOUD_PROVIDER = 7      /* file managed by a cloud sync provider whose content is local (still refused, F-22) */
+} bbf_path_reason;
+BBF_API int bbf_path_check_local(const char *path, int *reason, bbf_error *err);
+BBF_API const char *bbf_path_reason_name(int reason);   /* "LOCAL", "ONLINE_ONLY", ... (static) */
 BBF_API int bbf_net_available(void);                       /* best-effort OS hint, never a network call */
 
 /* ------------------------------------------------------------------ fault injection (tests only)

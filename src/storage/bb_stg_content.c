@@ -1,0 +1,257 @@
+/* C-STORAGE canonical content item: create / get / optimistic update / tombstone, immutable revision history,
+ * exact-revision approvals and typed references. Every statement binds workspace_id AND brand_id.
+ * Provenance: optimistic-concurrency update and tombstones from PR #9 src/core/bbf_project.c @ e078bf7 (content
+ * functions); Phase 02 keeps only identity/title/status (feature fields are Phase 03 extensions via new migrations). */
+#include "bb_stg_internal.h"
+#include <string.h>
+
+#define SNAPSHOT_SQL "json_object('id',id,'title',title,'status',status,'rev',rev,'created_ms',created_ms,'updated_ms',updated_ms,'deleted_ms',deleted_ms)"
+
+/* NOT_FOUND when the id is absent from the workspace; FORBIDDEN when it exists under another brand */
+static int locate(bbf_store *s, const bbf_scope *sc, const char *table, const char *id, bbf_error *err) {
+    char sql[160];
+    sqlite3_stmt *st;
+    int found = 0, same = 0;
+    snprintf(sql, sizeof sql, "SELECT brand_id FROM %s WHERE id=? AND workspace_id=?", table);   /* constant table names */
+    st = bb_stg_prep(s->db, sql, "ss", id, sc->workspace_id);
+    if (st && sqlite3_step(st) == SQLITE_ROW) { found = 1; same = strcmp(bb_stg_col(st, 0), sc->brand_id) == 0; }
+    sqlite3_finalize(st);
+    if (!found) return bbf_err(err, BBF_E_NOT_FOUND, "storage", "%s not found", table);
+    if (!same) return bbf_err(err, BBF_E_FORBIDDEN, "storage", "%s belongs to another brand", table);
+    return BBF_OK;
+}
+
+static int insert_revision(bbf_store *s, const bbf_scope *sc, const char *id, const char *op, bbf_error *err) {
+    int rc = bb_stg_step_done(bb_stg_prep(s->db,
+        "INSERT INTO content_revision(content_id,rev,parent_rev,workspace_id,brand_id,op,snapshot,created_ms)"
+        " SELECT id, rev, CASE WHEN rev=1 THEN NULL ELSE rev-1 END, workspace_id, brand_id, ?, " SNAPSHOT_SQL ", updated_ms"
+        " FROM content_item WHERE id=? AND workspace_id=? AND brand_id=?", "ssss", op, id, sc->workspace_id, sc->brand_id));
+    return rc ? bb_stg_map(s->db, rc, err, "content revision") : BBF_OK;
+}
+
+int bbf_content_create(bbf_store *s, const bbf_scope *sc, const char *title, char out_id[37], int64_t *rev, bbf_error *err) {
+    int rc;
+    int64_t now = bbf_unix_ms();
+    if (!s) return bbf_err(err, BBF_E_ARG, "storage", "NULL handle");
+    if (out_id) out_id[0] = 0;
+    rc = bb_stg_check_scope(s, sc, err);
+    if (rc) return rc;
+    if (!out_id || !title || !title[0] || strlen(title) > 500) return bbf_err(err, BBF_E_ARG, "storage", "invalid title");
+    if (bb_stg_uuid(out_id)) return bbf_err(err, BBF_E_INTERNAL, "storage", "no OS randomness for ids");
+    rc = bb_stg_wbegin(s, err);
+    if (rc) return rc;
+    rc = bb_stg_step_done(bb_stg_prep(s->db, "INSERT INTO content_item(id,workspace_id,brand_id,title,rev,created_ms,updated_ms)"
+                                             " VALUES(?,?,?,?,1,?,?)", "ssssII", out_id, sc->workspace_id, sc->brand_id, title, now, now));
+    if (rc) rc = bb_stg_map(s->db, rc, err, "create content");
+    if (!rc) rc = insert_revision(s, sc, out_id, "create", err);
+    rc = bb_stg_wend(s, rc, err);
+    if (rc) { out_id[0] = 0; return rc; }
+    if (rev) *rev = 1;
+    return BBF_OK;
+}
+
+char *bbf_content_get_json(bbf_store *s, const bbf_scope *sc, const char *content_id, bbf_error *err) {
+    char *out;
+    if (!s) { bbf_err(err, BBF_E_ARG, "storage", "NULL handle"); return NULL; }
+    if (bb_stg_check_scope(s, sc, err)) return NULL;
+    if (!bb_stg_valid_id(content_id)) { bbf_err(err, BBF_E_ARG, "storage", "invalid content id"); return NULL; }
+    out = bb_stg_query_json(s->db, "SELECT json_object('id',id,'workspace_id',workspace_id,'brand_id',brand_id,'title',title,"
+                                   "'status',status,'rev',rev,'created_ms',created_ms,'updated_ms',updated_ms,'deleted_ms',deleted_ms)"
+                                   " FROM content_item WHERE id=? AND workspace_id=? AND brand_id=?",
+                            "sss", content_id, sc->workspace_id, sc->brand_id);
+    if (!out) locate(s, sc, "content_item", content_id, err);
+    return out;
+}
+
+/* patch: JSON object with only "title" and/or "status" string members; anything else is refused (no silent drop) */
+static int parse_patch(bbf_store *s, const char *patch, char **title, char **status, bbf_error *err) {
+    sqlite3_stmt *st;
+    int ok = 0, bad = 1;
+    *title = *status = NULL;
+    if (!patch) return bbf_err(err, BBF_E_ARG, "storage", "patch is required");
+    st = bb_stg_prep(s->db, "SELECT json_valid(?1) AND json_type(?1)='object'", "s", patch);
+    if (st && sqlite3_step(st) == SQLITE_ROW) ok = sqlite3_column_int(st, 0);
+    sqlite3_finalize(st);
+    if (!ok) return bbf_err(err, BBF_E_FORMAT, "storage", "patch must be a JSON object");
+    st = bb_stg_prep(s->db, "SELECT count(*) FROM json_each(?1) WHERE key NOT IN ('title','status') OR type <> 'text'", "s", patch);
+    if (st && sqlite3_step(st) == SQLITE_ROW) bad = sqlite3_column_int(st, 0);
+    sqlite3_finalize(st);
+    if (bad) return bbf_err(err, BBF_E_ARG, "storage", "patch may only set string fields title, status");
+    *title = bb_stg_query_json(s->db, "SELECT json_extract(?1,'$.title')", "s", patch);
+    *status = bb_stg_query_json(s->db, "SELECT json_extract(?1,'$.status')", "s", patch);
+    if ((*title && (!(*title)[0] || strlen(*title) > 500)) || (*status && (!(*status)[0] || strlen(*status) > 40))) {
+        bbf_free(*title); bbf_free(*status); *title = *status = NULL;
+        return bbf_err(err, BBF_E_ARG, "storage", "title/status length out of range");
+    }
+    return BBF_OK;
+}
+
+/* inside a write transaction */
+static int mutate(bbf_store *s, const bbf_scope *sc, const char *id, int64_t base_rev, const char *title, const char *status,
+                  int del, int64_t *new_rev, bbf_error *err) {
+    int rc;
+    int64_t now = bbf_unix_ms(), cur = -1, dms = 0;
+    sqlite3_stmt *st = bb_stg_prep(s->db, "SELECT rev, COALESCE(deleted_ms,0) FROM content_item WHERE id=? AND workspace_id=? AND brand_id=?",
+                                   "sss", id, sc->workspace_id, sc->brand_id);
+    if (st && sqlite3_step(st) == SQLITE_ROW) { cur = sqlite3_column_int64(st, 0); dms = sqlite3_column_int64(st, 1); }
+    sqlite3_finalize(st);
+    if (cur < 0) return locate(s, sc, "content_item", id, err);
+    if (dms) return bbf_err(err, BBF_E_STATE, "storage", "content item is deleted");
+    if (cur != base_rev) return bbf_err(err, BBF_E_CONFLICT, "storage", "stale revision: base %lld, current %lld", (long long)base_rev, (long long)cur);
+    if (del)
+        rc = bb_stg_step_done(bb_stg_prep(s->db, "UPDATE content_item SET rev=rev+1, updated_ms=?, deleted_ms=? WHERE id=? AND workspace_id=?"
+                                                 " AND brand_id=? AND rev=?", "IIsssI", now, now, id, sc->workspace_id, sc->brand_id, base_rev));
+    else
+        rc = bb_stg_step_done(bb_stg_prep(s->db, "UPDATE content_item SET title=COALESCE(?,title), status=COALESCE(?,status), rev=rev+1,"
+                                                 " updated_ms=? WHERE id=? AND workspace_id=? AND brand_id=? AND rev=?",
+                                          "ssIsssI", title, status, now, id, sc->workspace_id, sc->brand_id, base_rev));
+    if (rc) return bb_stg_map(s->db, rc, err, "update content");
+    if (sqlite3_changes(s->db) != 1) return bbf_err(err, BBF_E_CONFLICT, "storage", "concurrent modification");
+    rc = insert_revision(s, sc, id, del ? "delete" : "update", err);
+    if (!rc && new_rev) *new_rev = base_rev + 1;
+    return rc;
+}
+
+static int update_common(bbf_store *s, const bbf_scope *sc, const char *content_id, int64_t base_rev, const char *patch_json,
+                         int del, const char *op_kind, int64_t *new_rev, char out_op_id[37], bbf_error *err) {
+    char *title = NULL, *status = NULL;
+    int64_t r = 0;
+    int rc;
+    if (!s) return bbf_err(err, BBF_E_ARG, "storage", "NULL handle");
+    if (out_op_id) out_op_id[0] = 0;
+    rc = bb_stg_check_scope(s, sc, err);
+    if (rc) return rc;
+    if (!bb_stg_valid_id(content_id) || base_rev < 1) return bbf_err(err, BBF_E_ARG, "storage", "invalid content id or base revision");
+    if (!del) { rc = parse_patch(s, patch_json, &title, &status, err); if (rc) return rc; }
+    rc = bb_stg_wbegin(s, err);
+    if (!rc) {
+        rc = mutate(s, sc, content_id, base_rev, title, status, del, &r, err);
+        if (!rc && op_kind) {
+            bbf_crash_point("storage.atomic.after_change");
+            rc = bbf_outbox_enqueue(s, sc, "content_item", content_id, r, op_kind, patch_json && !del ? patch_json : "{}", out_op_id, err);
+            if (!rc) bbf_crash_point("storage.atomic.after_enqueue");
+        }
+        rc = bb_stg_wend(s, rc, err);
+    }
+    bbf_free(title);
+    bbf_free(status);
+    if (rc) { if (out_op_id) out_op_id[0] = 0; return rc; }
+    if (new_rev) *new_rev = r;
+    return BBF_OK;
+}
+
+int bbf_content_update(bbf_store *s, const bbf_scope *sc, const char *content_id, int64_t base_rev, const char *patch_json,
+                       int64_t *new_rev, bbf_error *err) {
+    return update_common(s, sc, content_id, base_rev, patch_json, 0, NULL, new_rev, NULL, err);
+}
+
+int bbf_content_delete(bbf_store *s, const bbf_scope *sc, const char *content_id, int64_t base_rev, bbf_error *err) {
+    return update_common(s, sc, content_id, base_rev, NULL, 1, NULL, NULL, NULL, err);
+}
+
+int bbf_content_update_synced(bbf_store *s, const bbf_scope *sc, const char *content_id, int64_t base_rev, const char *patch_json,
+                              const char *op_kind, int64_t *new_rev, char out_op_id[37], bbf_error *err) {
+    if (!s) return bbf_err(err, BBF_E_ARG, "storage", "NULL handle");
+    if (!out_op_id) return bbf_err(err, BBF_E_ARG, "storage", "out_op_id is required");
+    if (s->schema < 2) return bbf_err(err, BBF_E_STATE, "storage", "outbox requires schema 2");
+    return update_common(s, sc, content_id, base_rev, patch_json, 0, op_kind ? op_kind : "metadata.update", new_rev, out_op_id, err);
+}
+
+char *bbf_content_list_json(bbf_store *s, const bbf_scope *sc, int include_deleted, bbf_error *err) {
+    char *out;
+    if (bb_stg_check_scope(s, sc, err)) return NULL;
+    out = bb_stg_query_json(s->db, "SELECT COALESCE(json_group_array(json(j)),'[]') FROM (SELECT " SNAPSHOT_SQL " AS j FROM content_item"
+                                   " WHERE workspace_id=? AND brand_id=? AND (?=1 OR deleted_ms IS NULL) ORDER BY created_ms, id)",
+                            "ssi", sc->workspace_id, sc->brand_id, include_deleted ? 1 : 0);
+    if (!out) bbf_err(err, BBF_E_DB, "storage", "list failed");
+    return out;
+}
+
+char *bbf_content_revisions_json(bbf_store *s, const bbf_scope *sc, const char *content_id, bbf_error *err) {
+    if (bb_stg_check_scope(s, sc, err)) return NULL;
+    if (!bb_stg_valid_id(content_id)) { bbf_err(err, BBF_E_ARG, "storage", "invalid content id"); return NULL; }
+    if (locate(s, sc, "content_item", content_id, err)) return NULL;
+    return bb_stg_query_json(s->db, "SELECT COALESCE(json_group_array(json_object('rev',rev,'parent_rev',parent_rev,'op',op,"
+                                    "'snapshot',json(snapshot),'created_ms',created_ms)),'[]') FROM (SELECT * FROM content_revision"
+                                    " WHERE content_id=? AND workspace_id=? AND brand_id=? ORDER BY rev)",
+                             "sss", content_id, sc->workspace_id, sc->brand_id);
+}
+
+/* ---------------------------------------------------------------- approvals (exact revision binding) */
+int bbf_approval_grant(bbf_store *s, const bbf_scope *sc, const char *content_id, int64_t content_rev, const char *approver,
+                      char out_id[37], bbf_error *err) {
+    int rc;
+    if (out_id) out_id[0] = 0;
+    rc = bb_stg_check_scope(s, sc, err);
+    if (rc) return rc;
+    if (!out_id || !bb_stg_valid_id(content_id) || content_rev < 1 || !approver || !approver[0] || strlen(approver) > 200)
+        return bbf_err(err, BBF_E_ARG, "storage", "invalid approval");
+    rc = locate(s, sc, "content_item", content_id, err);
+    if (rc) return rc;
+    if (bb_stg_uuid(out_id)) return bbf_err(err, BBF_E_INTERNAL, "storage", "no OS randomness for ids");
+    rc = bb_stg_wbegin(s, err);
+    if (rc) return rc;
+    rc = bb_stg_step_done(bb_stg_prep(s->db, "INSERT INTO approval(id,workspace_id,brand_id,content_id,content_rev,approver,granted_ms)"
+                                             " VALUES(?,?,?,?,?,?,?)", "ssssIsI", out_id, sc->workspace_id, sc->brand_id, content_id,
+                                      content_rev, approver, bbf_unix_ms()));
+    if (rc) rc = (rc == SQLITE_CONSTRAINT_FOREIGNKEY) ? bbf_err(err, BBF_E_NOT_FOUND, "storage", "content revision %lld does not exist", (long long)content_rev)
+                                                      : bb_stg_map(s->db, rc, err, "grant approval");
+    rc = bb_stg_wend(s, rc, err);
+    if (rc) out_id[0] = 0;
+    return rc;
+}
+
+int bbf_approval_revoke(bbf_store *s, const bbf_scope *sc, const char *approval_id, bbf_error *err) {
+    int rc = bb_stg_check_scope(s, sc, err);
+    if (rc) return rc;
+    if (!bb_stg_valid_id(approval_id)) return bbf_err(err, BBF_E_ARG, "storage", "invalid approval id");
+    rc = locate(s, sc, "approval", approval_id, err);
+    if (rc) return rc;
+    rc = bb_stg_wbegin(s, err);
+    if (rc) return rc;
+    rc = bb_stg_step_done(bb_stg_prep(s->db, "UPDATE approval SET revoked_ms=? WHERE id=? AND workspace_id=? AND brand_id=? AND revoked_ms IS NULL",
+                                      "Isss", bbf_unix_ms(), approval_id, sc->workspace_id, sc->brand_id));
+    if (rc) rc = bb_stg_map(s->db, rc, err, "revoke approval");
+    else if (sqlite3_changes(s->db) != 1) rc = bbf_err(err, BBF_E_STATE, "storage", "approval already revoked");
+    return bb_stg_wend(s, rc, err);
+}
+
+int bbf_approval_check(bbf_store *s, const bbf_scope *sc, const char *approval_id, bbf_error *err) {
+    sqlite3_stmt *st;
+    int rc = bb_stg_check_scope(s, sc, err), found = 0, revoked = 0;
+    int64_t bound = 0, head = 0;
+    if (rc) return rc;
+    if (!bb_stg_valid_id(approval_id)) return bbf_err(err, BBF_E_ARG, "storage", "invalid approval id");
+    st = bb_stg_prep(s->db, "SELECT a.content_rev, a.revoked_ms IS NOT NULL, c.rev FROM approval a JOIN content_item c ON c.id=a.content_id"
+                            " AND c.workspace_id=a.workspace_id AND c.brand_id=a.brand_id WHERE a.id=? AND a.workspace_id=? AND a.brand_id=?",
+                     "sss", approval_id, sc->workspace_id, sc->brand_id);
+    if (st && sqlite3_step(st) == SQLITE_ROW) { found = 1; bound = sqlite3_column_int64(st, 0); revoked = sqlite3_column_int(st, 1); head = sqlite3_column_int64(st, 2); }
+    sqlite3_finalize(st);
+    if (!found) return locate(s, sc, "approval", approval_id, err);
+    if (revoked) return bbf_err(err, BBF_E_STATE, "storage", "approval was revoked");
+    if (bound != head) return bbf_err(err, BBF_E_CONFLICT, "storage", "stale approval: bound to rev %lld, content is at rev %lld", (long long)bound, (long long)head);
+    return BBF_OK;
+}
+
+int bbf_content_ref_add(bbf_store *s, const bbf_scope *sc, const char *content_id, int64_t content_rev, const char *ref_kind,
+                       const char *ref_id, int64_t ref_rev, char out_id[37], bbf_error *err) {
+    int rc;
+    if (out_id) out_id[0] = 0;
+    rc = bb_stg_check_scope(s, sc, err);
+    if (rc) return rc;
+    if (s->schema < 2) return bbf_err(err, BBF_E_STATE, "storage", "references require schema 2");
+    if (!out_id || !bb_stg_valid_id(content_id) || content_rev < 1 || !ref_kind || !ref_id || !ref_id[0])
+        return bbf_err(err, BBF_E_ARG, "storage", "invalid reference");
+    rc = locate(s, sc, "content_item", content_id, err);
+    if (rc) return rc;
+    if (bb_stg_uuid(out_id)) return bbf_err(err, BBF_E_INTERNAL, "storage", "no OS randomness for ids");
+    rc = bb_stg_wbegin(s, err);
+    if (rc) return rc;
+    rc = bb_stg_step_done(bb_stg_prep(s->db, "INSERT INTO content_ref VALUES(?,?,?,?,?,?,?,?,?)", "ssssIssII", out_id, sc->workspace_id,
+                                      sc->brand_id, content_id, content_rev, ref_kind, ref_id, ref_rev, bbf_unix_ms()));
+    if (rc) rc = (rc == SQLITE_CONSTRAINT_CHECK) ? bbf_err(err, BBF_E_ARG, "storage", "unknown reference kind")
+                                                 : bb_stg_map(s->db, rc, err, "content reference");
+    rc = bb_stg_wend(s, rc, err);
+    if (rc) out_id[0] = 0;
+    return rc;
+}

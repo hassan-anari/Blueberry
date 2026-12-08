@@ -673,6 +673,90 @@ static int os_dark_now(void) {
     RegCloseKey(key);
     return value == 0 ? 1 : 0;
 }
+
+/* ------------------------------------------------------------------ BB_UI_SELFTEST=1 (Windows engineering evidence)
+ * Drives the real Win32 window through a fixed list of routes x theme x locale x size and saves what the Win32
+ * backend rendered (cui_app_screenshot: the OpenGL back buffer, or the GDI software frame when GL is unavailable).
+ * Output: $BB_UI_SELFTEST_DIR, else ./evidence/ui-selftest when ./evidence exists (the CI evidence folder), else no
+ * screenshots (frames only). Each file is listed in manifest.tsv with the size the window really had. This is visual
+ * evidence of the native build, not an input, IME, Narrator or DPI test. */
+typedef struct selftest_shot { const char *route; int light, fa, w, h, collapsed, jobs; } selftest_shot;
+static const selftest_shot selftest_shots[] = {
+    { "HOME-01", 0, 0, 1600, 1000, 0, 0 }, { "HOME-01", 1, 0, 1600, 1000, 0, 0 },
+    { "HOME-01", 0, 1, 1600, 1000, 0, 0 }, { "HOME-01", 1, 1, 1600, 1000, 0, 0 },
+    { "SET-01", 0, 0, 1600, 1000, 0, 0 },  { "SET-01", 1, 0, 1600, 1000, 0, 0 },
+    { "SET-01", 0, 1, 1600, 1000, 0, 0 },  { "SET-01", 1, 1, 1600, 1000, 0, 0 },
+    { "LIB-01", 0, 0, 1600, 1000, 0, 0 },  { "LIB-01", 1, 1, 1600, 1000, 0, 0 },
+    { "DIR-03", 0, 0, 1600, 1000, 0, 0 },  { "DIR-03", 1, 1, 1600, 1000, 0, 0 },
+    { "HOME-01", 0, 0, 1600, 1000, 0, 1 }, { "HOME-01", 1, 1, 1600, 1000, 0, 1 },
+    { "HOME-01", 0, 0, 1280, 800, 1, 0 },  { "SET-01", 1, 1, 1280, 800, 1, 0 },
+};
+#define SELFTEST_SHOTS ((int)(sizeof selftest_shots / sizeof selftest_shots[0]))
+#define SELFTEST_SETTLE 45     /* frames per state: gliding highlights and fades settle */
+typedef struct selftest_cap { char dir[400]; FILE *manifest; int shot, frame, saved; } selftest_cap;
+
+static void selftest_open(selftest_cap *c) {
+    const char *env = getenv("BB_UI_SELFTEST_DIR");
+    DWORD a = GetFileAttributesA("evidence");
+    if (env && *env) snprintf(c->dir, sizeof c->dir, "%s", env);
+    else if (a != INVALID_FILE_ATTRIBUTES && (a & FILE_ATTRIBUTE_DIRECTORY)) snprintf(c->dir, sizeof c->dir, "evidence/ui-selftest");
+    else return;
+    CreateDirectoryA(c->dir, NULL);
+    {
+        char p[460];
+        snprintf(p, sizeof p, "%s/manifest.tsv", c->dir);
+        c->manifest = fopen(p, "wb");
+        if (c->manifest) fprintf(c->manifest, "# file\troute\ttheme\tlocale\trequested\tframe_px\tscale\tbackend\n");
+    }
+}
+
+static void selftest_step(bb_shell *sh, cui_app *app, selftest_cap *c, int frames_run) {
+    const selftest_shot *s;
+    bbf_error e;
+    (void)frames_run;
+    if (!c->dir[0] || c->shot >= SELFTEST_SHOTS || c->frame != 0) return;
+    s = &selftest_shots[c->shot];
+    cui_app_set_size(app, s->w, s->h);
+    bb_router_navigate_id(&sh->st->router, s->route, NULL, 0, &e);
+    bb_theme_cancel(&sh->st->theme);
+    bb_theme_set_mode(&sh->st->theme, s->light ? BBF_THEME_LIGHT : BBF_THEME_DARK);
+    bb_ui_state_apply_theme(sh->st, NULL);
+    bb_ui_state_set_locale(sh->st, s->fa ? BBF_LOCALE_FA : BBF_LOCALE_EN);
+    sh->st->sidebar_collapsed = s->collapsed;
+    sh->jobs_open = s->jobs != 0;
+}
+
+/* returns 1 when the self-test is finished */
+static int selftest_after(bb_shell *sh, cui_app *app, selftest_cap *c) {
+    const selftest_shot *s;
+    const cui_draw_data *dd;
+    if (!c->dir[0]) return ++c->frame >= 30;
+    if (c->shot >= SELFTEST_SHOTS) return 1;
+    if (++c->frame < SELFTEST_SETTLE) return 0;
+    s = &selftest_shots[c->shot];
+    dd = cui_get_draw_data(cui_app_ui(app));
+    if (dd && dd->width_px > 0 && dd->height_px > 0) {
+        int w = dd->width_px, h = dd->height_px;
+        unsigned char *px = (unsigned char *)malloc((size_t)w * (size_t)h * 4);
+        char name[96], path[520];
+        snprintf(name, sizeof name, "%s_%s-%s_%dx%d%s%s.png", s->route, s->fa ? "fa" : "en", s->light ? "light" : "dark",
+                 s->w, s->h, s->collapsed ? "_collapsed" : "", s->jobs ? "_OV-03" : "");
+        snprintf(path, sizeof path, "%s/%s", c->dir, name);
+        if (px && cui_app_screenshot(app, px, w, h) && cui_write_png(path, px, w, h, w * 4)) {
+            c->saved++;
+            if (c->manifest)
+                fprintf(c->manifest, "%s\t%s\t%s\t%s\t%dx%d\t%dx%d\t%.2f\t%s\n", name, s->route, s->light ? "light" : "dark",
+                        s->fa ? "fa" : "en", s->w, s->h, w, h, sh->width > 0 ? (double)w / sh->width : 0.0, cui_app_backend(app));
+        } else {
+            fprintf(stderr, "ui selftest: could not capture %s\n", name);
+        }
+        free(px);
+    }
+    sh->jobs_open = false;
+    c->shot++;
+    c->frame = 0;
+    return c->shot >= SELFTEST_SHOTS;
+}
 #endif
 
 bb_shell *bb_shell_create(bb_ui_state *st, bbf_error *err) {
@@ -696,7 +780,9 @@ int bb_shell_run(bb_shell *sh, bbf_error *err) {
     cui_app_desc d;
     cui_app *app;
     int selftest, frames_run = 0;
+    selftest_cap cap;
     if (!sh) return bbf_err(err, BBF_E_ARG, "ui", "NULL shell");
+    memset(&cap, 0, sizeof cap);
     memset(&d, 0, sizeof d);
     d.title = bb_identity_name(sh->st->locale);
     d.width = 1440; d.height = 900;
@@ -717,20 +803,33 @@ int bb_shell_run(bb_shell *sh, bbf_error *err) {
         return bbf_err(err, BBF_E_INTERNAL, "ui", "embedded fonts failed to load");
     }
     sh->fonts_ok = 1;
+    if (selftest) selftest_open(&cap);
     while (cui_app_frame(app)) {
-        if ((sh->frame_count % 120) == 0) {   /* System mode follows OS appearance changes (cheap registry read) */
+        if (!selftest && (sh->frame_count % 120) == 0) {   /* System mode follows OS appearance changes (registry read) */
             int dark = os_dark_now();
             if (dark != sh->last_os_dark) { sh->last_os_dark = dark; bb_theme_set_os(&sh->st->theme, dark >= 0, dark > 0); }
         }
+        if (selftest) selftest_step(sh, app, &cap, frames_run);
         win_frame(cui_app_ui(app), sh);
         cui_app_set_title(app, bb_identity_name(sh->st->locale));
         if (selftest) {
             cui_request_redraw(cui_app_ui(app));
-            if (++frames_run >= 30) cui_app_quit(app);
+            frames_run++;
+            if (selftest_after(sh, app, &cap)) cui_app_quit(app);
         }
     }
-    if (selftest) fprintf(stdout, "ui selftest: %d frames, fonts %s, backend %s\n", frames_run, sh->fonts_ok ? "ok" : "missing",
-                          cui_app_backend(app));
+    if (selftest) {
+        if (cap.manifest) fclose(cap.manifest);
+        fprintf(stdout, "ui selftest: %d frames, fonts %s, backend %s, screenshots %d/%d%s%s\n", frames_run,
+                sh->fonts_ok ? "ok" : "missing", cui_app_backend(app), cap.saved, cap.dir[0] ? SELFTEST_SHOTS : 0,
+                cap.dir[0] ? " in " : "", cap.dir);
+        if (cap.dir[0] && cap.saved != SELFTEST_SHOTS) {
+            cui_app_destroy(app);
+            sh->app = NULL;
+            sh->ui = NULL;
+            return bbf_err(err, BBF_E_IO, "ui", "selftest screenshots incomplete");
+        }
+    }
     cui_app_destroy(app);
     sh->app = NULL;
     sh->ui = NULL;

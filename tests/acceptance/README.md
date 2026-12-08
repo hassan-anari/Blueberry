@@ -90,3 +90,4 @@ cmake -S . -B build -G Ninja && cmake --build build && ctest --test-dir build -L
     - update, downgrade floor, replay, rollback, on-disk payload tamper;
     - crash recovery at `pkg.install.staged`, `moved` and `committed`, through `BBF_CRASH_AT` in a child process.
   - Production network, signing custody (DEC-009) and clean-machine update evidence stay out of scope; these are fixture results only.
+- 2026-12-08: qa_cr002 NT-02 QA defect fixed. The case required a non-empty partial file at cancellation, but how many bytes arrive within 300 ms is a timing property of the fixture, not a contract rule. Windows release run 48079313571 cancelled before the first chunk arrived. The case now requires CANCELLED within 0.5 s and a partial file that exists and is shorter than the full body.

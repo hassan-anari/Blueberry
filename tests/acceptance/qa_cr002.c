@@ -276,7 +276,7 @@ static void net_cases(const char *dir) {
         st = bbf_net_download(&rq, part, 0, NULL, &e);
         lat = qa_wall() - t0 - 0.300;
         qa_thread_join(t);
-        qa_expect("NT-02", st == BBF_CANCELLED && lat < 0.5 && fsize(part) > 0 && fsize(part) < 65536,
+        qa_expect("NT-02", st == BBF_CANCELLED && lat < 0.5 && fsize(part) >= 0 && fsize(part) < 65536,
                   "cancel during download -> CANCELLED within %.3f s, partial file kept (%lld bytes) (%s)", lat, (long long)fsize(part), bbf_status_name(st));
         printf("   qa_cancel_latency_s=%.3f\n", lat);
     }

@@ -4,7 +4,7 @@
 # Portable core (always): generated design tokens/routes/catalogs/identity, theme resolver, router, i18n, calendar.
 #   No third-party code; builds with BB_FETCH_DEPS=OFF.
 # Native shell (BB_UI_NATIVE=ON, requires BB_FETCH_DEPS=ON): CUI at the lock pin BB_CUI_COMMIT with the vendored
-#   Blueberry patches BB-CUI-001/002 applied strictly (PF-04), Inter 4.1 + Vazirmatn 33.003 from the lock.
+#   Blueberry patches 0001-0005 applied strictly, in order (PF-04), Inter 4.1 + Vazirmatn 33.003 from the lock.
 #   On Windows it builds the Win32 window backend; on other hosts only the headless software-rendered shell
 #   (tests and visual comparison, never a Windows result).
 
@@ -52,12 +52,14 @@ set(BB_CUI_PATCHES
   ${BB_CUI_PATCH_DIR}/0001-textarea-rtl-shaping.patch            # BB-CUI-001
   ${BB_CUI_PATCH_DIR}/0002-image-update-no-redraw-in-frame.patch  # BB-CUI-002
   ${BB_CUI_PATCH_DIR}/0003-a11y-tree-uia-provider.patch           # BB-CUI-003
-  ${BB_CUI_PATCH_DIR}/0004-ime-inline-composition-reconversion.patch) # BB-CUI-004
+  ${BB_CUI_PATCH_DIR}/0004-ime-inline-composition-reconversion.patch  # BB-CUI-004
+  ${BB_CUI_PATCH_DIR}/0005-secure-system-dll-loading.patch)       # BB-CUI-SEC-01
 set(BB_CUI_PATCH_SHA256
   7a15afbedd93d46eaf3e626c96c26e25ffbb36c6650c047bd11c3c11e395d06e
   53a8d5891410a51ea45e93be0efe58f2beaf82daa09186251601cf2183a97477
   6b5aa398b11bd1b2459bbbb64b9d5143b81fedcb356080c60fb9d008cda33fa9
-  350721dfe92c34931d419b28f2af1acd48b86d83158af1a4144ae064b533e9cb)
+  350721dfe92c34931d419b28f2af1acd48b86d83158af1a4144ae064b533e9cb
+  bb983740c1da708995dd36a5deb9aa2f515bc13165339a691f88d12f4a5d1adf)
 foreach(p h IN ZIP_LISTS BB_CUI_PATCHES BB_CUI_PATCH_SHA256)
   file(SHA256 ${p} got)
   if(NOT got STREQUAL h)

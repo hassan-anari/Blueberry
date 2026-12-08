@@ -3,7 +3,7 @@
 | Item | Value |
 |---|---|
 | Role / branch | B-UI on `phase02/native-ui`, Draft PR [#14](https://github.com/hassan-anari/Blueberry/pull/14) → `phase02/integration` |
-| Baseline | Normal merge of `phase02/integration@299f3f80179af4742df9ee24bbf86e79380c92bc` (PR #17 A2, contract v1.1.0, CR-001 r4) as `aac448276039ae86ee84c3d7d0683ec067f177cf` (parents `7f09a38`, `299f3f8`). Nothing rewritten. PR #20 (E-QA F-21 delta) is not integrated yet and touches no B path. |
+| Baseline | Normal merge of `phase02/integration@299f3f80179af4742df9ee24bbf86e79380c92bc` (PR #17 A2, contract v1.1.0, CR-001 r4) as `aac448276039ae86ee84c3d7d0683ec067f177cf` (parents `7f09a38`, `299f3f8`). Nothing rewritten. Since then PR #20 (E-QA F-21 delta) was merged into `phase02/integration` as `e9f1bb5f278a5eb381a53b72c61e6ad020ea0ec2` (its merged Windows CI `phase02-build` passed: runs 48062855723 push and 48062866797 dispatch, release/debug-asserts/stubs success); the current integration checkpoint is `57cd39ad354ce4b2e53408ead2b2e2ca36c7c40a` (docs, `[skip ci]`). PR #20 touches no B path; this branch has not merged that integration state again (no instruction to). |
 | Contract consumed | v1.1.0 (`bbf_jobs_list`, `bbf_settings` fell_back 0/1/2, `bbf_path_is_local`). No `include/bbf/**` edits. |
 | Last verified remote SHA | In the latest `[PH02][B-UI][CHECKPOINT]` / `[READY]` comment on PR #14. |
 | Test plan | [TESTING.md](TESTING.md): automated checks and manual acceptance tests are listed separately. |
@@ -47,11 +47,13 @@ backend name only.
 - **REQ-7 (A, `bbf_platform.h`): refusal reason for `bbf_path_is_local`.** F-22 guidance needs a stable reason
   (`ONLINE_ONLY`, `NETWORK`, `DEVICE`, `UNSUPPORTED_LINK`) instead of parsing a diagnostic. B uses Win32 attributes
   meanwhile; the diagnostic tag is only a secondary signal.
-- **REQ-8 (A, CI allow-list) with BB-CUI-003: optional.** The provider loads `UIAutomationCore.dll` with
-  `LoadLibraryW` on the first `WM_GETOBJECT`, so the import table is unchanged (system DLLs + UCRT only; `OLEAUT32` was
-  already allowed). If A prefers a static import, add `UIAutomationCore.dll` to the allow-list first.
-- **PR #20 (E-QA F-21 delta) is not in `phase02/integration`.** B has not merged it; it needs owner/A instruction.
-- **C (REQ-5 follow-up):** implement the reviewed `ui.*` keys in `bbf_settings_get/set`. B's side is tested against an
+- **REQ-8 (A, CI allow-list): not needed.** Owner decision 2026-12-08: keep run-time loading. The provider loads
+  `UIAutomationCore.dll` on the first `WM_GETOBJECT` through the System32-only loader (BB-CUI-SEC-01), so the import table
+  is unchanged (system DLLs + UCRT only). The secure loading behaviour needs independent review.
+- **PR #20 (E-QA F-21 delta): merged** into `phase02/integration` as `e9f1bb5` with green Windows CI; integration
+  checkpoint `57cd39a`. (An earlier version of this file and the d74f219 checkpoint comment wrongly said it was not
+  integrated.)
+- **C (REQ-5 follow-up):** (implemented in PR #15, not yet integrated) the reviewed `ui.*` keys in `bbf_settings_get/set`. B's side is tested against an
   in-memory store through a test-only seam (`bb_ui_state_set_store`); production always calls `bbf_settings_*`.
 - **REQ-3 resolved** by A (configuration-aware `test_stubs`). **REQ-1, REQ-2 resolved** in CR-001 / CI.
 
@@ -67,13 +69,25 @@ Known limits: the Text pattern is read-only and returns element bounds for range
 ValuePattern.SetValue is not supported (typing goes through keyboard/IME); no native TSF text store (TSF IMEs use the
 IMM32 compatibility layer). Narrator, Accessibility Insights and physical IME sessions are manual (TESTING.md), NOT RUN.
 
+## Security remediation checkpoint (BB-CUI-SEC-01)
+Owner-approved, narrow scope: secure loading of system DLLs. CUI patch 0005 adds `cui_win32_load_system_dll`
+(`LoadLibraryExW(name, NULL, LOAD_LIBRARY_SEARCH_SYSTEM32)`, then the module path must be `<System32>\<name>`, else
+released and refused; no `LoadLibraryW` fallback) and moves all four dynamic loads compiled into `blueberry.exe` to it:
+`UIAutomationCore.dll` (UIA provider; fails closed: no provider), `shcore.dll`, `opengl32.dll`, `combase.dll` and
+`CoreMessaging.dll`. `tests/ui/test_ui_sysdll.c` covers name and path validation everywhere and, on Windows, a planted
+`UIAutomationCore.dll` and probe DLL on the search path. Details in `src/ui/third_party/cui/PROVENANCE.md`. Exact head,
+CI runs and artifact checksums are in the `[PH02][B-UI][CHECKPOINT] security` comment on PR #14. Owner decisions recorded:
+keep IMM32 IME (no TSF store unless manual testing shows a concrete failure); per-glyph Text geometry and further
+accessibility work deferred; REQ-6/REQ-7 accepted in principle for the Core contract (no private B APIs); C's `ui.*`
+keys are in PR #15, not yet integrated.
+
 ## Not run / unverified
 Physical IME (Persian keyboard, CJK IME), Narrator/UIA, real DPI 125–200 % on a Windows display, high contrast, System
 theme change while running, idle CPU/memory on Windows, copy/paste on Windows, OneDrive placeholder on a real account.
 These are manual acceptance tests in TESTING.md; none is reported as PASS here. G01–G13 findings are not marked PASS.
 
 ## Next action
-1. Owner: manual M-NAR-01, M-AIN-01, M-IME-01/02, DPI and theme tests on the d74f219 artifact; decide on a native TSF
-   text store and on per-glyph Text-pattern geometry if Narrator review needs them.
+B is on hold after the security checkpoint until the owner gives the next assignment or the shared dependencies are accepted.
+1. Owner / independent QA: manual M-* tests on the latest checkpoint artifact; independent review of BB-CUI-SEC-01.
 2. Add per-row Cancel to OV-03 when REQ-6 lands; switch F-22 classification to the reason code when REQ-7 lands.
 3. Wire SET-02/SET-05/OV-05 when D/C APIs are implemented (nothing faked before then).

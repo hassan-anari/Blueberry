@@ -1,0 +1,230 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 682ab09..66ef400 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -34,6 +34,7 @@ endif()
+ 
+ set(CUI_CORE_SOURCES
+     src/cui_core.c
++    src/cui_sysdll.c
+     src/cui_a11y.c
+     src/cui_theme.c
+     src/cui_draw.c
+diff --git a/include/cui/cui_sysdll.h b/include/cui/cui_sysdll.h
+new file mode 100644
+index 0000000..94a3bac
+--- /dev/null
++++ b/include/cui/cui_sysdll.h
+@@ -0,0 +1,39 @@
++#ifndef CUI_SYSDLL_H
++#define CUI_SYSDLL_H
++/* Secure loading of Windows system DLLs (BB-CUI-SEC-01, Blueberry patch 0005).
++ *
++ * Every module CUI loads at run time is a Windows system DLL. cui_win32_load_system_dll() loads one only from the
++ * System32 directory and fails closed:
++ *   - the name must be a bare file name ending in ".dll" (no directory, drive, separator, or "..");
++ *   - LoadLibraryExW(name, NULL, LOAD_LIBRARY_SEARCH_SYSTEM32), so neither the application directory, the current
++ *     directory, PATH, nor SetDllDirectory is searched, for the module or for its dependencies;
++ *   - the resolved module's own path (GetModuleFileNameW) must be <GetSystemDirectoryW()>\<name>; a module of the
++ *     same name already resident from anywhere else is released and refused;
++ *   - on any failure it returns NULL (GetLastError says why) and never retries with LoadLibraryW.
++ * Trust is location-based: System32 is writable only by TrustedInstaller/administrators. No signature check is made.
++ *
++ * The two path helpers are pure (no Windows calls) so they are testable on every platform. */
++#include <stddef.h>
++#include <wchar.h>
++#include "cui.h"
++
++#ifdef __cplusplus
++extern "C" {
++#endif
++
++/* 1 when name is a bare "<something>.dll" file name (ASCII, no '\\', '/', ':', no "..", not empty, < 260). */
++CUI_API int cui_sysdll_name_ok(const wchar_t *name);
++/* 1 when module_path names exactly <system_dir>\<name> (ASCII case-insensitive; a "\\?\" prefix on either side and
++ * one trailing separator on system_dir are accepted). Sub-directories, look-alike prefixes ("System32evil") and a
++ * different file name are refused. */
++CUI_API int cui_sysdll_path_is(const wchar_t *system_dir, const wchar_t *name, const wchar_t *module_path);
++
++#ifdef _WIN32
++#include <windows.h>
++CUI_API HMODULE cui_win32_load_system_dll(const wchar_t *name);
++#endif
++
++#ifdef __cplusplus
++}
++#endif
++#endif
+diff --git a/src/cui_sysdll.c b/src/cui_sysdll.c
+new file mode 100644
+index 0000000..c02abf6
+--- /dev/null
++++ b/src/cui_sysdll.c
+@@ -0,0 +1,83 @@
++/* Secure System32-only DLL loading (Blueberry patch 0005). See include/cui/cui_sysdll.h. */
++#include "../include/cui/cui_sysdll.h"
++#include <stdlib.h>
++#include <string.h>
++
++static wchar_t sysdll_fold(wchar_t c) { return (c >= L'A' && c <= L'Z') ? (wchar_t)(c - L'A' + L'a') : c; }
++static int sysdll_sep(wchar_t c) { return c == L'\\' || c == L'/'; }
++
++int cui_sysdll_name_ok(const wchar_t *name) {
++    size_t n, i;
++    if (!name) return 0;
++    n = wcslen(name);
++    if (n < 5 || n >= 260) return 0;                    /* at least "x.dll" */
++    for (i = 0; i < n; i++) {
++        wchar_t c = name[i];
++        if (c < 0x21 || c > 0x7e) return 0;             /* system DLL names are plain ASCII */
++        if (sysdll_sep(c) || c == L':' || c == L'*' || c == L'?' || c == L'"' || c == L'<' || c == L'>' || c == L'|')
++            return 0;
++    }
++    if (wcsstr(name, L"..")) return 0;
++    return sysdll_fold(name[n - 4]) == L'.' && sysdll_fold(name[n - 3]) == L'd' && sysdll_fold(name[n - 2]) == L'l' &&
++           sysdll_fold(name[n - 1]) == L'l';
++}
++
++static const wchar_t *sysdll_strip_long(const wchar_t *p) {
++    if (p[0] == L'\\' && p[1] == L'\\' && p[2] == L'?' && p[3] == L'\\') return p + 4;
++    return p;
++}
++
++int cui_sysdll_path_is(const wchar_t *system_dir, const wchar_t *name, const wchar_t *module_path) {
++    const wchar_t *d, *m;
++    size_t dn, nn, mn, i;
++    if (!system_dir || !name || !module_path || !cui_sysdll_name_ok(name)) return 0;
++    d = sysdll_strip_long(system_dir);
++    m = sysdll_strip_long(module_path);
++    dn = wcslen(d);
++    if (dn && sysdll_sep(d[dn - 1])) dn--;               /* one trailing separator */
++    if (dn < 3) return 0;                                  /* at least "C:\" style */
++    nn = wcslen(name);
++    mn = wcslen(m);
++    if (mn != dn + 1 + nn) return 0;                       /* exactly dir + sep + name: no sub-directory */
++    for (i = 0; i < dn; i++) {
++        wchar_t a = sysdll_fold(d[i]), b = sysdll_fold(m[i]);
++        if (sysdll_sep(a) && sysdll_sep(b)) continue;
++        if (a != b) return 0;
++    }
++    if (!sysdll_sep(m[dn])) return 0;                      /* "System32evil\x.dll" */
++    for (i = 0; i < nn; i++)
++        if (sysdll_fold(m[dn + 1 + i]) != sysdll_fold(name[i])) return 0;
++    return 1;
++}
++
++#ifdef _WIN32
++#ifndef LOAD_LIBRARY_SEARCH_SYSTEM32
++#define LOAD_LIBRARY_SEARCH_SYSTEM32 0x00000800
++#endif
++
++HMODULE cui_win32_load_system_dll(const wchar_t *name) {
++    wchar_t sysdir[MAX_PATH + 1];
++    wchar_t *path;
++    DWORD cap = 32768, got;
++    UINT sn;
++    HMODULE mod;
++    int ok;
++    if (!cui_sysdll_name_ok(name)) { SetLastError(ERROR_INVALID_PARAMETER); return NULL; }
++    sn = GetSystemDirectoryW(sysdir, MAX_PATH + 1);
++    if (sn == 0 || sn > MAX_PATH) { SetLastError(ERROR_PATH_NOT_FOUND); return NULL; }
++    /* Fails with ERROR_INVALID_PARAMETER where the flag is unsupported (pre-KB2533623 Windows 7): fail closed. */
++    mod = LoadLibraryExW(name, NULL, LOAD_LIBRARY_SEARCH_SYSTEM32);
++    if (!mod) return NULL;
++    path = (wchar_t *)malloc(cap * sizeof *path);
++    if (!path) { FreeLibrary(mod); SetLastError(ERROR_NOT_ENOUGH_MEMORY); return NULL; }
++    got = GetModuleFileNameW(mod, path, cap);
++    ok = got > 0 && got < cap && cui_sysdll_path_is(sysdir, name, path);
++    free(path);
++    if (!ok) {                                             /* resident from elsewhere, or path unreadable */
++        FreeLibrary(mod);
++        SetLastError(ERROR_MOD_NOT_FOUND);
++        return NULL;
++    }
++    return mod;
++}
++#endif
+diff --git a/src/platform/cui_app_win32.c b/src/platform/cui_app_win32.c
+index 0be8427..5147664 100644
+--- a/src/platform/cui_app_win32.c
++++ b/src/platform/cui_app_win32.c
+@@ -11,6 +11,7 @@
+ #define NOMINMAX
+ #endif
+ #include <windows.h>
++#include "../../include/cui/cui_sysdll.h"
+ #include <windowsx.h>
+ #include <shellapi.h>
+ #include <imm.h>
+@@ -143,7 +144,7 @@ static void cui__win32_dpi_awareness(void) {
+         cui__GetSystemMetricsForDpi = (PFN_GetSystemMetricsForDpi)(void *)GetProcAddress(user32, "GetSystemMetricsForDpi");
+     }
+     if (ctx && ctx((HANDLE)-4 /* PER_MONITOR_AWARE_V2 */)) return;
+-    HMODULE shcore = LoadLibraryW(L"shcore.dll");
++    HMODULE shcore = cui_win32_load_system_dll(L"shcore.dll");
+     if (shcore) {
+         PFN_SetProcessDpiAwareness f = (PFN_SetProcessDpiAwareness)(void *)GetProcAddress(shcore, "SetProcessDpiAwareness");
+         if (f && SUCCEEDED(f(2))) return;
+@@ -1249,7 +1250,7 @@ void cui__plat_shutdown(cui_app *app) {
+ void *cui__plat_gl_proc(const char *name) {
+     void *p = (void *)wglGetProcAddress(name);
+     if (p == NULL || p == (void *)1 || p == (void *)2 || p == (void *)3 || p == (void *)-1) {
+-        if (!cui__opengl32) cui__opengl32 = LoadLibraryW(L"opengl32.dll");
++        if (!cui__opengl32) cui__opengl32 = cui_win32_load_system_dll(L"opengl32.dll");
+         p = cui__opengl32 ? (void *)GetProcAddress(cui__opengl32, name) : NULL;
+     }
+     return p;
+diff --git a/src/platform/cui_uia_win32.c b/src/platform/cui_uia_win32.c
+index 2486007..99c3143 100644
+--- a/src/platform/cui_uia_win32.c
++++ b/src/platform/cui_uia_win32.c
+@@ -16,6 +16,7 @@
+ #define COBJMACROS
+ #define CINTERFACE
+ #include <windows.h>
++#include "../../include/cui/cui_sysdll.h"
+ #include <ole2.h>
+ #include <oleauto.h>
+ #include <uiautomationcore.h>
+@@ -68,8 +69,11 @@ static struct {
+ } U;
+ 
+ static int uia_load(void) {
+-    if (U.dll) return U.ret != NULL;
+-    U.dll = LoadLibraryW(L"UIAutomationCore.dll");
++    static int tried;
++    if (tried) return U.dll && U.ret && U.host;
++    tried = 1;
++    /* System32 only, resolved path verified; on failure the provider stays off (fail closed, no LoadLibraryW). */
++    U.dll = cui_win32_load_system_dll(L"UIAutomationCore.dll");
+     if (!U.dll) return 0;
+     U.ret = (pfn_return)(void *)GetProcAddress(U.dll, "UiaReturnRawElementProvider");
+     U.host = (pfn_host)(void *)GetProcAddress(U.dll, "UiaHostProviderFromHwnd");
+diff --git a/src/platform/cui_win32_composition.c b/src/platform/cui_win32_composition.c
+index 7792d98..a5f3730 100644
+--- a/src/platform/cui_win32_composition.c
++++ b/src/platform/cui_win32_composition.c
+@@ -11,6 +11,7 @@
+ #define NOMINMAX
+ #endif
+ #include "cui_win32_composition.h"
++#include "../../include/cui/cui_sysdll.h"
+ #include <d3d11.h>
+ #include <dxgi1_2.h>
+ #include <dwmapi.h>
+@@ -149,14 +150,7 @@ struct cui__win32_comp {
+ };
+ 
+ static HMODULE cui__comp_system_dll(const WCHAR *name) {
+-    WCHAR path[MAX_PATH];
+-    UINT len = GetSystemDirectoryW(path, MAX_PATH);
+-    if (!len || len >= MAX_PATH) return NULL;
+-    size_t rest = wcslen(name) + 1;
+-    if ((size_t)len + 1 + rest > MAX_PATH) return NULL;
+-    path[len++] = L'\\';
+-    memcpy(path + len, name, rest * sizeof *path);
+-    return LoadLibraryW(path);
++    return cui_win32_load_system_dll(name);   /* System32 only, path verified, fail closed */
+ }
+ 
+ static BOOL CALLBACK cui__comp_load_winrt(PINIT_ONCE once, PVOID param, PVOID *ctx) {

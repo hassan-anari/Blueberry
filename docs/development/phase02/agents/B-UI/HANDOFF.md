@@ -47,28 +47,25 @@ backend name only.
 - **REQ-7 (A, `bbf_platform.h`): refusal reason for `bbf_path_is_local`.** F-22 guidance needs a stable reason
   (`ONLINE_ONLY`, `NETWORK`, `DEVICE`, `UNSUPPORTED_LINK`) instead of parsing a diagnostic. B uses Win32 attributes
   meanwhile; the diagnostic tag is only a secondary signal.
-- **REQ-8 (A, CI allow-list) with BB-CUI-003:** `UIAutomationCore.dll` (already named in A's plan) when the UIA
-  provider lands; and, optionally, a CI step that runs `BB_UI_SELFTEST=1` also in `debug-asserts` with the evidence
-  uploaded (it already runs; its artifact is evidence-only).
+- **REQ-8 (A, CI allow-list) with BB-CUI-003: optional.** The provider loads `UIAutomationCore.dll` with
+  `LoadLibraryW` on the first `WM_GETOBJECT`, so the import table is unchanged (system DLLs + UCRT only; `OLEAUT32` was
+  already allowed). If A prefers a static import, add `UIAutomationCore.dll` to the allow-list first.
+- **PR #20 (E-QA F-21 delta) is not in `phase02/integration`.** B has not merged it; it needs owner/A instruction.
 - **C (REQ-5 follow-up):** implement the reviewed `ui.*` keys in `bbf_settings_get/set`. B's side is tested against an
   in-memory store through a test-only seam (`bb_ui_state_set_store`); production always calls `bbf_settings_*`.
 - **REQ-3 resolved** by A (configuration-aware `test_stubs`). **REQ-1, REQ-2 resolved** in CR-001 / CI.
 
-## UIA / IME plan (next milestone; TB-001/TB-002/G07 stay P0, not waived)
-Each item is a vendored CUI patch (`src/ui/third_party/cui/000N-*.patch`, SHA-256 in CMake, strict apply, A reviews):
-1. **BB-CUI-003 UIA**: `WM_GETOBJECT` → fragment root per window; one fragment per focusable/announced node with Name
-   (i18n label), ControlType, BoundingRectangle, HasKeyboardFocus; Invoke/Toggle/SelectionItem/Value; **Text pattern**
-   (`ITextProvider`/`ITextRangeProvider`) for edit and multi-line controls; reading order following the layout
-   direction for RTL; focus-changed and structure-changed events; `UIA_LiveRegionChangedEvent` for the OV-03 summary
-   and toasts.
-2. **BB-CUI-004 IME**: inline composition (`GCS_COMPSTR/CURSORPOS/ATTR/RESULTSTR`), candidate and composition windows
-   placed at the caret in physical pixels per monitor DPI, reconversion (`WM_IME_REQUEST` `IMR_RECONVERTSTRING`,
-   `IMR_CONFIRMRECONVERTSTRING`, `IMR_QUERYCHARPOSITION`, `IMR_DOCUMENTFEED`), TSF-compatible behaviour (Windows IMEs run
-   on TSF and reach the window through the IMM32 compatibility layer; full TSF `ITextStoreACP` is a separate decision).
-3. **BB-CUI-005 multi-line RTL editing**: caret by grapheme, bidi caret and selection, Home/End by visual line,
-   `CF_UNICODETEXT` copy/paste, composition inside RTL Persian text.
-4. Tests: headless composition-state tests; Windows `BB_UI_SELFTEST` extension that injects `WM_IME_*` and walks the
-   UIA tree in-process (`IUIAutomation::ElementFromHandle`) for every AVAILABLE route; manual Narrator and IME sessions.
+## UIA / IME acceptance checkpoint (BB-CUI-003/004/005)
+Head `d74f219c6b42f5079f7de7e956985024edfc2a9b`; push run 48076363846 and PR run 48076377754 success (release,
+debug-asserts, stubs). Release and debug-asserts: 42/42 CTest; `ui selftest: ... screenshots 16/16, uia walks 7/7`.
+The UIA walk is a real `IUIAutomation` client in the app process on a worker thread (`bb_uia_selftest_win32.c`):
+`ElementFromHandle` + `FindAll(descendants)` for HOME-01 EN/FA, SET-01 EN/FA, LIB-01, DIR-03, HOME-01+OV-03; it passes
+when every app element (FrameworkId `CUI`) that is keyboard-focusable has a name and Invoke is available. Per-state TSVs
+`evidence/ui-selftest/uia_*.tsv`. Results on Windows: HOME-01 87 app elements, 23/23 focusable named; SET-01 118, 53/53,
+14 edit fields with Text pattern; LIB-01 72, 36/36, 5 Text pattern; DIR-03 42, 26/26; OV-03 open 93, 26/26.
+Known limits: the Text pattern is read-only and returns element bounds for ranges (no per-glyph rectangles);
+ValuePattern.SetValue is not supported (typing goes through keyboard/IME); no native TSF text store (TSF IMEs use the
+IMM32 compatibility layer). Narrator, Accessibility Insights and physical IME sessions are manual (TESTING.md), NOT RUN.
 
 ## Not run / unverified
 Physical IME (Persian keyboard, CJK IME), Narrator/UIA, real DPI 125–200 % on a Windows display, high contrast, System
@@ -76,6 +73,7 @@ theme change while running, idle CPU/memory on Windows, copy/paste on Windows, O
 These are manual acceptance tests in TESTING.md; none is reported as PASS here. G01–G13 findings are not marked PASS.
 
 ## Next action
-1. After the owner reviews G2: BB-CUI-003 (UIA provider + Text pattern + live regions), then BB-CUI-004/005.
+1. Owner: manual M-NAR-01, M-AIN-01, M-IME-01/02, DPI and theme tests on the d74f219 artifact; decide on a native TSF
+   text store and on per-glyph Text-pattern geometry if Narrator review needs them.
 2. Add per-row Cancel to OV-03 when REQ-6 lands; switch F-22 classification to the reason code when REQ-7 lands.
 3. Wire SET-02/SET-05/OV-05 when D/C APIs are implemented (nothing faked before then).

@@ -239,3 +239,10 @@ unaffected). The sandbox workspace filesystem (FUSE) reports stale hard-link cou
 
 **Next action:** independent E review of the exact candidate; then B/C/D adoption per CR-002 §"Adoption instructions".
 Do not merge PR #21 before E GO and owner approval.
+
+## CR-002 r2 ACCEPTED — integration checkpoint (2026-12-08)
+- E CR-002-GO (qa/CR002_R2_REVIEW.md, E run 48095326609, qa_cr002 126/0); owner authorization 2026-12-08.
+- `phase02/integration`: PR #21 @ 78780ce merged → `a3c2270` (heavy 48097599888 success); E PR #24 @ abe1a50 (QA-only) merged → **`3b7e40019bd4546dbcee8799bdacef561255f794`** (heavy **48098207824** success; qa_cr002 126/0 in release, debug-asserts, stubs). Artifact 16183049298 sha256:58cefe80…8182c (unsigned, NOT A RELEASE). This acceptance record is a docs-only commit on top.
+- Accepted: v1.2.0 additive contract, F-24..F-31, F-32 non-elevated deferral, CR-C-05, REQ-6, REQ-7, DEC-011 **interface**. Registry implementation NOT accepted; D11-1..D11-9 binding on C/D.
+- Open: TD-F32/F-33 (pre-release security gate; non-elevated engineering execution only), F-34 + F-35 (final Core integration pass), F-36 (technical debt, disposition required). No implementation started.
+- Adoption instructions: CR-002.md §Acceptance. Stopped here per owner: no main merge, release, P0 waiver or Phase 03.

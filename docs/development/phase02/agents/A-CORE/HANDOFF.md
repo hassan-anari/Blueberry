@@ -1,5 +1,20 @@
 # A-CORE handoff
 
+## Final Phase 02 composition (2026-12-09) — current
+
+| Field | Value |
+|---|---|
+| Branch / PR | `phase02/final-candidate` → `phase02/integration`, Draft PR #28 (not merged; owner decision) |
+| Base | integration `3462da5` + UI PR #14 `32dd73f` (merge `1ed9a74`) |
+| Contract | v1.3.0 frozen; REQ-9 additive headers as **CR-004 PROPOSED** (pending E review), `bbf_contract.h` not bumped |
+| Done | composition root CR-003 r2 §6 (`src/app/bbf_app.c`, `main.c`); REQ-9 UI wiring (`src/ui/bb_services.c`, `bb_shell_packages.c`, `bb_shell.c`, `bbf_ui.c`, `bb_ui_state.c`, stub); tests `test_app_compose` (probe/compose/quarantine), `test_ui_context`, `test_ui_live_services`; positive WinHTTP gate; Lucide lock/notice removed; G3 handoff |
+| Local (non-authoritative, aarch64 Linux zig cc) | real build: all new tests pass; stub build passes; Windows x64 cross-compile clean, `WINHTTP.dll` imported |
+| Final CI | recorded in `../../G3_HANDOFF.md` ("Final evidence (CI)") |
+| Open | E review CR-004; DESIGN_TOKENS `icons` revision (E-frozen hash); DEC-007/008/009; TD-F32/F-33 mandatory pre-release gates; NOT RUN list in G3_HANDOFF |
+| Junk | `phase02/final-composition` (ghpush-linearized UI history) deleted after verification |
+
+## Earlier milestones (historical)
+
 | Field | Value |
 |---|---|
 | Role | A-CORE — lead architect, core & integration |

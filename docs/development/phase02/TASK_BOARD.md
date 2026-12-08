@@ -9,7 +9,7 @@ A-owned. Updated from remote PRs/handoffs at each A invocation. Exact SHAs live 
 | G0-BOOTSTRAP | **ACCEPTED** — E G0-GO + owner GO on `0b499421cc89db648535dce2583aa41826ffb998` (E CI [47943656034](https://github.com/hassan-anari/Blueberry/actions/runs/47943656034)) | executable source `b6e0efc1be17e76dab25fe748ec29d8b5767caf5`, Windows CI [47942131476](https://github.com/hassan-anari/Blueberry/actions/runs/47942131476) PASS; READY comment on PR #11 |
 | G1-WORKSTREAM | **IN PROGRESS** (activated 2026-12-08) | per-workstream PRs to `phase02/integration` |
 | G2-NATIVE-VISUAL | TODO | — |
-| G3-INTEGRATED | TODO | — |
+| G3-INTEGRATED | **CANDIDATE READY FOR REVIEW** (not accepted) — Draft PR #28 `phase02/final-candidate`; CR-004 pending E | [`G3_HANDOFF.md`](G3_HANDOFF.md) (31-row accounting, NOT RUN list, final CI) |
 
 ## Umbrella
 

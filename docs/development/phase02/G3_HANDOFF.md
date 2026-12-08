@@ -1,0 +1,83 @@
+# Phase 02 — G3-INTEGRATED handoff (final composition candidate)
+
+A-owned. This is the handoff for the owner's G3 decision. **It is not acceptance**: nothing here waives, reduces or
+accepts a P0 row. The frozen inventory (`docs/freeze/FEATURE_INVENTORY.json`) is unchanged, and every row stays
+`NOT_IMPLEMENTED` there until owner acceptance.
+
+## Candidate
+
+| Item | Value |
+|---|---|
+| Branch / PR | `phase02/final-candidate` → `phase02/integration`, **Draft PR #28** (do not merge; owner decision) |
+| Integration checkpoint | `3462da596c6429b02d1a0e45dc7f09b54b602a38` (PR #15 `f03009b`, PR #16 `b205fca`, QA PR #27 `3462da5`) |
+| UI merge | `1ed9a74a26120485209c765d3c771c8eee75ee16` (exact PR #14 head `32dd73f`, history preserved, REST merges API) |
+| Executable candidate | see "Final evidence" (the SHA the final heavy run tested) |
+| Not done by design | no merge of PR #28 or PR #11, nothing on `main`, no signing, no release, no live provider/endpoint call, no elevation, no waiver, no Phase 03 |
+
+## What the final composition adds (A, owner-authorized)
+
+- **REQ-9 / CR-004 (PROPOSED, pending E review):** additive, size-gated `bbf_ui_services.context` (live `bbf_ui_context`), `bbf_ui_quiesce`, `bbf_app` config fields, `BBF_SVC_UPDATE`, and workspace/restore entry points (`contracts/CR-004.md`).
+- **Composition root (`src/app/bbf_app.c`):** CR-003 r2 §6 steps 0–8 as specified, plus a probe mode for `--status`, quarantine, exclusive registry restore ordering, workspace restore with reconciliation, trial health after the first usable idle frame, and a drained shutdown.
+- **UI wiring (minimal B-path edits):** `bb_services.c` binds the real `bbf_pkg_*`, `bbf_pkg_reconcile_pins`, `bbf_update_*` and verified workspace pins. The unavailable adapters are removed where a real service exists; fixtures stay in tests only. `bb_shell_packages.c` adds per-generation pin reconciliation and quiesce. `bb_shell.c` adds the first-idle hook. `bbf_ui.c` / `bb_ui_state.c` add the size gate. The i18n keys added are `svc.pkg_quarantined`, `svc.pkg_failed`, `svc.update_failed` and `svc.busy`.
+- **DEC-021 sync:** the unused `BB_LUCIDE_*` lock entry and the Lucide notice row are removed. Hugeicons 4.4.0 is now stated in VISUAL_DIRECTION, COMPONENT_SPECIFICATIONS and DEVELOPMENT_DECISIONS. **DESIGN_TOKENS.json is not changed:** it is SHA-pinned as frozen by E's G0 check and its hash is embedded by the UI generator, so it needs a token revision plus an E pin update (OPEN-OWNER/E).
+- **Workflow:** a positive WinHTTP gate. A real composition (`real_packages=1`) must import `WINHTTP.dll`, because the update check is now wired to the WinHTTP backend.
+
+## 31-row inventory accounting (frozen Phase 02 rows)
+
+Legend: **IMPL-EVID** means implemented with automated evidence in this candidate's CI and awaiting E/owner acceptance against the full frozen text. **PARTIAL-LOCAL** means the local part is implemented and the full acceptance needs items marked NOT RUN. **CONTRACT-ONLY**, **UI-UNAVAILABLE** and **DEFERRED-OWNER** are as in `PROGRESS_REGISTER.md`. No row is claimed accepted.
+
+| ID | P | Disposition | Phase 02 state in this candidate | Evidence / what is still missing |
+|---|---|---|---|---|
+| BB-CORE-001 | P0 | IMPLEMENT | PARTIAL-LOCAL | Windows x64 portable ZIP, native shell, self-test smoke. **NOT RUN:** clean-machine launch (E/manual), signed distribution, launcher restart path |
+| BB-CORE-002 | P0 | IMPLEMENT | IMPL-EVID | C99 core + CUI shell, DLL import gate (system DLLs only, WinHTTP positive) |
+| BB-CORE-003 | P0 | IMPLEMENT | IMPL-EVID (automated) | FA/EN, RTL/LTR UI suites + screenshots (UI runs 48176197816/48176207097; final run). **NOT RUN:** manual M-* bilingual review |
+| BB-CORE-004 | P0 | IMPLEMENT | **BLOCKED (P0, no partial acceptance)** | IME inline composition / reconversion patch + automated tests. **NOT RUN:** real IME on physical Windows, Narrator/UIA with assistive tech (TB-001/TB-002/G07) |
+| BB-CORE-005 | P0 | IMPLEMENT | IMPL-EVID | tokens, router, components; Hugeicons 4.4.0. DESIGN_TOKENS `icons` text sync OPEN (see above). Owner polish items (Overview alignment, transitions/Reduce Motion, Skeleton/Thinking) kept as B items |
+| BB-CORE-006 | P0 | IMPLEMENT (local) | IMPL-EVID (local) | local workspace create/open/switch/close (`test_app_compose`, C suites). No workspace switcher UI flow beyond the existing shell; account workspaces are ACC scope |
+| BB-CORE-007 | P0 | IMPLEMENT | IMPL-EVID | C SQLite WAL store, scope, revisions, migrations; `qa_storage*`, `qa_registry_real` |
+| BB-CORE-008 | P0 | IMPLEMENT (local) | IMPL-EVID (local) | offline start/reopen, no startup network (`qa_app` APP-07/08, compose tests, `network access: none`) |
+| BB-CORE-009 | P0 | CONTRACT-ONLY | CONTRACT-ONLY | local outbox only; server sync/conflict is Phase 03; UI shows sync as unavailable |
+| BB-CORE-010 | P0 | IMPLEMENT | PARTIAL-LOCAL | DB/package/update crash recovery (C/D suites, S1–S19 in E heavy 48174241266; §6 recovery order + quarantine in `test_app_compose`). **NOT RUN:** TD-F32 junction race (mandatory pre-release gate), F-37 non-NTFS fallback, feature-level autosave (later phases) |
+| BB-CORE-011 | P0 | IMPLEMENT | IMPL-EVID | jobs/events (A) + OV-03 Job Center with per-row cancel (B REQ-6); JC-09 flake recurrence left to QA (`qa_cr002`) |
+| BB-CORE-012 | P1 | UI-UNAVAILABLE | UI-UNAVAILABLE | search renders NOT_IMPLEMENTED |
+| BB-CORE-013 | P0 | IMPLEMENT | **BLOCKED (P0, no partial acceptance)** | DPI/scaling/keyboard automated, 9 UIA walks. **NOT RUN:** Narrator, high contrast, physical DPI matrix |
+| BB-CORE-014 | P0 | IMPLEMENT | IMPL-EVID | logs/rotation/diagnostics export; no telemetry upload |
+| BB-CORE-015 | P0 | IMPLEMENT (fixtures only) | IMPL-EVID (fixtures) | D update manager on fixtures; SET-05 explicit check on a job, network only while it runs; no release source configured (DEC-009) so it fails honestly. **NOT RUN:** live release, TLS/revocation (F-30), signed update |
+| BB-CORE-016 | P0 | IMPLEMENT | IMPL-EVID | capability registry + truthful states (`test_stubs`, `qa_app`, host suites) |
+| BB-CORE-017 | P0 | IMPLEMENT (test trust only) | IMPL-EVID (test trust) | signed transactional pm, storage binding, verified pins (`test_ui_live_services`, `qa_registry_real` 41/0 in E heavy); production trust roots empty (DEC-009) |
+| BB-CORE-018 | P0 | IMPLEMENT | IMPL-EVID | host load/unload with the injectable test module, DLL trust gate, lifecycle soak (heavy) |
+| BB-CORE-019 | P1 | CONTRACT-ONLY | CONTRACT-ONLY | language-pack kind/packaging contract; none shipped |
+| BB-ACC-001 | P0 | UI-UNAVAILABLE / DEFERRED-OWNER | UI-UNAVAILABLE | AUTH-01 unavailable; continue-local path |
+| BB-ACC-002 | P0 | UI-UNAVAILABLE / DEFERRED-OWNER | UI-UNAVAILABLE | AUTH-02 unavailable |
+| BB-ACC-003 | P0 | IMPLEMENT (local brands only) | PARTIAL-LOCAL | C brands with isolation; the composition root creates a default brand per workspace. **Not done:** brand switcher UI, account-level workspaces |
+| BB-ACC-004 | P1 | DEFERRED-OWNER | DEFERRED-OWNER | needs account server |
+| BB-ACC-005 | P0 | DEFERRED-OWNER | DEFERRED-OWNER | needs roles |
+| BB-ACC-006 | P1 | DEFERRED-OWNER | DEFERRED-OWNER | needs team model |
+| BB-ACC-007 | P0 | DEFERRED-OWNER | DEFERRED-OWNER | commerce (G13) |
+| BB-ACC-008 | P0 | DEFERRED-OWNER | DEFERRED-OWNER | commerce (G13) |
+| BB-ACC-009 | P1 | DEFERRED-OWNER | DEFERRED-OWNER | commerce (G13) |
+| BB-ACC-010 | P0 | DEFERRED-OWNER | DEFERRED-OWNER | external web surfaces |
+| BB-ACC-011 | P0 | DEFERRED-OWNER | DEFERRED-OWNER | needs account server; local data deletion is C scope |
+| BB-ACC-012 | P0 | DEFERRED-OWNER | DEFERRED-OWNER | external ops surfaces |
+
+Counts: 31 rows. 19 CORE (2 CONTRACT-ONLY, 1 UI-UNAVAILABLE, 2 BLOCKED P0, 2 PARTIAL-LOCAL, 12 IMPL-EVID or IMPL-EVID-local/fixtures) and 12 ACC (2 UI-UNAVAILABLE, 1 PARTIAL-LOCAL, 9 DEFERRED-OWNER). The 16 P0 rows that are not fully implemented have **no** owner decision approving reduced acceptance (OPEN-OWNER).
+
+## Owner decisions still open (unchanged)
+
+DEC-007 (distribution licence), DEC-008, DEC-009 (production trust roots, empty), all OPEN-OWNER. TD-F32 / F-33 remain **mandatory pre-release gates**: non-elevated, no waiver. Further items: DESIGN_TOKENS `icons` revision; E review of CR-004; whether PR #14's PR object is closed after PR #28's decision.
+
+## Findings carried (CR003_COMBINED_ACCEPTANCE)
+
+- **N-1:** `from_registry_format` absent in D backups fails closed. Suggested as required. D-owned, open.
+- **N-2:** diagnostic count text. D-owned, open.
+- **N-3:** `verification_pending` entries listed inside `stale`. Handled: the UI keeps them apart and never offers release (B view + REQ-9 adapter).
+- **N-4:** C may retire the bounded atomic-write retry. It is kept (assignment), and C decides.
+- **JC-09:** the cancel-race flake (`qa_cr002`) is QA-owned. Recurrences are kept as evidence. Observed locally on aarch64 Linux on the unmodified baseline too (not authoritative).
+
+## NOT RUN / BLOCKED (carried, not claimed)
+
+Final-candidate items: physical-GPU M-PERF and every manual M-* test; IME, DPI, Narrator and high contrast with real assistive tech; PW-03 non-elevated; TD-F32 junction race; F-37 non-NTFS / older Windows; live network, TLS and revocation (F-30); cloud placeholders; launcher restart; signed distribution; an authoritative Linux (GCC) run. S1–S19 on real C+D are E evidence (heavy 48174241266 on `b24e0bc`), not final-candidate evidence, unless the final heavy run repeats them.
+
+## Final evidence
+
+Filled from the final Windows heavy run on the exact executable candidate. See "Final evidence (CI)" below.

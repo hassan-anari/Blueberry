@@ -124,7 +124,10 @@ static int hk_backup(void *user, const char *from_ver, const char *to_ver, char 
     for (i = 0; i < n; i++) {
         bbf_store *s;
         char f[48];
-        snprintf(f, sizeof f, "%s.db", ids[i]);
+        size_t fl = strlen(ids[i]);
+        if (fl > sizeof ids[i] - 1) fl = sizeof ids[i] - 1;   /* ids are 36-char uuids; bounded for GCC's checker */
+        memcpy(f, ids[i], fl);
+        memcpy(f + fl, ".db", 4);
         if (bbf_path_join(path, sizeof path, dir, f) != BBF_OK) return bbf_err(err, BBF_E_ARG, "app", "path too long");
         s = bbf_store_open(&a->scfg, ids[i], err);
         if (!s) return err && err->code ? err->code : BBF_E_IO;

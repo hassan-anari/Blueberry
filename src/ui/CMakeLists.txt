@@ -68,6 +68,9 @@ set(CUI_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
 set(CUI_BUILD_TESTS OFF CACHE BOOL "" FORCE)
 set(CUI_BUILD_SHARED OFF CACHE BOOL "" FORCE)
 set(CUI_STB_IMAGE ON CACHE BOOL "" FORCE)
+# one icon version and one font stack: CUI's embedded Inter/Geist/Lucide 1.x are not compiled in; Blueberry sets every
+# font role itself (Inter 4.1 + Vazirmatn, Lucide 0.468.0 icon font built below)
+set(CUI_DEFAULT_FONTS OFF CACHE BOOL "" FORCE)
 if(WIN32)
   set(CUI_WITH_APP ON CACHE BOOL "" FORCE)
   set(CUI_PLATFORM "win32" CACHE STRING "" FORCE)
@@ -93,20 +96,29 @@ if(TARGET cui)
 endif()
 
 # ---------------------------------------------------------------- fonts (lock pins) embedded as resources
+bb_fetch(lucide ${BB_LUCIDE_URL} ${BB_LUCIDE_SHA256} BB_LUCIDE_DIR)
+# CUI icon-role font: CUI_ICON_* code points -> Lucide 0.468.0 glyphs copied byte for byte (tools/bb_iconfont.py)
+add_custom_command(
+  OUTPUT ${BB_UI_GEN_DIR}/Lucide-0468-CUI.ttf ${BB_UI_GEN_DIR}/lucide-0468-cui-icons.tsv
+  COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/bb_iconfont.py ${BB_LUCIDE_DIR}/package
+          ${cui_SOURCE_DIR}/include/cui/cui_icons.h ${BB_UI_GEN_DIR}/Lucide-0468-CUI.ttf
+          ${BB_UI_GEN_DIR}/lucide-0468-cui-icons.tsv
+  DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/tools/bb_iconfont.py
+  COMMENT "B-UI: CUI icon role font from Lucide 0.468.0 (ISC)"
+  VERBATIM)
 bb_fetch(inter ${BB_INTER_URL} ${BB_INTER_SHA256} BB_INTER_DIR)
 bb_fetch(vazirmatn ${BB_VAZIRMATN_URL} ${BB_VAZIRMATN_SHA256} BB_VAZIRMATN_DIR)
 set(BB_INTER_TTF_DIR ${BB_INTER_DIR}/extras/ttf)
 set(BB_UI_FONT_FILES
   ${BB_INTER_TTF_DIR}/Inter-Regular.ttf ${BB_INTER_TTF_DIR}/Inter-Medium.ttf ${BB_INTER_TTF_DIR}/Inter-SemiBold.ttf
   ${BB_VAZIRMATN_DIR}/fonts/ttf/Vazirmatn-Regular.ttf ${BB_VAZIRMATN_DIR}/fonts/ttf/Vazirmatn-Medium.ttf
-  ${BB_VAZIRMATN_DIR}/fonts/ttf/Vazirmatn-SemiBold.ttf)
+  ${BB_VAZIRMATN_DIR}/fonts/ttf/Vazirmatn-SemiBold.ttf ${BB_UI_GEN_DIR}/Lucide-0468-CUI.ttf)
 add_custom_command(
   OUTPUT ${BB_UI_GEN_DIR}/bb_fonts.gen.c
   COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/bb_embed.py ${BB_UI_GEN_DIR}/bb_fonts.gen.c ${BB_UI_FONT_FILES}
   DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/tools/bb_embed.py ${BB_UI_FONT_FILES}
   COMMENT "B-UI: embedding Inter 4.1 / Vazirmatn 33.003 (SIL OFL 1.1)"
   VERBATIM)
-bb_fetch(lucide ${BB_LUCIDE_URL} ${BB_LUCIDE_SHA256} BB_LUCIDE_DIR)
 add_custom_command(
   OUTPUT ${BB_UI_GEN_DIR}/bb_icons.gen.c
   COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/bb_icons_gen.py ${BB_LUCIDE_DIR}/package
@@ -119,6 +131,22 @@ configure_file(${BB_LUCIDE_DIR}/package/LICENSE ${BB_STAGE}/licenses/LICENSE-Luc
 configure_file(${BB_INTER_DIR}/LICENSE.txt ${BB_STAGE}/licenses/LICENSE-Inter-OFL-1.1.txt COPYONLY)
 configure_file(${BB_VAZIRMATN_DIR}/OFL.txt ${BB_STAGE}/licenses/LICENSE-Vazirmatn-OFL-1.1.txt COPYONLY)
 configure_file(${cui_SOURCE_DIR}/LICENSE ${BB_STAGE}/licenses/LICENSE-CUI-MIT.txt COPYONLY)
+# CUI's own third-party parts compiled into blueberry.exe: Unicode 17.0.0 data tables (bidi, joining, emoji names) and
+# stb_truetype / stb_image / stb_image_write / stb_rect_pack (public domain or MIT). CUI's embedded fonts are OFF.
+configure_file(${cui_SOURCE_DIR}/third_party/LICENSE-Unicode.txt ${BB_STAGE}/licenses/LICENSE-Unicode-V3.txt COPYONLY)
+configure_file(${cui_SOURCE_DIR}/THIRD_PARTY.md ${BB_STAGE}/licenses/CUI-THIRD_PARTY.md COPYONLY)
+file(READ ${cui_SOURCE_DIR}/third_party/stb_truetype.h _bb_stb)
+string(FIND "${_bb_stb}" "This software is available under 2 licenses" _bb_at)
+if(_bb_at LESS 0)
+  message(FATAL_ERROR "stb_truetype.h license block not found")
+endif()
+string(SUBSTRING "${_bb_stb}" ${_bb_at} -1 _bb_stb_lic)
+file(WRITE ${BB_STAGE}/licenses/LICENSE-stb-PublicDomain-or-MIT.txt
+  "stb_truetype, stb_image, stb_image_write, stb_rect_pack (Sean Barrett), as vendored in CUI ${BB_CUI_COMMIT}\n\n${_bb_stb_lic}")
+# the icon manifest (CUI name -> Lucide 0.468.0 name, code points, glyph SHA-256) for the E inventory check
+add_custom_target(bb_ui_icon_manifest ALL
+  COMMAND ${CMAKE_COMMAND} -E copy ${BB_UI_GEN_DIR}/lucide-0468-cui-icons.tsv ${BB_STAGE}/licenses/Lucide-0.468.0-CUI-icon-map.tsv
+  DEPENDS ${BB_UI_GEN_DIR}/lucide-0468-cui-icons.tsv)
 
 add_library(bb_ui STATIC bbf_ui.c bb_shell.c bb_shell_views.c bb_shell_settings.c bb_shell_showcase.c
   ${BB_UI_GEN_DIR}/bb_fonts.gen.c ${BB_UI_GEN_DIR}/bb_icons.gen.c)

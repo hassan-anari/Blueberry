@@ -295,6 +295,13 @@ static int load_fonts(bb_shell *sh) {
     cui_font_set_role(sh->ui, CUI_FONT_BODY, f[0]);
     cui_font_set_role(sh->ui, CUI_FONT_MEDIUM, f[1]);
     cui_font_set_role(sh->ui, CUI_FONT_DISPLAY, f[2]);           /* no second (Geist) display stack */
+    cui_font_set_role(sh->ui, CUI_FONT_MONO, f[0]);              /* CUI's Geist Mono is not shipped; tabular Inter */
+    {   /* CUI's built-in widget icons: Lucide 0.468.0 glyphs at CUI's code points (tools/bb_iconfont.py) */
+        const bb_res *r = res("Lucide-0468-CUI.ttf");
+        cui_font ic = r ? cui_font_load_memory(sh->ui, r->data, r->size, false) : -1;
+        if (ic < 0) return 0;
+        cui_font_set_role(sh->ui, CUI_FONT_ICONS, ic);
+    }
     sh->f_regular = CUI_FONT_BODY;
     sh->f_medium = CUI_FONT_MEDIUM;
     sh->f_semibold = f[2];
@@ -584,6 +591,7 @@ bb_shell *bb_shell_create_headless(bb_ui_state *st, int width, int height, float
     memset(&d, 0, sizeof d);
     d.renderer = cui_sw_iface((cui_sw_renderer *)sh->sw);
     d.theme = CUI_THEME_DARK;
+    d.no_default_fonts = true;
     sh->ui = cui_create(&d);
     if (!sh->ui || !load_fonts(sh)) {
         bb_shell_destroy(sh);

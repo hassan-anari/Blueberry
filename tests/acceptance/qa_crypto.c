@@ -58,10 +58,24 @@ int main(void) {
         const unsigned char m2[1] = { 0x72 };
         char bad[129];
         int st = bbf_ed25519_verify(pk1, "", 0, sg1);
+#if defined(QA_ED25519_STUB)
+        /* E-REQ-A2-01: stub configuration (no Monocypher compiled in, known from CMake). Ed25519 must be exactly
+         * NOT_IMPLEMENTED for every input (never valid, never a different error); the vectors are reported
+         * UNAVAILABLE-BY-CONFIG, which strict mode does not convert and which keeps the suite a CTest skip. */
+        printf("   config: ed25519=stub (BB_FETCH_DEPS=OFF)\n");
+        qa_expect("ED-S1", st == BBF_E_NOT_IMPLEMENTED && bbf_ed25519_verify(pk2, m2, 1, sg2) == BBF_E_NOT_IMPLEMENTED &&
+                  bbf_ed25519_verify(NULL, m2, 1, sg2) != BBF_OK,
+                  "stub build: Ed25519 returns exactly BBF_E_NOT_IMPLEMENTED, never valid (%s)", bbf_status_name(st));
+        qa_unavailable("ED-01..ED-10", "RFC 8032 vectors and negative cases not executed: stub configuration has no Ed25519");
+        (void)bad; (void)pk1;
+        if (1) {
+            /* stub configuration: nothing further to run */
+#else
+        printf("   config: ed25519=real (Monocypher compiled in; NOT_IMPLEMENTED is a FAIL)\n");
         if (st == BBF_E_NOT_IMPLEMENTED) {
-            qa_blocked("ED-01", "Ed25519 verify not implemented (A1/Monocypher); stub correctly does not report valid");
-            qa_expect("ED-00", st != BBF_OK, "stub never reports a signature valid");
-        } else {
+            qa_fail("ED-01", "real build (Monocypher target present) but Ed25519 verify returned BBF_E_NOT_IMPLEMENTED");
+#endif
+        } else {   /* real configuration only (unreachable in the stub configuration) */
             qa_expect_status("ED-01", st, BBF_OK, "RFC 8032 TEST 1 valid");
             qa_expect_status("ED-02", bbf_ed25519_verify(pk2, m2, 1, sg2), BBF_OK, "RFC 8032 TEST 2 valid");
             qa_expect_status("ED-03", bbf_ed25519_verify(pk2, "s", 1, sg2), BBF_E_VERIFY, "tampered message");

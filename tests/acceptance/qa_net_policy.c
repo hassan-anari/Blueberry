@@ -79,5 +79,49 @@ int main(void) {
         qa_expect_status("NET-08", bbf_net_url_policy("https://example.com/c.json", &e), BBF_E_UNAVAILABLE, "transport removal takes effect");
     }
     qa_expect("NET-09", bbf_net_available() == 0 || bbf_net_available() == 1, "availability hint is a boolean, never a network call");
+#if defined(_WIN32)
+    {   /* F-09 (contract v1.1.0): mapped network drives. BB_TEST_REMOTE_DRIVE is set by CI when it mapped one (net use). */
+        const char *rd = getenv("BB_TEST_REMOTE_DRIVE");
+        DWORD drives = GetLogicalDrives(); char unused = 0, p[64]; int c;
+        for (c = 'Z'; c >= 'D' && !unused; c--) if (!(drives & (1u << (c - 'A')))) unused = (char)c;
+        if (unused) {
+            snprintf(p, sizeof p, "%c:\\bbqa\\pkg.zip", unused);
+            qa_expect_status("F09-01", bbf_net_url_policy(p, &e), BBF_E_FORBIDDEN, "drive letter that does not exist (cannot classify) fails closed");
+        }
+        qa_expect_status("F09-02", bbf_net_url_policy("C:\\Windows\\Temp\\bbqa.zip", &e), BBF_OK, "fixed local drive stays allowed");
+        if (rd && rd[0] && rd[1] == ':') {
+            static const char *fmt[] = { "%c:\\bbqa\\pkg.zip", "%c:/bbqa/pkg.zip", "%c:bbqa\\pkg.zip", "%c:", "%c:\\..\\..\\pkg.zip" };
+            int i, ok = 1, st = 0; char low[64];
+            for (i = 0; i < 5; i++) {
+                snprintf(p, sizeof p, fmt[i], rd[0]);
+                if ((st = bbf_net_url_policy(p, &e)) != BBF_E_FORBIDDEN) { ok = 0; break; }
+            }
+            snprintf(low, sizeof low, "%c:\\x", rd[0] | 0x20);
+            qa_expect("F09-03", ok && bbf_net_url_policy(low, &e) == BBF_E_FORBIDDEN,
+                      "mapped network drive %s refused in every spelling (drive-relative, forward slash, bare, dot-dot, lower case)%s%s",
+                      rd, ok ? "" : ": accepted ", ok ? "" : p);
+            (void)st;
+        } else printf("   note: F09-03 NOT RUN (no mapped network drive in this environment; CI maps one)\n");
+        {   /* reparse-point bypass: a local directory symlink whose target is a UNC share */
+            char dir[512], link[600];
+            wchar_t wl[600], wt[64];
+            if (qa_tmpdir(dir, sizeof dir, "reparse") == 0) {
+                snprintf(link, sizeof link, "%s\\to-unc", dir);
+                MultiByteToWideChar(CP_UTF8, 0, link, -1, wl, 600);
+                MultiByteToWideChar(CP_UTF8, 0, "\\\\localhost\\C$\\Windows", -1, wt, 64);
+                if (CreateSymbolicLinkW(wl, wt, 0x1 | 0x2)) {
+                    int st;
+                    snprintf(p, sizeof p, "%s", "");
+                    snprintf(link + strlen(link), sizeof link - strlen(link), "\\win.ini");
+                    st = bbf_net_url_policy(link, &e);
+                    if (st == BBF_E_FORBIDDEN) qa_pass("F09-04", "path through a local symlink to a UNC share refused");
+                    else qa_open("F09-04", "path through a local directory symlink to \\\\localhost\\C$ -> %s: the policy is lexical (contract v1.1.0 "
+                                 "names UNC/device/NT/mapped-drive paths only); reparse targets are not resolved (A2 review F-14)", bbf_status_name(st));
+                    RemoveDirectoryW(wl);
+                } else printf("   note: F09-04 NOT RUN (CreateSymbolicLinkW failed: %lu)\n", (unsigned long)GetLastError());
+            }
+        }
+    }
+#endif
     return qa_end();
 }

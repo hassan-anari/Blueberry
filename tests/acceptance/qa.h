@@ -35,7 +35,7 @@
 
 #define QA_SKIP_CODE 79
 
-typedef struct qa_ctx { const char *suite; int pass, fail, blocked, open; } qa_ctx;
+typedef struct qa_ctx { const char *suite; int pass, fail, blocked, open, unavail; } qa_ctx;
 static qa_ctx qa_g;
 
 #if defined(__GNUC__)
@@ -60,6 +60,12 @@ static QA_UNUSED QA_FMT(2, 3) void qa_fail(const char *id, const char *fmt, ...)
 }
 static QA_UNUSED QA_FMT(2, 3) void qa_blocked(const char *id, const char *fmt, ...) {
     va_list ap; va_start(ap, fmt); qa_vreport("BLOCKED", id, fmt, ap); va_end(ap); qa_g.blocked++;
+}
+/* UNAVAILABLE-BY-CONFIG: the build configuration deliberately excludes the implementation (e.g. stub build without
+ * Monocypher). Never a pass, never converted by strict mode, suite exits 79 (CTest Skipped) unless something FAILED.
+ * Use only when the configuration is known from CMake (never inferred from the service's own answer). */
+static QA_UNUSED QA_FMT(2, 3) void qa_unavailable(const char *id, const char *fmt, ...) {
+    va_list ap; va_start(ap, fmt); qa_vreport("UNAVAILABLE-BY-CONFIG", id, fmt, ap); va_end(ap); qa_g.unavail++;
 }
 static QA_UNUSED QA_FMT(2, 3) void qa_open(const char *id, const char *fmt, ...) {
     va_list ap; va_start(ap, fmt); qa_vreport("OPEN", id, fmt, ap); va_end(ap); qa_g.open++;
@@ -90,7 +96,7 @@ static QA_UNUSED int qa_gate(const char *id, int status, const char *what, const
     return 0;
 }
 static QA_UNUSED void qa_begin(const char *suite) {
-    qa_g.suite = suite; qa_g.pass = qa_g.fail = qa_g.blocked = qa_g.open = 0;
+    qa_g.suite = suite; qa_g.pass = qa_g.fail = qa_g.blocked = qa_g.open = qa_g.unavail = 0;
     printf("== E-QA acceptance suite %s (contract %s, platform build %s)\n", suite, BBF_CONTRACT_VERSION,
            bbf_build() ? bbf_build()->platform : "?");
 }
@@ -102,10 +108,11 @@ static QA_UNUSED int qa_end(void) {
         qa_g.fail++;
     }
 #endif
-    printf("QA-SUMMARY suite=%s pass=%d fail=%d blocked=%d open=%d verdict=%s\n", qa_g.suite, qa_g.pass, qa_g.fail,
-           qa_g.blocked, qa_g.open, qa_g.fail ? "FAIL" : ((qa_g.blocked || qa_g.open) ? "BLOCKED" : "PASS"));
+    printf("QA-SUMMARY suite=%s pass=%d fail=%d blocked=%d open=%d unavailable_by_config=%d verdict=%s\n", qa_g.suite,
+           qa_g.pass, qa_g.fail, qa_g.blocked, qa_g.open, qa_g.unavail,
+           qa_g.fail ? "FAIL" : ((qa_g.blocked || qa_g.open) ? "BLOCKED" : (qa_g.unavail ? "UNAVAILABLE-BY-CONFIG" : "PASS")));
     fflush(stdout);
-    return qa_g.fail ? 1 : ((qa_g.blocked || qa_g.open) ? QA_SKIP_CODE : 0);
+    return qa_g.fail ? 1 : ((qa_g.blocked || qa_g.open || qa_g.unavail) ? QA_SKIP_CODE : 0);
 }
 
 /* ---- test-side OS helpers (independent of src/platform, which is itself under test) */
@@ -212,6 +219,35 @@ static QA_UNUSED int qa_run_thread(void (*fn)(void *), void *arg) {
     return pthread_join(h, NULL) == 0 ? 0 : -1;
 }
 #endif
+/* start/join pair for concurrent tests (test-side OS threads) */
+typedef struct qa_thread_t { qa_thr t;
+#if defined(_WIN32)
+    HANDLE h;
+#else
+    pthread_t h;
+#endif
+} *qa_thread_t;
+static QA_UNUSED qa_thread_t qa_thread_start(void (*fn)(void *), void *arg) {
+    qa_thread_t x = (qa_thread_t)calloc(1, sizeof *x);
+    if (!x) return NULL;
+    x->t.fn = fn; x->t.arg = arg;
+#if defined(_WIN32)
+    x->h = CreateThread(NULL, 0, qa_thr_main, &x->t, 0, NULL);
+    if (!x->h) { free(x); return NULL; }
+#else
+    if (pthread_create(&x->h, NULL, qa_thr_main, &x->t) != 0) { free(x); return NULL; }
+#endif
+    return x;
+}
+static QA_UNUSED void qa_thread_join(qa_thread_t x) {
+    if (!x) return;
+#if defined(_WIN32)
+    WaitForSingleObject(x->h, INFINITE); CloseHandle(x->h);
+#else
+    pthread_join(x->h, NULL);
+#endif
+    free(x);
+}
 /* run this executable again with one extra argument; returns 0 on normal exit (code in *code), 1 when it was
  * terminated abnormally (signal / abort), -1 when it could not be started */
 #if defined(_WIN32)

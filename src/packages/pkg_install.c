@@ -60,7 +60,7 @@ int pkg_set_state(bbf_pkgmgr *pm, const char *id, const char *ver, const char *s
 
 /* fetch (or reuse) the archive into the content-addressed download cache and verify it */
 static int obtain_archive(bbf_pkgmgr *pm, const pkg_manifest *m, const char *base, const bbf_progress *pr, char *out, size_t cap, bbf_error *err) {
-    char part[PKG_PATH_MAX], url[PKG_PATH_MAX], h[65];
+    char part[PKG_PATH_MAX + 8], url[PKG_PATH_MAX], h[65];
     uint64_t n = 0;
     int rc;
     if (bbf_path_join(out, cap, pm->dl, m->archive_sha256) != BBF_OK) return bbf_err(err, BBF_E_ARG, "pkg", "path too long");

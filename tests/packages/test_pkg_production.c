@@ -6,6 +6,7 @@
 #include "bbf_check.h"
 #include "pkg_internal.h"
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 int main(void) {

@@ -33,12 +33,17 @@ static bbf_pkgmgr *open_pm(bbf_error *e) {
     if (pm) bbf_pkg_trust_add(pm, g_kd.id, g_kd.pub, "data", e);
     return pm;
 }
+static char g_last[300];
 static int import(bbf_pkgmgr *pm, const char *id, const char *ver) {
     char d[900];
     bbf_error e;
+    int st;
+    memset(&e, 0, sizeof e);
     if (!qa_fmt_checked(d, sizeof d, "%s/%s-%s", g_repo, id, ver)) return BBF_E_ARG;
-    if (!build_pkg(d, &g_kd, id, ver, "font", F1, 2, 0)) return BBF_E_INTERNAL;
-    return bbf_pkg_import(pm, d, id, ver, NULL, &e);
+    if (bbf_exists(d) != 1 && !build_pkg(d, &g_kd, id, ver, "font", F1, 2, 0)) return BBF_E_INTERNAL;
+    st = bbf_pkg_import(pm, d, id, ver, NULL, &e);
+    snprintf(g_last, sizeof g_last, "%s", st == BBF_OK ? "" : e.message);
+    return st;
 }
 static int store_dir_exists(const char *id, const char *ver) {
     char p[900];
@@ -73,15 +78,15 @@ static int clean_reg(void) {   /* no open journal entries and no fences */
     return ok;
 }
 /* workspace handle + scope */
-typedef struct ws { char id[37]; bbf_store *s; bbf_scope sc; } ws;
+typedef struct ws { char id[37]; char brand[37]; bbf_store *s; bbf_scope sc; } ws;
+/* one brand per workspace, reused on reopen so every pin of the suite is in one scope */
 static int ws_open(ws *w, int create) {
     bbf_error e;
-    char brand[37];
     if (create && bbf_store_create_workspace(&g_scfg, "E-QA فضای کاری", w->id, &e) != BBF_OK) return e.code ? e.code : BBF_E_INTERNAL;
     w->s = bbf_store_open(&g_scfg, w->id, &e);
     if (!w->s) return e.code ? e.code : BBF_E_INTERNAL;
-    if (bbf_brand_create(w->s, "E-QA", "fa-IR", brand, &e) != BBF_OK) return e.code;
-    return bbf_scope_for(w->s, brand, &w->sc, &e);
+    if (!w->brand[0] && bbf_brand_create(w->s, "E-QA", "fa", w->brand, &e) != BBF_OK) return e.code;
+    return bbf_scope_for(w->s, w->brand, &w->sc, &e);
 }
 static void ws_close(ws *w) { bbf_store_close(w->s); w->s = NULL; }
 static int pin(ws *w, const char *ver, char out[37]) {
@@ -246,12 +251,19 @@ int main(void) {
         s = reg_json(0, NULL);
         qa_expect("RR-04", stale == BBF_E_CONFLICT && ext == BBF_OK && (st == BBF_OK || st == BBF_E_CONFLICT) && (st != BBF_OK || has(s, "1.0.1")),
                   "stale CAS -> CONFLICT; D after an external commit: %s (no lost or partial write)", bbf_status_name(st));
-        printf("   observation RR-04: D's next state change after an external packages.db commit -> %s\n", bbf_status_name(st));
+        printf("   observation RR-04: D's next state change after an external packages.db commit -> %s (%s)\n", bbf_status_name(st), g_last);
+        if (st != BBF_OK) {
+            char *jj = reg_json(1, NULL), *ff = reg_json(2, NULL);
+            printf("   observation RR-04: after the refused change: store/qa.font/1.0.1 %s, journal %s, fences %s\n",
+                   store_dir_exists("qa.font", "1.0.1") ? "PRESENT" : "absent", jj ? jj : "?", ff ? ff : "?");
+            bbf_free(jj); bbf_free(ff);
+        }
         bbf_free(s);
         if (st != BBF_OK) {   /* D's in-memory revision is stale: reopen as a caller would */
             bbf_pkg_close(pm); pm = open_pm(&e);
             st = pm ? import(pm, "qa.font", "1.0.1") : BBF_E_INTERNAL;
-            qa_expect("RR-04b", st == BBF_OK, "after reopen the change commits (%s)", bbf_status_name(st));
+            qa_expect("RR-04b", st == BBF_OK, "after reopen the change commits (%s: %s; store dir %s)", bbf_status_name(st), g_last,
+                      store_dir_exists("qa.font", "1.0.1") ? "PRESENT" : "absent");
         }
     }
     /* ---- RR-05 no public reference binding (REQ D-09): removal fails closed */
@@ -310,22 +322,23 @@ int main(void) {
     {
         int r2, re, pi, rs;
         char *j;
+        int im = import(pm, "qa.font", "1.0.2");
         bbf_pkg__test_fail_delete(pm, 1);
-        r2 = bbf_pkg_remove(pm, "qa.font", "1.0.1", 0, NULL, 0, &e);
+        r2 = bbf_pkg_remove(pm, "qa.font", "1.0.2", 0, NULL, 0, &e);
         j = reg_json(1, NULL);
-        qa_expect("RR-10", r2 != BBF_OK && fenced("qa.font", "1.0.1") == 1 && has(j, "removing:committed"),
-                  "D11-4: partial delete keeps the fence and removing:committed (%s)", bbf_status_name(r2));
+        qa_expect("RR-10", im == BBF_OK && r2 != BBF_OK && fenced("qa.font", "1.0.2") == 1 && has(j, "removing:committed"),
+                  "D11-4: partial delete keeps the fence and removing:committed (import %s, remove %s)", bbf_status_name(im), bbf_status_name(r2));
         bbf_free(j);
-        re = import(pm, "qa.font", "1.0.1");
-        pi = pin(&w1, "1.0.1", NULL);
+        re = import(pm, "qa.font", "1.0.2");
+        pi = pin(&w1, "1.0.2", NULL);
         qa_expect("RR-11", re != BBF_OK && pi != BBF_OK, "D11-5: fenced version: reinstall refused (%s), pin refused (%s)", bbf_status_name(re), bbf_status_name(pi));
         bbf_pkg_close(pm);
         snprintf(p, sizeof p, "%s/registry-backup.db", g_root);
         rs = bbf_pkg__registry_restore(g_pk, p, &e);
-        qa_expect("RR-12", rs == BBF_E_STATE && fenced("qa.font", "1.0.1") == 1, "D11-7: packages.db restore refused while a removal is open (%s)", bbf_status_name(rs));
+        qa_expect("RR-12", rs == BBF_E_STATE && fenced("qa.font", "1.0.2") == 1, "D11-7: packages.db restore refused while a removal is open (%s)", bbf_status_name(rs));
         pm = open_pm(&e);
         if (pm) bbf_pkg__use_store_refs(pm, &g_scfg);
-        qa_expect("RR-13", pm && !store_dir_exists("qa.font", "1.0.1") && clean_reg(), "recovery at open finishes R4: files gone, fence and journal retired (%s)",
+        qa_expect("RR-13", pm && !store_dir_exists("qa.font", "1.0.2") && clean_reg(), "recovery at open finishes R4: files gone, fence and journal retired (%s)",
                   pm ? bbf_pkg_recovery_report(pm) : "open failed");
         if (!pm) { ws_close(&w1); return qa_end(); }
     }
@@ -350,6 +363,7 @@ int main(void) {
         rc.ver = "2.1.0";
         st = import(pm, "qa.font", "2.1.0");
         snprintf(rc.w.id, sizeof rc.w.id, "%s", w1.id);
+        snprintf(rc.w.brand, sizeof rc.w.brand, "%s", w1.brand);
         if (st == BBF_OK && ws_open(&rc.w, 0) == BBF_OK) {
             t = qa_thread_start(race_main, &rc);
             qa_sleep_ms(30);

@@ -56,3 +56,5 @@ target_compile_definitions(test_app_compose PRIVATE BB_TEST_WORK_DIR="${CMAKE_BI
 add_test(NAME test_app_compose_real COMMAND test_app_compose compose)
 add_test(NAME test_app_quarantine COMMAND test_app_compose quarantine)
 set_tests_properties(test_app_compose_real test_app_quarantine PROPERTIES LABELS core TIMEOUT 120)
+bb_add_test(test_ui_context core test_ui_context.c)
+target_compile_definitions(test_ui_context PRIVATE BB_REAL_UI=$<BOOL:${BB_UI_NATIVE}>)

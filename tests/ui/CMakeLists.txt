@@ -69,6 +69,13 @@ if(BB_UI_NATIVE)
   target_compile_definitions(test_ui_services PRIVATE BB_UI_EVIDENCE="${BB_UI_EVIDENCE}")
   target_link_libraries(test_ui_services PRIVATE cui::cui)
   set_tests_properties(test_ui_services PROPERTIES TIMEOUT 300)
+  # REQ-9 (final composition, A-CORE): the UI on the REAL C storage + D package/update managers via bbf_ui_context
+  if(BB_STORAGE_REAL AND BB_PACKAGES_REAL)
+    bb_add_test(test_ui_live_services ui test_ui_live_services.c)
+    target_compile_definitions(test_ui_live_services PRIVATE BB_TEST_WORK_DIR="${CMAKE_BINARY_DIR}/test-work")
+    target_link_libraries(test_ui_live_services PRIVATE cui::cui)
+    set_tests_properties(test_ui_live_services PROPERTIES TIMEOUT 300)
+  endif()
   # secure system DLL loading (CUI patch 0005): pure checks everywhere, loader + planted-DLL checks on Windows
   bb_add_test(test_ui_sysdll ui test_ui_sysdll.c)
   target_link_libraries(test_ui_sysdll PRIVATE cui::cui)

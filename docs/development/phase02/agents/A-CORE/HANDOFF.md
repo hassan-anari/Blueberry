@@ -246,3 +246,17 @@ Do not merge PR #21 before E GO and owner approval.
 - Accepted: v1.2.0 additive contract, F-24..F-31, F-32 non-elevated deferral, CR-C-05, REQ-6, REQ-7, DEC-011 **interface**. Registry implementation NOT accepted; D11-1..D11-9 binding on C/D.
 - Open: TD-F32/F-33 (pre-release security gate; non-elevated engineering execution only), F-34 + F-35 (final Core integration pass), F-36 (technical debt, disposition required). No implementation started.
 - Adoption instructions: CR-002.md §Acceptance. Stopped here per owner: no main merge, release, P0 waiver or Phase 03.
+
+---
+
+## Core final (PH02-CR-003, contract v1.3.0) — IN PROGRESS (checkpoint 0: plan, unverified)
+
+| Field | Value |
+|---|---|
+| Branch / PR | `phase02/core-final` → Draft PR to `phase02/integration` |
+| Baseline | `phase02/integration@2baa1ed8a1442c7c09d9f95ecce8c192dbd9e091` (CR-002 r2 accepted; not reopened) |
+| Downstream read (exact) | Storage PR #15 head `d0d3ac6` (tested `494667c`, heavy 48118249215); Packages PR #16 head `d2748c0` (tested `893b80e`, heavy 48115917902); UI PR #14 head `3ea8e96` (tested executable `28ddfd8`) |
+| Scope | CR-C-06 pin validity; REQ D-09/D-10/D-11; F-34..F-37; DEC-021 notices sync; composition plan |
+| Plan | `contracts/CR-003.md` (design, adoption contract, composition order); code changes in A paths only |
+
+Next action: implement, local cheap check, push, Windows CI (release, debug-asserts, stubs, heavy).

@@ -159,7 +159,7 @@ int main(void) {
         cui_id ids[8];
         bbf_job *j;
         int n, k, hit = 0;
-        sh->jobs_open = true;
+        bb_overlay_set(sh, BB_OV_JOBS, 0);
         frames(sh, 10);
         CHECK(find_name(tree(sh), CUI_A11Y_STATUS, bb_t(sh, "home.jobs_none")) >= 0);
         j = bbf_job_submit(js, "core", "Render", held, NULL, &e);

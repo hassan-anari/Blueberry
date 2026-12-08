@@ -97,6 +97,33 @@ void bb_icon(bb_shell *sh, const char *name, float size, cui_color color) {
     cui_canvas(sh->ui, NULL, CUI_PX(size), CUI_PX(size), paint_icon, &p, sizeof p);
 }
 
+/* ------------------------------------------------------------------ directional icons (one resolver)
+ * bb_icon_dir.c decides which way a semantic icon points (EN: collapse left / expand right; FA: collapse right /
+ * expand left; playback and time axes never mirror). This maps the resolved PHYSICAL glyph to the icon font.
+ * CUI's own text layer swaps its left/right chevron and arrow code points inside RTL containers (cui_layout.c, for
+ * its built-in widgets), so in RTL the code point handed to CUI is the partner that RENDERS as the resolved glyph.
+ * That compensation lives only here; test_ui_icondir checks the rendered pixels, not this table. */
+static const struct { const char *name, *cp, *partner; } bb_dir_glyphs[] = {
+    { "chevron-left", CUI_ICON_CHEVRON_LEFT, CUI_ICON_CHEVRON_RIGHT },
+    { "chevron-right", CUI_ICON_CHEVRON_RIGHT, CUI_ICON_CHEVRON_LEFT },
+    { "chevrons-left", CUI_ICON_CHEVRONS_LEFT, CUI_ICON_CHEVRONS_RIGHT },
+    { "chevrons-right", CUI_ICON_CHEVRONS_RIGHT, CUI_ICON_CHEVRONS_LEFT },
+    { "arrow-left", CUI_ICON_ARROW_LEFT, CUI_ICON_ARROW_RIGHT },
+    { "arrow-right", CUI_ICON_ARROW_RIGHT, CUI_ICON_ARROW_LEFT },
+    { "play", CUI_ICON_PLAY, NULL },
+    { "skip-forward", CUI_ICON_SKIP_FORWARD, NULL },
+    { "skip-back", CUI_ICON_SKIP_BACK, NULL },
+};
+
+const char *bb_dir_icon(bb_shell *sh, bb_sem_icon sem) {
+    bb_icon_resolved r = bb_icon_resolve(sem, bb_rtl(sh));
+    size_t i;
+    for (i = 0; r.glyph && i < sizeof bb_dir_glyphs / sizeof bb_dir_glyphs[0]; i++)
+        if (!strcmp(bb_dir_glyphs[i].name, r.glyph))
+            return bb_rtl(sh) && bb_dir_glyphs[i].partner ? bb_dir_glyphs[i].partner : bb_dir_glyphs[i].cp;
+    return CUI_ICON_CHEVRON_RIGHT;
+}
+
 /* ------------------------------------------------------------------ sidebar row (spec: 40 h, icon 20, gap 13,
  * selected = elevated fill + accent icon + 3 px leading indicator, disabled = muted + "V2" tag) */
 typedef struct nav_paint {
@@ -338,7 +365,7 @@ static void sidebar(bb_shell *sh) {
                 cui_text(ui, bb_identity_short(sh->st->locale), .font = sh->f_semibold, .size = 19, .color = bb_c(sh, BB_ROLE_TEXT), .nowrap = true);
                 cui_spacer(ui);
             }
-            bool hit = cui_icon_button(ui, collapsed ? CUI_ICON_CHEVRONS_RIGHT : CUI_ICON_CHEVRONS_LEFT, .size = CUI_SIZE_SM,
+            bool hit = cui_icon_button(ui, bb_dir_icon(sh, collapsed ? BB_SEM_SIDEBAR_EXPAND : BB_SEM_SIDEBAR_COLLAPSE), .size = CUI_SIZE_SM,
                                        .tooltip = bb_t(sh, collapsed ? "shell.expand" : "shell.collapse"));
             bb_a11y(sh, 0, CUI_A11Y_BUTTON, bb_t(sh, collapsed ? "shell.expand" : "shell.collapse"), "", 0);
             if (hit) {
@@ -396,7 +423,7 @@ static void topbar(bb_shell *sh) {
     if (loc->index == bb_router_find_id("HOME-01")) sub = sh->today;
     else if (loc->index < BB_SCREEN_COUNT && !strcmp(bb_gen_screens[loc->index].module, "Settings")) { title = bb_t(sh, "set.title"); sub = bb_t(sh, "set.sub"); }
     cui_row(ui, .height = CUI_PX(74), .width = CUI_FILL, .pad_x = 26, .gap = 10, .align = CUI_ALIGN_CENTER) {
-        if (named(sh, cui_icon_button(ui, bb_rtl(sh) ? CUI_ICON_ARROW_RIGHT : CUI_ICON_ARROW_LEFT, .size = CUI_SIZE_SM,
+        if (named(sh, cui_icon_button(ui, bb_dir_icon(sh, BB_SEM_NAV_BACK), .size = CUI_SIZE_SM,
                                       .tooltip = bb_t(sh, "shell.back"), .shortcut = "Alt Left", .disabled = sh->st->router.pos == 0),
                   bb_t(sh, "shell.back"), sh->st->router.pos == 0))
             bb_router_back(&sh->st->router);
@@ -418,16 +445,16 @@ static void topbar(bb_shell *sh) {
                          bb_t(sh, "shell.search"), false)) {
             sh->search_open = true;
         }
-        if (named(sh, cui_icon_button(ui, CUI_ICON_LIST_CHECKS, .tooltip = bb_t(sh, "shell.jobs")), bb_t(sh, "shell.jobs"), false)) {
-            sh->jobs_open = !sh->jobs_open;
-            sh->jobs_tab = 0;
-        }
+        /* OV-03 triggers: one overlay state (bb_shell_jobs.c); the same trigger toggles, the other switches the tab */
+        bb_overlay_trigger(sh, BB_OV_TRIGGER_JOBS, BB_OV_JOBS,
+                           named(sh, cui_icon_button(ui, CUI_ICON_LIST_CHECKS, .tooltip = bb_t(sh, "shell.jobs"),
+                                                     .selected = sh->overlay == BB_OV_JOBS), bb_t(sh, "shell.jobs"), false));
         if (cui_focused_id(ui) == cui_last_id(ui)) bb_note_focus(sh, bb_t(sh, "shell.jobs"));
         bb_job_center(sh);             /* OV-03 popover anchored to the jobs button (frozen design) */
-        if (named(sh, cui_icon_button(ui, CUI_ICON_BELL, .tooltip = bb_t(sh, "shell.notifications")), bb_t(sh, "shell.notifications"), false)) {
-            sh->jobs_open = true;
-            sh->jobs_tab = 1;
-        }
+        bb_overlay_trigger(sh, BB_OV_TRIGGER_BELL, BB_OV_NOTIF,
+                           named(sh, cui_icon_button(ui, CUI_ICON_BELL, .tooltip = bb_t(sh, "shell.notifications"),
+                                                     .selected = sh->overlay == BB_OV_NOTIF), bb_t(sh, "shell.notifications"), false));
+        if (cui_focused_id(ui) == cui_last_id(ui)) bb_note_focus(sh, bb_t(sh, "shell.notifications"));
         named(sh, cui_icon_button(ui, CUI_ICON_CIRCLE_HELP, .tooltip = bb_t(sh, "shell.help"), .disabled = true), bb_t(sh, "shell.help"), true);
         named(sh, cui_icon_button(ui, CUI_ICON_CIRCLE_USER, .tooltip = bb_t(sh, "shell.account"), .disabled = true), bb_t(sh, "shell.account"), true);
     }
@@ -568,6 +595,7 @@ static void frame(bb_shell *sh) {
     agent_dock(sh);
     cui_box_end(ui);
     overlays(sh);
+    bb_overlay_check_route(sh);   /* any navigation this frame (sidebar, tabs, Alt+arrows, palette) closes OV-03 */
     if (sh->st->settings_status == BBF_OK) bb_ui_state_save_ui(sh->st, "ui.route");   /* writes only on change */
     sh->frame_count++;
 }
@@ -763,7 +791,7 @@ static void selftest_step(bb_shell *sh, cui_app *app, selftest_cap *c, int frame
     bb_ui_state_apply_theme(sh->st, NULL);
     bb_ui_state_set_locale(sh->st, s->fa ? BBF_LOCALE_FA : BBF_LOCALE_EN);
     sh->st->sidebar_collapsed = s->collapsed;
-    sh->jobs_open = s->jobs != 0;
+    bb_overlay_set(sh, s->jobs ? BB_OV_JOBS : BB_OV_NONE, 0);
 }
 
 /* returns 1 when the self-test is finished */
@@ -787,7 +815,7 @@ static int selftest_after(bb_shell *sh, cui_app *app, selftest_cap *c) {
         if (r == 1) c->uia_pass++;
         fprintf(stdout, "ui selftest uia: %s %s-%s%s %s\n", s->route, s->fa ? "fa" : "en", s->light ? "light" : "dark",
                 s->jobs ? " OV-03" : "", sum);
-        sh->jobs_open = false;
+        bb_overlay_set(sh, BB_OV_NONE, 0);
         c->shot++;
         c->frame = 0;
         return c->shot >= SELFTEST_SHOTS;
@@ -819,7 +847,7 @@ static int selftest_after(bb_shell *sh, cui_app *app, selftest_cap *c) {
         c->uia_run++;
         fprintf(stdout, "ui selftest uia: %s could not start the client thread FAIL\n", s->route);
     }
-    sh->jobs_open = false;
+    bb_overlay_set(sh, BB_OV_NONE, 0);
     c->shot++;
     c->frame = 0;
     return c->shot >= SELFTEST_SHOTS;

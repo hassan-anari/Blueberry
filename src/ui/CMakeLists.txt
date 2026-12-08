@@ -31,7 +31,7 @@ add_custom_command(
   VERBATIM)
 
 add_library(bb_ui_core STATIC
-  ${BB_UI_GEN_DIR}/bb_ui_gen.c bb_theme.c bb_i18n.c bb_router.c bb_ui_state.c bb_path_guard.c)
+  ${BB_UI_GEN_DIR}/bb_ui_gen.c bb_theme.c bb_i18n.c bb_router.c bb_ui_state.c bb_path_guard.c bb_icon_dir.c)
 target_include_directories(bb_ui_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR} ${BB_UI_GEN_DIR})
 target_link_libraries(bb_ui_core PUBLIC bbf_core)
 if(NOT WIN32)

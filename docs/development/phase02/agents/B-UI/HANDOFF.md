@@ -81,6 +81,46 @@ keep IMM32 IME (no TSF store unless manual testing shows a concrete failure); pe
 accessibility work deferred; REQ-6/REQ-7 accepted in principle for the Core contract (no private B APIs); C's `ui.*`
 keys are in PR #15, not yet integrated.
 
+## Owner remediation 2026-12-08 (feedback on the 27f99c6 Windows artifact)
+Owner: design direction, layout and section structure conditionally accepted; four corrections required. Continuation
+on the same branch and Draft PR #14 from verified remote head `27f99c639eb4a98286a113f9b6f1e2871165c490`. Owner's
+manual observations on 27f99c6 (Task Manager samples, not a controlled benchmark): CPU 1.4–1.9 %, RAM 50.9–53.8 MB,
+GPU 5.8–13.1 %, network 0 Mbps; popover could not be dismissed reliably.
+
+| # | Correction | State | Evidence |
+|---|---|---|---|
+| R4 | OV-03 Jobs/Notifications popover: one authoritative overlay state | FIXED (checkpoint 1) | `test_ui_overlay` |
+| R3 | Semantic RTL/LTR icon direction resolver | FIXED (checkpoint 1) | `test_ui_icondir` |
+| R2 | Idle CPU/GPU: event-driven rendering | PENDING (checkpoint 2) | |
+| R1 | Hugeicons Stroke Rounded (free, MIT) replaces Lucide | PENDING (checkpoint 3) | |
+
+### R4 popover (reproduced, then fixed)
+Reproduced headless on the 27f99c6 logic (`evidence/ov03_repro_27f99c6.txt`): second click on Notifications kept it
+open; outside click and Escape were undone the next frame; navigation did not close it; the Overview button did not
+toggle. Causes: two states (`sh->jobs_open` and CUI's popup) with `bb_job_center` writing `jobs_open = true` while
+CUI animated a dismissed popover out (so it reopened); the bell set `jobs_open = true` without toggling and its press
+counted as "outside" (it is not the anchor); a trigger tooltip opened after the popover made CUI's Escape skip it;
+CUI's popup stack did not treat a press on the content scroll area as outside.
+Fix (`bb_shell_jobs.c`, `bb_shell.c`, `bb_shell_views.c`): `sh->overlay` (`BB_OV_NONE/JOBS/NOTIF`) is the only state;
+`bb_overlay_trigger` (Jobs button, bell, Overview "Job center") toggles on the same trigger and switches the tab on the
+other; outside press (panel rectangle, triggers excluded) and Escape (palette first) close it and nothing writes it
+back; Escape returns focus to the opener; any route change (sidebar, tabs, Alt+arrows, palette, programmatic) closes
+it (`bb_overlay_check_route`); a renamed trigger (live locale switch) re-anchors it; triggers show the selected look;
+job rows, live region and names unchanged. `test_ui_overlay`: 113 checks, EN and FA, placement under the trigger inside
+the window in both locales and across live switches.
+
+### R3 directional icons
+`bb_icon_dir.c/.h` (portable): callers name the meaning (sidebar collapse/expand, back/forward, previous/next,
+breadcrumb separator, disclosure, go) and get the physical glyph: EN collapse left / expand right, FA collapse right /
+expand left; playback, skip and timeline axes are FIXED (never mirrored). `bb_dir_icon()` maps the glyph to the icon
+font and is the only place that compensates CUI's own RTL swap of its chevron/arrow code points. Audit: sidebar
+collapse/expand, top-bar Back, Overview "Open calendar" arrow use it; there is no forward button (Alt+Right only), no
+app-level breadcrumb or pager; CUI's built-in pager/calendar/breadcrumb chevrons are mirrored by CUI itself in RTL
+containers (semantic), playback icons are not in CUI's swap set. Rendered check before the fix
+(`evidence/icondir_before_27f99c6.txt`): FA Back and FA "Open calendar" were double-mirrored (pointed the LTR way);
+sidebar was right only through CUI's implicit swap. `test_ui_icondir`: resolver table + pixel read-back of each
+control, EN/FA, both sidebar states, after navigation (Back enabled), two live locale round trips.
+
 ## Not run / unverified
 Physical IME (Persian keyboard, CJK IME), Narrator/UIA, real DPI 125–200 % on a Windows display, high contrast, System
 theme change while running, idle CPU/memory on Windows, copy/paste on Windows, OneDrive placeholder on a real account.

@@ -26,6 +26,15 @@ if(BB_UI_NATIVE)
   bb_add_test(test_ui_jobs ui test_ui_jobs.c)
   target_compile_definitions(test_ui_jobs PRIVATE BB_UI_EVIDENCE="${BB_UI_EVIDENCE}")
   target_link_libraries(test_ui_jobs PRIVATE cui::cui)
+  # OV-03 popover interaction (owner report 2026-12-08): toggle, tab switch, outside click, Escape, navigation, focus
+  bb_add_test(test_ui_overlay ui test_ui_overlay.c)
+  target_link_libraries(test_ui_overlay PRIVATE cui::cui)
+  set_tests_properties(test_ui_overlay PROPERTIES TIMEOUT 300)
+  # semantic icon direction resolver + rendered direction of the shell's directional icons in EN/FA
+  bb_add_test(test_ui_icondir ui test_ui_icondir.c)
+  target_compile_definitions(test_ui_icondir PRIVATE BB_UI_EVIDENCE="${BB_UI_EVIDENCE}")
+  target_link_libraries(test_ui_icondir PRIVATE cui::cui)
+  set_tests_properties(test_ui_icondir PROPERTIES TIMEOUT 300)
   # secure system DLL loading (CUI patch 0005): pure checks everywhere, loader + planted-DLL checks on Windows
   bb_add_test(test_ui_sysdll ui test_ui_sysdll.c)
   target_link_libraries(test_ui_sysdll PRIVATE cui::cui)

@@ -57,9 +57,9 @@ int main(void) {
     CHECK(sh != NULL);
     if (!sh) return CHECK_DONE("test_ui_jobs");
 
-    sh->jobs_open = true;
+    bb_overlay_set(sh, BB_OV_JOBS, 0);
     frames(sh, 30);
-    CHECK(sh->jobs_open);                         /* the popover stayed open */
+    CHECK(bb_overlay_open(sh) == BB_OV_JOBS);                         /* the popover stayed open */
     CHECK_EQ_INT(sh->jobs_list_status, BBF_OK);
     CHECK_EQ_INT(sh->jobs_count, 3);
     {
@@ -106,7 +106,7 @@ int main(void) {
     CHECK(!strcmp(sum, "No jobs running"));
 
     /* closing works and no snapshot is taken while closed */
-    sh->jobs_open = false;
+    bb_overlay_set(sh, BB_OV_NONE, 0);
     frames(sh, 5);
 
     bb_shell_destroy(sh);

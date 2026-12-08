@@ -3,11 +3,16 @@
 #define BB_SHELL_PRIV_H
 #include "bb_shell.h"
 #include "bb_icons.h"
+#include "bb_icon_dir.h"
 #include <cui/cui.h>
 #include <cui/cui_a11y.h>
 #include "bbf/bbf_jobs.h"
 
 #define BB_JOBS_VIEW_MAX 48
+
+/* OV-03 overlay states and triggers */
+enum { BB_OV_NONE = 0, BB_OV_JOBS = 1, BB_OV_NOTIF = 2 };
+enum { BB_OV_TRIGGER_JOBS = 0, BB_OV_TRIGGER_BELL = 1, BB_OV_TRIGGER_HOME = 2, BB_OV_TRIGGERS = 3 };
 
 enum { BB_FONT_SEMIBOLD_SLOT = 0 };
 
@@ -41,7 +46,7 @@ struct bb_shell {
     int fonts_ok;                    /* Inter + Vazirmatn loaded from the embedded, licensed resources */
     int frame_count;
     /* overlays and transient UI */
-    bool search_open, jobs_open, notif_open, dock_open;
+    bool search_open, dock_open;
     char search[128];
     int palette_choice;
     const char *focus_name;          /* last focused named control (headless probe) */
@@ -52,9 +57,21 @@ struct bb_shell {
     char today[192];
     /* OV-03 job center (bbf_jobs_list snapshot while open) */
     bbf_job_info jobs_view[BB_JOBS_VIEW_MAX];
-    int jobs_count, jobs_list_status, jobs_tab;
-    uint64_t jobs_hidden_upto;
-    cui_id jobs_live_id;             /* OV-03 live region (BB-CUI-003) */       /* "Clear done": finished jobs up to this id are hidden in this window */
+    int jobs_count, jobs_list_status;
+    uint64_t jobs_hidden_upto;       /* "Clear done": finished jobs up to this id are hidden in this window */
+    cui_id jobs_live_id;             /* OV-03 live region (BB-CUI-003) */
+    /* OV-03 overlay: the ONE authoritative state (BB_OV_*). CUI's popup only mirrors it; a dismissal CUI performs
+     * (outside click, Escape) is read back into it in the same frame, never overwritten (owner report 2026-12-08). */
+    int overlay;
+    int overlay_route[2];            /* router index and history position when it opened: a route change closes it */
+    cui_id overlay_opener;           /* trigger that opened it: focus returns there after Escape */
+    cui_id ov_trigger_id[BB_OV_TRIGGERS];
+    cui_rect ov_trigger_rect[BB_OV_TRIGGERS];   /* last frame's trigger rectangles (a press there is not "outside") */
+    bool ov_mouse_down;              /* pointer button state last frame (press edge for outside dismissal) */
+    cui_id ov_anchor;                /* the jobs button's id when the popover was placed */
+    cui_rect ov_panel;               /* where the panel was laid out (tests, placement checks) */
+    /* idle rendering (owner report 2026-12-08): what the frame asked of the host */
+    char title_set[160];             /* window title last given to the OS (set only on change) */
 };
 
 /* tokens -> CUI */
@@ -66,6 +83,8 @@ int bb_rtl(bb_shell *sh);
 
 /* widgets built from CUI primitives with the approved metrics */
 void bb_icon(bb_shell *sh, const char *name, float size, cui_color color);
+/* icon-font string for a semantic directional icon in the current locale (bb_icon_dir.c decides the direction) */
+const char *bb_dir_icon(bb_shell *sh, bb_sem_icon sem);
 bool bb_nav_row(bb_shell *sh, const char *id, const char *icon, const char *label, const char *tag, bool selected, bool disabled, bool collapsed);
 void bb_panel_begin(bb_shell *sh, const char *title, const char *icon);
 void bb_panel_end(bb_shell *sh);
@@ -86,6 +105,16 @@ void bb_view_showcase(bb_shell *sh);
 int bb_jobs_snapshot(bb_shell *sh);
 void bb_jobs_summary(bb_shell *sh, char *out, size_t cap);
 void bb_job_center(bb_shell *sh);
+/* OV-03 overlay state (single source of truth) */
+void bb_overlay_trigger(bb_shell *sh, int slot, int which, bool clicked);   /* call right after the trigger control */
+void bb_overlay_set(bb_shell *sh, int which, cui_id opener);                 /* programmatic open/close */
+void bb_overlay_check_route(bb_shell *sh);                                   /* navigation closes it */
+int bb_overlay_open(bb_shell *sh);           /* BB_OV_* */
+int bb_overlay_tab(bb_shell *sh);            /* 0 Jobs, 1 Notifications */
+cui_rect bb_overlay_panel_rect(bb_shell *sh);
+int bb_overlay_tab(bb_shell *sh);
+int bb_overlay_open(bb_shell *sh);
+cui_rect bb_overlay_panel_rect(bb_shell *sh);
 /* F-22 local-path guidance; returns 1 when "Try again" was pressed (the caller classifies again) */
 int bb_path_guidance(bb_shell *sh, int verdict);
 #endif

@@ -79,7 +79,7 @@ void bb_view_home(bb_shell *sh) {
         cui_row(ui, .width = CUI_FILL) {
             cui_spacer(ui);
             if (cui_button(ui, bb_t(sh, "home.open_calendar"), .variant = CUI_BUTTON_GHOST,
-                           .icon_right = bb_rtl(sh) ? CUI_ICON_ARROW_LEFT : CUI_ICON_ARROW_RIGHT)) {
+                           .icon_right = bb_dir_icon(sh, BB_SEM_GO))) {
                 bbf_error e;
                 bb_router_navigate_id(&sh->st->router, "PLAN-02", NULL, 0, &e);
             }
@@ -114,7 +114,8 @@ void bb_view_home(bb_shell *sh) {
                 cui_text(ui, b, .font = sh->f_semibold, .size = 20);
             }
         }
-        if (cui_button(ui, bb_t(sh, "shell.jobs"), .variant = CUI_BUTTON_OUTLINE, .size = CUI_SIZE_SM)) sh->jobs_open = true;
+        bb_overlay_trigger(sh, BB_OV_TRIGGER_HOME, BB_OV_JOBS,
+                           cui_button(ui, bb_t(sh, "shell.jobs"), .variant = CUI_BUTTON_OUTLINE, .size = CUI_SIZE_SM));
         bb_panel_end(sh);
     }
     cui_box_end(ui);

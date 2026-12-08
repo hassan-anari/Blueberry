@@ -88,18 +88,102 @@ static void job_row(bb_shell *sh, const bbf_job_info *j) {
     }
 }
 
+/* ------------------------------------------------------------------ OV-03 overlay state (one source of truth)
+ * sh->overlay is authoritative. CUI's popup only mirrors it: Blueberry decides triggers, outside presses, Escape and
+ * navigation, then drives CUI's popup to match; nothing is read back from CUI's popup, so no "keep open" write can
+ * resurrect a dismissed popover (the 27f99c6 reopen loop). */
+static void route_key(bb_shell *sh, int out[2]) {
+    out[0] = bb_router_current(&sh->st->router)->index;
+    out[1] = sh->st->router.pos;
+}
+
+void bb_overlay_set(bb_shell *sh, int which, cui_id opener) {
+    if (which != BB_OV_JOBS && which != BB_OV_NOTIF) which = BB_OV_NONE;
+    if (which != BB_OV_NONE && sh->overlay == BB_OV_NONE) {
+        route_key(sh, sh->overlay_route);
+        sh->overlay_opener = opener;
+    } else if (which != BB_OV_NONE && opener) {
+        sh->overlay_opener = opener;
+    }
+    sh->overlay = which;
+    if (sh->ui) cui_request_redraw(sh->ui);   /* a state change is a reason to draw, once */
+}
+
+int bb_overlay_open(bb_shell *sh) { return sh ? sh->overlay : BB_OV_NONE; }
+int bb_overlay_tab(bb_shell *sh) { return sh && sh->overlay == BB_OV_NOTIF ? 1 : 0; }
+cui_rect bb_overlay_panel_rect(bb_shell *sh) { return sh->ov_panel; }
+
+/* Called right after a trigger control (Jobs button, bell, Overview "Job center"): the same trigger toggles, another
+ * trigger switches the tab, and its rectangle is remembered so a press on it is not taken as "outside". */
+void bb_overlay_trigger(bb_shell *sh, int slot, int which, bool clicked) {
+    if (slot < 0 || slot >= BB_OV_TRIGGERS) return;
+    sh->ov_trigger_id[slot] = cui_last_id(sh->ui);
+    sh->ov_trigger_rect[slot] = cui_last_rect(sh->ui);
+    if (!clicked) return;
+    if (sh->overlay == which) bb_overlay_set(sh, BB_OV_NONE, 0);
+    else bb_overlay_set(sh, which, sh->ov_trigger_id[slot]);
+}
+
+void bb_overlay_check_route(bb_shell *sh) {
+    int k[2];
+    if (sh->overlay == BB_OV_NONE) return;
+    route_key(sh, k);
+    if (k[0] != sh->overlay_route[0] || k[1] != sh->overlay_route[1]) bb_overlay_set(sh, BB_OV_NONE, 0);
+}
+
+static int over_trigger(bb_shell *sh) {
+    cui_vec2 m = cui_mouse_pos(sh->ui);
+    int i;
+    for (i = 0; i < BB_OV_TRIGGERS; i++) {
+        cui_rect r = sh->ov_trigger_rect[i];
+        if (r.w > 0 && m.x >= r.x && m.x < r.x + r.w && m.y >= r.y && m.y < r.y + r.h) return 1;
+    }
+    return 0;
+}
+
 /* Call right after the top-bar jobs button: the popover anchors to the previous component. */
 void bb_job_center(bb_shell *sh) {
     cui_ctx *ui = sh->ui;
-    int i, shown = 0, total, done = 0;
-    if (sh->jobs_open && !cui_popover_is_open(ui, "ov-03")) cui_popover_open(ui, "ov-03");
-    else if (!sh->jobs_open && cui_popover_is_open(ui, "ov-03")) cui_popover_close(ui, "ov-03");
-    if (!cui_popover_begin(ui, "ov-03", &(cui_popover_opts){ .placement = bb_rtl(sh) ? CUI_PLACE_BOTTOM_START : CUI_PLACE_BOTTOM_END,
-                                                             .width = 420, .pad = 16, .gap = 8 })) {
-        sh->jobs_open = false;
-        return;
+    int i, shown = 0, total, done = 0, want = sh->overlay != BB_OV_NONE, tab;
+    /* Escape is handled here, not left to CUI's popup stack: a trigger's tooltip opened after the popover made CUI
+     * think the popover was not topmost, so Escape did nothing (owner report). The command palette has priority. */
+    bool esc = want && !sh->search_open && cui_key_pressed(ui, CUI_KEY_ESCAPE);
+    bool began, down = cui_mouse_down(ui, CUI_MOUSE_LEFT) || cui_mouse_down(ui, CUI_MOUSE_RIGHT);
+    bool press = down && !sh->ov_mouse_down;
+    cui_id panel_id;
+    sh->ov_mouse_down = down;
+    /* outside press, decided here from the panel's own rectangle (CUI's popup stack did not see presses on the content
+     * scroll area as outside, so the popover stayed open): a press neither on the panel nor on a trigger dismisses */
+    if (want && press && sh->ov_panel.w > 0 && !over_trigger(sh)) {
+        cui_vec2 m = cui_mouse_pos(ui);
+        cui_rect r = sh->ov_panel;
+        if (!(m.x >= r.x && m.x < r.x + r.w && m.y >= r.y && m.y < r.y + r.h)) {
+            bb_overlay_set(sh, BB_OV_NONE, 0);
+            want = 0;
+        }
     }
-    sh->jobs_open = true;
+    if (esc) {
+        bb_overlay_set(sh, BB_OV_NONE, 0);
+        if (sh->overlay_opener) cui_focus_id(ui, sh->overlay_opener);   /* Escape: focus back to the opener */
+        want = 0;
+    }
+    if (want && cui_popover_is_open(ui, "ov-03") && sh->ov_anchor && sh->ov_anchor != cui_last_id(ui)) {
+        /* the trigger got a new identity (live locale switch renames it): re-anchor under it in the new direction */
+        cui_popover_close(ui, "ov-03");
+        cui_popover_open(ui, "ov-03");
+    }
+    sh->ov_anchor = cui_last_id(ui);
+    if (want && !cui_popover_is_open(ui, "ov-03")) cui_popover_open(ui, "ov-03");
+    else if (!want && cui_popover_is_open(ui, "ov-03")) cui_popover_close(ui, "ov-03");
+    began = cui_popover_begin(ui, "ov-03", &(cui_popover_opts){ .placement = bb_rtl(sh) ? CUI_PLACE_BOTTOM_START : CUI_PLACE_BOTTOM_END,
+                                                                .width = 420, .pad = 16, .gap = 8 });
+    /* CUI's popup stack may close it on its own (its outside-press and Escape rules, which were unreliable here); the
+     * overlay state above already decided both, so CUI never overrides it: a closed-by-CUI popover that should be
+     * open (for example a press on the bell, which is not the anchor) is opened again in the same frame. */
+    if (want && !cui_popover_is_open(ui, "ov-03")) cui_popover_open(ui, "ov-03");
+    if (!began) { sh->ov_panel.w = sh->ov_panel.h = 0; return; }
+    tab = bb_overlay_tab(sh);
+    panel_id = cui_make_id(ui, "job-center");
     total = bb_jobs_snapshot(sh);
     for (i = 0; i < sh->jobs_count; i++) if (sh->jobs_view[i].state == BBF_JOB_DONE && visible(sh, &sh->jobs_view[i])) done++;
     cui_column(ui, .gap = 8, .width = CUI_FILL, .id = "job-center") {
@@ -113,16 +197,17 @@ void bb_job_center(bb_shell *sh) {
             num(sh, 0, a, sizeof a);
             snprintf(t1, sizeof t1, "%s %s", bb_t(sh, "notif.title"), a);
             tabs[0] = t0; tabs[1] = t1;
-            cui_segmented(ui, "ov-03-tabs", tabs, 2, &sh->jobs_tab, .size = CUI_SIZE_SM);
+            cui_segmented(ui, "ov-03-tabs", tabs, 2, &tab, .size = CUI_SIZE_SM);
+            if (tab != bb_overlay_tab(sh) && sh->overlay != BB_OV_NONE) bb_overlay_set(sh, tab ? BB_OV_NOTIF : BB_OV_JOBS, 0);
             cui_spacer(ui);
-            if (sh->jobs_tab == 0 &&
+            if (tab == 0 &&
                 cui_button(ui, bb_t(sh, "jobs.clear_done"), .variant = CUI_BUTTON_GHOST, .size = CUI_SIZE_SM, .disabled = done == 0)) {
                 for (i = 0; i < sh->jobs_count; i++)
                     if (sh->jobs_view[i].state == BBF_JOB_DONE && sh->jobs_view[i].id > sh->jobs_hidden_upto)
                         sh->jobs_hidden_upto = sh->jobs_view[i].id;
             }
         }
-        if (sh->jobs_tab == 1) {
+        if (tab == 1) {
             cui_empty_state(ui, bb_t(sh, "notif.empty"), .icon = CUI_ICON_BELL, .description = bb_t(sh, "notif.unavailable"));
         } else if (sh->st->jobs_status != BBF_OK) {
             cui_empty_state(ui, bb_t(sh, "home.jobs_unavailable"), .icon = CUI_ICON_LIST_CHECKS,
@@ -154,5 +239,7 @@ void bb_job_center(bb_shell *sh) {
         }
         cui_text(ui, bb_t(sh, "jobs.footer"), .size = 12, .color = bb_c(sh, BB_ROLE_TEXT_MUTED));
     }
+    sh->ov_panel = cui_get_rect(ui, panel_id);   /* content box; the panel adds its 16 px padding around it */
+    sh->ov_panel.x -= 16; sh->ov_panel.y -= 16; sh->ov_panel.w += 32; sh->ov_panel.h += 32;
     cui_popover_end(ui);
 }

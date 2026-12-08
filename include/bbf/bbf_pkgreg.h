@@ -73,10 +73,29 @@
  *   - Invariants enforced by storage at commit time (BBF_E_STATE, nothing changed, when violated): a member is never
  *     fenced (fence_set of a member, or membership add of a fenced pair, in the resulting state); identities satisfy
  *     the fence rules (package_id [a-z0-9._-] 1..128, bbf_version_package_valid).
- *   - Validity: the set is VALID or INVALID. It is INVALID in a new packages.db, after a legacy import, after
- *     bbf_pkgreg_restore and after a reset, until D commits mark_valid (D does that only after it has populated the set
- *     from verified installations: at adoption, the legacy migration and the post-restore inventory verification,
- *     D11-7). While INVALID, bbf_pkgreg_installed returns BBF_E_STATE and bbf_pin_add_verified refuses every pin.
+ *   - Validity: the set is VALID or INVALID. It is INVALID in a new packages.db, after a legacy import, after the
+ *     schema migration that introduces it, after bbf_pkgreg_restore and after a reset, until D commits mark_valid. D
+ *     commits mark_valid only when EVERY installed version has a definitive verification outcome (VERIFIED -> member,
+ *     DEFINITIVELY INVALID -> not a member; bbf_pkg.h "Verification outcomes", r2 CR3-02): at adoption, after the
+ *     legacy migration, after the schema migration and after a restore (D11-7). An INDETERMINATE outcome (trust not
+ *     ready) keeps the whole set INVALID and is retried; it never removes or adds a member. While INVALID,
+ *     bbf_pkgreg_installed returns BBF_E_STATE and bbf_pin_add_verified refuses every pin.
+ *   - Schema (r2, CR3-01, normative): membership is introduced by a packages.db SCHEMA INCREMENT (storage's next schema
+ *     version / user_version, a registered migration). Any storage build that does not implement membership must refuse
+ *     to open a packages.db whose schema is newer than the newest it knows: BBF_E_INCOMPATIBLE, nothing read, written or
+ *     migrated (C's existing rule, now binding for every build). So a build older than v1.3.0 can never commit to a
+ *     membership-carrying registry without maintaining membership. The migration that adds membership runs only after a
+ *     verified pre-migration backup of packages.db exists (kept beside it, named with its source schema), and leaves the
+ *     set INVALID. Downgrade/rollback rule: a build whose storage predates membership never shares the newer registry.
+ *     Before such a build may use packages.db, the compatible pre-update registry is restored (that pre-migration
+ *     backup, or D's pre-update backup: bbf_pkg_registry_restore semantics, packages.db first). A rollback initiated by
+ *     a v1.3.0+ build (bbf_update_health_failed, bbf_update_recover_last_known_good, a persisted restore plan) performs
+ *     that restore itself before the older build is started. A rollback the newer build cannot take part in (launcher
+ *     selection after a crashed trial, manual downgrade) leaves the newer-schema file in place: the older build's open
+ *     fails INCOMPATIBLE and it runs with the registry quarantined (no package-backed capability, no pins); the restore
+ *     stays recorded and is completed by bbf_update_resume_restore of the next v1.3.0+ start. Whenever a v1.3.0+ build
+ *     next opens a restored older-schema registry it migrates it again with the set INVALID and re-verifies, so changes
+ *     the older build made (removals included) are never hidden behind stale membership (S19).
  *   - History: every membership change and every fence set/clear appends an event with its commit rev to storage's
  *     append-only event history (C already keeps the fence history and incarnation); the pin epoch covers both.
  *   - D's protocol changes (additive to the removal protocol above):
@@ -143,7 +162,11 @@ BBF_API int bbf_pkgreg_restore(const char *packages_root, const char *backup_pat
 /* composition root, once at startup: tells storage where packages.db lives so bbf_pin_add can honour fences.
  * v1.3.0 clarification: process-wide; the path is COPIED by storage (the caller's buffer may be freed); a second call
  * with the same path is BBF_OK (idempotent), with a different path BBF_E_STATE (nothing changed); there is no unbind.
- * Must precede every bbf_pin_add / bbf_pin_add_verified; it opens nothing and takes no lock. */
+ * Must precede every bbf_pin_add / bbf_pin_add_verified; it opens nothing and takes no lock.
+ * r2 (CR3-04, normative): in a run whose registry is QUARANTINED (bbf_update_resume_restore failed, or packages.db could
+ * not be opened as compatible) the composition root does not call it, so storage refuses every package pin
+ * (BBF_E_UNAVAILABLE), and no holder may take a package pin by any route in that run (bbf_pin_add or
+ * bbf_pin_add_verified, whatever holder_kind). */
 BBF_API int bbf_pkgreg_bind_storage(const char *packages_root, bbf_error *err);
 
 /* ---------------------------------------------------------------- v1.3.0 installed-version membership */

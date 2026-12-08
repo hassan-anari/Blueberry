@@ -86,7 +86,10 @@ BBF_API int bbf_update_recover_last_known_good(bbf_update *u, bbf_error *err);
  * process (else BBF_E_BUSY, nothing changed; storage's locks never wait). Steps, each atomic and idempotent and recorded
  * in D's update state as it completes: packages.db first (bbf_pkg_registry_restore semantics, including the
  * verify-required marker), then each workspace (hooks->restore_data). A crash between steps is resumed by repeating the
- * remaining steps. *resumed = number of steps performed now (0 when no plan was pending). BBF_OK when no plan is pending
+ * remaining steps. A rollback to a build whose storage predates the current packages.db schema (r2, CR3-01) always
+ * includes the packages.db step, restoring the compatible pre-update registry (pre-migration backup) before the older
+ * build may use it; a plan whose packages.db step cannot be completed leaves the registry quarantined, never shared
+ * with the older build. *resumed = number of steps performed now (0 when no plan was pending). BBF_OK when no plan is pending
  * or it completed; on any failure the plan stays pending, the error is returned, and the composition root must not
  * open the package manager on that registry (fail closed: no package-backed capability, no native module). cfg is used
  * for the call only (app_root, temp_root, current_version); no network; trust is not needed (backups are local and

@@ -302,3 +302,9 @@ Local: `cmake -S . -B b -G Ninja -DCMAKE_BUILD_TYPE=Release -DBB_WERROR=ON -DBB_
 STOP. Independent E review of `e8a58a4f5db57f64e88eae136fe70cff185d53a7` (CR-003 §10). Then C and D adopt per CR-003 §7;
 A wires §6 and removes the Lucide lock/notice entries only after those are integrated and on owner instruction. PR #14,
 #15, #16 and #26 are not merged by A.
+
+### CR-003 r2 (2026-12-09) — text-only correction after E NO-GO as written
+- Source: `qa/CR003_REVIEW.md` on QA PR #25 @ `cd0027bfc732dbc83ef875a1bb66dd4ac857ed4b` (F-34/F-35/F-37/D-11 accepted, F-36 residual accepted; CR3-01..04 required as text).
+- Resolved in header comments (`bbf_pkgreg.h`, `bbf_storage_ext.h`, `bbf_pkg.h`, `bbf_update.h`, `bbf_contract.h` change log) and `contracts/CR-003.md` (§2 schema increment, S19, §3 three-valued verification, §6 quarantine pins, §7 adoption, §11 r2 table).
+- No executable code, prototype, struct, status, workflow or test change (comment-stripped header text identical). Tested executable source stays `e8a58a4`; runtime evidence preserved (A 48152665343, E 48156013623); Heavy CI not repeated. r2 verification: header self-containment C99 `-pedantic -Werror` and C++11 compile of all headers (zig cc 0.17.1, windows-gnu + linux targets).
+- Next: E re-review of the r2 text only. No merge.

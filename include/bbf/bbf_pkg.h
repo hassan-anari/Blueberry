@@ -104,24 +104,50 @@ BBF_API int bbf_pkg_bind_storage(bbf_pkgmgr *pm, const bbf_store_config *cfg, bb
 /* REQ D-10 (D11-6): classify the pins of one workspace after a workspace restore or import. pin_list_json is the
  * output of bbf_pin_list_json for that workspace (borrowed). *report_json (owned, bbf_free):
  *   {"stale":[{"pin_id","package_id","version","reason"}, ...], "ok":N}
- * where reason is "not_installed" (bbf_pkgreg_installed != 1, including an INVALID set or an unreadable registry:
- * fail closed), "fenced", "broken" or "invalid_identity". An absent fence is never proof of installation. Pure
+ * where reason is "not_installed" (bbf_pkgreg_installed == 0, or an unreadable registry: fail closed), "fenced",
+ * "broken", "invalid_identity", or (r2, CR3-02) "verification_pending" when the membership set is INVALID or the
+ * version is INDETERMINATE: the pin is reported but must NOT be offered for release as stale until verification
+ * decides. A pin's "installed" key is never used for this classification (CR3-03). An absent fence is never proof of installation. Pure
  * classification: nothing is released, installed, resurrected or deleted; the caller presents the stale pins and
  * releases only on the user's decision (bbf_pin_release). Unknown keys in the input are ignored; malformed JSON ->
  * BBF_E_FORMAT. Thread: owner of pm. */
 BBF_API int bbf_pkg_reconcile_pins(bbf_pkgmgr *pm, const char *pin_list_json, char **report_json, bbf_error *err);
+
+/* Verification outcomes (r2, CR3-02, normative for every inventory verification D runs to decide membership: adoption,
+ * legacy migration, schema migration, post-restore, and any later re-verification). Each installed version gets
+ * exactly one of three outcomes:
+ *   VERIFIED              files present and complete, inventory hashes match, signature valid under a trust key that is
+ *                         loaded, permitted for the package's class, unrevoked and within its validity window -> member;
+ *   DEFINITIVELY INVALID  proven bad independently of trust readiness: missing or partial files, an inventory hash
+ *                         mismatch, a malformed inventory/manifest, a signature that is invalid under a LOADED key, a
+ *                         signer key that is revoked or not permitted for the class -> not installed (broken), never
+ *                         active, membership removed;
+ *   INDETERMINATE         cannot be decided now: no trust key for the signer is configured, the trust store is not yet
+ *                         initialised or the (test-)trust library not loaded, a key's validity window cannot be
+ *                         established, or a transient I/O / BUSY failure -> the version is NEITHER activated NOR marked
+ *                         broken / not installed and its files are never touched; it is not added to membership; the
+ *                         whole membership set stays INVALID and the verify-required marker stays.
+ * Uninitialised or absent trust never marks a healthy package broken. Indeterminate versions are re-verified when trust
+ * becomes available (after a successful bbf_pkg_trust_add, at the next bbf_pkg_open, and before any operation on that
+ * version); only when no version remains INDETERMINATE does D commit mark_valid and remove the marker. While a version
+ * is INDETERMINATE it is not loadable (bbf_pkg_native_entry / bbf_pkg_active refuse it) and install over it, remove,
+ * rollback-to and pins of it are refused with BBF_E_STATE. Indeterminate is never treated as success. */
 
 /* REQ D-10 (D11-7): restore <packages_root>/packages.db from a verified backup. Static: NO package manager may be open
  * in any process (storage's exclusive packages.lock: BBF_E_BUSY, nothing changed, without waiting). Order: (1) refuse
  * with BBF_E_STATE while the CURRENT registry has open journal entries or fences (or carry them forward: not in
  * v1.3.0); (2) durably write D's "verify-required" marker under packages_root; (3) bbf_pkgreg_restore (storage keeps
  * the replaced database; the restored membership set is INVALID); on failure the marker stays (the next open verifies
- * anyway: harmless). The next bbf_pkg_open sees the marker and, BEFORE it returns a handle, re-verifies every installed
- * version against its signed inventory under the current trust store; missing, partial or failing versions become
- * not installed (never active, membership removed); it then commits the verified membership with mark_valid and
- * removes the marker. If that verification cannot complete (I/O, BUSY), bbf_pkg_open fails with that status and keeps
- * the marker (retry on the next open); it never returns a handle over an unverified registry. cfg as for bbf_pkg_open
- * (copied for the call only). Workspace databases are NOT touched (separate steps, bbf_store_restore, D's update plan). */
+ * anyway: harmless). The next bbf_pkg_open sees the marker and re-verifies every installed version against its signed
+ * inventory with the three outcomes above (r2, CR3-02; replaces the v1.3.0 r1 wording "failing versions become not
+ * installed", which would have marked healthy versions broken while trust was not ready): VERIFIED -> member;
+ * DEFINITIVELY INVALID -> not installed, membership removed; INDETERMINATE -> untouched, not active, not a member,
+ * set INVALID, marker kept, retried as described. bbf_pkg_open DOES return a handle in that state (so trust can be
+ * supplied), but no INDETERMINATE version is active, loadable, pinnable or removable, and the set stays INVALID until
+ * every version is decided; then D commits mark_valid and removes the marker. A failure to record outcomes (registry
+ * commit error) fails bbf_pkg_open with that status and keeps the marker. cfg as for bbf_pkg_open (copied for the call
+ * only). Workspace databases are NOT touched (separate steps, bbf_store_restore, D's update plan). Also used for the
+ * CR3-01 rollback: the compatible pre-update (pre-membership-schema) registry is restored with these semantics. */
 BBF_API int bbf_pkg_registry_restore(const bbf_pkg_config *cfg, const char *backup_path, bbf_error *err);
 
 /* archive safety policy (exposed for tests) */

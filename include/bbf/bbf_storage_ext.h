@@ -165,6 +165,10 @@ BBF_API int bbf_pin_release(bbf_store *s, const bbf_scope *sc, const char *pin_i
  *   packages.db restore           -> the restored membership is INVALID until D re-verifies inventories (D11-7) and
  *                                    commits mark_valid, so every verified pin is refused meanwhile; a restore between V0
  *                                    and V2 renews the incarnation -> released (registry_changed);
+ *   downgrade / foreign writer    -> a build without membership cannot open the membership schema (INCOMPATIBLE);
+ *                                    after a rollback to the compatible pre-update registry, the next v1.3.0+ open
+ *                                    migrates with the set INVALID and re-verifies (bbf_pkgreg.h "Schema", S19);
+ *   quarantined registry          -> storage is not bound in that run: every package pin is refused (CR3-04);
  *   stale observations            -> the caller supplies no observation or revision; storage decides only from its own
  *                                    fresh reads, so a stale caller view can never establish installation;
  *   concurrent callers            -> each call is independent; SQLite serialises writes; a concurrent membership or
@@ -196,6 +200,11 @@ BBF_API int bbf_pin_add_verified(bbf_store *s, const bbf_scope *sc, const char *
  *   "installed":       true only for a pin created by bbf_pin_add_verified that reached V4 (installation proven at pin
  *                      time); false otherwise, including every bbf_pin_add pin. Never re-evaluated later: a later
  *                      removal is guarded by the remover's reference count, not by this key.
+ *                      r2 (CR3-03, normative): it is a HISTORICAL fact about the pin's creation and is meaningful only
+ *                      together with "state":"verified"; with any other state ("unverified", "restored", "released")
+ *                      it carries no meaning. It is never proof that the version is installed NOW: reconciliation, the
+ *                      UI and every consumer decide current installation only from the registry
+ *                      (bbf_pkgreg_installed / bbf_pkg_reconcile_pins), never from this key.
  * Unreleased pins in every state are counted by bbf_store_package_referenced and can be released with bbf_pin_release;
  * nothing is collected silently (D11-9). */
 BBF_API char *bbf_pin_list_json(bbf_store *s, const bbf_scope *sc, bbf_error *err);

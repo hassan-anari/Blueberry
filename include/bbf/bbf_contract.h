@@ -82,7 +82,12 @@
  *       core tree). Behaviour corrections with no prototype change: bbf_write_file_atomic temp-name text (F-34),
  *       bbf_net_download validates before touching the partial file (F-35), aborted WinHTTP calls discard their result
  *       (F-36), platform reader shares delete (F-37). No existing struct, prototype, status value, module ABI (1) or core
- *       API (1) changes. */
+ *       API (1) changes.
+ *       Revision r2 (E CR-003 NO-GO follow-up, text only, same version; no prototype, struct, status or code change):
+ *       membership arrives as a packages.db schema increment that older storage refuses, and rollback restores the
+ *       compatible pre-update registry (CR3-01, S19); three-valued verification outcomes, indeterminate trust never
+ *       marks a package broken (CR3-02); pin-list "installed" meaningful only with state "verified" (CR3-03); no package
+ *       pin while the registry is quarantined (CR3-04). */
 #define BBF_CONTRACT_VERSION "1.3.0"
 #define BBF_CONTRACT_VERSION_MAJOR 1
 #define BBF_CONTRACT_VERSION_MINOR 3

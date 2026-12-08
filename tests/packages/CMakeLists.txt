@@ -1,2 +1,33 @@
-# Owner: D-PACKAGES (seeded by A-CORE at G0). Register more tests with bb_add_test(<name> packages <sources>).
-bb_add_test(test_packages_seed packages test_packages_seed.c)
+# Owner: D-PACKAGES.
+#   test_pkg_production : links the PRODUCTION bb_packages through bbf_app (bb_add_test), like the shipped binary.
+#   everything else     : links bb_packages_testtrust (fixture keys) + Monocypher/miniz for test-time signing and
+#                         archive building. These executables never link bbf_app, so the production library and the
+#                         test-trust library are never in one binary.
+if(NOT TARGET bb_packages_testtrust)
+  return()   # BB_FETCH_DEPS=OFF: only the fail-closed stub exists
+endif()
+bb_add_test(test_pkg_production packages test_pkg_production.c)
+target_include_directories(test_pkg_production PRIVATE ${CMAKE_SOURCE_DIR}/src/packages)
+target_link_libraries(test_pkg_production PRIVATE bb_dep_cjson)
+
+function(bb_pkg_test name)
+  add_executable(${name} ${ARGN} pkg_fixture.c)
+  target_link_libraries(${name} PRIVATE bb_packages_testtrust bbf_core bb_dep_cjson bb_dep_miniz bb_dep_monocypher)
+  target_include_directories(${name} PRIVATE ${CMAKE_SOURCE_DIR}/tests/contract ${CMAKE_SOURCE_DIR}/src/packages
+                             ${CMAKE_SOURCE_DIR}/src/update ${CMAKE_CURRENT_SOURCE_DIR})
+  if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(${name} PRIVATE -Wall -Wextra -Wno-unused-parameter $<$<BOOL:${BB_WERROR}>:-Werror>)
+  endif()
+  if(BB_FAULT_INJECTION)
+    target_compile_definitions(${name} PRIVATE BBF_FAULT_INJECTION=1)
+  endif()
+  add_test(NAME ${name} COMMAND ${name})
+  set_tests_properties(${name} PROPERTIES LABELS "packages" TIMEOUT 120)
+endfunction()
+file(GLOB _pkg_tests ${CMAKE_CURRENT_SOURCE_DIR}/test_pkg_*.c ${CMAKE_CURRENT_SOURCE_DIR}/test_upd_*.c)
+foreach(_t ${_pkg_tests})
+  get_filename_component(_n ${_t} NAME_WE)
+  if(NOT _n STREQUAL "test_pkg_production")
+    bb_pkg_test(${_n} ${_t})
+  endif()
+endforeach()

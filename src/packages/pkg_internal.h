@@ -1,0 +1,177 @@
+/* D-PACKAGES private header (not public ABI; only src/packages, src/update and tests/packages include it).
+ * Owner: D-PACKAGES. Contract consumed: include/bbf/bbf_pkg.h v1.0.0 (A-owned, unchanged by D).
+ *
+ * Layout under packages_root (one registry, PH02-DEC-011 interim persistence, see HANDOFF.md):
+ *   registry.json                 installed versions, active/previous version, downgrade floor, pins, catalog serial
+ *   journal.json                  open transactions (write-ahead: every directory move is journaled before it happens)
+ *   store/<id>/<version>/         immutable installed version: manifest.json, manifest.sig, payload/...
+ *   .staging/<txid>/              staging on the same volume as store (atomic rename)
+ *   cache/                        verified catalogue (catalog.json + .sig) for offline views
+ * temp_root/pkg-dl/<sha256>       verified-on-arrival download cache (content addressed, reused when valid)
+ */
+#ifndef BB_PKG_INTERNAL_H
+#define BB_PKG_INTERNAL_H
+#include "bbf/bbf_pkg.h"
+#include "bbf/bbf_platform.h"
+#include "bbf/bbf_crypto.h"
+#include "cJSON.h"
+
+#define PKG_ID_MAX 128
+#define PKG_VER_MAX 64
+#define PKG_PATH_MAX 1024
+#define PKG_MAX_DEPS 32
+#define PKG_MAX_CAPS 32
+#define PKG_MAX_FILES 4096
+#define PKG_MAX_KEYS 32
+#define PKG_MAX_MANIFEST_BYTES (256u * 1024u)
+#define PKG_MAX_CATALOG_BYTES (4u * 1024u * 1024u)
+#define PKG_MAX_SIG_BYTES (16u * 1024u)
+#define PKG_DISK_MARGIN_BYTES (16u * 1024u * 1024u)   /* headroom kept free after an install (preflight) */
+
+/* signature domains: a signature for one document type never verifies as another (cross-protocol replay) */
+#define PKG_DOMAIN_MANIFEST "blueberry.package-manifest.v1"
+#define PKG_DOMAIN_CATALOG  "blueberry.package-catalog.v1"
+#define PKG_DOMAIN_UPDATE   "blueberry.core-update-manifest.v1"
+
+/* trust permission bits (what a key may sign). Executable (native) and data-only classes are disjoint permissions:
+ * a key allowed "data" can never sign native code and vice versa unless both are explicitly granted. */
+enum {
+    PKG_ALLOW_DATA = 1u << 0, PKG_ALLOW_MODEL = 1u << 1, PKG_ALLOW_ASSET = 1u << 2, PKG_ALLOW_NATIVE = 1u << 3,
+    PKG_ALLOW_PLACEHOLDER = 1u << 4, PKG_ALLOW_CATALOG = 1u << 5, PKG_ALLOW_UPDATE = 1u << 6
+};
+unsigned pkg_allow_bit_for_class(int cls);
+int pkg_allow_parse(const char *allow, unsigned *bits);
+
+/* ------------------------------------------------------------------ strict SemVer gate (F-08, D-local) */
+/* 1 when v is canonical SemVer 2.0.0: MAJOR.MINOR.PATCH, no leading zeros, no "v" prefix, valid pre-release/build
+ * identifiers. The shared bbf_version_valid is lenient (PR #9 behaviour; F-08 correction pending in A); D refuses
+ * anything this gate rejects BEFORE calling the shared comparator. */
+int pkg_semver_strict(const char *v);
+/* 1 when every version inside the constraint grammar of bbf_version_satisfies is strict and the grammar is valid */
+int pkg_constraint_strict(const char *c);
+
+/* ------------------------------------------------------------------ manifest */
+typedef struct pkg_dep { char id[PKG_ID_MAX]; char constraint[128]; } pkg_dep;
+typedef struct pkg_file { char *path; char sha256[65]; uint64_t bytes; } pkg_file;
+typedef struct pkg_manifest {
+    int schema;
+    char id[PKG_ID_MAX], version[PKG_VER_MAX], kind[48], license[64], signing_class[16];
+    int cls;
+    char platforms[8][32]; int nplatforms;
+    uint32_t core_api_min, core_api_max, module_abi;
+    pkg_dep deps[PKG_MAX_DEPS]; int ndeps;
+    char caps[PKG_MAX_CAPS][64]; int ncaps;
+    char archive_url[PKG_PATH_MAX], archive_sha256[65];
+    uint64_t archive_bytes, unpacked_bytes;
+    pkg_file *files; int nfiles;
+    char entry[256];
+} pkg_manifest;
+int pkg_id_valid(const char *id);
+int pkg_sha256_hex_valid(const char *h);
+int pkg_manifest_parse(const char *bytes, size_t n, pkg_manifest *m, bbf_error *err);
+void pkg_manifest_free(pkg_manifest *m);
+/* platform / core API / module ABI compatibility (BBF_E_INCOMPATIBLE) */
+int pkg_manifest_compatible(const pkg_manifest *m, const char *platform, uint32_t core_api, bbf_error *err);
+
+/* ------------------------------------------------------------------ trust */
+typedef struct pkg_key {
+    char id[64], pub[65];
+    unsigned allow;
+    int test;                   /* fixture key: only ever present in a BBF_PKG_TEST_TRUST build */
+    int revoked;
+    int64_t not_before_ms, not_after_ms;   /* 0 = open */
+} pkg_key;
+typedef struct pkg_trust {
+    pkg_key keys[PKG_MAX_KEYS]; int nkeys;
+    char revoked[PKG_MAX_KEYS][64]; int nrevoked;
+} pkg_trust;
+void pkg_trust_init_production(pkg_trust *t);   /* compiled-in production roots: EMPTY in Phase 02 (PH02-DEC-009) */
+int pkg_trust_is_test_build(void);              /* 1 only in the BBF_PKG_TEST_TRUST test library */
+int pkg_trust_revoke(pkg_trust *t, const char *key_id);   /* revocations only accumulate */
+/* verifies sig_json (one envelope or {"signatures":[...]}) over domain||"\n"||data with a key permitted for need_bit.
+ * BBF_E_UNTRUSTED: no trusted key / wrong class / revoked / expired / test key in production;
+ * BBF_E_VERIFY: a trusted key's signature does not verify; BBF_E_FORMAT: malformed envelope. */
+int pkg_trust_verify(const pkg_trust *t, const char *domain, const void *data, size_t n, const char *sig_json,
+                     unsigned need_bit, char *signer, size_t scap, bbf_error *err);
+
+/* ------------------------------------------------------------------ archive */
+int pkg_is_executable_content(const char *name, const uint8_t *head, size_t n);
+/* bbf_extract_zip_safe with cooperative cancel/progress; dst must not exist; on failure nothing is left at dst */
+int pkg_extract(const char *zip_path, const char *dst, const bbf_extract_limits *lim, int allow_exec,
+                const bbf_progress *pr, uint32_t *files_out, uint64_t *bytes_out, bbf_error *err);
+
+/* ------------------------------------------------------------------ manager */
+typedef struct pkg_tx { char txid[40]; char op[16]; char id[PKG_ID_MAX]; char version[PKG_VER_MAX]; char state[16];
+                        char stage[PKG_PATH_MAX]; char target[PKG_PATH_MAX]; } pkg_tx;
+
+struct bbf_pkgmgr {
+    uint32_t core_api;
+    char platform[32];
+    char root[PKG_PATH_MAX], temp[PKG_PATH_MAX], store[PKG_PATH_MAX], staging[PKG_PATH_MAX], cache[PKG_PATH_MAX],
+         dl[PKG_PATH_MAX], reg_path[PKG_PATH_MAX], journal_path[PKG_PATH_MAX];
+    pkg_trust trust;
+    cJSON *reg;                 /* registry document (owned) */
+    cJSON *catalog;             /* verified catalogue (owned) or NULL */
+    char catalog_base[PKG_PATH_MAX];
+    int64_t catalog_serial;
+    int catalog_stale;          /* verified but expired: viewable offline, never installed from */
+    const bbf_transport *transport;   /* D-local injection until A exposes a transport accessor (REQ D-01) */
+    int (*is_loaded)(void *user, const char *id);
+    void *loaded_user;
+    int64_t test_free_bytes;    /* test library only: -1 = query the volume */
+    char report[2048];
+};
+
+/* registry helpers (pkg_registry.c) */
+int pkg_reg_load(bbf_pkgmgr *pm, bbf_error *err);
+int pkg_reg_save(bbf_pkgmgr *pm, bbf_error *err);
+cJSON *pkg_reg_pkg(bbf_pkgmgr *pm, const char *id, int create);
+cJSON *pkg_reg_ver(bbf_pkgmgr *pm, const char *id, const char *ver);
+const char *pkg_reg_active(bbf_pkgmgr *pm, const char *id);
+int pkg_reg_pinned(bbf_pkgmgr *pm, const char *id, const char *ver, char *who, size_t cap);
+int pkg_journal_put(bbf_pkgmgr *pm, const pkg_tx *tx, bbf_error *err);
+int pkg_journal_del(bbf_pkgmgr *pm, const char *txid);
+int pkg_recover(bbf_pkgmgr *pm);
+void pkg_store_dir(const bbf_pkgmgr *pm, const char *id, const char *ver, char *out, size_t cap);
+void pkg_report(bbf_pkgmgr *pm, const char *fmt, ...) BBF_PRINTF(2, 3);
+int pkg_free_bytes(bbf_pkgmgr *pm, const char *path, uint64_t *out);
+int pkg_new_txid(char out[40]);
+int pkg_local_path_ok(const char *path);        /* F-09: lexical refusal of UNC / device / network-share forms */
+
+/* resolution (pkg_resolve.c): plan = ordered install list (dependencies first), deduplicated */
+typedef struct pkg_plan_item { char id[PKG_ID_MAX], version[PKG_VER_MAX]; int installed; uint64_t download, disk;
+                               const cJSON *entry; } pkg_plan_item;
+typedef struct pkg_plan { pkg_plan_item items[64]; int n; uint64_t download, disk; } pkg_plan;
+int pkg_resolve(bbf_pkgmgr *pm, const char *id, const char *constraint, pkg_plan *p, bbf_error *err);
+const cJSON *pkg_catalog_best(bbf_pkgmgr *pm, const char *id, const char *constraint);
+
+/* catalogue (pkg_catalog.c) */
+int pkg_catalog_accept(bbf_pkgmgr *pm, const char *data, size_t n, const char *sig, int from_cache, bbf_error *err);
+int pkg_url_join(const char *base, const char *rel, char *out, size_t cap);
+
+/* install engine (pkg_install.c) */
+int pkg_install_verified(bbf_pkgmgr *pm, const char *mbytes, size_t mlen, const char *sig, const char *archive_src,
+                         const char *source, const bbf_progress *pr, bbf_error *err);
+int pkg_verify_inventory(const pkg_manifest *m, const char *payload_dir, int exact, bbf_error *err);
+int pkg_cancelled(const bbf_progress *pr);
+/* reads store/<id>/<ver>/manifest.json, re-verifies its signature against the CURRENT trust store (revocation) */
+int pkg_load_installed(bbf_pkgmgr *pm, const char *id, const char *ver, pkg_manifest *m, char *dir, size_t dcap, bbf_error *err);
+int pkg_set_state(bbf_pkgmgr *pm, const char *id, const char *ver, const char *state);
+void pkg_progress(const bbf_progress *pr, double f, const char *stage);
+
+/* D-internal hooks (not public contract). Production code path: no transport is ever set here by the composition root
+ * until A publishes a transport accessor (REQ D-01); bbf_pkg_catalog_fetch/install then report BBF_E_UNAVAILABLE. */
+int bbf_pkg__set_transport(bbf_pkgmgr *pm, const bbf_transport *t);
+/* fills a bbf_trust_gate bound to pm for A's composition root (REQ D-05: publish as contract API) */
+struct bbf_trust_gate;
+int bbf_pkg__trust_gate(bbf_pkgmgr *pm, struct bbf_trust_gate *out);
+/* releases one project's pins (interim until C's package_pin release API) */
+int bbf_pkg__unpin_project(bbf_pkgmgr *pm, const char *project_id);
+#ifdef BBF_PKG_TEST_TRUST
+int bbf_pkg__test_trust_add_ex(bbf_pkgmgr *pm, const char *key_id, const char *pub_hex, const char *allow,
+                               int64_t not_before_ms, int64_t not_after_ms, bbf_error *err);
+int bbf_pkg__test_revoke(bbf_pkgmgr *pm, const char *key_id);
+void bbf_pkg__test_set_free_bytes(bbf_pkgmgr *pm, int64_t free_bytes);
+const pkg_trust *bbf_pkg__trust(bbf_pkgmgr *pm);
+#endif
+#endif

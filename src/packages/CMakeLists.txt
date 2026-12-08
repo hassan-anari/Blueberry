@@ -1,6 +1,40 @@
-# Owner: D-PACKAGES (seeded by A-CORE at G0; ownership passes to D-PACKAGES at G0 GO — docs/development/phase02/OWNERSHIP.md).
-# Target name `bb_packages` and its link interface are registered by the root CMakeLists.txt (A); everything inside this
-# directory (sources, private headers, internal libraries) is D-PACKAGES's to change.
-add_library(bb_packages STATIC bbf_pkg_seed_stub.c bbf_pkg_class.c)
-target_link_libraries(bb_packages PUBLIC bbf_core)
-bb_target_defaults(bb_packages)
+# Owner: D-PACKAGES. Target name `bb_packages` and its link interface are registered by the root CMakeLists.txt (A).
+#
+# Two builds of the same sources:
+#   bb_packages            PRODUCTION library linked into `blueberry` (via bbf_app). Trust roots compiled in and
+#                          EMPTY (PH02-DEC-009); bbf_pkg_trust_add refuses runtime insertion (F-04); fixture keys are
+#                          rejected by the verifier. No test code is compiled in.
+#   bb_packages_testtrust  TEST-ONLY library (BBF_PKG_TEST_TRUST=1) linked exclusively by tests/packages executables;
+#                          accepts "test-*" fixture keys generated at test time. Never staged, never in an artifact.
+# src/update/ (D-owned) is compiled into the same targets: the root build registers no separate update target and D
+# does not edit A's root CMakeLists.txt.
+set(BB_PKG_SOURCES
+  bbf_pkg_class.c pkg_semver.c pkg_manifest.c pkg_trust.c pkg_archive.c pkg_registry.c pkg_mgr.c pkg_catalog.c
+  pkg_resolve.c pkg_install.c pkg_ops.c)
+file(GLOB BB_UPDATE_SOURCES ${CMAKE_CURRENT_SOURCE_DIR}/../update/*.c)
+
+function(bb_pkg_library name)
+  add_library(${name} STATIC ${BB_PKG_SOURCES} ${BB_UPDATE_SOURCES})
+  target_link_libraries(${name} PUBLIC bbf_core)
+  target_include_directories(${name} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/../update)
+  if(TARGET bb_dep_cjson AND TARGET bb_dep_miniz)
+    target_link_libraries(${name} PRIVATE bb_dep_cjson bb_dep_miniz)
+    target_compile_definitions(${name} PRIVATE BBF_PKG_HAVE_DEPS=1)
+  endif()
+  bb_target_defaults(${name})
+endfunction()
+
+if(NOT TARGET bb_dep_cjson OR NOT TARGET bb_dep_miniz)
+  # BB_FETCH_DEPS=OFF (G0-style cheap build): no cJSON/miniz -> the package manager cannot exist; keep the contract
+  # linkable with a fail-closed stub that reports BBF_E_NOT_IMPLEMENTED for everything except the pure class map.
+  add_library(bb_packages STATIC bbf_pkg_class.c pkg_nodeps_stub.c)
+  target_link_libraries(bb_packages PUBLIC bbf_core)
+  bb_target_defaults(bb_packages)
+  return()
+endif()
+
+bb_pkg_library(bb_packages)
+if(BB_BUILD_TESTS)
+  bb_pkg_library(bb_packages_testtrust)
+  target_compile_definitions(bb_packages_testtrust PUBLIC BBF_PKG_TEST_TRUST=1)
+endif()

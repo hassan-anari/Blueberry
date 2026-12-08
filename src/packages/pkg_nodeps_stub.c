@@ -1,0 +1,27 @@
+/* Built only when BB_FETCH_DEPS=OFF (no cJSON/miniz): every package operation fails closed with
+ * BBF_E_NOT_IMPLEMENTED; predicates return 0. Owner: D-PACKAGES. Never part of a CI artifact (CI uses
+ * BB_FETCH_DEPS=ON). */
+#include "bbf/bbf_pkg.h"
+#define NI(name) bbf_err(err, BBF_E_NOT_IMPLEMENTED, "pkg", name " needs BB_FETCH_DEPS=ON (cJSON/miniz)")
+bbf_pkgmgr *bbf_pkg_open(const bbf_pkg_config *cfg, bbf_error *err) { (void)cfg; NI("bbf_pkg_open"); return NULL; }
+void bbf_pkg_close(bbf_pkgmgr *pm) { (void)pm; }
+const char *bbf_pkg_recovery_report(bbf_pkgmgr *pm) { (void)pm; return ""; }
+int bbf_pkg_trust_add(bbf_pkgmgr *pm, const char *k, const char *p, const char *a, bbf_error *err) { (void)pm; (void)k; (void)p; (void)a; return NI("trust_add"); }
+int bbf_pkg_trust_count(bbf_pkgmgr *pm) { (void)pm; return BBF_E_NOT_IMPLEMENTED; }
+int bbf_pkg_catalog_fetch(bbf_pkgmgr *pm, const char *u, bbf_error *err) { (void)pm; (void)u; return NI("catalog_fetch"); }
+int bbf_pkg_catalog_load_cached(bbf_pkgmgr *pm, bbf_error *err) { (void)pm; return NI("catalog_load_cached"); }
+char *bbf_pkg_catalog_json(bbf_pkgmgr *pm, bbf_error *err) { (void)pm; NI("catalog_json"); return NULL; }
+int bbf_pkg_plan(bbf_pkgmgr *pm, const char *i, const char *c, char **o, bbf_error *err) { (void)pm; (void)i; (void)c; if (o) *o = NULL; return NI("plan"); }
+int bbf_pkg_install(bbf_pkgmgr *pm, const char *i, const char *c, const bbf_progress *pr, bbf_error *err) { (void)pm; (void)i; (void)c; (void)pr; return NI("install"); }
+int bbf_pkg_import(bbf_pkgmgr *pm, const char *d, const char *i, const char *v, const bbf_progress *pr, bbf_error *err) { (void)pm; (void)d; (void)i; (void)v; (void)pr; return NI("import"); }
+int bbf_pkg_remove(bbf_pkgmgr *pm, const char *i, const char *v, int f, char *im, size_t ic, bbf_error *err) { (void)pm; (void)i; (void)v; (void)f; (void)im; (void)ic; return NI("remove"); }
+int bbf_pkg_rollback(bbf_pkgmgr *pm, const char *i, bbf_error *err) { (void)pm; (void)i; return NI("rollback"); }
+int bbf_pkg_verify(bbf_pkgmgr *pm, const char *i, bbf_error *err) { (void)pm; (void)i; return NI("verify"); }
+int bbf_pkg_active(bbf_pkgmgr *pm, const char *i, char *v, size_t vc, char *d, size_t dc) { (void)pm; (void)i; (void)v; (void)vc; (void)d; (void)dc; return 0; }
+char *bbf_pkg_list_json(bbf_pkgmgr *pm, bbf_error *err) { (void)pm; NI("list_json"); return NULL; }
+int bbf_pkg_provider(bbf_pkgmgr *pm, const char *c, char *p, size_t n) { (void)pm; (void)c; (void)p; (void)n; return BBF_E_NOT_IMPLEMENTED; }
+int bbf_pkg_pin(bbf_pkgmgr *pm, const char *pr, const char *i, const char *v, bbf_error *err) { (void)pm; (void)pr; (void)i; (void)v; return NI("pin"); }
+void bbf_pkg_set_loaded_query(bbf_pkgmgr *pm, int (*q)(void *, const char *), void *u) { (void)pm; (void)q; (void)u; }
+int bbf_pkg_native_entry(bbf_pkgmgr *pm, const char *i, char *d, size_t c, bbf_error *err) { (void)pm; (void)i; (void)d; (void)c; return NI("native_entry"); }
+int bbf_extract_zip_safe(const char *z, const char *d, const bbf_extract_limits *l, int a, bbf_error *err) { (void)z; (void)d; (void)l; (void)a; return NI("extract"); }
+int bbf_path_component_safe(const char *rel) { (void)rel; return 0; }

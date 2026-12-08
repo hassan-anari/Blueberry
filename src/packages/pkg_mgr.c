@@ -1,0 +1,200 @@
+/* Package manager lifecycle and queries. Owner: D-PACKAGES.
+ * Provenance: PR #9 spikes/unified_foundation/src/core/bbf_pkg.c bbf_pkg_open/close/active/list_json/provider/pin
+ * @ e078bf7, adapted to the contract v1.0.0 signatures (config struct, err out-params) and the JSON registry seam. */
+#include "pkg_internal.h"
+#include <stdio.h>
+#include <string.h>
+
+int pkg_local_path_ok(const char *p) {
+    /* F-09 (lexical part): UNC (\\server\share, //server), device/NT namespace (\\?\, \\.\, \??\) and URL-like forms
+     * are refused for local-only operations. Detecting a *mapped* network drive letter needs GetDriveTypeW in A's
+     * platform seam (REQ D-04): until then that case is BLOCKED, not claimed. */
+    if (!p || !*p) return 0;
+    if ((p[0] == '\\' || p[0] == '/') && (p[1] == '\\' || p[1] == '/')) return 0;
+    if (p[0] == '\\' && p[1] == '?' ) return 0;
+    if (strstr(p, "://")) return 0;
+    return 1;
+}
+
+int pkg_new_txid(char out[40]) {
+    uint8_t r[12];
+    int rc = bbf_random_bytes(r, sizeof r);
+    if (rc != BBF_OK) {   /* CSPRNG unavailable: still unique within the process, never security-relevant */
+        static unsigned seq;
+        snprintf(out, 40, "tx-%lld-%u", (long long)bbf_unix_ms(), ++seq);
+        return BBF_OK;
+    }
+    memcpy(out, "tx-", 3);
+    bbf_hex_encode(r, sizeof r, out + 3);
+    out[3 + 24] = 0;
+    return BBF_OK;
+}
+
+int pkg_free_bytes(bbf_pkgmgr *pm, const char *path, uint64_t *out) {
+    if (pm->test_free_bytes >= 0) { *out = (uint64_t)pm->test_free_bytes; return BBF_OK; }
+    return bbf_disk_free_bytes(path, out);
+}
+
+int pkg_cancelled(const bbf_progress *pr) { return pr && pr->cancel && *pr->cancel; }
+void pkg_progress(const bbf_progress *pr, double f, const char *stage) { if (pr && pr->report) pr->report(pr->user, f, stage); }
+
+int bbf_pkg__set_transport(bbf_pkgmgr *pm, const bbf_transport *t) {
+    if (!pm) return BBF_E_ARG;
+    if (t && (t->abi != 1 || t->size < (uint32_t)sizeof(bbf_transport) || !t->get_small || !t->download)) return BBF_E_INCOMPATIBLE;
+    pm->transport = t;
+    return BBF_OK;
+}
+
+bbf_pkgmgr *bbf_pkg_open(const bbf_pkg_config *cfg, bbf_error *err) {
+    bbf_pkgmgr *pm;
+    if (!cfg) { bbf_err(err, BBF_E_ARG, "pkg", "NULL config"); return NULL; }
+    if (cfg->abi != 1 || cfg->size < (uint32_t)sizeof(bbf_pkg_config)) { bbf_err(err, BBF_E_INCOMPATIBLE, "pkg", "config abi/size"); return NULL; }
+    if (!cfg->packages_root || !cfg->temp_root || !*cfg->packages_root || !*cfg->temp_root || !cfg->platform || !cfg->core_api) { bbf_err(err, BBF_E_ARG, "pkg", "config incomplete"); return NULL; }
+    if (!pkg_local_path_ok(cfg->packages_root) || !pkg_local_path_ok(cfg->temp_root)) {
+        bbf_err(err, BBF_E_FORBIDDEN, "pkg", "package roots must be local paths (F-09)");
+        return NULL;
+    }
+    if (strlen(cfg->packages_root) > 700 || strlen(cfg->temp_root) > 700 || strlen(cfg->platform) >= 32) {
+        bbf_err(err, BBF_E_ARG, "pkg", "root path too long");
+        return NULL;
+    }
+    pm = (bbf_pkgmgr *)bbf_alloc(sizeof *pm);
+    if (!pm) { bbf_err(err, BBF_E_INTERNAL, "pkg", "out of memory"); return NULL; }
+    memset(pm, 0, sizeof *pm);
+    pm->test_free_bytes = -1;
+    pm->core_api = cfg->core_api;
+    bbf_strlcpy(pm->platform, cfg->platform, sizeof pm->platform);
+    bbf_strlcpy(pm->root, cfg->packages_root, sizeof pm->root);
+    bbf_strlcpy(pm->temp, cfg->temp_root, sizeof pm->temp);
+    bbf_path_join(pm->store, sizeof pm->store, pm->root, "store");
+    bbf_path_join(pm->staging, sizeof pm->staging, pm->root, ".staging");
+    bbf_path_join(pm->cache, sizeof pm->cache, pm->root, "cache");
+    bbf_path_join(pm->dl, sizeof pm->dl, pm->temp, "pkg-dl");
+    bbf_path_join(pm->reg_path, sizeof pm->reg_path, pm->root, "registry.json");
+    bbf_path_join(pm->journal_path, sizeof pm->journal_path, pm->root, "journal.json");
+    if (bbf_mkdirs(pm->root) != BBF_OK || bbf_mkdirs(pm->store) != BBF_OK || bbf_mkdirs(pm->cache) != BBF_OK ||
+        bbf_mkdirs(pm->dl) != BBF_OK) {
+        bbf_err(err, BBF_E_IO, "pkg", "cannot create package roots");
+        bbf_free(pm);
+        return NULL;
+    }
+    pkg_trust_init_production(&pm->trust);
+    if (pkg_reg_load(pm, err) != BBF_OK) { bbf_free(pm); return NULL; }
+    {   /* signed revocations seen earlier stay in force across restarts */
+        const cJSON *r;
+        cJSON_ArrayForEach(r, cJSON_GetObjectItemCaseSensitive(pm->reg, "revoked_keys"))
+            if (cJSON_IsString(r)) pkg_trust_revoke(&pm->trust, r->valuestring);
+    }
+    pkg_recover(pm);
+    if (pkg_trust_is_test_build()) pkg_report(pm, "TEST TRUST LIBRARY (fixture keys only; never a production build)");
+    return pm;
+}
+
+void bbf_pkg_close(bbf_pkgmgr *pm) {
+    if (!pm) return;
+    cJSON_Delete(pm->reg);
+    cJSON_Delete(pm->catalog);
+    bbf_free(pm);
+}
+
+const char *bbf_pkg_recovery_report(bbf_pkgmgr *pm) { return pm ? pm->report : ""; }
+
+void bbf_pkg_set_loaded_query(bbf_pkgmgr *pm, int (*is_loaded)(void *user, const char *id), void *user) {
+    if (!pm) return;
+    pm->is_loaded = is_loaded;
+    pm->loaded_user = user;
+}
+
+int bbf_pkg_active(bbf_pkgmgr *pm, const char *id, char *version, size_t vcap, char *dir, size_t dcap) {
+    const char *a;
+    cJSON *v, *st;
+    if (version && vcap) version[0] = 0;
+    if (dir && dcap) dir[0] = 0;
+    if (!pm || !id || !(a = pkg_reg_active(pm, id))) return 0;
+    v = pkg_reg_ver(pm, id, a);
+    st = v ? cJSON_GetObjectItemCaseSensitive(v, "state") : NULL;
+    if (!cJSON_IsString(st) || strcmp(st->valuestring, "installed")) return 0;
+    if (version && vcap) bbf_strlcpy(version, a, vcap);
+    if (dir && dcap) {
+        char d[PKG_PATH_MAX];
+        pkg_store_dir(pm, id, a, d, sizeof d);
+        if (bbf_path_join(dir, dcap, d, "payload") != BBF_OK) return 0;
+    }
+    return 1;
+}
+
+char *bbf_pkg_list_json(bbf_pkgmgr *pm, bbf_error *err) {
+    cJSON *out, *arr, *pk, *p;
+    char *s;
+    if (!pm) { bbf_err(err, BBF_E_ARG, "pkg", "NULL handle"); return NULL; }
+    out = cJSON_CreateObject();
+    cJSON_AddStringToObject(out, "trust_mode", pkg_trust_is_test_build() ? "test-fixture" : "production");
+    cJSON_AddNumberToObject(out, "trusted_keys", pm->trust.nkeys);
+    arr = cJSON_AddArrayToObject(out, "packages");
+    pk = cJSON_GetObjectItemCaseSensitive(pm->reg, "packages");
+    cJSON_ArrayForEach(p, pk) {
+        const char *act = pkg_reg_active(pm, p->string);
+        cJSON *vs = cJSON_GetObjectItemCaseSensitive(p, "versions"), *v;
+        cJSON_ArrayForEach(v, vs) {
+            cJSON *o = cJSON_Duplicate(v, 1);
+            char who[256];
+            cJSON_AddStringToObject(o, "id", p->string);
+            cJSON_AddStringToObject(o, "version", v->string);
+            cJSON_AddBoolToObject(o, "active", act && !strcmp(act, v->string));
+            /* installed != loaded: loaded status comes from the host query, never from installation */
+            cJSON_AddBoolToObject(o, "loaded", pm->is_loaded && pm->is_loaded(pm->loaded_user, p->string) && act && !strcmp(act, v->string));
+            cJSON_AddNumberToObject(o, "pins", pkg_reg_pinned(pm, p->string, v->string, who, sizeof who));
+            cJSON_AddItemToArray(arr, o);
+        }
+    }
+    s = cJSON_PrintUnformatted(out);
+    cJSON_Delete(out);
+    if (!s) { bbf_err(err, BBF_E_INTERNAL, "pkg", "serialisation failed"); return NULL; }
+    { char *r = bbf_strdup(s); cJSON_free(s); return r; }
+}
+
+int bbf_pkg_provider(bbf_pkgmgr *pm, const char *cap_id, char *package_id, size_t cap) {
+    cJSON *pk, *p;
+    if (package_id && cap) package_id[0] = 0;
+    if (!pm || !cap_id) return BBF_E_ARG;
+    pk = cJSON_GetObjectItemCaseSensitive(pm->reg, "packages");
+    cJSON_ArrayForEach(p, pk) {
+        const char *act = pkg_reg_active(pm, p->string);
+        cJSON *v = act ? pkg_reg_ver(pm, p->string, act) : NULL, *caps, *c, *st;
+        if (!v) continue;
+        st = cJSON_GetObjectItemCaseSensitive(v, "state");
+        if (!cJSON_IsString(st) || strcmp(st->valuestring, "installed")) continue;
+        caps = cJSON_GetObjectItemCaseSensitive(v, "capabilities");
+        cJSON_ArrayForEach(c, caps) if (cJSON_IsString(c) && !strcmp(c->valuestring, cap_id)) {
+            if (package_id && cap) bbf_strlcpy(package_id, p->string, cap);
+            return BBF_OK;
+        }
+    }
+    return BBF_E_UNAVAILABLE;
+}
+
+/* Exact-version pin. Interim registry-local pins until C's package_pin API (C PR #15, CR-C-01) is a published
+ * contract (REQ D-03); the semantics already match C's: exact version only, a pinned version is never removed. */
+int bbf_pkg_pin(bbf_pkgmgr *pm, const char *project_id, const char *id, const char *version, bbf_error *err) {
+    cJSON *pins, *o;
+    if (!pm) return bbf_err(err, BBF_E_ARG, "pkg", "NULL handle");
+    if (!project_id || !*project_id || strlen(project_id) > 128 || !pkg_id_valid(id) || !pkg_semver_strict(version))
+        return bbf_err(err, BBF_E_ARG, "pkg", "pin needs project id, package id and an exact canonical version");
+    if (!pkg_reg_ver(pm, id, version)) return bbf_err(err, BBF_E_NOT_FOUND, "pkg", "%s@%s is not installed", id, version);
+    if (pkg_reg_pinned(pm, id, version, NULL, 0)) {
+        const cJSON *p;
+        cJSON_ArrayForEach(p, cJSON_GetObjectItemCaseSensitive(pm->reg, "pins")) {
+            const cJSON *pp = cJSON_GetObjectItemCaseSensitive(p, "project"), *pi = cJSON_GetObjectItemCaseSensitive(p, "id"),
+                        *pv = cJSON_GetObjectItemCaseSensitive(p, "version");
+            if (cJSON_IsString(pp) && !strcmp(pp->valuestring, project_id) && !strcmp(pi->valuestring, id) && !strcmp(pv->valuestring, version))
+                return BBF_OK;   /* idempotent */
+        }
+    }
+    pins = cJSON_GetObjectItemCaseSensitive(pm->reg, "pins");
+    o = cJSON_CreateObject();
+    cJSON_AddStringToObject(o, "project", project_id);
+    cJSON_AddStringToObject(o, "id", id);
+    cJSON_AddStringToObject(o, "version", version);
+    cJSON_AddItemToArray(pins, o);
+    return pkg_reg_save(pm, err);
+}

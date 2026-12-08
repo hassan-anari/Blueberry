@@ -70,7 +70,20 @@
 | `test_upd_update` | test-trust lib + fixture releases + Core activation | update/activation transitions |
 | `test_pkg_stub` | stub configuration (`BB_FETCH_DEPS=OFF`) | fail-closed contract incl. `bbf_update_*` |
 
+## Verification on source `893b80ece7b9f7d21e8e795c3751007f2e4db2ca`
+Windows CI run `48115917902` (workflow_dispatch, heavy=true; windows-2025, locked MSYS2 UCRT64):
+| Leg | CTest | D suites | E QA | Heavy | Job verdict |
+|---|---|---|---|---|---|
+| release | 50/50 PASS | production 13, f04, fuzz 457, lifecycle 127, net 16, recovery 34, schema 72, trust 33, update 74, reg_pkgreg 62 | packages 33/0, packages_signed 19/0 (PKS-01..19), pkg_isolation PASS (PKG-10d), cr002 126/0 | soak PASS | FAIL only at the A-owned "DLL imports" gate: `blueberry.exe` now imports `WINHTTP.dll` (REQ D-11) |
+| debug-asserts | 50/50 PASS | same, fuzz 455, lifecycle 129 (disk-full fault compiled in) | same | soak PASS | same gate only |
+| stubs | 38/38 PASS (`test_pkg_stub`) | — | cr002 126/0; packages BLOCKED by config (stub) | — | PASS |
+Artifacts: release `16192657019`, debug-asserts `16192991635`, stubs `16193880492`.
+Local (linux): Debug+FI, Release, ASan/UBSan/LSan D suites clean; stub config; mingw-w64 cross-compile of D tests.
+
 ## Requests
+- **REQ D-11 (A, `.github/workflows/phase02-build.yml`):** add `WINHTTP` to the DLL import allow-list. It is the accepted
+  production backend of `bbf_net` (CR-002 D-01); it appears in the executable now because D's production code calls
+  `bbf_net_get/bbf_net_download` (before, nothing referenced it and the linker dropped it). D cannot edit the workflow.
 - **C:** real `bbf_pkgreg` (D11-2/D11-3 inside `bbf_pin_add`) and `bbf_store_package_referenced`; then D's pkgreg build becomes production automatically (build-time detection) and real-registry acceptance can run.
 - **REQ D-09 (A):** public storage binding for the reference count (see race review 3).
 - **REQ D-10 (A):** public entry for pin reconciliation and packages.db restore (`bbf_pkg__reconcile_pins`, `bbf_pkg__registry_restore` are D-internal today), and a pm-less restore-plan resume in `bbf_update.h`.

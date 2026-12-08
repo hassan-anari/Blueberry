@@ -119,25 +119,59 @@ FILE *bbf__fopen_utf8(const char *path, const char *mode) {
  * metadata only, so the check itself never touches the network):
  *   - symbolic link / junction to a drive path: the target (plus the rest of the path) is checked again, depth <= 16
  *   - target that is UNC (\??\UNC\, \\server), a device, a remote/unknown/SUBST-to-UNC drive -> FORBIDDEN
- *   - volume mount point: allowed only when the mounted volume is not remote (walk ends there)
+ *   - volume mount point: allowed only when the mounted volume is not remote; the walk continues through it
  *   - any other reparse tag (cloud placeholders, AppExecLink, WCI, unknown) -> FORBIDDEN (fail closed)
  *   - a component that exists but cannot be inspected -> FORBIDDEN; non-existent tail components are fine
  * POSIX: symlinks are resolved the same way (depth <= 16, loops fail closed); network filesystems are not classified
  * (cheap-check host only). Time-of-check: callers that open a security-sensitive file must check again right
  * before use and open it with the platform helpers (they refuse to follow reparse points they did not check). */
 #define BBF_LINK_DEPTH 16
+
+/* Portable, bounds-checked parser for a REPARSE_DATA_BUFFER as returned by FSCTL_GET_REPARSE_POINT (little-endian
+ * bytes; read byte-wise, so no alignment or aliasing assumptions). Everything the caller needs is COPIED out of `buf`
+ * (tag, flags, substitute name), so the raw buffer can be released immediately afterwards: ownership of the reparse
+ * buffer never outlives the parse (root cause of the A2-r2 use-after-free, CI run 47978498690).
+ *   symbolic link (0xA000000C): tag,len,res | sub_off,sub_len,print_off,print_len | flags | PathBuffer @ 20
+ *   mount point   (0xA0000003): tag,len,res | sub_off,sub_len,print_off,print_len | PathBuffer @ 16
+ * Returns BBF__REPARSE_OK with *target an owned, NUL-terminated UTF-16 copy (free()), BBF__REPARSE_UNSUPPORTED for
+ * any other tag (*tag still set), BBF__REPARSE_MALFORMED for a truncated/inconsistent buffer, BBF__REPARSE_NOMEM. */
+static uint32_t rp_le16(const unsigned char *b) { return (uint32_t)b[0] | ((uint32_t)b[1] << 8); }
+static uint32_t rp_le32(const unsigned char *b) { return rp_le16(b) | (rp_le16(b + 2) << 16); }
+int bbf__reparse_parse(const unsigned char *buf, size_t len, uint32_t *tag, uint32_t *flags, uint16_t **target,
+                       size_t *target_len) {
+    size_t data_len, path_at, sub_off, sub_len, k;
+    uint16_t *t;
+    if (tag) *tag = 0;
+    if (flags) *flags = 0;
+    if (target) *target = NULL;
+    if (target_len) *target_len = 0;
+    if (!buf || !tag || !flags || !target || !target_len || len < 8) return BBF__REPARSE_MALFORMED;
+    *tag = rp_le32(buf);
+    data_len = rp_le16(buf + 4);
+    if (*tag == BBF__REPARSE_TAG_SYMLINK) path_at = 20;
+    else if (*tag == BBF__REPARSE_TAG_MOUNT_POINT) path_at = 16;
+    else return BBF__REPARSE_UNSUPPORTED;
+    if (8 + data_len > len || 8 + data_len < path_at) return BBF__REPARSE_MALFORMED;
+    sub_off = rp_le16(buf + 8);
+    sub_len = rp_le16(buf + 10);
+    if (*tag == BBF__REPARSE_TAG_SYMLINK) *flags = rp_le32(buf + 16);
+    if ((sub_off | sub_len) & 1u) return BBF__REPARSE_MALFORMED;               /* UTF-16 code units only */
+    if (sub_len == 0 || path_at + sub_off + sub_len > 8 + data_len) return BBF__REPARSE_MALFORMED;
+    t = (uint16_t *)malloc(sub_len + sizeof(uint16_t));
+    if (!t) return BBF__REPARSE_NOMEM;
+    for (k = 0; k < sub_len / 2; k++) {
+        t[k] = (uint16_t)rp_le16(buf + path_at + sub_off + 2 * k);
+        if (t[k] == 0) { free(t); return BBF__REPARSE_MALFORMED; }            /* embedded NUL: never truncate silently */
+    }
+    t[sub_len / 2] = 0;
+    *target = t;
+    *target_len = sub_len / 2;
+    return BBF__REPARSE_OK;
+}
+
 #if defined(_WIN32)
 #include <winioctl.h>
-typedef struct bb_reparse {
-    ULONG tag;
-    USHORT data_len, reserved;
-    union {
-        struct { USHORT sub_off, sub_len, print_off, print_len; ULONG flags; WCHAR buf[1]; } sym;
-        struct { USHORT sub_off, sub_len, print_off, print_len; WCHAR buf[1]; } mnt;
-    } u;
-} bb_reparse;
-#define BB_TAG_SYMLINK 0xA000000CUL
-#define BB_TAG_MOUNT_POINT 0xA0000003UL
+typedef char bb_wchar_is_utf16[sizeof(wchar_t) == sizeof(uint16_t) ? 1 : -1];
 
 static int drive_is_remote_w(const wchar_t *full) {
     wchar_t root[4], target[1024];
@@ -156,16 +190,29 @@ static int drive_is_remote_w(const wchar_t *full) {
     return 0;
 }
 
-/* reads the reparse data of the existing object `p` without following it; 0 on success */
-static int read_reparse(const wchar_t *p, unsigned char *buf, DWORD cap) {
+/* Reads and parses the reparse data of the existing object `p` without following it. The raw buffer is local to this
+ * function; on BBF__REPARSE_OK the caller owns *target (free()). */
+static int read_reparse(const wchar_t *p, uint32_t *tag, uint32_t *flags, wchar_t **target) {
+    static const DWORD cap = MAXIMUM_REPARSE_DATA_BUFFER_SIZE;
+    unsigned char *rb;
     DWORD got = 0;
+    BOOL ok;
+    size_t tl = 0;
+    uint16_t *t = NULL;
+    int rc;
     HANDLE h = CreateFileW(p, 0, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL, OPEN_EXISTING,
                            FILE_FLAG_OPEN_REPARSE_POINT | FILE_FLAG_BACKUP_SEMANTICS, NULL);
-    BOOL ok;
-    if (h == INVALID_HANDLE_VALUE) return -1;
-    ok = DeviceIoControl(h, FSCTL_GET_REPARSE_POINT, NULL, 0, buf, cap, &got, NULL);
+    *target = NULL;
+    *tag = *flags = 0;
+    if (h == INVALID_HANDLE_VALUE) return BBF__REPARSE_MALFORMED;
+    rb = (unsigned char *)malloc(cap);
+    if (!rb) { CloseHandle(h); return BBF__REPARSE_NOMEM; }
+    ok = DeviceIoControl(h, FSCTL_GET_REPARSE_POINT, NULL, 0, rb, cap, &got, NULL);
     CloseHandle(h);
-    return ok && got >= 8 ? 0 : -1;
+    rc = ok ? bbf__reparse_parse(rb, (size_t)got, tag, flags, &t, &tl) : BBF__REPARSE_MALFORMED;
+    free(rb);                                                  /* nothing below refers to rb */
+    *target = (wchar_t *)t;
+    return rc;
 }
 
 /* returns BBF_OK or BBF_E_FORBIDDEN; `full` is an absolute drive path */
@@ -192,30 +239,16 @@ static int local_walk_w(const wchar_t *full, int depth, bbf_error *err) {
             return bbf_err(err, BBF_E_FORBIDDEN, "fs", "path component cannot be inspected (%lu)", (unsigned long)e);
         }
         if (attr & FILE_ATTRIBUTE_REPARSE_POINT) {
-            unsigned char *rb = (unsigned char *)malloc(cap);
-            bb_reparse *r = (bb_reparse *)rb;
+            uint32_t tag = 0, flags = 0;
             wchar_t *tgt = NULL, *next = NULL;
-            const wchar_t *sub;
-            size_t sl, rest_len = n - i;
-            int res;
-            if (!rb || read_reparse(prefix, rb, (DWORD)cap) != 0) {
-                free(rb); free(prefix);
-                return bbf_err(err, BBF_E_FORBIDDEN, "fs", "reparse point cannot be inspected");
+            size_t rest_len = n - i;
+            int res = read_reparse(prefix, &tag, &flags, &tgt);
+            if (res == BBF__REPARSE_UNSUPPORTED) {
+                free(prefix);
+                return bbf_err(err, BBF_E_FORBIDDEN, "fs", "unsupported reparse point (tag 0x%08lx): refused", (unsigned long)tag);
             }
-            if (r->tag == BB_TAG_SYMLINK) {
-                sub = r->u.sym.buf + r->u.sym.sub_off / sizeof(WCHAR);
-                sl = r->u.sym.sub_len / sizeof(WCHAR);
-            } else if (r->tag == BB_TAG_MOUNT_POINT) {
-                sub = r->u.mnt.buf + r->u.mnt.sub_off / sizeof(WCHAR);
-                sl = r->u.mnt.sub_len / sizeof(WCHAR);
-            } else {
-                free(rb); free(prefix);
-                return bbf_err(err, BBF_E_FORBIDDEN, "fs", "unsupported reparse point (tag 0x%08lx): refused", (unsigned long)r->tag);
-            }
-            tgt = (wchar_t *)calloc(sl + 1, sizeof(wchar_t));
-            if (!tgt) { free(rb); free(prefix); return bbf_err(err, BBF_E_INTERNAL, "fs", "out of memory"); }
-            memcpy(tgt, sub, sl * sizeof(wchar_t));
-            free(rb);
+            if (res == BBF__REPARSE_NOMEM) { free(prefix); return bbf_err(err, BBF_E_INTERNAL, "fs", "out of memory"); }
+            if (res != BBF__REPARSE_OK) { free(prefix); return bbf_err(err, BBF_E_FORBIDDEN, "fs", "reparse point cannot be inspected"); }
             if (!wcsncmp(tgt, L"\\??\\UNC\\", 8) || (tgt[0] == L'\\' && tgt[1] == L'\\') || !wcsncmp(tgt, L"\\Device\\", 8) ||
                 !wcsncmp(tgt, L"\\??\\GLOBALROOT", 14) || !wcsncmp(tgt, L"\\\\?\\UNC\\", 8)) {
                 free(tgt); free(prefix);
@@ -225,17 +258,18 @@ static int local_walk_w(const wchar_t *full, int depth, bbf_error *err) {
                 wchar_t vol[64];
                 size_t k = 0;
                 const wchar_t *v = tgt + 4;
+                UINT dt;
                 vol[k++] = L'\\'; vol[k++] = L'\\'; vol[k++] = L'?'; vol[k++] = L'\\';
                 while (*v && *v != L'\\' && k < 60) vol[k++] = *v++;
                 vol[k++] = L'\\'; vol[k] = 0;
-                res = GetDriveTypeW(vol);
+                dt = GetDriveTypeW(vol);
                 free(tgt); free(prefix);
-                if (res == DRIVE_REMOTE || res == DRIVE_UNKNOWN || res == DRIVE_NO_ROOT_DIR)
+                if (dt == DRIVE_REMOTE || dt == DRIVE_UNKNOWN || dt == DRIVE_NO_ROOT_DIR)
                     return bbf_err(err, BBF_E_FORBIDDEN, "fs", "mounted volume is remote or unknown");
-                return BBF_OK;
+                continue;   /* local volume: keep walking the remaining components through the mount point */
             }
             if (!wcsncmp(tgt, L"\\??\\", 4)) memmove(tgt, tgt + 4, (wcslen(tgt + 4) + 1) * sizeof(wchar_t));
-            if (r->tag == BB_TAG_SYMLINK && (r->u.sym.flags & 1)) {      /* relative symlink: parent dir + target */
+            if (tag == BBF__REPARSE_TAG_SYMLINK && (flags & 1u)) {      /* relative symlink: parent dir + target */
                 size_t pl = i;
                 while (pl > 0 && prefix[pl - 1] != L'\\' && prefix[pl - 1] != L'/') pl--;
                 next = (wchar_t *)malloc(sizeof(wchar_t) * (pl + wcslen(tgt) + rest_len + 2));

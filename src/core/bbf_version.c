@@ -159,8 +159,14 @@ static int parse_clause(const char *tok, size_t n, rclause *c) {
             if (v[k] == '.') dots++;
             else if (v[k] < '0' || v[k] > '9') return 0;
         }
-        if (dots > 1 || strlen(v) + 5 > sizeof full) return 0;
-        snprintf(full, sizeof full, "%s%s", v, dots == 0 ? ".0.0" : ".0");
+        {
+            /* explicit lengths (no snprintf): the bound is checked here, so completion can never truncate */
+            const char *suffix = dots == 0 ? ".0.0" : ".0";
+            size_t vl = strlen(v), sl = strlen(suffix);
+            if (dots > 1 || vl + sl + 1 > sizeof full) return 0;
+            memcpy(full, v, vl);
+            memcpy(full + vl, suffix, sl + 1);
+        }
         c->base = sv_parse(full);
         if (!c->base.ok) return 0;
         parts = dots + 1;

@@ -5,6 +5,7 @@
 #endif
 #include "bbf/bbf_platform.h"
 #include "../contract/bbf_check.h"
+#include "../../src/platform/bbf_platform_internal.h"   /* bbf__reparse_parse (A-owned internal seam) */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -19,6 +20,86 @@ static int fake_dl(void *u, const char *url, const char *dst, int resume, volati
                    void (*progress)(void *, uint64_t, uint64_t), void *pu, bbf_error *err) {
     (void)u; (void)url; (void)dst; (void)resume; (void)cancel; (void)progress; (void)pu;
     return bbf_err(err, BBF_E_NETWORK, "test", "fixture transport never downloads");
+}
+
+/* ---- F-14 regression: REPARSE_DATA_BUFFER parsing and buffer ownership (CI run 47978498690 use-after-free) ---- */
+static void put16(unsigned char *b, size_t at, unsigned v) { b[at] = (unsigned char)(v & 0xFF); b[at + 1] = (unsigned char)(v >> 8); }
+static void put32(unsigned char *b, size_t at, unsigned long v) { put16(b, at, (unsigned)(v & 0xFFFF)); put16(b, at + 2, (unsigned)(v >> 16)); }
+/* builds a reparse buffer; `name` is ASCII written as UTF-16LE at the substitute-name offset `sub_off` */
+static size_t mk_reparse(unsigned char *b, size_t cap, unsigned long tag, unsigned long flags, const char *name,
+                         unsigned sub_off) {
+    size_t path_at = tag == BBF__REPARSE_TAG_SYMLINK ? 20 : 16, nl = strlen(name), k, total;
+    memset(b, 0xEE, cap);    /* poison: any read outside the declared data shows up as garbage */
+    total = path_at + sub_off + 2 * nl;
+    put32(b, 0, tag); put16(b, 4, (unsigned)(total - 8)); put16(b, 6, 0);
+    put16(b, 8, sub_off); put16(b, 10, (unsigned)(2 * nl)); put16(b, 12, 0); put16(b, 14, 0);
+    if (tag == BBF__REPARSE_TAG_SYMLINK) put32(b, 16, flags);
+    for (k = 0; k < nl; k++) put16(b, path_at + sub_off + 2 * k, (unsigned char)name[k]);
+    return total;
+}
+static int u16_eq(const uint16_t *w, const char *a) {
+    size_t k;
+    for (k = 0; a[k]; k++) if (w[k] != (unsigned char)a[k]) return 0;
+    return w[k] == 0;
+}
+static void reparse_parser_tests(void) {
+    unsigned char b[512], *heap;
+    uint32_t tag, flags;
+    uint16_t *t;
+    size_t tl, n;
+    /* symlink, absolute UNC target; the copy must stay valid after the raw buffer is freed (ownership regression) */
+    heap = (unsigned char *)malloc(sizeof b);
+    CHECK(heap != NULL);
+    if (heap) {
+        n = mk_reparse(heap, sizeof b, BBF__REPARSE_TAG_SYMLINK, 0, "\\??\\UNC\\localhost\\C$", 0);
+        CHECK_EQ_INT(bbf__reparse_parse(heap, n, &tag, &flags, &t, &tl), BBF__REPARSE_OK);
+        memset(heap, 0, sizeof b);
+        free(heap);                                          /* raw buffer gone: tag/flags/target are copies */
+        CHECK_EQ_INT((long long)tag, (long long)BBF__REPARSE_TAG_SYMLINK);
+        CHECK_EQ_INT(flags, 0);
+        CHECK(t != NULL && tl == strlen("\\??\\UNC\\localhost\\C$") && u16_eq(t, "\\??\\UNC\\localhost\\C$"));
+        free(t);
+    }
+    /* relative symlink flag and a non-zero substitute offset */
+    n = mk_reparse(b, sizeof b, BBF__REPARSE_TAG_SYMLINK, 1, "to_unc", 8);
+    CHECK_EQ_INT(bbf__reparse_parse(b, n, &tag, &flags, &t, &tl), BBF__REPARSE_OK);
+    CHECK_EQ_INT(flags, 1);
+    CHECK(t && u16_eq(t, "to_unc"));
+    free(t);
+    /* junction / mount point */
+    n = mk_reparse(b, sizeof b, BBF__REPARSE_TAG_MOUNT_POINT, 0, "\\??\\C:\\real", 0);
+    CHECK_EQ_INT(bbf__reparse_parse(b, n, &tag, &flags, &t, &tl), BBF__REPARSE_OK);
+    CHECK_EQ_INT((long long)tag, (long long)BBF__REPARSE_TAG_MOUNT_POINT);
+    CHECK(t && u16_eq(t, "\\??\\C:\\real"));
+    free(t);
+    /* unsupported tag: the tag is still reported (it is used in the error AFTER the buffer is released) */
+    n = mk_reparse(b, sizeof b, 0x9000001AUL /* cloud placeholder */, 0, "x", 0);
+    put32(b, 0, 0x9000001AUL);
+    CHECK_EQ_INT(bbf__reparse_parse(b, n, &tag, &flags, &t, &tl), BBF__REPARSE_UNSUPPORTED);
+    CHECK_EQ_INT((long long)tag, 0x9000001AULL);
+    CHECK(t == NULL);
+    /* malformed: every one fails closed and returns no target */
+    CHECK_EQ_INT(bbf__reparse_parse(NULL, 64, &tag, &flags, &t, &tl), BBF__REPARSE_MALFORMED);
+    CHECK_EQ_INT(bbf__reparse_parse(b, 7, &tag, &flags, &t, &tl), BBF__REPARSE_MALFORMED);
+    n = mk_reparse(b, sizeof b, BBF__REPARSE_TAG_SYMLINK, 0, "C:\\x", 0);
+    CHECK_EQ_INT(bbf__reparse_parse(b, n - 1, &tag, &flags, &t, &tl), BBF__REPARSE_MALFORMED);      /* truncated */
+    CHECK(t == NULL);
+    put16(b, 10, 400);                                                                               /* sub_len past data */
+    CHECK_EQ_INT(bbf__reparse_parse(b, n, &tag, &flags, &t, &tl), BBF__REPARSE_MALFORMED);
+    n = mk_reparse(b, sizeof b, BBF__REPARSE_TAG_SYMLINK, 0, "C:\\x", 0);
+    put16(b, 8, 1);                                                                                  /* odd offset */
+    CHECK_EQ_INT(bbf__reparse_parse(b, n, &tag, &flags, &t, &tl), BBF__REPARSE_MALFORMED);
+    n = mk_reparse(b, sizeof b, BBF__REPARSE_TAG_SYMLINK, 0, "C:\\x", 0);
+    put16(b, 10, 0);                                                                                 /* empty target */
+    CHECK_EQ_INT(bbf__reparse_parse(b, n, &tag, &flags, &t, &tl), BBF__REPARSE_MALFORMED);
+    n = mk_reparse(b, sizeof b, BBF__REPARSE_TAG_SYMLINK, 0, "C:\\x", 0);
+    put16(b, 4, 4);                                                                                  /* data shorter than header */
+    CHECK_EQ_INT(bbf__reparse_parse(b, n, &tag, &flags, &t, &tl), BBF__REPARSE_MALFORMED);
+    n = mk_reparse(b, sizeof b, BBF__REPARSE_TAG_SYMLINK, 0, "C:\\x", 0);
+    put16(b, 20 + 2, 0);                                                                             /* embedded NUL */
+    CHECK_EQ_INT(bbf__reparse_parse(b, n, &tag, &flags, &t, &tl), BBF__REPARSE_MALFORMED);
+    CHECK(t == NULL);
+    printf("reparse_parse=checked\n");
 }
 
 int main(void) {
@@ -85,6 +166,7 @@ int main(void) {
     printf("remote_drive=NOT RUN (Windows-only check)\n");
 #endif
     /* F-14: links are resolved, not only the lexical path */
+    reparse_parser_tests();
     CHECK_EQ_INT(bbf_path_is_local(NULL, &e), BBF_E_ARG);
     CHECK_EQ_INT(bbf_path_is_local("\\\\server\\share\\x", &e), BBF_E_FORBIDDEN);
     CHECK_EQ_INT(bbf_path_is_local("relative/not/existing/yet.zip", &e), BBF_OK);
@@ -113,6 +195,27 @@ int main(void) {
             WideCharToMultiByte(CP_UTF8, 0, l_loc, -1, u8, sizeof u8, NULL, NULL); strcat(u8, "\\pkg.zip");
             CHECK_EQ_INT(bbf_path_is_local(u8, &e), BBF_OK);                    /* local link to a local dir */
             printf("symlink_unc=checked\n");
+            {
+                /* junction (mount-point tag) coverage: a junction to a local dir is OK; a junction whose target holds a
+                 * symlink to UNC is FORBIDDEN (the walk continues after resolving the junction) */
+                wchar_t j_loc[MAX_PATH + 96], j_cmd[4 * MAX_PATH + 256], d_in[MAX_PATH + 96];
+                swprintf(d_in, MAX_PATH + 96, L"%ls\\real\\inner_unc", base);
+                swprintf(j_loc, MAX_PATH + 96, L"%ls\\junction", base);
+                CreateSymbolicLinkW(d_in, L"\\\\localhost\\C$\\Windows", 0x1 | 0x2);
+                swprintf(j_cmd, 4 * MAX_PATH + 256, L"cmd /c mklink /J \"%ls\" \"%ls\" >NUL 2>&1", j_loc, d_loc);
+                DWORD ja;
+                if (_wsystem(j_cmd) == 0 && (ja = GetFileAttributesW(j_loc)) != INVALID_FILE_ATTRIBUTES &&
+                    (ja & FILE_ATTRIBUTE_REPARSE_POINT)) {
+                    WideCharToMultiByte(CP_UTF8, 0, j_loc, -1, u8, sizeof u8, NULL, NULL); strcat(u8, "\\pkg.zip");
+                    CHECK_EQ_INT(bbf_path_is_local(u8, &e), BBF_OK);
+                    WideCharToMultiByte(CP_UTF8, 0, j_loc, -1, u8, sizeof u8, NULL, NULL); strcat(u8, "\\inner_unc\\pkg.zip");
+                    CHECK_EQ_INT(bbf_path_is_local(u8, &e), BBF_E_FORBIDDEN);
+                    CHECK_EQ_INT(bbf_net_url_policy(u8, &e), BBF_E_FORBIDDEN);
+                    printf("junction=checked\n");
+                    RemoveDirectoryW(j_loc);
+                } else printf("junction=NOT RUN (mklink /J failed)\n");
+                RemoveDirectoryW(d_in);
+            }
             RemoveDirectoryW(l_rel); RemoveDirectoryW(l_loc); RemoveDirectoryW(l_unc);
         } else printf("symlink_unc=NOT RUN (CreateSymbolicLinkW refused: %lu)\n", (unsigned long)GetLastError());
         RemoveDirectoryW(d_loc); RemoveDirectoryW(base);

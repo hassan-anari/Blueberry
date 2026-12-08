@@ -408,6 +408,7 @@ static void topbar(bb_shell *sh) {
             /* creating content needs workspace storage (C); disabled with the reason, never a fake item */
             cui_button(ui, bb_t(sh, "home.new_content"), .variant = CUI_BUTTON_PRIMARY, .icon = CUI_ICON_PLUS, .disabled = true,
                        .tooltip = bb_t(sh, "home.storage_unavailable"));
+            bb_a11y(sh, 0, CUI_A11Y_BUTTON, bb_t(sh, "home.new_content"), "", CUI_A11Y_DISABLED);
         }
         if (sh->width >= 1400 && !sh->st->sidebar_collapsed) {
             if (cui_button(ui, bb_t(sh, "shell.search"), .variant = CUI_BUTTON_OUTLINE, .icon = CUI_ICON_SEARCH, .width = CUI_PX(300),
@@ -709,7 +710,7 @@ static const selftest_shot selftest_shots[] = {   /* uia = 1: an in-process UIA 
 };
 #define SELFTEST_SHOTS ((int)(sizeof selftest_shots / sizeof selftest_shots[0]))
 #define SELFTEST_SETTLE 45     /* frames per state: gliding highlights and fades settle */
-typedef struct selftest_cap { char dir[400]; FILE *manifest; int shot, frame, saved, walking, walk_frames, uia_run, uia_pass; } selftest_cap;
+typedef struct selftest_cap { char dir[400]; FILE *manifest; int shot, frame, saved, walking, walk_frames, uia_run, uia_pass; ULONGLONG walk_t0; } selftest_cap;
 int bb_uia_walk_start(void *hwnd, const char *tsv_path);   /* bb_uia_selftest_win32.c */
 int bb_uia_walk_poll(char *summary, size_t cap);
 
@@ -775,8 +776,12 @@ static int selftest_after(bb_shell *sh, cui_app *app, selftest_cap *c) {
     if (c->walking) {   /* the UIA client thread is reading the window; keep drawing frames for it */
         char sum[256];
         int r = bb_uia_walk_poll(sum, sizeof sum);
-        if (r < 0 && ++c->walk_frames < 1200) return 0;
-        if (r < 0) snprintf(sum, sizeof sum, "timeout FAIL");
+        if (r < 0) {   /* the walk may take a while on a large tree: wait for it (2 minutes at most), never overlap two */
+            if (!c->walk_t0) c->walk_t0 = GetTickCount64();
+            if (GetTickCount64() - c->walk_t0 < 120000) return 0;
+            snprintf(sum, sizeof sum, "timeout after 120 s FAIL");
+        }
+        c->walk_t0 = 0;
         c->walking = 0;
         c->uia_run++;
         if (r == 1) c->uia_pass++;

@@ -311,5 +311,6 @@
  "path.refused": "This location can't be used",
  "path.refused_body": "Only files on this device are supported. Network shares, mapped network drives and unsupported links are not used. Copy the file to a local folder and try again.",
  "path.invalid": "Enter a file path.",
- "path.retry": "Try again"
+ "path.retry": "Try again",
+ "show.area_ph": "Multi-line text, Persian or English"
 }

@@ -21,6 +21,7 @@ typedef struct bb_shell_settings_view {
 
 typedef struct bb_shell_showcase_view {
     char text[256], text_err[64], mixed[256];
+    char area[1024];                 /* multi-line FA/EN text area (BB-CUI-004/005 editing and composition) */
     bool sw_on, sw_off, check_on, busy;
     int seg, select;
     float slider;

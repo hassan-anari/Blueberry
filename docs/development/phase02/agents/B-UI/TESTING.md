@@ -20,7 +20,8 @@ DPI result. Manual tests below are NOT RUN until someone records the run, the ma
 | A-11 | Build gates: strict CUI patch apply (SHA-256, `--check`), CUI pin equals lock, Lucide 0.468.0 version check, icon-font glyph map, DLL allow-list, licenses in ZIP | CMake configure + CI | `release`, `debug-asserts` |
 | A-12 | Stub configuration: no native UI (`ui_native=0`), GUI exit 3 | CI `stubs` | `stubs` |
 | A-13 | Accessibility tree (BB-CUI-003): every focusable control on HOME-01/SET-01/LIB-01 in EN and FA has a name; selected nav item; named icon buttons; RTL text flagged in FA; switch toggled and nav item selected through accessibility actions; OV-03 live region reports a change once | `test_ui_a11y` (dumps `a11y_*.txt`) | `release`, `debug-asserts`, Linux native |
-| A-14 | Real UIA client on Windows: `IUIAutomation::ElementFromHandle` + `FindAll(descendants)` on the self-test window for HOME-01 EN/FA, SET-01 EN/FA, LIB-01, DIR-03, OV-03; every focusable element named, Invoke available; TSV per state | `BB_UI_SELFTEST=1` (`uia walks N/N`) | `release`, `debug-asserts` |
+| A-15 | Multi-line RTL editing and IME composition: Persian/English typing, ZWNJ, reading-order arrows, per-line Home/End, Up, composition shown but not written, commit, reconversion selecting exactly the requested range | `test_ui_textedit` (+ composition snapshots) | `release`, `debug-asserts`, Linux native |
+| A-14 | Real UIA client on Windows: `IUIAutomation::ElementFromHandle` + `FindAll(descendants)` on the self-test window for HOME-01 EN/FA, SET-01 EN/FA, LIB-01, DIR-03, OV-03; every focusable element of the app (FrameworkId CUI) named, Invoke available; TSV per state with framework column | `BB_UI_SELFTEST=1` (`uia walks N/N`) | `release`, `debug-asserts` |
 
 Commands (local): `cmake -S . -B b -G Ninja -DBB_FETCH_DEPS=ON -DCMAKE_BUILD_TYPE=Debug -DBB_ASSERTS=ON && cmake --build b && ctest --test-dir b -L ui`.
 
@@ -40,7 +41,7 @@ Commands (local): `cmake -S . -B b -G Ninja -DBB_FETCH_DEPS=ON -DCMAKE_BUILD_TYP
 | M-CLOUD-02 | UNC path and mapped network drive in the local file check | "This location can't be used" guidance; no SMB traffic | NOT RUN |
 | M-NAR-01 | Narrator over every AVAILABLE route (scan mode, Tab, Caps+arrows) | Names, roles, reading order (RTL in FA), live announcement of job changes, Invoke/Toggle work | NOT RUN (BB-CUI-003 implemented) |
 | M-AIN-01 | Accessibility Insights FastPass on HOME-01, SET-01, OV-03 | No automated rule failures, or each listed with disposition | NOT RUN |
-| M-IME-01 | Persian keyboard (standard) typing and editing in multi-line text, RTL caret | Correct shaping, caret and selection | BLOCKED until BB-CUI-005 |
-| M-IME-02 | Microsoft Japanese / Chinese IME (TSF): inline composition, candidate window at caret on 100 % and 200 % monitors, reconversion | Composition inline, candidates at caret, reconversion works | BLOCKED until BB-CUI-004 |
+| M-IME-01 | Persian keyboard (standard, incl. Shift+Space ZWNJ) typing and editing in the LIB-01 text area, RTL caret, copy/paste | Correct shaping, caret and selection | NOT RUN |
+| M-IME-02 | Microsoft Japanese / Chinese IME (TSF): inline composition, candidate window at caret on 100 % and 200 % monitors (move window between them), reconversion (Win+/ or the IME's reconvert key) | Composition inline, candidates at caret, reconversion works | NOT RUN |
 | M-PERF-01 | Idle CPU and memory on Overview for 5 minutes | Idle CPU ~0 % (no busy loop), memory recorded | NOT RUN |
 | M-CLIP-01 | Copy/paste Persian and English text | Round-trips without corruption | NOT RUN |

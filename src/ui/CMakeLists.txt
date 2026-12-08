@@ -51,11 +51,13 @@ set(BB_CUI_PATCH_DIR ${CMAKE_CURRENT_SOURCE_DIR}/third_party/cui)
 set(BB_CUI_PATCHES
   ${BB_CUI_PATCH_DIR}/0001-textarea-rtl-shaping.patch            # BB-CUI-001
   ${BB_CUI_PATCH_DIR}/0002-image-update-no-redraw-in-frame.patch  # BB-CUI-002
-  ${BB_CUI_PATCH_DIR}/0003-a11y-tree-uia-provider.patch)          # BB-CUI-003
+  ${BB_CUI_PATCH_DIR}/0003-a11y-tree-uia-provider.patch           # BB-CUI-003
+  ${BB_CUI_PATCH_DIR}/0004-ime-inline-composition-reconversion.patch) # BB-CUI-004
 set(BB_CUI_PATCH_SHA256
   7a15afbedd93d46eaf3e626c96c26e25ffbb36c6650c047bd11c3c11e395d06e
   53a8d5891410a51ea45e93be0efe58f2beaf82daa09186251601cf2183a97477
-  6b5aa398b11bd1b2459bbbb64b9d5143b81fedcb356080c60fb9d008cda33fa9)
+  6b5aa398b11bd1b2459bbbb64b9d5143b81fedcb356080c60fb9d008cda33fa9
+  f2a7199ee663e4902788ca7a1d819683516cf82d9678cd9287d7531ed280d0ec)
 foreach(p h IN ZIP_LISTS BB_CUI_PATCHES BB_CUI_PATCH_SHA256)
   file(SHA256 ${p} got)
   if(NOT got STREQUAL h)
@@ -79,13 +81,20 @@ if(WIN32)
 else()
   set(CUI_WITH_APP OFF CACHE BOOL "" FORCE)   # headless only off Windows (no X11 dependency in Phase 02)
 endif()
-# strict: --check first, no --ignore-whitespace, no fuzz; a patch that does not apply exactly fails the configure
+# strict: --check first, no --ignore-whitespace, no fuzz; a patch that does not apply exactly fails the configure.
+# In order, one at a time: a later patch may build on an earlier one (0004 extends files 0003 adds).
+set(_bb_cui_patch_cmd)
+foreach(p IN LISTS BB_CUI_PATCHES)
+  if(_bb_cui_patch_cmd)
+    list(APPEND _bb_cui_patch_cmd COMMAND)
+  endif()
+  list(APPEND _bb_cui_patch_cmd ${GIT_EXECUTABLE} apply --check ${p} COMMAND ${GIT_EXECUTABLE} apply ${p})
+endforeach()
 FetchContent_Declare(cui
   GIT_REPOSITORY ${BB_CUI_REPO}
   GIT_TAG ${BB_CUI_COMMIT}
   GIT_SHALLOW FALSE
-  PATCH_COMMAND ${GIT_EXECUTABLE} apply --check ${BB_CUI_PATCHES}
-        COMMAND ${GIT_EXECUTABLE} apply ${BB_CUI_PATCHES}
+  PATCH_COMMAND ${_bb_cui_patch_cmd}
   UPDATE_DISCONNECTED ON)
 FetchContent_MakeAvailable(cui)
 execute_process(COMMAND ${GIT_EXECUTABLE} -C ${cui_SOURCE_DIR} rev-parse HEAD OUTPUT_VARIABLE BB_CUI_HEAD OUTPUT_STRIP_TRAILING_WHITESPACE)

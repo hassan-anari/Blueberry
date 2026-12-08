@@ -1,0 +1,387 @@
+diff --git a/include/cui/cui_a11y.h b/include/cui/cui_a11y.h
+index 4ca7ae9..d5e7ebc 100644
+--- a/include/cui/cui_a11y.h
++++ b/include/cui/cui_a11y.h
+@@ -89,6 +89,18 @@ CUI_API void cui_a11y_request(cui_ctx *ui, cui_id id, cui_a11y_action action);
+ /* Live regions whose text changed in the last frame: fills up to cap ids, returns the count. */
+ CUI_API int cui_a11y_live_changes(cui_ctx *ui, cui_id *out, int cap);
+ 
++/* ---- input method (BB-CUI-004/005) ----
++ * The backend reports the composition string; the focused text field (single or multi-line, LTR or RTL) shows it
++ * inline at the caret, underlined, with the clause being converted underlined thicker, and the caret inside it.
++ * The field's buffer changes only when the input method commits (as typed text). text NULL or "" ends it. */
++CUI_API void cui_input_composition(cui_ctx *ui, const char *text, int caret, int target_start, int target_end);
++CUI_API bool cui_composition_active(cui_ctx *ui);
++/* The focused text field of the last frame, for reconversion: its text, selection (byte offsets), and whether it
++ * hides its text. False when no field has focus. Valid between frames, on the UI thread. */
++CUI_API bool cui_text_field_focused(cui_ctx *ui, const char **text, int *len, int *sel_start, int *sel_end, bool *password);
++/* Select bytes [start, end) in the focused text field (the input method is about to reconvert them). */
++CUI_API void cui_text_field_select(cui_ctx *ui, int start, int end);
++
+ #ifdef __cplusplus
+ }
+ #endif
+diff --git a/src/cui_a11y.c b/src/cui_a11y.c
+index 5dd4367..0762f16 100644
+--- a/src/cui_a11y.c
++++ b/src/cui_a11y.c
+@@ -298,3 +298,39 @@ void cui__a11y_after(cui_ctx *ui) {
+     cui__a11y *a = (cui__a11y *)ui->a11y;
+     if (a && a->req_count) run_requests(ui, a);
+ }
++
++/* ---- input method composition (BB-CUI-004) */
++void cui_input_composition(cui_ctx *ui, const char *text, int caret, int t0, int t1) {
++    int n = text ? (int)strlen(text) : 0;
++    if (n >= (int)sizeof ui->ime.text) n = 0;   /* an absurdly long composition is not shown rather than cut mid-character */
++    if (n) memcpy(ui->ime.text, text, (size_t)n);
++    ui->ime.text[n] = 0;
++    ui->ime.len = n;
++    ui->ime.caret = caret < 0 ? 0 : caret > n ? n : caret;
++    ui->ime.t0 = t0 < 0 ? 0 : t0 > n ? n : t0;
++    ui->ime.t1 = t1 < ui->ime.t0 ? ui->ime.t0 : t1 > n ? n : t1;
++    ui->caret_time = ui->time;
++    cui_request_redraw(ui);
++}
++
++bool cui_composition_active(cui_ctx *ui) { return ui->ime.len > 0; }
++
++bool cui_text_field_focused(cui_ctx *ui, const char **text, int *len, int *s0, int *s1, bool *password) {
++    if (!ui->ime.field || ui->ime.field != ui->focus || !ui->edit || !ui->ime.field_text) return false;
++    if (text) *text = ui->ime.field_text;
++    if (len) *len = ui->ime.field_len;
++    if (s0) *s0 = ui->edit->cursor < ui->edit->anchor ? ui->edit->cursor : ui->edit->anchor;
++    if (s1) *s1 = ui->edit->cursor < ui->edit->anchor ? ui->edit->anchor : ui->edit->cursor;
++    if (password) *password = ui->ime.field_password;
++    return true;
++}
++
++void cui_text_field_select(cui_ctx *ui, int start, int end) {
++    if (!ui->edit || !ui->ime.field || ui->ime.field != ui->focus) return;
++    if (start < 0) start = 0;
++    if (end > ui->ime.field_len) end = ui->ime.field_len;
++    if (end < start) end = start;
++    ui->edit->anchor = start;
++    ui->edit->cursor = end;
++    cui_request_redraw(ui);
++}
+diff --git a/src/cui_core.c b/src/cui_core.c
+index 3dd217c..b88815e 100644
+--- a/src/cui_core.c
++++ b/src/cui_core.c
+@@ -1103,6 +1103,7 @@ void cui_begin_frame(cui_ctx *ui, float dt) {
+     ui->building.screen_pointer = NULL;   /* saved positions belong to the previous frame */
+     cui__frame_arena_reset(ui);
+     cui__a11y_begin(ui);   /* BB-CUI-003 */
++    ui->ime.field = 0; ui->ime.field_text = NULL; ui->ime.field_len = 0;   /* BB-CUI-004: set again by the focused field */
+ 
+     /* swap hit lists and focus order */
+     { cui_hit *t = ui->prev_hits; ui->prev_hits = ui->hits; ui->hits = t;
+diff --git a/src/cui_internal.h b/src/cui_internal.h
+index 28e012e..c105cf7 100644
+--- a/src/cui_internal.h
++++ b/src/cui_internal.h
+@@ -729,6 +729,13 @@ struct cui_ctx {
+     int text_fx_base;              /* byte offset of the line being drawn */
+     float text_fx_line_y;
+     void *a11y;                    /* BB-CUI-003: accessibility tree state (cui_a11y.c), NULL until used */
++    /* BB-CUI-004: input method composition shown inline in the focused text field (never in its buffer) */
++    struct {
++        char text[512]; int len, caret, t0, t1;   /* bytes; t0..t1 the clause being converted */
++        const char *field_text; int field_len;    /* the focused field's text in the last frame (reconversion) */
++        cui_id field;                             /* that field */
++        bool field_password;
++    } ime;
+ };
+ /* BB-CUI-003 hooks (cui_a11y.c) */
+ void cui__a11y_begin(cui_ctx *ui);
+diff --git a/src/cui_textedit.c b/src/cui_textedit.c
+index 62fe443..fedea82 100644
+--- a/src/cui_textedit.c
++++ b/src/cui_textedit.c
+@@ -23,8 +23,16 @@ typedef struct {
+     float line_h;
+     int line_count;
+     cui_text_layout_line *lines;
++    int comp0, comp1, ct0, ct1;   /* BB-CUI-004: inline composition and its target clause in buf (bytes), 0..0 none */
+ } cui__edit_paint;
+ 
++/* BB-CUI-004: composition underline, one span; the target clause is drawn thicker */
++static void cui__comp_underline(cui_ctx *ui, const cui__edit_paint *p, float x0, float x1, float baseline, bool target) {
++    if (x1 < x0) { float t = x0; x0 = x1; x1 = t; }
++    float h = target ? 2.0f : 1.0f;
++    cui_draw_rect(ui, (cui_rect){ x0, baseline - h, CUI_MAX(1.0f, x1 - x0), h }, CUI_CORNERS(0), cui_alpha(p->text, target ? 1.0f : 0.8f));
++}
++
+ static int cui__edit_mask(char *out, int cap, int len_cp) {
+     /* bullet per code point */
+     int n = 0;
+@@ -237,6 +245,13 @@ static bool cui__paint_edit_shaped(cui_ctx *ui, cui_node *n, const cui__edit_pai
+     ui->text_unshaped = true;
+     ui->text_paragraph = saved;
+     ui->text_direction = direction;
++    for (int pass = 0; pass < 2 && p->comp1 > p->comp0; pass++) {   /* BB-CUI-004: bidi spans of the composition */
++        int a = pass ? p->ct0 : p->comp0, b = pass ? p->ct1 : p->comp1;
++        if (b <= a) continue;
++        cui_edit_span *sp = cui__frame_alloc(ui, sizeof *sp * (size_t)CUI_MAX(m.line.n, 1));
++        int count = sp ? cui__el_spans(&m.line, a, b, sp, m.line.n) : 0;
++        for (int k = 0; k < count; k++) cui__comp_underline(ui, p, x + sp[k].l, x + sp[k].r, y + fh, pass == 1);
++    }
+     if (p->focused && s1 == s0) {
+         float blink = 0.5f + 0.5f * cosf((float)p->caret_phase * 2.0f * CUI_PI / 1.06f);
+         float a = blink > 0.35f ? 1.0f : 0.0f;
+@@ -292,6 +307,11 @@ static void cui__paint_edit(cui_ctx *ui, cui_node *n, void *data) {
+                 cui_draw_rect(ui, sr, CUI_CORNERS(3), p->selection);
+             }
+             cui__draw_text_line(ui, p->font, p->size, x, y, p->text, shown, shown_len, false);
++            if (p->comp1 > p->comp0) {   /* BB-CUI-004 */
++                cui__comp_underline(ui, p, x + cui__x_at(ui, p, p->buf, p->len, p->comp0), x + cui__x_at(ui, p, p->buf, p->len, p->comp1), y + fh, false);
++                if (p->ct1 > p->ct0)
++                    cui__comp_underline(ui, p, x + cui__x_at(ui, p, p->buf, p->len, p->ct0), x + cui__x_at(ui, p, p->buf, p->len, p->ct1), y + fh, true);
++            }
+             if (p->focused && s1 == s0) {
+                 float blink = 0.5f + 0.5f * cosf((float)p->caret_phase * 2.0f * CUI_PI / 1.06f);
+                 float a = blink > 0.35f ? 1.0f : 0.0f;
+@@ -338,6 +358,13 @@ static void cui__paint_edit(cui_ctx *ui, cui_node *n, void *data) {
+                 ui->text_unshaped = true;
+                 ui->text_paragraph = saved;
+                 ui->text_direction = direction;
++                for (int pass = 0; pass < 2 && p->comp1 > p->comp0; pass++) {   /* BB-CUI-004 */
++                    int a0 = CUI_MAX(pass ? p->ct0 : p->comp0, L->start), a1 = CUI_MIN(pass ? p->ct1 : p->comp1, L->end);
++                    if (a1 <= a0) continue;
++                    cui_edit_span *sp = cui__frame_alloc(ui, sizeof *sp * (size_t)CUI_MAX(el.n, 1));
++                    int count = sp ? cui__el_spans(&el, a0 - L->start, a1 - L->start, sp, el.n) : 0;
++                    for (int q = 0; q < count; q++) cui__comp_underline(ui, p, ox + sp[q].l, ox + sp[q].r, ty + fh, pass == 1);
++                }
+                 if (p->focused && s0 == s1) {
+                     bool here = p->cursor >= L->start && (p->cursor < L->end || (p->cursor == L->end && (k == p->line_count - 1 || p->lines[k + 1].start > L->end)));
+                     if (k + 1 < p->line_count && p->cursor == p->lines[k + 1].start && p->cursor == L->end) here = false;
+@@ -366,6 +393,12 @@ static void cui__paint_edit(cui_ctx *ui, cui_node *n, void *data) {
+             int shown_len;
+             const char *shown = cui__edit_shown(ui, p, line, ll, &shown_len);
+             cui__draw_text_line(ui, p->font, p->size, r.x, ty, p->text, shown, shown_len, false);
++            for (int pass = 0; pass < 2 && p->comp1 > p->comp0; pass++) {   /* BB-CUI-004 */
++                int a0 = CUI_MAX(pass ? p->ct0 : p->comp0, L->start), a1 = CUI_MIN(pass ? p->ct1 : p->comp1, L->end);
++                if (a1 <= a0) continue;
++                cui__comp_underline(ui, p, r.x + cui__x_at(ui, p, line, ll, a0 - L->start), r.x + cui__x_at(ui, p, line, ll, a1 - L->start),
++                                    ty + fh, pass == 1);
++            }
+             if (p->focused && s0 == s1) {
+                 bool here = p->cursor >= L->start && (p->cursor < L->end || (p->cursor == L->end && (k == p->line_count - 1 || p->lines[k + 1].start > L->end)));
+                 if (k + 1 < p->line_count && p->cursor == p->lines[k + 1].start && p->cursor == L->end) here = false;
+@@ -1095,6 +1128,29 @@ int cui__text_field(cui_ctx *ui, cui_id id, char *buf, size_t cap, const cui_inp
+     p->len = len;
+     p->cursor = e->cursor; p->anchor = e->anchor;
+     p->focused = ui->focus == id;
++    p->comp0 = p->comp1 = p->ct0 = p->ct1 = 0;
++    if (p->focused) {   /* BB-CUI-004: the focused field, for reconversion; then the composition shown inline */
++        ui->ime.field = id;
++        ui->ime.field_text = p->buf;
++        ui->ime.field_len = len;
++        ui->ime.field_password = password;
++    }
++    if (p->focused && ui->ime.len > 0 && !password && !disabled && !o->read_only) {
++        int at = CUI_MIN(e->cursor, e->anchor), end = CUI_MAX(e->cursor, e->anchor);   /* replaces the selection on commit */
++        int n = len - (end - at) + ui->ime.len;
++        char *sp = cui__frame_alloc(ui, (size_t)n + 1);
++        if (sp) {
++            memcpy(sp, buf, (size_t)at);
++            memcpy(sp + at, ui->ime.text, (size_t)ui->ime.len);
++            memcpy(sp + at + ui->ime.len, buf + end, (size_t)(len - end));
++            sp[n] = 0;
++            p->buf = sp;
++            p->len = n;
++            p->comp0 = at; p->comp1 = at + ui->ime.len;
++            p->ct0 = at + ui->ime.t0; p->ct1 = at + ui->ime.t1;
++            p->cursor = p->anchor = at + ui->ime.caret;
++        }
++    }
+     p->password = password;
+     p->multiline = multiline;
+     p->scroll_x = e->scroll_x; p->scroll_y = e->scroll_y;
+@@ -1108,7 +1164,7 @@ int cui__text_field(cui_ctx *ui, cui_id id, char *buf, size_t cap, const cui_inp
+     p->line_h = line_h;
+     if (multiline) {
+         cui_rect a = area;
+-        p->line_count = cui__edit_lines(ui, font, size, p->buf, len, a.w > 0 ? a.w : 200, password, &p->lines);
++        p->line_count = cui__edit_lines(ui, font, size, p->buf, p->len, a.w > 0 ? a.w : 200, password, &p->lines);
+     }
+     an_->paint = multiline && !disabled ? cui__paint_scrollable_edit : cui__paint_edit;
+     an_->paint_data = p;
+diff --git a/src/platform/cui_app_win32.c b/src/platform/cui_app_win32.c
+index cdd1f75..0be8427 100644
+--- a/src/platform/cui_app_win32.c
++++ b/src/platform/cui_app_win32.c
+@@ -773,6 +773,109 @@ static void cui__win32_transition(cui_app *app) {
+     if (!w->swap_fast) { w->set_swap_interval(0); w->swap_fast = true; app->present_fast = true; }
+ }
+ 
++
++/* ---- BB-CUI-004: inline composition and reconversion ---------------------------------------------------- */
++#include "../../include/cui/cui_a11y.h"
++
++static char *cui__ime_utf8(const wchar_t *w, int n, int *out_len) {
++    int m = WideCharToMultiByte(CP_UTF8, 0, w, n, NULL, 0, NULL, NULL);
++    char *s = malloc((size_t)m + 1);
++    if (!s) return NULL;
++    WideCharToMultiByte(CP_UTF8, 0, w, n, s, m, NULL, NULL);
++    s[m] = 0;
++    if (out_len) *out_len = m;
++    return s;
++}
++
++/* UTF-16 units -> UTF-8 bytes of the first `units` code units of w */
++static int cui__ime_bytes(const wchar_t *w, int units) {
++    return units > 0 ? WideCharToMultiByte(CP_UTF8, 0, w, units, NULL, 0, NULL, NULL) : 0;
++}
++
++/* Reads the composition string, caret and target clause and hands them to the focused field. */
++static void cui__ime_composition(HWND hwnd, cui_ctx *ui, LPARAM lp) {
++    HIMC imc = ImmGetContext(hwnd);
++    if (!imc) return;
++    if (lp & GCS_COMPSTR) {
++        LONG bytes = ImmGetCompositionStringW(imc, GCS_COMPSTR, NULL, 0);
++        if (bytes > 0) {
++            int units = (int)(bytes / (LONG)sizeof(wchar_t));
++            wchar_t *w = malloc((size_t)bytes + sizeof(wchar_t));
++            unsigned char *attr = NULL;
++            if (w) {
++                ImmGetCompositionStringW(imc, GCS_COMPSTR, w, (DWORD)bytes);
++                w[units] = 0;
++                LONG caret = (lp & GCS_CURSORPOS) ? ImmGetCompositionStringW(imc, GCS_CURSORPOS, NULL, 0) : units;
++                int t0 = -1, t1 = -1;
++                LONG an = (lp & GCS_COMPATTR) ? ImmGetCompositionStringW(imc, GCS_COMPATTR, NULL, 0) : 0;
++                if (an > 0 && (attr = malloc((size_t)an)) != NULL) {
++                    ImmGetCompositionStringW(imc, GCS_COMPATTR, attr, (DWORD)an);
++                    for (int i = 0; i < an && i < units; i++)
++                        if (attr[i] == ATTR_TARGET_CONVERTED || attr[i] == ATTR_TARGET_NOTCONVERTED) { if (t0 < 0) t0 = i; t1 = i + 1; }
++                    free(attr);
++                }
++                int len = 0;
++                char *u = cui__ime_utf8(w, units, &len);
++                if (u) {
++                    cui_input_composition(ui, u, cui__ime_bytes(w, caret < 0 ? 0 : caret > units ? units : (int)caret),
++                                          t0 < 0 ? 0 : cui__ime_bytes(w, t0), t0 < 0 ? 0 : cui__ime_bytes(w, t1));
++                    free(u);
++                }
++                free(w);
++            }
++        } else {
++            cui_input_composition(ui, NULL, 0, 0, 0);   /* composition emptied (Backspace through it) */
++        }
++    } else if (lp & GCS_RESULTSTR) {
++        cui_input_composition(ui, NULL, 0, 0, 0);       /* committed: the result arrives as WM_CHAR */
++    }
++    ImmReleaseContext(hwnd, imc);
++}
++
++/* RECONVERTSTRING for IMR_RECONVERTSTRING / IMR_DOCUMENTFEED: the focused field's text (UTF-16) with the
++ * selection (reconvert) or the caret (document feed) as the composition. Returns the size needed or written. */
++static LRESULT cui__ime_reconvert(cui_ctx *ui, RECONVERTSTRING *rs, bool feed) {
++    const char *text;
++    int len, s0, s1;
++    bool password;
++    if (!cui_text_field_focused(ui, &text, &len, &s0, &s1, &password) || password) return 0;
++    int units = MultiByteToWideChar(CP_UTF8, 0, text, len, NULL, 0);
++    if (units > 4096) return 0;                         /* very long text: no reconversion rather than a partial one */
++    LRESULT need = (LRESULT)(sizeof(RECONVERTSTRING) + (size_t)(units + 1) * sizeof(wchar_t));
++    if (!rs) return need;
++    if (rs->dwSize < (DWORD)need) return 0;
++    wchar_t *w = (wchar_t *)((char *)rs + sizeof(RECONVERTSTRING));
++    MultiByteToWideChar(CP_UTF8, 0, text, len, w, units);
++    w[units] = 0;
++    int u0 = MultiByteToWideChar(CP_UTF8, 0, text, s0, NULL, 0);
++    int u1 = MultiByteToWideChar(CP_UTF8, 0, text, s1, NULL, 0);
++    if (feed) u0 = u1;
++    rs->dwVersion = 0;
++    rs->dwStrLen = (DWORD)units;
++    rs->dwStrOffset = sizeof(RECONVERTSTRING);
++    rs->dwCompStrLen = (DWORD)(u1 - u0);
++    rs->dwCompStrOffset = (DWORD)u0 * sizeof(wchar_t);
++    rs->dwTargetStrLen = rs->dwCompStrLen;
++    rs->dwTargetStrOffset = rs->dwCompStrOffset;
++    return need;
++}
++
++/* The IME settled on a range to reconvert: select it in the field so the result replaces exactly it. */
++static LRESULT cui__ime_confirm(cui_ctx *ui, const RECONVERTSTRING *rs) {
++    const char *text;
++    int len;
++    if (!rs || !cui_text_field_focused(ui, &text, &len, NULL, NULL, NULL)) return FALSE;
++    int units = MultiByteToWideChar(CP_UTF8, 0, text, len, NULL, 0);
++    wchar_t *w = malloc(sizeof(wchar_t) * (size_t)(units + 1));
++    if (!w) return FALSE;
++    MultiByteToWideChar(CP_UTF8, 0, text, len, w, units);
++    int a = (int)(rs->dwCompStrOffset / sizeof(wchar_t)), b = a + (int)rs->dwCompStrLen;
++    if (a < 0 || b > units || a > b) { free(w); return FALSE; }
++    cui_text_field_select(ui, cui__ime_bytes(w, a), cui__ime_bytes(w, b));
++    free(w);
++    return TRUE;
++}
++
+ /* BB-CUI-003: UI Automation provider (cui_uia_win32.c) */
+ LRESULT cui__uia_get_object(cui_ctx *ui, HWND hwnd, WPARAM wp, LPARAM lp, int *handled);
+ int cui__uia_sync(cui_ctx *ui);
+@@ -830,7 +933,7 @@ static LRESULT CALLBACK cui__win32_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM l
+     case WM_ERASEBKGND:
+         return 1;
+     case WM_DPICHANGED: {
+-        if (w) w->scale = (float)HIWORD(wp) / 96.0f;
++        if (w) { w->scale = (float)HIWORD(wp) / 96.0f; w->ime_caret_set = false; }   /* BB-CUI-004: IME re-placed at the new DPI */
+         RECT *r = (RECT *)lp;
+         SetWindowPos(hwnd, NULL, r->left, r->top, r->right - r->left, r->bottom - r->top, SWP_NOZORDER | SWP_NOACTIVATE);
+         cui_request_redraw(ui);
+@@ -934,8 +1037,38 @@ static LRESULT CALLBACK cui__win32_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM l
+     /* Text committed in an IME arrives as WM_CHAR, one UTF-16 unit at a time:
+      * DefWindowProcW turns the result string of WM_IME_COMPOSITION into
+      * WM_IME_CHAR and those into WM_CHAR, so neither is read here. */
++    case WM_IME_SETCONTEXT:
++        /* BB-CUI-004: the composition is drawn inline by the focused field; the IME keeps its candidate list */
++        if (wp) lp &= ~(LPARAM)ISC_SHOWUICOMPOSITIONWINDOW;
++        return DefWindowProcW(hwnd, msg, wp, lp);
+     case WM_IME_STARTCOMPOSITION:
+         if (w) cui__win32_place_ime(w);
++        return 0;   /* no system composition window (inline) */
++    case WM_IME_COMPOSITION:
++        cui__ime_composition(hwnd, ui, lp);
++        if (lp & GCS_RESULTSTR) break;   /* DefWindowProcW turns the result into WM_IME_CHAR -> WM_CHAR */
++        return 0;
++    case WM_IME_ENDCOMPOSITION:
++        cui_input_composition(ui, NULL, 0, 0, 0);
++        return 0;
++    case WM_IME_REQUEST:
++        switch (wp) {
++        case IMR_RECONVERTSTRING: return cui__ime_reconvert(ui, (RECONVERTSTRING *)lp, false);
++        case IMR_DOCUMENTFEED: return cui__ime_reconvert(ui, (RECONVERTSTRING *)lp, true);
++        case IMR_CONFIRMRECONVERTSTRING: return cui__ime_confirm(ui, (const RECONVERTSTRING *)lp);
++        case IMR_QUERYCHARPOSITION: {
++            IMECHARPOSITION *cp = (IMECHARPOSITION *)lp;
++            if (!w || !w->ime_caret_set || !cp || cp->dwSize < sizeof *cp) return 0;
++            POINT pt = { w->ime_caret.left, w->ime_caret.top };   /* client pixels at the window's DPI */
++            ClientToScreen(hwnd, &pt);
++            cp->pt = pt;
++            cp->cLineHeight = (UINT)(w->ime_caret.bottom - w->ime_caret.top);
++            GetClientRect(hwnd, &cp->rcDocument);
++            MapWindowPoints(hwnd, NULL, (POINT *)&cp->rcDocument, 2);
++            return TRUE;
++        }
++        default: break;
++        }
+         break;
+     case WM_SETFOCUS: case WM_KILLFOCUS: {
+         bool focused = msg == WM_SETFOCUS;
+@@ -1453,7 +1586,13 @@ void *cui__plat_native(cui_app *app) { return cui__w(app)->hwnd; }
+ 
+ void cui__plat_wait(cui_app *app, double timeout) {
+     cui__win32_sync_frame_theme(app);
+-    if (cui__uia_sync(app->ui)) timeout = 0;   /* BB-CUI-003: publish the tree, raise events; queued actions need a frame now */
++    if (cui__uia_sync(app->ui)) timeout = 0;
++    if (cui_composition_active(app->ui) && !cui_text_field_focused(app->ui, NULL, NULL, NULL, NULL, NULL)) {
++        /* BB-CUI-004: the field lost focus mid-composition: the IME drops it instead of typing into another control */
++        HIMC imc = ImmGetContext(cui__w(app)->hwnd);
++        if (imc) { ImmNotifyIME(imc, NI_COMPOSITIONSTR, CPS_CANCEL, 0); ImmReleaseContext(cui__w(app)->hwnd, imc); }
++        cui_input_composition(app->ui, NULL, 0, 0, 0);
++    }   /* BB-CUI-003: publish the tree, raise events; queued actions need a frame now */
+     if (timeout != 0) {
+         /* QS_ALLINPUT without QS_RAWINPUT: CUI does not register for raw input, and Wine
+          * leaves that bit set, which made every wait return at once */

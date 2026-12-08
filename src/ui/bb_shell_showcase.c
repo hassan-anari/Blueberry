@@ -33,6 +33,8 @@ void bb_view_showcase(bb_shell *sh) {
         bb_a11y(sh, 0, CUI_A11Y_EDIT, bb_t(sh, "show.input_err"), v->text_err, 0);
         cui_input(ui, "sc-dis", v->mixed, sizeof v->mixed, .placeholder = bb_t(sh, "show.disabled"), .disabled = true);
         bb_a11y(sh, 0, CUI_A11Y_EDIT, bb_t(sh, "show.disabled"), v->mixed, CUI_A11Y_DISABLED);
+        cui_textarea(ui, "sc-area", v->area, sizeof v->area, .placeholder = bb_t(sh, "show.area_ph"), .height = 96);
+        bb_a11y(sh, 0, CUI_A11Y_TEXTAREA, bb_t(sh, "show.area_ph"), v->area, 0);
         cui_row(ui, .gap = 16, .wrap = true) {
             cui_switch(ui, bb_t(sh, "show.normal"), &v->sw_on, .disabled = false);
             bb_a11y(sh, 0, CUI_A11Y_SWITCH, bb_t(sh, "show.normal"), "", v->sw_on ? CUI_A11Y_CHECKED : 0u);

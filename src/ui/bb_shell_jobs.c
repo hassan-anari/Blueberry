@@ -115,7 +115,7 @@ static void job_row(bb_shell *sh, const bbf_job_info *j) {
             bool hit;
             cui_push_id_int(ui, (int)(j->id & 0x7FFFFFFF));
             hit = cui_button(ui, bb_t(sh, "jobs.cancel"), .variant = CUI_BUTTON_GHOST, .size = CUI_SIZE_SM);
-            snprintf(nm, sizeof nm, "%s: %s", bb_t(sh, "jobs.cancel"), j->title[0] ? j->title : j->owner);
+            snprintf(nm, sizeof nm, "%.40s: %.127s", bb_t(sh, "jobs.cancel"), j->title[0] ? j->title : j->owner);
             bb_a11y(sh, 0, CUI_A11Y_BUTTON, nm, "", 0);
             cui_pop_id(ui);
             if (hit) bb_jobs_cancel_row(sh, j->id);

@@ -181,9 +181,9 @@ static void pkg_rows(bb_shell *sh, const bb_pkg_service *svc) {
         /* current installation = the registry's state now; nothing else (CR3-03) */
         int installed = !strcmp(r->state, "installed");
         int can_pin = installed && !svc->quarantined && svc->project_id && svc->pin;
-        char ver[80], size[32], nm[200];
+        char ver[80], size[32], nm[256];
         if (i) cui_box(ui, .width = CUI_FILL, .height = CUI_PX(1), .bg = bb_c(sh, BB_ROLE_BORDER)) {}
-        snprintf(ver, sizeof ver, "%s%s", r->version, r->active ? " \xC2\xB7 active" : "");
+        snprintf(ver, sizeof ver, "%.47s%s", r->version, r->active ? " \xC2\xB7 active" : "");
         mb(r->disk_bytes, size, sizeof size);
         cui_push_id_int(ui, i);
         cui_row(ui, .width = CUI_FILL, .gap = 12, .pad_y = 8, .align = CUI_ALIGN_CENTER) {
@@ -200,10 +200,10 @@ static void pkg_rows(bb_shell *sh, const bb_pkg_service *svc) {
                                                     : !installed ? "pkg.pin_not_installed" : "pkg.pin_tip"))) {
                 bbf_error e;
                 int rc = svc->pin(svc->pm, svc->project_id, r->id, r->version, &e);
-                snprintf(sh->pkg_note, sizeof sh->pkg_note, "%s", bb_t(sh, rc == BBF_OK ? "pkg.pinned" : "pkg.pin_refused"));
+                snprintf(sh->pkg_note, sizeof sh->pkg_note, "%.150s", bb_t(sh, rc == BBF_OK ? "pkg.pinned" : "pkg.pin_refused"));
                 sh->pkg_pin_calls++;
             }
-            snprintf(nm, sizeof nm, "%s: %s %s", bb_t(sh, "pkg.pin"), r->id, r->version);
+            snprintf(nm, sizeof nm, "%.60s: %.95s %.47s", bb_t(sh, "pkg.pin"), r->id, r->version);
             bb_a11y(sh, 0, CUI_A11Y_BUTTON, nm, "", can_pin ? 0u : CUI_A11Y_DISABLED);
         }
         cui_pop_id(ui);
@@ -231,7 +231,7 @@ static void pin_section(bb_shell *sh, const bb_pkg_service *svc) {
         char line[200], a[24], d[64];
         snprintf(a, sizeof a, "%d", ok);
         bb_digits(sh->st->locale, sh->st->digits, a, d, sizeof d);
-        snprintf(line, sizeof line, "%s %s", d, bb_t(sh, "pins.ok"));
+        snprintf(line, sizeof line, "%.40s %.150s", d, bb_t(sh, "pins.ok"));
         bb_status_line(sh, "circle-check", BB_ROLE_SUCCESS, line);
         cui_text(ui, bb_t(sh, "pins.stale"), .font = sh->f_medium, .size = 13.5f, .color = bb_c(sh, BB_ROLE_TEXT));
         if (!ns) cui_text(ui, bb_t(sh, "pins.none"), .size = 12.5f, .color = bb_c(sh, BB_ROLE_TEXT_MUTED));
@@ -239,14 +239,14 @@ static void pin_section(bb_shell *sh, const bb_pkg_service *svc) {
             char nm[200];
             cui_push_id_int(ui, 1000 + i);
             cui_row(ui, .width = CUI_FILL, .gap = 10, .align = CUI_ALIGN_CENTER) {
-                snprintf(nm, sizeof nm, "%s %s", stale[i].package_id, stale[i].version);
+                snprintf(nm, sizeof nm, "%.95s %.47s", stale[i].package_id, stale[i].version);
                 cui_text(ui, nm, .size = 13, .color = bb_c(sh, BB_ROLE_TEXT), .width = CUI_FILL, .direction = CUI_DIRECTION_LTR);
                 cui_badge(ui, stale[i].reason, .tone = CUI_TONE_NEUTRAL);
                 if (cui_button(ui, bb_t(sh, "pins.release"), .variant = CUI_BUTTON_OUTLINE, .size = CUI_SIZE_SM, .disabled = !svc->pin_release)) {
                     svc->pin_release(svc->store, stale[i].pin_id, &e);   /* only on the user's decision */
                     sh->pkg_release_calls++;
                 }
-                snprintf(nm, sizeof nm, "%s: %s %s", bb_t(sh, "pins.release"), stale[i].package_id, stale[i].version);
+                snprintf(nm, sizeof nm, "%.40s: %.95s %.47s", bb_t(sh, "pins.release"), stale[i].package_id, stale[i].version);
                 bb_a11y(sh, 0, CUI_A11Y_BUTTON, nm, "", 0);
             }
             cui_pop_id(ui);
@@ -257,7 +257,7 @@ static void pin_section(bb_shell *sh, const bb_pkg_service *svc) {
         else bb_status_line(sh, "clock", BB_ROLE_WARNING, bb_t(sh, "pins.pending_body"));
         for (i = 0; i < np && i < 16; i++) {
             char nm[200];
-            snprintf(nm, sizeof nm, "%s %s", pend[i].package_id, pend[i].version);
+            snprintf(nm, sizeof nm, "%.95s %.47s", pend[i].package_id, pend[i].version);
             cui_text(ui, nm, .size = 13, .color = bb_c(sh, BB_ROLE_TEXT_SECONDARY), .direction = CUI_DIRECTION_LTR);
         }
         sh->pins_stale_shown = ns;
@@ -339,7 +339,7 @@ void bb_view_updates(bb_shell *sh) {
 /* ------------------------------------------------------------------ OV-05 */
 void bb_ov05_open(bb_shell *sh, const char *package_id) {
     sh->ov05_open = true;
-    snprintf(sh->ov05_id, sizeof sh->ov05_id, "%s", package_id ? package_id : "");
+    snprintf(sh->ov05_id, sizeof sh->ov05_id, "%.95s", package_id ? package_id : "");
     memset(&g_ops[OP_PLAN].p, 0, sizeof g_ops[OP_PLAN].p);
     if (sh->ui) cui_request_redraw(sh->ui);
 }
@@ -360,7 +360,7 @@ void bb_ov05(bb_shell *sh) {
             double dl = -1, disk = -1;
             int n, i, offline = !bbf_net_available();
             if (plan->p.state == BB_PEND_IDLE) {
-                snprintf(plan->a, sizeof plan->a, "%s", sh->ov05_id);
+                snprintf(plan->a, sizeof plan->a, "%.95s", sh->ov05_id);
                 plan->b[0] = 0;
                 op_start(sh, OP_PLAN, bb_t(sh, "ov05.planning"), OP_TIMEOUT_LIST, 0);
             }
@@ -370,7 +370,7 @@ void bb_ov05(bb_shell *sh) {
                 for (i = 0; i < n && i < 16; i++) {
                     char nm[160];
                     mb(items[i].download_bytes, a, sizeof a);
-                    snprintf(nm, sizeof nm, "%s %s", items[i].id, items[i].version);
+                    snprintf(nm, sizeof nm, "%.95s %.47s", items[i].id, items[i].version);
                     cui_row(ui, .width = CUI_FILL, .gap = 10) {
                         bb_icon(sh, "package", 16, bb_c(sh, BB_ROLE_TEXT_SECONDARY));
                         cui_text(ui, nm, .size = 13, .color = bb_c(sh, BB_ROLE_TEXT), .width = CUI_FILL, .direction = CUI_DIRECTION_LTR);
@@ -380,7 +380,7 @@ void bb_ov05(bb_shell *sh) {
                 }
                 mb(dl, a, sizeof a);
                 mb(disk, b, sizeof b);
-                snprintf(line, sizeof line, "%s %s \xC2\xB7 %s %s", bb_t(sh, "ov05.download"), a, bb_t(sh, "ov05.disk"), b);
+                snprintf(line, sizeof line, "%.40s %.31s \xC2\xB7 %.40s %.31s", bb_t(sh, "ov05.download"), a, bb_t(sh, "ov05.disk"), b);
                 cui_text(ui, line, .size = 13, .color = bb_c(sh, BB_ROLE_TEXT_SECONDARY));
                 can_install = !offline && !svc->quarantined;
                 if (offline) bb_status_line(sh, "cloud-off", BB_ROLE_WARNING, bb_t(sh, "ov05.offline"));
@@ -391,7 +391,7 @@ void bb_ov05(bb_shell *sh) {
         cui_dialog_footer(ui) {
             if (cui_button(ui, bb_t(sh, "ov05.not_now"), .variant = CUI_BUTTON_GHOST)) sh->ov05_open = false;
             if (cui_button(ui, bb_t(sh, "ov05.install"), .variant = CUI_BUTTON_PRIMARY, .disabled = !can_install)) {
-                snprintf(g_ops[OP_INSTALL].a, sizeof g_ops[OP_INSTALL].a, "%s", sh->ov05_id);
+                snprintf(g_ops[OP_INSTALL].a, sizeof g_ops[OP_INSTALL].a, "%.95s", sh->ov05_id);
                 g_ops[OP_INSTALL].b[0] = 0;
                 op_start(sh, OP_INSTALL, bb_t(sh, "ov05.installing"), OP_TIMEOUT_NET * 10, 1);   /* continues in Job Center */
                 sh->ov05_open = false;

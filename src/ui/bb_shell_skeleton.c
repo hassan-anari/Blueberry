@@ -70,7 +70,7 @@ void bb_skeleton_chart(bb_shell *sh, int bars, int animate) {
 void bb_thinking(bb_shell *sh, const char *what) {
     char line[256];
     cui_id live;
-    snprintf(line, sizeof line, "%s%s%s", bb_t(sh, "state.thinking"), what && *what ? " " : "", what ? what : "");
+    snprintf(line, sizeof line, "%.60s%s%.180s", bb_t(sh, "state.thinking"), what && *what ? " " : "", what ? what : "");
     live = cui_box_begin(sh->ui, &(cui_box){ .id = "thinking-live", .width = CUI_FILL });
     cui_row(sh->ui, .gap = 8, .align = CUI_ALIGN_CENTER) {
         bb_icon(sh, "sparkles", 16, bb_c(sh, BB_ROLE_ACCENT));
@@ -100,7 +100,7 @@ int bb_pending_surface(bb_shell *sh, bb_pending *p, int kind, int n, const char 
     else if (st == BB_PEND_TIMED_OUT) bb_status_line(sh, "clock", BB_ROLE_WARNING, bb_t(sh, "state.timed_out"));
     else {
         char line[200];
-        snprintf(line, sizeof line, "%s (%s)", bb_t(sh, "state.failed"), bbf_status_name(p->result));
+        snprintf(line, sizeof line, "%.120s (%.60s)", bb_t(sh, "state.failed"), bbf_status_name(p->result));
         bb_status_line(sh, "circle-alert", BB_ROLE_ERROR, line);
     }
     return 0;

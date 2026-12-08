@@ -49,7 +49,7 @@ static int wait_file(const char *p, int ms) { while (ms > 0) { if (qa_file_exist
 
 /* child: hold <root> <ws> <ready-file> ; holds an open handle until it is killed or <ready-file>.release appears */
 static int child_hold(const char *root, const char *ws, const char *ready) {
-    bbf_error e; char bk[600], tmp[600], rel[700]; bbf_store_config cfg; bbf_store *s;
+    bbf_error e; char bk[600], tmp[600], rel[720]; bbf_store_config cfg; bbf_store *s;
     bbf_platform_init(&e);
     snprintf(bk, sizeof bk, "%s/backups", root); snprintf(tmp, sizeof tmp, "%s/temp", root);
     cfg = mkcfg(root, bk, tmp);
@@ -63,7 +63,7 @@ static int child_hold(const char *root, const char *ws, const char *ready) {
 }
 
 int main(int argc, char **argv) {
-    bbf_error e; char root[512], bk[600], tmp[600], ws[37], br[37], cid[37], backup[700], ready[700], rel[700];
+    bbf_error e; char root[512], bk[600], tmp[600], ws[37], br[37], cid[37], backup[700], ready[700], rel[720];
     bbf_store_config cfg; bbf_store *s; bbf_scope sc; int64_t rev = 0, rev2 = 0; int st; char *j; qa_proc p;
     if (argc == 5 && strcmp(argv[1], "hold") == 0) return child_hold(argv[2], argv[3], argv[4]);
     qa_begin("storage_mp");

@@ -15,6 +15,147 @@ static int fake_get(void *u, const char *url, size_t mx, char **d, size_t *l, bb
     (void)u; (void)url; (void)mx; (void)d; (void)l; (void)err; get_calls++; return BBF_E_NETWORK;
 }
 
+#if defined(_WIN32) && !(BBF_CONTRACT_VERSION_MAJOR == 1 && BBF_CONTRACT_VERSION_MINOR < 1)
+#include <winioctl.h>
+/* ---- F-14 (contract v1.1.0 r3): network-targeted symlinks, junctions and reparse points (A2 delta review) ---- */
+static int qa_w(const char *u8, wchar_t *w, int cap) { return MultiByteToWideChar(CP_UTF8, 0, u8, -1, w, cap) > 0; }
+/* crafted mount point (junction) with an arbitrary substitute name; no privilege needed, never touches the target */
+static int qa_mount_point(const wchar_t *dir, const wchar_t *subst) {
+    unsigned char buf[2048]; size_t sl = wcslen(subst) * 2, k; DWORD got = 0; HANDLE h; BOOL ok;
+    if (!CreateDirectoryW(dir, NULL)) return 0;
+    memset(buf, 0, sizeof buf);
+    if (16 + sl + 4 > sizeof buf) return 0;
+    buf[0] = 0x03; buf[1] = 0x00; buf[2] = 0x00; buf[3] = 0xA0;                 /* IO_REPARSE_TAG_MOUNT_POINT */
+    buf[4] = (unsigned char)((8 + sl + 4) & 0xFF); buf[5] = (unsigned char)((8 + sl + 4) >> 8);
+    buf[8] = 0; buf[9] = 0; buf[10] = (unsigned char)(sl & 0xFF); buf[11] = (unsigned char)(sl >> 8);   /* substitute */
+    buf[12] = (unsigned char)((sl + 2) & 0xFF); buf[13] = (unsigned char)((sl + 2) >> 8); buf[14] = 0; buf[15] = 0; /* print "" */
+    for (k = 0; k < sl / 2; k++) { buf[16 + 2 * k] = (unsigned char)(subst[k] & 0xFF); buf[17 + 2 * k] = (unsigned char)(subst[k] >> 8); }
+    h = CreateFileW(dir, GENERIC_WRITE, 0, NULL, OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT | FILE_FLAG_BACKUP_SEMANTICS, NULL);
+    if (h == INVALID_HANDLE_VALUE) { RemoveDirectoryW(dir); return 0; }
+    ok = DeviceIoControl(h, FSCTL_SET_REPARSE_POINT, buf, (DWORD)(8 + 8 + sl + 4), NULL, 0, &got, NULL);
+    CloseHandle(h);
+    if (!ok) { RemoveDirectoryW(dir); return 0; }
+    return 1;
+}
+static int qa_reachable(const wchar_t *p) {   /* does following the link actually reach the target? (evidence only) */
+    HANDLE h = CreateFileW(p, 0, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, NULL);
+    if (h == INVALID_HANDLE_VALUE) return 0;
+    CloseHandle(h); return 1;
+}
+typedef struct { const char *id, *why; int kind; const wchar_t *target; } qa_rp_case;   /* kind 1 dir symlink, 0 file symlink, 2 mount point */
+static void qa_reparse_suite(const char *rd) {
+    bbf_error e; char dir[512], u8[1200]; wchar_t wd[600], wl[700], wl2[700], wx[800], zt[16];
+    static const qa_rp_case net[] = {
+        { "F14-01", "dir symlink -> \\\\localhost\\C$\\Windows", 1, L"\\\\localhost\\C$\\Windows" },
+        { "F14-02", "dir symlink -> \\\\?\\UNC\\localhost\\C$\\Windows", 1, L"\\\\?\\UNC\\localhost\\C$\\Windows" },
+        { "F14-03", "dir symlink -> \\\\?\\unc\\... (lower-case NT prefix)", 1, L"\\\\?\\unc\\localhost\\C$\\Windows" },
+        { "F14-04", "dir symlink -> \\\\?\\GLOBALROOT\\Device\\Mup\\...", 1, L"\\\\?\\GLOBALROOT\\Device\\Mup\\localhost\\C$\\Windows" },
+        { "F14-05", "dir symlink -> \\\\?\\globalroot\\device\\mup\\... (lower case)", 1, L"\\\\?\\globalroot\\device\\mup\\localhost\\C$\\Windows" },
+        { "F14-06", "dir symlink -> \\\\?\\Global\\UNC\\... (Global alias)", 1, L"\\\\?\\Global\\UNC\\localhost\\C$\\Windows" },
+        { "F14-07", "dir symlink -> \\\\?\\global\\unc\\... (alias, lower case)", 1, L"\\\\?\\global\\unc\\localhost\\C$\\Windows" },
+        { "F14-08", "junction (mount point) -> \\??\\UNC\\localhost\\C$\\Windows", 2, L"\\??\\UNC\\localhost\\C$\\Windows" },
+        { "F14-09", "junction (mount point) -> \\??\\unc\\localhost\\C$\\Windows (lower case)", 2, L"\\??\\unc\\localhost\\C$\\Windows" },
+        { "F14-10", "junction (mount point) -> \\??\\Global\\UNC\\localhost\\C$\\Windows", 2, L"\\??\\Global\\UNC\\localhost\\C$\\Windows" },
+    };
+    size_t i; int ran = 0;
+    if (qa_tmpdir(dir, sizeof dir, "reparse") != 0 || !qa_w(dir, wd, 600)) { qa_blocked("F14-00", "temp dir"); return; }
+    for (i = 0; i < sizeof net / sizeof *net; i++) {
+        int made, st, reach;
+        swprintf(wl, 700, L"%ls\\n%u", wd, (unsigned)i);
+        made = net[i].kind == 2 ? qa_mount_point(wl, net[i].target) : (CreateSymbolicLinkW(wl, net[i].target, (net[i].kind ? 0x1 : 0) | 0x2) != 0);
+        if (!made) { printf("   note: %s NOT RUN (link creation refused: %lu) %s\n", net[i].id, (unsigned long)GetLastError(), net[i].why); continue; }
+        ran++;
+        swprintf(wx, 800, L"%ls\\win.ini", wl);
+        reach = qa_reachable(wx);
+        WideCharToMultiByte(CP_UTF8, 0, wx, -1, u8, sizeof u8, NULL, NULL);
+        st = bbf_path_is_local(u8, &e);
+        qa_expect(net[i].id, st == BBF_E_FORBIDDEN && bbf_net_url_policy(u8, &e) == BBF_E_FORBIDDEN,
+                  "%s: bbf_path_is_local -> %s (following it reaches the share: %s)", net[i].why, bbf_status_name(st), reach ? "yes" : "no");
+        RemoveDirectoryW(wl);
+    }
+    {   /* file symlink: the final component itself is the link */
+        swprintf(wl, 700, L"%ls\\file_link.ini", wd);
+        if (CreateSymbolicLinkW(wl, L"\\\\localhost\\C$\\Windows\\win.ini", 0x2)) {
+            int st; ran++;
+            WideCharToMultiByte(CP_UTF8, 0, wl, -1, u8, sizeof u8, NULL, NULL);
+            st = bbf_path_is_local(u8, &e);
+            qa_expect("F14-11", st == BBF_E_FORBIDDEN, "file symlink -> \\\\localhost\\C$\\Windows\\win.ini: %s", bbf_status_name(st));
+            DeleteFileW(wl);
+        } else printf("   note: F14-11 NOT RUN (%lu)\n", (unsigned long)GetLastError());
+    }
+    {   /* chains, loops, depth, and no false positives on local links */
+        int st, ok = 1; unsigned k;
+        swprintf(wl, 700, L"%ls\\chain_a", wd); swprintf(wl2, 700, L"%ls\\chain_b", wd);
+        if (CreateSymbolicLinkW(wl2, L"\\\\localhost\\C$\\Windows", 0x3) && CreateSymbolicLinkW(wl, L"chain_b", 0x3)) {
+            swprintf(wx, 800, L"%ls\\win.ini", wl); WideCharToMultiByte(CP_UTF8, 0, wx, -1, u8, sizeof u8, NULL, NULL);
+            st = bbf_path_is_local(u8, &e);
+            qa_expect("F14-12", st == BBF_E_FORBIDDEN, "relative local link -> local link -> UNC: %s", bbf_status_name(st));
+        } else printf("   note: F14-12 NOT RUN (%lu)\n", (unsigned long)GetLastError());
+        RemoveDirectoryW(wl); RemoveDirectoryW(wl2);
+        swprintf(wl, 700, L"%ls\\loop_a", wd); swprintf(wl2, 700, L"%ls\\loop_b", wd);
+        if (CreateSymbolicLinkW(wl, L"loop_b", 0x3) && CreateSymbolicLinkW(wl2, L"loop_a", 0x3)) {
+            swprintf(wx, 800, L"%ls\\x.zip", wl); WideCharToMultiByte(CP_UTF8, 0, wx, -1, u8, sizeof u8, NULL, NULL);
+            st = bbf_path_is_local(u8, &e);
+            qa_expect("F14-13", st == BBF_E_FORBIDDEN, "symlink loop fails closed: %s", bbf_status_name(st));
+        } else printf("   note: F14-13 NOT RUN (%lu)\n", (unsigned long)GetLastError());
+        RemoveDirectoryW(wl); RemoveDirectoryW(wl2);
+        /* 18 local links in a row (> depth 16) ending at a local directory: fail closed, never followed further */
+        swprintf(wl, 700, L"%ls\\real", wd); CreateDirectoryW(wl, NULL);
+        for (k = 0; k < 18 && ok; k++) {
+            wchar_t nm[700], tg[32];
+            swprintf(nm, 700, L"%ls\\d%u", wd, k);
+            if (k == 0) swprintf(tg, 32, L"real"); else swprintf(tg, 32, L"d%u", k - 1);
+            ok = CreateSymbolicLinkW(nm, tg, 0x3) != 0;
+        }
+        if (ok) {
+            swprintf(wx, 800, L"%ls\\d17\\x.zip", wd); WideCharToMultiByte(CP_UTF8, 0, wx, -1, u8, sizeof u8, NULL, NULL);
+            st = bbf_path_is_local(u8, &e);
+            qa_expect("F14-14", st == BBF_E_FORBIDDEN, "18 chained links (> depth 16) fail closed: %s", bbf_status_name(st));
+            swprintf(wx, 800, L"%ls\\d3\\x.zip", wd); WideCharToMultiByte(CP_UTF8, 0, wx, -1, u8, sizeof u8, NULL, NULL);
+            st = bbf_path_is_local(u8, &e);
+            qa_expect("F14-15", st == BBF_OK, "4 chained local links to a local directory stay allowed: %s", bbf_status_name(st));
+        } else printf("   note: F14-14/15 NOT RUN (%lu)\n", (unsigned long)GetLastError());
+        for (k = 0; k < 18; k++) { wchar_t nm[700]; swprintf(nm, 700, L"%ls\\d%u", wd, k); RemoveDirectoryW(nm); }
+        {   /* junction to a local directory (mklink /J equivalent, crafted): allowed */
+            wchar_t sub[700];
+            swprintf(wl2, 700, L"%ls\\jlocal", wd); swprintf(sub, 700, L"\\??\\%ls", wl);
+            if (qa_mount_point(wl2, sub)) {
+                swprintf(wx, 800, L"%ls\\x.zip", wl2); WideCharToMultiByte(CP_UTF8, 0, wx, -1, u8, sizeof u8, NULL, NULL);
+                st = bbf_path_is_local(u8, &e);
+                qa_expect("F14-16", st == BBF_OK, "junction to a local directory stays allowed: %s", bbf_status_name(st));
+                RemoveDirectoryW(wl2);
+            } else printf("   note: F14-16 NOT RUN (%lu)\n", (unsigned long)GetLastError());
+        }
+        RemoveDirectoryW(wl);
+    }
+    if (rd && rd[0] && rd[1] == ':') {   /* links into the mapped network drive */
+        int st;
+        swprintf(zt, 16, L"%c:\\", (wchar_t)rd[0]);
+        swprintf(wl, 700, L"%ls\\to_mapped", wd);
+        if (CreateSymbolicLinkW(wl, zt, 0x3)) {
+            ran++;
+            swprintf(wx, 800, L"%ls\\Windows\\win.ini", wl); WideCharToMultiByte(CP_UTF8, 0, wx, -1, u8, sizeof u8, NULL, NULL);
+            st = bbf_path_is_local(u8, &e);
+            qa_expect("F14-17", st == BBF_E_FORBIDDEN, "symlink -> mapped drive %s: %s", rd, bbf_status_name(st));
+            RemoveDirectoryW(wl);
+        } else printf("   note: F14-17 NOT RUN (%lu)\n", (unsigned long)GetLastError());
+        {
+            wchar_t sub[32]; swprintf(sub, 32, L"\\??\\%c:\\", (wchar_t)rd[0]);
+            swprintf(wl, 700, L"%ls\\j_mapped", wd);
+            if (qa_mount_point(wl, sub)) {
+                ran++;
+                swprintf(wx, 800, L"%ls\\Windows\\win.ini", wl); WideCharToMultiByte(CP_UTF8, 0, wx, -1, u8, sizeof u8, NULL, NULL);
+                st = bbf_path_is_local(u8, &e);
+                qa_expect("F14-18", st == BBF_E_FORBIDDEN, "junction -> \\??\\%c:\\ (mapped drive): %s", rd[0], bbf_status_name(st));
+                RemoveDirectoryW(wl);
+            } else printf("   note: F14-18 NOT RUN (%lu)\n", (unsigned long)GetLastError());
+        }
+    } else printf("   note: F14-17/18 NOT RUN (no mapped drive)\n");
+    if (!ran) qa_blocked("F14-00", "no network-targeted link could be created on this host (needs symlink privilege or developer mode)");
+    else printf("   f14_network_links_ran=%d\n", ran);
+}
+#endif
+
 int main(void) {
     bbf_error e; int i;
     static const qa_url_case cases[] = {
@@ -113,25 +254,11 @@ int main(void) {
                       rd, ok ? "" : ": accepted ", ok ? "" : p);
             (void)st;
         } else printf("   note: F09-03 NOT RUN (no mapped network drive in this environment; CI maps one)\n");
-        {   /* reparse-point bypass: a local directory symlink whose target is a UNC share */
-            char dir[512], link[600];
-            wchar_t wl[600], wt[64];
-            if (qa_tmpdir(dir, sizeof dir, "reparse") == 0) {
-                snprintf(link, sizeof link, "%s\\to-unc", dir);
-                MultiByteToWideChar(CP_UTF8, 0, link, -1, wl, 600);
-                MultiByteToWideChar(CP_UTF8, 0, "\\\\localhost\\C$\\Windows", -1, wt, 64);
-                if (CreateSymbolicLinkW(wl, wt, 0x1 | 0x2)) {
-                    int st;
-                    snprintf(p, sizeof p, "%s", "");
-                    snprintf(link + strlen(link), sizeof link - strlen(link), "\\win.ini");
-                    st = bbf_net_url_policy(link, &e);
-                    if (st == BBF_E_FORBIDDEN) qa_pass("F09-04", "path through a local symlink to a UNC share refused");
-                    else qa_open("F09-04", "path through a local directory symlink to \\\\localhost\\C$ -> %s: the policy is lexical (contract v1.1.0 "
-                                 "names UNC/device/NT/mapped-drive paths only); reparse targets are not resolved (A2 review F-14)", bbf_status_name(st));
-                    RemoveDirectoryW(wl);
-                } else printf("   note: F09-04 NOT RUN (CreateSymbolicLinkW failed: %lu)\n", (unsigned long)GetLastError());
-            }
-        }
+#if BBF_CONTRACT_VERSION_MAJOR == 1 && BBF_CONTRACT_VERSION_MINOR < 1
+        qa_unavailable("F14", "contract %s in this tree; link resolution (bbf_path_is_local) is v1.1.0", BBF_CONTRACT_VERSION);
+#else
+        qa_reparse_suite(rd);
+#endif
     }
 #endif
     return qa_end();

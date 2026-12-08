@@ -5,7 +5,7 @@
 | Role / branch | B-UI on `phase02/native-ui`, Draft PR [#14](https://github.com/hassan-anari/Blueberry/pull/14) → `phase02/integration` |
 | Baseline | Normal merge of `phase02/integration@299f3f80179af4742df9ee24bbf86e79380c92bc` (PR #17 A2, contract v1.1.0, CR-001 r4) as `aac448276039ae86ee84c3d7d0683ec067f177cf` (parents `7f09a38`, `299f3f8`). Nothing rewritten. Since then PR #20 (E-QA F-21 delta) was merged into `phase02/integration` as `e9f1bb5f278a5eb381a53b72c61e6ad020ea0ec2` (its merged Windows CI `phase02-build` passed: runs 48062855723 push and 48062866797 dispatch, release/debug-asserts/stubs success); the current integration checkpoint is `57cd39ad354ce4b2e53408ead2b2e2ca36c7c40a` (docs, `[skip ci]`). PR #20 touches no B path; this branch has not merged that integration state again (no instruction to). |
 | Contract consumed | v1.1.0 (`bbf_jobs_list`, `bbf_settings` fell_back 0/1/2, `bbf_path_is_local`). No `include/bbf/**` edits. |
-| Last verified remote SHA | In the latest `[PH02][B-UI][CHECKPOINT]` / `[READY]` comment on PR #14. |
+| Last verified remote SHA | Final-pass executable source `c49a61529c36290b68add2a64ea542f75cf103f0` (see "Final pass — verified candidate"); later commits are docs-only. Latest `[PH02][B-UI][CHECKPOINT]` comment on PR #14. |
 | Test plan | [TESTING.md](TESTING.md): automated checks and manual acceptance tests are listed separately. |
 
 ## Owned paths (OWNERSHIP.md)
@@ -227,3 +227,122 @@ B stops at the verified remediation checkpoint `28ddfd8` (owner instruction) and
 ## Owner review — 2026-12-08 (superseding next-action scheduling)
 
 The owner re-tested the `28ddfd8` artifact and accepted the overall visual direction and the four remediation items qualitatively. The measured physical-GPU idle benchmark and detailed manual matrices remain unverified. See [OWNER_REVIEW_2026-12-08.md](OWNER_REVIEW_2026-12-08.md) for the closed feedback, evidence limits, and three OPEN polish requests (Overview card alignment, native transitions, Skeleton/Thinking states). UI remains on hold while C and D finish; combine these requests with final v1.2.0 service adoption. No additional implementation, merge or release authorized.
+
+## Final pass — verified candidate (2026-12-09)
+
+Scope: owner final pass on the accepted integration baseline `870f086f012b99eb91ea14bae1f0c9896cd197df` (contract
+v1.3.0), merged into this branch as `ac1ff87`. Checkpoints 1–3 (`59e4904`, `7b6b505`, `8dc8562`) carry the service
+adoption (REQ-6, REQ-7, real settings store) and owner polish (UI-POLISH-01/02/03, SET-02/SET-05/OV-05). Checkpoint 4
+fixes the Windows release build only. No redesign, no new scope, no `include/bbf/**`, Core, QA or integration path touched.
+
+### Checkpoint 4: release build fix
+- Failure: push run [48172088925](https://github.com/hassan-anari/Blueberry/actions/runs/48172088925) and PR run
+  [48172105712](https://github.com/hassan-anari/Blueberry/actions/runs/48172105712), release job 147852679534 (and
+  147852469781): GCC `-O3 -Werror=maybe-uninitialized` in `tests/ui/test_ui_motion.c` on `dock.x` and `cr.x/y/w/h`.
+  `tk_find()` writes the rectangle only when the control is found; the test read the fields even if the lookup failed.
+- Fix (`c49a615`, test-only): both rectangles zero-initialised; the lookup index is kept and asserted (`CHECK(idx >= 0)`,
+  one new assertion for the close control); `dock.x` / `cr.*` are read only when the lookup succeeded. The trailing-edge
+  assertions (EN `dock.x > 1000`, FA `dock.x < 600`) and every other check are unchanged. No warning suppressed, no
+  flag changed, no test weakened. `test_ui_motion`: 94 passed, 0 failed (release and debug-asserts, Windows).
+
+### Stub failure (qa_cr002 JC-09) — QA observation, not a UI defect
+Push run 48172088925 stubs job 147852680074: `[FAIL] cr002/JC-09: cancel_id raced with submit/finish/release: 0 calls,
+500 submits` (the cancellation thread made no call while the 500 submissions ran); the PR run of the same head passed
+stubs. B changed neither the QA test nor Core (E-QA / A-CORE own them). Recurrence record for independent QA:
+
+| Run (head) | Job | JC-09 |
+|---|---|---|
+| 48172088925 push (`8dc8562`) | stubs 147852680074 | **FAIL**, 0 calls / 500 submits |
+| 48172105712 PR (`8dc8562` merge) | stubs 147852469193 | PASS |
+| 48176197816 push (`c49a615`) | stubs 147866740225 | PASS, 226 442 calls |
+| 48176197816 push (`c49a615`) | debug-asserts 147866740055 | PASS, 438 567 calls |
+| 48176197816 push (`c49a615`) | release 147866739601 | PASS |
+| 48176207097 PR (`c49a615` merge `4382f31`) | stubs 147866777200 / debug-asserts 147866777090 / release 147866776737 | PASS (39 758 / 427 380 / 723 114 calls) |
+
+One failure in 8 observed executions; no recurrence on the candidate. Suspected scheduling flake (the canceller thread
+not scheduled before the submit loop ends); the test may need a start barrier or a minimum-calls precondition. Owner: E-QA.
+
+### Final verification (standard matrix, no Heavy)
+| Item | Value |
+|---|---|
+| Tested executable source SHA | `c49a61529c36290b68add2a64ea542f75cf103f0` (`--version`: `source=c49a615…`) |
+| Push run | [48176197816](https://github.com/hassan-anari/Blueberry/actions/runs/48176197816): release 147866739601, debug-asserts 147866740055, stubs 147866740225 — all success |
+| PR run | [48176207097](https://github.com/hassan-anari/Blueberry/actions/runs/48176207097) (merge ref `4382f31`): release, debug-asserts, stubs — all success |
+| CTest | release and debug-asserts: 100 % of 62 passed; 5 skipped (qa_storage, qa_settings, qa_packages, qa_storage_mp, qa_registry_real: pre-existing E/config skips, real C/D services not in this tree) |
+| UI tests | all 22 `test_ui_*` passed on Windows release and debug-asserts (tokens, theme, router, i18n, contract, settings, paths, settings_store, shell, a11y, textedit, jobs, overlay, icondir, icons, idle, idle_win32_software, idle_win32_opengl, motion, loading, services, sysdll) |
+| Win32 screenshots | `screenshots 21/21` (release and debug-asserts); manifest in `evidence/ui-selftest/manifest.tsv` |
+| UIA walks | `uia walks 9/9` PASS: HOME-01 EN/FA 23/23 focusable named; SET-01 EN/FA 53/53 (14 Text pattern); LIB-01 35/35 (5 Text pattern); DIR-03 26/26; HOME-01+OV-03 26/26; SET-02 EN 26/26; SET-05 FA 26/26 |
+| Import table | system DLLs + UCRT + WINHTTP (accepted CR-002 D-01); allow-list check passed; UIAutomationCore loaded at run time via System32-only loader (unchanged) |
+| Heavy | NOT RUN (not requested) |
+
+Preserved and re-verified by the suites above: Hugeicons 4.4.0 font/lock gate and `test_ui_icons`, RTL and directional
+icons (`test_ui_icondir`), IME patch 0004 (`test_ui_textedit`), accessibility/UIA (`test_ui_a11y`, walks), secure
+System32 DLL loading (`test_ui_sysdll`), transitions and Reduce Motion (`test_ui_motion`), skeleton states
+(`test_ui_loading`), event-driven idle rendering (`test_ui_idle`, `test_ui_idle_win32_*`).
+
+### Engineering artifact (unsigned, NOT A RELEASE)
+| Item | Value |
+|---|---|
+| Actions artifact | `blueberry-ph02-win64-c49a61529c36`, id 16224173494, 15 786 546 B, digest `sha256:c6a7654c477b84b712ce05c24781b2b9f7df3bffc2b71b8e224e5381f2cc8f4f` |
+| Download | https://github.com/hassan-anari/Blueberry/actions/runs/48176197816/artifacts/16224173494 (GitHub sign-in required) |
+| ZIP | `dist/blueberry-ph02-win64-c49a61529c36.zip`, 1 282 875 B, SHA-256 `2b79a2d0ce9ee90aea11fa4f52242f3cdf8984654db1fc06cdf1319e91c9a0f6` |
+| `blueberry.exe` | 2 746 880 B, SHA-256 `d1b4d5e0d18b7af92bf2194fbc47bb8b0ba630ef4fdc83c68a93b4ec3c323bef` |
+| Installed size | 2 820 602 B (`evidence/size_inventory.json`) |
+| Evidence | same artifact: `evidence/ui-selftest/` (21 Win32 PNGs + `uia_*.tsv`), `evidence/ui/` (headless snapshots incl. dock/alignment), `SHA256SUMS.txt`, `ctest.log`, `imports.txt` |
+
+### REQ-9 (A, `bbf_ui.h`): `bbf_ui_services` composition requirements
+Contract v1.3.0 `bbf_ui_services` carries only `host`, `settings`, `jobs`. SET-02/SET-05/OV-05 therefore show "not
+connected" in the product. Additive, versioned fields requested (abi/size header grows; old callers keep working):
+- `bbf_pkgmgr *pkgmgr` — package manager (list, plan, install, import, pin, provider, `bbf_pkg_reconcile_pins`);
+  NULL = unavailable, shown with a reason, never as loading.
+- `int registry_quarantined` (or a state query) — CR-003 §6 step 1 result; when set the UI offers no pin of any kind.
+- `bbf_update *update` — `bbf_update_state_get`, `bbf_update_status_json`, `bbf_update_check`.
+- `bbf_store *workspace` + `const char *project_id` — the open workspace for `bbf_pin_list_json` / pin release and the
+  project pins are taken for; NULL = no workspace (Pin hidden).
+- The composition root must run CR-003 §6 (registry open → reconcile) before handing the handles to the UI, and keep
+  them alive for `bbf_ui_run`. `jobs` must be non-NULL whenever `pkgmgr` or `update` is (all long calls run as jobs).
+- No private B API; the UI binds the contract functions in `src/ui/bb_services.c` (`bb_pkg_service` / `bb_update_service`).
+
+### `ui.route` leading slash
+C's settings store (PR #15 @ `d0d3ac6`) validates `ui.route` paths and requires a leading `/`. B writes
+`bb-route/1|<locale>|/<path>` and restores both the slash and the legacy no-slash form; restored only when the route
+exists and is AVAILABLE, else Overview; written only on change. Any producer of `ui.route` must emit the leading slash.
+Evidence: `evidence/settings_real_store_pr15_d0d3ac6.txt`, `test_ui_settings`, `test_ui_settings_store`.
+
+### Package and update JSON consumed by the UI (cJSON; unknown keys ignored, missing values reported)
+- `bbf_pkg_list_json`: root `packages[]` with `id`, `version`, `state` (`installed` | `verification_pending` |
+  `broken` | `removing`; the registry's CURRENT state — a pin's `installed` key is never read, CR3-03), `kind`,
+  `active` (bool), `pins` (number), `disk_bytes` (number); root `verification_pending` (count).
+- Plan JSON (`bbf_pkg_plan`): root `download_bytes`, `disk_bytes`, `items[]` with `id`, `version`, `action`,
+  `download_bytes`, `disk_bytes`.
+- Reconcile report (`bbf_pkg_reconcile_pins`): root `ok`, `stale[]` and `verification_pending[]` (also tolerated as
+  entries of `stale[]` with `reason: "verification_pending"`, which are never offered for release); entries carry
+  `pin_id`, `package_id`, `version`, `reason`.
+- Update: SET-05 consumes `bbf_update_check(..., &found, ...)` (the `found` out-parameter and the return code);
+  `bbf_update_state_get` / `bbf_update_status_json` are bound but no field of the status document is displayed yet.
+
+### Remaining real-service integration dependencies
+- A: REQ-9 fields and composition-root wiring of CR-003 §6 (above).
+- C: settings store (PR #15) integrated so `ui.*` keys persist in the shipped build (today: "changes last until you
+  close the app"); `qa_settings` / `qa_storage*` currently skipped.
+- D: linkable `bbf_pkg_*`, `bbf_pkg_reconcile_pins` and `bbf_update_*` implementations (none in this tree); `qa_packages`
+  and `qa_registry_real` currently skipped. Until then SET-02/SET-05/OV-05 run only on labelled test fixtures.
+- E-QA: JC-09 flake disposition (above); independent review of BB-CUI-SEC-01.
+
+### Central Hugeicons documentation (owner-owned, not edited by B)
+Already synchronised centrally: `docs/development/phase02/DECISION_LOG.md` (PH02-DEC-021 supersedes PH02-DEC-005),
+`cmake/BBDepsLock.cmake` (`BB_HUGEICONS_URL/SHA256`), `THIRD_PARTY_NOTICES.md` (Hugeicons 4.4.0 MIT row).
+Still to update by their owners: `docs/design/DESIGN_TOKENS.json` (`icons.family`/`library` still Lucide, frozen),
+`docs/design/VISUAL_DIRECTION.md` and `docs/design/specifications/COMPONENT_SPECIFICATIONS.md` (icon family/stroke),
+`docs/phase00/DEVELOPMENT_DECISIONS.md` (Lucide reference); after PR #14 integrates: drop `BB_LUCIDE_URL/SHA256` and the
+superseded Lucide notice row; E inventory checks that may expect `Lucide-0.468.0-CUI-icon-map.tsv` (ZIP now ships
+`licenses/Hugeicons-4.4.0-icon-map.tsv`).
+
+### Not run
+All manual tests in TESTING.md §B remain **NOT RUN** on this candidate (incl. M-MOT-01, M-OV-01, M-SVC-01, M-NAR-01,
+M-IME-01/02, M-DPI-01, M-SEC-01). The physical-GPU idle benchmark (M-PERF-01/M-PERF-02) remains **NOT RUN**: CI has no
+GPU and its "opengl" probe falls back to software; no CPU/GPU utilisation figure is claimed. Heavy CI NOT RUN.
+
+### Next action
+B stops at verified candidate `c49a615` (owner instruction). No merge, no main change, no release, no Phase 03.
+Owner: manual M-* tests and the physical-GPU benchmark on the artifact above. A/C/D: REQ-9 and real services. E: JC-09.

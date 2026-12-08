@@ -1,6 +1,7 @@
 /* Core update manager against controlled GitHub Releases fixtures (loopback transport; NO live GitHub, NO release
  * publication). Every result here is a FIXTURE result, not production integration evidence. Owner: D-PACKAGES. */
 #include "pkg_fixture.h"
+#include "bbf/bbf_net.h"
 #include "bbu_update.h"
 #include "bbf_check.h"
 #include <string.h>
@@ -150,10 +151,10 @@ int main(void) {
     write_releases(repo, rels);
     fx_transport_init(&ft, repo);
 
-    /* no network at open; no transport -> unavailable, app keeps working offline */
+    /* no network at open; production path (bbf_net) without the user's authorization -> FORBIDDEN, no backoff */
     u = open_u(g_root, "1.0.0", pm, NULL, &e);
     CHECK(u != NULL && bbu_state_get(u) == BBU_IDLE && ft.requests == 0);
-    CHECK(bbu_check(u, 1, &found, &e) == BBF_E_UNAVAILABLE && !found);
+    CHECK(bbf_net_authorized() == 0 && bbu_check(u, 1, &found, &e) == BBF_E_FORBIDDEN && !found);
     bbu_close(u);
     {   /* pre-release channel is a future opt-in */
         bbu_config c; memset(&c, 0, sizeof c); c.app_root = g_root; c.temp_root = g_root; c.current_version = "1.0.0"; c.platform = "x"; c.allow_prerelease = 1;

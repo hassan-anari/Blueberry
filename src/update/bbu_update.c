@@ -225,6 +225,9 @@ out:
 /* transport errors -> bounded exponential backoff, persisted (no retry storm, no startup dependency) */
 static void backoff(bbu *u, int code) {
     int64_t b = nget(u, "backoff_ms");
+    /* only transport failures back off; "not authorized" (the user has not allowed network access) or a policy
+     * refusal is not a server problem and must not delay the user's next explicit check */
+    if (code != BBF_E_NETWORK && code != BBF_E_BUSY && code != BBF_E_TIMEOUT && code != BBF_E_INTERRUPTED) return;
     b = b ? b * 2 : 15 * 60 * 1000LL;
     if (code == BBF_E_BUSY && b < 60 * 60 * 1000LL) b = 60 * 60 * 1000LL;   /* rate limit: at least an hour */
     if (b > BBU_DAY_MS) b = BBU_DAY_MS;
@@ -249,7 +252,6 @@ int bbu_check(bbu *u, int force, int *found, bbf_error *err) {
     }
     if (!u->url[0]) return bbf_err(err, BBF_E_UNAVAILABLE, "update", "no release source configured");
     if ((rc = asset_url_ok(u->url, err)) != BBF_OK) return fail(u, err);
-    if (!u->tr) return bbf_err(err, BBF_E_UNAVAILABLE, "update", "no network transport (REQ D-01); installed features keep working offline");
     rc = pkg_net_get_small(u->tr, u->url, BBU_MAX_RELEASES_BYTES, &d, &n, err);
     nset(u, "last_check_ms", now);
     if (rc != BBF_OK) { backoff(u, rc); fail(u, err); return rc; }
@@ -359,8 +361,7 @@ int bbu_download_and_stage(bbu *u, const bbf_progress *pr, bbf_error *err) {
         const char *purl = cJSON_GetObjectItemCaseSensitive(cJSON_GetObjectItemCaseSensitive(u->st, "available"), "payload_url")->valuestring;
         volatile int never = 0;
         if ((rc = asset_url_ok(purl, err)) != BBF_OK) { pkg_manifest_free(&m.inv); return fail(u, err); }
-        if (!u->tr) { pkg_manifest_free(&m.inv); return bbf_err(err, BBF_E_UNAVAILABLE, "update", "no network transport"); }
-        rc = pkg_net_download(u->tr, purl, part, bbf_exists(part), pr && pr->cancel ? pr->cancel : &never, err);
+        rc = pkg_net_download(u->tr, purl, part, bbf_exists(part), pr && pr->cancel ? pr->cancel : &never, m.bytes, err);
         if (rc == BBF_CANCELLED || pkg_cancelled(pr)) { pkg_manifest_free(&m.inv); return bbf_err(err, BBF_CANCELLED, "update", "download cancelled; resumable"); }
         if (rc != BBF_OK) { pkg_manifest_free(&m.inv); return fail(u, err); }
         if (bbf_sha256_file(part, h, &nb) != BBF_OK || nb != m.bytes || strcmp(h, m.sha)) {

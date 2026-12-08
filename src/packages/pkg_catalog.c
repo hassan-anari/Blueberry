@@ -127,10 +127,9 @@ int bbf_pkg_catalog_fetch(bbf_pkgmgr *pm, const char *url, bbf_error *err) {
     char sigurl[PKG_PATH_MAX + 8], *data = NULL, *sig = NULL, p[PKG_PATH_MAX];
     size_t n = 0, sn = 0;
     int rc;
-    if (!pm) return bbf_err(err, BBF_E_ARG, "pkg", "NULL handle");
+    if (!pkg_handle_live(pm)) return bbf_err(err, BBF_E_ARG, "pkg", "NULL handle");
     if (!url || !*url || strlen(url) >= PKG_PATH_MAX) return bbf_err(err, BBF_E_ARG, "pkg", "catalogue URL missing or too long");
     if ((rc = bbf_net_url_policy(url, err)) != BBF_OK) return rc;            /* F-02: scheme/host/UNC policy (A) */
-    if (!pm->transport) return bbf_err(err, BBF_E_UNAVAILABLE, "pkg", "no network transport available to the package manager (REQ D-01)");
     snprintf(sigurl, sizeof sigurl, "%s.sig", url);
     if ((rc = pkg_net_get_small(pm->transport, url, PKG_MAX_CATALOG_BYTES, &data, &n, err)) != BBF_OK) goto done;
     if ((rc = pkg_net_get_small(pm->transport, sigurl, PKG_MAX_SIG_BYTES, &sig, &sn, err)) != BBF_OK) goto done;
@@ -155,7 +154,7 @@ int bbf_pkg_catalog_load_cached(bbf_pkgmgr *pm, bbf_error *err) {
     char p[PKG_PATH_MAX], *data = NULL, *sig = NULL, *base = NULL;
     size_t n = 0, sn = 0, bn = 0;
     int rc;
-    if (!pm) return bbf_err(err, BBF_E_ARG, "pkg", "NULL handle");
+    if (!pkg_handle_live(pm)) return bbf_err(err, BBF_E_ARG, "pkg", "NULL handle");
     bbf_path_join(p, sizeof p, pm->cache, "catalog.json");
     if ((rc = bbf_read_file(p, &data, &n)) != BBF_OK) return bbf_err(err, BBF_E_NOT_FOUND, "pkg", "no cached catalogue");
     bbf_path_join(p, sizeof p, pm->cache, "catalog.json.sig");
@@ -175,7 +174,7 @@ char *bbf_pkg_catalog_json(bbf_pkgmgr *pm, bbf_error *err) {
     cJSON *o, *arr;
     const cJSON *e;
     char *s, *r;
-    if (!pm) { bbf_err(err, BBF_E_ARG, "pkg", "NULL handle"); return NULL; }
+    if (!pkg_handle_live(pm)) { bbf_err(err, BBF_E_ARG, "pkg", "NULL handle"); return NULL; }
     if (!pm->catalog) { bbf_err(err, BBF_E_NOT_FOUND, "pkg", "no verified catalogue loaded"); return NULL; }
     o = cJSON_CreateObject();
     cJSON_AddNumberToObject(o, "serial", (double)pm->catalog_serial);

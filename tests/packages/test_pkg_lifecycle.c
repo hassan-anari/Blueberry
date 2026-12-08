@@ -5,6 +5,7 @@
  * incompatible, unsigned, wrong class, revoked via catalogue, bad hash, extra archive content), network failures,
  * cancellation, disk-space preflight and write faults. Owner: D-PACKAGES. */
 #include "pkg_fixture.h"
+#include "bbf/bbf_net.h"
 #include "bbf_check.h"
 #include "bbf/bbf_host.h"
 #include <stdlib.h>
@@ -150,7 +151,7 @@ int main(void) {
     bbf_free(j);
     CHECK(ft.requests == 0);
     CHECK(bbf_pkg_install(pm, "bb.font", "*", NULL, &e) == BBF_E_STATE);         /* no catalogue yet */
-    CHECK(bbf_pkg_catalog_fetch(pm, FX_URL "/catalog.json", &e) == BBF_E_UNAVAILABLE);   /* no transport */
+    CHECK(bbf_net_authorized() == 0 && bbf_pkg_catalog_fetch(pm, FX_URL "/catalog.json", &e) == BBF_E_FORBIDDEN);   /* bbf_net, not authorized */
     bbf_pkg__set_transport(pm, &ft.t);
     CHECK(bbf_pkg_catalog_fetch(pm, "http://example.com/catalog.json", &e) == BBF_E_FORBIDDEN);
     CHECK(bbf_pkg_catalog_fetch(pm, "\\\\evil\\share\\catalog.json", &e) != BBF_OK);
@@ -221,10 +222,12 @@ int main(void) {
         CHECK(bbf_pkg_native_entry(pm, "bb.mod", dll, sizeof dll, &e) == BBF_OK && strstr(dll, "mod.dll"));
         CHECK(bbf_pkg_native_entry(pm, "bb.font", dll, sizeof dll, &e) == BBF_E_UNTRUSTED);   /* data-only: never code */
         CHECK(bbf_pkg_native_entry(pm, "bb.absent", dll, sizeof dll, &e) == BBF_E_UNAVAILABLE);
-        {   /* trust gate adapter for the host */
+        {   /* public trust gate (v1.2.0 D-05, A's adapter src/app/bbf_pkg_gate.c) over D's entry verification */
             bbf_trust_gate g;
-            CHECK(bbf_pkg__trust_gate(pm, &g) == BBF_OK && g.verify_native_entry(g.user, "bb.mod", dll, sizeof dll, &e) == BBF_OK);
+            CHECK(bbf_pkg_trust_gate(pm, &g, &e) == BBF_OK && g.verify_native_entry(g.user, "bb.mod", dll, sizeof dll, &e) == BBF_OK);
+            CHECK(g.verify_native_entry(g.user, "bb.font", dll, sizeof dll, &e) == BBF_E_UNTRUSTED);   /* data class: never loads */
             CHECK(g.package_state(g.user, "bb.mod", v, sizeof v) == BBF_CAP_INSTALLED && g.package_state(g.user, "x.y", v, sizeof v) == BBF_CAP_NOT_INSTALLED);
+            CHECK(bbf_pkg_trust_gate(NULL, &g, &e) == BBF_E_ARG && g.verify_native_entry == NULL);  /* fail closed */
         }
         g_loaded = 1;
         CHECK(bbf_pkg_remove(pm, "bb.mod", NULL, 1, impact, sizeof impact, &e) == BBF_E_BUSY && strstr(impact, "loaded"));

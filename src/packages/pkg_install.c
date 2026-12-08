@@ -72,12 +72,11 @@ static int obtain_archive(bbf_pkgmgr *pm, const pkg_manifest *m, const char *bas
     }
     if ((rc = pkg_url_join(base, m->archive_url, url, sizeof url)) != BBF_OK) return bbf_err(err, rc, "pkg", "archive URL rejected");
     if ((rc = bbf_net_url_policy(url, err)) != BBF_OK) return rc;
-    if (!pm->transport) return bbf_err(err, BBF_E_UNAVAILABLE, "pkg", "no network transport (REQ D-01)");
     snprintf(part, sizeof part, "%s.part", out);
     {
         volatile int never = 0;
         volatile int *cancel = pr && pr->cancel ? pr->cancel : &never;
-        rc = pkg_net_download(pm->transport, url, part, bbf_exists(part), cancel, err);
+        rc = pkg_net_download(pm->transport, url, part, bbf_exists(part), cancel, m->archive_bytes, err);
     }
     if (rc == BBF_CANCELLED || pkg_cancelled(pr)) { return bbf_err(err, BBF_CANCELLED, "pkg", "download cancelled (partial kept for resume)"); }
     if (rc != BBF_OK) return rc;   /* .part kept: an interrupted transfer resumes on explicit retry */

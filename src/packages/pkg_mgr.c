@@ -40,19 +40,31 @@ int pkg_free_bytes(bbf_pkgmgr *pm, const char *path, uint64_t *out) {
 int pkg_cancelled(const bbf_progress *pr) { return pr && pr->cancel && *pr->cancel; }
 void pkg_progress(const bbf_progress *pr, double f, const char *stage) { if (pr && pr->report) pr->report(pr->user, f, stage); }
 
+#ifdef BBF_PKG_TEST_TRUST
+/* test-trust library only: loopback fixture transport (production uses bbf_net exclusively, pkg_net.c) */
 int bbf_pkg__set_transport(bbf_pkgmgr *pm, const bbf_transport *t) {
-    if (!pm) return BBF_E_ARG;
+    if (!pkg_handle_live(pm)) return BBF_E_ARG;
     if (t && (t->abi != 1 || t->size < (uint32_t)sizeof(bbf_transport) || !t->get_small || !t->download)) return BBF_E_INCOMPATIBLE;
     pm->transport = t;
     return BBF_OK;
 }
+#endif
 
 int bbf_pkg__set_refs(bbf_pkgmgr *pm, const pkg_refs *refs) {
-    if (!pm) return BBF_E_ARG;
+    if (!pkg_handle_live(pm)) return BBF_E_ARG;
     if (refs && !refs->referenced) return BBF_E_ARG;
     if (refs) pm->refs = *refs; else memset(&pm->refs, 0, sizeof pm->refs);
     return BBF_OK;
 }
+
+/* Live-handle registry: entry points reached through foreign adapters (trust gate, host) refuse a pointer that is not
+ * an open manager (closed, foreign or fake) instead of dereferencing it. Managers are opened/closed on the owner
+ * thread (bbf_pkg.h), so the table needs no lock. */
+#define PKG_LIVE_MAX 64
+static bbf_pkgmgr *g_live[PKG_LIVE_MAX];
+static int live_add(bbf_pkgmgr *pm) { int i; for (i = 0; i < PKG_LIVE_MAX; i++) if (!g_live[i]) { g_live[i] = pm; return 1; } return 0; }
+static void live_del(bbf_pkgmgr *pm) { int i; for (i = 0; i < PKG_LIVE_MAX; i++) if (g_live[i] == pm) g_live[i] = NULL; }
+int pkg_handle_live(const bbf_pkgmgr *pm) { int i; if (!pm) return 0; for (i = 0; i < PKG_LIVE_MAX; i++) if (g_live[i] == pm) return 1; return 0; }
 
 bbf_pkgmgr *bbf_pkg_open(const bbf_pkg_config *cfg, bbf_error *err) {
     bbf_pkgmgr *pm;
@@ -96,11 +108,13 @@ bbf_pkgmgr *bbf_pkg_open(const bbf_pkg_config *cfg, bbf_error *err) {
 #ifdef BBF_PKG_TEST_TRUST
     pkg_report(pm, "TEST TRUST LIBRARY (fixture keys only; never a production build)");
 #endif
+    if (!live_add(pm)) { cJSON_Delete(pm->reg); bbf_free(pm); bbf_err(err, BBF_E_BUSY, "pkg", "too many open package managers"); return NULL; }
     return pm;
 }
 
 void bbf_pkg_close(bbf_pkgmgr *pm) {
-    if (!pm) return;
+    if (!pkg_handle_live(pm)) return;
+    live_del(pm);
     cJSON_Delete(pm->reg);
     cJSON_Delete(pm->catalog);
     bbf_free(pm);
@@ -109,7 +123,7 @@ void bbf_pkg_close(bbf_pkgmgr *pm) {
 const char *bbf_pkg_recovery_report(bbf_pkgmgr *pm) { return pm ? pm->report : ""; }
 
 void bbf_pkg_set_loaded_query(bbf_pkgmgr *pm, int (*is_loaded)(void *user, const char *id), void *user) {
-    if (!pm) return;
+    if (!pkg_handle_live(pm)) return;
     pm->is_loaded = is_loaded;
     pm->loaded_user = user;
 }
@@ -119,7 +133,7 @@ int bbf_pkg_active(bbf_pkgmgr *pm, const char *id, char *version, size_t vcap, c
     cJSON *v, *st;
     if (version && vcap) version[0] = 0;
     if (dir && dcap) dir[0] = 0;
-    if (!pm || !id || !(a = pkg_reg_active(pm, id))) return 0;
+    if (!pkg_handle_live(pm) || !id || !(a = pkg_reg_active(pm, id))) return 0;
     v = pkg_reg_ver(pm, id, a);
     st = v ? cJSON_GetObjectItemCaseSensitive(v, "state") : NULL;
     if (!cJSON_IsString(st) || strcmp(st->valuestring, "installed")) return 0;
@@ -135,7 +149,7 @@ int bbf_pkg_active(bbf_pkgmgr *pm, const char *id, char *version, size_t vcap, c
 char *bbf_pkg_list_json(bbf_pkgmgr *pm, bbf_error *err) {
     cJSON *out, *arr, *pk, *p;
     char *s;
-    if (!pm) { bbf_err(err, BBF_E_ARG, "pkg", "NULL handle"); return NULL; }
+    if (!pkg_handle_live(pm)) { bbf_err(err, BBF_E_ARG, "pkg", "NULL handle"); return NULL; }
     out = cJSON_CreateObject();
     cJSON_AddStringToObject(out, "trust_mode", pkg_trust_is_test_build() ? "test-fixture" : "production");
     cJSON_AddNumberToObject(out, "trusted_keys", pm->trust.nkeys);
@@ -165,7 +179,7 @@ char *bbf_pkg_list_json(bbf_pkgmgr *pm, bbf_error *err) {
 int bbf_pkg_provider(bbf_pkgmgr *pm, const char *cap_id, char *package_id, size_t cap) {
     cJSON *pk, *p;
     if (package_id && cap) package_id[0] = 0;
-    if (!pm || !cap_id) return BBF_E_ARG;
+    if (!pkg_handle_live(pm) || !cap_id) return BBF_E_ARG;
     pk = cJSON_GetObjectItemCaseSensitive(pm->reg, "packages");
     cJSON_ArrayForEach(p, pk) {
         const char *act = pkg_reg_active(pm, p->string);
@@ -186,7 +200,7 @@ int bbf_pkg_provider(bbf_pkgmgr *pm, const char *cap_id, char *package_id, size_
  * contract (REQ D-03); the semantics already match C's: exact version only, a pinned version is never removed. */
 int bbf_pkg_pin(bbf_pkgmgr *pm, const char *project_id, const char *id, const char *version, bbf_error *err) {
     cJSON *pins, *o;
-    if (!pm) return bbf_err(err, BBF_E_ARG, "pkg", "NULL handle");
+    if (!pkg_handle_live(pm)) return bbf_err(err, BBF_E_ARG, "pkg", "NULL handle");
     if (!project_id || !*project_id || strlen(project_id) > 128 || !pkg_id_valid(id) || !bbf_version_package_valid(version))
         return bbf_err(err, BBF_E_ARG, "pkg", "pin needs project id, package id and an exact canonical version");
     if (!pkg_reg_ver(pm, id, version)) return bbf_err(err, BBF_E_NOT_FOUND, "pkg", "%s@%s is not installed", id, version);

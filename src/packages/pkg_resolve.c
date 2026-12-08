@@ -149,7 +149,7 @@ int bbf_pkg_plan(bbf_pkgmgr *pm, const char *id, const char *constraint, char **
     pkg_plan p;
     int rc, i;
     if (plan_json) *plan_json = NULL;
-    if (!pm) return bbf_err(err, BBF_E_ARG, "pkg", "NULL handle");
+    if (!pkg_handle_live(pm)) return bbf_err(err, BBF_E_ARG, "pkg", "NULL handle");
     rc = pkg_resolve(pm, id, constraint, &p, err);
     if (rc == BBF_OK && plan_json) {
         cJSON *o = cJSON_CreateObject(), *a = cJSON_AddArrayToObject(o, "items");

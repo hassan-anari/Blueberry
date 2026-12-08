@@ -14,7 +14,6 @@ static int fetch_manifest(bbf_pkgmgr *pm, const cJSON *e, char **mb, size_t *mn,
     *mb = *sb = NULL;
     if ((rc = pkg_url_join(pm->catalog_base, mf->valuestring, url, sizeof url)) != BBF_OK) return bbf_err(err, rc, "pkg", "manifest URL rejected");
     if ((rc = bbf_net_url_policy(url, err)) != BBF_OK) return rc;
-    if (!pm->transport) return bbf_err(err, BBF_E_UNAVAILABLE, "pkg", "no network transport (REQ D-01)");
     snprintf(surl, sizeof surl, "%s.sig", url);
     if ((rc = pkg_net_get_small(pm->transport, url, PKG_MAX_MANIFEST_BYTES, mb, mn, err)) != BBF_OK) return rc;
     bbf_sha256_hex(*mb, *mn, h);
@@ -58,7 +57,7 @@ int bbf_pkg_install(bbf_pkgmgr *pm, const char *id, const char *constraint, cons
     uint64_t freeb = 0;
     char fresh[64][PKG_ID_MAX + PKG_VER_MAX + 2];
     int nfresh = 0;
-    if (!pm) return bbf_err(err, BBF_E_ARG, "pkg", "NULL handle");
+    if (!pkg_handle_live(pm)) return bbf_err(err, BBF_E_ARG, "pkg", "NULL handle");
     if (!pm->catalog) return bbf_err(err, BBF_E_STATE, "pkg", "no verified catalogue: fetch it on explicit request first");
     if (pm->catalog_stale) return bbf_err(err, BBF_E_VERIFY, "pkg", "catalogue expired: refresh before installing (freeze protection)");
     if ((rc = pkg_resolve(pm, id, constraint, &p, err)) != BBF_OK) return rc;
@@ -97,7 +96,7 @@ int bbf_pkg_import(bbf_pkgmgr *pm, const char *dir, const char *id, const char *
     size_t mn = 0, sn = 0;
     pkg_manifest m;
     int rc;
-    if (!pm) return bbf_err(err, BBF_E_ARG, "pkg", "NULL handle");
+    if (!pkg_handle_live(pm)) return bbf_err(err, BBF_E_ARG, "pkg", "NULL handle");
     if (!dir) return bbf_err(err, BBF_E_ARG, "pkg", "no import folder");
     if ((rc = pkg_path_local(dir, "offline import folder", err)) != BBF_OK) return rc;   /* F-09: never SMB implicitly */
     if (!pkg_id_valid(id) || !bbf_version_package_valid(version)) return bbf_err(err, BBF_E_ARG, "pkg", "import needs a valid id and canonical version");
@@ -204,7 +203,7 @@ int bbf_pkg_remove(bbf_pkgmgr *pm, const char *id, const char *version, int forc
     cJSON *p, *v;
     const char *act;
     if (impact && icap) impact[0] = 0;
-    if (!pm) return bbf_err(err, BBF_E_ARG, "pkg", "NULL handle");
+    if (!pkg_handle_live(pm)) return bbf_err(err, BBF_E_ARG, "pkg", "NULL handle");
     if (!pkg_id_valid(id) || (version && *version && !bbf_version_package_valid(version))) return bbf_err(err, BBF_E_ARG, "pkg", "invalid id/version");
     if (!(p = pkg_reg_pkg(pm, id, 0))) return bbf_err(err, BBF_E_NOT_FOUND, "pkg", "%s is not installed", id);
     cJSON_ArrayForEach(v, cJSON_GetObjectItemCaseSensitive(p, "versions"))
@@ -251,7 +250,7 @@ int bbf_pkg_rollback(bbf_pkgmgr *pm, const char *id, bbf_error *err) {
     char act[PKG_VER_MAX], prev[PKG_VER_MAX], dir[PKG_PATH_MAX], payload[PKG_PATH_MAX];
     pkg_manifest m;
     int rc;
-    if (!pm) return bbf_err(err, BBF_E_ARG, "pkg", "NULL handle");
+    if (!pkg_handle_live(pm)) return bbf_err(err, BBF_E_ARG, "pkg", "NULL handle");
     if (!id || !(p = pkg_reg_pkg(pm, id, 0)) || !pkg_reg_active(pm, id)) return bbf_err(err, BBF_E_NOT_FOUND, "pkg", "%s is not installed", id ? id : "");
     bbf_strlcpy(act, pkg_reg_active(pm, id), sizeof act);
     pv = cJSON_GetObjectItemCaseSensitive(p, "previous");
@@ -274,7 +273,7 @@ int bbf_pkg_verify(bbf_pkgmgr *pm, const char *id, bbf_error *err) {
     char ver[PKG_VER_MAX], dir[PKG_PATH_MAX], payload[PKG_PATH_MAX];
     pkg_manifest m;
     int rc;
-    if (!pm) return bbf_err(err, BBF_E_ARG, "pkg", "NULL handle");
+    if (!pkg_handle_live(pm)) return bbf_err(err, BBF_E_ARG, "pkg", "NULL handle");
     if (!id || !pkg_reg_active(pm, id)) return bbf_err(err, BBF_E_NOT_FOUND, "pkg", "%s is not installed", id ? id : "");
     bbf_strlcpy(ver, pkg_reg_active(pm, id), sizeof ver);
     rc = pkg_load_installed(pm, id, ver, &m, dir, sizeof dir, err);
@@ -294,7 +293,7 @@ int bbf_pkg_native_entry(bbf_pkgmgr *pm, const char *id, char *dll_path, size_t 
     uint64_t n = 0;
     int rc, i;
     cJSON *v, *st;
-    if (!pm) return bbf_err(err, BBF_E_ARG, "pkg", "NULL handle");   /* outputs untouched on a NULL handle */
+    if (!pkg_handle_live(pm)) return bbf_err(err, BBF_E_ARG, "pkg", "NULL handle");   /* outputs untouched on a NULL handle */
     if (dll_path && cap) dll_path[0] = 0;
     if (!dll_path || !cap) return bbf_err(err, BBF_E_ARG, "pkg", "no output buffer");
     if (!id || !pkg_reg_active(pm, id)) return bbf_err(err, BBF_E_UNAVAILABLE, "pkg", "%s is not installed", id ? id : "");
@@ -320,35 +319,13 @@ int bbf_pkg_native_entry(bbf_pkgmgr *pm, const char *id, char *dll_path, size_t 
     return BBF_OK;
 }
 
-/* ------------------------------------------------------------------ host trust gate adapter (REQ D-05) */
-static int gate_verify(void *user, const char *package_id, char *dll_path, size_t cap, bbf_error *err) {
-    return bbf_pkg_native_entry((bbf_pkgmgr *)user, package_id, dll_path, cap, err);
-}
-static int gate_state(void *user, const char *package_id, char *version, size_t vcap) {
-    bbf_pkgmgr *pm = (bbf_pkgmgr *)user;
-    const char *a = pkg_reg_active(pm, package_id);
-    cJSON *v = a ? pkg_reg_ver(pm, package_id, a) : NULL, *st = v ? cJSON_GetObjectItemCaseSensitive(v, "state") : NULL;
-    if (version && vcap) version[0] = 0;
-    if (!a) return BBF_CAP_NOT_INSTALLED;
-    if (version && vcap) bbf_strlcpy(version, a, vcap);
-    if (!cJSON_IsString(st) || strcmp(st->valuestring, "installed")) return BBF_CAP_FAILED;
-    return BBF_CAP_INSTALLED;
-}
-int bbf_pkg__trust_gate(bbf_pkgmgr *pm, struct bbf_trust_gate *out) {
-    if (!pm || !out) return BBF_E_ARG;
-    memset(out, 0, sizeof *out);
-    out->abi = 1;
-    out->size = (uint32_t)sizeof *out;
-    out->user = pm;
-    out->verify_native_entry = gate_verify;
-    out->package_state = gate_state;
-    return BBF_OK;
-}
+/* D-05 (v1.2.0): the host trust gate is A's public bbf_pkg_trust_gate (src/app/bbf_pkg_gate.c), a pure adapter over
+ * bbf_pkg_native_entry + bbf_pkg_active. D's former private bbf_pkg__trust_gate was removed. */
 
 int bbf_pkg__unpin_project(bbf_pkgmgr *pm, const char *project_id) {
     cJSON *pins;
     int i, n;
-    if (!pm || !project_id) return BBF_E_ARG;
+    if (!pkg_handle_live(pm) || !project_id) return BBF_E_ARG;
     pins = cJSON_GetObjectItemCaseSensitive(pm->reg, "pins");
     n = cJSON_GetArraySize(pins);
     for (i = n - 1; i >= 0; i--) {

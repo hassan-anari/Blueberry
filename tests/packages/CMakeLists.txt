@@ -17,7 +17,9 @@ add_test(NAME test_pkg_f04_artifacts COMMAND ${CMAKE_COMMAND} -DPROD_LIB=$<TARGE
 set_tests_properties(test_pkg_f04_artifacts PROPERTIES LABELS "packages" TIMEOUT 60)
 
 function(bb_pkg_test name)
-  add_executable(${name} ${ARGN} pkg_fixture.c)
+  # the public trust-gate adapter is A's source (src/app/bbf_pkg_gate.c), compiled in unchanged: linking bbf_app would
+  # pull the PRODUCTION package library into a test-trust binary (never both in one binary).
+  add_executable(${name} ${ARGN} pkg_fixture.c ${CMAKE_SOURCE_DIR}/src/app/bbf_pkg_gate.c)
   target_link_libraries(${name} PRIVATE bb_packages_testtrust bbf_core bb_dep_cjson bb_dep_miniz bb_dep_monocypher)
   target_include_directories(${name} PRIVATE ${CMAKE_SOURCE_DIR}/tests/contract ${CMAKE_SOURCE_DIR}/src/packages
                              ${CMAKE_SOURCE_DIR}/src/update ${CMAKE_CURRENT_SOURCE_DIR})
@@ -37,3 +39,6 @@ foreach(_t ${_pkg_tests})
     bb_pkg_test(${_n} ${_t})
   endif()
 endforeach()
+if(WIN32 AND TARGET test_pkg_net)
+  target_link_libraries(test_pkg_net PRIVATE ws2_32)
+endif()

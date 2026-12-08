@@ -171,7 +171,7 @@ out:
 
 /* ------------------------------------------------------------------ public trust API */
 int bbf_pkg_trust_add(bbf_pkgmgr *pm, const char *key_id, const char *pub_hex, const char *allow, bbf_error *err) {
-    if (!pm) return bbf_err(err, BBF_E_ARG, "pkg", "NULL handle");
+    if (!pkg_handle_live(pm)) return bbf_err(err, BBF_E_ARG, "pkg", "NULL handle");
 #ifdef BBF_PKG_TEST_TRUST
     return bbf_pkg__test_trust_add_ex(pm, key_id, pub_hex, allow, 0, 0, err);
 #else
@@ -182,7 +182,7 @@ int bbf_pkg_trust_add(bbf_pkgmgr *pm, const char *key_id, const char *pub_hex, c
 }
 
 int bbf_pkg_trust_count(bbf_pkgmgr *pm) {
-    if (!pm) return BBF_E_ARG;
+    if (!pkg_handle_live(pm)) return BBF_E_ARG;
     return pm->trust.nkeys;
 }
 
@@ -192,7 +192,7 @@ int bbf_pkg__test_trust_add_ex(bbf_pkgmgr *pm, const char *key_id, const char *p
     pkg_key *k;
     unsigned bits;
     int i;
-    if (!pm || !key_id || !pub_hex) return bbf_err(err, BBF_E_ARG, "pkg", "bad arguments");
+    if (!pkg_handle_live(pm) || !key_id || !pub_hex) return bbf_err(err, BBF_E_ARG, "pkg", "bad arguments");
     if (strncmp(key_id, "test-", 5) || strlen(key_id) >= 64) return bbf_err(err, BBF_E_ARG, "pkg", "fixture key ids must start with \"test-\"");
     if (!hexlen_ok(pub_hex, 64)) return bbf_err(err, BBF_E_ARG, "pkg", "public key must be 64 lowercase hex");
     if (pkg_allow_parse(allow, &bits) != BBF_OK) return bbf_err(err, BBF_E_ARG, "pkg", "bad allow list \"%s\"", allow ? allow : "");

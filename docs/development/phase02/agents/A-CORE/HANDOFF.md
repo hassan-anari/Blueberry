@@ -195,3 +195,21 @@ configs. `test_url_policy` 184/0 with `nt_namespace`, `volume_guid_link`, `junct
 debug-asserts 16134776930, stubs 16134796780.
 
 **Next action:** STOP. E review of `0309cf9` for A2 GO. Do not merge PR #17 before E GO and owner instruction.
+
+---
+
+## Integration checkpoint + CR-002 (2026-12-08)
+
+**Integration (owner-authorized):** PR #17 merged as `299f3f8` (parents `ce331fd`, `70e762d`; heavy run 48062425654 PASS);
+E PR #20 merged as `e9f1bb5` (parents `299f3f8`, `252ef3b`; heavy run 48062866797 PASS, qa_net_policy 66/0); docs
+acceptance record `57cd39a` (CR-001 + PH02-DEC-019 ACCEPTED). `phase02/core` fast-forwarded to `57cd39a`.
+
+**CR-002 (contract v1.2.0, additive):** branch `phase02/core-cr002` → separate Draft PR to integration. See
+`contracts/CR-002.md` for the design, the ownership/dependency boundaries and the E checklist. New A files:
+`include/bbf/bbf_{net,file,update,activation}.h`, `src/platform/bbf_{net,net_winhttp,net_posix,file,activation}.c`,
+`src/platform/bbf_net_internal.h`, `src/app/{bbf_pkg_gate,launcher_main}.c`, tests `tests/core/test_{net,file,activation,trust_gate}.c`,
+fixture `tests/fixtures/test_child`. Changed: `bbf_pkg.h` (+`bbf_pkg_trust_gate`), `bbf_contract.h` (1.2.0),
+`bbf_platform.c` (+internal getter), `src/app/bbf_app.c` (wiring), root/tests CMake, CI gates.
+
+**Next action:** E review of the exact CR-002 head; then D adopts (`bbf_net_transport`, `bbf_file`, `bbf_update`,
+`bbf_activation`). Do not integrate before E GO and owner instruction.

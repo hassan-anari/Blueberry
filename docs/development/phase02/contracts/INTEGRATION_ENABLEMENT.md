@@ -90,6 +90,16 @@ results (loopback transport, fixture releases, test trust) are never production 
 | D-08 | launcher/restart helper + Windows evidence for versioned EXE/DLL activation | **Not in this round** (production updater). Stays **BLOCKED / NOT RUN**; the related P0 acceptance items are not waived. | BLOCKED | owner schedules after CR-002 |
 | F-08 | shared strict SemVer | **Resolved** (CR-001 item 4 + r2 F-13/F-15/F-17). D must use `bbf_version_package_valid` for package versions and `bbf_version_identical` for identity. | RESOLVED | D aligns manifests/catalogue/pins |
 
+## D requests — CR-002 status (2026-12-08, contract v1.2.0 proposal, pending E review)
+
+| Request | CR-002 disposition | Status |
+|---|---|---|
+| D-01 | `bbf_net.h`: authorized WinHTTP transport, policy and metadata; `bbf_net_transport()` adapter for D's existing seam | IMPLEMENTED (A), pending E; D adoption is D's |
+| D-02 | `bbf_file.h`: bounded no-follow streaming + `bbf_path_is_link` | IMPLEMENTED (A), pending E; D streaming extraction is D's |
+| D-05 | `bbf_pkg_trust_gate` (A adapter) + `src/app` wiring, fail-closed without a package manager | IMPLEMENTED (A), pending E |
+| D-07 | `bbf_update.h` public interface | INTERFACE (A), implementation D |
+| D-08 | `bbf_activation.h` + `blueberry-launcher` (Core portions) | IMPLEMENTED (A), pending E; D policy portions and clean-machine EXE/DLL upgrade evidence remain D / Phase 09; P0 not waived |
+
 ## F-22 — cloud-file placeholders (owner disposition 2026-12-08, CR-001 r4)
 
 Phase 02 keeps the fail-closed behaviour: a path through a cloud placeholder (OneDrive/Files On-Demand and any other

@@ -72,16 +72,43 @@ int main(void) {
         for (k = 0; k < sizeof c / sizeof *c; k++) if (bbf_version_satisfies("0.5.0", c[k])) { ok = 0; snprintf(bad, sizeof bad, "\"%s\"", c[k]); }
         qa_expect("VS-10", ok, "empty alternative fails closed (header: malformed constraints fail closed)%s%s", ok ? "" : "; 0.5.0 satisfied ", bad);
     }
-    if (bbf_version_satisfies("0.5.0", "") || bbf_version_satisfies("0.5.0", "   "))
-        qa_open("VS-11", "empty / whitespace-only constraint matches every version; bbf_core.h does not define it (decide: same as \"*\" or fail closed)");
-    else qa_pass("VS-11", "empty constraint does not match");
-    {   /* pre-release admission must be stated: tilde/caret exclude other tuples' pre-releases, plain ranges admit them */
-        int tilde = bbf_version_satisfies("1.2.4-rc.1", "~1.2.3"), range = bbf_version_satisfies("1.2.4-rc.1", ">=1.2.3 <1.3.0"),
-            plain = bbf_version_satisfies("1.3.0-beta", ">=1.2.3");
-        if (tilde != range)
-            qa_open("VS-12", "pre-release admission differs by operator: ~1.2.3 -> %d, >=1.2.3 <1.3.0 -> %d, >=1.2.3 admits 1.3.0-beta -> %d; "
-                    "bbf_core.h must state the rule (D update eligibility depends on it)", tilde, range, plain);
-        else qa_pass("VS-12", "pre-release admission consistent across operators (%d)", tilde);
+    {   /* r3 (F-15/F-17): NULL, empty, whitespace-only and malformed ranges are INVALID and match nothing */
+        static const char *bad_r[] = { "", " ", "   ", "||", ">=1.0.0 ||", "|| >=1.0.0", ">=1.0.0 || || <0.1.0", ">= 1.0.0", "=1", "=1.2",
+            ">1", "<=1", "1", "===1.2.3", "=>1.0.0", "!1.0.0", "^v1", "^01", ">=1.0.0-", "1.2.3 - 2.0.0", "x", "*.*", "1.x",
+            ">=1.0.0 garbage", ">=1.0.0\t<2.0.0", ">=1.0.0 || <0.5.0 || " };
+        static const char *good_r[] = { "*", ">=1.2 <2", "^1", "~1.2", "==1.2.3", ">=1.0.0 || *", "<0.0.0", "^0.0.0", ">=1.2.4-rc.0 <1.3.0" };
+        ok = 1; bad[0] = 0;
+        for (k = 0; k < sizeof bad_r / sizeof *bad_r; k++)
+            if (bbf_version_range_valid(bad_r[k]) || bbf_version_satisfies("1.2.3", bad_r[k]) || bbf_version_satisfies("0.0.1", bad_r[k])) { ok = 0; snprintf(bad, sizeof bad, "\"%s\"", bad_r[k]); }
+        qa_expect("VS-11", ok && !bbf_version_range_valid(NULL) && !bbf_version_satisfies("1.2.3", NULL),
+                  "r3: NULL/empty/whitespace/empty-alternative/malformed ranges are invalid and match nothing%s%s", ok ? "" : "; accepted ", bad);
+        ok = 1;
+        for (k = 0; k < sizeof good_r / sizeof *good_r; k++) if (!bbf_version_range_valid(good_r[k])) { ok = 0; snprintf(bad, sizeof bad, "\"%s\"", good_r[k]); }
+        qa_expect("VS-14", ok, "r3: well-formed ranges are valid%s%s", ok ? "" : "; rejected ", bad);
+    }
+    {   /* r3 single pre-release rule: admitted only when the same alternative names a pre-release on the same M.m.p */
+        qa_expect("VS-12", !bbf_version_satisfies("1.2.4-rc.1", "~1.2.3") && !bbf_version_satisfies("1.2.4-rc.1", ">=1.2.3 <1.3.0") &&
+                  !bbf_version_satisfies("1.2.4-rc.1", "*") && bbf_version_satisfies("1.2.4-rc.1", ">=1.2.4-rc.0 <1.3.0") &&
+                  !bbf_version_satisfies("1.3.0-beta", ">=1.2.4-rc.0") && bbf_version_satisfies("1.2.4", ">=1.2.4-rc.0") &&
+                  !bbf_version_satisfies("2.0.0-alpha", "<2.0.0") && !bbf_version_satisfies("2.0.0-alpha", "^1.2.3") &&
+                  bbf_version_satisfies("2.0.0-beta", "^2.0.0-alpha") && !bbf_version_satisfies("2.0.1-beta", "^2.0.0-alpha") &&
+                  bbf_version_satisfies("1.2.4-rc.1", "<1.0.0 || >=1.2.4-rc.0 <1.3.0") && !bbf_version_satisfies("1.2.4-rc.1", ">=1.2.4-rc.0 <1.3.0 junk"),
+                  "r3: one pre-release admission rule for every operator (incl. *, ^, ~, <, alternatives)");
+        qa_expect("VS-15", bbf_version_satisfies("1.9.9", "~1") && !bbf_version_satisfies("2.0.0", "~1") && bbf_version_satisfies("0.9.9", "^0") &&
+                  !bbf_version_satisfies("1.0.0", "^0") && bbf_version_satisfies("0.2.9", "^0.2") && !bbf_version_satisfies("0.3.0", "^0.2") &&
+                  bbf_version_satisfies("0.0.3", "^0.0.3") && !bbf_version_satisfies("0.0.4", "^0.0.3"),
+                  "r3: partial caret/tilde bounds as documented (~1 = <2.0.0, ^0 = <1.0.0, ^0.2 = <0.3.0, ^0.0.3 = <0.0.4)");
+    }
+    {   /* F-13: package identity is the exact canonical string without build metadata, never precedence equality */
+        qa_expect("VS-16", bbf_version_package_valid("1.2.3") && bbf_version_package_valid("1.2.3-rc.1") && !bbf_version_package_valid("1.2.3+b") &&
+                  !bbf_version_package_valid("v1.2.3") && !bbf_version_package_valid("") && !bbf_version_package_valid(NULL),
+                  "package versions: canonical SemVer without build metadata");
+        qa_expect("VS-17", bbf_version_identical("1.2.3", "1.2.3") && bbf_version_identical("1.2.3-rc.1", "1.2.3-rc.1") &&
+                  !bbf_version_identical("1.2.3", "1.2.3+b") && !bbf_version_identical("1.2.3+b", "1.2.3+b") &&
+                  !bbf_version_identical("v1.2.3", "v1.2.3") && !bbf_version_identical("01.2.3", "01.2.3") &&
+                  !bbf_version_identical("1.2.3", "1.2.3-rc.1") && !bbf_version_identical("1.2.3", NULL) && !bbf_version_identical(NULL, NULL) &&
+                  bbf_version_cmp("1.2.3+a", "1.2.3+b") == 0,
+                  "identity is byte-exact on package-valid versions only; cmp()==0 (build metadata ignored) is not identity");
     }
     /* downgrade guard as a consumer would write it: accept only cmp(candidate, installed) > 0 with a valid candidate */
     qa_expect("VS-13", !(bbf_version_valid("v2.0.0") && bbf_version_cmp("v2.0.0", "1.0.0") > 0) && bbf_version_cmp("1.0.0-rc.1", "1.0.0") < 0 &&

@@ -136,6 +136,10 @@ static void paint_nav(cui_ctx *ui, cui_rect r, void *user) {
     }
 }
 
+void bb_a11y(bb_shell *sh, cui_id id, int role, const char *name, const char *value, unsigned state) {
+    cui_a11y(sh->ui, id, (cui_a11y_role)role, name, value, state);
+}
+
 bool bb_nav_row(bb_shell *sh, const char *id, const char *icon, const char *label, const char *tag, bool selected,
                 bool disabled, bool collapsed) {
     cui_ctx *ui = sh->ui;
@@ -165,6 +169,11 @@ bool bb_nav_row(bb_shell *sh, const char *id, const char *icon, const char *labe
     if (r.hovered && !selected && !disabled) {
         /* hover overlay drawn next frame through the fill (cheap and calm) */
         cui_request_redraw(ui);
+    }
+    {
+        char nm[160];
+        snprintf(nm, sizeof nm, "%s%s%s", label, tag ? ", " : "", tag ? tag : "");
+        bb_a11y(sh, cid, CUI_A11Y_LIST_ITEM, nm, "", (selected ? CUI_A11Y_SELECTED : 0u) | (disabled ? CUI_A11Y_DISABLED : 0u));
     }
     if (cui_focused_id(ui) == cid) bb_note_focus(sh, label);
     if (collapsed || disabled) cui_tooltip(ui, disabled ? bb_t(sh, "nav.editor_tip") : label);
@@ -329,8 +338,10 @@ static void sidebar(bb_shell *sh) {
                 cui_text(ui, bb_identity_short(sh->st->locale), .font = sh->f_semibold, .size = 19, .color = bb_c(sh, BB_ROLE_TEXT), .nowrap = true);
                 cui_spacer(ui);
             }
-            if (cui_icon_button(ui, collapsed ? CUI_ICON_CHEVRONS_RIGHT : CUI_ICON_CHEVRONS_LEFT, .size = CUI_SIZE_SM,
-                                .tooltip = bb_t(sh, collapsed ? "shell.expand" : "shell.collapse"))) {
+            bool hit = cui_icon_button(ui, collapsed ? CUI_ICON_CHEVRONS_RIGHT : CUI_ICON_CHEVRONS_LEFT, .size = CUI_SIZE_SM,
+                                       .tooltip = bb_t(sh, collapsed ? "shell.expand" : "shell.collapse"));
+            bb_a11y(sh, 0, CUI_A11Y_BUTTON, bb_t(sh, collapsed ? "shell.expand" : "shell.collapse"), "", 0);
+            if (hit) {
                 sh->st->sidebar_collapsed = !collapsed;
                 bb_ui_state_save_ui(sh->st, "ui.sidebar_collapsed");
             }
@@ -368,6 +379,12 @@ static void sidebar(bb_shell *sh) {
     cui_box(ui, .width = CUI_PX(1), .height = CUI_FILL, .bg = bb_c(sh, BB_ROLE_BORDER)) {}
 }
 
+/* icon-only controls have no text for the accessible name: name them from their tooltip (BB-CUI-003) */
+static bool named(bb_shell *sh, bool hit, const char *name, bool disabled) {
+    bb_a11y(sh, 0, CUI_A11Y_BUTTON, name, "", disabled ? CUI_A11Y_DISABLED : 0u);
+    return hit;
+}
+
 static void topbar(bb_shell *sh) {
     cui_ctx *ui = sh->ui;
     const bb_location *loc = bb_router_current(&sh->st->router);
@@ -379,8 +396,9 @@ static void topbar(bb_shell *sh) {
     if (loc->index == bb_router_find_id("HOME-01")) sub = sh->today;
     else if (loc->index < BB_SCREEN_COUNT && !strcmp(bb_gen_screens[loc->index].module, "Settings")) { title = bb_t(sh, "set.title"); sub = bb_t(sh, "set.sub"); }
     cui_row(ui, .height = CUI_PX(74), .width = CUI_FILL, .pad_x = 26, .gap = 10, .align = CUI_ALIGN_CENTER) {
-        if (cui_icon_button(ui, bb_rtl(sh) ? CUI_ICON_ARROW_RIGHT : CUI_ICON_ARROW_LEFT, .size = CUI_SIZE_SM,
-                            .tooltip = bb_t(sh, "shell.back"), .shortcut = "Alt Left", .disabled = sh->st->router.pos == 0))
+        if (named(sh, cui_icon_button(ui, bb_rtl(sh) ? CUI_ICON_ARROW_RIGHT : CUI_ICON_ARROW_LEFT, .size = CUI_SIZE_SM,
+                                      .tooltip = bb_t(sh, "shell.back"), .shortcut = "Alt Left", .disabled = sh->st->router.pos == 0),
+                  bb_t(sh, "shell.back"), sh->st->router.pos == 0))
             bb_router_back(&sh->st->router);
         bb_page_title(sh, title, sub);
         cui_spacer(ui);
@@ -395,15 +413,22 @@ static void topbar(bb_shell *sh) {
             if (cui_button(ui, bb_t(sh, "shell.search"), .variant = CUI_BUTTON_OUTLINE, .icon = CUI_ICON_SEARCH, .width = CUI_PX(300),
                            .shortcut = "Ctrl K"))
                 sh->search_open = true;
-        } else if (cui_icon_button(ui, CUI_ICON_SEARCH, .tooltip = bb_t(sh, "shell.search"), .shortcut = "Ctrl K")) {
+        } else if (named(sh, cui_icon_button(ui, CUI_ICON_SEARCH, .tooltip = bb_t(sh, "shell.search"), .shortcut = "Ctrl K"),
+                         bb_t(sh, "shell.search"), false)) {
             sh->search_open = true;
         }
-        if (cui_icon_button(ui, CUI_ICON_LIST_CHECKS, .tooltip = bb_t(sh, "shell.jobs"))) { sh->jobs_open = !sh->jobs_open; sh->jobs_tab = 0; }
+        if (named(sh, cui_icon_button(ui, CUI_ICON_LIST_CHECKS, .tooltip = bb_t(sh, "shell.jobs")), bb_t(sh, "shell.jobs"), false)) {
+            sh->jobs_open = !sh->jobs_open;
+            sh->jobs_tab = 0;
+        }
         if (cui_focused_id(ui) == cui_last_id(ui)) bb_note_focus(sh, bb_t(sh, "shell.jobs"));
         bb_job_center(sh);             /* OV-03 popover anchored to the jobs button (frozen design) */
-        if (cui_icon_button(ui, CUI_ICON_BELL, .tooltip = bb_t(sh, "shell.notifications"))) { sh->jobs_open = true; sh->jobs_tab = 1; }
-        cui_icon_button(ui, CUI_ICON_CIRCLE_HELP, .tooltip = bb_t(sh, "shell.help"), .disabled = true);
-        cui_icon_button(ui, CUI_ICON_CIRCLE_USER, .tooltip = bb_t(sh, "shell.account"), .disabled = true);
+        if (named(sh, cui_icon_button(ui, CUI_ICON_BELL, .tooltip = bb_t(sh, "shell.notifications")), bb_t(sh, "shell.notifications"), false)) {
+            sh->jobs_open = true;
+            sh->jobs_tab = 1;
+        }
+        named(sh, cui_icon_button(ui, CUI_ICON_CIRCLE_HELP, .tooltip = bb_t(sh, "shell.help"), .disabled = true), bb_t(sh, "shell.help"), true);
+        named(sh, cui_icon_button(ui, CUI_ICON_CIRCLE_USER, .tooltip = bb_t(sh, "shell.account"), .disabled = true), bb_t(sh, "shell.account"), true);
     }
 }
 
@@ -464,7 +489,8 @@ static void agent_dock(bb_shell *sh) {
             bb_icon(sh, "sparkles", 18, bb_c(sh, BB_ROLE_ACCENT));
             cui_text(ui, bb_t(sh, "agent.title"), .font = sh->f_semibold, .size = 16.5f, .color = bb_c(sh, BB_ROLE_TEXT));
             cui_spacer(ui);
-            if (cui_icon_button(ui, CUI_ICON_X, .size = CUI_SIZE_SM, .tooltip = bb_t(sh, "common.close"))) sh->dock_open = false;
+            if (named(sh, cui_icon_button(ui, CUI_ICON_X, .size = CUI_SIZE_SM, .tooltip = bb_t(sh, "common.close")), bb_t(sh, "common.close"), false))
+                sh->dock_open = false;
         }
         cui_badge(ui, bb_t(sh, "ph.title"), .tone = CUI_TONE_NEUTRAL);
         cui_text(ui, bb_t(sh, "agent.unavailable"), .size = 13.5f, .color = bb_c(sh, BB_ROLE_TEXT_SECONDARY));
@@ -670,20 +696,22 @@ static int os_dark_now(void) {
  * Output: $BB_UI_SELFTEST_DIR, else ./evidence/ui-selftest when ./evidence exists (the CI evidence folder), else no
  * screenshots (frames only). Each file is listed in manifest.tsv with the size the window really had. This is visual
  * evidence of the native build, not an input, IME, Narrator or DPI test. */
-typedef struct selftest_shot { const char *route; int light, fa, w, h, collapsed, jobs; } selftest_shot;
-static const selftest_shot selftest_shots[] = {
-    { "HOME-01", 0, 0, 1600, 1000, 0, 0 }, { "HOME-01", 1, 0, 1600, 1000, 0, 0 },
-    { "HOME-01", 0, 1, 1600, 1000, 0, 0 }, { "HOME-01", 1, 1, 1600, 1000, 0, 0 },
-    { "SET-01", 0, 0, 1600, 1000, 0, 0 },  { "SET-01", 1, 0, 1600, 1000, 0, 0 },
-    { "SET-01", 0, 1, 1600, 1000, 0, 0 },  { "SET-01", 1, 1, 1600, 1000, 0, 0 },
-    { "LIB-01", 0, 0, 1600, 1000, 0, 0 },  { "LIB-01", 1, 1, 1600, 1000, 0, 0 },
-    { "DIR-03", 0, 0, 1600, 1000, 0, 0 },  { "DIR-03", 1, 1, 1600, 1000, 0, 0 },
-    { "HOME-01", 0, 0, 1600, 1000, 0, 1 }, { "HOME-01", 1, 1, 1600, 1000, 0, 1 },
-    { "HOME-01", 0, 0, 1280, 800, 1, 0 },  { "SET-01", 1, 1, 1280, 800, 1, 0 },
+typedef struct selftest_shot { const char *route; int light, fa, w, h, collapsed, jobs, uia; } selftest_shot;
+static const selftest_shot selftest_shots[] = {   /* uia = 1: an in-process UIA client walks the window after the capture */
+    { "HOME-01", 0, 0, 1600, 1000, 0, 0, 1 }, { "HOME-01", 1, 0, 1600, 1000, 0, 0, 0 },
+    { "HOME-01", 0, 1, 1600, 1000, 0, 0, 1 }, { "HOME-01", 1, 1, 1600, 1000, 0, 0, 0 },
+    { "SET-01", 0, 0, 1600, 1000, 0, 0, 1 },  { "SET-01", 1, 0, 1600, 1000, 0, 0, 0 },
+    { "SET-01", 0, 1, 1600, 1000, 0, 0, 1 },  { "SET-01", 1, 1, 1600, 1000, 0, 0, 0 },
+    { "LIB-01", 0, 0, 1600, 1000, 0, 0, 1 },  { "LIB-01", 1, 1, 1600, 1000, 0, 0, 0 },
+    { "DIR-03", 0, 0, 1600, 1000, 0, 0, 1 },  { "DIR-03", 1, 1, 1600, 1000, 0, 0, 0 },
+    { "HOME-01", 0, 0, 1600, 1000, 0, 1, 1 }, { "HOME-01", 1, 1, 1600, 1000, 0, 1, 0 },
+    { "HOME-01", 0, 0, 1280, 800, 1, 0, 0 },  { "SET-01", 1, 1, 1280, 800, 1, 0, 0 },
 };
 #define SELFTEST_SHOTS ((int)(sizeof selftest_shots / sizeof selftest_shots[0]))
 #define SELFTEST_SETTLE 45     /* frames per state: gliding highlights and fades settle */
-typedef struct selftest_cap { char dir[400]; FILE *manifest; int shot, frame, saved; } selftest_cap;
+typedef struct selftest_cap { char dir[400]; FILE *manifest; int shot, frame, saved, walking, walk_frames, uia_run, uia_pass; } selftest_cap;
+int bb_uia_walk_start(void *hwnd, const char *tsv_path);   /* bb_uia_selftest_win32.c */
+int bb_uia_walk_poll(char *summary, size_t cap);
 
 /* Selftest only: CI desktops are often 1024 x 768, and Windows clamps a window to the screen through
  * WM_GETMINMAXINFO. The hidden self-test window lifts that clamp so the requested design sizes are really rendered. */
@@ -743,8 +771,23 @@ static int selftest_after(bb_shell *sh, cui_app *app, selftest_cap *c) {
     const cui_draw_data *dd;
     if (!c->dir[0]) return ++c->frame >= 30;
     if (c->shot >= SELFTEST_SHOTS) return 1;
-    if (++c->frame < SELFTEST_SETTLE) return 0;
     s = &selftest_shots[c->shot];
+    if (c->walking) {   /* the UIA client thread is reading the window; keep drawing frames for it */
+        char sum[256];
+        int r = bb_uia_walk_poll(sum, sizeof sum);
+        if (r < 0 && ++c->walk_frames < 1200) return 0;
+        if (r < 0) snprintf(sum, sizeof sum, "timeout FAIL");
+        c->walking = 0;
+        c->uia_run++;
+        if (r == 1) c->uia_pass++;
+        fprintf(stdout, "ui selftest uia: %s %s-%s%s %s\n", s->route, s->fa ? "fa" : "en", s->light ? "light" : "dark",
+                s->jobs ? " OV-03" : "", sum);
+        sh->jobs_open = false;
+        c->shot++;
+        c->frame = 0;
+        return c->shot >= SELFTEST_SHOTS;
+    }
+    if (++c->frame < SELFTEST_SETTLE) return 0;
     dd = cui_get_draw_data(cui_app_ui(app));
     if (dd && dd->width_px > 0 && dd->height_px > 0) {
         int w = dd->width_px, h = dd->height_px;
@@ -762,6 +805,14 @@ static int selftest_after(bb_shell *sh, cui_app *app, selftest_cap *c) {
             fprintf(stderr, "ui selftest: could not capture %s\n", name);
         }
         free(px);
+    }
+    if (s->uia) {
+        char tsv[520];
+        snprintf(tsv, sizeof tsv, "%s/uia_%s_%s-%s%s.tsv", c->dir, s->route, s->fa ? "fa" : "en", s->light ? "light" : "dark",
+                 s->jobs ? "_OV-03" : "");
+        if (bb_uia_walk_start(cui_app_native_window(app), tsv)) { c->walking = 1; c->walk_frames = 0; return 0; }
+        c->uia_run++;
+        fprintf(stdout, "ui selftest uia: %s could not start the client thread FAIL\n", s->route);
     }
     sh->jobs_open = false;
     c->shot++;
@@ -835,14 +886,14 @@ int bb_shell_run(bb_shell *sh, bbf_error *err) {
     }
     if (selftest) {
         if (cap.manifest) fclose(cap.manifest);
-        fprintf(stdout, "ui selftest: %d frames, fonts %s, backend %s, screenshots %d/%d%s%s\n", frames_run,
+        fprintf(stdout, "ui selftest: %d frames, fonts %s, backend %s, screenshots %d/%d%s%s, uia walks %d/%d\n", frames_run,
                 sh->fonts_ok ? "ok" : "missing", cui_app_backend(app), cap.saved, cap.dir[0] ? SELFTEST_SHOTS : 0,
-                cap.dir[0] ? " in " : "", cap.dir);
-        if (cap.dir[0] && cap.saved != SELFTEST_SHOTS) {
+                cap.dir[0] ? " in " : "", cap.dir, cap.uia_pass, cap.uia_run);
+        if (cap.dir[0] && (cap.saved != SELFTEST_SHOTS || cap.uia_pass != cap.uia_run)) {
             cui_app_destroy(app);
             sh->app = NULL;
             sh->ui = NULL;
-            return bbf_err(err, BBF_E_IO, "ui", "selftest screenshots incomplete");
+            return bbf_err(err, BBF_E_IO, "ui", "selftest screenshots or UIA walks incomplete");
         }
     }
     cui_app_destroy(app);

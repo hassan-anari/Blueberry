@@ -133,7 +133,12 @@ void bb_job_center(bb_shell *sh) {
         } else {
             char sum[128];
             bb_jobs_summary(sh, sum, sizeof sum);
-            if (sh->jobs_count > 0) cui_text(ui, sum, .size = 12.5f, .color = bb_c(sh, BB_ROLE_TEXT_MUTED));
+            /* live region (BB-CUI-003): Narrator announces when the running/queued summary changes */
+            cui_box(ui, .width = CUI_FILL, .id = "job-center-live") {
+                if (sh->jobs_count > 0) cui_text(ui, sum, .size = 12.5f, .color = bb_c(sh, BB_ROLE_TEXT_MUTED));
+            }
+            bb_a11y(sh, sh->jobs_live_id = cui_make_id(ui, "job-center-live"), CUI_A11Y_STATUS, sum, "", CUI_A11Y_LIVE_POLITE);
+            cui_a11y_live(ui, sh->jobs_live_id, sum, false);
             for (i = 0; i < sh->jobs_count; i++) {
                 if (!visible(sh, &sh->jobs_view[i])) continue;
                 if (shown++) cui_box(ui, .width = CUI_FILL, .height = CUI_PX(1), .bg = bb_c(sh, BB_ROLE_BORDER)) {}

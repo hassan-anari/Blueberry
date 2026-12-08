@@ -4,6 +4,7 @@
 #include "bb_shell.h"
 #include "bb_icons.h"
 #include <cui/cui.h>
+#include <cui/cui_a11y.h>
 #include "bbf/bbf_jobs.h"
 
 #define BB_JOBS_VIEW_MAX 48
@@ -51,7 +52,8 @@ struct bb_shell {
     /* OV-03 job center (bbf_jobs_list snapshot while open) */
     bbf_job_info jobs_view[BB_JOBS_VIEW_MAX];
     int jobs_count, jobs_list_status, jobs_tab;
-    uint64_t jobs_hidden_upto;       /* "Clear done": finished jobs up to this id are hidden in this window */
+    uint64_t jobs_hidden_upto;
+    cui_id jobs_live_id;             /* OV-03 live region (BB-CUI-003) */       /* "Clear done": finished jobs up to this id are hidden in this window */
 };
 
 /* tokens -> CUI */
@@ -69,6 +71,8 @@ void bb_panel_end(bb_shell *sh);
 void bb_page_title(bb_shell *sh, const char *title, const char *sub);
 void bb_status_line(bb_shell *sh, const char *icon, int role, const char *text);
 void bb_note_focus(bb_shell *sh, const char *name);   /* records the focused control's accessible name */
+/* BB-CUI-003: describe a control for UI Automation (id 0 = the previous component); no-op without a client */
+void bb_a11y(bb_shell *sh, cui_id id, int role, const char *name, const char *value, unsigned state);
 
 /* views */
 #include <time.h>

@@ -24,15 +24,22 @@ void bb_view_showcase(bb_shell *sh) {
             cui_button(ui, bb_t(sh, "show.saving"), .loading = true);
             cui_button(ui, bb_t(sh, "show.error"), .variant = CUI_BUTTON_DANGER);
             cui_icon_button(ui, CUI_ICON_BELL, .tooltip = bb_t(sh, "shell.notifications"));
+            bb_a11y(sh, 0, CUI_A11Y_BUTTON, bb_t(sh, "shell.notifications"), "", 0);
         }
         section(sh, "show.focus");
         cui_input(ui, "sc-text", v->text, sizeof v->text, .placeholder = bb_t(sh, "show.input_ph"), .autofocus = false);
+        bb_a11y(sh, 0, CUI_A11Y_EDIT, bb_t(sh, "show.input_ph"), v->text, 0);
         cui_input(ui, "sc-err", v->text_err, sizeof v->text_err, .placeholder = bb_t(sh, "show.input_ph"), .error = bb_t(sh, "show.input_err"));
+        bb_a11y(sh, 0, CUI_A11Y_EDIT, bb_t(sh, "show.input_err"), v->text_err, 0);
         cui_input(ui, "sc-dis", v->mixed, sizeof v->mixed, .placeholder = bb_t(sh, "show.disabled"), .disabled = true);
+        bb_a11y(sh, 0, CUI_A11Y_EDIT, bb_t(sh, "show.disabled"), v->mixed, CUI_A11Y_DISABLED);
         cui_row(ui, .gap = 16, .wrap = true) {
             cui_switch(ui, bb_t(sh, "show.normal"), &v->sw_on, .disabled = false);
+            bb_a11y(sh, 0, CUI_A11Y_SWITCH, bb_t(sh, "show.normal"), "", v->sw_on ? CUI_A11Y_CHECKED : 0u);
             cui_switch(ui, bb_t(sh, "show.disabled"), &v->sw_off, .disabled = true);
+            bb_a11y(sh, 0, CUI_A11Y_SWITCH, bb_t(sh, "show.disabled"), "", CUI_A11Y_DISABLED | (v->sw_off ? CUI_A11Y_CHECKED : 0u));
             cui_checkbox(ui, bb_t(sh, "show.status_ok"), &v->check_on, .disabled = false);
+            bb_a11y(sh, 0, CUI_A11Y_CHECKBOX, bb_t(sh, "show.status_ok"), "", v->check_on ? CUI_A11Y_CHECKED : 0u);
         }
         {
             const char *seg[3];
@@ -40,6 +47,11 @@ void bb_view_showcase(bb_shell *sh) {
             cui_segmented(ui, "sc-seg", seg, 3, &v->seg, .size = CUI_SIZE_MD);
         }
         cui_slider(ui, bb_t(sh, "set.reduce_motion"), &v->slider, 0, 100, .step = 0);
+        {
+            char val[16];
+            snprintf(val, sizeof val, "%d", (int)(v->slider + 0.5f));
+            bb_a11y(sh, 0, CUI_A11Y_SLIDER, bb_t(sh, "set.reduce_motion"), val, 0);
+        }
         bb_panel_end(sh);
 
         bb_panel_begin(sh, bb_t(sh, "show.status_info"), NULL);
@@ -77,6 +89,7 @@ void bb_view_showcase(bb_shell *sh) {
         cui_row(ui, .gap = 8, .width = CUI_FILL) {
             if (cui_input(ui, "path-check", v->path, sizeof v->path, .placeholder = bb_t(sh, "path.placeholder"), .width = CUI_FILL))
                 v->path_verdict = -1;
+            bb_a11y(sh, 0, CUI_A11Y_EDIT, bb_t(sh, "path.check_title"), v->path, 0);
             if (cui_button(ui, bb_t(sh, "path.check"), .variant = CUI_BUTTON_DEFAULT, .disabled = v->path[0] == 0)) check = 1;
         }
         if (bb_path_guidance(sh, v->path_verdict)) check = 1;

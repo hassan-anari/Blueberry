@@ -50,10 +50,12 @@ endif()
 set(BB_CUI_PATCH_DIR ${CMAKE_CURRENT_SOURCE_DIR}/third_party/cui)
 set(BB_CUI_PATCHES
   ${BB_CUI_PATCH_DIR}/0001-textarea-rtl-shaping.patch            # BB-CUI-001
-  ${BB_CUI_PATCH_DIR}/0002-image-update-no-redraw-in-frame.patch) # BB-CUI-002
+  ${BB_CUI_PATCH_DIR}/0002-image-update-no-redraw-in-frame.patch  # BB-CUI-002
+  ${BB_CUI_PATCH_DIR}/0003-a11y-tree-uia-provider.patch)          # BB-CUI-003
 set(BB_CUI_PATCH_SHA256
   7a15afbedd93d46eaf3e626c96c26e25ffbb36c6650c047bd11c3c11e395d06e
-  53a8d5891410a51ea45e93be0efe58f2beaf82daa09186251601cf2183a97477)
+  53a8d5891410a51ea45e93be0efe58f2beaf82daa09186251601cf2183a97477
+  6b5aa398b11bd1b2459bbbb64b9d5143b81fedcb356080c60fb9d008cda33fa9)
 foreach(p h IN ZIP_LISTS BB_CUI_PATCHES BB_CUI_PATCH_SHA256)
   file(SHA256 ${p} got)
   if(NOT got STREQUAL h)
@@ -148,7 +150,7 @@ add_custom_target(bb_ui_icon_manifest ALL
   COMMAND ${CMAKE_COMMAND} -E copy ${BB_UI_GEN_DIR}/lucide-0468-cui-icons.tsv ${BB_STAGE}/licenses/Lucide-0.468.0-CUI-icon-map.tsv
   DEPENDS ${BB_UI_GEN_DIR}/lucide-0468-cui-icons.tsv)
 
-add_library(bb_ui STATIC bbf_ui.c bb_shell.c bb_shell_views.c bb_shell_settings.c bb_shell_showcase.c bb_shell_jobs.c bb_shell_paths.c
+add_library(bb_ui STATIC bbf_ui.c bb_shell.c bb_shell_views.c bb_shell_settings.c bb_shell_showcase.c bb_shell_jobs.c bb_shell_paths.c bb_uia_selftest_win32.c
   ${BB_UI_GEN_DIR}/bb_fonts.gen.c ${BB_UI_GEN_DIR}/bb_icons.gen.c)
 target_link_libraries(bb_ui PUBLIC bb_ui_core bbf_core PRIVATE cui::cui)
 target_compile_definitions(bb_ui PRIVATE BB_UI_NATIVE=1 $<$<BOOL:${WIN32}>:BB_UI_WIN32=1>)

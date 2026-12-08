@@ -63,6 +63,7 @@ static void palette_column(bb_shell *sh, int which) {
             {
                 int before = preset;
                 cui_select(ui, id, presets, 2, &preset, .width = CUI_PX(130));
+                bb_a11y(sh, 0, CUI_A11Y_COMBOBOX, bb_t(sh, which == BB_PAL_DARK ? "set.dark_palette" : "set.light_palette"), presets[preset ? 1 : 0], 0);
                 if (preset != before && preset == 0) bb_theme_reset_palette(t, which);
             }
         }
@@ -78,6 +79,12 @@ static void palette_column(bb_shell *sh, int which) {
                 snprintf(id, sizeof id, "hex-%d-%d", which, i);
                 cui_box(ui, .width = CUI_PX(112), .direction = CUI_DIRECTION_LTR) {
                     int r = cui_input(ui, id, sh->set.hex[which][i], sizeof sh->set.hex[which][i], .size = CUI_SIZE_SM);
+                    {
+                        char nm[128];
+                        snprintf(nm, sizeof nm, "%s, %s", bb_t(sh, which == BB_PAL_DARK ? "set.dark_palette" : "set.light_palette"),
+                                 bb_t(sh, key));
+                        bb_a11y(sh, 0, CUI_A11Y_EDIT, nm, sh->set.hex[which][i], 0);
+                    }
                     if (r & CUI_FOCUSED) bb_note_focus(sh, bb_t(sh, key));
                     if (r & CUI_CHANGED) {
                         uint32_t c;
@@ -235,6 +242,7 @@ static void general_appearance(bb_shell *sh) {
             cui_row(ui, .width = CUI_FILL) {
                 cui_text(ui, bb_t(sh, "set.reduce_motion"), .size = 13.5f, .color = bb_c(sh, BB_ROLE_TEXT_SECONDARY), .width = CUI_PX(150));
                 cui_switch(ui, "##reduce-motion", &rm, .disabled = false);
+                bb_a11y(sh, 0, CUI_A11Y_SWITCH, bb_t(sh, "set.reduce_motion"), "", rm ? CUI_A11Y_CHECKED : 0u);
                 if ((rm ? 1 : 0) != (sh->st->reduce_motion ? 1 : 0)) {
                     sh->st->reduce_motion = rm;
                     bb_ui_state_save_ui(sh->st, "ui.reduce_motion");   /* an explicit choice stops following the OS */
@@ -243,6 +251,7 @@ static void general_appearance(bb_shell *sh) {
             cui_row(ui, .width = CUI_FILL) {
                 cui_text(ui, bb_t(sh, "set.digits"), .size = 13.5f, .color = bb_c(sh, BB_ROLE_TEXT_SECONDARY), .width = CUI_PX(150));
                 cui_select(ui, "digits", digits, 3, &di, .width = CUI_FILL);
+                bb_a11y(sh, 0, CUI_A11Y_COMBOBOX, bb_t(sh, "set.digits"), digits[di >= 0 && di < 3 ? di : 0], 0);
                 if (di != sh->st->digits) { sh->st->digits = di; bb_ui_state_save_ui(sh->st, "ui.digits"); }
             }
         }

@@ -106,13 +106,22 @@ add_custom_command(
   DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/tools/bb_embed.py ${BB_UI_FONT_FILES}
   COMMENT "B-UI: embedding Inter 4.1 / Vazirmatn 33.003 (SIL OFL 1.1)"
   VERBATIM)
+bb_fetch(lucide ${BB_LUCIDE_URL} ${BB_LUCIDE_SHA256} BB_LUCIDE_DIR)
+add_custom_command(
+  OUTPUT ${BB_UI_GEN_DIR}/bb_icons.gen.c
+  COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/bb_icons_gen.py ${BB_LUCIDE_DIR}/package
+          ${CMAKE_CURRENT_SOURCE_DIR}/icons.txt ${BB_UI_GEN_DIR}/bb_icons.gen.c
+  DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/tools/bb_icons_gen.py ${CMAKE_CURRENT_SOURCE_DIR}/icons.txt
+  COMMENT "B-UI: Lucide 0.468.0 icons -> native vector strokes (ISC)"
+  VERBATIM)
 file(MAKE_DIRECTORY ${BB_STAGE}/licenses)
+configure_file(${BB_LUCIDE_DIR}/package/LICENSE ${BB_STAGE}/licenses/LICENSE-Lucide-ISC.txt COPYONLY)
 configure_file(${BB_INTER_DIR}/LICENSE.txt ${BB_STAGE}/licenses/LICENSE-Inter-OFL-1.1.txt COPYONLY)
 configure_file(${BB_VAZIRMATN_DIR}/OFL.txt ${BB_STAGE}/licenses/LICENSE-Vazirmatn-OFL-1.1.txt COPYONLY)
 configure_file(${cui_SOURCE_DIR}/LICENSE ${BB_STAGE}/licenses/LICENSE-CUI-MIT.txt COPYONLY)
 
 add_library(bb_ui STATIC bbf_ui.c bb_shell.c bb_shell_views.c bb_shell_settings.c bb_shell_showcase.c
-  ${BB_UI_GEN_DIR}/bb_fonts.gen.c)
+  ${BB_UI_GEN_DIR}/bb_fonts.gen.c ${BB_UI_GEN_DIR}/bb_icons.gen.c)
 target_link_libraries(bb_ui PUBLIC bb_ui_core bbf_core PRIVATE cui::cui)
 target_compile_definitions(bb_ui PRIVATE BB_UI_NATIVE=1 $<$<BOOL:${WIN32}>:BB_UI_WIN32=1>)
 bb_target_defaults(bb_ui)

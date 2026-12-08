@@ -1,0 +1,68 @@
+/* Component showcase (LIB-01, internal route dev/components; Ctrl+Shift+L) — owner: B-UI.
+ * Real CUI controls with the approved tokens in the states the brief requires: normal, focus, disabled, busy, error,
+ * empty, offline, conflict. Reference: docs/design/layouts/components/LIB-01-Component-Library-{Dark,Light}.png.
+ * Text is catalog text only; there is no fixture media or fictional data. */
+#include "bb_shell_priv.h"
+#include <stdio.h>
+#include <string.h>
+
+static void section(bb_shell *sh, const char *key) {
+    cui_text(sh->ui, bb_t(sh, key), .font = sh->f_semibold, .size = 14, .color = bb_c(sh, BB_ROLE_TEXT_SECONDARY));
+}
+
+void bb_view_showcase(bb_shell *sh) {
+    cui_ctx *ui = sh->ui;
+    bb_shell_showcase_view *v = &sh->show;
+    cui_text(ui, bb_t(sh, "show.sub"), .size = 13.5f, .color = bb_c(sh, BB_ROLE_TEXT_SECONDARY));
+    cui_row(ui, .width = CUI_FILL, .gap = 16, .align = CUI_ALIGN_START) {
+        bb_panel_begin(sh, bb_t(sh, "show.normal"), NULL);
+        section(sh, "show.primary");
+        cui_row(ui, .gap = 8, .wrap = true) {
+            cui_button(ui, bb_t(sh, "show.primary"), .variant = CUI_BUTTON_PRIMARY);
+            cui_button(ui, bb_t(sh, "show.secondary"), .variant = CUI_BUTTON_DEFAULT);
+            cui_button(ui, bb_t(sh, "show.disabled"), .disabled = true);
+            cui_button(ui, bb_t(sh, "show.saving"), .loading = true);
+            cui_button(ui, bb_t(sh, "show.error"), .variant = CUI_BUTTON_DANGER);
+            cui_icon_button(ui, CUI_ICON_BELL, .tooltip = bb_t(sh, "shell.notifications"));
+        }
+        section(sh, "show.focus");
+        cui_input(ui, "sc-text", v->text, sizeof v->text, .placeholder = bb_t(sh, "show.input_ph"), .autofocus = false);
+        cui_input(ui, "sc-err", v->text_err, sizeof v->text_err, .placeholder = bb_t(sh, "show.input_ph"), .error = bb_t(sh, "show.input_err"));
+        cui_input(ui, "sc-dis", v->mixed, sizeof v->mixed, .placeholder = bb_t(sh, "show.disabled"), .disabled = true);
+        cui_row(ui, .gap = 16, .wrap = true) {
+            cui_switch(ui, bb_t(sh, "show.normal"), &v->sw_on, .disabled = false);
+            cui_switch(ui, bb_t(sh, "show.disabled"), &v->sw_off, .disabled = true);
+            cui_checkbox(ui, bb_t(sh, "show.status_ok"), &v->check_on, .disabled = false);
+        }
+        {
+            const char *seg[3];
+            seg[0] = bb_t(sh, "set.dark"); seg[1] = bb_t(sh, "set.light"); seg[2] = bb_t(sh, "set.system");
+            cui_segmented(ui, "sc-seg", seg, 3, &v->seg, .size = CUI_SIZE_MD);
+        }
+        cui_slider(ui, bb_t(sh, "set.reduce_motion"), &v->slider, 0, 100, .step = 0);
+        bb_panel_end(sh);
+
+        bb_panel_begin(sh, bb_t(sh, "show.status_info"), NULL);
+        section(sh, "show.busy");
+        cui_row(ui, .gap = 10) {
+            cui_spinner(ui, 16, .style = CUI_SPINNER_ARC);
+            cui_text(ui, bb_t(sh, "show.saving"), .size = 13.5f, .color = bb_c(sh, BB_ROLE_TEXT_SECONDARY));
+        }
+        cui_progress(ui, 0.38f, .tone = CUI_TONE_NEUTRAL);
+        cui_progress(ui, 0, .indeterminate = true);
+        cui_row(ui, .gap = 6, .wrap = true) {   /* status never by colour alone: icon + text */
+            cui_badge(ui, bb_t(sh, "show.status_ok"), .tone = CUI_TONE_SUCCESS, .icon = CUI_ICON_CIRCLE_CHECK);
+            cui_badge(ui, bb_t(sh, "show.status_warn"), .tone = CUI_TONE_WARNING, .icon = CUI_ICON_CLOCK);
+            cui_badge(ui, bb_t(sh, "show.status_err"), .tone = CUI_TONE_DANGER, .icon = CUI_ICON_CIRCLE_X);
+            cui_badge(ui, bb_t(sh, "show.status_info"), .tone = CUI_TONE_INFO, .icon = CUI_ICON_INFO);
+            cui_badge(ui, bb_t(sh, "nav.v2_tag"), .tone = CUI_TONE_NEUTRAL);
+        }
+        section(sh, "show.empty");
+        cui_empty_state(ui, bb_t(sh, "show.empty_title"), .icon = CUI_ICON_INBOX, .description = bb_t(sh, "show.empty_body"));
+        section(sh, "show.offline");
+        cui_alert(ui, bb_t(sh, "show.offline"), .description = bb_t(sh, "show.offline_body"), .tone = CUI_TONE_WARNING, .icon = CUI_ICON_WIFI);
+        section(sh, "show.conflict");
+        cui_alert(ui, bb_t(sh, "show.conflict"), .description = bb_t(sh, "show.conflict_body"), .tone = CUI_TONE_DANGER, .icon = CUI_ICON_TRIANGLE_ALERT);
+        bb_panel_end(sh);
+    }
+}

@@ -1,0 +1,732 @@
+/* Native application shell on CUI (owner: B-UI).
+ *
+ * One window, one shell: leading sidebar (252 px, 68 px rail), top bar (74 px), module tab rail, content, optional
+ * trailing agent dock, overlays (search OV-02, job center OV-03, notifications, agent dock OV-01). Colours come only
+ * from the semantic resolver (bb_theme), strings only from the catalogs, product strings only from the identity.
+ * The same frame function drives the Win32 window and the headless software-rendered surface used by tests.
+ * Reference metrics: docs/design/specifications/COMPONENT_SPECIFICATIONS.md. Reused from PR #9
+ * (apps/foundation_lab.c @ e078bf7): only the CUI frame/headless-render pattern (sw renderer + viewport); no Lab
+ * composition is reused as product UI. */
+#include "bb_shell_priv.h"
+#include <cui/cui_render.h>
+#if defined(BB_UI_WIN32)
+#include <cui/cui_app.h>
+#include <windows.h>
+#endif
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+
+typedef struct bb_res { const char *name; const unsigned char *data; size_t size; const char *sha256; } bb_res;
+extern const bb_res bb_resources[];
+
+/* ------------------------------------------------------------------ helpers */
+void bb_localtime(time_t t, struct tm *out) {
+#if defined(_WIN32)
+    localtime_s(out, &t);
+#else
+    struct tm *p = localtime(&t);   /* UI thread only (bb_ui_core.h); copied immediately */
+    if (p) *out = *p;
+    else memset(out, 0, sizeof *out);
+#endif
+}
+cui_color bb_rgb(uint32_t rgb) {
+    cui_color c;
+    c.r = (uint8_t)(rgb >> 16); c.g = (uint8_t)(rgb >> 8); c.b = (uint8_t)rgb; c.a = 255;
+    return c;
+}
+cui_color bb_c(bb_shell *sh, int role) { return bb_rgb(bb_theme_colors(&sh->st->theme, 1)[role]); }
+cui_color bb_c_saved(bb_shell *sh, int role) { return bb_rgb(bb_theme_colors(&sh->st->theme, 0)[role]); }
+const char *bb_t(bb_shell *sh, const char *key) { return bb_tr(sh->st->locale, key); }
+int bb_rtl(bb_shell *sh) { return sh->st->locale == BBF_LOCALE_FA; }
+void bb_note_focus(bb_shell *sh, const char *name) { sh->focus_name = name; }
+
+const bb_icon_def *bb_icon_find(const char *name) {
+    int lo = 0, hi = bb_icon_count - 1;
+    while (lo <= hi) {
+        int mid = (lo + hi) / 2, c = strcmp(bb_icons[mid].name, name);
+        if (!c) return &bb_icons[mid];
+        if (c < 0) lo = mid + 1;
+        else hi = mid - 1;
+    }
+    return NULL;
+}
+
+static cui_color with_alpha(cui_color c, int a) { c.a = (uint8_t)a; return c; }
+
+static const bb_res *res(const char *name) {
+    int i;
+    for (i = 0; bb_resources[i].name; i++)
+        if (!strcmp(bb_resources[i].name, name)) return &bb_resources[i];
+    return NULL;
+}
+
+/* ------------------------------------------------------------------ vector icons */
+typedef struct icon_paint { const bb_icon_def *def; cui_color color; int mirror; } icon_paint;
+
+static void paint_icon_def(cui_ctx *ui, cui_rect r, const bb_icon_def *def, cui_color color, int mirror) {
+    float s = r.w / 24.0f, ox = r.x, oy = r.y;
+    cui_vec2 pts[256];
+    int k;
+    for (k = 0; k < def->stroke_count; k++) {
+        const bb_icon_stroke *st = &bb_icon_stroke_table[def->first_stroke + k];
+        int i, n = st->count < 256 ? st->count : 256;
+        for (i = 0; i < n; i++) {
+            float x = bb_icon_points[st->first + i][0], y = bb_icon_points[st->first + i][1];
+            if (mirror) x = 24.0f - x;
+            pts[i].x = ox + x * s;
+            pts[i].y = oy + y * s;
+        }
+        cui_draw_polyline(ui, pts, n, 1.75f * s * 0.9f + 0.35f, color, st->closed != 0);
+    }
+}
+
+static void paint_icon(cui_ctx *ui, cui_rect r, void *user) {
+    icon_paint *p = (icon_paint *)user;
+    paint_icon_def(ui, r, p->def, p->color, p->mirror);
+}
+
+void bb_icon(bb_shell *sh, const char *name, float size, cui_color color) {
+    icon_paint p;
+    p.def = bb_icon_find(name);
+    if (!p.def) { cui_gap(sh->ui, size); return; }
+    p.color = cui_color_of(sh->ui, color);
+    p.mirror = bb_rtl(sh) && p.def->mirror_rtl;
+    cui_canvas(sh->ui, NULL, CUI_PX(size), CUI_PX(size), paint_icon, &p, sizeof p);
+}
+
+/* ------------------------------------------------------------------ sidebar row (spec: 40 h, icon 20, gap 13,
+ * selected = elevated fill + accent icon + 3 px leading indicator, disabled = muted + "V2" tag) */
+typedef struct nav_paint {
+    const bb_icon_def *icon;
+    const char *label, *tag;
+    cui_color fill, fg, icon_c, ind, tag_c, focus;
+    int selected, rtl, collapsed, focused;
+    cui_font font;
+    float size;
+} nav_paint;
+
+static void paint_nav(cui_ctx *ui, cui_rect r, void *user) {
+    nav_paint *p = (nav_paint *)user;
+    float ix, tx;
+    cui_rect ir;
+    if (p->fill.a) cui_draw_rect(ui, r, CUI_CORNERS(8), p->fill);
+    if (p->selected) {
+        cui_rect ind = { p->rtl ? r.x + r.w - 3 : r.x, r.y + 9, 3, r.h - 18 };
+        cui_draw_rect(ui, ind, CUI_CORNERS(1.5f), p->ind);
+    }
+    if (p->focused) cui_draw_rect_border(ui, r, CUI_CORNERS(8), with_alpha(p->fill, 0), p->focus, 2);
+    ix = p->collapsed ? r.x + (r.w - 20) / 2 : (p->rtl ? r.x + r.w - 14 - 20 : r.x + 14);
+    ir.x = ix; ir.y = r.y + (r.h - 20) / 2; ir.w = 20; ir.h = 20;
+    if (p->icon) paint_icon_def(ui, ir, p->icon, p->icon_c, p->rtl && p->icon->mirror_rtl);
+    if (p->collapsed) return;
+    {
+        cui_text_metrics m = cui_measure_text(ui, p->font, p->size, p->label, -1);
+        tx = p->rtl ? ix - 13 - m.width : ix + 20 + 13;
+        cui_draw_text(ui, p->font, p->size, (cui_vec2){ tx, r.y + (r.h - m.height) / 2 }, p->fg, p->label, -1);
+    }
+    if (p->tag && *p->tag) {
+        cui_text_metrics m = cui_measure_text(ui, p->font, 11, p->tag, -1);
+        float w = m.width + 12, x = p->rtl ? r.x + 10 : r.x + r.w - 10 - w;
+        cui_rect tr = { x, r.y + (r.h - 20) / 2, w, 20 };
+        cui_draw_rect_border(ui, tr, CUI_CORNERS(6), with_alpha(p->tag_c, 0), p->tag_c, 1);
+        cui_draw_text(ui, p->font, 11, (cui_vec2){ x + 6, tr.y + (20 - m.height) / 2 }, p->tag_c, p->tag, -1);
+    }
+}
+
+bool bb_nav_row(bb_shell *sh, const char *id, const char *icon, const char *label, const char *tag, bool selected,
+                bool disabled, bool collapsed) {
+    cui_ctx *ui = sh->ui;
+    nav_paint p;
+    cui_canvas_opts o;
+    cui_canvas_result r;
+    cui_id cid = cui_make_id(ui, id);
+    memset(&p, 0, sizeof p);
+    memset(&o, 0, sizeof o);
+    o.focusable = !disabled;
+    p.icon = bb_icon_find(icon);
+    p.label = cui_frame_strdup(ui, label);
+    p.tag = tag ? cui_frame_strdup(ui, tag) : NULL;
+    p.selected = selected;
+    p.rtl = bb_rtl(sh);
+    p.collapsed = collapsed;
+    p.font = selected ? sh->f_medium : sh->f_regular;
+    p.size = 14.5f;
+    p.fg = bb_c(sh, disabled ? BB_ROLE_TEXT_MUTED : (selected ? BB_ROLE_TEXT : BB_ROLE_TEXT_SECONDARY));
+    p.icon_c = bb_c(sh, disabled ? BB_ROLE_TEXT_MUTED : (selected ? BB_ROLE_ACCENT : BB_ROLE_TEXT_SECONDARY));
+    p.ind = bb_c(sh, BB_ROLE_ACCENT);
+    p.tag_c = bb_c(sh, BB_ROLE_TEXT_MUTED);
+    p.focus = bb_c(sh, BB_ROLE_FOCUS);
+    p.focused = cui_focus_visible(ui, cid);
+    if (selected) p.fill = bb_c(sh, BB_ROLE_ELEVATED);
+    r = cui_canvas_ex(ui, id, collapsed ? CUI_PX(40) : CUI_FILL, CUI_PX(40), paint_nav, &p, sizeof p, &o);
+    if (r.hovered && !selected && !disabled) {
+        /* hover overlay drawn next frame through the fill (cheap and calm) */
+        cui_request_redraw(ui);
+    }
+    if (cui_focused_id(ui) == cid) bb_note_focus(sh, label);
+    if (collapsed || disabled) cui_tooltip(ui, disabled ? bb_t(sh, "nav.editor_tip") : label);
+    return !disabled && r.clicked;
+}
+
+/* ------------------------------------------------------------------ panels and text */
+void bb_panel_begin(bb_shell *sh, const char *title, const char *icon) {
+    cui_column_begin(sh->ui, &(cui_box){ .bg = bb_c(sh, BB_ROLE_SURFACE), .border = 1, .border_color = bb_c(sh, BB_ROLE_BORDER),
+                                         .radius = 12, .pad = 16, .gap = 12, .width = CUI_FILL });
+    if (title) {
+        cui_row(sh->ui, .gap = 8) {
+            if (icon) bb_icon(sh, icon, 18, bb_c(sh, BB_ROLE_TEXT_SECONDARY));
+            cui_text(sh->ui, title, .font = sh->f_semibold, .size = 16.5f, .color = bb_c(sh, BB_ROLE_TEXT));
+        }
+    }
+}
+void bb_panel_end(bb_shell *sh) { cui_box_end(sh->ui); }
+
+void bb_page_title(bb_shell *sh, const char *title, const char *sub) {
+    cui_column(sh->ui, .gap = 2) {
+        cui_text(sh->ui, title, .font = sh->f_semibold, .size = 26, .color = bb_c(sh, BB_ROLE_TEXT), .nowrap = true);
+        if (sub) cui_text(sh->ui, sub, .size = 13.5f, .color = bb_c(sh, BB_ROLE_TEXT_SECONDARY), .nowrap = true);
+    }
+}
+
+void bb_status_line(bb_shell *sh, const char *icon, int role, const char *text) {
+    cui_row(sh->ui, .gap = 8, .align = CUI_ALIGN_START) {
+        bb_icon(sh, icon, 16, bb_c(sh, role));
+        cui_text(sh->ui, text, .size = 13, .color = bb_c(sh, BB_ROLE_TEXT_SECONDARY), .width = CUI_FILL);
+    }
+}
+
+/* ------------------------------------------------------------------ theme -> CUI tokens (every frame, so CUI's own
+ * mode animation can never leak its palette; one semantic resolver, no per-screen colours) */
+static void sync_theme(bb_shell *sh) {
+    cui_theme *t = cui_theme_get(sh->ui);
+    const uint32_t *c = bb_theme_colors(&sh->st->theme, 1);
+    int dark = bb_theme_effective(&sh->st->theme, 1) == BB_PAL_DARK;
+    cui_color tx = bb_rgb(c[BB_ROLE_TEXT]);
+    if ((cui_get_theme_mode(sh->ui) == CUI_THEME_DARK) != dark) cui_set_theme(sh->ui, dark ? CUI_THEME_DARK : CUI_THEME_LIGHT);
+    t->colors[CUI_TOKEN_BACKGROUND] = bb_rgb(c[BB_ROLE_BACKGROUND]);
+    t->colors[CUI_TOKEN_SURFACE] = bb_rgb(c[BB_ROLE_SURFACE]);
+    t->colors[CUI_TOKEN_SURFACE_RAISED] = bb_rgb(c[BB_ROLE_ELEVATED]);
+    t->colors[CUI_TOKEN_SURFACE_MUTED] = bb_rgb(c[BB_ROLE_ELEVATED]);
+    t->colors[CUI_TOKEN_FOREGROUND] = tx;
+    t->colors[CUI_TOKEN_TEXT_SECONDARY] = bb_rgb(c[BB_ROLE_TEXT_SECONDARY]);
+    t->colors[CUI_TOKEN_TEXT_MUTED] = bb_rgb(c[BB_ROLE_TEXT_MUTED]);
+    t->colors[CUI_TOKEN_BORDER] = bb_rgb(c[BB_ROLE_BORDER]);
+    t->colors[CUI_TOKEN_BORDER_SUBTLE] = bb_rgb(bb_color_mix(c[BB_ROLE_BORDER], c[BB_ROLE_SURFACE], 0.45));
+    t->colors[CUI_TOKEN_BORDER_STRONG] = bb_rgb(c[BB_ROLE_TEXT_MUTED]);
+    t->colors[CUI_TOKEN_ACCENT] = bb_rgb(c[BB_ROLE_ACCENT]);
+    t->colors[CUI_TOKEN_ACCENT_STRONG] = bb_rgb(c[BB_ROLE_ACCENT_HOVER]);
+    t->colors[CUI_TOKEN_ACCENT_SUBTLE] = bb_rgb(bb_color_mix(c[BB_ROLE_SURFACE], c[BB_ROLE_ACCENT], 0.12));
+    t->colors[CUI_TOKEN_ACCENT_FOREGROUND] = bb_rgb(c[BB_ROLE_ON_ACCENT]);
+    t->colors[CUI_TOKEN_SUCCESS] = bb_rgb(c[BB_ROLE_SUCCESS]);
+    t->colors[CUI_TOKEN_WARNING] = bb_rgb(c[BB_ROLE_WARNING]);
+    t->colors[CUI_TOKEN_DANGER] = bb_rgb(c[BB_ROLE_ERROR]);
+    t->colors[CUI_TOKEN_INFO] = bb_rgb(c[BB_ROLE_INFO]);
+    t->colors[CUI_TOKEN_CONTROL_ON] = bb_rgb(c[BB_ROLE_ACCENT]);
+    t->colors[CUI_TOKEN_CONTROL_GLYPH] = bb_rgb(c[BB_ROLE_ON_ACCENT]);
+    t->colors[CUI_TOKEN_CONTROL_TRACK] = bb_rgb(c[BB_ROLE_BORDER]);
+    t->colors[CUI_TOKEN_CONTROL_TRACK_HOVER] = bb_rgb(bb_color_mix(c[BB_ROLE_BORDER], c[BB_ROLE_TEXT_MUTED], 0.4));
+    t->colors[CUI_TOKEN_CONTROL_THUMB] = bb_rgb(c[BB_ROLE_TEXT_SECONDARY]);
+    t->colors[CUI_TOKEN_CONTROL_THUMB_ON] = bb_rgb(c[BB_ROLE_ON_ACCENT]);
+    t->colors[CUI_TOKEN_HOVER] = with_alpha(tx, 15);    /* +6 % text tint */
+    t->colors[CUI_TOKEN_ACTIVE] = with_alpha(tx, 31);   /* +12 % */
+    t->colors[CUI_TOKEN_SCRIM] = with_alpha(bb_rgb(0), 140);   /* 55 % */
+    t->colors[CUI_TOKEN_FOCUS_RING] = bb_rgb(c[BB_ROLE_FOCUS]);
+    t->colors[CUI_TOKEN_SERIES_1] = bb_rgb(c[BB_ROLE_TEXT_SECONDARY]);
+    t->colors[CUI_TOKEN_SERIES_2] = bb_rgb(c[BB_ROLE_ACCENT]);
+    t->colors[CUI_TOKEN_SERIES_3] = bb_rgb(c[BB_ROLE_INFO]);
+    t->colors[CUI_TOKEN_SERIES_4] = bb_rgb(c[BB_ROLE_SUCCESS]);
+    t->colors[CUI_TOKEN_SERIES_5] = bb_rgb(c[BB_ROLE_WARNING]);
+    t->colors[CUI_TOKEN_SERIES_6] = bb_rgb(c[BB_ROLE_ERROR]);
+    t->radius_control = (float)bb_gen_tok.radius_controls[1];
+    t->radius_panel = (float)bb_gen_tok.radius_cards[1];
+    t->radius_surface = 14;                      /* dialogs (component spec) */
+    t->control_sm = 30; t->control_md = (float)bb_gen_tok.control_height[0]; t->control_lg = (float)bb_gen_tok.control_height[1];
+    t->text_xs = 11.5f; t->text_sm = 13; t->text_body = (float)bb_gen_tok.body[0]; t->text_lg = 16.5f;
+    t->heading[0] = 26; t->heading[1] = 20; t->heading[2] = 16.5f; t->heading[3] = 15;
+    {   /* minimal shadow, floating layers only */
+        int i;
+        for (i = 0; i < 2; i++) {
+            t->shadow_resting[i].alpha = 0;
+            t->shadow_raised[i].alpha = 0;
+        }
+    }
+    sh->applied_generation = sh->st->theme.generation;
+}
+
+static void sync_strings(bb_shell *sh) {
+    static cui_strings s;
+    static int built_for = -1;
+    int i;
+    if (built_for == sh->st->locale) return;
+    memset(&s, 0, sizeof s);
+    for (i = 0; i < 7; i++) {
+        char k[24];
+        snprintf(k, sizeof k, "cal.wd.%d", i);
+        s.weekday[i] = bb_t(sh, k);
+        snprintf(k, sizeof k, "cal.wds.%d", i);
+        s.weekday_short[i] = bb_t(sh, k);
+        s.weekday_min[i] = bb_t(sh, k);
+    }
+    for (i = 0; i < 12; i++) {
+        char k[24];
+        snprintf(k, sizeof k, "cal.gm.%d", i);
+        s.month[i] = bb_t(sh, k);
+        s.month_short[i] = bb_t(sh, k);
+    }
+    cui_set_strings(sh->ui, &s);
+    built_for = sh->st->locale;
+}
+
+/* ------------------------------------------------------------------ fonts: Inter 4.1 + Vazirmatn 33.003 (one stack) */
+static int load_fonts(bb_shell *sh) {
+    static const char *names[6] = { "Inter-Regular.ttf", "Inter-Medium.ttf", "Inter-SemiBold.ttf",
+                                    "Vazirmatn-Regular.ttf", "Vazirmatn-Medium.ttf", "Vazirmatn-SemiBold.ttf" };
+    cui_font f[6];
+    int i;
+    for (i = 0; i < 6; i++) {
+        const bb_res *r = res(names[i]);
+        f[i] = r ? cui_font_load_memory(sh->ui, r->data, r->size, false) : -1;
+        if (f[i] < 0) return 0;
+    }
+    for (i = 0; i < 3; i++) cui_font_add_fallback(sh->ui, f[i], f[i + 3]);   /* Persian glyphs via Vazirmatn */
+    cui_font_set_role(sh->ui, CUI_FONT_BODY, f[0]);
+    cui_font_set_role(sh->ui, CUI_FONT_MEDIUM, f[1]);
+    cui_font_set_role(sh->ui, CUI_FONT_DISPLAY, f[2]);           /* no second (Geist) display stack */
+    sh->f_regular = CUI_FONT_BODY;
+    sh->f_medium = CUI_FONT_MEDIUM;
+    sh->f_semibold = f[2];
+    return 1;
+}
+
+/* ------------------------------------------------------------------ chrome */
+static const char *nav_label(bb_shell *sh, const char *key) {
+    char k[40];
+    snprintf(k, sizeof k, "nav.%s", key);
+    return bb_t(sh, k);
+}
+
+static void sidebar(bb_shell *sh) {
+    cui_ctx *ui = sh->ui;
+    int collapsed = sh->st->sidebar_collapsed, i;
+    const char *active = bb_router_active_nav(&sh->st->router);
+    float w = collapsed ? 68.0f : 252.0f;
+    cui_column(ui, .width = CUI_PX(w), .height = CUI_FILL, .pad_x = collapsed ? 14 : 14, .pad_top = 16, .pad_bottom = 14,
+               .gap = 2, .bg = bb_c(sh, BB_ROLE_BACKGROUND), .id = "sidebar") {
+        /* product identity (central) + collapse control */
+        cui_row(ui, .gap = 10, .pad_x = collapsed ? 0 : 6, .pad_bottom = 14, .justify = collapsed ? CUI_JUSTIFY_CENTER : CUI_JUSTIFY_START) {
+            if (!collapsed) {
+                bb_icon(sh, "sparkles", 22, bb_c(sh, BB_ROLE_ACCENT));   /* placeholder mark (identity: builtin) */
+                cui_text(ui, bb_identity_short(sh->st->locale), .font = sh->f_semibold, .size = 19, .color = bb_c(sh, BB_ROLE_TEXT), .nowrap = true);
+                cui_spacer(ui);
+            }
+            if (cui_icon_button(ui, collapsed ? CUI_ICON_CHEVRONS_RIGHT : CUI_ICON_CHEVRONS_LEFT, .size = CUI_SIZE_SM,
+                                .tooltip = bb_t(sh, collapsed ? "shell.expand" : "shell.collapse")))
+                sh->st->sidebar_collapsed = !collapsed;
+            if (cui_focused_id(ui) == cui_last_id(ui)) bb_note_focus(sh, bb_t(sh, collapsed ? "shell.expand" : "shell.collapse"));
+        }
+        for (i = 0; i < BB_SIDEBAR_COUNT; i++) {
+            const bb_gen_nav *n = &bb_gen_sidebar[i];
+            char id[32];
+            if (!strcmp(n->key, "templates")) {
+                cui_gap(ui, 6);
+                cui_box(ui, .height = CUI_PX(1), .width = CUI_FILL, .bg = bb_c(sh, BB_ROLE_BORDER)) {}
+                cui_gap(ui, 6);
+            }
+            snprintf(id, sizeof id, "nav-%s", n->key);
+            if (bb_nav_row(sh, id, n->icon, nav_label(sh, n->key), n->disabled ? bb_t(sh, "nav.v2_tag") : NULL,
+                           !strcmp(active, n->key), n->disabled != 0, collapsed != 0)) {
+                bbf_error e;
+                const char *target = n->target;
+                if (!strcmp(n->key, "director")) bb_router_navigate_id(&sh->st->router, "DIR-01", NULL, 0, &e);
+                else bb_router_navigate_path(&sh->st->router, target, &e);
+            }
+        }
+        cui_spacer(ui);
+        /* workspace switch shell: local-only, truthful */
+        if (!collapsed) {
+            cui_row(ui, .gap = 10, .pad = 10, .border = 1, .border_color = bb_c(sh, BB_ROLE_BORDER), .radius = 10, .width = CUI_FILL) {
+                bb_icon(sh, "hard-drive", 18, bb_c(sh, BB_ROLE_TEXT_SECONDARY));
+                cui_column(ui, .gap = 0, .width = CUI_FILL) {
+                    cui_text(ui, bb_t(sh, "shell.workspace"), .size = 12, .color = bb_c(sh, BB_ROLE_TEXT_MUTED));
+                    cui_text(ui, bb_t(sh, "shell.local_workspace"), .font = sh->f_medium, .size = 13, .color = bb_c(sh, BB_ROLE_TEXT), .nowrap = true);
+                }
+            }
+        }
+    }
+    cui_box(ui, .width = CUI_PX(1), .height = CUI_FILL, .bg = bb_c(sh, BB_ROLE_BORDER)) {}
+}
+
+static void topbar(bb_shell *sh) {
+    cui_ctx *ui = sh->ui;
+    const bb_location *loc = bb_router_current(&sh->st->router);
+    char key[40];
+    const char *title, *sub = NULL;
+    if (loc->index == BB_ROUTE_LIB_INDEX) snprintf(key, sizeof key, "screen.LIB-01");
+    else snprintf(key, sizeof key, "screen.%s", bb_router_id(loc->index));
+    title = bb_t(sh, key);
+    if (loc->index == bb_router_find_id("HOME-01")) sub = sh->today;
+    else if (loc->index < BB_SCREEN_COUNT && !strcmp(bb_gen_screens[loc->index].module, "Settings")) { title = bb_t(sh, "set.title"); sub = bb_t(sh, "set.sub"); }
+    cui_row(ui, .height = CUI_PX(74), .width = CUI_FILL, .pad_x = 26, .gap = 10, .align = CUI_ALIGN_CENTER) {
+        if (cui_icon_button(ui, bb_rtl(sh) ? CUI_ICON_ARROW_RIGHT : CUI_ICON_ARROW_LEFT, .size = CUI_SIZE_SM,
+                            .tooltip = bb_t(sh, "shell.back"), .shortcut = "Alt Left", .disabled = sh->st->router.pos == 0))
+            bb_router_back(&sh->st->router);
+        bb_page_title(sh, title, sub);
+        cui_spacer(ui);
+        if (loc->index == bb_router_find_id("HOME-01")) {
+            if (cui_button(ui, bb_t(sh, "shell.ask_agent"), .variant = CUI_BUTTON_GHOST, .icon = CUI_ICON_SPARKLES, .shortcut = "Ctrl J"))
+                sh->dock_open = !sh->dock_open;
+            /* creating content needs workspace storage (C); disabled with the reason, never a fake item */
+            cui_button(ui, bb_t(sh, "home.new_content"), .variant = CUI_BUTTON_PRIMARY, .icon = CUI_ICON_PLUS, .disabled = true,
+                       .tooltip = bb_t(sh, "home.storage_unavailable"));
+        }
+        if (sh->width >= 1400 && !sh->st->sidebar_collapsed) {
+            if (cui_button(ui, bb_t(sh, "shell.search"), .variant = CUI_BUTTON_OUTLINE, .icon = CUI_ICON_SEARCH, .width = CUI_PX(300),
+                           .shortcut = "Ctrl K"))
+                sh->search_open = true;
+        } else if (cui_icon_button(ui, CUI_ICON_SEARCH, .tooltip = bb_t(sh, "shell.search"), .shortcut = "Ctrl K")) {
+            sh->search_open = true;
+        }
+        if (cui_icon_button(ui, CUI_ICON_LIST_CHECKS, .tooltip = bb_t(sh, "shell.jobs"))) sh->jobs_open = true;
+        if (cui_focused_id(ui) == cui_last_id(ui)) bb_note_focus(sh, bb_t(sh, "shell.jobs"));
+        if (cui_icon_button(ui, CUI_ICON_BELL, .tooltip = bb_t(sh, "shell.notifications"))) sh->notif_open = true;
+        cui_icon_button(ui, CUI_ICON_CIRCLE_HELP, .tooltip = bb_t(sh, "shell.help"), .disabled = true);
+        cui_icon_button(ui, CUI_ICON_CIRCLE_USER, .tooltip = bb_t(sh, "shell.account"), .disabled = true);
+    }
+}
+
+static void tab_rail(bb_shell *sh) {
+    const bb_location *loc = bb_router_current(&sh->st->router);
+    int tabs[16], n, i, sel = -1;
+    const char *items[16];
+    char key[48];
+    if (loc->index >= BB_SCREEN_COUNT) return;
+    if (!strcmp(bb_gen_screens[loc->index].module, "Settings")) return;   /* settings use the vertical rail (SET-01) */
+    n = bb_router_tabs(loc->index, tabs, 16);
+    if (n < 2) return;
+    for (i = 0; i < n; i++) {
+        snprintf(key, sizeof key, "tab.%s", bb_gen_screens[tabs[i]].tab);
+        items[i] = bb_t(sh, key);
+        if (tabs[i] == loc->index) sel = i;
+    }
+    if (sel < 0) sel = 0;
+    cui_row(sh->ui, .pad_x = 26, .pad_bottom = 8) {
+        int before = sel;
+        cui_segmented(sh->ui, "module-tabs", items, n, &sel, .size = CUI_SIZE_MD);
+        if (sel != before) {
+            bbf_error e;
+            bb_router_navigate_id(&sh->st->router, bb_router_id(tabs[sel]), NULL, 0, &e);
+        }
+    }
+}
+
+static void overlays(bb_shell *sh) {
+    cui_ctx *ui = sh->ui;
+    /* OV-02 global search: real search over the registered screens; content search needs storage (said so) */
+    if (sh->search_open) {
+        cui_command cmds[BB_SCREEN_COUNT + 1];
+        int idx[BB_SCREEN_COUNT], n = bb_router_search(sh->st->locale, "", idx, BB_SCREEN_COUNT), i, pick;
+        for (i = 0; i < n; i++) {
+            char key[32];
+            snprintf(key, sizeof key, "screen.%s", bb_gen_screens[idx[i]].id);
+            memset(&cmds[i], 0, sizeof cmds[i]);
+            cmds[i].title = bb_t(sh, key);
+            cmds[i].group = bb_t(sh, "search.screens");
+            cmds[i].shortcut = bb_gen_screens[idx[i]].id;
+        }
+        pick = cui_command_palette(ui, &sh->search_open, cmds, n);
+        if (pick >= 0) {
+            bbf_error e;
+            bb_router_navigate_id(&sh->st->router, bb_gen_screens[idx[pick]].id, NULL, 0, &e);
+            sh->search_open = false;
+        }
+    }
+    /* OV-03 job center: reads A's job service; no list API yet -> active count or the honest unavailable state */
+    if (cui_sheet_begin(ui, bb_t(sh, "jobs.title"), &sh->jobs_open, &(cui_sheet_opts){ .side = bb_rtl(sh) ? CUI_SIDE_LEFT : CUI_SIDE_RIGHT, .size = 440 })) {
+        if (sh->st->jobs_status != BBF_OK) {
+            cui_empty_state(ui, bb_t(sh, "home.jobs_unavailable"), .icon = CUI_ICON_LIST_CHECKS, .description = bbf_status_name(sh->st->jobs_status));
+        } else {
+            int n = bbf_jobs_active((bbf_jobs *)sh->st->svc.jobs, NULL);
+            if (n <= 0) cui_empty_state(ui, bb_t(sh, "home.jobs_none"), .icon = CUI_ICON_LIST_CHECKS);
+            else cui_textf(ui, "%d", n);
+        }
+        cui_sheet_end(ui);
+    }
+    if (cui_sheet_begin(ui, bb_t(sh, "notif.title"), &sh->notif_open, &(cui_sheet_opts){ .side = bb_rtl(sh) ? CUI_SIDE_LEFT : CUI_SIDE_RIGHT, .size = 400 })) {
+        cui_empty_state(ui, bb_t(sh, "notif.empty"), .icon = CUI_ICON_BELL);
+        cui_sheet_end(ui);
+    }
+}
+
+static void agent_dock(bb_shell *sh) {
+    cui_ctx *ui = sh->ui;
+    if (!sh->dock_open) return;
+    cui_box(ui, .width = CUI_PX(1), .height = CUI_FILL, .bg = bb_c(sh, BB_ROLE_BORDER)) {}
+    cui_column(ui, .width = CUI_PX(340), .height = CUI_FILL, .pad = 16, .gap = 12, .bg = bb_c(sh, BB_ROLE_SURFACE), .id = "agent-dock") {
+        cui_row(ui, .gap = 8) {
+            bb_icon(sh, "sparkles", 18, bb_c(sh, BB_ROLE_ACCENT));
+            cui_text(ui, bb_t(sh, "agent.title"), .font = sh->f_semibold, .size = 16.5f, .color = bb_c(sh, BB_ROLE_TEXT));
+            cui_spacer(ui);
+            if (cui_icon_button(ui, CUI_ICON_X, .size = CUI_SIZE_SM, .tooltip = bb_t(sh, "common.close"))) sh->dock_open = false;
+        }
+        cui_badge(ui, bb_t(sh, "ph.title"), .tone = CUI_TONE_NEUTRAL);
+        cui_text(ui, bb_t(sh, "agent.unavailable"), .size = 13.5f, .color = bb_c(sh, BB_ROLE_TEXT_SECONDARY));
+    }
+}
+
+static void content(bb_shell *sh) {
+    const bb_location *loc = bb_router_current(&sh->st->router);
+    int i = loc->index;
+    cui_scroll(sh->ui, .id = "content", .width = CUI_FILL, .height = CUI_FILL) {
+        cui_column(sh->ui, .pad_x = 26, .pad_top = 4, .pad_bottom = 26, .gap = 16, .width = CUI_FILL) {
+            if (i == BB_ROUTE_LIB_INDEX) bb_view_showcase(sh);
+            else if (sh->st->router.state[i] == BBF_ROUTE_AVAILABLE && !strcmp(bb_router_id(i), "HOME-01")) bb_view_home(sh);
+            else if (sh->st->router.state[i] == BBF_ROUTE_AVAILABLE && !strcmp(bb_router_id(i), "SET-01")) bb_view_settings(sh);
+            else if (i < BB_SCREEN_COUNT && !strcmp(bb_gen_screens[i].module, "Settings")) bb_view_settings(sh);   /* rail + placeholder */
+            else bb_view_placeholder(sh, i);
+        }
+    }
+}
+
+static void shortcuts(bb_shell *sh) {
+    cui_ctx *ui = sh->ui;
+    if (cui_shortcut(ui, CUI_MOD_PRIMARY, CUI_KEY_K)) sh->search_open = true;
+    if (cui_shortcut(ui, CUI_MOD_PRIMARY, CUI_KEY_J)) sh->dock_open = !sh->dock_open;
+    if (cui_shortcut(ui, CUI_MOD_ALT, CUI_KEY_LEFT)) bb_router_back(&sh->st->router);
+    if (cui_shortcut(ui, CUI_MOD_ALT, CUI_KEY_RIGHT)) bb_router_forward(&sh->st->router);
+    if (cui_shortcut(ui, CUI_MOD_PRIMARY | CUI_MOD_SHIFT, CUI_KEY_L)) {
+        bbf_error e;
+        bb_router_navigate_id(&sh->st->router, "LIB-01", NULL, 0, &e);
+    }
+}
+
+static void build_today(bb_shell *sh) {
+    time_t now = time(NULL);
+    struct tm tmv;
+    int jy, jm, jd, d;
+    char raw[96], key[24], key2[24], wd[24];
+    bb_localtime(now, &tmv);
+    d = bb_days_from_civil(tmv.tm_year + 1900, tmv.tm_mon + 1, tmv.tm_mday);
+    bb_to_jalali(tmv.tm_year + 1900, tmv.tm_mon + 1, tmv.tm_mday, &jy, &jm, &jd);
+    snprintf(wd, sizeof wd, "cal.wd.%d", bb_weekday(d));
+    snprintf(key, sizeof key, "cal.gm.%d", tmv.tm_mon);
+    snprintf(key2, sizeof key2, "cal.jm.%d", jm - 1);
+    if (sh->st->calendar_jalali)
+        snprintf(raw, sizeof raw, "%s %d %s %d \xC2\xB7 %d %s %d", bb_t(sh, wd), jd, bb_t(sh, key2), jy, tmv.tm_mday, bb_t(sh, key), tmv.tm_year + 1900);
+    else
+        snprintf(raw, sizeof raw, "%s %d %s %d \xC2\xB7 %d %s %d", bb_t(sh, wd), tmv.tm_mday, bb_t(sh, key), tmv.tm_year + 1900, jd, bb_t(sh, key2), jy);
+    {
+        char loc[128];
+        bb_digits(sh->st->locale, sh->st->digits, raw, loc, sizeof loc);
+        snprintf(sh->today, sizeof sh->today, "%s \xC2\xB7 %s", bb_t(sh, "shell.local_workspace"), loc);
+    }
+}
+
+static void frame(bb_shell *sh) {
+    cui_ctx *ui = sh->ui;
+    int bare;
+    const bb_location *loc;
+    sync_theme(sh);
+    sync_strings(sh);
+    cui_set_reduced_motion(ui, sh->st->reduce_motion != 0);
+    shortcuts(sh);
+    build_today(sh);
+    loc = bb_router_current(&sh->st->router);
+    bare = loc->index < BB_SCREEN_COUNT && bb_gen_screens[loc->index].shell != BB_SHELL_FULL;
+    cui_row_begin(ui, &(cui_box){ .width = CUI_FILL, .height = CUI_FILL, .bg = bb_c(sh, BB_ROLE_BACKGROUND),
+                                  .direction = bb_rtl(sh) ? CUI_DIRECTION_RTL : CUI_DIRECTION_LTR, .id = "root" });
+    if (!bare) sidebar(sh);
+    cui_column(ui, .width = CUI_FILL, .height = CUI_FILL, .gap = 0) {
+        topbar(sh);
+        tab_rail(sh);
+        content(sh);
+    }
+    agent_dock(sh);
+    cui_box_end(ui);
+    overlays(sh);
+    sh->frame_count++;
+}
+
+/* ------------------------------------------------------------------ lifecycle */
+static bb_shell *alloc_shell(bb_ui_state *st) {
+    bb_shell *sh = (bb_shell *)bbf_alloc(sizeof *sh);
+    if (!sh) return NULL;
+    memset(sh, 0, sizeof *sh);
+    sh->st = st;
+    sh->last_os_dark = -1;
+    sh->set.scale_pct = 100;
+    return sh;
+}
+
+int bb_shell_available(void) { return 1; }
+
+int bb_shell_default_locale(void) {
+#if defined(BB_UI_WIN32)
+    return (GetUserDefaultUILanguage() & 0x3FF) == 0x29 /* LANG_PERSIAN */ ? BBF_LOCALE_FA : BBF_LOCALE_EN;
+#else
+    return BBF_LOCALE_EN;
+#endif
+}
+
+bb_shell *bb_shell_create_headless(bb_ui_state *st, int width, int height, float scale, bbf_error *err) {
+    bb_shell *sh;
+    cui_ctx_desc d;
+    if (!st || width < 320 || height < 240 || scale < 0.5f || scale > 4.0f) {
+        bbf_err(err, BBF_E_ARG, "ui", "bad headless surface");
+        return NULL;
+    }
+    sh = alloc_shell(st);
+    if (!sh) { bbf_err(err, BBF_E_INTERNAL, "ui", "out of memory"); return NULL; }
+    sh->sw = cui_sw_create();
+    cui_sw_set_threads((cui_sw_renderer *)sh->sw, 1);
+    memset(&d, 0, sizeof d);
+    d.renderer = cui_sw_iface((cui_sw_renderer *)sh->sw);
+    d.theme = CUI_THEME_DARK;
+    sh->ui = cui_create(&d);
+    if (!sh->ui || !load_fonts(sh)) {
+        bb_shell_destroy(sh);
+        bbf_err(err, BBF_E_INTERNAL, "ui", "CUI context or embedded fonts failed");
+        return NULL;
+    }
+    sh->fonts_ok = 1;
+    if (bb_shell_resize(sh, width, height, scale) != BBF_OK) {
+        bb_shell_destroy(sh);
+        bbf_err(err, BBF_E_INTERNAL, "ui", "out of memory");
+        return NULL;
+    }
+    bbf_err_clear(err);
+    return sh;
+}
+
+int bb_shell_resize(bb_shell *sh, int width, int height, float scale) {
+    size_t n;
+    if (!sh || sh->app) return BBF_E_STATE;
+    sh->width = width;
+    sh->height = height;
+    sh->scale = scale;
+    n = (size_t)(width * scale + 0.5f) * (size_t)(height * scale + 0.5f) * 4;
+    bbf_free(sh->pixels);
+    sh->pixels = (unsigned char *)bbf_alloc(n);
+    if (!sh->pixels) return BBF_E_INTERNAL;
+    memset(sh->pixels, 0, n);
+    cui_set_viewport(sh->ui, (float)width, (float)height, scale);
+    return BBF_OK;
+}
+
+void bb_shell_frame(bb_shell *sh, double dt) {
+    int wpx, hpx;
+    if (!sh || sh->app) return;
+    cui_begin_frame(sh->ui, (float)dt);
+    frame(sh);
+    cui_end_frame(sh->ui);
+    wpx = (int)(sh->width * sh->scale + 0.5f);
+    hpx = (int)(sh->height * sh->scale + 0.5f);
+    cui_sw_render((cui_sw_renderer *)sh->sw, cui_get_draw_data(sh->ui), sh->pixels, wpx, hpx, wpx * 4, CUI_SW_RGBA);
+}
+
+int bb_shell_write_png(bb_shell *sh, const char *path) {
+    int wpx, hpx;
+    if (!sh || !sh->pixels || !path) return BBF_E_ARG;
+    wpx = (int)(sh->width * sh->scale + 0.5f);
+    hpx = (int)(sh->height * sh->scale + 0.5f);
+    return cui_write_png(path, sh->pixels, wpx, hpx, wpx * 4) ? BBF_OK : BBF_E_IO;
+}
+
+void *bb_shell_cui(bb_shell *sh) { return sh ? sh->ui : NULL; }
+const char *bb_shell_focus_name(bb_shell *sh) { return sh && sh->focus_name ? sh->focus_name : ""; }
+
+const unsigned char *bb_shell_pixels(bb_shell *sh, int *w, int *h);
+const unsigned char *bb_shell_pixels(bb_shell *sh, int *w, int *h) {
+    if (w) *w = (int)(sh->width * sh->scale + 0.5f);
+    if (h) *h = (int)(sh->height * sh->scale + 0.5f);
+    return sh->pixels;
+}
+
+#if defined(BB_UI_WIN32)
+static void win_frame(cui_ctx *ui, void *user) {
+    bb_shell *sh = (bb_shell *)user;
+    cui_vec2 v = cui_viewport_size(ui);
+    int os = cui_get_theme_mode(ui) == CUI_THEME_DARK;
+    sh->ui = ui;
+    sh->width = (int)v.x;
+    sh->height = (int)v.y;
+    (void)os;
+    frame(sh);
+}
+
+static int os_dark_now(void) {
+    HKEY key;
+    DWORD value = 1, size = sizeof value;
+    if (RegOpenKeyExW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize", 0, KEY_READ, &key) != ERROR_SUCCESS)
+        return -1;
+    if (RegQueryValueExW(key, L"AppsUseLightTheme", NULL, NULL, (LPBYTE)&value, &size) != ERROR_SUCCESS) { RegCloseKey(key); return -1; }
+    RegCloseKey(key);
+    return value == 0 ? 1 : 0;
+}
+#endif
+
+bb_shell *bb_shell_create(bb_ui_state *st, bbf_error *err) {
+#if defined(BB_UI_WIN32)
+    bb_shell *sh = alloc_shell(st);
+    int dark;
+    if (!sh) { bbf_err(err, BBF_E_INTERNAL, "ui", "out of memory"); return NULL; }
+    dark = os_dark_now();
+    bb_theme_set_os(&st->theme, dark >= 0, dark > 0);
+    bbf_err_clear(err);
+    return sh;
+#else
+    (void)st;
+    bbf_err(err, BBF_E_UNSUPPORTED, "ui", "native window backend is Windows-only in Phase 02 (headless shell available)");
+    return NULL;
+#endif
+}
+
+int bb_shell_run(bb_shell *sh, bbf_error *err) {
+#if defined(BB_UI_WIN32)
+    cui_app_desc d;
+    cui_app *app;
+    if (!sh) return bbf_err(err, BBF_E_ARG, "ui", "NULL shell");
+    memset(&d, 0, sizeof d);
+    d.title = bb_identity_name(sh->st->locale);
+    d.width = 1440; d.height = 900;
+    d.min_width = 1024; d.min_height = 700;
+    d.theme = bb_theme_effective(&sh->st->theme, 0) == BB_PAL_DARK ? CUI_THEME_DARK : CUI_THEME_LIGHT;
+    d.follow_system_theme = false;
+    app = cui_app_create(&d);
+    if (!app) return bbf_err(err, BBF_E_UNAVAILABLE, "ui", "could not create the native window");
+    sh->app = app;
+    sh->ui = cui_app_ui(app);
+    if (!load_fonts(sh)) {
+        cui_app_destroy(app);
+        sh->app = NULL;
+        return bbf_err(err, BBF_E_INTERNAL, "ui", "embedded fonts failed to load");
+    }
+    sh->fonts_ok = 1;
+    while (cui_app_frame(app)) {
+        if ((sh->frame_count % 120) == 0) {   /* System mode follows OS appearance changes (cheap registry read) */
+            int dark = os_dark_now();
+            if (dark != sh->last_os_dark) { sh->last_os_dark = dark; bb_theme_set_os(&sh->st->theme, dark >= 0, dark > 0); }
+        }
+        win_frame(cui_app_ui(app), sh);
+        cui_app_set_title(app, bb_identity_name(sh->st->locale));
+    }
+    cui_app_destroy(app);
+    sh->app = NULL;
+    sh->ui = NULL;
+    bbf_err_clear(err);
+    return BBF_OK;
+#else
+    (void)sh;
+    return bbf_err(err, BBF_E_UNSUPPORTED, "ui", "native window backend is Windows-only in Phase 02");
+#endif
+}
+
+void bb_shell_destroy(bb_shell *sh) {
+    if (!sh) return;
+    if (sh->ui && !sh->app) cui_destroy(sh->ui);
+    if (sh->sw) cui_sw_destroy((cui_sw_renderer *)sh->sw);
+    bbf_free(sh->pixels);
+    bbf_free(sh);
+}

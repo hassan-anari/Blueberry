@@ -51,3 +51,4 @@ cmake -S . -B build -G Ninja && cmake --build build && ctest --test-dir build -L
 
 ## QA-side fixes (documented)
 - 2026-12-08 (A1 review): `qa_host`/`qa_dll` now initialise `bbf_mod_info` {abi,size} as `bbf_contract.h` requires (v1 left it uninitialised; the implementation correctly returned INCOMPATIBLE). `HST-18` accepts refusal of an incompatible builtin at declare time (contract does not fix where). `qa_platform` DISK-02 is not applicable when fault injection is compiled out; FI-01 verifies the hooks refuse.
+- 2026-12-08 (A1 review, Windows run 47959636821): test-side file helpers used narrow `fopen()`, which on Windows uses the ANSI code page, so `crypto/SHA-06` wrote its Persian-named fixture under a different name (false FAIL) and `platform/FS-06` could not see a `.tmp` residue under a Persian directory (would-be false PASS). Helpers now convert UTF-8 to UTF-16 (`qa_fopen` → `_wfopen`).

@@ -159,18 +159,31 @@ static QA_UNUSED int qa_tmpdir(char *out, size_t cap, const char *tag) {
     if ((size_t)snprintf(out, cap, "%s/bbqa-%s-%d-%d-%s", base, qa_g.suite, pid, ++n, tag) >= cap) return -1;
     return qa_mkdir(out) == 0 ? 0 : -1;
 }
+/* UTF-8 path fopen: on Windows the CRT fopen() uses the ANSI code page, so UTF-8 paths are converted to UTF-16
+ * (QA fix 2026-12-08: v1 used narrow fopen; Persian paths silently missed on Windows) */
+static QA_UNUSED FILE *qa_fopen(const char *path, const char *mode) {
+#if defined(_WIN32)
+    wchar_t wp[1024], wm[8]; int i;
+    if (!MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, path, -1, wp, 1024)) return NULL;
+    for (i = 0; mode[i] && i < 7; i++) wm[i] = (wchar_t)mode[i];
+    wm[i] = 0;
+    return _wfopen(wp, wm);
+#else
+    return fopen(path, mode);
+#endif
+}
 static QA_UNUSED int qa_write(const char *path, const void *d, size_t n) {
-    FILE *f = fopen(path, "wb"); size_t w;
+    FILE *f = qa_fopen(path, "wb"); size_t w;
     if (!f) return -1;
     w = fwrite(d, 1, n, f);
     return (fclose(f) == 0 && w == n) ? 0 : -1;
 }
 static QA_UNUSED int qa_file_exists(const char *path) {
-    FILE *f = fopen(path, "rb"); if (!f) return 0; fclose(f); return 1;
+    FILE *f = qa_fopen(path, "rb"); if (!f) return 0; fclose(f); return 1;
 }
 /* reads a whole file; caller free()s */
 static QA_UNUSED char *qa_read(const char *path, size_t *len) {
-    FILE *f = fopen(path, "rb"); char *b; long n;
+    FILE *f = qa_fopen(path, "rb"); char *b; long n;
     if (!f) return NULL;
     if (fseek(f, 0, SEEK_END) != 0 || (n = ftell(f)) < 0) { fclose(f); return NULL; }
     rewind(f);

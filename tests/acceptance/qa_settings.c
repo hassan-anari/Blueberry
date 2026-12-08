@@ -22,7 +22,7 @@ static int corrupt_dir(const char *dir) {
     while ((de = readdir(d)) != NULL) {
         FILE *f; if (de->d_name[0] == '.') continue;
         snprintf(p, sizeof p, "%s/%s", dir, de->d_name);
-        f = fopen(p, "rb"); if (!f) continue; fclose(f);
+        f = qa_fopen(p, "rb"); if (!f) continue; fclose(f);
         if (qa_write(p, "\x00\xff{{{ not settings", 18) == 0) n++;
     }
     closedir(d); return n;

@@ -16,3 +16,6 @@ Queued, connecting, thinking/status (public execution status only), streaming, t
 
 ## Acceptance
 Compare AGENT-01/OV-01 existing design references; review FA/EN × Dark/Light/System × 100/125/150/200% DPI, narrow/wide, keyboard-only, Narrator/UIA and IME. Exercise long history, markdown tables/code/math, mixed FA/EN, long words, partial malformed Markdown, images, files, upload failure/cancel, streamed reconnect, approval and denied actions; ensure no XSS-like active rendering, surprise downloads, raw secrets, cross-brand leakage or inaccessible controls. Measure actual Windows rendering, idle CPU, memory, startup/ZIP budget, typing responsiveness and long-session resource retention. Proposed design implementation details above need visual acceptance; no final new screenshots or dependency approvals here.
+
+## Follow-up visual and output contract
+[CHAT_VISUAL_SPEC.md](CHAT_VISUAL_SPEC.md) defines component placement and state acceptance without editing frozen images. [AGENT_OUTPUT_CONTRACT.md](AGENT_OUTPUT_CONTRACT.md) governs typed message rendering, generated files, stream/block states and safe actions. Phase 04 must supply native Windows visual evidence and owner review before final visual acceptance.

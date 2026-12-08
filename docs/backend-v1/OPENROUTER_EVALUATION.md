@@ -27,3 +27,6 @@ First smoke: availability, 0-price metadata, text stream, JSON schema, one typed
 - https://openrouter.ai/blog/insights/model-routing/
 - https://openrouter.ai/blog/tutorials/how-to-get-the-lowest-cost-llm-inference-on-openrouter/
 No authenticated API requests made; published metadata may differ from actual endpoint.
+
+## Follow-up routing and evidence
+Use [PROVIDER_OPERATIONS.md](PROVIDER_OPERATIONS.md) for task-mode routing and operational controls. [OPENROUTER_EVIDENCE.md](OPENROUTER_EVIDENCE.md) records the dated public listing evidence and runtime admission checklist. Public model-page claims are not actual endpoint capability proofs. Do not select any unavailable candidate solely on a cached listing.

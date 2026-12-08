@@ -3,14 +3,27 @@
 | Field | Value |
 |---|---|
 | Branch / PR | `phase02/packages` → Draft PR #16 to `phase02/integration` (not merged) |
-| Baseline | `phase02/integration@389e203ed8a3635651739eafe5afedc3a0745a88` (contains A1 `e3de6c7` via merge `f7d700e` and E-QA PR #12; G0 `0b49942` is an ancestor) |
-| Contract | v1.0.0 headers at the baseline; `include/bbf/**` unchanged by D |
-| Status | **D1 CANDIDATE** (package manager + update manager implemented and tested with fixtures); release gates open |
+| Baseline | `phase02/integration@299f3f80179af4742df9ee24bbf86e79380c92bc` (A2 / CR-001 r4, contract v1.1.0; E A2 delta suite PR #19), merged normally into this branch as `60e328f` (parents `bdfc901`, `299f3f8`; no history rewrite) |
+| Contract | v1.1.0 headers at the baseline; `include/bbf/**` unchanged by D |
+| Status | **D1 CANDIDATE r2 on v1.1.0** (package manager + update manager implemented and tested with fixtures); release gates open |
 | Last verified remote SHA | recorded in the PR body/comment (this file is committed inside that SHA) |
 
 ## Owned paths touched
 `src/packages/**`, `src/update/**`, `tests/packages/**`, `packaging/manifests/**`, this file. No A/B/C/E path edited.
 `src/update/*.c` is compiled into D's own targets from `src/packages/CMakeLists.txt` (root CMake not edited).
+
+## v1.1.0 adoption (r2)
+| CR-001 item | D change |
+|---|---|
+| F-08/F-13 package identity | `bbf_version_package_valid` for manifest/catalogue/pin/import/update versions (build metadata refused); `bbf_version_identical` for every version identity; D-local `pkg_semver.c` removed |
+| F-15/F-17 ranges | `bbf_version_range_valid` for dependency constraints, plan/install constraints, catalogue dependencies; shared pre-release admission rule |
+| F-09/F-14/F-21 local paths (D-04) | `bbf_path_is_local` via `pkg_path_local` before: manager roots, import folder, import archive, extraction archive + destination + each entry write, download cache, staging + store move, inventory hashing, native entry, updater roots/download/version dir/known-good. D's lexical UNC check removed |
+| D-06 | `BB_PACKAGES_REAL` set ON (PARENT_SCOPE) when the real manager compiles, OFF for the no-deps stub; stub returns BBF_E_ARG for NULL handles |
+| F-04 revalidated | new `test_pkg_f04_artifacts` scans the production library and the staged `blueberry` for fixture-trust code (found and fixed a dead fixture report string compiled into production) with a positive control on the test library |
+| D-03 storage ext | contract present, C implementation absent on integration (stub only; CR-001 forbids calls before adoption). D adds a fail-closed reference-provider seam (`bbf_pkg__set_refs`, tested with fixtures) and `pkg_refs_store.c` (bbf_store_package_referenced), compiled only when C's sources define it — **BLOCKED on C** |
+| Registry persistence | still interim JSON + atomic writes (no shared persistence interface for a package registry published; PH02-DEC-011 open) — **BLOCKED on C+D CR** |
+| CR-002 prep (D-01/D-05/D-07) | all network goes through one seam `pkg_net.c` (URL policy + `bbf_path_is_local` on targets + transport); trust gate adapter `bbf_pkg__trust_gate`; updater interface private `bbu_update.h`. No competing production API |
+| Updater (independent) | retention GC of recorded version dirs (only with an in-use hook; fail-closed without), interrupted-staging recovery at start, `upd.stage.extracted` crash point |
 
 ## What is real vs fixture
 | Area | State |
@@ -32,10 +45,11 @@
 | `test_pkg_production` | production `bb_packages` via `bbf_app` | 13 |
 | `test_pkg_schema` | test-trust lib | 73 |
 | `test_pkg_trust` | test-trust lib | 33 |
-| `test_pkg_lifecycle` | test-trust lib + loopback transport | 119 |
+| `test_pkg_lifecycle` | test-trust lib + loopback transport | 127 |
 | `test_pkg_recovery` | test-trust lib, child processes killed via `BBF_CRASH_AT` | 34 |
 | `test_pkg_fuzz` | test-trust lib, deterministic mutation (3000 manifests, 3000 envelopes, 400 archives) | 442 |
-| `test_upd_update` | test-trust lib + fixture releases | 51 |
+| `test_upd_update` | test-trust lib + fixture releases | 60 |
+| `test_pkg_f04_artifacts` | string scan of production lib + staged exe (CMake script) | 1 |
 
 Commands: `cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBB_FETCH_DEPS=ON -DBB_FAULT_INJECTION=ON &&
 cmake --build build && ctest --test-dir build -L packages --output-on-failure`. Also run locally: Release `-O3`,
@@ -46,7 +60,15 @@ Windows CI: see PR for the run on the exact head. On `3e9ede5`, run 47974202067 
 locked MSYS2 UCRT64): every D test PASS; the job fails only on A-owned `tests/contract/test_stubs.c` (REQ D-06); the
 release matrix leg was cancelled by fail-fast.
 
-## Requests (owner decides; D did not edit other owners' paths)
+## Open blockers after CR-001 (r2)
+- **E (qa_packages strict):** with `BB_PACKAGES_REAL=ON`, E's suite turns its hard-coded `PKG-11` BLOCKED into a
+  STRICT FAIL. PKG-10/PKG-11 must be replaced by E with checks against this schema/test-trust library (E-owned path).
+- **C (D-03):** `bbf_storage_ext.h` implementation (pins, `bbf_store_package_referenced`, backup/restore) and a
+  package-registry migration; then D switches the reference provider and the registry seam.
+- **A (CR-002):** D-01 transport calls + headers, D-02 streaming write, D-05 trust-gate API + app wiring, D-07 public
+  update contract, D-08 launcher/EXE replacement evidence.
+
+## Requests (r1 record; dispositions in contracts/INTEGRATION_ENABLEMENT.md)
 - **REQ D-01 (A)** public transport accessor/calls for D (e.g. `bbf_net_get_small` / `bbf_net_download` using the
   registered transport) + response headers/status (ETag, rate-limit reset). Until then D uses the private
   `bbf_pkg__set_transport` seam; production fetch returns `BBF_E_UNAVAILABLE`.

@@ -1,0 +1,271 @@
+/* Route registry, navigation history and state restoration (owner: B-UI).
+ * The registry is generated from the frozen NAVIGATION_ROUTING.json: 46 desktop archetypes (canonical IDs and route
+ * patterns), 11 overlay families, the 17-entry sidebar and each screen's parent module / secondary tab.
+ * Index layout: 0..45 screens (design order), 46..56 overlays OV-01..OV-11, 57 the internal component showcase.
+ * Implementation state is decided here, centrally and honestly: only what this build really implements is AVAILABLE. */
+#include "bb_ui_core.h"
+#include <ctype.h>
+#include <stdio.h>
+#include <string.h>
+
+static const char *const k_available[] = { "HOME-01", "SET-01", "SET-02", "SET-05", "OV-02", "OV-03", "OV-05" };
+
+const char *bb_router_id(int i) {
+    if (i >= 0 && i < BB_SCREEN_COUNT) return bb_gen_screens[i].id;
+    if (i >= BB_SCREEN_COUNT && i < BB_ROUTE_LIB_INDEX) return bb_gen_overlays[i - BB_SCREEN_COUNT];
+    if (i == BB_ROUTE_LIB_INDEX) return "LIB-01";
+    return "";
+}
+
+const char *bb_router_pattern(int i) {
+    if (i >= 0 && i < BB_SCREEN_COUNT) return bb_gen_screens[i].route;
+    if (i == BB_ROUTE_LIB_INDEX) return "dev/components";
+    return "";
+}
+
+int bb_router_find_id(const char *id) {
+    int i;
+    if (!id) return -1;
+    for (i = 0; i < BB_ROUTE_TOTAL; i++)
+        if (!strcmp(bb_router_id(i), id)) return i;
+    return -1;
+}
+
+void bb_router_init(bb_router *r, int locale) {
+    size_t k;
+    int i;
+    memset(r, 0, sizeof *r);
+    r->locale = locale;
+    for (i = 0; i < BB_ROUTE_TOTAL; i++) r->state[i] = BBF_ROUTE_NOT_IMPLEMENTED;
+    for (k = 0; k < sizeof k_available / sizeof k_available[0]; k++) r->state[bb_router_find_id(k_available[k])] = BBF_ROUTE_AVAILABLE;
+    r->state[BB_ROUTE_LIB_INDEX] = BBF_ROUTE_AVAILABLE;
+    /* start at Overview: local-first, no sign-in gate (no live auth provider in Phase 02) */
+    bb_router_match("home", &r->hist[0]);
+    r->count = 1;
+    r->pos = 0;
+}
+
+/* split "a/b/c" into segments (pointers into buf) */
+static int split(char *buf, char **seg, int cap) {
+    int n = 0;
+    char *p = buf;
+    if (!*p) return 0;
+    while (n < cap) {
+        seg[n++] = p;
+        p = strchr(p, '/');
+        if (!p) break;
+        *p++ = 0;
+    }
+    return p ? -1 : n;
+}
+
+static int valid_param(const char *v) {
+    size_t n = strlen(v);
+    if (!n || n >= 64) return 0;
+    for (; *v; v++)
+        if (!(isalnum((unsigned char)*v) || *v == '-' || *v == '_' || *v == '.')) return 0;
+    return 1;
+}
+
+int bb_router_match(const char *path, bb_location *out) {
+    char pb[160], qb[96];
+    char *ps[12], *qs[12];
+    int i, np, best = -1, best_lit = -1;
+    bb_location best_loc;
+    if (!path || strlen(path) >= sizeof pb) return BBF_E_NOT_FOUND;
+    bbf_strlcpy(pb, path, sizeof pb);
+    np = split(pb, ps, 12);
+    if (np <= 0) return BBF_E_NOT_FOUND;
+    for (i = 0; i < BB_ROUTE_TOTAL; i++) {
+        const char *pat = bb_router_pattern(i);
+        int nq, k, ok = 1, lit = 0;
+        bb_location loc;
+        if (!*pat) continue;
+        bbf_strlcpy(qb, pat, sizeof qb);
+        nq = split(qb, qs, 12);
+        if (nq != np) continue;
+        memset(&loc, 0, sizeof loc);
+        for (k = 0; k < nq && ok; k++) {
+            if (qs[k][0] == ':') {
+                if (loc.nparams >= BB_PARAM_MAX) { ok = 0; break; }
+                bbf_strlcpy(loc.key[loc.nparams], qs[k] + 1, sizeof loc.key[0]);
+                if (ps[k][0] == ':' && !strcmp(ps[k], qs[k])) {
+                    loc.missing_context = 1;        /* unresolved parameter kept literally */
+                    loc.val[loc.nparams][0] = 0;
+                } else if (valid_param(ps[k])) {
+                    bbf_strlcpy(loc.val[loc.nparams], ps[k], sizeof loc.val[0]);
+                } else {
+                    ok = 0;
+                }
+                loc.nparams++;
+            } else if (strcmp(qs[k], ps[k]) != 0) {
+                ok = 0;
+            } else {
+                lit++;
+            }
+        }
+        if (!ok || lit <= best_lit) continue;   /* most literal segments wins: automation/responses over automation/:rule */
+        loc.index = i;
+        bbf_strlcpy(loc.path, path, sizeof loc.path);
+        best = i;
+        best_lit = lit;
+        best_loc = loc;
+    }
+    if (best < 0) return BBF_E_NOT_FOUND;
+    if (out) *out = best_loc;
+    return BBF_OK;
+}
+
+static void push(bb_router *r, const bb_location *loc) {
+    const bb_location *cur = &r->hist[r->pos];
+    if (cur->index == loc->index && !strcmp(cur->path, loc->path)) return;   /* no duplicate entries */
+    if (r->pos + 1 >= BB_HISTORY_MAX) {          /* bounded: drop the oldest entry */
+        memmove(&r->hist[0], &r->hist[1], sizeof r->hist[0] * (BB_HISTORY_MAX - 1));
+        r->pos--;
+    }
+    r->hist[++r->pos] = *loc;
+    r->count = r->pos + 1;                       /* navigating after Back drops the forward branch */
+    r->open_overlays = 0;                        /* overlays belong to the screen they opened on */
+}
+
+int bb_router_navigate_path(bb_router *r, const char *path, bbf_error *err) {
+    bb_location loc;
+    if (!r || !path) return bbf_err(err, BBF_E_ARG, "ui", "NULL router/path");
+    if (bb_router_match(path, &loc) != BBF_OK) return bbf_err(err, BBF_E_NOT_FOUND, "ui", "no route matches '%s'", path);
+    push(r, &loc);
+    bbf_err_clear(err);
+    return BBF_OK;
+}
+
+int bb_router_navigate_id(bb_router *r, const char *id, const char *const *params, int nparams, bbf_error *err) {
+    char path[160];
+    char qb[96];
+    char *qs[12];
+    int idx, nq, k, used = 0;
+    size_t n = 0;
+    if (!r || !id) return bbf_err(err, BBF_E_ARG, "ui", "NULL router/id");
+    idx = bb_router_find_id(id);
+    if (idx < 0) return bbf_err(err, BBF_E_NOT_FOUND, "ui", "unknown route id '%s'", id);
+    if (idx >= BB_SCREEN_COUNT && idx < BB_ROUTE_LIB_INDEX) return bb_router_overlay_open(r, id, err);
+    bbf_strlcpy(qb, bb_router_pattern(idx), sizeof qb);
+    nq = split(qb, qs, 12);
+    path[0] = 0;
+    for (k = 0; k < nq; k++) {
+        const char *s = qs[k];
+        if (s[0] == ':' && used < nparams && params && params[used]) s = params[used++];
+        else if (s[0] == ':') used++;
+        n += (size_t)snprintf(path + n, sizeof path - n, "%s%s", k ? "/" : "", s);
+        if (n >= sizeof path) return bbf_err(err, BBF_E_ARG, "ui", "route too long");
+    }
+    return bb_router_navigate_path(r, path, err);
+}
+
+int bb_router_back(bb_router *r) {
+    if (!r || r->pos == 0) return 0;
+    r->pos--;
+    r->open_overlays = 0;
+    return 1;
+}
+
+int bb_router_forward(bb_router *r) {
+    if (!r || r->pos + 1 >= r->count) return 0;
+    r->pos++;
+    r->open_overlays = 0;
+    return 1;
+}
+
+const bb_location *bb_router_current(const bb_router *r) { return &r->hist[r->pos]; }
+
+const char *bb_router_active_nav(const bb_router *r) {
+    int i = r->hist[r->pos].index;
+    return i >= 0 && i < BB_SCREEN_COUNT ? bb_gen_screens[i].nav : "";
+}
+
+int bb_router_tabs(int index, int *out, int cap) {
+    const bb_gen_screen *s;
+    int i, n = 0;
+    if (index < 0 || index >= BB_SCREEN_COUNT) return 0;
+    s = &bb_gen_screens[index];
+    if (!*s->tab || s->shell != BB_SHELL_FULL) return 0;
+    for (i = 0; i < BB_SCREEN_COUNT && n < cap; i++) {
+        const bb_gen_screen *t = &bb_gen_screens[i];
+        if (strcmp(t->module, s->module) != 0 || !*t->tab || t->tab_is_detail || t->shell != BB_SHELL_FULL) continue;
+        /* Settings and Packages share the Settings module tab rail (SET-01..05) */
+        out[n++] = i;
+    }
+    return n;
+}
+
+int bb_router_overlay_open(bb_router *r, const char *ov_id, bbf_error *err) {
+    int idx = bb_router_find_id(ov_id);
+    if (!r || idx < BB_SCREEN_COUNT || idx >= BB_ROUTE_LIB_INDEX) return bbf_err(err, BBF_E_NOT_FOUND, "ui", "unknown overlay '%s'", ov_id ? ov_id : "");
+    r->open_overlays |= 1u << (idx - BB_SCREEN_COUNT);
+    bbf_err_clear(err);
+    return BBF_OK;
+}
+
+void bb_router_overlay_close(bb_router *r, const char *ov_id) {
+    int idx = bb_router_find_id(ov_id);
+    if (r && idx >= BB_SCREEN_COUNT && idx < BB_ROUTE_LIB_INDEX) r->open_overlays &= ~(1u << (idx - BB_SCREEN_COUNT));
+}
+
+int bb_router_route_info(const bb_router *r, int i, bbf_route_info *out) {
+    if (!r || !out || out->abi != 1 || out->size < (uint32_t)sizeof *out) return BBF_E_ARG;
+    if (i < 0 || i >= BB_ROUTE_TOTAL) return BBF_E_NOT_FOUND;
+    bbf_strlcpy(out->id, bb_router_id(i), sizeof out->id);
+    if (i >= BB_SCREEN_COUNT && i < BB_ROUTE_LIB_INDEX) snprintf(out->route, sizeof out->route, "overlay/%s", bb_router_id(i));
+    else bbf_strlcpy(out->route, bb_router_pattern(i), sizeof out->route);
+    bbf_strlcpy(out->required_cap, r->cap[i], sizeof out->required_cap);
+    out->state = r->state[i];
+    return BBF_OK;
+}
+
+/* ui.route value: bb-route/1|<fa|en>|/<path>. The path is written with a leading '/' because C's implementation of the
+ * reviewed ui.* schema (PR #15, bb_stg_settings.c ui_value_ok) refuses a path without it; restore accepts both. */
+size_t bb_router_save(const bb_router *r, char *buf, size_t cap) {
+    const char *path = r->hist[r->pos].path;
+    int n = snprintf(buf, cap, "bb-route/1|%s|/%s", r->locale == BBF_LOCALE_FA ? "fa" : "en", path[0] == '/' ? path + 1 : path);
+    return n < 0 ? 0 : (size_t)n;
+}
+
+int bb_router_restore(bb_router *r, const char *saved, bbf_error *err) {
+    const char *p;
+    int loc;
+    bb_location l;
+    if (!r) return bbf_err(err, BBF_E_ARG, "ui", "NULL router");
+    if (!saved || strncmp(saved, "bb-route/1|", 11) != 0) goto bad;
+    p = saved + 11;
+    if (!strncmp(p, "en|", 3)) loc = BBF_LOCALE_EN;
+    else if (!strncmp(p, "fa|", 3)) loc = BBF_LOCALE_FA;
+    else goto bad;
+    p += 3;
+    if (*p == '/') p++;   /* written with a leading '/' since the final UI pass; earlier values had none */
+    if (bb_router_match(p, &l) != BBF_OK || l.missing_context || l.index == BB_ROUTE_LIB_INDEX) goto bad;
+    bb_router_init(r, loc);
+    if (r->state[l.index] != BBF_ROUTE_AVAILABLE) goto bad;   /* only an AVAILABLE screen is restored (REQ-5 review) */
+    push(r, &l);
+    bbf_err_clear(err);
+    return BBF_OK;
+bad:
+    bb_router_init(r, r->locale);
+    return bbf_err(err, BBF_E_FORMAT, "ui", "saved route state not restorable; opened Overview");
+}
+
+static void lower_ascii(char *s) {
+    for (; *s; s++) *s = (char)tolower((unsigned char)*s);
+}
+
+int bb_router_search(int locale, const char *query, int *out, int cap) {
+    char q[128], t[256], key[32];
+    int i, n = 0;
+    if (!query) return 0;
+    bbf_strlcpy(q, query, sizeof q);
+    lower_ascii(q);
+    for (i = 0; i < BB_SCREEN_COUNT && n < cap; i++) {
+        snprintf(key, sizeof key, "screen.%s", bb_gen_screens[i].id);
+        bbf_strlcpy(t, bb_tr(locale, key), sizeof t);
+        lower_ascii(t);
+        if (!*q || strstr(t, q)) out[n++] = i;
+    }
+    return n;
+}

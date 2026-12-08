@@ -1,0 +1,13 @@
+icondir en collapse pass0: ink x 212..220, left-third height 6, right-third height 8
+icondir en expand pass0: ink x 29..37, left-third height 8, right-third height 6
+icondir en go pass0: ink x 1134..1144, left-third height 2, right-third height 6
+icondir en back pass0: ink x 289..298, left-third height 6, right-third height 2
+icondir fa collapse pass0: ink x 1379..1386, left-third height 8, right-third height 4
+icondir fa expand pass0: ink x 1562..1569, left-third height 4, right-third height 8
+icondir fa go pass0: ink x 454..465, left-third height 2, right-third height 8
+FAIL /workspace/work/Blueberry/tests/ui/test_ui_icondir.c:142 trailing_points(sh, bb_t(sh, "home.open_calendar"), fa, tag) == (fa ? -1 : 1)
+icondir fa back pass0: ink x 1301..1310, left-third height 6, right-third height 2
+FAIL /workspace/work/Blueberry/tests/ui/test_ui_icondir.c:147 control_points(sh, bb_t(sh, "shell.back"), 1, tag) == want_back
+FAIL /workspace/work/Blueberry/tests/ui/test_ui_icondir.c:142 trailing_points(sh, bb_t(sh, "home.open_calendar"), fa, tag) == (fa ? -1 : 1)
+FAIL /workspace/work/Blueberry/tests/ui/test_ui_icondir.c:147 control_points(sh, bb_t(sh, "shell.back"), 1, tag) == want_back
+FAIL test_ui_icondir: 58 passed, 4 failed

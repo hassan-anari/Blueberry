@@ -11,7 +11,7 @@
 #include <stdarg.h>
 BBF_EXTERN_C_BEGIN
 
-#define BBF_CORE_VERSION "0.2.0-ph02-g0"   /* core implementation version (SemVer), independent of the contract */
+#define BBF_CORE_VERSION "0.2.0-ph02.dev"   /* core implementation version (SemVer), independent of the contract (F-12) */
 
 /* ------------------------------------------------------------------ status (values are frozen; append only) */
 typedef enum bbf_status {
@@ -94,12 +94,30 @@ BBF_API void bbf_log(bbf_log_level lv, const char *domain, const char *fmt, ...)
 /* copies the last max_lines lines into buf; returns the count or a negative status */
 BBF_API int bbf_log_tail(char *buf, size_t cap, int max_lines);
 
-/* ------------------------------------------------------------------ versions (SemVer 2.0) */
-/* <0, 0, >0 by precedence; build metadata ignored; missing MINOR/PATCH count as 0. Invalid input sorts first. */
+/* ------------------------------------------------------------------ versions (strict SemVer 2.0.0, v1.1.0 / F-08) */
+/* Valid = canonical SemVer 2.0.0 only: MAJOR.MINOR.PATCH all present, no leading zeros in numeric identifiers (max 18
+ * digits), no "v" prefix or whitespace, pre-release <= 63 bytes. "v1.2.3", "01.2.3", "1.2" are INVALID.
+ * cmp: <0, 0, >0 by SemVer precedence (build metadata ignored). Total order: invalid < valid; two invalid strings
+ * compare bytewise, so a non-canonical spelling never equals a canonical version. */
 BBF_API int bbf_version_cmp(const char *a, const char *b);
 BBF_API int bbf_version_valid(const char *v);
-/* constraint grammar (PR #9): space-separated AND of clauses "OP VERSION" with OP in = == > >= < <= ^ ~, a bare
- * version means "=", "*" matches anything, "||" separates alternatives. Returns 1/0. */
+/* Package identity (F-13): package, manifest, catalogue and pin versions are canonical SemVer WITHOUT build metadata
+ * (bbf_version_package_valid). Two package versions are the same package version only when byte-identical
+ * (bbf_version_identical); never use bbf_version_cmp() == 0 for identity (it ignores build metadata by design). */
+BBF_API int bbf_version_package_valid(const char *v);
+BBF_API int bbf_version_identical(const char *a, const char *b);
+/* Ranges (F-15, F-17). Grammar: range = alt *("||" alt); alt = clause *(SP clause); clause = "*" | [OP] operand with
+ * OP in = == > >= < <= ^ ~ and no space between OP and operand; a bare operand means "=". Operands are canonical; a
+ * partial operand ("1", "1.2", zeros completed) is allowed only with >= < ^ ~ (^1 = >=1.0.0 <2.0.0, ^0.2 = <0.3.0,
+ * ~1 = <2.0.0, ~1.2 = <1.3.0; caret/tilde upper bounds are exclusive on MAJOR.MINOR.PATCH).
+ * The whole expression is validated before any alternative is evaluated. NULL, "", whitespace-only, an empty
+ * alternative ("||", "a ||", "|| a", "a || || b"), an unknown operator or any malformed operand make the range INVALID:
+ * bbf_version_range_valid() returns 0 and bbf_version_satisfies() matches nothing. Use "*" for "any release".
+ * Pre-release admission, identical for every operator: a version with a pre-release satisfies an alternative only if
+ * all its clauses hold AND one clause operand in that alternative carries a pre-release on the same MAJOR.MINOR.PATCH
+ * (so ~1.2.3, >=1.2.3 <1.3.0 and * all exclude 1.2.4-rc.1; >=1.2.4-rc.0 <1.3.0 admits it). The version argument must
+ * be canonical. Returns 1/0. */
+BBF_API int bbf_version_range_valid(const char *range);
 BBF_API int bbf_version_satisfies(const char *version, const char *constraint);
 
 /* ------------------------------------------------------------------ IDs and time */

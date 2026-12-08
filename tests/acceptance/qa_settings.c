@@ -28,6 +28,14 @@ static int corrupt_dir(const char *dir) {
     closedir(d); return n;
 }
 
+/* E-REQ-A2-02 (contract v1.1.0 r3, F-19): fell_back 0 = stored, 1 = first-run/normal defaults, 2 = corrupt recovery.
+ * v1.0.0 text ("missing/corrupt -> 1") on older trees. */
+#if BBF_CONTRACT_VERSION_MAJOR == 1 && BBF_CONTRACT_VERSION_MINOR < 1
+#define QA_FB_CORRUPT 1
+#else
+#define QA_FB_CORRUPT 2
+#endif
+
 int main(void) {
     bbf_error e; char root[512]; bbf_settings *s; bbf_appearance a, b; int fb = -1, st; char *v;
     qa_begin("settings");
@@ -41,7 +49,7 @@ int main(void) {
     a = blank();
     st = bbf_settings_get_appearance(s, &a, &fb, &e);
     qa_expect("SET-02", st == BBF_OK && fb == 1 && a.mode == BBF_THEME_SYSTEM && palette_ok(&a.dark) && palette_ok(&a.light),
-              "fresh: defaults reported as fallback, mode System, both palettes valid #RRGGBB");
+              "first run (no settings file): fell_back = 1 (normal defaults), mode System, both palettes valid #RRGGBB (got fell_back %d)", fb);
     qa_expect("SET-03", strcmp(a.dark.background, a.light.background) != 0, "Dark and Light default palettes are independent");
     b = a; b.mode = BBF_THEME_LIGHT; b.locale = BBF_LOCALE_FA; strcpy(b.light.accent, "#3366ff"); strcpy(b.light.preset, "custom");
     qa_expect_status("SET-04", bbf_settings_set_appearance(s, &b, &e), BBF_OK, "save Light + FA + custom accent");
@@ -52,7 +60,7 @@ int main(void) {
     st = s ? bbf_settings_get_appearance(s, &a, &fb, &e) : e.code;
     qa_expect("SET-06", st == BBF_OK && fb == 0 && a.mode == BBF_THEME_LIGHT && a.locale == BBF_LOCALE_FA &&
               strcmp(a.light.accent, "#3366ff") == 0 && strcmp(a.dark.accent, b.dark.accent) == 0,
-              "appearance persisted across reopen; dark palette untouched by light edit");
+              "stored appearance: fell_back = 0, persisted across reopen; dark palette untouched by light edit (got %d)", fb);
     v = s ? bbf_settings_get(s, "qa.key", "def") : NULL;
     qa_expect("SET-07", v && strcmp(v, "\xd8\xb3\xd9\x84\xd8\xa7\xd9\x85") == 0, "generic key persisted"); bbf_free(v);
     v = s ? bbf_settings_get(s, "qa.absent", "fallback") : NULL;
@@ -68,12 +76,29 @@ int main(void) {
         a = blank(); fb = -1;
         st = s ? bbf_settings_get_appearance(s, &a, &fb, &e) : e.code;
         if (n == 0) { qa_blocked("SET-09", "no settings file found directly under the user root; corruption test needs C's file layout"); free(before); bbf_settings_close(s); return qa_end(); }
-        qa_expect("SET-09", st == BBF_OK && fb == 1 && a.mode == BBF_THEME_SYSTEM && palette_ok(&a.dark),
-                  "corrupt settings -> safe defaults reported as fallback (files corrupted: %d)", n);
+        qa_expect("SET-09", st == BBF_OK && fb == QA_FB_CORRUPT && a.mode == BBF_THEME_SYSTEM && palette_ok(&a.dark),
+                  "corrupt settings -> safe defaults, fell_back = %d (corrupt-file recovery) (got %d; files corrupted: %d)", QA_FB_CORRUPT, fb, n);
         after = probe[0] ? qa_read(probe, &len1) : NULL;
         qa_expect("SET-10", before && after && len0 == len1 && memcmp(before, after, len0) == 0,
                   "corrupt user file not overwritten until the user saves");
+        if (s) {   /* explicit save after recovery: the next read is "stored" again */
+            b = blank(); bbf_settings_get_appearance(s, &b, NULL, &e); b.mode = BBF_THEME_DARK;
+            st = bbf_settings_set_appearance(s, &b, &e);
+            a = blank(); fb = -1; bbf_settings_get_appearance(s, &a, &fb, &e);
+            qa_expect("SET-11", st == BBF_OK && fb == 0 && a.mode == BBF_THEME_DARK, "explicit save after recovery -> fell_back = 0 (got %d)", fb);
+        }
         free(before); free(after); bbf_settings_close(s);
+    }
+    {   /* settings file exists, but no appearance was ever saved: normal defaults (1), never "corrupt" (2) */
+        char root2[512];
+        if (qa_tmpdir(root2, sizeof root2, "settings2") == 0 && (s = bbf_settings_open(root2, &e)) != NULL) {
+            bbf_settings_set(s, "qa.only", "1", &e); bbf_settings_close(s);
+            s = bbf_settings_open(root2, &e);
+            a = blank(); fb = -1;
+            st = s ? bbf_settings_get_appearance(s, &a, &fb, &e) : e.code;
+            qa_expect("SET-12", st == BBF_OK && fb == 1 && a.mode == BBF_THEME_SYSTEM, "file with values but no appearance -> fell_back = 1 (got %d)", fb);
+            bbf_settings_close(s);
+        }
     }
     return qa_end();
 }

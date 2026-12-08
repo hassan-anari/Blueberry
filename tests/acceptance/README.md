@@ -66,3 +66,15 @@ cmake -S . -B build -G Ninja && cmake --build build && ctest --test-dir build -L
   - `qa_net_policy` F14-28 is tightened. The r4 case let CreateSymbolicLinkW normalise "d:" into an absolute target and accepted OK or FORBIDDEN, so it proved nothing.
     - It now writes raw IO_REPARSE_TAG_SYMLINK data with SYMLINK_FLAG_RELATIVE (`qa_raw_symlink`) and requires `BBF_E_FORBIDDEN` for four targets: drive-relative `C:Windows` (F14-28), root-relative `\Windows` (F14-28b), stream syntax `sub:stream` (F14-28c), and UNC with the relative flag (F14-28d).
     - If the reparse data cannot be written, the case reports BLOCKED, never PASS.
+- 2026-12-08 (CR-002 review, contract v1.2.0): new suite `qa_cr002`. It is built against the implementation only when `include/bbf/bbf_net.h` exists; otherwise it reports UNAVAILABLE-BY-CONFIG. It is strict when `src/platform/bbf_net.c` is present. It runs against an in-process loopback HTTP fixture only; no live endpoint is contacted. Coverage:
+  - **Network authorization:** NA-01..10 deny-by-default and revocation for later requests. NA-11 and NA-12 are observations of revocation while a request is in flight.
+  - **Bounds:** NB-01..07.
+  - **Redirect policy:** NR-01..10.
+  - **Status mapping:** NS-01..04.
+  - **Cancellation and timeout:** NT-01 and NT-02.
+  - **Resume integrity:** NM-01..04.
+  - **Header injection:** NH-01.
+  - **Link at the download destination:** NF-01.
+  - **bbf_file:** FL-01..15. FL-11 (hard link) is an observation.
+  - **Activation record:** AC-01..17. AC-15 (duplicate key) is an observation.
+  - **Trust gate:** TG-01.

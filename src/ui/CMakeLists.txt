@@ -31,7 +31,7 @@ add_custom_command(
   VERBATIM)
 
 add_library(bb_ui_core STATIC
-  ${BB_UI_GEN_DIR}/bb_ui_gen.c bb_theme.c bb_i18n.c bb_router.c bb_ui_state.c bb_path_guard.c bb_icon_dir.c)
+  ${BB_UI_GEN_DIR}/bb_ui_gen.c bb_theme.c bb_i18n.c bb_router.c bb_ui_state.c bb_path_guard.c bb_icon_dir.c bb_motion.c)
 target_include_directories(bb_ui_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR} ${BB_UI_GEN_DIR})
 target_link_libraries(bb_ui_core PUBLIC bbf_core)
 if(NOT WIN32)
@@ -159,8 +159,9 @@ file(WRITE ${BB_STAGE}/licenses/LICENSE-stb-PublicDomain-or-MIT.txt
 configure_file(${BB_UI_ICON_DIR}/hugeicons-glyphs.tsv ${BB_STAGE}/licenses/Hugeicons-4.4.0-icon-map.tsv COPYONLY)
 configure_file(${BB_UI_ICON_DIR}/HUGEICONS.lock ${BB_STAGE}/licenses/HUGEICONS.lock.txt COPYONLY)
 
-add_library(bb_ui STATIC bbf_ui.c bb_shell.c bb_shell_views.c bb_shell_settings.c bb_shell_showcase.c bb_shell_jobs.c bb_shell_paths.c bb_uia_selftest_win32.c
+add_library(bb_ui STATIC bbf_ui.c bb_shell.c bb_shell_views.c bb_shell_settings.c bb_shell_showcase.c bb_shell_jobs.c bb_shell_paths.c bb_shell_skeleton.c bb_shell_packages.c bb_services.c bb_uia_selftest_win32.c
   ${BB_UI_GEN_DIR}/bb_fonts.gen.c ${BB_UI_GEN_DIR}/bb_icon_glyphs.gen.c)
-target_link_libraries(bb_ui PUBLIC bb_ui_core bbf_core PRIVATE cui::cui)
+# cJSON (accepted shared dependency, already linked and licensed for C/D) reads the services' JSON documents
+target_link_libraries(bb_ui PUBLIC bb_ui_core bbf_core PRIVATE cui::cui bb_dep_cjson)
 target_compile_definitions(bb_ui PRIVATE BB_UI_NATIVE=1 $<$<BOOL:${WIN32}>:BB_UI_WIN32=1>)
 bb_target_defaults(bb_ui)

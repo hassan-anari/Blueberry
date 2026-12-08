@@ -316,8 +316,11 @@ void bb_view_settings(bb_shell *sh) {
             cui_text(ui, bb_identity_about(sh->st->locale), .size = 12, .color = bb_c(sh, BB_ROLE_TEXT_MUTED));
         }
         cui_column(ui, .width = CUI_FILL, .gap = 16) {
-            if (sh->st->router.state[loc->index] == BBF_ROUTE_AVAILABLE) general_appearance(sh);
-            else bb_view_placeholder(sh, loc->index);
+            const char *id = bb_router_id(loc->index);
+            if (sh->st->router.state[loc->index] != BBF_ROUTE_AVAILABLE) bb_view_placeholder(sh, loc->index);
+            else if (!strcmp(id, "SET-02")) bb_view_packages(sh);
+            else if (!strcmp(id, "SET-05")) bb_view_updates(sh);
+            else general_appearance(sh);
         }
     }
 }

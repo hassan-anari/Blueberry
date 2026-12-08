@@ -32,8 +32,13 @@ int main(void) {
             CHECK_EQ_INT(loc.index, i);
         }
     }
-    /* honest availability: Overview, General & appearance, search, job center and the internal showcase only */
-    CHECK_EQ_INT(avail, 5);
+    /* honest availability: Overview, General & appearance, Packages & resources and Updates & diagnostics (pages that
+     * state when their service is unavailable), search, job center, resource install and the internal showcase */
+    CHECK_EQ_INT(avail, 8);
+    CHECK_EQ_INT(r.state[bb_router_find_id("SET-02")], BBF_ROUTE_AVAILABLE);
+    CHECK_EQ_INT(r.state[bb_router_find_id("SET-05")], BBF_ROUTE_AVAILABLE);
+    CHECK_EQ_INT(r.state[bb_router_find_id("OV-05")], BBF_ROUTE_AVAILABLE);
+    CHECK_EQ_INT(r.state[bb_router_find_id("SET-03")], BBF_ROUTE_NOT_IMPLEMENTED);
     CHECK_EQ_INT(r.state[bb_router_find_id("HOME-01")], BBF_ROUTE_AVAILABLE);
     CHECK_EQ_INT(r.state[bb_router_find_id("SET-01")], BBF_ROUTE_AVAILABLE);
     CHECK_EQ_INT(r.state[bb_router_find_id("DIR-03")], BBF_ROUTE_NOT_IMPLEMENTED);

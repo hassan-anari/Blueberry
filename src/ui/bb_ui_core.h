@@ -97,6 +97,26 @@ int bb_path_verdict_from(int rc, int reason);               /* (bbf status, bbf_
 const char *bb_path_verdict_body_key(int verdict);          /* i18n key of the explanation, or NULL */
 const char *bb_path_verdict_key(int verdict);               /* i18n key of the user-facing message */
 
+/* ------------------------------------------------------------------ transitions (UI-POLISH-02, bb_motion.c) */
+#define BB_MOTION_NAV 0.18f      /* page change: fade + 8 px rise */
+#define BB_MOTION_PANEL 0.20f    /* agent dock, sidebar width */
+typedef struct bb_motion { float value, from, to, t, dur; int active; } bb_motion;
+void bb_motion_init(bb_motion *m, float value);
+void bb_motion_set(bb_motion *m, float target, float duration, int snap);   /* continues from the current value */
+int bb_motion_step(bb_motion *m, float dt);                                 /* 1 while still moving */
+
+/* ------------------------------------------------------------------ pending operations (UI-POLISH-03, bb_motion.c)
+ * Skeletons and "Thinking…" are drawn ONLY while a genuine operation is PENDING (a job running on bbf_jobs, a service
+ * call in flight) or in an explicitly labelled design preview. Every pending state ends: DONE, FAILED, CANCELLED, or
+ * TIMED_OUT once its deadline passes (never an indefinite animation). Unavailable or unimplemented services never
+ * enter PENDING: they are shown as what they are. */
+enum { BB_PEND_IDLE = 0, BB_PEND_PENDING = 1, BB_PEND_DONE = 2, BB_PEND_FAILED = 3, BB_PEND_CANCELLED = 4, BB_PEND_TIMED_OUT = 5 };
+typedef struct bb_pending { int state; double started, deadline; int result; uint64_t job_id; } bb_pending;
+void bb_pending_begin(bb_pending *p, double now, double timeout_s, uint64_t job_id);
+void bb_pending_finish(bb_pending *p, int status);      /* BBF_OK -> DONE, BBF_CANCELLED -> CANCELLED, else FAILED */
+int bb_pending_tick(bb_pending *p, double now);         /* PENDING past its deadline -> TIMED_OUT; returns state */
+double bb_pending_left(const bb_pending *p, double now);   /* seconds to the deadline (0 when not pending) */
+
 /* ------------------------------------------------------------------ calendar */
 typedef struct bb_date { int y, m, d; } bb_date;
 int bb_days_from_civil(int y, int m, int d);                /* days since 1970-01-01 */

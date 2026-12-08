@@ -195,8 +195,9 @@ bool bb_nav_row(bb_shell *sh, const char *id, const char *icon, const char *labe
 }
 
 /* ------------------------------------------------------------------ panels and text */
-void bb_panel_begin(bb_shell *sh, const char *title, const char *icon) {
-    cui_column_begin(sh->ui, &(cui_box){ .bg = bb_c(sh, BB_ROLE_SURFACE), .border = 1, .border_color = bb_c(sh, BB_ROLE_BORDER),
+cui_id bb_panel_begin(bb_shell *sh, const char *title, const char *icon) { return bb_panel_begin_id(sh, NULL, title, icon); }
+cui_id bb_panel_begin_id(bb_shell *sh, const char *box_id, const char *title, const char *icon) {
+    cui_id id = cui_column_begin(sh->ui, &(cui_box){ .id = box_id, .bg = bb_c(sh, BB_ROLE_SURFACE), .border = 1, .border_color = bb_c(sh, BB_ROLE_BORDER),
                                          .radius = 12, .pad = 16, .gap = 12, .width = CUI_FILL });
     if (title) {
         cui_row(sh->ui, .gap = 8) {
@@ -204,6 +205,7 @@ void bb_panel_begin(bb_shell *sh, const char *title, const char *icon) {
             cui_text(sh->ui, title, .font = sh->f_semibold, .size = 16.5f, .color = bb_c(sh, BB_ROLE_TEXT));
         }
     }
+    return id;
 }
 void bb_panel_end(bb_shell *sh) { cui_box_end(sh->ui); }
 
@@ -341,10 +343,13 @@ static const char *nav_label(bb_shell *sh, const char *key) {
 
 static void sidebar(bb_shell *sh) {
     cui_ctx *ui = sh->ui;
-    int collapsed = sh->st->sidebar_collapsed, i;
+    int collapsed, i;
     const char *active = bb_router_active_nav(&sh->st->router);
-    float w = collapsed ? 68.0f : 252.0f;
-    cui_column(ui, .width = CUI_PX(w), .height = CUI_FILL, .pad_x = collapsed ? 14 : 14, .pad_top = 16, .pad_bottom = 14,
+    /* UI-POLISH-02: the width follows mo_side (0 expanded .. 1 collapsed); the rows switch to the rail layout once the
+     * width no longer fits labels, and the column clips while it moves. Settled widths are exactly 252 / 68. */
+    float w = 252.0f - (252.0f - 68.0f) * sh->mo_side.value;
+    collapsed = w < 200.0f;
+    cui_column(ui, .width = CUI_PX(w), .height = CUI_FILL, .pad_x = 14, .pad_top = 16, .pad_bottom = 14, .clip = sh->mo_side.active,
                .gap = 2, .bg = bb_c(sh, BB_ROLE_BACKGROUND), .id = "sidebar") {
         /* product identity (central) + collapse control */
         cui_row(ui, .gap = 10, .pad_x = collapsed ? 0 : 6, .pad_bottom = 14, .justify = collapsed ? CUI_JUSTIFY_CENTER : CUI_JUSTIFY_START) {
@@ -420,6 +425,7 @@ static void topbar(bb_shell *sh) {
         if (loc->index == bb_router_find_id("HOME-01")) {
             if (cui_button(ui, bb_t(sh, "shell.ask_agent"), .variant = CUI_BUTTON_GHOST, .icon = CUI_ICON_SPARKLES, .shortcut = "Ctrl J"))
                 sh->dock_open = !sh->dock_open;
+            sh->dock_opener = cui_last_id(ui);
             /* creating content needs workspace storage (C); disabled with the reason, never a fake item */
             cui_button(ui, bb_t(sh, "home.new_content"), .variant = CUI_BUTTON_PRIMARY, .icon = CUI_ICON_PLUS, .disabled = true,
                        .tooltip = bb_t(sh, "home.storage_unavailable"));
@@ -496,17 +502,29 @@ static void overlays(bb_shell *sh) {
     }
 }
 
+/* OV-01 dock on the trailing edge (right in LTR, left in RTL: the row's direction places it). UI-POLISH-02: it slides
+ * open/closed by its width with a fade (mo_dock). Its controls exist only while it is open or opening: a closing dock
+ * is an empty surface, so Tab, UIA and the pointer never reach controls that are going away; closing it with its own
+ * button returns focus to "Ask Agent". */
 static void agent_dock(bb_shell *sh) {
     cui_ctx *ui = sh->ui;
-    if (!sh->dock_open) return;
-    cui_box(ui, .width = CUI_PX(1), .height = CUI_FILL, .bg = bb_c(sh, BB_ROLE_BORDER)) {}
-    cui_column(ui, .width = CUI_PX(340), .height = CUI_FILL, .pad = 16, .gap = 12, .bg = bb_c(sh, BB_ROLE_SURFACE), .id = "agent-dock") {
+    float d = sh->mo_dock.value;
+    if (d <= 0.0f && !sh->dock_open) return;
+    cui_box(ui, .width = CUI_PX(1), .height = CUI_FILL, .bg = bb_c(sh, BB_ROLE_BORDER), .opacity = d > 0.001f ? d : 0.001f) {}
+    if (!sh->dock_open) {   /* closing: the surface only */
+        cui_box(ui, .width = CUI_PX(340.0f * d), .height = CUI_FILL, .bg = bb_c(sh, BB_ROLE_SURFACE), .opacity = d > 0.001f ? d : 0.001f) {}
+        return;
+    }
+    cui_column(ui, .width = CUI_PX(340.0f * (d > 0.001f ? d : 0.001f)), .height = CUI_FILL, .pad = 16, .gap = 12, .clip = sh->mo_dock.active,
+               .opacity = d > 0.001f ? d : 0.001f, .bg = bb_c(sh, BB_ROLE_SURFACE), .id = "agent-dock") {
         cui_row(ui, .gap = 8) {
             bb_icon(sh, "sparkles", 18, bb_c(sh, BB_ROLE_ACCENT));
             cui_text(ui, bb_t(sh, "agent.title"), .font = sh->f_semibold, .size = 16.5f, .color = bb_c(sh, BB_ROLE_TEXT));
             cui_spacer(ui);
-            if (named(sh, cui_icon_button(ui, CUI_ICON_X, .size = CUI_SIZE_SM, .tooltip = bb_t(sh, "common.close")), bb_t(sh, "common.close"), false))
+            if (named(sh, cui_icon_button(ui, CUI_ICON_X, .size = CUI_SIZE_SM, .tooltip = bb_t(sh, "common.close")), bb_t(sh, "common.close"), false)) {
                 sh->dock_open = false;
+                if (sh->dock_opener) cui_focus_id(ui, sh->dock_opener);
+            }
         }
         cui_badge(ui, bb_t(sh, "ph.title"), .tone = CUI_TONE_NEUTRAL);
         cui_text(ui, bb_t(sh, "agent.unavailable"), .size = 13.5f, .color = bb_c(sh, BB_ROLE_TEXT_SECONDARY));
@@ -516,11 +534,13 @@ static void agent_dock(bb_shell *sh) {
 static void content(bb_shell *sh) {
     const bb_location *loc = bb_router_current(&sh->st->router);
     int i = loc->index;
+    float v = sh->mo_nav.value;   /* UI-POLISH-02: a new page fades in and rises 8 px; settled = exactly as before */
     cui_scroll(sh->ui, .id = "content", .width = CUI_FILL, .height = CUI_FILL) {
-        cui_column(sh->ui, .pad_x = 26, .pad_top = 4, .pad_bottom = 26, .gap = 16, .width = CUI_FILL) {
+        cui_column(sh->ui, .pad_x = 26, .pad_top = 4.0f + 8.0f * (1.0f - v), .pad_bottom = 26, .gap = 16, .width = CUI_FILL,
+                   .opacity = v < 1.0f ? (v > 0.001f ? v : 0.001f) : 0.0f) {
             if (i == BB_ROUTE_LIB_INDEX) bb_view_showcase(sh);
             else if (sh->st->router.state[i] == BBF_ROUTE_AVAILABLE && !strcmp(bb_router_id(i), "HOME-01")) bb_view_home(sh);
-            else if (sh->st->router.state[i] == BBF_ROUTE_AVAILABLE && !strcmp(bb_router_id(i), "SET-01")) bb_view_settings(sh);
+            else if (sh->st->router.state[i] == BBF_ROUTE_AVAILABLE && !strncmp(bb_router_id(i), "SET-0", 5)) bb_view_settings(sh);
             else if (i < BB_SCREEN_COUNT && !strcmp(bb_gen_screens[i].module, "Settings")) bb_view_settings(sh);   /* rail + placeholder */
             else bb_view_placeholder(sh, i);
         }
@@ -561,6 +581,33 @@ static void build_today(bb_shell *sh) {
     }
 }
 
+int bb_motion_snap(bb_shell *sh) { return sh->st->reduce_motion || sh->minimized || !sh->motion_started; }
+
+/* Targets from the state; Reduce Motion, a minimized window and the very first frame snap. Called at the start of
+ * the frame (values used for drawing) and again at its end (a state change made by this frame's input starts its
+ * transition and asks for the next frame now). */
+static void motion_targets(bb_shell *sh) {
+    int snap = bb_motion_snap(sh), k[2];
+    k[0] = bb_router_current(&sh->st->router)->index;
+    k[1] = sh->st->router.pos;
+    if (k[0] != sh->nav_key[0] || k[1] != sh->nav_key[1]) {
+        sh->nav_key[0] = k[0];
+        sh->nav_key[1] = k[1];
+        if (!snap) bb_motion_init(&sh->mo_nav, 0.0f);   /* a new page always starts its own fade */
+    }
+    bb_motion_set(&sh->mo_nav, 1.0f, BB_MOTION_NAV, snap);
+    bb_motion_set(&sh->mo_dock, sh->dock_open ? 1.0f : 0.0f, BB_MOTION_PANEL, snap);
+    bb_motion_set(&sh->mo_side, sh->st->sidebar_collapsed ? 1.0f : 0.0f, BB_MOTION_PANEL, snap);
+}
+
+static void motion_step(bb_shell *sh) {
+    float dt = cui_delta_time(sh->ui);
+    motion_targets(sh);
+    bb_motion_step(&sh->mo_nav, dt);
+    bb_motion_step(&sh->mo_dock, dt);
+    bb_motion_step(&sh->mo_side, dt);
+}
+
 /* Event-driven rendering (owner report 2026-12-08). CUI draws a frame only for input, a requested redraw, or a
  * wakeup that is due; this decides the latter two for the shell, once per frame:
  *  - hovered sidebar row changed: one more frame (the tint follows), never a frame per frame;
@@ -570,6 +617,17 @@ static void build_today(bb_shell *sh) {
  * Animations, caret blink, tooltips and toasts ask CUI themselves; UIA events and IME input arrive as messages. */
 static void schedule(bb_shell *sh) {
     cui_ctx *ui = sh->ui;
+    motion_targets(sh);
+    sh->motion_started = 1;
+    if (!sh->minimized && sh->skel_animating) {   /* a pending operation's skeleton pulses: ~15 fps timed wakes */
+        cui_request_wakeup(ui, 1.0f / 15.0f);
+        sh->skel_frames++;
+    }
+    if (sh->pending_wake > 0) cui_request_wakeup(ui, sh->pending_wake + 0.01f);   /* its deadline (timeout) */
+    if (sh->mo_nav.active || sh->mo_dock.active || sh->mo_side.active) {   /* only while something moves */
+        cui_request_redraw(ui);
+        sh->motion_frames++;
+    }
     if (sh->nav_hover_next != sh->nav_hover) {
         sh->nav_hover = sh->nav_hover_next;
         cui_request_redraw(ui);
@@ -600,6 +658,10 @@ static void frame(bb_shell *sh) {
     sync_theme(sh);
     sync_strings(sh);
     cui_set_reduced_motion(ui, sh->st->reduce_motion != 0);
+    motion_step(sh);
+    sh->clock += cui_delta_time(ui);
+    sh->skel_animating = 0;
+    sh->pending_wake = 0;
     shortcuts(sh);
     build_today(sh);
     loc = bb_router_current(&sh->st->router);
@@ -615,6 +677,8 @@ static void frame(bb_shell *sh) {
     agent_dock(sh);
     cui_box_end(ui);
     overlays(sh);
+    bb_ov05(sh);                  /* OV-05 resource install (only when opened) */
+    bb_ops_poll(sh);              /* service jobs: completion, deadlines, end of network grants */
     bb_overlay_check_route(sh);   /* any navigation this frame (sidebar, tabs, Alt+arrows, palette) closes OV-03 */
     if (sh->st->settings_status == BBF_OK) bb_ui_state_save_ui(sh->st, "ui.route");   /* writes only on change */
     schedule(sh);
@@ -630,6 +694,10 @@ static bb_shell *alloc_shell(bb_ui_state *st) {
     sh->last_os_dark = -1;
     sh->set.scale_pct = 100;
     sh->show.path_verdict = -1;
+    bb_motion_init(&sh->mo_nav, 1.0f);
+    bb_motion_init(&sh->mo_dock, 0.0f);
+    bb_motion_init(&sh->mo_side, st->sidebar_collapsed ? 1.0f : 0.0f);
+    sh->nav_key[0] = -1;
     return sh;
 }
 
@@ -756,6 +824,11 @@ static const selftest_shot selftest_shots[] = {   /* uia = 1: an in-process UIA 
     { "DIR-03", 0, 0, 1600, 1000, 0, 0, 1 },  { "DIR-03", 1, 1, 1600, 1000, 0, 0, 0 },
     { "HOME-01", 0, 0, 1600, 1000, 0, 1, 1 }, { "HOME-01", 1, 1, 1600, 1000, 0, 1, 0 },
     { "HOME-01", 0, 0, 1280, 800, 1, 0, 0 },  { "SET-01", 1, 1, 1280, 800, 1, 0, 0 },
+    /* final UI pass: SET-02 / SET-05 as the product shows them in this build (services unavailable, stated) and the
+     * Overview stacked below 1440 px with the sidebar expanded */
+    { "SET-02", 0, 0, 1600, 1000, 0, 0, 1 },  { "SET-02", 1, 1, 1600, 1000, 0, 0, 0 },
+    { "SET-05", 0, 1, 1600, 1000, 0, 0, 1 },  { "SET-05", 1, 0, 1600, 1000, 0, 0, 0 },
+    { "HOME-01", 1, 1, 1366, 768, 0, 0, 0 },
 };
 #define SELFTEST_SHOTS ((int)(sizeof selftest_shots / sizeof selftest_shots[0]))
 #define SELFTEST_SETTLE 45     /* frames per state: gliding highlights and fades settle */
@@ -1068,6 +1141,7 @@ int bb_shell_run(bb_shell *sh, bbf_error *err) {
 
 void bb_shell_destroy(bb_shell *sh) {
     if (!sh) return;
+    bb_ops_cancel_all();
     if (sh->ui && !sh->app) cui_destroy(sh->ui);
     if (sh->sw) cui_sw_destroy((cui_sw_renderer *)sh->sw);
     bbf_free(sh->pixels);

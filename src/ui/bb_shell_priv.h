@@ -34,6 +34,21 @@ typedef struct bb_shell_showcase_view {
     int path_verdict;                /* -1 not checked yet, else BB_PATH_* */
 } bb_shell_showcase_view;
 
+/* Populated Overview FIXTURE for visual tests and labelled previews only (UI-POLISH-03). Never read from or written
+ * to a user's workspace; production never installs one (bb_shell_set_home_fixture is called only by tests). The
+ * Overview shows a "Test fixture" badge whenever one is installed. pending = 1 previews the loading surfaces. */
+typedef struct bb_home_fixture {
+    const char *label;                       /* shown in the badge, e.g. "Test fixture - not real data" */
+    int pending;                             /* draw the pending (skeleton + Thinking) state instead of the values */
+    int n_continue;
+    struct { const char *title, *stage; int percent; } cont[3];
+    int n_attention;
+    struct { const char *title, *detail; } attention[4];
+    int pipeline[6];                         /* ideas .. scheduled */
+    int results[7];                          /* last 7 days, a series to chart */
+    const char *results_label;
+} bb_home_fixture;
+
 struct bb_shell {
     bb_ui_state *st;
     cui_ctx *ui;
@@ -79,6 +94,31 @@ struct bb_shell {
     volatile int os_settings_dirty;  /* WM_SETTINGCHANGE / WM_THEMECHANGED seen: re-read theme and animation settings */
     unsigned long long redraw_requests;  /* frames that ended asking for another frame (tests, probe) */
     cui_rect probe_nav_rect;         /* idle probe: where the "Settings" row is (stationary hover target) */
+    /* transitions (UI-POLISH-02): stepped once per frame; a frame is requested only while one moves */
+    bb_motion mo_nav;                /* page change: content fade + rise (0 -> 1) */
+    bb_motion mo_dock;               /* OV-01 agent dock: 0 closed .. 1 open (width, fade) */
+    bb_motion mo_side;               /* sidebar: 0 expanded .. 1 collapsed (width) */
+    int nav_key[2];                  /* route index and history position the content was drawn for */
+    int motion_started;              /* first frame drawn: nothing animates in at startup */
+    cui_id dock_opener;              /* "Ask Agent": focus returns there when the dock's close button closes it */
+    unsigned long long motion_frames;   /* frames that asked for another because a transition moved (tests) */
+    /* Overview alignment (UI-POLISH-01): the right column starts below a spacer as tall as the left column's section
+     * heading, so both columns' first cards share one top edge; measured from the heading's laid-out height */
+    float home_head_h;
+    /* SET-02 / SET-05 / OV-05 (bb_shell_packages.c) */
+    char pkg_note[160];
+    unsigned pkg_pin_calls, pkg_release_calls;   /* user decisions passed to the services (tests) */
+    int pins_stale_shown, pins_pending_shown;
+    bool ov05_open;
+    char ov05_id[96];
+    const bb_home_fixture *home_fx;  /* tests / labelled preview only; NULL in the product */
+    bb_pending home_fx_pending;
+    /* skeletons (UI-POLISH-03): timed wakes only while a genuine operation is pending */
+    double clock;                    /* seconds of frame time (skeleton pulse phase) */
+    int skel_animating;              /* a pulsing skeleton was drawn this frame */
+    float pending_wake;              /* seconds to the nearest pending deadline drawn this frame (0 none) */
+    unsigned long long skel_frames;  /* frames that asked for a skeleton wake (tests) */
+    cui_id home_left_card, home_right_card;   /* ids of the two first cards (tests read their rectangles) */
 };
 
 /* tokens -> CUI */
@@ -93,7 +133,8 @@ void bb_icon(bb_shell *sh, const char *name, float size, cui_color color);
 /* icon-font string for a semantic directional icon in the current locale (bb_icon_dir.c decides the direction) */
 const char *bb_dir_icon(bb_shell *sh, bb_sem_icon sem);
 bool bb_nav_row(bb_shell *sh, const char *id, const char *icon, const char *label, const char *tag, bool selected, bool disabled, bool collapsed);
-void bb_panel_begin(bb_shell *sh, const char *title, const char *icon);
+cui_id bb_panel_begin(bb_shell *sh, const char *title, const char *icon);
+cui_id bb_panel_begin_id(bb_shell *sh, const char *box_id, const char *title, const char *icon);   /* named card: its id */
 void bb_panel_end(bb_shell *sh);
 void bb_page_title(bb_shell *sh, const char *title, const char *sub);
 void bb_status_line(bb_shell *sh, const char *icon, int role, const char *text);
@@ -104,11 +145,29 @@ void bb_a11y(bb_shell *sh, cui_id id, int role, const char *name, const char *va
 /* idle rendering: what the frame asked of the host (1 = wants another frame now; wake = seconds until a timed
  * frame, or < 0 for "only on input") */
 int bb_shell_wants_frame(bb_shell *sh, float *wake);
+int bb_motion_snap(bb_shell *sh);     /* Reduce Motion or a minimized window: transitions snap */
+
+/* skeletons and "Thinking…" (UI-POLISH-03, bb_shell_skeleton.c) */
+enum { BB_SKEL_CARD = 0, BB_SKEL_LIST = 1, BB_SKEL_CHART = 2 };
+void bb_skeleton_card(bb_shell *sh, int lines, int animate);
+void bb_skeleton_list(bb_shell *sh, int rows, int animate);
+void bb_skeleton_chart(bb_shell *sh, int bars, int animate);
+void bb_thinking(bb_shell *sh, const char *what);
+int bb_pending_surface(bb_shell *sh, bb_pending *p, int kind, int n, const char *what);   /* 1 = DONE */
 
 /* views */
 #include <time.h>
 void bb_localtime(time_t t, struct tm *out);   /* thread-safe local time on every platform */
 void bb_view_home(bb_shell *sh);
+void bb_shell_set_home_fixture(bb_shell *sh, const bb_home_fixture *fx);   /* tests only */
+void bb_view_packages(bb_shell *sh);        /* SET-02 */
+void bb_view_updates(bb_shell *sh);         /* SET-05 */
+void bb_ov05_open(bb_shell *sh, const char *package_id);
+void bb_ov05(bb_shell *sh);                 /* OV-05 dialog (overlay pass) */
+void bb_ops_poll(bb_shell *sh);             /* service jobs: completion, deadlines, network grant end */
+void bb_ops_cancel_all(void);
+void bb_ops_set_timeout_scale(double s);   /* tests only */
+int bb_op_state(int kind);                  /* BB_PEND_* of an operation (tests): 0 list, 1 update check, 2 plan, 3 install */
 void bb_view_placeholder(bb_shell *sh, int index);
 void bb_view_settings(bb_shell *sh);
 void bb_view_showcase(bb_shell *sh);

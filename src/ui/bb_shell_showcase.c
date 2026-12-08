@@ -21,7 +21,7 @@ void bb_view_showcase(bb_shell *sh) {
             cui_button(ui, bb_t(sh, "show.primary"), .variant = CUI_BUTTON_PRIMARY);
             cui_button(ui, bb_t(sh, "show.secondary"), .variant = CUI_BUTTON_DEFAULT);
             cui_button(ui, bb_t(sh, "show.disabled"), .disabled = true);
-            cui_button(ui, bb_t(sh, "show.saving"), .loading = true);
+            cui_button(ui, bb_t(sh, "show.saving"), .disabled = true, .icon = bb_icon_glyph("loader", 0));   /* static: no endless spinner (UI-POLISH-03) */
             cui_button(ui, bb_t(sh, "show.error"), .variant = CUI_BUTTON_DANGER);
             cui_push_id(ui, "showcase");   /* the header has a bell button too: one id each */
             cui_icon_button(ui, CUI_ICON_BELL, .tooltip = bb_t(sh, "shell.notifications"));
@@ -60,12 +60,13 @@ void bb_view_showcase(bb_shell *sh) {
 
         bb_panel_begin(sh, bb_t(sh, "show.status_info"), NULL);
         section(sh, "show.busy");
+        /* UI-POLISH-03: the gallery no longer runs an endless spinner / indeterminate bar (nothing is busy here, and
+         * they kept LIB-01 redrawing every frame); the busy look is the static "Thinking…" preview below */
         cui_row(ui, .gap = 10) {
-            cui_spinner(ui, 16, .style = CUI_SPINNER_ARC);
+            bb_icon(sh, "loader", 16, bb_c(sh, BB_ROLE_TEXT_SECONDARY));
             cui_text(ui, bb_t(sh, "show.saving"), .size = 13.5f, .color = bb_c(sh, BB_ROLE_TEXT_SECONDARY));
         }
         cui_progress(ui, 0.38f, .tone = CUI_TONE_NEUTRAL);
-        cui_progress(ui, 0, .indeterminate = true);
         cui_row(ui, .gap = 6, .wrap = true) {   /* status never by colour alone: icon + text */
             cui_badge(ui, bb_t(sh, "show.status_ok"), .tone = CUI_TONE_SUCCESS, .icon = CUI_ICON_CIRCLE_CHECK);
             cui_badge(ui, bb_t(sh, "show.status_warn"), .tone = CUI_TONE_WARNING, .icon = CUI_ICON_CLOCK);
@@ -81,6 +82,30 @@ void bb_view_showcase(bb_shell *sh) {
         cui_alert(ui, bb_t(sh, "show.conflict"), .description = bb_t(sh, "show.conflict_body"), .tone = CUI_TONE_DANGER, .icon = CUI_ICON_TRIANGLE_ALERT);
         bb_panel_end(sh);
     }
+    /* UI-POLISH-03: the loading surfaces, as an explicitly labelled DESIGN PREVIEW: static (no animation, no frames),
+     * nothing is running and no service is called. In the product they appear only for a genuine pending operation. */
+    bb_panel_begin(sh, bb_t(sh, "show.loading_title"), "sparkles");
+    cui_badge(ui, bb_t(sh, "show.preview_badge"), .tone = CUI_TONE_WARNING, .icon = CUI_ICON_INFO);
+    cui_text(ui, bb_t(sh, "show.loading_body"), .size = 13, .color = bb_c(sh, BB_ROLE_TEXT_SECONDARY), .width = CUI_FILL);
+    cui_row(ui, .width = CUI_FILL, .gap = 16, .align = CUI_ALIGN_START) {
+        cui_column(ui, .width = CUI_GROW(1), .gap = 10) {
+            cui_text(ui, bb_t(sh, "show.loading_thinking"), .size = 12.5f, .color = bb_c(sh, BB_ROLE_TEXT_MUTED));
+            cui_row(ui, .gap = 8, .align = CUI_ALIGN_CENTER) {   /* the Thinking line as it looks (not a live status here) */
+                bb_icon(sh, "sparkles", 16, bb_c(sh, BB_ROLE_ACCENT));
+                cui_text(ui, bb_t(sh, "state.thinking"), .size = 13, .color = bb_c(sh, BB_ROLE_TEXT_SECONDARY));
+            }
+            bb_skeleton_card(sh, 3, 0);
+        }
+        cui_column(ui, .width = CUI_GROW(1), .gap = 10) {
+            cui_text(ui, bb_t(sh, "show.loading_list"), .size = 12.5f, .color = bb_c(sh, BB_ROLE_TEXT_MUTED));
+            bb_skeleton_list(sh, 3, 0);
+        }
+        cui_column(ui, .width = CUI_GROW(1), .gap = 10) {
+            cui_text(ui, bb_t(sh, "show.loading_chart"), .size = 12.5f, .color = bb_c(sh, BB_ROLE_TEXT_MUTED));
+            bb_skeleton_chart(sh, 7, 0);
+        }
+    }
+    bb_panel_end(sh);
     /* local-file check: a real path (typed or dropped on the window) through the real local-only policy (F-22) */
     bb_panel_begin(sh, bb_t(sh, "path.check_title"), "hard-drive");
     {

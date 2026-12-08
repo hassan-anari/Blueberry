@@ -61,19 +61,106 @@ static void unavailable_value_rows(bb_shell *sh, const char *const *keys, int n)
     }
 }
 
+void bb_shell_set_home_fixture(bb_shell *sh, const bb_home_fixture *fx) {
+    sh->home_fx = fx;
+    memset(&sh->home_fx_pending, 0, sizeof sh->home_fx_pending);
+    if (fx && fx->pending) bb_pending_begin(&sh->home_fx_pending, bbf_now(), 3600.0, 0);   /* preview: ends on removal */
+    if (sh->ui) cui_request_redraw(sh->ui);
+}
+
+static void fx_num(bb_shell *sh, int v, char *out, size_t cap) {
+    char a[24];
+    snprintf(a, sizeof a, "%d", v);
+    loc_num(sh, a, out, cap);
+}
+
+/* fixture: "Continue working" cards (title, stage, progress) */
+static void fx_continue(bb_shell *sh, const bb_home_fixture *fx) {
+    cui_ctx *ui = sh->ui;
+    int i;
+    cui_row(ui, .width = CUI_FILL, .gap = 12) {
+        for (i = 0; i < fx->n_continue && i < 3; i++) {
+            char pct[32], p2[40];
+            fx_num(sh, fx->cont[i].percent, pct, sizeof pct);
+            snprintf(p2, sizeof p2, "%s%%", pct);
+            cui_column(ui, .width = CUI_GROW(1), .pad = 14, .gap = 8, .radius = 10, .border = 1, .border_color = bb_c(sh, BB_ROLE_BORDER),
+                       .bg = bb_c(sh, BB_ROLE_BACKGROUND)) {
+                cui_badge(ui, fx->cont[i].stage, .tone = CUI_TONE_NEUTRAL);
+                cui_text(ui, fx->cont[i].title, .font = sh->f_semibold, .size = 14, .color = bb_c(sh, BB_ROLE_TEXT));
+                cui_progress(ui, (float)fx->cont[i].percent / 100.0f, .height = 3);
+                cui_text(ui, p2, .size = 12, .color = bb_c(sh, BB_ROLE_TEXT_MUTED), .tabular = true);
+            }
+        }
+    }
+}
+
+static void fx_value_rows(bb_shell *sh, const char *const *keys, const int *v, int n) {
+    int i, max = 1;
+    for (i = 0; i < n; i++) if (v[i] > max) max = v[i];
+    for (i = 0; i < n; i++) {
+        char a[24];
+        fx_num(sh, v[i], a, sizeof a);
+        cui_row(sh->ui, .width = CUI_FILL, .gap = 12, .align = CUI_ALIGN_CENTER) {
+            cui_text(sh->ui, bb_t(sh, keys[i]), .size = 13.5f, .color = bb_c(sh, BB_ROLE_TEXT), .width = CUI_PX(110));
+            cui_progress(sh->ui, (float)v[i] / (float)max, .height = 6);
+            cui_text(sh->ui, a, .size = 13.5f, .color = bb_c(sh, BB_ROLE_TEXT), .tabular = true);
+        }
+    }
+}
+
+static void fx_results(bb_shell *sh, const bb_home_fixture *fx) {
+    int i, max = 1;
+    for (i = 0; i < 7; i++) if (fx->results[i] > max) max = fx->results[i];
+    if (fx->results_label) cui_text(sh->ui, fx->results_label, .size = 12.5f, .color = bb_c(sh, BB_ROLE_TEXT_MUTED));
+    cui_row(sh->ui, .width = CUI_FILL, .height = CUI_PX(90), .gap = 8, .align = CUI_ALIGN_END) {
+        for (i = 0; i < 7; i++)
+            cui_box(sh->ui, .width = CUI_GROW(1), .height = CUI_PX(8.0f + 80.0f * (float)fx->results[i] / (float)max), .radius = 4,
+                    .bg = bb_c(sh, BB_ROLE_ACCENT_SOFT)) {}
+    }
+}
+
 void bb_view_home(bb_shell *sh) {
     cui_ctx *ui = sh->ui;
     static const char *const stages[] = { "home.stage_ideas", "home.stage_scripting", "home.stage_filming",
                                           "home.stage_editing", "home.stage_approval", "home.stage_scheduled" };
-    int wide = sh->width >= 1440;   /* spec: below 1440 px the right column moves under "Continue working" */
-    cui_row_begin(ui, &(cui_box){ .width = CUI_FILL, .gap = 16, .align = CUI_ALIGN_START, .dir = wide ? CUI_ROW : CUI_COLUMN });
+    /* spec: below 1440 px the right column moves under "Continue working". Decided on the room the content really
+     * has (window minus sidebar and an open agent dock), so opening the dock never pushes it off-screen; the dock's
+     * target state decides, so the layout changes once at the start of its transition, not half-way through it. */
+    float room = (float)sh->width - (sh->st->sidebar_collapsed ? 68.0f : 252.0f) - (sh->dock_open ? 341.0f : 0.0f);
+    int wide = room >= 1440.0f - 252.0f;
+    const bb_home_fixture *fx = sh->home_fx;
+    int fx_ready = fx && bb_pending_tick(&sh->home_fx_pending, bbf_now()) != BB_PEND_PENDING;
+    if (fx) {   /* a fixture is never mistaken for the user's data */
+        cui_row(ui, .gap = 8, .width = CUI_FILL) {
+            cui_badge(ui, fx->label ? fx->label : bb_t(sh, "fixture.badge"), .tone = CUI_TONE_WARNING, .icon = CUI_ICON_INFO);
+        }
+    }
+    /* cui_box_begin, not cui_row_begin: cui_row_begin forces CUI_ROW, so before this pass the Overview never stacked */
+    cui_box_begin(ui, &(cui_box){ .width = CUI_FILL, .gap = 16, .align = CUI_ALIGN_START, .dir = wide ? CUI_ROW : CUI_COLUMN });
     cui_column(ui, .width = CUI_FILL, .gap = 16) {
         /* Continue working — real content only (needs C storage) */
-        cui_text(ui, bb_t(sh, "home.continue"), .font = sh->f_medium, .size = 14, .color = bb_c(sh, BB_ROLE_TEXT_SECONDARY));
-        cui_column(ui, .width = CUI_FILL, .pad = 20, .radius = 12, .border = 1, .border_color = bb_c(sh, BB_ROLE_BORDER), .gap = 10) {
-            cui_empty_state(ui, bb_t(sh, "home.setup"), .icon = CUI_ICON_FOLDER_OPEN, .description = bb_t(sh, "home.continue_empty"));
-            bb_status_line(sh, "info", BB_ROLE_INFO, bb_t(sh, "home.storage_unavailable"));
+        {   /* UI-POLISH-01: remember the heading's laid-out height (last frame's layout) for the right column's spacer */
+            cui_id head = cui_box_begin(ui, &(cui_box){ .id = "home-continue-head", .width = CUI_FILL });
+            float h;
+            cui_text(ui, bb_t(sh, "home.continue"), .font = sh->f_medium, .size = 14, .color = bb_c(sh, BB_ROLE_TEXT_SECONDARY));
+            cui_box_end(ui);
+            h = cui_get_rect(ui, head).h;
+            if (h > 0.0f && (h - sh->home_head_h > 0.25f || sh->home_head_h - h > 0.25f)) {
+                sh->home_head_h = h;
+                cui_request_redraw(ui);   /* once, when the heading's height changes (font, locale, scale) */
+            }
         }
+        sh->home_left_card = cui_column_begin(ui, &(cui_box){ .id = "home-continue-card", .width = CUI_FILL, .pad = 20, .radius = 12, .border = 1,
+                                                              .border_color = bb_c(sh, BB_ROLE_BORDER), .gap = 10 });
+        {
+            if (fx && !fx_ready) bb_pending_surface(sh, &sh->home_fx_pending, BB_SKEL_CARD, 3, bb_t(sh, "fixture.loading"));
+            else if (fx) fx_continue(sh, fx);
+            else {
+                cui_empty_state(ui, bb_t(sh, "home.setup"), .icon = CUI_ICON_FOLDER_OPEN, .description = bb_t(sh, "home.continue_empty"));
+                bb_status_line(sh, "info", BB_ROLE_INFO, bb_t(sh, "home.storage_unavailable"));
+            }
+        }
+        cui_box_end(ui);
         bb_panel_begin(sh, bb_t(sh, "home.week"), "calendar");
         week_strip(sh);
         cui_row(ui, .width = CUI_FILL) {
@@ -87,16 +174,34 @@ void bb_view_home(bb_shell *sh) {
         bb_panel_end(sh);
         cui_row(ui, .width = CUI_FILL, .gap = 16, .align = CUI_ALIGN_START) {
             bb_panel_begin(sh, bb_t(sh, "home.pipeline"), "columns-2");
-            unavailable_value_rows(sh, stages, 6);
+            if (fx && !fx_ready) bb_skeleton_list(sh, 4, 1);
+            else if (fx) fx_value_rows(sh, stages, fx->pipeline, 6);
+            else unavailable_value_rows(sh, stages, 6);
             bb_panel_end(sh);
             bb_panel_begin(sh, bb_t(sh, "home.results"), "chart-column");
-            bb_status_line(sh, "cloud-off", BB_ROLE_TEXT_MUTED, bb_t(sh, "home.results_unavailable"));
+            if (fx && !fx_ready) bb_skeleton_chart(sh, 7, 1);
+            else if (fx) fx_results(sh, fx);
+            else bb_status_line(sh, "cloud-off", BB_ROLE_TEXT_MUTED, bb_t(sh, "home.results_unavailable"));
             bb_panel_end(sh);
         }
     }
     cui_column(ui, .width = wide ? CUI_PX(380) : CUI_FILL, .gap = 16) {
-        bb_panel_begin(sh, bb_t(sh, "home.attention"), NULL);
-        bb_status_line(sh, "info", BB_ROLE_INFO, bb_t(sh, "home.storage_unavailable"));
+        /* UI-POLISH-01 (owner, FA dark screenshot): in the two-column layout the first right card ("Waiting for you")
+         * starts on the same line as the first left card, below the "Continue working" heading: a spacer exactly as
+         * tall as that heading, with the column's own 16 px gap (spacing token) after it. Stacked layout: no spacer.
+         * Direction-neutral, so EN (LTR) and FA (RTL) align the same way. */
+        if (wide && sh->home_head_h > 0.0f) cui_gap(ui, sh->home_head_h);
+        sh->home_right_card = bb_panel_begin_id(sh, "home-attention-card", bb_t(sh, "home.attention"), NULL);
+        if (fx && !fx_ready) bb_skeleton_list(sh, 3, 1);
+        else if (fx) {
+            int i;
+            for (i = 0; i < fx->n_attention && i < 4; i++) {
+                cui_column(ui, .gap = 2, .width = CUI_FILL, .pad_y = 4) {
+                    cui_text(ui, fx->attention[i].title, .font = sh->f_medium, .size = 13.5f, .color = bb_c(sh, BB_ROLE_TEXT));
+                    cui_text(ui, fx->attention[i].detail, .size = 12.5f, .color = bb_c(sh, BB_ROLE_TEXT_MUTED));
+                }
+            }
+        } else bb_status_line(sh, "info", BB_ROLE_INFO, bb_t(sh, "home.storage_unavailable"));
         bb_panel_end(sh);
         bb_panel_begin(sh, bb_t(sh, "home.agent"), "sparkles");
         bb_status_line(sh, "circle-alert", BB_ROLE_TEXT_MUTED, bb_t(sh, "home.agent_unavailable"));

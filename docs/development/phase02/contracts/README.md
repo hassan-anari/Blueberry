@@ -22,6 +22,13 @@ wins and the document is a defect. Conventions shared by every header: `include/
 
 ## Pending revision
 
+**v1.3.0 — PH02-CR-003** (`CR-003.md`, Draft PR #26): installed-version membership + `bbf_pin_add_verified`
+(CR-C-06), REQ D-09/D-10 package/update entries, REQ D-11 WINHTTP import, F-34..F-37, DEC-021 notices, composition
+plan. v1.2.0 (`CR-002.md`) and v1.1.0 (`CR-001.md`) are ACCEPTED. New v1.3.0 storage/package/update interfaces are
+contract-only until C and D implement them.
+
+### Earlier (accepted)
+
 **v1.1.0 — PH02-CR-001** (`CR-001.md`): job enumeration, storage extension header, strict SemVer (F-08), version label
 (F-12), mapped-drive policy (F-09). Proposed on the A follow-up PR; not integrated before independent E GO. B/C
 request dispositions: `INTEGRATION_ENABLEMENT.md`.

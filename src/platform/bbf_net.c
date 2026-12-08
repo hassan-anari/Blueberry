@@ -199,6 +199,22 @@ static void fill_resp(bbf_net_response *rs, const bbf__net_head *h, const char *
     bbf_strlcpy(rs->content_type, h->content_type, sizeof rs->content_type);
 }
 
+/* F-35 (v1.3.0): every caller-supplied request field that can be refused is validated here, before ANY side effect:
+ * no destination file is opened, created, truncated or appended to, and nothing reaches a backend. Used by run() (every
+ * entry point) and by bbf_net_download BEFORE it opens the partial file, so an invalid request leaves an existing
+ * partial download byte-for-byte unchanged. Order of refusals is unchanged from v1.2.0 r2 (F-24): structure, url and
+ * max_bytes, header values, then (in the callers) authorization and URL policy. */
+static int validate_request(const bbf_net_request *rq, const bbf_net_response *rs, bbf_error *err) {
+    if (rs && (rs->abi != 1 || rs->size < (uint32_t)sizeof(bbf_net_response))) return bbf_err(err, BBF_E_INCOMPATIBLE, "net", "bbf_net_response abi/size");
+    if (!rq || rq->abi != 1 || rq->size < (uint32_t)sizeof(bbf_net_request)) return bbf_err(err, BBF_E_INCOMPATIBLE, "net", "bbf_net_request abi/size");
+    if (!rq->url || !rq->max_bytes) return bbf_err(err, BBF_E_ARG, "net", "url and max_bytes are required");
+    if (!bbf__net_header_value_ok(rq->accept, BBF_NET_HEADER_VALUE_MAX))
+        return bbf_err(err, BBF_E_ARG, "net", "Accept value refused (control characters, CR/LF, surrounding space or over %d bytes)", BBF_NET_HEADER_VALUE_MAX);
+    if (!bbf__net_header_value_ok(rq->if_none_match, BBF_NET_HEADER_VALUE_MAX))
+        return bbf_err(err, BBF_E_ARG, "net", "If-None-Match value refused (control characters, CR/LF, surrounding space or over %d bytes)", BBF_NET_HEADER_VALUE_MAX);
+    return BBF_OK;
+}
+
 static int run(const bbf_net_request *rq, net_sink *sk, int resume, bbf_net_response *rs, bbf_error *err) {
     char url[NET_URL_MAX], next[NET_URL_MAX];
     int redirects = 0, maxr, rc;
@@ -212,12 +228,7 @@ static int run(const bbf_net_request *rq, net_sink *sk, int resume, bbf_net_resp
         { uint32_t a = rs->abi, s = rs->size; memset(rs, 0, sizeof *rs); rs->abi = a; rs->size = s; }
         rs->content_length = rs->retry_after_s = rs->ratelimit_remaining = rs->ratelimit_reset_unix = -1;
     }
-    if (!rq || rq->abi != 1 || rq->size < (uint32_t)sizeof(bbf_net_request)) return bbf_err(err, BBF_E_INCOMPATIBLE, "net", "bbf_net_request abi/size");
-    if (!rq->url || !rq->max_bytes) return bbf_err(err, BBF_E_ARG, "net", "url and max_bytes are required");
-    if (!bbf__net_header_value_ok(rq->accept, BBF_NET_HEADER_VALUE_MAX))
-        return bbf_err(err, BBF_E_ARG, "net", "Accept value refused (control characters, CR/LF, surrounding space or over %d bytes)", BBF_NET_HEADER_VALUE_MAX);
-    if (!bbf__net_header_value_ok(rq->if_none_match, BBF_NET_HEADER_VALUE_MAX))
-        return bbf_err(err, BBF_E_ARG, "net", "If-None-Match value refused (control characters, CR/LF, surrounding space or over %d bytes)", BBF_NET_HEADER_VALUE_MAX);
+    if ((rc = validate_request(rq, NULL, err)) != BBF_OK) return rc;
     if ((tok = auth_load_tok()) == 0) return bbf_err(err, BBF_E_FORBIDDEN, "net", "network access is not authorized (explicit user action required)");
     if ((rc = url_ok(rq->url, err)) != BBF_OK) return rc;
     maxr = rq->max_redirects < 0 ? 0 : rq->max_redirects == 0 ? NET_DEFAULT_REDIRECTS : rq->max_redirects;
@@ -349,8 +360,11 @@ int bbf_net_download(const bbf_net_request *rq, const char *dst_part, int resume
     net_sink sk;
     int rc, rc2;
     if (!dst_part || !*dst_part) return bbf_err(err, BBF_E_ARG, "net", "no destination");
-    if (!rq || !rq->max_bytes) return bbf_err(err, BBF_E_ARG, "net", "max_bytes is required");
+    /* F-35: validate the whole request (and the response struct) before the partial file is opened, created or
+     * truncated; then authorization; then URL policy. Any refusal leaves dst_part untouched. */
+    if ((rc = validate_request(rq, rs, err)) != BBF_OK) return rc;
     if (!auth_load()) return bbf_err(err, BBF_E_FORBIDDEN, "net", "network access is not authorized (explicit user action required)");
+    if ((rc = url_ok(rq->url, err)) != BBF_OK) return rc;
     memset(&sk, 0, sizeof sk);
     sk.to_file = 1;
     sk.path = dst_part;

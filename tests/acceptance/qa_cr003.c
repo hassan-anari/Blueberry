@@ -292,6 +292,11 @@ static void holder_main(void *p) {
     HANDLE f;
     DWORD n = 0;
     MultiByteToWideChar(CP_UTF8, 0, h->path, -1, w, 2048);
+    if (w[0] != L'\\') {   /* QA fix (R13): raw Win32 opens of > MAX_PATH names need the \\?\ form */
+        wchar_t full[2048];
+        DWORD k, n2 = GetFullPathNameW(w, 2040, full + 4, NULL);
+        if (n2 && n2 < 2040) { full[0] = L'\\'; full[1] = L'\\'; full[2] = L'?'; full[3] = L'\\'; for (k = 4; full[k]; k++) if (full[k] == L'/') full[k] = L'\\'; wcscpy(w, full); }
+    }
     f = CreateFileW(w, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | (h->share_delete ? FILE_SHARE_DELETE : 0), NULL, OPEN_EXISTING, 0, NULL);
     h->open_ok = f != INVALID_HANDLE_VALUE;
     if (h->open_ok && ReadFile(f, buf, 4096, &n, NULL)) { size_t i; h->first = (char)buf[0]; for (i = 0; i < n; i++) if (buf[i] != (unsigned char)h->first) h->bad++; h->got += n; }
@@ -394,7 +399,8 @@ static void rs_cases(const char *dir) {
         st = bbf_write_file_atomic(lp, g_old, sizeof g_old);
         if (st == BBF_OK) {
             st = replace_under_reader(lp, 1, &h);
-            qa_expect("RS-06", st == BBF_OK && h.bad == 0 && h.got == sizeof g_old && same(lp, g_new, sizeof g_new),
+            printf("   RS-06 detail: open_ok=%d got=%llu bad=%u\n", h.open_ok, (unsigned long long)h.got, (unsigned)h.bad);
+            qa_expect("RS-06", st == BBF_OK && h.open_ok && h.bad == 0 && h.got == sizeof g_old && same(lp, g_new, sizeof g_new),
                       "long path (%u bytes) replaced under a delete-sharing reader (%s)", (unsigned)strlen(lp), bbf_status_name(st));
         } else qa_fail("RS-06", "long-path setup write failed (%s)", bbf_status_name(st));
     }

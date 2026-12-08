@@ -91,7 +91,7 @@ GPU 5.8–13.1 %, network 0 Mbps; popover could not be dismissed reliably.
 |---|---|---|---|
 | R4 | OV-03 Jobs/Notifications popover: one authoritative overlay state | FIXED (checkpoint 1) | `test_ui_overlay` |
 | R3 | Semantic RTL/LTR icon direction resolver | FIXED (checkpoint 1) | `test_ui_icondir` |
-| R2 | Idle CPU/GPU: event-driven rendering | FIXED (checkpoint 2); Windows frame counts from CI probe | `test_ui_idle`, `test_ui_idle_win32_{software,opengl}` |
+| R2 | Idle CPU/GPU: event-driven rendering | FIXED (checkpoint 2); Windows frame counts from the CI probe; owner Task Manager re-run pending | `test_ui_idle`, `test_ui_idle_win32_{software,opengl}` |
 | R1 | Hugeicons Stroke Rounded (free, MIT) replaces Lucide | DONE (checkpoint 3) | `test_ui_icons`, configure gate |
 
 ### R4 popover (reproduced, then fixed)
@@ -182,13 +182,44 @@ containers (semantic), playback icons are not in CUI's swap set. Rendered check 
 sidebar was right only through CUI's implicit swap. `test_ui_icondir`: resolver table + pixel read-back of each
 control, EN/FA, both sidebar states, after navigation (Back enabled), two live locale round trips.
 
+### Verified remediation checkpoint (stop point)
+| Item | Value |
+|---|---|
+| Executable source SHA | `28ddfd87bd0bb0c3fbc731760c428af93311564a` (this handoff update is a later docs-only `[skip ci]` commit) |
+| Checkpoints | `0139a15` (R4+R3; release CI failed on `-O3 -Werror=maybe-uninitialized` in two new tests), `298013d` (R2 + that fix; push 48103005864 / PR 48103022393 success), `ab94369` (`[skip ci]` WIP font assets), `28ddfd8` (R1) |
+| Windows CI on `28ddfd8` | push run [48109073516](https://github.com/hassan-anari/Blueberry/actions/runs/48109073516) and PR run 48109092868: release, debug-asserts, stubs all success. Release and debug-asserts: CTest 49/49 (4 skipped, all pre-existing E/config skips); `ui selftest: ... screenshots 16/16, uia walks 7/7`; smoke GUI exit 0 |
+| Artifact | `blueberry-ph02-win64-28ddfd87bd0b` (artifact id 16189133219, digest `sha256:3dd29d4e925396f672099d7ba9a07f6bd3a633490d74f8e96741b404e70ad1b0`), unsigned engineering ZIP `blueberry-ph02-win64-28ddfd87bd0b.zip` SHA-256 `22d4021b69804123eeb76d7e8b8c9f2e609fe6a21cf3c26ff2129eeb5b780bca`, `blueberry.exe` SHA-256 `8913a9be0374126be84433dbbccff7a2d2adc6233a883e4730755527793f495b`. Win32 screenshots: `evidence/ui-selftest/` in that artifact (16 states incl. OV-03 EN/FA); headless snapshots `evidence/ui/` in the debug-asserts evidence artifact (16191410308) incl. `icons_hugeicons_contact_sheet.png`, `icondir_SET-01_{en,fa}.png` |
+| Import table | identical to 27f99c6 (`evidence/imports.txt`) |
+
+### Before / after (27f99c6 → 28ddfd8)
+| Measure | 27f99c6 | 28ddfd8 | Source |
+|---|---|---|---|
+| ZIP | 1 240 052 B | 1 241 280 B (+1 228) | `size_inventory.json` |
+| `blueberry.exe` | 2 672 128 B | 2 652 672 B (−19 456: Lucide vector tables gone, one 50 KB font) | same |
+| Installed | 2 719 730 B | 2 725 459 B (icon map + lock in `licenses/`) | same |
+| Icon sets in the executable | Lucide 0.468.0 (vector strokes + configure-built CUI font) | Hugeicons Stroke Rounded 4.4.0 only (one font, 198 glyphs) | `test_ui_icons`, build gate |
+| Frames while idle, real Win32 loop | continuous at the display rate (every frame re-set the title, which requests a redraw) – derived from CUI source, not measured on 27f99c6 | 1 frame / 3 s (the probe's own end wake) | `test_ui_idle_win32_*` on CI |
+| Pointer resting on a nav row | every frame asked for another (headless 120/120) | 3 frames / 3 s on Win32; headless 0/120 after settling | `evidence/idle_before_hover_27f99c6.txt`, probe |
+| OV-03 open, idle | continuous | 3 frames / 3 s | probe |
+| Renderer on CI | – | software in both probe runs: `CUI_RENDERER=opengl` found no usable GL on the runner, so no OpenGL figure exists from CI; no physical GPU measurement is claimed | probe line |
+| Popover dismissal | Notifications re-click, outside click, Escape, navigation failed (reproduced) | `test_ui_overlay` 113/113 | evidence + CI |
+| FA directional icons | Back and "Open calendar" double-mirrored | correct; sidebar EN «/» FA »/« | `test_ui_icondir`, Win32 screenshots |
+| Owner Task Manager (manual) | CPU 1.4–1.9 %, RAM 50.9–53.8 MB, GPU 5.8–13.1 %, network 0 (samples, not a controlled run) | NOT RUN on the new artifact (M-PERF-01) | owner |
+
+Preserved: UIA provider and selftest walks (7/7), IME patch 0004 and `test_ui_textedit`, RTL shaping 0001, secure
+System32 loading 0005 and `test_ui_sysdll` (planted DLL), strict CUI patch sequence 0001–0005 with unchanged SHA-256
+(no CUI patch was added or modified; `PROVENANCE.md` unchanged). No `include/bbf/**`, integration, CR-002 or
+non-B path was touched.
+
 ## Not run / unverified
 Physical IME (Persian keyboard, CJK IME), Narrator/UIA, real DPI 125–200 % on a Windows display, high contrast, System
 theme change while running, idle CPU/memory on Windows, copy/paste on Windows, OneDrive placeholder on a real account.
 These are manual acceptance tests in TESTING.md; none is reported as PASS here. G01–G13 findings are not marked PASS.
 
 ## Next action
-B is on hold after the security checkpoint until the owner gives the next assignment or the shared dependencies are accepted.
+B stops at the verified remediation checkpoint `28ddfd8` (owner instruction) and is on hold for owner review.
+0. Owner: re-test the `28ddfd8` artifact: M-JOB-02, M-RTL-01, M-ICON-01, M-PERF-01 (Task Manager idle CPU/GPU with the
+   pointer resting on the sidebar), and approve the Lucide → Hugeicons change in the central documents listed under R1.
 1. Owner / independent QA: manual M-* tests on the latest checkpoint artifact; independent review of BB-CUI-SEC-01.
 2. Add per-row Cancel to OV-03 when REQ-6 lands; switch F-22 classification to the reason code when REQ-7 lands.
 3. Wire SET-02/SET-05/OV-05 when D/C APIs are implemented (nothing faked before then).

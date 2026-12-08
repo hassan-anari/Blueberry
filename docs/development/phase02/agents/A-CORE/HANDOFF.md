@@ -308,3 +308,9 @@ A wires §6 and removes the Lucide lock/notice entries only after those are inte
 - Resolved in header comments (`bbf_pkgreg.h`, `bbf_storage_ext.h`, `bbf_pkg.h`, `bbf_update.h`, `bbf_contract.h` change log) and `contracts/CR-003.md` (§2 schema increment, S19, §3 three-valued verification, §6 quarantine pins, §7 adoption, §11 r2 table).
 - No executable code, prototype, struct, status, workflow or test change (comment-stripped header text identical). Tested executable source stays `e8a58a4`; runtime evidence preserved (A 48152665343, E 48156013623); Heavy CI not repeated. r2 verification: header self-containment C99 `-pedantic -Werror` and C++11 compile of all headers (zig cc 0.17.1, windows-gnu + linux targets).
 - Next: E re-review of the r2 text only. No merge.
+
+### Integration checkpoint (2026-12-09) — CR-003 r2 ACCEPTED, v1.3.0 frozen
+- Owner-authorized: PR #26 @ `514ca1f` merged into `phase02/integration` (merge `b4bfb861f4d9ee16937ecd70570faf16230b6621`, parents `2baa1ed` + `514ca1f`), then QA PR #25 @ `ca81fb1` (merge `f3d7ab4e5f719333048a5f0e8c4b2bb66979702b`, parents `b4bfb86` + `ca81fb1`). PR #25 verified QA-only (15 files under tests/acceptance, qa/, agents/E-QA).
+- This docs commit: CR-003 ACCEPTED + frozen, CR3-05 §3 cell fix (header unchanged, authoritative), contracts README, DEC-022 ACCEPTED.
+- Verification: one standard (non-heavy) Windows matrix on this integration checkpoint; Heavy acceptance deferred to the combined implementation at G3.
+- PRs #14/#15/#16 not merged. No main merge, release or Phase 03. All open findings and conditions preserved (CR-003 §11.1).

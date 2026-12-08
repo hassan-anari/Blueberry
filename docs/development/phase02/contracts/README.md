@@ -20,12 +20,13 @@ wins and the document is a defect. Conventions shared by every header: `include/
 | UI route registry and capability view model | `include/bbf/bbf_ui.h` | A | B | NOT_IMPLEMENTED seed |
 | Composition root | `include/bbf/bbf_app.h` | A | A | skeleton: wires every service, reports real status |
 
-## Pending revision
+## Current revision — ACCEPTED, FROZEN for downstream adoption
 
-**v1.3.0 — PH02-CR-003** (`CR-003.md`, Draft PR #26): installed-version membership + `bbf_pin_add_verified`
-(CR-C-06), REQ D-09/D-10 package/update entries, REQ D-11 WINHTTP import, F-34..F-37, DEC-021 notices, composition
-plan. v1.2.0 (`CR-002.md`) and v1.1.0 (`CR-001.md`) are ACCEPTED. New v1.3.0 storage/package/update interfaces are
-contract-only until C and D implement them.
+**v1.3.0 — PH02-CR-003 r2** (`CR-003.md`; E CR-003-GO on `514ca1f`; integrated via PR #26 merge `b4bfb86` and QA PR #25
+merge `f3d7ab4`): installed-version membership as a packages.db schema increment + `bbf_pin_add_verified` (CR-C-06),
+three-valued verification, REQ D-09/D-10 package/update entries, REQ D-11 WINHTTP import, F-34..F-37, DEC-021 notices,
+composition plan. v1.2.0 (`CR-002.md`) and v1.1.0 (`CR-001.md`) are ACCEPTED. New v1.3.0 storage/package/update
+interfaces are contract-only until C and D implement them; changes require a new CR with independent E review.
 
 ### Earlier (accepted)
 

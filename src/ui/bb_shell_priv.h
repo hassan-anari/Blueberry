@@ -23,6 +23,8 @@ typedef struct bb_shell_showcase_view {
     bool sw_on, sw_off, check_on, busy;
     int seg, select;
     float slider;
+    char path[512];                  /* LIB-01 local-file check */
+    int path_verdict;                /* -1 not checked yet, else BB_PATH_* */
 } bb_shell_showcase_view;
 
 struct bb_shell {
@@ -79,4 +81,6 @@ void bb_view_showcase(bb_shell *sh);
 int bb_jobs_snapshot(bb_shell *sh);
 void bb_jobs_summary(bb_shell *sh, char *out, size_t cap);
 void bb_job_center(bb_shell *sh);
+/* F-22 local-path guidance; returns 1 when "Try again" was pressed (the caller classifies again) */
+int bb_path_guidance(bb_shell *sh, int verdict);
 #endif

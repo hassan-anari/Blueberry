@@ -88,6 +88,13 @@ const char *bb_identity_tagline(int locale);
 const char *bb_identity_publisher(int locale);
 const char *bb_identity_about(int locale);
 
+/* ------------------------------------------------------------------ local-path guidance (F-22, bb_path_guard.c) */
+enum { BB_PATH_LOCAL = 0, BB_PATH_ONLINE_ONLY = 1, BB_PATH_REFUSED = 2, BB_PATH_INVALID = 3 };
+int bb_path_classify(const char *path, bbf_error *diag);   /* never opens or hydrates; bbf_path_is_local decides */
+int bb_path_attrs_online_only(uint32_t attrs);              /* Win32 attribute bits of a cloud placeholder */
+int bb_path_diag_cloud_tag(const char *diag);               /* core diagnostic names IO_REPARSE_TAG_CLOUD_* */
+const char *bb_path_verdict_key(int verdict);               /* i18n key of the user-facing message */
+
 /* ------------------------------------------------------------------ calendar */
 typedef struct bb_date { int y, m, d; } bb_date;
 int bb_days_from_civil(int y, int m, int d);                /* days since 1970-01-01 */

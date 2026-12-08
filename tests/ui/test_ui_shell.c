@@ -187,6 +187,23 @@ int main(void) {
         }
     }
 
+    /* F-22 guidance renders in both locales (verdict set directly: a render check; classification is test_ui_paths) */
+    bb_shell_resize(sh, 1600, 1000, 1.0f);
+    bb_router_navigate_id(&st.router, "LIB-01", NULL, 0, &e);
+    strcpy(sh->show.path, "C:\\Users\\me\\OneDrive\\clip.mp4");
+    sh->show.path_verdict = BB_PATH_ONLINE_ONLY;
+    for (loc = 0; loc < 2; loc++) {
+        char name[96];
+        bb_ui_state_set_locale(&st, loc ? BBF_LOCALE_FA : BBF_LOCALE_EN);
+        frames(sh, 20);
+        cui_scroll_to((cui_ctx *)bb_shell_cui(sh), "content", 100000.0f);
+        frames(sh, 20);
+        snprintf(name, sizeof name, "LIB-01_%s-dark_1600x1000_path-guidance", loc ? "fa" : "en");
+        CHECK_EQ_INT(snap(sh, name), BBF_OK);
+    }
+    bb_ui_state_set_locale(&st, BBF_LOCALE_EN);
+    sh->show.path_verdict = -1;
+
     /* headless frame cost (software renderer, single thread) — engineering number, not a Windows measurement */
     bb_shell_resize(sh, 1600, 1000, 1.0f);
     bb_router_navigate_id(&st.router, "HOME-01", NULL, 0, &e);

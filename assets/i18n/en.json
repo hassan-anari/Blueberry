@@ -299,5 +299,17 @@
  "jobs.list_failed": "Could not read the job list",
  "jobs.more": "more not shown",
  "jobs.footer": "Restarts never happen while jobs run.",
- "notif.unavailable": "Notifications are not available in this build."
+ "notif.unavailable": "Notifications are not available in this build.",
+ "path.check_title": "Local file check",
+ "path.check_sub": "Blueberry works only with files on this device. Type a path or drop a file to see how it would be treated; the file is not opened.",
+ "path.placeholder": "C:\\Users\\…\\video.mp4",
+ "path.check": "Check",
+ "path.local": "This file is on this device and can be used.",
+ "path.online_only": "This file is online-only",
+ "path.online_only_body": "It is stored in OneDrive or another cloud service and is not on this device yet. Blueberry never downloads it on its own.",
+ "path.online_only_how": "In File Explorer, right-click the file or folder and choose “Always keep on this device”, wait until it shows a green check, then try again.",
+ "path.refused": "This location can't be used",
+ "path.refused_body": "Only files on this device are supported. Network shares, mapped network drives and unsupported links are not used. Copy the file to a local folder and try again.",
+ "path.invalid": "Enter a file path.",
+ "path.retry": "Try again"
 }

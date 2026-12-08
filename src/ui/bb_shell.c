@@ -553,6 +553,7 @@ static bb_shell *alloc_shell(bb_ui_state *st) {
     sh->st = st;
     sh->last_os_dark = -1;
     sh->set.scale_pct = 100;
+    sh->show.path_verdict = -1;
     return sh;
 }
 

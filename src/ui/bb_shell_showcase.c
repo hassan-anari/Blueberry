@@ -65,4 +65,22 @@ void bb_view_showcase(bb_shell *sh) {
         cui_alert(ui, bb_t(sh, "show.conflict"), .description = bb_t(sh, "show.conflict_body"), .tone = CUI_TONE_DANGER, .icon = CUI_ICON_TRIANGLE_ALERT);
         bb_panel_end(sh);
     }
+    /* local-file check: a real path (typed or dropped on the window) through the real local-only policy (F-22) */
+    bb_panel_begin(sh, bb_t(sh, "path.check_title"), "hard-drive");
+    {
+        int check = 0;
+        cui_text(ui, bb_t(sh, "path.check_sub"), .size = 13, .color = bb_c(sh, BB_ROLE_TEXT_SECONDARY), .width = CUI_FILL);
+        if (cui_dropped_file_count(ui) > 0) {
+            const char *f = cui_dropped_file(ui, 0);
+            if (f && strlen(f) < sizeof v->path) { strcpy(v->path, f); check = 1; }
+        }
+        cui_row(ui, .gap = 8, .width = CUI_FILL) {
+            if (cui_input(ui, "path-check", v->path, sizeof v->path, .placeholder = bb_t(sh, "path.placeholder"), .width = CUI_FILL))
+                v->path_verdict = -1;
+            if (cui_button(ui, bb_t(sh, "path.check"), .variant = CUI_BUTTON_DEFAULT, .disabled = v->path[0] == 0)) check = 1;
+        }
+        if (bb_path_guidance(sh, v->path_verdict)) check = 1;
+        if (check && v->path[0]) v->path_verdict = bb_path_classify(v->path, NULL);
+    }
+    bb_panel_end(sh);
 }

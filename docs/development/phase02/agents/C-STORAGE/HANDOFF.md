@@ -95,3 +95,56 @@ Measurements (same host; reported, not tuned): empty workspace 163,840 B; 1,000 
 
 ## Next action
 Owner/A: CR-C-02 so the storage suites run on the Windows runner; then E reviews the exact head. C resumes on review findings or CR dispositions.
+
+## F-20 disposition (review PR #17) — 2026-12-08
+
+**Finding.** On Windows the crash-recovery suites `test_storage_migrate` and `test_storage_outbox` failed: child
+processes exited 2 where 77 (crash point fired) or 0 (clean run) was expected (run 47974756342, job 147169305802,
+`phase02/core@5fe18f3e`).
+
+**Root cause (test harness, Windows only).** The tests re-run their own executable as a child, passing the test root on
+the command line. That root intentionally contains Persian text and a space. `stg_child()` launches the child through
+`_wsystem`, so the UTF-16 command line is correct. The child's narrow `main(int, char **)` receives `argv` converted to
+the ANSI code page, where the Persian characters become `?`. The child cannot open `<root>/wsid.txt` / `fx.txt` and
+returns 2 before opening any database. The clean child (`outbox.c:138`, expected 0) failed identically. So the crash
+injection was never reached, and neither crash injection nor recovery was faulty. Production storage paths were
+already UTF-8 to UTF-16 (`bb_stg_fs.c`) and are unchanged.
+
+**Fix (`tests/storage/**` only).** `stg_arg()` reads arguments through `GetCommandLineW` + `CommandLineToArgvW` and
+converts them to UTF-8. If the UTF-16 command line cannot be read, a child exits 9 (a distinct code, never 0 or 77), and
+a failed fixture read prints the path. Test executables link `shell32`. Expected exit codes, crash points (`_Exit(77)`
+inside the transaction) and every durable-state assertion after reopen are unchanged; nothing is skipped or simulated.
+
+**Integration alignment.** `src/storage/CMakeLists.txt` now links A's single SQLite target `bb_dep_sqlite3`
+(cmake/BBDeps.cmake, A1, PH02-DEC-011) and no longer fetches or builds its own copy. This closes the build part of
+CR-C-02. The approved integration `298c089` was merged into `phase02/storage` (merge commit `7cc0d356`, no force-push).
+
+**Windows evidence.** Commit `f9d8986889e8dec31e3a8ab9943e6d006920d75d`, run 47977706128, job 147179114274 (debug-asserts,
+windows-2025, MSYS2 UCRT64 gcc 16.2.0, BB_FETCH_DEPS=ON, sqlite=3.54.1, fault_injection=on):
+
+| Suite | Result |
+|---|---|
+| test_storage_core | PASS 115/0 |
+| test_storage_migrate | PASS 92/0 (crash children exit 77, recovery verified) |
+| test_storage_outbox | PASS 130/0 (crash children exit 77, clean child 0) |
+| test_storage_assets_pins | PASS 61/0 |
+| test_storage_settings | PASS 47/0 |
+| test_storage_faults | PASS 50/0 |
+| test_storage_measure | PASS 15/0: empty workspace 163,840 B; 1,000 items 2,064,384 B; open 0.0179 s; recovery open 0.0215 s |
+
+The job is red because of three tests outside C's paths:
+- `test_stubs` (contract, A): L56–59 still require NOT_IMPLEMENTED from storage/settings, so they fail once real storage is linked (CR-C-03).
+- `qa_storage` OUT-01..04, PER-02: QA test defects already fixed in QA PR #18; not yet on integration. No production change made.
+- `qa_settings` SET-02: contract clarification (F-19), handled separately.
+
+The release job of that run was cancelled by matrix fail-fast after debug-asserts failed. So release-config Windows
+evidence for this head is NOT RUN. That is a shared-CI configuration limit; C does not edit the workflow.
+
+## Remaining integration work (not done by C)
+1. A: update `tests/contract/test_stubs.c` L56–59 for a real-storage build (CR-C-03).
+2. Integrate QA PR #18 so OUT-01..04 / PER-02 run the corrected tests.
+3. A: SET-02 / F-19 contract text on `fell_back` for a missing settings file. C follows the clarified contract.
+4. A: publish `bb_storage_ext.h` as contract v1.1 or reject it (CR-C-01). Other roles must not include it before then.
+5. CR-C-04: forward `bb_stg_fs.c` helpers to A1 platform FS/RNG once A states the API is stable.
+6. Release-config Windows run on the integrated head, once items 1–3 make the matrix green.
+7. Still unverified on Windows: paths >260 chars and open-handle (sharing-violation) behaviour, which need dedicated tests. Unicode and space paths are now exercised by every suite above.

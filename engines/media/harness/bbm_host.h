@@ -39,4 +39,7 @@ bbm_thread *bbm_thread_start(void (*fn)(void *), void *arg);
 void bbm_thread_join(bbm_thread *t);
 int bbm_file_exists(const char *p);
 int bbm_setenv(const char *k, const char *v);
+void bbm_getenv(const char *k, char *out, size_t cap);   /* process environment, "" when unset */
+/* loads the six runtime DLLs once and never frees them (soak diagnostics) */
+void bbm_pin_runtime(const char *runtime_dir);
 #endif

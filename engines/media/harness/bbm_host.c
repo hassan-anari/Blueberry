@@ -272,3 +272,28 @@ int bbm_setenv(const char *k, const char *v) {
     return v ? setenv(k, v, 1) : unsetenv(k);
 #endif
 }
+
+void bbm_getenv(const char *k, char *out, size_t cap) {
+#ifdef _WIN32
+    if (!GetEnvironmentVariableA(k, out, (DWORD)cap)) out[0] = 0;
+#else
+    const char *v = getenv(k);
+    snprintf(out, cap, "%s", v ? v : "");
+#endif
+}
+
+void bbm_pin_runtime(const char *runtime_dir) {
+#ifdef _WIN32
+    static const char *dlls[] = { "avutil-60.dll", "swresample-6.dll", "swscale-9.dll", "avcodec-62.dll", "avformat-62.dll", NULL };
+    int i;
+    for (i = 0; dlls[i]; i++) {
+        char p[1200];
+        wchar_t w[1200];
+        snprintf(p, sizeof p, "%s\\%s", runtime_dir, dlls[i]);
+        MultiByteToWideChar(CP_UTF8, 0, p, -1, w, 1200);
+        if (!LoadLibraryExW(w, NULL, LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_DEFAULT_DIRS)) fprintf(stderr, "pin %s failed\n", p);
+    }
+#else
+    (void)runtime_dir;
+#endif
+}

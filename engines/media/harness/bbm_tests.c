@@ -1042,7 +1042,7 @@ int bbm_hwdiag(const char *mod, const char *rt, const char *file, FILE *out) {
         bbf_media_reader *r = NULL;
         int n = 0;
         double t0;
-        bbm_setenv("BBF_MEDIA_HWDEC", modes[mode]);
+        bbm_setenv("BBF_MEDIA_HWDEC", modes[mode]);   /* process environment (the module reads GetEnvironmentVariable) */
         bbm_host_log_clear();
         if (bbm_host_load(&h, mod, rt, err, sizeof err)) { fprintf(out, "%s{\"mode\":\"%s\",\"error\":\"load\"}", mode ? "," : "", modes[mode]); continue; }
         rc = h.media->open(h.inst, file, 0, &r, err, sizeof err);
@@ -1163,6 +1163,8 @@ int bbm_bench(const char *mod, const char *rt, const char *fixtures, const char 
 }
 
 /* ------------------------------------------------------------------ soak: memory trend across cycles */
+static int cmpd(const void *a, const void *b) { double x = *(const double *)a, y = *(const double *)b; return x < y ? -1 : x > y; }
+static double median10(const double *v) { double t[10]; memcpy(t, v, sizeof t); qsort(t, 10, sizeof *t, cmpd); return (t[4] + t[5]) / 2; }
 int bbm_soak(const char *mod, const char *rt, const char *fixtures, int n, FILE *out) {
     /* BBM_SOAK_RELOAD=0 keeps the module loaded and repeats reader work only; default 1 = full load/decode/unload */
     const char *rv = getenv("BBM_SOAK_RELOAD");
@@ -1171,9 +1173,18 @@ int bbm_soak(const char *mod, const char *rt, const char *fixtures, int n, FILE 
     int i;
     int64_t base = 0, at10 = 0, last = 0;
     bbm_host h;
+    const char *pinv = getenv("BBM_SOAK_PIN_RUNTIME");
+    int pin = pinv && *pinv == '1';
+    double med_a, med_b;
+    double *hist = (double *)calloc((size_t)(n > 0 ? n : 1), sizeof(double));
     snprintf(p, sizeof p, "%s/cfr_h264_aac.mp4", fixtures);
+    if (pin) bbm_pin_runtime(rt);   /* keep the six FFmpeg DLLs mapped: isolates per-load cost of the runtime */
     if (!reload && bbm_host_load(&h, mod, rt, err, sizeof err)) { fprintf(stderr, "%s\n", err); return 1; }
-    fprintf(out, "{\"reload\":%s,\"hwdec\":\"%s\",\"cycles\":[", reload ? "true" : "false", getenv("BBF_MEDIA_HWDEC") ? getenv("BBF_MEDIA_HWDEC") : "auto");
+    {
+        char hw[16];
+        bbm_getenv("BBF_MEDIA_HWDEC", hw, sizeof hw);
+        fprintf(out, "{\"reload\":%s,\"runtime_pinned\":%s,\"hwdec\":\"%s\",\"cycles\":[", reload ? "true" : "false", pin ? "true" : "false", hw[0] ? hw : "auto");
+    }
     for (i = 0; i < n; i++) {
         bbf_media_reader *r = NULL;
         bbm_mem m;
@@ -1195,10 +1206,17 @@ int bbm_soak(const char *mod, const char *rt, const char *fixtures, int n, FILE 
         if (i == 0) base = m.private_bytes;
         if (i == 10) at10 = m.private_bytes;
         last = m.private_bytes;
+        hist[i] = m.private_bytes / 1048576.0;
         fprintf(out, "%s%.2f", i ? "," : "", m.private_bytes / 1048576.0);
     }
     if (!reload) bbm_host_unload(&h, NULL);
-    fprintf(out, "],\"first_mib\":%.2f,\"after10_mib\":%.2f,\"last_mib\":%.2f,\"growth_after_warmup_kib_per_cycle\":%.2f}\n", base / 1048576.0,
-            at10 / 1048576.0, last / 1048576.0, n > 11 ? (last - at10) / 1024.0 / (n - 11) : 0.0);
+    /* robust trend: median of cycles 10..19 vs median of the last 10 (allocator spikes do not count as growth) */
+    med_a = n >= 20 ? median10(hist + 10) : 0;
+    med_b = n >= 20 ? median10(hist + n - 10) : 0;
+    fprintf(out, "],\"first_mib\":%.2f,\"after10_mib\":%.2f,\"last_mib\":%.2f,\"growth_after_warmup_kib_per_cycle\":%.2f,"
+                 "\"median_10_19_mib\":%.2f,\"median_last10_mib\":%.2f,\"median_trend_kib_per_cycle\":%.2f}\n", base / 1048576.0,
+            at10 / 1048576.0, last / 1048576.0, n > 11 ? (last - at10) / 1024.0 / (n - 11) : 0.0, med_a, med_b,
+            n >= 30 ? (med_b - med_a) * 1024.0 / (double)(n - 20) : 0.0);
+    free(hist);
     return 0;
 }

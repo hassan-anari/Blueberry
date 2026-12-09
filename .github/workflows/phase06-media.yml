@@ -196,6 +196,11 @@ jobs:
           & "$b\harness\bbmedia_harness.exe" --hwdec off soak "$b\fixtures" 60 | Tee-Object evidence\bench\soak_keep_off.json
           $env:BBM_SOAK_RELOAD = '1'
           & "$b\harness\bbmedia_harness.exe" --hwdec off soak "$b\fixtures" 60 | Tee-Object evidence\bench\soak_reload_off.json
+          $env:BBM_SOAK_PIN_RUNTIME = '1'
+          & "$b\harness\bbmedia_harness.exe" --hwdec off soak "$b\fixtures" 60 | Tee-Object evidence\bench\soak_reload_off_pinned.json
+          & "$b\harness\bbmedia_harness.exe" soak "$b\fixtures" 200 | Tee-Object evidence\bench\soak_reload_auto_pinned_200.json
+          Remove-Item Env:BBM_SOAK_PIN_RUNTIME
+          & "$b\harness\bbmedia_harness.exe" soak "$b\fixtures" 200 | Tee-Object evidence\bench\soak_reload_auto_200.json
           Remove-Item Env:BBM_SOAK_RELOAD
           & "$b\harness\bbmedia_harness.exe" hwdiag "$b\fixtures\cfr_1080p_h264.mp4" | Tee-Object evidence\bench\hwdiag.json
           & "$b\harness\bbmedia_harness.exe" pcm "$b\fixtures\long_audio_aac.m4a" "$env:TEMP\long16k.f32" | Tee-Object evidence\bench\pcm_long.json

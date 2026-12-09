@@ -1,4 +1,6 @@
 name: qa-phase06-media
+# PH06-G-QA03: matrix g03 (author run 48328783730, tested executable 63c6751, module 1.0.2) vs g02 (48259113470, 6ebd275)
+# negative control; adds the n1 step (DB0-DB4). Lines below describe QA01/QA02.
 # PH06-G-QA01/QA02 (QA): independent acceptance of the PR #39 Media Engine on Windows x64. Review branch only.
 # QA02 (delta acceptance of PH06-G02): matrix over the REMEDIATED build (author run 48259113470, tested executable
 # 6ebd275) and, as a negative control, the ORIGINAL build (run 48244650868, f4d6742). Both builds run the same QA02 host

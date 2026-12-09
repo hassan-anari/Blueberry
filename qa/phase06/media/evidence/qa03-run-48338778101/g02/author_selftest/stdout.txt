@@ -1,0 +1,29 @@
+module bb.media 1.0.1 (load 3.0 ms, create 0.1 ms)
+PASS     M01  module load, negotiation, media@1 table (>=64 bytes)             0 ms  load 3.0 ms create 0.1 ms
+PASS     M02  probe every fixture (MediaInfo JSON, no paths)                 149 ms  20 files probed (schema/semantic validation: validate_outputs.py)
+PASS     M03  probe properties: CFR/VFR, rotation, missing streams, layouts      17 ms  
+PASS     M04  invalid input, corrupt, unsupported, forbidden paths             1 ms  open(unsupported_mpeg4.mp4)=-20 no supported audio/video stream; open(unsupported.mp3)=-20 container mp3 is not supported by this media engine build; open(unsupported.ogg)=-20 container ogg is not supported by this media engine build; 
+PASS     M05  16 kHz mono f32 PCM for asr@1 (pull source, continuity)        192 ms  peak 0.624 rms 0.250; 96256 frames, 1 pulls, 162 ms
+PASS     M06  sample formats x rates x channel layouts                       149 ms  216 format/rate/layout cases
+PASS     M07  output format change keeps time continuous                      14 ms  
+PASS     M08  timestamp gap filled with silence (PCM continuity)               1 ms  48000 frames for 3.0 s with a 0.5 s timestamp gap
+PASS     M09  video decode H.264/HEVC/AV1/VP9 frame counts                   145 ms  cfr_h264_aac.mp4=179; video_only_h264.mp4=75; hevc_aac.mp4=48; av1_10bit.mkv=24; vp9_opus.webm=60; vfr_h264.mkv=82; 
+PASS     M10  pixel formats bgra/rgba/nv12/i420/p010                          60 ms  12 cases
+PASS     M11  accurate seek (video frame at t, audio sample at t, bounds)      65 ms  
+PASS     M12  rotation 90/180/270 applied == clockwise pixels                 62 ms  
+PASS     M13  variable frame rate timing                                      42 ms  vfr_h264.mp4 82 frames, 33333..100000 us; vfr_h264.mkv 82 frames, 33000..100000 us; 
+PASS     M14  missing audio / missing video streams                           14 ms  
+PASS     M15  truncated and corrupt files end cleanly                         79 ms  truncated.mp4: 98 frames, 51883 samples, ended with -3; corrupt_mid.mp4: 150 frames, 96256 samples, ended with -3; 
+PASS     M16  retained buffers outlive the reader; unload refused             19 ms  
+PASS     M17  cancellation <= 250 ms (cancel_all, PCM source)                 52 ms  long_audio_aac.m4a: cancelled after 892800 frames, latency 0.0 ms
+PASS     M18  concurrent readers on 4 threads                                 25 ms  
+PASS     M19  UTF-8 (Persian) file name                                        3 ms  
+PASS     M20  software fallback and hwdec modes                               58 ms  auto: software (fallback reason logged)
+PASS     M21  long-running bounded memory (600 s audio, 3600 frames)         934 ms  audio 600 s: 325 ms (1847.2x realtime), peak WS +11 MiB; video 3600 frames 609 ms, WS delta -2 MiB
+PASS     M22  repeated module load/unload (30 cycles)                        519 ms  30 cycles: load+create avg 1.54 ms, teardown avg 0.62 ms, private bytes +7236 KiB
+PASS     M23  video cancellation: reads, accurate seeks, concurrent readers (D1)    4433 ms  16/16 single-reader cancellations (read+seek, I420+BGRA, 4 delays) + 4 concurrent readers: BBF_CANCELLED, worst latency 2.1 ms, active_work 0, unload ok
+PASS     M24  frame-exact seek on reordered/open-GOP HEVC and B-frames (D2)    5798 ms  hevc_opengop.mp4: 100 frames x 3 targets exact; hevc_aac.mp4: 48 frames x 3 targets exact; cfr_h264_aac.mp4: 179 frames x 3 targets exact; vfr_h264.mp4: 82 frames x 3 targets exact; fine_tb_h264.mp4: 60 frames x 3 targets exact; 1407 seeks
+PASS     M25  > 10 s audio gap: time == media time, PCM adapter fills (D3)      21 ms  time end 20.000 s, 1 jump; adapter 320000 frames incl. 192000 silence, start_us 0
+PASS     M26  rational seek: sample units, 3 MHz time base (D5)              215 ms  fine_tb_h264.mp4: 60 frames x 3 targets exact; 9 sample-unit audio seeks exact
+PASS     M27  software fallback keeps decoder threads (D4)                  1119 ms  cfr_1080p_h264.mp4: auto 1127 fps, off 1151 fps (best of 2); device present, format refused: threaded software re-open logged
+SUMMARY pass=27 fail=0 not_run=0

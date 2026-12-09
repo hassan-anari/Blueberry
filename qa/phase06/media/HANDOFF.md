@@ -1,3 +1,25 @@
+# PH06-G-QA03 — Targeted delta acceptance of PH06-G03 (N1): FINAL-DELTA-VERDICT reached
+
+See [QA02_DELTA_REPORT.md](QA02_DELTA_REPORT.md), section "PH06-G-QA03".
+
+| Verdict | Result |
+|---|---|
+| N1 | **CLOSED** |
+| Component integration at `63c6751` (HEAD `56f7a92`, docs only) | **GO** |
+| PCM readiness for ASR | **GO** |
+| End-to-end Media→ASR | **NOT RUN** |
+| Activation, hardware, legal | **NOT CLEARED** |
+
+- Physical GPU and owner acceptance: **NOT RUN**.
+- Final QA03 run 48338778101 (QA source `52cf1e9`): g03 DA0–DA7 8/8 and DB0–DB4 5/5; the g02 control fails DA4/DB1–DB3.
+- Author artifacts were verified by QA. Inner harness ZIP `f688c304…2816b` (44,662,948 B) is the sole member of the outer artifact `67360dad…b573`.
+- Open items:
+  - N2 (plateau test);
+  - N4 (two bb.3 runtime packages differ in NOTICE; publish one).
+- Next QA action: end-to-end Media→ASR once the adapter exists (DA4/DB1 fixtures through ASR).
+
+---
+
 # PH06-G-QA02 — Delta acceptance of PH06-G02: FINAL-DELTA-VERDICT reached
 
 See [QA02_DELTA_REPORT.md](QA02_DELTA_REPORT.md). Component integration **GO**; D1–D6 **CLOSED**; PCM/`asr@1` readiness

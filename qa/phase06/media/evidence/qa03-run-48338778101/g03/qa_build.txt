@@ -1,0 +1,4 @@
+qa_media.c
+qa_plat.c
+Generating Code...
+Microsoft (R) C/C++ Optimizing Compiler Version 19.52.37029 for x64

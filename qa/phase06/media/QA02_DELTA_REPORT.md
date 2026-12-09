@@ -124,3 +124,218 @@ QA01's D3 FAIL rests on the measured end time (8.00 s vs 20.0 s). DA1 now measur
    distribution (written offer/source mirror), GCC-RLE/winpthreads notices review, codec patents.
 
 Physical GPU (DXVA2/D3D11 hardware decode) and owner-corpus acceptance: **NOT RUN** (CI VMs only, decoder refused).
+
+---
+
+# PH06-G-QA03 — Targeted delta acceptance of PH06-G03 (N1 audio overlap correction)
+
+QA03 is appended to this report. QA01 and QA02 findings and verdicts above are preserved unchanged. Scope is N1 and Media
+PCM readiness for ASR only; there was no new full audit, engine selection, or performance investigation.
+
+## Q3.1 Inputs and identities (independently verified)
+
+| Item | Value |
+|---|---|
+| Final implementation HEAD | `56f7a92` (documentation only after `63c6751`: HANDOFF, TEST_EVIDENCE, MEDIA_ENGINE; verified by `git diff --stat`) |
+| Tested executable | `63c67513b0228d5a85bdbc7ff26d5acf16feb55e` (author run 48328783730, `head_sha` verified, attempt 1, success) |
+| Engine correction | `61e0c5a` is an ancestor of `63c6751`. Engine diff 6ebd275..63c6751 is limited to `bbm_reader.c` (+98/−4) and `bbm_internal.h` (version 1.0.2). The rest is harness M28, fixtures, workflow, gate, packaging version, and pkg_import |
+| Negative control | `6ebd275` (author run 48259113470, inner ZIP `681d9259…f951`) |
+| QA source (QA03 runs) | `689506b` (run 48337198658), `52cf1e9` (final run **48338778101**) |
+
+**Artifact provenance (author run 48328783730).** All five artifacts were downloaded by QA. For each, the downloaded
+size and SHA-256 equal the size and digest in the GitHub API (`evidence/qa03-author-run-48328783730/PROVENANCE.txt`).
+
+| Artifact | id | Size (bytes) | SHA-256 (outer artifact ZIP = API digest) |
+|---|---|---|---|
+| G-MEDIA-harness-win64 | 16294959843 | 43,960,507 | `67360dad…b573` |
+| G-MEDIA-packages-win64 | 16297403212 | 7,958,004 | `95a705bc…9900` |
+| G-MEDIA-evidence | 16296739360 | 751,280 | `bb613c3d…49e3` |
+| G-MEDIA-qa-reproduction | 16299120701 | 1,338,536 | `86e7988b…2527` |
+| G-MEDIA-contract-validation | 16298042530 | 376 | `5a9f8a88…8f3e` (all probes `errors: []`) |
+
+**Relationship between the two harness hashes.** The GitHub digest `67360dad…` is the hash of the outer ZIP that Actions
+builds for the upload. Its only member is `G-MEDIA-harness-win64.zip`: 44,662,948 bytes, stored CRC `d7f6a35e`,
+SHA-256 `f688c304…2816b`. That inner hash is the author's reported one. The same inner hash is recorded as `bundle_sha256` in
+the author's QA reproduction and in my QA03 runs, which download the artifact by run id and re-hash it. The
+evidence limitation reported by the implementation session is therefore resolved.
+
+**Package and executable identity.**
+- `verify_artifacts.py` (QA tool, unchanged) returns RESULT PASS:
+  - `module.media` **1.0.2** depends on `runtime.ffmpeg-min =8.1.4-bb.3`.
+  - The signatures verify with the test fixture key (engineering only).
+  - The bundle files equal the package files.
+- `bb_media.dll` SHA-256 is `e7438148…a9da`.
+- All six runtime DLLs are **byte-identical** to the G02 bundle's (SHA-256 equal).
+- The demuxer set is unchanged (mov, matroska, wav).
+- **N4 (new, low, packaging):** the two `8.1.4-bb.3` runtime *packages* (G02 and G03) are not byte-identical.
+  - `licenses/NOTICE.txt` embeds the building revision (6ebd275 vs 63c6751). The package zip sizes differ: 7,915,900 vs 7,915,901 bytes.
+  - Two different artifacts therefore exist under one immutable version.
+  - Before catalogue publication, publish exactly one bb.3 build, or remove the revision from NOTICE. The binaries are unaffected.
+
+**Unmodified QA02 source in the author run.**
+- The author's `qa` job pins `QA_SHA=0593e26c`, archives it with `git archive`, and records the blob ids.
+- All seven blobs (qa_media.c, qa_plat.c/.h, fixture_oracle.py, qa_fixtures.py, run_qa.py, verify_artifacts.py) equal those of `0593e26` exactly.
+- The MSVC command line is the QA02 one.
+- The only environment input is `QA_EXPECT_VERSION=1.0.2`, which is the QA02 A2 mechanism.
+
+## Q3.2 Source review of the correction (`bbm_reader.c`, 6ebd275..63c6751)
+
+- **Detection.** The overlap branch triggers when `fstart < expect − tol`.
+  - `fstart` is the frame's media time in output samples. `expect` is the next sample's media time, taken from the new `audio_expect()` (which is break-aware) plus the resampler delay.
+  - `tol` is one stream tick plus 2 samples, the same as R3. Sub-tick jitter is therefore not treated as overlap (DA3 still exact).
+- **Input-domain trim.**
+  - The resampler is flushed (the queued tail belongs before `expect`) and re-created.
+  - `skip = round(expect·in_rate/out_rate) − frame_start_in` input samples are not converted. Plane offsets are correct for planar and packed formats.
+  - A frame entirely inside the delivered span has `in_n ≤ 0` and is dropped whole.
+  - No label is rewritten. The remaining samples are produced at `expect`, and the identity checks below prove this is their true media time.
+- **Provisional remainder (`a_prov`).** The tail of an overlapping frame is withheld from delivery until one of three things happens:
+  - the next frame is contiguous or later (`gap ≥ −tol`), which confirms it;
+  - the next frame also overlaps, in which case the later frame wins and up to `expect − fstart` tail samples are dropped, bounded so the drop never crosses a pending discontinuity;
+  - end of stream, which keeps it.
+  - `read_audio` caps `n` at `fifo − a_prov`. Delivered samples are never retracted.
+  - This correctly resolves muxer-clamped runs (frames of repeated data carrying the last good timestamp) followed by the first correctly stamped frame.
+  - Residual ambiguity, which is inherent: a clamped frame followed directly by a later frame (the true continuation missing) keeps its remainder. No timestamp-based rule can do better.
+- **Seek, reset, EOF:**
+  - `audio_reset` clears `a_prov`.
+  - EOF clears it after draining the resampler.
+  - `fifo_trim` (head) and `a_prov` (tail) are reconciled by clamping every fill.
+- **Cancellation:** the paths are unchanged. The overlap branch returns early with errors only after releasing the frame.
+- **Resampler behaviour:** each overlap restarts the converter, as R3 already does for gaps.
+  - Consequence: a ≤ 4 ms transient at the restart point, with a worst difference of 4.1e-3 (≈ −30 dB relative to a −18 dBFS sine), and bit-identical output outside ±4 ms (DB3).
+  - This is acceptable for ASR and documented in MEDIA_ENGINE §8.6. It is an observation, not a finding.
+- **ABI and contracts:** unchanged (only `BBM_VERSION`). The author's `contract_validation.json` is clean.
+
+## Q3.3 Independent QA03 checks (QA-authored, index-ramp oracle)
+
+Every fixture is built from one continuous ramp or sine, with segments that keep their true timestamps. The concat
+`duration` places each segment at its own start, and repeated timestamps are clamped by the muxer exactly as in DA4.
+`asetnsamples p=0` ensures no zero padding enters the fixtures. A missing fixture is a FAIL, never a NOT_RUN.
+- `overlap_ramp.mkv` (DA4): 0.2 s repeated, clamped.
+- `ovpart_ramp.mkv`: 5 ms partial overlap, true timestamps.
+- `ovmulti_ramp.mkv`: 0.2 s clamped, then 5 ms partial, then 0.5 s clamped.
+- `ovodd_ramp.mkv`: 1200-sample frames, 96-sample partial overlap.
+- `ovgap_ramp.mkv`: 0.1 s overlap, then a 12 s gap.
+- Sine 44.1 kHz and 48 kHz variants, plus clean references.
+
+| Check | What it verifies | g03 (63c6751) | g02 (6ebd275) control |
+|---|---|---|---|
+| DB1 | Sequential identity at pulls 1 (DA4 fixture), 7, 333, 4800, 480000: index == time, every ramp index exactly once and in order (nothing relabelled, nothing valid discarded), no silence, end time and last index exact; gap fixture: 1 discontinuity, 384,000 samples = 20 s − 12 s gap | **PASS**, all fixtures and pulls | FAIL (+9,600 / +240 / +33,840 / +256 samples drift, repeated indices) |
+| DB2 | 76 seeks (19 targets × 4 overlap fixtures; ms, sample, 1/2, 1/3, 1/3000 units) at and around every overlap boundary: first sample == floor(t·48000) == time, next 7,200 samples contiguous | **PASS** 76/76 | FAIL (e.g. seek 144000 → index 134400) |
+| DB3 | 16 kHz mono f32 of the overlap sines vs the clean sine, sample by sample | **PASS**: frames 160000/160000, start 0, no discontinuity, **max diff 0.0** outside ±4 ms of the restart points, ≤ 4.13e-3 inside | FAIL (163,200 / 160,080 / 171,280 frames) |
+| DB4 | `cancel_all` during 1-frame pulls on `ovmulti` at 0/3/17/60/150 ms; then a new reader | **PASS** 5/5 `BBF_CANCELLED`, latency < 0.1 ms, active_work 0; next reader exact over 480,000 samples | Cancel PASS, identity after cancel FAIL (N1) |
+| DB0 | Lifecycle | PASS (active_work 0, unload 0) | PASS |
+
+Two QA fixture corrections came before the final run, and both are QA-side:
+- **Zero padding.** Default `asetnsamples` padding inserted zeros into fixture segments. Fixed with `p=0`.
+- **Unsupported container.** A NUT variant is outside the product's demuxer set (mov, matroska, wav), so it returned `BBF_E_UNSUPPORTED`. Replaced with MKV.
+  - Locally (system FFmpeg) the NUT case had passed DB1.
+  - A NUT-only end-of-stream observation (its demuxer under-reports duration) is not applicable to the shipped runtime and is not a finding.
+
+## Q3.4 Windows results (QA03 run **48338778101**; run 48337198658 agrees except the NUT fixture)
+
+| | g03 = 63c6751 (bundle `f688c304…`) | g02 = 6ebd275 negative control (bundle `681d9259…`) |
+|---|---|---|
+| Artifact verification (QA tool) | PASS, module 1.0.2 / runtime bb.3 | PASS, 1.0.1 / bb.3 |
+| Author selftest (rerun by QA) | 28/28, M28 PASS | 27/27 (no M28) |
+| QA suite Q01–Q22 | 21 PASS, Q22 NOT_RUN (by design), Q21 PASS (−934 B/cycle) | 21 PASS, Q22 NOT_RUN |
+| Video cancellation | 28/28 ok | 28/28 ok |
+| Fuzz | 180/180 | 180/180 |
+| QA02 delta DA0–DA7 (unchanged) | **8/8 PASS**; DA4: 0 index≠time, seek(4 s) → 192000/192000 | **DA4 FAIL**: 9,600 drift, seek(4 s) → index 182400 |
+| QA03 DB0–DB4 | **5/5 PASS** | DB1–DB3 FAIL, DB4 identity FAIL |
+
+All of the following reproduce the author's evidence exactly:
+- author run: suite 28/28 (M28 PASS), DA0–DA7 8/8, gate 12/12;
+- author negative control: M28 FAIL with 506,064 vs 480,000 samples (26,064 drift);
+- 13 exact seeks;
+- 16 kHz output of 160,000 frames with worst difference 0.
+
+The test-count gate is effective:
+- the author workflow throws unless `tests.Count == 28 and pass == 28`;
+- M28 treats a missing fixture as FAIL in CI;
+- the absolute concat paths fix the earlier silent NOT_RUN;
+- the QA gate fails on any non-PASS Q test except Q21/Q22, and on any non-PASS or missing DA check.
+
+## Q3.5 Memory gate and N2
+
+| Data set | Slope, passes 100–199 (KiB/pass) | Driver slope, last 2/3 |
+|---|---|---|
+| Author run 48328783730 | auto 16.5, off 8.3 | auto 10.1, off 37.2 |
+| QA03 g03 (this run) | auto 15.1, off 44.1 | auto 53.3, off 41.9 |
+| QA03 g02 (this run) | auto 24.8, off 28.9 | auto 24.4, off 26.6 |
+| QA02 (earlier) | +24 / −21 / +38 | — |
+
+- The per-pass scatter is ±7–9 MiB.
+- The 73.8 KiB/pass (run 48324347495) used the driver's last-2/3 window (passes 66–199), which still contains the tail of the initial ~80-pass rise.
+- Moving the criterion to passes 100–199 **aligns with the QA02 methodology** (QA02 §5 analysed that window) and does not loosen any lifecycle guarantee:
+  - unload 0;
+  - active_work 0;
+  - Q19 and Q21 unchanged in the QA suite;
+  - the reload criteria unchanged.
+- The N1 change touches only the audio path, the memprobe is video-only, and g02 and g03 behave alike. No G03-attributable memory change.
+- QA notes that the author's 64 KiB/pass threshold is loose: 6.4 MiB per 100 passes would pass. Recommendation (N2, unchanged severity): replace both slope criteria with a 400-pass plateau test comparing window means, e.g. mean(300–399) − mean(200–299) ≤ 2 MiB.
+- Q21's N2 disposition (net ≤ 600 KiB when only the slope criterion fails) did not apply here: Q21 passed in both of my runs and in the author run.
+- **N2 remains a measurement-noise observation.**
+
+## Q3.6 PCM readiness
+
+The MEDIA_ENGINE §8 guarantees 1–7 are each independently confirmed for module 1.0.2:
+1. **Identity:** DA1, DA4, DB1.
+2. **Monotonic timeline:** DB1 (0 backward moves), DA1.
+3. **Gaps:** DA2, DA3, DA5.
+4. **Overlaps:** DB1, DB2.
+5. **Seeks:** DA6, DB2.
+6. **16 kHz:** DB3, DA5.
+7. **Cancellation:** DB4, DA0, Q19.
+
+`asr@1` is unchanged. The host adapter obligations remain as in §6.6:
+- `start_us` comes from the first buffer.
+- Forward jumps > 10 s get lazily generated silence, or a discontinuity per policy.
+- The defensive overlap drop stays.
+- Discontinuity diagnostics.
+- The `total_frames` hint.
+- `BBF_CANCELLED` with `got = 0` and the held buffer released.
+- Process-lifetime FFmpeg runtime pinning.
+- The process-wide `cancel_all` constraint: the host must not share one module instance between jobs it cancels independently until the per-reader cancel CR lands.
+
+## Q3.7 Findings after QA03
+
+| ID | Severity | Status |
+|---|---|---|
+| N1 overlapping audio timestamps | medium | **CLOSED** (DA4, DB1–DB4 on Windows; negative control fails as expected) |
+| N2 Q21/memprobe slope criteria are noisy | low (observation) | OPEN: replace with a plateau test |
+| N3 (QA02) Q22 NOT_RUN by design | info | unchanged |
+| N4 two different `8.1.4-bb.3` runtime packages (NOTICE revision) | low | **OPEN**, release/catalogue gate |
+
+D1–D6 stay CLOSED (QA02).
+
+## Q3.8 FINAL-DELTA-VERDICT (QA03)
+
+1. **N1: CLOSED.**
+2. **Media component integration at the exact final candidate** (tested executable `63c6751`, docs-only HEAD `56f7a92`, bundle `f688c304…`, module 1.0.2, runtime bb.3 binaries identical to G02): **GO**.
+   - This is engineering integration, subject to owner review. QA does not merge.
+3. **PCM output readiness for ASR integration: GO.** Guarantees 1–7 hold; the adapter obligations are listed in Q3.6.
+4. **Actual end-to-end Media→ASR integration: NOT RUN / UNVERIFIED.** No production adapter or ASR engine was executed by QA. It requires the adapter implementation and an end-to-end run, with DA4/DB1 fixtures through ASR.
+5. **Activation, hardware and legal gates: NOT CLEARED.**
+   - Activation:
+     - N-12 and the interop CR, including per-reader cancel;
+     - catalogue entries for runtime bb.3 and module 1.0.2, publishing one bb.3 build (N4);
+     - production signing key;
+     - host job wiring;
+     - process-lifetime runtime pinning;
+     - UI playback.
+   - Hardware: physical GPU/DXVA2 is **NOT RUN** (VM only).
+   - Owner: the owner corpus and acceptance are **NOT RUN**.
+   - Legal: LGPL FFmpeg distribution (written offer, source mirror), GCC RLE / winpthreads notice review, codec patents.
+
+Evidence:
+- `evidence/qa03-author-run-48328783730/` (provenance, verification, NOTICE diff, author gate);
+- `evidence/qa03-run-48337198658/`;
+- `evidence/qa03-run-48338778101/` (final; artifacts g03 id 16303500513, g02 id 16301653058).
+
+QA changes in QA03:
+- checks DB0–DB4 in `qa_media.c`;
+- the `n1` step in `run_qa.py`;
+- the overlap fixtures in `qa_fixtures.py`;
+- the matrix g03/g02.
+
+The engine, contracts, and ASR are untouched.

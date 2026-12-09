@@ -1,0 +1,220 @@
+{
+ "generator": "ffmpeg version n8.1.4-20261203 Copyright (c) 2000-2026 the FFmpeg developers",
+ "encoders": {
+  "h264": "libopenh264",
+  "hevc": "libkvazaar",
+  "vp9": "libvpx-vp9"
+ },
+ "fixtures": {
+  "ramp48k_s16.wav": {
+   "bytes": 1920044,
+   "note": "index ramp"
+  },
+  "sine440_44k_f32.wav": {
+   "bytes": 3528058,
+   "note": ""
+  },
+  "antiphase_48k_f32.wav": {
+   "bytes": 768058,
+   "note": ""
+  },
+  "fullscale_48k_f32.wav": {
+   "bytes": 768058,
+   "note": ""
+  },
+  "tones_48k_mono_f32.wav": {
+   "bytes": 384058,
+   "note": ""
+  },
+  "big_600s.wav": {
+   "bytes": 115200044
+  },
+  "luma_cfr25.mp4": {
+   "bytes": 14365,
+   "note": "luma = 16 + 2*index"
+  },
+  "luma_cfr25.mkv": {
+   "bytes": 14416,
+   "note": ""
+  },
+  "nofs_luma.mp4": {
+   "bytes": 14365,
+   "note": "moov at the end"
+  },
+  "luma_hevc.mp4": {
+   "bytes": 6972,
+   "note": "HEVC low delay [variant 5]"
+  },
+  "luma_hevc_ra.mp4": {
+   "bytes": 8122,
+   "note": "HEVC random access GOP 8 [variant 4]"
+  },
+  "luma_hevc_ra_nosimd.mp4": {
+   "bytes": 8122,
+   "note": "HEVC RA, kvazaar cpuid=0 (A3 variant forced)"
+  },
+  "vfr_luma.mp4": {
+   "bytes": 7655,
+   "note": "explicit VFR times"
+  },
+  "vfr_luma.mkv": {
+   "bytes": 7518,
+   "note": "explicit VFR times"
+  },
+  "hts_luma.mp4": {
+   "bytes": 8947,
+   "note": "3 MHz track time base"
+  },
+  "rot90.mp4": {
+   "bytes": 1641,
+   "note": "90 cw"
+  },
+  "rot180.mp4": {
+   "bytes": 1641,
+   "note": "180 cw"
+  },
+  "rot270.mp4": {
+   "bytes": 1641,
+   "note": "270 cw"
+  },
+  "av_offset.mp4": {
+   "bytes": 58988,
+   "note": "audio starts at 0.5 s"
+  },
+  "odd321x181_vp9.webm": {
+   "bytes": 1785,
+   "note": "odd dimensions"
+  },
+  "odd_rot90_vp9.mp4": {
+   "bytes": 2233,
+   "note": "odd dims, 90 cw"
+  },
+  "colour_bars_360.mp4": {
+   "bytes": 1929,
+   "note": "8 bars"
+  },
+  "colour_bars_720.mp4": {
+   "bytes": 4875,
+   "note": "8 bars"
+  },
+  "gap_15ms.mkv": {
+   "bytes": 113912,
+   "note": "gap 1.0-1.015 s"
+  },
+  "gap_300ms.mkv": {
+   "bytes": 103082,
+   "note": "gap 1.0-1.3 s"
+  },
+  "gap_12s.mkv": {
+   "bytes": 304552,
+   "note": "gap 4.0-16.0 s"
+  },
+  "trunc_5.mp4": {
+   "bytes": 718,
+   "note": "first 5%"
+  },
+  "trunc_mid.mp4": {
+   "bytes": 7182,
+   "note": "first 50%"
+  },
+  "trunc_95.mp4": {
+   "bytes": 13646,
+   "note": "first 95%"
+  },
+  "zeroed_mid.mp4": {
+   "bytes": 14365,
+   "note": "4 KiB zeroed at 50%"
+  },
+  "moov_garbled.mp4": {
+   "bytes": 14365,
+   "note": "moov payload bytes scrambled"
+  },
+  "nofs_trunc_95.mp4": {
+   "bytes": 13646,
+   "note": "moov-at-end file truncated: moov lost"
+  },
+  "trunc_mid.mkv": {
+   "bytes": 7208,
+   "note": "first 50% of luma_cfr25.mkv"
+  },
+  "trunc_mid.webm": {
+   "bytes": 892,
+   "note": "first 50% of odd321x181_vp9.webm"
+  },
+  "trunc_mid.wav": {
+   "bytes": 960022,
+   "note": "first 50% of ramp48k_s16.wav"
+  },
+  "header_only.wav": {
+   "bytes": 44,
+   "note": "WAV header, no data"
+  },
+  "garbage.bin": {
+   "bytes": 65536,
+   "note": "random bytes"
+  },
+  "empty.mp4": {
+   "bytes": 0,
+   "note": "zero bytes"
+  },
+  "text.txt": {
+   "bytes": 1000,
+   "note": "text"
+  },
+  "gapramp_12s.mkv": {
+   "bytes": 1542153,
+   "note": "ramp 20 s, gap 4-16 s"
+  },
+  "gapramp_5s.mkv": {
+   "bytes": 964053,
+   "note": "ramp 10 s, gap 4-9 s"
+  },
+  "gapramp_jitter.mkv": {
+   "bytes": 1966638,
+   "note": "ramp 10 s, 3 ms removed after every 247 ms (1 ms frames)"
+  },
+  "overlap_ramp.mkv": {
+   "bytes": 1966028,
+   "note": "0.2 s overlap: media 2.8-3.0 s repeated (muxer clamps its packet times to 2.99 s), correct timestamps from 3.0 s"
+  },
+  "ovpart_ramp.mkv": {
+   "bytes": 1928455,
+   "note": "5 ms partial overlap, true timestamps"
+  },
+  "ovmulti_ramp.mkv": {
+   "bytes": 2063345,
+   "note": "0.2 s repeated (clamped), 5 ms partial (true), 0.5 s repeated (clamped)"
+  },
+  "ovodd_ramp.mkv": {
+   "bytes": 1923679,
+   "note": "1200-sample (25 ms) frames, 96-sample (2 ms) partial overlap"
+  },
+  "ovgap_ramp.mkv": {
+   "bytes": 1561393,
+   "note": "0.1 s overlap at 3 s, gap 5-17 s"
+  },
+  "sine44_clean.mkv": {
+   "bytes": 889518,
+   "note": "clean reference"
+  },
+  "ovsine44_clamped.mkv": {
+   "bytes": 907268,
+   "note": "0.2 s repeated (clamped)"
+  },
+  "ovsine44_partial.mkv": {
+   "bytes": 889935,
+   "note": "5 ms partial overlap"
+  },
+  "sine48_clean.mkv": {
+   "bytes": 967518,
+   "note": "clean reference"
+  },
+  "ovsine48_multi.mkv": {
+   "bytes": 1035665,
+   "note": "three overlaps"
+  }
+ },
+ "skipped": {
+  "luma_hevc_ra_simd.mp4": "generator failed: tion=zero --me-early-termination=sensitive --intra-rdo-et=0 --early-skip=1 --fast-residual-cost=28 --max-merge=5 \nCompiled: INTEL, flags: MMX SSE SSE2 SSSE3 SSE41 SSE42\nDetected: INTEL, flags: MMX SSE SSE2 SSE3 SSSE3 SSE41 SSE42 AVX AVX2\nAvailable: avx2(60) sse2(2) sse41(4) \nIn use: avx2(60) sse2(1)"
+ }
+}

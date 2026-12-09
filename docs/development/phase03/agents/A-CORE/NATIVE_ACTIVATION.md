@@ -61,3 +61,42 @@ build of the full tree: compiles (test_pkg_host_cr not built in the cross tree: 
 - The cross-process proof uses the advisory lock in a child process; a non-Blueberry tool holding packages.db open is
   covered only by Windows rename failure + rollback (D's behaviour), not by the lock.
 - 1.4.0 version bump deliberately not done (see CR-D123). CR-002 engine activation disabled.
+
+## PH03-A03 remediation — CHECKPOINT HANDOFF (session ended at capacity; NOT ready for delta review)
+Details: `REMEDIATION_A03.md` (matrix, design, observations, integration notes).
+
+| Item | Status |
+|---|---|
+| R1 handle-bound verification | IMPLEMENTED; Linux PASS (E03 N12-A strict); Windows NOT RUN |
+| R2 LOADING in use + activation lease + pre-READY recheck | IMPLEMENTED; Linux PASS (N12-B both passes, N12-C bad=0); Windows NOT RUN |
+| R3 legacy entry refuses engines | IMPLEMENTED; Linux PASS (N12-E); D tests updated (spec change) |
+| R4 durable set-aside + resume | IMPLEMENTED; Linux PASS (`test_pkg_setaside_crash` 605/0, 18 crash points, real WAL; N13-E strict); Windows NOT RUN |
+| R5 WAL-aware diagnosis (C + PS script) | IMPLEMENTED C (Linux PASS N13-H); PS script rewritten, **NOT RUN anywhere** (no pwsh locally) |
+| R6 non-mutating refused open | IMPLEMENTED (pkg manager + storage pre-open check); Linux PASS (N13-H strict) |
+| O1/O2/O4/O5/O6 | implemented; O3/O7 documented limitations |
+
+Local results (Linux arm64, zig cc, Debug, BB_FETCH_DEPS=ON, WERROR OFF): validation copy `qa_e03_n12_validation`
+89/0 PASS, `qa_e03_n13_validation` 102/0 PASS (all 10 former known defects hold correct behaviour); packages+core
+labels pass except `test_file` (fails identically at baseline d51d406 on this Linux toolchain: hard-link append case;
+passed on Windows CI before). Full ctest of the last commit was still running at checkpoint (unknown).
+Not done: Windows CI of any A03 commit; `-DBB_WERROR=ON` gcc build; stubs build; mingw cross build; heavy suites.
+
+### Next steps for a replacement session (in order)
+1. Build with gcc `-DBB_WERROR=ON` (Linux) and fix warnings; build stubs (`-DBB_FETCH_DEPS=OFF`).
+2. Dispatch `phase03-native-remediation.yml` (new; ref=phase03/native-activation, input ref=<sha>) — runs original
+   E03 suites unchanged (expects 10 "NOT reproduced", 0 QA-FAIL), the validation copy, author suites, and exe/PS5.1/PS7
+   parity on 11 profiles. Fix the PowerShell script first if parity fails (Read-WalPage1 is untested).
+3. Dispatch `phase02-build.yml` {ref: phase03/native-activation, inputs: {ref: <sha>, heavy: true}} for release /
+   debug-asserts / stubs + heavy; record run ids, artifact id, blueberry.exe SHA-256.
+4. Update `REMEDIATION_A03.md` evidence, post `[PH03][A][READY-FOR-DELTA-REVIEW]` on PR #38. Do not merge.
+
+### Reproduce locally
+```sh
+git checkout phase03/native-activation
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBB_FETCH_DEPS=ON -DBB_WERROR=ON
+cmake --build build
+ctest --test-dir build -L "packages|core|storage" -LE heavy --output-on-failure
+build/qa_e03_n12_validation && build/qa_e03_n13_validation
+build/tests/packages/test_pkg_setaside_crash
+build/tests/packages/test_pkg_setaside_crash --make-profiles /tmp/a03-profiles   # parity fixtures
+```

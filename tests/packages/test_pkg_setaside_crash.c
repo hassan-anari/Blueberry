@@ -422,8 +422,39 @@ static void t_ambiguous(void) {
 #endif
 }
 
+/* --make-profiles <dir>: <dir>/<case>/Blueberry/packages + <dir>/expected.txt ("case class allowed") for the
+ * exe / PowerShell 5.1 / PowerShell 7 parity check (synthetic data only) */
+static int make_profiles(const char *dir) {
+#if BB_N13_SQLITE
+    char root[900], pk[1000], cls[48], tok[160], rt[160], h0[NF][65], ex[1000], line[256], *all = (char *)calloc(1, 4096);
+    static const char *const C[] = { "wal_prototype", "orphan_companions", "interrupted_recovery", "wal_invalid_header" };
+    int i;
+    for (i = 0; i < 4; i++) {
+        snprintf(root, sizeof root, "%s/%s/Blueberry", dir, C[i]);
+        snprintf(pk, sizeof pk, "%s/packages", root);
+        make_wal_profile(root, h0);
+        if (i == 1) { char p[1100]; snprintf(p, sizeof p, "%s/packages.db", pk); bbf_remove(p); }
+        if (i == 2) { diag(pk, cls, tok, rt); run_child("--setaside", pk, tok, "pkg.setaside.moved.1", NULL); }
+        if (i == 3) { char p[1100]; snprintf(p, sizeof p, "%s/packages.db-wal", pk); fx_write(p, "synthetic invalid wal header bytes", 34); }
+        { char w[1000]; snprintf(w, sizeof w, "%s.work", root); bbf_rmtree(w); }
+        diag(pk, cls, tok, rt);
+        snprintf(line, sizeof line, "%s %s %s\n", C[i], cls, (tok[0] || rt[0]) ? "true" : "false");
+        strcat(all, line);
+        printf("%s", line);
+    }
+    snprintf(ex, sizeof ex, "%s/expected.txt", dir);
+    fx_write(ex, all, strlen(all));
+    free(all);
+    return 0;
+#else
+    (void)dir;
+    return 2;
+#endif
+}
+
 int main(int argc, char **argv) {
     bbf_error e;
+    if (argc == 3 && !strcmp(argv[1], "--make-profiles")) { g_self = argv[0]; bbf_platform_init(&e); return make_profiles(argv[2]); }
     if (argc > 1) return child_main(argc, argv);
     g_self = argv[0];
     bbf_platform_init(&e);

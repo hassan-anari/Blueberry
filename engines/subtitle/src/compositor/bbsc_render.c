@@ -251,6 +251,19 @@ static void free_word(wsprite *s) {
     free(s->blur_cache.a); s->blur_cache.a = NULL; s->blur_px = -1;
 }
 static int is_latin_word(const char *w) { return (bbsi_fa_tags(w) & BBSI_TAG_LATIN) != 0; }
+/* characters that occupy a cell for the line budget: the same measure as compose (bbs_display_len): ZWNJ/ZWJ, bidi
+ * marks, variation selectors and combining diacritics do not count */
+static int disp_len(const char *s) {
+    uint32_t c; int k, n = 0;
+    while ((k = bbsi_utf8_next(s, &c)) > 0) {
+        s += k;
+        if (c == 0x200B || c == 0x200C || c == 0x200D || c == 0x200E || c == 0x200F || (c >= 0x202A && c <= 0x202E) || (c >= 0x2066 && c <= 0x2069) ||
+            c == 0xFEFF || (c >= 0x064B && c <= 0x065F) || c == 0x0670 || (c >= 0x0300 && c <= 0x036F) || (c >= 0xFE00 && c <= 0xFE0F) ||
+            (c >= 0x06D6 && c <= 0x06ED && c != 0x06DE && c != 0x06E9)) continue;
+        n++;
+    }
+    return n;
+}
 /* bidi over the whole cue text (paragraph context, Cue.direction as the paragraph level; "auto" = first strong
  * character), then each word shaped per level run. Words are never split: joined Persian letters, ZWNJ and diacritics
  * stay inside one HarfBuzz run. */
@@ -301,9 +314,27 @@ static int layout_phrase(bbsi_renderer *r, int p) {
     float safe_x0 = t->safe_l * W, safe_x1 = W - t->safe_r * W, safe_y0 = t->safe_t * H, safe_y1 = H - t->safe_b * H;
     float maxw = t->max_w * W; if (maxw > safe_x1 - safe_x0) maxw = safe_x1 - safe_x0;
     float gap = t->word_gap * r->em + 2.f * t->base.stroke_w * r->em;
+    if (t->mode == LM_WORD) {   /* one word at a time, each centred at the anchor (the cue shows its words in sequence) */
+        float cxw = d->anchor == BBSI_ANCHOR_CUSTOM ? (float)d->pos_x * W : t->x * W;
+        P->nlines = 1; P->x0 = 1e9f; P->x1 = -1e9f; P->y0 = 1e9f; P->y1 = -1e9f;
+        for (int k = P->first; k <= P->last; k++) {
+            wsprite *s = &r->ws[k]; float h = s->size_px * t->line_height, top;
+            switch (d->anchor) {
+            case BBSI_ANCHOR_TOP: top = safe_y0; break;
+            case BBSI_ANCHOR_CENTER: top = (safe_y0 + safe_y1) / 2 - h / 2; break;
+            case BBSI_ANCHOR_CUSTOM: top = (float)d->pos_y * H - h / 2; break;
+            case BBSI_ANCHOR_BOTTOM: default: top = safe_y1 - h; break;
+            }
+            if (top < safe_y0) top = safe_y0; if (top + h > safe_y1) top = safe_y1 - h;
+            float x = cxw - s->w / 2; if (x < safe_x0) x = safe_x0; if (x + s->w > safe_x1) x = safe_x1 - s->w;
+            s->line = 0; s->x = x + s->w / 2; s->y = top + h / 2;
+            if (x < P->x0) P->x0 = x; if (x + s->w > P->x1) P->x1 = x + s->w; if (top < P->y0) P->y0 = top; if (top + h > P->y1) P->y1 = top + h;
+        }
+        return 1;
+    }
     int line = 0; float lw = 0; int lc = 0;
     for (int k = P->first; k <= P->last; k++) {
-        wsprite *s = &r->ws[k]; int ch = bbsi_utf8_len(s->text);
+        wsprite *s = &r->ws[k]; int ch = disp_len(s->text);
         if (k > P->first && t->mode != LM_WORD && (lw + gap + s->w > maxw || lc + 1 + ch > t->max_chars || (t->mode == LM_STACK && (s->highlight || r->ws[k - 1].highlight))))
             { line++; lw = 0; lc = 0; }
         s->line = line; lw += (lw > 0 ? gap : 0) + s->w; lc += (lc ? 1 : 0) + ch;
@@ -659,6 +690,7 @@ static void draw_word(bbsi_renderer *r, bbsi_frame *dst, wsprite *s, int64_t t, 
 int bbsi_render_frame(bbsi_renderer *r, int64_t t, bbsi_frame *dst, const volatile int *cancel, bbsi_render_stats *st) {
     for (int y = 0; y < dst->h; y++) memset(dst->px + (size_t)y * dst->stride, 0, (size_t)dst->w * 4);
     if (!r->t) return -1;
+    if (cancel && *cancel) return BBSI_ECANCEL;
     const bbsi_tpl *T = r->t; int drawn = 0, glyphs = 0, lines = 0;
     for (int pi = 0; pi < r->nph; pi++) {
         phrase_t *P = &r->ph[pi];
@@ -711,7 +743,11 @@ int bbsi_render_frame(bbsi_renderer *r, int64_t t, bbsi_frame *dst, const volati
             (void)prev;
         }
         for (int k = P->first; k <= P->last; k++) {
-            if (T->mode == LM_WORD && !(t >= r->ws[k].ws - (int64_t)(T->lead_in_ms * 1000) && t < P->vis_end)) continue;
+            if (T->mode == LM_WORD) {   /* word k is shown from its onset (minus lead-in) until the next word's onset */
+                int64_t lead = (int64_t)(T->lead_in_ms * 1000);
+                int64_t from = k == P->first ? P->vis_start : r->ws[k].ws - lead, to = k < P->last ? r->ws[k + 1].ws - lead : P->vis_end;
+                if (!(t >= from && t < to)) continue;
+            }
             draw_word(r, dst, &r->ws[k], t, &pp, 0); drawn++;
             for (int g = 0; g < r->ws[k].nruns; g++) glyphs += r->ws[k].runs[g].nglyphs;
         }

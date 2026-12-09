@@ -71,18 +71,18 @@ static int apply_style(bbsi_tpl *t, const bbsc_scene_desc *d, int W, int H, bbsc
     }
     /* typography and colours: the resolved Style wins over the template */
     t->base.fill = col(st->fill); t->base.gradient = 0;
-    if (st->has_outline && st->outline_px > 0) { t->base.stroke = col(st->outline); t->base.stroke_w = st->outline_px / st->font_size_px; }
-    else { t->base.stroke.a = 0; t->base.stroke_w = 0; }
-    if (st->has_shadow) { t->base.shadow = col(st->shadow); t->base.shadow_dx = st->shadow_dx / st->font_size_px;
+    if (st->has_outline > 0 && st->outline_px > 0) { t->base.stroke = col(st->outline); t->base.stroke_w = st->outline_px / st->font_size_px; }
+    else if (st->has_outline) { t->base.stroke.a = 0; t->base.stroke_w = 0; }   /* explicit null or width 0: no outline */
+    if (st->has_shadow > 0) { t->base.shadow = col(st->shadow); t->base.shadow_dx = st->shadow_dx / st->font_size_px;
         t->base.shadow_dy = st->shadow_dy / st->font_size_px; t->base.shadow_blur = st->shadow_blur / st->font_size_px; }
-    else t->base.shadow.a = 0;
-    if (st->has_highlight) { t->st_highlight.fill = col(st->highlight); t->st_highlight.set_mask |= WS_FILL; t->st_highlight.set_mask &= ~WS_FILL2; }
-    else t->st_highlight.set_mask &= ~(WS_FILL | WS_FILL2);
-    if (st->has_background) {
+    else if (st->has_shadow < 0) t->base.shadow.a = 0;
+    if (st->has_highlight > 0) { t->st_highlight.fill = col(st->highlight); t->st_highlight.set_mask |= WS_FILL; t->st_highlight.set_mask &= ~WS_FILL2; }
+    else if (st->has_highlight < 0) t->st_highlight.set_mask &= ~(WS_FILL | WS_FILL2);
+    if (st->has_background > 0) {
         if (t->bg.kind == BG_NONE) { t->bg.kind = BG_LINE_BOX; t->bg.pad_x = 0.3f; t->bg.pad_y = 0.12f; t->bg.radius = 0.18f; }
         t->bg.color = col(st->background);
         if (t->bg.kind != BG_WORD_PILL) t->bg.active_color = t->bg.color;
-    } else t->bg.kind = BG_NONE;
+    } else if (st->has_background < 0) t->bg.kind = BG_NONE;
     t->safe_t = st->safe_top; t->safe_b = st->safe_bottom; t->safe_l = st->safe_left; t->safe_r = st->safe_right;
     t->x = 0.5f;
     t->max_chars = d->max_chars_per_line;

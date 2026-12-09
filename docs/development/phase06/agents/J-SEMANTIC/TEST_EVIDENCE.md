@@ -1,3 +1,69 @@
+# PH06-J02 — Test evidence (J-SEMANTIC remediation)
+
+Tested executable source: **`48c124848abda6294d32488b5167b6a32c6bb071`** (branch `phase06/semantic`, Draft PR #52). Its
+component, CLI, plugin and author-workflow content is identical to `0e8100882ca16eee6f931402f433af8534a45d39` (later
+commits `4a94e25`, `48c1248` touched only the author-validation workflow and J-SEMANTIC docs).
+Author CI: run **[48404589903](https://github.com/hassan-anari/Blueberry/actions/runs/48404589903)** `phase06-semantic`
+(workflow_dispatch, attempt 1) — **SUCCESS**, convert job 148663250303, Windows job 148664525690, AMD EPYC 9V45 (4 logical),
+Windows Server 2025. Pre-final confirmation run [48401796758](https://github.com/hassan-anari/Blueberry/actions/runs/48401796758)
+@ `8bfdeaa` (same component code minus the default-off R4 option): SUCCESS, same results except the cycles
+classification (below).
+Author validation (exact QA harness copy, CORRECTIONS.md): see "Author validation" below.
+
+Evidence classes: **WIN-CI** (author Windows runner), **LINUX-CI** (convert runner), **AV-WIN** (author-validation workflow
+on the exact artifacts of 48404589903), **LOCAL** (agent sandbox, linux-aarch64, zig cc; exploratory), **NOT RUN**.
+
+## Artifacts (run 48404589903; API digest = downloaded zip SHA-256)
+
+| Artifact | id | digest | contents |
+|---|---|---|---|
+| bbsem-engineering-win64 | 16334468619 | `f7919cde…c37` | inner zip `01ff7d4cd22d58fc06c971914f7702b31a4185ae5a1c5ad55cff060e104840c1`; `bbsem.exe` `314e3069495770846bc0b15544cd7cdbebe38e7d5a54c59ff8d5f937b465f2d6`; `bbsem_tests.exe` `0db34308dbac486f30a55ae9e5fb5376d1e4462156a3e3fb3e7b04df96af12bb`; `bbsem_gate_probe.exe` `2ea20e9677f4dc59d9045b46769f3df7f3e3ee54bf4a35d3d6bf7e4bea87782a`; `bbss_fake.dll` `ba640d5caea7c5978a8c05d1b62a85b60b858fa5cef2fbb32900be8e1515e0c5`; `bbss_ort.dll` `357c46bbe7c5fe46e9e17546731fd72d6538b67126910b7b676c05e1bc3a8d56`; `bb_sem_shenavasanj.dll` `2f98cb1fb6edc783d8e45129c3f388057d5381a248ed181f6e4a8fec33ba88c0`; `sem_pkg_probe.exe` `c9f52db30fe9d05a79604feaf5a3666efe69d34dc3554406442b00a0a10a1109`; fixtures; no weights |
+| bbsem-evidence | 16335167901 | `8ad79e8a…25a` | inner `bbsem-evidence.zip` `7e9e65e5f4468e405b35457be9806961a824abba71c0a11050e5e5270e3a47b8` |
+| bbsem-runtime-ort-engineering | 16335792215 | `9cd7c3d5…869` | bundle `ort-1.32.0-cpu-win-x64/`: `bbsem-runtime.json` `db34e6535da41b157fb5984e594761bd410fac7c5dd7e7aff8fed834dc48d3e9`, `bbss_ort.dll` (= engineering), `onnxruntime.dll` `348c3d29d6995eee37e3451825eaddb7ea7400be3afda6ca2286b12bc775f042` (official 1.32.0), `vcruntime140.dll` `d5e4d9a3e835fa679450145d6a7d94e36573a509317111904d9b3712c30d9066`; `vcruntime140_1.dll` `1f2d41c4aa5db0bc33ebf7b66d72943a817d7ce6cbe880502a9403823633093f`; `msvcp140.dll` `0f885b509a685d2bbfa652fed26b5fb31d88fbdab0a978c641d1c7b8aa460aa9`; `msvcp140_1.dll` `bfad5aef4c63a669e3c140655cdfdf395b6c979b400a447bd5dcb65ed8826c3d`; licences/notice; engineering ZIP `ffce6fc515b17c251bdcfda4f907c27a5353cd85a761776a62ca22f839e7cdd7` (7 528 396 B) |
+| semantic-references-json | 16335031626 | `20d07f0f…23dc` | Linux references incl. QA-case and fuzz tokenizer references, table check |
+
+Exact 64-hex values: `SHA256SUMS.txt` inside each artifact and `.github/workflows/phase06-semantic-validation.yml` env.
+
+## Results (author CI, run 48404589903)
+
+| # | Requirement | Evidence | Result |
+|---|---|---|---|
+| 1 | Frozen model identity | LINUX-CI conversion reproduces FP32 `189cd1a5…` / INT8 `ae0fce4f…`; upstream snapshot = PIN.txt | **PASS** |
+| 2 | R1 normaliser table = pinned upstream (F1) | LINUX-CI `gen_bertnorm_table.py --check` (tokenizers 0.23.3, tokenizer.json `7ee3c3a8…`) regenerates the committed table byte-identically | **PASS** |
+| 3 | R1 tokenizer parity (F1) | WIN-CI native `bbsem tokenize` vs upstream: 115/115, 36/36, **170/170 independent QA cases** (norm 25/25, zw 22/22, mix 28/28, num 12/12, punct 30/30, unk 21/21, zero 10/10, win 22/22), **20 000/20 000** deterministic fuzz cases | **PASS** |
+| 4 | Component tests (fake provider) | WIN-CI 24/24 (T01–T19 + J02 T20 segments, T21 U+0000, T22 digest v2, T23 unavailable/override provenance, T24 runtime bundle ABI 2/3); LOCAL 24/24 | **PASS** |
+| 5 | Production pins reject fixture model | exit 14 E_INCOMPATIBLE | **PASS** |
+| 6 | Rules-only, isolated folder | parity 115/115 vs PR #8, deterministic | **PASS** |
+| 7 | R5 product library refuses runtime plugins | `bbsem_gate_probe` (product variant) + real model + ORT bundle: `E_UNAVAILABLE`, AUTO = rules | **PASS** |
+| 8 | ORT FP32 identity / INT8 budget (gating) | G1 native ORT FP32 vs Python ORT FP32 5e-6; G2 J4 5e-6; G3 ORT FP32 vs PyTorch FP32 5.1e-6; G8 ORT INT8 vs PyTorch FP32 0.0275 (0.05 budget); G9 ORT INT8 determinism 0.0 | **PASS** (budget metric; decision-level R4 below) |
+| 8r | Tract reference (not gating) | Tract FP32 vs ORT FP32 J4 1e-5; Tract INT8 vs ORT INT8 0.0259 | RECORDED |
+| 8i | Cross-machine INT8 (informational) | native ORT INT8 vs Python ORT INT8 (Linux runner) 5e-6 | RECORDED |
+| 9 | Machine-assisted metrics (not human) | P@K vs AI references: Rules 0.601, ORT INT8 0.746, Tract INT8 0.753, PyTorch FP32 0.741 | RECORDED |
+| 10 | R3 runtime bundle (F15) | Authenticode Valid (Microsoft) for onnxruntime.dll 1.32.0 and VC++ 14.44.35211.0 DLLs (VS redist 14.44.35112); closure check: every import of every bundle DLL resolved by the bundle, Windows API sets or non-VC System32 DLLs, 0 unresolved | **PASS** |
+| 11 | R3 bundle negatives | N1 flipped vcruntime140 → 15 E_CORRUPT; N2 msvcp140 removed → 13 E_MISSING; N3 Tract DLL renamed bbss_ort.dll → 15; N4 manifest without closure (no discovery) → 16 E_INFERENCE; N5 manifest claiming activation → 14; AUTO = rules in all | **PASS** |
+| 12 | R3 clean machine without VC++ runtime | servercore ltsc2025 container (process isolation): System32 vcruntime140/_1, msvcp140/_1 absent; ORT bundle analysis exit 0, provenance closure = the 5 bundle DLLs; bundle without the VC++ files → 13 E_MISSING; Rules exit 0 | **PASS** (container, not a physical machine) |
+| 13 | R6 ORT lifecycle | cancel before load E_CANCELLED; cancel during 2 200 words E_CANCELLED, 0.4 ms; 2 of 4 admitted, 2 E_BUSY; unload refused with active work and owned results, OK after release | **PASS** |
+| 14 | R6 ORT 100 cycles, QA5 criteria unchanged, calls accounted (F12) | 100/100 cycles all calls ok; P(1) 2.9, P(50) 79.2, P(100) 72.6 MiB; 2nd-half slope −335 KiB/cycle, growth −6.5 MiB → **STABLE RETENTION**. Pre-final run 48401796758: P(50) 76.1, P(100) 76.7, slope +43 KiB/cycle, growth +0.6 MiB → **INCONCLUSIVE** (formula) | STABLE RETENTION (final run); INCONCLUSIVE in 1 of 2 J02 runs — reported as such |
+| 15 | Benchmarks (ORT, 7 warm runs) | 4 threads: 8 w p50 4.06 ms, 220 w p50 71.7 ms; load 841 ms (verify 598 + runtime 243). Tract reference 4 threads: 44.7 / 1 253 ms. Peak WS ORT 424 MiB vs J01 269 MiB (in-memory verified model handoff, see RUNTIME_COMPARISON.md) | MEASURED |
+| 16 | Real package manager | P01–P11 incl. ORT bundle analysis from the PM-installed model, removal → AUTO rules | **PASS** |
+| 17 | Offline + clean extraction | outbound-blocked, PATH = Windows only: Rules and ORT bundle; provenance shows runtime identity + `unverified-engineering` | **PASS** |
+| 18 | Blueberry binaries' imports | system DLLs only (no MinGW/MSYS/VC/ORT import) | **PASS** |
+| 19 | Licence inventory (Tract reference) | 110 crates, 0 outside allow list | **PASS** |
+
+Known: 43 `-Wformat-truncation` warnings (bounded `snprintf` of error messages); no functional impact.
+
+## Author validation (exact QA harness copy) — see below, filled from the validation run
+
+AUTHOR_VALIDATION_PLACEHOLDER
+
+## Not run / out of scope
+Physical owner-machine benchmark NOT RUN · human semantic acceptance NOT RUN · production signing, model/runtime
+redistribution, `semantic@1`, activation, merge: not done · heap-level diagnosis of the bimodal ORT retention NOT RUN.
+
+---
+
+# Previous: PH06-J01 evidence (retained unchanged below)
+
 # PH06-J01 — Test evidence
 
 Final executable source: **`1829bfacc33fffc56edf6b7554a3b63274d94fb2`** (branch `phase06/semantic`, Draft PR #52).

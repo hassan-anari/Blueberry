@@ -1,3 +1,52 @@
+# PH06-J02 — ORT 1.32.0 CPU INT8 as the selected ENGINEERING runtime candidate (Tract = reference only)
+
+Status: owner direction applied (J02 brief): Rules remains the default; ORT 1.32.0 CPU EP, INT8, Windows x64 is the
+selected candidate **for further optional-model engineering**; Tract is retained only as an engineering reference (built,
+compared, not gating, no further remediation — QA F3/F9 stay recorded, not fixed). Nothing is activated (D4 open).
+
+## What changed in the ORT path
+| Item | J01 (TB-016 comparison) | J02 (engineering candidate) |
+|---|---|---|
+| Runtime discovery | plugin loaded `onnxruntime.dll` from its own folder or `BBSS_ORT_DLL` | none in the plugin; the HOST loads the runtime bundle declared by `bbsem-runtime.json`, every file size+SHA-256 verified, absolute paths, manifest order, post-load module-path check; `onnxruntime.dll` pinned (`348c3d29…f042`, official 1.32.0) |
+| Dependency closure (F15) | VC++ runtime assumed present on the machine | app-local `vcruntime140.dll`, `vcruntime140_1.dll`, `msvcp140.dll`, `msvcp140_1.dll` 14.44.35211.0 from the VS 2022 redist folder (14.44.35112), Microsoft Authenticode verified at assembly; closure checker 0 unresolved; runs in a servercore ltsc2025 container that has **no** VC++ runtime; removing a closure file → E_MISSING (never falls back to System32) |
+| Model handoff (F10) | path re-opened by ORT after hashing | ABI 3: exact verified bytes, `CreateSessionFromArray` |
+| Provenance | runtime string | `runtime_identity` (runtime id, manifest/plugin/library SHA-256, closure, handoff) + `runtime_trust: unverified-engineering` + `activation: engineering-only-not-activated` |
+| Product builds | — | refuse every runtime plugin (`E_UNAVAILABLE`); Rules kept |
+
+## Legal/strategy note on the VC++ closure (for owner/legal review — not a clearance)
+Microsoft lists `vcruntime140*.dll` / `msvcp140*.dll` as redistributable ("Distributable Code" of Visual Studio, redist
+list) and documents app-local deployment ("Redistributing Visual C++ Files"), with the caveat that app-local copies are
+not serviced by Windows Update. Options, in order of engineering preference: (A) **app-local closure** as implemented
+(verified, versioned, requires owner/legal sign-off and a servicing policy); (B) ONNX Runtime built from source with the
+static MSVC runtime — removes the redistribution question and the closure, costs a pinned ORT source build in CI; (C) a
+verified prerequisite check that refuses truthfully when the VC++ runtime is missing (no auto-install). (A) is the
+J02 engineering default; the choice for any release is an owner decision together with G11/D4.
+
+## Measurements (run 48404589903, AMD EPYC 9V45, 4 logical CPUs; 7 warm runs)
+| Runtime | Threads | Load (verify + runtime) | 8 w p50 | 220 w p50 / p95 | Private loaded | Peak WS / private | After unload WS / private |
+|---|---|---|---|---|---|---|---|
+| ORT (bundle, ABI 3) | 1 | 842 (609 + 233) ms | 6.34 ms | 124.9 / 133.7 ms | 189.3 MiB | 423.9 / 411.9 MiB | 8.7 / 3.4 MiB |
+| ORT | 2 | 842 (609 + 233) | 4.05 | 74.2 / 89.0 | 189.5 | 424.0 / 412.0 | 8.7 / 3.0 |
+| ORT | 4 | 841 (598 + 243) | 4.06 | 71.7 / 95.9 | 189.4 | 424.3 / 412.3 | 9.0 / 3.8 |
+| Tract (reference) | 4 | 1 441 (572 + 869) | 44.7 | 1 253 / 1 258 | 176.6 | 327.1 / 324.9 | 6.4 / 3.4 |
+
+- ORT vs Tract on this CPU: 11× (8 w) and 17× (220 w) at 4 threads; QA measured 9.3–16.4× on EPYC 9V45/9V74 and the
+  author 72–80× on EPYC 7763 (F9, Tract is CPU-dependent).
+- **Peak memory regression, reported:** the in-memory verified handoff holds the 163 MB model buffer during session
+  creation, so ORT peak WS rose from 269 MiB (J01, path load) to 424 MiB; loaded and post-unload memory are unchanged.
+  Against QA4's footprint criterion (peak WS not > 110 % of Tract) this is now **worse than Tract (130 %)**. Owner option
+  for a bounded fix: hash and hand over a read-only file mapping instead of a private copy, or keep a deny-write handle
+  open between verify and a path load (closes F10 for writes without the copy). Not done in J02.
+- Lifecycle and 100 cycles: see TEST_EVIDENCE.md #13/#14 (STABLE RETENTION in the final run, INCONCLUSIVE in the
+  pre-final run; bimodal ~70–75 MiB retained block as QA observed; no unbounded growth seen).
+
+## R4 — INT8 decision quality after the tokenizer correction
+R4_PLACEHOLDER
+
+---
+
+# Previous: PH06-J01 J6 TB-016 comparison (unchanged)
+
 # PH06-J01 J6 — TB-016 bounded runtime comparison: Tract INT8 vs ONNX Runtime INT8 (Windows x64)
 
 Status: **evidence + recommendation only.** F07 is unchanged: Rules is the default provider and Tract INT8 remains the provisional runtime for the optional model provider. Nothing is switched in code; the ORT plugin is a TB-016 comparison artifact. Replacing Tract needs explicit owner approval (decision D2).

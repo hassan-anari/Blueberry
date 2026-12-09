@@ -722,7 +722,7 @@ static void server_panel(bb_shell *sh, int st) {
     bbf_settings *set = sh->st->svc.settings;
     int locked = st == BB_ACCT_SIGNED_IN || st == BB_ACCT_SIGNING_IN;
     char *cur = set ? bbf_settings_get(set, "api.origin", "") : NULL;
-    bb_panel_begin_id(sh, "acct-server", bb_t(sh, "acct.server_title"), "server");
+    bb_panel_begin_id(sh, "acct-server-panel", bb_t(sh, "acct.server_title"), "server");
     if (!v->server_loaded) { snprintf(v->server, sizeof v->server, "%s", cur ? cur : ""); v->server_loaded = 1; }
     if (!set) bb_status_line(sh, "cloud-off", BB_ROLE_TEXT_MUTED, bb_t(sh, "acct.server_unavailable"));
     else {
@@ -833,8 +833,8 @@ void bb_view_account(bb_shell *sh) {
             bb_account_error_detail(sh);   /* OD-10: the server's answer (problem code), when the root reports it */
             {
                 const char *modes[2];
-                modes[0] = bb_t(sh, "acct.sign_in");
-                modes[1] = bb_t(sh, "acct.register");
+                modes[0] = bb_t(sh, "acct.mode_existing");   /* distinct from the submit buttons' names (UIA / testkit) */
+                modes[1] = bb_t(sh, "acct.mode_new");
                 cui_segmented(ui, "acct-mode", modes, 2, &v->acct_mode, .size = CUI_SIZE_SM);
             }
           if (v->acct_mode == 1) register_form(sh, busy);
@@ -873,6 +873,11 @@ void bb_view_account(bb_shell *sh) {
         bb_panel_end(sh);
     }
     if (st != BB_ACCT_SIGNED_IN) v->signout_confirm = false;
+    else {   /* signed in: the sign-in / registration entries are done, not drafts a switch would lose */
+        v->email[0] = 0;
+        v->reg_email[0] = v->reg_invite[0] = 0;
+        v->reg_sent = 0;
+    }
     if (v->signout_confirm) {
         cui_dialog(ui, bb_t(sh, "acct.sign_out_title"), &v->signout_confirm, .width = 480, .description = bb_t(sh, "acct.sign_out_body")) {
             if (bb_ws_busy(sh)) bb_status_line(sh, "clock", BB_ROLE_WARNING, bb_t(sh, "ws.confirm_busy"));

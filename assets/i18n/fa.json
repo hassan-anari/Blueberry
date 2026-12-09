@@ -543,5 +543,7 @@
  "sync.conflicts_open": "برای جزئیات، مرکز کارها را باز کنید؛ داده‌های محلی شما حفظ می‌شود.",
  "sync.online_unavailable": "اقدام‌های آنلاین در این نسخه در دسترس نیستند.",
  "acct.verify_done": "ایمیل تأیید شد. اکنون می‌توانید وارد شوید.",
- "acct.verify_refused": "سرور این کد را نپذیرفت."
+ "acct.verify_refused": "سرور این کد را نپذیرفت.",
+ "acct.mode_existing": "حساب موجود",
+ "acct.mode_new": "حساب جدید"
 }

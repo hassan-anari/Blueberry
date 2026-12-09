@@ -87,4 +87,5 @@ struct bbf_ui_context;
 bb_online *bbf_app__online(struct bbf_app *a);
 const struct bbf_ui_context *bbf_app__context(struct bbf_app *a);
 bbf_jobs *bbf_app__jobs(struct bbf_app *a);
+bbf_settings *bbf_app__settings(struct bbf_app *a);
 #endif

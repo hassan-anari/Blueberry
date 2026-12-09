@@ -1000,3 +1000,4 @@ static void install_ops(bbf_app *a) {
 bb_online *bbf_app__online(bbf_app *a) { return a ? a->online : NULL; }
 const bbf_ui_context *bbf_app__context(bbf_app *a) { return a ? &a->ctx : NULL; }
 bbf_jobs *bbf_app__jobs(bbf_app *a) { return a ? a->jobs : NULL; }
+bbf_settings *bbf_app__settings(bbf_app *a) { return a ? a->settings : NULL; }   /* PH03-INT02: UI-driven E2E binds the shell like bbf_ui_new */

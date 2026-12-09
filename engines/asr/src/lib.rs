@@ -413,6 +413,11 @@ unsafe fn transcribe_impl(
                 include_words: rq.word_timing != "none",
             };
             let (t, ts) = transcript::build(&meta, &pieces, &transcript::utc_now());
+            // last line of defence for F1 (engine::word_time_us already refuses such times): never publish a
+            // successful result whose times leave the transcript.v1 range
+            if ts.max_us > engine::MAX_TIME_US {
+                return fail(Err::new(BBF_E_ARG, format!("transcript time {} us exceeds the maximum 2^53-1 us", ts.max_us)));
+            }
             if ts.clamped_start + ts.clamped_end > 0 {
                 i.log(2, &format!("timing: {} word starts raised to the previous start, {} ends raised to their start", ts.clamped_start, ts.clamped_end));
             }

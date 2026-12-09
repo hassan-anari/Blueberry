@@ -28,6 +28,7 @@ pub struct TimingStats {
     pub words: u64,
     pub clamped_start: u64, // start before the previous word's start (window seam), raised to it
     pub clamped_end: u64,   // end before start, raised to start
+    pub max_us: i64,        // largest time emitted (PH06-H02 F1: checked against the schema maximum before publishing)
 }
 
 pub fn direction(lang: &str) -> &'static str {
@@ -79,6 +80,7 @@ pub fn build(meta: &Meta, pieces: &[OutPiece], created_at: &str) -> (Value, Timi
                 st.clamped_end += 1;
             }
             prev_start = a;
+            st.max_us = st.max_us.max(b);
             s0 = s0.min(a);
             s1 = s1.max(b);
             if !text.is_empty() && !w.join {

@@ -26,6 +26,39 @@ use std::time::{Duration, Instant};
 
 pub const SR: i64 = 16_000;
 pub const POLL_MS: u64 = 20;
+/// Largest media time transcript.v1 accepts (JSON-safe integer 2^53-1 us; every *_us field has this maximum).
+pub const MAX_TIME_US: i64 = 9_007_199_254_740_991;
+
+/// Media time (us) at the end of `frames` delivered samples after `start_us`, rounded up to the next whole us
+/// (a frame is 62.5 us). None when that instant lies beyond MAX_TIME_US (or the inputs are out of range), so the
+/// stream cannot be described by a schema-valid transcript. Exact integer arithmetic (i128), never saturating.
+pub fn stream_end_us(start_us: i64, frames: u64) -> Option<i64> {
+    let d = (frames as i128 * 1_000_000).div_euclid(SR as i128) + ((frames as i128 * 1_000_000).rem_euclid(SR as i128) != 0) as i128;
+    let t = start_us as i128 + d;
+    (start_us >= 0 && t <= MAX_TIME_US as i128).then_some(t as i64)
+}
+
+/// start_us + (frames before the window, exact) + recogniser time (f32 s, rounded to whole ms), checked.
+/// A non-finite recogniser time is an internal error; a result beyond MAX_TIME_US is refused with BBF_E_ARG (the
+/// request's start_us plus the delivered audio leaves the canonical time range). Never clamps.
+pub fn word_time_us(start_us: i64, offset_frames: i64, t: f32) -> Result<i64, Err> {
+    if !t.is_finite() {
+        return Err(Err::new(BBF_E_INTERNAL, "recogniser produced a non-finite word time"));
+    }
+    let ms = ((t as f64) * 1000.0).round();
+    if ms.abs() > 1e15 {
+        return Err(Err::new(BBF_E_INTERNAL, format!("recogniser word time {t} s is out of range")));
+    }
+    let base_us = offset_frames as i128 * 1_000_000 / SR as i128;
+    let v = start_us as i128 + base_us + ms as i128 * 1000;
+    if v > MAX_TIME_US as i128 {
+        return Err(Err::new(
+            BBF_E_ARG,
+            format!("word time {v} us exceeds the transcript maximum 2^53-1 us (input.audio.start_us {start_us} + delivered audio)"),
+        ));
+    }
+    i64::try_from(v).map_err(|_| Err::new(BBF_E_INTERNAL, "word time out of range"))
+}
 const VAD_CHUNK: usize = 512;
 
 pub fn window_frames() -> usize {
@@ -145,40 +178,39 @@ pub enum Done {
 
 /// Decodes one window. Runs on the decode worker; never calls the host.
 pub fn decode_window(m: &Loaded, job: &Job, langs: &[String], start_us: i64, stop: &AtomicBool) -> Done {
-    let r = catch_unwind(AssertUnwindSafe(|| {
+    let r = catch_unwind(AssertUnwindSafe(|| -> Result<Option<Vec<OutPiece>>, Err> {
         let lr: Vec<&str> = langs.iter().map(String::as_str).collect();
         let mut t = tinyasr::Transcription::new(&m.models, &job.audio, &lr, m.pack.beam);
         let mut pieces = Vec::new();
         loop {
             if stop.load(Ordering::Relaxed) {
-                return None;
+                return Ok(None);
             }
             match t.next() {
                 Some(ws) => {
                     let lang = t.lang().to_string();
                     // window offset in exact microseconds (frames * 62.5 us); tinyasr's own times are f32 seconds on
-                    // its 20/40 ms frame grid, rounded to whole milliseconds so f32 noise never reaches the transcript
-                    let base_us = (job.offset_frames as i128 * 1_000_000 / SR as i128) as i64;
-                    let ms = |t: f32| ((t as f64) * 1000.0).round() as i64 * 1000;
-                    let words = ws
-                        .into_iter()
-                        .filter(|w| w.text != "\n" && w.text != "\n\n")
-                        .map(|w| OutWord {
-                            start_us: start_us + base_us + ms(w.start),
-                            end_us: start_us + base_us + ms(w.end),
-                            text: w.text,
-                            join: w.join,
-                        })
-                        .collect();
+                    // its 20/40 ms frame grid, rounded to whole milliseconds so f32 noise never reaches the transcript.
+                    // Checked: a time beyond the transcript maximum fails the call (PH06-H02 F1), it is never clamped.
+                    let mut words = Vec::with_capacity(ws.len());
+                    for w in ws.into_iter().filter(|w| w.text != "\n" && w.text != "\n\n") {
+                        let a = word_time_us(start_us, job.offset_frames, w.start);
+                        let b = word_time_us(start_us, job.offset_frames, w.end);
+                        match (a, b) {
+                            (Ok(a), Ok(b)) => words.push(OutWord { start_us: a, end_us: b, text: w.text, join: w.join }),
+                            (Err(e), _) | (_, Err(e)) => return Err(e),
+                        }
+                    }
                     pieces.push(OutPiece { lang, words });
                 }
-                None => return Some(pieces),
+                None => return Ok(Some(pieces)),
             }
         }
     }));
     match r {
-        Ok(Some(pieces)) => Done::Ok { pieces, frames: job.audio.len() },
-        Ok(None) => Done::Stopped,
+        Ok(Ok(Some(pieces))) => Done::Ok { pieces, frames: job.audio.len() },
+        Ok(Ok(None)) => Done::Stopped,
+        Ok(Err(e)) => Done::Failed(e),
         Err(_) => Done::Failed(Err::new(BBF_E_INTERNAL, "recogniser failed while decoding (internal panic caught)")),
     }
 }
@@ -329,6 +361,21 @@ pub fn run(p: &Pipeline, src: &Source) -> Outcome {
                 return Outcome::Failed(Err::new(rc, format!("PCM source read failed with {}", status_name(rc))), st);
             }
             st.frames += got as u64;
+            // PH06-H02 F1: the delivered audio (not the total_frames hint) bounds the output times. Once start_us plus
+            // what has been delivered passes the transcript maximum, no schema-valid transcript can describe the
+            // stream: stop pulling and fail with BBF_E_ARG (error result, no transcript).
+            if stream_end_us(p.start_us, st.frames).is_none() {
+                return Outcome::Failed(
+                    Err::new(
+                        BBF_E_ARG,
+                        format!(
+                            "input.audio.start_us {} + {} delivered frames ends past the transcript time maximum 2^53-1 us",
+                            p.start_us, st.frames
+                        ),
+                    ),
+                    st,
+                );
+            }
             if got == 0 {
                 eos = true;
             }
@@ -373,4 +420,48 @@ pub fn run(p: &Pipeline, src: &Source) -> Outcome {
     // stretched); the mismatch is reported in the diagnostics log by the caller
     (p.progress)(1.0, "done");
     Outcome::Ok(pieces, st)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn stream_end_bounds() {
+        assert_eq!(stream_end_us(0, 0), Some(0));
+        assert_eq!(stream_end_us(0, 1), Some(63)); // 62.5 us rounded up
+        assert_eq!(stream_end_us(0, 16_000), Some(1_000_000));
+        assert_eq!(stream_end_us(5_000_000, 32_000), Some(7_000_000));
+        // exactly at the maximum is valid, one microsecond past it is not
+        assert_eq!(stream_end_us(MAX_TIME_US - 1_000_000, 16_000), Some(MAX_TIME_US));
+        assert_eq!(stream_end_us(MAX_TIME_US - 999_999, 16_000), None);
+        assert_eq!(stream_end_us(MAX_TIME_US, 0), Some(MAX_TIME_US));
+        assert_eq!(stream_end_us(MAX_TIME_US, 1), None);
+        // Q111 / C01 (independent QA): start 2^53-1-1 s, 16.9 s stream -> refused
+        assert_eq!(stream_end_us(MAX_TIME_US - 1_000_000, 270_400), None);
+        // Q110: start 2^53-1-3.6e9 with the same stream stays valid
+        assert!(stream_end_us(MAX_TIME_US - 3_600_000_000, 270_400).is_some());
+        // no overflow for absurd inputs
+        assert_eq!(stream_end_us(MAX_TIME_US, u64::MAX), None);
+        assert_eq!(stream_end_us(-1, 0), None);
+    }
+
+    #[test]
+    fn word_time_checked() {
+        // identical to the pre-H02 formula for valid inputs (offset exact in us, model time rounded to ms)
+        assert_eq!(word_time_us(0, 0, 1.2344).unwrap(), 1_234_000);
+        assert_eq!(word_time_us(5_000_000, 1, 0.0204).unwrap(), 5_000_000 + 62 + 20_000);
+        assert_eq!(word_time_us(1_234_567, 1_920_000, 0.5).unwrap(), 1_234_567 + 120_000_000 + 500_000);
+        let near = MAX_TIME_US - 3_600_000_000;
+        assert_eq!(word_time_us(near, 0, 16.9).unwrap(), near + 16_900_000);
+        // at and past the maximum
+        assert_eq!(word_time_us(MAX_TIME_US - 1_000, 0, 0.001).unwrap(), MAX_TIME_US);
+        assert_eq!(word_time_us(MAX_TIME_US - 999, 0, 0.001).unwrap_err().status, BBF_E_ARG);
+        assert_eq!(word_time_us(MAX_TIME_US - 1_000_000, 0, 16.9).unwrap_err().status, BBF_E_ARG);
+        assert_eq!(word_time_us(MAX_TIME_US, i64::MAX, 1.0).unwrap_err().status, BBF_E_ARG);
+        // non-finite / absurd recogniser times are internal errors, never wrapped or clamped
+        assert_eq!(word_time_us(0, 0, f32::NAN).unwrap_err().status, BBF_E_INTERNAL);
+        assert_eq!(word_time_us(0, 0, f32::INFINITY).unwrap_err().status, BBF_E_INTERNAL);
+        assert_eq!(word_time_us(0, 0, f32::MAX).unwrap_err().status, BBF_E_INTERNAL);
+    }
 }

@@ -45,12 +45,14 @@ jobs:
           { echo "source_sha=$(git rev-parse HEAD)"; gcc --version | head -1; cmake --version | head -1; echo "ninja $(ninja --version)"; } | tee evidence/toolchain.txt
       - name: Contract validators + reference-model parity (vectors must be current)
         run: |
+          set -o pipefail
           gcc -std=c99 -pedantic -Wall -Wextra -Werror -Iinclude tools/contracts/native_abi_test.c -o evidence/native_abi_test
           ./evidence/native_abi_test > evidence/native_abi.json
           .venv/bin/python tools/contracts/validate.py --native-abi evidence/native_abi.json 2>&1 | tee evidence/validate.log
           .venv/bin/python tools/contracts/gen_schema_parity.py --check 2>&1 | tee evidence/parity_vectors.log
       - name: Configure + build (Debug, asserts, fault injection, ASan+UBSan, warnings as errors)
         run: |
+          set -o pipefail
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBB_WERROR=ON -DBB_FETCH_DEPS=ON -DBB_ASSERTS=ON -DBB_FAULT_INJECTION=ON \
             -DBB_DEPS_DIR="$PWD/deps-cache" -DBB_SOURCE_SHA=$(git rev-parse HEAD) \
             -DCMAKE_C_FLAGS="-fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer" \

@@ -15,7 +15,8 @@ set_target_properties(bbtestrt_a_conflict PROPERTIES PREFIX "" OUTPUT_NAME bbtes
   LIBRARY_OUTPUT_DIRECTORY ${_rt_dir}/conflict RUNTIME_OUTPUT_DIRECTORY ${_rt_dir}/conflict)
 if(MINGW)
   # no import library side effects in the staged tree; MinGW links B against A's import library
-  set_target_properties(bbtestrt_a bbtestrt_b bbtestrt_a_conflict PROPERTIES ARCHIVE_OUTPUT_DIRECTORY ${_rt_dir}/lib)
+  set_target_properties(bbtestrt_a bbtestrt_b PROPERTIES ARCHIVE_OUTPUT_DIRECTORY ${_rt_dir}/lib)
+  set_target_properties(bbtestrt_a_conflict PROPERTIES ARCHIVE_OUTPUT_DIRECTORY ${_rt_dir}/conflict/lib)
 endif()
 add_library(bb_test_interop SHARED bb_test_interop.c)
 target_link_libraries(bb_test_interop PRIVATE bbf_headers)

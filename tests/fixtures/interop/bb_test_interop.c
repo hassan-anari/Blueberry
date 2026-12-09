@@ -138,7 +138,7 @@ static int ctl(bbf_module_inst *m, const char *cmd, char *out, size_t cap) {
     }
     memset(&e, 0, sizeof e);
     out[0] = 0;
-    if (!strcmp(a[0], "mode")) { snprintf(m->mode, sizeof m->mode, "%s", a[1]); snprintf(out, cap, "OK"); return BBF_OK; }
+    if (!strcmp(a[0], "mode")) { size_t l = strlen(a[1]); if (l >= sizeof m->mode) l = sizeof m->mode - 1; memcpy(m->mode, a[1], l); m->mode[l] = 0; snprintf(out, cap, "OK"); return BBF_OK; }
     if (!strcmp(a[0], "leak")) { m->leak = 1; snprintf(out, cap, "OK"); return BBF_OK; }
     if (!strcmp(a[0], "services")) { if (m->svc) snprintf(out, cap, "size=%u", (unsigned)m->svc->size); else snprintf(out, cap, "none"); return BBF_OK; }
     if (!strcmp(a[0], "path_packages")) { const char *x = m->host->path(BBF_ROOT_PACKAGES); snprintf(out, cap, "%s", x ? x : "null"); return BBF_OK; }

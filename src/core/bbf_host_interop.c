@@ -152,7 +152,8 @@ static void *audited_open(bbf_host *h, const char *load_path, int mode, uint64_t
         bbf_dl_close(lib);
         if (bad && bbf_dl_is_loaded(badp)) h->tainted = 1;   /* could not be unmapped: refuse further runtime leases */
         *status = BBF_E_VERIFY;
-        snprintf(msg, cap, bad ? "mapping audit: unexpected image %s appeared (not verified, not a system image)" : "mapping audit: the mapped image is not the verified file", badp);
+        if (bad) snprintf(msg, cap, "mapping audit: unexpected image %s appeared (not verified, not a system image)", badp);
+        else snprintf(msg, cap, "mapping audit: the mapped image is not the verified file");
         return NULL;
     }
     return lib;

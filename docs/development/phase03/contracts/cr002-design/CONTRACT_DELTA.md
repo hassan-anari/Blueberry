@@ -323,3 +323,41 @@ INTERFACE_RECONCILIATION).
 | `bbf_host_engine_call` | result invalid or echo mismatch | `BBF_E_FORMAT`; module quarantined |
 | `bbf_host_engine_call` | module quarantined / unloading | `BBF_E_STATE` |
 | Subtitle `compose`/`render_preview`/exports (engine) | pinned template not installed | `BBF_E_NOT_FOUND` (accepted I02 behaviour; OD-13 not approved) |
+
+## 12. Implementation record (PH03-CR002-I01) — what was compiled, executed and amended
+
+The design's computed sizes (§2-§7) were replaced by **executed** values (`tests/interop/test_interop_abi.c`, run in
+every CI configuration on Windows x64 MinGW UCRT64 and Linux x64; TEST_EVIDENCE.md carries the run ids):
+
+| Item | Design (computed) | Executed x64 | Note |
+|---|---|---|---|
+| `BBF_MEDIA_V1_MIN_SIZE` / frozen prefix | 64 | 64, every v1 offset equal to the fixture header | `abi_fixture.c` compiles `contracts/v1/native/bbf_interop_v1.h` in its own TU |
+| `BBF_MEDIA_V1_1_SIZE` (`cancel` at 64) | 72 | 72 | |
+| `sizeof(bbf_host_api)` / `BBF_HOST_API_V1_SIZE` | 72 / 56 | 72 / 56 | `module_ctx` 56, `services` 64 |
+| `BBF_HOST_SERVICES_V1_SIZE` | 96 | 96 | |
+| `BBF_TRUST_GATE_V1_5_SIZE` | 88 | **112** | implementation amendment: three further members (below) |
+| `sizeof(bbf_asset_view)` | — | 96 | char[65] padded |
+| `sizeof(bbf_asset_ref / info / runtime_info / engine_call)` | — | 56 / 48 / 40 / 56 | |
+
+Implementation amendments (documented here; all additive, none changes a frozen value):
+1. **Trust gate v1.5 has seven members**, not four: `lease_runtime`, `lease_asset`, `lease_file`, **`lease_inventory`**,
+   **`list_assets`**, **`binding_json`**, `lease_release`. The three additions keep `asset_inventory_json`, `asset_list`
+   and strict dispatch inside the single trust authority (the package manager) instead of the host reading files.
+2. `verify_native_entry_ex`'s binding tail gains `;runtimes=N` (number of load-time runtime dependencies). A v1.5 host
+   leases load-time runtimes when N > 0 or when the tail does not say (fail closed). Modules without runtime dependencies
+   take exactly the pre-1.5 load path (no extra owner round-trip; keeps independent N-12 suites with wrapper gates valid).
+3. The verified binding (signed operations/features/consumes/optional_packages, `bbf_pkg_native_binding_json`, which
+   now carries them) is fetched once per load generation at the first `bbf_host_engine_call`, not during load.
+4. Public additions outside bbf_interop.h: `bbf_host_engine_call` / `bbf_host_is_quarantined` (bbf_host.h),
+   `bbf_pkg_lease_*` (bbf_pkg.h), `bbf_dl_open_ex` / `bbf_dl_enum` / `bbf_dl_is_system_path` / `bbf_dl_system_has`
+   (bbf_platform.h), `bbf_file_seek` (bbf_file.h). The stub configuration implements the package ones fail-closed
+   (`BBF_E_NOT_IMPLEMENTED`).
+5. `active_work()` does not count instance-owned leases (Amendment A); the host counts them (`inst_assets`,
+   `inst_runtimes`) and its own dispatched calls (`calls`, account 1).
+6. Schemas: `engine.v1.json` and `operations.v1.json` x-contract 1.0.0 → **1.1.0** (members marked `x-since: 1.1.0`);
+   new `runtime.v1.json` (blueberry.runtime 1.0.0). `SubtitleDocument.semantic_provenance` (design §8.3) is **deferred**
+   to the Subtitle adoption task (no engine emits it in I01). server-ci's contract pin
+   (`docs/development/phase03/agents/F-BACKEND/CONTRACT_DELTA_P1_P2.sha256`) was re-pinned for exactly the I01 contract
+   files under owner decision OD-1 (additions only; every earlier pin unchanged).
+7. Defect fixed in passing: the strict JSON reader (`src/net/bbf_json.c`) leaked nesting depth on every empty `{}`/`[]`,
+   so documents with many empty containers were refused as "nesting too deep" (found by the validator parity vectors).

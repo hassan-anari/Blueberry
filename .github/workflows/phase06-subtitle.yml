@@ -26,6 +26,7 @@ on:
     branches: [phase06/subtitle]
     paths:
       - "engines/subtitle/**"
+      - "!engines/subtitle/qa_validation/**"   # author validation copy of the QA harness: its own workflow
       - "contracts/v1/**"
       - "include/**"
       - "src/packages/**"

@@ -5,6 +5,21 @@ Not for merge. Reviewed candidate (untouched): `phase03/backend` @ `5b9668c46cdb
 (PR #32). Contract baseline `001b5419ecad1b202c7d56b09a9263e18f31ed44`. Last verified remote checkpoint: see PR #40
 head (a commit cannot contain its own SHA).
 
+## PH03-E02-DELTA (2026-12-09) — FINAL-DELTA-VERDICT
+Remediated candidate `phase03/backend` @ `0bf324da4e08bc46f314657f756604db1c107cfb` (PR #32, untouched).
+* PR #32 at `0bf324d`: **GO** for integration (QA-F1..F5 resolved; no guarantee weakened; P-1/P-2 intact).
+* Phase 04 development: **GO**. No implementation remediation outstanding; owner/desktop/production obligations in
+  REVIEW.md §D5.
+* Evidence: author CI server-ci 48245453331, contracts-v1 48245453291 / 48245447203, qa-phase03-backend-validation
+  48245453308 / 48245447297 (verified via API); local real services on `0bf324d`: author 171 passed / 1 skipped,
+  validation copy 50 passed, original unmodified QA suite = exactly 6 XPASS(strict) + 2 adapted tests, frozen-worker
+  20/20 (author, both params) and 20/20 (QA-F5). Independent x86_64 run: `.github/workflows/qa-phase03-backend-delta.yml`
+  — run id in the PR #40 description.
+* `qa-phase03-backend.yml` now checks out the QA head itself (original candidate + original suite), preserving the
+  original evidence; it no longer runs against the PR merge ref.
+
+Original status (preserved):
+
 Status: **REVIEW COMPLETE** — verdicts and findings in [REVIEW.md](REVIEW.md).
 * PR #32 at `5b9668c`: **NO-GO as-is, GO after R1–R5** (QA-F1..F5; no contract change needed).
 * Phase 04 Agent development: **GO** (R1–R5 to land before Phase 04 integration).

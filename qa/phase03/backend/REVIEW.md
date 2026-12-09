@@ -226,3 +226,109 @@ accepted here** — only the contract's reference model was the consumer.
   memberships.
 * Hosting, TLS/Nginx, edge rate limiting, migration-role (BYPASSRLS owner) operations, DB timeouts (R5) as deployment
   settings; G12 and the real multi-user deployment gate remain open; Phase 09 release gates.
+
+---
+
+# PH03-E02-DELTA — Final independent delta acceptance (appended 2026-12-09)
+
+The original report above (verdict NO-GO as-is at `5b9668c`) is preserved unchanged. This section reviews only the
+PH03-F02 remediation of QA-F1..F5, its regression impact and the QA-O1..O8 dispositions.
+
+| | |
+|---|---|
+| Remediated candidate | `phase03/backend` @ `0bf324da4e08bc46f314657f756604db1c107cfb` (PR #32), untouched; descendant of `5b9668c` (5 commits: `60a34b4`, `4c221bb`, `ff80dad`, `f0bbb45`, `0bf324d`) |
+| Diff `5b9668c..0bf324d` | 21 files: `config.py`, `db.py`, `jobs.py`, `lifecycle.py`, migration `0006`, author tests, `server/qa_validation/` (validation copy), validation workflow, HANDOFF / CONTRACT_P1_P2 docs. **No file under `contracts/` or `tools/` changed.** |
+| QA head (original) | `57a41c7` — the original suite `qa/phase03/backend/tests` is unchanged on this branch |
+
+## D1. Verdicts
+
+| # | Question | Verdict |
+|---|---|---|
+| 1 | Integrate PR #32 at `0bf324da4e08bc46f314657f756604db1c107cfb` | **GO.** QA-F1..F5 are fixed in source and no longer reproduce in the unmodified original suite; no accepted behavioural, authorization, persistence or recovery guarantee is weakened; P-1/P-2 contract delta unchanged. |
+| 2 | Phase 04 development may continue | **Confirmed (GO)**, unchanged from the original verdict. |
+| 3 | Remaining requirements before Phase 04 integration | No implementation remediation outstanding. Owner/integration items only: §D5. |
+| 4 | Desktop and production obligations | §D5 (desktop §6 as amended, production/legal §7 plus D-O2/D-O5). |
+
+## D2. Source review of R1–R5
+
+| Finding | Change verified in source | Assessment |
+|---|---|---|
+| QA-F1 / R1 | `lifecycle._export` writes `exports/<job>/<attempt token>.json` (token = attempt + worker hash; `run_once` worker ids are unique per call). `JobContext.publish` records the key; only the fenced success commit (`lease_owner = worker` under `FOR UPDATE`) writes `result_internal` together with `result_ref.sha256`. Losing attempts run `abandon` (delete own object); `cleanup_export_attempts` (sweep) removes unpublished objects of terminal jobs only. Download intent serves only `_committed_key(row)`; expiry deletes the job prefix + legacy key. | **Resolved.** A stale attempt can no longer overwrite the served bytes; served object and recorded SHA-256 come from the same commit. Legacy pre-0006 key still served (compatibility kept). |
+| QA-F2 / R2 | `storage_purge_queue` (0006; opaque UUID prefixes, CHECK-constrained) filled **in the same transaction** as the DB purge (workspace prefix `t/<tenant>/w/<ws>/`; account purge: `accounts/<id>/` + `t/<tenant>/` of every sole-owner tenant via `bb_purge_tenants`, caller-bound). Immediate pass after commit, final pass at `final_after = now() + upload-TTL ceiling + 300 s`, claim-with-expiry, retried by `sweep`. `_delete_prefix` accepts only well-formed `/`-terminated prefixes. | **Resolved.** Object keys are all under `t/<tenant>/w/<ws>/…` (`objects._key`), so the prefix purge covers every object the old per-key deletion covered; bytes PUT late through a pre-issued intent are removed by the final pass. |
+| QA-F3 / R3 | `bb_claim_job` takes over an expired lease only while `attempt < max_attempts`; `bb_exhausted_jobs` + `jobs.reap_exhausted` finalise exhausted rows under the job's RLS scope with their `job.updated` event: `cancel_requested → cancelled`, purge kinds (`uncertain_effects`) → `unknown`, otherwise `failed`. The same mapping is used on the in-process failure path. | **Resolved.** At most `max_attempts` runs; terminal states are correct and destructive kinds are not reported as a "safe" failure. |
+| QA-F4 / R4 | `jobs.cancel`: `workspace.delete` now checks `delete` **and** `link_workspace`. | **Resolved**; matches SPEC 5.2 and the amended CONTRACT_P1_P2 table. |
+| QA-F5 / R5 | Every pooled connection: `statement_timeout` 30 s, `lock_timeout` 10 s, `idle_in_transaction_session_timeout` 30 s, `transaction_timeout` 45 s (PG ≥ 17). Job-row transactions (`job_tx`: claim follow-up, heartbeat, fenced commit/cancel/fail, reaper) set lease/2 idle and lock limits (`SET LOCAL` via `set_config(..., true)`). Heartbeat transaction = row lock + one UPDATE. | **Resolved.** A frozen worker loses its row lock before its lease expires; a replacement claims within lease + lease/2. 45 s < 60 s idempotency lease closes QA-O7. |
+
+Regression review: authorization (R4 only tightens), RLS (`bb_purge_tenants` restricted to `bb_account()`; reaper and
+finalisation run under the job's own scope), persistence (no contract column exposed: `result_internal` is never
+serialised), recovery (fencing unchanged in principle, now also covering storage). Migration 0006 is forward-only and
+refuses to run under a role that does not bypass RLS (QA-O5).
+
+## D3. Evidence and provenance
+
+| Evidence | Result |
+|---|---|
+| Author CI, verified via API | server-ci 48245453331 `success` (PR merge ref `98d781e` = `0bf324d` + `phase03/integration`; log: 171 passed, 1 skipped; contract delta guard "baseline 001b5419ecad + approved P-1/P-2 delta (10 files)"); contracts-v1 48245453291 (PR) + 48245447203 (push, head `0bf324d`) `success`; qa-phase03-backend-validation 48245453308 (PR) + 48245447297 (push, head `0bf324d`) `success`, 50 passed, no xfail/xpass in log |
+| 20/20 frozen-worker claim | Recorded by the author locally (PR description), **not** in CI logs → re-executed independently (below) |
+| Local, real services (PG 17, Redis, SeaweedFS 4.57 TLS), exact `0bf324d` | author suite **171 passed, 1 skipped**; validation copy **50 passed** |
+| **Original unmodified QA suite** (`57a41c7`, strict xfail) against `0bf324d`, local | 42 passed, 8 failed = exactly: **6 × XPASS(strict)** (QA-F1, F2 ×2, F3, F4, F5 — the defects no longer reproduce) + **2 adapted tests** (`test_p1_signature_cannot_be_retargeted_to_another_export`: the old fixed key no longer exists, so the forged URL equals the original — layout change, not a defect; `test_historic_queued_workspace_delete_runs_after_upgrade`: app code needs schema 0006, `bb_exhausted_jobs` missing at 0005). No other deviation. |
+| Frozen-worker repetitions, local | author `test_frozen_worker…[frozen-outside-tx, frozen-holding-row-lock]` **20/20**; QA-F5 case **20/20** |
+| Independent delta workflow `qa-phase03-backend-delta.yml` (x86_64, exact candidate checkout, asserts the exact deviation set above, validation copy 50/0, frozen 20× each) | see HANDOFF (run id recorded there) |
+| Contract | `git diff 5b9668c 0bf324d -- contracts tools` empty; CONTRACT_P1_P2 adds clarifications only (R4 permission text, O1–O4 notes). **P-1/P-2 intact.** |
+
+### Validation copy vs original suite (`diff -r 57a41c7:qa/phase03/backend/tests 0bf324d:server/qa_validation/tests`)
+
+| Change | Legitimate? |
+|---|---|
+| `conftest.py` `parents[4]` → `parents[3]` | Yes — path depth only. |
+| 6 strict-xfail markers removed (F1, F2 ×2, F3, F5; F4) | Yes — assertions byte-identical; confirmed by the unmodified original suite reporting XPASS(strict) for exactly these six on the candidate. |
+| Retarget test: keys from `lifecycle.export_key()` | Yes — the property (a signature cannot be retargeted to another account's export) is unchanged; with the original fixed-key string the replacement would be a no-op and the test would vacuously compare a URL with itself. `export_key()` reads the committed key from `jobs.result_internal` under RLS. |
+| Migration fixture `on_mig_db` upgrades to head before running application code | Yes — the module-scoped 0004 → 0005 checks (`test_head_is_0005…`, backfill, constraints) run first, on 0005; 0006's O5 re-homing therefore cannot mask a 0005 backfill failure in those tests. |
+| QA-O2 assertion: historical `wsdel_cancelled` kept and pollable; brand jobs still removed | Yes — owner-approved O2 remediation; original assertions quoted in a comment; the removal of brand jobs is still asserted. |
+
+Nothing in the copy weakens an assertion or hides an unresolved defect.
+
+## D4. Observation dispositions
+
+| Id | Final disposition | Class |
+|---|---|---|
+| QA-O1 | Documented (poll by id / unfiltered listing after deletion) | Non-blocking documented limitation + desktop requirement |
+| QA-O2 | Fixed (`workspace.delete` rows kept; test updated) | Closed implementation defect |
+| QA-O3 | Documented (recover without Last-Event-ID) | Desktop integration requirement |
+| QA-O4 | Documentation corrected (gate on key presence) | Non-blocking documented limitation + desktop requirement |
+| QA-O5 | Fixed in 0006 (bypass-role guard, idempotent re-homing, postcondition) | Closed implementation defect |
+| QA-O6 | Owner decision (CODEOWNERS, required checks) | Deferred owner decision — not a blocker |
+| QA-O7 | Fixed by R5 (45 s / 30 s < 60 s lease); PG < 17 has no `transaction_timeout` | Closed; PG ≥ 17 a production requirement |
+| QA-O8 | BB-ACC-004 (team roles) | Future-phase requirement |
+
+New delta observations (non-blocking, no remediation required for integration):
+
+| Id | Severity | Observation |
+|---|---|---|
+| D-O1 | Info | `storage_purge_queue` has no RLS; the app role can read/modify all rows. Content is opaque prefixes only; tampering would require server compromise. |
+| D-O2 | Low | Global 30 s statement / 45 s transaction limits also bound legitimate long work (export collection, `bb_purge_account` on a very large account). Such a job would fail and, for purge kinds, end `unknown`. Production sizing/load test gate. |
+| D-O3 | Info | If the fenced commit's acknowledgement is lost after it committed, `abandon` may delete the published export; the download then answers 410 and the user re-exports. Fails safe (never serves wrong bytes). |
+| D-O4 | Info | The immediate purge pass compares the app clock with DB-clock timestamps; skew only defers a pass to the sweep (300 s margin on the final pass). |
+| D-O5 | Info / ops | Exhausted purge jobs end `unknown` ("effect uncertain, awaiting reconciliation"); no reconciliation tooling exists yet → operator runbook before production; desktop must render `unknown`. |
+
+## D5. Remaining obligations
+
+Before Phase 04 integration (owner / process, not implementation defects):
+1. Merge PR #32 at exactly `0bf324d` (no further implementation commits without a new delta review).
+2. Deferred owner decisions: branch protection, required checks, CODEOWNERS on contract pins and `tools/contracts/` (QA-O6).
+3. Phase 04 integration on the combined head re-runs server-ci, contracts-v1 and the validation workflow.
+
+Desktop (unchanged §6, plus): render job state `unknown` for `workspace.delete` / `account.purge`; poll deletion jobs by
+id (O1); terminal-reset recovery without Last-Event-ID (O3); gate P-1 retention UI on the `retention.account_export_days`
+key (O4); verify export `size`/`sha256` before publishing.
+
+Production / legal (unchanged §7, plus): PostgreSQL ≥ 17 (transaction_timeout) and the R5 timeouts as reviewed
+deployment settings; sizing/load test for D-O2; reconciliation runbook for `unknown` jobs (D-O5); purge-queue
+monitoring (rows with `last_error`).
+
+Future phase: QA-O8 (re-check authorization at effect time with team roles, BB-ACC-004).
+
+**Material defects remaining: none.** No remediation list is required.
+
+FINAL-DELTA-VERDICT: PR #32 @ `0bf324da4e08bc46f314657f756604db1c107cfb` — **GO** for integration; Phase 04
+development — **GO**.

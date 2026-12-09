@@ -1,0 +1,2 @@
+{"test":"E10 new process: reopen the saved project and installed packages, offline","class":"real","result":"FAIL","ms":425.7,"detail":"","failures":"phase 2 opened the phase 1 project of this run (marker \"complete fail=4 content=76153582-e6ed-4fbf-bd28-a68b3c4cf33d\"); completed export reference (caption@1) restored"}
+{"summary":"e2e","pass":0,"fail":1,"not_run":0}

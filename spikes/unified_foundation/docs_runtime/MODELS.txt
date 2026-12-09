@@ -1,0 +1,19 @@
+Blueberry Foundation - Integration Lab: model files
+===================================================
+
+The Persian ASR model package "asr.fa.shenava-rizeh-v1.5" (Shenava Rizeh v1.5, GPL-3.0-or-later) is listed in the
+bundled package catalogue, but its two large files are NOT inside the ZIP:
+
+  shenava-rizeh-v1.5.tzf   SHA-256 e04254685527e8d8a708d0cfd2e0dc18d1a589a002e9beb898057c6904dfd78a
+  silero_vad.onnx          SHA-256 f6f4407b41e05e277e7f5cfd9b9ae957b1dfe763c6076a934734c0b448e09b31
+
+Source: https://huggingface.co/Reza2kn/Shenava-Rizeh-v1.5 at revision 1ffa079afe0f093ce9074f1a5cebf8b7101d9813
+
+Get them (internet needed once):
+  powershell -ExecutionPolicy Bypass -File fetch_models.ps1
+or, if you already have the two files:
+  powershell -ExecutionPolicy Bypass -File fetch_models.ps1 -SourceDir C:\path\to\files
+
+The script verifies SHA-256 and copies them to packages\repo\pkgs\. Until then, installing the model package fails
+with a download/verification error and nothing is activated; the Transcription screen shows "package missing".
+Everything else (Media, Director, templates, projects) works without the model.

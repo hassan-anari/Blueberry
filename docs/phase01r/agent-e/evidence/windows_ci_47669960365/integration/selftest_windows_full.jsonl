@@ -1,0 +1,26 @@
+{"test":"T01 version comparison and constraints (SemVer 2.0)","class":"synthetic","result":"PASS","ms":0.2,"detail":"12 comparisons, 11 constraints","failures":""}
+{"test":"T02 SHA-256 and Ed25519 (RFC 8032) vectors","class":"synthetic","result":"PASS","ms":0.8,"detail":"Monocypher 4.0.2 crypto_ed25519 (RFC 8032), PR #7 SHA-256","failures":""}
+{"test":"T03 path policy for manifests and archives","class":"synthetic","result":"PASS","ms":0.1,"detail":"","failures":""}
+{"test":"T24 network boundary: plain HTTP loopback-only, HTTPS only through a registered production tran","class":"synthetic","result":"PASS","ms":0.7,"detail":"no TLS stack in the prototype; production transport = WinHTTP behind bbf_transport","failures":""}
+{"test":"T04 catalogue, dependency resolution, transactional install from the controlled HTTP source","class":"synthetic","result":"PASS","ms":38.7,"detail":"","failures":""}
+{"test":"T05 invalid, hostile and unresolvable packages are rejected and never become active","class":"synthetic","result":"PASS","ms":59.4,"detail":"21 rejection cases","failures":""}
+{"test":"T08 update side by side, pinned versions, rollback, removal impact","class":"synthetic","result":"PASS","ms":15.4,"detail":"","failures":""}
+{"test":"T06 interrupted download is resumed with an HTTP Range request","class":"synthetic","result":"PASS","ms":386.4,"detail":"partial 20000 bytes reused","failures":""}
+{"test":"T07 cancellation during download leaves nothing active","class":"synthetic","result":"PASS","ms":335.3,"detail":"","failures":""}
+{"test":"T09 process killed at each install stage: recovery keeps last-known-good, partial installs neve","class":"synthetic","result":"PASS","ms":188.5,"detail":"controlled process termination (TerminateProcess/_exit), not power loss","failures":""}
+{"test":"T10 offline import, cached catalogue, catalogue replay protection","class":"synthetic","result":"PASS","ms":23.9,"detail":"","failures":""}
+{"test":"T11 module registry: lazy load of a real DLL, refusal to unload with live work, unload unmaps, ","class":"synthetic","result":"PASS","ms":439.8,"detail":"ws 7.5->7.5 MB private 3.0->3.0 MB (8 MiB module buffer freed on destroy)","failures":""}
+{"test":"T12 background jobs: progress, cancellation, owner accounting","class":"synthetic","result":"PASS","ms":104.0,"detail":"","failures":""}
+{"test":"T25 module lifecycle contract: normal completion, explicit cancel, non-destructive busy check, ","class":"synthetic","result":"PASS","ms":141.7,"detail":"contract documented in bbf_registry.h; gates are test-controlled, no timing assumptions","failures":""}
+{"test":"T13 project: schema v1 workspace migrates (backup first), shared content identity, save/restore","class":"synthetic","result":"PASS","ms":21.4,"detail":"","failures":""}
+{"test":"T14 brand isolation: API scope checks and SQLite triggers","class":"synthetic","result":"PASS","ms":2.6,"detail":"","failures":""}
+{"test":"T15 process killed during save, autosave, migration, media import, derived generation and expor","class":"synthetic","result":"PASS","ms":110.4,"detail":"controlled process termination; power-loss behaviour NOT tested (relies on SQLite WAL + FlushFileBuffers, unverified on hardware)","failures":""}
+{"test":"T16 missing media detection and relink by fingerprint; external media never copied or deleted","class":"synthetic","result":"PASS","ms":5.7,"detail":"","failures":""}
+{"test":"T17 online backup, validated restore, corrupted backup rejected","class":"synthetic","result":"PASS","ms":10.4,"detail":"","failures":""}
+{"test":"T18 outbox + idempotency: interrupted, repeated, duplicated, unknown-outcome, divergent, stale ","class":"synthetic","result":"PASS","ms":35.1,"detail":"deterministic in-process fixture server (SQLite), injected faults; no production sync server","failures":""}
+{"test":"T22 transactional outbox: local change and outbox record commit together, roll back together, s","class":"synthetic","result":"PASS","ms":42.1,"detail":"controlled process termination inside BEGIN IMMEDIATE ... COMMIT; power loss NOT tested","failures":""}
+{"test":"T23 time-zone presentation boundary: OS zone rules, UTC canonical storage unchanged by display ","class":"synthetic","result":"PASS","ms":171.1,"detail":"provider windows-dynamic-tz","failures":""}
+{"test":"T19 template packages: install, version pinning, missing pinned version, renderer negotiation, ","class":"synthetic","result":"PASS","ms":67.0,"detail":"fixture-level template handling; the advanced renderer is not part of this phase","failures":""}
+{"test":"T20 offline startup: no network at startup, cached catalogue, cloud features report offline","class":"synthetic","result":"PASS","ms":31.0,"detail":"no network access is attempted at startup (verified by the absence of catalogue fetches); an OS-level firewall block is not applied","failures":""}
+{"test":"T21 synthetic dataset: 10,000 content items, paging and search","class":"synthetic","result":"PASS","ms":277.0,"detail":"insert 252 ms, page 12.32 ms, search 0.33 ms","failures":""}
+{"summary":"selftest","pass":25,"fail":0,"not_run":0}

@@ -1,0 +1,2 @@
+clean ui-test exit=0
+clean ui PASS rows: 29 FAIL rows: 0

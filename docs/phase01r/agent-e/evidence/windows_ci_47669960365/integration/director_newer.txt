@@ -1,0 +1,6 @@
+newer engine: #define BB3D_API_VERSION 2   /* 2: location layers, reference photos, quality render flag */
+frozen engine: #define BB3D_API_VERSION 1
+{"label":"frozen_1bb1044","ok":true,"build_info":"pr6-1bb1044 via phase01r-e","w":360,"h":640,"render_ms":24.1,"load_ms":1.1,"unload_ms":0.1,"reload_ms":0.3,"render_changed_after_edit":true,"scene_hash_changed":true,"reopened_hash_equal":true,"reopened_render_equal":true,"adapter_unmapped":true,"engine_unmapped":true,"last_error":""}
+{"label":"frozen_adapter_newer_engine","ok":false,"step":"load","error":"director_3d engine table has another version (adapter expects bb3d_api v1)"}
+{"label":"rebuilt_adapter_newer_engine","ok":true,"build_info":"pr6-bbb9a9d via phase01r-e","w":360,"h":640,"render_ms":70.2,"load_ms":1.3,"unload_ms":0.1,"reload_ms":0.3,"render_changed_after_edit":true,"scene_hash_changed":true,"reopened_hash_equal":true,"reopened_render_equal":true,"adapter_unmapped":true,"engine_unmapped":true,"last_error":""}
+{"verdict":{"A_frozen_baseline":true,"B_frozen_adapter_refuses_newer_engine":true,"C_rebuilt_adapter_works_with_newer_engine":true,"newer_rev":"bbb9a9d39c23a8c475bcda954ea9525401099512"}}

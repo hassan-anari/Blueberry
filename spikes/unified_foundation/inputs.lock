@@ -1,0 +1,10 @@
+# Frozen input revisions for Phase 01R-E (unmerged PRs are NOT merged; sources are extracted by revision).
+# Format: name  commit  path-in-repo  -> _inputs/<name>/
+# scripts/fetch_inputs.sh verifies every commit id before extraction. Changing a line is a dependency change.
+pr4_native_media   0aa0039e59cdadd04ce89f8f8b50afe2a0cb2f7a  spikes/native_media
+pr6_director_3d    1bb1044480ec050beadfdc2263d2e4339c07b726  spikes/director_3d
+pr7_persian_asr    03a02128c19406b810ed12cb3151c128bfa93f53  spikes/persian_asr
+# read-only references (documents only)
+pr2_instagram      b35a95e86509e695b91a89ab17c50f5cc1a654d7  docs
+pr3_intelligence   520adf1ca572467162771cf1572ddae4f2112378  docs
+pr5_owner_scope    f8d144acaab5433efd4054376be8b255b552eaae  docs

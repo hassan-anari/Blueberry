@@ -1,0 +1,474 @@
+name: phase01r-e-unified-foundation
+# Phase 01R-E (Unified Native Foundation): Windows x64 build of the single C99/CUI host, the module adapters and the
+# actual frozen engines (PR #4 minimal FFmpeg + media, PR #7 tinyasr + Shenava Rizeh v1.5, PR #6 Director 3D),
+# synthetic + UI suites, real-engine e2e (two processes: install/use/persist, then offline reopen), portable artifacts.
+#
+#   build        cheap gate: core, CLI, Lab, ASR + Director adapters; synthetic suite; headless UI suite; core-only artifact
+#   integration  needs build: minimal FFmpeg (cached), tinyasr plugin (cargo), model + speech inputs (cached, verified),
+#                media module, real-engine e2e phase 1 + 2, newer-Director ABI check, Integration Lab + QA artifacts
+on:
+  workflow_dispatch:
+  push:
+    branches: [feasibility/phase01r-e-unified-foundation]
+    paths:
+      - "spikes/unified_foundation/**"
+      - ".github/workflows/phase01r-e-unified-foundation.yml"
+
+concurrency:
+  group: phase01r-e-unified-foundation-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  PYTHONIOENCODING: utf-8
+  UF: spikes/unified_foundation
+  # reference FFmpeg (same pin as PR #4 workflow): creates synthetic/speech MP4 fixtures only, never shipped
+  FFREF_URL: https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-12-03-12-48/ffmpeg-n8.1.4-win64-lgpl-shared-8.1.zip
+  FFREF_SHA256: 9b5b520180e6b356a4b8d56ec350fb48d6bb648caaedc5a156dfdbba8a0b5f1f
+  FFREF_DIRNAME: ffmpeg-n8.1.4-win64-lgpl-shared-8.1
+  TINYASR_COMMIT: 70dc7786290e6481693242ab9f296b6e446576e1   # as PR #7
+  RUST_TOOLCHAIN: "1.100.1"                                   # as PR #7
+  SHENAVA_REV: 1ffa079afe0f093ce9074f1a5cebf8b7101d9813
+  SHENAVA_TZF_SHA256: e04254685527e8d8a708d0cfd2e0dc18d1a589a002e9beb898057c6904dfd78a
+  SILERO_SHA256: f6f4407b41e05e277e7f5cfd9b9ae957b1dfe763c6076a934734c0b448e09b31
+  DIRECTOR_NEWER: bbb9a9d39c23a8c475bcda954ea9525401099512
+
+jobs:
+  build:
+    name: Build + synthetic + UI (Windows x64, cheap gate)
+    runs-on: windows-2025
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - name: Git line endings
+        shell: pwsh
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: false
+          install: >-
+            git
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-cmake
+            mingw-w64-ucrt-x86_64-ninja
+            mingw-w64-ucrt-x86_64-python
+            mingw-w64-ucrt-x86_64-binutils
+            openssl
+      - name: Frozen inputs (PR #4 / #6 / #7 by exact revision)
+        run: |
+          git config --global core.autocrlf false
+          bash $UF/scripts/fetch_inputs.sh
+          mkdir -p evidence; gcc --version | head -1 | tee evidence/toolchain.txt; cmake --version | head -1 | tee -a evidence/toolchain.txt
+      - uses: actions/cache@v4
+        with:
+          path: build/_deps_dl
+          key: bbf-deps-${{ hashFiles('spikes/unified_foundation/cmake/BBFDeps.cmake') }}-v1
+      - name: Configure + build (MinGW-w64 UCRT GCC, Release, no media)
+        run: |
+          cmake -S $UF -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DBBF_WITH_MEDIA=OFF \
+            -DCMAKE_EXE_LINKER_FLAGS="-static" -DCMAKE_SHARED_LINKER_FLAGS="-static-libgcc"
+          cmake --build build -j4 2>&1 | tee evidence/build.log
+          ls -la build/stage/*
+      - name: DLL closure (imports must be Windows system DLLs or staged package DLLs)
+        run: |
+          python $UF/scripts/dll_closure.py build/stage/BlueberryFoundation build/stage/module-binaries | tee evidence/dll_closure_build.txt
+      - name: Fixtures (ephemeral development keys; never committed)
+        run: |
+          S=build/stage
+          python $UF/scripts/make_fixtures.py --out fx --pack $S/devtools/bbf_pack.exe --fonts $S/BlueberryFoundation/fonts \
+            --echo $S/module-binaries/bbf_echo.dll --glb $UF/_inputs/pr6_director_3d/fixtures/import_ok.glb --platform windows-x64 | tee evidence/fixtures_summary.json
+      - name: Test - Ed25519 interoperability (bbf_pack/Monocypher <-> OpenSSL, both directions, tamper rejected)
+        id: t_interop
+        continue-on-error: true
+        run: |
+          bash $UF/scripts/ed25519_interop.sh build/stage/devtools/bbf_pack.exe fx 2>&1 | tee evidence/ed25519_interop.txt
+          test ${PIPESTATUS[0]} = 0
+      - name: Test - synthetic suite (Windows)
+        id: t_syn
+        continue-on-error: true
+        run: |
+          ./build/stage/BlueberryFoundation/bbf.exe selftest fx "$(cygpath -m $RUNNER_TEMP)/wk" evidence/selftest_windows.jsonl 2>&1 | tee evidence/selftest_windows.txt
+          rc=${PIPESTATUS[0]}; echo "selftest exit=$rc"; test $rc = 0 || exit 1
+          # no false success from an empty or truncated test set
+          python $UF/scripts/check_summary.py evidence/selftest_windows.jsonl selftest 25
+      - name: Test - headless UI interaction suite (software renderer, fa/en, 100-200 % DPI)
+        id: t_ui
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath build\stage\BlueberryFoundation\BlueberryLab.exe -ArgumentList "--ui-test","$env:RUNNER_TEMP\uidata","$PWD\evidence\ui" -PassThru -NoNewWindow
+          if (-not $p.WaitForExit(600000)) { $p.Kill(); throw "ui-test timeout" }
+          "exit=$($p.ExitCode)" | Tee-Object evidence\ui_exit.txt
+          Get-Content evidence\ui\ui_results.jsonl
+          if (-not (Test-Path evidence\ui\ui_results.jsonl)) { throw "ui_results.jsonl missing" }
+          $f = (Select-String -Path evidence\ui\ui_results.jsonl -Pattern '"result":"FAIL"').Count
+          $ok = (Select-String -Path evidence\ui\ui_results.jsonl -Pattern '"result":"PASS"').Count
+          "ui PASS rows: $ok FAIL rows: $f" | Tee-Object -Append evidence\ui_exit.txt
+          if ($p.ExitCode -ne 0 -or $f -ne 0 -or $ok -lt 29) { exit 1 }
+      - name: Core-only package (no media / ASR / Director / models)
+        run: |
+          rm -rf core && mkdir -p core && cp -r build/stage/BlueberryFoundation core/
+          (cd core/BlueberryFoundation && find . -type f ! -name SHA256SUMS.txt -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS.txt)
+          (cd core && "/c/Program Files/7-Zip/7z.exe" a -tzip ../BlueberryFoundation-core-win64.zip BlueberryFoundation > /dev/null)
+          sha256sum BlueberryFoundation-core-win64.zip | tee BlueberryFoundation-core-win64.zip.sha256
+          du -sb core/BlueberryFoundation | tee evidence/core_installed_bytes.txt
+          stat -c '%s' BlueberryFoundation-core-win64.zip | tee evidence/core_zip_bytes.txt
+          echo "${GITHUB_SHA}" > evidence/tested_source_sha.txt
+      - name: Test - clean environment core-only start (extracted ZIP, PATH = Windows only, no optional packages, no network use)
+        id: t_clean
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          Remove-Item -Recurse -Force C:\cleancore -ErrorAction SilentlyContinue
+          Expand-Archive BlueberryFoundation-core-win64.zip -DestinationPath C:\cleancore
+          $env:PATH = "C:\Windows\System32;C:\Windows;C:\Windows\System32\WindowsPowerShell\v1.0"
+          Get-ChildItem Env: | Where-Object { $_.Name -match 'MSYS|MINGW' } | ForEach-Object { Remove-Item "Env:$($_.Name)" }
+          & C:\cleancore\BlueberryFoundation\bbf.exe diag C:\cleancore-data | Tee-Object evidence\core_clean_diag.json
+          if ($LASTEXITCODE -ne 0) { throw "core diag failed in clean environment" }
+          & C:\cleancore\BlueberryFoundation\bbf.exe measure-idle C:\cleancore-data 10 | Tee-Object evidence\core_idle.json
+          if ($LASTEXITCODE -ne 0) { throw "core measure-idle failed in clean environment" }
+          $p = Start-Process -FilePath C:\cleancore\BlueberryFoundation\BlueberryLab.exe -ArgumentList "--ui-test","C:\cleancore-ui","$PWD\evidence\ui_clean" -PassThru -NoNewWindow
+          if (-not $p.WaitForExit(600000)) { $p.Kill(); throw "clean ui timeout" }
+          "clean ui-test exit=$($p.ExitCode)" | Tee-Object evidence\core_clean_ui_exit.txt
+          # propagate the clean-environment UI result into the gate (was only logged before)
+          if (-not (Test-Path evidence\ui_clean\ui_results.jsonl)) { throw "clean ui_results.jsonl missing" }
+          $f = (Select-String -Path evidence\ui_clean\ui_results.jsonl -Pattern '"result":"FAIL"').Count
+          $ok = (Select-String -Path evidence\ui_clean\ui_results.jsonl -Pattern '"result":"PASS"').Count
+          "clean ui PASS rows: $ok FAIL rows: $f" | Tee-Object -Append evidence\core_clean_ui_exit.txt
+          if ($p.ExitCode -ne 0 -or $f -ne 0 -or $ok -lt 29) { throw "clean-environment UI suite failed" }
+      - name: Investigation (non-gating) - real Win32 window, UI Automation tree, close (bounded; NOT a physical keyboard/IME/screen-reader test)
+        id: t_native
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+          $env:LOCALAPPDATA = "$env:RUNNER_TEMP\lab-native"
+          $p = Start-Process -FilePath build\stage\BlueberryFoundation\BlueberryLab.exe -PassThru
+          $deadline = (Get-Date).AddSeconds(20); $h = 0
+          while ((Get-Date) -lt $deadline -and $h -eq 0 -and -not $p.HasExited) { Start-Sleep -Milliseconds 250; $p.Refresh(); $h = $p.MainWindowHandle }
+          $r = [ordered]@{ started = -not $p.HasExited; hwnd = [int64]$h; title = $p.MainWindowTitle }
+          if ($h -ne 0) {
+            Start-Sleep 2
+            $el = [System.Windows.Automation.AutomationElement]::FromHandle($h)
+            $all = $el.FindAll([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.Condition]::TrueCondition)
+            $r.uia_window_name = $el.Current.Name; $r.uia_control_type = $el.Current.ControlType.ProgrammaticName
+            $r.uia_descendants = $all.Count
+            $r.uia_descendant_names = @($all | Select-Object -First 15 | ForEach-Object { "$($_.Current.ControlType.ProgrammaticName):$($_.Current.Name)" })
+            $r.ws_mb = [math]::Round($p.WorkingSet64 / 1MB, 1); $r.threads = $p.Threads.Count; $r.handles = $p.HandleCount
+            $null = $p.CloseMainWindow()
+            $r.closed_by_wm_close = $p.WaitForExit(15000)
+            if ($r.closed_by_wm_close) { $r.exit_code = $p.ExitCode }
+          }
+          if (-not $p.HasExited) { $p.Kill(); $r.killed = $true }
+          $r | ConvertTo-Json -Depth 4 | Tee-Object evidence\native_window_investigation.json
+      - name: Gate summary
+        if: always()
+        run: |
+          echo "synthetic=${{ steps.t_syn.outcome }} ui=${{ steps.t_ui.outcome }} clean=${{ steps.t_clean.outcome }} interop=${{ steps.t_interop.outcome }}" | tee evidence/gates_build.txt
+          test "${{ steps.t_interop.outcome }}" = success && test "${{ steps.t_syn.outcome }}" = success && test "${{ steps.t_ui.outcome }}" = success && test "${{ steps.t_clean.outcome }}" = success
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: BlueberryFoundation-core-win64
+          if-no-files-found: error
+          path: |
+            BlueberryFoundation-core-win64.zip
+            BlueberryFoundation-core-win64.zip.sha256
+          retention-days: 30
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: phase01r-e-evidence-build
+          path: evidence/
+          retention-days: 30
+
+  integration:
+    name: Real engines + e2e + artifacts (Windows x64)
+    needs: build
+    runs-on: windows-2025
+    timeout-minutes: 150
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - name: Git line endings
+        shell: pwsh
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: false
+          install: >-
+            git make
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-cmake
+            mingw-w64-ucrt-x86_64-ninja
+            mingw-w64-ucrt-x86_64-nasm
+            mingw-w64-ucrt-x86_64-meson
+            mingw-w64-ucrt-x86_64-pkgconf
+            mingw-w64-ucrt-x86_64-python
+            mingw-w64-ucrt-x86_64-binutils
+      - name: Frozen inputs
+        run: |
+          git config --global core.autocrlf false
+          bash $UF/scripts/fetch_inputs.sh
+          mkdir -p evidence
+      # ---- minimal FFmpeg (PR #4 build script, unchanged), cache saved right after it succeeds
+      - name: Minimal FFmpeg cache restore
+        id: ffcache
+        uses: actions/cache/restore@v4
+        with:
+          path: ffmpeg-min
+          key: bbf-ffmpeg-min-ucrt64-${{ hashFiles('spikes/unified_foundation/_inputs/pr4_native_media/ffmpeg/**') }}-v1
+      - name: Build minimal FFmpeg (cache miss only)
+        id: ffbuild
+        if: steps.ffcache.outputs.cache-hit != 'true'
+        run: |
+          JOBS=4 bash $UF/_inputs/pr4_native_media/ffmpeg/build_ffmpeg.sh "$GITHUB_WORKSPACE/ffmpeg-min" /d/ffwork > evidence/ffmpeg-build.log 2>&1 || { tail -80 evidence/ffmpeg-build.log; exit 1; }
+          tail -5 evidence/ffmpeg-build.log; test -f ffmpeg-min/bin/avcodec-62.dll
+      - name: Minimal FFmpeg cache save
+        if: always() && steps.ffcache.outputs.cache-hit != 'true' && steps.ffbuild.outcome == 'success'
+        uses: actions/cache/save@v4
+        with:
+          path: ffmpeg-min
+          key: bbf-ffmpeg-min-ucrt64-${{ hashFiles('spikes/unified_foundation/_inputs/pr4_native_media/ffmpeg/**') }}-v1
+      # ---- reference FFmpeg (fixture generation only)
+      - name: Reference FFmpeg cache
+        id: refcache
+        uses: actions/cache@v4
+        with:
+          path: C:\ffref
+          key: ffref-${{ env.FFREF_SHA256 }}
+      - name: Reference FFmpeg download (SHA-256 verified)
+        if: steps.refcache.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          Invoke-WebRequest -Uri $env:FFREF_URL -OutFile ffref.zip -UseBasicParsing
+          $h = (Get-FileHash ffref.zip -Algorithm SHA256).Hash.ToLower()
+          if ($h -ne $env:FFREF_SHA256) { throw "reference FFmpeg checksum mismatch: $h" }
+          Expand-Archive ffref.zip -DestinationPath C:\ffref
+      # ---- tinyasr plugin (PR #7 engine crate, unchanged)
+      - name: Rust toolchain (pinned)
+        shell: pwsh
+        run: |
+          rustup toolchain install $env:RUST_TOOLCHAIN --profile minimal --target x86_64-pc-windows-msvc
+          rustup default $env:RUST_TOOLCHAIN
+          rustc -V; cargo -V
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            spikes/unified_foundation/_inputs/pr7_persian_asr/engines/tinyasr/target
+          key: bbf-tinyasr-${{ env.TINYASR_COMMIT }}-${{ env.RUST_TOOLCHAIN }}-v1
+      - name: tinyasr source (pinned commit, sparse, no model blobs)
+        shell: bash
+        env:
+          MSYS_NO_PATHCONV: "1"
+        run: |
+          set -e
+          d=$UF/_inputs/pr7_persian_asr/_deps/tinyasr
+          rm -rf $d; mkdir -p $d && cd $d
+          git init -q
+          git remote add origin https://github.com/dkaraush/tinyasr
+          git sparse-checkout set --no-cone '/src/' '/include/' '/Cargo.toml' '/LICENSE' '/README.md'
+          git fetch -q --depth 1 --filter=blob:none origin $TINYASR_COMMIT
+          git checkout -q FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$TINYASR_COMMIT"
+      - name: tinyasr plugin (MSVC, static CRT)
+        shell: pwsh
+        env:
+          RUSTFLAGS: -C target-feature=+crt-static
+        run: |
+          cargo build --release --locked --manifest-path $env:UF/_inputs/pr7_persian_asr/engines/tinyasr/Cargo.toml
+          if ($LASTEXITCODE -ne 0) { throw "cargo build tinyasr failed" }
+      # ---- model + speech inputs (verified, cached)
+      - uses: actions/cache@v4
+        with:
+          path: modelcache
+          key: bbf-shenava-${{ env.SHENAVA_REV }}-v1
+      - name: Shenava Rizeh v1.5 model (pinned HF revision, SHA-256)
+        run: |
+          mkdir -p modelcache; cd modelcache
+          get() { [ -f "$1" ] && echo "$2  $1" | sha256sum -c - >/dev/null 2>&1 && return 0; curl -sSfL -o "$1" "https://huggingface.co/Reza2kn/Shenava-Rizeh-v1.5/resolve/$SHENAVA_REV/$1"; echo "$2  $1" | sha256sum -c -; }
+          get shenava-rizeh-v1.5.tzf $SHENAVA_TZF_SHA256
+          get silero_vad.onnx $SILERO_SHA256
+      - uses: actions/cache@v4
+        with:
+          path: e2ecache
+          key: bbf-e2e-inputs-${{ hashFiles('spikes/unified_foundation/scripts/make_e2e_inputs.py') }}-v1
+      - name: E2E inputs (FLEURS fa utterance pinned by SHA-256, synthetic clip, PR #6 scene)
+        run: |
+          python $UF/scripts/make_e2e_inputs.py --out e2ein --cache e2ecache --ffmpeg "C:/ffref/${FFREF_DIRNAME}/bin/ffmpeg.exe" \
+            --scene $UF/_inputs/pr6_director_3d/scenes/01_talking_head.json | tee evidence/e2e_inputs_info.json
+      # ---- full build
+      - uses: actions/cache@v4
+        with:
+          path: build/_deps_dl
+          key: bbf-deps-${{ hashFiles('spikes/unified_foundation/cmake/BBFDeps.cmake') }}-v1
+      - name: Configure + build all targets incl. media module against the minimal FFmpeg
+        run: |
+          cmake -S $UF -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DBBF_WITH_MEDIA=ON \
+            -DBBF_FFMPEG_DIR="$(cygpath -m "$GITHUB_WORKSPACE/ffmpeg-min")" \
+            -DCMAKE_EXE_LINKER_FLAGS="-static" -DCMAKE_SHARED_LINKER_FLAGS="-static-libgcc"
+          cmake --build build -j4 2>&1 | tee evidence/build_full.log
+          cp $UF/_inputs/pr7_persian_asr/engines/tinyasr/target/release/bb_engine_tinyasr.dll build/stage/module-binaries/
+          ls -la build/stage/module-binaries ffmpeg-min/bin
+          cp ffmpeg-min/share/blueberry/* evidence/ 2>/dev/null || true
+      - name: DLL closure (full)
+        run: |
+          python $UF/scripts/dll_closure.py build/stage/BlueberryFoundation build/stage/module-binaries ffmpeg-min/bin | tee evidence/dll_closure_full.txt
+      - name: Fixtures incl. real native module packages and the model pack
+        run: |
+          S=build/stage
+          python $UF/scripts/make_fixtures.py --out fx --pack $S/devtools/bbf_pack.exe --fonts $S/BlueberryFoundation/fonts \
+            --echo $S/module-binaries/bbf_echo.dll --glb $UF/_inputs/pr6_director_3d/fixtures/import_ok.glb --platform windows-x64 \
+            --modules $S/module-binaries --ffmpeg-bin ffmpeg-min/bin --model-dir modelcache | tee evidence/fixtures_full_summary.json
+      - name: Test - real-engine e2e phase 1 (install, media, ASR, template, Director, unload, persist)
+        id: t_e1
+        continue-on-error: true
+        run: |
+          B=build/stage/BlueberryFoundation
+          mkdir -p $B/trust && cp fx/dev-trust.json $B/trust/   # development trust store (public keys only), as in the Integration Lab
+          $B/bbf.exe serve fx/repo 18765 > evidence/fixture_server.log 2>&1 &
+          echo $! > srv.pid; sleep 2
+          W="$(cygpath -m $RUNNER_TEMP)/e2e"
+          rm -rf "$W"   # phase 1 always starts from a fresh directory (phase 2 verifies the marker phase 1 writes)
+          $B/bbf.exe e2e fx "$W" evidence/e2e_phase1.jsonl e2ein http://127.0.0.1:18765 1 2>&1 | tee evidence/e2e_phase1.txt
+          rc=${PIPESTATUS[0]}; echo "e2e phase 1 exit=$rc" | tee evidence/e2e_phase1_exit.txt; test $rc = 0 || exit 1
+          python $UF/scripts/check_summary.py evidence/e2e_phase1.jsonl e2e 9 E01 E02 E03 E04 E05 E06 E07 E08 E09
+      - name: Test - real-engine e2e phase 2 (new process, fixture server stopped = offline reopen and reuse)
+        id: t_e2
+        continue-on-error: true
+        run: |
+          kill $(cat srv.pid) 2>/dev/null || true; sleep 1
+          B=build/stage/BlueberryFoundation
+          W="$(cygpath -m $RUNNER_TEMP)/e2e"
+          $B/bbf.exe e2e fx "$W" evidence/e2e_phase2.jsonl e2ein http://127.0.0.1:18765 2 2>&1 | tee evidence/e2e_phase2.txt
+          rc=${PIPESTATUS[0]}; echo "e2e phase 2 exit=$rc" | tee evidence/e2e_phase2_exit.txt; test $rc = 0 || exit 1
+          python $UF/scripts/check_summary.py evidence/e2e_phase2.jsonl e2e 1 E10
+      - name: Test - synthetic suite with real module packages present
+        id: t_syn
+        continue-on-error: true
+        run: |
+          ./build/stage/BlueberryFoundation/bbf.exe selftest fx "$(cygpath -m $RUNNER_TEMP)/wk2" evidence/selftest_windows_full.jsonl 2>&1 | tee evidence/selftest_windows_full.txt
+          rc=${PIPESTATUS[0]}; echo "selftest exit=$rc"; test $rc = 0 || exit 1
+          python $UF/scripts/check_summary.py evidence/selftest_windows_full.jsonl selftest 25
+      - name: Newer Director (bbb9a9d) through the same ABI boundary (engine built unchanged from its revision)
+        id: t_dnew
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          git fetch -q --no-tags origin $DIRECTOR_NEWER
+          rm -rf dnew && mkdir -p dnew && git archive $DIRECTOR_NEWER spikes/director_3d | tar -x -C dnew --strip-components=2
+          echo $DIRECTOR_NEWER > dnew/.commit
+          bash $UF/scripts/director_newer_check.sh dnew build "$(cygpath -m $RUNNER_TEMP)/dnew" 2>&1 | tee evidence/director_newer.txt
+      - name: Integration Lab + QA packages
+        if: always()
+        run: |
+          rm -rf lab && mkdir -p lab/BlueberryFoundationLab
+          L=lab/BlueberryFoundationLab
+          cp -r build/stage/BlueberryFoundation/. $L/
+          mkdir -p $L/packages && cp -r fx/repo $L/packages/repo && cp -r fx/offline $L/packages/offline
+          rm -f $L/packages/repo/pkgs/blob-*.tzf $L/packages/repo/pkgs/blob-*.onnx
+          mkdir -p $L/trust && cp fx/dev-trust.json $L/trust/
+          mkdir -p $L/example && cp e2ein/clip.mp4 e2ein/scene.json $L/example/ 2>/dev/null || true
+          cp $UF/docs_runtime/*.txt $UF/docs_runtime/*.ps1 $L/
+          # model blobs are not redistributed in the ZIP: the catalogue keeps the model package, and
+          # fetch_models.ps1 downloads + SHA-256-verifies them into packages/repo/pkgs (see MODELS.txt)
+          ls fx/repo/pkgs/ | grep -E '^blob-' | tee evidence/lab_model_blobs_removed.txt
+          (cd $L && find . -type f ! -name SHA256SUMS.txt -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS.txt)
+          (cd lab && "/c/Program Files/7-Zip/7z.exe" a -tzip ../BlueberryFoundation-integration-lab-win64.zip BlueberryFoundationLab > /dev/null)
+          sha256sum BlueberryFoundation-integration-lab-win64.zip | tee BlueberryFoundation-integration-lab-win64.zip.sha256
+          du -sb $L | tee evidence/integration_lab_bytes.txt
+          python $UF/scripts/size_inventory.py build/stage ffmpeg-min/bin fx/repo/pkgs > evidence/size_inventory.json || true
+          mkdir -p qa && cp -r evidence qa/ && cp -r fx/evil qa/hostile-fixtures 2>/dev/null || true
+          cp e2ein/inputs_info.json qa/ 2>/dev/null || true
+          echo "${GITHUB_SHA}" > qa/tested_source_sha.txt
+          (cd qa && find . -type f ! -name SHA256SUMS.txt -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS.txt)
+          "/c/Program Files/7-Zip/7z.exe" a -tzip BlueberryFoundation-qa-evidence.zip qa > /dev/null
+          sha256sum BlueberryFoundation-qa-evidence.zip | tee BlueberryFoundation-qa-evidence.zip.sha256
+      - name: Test - extracted Integration Lab ZIP (clean PATH, own catalogue, missing model, model import, real use)
+        id: t_lab
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          Remove-Item -Recurse -Force C:\labx, C:\labx-data -ErrorAction SilentlyContinue
+          Expand-Archive BlueberryFoundation-integration-lab-win64.zip -DestinationPath C:\labx
+          $L = "C:\labx\BlueberryFoundationLab"
+          $env:PATH = "C:\Windows\System32;C:\Windows;C:\Windows\System32\WindowsPowerShell\v1.0"
+          Get-ChildItem Env: | Where-Object { $_.Name -match 'MSYS|MINGW' } | ForEach-Object { Remove-Item "Env:$($_.Name)" }
+          foreach ($f in "OWNER_TESTING.txt","MODELS.txt","fetch_models.ps1","trust\dev-trust.json","packages\repo\catalog.json","SHA256SUMS.txt") { if (-not (Test-Path "$L\$f")) { throw "lab is missing $f" } }
+          # SHA256SUMS.txt must match the extracted files
+          Push-Location $L; $bad = 0
+          $n = 0
+          foreach ($line in Get-Content -Encoding utf8 SHA256SUMS.txt) {
+            if ($line -notmatch '^([0-9a-f]{64}) [ *](.+)$') { "unparsable line: $line"; $bad++; continue }
+            $h = $Matches[1]; $p = $Matches[2]; if ($p.StartsWith('./')) { $p = $p.Substring(2) }
+            if ($p -eq 'SHA256SUMS.txt') { "SHA256SUMS.txt lists itself"; $bad++; continue }
+            if (-not (Test-Path -LiteralPath $p)) { "listed file missing: $p"; $bad++; continue }
+            if ((Get-FileHash -LiteralPath $p -Algorithm SHA256).Hash.ToLower() -ne $h) { "checksum mismatch: $p"; $bad++ }
+            $n++ }
+          $files = (Get-ChildItem -Recurse -File | Where-Object { $_.Name -ne 'SHA256SUMS.txt' }).Count
+          Pop-Location
+          "SHA256SUMS: $n verified, $files files on disk, $bad problems" | Tee-Object evidence\lab_sha256_check.txt
+          if ($bad -or $n -ne $files -or $n -eq 0) { throw "SHA256SUMS.txt does not match the extracted Lab" }
+          $srv = Start-Process -FilePath "$L\bbf.exe" -ArgumentList "serve","$L\packages\repo","18766" -PassThru -NoNewWindow
+          Start-Sleep 2
+          & "$L\bbf.exe" diag C:\labx-data | Out-File -Encoding utf8 evidence\lab_diag.json; if ($LASTEXITCODE) { throw "lab diag failed" }
+          & "$L\bbf.exe" pkg C:\labx-data catalog http://127.0.0.1:18766/catalog.json; if ($LASTEXITCODE) { throw "lab catalogue not usable" }
+          foreach ($id in "module.media","module.asr","module.director3d","template.fa.bold-pop") { & "$L\bbf.exe" pkg C:\labx-data install $id; if ($LASTEXITCODE) { throw "lab install $id failed" } }
+          # model blobs absent from the ZIP: install must fail cleanly and leave nothing active
+          & "$L\bbf.exe" pkg C:\labx-data install asr.fa.shenava-rizeh-v1.5 2>&1 | Tee-Object evidence\lab_missing_model.txt
+          if ($LASTEXITCODE -eq 0) { throw "model install unexpectedly succeeded without blobs" }
+          $list = & "$L\bbf.exe" pkg C:\labx-data list; if ($list -match 'shenava') { throw "partial model package became active" }
+          # owner path: fetch_models.ps1 (here pointed at the CI-verified cache instead of the network)
+          & powershell -NoProfile -ExecutionPolicy Bypass -File "$L\fetch_models.ps1" -SourceDir "$env:GITHUB_WORKSPACE\modelcache" | Tee-Object evidence\lab_fetch_models.txt
+          if ($LASTEXITCODE) { throw "fetch_models.ps1 failed" }
+          & "$L\bbf.exe" pkg C:\labx-data install asr.fa.shenava-rizeh-v1.5; if ($LASTEXITCODE) { throw "model install after import failed" }
+          Stop-Process -Id $srv.Id -Force
+          # the real-engine e2e (phase 1 + 2) from the extracted Lab binaries and catalogue
+          $srv = Start-Process -FilePath "$L\bbf.exe" -ArgumentList "serve","$L\packages\repo","18767" -PassThru -NoNewWindow; Start-Sleep 2
+          & "$L\bbf.exe" e2e "$L\packages" C:\labx-e2e evidence\lab_e2e_phase1.jsonl "$env:GITHUB_WORKSPACE\e2ein" http://127.0.0.1:18767 1 *> evidence\lab_e2e_phase1.txt
+          $e1 = $LASTEXITCODE; Stop-Process -Id $srv.Id -Force
+          & "$L\bbf.exe" e2e "$L\packages" C:\labx-e2e evidence\lab_e2e_phase2.jsonl "$env:GITHUB_WORKSPACE\e2ein" http://127.0.0.1:18767 2 *> evidence\lab_e2e_phase2.txt
+          $e2 = $LASTEXITCODE
+          "lab e2e phase1 exit=$e1 phase2 exit=$e2" | Tee-Object evidence\lab_e2e_exit.txt
+          if ($e1 -ne 0 -or $e2 -ne 0) { throw "extracted Lab e2e failed" }
+      - name: Gate summary
+        if: always()
+        run: |
+          echo "e2e1=${{ steps.t_e1.outcome }} e2e2=${{ steps.t_e2.outcome }} synthetic=${{ steps.t_syn.outcome }} director_newer=${{ steps.t_dnew.outcome }} lab_extracted=${{ steps.t_lab.outcome }}" | tee evidence/gates_integration.txt
+          test "${{ steps.t_e1.outcome }}" = success && test "${{ steps.t_e2.outcome }}" = success && test "${{ steps.t_syn.outcome }}" = success \
+            && test "${{ steps.t_dnew.outcome }}" = success && test "${{ steps.t_lab.outcome }}" = success
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: BlueberryFoundation-integration-lab-win64
+          if-no-files-found: error
+          path: |
+            BlueberryFoundation-integration-lab-win64.zip
+            BlueberryFoundation-integration-lab-win64.zip.sha256
+          retention-days: 30
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: BlueberryFoundation-qa-evidence
+          if-no-files-found: error
+          path: |
+            BlueberryFoundation-qa-evidence.zip
+            BlueberryFoundation-qa-evidence.zip.sha256
+          retention-days: 30
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: phase01r-e-evidence-integration
+          path: evidence/
+          retention-days: 30

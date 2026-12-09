@@ -7,7 +7,7 @@
 | Baseline | `main@001b5419ecad1b202c7d56b09a9263e18f31ed44`. The branch starts from the accepted bootstrap `phase03/integration@823c40a62c5a132a29c6cbaee1296cb4587d6d27`, a descendant of the baseline that adds the CP-01 docs and `phase03-build.yml`. The `phase03/storage` ref was fast-forwarded (no force) |
 | Frozen inputs | `contracts/v1/**` (blueberry.* 1.0.0, QA GO `80a892a`, unchanged); native contract 1.3.0 (`include/bbf/**`, unchanged); Phase 02 storage v1.3.0 as merged in main |
 | Last verified remote SHA | see the newest `[PH03][C]` PR comment. This file cannot carry its own SHA |
-| Status | **PH03-C02 in CI** (code head in the newest `[PH03][C]` PR comment). PH03-C01 was READY-FOR-REVIEW at `cd7bd63`. Target: READY-FOR-INDEPENDENT-REVIEW once the final head is green on Windows (release / debug-asserts / stubs). Not merged |
+| Status | **READY-FOR-INDEPENDENT-REVIEW** (PH03-C02) at code head `d43e07c68b6f89d29663f192f68cb4f9d7909330`. Windows x64 release, debug-asserts and stubs are all green (see the PH03-C02 CI section). Shared amendments S-1..S-5 are open with the owner. Not merged, not deployed |
 
 ## PH03-C02: storage contract resolution (owner decisions on CR-C-P03-01)
 Scope was kept narrow: one new migration, m0006 (`migrations/m0006_corrections.h`, schema 6), plus targeted code and test changes. The PH03-C01 implementation was not reopened. Accepted Phase 02 steps 1-4 and Phase 03 step 5 are unchanged; their checksums are asserted byte-equal across the upgrade.
@@ -42,6 +42,15 @@ S-1 publish `bbf_storage_sync.h` (1.4.0) · S-2 F-1 transitions in `state-machin
 - Full CTest 99/100. The only failure is A-owned `test_file` (known sandbox hard-link case, green on Windows). Stubs 51/52, same `test_file` only. mingw-w64 `-Werror` cross-build with fault injection: OK.
 - Windows CI on `9babd33` (PR run 48243163169): release and stubs were green; debug-asserts failed one check in `test_storage_membership:584`. The cause was in the Phase 02 test, not new code: it assumed list order between two pins created in the same millisecond (`ORDER BY created_ms, id` with random ids). The check now inspects each pin's own object; pins code is unchanged.
 - `test_storage_ext` failed once under `ctest -j3` load locally and passed on rerun and alone. Watch for this on Windows; it is not yet reproduced.
+
+### PH03-C02 CI (authoritative, exact code head `d43e07c68b6f89d29663f192f68cb4f9d7909330`)
+| Run | Result |
+|---|---|
+| phase03-build push **48244312255** | release (148098877103): **102/102**; debug-asserts (148098877266): **102/102**; stubs (148098877274): **52/52** |
+| phase03-build PR **48244319784** | release / debug-asserts / stubs: success |
+| contracts-v1 push 48244312238, PR 48244319793 | success (no contract file changed) |
+
+Storage suites on release and debug-asserts: `test_storage_m0006` 171/0, `test_storage_m0005` 182/0, `test_storage_contract` 581/0, `test_storage_sync` 150/0, `test_storage_membership` 185/0, and every other storage suite PASS. NOT RUN by configuration is unchanged from PH03-C01 (release fault injection compiled out; the existing A/E items). The earlier head `9babd33` (PR run 48243163169) failed debug-asserts on the same-millisecond pin-order check, which was fixed in `d43e07c`.
 
 ## Owned paths (only these were written)
 - `src/storage/**`
@@ -172,7 +181,7 @@ The size growth is the entity store keeping each revision's verbatim document be
 Push method: `git` transport to github.com is unavailable from this sandbox. Commits are replayed with the GitHub Git Data API (blobs → tree → commit with the identical author, committer and message; each created SHA is asserted equal to the local SHA), then the branch ref is moved non-forced.
 
 ## Exact next action
-1. Record the Windows CI result of the PH03-C02 final head in this file and in the PR comment, and fix any Windows-only failure in owned paths.
+1. Done: Windows CI of the final head is recorded above.
 2. Owner: independent review of m0006 and CR-C-P03-01 §2-§10; apply S-1..S-5 in the shared integration.
 3. After S-1: C adds the `bbf_` symbols, size checks, stubs and `test_storage_seed` assertions (CR §1.5). After S-2: C ships the one-statement switch plus a migration step that moves blocked/obsolete ops to failed (CR §2).
 4. Stop at READY-FOR-INDEPENDENT-REVIEW. Do not merge.

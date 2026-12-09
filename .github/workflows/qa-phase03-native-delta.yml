@@ -70,7 +70,7 @@ jobs:
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
         with:
           ref: ${{ matrix.source == 'baseline' && env.ORIG_SHA || env.EXE_SHA }}
-          fetch-depth: ${{ matrix.source == 'combined' && 0 || 1 }}
+          fetch-depth: ${{ matrix.source == 'combined' && '0' || '1' }}   # quoted: a bare 0 is falsy in expressions
       - name: Isolated combined candidate (local merge, never pushed)
         if: matrix.source == 'combined'
         shell: pwsh

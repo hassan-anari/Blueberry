@@ -88,7 +88,7 @@ jobs:
       - name: Hand the INT8 model to the Windows job (repository cache, not an artifact)
         run: |
           rm -rf model-cache && mkdir -p model-cache
-          cp onnx/shenavasanj_int8.onnx hf/vocab.txt hf/LICENSE model-cache/
+          cp onnx/shenavasanj_int8.onnx onnx/shenavasanj_fp32.onnx hf/vocab.txt hf/LICENSE model-cache/
           (cd model-cache && sha256sum * | tee ../refs/model_cache_sha256.txt)
       - uses: actions/cache/save@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
         with:
@@ -235,7 +235,11 @@ jobs:
           New-Item -ItemType Directory -Force C:\m\int8 | Out-Null
           Copy-Item model-cache\shenavasanj_int8.onnx, model-cache\vocab.txt C:\m\int8\
           python $env:SEM/packaging/make_packages.py descriptor --onnx C:\m\int8\shenavasanj_int8.onnx --vocab C:\m\int8\vocab.txt --variant int8 --out C:\m\int8\bbsem-model.json
-          Get-FileHash C:\m\int8\* -Algorithm SHA256 | Format-Table Hash,Path | Out-String -Width 200 | Tee-Object ev/model_files.txt
+          # FP32 (pipeline identity proof only: same tokenizer/windows/inputs, exact-arithmetic reference)
+          New-Item -ItemType Directory -Force C:\m\fp32 | Out-Null
+          Copy-Item model-cache\shenavasanj_fp32.onnx, model-cache\vocab.txt C:\m\fp32\
+          python $env:SEM/packaging/make_packages.py descriptor --onnx C:\m\fp32\shenavasanj_fp32.onnx --vocab C:\m\fp32\vocab.txt --variant fp32 --out C:\m\fp32\bbsem-model.json
+          Get-FileHash C:\m\int8\*, C:\m\fp32\* -Algorithm SHA256 | Format-Table Hash,Path | Out-String -Width 200 | Tee-Object ev/model_files.txt
           Copy-Item refs/* ev/ -Recurse
       - name: T - tokenizer parity (PR #8 115-example suite + 36 J4 regressions vs upstream tokenizer)
         run: |
@@ -245,26 +249,39 @@ jobs:
           out/bbsem.exe tokenize C:\m\int8\vocab.txt $env:SEM/eval/j4_regressions_fa.jsonl ev/native_tok_j4.jsonl
           python $env:SEM/ci/tokenizer_parity.py ev/native_tok_j4.jsonl refs/tok_j4.jsonl | Tee-Object -Append ev/tokenizer_parity.txt
           if ($LASTEXITCODE -ne 0) { throw "tokenizer parity (J4) failed" }
-      - name: T - model inference on the pinned INT8 model, Tract and ORT, parity + word alignment
+      - name: T - model inference (FP32 identity proof, INT8 Tract and ORT on the same machine) + word alignment
         run: |
           $env:BBSS_ORT_DLL = "$PWD\out\ort_onnxruntime.dll"
           foreach ($s in @("eval:$env:SEM/eval/semantic_eval_fa.jsonl", "j4:$env:SEM/eval/j4_regressions_fa.jsonl")) {
             $n, $f = $s.Split(":", 2)
-            out/bbsem.exe eval $f "ev/tract_int8_$n.jsonl" --provider model --model C:\m\int8 --plugin out/bb_sem_shenavasanj.dll --threads 2
-            if ($LASTEXITCODE -ne 0) { throw "tract eval $n" }
-            out/bbsem.exe eval $f "ev/ort_int8_$n.jsonl" --provider model --model C:\m\int8 --plugin out/bbss_ort.dll --threads 2
-            if ($LASTEXITCODE -ne 0) { throw "ort eval $n" }
+            foreach ($v in "int8", "fp32") {
+              out/bbsem.exe eval $f "ev/tract_$($v)_$n.jsonl" --provider model --model C:\m\$v --plugin out/bb_sem_shenavasanj.dll --threads 2
+              if ($LASTEXITCODE -ne 0) { throw "tract $v eval $n" }
+              out/bbsem.exe eval $f "ev/ort_$($v)_$n.jsonl" --provider model --model C:\m\$v --plugin out/bbss_ort.dll --threads 2
+              if ($LASTEXITCODE -ne 0) { throw "ort $v eval $n" }
+            }
           }
+          out/bbsem.exe eval $env:SEM/eval/semantic_eval_fa.jsonl ev/tract_int8_eval_repeat.jsonl --provider model --model C:\m\int8 --plugin out/bb_sem_shenavasanj.dll --threads 2
           $c = "$env:SEM/ci/compare_scores.py"; $fail = 0
-          python $c $env:SEM/eval/pr8_win_int8.jsonl ev/tract_int8_eval.jsonl 0.0005 --label "tract INT8 vs PR #8 Windows tract INT8 (115)" --json ev/cmp_tract_vs_pr8.json; if ($LASTEXITCODE) { $fail++ }
-          python $c refs/ortpy_int8_eval.jsonl ev/ort_int8_eval.jsonl 0.0005 --label "native ORT INT8 vs Python ORT INT8 (115)" --json ev/cmp_ort_vs_ortpy_eval.json; if ($LASTEXITCODE) { $fail++ }
-          python $c refs/ortpy_int8_j4.jsonl ev/ort_int8_j4.jsonl 0.0005 --label "native ORT INT8 vs Python ORT INT8 (J4 single-window)" --json ev/cmp_ort_vs_ortpy_j4.json; if ($LASTEXITCODE) { $fail++ }
-          python $c ev/ort_int8_eval.jsonl ev/tract_int8_eval.jsonl 0.05 --label "tract INT8 vs ORT INT8 (115)" --json ev/cmp_tract_vs_ort_eval.json; if ($LASTEXITCODE) { $fail++ }
-          python $c ev/ort_int8_j4.jsonl ev/tract_int8_j4.jsonl 0.05 --label "tract INT8 vs ORT INT8 (J4 incl. multi-window)" --json ev/cmp_tract_vs_ort_j4.json; if ($LASTEXITCODE) { $fail++ }
-          python $c $env:SEM/eval/fp32_reference.jsonl ev/tract_int8_eval.jsonl 0.05 --label "tract INT8 vs PyTorch FP32 (115)" --json ev/cmp_tract_vs_torch.json; if ($LASTEXITCODE) { $fail++ }
-          python $c $env:SEM/eval/fp32_reference.jsonl ev/ort_int8_eval.jsonl 0.05 --label "ORT INT8 vs PyTorch FP32 (115)" --json ev/cmp_ort_vs_torch.json; if ($LASTEXITCODE) { $fail++ }
+          # GATING. (1) FP32: native host + tokenizer + windows + runtime vs exact references (proves identical inputs/alignment)
+          python $c refs/ortpy_fp32_eval.jsonl ev/ort_fp32_eval.jsonl 0.0001 --label "G1 native ORT FP32 vs Python ORT FP32 (115)" --json ev/cmp_g1_ort_fp32_vs_ortpy.json; if ($LASTEXITCODE) { $fail++ }
+          python $c refs/ortpy_fp32_j4.jsonl ev/ort_fp32_j4.jsonl 0.0001 --label "G2 native ORT FP32 vs Python ORT FP32 (J4 single-window)" --json ev/cmp_g2_ort_fp32_vs_ortpy_j4.json; if ($LASTEXITCODE) { $fail++ }
+          python $c $env:SEM/eval/fp32_reference.jsonl ev/tract_fp32_eval.jsonl 0.0001 --label "G3 Tract FP32 vs PyTorch FP32 (115)" --json ev/cmp_g3_tract_fp32_vs_torch.json; if ($LASTEXITCODE) { $fail++ }
+          python $c ev/ort_fp32_j4.jsonl ev/tract_fp32_j4.jsonl 0.0001 --label "G4 Tract FP32 vs ORT FP32 (J4 incl. multi-window)" --json ev/cmp_g4_tract_vs_ort_fp32_j4.json; if ($LASTEXITCODE) { $fail++ }
+          # (2) INT8 on this machine: Tract vs ORT, both vs PyTorch FP32 (quantisation budget 0.05 + same top word), determinism
+          python $c ev/ort_int8_eval.jsonl ev/tract_int8_eval.jsonl 0.05 --label "G5 Tract INT8 vs ORT INT8 (115)" --json ev/cmp_g5_tract_vs_ort_eval.json; if ($LASTEXITCODE) { $fail++ }
+          python $c ev/ort_int8_j4.jsonl ev/tract_int8_j4.jsonl 0.05 --label "G6 Tract INT8 vs ORT INT8 (J4 incl. multi-window)" --json ev/cmp_g6_tract_vs_ort_j4.json; if ($LASTEXITCODE) { $fail++ }
+          python $c $env:SEM/eval/fp32_reference.jsonl ev/tract_int8_eval.jsonl 0.05 --label "G7 Tract INT8 vs PyTorch FP32 (115)" --json ev/cmp_g7_tract_vs_torch.json; if ($LASTEXITCODE) { $fail++ }
+          python $c $env:SEM/eval/fp32_reference.jsonl ev/ort_int8_eval.jsonl 0.05 --label "G8 ORT INT8 vs PyTorch FP32 (115)" --json ev/cmp_g8_ort_vs_torch.json; if ($LASTEXITCODE) { $fail++ }
+          python $c ev/tract_int8_eval.jsonl ev/tract_int8_eval_repeat.jsonl 0.0 --label "G9 Tract INT8 repeat determinism (115)" --json ev/cmp_g9_tract_determinism.json; if ($LASTEXITCODE) { $fail++ }
+          # INFORMATIONAL (not gating): INT8 dynamic-quantisation kernels are CPU-ISA dependent, so cross-machine INT8 runs
+          # (Linux convert runner, PR #8 runner) are recorded at the strict 0.0005 tolerance but cannot gate.
+          python $c refs/ortpy_int8_eval.jsonl ev/ort_int8_eval.jsonl 0.0005 --label "I1 native ORT INT8 (this runner) vs Python ORT INT8 (Linux runner) (115)" --json ev/cmp_i1_ort_vs_ortpy_int8.json
+          python $c $env:SEM/eval/pr8_win_int8.jsonl ev/tract_int8_eval.jsonl 0.0005 --label "I2 Tract INT8 vs PR #8 Windows Tract INT8 (run 47663681173) (115)" --json ev/cmp_i2_tract_vs_pr8.json
+          python $c refs/ortpy_int8_eval.jsonl ev/ort_int8_eval.jsonl 0.05 --label "I3 same as I1 at the 0.05 budget" --json ev/cmp_i3_ort_vs_ortpy_int8_budget.json
           Get-ChildItem ev/cmp_*.json | ForEach-Object { Get-Content $_ -Raw } | Tee-Object ev/model_parity.txt
-          if ($fail) { throw "$fail parity checks failed" }
+          if ($fail) { throw "$fail gating parity checks failed" }
+          exit 0
       - name: T - machine-assisted semantic metrics (PR #8 sem_eval.py; references are AI-authored, not human)
         run: |
           pip install -q numpy

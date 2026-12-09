@@ -2,22 +2,18 @@
 
 ## PH06-I02 (current)
 
-Status: **READY-FOR-TARGETED-DELTA-REVIEW**. Draft PR #51 stays Draft; no merge, no activation, no deployment.
+Status: **CONDITIONAL GO — component engineering, PH06-I-QA02 reviewed**. Product integration/activation NO-GO. Owner disposition and remaining adoption work: `OWNER_DISPOSITION_IQA02.md`, issue #68. Draft PR #51 stays Draft; no merge, no activation, no deployment.
 
 | Item | Value |
 |---|---|
 | Tested executable source | `6e6747caad0d2dc36b2becf9b9a58ee7e73bacf6` (`bb.subtitle` **1.0.2**; `font.base` / `bb.tpl.core` 1.0.0 byte-identical to PH06-I01) |
 | Author run / artifact | 48404629407 (all jobs success; selftest 79/0/0, golden 18/18, pm 16/16, contract 3849/0, outputs 43/43×3) / Windows 16336091584 (zip `f18c30d3ed04d7723388108c6314944d39bc92de1e764041bce99a421a711625`), contracts 16333658796 |
 | DLL | `bb_subtitle.dll` 2 828 509 B, sha256 `0cf73832cd450ad47ac689fb34253b8bab32041cdc460ff6745e36ce13a038a7` |
-| Author validation copy of the QA harness | run 48406171455 (pin `7c244a3`): **869/869, PASS 2 127, FAIL 0, INFO 45**; report 16336358273 (`d4c58e96…f626`), Windows 16336323141 (`26975eb7…991f`) |
+| Author validation copy of the QA harness | run 48406171455 (pin `7c244a3`): **869/869, PASS 2 127, FAIL 0, INFO 45; PM NOT_RUN (E1)**; report 16336358273 (`d4c58e96…f626`), Windows 16336323141 (`26975eb7…991f`) |
 | Previous candidate (kept) | `5919ce0` / 1.0.1, author 48399368057 / 16332959134; validation 48400516176: FAIL 2 (F2-R1), report 16333486565 (`4e0db6dc…b18`), Windows 16331329905 (`3a7efdf1…728`) |
 | Documents | REMEDIATION_I02.md (dispositions F1–F8, F2-R1), CORRECTIONS.md (V1–V7, implementation corrections), TEST_EVIDENCE.md §I02 |
 
-Finding dispositions: F1, F2, F3, F4, F5, F6, F7 **Fixed**; F2-R1 (author over-correction of F2 in SRT text, found
-by validation run 48400516176) **Fixed** in `6e6747c`; F8 **Fixed** for the measured members, with one interpretation
-**left open** for the delta review: whether Style `highlight: null` must also suppress a template's *active-word*
-colour (`bb.outline` keeps #FF4D6D on the active word; author reading: active state = template animation, Style
-`highlight` = `states.highlight`; TEST_EVIDENCE §I02.4).
+Independent QA #57 (run 48413261090): 1001/1001 cases, 3351 PASS / 5 FAIL / 131 INFO; original 869 cases 0 FAIL, PM 33/33, golden 18/18. F1–F6, F2-R1 and F8 resolved. F7 partially resolved; F7-R1, O1 and O2 scheduled for CR-002 Subtitle adoption (#68), not waived. D1/F8 interpretation recorded; E1 evidence text corrected, prevention fix scheduled in #68. No standalone I03 or broad repeat QA. See OWNER_DISPOSITION_IQA02.md.
 
 For the delta reviewer: diff `5919ce0..6e6747c` is `bbs_interchange.c` (SRT line rule), `bbsub_tests.c` (SRT parser
 criterion, Q2c) and the version bump; `9e4c1d3..6e6747c` is the full PH06-I02 delta. The validation copy diff against

@@ -44,7 +44,7 @@ highlight. ZWNJ (U+200C), diacritics (kasra/fatha/shadda/tanwin), Persian and La
 `«»` are covered by the typography tests (X/T suites, `bbsub_tests.c`).
 
 ## 4. Style vs template precedence (IR-02)
-The resolved Style always wins for typography, colours, outline, shadow, background, highlight colour and anchor.
+The resolved Style always wins for typography, colours, outline, shadow, background, semantic highlight colour and anchor, subject to the template's independent active-word animation. Owner interpretation D1 (PH06-I-QA02; OWNER_DISPOSITION_IQA02.md): `Style.highlight` controls emphasis on `CueWord.highlight` words; `states.active` and its template colour parameter identify the currently spoken word. BB-SUB-011 / `word_highlight` refers to that active-word feature. `highlight: null` does not independently disable active-word animation. Studio exposes separate Active Word and Emphasis controls; no frozen schema change is required.
 Optional Style members are tri-state: **absent** ⇒ template/default, **`null`** ⇒ explicitly none, **value** ⇒ override.
 Templates contribute animation, layout mode and alignment only.
 

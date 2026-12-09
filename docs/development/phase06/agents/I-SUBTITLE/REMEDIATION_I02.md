@@ -1,6 +1,6 @@
 # I-SUBTITLE — PH06-I02 remediation of the independent Subtitle QA findings (F1–F8)
 
-Status: see HANDOFF.md (target **READY-FOR-TARGETED-DELTA-REVIEW**). PR #51 stays Draft. No merge, activation or deployment.
+Status: see HANDOFF.md. This table preserves the historical author remediation record. Subsequent independent QA #57 and owner disposition supersede its F7 and F8 conclusions: F7-R1/O1/O2 scheduled for Subtitle adoption, F8 interpretation accepted, E1 evidence corrected; see OWNER_DISPOSITION_IQA02.md and #68. PR #51 stays Draft. No merge, activation or deployment.
 
 ## Frozen inputs
 | Item | Value |

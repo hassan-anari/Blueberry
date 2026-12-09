@@ -29,10 +29,12 @@ from §1 on. Every failed run is kept (§I02.5).
 
 ## I02.2 Author validation copy of the QA harness (final)
 
+**E1 correction (owner disposition, 2026-12-10):** The workflow concluded success, but the package-manager probe did not build (`pm_build=failure`, `pm=failure`, empty probe output). The 869 original case IDs and 2,127 PASS / 0 FAIL / 45 INFO counts do not constitute PM scenario acceptance; PM was **NOT_RUN**. This is verified in the Windows job 148668918670 logs and independent QA #57 `DELTA_REVIEW.md` §3.1. Author run 48404629407 retains its separate PM import 16/16 evidence. Independent run 48413261090 executed real PM 33/33. Historical logs and reports are preserved; the validation-path and fail-closed accounting fix is scheduled under #68 for the next CR-002 Subtitle adoption.
+
 | Item | Value |
 |---|---|
 | Workflow / pin | `phase06-subtitle-qa-validation.yml`, pin `EXPECT_I02.json` at `7c244a305daa3c67d0b23dd6c49daaea43c83ea9` (run 48404629407 / artifact 16336091584 / source 6e6747c / 1.0.2) |
-| Run | https://github.com/hassan-anari/Blueberry/actions/runs/48406171455 — Windows x64 QA (exact DLL, MSVC host, real package manager) and independent output check: both **success** |
+| Run | https://github.com/hassan-anari/Blueberry/actions/runs/48406171455 — Windows and output-check jobs concluded **success**; PM probe **NOT_RUN** (build failed; E1 above) |
 | Report artifact | `phase06-subtitle-qa-validation-report-1`, id **16336358273**, zip sha256 `d4c58e96d836f98e147fcf83ce929503606a2741bf45b8ec6a1f711cc6e4f626` |
 | Windows evidence artifact | `phase06-subtitle-qa-validation-windows-1`, id **16336323141**, zip sha256 `26975eb7c95805ff7ccd9d733e8953cdf4eaf8d8adbb9f006cffcef6b0c0991f` |
 | Result | 869/869 executed; **PASS 2 127, FAIL 0, INFO 45** (A01–A11 artifact identity PASS against the V7 pin); `X_srt_mixed/srt_content` and `X_rt_import/roundtrip_text` PASS |
@@ -70,7 +72,9 @@ Observation (unchanged behaviour, not a finding, for the delta review): SRT expo
 `<b>…</b>` literally; SRT players treat `<b>`/`<i>`/`<font>` as markup, so such a word displays differently. SRT has
 no standard escape; QA's checks exclude words with `<`/`{`. Kept as a documented SRT limitation.
 
-## I02.4 F8 — active-word animation vs Style `highlight: null` (open interpretation)
+## I02.4 F8 — active-word animation vs Style `highlight: null` (historical author observation)
+
+**Owner resolution:** independent QA #57 confirmed separate semantic emphasis and template-owned active-word animation; D1 is recorded in OWNER_DISPOSITION_IQA02.md. No executable change is needed for this interpretation.
 
 Fact (validation artifacts 16331329905 and 16336323141, `qa-out/s_bb.outline_null.png`, byte-identical in both runs; Style `outline/shadow/background/highlight`
 all `null`, template `bb.outline` with `states.active {fill,stroke: #FF4D6D}`): 1 457 px of #FF4D6D (±40) remain on the
@@ -88,7 +92,7 @@ unresolved for the independent delta review**; no behaviour was changed for it i
 | 48399368057 | `5919ce0` (1.0.1) | author: all jobs PASS (selftest 78/0/0) | evidence `evidence/ci-48399368057/`; artifact 16332959134 (zip `a5481d4d…0186`) |
 | 48400516176 | pin `6b7654e` → 48399368057 | validation: **FAIL 2** (PASS 2 125, INFO 45, 869/869) | F2-R1; evidence `evidence/qa-validation-48400516176/`; report 16333486565 (`4e0db6dc…b18`), Windows 16331329905 (`3a7efdf1…728`) |
 | 48404629407 | `6e6747c` (1.0.2) | author: all jobs PASS (selftest 79/0/0) | §I02.1 |
-| 48406171455 | pin `7c244a3` → 48404629407 | validation: **PASS** 2 127 / FAIL 0 / INFO 45, 869/869 | §I02.2 |
+| 48406171455 | pin `7c244a3` → 48404629407 | validation: 2 127 PASS / 0 FAIL / 45 INFO, 869/869; PM **NOT_RUN** despite green workflow | §I02.2 / E1 |
 
 Linux dev (not authoritative, Debian 13 arm64, system FreeType 2.13.3 / HarfBuzz 10.2.0 / FriBidi 1.0.16 / libass
 0.17.3): selftest 79/0/0 with the Windows golden file (18/18 identical).

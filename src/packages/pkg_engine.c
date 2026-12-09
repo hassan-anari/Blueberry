@@ -54,6 +54,7 @@ static const cap_def APPROVED[] = {
 static const cap_def TESTCAPS[] = {
     { "echo@1", 1, 2, { "cancel" }, { "echo" }, 1, 0, NULL },
     { "bb.test.work@1", 1, 3, { "cancel" }, { "set_busy", "set_cooperative", "cancel_calls" }, 1, 0, NULL },
+    { "bb.test.interop@1", 1, 1, { "cancel" }, { "ctl" }, 1, 0, NULL },   /* CR-002 I01 engineering fixture */
 };
 #endif
 

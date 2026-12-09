@@ -235,7 +235,7 @@ jobs:
           Invoke-WebRequest https://github.com/DaveGamble/cJSON/archive/refs/tags/v1.7.18.tar.gz -OutFile cj.tgz
           if ((Get-FileHash cj.tgz -Algorithm SHA256).Hash.ToLower() -ne "3aa806844a03442c00769b83e99970be70fbef03735ff898f4811dd03b9f5ee5") { throw "cJSON hash" }
           tar -xzf cj.tgz
-          $src = @("$env:QAX/host/qa_sem_host.c") +   # C3/C4 adapted copy (Get-ChildItem "$env:SEM/src/*.c" | ForEach-Object { $_.FullName }) + @("cJSON-1.7.18/cJSON.c")
+          $src = @("$env:QAX/host/qa_sem_host.c") + (Get-ChildItem "$env:SEM/src/*.c" | ForEach-Object { $_.FullName }) + @("cJSON-1.7.18/cJSON.c")
           cl /nologo /O2 /W3 /std:c11 /utf-8 /D_CRT_SECURE_NO_WARNINGS /DBBSEM_TEST_PINS /DBBSEM_ENGINEERING_RUNTIME /I $env:SEM/include /I $env:SEM/src /I cJSON-1.7.18 $src "/Foobj_tp/" /Fe:bin/qa_sem_host_tp.exe psapi.lib 2>&1 | Tee-Object ev/qa_host_build.txt
           if ($LASTEXITCODE) { throw "qa host (test pins) build" }
           cl /nologo /O2 /W3 /std:c11 /utf-8 /D_CRT_SECURE_NO_WARNINGS /DBBSEM_ENGINEERING_RUNTIME /I $env:SEM/include /I $env:SEM/src /I cJSON-1.7.18 $src "/Foobj/" /Fe:bin/qa_sem_host.exe psapi.lib 2>&1 | Tee-Object -Append ev/qa_host_build.txt

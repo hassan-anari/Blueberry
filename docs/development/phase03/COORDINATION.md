@@ -65,3 +65,11 @@ Windows runtime PASS. Task states as in Phase 02.
 | `workflow_dispatch` (`ref`, `heavy`) | `phase03-build` | exact remote head for QA |
 
 Superseded runs of the same ref are cancelled. Backend CI is F-owned and coordinated with A.
+
+PH03-INT01 (2026-12-09) adds `phase03-e2e` (A-owned): PR to `phase03/integration`/`main` touching `include/**`, `src/**`,
+`server/**`, `tests/e2e/**` or the build; also `workflow_dispatch` (`ref`). One Linux runner: the real backend (F's
+server on loopback: PostgreSQL/RLS, Redis, Celery worker, relay, SeaweedFS over plain HTTP) and the native composition
+(`test_e2e_backend`). Linux end-to-end evidence, not Windows evidence. F: the E2E uses only the public API plus the
+operator CLI (`invite`), the dev mail capture table and two test-only SQL statements (session revocation, purge floor);
+no backend code was changed. OD-3 touched `contracts/v1/SPEC.md` §4.3 (text) and re-pinned its digest in
+`CONTRACT_DELTA_P1_P2.sha256`; OD-2 is the coordinated F→C change in `integration/OD2_F1_DELTA.md`.

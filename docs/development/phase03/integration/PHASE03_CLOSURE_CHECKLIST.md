@@ -1,6 +1,6 @@
 # Phase 03 — closure checklist (finite)
 
-State as of candidate `33d235a8304f2c892e3d93d41e80bc7b477962ca` (+ docs). ✅ done · ⏳ running/pending · ⛔ gated · ☐ open.
+State as of the final PH03-INT01 candidate head (see TEST_EVIDENCE.md for the exact SHA and runs). ✅ done · ⏳ running/pending · ⛔ gated · ☐ open.
 
 ## 1. Accepted component work (independent component acceptance on record)
 - ✅ Core PH03-CR-001 / N-7 / N-11 — #36 `a8984d8`, QA #37 GO
@@ -21,24 +21,32 @@ State as of candidate `33d235a8304f2c892e3d93d41e80bc7b477962ca` (+ docs). ✅ d
 - ✅ A04 targeted gates (run 48361246322, 6/6 jobs) (original suites 10 NOT reproduced, QA strict copy, delta D-1..D-4 ×6, create ×6, author suites, exe/PS parity) on the combined head
 - ✅ phase03-native-remediation (A03 R1–R6 gates) on the combined head (run 48361253311)
 
-## 3. Contract changes awaiting owner approval (nothing adopted)
-- ⛔ OD-1 S-1 `bbf_storage_sync.h` · ⛔ OD-2 S-2 (F) · ⛔ OD-3 S-3 (F) · ⛔ OD-4 S-4 approvals on RevisionRef
-- ⛔ OD-5 S-5 deletion marker (out by decision) · ⛔ OD-6 REQ-B-A-01/02 · ⛔ OD-7 REQ-B-C-01 · ⛔ OD-8 REQ-B-A-03 · ⛔ OD-9 recovery ops
+## 3. Owner decisions (2026-12-09, P03-D-09..17) and 1.4.0 completion
+- ✅ OD-1 `bbf_storage_sync.h` published (size gates, outs cleared, stubs + seed asserts) — `da03137`
+- ✅ OD-4 `bbf_approval_grant_ref` / `bbf_approval_check_ref` (exact rev + sha256) — `da03137`
+- ✅ OD-6 `bbf_ui_workspace_ops` · ✅ OD-8 `bbf_ui_account_ops` · ✅ OD-9 `bbf_ui_recovery_ops` + `bbf_app_packages_resume` — `22eb96f`
+- ✅ OD-7 brand listing via OD-1 (no rename API) · ✅ OD-3 SPEC §4.3 opaque-key text (delta re-pinned for SPEC.md only)
+- ⛔ OD-2 coordinated amendment NOT applied; interim kept; exact delta `OD2_F1_DELTA.md` → obligation **O-OD2** (F then C)
+- ⛔ OD-5 deferred (whole-workspace deletion not authorised)
+- ☐ OD-10 requested (UI entry points for link / sync now / live / export; CONTRACT_1_4_ADOPTION.md §B.1) — nothing depends on it
 
-## 4. Remaining implementation obligations (each names its gate)
-| # | Obligation | Blocked operation | Gate |
-|---|---|---|---|
-| R-1 | Compose `bbf_api` client in `bbf_app` (origin from settings, offline default, grant from user action, `bbf_api_poll` on UI wakeup) | no consumer surface for account/sync | OD-8 |
-| R-2 | Storage sync engine: push_begin → `bbf_api` → push_result / `bbf_outbox_ack_exact`; pull → `bbf_api_reconcile_decide` | storage API is storage-private (`bb_*`) | OD-1 |
-| R-3 | Revision-aware reconciliation wiring (A boundary ↔ C outbox transitions) | as R-2 | OD-1 (+OD-2 for strict F-1 parity) |
-| R-4 | Workspace/brand service integration + switching (quiesce, scope republish, grant release on account switch) | `bbf_ui_workspace_ops` absent | OD-6 (+OD-7/OD-1 for brands) |
-| R-5 | Account/session UI (AUTH-01/02/03), sync state never synthetic | `bbf_ui_account_ops` absent | OD-8 |
-| R-6 | Terminal `stream.reset` / 409 `snapshot_required` → recovery driver → UI state | driver accepted (`bbf_api_recovery_*`); no composed stream consumer | OD-1 + OD-8 |
-| R-7 | Account export download with size/hash verification (`bbf_api` download verify, accepted) | no account surface | OD-8 |
-| R-8 | Job Center: sync/export jobs with truthful cancel (`bbf_jobs_cancel_id`, outcome_unknown kept) | jobs come from R-2/R-7 | OD-1, OD-8 |
-| R-9 | Recovery UI: re-diagnose (ΔO1), token from the shown diagnosis, BUSY→retry then re-diagnose (ΔO8), CONFLICT→re-diagnose, STATE, interrupted recovery complete/rollback, evidence kept | UI cannot reach composition recovery | OD-9 |
-| R-10 | Approvals bound to RevisionRef in UI | — | OD-4 |
-| R-11 | UI process singleton note in `bbf_ui.h` (CR-D123) | doc-only, B-owned header | B |
+## 4. Implementation obligations R-1..R-11 (INT3 / INT4)
+| # | Obligation | Status | Where | Evidence |
+|---|---|---|---|---|
+| R-1 | `bbf_api` composed in `bbf_app`: origin from setting `api.origin`, offline default, grant only from a user action, released on sign-out/switch, events drained on the main thread (`bb_online_pump` from `account_ops.state/sync_json`; Job Center 0.5 s frames while a tracker runs) | ✅ | `src/app/bbf_app_online.c`, `bbf_app.c install_ops` | E2E 1–5, 15–17 (`bbf_net_authorized()==0` offline, after public calls, after sign-out) |
+| R-2 | Sync engine: per scope `bbf_sync_push_begin` (durable in_flight) → POST /sync/push → `bbf_sync_push_result` per OpResult (exact ACK in storage); missing result / lost response / cancel after send → `unknown`; never sent → retry; pull `/sync/changes` → `bbf_sync_apply_changes` | ✅ | same | E2E 7 (local synced_rev/sha256 == server head, both brands), 8 |
+| R-3 | Revision-aware reconciliation: `bbf_sync_reconcile_request` (legacy ids stripped) → POST /sync/reconcile → `bbf_sync_reconcile_result`; no obsolete without proof (interim F-1, O-OD2) | ✅ (interim F-1) | same | E2E 11 (cancelled in flight → `unknown`=1, failed/blocked unchanged, next round reconciled → exact head) |
+| R-4 | Workspace/brand ops + switching (quiesce, scope republish, stream stop/sync cancel on close, previous account's online workspace closed on sign-out) | ✅ | `bbf_app.c` ops; `bb_online_workspace_closing` | E2E 6, 16, 17; `test_ui_live_services` |
+| R-5 | Account/session (register + verification, sign in, wrong password, recover, sign out), sync state never synthetic (`local_only`/`pending`/`syncing`/`conflict`/`paused`+`another_account`/`error`/`idle` only after a completed round) | ✅ | same + `bb_workspace.c` binding | E2E 3–5, 7, 10, 11, 17 |
+| R-6 | `stream.reset` / 409 `snapshot_required` / gap → `bbf_api_recovery_*` → snapshot (GET /workspaces/{id}/entities, `snapshot_begin/page/finish` with Blueberry-Sync-Seq) → live; 401 → EXPIRED, no resubscribe loop | ✅ | same | E2E 12 (purge floor → 409 → snapshot), 13 (live, `sync.changed` drives the pull), 15 (revocation → EXPIRED) |
+| R-7 | Account export: POST /account/export → job poll (Retry-After) → download intent → DOWNLOAD to staging with expected size+sha256 → verified file placed (never replaces), mismatch discarded | ✅ | same | E2E 14 (file digest == intent sha256, contains the account id) |
+| R-8 | Job Center: each sync round / export is a `bbf_jobs` job with the engine's real result and stage; Job Center cancel honoured before queued results (in-flight batch → `unknown`) | ✅ | trackers in `bbf_app_online.c` | E2E 11 (job DONE, result `BBF_CANCELLED`, stage "cancelled …") |
+| R-9 | Recovery UI: fresh diagnosis only on request, token of the shown diagnosis, explicit confirmation, BUSY → retry = re-diagnose, CONFLICT → new diagnosis shown, STATE, interrupted → Complete/Roll back only, nothing automatic or destructive | ✅ | `bb_shell_packages.c` recovery panel; `bbf_app.c rc_*` → `bbf_app__recovery_execute` | `test_ui_live_services`, `test_app_recovery` (real child at `pkg.setaside.marked`) |
+| R-10 | Approvals bound to RevisionRef | ✅ API + storage + E2E; no approval UI route exists in the Phase 03 build (OV-04 approval row is design-only), so there is no UI to bind | `bbf_storage_sync.h` | m0006 suite, E2E 9 |
+| R-11 | UI process-singleton note in `bbf_ui.h` | ✅ (doc-only) | `include/bbf/bbf_ui.h` | — |
+
+Open, explicit: **O-OD2** (coordinated F-1 amendment, `OD2_F1_DELTA.md`), **OD-10** (UI entry points), UI-polish
+backlog O-1..O-5 and review observations ΔO3/ΔO4/ΔO7 (unchanged, not in scope of this pass).
 
 ## 5. Final independent combined-head acceptance
 - ☐ E-QA review of the exact candidate head after §2 is green (and again after any OD adoption).

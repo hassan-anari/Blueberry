@@ -1,4 +1,4 @@
-23a9fa7f909fed246085fea8ba9d91e0c069b40999b0f57805de0368e80caf58  contracts/v1/SPEC.md
+855bd610511d0f8d8cd966418437c636145fdf975b2c9777cdc791cb26065983  contracts/v1/SPEC.md
 5776fe279da0a36724c8836985ac4fca670ed0708f7c48ef4809b2687e90f37d  contracts/v1/examples/index.json
 a3291fd4f115e55ea43b6347d7bdcad30c19dabecd3dc0679218188045871fbe  contracts/v1/examples/invalid/account-export-download-http.json
 0c6cc2b4c1447829826971105fedd15080dfac8707eb999a1a0aabb13bee4874  contracts/v1/examples/invalid/job-workspace-scope-with-brand.json

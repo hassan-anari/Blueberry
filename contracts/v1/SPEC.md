@@ -94,6 +94,7 @@ content_item(rev) 1─* publication(Instagram) ; objects belong to one brand sco
 - **Same key.** With the same canonical op, the server returns the stored result with `duplicate: true`. With a different op, it answers `idempotency_key_reused`.
 - **Server processing.** The server registers the key as in progress before applying, so a late copy of the same request is a duplicate.
 - **Retention.** Records are kept for `idempotency.retention_days`. Expiry of a record is not evidence about the op (§4.6).
+- **Opaque keys (OD-3, owner-approved 2026-12-09).** Keys are opaque to the server. A client MAY append `:<op_id>` to the local key for a new operation that re-uses a revision number this device already used (for example a rebased replacement after `keep_local` / `merged`); the server compares keys byte for byte and assigns no meaning to their parts.
 
 ### 4.4 No last-write-wins
 An automatic merge happens only when local and remote changed-field sets, measured against the same base, are disjoint and every field is in `independent_fields`. The server then returns `MergeProposal`. The client applies it as a new local revision on the server head, records it as an automatic resolution, and pushes. Coupled fields (stage, schedule, document body, plan items) are never merged, and the user resolves those in OV-04.

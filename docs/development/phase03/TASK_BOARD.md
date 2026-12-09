@@ -18,8 +18,8 @@
 | P03-B-* | Workspace/UI requirements | B | TODO | |
 | P03-F-* | Backend skeleton | F | TODO | |
 | PH03-INT01-1 | Assemble integration candidate (INT1) | A | DONE | `phase03/integration-candidate`, PR #55 |
-| PH03-INT01-2 | Coordinated native contract 1.4.0 (INT2) | A | DONE (approved set) | `33d235a`; OD-1..OD-9 awaiting owner |
-| PH03-INT01-3 | Foundational wiring (INT3) | A/B/C | BLOCKED | OD-1, OD-6, OD-8 (integration/PHASE03_CLOSURE_CHECKLIST.md §4) |
-| PH03-INT01-4 | Registry recovery (INT4) | A (+B) | controller DONE; UI BLOCKED | `test_app_recovery`; UI needs OD-9 |
-| PH03-INT01-5 | Combined validation (INT5) | A | IN PROGRESS | integration/TEST_EVIDENCE.md |
+| PH03-INT01-2 | Coordinated native contract 1.4.0 (INT2) | A | DONE (approved set) | `33d235a` + owner decisions OD-1/4/6/8/9 (`da03137`, `22eb96f`), OD-3 text; OD-2 delta O-OD2; OD-10 requested |
+| PH03-INT01-3 | Foundational wiring (INT3) | A/B/C | DONE | R-1..R-8, R-10 (checklist §4); E2E phase03-e2e |
+| PH03-INT01-4 | Registry recovery (INT4) | A (+B) | DONE | controller + OD-9 ops + UI panel (R-9) |
+| PH03-INT01-5 | Combined validation (INT5) | A | DONE on the final head | integration/TEST_EVIDENCE.md |
 | PH03-INT01-6 | Closure checklist (INT6) | A | DONE | integration/PHASE03_CLOSURE_CHECKLIST.md |

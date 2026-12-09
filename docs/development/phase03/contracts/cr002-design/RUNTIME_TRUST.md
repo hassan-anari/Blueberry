@@ -5,6 +5,16 @@ engine modules (existing), their package-local libraries, shared runtime librari
 Director GPU backend) and provider plugins. Reuses the package manager as the **only** trust authority (N-12) and the
 host as the **only** loader. Declarations: [CONTRACT_DELTA.md](CONTRACT_DELTA.md) §5–§7.
 
+## 0. Trust scope (Amendment C, owner 2026-12-10)
+This mechanism establishes **package identity, verified loading, dependency integrity and lifecycle ownership**. It is
+**not a sandbox for arbitrary untrusted native code**: once mapped, a verified library runs with the full rights of the
+Blueberry process (memory, files, network APIs, threads); a malicious *signed* package is out of scope and is governed by
+signing policy (DEC-009) and review. Consequences: (1) every executable package or runtime whose bytes or manifest
+identity change receives a **new immutable package version** (the package manager never accepts changed bytes under an
+existing id@version; RT-5); (2) the shared VC++ runtime package (OD-4) is approved as an architectural direction, **not**
+as redistribution clearance; (3) the mapping audit detects unexpected images at load time only, it does not confine what
+mapped code does later.
+
 ## 1. Requirements and where they come from
 
 | ID | Requirement | Source |
@@ -132,28 +142,38 @@ Linux (CI only; product is Windows-first): `dlopen(RTLD_NOW|RTLD_LOCAL)` of `/pr
 `DT_NEEDED` closure checked at install, `LD_LIBRARY_PATH` ignored by the host (documented limitation: glibc resolves
 `DT_NEEDED` by soname against already-loaded objects first, which the preload order relies on).
 
-## 4. Ownership, leases and teardown
+## 4. Ownership, accounts and the lifecycle state machine (Amendment A, owner 2026-12-10)
 
-| Object | Owner | Created by | Released by | "In use" for pm |
+### 4.1 Five separate accounts (per module load generation unless stated)
+| # | Account | Counted by | Blocks unload check? | Released by |
 |---|---|---|---|---|
-| Activation lease of a module package (all binaries of the active version) | pm (handles), host (lifetime) | `verify_native_entry_ex` | host after FreeLibrary of the module (no longer at descriptor check) | yes (existing loaded query) |
-| Runtime lease (load-time) | pm handles; host refcount per module load generation | host before mapping the module | host after the module's FreeLibrary and unmap check, unless `unload_policy: process` | yes |
-| Runtime lease (on-demand) | pm handles; host; the consumer holds an opaque `bbf_runtime_lease*` | `services->runtime_acquire` (job thread, bounded wait for the pm owner) | consumer `services->lease_release` before its `destroy` returns; host force-releases leftovers after `destroy` and logs a contract violation | yes |
-| Process-pinned runtime (`unload_policy: process`) | host | first lease | never during the process; pm sees the id in use until exit | yes, until exit |
-| Base-name registry | host | step 6 | entry removed when its last mapping is unmapped | — |
+| 1 | active calls and jobs | host (`calls` = host-dispatched calls in flight) + job pool (`bbf_jobs_active`) | **yes** | call return / job end |
+| 2 | outstanding result buffers | the module (`active_work()`, frozen contract) | **yes** | consumer releases / `free_mem` |
+| 3 | instance-owned asset and runtime references (leases obtained through `services` by the instance) | host (`inst_assets`, `inst_runtimes`) | **no** — they are legitimately released by `destroy()`; counting them would make destroy unreachable (circular shutdown) | the instance (`asset_release`/`runtime_release`), at the latest inside `destroy()`; leftovers after `destroy()` are force-released by the host and logged as a contract violation |
+| 4 | module-load-generation leases (activation lease of the module package incl. all its binaries; load-time runtime leases) | host | no (they exist exactly as long as the mapping) | host, after `FreeLibrary` + unmap check |
+| 5 | process-pinned runtime mappings (`unload_policy: "process"`) | host base-name registry | no | never during the process; their pm lease is released only by `bbf_host_free` |
 
-Teardown (RT-9), main thread, after the existing idle check (`active_work()==0`, jobs drained):
-1. the engine has already released every on-demand runtime lease and every runtime object (Director closes its GPU
-   session and joins the GPU thread; the Semantic component unloads its provider) — `active_work()` counts open runtime
-   leases, so a module holding one is never idle;
-2. `destroy()`; 3. `FreeLibrary` of the module + unmap check; 4. host releases the module's load-time runtime leases (and
-   any leaked on-demand leases, logged); a runtime image is unmapped only when its refcount reaches 0 **and** its policy is
-   `lease`; 5. pm activation lease released; the loaded query now reports the ids free.
-
-Process pinning (Media §6.9 kept, scoped): `runtime.ffmpeg-min` declares `unload_policy: "process"` because every
-unload/reload of the FFmpeg set retains 0.2–0.36 MiB (Media TEST_EVIDENCE §2). Consequences: remove/rollback/upgrade of
-that runtime return `BBF_E_BUSY` with impact `"in use until restart"`; the user restarts, and the change is applied
-before any engine loads. No staged "apply at restart" mechanism is added to the pm in this CR (OD-8 alternative).
+### 4.2 State machine (main thread; `bbf_host.c`)
+```
+READY/BUSY --unload requested--> QUIESCING   new calls/jobs/require refused (BBF_E_STATE); cancel flags + cancel_all
+QUIESCING  --accounts 1 and 2 reach 0--> DRAINED
+QUIESCING  --timeout--> BUSY (stays loaded, pointers valid; existing BBF_E_TIMEOUT rule)
+DRAINED    --> DESTROYING: destroy() (instance releases account 3)
+DESTROYING --> force-release leftover account-3 references (logged), then FreeLibrary(module) + unmap check
+           --> release account 4 (activation lease; load-time runtime leases: refcount -1; images whose refcount reaches 0
+               and whose policy is "lease" are queued for unmapping)
+           --> REAP: unmap queued runtime images in reverse load order (main thread), then release their pm leases
+           --> INSTALLED (or FAILED when the unload was a quarantine unload)
+```
+- **Worker-thread release never unmaps.** `runtime_release`/`asset_release` from any thread only decrement counts and
+  close handles; a runtime image whose count reaches 0 is put on the reaper queue. The reaper runs on the main thread in
+  `bbf_host_refresh`, `bbf_host_unload*`, `bbf_host_load` and `bbf_host_free`.
+- **Quarantine.** An invalid result (CONTRACT_DELTA §3) marks the module QUARANTINED at once: `bbf_host_engine_call`,
+  `bbf_host_submit` and `bbf_host_require` refuse it (`BBF_E_STATE`) from that moment. The unload happens only through the
+  normal idle path (`bbf_host_refresh` → `unload_if_idle`): never while accounts 1 or 2 are non-zero; account 3 is released
+  by destroy as above. The module then ends FAILED (retry allowed after an explicit load).
+- `bbf_host_free` drains every module through the same machine, then releases process-pinned pm leases (images stay
+  mapped until process exit).
 
 ## 5. Comparison: runtime-kind proposal vs actual Media package design
 
@@ -197,7 +217,8 @@ Semantic ORT bundle becomes a runtime package (§6).
 
 | Case | Status | State after |
 |---|---|---|
-| runtime not installed / not a declared dependency or companion | `BBF_E_UNAVAILABLE` / `BBF_E_FORBIDDEN` | nothing leased |
+| runtime not installed | `BBF_E_UNAVAILABLE` (Amendment B: a runtime is unavailable) | nothing leased |
+| runtime not a declared load-time dependency or optional companion of the consumer | `BBF_E_FORBIDDEN` | nothing leased |
 | exact bound version missing or different | `BBF_E_DEPENDENCY` | nothing leased |
 | INDETERMINATE (trust not ready) | `BBF_E_STATE` | untouched, not broken |
 | signature/inventory/manifest mismatch | `BBF_E_VERIFY` (version marked broken) | nothing mapped |

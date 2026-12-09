@@ -1,6 +1,6 @@
 # PH03-CR002-D01 — coordinated native engine interop, executable runtime trust and verified asset resolution
 
-Status: **DESIGN PROPOSAL — READY-FOR-OWNER-CONTRACT-REVIEW** (docs only). Owner: A-CORE (interface), with D-PACKAGES
+Status: **OWNER-APPROVED (OD-1…OD-12 with Amendments A–C; OD-13 not approved) — implementation PH03-CR002-I01 in progress** on `phase03/cr002-implementation` (design record: PR #62 `53c92ec`). Owner: A-CORE (interface), with D-PACKAGES
 (trust authority, N-12) and the engine owners G-MEDIA, H-ASR, GH-MEDIA-ASR, I-SUBTITLE, J-SEMANTIC, M-DIRECTOR as consumers.
 
 This document set **extends and reconciles** [`PH03-CR-002.md`](../PH03-CR-002.md) ("native engine interop — PREPARED, NOT

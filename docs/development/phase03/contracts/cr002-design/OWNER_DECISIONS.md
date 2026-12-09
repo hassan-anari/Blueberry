@@ -1,4 +1,33 @@
-# Owner decisions requested (PH03-CR002-D01)
+# Owner decisions (PH03-CR002-D01 requests, recorded for PH03-CR002-I01)
+
+## Decision record (owner, 2026-12-10, PH03-CR002-I01 task statement)
+
+| ID | Decision |
+|---|---|
+| OD-1 … OD-12 | **APPROVED** as recommended below, **with Amendments A, B and C** |
+| OD-13 | **NOT APPROVED** as proposed. The accepted Subtitle I02 behaviour is preserved: an explicitly pinned template that is not installed is `BBF_E_NOT_FOUND` (Amendment B) |
+
+### Amendment A — lifecycle correctness (normative; RUNTIME_TRUST §4 is rewritten accordingly)
+Five accounts are kept apart: (1) active calls and jobs, (2) outstanding result buffers, (3) instance-owned asset and
+runtime references, (4) module-load-generation leases, (5) process-pinned runtime mappings. Instance-owned references
+are released by `destroy()` and therefore never block the unload check (no circular shutdown). Quiesce → drain → destroy
+→ unmap is one host state machine on the main thread. A lease released on a worker thread never unmaps code: final
+unmapping is scheduled to the host's main-thread reaper. Invalid-result quarantine refuses new work immediately but
+unloads only through the normal idle path, never while calls, buffers or references remain.
+
+### Amendment B — status semantics (normative; CONTRACT_DELTA §11 holds the operation-specific mapping)
+`BBF_E_NOT_FOUND` = an explicitly requested asset or version is not installed · `BBF_E_UNAVAILABLE` = a capability or
+runtime is unavailable · `BBF_E_VERIFY` = identity, digest or verification mismatch · `BBF_E_BUSY` = package or runtime
+in use. These match the frozen `bbf_core.h` meanings (NOT_FOUND -3, UNAVAILABLE -24 "capability/package/service not
+installed or not available now", VERIFY -5, BUSY -10); no status value is added or changed.
+
+### Amendment C — trust scope (normative; RUNTIME_TRUST §0)
+The mechanism establishes package identity, verified loading, dependency integrity and lifecycle ownership. **It is not
+a sandbox**: verified native code runs with the full rights of the Blueberry process. Any executable package or runtime
+whose bytes or manifest identity change receives a new immutable package version. The shared VC++ runtime package is
+approved as an architectural direction only — **not** as redistribution clearance.
+
+Original requests (each with its recommendation):
 
 Each decision has a recommendation; nothing is adopted until the owner records a decision (DECISION_LOG row by the owner
 or by the integration agent on the owner's instruction). "Blocks" = what cannot start until decided.
@@ -17,7 +46,7 @@ or by the integration agent on the owner's instruction). "Blocks" = what cannot 
 | OD-10 | Withdraw `host->path(BBF_ROOT_PACKAGES)` from signed engine modules at 1.5.0 | (a) yes (NULL); (b) keep for transition | **(a)** — no engine is active, so nothing shipped breaks; keeping it invites store scans | 2.4 |
 | OD-11 | Host-side schema validation of requests/results | (a) mandatory for every engine call; (b) engine-side only | **(a)** (defence in depth; result validation protects storage) | 2.6 |
 | OD-12 | `director_view@1` | (a) record declarations now, adopt with Director Studio; (b) adopt in 1.5.0 | **(a)** | Director Studio |
-| OD-13 | Subtitle template unavailable status | (a) `BBF_E_UNAVAILABLE` (contract-wide "not installed"); (b) `BBF_E_NOT_FOUND` (I02) | **(a)** | 4.3 |
+| OD-13 | Subtitle template unavailable status | (a) `BBF_E_UNAVAILABLE` (contract-wide "not installed"); (b) `BBF_E_NOT_FOUND` (I02) | ~~(a)~~ — **owner: NOT APPROVED; (b) `BBF_E_NOT_FOUND` kept** | 4.3 |
 
 Gates the owner keeps (not decided by this CR, restated so nothing is implied): production signing and trust roots
 (DEC-009) — **no production signing is claimed**; redistribution clearance for FFmpeg (LGPL), ASR (GPL-3.0-or-later),

@@ -35,14 +35,14 @@ here and are marked "computed".
 | Topic | Current rule | Amendment (normative text) |
 |---|---|---|
 | Request validation | "host side strict" (CR-002 plan) | The host validates every `engine_request.v1` against `engine.v1.json` + the (capability, operation) input schema **before** the call; a request that fails is never sent. Engines keep their own strict validation (defence in depth) and refuse unknown members (`BBF_E_ARG` with an error result; malformed JSON `BBF_E_FORMAT`, no result). |
-| Result validation | not stated for the host | The host validates every returned result: schema; `request_id`, `capability`, `operation` equal to the request; `status` equal to the function's return; `output` non-null iff `BBF_OK`; output against the operation's output schema; identity echoes (§3 "Revision binding"). Any violation → the call's status becomes `BBF_E_FORMAT`, the result is freed with the module's `free_mem` and discarded, the event is logged with module id@version; three violations in one load generation → the host unloads the module (state FAILED, retry allowed). |
+| Result validation | not stated for the host | The host validates every returned result: schema; `request_id`, `capability`, `operation` equal to the request; `status` equal to the function's return; `output` non-null iff `BBF_OK`; output against the operation's output schema; identity echoes (§3 "Revision binding"). Any violation → the call's status becomes `BBF_E_FORMAT`, the result is freed with the module's `free_mem` and discarded, the event is logged with module id@version; the first violation quarantines the module at once (new calls refused, `BBF_E_STATE`); it is unloaded only through the idle path and then ends FAILED (retry allowed) — Amendment A. |
 | Dispatch | `BBF_*_OPS` equal to `x-operations` | Unchanged. The host dispatches only operations listed in the signed engine manifest's `provides[].operations` (pm already checks subset-of-capability); an unlisted operation is refused by the host (`BBF_E_UNSUPPORTED`) without calling the engine. `asr@1 transcribe` only through `bbf_asr_v1.transcribe`; `run(transcribe)` stays `BBF_E_UNSUPPORTED`. |
-| Buffer ownership | producer owns, consumer releases once | Unchanged, plus: (1) host services memory (`asset_list` JSON, `bbf_asset_view`) is host-owned and released only through `services->host_free` / `lease_release`; (2) the host never releases a module buffer after that module's `destroy()`; (3) `active_work()` must count open asset and runtime leases obtained through services. |
+| Buffer ownership | producer owns, consumer releases once | Unchanged, plus: (1) host services memory (`asset_list` JSON, `bbf_asset_view`) is host-owned and released only through `services->host_free` / `lease_release`; (2) the host never releases a module buffer after that module's `destroy()`; (3) instance-owned asset and runtime references are **not** part of `active_work()` (Amendment A): they are counted by the host and released by `destroy()` at the latest. |
 | Revision binding | per schema | Each operation's identity inputs are **echoed and verified**: subtitle `compose` → `SubtitleDocument.transcript.{id,sha256}` equal to the request; every subtitle render/export → `StyleRef.{template_id, template_version, template_sha256}` resolved to exactly that inventory file (ASSET_RESOLUTION §4) or `BBF_E_UNAVAILABLE`/`BBF_E_VERIFY`; Director → `scene_id`, `revision`, every `asset_packages[]` pin used exactly or reported missing (placeholders only for **unpinned** content — see ASSET_RESOLUTION §5); ASR → `transcript_id`, `source.{asset_id, asset_sha256}` copied; model version recorded (§8.3). The host rejects a result whose echo differs (`BBF_E_FORMAT`). |
 | Cancellation | `progress->cancel` checked ≤ 250 ms; `cancel_all` process-wide | Per-call cancellation is **always** `progress->cancel` (job flag). `cancel_all()` is reserved for shutdown/unload (it cancels every call of the instance and, for Media, every reader). Per-reader Media cancellation is `bbf_media_v1.cancel` (§4) when offered. A cancelled call returns `BBF_CANCELLED`, no result, no output under the final name. |
 | Deadlines | `deadline_ms` in the request | `deadline_ms` is relative to the call's start on the host monotonic clock; the engine returns `BBF_E_TIMEOUT` (no result, no output) when it expires. The host also arms the job's cancel flag at `deadline_ms + 250 ms`; a `BBF_CANCELLED` caused by that host arm is reported as `BBF_E_TIMEOUT`. `deadline_ms = 0` means "no deadline" only where the schema allows 0. |
 | Threading | create/destroy/query main; long calls on host jobs | Unchanged, plus: `services->*` are callable from any thread **inside** a host call or host job of the calling module; `asset_acquire`/`runtime_acquire` may block a job thread for at most min(remaining deadline, 2 s) waiting for the pm owner, never the main thread (`BBF_E_BUSY`). `bbf_media_reader` stays "thread: owner"; `bbf_media_v1.cancel` is "any". |
-| Lifecycle | unload only at `active_work()==0` | Unchanged; teardown order of RUNTIME_TRUST §4; the host never calls `FreeLibrary` from a non-main thread or at the instant a count reaches 0 (Media §6.5). |
+| Lifecycle | unload only at `active_work()==0` | Unchanged; five accounts and the quiesce/drain/destroy/unmap state machine of RUNTIME_TRUST §4 (Amendment A); the host never calls `FreeLibrary` from a non-main thread or at the instant a count reaches 0 (Media §6.5). |
 | Paths | separate, host-validated `local_paths` | Unchanged for user media and outputs. **Package content is never a path**: from 1.5.0 the host returns `NULL` from `host->path(BBF_ROOT_PACKAGES)` to modules of signed engine packages (they use `services`), and engines must not derive a store layout from `package_dir`. |
 
 ## 4. `media@1` minor 1 — per-reader cancellation
@@ -297,3 +297,29 @@ INTERFACE_RECONCILIATION).
 | 1.4 pm + new runtime package (`entry` = `runtime.manifest.json`) | host `LoadLibrary` of a JSON file fails → module FAILED, nothing executed |
 | Existing `contracts/v1/fixtures/native/*` | unchanged and still valid (no member removed or retyped; new members optional and feature-gated); `manifest-media.json` (`table_min_size` 64) stays valid |
 | Old v1-size or v1.4-size trust gates (tests, fakes) | still accepted with their rules; no services offered |
+
+## 11. Status mapping (Amendment B, owner 2026-12-10) — operation-specific, frozen values unchanged
+
+| Operation | Condition | Status |
+|---|---|---|
+| `asset_acquire` | explicitly requested package/version not installed, fenced or removed; no active version | `BBF_E_NOT_FOUND` |
+| `asset_acquire` | `manifest_sha256` or content pin hash differs; signature definitively invalid | `BBF_E_VERIFY` |
+| `asset_acquire` | INDETERMINATE (trust not ready) | `BBF_E_STATE` |
+| `asset_acquire` | kind not in `consumes` / not in `optional_packages`; class NATIVE or PLACEHOLDER | `BBF_E_FORBIDDEN` |
+| `asset_file_open` | path not in the signed inventory | `BBF_E_NOT_FOUND` |
+| `asset_file_open` | size or SHA-256 through the held handle differs (version marked broken) | `BBF_E_VERIFY` |
+| `runtime_acquire` | runtime package not installed / no active version | `BBF_E_UNAVAILABLE` |
+| `runtime_acquire` | not a declared optional runtime of the caller | `BBF_E_FORBIDDEN` |
+| `runtime_acquire`, load-time runtimes | exact bound version absent or different | `BBF_E_DEPENDENCY` |
+| runtime lease | inventory / runtime manifest / signature mismatch; mapping audit finds an unexpected image | `BBF_E_VERIFY` |
+| runtime lease | closure or shadowing violation | `BBF_E_UNSAFE` |
+| runtime lease | same base name already mapped with another identity | `BBF_E_CONFLICT` |
+| any service | host offers no services / module not READY / called outside a call of the module | `BBF_E_UNAVAILABLE` / `BBF_E_STATE` |
+| `bbf_pkg_remove` / `rollback` / `install` / `import` | the id is leased (module, runtime or asset) | `BBF_E_BUSY` |
+| any pm-backed service | N-12 owner busy (main thread never waits; job threads bounded) | `BBF_E_BUSY` |
+| `bbf_host_engine_call` | no provider installed for the capability | `BBF_E_UNAVAILABLE` |
+| `bbf_host_engine_call` | request invalid (schema/dispatch) | `BBF_E_ARG` (malformed JSON `BBF_E_FORMAT`); engine not called |
+| `bbf_host_engine_call` | operation not in the signed manifest | `BBF_E_UNSUPPORTED`; engine not called |
+| `bbf_host_engine_call` | result invalid or echo mismatch | `BBF_E_FORMAT`; module quarantined |
+| `bbf_host_engine_call` | module quarantined / unloading | `BBF_E_STATE` |
+| Subtitle `compose`/`render_preview`/exports (engine) | pinned template not installed | `BBF_E_NOT_FOUND` (accepted I02 behaviour; OD-13 not approved) |

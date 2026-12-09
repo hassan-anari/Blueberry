@@ -50,11 +50,11 @@ reports PASS / FAIL / PARTIAL / BLOCKED / NOT RUN, with the exact executable SHA
 |---|---|---|
 | ID-01 | exact pin to installed active version | lease OK, info equals manifest identity |
 | ID-02 | exact pin to retained non-active version | lease OK (that version) |
-| ID-03 | exact pin to absent version while another is active | `BBF_E_UNAVAILABLE`, never substituted |
+| ID-03 | exact pin to absent version while another is active | `BBF_E_NOT_FOUND` (Amendment B), never substituted |
 | ID-04 | `manifest_sha256` mismatch | `BBF_E_VERIFY` |
 | ID-05 | content pin: `StyleRef.template_sha256` / Director `pack.json` sha differs from inventory | `BBF_E_VERIFY`; path absent → `BBF_E_NOT_FOUND` |
-| ID-06 | Subtitle pinned template not installed (QA #57 F3 regression) | `BBF_E_UNAVAILABLE`, no default style |
-| ID-07 | Director scene pinning a missing pack | per OD-9 (recommended: `BBF_E_UNAVAILABLE`); unpinned → placeholder + `warnings[]` |
+| ID-06 | Subtitle pinned template not installed (QA #57 F3 regression) | `BBF_E_NOT_FOUND` (I02 behaviour, OD-13 not approved), no default style |
+| ID-07 | Director scene pinning a missing pack | `BBF_E_NOT_FOUND` (OD-9 + Amendment B); unpinned → placeholder + `warnings[]` |
 | ID-08 | ASR `model_pin` exact vs active; transcript provenance | provenance equals the leased identity |
 | ID-09 | runtime exact bound version differs (rolled back / reinstalled) | `BBF_E_DEPENDENCY` |
 | ID-10 | module_ctx of module A used by module B (forged) | refused; no cross-module lease |

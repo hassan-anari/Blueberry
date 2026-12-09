@@ -41,9 +41,9 @@ lease_asset(consumer_id, package_id, version?, manifest_sha256?, flags):
  3 class ∈ {DATA, MODEL, ASSET}                                                                   else BBF_E_FORBIDDEN
  4 select the version:
      BBF_ASSET_PIN_EXACT: exactly `version` (bbf_version_identical); it must be installed — the active one OR a retained
-                          version kept by pins/rollback — and not fenced                           else BBF_E_UNAVAILABLE
-     BBF_ASSET_ACTIVE:    the active version                                                       else BBF_E_UNAVAILABLE
- 5 state: INDETERMINATE → BBF_E_STATE (untouched); broken → BBF_E_VERIFY; fenced/being removed → BBF_E_UNAVAILABLE
+                          version kept by pins/rollback — and not fenced                           else BBF_E_NOT_FOUND
+     BBF_ASSET_ACTIVE:    the active version                                                       else BBF_E_NOT_FOUND
+ 5 state: INDETERMINATE → BBF_E_STATE (untouched); broken → BBF_E_VERIFY; fenced/being removed → BBF_E_NOT_FOUND
  6 signature re-verified under the CURRENT trust store (three outcomes, CR3-02):
      VERIFIED → continue; DEFINITIVELY INVALID → mark broken, BBF_E_VERIFY; INDETERMINATE → BBF_E_STATE
  7 manifest_sha256 given → SHA-256 of the signed manifest bytes must equal it                     else BBF_E_VERIFY
@@ -80,25 +80,25 @@ The reconciled answer is stronger and uniform: not a directory, but a lease on t
 access. Both engines drop their store scans (Director F3 interim, Subtitle `bbs_resources.c` layout logic) and the
 compiled font version.
 
-## 5. Truthful failure (normative status table)
+## 5. Truthful failure (normative status table — Amendment B, owner 2026-12-10)
 
-| Situation | Explicit pin (`BBF_ASSET_PIN_EXACT`, content pin, `model_pin`) | Unpinned use (`BBF_ASSET_ACTIVE`, optional decoration) |
+| Situation | Explicit pin (`BBF_ASSET_PIN_EXACT`, content pin, `model_pin`) | Unpinned use (`BBF_ASSET_ACTIVE`) |
 |---|---|---|
-| package not installed / removed / fenced | `BBF_E_UNAVAILABLE`; the operation fails with that status and an error result naming `package_id@version` | engine may proceed **only** where the operation's contract already allows an absent optional asset, and must report it (`warnings[]` with feature `preview_warnings`, else `message`) |
-| installed at another version only | `BBF_E_UNAVAILABLE` (never another version) | active version used, recorded |
-| identity / content hash differs | `BBF_E_VERIFY` | — |
-| file missing from a verified package / hash mismatch on read | `BBF_E_VERIFY` (version marked broken by pm) | same |
-| trust not ready (INDETERMINATE) | `BBF_E_STATE` | `BBF_E_STATE` |
-| not consumable by this module | `BBF_E_FORBIDDEN` | `BBF_E_FORBIDDEN` |
-| pm busy | `BBF_E_BUSY` (retryable; host may retry the job) | same |
+| package or version not installed / removed / fenced | **`BBF_E_NOT_FOUND`**, never another version, never a default | `BBF_E_NOT_FOUND` (no active version); an engine may proceed only where its operation contract allows an absent optional asset and must report it |
+| content path not in the signed inventory | `BBF_E_NOT_FOUND` | same |
+| identity (`manifest_sha256`) / content hash / file digest differs | `BBF_E_VERIFY` (file digest failure marks the version broken) | same |
+| trust not ready (INDETERMINATE) | `BBF_E_STATE` | same |
+| not consumable by this module / wrong class | `BBF_E_FORBIDDEN` | same |
+| package in use for a requested change (remove/rollback/install-over) | `BBF_E_BUSY` | — |
+| package manager owner busy | `BBF_E_BUSY` (retryable) | same |
+| host offers no services (old gate) | `BBF_E_UNAVAILABLE` (the asset *service* is unavailable) | same |
 
-Engine-specific consequences: Director draws placeholders **only** for objects whose pack is unpinned; a scene that pins
-`asset_packages[]` with a missing/mismatched pack fails `render_preview`/`validate_scene` with the status above (change
-from today's "N missing assets drawn as placeholders" for pinned packs — owner decision OD-9). Subtitle: a pinned
-template that is unavailable → `BBF_E_UNAVAILABLE` (I02 uses `BBF_E_NOT_FOUND`; the contract chooses
-`BBF_E_UNAVAILABLE`, consistent with ASR "pack not installed → `BBF_E_UNAVAILABLE`"). The built-in
-`bb.static-builtin@1.0.0` style (I02) is a module-internal resource, not a package, and is used only when the document
-pins it.
+Engine-specific consequences: Director draws placeholders **only** for unpinned content; a scene pinning a missing pack
+fails with `BBF_E_NOT_FOUND`, a mismatched pack with `BBF_E_VERIFY` (OD-9). Subtitle: a pinned template that is not
+installed is `BBF_E_NOT_FOUND` — the accepted I02 behaviour (OD-13 not approved). ASR (at its later adoption): a pinned or
+requested model package that is not installed becomes `BBF_E_NOT_FOUND`; the engine's current `BBF_E_UNAVAILABLE` mapping
+(H02) is an engine-adoption delta, not changed in I01. The built-in `bb.static-builtin@1.0.0` style (I02) is a
+module-internal resource, not a package.
 
 ## 6. Activation, removal, rollback, identity decisions (host + pm only)
 

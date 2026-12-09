@@ -1,5 +1,5 @@
 name: qa-contracts-v1-review
-# QA (E) evidence for the Phase 02.5 final contract review of PR #22 (candidate 917f55dc). Review branch only.
+# QA (E) evidence for the Phase 02.5 contract review of PR #22: original review (917f55dc) and delta review (80a892a). Review branch only.
 # Re-runs the unchanged contracts-v1 validation on this branch and then the QA adversarial specification probes.
 # Probes record contract defects as evidence (exit 0); they prove nothing about production behaviour.
 # Windows x64 is cross-compiled only (mingw-w64); nothing executes on Windows.
@@ -32,6 +32,10 @@ jobs:
         run: .venv/bin/python tools/contracts/validate.py --native-abi out/native_abi.json --report out/contract-report.json
       - name: QA adversarial specification probes
         run: .venv/bin/python qa/contracts-v1-phase02.5/adversarial.py --native-abi out/native_abi.json --report out/qa-probes.json
+      - name: QA delta probes C1-C6 (corrected candidate 80a892a)
+        run: .venv/bin/python qa/contracts-v1-phase02.5/delta_80a892a.py --native-abi out/native_abi.json --report out/qa-delta.json
+      - name: QA Windows x64 table-size pins (cross-compile only, not executed)
+        run: x86_64-w64-mingw32-gcc -std=c99 -pedantic -Wall -Wextra -Werror -Iinclude -c qa/contracts-v1-phase02.5/win_min_sizes.c -o out/win_min_sizes.o
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
         if: always()
         with:
@@ -40,4 +44,5 @@ jobs:
             out/contract-report.json
             out/native_abi.json
             out/qa-probes.json
+            out/qa-delta.json
           retention-days: 30

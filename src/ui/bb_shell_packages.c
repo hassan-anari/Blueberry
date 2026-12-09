@@ -12,7 +12,10 @@
  *    open workspace;
  *  - reconciled pins: "stale" may be released on the user's decision; "verification_pending" is listed apart and is
  *    never offered for release (CR3-02 / CR3-05);
- *  - network: authorized only for the user's explicit Check / Install, revoked when that action ends (CR-003 §6). */
+ *  - network: authorized only for the user's explicit Check / Install, revoked when that action ends (CR-003 §6).
+ *    Each action holds its OWN reference-counted grant (PH03-CR-001 N-11, bbf_net_grant_acquire/release), so one action
+ *    ending never withdraws the network from another still running; the legacy process-wide bbf_net_authorize() is no
+ *    longer used by the UI. */
 #include "bb_shell_priv.h"
 #include "bb_services.h"
 #include "bbf/bbf_net.h"
@@ -26,7 +29,8 @@
 typedef struct bb_op {
     bb_pending p;
     bbf_job *job;
-    int kind, rc, found, net;
+    int kind, rc, found;
+    uint64_t grant;   /* network grant held for this action (0: none) */
     char *out;                       /* owned JSON result */
     char a[160], b[64];              /* arguments (id, version / path) */
     const bb_pkg_service *pkg;
@@ -65,6 +69,11 @@ static int op_fn(bbf_job *j, void *arg) {
     return o->rc;
 }
 
+/* ends this action's network grant (idempotent; other actions keep theirs) */
+static void op_release_net(bb_op *o) {
+    if (o->grant) { bbf_net_grant_release(o->grant); o->grant = 0; }
+}
+
 /* starts op `kind` as a job; returns 0 when it could not start (the outcome is set then) */
 static int op_start(bb_shell *sh, int kind, const char *title, double timeout, int needs_net) {
     bb_op *o = &g_ops[kind];
@@ -79,13 +88,18 @@ static int op_start(bb_shell *sh, int kind, const char *title, double timeout, i
     o->updv = *bb_services_update();
     o->pkg = &o->pkgv;
     o->upd = &o->updv;
-    o->net = needs_net;
-    if (needs_net) bbf_net_authorize(1, title);   /* the user's explicit action; revoked when it ends */
+    o->grant = 0;
+    if (needs_net && bbf_net_grant_acquire(title, &o->grant) != BBF_OK) {   /* the user's explicit action; ends with it */
+        o->grant = 0;
+        bb_pending_begin(&o->p, bbf_now(), timeout * g_timeout_scale, 0);
+        bb_pending_finish(&o->p, BBF_E_BUSY);   /* no network could be granted: nothing is shown as running */
+        return 0;
+    }
     bb_pending_begin(&o->p, bbf_now(), timeout * g_timeout_scale, 0);
     o->job = sh->st->svc.jobs && sh->st->jobs_status == BBF_OK
                  ? bbf_job_submit((bbf_jobs *)sh->st->svc.jobs, "ui", title, op_fn, o, &e) : NULL;
     if (!o->job) {   /* no job service: nothing can run in the background, so nothing is shown as running */
-        if (needs_net) bbf_net_authorize(0, "ui: action could not start");
+        op_release_net(o);
         bb_pending_finish(&o->p, BBF_E_UNAVAILABLE);
         return 0;
     }
@@ -119,7 +133,7 @@ void bb_ops_poll(bb_shell *sh) {
         bb_pending_finish(&o->p, bbf_job_result(o->job));   /* ignored when it already timed out / was cancelled */
         bbf_job_release(o->job);
         o->job = NULL;
-        if (o->net) { bbf_net_authorize(0, "ui: action ended"); o->net = 0; }
+        op_release_net(o);
         if (sh->ui) cui_request_redraw(sh->ui);
     }
 }
@@ -131,7 +145,7 @@ void bb_ops_cancel_all(void) {
     for (k = 0; k < OP_COUNT; k++) {
         bb_op *o = &g_ops[k];
         if (o->job) { bbf_job_cancel(o->job); bbf_job_wait(o->job, 10000); bbf_job_release(o->job); o->job = NULL; }
-        if (o->net) { bbf_net_authorize(0, "ui: closing"); o->net = 0; }
+        op_release_net(o);
         bbf_free(o->out);
         memset(o, 0, sizeof *o);
     }
@@ -150,7 +164,7 @@ int bb_ops_quiesce(int timeout_ms) {
         bb_pending_finish(&o->p, BBF_CANCELLED);
         bbf_job_release(o->job);
         o->job = NULL;
-        if (o->net) { bbf_net_authorize(0, "ui: services replaced"); o->net = 0; }
+        op_release_net(o);
         bbf_free(o->out);
         o->out = NULL;
         memset(&o->p, 0, sizeof o->p);   /* idle: the view starts again on the new handles */

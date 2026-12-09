@@ -4,7 +4,7 @@
 # Portable core (always): generated design tokens/routes/catalogs/identity, theme resolver, router, i18n, calendar.
 #   No third-party code; builds with BB_FETCH_DEPS=OFF.
 # Native shell (BB_UI_NATIVE=ON, requires BB_FETCH_DEPS=ON): CUI at the lock pin BB_CUI_COMMIT with the vendored
-#   Blueberry patches 0001-0005 applied strictly, in order (PF-04), Inter 4.1 + Vazirmatn 33.003 from the lock.
+#   Blueberry patches 0001-0006 applied strictly, in order (PF-04), Inter 4.1 + Vazirmatn 33.003 from the lock.
 #   On Windows it builds the Win32 window backend; on other hosts only the headless software-rendered shell
 #   (tests and visual comparison, never a Windows result).
 
@@ -53,13 +53,15 @@ set(BB_CUI_PATCHES
   ${BB_CUI_PATCH_DIR}/0002-image-update-no-redraw-in-frame.patch  # BB-CUI-002
   ${BB_CUI_PATCH_DIR}/0003-a11y-tree-uia-provider.patch           # BB-CUI-003
   ${BB_CUI_PATCH_DIR}/0004-ime-inline-composition-reconversion.patch  # BB-CUI-004
-  ${BB_CUI_PATCH_DIR}/0005-secure-system-dll-loading.patch)       # BB-CUI-SEC-01
+  ${BB_CUI_PATCH_DIR}/0005-secure-system-dll-loading.patch        # BB-CUI-SEC-01
+  ${BB_CUI_PATCH_DIR}/0006-tooltip-direction-wrap.patch)          # BB-CUI-006 (UI-POLISH-04)
 set(BB_CUI_PATCH_SHA256
   7a15afbedd93d46eaf3e626c96c26e25ffbb36c6650c047bd11c3c11e395d06e
   53a8d5891410a51ea45e93be0efe58f2beaf82daa09186251601cf2183a97477
   6b5aa398b11bd1b2459bbbb64b9d5143b81fedcb356080c60fb9d008cda33fa9
   350721dfe92c34931d419b28f2af1acd48b86d83158af1a4144ae064b533e9cb
-  bb983740c1da708995dd36a5deb9aa2f515bc13165339a691f88d12f4a5d1adf)
+  bb983740c1da708995dd36a5deb9aa2f515bc13165339a691f88d12f4a5d1adf
+  71a0ffdc3fc6602d765a123b85c62ee9471fce8ccfc2ace87148528b3dcdc408)
 foreach(p h IN ZIP_LISTS BB_CUI_PATCHES BB_CUI_PATCH_SHA256)
   file(SHA256 ${p} got)
   if(NOT got STREQUAL h)
@@ -159,7 +161,7 @@ file(WRITE ${BB_STAGE}/licenses/LICENSE-stb-PublicDomain-or-MIT.txt
 configure_file(${BB_UI_ICON_DIR}/hugeicons-glyphs.tsv ${BB_STAGE}/licenses/Hugeicons-4.4.0-icon-map.tsv COPYONLY)
 configure_file(${BB_UI_ICON_DIR}/HUGEICONS.lock ${BB_STAGE}/licenses/HUGEICONS.lock.txt COPYONLY)
 
-add_library(bb_ui STATIC bbf_ui.c bb_shell.c bb_shell_views.c bb_shell_settings.c bb_shell_showcase.c bb_shell_jobs.c bb_shell_paths.c bb_shell_skeleton.c bb_shell_packages.c bb_services.c bb_uia_selftest_win32.c
+add_library(bb_ui STATIC bbf_ui.c bb_shell.c bb_shell_views.c bb_shell_settings.c bb_shell_showcase.c bb_shell_jobs.c bb_shell_paths.c bb_shell_skeleton.c bb_shell_packages.c bb_shell_chrome.c bb_shell_workspace.c bb_workspace.c bb_services.c bb_uia_selftest_win32.c
   ${BB_UI_GEN_DIR}/bb_fonts.gen.c ${BB_UI_GEN_DIR}/bb_icon_glyphs.gen.c)
 # cJSON (accepted shared dependency, already linked and licensed for C/D) reads the services' JSON documents
 target_link_libraries(bb_ui PUBLIC bb_ui_core bbf_core PRIVATE cui::cui bb_dep_cjson)

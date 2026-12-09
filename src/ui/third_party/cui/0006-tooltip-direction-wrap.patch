@@ -1,0 +1,36 @@
+diff --git a/src/cui_overlay.c b/src/cui_overlay.c
+index 1b0e7b7..80f8f24 100644
+--- a/src/cui_overlay.c
++++ b/src/cui_overlay.c
+@@ -517,6 +517,12 @@ static void cui__tooltip_render(cui_ctx *ui) {
+     float t = cui__clampf(tt->t.x, 0, 1);
+     int root = cui__float_begin(ui, 0x7001718u, 0x7FFFFFF0, tt->anchor, CUI_PLACE_TOP, 6);
+     cui_node *n = &ui->nodes[root];
++#ifdef CUI_TEXT_SHAPING
++    /* BB-CUI-006: a tooltip reads in the direction its control resolved to last frame. It is a float laid out at
++     * the end of the frame, outside that control's subtree, so it would otherwise inherit the window root's LTR:
++     * an RTL (Persian) label then had an LTR paragraph, left alignment and its final punctuation on the wrong side. */
++    n->direction = cui__prev_rtl(ui, tt->anchor) ? CUI_DIRECTION_RTL : CUI_DIRECTION_LTR;
++#endif
+     n->bg = ui->mode == CUI_THEME_DARK ? cui_oklch(0.93f, 0, 0, 1) : cui_oklch(0.20f, 0, 0, 1);
+     n->radius = CUI_CORNERS(CUI__R_ITEM(ui));
+     n->pad[0] = n->pad[2] = 5; n->pad[1] = n->pad[3] = 9;
+@@ -534,11 +540,17 @@ static void cui__tooltip_render(cui_ctx *ui) {
+         n->dir = CUI_ROW; n->align = CUI_ALIGN_CENTER; n->gap = 8;
+         /* the caps sit as far from the right edge as from the top and bottom */
+         n->pad[1] = 5; n->pad[3] = 8;
+-        int tx = cui__text_node(ui, tt->text, (int)(sep - tt->text), CUI_FONT_MEDIUM, cui__fs(ui, ui->theme.text_sm), fg, false);
++        /* BB-CUI-006: the label wraps inside the 280 px bubble like a plain tooltip (a long Persian label beside the
++         * key caps overflowed); the key caps keep their own LTR order ("Ctrl K") in either paragraph direction */
++        int tx = cui__text_node(ui, tt->text, (int)(sep - tt->text), CUI_FONT_MEDIUM, cui__fs(ui, ui->theme.text_sm), fg, true);
+         ui->nodes[tx].line_height = 1.35f;
++        ui->nodes[tx].w = CUI_GROW(1);
+         const char *keys = sep + 6;
+         int row = cui__node_new(ui, 0);
+         ui->nodes[row].dir = CUI_ROW; ui->nodes[row].gap = 3;
++#ifdef CUI_TEXT_SHAPING
++        ui->nodes[row].direction = CUI_DIRECTION_LTR;
++#endif
+         cui__open(ui, row);
+         while (*keys) {
+             const char *e = strchr(keys, ' ');

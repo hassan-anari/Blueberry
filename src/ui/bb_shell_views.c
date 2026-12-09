@@ -138,18 +138,10 @@ void bb_view_home(bb_shell *sh) {
     /* cui_box_begin, not cui_row_begin: cui_row_begin forces CUI_ROW, so before this pass the Overview never stacked */
     cui_box_begin(ui, &(cui_box){ .width = CUI_FILL, .gap = 16, .align = CUI_ALIGN_START, .dir = wide ? CUI_ROW : CUI_COLUMN });
     cui_column(ui, .width = CUI_FILL, .gap = 16) {
-        /* Continue working — real content only (needs C storage) */
-        {   /* UI-POLISH-01: remember the heading's laid-out height (last frame's layout) for the right column's spacer */
-            cui_id head = cui_box_begin(ui, &(cui_box){ .id = "home-continue-head", .width = CUI_FILL });
-            float h;
-            cui_text(ui, bb_t(sh, "home.continue"), .font = sh->f_medium, .size = 14, .color = bb_c(sh, BB_ROLE_TEXT_SECONDARY));
-            cui_box_end(ui);
-            h = cui_get_rect(ui, head).h;
-            if (h > 0.0f && (h - sh->home_head_h > 0.25f || sh->home_head_h - h > 0.25f)) {
-                sh->home_head_h = h;
-                cui_request_redraw(ui);   /* once, when the heading's height changes (font, locale, scale) */
-            }
-        }
+        /* UI-POLISH-07: the redundant "Continue working" heading is gone from the header area; the content card stays.
+         * UI-POLISH-01 is kept: with no heading above the left column, both columns' first cards start on the same
+         * top edge without a spacer (home_head_h stays 0). */
+        sh->home_head_h = 0.0f;
         sh->home_left_card = cui_column_begin(ui, &(cui_box){ .id = "home-continue-card", .width = CUI_FILL, .pad = 20, .radius = 12, .border = 1,
                                                               .border_color = bb_c(sh, BB_ROLE_BORDER), .gap = 10 });
         {
@@ -190,7 +182,6 @@ void bb_view_home(bb_shell *sh) {
          * starts on the same line as the first left card, below the "Continue working" heading: a spacer exactly as
          * tall as that heading, with the column's own 16 px gap (spacing token) after it. Stacked layout: no spacer.
          * Direction-neutral, so EN (LTR) and FA (RTL) align the same way. */
-        if (wide && sh->home_head_h > 0.0f) cui_gap(ui, sh->home_head_h);
         sh->home_right_card = bb_panel_begin_id(sh, "home-attention-card", bb_t(sh, "home.attention"), NULL);
         if (fx && !fx_ready) bb_skeleton_list(sh, 3, 1);
         else if (fx) {

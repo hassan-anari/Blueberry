@@ -88,6 +88,21 @@ def idle(r):
         c.get("media_still_mapped") == 0 and c.get("asr_still_mapped") == 0 and job(r).get("adapter", {}).get("buffers_live", 0) == 0
 
 
+def idle_closed(r):
+    """Idle after the adapter is closed, for a job the engine refused before its first read. gh_e2e.c (efc9c0a, line 315)
+    snapshots the adapter stats BEFORE bb_mpcm_close, and bb_mpcm_open pre-reads the first media buffer to derive
+    start_us, so a refusal before any engine read legitimately shows buffers_live 1 in that snapshot. Release is proven
+    instead by media@1 active_work() == 0 after the job (it counts retained buffers, bbf_interop_v1.h) and a clean
+    unload with the image unmapped. (Correction of the first B-NL3 check, which failed on that pre-close snapshot in
+    run 48369778246; that failed evidence is preserved.)"""
+    c = cyc(r)
+    aw = c.get("active_work_after") or {}
+    j = job(r)
+    return aw.get("media") == 0 and aw.get("asr") == 0 and c.get("rc_unload_asr") == 0 and c.get("rc_unload_media") == 0 and \
+        c.get("media_still_mapped") == 0 and c.get("asr_still_mapped") == 0 and (j.get("engine_reads") or {}).get("reads", -1) == 0 and \
+        j.get("adapter", {}).get("delivered", -1) == 0
+
+
 src = os.path.join(A.fx, "sp_ref.wav")
 fxj = json.load(open(os.path.join(A.fx, "fixtures.json"), encoding="utf-8"))
 n = fxj["fixtures"]["sp_ref.wav"]["frames"]
@@ -135,8 +150,13 @@ for cid, (off_ms, why) in cases.items():
                 j.get("adapter", {}).get("delivered", 0) - 480000 <= lim and idle(r)
             rec(cid, ok, f"{why}: ASR BBF_E_ARG error result, no transcript, stopped at the crossing pull, idle", detail + f", limit at frame {lim}")
     else:
-        rec(cid, not words(r) and (j.get("rc_transcribe") in (-1, None) or j.get("rc_adapter", 0) != 0 or j.get("rc_open_reader", 0) != 0) and idle(r),
-            f"{why}: refused, no transcript", detail)
+        refused = not words(r) and (j.get("rc_transcribe") in (-1, None) or j.get("rc_adapter", 0) != 0 or j.get("rc_open_reader", 0) != 0)
+        if j.get("rc_transcribe") == -1:   # ASR request validation: must be an error result before any read
+            refused = refused and o is not None and o.get("output") is None and o.get("status") == "BBF_E_ARG"
+        rec(cid, refused and idle_closed(r),
+            f"{why}: refused, no transcript, no engine read, both modules idle and unloaded after close",
+            detail + f", engine reads {(j.get('engine_reads') or {}).get('reads')}, adapter snapshot before close: buffers_live "
+                     f"{j.get('adapter', {}).get('buffers_live')}")
 
 # B-ID: identity with the accepted ASR 1.0.0 integration run
 same, diff, missing = [], [], []

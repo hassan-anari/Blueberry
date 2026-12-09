@@ -1,0 +1,139 @@
+{
+ "asr-1.0.1": {
+  "processes": [
+   {
+    "process": 1,
+    "cycles": 20,
+    "first": 8.6,
+    "last": 9.4,
+    "min": 8.4,
+    "max": 60.9,
+    "low_median": 10.8,
+    "high_median": 56.95,
+    "high_cycles": [
+     15,
+     16,
+     17,
+     18
+    ],
+    "still_mapped": 0,
+    "q190_rule_on_cycles_0_9": -0.2,
+    "last10_minus_first10_low": 49.0
+   },
+   {
+    "process": 2,
+    "cycles": 20,
+    "first": 8.2,
+    "last": 9.6,
+    "min": 7.9,
+    "max": 68.7,
+    "low_median": 10.350000000000001,
+    "high_median": 66.0,
+    "high_cycles": [
+     15,
+     16,
+     17,
+     18
+    ],
+    "still_mapped": 0,
+    "q190_rule_on_cycles_0_9": 2.7,
+    "last10_minus_first10_low": 57.4
+   },
+   {
+    "process": 3,
+    "cycles": 20,
+    "first": 9.3,
+    "last": 60.1,
+    "min": 9.0,
+    "max": 63.7,
+    "low_median": 11.149999999999999,
+    "high_median": 61.95,
+    "high_cycles": [
+     16,
+     17,
+     18,
+     19
+    ],
+    "still_mapped": 0,
+    "q190_rule_on_cycles_0_9": 1.6,
+    "last10_minus_first10_low": 49.8
+   }
+  ],
+  "all_low": [
+   7.9,
+   13.9
+  ],
+  "all_high": [
+   55.3,
+   68.7
+  ],
+  "high_fraction": 0.2
+ },
+ "asr-1.0.0": {
+  "processes": [
+   {
+    "process": 1,
+    "cycles": 20,
+    "first": 8.5,
+    "last": 60.1,
+    "min": 8.1,
+    "max": 60.1,
+    "low_median": 10.7,
+    "high_median": 59.0,
+    "high_cycles": [
+     15,
+     18,
+     19
+    ],
+    "still_mapped": 0,
+    "q190_rule_on_cycles_0_9": 3.6,
+    "last10_minus_first10_low": 48.0
+   },
+   {
+    "process": 2,
+    "cycles": 20,
+    "first": 7.9,
+    "last": 62.3,
+    "min": 7.9,
+    "max": 62.3,
+    "low_median": 10.75,
+    "high_median": 61.7,
+    "high_cycles": [
+     14,
+     17,
+     18,
+     19
+    ],
+    "still_mapped": 0,
+    "q190_rule_on_cycles_0_9": 2.9,
+    "last10_minus_first10_low": 50.7
+   },
+   {
+    "process": 3,
+    "cycles": 20,
+    "first": 8.3,
+    "last": 64.6,
+    "min": 8.3,
+    "max": 64.6,
+    "low_median": 10.0,
+    "high_median": 63.349999999999994,
+    "high_cycles": [
+     18,
+     19
+    ],
+    "still_mapped": 0,
+    "q190_rule_on_cycles_0_9": 3.4,
+    "last10_minus_first10_low": 51.8
+   }
+  ],
+  "all_low": [
+   7.9,
+   13.2
+  ],
+  "all_high": [
+   56.4,
+   64.6
+  ],
+  "high_fraction": 0.15
+ }
+}

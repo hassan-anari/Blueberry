@@ -139,7 +139,7 @@ jobs:
           python tools/director/test_packaging.py "$PWD" | tee evidence/test_packaging.txt
           python tools/director/package.py --engine-dll build/bb_director.dll --packs engines/director/packs --version $DIR_VERSION --out dist/cpu_repeat \
             --source-sha $BB_SHA --licenses engines/director/licenses/THIRD_PARTY_NOTICES.txt docs/development/phase05/agents/M-DIRECTOR/DEPENDENCY_LICENSE_INVENTORY.md > /dev/null
-          cmp dist/cpu/SHA256SUMS.txt dist/cpu_repeat/SHA256SUMS.txt && echo "packaging metadata deterministic for the same built DLL: PASS" | tee -a evidence/test_packaging.txt
+          python -c "import sys,filecmp; sys.exit(0 if filecmp.cmp(sys.argv[1], sys.argv[2], shallow=False) else 1)" dist/cpu/SHA256SUMS.txt dist/cpu_repeat/SHA256SUMS.txt && echo "packaging metadata deterministic for the same built DLL: PASS" | tee -a evidence/test_packaging.txt
       - name: Test - clean extraction (path with spaces, system PATH only) with packs, then CPU-only without packs
         id: t_clean
         continue-on-error: true
@@ -264,7 +264,7 @@ jobs:
           if ls dist/gpu/bb.director-* dist/gpu/bb.materials.core-* dist/gpu/bb.assets.interior-* 2>/dev/null | grep -q .; then echo "GPU job produced a competing package"; exit 1; fi
           python tools/director/check_packages.py canonical dist/gpu "/c/bb gpu clean/packages" --expect-identity canonical/packages.json --report evidence_gpu/check_packages.json | tee evidence_gpu/check_packages.txt
           cp dist/gpu/packages.json evidence_gpu/gpu_packages.json; cp dist/gpu/SHA256SUMS.txt evidence_gpu/gpu_SHA256SUMS.txt; cp canonical/packages.json evidence_gpu/canonical_packages.json
-          cmp "/c/bb gpu clean/packages/bb.director.gpu.r3d/$DIR_VERSION/bb3d_gpu_r3d.dll" build/gpu_stage/bb3d_gpu_r3d.dll
+          python -c "import sys,filecmp; sys.exit(0 if filecmp.cmp(sys.argv[1], sys.argv[2], shallow=False) else 1)" "/c/bb gpu clean/packages/bb.director.gpu.r3d/$DIR_VERSION/bb3d_gpu_r3d.dll" build/gpu_stage/bb3d_gpu_r3d.dll
       - name: Test - canonical bb.director from the CPU+GPU installed layout (system PATH only)
         id: t_layout
         continue-on-error: true

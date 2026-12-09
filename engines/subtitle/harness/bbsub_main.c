@@ -5,7 +5,8 @@
  *   bbsub_harness bench    <module> <packages> <contracts-native-fixtures> <test-fixtures> <out> [warm-iterations]
  *   bbsub_harness run      <module> <packages> <request.json> [local-path]        (prints the engine_result)
  *
- * <packages> is a packages root laid out as the package manager installs data packages (<root>/store/<id>/<version>):
+ * <packages> is a packages root laid out as the package manager installs data packages (<root>/store/<id>/<version>/payload,
+ * or without payload/ for the engineering staging):
  *   store/font.base/1.0.0/fonts/<name>.ttf, store/bb.tpl.core/1.0.0/templates/<id>/<version>/template.json */
 #include "bbsub_tests.h"
 #include "bbs_internal.h"
@@ -19,8 +20,12 @@ static void env_init(bbsub_env *e, const char *module, const char *packages) {
     snprintf(e->module, sizeof e->module, "%s", module); snprintf(e->packages, sizeof e->packages, "%s", packages);
     char a[1100], b[1100], st[1100];
     bbsub_join(st, sizeof st, packages, "store");
-    bbsub_join(a, sizeof a, st, "font.base"); bbsub_join(b, sizeof b, a, "1.0.0"); bbsub_join(e->fonts, sizeof e->fonts, b, "fonts");
-    bbsub_join(a, sizeof a, st, "bb.tpl.core"); bbsub_join(b, sizeof b, a, "1.0.0"); bbsub_join(e->templates, sizeof e->templates, b, "templates");
+    /* installed layout store/<id>/<ver>/payload (package manager); store/<id>/<ver> for the engineering staging */
+    char pl[1100];
+    bbsub_join(a, sizeof a, st, "font.base"); bbsub_join(b, sizeof b, a, "1.0.0"); bbsub_join(pl, sizeof pl, b, "payload");
+    bbsub_join(e->fonts, sizeof e->fonts, bbsub_exists(pl) ? pl : b, "fonts");
+    bbsub_join(a, sizeof a, st, "bb.tpl.core"); bbsub_join(b, sizeof b, a, "1.0.0"); bbsub_join(pl, sizeof pl, b, "payload");
+    bbsub_join(e->templates, sizeof e->templates, bbsub_exists(pl) ? pl : b, "templates");
 }
 
 static int cmp_d(const void *a, const void *b) { double x = *(const double *)a, y = *(const double *)b; return x < y ? -1 : x > y; }

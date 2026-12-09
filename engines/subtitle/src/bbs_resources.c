@@ -2,8 +2,10 @@
  *
  * Fonts and templates are separately versioned DATA packages (F11), never part of the engine package. The module ABI
  * gives a module only host->path(BBF_ROOT_PACKAGES), so lookup uses the package manager's installed layout
- * <packages>/store/<id>/<version>/ (src/packages/pkg_registry.c; INTERFACE_REQUIREMENTS IR-04 proposes a host
- * resolver for active data packages):
+ * <packages>/store/<id>/<version>/payload/ (src/packages/pkg_install.c, pkg_mgr.c bbf_pkg_active; corrected in the
+ * continuation session after the real-import test showed the payload level) with <packages>/store/<id>/<version>/ as
+ * an engineering fallback (INTERFACE_REQUIREMENTS IR-04 proposes a host resolver for active data packages). Below,
+ * "<v>/" means that resolved version directory:
  *   fonts      store/font.base/1.0.0/fonts/                               exact pin BBS_FONT_PACKAGE_VERSION
  *   templates  store/<template_id>/<template_version>/template.json       one package per template version, or
  *              store/bb.tpl.core/<v>/templates/<template_id>/<template_version>/template.json (pack)
@@ -14,12 +16,19 @@
 #include <stdlib.h>
 #include <string.h>
 
+/* store/<id>/<version>/payload when the package manager installed it, else store/<id>/<version> */
+static void version_dir(const char *pkgdir, const char *version, char *out, size_t cap) {
+    char v[1100], pl[1100];
+    bbs_join(v, sizeof v, pkgdir, version); bbs_join(pl, sizeof pl, v, "payload");
+    snprintf(out, cap, "%s", bbs_is_dir(pl) ? pl : v);
+}
+
 int bbs_font_dirs(bbf_module_inst *m, char (*dirs)[1100], int cap) {
     int n = 0; char p[1100], q[1100];
     if (m->packages_root[0] && n < cap) {
         char st[1100]; bbs_join(st, sizeof st, m->packages_root, "store");
         bbs_join(p, sizeof p, st, BBS_FONT_PACKAGE);
-        bbs_join(q, sizeof q, p, BBS_FONT_PACKAGE_VERSION);
+        version_dir(p, BBS_FONT_PACKAGE_VERSION, q, sizeof q);
         bbs_join(p, sizeof p, q, "fonts");
         if (bbs_is_dir(p)) snprintf(dirs[n++], 1100, "%s", p);
     }
@@ -43,7 +52,7 @@ int bbs_find_template(bbf_module_inst *m, const char *id, const char *version, c
     if (!m->packages_root[0]) return 0;
     char a[1100], b[1100], f[1100], st[1100];
     bbs_join(st, sizeof st, m->packages_root, "store");
-    bbs_join(a, sizeof a, st, id); bbs_join(b, sizeof b, a, version); bbs_join(f, sizeof f, b, "template.json");
+    bbs_join(a, sizeof a, st, id); version_dir(a, version, b, sizeof b); bbs_join(f, sizeof f, b, "template.json");
     if (try_template(f, sha, json, &mismatch)) { snprintf(dir, dcap, "%s", b); return 1; }
     bbs_join(a, sizeof a, st, BBS_TEMPLATE_PACK);
     char (*vers)[256] = (char (*)[256])calloc(64, 256);
@@ -51,7 +60,7 @@ int bbs_find_template(bbf_module_inst *m, const char *id, const char *version, c
     int nv = bbs_list_dir(a, vers, 64);
     for (int i = nv - 1; i >= 0; i--) {   /* newest pack version first (lexicographic order of directory names) */
         char p1[1100], p2[1100], p3[1100], p4[1100];
-        bbs_join(p1, sizeof p1, a, vers[i]); bbs_join(p2, sizeof p2, p1, "templates"); bbs_join(p3, sizeof p3, p2, id);
+        version_dir(a, vers[i], p1, sizeof p1); bbs_join(p2, sizeof p2, p1, "templates"); bbs_join(p3, sizeof p3, p2, id);
         bbs_join(p4, sizeof p4, p3, version); bbs_join(f, sizeof f, p4, "template.json");
         if (try_template(f, sha, json, &mismatch)) { snprintf(dir, dcap, "%s", p4); free(vers); return 1; }
     }

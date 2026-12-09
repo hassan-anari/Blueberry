@@ -1162,6 +1162,7 @@ static int seek_identity(tctx *t, const char *name, int *checked) {
 }
 static int t_seek_reordered(tctx *t) {
     int ran = 0, checked = 0;
+    CHECK(t, !t->minimal || (have_fx(t, "hevc_opengop.mp4") && have_fx(t, "hevc_aac.mp4")), "HEVC seek fixtures missing (generator failure)");
     ran |= seek_identity(t, "hevc_opengop.mp4", &checked);
     ran |= seek_identity(t, "hevc_aac.mp4", &checked);
     ran |= seek_identity(t, "cfr_h264_aac.mp4", &checked);

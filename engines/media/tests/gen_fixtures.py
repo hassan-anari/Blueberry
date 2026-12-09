@@ -90,9 +90,21 @@ if run("_rot_src.mp4", lav + ["testsrc2=size=320x180:rate=30:duration=2"] + h264
         run(f"rotated{deg}_h264.mp4", ["-display_rotation:v:0", str((360 - deg) % 360), "-i", base_rot, "-c", "copy"], H264, f"display matrix {deg} cw")
     os.remove(base_rot)
     manifest["fixtures"].pop("_rot_src.mp4", None)
-run("hevc_aac.mp4", lav + ["testsrc2=size=320x240:rate=24:duration=2"] + lav + ["sine=frequency=500:sample_rate=48000:duration=2"] +
-    (["-c:v", "libkvazaar", "-kvazaar-params", "threads=0,owf=0,preset=ultrafast"] if HEVC == "libkvazaar" else ["-c:v", "libx265", "-x265-params", "log-level=error"] if HEVC else []) +
-    ["-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", "-tag:v", "hvc1"], HEVC)
+def run_variants(name, variants, need, note):
+    """the BtbN kvazaar build intermittently crashes (0xC0000005) on some parameter sets: try fixed alternatives, record
+    the one used; every attempt is deterministic"""
+    for i, args in enumerate(variants):
+        if run(name, args, need, note + (" [variant %d]" % i if i else "")):
+            manifest["skipped"].pop(name, None)
+            return True
+    return False
+
+
+KVZ = ["threads=0,owf=0,preset=ultrafast,qp=22", "threads=0,owf=0,preset=ultrafast,qp=8", "threads=0,owf=0,preset=superfast,qp=22",
+       "threads=0,owf=0,preset=ultrafast"]
+run_variants("hevc_aac.mp4", [lav + ["testsrc2=size=320x240:rate=24:duration=2"] + lav + ["sine=frequency=500:sample_rate=48000:duration=2"] +
+             (["-c:v", "libkvazaar", "-kvazaar-params", k] if HEVC == "libkvazaar" else ["-c:v", "libx265", "-x265-params", "log-level=error"] if HEVC else []) +
+             ["-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", "-tag:v", "hvc1"] for k in (KVZ if HEVC == "libkvazaar" else [""])], HEVC, "HEVC + AAC")
 run("av1_10bit.mkv", lav + ["testsrc2=size=320x180:rate=24:duration=1"] +
     (["-c:v", AV1] + (["-preset", "12"] if AV1 == "libsvtav1" else ["-cpu-used", "8"] if AV1 == "libaom-av1" else [])) + ["-pix_fmt", "yuv420p10le", "-an"] if AV1 else [], AV1)
 run("vp9_opus.webm", lav + ["testsrc2=size=320x240:rate=30:duration=2"] + lav + ["sine=frequency=700:sample_rate=48000:duration=2"] +
@@ -106,10 +118,13 @@ run("ramp48k_f32.wav", lav + ["aevalsrc='n/480000':s=48000:d=2"] + ["-c:a", "pcm
 run("fine_tb_h264.mp4", lav + ["testsrc2=size=160x120:rate=30000/1001:duration=2"] + h264_args(30) + ["-an", "-video_track_timescale", "3000000"],
     H264, "29.97 fps in a 3 MHz track time base")
 if HEVC == "libkvazaar":
-    for prm in ("threads=0,owf=0,preset=ultrafast,gop=8,period=24,open-gop=1", "threads=0,owf=0,preset=ultrafast,gop=8,period=24"):
-        if run("hevc_opengop.mp4", lav + ["testsrc2=size=160x120:rate=25:duration=4"] + ["-c:v", "libkvazaar", "-kvazaar-params", prm,
-               "-pix_fmt", "yuv420p", "-tag:v", "hvc1", "-an"], HEVC, "reordered random-access HEVC (" + prm + ")"):
-            break
+    # random-access GOP with reordering and leading pictures (same parameter family as the QA generator)
+    run_variants("hevc_opengop.mp4", [lav + ["testsrc2=size=160x120:rate=25:duration=4"] + ["-c:v", "libkvazaar", "-kvazaar-params", prm,
+                 "-pix_fmt", "yuv420p", "-tag:v", "hvc1", "-an"] for prm in (
+                     "threads=0,owf=0,preset=ultrafast,qp=8,gop=8,period=24,open-gop=1",
+                     "threads=0,owf=0,preset=ultrafast,qp=22,gop=8,period=24,open-gop=1",
+                     "threads=0,owf=0,preset=ultrafast,qp=8,gop=8,period=24",
+                     "threads=0,owf=0,preset=ultrafast,gop=8")], HEVC, "reordered random-access HEVC (kvazaar)")
 elif HEVC:
     run("hevc_opengop.mp4", lav + ["testsrc2=size=160x120:rate=25:duration=4"] + ["-c:v", "libx265", "-x265-params",
         "log-level=error:keyint=24:min-keyint=24:open-gop=1:bframes=3", "-pix_fmt", "yuv420p", "-tag:v", "hvc1", "-an"], HEVC, "open-GOP HEVC (CRA + RASL)")

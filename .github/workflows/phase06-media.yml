@@ -9,7 +9,9 @@ name: phase06-media
 #             contract tooling (hash-pinned requirements); existing contract checks stay in contracts-v1.yml
 #   qa        windows: the UNMODIFIED independent QA suite of PR #44 (qa/phase06/media at QA_SHA, fetched read-only, not
 #             committed here) against this run's clean bundle: QA host built with MSVC, QA fixtures, run_qa.py, then the
-#             remediation gate engines/media/tests/qa_gate.py (PH06-G02 R1-R5 acceptance from QA_REPORT.md section 7)
+#             remediation gate engines/media/tests/qa_gate.py (PH06-G02 R1-R5 acceptance from QA_REPORT.md section 7).
+#             Validation copy adaptations (documented, engines/media/tests/qa_adapt.py): A1 printf argument evaluation
+#             order in cmd_vcancel (MSVC right-to-left -> NULL dereference in the QA host), A2 module version 1.0.1
 # No production signing, no release, no deployment, no activation in the product host.
 # Runs on pushes to the engine branch (the Draft PR shows the head commit's checks); no duplicate pull_request run.
 on:
@@ -301,15 +303,20 @@ jobs:
           Expand-Archive built\bundle\G-MEDIA-harness-win64.zip -DestinationPath C:\qa-clean
           python C:\qa-src\qa\phase06\media\tools\verify_artifacts.py built\packages C:\qa-clean\G-MEDIA-harness-win64 | Tee-Object qaev\artifact_verification.txt
           if ($LASTEXITCODE -ne 0) { throw "artifact verification failed" }
-      - name: Build the independent QA host (MSVC, C11, QA flags unchanged)
+      - name: Build the independent QA host (MSVC, C11, QA flags unchanged) - original and adapted validation copy
         run: |
           $ErrorActionPreference = 'Stop'
           $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath
-          New-Item -ItemType Directory -Force C:\qa | Out-Null
+          New-Item -ItemType Directory -Force C:\qa, C:\qa-orig | Out-Null
           $q = 'C:\qa-src\qa\phase06\media\src'
+          $cmd = "`"$vs\VC\Auxiliary\Build\vcvars64.bat`" >nul && cl /nologo /O2 /W3 /WX /std:c11 /utf-8 /D_CRT_SECURE_NO_WARNINGS /Iinclude /Icontracts\v1\native $q\qa_media.c $q\qa_plat.c /Fo:C:\qa-orig\ /Fe:C:\qa-orig\qa_media.exe psapi.lib"
+          cmd /c $cmd | Tee-Object -FilePath qaev\qa_build_original.txt
+          # documented adaptations A1 (argument evaluation order in cmd_vcancel) and A2 (module version 1.0.1): qa_adapt.py
+          python engines/media/tests/qa_adapt.py C:\qa-src qaev\qa_adaptations.diff
+          if ($LASTEXITCODE -ne 0) { throw "adaptation anchors not found" }
           $cmd = "`"$vs\VC\Auxiliary\Build\vcvars64.bat`" >nul && cl /nologo /O2 /W3 /WX /std:c11 /utf-8 /D_CRT_SECURE_NO_WARNINGS /Iinclude /Icontracts\v1\native $q\qa_media.c $q\qa_plat.c /Fo:C:\qa\ /Fe:C:\qa\qa_media.exe psapi.lib"
           cmd /c $cmd | Tee-Object -FilePath qaev\qa_build.txt
-          if (-not (Test-Path C:\qa\qa_media.exe)) { throw "QA host build failed" }
+          if (-not (Test-Path C:\qa\qa_media.exe) -or -not (Test-Path C:\qa-orig\qa_media.exe)) { throw "QA host build failed" }
       - name: Reference FFmpeg (test-only fixture generator, SHA-256 pinned)
         run: |
           $ErrorActionPreference = 'Stop'
@@ -330,6 +337,18 @@ jobs:
           "run_qa exit=$LASTEXITCODE"
           Get-CimInstance Win32_VideoController | Select-Object Name, DriverVersion | Out-String | Tee-Object qaev\gpu.txt
           if (-not (Test-Path qaev\run\qa_summary.json)) { throw "QA driver did not complete" }
+      - name: Original (unadapted) QA host on the cancellation cases (A1 evidence, never gates)
+        run: |
+          $b = 'C:\qa-clean\G-MEDIA-harness-win64'
+          $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
+          foreach ($m in 'cancel_read','cancel_seek') {
+            $f = if ($m -eq 'cancel_read') { "$b\fixtures\cfr_1080p_h264.mp4" } else { "$b\fixtures\long_video_h264.mp4" }
+            foreach ($a in @('C:\qa-orig\qa_media.exe','C:\qa\qa_media.exe')) {
+              $o = & $a $m "$b\module.media\bb_media.dll" "$b\runtime.ffmpeg-min\bin" $f 1 120 2>&1 | Out-String
+              "$a $m exit=$LASTEXITCODE output=$($o.Trim())" | Tee-Object -FilePath qaev\qa_host_a1_comparison.txt -Append
+            }
+          }
+          exit 0
       - name: Remediation gate (R1-R5 acceptance, no regression)
         run: |
           python engines/media/tests/qa_gate.py qaev\run

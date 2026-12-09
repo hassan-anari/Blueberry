@@ -132,9 +132,11 @@ works before installation.
   not a runtime fallback.
 - RTL: help cards and walkthrough callouts mirror layout; route ids, file formats and Latin product names are wrapped
   in bidi isolates; numbers per locale setting.
-- Keyboard: help search (Ctrl+F1 proposed, owner to confirm), Tab order through cards, Enter activates the primary
-  action, Esc closes a walkthrough; walkthrough Next/Back via Alt+→/Alt+← (mirrored in RTL); focus returns to the
-  composer on exit.
+- Keyboard (OD-AB-13 as amended; checked against the shell shortcut registry: Ctrl+K search, Ctrl+J dock,
+  Alt+←/→ router history, Ctrl+Shift+L showcase): F1 opens local help with focus in its search field; Tab order
+  through cards; Enter activates the primary action; Esc closes a walkthrough; walkthrough Next/Back/Exit are
+  buttons in the callout (PageDown/PageUp step only while the callout has focus, so router history keys are never
+  shadowed); focus returns to the composer on exit.
 - Screen readers: each card has a UIA name/description from the same strings; walkthrough step changes are announced
   (live region); highlighted anchor receives programmatic focus only after the user presses Next.
 - Visual: accepted design system (VISUAL_DIRECTION, THEME_AND_BRANDING); highlight uses the focus ring token, no new

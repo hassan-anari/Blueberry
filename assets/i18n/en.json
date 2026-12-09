@@ -406,5 +406,6 @@
  "ov05.trust": "Packages are installed only when their signature verifies against a trusted key; a failed verification activates nothing.",
  "ov05.not_now": "Not now",
  "ov05.install": "Install",
- "ov05.installing": "installing resources"
+ "ov05.installing": "installing resources",
+ "shell.search_short": "Search"
 }

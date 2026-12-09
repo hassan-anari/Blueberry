@@ -76,6 +76,11 @@ if(BB_UI_NATIVE)
     target_link_libraries(test_ui_live_services PRIVATE cui::cui)
     set_tests_properties(test_ui_live_services PROPERTIES TIMEOUT 300)
   endif()
+  # Phase 03 UI-POLISH-04..07: tooltips (CUI patch 0006), header icon buttons, shared Back, Overview header
+  bb_add_test(test_ui_header ui test_ui_header.c)
+  target_compile_definitions(test_ui_header PRIVATE BB_UI_EVIDENCE="${BB_UI_EVIDENCE}")
+  target_link_libraries(test_ui_header PRIVATE cui::cui)
+  set_tests_properties(test_ui_header PROPERTIES TIMEOUT 300)
   # secure system DLL loading (CUI patch 0005): pure checks everywhere, loader + planted-DLL checks on Windows
   bb_add_test(test_ui_sysdll ui test_ui_sysdll.c)
   target_link_libraries(test_ui_sysdll PRIVATE cui::cui)

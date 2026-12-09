@@ -434,7 +434,7 @@ static void topbar(bb_shell *sh) {
             cui_gap(ui, 6);
         }
         cui_row(ui, .gap = 4, .align = CUI_ALIGN_CENTER, .id = "topbar-actions") {
-            if (bb_icon_btn(sh, "hdr-search", CUI_ICON_SEARCH, bb_t(sh, "shell.search"), "Ctrl K", false, sh->search_open))
+            if (bb_icon_btn(sh, "hdr-search", CUI_ICON_SEARCH, bb_t(sh, "shell.search_short"), "Ctrl K", false, sh->search_open))
                 sh->search_open = true;
             /* OV-03 triggers: one overlay state (bb_shell_jobs.c); the same trigger toggles, the other switches the tab */
             bb_overlay_trigger(sh, BB_OV_TRIGGER_JOBS, BB_OV_JOBS,

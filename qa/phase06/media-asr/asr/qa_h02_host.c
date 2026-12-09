@@ -159,7 +159,7 @@ static char *treq(const char *model, int64_t total, int64_t start_us) {
              "\"deadline_ms\":null,\"input\":{\"schema\":\"blueberry.asr_transcribe_request.v1\",\"transcript_id\":\"6b000000-%04x-4000-8000-%012x\",\"content_id\":null,"
              "\"source\":{\"asset_id\":\"6c000000-%04x-4000-8000-%012x\",\"asset_sha256\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\","
              "\"audio_stream\":0,\"range_us\":null},\"audio\":{\"transport\":\"host_pcm_stream\",\"sample_rate\":16000,\"channels\":1,"
-             "\"sample_format\":\"f32\",\"total_frames\":%s,\"start_us\":%lld},\"language\":\"fa\",\"model_package_id\":\"%s\",\"word_timing\":\"native\"}}",
+             "\"sample_format\":\"f32\",\"total_frames\":%s,\"start_us\":%lld},\"language\":\"fa\",\"model_package_id\":\"%s\",\"word_timing\":\"required\"}}",
              c & 0xffff, c, c & 0xffff, c, c & 0xffff, c, tot, (long long)start_us, model);
     return b;
 }
@@ -189,8 +189,15 @@ static int one(host *h, const char *id, const char *model, src *s, int64_t decla
     rc = h->t->transcribe(h->m, req, &s->pcm, &bp, &out, err, sizeof err);
     tend = now_ms();
     t0 = tend - t0;
+    if (out) {
+        /* copy, then release the producer-owned result first: a held result is counted in active_work */
+        FILE *f;
+        char *cp = _strdup(out);
+        h->t->free_mem(out);
+        out = cp;
+        snprintf(p, sizeof p, "%s\\out\\%s.json", g_outdir, id); f = fopen(p, "wb"); if (f) { fputs(out, f); fclose(f); }
+    }
     idle = wait_idle(h, 15000);
-    if (out) { FILE *f; snprintf(p, sizeof p, "%s\\out\\%s.json", g_outdir, id); f = fopen(p, "wb"); if (f) { fputs(out, f); fclose(f); } }
     fprintf(g_cases, "{\"id\":\"%s\",\"model\":\"%s\",\"rc\":%d,\"start_us\":%lld,\"declared\":%lld,\"reads\":%lld,\"frames\":%lld,"
                      "\"reads_after_end\":%lld,\"over_max\":%lld,\"drain_ms\":%d,\"active_after\":%d,\"ms\":%.1f,\"cancel_ms\":%.1f,\"out\":%s,\"err\":",
             id, model, rc, (long long)s->pcm.start_us, (long long)declared_req, (long long)s->reads, (long long)s->frames,
@@ -204,7 +211,7 @@ static int one(host *h, const char *id, const char *model, src *s, int64_t decla
     fflush(g_cases);
     printf("%-24s rc=%d reads=%lld frames=%lld %.0f ms %s\n", id, rc, (long long)s->reads, (long long)s->frames, t0, err);
     fflush(stdout);
-    if (keep) *keep = out; else if (out) h->t->free_mem(out);
+    if (keep) *keep = out; else free(out);
     free(req);
     return rc;
 }
@@ -302,12 +309,12 @@ static int f2(const char *list, const char *target, const char *alt, int iters) 
         if (!pcm) continue;
         if (host_load(&h) != BBF_OK) return 2;
         src_init(&s, pcm, n, n, n, 0); one(&h, "F2_ref_signed", M15, &s, n, NULL, NULL, &r15);
-        free(ref15); ref15 = words_text(r15); if (r15) h.t->free_mem(r15);
+        free(ref15); ref15 = words_text(r15); free(r15);
         host_unload(&h);
         /* the alternative's own text, loaded through its own (signed) pack */
         if (host_load(&h) != BBF_OK) return 2;
         src_init(&s, pcm, n, n, n, 0); one(&h, "F2_ref_alt_own_pack", "bb.asr.fa.shenava-rizeh-v1.6", &s, n, NULL, NULL, &r16);
-        free(ref16); ref16 = words_text(r16); if (r16) h.t->free_mem(r16);
+        free(ref16); ref16 = words_text(r16); free(r16);
         host_unload(&h);
         /* control: the alternative placed where the signed file is expected (stable, no race) -> refused */
         DeleteFileA(target); CopyFileA(alt, target, FALSE);
@@ -334,7 +341,7 @@ static int f2(const char *list, const char *target, const char *alt, int iters) 
         else if (rc == BBF_OK) okother++;
         else if (rc == BBF_E_VERIFY) verify++;
         else other++;
-        if (out) h.t->free_mem(out);
+        free(out);
         free(o);
         host_unload(&h);
     }
@@ -401,6 +408,58 @@ static int fc(const char *wav) {
     return 0;
 }
 
+
+/* ------------------------------------------------------------------ LC: drain after cancellation (original QA Q195 scenario, repeated) */
+static volatile int *g_lc_flag;
+static int g_lc_delay;
+static DWORD WINAPI lc_cancel(LPVOID u) { (void)u; Sleep((DWORD)g_lc_delay); *g_lc_flag = 1; return 0; }
+static int lc(const char *wav, int iters) {
+    int64_t n;
+    float *pcm = read_wav(wav, &n);
+    int i;
+    if (!pcm) return 2;
+    for (i = 0; i < iters; i++) {
+        host h;
+        src s;
+        volatile int cancel = 0;
+        char *req, *out = NULL, err[512] = "";
+        bbf_progress bp;
+        prog pg;
+        HANDLE th;
+        int rc, aw, aw2, drain, refused;
+        double t0, tret;
+        if (host_load(&h) != BBF_OK) return 2;
+        src_init(&s, pcm, n, 5LL * 60 * SR, 5LL * 60 * SR, 0);
+        req = treq(M15, 5LL * 60 * SR, 0);
+        memset(&pg, 0, sizeof pg);
+        bp.user = &pg; bp.report = prep; bp.cancel = &cancel;
+        g_lc_flag = &cancel; g_lc_delay = 2500;
+        th = CreateThread(NULL, 0, lc_cancel, NULL, 0, NULL);
+        log_reset();
+        t0 = now_ms();
+        rc = h.t->transcribe(h.m, req, &s.pcm, &bp, &out, err, sizeof err);
+        tret = now_ms();
+        WaitForSingleObject(th, INFINITE); CloseHandle(th);
+        aw = (int)h.d->active_work(h.m);
+        if (out) h.t->free_mem(out);
+        aw2 = (int)h.d->active_work(h.m);
+        refused = -1;
+        if (aw2 > 0) { h.d->destroy(h.m); refused = h.d->query(h.m, BBF_CAP_ASR_V1) != NULL; }  /* must be refused while busy */
+        drain = refused == 0 ? -2 : wait_idle(&h, 60000);
+        fprintf(g_cases, "{\"id\":\"LC_%03d\",\"rc\":%d,\"result\":%s,\"active_after_return\":%d,\"active_after_free\":%d,\"destroy_refused\":%d,"
+                         "\"drain_ms\":%d,\"return_ms\":%.1f,\"reads\":%lld,\"frames\":%lld,\"log\":",
+                i, rc, out ? "true" : "false", aw, aw2, refused, drain, tret - t0, (long long)s.reads, (long long)s.frames);
+        EnterCriticalSection(&g_cs); jstr(g_cases, g_log); LeaveCriticalSection(&g_cs);
+        fputs("}\n", g_cases); fflush(g_cases);
+        printf("LC_%03d rc=%d result=%d active %d->%d destroy_refused=%d drain=%d ms\n", i, rc, out != NULL, aw, aw2, refused, drain);
+        fflush(stdout);
+        if (drain >= 0) { h.d->destroy(h.m); h.m = NULL; FreeLibrary(h.lib); }
+        free(req);
+        if (drain < 0) return 3;
+    }
+    return 0;
+}
+
 int main(int argc, char **argv) {
     const char *cmd = argc > 1 ? argv[1] : "", *wav = NULL, *list = NULL, *target = NULL, *alt = NULL;
     int i, iters = 40, rc = 2;
@@ -424,6 +483,7 @@ int main(int argc, char **argv) {
     if (!strcmp(cmd, "f1") && wav) rc = f1(wav);
     else if (!strcmp(cmd, "f2") && list && target && alt) rc = f2(list, target, alt, iters);
     else if (!strcmp(cmd, "fc") && wav) rc = fc(wav);
+    else if (!strcmp(cmd, "lc") && wav) rc = lc(wav, iters);
     else fprintf(stderr, "usage: qa_h02_host f1|f2|fc ...\n");
     fclose(g_cases);
     return rc;

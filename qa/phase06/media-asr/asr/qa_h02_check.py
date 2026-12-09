@@ -116,7 +116,7 @@ def check_f1(d, vr, vt):
             f"rc {c[cid]['rc']}, start_us {exp}, declared {c[cid]['declared']}, max time {mx} (limit {MAXUS}), "
             f"limit - max = {None if mx is None else MAXUS - mx}, schema errors {len(e)}")
     ex = out(d, "F1_exact_limit")
-    if ex:
+    if ex and ex.get("output"):
         mx = max(all_times(ex["output"]))
         rec("F1-tight", "INFO", "exact-limit stream: largest emitted time vs the maximum",
             f"stream end = {c['F1_exact_limit']['start_us'] + L} = 2^53-1; largest word/segment time {mx} ({MAXUS - mx} us below)")

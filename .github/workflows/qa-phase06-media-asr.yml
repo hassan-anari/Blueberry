@@ -202,10 +202,18 @@ jobs:
           "fc_exit=$LASTEXITCODE" | Tee-Object -Append ev/fc.txt
           if ($s -ne $env:FC_FIXTURE_SHA256) { "fixture_mismatch" | Tee-Object -Append ev/fc.txt }
           $global:LASTEXITCODE = 0
+      - name: "A4b lifecycle: original Q195 scenario repeated (cancel at 2.5 s, drain, premature destroy) - 1.0.1 and 1.0.0"
+        run: |
+          $clip = (Get-Content clips.tsv -TotalCount 1).Split("`t")[1]
+          bin/qa_h02_host.exe lc --module (Resolve-Path art/bb_asr.dll) --packages (Resolve-Path dist/store) --wav $clip --iters 12 --out h02lc 2>&1 | Tee-Object ev/lc.txt
+          "lc_exit=$LASTEXITCODE" | Tee-Object -Append ev/lc.txt
+          bin/qa_h02_host.exe lc --module (Resolve-Path artprev/bb_asr.dll) --packages (Resolve-Path dist/store) --wav $clip --iters 12 --out h02lcprev 2>&1 | Tee-Object ev/lcprev.txt
+          "lc_exit=$LASTEXITCODE" | Tee-Object -Append ev/lcprev.txt
+          $global:LASTEXITCODE = 0
       - name: Collect evidence (no weights)
         if: always()
         run: |
-          foreach ($d in 'h02f1', 'h02f2', 'h02f2neg', 'h02fc') { if (Test-Path $d) { Copy-Item "$d/cases.jsonl" "ev/$d.cases.jsonl"; if (Test-Path "$d/out") { Compress-Archive -Path "$d/out/*" -DestinationPath "ev/$d.out.zip" -Force } } }
+          foreach ($d in 'h02f1', 'h02f2', 'h02f2neg', 'h02fc', 'h02lc', 'h02lcprev') { if (Test-Path $d) { Copy-Item "$d/cases.jsonl" "ev/$d.cases.jsonl"; if (Test-Path "$d/out") { Compress-Archive -Path "$d/out/*" -DestinationPath "ev/$d.out.zip" -Force } } }
           if (Test-Path qasuite/out) { Copy-Item qasuite/results.jsonl ev/suite_results.jsonl; Compress-Archive -Path qasuite/out/* -DestinationPath ev/suite_outputs.zip -Force }
           if (Get-ChildItem -Recurse ev -Include *.tzf,*.tzf.gz,*.onnx,*.onnx.gz) { throw "weight in evidence" }
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
@@ -217,7 +225,7 @@ jobs:
       - name: Gate A
         run: |
           $f = @()
-          foreach ($p in @(@('suite.txt', 'suite_exit=0'), @('qa_check.txt', 'check_exit=0'), @('qa_pkg.txt', 'pkg_exit=0'), @('f1.txt', 'f1_exit=0'), @('f2.txt', 'f2_exit=0'), @('fc.txt', 'fc_exit=0'))) {
+          foreach ($p in @(@('suite.txt', 'suite_exit=0'), @('qa_check.txt', 'check_exit=0'), @('qa_pkg.txt', 'pkg_exit=0'), @('f1.txt', 'f1_exit=0'), @('f2.txt', 'f2_exit=0'), @('fc.txt', 'fc_exit=0'), @('lc.txt', 'lc_exit=0'))) {
             if (-not (Select-String -Path "ev/$($p[0])" -Pattern $p[1] -Quiet)) { $f += $p[0] }
           }
           if ($f) { throw "Gate A failing parts: $($f -join ', ')" }

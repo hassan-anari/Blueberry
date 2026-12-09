@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import logging
+import os
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
@@ -52,7 +53,8 @@ def create_app() -> FastAPI:
     @app.exception_handler(Exception)
     async def internal(request: Request, exc: Exception):
         tid = getattr(request.state, "trace_id", new_trace_id())
-        log.error("internal error trace_id=%s type=%s", tid, type(exc).__name__)
+        log.error("internal error trace_id=%s type=%s", tid, type(exc).__name__,
+                  exc_info=os.environ.get("BLUEBERRY_LOG_TRACEBACKS") == "1")   # tests only; never in Problems
         return _problem_response(problem("internal_error", tid))
 
     @app.get("/healthz", include_in_schema=False)

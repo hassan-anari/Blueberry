@@ -201,15 +201,15 @@ def _check_refs(conn, kind, data, ws, brand, op):
         t = data["target"]
         ids.append((t["kind"], t["id"]))
     for k, i in ids:
-        row = db.one(conn, """SELECT kind FROM entity_heads WHERE id=:i AND (:k IS NULL OR kind=:k)
-                              AND workspace_id=:w AND brand_id IS NOT DISTINCT FROM :b LIMIT 1""",
+        row = db.one(conn, """SELECT kind FROM entity_heads WHERE id=:i AND (CAST(:k AS text) IS NULL OR kind=CAST(:k AS text))
+                              AND workspace_id=:w AND brand_id IS NOT DISTINCT FROM CAST(:b AS uuid) LIMIT 1""",
                      i=i, k=k, w=ws, b=brand)
         if row is None:
             raise _blocked(op, "dependency_missing")
     if kind == "approval":
         t = data["target"]
         rev = db.one(conn, """SELECT sha256 FROM entity_revisions WHERE kind=:k AND id=:i AND rev=:r AND workspace_id=:w
-                              AND brand_id IS NOT DISTINCT FROM :b""", k=t["kind"], i=t["id"], r=t["rev"], w=ws, b=brand)
+                              AND brand_id IS NOT DISTINCT FROM CAST(:b AS uuid)""", k=t["kind"], i=t["id"], r=t["rev"], w=ws, b=brand)
         if rev is None or ("sha256" in t and rev["sha256"] != t["sha256"]):
             raise _blocked(op, "dependency_missing")
 

@@ -147,10 +147,9 @@ def revoke_sessions(conn, account_id, reason: str, *, only: str | None = None, k
         params["dev"] = device
     rows = db.all_(conn, f"UPDATE sessions SET revoked_at=:t, revoke_reason=:r WHERE {' AND '.join(clauses)} RETURNING id",
                    **params)
-    ids = [str(r["id"]) for r in rows]
-    if ids:
-        db.exec_(conn, "DELETE FROM access_tokens WHERE session_id = ANY(CAST(:ids AS uuid[]))", ids=ids)
-    return len(ids)
+    # Access-token rows stay until they expire, so a token of a revoked session answers session_revoked
+    # (clear tokens, sign in again) rather than a generic unauthenticated.
+    return len(rows)
 
 
 def login(body: dict) -> dict:

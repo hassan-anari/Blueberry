@@ -129,7 +129,10 @@ $ld = Join-Path $ProfileRoot 'logs'
 if (Test-Path -LiteralPath $ld) {
   Get-ChildItem -LiteralPath $ld -File | Sort-Object LastWriteTimeUtc -Descending | Select-Object -First 3 | ForEach-Object {
     $lines = Get-Content -LiteralPath $_.FullName -Tail 400 | Where-Object { $_ -match '\[pkg\]|packages|registry|BBF_E_' } | Select-Object -Last 40
-    $logs += [ordered]@{ file = $_.Name; matching_lines = @($lines) }
+    # Get-Content attaches PSPath/PSParentPath/PSChildName/PSDrive/PSProvider/ReadCount notes to every line, and
+    # Windows PowerShell 5.1 ConvertTo-Json serialises them as objects. Plain strings only (PH03 A, owner finding).
+    $plain = [string[]]@($lines | ForEach-Object { [string]$_.ToString() })
+    $logs += [ordered]@{ file = $_.Name; matching_lines = $plain }
   }
 }
 $report = [ordered]@{

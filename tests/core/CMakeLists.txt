@@ -58,3 +58,7 @@ add_test(NAME test_app_quarantine COMMAND test_app_compose quarantine)
 set_tests_properties(test_app_compose_real test_app_quarantine PROPERTIES LABELS core TIMEOUT 120)
 bb_add_test(test_ui_context core test_ui_context.c)
 target_compile_definitions(test_ui_context PRIVATE BB_REAL_UI=$<BOOL:${BB_UI_NATIVE}>)
+# PH03 CR-D1 (N-13) through the composition root (A-CORE)
+bb_add_test(test_app_n13 core test_app_n13.c)
+target_compile_definitions(test_app_n13 PRIVATE BB_TEST_WORK_DIR="${CMAKE_BINARY_DIR}/test-work"
+  BB_REAL_PACKAGES=$<AND:$<BOOL:${BB_STORAGE_REAL}>,$<BOOL:${BB_PACKAGES_REAL}>>)

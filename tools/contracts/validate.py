@@ -258,6 +258,22 @@ def check_states(c):
             seq = s["states"]
             valid = seq[0] in m["initial"] and all((a, b) in allowed for a, b in zip(seq, seq[1:]))
             ck.ok(valid == s["valid"], f"state sequence {s['name']}: expected valid={s['valid']}")
+        # O-OD2 parity: the policy's obsoleted_by_resolution edges are exactly the reference model's, and the model
+        # obsoletes only proven unsent/no-effect ops (never an uncertain or applied one)
+        ob = sm["outbox_op"]
+        edges = {(t["from"], t["to"]) for t in ob["transitions"] if t["on"] == "obsoleted_by_resolution"}
+        ck.ok(edges == {(f, refmodel.OUTBOX_OBSOLETE_TO) for f in refmodel.OUTBOX_OBSOLETE_FROM},
+              f"outbox_op obsoleted_by_resolution edges {sorted(edges)} != reference model")
+        ck.ok(all(t.get("since_phase") == 3 and t.get("guard") for t in ob["transitions"] if t["on"] == "obsoleted_by_resolution"),
+              "obsoleted_by_resolution edges are phase 3 and guarded")
+        states = enum_at(c, ob["schema_ref"])
+        for st in states:
+            for eff in refmodel.OUTBOX_EFFECTS:
+                to = refmodel.outbox_obsolete(st, eff)
+                ck.ok((to is not None) == ((st, "failed") in edges and eff in ("unsent", "no_effect")),
+                      f"outbox obsolete parity: state={st} effect={eff} -> {to}")
+                if to is not None:
+                    ck.ok((st, to) in edges, f"outbox obsolete {st}->{to} is not a policy edge")
 
 
 def check_isolation(c):

@@ -21,6 +21,9 @@
 #define DEV "0d1e2f3a-4b5c-4d0e-8f1a-2b3c4d5e6f7a"
 
 static const char *g_self;
+/* PH03-INT02 R3: this suite is the schema-6 (interim F-1) evidence and stays pinned to step 6; the m0007 amendment
+ * (latest schema) is covered by test_storage_m0007 */
+#define M6 6
 
 static char *q1(bbf_store *s, const char *sql, const char *a) { return bb_stg_query_json((sqlite3 *)bb_stg_test_sqlite(s), sql, "s", a); }
 static long long qi(bbf_store *s, const char *sql, const char *a) {
@@ -122,7 +125,7 @@ static int make_v5(stg_env *v, char ws[37], char b1[37], char b2[37], char cid[3
         if (bb_workspace_rename(s, &sw, 1, "v5 renamed", &r, op, &e)) { printf("rename: %s\n", e.message); return 0; }
     }
     bbf_store_close(s);
-    bb_stg_test_set_target_schema(0);
+    bb_stg_test_set_target_schema(M6);
     return 1;
 }
 
@@ -137,10 +140,10 @@ static void test_upgrade(stg_env *v) {
     char ws[37], b1[37], b2[37], cid[37], appr[37];
     char *ops5 = NULL, *steps5 = NULL;
     bbf_store *s;
-    if (!make_v5(v, ws, b1, b2, cid, appr)) { CHECK(0); bb_stg_test_set_target_schema(0); return; }
+    if (!make_v5(v, ws, b1, b2, cid, appr)) { CHECK(0); bb_stg_test_set_target_schema(M6); return; }
     bb_stg_test_set_target_schema(5);
     s = bbf_store_open(&v->cfg, ws, &e);
-    bb_stg_test_set_target_schema(0);
+    bb_stg_test_set_target_schema(M6);
     if (!s) { CHECK(0); return; }
     ops5 = q1(s, OPS_IDENTITY_SQL, "x");
     steps5 = q1(s, STEPS_SQL, "x");
@@ -185,18 +188,18 @@ static void test_interrupted(stg_env *v, const char *point) {
     bbf_error e;
     char ws[37], b1[37], b2[37], cid[37], appr[37], p[BB_STG_PATH_MAX], *ops5;
     bbf_store *s;
-    if (!make_v5(v, ws, b1, b2, cid, appr)) { CHECK(0); bb_stg_test_set_target_schema(0); return; }
+    if (!make_v5(v, ws, b1, b2, cid, appr)) { CHECK(0); bb_stg_test_set_target_schema(M6); return; }
     bb_stg_test_set_target_schema(5);
     s = bbf_store_open(&v->cfg, ws, &e);
     ops5 = s ? q1(s, OPS_IDENTITY_SQL, "x") : NULL;
     bbf_store_close(s);
-    bb_stg_test_set_target_schema(0);
+    bb_stg_test_set_target_schema(M6);
     bb_stg_join(p, sizeof p, v->root, "wsid.txt");
     stg_write_text(p, ws);
     CHECK_EQ_INT(stg_child(g_self, "open", v->root, point), 77);
     bb_stg_test_set_target_schema(5);
     s = bbf_store_open(&v->cfg, ws, &e);
-    bb_stg_test_set_target_schema(0);
+    bb_stg_test_set_target_schema(M6);
     CHECK(s && bbf_store_schema_version(s) == 5);   /* nothing of step 6 committed */
     if (s) {
         char *now = q1(s, OPS_IDENTITY_SQL, "x");
@@ -849,6 +852,7 @@ static int child(int argc, char **argv) {
 int main(int argc, char **argv) {
     stg_env v;
     g_self = stg_arg(argc, argv, 0) ? stg_arg(argc, argv, 0) : argv[0];
+    bb_stg_test_set_target_schema(M6);
     if (argc == 3) return child(argc, argv);
     stg_env_init(&v, "m0006");
     test_upgrade(&v);

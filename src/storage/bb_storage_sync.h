@@ -22,7 +22,8 @@ BBF_EXTERN_C_BEGIN
 
 #define BB_STG_SCHEMA_SYNC 5
 #define BB_STG_SCHEMA_SCOPE 6
-#define BB_STG_OBSOLETE_REASON "obsoleted_by_resolution"   /* F-1 reason (last_error) until the state-machine amendment */   /* m0006: explicit outbox scope, effect evidence, legacy purge, approval binding */
+#define BB_STG_SCHEMA_OBSOLETE_FAILED 7   /* m0007 (O-OD2): obsoleted_by_resolution is pending|blocked -> failed */
+#define BB_STG_OBSOLETE_REASON "obsoleted_by_resolution"   /* F-1 reason (last_error); schema 6 interim: blocked, schema >= 7: failed */   /* m0006: explicit outbox scope, effect evidence, legacy purge, approval binding */
 
 typedef struct bb_rev_ref { int64_t rev; char sha256[65]; } bb_rev_ref;
 

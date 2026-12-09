@@ -23,6 +23,7 @@
 #include "migrations/m0004_pin_installed.h"
 #include "migrations/m0005_sync.h"
 #include "migrations/m0006_corrections.h"
+#include "migrations/m0007_obsolete_failed.h"
 
 typedef struct bb_migration {
     int version;
@@ -45,6 +46,7 @@ static const bb_migration MIGRATIONS[] = {
     { 4, "0004_pin_installed", M0004_UP, M0004_DOWN, M0004_DOWN_EMPTY, NULL, 0 },
     { 5, "0005_sync", M0005_UP, NULL, NULL, bb_stg_m0005_backfill, 0 },
     { 6, "0006_corrections", M0006_UP, NULL, NULL, NULL, 1 },
+    { 7, "0007_obsolete_failed", M0007_UP, NULL, NULL, NULL, 0 },   /* PH03-INT02 R3: O-OD2 F-1 amendment */
 };
 #define N_MIGRATIONS ((int)(sizeof MIGRATIONS / sizeof MIGRATIONS[0]))
 

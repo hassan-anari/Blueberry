@@ -898,10 +898,15 @@ int bb_conflict_resolve(bbf_store *s, const bbf_scope *sc, const char *conflict_
         bbf_free(mine);
     }
     if (!rc && s->schema >= BB_STG_SCHEMA_SCOPE) {
-        /* later local ops carried revisions the resolution replaced. Interim (until the F-1 state-machine amendment adds
-         * pending|blocked -> failed on obsoleted_by_resolution): the existing pending -> blocked edge with
-         * resolution='obsolete', proven unsent/no-effect only (also enforced by trigger); identity and evidence kept */
-        rc = bb_stg_step_done(bb_stg_prep(s->db, "UPDATE pending_operation SET state='blocked', resolution='obsolete', last_error=?, updated_ms=?"
+        /* later local ops carried revisions the resolution replaced: obsoleted_by_resolution, proven unsent/no-effect only
+         * (also enforced by trigger); identity and evidence kept. Schema >= 7 (O-OD2 amendment, state-machines.v1 outbox_op
+         * since_phase 3): pending|blocked -> failed. Schema 6 keeps the interim form: -> blocked with resolution='obsolete'. */
+        rc = bb_stg_step_done(bb_stg_prep(s->db, s->schema >= BB_STG_SCHEMA_OBSOLETE_FAILED
+                                                 ? "UPDATE pending_operation SET state='failed', resolution='obsolete', last_error=?, updated_ms=?"
+                                                 " WHERE entity=? AND entity_id=? AND seq>(SELECT seq FROM pending_operation WHERE op_id=?)"
+                                                 " AND state IN ('pending','blocked') AND effect IN ('unsent','no_effect') AND resolution IS NOT 'obsolete'"
+                                                 " AND op_id IS NOT ? AND op_kind IS NOT NULL"
+                                                 : "UPDATE pending_operation SET state='blocked', resolution='obsolete', last_error=?, updated_ms=?"
                                                  " WHERE entity=? AND entity_id=? AND seq>(SELECT seq FROM pending_operation WHERE op_id=?)"
                                                  " AND state IN ('pending','blocked') AND effect IN ('unsent','no_effect') AND resolution IS NOT 'obsolete'"
                                                  " AND op_id IS NOT ? AND op_kind IS NOT NULL", "sIssss", BB_STG_OBSOLETE_REASON,

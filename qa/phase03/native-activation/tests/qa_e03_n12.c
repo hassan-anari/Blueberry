@@ -250,10 +250,12 @@ static void t_loading_window(void) {
                bbf_host_is_loaded(h, ID), mi.version, a, act);
         QA_CHECK(w.window_done == 1);
         /* correct: the package operation is refused while the module is being loaded (as while it is READY), or the load
-         * fails; never a module that becomes READY after its version stopped being the active, installed one */
+         * fails; never a module that becomes READY after its version stopped being the active, installed one. (Windows:
+         * the remove reports BUSY "removal stays committed" because the mapped DLL cannot be deleted - the registry
+         * change is committed all the same, so the state is judged, not the return code.) */
         QA_KNOWN(pass == 1 ? "QA-N12-2 (rollback completes while the module is LOADING)"
                            : "QA-N12-2 (the loading version is removed while the module is LOADING)",
-                 w.window_rc != BBF_OK || r != BBF_OK);
+                 !(r == BBF_OK && bbf_host_is_loaded(h, ID) && (a != 1 || strcmp(act, mi.version) != 0)));
         if (r == BBF_OK && bbf_host_is_loaded(h, ID)) {
             printf("N12-B pass=%d READY module %s while the active version is \"%s\" (active=%d)\n", pass, mi.version, act, a);
             bbf_host_unload(h, ID, 2000, &e);

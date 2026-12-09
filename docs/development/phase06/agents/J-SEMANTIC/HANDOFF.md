@@ -1,3 +1,11 @@
+# J-SEMANTIC handoff — PH06-J02 remediation (continuation of PH06-J01)
+
+**J02 status: IN PROGRESS** — see REMEDIATION_J02.md (plan, dispositions) and the J02 checkpoint log at the end of this file.
+Start: remote HEAD `d9f8dad97e91cd686bf1f62eb528efbb522d9213` verified and preserved; previous tested executable `1829bfacc33fffc56edf6b7554a3b63274d94fb2`.
+QA input: PR #58 @ `0bdc47f2865ba711a5fb88341fd66dc79faba551`, runs 48387783551 / 48392117399 (REVIEW.md, HANDOFF.md, criteria, evidence read in full).
+
+---
+
 # J-SEMANTIC handoff — PH06-J01 Persian semantic intelligence
 
 **Status: READY-FOR-INDEPENDENT-REVIEW** (2026-12-09). Draft PR #52 stays Draft; not merged, not activated, not a release.
@@ -82,3 +90,9 @@ Independent reviewer: review PR #52 at `1829bfac` + docs commits; re-run `phase0
 
 ### Checkpoint 7 (run 48366354570 @ 1829bfac) — final
 - All Windows steps PASS on AMD EPYC 7763. Tract INT8 reproduced PR #8 Windows output exactly (I2 0.0). Lifecycle PASS for both runtimes with the 2 200-word cancel. Benchmarks, cycles, PM probe, offline/clean PASS. Documentation completed in docs-only commits.
+
+## J02 checkpoint log
+
+### J02-CP0 (plan)
+- Remote HEAD before J02: `d9f8dad97e91cd686bf1f62eb528efbb522d9213` (= PR #52 head). QA PR #58 head `0bdc47f2…` fetched read-only.
+- Plan recorded in REMEDIATION_J02.md. No source change yet. Next: R1 tokenizer table generator + native normaliser.

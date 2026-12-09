@@ -1,14 +1,19 @@
-# Blueberry Media Engine — `media@1` implementation (G-MEDIA, PH06-G01)
+# Blueberry Media Engine — `media@1` implementation (G-MEDIA, PH06-G01, remediation PH06-G02)
 
 Product implementation of the optional native Media Engine against the accepted interop contract. Engine
 development only: the product host does not load it, and activation stays blocked until N-12 and the native interop
 CR are accepted.
 
+PH06-G02 (module 1.0.1, runtime 8.1.4-bb.3) resolves the independent QA findings D1–D6 of PR #44
+(`qa/phase06/media/QA_REPORT.md` at `cbf9703f`): R1 cancellation status ambiguity, R2 open-GOP/leading-picture seeks,
+R3 audio timeline across long gaps, R4 threaded software fallback, R5 rational seek targets, R6 toolchain licence
+notices. The public ABI, the shared contracts and the package architecture are unchanged.
+
 ## 1. Shape
 
 | Item | Value |
 |---|---|
-| Module | `bb_media.dll`, descriptor id `bb.media` (= `engine_manifest.json` `module_id`, fixture `manifest-media.json`), version `1.0.0` |
+| Module | `bb_media.dll`, descriptor id `bb.media` (= `engine_manifest.json` `module_id`, fixture `manifest-media.json`), version `1.0.1` (PH06-G01: 1.0.0) |
 | ABI | module ABI 1 (`bbf_module_entry`, the only export), core API 1..1, `BBF_MODULE_DESC_MIN_SIZE` honoured |
 | Capability | `media@1` → `bbf_media_v1`, `abi = BBF_INTEROP_ABI (1)`, `size = 64` (= `BBF_MEDIA_V1_MIN_SIZE` on x64); `query()` returns NULL for anything else |
 | Language / build | C99, MinGW-w64 UCRT64 GCC, `-Wall -Wextra -Werror -Wshadow -Wstrict-prototypes -Wmissing-prototypes`, `-static-libgcc` (no MinGW runtime DLLs) |
@@ -46,10 +51,21 @@ the root build.
 * `close` frees the reader; delivered buffers stay valid (§4).
 
 ### seek(r, t)
-* `t` is rational (`bbf_time`), converted with round-down; `den <= 0` or `num <= 0` ⇒ `BBF_E_ARG`; negative ⇒ start.
+* `t` is rational (`bbf_time`); `den <= 0` or `num <= 0` ⇒ `BBF_E_ARG`; negative ⇒ start. **Frame and sample
+  selection use the rational itself** (R5): video target = `floor(t` in the stream time base`)`, audio first sample =
+  `floor(t · rate)`, both with `av_rescale_q_rnd(…, AV_ROUND_DOWN)` and no microsecond round trip (sample-unit
+  seeks `{n, 1/48000}` deliver sample n; exact pts in a 3 MHz time base select that frame; a target 1 µs before a
+  frame selects the previous frame). Microseconds (floor) are used only to position the demuxer.
 * Video: key-frame seek at or before `t`, decode forward; the next `read_video` returns the **frame displayed at `t`**
-  (last frame with pts ≤ t; the first frame when `t` precedes it); a decoded look-ahead frame is kept so sequential
-  reads continue without re-decoding.
+  (last frame with pts ≤ t; the first frame when `t` precedes the first frame); a decoded look-ahead frame is kept so
+  sequential reads continue without re-decoding.
+  * **Reordered / open-GOP streams (R2).** The first packet after every seek records the key frame it landed on. When
+    the first decodable frame is already later than the target (the target is a RASL leading picture of a CRA, or the
+    index pointed past it), the reader seeks to the key frame before that one and decodes forward again (at most 8
+    times, only while the key frame moves earlier), so leading pictures become decodable and the exact frame is
+    returned.
+  * A decoded frame without a timestamp (frames drained at the end of reordered streams) gets the previous frame's
+    end (pts + duration, or the nominal frame duration) instead of being accepted as "≤ target".
 * Audio: demuxer seek 200 ms before `t` (decoder priming lands before the target), then exact trim on output samples:
   the next buffer starts at `floor(t · rate)`.
 * `t` ≥ duration ⇒ accepted; the following reads return end of stream (`BBF_E_NOT_FOUND`).
@@ -60,18 +76,24 @@ the root build.
   (= `BBF_ASR_PCM_MAX_PULL_FRAMES`) per call.
 * Decode → swresample (rate, channel count with default layouts, sample format; `rematrix_maxval = 1` so stereo→mono
   is the average and nothing clips) → bounded FIFO (≤ request + one decoded frame).
-* Time: `out->time = {sample index, {1, rate}}`; consecutive buffers are contiguous. Timestamp gaps > 20 ms and ≤ 10 s
-  are filled with silence after flushing the resampler, so the PCM timeline equals media time (ASR word times stay
-  aligned). Overlaps are not rewritten.
+* Time (R3): `out->time = {sample index, {1, rate}}` is always the **media time of the buffer's first sample**.
+  * No silent timeline compression: any timestamp gap larger than the timestamp resolution (one stream tick in output
+    samples + 2 samples of resampler rounding; ≈ 1 ms for Matroska) is handled; the resampler is flushed and restarted.
+  * Gaps up to 10 s are filled with exact silence: buffers stay contiguous (no discontinuity).
+  * Gaps over 10 s are **not** filled (bounded memory); the next buffer's `time` jumps to the media time after the gap
+    (one discontinuity; one buffer never spans it). Sequential reading and `seek()` report the same time for the
+    same media position.
+  * Overlapping timestamps (time going backwards) are not rewritten; the host adapter drops the overlap (§6.6).
 * Changing `want` between calls is allowed: the reader re-seeks to the next sample's time and continues with a new
   converter — no discontinuity (test M07).
 * Frames with invalid parameters (e.g. after a damaged packet) are skipped like decode errors; more than 64
   consecutive decode errors ⇒ `BBF_E_FORMAT`.
 * End of stream ⇒ `BBF_E_NOT_FOUND`; no audio stream ⇒ `BBF_E_UNAVAILABLE`.
 * **ASR PCM** (`asr@1` transport): `want = {16000, 1, BBF_SAMPLE_F32}` is exactly the ASR input. The host-side
-  `bbf_pcm_source_v1` reference adapter (`harness/bbm_tests.c`, `pcm_read`) pulls ≤ 30 s, copies into the engine-owned
-  `dst`, decodes at most one pull ahead, honours the host cancel flag with `BBF_CANCELLED` and signals end with
-  `BBF_OK` + `got == 0`. It is the template for the host integration (§6).
+  `bbf_pcm_source_v1` reference adapter (`harness/bbm_tests.c`, `bbm_pcm_source_init2` / `pcm_read`) pulls ≤ 30 s,
+  copies into the engine-owned `dst`, decodes at most one pull ahead, honours the host cancel flag with
+  `BBF_CANCELLED` and signals end with `BBF_OK` + `got == 0`. Its timeline rules (`start_us` from the first buffer,
+  lazily generated silence for forward jumps, dropped overlap) are the host obligations in §6.6.
 
 ### read_video(r, want_pixel_format, out)
 * Any `bbf_pixel_format` (`bgra8_premul`, `rgba8_premul`, `rgba8`, `nv12`, `i420`, `p010`); others ⇒
@@ -85,7 +107,13 @@ the root build.
 * `time = {pts, stream timebase}`, `duration` = packet duration or 0 when unknown.
 * Hardware decode (PR #4 policy): D3D11VA, then DXVA2, when the build and device provide it; the decoder's `get_format`
   falls back to software per stream; a hardware path that fails on the first packets is reopened in software. Frames
-  are downloaded to system memory. `BBF_MEDIA_HWDEC=off|auto|require` (default `auto`) is an engineering/diagnostic
+  are downloaded to system memory.
+  * **Threaded fallback (R4).** A decoder with a hardware device runs single-threaded (hardware surfaces). When the
+    device exists but the decoder refuses its format for the stream (profile unsupported, VM adapter, 10-bit/4:2:2
+    H.264, …), the first software frame triggers a re-open of the decoder in software with frame + slice threads
+    (≤ `BBM_MAX_VIDEO_THREADS`), a key-frame seek to that frame and exact continuation at it (no frame lost or
+    repeated). The log line reads `… software fallback (software decoder re-opened with N threads)`. No hardware
+    dependency is introduced; `off` never creates a device. `BBF_MEDIA_HWDEC=off|auto|require` (default `auto`) is an engineering/diagnostic
   switch; each reader logs frames by path, device and fallback reason on close.
 
 ### free_mem
@@ -122,9 +150,20 @@ the root build.
 * **Threads.** Table functions are "any"; a reader is used by one thread at a time (contract: `thread: owner`);
   different readers run concurrently (test M18: 4 threads). No UI, no network, no process spawn, no downloads.
 * **Cancellation.** `cancel_all()` (host main thread) bumps an epoch; every reader/probe started earlier returns
-  `BBF_CANCELLED` at the next packet boundary; the FFmpeg interrupt callback aborts blocking reads; partial packets
-  from an interrupted read are never decoded. Measured latency in M17 is far below 250 ms. Readers opened afterwards
-  work normally.
+  `BBF_CANCELLED` at the next packet boundary (audio, video, accurate seeks, probe fingerprint); the FFmpeg
+  interrupt callback aborts blocking reads; partial packets from an interrupted read are never decoded. Readers
+  opened afterwards work normally; a cancelled reader stays cancelled (close it).
+  * **R1 / D1 fix.** The internal decode step reports "frame decoded" as `DEC_GOT` (1000), never as `1`, which is
+    `BBF_CANCELLED`. Every caller (`video_next`, `read_video`, `audio_fill`, the hardware fallback paths) treats any
+    other non-zero result as a status and returns it, so a cancellation can no longer be taken for a decoded frame
+    (the former swscale abort / access violation and the endless accurate-seek loop with `active_work` stuck at 2).
+  * Verified by M23 (16 single-reader cancellations — sequential reads and accurate seeks, I420 and BGRA, 4 delays —
+    plus 4 concurrent mixed readers, `active_work` 0, unload/reload) and QA `cancel_read`/`cancel_seek` in separate
+    processes.
+  * **Per-reader cancellation** is not in `bbf_media_v1`: `cancel_all()` cancels every reader in the process. Proposal
+    for the interop CR (not implemented, shared contract unchanged): append
+    `int (*cancel)(bbf_media_reader *r)` to `bbf_media_v1` (min size 72 for `media@1` minor 1, thread "any",
+    makes the reader's current and later calls return `BBF_CANCELLED` until close); hosts negotiate it by table size.
 * **FFmpeg logging.** `av_log_set_level(AV_LOG_FATAL)` at create (process-wide but harmless; no callback is installed,
   so nothing dangles after unload). `BBF_MEDIA_FFLOG=1` keeps FFmpeg's default for debugging.
 
@@ -156,18 +195,33 @@ the root build.
    class package, so `runtime.ffmpeg-min` names `bin/avutil-60.dll` as entry. The runtime is never a module; the host
    must not call `bbf_pkg_native_entry`/`LoadLibrary` on a `kind: runtime` package. Proposed schema change (owner/D):
    optional `entry` for `kind: runtime`, plus `native_search_dirs` or an equivalent dependency-based rule.
-4. **Package catalogue** (D-PACKAGES, release): add `runtime.ffmpeg-min 8.1.4-bb.2` and `module.media 1.0.0`
-   (dependency `=8.1.4-bb.2`), signed by the future production native key; explicit user installation only.
-5. **Host jobs** (A-CORE): run `probe` and `read_*` loops on host jobs; route job cancellation to `cancel_all()` (or a
-   future per-reader cancel appended to `bbf_media_v1`); unload only at `active_work() == 0`.
-6. **ASR wiring** (Phase 06 host): implement `bbf_pcm_source_v1` over `read_audio(16000/1/F32)` as in
-   `harness/bbm_tests.c` `pcm_read`; `total_frames = duration_us · 16000 / 10^6` when known, else -1.
+4. **Package catalogue** (D-PACKAGES, release): add `runtime.ffmpeg-min 8.1.4-bb.3` and `module.media 1.0.1`
+   (dependency `=8.1.4-bb.3`), signed by the future production native key; explicit user installation only.
+5. **Host jobs** (A-CORE): run `probe` and `read_*` loops on host jobs; route job cancellation to `cancel_all()`;
+   because it is process-wide, re-open the readers of unrelated jobs afterwards (or adopt the per-reader cancel
+   proposal in §4 through the interop CR). Unload only at `active_work() == 0`, on the main thread after an idle
+   check — release functions run module code after their last counter decrement, so never `FreeLibrary` from another
+   thread the instant the count reaches 0.
+6. **ASR wiring** (Phase 06 host, R3): implement `bbf_pcm_source_v1` over `read_audio(16000/1/F32)` as the reference
+   adapter `bbm_pcm_source_init2` / `pcm_read` (`harness/bbm_tests.c`, tested by M05, M08, M17, M21, M25):
+   * `start_us` = media time of the **first buffer** `read_audio` delivers (read it before handing the source to
+     ASR), never 0 by assumption (audio can start after the container start: QA measured 0.478 s on `av_offset.mp4`);
+   * the PCM given to ASR is one continuous timeline (sample k ⇔ `start_us + k / 16000` s): when `time` jumps
+     forward (gaps > 10 s re-based by the engine) the adapter emits the missing samples as silence, generated lazily
+     per pull (no buffering); when `time` moves backwards (overlapping timestamps) it drops the overlapping samples;
+     both count as discontinuities (diagnostics);
+   * `total_frames` = `(duration_us − start_us) · 16000 / 10^6` when the host knows the duration (a progress hint; the
+     stream ends with `BBF_OK` + `got == 0`), else -1;
+   * cancellation: return `BBF_CANCELLED` with `got = 0` and release the held buffer.
 7. **Asset metadata** (C-STORAGE): store the probe JSON in `asset.media_info`; the fingerprint is the file SHA-256.
 8. **UI**: playback clock, A/V sync, waveform drawing, error presentation (localised UI text from status codes; the
    engine's `err` text is diagnostics only).
 9. **Runtime pinning** (A-CORE host): once `runtime.ffmpeg-min` has been loaded, keep its DLLs mapped for the process
    lifetime and unload only engine modules when idle. Every full unload/reload of the FFmpeg DLL set retains
-   ≈ 0.2–0.36 MiB on Windows (TEST_EVIDENCE.md §2); with the runtime pinned the module reload cycle is flat.
+   ≈ 0.2–0.36 MiB on Windows (TEST_EVIDENCE.md §2; QA: 184 KiB/cycle with no module at all); with the runtime pinned
+   the module reload cycle is flat. Pin before the first engine loads, keep the runtime directory on the DLL search
+   path for the process lifetime once pinned, cover every engine sharing `runtime.ffmpeg-min` (render/subtitle later),
+   and apply runtime package updates only at host restart.
 10. **Physical hardware acceptance**: owner runs `hw_diagnostics.cmd` on NVIDIA/AMD/Intel machines (CI VMs are NOT RUN).
 
 ## 7. Known limitations

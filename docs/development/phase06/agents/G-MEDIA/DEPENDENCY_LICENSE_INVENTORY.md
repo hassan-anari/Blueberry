@@ -4,7 +4,10 @@ Engineering inventory, not legal advice. Release obligations stay open in `docs/
 (SBOM, written offer / source mirror, codec patent review, signing). Nothing here changes the project's unresolved
 commercial licensing posture.
 
-## 1. Shipped in `runtime.ffmpeg-min` 8.1.4-bb.2 (six DLLs, built from pinned sources)
+## 1. Shipped in `runtime.ffmpeg-min` 8.1.4-bb.3 (six DLLs, built from pinned sources)
+
+8.1.4-bb.3 (PH06-G02) has byte-identical DLLs to 8.1.4-bb.2 (same cached build, same pins); only
+`licenses/toolchain/` was added (R6), which changes the package content and therefore its version.
 
 Exact pins = `engines/media/ffmpeg/deps.lock` (byte-identical to PR #4 `0aa0039`); every clone is verified against the
 commit before building. All third-party libraries are linked **statically into the FFmpeg DLLs** (no extra DLLs).
@@ -21,7 +24,10 @@ commit before building. All third-party libraries are linked **statically into t
 | nv-codec-headers | n12.2.72.0 | `c69278340ab1d5559c7d7bf0edf615dc33ddbba7` | MIT | NVENC interface (headers only) |
 | AMF headers | v1.5.0 | `afed28d37aca1938da2eedc50599bb3535a987ec` | MIT | AMD encoder interface (headers only) |
 | libvpl | v2.15.0 | `c45b5d786bf7cdabbe49ff1bab78693ad78feb78` | MIT | Intel QSV dispatcher (static) |
-| MinGW-w64 / GCC runtime | MSYS2 UCRT64 (version in `evidence/toolchain.txt`) | — | GCC RLE / ZPL / MIT-style | statically linked (`-static-libgcc`) |
+| libstdc++ (GCC) | MSYS2 UCRT64 GCC (version in `evidence/toolchain.txt`; 16.2.0 in the PH06 runs) | — | GPL-3.0-or-later **with GCC Runtime Library Exception 3.1** | statically linked into the FFmpeg DLLs (`--extra-libs=-lstdc++`, `-static`): C++ code of dependencies (e.g. libvpl dispatcher); symbols present in `avcodec-62.dll`/`avutil-60.dll` (QA D6) |
+| libgcc (GCC) | same toolchain | — | GPL-3.0-or-later with GCC Runtime Library Exception 3.1 | statically linked into the FFmpeg DLLs and `bb_media.dll` (`-static-libgcc`) |
+| mingw-w64 winpthreads | same toolchain (mingw-w64 r598 headers/CRT in the PH06 runs) | — | MIT-style (+ BSD-style parts), notice required | statically linked into the FFmpeg DLLs (`-static`) |
+| mingw-w64 CRT start-up objects / import libraries | same toolchain | — | mingw-w64 terms (public domain / ZPL-style) | linked; UCRT itself is the Windows system DLL set (api-ms-win-crt-*) |
 
 Enabled FFmpeg components (unchanged from PR #4): demuxers mov, matroska, wav; muxer mp4; decoders h264, hevc, vp8,
 vp9, libdav1d, aac, aac_latm, mp3float, opus, vorbis, flac, pcm_{s16le,s16be,s24le,s24be,s32le,f32le,f64le};
@@ -32,15 +38,29 @@ docs disabled. Exact flags: `licenses/CONFIGURE_FLAGS.txt` in the package (also 
 The media module uses avformat, avcodec, avutil, swresample and swscale. `avfilter` and the encoders stay in the shared
 runtime for `render@1`/`subtitle@1` (one FFmpeg per process, no duplicate inside ASR/Subtitle/Render/Director).
 
-## 2. Shipped in `module.media` 1.0.0
+### 1a. Toolchain runtime notices and obligations (R6, QA D6)
+
+* **libstdc++ / libgcc:** GPL-3.0 with the GCC Runtime Library Exception 3.1. The exception allows distributing the
+  resulting DLLs under terms of our choice because they are produced by an Eligible Compilation Process (unmodified
+  GCC, no GPL-incompatible plug-ins). Obligation recorded: ship the GPL-3.0 and exception texts with the binaries;
+  no source-offer obligation arises for the runtime library code under the exception. Texts: `licenses/toolchain/`.
+* **winpthreads:** MIT-style notice must be reproduced in the distribution → `licenses/toolchain/LICENSE-mingw-w64-winpthreads.txt`.
+* Texts are vendored verbatim in `engines/media/packaging/licenses/` with their source URLs and SHA-256
+  (`README.txt`), and packaged into `runtime.ffmpeg-min` (all three + README) and `module.media`
+  (GPL-3.0 + exception, for libgcc).
+* Engineering inventory only. **Final legal release approval is not claimed** (commercial licence posture, written
+  offer / source mirror for LGPL FFmpeg, codec patents remain open).
+
+## 2. Shipped in `module.media` 1.0.1
 
 | File | Origin | Licence |
 |---|---|---|
 | `bb_media.dll` | `engines/media/src` (this repository) | project licence (pending owner decision) |
 | `engine_manifest.json` | `engines/media/packaging/engine_manifest.json` | — |
 | `licenses/NOTICE.txt` | generated | — |
+| `licenses/toolchain/LICENSE-GPL-3.0.txt`, `LICENSE-GCC-RUNTIME-EXCEPTION-3.1.txt` | vendored (libgcc notice) | — |
 
-Dynamic dependency only: `runtime.ffmpeg-min` (`=8.1.4-bb.2`). LGPL obligations for the FFmpeg DLLs are met by keeping
+Dynamic dependency only: `runtime.ffmpeg-min` (`=8.1.4-bb.3`). LGPL obligations for the FFmpeg DLLs are met by keeping
 them separate and replaceable (separate package), shipping licence texts and pinning the corresponding source.
 
 ## 3. Test-only (never shipped in the module or runtime packages)

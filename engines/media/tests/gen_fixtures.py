@@ -100,8 +100,9 @@ def run_variants(name, variants, need, note):
     return False
 
 
-KVZ = ["threads=0,owf=0,preset=ultrafast,qp=22", "threads=0,owf=0,preset=ultrafast,qp=8", "threads=0,owf=0,preset=superfast,qp=22",
-       "threads=0,owf=0,preset=ultrafast"]
+# cpuid=0: kvazaar without SIMD (its AVX2 paths crashed with 0xC0000005 on Intel CI runners); fixtures stay deterministic
+KVZ = ["cpuid=0,threads=0,owf=0,preset=ultrafast,qp=22", "threads=0,owf=0,preset=ultrafast,qp=22", "threads=0,owf=0,preset=superfast,qp=22",
+       "cpuid=0,threads=0,owf=0,preset=ultrafast"]
 run_variants("hevc_aac.mp4", [lav + ["testsrc2=size=320x240:rate=24:duration=2"] + lav + ["sine=frequency=500:sample_rate=48000:duration=2"] +
              (["-c:v", "libkvazaar", "-kvazaar-params", k] if HEVC == "libkvazaar" else ["-c:v", "libx265", "-x265-params", "log-level=error"] if HEVC else []) +
              ["-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", "-tag:v", "hvc1"] for k in (KVZ if HEVC == "libkvazaar" else [""])], HEVC, "HEVC + AAC")
@@ -121,10 +122,10 @@ if HEVC == "libkvazaar":
     # random-access GOP with reordering and leading pictures (same parameter family as the QA generator)
     run_variants("hevc_opengop.mp4", [lav + ["testsrc2=size=160x120:rate=25:duration=4"] + ["-c:v", "libkvazaar", "-kvazaar-params", prm,
                  "-pix_fmt", "yuv420p", "-tag:v", "hvc1", "-an"] for prm in (
+                     "cpuid=0,threads=0,owf=0,preset=ultrafast,qp=8,gop=8,period=24,open-gop=1",
+                     "cpuid=0,threads=0,owf=0,preset=ultrafast,qp=22,gop=8,period=24,open-gop=1",
                      "threads=0,owf=0,preset=ultrafast,qp=8,gop=8,period=24,open-gop=1",
-                     "threads=0,owf=0,preset=ultrafast,qp=22,gop=8,period=24,open-gop=1",
-                     "threads=0,owf=0,preset=ultrafast,qp=8,gop=8,period=24",
-                     "threads=0,owf=0,preset=ultrafast,gop=8")], HEVC, "reordered random-access HEVC (kvazaar)")
+                     "cpuid=0,threads=0,owf=0,preset=ultrafast,qp=8,gop=8,period=24")], HEVC, "reordered random-access HEVC (kvazaar)")
 elif HEVC:
     run("hevc_opengop.mp4", lav + ["testsrc2=size=160x120:rate=25:duration=4"] + ["-c:v", "libx265", "-x265-params",
         "log-level=error:keyint=24:min-keyint=24:open-gop=1:bframes=3", "-pix_fmt", "yuv420p", "-tag:v", "hvc1", "-an"], HEVC, "open-GOP HEVC (CRA + RASL)")

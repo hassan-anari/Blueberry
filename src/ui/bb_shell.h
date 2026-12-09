@@ -21,4 +21,8 @@ void *bb_shell_cui(bb_shell *sh);                /* cui_ctx* for input injection
 int bb_shell_resize(bb_shell *sh, int width, int height, float scale);
 /* accessibility/semantics probe for tests: name of the focused control ("" none) */
 const char *bb_shell_focus_name(bb_shell *sh);
+/* Phase 04 (L-AGENT-UI) owner-review preview only (tests/ui/agent; never called by blueberry.exe): replaces the
+ * BB_UI_SELFTEST list; prepare(sh, index, user) runs before each state settles (fixture conversation, dialogs). */
+typedef struct bb_selftest_shot { const char *route; int light, fa, w, h, collapsed, uia; const char *tag; } bb_selftest_shot;
+void bb_shell_selftest_override(const bb_selftest_shot *shots, int n, void (*prepare)(bb_shell *, int, void *), void *user);
 #endif

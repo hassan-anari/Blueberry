@@ -1,5 +1,7 @@
 # B-UI tests (owner: B-UI). Portable tests always run; native shell tests run when BB_UI_NATIVE=ON
 # (headless software-rendered CUI: interaction, focus, routing and visual snapshots — never a Windows GUI PASS).
+# L-AGENT-UI (Phase 04): Agent client + native Agent surfaces (tests/ui/agent)
+add_subdirectory(agent)
 bb_add_test(test_ui_tokens ui test_ui_tokens.c)
 bb_add_test(test_ui_theme ui test_ui_theme.c)
 bb_add_test(test_ui_router ui test_ui_router.c)

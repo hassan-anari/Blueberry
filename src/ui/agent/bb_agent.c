@@ -1,0 +1,1703 @@
+#if !defined(_WIN32) && !defined(_POSIX_C_SOURCE)
+#define _POSIX_C_SOURCE 200809L
+#endif
+/* Agent client session: contract requests, the run stream procedure, drafts, proposals, downloads and attachments
+ * (owner: L-AGENT-UI). Every request is a bbf_api_request through the bound transport; nothing here opens a socket.
+ *
+ * Run stream procedure (SPEC §5.3 "Run streams", §5.4; K INTEGRATION.md; QA-K-O3):
+ *   1. GET /agent/runs/{id}                -> run snapshot (authoritative state, last_event_seq S)
+ *   2. GET /conversations/{c}/messages?branch_id=  -> output message content (committed with its events, so >= S)
+ *   3. GET /agent/runs/{id}/events with Last-Event-ID = S   (never a locally advanced cursor after a reset)
+ *   4. apply frames: message.delta only when byte_offset == local UTF-8 length of the block (or the delta is
+ *      already contained in the snapshot byte-for-byte: overlap, skipped); anything else (offset beyond the text,
+ *      offset not on a code point boundary, invalid UTF-8, unknown block, mismatching overlap) -> back to 1.
+ *      block.completed hash must equal SHA-256(JCS(payload)) of the local block, else -> 1.
+ *      Terminal events (run.completed/failed/cancelled, run.status unknown) end the stream; the server closes it.
+ *   5. a gap / malformed frame (transport EV_SSE_GAP), stream.reset, 409 snapshot_required -> 1 (bounded attempts,
+ *      exponential backoff); a stream that merely closed before the terminal event -> replay with Last-Event-ID =
+ *      last applied seq; must_understand / attempts exhausted -> DEGRADED (snapshot polling until a user action).
+ *   Disconnect is not cancel. An `unknown` run is never retried by the client. */
+#include "bb_agent.h"
+#include "bbf_json.h"
+#include "bbf/bbf_crypto.h"
+#include "bbf/bbf_platform.h"
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+#include <errno.h>
+#include <sys/stat.h>
+#if defined(_WIN32)
+#include <windows.h>
+#else
+#include <unistd.h>
+#endif
+
+int bb_ag__md_sha(const bb_ag_block *b, char out[BB_AG_SHA]);
+
+enum {
+    RQ_NONE = 0, RQ_CAPS, RQ_CONVS, RQ_CONV_CREATE, RQ_MSGS, RQ_SEND, RQ_EDIT, RQ_REGEN, RQ_RETRY, RQ_CANCEL,
+    RQ_RUN_SNAP, RQ_MSG_SNAP, RQ_EVENTS, RQ_PATCH, RQ_DELETE, RQ_PROP_GET, RQ_DECIDE, RQ_DL_INTENT, RQ_DL_XFER,
+    RQ_UP_INTENT, RQ_UP_PUT, RQ_UP_COMPLETE, RQ_OBJ_GET, RQ_POLL_RUN
+};
+
+typedef struct rq {
+    uint64_t id;
+    int kind;
+    unsigned gen;              /* scope/conversation generation at submit (stale answers are dropped) */
+    char ref[BB_AG_ID];        /* conversation / run / proposal / object id the request is about */
+    int aux;                   /* attachment index, patch kind... */
+} rq;
+
+#define MAX_BRANCHES 16
+
+struct bb_agent {
+    bb_agent_transport t;
+    int has_t;
+    double now;
+    unsigned gen;              /* bumped on scope change */
+    unsigned cgen;             /* bumped on conversation change */
+    char ws[BB_AG_ID], brand[BB_AG_ID];
+    bb_ag_avail avail;
+    bb_ag_caps caps;
+    /* conversations */
+    bb_ag_conv convs[BB_AG_MAX_CONVS];
+    int nconvs, conv_loading;
+    char search[201];
+    int show_archived;
+    char sel[BB_AG_ID];        /* selected conversation ("" new chat) */
+    char branch[BB_AG_ID];     /* branch shown */
+    char known_branches[MAX_BRANCHES][BB_AG_ID];
+    int nbranches;
+    /* messages of the shown branch */
+    bb_ag_message msgs[BB_AG_MAX_MSGS];
+    int nmsgs, msgs_loading;
+    /* run + stream */
+    bb_ag_run run;
+    bb_ag_stream_phase phase;
+    int64_t last;              /* last applied run seq on the live stream */
+    int attempts;              /* consecutive recoveries without a clean live period */
+    double wake_at;            /* WAIT: when to act */
+    int wait_action;           /* 1 snapshot, 2 replay subscribe */
+    uint64_t events_rq;
+    bb_ag_stream_stats stats;
+    int run_unknown_send;      /* a send whose outcome is unknown: never re-sent */
+    /* notices */
+    bb_ag_notice notice;
+    bb_ag_problem notice_p;
+    double retry_at;
+    int inflight_mut;          /* send/edit/regenerate/retry/create in flight */
+    /* pending send (new chat: create conversation first) */
+    char pend_text[BB_AG_TEXT_MAX + 1], pend_mode[16];
+    int pend_nattach;
+    char pend_attach[BB_AG_MAX_ATTACH][BB_AG_ID];
+    char pend_client_id[BB_AG_ID];
+    /* drafts */
+    bb_ag_draft drafts[BB_AG_DRAFTS];
+    int ndrafts;
+    char scratch_draft[BB_AG_TEXT_MAX + 1];   /* no scope: never stored */
+    /* proposal */
+    bb_ag_proposal prop;
+    int prop_loaded, prop_loading, prop_keep_problem;
+    char prop_expect[BB_AG_SHA];
+    bb_ag_problem prop_problem;
+    int prop_has_problem;
+    /* download */
+    bb_ag_download dl;
+    uint64_t dl_rq;
+    /* attachments */
+    bb_ag_attachment att[BB_AG_MAX_ATTACH];
+    int natt;
+    /* requests */
+    rq rqs[BB_AG_PENDING_RQ];
+};
+
+/* ------------------------------------------------------------------ helpers */
+static void scpy(char *d, size_t cap, const char *s) {
+    size_t n;
+    if (!cap) return;
+    if (!s) s = "";
+    n = strlen(s);
+    if (n >= cap) n = cap - 1;
+    memcpy(d, s, n);
+    d[n] = 0;
+}
+
+static void uuid4(char out[BB_AG_ID]) {
+    unsigned char b[16];
+    int i, n = 0;
+    if (bbf_random_bytes(b, sizeof b) != BBF_OK) {   /* never expected; still unique enough for idempotency */
+        unsigned long long x = (unsigned long long)time(NULL) ^ (unsigned long long)(size_t)out;
+        for (i = 0; i < 16; i++) { x = x * 6364136223846793005ULL + 1442695040888963407ULL; b[i] = (unsigned char)(x >> 56); }
+    }
+    b[6] = (unsigned char)((b[6] & 0x0F) | 0x40);
+    b[8] = (unsigned char)((b[8] & 0x3F) | 0x80);
+    for (i = 0; i < 16; i++) {
+        if (i == 4 || i == 6 || i == 8 || i == 10) out[n++] = '-';
+        n += snprintf(out + n, 3, "%02x", b[i]);
+    }
+    out[n] = 0;
+}
+
+static void utc_now(char out[32]) {
+    time_t t = time(NULL);
+    struct tm g;
+#if defined(_WIN32)
+    gmtime_s(&g, &t);
+#else
+    gmtime_r(&t, &g);
+#endif
+    strftime(out, 32, "%Y-%m-%dT%H:%M:%SZ", &g);
+}
+
+static rq *rq_alloc(bb_agent *a) {
+    int i;
+    for (i = 0; i < BB_AG_PENDING_RQ; i++) if (!a->rqs[i].kind) return &a->rqs[i];
+    return NULL;
+}
+static rq *rq_find(bb_agent *a, uint64_t id) {
+    int i;
+    for (i = 0; i < BB_AG_PENDING_RQ; i++) if (a->rqs[i].kind && a->rqs[i].id == id) return &a->rqs[i];
+    return NULL;
+}
+static int rq_pending(const bb_agent *a, int kind) {
+    int i;
+    for (i = 0; i < BB_AG_PENDING_RQ; i++) if (a->rqs[i].kind == kind) return 1;
+    return 0;
+}
+
+static void set_notice_problem(bb_agent *a, const bb_ag_problem *p);
+
+/* submit a request; returns BBF_OK or an error (BBF_E_STATE when no transport) */
+static int submit(bb_agent *a, int kind, const char *ref, int aux, bbf_api_request *r, uint64_t *out_id) {
+    rq *q;
+    uint64_t id = 0;
+    bbf_error e;
+    int rc;
+    if (!a->has_t) return BBF_E_STATE;
+    q = rq_alloc(a);
+    if (!q) return BBF_E_BUSY;
+    r->abi = BBF_API_CLIENT_ABI;
+    r->size = (uint32_t)sizeof *r;
+    if (!r->auth) r->auth = BBF_API_AUTH_BEARER;
+    if (!r->max_bytes) r->max_bytes = 4u << 20;
+    rc = a->t.submit(a->t.ctx, r, &id, &e);
+    if (rc != BBF_OK) {
+        if (rc == BBF_E_FORBIDDEN || rc == BBF_E_NETWORK) { a->notice = BB_AGN_OFFLINE; memset(&a->notice_p, 0, sizeof a->notice_p); }
+        return rc;
+    }
+    q->id = id;
+    q->kind = kind;
+    q->gen = a->gen;
+    q->aux = aux;
+    scpy(q->ref, sizeof q->ref, ref);
+    if (out_id) *out_id = id;
+    return BBF_OK;
+}
+
+static int get(bb_agent *a, int kind, const char *ref, const char *path, const char *query) {
+    bbf_api_request r;
+    memset(&r, 0, sizeof r);
+    r.method = BBF_API_GET;
+    r.mode = BBF_API_MODE_JSON;
+    r.path = path;
+    r.query = query;
+    return submit(a, kind, ref, 0, &r, NULL);
+}
+static int post(bb_agent *a, int kind, const char *ref, int aux, const char *path, const char *body, const char *if_match, int method) {
+    bbf_api_request r;
+    char key[BB_AG_ID];
+    memset(&r, 0, sizeof r);
+    uuid4(key);
+    r.method = method ? method : BBF_API_POST;
+    r.mode = BBF_API_MODE_JSON;
+    r.path = path;
+    r.body = body;
+    r.body_len = body ? strlen(body) : 0;
+    r.idempotency_key = key;
+    r.if_match = if_match;
+    return submit(a, kind, ref, aux, &r, NULL);
+}
+
+/* JSON string literal (quotes included) of s into a malloc'd buffer */
+static char *jstr(const char *s) {
+    size_t cap = strlen(s) * 6 + 3;
+    char *o = (char *)malloc(cap);
+    if (o && !bj_escape(o, cap, s)) { free(o); o = NULL; }
+    return o;
+}
+
+/* ------------------------------------------------------------------ lifecycle */
+bb_agent *bb_agent_new(void) {
+    bb_agent *a = (bb_agent *)calloc(1, sizeof *a);
+    if (!a) return NULL;
+    a->avail = BB_AGA_NOT_CONNECTED;
+    a->run.state = BB_AGRUN_NONE;
+    return a;
+}
+
+static void msgs_clear(bb_agent *a) {
+    int i;
+    for (i = 0; i < a->nmsgs; i++) bb_ag_message_free(&a->msgs[i]);
+    a->nmsgs = 0;
+}
+
+static void stream_stop(bb_agent *a) {
+    if (a->events_rq && a->has_t) a->t.cancel(a->t.ctx, a->events_rq);
+    a->events_rq = 0;
+    a->phase = BB_AGS_IDLE;
+    a->attempts = 0;
+    a->wake_at = 0;
+    a->last = 0;
+    memset(&a->run, 0, sizeof a->run);
+    a->run.state = BB_AGRUN_NONE;
+}
+
+static void drop_requests(bb_agent *a) {
+    int i;
+    for (i = 0; i < BB_AG_PENDING_RQ; i++) {
+        if (a->rqs[i].kind && a->has_t) a->t.cancel(a->t.ctx, a->rqs[i].id);
+        a->rqs[i].kind = 0;
+    }
+    a->events_rq = 0;
+}
+
+void bb_agent_free(bb_agent *a) {
+    if (!a) return;
+    drop_requests(a);
+    msgs_clear(a);
+    bb_ag_proposal_free(&a->prop);
+    free(a);
+}
+
+static void avail_eval(bb_agent *a) {
+    if (!a->has_t) a->avail = BB_AGA_NOT_CONNECTED;
+    else if (!a->ws[0] || !a->brand[0]) a->avail = BB_AGA_NO_SCOPE;
+}
+
+void bb_agent_set_transport(bb_agent *a, const bb_agent_transport *t) {
+    drop_requests(a);
+    stream_stop(a);
+    if (t && t->submit && t->poll && t->cancel) { a->t = *t; a->has_t = 1; }
+    else { memset(&a->t, 0, sizeof a->t); a->has_t = 0; }
+    a->gen++;
+    a->nconvs = 0;
+    a->sel[0] = a->branch[0] = 0;
+    msgs_clear(a);
+    memset(&a->caps, 0, sizeof a->caps);
+    a->notice = BB_AGN_NONE;
+    avail_eval(a);
+    if (a->has_t && a->ws[0] && a->brand[0]) bb_agent_refresh(a);
+}
+const bb_agent_transport *bb_agent_transport_get(const bb_agent *a) { return a->has_t ? &a->t : NULL; }
+
+void bb_agent_set_scope(bb_agent *a, const char *ws, const char *brand) {
+    if (!ws) ws = "";
+    if (!brand) brand = "";
+    if (!strcmp(ws, a->ws) && !strcmp(brand, a->brand)) return;
+    drop_requests(a);
+    stream_stop(a);
+    a->gen++;
+    a->cgen++;
+    scpy(a->ws, sizeof a->ws, ws);
+    scpy(a->brand, sizeof a->brand, brand);
+    a->nconvs = 0;
+    a->sel[0] = a->branch[0] = 0;
+    a->nbranches = 0;
+    msgs_clear(a);
+    bb_ag_proposal_free(&a->prop);
+    a->prop_loaded = a->prop_loading = 0;
+    a->natt = 0;                       /* consent never crosses a scope */
+    a->notice = BB_AGN_NONE;
+    a->search[0] = 0;
+    memset(&a->caps, 0, sizeof a->caps);
+    avail_eval(a);
+    if (a->has_t && a->ws[0] && a->brand[0]) bb_agent_refresh(a);
+}
+
+/* ------------------------------------------------------------------ accessors */
+bb_ag_avail bb_agent_avail(const bb_agent *a) { return a->avail; }
+const bb_ag_caps *bb_agent_caps(const bb_agent *a) { return &a->caps; }
+int bb_agent_conv_count(const bb_agent *a) { return a->nconvs; }
+const bb_ag_conv *bb_agent_conv(const bb_agent *a, int i) { return i >= 0 && i < a->nconvs ? &a->convs[i] : NULL; }
+int bb_agent_conv_loading(const bb_agent *a) { return a->conv_loading; }
+int bb_agent_selected(const bb_agent *a) {
+    int i;
+    for (i = 0; a->sel[0] && i < a->nconvs; i++) if (!strcmp(a->convs[i].id, a->sel)) return i;
+    return -1;
+}
+const char *bb_agent_selected_id(const bb_agent *a) { return a->sel; }
+int bb_agent_msg_count(const bb_agent *a) { return a->nmsgs; }
+const bb_ag_message *bb_agent_msg(const bb_agent *a, int i) { return i >= 0 && i < a->nmsgs ? &a->msgs[i] : NULL; }
+int bb_agent_msgs_loading(const bb_agent *a) { return a->msgs_loading; }
+const bb_ag_run *bb_agent_run(const bb_agent *a) { return &a->run; }
+bb_ag_stream_phase bb_agent_stream_phase(const bb_agent *a) { return a->phase; }
+const bb_ag_stream_stats *bb_agent_stream_stats(const bb_agent *a) { return &a->stats; }
+bb_ag_notice bb_agent_notice(const bb_agent *a, const bb_ag_problem **p) { if (p) *p = &a->notice_p; return a->notice; }
+double bb_agent_retry_at(const bb_agent *a) { return a->retry_at > a->now ? a->retry_at : 0; }
+const char *bb_agent_search(const bb_agent *a) { return a->search; }
+int bb_agent_show_archived(const bb_agent *a) { return a->show_archived; }
+int bb_agent_busy(const bb_agent *a) {
+    if (a->inflight_mut) return 1;
+    return a->run.state == BB_AGRUN_QUEUED || a->run.state == BB_AGRUN_RUNNING || a->run.state == BB_AGRUN_CANCEL_REQUESTED ||
+           a->run.state == BB_AGRUN_WAITING_APPROVAL;
+}
+int bb_agent_retry_allowed(const bb_agent *a) {
+    if (a->run_unknown_send) return 0;
+    return a->run.state == BB_AGRUN_FAILED || a->run.state == BB_AGRUN_CANCELLED;
+}
+
+/* ------------------------------------------------------------------ notices */
+static void set_notice_problem(bb_agent *a, const bb_ag_problem *p) {
+    const char *c = p->code;
+    a->notice_p = *p;
+    if (!strcmp(c, "capability_unavailable")) a->notice = BB_AGN_CAPABILITY_UNAVAILABLE;
+    else if (!strcmp(c, "quota_exceeded")) a->notice = BB_AGN_QUOTA_EXCEEDED;
+    else if (!strcmp(c, "rate_limited")) a->notice = BB_AGN_RATE_LIMITED;
+    else if (!strcmp(c, "active_run")) a->notice = BB_AGN_ACTIVE_RUN;
+    else if (!strcmp(c, "revision_conflict")) a->notice = BB_AGN_CONFLICT;
+    else if (!strcmp(c, "provider_error")) a->notice = BB_AGN_PROVIDER_ERROR;
+    else if (!strcmp(c, "not_found")) a->notice = BB_AGN_NOT_FOUND;
+    else if (!strcmp(c, "consent_required")) a->notice = BB_AGN_CONSENT_REQUIRED;
+    else if (!strcmp(c, "forbidden") || !strcmp(c, "agent_blocked") || !strcmp(c, "blocked")) a->notice = BB_AGN_BLOCKED;
+    else if (!strcmp(c, "validation_failed") || !strcmp(c, "invalid_request") || !strcmp(c, "payload_too_large")) a->notice = BB_AGN_INVALID;
+    else if (!strcmp(c, "service_unavailable")) a->notice = BB_AGN_CAPABILITY_UNAVAILABLE;
+    else a->notice = BB_AGN_FAILED;
+    /* Retry-After is respected for every Problem that carries it (rate_limited, quota, unavailable) */
+    a->retry_at = p->retry_after_s >= 0 ? a->now + (double)p->retry_after_s : 0;
+}
+
+static void notice_from_done(bb_agent *a, const bbf_api_response *rs) {
+    bb_ag_problem p;
+    if (rs->http_status == 0) {   /* nothing reached the server or it did not answer */
+        memset(&a->notice_p, 0, sizeof a->notice_p);
+        a->notice = rs->outcome_unknown ? BB_AGN_UNKNOWN_OUTCOME : BB_AGN_OFFLINE;
+        return;
+    }
+    if (rs->body && bb_ag_parse_problem(rs->body, rs->body_len, &p) == 0) {
+        if (p.retry_after_s < 0 && rs->retry_after_s >= 0) p.retry_after_s = rs->retry_after_s;
+        set_notice_problem(a, &p);
+        return;
+    }
+    memset(&p, 0, sizeof p);
+    scpy(p.code, sizeof p.code, rs->problem_code[0] ? rs->problem_code : "unknown");
+    p.status = rs->http_status;
+    p.retryable = rs->retryable;
+    p.retry_after_s = rs->retry_after_s;
+    set_notice_problem(a, &p);
+}
+
+/* ------------------------------------------------------------------ drafts */
+static bb_ag_draft *draft_for(bb_agent *a, int create) {
+    int i;
+    for (i = 0; i < a->ndrafts; i++)
+        if (!strcmp(a->drafts[i].ws, a->ws) && !strcmp(a->drafts[i].brand, a->brand) && !strcmp(a->drafts[i].conv_id, a->sel)) return &a->drafts[i];
+    if (!create) return NULL;
+    if (a->ndrafts == BB_AG_DRAFTS) {   /* evict the oldest empty one, else the oldest */
+        int k = 0;
+        for (i = 0; i < a->ndrafts; i++) if (!a->drafts[i].text[0]) { k = i; break; }
+        memmove(&a->drafts[k], &a->drafts[k + 1], (size_t)(a->ndrafts - k - 1) * sizeof a->drafts[0]);
+        a->ndrafts--;
+    }
+    memset(&a->drafts[a->ndrafts], 0, sizeof a->drafts[0]);
+    scpy(a->drafts[a->ndrafts].ws, BB_AG_ID, a->ws);
+    scpy(a->drafts[a->ndrafts].brand, BB_AG_ID, a->brand);
+    scpy(a->drafts[a->ndrafts].conv_id, BB_AG_ID, a->sel);
+    return &a->drafts[a->ndrafts++];
+}
+char *bb_agent_draft(bb_agent *a) {
+    bb_ag_draft *d;
+    if (!a->ws[0] || !a->brand[0]) return a->scratch_draft;
+    d = draft_for(a, 1);
+    return d ? d->text : a->scratch_draft;
+}
+
+/* ------------------------------------------------------------------ conversations */
+int bb_agent_refresh(bb_agent *a) {
+    char path[256], q[512];
+    avail_eval(a);
+    if (!a->has_t || !a->ws[0] || !a->brand[0]) return BBF_E_STATE;
+    if (!rq_pending(a, RQ_CAPS)) {
+        if (!a->caps.known) a->avail = BB_AGA_LOADING;
+        get(a, RQ_CAPS, "", "/agent/capabilities", NULL);
+    }
+    snprintf(path, sizeof path, "/conversations");
+    {
+        size_t n = (size_t)snprintf(q, sizeof q, "brand_id=%s&limit=200%s", a->brand, a->show_archived ? "&archived=true" : "&archived=false");
+        if (a->search[0]) {   /* percent-encode the search text (UTF-8 bytes) */
+            const unsigned char *s = (const unsigned char *)a->search;
+            n += (size_t)snprintf(q + n, sizeof q - n, "&q=");
+            for (; *s && n + 4 < sizeof q; s++) {
+                if ((*s >= 'a' && *s <= 'z') || (*s >= 'A' && *s <= 'Z') || (*s >= '0' && *s <= '9') || *s == '-' || *s == '_' || *s == '.' || *s == '~')
+                    q[n++] = (char)*s;
+                else n += (size_t)snprintf(q + n, sizeof q - n, "%%%02X", *s);
+            }
+            q[n] = 0;
+        }
+    }
+    a->conv_loading = 1;
+    return get(a, RQ_CONVS, "", path, q);
+}
+
+int bb_agent_set_search(bb_agent *a, const char *q) {
+    scpy(a->search, sizeof a->search, q);
+    return bb_agent_refresh(a);
+}
+int bb_agent_set_show_archived(bb_agent *a, int archived) {
+    a->show_archived = archived ? 1 : 0;
+    return bb_agent_refresh(a);
+}
+
+static int load_messages(bb_agent *a, int kind) {
+    char path[256], q[96];
+    if (!a->sel[0]) return BBF_E_STATE;
+    snprintf(path, sizeof path, "/conversations/%s/messages", a->sel);
+    if (a->branch[0]) snprintf(q, sizeof q, "branch_id=%s&limit=200", a->branch);
+    else snprintf(q, sizeof q, "limit=200");
+    if (kind == RQ_MSGS) a->msgs_loading = 1;
+    return get(a, kind, a->sel, path, q);
+}
+
+static void known_branch(bb_agent *a, const char *b) {
+    int i;
+    if (!b || !b[0]) return;
+    for (i = 0; i < a->nbranches; i++) if (!strcmp(a->known_branches[i], b)) return;
+    if (a->nbranches < MAX_BRANCHES) scpy(a->known_branches[a->nbranches++], BB_AG_ID, b);
+}
+
+int bb_agent_select(bb_agent *a, const char *conv_id) {
+    int i;
+    if (!conv_id) conv_id = "";
+    if (!strcmp(conv_id, a->sel) && (a->nmsgs || a->msgs_loading || !conv_id[0])) return BBF_OK;
+    stream_stop(a);
+    a->cgen++;
+    msgs_clear(a);
+    a->nbranches = 0;
+    a->notice = BB_AGN_NONE;
+    a->run_unknown_send = 0;
+    scpy(a->sel, sizeof a->sel, conv_id);
+    a->branch[0] = 0;
+    for (i = 0; i < a->nconvs; i++)
+        if (!strcmp(a->convs[i].id, conv_id)) { scpy(a->branch, sizeof a->branch, a->convs[i].active_branch); known_branch(a, a->branch); }
+    if (!conv_id[0]) return BBF_OK;
+    return load_messages(a, RQ_MSGS);
+}
+int bb_agent_new_chat(bb_agent *a) { return bb_agent_select(a, ""); }
+
+/* ------------------------------------------------------------------ run stream */
+static void stream_attach(bb_agent *a, const char *run_id);
+
+static void snapshot_run(bb_agent *a) {
+    char path[256];
+    if (!a->run.id[0]) return;
+    a->phase = BB_AGS_SNAPSHOT_RUN;
+    a->stats.snapshots++;
+    snprintf(path, sizeof path, "/agent/runs/%s", a->run.id);
+    if (get(a, RQ_RUN_SNAP, a->run.id, path, NULL) != BBF_OK) { a->phase = BB_AGS_WAIT; a->wait_action = 1; a->wake_at = a->now + 1.0; }
+}
+
+static void subscribe(bb_agent *a, int64_t last_event_id) {
+    bbf_api_request r;
+    char path[256], lei[24], stream[48];
+    memset(&r, 0, sizeof r);
+    snprintf(path, sizeof path, "/agent/runs/%s/events", a->run.id);
+    snprintf(lei, sizeof lei, "%lld", (long long)last_event_id);
+    snprintf(stream, sizeof stream, "run:%s", a->run.id);
+    r.method = BBF_API_GET;
+    r.mode = BBF_API_MODE_SSE;
+    r.path = path;
+    r.last_event_id = lei;
+    r.sse_stream = stream;
+    r.max_bytes = 64u << 20;
+    a->last = last_event_id;
+    a->phase = BB_AGS_SUBSCRIBING;
+    a->stats.subscribes++;
+    if (submit(a, RQ_EVENTS, a->run.id, 0, &r, &a->events_rq) != BBF_OK) { a->phase = BB_AGS_WAIT; a->wait_action = 1; a->wake_at = a->now + 1.0; }
+}
+
+/* recovery: back to the snapshot, bounded with exponential backoff (1 s .. 60 s); after 5 -> DEGRADED polling */
+static void recover(bb_agent *a, const char *why) {
+    double backoff;
+    (void)why;
+    if (a->events_rq && a->has_t) a->t.cancel(a->t.ctx, a->events_rq);
+    a->events_rq = 0;
+    a->attempts++;
+    if (a->attempts > 5) {
+        a->phase = BB_AGS_DEGRADED;
+        a->wait_action = 1;
+        a->wake_at = a->now + 15.0;
+        return;
+    }
+    backoff = a->attempts <= 1 ? 0.0 : (double)(1u << (a->attempts - 2));
+    if (backoff > 60.0) backoff = 60.0;
+    if (backoff <= 0.0) { snapshot_run(a); return; }
+    a->phase = BB_AGS_WAIT;
+    a->wait_action = 1;
+    a->wake_at = a->now + backoff;
+}
+
+static bb_ag_message *msg_by_id(bb_agent *a, const char *id) {
+    int i;
+    for (i = 0; i < a->nmsgs; i++) if (!strcmp(a->msgs[i].id, id)) return &a->msgs[i];
+    return NULL;
+}
+static bb_ag_block *block_by_id(bb_ag_message *m, const char *id) {
+    int i;
+    for (i = 0; m && i < m->nblocks; i++) if (!strcmp(m->blocks[i].id, id)) return &m->blocks[i];
+    return NULL;
+}
+static bb_ag_message *msg_ensure(bb_agent *a, const char *id) {
+    bb_ag_message *m = msg_by_id(a, id);
+    if (m) return m;
+    if (a->nmsgs == BB_AG_MAX_MSGS) { bb_ag_message_free(&a->msgs[0]); memmove(&a->msgs[0], &a->msgs[1], (size_t)(BB_AG_MAX_MSGS - 1) * sizeof a->msgs[0]); a->nmsgs--; }
+    m = &a->msgs[a->nmsgs++];
+    memset(m, 0, sizeof *m);
+    scpy(m->id, sizeof m->id, id);
+    scpy(m->conversation_id, sizeof m->conversation_id, a->sel);
+    scpy(m->branch_id, sizeof m->branch_id, a->branch);
+    scpy(m->run_id, sizeof m->run_id, a->run.id);
+    m->role = BB_AGR_ASSISTANT;
+    m->status = BB_AGM_STREAMING;
+    return m;
+}
+static bb_ag_block *block_insert(bb_ag_message *m, bb_ag_block *b) {   /* takes ownership of b; replaces same id */
+    int i;
+    for (i = 0; i < m->nblocks; i++)
+        if (!strcmp(m->blocks[i].id, b->id)) { bb_ag_block_free(&m->blocks[i]); m->blocks[i] = *b; return &m->blocks[i]; }
+    if (m->nblocks >= BB_AG_MAX_BLOCKS) { bb_ag_block_free(b); return NULL; }
+    if (m->nblocks == m->cap_blocks) {
+        int nc = m->cap_blocks ? m->cap_blocks * 2 : 4;
+        bb_ag_block *q = (bb_ag_block *)realloc(m->blocks, (size_t)nc * sizeof *q);
+        if (!q) { bb_ag_block_free(b); return NULL; }
+        m->blocks = q;
+        m->cap_blocks = nc;
+    }
+    for (i = m->nblocks; i > 0 && m->blocks[i - 1].ordinal > b->ordinal; i--) m->blocks[i] = m->blocks[i - 1];
+    m->blocks[i] = *b;
+    m->nblocks++;
+    return &m->blocks[i];
+}
+
+static void replace_message(bb_agent *a, bb_ag_message *in) {   /* takes ownership */
+    bb_ag_message *m = msg_by_id(a, in->id);
+    if (!m) {   /* pending local message acknowledged under its server id? match client id */
+        int i;
+        for (i = 0; in->client_id[0] && i < a->nmsgs; i++)
+            if (a->msgs[i].local_pending && !strcmp(a->msgs[i].client_id, in->client_id)) { m = &a->msgs[i]; break; }
+    }
+    if (!m) {
+        if (a->nmsgs == BB_AG_MAX_MSGS) { bb_ag_message_free(&a->msgs[0]); memmove(&a->msgs[0], &a->msgs[1], (size_t)(BB_AG_MAX_MSGS - 1) * sizeof a->msgs[0]); a->nmsgs--; }
+        a->msgs[a->nmsgs++] = *in;
+        return;
+    }
+    bb_ag_message_free(m);
+    *m = *in;
+}
+
+static int terminal_event(const char *type) {
+    return !strcmp(type, "run.completed") || !strcmp(type, "run.failed") || !strcmp(type, "run.cancelled");
+}
+
+/* apply one validated frame (Envelope JSON). Returns 0 applied/ignored, 1 needs recovery (snapshot) */
+static int apply_frame(bb_agent *a, const char *type, int64_t seq, const char *env, size_t len) {
+    bbf_error e;
+    bj_doc *d = bj_parse(env, len, 64, &e);
+    const bj_val *root, *data;
+    int rc = 0;
+    if (!d) { a->stats.malformed++; return 1; }
+    root = bj_root(d);
+    data = bj_get(root, "data");
+    if (!data || !bj_is(data, BJ_OBJ)) { bj_free(d); a->stats.malformed++; return 1; }
+    a->last = seq;
+    if (!strcmp(type, "message.delta")) {
+        char mid[BB_AG_ID] = "", bid[BB_AG_ID] = "";
+        const bj_val *t = bj_get(data, "text");
+        int64_t off = -1;
+        bb_ag_message *m;
+        bb_ag_block *b;
+        if (bj_get(data, "message_id")) scpy(mid, sizeof mid, bj_str(bj_get(data, "message_id")));
+        if (bj_get(data, "block_id")) scpy(bid, sizeof bid, bj_str(bj_get(data, "block_id")));
+        bj_int(bj_get(data, "byte_offset"), &off);
+        m = msg_by_id(a, mid);
+        b = block_by_id(m, bid);
+        if (!t || !bj_is(t, BJ_STR) || off < 0 || !b || b->kind != BB_AGK_MARKDOWN || !bb_ag_utf8_valid(bj_str(t), t->n)) {
+            a->stats.offset_mismatch++;
+            rc = 1;
+        } else if ((size_t)off == b->text_len) {
+            if (bb_ag_block_append(b, bj_str(t), t->n) != 0) rc = 1;
+            else { b->state = BB_AGB_STREAMING; m->status = BB_AGM_STREAMING; a->stats.applied++; }
+        } else if ((size_t)off < b->text_len && (size_t)off + t->n <= b->text_len && bb_ag_utf8_boundary(b->text, b->text_len, (size_t)off) &&
+                   !memcmp(b->text + off, bj_str(t), t->n)) {
+            a->stats.overlap_skipped++;   /* the snapshot already holds these exact bytes (committed with the event) */
+        } else {
+            a->stats.offset_mismatch++;
+            rc = 1;
+        }
+    } else if (!strcmp(type, "block.started")) {
+        char mid[BB_AG_ID] = "", bid[BB_AG_ID] = "", kind[32] = "";
+        int64_t ord = 0;
+        bb_ag_message *m;
+        scpy(mid, sizeof mid, bj_str(bj_get(data, "message_id")));
+        scpy(bid, sizeof bid, bj_str(bj_get(data, "block_id")));
+        scpy(kind, sizeof kind, bj_str(bj_get(data, "kind")));
+        bj_int(bj_get(data, "ordinal"), &ord);
+        m = msg_ensure(a, mid);
+        if (!block_by_id(m, bid)) {
+            bb_ag_block b;
+            memset(&b, 0, sizeof b);
+            scpy(b.id, sizeof b.id, bid);
+            scpy(b.kind_name, sizeof b.kind_name, kind);
+            b.kind = bb_ag_kind_of(kind);
+            b.ordinal = (int)ord;
+            b.state = BB_AGB_PENDING;
+            b.revision = 1;
+            b.schema_ok = b.kind == BB_AGK_MARKDOWN;
+            b.fallback = (char *)calloc(1, 1);
+            if (b.kind == BB_AGK_MARKDOWN) bb_ag_block_append(&b, "", 0), scpy(b.direction, sizeof b.direction, "auto");
+            block_insert(m, &b);
+        }
+        a->stats.applied++;
+    } else if (!strcmp(type, "block.snapshot")) {
+        char mid[BB_AG_ID] = "";
+        const bj_val *bv = bj_get(data, "block");
+        bb_ag_block b;
+        bb_ag_message *m;
+        scpy(mid, sizeof mid, bj_str(bj_get(data, "message_id")));
+        if (!bv || bb_ag_parse_block(bv->raw, bv->rawlen, &b) != 0) { a->stats.malformed++; rc = 1; }
+        else {
+            bb_ag_block *old;
+            m = msg_ensure(a, mid);
+            old = block_by_id(m, b.id);
+            if (old && old->revision > b.revision) bb_ag_block_free(&b);   /* never go back in revision */
+            else block_insert(m, &b);
+            a->stats.applied++;
+        }
+    } else if (!strcmp(type, "block.completed")) {
+        char mid[BB_AG_ID] = "", bid[BB_AG_ID] = "", sha[BB_AG_SHA] = "", mine[BB_AG_SHA] = "";
+        int64_t rev = 1;
+        bb_ag_block *b;
+        scpy(mid, sizeof mid, bj_str(bj_get(data, "message_id")));
+        scpy(bid, sizeof bid, bj_str(bj_get(data, "block_id")));
+        scpy(sha, sizeof sha, bj_str(bj_get(data, "sha256")));
+        bj_int(bj_get(data, "revision"), &rev);
+        b = block_by_id(msg_by_id(a, mid), bid);
+        if (!b) { a->stats.offset_mismatch++; rc = 1; }
+        else if (b->kind == BB_AGK_MARKDOWN && (bb_ag__md_sha(b, mine) != 0 || strcmp(mine, sha) != 0)) {
+            a->stats.hash_mismatch++;   /* local text differs from the canonical revision: re-read the snapshot */
+            rc = 1;
+        } else {
+            b->state = BB_AGB_COMPLETE;
+            b->revision = rev;
+            scpy(b->sha256, sizeof b->sha256, sha);
+            a->stats.applied++;
+        }
+    } else if (!strcmp(type, "block.failed")) {
+        bb_ag_block *b = block_by_id(msg_by_id(a, bj_str(bj_get(data, "message_id")) ? bj_str(bj_get(data, "message_id")) : ""),
+                                     bj_str(bj_get(data, "block_id")) ? bj_str(bj_get(data, "block_id")) : "");
+        if (b) {
+            const bj_val *pv = bj_get(data, "error");
+            b->state = BB_AGB_ERROR;
+            if (pv) bb_ag_parse_problem(pv->raw, pv->rawlen, &b->problem);
+        }
+        a->stats.applied++;
+    } else if (!strcmp(type, "message.snapshot")) {
+        const bj_val *mv = bj_get(data, "message");
+        bb_ag_message m;
+        if (!mv || bb_ag_parse_message(mv->raw, mv->rawlen, &m) != 0) { a->stats.malformed++; rc = 1; }
+        else { replace_message(a, &m); a->stats.applied++; }
+    } else if (!strcmp(type, "run.status") || !strcmp(type, "run.started") || terminal_event(type)) {
+        const bj_val *rv = bj_get(data, "run");
+        bb_ag_run r;
+        if (rv && bb_ag_parse_run(rv->raw, rv->rawlen, &r) == 0 && !strcmp(r.id, a->run.id)) {
+            int64_t keep = a->run.last_event_seq;
+            a->run = r;
+            if (a->run.last_event_seq < keep) a->run.last_event_seq = keep;
+        } else if (terminal_event(type)) {   /* terminal without a parsable run: take the state from the type */
+            a->run.state = !strcmp(type, "run.completed") ? BB_AGRUN_COMPLETED : !strcmp(type, "run.failed") ? BB_AGRUN_FAILED : BB_AGRUN_CANCELLED;
+        }
+        if (a->run.has_error && (a->run.state == BB_AGRUN_FAILED)) set_notice_problem(a, &a->run.error);
+        if (a->run.state == BB_AGRUN_UNKNOWN) { a->notice = BB_AGN_UNKNOWN_OUTCOME; memset(&a->notice_p, 0, sizeof a->notice_p); if (a->run.has_error) a->notice_p = a->run.error; }
+        a->stats.applied++;
+    } else if (!strcmp(type, "stream.reset")) {
+        a->stats.resets++;
+        rc = 1;   /* connection-local (QA-K-O3): its seq is never used as a cursor; recovery re-reads GET run */
+    } else {
+        /* plan.created, step.updated, tool.*, proposal.created, approval.required, artifact.ready, usage.updated,
+         * job.updated, sync.changed: progress information only; blocks carry what is shown. Never trigger actions. */
+        a->stats.applied++;
+    }
+    bj_free(d);
+    if (!rc) a->run.last_event_seq = seq > a->run.last_event_seq ? seq : a->run.last_event_seq;
+    return rc;
+}
+
+static void stream_attach(bb_agent *a, const char *run_id) {
+    if (a->events_rq && a->has_t) a->t.cancel(a->t.ctx, a->events_rq);
+    a->events_rq = 0;
+    memset(&a->run, 0, sizeof a->run);
+    scpy(a->run.id, sizeof a->run.id, run_id);
+    a->run.state = BB_AGRUN_QUEUED;
+    a->attempts = 0;
+    a->last = 0;
+    snapshot_run(a);
+}
+
+void bb_agent_test_inject_frame(bb_agent *a, const bbf_api_event *ev) {
+    if (ev->kind == BBF_API_EV_SSE && apply_frame(a, ev->type, ev->seq, ev->data, ev->data_len)) recover(a, "inject");
+}
+
+/* ------------------------------------------------------------------ responses */
+static void on_caps(bb_agent *a, const bbf_api_response *rs) {
+    if (rs->status != BBF_OK || !rs->body) {
+        if (rs->http_status == 0) a->avail = BB_AGA_OFFLINE;
+        else {
+            bb_ag_problem p;
+            bb_ag_parse_problem(rs->body, rs->body_len, &p);
+            a->avail = !strcmp(p.code, "capability_unavailable") ? BB_AGA_DISABLED : BB_AGA_ERROR;
+            if (p.code[0]) set_notice_problem(a, &p);
+        }
+        return;
+    }
+    if (bb_ag_parse_caps(rs->body, rs->body_len, &a->caps) != 0) { a->avail = BB_AGA_ERROR; return; }
+    a->avail = !strcmp(a->caps.state, "enabled") ? BB_AGA_READY : !strcmp(a->caps.state, "disabled") ? BB_AGA_DISABLED
+             : !strcmp(a->caps.state, "blocked") ? BB_AGA_BLOCKED : BB_AGA_NOT_IMPLEMENTED;
+}
+
+static void on_convs(bb_agent *a, const bbf_api_response *rs) {
+    bbf_error e;
+    bj_doc *d;
+    const bj_val *items, *c;
+    a->conv_loading = 0;
+    if (rs->status != BBF_OK || !rs->body) { notice_from_done(a, rs); return; }
+    d = bj_parse(rs->body, rs->body_len, 64, &e);
+    if (!d) return;
+    items = bj_get(bj_root(d), "items");
+    a->nconvs = 0;
+    for (c = items ? items->child : NULL; c && a->nconvs < BB_AG_MAX_CONVS; c = c->next) {
+        bb_ag_conv cv;
+        if (bb_ag_parse_conv(c->raw, c->rawlen, &cv) != 0) continue;
+        if (strcmp(cv.workspace_id, a->ws) || strcmp(cv.brand_id, a->brand) || cv.deleted) continue;   /* scope isolation */
+        a->convs[a->nconvs++] = cv;
+    }
+    bj_free(d);
+}
+
+static void attach_latest_run(bb_agent *a) {
+    int i;
+    /* the newest message of the branch that names a run decides what the stream follows */
+    for (i = a->nmsgs - 1; i >= 0; i--) {
+        if (!a->msgs[i].run_id[0]) continue;
+        if (!strcmp(a->run.id, a->msgs[i].run_id)) return;
+        stream_attach(a, a->msgs[i].run_id);
+        return;
+    }
+}
+
+static int parse_messages(bb_agent *a, const bbf_api_response *rs, int replace_all) {
+    bbf_error e;
+    bj_doc *d = bj_parse(rs->body, rs->body_len, 64, &e);
+    const bj_val *items, *c;
+    if (!d) return -1;
+    items = bj_get(bj_root(d), "items");
+    if (!items || !bj_is(items, BJ_ARR)) { bj_free(d); return -1; }
+    if (replace_all) msgs_clear(a);
+    for (c = items->child; c; c = c->next) {
+        bb_ag_message m;
+        if (bb_ag_parse_message(c->raw, c->rawlen, &m) != 0) continue;
+        if (strcmp(m.conversation_id, a->sel)) { bb_ag_message_free(&m); continue; }
+        if (!a->branch[0]) { scpy(a->branch, sizeof a->branch, m.branch_id); known_branch(a, a->branch); }
+        replace_message(a, &m);
+    }
+    bj_free(d);
+    return 0;
+}
+
+static void on_msgs(bb_agent *a, const bbf_api_response *rs) {
+    a->msgs_loading = 0;
+    if (rs->status != BBF_OK || !rs->body) { notice_from_done(a, rs); return; }
+    if (parse_messages(a, rs, 1) == 0) attach_latest_run(a);
+}
+
+static void on_run_snap(bb_agent *a, const bbf_api_response *rs) {
+    bb_ag_run r;
+    if (rs->status != BBF_OK || !rs->body || bb_ag_parse_run(rs->body, rs->body_len, &r) != 0 || strcmp(r.id, a->run.id)) {
+        if (rs->http_status == 0) { a->phase = BB_AGS_WAIT; a->wait_action = 1; a->wake_at = a->now + 2.0; a->notice = BB_AGN_OFFLINE; return; }
+        notice_from_done(a, rs);
+        recover(a, "run snapshot");
+        return;
+    }
+    a->run = r;
+    if (r.state == BB_AGRUN_UNKNOWN) { a->notice = BB_AGN_UNKNOWN_OUTCOME; memset(&a->notice_p, 0, sizeof a->notice_p); if (r.has_error) a->notice_p = r.error; }
+    else if (r.state == BB_AGRUN_FAILED && r.has_error) set_notice_problem(a, &r.error);
+    else if (a->notice == BB_AGN_OFFLINE) a->notice = BB_AGN_NONE;
+    /* step 2: the output message content of the branch (committed with its events) */
+    a->phase = BB_AGS_SNAPSHOT_MSGS;
+    if (strcmp(r.branch_id, a->branch) || strcmp(r.conversation_id, a->sel)) {   /* run of another branch/conversation */
+        a->phase = BB_AGS_TERMINAL;
+        return;
+    }
+    if (load_messages(a, RQ_MSG_SNAP) != BBF_OK) recover(a, "messages");
+}
+
+static void on_msg_snap(bb_agent *a, const bbf_api_response *rs) {
+    if (rs->status != BBF_OK || !rs->body || parse_messages(a, rs, 0) != 0) { recover(a, "messages"); return; }
+    if (bb_ag_rstate_terminal(a->run.state)) {   /* nothing more will stream; the snapshot is final */
+        a->phase = BB_AGS_TERMINAL;
+        a->attempts = 0;
+        return;
+    }
+    subscribe(a, a->run.last_event_seq);    /* step 3: Last-Event-ID = run.last_event_seq of THIS snapshot */
+}
+
+static void on_events_done(bb_agent *a, const bbf_api_response *rs) {
+    a->events_rq = 0;
+    if (a->phase == BB_AGS_TERMINAL || a->phase == BB_AGS_IDLE || a->phase == BB_AGS_SNAPSHOT_RUN || a->phase == BB_AGS_SNAPSHOT_MSGS ||
+        a->phase == BB_AGS_DEGRADED || (a->phase == BB_AGS_WAIT && a->wait_action == 1))
+        return;   /* already terminal or recovering */
+    if (rs->http_status == 409 || !strcmp(rs->problem_code, "snapshot_required")) {
+        a->stats.snapshot_required++;
+        recover(a, "snapshot_required");
+        return;
+    }
+    if (!strcmp(rs->stop_reason, "unsupported")) {   /* must_understand: degrade, never re-request it */
+        a->phase = BB_AGS_DEGRADED;
+        a->wait_action = 1;
+        a->wake_at = a->now + 15.0;
+        return;
+    }
+    if (!strcmp(rs->stop_reason, "reset") || !strcmp(rs->stop_reason, "gap") || !strcmp(rs->stop_reason, "malformed") ||
+        !strcmp(rs->stop_reason, "invalid_utf8") || !strcmp(rs->stop_reason, "oversized")) {
+        recover(a, rs->stop_reason);
+        return;
+    }
+    if (rs->http_status == 0 || rs->status != BBF_OK) {   /* transport ended: offline or inactivity */
+        if (rs->http_status == 0) a->notice = BB_AGN_OFFLINE;
+        else notice_from_done(a, rs);
+        recover(a, "transport");
+        return;
+    }
+    /* closed cleanly before a terminal event (server lifetime): replay from the last applied seq */
+    a->stats.replays++;
+    a->phase = BB_AGS_WAIT;
+    a->wait_action = 2;
+    a->wake_at = a->now + 0.5;
+}
+
+static void on_sse(bb_agent *a, const bbf_api_event *ev) {
+    if (a->phase == BB_AGS_SUBSCRIBING) a->phase = BB_AGS_LIVE;
+    if (a->phase != BB_AGS_LIVE) return;
+    if (ev->seq <= a->last) { a->stats.duplicates_dropped++; return; }   /* the transport already drops these; defence */
+    if (apply_frame(a, ev->type, ev->seq, ev->data, ev->data_len)) { recover(a, "frame"); return; }
+    if (bb_ag_rstate_terminal(a->run.state)) {
+        if (a->events_rq && a->has_t) a->t.cancel(a->t.ctx, a->events_rq);
+        a->events_rq = 0;
+        a->phase = BB_AGS_TERMINAL;
+        a->attempts = 0;
+        load_messages(a, RQ_MSG_SNAP);   /* the final message committed with the terminal event */
+        a->inflight_mut = 0;
+        if (!rq_pending(a, RQ_CONVS)) bb_agent_refresh(a);   /* automatic title / revision */
+    } else if (a->stats.applied % 64 == 0) {
+        a->attempts = 0;   /* a clean live period resets the recovery budget */
+    }
+}
+
+static void on_send_accepted(bb_agent *a, const bbf_api_response *rs, int kind) {
+    bbf_error e;
+    bj_doc *d;
+    const bj_val *o;
+    char conv[BB_AG_ID] = "", branch[BB_AG_ID] = "", run[BB_AG_ID] = "";
+    a->inflight_mut = 0;
+    if (rs->status != BBF_OK || !rs->body) {
+        if (rs->outcome_unknown) {   /* may have reached the server: read state first, never re-POST blindly */
+            a->run_unknown_send = 1;
+            a->notice = BB_AGN_UNKNOWN_OUTCOME;
+            memset(&a->notice_p, 0, sizeof a->notice_p);
+            load_messages(a, RQ_MSGS);
+            return;
+        }
+        notice_from_done(a, rs);
+        {   /* the local pending message did not reach the server: drop it, keep the text as the draft */
+            int i;
+            for (i = 0; i < a->nmsgs; i++)
+                if (a->msgs[i].local_pending) {
+                    char *dr = bb_agent_draft(a);
+                    if (!dr[0] && a->msgs[i].nblocks && a->msgs[i].blocks[0].text) scpy(dr, BB_AG_TEXT_MAX + 1, a->msgs[i].blocks[0].text);
+                    bb_ag_message_free(&a->msgs[i]);
+                    memmove(&a->msgs[i], &a->msgs[i + 1], (size_t)(a->nmsgs - i - 1) * sizeof a->msgs[0]);
+                    a->nmsgs--;
+                    break;
+                }
+        }
+        return;
+    }
+    d = bj_parse(rs->body, rs->body_len, 16, &e);
+    if (!d) return;
+    o = bj_root(d);
+    scpy(conv, sizeof conv, bj_str(bj_get(o, "conversation_id")));
+    scpy(branch, sizeof branch, bj_str(bj_get(o, "branch_id")));
+    if (bj_get(o, "run_id") && bj_is(bj_get(o, "run_id"), BJ_STR)) scpy(run, sizeof run, bj_str(bj_get(o, "run_id")));
+    bj_free(d);
+    if (strcmp(conv, a->sel)) return;   /* the user moved on: the run continues server-side */
+    if (kind == RQ_EDIT || kind == RQ_REGEN || kind == RQ_RETRY || strcmp(branch, a->branch)) {
+        scpy(a->branch, sizeof a->branch, branch);
+        known_branch(a, branch);
+        msgs_clear(a);
+    }
+    a->notice = BB_AGN_NONE;
+    a->run_unknown_send = 0;
+    bb_agent_refresh(a);   /* the conversation's revision, active branch and title changed with the send */
+    if (run[0]) {
+        memset(&a->run, 0, sizeof a->run);
+        scpy(a->run.id, sizeof a->run.id, run);
+        a->run.state = BB_AGRUN_QUEUED;
+        a->attempts = 0;
+        snapshot_run(a);
+    } else {
+        load_messages(a, RQ_MSGS);
+    }
+}
+
+static int do_send(bb_agent *a);
+
+static void on_conv_create(bb_agent *a, const bbf_api_response *rs) {
+    bb_ag_conv c;
+    if (rs->status != BBF_OK || !rs->body || bb_ag_parse_conv(rs->body, rs->body_len, &c) != 0) {
+        a->inflight_mut = 0;
+        notice_from_done(a, rs);
+        return;
+    }
+    if (strcmp(c.workspace_id, a->ws) || strcmp(c.brand_id, a->brand)) { a->inflight_mut = 0; return; }
+    if (a->nconvs < BB_AG_MAX_CONVS) { memmove(&a->convs[1], &a->convs[0], (size_t)a->nconvs * sizeof c); a->convs[0] = c; a->nconvs++; }
+    {   /* the new-chat draft moves to the conversation it created */
+        bb_ag_draft *dr = draft_for(a, 0);
+        scpy(a->sel, sizeof a->sel, c.id);
+        if (dr) scpy(dr->conv_id, sizeof dr->conv_id, c.id);
+    }
+    scpy(a->branch, sizeof a->branch, c.active_branch);
+    known_branch(a, a->branch);
+    {   /* the local echo belongs to this conversation now */
+        int i;
+        for (i = 0; i < a->nmsgs; i++) { scpy(a->msgs[i].conversation_id, BB_AG_ID, c.id); scpy(a->msgs[i].branch_id, BB_AG_ID, c.active_branch); }
+    }
+    do_send(a);
+}
+
+static void on_proposal(bb_agent *a, const bbf_api_response *rs, int decide) {
+    a->prop_loading = 0;
+    if (rs->status != BBF_OK || !rs->body) {
+        bb_ag_problem p;
+        memset(&p, 0, sizeof p);
+        if (rs->body) bb_ag_parse_problem(rs->body, rs->body_len, &p);
+        if (!p.code[0]) scpy(p.code, sizeof p.code, rs->http_status == 0 ? "offline" : rs->problem_code);
+        a->prop_problem = p;
+        a->prop_has_problem = 1;
+        /* 409 revision_conflict -> stale, 410 intent_expired -> expired: re-read the proposal so its state is shown */
+        if (decide && a->prop.id[0] && (rs->http_status == 409 || rs->http_status == 410)) {
+            char path[256];
+            snprintf(path, sizeof path, "/agent/proposals/%s", a->prop.id);
+            a->prop_loading = 1;
+            a->prop_keep_problem = 1;   /* the decision's Problem stays visible with the re-read state */
+            get(a, RQ_PROP_GET, a->prop.id, path, NULL);
+        }
+        return;
+    }
+    bb_ag_proposal_free(&a->prop);
+    if (bb_ag_parse_proposal(rs->body, rs->body_len, &a->prop) != 0) { a->prop_loaded = 0; return; }
+    /* scope isolation: a proposal outside the active scope is never shown */
+    if (strcmp(a->prop.workspace_id, a->ws) || (a->prop.brand_id[0] && strcmp(a->prop.brand_id, a->brand))) {
+        bb_ag_proposal_free(&a->prop);
+        a->prop_loaded = 0;
+        a->prop_has_problem = 1;
+        memset(&a->prop_problem, 0, sizeof a->prop_problem);
+        scpy(a->prop_problem.code, sizeof a->prop_problem.code, "not_found");
+        return;
+    }
+    a->prop_loaded = 1;
+    if (!decide && !a->prop_keep_problem) a->prop_has_problem = 0;
+    a->prop_keep_problem = 0;
+    /* the block's proposal_ref status follows the proposal as read now */
+    {
+        int i, j;
+        for (i = 0; i < a->nmsgs; i++)
+            for (j = 0; j < a->msgs[i].nblocks; j++)
+                if (a->msgs[i].blocks[j].kind == BB_AGK_PROPOSAL_REF && !strcmp(a->msgs[i].blocks[j].proposal_id, a->prop.id))
+                    a->msgs[i].blocks[j].pstate = a->prop.state;
+    }
+}
+
+/* ------------------------------------------------------------------ downloads */
+int bb_ag_verify_publish(const char *staged, const char *dest, uint64_t expected_size, const char *expected_sha256,
+                         char got_sha[BB_AG_SHA], uint64_t *got_size, bbf_error *err) {
+    char sha[65] = "";
+    uint64_t sz = 0;
+    int rc = bbf_sha256_file(staged, sha, &sz);
+    if (got_sha) scpy(got_sha, BB_AG_SHA, sha);
+    if (got_size) *got_size = sz;
+    if (rc != BBF_OK) return bbf_err(err, rc, "agent", "staged file unreadable");
+    if (sz != expected_size || !expected_sha256 || strcmp(sha, expected_sha256) != 0) {
+        remove(staged);
+        return bbf_err(err, BBF_E_VERIFY, "agent", "downloaded file does not match the expected size/SHA-256");
+    }
+#if defined(_WIN32)
+    {
+        wchar_t ws[1100], wd[1100];
+        if (!MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, staged, -1, ws, 1100) ||
+            !MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, dest, -1, wd, 1100))
+            return bbf_err(err, BBF_E_ARG, "agent", "path");
+        if (!MoveFileExW(ws, wd, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) return bbf_err(err, BBF_E_IO, "agent", "publish failed");
+    }
+#else
+    if (rename(staged, dest) != 0) return bbf_err(err, BBF_E_IO, "agent", "publish failed");
+#endif
+    bbf_err_clear(err);
+    return BBF_OK;
+}
+
+int bb_agent_download(bb_agent *a, const char *artifact_id, int64_t revision, const char *display_name, uint64_t expected_size,
+                      const char *expected_sha256, const char *staging_dir, const char *dest) {
+    char path[256], body[128];
+    if (a->dl.state == BB_AGD_INTENT || a->dl.state == BB_AGD_TRANSFER || a->dl.state == BB_AGD_VERIFYING) return BBF_E_BUSY;
+    if (!artifact_id || !bj_is_uuid(artifact_id) || revision < 1 || !staging_dir || !dest || !dest[0]) return BBF_E_ARG;
+    memset(&a->dl, 0, sizeof a->dl);
+    scpy(a->dl.artifact_id, sizeof a->dl.artifact_id, artifact_id);
+    scpy(a->dl.name, sizeof a->dl.name, display_name);
+    scpy(a->dl.dest, sizeof a->dl.dest, dest);
+    scpy(a->dl.expect_sha, sizeof a->dl.expect_sha, expected_sha256);
+    a->dl.expect_size = expected_size;
+    a->dl.revision = revision;
+    snprintf(a->dl.staging, sizeof a->dl.staging, "%s/%s-r%lld.part", staging_dir, artifact_id, (long long)revision);
+    snprintf(path, sizeof path, "/artifacts/%s/download-intents", artifact_id);
+    snprintf(body, sizeof body, "{\"revision\":%lld}", (long long)revision);
+    a->dl.state = BB_AGD_INTENT;
+    if (post(a, RQ_DL_INTENT, artifact_id, 0, path, body, NULL, 0) != BBF_OK) { a->dl.state = BB_AGD_FAILED; return BBF_E_STATE; }
+    return BBF_OK;
+}
+const bb_ag_download *bb_agent_download_state(const bb_agent *a) { return &a->dl; }
+int bb_agent_download_cancel(bb_agent *a) {
+    if (a->dl_rq && a->has_t) a->t.cancel(a->t.ctx, a->dl_rq);
+    if (a->dl.state == BB_AGD_INTENT || a->dl.state == BB_AGD_TRANSFER) { a->dl.state = BB_AGD_CANCELLED; remove(a->dl.staging); }
+    else if (a->dl.state != BB_AGD_VERIFYING) a->dl.state = BB_AGD_NONE;   /* a finished result is forgotten */
+    return BBF_OK;
+}
+
+static void on_dl_intent(bb_agent *a, const bbf_api_response *rs) {
+    bbf_error e;
+    bj_doc *d;
+    const bj_val *o, *t, *h, *c;
+    bbf_api_request r;
+    const char *hdr[16];
+    char hbuf[16][1100];
+    int nh = 0;
+    int64_t size = -1;
+    char sha[BB_AG_SHA] = "", url[4100] = "";
+    if (a->dl.state != BB_AGD_INTENT) return;
+    if (rs->status != BBF_OK || !rs->body) {
+        if (rs->body) bb_ag_parse_problem(rs->body, rs->body_len, &a->dl.problem);
+        a->dl.state = rs->http_status == 410 ? BB_AGD_EXPIRED : BB_AGD_FAILED;
+        return;
+    }
+    d = bj_parse(rs->body, rs->body_len, 16, &e);
+    if (!d) { a->dl.state = BB_AGD_FAILED; return; }
+    o = bj_root(d);
+    if (bj_get(o, "sha256")) scpy(sha, sizeof sha, bj_str(bj_get(o, "sha256")));
+    bj_int(bj_get(o, "size"), &size);
+    t = bj_get(o, "download");
+    if (t && bj_get(t, "url")) scpy(url, sizeof url, bj_str(bj_get(t, "url")));
+    h = t ? bj_get(t, "headers") : NULL;
+    for (c = h ? h->child : NULL; c && nh < 16; c = c->next) {
+        snprintf(hbuf[nh], sizeof hbuf[nh], "%.*s: %s", (int)c->keylen, c->key, bj_str(c) ? bj_str(c) : "");
+        hdr[nh] = hbuf[nh];
+        nh++;
+    }
+    bj_free(d);
+    /* the intent must describe exactly the file the UI showed (block / artifact metadata) */
+    if (size < 0 || (uint64_t)size != a->dl.expect_size || strcmp(sha, a->dl.expect_sha) != 0 || strncmp(url, "https://", 8) != 0) {
+        a->dl.state = BB_AGD_MISMATCH;
+        scpy(a->dl.got_sha, sizeof a->dl.got_sha, sha);
+        a->dl.got_size = size < 0 ? 0 : (uint64_t)size;
+        return;
+    }
+    memset(&r, 0, sizeof r);
+    r.method = BBF_API_GET;
+    r.mode = BBF_API_MODE_DOWNLOAD;
+    r.auth = BBF_API_AUTH_NONE;   /* signed URL: never credentials */
+    r.transfer_url = url;
+    r.transfer_headers = hdr;
+    r.transfer_header_count = nh;
+    r.local_path = a->dl.staging;
+    r.expected_sha256 = a->dl.expect_sha;
+    r.expected_size = a->dl.expect_size;
+    r.max_bytes = a->dl.expect_size;
+    a->dl.state = BB_AGD_TRANSFER;
+    if (submit(a, RQ_DL_XFER, a->dl.artifact_id, 0, &r, &a->dl_rq) != BBF_OK) a->dl.state = BB_AGD_FAILED;
+}
+
+static void on_dl_done(bb_agent *a, const bbf_api_response *rs) {
+    bbf_error e;
+    int rc;
+    a->dl_rq = 0;
+    if (a->dl.state != BB_AGD_TRANSFER) return;
+    if (rs->status == BBF_CANCELLED) { a->dl.state = BB_AGD_CANCELLED; remove(a->dl.staging); return; }
+    if (rs->status == BBF_E_VERIFY) { a->dl.state = BB_AGD_MISMATCH; scpy(a->dl.got_sha, sizeof a->dl.got_sha, rs->sha256); remove(a->dl.staging); return; }
+    if (rs->status != BBF_OK) { a->dl.state = rs->http_status == 403 || rs->http_status == 410 ? BB_AGD_EXPIRED : BB_AGD_FAILED; remove(a->dl.staging); return; }
+    a->dl.state = BB_AGD_VERIFYING;
+    /* independent re-check of the staged bytes before anything is presented, then atomic publish */
+    rc = bb_ag_verify_publish(a->dl.staging, a->dl.dest, a->dl.expect_size, a->dl.expect_sha, a->dl.got_sha, &a->dl.got_size, &e);
+    a->dl.state = rc == BBF_OK ? BB_AGD_DONE : rc == BBF_E_VERIFY ? BB_AGD_MISMATCH : BB_AGD_FAILED;
+}
+
+/* ------------------------------------------------------------------ attachments (OV-06) */
+static const char *mime_of(const char *name) {
+    static const struct { const char *ext, *mime; } m[] = {
+        { ".png", "image/png" }, { ".jpg", "image/jpeg" }, { ".jpeg", "image/jpeg" }, { ".webp", "image/webp" }, { ".gif", "image/gif" },
+        { ".txt", "text/plain" }, { ".md", "text/markdown" }, { ".csv", "text/csv" }, { ".json", "application/json" },
+        { ".pdf", "application/pdf" }, { ".mp3", "audio/mpeg" }, { ".wav", "audio/wav" }, { ".m4a", "audio/mp4" }, { ".ogg", "audio/ogg" },
+        { ".mp4", "video/mp4" }, { ".mov", "video/quicktime" }, { ".mkv", "video/x-matroska" }, { ".webm", "video/webm" },
+    };
+    const char *dot = strrchr(name, '.');
+    size_t i;
+    if (!dot) return "application/octet-stream";
+    for (i = 0; i < sizeof m / sizeof m[0]; i++) {
+        const char *x = m[i].ext, *y = dot;
+        while (*x && *y && (*y | 0x20) == *x) { x++; y++; }
+        if (!*x && !*y) return m[i].mime;
+    }
+    return "application/octet-stream";
+}
+
+int bb_ag_attachment_probe(const char *path, const bb_ag_caps *caps, bb_ag_attachment *o, bbf_error *err) {
+    const char *base;
+    int i, allowed = 0;
+    memset(o, 0, sizeof *o);
+    scpy(o->path, sizeof o->path, path);
+    base = path;
+    for (i = 0; path[i]; i++) if (path[i] == '/' || path[i] == '\\') base = path + i + 1;
+    scpy(o->name, sizeof o->name, base);
+    scpy(o->mime, sizeof o->mime, mime_of(base));
+    if (bbf_sha256_file(path, o->sha256, &o->size) != BBF_OK) { o->cls = BB_AGA_UNREADABLE; return bbf_err(err, BBF_E_IO, "agent", "file unreadable"); }
+    if (!strcmp(o->mime, "application/pdf") || !strncmp(o->mime, "audio/", 6) || !strncmp(o->mime, "video/", 6)) {
+        o->cls = BB_AGA_REFERENCE_ONLY;   /* Phase 04: reference only, never uploaded */
+        bbf_err_clear(err);
+        return BBF_OK;
+    }
+    for (i = 0; caps && i < caps->nmimes; i++) if (!strcmp(caps->mimes[i], o->mime)) allowed = 1;
+    o->cls = allowed ? BB_AGA_SENDABLE : BB_AGA_UNSUPPORTED;
+    bbf_err_clear(err);
+    return BBF_OK;
+}
+
+int bb_agent_attach_count(const bb_agent *a) { return a->natt; }
+const bb_ag_attachment *bb_agent_attach(const bb_agent *a, int i) { return i >= 0 && i < a->natt ? &a->att[i] : NULL; }
+int bb_agent_attach_add(bb_agent *a, const char *path, bbf_error *err) {
+    int i;
+    if (!path || !*path) return bbf_err(err, BBF_E_ARG, "agent", "attachment path");
+    for (i = 0; i < a->natt; i++)   /* the same local file twice is one attachment (one consent row, one upload) */
+        if (!strcmp(a->att[i].path, path)) return BBF_OK;
+    if (a->natt >= 10) return bbf_err(err, BBF_E_BUSY, "agent", "attachment limit (agent.attachments_per_message)");
+    bb_ag_attachment_probe(path, &a->caps, &a->att[a->natt], err);
+    a->natt++;
+    return BBF_OK;
+}
+int bb_agent_attach_remove(bb_agent *a, int i) {
+    if (i < 0 || i >= a->natt) return BBF_E_ARG;
+    memmove(&a->att[i], &a->att[i + 1], (size_t)(a->natt - i - 1) * sizeof a->att[0]);
+    a->natt--;
+    return BBF_OK;
+}
+int bb_agent_attach_consent(bb_agent *a) {
+    int i;
+    for (i = 0; i < a->natt; i++) {
+        bb_ag_attachment *t = &a->att[i];
+        char sha[65];
+        uint64_t sz;
+        if (t->cls != BB_AGA_SENDABLE) continue;
+        /* re-hash: the consent binds the bytes the user confirmed, read now */
+        if (bbf_sha256_file(t->path, sha, &sz) != BBF_OK) { t->cls = BB_AGA_UNREADABLE; continue; }
+        scpy(t->sha256, sizeof t->sha256, sha);
+        t->size = sz;
+        scpy(t->consent_sha, sizeof t->consent_sha, sha);
+        t->consented = 1;
+    }
+    return BBF_OK;
+}
+int bb_agent_attach_ready(const bb_agent *a) {
+    int i;
+    for (i = 0; i < a->natt; i++) {
+        const bb_ag_attachment *t = &a->att[i];
+        char sha[65];
+        uint64_t sz;
+        if (t->cls != BB_AGA_SENDABLE) continue;
+        if (!t->consented) return 0;
+        if (bbf_sha256_file(t->path, sha, &sz) != BBF_OK || strcmp(sha, t->consent_sha)) return 0;   /* changed: new consent */
+    }
+    return 1;
+}
+
+/* uploads: intent (consent bound to the exact SHA-256 the user confirmed) -> PUT to the signed URL (bbf_api UPLOAD:
+ * identity pinned, hashed while streaming) -> complete -> GET until ready. Only consented, sendable attachments. */
+static int send_after_uploads(bb_agent *a);
+static void upload_next(bb_agent *a) {
+    int i;
+    for (i = 0; i < a->natt; i++) {
+        bb_ag_attachment *t = &a->att[i];
+        char body[2600], key[BB_AG_ID], cid[BB_AG_ID], when[32], *nm;
+        if (t->cls != BB_AGA_SENDABLE || t->state != 0) continue;
+        nm = jstr(t->name);
+        if (!nm) return;
+        uuid4(key);
+        uuid4(cid);
+        utc_now(when);
+        snprintf(body, sizeof body,
+                 "{\"scope\":{\"workspace_id\":\"%s\",\"brand_id\":\"%s\"},\"purpose\":\"attachment\",\"source\":null,\"display_name\":%s,\"mime\":\"%s\","
+                 "\"size\":%llu,\"sha256\":\"%s\",\"consent\":{\"consent_id\":\"%s\",\"granted_at\":\"%s\",\"purpose\":\"attachment\",\"asset_sha256\":\"%s\"}}",
+                 a->ws, a->brand, nm, t->mime, (unsigned long long)t->size, t->consent_sha, cid, when, t->consent_sha);
+        free(nm);
+        t->state = 1;
+        if (post(a, RQ_UP_INTENT, "", i, "/objects/upload-intents", body, NULL, 0) != BBF_OK) t->state = 5;
+        return;   /* one at a time (bounded) */
+    }
+    send_after_uploads(a);
+}
+
+static void on_upload(bb_agent *a, int kind, int i, const bbf_api_response *rs) {
+    bb_ag_attachment *t = i >= 0 && i < a->natt ? &a->att[i] : NULL;
+    bbf_error e;
+    if (!t) return;
+    if (rs->status != BBF_OK || (!rs->body && kind != RQ_UP_PUT)) {
+        t->state = 5;
+        notice_from_done(a, rs);
+        a->inflight_mut = 0;
+        return;
+    }
+    if (kind == RQ_UP_INTENT) {
+        bj_doc *d = bj_parse(rs->body, rs->body_len, 16, &e);
+        const bj_val *o, *u, *h, *c;
+        char url[4100] = "";
+        const char *hdr[16];
+        char hbuf[16][1100];
+        int nh = 0;
+        bbf_api_request r;
+        if (!d) { t->state = 5; a->inflight_mut = 0; return; }
+        o = bj_get(bj_root(d), "object");
+        u = bj_get(bj_root(d), "upload");
+        if (o && bj_get(o, "id")) scpy(t->object_id, sizeof t->object_id, bj_str(bj_get(o, "id")));
+        if (u && bj_get(u, "url")) scpy(url, sizeof url, bj_str(bj_get(u, "url")));
+        h = u ? bj_get(u, "headers") : NULL;
+        for (c = h ? h->child : NULL; c && nh < 16; c = c->next) {
+            snprintf(hbuf[nh], sizeof hbuf[nh], "%.*s: %s", (int)c->keylen, c->key, bj_str(c) ? bj_str(c) : "");
+            hdr[nh] = hbuf[nh];
+            nh++;
+        }
+        memset(&r, 0, sizeof r);
+        r.method = BBF_API_PUT;
+        r.mode = BBF_API_MODE_UPLOAD;
+        r.auth = BBF_API_AUTH_NONE;   /* signed URL, never credentials */
+        r.transfer_url = url;
+        r.transfer_headers = hdr;
+        r.transfer_header_count = nh;
+        r.local_path = t->path;
+        r.expected_sha256 = t->consent_sha;   /* the bytes consented to, or nothing is sent */
+        r.expected_size = t->size;
+        r.max_bytes = t->size;
+        t->state = 2;
+        if (!t->object_id[0] || strncmp(url, "https://", 8) || submit(a, RQ_UP_PUT, t->object_id, i, &r, NULL) != BBF_OK) { t->state = 5; a->inflight_mut = 0; }
+        bj_free(d);
+    } else if (kind == RQ_UP_PUT) {
+        char path[256];
+        snprintf(path, sizeof path, "/objects/%s/complete", t->object_id);
+        t->state = 3;
+        if (post(a, RQ_UP_COMPLETE, t->object_id, i, path, "{}", NULL, 0) != BBF_OK) { t->state = 5; a->inflight_mut = 0; }
+    } else {   /* complete / object read: verifying -> ready | quarantined | rejected */
+        bj_doc *d = bj_parse(rs->body, rs->body_len, 16, &e);
+        const char *st = d ? bj_str(bj_get(bj_root(d), "state")) : NULL;
+        if (st && !strcmp(st, "ready")) { t->state = 4; upload_next(a); }
+        else if (st && !strcmp(st, "verifying")) {
+            char path[256];
+            snprintf(path, sizeof path, "/objects/%s", t->object_id);
+            get(a, RQ_OBJ_GET, t->object_id, path, NULL);
+            a->att[i].state = 3;
+            {   /* keep the index on the request */
+                int k;
+                for (k = 0; k < BB_AG_PENDING_RQ; k++) if (a->rqs[k].kind == RQ_OBJ_GET && !strcmp(a->rqs[k].ref, t->object_id)) a->rqs[k].aux = i;
+            }
+        } else { t->state = 6; a->inflight_mut = 0; }
+        bj_free(d);
+    }
+}
+
+/* ------------------------------------------------------------------ actions */
+static int mode_allowed(const bb_agent *a, const char *mode) {
+    int i;
+    if (!mode || !strcmp(mode, "auto")) return 1;
+    for (i = 0; i < a->caps.nmodes; i++) if (!strcmp(a->caps.modes[i], mode)) return 1;
+    return 0;
+}
+
+static int do_send(bb_agent *a) {
+    char path[256], *body, *txt, attach[BB_AG_MAX_ATTACH * 40 + 4];
+    size_t cap, n = 0;
+    int i, rc;
+    txt = jstr(a->pend_text);
+    if (!txt) { a->inflight_mut = 0; return BBF_E_INTERNAL; }
+    attach[0] = 0;
+    for (i = 0; i < a->pend_nattach; i++) n += (size_t)snprintf(attach + n, sizeof attach - n, "%s\"%s\"", i ? "," : "", a->pend_attach[i]);
+    cap = strlen(txt) + strlen(attach) + 256;
+    body = (char *)malloc(cap);
+    if (!body) { free(txt); a->inflight_mut = 0; return BBF_E_INTERNAL; }
+    snprintf(body, cap, "{\"client_message_id\":\"%s\",\"parent_message_id\":null,\"text\":%s,\"attachments\":[%s],\"mode\":\"%s\",\"generate\":true}",
+             a->pend_client_id, txt, attach, a->pend_mode);
+    snprintf(path, sizeof path, "/conversations/%s/messages", a->sel);
+    rc = post(a, RQ_SEND, a->sel, 0, path, body, NULL, 0);
+    free(txt);
+    free(body);
+    if (rc != BBF_OK) a->inflight_mut = 0;
+    return rc;
+}
+
+int bb_agent_send(bb_agent *a, const char *text, const bb_ag_send_opts *o) {
+    size_t n;
+    bb_ag_message *m;
+    bb_ag_block b;
+    int i;
+    if (a->avail != BB_AGA_READY) return BBF_E_STATE;
+    if (bb_agent_busy(a)) return BBF_E_STATE;
+    if (a->retry_at > a->now) return BBF_E_STATE;   /* Retry-After is respected */
+    if (!text) return BBF_E_ARG;
+    n = strlen(text);
+    if (n == 0 || n > BB_AG_TEXT_MAX || !bb_ag_utf8_valid(text, n)) return BBF_E_ARG;
+    if (o && o->mode && !mode_allowed(a, o->mode)) return BBF_E_UNSUPPORTED;
+    if (!bb_agent_attach_ready(a)) return BBF_E_STATE;   /* consent missing or the file changed since consent */
+    scpy(a->pend_text, sizeof a->pend_text, text);
+    scpy(a->pend_mode, sizeof a->pend_mode, o && o->mode ? o->mode : "auto");
+    a->pend_nattach = 0;
+    for (i = 0; o && i < o->nattach && i < BB_AG_MAX_ATTACH; i++) scpy(a->pend_attach[a->pend_nattach++], BB_AG_ID, o->attach[i]);
+    uuid4(a->pend_client_id);
+    /* local echo: an explicit, unsent-until-acknowledged user message */
+    m = &a->msgs[a->nmsgs < BB_AG_MAX_MSGS ? a->nmsgs++ : (bb_ag_message_free(&a->msgs[0]), memmove(&a->msgs[0], &a->msgs[1], (size_t)(BB_AG_MAX_MSGS - 1) * sizeof a->msgs[0]), BB_AG_MAX_MSGS - 1)];
+    memset(m, 0, sizeof *m);
+    scpy(m->id, sizeof m->id, a->pend_client_id);
+    scpy(m->client_id, sizeof m->client_id, a->pend_client_id);
+    scpy(m->conversation_id, sizeof m->conversation_id, a->sel);
+    scpy(m->branch_id, sizeof m->branch_id, a->branch);
+    m->role = BB_AGR_USER;
+    m->status = BB_AGM_PENDING;
+    m->local_pending = 1;
+    memset(&b, 0, sizeof b);
+    uuid4(b.id);
+    b.kind = BB_AGK_MARKDOWN;
+    scpy(b.kind_name, sizeof b.kind_name, "markdown");
+    b.schema_ok = 1;
+    b.state = BB_AGB_COMPLETE;
+    b.fallback = (char *)calloc(1, 1);
+    bb_ag_block_append(&b, text, n);
+    block_insert(m, &b);
+    a->inflight_mut = 1;
+    a->notice = BB_AGN_NONE;
+    {   /* the draft is consumed by the send */
+        bb_ag_draft *d = draft_for(a, 0);
+        if (d) d->text[0] = 0;
+    }
+    {   /* consented attachments upload first; the message then names their ready object ids */
+        int k, need = 0;
+        for (k = 0; k < a->natt; k++) if (a->att[k].cls == BB_AGA_SENDABLE && a->att[k].state != 4) need = 1;
+        if (need) { upload_next(a); return BBF_OK; }
+    }
+    return send_after_uploads(a);
+}
+
+static int send_after_uploads(bb_agent *a) {
+    int k;
+    if (!a->inflight_mut) return BBF_E_STATE;
+    for (k = 0; k < a->natt; k++)
+        if (a->att[k].cls == BB_AGA_SENDABLE && a->att[k].state == 4 && a->pend_nattach < BB_AG_MAX_ATTACH) scpy(a->pend_attach[a->pend_nattach++], BB_AG_ID, a->att[k].object_id);
+    a->natt = 0;   /* the composer's chips are consumed by this message */
+    if (!a->sel[0]) {   /* new chat: create the conversation in the active scope, then send */
+        char body[512], key[BB_AG_ID];
+        uuid4(key);
+        snprintf(body, sizeof body, "{\"client_request_id\":\"%s\",\"scope\":{\"workspace_id\":\"%s\",\"brand_id\":\"%s\"},\"title\":null,\"content_id\":null}",
+                 key, a->ws, a->brand);
+        {
+            bbf_api_request r;
+            memset(&r, 0, sizeof r);
+            r.method = BBF_API_POST;
+            r.mode = BBF_API_MODE_JSON;
+            r.path = "/conversations";
+            r.body = body;
+            r.body_len = strlen(body);
+            r.idempotency_key = key;
+            r.if_none_match = "*";
+            if (submit(a, RQ_CONV_CREATE, "", 0, &r, NULL) != BBF_OK) { a->inflight_mut = 0; return BBF_E_STATE; }
+        }
+        return BBF_OK;
+    }
+    return do_send(a);
+}
+
+int bb_agent_edit(bb_agent *a, const char *message_id, const char *text) {
+    char path[256], *body, *txt, cid[BB_AG_ID];
+    size_t cap;
+    int rc;
+    bb_ag_message *m = message_id ? msg_by_id(a, message_id) : NULL;
+    if (a->avail != BB_AGA_READY || bb_agent_busy(a) || a->retry_at > a->now) return BBF_E_STATE;
+    if (!m || m->role != BB_AGR_USER || m->local_pending || !text || !text[0] || strlen(text) > BB_AG_TEXT_MAX) return BBF_E_ARG;
+    txt = jstr(text);
+    if (!txt) return BBF_E_INTERNAL;
+    uuid4(cid);
+    cap = strlen(txt) + 200;
+    body = (char *)malloc(cap);
+    if (!body) { free(txt); return BBF_E_INTERNAL; }
+    snprintf(body, cap, "{\"client_message_id\":\"%s\",\"text\":%s,\"attachments\":[],\"generate\":true}", cid, txt);
+    snprintf(path, sizeof path, "/conversations/%s/messages/%s/edit", a->sel, message_id);
+    a->inflight_mut = 1;
+    rc = post(a, RQ_EDIT, a->sel, 0, path, body, NULL, 0);
+    if (rc != BBF_OK) a->inflight_mut = 0;
+    free(txt);
+    free(body);
+    return rc;
+}
+
+int bb_agent_regenerate(bb_agent *a, const char *mid) {
+    char path[256], body[256], key[BB_AG_ID];
+    bb_ag_message *m = mid ? msg_by_id(a, mid) : NULL;
+    int rc;
+    if (a->avail != BB_AGA_READY || bb_agent_busy(a) || a->retry_at > a->now) return BBF_E_STATE;
+    if (!m || m->role != BB_AGR_ASSISTANT || m->status == BB_AGM_STREAMING || m->status == BB_AGM_PENDING) return BBF_E_ARG;
+    uuid4(key);
+    snprintf(body, sizeof body, "{\"client_request_id\":\"%s\"}", key);
+    snprintf(path, sizeof path, "/conversations/%s/messages/%s/regenerate", a->sel, mid);
+    a->inflight_mut = 1;
+    rc = post(a, RQ_REGEN, a->sel, 0, path, body, NULL, 0);
+    if (rc != BBF_OK) a->inflight_mut = 0;
+    return rc;
+}
+
+int bb_agent_retry(bb_agent *a) {
+    char path[256];
+    int rc;
+    if (!bb_agent_retry_allowed(a)) return a->run.state == BB_AGRUN_UNKNOWN ? BBF_E_UNSUPPORTED : BBF_E_STATE;
+    if (a->retry_at > a->now || a->inflight_mut) return BBF_E_STATE;
+    snprintf(path, sizeof path, "/agent/runs/%s/retry", a->run.id);
+    a->inflight_mut = 1;
+    rc = post(a, RQ_RETRY, a->run.id, 0, path, NULL, NULL, 0);
+    if (rc != BBF_OK) a->inflight_mut = 0;
+    return rc;
+}
+
+int bb_agent_cancel(bb_agent *a) {
+    char path[256];
+    if (!a->run.id[0] || bb_ag_rstate_terminal(a->run.state) || a->run.state == BB_AGRUN_CANCEL_REQUESTED) return BBF_E_STATE;
+    if (rq_pending(a, RQ_CANCEL)) return BBF_OK;
+    snprintf(path, sizeof path, "/agent/runs/%s/cancel", a->run.id);
+    return post(a, RQ_CANCEL, a->run.id, 0, path, NULL, NULL, 0);
+}
+
+static int patch_conv(bb_agent *a, const char *conv_id, const char *body, int aux) {
+    char path[256], im[48];
+    int i;
+    for (i = 0; i < a->nconvs; i++)
+        if (!strcmp(a->convs[i].id, conv_id)) {
+            snprintf(path, sizeof path, "/conversations/%s", conv_id);
+            snprintf(im, sizeof im, "\"rev-%lld\"", (long long)a->convs[i].revision);
+            return post(a, aux == 9 ? RQ_DELETE : RQ_PATCH, conv_id, aux, path, body, im, aux == 9 ? BBF_API_DELETE : BBF_API_PATCH);
+        }
+    return BBF_E_ARG;
+}
+int bb_agent_rename(bb_agent *a, const char *conv_id, const char *title) {
+    char body[1400], *t;
+    if (!title || !title[0] || strlen(title) > 200) return BBF_E_ARG;
+    t = jstr(title);
+    if (!t) return BBF_E_INTERNAL;
+    snprintf(body, sizeof body, "{\"title\":%s}", t);
+    free(t);
+    return patch_conv(a, conv_id, body, 1);
+}
+int bb_agent_archive(bb_agent *a, const char *conv_id, int archived) {
+    return patch_conv(a, conv_id, archived ? "{\"archived\":true}" : "{\"archived\":false}", 2);
+}
+int bb_agent_delete(bb_agent *a, const char *conv_id) { return patch_conv(a, conv_id, NULL, 9); }
+int bb_agent_switch_branch(bb_agent *a, const char *branch_id) {
+    char body[256];
+    if (!a->sel[0] || !branch_id || !bj_is_uuid(branch_id)) return BBF_E_ARG;
+    snprintf(body, sizeof body, "{\"active_branch_id\":\"%s\"}", branch_id);
+    stream_stop(a);
+    msgs_clear(a);
+    scpy(a->branch, sizeof a->branch, branch_id);
+    load_messages(a, RQ_MSGS);
+    return patch_conv(a, a->sel, body, 3);
+}
+
+int bb_agent_versions(const bb_agent *a, int i, int *shown) {
+    int k;
+    if (shown) *shown = 0;
+    if (i < 0 || i >= a->nmsgs || a->nbranches < 2) return 1;
+    for (k = 0; k < a->nbranches; k++) if (!strcmp(a->known_branches[k], a->branch)) { if (shown) *shown = k; }
+    return a->nbranches;
+}
+
+int bb_agent_reconnect(bb_agent *a) {
+    if (!a->has_t) return BBF_E_STATE;
+    if (a->notice == BB_AGN_OFFLINE) a->notice = BB_AGN_NONE;
+    if (!a->caps.known || a->avail == BB_AGA_OFFLINE || a->avail == BB_AGA_ERROR) bb_agent_refresh(a);
+    if (a->run.id[0] && (a->phase == BB_AGS_DEGRADED || a->phase == BB_AGS_WAIT || a->phase == BB_AGS_IDLE)) {
+        a->attempts = 0;
+        snapshot_run(a);
+    } else if (a->sel[0] && !a->nmsgs) {
+        load_messages(a, RQ_MSGS);
+    }
+    return BBF_OK;
+}
+
+/* ------------------------------------------------------------------ proposals */
+int bb_agent_proposal_open(bb_agent *a, const char *pid, const char *expected_digest) {
+    char path[256];
+    if (!pid || !bj_is_uuid(pid)) return BBF_E_ARG;
+    bb_ag_proposal_free(&a->prop);
+    a->prop_loaded = 0;
+    a->prop_loading = 1;
+    a->prop_has_problem = 0;
+    scpy(a->prop_expect, sizeof a->prop_expect, expected_digest);
+    snprintf(path, sizeof path, "/agent/proposals/%s", pid);
+    if (get(a, RQ_PROP_GET, pid, path, NULL) != BBF_OK) { a->prop_loading = 0; return BBF_E_STATE; }
+    return BBF_OK;
+}
+const bb_ag_proposal *bb_agent_proposal(const bb_agent *a) { return a->prop_loaded ? &a->prop : NULL; }
+int bb_agent_proposal_loading(const bb_agent *a) { return a->prop_loading; }
+const bb_ag_problem *bb_agent_proposal_problem(const bb_agent *a) { return a->prop_has_problem ? &a->prop_problem : NULL; }
+void bb_agent_proposal_close(bb_agent *a) {
+    bb_ag_proposal_free(&a->prop);
+    a->prop_loaded = a->prop_loading = a->prop_has_problem = 0;
+}
+int bb_agent_proposal_decide(bb_agent *a, int approve) {
+    char path[256], body[512];
+    if (!a->prop_loaded || a->prop_loading || rq_pending(a, RQ_DECIDE)) return BBF_E_STATE;
+    if (a->prop.state != BB_AGP_PENDING) return BBF_E_STATE;      /* stale / expired / resolved: no decision */
+    if (approve && !a->prop.digest_ok) return BBF_E_VERIFY;        /* what is shown is not what the digest binds */
+    if (approve && a->prop_expect[0] && strcmp(a->prop_expect, a->prop.digest)) return BBF_E_VERIFY;   /* block vs proposal */
+    snprintf(body, sizeof body, "{\"digest\":\"%s\",\"decision\":\"%s\",\"op_indexes\":null}", a->prop.digest, approve ? "approve" : "reject");
+    snprintf(path, sizeof path, "/agent/proposals/%s/decision", a->prop.id);
+    a->prop_loading = 1;
+    a->prop_has_problem = 0;
+    if (post(a, RQ_DECIDE, a->prop.id, approve, path, body, NULL, 0) != BBF_OK) { a->prop_loading = 0; return BBF_E_STATE; }
+    return BBF_OK;
+}
+
+/* ------------------------------------------------------------------ tick */
+static void on_done(bb_agent *a, rq *q, const bbf_api_event *ev) {
+    const bbf_api_response *rs = &ev->response;
+    int kind = q->kind;
+    int stale = q->gen != a->gen;
+    q->kind = 0;
+    if (stale) return;   /* answer for another scope: never shown */
+    switch (kind) {
+        case RQ_CAPS: on_caps(a, rs); break;
+        case RQ_CONVS: on_convs(a, rs); break;
+        case RQ_CONV_CREATE: on_conv_create(a, rs); break;
+        case RQ_MSGS: if (!strcmp(q->ref, a->sel)) on_msgs(a, rs); break;
+        case RQ_MSG_SNAP: if (!strcmp(q->ref, a->sel)) { if (a->phase == BB_AGS_SNAPSHOT_MSGS) on_msg_snap(a, rs); else if (rs->status == BBF_OK) parse_messages(a, rs, 0); } break;
+        case RQ_SEND: case RQ_EDIT: case RQ_REGEN: case RQ_RETRY:
+            if (!strcmp(q->ref, a->sel) || kind == RQ_RETRY) on_send_accepted(a, rs, kind);
+            break;
+        case RQ_RUN_SNAP: if (!strcmp(q->ref, a->run.id) && a->phase == BB_AGS_SNAPSHOT_RUN) on_run_snap(a, rs); break;
+        case RQ_POLL_RUN:   /* degraded snapshot polling: state only; never resubscribes on its own */
+            if (!strcmp(q->ref, a->run.id) && a->phase == BB_AGS_DEGRADED && rs->status == BBF_OK && rs->body) {
+                bb_ag_run r;
+                if (bb_ag_parse_run(rs->body, rs->body_len, &r) == 0 && !strcmp(r.id, a->run.id)) {
+                    a->run = r;
+                    if (bb_ag_rstate_terminal(r.state)) { a->phase = BB_AGS_TERMINAL; a->wake_at = 0; load_messages(a, RQ_MSG_SNAP); }
+                    else load_messages(a, RQ_MSG_SNAP);
+                }
+            }
+            break;
+        case RQ_EVENTS: if (ev->request_id == a->events_rq) on_events_done(a, rs); break;
+        case RQ_CANCEL:
+            if (rs->status == BBF_OK && rs->body) {
+                bb_ag_run r;
+                if (bb_ag_parse_run(rs->body, rs->body_len, &r) == 0 && !strcmp(r.id, a->run.id) && !bb_ag_rstate_terminal(a->run.state)) {
+                    int64_t keep = a->run.last_event_seq;
+                    a->run.state = r.state;   /* cancel_requested (stopping) or cancelled (queued) */
+                    a->run.last_event_seq = keep;
+                    if (bb_ag_rstate_terminal(r.state) && a->phase != BB_AGS_LIVE) snapshot_run(a);
+                }
+            } else if (rs->http_status == 409) {
+                if (a->run.id[0]) snapshot_run(a);   /* already terminal: read what really happened */
+            } else notice_from_done(a, rs);
+            break;
+        case RQ_PATCH: case RQ_DELETE:
+            if (rs->status == BBF_OK && rs->body) {
+                bb_ag_conv c;
+                int i;
+                if (bb_ag_parse_conv(rs->body, rs->body_len, &c) == 0)
+                    for (i = 0; i < a->nconvs; i++)
+                        if (!strcmp(a->convs[i].id, c.id)) {
+                            if (c.deleted || (c.archived != a->show_archived)) {
+                                memmove(&a->convs[i], &a->convs[i + 1], (size_t)(a->nconvs - i - 1) * sizeof c);
+                                a->nconvs--;
+                                if (!strcmp(a->sel, c.id)) bb_agent_select(a, "");
+                            } else a->convs[i] = c;
+                            break;
+                        }
+            } else {
+                notice_from_done(a, rs);
+                if (rs->http_status == 409 || rs->http_status == 412 || rs->http_status == 428) bb_agent_refresh(a);
+            }
+            break;
+        case RQ_PROP_GET: on_proposal(a, rs, 0); break;
+        case RQ_DECIDE: on_proposal(a, rs, 1); break;
+        case RQ_DL_INTENT: on_dl_intent(a, rs); break;
+        case RQ_DL_XFER: on_dl_done(a, rs); break;
+        case RQ_UP_INTENT: case RQ_UP_PUT: case RQ_UP_COMPLETE: case RQ_OBJ_GET: on_upload(a, kind, q->aux, rs); break;
+        default: break;
+    }
+}
+
+int bb_agent_tick(bb_agent *a, double now) {
+    bbf_api_event ev[16];
+    int n, i, changed = 0;
+    a->now = now;
+    if (!a->has_t) return 0;
+    while ((n = a->t.poll(a->t.ctx, ev, 16)) > 0) {
+        changed = 1;
+        for (i = 0; i < n; i++) {
+            rq *q = rq_find(a, ev[i].request_id);
+            if (!q) continue;
+            if (ev[i].kind == BBF_API_EV_DONE) on_done(a, q, &ev[i]);
+            else if (q->gen != a->gen) continue;
+            else if (ev[i].kind == BBF_API_EV_SSE && q->kind == RQ_EVENTS && ev[i].request_id == a->events_rq) on_sse(a, &ev[i]);
+            else if (ev[i].kind == BBF_API_EV_SSE_OPEN && q->kind == RQ_EVENTS && a->phase == BB_AGS_SUBSCRIBING) a->phase = BB_AGS_LIVE;
+            else if (ev[i].kind == BBF_API_EV_SSE_GAP && q->kind == RQ_EVENTS) {
+                if (!strcmp(ev[i].type, "gap")) a->stats.gaps++;
+                else if (!strcmp(ev[i].type, "malformed")) a->stats.malformed++;
+                else if (!strcmp(ev[i].type, "unsupported")) a->stats.unknown_ignored++;
+            } else if (ev[i].kind == BBF_API_EV_PROGRESS && q->kind == RQ_DL_XFER) { a->dl.done = ev[i].done; a->dl.total = ev[i].total; }
+        }
+        if (n < 16) break;
+    }
+    if ((a->phase == BB_AGS_WAIT || a->phase == BB_AGS_DEGRADED) && a->wake_at > 0 && now >= a->wake_at) {
+        int act = a->wait_action;
+        a->wake_at = 0;
+        changed = 1;
+        if (a->phase == BB_AGS_DEGRADED) {   /* snapshot polling: GET run, stay degraded until terminal or user action */
+            char path[256];
+            snprintf(path, sizeof path, "/agent/runs/%s", a->run.id);
+            get(a, RQ_POLL_RUN, a->run.id, path, NULL);
+            a->wake_at = now + 15.0;
+        } else if (act == 2) subscribe(a, a->last);
+        else snapshot_run(a);
+    }
+    if (a->retry_at > 0 && now >= a->retry_at) { a->retry_at = 0; changed = 1; }
+    return changed;
+}
+
+int bb_agent_inflight(const bb_agent *a) {
+    int i, n = 0;
+    for (i = 0; i < BB_AG_PENDING_RQ; i++) if (a->rqs[i].kind) n++;
+    return n;
+}
+
+double bb_agent_next_wake(const bb_agent *a, double now) {
+    double w = -1;
+    if (a->wake_at > 0) w = a->wake_at - now;
+    if (a->retry_at > now && (w < 0 || a->retry_at - now < w)) w = a->retry_at - now;
+    if (w < 0 && a->wake_at > 0) w = 0;
+    return w;
+}

@@ -39,6 +39,17 @@ if(NOT WIN32)
 endif()
 bb_target_defaults(bb_ui_core)
 
+# L-AGENT-UI (Phase 04, PH04-L01): portable Agent client model (contract JSON, run stream procedure, JCS digests,
+# downloads, consent). No third-party code: builds in every configuration (stubs included). Requests go through a
+# bb_agent_transport of the bbf_api shape (product: bbf_api once the composition binds it, IR-L-01).
+add_library(bb_agent STATIC agent/bb_agent.c agent/bb_agent_model.c agent/bb_agent_jcs.c)
+target_include_directories(bb_agent PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/agent PRIVATE ${CMAKE_SOURCE_DIR}/src/net)
+target_link_libraries(bb_agent PUBLIC bbf_api bbf_core bbf_platform)
+if(NOT WIN32)
+  target_link_libraries(bb_agent PUBLIC m)
+endif()
+bb_target_defaults(bb_agent)
+
 if(NOT BB_UI_NATIVE)
   add_library(bb_ui STATIC bbf_ui.c bb_shell_stub.c)
   target_link_libraries(bb_ui PUBLIC bb_ui_core bbf_core)
@@ -162,8 +173,9 @@ configure_file(${BB_UI_ICON_DIR}/hugeicons-glyphs.tsv ${BB_STAGE}/licenses/Hugei
 configure_file(${BB_UI_ICON_DIR}/HUGEICONS.lock ${BB_STAGE}/licenses/HUGEICONS.lock.txt COPYONLY)
 
 add_library(bb_ui STATIC bbf_ui.c bb_shell.c bb_shell_views.c bb_shell_settings.c bb_shell_showcase.c bb_shell_jobs.c bb_shell_paths.c bb_shell_skeleton.c bb_shell_packages.c bb_shell_chrome.c bb_shell_workspace.c bb_workspace.c bb_services.c bb_uia_selftest_win32.c
+  bb_shell_agent.c
   ${BB_UI_GEN_DIR}/bb_fonts.gen.c ${BB_UI_GEN_DIR}/bb_icon_glyphs.gen.c)
 # cJSON (accepted shared dependency, already linked and licensed for C/D) reads the services' JSON documents
-target_link_libraries(bb_ui PUBLIC bb_ui_core bbf_core PRIVATE cui::cui bb_dep_cjson)
+target_link_libraries(bb_ui PUBLIC bb_ui_core bbf_core bb_agent PRIVATE cui::cui bb_dep_cjson)
 target_compile_definitions(bb_ui PRIVATE BB_UI_NATIVE=1 $<$<BOOL:${WIN32}>:BB_UI_WIN32=1>)
 bb_target_defaults(bb_ui)

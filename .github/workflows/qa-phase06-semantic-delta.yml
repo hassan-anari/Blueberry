@@ -1,4 +1,5 @@
 name: qa-phase06-semantic-delta
+# Delta run 1 triggered after checkpoint 2 (54cb4e8): tools, hosts and criteria were pushed before this run.
 # PH06-J-QA02 (QA-owned): independent TARGETED DELTA acceptance of PH06-J02 (PR #52) on the EXACT reviewed executable
 # (tested source 48c124848abda6294d32488b5167b6a32c6bb071, author run 48404589903). Reviewed binaries are downloaded and
 # hash-verified, never rebuilt. QA-owned hosts/plugins are built with MSVC over the unchanged component source of the

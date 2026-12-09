@@ -1,0 +1,115 @@
+{
+ "luma_bframes_x264.mp4": {
+  "codec": "h264",
+  "size": "160x120",
+  "frames": 100,
+  "oracle_ok": true,
+  "first_bad": null,
+  "key_frames": [
+   0,
+   25,
+   50,
+   75
+  ],
+  "reordered": true,
+  "leading_pictures_after_non_first_key": {}
+ },
+ "luma_cfr25.mkv": {
+  "codec": "h264",
+  "size": "160x120",
+  "frames": 100,
+  "oracle_ok": true,
+  "first_bad": null,
+  "key_frames": [
+   0,
+   25,
+   50,
+   75
+  ],
+  "reordered": false,
+  "leading_pictures_after_non_first_key": {}
+ },
+ "luma_cfr25.mp4": {
+  "codec": "h264",
+  "size": "160x120",
+  "frames": 100,
+  "oracle_ok": true,
+  "first_bad": null,
+  "key_frames": [
+   0,
+   25,
+   50,
+   75
+  ],
+  "reordered": false,
+  "leading_pictures_after_non_first_key": {}
+ },
+ "luma_hevc.mp4": {
+  "codec": "hevc",
+  "size": "160x120",
+  "frames": 100,
+  "oracle_ok": true,
+  "first_bad": null,
+  "key_frames": [
+   0,
+   64
+  ],
+  "reordered": true,
+  "leading_pictures_after_non_first_key": {
+   "64": 15
+  }
+ },
+ "luma_hevc_opengop_x265.mp4": {
+  "codec": "hevc",
+  "size": "160x120",
+  "frames": 100,
+  "oracle_ok": true,
+  "first_bad": null,
+  "key_frames": [
+   0,
+   25,
+   50,
+   75
+  ],
+  "reordered": true,
+  "leading_pictures_after_non_first_key": {
+   "25": 3
+  }
+ },
+ "luma_hevc_ra.mp4": {
+  "codec": "hevc",
+  "size": "320x240",
+  "frames": 100,
+  "oracle_ok": true,
+  "first_bad": null,
+  "key_frames": [
+   0,
+   64
+  ],
+  "reordered": true,
+  "leading_pictures_after_non_first_key": {
+   "64": 7
+  }
+ },
+ "luma_hevc_ra_nosimd.mp4": {
+  "codec": "hevc",
+  "size": "160x120",
+  "frames": 100,
+  "oracle_ok": true,
+  "first_bad": null,
+  "key_frames": [
+   0,
+   24,
+   48,
+   72,
+   96
+  ],
+  "reordered": true,
+  "leading_pictures_after_non_first_key": {
+   "24": 7,
+   "48": 7,
+   "72": 7,
+   "96": 7
+  }
+ }
+}

@@ -1,3 +1,14 @@
+# PH06-G-QA02 — Delta acceptance of PH06-G02: FINAL-DELTA-VERDICT reached
+
+See [QA02_DELTA_REPORT.md](QA02_DELTA_REPORT.md). Component integration **GO**; D1–D6 **CLOSED**; PCM/`asr@1` readiness
+**GO**; Media→ASR integration **NO-GO until N1** (overlapping audio timestamps); activation/legal gates **not cleared**;
+physical GPU/owner **NOT RUN**. Final QA02 run 48313047903 (QA source 398a944, matrix remediated/original).
+QA source changes in QA02: A1 host fix, version from manifest, A3 adopted with forced SIMD/no-SIMD controls, delta checks
+DA0–DA7, memprobe, fixture_oracle.py, Q10 note correction. Engine and contracts untouched. Next QA action if N1 is fixed:
+re-run this workflow with the new author run id/ZIP hash; DA4 must PASS.
+
+---
+
 # PH06-G-QA01 — Independent acceptance of the native Media Engine (PR #39) — QA handoff
 
 Status: **FINAL-QA-VERDICT reached** (see [QA_REPORT.md](QA_REPORT.md)). Draft QA PR

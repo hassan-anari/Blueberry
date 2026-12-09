@@ -1,0 +1,6 @@
+
+Name                            Manufacturer
+----                            ------------
+INTEL(R) XEON(R) PLATINUM 8573C GenuineIntel
+
+

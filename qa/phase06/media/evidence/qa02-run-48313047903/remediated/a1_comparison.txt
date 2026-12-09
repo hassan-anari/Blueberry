@@ -1,0 +1,8 @@
+C:\qa01\qa_media.exe cancel_read fmt=1 exit=-1073741819 stdout= stderr=
+C:\qa\qa_media.exe cancel_read fmt=1 exit=0 stdout={"mode":"read","fmt":1,"delay":120,"result":"ok","status":1,"latency_ms":0.7,"iters":64,"active_work_after":0,"unload":0} stderr=
+C:\qa01\qa_media.exe cancel_read fmt=5 exit=-1073741819 stdout= stderr=
+C:\qa\qa_media.exe cancel_read fmt=5 exit=0 stdout={"mode":"read","fmt":5,"delay":120,"result":"ok","status":1,"latency_ms":1.2,"iters":171,"active_work_after":0,"unload":0} stderr=
+C:\qa01\qa_media.exe cancel_seek fmt=1 exit=-1073741819 stdout= stderr=
+C:\qa\qa_media.exe cancel_seek fmt=1 exit=0 stdout={"mode":"seek","fmt":1,"delay":120,"result":"ok","status":1,"latency_ms":0.1,"iters":11,"active_work_after":0,"unload":0} stderr=
+C:\qa01\qa_media.exe cancel_seek fmt=5 exit=-1073741819 stdout= stderr=
+C:\qa\qa_media.exe cancel_seek fmt=5 exit=0 stdout={"mode":"seek","fmt":5,"delay":120,"result":"ok","status":1,"latency_ms":0.1,"iters":11,"active_work_after":0,"unload":0} stderr=

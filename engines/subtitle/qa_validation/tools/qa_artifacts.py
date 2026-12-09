@@ -22,7 +22,7 @@ import zipfile
 _EXP = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "EXPECT_I02.json"), encoding="utf-8"))
 EXPECT = {"artifact_zip": _EXP["artifact_zip"], "source_sha": _EXP["source_sha"], "files": _EXP["files"], "dll": _EXP["dll"],
           "dll_bytes": _EXP["dll_bytes"]}
-# AUTHOR-VALIDATION ADAPTATION V2: immutable package versions: bb.subtitle 1.0.1 (new engine version), font.base / bb.tpl.core 1.0.0 (unchanged)
+# AUTHOR-VALIDATION ADAPTATION V2 (V7: 1.0.2): immutable package versions: bb.subtitle 1.0.2 (new engine version; versions read from EXPECT_I02.json), font.base / bb.tpl.core 1.0.0 (unchanged)
 VER = _EXP["versions"]
 PKGS = ["bb.subtitle", "font.base", "bb.tpl.core"]
 DOMAIN = b"blueberry.package-manifest.v1"

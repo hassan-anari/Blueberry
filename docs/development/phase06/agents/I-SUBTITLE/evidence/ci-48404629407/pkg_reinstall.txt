@@ -1,0 +1,5 @@
+PASS R00  session trust re-added (not persisted by the manager)
+PASS R03  re-import bb.tpl.core@1.0.0 (signature, archive, inventory)
+PASS R04  bbf_pkg_verify bb.tpl.core after re-import
+PASS R05  bb.tpl.core@1.0.0 active again
+RESULT pass=4 fail=0

@@ -43,6 +43,9 @@ the adaptations below.
 | V4 | `qa_cases.py` | `X_ass_family_comma_newline`, `X_ass_family_css_break`: expect `[BBF_OK, BBF_E_ARG, BBF_E_UNSUPPORTED]`, checks `schema, error_envelope, no_file` (the VTT/SRT family cases are unchanged and still run QA's injection check) | ASS Style lines have no escaping; the engine refuses a family it cannot represent with `BBF_E_UNSUPPORTED` (contract: a capability the engine lacks), which QA's `[OK, ARG]` did not anticipate; QA's REVIEW §7 allowed "reject or escape" | expectation widened to the documented status |
 | V5 | `qa_sub_host.c` | N01 descriptor version `1.0.0` → `1.0.1` | engine version | retarget |
 | V6 | workflow | name/artifact names, `QA` path, artifact id/run from `EXPECT_I02.json`, `bb.subtitle\1.0.1` store paths, trigger = push of `EXPECT_I02.json` (workflow_dispatch also declared) | retarget + isolation | retarget |
+| V7 | `EXPECT_I02.json`, `qa_sub_host.c` (V5 line), `qa_artifacts.py` (V2 comment), workflow `ENGINE_VER` | re-pin to the F2-R1 author artifact: run 48404629407, artifact 16336091584 (zip `f18c30d3…1625`), source `6e6747caad0d2dc36b2becf9b9a58ee7e73bacf6`, `bb.subtitle` **1.0.2** (DLL `0cf73832…a7`); N01 descriptor version `1.0.1` → `1.0.2`; previous pin (run 48399368057 / artifact 16332959134 / source 5919ce0 / 1.0.1) kept in the comment and in TEST_EVIDENCE | executable bytes changed (F2-R1) → new immutable engine version; values copied from the author run's own evidence before the validation run, never from the artifact under test | retarget |
+
+No pass criterion, case, parser or check was changed for F2-R1: `X_srt_mixed` / `X_rt_import` keep QA's literal-word and round-trip criteria (they exposed a real over-correction, see REMEDIATION_I02 F2-R1).
 
 Case accounting: `qa_cases.py` (copy) generates **869** cases with exactly the ids of 883e36a (`A16 C39 T76 R21 P10 M39
 S9 B11 X20 I28 K600`); only the two V4 cases differ in expectation (checked locally by diffing both generators' outputs).
@@ -55,6 +58,8 @@ S9 B11 X20 I28 K600`); only the two V4 cases differ in expectation (checked loca
 | `bbsc_render.c` word text buffer | 256 → 1024 bytes: a 200-letter Persian word (400 bytes) was truncated to ~127 letters (found while bounding F1; Q1b) |
 | `bbsc_render.c` cue shaping buffer | fixed 8192 code points → sized from the cue: a 64 × 200-letter cue silently dropped its tail (Q1b) |
 | `bbsc_png.c` | streaming deflate: identical bytes (all 50 PNG outputs of the Linux selftest compared to the previous encoder), no second full-frame copy, polled |
+| `bbs_interchange.c` SRT text (F2-R1) | PH06-I02 F2 wrote every `-->` in SRT cue text as `--`U+2060`>` (author extension beyond QA's F2, which concerned `font_family` only). It changed the literal text: QA validation run 48400516176 failed `X_srt_mixed/srt_content` and `X_rt_import/roundtrip_text` (both passed in the QA run 48389180892 on the PH06-I01 binary). Now `-->` is literal; U+2060 only in a text line that is timing-shaped (`-->` plus a digit-separator-digit). `bb.subtitle` 1.0.2 |
+| `bbsub_tests.c` `rd_srt_cues` / Q2b / Q2c (F2-R1) | the author SRT parser counted any `-->` in a text line as structural (too strict: SRT's timing line is positional and has no escape); now a text line counts as bad only when it parses as a timing line (independent `sscanf` timestamp grammars). New Q2c: literal `-->` kept and exact through `import_srt`; timing-shaped line neutralised. Selftest 78 → 79 cases |
 | `make_packages.py` | per-package versions and `--data-source-sha`, so unchanged data packages reproduce their PH06-I01 manifests byte for byte (immutability gate in CI) |
 
 ## 3. Failed runs (kept)

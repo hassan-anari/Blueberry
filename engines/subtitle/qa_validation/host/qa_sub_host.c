@@ -297,7 +297,7 @@ static void native_suite(const char *dll) {
         int refuse = f && !f(0) && !f(2) && !f(0xFFFFFFFFu);
         const bbf_module_desc *d = x.d;
         CHECK("N01", ok && refuse && d && d->abi == BBF_MODULE_ABI && d->size >= BBF_MODULE_DESC_MIN_SIZE && d->size == sizeof(bbf_module_desc) && !strcmp(d->id, "bb.subtitle") &&
-              !strcmp(d->version, "1.0.1") /* AUTHOR-VALIDATION ADAPTATION V5: engine version 1.0.1 (PH06-I02) */ && !strcmp(d->provides, "subtitle@1") && d->requires_caps && !strcmp(d->requires_caps, "") && d->core_api_min == 1 && d->core_api_max == 1 &&
+              !strcmp(d->version, "1.0.2") /* AUTHOR-VALIDATION ADAPTATION V5 (V7: 1.0.1 -> 1.0.2): engine version 1.0.2 (PH06-I02 F2-R1) */ && !strcmp(d->provides, "subtitle@1") && d->requires_caps && !strcmp(d->requires_caps, "") && d->core_api_min == 1 && d->core_api_max == 1 &&
               d->create && d->destroy && d->query && d->active_work && d->cancel_all && d->resources,
               "entry/descriptor: ABI 1 only, size, id, version, provides, core 1..1, all functions", "load=%d refuse(0|2|~0)=%d abi=%u size=%u (MSVC sizeof %zu, min %zu) id=%s version=%s provides=%s requires='%s'",
               ok, refuse, d ? d->abi : 0, d ? d->size : 0, sizeof(bbf_module_desc), (size_t)BBF_MODULE_DESC_MIN_SIZE, d ? d->id : "", d ? d->version : "", d ? d->provides : "", d && d->requires_caps ? d->requires_caps : "(null)");

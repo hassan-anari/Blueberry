@@ -25,6 +25,10 @@ changing it does not change contract v1.
 |---|---|
 | `bbsc_scene_new(desc, w, h, &scene, &err)` | validates the descriptor, copies all strings, opens fonts (one FreeType library + HarfBuzz fonts per scene), parses/validates the template. Errors: `BBSC_E_ARG`, `BBSC_E_FONT` (Style family+weight not installed), `BBSC_E_TEMPLATE` (schema/limits/script keys), `BBSC_E_UNSUPPORTED` (capability not in this build), `BBSC_E_NOMEM`. |
 | `bbsc_scene_render(scene, t_us, bgra, stride, cancel, &stats)` | draws the frame; polls `*cancel` between cues ⇒ `BBSC_CANCELLED`, scene stays reusable. |
+| `bbsc_scene_render_ex(..., cancel, poll, poll_ctx, &stats, &err)` (PH06-I02) | as above, plus bounded polling inside rasterisation, blur and compositing; limits ⇒ `BBSC_E_UNSUPPORTED`, allocation ⇒ `BBSC_E_NOMEM` (message in `err`); a partial bitmap is never cached |
+| `bbsc_png_encode_ex(..., poll, poll_ctx)` (PH06-I02) | streaming encoder, same bytes as `bbsc_png_encode` |
+| `bbsc_builtin_template_json()` (PH06-I02) | bytes of the built-in static template (`BBSC_BUILTIN_TEMPLATE_ID/VERSION`) |
+| limits `BBSC_MAX_EM_PX` 600, `BBSC_MAX_EFFECT_PX` 256, `BBSC_MAX_OFFSET_PX` 16384, `BBSC_MAX_COVERAGE` 64 Mi px | checked at scene creation (Style) and at draw time (every effect radius) |
 | `bbsc_scene_active_cue(scene, t_us)` | index of the visible cue or −1. |
 | `bbsc_scene_layout` / `bbsc_scene_word_box` / `bbsc_scene_word_glyphs` | shaped layout introspection in visual order (tests, hit testing, future editor). |
 | `bbsc_capabilities(&n)` / `bbsc_renderer_version()` | template capability whitelist / animation primitive inventory of the build. |
@@ -43,6 +47,15 @@ highlight. ZWNJ (U+200C), diacritics (kasra/fatha/shadda/tanwin), Persian and La
 The resolved Style always wins for typography, colours, outline, shadow, background, highlight colour and anchor.
 Optional Style members are tri-state: **absent** ⇒ template/default, **`null`** ⇒ explicitly none, **value** ⇒ override.
 Templates contribute animation, layout mode and alignment only.
+
+PH06-I02 (F8), applied uniformly in `bbsc_scene.c apply_style`:
+| Member | Template concept | null | value |
+|---|---|---|---|
+| `outline` | base stroke + state stroke overrides | no stroke in any state | Style colour/width (state accent colours stay template animation) |
+| `shadow` | base drop shadow + state shadow overrides | none in any state | Style shadow |
+| `highlight` | `states.highlight` (words with `CueWord.highlight`) | no fill/gradient/stroke/glow colour from that state | Style colour |
+| `background` | phrase box / line box / word pill | removed, together with the foreground paired with a word pill (active-state fill and stroke width), so the active word keeps the Style fill/outline | Style colour for every background colour (word pill: normal and important-word pill) |
+The active-word state (`states.active`) is template animation and keeps the template's colours.
 
 ## 5. Templates (declarative data, `blueberry.template/1`)
 Strict schema, bounded values, primitive whitelist, capability check, user parameters bound to JSON paths with ranges.

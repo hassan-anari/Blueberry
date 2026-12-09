@@ -11,6 +11,11 @@ target_link_libraries(qa_e03_delta PRIVATE bb_packages_testtrust bbf_core bb_dep
 if(TARGET bb_storage)
   target_link_libraries(qa_e03_delta PRIVATE bb_storage)
 endif()
+if(EXISTS ${CMAKE_SOURCE_DIR}/src/platform/bbf_sqlite_peek.c)
+  target_compile_definitions(qa_e03_delta PRIVATE QA_HAVE_A03=1)
+else()
+  target_compile_definitions(qa_e03_delta PRIVATE QA_HAVE_A03=0)   # baseline (pre-A03) source: storm-only classification build
+endif()
 target_compile_definitions(qa_e03_delta PRIVATE ${BB_PKG_TEST_DEFS} BB_N13_FIXTURES="${CMAKE_SOURCE_DIR}/tests/fixtures/packages/n13")
 target_include_directories(qa_e03_delta PRIVATE ${_d}/../tests ${CMAKE_SOURCE_DIR}/tests/contract ${CMAKE_SOURCE_DIR}/src/packages ${_pkgt})
 if(TARGET bbf_sqlite3)

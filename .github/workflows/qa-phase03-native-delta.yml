@@ -26,24 +26,39 @@ permissions:
 env:
   PYTHONIOENCODING: utf-8
   EXE_SHA: 3e276f2e36bb59652bd4e40e760a5d04d23d0795
+  ORIG_SHA: d51d40678588b7217ae3ebf0052e5f6474fe14e8
+  STORAGE_SHA: aa6727f70318d71e01d7eacc243bce090ec916ed
+  COMBINED_TREE: b06777bf15909c9f7201f8e195ff85beee525779   # git merge EXE_SHA + STORAGE_SHA, no conflicts
   AUTHOR_ARTIFACT_ID: "16261256996"
   AUTHOR_EXE_SHA256: 8a59cae4ce0f52797075fc58b5fc1d8996deaedd29f4d203f795e5fc06301d6f
 
 jobs:
   windows-x64:
-    name: QA delta Windows x64 ${{ matrix.config }}
+    name: QA delta Windows x64 ${{ matrix.source }} ${{ matrix.config }}
     runs-on: windows-2025
     timeout-minutes: 100
     strategy:
       fail-fast: false
       matrix:
         include:
+          # source: exact = EXE_SHA; combined = isolated merge EXE_SHA + STORAGE_SHA (tree pinned, never pushed);
+          # baseline = ORIG_SHA (pre-A03), D-1 storm only, to classify regressions vs pre-existing behaviour
           - config: release
+            source: exact
             build_type: Release
             extra: "-DBB_FETCH_DEPS=ON -DBB_ASSERTS=OFF -DBB_FAULT_INJECTION=OFF"
           - config: debug-asserts
+            source: exact
             build_type: Debug
             extra: "-DBB_FETCH_DEPS=ON -DBB_ASSERTS=ON -DBB_FAULT_INJECTION=ON"
+          - config: debug-asserts
+            source: combined
+            build_type: Debug
+            extra: "-DBB_FETCH_DEPS=ON -DBB_ASSERTS=ON -DBB_FAULT_INJECTION=ON"
+          - config: release
+            source: baseline
+            build_type: Release
+            extra: "-DBB_FETCH_DEPS=ON -DBB_ASSERTS=OFF -DBB_FAULT_INJECTION=OFF"
     defaults:
       run:
         shell: msys2 {0}
@@ -51,11 +66,21 @@ jobs:
       - name: Git line endings
         shell: pwsh
         run: git config --global core.autocrlf false
-      - name: Checkout the exact executable revision
+      - name: Checkout the source under test
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
         with:
-          ref: ${{ env.EXE_SHA }}
-          fetch-depth: 1
+          ref: ${{ matrix.source == 'baseline' && env.ORIG_SHA || env.EXE_SHA }}
+          fetch-depth: ${{ matrix.source == 'combined' && 0 || 1 }}
+      - name: Isolated combined candidate (local merge, never pushed)
+        if: matrix.source == 'combined'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          git -c user.name=qa-e03 -c user.email=qa-e03@invalid -c core.autocrlf=false merge --no-ff --no-edit $env:STORAGE_SHA
+          if ($LASTEXITCODE -ne 0) { throw "merge conflict" }
+          $t = (git rev-parse 'HEAD^{tree}').Trim()
+          if ($t -ne $env:COMBINED_TREE) { throw "combined tree $t != $env:COMBINED_TREE" }
+          "combined_tree=$t parents=$((git rev-parse HEAD^1).Trim()),$((git rev-parse HEAD^2).Trim())" | Write-Output
       - name: Checkout the exact QA head (QA tree only)
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
         with:
@@ -67,7 +92,8 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $sha = (git rev-parse HEAD).Trim()
-          if ($sha -ne $env:EXE_SHA) { throw "checked out $sha, expected $env:EXE_SHA" }
+          $want = @{ exact = $env:EXE_SHA; baseline = $env:ORIG_SHA; combined = '' }['${{ matrix.source }}']
+          if ($want -and $sha -ne $want) { throw "checked out $sha, expected $want" }
           $qa = (git -C qa-head rev-parse HEAD).Trim()
           if (Test-Path qa/phase03/native-activation) { throw "executable revision already contains qa/phase03/native-activation" }
           New-Item -ItemType Directory -Force qa/phase03 | Out-Null
@@ -76,7 +102,7 @@ jobs:
           "BB_SHA=$sha" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           "QA_HEAD=$qa" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           New-Item -ItemType Directory -Force evidence | Out-Null
-          "source_sha=$sha qa_head=$qa" | Tee-Object evidence/shas.txt
+          "source=${{ matrix.source }} source_sha=$sha tree=$((git rev-parse 'HEAD^{tree}').Trim()) qa_head=$qa" | Tee-Object evidence/shas.txt
           $global:LASTEXITCODE = 0
       - uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c   # v2.34.0
         with:
@@ -105,6 +131,7 @@ jobs:
           sha256sum build/stage/Blueberry/blueberry.exe | tee evidence/exe_sha256.txt
           echo "author_release_artifact_sha256=8a59cae4ce0f52797075fc58b5fc1d8996deaedd29f4d203f795e5fc06301d6f" | tee -a evidence/exe_sha256.txt
       - name: "1. Original independent suites (unchanged): all 10 known defects NOT reproduced"
+        if: matrix.source != 'baseline' && (success() || failure())
         run: |
           set +e
           ctest --test-dir build --output-on-failure -V -L "^qa_native$" 2>&1 | tee evidence/qa_original.log
@@ -119,6 +146,7 @@ jobs:
           grep -E "QA-SUMMARY suite=qa_e03_n12 pass=[0-9]+ fail=0 known_defects=0 unexpected_ok=4 " evidence/qa_original.log
           grep -E "QA-SUMMARY suite=qa_e03_n13 pass=[0-9]+ fail=0 known_defects=0 unexpected_ok=6 " evidence/qa_original.log
       - name: "2. QA strict copy (QA_KNOWN as strict assertion)"
+        if: matrix.source != 'baseline' && (success() || failure())
         run: |
           set +e
           ctest --test-dir build --output-on-failure -V -L "^qa_native_strict$" 2>&1 | tee evidence/qa_strict.log
@@ -134,7 +162,9 @@ jobs:
           done
           grep -E "QA-SUMMARY suite=qa_e03_n12 pass=[0-9]+ fail=0 known_defects=0 unexpected_ok=0 verdict=PASS" evidence/qa_strict.log
           grep -E "QA-SUMMARY suite=qa_e03_n13 pass=[0-9]+ fail=0 known_defects=0 unexpected_ok=0 verdict=PASS" evidence/qa_strict.log
-      - name: "3. D1-D4 targeted delta checks"
+      - name: "3. D1-D4 targeted delta checks (baseline: D-1 storm only, classification evidence, not a gate)"
+        if: success() || failure()
+        continue-on-error: ${{ matrix.source == 'baseline' }}
         run: |
           set +e
           ctest --test-dir build --output-on-failure -V -L "^qa_native_delta$" 2>&1 | tee evidence/qa_delta.log
@@ -142,11 +172,13 @@ jobs:
           set -e
           grep -E "QA-SUMMARY|QA-FAIL|D-[1-4]|qa_d_" evidence/qa_delta.log | sed 's/^[0-9]*: //' || true
           test $rc = 0
+          [ "${{ matrix.source }}" = baseline ] && { grep -q "D-BASELINE" evidence/qa_delta.log; test $rc = 0; exit 0; }
           for m in qa_d_persist=checked qa_d_storm=checked qa_d_writer=checked qa_d_kill=checked; do
             grep -q "$m" evidence/qa_delta.log || { echo "::error::marker $m missing"; exit 1; }
           done
           grep -E "QA-SUMMARY suite=qa_e03_delta pass=[0-9]+ fail=0 known_defects=0 unexpected_ok=0 verdict=PASS" evidence/qa_delta.log
       - name: "4. Author regression suites (all but heavy, re-run on this runner)"
+        if: matrix.source != 'baseline' && (success() || failure())
         run: |
           set +e
           ctest --test-dir build --output-on-failure -LE "^qa_native(_strict|_delta)?$|heavy" 2>&1 | tee evidence/author.log
@@ -155,7 +187,7 @@ jobs:
           grep -E "tests passed|Failed|\*\*\*" evidence/author.log | tail -30
           test $rc = 0
       - name: Profiles for the parity check
-        if: matrix.config == 'release'
+        if: matrix.config == 'release' && matrix.source == 'exact' && (success() || failure())
         run: |
           Q=$(cygpath -w "$RUNNER_TEMP/qa-profiles"); D=$(cygpath -w "$RUNNER_TEMP/qa-delta-profiles"); A=$(cygpath -w "$RUNNER_TEMP/a03-profiles")
           ./build/qa_e03_n13.exe --make-profiles "$Q" | tee evidence/profiles_expected.txt
@@ -163,7 +195,7 @@ jobs:
           ./build/tests/packages/test_pkg_setaside_crash.exe --make-profiles "$A" | tee -a evidence/profiles_expected.txt
           cp build/stage/Blueberry/blueberry.exe "$RUNNER_TEMP/qa-blueberry.exe"
       - name: Author release artifact (exact executable, digest-checked)
-        if: matrix.config == 'release'
+        if: matrix.config == 'release' && matrix.source == 'exact' && (success() || failure())
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
@@ -186,7 +218,7 @@ jobs:
           $v = & (Join-Path $env:RUNNER_TEMP 'author-blueberry.exe') --version
           "artifact=$env:AUTHOR_ARTIFACT_ID run=$($meta.workflow_run.id) zip=$($meta.digest) exe_sha256=$h version=$v" | Tee-Object evidence/author_artifact.txt
       - name: "5. Read-only parity (blueberry.exe built here + author artifact exe, Windows PowerShell 5.1, PowerShell 7)"
-        if: matrix.config == 'release'
+        if: matrix.config == 'release' && matrix.source == 'exact' && (success() || failure())
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
@@ -234,6 +266,6 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
         if: always()
         with:
-          name: qa-e03-delta-evidence-${{ matrix.config }}-${{ github.run_attempt }}
+          name: qa-e03-delta-evidence-${{ matrix.source }}-${{ matrix.config }}-${{ github.run_attempt }}
           path: evidence/
           retention-days: 30

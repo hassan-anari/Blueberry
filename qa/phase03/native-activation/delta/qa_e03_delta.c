@@ -36,6 +36,12 @@
 #include <sqlite3.h>
 #endif
 
+#ifndef QA_HAVE_A03
+#define QA_HAVE_A03 1   /* 0: baseline build (pre-A03 source, e.g. d51d406): only the D-1 storm without observer */
+#endif
+#if !QA_HAVE_A03 && defined(__GNUC__)
+#pragma GCC diagnostic ignored "-Wunused-function"
+#endif
 static char g_base[700];
 
 static double now_ms(void) {
@@ -94,6 +100,7 @@ static bbf_pkgreg_commit_req req(int64_t rev, const char *doc) {
 /* a refusal is any status other than OK/BUSY: the supported concurrent use must never be refused */
 static int refused_code(int code) { return code != BBF_OK && code != BBF_E_BUSY; }
 
+static void mk_registry(const char *root);
 /* ------------------------------------------------------------------ child: storm */
 static int child_storm(const char *root, int iters, const char *tag) {
     int i, ok = 0, busy = 0, conflict = 0, refused = 0, cbusy = 0;
@@ -169,86 +176,95 @@ static int child_writer(const char *root, int ms) {
     return errs ? 5 : 0;
 }
 
-/* ------------------------------------------------------------------ D-1 */
-static void t_storm(void) {
+/* ------------------------------------------------------------------ D-1
+ * Three phases, each with the same strict expectation (no supported open or commit refused, every child exits 0):
+ *   create+observe : 4 peers start from an EMPTY root (first-creation race) while this process peeks/diagnoses
+ *   steady        : registry pre-created, 4 peers, NO external observer (only the product's own pre-open checks)
+ *   steady+observe: registry pre-created, 4 peers, this process peeks/diagnoses the live file set
+ * The split isolates first-creation effects and the external observer's effect on peers (Windows sharing). */
+static void storm_phase(const char *name, int precreate, int observe) {
     char root[800], ready[900];
     qa_child c[4];
-    int i, rc[4], peeks = 0, peek_err = 0, diags = 0, diag_current = 0, diag_other = 0, rcount = 0;
+    int i, rc[4] = {0, 0, 0, 0}, peeks = 0, peek_err = 0, diags = 0, diag_current = 0, diag_other = 0, rcount = 0;
     double end;
     char other[512] = "";
-    snprintf(root, sizeof root, "%s/storm", g_base);
+    snprintf(root, sizeof root, "%s/storm-%s", g_base, name);
     bbf_rmtree(root);
     bbf_mkdirs(root);
+    if (precreate) mk_registry(root);
     snprintf(ready, sizeof ready, "%s/packages.db", root);
+    printf("D-1 phase=%s start\n", name);
+    fflush(stdout);
     for (i = 0; i < 4; i++) {
-        char tag[16];
-        snprintf(tag, sizeof tag, "w%d", i);
+        char tag[48];
+        snprintf(tag, sizeof tag, "%s/w%d", name, i);
         c[i] = qa_spawn("--storm", root, "60", tag);
         QA_CHECK(c[i].ok);
     }
-    /* observe the live file set while the peers create, write, checkpoint and delete -wal/-shm */
-    end = now_ms() + 20000;
+    end = now_ms() + 30000;
     for (;;) {
-        unsigned char pg[4096];
-        size_t n = 0;
-        bbf_sqlite_peek_info pi;
-        bbf_error e;
         int done = 1;
-        memset(&pi, 0, sizeof pi);
-        if (bbf_exists(ready)) {
+#if QA_HAVE_A03
+        if (observe && bbf_exists(ready)) {
+            unsigned char pg[4096];
+            size_t n = 0;
+            bbf_sqlite_peek_info pi;
+            bbf_error e;
+            memset(&pi, 0, sizeof pi);
             if (bbf_sqlite_peek(ready, pg, sizeof pg, &n, &pi, &e) == BBF_OK) peeks++; else peek_err++;
-        }
-        if (bbf_exists(ready) && (peeks % 8) == 0) {
-            char *j = bbf_pkg_diagnose_json(root, NULL, &e);
-            cJSON *o = j ? cJSON_Parse(j) : NULL;
-            const cJSON *cl = o ? cJSON_GetObjectItemCaseSensitive(o, "classification") : NULL;
-            diags++;
-            if (cJSON_IsString(cl) && !strcmp(cl->valuestring, "current")) diag_current++;
-            else {
-                diag_other++;
-                if (strlen(other) < 400) { strcat(other, cJSON_IsString(cl) ? cl->valuestring : "(none)"); strcat(other, " "); }
+            if ((peeks % 8) == 0) {
+                char *j = bbf_pkg_diagnose_json(root, NULL, &e);
+                cJSON *o = j ? cJSON_Parse(j) : NULL;
+                const cJSON *cl = o ? cJSON_GetObjectItemCaseSensitive(o, "classification") : NULL;
+                diags++;
+                if (cJSON_IsString(cl) && !strcmp(cl->valuestring, "current")) diag_current++;
+                else {
+                    diag_other++;
+                    if (strlen(other) < 400) { strcat(other, cJSON_IsString(cl) ? cl->valuestring : "(none)"); strcat(other, " "); }
+                }
+                cJSON_Delete(o);
+                bbf_free(j);
             }
-            cJSON_Delete(o);
-            bbf_free(j);
-        }
+        } else
+#endif
+            bbf_sleep_ms(5);
         for (i = 0; i < 4; i++) {
 #if defined(_WIN32)
             if (c[i].ok && WaitForSingleObject((HANDLE)c[i].h, 0) != WAIT_OBJECT_0) done = 0;
 #else
-            if (c[i].ok && waitpid((pid_t)c[i].pid, NULL, WNOHANG) == 0) done = 0;
-            else if (c[i].ok) { c[i].ok = 0; rc[i] = -100; }
+            if (c[i].ok) {
+                int st = 0;
+                pid_t r = waitpid((pid_t)c[i].pid, &st, WNOHANG);
+                if (r == 0) done = 0;
+                else { c[i].ok = 0; rc[i] = r == (pid_t)c[i].pid && WIFEXITED(st) ? WEXITSTATUS(st) : -100; }
+            }
 #endif
         }
         if (done || now_ms() > end) break;
     }
-    for (i = 0; i < 4; i++) {
-#if defined(_WIN32)
-        rc[i] = qa_wait(&c[i], 60000);
-#else
+    for (i = 0; i < 4; i++)
         if (c[i].ok) rc[i] = qa_wait(&c[i], 60000);
-#endif
-    }
     /* children exit 0 only when no open/commit was refused (STORM lines carry the counts) */
-#if defined(_WIN32)
     for (i = 0; i < 4; i++) { QA_CHECK(rc[i] == 0); if (rc[i] == 0) rcount++; }
-#else
-    rcount = 4;   /* POSIX: reaped above without status; the STORM lines are the evidence */
-    (void)rc;
-#endif
-    /* the registry afterwards: opens, integrity, revision = number of successful commits (CAS) */
     {
         bbf_error e;
         bbf_pkgreg *r = bbf_pkgreg_open(root, NULL, &e);
         int64_t rev = -1;
         char *d = r ? bbf_pkgreg_get(r, &rev, &e) : NULL;
         QA_CHECK(r != NULL);
-        printf("D-1 final rev=%lld\n", (long long)rev);
+        printf("D-1 phase=%s final rev=%lld\n", name, (long long)rev);
         bbf_free(d);
         bbf_pkgreg_close(r);
     }
-    printf("D-1 storm children_clean=%d/4 peeks=%d peek_errors=%d diagnoses=%d current=%d other=%d [%s]\n",
-           rcount, peeks, peek_err, diags, diag_current, diag_other, other);
+    printf("D-1 phase=%s children_clean=%d/4 peeks=%d peek_errors=%d diagnoses=%d current=%d other=%d [%s]\n",
+           name, rcount, peeks, peek_err, diags, diag_current, diag_other, other);
     QA_CHECK(peek_err == 0 || peek_err * 20 < peeks + 1);   /* recorded; an observer error is not a refusal of a peer */
+    fflush(stdout);
+}
+static void t_storm(void) {
+    storm_phase("create_observe", 0, 1);
+    storm_phase("steady", 1, 0);
+    storm_phase("steady_observe", 1, 1);
     printf("qa_d_storm=checked\n");
 }
 
@@ -423,6 +439,7 @@ static int mk_proto(const char *pk, int rows) {
 static int mk_big_prototype(const char *pk) { return mk_proto(pk, 6000); }
 #endif
 
+#if QA_HAVE_A03
 typedef struct { char rel[300]; char sha[65]; } ent;
 /* registry files (packages.db*) anywhere under pk, with their location (root or recovered/...) and hash */
 static int scan(const char *pk, ent *out, int cap) {
@@ -648,6 +665,8 @@ static int make_profiles(const char *dir) {
 #endif
 }
 
+#endif /* QA_HAVE_A03 */
+
 int main(int argc, char **argv) {
     bbf_error pe;
     qa_self = argv[0];
@@ -661,12 +680,20 @@ int main(int argc, char **argv) {
         bbf_free(rep);
         return rc == BBF_OK ? 0 : 10 + (rc < 0 ? -rc : rc) % 50;
     }
+#if QA_HAVE_A03
     if (argc >= 3 && !strcmp(argv[1], "--make-profiles")) return make_profiles(argv[2]);
+#endif
     fx_root(g_base, sizeof g_base, "qa-e03-delta");
+#if QA_HAVE_A03
     t_persist();
     t_storm();
     t_writer();
     t_random_kill();
+#else
+    printf("D-BASELINE pre-A03 source: D-1 storm phases without an external observer only (classification evidence)\n");
+    storm_phase("create", 0, 0);
+    storm_phase("steady", 1, 0);
+#endif
     bbf_rmtree(g_base);
     return qa_done("qa_e03_delta");
 }

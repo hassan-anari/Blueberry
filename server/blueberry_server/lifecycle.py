@@ -420,7 +420,7 @@ if settings().environment in ("test", "ci"):
         steps = int(p.get("steps", 5))
         for i in range(steps):
             ctx.heartbeat(i / steps, f"step-{i}")
-            if p.get("marker") and i == int(p.get("hold_step", 0)):
+            if p.get("marker") and i == int(p.get("hold_step", 0)) and ctx.attempt == int(p.get("hold_attempt", 1)):
                 if p.get("hold_in_tx"):
                     with ctx.transaction():
                         pathlib.Path(p["marker"]).write_text("in-tx")

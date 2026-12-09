@@ -74,7 +74,11 @@ def test_p1_signature_cannot_be_retargeted_to_another_export(api, http, s3):
     u, v = api.user(), api.user()
     ju, jv = _export(http, u), _export(http, v)
     url = _intent(http, u, ju).json()["download"]["url"]
-    forged = url.replace(f"accounts/{u.account_id}/exports/{ju}.json", f"accounts/{v.account_id}/exports/{jv}.json")
+    # VALIDATION COPY (PH03-F02, R1): exports are stored under per-attempt keys, so both keys are taken from the
+    # committed references instead of the old fixed layout. Original:
+    #   url.replace(f"accounts/{u.account_id}/exports/{ju}.json", f"accounts/{v.account_id}/exports/{jv}.json")
+    from blueberry_server import lifecycle
+    forged = url.replace(lifecycle.export_key(u.account_id, ju), lifecycle.export_key(v.account_id, jv))
     assert forged != url
     assert _get(forged).status_code in (400, 403)
     # and the bucket refuses unsigned listing of the export prefix

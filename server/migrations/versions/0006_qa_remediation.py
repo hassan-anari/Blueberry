@@ -37,10 +37,12 @@ BEGIN
     RAISE EXCEPTION 'migration 0006 must run as a role that bypasses row-level security (the owner role)';
   END IF;
 END $$;
+ALTER TABLE jobs DISABLE TRIGGER jobs_scope_immutable;
 UPDATE jobs j SET tenant_id = l.tenant_id, workspace_id = l.workspace_id
   FROM workspace_links l
  WHERE j.kind = 'workspace.delete' AND j.tenant_id IS NULL
    AND l.workspace_id = (j.payload->>'workspace_id')::uuid AND l.tenant_id = (j.payload->>'tenant_id')::uuid;
+ALTER TABLE jobs ENABLE TRIGGER jobs_scope_immutable;
 DO $$
 BEGIN
   IF EXISTS (SELECT 1 FROM jobs j JOIN workspace_links l

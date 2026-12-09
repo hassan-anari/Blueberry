@@ -121,13 +121,6 @@ static long long qint1(bbf_store *s, const char *sql, const char *a) {
     bbf_free(t);
     return v;
 }
-static int qeq1(bbf_store *s, const char *sql, const char *a, const char *want) {
-    char *t = qtext1(s, sql, a);
-    int ok = t && !strcmp(t, want);
-    if (!ok) printf("  got %s want %s\n", t ? t : "(null)", want);
-    bbf_free(t);
-    return ok;
-}
 static int sql_rc(bbf_store *s, const char *fmt, const char *a) {
     char sql[600];
     snprintf(sql, sizeof sql, fmt, a);
@@ -143,7 +136,7 @@ static const char *DUMPS[] = {
     "SELECT group_concat(x, char(10)) FROM (SELECT op_id||'|'||seq||'|'||COALESCE(brand_id,'-')||'|'||entity||'|'||entity_id||'|'||entity_rev||'|'||kind||'|'||idempotency_key||'|'||payload||'|'||state||'|'||attempts||'|'||COALESCE(acked_rev,'-')||'|'||created_ms x FROM pending_operation ORDER BY seq)",
     "SELECT group_concat(x, char(10)) FROM (SELECT id||'|'||op_id||'|'||brand_id||'|'||local_rev||'|'||COALESCE(remote_rev,'-')||'|'||COALESCE(detail,'-')||'|'||COALESCE(resolved_ms,'-') x FROM conflict ORDER BY id)",
     "SELECT group_concat(x, char(10)) FROM (SELECT id||'|'||name||'|'||locale||'|'||rev||'|'||COALESCE(archived_ms,'-') x FROM brand ORDER BY id)",
-    "SELECT group_concat(x, char(10)) FROM (SELECT key||'|'||value x FROM workspace_setting ORDER BY key)",
+    "SELECT group_concat(x, char(10)) FROM (SELECT k||'|'||v x FROM workspace_setting ORDER BY k)",
     NULL };
 #define NDUMP 8
 static void dump_all(bbf_store *s, char *out[NDUMP]) {
@@ -214,9 +207,12 @@ static void mig_cases(void) {
                      bbf_store_integrity(s, ic, sizeof ic) == BBF_OK,
            "after upgrade: foreign_key_check empty, foreign_keys ON on the connection, integrity_check ok");
     }
-    ex("MIG-06", qint(s, "SELECT count(*) FROM pending_operation WHERE op_kind IS NOT NULL") == 0 &&
+    ex("MIG-06", qint(s, "SELECT count(*) FROM pending_operation WHERE entity<>'content_item' AND op_kind IS NOT NULL") == 0 &&
+                 qint(s, "SELECT count(*) FROM pending_operation WHERE entity='content_item' AND (op_kind IS NULL OR sha256 IS NULL)") == 0 &&
+                 qint(s, "SELECT count(*) FROM pending_operation p WHERE entity='content_item' AND NOT EXISTS (SELECT 1 FROM entity_revision r"
+                         " WHERE r.kind='content_item' AND r.id=p.entity_id AND r.rev=p.entity_rev AND r.sha256=p.sha256)") == 0 &&
                  qint(s, "SELECT count(*) FROM pending_operation WHERE brand_id IS NULL") == 0,
-       "legacy ops keep op_kind NULL and their brand (no synthetic workspace scope for legacy rows)");
+       "legacy non-content ops keep op_kind NULL; legacy content ops gain the identity of an existing entity revision; no row loses its brand");
     t = qtext(s, "SELECT group_concat(state||'='||effect, ',') FROM (SELECT state, effect FROM pending_operation ORDER BY state)");
     ex("MIG-07", t && !strcmp(t, "blocked=uncertain,conflict=no_effect,failed=no_effect,pending=unsent,retry_wait=uncertain,succeeded=applied,unknown=uncertain"),
        "conservative effect backfill: only the never-claimed op is unsent; claimed blocked/retry/unknown stay uncertain (%s)", t ? t : "null");
@@ -454,6 +450,18 @@ static int opis(lw *w, const char *op, const char *col, const char *want) {
     return ok;
 }
 
+static int recon_not_applied(lw *w, const bbf_scope *sc, const char *op, char st[16]) {
+    bbf_error e;
+    char res[700], *key = opfield(w, op, "idempotency_key");
+    int rc;
+    snprintf(res, sizeof res, "{\"idempotency_key\":\"%s\",\"op_id\":\"%s\",\"state\":\"not_applied\",\"evidence\":\"revision_history\","
+             "\"acked_rev\":null,\"acked_sha256\":null,\"server_seq\":null,\"server_head\":null,\"same_effect\":null}", key ? key : "", op);
+    rc = bb_sync_reconcile_result(w->s, sc, op, res, st, &e);
+    if (rc) printf("  reconcile: %s\n", e.message);
+    bbf_free(key);
+    return rc;
+}
+
 /* ================================================================== ACK (O-4) */
 static void ack_cases(void) {
     lw w;
@@ -502,7 +510,7 @@ static void ack_cases(void) {
 static void key_cases(void) {
     lw w;
     bbf_error e;
-    char id[37], op[37], got[37], *b1, *b2, *rq, st[16] = {0}, res[300], *k1, *k2;
+    char id[37], op[37], got[37], *b1, *b2, *rq, st[16] = {0}, *k1, *k2;
     bb_rev_ref r1;
     if (!lw_open(&w, "key", 1)) { ex("KEY-00", 0, "setup"); return; }
     drain(&w, &w.sw); drain(&w, &w.sa);
@@ -518,8 +526,7 @@ static void key_cases(void) {
     rq = bb_sync_reconcile_request(w.s, &w.sa, &e);
     ex("KEY-03", rq && stg_contains(rq, op), "it is listed in the ReconcileRequest");
     bbf_free(rq);
-    snprintf(res, sizeof res, "{\"op_id\":\"%s\",\"state\":\"not_applied\",\"evidence\":\"revision_history\",\"server_head\":null}", op);
-    bb_sync_reconcile_result(w.s, &w.sa, op, res, st, &e);
+    recon_not_applied(&w, &w.sa, op, st);
     b2 = claim(&w, &w.sa, 10, got);
     k2 = opfield(&w, op, "idempotency_key||'|'||payload||'|'||sha256");
     {
@@ -568,10 +575,9 @@ static void f1f2_cases(void) {
     ex("F1-03", sql_rc(w.s, "UPDATE pending_operation SET state='blocked', resolution='obsolete' WHERE op_id='%s'", op3) == SQLITE_CONSTRAINT,
        "database refuses to obsolete the uncertain op (raw SQL)");
     {   /* reconcile proves it never applied -> the resolution proceeds and obsoletes both later ops */
-        char res[300], st[16] = {0};
+        char st[16] = {0};
         sql_rc(w.s, "UPDATE pending_operation SET state='unknown' WHERE op_id='%s'", op3);
-        snprintf(res, sizeof res, "{\"op_id\":\"%s\",\"state\":\"not_applied\",\"evidence\":\"revision_history\",\"server_head\":null}", op3);
-        bb_sync_reconcile_result(w.s, &w.sa, op3, res, st, &e);
+        recon_not_applied(&w, &w.sa, op3, st);
         ex("F1-04", !strcmp(st, "pending") && opis(&w, op3, "effect", "no_effect"), "reconcile not_applied proves no effect (%s)", st);
     }
     ex("F1-05", bb_conflict_resolve(w.s, &w.sa, cf, "keep_local", NULL, &rr, nop, &e) == BBF_OK && nop[0] &&
@@ -630,7 +636,7 @@ static void f1f2_cases(void) {
            "take_remote: later unsent op obsolete, conflicted op failed (rc %d)", rc);
         {
             char *h = qtext1(w.s, "SELECT sha256 FROM entity_head WHERE id=?1", id);
-            ex("F1-10", h && !strcmp(h, sha) && qint(w.s, "SELECT count(*) FROM pending_operation WHERE state IN ('pending','in_flight')") == 0,
+            ex("F1-10", h && !strcmp(h, sha) && qint(w.s, "SELECT count(*) FROM pending_operation WHERE entity='plan' AND state IN ('pending','in_flight')") == 0,
                "take_remote: local head = cached server head digest, nothing left to send");
             bbf_free(h);
         }
@@ -666,6 +672,20 @@ static void f3_cases(void) {
                  sql_rc(w.s, "UPDATE pending_operation SET brand_id=(SELECT id FROM brand LIMIT 1) WHERE op_id='%s'", op) == SQLITE_CONSTRAINT,
        "scope is immutable and a brand-entity op can never become brand-less (raw SQL)");
     ex("F3-05", qint(w.s, "SELECT count(*) FROM brand") == 2, "no synthetic brand was created");
+    {   /* an uncertain workspace op is reconciled in workspace scope */
+        bb_rev_ref r2;
+        char op2[37], *rw, *rb;
+        bb_workspace_rename(w.s, &w.sw, r.rev, "renamed twice", &r2, op2, &e);
+        b = claim(&w, &w.sw, 10, got);
+        bbf_free(b);
+        lw_reopen(&w);
+        rw = bb_sync_reconcile_request(w.s, &w.sw, &e);
+        rb = bb_sync_reconcile_request(w.s, &w.sa, &e);
+        ex("F3-06", op2[0] && opis(&w, op2, "state", "unknown") && rw && stg_contains(rw, op2) && stg_contains(rw, "\"workspace_id\""),
+           "an unknown workspace op is listed for reconciliation in workspace scope (brand scope also lists it: %s, as designed for fixture-01 push identity)",
+           rb && stg_contains(rb, op2) ? "yes" : "no");
+        bbf_free(rw); bbf_free(rb);
+    }
     bbf_store_close(w.s);
 }
 

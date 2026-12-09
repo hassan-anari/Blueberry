@@ -35,7 +35,10 @@ was rebuilt; the DLL and packages come from artifact 16336091584 and are verifie
 Run 1 and run 2 outputs are byte-identical (809 PNG/SRT/ASS/VTT files). The workflow conclusion is `failure` because the
 check job gates on checker FAILs; the 5 FAILs are the findings below. Of the 869 original cases: all executed, **0 FAIL**.
 QA binaries (run 2): `qa_sub_host.exe` `53671c89…aef4`, `qa_pm_probe.exe` `31008d51…3980` (MSVC 19.52.37029).
-Evidence: `evidence/delta-run-48413261090/`, `evidence/delta-run-48411194268/`.
+Evidence: `evidence/delta-run-48413261090/`, `evidence/delta-run-48411194268/` (Windows-produced files kept byte-exact, CRLF
+included, as of `005abfd`). Note on the PH06-I-QA01 evidence (unchanged): some Windows-produced text files in
+`evidence/run-48389180892/` (e.g. `pm_probe.txt`, `step_outcomes.txt`) were committed with LF line endings; their content
+equals the artifact files with CR removed. The artifact hashes in `REVIEW.md` §3 remain the reference.
 
 ## 3. Provenance and evidence integrity
 | Check | Result |

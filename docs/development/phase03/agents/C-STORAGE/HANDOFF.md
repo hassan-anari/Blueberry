@@ -40,6 +40,7 @@ S-1 publish `bbf_storage_sync.h` (1.4.0) · S-2 F-1 transitions in `state-machin
   - O-3: binding at grant, stale after a local edit and after take_remote, rebind.
 - All 15 storage suites PASS, including `test_storage_m0005`. That suite is pinned to target schema 5 so m0005 behaviour stays tested as released; the only edit is the "newer schema" probe, moved from 6 to 7. `test_storage_contract` (fixture 01 wire identity) and `test_storage_sync` run at schema 6.
 - Full CTest 99/100. The only failure is A-owned `test_file` (known sandbox hard-link case, green on Windows). Stubs 51/52, same `test_file` only. mingw-w64 `-Werror` cross-build with fault injection: OK.
+- Windows CI on `9babd33` (PR run 48243163169): release and stubs were green; debug-asserts failed one check in `test_storage_membership:584`. The cause was in the Phase 02 test, not new code: it assumed list order between two pins created in the same millisecond (`ORDER BY created_ms, id` with random ids). The check now inspects each pin's own object; pins code is unchanged.
 - `test_storage_ext` failed once under `ctest -j3` load locally and passed on rerun and alone. Watch for this on Windows; it is not yet reproduced.
 
 ## Owned paths (only these were written)

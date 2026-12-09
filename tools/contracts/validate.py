@@ -9,11 +9,16 @@ Checks (each prints PASS/FAIL with counts; exit status 1 on any failure):
   catalogue    error codes / native statuses / limits / role and merge tables agree with schemas and Phase 02 headers
   local-compat SQLite migration constraints (ids, title/name lengths, idempotency key, outbox states) agree with schemas
   examples     contracts/v1/examples: valid examples pass, invalid examples fail (schema or declared semantic rule)
+  compat       generated reader profile vs writer schemas: unknown members/enum values, required/type preservation,
+               enum classification, named compat cases and reader decisions, emission rule
   states       state machines match schema enums, are well formed, and fixture sequences behave as declared
   isolation    authorisation matrix fixtures against the reference oracle
   sync         offline sync scenarios (ACK, idempotency, conflicts, merge, tombstones, reconcile) against the reference model
-  sse          SSE parsing, replay, duplicate/gap/malformed fixtures
-  native       native interchange fixtures, plus C-side enum tables when --native-abi is given
+  sse          SSE parsing, replay, duplicate/gap/malformed/unknown-type fixtures and scope-stream recovery scenarios
+  ci           contracts-v1 workflow trigger coverage (no path filter, every PR, integration/phase branches)
+  native       native interchange and per-operation engine fixtures, dispatch, manifests, plus C-side tables and
+               table minimum sizes when --native-abi is given
+  qa-regression corrected replay of the Phase 02.5 QA probes Q0-Q5
 These are contract validation tests only; they prove no production endpoint, client or engine exists."""
 import argparse
 import json
@@ -651,6 +656,98 @@ def check_ci(c):
         ck.ok("Windows runtime" not in text or "not" in text, "Windows evidence described as cross-compilation only")
 
 
+def check_qa_regression(c, abi_path):
+    """Corrected regression of the Phase 02.5 QA probes Q0-Q5 (qa/contracts-v1-phase02.5/adversarial.py, kept unchanged
+    as original evidence). Each probe's scenario is replayed against the corrected contract with the corrected expectation."""
+    with Check("qa-regression") as ck:
+        import yaml
+        d = yaml.safe_load(OPENAPI.read_text())
+        methods = ("get", "put", "post", "delete", "patch", "head", "options", "trace")
+        nops = sum(1 for v in d["paths"].values() for m in v if m in methods)
+        spec = (CONTRACT / "SPEC.md").read_text()
+        ck.ok(f"{len(d['paths'])} paths, {nops} HTTP operations" in spec and not re.search(r"`/api/v1`, \d+ operations", spec), "Q0: SPEC counts paths and HTTP operations")
+        # Q1: the same five payloads + a v1.1 member pass the generated reader profile; writers stay strict
+        r = c.reader()
+        for f, ref in (("valid/entity-content-item.json", "domain.v1.json#/$defs/Entity"), ("valid/sync-push-response.json", "sync.v1.json#/$defs/PushResponse"),
+                       ("valid/agent-message-completed.json", "agent.v1.json#/$defs/Message"), ("valid/event-sync-changed.json", "events.v1.json#/$defs/Envelope"),
+                       ("valid/capabilities.json", "domain.v1.json#/$defs/Capabilities")):
+            doc = dict(load_json(CONTRACT / "examples" / f), x_added_in_1_1=True)
+            ck.ok(not list(r.ref_validator(ref).iter_errors(doc)), f"Q1: reader rejects {f} + v1.1 member")
+            ck.ok(bool(list(c.ref_validator(ref).iter_errors(doc))), f"Q1: writer accepts {f} + unknown member")
+        unk = next(x for x in load_json(CONTRACT / "fixtures" / "sse" / "cases.json")["streams"] if x["file"] == "unknown-event-type.sse")
+        ck.ok(unk["expect"] == {"result": "ok", "applied": [], "ignored": [1]}, "Q1: unknown event type advances and is ignored")
+        # Q2: the probe's two scenarios with revision-identity queries -> applied; key alone -> never not_applied
+        sc = load_json(CONTRACT / "fixtures" / "sync" / "01-exact-ack-and-duplicate.json")
+        actor, req0 = sc["actors"]["owner_a"], sc["steps"][0]["request"]
+        ci = next(o for o in req0["ops"] if o["entity"] == "content_item")
+        for scenario in ("head_advanced", "head_equal"):
+            srv = refmodel.SyncServer(c)
+            for w, t in sc["links"].items():
+                srv.link(w, t)
+            srv.push(actor, req0)
+            d2 = dict(ci["data"], title="A edit (rev 2)")
+            op2 = dict(ci, op_id="3a4b5c6d-7e8f-4a3b-9c4d-0000000000a2", seq=4, idempotency_key=f"content_item.update:content_item:{ci['entity_id']}:2",
+                       entity_rev=2, op="update", base_rev=1, base_sha256=sha256_of(ci["data"]), data=d2, sha256=sha256_of(d2))
+            srv.push(actor, dict(req0, ops=[op2]))
+            if scenario == "head_advanced":
+                d3 = dict(d2, title="B edit (rev 3)")
+                op3 = dict(op2, op_id="3a4b5c6d-7e8f-4a3b-9c4d-0000000000b3", seq=1, idempotency_key=op2["idempotency_key"][:-1] + "3", entity_rev=3,
+                           base_rev=2, base_sha256=sha256_of(d2), data=d3, sha256=sha256_of(d3))
+                srv.push(actor, dict(req0, device_id="0d1e2f3a-4b5c-4d0e-8f1a-0000000000bb", ops=[op3]))
+            srv.expire_idempotency(actor, req0["device_id"])
+            q = {k: op2[k] for k in ("idempotency_key", "op_id", "entity", "entity_id", "entity_rev", "op", "sha256")}
+            res = srv.reconcile(actor, req0["device_id"], [q])["results"][0]
+            ck.ok(res["state"] == "applied" and res["acked_rev"] == 2 and res["acked_sha256"] == op2["sha256"], f"Q2 {scenario}: {res['state']}")
+            ck.ok(srv.reconcile(actor, req0["device_id"], [op2["idempotency_key"]])["results"][0]["state"] == "indeterminate", f"Q2 {scenario}: bare expired key must not be not_applied")
+        # Q3: scope watermark header, per-filter stream identity, Job has no ambiguous last_event_seq, null-scope jobs polled
+        ev = d["paths"]["/events"]["get"]
+        ck.ok("Blueberry-Event-Seq" in ev.get("x-response-headers", []) and "Blueberry-Event-Seq" in ev["responses"]["200"].get("headers", {}), "Q3: /events watermark header")
+        job = c.docs[(SCHEMAS / "domain.v1.json").as_uri()]["$defs"]["Job"]
+        ck.ok("last_event_seq" not in job["properties"] and "version" in job["required"], "Q3: Job carries version, not a stream position")
+        ws, br = "6f1c2a4e-8b7d-4c3e-9a21-5d4e3f2a1b0c", "1a2b3c4d-5e6f-4a1b-8c2d-3e4f5a6b7c8d"
+        hub = refmodel.ScopeHub(ws, [br, "2b3c4d5e-6f7a-4b2c-8d3e-4f5a6b7c8d9e"])
+        hub.change("9c8b7a6d-5e4f-4d3c-8b2a-000000000901", br)
+        hub.change("9c8b7a6d-5e4f-4d3c-8b2a-000000000902", "2b3c4d5e-6f7a-4b2c-8d3e-4f5a6b7c8d9e")
+        hub.change("9c8b7a6d-5e4f-4d3c-8b2a-000000000903", br)
+        frames = [{"id": str(e["seq"]), "event": e["type"], "data": json.dumps(e)} for e in hub.streams[hub.sid(br)]]
+        cl = refmodel.SseClient(c, hub.sid(br), 0)
+        cl.consume(frames)
+        ck.ok(cl.result == "ok" and cl.applied == [1, 2], f"Q3: brand-filtered stream {cl.result} {cl.applied}")
+        ck.ok("polling GET /jobs/{job_id}" in json.dumps(job["properties"]["scope"]), "Q3: scope-null jobs are polled")
+        # Q4: every declared op has schema mapping and request fixtures; manifests carry the exported minimums
+        hdr = (CONTRACT / "native" / "bbf_interop_v1.h").read_text()
+        fx_text = " ".join(p.read_text() for p in (CONTRACT / "fixtures" / "native").glob("*.json"))
+        sch_text = " ".join(p.read_text() for p in (SCHEMAS / "native").glob("*.json"))
+        for cap in ("ASR", "SUBTITLE", "RENDER", "DIRECTOR"):
+            for n in re.findall(r'"([a-z_]+)"', re.search(rf"#define BBF_{cap}_OPS\s*\{{([^}}]*)\}}", hdr).group(1)):
+                ck.ok(re.search(rf'"{n}"\s*:\s*\{{', sch_text) is not None and f'"operation": "{n}"' in fx_text, f"Q4: {cap.lower()}.{n} mapping/fixture")
+        if abi_path:
+            mins = load_json(abi_path)["min_sizes"]
+            for f in sorted((CONTRACT / "fixtures" / "native").glob("manifest-*.json")):
+                for pr in load_json(f)["provides"]:
+                    if pr["id"] in mins:
+                        ck.ok(pr["table_min_size"] == mins[pr["id"]], f"Q4: {f.name} table_min_size")
+        # Q5: the probe's trigger matrix, evaluated with GitHub filter semantics (no filter = everything; ** crosses '/').
+        #     The original probe translates ** to a single path segment, so it cannot recognise an unfiltered trigger.
+        wf = yaml.safe_load((ROOT / ".github" / "workflows" / "contracts-v1.yml").read_text())
+        on = wf.get(True) or wf.get("on")
+
+        def fires(event, branch, path):
+            cfg = on.get(event)
+            if cfg is None:
+                return False
+            g = lambda x: re.escape(x).replace(r"\*\*", "\0").replace(r"\*", "[^/]*").replace("\0", ".*")
+            okb = "branches" not in cfg or any(re.fullmatch(g(b), branch) for b in cfg["branches"])
+            okp = "paths" not in cfg or any(re.fullmatch(g(p), path) for p in cfg["paths"])
+            return okb and okp
+        for ev_, br_, path in (("push", "integration/phase-03", "contracts/v1/x"), ("pull_request", "integration/phase-03", "contracts/v1/x"),
+                               ("pull_request", "main", "server/app.py"), ("pull_request", "main", "src/net/bbf_api.c"),
+                               ("pull_request", "main", "engines/asr/x.c"), ("pull_request", "main", "contracts/v1/x"),
+                               ("push", "qa/contracts-v1-phase02.5-review", "qa/x"), ("pull_request", "phase-05/director", "include/bbf/bbf_core.h"),
+                               ("pull_request", "integration/phase-03", "src/storage/bb_stg_outbox.c")):
+            ck.ok(fires(ev_, br_, path), f"Q5: {ev_} {br_} {path} does not run contracts-v1")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--native-abi")
@@ -660,6 +757,7 @@ def main():
     for fn in (check_schemas, check_openapi, check_catalogue, check_local_compat, check_examples, check_compat, check_states, check_isolation, check_sync, check_sse, check_ci):
         fn(c)
     check_native(c, a.native_abi)
+    check_qa_regression(c, a.native_abi)
     total_fail = sum(len(r.failures) for r in RESULTS)
     total_pass = sum(r.passed for r in RESULTS)
     print(f"\ncontract v1: {total_pass} assertions passed, {total_fail} failed, {len(RESULTS)} checks")

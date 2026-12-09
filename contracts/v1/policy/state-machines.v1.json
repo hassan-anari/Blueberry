@@ -300,17 +300,17 @@
     {
      "from": "unknown",
      "to": "succeeded",
-     "on": "reconcile_applied_or_ack"
+     "on": "reconcile_applied (exact ACK)"
     },
     {
      "from": "unknown",
      "to": "pending",
-     "on": "reconcile_not_applied"
+     "on": "reconcile_not_applied (proven by revision evidence only)"
     },
     {
      "from": "unknown",
      "to": "conflict",
-     "on": "conflict"
+     "on": "reconcile_superseded_or_indeterminate (never resent; user or automatic same_effect resolution)"
     },
     {
      "from": "blocked",

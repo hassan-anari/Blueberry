@@ -1,0 +1,9 @@
+PASS M01   exact reviewed asr_pkg_probe: install/verify/tamper on the real package manager (test-trust build) — exit 0; 12 checks; failing []
+PASS M02   removal through the package manager — exit 0
+PASS M10   engine archive with one flipped byte refused at import — probe exit 1; K04 FAIL rc=-5 (want -5|-9|-4); offline import of the engine package (class native) -> active 1.0.0 — rc=-5 module.asr@1.0.0: archive does not match the signed hash/size dir=
+PASS M11   engine manifest signature altered refused at import — probe exit 1; K04 FAIL rc=-5 (want -5|-6|-4); offline import of the engine package (class native) -> active 1.0.0 — rc=-5 signature by "test-h-asr-native" does not verify (tampered or wrong document type) d
+PASS M12   engine manifest edited after signing refused at import — probe exit 1; K04 FAIL rc=-5 (want -5|-6); offline import of the engine package (class native) -> active 1.0.0 — rc=-5 signature by "test-h-asr-native" does not verify (tampered or wrong document type) d
+PASS M13   packages signed by a key the trust store does not hold refused — probe exit 1; K04 FAIL rc=-5 (want -6|-5); offline import of the engine package (class native) -> active 1.0.0 — rc=-5 signature by "test-h-asr-native" does not verify (tampered or wrong document type) d
+PASS M14   model packages refused without the engine package (dependency enforcement) — exit 1; K06-K08 with BBF_E_DEPENDENCY: ['K06', 'K07', 'K08']; K06:offline import of a model package (class model, data only) -; K07:offline import of a model package (class model, data only) -; K08:offline import of a model package (class model, data only) -
+qa_pm: 7 PASS, 0 FAIL
+pm_exit=0

@@ -1,0 +1,59 @@
+
+            8664 machine (x64)
+             160 DLL characteristics
+                   High Entropy Virtual Addresses
+                   Dynamic base
+                   NX compatible
+    6B1969C4 feat          14 00189350   188550    Counts: Pre-VC++ 11.00=26, C/C++=206, /GS=206, /sdl=0, guardN=206
+
+
+Dump of file art\bb_asr.dll
+
+File Type: DLL
+
+  Image has the following dependencies:
+
+    bcryptprimitives.dll
+    KERNEL32.dll
+    ntdll.dll
+    api-ms-win-core-synch-l1-2-0.dll
+
+  Summary
+
+        2000 .data
+        1000 .fptable
+        A000 .pdata
+       52000 .rdata
+        2000 .reloc
+      15C000 .text
+
+Dump of file art\bb_asr.dll
+
+File Type: DLL
+
+  Section contains the following exports for bb_asr.dll
+
+    00000000 characteristics
+    FFFFFFFF time date stamp
+        0.00 version
+           1 ordinal base
+           1 number of functions
+           1 number of names
+
+    ordinal hint RVA      name
+
+          1    0 0003CC60 bbf_module_entry
+
+  Summary
+
+        2000 .data
+        1000 .fptable
+        A000 .pdata
+       52000 .rdata
+        2000 .reloc
+      15C000 .text
+dependents: bcryptprimitives.dll, kernel32.dll, ntdll.dll, api-ms-win-core-synch-l1-2-0.dll
+non-system: 
+network imports: 0
+exports:           1    0 0003CC60 bbf_module_entry
+PASS system-only closure, no network imports, single export bbf_module_entry

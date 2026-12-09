@@ -1,0 +1,51 @@
+{
+ "summary": {
+  "PASS": 7,
+  "FAIL": 0,
+  "INFO": 0
+ },
+ "results": [
+  {
+   "id": "M01",
+   "status": "PASS",
+   "title": "exact reviewed asr_pkg_probe: install/verify/tamper on the real package manager (test-trust build)",
+   "details": "exit 0; 12 checks; failing []"
+  },
+  {
+   "id": "M02",
+   "status": "PASS",
+   "title": "removal through the package manager",
+   "details": "exit 0"
+  },
+  {
+   "id": "M10",
+   "status": "PASS",
+   "title": "engine archive with one flipped byte refused at import",
+   "details": "probe exit 1; K04 FAIL rc=-5 (want -5|-9|-4); offline import of the engine package (class native) -> active 1.0.0 — rc=-5 module.asr@1.0.0: archive does not match the signed hash/size dir="
+  },
+  {
+   "id": "M11",
+   "status": "PASS",
+   "title": "engine manifest signature altered refused at import",
+   "details": "probe exit 1; K04 FAIL rc=-5 (want -5|-6|-4); offline import of the engine package (class native) -> active 1.0.0 — rc=-5 signature by \"test-h-asr-native\" does not verify (tampered or wrong document type) d"
+  },
+  {
+   "id": "M12",
+   "status": "PASS",
+   "title": "engine manifest edited after signing refused at import",
+   "details": "probe exit 1; K04 FAIL rc=-5 (want -5|-6); offline import of the engine package (class native) -> active 1.0.0 — rc=-5 signature by \"test-h-asr-native\" does not verify (tampered or wrong document type) d"
+  },
+  {
+   "id": "M13",
+   "status": "PASS",
+   "title": "packages signed by a key the trust store does not hold refused",
+   "details": "probe exit 1; K04 FAIL rc=-5 (want -6|-5); offline import of the engine package (class native) -> active 1.0.0 — rc=-5 signature by \"test-h-asr-native\" does not verify (tampered or wrong document type) d"
+  },
+  {
+   "id": "M14",
+   "status": "PASS",
+   "title": "model packages refused without the engine package (dependency enforcement)",
+   "details": "exit 1; K06-K08 with BBF_E_DEPENDENCY: ['K06', 'K07', 'K08']; K06:offline import of a model package (class model, data only) -; K07:offline import of a model package (class model, data only) -; K08:offline import of a model package (class model, data only) -"
+  }
+ ]
+}

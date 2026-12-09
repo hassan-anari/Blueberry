@@ -1,0 +1,2 @@
+usage: cl [ option... ] filename... [ /link linkoption... ]
+qa_asr_host.c

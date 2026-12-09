@@ -1,0 +1,11 @@
+PASS C01m  describe = EngineManifest and = packaging/engine_manifest.json —  equal=True
+PASS C00   QA request request_sample_list is a valid EngineRequest — 
+PASS C00   QA request request_sample_transcribe is a valid EngineRequest — 
+FAIL C01   schema validation of every engine result — 107 results (0 transcripts); 64 violations q111_start_near_max: 9007199255620991 is greater than the maximum of 9007199254740991; q111_start_near_max: 9007199269500991 is greater than the maximum of 9007199254740991; q111_start_near_max: 9007199255620991 is greater than the maximum of 9007199254740991; q111_start_near_max: 9007199255660991 is greater than the maximum of 9007199254740991; q111_start_near_max: 9007199256300991 is greater than the maximum of 9007199254740991; q111_start_near_max: 9007199256340991 is greater than the maximum of 9007199254740991; q111_start_near_max: 9007199256660991 is greater than the maximum of 9007199254740991; q111_start_near_max: 9007199256700991 is greater than the maximum of 9007199254740991
+FAIL C02   error results carry output null and a message — Q108_start_us, Q109_start_us, Q110_start_us, q030_list_all, q031_list_en, q032_list_xx, q100_baseline, q101_irregular, q102_prime, q103_onefame
+PASS C03   transcript invariants (ids, membership, ordering, text, Unicode) — 0 issues 
+FAIL C04a  seams q171_concat_nogap — result missing or not ok
+FAIL C04b  seams q172_concat_gap300 — result missing or not ok
+FAIL C06   list_models: pinned packs at lock versions, no broken test pack listed — listed [('bb.asr.fa.shenava-rizeh-v1.5', '1.5.0'), ('bb.asr.fa.shenava-rizeh-v1.6', '1.6.0'), ('bb.asr.fa.tinyasr-en-fa', '2026.12.5'), ('bb.asr.test.flipped', '0.0.1'), ('bb.asr.test.garbage', '0.0.1'), ('bb.asr.test.lang-mismatch', '0.0.1')]
+qa_check: 4 PASS, 5 FAIL, 0 INFO
+check_exit=1

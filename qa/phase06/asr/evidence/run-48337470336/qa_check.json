@@ -1,0 +1,63 @@
+{
+ "summary": {
+  "PASS": 4,
+  "FAIL": 5,
+  "INFO": 0
+ },
+ "results": [
+  {
+   "id": "C01m",
+   "status": "PASS",
+   "title": "describe = EngineManifest and = packaging/engine_manifest.json",
+   "details": " equal=True"
+  },
+  {
+   "id": "C00",
+   "status": "PASS",
+   "title": "QA request request_sample_list is a valid EngineRequest",
+   "details": ""
+  },
+  {
+   "id": "C00",
+   "status": "PASS",
+   "title": "QA request request_sample_transcribe is a valid EngineRequest",
+   "details": ""
+  },
+  {
+   "id": "C01",
+   "status": "FAIL",
+   "title": "schema validation of every engine result",
+   "details": "107 results (0 transcripts); 64 violations q111_start_near_max: 9007199255620991 is greater than the maximum of 9007199254740991; q111_start_near_max: 9007199269500991 is greater than the maximum of 9007199254740991; q111_start_near_max: 9007199255620991 is greater than the maximum of 9007199254740991; q111_start_near_max: 9007199255660991 is greater than the maximum of 9007199254740991; q111_start_near_max: 9007199256300991 is greater than the maximum of 9007199254740991; q111_start_near_max: 9007199256340991 is greater than the maximum of 9007199254740991; q111_start_near_max: 9007199256660991 is greater than the maximum of 9007199254740991; q111_start_near_max: 9007199256700991 is greater than the maximum of 9007199254740991"
+  },
+  {
+   "id": "C02",
+   "status": "FAIL",
+   "title": "error results carry output null and a message",
+   "details": "Q108_start_us, Q109_start_us, Q110_start_us, q030_list_all, q031_list_en, q032_list_xx, q100_baseline, q101_irregular, q102_prime, q103_onefame"
+  },
+  {
+   "id": "C03",
+   "status": "PASS",
+   "title": "transcript invariants (ids, membership, ordering, text, Unicode)",
+   "details": "0 issues "
+  },
+  {
+   "id": "C04a",
+   "status": "FAIL",
+   "title": "seams q171_concat_nogap",
+   "details": "result missing or not ok"
+  },
+  {
+   "id": "C04b",
+   "status": "FAIL",
+   "title": "seams q172_concat_gap300",
+   "details": "result missing or not ok"
+  },
+  {
+   "id": "C06",
+   "status": "FAIL",
+   "title": "list_models: pinned packs at lock versions, no broken test pack listed",
+   "details": "listed [('bb.asr.fa.shenava-rizeh-v1.5', '1.5.0'), ('bb.asr.fa.shenava-rizeh-v1.6', '1.6.0'), ('bb.asr.fa.tinyasr-en-fa', '2026.12.5'), ('bb.asr.test.flipped', '0.0.1'), ('bb.asr.test.garbage', '0.0.1'), ('bb.asr.test.lang-mismatch', '0.0.1')]"
+  }
+ ]
+}

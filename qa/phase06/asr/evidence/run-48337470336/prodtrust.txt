@@ -1,0 +1,9 @@
+PASS PT01 open production package manager (windows-x64) — 
+PASS PT02 bind storage — rc=0 
+PASS PT03 production trust store empty — count=0
+     trust_add(test-h-asr-native, allow native) -> -15 runtime trust-root insertion is disabled in production builds (F-04); roots are compiled in and empty until the signing authority is decided (PH02-DEC-009)
+     trust_add(test-h-asr-model, allow model) -> -15 runtime trust-root insertion is disabled in production builds (F-04); roots are compiled in and empty until the signing authority is decided (PH02-DEC-009)
+PASS PT04 runtime insertion of the H-ASR test keys refused (BBF_E_FORBIDDEN) — 2 keys offered, count after=0
+PASS PT05 import of the reviewed test-signed module.asr 1.0.0 refused — rc=-6 (BBF_E_UNTRUSTED) signed by fixture key "test-h-asr-native": test keys are never trusted by production (F-04)
+PASS PT06 nothing active after the refusal — active=0
+qa_prodtrust: 0 FAIL

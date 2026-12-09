@@ -1,0 +1,103 @@
+PASS Q001   LoadLibrary + GetProcAddress(bbf_module_entry) (exports checked separately by dumpbin)
+PASS Q002   entry(0|2|~0) -> NULL
+PASS Q003   descriptor abi=1 size=96(MSVC sizeof 96, min 96) id=bb.asr version=1.0.0 provides=asr@1 core 1..1
+PASS Q004   create with host abi 2 -> -7 (want E_INCOMPATIBLE)
+PASS Q005   create with host api size 16 -> -7
+PASS Q006   create with core_api 2 -> -7
+PASS Q007   create(NULL host) -> -1
+PASS Q008   create(out=NULL) -> -1
+PASS Q009   create after the failed attempts (err=NULL,0) -> 0
+PASS Q010   second create in process -> -11 (one instance per process, documented)
+PASS Q011   query(asr@1): abi 1 size 40 (min 40)
+PASS Q012   query of other ids / NULL / foreign instance -> NULL
+PASS Q013   describe argument checks
+PASS Q014   describe ok; held manifest string counted in active_work=1
+PASS Q015   destroy() with a held result is refused; instance still usable
+PASS Q016   free_mem: double/foreign/NULL ignored (foreign buffer intact), active_work 0
+PASS Q017   resources() with a too-small struct leaves it untouched
+PASS Q018   idle resources all zero
+PASS Q019   destroyed instance no longer answers
+PASS Q020   image unmapped after FreeLibrary
+PASS Q030   list_models(null) rc=0, 6 packs
+PASS Q031   list_models(en) -> only the en-fa pack
+PASS Q032   list_models(xx) -> empty list
+PASS Q033   list_models with local paths -> E_ARG + error result
+PASS Q034   malformed JSON -> -4, out NULL, err "request is not JSON: EOF while parsing a"
+PASS Q035   array -> -4, out NULL, err "request is not a JSON object"
+PASS Q036   missing keys -> -1, out NULL, err "request: missing "request_id""
+PASS Q037   non-UTF-8 request -> -4
+PASS Q038   run(transcribe) -> -20 (needs the PCM table call)
+PASS Q039   errcap 4: NUL-terminated within cap, no overrun
+PASS Q040   errcap 1: empty string only
+PASS Q041   err NULL with cap 100 tolerated
+PASS Q042   run(NULL inst | NULL request | NULL out) -> E_ARG
+PASS Q043   no result leaked by the run() cases (active_work 0)
+PASS Q050   model not installed -> -24 (want -24), reads 0, err "model package bb.asr.not-installed is not installed (models "
+PASS Q051   language the pack lacks -> -20 (want -20), reads 0, err "model bb.asr.fa.shenava-rizeh-v1.5 does not recognise langua"
+PASS Q052   sample_rate 44100 -> -20 (want -20), reads 0, err "input.audio must be host_pcm_stream 16000 Hz, 1 channel, f32"
+PASS Q053   request total_frames != source (A20 obligation) -> -1 (want -1), reads 0, err "request audio (total_frames 15999, start_us 0) disagrees wit"
+PASS Q054   request start_us != source -> -1 (want -1), reads 0, err "request audio (total_frames 16000, start_us 1) disagrees wit"
+PASS Q055   unknown input key -> -1 (want -1), reads 0, err "input: unknown key "extra""
+PASS Q056   word_timing enum -> -1 (want -1), reads 0, err "input.word_timing must be required, preferred or none"
+PASS Q057   negative total_frames -> -1 (want -1), reads 0, err "input.audio.total_frames must be >= 0 or null"
+PASS Q058   negative start_us -> -1 (want -1), reads 0, err "input.audio.start_us must be 0..2^53-1"
+PASS Q059   start_us 2^53 -> -1 (want -1), reads 0, err "input.audio.start_us must be 0..2^53-1"
+PASS Q060   language tag case -> -1 (want -1), reads 0, err "input.language must be a language tag or "auto""
+PASS Q061   package id charset -> -1 (want -1), reads 0, err "input.model_package_id is invalid"
+PASS Q062   pcm abi 2 / size 24 / read NULL / NULL source -> -7 -7 -7 -1, no reads
+PASS Q063   deadline_ms 1 -> -21 with error result (218 ms)
+PASS Q064   idle after negative requests (active_work 0)
+PASS Q100   baseline v1.5 clip fc_10412172119370741351 (16.92 s): rc 0, 31 words, 2 reads (max request 480000), progress 4 reports on caller thread, 586 ms
+PASS Q101   random partial reads (1..max): identical text+timing, 2 reads
+PASS Q102   cyclic odd sizes {1,7,160,479,3,16000,13,99991,..}: identical, 12 reads
+PASS Q103   1-frame reads: identical, 270721 reads, 7605 ms
+PASS Q104   total_frames unknown (-1/null): identical
+PASS Q105   hint 1 frame (stream far longer): identical, progress in range (last 1.000)
+PASS Q106   hint 10x longer than stream: identical, progress ends at 1.000
+PASS Q107   hint 0 frames with a non-empty stream: decoded as delivered
+PASS Q108   start_us 1234567: every time == baseline + offset exactly (64 times compared)
+PASS Q109   start_us 3600000000: every time == baseline + offset exactly (64 times compared)
+PASS Q110   start_us 9007195654740991: every time == baseline + offset exactly (64 times compared)
+FAIL Q111   start_us 2^53-1-1e6 with a 16.9 s stream: rc 0, max output time 9007199269500991 (schema max 9007199254740991)
+PASS Q112   empty stream (declared 0): rc 0, empty transcript, 1 read(s)
+PASS Q113   empty stream (unknown length): empty transcript
+PASS Q114   90 s digital silence (crosses a 120 s window? no; 1 window): no words
+PASS Q115   150 s low-level noise (amplitude 0.002, crosses the 120 s window): rc 0, 0 words (hallucinated words recorded, not gated)
+PASS Q116   word_timing none: segments only, engine.word_timing none
+PASS Q117   source returns -2 at frame 80000 -> rc -2, error result, 0 reads after the error
+PASS Q118   source returns -4 at frame 0 -> rc -4, error result, 0 reads after the error
+PASS Q119   source returns -99 at frame 80000 (together with frames) -> rc -99, error result, 0 reads after the error
+PASS Q120   read() returns BBF_CANCELLED -> rc 1, no result, no later reads
+PASS Q121   cancel flag set before the call -> rc 1 after 2.7 ms, 0 reads
+PASS Q122   idle after PCM cases
+PASS Q130   progress->cancel after 30 ms: rc 1, return latency <= 23.1 ms, worker drained 92 ms later, 28 reads, no read after return
+PASS Q131   progress->cancel after 150 ms: rc 1, return latency <= 2.2 ms, worker drained 316 ms later, 28 reads, no read after return
+PASS Q132   progress->cancel after 400 ms: rc 1, return latency <= 10.7 ms, worker drained 54 ms later, 28 reads, no read after return
+PASS Q133   progress->cancel after 900 ms: rc 1, return latency <= 22.6 ms, worker drained 246 ms later, 28 reads, no read after return
+PASS Q134   progress->cancel after 1700 ms: rc 1, return latency <= 0.6 ms, worker drained 505 ms later, 28 reads, no read after return
+PASS Q135   cancel_all after 2530 ms: rc 1, return latency <= 24.9 ms, worker drained 121 ms later, 46 reads, no read after return
+PASS Q136   progress->cancel after 2650 ms: rc 1, return latency <= 14.7 ms, worker drained 38 ms later, 28 reads, no read after return
+PASS Q137   cancel_all after 2900 ms: rc 1, return latency <= 22.5 ms, worker drained 247 ms later, 46 reads, no read after return
+PASS Q138   progress->cancel after 3400 ms: rc 1, return latency <= 12.0 ms, worker drained 292 ms later, 46 reads, no read after return
+PASS Q139   cancel_all after 4200 ms: rc 1, return latency <= 14.8 ms, worker drained 562 ms later, 46 reads, no read after return
+PASS Q140   worst cancel return latency 24.9 ms (contract 250 ms); worst worker drain 562 ms
+PASS Q141   cancel raised inside a blocking read (host decode 400 ms per pull): rc 1, 3 reads (no further pull after the flag), return 2 ms after the flag
+PASS Q142   transcribe after cancel_all/cancel: identical to baseline
+PASS Q150   3 concurrent transcribe calls on 3 host threads: all OK, identical to baseline, reads/progress on each caller's own thread (1903 ms total)
+PASS Q151   call queued behind a running one, cancelled while waiting: rc 1 in 22.6 ms with 0 reads; running call rc 0
+PASS Q152   idle after concurrency cases
+PASS Q160   each pinned pack transcribes; engine.package_id follows the request
+PASS Q161   15 switches v1.5->en-fa->v1.6: outputs reproduce, one resident model each time; private 184.9 MB (start) / 184.9 after cycle 1 / 202.9 after cycle 5, max 203.4
+PASS Q162   6x cancel mid-inference then immediately transcribe on another pack: OK and identical; private 204.9 MB after (vs 202.9), peak private seen 205.3 MB
+PASS Q170   60-min stream (unknown length, random pulls): rc 0 in 76.9 s (RTF 0.0214); 6404 words; private 204.9->205.6 MB, peak WS 299.2 MB (before 299.2), peak private 329.5 MB; transcribe ok: 57600000 frames in 615 pulls (max 480000), 35 windows (0 forced cuts), peak buffer 1920000 frames, declared -1, 76923 ms
+PASS Q171   60 distinct clips concatenated with NO pause (15.7 min): rc 0; transcribe ok: 15108480 frames in 35 pulls (max 480000), 9 windows (0 forced cuts), peak buffer 1920000 frames, declared 15108480, 23460 ms
+PASS Q172   same clips with 0.3 s pauses (16.0 min): rc 0; transcribe ok: 15391680 frames in 36 pulls (max 480000), 9 windows (0 forced cuts), peak buffer 1920000 frames, declared 15391680, 22543 ms
+INFO Q173   60 per-clip reference transcripts written (q180_clip_*) for seam analysis in qa_check.py
+FAIL Q174   speech across the 120 s window edge after 112 s silence: identical words/segments, times = baseline + 112 s within 80 ms (2 times, max error 256000 us); transcribe ok: 2142720 frames in 6 pulls (max 480000), 2 windows (0 forced cuts), peak buffer 1920000 frames, declared 2142720, 496 ms
+PASS Q175   130 s of the clip looped with no pause (forced cut): rc 0; transcribe ok: 2080000 frames in 6 pulls (max 480000), 2 windows (0 forced cuts), peak buffer 1920000 frames, declared 2080000, 2861 ms
+PASS Q199   unload after the suite
+PASS Q190   10 LoadLibrary/create/transcribe/destroy/FreeLibrary cycles: identical output, image unmapped each time; threads 1->1, handles 68->68, private 201.5->202.3 MB; mean cycle 781 ms
+PASS Q195   right after a cancelled call: active_work 1 (exiting decode worker counted), premature destroy refused, drained in 279 ms
+PASS Q196   clean unload after drain
+qa suite: 98 PASS, 2 FAIL, 1 INFO
+suite_exit=1

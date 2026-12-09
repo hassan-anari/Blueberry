@@ -27,3 +27,8 @@ deterministic MockProvider; **PARTIAL** = implemented subset (named); **NOT RUN*
 
 Pending owner scope (not in BB-AGT-001..015): BB-AGT-016 (MCP, V2) not touched; BB-AGT-017 (non-model-callable
 sensitive tools) is satisfied by design (`model_callable=False` + refusal test) but stays PENDING_OWNER_SCOPE.
+
+## PH04-K-QA01 corrections and PH04-K03 status
+QA set BB-AGT-005 and BB-AGT-014 to PARTIAL until QA-K-F1/F2/F4 close, and BB-AGT-002 until QA-K-F3 closes. PH04-K03
+closes all four in the backend (REMEDIATION_K03.md; the five independent cases pass as ordinary assertions). Whether
+these return to PASS is the delta reviewer's decision; overall status stays OPEN (UI, evaluation, gates).

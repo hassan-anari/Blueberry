@@ -1,4 +1,4 @@
-# PH04-K01 / PH04-K02 — Agent backend: handoff
+# PH04-K01 / PH04-K02 / PH04-K03 — Agent backend: handoff
 
 | | |
 |---|---|
@@ -9,7 +9,33 @@
 | Contract | `contracts/v1` unchanged (accepted 1.0.0 + P-1/P-2; server-ci delta guard OK) |
 | Feasibility reuse | PR #3 @ `520adf1ca572467162771cf1572ddae4f2112378` — interfaces/ideas ported, branch not merged |
 | Authorisation | PR #40 @ `7d4520e` FINAL-DELTA-VERDICT: `0bf324d` GO for integration; Phase 04 development GO |
-| Status | **READY-FOR-INDEPENDENT-ACCEPTANCE** (integrated backend only; Phase 04 is NOT complete — see TRACEABILITY.md) |
+| Status | **READY-FOR-DELTA-REVIEW** after PH04-K03 (RK-1…RK-5 of PH04-K-QA01; see §PH04-K03). Integrated backend only; Phase 04 is NOT complete — see TRACEABILITY.md |
+
+## PH04-K03 — independent QA remediation RK-1…RK-5
+
+Input: PR #45 REVIEW §6 @ `cf2881f` (reviewed `34e3f80`); start `dc3a24f` (executable `3c76809`). Details, per item:
+REMEDIATION_K03.md. K02 work (`970e9f5`, `83ce4c9`) kept as is; RK-2 required no change.
+
+**Corrected candidate (executable):** the commit that adds this section (a commit cannot contain its own SHA; the SHA and
+CI run IDs are recorded in the PR #42 description and the evidence commit that follows it).
+
+| Change | Files |
+|---|---|
+| RK-1 durable attempt numbers, per-run attempt budget, interrupted attempts held as unknown usage | `agent/orchestrator.py` |
+| RK-3 Job Center cancel → run cancel (optional `on_cancel` job hook; handler stops swallowing the cancel) | `jobs.py` (additive hook only), `agent/orchestrator.py` |
+| RK-4 priority-ordered context fitting | `agent/context.py` |
+| Author regressions | `tests/test_k03_remediation.py` (7) |
+| RK-5 validation copy + provenance + workflow | `server/qa_validation_phase04/`, `.github/workflows/qa-phase04-agent-backend-validation.yml` |
+
+### Local evidence on the candidate tree (aarch64, PostgreSQL 17, Redis, SeaweedFS 4.57 S3 over TLS, mock providers)
+| Check | Result |
+|---|---|
+| `server/tests` | **266 passed, 2 skipped** (259 + 7 K03; same two pre-existing skips) |
+| `server/qa_validation_phase04/tests` (`xfail_strict=true`) | **45 passed**, 0 xfail / xpass / skipped (QA reference on `34e3f80`: 40 + 5 xfail) |
+| `server/qa_validation/tests` (Phase 03) | **50 passed** |
+| `qa_validation_phase04/provenance.py` | 7/7 files reverse to the `cf2881f` source SHA-256; 4 markers (5 instances) removed |
+| Stability | the 4 crash/cancel cases ×5 consecutive runs: all pass |
+| Migration chain | single head `ag05`; populated 0005/0006 → ag05 (`test_k02_migration_chain`) in the suite above |
 
 ## PH04-K02 — baseline alignment with the accepted Phase 03 backend
 

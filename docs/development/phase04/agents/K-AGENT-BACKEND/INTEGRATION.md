@@ -28,6 +28,9 @@
   `createArtifactDownloadIntent` with hash verification.
 * Visual evidence (FA/EN, themes, DPI, IME, UIA) per AGENT_CHAT_UX.md — owner visual review.
 
+* Job Center (OV-03): cancelling an `agent.run` job cancels its run (PH04-K03 RK-3); the run's `run.cancelled` event
+  and the job's `job.updated` both follow. Prefer the run cancel in the chat UI.
+
 ## Open gates (unchanged by this task)
 | Gate | State |
 |---|---|

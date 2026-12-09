@@ -449,8 +449,8 @@ def check_delta(c, f0, o, req, byid, outputs):
             return
         t = TPLS.get(c["template"], {})
         sts = t.get("states") or {}
-        def hx(v):
-            return hexrgba(v)[:3] if isinstance(v, str) and v.startswith("#") else None
+        def hx(v):   # template colours are #RRGGBB or #RRGGBBAA, either case
+            return tuple(int(v[i:i + 2], 16) for i in (1, 3, 5)) if isinstance(v, str) and re.match(r"^#[0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?$", v) else None
         act = hx((sts.get("active") or {}).get("fill"))
         hl = hx((sts.get("highlight") or {}).get("fill"))
         past = hx((sts.get("past") or {}).get("fill"))
@@ -466,7 +466,10 @@ def check_delta(c, f0, o, req, byid, outputs):
         outputs[cid + "#col"] = {"green": green, "white": white, "act": n_act, "hl": n_hl, "past": n_past, "ink": st["ink"]}
         mode, scene = c["style_mode"], c["scene"]
         distinct_hl = hl and hl != (255, 255, 255) and hl != act
-        if scene == "hl":
+        hidden = scene == "hl" and hl and (outputs.get("D8_%s_hl_absent#col" % c["template"]) or {}).get("hl") == 0
+        if hidden:
+            R.add("INFO", cid, "f8_hl_word_not_displayed", "the highlighted word is upcoming at t and this template does not display upcoming words; see the hlp scene (%s)" % info)
+        elif scene in ("hl", "hlp"):
             if mode == "null":
                 ok(green == 0 and (not distinct_hl or n_hl <= 30), cid, "f8_hl_null", "highlight: null -> no Style colour and no template highlight colour on the CueWord.highlight word (%s)" % info)
             elif mode == "value":
@@ -764,10 +767,14 @@ def check_pm(pm):
     if not os.path.exists(p):
         R.add("NOT_RUN", "PM", "pm_probe", "pm_probe.txt missing")
         return
+    n = 0
     for line in open(p, encoding="utf-8", errors="replace"):
         m = re.match(r"^(PASS|FAIL|INFO) (\S+)\s+(.*?)(?: :: (.*))?$", line.rstrip())
         if m:
             R.add(m.group(1), m.group(2), "pm:" + m.group(3)[:90], m.group(4) or "")
+            n += 1
+    if n == 0:   # PH06-I-QA02: an empty probe log means the package-manager scenarios did not run; say so
+        R.add("NOT_RUN", "PM", "pm_probe", "pm_probe.txt has no result lines (package-manager scenarios did not run)")
 
 
 def main():

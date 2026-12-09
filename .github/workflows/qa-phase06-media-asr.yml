@@ -178,8 +178,8 @@ jobs:
           $global:LASTEXITCODE = 0
       - name: "A2 F2 equal-size valid replacement raced against loads: 1.0.1 and the accepted 1.0.0 (negative control)"
         run: |
-          $t = (Resolve-Path dist/store/bb.asr.fa.shenava-rizeh-v1.5/1.5.0/payload/shenava-rizeh-v1.5.tzf).Path
-          $alt = (Resolve-Path dist/store/bb.asr.fa.shenava-rizeh-v1.6/1.6.0/payload/shenava-rizeh-v1.6.tzf).Path
+          $t = (Resolve-Path dist/store/store/bb.asr.fa.shenava-rizeh-v1.5/1.5.0/payload/shenava-rizeh-v1.5.tzf).Path
+          $alt = (Resolve-Path dist/store/store/bb.asr.fa.shenava-rizeh-v1.6/1.6.0/payload/shenava-rizeh-v1.6.tzf).Path
           $h0 = (Get-FileHash $t -Algorithm SHA256).Hash; $a0 = (Get-FileHash $alt -Algorithm SHA256).Hash
           Get-Content clips.tsv -TotalCount 20 | Set-Content f2clips.tsv
           bin/qa_h02_host.exe f2 --module (Resolve-Path art/bb_asr.dll) --packages (Resolve-Path dist/store) --list f2clips.tsv --target $t --alt $alt --iters 60 --out h02f2 2>&1 | Tee-Object ev/f2_host.txt

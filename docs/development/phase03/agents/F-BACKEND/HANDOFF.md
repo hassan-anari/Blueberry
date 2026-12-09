@@ -147,3 +147,10 @@ Bearer only to the API origin; storage via signed URLs (+ `x-amz-checksum-sha256
 intent); refresh single-flight with `device_id`; reconcile with full query fields; SSE §5.3 recovery using
 `Blueberry-Event-Seq`, applying a terminal `stream.reset` and re-snapshotting without `Last-Event-ID`; snapshot resume
 via `listEntities` watermark; job `scope_level`/`workspace_id`; export download intents (verify size + SHA-256).
+
+## PH03-INT01 integration update (2026-12-09)
+No backend code changed. The native client was validated end to end against this server (`phase03-e2e`: register,
+verify via mail capture, login, link, push/reconcile/changes/entities snapshot, SSE scope stream incl. revocation,
+account export download intent). OD-3 text added to `contracts/v1/SPEC.md` §4.3 and its digest re-pinned in
+`CONTRACT_DELTA_P1_P2.sha256` (owner-approved). OD-2 needs F's `state-machines.v1.json` amendment first
+(`../integration/OD2_F1_DELTA.md`).

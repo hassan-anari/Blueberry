@@ -185,3 +185,10 @@ Push method: `git` transport to github.com is unavailable from this sandbox. Com
 2. Owner: independent review of m0006 and CR-C-P03-01 §2-§10; apply S-1..S-5 in the shared integration.
 3. After S-1: C adds the `bbf_` symbols, size checks, stubs and `test_storage_seed` assertions (CR §1.5). After S-2: C ships the one-statement switch plus a migration step that moves blocked/obsolete ops to failed (CR §2).
 4. Stop at READY-FOR-INDEPENDENT-REVIEW. Do not merge.
+
+## PH03-INT01 integration update (2026-12-09)
+OD-1 published `include/bbf/bbf_storage_sync.h` (1:1 `bbf_` renames, size-gated `bbf_rev_ref`/`bbf_pull_stats`,
+outs cleared; `src/storage/bbf_storage_sync.c` + `bbf_storage_sync_stub.c`; seed asserts). OD-4 added
+`bbf_approval_grant_ref` / `bbf_approval_check_ref` (exact rev + sha256 of the current entity head) in
+`bb_stg_content.c`, tested in `test_storage_m0006::test_public_od1_od4`. OD-2 is NOT switched: interim F-1 kept; the
+coordinated m0007 + statement change waits for F's amendment (`../integration/OD2_F1_DELTA.md`, obligation O-OD2).

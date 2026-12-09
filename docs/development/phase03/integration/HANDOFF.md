@@ -4,34 +4,36 @@
 |---|---|
 | Branch | `phase03/integration-candidate` (from `823c40a62c5a132a29c6cbaee1296cb4587d6d27`) |
 | Draft PR | #55 → `phase03/integration` (umbrella #31 unchanged) |
-| Status | **OWNER-APPROVAL GATE (documented)** — combined Windows evidence green on `6d9425b`; see "Gate" |
+| Tested candidate | **`7ab4fbf50d3330ecbf3b73c0e64e23a33882d4a9`** (later commits are docs-only, `[skip ci]`) |
+| Status | **READY-FOR-INDEPENDENT-COMBINED-REVIEW** |
 | Merges into integration/main | none · force-push: none · signing/deploy/provider calls: none · owner profile: untouched |
 
 ## Done
-- **INT1** assembly: six accepted inputs merged `--no-ff` in plan order; no conflicts; no duplicated Core/PM change;
-  `bb_stg_pkgreg.c` verbatim from #38; reference tree `869f848` reproduced; pre-open gate before every registry
-  connection; A04 init lock/observer retained. (COMPONENT_BASELINES.md, INTEGRATION_SEQUENCE.md)
-- **INT2** native contract **1.4.0** in one commit `33d235a` for the owner-approved set only (CR-001, CR-D1..D3, A03
-  additive, R3). Storage S-1..S-5 and REQ-B-* are NOT adopted: consolidated decision table OD-1..OD-9.
-  (CONTRACT_1_4_ADOPTION.md)
-- **INT4** recovery controller (`src/app/bbf_app_recovery.{h,c}`, composition functions in `bbf_app.c`): fresh
-  re-diagnosis for every offer and again before acting (ΔO1), confirmation bound to the shown diagnosis, explicit user
-  confirmation required, BUSY→retry-then-re-diagnose (ΔO8), CONFLICT→re-diagnose, STATE→not applicable, interrupted
-  set-aside offered only as explicit Complete/Roll back, nothing deleted, evidence (RECOVERY.json + moved bytes) kept.
-  `test_app_recovery` on disposable profiles with a real child process terminated at `pkg.setaside.marked`.
-  Internal only: reaching it from the UI is OD-9. CI gate `app_recovery=checked` added to phase03-build (real configs).
-- **INT5** green: phase03-build 123/123/60 (`6d9425b`), A04 6/6 jobs and A03 remediation on `33d235a`, contracts-v1, server-ci, backend QA, n13 script (TEST_EVIDENCE.md). Release exe SHA-256 per run artifact.
+- **INT1** assembly of the six accepted inputs (unchanged; COMPONENT_BASELINES.md, INTEGRATION_SEQUENCE.md).
+- **INT2** native contract **1.4.0**: the approved Phase 03 set (`33d235a`) plus the owner decisions of 2026-12-09
+  (DECISION_LOG P03-D-09..17): OD-1 `bbf_storage_sync.h`, OD-4 RevisionRef approvals (`da03137`); OD-6/OD-8/OD-9
+  context ops + `bbf_app_packages_resume` (`22eb96f`); OD-3 SPEC §4.3 text (`7ab4fbf`). All additive and size-gated;
+  no existing layout/prototype/status/ABI number changed; stubs export every new function (CONTRACT_1_4_ADOPTION.md §B).
+- **INT3** composition online services (`src/app/bbf_app_online.{h,c}`): `bbf_api` client (offline default, grant only
+  from user actions, released on sign-out/switch), account/session, explicit link, sync engine (durable push, exact
+  ACK, unknown → reconcile, pull, 409 → snapshot, conflict heads), scope stream with the recovery driver, verified
+  account export, Job Center trackers with truthful results; UI binding of OD-6/OD-8 in `bb_workspace.c`.
+- **INT4** recovery: controller + OD-9 ops + UI recovery panel (fresh diagnosis on request, token + explicit
+  confirmation, BUSY → retry = re-diagnose, CONFLICT → new diagnosis, Complete/Roll back only, nothing automatic).
+- **INT5** final evidence on `7ab4fbf` (TEST_EVIDENCE.md): Windows release 124/124, debug-asserts 124/124, stubs
+  61/61; desktop-to-backend E2E 17/17 steps (Linux, real backend); A04 6/6, A03 remediation, n13 script, contracts-v1,
+  server-ci, backend QA all PASS.
+- **INT6** closure checklist R-1..R-11 all ✅ (PHASE03_CLOSURE_CHECKLIST.md §4).
 
-## Gate — material owner decisions (CONTRACT_1_4_ADOPTION.md §B)
-INT3 wiring (sync/outbox/reconciliation, workspace/brand services and switching, account/session, stream reset UI,
-export download, Job Center sync/export jobs) and the INT4 UI cannot proceed without a public surface that has no
-recorded owner approval. Requested: **OD-1** (`bbf_storage_sync.h`, S-1), **OD-6** (`bbf_ui_workspace_ops`),
-**OD-8** (`bbf_ui_account_ops`), **OD-9** (`recovery_ops` + `bbf_app_packages_resume`) into 1.4.0; OD-2/OD-3 (F),
-OD-4 after OD-1, OD-5 stays out. Exact blocked operations: PHASE03_CLOSURE_CHECKLIST.md §4 (R-1..R-11).
+## Explicitly open (not blocking the combined review)
+- **O-OD2** — coordinated F-1 amendment (F policy → C m0007 → QA); interim behaviour kept as decided (OD2_F1_DELTA.md).
+- **OD-10** — requested owner decision: UI entry points for link / sync now / live updates / export (CONTRACT_1_4_ADOPTION.md §B.1).
+  The behaviour exists and is E2E-validated in the composition; no UI control reaches it until decided.
+- OD-5 deferred; R-10 has no approval UI route in the Phase 03 build (API + storage + E2E only).
+- E2E is Linux evidence (the backend stack and the plain-HTTP non-Windows transport); Windows transport/TLS evidence
+  remains `test_api_transport` on windows-2022. A Windows-hosted desktop ↔ staging-backend run needs a TLS backend
+  origin (not deployed by decision).
 
-## Next action after approval
-Publish the approved headers in one A commit (1.4.0 stays the version if approved before acceptance), C adds the
-size-checked `bbf_` storage exports/stubs, A composes `bbf_api` + sync engine + ops in `bbf_app`, B binds the ops in
-`bb_workspace.c` / recovery dialog; rerun the phase03-build matrix, A04 and remediation gates on the new head.
-
-Engine activation disabled. PH03-CR-002 separate. No Phase 04/05/06 branch integrated.
+## Separate gates (unchanged)
+Independent combined-head acceptance (E-QA) of `7ab4fbf`; owner-profile read-only diagnosis; PH03-CR-002; production
+signing/trust (DEC-009). Engine activation disabled; no Phase 04/05/06 branch integrated.

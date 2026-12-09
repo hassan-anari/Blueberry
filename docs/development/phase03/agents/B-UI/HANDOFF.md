@@ -119,3 +119,11 @@ Targeted delta review of PH03-B02 (f9c1eaa / exe 03e7d0f4…5fdf). No further B 
 ## Push mechanism note
 `git push` over https is not authenticated in this sandbox; checkpoints are published through the GitHub Git Data API
 (blobs/trees/commits with identical content, fast-forward ref update, verified by reading the ref back).
+
+## PH03-INT01 integration update (2026-12-09)
+REQ-B-A-01/02/03 landed as OD-6/OD-8 (`bbf_ui_workspace_ops`, `bbf_ui_account_ops`; size-gated context members).
+`bb_workspace.c` now binds them when the context's size covers them (an older root still reports unavailable). The
+packages page shows an explicit registry-recovery panel through OD-9 `bbf_ui_recovery_ops` (fresh diagnosis on
+request, token + confirmation, BUSY → retry = re-diagnose, CONFLICT → new diagnosis, Complete/Roll back only);
+`test_ui_live_services` covers both. New i18n keys `rec.*` (EN/FA parity). No link/sync-now/export control exists yet:
+that needs OD-10. REQ-B-C-01's optional `bbf_brand_rename` is not introduced (OD-7).

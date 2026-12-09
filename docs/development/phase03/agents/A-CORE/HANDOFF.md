@@ -96,3 +96,10 @@ C outbox consumption of `bbf_api_reconcile_decide`; A+F+E contract 1.3.0 → 1.4
 
 ### Next action
 Independent delta review of `d39267b..1cd0c21` (plus this docs commit) by E-QA. PR #36 stays Draft and unmerged.
+
+## PH03-INT01 integration update (2026-12-09)
+Owner decisions OD-1/4/6/8/9 adopted into 1.4.0 on `phase03/integration-candidate` (PR #55). A-owned additions:
+`include/bbf/bbf_storage_sync.h` (header), `bbf_ui.h` context ops + singleton note, `bbf_app_packages_resume`, and the
+composition online services `src/app/bbf_app_online.{h,c}` (bbf_api client, sync engine, scope stream recovery,
+verified export, Job Center trackers) with the desktop-to-backend E2E `tests/e2e` (workflow `phase03-e2e`). Open:
+OD-10 (UI entry points for link/sync now/live/export), O-OD2. See `../integration/HANDOFF.md`.

@@ -74,3 +74,8 @@ cmake --build build && ctest --test-dir build -L packages --output-on-failure
 
 ## Next action
 - Read the final dispatch result; if green, post READY-FOR-REVIEW on PR #35 with the SHA and run id. Stop (no merge).
+
+## PH03-INT01 integration update (2026-12-09)
+No D change. The composition exposes `bbf_pkg_set_aside_registry` / `bbf_pkg_set_aside_resume` to the UI only through
+OD-9 (`bbf_ui_recovery_ops`, `bbf_app_packages_resume`), always behind a fresh diagnosis and the user's confirmation of
+its token. A04/A03 gates re-run on the final candidate head (see `../integration/TEST_EVIDENCE.md`).

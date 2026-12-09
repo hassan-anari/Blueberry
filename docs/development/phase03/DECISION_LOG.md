@@ -6,3 +6,9 @@
 | P03-D-02 | 2026-12-09 | Coordination reuses Phase 02 structure; no new architecture spec | owner instruction |
 | P03-D-03 | 2026-12-09 | `bbf_api` is adopted as an additive native contract revision (1.3.0 → 1.4.0) via PH03-CR-001; `bbf_net` package API/ABI unchanged | SPEC §8, BE-021, O-23 |
 | P03-D-04 | 2026-12-09 | Phase 03 native CI is a successor workflow `phase03-build.yml`; `phase02-build.yml` and `contracts-v1.yml` kept unchanged | preserve accepted checks |
+| P03-D-05 | 2026-12-09 | N-11: grants are reference-counted; `bbf_net_authorize` = one implicit legacy grant; the authorised period's epoch aborts in-flight `bbf_net` requests when the last grant ends; `bbf_api` requests also end with their own grant | SPEC §8, G3 N-11 |
+| P03-D-06 | 2026-12-09 | N-7: `bbf_net_revoke_all` is the first shutdown step | G3 N-7 |
+| P03-D-07 | 2026-12-09 | `BBF_CONTRACT_VERSION` stays 1.3.0 until F (validate.py) and E (qa_cr003 AB-01) move their exact assertions with it; `bbf_api.h` versions itself | avoid breaking accepted checks owned by others |
+| P03-D-08 | 2026-12-09 | API client JSON reading uses an internal strict reader (no cJSON) so the stub configuration builds and tests the full client | stubs must stay truthful and complete |
+| P03-D-09 | 2026-12-09 | `phase03-build` runs on PRs to `phase03/integration`/`main` and pushes to `phase03/integration` only (no duplicate push+PR runs) | cheap CI, cancel superseded |
+| P03-D-10 | 2026-12-09 | Refresh replays only keyed/idempotent requests; since every effectful bearer request must carry an Idempotency-Key, all authenticated requests are replayable once | SPEC §5.1/§8 |

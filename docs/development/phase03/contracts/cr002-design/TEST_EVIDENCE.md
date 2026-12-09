@@ -32,8 +32,20 @@ Logs of both jobs were retrieved through the Actions API (job logs) and are summ
 | `d7cfd43` | 48428259199 | W release 148747621390 | **failure 129/130** | `test_pkg_native_pkgreg_fx` 0xC0000005 (0.23 s); every other suite passed incl. `cr002_echo_e2e=checked`, `engine_imports=clean` (both test engines) / `flagged … LoadLibraryExW` (self-test), N12-C `ok=82 bad=0` |
 | `d7cfd43` | 48428259199 | W debug-asserts 148747621013 | **failure 129/130** | same test (0.25 s); N12-C `ok=77 bad=0` |
 | `d7cfd43` | 48428259206 | L gcc ASan+UBSan 148747621103 | **success** | |
+| **`3b77cfb`** | 48430554554 | contracts-v1 148755698806 | **success** | |
+| **`3b77cfb`** | 48430554539 | W release 148755699014 | **success 130/130, skipped=0** | artifact `blueberry-ph03-win64-3b77cfba37d2` id 16347384785, zip SHA-256 `cdd5739664417473e633be538f039ddb215e270fec1fd83cfea76c436dc1fa6b`; `test_pkg_native_pkgreg_fx` Passed; N12-C `ok=80 busy=230 bad=0`; `qa_e03_n13` 126/0; ABI/JCS/echo/VAL-07/TMP-09 markers present |
+| **`3b77cfb`** | 48430554539 | W debug-asserts 148755698530 | **success 130/130, skipped=0** | evidence artifact id 16348160066, zip SHA-256 `5a3c1934f78e90bd759641b9f051f1638a948b49af965cd1ccff5579ca7ab730`; N12-C `ok=117 busy=206 bad=0`; `qa_e03_n13` 126/0 |
+| **`3b77cfb`** | 48430554539 | W stubs 148755699033 | **success 63/63, skipped=8** | skips are the E suites UNAVAILABLE-BY-CONFIG in a stub build (qa_crypto, qa_storage, qa_settings, qa_packages, qa_ui, qa_storage_mp, qa_registry_real, qa_g3), as gated by the workflow; artifact id 16347059046, SHA-256 `49a441b5e8e56a6e9abafe0e2d542c9a350dccdaf869f67e231a7af0a8991930` |
+| **`3b77cfb`** | 48430554673 | L gcc ASan+UBSan 148755699356 | **success** (127/128 + 1 classified) | `qa_dll` DLL-13 SANITIZER-ENVIRONMENT (sole failing check, classified by the workflow rule of CONTRACT_DELTA §12.9 — **not a pass**); 0 ASan/UBSan/LSan findings otherwise; N12-C `ok=1 busy=125 refused=538 bad=0` (passed, marginal); `qa_e03_n13` 102/0; artifact `cr002-linux-sanitizers-1` id 16346813353, SHA-256 `a6a3f4c41df342d5b52cbe3a310c7e91274a72ed93e20b80f5b56f029bac3cb0` |
 
-### 0.3 Open: Windows debug-asserts `test_pkg_native_pkgreg_fx` SegFault
+**Final tested executable SHA: `3b77cfba37d236c4055ce865f5cb4facef78556a`** — every configuration green (W release /
+debug-asserts / stubs, L gcc ASan+UBSan with the one classified DLL-13, contracts-v1). Local guards on the same content:
+`validate.py --native-abi` 3942 passed / 0 failed (13 checks), `gen_schema_parity.py --check` current,
+`gen_jcs_vectors.py --check` current, `server/scripts/contract_delta.py 001b5419…` OK (20 pinned files, no contract file
+changed in this session). server-ci was not triggered by these pushes (no server/ or contracts/ path changed); its
+last run is `f8abf9a` 48419558141 success.
+
+### 0.3 Resolved: Windows `test_pkg_native_pkgreg_fx` 0xC0000005 (green on `3b77cfb` in all W configurations)
 Deterministic in both debug-asserts runs (0.31 s, the same duration as the passing non-fixture variant, i.e. at or near
 the end of the suite); release and stubs pass the same source; Linux (zig/clang Debug with asserts + fault injection, and
 gcc ASan/UBSan) passes it repeatedly with no sanitizer finding. The suite is the N-12 owner/loader suite with the
@@ -57,7 +69,8 @@ taking its deadline and its first owner check (Windows 15.6 ms quantum).
 - Windows release (authoritative): `ok=95 busy=217 refused=1 bad=0` — PASS.
 - Linux 2-vCPU sandbox, same binary sequence alternated with the unmodified base `53c92ec` (zig/clang Debug), 5 + 3/4
   runs each: **safety held in every run (bad=0, ready_while_other_active=0)**; the liveness check failed (ok=0) in 4 of
-  8 branch runs and 1 of 9 base runs (branch ok 0–3, base ok 0–4). So the failure mode exists on the base, and the
+  8 branch runs and 1 of 9 base runs (branch ok 0–3, base ok 0–4); after the close fix (`3b77cfb` content) 2 of 5
+  (ok 0,1,0,2,1) — 6 of 13 branch runs overall. So the failure mode exists on the base, and the
   branch makes it more likely on a starved 2-core machine — consistent with a longer main-thread load path between
   owner acquisitions (mapping audit snapshots, 1.5.0 gate). Not a correctness defect; the criterion is E's, and it is
   not changed here. Recorded for E's N-12 re-acceptance (mandatory later gate).

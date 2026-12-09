@@ -103,3 +103,14 @@ reports PASS / FAIL / PARTIAL / BLOCKED / NOT RUN, with the exact executable SHA
 | DIST-03 | Director GPU route present only with test trust; GPU feature disabled in product builds | `director@1` manifest has no `gpu` feature; F4/TB-012 still NO-GO / open |
 | DIST-04 | Semantic model provider unreachable in product builds | `provider: model` → `BBF_E_UNAVAILABLE` with reason; Rules default |
 | DIST-05 | no production signing or redistribution claim in any artifact or doc | review |
+
+## Author notes for E (PH03-CR002-I01 continuation; criteria above are unchanged, nothing here weakens them)
+- Author status per case and the CI/artifact identities: TEST_EVIDENCE.md §0 and §3. Nothing is claimed as accepted.
+- VAL-03: implemented for every operation (CONTRACT_DELTA §12.8). The request-side transcript digest check returns
+  `BBF_E_VERIFY` *before* the engine (Amendment B: digest mismatch); result-side echo mismatches return `BBF_E_FORMAT`
+  as this row requires.
+- TMP-09: the static check is `tools/ci/check_engine_imports.py` (CTest `test_engine_imports` + self-test). Engine CI
+  for real engines must call it with no `--allow` unless an OD grants an exception.
+- ABI-06 (matrix) vs `qa_abi.c` ABI-06 (E-QA suite, a different check of the same id): the QA suite's expectation was
+  changed by the implementer and awaits E's review (CONTRACT_DELTA §12.11, original criterion preserved there).
+- ABI-02 recorded corrected value: `BBF_TRUST_GATE_V1_5_SIZE` = **112** (design 88), identical on W and L.

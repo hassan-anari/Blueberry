@@ -5,7 +5,9 @@ its own branch + Draft PR, own CI, independent QA (E or the engine's QA agent), 
 **Core-only**; every engine, runtime, model and asset package stays an explicit optional download; production trust stays
 empty until DEC-009 is decided; nothing is activated by these steps.
 
-> **I01 status (2026-12-10, checkpoint stop):** §1 and §2 implemented on `phase03/cr002-implementation` (Draft PR #64),
+> **I01 status (2026-12-10, continuation — explicit partial handoff, see HANDOFF.md):** operation-specific echo
+> validation, TMP-09 and an N-12 close fix added; remaining NOT RUN cases and the 1.5.0 transition listed in HANDOFF.md.
+> Earlier checkpoint stop: §1 and §2 implemented on `phase03/cr002-implementation` (Draft PR #64),
 > verified on Linux locally only; Windows/sanitizer CI pending; contract version not yet bumped to 1.5.0. Details:
 > HANDOFF.md (I01 section), TEST_EVIDENCE.md, CONTRACT_DELTA §12. §3–§5 not started.
 

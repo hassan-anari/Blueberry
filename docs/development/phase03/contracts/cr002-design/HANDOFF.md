@@ -1,9 +1,62 @@
-# PH03-CR002-I01 — implementation handoff (checkpoint stop)
+# PH03-CR002-I01 — implementation handoff
 
-**Status: IN PROGRESS — STOPPED AT CHECKPOINT on owner instruction (2026-12-10 01:58 +0330). UNVERIFIED on Windows and
-sanitizer CI. Not READY-FOR-INDEPENDENT-INTEROP-REVIEW.** Nothing merged, signed, activated or force-pushed; no engine
-migrated. Owner decisions OD-1…OD-12 approved with Amendments A–C and OD-13 not approved are preserved unchanged
-(OWNER_DECISIONS.md).
+**Status: EXPLICIT PARTIAL HANDOFF (I01 continuation, 2026-12-10). Not READY-FOR-INDEPENDENT-INTEROP-REVIEW.**
+Nothing merged, signed, activated or force-pushed; no engine adopted; production trust empty; contract constant still
+1.4.0 (1.5.0 transition prepared, not applied). Owner decisions OD-1…OD-12 with Amendments A–C and OD-13 *not approved*
+are unchanged (NOT_FOUND / VERIFY / UNAVAILABLE / BUSY semantics preserved). The mechanism is **not a sandbox**
+(Amendment C): verified native code runs with the full rights of the process; no isolation from malicious native code is
+claimed.
+
+## I01 continuation — what this session did
+| Commit | Content |
+|---|---|
+| `4bfa033` | operation-specific identity/echo validation (CONTRACT_DELTA §12.8) + host JCS; VAL-03 parity, VAL-07 10^5; ASan-job fixes (§12.9); W crash diagnostics |
+| `d7cfd43` | VAL-03 end to end through the host; TMP-09 engine import check; prepared 1.5.0 transition patch; better crash traces |
+| `3b77cfb` | **fix**: `bbf_pkg_close` waits for the current owner without a bound again (N-12 regression from `c714f85`, the W `test_pkg_native_pkgreg_fx` 0xC0000005) |
+| this docs commit | HANDOFF / TEST_EVIDENCE / CONTRACT_DELTA / ACCEPTANCE_MATRIX / IMPLEMENTATION_PLAN, PR #64 body |
+CI ids, artifacts and results: TEST_EVIDENCE.md §0. Remote tree compared with the local tree after every push.
+
+### Review of the lifecycle obligations (Amendment A), code read for this handoff
+- Five accounts are separate: (1) `m->calls` + jobs (unload check), (2) result buffers — released by the producer's
+  `free_mem` before the call is accounted done, (3) instance references `inst_assets/inst_runtimes` — not counted by the
+  unload check, released by `destroy()`, leftovers force-released and logged after it, (4) load-generation map set
+  `rt_load`, (5) process-pinned sets (`h->pinned`, released only at `bbf_host_free`).
+- Order in `do_unload`: `destroy()` → generation end (services refuse, leftovers released) → module `FreeLibrary` →
+  generation maps queued → main-thread reaper unmaps. Runtime images are unmapped **after** the module.
+- A release on any thread only **queues** the set (`queue_reap`); `host_reap` returns immediately off the main thread;
+  `map_set` failures on a worker are also queued. No worker path calls `bbf_dl_close` on a runtime image.
+- Quarantine refuses new work at once and unloads only through `bbf_host_refresh`'s idle path (calls 0, jobs 0, module
+  work 0, no dependents) → FAILED → reload allowed.
+- Known in-process limitation (Amendment C, recorded, not fixed): a module that releases a lease *after* its own
+  `destroy()` returned passes a pointer the host has already freed; the magic check cannot make that safe. A module
+  holding another module's `module_ctx` is indistinguishable (ID-10).
+
+### Remaining before READY-FOR-INDEPENDENT-INTEROP-REVIEW (author view)
+1. Final CI on `3b77cfb`: **all green** — W release 130/130, W debug-asserts 130/130, W stubs 63/63 (8 E suites
+   UNAVAILABLE-BY-CONFIG), L gcc ASan+UBSan 127/128 with `qa_dll` DLL-13 classified SANITIZER-ENVIRONMENT (not a pass),
+   contracts-v1 success (TEST_EVIDENCE §0.2). Green CI does not close item 2.
+2. NOT RUN / PARTIAL mechanism cases: CAN-02 (needs a media test engine or the Media adoption), CAN-06 per-call/thread
+   binding (PARTIAL: generation-bound only; "unrelated thread" needs an E/owner definition under Amendment C),
+   VAL-06 asr/subtitle gates end to end (no such test engine), TMP-03 swap-race harness, TMP-06 impostor search paths,
+   TMP-10 lease refusal in a production build (existing F-04 artifact test only), LC-03 threaded on-demand runtime,
+   LC-06 shutdown with leases in flight, LC-07 refresh during LOADING with leases, REC-01 (process kill with leases;
+   needs a child-process harness), REC-02 (kill during runtime install), REC-03 (INDETERMINATE not leasable — code path
+   present, not driven by a test), REC-05 (asset rollback with an exact pin).
+3. Decisions/reviews (not self-approved): ABI-06 expectation change (CONTRACT_DELTA §12.11); applying the 1.5.0
+   transition (§12.10) together with the combined-head version reconciliation with PR #55 OD-10 (ODR-INT02-01);
+   ID-10 acknowledgement (Amendment C).
+4. N-12: the close fix above and the N12-C liveness observation (TEST_EVIDENCE §0.4) go to E's N-12 re-acceptance.
+5. Subtitle follow-up issue #68 stays with the Subtitle adoption task.
+
+## Mandatory later gates (unchanged)
+Combined-head integration on `phase03/integration-candidate`; N-12 (and N-13) re-acceptance by E on the combined head;
+independent interop acceptance (ACCEPTANCE_MATRIX) by E; each engine adoption (IMPLEMENTATION_PLAN §4) separately.
+
+---
+
+# PH03-CR002-I01 — checkpoint stop (historical, 2026-12-10 01:58 +0330)
+
+Status at that stop: IN PROGRESS, unverified on Windows and sanitizer CI (superseded by the section above; kept as written).
 
 | Item | Value |
 |---|---|

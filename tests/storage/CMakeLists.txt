@@ -40,3 +40,4 @@ bb_storage_test(test_storage_contract)    # contracts/v1 fixtures: JCS digests, 
 target_compile_definitions(test_storage_contract PRIVATE BB_STG_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/fixtures"
                                                          BB_CONTRACTS_DIR="${CMAKE_SOURCE_DIR}/contracts/v1")
 bb_storage_test(test_storage_sync)        # entities + outbox atomicity, claim predicate, conflicts/merge, pull/quarantine/cursor, logout, autosave, selection
+bb_storage_test(test_storage_m0006)       # PH03-C02: m0006 upgrade, scope, rebase keys, obsolete proof, exact ACK, legacy purge, approval binding

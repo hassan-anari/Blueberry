@@ -171,12 +171,14 @@ static const char *const M0006_UP[] = {
 "  CHECK((entity_rev IS NULL) = (entity_sha256 IS NULL)),"
 "  CHECK((payload_purged = 1) = (purged_ms IS NOT NULL)),"
 "  FOREIGN KEY(content_id, rev) REFERENCES content_revision(content_id, rev)) STRICT;\n",
-/* every existing revision: digest of its snapshot as stored; entity binding where it is exact (m0005 backfill is 1:1) */
+/* every existing revision: digest of its snapshot as stored; entity binding where it is exact: an item whose entity history
+ * is purely local (m0005 backfill or local writes, both projected 1:1 onto the Phase 02 counter) and the number is unique.
+ * An item that ever adopted a remote or merged revision stays unbound (its approvals keep the legacy counter rule). */
 "INSERT INTO content_revision_meta(content_id, rev, snapshot_sha256, entity_rev, entity_sha256)"
 " SELECT c.content_id, c.rev, bb_jcs_sha256(c.snapshot),"
 "  CASE WHEN x.n = 1 THEN c.rev END, CASE WHEN x.n = 1 THEN x.sha END"
 " FROM content_revision c LEFT JOIN (SELECT r.id, r.rev, count(*) n, max(r.sha256) sha FROM entity_revision r WHERE r.kind='content_item' GROUP BY r.id, r.rev) x"
-"   ON x.id = c.content_id AND x.rev = c.rev AND NOT EXISTS (SELECT 1 FROM entity_revision o WHERE o.kind='content_item' AND o.id=c.content_id AND o.origin <> 'migrated')"
+"   ON x.id = c.content_id AND x.rev = c.rev AND NOT EXISTS (SELECT 1 FROM entity_revision o WHERE o.kind='content_item' AND o.id=c.content_id AND o.origin NOT IN ('migrated','local'))"
 " WHERE bb_jcs_sha256(c.snapshot) IS NOT NULL;\n",
 "CREATE TRIGGER content_revision_meta_on_insert AFTER INSERT ON content_revision BEGIN"
 "  INSERT INTO content_revision_meta(content_id, rev, snapshot_sha256) VALUES(NEW.content_id, NEW.rev, bb_jcs_sha256(NEW.snapshot)); END;\n",

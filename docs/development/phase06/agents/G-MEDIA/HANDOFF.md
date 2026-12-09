@@ -1,38 +1,90 @@
 # G-MEDIA — Phase 06 native Media Engine — handoff
 
-Status: **PH06-G03 IN PROGRESS** (N1 overlap remediation implemented at `61e0c5a`; Windows acceptance pending).
-Previous status READY-FOR-DELTA-REVIEW (PH06-G02) is preserved below.
+Status: **READY-FOR-TARGETED-DELTA-REVIEW** (PH06-G03: N1 overlapping audio timestamps, QA02 `0593e26c`).
+Draft PR [#39](https://github.com/hassan-anari/Blueberry/pull/39) `phase06/media` → `phase03/integration`.
+Tested executable source **`63c67513b0228d5a85bdbc7ff26d5acf16feb55e`**, Windows CI
+[run 48328783730](https://github.com/hassan-anari/Blueberry/actions/runs/48328783730) (Windows, QA02 + gate, contract
+jobs all SUCCESS; `contracts-v1` SUCCESS). Commits after it are documentation only. Activation stays disabled
+(N-12 + interop CR); no merge, deployment, production key, trust change, host, ASR, shared-contract or QA-branch change.
 
-## PH06-G03 (N1 overlapping audio timestamps) — recovered checkpoint
+## PH06-G03 inputs (exact)
 
-| Item | Value |
+| Input | Revision |
 |---|---|
-| Task | PH06-G03-CONT (continuation; engine work not restarted, G02 not repeated) |
-| Engine checkpoint | `61e0c5a754d83277260d62165e9094fb5c56cbf6` (N1 fix + M28, module.media 1.0.2) |
-| Previously accepted executable | `6ebd27563a33ffc22982e16e3e2cb33ba3c5ca59` (run 48259113470, bundle `681d9259…f951`) |
-| Independent QA source | PR #44 `phase06/qa-media` HEAD `0593e26c93f5f835133565791435f3deaead420f` (QA02 FINAL-DELTA-VERDICT) |
-| FFmpeg runtime | unchanged: `runtime.ffmpeg-min 8.1.4-bb.3`, `engines/media/ffmpeg/**` untouched (cache key unchanged) |
+| Engine checkpoint (N1 fix + M28, recovered) | `61e0c5a754d83277260d62165e9094fb5c56cbf6` |
+| Previously accepted executable (negative control) | `6ebd27563a33ffc22982e16e3e2cb33ba3c5ca59`, run 48259113470, bundle `681d9259ecb072fc88a5229ec54cde5d1f9f8dd3e742add390df8afffa89f951` |
+| Independent QA source | PR #44 `phase06/qa-media` `0593e26c93f5f835133565791435f3deaead420f` (QA02 FINAL-DELTA-VERDICT), fetched read-only |
+| FFmpeg runtime | unchanged `runtime.ffmpeg-min 8.1.4-bb.3`; cache hit, no rebuild; DLLs byte-identical (CI check) |
 
-Changes in `61e0c5a` (engine files `bbm_reader.c`, `bbm_internal.h`; harness `bbm_tests.c`; fixtures `gen_fixtures.py`;
-version bumps in CMake, engine manifest, `make_packages.py`, pkg-import test):
-* Overlap removal in the **input domain before resampling**: decoded samples whose media time is earlier than the next
-  expected sample are skipped before they reach the resampler.
-* A provisional (not yet delivered) remainder is superseded by a later frame claiming the same media time; samples
-  already delivered to the caller are never relabelled.
-* M28 regression: index-ramp oracle (`audio_overlap_ramp.mkv`, 4 overlaps: 0.2 / 0.193 partial / 0.05 / 0.1 s),
-  pull sizes 4800 / 997 / 480000, 12 exact sample seeks + a 10/3 s rational seek, 16 kHz mono vs the clean ramp
-  (`audio_ramp_ref.wav`), cancellation and `active_work` on the overlap path, overlap diagnostics logged.
+## PH06-G03 result (run 48328783730)
 
-Preliminary results reported by the previous session (local Linux, **not Windows acceptance**): QA02 DA0–DA7 PASS;
-DA4 480000 samples, 0 index/time mismatches, seek(4 s) → index 192000; author suite 28/28 PASS; resampled output
-exactly 160000 frames, equal to the clean reference; negative control `6ebd275` fails M28 (26064-sample drift).
+| Item | Result |
+|---|---|
+| Author regression suite | **28 PASS / 0 FAIL / 0 NOT RUN** (27 earlier + M28) |
+| M28 overlap regression | PASS: 480000 samples index == time (pulls 4800/997/480000), 13 exact seeks, 16 kHz 160000 frames == clean reference, cancel/active_work 0 |
+| QA02 delta DA0–DA7 (unmodified QA host/driver/fixtures) | **8/8 PASS**; DA4: 0 index≠time, seek(4 s) → 192000 |
+| QA02 suite Q01–Q22 | Q01–Q21 PASS, Q22 NOT_RUN by design; cancellation 28/28 ok |
+| Negative controls on `6ebd275` | M28 **FAIL** (+26064-sample drift, 7 wrong seeks); QA02 DA4 **FAIL** (drift 9600, seek(4 s) → 182400) |
+| QA gate (`qa_gate.py`) | 12/12 PASS (G02 R1–R5, N1, N2/Q21, no regression, memory plateau, fuzz, reload, DA4 negative control) |
+| Package-manager acceptance | PASS (`g_media_pkg_import`, bb.3 + 1.0.2) |
+| Dependency closure / contract validation / contracts-v1 | PASS / PASS / PASS |
+| Physical GPU decode, owner physical test, legal | **NOT RUN** (separate gates) |
 
-Open in G03-CONT: workflow (QA source `0593e26c`, QA02 delta gate, `6ebd275` negative control, N2/Q21 disposition),
-Windows CI acceptance, 1.0.2 packages and fresh harness artifact, evidence/docs, PR #39 description.
+Artifacts, hashes and sizes: TEST_EVIDENCE.md §G03.3 (bundle ZIP 44,662,948 B, SHA-256
+`f688c30491e4028201b94e022d1b98c51dcd4e853adacd5fef52575b00a2816b`; `module.media-1.0.2.zip` 48,109 B,
+`c73d354a…68be8fb`; runtime ZIP 7,915,901 B, DLLs unchanged).
+ARTIFACT_LINKS
+
+## PH06-G03 changes
+
+* Engine (`61e0c5a`, recovered, not re-implemented): overlap removal in the input domain before resampling;
+  provisional remainder superseded by a later frame claiming the same time; delivered samples never relabelled;
+  overlap diagnostics; module 1.0.2.
+* Harness / fixtures: M28 (`61e0c5a`); Windows fixes `5fa9a56` (GCC 16 `-Werror=misleading-indentation`, no behaviour
+  change) and `34438a3`/`00656d4` (overlap fixture concat list with absolute paths — the fixture was not generated on
+  Windows; a missing M28 fixture is now a FAIL in CI instead of a silent NOT_RUN).
+* CI (`e32455c` … `63c6751`): QA source `0593e26c`, no adaptations, `QA_EXPECT_VERSION=1.0.2`, gate requires DA0–DA7
+  PASS and 28/28, DA4 and M28 negative controls on the verified 6ebd275 artifact, N2 Q21 disposition, memprobe
+  plateau on the QA02 window, runtime identity check, build diagnostics as annotations. Run history and causes:
+  TEST_EVIDENCE.md §G03.2.
+* Docs: MEDIA_ENGINE.md §2 read_audio, §6.4/§6.6, new §8 (PCM guarantees); TEST_EVIDENCE.md §G03.
+
+## PH06-G03 checkpoints (remote SHAs)
+
+| SHA | Content |
+|---|---|
+| `61e0c5a` | N1 engine fix + M28 + 1.0.2 (previous session) |
+| `79b0ffe` | recovered handoff |
+| `e32455c`, `61589fc` | workflow + QA02 gate + negative controls |
+| `35c0b8e`, `410d716` | build diagnostics annotations |
+| `5fa9a56` | GCC 16 warning fix (harness) |
+| `00656d4`, `34438a3` | overlap fixture generation on Windows; M28 missing fixture = FAIL; 28/28 required |
+| `74657de` | negative-control step exit |
+| `63c6751` | memprobe plateau window — **tested executable**, run 48328783730 |
+
+## PCM guarantees and remaining host adapter requirements
+
+Engine guarantees (MEDIA_ENGINE.md §8): sample identity = media time; monotonic timeline (one forward jump per gap
+> 10 s, never inside a buffer); exact silence for gaps ≤ 10 s; overlaps removed before resampling with no drift and no
+retraction of delivered samples; exact rational seeks; 16 kHz resampling equal to the clean signal outside ±4 ms of
+overlap points; `BBF_CANCELLED` after `cancel_all`. Host adapter still owns (§6.6): `start_us` from the first buffer,
+lazy silence for forward jumps > 10 s, the defensive overlap drop, discontinuity diagnostics, `total_frames`, and
+`BBF_CANCELLED` with `got = 0` and the held buffer released. Other integration obligations unchanged (§6): N-12 +
+interop CR, DLL search + process-lifetime runtime pinning, schema-1 runtime rule, catalogue entries
+`runtime.ffmpeg-min 8.1.4-bb.3` / `module.media 1.0.2` with the production key, host job cancellation wiring, asset
+metadata, UI playback, legal review; owner physical GPU and corpus tests.
+
+## Next action
+
+Targeted delta review of PR #39 for N1 (engine diff `967e37e..61e0c5a` in `bbm_reader.c`/`bbm_internal.h`, harness and
+CI `61e0c5a..63c6751`). QA may re-run its unmodified QA02 workflow with `AUTHOR_RUN=48328783730` and the new bundle
+SHA-256 `f688c30491e4028201b94e022d1b98c51dcd4e853adacd5fef52575b00a2816b`, `QA_EXPECT_VERSION=1.0.2`; DA4 must PASS.
 
 ---
 
-Status: **READY-FOR-DELTA-REVIEW** (PH06-G02 remediation of the independent QA findings D1–D6).
+# PH06-G02 handoff (previous)
+
+Status at the time: **READY-FOR-DELTA-REVIEW** (PH06-G02 remediation of the independent QA findings D1–D6).
 Draft PR [#39](https://github.com/hassan-anari/Blueberry/pull/39) `phase06/media` → `phase03/integration`.
 Tested executable source **`6ebd27563a33ffc22982e16e3e2cb33ba3c5ca59`**, Windows CI
 [run 48259113470](https://github.com/hassan-anari/Blueberry/actions/runs/48259113470) (Windows, independent QA, contract

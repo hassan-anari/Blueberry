@@ -9,11 +9,15 @@ PH06-G02 (module 1.0.1, runtime 8.1.4-bb.3) resolves the independent QA findings
 R3 audio timeline across long gaps, R4 threaded software fallback, R5 rational seek targets, R6 toolchain licence
 notices. The public ABI, the shared contracts and the package architecture are unchanged.
 
+PH06-G03 (module **1.0.2**, runtime unchanged 8.1.4-bb.3) resolves QA02 finding N1 (`QA02_DELTA_REPORT.md` at
+`0593e26c`): overlapping audio timestamps are removed in the input domain before resampling (§2 read_audio, §8).
+Public ABI, shared contracts, package architecture and runtime are unchanged.
+
 ## 1. Shape
 
 | Item | Value |
 |---|---|
-| Module | `bb_media.dll`, descriptor id `bb.media` (= `engine_manifest.json` `module_id`, fixture `manifest-media.json`), version `1.0.1` (PH06-G01: 1.0.0) |
+| Module | `bb_media.dll`, descriptor id `bb.media` (= `engine_manifest.json` `module_id`, fixture `manifest-media.json`), version `1.0.2` (PH06-G01: 1.0.0, PH06-G02: 1.0.1) |
 | ABI | module ABI 1 (`bbf_module_entry`, the only export), core API 1..1, `BBF_MODULE_DESC_MIN_SIZE` honoured |
 | Capability | `media@1` → `bbf_media_v1`, `abi = BBF_INTEROP_ABI (1)`, `size = 64` (= `BBF_MEDIA_V1_MIN_SIZE` on x64); `query()` returns NULL for anything else |
 | Language / build | C99, MinGW-w64 UCRT64 GCC, `-Wall -Wextra -Werror -Wshadow -Wstrict-prototypes -Wmissing-prototypes`, `-static-libgcc` (no MinGW runtime DLLs) |

@@ -298,6 +298,7 @@ jobs:
           $q = "ev/qa3"
           python $env:QA/tools/qa_int8.py ev/qa3_int8.json fp32=$q/d_ort_fp32.jsonl ta=$q/d_tract_int8_a.jsonl tb=$q/d_tract_int8_b.jsonl t1=$q/d_tract_int8_t1.jsonl oa=$q/d_ort_int8_a.jsonl ob=$q/d_ort_int8_b.jsonl o1=$q/d_ort_int8_t1.jsonl xt=$q/x_tract_int8.jsonl xo=$q/x_ort_int8.jsonl at=$q/author_tract_int8_eval.jsonl ao=$q/author_ort_int8_eval.jsonl atj=$q/author_tract_int8_j4.jsonl aoj=$q/author_ort_int8_j4.jsonl pr8=$env:SEM/eval/pr8_win_int8.jsonl --pairs "ta:tb,oa:ob,ta:t1,oa:o1,fp32:ta,fp32:oa,ta:oa,xt:ta,xo:oa,at:xt,ao:xo,atj:xt,aoj:xo,pr8:xt" 2>&1 | Tee-Object ev/qa3_int8.txt
           "QA3 measured exit $LASTEXITCODE" | Add-Content ev/status.txt
+          python -m pip install -q numpy
           python $env:SEM/ci/sem_eval.py $env:SEM/eval/semantic_eval_fa.jsonl $env:SEM/eval/fp32_reference.jsonl ev/qa2_semantic rules=art/authorev/rules_eval.jsonl tract_int8=$q/x_tract_int8.jsonl ort_int8=$q/x_ort_int8.jsonl 2>&1 | Tee-Object ev/qa2_semantic_metrics.txt
           exit 0
       - name: QA4 - focused runtime checks (reviewed bbsem.exe bench, 4 and 2 threads, 5 warm runs)
@@ -410,6 +411,7 @@ jobs:
           Get-ChildItem -Recurse ev -File | Where-Object { $_.Length -gt 50MB -or $_.Name -match '\.(safetensors|pt|onnx)$' } | ForEach-Object { throw "model weights or oversized file in evidence: $_" }
           Get-ChildItem -Recurse ev -File | ForEach-Object { "{0}  {1}" -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower(), $_.FullName.Substring((Resolve-Path ev).Path.Length + 1) } | Out-File ev/SHA256SUMS.txt
           Get-Content ev/status.txt
+          exit 0
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
         if: always()
         with:

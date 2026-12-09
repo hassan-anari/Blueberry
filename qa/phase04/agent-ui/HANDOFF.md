@@ -38,5 +38,19 @@ Physical IME, Narrator, per-monitor DPI and manual pointer checks are NOT RUN un
       (fixed in CP-03; the author line reads "100% tests passed out of 27").
 - [x] Visual review of the 32 preview + 35 product captures; dock clipping at 1280/1366 found; negative control on
       bf29a61 (Linux headless, qa_dock_control) shows it pre-exists in the accepted shell.
-- [ ] CP-03: probes extended (dock fit, product UIA in FA), identity regex fixed; final Windows run.
-- [ ] REVIEW.md, findings / acceptance matrix, FINAL-AGENT-UI-QA-VERDICT.
+- [x] CP-03: probes extended (dock fit, product UIA in FA), identity regex fixed (`507653a`; run 48428486318 failed on a
+      QA-file -Werror only); fix `c3487e6`.
+- [x] **Final Windows run 48431675459 on QA `c3487e6`: all three jobs success.** identity 34/0; reviewed exes re-run
+      (product 35/35 byte-identical, preview 24/32 identical + 8 spinner/path-only, idle PASS, UIA probe all PASS);
+      author suites 27/27 (198/0, 70/0, 35 shots); qa_agent_ui 117 PASS / 0 FAIL / 8 FINDING.
+- [x] REVIEW.md with findings, acceptance matrix and FINAL-AGENT-UI-QA-VERDICT.
+
+
+## Status: STOPPED at FINAL-AGENT-UI-QA-VERDICT (2026-12-10)
+* UI component (PH04-L01 at `a44523e` / head `1ff36a1`): **GO WITH CONDITIONS** — fix or owner-waive QA-L-01 and
+  QA-L-03 (Medium) before merge; QA-L-02/04/06, L-O7, L-O8 tracked; QA-L-05 pre-existing shell (B-UI).
+* Product integration: **NOT ACCEPTED — BLOCKED** on IR-L-01/02/03 (separate gate).
+* Final QA evidence: run 48431675459 (QA `c3487e6`), artifacts qa-ph04-agent-ui-identity / -windows-reviewed /
+  -windows-qa-build (30 days). The last QA commit (this file + REVIEW.md) is docs-only `[skip ci]`.
+* Next action: none for E-QA. If PR #48 changes beyond docs after `a44523e`, update `REVIEWED_SOURCE`/hashes in the QA
+  workflow and `verify_identity.py`, then re-run the workflow on the new exact SHA.

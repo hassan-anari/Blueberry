@@ -493,6 +493,81 @@ static int mc(const char *wav, int iters) {
     return 0;
 }
 
+/* ------------------------------------------------------------------ QX: targeted Q195 experiment (finite)
+ * The original suite's Q195 (75ecc32) cancels a 5-min looped-speech job at 2.5 s, never frees r.out, then requires
+ * active_work 0 within 10 s. If the job COMPLETES before the cancel (fast runner: 5 min decodes in ~2.5 s), the held
+ * result is counted in active_work (bbf_interop_v1.h: retained buffers count) and the original sequence cannot drain.
+ * QX-A: uncancelled job, original sequence (result held): rc, active_work, destroy refused?, 3 s wait -> then free.
+ * QX-B: cancel delay swept across the measured completion time; per case rc, return time, frames, active_work while
+ *       the result is held, and drain after releasing it. */
+static volatile int *g_qx_flag;
+static HANDLE g_qx_stop;
+static DWORD g_qx_delay;
+static DWORD WINAPI qx_cancel(LPVOID u) { (void)u; if (WaitForSingleObject(g_qx_stop, g_qx_delay) == WAIT_TIMEOUT) *g_qx_flag = 1; return 0; }
+static int qx_case(const float *pcm, int64_t n, const char *id, int delay_ms, int hold_wait_ms, double *ret_ms) {
+    host h;
+    src s;
+    volatile int cancel = 0;
+    char *req, *out = NULL, err[512] = "";
+    bbf_progress bp;
+    prog pg;
+    HANDLE th = NULL;
+    int rc, aw_ret, aw_hold, refused, drain_hold, drain_free;
+    double t0, tret;
+    if (host_load(&h) != BBF_OK) return -100;
+    src_init(&s, pcm, n, 5LL * 60 * SR, 5LL * 60 * SR, 0);
+    req = treq(M15, 5LL * 60 * SR, 0);
+    memset(&pg, 0, sizeof pg);
+    bp.user = &pg; bp.report = prep; bp.cancel = &cancel;
+    if (delay_ms >= 0) { g_qx_flag = &cancel; g_qx_delay = (DWORD)delay_ms; ResetEvent(g_qx_stop); th = CreateThread(NULL, 0, qx_cancel, NULL, 0, NULL); }
+    t0 = now_ms();
+    rc = h.t->transcribe(h.m, req, &s.pcm, &bp, &out, err, sizeof err);
+    tret = now_ms();
+    if (th) { SetEvent(g_qx_stop); WaitForSingleObject(th, INFINITE); CloseHandle(th); }
+    aw_ret = (int)h.d->active_work(h.m);
+    /* original Q195 sequence with whatever result is held */
+    refused = -1;
+    if (aw_ret > 0) { h.d->destroy(h.m); refused = h.d->query(h.m, BBF_CAP_ASR_V1) != NULL; }
+    drain_hold = refused == 0 ? -2 : wait_idle(&h, hold_wait_ms);
+    aw_hold = refused == 0 ? -2 : (int)h.d->active_work(h.m);
+    if (out) h.t->free_mem(out);
+    drain_free = refused == 0 ? -2 : wait_idle(&h, 10000);
+    fprintf(g_cases, "{\"id\":\"%s\",\"delay_ms\":%d,\"rc\":%d,\"result\":%s,\"return_ms\":%.1f,\"frames\":%lld,\"active_after_return\":%d,"
+                     "\"destroy_refused\":%d,\"drain_while_held_ms\":%d,\"active_while_held\":%d,\"drain_after_free_ms\":%d}\n",
+            id, delay_ms, rc, out ? "true" : "false", tret - t0, (long long)s.frames, aw_ret, refused, drain_hold, aw_hold, drain_free);
+    fflush(g_cases);
+    printf("%s delay=%d rc=%d result=%d return=%.0f ms frames=%lld active=%d refused=%d held_drain=%d held_active=%d free_drain=%d\n",
+           id, delay_ms, rc, out != NULL, tret - t0, (long long)s.frames, aw_ret, refused, drain_hold, aw_hold, drain_free);
+    fflush(stdout);
+    if (drain_free >= 0) { h.d->destroy(h.m); h.m = NULL; FreeLibrary(h.lib); }
+    free(req);
+    if (ret_ms) *ret_ms = tret - t0;
+    return rc;
+}
+static int qx(const char *wav) {
+    int64_t n;
+    float *pcm = read_wav(wav, &n);
+    double tc = 0, t;
+    int i, k;
+    char id[48];
+    if (!pcm) return 2;
+    g_qx_stop = CreateEventA(NULL, TRUE, FALSE, NULL);
+    for (i = 0; i < 3; i++) {   /* QX-A: uncancelled, result held for 3 s (original sequence), then released */
+        snprintf(id, sizeof id, "QXA_%d", i);
+        qx_case(pcm, n, id, -1, 3000, &t);
+        tc += t / 3;
+    }
+    fprintf(g_cases, "{\"id\":\"QX_completion\",\"mean_uncancelled_ms\":%.1f}\n", tc);
+    printf("QX completion time (uncancelled, 5 min) %.0f ms\n", tc);
+    for (k = 0; k <= 10; k++) {  /* QX-B: delays 0.5 T .. 1.5 T, 2 repeats, held-result wait 1 s */
+        int d = (int)(tc * (0.5 + 0.1 * k));
+        for (i = 0; i < 2; i++) { snprintf(id, sizeof id, "QXB_%02d_%d", k, i); qx_case(pcm, n, id, d, 1000, NULL); }
+    }
+    { int fixed[] = {2500, 2500, 2500}; for (i = 0; i < 3; i++) { snprintf(id, sizeof id, "QXC_2500_%d", i); qx_case(pcm, n, id, fixed[i], 1000, NULL); } }
+    CloseHandle(g_qx_stop);
+    return 0;
+}
+
 int main(int argc, char **argv) {
     const char *cmd = argc > 1 ? argv[1] : "", *wav = NULL, *list = NULL, *target = NULL, *alt = NULL;
     int i, iters = 40, rc = 2;
@@ -518,6 +593,7 @@ int main(int argc, char **argv) {
     else if (!strcmp(cmd, "fc") && wav) rc = fc(wav);
     else if (!strcmp(cmd, "lc") && wav) rc = lc(wav, iters);
     else if (!strcmp(cmd, "mc") && wav) rc = mc(wav, iters);
+    else if (!strcmp(cmd, "qx") && wav) rc = qx(wav);
     else fprintf(stderr, "usage: qa_h02_host f1|f2|fc ...\n");
     fclose(g_cases);
     return rc;

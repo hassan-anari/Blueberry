@@ -210,6 +210,14 @@ jobs:
           bin/qa_h02_host.exe lc --module (Resolve-Path artprev/bb_asr.dll) --packages (Resolve-Path dist/store) --wav $clip --iters 12 --out h02lcprev 2>&1 | Tee-Object ev/lcprev.txt
           "lc_exit=$LASTEXITCODE" | Tee-Object -Append ev/lcprev.txt
           $global:LASTEXITCODE = 0
+      - name: "A4d targeted Q195 experiment (finite): uncancelled held result + cancel delay swept across completion - 1.0.1 and 1.0.0"
+        run: |
+          $clip = (Get-Content clips.tsv -TotalCount 1).Split("`t")[1]
+          bin/qa_h02_host.exe qx --module (Resolve-Path art/bb_asr.dll) --packages (Resolve-Path dist/store) --wav $clip --out h02qx 2>&1 | Tee-Object ev/qx.txt
+          "qx_exit=$LASTEXITCODE" | Tee-Object -Append ev/qx.txt
+          bin/qa_h02_host.exe qx --module (Resolve-Path artprev/bb_asr.dll) --packages (Resolve-Path dist/store) --wav $clip --out h02qxprev 2>&1 | Tee-Object ev/qxprev.txt
+          "qx_exit=$LASTEXITCODE" | Tee-Object -Append ev/qxprev.txt
+          $global:LASTEXITCODE = 0
       - name: "A4c memory: original Q190 scenario, 20 cycles per fresh process, 3 processes each for 1.0.1 and 1.0.0"
         run: |
           $clip = (Get-Content clips.tsv -TotalCount 1).Split("`t")[1]
@@ -221,7 +229,7 @@ jobs:
       - name: Collect evidence (no weights)
         if: always()
         run: |
-          foreach ($d in 'h02f1', 'h02f2', 'h02f2neg', 'h02fc', 'h02lc', 'h02lcprev', 'h02mc1', 'h02mc2', 'h02mc3', 'h02mcprev1', 'h02mcprev2', 'h02mcprev3') { if (Test-Path $d) { Copy-Item "$d/cases.jsonl" "ev/$d.cases.jsonl"; if (Test-Path "$d/out") { Compress-Archive -Path "$d/out/*" -DestinationPath "ev/$d.out.zip" -Force } } }
+          foreach ($d in 'h02f1', 'h02f2', 'h02f2neg', 'h02fc', 'h02lc', 'h02lcprev', 'h02qx', 'h02qxprev', 'h02mc1', 'h02mc2', 'h02mc3', 'h02mcprev1', 'h02mcprev2', 'h02mcprev3') { if (Test-Path $d) { Copy-Item "$d/cases.jsonl" "ev/$d.cases.jsonl"; if (Test-Path "$d/out") { Compress-Archive -Path "$d/out/*" -DestinationPath "ev/$d.out.zip" -Force } } }
           if (Test-Path qasuite/out) { Copy-Item qasuite/results.jsonl ev/suite_results.jsonl; Compress-Archive -Path qasuite/out/* -DestinationPath ev/suite_outputs.zip -Force }
           if (Get-ChildItem -Recurse ev -Include *.tzf,*.tzf.gz,*.onnx,*.onnx.gz) { throw "weight in evidence" }
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2

@@ -275,13 +275,14 @@ void bb_ws_overlay(bb_shell *sh) {   /* overlay pass: the switch confirmation di
         cui_dialog_footer(ui) {
             if (cui_button(ui, bb_t(sh, "ws.confirm_stay"), .variant = CUI_BUTTON_OUTLINE)) v->confirm_open = false;
             if (cui_button(ui, bb_t(sh, "ws.confirm_switch"), .variant = CUI_BUTTON_PRIMARY)) {
-                char keep_email[128];
-                snprintf(keep_email, sizeof keep_email, "%s", v->email);
-                memset(v->password, 0, sizeof v->password);   /* a typed password never survives a switch */
-                v->new_ws[0] = v->new_brand[0] = 0;
-                v->email[0] = 0;
-                if (do_switch(sh) == BBF_OK) v->confirm_open = false;
-                else snprintf(v->email, sizeof v->email, "%s", keep_email);
+                /* QA-PH03-UI-01: drafts are discarded only once the switch has happened. A failed switch (quiesce
+                   BUSY, service error) keeps the workspace/brand name and e-mail drafts so the user can retry or
+                   stay; do_switch() clears the workspace-scoped drafts itself on success (clear_scoped). */
+                memset(v->password, 0, sizeof v->password);   /* a typed password never survives a switch attempt */
+                if (do_switch(sh) == BBF_OK) {
+                    v->email[0] = 0;
+                    v->confirm_open = false;
+                }
             }
         }
     }

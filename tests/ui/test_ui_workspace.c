@@ -36,6 +36,7 @@ static bb_account_service g_acct;
 static int g_opens, g_creates, g_brand_creates, g_signins, g_signouts, g_acct_state = BB_ACCT_SIGNED_OUT;
 static char g_last_password[64];
 static int g_extra_ws;   /* workspaces created through the adapter */
+static int g_open_fail;  /* != 0: the next open() calls fail with this code (QA-PH03-UI-01 regression) */
 
 static char *fx_dup(const char *s) {
     size_t n = strlen(s) + 1;
@@ -63,8 +64,9 @@ static int fx_create(void *u, const char *name, char out[37], bbf_error *e) {
     return BBF_OK;
 }
 static int fx_open(void *u, const char *ws, const char *brand, bbf_error *e) {
-    (void)u; (void)e;
+    (void)u;
     g_opens++;
+    if (g_open_fail) { if (e) { e->code = g_open_fail; snprintf(e->domain, sizeof e->domain, "test"); snprintf(e->message, sizeof e->message, "test adapter: open refused"); } return g_open_fail; }
     snprintf(g_ws.open_ws, sizeof g_ws.open_ws, "%s", ws);
     if (brand) snprintf(g_ws.open_brand, sizeof g_ws.open_brand, "%s", brand);
     else snprintf(g_ws.open_brand, sizeof g_ws.open_brand, "%s",
@@ -289,6 +291,38 @@ int main(void) {
         CHECK(!bb_ws_confirm_open(sh));
         CHECK_EQ_INT(g_opens, opens0);
         CHECK(!strcmp(g_ws.open_ws, WS_A));
+        /* ---- 4b. QA-PH03-UI-01: a confirmed switch that FAILS keeps the drafts; Stay keeps them; retry succeeds */
+        type_into(sh, bb_t(sh, "ws.brand_placeholder"), "Draft Brand");
+        CHECK(tree_has(sh, "Half typed") && tree_has(sh, "Draft Brand"));
+        g_open_fail = BBF_E_IO;
+        CHECK(tk_click(sh, "Open Studio Beta"));
+        tk_frames(sh, 6);
+        CHECK(bb_ws_confirm_open(sh));
+        CHECK(tk_click(sh, bb_t(sh, "ws.confirm_switch")));
+        tk_frames(sh, 10);
+        CHECK_EQ_INT(g_opens, opens0 + 1);            /* the service was asked once and refused */
+        CHECK(bb_ws_confirm_open(sh));                /* dialog stays open with the error */
+        CHECK(tree_has(sh, bb_t(sh, "ws.switch_failed")));
+        CHECK(!strcmp(g_ws.open_ws, WS_A) && !strcmp(g_ws.open_brand, BR_A1));   /* still workspace A */
+        CHECK(bb_ws_dirty(sh));
+        CHECK(tree_has(sh, "Half typed"));            /* drafts preserved */
+        CHECK(tree_has(sh, "Draft Brand"));
+        CHECK(tk_click(sh, bb_t(sh, "ws.confirm_stay")));   /* cancel after a failure: nothing lost */
+        tk_frames(sh, 20);
+        CHECK(!bb_ws_confirm_open(sh));
+        CHECK(tree_has(sh, "Half typed") && tree_has(sh, "Draft Brand"));
+        CHECK(!tree_has(sh, bb_t(sh, "ws.switch_failed")));
+        CHECK(tk_click(sh, "Open Studio Beta"));      /* retry, still failing: same outcome, no duplicate switch */
+        tk_frames(sh, 6);
+        CHECK(bb_ws_confirm_open(sh));
+        CHECK(tk_click(sh, bb_t(sh, "ws.confirm_switch")));
+        tk_frames(sh, 10);
+        CHECK_EQ_INT(g_opens, opens0 + 2);
+        CHECK(bb_ws_confirm_open(sh) && bb_ws_dirty(sh) && tree_has(sh, "Half typed"));
+        g_open_fail = 0;
+        CHECK(tk_click(sh, bb_t(sh, "ws.confirm_stay")));
+        tk_frames(sh, 20);
+        opens0 = g_opens;
         CHECK(tk_click(sh, "Open Studio Beta"));
         tk_frames(sh, 6);
         CHECK(bb_ws_confirm_open(sh));
@@ -299,7 +333,8 @@ int main(void) {
         CHECK(!bb_ws_confirm_open(sh));
         CHECK_EQ_INT(g_opens, opens0 + 1);
         CHECK(!strcmp(g_ws.open_ws, WS_B));
-        CHECK(!bb_ws_dirty(sh));
+        CHECK(!bb_ws_dirty(sh));                       /* success clears the drafts ... */
+        CHECK(!tree_has(sh, "Half typed") && !tree_has(sh, "Draft Brand"));   /* ... and none leak into B */
     }
     /* AUTH-03 -> HOME-01 of the selected workspace; NO information of workspace A / its brands anywhere */
     CHECK(!strcmp(bb_router_id(bb_router_current(&st.router)->index), "HOME-01"));

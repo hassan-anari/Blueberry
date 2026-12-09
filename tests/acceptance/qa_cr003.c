@@ -151,7 +151,7 @@ static void srv_stop(qa_thread_t t) {
 
 /* ------------------------------------------------------------------ AB: additive v1.3.0 */
 static void ab_cases(void) {
-    qa_expect("AB-01", !strcmp(BBF_CONTRACT_VERSION, "1.3.0") && BBF_CONTRACT_VERSION_MINOR == 3, "contract version %s", BBF_CONTRACT_VERSION);
+    qa_expect("AB-01", !strcmp(BBF_CONTRACT_VERSION, "1.4.0") && BBF_CONTRACT_VERSION_MINOR == 4, "contract version %s (1.3.0 CR-003 interfaces carried into coordinated 1.4.0, PH03-INT01)", BBF_CONTRACT_VERSION);
     if (sizeof(void *) == 8)
         qa_expect("AB-02", sizeof(bbf_pkgreg_commit_req) == 88 && sizeof(bbf_pkgreg_info) == 544,
                   "v1.2.0 registry structs unchanged (commit_req %u, info %u)", (unsigned)sizeof(bbf_pkgreg_commit_req), (unsigned)sizeof(bbf_pkgreg_info));

@@ -87,10 +87,27 @@
  *       membership arrives as a packages.db schema increment that older storage refuses, and rollback restores the
  *       compatible pre-update registry (CR3-01, S19); three-valued verification outcomes, indeterminate trust never
  *       marks a package broken (CR3-02); pin-list "installed" meaningful only with state "verified" (CR3-03); no package
- *       pin while the registry is quarantined (CR3-04). */
-#define BBF_CONTRACT_VERSION "1.3.0"
+ *       pin while the registry is quarantined (CR3-04).
+ * 1.4.0 (PH03-INT01 coordinated adoption, pending independent combined-head review): additive only, ONE revision for
+ *       every owner-approved Phase 03 native change — PH03-CR-001 (bbf_api.h desktop API client over the single
+ *       bbf_net backend; bbf_net_grant_acquire/release + bbf_net_revoke_all, N-11 reference-counted grants with
+ *       bbf_net_authorize mapped to one implicit legacy grant; N-7 revoke-before-join); PH03-CR-D1 (bbf_pkg_diagnose_json,
+ *       bbf_pkg_set_aside_registry bound to a "<class>:<sha256>" confirmation token, bbf_file_lock_acquire/unlock,
+ *       bbf_paths_resolve, bbf_app_packages_diagnosis/diagnose_packages/set_aside); PH03-CR-D2 (bbf_pkg_native_entry_ex,
+ *       BBF_PKG_ENTRY_ENGINE, bbf_pkg_check_module_desc/check_cap_table/native_binding_json, size-gated bbf_trust_gate
+ *       verify_native_entry_ex/verify_descriptor/verify_table, BBF_TRUST_GATE_V1_SIZE); PH03-CR-D3 (bbf_pkg_active_ex,
+ *       BBF_CAP_BUSY from package_state); A03 additive (bbf_pkg_set_aside_resume + BBF_PKG_RESUME_*,
+ *       bbf_file_identity/rewind/load_path, bbf_path_identity, bbf_sqlite_peek, bbf_rename_noreplace, bbf_dl_path).
+ *       Behaviour change of a 1.3.0 function (owner-approved, CR-D123 / A03 R3): bbf_pkg_native_entry refuses every
+ *       signed engine package (BBF_E_INCOMPATIBLE); engines only through bbf_pkg_native_entry_ex + host verification.
+ *       Other recorded behaviour: bbf_host_is_loaded is true while LOADING; diagnosis class interrupted_recovery.
+ *       No existing struct layout, prototype, status value, module ABI (1), core API (1), bbf_trust_gate.abi (1) or
+ *       bbf_pkg_config.abi (1) changes; v1-size gates keep the legacy rules. NOT in 1.4.0: storage S-1..S-5 (awaiting
+ *       owner decision, docs/development/phase03/integration/CONTRACT_1_4_ADOPTION.md), PH03-CR-002 (interop) and every
+ *       Phase 04/05/06 engine amendment. Engine activation stays disabled; production trust roots stay empty. */
+#define BBF_CONTRACT_VERSION "1.4.0"
 #define BBF_CONTRACT_VERSION_MAJOR 1
-#define BBF_CONTRACT_VERSION_MINOR 3
+#define BBF_CONTRACT_VERSION_MINOR 4
 #define BBF_CONTRACT_VERSION_PATCH 0
 
 /* Host-facing core API version (PR #9 value retained; bumped only on an incompatible host contract change). */

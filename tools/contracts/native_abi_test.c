@@ -24,10 +24,10 @@ CT_ASSERT(time_pts_first, offsetof(bbf_time, pts) == 0);
 CT_ASSERT(enum_int32, sizeof(bbf_pixel_format) == 4 && sizeof(bbf_sample_format) == 4);
 /* identifiers: canonical UUID char[37] everywhere (bbf_scope, outbox op) */
 CT_ASSERT(scope_uuid, sizeof(((bbf_scope *)0)->workspace_id) == 37 && sizeof(((bbf_scope *)0)->brand_id) == 37);
-/* the accepted Phase 02 contract is unchanged by this checkpoint */
+/* contract 1.4.0 (PH03-INT01 coordinated additive revision); ABI numbers unchanged */
 CT_ASSERT(module_abi, BBF_MODULE_ABI == 1);
 CT_ASSERT(core_api, BBF_CORE_API_VERSION == 1);
-CT_ASSERT(contract_major, BBF_CONTRACT_VERSION_MAJOR == 1 && BBF_CONTRACT_VERSION_MINOR == 3);
+CT_ASSERT(contract_major, BBF_CONTRACT_VERSION_MAJOR == 1 && BBF_CONTRACT_VERSION_MINOR == 4);
 /* minimum table sizes are inside the struct */
 CT_ASSERT(media_min, BBF_MEDIA_V1_MIN_SIZE <= sizeof(bbf_media_v1));
 CT_ASSERT(engine_min, BBF_ENGINE_V1_MIN_SIZE <= sizeof(bbf_engine_v1));

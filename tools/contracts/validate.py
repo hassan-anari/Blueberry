@@ -475,7 +475,7 @@ def check_native(c, abi_path):
             ck.ok(abi["sample_formats"] == enum_at(c, "native/media.v1.json#/$defs/SampleFormat"), "C sample formats != schema")
             ck.ok(abi["outbox_states"] == enum_at(c, "sync.v1.json#/$defs/OutboxState"), "bbf_storage.h BBF_OP_* != OutboxState")
             ck.ok(abi["uuid_buffer"] == 37, "UUID buffers are char[37]")
-            ck.ok(abi["contract_version"] == "1.3.0", "accepted Phase 02 contract unchanged (1.3.0)")
+            ck.ok(abi["contract_version"] == "1.4.0", "native contract is the coordinated Phase 03 revision (1.4.0, PH03-INT01)")
             ck.ok(abi["api_contract"] == c.openapi["info"]["version"], "C API contract version != OpenAPI info.version")
             ck.ok(sorted(abi["capabilities"]) == sorted(table), f"header capabilities {abi['capabilities']} != operations table {list(table)}")
             for cap in engine_caps:

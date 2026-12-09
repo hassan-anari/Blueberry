@@ -17,7 +17,7 @@ from ..deps import current_actor
 from ..events import envelope, stream_id
 from ..http import uuid_param
 from ..identity import Actor, authenticate
-from ..problems import ApiError
+from ..problems import ApiError, ts, utcnow
 
 router = APIRouter()
 
@@ -47,17 +47,30 @@ def _fetch(account_id: str, sid: str, after: int, n: int = 200):
     return rows, (int(head["first_retained_seq"]) if head else None)
 
 
-def _still_authorised(authorization: str, workspace_id: str, brand_id: str | None) -> bool:
+def _lapsed(authorization: str, workspace_id: str, brand_id: str | None) -> str | None:
+    """None while the subscription is still authorised, else the stream.reset reason."""
     try:
         actor = authenticate(authorization)
+    except ApiError as e:
+        return "logout" if e.code == "session_revoked" else "permission_changed"
+    try:
         with db.scoped(actor.account_id) as conn:
             ws = authz.workspace(conn, actor, workspace_id)
             if brand_id:
                 authz.brand_in_workspace(conn, actor, ws, brand_id)
         authz.check(actor, "read", ws["tenant_id"], brand_id, kind="scope_stream")
-        return True
+        return None
     except ApiError:
-        return False
+        return "permission_changed"
+
+
+def _reset_frame(sid: str, cursor: int, reason: str) -> bytes:
+    """Terminal stream.reset for THIS connection (SPEC §5.4; OpenAPI scopeEvents: loss of access ends the stream with
+    stream.reset). It is not persisted: it takes the next position (cursor+1) only on this connection, the client
+    applies it (last advances) and runs §5.3 without Last-Event-ID, so it is never redelivered and cannot loop. The
+    connection is then closed; a lapsed subscriber's resubscribe is refused (401/403/404)."""
+    return _frame({"schema_version": 1, "stream": sid, "seq": cursor + 1, "type": "stream.reset",
+                   "created_at": ts(utcnow()), "data": {"reason": reason, "snapshot_seq": cursor}})
 
 
 def _frame(env: dict) -> bytes:
@@ -88,15 +101,19 @@ async def scope_events(request: Request, workspace_id: str, brand_id: str | None
             if await request.is_disconnected():
                 return
             rows, first = await run_in_threadpool(_fetch, actor.account_id, sid, cursor)
-            if rows and int(rows[0]["seq"]) != cursor + 1:
-                return        # the window moved past this subscriber: closing makes it reconnect and get 409
+            if (rows and int(rows[0]["seq"]) != cursor + 1) or (not rows and first is not None and first > cursor + 1):
+                # the retained window moved past this subscriber: reset (replay_expired), then close
+                yield _reset_frame(sid, cursor, "replay_expired")
+                return
             for r in rows:
                 env = envelope(r)
                 yield _frame(env)
                 cursor = env["seq"]
             now = time.monotonic()
             if now - last_beat >= heartbeat:
-                if not await run_in_threadpool(_still_authorised, authorization, workspace_id, brand_id):
+                reason = await run_in_threadpool(_lapsed, authorization, workspace_id, brand_id)
+                if reason is not None:
+                    yield _reset_frame(sid, cursor, reason)
                     return
                 yield b": heartbeat\n\n"
                 last_beat = now

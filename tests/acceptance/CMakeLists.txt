@@ -132,3 +132,8 @@ target_link_libraries(qa_g3 PRIVATE Threads::Threads)
 target_compile_definitions(qa_g3 PRIVATE QA_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
   QA_REAL_COMPOSE=$<AND:$<BOOL:${BB_STORAGE_REAL}>,$<BOOL:${BB_PACKAGES_REAL}>>)
 set_tests_properties(qa_g3 PROPERTIES TIMEOUT 300)
+
+# E-QA PH03-E05 (2026-12-09): independent native UI acceptance sources live under qa/phase03/native-ui (QA-owned).
+if(EXISTS ${CMAKE_SOURCE_DIR}/qa/phase03/native-ui/CMakeLists.txt)
+  add_subdirectory(${CMAKE_SOURCE_DIR}/qa/phase03/native-ui ${CMAKE_CURRENT_BINARY_DIR}/qa_ph03_native_ui)
+endif()

@@ -108,6 +108,7 @@ if(BB_BUILD_TESTS)
   include(cmake/BBTests.cmake)
   add_subdirectory(tests/contract)          # A
   add_subdirectory(tests/core)              # A
+  add_subdirectory(tests/net)               # A (PH03-CR-001)
   add_subdirectory(tests/fixtures/test_module)  # A (never staged)
   add_subdirectory(tests/fixtures/test_child)   # A (never staged; CR-002 activation tests)
   add_subdirectory(tests/ui)                # B

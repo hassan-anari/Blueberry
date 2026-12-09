@@ -202,7 +202,9 @@ static bj_val *value(bj_p *p) {
             v->type = obj ? BJ_OBJ : BJ_ARR;
             p->p++;
             ws(p);
-            if (p->p < p->end && *p->p == (obj ? '}' : ']')) { p->p++; break; }
+            /* empty container: leave this nesting level too (PH04-AB-M1 F-M1-01: the early break leaked one depth
+             * level per empty [] / {}, so documents with many empty members were refused as "nesting too deep") */
+            if (p->p < p->end && *p->p == (obj ? '}' : ']')) { p->p++; p->depth--; break; }
             for (;;) {
                 bj_val *c;
                 const char *k = NULL, *mstart;

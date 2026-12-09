@@ -298,11 +298,14 @@ static bb_br_lstate lstate_parse(const char *n) {
 static void rec_key(char *k, size_t cap, const char *id) { snprintf(k, cap, "agent.la/%s", id); }
 
 static int rec_write(const bb_br_store *s, const bb_br_record *r) {
-    char key[64], v[700];
-    snprintf(v, sizeof v, "{\"v\":1,\"action_id\":\"%s\",\"account_id\":\"%s\",\"digest\":\"%s\",\"op\":\"%s\",\"state\":\"%s\","
-                          "\"error\":\"%s\",\"route_id\":\"%s\",\"attempt\":%d,\"ack_reported\":%d,\"reported\":%d,\"updated_ms\":%lld}",
-             r->action_id, r->account_id, r->digest, r->op, bb_br_lstate_name(r->state), r->error, r->route_id, r->attempt,
-             r->ack_reported, r->reported, (long long)r->updated_ms);
+    char key[64], v[900];
+    int w = snprintf(v, sizeof v, "{\"v\":2,\"action_id\":\"%s\",\"account_id\":\"%s\",\"workspace_id\":\"%s\",\"brand_id\":\"%s\","
+                     "\"device_id\":\"%s\",\"digest\":\"%s\",\"op\":\"%s\",\"state\":\"%s\",\"error\":\"%s\",\"route_id\":\"%s\","
+                     "\"attempt\":%d,\"ack_reported\":%d,\"reported\":%d,\"updated_ms\":%lld,\"base_rev\":%lld,\"committed_rev\":%lld}",
+                     r->action_id, r->account_id, r->workspace_id, r->brand_id, r->device_id, r->digest, r->op,
+                     bb_br_lstate_name(r->state), r->error, r->route_id, r->attempt, r->ack_reported, r->reported,
+                     (long long)r->updated_ms, (long long)r->base_rev, (long long)r->committed_rev);
+    if (w < 0 || (size_t)w >= sizeof v) return BBF_E_ARG;
     rec_key(key, sizeof key, r->action_id);
     return s->set(s->user, key, v);
 }
@@ -323,6 +326,9 @@ int bb_br_ledger_get(const bb_br_store *s, const char *action_id, bb_br_record *
     r = bj_root(d);
     cpy(out->action_id, sizeof out->action_id, bj_get(r, "action_id"), 1);
     cpy(out->account_id, sizeof out->account_id, bj_get(r, "account_id"), 0);
+    cpy(out->workspace_id, sizeof out->workspace_id, bj_get(r, "workspace_id"), 0);
+    cpy(out->brand_id, sizeof out->brand_id, bj_get(r, "brand_id"), 0);
+    cpy(out->device_id, sizeof out->device_id, bj_get(r, "device_id"), 0);
     cpy(out->digest, sizeof out->digest, bj_get(r, "digest"), 0);
     cpy(out->op, sizeof out->op, bj_get(r, "op"), 0);
     cpy(out->error, sizeof out->error, bj_get(r, "error"), 0);
@@ -332,11 +338,13 @@ int bb_br_ledger_get(const bb_br_store *s, const char *action_id, bb_br_record *
     if (bj_int(bj_get(r, "ack_reported"), &i)) out->ack_reported = (int)i;
     if (bj_int(bj_get(r, "reported"), &i)) out->reported = (int)i;
     if (bj_int(bj_get(r, "updated_ms"), &i)) out->updated_ms = i;
+    if (bj_int(bj_get(r, "base_rev"), &i)) out->base_rev = i;
+    if (bj_int(bj_get(r, "committed_rev"), &i)) out->committed_rev = i;
     bj_free(d);
     return out->state == BB_BRL_NONE ? BBF_E_FORMAT : BBF_OK;
 }
 
-#define IDX_MAX 64
+#define IDX_MAX BB_BR_LEDGER_MAX
 int bb_br_ledger_ids(const bb_br_store *s, char ids[][37], int cap) {
     char *v = s ? s->get(s->user, "agent.la.index") : NULL;
     int n = 0;
@@ -358,16 +366,34 @@ int bb_br_ledger_ids(const bb_br_store *s, char ids[][37], int cap) {
     return n;
 }
 
+/* transaction helpers: every ledger mutation is one store transaction (a savepoint inside the caller's) */
+static int l_begin(const bb_br_store *s) { return s->begin ? s->begin(s->user) : BBF_OK; }
+static int l_end(const bb_br_store *s, int rc) {
+    if (rc == BBF_OK) return s->commit ? s->commit(s->user) : BBF_OK;
+    if (s->rollback) s->rollback(s->user);
+    return rc;
+}
+
 static int index_add(const bb_br_store *s, const char *id) {
-    char ids[IDX_MAX + 1][37], v[IDX_MAX * 40 + 8];
-    int n = bb_br_ledger_ids(s, ids, IDX_MAX), i, start = 0;
+    char ids[IDX_MAX + 1][37], v[(IDX_MAX + 1) * 40 + 8];
+    int n = bb_br_ledger_ids(s, ids, IDX_MAX), i, k2 = 0;
     size_t k = 0;
     for (i = 0; i < n; i++) if (!strcmp(ids[i], id)) return BBF_OK;
+    if (n >= IDX_MAX) {
+        /* bounded: evict only the oldest record that is terminal AND reported (its row stays as history); a pending,
+         * dispatching, effect_unknown or unreported record is never evicted, so a full ledger refuses new actions */
+        int victim = -1;
+        for (i = 0; i < n && victim < 0; i++) {
+            bb_br_record rec;
+            if (bb_br_ledger_get(s, ids[i], &rec) != BBF_OK || (bb_br_lstate_terminal(rec.state) && rec.reported)) victim = i;
+        }
+        if (victim < 0) return BBF_E_BUSY;
+        for (i = victim; i + 1 < n; i++) memcpy(ids[i], ids[i + 1], 37);
+        n--;
+    }
     bbf_strlcpy(ids[n++], id, 37);
-    /* bounded: drop the oldest records that are terminal and reported (their rows stay as history) */
-    while (n - start > IDX_MAX) start++;
     v[k++] = '[';
-    for (i = start; i < n; i++) k += (size_t)snprintf(v + k, sizeof v - k, "%s\"%s\"", i > start ? "," : "", ids[i]);
+    for (i = 0; i < n; i++, k2++) k += (size_t)snprintf(v + k, sizeof v - k, "%s\"%s\"", k2 ? "," : "", ids[i]);
     snprintf(v + k, sizeof v - k, "]");
     return s->set(s->user, "agent.la.index", v);
 }
@@ -377,7 +403,12 @@ int bb_br_ledger_receive(const bb_br_store *s, const bb_br_request *r, int *exis
     int rc;
     if (existing) *existing = 0;
     if (!s || !r) return bbf_err(err, BBF_E_ARG, "bridge", "ledger arguments");
+    if (l_begin(s) != BBF_OK) return bbf_err(err, BBF_E_IO, "bridge", "ledger transaction");
+    /* check-and-insert inside one write transaction (BEGIN IMMEDIATE): two receivers cannot both insert */
     if (bb_br_ledger_get(s, r->action_id, &rec) == BBF_OK) {
+        l_end(s, BBF_E_STATE);
+        if (strcmp(rec.account_id, r->account_id) != 0)
+            return bbf_err(err, BBF_E_NOT_FOUND, "bridge", "unknown action");   /* another account: no disclosure */
         if (strcmp(rec.digest, r->digest) != 0) return bbf_err(err, BBF_E_VERIFY, "bridge", "action id reused with another digest");
         if (existing) *existing = 1;
         return BBF_OK;
@@ -385,36 +416,71 @@ int bb_br_ledger_receive(const bb_br_store *s, const bb_br_request *r, int *exis
     memset(&rec, 0, sizeof rec);
     bbf_strlcpy(rec.action_id, r->action_id, sizeof rec.action_id);
     bbf_strlcpy(rec.account_id, r->account_id, sizeof rec.account_id);
+    bbf_strlcpy(rec.workspace_id, r->workspace_id, sizeof rec.workspace_id);
+    bbf_strlcpy(rec.brand_id, r->brand_id, sizeof rec.brand_id);
+    bbf_strlcpy(rec.device_id, r->device_id, sizeof rec.device_id);
     bbf_strlcpy(rec.digest, r->digest, sizeof rec.digest);
     bbf_strlcpy(rec.op, r->op, sizeof rec.op);
     bbf_strlcpy(rec.route_id, r->route_id, sizeof rec.route_id);
+    rec.base_rev = r->param_rev;
     rec.state = BB_BRL_RECEIVED;
     rec.updated_ms = bbf_unix_ms();
-    if (s->begin && s->begin(s->user) != BBF_OK) return bbf_err(err, BBF_E_IO, "bridge", "ledger transaction");
     rc = rec_write(s, &rec);
     if (rc == BBF_OK) rc = index_add(s, r->action_id);
-    if (rc == BBF_OK) rc = s->commit ? s->commit(s->user) : BBF_OK;
-    else if (s->rollback) s->rollback(s->user);
-    return rc == BBF_OK ? BBF_OK : bbf_err(err, BBF_E_IO, "bridge", "ledger write failed");
+    rc = l_end(s, rc);
+    if (rc == BBF_E_BUSY) return bbf_err(err, BBF_E_BUSY, "bridge", "local action ledger full (unreported actions)");
+    if (rc != BBF_OK) return bbf_err(err, BBF_E_IO, "bridge", "ledger write failed");
+    bbf_crash_point("bridge.B0");
+    return BBF_OK;
+}
+
+/* allowed transitions; terminal states are final (same-state rewrites are idempotent no-ops) */
+static int transition_ok(bb_br_lstate from, bb_br_lstate to) {
+    if (from == to) return 1;
+    if (bb_br_lstate_terminal(from)) return 0;
+    switch (to) {
+    case BB_BRL_PENDING: return from == BB_BRL_RECEIVED;
+    case BB_BRL_DISPATCHING: return from == BB_BRL_PENDING;
+    case BB_BRL_CANCELLED: return from == BB_BRL_RECEIVED || from == BB_BRL_PENDING || from == BB_BRL_DISPATCHING;
+    case BB_BRL_REFUSED: case BB_BRL_TIMED_OUT: return from == BB_BRL_RECEIVED || from == BB_BRL_PENDING;
+    case BB_BRL_SUCCEEDED: case BB_BRL_FAILED: return from == BB_BRL_DISPATCHING || from == BB_BRL_EFFECT_UNKNOWN;
+    case BB_BRL_EFFECT_UNKNOWN: return from == BB_BRL_DISPATCHING;
+    default: return 0;
+    }
+}
+
+static int set_in_tx(const bb_br_store *s, bb_br_record *rec, bb_br_lstate st, const char *error, int64_t committed_rev) {
+    if (!transition_ok(rec->state, st)) return BBF_E_STATE;
+    if (rec->state == st && st != BB_BRL_DISPATCHING) return BBF_OK;
+    if (st == BB_BRL_DISPATCHING) rec->attempt++;
+    rec->state = st;
+    bbf_strlcpy(rec->error, error ? error : "", sizeof rec->error);
+    if (committed_rev > 0) rec->committed_rev = committed_rev;
+    rec->updated_ms = bbf_unix_ms();
+    return rec_write(s, rec);
 }
 
 int bb_br_ledger_set(const bb_br_store *s, const char *action_id, bb_br_lstate st, const char *error, bbf_error *err) {
     bb_br_record rec;
-    if (bb_br_ledger_get(s, action_id, &rec) != BBF_OK) return bbf_err(err, BBF_E_NOT_FOUND, "bridge", "unknown action");
-    if (bb_br_lstate_terminal(rec.state) && rec.state != st) return bbf_err(err, BBF_E_STATE, "bridge", "terminal state is final");
-    if (st == BB_BRL_DISPATCHING) rec.attempt++;
-    rec.state = st;
-    bbf_strlcpy(rec.error, error ? error : "", sizeof rec.error);
-    rec.updated_ms = bbf_unix_ms();
-    return rec_write(s, &rec) == BBF_OK ? BBF_OK : bbf_err(err, BBF_E_IO, "bridge", "ledger write failed");
+    int rc;
+    if (!s) return bbf_err(err, BBF_E_ARG, "bridge", "ledger arguments");
+    if (l_begin(s) != BBF_OK) return bbf_err(err, BBF_E_IO, "bridge", "ledger transaction");
+    if (bb_br_ledger_get(s, action_id, &rec) != BBF_OK) { l_end(s, BBF_E_NOT_FOUND); return bbf_err(err, BBF_E_NOT_FOUND, "bridge", "unknown action"); }
+    rc = l_end(s, set_in_tx(s, &rec, st, error, 0));
+    if (rc == BBF_E_STATE) return bbf_err(err, BBF_E_STATE, "bridge", "transition not allowed (terminal states are final)");
+    return rc == BBF_OK ? BBF_OK : bbf_err(err, BBF_E_IO, "bridge", "ledger write failed");
 }
 
 int bb_br_ledger_mark(const bb_br_store *s, const char *action_id, int ack_reported, int reported) {
     bb_br_record rec;
-    if (bb_br_ledger_get(s, action_id, &rec) != BBF_OK) return BBF_E_NOT_FOUND;
+    int rc;
+    if (!s || l_begin(s) != BBF_OK) return BBF_E_IO;
+    if (bb_br_ledger_get(s, action_id, &rec) != BBF_OK) { l_end(s, BBF_E_NOT_FOUND); return BBF_E_NOT_FOUND; }
     if (ack_reported >= 0) rec.ack_reported = ack_reported;
     if (reported >= 0) rec.reported = reported;
-    return rec_write(s, &rec);
+    rc = l_end(s, rec_write(s, &rec));
+    if (rc == BBF_OK && reported > 0) bbf_crash_point("bridge.B5");
+    return rc;
 }
 
 int bb_br_ledger_reconcile(const bb_br_store *s, int (*probe)(void *user, const bb_br_record *r), void *user) {
@@ -430,6 +496,103 @@ int bb_br_ledger_reconcile(const bb_br_store *s, int (*probe)(void *user, const 
             changed++;
     }
     return changed;
+}
+
+/* ---------------------------------------------------------------- decisions and execution */
+int bb_br_confirm(const bb_br_store *s, const bb_br_request *r, const bb_br_local_ctx *c, bbf_error *err) {
+    const char *why = bb_br_gate(r, c);
+    if (why[0]) {
+        int rc = bb_br_ledger_set(s, r->action_id, !strcmp(why, "expired") ? BB_BRL_TIMED_OUT : BB_BRL_REFUSED, why, err);
+        return rc == BBF_OK ? bbf_err(err, BBF_E_FORBIDDEN, "bridge", "%s", why) : rc;
+    }
+    return bb_br_ledger_set(s, r->action_id, BB_BRL_PENDING, "", err);
+}
+
+int bb_br_cancel(const bb_br_store *s, const char *action_id, bbf_error *err) {
+    bb_br_record rec;
+    int rc = bb_br_ledger_get(s, action_id, &rec);
+    if (rc != BBF_OK) return bbf_err(err, rc, "bridge", "unknown action");
+    if (rec.state == BB_BRL_DISPATCHING) return BBF_OK;   /* the executor observes the cancel flag before B3 */
+    return bb_br_ledger_set(s, action_id, BB_BRL_CANCELLED, "user_cancelled", err);
+}
+
+int bb_br_execute(const bb_br_store *s, const bb_br_request *r, const bb_br_local_ctx *c, const bb_br_effect *fx,
+                  volatile int *cancel, bb_br_lstate *final, bbf_error *err) {
+    bb_br_record rec;
+    const char *why;
+    int rc;
+    int64_t new_rev = 0;
+    if (final) *final = BB_BRL_NONE;
+    if (!s || !r || !fx || !fx->commit) return bbf_err(err, BBF_E_ARG, "bridge", "execute arguments");
+    if (bb_br_ledger_get(s, r->action_id, &rec) != BBF_OK) return bbf_err(err, BBF_E_NOT_FOUND, "bridge", "unknown action");
+    if (rec.state != BB_BRL_PENDING) { if (final) *final = rec.state; return bbf_err(err, BBF_E_STATE, "bridge", "not pending (never executed twice)"); }
+    if (strcmp(rec.digest, r->digest) != 0) return bbf_err(err, BBF_E_VERIFY, "bridge", "request does not match the ledger");
+    why = c ? bb_br_gate(r, c) : "";
+    if (why[0]) {
+        bb_br_lstate st = !strcmp(why, "expired") ? BB_BRL_TIMED_OUT : BB_BRL_REFUSED;
+        rc = bb_br_ledger_set(s, r->action_id, st, why, err);
+        if (final) *final = st;
+        return rc;
+    }
+    if ((rc = bb_br_ledger_set(s, r->action_id, BB_BRL_DISPATCHING, "", err)) != BBF_OK) return rc;
+    /* B1, B2: outputs outside the database; nothing is committed yet, so a cancel or failure discards them */
+    rc = fx->prepare ? fx->prepare(fx->user, r, cancel, err) : BBF_OK;
+    if (rc == BBF_OK) bbf_crash_point("bridge.B1");
+    if (rc == BBF_OK && cancel && *cancel) rc = BBF_CANCELLED;
+    if (rc == BBF_OK && fx->finalize) rc = fx->finalize(fx->user, r, err);
+    if (rc == BBF_OK) bbf_crash_point("bridge.B2");
+    if (rc == BBF_OK && cancel && *cancel) rc = BBF_CANCELLED;
+    if (rc != BBF_OK) {
+        bb_br_lstate st = rc == BBF_CANCELLED ? BB_BRL_CANCELLED : BB_BRL_FAILED;
+        if (fx->discard) fx->discard(fx->user, r);
+        if (bb_br_ledger_get(s, r->action_id, &rec) == BBF_OK && l_begin(s) == BBF_OK)
+            l_end(s, set_in_tx(s, &rec, st, rc == BBF_CANCELLED ? "user_cancelled" : "effect_failed", 0));
+        if (final) *final = st;
+        return rc == BBF_CANCELLED ? BBF_OK : rc;
+    }
+    /* B3 + B4: the revision commit and the ledger's terminal state in ONE store transaction */
+    if (l_begin(s) != BBF_OK) {
+        if (fx->discard) fx->discard(fx->user, r);
+        return bbf_err(err, BBF_E_IO, "bridge", "ledger transaction");
+    }
+    rc = fx->commit(fx->user, r, &new_rev, err);
+    if (rc == BBF_OK) bbf_crash_point("bridge.B3");
+    if (rc == BBF_OK && bb_br_ledger_get(s, r->action_id, &rec) == BBF_OK) rc = set_in_tx(s, &rec, BB_BRL_SUCCEEDED, "", new_rev);
+    rc = l_end(s, rc);
+    if (rc != BBF_OK) {
+        bb_br_lstate st = BB_BRL_FAILED;
+        if (fx->discard) fx->discard(fx->user, r);
+        /* the transaction rolled back: nothing was committed, so the effect is definitely absent */
+        if (bb_br_ledger_get(s, r->action_id, &rec) == BBF_OK && l_begin(s) == BBF_OK)
+            l_end(s, set_in_tx(s, &rec, st, rc == BBF_E_CONFLICT ? "revision_conflict" : "effect_failed", 0));
+        if (final) *final = st;
+        return rc;
+    }
+    bbf_crash_point("bridge.B4");
+    if (final) *final = BB_BRL_SUCCEEDED;
+    return BBF_OK;
+}
+
+int bb_br_record_outcome_body(const bb_br_record *rec, char *out, size_t cap) {
+    const char *st;
+    char summary[96];
+    if (!rec) return BBF_E_ARG;
+    switch (rec->state) {
+    case BB_BRL_SUCCEEDED: st = "succeeded"; break;
+    case BB_BRL_FAILED: st = "failed"; break;
+    case BB_BRL_CANCELLED: st = "cancelled"; break;
+    case BB_BRL_REFUSED: st = "refused"; break;
+    case BB_BRL_TIMED_OUT: st = "timed_out"; break;
+    case BB_BRL_EFFECT_UNKNOWN: st = "effect_unknown"; break;
+    default: return BBF_E_STATE;
+    }
+    if (!strcmp(rec->op, "ui.navigate") && rec->route_id[0])
+        snprintf(summary, sizeof summary, "{\"route_id\":\"%s\",\"navigated\":%s}", rec->route_id,
+                 rec->state == BB_BRL_SUCCEEDED ? "true" : "false");
+    else
+        bbf_strlcpy(summary, "{}", sizeof summary);
+    return bb_br_outcome_body(rec->digest, rec->device_id, rec->attempt, st, summary,
+                              rec->state == BB_BRL_SUCCEEDED ? "" : rec->error, out, cap);
 }
 
 int bb_br_ack_body(const bb_br_request *r, char *out, size_t cap) {

@@ -9,6 +9,14 @@ target_link_libraries(test_agent_core PRIVATE bb_agent_fixture bb_agent)
 target_compile_definitions(test_agent_core PRIVATE BB_SOURCE_DIR="${CMAKE_SOURCE_DIR}" BB_TEST_WORK_DIR="${CMAKE_BINARY_DIR}/test-work/agent")
 set_tests_properties(test_agent_core PROPERTIES TIMEOUT 120)
 
+# PH04-AB-M1 R2/R3: the desktop half of the Agent Capability Bridge (catalogue, digest agreement with the server's
+# golden vectors, gate, ledger in the real workspace store, fixture job through the Job Center, B0..B5 interruption by
+# a real child exit). Storage parts need the real store and report SKIP in the stubs configuration.
+bb_add_test(test_bridge ui test_bridge.c)
+target_link_libraries(test_bridge PRIVATE bb_agent bb_ui_core bb_storage bbf_core)
+target_compile_definitions(test_bridge PRIVATE BB_SOURCE_DIR="${CMAKE_SOURCE_DIR}" BB_TEST_WORK_DIR="${CMAKE_BINARY_DIR}/test-work/bridge")
+set_tests_properties(test_bridge PROPERTIES TIMEOUT 300)
+
 # native (headless CUI shell): behaviour + visual evidence (EN/FA x Dark/Light x 1600x1000 / 1280x720)
 if(BB_UI_NATIVE)
   set(BB_UI_EVIDENCE_AGENT ${CMAKE_BINARY_DIR}/ui-evidence)

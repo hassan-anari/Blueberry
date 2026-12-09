@@ -107,16 +107,27 @@ typedef struct bb_br_store {
 } bb_br_store;
 typedef struct bb_br_record {
     char action_id[37], account_id[37], digest[65], op[72], error[48], route_id[16];
+    char workspace_id[37], brand_id[37], device_id[37];
     bb_br_lstate state;
     int attempt, ack_reported, reported;   /* reported: terminal outcome accepted by the server */
     int64_t updated_ms;
+    int64_t base_rev;                      /* revision the effect was bound to (0: none) */
+    int64_t committed_rev;                 /* revision written by the effect in the ledger's own transaction (0: none) */
 } bb_br_record;
 
 const char *bb_br_lstate_name(bb_br_lstate s);
 int bb_br_lstate_terminal(bb_br_lstate s);
+/* The durable ledger lives in the workspace store's workspace_setting table (key "agent.la/<action_id>", PRIMARY KEY
+ * => one row per action; synchronous WAL commit). Every ledger mutation runs inside one store transaction (nested as a
+ * savepoint when the caller already holds one), so an effect's revision commit and its ledger transition are one
+ * atomic unit (Amendment B: B3+B4). Review: docs/development/phase04/agent-bridge/M1_IMPLEMENTATION.md §R1. */
+#define BB_BR_LEDGER_MAX 64
 /* B0: records a received request once. Returns BBF_OK with *existing = 1 when the action is already known (re-delivery:
  * render its state, never re-gate or re-dispatch). */
 int bb_br_ledger_receive(const bb_br_store *s, const bb_br_request *r, int *existing, bbf_error *err);
+/* A re-delivery carrying another account's identity for an id this ledger holds is refused as BBF_E_NOT_FOUND (no
+ * disclosure); a full ledger whose rows are all unreported or non-terminal refuses new actions with BBF_E_BUSY (a
+ * pending or uncertain record is never evicted). */
 int bb_br_ledger_get(const bb_br_store *s, const char *action_id, bb_br_record *out);
 /* state transition; refuses to leave a terminal state (BBF_E_STATE) */
 int bb_br_ledger_set(const bb_br_store *s, const char *action_id, bb_br_lstate st, const char *error, bbf_error *err);
@@ -126,6 +137,40 @@ int bb_br_ledger_ids(const bb_br_store *s, char ids[][37], int cap);
 /* start-up reconciliation: every DISPATCHING record is decided by probe (1 committed, 0 not committed, -1 unknown);
  * NULL probe: unknown. Never re-executes. Returns the number of records changed. */
 int bb_br_ledger_reconcile(const bb_br_store *s, int (*probe)(void *user, const bb_br_record *r), void *user);
+
+/* ---------------------------------------------------------------- user decisions and execution (B0..B5)
+ * Boundaries (EXECUTION_PROTOCOL §12.5; crash points "bridge.B0".."bridge.B5" for interruption tests):
+ *   B0 request durably received (ledger RECEIVED)          -> re-delivery renders it; never re-gated
+ *   B1 temporary output written (effect->prepare)           -> discarded on recovery (nothing committed)
+ *   B2 final output verified (effect->finalize)             -> discarded on recovery (nothing committed)
+ *   B3 revision commit (effect->commit, inside the ledger transaction)
+ *   B4 ledger terminal state committed in the SAME transaction as B3 (atomic revision/effect accounting)
+ *   B5 outcome reported and accepted by the server (ledger reported=1)
+ * Recovery never re-executes: a DISPATCHING row is decided by the probe (committed / not committed / unknown). */
+typedef struct bb_br_effect {
+    void *user;
+    int (*prepare)(void *user, const bb_br_request *r, volatile int *cancel, bbf_error *err);  /* B1 (NULL: none) */
+    int (*finalize)(void *user, const bb_br_request *r, bbf_error *err);                       /* B2 (NULL: none) */
+    /* B3: the effect itself, called inside the ledger's open store transaction; *new_rev = committed revision (0 none) */
+    int (*commit)(void *user, const bb_br_request *r, int64_t *new_rev, bbf_error *err);
+    void (*discard)(void *user, const bb_br_request *r);                                       /* uncommitted output */
+} bb_br_effect;
+/* user confirmation: RECEIVED -> PENDING after the gate passes now (else REFUSED with the gate's reason) */
+int bb_br_confirm(const bb_br_store *s, const bb_br_request *r, const bb_br_local_ctx *c, bbf_error *err);
+/* user/server cancellation before B3: RECEIVED/PENDING -> CANCELLED; a DISPATCHING action is only signalled through
+ * its cancel flag (the executor decides before B3); terminal: BBF_E_STATE */
+int bb_br_cancel(const bb_br_store *s, const char *action_id, bbf_error *err);
+/* runs a PENDING action through B1..B4 (the gate is re-checked first: expiry or a context change refuses it). Result
+ * state in *final. Never runs an action twice: anything but PENDING is BBF_E_STATE. cancel may be NULL. */
+int bb_br_execute(const bb_br_store *s, const bb_br_request *r, const bb_br_local_ctx *c, const bb_br_effect *fx,
+                  volatile int *cancel, bb_br_lstate *final, bbf_error *err);
+/* outcome body for a terminal or effect_unknown record (B5 input); BBF_E_STATE when there is nothing to report */
+int bb_br_record_outcome_body(const bb_br_record *rec, char *out, size_t cap);
+
+/* adapter: the ledger store over an open workspace store handle (bbf_ws_setting_*, bbf_tx_*). The handle must outlive
+ * the adapter and belongs to the calling thread (storage rule). */
+struct bbf_store;
+void bb_br_store_workspace(bb_br_store *out, struct bbf_store *ws);
 
 /* request bodies (Agent 1.1.0 candidate): LocalActionAck / LocalActionOutcome */
 int bb_br_ack_body(const bb_br_request *r, char *out, size_t cap);

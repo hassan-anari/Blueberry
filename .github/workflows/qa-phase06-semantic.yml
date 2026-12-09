@@ -409,7 +409,11 @@ jobs:
         if: always()
         run: |
           Get-ChildItem -Recurse ev -File | Where-Object { $_.Length -gt 50MB -or $_.Name -match '\.(safetensors|pt|onnx)$' } | ForEach-Object { throw "model weights or oversized file in evidence: $_" }
-          Get-ChildItem -Recurse ev -File | ForEach-Object { "{0}  {1}" -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower(), $_.FullName.Substring((Resolve-Path ev).Path.Length + 1) } | Out-File ev/SHA256SUMS.txt
+          # PH06-J-QA02 F14 fix: enumerate and hash first, write the list outside ev/, then move it in (the list was written into
+          # ev/ while ev/ was being enumerated and hashed, so the step exited 1). Same code as qa-phase06-semantic-delta.yml.
+          $root = (Resolve-Path ev).Path
+          $list = Get-ChildItem -Recurse -File ev | Where-Object { $_.Name -ne "SHA256SUMS.txt" } | Sort-Object FullName | ForEach-Object { "{0}  {1}" -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower(), $_.FullName.Substring($root.Length + 1) }
+          $list | Out-File -Encoding utf8 "$env:RUNNER_TEMP\SHA256SUMS.txt"; Move-Item -Force "$env:RUNNER_TEMP\SHA256SUMS.txt" ev/SHA256SUMS.txt
           Get-Content ev/status.txt
           exit 0
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2

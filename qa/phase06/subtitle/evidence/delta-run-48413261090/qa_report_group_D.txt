@@ -1,0 +1,549 @@
+# group D rows of qa_report.txt (run 48413261090); bookkeeping PASS rows (rc_matches_result, active_work_released, envelope_echo, handle_echo, result_file, schema) omitted - full report in artifact 16339102010 (qa_report.txt sha256 eb35170f...0dbd)
+PASS    D1_blur_r256_limit                 status                       rc=0 (BBF_OK) expected BBF_OK; result status BBF_OK; 
+PASS    D1_blur_r256_limit                 bounded                      60 ms; isolated: peak_ws_mb_self=14.9;child exit 0x00000000; peak_ws_mb=14.9
+PASS    D1_blur_r256_limit                 png                          1080x1920 ch=4 chunks=IDAT,IEND,IHDR ink=217347 bbox=(364, 1445, 821, 1919)
+PASS    D1_blur_r256_5_over                status                       rc=-20 (BBF_E_UNSUPPORTED) expected BBF_E_UNSUPPORTED; result status BBF_E_UNSUPPORTED; Style.shadow.blur gives a blur radius of 256 px at this output size; the engine limit is 256 px
+PASS    D1_blur_r256_5_over                error_envelope               output=None message='Style.shadow.blur gives a blur radius of 256 px at this output size; the engine limit is 256 px'
+PASS    D1_blur_r256_5_over                no_file                      win/qa-out/d/d1_blur_r256_5_over.png
+PASS    D1_blur_r256_5_over                no_stray                     temp files in the destination: 0
+PASS    D1_blur_r256_5_over                bounded                      refused BBF_E_UNSUPPORTED within 0 ms; isolated: peak_ws_mb_self=4.0;child exit 0x00000000; peak_ws_mb=4.2
+FAIL    D1_blur_inf_like_1e308             status                       rc=-1 (BBF_E_ARG) expected BBF_E_UNSUPPORTED; result status BBF_E_ARG; document.style.shadow: 'blur' out of range [0, 1e+300]
+PASS    D1_blur_inf_like_1e308             error_envelope               output=None message="document.style.shadow: 'blur' out of range [0, 1e+300]"
+PASS    D1_blur_inf_like_1e308             no_file                      win/qa-out/d/d1_blur_inf_like_1e308.png
+PASS    D1_blur_inf_like_1e308             no_stray                     temp files in the destination: 0
+PASS    D1_blur_inf_like_1e308             bounded                      refused BBF_E_ARG within 0 ms; isolated: peak_ws_mb_self=3.9;child exit 0x00000000; peak_ws_mb=4.1
+PASS    D1_dx_16384_limit                  status                       rc=0 (BBF_OK) expected BBF_OK; result status BBF_OK; 
+PASS    D1_dx_16384_limit                  bounded                      47 ms; isolated: peak_ws_mb_self=13.2;child exit 0x00000000; peak_ws_mb=13.2
+PASS    D1_dx_16384_limit                  png                          1080x1920 ch=4 chunks=IDAT,IEND,IHDR ink=3477 bbox=(427, 1657, 653, 1721)
+PASS    D1_dx_16385_over                   status                       rc=-20 (BBF_E_UNSUPPORTED) expected BBF_E_UNSUPPORTED; result status BBF_E_UNSUPPORTED; Style.shadow offset of 1.64e+04 px at this output size exceeds the engine limit 16384 px
+PASS    D1_dx_16385_over                   error_envelope               output=None message='Style.shadow offset of 1.64e+04 px at this output size exceeds the engine limit 16384 px'
+PASS    D1_dx_16385_over                   no_file                      win/qa-out/d/d1_dx_16385_over.png
+PASS    D1_dx_16385_over                   no_stray                     temp files in the destination: 0
+PASS    D1_dx_16385_over                   bounded                      refused BBF_E_UNSUPPORTED within 0 ms; isolated: peak_ws_mb_self=4.0;child exit 0x00000000; peak_ws_mb=4.2
+PASS    D1_dy_neg_1e300                    status                       rc=-20 (BBF_E_UNSUPPORTED) expected BBF_E_UNSUPPORTED; result status BBF_E_UNSUPPORTED; Style.shadow offset of inf px at this output size exceeds the engine limit 16384 px
+PASS    D1_dy_neg_1e300                    error_envelope               output=None message='Style.shadow offset of inf px at this output size exceeds the engine limit 16384 px'
+PASS    D1_dy_neg_1e300                    no_file                      win/qa-out/d/d1_dy_neg_1e300.png
+PASS    D1_dy_neg_1e300                    no_stray                     temp files in the destination: 0
+PASS    D1_dy_neg_1e300                    bounded                      refused BBF_E_UNSUPPORTED within 0 ms; isolated: peak_ws_mb_self=4.0;child exit 0x00000000; peak_ws_mb=4.2
+PASS    D1_font_512_schema_max             status                       rc=0 (BBF_OK) expected BBF_OK; result status BBF_OK; 
+PASS    D1_font_512_schema_max             bounded                      63 ms; isolated: peak_ws_mb_self=14.4;child exit 0x00000000; peak_ws_mb=14.4
+PASS    D1_font_512_schema_max             png                          1080x1920 ch=4 chunks=IDAT,IEND,IHDR ink=47781 bbox=(285, 1084, 795, 1675)
+PASS    D1_scaled_font_140_8192            status                       rc=0 (BBF_OK) expected BBF_OK; result status BBF_OK; 
+PASS    D1_scaled_font_140_8192            bounded                      1462 ms; isolated: peak_ws_mb_self=262.9;child exit 0x00000000; peak_ws_mb=262.9
+PASS    D1_scaled_font_140_8192            png                          8192x8192 ch=4 chunks=IDAT,IEND,IHDR ink=225554 bbox=(3048, 6728, 5158, 7316)
+PASS    D1_scaled_font_141_8192            status                       rc=-20 (BBF_E_UNSUPPORTED) expected BBF_E_UNSUPPORTED; result status BBF_E_UNSUPPORTED; Style.font_size_px scaled to this output is 602 px; the engine limit is 600 px
+PASS    D1_scaled_font_141_8192            error_envelope               output=None message='Style.font_size_px scaled to this output is 602 px; the engine limit is 600 px'
+PASS    D1_scaled_font_141_8192            no_file                      win/qa-out/d/d1_scaled_font_141_8192.png
+PASS    D1_scaled_font_141_8192            no_stray                     temp files in the destination: 0
+PASS    D1_scaled_font_141_8192            bounded                      refused BBF_E_UNSUPPORTED within 0 ms; isolated: peak_ws_mb_self=4.0;child exit 0x00000000; peak_ws_mb=4.2
+PASS    D1_scaled_outline_60_8192          status                       rc=0 (BBF_OK) expected BBF_OK; result status BBF_OK; 
+PASS    D1_scaled_outline_60_8192          bounded                      1516 ms; isolated: peak_ws_mb_self=265.1;child exit 0x00000000; peak_ws_mb=265.1
+PASS    D1_scaled_outline_60_8192          png                          8192x8192 ch=4 chunks=IDAT,IEND,IHDR ink=1643686 bbox=(2834, 6655, 5368, 7588)
+PASS    D1_scaled_outline_61_8192          status                       rc=-20 (BBF_E_UNSUPPORTED) expected BBF_E_UNSUPPORTED; result status BBF_E_UNSUPPORTED; Style.outline.width_px scaled to this output is 260 px; the engine limit is 256 px
+PASS    D1_scaled_outline_61_8192          error_envelope               output=None message='Style.outline.width_px scaled to this output is 260 px; the engine limit is 256 px'
+PASS    D1_scaled_outline_61_8192          no_file                      win/qa-out/d/d1_scaled_outline_61_8192.png
+PASS    D1_scaled_outline_61_8192          no_stray                     temp files in the destination: 0
+PASS    D1_scaled_outline_61_8192          bounded                      refused BBF_E_UNSUPPORTED within 0 ms; isolated: peak_ws_mb_self=4.0;child exit 0x00000000; peak_ws_mb=4.2
+FAIL    D1_worst_accepted_8192             status                       rc=-20 (BBF_E_UNSUPPORTED) expected BBF_OK; result status BBF_E_UNSUPPORTED; Style.shadow.blur gives a blur radius of 256 px at this output size; the engine limit is 256 px
+PASS    D1_worst_accepted_8192             bounded                      refused BBF_E_UNSUPPORTED within 0 ms; isolated: peak_ws_mb_self=4.0;child exit 0x00000000; peak_ws_mb=4.2
+PASS    D1_s2_blur_256_limit               status                       rc=0 (BBF_OK) expected BBF_OK; result status BBF_OK; 
+PASS    D1_s2_blur_256_limit               bounded                      187 ms; isolated: peak_ws_mb_self=38.8;child exit 0x00000000; peak_ws_mb=38.8
+PASS    D1_s2_blur_256_limit               png                          2160x3840 ch=4 chunks=IDAT,IEND,IHDR ink=12082 bbox=(855, 3317, 1307, 3444)
+PASS    D1_s2_blur_257_over                status                       rc=-20 (BBF_E_UNSUPPORTED) expected BBF_E_UNSUPPORTED; result status BBF_E_UNSUPPORTED; Style.shadow.blur gives a blur radius of 257 px at this output size; the engine limit is 256 px
+PASS    D1_s2_blur_257_over                error_envelope               output=None message='Style.shadow.blur gives a blur radius of 257 px at this output size; the engine limit is 256 px'
+PASS    D1_s2_blur_257_over                no_file                      win/qa-out/d/d1_s2_blur_257_over.png
+PASS    D1_s2_blur_257_over                no_stray                     temp files in the destination: 0
+PASS    D1_s2_blur_257_over                bounded                      refused BBF_E_UNSUPPORTED within 0 ms; isolated: peak_ws_mb_self=4.0;child exit 0x00000000; peak_ws_mb=4.2
+PASS    D1_template_scale_1_6_font_512     status                       rc=0 (BBF_OK) expected BBF_OK|BBF_E_UNSUPPORTED|BBF_E_ARG; result status BBF_OK; 
+PASS    D1_template_scale_1_6_font_512     no_stray                     temp files in the destination: 0
+PASS    D1_template_scale_1_6_font_512     bounded                      72 ms; isolated: peak_ws_mb_self=14.5;child exit 0x00000000; peak_ws_mb=14.5
+PASS    D2_ass_family_persian              status                       rc=0 (BBF_OK) expected BBF_OK; result status BBF_OK; 
+PASS    D2_ass_family_persian              family_literal               ASS Style Fontname 'وزیرمتن' == family 'وزیرمتن'
+PASS    D2_ass_family_persian              export_cue_count             cue_count 1 vs 1
+PASS    D2_ass_family_persian              export_media_type            text/x-ass
+PASS    D2_ass_family_persian              ass_sections                 ['[Script Info]', '[V4+ Styles]', '[Events]']
+PASS    D2_ass_family_persian              ass_events                   1 Dialogue lines for 1 cues
+PASS    D2_ass_family_persian              ass_content                  times (cs, truncated), text, no override/line-break injection
+PASS    D2_ass_family_persian              ass_style                    ['Style: Default,وزیرمتن,64.00,&H00FFFFFF,&H00FFFFFF,&HFF000000,&HFF000000,0,0,0,0,100,100,0,0,1,0.00,0.00,2,65,65,192,-1']
+PASS    D2_ass_family_persian              injection                    font family cannot add sections or Dialogue lines (1 events, sections ['[Script Info]', '[V4+ Styles]', '[Events]'])
+PASS    D2_vtt_family_persian              status                       rc=0 (BBF_OK) expected BBF_OK; result status BBF_OK; 
+PASS    D2_vtt_family_persian              family_literal               VTT CSS string unescapes to the family: 'وزیرمتن'
+PASS    D2_vtt_family_persian              vtt_style_block              one STYLE block, no cue timing inside it
+PASS    D2_vtt_family_persian              export_cue_count             cue_count 1 vs 1
+PASS    D2_vtt_family_persian              export_media_type            text/vtt
+PASS    D2_vtt_family_persian              vtt_parse                    1 cues
+PASS    D2_vtt_family_persian              vtt_content                  times, escaping, word timestamps
+INFO    D2_vtt_family_persian              vtt_style                    STYLE block present=True
+PASS    D2_vtt_family_persian              injection                    font family cannot add cues or break out of the STYLE block (cues 1)
+PASS    D2_ass_family_quote_brace          status                       rc=0 (BBF_OK) expected BBF_OK|BBF_E_UNSUPPORTED; result status BBF_OK; 
+PASS    D2_ass_family_quote_brace          family_literal               ASS Style Fontname 'Vazir "x" {y} \\ z' == family 'Vazir "x" {y} \\ z'
+PASS    D2_ass_family_quote_brace          export_cue_count             cue_count 1 vs 1
+PASS    D2_ass_family_quote_brace          export_media_type            text/x-ass
+PASS    D2_ass_family_quote_brace          ass_sections                 ['[Script Info]', '[V4+ Styles]', '[Events]']
+PASS    D2_ass_family_quote_brace          ass_events                   1 Dialogue lines for 1 cues
+PASS    D2_ass_family_quote_brace          ass_content                  times (cs, truncated), text, no override/line-break injection
+PASS    D2_ass_family_quote_brace          ass_style                    ['Style: Default,Vazir "x" {y} \\ z,64.00,&H00FFFFFF,&H00FFFFFF,&HFF000000,&HFF000000,0,0,0,0,100,100,0,0,1,0.00,0.00,2,65,65,192,-1']
+PASS    D2_ass_family_quote_brace          injection                    font family cannot add sections or Dialogue lines (1 events, sections ['[Script Info]', '[V4+ Styles]', '[Events]'])
+PASS    D2_vtt_family_quote_brace          status                       rc=0 (BBF_OK) expected BBF_OK; result status BBF_OK; 
+PASS    D2_vtt_family_quote_brace          family_literal               VTT CSS string unescapes to the family: 'Vazir "x" {y} \\ z'
+PASS    D2_vtt_family_quote_brace          vtt_style_block              one STYLE block, no cue timing inside it
+PASS    D2_vtt_family_quote_brace          export_cue_count             cue_count 1 vs 1
+PASS    D2_vtt_family_quote_brace          export_media_type            text/vtt
+PASS    D2_vtt_family_quote_brace          vtt_parse                    1 cues
+PASS    D2_vtt_family_quote_brace          vtt_content                  times, escaping, word timestamps
+INFO    D2_vtt_family_quote_brace          vtt_style                    STYLE block present=True
+PASS    D2_vtt_family_quote_brace          injection                    font family cannot add cues or break out of the STYLE block (cues 1)
+PASS    D2_ass_family_newline_only         status                       rc=-20 (BBF_E_UNSUPPORTED) expected BBF_OK|BBF_E_UNSUPPORTED; result status BBF_E_UNSUPPORTED; style.font_family contains a control or line-separator character: not representable in an ASS Style line
+PASS    D2_ass_family_newline_only         error_envelope               output=None message='style.font_family contains a control or line-separator character: not representable in an ASS Style line'
+PASS    D2_ass_family_newline_only         no_file                      win/qa-out/d/f_newline_only.ass
+PASS    D2_vtt_family_newline_only         status                       rc=0 (BBF_OK) expected BBF_OK|BBF_E_UNSUPPORTED; result status BBF_OK; 
+PASS    D2_vtt_family_newline_only         family_literal               VTT CSS string unescapes to the family: 'Vazir\nmatn'
+PASS    D2_vtt_family_newline_only         vtt_style_block              one STYLE block, no cue timing inside it
+PASS    D2_vtt_family_newline_only         export_cue_count             cue_count 1 vs 1
+PASS    D2_vtt_family_newline_only         export_media_type            text/vtt
+PASS    D2_vtt_family_newline_only         vtt_parse                    1 cues
+PASS    D2_vtt_family_newline_only         vtt_content                  times, escaping, word timestamps
+INFO    D2_vtt_family_newline_only         vtt_style                    STYLE block present=True
+PASS    D2_vtt_family_newline_only         injection                    font family cannot add cues or break out of the STYLE block (cues 1)
+PASS    D2_ass_family_u2028                status                       rc=-20 (BBF_E_UNSUPPORTED) expected BBF_OK|BBF_E_UNSUPPORTED; result status BBF_E_UNSUPPORTED; style.font_family contains a control or line-separator character: not representable in an ASS Style line
+PASS    D2_ass_family_u2028                error_envelope               output=None message='style.font_family contains a control or line-separator character: not representable in an ASS Style line'
+PASS    D2_ass_family_u2028                no_file                      win/qa-out/d/f_u2028.ass
+PASS    D2_vtt_family_u2028                status                       rc=0 (BBF_OK) expected BBF_OK|BBF_E_UNSUPPORTED; result status BBF_OK; 
+PASS    D2_vtt_family_u2028                family_literal               VTT CSS string unescapes to the family: 'Vazir\u2028[Events]'
+PASS    D2_vtt_family_u2028                vtt_style_block              one STYLE block, no cue timing inside it
+PASS    D2_vtt_family_u2028                export_cue_count             cue_count 1 vs 1
+PASS    D2_vtt_family_u2028                export_media_type            text/vtt
+PASS    D2_vtt_family_u2028                vtt_parse                    1 cues
+PASS    D2_vtt_family_u2028                vtt_content                  times, escaping, word timestamps
+INFO    D2_vtt_family_u2028                vtt_style                    STYLE block present=True
+PASS    D2_vtt_family_u2028                injection                    font family cannot add cues or break out of the STYLE block (cues 1)
+PASS    D2_ass_family_at_lead              status                       rc=-20 (BBF_E_UNSUPPORTED) expected BBF_E_UNSUPPORTED; result status BBF_E_UNSUPPORTED; style.font_family starts with '@' (ASS vertical-font prefix): not representable in an ASS Style line
+PASS    D2_ass_family_at_lead              error_envelope               output=None message="style.font_family starts with '@' (ASS vertical-font prefix): not representable in an ASS Style line"
+PASS    D2_ass_family_at_lead              no_file                      win/qa-out/d/f_at_lead.ass
+PASS    D2_vtt_family_at_lead              status                       rc=0 (BBF_OK) expected BBF_OK; result status BBF_OK; 
+PASS    D2_vtt_family_at_lead              family_literal               VTT CSS string unescapes to the family: '@Vazirmatn'
+PASS    D2_vtt_family_at_lead              vtt_style_block              one STYLE block, no cue timing inside it
+PASS    D2_vtt_family_at_lead              export_cue_count             cue_count 1 vs 1
+PASS    D2_vtt_family_at_lead              export_media_type            text/vtt
+PASS    D2_vtt_family_at_lead              vtt_parse                    1 cues
+PASS    D2_vtt_family_at_lead              vtt_content                  times, escaping, word timestamps
+INFO    D2_vtt_family_at_lead              vtt_style                    STYLE block present=True
+PASS    D2_vtt_family_at_lead              injection                    font family cannot add cues or break out of the STYLE block (cues 1)
+PASS    D2R1_srt_literal                   status                       rc=0 (BBF_OK) expected BBF_OK; result status BBF_OK; 
+PASS    D2R1_srt_literal                   srt_text_exact               SRT cue text equals the words literally (bidi marks ignored): ['الف --> ب', 'a-->b <b>x</b>'] vs ['الف --> ب', 'a-->b <b>x</b>']
+PASS    D2R1_rt_literal                    status                       rc=0 (BBF_OK) expected BBF_OK; result status BBF_OK; 
+FAIL    D2R1_rt_literal                    roundtrip_exact              export_srt -> import_srt text equal to the document: ['الف --> ب', 'a-->b x'] vs ['الف --> ب', 'a-->b <b>x</b>']
+PASS    D2R1_srt_literal_nomarkup          status                       rc=0 (BBF_OK) expected BBF_OK; result status BBF_OK; 
+PASS    D2R1_srt_literal_nomarkup          srt_text_exact               SRT cue text equals the words literally (bidi marks ignored): ['الف --> ب', 'a-->b x-->'] vs ['الف --> ب', 'a-->b x-->']
+PASS    D2R1_rt_literal_nomarkup           status                       rc=0 (BBF_OK) expected BBF_OK; result status BBF_OK; 
+PASS    D2R1_rt_literal_nomarkup           roundtrip_exact              export_srt -> import_srt text equal to the document: ['الف --> ب', 'a-->b x-->'] vs ['الف --> ب', 'a-->b x-->']
+PASS    D2R1_srt_timing_shaped             status                       rc=0 (BBF_OK) expected BBF_OK; result status BBF_OK; 
+PASS    D2R1_srt_timing_shaped             srt_timing_shaped            2 cues for 2; text lines parseable as a timing line: 0
+INFO    D2R1_srt_timing_shaped             srt_timing_shaped_text       [['00:00:05,000 --\u2060> 00:00:09,000'], ['خط  2 00:00:05,000 --\u2060> 00:00:09,000 INJECTED']]
+PASS    D2R1_rt_timing_shaped              status                       rc=0 (BBF_OK) expected BBF_OK; result status BBF_OK; 
+INFO    D2R1_rt_timing_shaped              roundtrip_exact              export_srt -> import_srt text equal to the document: ['00:00:05,000 --\u2060> 00:00:09,000', 'خط  2 00:00:05,000 --\u2060> 00:00:09,000 INJECTED'] vs ['00:00:05,000 --> 00:00:09,000', 'خط\n\n2\n00:00:05,000 --> 00:00:09,000\nINJECTED']
+PASS    D3_builtin_exact                   status                       rc=0 (BBF_OK) expected BBF_OK; result status BBF_OK; 
+PASS    D3_builtin_exact                   png                          1080x1920 ch=4 chunks=IDAT,IEND,IHDR ink=3477 bbox=(427, 1657, 653, 1721)
+PASS    D3_builtin_exact                   ink                          ink pixels 3477 bbox (427, 1657, 653, 1721)
+PASS    D3_builtin_other_version           status                       rc=-3 (BBF_E_NOT_FOUND) expected BBF_E_NOT_FOUND; result status BBF_E_NOT_FOUND; template bb.static-builtin@1.0.1 is not available (this module has bb.static-builtin@1.0.0 built in)
+PASS    D3_builtin_other_version           error_envelope               output=None message='template bb.static-builtin@1.0.1 is not available (this module has bb.static-builtin@1.0.0 built in)'
+PASS    D3_builtin_other_version           no_file                      win/qa-out/d/p_builtin_other_version.png
+PASS    D3_builtin_other_sha               status                       rc=-5 (BBF_E_VERIFY) expected BBF_E_VERIFY; result status BBF_E_VERIFY; style_ref.template_sha256 does not match the built-in template bb.static-builtin@1.0.0 (5b765f4efd4ac8a6d72bd57156abd8fde245df8dad3b8b5b4b55e84e6920e07c)
+PASS    D3_builtin_other_sha               error_envelope               output=None message='style_ref.template_sha256 does not match the built-in template bb.static-builtin@1.0.0 (5b765f4efd4ac8a6d72bd57156abd8fd'
+PASS    D3_builtin_other_sha               no_file                      win/qa-out/d/p_builtin_other_sha.png
+PASS    D3_builtin_param                   status                       rc=-1 (BBF_E_ARG) expected BBF_E_ARG; result status BBF_E_ARG; template bb.static-builtin@1.0.0 has no parameters
+PASS    D3_builtin_param                   error_envelope               output=None message='template bb.static-builtin@1.0.0 has no parameters'
+PASS    D3_builtin_param                   no_file                      win/qa-out/d/p_builtin_param.png
+PASS    D3_pinned_other_tpl_version        status                       rc=-3 (BBF_E_NOT_FOUND) expected BBF_E_NOT_FOUND; result status BBF_E_NOT_FOUND; template bb.outline@2.0.0 pinned by style_ref is not installed
+PASS    D3_pinned_other_tpl_version        error_envelope               output=None message='template bb.outline@2.0.0 pinned by style_ref is not installed'
+PASS    D3_pinned_other_tpl_version        no_file                      win/qa-out/d/p_pinned_other_tpl_version.png
+PASS    D4_empty_words_render              status                       rc=-1 (BBF_E_ARG) expected BBF_E_ARG; result status BBF_E_ARG; document.cues[0]: words must contain at least 1 word
+PASS    D4_empty_words_render              error_envelope               output=None message='document.cues[0]: words must contain at least 1 word'
+PASS    D4_empty_words_render              no_file                      win/qa-out/d/v_empty_words.png
+PASS    D4_empty_words_srt                 status                       rc=-1 (BBF_E_ARG) expected BBF_E_ARG; result status BBF_E_ARG; document.cues[0]: words must contain at least 1 word
+PASS    D4_empty_words_srt                 error_envelope               output=None message='document.cues[0]: words must contain at least 1 word'
+PASS    D4_empty_words_srt                 no_file                      win/qa-out/d/v_empty_words.srt
+PASS    D4_empty_words_ass                 status                       rc=-1 (BBF_E_ARG) expected BBF_E_ARG; result status BBF_E_ARG; document.cues[0]: words must contain at least 1 word
+PASS    D4_empty_words_ass                 error_envelope               output=None message='document.cues[0]: words must contain at least 1 word'
+PASS    D4_empty_words_ass                 no_file                      win/qa-out/d/v_empty_words.ass
+PASS    D4_empty_words_vtt                 status                       rc=-1 (BBF_E_ARG) expected BBF_E_ARG; result status BBF_E_ARG; document.cues[0]: words must contain at least 1 word
+PASS    D4_empty_words_vtt                 error_envelope               output=None message='document.cues[0]: words must contain at least 1 word'
+PASS    D4_empty_words_vtt                 no_file                      win/qa-out/d/v_empty_words.vtt
+PASS    D4_style_override_render           status                       rc=-20 (BBF_E_UNSUPPORTED) expected BBF_E_UNSUPPORTED; result status BBF_E_UNSUPPORTED; cue c000001: style_override is not supported by this renderer build (no contract-defined override keys)
+PASS    D4_style_override_render           error_envelope               output=None message='cue c000001: style_override is not supported by this renderer build (no contract-defined override keys)'
+PASS    D4_style_override_render           no_file                      win/qa-out/d/v_style_override.png
+PASS    D4_style_override_srt              status                       rc=-20 (BBF_E_UNSUPPORTED) expected BBF_E_UNSUPPORTED; result status BBF_E_UNSUPPORTED; cue c000001: style_override is not supported (no contract-defined override keys)
+PASS    D4_style_override_srt              error_envelope               output=None message='cue c000001: style_override is not supported (no contract-defined override keys)'
+PASS    D4_style_override_srt              no_file                      win/qa-out/d/v_style_override.srt
+PASS    D4_style_override_ass              status                       rc=-20 (BBF_E_UNSUPPORTED) expected BBF_E_UNSUPPORTED; result status BBF_E_UNSUPPORTED; cue c000001: style_override is not supported (no contract-defined override keys)
+PASS    D4_style_override_ass              error_envelope               output=None message='cue c000001: style_override is not supported (no contract-defined override keys)'
+PASS    D4_style_override_ass              no_file                      win/qa-out/d/v_style_override.ass
+PASS    D4_style_override_vtt              status                       rc=-20 (BBF_E_UNSUPPORTED) expected BBF_E_UNSUPPORTED; result status BBF_E_UNSUPPORTED; cue c000001: style_override is not supported (no contract-defined override keys)
+PASS    D4_style_override_vtt              error_envelope               output=None message='cue c000001: style_override is not supported (no contract-defined override keys)'
+PASS    D4_style_override_vtt              no_file                      win/qa-out/d/v_style_override.vtt
+PASS    D5_end_exactly_max                 status                       rc=0 (BBF_OK) expected BBF_OK; result status BBF_OK; 
+PASS    D5_end_exactly_max                 semantic                     SubtitleDocument semantic rules hold
+PASS    D5_end_exactly_max                 words_verbatim               every cue word is a transcript word (id, text, times), origin asr, emphasis 0, highlight false; bad=[]
+PASS    D5_end_exactly_max                 words_complete_ordered       1 of 1 transcript words, in order, each once
+PASS    D5_end_exactly_max                 identity                     transcript {id, JCS sha256} and document_id/content_id/media/language/style_ref/style/rules copied verbatim
+PASS    D5_end_exactly_max                 last_end                     last cue end 9007199254740991 == 9007199254740991
+PASS    D5_end_max_plus_1                  status                       rc=-20 (BBF_E_UNSUPPORTED) expected BBF_E_UNSUPPORTED; result status BBF_E_UNSUPPORTED; cue c000001 would end at 9007199254740992 us (start + rules.min_cue_us / reading time), beyond the maximum media time 9007199254740991 us
+PASS    D5_end_max_plus_1                  error_envelope               output=None message='cue c000001 would end at 9007199254740992 us (start + rules.min_cue_us / reading time), beyond the maximum media time 90'
+PASS    D7_top_plain_1080x1920             status                       rc=0 (BBF_OK) expected BBF_OK; result status BBF_OK; 
+PASS    D7_top_plain_1080x1920             png                          1080x1920 ch=4 chunks=IDAT,IEND,IHDR ink=14843 bbox=(159, 193, 927, 309)
+PASS    D7_top_plain_1080x1920             safe_area                    ink bbox (159, 193, 927, 309) inside safe rect (86,192,994,1728)
+PASS    D7_top_plain_1080x1920             line_count                   1 text lines (ink bands merged over gaps < 24 px) <= max_lines 1
+PASS    D7_top_plain_1080x1920             anchor                       vertical centre 0.131 of H in (0.0, 0.5) for top_center
+PASS    D7_top_outline_shadow_up_1080x1920 status                       rc=0 (BBF_OK) expected BBF_OK; result status BBF_OK; 
+PASS    D7_top_outline_shadow_up_1080x1920 png                          1080x1920 ch=4 chunks=IDAT,IEND,IHDR ink=68854 bbox=(105, 183, 981, 335)
+FAIL    D7_top_outline_shadow_up_1080x1920 safe_area                    ink bbox (105, 183, 981, 335) inside safe rect (86,192,994,1728)
+PASS    D7_top_outline_shadow_up_1080x1920 line_count                   1 text lines (ink bands merged over gaps < 24 px) <= max_lines 1
+PASS    D7_top_outline_shadow_up_1080x1920 anchor                       vertical centre 0.135 of H in (0.0, 0.5) for top_center
+PASS    D7_top_outline_10_1080x1920        status                       rc=0 (BBF_OK) expected BBF_OK; result status BBF_OK; 
+PASS    D7_top_outline_10_1080x1920        png                          1080x1920 ch=4 chunks=IDAT,IEND,IHDR ink=51669 bbox=(109, 193, 977, 329)
+PASS    D7_top_outline_10_1080x1920        safe_area                    ink bbox (109, 193, 977, 329) inside safe rect (86,192,994,1728)
+PASS    D7_top_outline_10_1080x1920        line_count                   1 text lines (ink bands merged over gaps < 24 px) <= max_lines 1
+PASS    D7_top_outline_10_1080x1920        anchor                       vertical centre 0.136 of H in (0.0, 0.5) for top_center
+PASS    D7_top_shadow_up_12_1080x1920      status                       rc=0 (BBF_OK) expected BBF_OK; result status BBF_OK; 
+PASS    D7_top_shadow_up_12_1080x1920      png                          1080x1920 ch=4 chunks=IDAT,IEND,IHDR ink=23697 bbox=(159, 193, 927, 321)
+PASS    D7_top_shadow_up_12_1080x1920      safe_area                    ink bbox (159, 193, 927, 321) inside safe rect (86,192,994,1728)
+PASS    D7_top_shadow_up_12_1080x1920      line_count                   1 text lines (ink bands merged over gaps < 24 px) <= max_lines 1
+PASS    D7_top_shadow_up_12_1080x1920      anchor                       vertical centre 0.134 of H in (0.0, 0.5) for top_center
+PASS    D7_top_shadow_blur_8_1080x1920     status                       rc=0 (BBF_OK) expected BBF_OK; result status BBF_OK; 
+PASS    D7_top_shadow_blur_8_1080x1920     png                          1080x1920 ch=4 chunks=IDAT,IEND,IHDR ink=33219 bbox=(156, 193, 931, 316)
+PASS    D7_top_shadow_blur_8_1080x1920     safe_area                    ink bbox (156, 193, 931, 316) inside safe rect (86,192,994,1728)
+PASS    D7_top_shadow_blur_8_1080x1920     line_count                   1 text lines (ink bands merged over gaps < 24 px) <= max_lines 1
+PASS    D7_top_shadow_blur_8_1080x1920     anchor                       vertical centre 0.133 of H in (0.0, 0.5) for top_center
+PASS    D7_top_shadow_down_12_1080x1920    status                       rc=0 (BBF_OK) expected BBF_OK; result status BBF_OK; 
+PASS    D7_top_shadow_down_12_1080x1920    png                          1080x1920 ch=4 chunks=IDAT,IEND,IHDR ink=37171 bbox=(156, 197, 931, 328)
+PASS    D7_top_shadow_down_12_1080x1920    safe_area                    ink bbox (156, 197, 931, 328) inside safe rect (86,192,994,1728)
+PASS    D7_top_shadow_down_12_1080x1920    line_count                   1 text lines (ink bands merged over gaps < 24 px) <= max_lines 1
+PASS    D7_top_shadow_down_12_1080x1920    anchor                       vertical centre 0.137 of H in (0.0, 0.5) for top_center
+PASS    D7_top_background_1080x1920        status                       rc=0 (BBF_OK) expected BBF_OK; result status BBF_OK; 
+PASS    D7_top_background_1080x1920        png                          1080x1920 ch=4 chunks=IDAT,IEND,IHDR ink=97732 bbox=(132, 192, 947, 311)
+PASS    D7_top_background_1080x1920        safe_area                    ink bbox (132, 192, 947, 311) inside safe rect (86,192,994,1728)
+PASS    D7_top_background_1080x1920        line_count                   1 text lines (ink bands merged over gaps < 24 px) <= max_lines 1
+PASS    D7_top_background_1080x1920        anchor                       vertical centre 0.131 of H in (0.0, 0.5) for top_center
+PASS    D7_top_plain_1920x1080             status                       rc=0 (BBF_OK) expected BBF_OK; result status BBF_OK; 
+PASS    D7_top_plain_1920x1080             png                          1920x1080 ch=4 chunks=IDAT,IEND,IHDR ink=14843 bbox=(579, 109, 1347, 225)
+PASS    D7_top_plain_1920x1080             safe_area                    ink bbox (579, 109, 1347, 225) inside safe rect (154,108,1766,972)
+PASS    D7_top_plain_1920x1080             line_count                   1 text lines (ink bands merged over gaps < 24 px) <= max_lines 1
+PASS    D7_top_plain_1920x1080             anchor                       vertical centre 0.155 of H in (0.0, 0.5) for top_center
+PASS    D7_top_outline_shadow_up_1920x1080 status                       rc=0 (BBF_OK) expected BBF_OK; result status BBF_OK; 
+PASS    D7_top_outline_shadow_up_1920x1080 png                          1920x1080 ch=4 chunks=IDAT,IEND,IHDR ink=68854 bbox=(525, 99, 1401, 251)
+FAIL    D7_top_outline_shadow_up_1920x1080 safe_area                    ink bbox (525, 99, 1401, 251) inside safe rect (154,108,1766,972)
+PASS    D7_top_outline_shadow_up_1920x1080 line_count                   1 text lines (ink bands merged over gaps < 24 px) <= max_lines 1
+PASS    D7_top_outline_shadow_up_1920x1080 anchor                       vertical centre 0.162 of H in (0.0, 0.5) for top_center
+PASS    D7_top_outline_10_1920x1080        status                       rc=0 (BBF_OK) expected BBF_OK; result status BBF_OK; 
+PASS    D7_top_outline_10_1920x1080        png                          1920x1080 ch=4 chunks=IDAT,IEND,IHDR ink=51669 bbox=(529, 109, 1397, 245)
+PASS    D7_top_outline_10_1920x1080        safe_area                    ink bbox (529, 109, 1397, 245) inside safe rect (154,108,1766,972)
+PASS    D7_top_outline_10_1920x1080        line_count                   1 text lines (ink bands merged over gaps < 24 px) <= max_lines 1
+PASS    D7_top_outline_10_1920x1080        anchor                       vertical centre 0.164 of H in (0.0, 0.5) for top_center
+PASS    D7_top_shadow_up_12_1920x1080      status                       rc=0 (BBF_OK) expected BBF_OK; result status BBF_OK; 
+PASS    D7_top_shadow_up_12_1920x1080      png                          1920x1080 ch=4 chunks=IDAT,IEND,IHDR ink=23697 bbox=(579, 109, 1347, 237)
+PASS    D7_top_shadow_up_12_1920x1080      safe_area                    ink bbox (579, 109, 1347, 237) inside safe rect (154,108,1766,972)
+PASS    D7_top_shadow_up_12_1920x1080      line_count                   1 text lines (ink bands merged over gaps < 24 px) <= max_lines 1
+PASS    D7_top_shadow_up_12_1920x1080      anchor                       vertical centre 0.160 of H in (0.0, 0.5) for top_center
+PASS    D7_top_shadow_blur_8_1920x1080     status                       rc=0 (BBF_OK) expected BBF_OK; result status BBF_OK; 
+PASS    D7_top_shadow_blur_8_1920x1080     png                          1920x1080 ch=4 chunks=IDAT,IEND,IHDR ink=33219 bbox=(576, 109, 1351, 232)
+PASS    D7_top_shadow_blur_8_1920x1080     safe_area                    ink bbox (576, 109, 1351, 232) inside safe rect (154,108,1766,972)
+PASS    D7_top_shadow_blur_8_1920x1080     line_count                   1 text lines (ink bands merged over gaps < 24 px) <= max_lines 1
+PASS    D7_top_shadow_blur_8_1920x1080     anchor                       vertical centre 0.158 of H in (0.0, 0.5) for top_center
+PASS    D7_top_shadow_down_12_1920x1080    status                       rc=0 (BBF_OK) expected BBF_OK; result status BBF_OK; 
+PASS    D7_top_shadow_down_12_1920x1080    png                          1920x1080 ch=4 chunks=IDAT,IEND,IHDR ink=37171 bbox=(576, 113, 1351, 244)
+PASS    D7_top_shadow_down_12_1920x1080    safe_area                    ink bbox (576, 113, 1351, 244) inside safe rect (154,108,1766,972)
+PASS    D7_top_shadow_down_12_1920x1080    line_count                   1 text lines (ink bands merged over gaps < 24 px) <= max_lines 1
+PASS    D7_top_shadow_down_12_1920x1080    anchor                       vertical centre 0.165 of H in (0.0, 0.5) for top_center
+PASS    D7_top_background_1920x1080        status                       rc=0 (BBF_OK) expected BBF_OK; result status BBF_OK; 
+PASS    D7_top_background_1920x1080        png                          1920x1080 ch=4 chunks=IDAT,IEND,IHDR ink=97732 bbox=(552, 108, 1367, 227)
+PASS    D7_top_background_1920x1080        safe_area                    ink bbox (552, 108, 1367, 227) inside safe rect (154,108,1766,972)
+PASS    D7_top_background_1920x1080        line_count                   1 text lines (ink bands merged over gaps < 24 px) <= max_lines 1
+PASS    D7_top_background_1920x1080        anchor                       vertical centre 0.155 of H in (0.0, 0.5) for top_center
+PASS    D8_bb.outline_act_absent           status                       rc=0 (BBF_OK) expected BBF_OK; result status BBF_OK; 
+PASS    D8_bb.outline_act_absent           png                          1080x1920 ch=4 chunks=IDAT,IEND,IHDR ink=16965 bbox=(313, 1622, 771, 1729)
+INFO    D8_bb.outline_act_absent           colour_census                template bb.outline act=#FF4D6D hl=None past=#FFFFFFFF | px: styleHL(#00ff00) 0, white 6204, active 8116, highlight None, past 6204, ink 16965
+PASS    D8_bb.outline_act_absent           f8_active_not_style_hl       no word has CueWord.highlight: the Style highlight colour is not used for the active word (template bb.outline act=#FF4D6D hl=None past=#FFFFFFFF | px: styleHL(#00ff00) 0, white 6204, active 8116, highlight None, past 6204, ink 16965)
+PASS    D8_bb.outline_act_absent           f8_active_state              active-word colour #FF4D6D px 8116 with highlight absent
+PASS    D8_bb.outline_act_null             status                       rc=0 (BBF_OK) expected BBF_OK; result status BBF_OK; 
+PASS    D8_bb.outline_act_null             png                          1080x1920 ch=4 chunks=IDAT,IEND,IHDR ink=16965 bbox=(313, 1622, 771, 1729)
+INFO    D8_bb.outline_act_null             colour_census                template bb.outline act=#FF4D6D hl=None past=#FFFFFFFF | px: styleHL(#00ff00) 0, white 6204, active 8116, highlight None, past 6204, ink 16965
+PASS    D8_bb.outline_act_null             f8_active_not_style_hl       no word has CueWord.highlight: the Style highlight colour is not used for the active word (template bb.outline act=#FF4D6D hl=None past=#FFFFFFFF | px: styleHL(#00ff00) 0, white 6204, active 8116, highlight None, past 6204, ink 16965)
+PASS    D8_bb.outline_act_null             f8_active_state              active-word colour #FF4D6D px 8116 with highlight null
+PASS    D8_bb.outline_act_value            status                       rc=0 (BBF_OK) expected BBF_OK; result status BBF_OK; 
+PASS    D8_bb.outline_act_value            png                          1080x1920 ch=4 chunks=IDAT,IEND,IHDR ink=16965 bbox=(313, 1622, 771, 1729)
+INFO    D8_bb.outline_act_value            colour_census                template bb.outline act=#FF4D6D hl=None past=#FFFFFFFF | px: styleHL(#00ff00) 0, white 6204, active 8116, highlight None, past 6204, ink 16965
+PASS    D8_bb.outline_act_value            f8_active_not_style_hl       no word has CueWord.highlight: the Style highlight colour is not used for the active word (template bb.outline act=#FF4D6D hl=None past=#FFFFFFFF | px: styleHL(#00ff00) 0, white 6204, active 8116, highlight None, past 6204, ink 16965)
+PASS    D8_bb.outline_act_value            f8_active_state              active-word colour #FF4D6D px 8116 with highlight value
+PASS    D8_bb.outline_hl_absent            status                       rc=0 (BBF_OK) expected BBF_OK; result status BBF_OK; 
+PASS    D8_bb.outline_hl_absent            png                          1080x1920 ch=4 chunks=IDAT,IEND,IHDR ink=14448 bbox=(313, 1625, 768, 1726)
+INFO    D8_bb.outline_hl_absent            colour_census                template bb.outline act=#FF4D6D hl=None past=#FFFFFFFF | px: styleHL(#00ff00) 0, white 11767, active 0, highlight None, past 11767, ink 14448
+PASS    D8_bb.outline_hl_null              status                       rc=0 (BBF_OK) expected BBF_OK; result status BBF_OK; 
+PASS    D8_bb.outline_hl_null              png                          1080x1920 ch=4 chunks=IDAT,IEND,IHDR ink=14448 bbox=(313, 1625, 768, 1726)
+INFO    D8_bb.outline_hl_null              colour_census                template bb.outline act=#FF4D6D hl=None past=#FFFFFFFF | px: styleHL(#00ff00) 0, white 11767, active 0, highlight None, past 11767, ink 14448
+PASS    D8_bb.outline_hl_null              f8_hl_null                   highlight: null -> no Style colour and no template highlight colour on the CueWord.highlight word (template bb.outline act=#FF4D6D hl=None past=#FFFFFFFF | px: styleHL(#00ff00) 0, white 11767, active 0, highlight None, past 11767, ink 14448)
+PASS    D8_bb.outline_hl_value             status                       rc=0 (BBF_OK) expected BBF_OK; result status BBF_OK; 
+PASS    D8_bb.outline_hl_value             png                          1080x1920 ch=4 chunks=IDAT,IEND,IHDR ink=14448 bbox=(313, 1625, 768, 1726)
+INFO    D8_bb.outline_hl_value             colour_census                template bb.outline act=#FF4D6D hl=None past=#FFFFFFFF | px: styleHL(#00ff00) 1934, white 9170, active 0, highlight None, past 9267, ink 14448
+PASS    D8_bb.outline_hl_value             f8_hl_value_no_state         template has no states.highlight; Style highlight px 1934
+PASS    D8_bb.outline_hlp_absent           status                       rc=0 (BBF_OK) expected BBF_OK; result status BBF_OK; 
+PASS    D8_bb.outline_hlp_absent           png                          1080x1920 ch=4 chunks=IDAT,IEND,IHDR ink=14448 bbox=(313, 1625, 768, 1726)
+INFO    D8_bb.outline_hlp_absent           colour_census                template bb.outline act=#FF4D6D hl=None past=#FFFFFFFF | px: styleHL(#00ff00) 0, white 11767, active 0, highlight None, past 11767, ink 14448
+PASS    D8_bb.outline_hlp_null             status                       rc=0 (BBF_OK) expected BBF_OK; result status BBF_OK; 
+PASS    D8_bb.outline_hlp_null             png                          1080x1920 ch=4 chunks=IDAT,IEND,IHDR ink=14448 bbox=(313, 1625, 768, 1726)
+INFO    D8_bb.outline_hlp_null             colour_census                template bb.outline act=#FF4D6D hl=None past=#FFFFFFFF | px: styleHL(#00ff00) 0, white 11767, active 0, highlight None, past 11767, ink 14448
+PASS    D8_bb.outline_hlp_null             f8_hl_null                   highlight: null -> no Style colour and no template highlight colour on the CueWord.highlight word (template bb.outline act=#FF4D6D hl=None past=#FFFFFFFF | px: styleHL(#00ff00) 0, white 11767, active 0, highlight None, past 11767, ink 14448)
+PASS    D8_bb.outline_hlp_value            status                       rc=0 (BBF_OK) expected BBF_OK; result status BBF_OK; 
+PASS    D8_bb.outline_hlp_value            png                          1080x1920 ch=4 chunks=IDAT,IEND,IHDR ink=14448 bbox=(313, 1625, 768, 1726)
+INFO    D8_bb.outline_hlp_value            colour_census                template bb.outline act=#FF4D6D hl=None past=#FFFFFFFF | px: styleHL(#00ff00) 2942, white 7852, active 0, highlight None, past 8028, ink 14448
+PASS    D8_bb.outline_hlp_value            f8_hl_value_no_state         template has no states.highlight; Style highlight px 2942
+PASS    D8_bb.kinetic-energy_act_absent    status                       rc=0 (BBF_OK) expected BBF_OK; result status BBF_OK; 
+PASS    D8_bb.kinetic-energy_act_absent    png                          1080x1920 ch=4 chunks=IDAT,IEND,IHDR ink=25399 bbox=(211, 1620, 783, 1735)
+INFO    D8_bb.kinetic-energy_act_absent    colour_census                template bb.kinetic-energy act=#FFF03B hl=#FFF03B past=None | px: styleHL(#00ff00) 0, white 2923, active 2909, highlight 2909, past None, ink 25399
+PASS    D8_bb.kinetic-energy_act_absent    f8_active_not_style_hl       no word has CueWord.highlight: the Style highlight colour is not used for the active word (template bb.kinetic-energy act=#FFF03B hl=#FFF03B past=None | px: styleHL(#00ff00) 0, white 2923, active 2909, highlight 2909, past None, ink 25399)
+PASS    D8_bb.kinetic-energy_act_absent    f8_active_state              active-word colour #FFF03B px 2909 with highlight absent
+PASS    D8_bb.kinetic-energy_act_null      status                       rc=0 (BBF_OK) expected BBF_OK; result status BBF_OK; 
+PASS    D8_bb.kinetic-energy_act_null      png                          1080x1920 ch=4 chunks=IDAT,IEND,IHDR ink=25399 bbox=(211, 1620, 783, 1735)
+INFO    D8_bb.kinetic-energy_act_null      colour_census                template bb.kinetic-energy act=#FFF03B hl=#FFF03B past=None | px: styleHL(#00ff00) 0, white 2923, active 2909, highlight 2909, past None, ink 25399
+PASS    D8_bb.kinetic-energy_act_null      f8_active_not_style_hl       no word has CueWord.highlight: the Style highlight colour is not used for the active word (template bb.kinetic-energy act=#FFF03B hl=#FFF03B past=None | px: styleHL(#00ff00) 0, white 2923, active 2909, highlight 2909, past None, ink 25399)
+PASS    D8_bb.kinetic-energy_act_null      f8_active_state              active-word colour #FFF03B px 2909 with highlight null
+PASS    D8_bb.kinetic-energy_act_value     status                       rc=0 (BBF_OK) expected BBF_OK; result status BBF_OK; 
+PASS    D8_bb.kinetic-energy_act_value     png                          1080x1920 ch=4 chunks=IDAT,IEND,IHDR ink=25399 bbox=(211, 1620, 783, 1735)
+INFO    D8_bb.kinetic-energy_act_value     colour_census                template bb.kinetic-energy act=#FFF03B hl=#FFF03B past=None | px: styleHL(#00ff00) 0, white 2923, active 2909, highlight 2909, past None, ink 25399
+PASS    D8_bb.kinetic-energy_act_value     f8_active_not_style_hl       no word has CueWord.highlight: the Style highlight colour is not used for the active word (template bb.kinetic-energy act=#FFF03B hl=#FFF03B past=None | px: styleHL(#00ff00) 0, white 2923, active 2909, highlight 2909, past None, ink 25399)
+PASS    D8_bb.kinetic-energy_act_value     f8_active_state              active-word colour #FFF03B px 2909 with highlight value
+PASS    D8_bb.kinetic-energy_hl_absent     status                       rc=0 (BBF_OK) expected BBF_OK; result status BBF_OK; 
+PASS    D8_bb.kinetic-energy_hl_absent     png                          1080x1920 ch=4 chunks=IDAT,IEND,IHDR ink=25399 bbox=(211, 1620, 783, 1735)
+INFO    D8_bb.kinetic-energy_hl_absent     colour_census                template bb.kinetic-energy act=#FFF03B hl=#FFF03B past=None | px: styleHL(#00ff00) 0, white 3830, active 1935, highlight 1935, past None, ink 25399
+PASS    D8_bb.kinetic-energy_hl_null       status                       rc=0 (BBF_OK) expected BBF_OK; result status BBF_OK; 
+PASS    D8_bb.kinetic-energy_hl_null       png                          1080x1920 ch=4 chunks=IDAT,IEND,IHDR ink=25399 bbox=(211, 1620, 783, 1735)
+INFO    D8_bb.kinetic-energy_hl_null       colour_census                template bb.kinetic-energy act=#FFF03B hl=#FFF03B past=None | px: styleHL(#00ff00) 0, white 5661, active 0, highlight 0, past None, ink 25399
+PASS    D8_bb.kinetic-energy_hl_null       f8_hl_null                   highlight: null -> no Style colour and no template highlight colour on the CueWord.highlight word (template bb.kinetic-energy act=#FFF03B hl=#FFF03B past=None | px: styleHL(#00ff00) 0, white 5661, active 0, highlight 0, past None, ink 25399)
+PASS    D8_bb.kinetic-energy_hl_value      status                       rc=0 (BBF_OK) expected BBF_OK; result status BBF_OK; 
+PASS    D8_bb.kinetic-energy_hl_value      png                          1080x1920 ch=4 chunks=IDAT,IEND,IHDR ink=25399 bbox=(211, 1620, 783, 1735)
+INFO    D8_bb.kinetic-energy_hl_value      colour_census                template bb.kinetic-energy act=#FFF03B hl=#FFF03B past=None | px: styleHL(#00ff00) 1927, white 3830, active 0, highlight 0, past None, ink 25399
+PASS    D8_bb.kinetic-energy_hl_value      f8_hl_value                  highlight value -> Style colour replaces the template highlight colour (template bb.kinetic-energy act=#FFF03B hl=#FFF03B past=None | px: styleHL(#00ff00) 1927, white 3830, active 0, highlight 0, past None, ink 25399)
+PASS    D8_bb.kinetic-energy_hlp_absent    status                       rc=0 (BBF_OK) expected BBF_OK; result status BBF_OK; 
+PASS    D8_bb.kinetic-energy_hlp_absent    png                          1080x1920 ch=4 chunks=IDAT,IEND,IHDR ink=25399 bbox=(211, 1620, 783, 1735)
+INFO    D8_bb.kinetic-energy_hlp_absent    colour_census                template bb.kinetic-energy act=#FFF03B hl=#FFF03B past=None | px: styleHL(#00ff00) 0, white 2923, active 2849, highlight 2849, past None, ink 25399
+PASS    D8_bb.kinetic-energy_hlp_null      status                       rc=0 (BBF_OK) expected BBF_OK; result status BBF_OK; 
+PASS    D8_bb.kinetic-energy_hlp_null      png                          1080x1920 ch=4 chunks=IDAT,IEND,IHDR ink=25399 bbox=(211, 1620, 783, 1735)
+INFO    D8_bb.kinetic-energy_hlp_null      colour_census                template bb.kinetic-energy act=#FFF03B hl=#FFF03B past=None | px: styleHL(#00ff00) 0, white 5661, active 0, highlight 0, past None, ink 25399
+PASS    D8_bb.kinetic-energy_hlp_null      f8_hl_null                   highlight: null -> no Style colour and no template highlight colour on the CueWord.highlight word (template bb.kinetic-energy act=#FFF03B hl=#FFF03B past=None | px: styleHL(#00ff00) 0, white 5661, active 0, highlight 0, past None, ink 25399)
+PASS    D8_bb.kinetic-energy_hlp_value     status                       rc=0 (BBF_OK) expected BBF_OK; result status BBF_OK; 
+PASS    D8_bb.kinetic-energy_hlp_value     png                          1080x1920 ch=4 chunks=IDAT,IEND,IHDR ink=25399 bbox=(211, 1620, 783, 1735)
+INFO    D8_bb.kinetic-energy_hlp_value     colour_census                template bb.kinetic-energy act=#FFF03B hl=#FFF03B past=None | px: styleHL(#00ff00) 2831, white 2923, active 0, highlight 0, past None, ink 25399
+PASS    D8_bb.kinetic-energy_hlp_value     f8_hl_value                  highlight value -> Style colour replaces the template highlight colour (template bb.kinetic-energy act=#FFF03B hl=#FFF03B past=None | px: styleHL(#00ff00) 2831, white 2923, active 0, highlight 0, past None, ink 25399)
+PASS    D8_bb.viral-bold_act_absent        status                       rc=0 (BBF_OK) expected BBF_OK; result status BBF_OK; 
+PASS    D8_bb.viral-bold_act_absent        png                          1080x1920 ch=4 chunks=IDAT,IEND,IHDR ink=39395 bbox=(286, 1606, 814, 1755)
+INFO    D8_bb.viral-bold_act_absent        colour_census                template bb.viral-bold act=#FFE14D hl=#FFE14D past=None | px: styleHL(#00ff00) 0, white 3081, active 4052, highlight 4052, past None, ink 39395
+PASS    D8_bb.viral-bold_act_absent        f8_active_not_style_hl       no word has CueWord.highlight: the Style highlight colour is not used for the active word (template bb.viral-bold act=#FFE14D hl=#FFE14D past=None | px: styleHL(#00ff00) 0, white 3081, active 4052, highlight 4052, past None, ink 39395)
+PASS    D8_bb.viral-bold_act_absent        f8_active_state              active-word colour #FFE14D px 4052 with highlight absent
+PASS    D8_bb.viral-bold_act_null          status                       rc=0 (BBF_OK) expected BBF_OK; result status BBF_OK; 
+PASS    D8_bb.viral-bold_act_null          png                          1080x1920 ch=4 chunks=IDAT,IEND,IHDR ink=39395 bbox=(286, 1606, 814, 1755)
+INFO    D8_bb.viral-bold_act_null          colour_census                template bb.viral-bold act=#FFE14D hl=#FFE14D past=None | px: styleHL(#00ff00) 0, white 3081, active 4052, highlight 4052, past None, ink 39395
+PASS    D8_bb.viral-bold_act_null          f8_active_not_style_hl       no word has CueWord.highlight: the Style highlight colour is not used for the active word (template bb.viral-bold act=#FFE14D hl=#FFE14D past=None | px: styleHL(#00ff00) 0, white 3081, active 4052, highlight 4052, past None, ink 39395)
+PASS    D8_bb.viral-bold_act_null          f8_active_state              active-word colour #FFE14D px 4052 with highlight null
+PASS    D8_bb.viral-bold_act_value         status                       rc=0 (BBF_OK) expected BBF_OK; result status BBF_OK; 
+PASS    D8_bb.viral-bold_act_value         png                          1080x1920 ch=4 chunks=IDAT,IEND,IHDR ink=39395 bbox=(286, 1606, 814, 1755)
+INFO    D8_bb.viral-bold_act_value         colour_census                template bb.viral-bold act=#FFE14D hl=#FFE14D past=None | px: styleHL(#00ff00) 0, white 3081, active 4052, highlight 4052, past None, ink 39395
+PASS    D8_bb.viral-bold_act_value         f8_active_not_style_hl       no word has CueWord.highlight: the Style highlight colour is not used for the active word (template bb.viral-bold act=#FFE14D hl=#FFE14D past=None | px: styleHL(#00ff00) 0, white 3081, active 4052, highlight 4052, past None, ink 39395)
+PASS    D8_bb.viral-bold_act_value         f8_active_state              active-word colour #FFE14D px 4052 with highlight value
+PASS    D8_bb.viral-bold_hl_absent         status                       rc=0 (BBF_OK) expected BBF_OK; result status BBF_OK; 
+PASS    D8_bb.viral-bold_hl_absent         png                          1080x1920 ch=4 chunks=IDAT,IEND,IHDR ink=33233 bbox=(286, 1616, 795, 1741)
+INFO    D8_bb.viral-bold_hl_absent         colour_census                template bb.viral-bold act=#FFE14D hl=#FFE14D past=None | px: styleHL(#00ff00) 0, white 4089, active 2041, highlight 2041, past None, ink 33233
+PASS    D8_bb.viral-bold_hl_null           status                       rc=0 (BBF_OK) expected BBF_OK; result status BBF_OK; 
+PASS    D8_bb.viral-bold_hl_null           png                          1080x1920 ch=4 chunks=IDAT,IEND,IHDR ink=33233 bbox=(286, 1616, 795, 1741)
+INFO    D8_bb.viral-bold_hl_null           colour_census                template bb.viral-bold act=#FFE14D hl=#FFE14D past=None | px: styleHL(#00ff00) 0, white 6005, active 0, highlight 0, past None, ink 33233
+PASS    D8_bb.viral-bold_hl_null           f8_hl_null                   highlight: null -> no Style colour and no template highlight colour on the CueWord.highlight word (template bb.viral-bold act=#FFE14D hl=#FFE14D past=None | px: styleHL(#00ff00) 0, white 6005, active 0, highlight 0, past None, ink 33233)
+PASS    D8_bb.viral-bold_hl_value          status                       rc=0 (BBF_OK) expected BBF_OK; result status BBF_OK; 
+PASS    D8_bb.viral-bold_hl_value          png                          1080x1920 ch=4 chunks=IDAT,IEND,IHDR ink=33233 bbox=(286, 1616, 795, 1741)
+INFO    D8_bb.viral-bold_hl_value          colour_census                template bb.viral-bold act=#FFE14D hl=#FFE14D past=None | px: styleHL(#00ff00) 2041, white 4089, active 0, highlight 0, past None, ink 33233
+PASS    D8_bb.viral-bold_hl_value          f8_hl_value                  highlight value -> Style colour replaces the template highlight colour (template bb.viral-bold act=#FFE14D hl=#FFE14D past=None | px: styleHL(#00ff00) 2041, white 4089, active 0, highlight 0, past None, ink 33233)
+PASS    D8_bb.viral-bold_hlp_absent        status                       rc=0 (BBF_OK) expected BBF_OK; result status BBF_OK; 
+PASS    D8_bb.viral-bold_hlp_absent        png                          1080x1920 ch=4 chunks=IDAT,IEND,IHDR ink=33233 bbox=(286, 1616, 795, 1741)
+INFO    D8_bb.viral-bold_hlp_absent        colour_census                template bb.viral-bold act=#FFE14D hl=#FFE14D past=None | px: styleHL(#00ff00) 0, white 3081, active 3028, highlight 3028, past None, ink 33233
+PASS    D8_bb.viral-bold_hlp_null          status                       rc=0 (BBF_OK) expected BBF_OK; result status BBF_OK; 
+PASS    D8_bb.viral-bold_hlp_null          png                          1080x1920 ch=4 chunks=IDAT,IEND,IHDR ink=33233 bbox=(286, 1616, 795, 1741)
+INFO    D8_bb.viral-bold_hlp_null          colour_census                template bb.viral-bold act=#FFE14D hl=#FFE14D past=None | px: styleHL(#00ff00) 0, white 6005, active 0, highlight 0, past None, ink 33233
+PASS    D8_bb.viral-bold_hlp_null          f8_hl_null                   highlight: null -> no Style colour and no template highlight colour on the CueWord.highlight word (template bb.viral-bold act=#FFE14D hl=#FFE14D past=None | px: styleHL(#00ff00) 0, white 6005, active 0, highlight 0, past None, ink 33233)
+PASS    D8_bb.viral-bold_hlp_value         status                       rc=0 (BBF_OK) expected BBF_OK; result status BBF_OK; 
+PASS    D8_bb.viral-bold_hlp_value         png                          1080x1920 ch=4 chunks=IDAT,IEND,IHDR ink=33233 bbox=(286, 1616, 795, 1741)
+INFO    D8_bb.viral-bold_hlp_value         colour_census                template bb.viral-bold act=#FFE14D hl=#FFE14D past=None | px: styleHL(#00ff00) 3028, white 3081, active 0, highlight 0, past None, ink 33233
+PASS    D8_bb.viral-bold_hlp_value         f8_hl_value                  highlight value -> Style colour replaces the template highlight colour (template bb.viral-bold act=#FFE14D hl=#FFE14D past=None | px: styleHL(#00ff00) 3028, white 3081, active 0, highlight 0, past None, ink 33233)
+PASS    D8_bb.word-pop_act_absent          status                       rc=0 (BBF_OK) expected BBF_OK; result status BBF_OK; 
+PASS    D8_bb.word-pop_act_absent          png                          1080x1920 ch=4 chunks=IDAT,IEND,IHDR ink=13272 bbox=(437, 1626, 641, 1744)
+INFO    D8_bb.word-pop_act_absent          colour_census                template bb.word-pop act=None hl=#7CF5FF past=None | px: styleHL(#00ff00) 0, white 2675, active None, highlight 0, past None, ink 13272
+PASS    D8_bb.word-pop_act_absent          f8_active_not_style_hl       no word has CueWord.highlight: the Style highlight colour is not used for the active word (template bb.word-pop act=None hl=#7CF5FF past=None | px: styleHL(#00ff00) 0, white 2675, active None, highlight 0, past None, ink 13272)
+PASS    D8_bb.word-pop_act_null            status                       rc=0 (BBF_OK) expected BBF_OK; result status BBF_OK; 
+PASS    D8_bb.word-pop_act_null            png                          1080x1920 ch=4 chunks=IDAT,IEND,IHDR ink=13272 bbox=(437, 1626, 641, 1744)
+INFO    D8_bb.word-pop_act_null            colour_census                template bb.word-pop act=None hl=#7CF5FF past=None | px: styleHL(#00ff00) 0, white 2675, active None, highlight 0, past None, ink 13272
+PASS    D8_bb.word-pop_act_null            f8_active_not_style_hl       no word has CueWord.highlight: the Style highlight colour is not used for the active word (template bb.word-pop act=None hl=#7CF5FF past=None | px: styleHL(#00ff00) 0, white 2675, active None, highlight 0, past None, ink 13272)
+PASS    D8_bb.word-pop_act_value           status                       rc=0 (BBF_OK) expected BBF_OK; result status BBF_OK; 
+PASS    D8_bb.word-pop_act_value           png                          1080x1920 ch=4 chunks=IDAT,IEND,IHDR ink=13272 bbox=(437, 1626, 641, 1744)
+INFO    D8_bb.word-pop_act_value           colour_census                template bb.word-pop act=None hl=#7CF5FF past=None | px: styleHL(#00ff00) 0, white 2675, active None, highlight 0, past None, ink 13272
+PASS    D8_bb.word-pop_act_value           f8_active_not_style_hl       no word has CueWord.highlight: the Style highlight colour is not used for the active word (template bb.word-pop act=None hl=#7CF5FF past=None | px: styleHL(#00ff00) 0, white 2675, active None, highlight 0, past None, ink 13272)
+PASS    D8_bb.word-pop_hl_absent           status                       rc=0 (BBF_OK) expected BBF_OK; result status BBF_OK; 
+PASS    D8_bb.word-pop_hl_absent           png                          1080x1920 ch=4 chunks=IDAT,IEND,IHDR ink=13272 bbox=(437, 1626, 641, 1744)
+INFO    D8_bb.word-pop_hl_absent           colour_census                template bb.word-pop act=None hl=#7CF5FF past=None | px: styleHL(#00ff00) 0, white 2675, active None, highlight 0, past None, ink 13272
+INFO    D8_bb.word-pop_hl_absent           f8_hl_word_not_displayed     the highlighted word is upcoming at t and this template does not display upcoming words; see the hlp scene (template bb.word-pop act=None hl=#7CF5FF past=None | px: styleHL(#00ff00) 0, white 2675, active None, highlight 0, past None, ink 13272)
+PASS    D8_bb.word-pop_hl_null             status                       rc=0 (BBF_OK) expected BBF_OK; result status BBF_OK; 
+PASS    D8_bb.word-pop_hl_null             png                          1080x1920 ch=4 chunks=IDAT,IEND,IHDR ink=13272 bbox=(437, 1626, 641, 1744)
+INFO    D8_bb.word-pop_hl_null             colour_census                template bb.word-pop act=None hl=#7CF5FF past=None | px: styleHL(#00ff00) 0, white 2675, active None, highlight 0, past None, ink 13272
+INFO    D8_bb.word-pop_hl_null             f8_hl_word_not_displayed     the highlighted word is upcoming at t and this template does not display upcoming words; see the hlp scene (template bb.word-pop act=None hl=#7CF5FF past=None | px: styleHL(#00ff00) 0, white 2675, active None, highlight 0, past None, ink 13272)
+PASS    D8_bb.word-pop_hl_value            status                       rc=0 (BBF_OK) expected BBF_OK; result status BBF_OK; 
+PASS    D8_bb.word-pop_hl_value            png                          1080x1920 ch=4 chunks=IDAT,IEND,IHDR ink=13272 bbox=(437, 1626, 641, 1744)
+INFO    D8_bb.word-pop_hl_value            colour_census                template bb.word-pop act=None hl=#7CF5FF past=None | px: styleHL(#00ff00) 0, white 2675, active None, highlight 0, past None, ink 13272
+INFO    D8_bb.word-pop_hl_value            f8_hl_word_not_displayed     the highlighted word is upcoming at t and this template does not display upcoming words; see the hlp scene (template bb.word-pop act=None hl=#7CF5FF past=None | px: styleHL(#00ff00) 0, white 2675, active None, highlight 0, past None, ink 13272)
+PASS    D8_bb.word-pop_hlp_absent          status                       rc=0 (BBF_OK) expected BBF_OK; result status BBF_OK; 
+PASS    D8_bb.word-pop_hlp_absent          png                          1080x1920 ch=4 chunks=IDAT,IEND,IHDR ink=16522 bbox=(425, 1620, 653, 1752)
+INFO    D8_bb.word-pop_hlp_absent          colour_census                template bb.word-pop act=None hl=#7CF5FF past=None | px: styleHL(#00ff00) 0, white 0, active None, highlight 3611, past None, ink 16522
+PASS    D8_bb.word-pop_hlp_absent          f8_hl_absent                 highlight absent -> template highlight colour (template bb.word-pop act=None hl=#7CF5FF past=None | px: styleHL(#00ff00) 0, white 0, active None, highlight 3611, past None, ink 16522)
+PASS    D8_bb.word-pop_hlp_null            status                       rc=0 (BBF_OK) expected BBF_OK; result status BBF_OK; 
+PASS    D8_bb.word-pop_hlp_null            png                          1080x1920 ch=4 chunks=IDAT,IEND,IHDR ink=16522 bbox=(425, 1620, 653, 1752)
+INFO    D8_bb.word-pop_hlp_null            colour_census                template bb.word-pop act=None hl=#7CF5FF past=None | px: styleHL(#00ff00) 0, white 3423, active None, highlight 0, past None, ink 16522
+PASS    D8_bb.word-pop_hlp_null            f8_hl_null                   highlight: null -> no Style colour and no template highlight colour on the CueWord.highlight word (template bb.word-pop act=None hl=#7CF5FF past=None | px: styleHL(#00ff00) 0, white 3423, active None, highlight 0, past None, ink 16522)
+PASS    D8_bb.word-pop_hlp_value           status                       rc=0 (BBF_OK) expected BBF_OK; result status BBF_OK; 
+PASS    D8_bb.word-pop_hlp_value           png                          1080x1920 ch=4 chunks=IDAT,IEND,IHDR ink=16522 bbox=(425, 1620, 653, 1752)
+INFO    D8_bb.word-pop_hlp_value           colour_census                template bb.word-pop act=None hl=#7CF5FF past=None | px: styleHL(#00ff00) 3611, white 0, active None, highlight 0, past None, ink 16522
+PASS    D8_bb.word-pop_hlp_value           f8_hl_value                  highlight value -> Style colour replaces the template highlight colour (template bb.word-pop act=None hl=#7CF5FF past=None | px: styleHL(#00ff00) 3611, white 0, active None, highlight 0, past None, ink 16522)
+PASS    D8_bb.animated-pill_act_absent     status                       rc=0 (BBF_OK) expected BBF_OK; result status BBF_OK; 
+PASS    D8_bb.animated-pill_act_absent     png                          1080x1920 ch=4 chunks=IDAT,IEND,IHDR ink=34284 bbox=(302, 1595, 802, 1721)
+INFO    D8_bb.animated-pill_act_absent     colour_census                template bb.animated-pill act=#111111 hl=None past=None | px: styleHL(#00ff00) 0, white 3200, active 3385, highlight None, past None, ink 34284
+PASS    D8_bb.animated-pill_act_absent     f8_active_not_style_hl       no word has CueWord.highlight: the Style highlight colour is not used for the active word (template bb.animated-pill act=#111111 hl=None past=None | px: styleHL(#00ff00) 0, white 3200, active 3385, highlight None, past None, ink 34284)
+PASS    D8_bb.animated-pill_act_absent     f8_active_state              active-word colour #111111 px 3385 with highlight absent
+PASS    D8_bb.animated-pill_act_null       status                       rc=0 (BBF_OK) expected BBF_OK; result status BBF_OK; 
+PASS    D8_bb.animated-pill_act_null       png                          1080x1920 ch=4 chunks=IDAT,IEND,IHDR ink=34284 bbox=(302, 1595, 802, 1721)
+INFO    D8_bb.animated-pill_act_null       colour_census                template bb.animated-pill act=#111111 hl=None past=None | px: styleHL(#00ff00) 0, white 3200, active 3385, highlight None, past None, ink 34284
+PASS    D8_bb.animated-pill_act_null       f8_active_not_style_hl       no word has CueWord.highlight: the Style highlight colour is not used for the active word (template bb.animated-pill act=#111111 hl=None past=None | px: styleHL(#00ff00) 0, white 3200, active 3385, highlight None, past None, ink 34284)
+PASS    D8_bb.animated-pill_act_null       f8_active_state              active-word colour #111111 px 3385 with highlight null
+PASS    D8_bb.animated-pill_act_value      status                       rc=0 (BBF_OK) expected BBF_OK; result status BBF_OK; 
+PASS    D8_bb.animated-pill_act_value      png                          1080x1920 ch=4 chunks=IDAT,IEND,IHDR ink=34284 bbox=(302, 1595, 802, 1721)
+INFO    D8_bb.animated-pill_act_value      colour_census                template bb.animated-pill act=#111111 hl=None past=None | px: styleHL(#00ff00) 0, white 3200, active 3385, highlight None, past None, ink 34284
+PASS    D8_bb.animated-pill_act_value      f8_active_not_style_hl       no word has CueWord.highlight: the Style highlight colour is not used for the active word (template bb.animated-pill act=#111111 hl=None past=None | px: styleHL(#00ff00) 0, white 3200, active 3385, highlight None, past None, ink 34284)
+PASS    D8_bb.animated-pill_act_value      f8_active_state              active-word colour #111111 px 3385 with highlight value
+PASS    D8_bb.animated-pill_hl_absent      status                       rc=0 (BBF_OK) expected BBF_OK; result status BBF_OK; 
+PASS    D8_bb.animated-pill_hl_absent      png                          1080x1920 ch=4 chunks=IDAT,IEND,IHDR ink=14580 bbox=(302, 1616, 779, 1717)
+INFO    D8_bb.animated-pill_hl_absent      colour_census                template bb.animated-pill act=#111111 hl=None past=None | px: styleHL(#00ff00) 0, white 6216, active 0, highlight None, past None, ink 14580
+PASS    D8_bb.animated-pill_hl_null        status                       rc=0 (BBF_OK) expected BBF_OK; result status BBF_OK; 
+PASS    D8_bb.animated-pill_hl_null        png                          1080x1920 ch=4 chunks=IDAT,IEND,IHDR ink=14580 bbox=(302, 1616, 779, 1717)
+INFO    D8_bb.animated-pill_hl_null        colour_census                template bb.animated-pill act=#111111 hl=None past=None | px: styleHL(#00ff00) 0, white 6216, active 0, highlight None, past None, ink 14580
+PASS    D8_bb.animated-pill_hl_null        f8_hl_null                   highlight: null -> no Style colour and no template highlight colour on the CueWord.highlight word (template bb.animated-pill act=#111111 hl=None past=None | px: styleHL(#00ff00) 0, white 6216, active 0, highlight None, past None, ink 14580)
+PASS    D8_bb.animated-pill_hl_value       status                       rc=0 (BBF_OK) expected BBF_OK; result status BBF_OK; 
+PASS    D8_bb.animated-pill_hl_value       png                          1080x1920 ch=4 chunks=IDAT,IEND,IHDR ink=14580 bbox=(302, 1616, 779, 1717)
+INFO    D8_bb.animated-pill_hl_value       colour_census                template bb.animated-pill act=#111111 hl=None past=None | px: styleHL(#00ff00) 2020, white 4237, active 0, highlight None, past None, ink 14580
+PASS    D8_bb.animated-pill_hl_value       f8_hl_value_no_state         template has no states.highlight; Style highlight px 2020
+PASS    D8_bb.animated-pill_hlp_absent     status                       rc=0 (BBF_OK) expected BBF_OK; result status BBF_OK; 
+PASS    D8_bb.animated-pill_hlp_absent     png                          1080x1920 ch=4 chunks=IDAT,IEND,IHDR ink=14580 bbox=(302, 1616, 779, 1717)
+INFO    D8_bb.animated-pill_hlp_absent     colour_census                template bb.animated-pill act=#111111 hl=None past=None | px: styleHL(#00ff00) 0, white 6216, active 0, highlight None, past None, ink 14580
+PASS    D8_bb.animated-pill_hlp_null       status                       rc=0 (BBF_OK) expected BBF_OK; result status BBF_OK; 
+PASS    D8_bb.animated-pill_hlp_null       png                          1080x1920 ch=4 chunks=IDAT,IEND,IHDR ink=14580 bbox=(302, 1616, 779, 1717)
+INFO    D8_bb.animated-pill_hlp_null       colour_census                template bb.animated-pill act=#111111 hl=None past=None | px: styleHL(#00ff00) 0, white 6216, active 0, highlight None, past None, ink 14580
+PASS    D8_bb.animated-pill_hlp_null       f8_hl_null                   highlight: null -> no Style colour and no template highlight colour on the CueWord.highlight word (template bb.animated-pill act=#111111 hl=None past=None | px: styleHL(#00ff00) 0, white 6216, active 0, highlight None, past None, ink 14580)
+PASS    D8_bb.animated-pill_hlp_value      status                       rc=0 (BBF_OK) expected BBF_OK; result status BBF_OK; 
+PASS    D8_bb.animated-pill_hlp_value      png                          1080x1920 ch=4 chunks=IDAT,IEND,IHDR ink=14580 bbox=(302, 1616, 779, 1717)
+INFO    D8_bb.animated-pill_hlp_value      colour_census                template bb.animated-pill act=#111111 hl=None past=None | px: styleHL(#00ff00) 3093, white 3200, active 0, highlight None, past None, ink 14580
+PASS    D8_bb.animated-pill_hlp_value      f8_hl_value_no_state         template has no states.highlight; Style highlight px 3093
+PASS    D8_bb.karaoke_act_absent           status                       rc=0 (BBF_OK) expected BBF_OK; result status BBF_OK; 
+PASS    D8_bb.karaoke_act_absent           png                          1080x1920 ch=4 chunks=IDAT,IEND,IHDR ink=20037 bbox=(301, 1619, 780, 1726)
+INFO    D8_bb.karaoke_act_absent           colour_census                template bb.karaoke act=None hl=None past=#00E0A4 | px: styleHL(#00ff00) 0, white 4521, active None, highlight None, past 1389, ink 20037
+PASS    D8_bb.karaoke_act_absent           f8_active_not_style_hl       no word has CueWord.highlight: the Style highlight colour is not used for the active word (template bb.karaoke act=None hl=None past=#00E0A4 | px: styleHL(#00ff00) 0, white 4521, active None, highlight None, past 1389, ink 20037)
+PASS    D8_bb.karaoke_act_null             status                       rc=0 (BBF_OK) expected BBF_OK; result status BBF_OK; 
+PASS    D8_bb.karaoke_act_null             png                          1080x1920 ch=4 chunks=IDAT,IEND,IHDR ink=20037 bbox=(301, 1619, 780, 1726)
+INFO    D8_bb.karaoke_act_null             colour_census                template bb.karaoke act=None hl=None past=#00E0A4 | px: styleHL(#00ff00) 0, white 4521, active None, highlight None, past 1389, ink 20037
+PASS    D8_bb.karaoke_act_null             f8_active_not_style_hl       no word has CueWord.highlight: the Style highlight colour is not used for the active word (template bb.karaoke act=None hl=None past=#00E0A4 | px: styleHL(#00ff00) 0, white 4521, active None, highlight None, past 1389, ink 20037)
+PASS    D8_bb.karaoke_act_value            status                       rc=0 (BBF_OK) expected BBF_OK; result status BBF_OK; 
+PASS    D8_bb.karaoke_act_value            png                          1080x1920 ch=4 chunks=IDAT,IEND,IHDR ink=20037 bbox=(301, 1619, 780, 1726)
+INFO    D8_bb.karaoke_act_value            colour_census                template bb.karaoke act=None hl=None past=#00E0A4 | px: styleHL(#00ff00) 0, white 4521, active None, highlight None, past 1389, ink 20037
+PASS    D8_bb.karaoke_act_value            f8_active_not_style_hl       no word has CueWord.highlight: the Style highlight colour is not used for the active word (template bb.karaoke act=None hl=None past=#00E0A4 | px: styleHL(#00ff00) 0, white 4521, active None, highlight None, past 1389, ink 20037)
+PASS    D8_bb.karaoke_hl_absent            status                       rc=0 (BBF_OK) expected BBF_OK; result status BBF_OK; 
+PASS    D8_bb.karaoke_hl_absent            png                          1080x1920 ch=4 chunks=IDAT,IEND,IHDR ink=20037 bbox=(301, 1619, 780, 1726)
+INFO    D8_bb.karaoke_hl_absent            colour_census                template bb.karaoke act=None hl=None past=#00E0A4 | px: styleHL(#00ff00) 0, white 3055, active None, highlight None, past 2956, ink 20037
+PASS    D8_bb.karaoke_hl_null              status                       rc=0 (BBF_OK) expected BBF_OK; result status BBF_OK; 
+PASS    D8_bb.karaoke_hl_null              png                          1080x1920 ch=4 chunks=IDAT,IEND,IHDR ink=20037 bbox=(301, 1619, 780, 1726)
+INFO    D8_bb.karaoke_hl_null              colour_census                template bb.karaoke act=None hl=None past=#00E0A4 | px: styleHL(#00ff00) 0, white 3055, active None, highlight None, past 2956, ink 20037
+PASS    D8_bb.karaoke_hl_null              f8_hl_null                   highlight: null -> no Style colour and no template highlight colour on the CueWord.highlight word (template bb.karaoke act=None hl=None past=#00E0A4 | px: styleHL(#00ff00) 0, white 3055, active None, highlight None, past 2956, ink 20037)
+PASS    D8_bb.karaoke_hl_value             status                       rc=0 (BBF_OK) expected BBF_OK; result status BBF_OK; 
+PASS    D8_bb.karaoke_hl_value             png                          1080x1920 ch=4 chunks=IDAT,IEND,IHDR ink=20037 bbox=(301, 1619, 780, 1726)
+INFO    D8_bb.karaoke_hl_value             colour_census                template bb.karaoke act=None hl=None past=#00E0A4 | px: styleHL(#00ff00) 1945, white 1182, active None, highlight None, past 2956, ink 20037
+PASS    D8_bb.karaoke_hl_value             f8_hl_value_no_state         template has no states.highlight; Style highlight px 1945
+PASS    D8_bb.karaoke_hlp_absent           status                       rc=0 (BBF_OK) expected BBF_OK; result status BBF_OK; 
+PASS    D8_bb.karaoke_hlp_absent           png                          1080x1920 ch=4 chunks=IDAT,IEND,IHDR ink=20037 bbox=(301, 1619, 780, 1726)
+INFO    D8_bb.karaoke_hlp_absent           colour_census                template bb.karaoke act=None hl=None past=#00E0A4 | px: styleHL(#00ff00) 0, white 3055, active None, highlight None, past 2956, ink 20037
+PASS    D8_bb.karaoke_hlp_null             status                       rc=0 (BBF_OK) expected BBF_OK; result status BBF_OK; 
+PASS    D8_bb.karaoke_hlp_null             png                          1080x1920 ch=4 chunks=IDAT,IEND,IHDR ink=20037 bbox=(301, 1619, 780, 1726)
+INFO    D8_bb.karaoke_hlp_null             colour_census                template bb.karaoke act=None hl=None past=#00E0A4 | px: styleHL(#00ff00) 0, white 3055, active None, highlight None, past 2956, ink 20037
+PASS    D8_bb.karaoke_hlp_null             f8_hl_null                   highlight: null -> no Style colour and no template highlight colour on the CueWord.highlight word (template bb.karaoke act=None hl=None past=#00E0A4 | px: styleHL(#00ff00) 0, white 3055, active None, highlight None, past 2956, ink 20037)
+PASS    D8_bb.karaoke_hlp_value            status                       rc=0 (BBF_OK) expected BBF_OK; result status BBF_OK; 
+PASS    D8_bb.karaoke_hlp_value            png                          1080x1920 ch=4 chunks=IDAT,IEND,IHDR ink=20037 bbox=(301, 1619, 780, 1726)
+INFO    D8_bb.karaoke_hlp_value            colour_census                template bb.karaoke act=None hl=None past=#00E0A4 | px: styleHL(#00ff00) 0, white 3055, active None, highlight None, past 2956, ink 20037
+INFO    D8_bb.karaoke_hlp_value            f8_hl_value_no_state         template has no states.highlight; Style highlight px 0
+PASS    D8_bb.phrase-stacking_act_absent   status                       rc=0 (BBF_OK) expected BBF_OK; result status BBF_OK; 
+PASS    D8_bb.phrase-stacking_act_absent   png                          1080x1920 ch=4 chunks=IDAT,IEND,IHDR ink=9324 bbox=(768, 1630, 962, 1737)
+INFO    D8_bb.phrase-stacking_act_absent   colour_census                template bb.phrase-stacking act=None hl=#00F5D4 past=None | px: styleHL(#00ff00) 0, white 2762, active None, highlight 0, past None, ink 9324
+PASS    D8_bb.phrase-stacking_act_absent   f8_active_not_style_hl       no word has CueWord.highlight: the Style highlight colour is not used for the active word (template bb.phrase-stacking act=None hl=#00F5D4 past=None | px: styleHL(#00ff00) 0, white 2762, active None, highlight 0, past None, ink 9324)
+PASS    D8_bb.phrase-stacking_act_null     status                       rc=0 (BBF_OK) expected BBF_OK; result status BBF_OK; 
+PASS    D8_bb.phrase-stacking_act_null     png                          1080x1920 ch=4 chunks=IDAT,IEND,IHDR ink=9324 bbox=(768, 1630, 962, 1737)
+INFO    D8_bb.phrase-stacking_act_null     colour_census                template bb.phrase-stacking act=None hl=#00F5D4 past=None | px: styleHL(#00ff00) 0, white 2762, active None, highlight 0, past None, ink 9324
+PASS    D8_bb.phrase-stacking_act_null     f8_active_not_style_hl       no word has CueWord.highlight: the Style highlight colour is not used for the active word (template bb.phrase-stacking act=None hl=#00F5D4 past=None | px: styleHL(#00ff00) 0, white 2762, active None, highlight 0, past None, ink 9324)
+PASS    D8_bb.phrase-stacking_act_value    status                       rc=0 (BBF_OK) expected BBF_OK; result status BBF_OK; 
+PASS    D8_bb.phrase-stacking_act_value    png                          1080x1920 ch=4 chunks=IDAT,IEND,IHDR ink=9324 bbox=(768, 1630, 962, 1737)
+INFO    D8_bb.phrase-stacking_act_value    colour_census                template bb.phrase-stacking act=None hl=#00F5D4 past=None | px: styleHL(#00ff00) 0, white 2762, active None, highlight 0, past None, ink 9324
+PASS    D8_bb.phrase-stacking_act_value    f8_active_not_style_hl       no word has CueWord.highlight: the Style highlight colour is not used for the active word (template bb.phrase-stacking act=None hl=#00F5D4 past=None | px: styleHL(#00ff00) 0, white 2762, active None, highlight 0, past None, ink 9324)
+PASS    D8_bb.phrase-stacking_hl_absent    status                       rc=0 (BBF_OK) expected BBF_OK; result status BBF_OK; 
+PASS    D8_bb.phrase-stacking_hl_absent    png                          1080x1920 ch=4 chunks=IDAT,IEND,IHDR ink=9323 bbox=(768, 1468, 962, 1575)
+INFO    D8_bb.phrase-stacking_hl_absent    colour_census                template bb.phrase-stacking act=None hl=#00F5D4 past=None | px: styleHL(#00ff00) 0, white 2714, active None, highlight 0, past None, ink 9323
+INFO    D8_bb.phrase-stacking_hl_absent    f8_hl_word_not_displayed     the highlighted word is upcoming at t and this template does not display upcoming words; see the hlp scene (template bb.phrase-stacking act=None hl=#00F5D4 past=None | px: styleHL(#00ff00) 0, white 2714, active None, highlight 0, past None, ink 9323)
+PASS    D8_bb.phrase-stacking_hl_null      status                       rc=0 (BBF_OK) expected BBF_OK; result status BBF_OK; 
+PASS    D8_bb.phrase-stacking_hl_null      png                          1080x1920 ch=4 chunks=IDAT,IEND,IHDR ink=9323 bbox=(768, 1468, 962, 1575)
+INFO    D8_bb.phrase-stacking_hl_null      colour_census                template bb.phrase-stacking act=None hl=#00F5D4 past=None | px: styleHL(#00ff00) 0, white 2714, active None, highlight 0, past None, ink 9323
+INFO    D8_bb.phrase-stacking_hl_null      f8_hl_word_not_displayed     the highlighted word is upcoming at t and this template does not display upcoming words; see the hlp scene (template bb.phrase-stacking act=None hl=#00F5D4 past=None | px: styleHL(#00ff00) 0, white 2714, active None, highlight 0, past None, ink 9323)
+PASS    D8_bb.phrase-stacking_hl_value     status                       rc=0 (BBF_OK) expected BBF_OK; result status BBF_OK; 
+PASS    D8_bb.phrase-stacking_hl_value     png                          1080x1920 ch=4 chunks=IDAT,IEND,IHDR ink=9323 bbox=(768, 1468, 962, 1575)
+INFO    D8_bb.phrase-stacking_hl_value     colour_census                template bb.phrase-stacking act=None hl=#00F5D4 past=None | px: styleHL(#00ff00) 0, white 2714, active None, highlight 0, past None, ink 9323
+INFO    D8_bb.phrase-stacking_hl_value     f8_hl_word_not_displayed     the highlighted word is upcoming at t and this template does not display upcoming words; see the hlp scene (template bb.phrase-stacking act=None hl=#00F5D4 past=None | px: styleHL(#00ff00) 0, white 2714, active None, highlight 0, past None, ink 9323)
+PASS    D8_bb.phrase-stacking_hlp_absent   status                       rc=0 (BBF_OK) expected BBF_OK; result status BBF_OK; 
+PASS    D8_bb.phrase-stacking_hlp_absent   png                          1080x1920 ch=4 chunks=IDAT,IEND,IHDR ink=22323 bbox=(653, 1471, 963, 1641)
+INFO    D8_bb.phrase-stacking_hlp_absent   colour_census                template bb.phrase-stacking act=None hl=#00F5D4 past=None | px: styleHL(#00ff00) 0, white 0, active None, highlight 7976, past None, ink 22323
+PASS    D8_bb.phrase-stacking_hlp_absent   f8_hl_absent                 highlight absent -> template highlight colour (template bb.phrase-stacking act=None hl=#00F5D4 past=None | px: styleHL(#00ff00) 0, white 0, active None, highlight 7976, past None, ink 22323)
+PASS    D8_bb.phrase-stacking_hlp_null     status                       rc=0 (BBF_OK) expected BBF_OK; result status BBF_OK; 
+PASS    D8_bb.phrase-stacking_hlp_null     png                          1080x1920 ch=4 chunks=IDAT,IEND,IHDR ink=22323 bbox=(653, 1471, 963, 1641)
+INFO    D8_bb.phrase-stacking_hlp_null     colour_census                template bb.phrase-stacking act=None hl=#00F5D4 past=None | px: styleHL(#00ff00) 0, white 7720, active None, highlight 0, past None, ink 22323
+PASS    D8_bb.phrase-stacking_hlp_null     f8_hl_null                   highlight: null -> no Style colour and no template highlight colour on the CueWord.highlight word (template bb.phrase-stacking act=None hl=#00F5D4 past=None | px: styleHL(#00ff00) 0, white 7720, active None, highlight 0, past None, ink 22323)
+PASS    D8_bb.phrase-stacking_hlp_value    status                       rc=0 (BBF_OK) expected BBF_OK; result status BBF_OK; 
+PASS    D8_bb.phrase-stacking_hlp_value    png                          1080x1920 ch=4 chunks=IDAT,IEND,IHDR ink=22323 bbox=(653, 1471, 963, 1641)
+INFO    D8_bb.phrase-stacking_hlp_value    colour_census                template bb.phrase-stacking act=None hl=#00F5D4 past=None | px: styleHL(#00ff00) 7961, white 0, active None, highlight 0, past None, ink 22323
+PASS    D8_bb.phrase-stacking_hlp_value    f8_hl_value                  highlight value -> Style colour replaces the template highlight colour (template bb.phrase-stacking act=None hl=#00F5D4 past=None | px: styleHL(#00ff00) 7961, white 0, active None, highlight 0, past None, ink 22323)
+PASS    D8_bb.neon-glow_act_absent         status                       rc=0 (BBF_OK) expected BBF_OK; result status BBF_OK; 
+PASS    D8_bb.neon-glow_act_absent         png                          1080x1920 ch=4 chunks=IDAT,IEND,IHDR ink=33965 bbox=(303, 1610, 778, 1732)
+INFO    D8_bb.neon-glow_act_absent         colour_census                template bb.neon-glow act=#FFFFFF hl=None past=None | px: styleHL(#00ff00) 0, white 6204, active 6367, highlight None, past None, ink 33965
+PASS    D8_bb.neon-glow_act_absent         f8_active_not_style_hl       no word has CueWord.highlight: the Style highlight colour is not used for the active word (template bb.neon-glow act=#FFFFFF hl=None past=None | px: styleHL(#00ff00) 0, white 6204, active 6367, highlight None, past None, ink 33965)
+PASS    D8_bb.neon-glow_act_null           status                       rc=0 (BBF_OK) expected BBF_OK; result status BBF_OK; 
+PASS    D8_bb.neon-glow_act_null           png                          1080x1920 ch=4 chunks=IDAT,IEND,IHDR ink=33965 bbox=(303, 1610, 778, 1732)
+INFO    D8_bb.neon-glow_act_null           colour_census                template bb.neon-glow act=#FFFFFF hl=None past=None | px: styleHL(#00ff00) 0, white 6204, active 6367, highlight None, past None, ink 33965
+PASS    D8_bb.neon-glow_act_null           f8_active_not_style_hl       no word has CueWord.highlight: the Style highlight colour is not used for the active word (template bb.neon-glow act=#FFFFFF hl=None past=None | px: styleHL(#00ff00) 0, white 6204, active 6367, highlight None, past None, ink 33965)
+PASS    D8_bb.neon-glow_act_value          status                       rc=0 (BBF_OK) expected BBF_OK; result status BBF_OK; 
+PASS    D8_bb.neon-glow_act_value          png                          1080x1920 ch=4 chunks=IDAT,IEND,IHDR ink=33965 bbox=(303, 1610, 778, 1732)
+INFO    D8_bb.neon-glow_act_value          colour_census                template bb.neon-glow act=#FFFFFF hl=None past=None | px: styleHL(#00ff00) 0, white 6204, active 6367, highlight None, past None, ink 33965
+PASS    D8_bb.neon-glow_act_value          f8_active_not_style_hl       no word has CueWord.highlight: the Style highlight colour is not used for the active word (template bb.neon-glow act=#FFFFFF hl=None past=None | px: styleHL(#00ff00) 0, white 6204, active 6367, highlight None, past None, ink 33965)
+PASS    D8_bb.neon-glow_hl_absent          status                       rc=0 (BBF_OK) expected BBF_OK; result status BBF_OK; 
+PASS    D8_bb.neon-glow_hl_absent          png                          1080x1920 ch=4 chunks=IDAT,IEND,IHDR ink=33952 bbox=(303, 1610, 778, 1732)
+INFO    D8_bb.neon-glow_hl_absent          colour_census                template bb.neon-glow act=#FFFFFF hl=None past=None | px: styleHL(#00ff00) 0, white 5767, active 6028, highlight None, past None, ink 33952
+PASS    D8_bb.neon-glow_hl_null            status                       rc=0 (BBF_OK) expected BBF_OK; result status BBF_OK; 
+PASS    D8_bb.neon-glow_hl_null            png                          1080x1920 ch=4 chunks=IDAT,IEND,IHDR ink=33952 bbox=(303, 1610, 778, 1732)
+INFO    D8_bb.neon-glow_hl_null            colour_census                template bb.neon-glow act=#FFFFFF hl=None past=None | px: styleHL(#00ff00) 0, white 5767, active 6028, highlight None, past None, ink 33952
+PASS    D8_bb.neon-glow_hl_null            f8_hl_null                   highlight: null -> no Style colour and no template highlight colour on the CueWord.highlight word (template bb.neon-glow act=#FFFFFF hl=None past=None | px: styleHL(#00ff00) 0, white 5767, active 6028, highlight None, past None, ink 33952)
+PASS    D8_bb.neon-glow_hl_value           status                       rc=0 (BBF_OK) expected BBF_OK; result status BBF_OK; 
+PASS    D8_bb.neon-glow_hl_value           png                          1080x1920 ch=4 chunks=IDAT,IEND,IHDR ink=33952 bbox=(303, 1610, 778, 1732)
+INFO    D8_bb.neon-glow_hl_value           colour_census                template bb.neon-glow act=#FFFFFF hl=None past=None | px: styleHL(#00ff00) 1909, white 3912, active 4119, highlight None, past None, ink 33952
+PASS    D8_bb.neon-glow_hl_value           f8_hl_value_no_state         template has no states.highlight; Style highlight px 1909
+PASS    D8_bb.neon-glow_hlp_absent         status                       rc=0 (BBF_OK) expected BBF_OK; result status BBF_OK; 
+PASS    D8_bb.neon-glow_hlp_absent         png                          1080x1920 ch=4 chunks=IDAT,IEND,IHDR ink=33952 bbox=(303, 1610, 778, 1732)
+INFO    D8_bb.neon-glow_hlp_absent         colour_census                template bb.neon-glow act=#FFFFFF hl=None past=None | px: styleHL(#00ff00) 0, white 5767, active 6028, highlight None, past None, ink 33952
+PASS    D8_bb.neon-glow_hlp_null           status                       rc=0 (BBF_OK) expected BBF_OK; result status BBF_OK; 
+PASS    D8_bb.neon-glow_hlp_null           png                          1080x1920 ch=4 chunks=IDAT,IEND,IHDR ink=33952 bbox=(303, 1610, 778, 1732)
+INFO    D8_bb.neon-glow_hlp_null           colour_census                template bb.neon-glow act=#FFFFFF hl=None past=None | px: styleHL(#00ff00) 0, white 5767, active 6028, highlight None, past None, ink 33952
+PASS    D8_bb.neon-glow_hlp_null           f8_hl_null                   highlight: null -> no Style colour and no template highlight colour on the CueWord.highlight word (template bb.neon-glow act=#FFFFFF hl=None past=None | px: styleHL(#00ff00) 0, white 5767, active 6028, highlight None, past None, ink 33952)
+PASS    D8_bb.neon-glow_hlp_value          status                       rc=0 (BBF_OK) expected BBF_OK; result status BBF_OK; 
+PASS    D8_bb.neon-glow_hlp_value          png                          1080x1920 ch=4 chunks=IDAT,IEND,IHDR ink=33952 bbox=(303, 1610, 778, 1732)
+INFO    D8_bb.neon-glow_hlp_value          colour_census                template bb.neon-glow act=#FFFFFF hl=None past=None | px: styleHL(#00ff00) 2931, white 3004, active 3097, highlight None, past None, ink 33952
+PASS    D8_bb.neon-glow_hlp_value          f8_hl_value_no_state         template has no states.highlight; Style highlight px 2931

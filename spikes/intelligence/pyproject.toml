@@ -1,0 +1,14 @@
+[project]
+name = "blueberry-intel-spike"
+version = "0.1.0"
+description = "Blueberry Phase 01C feasibility spike: AI agent, discovery, director, adaptive strategy and cost model (NOT production)."
+requires-python = ">=3.11"
+dependencies = ["pydantic==2.10.6"]
+
+[project.optional-dependencies]
+test = ["pytest==8.3.4"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q -p no:cacheprovider"
+markers = ["live: requires live provider credentials (never run in ordinary CI)"]

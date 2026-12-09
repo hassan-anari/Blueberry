@@ -1,0 +1,88 @@
+{
+ "_provenance": "Images downloaded 2026-12-04 from Wikimedia Commons, each marked CC0 1.0 (public domain dedication) on its file page; 960px thumbnails. Ground-truth annotations written manually by the Phase 01C agent by viewing the image; they label what is and is NOT determinable from the image.",
+ "locations": [
+  {
+   "location_id": "loc-corner",
+   "file": "loc-corner.jpg",
+   "sha256": "87515f79219b83ecddab62bcec03ee71852086131c38257d1d9ca7a2a5483a08",
+   "source": "https://commons.wikimedia.org/wiki/File:Cozy_coffee_shop_corner_(Unsplash).jpg",
+   "license": "CC0 1.0",
+   "ground_truth": {
+    "observable": {
+     "natural_light_source": "large windows with partially open horizontal blinds; direct sun patches on stool and counter",
+     "surface": "narrow wooden window counter with small potted plant",
+     "seating": "two metal bar stools with round cushioned seats",
+     "background": "window/street view through glass; dark green wall below counter",
+     "door": "glazed wooden door at left"
+    },
+    "not_determinable": [
+     "room dimensions",
+     "exact light level (lux) or color temperature over the day",
+     "ambient/street noise level",
+     "power outlet locations",
+     "whether filming is permitted",
+     "time of day consistency of sun patches"
+    ],
+    "expected_risks": [
+     "strong backlight from windows can silhouette a face",
+     "moving sun patches change exposure across takes",
+     "glass reflections"
+    ]
+   }
+  },
+  {
+   "location_id": "loc-counter",
+   "file": "loc-counter.jpg",
+   "sha256": "eec760d1d50ac8d484dcc08756c9d78c576eef9aeca35fc6ccc17fc400c40382",
+   "source": "https://commons.wikimedia.org/wiki/File:Coffee_House_1.JPG",
+   "license": "CC0 1.0",
+   "ground_truth": {
+    "observable": {
+     "artificial_light": "ceiling track spotlights",
+     "natural_light_source": "window with vertical blinds at right",
+     "surface": "dark wooden service counter and high table",
+     "background": "chalkboard menus, syrup bottles, coffee bean dispensers, branded floor mat",
+     "seating": "two bar stools"
+    },
+    "not_determinable": [
+     "room dimensions",
+     "exact light level",
+     "ambient noise from refrigerators/grinders",
+     "third-party trademarks clearance",
+     "customer presence during shoot"
+    ],
+    "expected_risks": [
+     "busy background with readable signage/trademarks",
+     "mixed color temperature (tungsten spots + daylight)",
+     "refrigerator hum likely but unverified"
+    ]
+   }
+  },
+  {
+   "location_id": "loc-interior",
+   "file": "loc-interior.jpg",
+   "sha256": "e2c0fb99510b1fe322e872a1555cf33f171bf47162c63960cee9a7f2def53ae7",
+   "source": "https://commons.wikimedia.org/wiki/File:Cafe_Interior_with_Coffee.jpg",
+   "license": "CC0 1.0",
+   "ground_truth": {
+    "observable": {
+     "artificial_light": "wall sconce at top-left and small desk lamp on shelf",
+     "background": "plain white wall with framed 'COFFEE PLEASE' print; shelf with plates, bottles; coffee bean jar",
+     "surface": "round metal table; wooden counter edge",
+     "seating": "two perforated metal chairs and a wooden armchair",
+     "orientation": "vertical (portrait) framing works naturally"
+    },
+    "not_determinable": [
+     "room dimensions",
+     "window presence or natural light (none visible)",
+     "noise level",
+     "whether the artwork is cleared for commercial use"
+    ],
+    "expected_risks": [
+     "framed artwork may need permission if prominent",
+     "warm practical lights may need white-balance check"
+    ]
+   }
+  }
+ ]
+}

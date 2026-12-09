@@ -1,0 +1,239 @@
+{
+ "meta": {
+  "eur_usd": 1.0827,
+  "toman_per_usd": 294050,
+  "retry_factor": 1.15,
+  "prices_retrieved": "2026-12-04",
+  "prices": {
+   "economy": [
+    0.1,
+    0.5,
+    "Claude Haiku 5.5 (<=100k prompt) / OpenAI gpt-6-luna list price"
+   ],
+   "efficient": [
+    1.0,
+    5.0,
+    "OpenAI gpt-6.1-terra standard list price"
+   ],
+   "mid": [
+    2.0,
+    10.0,
+    "OpenAI gpt-6.2-sol / Claude Sonnet 5.5 list price"
+   ],
+   "mid_batch": [
+    1.0,
+    5.0,
+    "mid tier with documented 50% Batch discount"
+   ]
+  },
+  "tasks": {
+   "ideas": [
+    4000,
+    1500,
+    "economy"
+   ],
+   "script": [
+    4500,
+    1200,
+    "efficient"
+   ],
+   "revision": [
+    5000,
+    1200,
+    "efficient"
+   ],
+   "caption": [
+    3500,
+    600,
+    "economy"
+   ],
+   "plan_chunk": [
+    6000,
+    4000,
+    "efficient"
+   ],
+   "location": [
+    8800,
+    1200,
+    "efficient"
+   ],
+   "chat": [
+    5000,
+    700,
+    "economy"
+   ],
+   "review": [
+    12000,
+    2000,
+    "mid_batch"
+   ]
+  },
+  "profiles": {
+   "low": {
+    "ideas": 4,
+    "script": 6,
+    "revision": 4,
+    "caption": 6,
+    "plan_chunk": 2,
+    "location": 1,
+    "chat": 10,
+    "review": 1
+   },
+   "medium": {
+    "ideas": 10,
+    "script": 20,
+    "revision": 20,
+    "caption": 20,
+    "plan_chunk": 4,
+    "location": 4,
+    "chat": 40,
+    "review": 4
+   },
+   "high": {
+    "ideas": 30,
+    "script": 60,
+    "revision": 60,
+    "caption": 60,
+    "plan_chunk": 8,
+    "location": 12,
+    "chat": 150,
+    "review": 8
+   }
+  }
+ },
+ "per_user": {
+  "low": {
+   "routed_usd": 0.2447,
+   "all_mid_usd": 0.8413,
+   "all_economy_usd": 0.0421,
+   "input_tokens": 191816,
+   "output_tokens": 45769
+  },
+  "medium": {
+   "routed_usd": 0.8507,
+   "all_mid_usd": 2.9123,
+   "all_economy_usd": 0.1456,
+   "input_tokens": 698278,
+   "output_tokens": 151570
+  },
+  "high": {
+   "routed_usd": 2.3605,
+   "all_mid_usd": 8.8817,
+   "all_economy_usd": 0.4441,
+   "input_tokens": 2184537,
+   "output_tokens": 451260
+  }
+ },
+ "scenarios": [
+  {
+   "users": 100,
+   "profile": "low",
+   "infra_usd": 28.89,
+   "ai_routed_usd": 24.47,
+   "total_routed_usd": 53.36,
+   "per_user_routed_usd": 0.534,
+   "ai_all_mid_usd": 84.13,
+   "total_all_mid_usd": 113.02
+  },
+  {
+   "users": 100,
+   "profile": "medium",
+   "infra_usd": 28.89,
+   "ai_routed_usd": 85.07,
+   "total_routed_usd": 113.95,
+   "per_user_routed_usd": 1.14,
+   "ai_all_mid_usd": 291.23,
+   "total_all_mid_usd": 320.11
+  },
+  {
+   "users": 100,
+   "profile": "high",
+   "infra_usd": 28.89,
+   "ai_routed_usd": 236.05,
+   "total_routed_usd": 264.94,
+   "per_user_routed_usd": 2.649,
+   "ai_all_mid_usd": 888.17,
+   "total_all_mid_usd": 917.05
+  },
+  {
+   "users": 1000,
+   "profile": "low",
+   "infra_usd": 97.87,
+   "ai_routed_usd": 244.72,
+   "total_routed_usd": 342.59,
+   "per_user_routed_usd": 0.343,
+   "ai_all_mid_usd": 841.34,
+   "total_all_mid_usd": 939.21
+  },
+  {
+   "users": 1000,
+   "profile": "medium",
+   "infra_usd": 97.87,
+   "ai_routed_usd": 850.65,
+   "total_routed_usd": 948.52,
+   "per_user_routed_usd": 0.949,
+   "ai_all_mid_usd": 2912.26,
+   "total_all_mid_usd": 3010.13
+  },
+  {
+   "users": 1000,
+   "profile": "high",
+   "infra_usd": 97.87,
+   "ai_routed_usd": 2360.49,
+   "total_routed_usd": 2458.36,
+   "per_user_routed_usd": 2.458,
+   "ai_all_mid_usd": 8881.68,
+   "total_all_mid_usd": 8979.55
+  },
+  {
+   "users": 10000,
+   "profile": "low",
+   "infra_usd": 263.48,
+   "ai_routed_usd": 2447.2,
+   "total_routed_usd": 2710.68,
+   "per_user_routed_usd": 0.271,
+   "ai_all_mid_usd": 8413.4,
+   "total_all_mid_usd": 8676.88
+  },
+  {
+   "users": 10000,
+   "profile": "medium",
+   "infra_usd": 263.48,
+   "ai_routed_usd": 8506.55,
+   "total_routed_usd": 8770.03,
+   "per_user_routed_usd": 0.877,
+   "ai_all_mid_usd": 29122.6,
+   "total_all_mid_usd": 29386.08
+  },
+  {
+   "users": 10000,
+   "profile": "high",
+   "infra_usd": 263.48,
+   "ai_routed_usd": 23604.9,
+   "total_routed_usd": 23868.38,
+   "per_user_routed_usd": 2.387,
+   "ai_all_mid_usd": 88816.8,
+   "total_all_mid_usd": 89080.28
+  }
+ ],
+ "ir_infra": [
+  {
+   "users": 100,
+   "toman": 5029560,
+   "usd_free_market": 17.1,
+   "ai": "BLOCKED (no eligible provider for Iran-located users)"
+  },
+  {
+   "users": 1000,
+   "toman": 12489120,
+   "usd_free_market": 42.47,
+   "ai": "BLOCKED (no eligible provider for Iran-located users)"
+  },
+  {
+   "users": 10000,
+   "toman": 37563120,
+   "usd_free_market": 127.74,
+   "ai": "BLOCKED (no eligible provider for Iran-located users)"
+  }
+ ]
+}

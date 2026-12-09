@@ -10,7 +10,8 @@ on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
   push:
-    branches: ["phase03/**", "integration/**", "main"]
+    # Branch work is covered by its pull request run; pushes run only on integration lines.
+    branches: ["phase03/integration", "integration/**", "main"]
 
 concurrency:
   group: server-ci-${{ github.event_name }}-${{ github.ref }}
@@ -61,7 +62,7 @@ jobs:
             -subj "/CN=localhost" -addext "subjectAltName=DNS:localhost,IP:127.0.0.1" 2>/dev/null
           nohup /tmp/weed/weed server -dir=/tmp/weed/data -ip=127.0.0.1 -ip.bind=127.0.0.1 -master.port=19333 \
             -volume.port=18080 -filer.port=18888 -s3 -s3.port=18333 -s3.config=server/docker/s3.json \
-            -s3.cert.file=/tmp/weed/tls/cert.pem -s3.key.file=/tmp/weed/tls/key.pem -volume.max=5 -telemetry=false \
+            -s3.cert.file=/tmp/weed/tls/cert.pem -s3.key.file=/tmp/weed/tls/key.pem -volume.max=5 -master.telemetry=false \
             > /tmp/weed/weed.log 2>&1 &
           for i in $(seq 1 60); do curl -sk -o /dev/null https://127.0.0.1:18333/ && break; sleep 1; done
           curl -sk -o /dev/null -w "s3 %{http_code}\n" https://127.0.0.1:18333/

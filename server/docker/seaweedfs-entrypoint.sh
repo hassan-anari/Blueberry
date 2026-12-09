@@ -10,4 +10,4 @@ if [ ! -f /tls/cert.pem ]; then
 fi
 exec weed server -dir=/data -ip=127.0.0.1 -ip.bind=0.0.0.0 -master.port=19333 -volume.port=18080 -filer.port=18888 \
   -s3 -s3.port=18333 -s3.config=/etc/seaweedfs/s3.json -s3.cert.file=/tls/cert.pem -s3.key.file=/tls/key.pem \
-  -volume.max=5 -telemetry=false
+  -volume.max=5 -master.telemetry=false

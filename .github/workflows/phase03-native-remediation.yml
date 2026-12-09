@@ -89,7 +89,7 @@ jobs:
           cmake --build build -j4 2>&1 | tee evidence/build.log | tail -5
           test -f build/qa_e03_n12.exe && test -f build/qa_e03_n13.exe && test -f build/qa_e03_n12_validation.exe && test -f build/qa_e03_n13_validation.exe
           sha256sum build/stage/Blueberry/blueberry.exe | tee evidence/exe_sha256.txt
-      - name: 1. Original independent suites (unchanged): every known defect must be NOT reproduced
+      - name: "1. Original independent suites (unchanged) - every known defect must be NOT reproduced"
         run: |
           set +e
           ctest --test-dir build --output-on-failure -V -L "^qa_native$" 2>&1 | tee evidence/qa_original.log

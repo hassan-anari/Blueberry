@@ -63,7 +63,13 @@ criterion is an addition.
 
 ### G03.3 Artifacts (run 48328783730, 30 days)
 
-ARTIFACT_TABLE
+| Artifact | ID | Size | Digest (artifact ZIP, SHA-256) | Content |
+|---|---|---|---|---|
+| [G-MEDIA-harness-win64](https://github.com/hassan-anari/Blueberry/actions/runs/48328783730/artifacts/16294959843) | 16294959843 | 43,960,507 B | `67360dadb9ba50c44993f62cb4e86b51b5f737062b907aeb7a61cb971520b573` | owner test bundle (contains the ZIP below) |
+| [G-MEDIA-packages-win64](https://github.com/hassan-anari/Blueberry/actions/runs/48328783730/artifacts/16297403212) | 16297403212 | 7,958,004 B | `95a705bce381870de08b0a042e450a0077e4e8dd3460a6d13fbaeb06972f9900` | test-signed packages, SIZES, SHA256SUMS |
+| [G-MEDIA-evidence](https://github.com/hassan-anari/Blueberry/actions/runs/48328783730/artifacts/16296739360) | 16296739360 | 751,280 B | `bb613c3dff6ac5514c3059107ee2cb86e33a8e1ff6db589cb1607901f10549e3` | selftest, M28 negative control, runtime identity, bench/soak, closure, pkg import |
+| [G-MEDIA-qa-reproduction](https://github.com/hassan-anari/Blueberry/actions/runs/48328783730/artifacts/16299120701) | 16299120701 | 1,338,536 B | `86e7988b7fbb7b79445caf231424c69948174b25fb4c079beb2f54e1b12c2527` | QA02 run, gate, DA4 negative control |
+| [G-MEDIA-contract-validation](https://github.com/hassan-anari/Blueberry/actions/runs/48328783730/artifacts/16298042530) | 16298042530 | 376 B | `5a9f8a8836413325a193696c1349d55c032ebecfc2a9c01030304f8b8fbb8f3e` | contract validation report |
 
 Bundle ZIP `G-MEDIA-harness-win64.zip`: 44,662,948 B, SHA-256 `f688c30491e4028201b94e022d1b98c51dcd4e853adacd5fef52575b00a2816b`;
 bundle installed 62,178,795 B.

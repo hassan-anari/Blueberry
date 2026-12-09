@@ -33,7 +33,7 @@ jobs all SUCCESS; `contracts-v1` SUCCESS). Commits after it are documentation on
 Artifacts, hashes and sizes: TEST_EVIDENCE.md §G03.3 (bundle ZIP 44,662,948 B, SHA-256
 `f688c30491e4028201b94e022d1b98c51dcd4e853adacd5fef52575b00a2816b`; `module.media-1.0.2.zip` 48,109 B,
 `c73d354a…68be8fb`; runtime ZIP 7,915,901 B, DLLs unchanged).
-ARTIFACT_LINKS
+Artifacts: owner bundle [G-MEDIA-harness-win64](https://github.com/hassan-anari/Blueberry/actions/runs/48328783730/artifacts/16294959843) (artifact 16294959843, digest `sha256:67360dad…b573`) · [packages](https://github.com/hassan-anari/Blueberry/actions/runs/48328783730/artifacts/16297403212) (16297403212) · [evidence](https://github.com/hassan-anari/Blueberry/actions/runs/48328783730/artifacts/16296739360) (16296739360) · [QA reproduction](https://github.com/hassan-anari/Blueberry/actions/runs/48328783730/artifacts/16299120701) (16299120701) · [contract validation](https://github.com/hassan-anari/Blueberry/actions/runs/48328783730/artifacts/16298042530) (16298042530).
 
 ## PH06-G03 changes
 

@@ -1,4 +1,6 @@
 # Shared desktop API transport requirements
+
+> Superseded for exact wire details by contracts/v1/native/bbf_api_client_v1.h and SPEC §8 (2026-12-09). This document keeps rationale and requirements; where they differ, contracts/v1 wins.
 Selected design: one WinHTTP platform implementation, separate logical clients/policies for signed package downloads and authenticated Blueberry service API. No second HTTP stack, no provider SDK or WebView. Existing CR-002 candidate PR #21 (3c2f22cf27abfddd26b1f0048e9398ac683d84cc; tested source 6ce19bdd0e5de062f8daae4971d21f561037149b) documents bounded GET/download, response metadata, cancellation, redirects, file streaming and activation. It does NOT establish general authenticated REST, uploads or incremental SSE support. Do not claim them passing. Phase 03 interface extension is a scoped additive CR with independent review; Phase 02 scope unchanged.
 
 ## Functional requirements

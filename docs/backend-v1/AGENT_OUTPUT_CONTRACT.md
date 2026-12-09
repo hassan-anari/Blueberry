@@ -1,4 +1,6 @@
 # Agent output and typed block protocol v1
+
+> Superseded for exact wire details by contracts/v1/schemas/agent.v1.json and SPEC §6 (2026-12-09). This document keeps rationale and requirements; where they differ, contracts/v1 wins.
 Blueberry owns the message/stream schema, independent of upstream format. Versioned discriminated union; native registered renderers only. Canonical Markdown remains source text, not executable markup. Envelope and field names below are contract baseline; JSON Schema validation fixtures at pre-Phase-03 checkpoint, feature-specific schemas before Phase 04 acceptance.
 
 ## Canonical message

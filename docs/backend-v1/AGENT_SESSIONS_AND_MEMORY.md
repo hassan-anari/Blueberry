@@ -1,4 +1,6 @@
 # Agent sessions, persistence and memory
+
+> Superseded for exact wire details by contracts/v1/schemas/agent.v1.json and SPEC §6 (2026-12-09). This document keeps rationale and requirements; where they differ, contracts/v1 wins.
 Blueberry owns conversation history and all orchestration state; upstream session IDs optional ephemeral adapter metadata, never authoritative. Auth session, conversation, message/revision, agent run/attempt, provider session are distinct. A conversation is bound to owner + tenant/workspace/brand; explicit active content/project refs validated within brand. Switching brand starts/selects another conversation; dock and full view share conversation and active branch. Provider changes do not erase history.
 
 ## Persistent records

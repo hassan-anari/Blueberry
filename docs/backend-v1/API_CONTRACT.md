@@ -1,4 +1,6 @@
 # Desktop/backend API contract v1 — implementation baseline
+
+> Superseded for exact wire details by contracts/v1/openapi/blueberry-api.v1.yaml and SPEC §2–§5, §7 (2026-12-09). This document keeps rationale and requirements; where they differ, contracts/v1 wins.
 Base https://api.<product-domain>/api/v1; domain is placeholder, no live endpoint. JSON UTF-8, UTC timestamps RFC3339, UUID resource IDs, explicit schema_version for typed payloads. Normal JSON errors use application/problem+json with machine code, trace_id, retryable, safe localized UI mapping and optional field errors; never expose tokens or upstream raw payload. HTTP 401 reauth, 403 forbidden, 404 inaccessible/not found, 409 conflict/idempotency mismatch, 422 invalid, 429 throttled (Retry-After), 503 unavailable. Stable cursor pagination; opaque cursors scoped to query, deterministic ordering, bounded limit. Revision/ETag + If-Match for mutation; stale conflicts surface, never overwrite silently.
 
 ## Identity, conversations and runs

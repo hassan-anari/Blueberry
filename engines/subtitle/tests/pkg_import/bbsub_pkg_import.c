@@ -16,7 +16,7 @@
  *   reinstall  R03 bbf_pkg_import bb.tpl.core@1.0.0 again; R04 bbf_pkg_verify; R05 active again at 1.0.0
  * Around each phase CI runs "bbsub_harness pinprobe" against the module loaded from the store: a template pinned to
  * bb.karaoke@1.0.0 must give BBF_E_NOT_FOUND while bb.tpl.core is removed and the identical frame after re-import.
- * Package versions: the engine package bb.subtitle is 1.0.1 (changed executable bytes, PH06-I02); font.base and
+ * Package versions: the engine package bb.subtitle is 1.0.2 (changed executable bytes, PH06-I02 F1-F8 = 1.0.1, F2-R1 = 1.0.2); font.base and
  * bb.tpl.core keep 1.0.0 (contents unchanged).
  * Uses only public headers (bbf_pkg.h); the build-time configuration (BB_PKG_TEST_DEFS) is applied by pkg_import.cmake. */
 #include "bbf/bbf_pkg.h"
@@ -25,7 +25,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define ENGINE_PKG_VERSION "1.0.1"
+#define ENGINE_PKG_VERSION "1.0.2"
 
 static int g_pass, g_fail;
 static FILE *g_rep;

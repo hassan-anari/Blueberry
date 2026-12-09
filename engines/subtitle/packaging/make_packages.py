@@ -7,10 +7,10 @@ FriBidi redistribution are NOT approved (see docs/development/phase06/agents/I-S
                             [--stage-store <packages-root>]
 
 Writes <out>/import/ — an offline-import folder in the package-manifest.v1 format (src/packages/pkg_manifest.c):
-  bb.subtitle-1.0.1      kind native_module (class native), platforms [windows-x64], entry bb_subtitle.dll
+  bb.subtitle-1.0.2      kind native_module (class native), platforms [windows-x64], entry bb_subtitle.dll
   font.base-1.0.0        kind font          (class data),   fonts/*.ttf + OFL texts
   bb.tpl.core-1.0.0      kind template-pack (class data),   templates/<id>/<version>/template.json
-Versions are immutable per package (PH06-I02): bb.subtitle moved to 1.0.1 because its executable bytes changed; the data
+Versions are immutable per package (PH06-I02): bb.subtitle moved to 1.0.1 (F1-F8) and 1.0.2 (F2-R1) because its executable bytes changed; the data
 packages keep 1.0.0 because their contents are byte-identical (their archives reproduce the PH06-I01 hashes).
 each as <id>-<ver>.zip + <id>-<ver>.manifest.json + .manifest.json.sig, signed with a FIXTURE key ("test-*", fixed
 public seed, ed25519_ref.py) accepted only by bb_packages_testtrust. Also writes <out>/test_key.json (key id + public
@@ -36,7 +36,7 @@ KEY_ID = "test-bb-subtitle-ci"
 KEY_SEED = hashlib.sha256(b"blueberry PH06-I01 subtitle engineering fixture key (public seed, test only)").digest()
 DOMAIN = b"blueberry.package-manifest.v1"
 ZIP_DATE = (2026, 1, 1, 0, 0, 0)
-VERSIONS = {"bb.subtitle": "1.0.1", "font.base": "1.0.0", "bb.tpl.core": "1.0.0"}
+VERSIONS = {"bb.subtitle": "1.0.2", "font.base": "1.0.0", "bb.tpl.core": "1.0.0"}
 
 
 def sha(b):

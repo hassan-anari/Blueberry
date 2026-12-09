@@ -115,7 +115,7 @@ documents with a non-null `style_override` (IR-05) — PH06-I02 (F4): every expo
 `Cue.words` must hold ≥ 1 word in every operation. Times stay non-overlapping after truncation.
 
 PH06-I02 (F2) safe serialisation: in cue text of every format, line-structure controls (C0 except TAB, DEL, C1 incl. NEL,
-U+2028/U+2029) are written as a space and a line made only of spaces starts with U+200B; SRT writes `-->` as `--`U+2060`>`;
+U+2028/U+2029) are written as a space and a line made only of spaces starts with U+200B; SRT has no escape mechanism and writes cue text literally, `-->` included (PH06-I02 F2-R1, `bb.subtitle` 1.0.2: the timing line is the line after the index, and a blank line cannot occur); only in a text line that a lenient reader could take for a timing line (it contains `-->` and a digit-separator-digit sequence such as `5:0`, `0,0`, `1.5`) every `-->` is written as `--`U+2060`>` (invisible, documented loss);
 VTT keeps its `&amp; &lt; &gt;` escaping; ASS keeps its `{ } \` handling. The WebVTT `font-family` is a CSS string with
 CSS hex escapes for `" \ < > & { } ;` and controls (the value is exact for a CSS parser; Persian names are UTF-8). ASS
 Style lines cannot escape: a family with `,`, a control, a leading `@` or leading/trailing whitespace is refused

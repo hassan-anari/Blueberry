@@ -975,7 +975,21 @@ static int rd_count_colour(const uint8_t *px, int w, int h, int R, int G_, int B
     for (size_t i = 0; i < (size_t)w * h * 4; i += 4) if (px[i + 3] > 160 && abs(px[i] - R) <= tol && abs(px[i + 1] - G_) <= tol && abs(px[i + 2] - B) <= tol) n++;
     return n;
 }
-/* independent SRT block parser: blocks separated by blank lines (CRLF or LF); a cue = index line + timing line with "-->" */
+/* PH06-I02 (F2-R1): would a lenient SRT reader take this text line for a timing line? Independent of the engine's rule:
+ * at every position where a number starts, try the timestamp grammars "h:m:s[,.]ms --> h:m:s[,.]ms" and
+ * "m:s[,.]ms --> m:s[,.]ms" (any whitespace around the arrow) with sscanf. A literal "-->" in other text is not a timing line. */
+static int rd_timing_shaped(const char *a, const char *e) {
+    char ln[2048]; size_t n = (size_t)(e - a); if (n >= sizeof ln) n = sizeof ln - 1; memcpy(ln, a, n); ln[n] = 0;
+    for (const char *p = ln; *p; p++) {
+        if (!(*p >= '0' && *p <= '9') || (p > ln && p[-1] >= '0' && p[-1] <= '9')) continue;
+        int v[8]; char c1[2], c2[2];
+        if (sscanf(p, "%d:%d:%d%1[,.]%d -->%d:%d:%d%1[,.]%d", &v[0], &v[1], &v[2], c1, &v[3], &v[4], &v[5], &v[6], c2, &v[7]) == 10) return 1;
+        if (sscanf(p, "%d:%d%1[,.]%d -->%d:%d%1[,.]%d", &v[0], &v[1], c1, &v[2], &v[3], &v[4], c2, &v[5]) == 8) return 1;
+    }
+    return 0;
+}
+/* independent SRT block parser: blocks separated by blank lines (CRLF or LF); a cue = index line + timing line with "-->";
+ * a text line that is timing-shaped (rd_timing_shaped) counts as bad; a literal "-->" in ordinary text does not (F2-R1) */
 static int rd_srt_cues(const char *s, int *bad) {
     int cues = 0; *bad = 0;
     if (!strncmp(s, "\xEF\xBB\xBF", 3)) s += 3;
@@ -993,7 +1007,9 @@ static int rd_srt_cues(const char *s, int *bad) {
             if (*s == '\n') s++;
         }
         if (nl >= 2 && strstr(l[1], "-->") && strstr(l[1], "-->") < strchr(l[1], '\n')) cues++; else (*bad)++;
-        for (int i = 2; i < nl; i++) { const char *nlp = strchr(l[i], '\n'); const char *arw = strstr(l[i], "-->"); if (arw && (!nlp || arw < nlp)) (*bad)++; }
+        for (int i = 2; i < nl; i++) { const char *nlp = strchr(l[i], '\n'); const char *end = nlp ? nlp : l[i] + strlen(l[i]);
+            if (end > l[i] && end[-1] == '\r') end--;
+            if (rd_timing_shaped(l[i], end)) (*bad)++; }
         if (*s == '\r') s++; if (*s == '\n') s++;
     }
     return cues;
@@ -1140,6 +1156,34 @@ static void t_remediation(T *x) {
     REC(ss == BBF_OK && sc2 == 1 && sbad == 0 && sv == BBF_OK && vc == 1 && vbad == 0 && sa == BBF_OK && ev == 1 && styles == 2,
         "srt=%d cues=%d bad=%d vtt=%d cues=%d bad=%d ass=%d events=%d styles=%d (libass adds its own Default)", ss, sc2, sbad, sv, vc, vbad, sa, ev, styles);
     cJSON_Delete(d); free(cs);
+    END;
+    BEGIN("Q2c", "F2-R1: SRT keeps a literal '-->' in ordinary text (no escape exists in SRT; export->import_srt returns the exact text); only a timing-shaped text line gets U+2060 in its arrows");
+    static const char *const LIT[] = {"-->", "&amp;", "C:\\path", "100%", "a,b", "سلام"};
+    static const char *const TSH[] = {"00:00:05,000", "-->", "00:00:09,000", "INJECTED"};
+    const char *const *set[2] = {LIT, TSH}; int cnt[2] = {6, 4}; int okc = 1; char dc2[700] = "";
+    for (int v = 0; v < 2; v++) {
+        char *cv = rd_cue(set[v], cnt[v], -1, NULL);
+        cJSON *dv = rd_doc("{\"font_family\":\"Vazirmatn\",\"font_size_px\":64,\"weight\":400,\"fill\":\"#ffffffff\",\"anchor\":\"bottom_center\",\"safe_area\":{\"top\":0.06,\"bottom\":0.1,\"left\":0.06,\"right\":0.06}}", NULL, cv, 1080, 1920);
+        cJSON_ReplaceItemInObjectCaseSensitive((cJSON *)G(dv, "rules"), "max_chars_per_line", cJSON_CreateNumber(80));
+        char pv[1300]; size_t nv = 0; bbs_buf want = {0};
+        for (int i = 0; i < cnt[v]; i++) { if (i) bbs_buf_puts(&want, " "); bbs_buf_puts(&want, set[v][i]); }
+        int sx = rd_export(x, "export_srt", dv, v ? "tsh.srt" : "lit.srt", pv, sizeof pv, msg, sizeof msg);
+        char *bv = sx == BBF_OK ? bbsub_read(pv, &nv) : NULL; int bad = 0, nc = bv ? rd_srt_cues(bv, &bad) : -1;
+        int literal = bv && strstr(bv, want.p) != NULL, wj = bv && strstr(bv, "\xE2\x81\xA0") != NULL;
+        free(bv);
+        /* round trip through import_srt: the imported text (leading bidi mark removed) equals the words joined by spaces */
+        char *rq = import_req("utf-8", "rt.srt"); const char *pp[1] = {pv}; bbsub_res r; int ist = sx == BBF_OK ? bbsub_run(&x->h, rq, pp, 1, NULL, &r) : -1; free(rq);
+        cJSON *imp = ist == BBF_OK ? result_output(r.json) : NULL; if (ist != -1) bbsub_res_free(&r);
+        bbs_buf got = {0}; const cJSON *ic = imp ? G(imp, "cues")->child : NULL, *l; int f = 1;
+        if (ic) cJSON_ArrayForEach(l, G(ic, "lines")) { const char *q = l->valuestring; if (!strncmp(q, "\xE2\x80\x8F", 3) || !strncmp(q, "\xE2\x80\x8E", 3)) q += 3; if (!f) bbs_buf_puts(&got, " "); f = 0; bbs_buf_puts(&got, q); }
+        int exact = got.p && !strcmp(got.p, want.p);
+        int good = sx == BBF_OK && nc == 1 && bad == 0 && (v == 0 ? (literal && !wj && exact) : (!literal && wj && !exact));
+        okc &= good;
+        size_t ll = strlen(dc2); snprintf(dc2 + ll, sizeof dc2 - ll, "%s: srt=%d cues=%d timing-shaped-text-lines=%d literal=%d wj=%d import=%d text-exact=%d%s | ",
+                                          v ? "timing-shaped" : "literal", sx, nc, bad, literal, wj, ist, exact, good ? "" : " !");
+        bbs_buf_free(&want); bbs_buf_free(&got); cJSON_Delete(imp); cJSON_Delete(dv); free(cv);
+    }
+    REC(okc, "%s", dc2);
     END;
     /* ---- F3: pinned template identity */
     BEGIN("Q3a", "F3: pinned template not installed / other version / other id -> BBF_E_NOT_FOUND; SHA mismatch -> BBF_E_VERIFY; built-in default style only by its exact pin");

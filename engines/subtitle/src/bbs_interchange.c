@@ -84,8 +84,25 @@ static void esc_plain(bbs_buf *b, const char *s) {   /* SRT: text verbatim excep
     int k;
     for (; *s; s++) {
         if ((k = ctl_len(s))) { bbs_buf_put(b, " ", 1); s += k - 1; }
-        /* "-->" marks a timing line for lenient SRT readers: written as "--" U+2060 WORD JOINER ">" (invisible) */
-        else if (s[0] == '-' && s[1] == '-' && s[2] == '>') { bbs_buf_puts(b, "--\xE2\x81\xA0>"); s += 2; }
+        else bbs_buf_put(b, s, 1);
+    }
+}
+/* PH06-I02 (F2-R1): SRT has no escape mechanism, so cue text is written literally ("-->" included: it is ordinary text in a
+ * text line, the timing line is the line after the index). The structural risk is a text line that a lenient reader
+ * (one that resynchronises on any timing-shaped line, e.g. after a missing blank line) would take for a timing line:
+ * a line containing "-->" and a digit-separator-digit sequence ("5:0", "0,0", "1.5"; a superset of every SRT/VTT
+ * timestamp form). Only in such a line every "-->" is written as "--" U+2060 WORD JOINER ">" (invisible; documented
+ * loss). Blank lines cannot occur (controls -> space, whitespace-only lines start with U+200B), so no block can be added. */
+static int srt_timing_like(const char *s) {
+    if (!strstr(s, "-->")) return 0;
+    for (; s[0] && s[1] && s[2]; s++)
+        if (s[0] >= '0' && s[0] <= '9' && (s[1] == ':' || s[1] == ',' || s[1] == '.') && s[2] >= '0' && s[2] <= '9') return 1;
+    return 0;
+}
+static void srt_put_line(bbs_buf *b, const char *s) {
+    if (!srt_timing_like(s)) { bbs_buf_puts(b, s); return; }
+    for (; *s; s++) {
+        if (s[0] == '-' && s[1] == '-' && s[2] == '>') { bbs_buf_puts(b, "--\xE2\x81\xA0>"); s += 2; }
         else bbs_buf_put(b, s, 1);
     }
 }
@@ -151,7 +168,7 @@ static void write_srt(const cJSON *doc, bbs_buf *b) {
     cJSON_ArrayForEach(c, cues) {
         line_set ls; cue_lines(c, mc, 0, "", "", esc_plain, &ls);
         bbs_buf_printf(b, "%d\r\n", i + 1); ts(b, t[i].s, 1000, ',', 2); bbs_buf_puts(b, " --> "); ts(b, t[i].e, 1000, ',', 2); bbs_buf_puts(b, "\r\n");
-        for (int L = 0; L < ls.n; L++) { bbs_buf_puts(b, ls.line[L]); bbs_buf_puts(b, "\r\n"); }
+        for (int L = 0; L < ls.n; L++) { srt_put_line(b, ls.line[L]); bbs_buf_puts(b, "\r\n"); }
         if (!ls.n) bbs_buf_puts(b, "\xE2\x80\x8B\r\n");   /* empty cue: ZERO WIDTH SPACE keeps the block well-formed */
         bbs_buf_puts(b, "\r\n");
         line_set_free(&ls); i++;

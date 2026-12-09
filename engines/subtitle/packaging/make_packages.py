@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Engineering packages for the subtitle@1 module (I-SUBTITLE, PH06-I01). NOT a release; production signing and
-FriBidi redistribution are NOT approved (see docs/development/phase06/agents/I-SUBTITLE/LICENSE_COMPLIANCE.md).
+FriBidi redistribution are NOT approved (see docs/development/phase06/agents/I-SUBTITLE/DEPENDENCY_LICENSE_INVENTORY.md).
 
     python make_packages.py --dll bb_subtitle.dll --fonts <fetch_fonts.sh out> --licenses <textdeps>/share/licenses
                             --sources <textdeps>/share/blueberry/SOURCES.txt --out <dir> [--source-sha SHA]
@@ -87,7 +87,7 @@ bb_subtitle.dll statically links the following third-party libraries (exact pins
 LGPL NOTICE (FriBidi): this engineering build links FriBidi statically. Static linking of an LGPL library into a
 distributed binary requires that recipients can relink the module with a modified FriBidi (LGPL-2.1 section 6).
 Production redistribution of this build is NOT approved. The compliant alternatives (FriBidi as a separate,
-replaceable DLL, or shipping relinkable object files of bb_subtitle) are documented in LICENSE_COMPLIANCE.md.
+replaceable DLL, or shipping relinkable object files of bb_subtitle) are documented in DEPENDENCY_LICENSE_INVENTORY.md.
 FriBidi corresponding source: https://github.com/fribidi/fribidi/tree/68162babff4f39c4e2dc164a5e825af93bda9983
 """
 

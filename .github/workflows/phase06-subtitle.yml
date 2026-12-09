@@ -1,7 +1,7 @@
 name: phase06-subtitle
 # PH06-I01 (I-SUBTITLE owned): native subtitle@1 module + shared compositor, Windows x64 acceptance evidence.
 #   windows-x64  MSYS2 UCRT64 with the A-CORE locked toolchain (tools/ci/msys2-ucrt64.lock, verified, no drift) plus
-#                build-only tools for the text stack (msys git/make, meson 1.9.1 hash-pinned via pip; never shipped).
+#                build-only tools for the text stack (msys git/make, meson 1.9.1 sdist SHA-256 pinned; never shipped).
 #                Static text stack from engines/subtitle/deps/deps.lock (PR #4 / PR #8 pins, cached) -> bb_subtitle.dll
 #                + bbsub_harness. Fixtures, selftest (golden frames when engines/subtitle/tests/golden/windows-x64.json
 #                exists), cold/warm 1080x1920 bench + memory, export/import surface + DLL closure, signed engineering
@@ -104,10 +104,12 @@ jobs:
           # build-only (never in an artifact): msys git + make for deps/build_textdeps.sh; not mingw-w64-ucrt packages,
           # so the lock check above stays exact
           pacman -S --noconfirm --needed git make 2>&1 | tail -2
-          printf 'meson==1.9.1 --hash=sha256:f824ab770c041a202f532f69e114c971918ed2daff7ea56583d80642564598d0\n' > /tmp/meson-req.txt
-          python -m pip install --disable-pip-version-check --no-deps --require-hashes --only-binary=:all: --target /tmp/mesonpkg -r /tmp/meson-req.txt | tail -1
+          # meson 1.9.1 sdist, SHA-256 pinned (PyPI), run uninstalled via meson.py (the locked Python has no pip)
+          curl -fsSL --retry 3 -o /tmp/meson.tar.gz https://files.pythonhosted.org/packages/source/m/meson/meson-1.9.1.tar.gz
+          echo "4e076606f2afff7881d195574bddcd8d89286f35a17b4977a216f535dc0c74ac  /tmp/meson.tar.gz" | sha256sum -c -
+          tar -xzf /tmp/meson.tar.gz -C /tmp
           mkdir -p /tmp/mesonbin
-          printf '#!/bin/sh\nPYTHONPATH=/tmp/mesonpkg exec python -m mesonbuild.mesonmain "$@"\n' > /tmp/mesonbin/meson; chmod +x /tmp/mesonbin/meson
+          printf '#!/bin/sh\nexec python /tmp/meson-1.9.1/meson.py "$@"\n' > /tmp/mesonbin/meson; chmod +x /tmp/mesonbin/meson
           {
             echo "source_sha=$BB_SHA"
             echo "runner=windows-2025 msystem=$MSYSTEM setup-msys2=v2.34.0"
@@ -125,7 +127,7 @@ jobs:
       - name: Text stack from pinned sources (zlib, FreeType, FriBidi, HarfBuzz, libass; static)
         id: tdbuild
         if: steps.tdcache.outputs.cache-hit != 'true'
-        run: PATH="/tmp/mesonbin:$PATH" JOBS=4 bash $SUB/deps/build_textdeps.sh "$GITHUB_WORKSPACE/textdeps" /d/tdwork 2>&1 | tee evidence/textdeps_build.log | tail -20
+        run: PATH="/tmp/mesonbin:$PATH" JOBS=4 bash $SUB/deps/build_textdeps.sh "$GITHUB_WORKSPACE/textdeps" /d/tdwork > evidence/textdeps_build.log 2>&1; rc=$?; tail -40 evidence/textdeps_build.log; test $rc -eq 0
       - name: Text stack cache save
         if: always() && steps.tdcache.outputs.cache-hit != 'true' && steps.tdbuild.outcome == 'success'
         uses: actions/cache/save@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3

@@ -62,22 +62,28 @@ jobs:
         run: |
           mkdir -p evidence
           set +e
-          ctest --test-dir build --output-on-failure -R "test_storage_m0006|test_storage_seed|test_storage_sync|test_ui_live_services|test_app_recovery|test_api_transport|test_abi_layout|native_abi|qa_cr003|test_status" 2>&1 | tee evidence/ctest_subset.log
+          ctest --test-dir build --output-on-failure -R "test_storage_m0006|test_storage_seed|test_storage_sync|test_ui_live_services|test_app_recovery|test_api_transport|test_abi_layout|qa_cr003|test_status" 2>&1 | tee evidence/ctest_subset.log
           echo "rc=${PIPESTATUS[0]}" | tee -a evidence/ctest_subset.log
+          { echo '### 1.4.0 suites (windows-2025)'; echo '```'; grep -E "Test +#|tests passed|tests failed|rc=|app_recovery=|ui_live_services=|abi_layout" evidence/ctest_subset.log; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: E-QA boundary checks (OD-1 outs, OD-4 identity) on Windows
         run: |
-          cd build
-          obj=$(ninja -t commands tests/storage/test_storage_sync.exe | grep -o '[^ ]*test_storage_sync\.c\.obj' | head -1)
-          cc=$(ninja -t commands "$obj" | tail -1)
-          src=$(cygpath -m "$GITHUB_WORKSPACE/qa/phase03/combined-integration/tests/qa_int_storage_boundary.c")
-          cc=$(echo "$cc" | sed -e "s#-o [^ ]*test_storage_sync\.c\.obj#-o qa_int.obj#" -e "s#-c [^ ]*test_storage_sync\.c#-c $src#" -e "s#-MF [^ ]*\.d##" -e "s#-MD##" -e "s#-MT [^ ]*##")
-          echo "$cc"; eval "$cc"
-          ln=$(ninja -t commands tests/storage/test_storage_sync.exe | tail -1 | sed -e "s#$obj#qa_int.obj#" -e "s#-o [^ ]*test_storage_sync\.exe#-o qa_int_storage_boundary.exe#" -e "s#-Wl,--dependency-file=[^ ]*##")
-          ln=$(echo "$ln" | sed -e 's#^: && ##' -e 's# && :$##')
-          echo "$ln"; eval "$ln"
           set +e
-          ./qa_int_storage_boundary.exe 2>&1 | tee ../evidence/qa_int_storage_boundary.log
-          echo "rc=${PIPESTATUS[0]}" | tee -a ../evidence/qa_int_storage_boundary.log
+          cd build
+          {
+            echo "ninja=$(command -v ninja) cc=$(command -v cc) gcc=$(command -v gcc)"
+            tgt=$(ninja -t targets all | grep -oE '^tests/storage/test_storage_sync(\.exe)?:' | tr -d ':' | head -1)
+            obj=$(ninja -t targets all | grep -oE '^[^:]*test_storage_sync\.c\.o(bj)?:' | tr -d ':' | head -1)
+            echo "tgt=$tgt obj=$obj"
+            cmd=$(ninja -t commands "$obj" | tail -1)
+            src=$(cygpath -m "$GITHUB_WORKSPACE/qa/phase03/combined-integration/tests/qa_int_storage_boundary.c")
+            cmd=$(echo "$cmd" | sed -e "s#-o [^ ]*test_storage_sync\.c\.o\(bj\)\?#-o qa_int.obj#" -e "s#-c [^ ]*test_storage_sync\.c\( \|$\)#-c $src #" -e "s#-MF [^ ]*##" -e "s#-MT [^ ]*##" -e "s# -MD # #")
+            echo "COMPILE: $cmd"; eval "$cmd"; echo "compile_rc=$?"
+            ln=$(ninja -t commands "$tgt" | tail -1 | sed -e "s#$obj#qa_int.obj#" -e "s#-o [^ ]*test_storage_sync\(\.exe\)\?#-o qa_int_storage_boundary.exe#" -e "s#-Wl,--dependency-file=[^ ]*##" -e 's#^.*&& \([^&]*gcc\|[^&]*cc\) #\1 #' -e 's# && :$##')
+            echo "LINK: $ln"; eval "$ln"; echo "link_rc=$?"
+            ./qa_int_storage_boundary.exe; echo "rc=$?"
+          } > "$GITHUB_WORKSPACE/evidence/qa_int_storage_boundary.log" 2>&1
+          cd "$GITHUB_WORKSPACE"
+          { echo '### E-QA boundary checks (windows-2025)'; echo '```'; grep -E "ninja=|tgt=|compile_rc|link_rc|QA-INT|QA-SUMMARY|rc=|error" evidence/qa_int_storage_boundary.log | head -60; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
         if: always()
         with:

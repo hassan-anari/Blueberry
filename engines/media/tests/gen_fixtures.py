@@ -1,0 +1,136 @@
+#!/usr/bin/env python3
+"""Deterministic synthetic media fixtures for the Media Engine tests (G-MEDIA).
+
+    gen_fixtures.py FFMPEG_EXE OUT_DIR [--quick]
+
+All media is generated from FFmpeg's lavfi sources (testsrc2, sine, aevalsrc) - no third-party or owner media. The
+FFmpeg CLI is a TEST-ONLY generator (CI: the SHA-256-pinned BtbN LGPL build; it is never shipped and the engine never
+spawns a process). Encoders are chosen from what the generator build offers; a fixture whose encoder is missing is
+recorded as skipped in fixtures.json and the dependent tests report NOT RUN.
+"""
+import json, os, shutil, subprocess, sys
+
+FF, OUT = sys.argv[1], sys.argv[2]
+QUICK = "--quick" in sys.argv
+os.makedirs(OUT, exist_ok=True)
+BITEXACT = ["-fflags", "+bitexact", "-flags:v", "+bitexact", "-flags:a", "+bitexact", "-map_metadata", "-1"]
+
+
+def encoders():
+    out = subprocess.run([FF, "-hide_banner", "-encoders"], capture_output=True, text=True).stdout
+    return {l.split()[1] for l in out.splitlines() if len(l.split()) > 1 and len(l.split()[0]) == 6}
+
+
+ENC = encoders()
+
+
+def pick(*names):
+    for n in names:
+        if n in ENC:
+            return n
+    return None
+
+
+H264 = pick("libopenh264", "libx264", "h264_mf")
+HEVC = pick("libkvazaar", "libx265")
+AV1 = pick("libsvtav1", "libaom-av1", "librav1e")
+VP9 = pick("libvpx-vp9")
+OPUS = pick("libopus", "opus")
+MP3 = pick("libmp3lame")
+VORBIS = pick("libvorbis", "vorbis")
+
+manifest = {"generator": subprocess.run([FF, "-hide_banner", "-version"], capture_output=True, text=True).stdout.splitlines()[0],
+            "encoders": {"h264": H264, "hevc": HEVC, "av1": AV1, "vp9": VP9, "opus": OPUS, "mp3": MP3, "vorbis": VORBIS},
+            "fixtures": {}, "skipped": {}}
+
+
+def h264_args(gop=30):
+    if H264 == "libx264":
+        return ["-c:v", "libx264", "-preset", "veryfast", "-g", str(gop), "-pix_fmt", "yuv420p"]
+    if H264 == "libopenh264":
+        return ["-c:v", "libopenh264", "-g", str(gop), "-b:v", "1500k", "-pix_fmt", "yuv420p"]
+    return ["-c:v", H264, "-g", str(gop), "-pix_fmt", "yuv420p"]
+
+
+def run(name, args, need=None, note=""):
+    dst = os.path.join(OUT, name)
+    if need is not None and not need:
+        manifest["skipped"][name] = "encoder not available in the generator build"
+        print("SKIP", name)
+        return False
+    cmd = [FF, "-hide_banner", "-loglevel", "error", "-y"] + args + BITEXACT + [dst]
+    r = subprocess.run(cmd, capture_output=True, text=True)
+    if r.returncode != 0:
+        manifest["skipped"][name] = "generator failed: " + r.stderr.strip()[-300:]
+        print("FAIL", name, r.stderr[-400:])
+        return False
+    manifest["fixtures"][name] = {"bytes": os.path.getsize(dst), "note": note}
+    print("OK  ", name, os.path.getsize(dst))
+    return True
+
+
+lav = ["-f", "lavfi", "-i"]
+st_audio = "aevalsrc=0.5*sin(2*PI*440*t)|0.5*sin(2*PI*660*t):s=48000:c=stereo"
+run("cfr_h264_aac.mp4", lav + ["testsrc2=size=640x360:rate=30000/1001:duration=6"] + lav + [st_audio + ":d=6"] +
+    h264_args(30) + ["-c:a", "aac", "-b:a", "128k", "-shortest", "-movflags", "+faststart"], H264, "CFR 29.97, keyframe every 30")
+run("video_only_h264.mp4", lav + ["testsrc2=size=320x240:rate=25:duration=3"] + h264_args(25) + ["-an"], H264)
+run("audio_only_aac.m4a", lav + ["sine=frequency=1000:sample_rate=44100:duration=5"] + ["-c:a", "aac", "-b:a", "96k", "-ac", "1"], True)
+run("audio_only_s16.wav", lav + ["aevalsrc=0.25*sin(2*PI*300*t)|0.25*sin(2*PI*500*t):s=22050:c=stereo:d=4"] + ["-c:a", "pcm_s16le"], True)
+run("audio_51_aac.m4a", lav + ["aevalsrc=0.1*sin(2*PI*200*t)|0.1*sin(2*PI*300*t)|0.1*sin(2*PI*400*t)|0.1*sin(2*PI*50*t)|0.1*sin(2*PI*500*t)|0.1*sin(2*PI*600*t):s=48000:c=5.1:d=3"] +
+    ["-c:a", "aac", "-b:a", "256k"], True)
+vfr_vf = "select='not(eq(mod(n\\,5)\\,2))*not(eq(mod(n\\,7)\\,3))'"
+run("vfr_h264.mp4", lav + ["testsrc2=size=320x240:rate=30:duration=4"] + ["-vf", vfr_vf, "-fps_mode", "vfr"] + h264_args(30) + ["-an", "-video_track_timescale", "15360"], H264, "VFR: frames dropped by a pattern")
+run("vfr_h264.mkv", lav + ["testsrc2=size=320x240:rate=30:duration=4"] + ["-vf", vfr_vf, "-fps_mode", "vfr"] + h264_args(30) + ["-an"], H264)
+base_rot = os.path.join(OUT, "_rot_src.mp4")
+if run("_rot_src.mp4", lav + ["testsrc2=size=320x180:rate=30:duration=2"] + h264_args(30) + ["-an"], H264):
+    for deg in (90, 270, 180):
+        # display_rotation is counter-clockwise in FFmpeg; the engine reports clockwise degrees to apply for display
+        run(f"rotated{deg}_h264.mp4", ["-display_rotation:v:0", str((360 - deg) % 360), "-i", base_rot, "-c", "copy"], H264, f"display matrix {deg} cw")
+    os.remove(base_rot)
+    manifest["fixtures"].pop("_rot_src.mp4", None)
+run("hevc_aac.mp4", lav + ["testsrc2=size=320x240:rate=24:duration=2"] + lav + ["sine=frequency=500:sample_rate=48000:duration=2"] +
+    (["-c:v", "libkvazaar"] if HEVC == "libkvazaar" else ["-c:v", "libx265", "-x265-params", "log-level=error"] if HEVC else []) +
+    ["-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", "-tag:v", "hvc1"], HEVC)
+run("av1_10bit.mkv", lav + ["testsrc2=size=320x180:rate=24:duration=1"] +
+    (["-c:v", AV1] + (["-preset", "12"] if AV1 == "libsvtav1" else ["-cpu-used", "8"] if AV1 == "libaom-av1" else [])) + ["-pix_fmt", "yuv420p10le", "-an"] if AV1 else [], AV1)
+run("vp9_opus.webm", lav + ["testsrc2=size=320x240:rate=30:duration=2"] + lav + ["sine=frequency=700:sample_rate=48000:duration=2"] +
+    (["-c:v", "libvpx-vp9", "-deadline", "realtime", "-cpu-used", "8", "-b:v", "500k"] if VP9 else []) +
+    (["-c:a", OPUS, "-b:a", "64k"] + (["-strict", "-2"] if OPUS == "opus" else []) if OPUS else []) + ["-shortest"], VP9 and OPUS)
+run("audio_gap.mkv", lav + ["sine=frequency=440:sample_rate=16000:duration=3"] + ["-af", "aselect='not(between(t\\,1.0\\,1.5))'", "-c:a", "pcm_s16le"], True, "timestamp gap 1.0-1.5 s")
+run("unsupported_mpeg4.mp4", lav + ["testsrc2=size=320x240:rate=25:duration=1"] + ["-c:v", "mpeg4", "-an"], True, "MPEG-4 Part 2: decoder not in the minimal build")
+run("unsupported.mp3", lav + ["sine=frequency=440:sample_rate=44100:duration=1"] + ["-c:a", "libmp3lame"], MP3, "MP3 container not in the minimal build")
+run("unsupported.ogg", lav + ["sine=frequency=440:sample_rate=44100:duration=1"] + ["-c:a", VORBIS or "vorbis"] + (["-strict", "-2"] if VORBIS == "vorbis" else []), VORBIS, "Ogg container not in the minimal build")
+if not QUICK:
+    run("cfr_1080p_h264.mp4", lav + ["testsrc2=size=1920x1080:rate=30:duration=10"] + lav + [st_audio + ":d=10"] + h264_args(60) +
+        ["-c:a", "aac", "-shortest"], H264, "benchmark 1080p30")
+    run("long_audio_aac.m4a", lav + ["aevalsrc=0.3*sin(2*PI*(200+100*sin(2*PI*0.1*t))*t)|0.3*sin(2*PI*330*t):s=48000:c=stereo:d=600"] +
+        ["-c:a", "aac", "-b:a", "64k"], True, "10 min stereo 48 kHz: bounded-memory ASR PCM run")
+    run("long_video_h264.mp4", lav + ["testsrc2=size=640x360:rate=30:duration=120"] + h264_args(60) + ["-an"], H264, "2 min video: bounded-memory decode")
+
+# damaged files derived from the CFR fixture
+src = os.path.join(OUT, "cfr_h264_aac.mp4")
+if os.path.exists(src):
+    data = open(src, "rb").read()
+    open(os.path.join(OUT, "truncated.mp4"), "wb").write(data[: int(len(data) * 0.55)])
+    mid = bytearray(data)
+    off = len(mid) // 2
+    for i in range(off, min(off + 20000, len(mid))):
+        mid[i] = 0xFF
+    open(os.path.join(OUT, "corrupt_mid.mp4"), "wb").write(bytes(mid))
+    manifest["fixtures"]["truncated.mp4"] = {"bytes": int(len(data) * 0.55), "note": "first 55% of cfr_h264_aac.mp4"}
+    manifest["fixtures"]["corrupt_mid.mp4"] = {"bytes": len(mid), "note": "20000 bytes overwritten with 0xFF at 50%"}
+seed = 0x2545F491
+garbage = bytearray()
+for _ in range(65536):
+    seed = (seed * 1103515245 + 12345) & 0x7FFFFFFF
+    garbage.append((seed >> 16) & 0xFF)
+open(os.path.join(OUT, "garbage.mp4"), "wb").write(bytes(garbage))
+open(os.path.join(OUT, "empty.mp4"), "wb").close()
+manifest["fixtures"]["garbage.mp4"] = {"bytes": 65536, "note": "LCG bytes"}
+manifest["fixtures"]["empty.mp4"] = {"bytes": 0, "note": "zero bytes"}
+vo = os.path.join(OUT, "video_only_h264.mp4")
+if os.path.exists(vo):
+    shutil.copyfile(vo, os.path.join(OUT, "ویدیو آزمایشی.mp4"))
+    manifest["fixtures"]["ویدیو آزمایشی.mp4"] = {"bytes": os.path.getsize(vo), "note": "Unicode (Persian) file name"}
+json.dump(manifest, open(os.path.join(OUT, "fixtures.json"), "w", encoding="utf-8"), indent=1, ensure_ascii=False)
+print("skipped:", manifest["skipped"])

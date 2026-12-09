@@ -53,10 +53,12 @@ int main(void) {
               offsetof(bbf_module_desc, provides) == 32 && offsetof(bbf_module_desc, requires_caps) == 40 &&
               offsetof(bbf_module_desc, create) == 48 && offsetof(bbf_module_desc, resources) == 88,
               "bbf_module_desc layout equals PR #9 e078bf7 (96 B)");
-    qa_expect("ABI-06", sizeof(bbf_host_api) == 56 && offsetof(bbf_host_api, core_api) == 8 &&
+    /* native contract 1.5.0 (PH03-CR-002 I01, author-coordinated like the 1.4.0 adoption, for E's review): the v1
+     * prefix of bbf_host_api is unchanged (BBF_HOST_API_V1_SIZE 56); module_ctx/services are appended (72 B) */
+    qa_expect("ABI-06", BBF_HOST_API_V1_SIZE == 56 && sizeof(bbf_host_api) == 72 && offsetof(bbf_host_api, core_api) == 8 &&
               offsetof(bbf_host_api, log) == 16 && offsetof(bbf_host_api, require) == 24 &&
               offsetof(bbf_host_api, path) == 32 && offsetof(bbf_host_api, locale) == 40 &&
-              offsetof(bbf_host_api, network_available) == 48, "bbf_host_api layout equals PR #9 (56 B)");
+              offsetof(bbf_host_api, network_available) == 48, "bbf_host_api v1 prefix equals PR #9 (56 B); 1.5.0 size 72 B");
     qa_expect("ABI-07", sizeof(bbf_mod_resources) == 32 && offsetof(bbf_mod_resources, bytes_reserved) == 16 &&
               offsetof(bbf_mod_resources, rendering) == 24 && sizeof(bbf_progress) == 24 &&
               offsetof(bbf_progress, cancel) == 16, "bbf_mod_resources (32 B) and bbf_progress (24 B) layout");

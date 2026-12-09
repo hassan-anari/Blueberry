@@ -27,6 +27,7 @@
 #else
 #include <dirent.h>
 #include <dlfcn.h>
+#include <link.h>
 #include <fcntl.h>
 #include <sys/resource.h>
 #include <unistd.h>
@@ -62,6 +63,150 @@ void *bbf_dl_open(const char *path, bbf_error *err) {
         if (!h) bbf_err(err, BBF_E_MODULE, "platform", "dlopen failed: %s", dlerror());
         else bbf_err_clear(err);
         return h;
+    }
+#endif
+}
+
+void *bbf_dl_open_ex(const char *path, int mode, bbf_error *err) {
+    if (!path || !*path || (mode != BBF_DL_MODULE && mode != BBF_DL_RUNTIME)) { bbf_err(err, BBF_E_ARG, "platform", "no library path or bad mode"); return NULL; }
+#if defined(_WIN32)
+    {
+        wchar_t *w = wide8(path);
+        HMODULE h;
+        DWORD fl = mode == BBF_DL_MODULE ? (LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32) : LOAD_LIBRARY_SEARCH_SYSTEM32;
+        if (!w) { bbf_err(err, BBF_E_FORMAT, "platform", "library path is not valid UTF-8"); return NULL; }
+        h = LoadLibraryExW(w, NULL, fl);
+        free(w);
+        if (!h) bbf_err(err, BBF_E_MODULE, "platform", "LoadLibraryExW failed (%lu)", (unsigned long)GetLastError());
+        else bbf_err_clear(err);
+        return (void *)h;
+    }
+#else
+    {
+        void *h = dlopen(path, RTLD_NOW | RTLD_LOCAL);
+        if (!h) bbf_err(err, BBF_E_MODULE, "platform", "dlopen failed: %s", dlerror());
+        else bbf_err_clear(err);
+        return h;
+    }
+#endif
+}
+
+#if !defined(_WIN32)
+typedef struct dl_enum_ctx { void (*fn)(void *, const char *); void *user; int n; } dl_enum_ctx;
+static int dl_enum_cb(struct dl_phdr_info *info, size_t size, void *data) {
+    dl_enum_ctx *c = (dl_enum_ctx *)data;
+    (void)size;
+    if (info->dlpi_name && info->dlpi_name[0]) { c->fn(c->user, info->dlpi_name); c->n++; }
+    return 0;
+}
+#endif
+int bbf_dl_enum(void (*fn)(void *user, const char *path), void *user) {
+    if (!fn) return BBF_E_ARG;
+#if defined(_WIN32)
+    {
+        HMODULE *mods = NULL;
+        DWORD need = 0, i, cnt;
+        int n = 0;
+        HANDLE p = GetCurrentProcess();
+        if (!EnumProcessModules(p, NULL, 0, &need) || !need) return BBF_E_IO;
+        need += 64 * sizeof(HMODULE);
+        mods = (HMODULE *)malloc(need);
+        if (!mods) return BBF_E_INTERNAL;
+        if (!EnumProcessModules(p, mods, need, &need)) { free(mods); return BBF_E_IO; }
+        cnt = need / sizeof(HMODULE);
+        for (i = 0; i < cnt; i++) {
+            wchar_t w[32768];
+            char u[4 * 1024];
+            DWORD k = GetModuleFileNameW(mods[i], w, 32768);
+            if (!k || k >= 32768) continue;
+            if (WideCharToMultiByte(CP_UTF8, 0, w, -1, u, (int)sizeof u, NULL, NULL) <= 0) continue;
+            fn(user, u);
+            n++;
+        }
+        free(mods);
+        return n;
+    }
+#else
+    {
+        dl_enum_ctx c;
+        c.fn = fn; c.user = user; c.n = 0;
+        dl_iterate_phdr(dl_enum_cb, &c);
+        return c.n;
+    }
+#endif
+}
+
+#if defined(_WIN32)
+static int prefix_ci(const char *s, const char *p) {
+    for (; *p; s++, p++) {
+        char a = *s, b = *p;
+        if (a >= 'A' && a <= 'Z') a = (char)(a - 'A' + 'a');
+        if (b >= 'A' && b <= 'Z') b = (char)(b - 'A' + 'a');
+        if (a == '/') a = '\\';
+        if (b == '/') b = '\\';
+        if (a != b) return 0;
+    }
+    return 1;
+}
+#endif
+int bbf_dl_is_system_path(const char *path) {
+    if (!path || !*path) return 0;
+#if defined(_WIN32)
+    {
+        wchar_t w[MAX_PATH + 1];
+        char sys[3 * MAX_PATH + 8], win[3 * MAX_PATH + 16];
+        UINT n = GetSystemDirectoryW(w, MAX_PATH);
+        const char *p = path;
+        if (!strncmp(p, "\\\\?\\", 4)) p += 4;
+        if (!n || n >= MAX_PATH || WideCharToMultiByte(CP_UTF8, 0, w, -1, sys, (int)sizeof sys, NULL, NULL) <= 0) return 0;
+        strcat(sys, "\\");
+        if (prefix_ci(p, sys) && !strchr(p + strlen(sys), '\\')) return 1;
+        n = GetWindowsDirectoryW(w, MAX_PATH);
+        if (!n || n >= MAX_PATH || WideCharToMultiByte(CP_UTF8, 0, w, -1, win, (int)sizeof win, NULL, NULL) <= 0) return 0;
+        strcat(win, "\\WinSxS\\");
+        return prefix_ci(p, win);
+    }
+#else
+    {
+        static const char *const dirs[] = { "/lib/", "/lib64/", "/usr/lib/", "/usr/lib64/", NULL };
+        int i;
+        if (strstr(path, "/../")) return 0;
+        for (i = 0; dirs[i]; i++) if (!strncmp(path, dirs[i], strlen(dirs[i]))) return 1;
+        return 0;
+    }
+#endif
+}
+
+int bbf_dl_system_has(const char *base_name) {
+    if (!base_name || !*base_name || strchr(base_name, '/') || strchr(base_name, '\\')) return 0;
+#if defined(_WIN32)
+    {
+        wchar_t w[MAX_PATH + 1], *b;
+        UINT n = GetSystemDirectoryW(w, MAX_PATH);
+        DWORD a;
+        size_t k;
+        if (!n || n >= MAX_PATH - 2) return 0;
+        b = wide8(base_name);
+        if (!b) return 0;
+        k = wcslen(w);
+        if (k + 1 + wcslen(b) >= MAX_PATH) { free(b); return 0; }
+        w[k] = L'\\'; w[k + 1] = 0;
+        wcscat(w, b);
+        free(b);
+        a = GetFileAttributesW(w);
+        return a != INVALID_FILE_ATTRIBUTES && !(a & FILE_ATTRIBUTE_DIRECTORY);
+    }
+#else
+    {
+        static const char *const dirs[] = { "/lib/", "/lib64/", "/usr/lib/", "/usr/lib64/", "/lib/x86_64-linux-gnu/",
+                                            "/usr/lib/x86_64-linux-gnu/", "/lib/aarch64-linux-gnu/", "/usr/lib/aarch64-linux-gnu/", NULL };
+        int i;
+        char p[1024];
+        for (i = 0; dirs[i]; i++) {
+            snprintf(p, sizeof p, "%s%s", dirs[i], base_name);
+            if (access(p, F_OK) == 0) return 1;
+        }
+        return 0;
     }
 #endif
 }

@@ -19,6 +19,7 @@
 #include "bbf_module.h"
 #include "bbf_host.h"   /* bbf_trust_gate (v1.2.0, D-05) */
 #include "bbf_storage.h"   /* bbf_store_config (v1.3.0, REQ D-09); declarations only, no SQLite */
+struct bbf_file;
 BBF_EXTERN_C_BEGIN
 
 typedef enum bbf_pkg_class {    /* privilege class, derived from manifest "kind" */
@@ -134,6 +135,41 @@ BBF_API int bbf_pkg_set_aside_resume(const char *packages_root, const char *conf
  * BBF_CAP_NOT_INSTALLED). Fail-closed: NULL pm or gate -> BBF_E_ARG and *gate zeroed; the composition root then
  * passes trust = NULL (no native module can load). The gate borrows pm: valid until bbf_pkg_close. Thread: main. */
 BBF_API int bbf_pkg_trust_gate(bbf_pkgmgr *pm, bbf_trust_gate *gate, bbf_error *err);
+
+/* ---- native contract 1.5.0 (PH03-CR-002 I01): runtime and asset leases (cr002-design RUNTIME_TRUST, ASSET_RESOLUTION)
+ * Implementation owner: D-PACKAGES (src/packages/pkg_lease.c). One trust authority: every lease is decided here, under the
+ * N-12 owner, from the signed package (signature re-verified under the CURRENT trust store, signed inventory, signed
+ * runtime/engine manifests, exact dependency binding); nothing is cached between leases. A lease holds every file it
+ * verified open (Windows: FILE_SHARE_READ only - no write, delete or rename; Linux: O_RDONLY + identity) until
+ * bbf_pkg_lease_release. While any lease (or an activation lease) names a package id, bbf_pkg_remove / rollback /
+ * install / import of that id return BBF_E_BUSY and change nothing. Leases live in memory only (never persisted): after
+ * a crash nothing is leased. Not a sandbox (Amendment C).
+ * Kind "runtime" / "hw-accel" packages are runtime library packages: their `entry` must be "runtime.manifest.json"
+ * (schema blueberry.runtime_manifest.v1); bbf_pkg_native_entry / _ex refuse them (BBF_E_INCOMPATIBLE) and they are never
+ * loaded as modules. Install/import validate the runtime manifest and the dependency closure (PE imports incl. delay
+ * imports / ELF DT_NEEDED) before the version enters the store.
+ * Thread: any (owner rules of N-12: the main thread never waits, BBF_E_BUSY). */
+typedef struct bbf_pkg_lease bbf_pkg_lease;
+#define BBF_PKG_LEASE_LOADTIME 1u   /* every exact-bound runtime dependency of the consumer's active version */
+#define BBF_PKG_LEASE_ONDEMAND 2u   /* one optional runtime listed in the consumer's signed engine manifest */
+/* *manifest_json (owned, bbf_free): see bbf_trust_gate.lease_runtime. Statuses: CONTRACT_DELTA §11. */
+BBF_API int bbf_pkg_lease_runtime(bbf_pkgmgr *pm, const char *consumer_id, const char *runtime_id, uint32_t flags,
+                                  bbf_pkg_lease **out, char **manifest_json, bbf_error *err);
+/* version NULL = active version; manifest_sha256 optional exact package identity. *info_json owned. */
+BBF_API int bbf_pkg_lease_asset(bbf_pkgmgr *pm, const char *consumer_id, const char *package_id, const char *version,
+                                const char *manifest_sha256, bbf_pkg_lease **out, char **info_json, bbf_error *err);
+/* one inventory file of a lease through a NEW held handle (caller closes it); BBF_E_NOT_FOUND when not in the
+ * inventory, BBF_E_VERIFY (version marked broken) on a size/SHA-256 mismatch */
+BBF_API int bbf_pkg_lease_file(bbf_pkgmgr *pm, bbf_pkg_lease *lease, const char *rel_path, struct bbf_file **held,
+                               char sha256[65], uint64_t *bytes, bbf_error *err);
+/* owned JSON {"files":[{"path","bytes","sha256"}]} of the leased version's signed inventory */
+BBF_API char *bbf_pkg_lease_inventory_json(bbf_pkgmgr *pm, bbf_pkg_lease *lease, bbf_error *err);
+/* active verified packages whose kind is in `kinds` (comma list) - for asset_list; owned JSON */
+BBF_API char *bbf_pkg_lease_list_json(bbf_pkgmgr *pm, const char *consumer_id, const char *kind_filter, bbf_error *err);
+/* releases the lease and closes its handles; never waits (any thread; safe after bbf_pkg_close: then only frees) */
+BBF_API void bbf_pkg_lease_release(bbf_pkgmgr *pm, bbf_pkg_lease *lease);
+/* number of live leases naming id (diagnostics/tests) */
+BBF_API int bbf_pkg_lease_count(bbf_pkgmgr *pm, const char *id);
 
 /* ---------------------------------------------------------------- v1.3.0 (PH02-CR-003): REQ D-09 / D-10
  * Implementation owner: D-PACKAGES (src/packages/). Interface only in the core tree until D adopts. D never opens

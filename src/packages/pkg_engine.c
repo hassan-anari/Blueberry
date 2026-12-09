@@ -30,26 +30,30 @@
 typedef struct cap_def {
     const char *id;
     uint32_t table_abi, nfn;           /* min size = 8 (abi,size) + nfn function pointers (x64: 64 / 40 / 32) */
-    const char *features[8];
+    const char *features[12];
     const char *ops[8];
     int ops_required;                  /* 1: operations must be a non-empty subset; 0: must be empty (struct table) */
+    uint32_t nfn_minor;                /* 1.5.0 interop minor 1: alternative size (8 + nfn_minor pointers), 0 = none */
+    const char *minor_feature;         /* the feature a table of the minor size must declare */
 } cap_def;
 /* contracts/v1/schemas/native/operations.v1.json x-operations + bbf_interop_v1.h *_MIN_SIZE; test_pkg_native checks
  * this table against those files, so a contract change without a matching change here fails CI */
 static const cap_def APPROVED[] = {
-    { "media@1", 1, 7, { "probe", "decode_video", "decode_audio", "resample", "hw_decode" }, { "probe" }, 0 },
-    { "asr@1", 1, 4, { "word_timing_native", "confidence", "cancel", "progress", "gpu" }, { "transcribe", "list_models" }, 1 },
-    { "subtitle@1", 1, 3, { "bidi", "word_highlight", "ass_export", "preview", "cancel", "progress" },
-      { "compose", "render_preview", "import_srt", "export_srt", "export_ass", "export_vtt" }, 1 },
-    { "render@1", 1, 3, { "h264", "hevc", "hw_encode", "burn_subtitles", "cancel", "progress" }, { "export" }, 1 },
-    { "director@1", 1, 3, { "preview", "shot_list", "gpu", "cancel", "progress" }, { "validate_scene", "render_preview", "export_shot_list" }, 1 },
+    /* 1.5.0 (CR-002 I01): media@1 minor size 72 with feature reader_cancel; feature vocabulary additions
+     * reader_cancel, pinned_model, semantic_rules, semantic_model, preview_warnings */
+    { "media@1", 1, 7, { "probe", "decode_video", "decode_audio", "resample", "hw_decode", "reader_cancel" }, { "probe" }, 0, 8, "reader_cancel" },
+    { "asr@1", 1, 4, { "word_timing_native", "confidence", "cancel", "progress", "gpu", "pinned_model" }, { "transcribe", "list_models" }, 1, 0, NULL },
+    { "subtitle@1", 1, 3, { "bidi", "word_highlight", "ass_export", "preview", "cancel", "progress", "semantic_rules", "semantic_model", "preview_warnings" },
+      { "compose", "render_preview", "import_srt", "export_srt", "export_ass", "export_vtt" }, 1, 0, NULL },
+    { "render@1", 1, 3, { "h264", "hevc", "hw_encode", "burn_subtitles", "cancel", "progress" }, { "export" }, 1, 0, NULL },
+    { "director@1", 1, 3, { "preview", "shot_list", "gpu", "cancel", "progress", "preview_warnings" }, { "validate_scene", "render_preview", "export_shot_list" }, 1, 0, NULL },
 };
 #ifdef BBF_PKG_TEST_TRUST
 /* TEST-ONLY vocabulary: the A-owned test module (tests/fixtures/test_module) - never in the production library
  * (test_pkg_f04_artifacts scans for these strings) */
 static const cap_def TESTCAPS[] = {
-    { "echo@1", 1, 2, { "cancel" }, { "echo" }, 1 },
-    { "bb.test.work@1", 1, 3, { "cancel" }, { "set_busy", "set_cooperative", "cancel_calls" }, 1 },
+    { "echo@1", 1, 2, { "cancel" }, { "echo" }, 1, 0, NULL },
+    { "bb.test.work@1", 1, 3, { "cancel" }, { "set_busy", "set_cooperative", "cancel_calls" }, 1, 0, NULL },
 };
 #endif
 
@@ -68,7 +72,7 @@ int pkg_cap_has(const char *id, int ops, const char *name) {
     const cap_def *c = cap_find(id);
     int i;
     if (!c || !name) return 0;
-    for (i = 0; i < 8; i++) { const char *x = ops ? c->ops[i] : c->features[i]; if (x && !strcmp(x, name)) return 1; }
+    for (i = 0; i < (ops ? 8 : 12); i++) { const char *x = ops ? c->ops[i] : c->features[i]; if (x && !strcmp(x, name)) return 1; }
     return 0;
 }
 
@@ -114,9 +118,10 @@ static int intval(const cJSON *v, double lo, double hi) { return cJSON_IsNumber(
 /* parse + validate an engine manifest against its package manifest (static checks, no registry access) */
 int pkg_engine_parse(const char *bytes, size_t n, const pkg_manifest *m, pkg_engine *out, bbf_error *err) {
     static const char *const TOP[] = { "schema", "module_id", "version", "module_abi", "core_api", "provides", "requires", "optional_packages", "threading", "license", NULL };
+    static const char *const TOP15[] = { "schema", "module_id", "version", "module_abi", "core_api", "provides", "requires", "optional_packages", "threading", "license", "consumes", NULL };
     static const char *const PROV[] = { "id", "table_abi", "table_min_size", "features", "operations", NULL };
     static const char *const CORE[] = { "min", "max", NULL };
-    static const char *const OPT[] = { "package_id", "purpose", NULL };
+    static const char *const OPT[] = { "package_id", "purpose", "version", NULL };   /* version: 1.5.0, optional */
     static const char *const THR[] = { "max_concurrent_jobs", "uses_gpu", NULL };
     cJSON *j = NULL;
     const cJSON *v, *x, *ca;
@@ -127,7 +132,7 @@ int pkg_engine_parse(const char *bytes, size_t n, const pkg_manifest *m, pkg_eng
     if (!bytes || !n || n > 65536) FAIL(BBF_E_FORMAT, "%s: engine manifest missing or larger than 64 KiB", m->id);
     j = cJSON_ParseWithLength(bytes, n);
     if (!cJSON_IsObject(j)) FAIL(BBF_E_FORMAT, "%s: engine manifest is not a JSON object", m->id);
-    if (!keys_only(j, TOP, bad, sizeof bad)) FAIL(BBF_E_FORMAT, "%s: engine manifest: unknown key \"%s\"", m->id, bad);
+    if (!keys_only(j, TOP15, bad, sizeof bad)) FAIL(BBF_E_FORMAT, "%s: engine manifest: unknown key \"%s\"", m->id, bad);
     for (i = 0; TOP[i]; i++) if (!cJSON_GetObjectItemCaseSensitive(j, TOP[i])) FAIL(BBF_E_FORMAT, "%s: engine manifest: \"%s\" required", m->id, TOP[i]);
     v = cJSON_GetObjectItemCaseSensitive(j, "schema");
     if (!cJSON_IsString(v) || strcmp(v->valuestring, "blueberry.engine_manifest.v1")) FAIL(BBF_E_FORMAT, "%s: unknown engine manifest schema", m->id);
@@ -162,7 +167,7 @@ int pkg_engine_parse(const char *bytes, size_t n, const pkg_manifest *m, pkg_eng
         if (!cd) FAIL(id_pattern(id->valuestring) ? BBF_E_UNTRUSTED : BBF_E_FORMAT, "%s: capability \"%s\" is not an approved capability", m->id, id->valuestring);
         for (k = 0; k < out->nprov; k++) if (!strcmp(out->provides[k].id, cd->id)) FAIL(BBF_E_FORMAT, "%s: capability %s provided twice", m->id, cd->id);
         if (!intval(ta, 1, 1e6) || (uint32_t)ta->valuedouble != cd->table_abi) FAIL(BBF_E_INCOMPATIBLE, "%s: %s table_abi must be %u", m->id, cd->id, (unsigned)cd->table_abi);
-        if (!intval(ms, 8, 1e6) || (uint32_t)ms->valuedouble != 8u + cd->nfn * PTR)
+        if (!intval(ms, 8, 1e6) || ((uint32_t)ms->valuedouble != 8u + cd->nfn * PTR && !(cd->nfn_minor && (uint32_t)ms->valuedouble == 8u + cd->nfn_minor * PTR)))
             FAIL(BBF_E_INCOMPATIBLE, "%s: %s table_min_size must equal %u on this target", m->id, cd->id, (unsigned)(8u + cd->nfn * PTR));
         if (!str_array(fe, 64, name48, 1)) FAIL(BBF_E_FORMAT, "%s: %s features: unique names required", m->id, cd->id);
         cJSON_ArrayForEach(y, fe) if (!pkg_cap_has(cd->id, 0, y->valuestring)) FAIL(BBF_E_UNTRUSTED, "%s: %s feature \"%s\" is not in the capability's vocabulary", m->id, cd->id, y->valuestring);
@@ -170,10 +175,20 @@ int pkg_engine_parse(const char *bytes, size_t n, const pkg_manifest *m, pkg_eng
         if (cd->ops_required && !cJSON_GetArraySize(op)) FAIL(BBF_E_UNTRUSTED, "%s: %s must declare at least one operation", m->id, cd->id);
         if (!cd->ops_required && cJSON_GetArraySize(op)) FAIL(BBF_E_UNTRUSTED, "%s: %s is a struct table: operations must be empty", m->id, cd->id);
         cJSON_ArrayForEach(y, op) if (!pkg_cap_has(cd->id, 1, y->valuestring)) FAIL(BBF_E_UNTRUSTED, "%s: %s operation \"%s\" is not declared by the contract", m->id, cd->id, y->valuestring);
+        if (cd->nfn_minor) {   /* 1.5.0: the minor size and its feature go together (CONTRACT_DELTA §4) */
+            int has = 0;
+            cJSON_ArrayForEach(y, fe) if (!strcmp(y->valuestring, cd->minor_feature)) has = 1;
+            if (has != ((uint32_t)ms->valuedouble == 8u + cd->nfn_minor * PTR))
+                FAIL(BBF_E_INCOMPATIBLE, "%s: %s feature %s requires table_min_size %u (and only then)", m->id, cd->id, cd->minor_feature, (unsigned)(8u + cd->nfn_minor * PTR));
+        }
+        if (cJSON_GetArraySize(op) > PKG_ENGINE_MAX_NAMES || cJSON_GetArraySize(fe) > PKG_ENGINE_MAX_NAMES) FAIL(BBF_E_FORMAT, "%s: %s: too many operations/features", m->id, cd->id);
         bbf_strlcpy(pc->id, cd->id, sizeof pc->id);
         pc->table_abi = cd->table_abi;
-        pc->min_size = 8u + cd->nfn * PTR;
-        pc->nops = cJSON_GetArraySize(op);
+        pc->min_size = (uint32_t)ms->valuedouble;
+        pc->nops = 0;
+        cJSON_ArrayForEach(y, op) bbf_strlcpy(pc->ops[pc->nops++], y->valuestring, sizeof pc->ops[0]);
+        pc->nfeats = 0;
+        cJSON_ArrayForEach(y, fe) bbf_strlcpy(pc->feats[pc->nfeats++], y->valuestring, sizeof pc->feats[0]);
         out->nprov++;
     }
     /* package manifest capabilities == provided ids (the registry's provider lookup uses the package manifest) */
@@ -192,7 +207,7 @@ int pkg_engine_parse(const char *bytes, size_t n, const pkg_manifest *m, pkg_eng
         bbf_strlcpy(out->requires[out->nreq++], x->valuestring, sizeof out->requires[0]);
     }
     v = cJSON_GetObjectItemCaseSensitive(j, "optional_packages");
-    if (!cJSON_IsArray(v) || cJSON_GetArraySize(v) > 32) FAIL(BBF_E_FORMAT, "%s: optional_packages: array (<= 32)", m->id);
+    if (!cJSON_IsArray(v) || cJSON_GetArraySize(v) > PKG_ENGINE_MAX_OPT) FAIL(BBF_E_FORMAT, "%s: optional_packages: array (<= 32)", m->id);
     cJSON_ArrayForEach(x, v) {
         const cJSON *p = cJSON_GetObjectItemCaseSensitive(x, "package_id"), *u = cJSON_GetObjectItemCaseSensitive(x, "purpose");
         static const char *const PURPOSE[] = { "model", "runtime", "assets", "templates", "language_pack" };
@@ -201,6 +216,27 @@ int pkg_engine_parse(const char *bytes, size_t n, const pkg_manifest *m, pkg_eng
             FAIL(BBF_E_FORMAT, "%s: optional_packages entry invalid", m->id);
         for (k = 0; k < 5; k++) if (!strcmp(u->valuestring, PURPOSE[k])) ok = 1;
         if (!ok) FAIL(BBF_E_FORMAT, "%s: optional package purpose \"%s\" unknown", m->id, u->valuestring);
+        {
+            const cJSON *ov = cJSON_GetObjectItemCaseSensitive(x, "version");
+            pkg_engine_opt *o = &out->opt[out->nopt];
+            if (ov && (!cJSON_IsString(ov) || !ov->valuestring[0] || strlen(ov->valuestring) >= sizeof o->version))
+                FAIL(BBF_E_FORMAT, "%s: optional package version must be an exact version string", m->id);
+            for (k = 0; k < out->nopt; k++) if (!strcmp(out->opt[k].package_id, p->valuestring)) FAIL(BBF_E_FORMAT, "%s: optional package %s listed twice", m->id, p->valuestring);
+            bbf_strlcpy(o->package_id, p->valuestring, sizeof o->package_id);
+            bbf_strlcpy(o->purpose, u->valuestring, sizeof o->purpose);
+            bbf_strlcpy(o->version, ov ? ov->valuestring : "", sizeof o->version);
+            out->nopt++;
+        }
+    }
+    v = cJSON_GetObjectItemCaseSensitive(j, "consumes");   /* 1.5.0, optional: asset kinds this module may lease */
+    if (v) {
+        if (!str_array(v, PKG_ENGINE_MAX_NAMES, NULL, 1)) FAIL(BBF_E_FORMAT, "%s: consumes: unique package kinds (<= %d)", m->id, PKG_ENGINE_MAX_NAMES);
+        cJSON_ArrayForEach(x, v) {
+            int c = bbf_pkg_class_of(x->valuestring);
+            if (strlen(x->valuestring) >= 48 || (c != BBF_PKG_DATA && c != BBF_PKG_MODEL && c != BBF_PKG_ASSET))
+                FAIL(BBF_E_UNTRUSTED, "%s: consumes \"%s\": only data, model or asset package kinds may be consumed", m->id, x->valuestring);
+            bbf_strlcpy(out->consumes[out->nconsumes++], x->valuestring, sizeof out->consumes[0]);
+        }
     }
     v = cJSON_GetObjectItemCaseSensitive(j, "threading");
     if (!cJSON_IsObject(v) || !keys_only(v, THR, bad, sizeof bad) || !intval(cJSON_GetObjectItemCaseSensitive(v, "max_concurrent_jobs"), 1, 64) ||
@@ -309,7 +345,8 @@ int bbf_pkg__check_module_desc(bbf_pkgmgr *pm, const char *package_id, const bbf
     int rc, i;
     if (!pkg_handle_live(pm) || !d) return bbf_err(err, BBF_E_ARG, "pkg", "bad arguments");
     if ((rc = pkg_owner_enter(pm, err)) != BBF_OK) return rc;
-    pkg_lease_release_files(pm, package_id);   /* R1: the host has mapped the binary; the lease reservation itself stays */
+    /* 1.5.0 (CR-002 I01, RT-2): the activation lease keeps EVERY binary of the package held for the whole load
+     * generation (was: released here); the host releases it after FreeLibrary (lease sweep) */
     if ((rc = active_binding(pm, package_id, &m, &eng, dir, sizeof dir, err)) != BBF_OK) { pkg_owner_leave(pm); return rc; }
     /* O7/R2: the dependency binding is re-resolved at every descriptor check (also the host's pre-READY re-check) */
     if ((rc = pkg_engine_resolve(pm, &m, &eng, err)) != BBF_OK) { pkg_manifest_free(&m); pkg_owner_leave(pm); return rc; }
@@ -378,6 +415,22 @@ char *bbf_pkg__native_binding_json(bbf_pkgmgr *pm, const char *package_id, bbf_e
         cJSON_AddStringToObject(c, "id", eng.provides[i].id);
         cJSON_AddNumberToObject(c, "table_abi", eng.provides[i].table_abi);
         cJSON_AddNumberToObject(c, "table_min_size", eng.provides[i].min_size);
+        {   /* 1.5.0: the host dispatches only signed operations and sends feature-gated members only for signed features */
+            cJSON *oa = cJSON_AddArrayToObject(c, "operations"), *f = cJSON_AddArrayToObject(c, "features");
+            int k;
+            for (k = 0; k < eng.provides[i].nops; k++) cJSON_AddItemToArray(oa, cJSON_CreateString(eng.provides[i].ops[k]));
+            for (k = 0; k < eng.provides[i].nfeats; k++) cJSON_AddItemToArray(f, cJSON_CreateString(eng.provides[i].feats[k]));
+        }
+        cJSON_AddItemToArray(a, c);
+    }
+    a = cJSON_AddArrayToObject(j, "consumes");
+    for (i = 0; i < eng.nconsumes; i++) cJSON_AddItemToArray(a, cJSON_CreateString(eng.consumes[i]));
+    a = cJSON_AddArrayToObject(j, "optional_packages");
+    for (i = 0; i < eng.nopt; i++) {
+        cJSON *c = cJSON_CreateObject();
+        cJSON_AddStringToObject(c, "package_id", eng.opt[i].package_id);
+        cJSON_AddStringToObject(c, "purpose", eng.opt[i].purpose);
+        cJSON_AddStringToObject(c, "version", eng.opt[i].version);
         cJSON_AddItemToArray(a, c);
     }
     a = cJSON_AddArrayToObject(j, "requires");

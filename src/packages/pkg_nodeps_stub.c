@@ -65,3 +65,12 @@ char *bbf_pkg_native_binding_json(bbf_pkgmgr *pm, const char *i, bbf_error *err)
 char *bbf_pkg_diagnose_json(const char *r, const char *a, bbf_error *err) { (void)r; (void)a; NI("diagnose_json"); return NULL; }
 int bbf_pkg_set_aside_registry(const char *r, const char *c, char **rep, bbf_error *err) { (void)r; (void)c; if (rep) *rep = NULL; return NI("set_aside_registry"); }
 int bbf_pkg_set_aside_resume(const char *r, const char *c, int a, char **rep, bbf_error *err) { (void)r; (void)c; (void)a; if (rep) *rep = NULL; return NI("set_aside_resume"); }
+
+/* native contract 1.5.0 (PH03-CR-002 I01): runtime/asset leases - not in the no-dependency build; fail closed */
+int bbf_pkg_lease_runtime(bbf_pkgmgr *pm, const char *c, const char *r, uint32_t f, bbf_pkg_lease **o, char **j, bbf_error *err) { (void)pm; (void)c; (void)r; (void)f; if (o) *o = NULL; if (j) *j = NULL; return NI("lease_runtime"); }
+int bbf_pkg_lease_asset(bbf_pkgmgr *pm, const char *c, const char *p, const char *v, const char *s, bbf_pkg_lease **o, char **j, bbf_error *err) { (void)pm; (void)c; (void)p; (void)v; (void)s; if (o) *o = NULL; if (j) *j = NULL; return NI("lease_asset"); }
+int bbf_pkg_lease_file(bbf_pkgmgr *pm, bbf_pkg_lease *l, const char *r, struct bbf_file **h, char s[65], uint64_t *b, bbf_error *err) { (void)pm; (void)l; (void)r; (void)s; (void)b; if (h) *h = NULL; return NI("lease_file"); }
+char *bbf_pkg_lease_inventory_json(bbf_pkgmgr *pm, bbf_pkg_lease *l, bbf_error *err) { (void)pm; (void)l; NI("lease_inventory_json"); return NULL; }
+char *bbf_pkg_lease_list_json(bbf_pkgmgr *pm, const char *c, const char *k, bbf_error *err) { (void)pm; (void)c; (void)k; NI("lease_list_json"); return NULL; }
+void bbf_pkg_lease_release(bbf_pkgmgr *pm, bbf_pkg_lease *l) { (void)pm; (void)l; }
+int bbf_pkg_lease_count(bbf_pkgmgr *pm, const char *id) { (void)pm; (void)id; return 0; }

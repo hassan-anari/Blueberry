@@ -29,28 +29,36 @@ static bbf_cond *g_cv;
 
 void pkg_owner_init(void) {   /* first bbf_pkg_open (owner thread, before any manager can be shared) */
     if (!g_mu) { g_mu = bbf_mutex_new(); g_cv = bbf_cond_new(); }
+    pkg_leases_init();
 }
 
-static int enter_mode(bbf_pkgmgr *pm, int wait, bbf_error *err) {
+/* wait_ms: 0 = never wait (BBF_E_BUSY), <0 = wait as long as it takes, >0 = wait at most that long (1.5.0 services) */
+static int enter_mode(bbf_pkgmgr *pm, int wait_ms, bbf_error *err) {
+    double until = wait_ms > 0 ? bbf_now() + wait_ms / 1000.0 : 0;
     if (!g_mu || !g_cv) return BBF_OK;   /* no manager was ever opened: nothing to serialise */
     bbf_mutex_lock(g_mu);
     for (;;) {
         if (!pkg_handle_live(pm)) { bbf_mutex_unlock(g_mu); return bbf_err(err, BBF_E_ARG, "pkg", "package manager closed"); }
         if (pm->own_tok == &t_me) { pm->own_depth++; bbf_mutex_unlock(g_mu); return BBF_OK; }
         if (!pm->own_tok) break;
-        if (!wait) {
+        if (!wait_ms || (wait_ms > 0 && bbf_now() >= until)) {
             bbf_mutex_unlock(g_mu);
-            return bbf_err(err, BBF_E_BUSY, "pkg", "the package manager is busy with another operation (the main thread never waits; retry)");
+            return bbf_err(err, BBF_E_BUSY, "pkg", wait_ms ? "the package manager stayed busy beyond the caller's bound (retry)"
+                                                         : "the package manager is busy with another operation (the main thread never waits; retry)");
         }
-        bbf_cond_wait(g_cv, g_mu, 1000);
+        bbf_cond_wait(g_cv, g_mu, wait_ms > 0 ? 50 : 1000);
     }
     pm->own_tok = &t_me;
     pm->own_depth = 1;
     bbf_mutex_unlock(g_mu);
     return BBF_OK;
 }
-int pkg_owner_enter(bbf_pkgmgr *pm, bbf_error *err) { return enter_mode(pm, !bbf_thread_is_main(), err); }
-int pkg_owner_enter_wait(bbf_pkgmgr *pm, bbf_error *err) { return enter_mode(pm, 1, err); }
+int pkg_owner_enter(bbf_pkgmgr *pm, bbf_error *err) { return enter_mode(pm, bbf_thread_is_main() ? 0 : -1, err); }
+int pkg_owner_enter_wait(bbf_pkgmgr *pm, bbf_error *err) { return enter_mode(pm, -1, err); }
+/* 1.5.0 (CR-002 I01): leases from host services; the main thread never waits, other threads at most max_ms */
+int pkg_owner_enter_bounded(bbf_pkgmgr *pm, int max_ms, bbf_error *err) {
+    return enter_mode(pm, bbf_thread_is_main() ? 0 : (max_ms > 0 ? max_ms : 1), err);
+}
 void pkg_owner_leave(bbf_pkgmgr *pm) {
     if (!g_mu) return;
     bbf_mutex_lock(g_mu);

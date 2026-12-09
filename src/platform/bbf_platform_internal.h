@@ -25,4 +25,11 @@ wchar_t *bbf__wpath(const char *utf8);
 #endif
 /* reads a file in chunks (shared read, sharing violation -> BBF_E_BUSY) */
 int bbf__read_chunks(const char *path, int (*fn)(void *user, const void *data, size_t n), void *user);
+/* PH03 A03/A04: read-only observer open of a file other SQLite connections use: Windows FILE_SHARE_READ|WRITE (never
+ * DELETE; see bbf_file.c for why). POSIX: same as BBF_FILE_READ. bbf__path_size: size by path without any handle
+ * (1 = exists, 0 = absent, < 0 = refused/unreadable). */
+struct bbf_file;
+struct bbf_error;
+int bbf__file_open_observer(const char *path, struct bbf_file **out, struct bbf_error *err);
+int bbf__path_size(const char *path, uint64_t *size);
 #endif

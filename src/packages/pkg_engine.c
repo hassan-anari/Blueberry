@@ -309,7 +309,10 @@ int bbf_pkg__check_module_desc(bbf_pkgmgr *pm, const char *package_id, const bbf
     int rc, i;
     if (!pkg_handle_live(pm) || !d) return bbf_err(err, BBF_E_ARG, "pkg", "bad arguments");
     if ((rc = pkg_owner_enter(pm, err)) != BBF_OK) return rc;
+    pkg_lease_release_files(pm, package_id);   /* R1: the host has mapped the binary; the lease reservation itself stays */
     if ((rc = active_binding(pm, package_id, &m, &eng, dir, sizeof dir, err)) != BBF_OK) { pkg_owner_leave(pm); return rc; }
+    /* O7/R2: the dependency binding is re-resolved at every descriptor check (also the host's pre-READY re-check) */
+    if ((rc = pkg_engine_resolve(pm, &m, &eng, err)) != BBF_OK) { pkg_manifest_free(&m); pkg_owner_leave(pm); return rc; }
     rc = bbf_module_negotiate(d, BBF_MODULE_ABI, pm->core_api, err);
     if (rc == BBF_OK && strcmp(d->id, eng.module_id)) rc = bbf_err(err, BBF_E_UNTRUSTED, "pkg", "%s: module descriptor id \"%s\" differs from the signed engine manifest", package_id, d->id);
     if (rc == BBF_OK && !bbf_version_identical(d->version, m.version)) rc = bbf_err(err, BBF_E_UNTRUSTED, "pkg", "%s: module version %s differs from the installed package version %s", package_id, d->version, m.version);
@@ -332,7 +335,21 @@ int bbf_pkg__check_cap_table(bbf_pkgmgr *pm, const char *package_id, const char 
     if ((rc = active_binding(pm, package_id, &m, &eng, dir, sizeof dir, err)) != BBF_OK) { pkg_owner_leave(pm); return rc; }
     rc = bbf_err(err, BBF_E_UNTRUSTED, "pkg", "%s does not declare capability %s", package_id, cap_id);
     for (i = 0; i < eng.nprov; i++)
-        if (!strcmp(eng.provides[i].id, cap_id)) { bbf_err_clear(err); rc = bbf_cap_table_check(table, eng.provides[i].table_abi, eng.provides[i].min_size, err); }
+        if (!strcmp(eng.provides[i].id, cap_id)) {
+            bbf_err_clear(err);
+            rc = bbf_cap_table_check(table, eng.provides[i].table_abi, eng.provides[i].min_size, err);
+            /* O5: one function pointer per signed operation, after the {abi,size} header, none NULL */
+            if (rc == BBF_OK) {
+                size_t off = 2 * sizeof(uint32_t), k;
+                off = (off + sizeof(void *) - 1) / sizeof(void *) * sizeof(void *);
+                for (k = 0; rc == BBF_OK && k < (size_t)eng.provides[i].nops; k++) {
+                    void *fp = NULL;
+                    if (off + (k + 1) * sizeof(void *) > eng.provides[i].min_size) break;   /* only what the signed minimum covers */
+                    memcpy(&fp, (const unsigned char *)table + off + k * sizeof(void *), sizeof fp);
+                    if (!fp) rc = bbf_err(err, BBF_E_INCOMPATIBLE, "pkg", "%s: capability %s table entry %u is NULL", package_id, cap_id, (unsigned)k);
+                }
+            }
+        }
     pkg_manifest_free(&m);
     pkg_owner_leave(pm);
     return rc;
@@ -381,3 +398,8 @@ char *bbf_pkg__native_binding_json(bbf_pkgmgr *pm, const char *package_id, bbf_e
     if (s) { size_t n = strlen(s); o = (char *)bbf_alloc(n + 1); if (o) memcpy(o, s, n + 1); cJSON_free(s); }
     return o;
 }
+
+/* ---- PH03 CR-D2 public adoption (A-CORE): thin wrappers over the approved D checks (owner-serialised) */
+int bbf_pkg_check_module_desc(bbf_pkgmgr *pm, const char *id, const bbf_module_desc *desc, bbf_error *err) { return bbf_pkg__check_module_desc(pm, id, desc, err); }
+int bbf_pkg_check_cap_table(bbf_pkgmgr *pm, const char *id, const char *cap_id, const void *table, bbf_error *err) { return bbf_pkg__check_cap_table(pm, id, cap_id, table, err); }
+char *bbf_pkg_native_binding_json(bbf_pkgmgr *pm, const char *id, bbf_error *err) { return bbf_pkg__native_binding_json(pm, id, err); }

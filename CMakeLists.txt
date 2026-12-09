@@ -29,7 +29,7 @@ target_include_directories(bbf_headers INTERFACE ${CMAKE_CURRENT_SOURCE_DIR}/inc
 
 # ---------------------------------------------------------------- A-CORE: platform seam
 add_library(bbf_platform STATIC src/platform/bbf_platform.c src/platform/bbf_threads.c src/platform/bbf_fs.c
-  src/platform/bbf_proc.c src/platform/bbf_file.c src/platform/bbf_net.c src/platform/bbf_net_winhttp.c
+  src/platform/bbf_proc.c src/platform/bbf_file.c src/platform/bbf_sqlite_peek.c src/platform/bbf_net.c src/platform/bbf_net_winhttp.c
   src/platform/bbf_net_posix.c src/platform/bbf_activation.c)
 target_link_libraries(bbf_platform PUBLIC bbf_headers)
 if(WIN32)
@@ -105,4 +105,6 @@ if(BB_BUILD_TESTS)
   if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/tests/acceptance/CMakeLists.txt)
     add_subdirectory(tests/acceptance)      # E (added by E on phase02/qa)
   endif()
+  # PH03-A03: validation copy of the independent E03 suites (known-defect markers as strict checks; see its README)
+  include(${CMAKE_CURRENT_SOURCE_DIR}/tests/qa_validation/e03/qa_targets.cmake)
 endif()

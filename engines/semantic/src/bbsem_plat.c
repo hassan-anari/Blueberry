@@ -20,10 +20,19 @@ static wchar_t *wide(const char *s) {
     return w;
 }
 void *bbsem_dl_open(const char *path, char *err, size_t err_len) {
-    wchar_t *w = wide(path);
-    HMODULE h = w ? LoadLibraryExW(w, NULL, LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_DEFAULT_DIRS) : NULL;
-    free(w);
-    if (!h && err && err_len) snprintf(err, err_len, "LoadLibrary failed: error %lu", (unsigned long)GetLastError());
+    /* LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR requires an absolute path (a relative one fails with ERROR_INVALID_PARAMETER,
+     * Windows CI run 48355804859): resolve it and use backslashes before loading. */
+    wchar_t *w = wide(path), *full = NULL; DWORD n; HMODULE h = NULL;
+    if (w) {
+        wchar_t *q; for (q = w; *q; q++) if (*q == L'/') *q = L'\\';
+        n = GetFullPathNameW(w, 0, NULL, NULL);
+        if (n && (full = (wchar_t *)malloc(sizeof(wchar_t) * n)) != NULL && GetFullPathNameW(w, n, full, NULL) < n)
+            h = LoadLibraryExW(full, NULL, LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_DEFAULT_DIRS);
+        else SetLastError(ERROR_BAD_PATHNAME);
+    }
+    n = h ? 0 : GetLastError();
+    free(full); free(w);
+    if (!h && err && err_len) snprintf(err, err_len, "LoadLibrary failed: error %lu", (unsigned long)n);
     return (void *)h;
 }
 void *bbsem_dl_sym(void *lib, const char *name) { return lib ? (void *)GetProcAddress((HMODULE)lib, name) : NULL; }

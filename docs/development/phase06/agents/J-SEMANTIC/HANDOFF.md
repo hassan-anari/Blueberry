@@ -28,3 +28,8 @@ Recover feasibility semantic source (spikes/subtitle_intelligence/src/semantic.c
   - CLI `analyze --provider model` now exits with the real load error (14 = E_INCOMPATIBLE) instead of 19, as the CI step expects.
   - CI: licence inventory step (`ci/license_inventory.py`), exit-code checks on bench/cycles.
 - Local (Linux aarch64, GCC 14, fake provider): component tests 19/19 on a clean checkout; production pins reject fixture with exit 14; rules parity 115/115.
+
+## Continuation checkpoint 2 (after run 48355804859)
+- Run 48355804859 @ `8e13f179`: convert SUCCESS; Windows: **Tract plugin build PASS** (Rust 1.100.1 MSVC, 3m58s), licence inventory PASS, C build PASS, DLL closure PASS; component tests FAIL T11/T12/T14/T15 (fake model never loaded), process aborted before T16.
+- Root cause: `bbsem_dl_open` used `LoadLibraryExW(LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR)` with the relative path `out/bbss_fake.dll`; that flag requires an absolute path. Fixed by resolving with `GetFullPathNameW` and backslashes (affects every relative `--plugin`). Tests now report the first failed check.
+- Local: Linux 19/19; MinGW-w64 x86_64 cross-compile of component, CLI, tests, fake and ORT plugins clean (no execution).

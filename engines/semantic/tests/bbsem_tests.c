@@ -27,7 +27,8 @@ static void rec(const char *id, const char *name, int ok, const char *fmt, ...) 
     printf("%s %s %s — %s\n", ok ? "PASS" : "FAIL", id, name, d); fflush(stdout);
     if (ok) g_pass++; else g_fail++;
 }
-#define CHECK(c, ...) do { if (!(c)) { ok = 0; snprintf(why, sizeof why, __VA_ARGS__); } } while (0)
+/* the FIRST failed check of a test is reported (it is usually the cause of the rest) */
+#define CHECK(c, ...) do { if (!(c)) { if (ok) snprintf(why, sizeof why, __VA_ARGS__); ok = 0; } } while (0)
 
 /* ---------------------------------------------------------------- helpers */
 static char *readall(const char *p, size_t *n) { return bbsem_read_file(p, n, 1u << 26); }

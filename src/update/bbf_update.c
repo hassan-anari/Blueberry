@@ -509,13 +509,15 @@ static int run_restore_plan(bbf_update *u, int pm_less, int *done, bbf_error *er
             const char *bk = jstr(x, "backup"), *root = jstr(x, "packages_root");
             if (!pm_less) rc = bbf_err(err, BBF_E_BUSY, "update", "packages.db restore pending: it runs only through bbf_update_resume_restore before bbf_pkg_open (registry quarantined until then)");
             else if (!bk[0]) rc = bbf_err(err, BBF_E_NOT_FOUND, "update", "no compatible pre-update packages.db backup: the registry stays quarantined (never shared with an older build)");
-            else if (!root[0]) rc = bbf_err(err, BBF_E_FORMAT, "update", "restore step without packages_root");
+            else if (!root[0]) rc = bbf_err(err, BBF_E_FORMAT, "update", "packages.db restore step without packages_root (written by a pre-v1.3.0 build): "
+                                            "registry stays quarantined, plan kept unchanged (N-13: see the owner diagnostic procedure)");
             else rc = pkg_registry_restore_root(root, bk, err);
         } else if (cJSON_IsString(k) && !strcmp(k->valuestring, "workspace")) {
             const cJSON *id = cJSON_GetObjectItemCaseSensitive(x, "backup_id");
             rc = u->hooks.restore_data ? u->hooks.restore_data(u->hooks.user, cJSON_IsString(id) ? id->valuestring : "", err)
                                        : bbf_err(err, BBF_E_UNAVAILABLE, "update", "no data restore hook");
-        } else rc = bbf_err(err, BBF_E_FORMAT, "update", "unknown restore step");
+        } else rc = bbf_err(err, BBF_E_FORMAT, "update", "unknown restore step kind \"%s\": registry stays quarantined, plan kept unchanged (N-13)",
+                            cJSON_IsString(k) ? k->valuestring : "?");
         if (rc != BBF_OK) {
             sset(u, "last_error", err->message[0] ? err->message : "restore step pending");
             save(u, NULL);

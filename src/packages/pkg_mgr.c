@@ -115,7 +115,13 @@ bbf_pkgmgr *bbf_pkg_open(const bbf_pkg_config *cfg, bbf_error *err) {
         return NULL;
     }
     pkg_trust_init_production(&pm->trust);
-    if (pkg_reg_load(pm, err) != BBF_OK) { pkg_reg_close(pm); bbf_free(pm); return NULL; }
+    if (pkg_reg_load(pm, err) != BBF_OK) {
+        /* N-13: name which artifact refused and why (read-only; nothing is reset, migrated or deleted here) */
+        if (err && err->code != BBF_E_BUSY) pkg_diag_annotate(pm->root, err);
+        pkg_reg_close(pm);
+        bbf_free(pm);
+        return NULL;
+    }
 #if PKG_BACKEND_PKGREG
     {   /* D11-8: remember what was migrated; a later change of registry.json means an older build ran after migration */
         char h[65];

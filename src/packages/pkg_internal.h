@@ -289,4 +289,15 @@ int bbf_pkg__test_revoke(bbf_pkgmgr *pm, const char *key_id);
 void bbf_pkg__test_set_free_bytes(bbf_pkgmgr *pm, int64_t free_bytes);
 const pkg_trust *bbf_pkg__trust(bbf_pkgmgr *pm);
 #endif
+
+/* ------------------------------------------------------------------ N-13 diagnosis / explicit set-aside (pkg_diagnose.c)
+ * Read-only classification of a package root from file contents (never through SQLite, never writing). */
+const char *pkg_diag_class_name(int cls);
+int pkg_diag_classify(const char *packages_root, const char *app_root, cJSON **out_json, int *cls);
+void pkg_diag_annotate(const char *packages_root, bbf_error *err);   /* appends the class to a failed open's message */
+void pkg_log_set_aside(const char *root, const char *dir, int n);
+/* D-internal until the proposed public API is adopted (CR_PROPOSALS.md, PH03-D CR-D1). Owned JSON (bbf_free). */
+char *bbf_pkg__diagnose_json(const char *packages_root, const char *app_root, bbf_error *err);
+int bbf_pkg__set_aside_registry(const char *packages_root, const char *confirm_class, char **report_json, bbf_error *err);
+void bbf_pkg__test_fail_set_aside_move(int n);
 #endif

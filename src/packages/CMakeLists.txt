@@ -10,7 +10,7 @@
 # does not edit A's root CMakeLists.txt.
 set(BB_PKG_SOURCES
   bbf_pkg_class.c pkg_manifest.c pkg_trust.c pkg_archive.c pkg_registry.c pkg_mgr.c pkg_catalog.c
-  pkg_resolve.c pkg_install.c pkg_ops.c pkg_refs_store.c pkg_net.c pkg_verify.c)
+  pkg_resolve.c pkg_install.c pkg_ops.c pkg_refs_store.c pkg_net.c pkg_verify.c pkg_diagnose.c)
 file(GLOB BB_UPDATE_SOURCES ${CMAKE_CURRENT_SOURCE_DIR}/../update/*.c)
 
 # D-03: consume C's storage extension only once C's sources implement it (CR-001 forbids earlier calls)

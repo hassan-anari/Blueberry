@@ -162,7 +162,8 @@ if len(_parts) == len(_segs):
         f.write("ffconcat version 1.0\n")
         for k, (pth, a, b) in enumerate(_parts):
             nxt = _segs[k + 1][0] if k + 1 < len(_segs) else b
-            f.write("file '%s'\nduration %.3f\n" % (pth.replace("\\", "/"), nxt - a))
+            # absolute path: the concat demuxer resolves relative entries against the list's own directory
+            f.write("file '%s'\nduration %.3f\n" % (os.path.abspath(pth).replace("\\", "/"), nxt - a))
     run("audio_overlap_ramp.mkv", ["-f", "concat", "-safe", "0", "-i", lst, "-c", "copy"], True,
         "index ramp 10 s with 4 timestamp overlaps (0.2 / 0.193 / 0.05 / 0.1 s)")
     os.remove(lst)

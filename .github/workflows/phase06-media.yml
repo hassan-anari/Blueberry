@@ -219,7 +219,9 @@ jobs:
             $m28 = ($r.tests | Where-Object id -eq 'M28').detail
             "::notice title=Author selftest $env:BB_SHA::pass=$($r.pass) fail=$($r.fail) not_run=$($r.not_run) total=$($r.tests.Count) nonpass=[$np]"
             "::notice title=M28 corrected build::$($m28.Substring(0, [Math]::Min(900, $m28.Length)))"
-          }
+            if ($r.tests.Count -ne 28 -or $r.pass -ne 28) { throw "author suite must be 28/28 PASS (got pass=$($r.pass) of $($r.tests.Count): $np)" }
+          } else { throw "selftest results missing" }
+          if (Test-Path evidence\fixtures.txt) { Select-String -Path evidence\fixtures.txt -Pattern '^FAIL' | ForEach-Object { "::warning title=Fixture generator::$($_.Line.Substring(0, [Math]::Min(600, $_.Line.Length)))" } }
       - name: Previous accepted build (6ebd275, unmodified author artifact) for the negative controls
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
         with:

@@ -3,7 +3,7 @@
 | ID | Task | Owner | State | Notes |
 |---|---|---|---|---|
 | P03-A-00 | Bootstrap: integration branch, umbrella PR, coordination records | A | IN PROGRESS | this commit |
-| P03-A-01 | Phase 03 native CI (`phase03-build.yml`) | A | TODO | successor of phase02-build; pinned toolchain unchanged |
+| P03-A-01 | Phase 03 native CI (`phase03-build.yml`) | A | IN PROGRESS | successor of phase02-build; pinned toolchain unchanged |
 | P03-A-02 | N-7: revoke network authority before joining undrained pools | A | TODO | |
 | P03-A-03 | N-11: reference-counted network grants, concurrent revocation | A | TODO | |
 | PH03-CR-001 | `bbf_api.h` additive contract revision (from `bbf_api_client_v1.h`) | A | TODO | contract 1.3.0 → 1.4.0 |

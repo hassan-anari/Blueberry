@@ -43,3 +43,19 @@ ALIGNED = (SERVER / "migrations" / "versions" / "0006_qa_remediation.py").exists
 def pytest_configure(config):
     config.addinivalue_line("markers", "worker: spawns a real worker process")
     config.addinivalue_line("markers", "nodb: manages its own database")
+
+
+# VALIDATION COPY (hygiene, no assertion involved): test_qa_k4.py::test_k4_budget_drops_old_history_before_approved_facts
+# reads context_refs through an unclosed `owner_engine.connect()`. While that case was a strict xfail the failing frame
+# was discarded at once; now that it passes, the pooled owner connection can stay idle in transaction (holding a lock
+# on agent_runs) until garbage collection, and the next test's TRUNCATE in `clean` waits on it. Collect after every
+# test so the leaked connection is finalised (rolled back) before the next setup.
+import gc as _gc
+
+import pytest as _pytest
+
+
+@_pytest.fixture(autouse=True)
+def _release_leaked_connections():
+    yield
+    _gc.collect()

@@ -18,6 +18,11 @@
    "REPO = pathlib.Path(__file__).resolve().parents[4]\n"
   ],
   [
+   "conftest.py",
+   "\n\n# VALIDATION COPY (hygiene, no assertion involved): test_qa_k4.py::test_k4_budget_drops_old_history_before_approved_facts\n# reads context_refs through an unclosed `owner_engine.connect()`. While that case was a strict xfail the failing frame\n# was discarded at once; now that it passes, the pooled owner connection can stay idle in transaction (holding a lock\n# on agent_runs) until garbage collection, and the next test's TRUNCATE in `clean` waits on it. Collect after every\n# test so the leaked connection is finalised (rolled back) before the next setup.\nimport gc as _gc\n\nimport pytest as _pytest\n\n\n@_pytest.fixture(autouse=True)\ndef _release_leaked_connections():\n    yield\n    _gc.collect()\n",
+   ""
+  ],
+  [
    "test_qa_k1_k2.py",
    "# VALIDATION COPY: removed @pytest.mark.xfail(strict=True, ... (QA-K-F1 / RK-1 fixed; assertion unchanged)\n",
    "@pytest.mark.xfail(strict=True, reason=\"QA-K-F1: the restarted dispatch re-uses attempt_no 1 -> UNIQUE (run_id, \"\n                                       \"attempt_no) IntegrityError -> run failed internal_error, provider not retried\")\n"

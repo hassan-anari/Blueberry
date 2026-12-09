@@ -107,6 +107,7 @@ static void prepare(bb_shell *sh, int index, void *user) {
                 for (j = 0; msg && j < msg->nblocks; j++)
                     if (msg->blocks[j].kind == BB_AGK_PROPOSAL_REF) { bb_agent_proposal_open(m, msg->blocks[j].proposal_id, msg->blocks[j].digest); break; }
                 drain(sh, 4);
+                state_check(bb_agent_proposal(m) != NULL && bb_agent_proposal(m)->state == BB_AGP_PENDING && bb_agent_proposal(m)->digest_ok, index, "proposal not loaded / not pending");
                 bb_shell_agent_test_dialog(sh, 1);
             }
             if (kind == ST_DOCK) sh->dock_open = true;

@@ -6,14 +6,14 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define FX_CONVS 32
+#define FX_CONVS 64
 #define FX_MSGS 512
 #define FX_BRANCHES 128
 #define FX_RUNS 64
 #define FX_EVENTS 512
 #define FX_OUT 256
 #define FX_STREAMS 8
-#define FX_PROPS 16
+#define FX_PROPS 64
 #define FX_BLOCKS 24
 
 typedef struct fx_block {

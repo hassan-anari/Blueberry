@@ -1,0 +1,847 @@
+{
+ "schema": "blueberry.director3d.location",
+ "schema_version": 1,
+ "location_id": "owner-home-office",
+ "revision": 1,
+ "title": {
+  "fa": "دفتر کار خانگی با کتابخانه تمام‌دیوار (مرجع مالک ۰۱)",
+  "en": "Home office with wall-to-wall bookshelf (owner reference 01)"
+ },
+ "units": "m",
+ "up_axis": "z",
+ "handedness": "right",
+ "forward_axis": "+y",
+ "generator": {
+  "kind": "agent-multimodal-model",
+  "name": "Hark agent multimodal model (identity not exposed; not a third-party provider API)",
+  "prompt_ref": "PHOTO_TO_SCENE_AI_PROMPT.md v1",
+  "note": "Single-photo interpretation by viewing the image; positions from perspective with typical-size assumptions. Unedited output."
+ },
+ "source_photos": [
+  {
+   "id": "p1",
+   "file": "01_home_office.jpg",
+   "sha256": "4057507ab9dd1802136dc66e9972fbdbcb753ccebb42fede0e4f8077b37380dc",
+   "width_px": 1600,
+   "height_px": 1067,
+   "rights": "owner-supplied reference photo; source and redistribution rights UNVERIFIED; not redistributed (internal validation only)",
+   "view": "From the south end of the room toward the bookshelf wall (north); door and interior window on the left (west), floor-to-ceiling windows on the right (east)."
+  }
+ ],
+ "scale": {
+  "method": "assumed_typical_sizes",
+  "reference": "Ceiling height 2.7 m (typical), bookshelf rows ~0.27 m, desk height 0.74 m and depth ~0.95 m; horizon/vanishing point read from wall-floor and wall-ceiling lines.",
+  "provenance": "inferred",
+  "confidence": 0.4
+ },
+ "camera_estimate": {
+  "pos": {
+   "value": [
+    0.85,
+    -1.6,
+    1.8
+   ],
+   "provenance": "inferred",
+   "confidence": 0.35
+  },
+  "target": [
+   0.85,
+   2.1,
+   1.8
+  ],
+  "fov_v_deg": 86,
+  "aspect": "3:2"
+ },
+ "assessment": {
+  "summary": {
+   "en": "Narrow study about 3.6 x 4.2 m. A floor-to-ceiling bookshelf covers the far wall. A large white desk on steel trestle legs stands mid-room with a monitor, a laptop on a stand and a black mesh office chair. Left wall: oak door, a glazed interior window into another library room, and an exposed board-formed concrete section near the far corner. Right wall: oak-framed full-height glazing above a deep white sill."
+  },
+  "materials": {
+   "en": "Light oak plank floor, white plaster walls, board-formed concrete panel, oak door and window frames, white laminate desk top, chrome/steel legs, black mesh chair."
+  },
+  "lighting": {
+   "en": "Strong daylight from the east glazing (overcast-bright, cool), soft fill from the white surfaces; a linear pendant above the desk appears off."
+  }
+ },
+ "room": {
+  "type": "indoor",
+  "width": {
+   "value": 3.6,
+   "provenance": "inferred",
+   "confidence": 0.45,
+   "note": "back wall width from bookshelf proportions (2.85 m of shelving + 0.5 m wall)"
+  },
+  "depth": {
+   "value": 4.2,
+   "provenance": "inferred",
+   "confidence": 0.35,
+   "note": "far part visible; wall behind the camera not visible"
+  },
+  "height": {
+   "value": 2.7,
+   "provenance": "inferred",
+   "confidence": 0.45,
+   "note": "bookshelf reaches the ceiling, ~10 rows"
+  },
+  "walls": [
+   "north",
+   "east",
+   "west"
+  ],
+  "floor_color": {
+   "value": [
+    0.76,
+    0.6,
+    0.43
+   ],
+   "provenance": "observed",
+   "confidence": 0.75
+  },
+  "wall_color": {
+   "value": [
+    0.94,
+    0.94,
+    0.92
+   ],
+   "provenance": "observed",
+   "confidence": 0.8
+  },
+  "floor_material": "light oak planks",
+  "wall_material": "white plaster"
+ },
+ "objects": [
+  {
+   "id": "bookshelf_left",
+   "asset": "bookshelf",
+   "label": "bookshelf (left half)",
+   "pos": {
+    "value": [
+     -1.01,
+     1.94,
+     0
+    ],
+    "provenance": "observed",
+    "confidence": 0.6
+   },
+   "yaw": {
+    "value": 180,
+    "provenance": "inferred",
+    "confidence": 0.5
+   },
+   "scale": {
+    "value": [
+     1.28,
+     1.0,
+     1.2
+    ],
+    "provenance": "inferred",
+    "confidence": 0.45
+   },
+   "color": {
+    "value": [
+     0.86,
+     0.76,
+     0.58
+    ],
+    "provenance": "observed",
+    "confidence": 0.6
+   },
+   "material": "birch/oak plywood with books",
+   "note": "Spines face the room; 6 bays across the wall in the photo."
+  },
+  {
+   "id": "bookshelf_right",
+   "asset": "bookshelf",
+   "label": "bookshelf (right half)",
+   "pos": {
+    "value": [
+     0.53,
+     1.94,
+     0
+    ],
+    "provenance": "observed",
+    "confidence": 0.6
+   },
+   "yaw": {
+    "value": 180,
+    "provenance": "inferred",
+    "confidence": 0.5
+   },
+   "scale": {
+    "value": [
+     1.28,
+     1.0,
+     1.2
+    ],
+    "provenance": "inferred",
+    "confidence": 0.45
+   },
+   "color": {
+    "value": [
+     0.86,
+     0.76,
+     0.58
+    ],
+    "provenance": "observed",
+    "confidence": 0.6
+   },
+   "material": "birch/oak plywood with books"
+  },
+  {
+   "id": "concrete_wall",
+   "asset": "wall_panel",
+   "label": "exposed concrete wall section",
+   "pos": {
+    "value": [
+     -1.775,
+     1.55,
+     0
+    ],
+    "provenance": "observed",
+    "confidence": 0.6
+   },
+   "yaw": {
+    "value": -90,
+    "provenance": "inferred",
+    "confidence": 0.5
+   },
+   "scale": {
+    "value": [
+     1.1,
+     1.0,
+     2.7
+    ],
+    "provenance": "inferred",
+    "confidence": 0.45
+   },
+   "color": {
+    "value": [
+     0.66,
+     0.66,
+     0.64
+    ],
+    "provenance": "observed",
+    "confidence": 0.6
+   },
+   "material": "board-formed concrete"
+  },
+  {
+   "id": "interior_window",
+   "asset": "window",
+   "label": "glazed interior window",
+   "pos": {
+    "value": [
+     -1.76,
+     0.25,
+     0.95
+    ],
+    "provenance": "observed",
+    "confidence": 0.55
+   },
+   "yaw": {
+    "value": -90,
+    "provenance": "inferred",
+    "confidence": 0.5
+   },
+   "scale": {
+    "value": [
+     1.08,
+     1.0,
+     0.79
+    ],
+    "provenance": "inferred",
+    "confidence": 0.45
+   },
+   "color": {
+    "value": [
+     0.8,
+     0.66,
+     0.47
+    ],
+    "provenance": "observed",
+    "confidence": 0.6
+   },
+   "material": "oak frame, glass into the neighbouring library",
+   "note": "Glass shows another bookshelf room; drawn as a light pane."
+  },
+  {
+   "id": "door_west",
+   "asset": "door",
+   "label": "oak door",
+   "pos": {
+    "value": [
+     -1.75,
+     -1.55,
+     0
+    ],
+    "provenance": "observed",
+    "confidence": 0.55
+   },
+   "yaw": {
+    "value": -90,
+    "provenance": "inferred",
+    "confidence": 0.5
+   },
+   "scale": {
+    "value": [
+     1.0,
+     1.0,
+     1.0
+    ],
+    "provenance": "inferred",
+    "confidence": 0.45
+   },
+   "color": {
+    "value": [
+     0.8,
+     0.66,
+     0.47
+    ],
+    "provenance": "observed",
+    "confidence": 0.6
+   },
+   "material": "oak veneer, steel handle"
+  },
+  {
+   "id": "window_east_far",
+   "asset": "window",
+   "label": "full-height window (far)",
+   "pos": {
+    "value": [
+     1.76,
+     1.4,
+     0.62
+    ],
+    "provenance": "observed",
+    "confidence": 0.55
+   },
+   "yaw": {
+    "value": 90,
+    "provenance": "inferred",
+    "confidence": 0.5
+   },
+   "scale": {
+    "value": [
+     1.17,
+     1.0,
+     1.39
+    ],
+    "provenance": "inferred",
+    "confidence": 0.45
+   },
+   "color": {
+    "value": [
+     0.8,
+     0.66,
+     0.47
+    ],
+    "provenance": "observed",
+    "confidence": 0.6
+   },
+   "material": "oak frame, clear glass"
+  },
+  {
+   "id": "window_east_mid",
+   "asset": "window",
+   "label": "full-height window (middle)",
+   "pos": {
+    "value": [
+     1.76,
+     0.0,
+     0.62
+    ],
+    "provenance": "observed",
+    "confidence": 0.5
+   },
+   "yaw": {
+    "value": 90,
+    "provenance": "inferred",
+    "confidence": 0.5
+   },
+   "scale": {
+    "value": [
+     1.17,
+     1.0,
+     1.39
+    ],
+    "provenance": "inferred",
+    "confidence": 0.45
+   },
+   "color": {
+    "value": [
+     0.8,
+     0.66,
+     0.47
+    ],
+    "provenance": "observed",
+    "confidence": 0.6
+   }
+  },
+  {
+   "id": "window_east_near",
+   "asset": "window",
+   "label": "full-height window (near)",
+   "pos": {
+    "value": [
+     1.76,
+     -1.4,
+     0.62
+    ],
+    "provenance": "inferred",
+    "confidence": 0.45
+   },
+   "yaw": {
+    "value": 90,
+    "provenance": "inferred",
+    "confidence": 0.5
+   },
+   "scale": {
+    "value": [
+     1.17,
+     1.0,
+     1.39
+    ],
+    "provenance": "inferred",
+    "confidence": 0.45
+   },
+   "color": {
+    "value": [
+     0.8,
+     0.66,
+     0.47
+    ],
+    "provenance": "observed",
+    "confidence": 0.6
+   }
+  },
+  {
+   "id": "window_sill",
+   "asset": "box_generic",
+   "label": "deep window sill / ledge",
+   "pos": {
+    "value": [
+     1.59,
+     0.0,
+     0
+    ],
+    "provenance": "observed",
+    "confidence": 0.5
+   },
+   "scale": {
+    "value": [
+     0.42,
+     4.2,
+     0.6
+    ],
+    "provenance": "inferred",
+    "confidence": 0.45
+   },
+   "color": {
+    "value": [
+     0.95,
+     0.95,
+     0.94
+    ],
+    "provenance": "observed",
+    "confidence": 0.6
+   },
+   "material": "white plaster",
+   "note": "Top height ~0.6 m inferred from where it meets the desk end."
+  },
+  {
+   "id": "desk",
+   "asset": "desk",
+   "label": "white desk on trestle legs",
+   "pos": {
+    "value": [
+     0.5,
+     0.68,
+     0
+    ],
+    "provenance": "observed",
+    "confidence": 0.55
+   },
+   "yaw": {
+    "value": 0,
+    "provenance": "inferred",
+    "confidence": 0.5
+   },
+   "scale": {
+    "value": [
+     1.0,
+     1.2,
+     1.0
+    ],
+    "provenance": "inferred",
+    "confidence": 0.45
+   },
+   "color": {
+    "value": [
+     0.96,
+     0.96,
+     0.95
+    ],
+    "provenance": "observed",
+    "confidence": 0.6
+   },
+   "material": "white laminate, oak edge, steel trestles"
+  },
+  {
+   "id": "monitor",
+   "asset": "monitor",
+   "label": "27in monitor",
+   "pos": {
+    "value": [
+     0.55,
+     0.95,
+     0.74
+    ],
+    "provenance": "observed",
+    "confidence": 0.6
+   },
+   "yaw": {
+    "value": 0,
+    "provenance": "inferred",
+    "confidence": 0.5
+   },
+   "scale": {
+    "value": [
+     1.0,
+     1.0,
+     1.0
+    ],
+    "provenance": "inferred",
+    "confidence": 0.45
+   },
+   "color": {
+    "value": [
+     0.1,
+     0.1,
+     0.11
+    ],
+    "provenance": "observed",
+    "confidence": 0.6
+   },
+   "material": "black"
+  },
+  {
+   "id": "laptop",
+   "asset": "laptop",
+   "label": "laptop on aluminium stand",
+   "pos": {
+    "value": [
+     -0.05,
+     0.55,
+     0.8
+    ],
+    "provenance": "observed",
+    "confidence": 0.5
+   },
+   "yaw": {
+    "value": 15,
+    "provenance": "inferred",
+    "confidence": 0.5
+   },
+   "scale": {
+    "value": [
+     1.0,
+     1.0,
+     1.0
+    ],
+    "provenance": "inferred",
+    "confidence": 0.45
+   },
+   "color": {
+    "value": [
+     0.7,
+     0.71,
+     0.73
+    ],
+    "provenance": "observed",
+    "confidence": 0.6
+   },
+   "material": "aluminium",
+   "note": "The laptop appears closed on a stand; library asset is an open laptop."
+  },
+  {
+   "id": "desk_box",
+   "asset": "product_box",
+   "label": "colourful box",
+   "pos": {
+    "value": [
+     1.1,
+     0.7,
+     0.74
+    ],
+    "provenance": "observed",
+    "confidence": 0.5
+   },
+   "yaw": {
+    "value": -10,
+    "provenance": "inferred",
+    "confidence": 0.5
+   },
+   "scale": {
+    "value": [
+     1.6,
+     1.6,
+     0.5
+    ],
+    "provenance": "inferred",
+    "confidence": 0.45
+   },
+   "color": {
+    "value": [
+     0.55,
+     0.72,
+     0.86
+    ],
+    "provenance": "observed",
+    "confidence": 0.6
+   },
+   "material": "printed card",
+   "note": "multicoloured pattern simplified to one colour"
+  },
+  {
+   "id": "pen_cup",
+   "asset": "coffee_cup",
+   "label": "pen cup",
+   "pos": {
+    "value": [
+     0.95,
+     1.05,
+     0.74
+    ],
+    "provenance": "observed",
+    "confidence": 0.5
+   },
+   "yaw": {
+    "value": 0,
+    "provenance": "inferred",
+    "confidence": 0.5
+   },
+   "scale": {
+    "value": [
+     1.0,
+     1.0,
+     1.0
+    ],
+    "provenance": "inferred",
+    "confidence": 0.45
+   },
+   "color": {
+    "value": [
+     0.2,
+     0.2,
+     0.22
+    ],
+    "provenance": "observed",
+    "confidence": 0.6
+   }
+  },
+  {
+   "id": "office_chair",
+   "asset": "office_chair",
+   "label": "black mesh office chair",
+   "pos": {
+    "value": [
+     0.45,
+     -0.15,
+     0
+    ],
+    "provenance": "observed",
+    "confidence": 0.6
+   },
+   "yaw": {
+    "value": 0,
+    "provenance": "inferred",
+    "confidence": 0.5
+   },
+   "scale": {
+    "value": [
+     1.0,
+     1.0,
+     1.0
+    ],
+    "provenance": "inferred",
+    "confidence": 0.45
+   },
+   "color": {
+    "value": [
+     0.13,
+     0.13,
+     0.14
+    ],
+    "provenance": "observed",
+    "confidence": 0.6
+   },
+   "material": "black mesh, polished aluminium base"
+  },
+  {
+   "id": "pendant",
+   "asset": "pendant_linear",
+   "label": "linear pendant lamp",
+   "pos": {
+    "value": [
+     0.55,
+     0.6,
+     1.65
+    ],
+    "provenance": "inferred",
+    "confidence": 0.45
+   },
+   "yaw": {
+    "value": 0,
+    "provenance": "inferred",
+    "confidence": 0.5
+   },
+   "scale": {
+    "value": [
+     1.0,
+     1.0,
+     1.0
+    ],
+    "provenance": "inferred",
+    "confidence": 0.45
+   },
+   "color": {
+    "value": [
+     0.95,
+     0.95,
+     0.95
+    ],
+    "provenance": "observed",
+    "confidence": 0.6
+   },
+   "material": "white aluminium",
+   "note": "Hangs on two thin cables over the desk."
+  }
+ ],
+ "light_sources": [
+  {
+   "id": "daylight_east",
+   "kind": "window",
+   "type": "panel",
+   "pos": {
+    "value": [
+     1.7,
+     0.0,
+     1.6
+    ],
+    "provenance": "observed",
+    "confidence": 0.6
+   },
+   "target": [
+    0.0,
+    0.0,
+    0.8
+   ],
+   "intensity": {
+    "value": 1.6,
+    "provenance": "inferred",
+    "confidence": 0.45
+   },
+   "color_temp_k": {
+    "value": 6200,
+    "provenance": "inferred",
+    "confidence": 0.4
+   },
+   "size": [
+    3.0,
+    2.0
+   ]
+  },
+  {
+   "id": "pendant_light",
+   "kind": "pendant",
+   "type": "panel",
+   "pos": {
+    "value": [
+     0.55,
+     0.6,
+     1.63
+    ],
+    "provenance": "observed",
+    "confidence": 0.5
+   },
+   "target": [
+    0.55,
+    0.6,
+    0.7
+   ],
+   "intensity": {
+    "value": 0.15,
+    "provenance": "inferred",
+    "confidence": 0.3,
+    "note": "appears switched off in daylight"
+   },
+   "color_temp_k": {
+    "value": 3500,
+    "provenance": "unknown",
+    "confidence": 0.2
+   },
+   "size": [
+    1.1,
+    0.05
+   ]
+  }
+ ],
+ "uncertain": [
+  {
+   "id": "south_wall",
+   "area": "south wall",
+   "text": {
+    "en": "Not visible (behind the camera); room depth behind the camera assumed ~0.5 m, wall left out."
+   }
+  },
+  {
+   "id": "ceiling",
+   "area": "ceiling",
+   "text": {
+    "en": "Ceiling not modelled; a second ceiling canopy near the camera may be another pendant or a cable rail (unclear)."
+   }
+  },
+  {
+   "id": "lens_shift",
+   "area": "camera",
+   "text": {
+    "en": "The photo uses perspective-corrected (shifted) framing: vanishing point at about 60% across / 40% down. A centred camera with the same lens shows a slightly different crop."
+   }
+  },
+  {
+   "id": "desk_size",
+   "area": "desk",
+   "text": {
+    "en": "Desk size from perspective (~1.6 x 0.95 m); could be 2.0 x 0.9 m. Its right end meets the window sill."
+   }
+  },
+  {
+   "id": "small_items",
+   "area": "desk top",
+   "text": {
+    "en": "Papers, pens, cables, keyboard area and a small box omitted."
+   }
+  },
+  {
+   "id": "library_beyond",
+   "area": "interior window",
+   "text": {
+    "en": "The room seen through the interior window is not modelled."
+   }
+  },
+  {
+   "id": "east_glazing_near",
+   "area": "east wall",
+   "text": {
+    "en": "The nearest glazing panel and the sill continue out of frame; extent behind the camera unknown."
+   }
+  },
+  {
+   "id": "scale",
+   "area": "whole room",
+   "text": {
+    "en": "No measurement given: all sizes rest on typical furniture sizes and a 2.7 m ceiling (confidence ~0.4)."
+   }
+  }
+ ]
+}

@@ -1,0 +1,1869 @@
+{
+ "schema": "blueberry.director3d.location",
+ "schema_version": 1,
+ "location_id": "supp-cabinet-room-1946",
+ "revision": 1,
+ "title": {
+  "fa": "اتاق کابینه کاخ سفید، ۱۹۴۶ (چندعکسی، مالکیت عمومی)",
+  "en": "White House Cabinet Room, 1946 (multi-photo, public domain)"
+ },
+ "units": "m",
+ "up_axis": "z",
+ "handedness": "right",
+ "forward_axis": "+y",
+ "generator": {
+  "kind": "agent-multimodal-model",
+  "name": "Hark agent multimodal model (identity not exposed; not a third-party provider API)",
+  "prompt_ref": "PHOTO_TO_SCENE_AI_PROMPT.md v1",
+  "note": "Multi-photo interpretation: frontal view p1 sets the room axis, oblique view p2 confirms table length, chair count per side and the window wall. Black-and-white photos: colours are inferred. Unedited output."
+ },
+ "source_photos": [
+  {
+   "id": "p1",
+   "file": "cabinet_room_1946_nara_199449.jpg",
+   "sha256": "c5678d5980981415e12dd53886d210200a850b0aef976b2c4e51e0649263ef31",
+   "width_px": 1280,
+   "height_px": 1030,
+   "rights": "Public domain (US federal government work): Abbie Rowe, 5 Nov 1946, NARA 199449, via Wikimedia Commons (1280 px thumbnail; full URL in refs/SOURCES.md)",
+   "view": "From the south end along the table axis toward the fireplace wall (north); window wall on the right (east)."
+  },
+  {
+   "id": "p2",
+   "file": "cabinet_room_1946_nara_199450.jpg",
+   "sha256": "f6cba996fa083b7b61dea2eb613609a487e6f1d6bc9ccc21fdc940d49f8e6e0c",
+   "width_px": 1280,
+   "height_px": 1029,
+   "rights": "Public domain (US federal government work): Abbie Rowe, 5 Nov 1946, NARA 199450, via Wikimedia Commons (1280 px thumbnail; full URL in refs/SOURCES.md)",
+   "view": "Oblique, from the south-west side of the table toward the north-east corner: fireplace upper left, curtained windows and flag on the east wall."
+  }
+ ],
+ "scale": {
+  "method": "assumed_typical_sizes",
+  "reference": "Door niche 2.3 m high, armchair seat 0.46 m, table height 0.76 m, about 0.62 m of table edge per chair (9 chairs per long side).",
+  "provenance": "inferred",
+  "confidence": 0.4
+ },
+ "camera_estimate": {
+  "pos": {
+   "value": [
+    0.15,
+    -4.75,
+    1.35
+   ],
+   "provenance": "inferred",
+   "confidence": 0.35
+  },
+  "target": [
+   0.0,
+   5.2,
+   1.6
+  ],
+  "fov_v_deg": 56,
+  "aspect": "5:4"
+ },
+ "assessment": {
+  "summary": {
+   "en": "Formal rectangular meeting room about 7.4 x 10.6 m with a high ceiling. A long rectangular conference table runs north-south down the middle with about 20 high-back leather armchairs (9 per side plus the ends). The north wall has a white marble fireplace with a large portrait above, ship models on the mantel and two recessed door niches either side; arched openings sit at the north-west and north-east corners. The east wall has tall curtained windows with a flag stand; upholstered club armchairs line the east and west walls."
+  },
+  "materials": {
+   "en": "Light plaster walls and ornate cornice, light patterned carpet with a darker border, dark polished wood table (mahogany inferred), dark leather chairs with brass nail-head trim, heavy patterned drapes. Photos are monochrome: every colour is inferred."
+  },
+  "lighting": {
+   "en": "Strong daylight from the east windows (overexposed in p2), a ceiling bowl pendant over the table, and wall sconces on the side walls near the north end; flat fill from the light walls."
+  }
+ },
+ "room": {
+  "type": "indoor",
+  "width": {
+   "value": 7.4,
+   "provenance": "inferred",
+   "confidence": 0.45,
+   "note": "east-west; from 9 chairs per side, aisles and the fireplace wall width seen in p1"
+  },
+  "depth": {
+   "value": 10.6,
+   "provenance": "inferred",
+   "confidence": 0.4,
+   "note": "north-south; the south wall is behind both cameras"
+  },
+  "height": {
+   "value": 4.2,
+   "provenance": "inferred",
+   "confidence": 0.4,
+   "note": "cornice far above the 2.3 m door niches"
+  },
+  "walls": [
+   "north",
+   "east",
+   "west"
+  ],
+  "floor_color": {
+   "value": [
+    0.8,
+    0.76,
+    0.66
+   ],
+   "provenance": "inferred",
+   "confidence": 0.35,
+   "note": "monochrome photo"
+  },
+  "wall_color": {
+   "value": [
+    0.93,
+    0.91,
+    0.85
+   ],
+   "provenance": "inferred",
+   "confidence": 0.45,
+   "note": "very light in both photos"
+  },
+  "floor_material": "patterned wall-to-wall carpet with darker border",
+  "wall_material": "painted plaster with cornice"
+ },
+ "objects": [
+  {
+   "id": "table",
+   "asset": "table",
+   "label": "conference table",
+   "pos": {
+    "value": [
+     0,
+     0.3,
+     0
+    ],
+    "provenance": "observed",
+    "confidence": 0.6
+   },
+   "yaw": {
+    "value": 0,
+    "provenance": "inferred",
+    "confidence": 0.5
+   },
+   "scale": {
+    "value": [
+     1.3,
+     8.6,
+     1.01
+    ],
+    "provenance": "inferred",
+    "confidence": 0.5
+   },
+   "color": {
+    "value": [
+     0.36,
+     0.22,
+     0.15
+    ],
+    "provenance": "inferred",
+    "confidence": 0.4
+   },
+   "material": "dark polished wood",
+   "note": "About 1.55 x 6.0 m; both views agree on its length."
+  },
+  {
+   "id": "rug",
+   "asset": "rug",
+   "label": "carpet field",
+   "pos": {
+    "value": [
+     0,
+     0.4,
+     0
+    ],
+    "provenance": "inferred",
+    "confidence": 0.4
+   },
+   "yaw": {
+    "value": 0,
+    "provenance": "inferred",
+    "confidence": 0.5
+   },
+   "scale": {
+    "value": [
+     3.3,
+     6.3,
+     1.0
+    ],
+    "provenance": "inferred",
+    "confidence": 0.45
+   },
+   "color": {
+    "value": [
+     0.82,
+     0.78,
+     0.68
+    ],
+    "provenance": "inferred",
+    "confidence": 0.3
+   },
+   "material": "carpet"
+  },
+  {
+   "id": "fireplace",
+   "asset": "box_generic",
+   "label": "fireplace mantel",
+   "pos": {
+    "value": [
+     0,
+     5.12,
+     0
+    ],
+    "provenance": "unknown",
+    "confidence": 0.9
+   },
+   "scale": {
+    "value": [
+     1.9,
+     0.32,
+     1.25
+    ],
+    "provenance": "inferred",
+    "confidence": 0.45
+   },
+   "color": {
+    "value": [
+     0.95,
+     0.94,
+     0.9
+    ],
+    "provenance": "inferred",
+    "confidence": 0.4
+   },
+   "material": "white marble"
+  },
+  {
+   "id": "firebox",
+   "asset": "wall_panel",
+   "label": "firebox opening",
+   "pos": {
+    "value": [
+     0,
+     4.94,
+     0.12
+    ],
+    "provenance": "observed",
+    "confidence": 0.55
+   },
+   "yaw": {
+    "value": 180,
+    "provenance": "inferred",
+    "confidence": 0.5
+   },
+   "scale": {
+    "value": [
+     0.95,
+     1.0,
+     0.8
+    ],
+    "provenance": "inferred",
+    "confidence": 0.45
+   },
+   "color": {
+    "value": [
+     0.25,
+     0.24,
+     0.23
+    ],
+    "provenance": "observed",
+    "confidence": 0.6
+   },
+   "material": "dark stone"
+  },
+  {
+   "id": "portrait",
+   "asset": "picture_frame",
+   "label": "portrait over mantel",
+   "pos": {
+    "value": [
+     0,
+     5.26,
+     2.05
+    ],
+    "provenance": "observed",
+    "confidence": 0.6
+   },
+   "yaw": {
+    "value": 180,
+    "provenance": "inferred",
+    "confidence": 0.5
+   },
+   "scale": {
+    "value": [
+     1.55,
+     1.0,
+     1.6
+    ],
+    "provenance": "inferred",
+    "confidence": 0.45
+   },
+   "color": {
+    "value": [
+     0.5,
+     0.42,
+     0.3
+    ],
+    "provenance": "observed",
+    "confidence": 0.6
+   },
+   "material": "oil portrait, gilt frame"
+  },
+  {
+   "id": "ship_models",
+   "asset": "product_box",
+   "label": "ship models on mantel",
+   "pos": {
+    "value": [
+     0,
+     5.05,
+     1.27
+    ],
+    "provenance": "observed",
+    "confidence": 0.5
+   },
+   "yaw": {
+    "value": 0,
+    "provenance": "inferred",
+    "confidence": 0.5
+   },
+   "scale": {
+    "value": [
+     6.0,
+     1.2,
+     0.4
+    ],
+    "provenance": "inferred",
+    "confidence": 0.45
+   },
+   "color": {
+    "value": [
+     0.7,
+     0.66,
+     0.58
+    ],
+    "provenance": "observed",
+    "confidence": 0.6
+   },
+   "material": "cased ship models",
+   "note": "Three cased models simplified to one block."
+  },
+  {
+   "id": "niche_left",
+   "asset": "door",
+   "label": "recessed door niche (left)",
+   "pos": {
+    "value": [
+     -1.75,
+     5.25,
+     0
+    ],
+    "provenance": "observed",
+    "confidence": 0.55
+   },
+   "yaw": {
+    "value": 180,
+    "provenance": "inferred",
+    "confidence": 0.5
+   },
+   "scale": {
+    "value": [
+     1.0,
+     1.0,
+     1.07
+    ],
+    "provenance": "inferred",
+    "confidence": 0.45
+   },
+   "color": {
+    "value": [
+     0.92,
+     0.91,
+     0.86
+    ],
+    "provenance": "observed",
+    "confidence": 0.6
+   },
+   "material": "painted panel"
+  },
+  {
+   "id": "niche_right",
+   "asset": "door",
+   "label": "recessed door niche (right)",
+   "pos": {
+    "value": [
+     1.75,
+     5.25,
+     0
+    ],
+    "provenance": "observed",
+    "confidence": 0.55
+   },
+   "yaw": {
+    "value": 180,
+    "provenance": "inferred",
+    "confidence": 0.5
+   },
+   "scale": {
+    "value": [
+     1.0,
+     1.0,
+     1.07
+    ],
+    "provenance": "inferred",
+    "confidence": 0.45
+   },
+   "color": {
+    "value": [
+     0.92,
+     0.91,
+     0.86
+    ],
+    "provenance": "observed",
+    "confidence": 0.6
+   },
+   "material": "painted panel"
+  },
+  {
+   "id": "arch_door_nw",
+   "asset": "door",
+   "label": "arched doorway NW",
+   "pos": {
+    "value": [
+     -3.65,
+     4.3,
+     0
+    ],
+    "provenance": "observed",
+    "confidence": 0.45
+   },
+   "yaw": {
+    "value": -90,
+    "provenance": "inferred",
+    "confidence": 0.5
+   },
+   "scale": {
+    "value": [
+     1.1,
+     1.0,
+     1.25
+    ],
+    "provenance": "inferred",
+    "confidence": 0.45
+   },
+   "color": {
+    "value": [
+     0.9,
+     0.89,
+     0.84
+    ],
+    "provenance": "observed",
+    "confidence": 0.6
+   },
+   "material": "painted plaster arch",
+   "note": "Arch drawn as a rectangular door."
+  },
+  {
+   "id": "window_ne",
+   "asset": "window",
+   "label": "arched window NE",
+   "pos": {
+    "value": [
+     3.65,
+     4.2,
+     0.55
+    ],
+    "provenance": "observed",
+    "confidence": 0.5
+   },
+   "yaw": {
+    "value": 90,
+    "provenance": "inferred",
+    "confidence": 0.5
+   },
+   "scale": {
+    "value": [
+     1.1,
+     1.0,
+     2.3
+    ],
+    "provenance": "inferred",
+    "confidence": 0.45
+   },
+   "color": {
+    "value": [
+     0.9,
+     0.88,
+     0.82
+    ],
+    "provenance": "observed",
+    "confidence": 0.6
+   },
+   "material": "painted frame, glazing",
+   "note": "Arched head drawn square."
+  },
+  {
+   "id": "window_e_mid",
+   "asset": "window",
+   "label": "tall window east (mid)",
+   "pos": {
+    "value": [
+     3.65,
+     1.2,
+     0.55
+    ],
+    "provenance": "observed",
+    "confidence": 0.5
+   },
+   "yaw": {
+    "value": 90,
+    "provenance": "inferred",
+    "confidence": 0.5
+   },
+   "scale": {
+    "value": [
+     1.1,
+     1.0,
+     2.3
+    ],
+    "provenance": "inferred",
+    "confidence": 0.45
+   },
+   "color": {
+    "value": [
+     0.9,
+     0.88,
+     0.82
+    ],
+    "provenance": "observed",
+    "confidence": 0.6
+   }
+  },
+  {
+   "id": "window_e_south",
+   "asset": "window",
+   "label": "tall window east (south)",
+   "pos": {
+    "value": [
+     3.65,
+     -1.9,
+     0.55
+    ],
+    "provenance": "inferred",
+    "confidence": 0.4
+   },
+   "yaw": {
+    "value": 90,
+    "provenance": "inferred",
+    "confidence": 0.5
+   },
+   "scale": {
+    "value": [
+     1.1,
+     1.0,
+     2.3
+    ],
+    "provenance": "inferred",
+    "confidence": 0.45
+   },
+   "color": {
+    "value": [
+     0.9,
+     0.88,
+     0.82
+    ],
+    "provenance": "observed",
+    "confidence": 0.6
+   },
+   "note": "Seen only in p2; position south of the flag inferred."
+  },
+  {
+   "id": "drape_ne_a",
+   "asset": "wall_panel",
+   "label": "drape",
+   "pos": {
+    "value": [
+     3.6,
+     3.35,
+     0
+    ],
+    "provenance": "observed",
+    "confidence": 0.45
+   },
+   "yaw": {
+    "value": -90,
+    "provenance": "inferred",
+    "confidence": 0.5
+   },
+   "scale": {
+    "value": [
+     0.45,
+     1.0,
+     3.5
+    ],
+    "provenance": "inferred",
+    "confidence": 0.45
+   },
+   "color": {
+    "value": [
+     0.55,
+     0.47,
+     0.36
+    ],
+    "provenance": "inferred",
+    "confidence": 0.3
+   },
+   "material": "patterned heavy drape"
+  },
+  {
+   "id": "drape_ne_b",
+   "asset": "wall_panel",
+   "label": "drape",
+   "pos": {
+    "value": [
+     3.6,
+     5.0,
+     0
+    ],
+    "provenance": "observed",
+    "confidence": 0.45
+   },
+   "yaw": {
+    "value": -90,
+    "provenance": "inferred",
+    "confidence": 0.5
+   },
+   "scale": {
+    "value": [
+     0.45,
+     1.0,
+     3.5
+    ],
+    "provenance": "inferred",
+    "confidence": 0.45
+   },
+   "color": {
+    "value": [
+     0.55,
+     0.47,
+     0.36
+    ],
+    "provenance": "inferred",
+    "confidence": 0.3
+   }
+  },
+  {
+   "id": "drape_mid_a",
+   "asset": "wall_panel",
+   "label": "drape",
+   "pos": {
+    "value": [
+     3.6,
+     0.35,
+     0
+    ],
+    "provenance": "observed",
+    "confidence": 0.45
+   },
+   "yaw": {
+    "value": -90,
+    "provenance": "inferred",
+    "confidence": 0.5
+   },
+   "scale": {
+    "value": [
+     0.45,
+     1.0,
+     3.5
+    ],
+    "provenance": "inferred",
+    "confidence": 0.45
+   },
+   "color": {
+    "value": [
+     0.55,
+     0.47,
+     0.36
+    ],
+    "provenance": "inferred",
+    "confidence": 0.3
+   }
+  },
+  {
+   "id": "drape_mid_b",
+   "asset": "wall_panel",
+   "label": "drape",
+   "pos": {
+    "value": [
+     3.6,
+     2.05,
+     0
+    ],
+    "provenance": "observed",
+    "confidence": 0.45
+   },
+   "yaw": {
+    "value": -90,
+    "provenance": "inferred",
+    "confidence": 0.5
+   },
+   "scale": {
+    "value": [
+     0.45,
+     1.0,
+     3.5
+    ],
+    "provenance": "inferred",
+    "confidence": 0.45
+   },
+   "color": {
+    "value": [
+     0.55,
+     0.47,
+     0.36
+    ],
+    "provenance": "inferred",
+    "confidence": 0.3
+   }
+  },
+  {
+   "id": "pendant_bowl",
+   "asset": "pendant_cone",
+   "label": "ceiling bowl pendant",
+   "pos": {
+    "value": [
+     0,
+     0.9,
+     3.1
+    ],
+    "provenance": "observed",
+    "confidence": 0.5
+   },
+   "yaw": {
+    "value": 0,
+    "provenance": "inferred",
+    "confidence": 0.5
+   },
+   "scale": {
+    "value": [
+     1.4,
+     1.4,
+     1.0
+    ],
+    "provenance": "inferred",
+    "confidence": 0.45
+   },
+   "color": {
+    "value": [
+     0.95,
+     0.94,
+     0.9
+    ],
+    "provenance": "observed",
+    "confidence": 0.6
+   },
+   "material": "glass bowl",
+   "note": "Bowl shade drawn with the cone pendant asset."
+  },
+  {
+   "id": "club_chair_e1",
+   "asset": "chair",
+   "label": "club armchair east",
+   "pos": {
+    "value": [
+     3.0,
+     3.0,
+     0
+    ],
+    "provenance": "observed",
+    "confidence": 0.45
+   },
+   "yaw": {
+    "value": -90,
+    "provenance": "inferred",
+    "confidence": 0.5
+   },
+   "scale": {
+    "value": [
+     1.7,
+     1.5,
+     1.0
+    ],
+    "provenance": "inferred",
+    "confidence": 0.45
+   },
+   "color": {
+    "value": [
+     0.2,
+     0.16,
+     0.13
+    ],
+    "provenance": "observed",
+    "confidence": 0.6
+   },
+   "material": "leather",
+   "note": "Low upholstered armchair approximated with the chair asset."
+  },
+  {
+   "id": "club_chair_e2",
+   "asset": "chair",
+   "label": "club armchair east",
+   "pos": {
+    "value": [
+     3.0,
+     2.0,
+     0
+    ],
+    "provenance": "observed",
+    "confidence": 0.45
+   },
+   "yaw": {
+    "value": -90,
+    "provenance": "inferred",
+    "confidence": 0.5
+   },
+   "scale": {
+    "value": [
+     1.7,
+     1.5,
+     1.0
+    ],
+    "provenance": "inferred",
+    "confidence": 0.45
+   },
+   "color": {
+    "value": [
+     0.2,
+     0.16,
+     0.13
+    ],
+    "provenance": "observed",
+    "confidence": 0.6
+   }
+  },
+  {
+   "id": "club_chair_w1",
+   "asset": "chair",
+   "label": "club armchair west",
+   "pos": {
+    "value": [
+     -3.0,
+     3.2,
+     0
+    ],
+    "provenance": "observed",
+    "confidence": 0.45
+   },
+   "yaw": {
+    "value": 90,
+    "provenance": "inferred",
+    "confidence": 0.5
+   },
+   "scale": {
+    "value": [
+     1.7,
+     1.5,
+     1.0
+    ],
+    "provenance": "inferred",
+    "confidence": 0.45
+   },
+   "color": {
+    "value": [
+     0.2,
+     0.16,
+     0.13
+    ],
+    "provenance": "observed",
+    "confidence": 0.6
+   }
+  },
+  {
+   "id": "club_chair_w2",
+   "asset": "chair",
+   "label": "club armchair west",
+   "pos": {
+    "value": [
+     -3.0,
+     2.1,
+     0
+    ],
+    "provenance": "inferred",
+    "confidence": 0.4
+   },
+   "yaw": {
+    "value": 90,
+    "provenance": "inferred",
+    "confidence": 0.5
+   },
+   "scale": {
+    "value": [
+     1.7,
+     1.5,
+     1.0
+    ],
+    "provenance": "inferred",
+    "confidence": 0.45
+   },
+   "color": {
+    "value": [
+     0.2,
+     0.16,
+     0.13
+    ],
+    "provenance": "observed",
+    "confidence": 0.6
+   }
+  },
+  {
+   "id": "chair_w1",
+   "asset": "chair",
+   "label": "armchair west 1",
+   "pos": {
+    "value": [
+     -1.12,
+     -2.2,
+     0
+    ],
+    "provenance": "observed",
+    "confidence": 0.5
+   },
+   "yaw": {
+    "value": -90,
+    "provenance": "inferred",
+    "confidence": 0.5
+   },
+   "scale": {
+    "value": [
+     1.15,
+     1.1,
+     1.25
+    ],
+    "provenance": "inferred",
+    "confidence": 0.45
+   },
+   "color": {
+    "value": [
+     0.2,
+     0.16,
+     0.13
+    ],
+    "provenance": "observed",
+    "confidence": 0.6
+   },
+   "material": "leather, brass nail heads"
+  },
+  {
+   "id": "chair_e1",
+   "asset": "chair",
+   "label": "armchair east 1",
+   "pos": {
+    "value": [
+     1.12,
+     -2.2,
+     0
+    ],
+    "provenance": "observed",
+    "confidence": 0.5
+   },
+   "yaw": {
+    "value": 90,
+    "provenance": "inferred",
+    "confidence": 0.5
+   },
+   "scale": {
+    "value": [
+     1.15,
+     1.1,
+     1.25
+    ],
+    "provenance": "inferred",
+    "confidence": 0.45
+   },
+   "color": {
+    "value": [
+     0.2,
+     0.16,
+     0.13
+    ],
+    "provenance": "observed",
+    "confidence": 0.6
+   },
+   "material": "leather, brass nail heads"
+  },
+  {
+   "id": "chair_w2",
+   "asset": "chair",
+   "label": "armchair west 2",
+   "pos": {
+    "value": [
+     -1.12,
+     -1.57,
+     0
+    ],
+    "provenance": "observed",
+    "confidence": 0.5
+   },
+   "yaw": {
+    "value": -90,
+    "provenance": "inferred",
+    "confidence": 0.5
+   },
+   "scale": {
+    "value": [
+     1.15,
+     1.1,
+     1.25
+    ],
+    "provenance": "inferred",
+    "confidence": 0.45
+   },
+   "color": {
+    "value": [
+     0.2,
+     0.16,
+     0.13
+    ],
+    "provenance": "observed",
+    "confidence": 0.6
+   },
+   "material": "leather, brass nail heads"
+  },
+  {
+   "id": "chair_e2",
+   "asset": "chair",
+   "label": "armchair east 2",
+   "pos": {
+    "value": [
+     1.12,
+     -1.57,
+     0
+    ],
+    "provenance": "observed",
+    "confidence": 0.5
+   },
+   "yaw": {
+    "value": 90,
+    "provenance": "inferred",
+    "confidence": 0.5
+   },
+   "scale": {
+    "value": [
+     1.15,
+     1.1,
+     1.25
+    ],
+    "provenance": "inferred",
+    "confidence": 0.45
+   },
+   "color": {
+    "value": [
+     0.2,
+     0.16,
+     0.13
+    ],
+    "provenance": "observed",
+    "confidence": 0.6
+   },
+   "material": "leather, brass nail heads"
+  },
+  {
+   "id": "chair_w3",
+   "asset": "chair",
+   "label": "armchair west 3",
+   "pos": {
+    "value": [
+     -1.12,
+     -0.94,
+     0
+    ],
+    "provenance": "observed",
+    "confidence": 0.5
+   },
+   "yaw": {
+    "value": -90,
+    "provenance": "inferred",
+    "confidence": 0.5
+   },
+   "scale": {
+    "value": [
+     1.15,
+     1.1,
+     1.25
+    ],
+    "provenance": "inferred",
+    "confidence": 0.45
+   },
+   "color": {
+    "value": [
+     0.2,
+     0.16,
+     0.13
+    ],
+    "provenance": "observed",
+    "confidence": 0.6
+   },
+   "material": "leather, brass nail heads"
+  },
+  {
+   "id": "chair_e3",
+   "asset": "chair",
+   "label": "armchair east 3",
+   "pos": {
+    "value": [
+     1.12,
+     -0.94,
+     0
+    ],
+    "provenance": "observed",
+    "confidence": 0.5
+   },
+   "yaw": {
+    "value": 90,
+    "provenance": "inferred",
+    "confidence": 0.5
+   },
+   "scale": {
+    "value": [
+     1.15,
+     1.1,
+     1.25
+    ],
+    "provenance": "inferred",
+    "confidence": 0.45
+   },
+   "color": {
+    "value": [
+     0.2,
+     0.16,
+     0.13
+    ],
+    "provenance": "observed",
+    "confidence": 0.6
+   },
+   "material": "leather, brass nail heads"
+  },
+  {
+   "id": "chair_w4",
+   "asset": "chair",
+   "label": "armchair west 4",
+   "pos": {
+    "value": [
+     -1.12,
+     -0.31,
+     0
+    ],
+    "provenance": "observed",
+    "confidence": 0.5
+   },
+   "yaw": {
+    "value": -90,
+    "provenance": "inferred",
+    "confidence": 0.5
+   },
+   "scale": {
+    "value": [
+     1.15,
+     1.1,
+     1.25
+    ],
+    "provenance": "inferred",
+    "confidence": 0.45
+   },
+   "color": {
+    "value": [
+     0.2,
+     0.16,
+     0.13
+    ],
+    "provenance": "observed",
+    "confidence": 0.6
+   },
+   "material": "leather, brass nail heads"
+  },
+  {
+   "id": "chair_e4",
+   "asset": "chair",
+   "label": "armchair east 4",
+   "pos": {
+    "value": [
+     1.12,
+     -0.31,
+     0
+    ],
+    "provenance": "observed",
+    "confidence": 0.5
+   },
+   "yaw": {
+    "value": 90,
+    "provenance": "inferred",
+    "confidence": 0.5
+   },
+   "scale": {
+    "value": [
+     1.15,
+     1.1,
+     1.25
+    ],
+    "provenance": "inferred",
+    "confidence": 0.45
+   },
+   "color": {
+    "value": [
+     0.2,
+     0.16,
+     0.13
+    ],
+    "provenance": "observed",
+    "confidence": 0.6
+   },
+   "material": "leather, brass nail heads"
+  },
+  {
+   "id": "chair_w5",
+   "asset": "chair",
+   "label": "armchair west 5",
+   "pos": {
+    "value": [
+     -1.12,
+     0.32,
+     0
+    ],
+    "provenance": "observed",
+    "confidence": 0.5
+   },
+   "yaw": {
+    "value": -90,
+    "provenance": "inferred",
+    "confidence": 0.5
+   },
+   "scale": {
+    "value": [
+     1.15,
+     1.1,
+     1.25
+    ],
+    "provenance": "inferred",
+    "confidence": 0.45
+   },
+   "color": {
+    "value": [
+     0.2,
+     0.16,
+     0.13
+    ],
+    "provenance": "observed",
+    "confidence": 0.6
+   },
+   "material": "leather, brass nail heads"
+  },
+  {
+   "id": "chair_e5",
+   "asset": "chair",
+   "label": "armchair east 5",
+   "pos": {
+    "value": [
+     1.12,
+     0.32,
+     0
+    ],
+    "provenance": "observed",
+    "confidence": 0.5
+   },
+   "yaw": {
+    "value": 90,
+    "provenance": "inferred",
+    "confidence": 0.5
+   },
+   "scale": {
+    "value": [
+     1.15,
+     1.1,
+     1.25
+    ],
+    "provenance": "inferred",
+    "confidence": 0.45
+   },
+   "color": {
+    "value": [
+     0.2,
+     0.16,
+     0.13
+    ],
+    "provenance": "observed",
+    "confidence": 0.6
+   },
+   "material": "leather, brass nail heads"
+  },
+  {
+   "id": "chair_w6",
+   "asset": "chair",
+   "label": "armchair west 6",
+   "pos": {
+    "value": [
+     -1.12,
+     0.95,
+     0
+    ],
+    "provenance": "observed",
+    "confidence": 0.5
+   },
+   "yaw": {
+    "value": -90,
+    "provenance": "inferred",
+    "confidence": 0.5
+   },
+   "scale": {
+    "value": [
+     1.15,
+     1.1,
+     1.25
+    ],
+    "provenance": "inferred",
+    "confidence": 0.45
+   },
+   "color": {
+    "value": [
+     0.2,
+     0.16,
+     0.13
+    ],
+    "provenance": "observed",
+    "confidence": 0.6
+   },
+   "material": "leather, brass nail heads"
+  },
+  {
+   "id": "chair_e6",
+   "asset": "chair",
+   "label": "armchair east 6",
+   "pos": {
+    "value": [
+     1.12,
+     0.95,
+     0
+    ],
+    "provenance": "observed",
+    "confidence": 0.5
+   },
+   "yaw": {
+    "value": 90,
+    "provenance": "inferred",
+    "confidence": 0.5
+   },
+   "scale": {
+    "value": [
+     1.15,
+     1.1,
+     1.25
+    ],
+    "provenance": "inferred",
+    "confidence": 0.45
+   },
+   "color": {
+    "value": [
+     0.2,
+     0.16,
+     0.13
+    ],
+    "provenance": "observed",
+    "confidence": 0.6
+   },
+   "material": "leather, brass nail heads"
+  },
+  {
+   "id": "chair_w7",
+   "asset": "chair",
+   "label": "armchair west 7",
+   "pos": {
+    "value": [
+     -1.12,
+     1.58,
+     0
+    ],
+    "provenance": "inferred",
+    "confidence": 0.5
+   },
+   "yaw": {
+    "value": -90,
+    "provenance": "inferred",
+    "confidence": 0.5
+   },
+   "scale": {
+    "value": [
+     1.15,
+     1.1,
+     1.25
+    ],
+    "provenance": "inferred",
+    "confidence": 0.45
+   },
+   "color": {
+    "value": [
+     0.2,
+     0.16,
+     0.13
+    ],
+    "provenance": "observed",
+    "confidence": 0.6
+   },
+   "material": "leather, brass nail heads"
+  },
+  {
+   "id": "chair_e7",
+   "asset": "chair",
+   "label": "armchair east 7",
+   "pos": {
+    "value": [
+     1.12,
+     1.58,
+     0
+    ],
+    "provenance": "inferred",
+    "confidence": 0.5
+   },
+   "yaw": {
+    "value": 90,
+    "provenance": "inferred",
+    "confidence": 0.5
+   },
+   "scale": {
+    "value": [
+     1.15,
+     1.1,
+     1.25
+    ],
+    "provenance": "inferred",
+    "confidence": 0.45
+   },
+   "color": {
+    "value": [
+     0.2,
+     0.16,
+     0.13
+    ],
+    "provenance": "observed",
+    "confidence": 0.6
+   },
+   "material": "leather, brass nail heads"
+  },
+  {
+   "id": "chair_w8",
+   "asset": "chair",
+   "label": "armchair west 8",
+   "pos": {
+    "value": [
+     -1.12,
+     2.21,
+     0
+    ],
+    "provenance": "inferred",
+    "confidence": 0.5
+   },
+   "yaw": {
+    "value": -90,
+    "provenance": "inferred",
+    "confidence": 0.5
+   },
+   "scale": {
+    "value": [
+     1.15,
+     1.1,
+     1.25
+    ],
+    "provenance": "inferred",
+    "confidence": 0.45
+   },
+   "color": {
+    "value": [
+     0.2,
+     0.16,
+     0.13
+    ],
+    "provenance": "observed",
+    "confidence": 0.6
+   },
+   "material": "leather, brass nail heads"
+  },
+  {
+   "id": "chair_e8",
+   "asset": "chair",
+   "label": "armchair east 8",
+   "pos": {
+    "value": [
+     1.12,
+     2.21,
+     0
+    ],
+    "provenance": "inferred",
+    "confidence": 0.5
+   },
+   "yaw": {
+    "value": 90,
+    "provenance": "inferred",
+    "confidence": 0.5
+   },
+   "scale": {
+    "value": [
+     1.15,
+     1.1,
+     1.25
+    ],
+    "provenance": "inferred",
+    "confidence": 0.45
+   },
+   "color": {
+    "value": [
+     0.2,
+     0.16,
+     0.13
+    ],
+    "provenance": "observed",
+    "confidence": 0.6
+   },
+   "material": "leather, brass nail heads"
+  },
+  {
+   "id": "chair_w9",
+   "asset": "chair",
+   "label": "armchair west 9",
+   "pos": {
+    "value": [
+     -1.12,
+     2.84,
+     0
+    ],
+    "provenance": "inferred",
+    "confidence": 0.5
+   },
+   "yaw": {
+    "value": -90,
+    "provenance": "inferred",
+    "confidence": 0.5
+   },
+   "scale": {
+    "value": [
+     1.15,
+     1.1,
+     1.25
+    ],
+    "provenance": "inferred",
+    "confidence": 0.45
+   },
+   "color": {
+    "value": [
+     0.2,
+     0.16,
+     0.13
+    ],
+    "provenance": "observed",
+    "confidence": 0.6
+   },
+   "material": "leather, brass nail heads"
+  },
+  {
+   "id": "chair_e9",
+   "asset": "chair",
+   "label": "armchair east 9",
+   "pos": {
+    "value": [
+     1.12,
+     2.84,
+     0
+    ],
+    "provenance": "inferred",
+    "confidence": 0.5
+   },
+   "yaw": {
+    "value": 90,
+    "provenance": "inferred",
+    "confidence": 0.5
+   },
+   "scale": {
+    "value": [
+     1.15,
+     1.1,
+     1.25
+    ],
+    "provenance": "inferred",
+    "confidence": 0.45
+   },
+   "color": {
+    "value": [
+     0.2,
+     0.16,
+     0.13
+    ],
+    "provenance": "observed",
+    "confidence": 0.6
+   },
+   "material": "leather, brass nail heads"
+  },
+  {
+   "id": "chair_head_n",
+   "asset": "chair",
+   "label": "armchair north end",
+   "pos": {
+    "value": [
+     0,
+     3.95,
+     0
+    ],
+    "provenance": "observed",
+    "confidence": 0.5
+   },
+   "yaw": {
+    "value": 180,
+    "provenance": "inferred",
+    "confidence": 0.5
+   },
+   "scale": {
+    "value": [
+     1.15,
+     1.1,
+     1.25
+    ],
+    "provenance": "inferred",
+    "confidence": 0.45
+   },
+   "color": {
+    "value": [
+     0.2,
+     0.16,
+     0.13
+    ],
+    "provenance": "observed",
+    "confidence": 0.6
+   }
+  },
+  {
+   "id": "chair_head_s",
+   "asset": "chair",
+   "label": "armchair south end (nearest p1)",
+   "pos": {
+    "value": [
+     0,
+     -3.35,
+     0
+    ],
+    "provenance": "observed",
+    "confidence": 0.6
+   },
+   "yaw": {
+    "value": 0,
+    "provenance": "inferred",
+    "confidence": 0.5
+   },
+   "scale": {
+    "value": [
+     1.15,
+     1.1,
+     1.25
+    ],
+    "provenance": "inferred",
+    "confidence": 0.45
+   },
+   "color": {
+    "value": [
+     0.2,
+     0.16,
+     0.13
+    ],
+    "provenance": "observed",
+    "confidence": 0.6
+   },
+   "note": "Large chair back in the foreground of p1."
+  }
+ ],
+ "light_sources": [
+  {
+   "id": "daylight_east",
+   "kind": "window",
+   "type": "panel",
+   "pos": {
+    "value": [
+     3.5,
+     1.5,
+     2.0
+    ],
+    "provenance": "observed",
+    "confidence": 0.6
+   },
+   "target": [
+    0.0,
+    1.0,
+    0.8
+   ],
+   "intensity": {
+    "value": 1.7,
+    "provenance": "inferred",
+    "confidence": 0.45,
+    "note": "p2 is overexposed toward the windows"
+   },
+   "color_temp_k": {
+    "value": 6000,
+    "provenance": "unknown",
+    "confidence": 0.25
+   },
+   "size": [
+    3.0,
+    2.4
+   ]
+  },
+  {
+   "id": "bowl_pendant",
+   "kind": "pendant",
+   "type": "point",
+   "pos": {
+    "value": [
+     0,
+     0.9,
+     3.05
+    ],
+    "provenance": "observed",
+    "confidence": 0.5
+   },
+   "target": [
+    0,
+    0.9,
+    0.8
+   ],
+   "intensity": {
+    "value": 0.4,
+    "provenance": "inferred",
+    "confidence": 0.3
+   },
+   "color_temp_k": {
+    "value": 3000,
+    "provenance": "unknown",
+    "confidence": 0.2
+   },
+   "size": [
+    0.6,
+    0.6
+   ]
+  },
+  {
+   "id": "sconce_w",
+   "kind": "lamp",
+   "type": "point",
+   "pos": {
+    "value": [
+     -3.55,
+     3.2,
+     2.3
+    ],
+    "provenance": "observed",
+    "confidence": 0.45
+   },
+   "target": [
+    -2.5,
+    3.2,
+    1.5
+   ],
+   "intensity": {
+    "value": 0.2,
+    "provenance": "inferred",
+    "confidence": 0.3
+   },
+   "color_temp_k": {
+    "value": 2900,
+    "provenance": "unknown",
+    "confidence": 0.2
+   },
+   "size": [
+    0.2,
+    0.2
+   ]
+  },
+  {
+   "id": "sconce_e",
+   "kind": "lamp",
+   "type": "point",
+   "pos": {
+    "value": [
+     3.55,
+     4.9,
+     2.3
+    ],
+    "provenance": "observed",
+    "confidence": 0.45
+   },
+   "target": [
+    2.5,
+    4.9,
+    1.5
+   ],
+   "intensity": {
+    "value": 0.2,
+    "provenance": "inferred",
+    "confidence": 0.3
+   },
+   "color_temp_k": {
+    "value": 2900,
+    "provenance": "unknown",
+    "confidence": 0.2
+   },
+   "size": [
+    0.2,
+    0.2
+   ]
+  }
+ ],
+ "uncertain": [
+  {
+   "id": "south_wall",
+   "area": "south wall",
+   "text": {
+    "en": "Behind both cameras: not visible in any photo; left open."
+   }
+  },
+  {
+   "id": "colours",
+   "area": "whole room",
+   "text": {
+    "en": "Monochrome photos: all colours (wood, leather, carpet, drapes) are inferred, confidence <= 0.4."
+   }
+  },
+  {
+   "id": "ceiling",
+   "area": "ceiling",
+   "text": {
+    "en": "Ceiling, cornice detail and ceiling height only partly visible; 4.2 m is an estimate."
+   }
+  },
+  {
+   "id": "east_window_count",
+   "area": "east wall",
+   "text": {
+    "en": "p2 shows two curtained windows plus the NE arch; a third window farther south is out of both frames (not added)."
+   }
+  },
+  {
+   "id": "flag",
+   "area": "east wall",
+   "text": {
+    "en": "Flag stands and the US flag are not modelled (no library asset)."
+   }
+  },
+  {
+   "id": "table_shape",
+   "area": "table",
+   "text": {
+    "en": "Table drawn as a plain rectangle; the photographed table has moulded edges and a pedestal base."
+   }
+  },
+  {
+   "id": "small_items",
+   "area": "table top",
+   "text": {
+    "en": "Telephones, ashtrays, blotters, inkwells and papers omitted."
+   }
+  },
+  {
+   "id": "scale",
+   "area": "whole room",
+   "text": {
+    "en": "No measurement given; all sizes rest on typical furniture sizes (confidence ~0.4). Enter a known measurement to rescale."
+   }
+  }
+ ]
+}

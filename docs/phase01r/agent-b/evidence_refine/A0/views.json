@@ -1,0 +1,21 @@
+{
+ "stage": "A0 \u2014 current geometry, current materials, current CPU renderer (quality mode: 2x2 SSAA, 1024 shadow map)",
+ "source_revision": "bbb9a9d39c23a8c475bcda954ea9525401099512",
+ "platform": "local agent sandbox, Linux aarch64, gcc 14.2 Release \u2014 NOT Windows; CI regenerates the same views on Windows (M1b)",
+ "views": {
+  "persp": "d3dtool --quality overview <plan> out persp 1280 720 0  (yaw 28, pitch 30, dist k 1, fov 50)",
+  "iso": "d3dtool --quality overview <plan> out iso 1280 720 0",
+  "shot": "d3dtool --quality --no-guides render <plan> <first shot> 0 out 960  (9:16, 540x960)"
+ },
+ "files": {
+  "owner_01_home_office_iso.png": "986e994f2d46a98bb39ac2d7005a64ea752e282c8de783a873a6e030761683c2",
+  "owner_01_home_office_persp.png": "8cb82ed3f66cdd9fa1faedc7e6c666d68a09a78e339dd2c63102a0df02f2a047",
+  "owner_01_home_office_shot.png": "f38e5c619e53211870df1f1e16426be99a7b0d6b1fcaa7fb52fdb57d5144e244",
+  "owner_02_coffee_shop_iso.png": "d1455b82d48cc7efff14ea1356b7934ca6a130f1158e7bcd67191db8ff602b0f",
+  "owner_02_coffee_shop_persp.png": "bd8b3e74909ed9143951c19910afb56974f95162ea43c4642600f3556b06a731",
+  "owner_02_coffee_shop_shot.png": "a5feaa0c796c8c821d4043af67f7030bb28535de47a5c220542f6195e0436cc5",
+  "owner_03_clothing_boutique_iso.png": "0d935176cecca9f27c5af67229868987aadaa978878feb719ffe938381cc2f88",
+  "owner_03_clothing_boutique_persp.png": "30bb48afd343fa58f29fc1edece6a1c5e3513d1868d960f04f931deaca6c66d7",
+  "owner_03_clothing_boutique_shot.png": "af325bdb2c53f5dbadade6cfcdad4699442048bc997be321fdaebb9195e29b0e"
+ }
+}

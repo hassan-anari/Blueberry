@@ -1,0 +1,1 @@
+IMPORTED locations/supp_cabinet_room_1946.location.json  location=supp-cabinet-room-1946 r1 generator=agent-multimodal-model photos=2 objects=41 starter_shots=3 in 35.77 ms -> ../../../evidence/locations/imported/supp_cabinet_room_1946.plan.json

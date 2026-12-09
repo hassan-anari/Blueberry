@@ -1,0 +1,3 @@
+# Director packs installed in this folder: one pack directory per line, the first one provides the material base.
+# Installing a pack = copy its folder under packs/ and add a line here. The application executable is never rebuilt.
+packs/bb.materials.core/1.0.0

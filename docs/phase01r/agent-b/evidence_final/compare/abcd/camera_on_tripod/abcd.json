@@ -1,0 +1,21 @@
+{
+  "kind": "blueberry.director3d.abcd",
+  "scene": "compare-camera-on-tripod",
+  "asset": "camera_on_tripod",
+  "note": "A = legacy renderer built from 1bb1044 (rendered by the workflow with the legacy d3dtool on the same JSON); B/C/D here; identical camera/framing",
+  "B_triangles_world": 4110,
+  "B_interactive_ms": 42.8768,
+  "B_quality_ms": 176.2341,
+  "C_forma_triangles": 924,
+  "C_forma_primitives_with_normals": 5,
+  "C_forma_normal_vs_face_deg": 4.5184,
+  "C_forma_glb_bytes": 33972,
+  "C_quality_ms": 184.0413,
+  "C_interactive_ms": 42.4525,
+  "D_blueberry_ms": 492.8026,
+  "D_blueberry_exit": 0,
+  "D_blueberry_flat_ms": 476.6967,
+  "D_blueberry_flat_exit": 0,
+  "D_forma_ms": 457.3827,
+  "D_forma_exit": 0
+}

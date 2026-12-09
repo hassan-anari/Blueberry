@@ -1,0 +1,80 @@
+RESULT scene_valid[1]                     PASS    talking-head-01 objects=8 actors=1 lights=3 cameras=3 shots=3
+RESULT json_roundtrip[1]                  PASS    canonical bytes 5655, hash 5e6297d0d702757b
+RESULT deterministic_render[1]            PASS    6a00c455c67195c5 vs 6a00c455c67195c5 (270x480)
+RESULT shots_frame_subject[1]             PASS    s1_intro fill=0.92 d=0.99m 37mm | s2_point fill=0.92 d=0.75m 52mm | s3_broll fill=0.94 d=2.27m 28mm 
+RESULT storyboard_export[1]               PASS    6 PNGs, sheet ../../../evidence/selftest/storyboard/talking-head-01_r1_storyboard.png
+RESULT storyboard_matches_preview[1]      PASS    preview pixel hash f8e2fad26d258b7d found in storyboard manifest
+RESULT glb_export_reimport[1]             PASS    glb unique-mesh tris=14940, instanced tris=15614 == world tris=15614; nodes=30 meshes=21 cameras=3 lights=3 bytes=1104748
+RESULT scene_valid[2]                     PASS    cafe-product-01 objects=10 actors=1 lights=3 cameras=3 shots=3
+RESULT json_roundtrip[2]                  PASS    canonical bytes 5882, hash f3f2f11be6d3e8be
+RESULT deterministic_render[2]            PASS    08e5229717aadd18 vs 08e5229717aadd18 (270x480)
+RESULT shots_frame_subject[2]             PASS    s1_hello fill=0.87 d=0.91m 35mm | s2_product fill=0.59 d=0.66m 43mm | s3_space fill=0.83 d=1.60m 30mm 
+RESULT storyboard_export[2]               PASS    6 PNGs, sheet ../../../evidence/selftest/storyboard/cafe-product-01_r1_storyboard.png
+RESULT storyboard_matches_preview[2]      PASS    preview pixel hash 413a69fc796db36c found in storyboard manifest
+RESULT glb_export_reimport[2]             PASS    glb unique-mesh tris=13404, instanced tris=15030 == world tris=15030; nodes=31 meshes=19 cameras=3 lights=3 bytes=990548
+RESULT scene_valid[3]                     PASS    outdoor-walk-01 objects=9 actors=2 lights=2 cameras=3 shots=3
+RESULT json_roundtrip[3]                  PASS    canonical bytes 5721, hash eaaaa6b2d9db3ae5
+RESULT deterministic_render[3]            PASS    6e17d9fa1a40e067 vs 6e17d9fa1a40e067 (270x480)
+RESULT shots_frame_subject[3]             PASS    s1_walk fill=0.39 d=4.28m 32mm | s2_guest fill=0.92 d=1.00m 39mm | s3_reaction fill=0.93 d=0.56m 40mm 
+RESULT storyboard_export[3]               PASS    6 PNGs, sheet ../../../evidence/selftest/storyboard/outdoor-walk-01_r1_storyboard.png
+RESULT storyboard_matches_preview[3]      PASS    preview pixel hash fea4a9c6ffa92fd9 found in storyboard manifest
+RESULT glb_export_reimport[3]             PASS    glb unique-mesh tris=14444, instanced tris=16122 == world tris=16122; nodes=25 meshes=16 cameras=3 lights=2 bytes=1066568
+    bad_json_syntax.json -> JSON: line 241: unterminated string
+    bad_trailing_comma.json -> JSON: line 7: expected member name
+    bad_schema_version.json -> $: unsupported schema_version 99 (this build reads 1)
+    bad_unknown_field.json -> objects[0]: unknown field "shell_command"
+    bad_out_of_range.json -> objects[1]: "pos"[1] = 1e+06 out of range [-100, 100]
+    bad_nan_string.json -> cameras[0]: "fov_v_deg" must be a number
+    bad_missing_asset.json -> objects[0] ("backdrop"): unknown asset "spaceship"
+    bad_duplicate_id.json -> duplicate id "backdrop"
+    bad_shot_camera.json -> shots[0] ("s1_intro"): unknown camera "cam_missing"
+    bad_path_traversal.json -> imports[0]: "file" must be a safe relative path to a .glb inside the scene folder
+    bad_absolute_path.json -> imports[0]: "file" must be a safe relative path to a .glb inside the scene folder
+    bad_import_hash.json -> imports[0]: sha256 mismatch for "import_ok_copy.glb"
+    bad_too_many_objects.json -> $: "objects" has 200 entries, limit 128
+    bad_deep_nesting.json -> JSON: line 1: nesting deeper than 32
+    bad_duplicate_key.json -> JSON: line 7: duplicate key "revision"
+    bad_invalid_utf8.json -> JSON: line 11: invalid UTF-8
+    bad_id_chars.json -> objects[0]: "id" = "Back Drop; DROP TABLE" is not a valid id ([a-z0-9][a-z0-9_:-]*)
+    bad_camera_degenerate.json -> cameras[0] ("cam_medium"): target must be at least 5 cm from pos
+RESULT malformed_inputs_rejected          PASS    18/18 rejected with the expected message 
+RESULT missing_scene_file                 PASS    cannot read "does/not/exist.json"
+RESULT oversized_scene_file               PASS    "../../../evidence/selftest/oversized_scene.json" is larger than the 1 MiB scene limit
+RESULT oversized_geometry_rejected        PASS    200001 triangles exceeds the limit of 200000
+RESULT oversized_file_rejected            PASS    16813556 bytes: file is 16813556 bytes, limit 16777216
+RESULT import_glb_scene                   PASS    scene with import: world tris=16292
+RESULT storyboard_cancellation            PASS    returned -2 after 2 frames, sheet not written
+RESULT engine_process_timeout_kill        PASS    started=1 timed_out=1 elapsed=417 ms
+RESULT repeated_create_destroy_150        PASS    rss before 6.9 MB, after 7.0 MB (delta 0.05), peak 42.1 MB
+RESULT location_plan_valid[1]             PASS    owner-home-office-plan: location owner-home-office r1 (agent-multimodal-model) 16 location objects, 0 plan objects, 4 shots, 1 photo(s)
+RESULT location_roundtrip[1]              PASS    layer 16174 bytes identical=1, plan hash 883043df6ce9f60d vs 883043df6ce9f60d
+RESULT location_plan_valid[2]             PASS    owner-coffee-shop-plan: location owner-coffee-shop r1 (agent-multimodal-model) 43 location objects, 0 plan objects, 4 shots, 1 photo(s)
+RESULT location_roundtrip[2]              PASS    layer 32790 bytes identical=1, plan hash 65a9aed2ab765800 vs 65a9aed2ab765800
+RESULT location_plan_valid[3]             PASS    owner-clothing-boutique-plan: location owner-clothing-boutique r1 (agent-multimodal-model) 28 location objects, 0 plan objects, 4 shots, 1 photo(s)
+RESULT location_roundtrip[3]              PASS    layer 24393 bytes identical=1, plan hash 28b0011f6dd6d58a vs 28b0011f6dd6d58a
+    bad_unknown_asset.location.json -> location.objects[0]: "asset" = "grand_piano" is not an allowed location asset (see the contract's asset list)
+    bad_person_in_location.location.json -> location.objects[0]: "asset" = "mannequin" is not an allowed location asset (see the contract's asset list)
+    bad_provenance_value.location.json -> location.objects[1].pos: "provenance" = "guessed" is not one of the allowed values
+    bad_unknown_high_confidence.location.json -> location.objects[2].pos: a value with provenance "unknown" cannot have confidence above 0.5
+    bad_confidence_range.location.json -> location.objects[3].pos: "confidence" = 1.5 out of range [0, 1]
+    bad_missing_generator.location.json -> location.generator: missing generator object (who produced this interpretation)
+    bad_photo_path.location.json -> location.source_photos[0]: "file" must be a bare file name (no folders)
+    bad_photo_sha.location.json -> location.source_photos[0]: "sha256" must be 64 lowercase hex characters
+    bad_units.location.json -> location: "units" must be "m"
+    bad_room_too_large.location.json -> location.room.width: "value" = 500 out of range [1, 60]
+    bad_measurement_provenance.location.json -> location.scale: method user_measurement needs provenance "user_provided"
+    bad_unknown_field.location.json -> location.objects[0]: unknown field "height_m"
+    bad_schema_version.location.json -> location: unsupported schema_version 7 (this build reads 1)
+    bad_wall_name.location.json -> location.room: walls[1] must be north|south|east|west
+    bad_vector_arity.location.json -> location.objects[4].pos: "value" must be an array of 3 numbers
+    bad_oversized.location.json -> location: file is 276480 bytes, limit 262144
+    bad_json_syntax.location.json -> location JSON: line 1: unterminated string
+RESULT location_invalid_rejected          PASS    17/17 invalid location layers rejected with the expected message
+RESULT location_import_starter_plan[1]    PASS    supp-cabinet-room-1946: 41 location objects + presenter, 1 phone (9:16=1), 1 ring light, 3 shots; import+plan 35.50 ms, world 27604 tris
+RESULT location_import_starter_plan[2]    PASS    owner-home-office: 16 location objects + presenter, 1 phone (9:16=1), 1 ring light, 3 shots; import+plan 14.33 ms, world 18578 tris
+RESULT location_preserved_under_constraint PASS    r1->r2: 28 location objects identical by hash, layer JSON identical=1; plan lights now 1 ring / 0 softbox; removed=1 added=1 modified=6
+RESULT quality_preview_deterministic      PASS    quality 5e53dc639f313bf8 == 5e53dc639f313bf8, interactive cc720323c5f6c22f; 540x960 interactive 80.1 ms, quality 308.2 ms
+RESULT quality_storyboard                 PASS    7 PNGs on a photo-derived room, quality frame hash 5e53dc639f313bf8 found in manifest
+RESULT glb_normals_roundtrip              PASS    fixed export: 51/51 primitives with NORMAL, re-imported normals deviate 12.66 deg from faces (smooth); legacy flat export 0.02 deg; legacy importer drops NORMAL (has_normals=0)
+RESULT module_load_unload_30              PASS    30/30 cycles used the API; mapped after unload: 0; avg load 0.20 ms; rss after 1st 6.4 MB, after 30: 6.5 MB
+SUMMARY pass=44 fail=0 not_run=0

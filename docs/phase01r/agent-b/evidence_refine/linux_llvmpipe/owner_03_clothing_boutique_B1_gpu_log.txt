@@ -1,0 +1,8 @@
+material packs 2 (first bb.materials.core 1.0.0): 34 materials, 30 textures, 2 models, 0 missing, 0 hash mismatches
+precheck PASS vendor= renderer= version= software=0 (0.0 ms)
+create_ms=54.9
+view=persp 1280x720 total_ms=488.9 render_ms=485.1 readback_ms=1.08 overlay_ms=2.65 draws=49 tris=40719 meshes=45 materials=10 textures=18 vram_est_mb=40.1 target_recreated=1
+view=iso 1280x720 total_ms=290.7 render_ms=288.7 readback_ms=0.20 overlay_ms=1.81 draws=49 tris=40719 meshes=45 materials=10 textures=18 vram_est_mb=40.1 target_recreated=0
+view=shot 540x960 total_ms=272.4 readback_ms=0.14 draws=47
+live_objects_before_destroy=83
+RESULT gpu_views PASS

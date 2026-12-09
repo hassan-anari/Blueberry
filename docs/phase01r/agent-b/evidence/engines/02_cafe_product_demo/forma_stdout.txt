@@ -1,0 +1,36 @@
+OK [13.47ms] parts=17
+- p_chair_side: V=48 F=92 WT=ok NM=0 B=0 g=0 vol=0.018 bbox=[-2.33,-0.78,0.00]..[-1.88,-0.33,0.91] size=[0.45,0.45,0.91]
+  tags: back(12) bottom(34) front(12) left(14) right(14) top(6)
+- p_counter: V=8 F=6 WT=ok NM=0 B=0 g=0 vol=0.960 bbox=[-0.80,0.60,0.00]..[0.80,1.20,1.00] size=[1.60,0.60,1.00]
+  tags: back(1) bottom(1) front(1) left(1) right(1) top(1)
+- p_cup_a: V=64 F=34 WT=ok NM=0 B=0 g=0 vol=0.001 bbox=[-0.39,0.71,1.00]..[-0.31,0.79,1.10] size=[0.08,0.08,0.10]
+  tags: bottom(1) side(32) top(1)
+- p_cup_b: V=64 F=34 WT=ok NM=0 B=0 g=0 vol=0.001 bbox=[-0.54,0.81,1.00]..[-0.46,0.89,1.10] size=[0.08,0.08,0.10]
+  tags: bottom(1) side(32) top(1)
+- p_host: V=546 F=546 WT=ok NM=0 B=0 g=0 vol=0.134 bbox=[-0.17,1.28,0.00]..[0.17,1.62,1.70] size=[0.34,0.34,1.70]
+  tags: bottom(1) side(32) surface(512) top(1)
+- p_plant: V=546 F=546 WT=ok NM=0 B=0 g=0 vol=0.161 bbox=[2.08,1.68,0.00]..[2.72,2.32,1.04] size=[0.64,0.64,1.04]
+  tags: bottom(1) side(32) surface(512) top(1)
+- p_product: V=8 F=6 WT=ok NM=0 B=0 g=0 vol=0.007 bbox=[0.14,0.72,1.00]..[0.36,0.88,1.28] size=[0.22,0.17,0.28]
+  tags: back(1) bottom(1) front(1) left(1) right(1) top(1)
+- p_shelf_back: V=40 F=76 WT=ok NM=0 B=0 g=0 vol=0.203 bbox=[-1.80,2.12,0.00]..[-0.60,2.47,1.80] size=[1.20,0.35,1.80]
+  tags: back(26) bottom(10) front(10) left(10) right(10) top(10)
+- p_shelf_back2: V=40 F=76 WT=ok NM=0 B=0 g=0 vol=0.203 bbox=[-0.40,2.12,0.00]..[0.80,2.47,1.80] size=[1.20,0.35,1.80]
+  tags: back(26) bottom(10) front(10) left(10) right(10) top(10)
+- p_softbox_fill: V=72 F=140 WT=ok NM=0 B=0 g=0 vol=0.089 bbox=[1.34,-0.47,0.00]..[1.86,0.07,2.15] size=[0.52,0.54,2.15]
+  tags: back(2) bottom(66) front(2) left(2) right(2) side(64) top(2)
+- p_softbox_key: V=72 F=140 WT=ok NM=0 B=0 g=0 vol=0.089 bbox=[-1.77,-0.66,0.00]..[-1.23,-0.14,2.35] size=[0.54,0.52,2.35]
+  tags: back(2) bottom(66) front(2) left(2) right(2) side(64) top(2)
+- p_stool_a: V=128 F=252 WT=ok NM=0 B=0 g=0 vol=0.006 bbox=[-2.09,0.01,0.00]..[-1.71,0.39,0.74] size=[0.38,0.38,0.74]
+  tags: bottom(94) side(128) top(30)
+- p_table_side: V=40 F=76 WT=ok NM=0 B=0 g=0 vol=0.029 bbox=[-2.45,-1.66,0.00]..[-1.75,-0.94,0.75] size=[0.70,0.72,0.75]
+  tags: back(10) bottom(34) front(10) left(10) right(10) top(2)
+- set_floor: V=8 F=6 WT=ok NM=0 B=0 g=0 vol=0.600 bbox=[-3.00,-2.50,-0.02]..[3.00,2.50,0.00] size=[6.00,5.00,0.02]
+  tags: back(1) bottom(1) front(1) left(1) right(1) top(1)
+- set_wall_e: V=8 F=6 WT=ok NM=0 B=0 g=0 vol=1.500 bbox=[3.00,-2.50,0.00]..[3.10,2.50,3.00] size=[0.10,5.00,3.00]
+  tags: back(1) bottom(1) front(1) left(1) right(1) top(1)
+- set_wall_n: V=8 F=6 WT=ok NM=0 B=0 g=0 vol=1.800 bbox=[-3.00,2.50,0.00]..[3.00,2.60,3.00] size=[6.00,0.10,3.00]
+  tags: back(1) bottom(1) front(1) left(1) right(1) top(1)
+- set_wall_w: V=8 F=6 WT=ok NM=0 B=0 g=0 vol=1.500 bbox=[-3.10,-2.50,0.00]..[-3.00,2.50,3.00] size=[0.10,5.00,3.00]
+  tags: back(1) bottom(1) front(1) left(1) right(1) top(1)
+diff: +p_chair_side (vol=0.018); +p_counter (vol=0.960); +p_cup_a (vol=0.001); +p_cup_b (vol=0.001); +p_host (vol=0.134); +p_plant (vol=0.161); +p_product (vol=0.007); +p_shelf_back (vol=0.203); +p_shelf_back2 (vol=0.203); +p_softbox_fill (vol=0.089); +p_softbox_key (vol=0.089); +p_stool_a (vol=0.006); +p_table_side (vol=0.029); +set_floor (vol=0.600); +set_wall_e (vol=1.500); +set_wall_n (vol=1.800); +set_wall_w (vol=1.500)

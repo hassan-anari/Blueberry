@@ -1,0 +1,222 @@
+{"kind":"blueberry.director3d.selftest","results":[
+  {
+    "test": "scene_valid[1]",
+    "status": "PASS",
+    "detail": "talking-head-01 objects=8 actors=1 lights=3 cameras=3 shots=3"
+  },
+  {
+    "test": "json_roundtrip[1]",
+    "status": "PASS",
+    "detail": "canonical bytes 5655, hash 5e6297d0d702757b"
+  },
+  {
+    "test": "deterministic_render[1]",
+    "status": "PASS",
+    "detail": "6a00c455c67195c5 vs 6a00c455c67195c5 (270x480)"
+  },
+  {
+    "test": "shots_frame_subject[1]",
+    "status": "PASS",
+    "detail": "s1_intro fill=0.92 d=0.99m 37mm | s2_point fill=0.92 d=0.75m 52mm | s3_broll fill=0.94 d=2.27m 28mm "
+  },
+  {
+    "test": "storyboard_export[1]",
+    "status": "PASS",
+    "detail": "6 PNGs, sheet ../../../evidence/selftest/storyboard/talking-head-01_r1_storyboard.png"
+  },
+  {
+    "test": "storyboard_matches_preview[1]",
+    "status": "PASS",
+    "detail": "preview pixel hash f8e2fad26d258b7d found in storyboard manifest"
+  },
+  {
+    "test": "glb_export_reimport[1]",
+    "status": "PASS",
+    "detail": "glb unique-mesh tris=14940, instanced tris=15614 == world tris=15614; nodes=30 meshes=21 cameras=3 lights=3 bytes=1104748"
+  },
+  {
+    "test": "scene_valid[2]",
+    "status": "PASS",
+    "detail": "cafe-product-01 objects=10 actors=1 lights=3 cameras=3 shots=3"
+  },
+  {
+    "test": "json_roundtrip[2]",
+    "status": "PASS",
+    "detail": "canonical bytes 5882, hash f3f2f11be6d3e8be"
+  },
+  {
+    "test": "deterministic_render[2]",
+    "status": "PASS",
+    "detail": "08e5229717aadd18 vs 08e5229717aadd18 (270x480)"
+  },
+  {
+    "test": "shots_frame_subject[2]",
+    "status": "PASS",
+    "detail": "s1_hello fill=0.87 d=0.91m 35mm | s2_product fill=0.59 d=0.66m 43mm | s3_space fill=0.83 d=1.60m 30mm "
+  },
+  {
+    "test": "storyboard_export[2]",
+    "status": "PASS",
+    "detail": "6 PNGs, sheet ../../../evidence/selftest/storyboard/cafe-product-01_r1_storyboard.png"
+  },
+  {
+    "test": "storyboard_matches_preview[2]",
+    "status": "PASS",
+    "detail": "preview pixel hash 413a69fc796db36c found in storyboard manifest"
+  },
+  {
+    "test": "glb_export_reimport[2]",
+    "status": "PASS",
+    "detail": "glb unique-mesh tris=13404, instanced tris=15030 == world tris=15030; nodes=31 meshes=19 cameras=3 lights=3 bytes=990548"
+  },
+  {
+    "test": "scene_valid[3]",
+    "status": "PASS",
+    "detail": "outdoor-walk-01 objects=9 actors=2 lights=2 cameras=3 shots=3"
+  },
+  {
+    "test": "json_roundtrip[3]",
+    "status": "PASS",
+    "detail": "canonical bytes 5721, hash eaaaa6b2d9db3ae5"
+  },
+  {
+    "test": "deterministic_render[3]",
+    "status": "PASS",
+    "detail": "6e17d9fa1a40e067 vs 6e17d9fa1a40e067 (270x480)"
+  },
+  {
+    "test": "shots_frame_subject[3]",
+    "status": "PASS",
+    "detail": "s1_walk fill=0.39 d=4.28m 32mm | s2_guest fill=0.92 d=1.00m 39mm | s3_reaction fill=0.93 d=0.56m 40mm "
+  },
+  {
+    "test": "storyboard_export[3]",
+    "status": "PASS",
+    "detail": "6 PNGs, sheet ../../../evidence/selftest/storyboard/outdoor-walk-01_r1_storyboard.png"
+  },
+  {
+    "test": "storyboard_matches_preview[3]",
+    "status": "PASS",
+    "detail": "preview pixel hash fea4a9c6ffa92fd9 found in storyboard manifest"
+  },
+  {
+    "test": "glb_export_reimport[3]",
+    "status": "PASS",
+    "detail": "glb unique-mesh tris=14444, instanced tris=16122 == world tris=16122; nodes=25 meshes=16 cameras=3 lights=2 bytes=1066568"
+  },
+  {
+    "test": "malformed_inputs_rejected",
+    "status": "PASS",
+    "detail": "18/18 rejected with the expected message "
+  },
+  {
+    "test": "missing_scene_file",
+    "status": "PASS",
+    "detail": "cannot read \"does/not/exist.json\""
+  },
+  {
+    "test": "oversized_scene_file",
+    "status": "PASS",
+    "detail": "\"../../../evidence/selftest/oversized_scene.json\" is larger than the 1 MiB scene limit"
+  },
+  {
+    "test": "oversized_geometry_rejected",
+    "status": "PASS",
+    "detail": "200001 triangles exceeds the limit of 200000"
+  },
+  {
+    "test": "oversized_file_rejected",
+    "status": "PASS",
+    "detail": "16813556 bytes: file is 16813556 bytes, limit 16777216"
+  },
+  {
+    "test": "import_glb_scene",
+    "status": "PASS",
+    "detail": "scene with import: world tris=16292"
+  },
+  {
+    "test": "storyboard_cancellation",
+    "status": "PASS",
+    "detail": "returned -2 after 2 frames, sheet not written"
+  },
+  {
+    "test": "engine_process_timeout_kill",
+    "status": "PASS",
+    "detail": "started=1 timed_out=1 elapsed=417 ms"
+  },
+  {
+    "test": "repeated_create_destroy_150",
+    "status": "PASS",
+    "detail": "rss before 6.9 MB, after 7.0 MB (delta 0.05), peak 42.1 MB"
+  },
+  {
+    "test": "location_plan_valid[1]",
+    "status": "PASS",
+    "detail": "owner-home-office-plan: location owner-home-office r1 (agent-multimodal-model) 16 location objects, 0 plan objects, 4 shots, 1 photo(s)"
+  },
+  {
+    "test": "location_roundtrip[1]",
+    "status": "PASS",
+    "detail": "layer 16174 bytes identical=1, plan hash 883043df6ce9f60d vs 883043df6ce9f60d"
+  },
+  {
+    "test": "location_plan_valid[2]",
+    "status": "PASS",
+    "detail": "owner-coffee-shop-plan: location owner-coffee-shop r1 (agent-multimodal-model) 43 location objects, 0 plan objects, 4 shots, 1 photo(s)"
+  },
+  {
+    "test": "location_roundtrip[2]",
+    "status": "PASS",
+    "detail": "layer 32790 bytes identical=1, plan hash 65a9aed2ab765800 vs 65a9aed2ab765800"
+  },
+  {
+    "test": "location_plan_valid[3]",
+    "status": "PASS",
+    "detail": "owner-clothing-boutique-plan: location owner-clothing-boutique r1 (agent-multimodal-model) 28 location objects, 0 plan objects, 4 shots, 1 photo(s)"
+  },
+  {
+    "test": "location_roundtrip[3]",
+    "status": "PASS",
+    "detail": "layer 24393 bytes identical=1, plan hash 28b0011f6dd6d58a vs 28b0011f6dd6d58a"
+  },
+  {
+    "test": "location_invalid_rejected",
+    "status": "PASS",
+    "detail": "17/17 invalid location layers rejected with the expected message"
+  },
+  {
+    "test": "location_import_starter_plan[1]",
+    "status": "PASS",
+    "detail": "supp-cabinet-room-1946: 41 location objects + presenter, 1 phone (9:16=1), 1 ring light, 3 shots; import+plan 35.50 ms, world 27604 tris"
+  },
+  {
+    "test": "location_import_starter_plan[2]",
+    "status": "PASS",
+    "detail": "owner-home-office: 16 location objects + presenter, 1 phone (9:16=1), 1 ring light, 3 shots; import+plan 14.33 ms, world 18578 tris"
+  },
+  {
+    "test": "location_preserved_under_constraint",
+    "status": "PASS",
+    "detail": "r1->r2: 28 location objects identical by hash, layer JSON identical=1; plan lights now 1 ring / 0 softbox; removed=1 added=1 modified=6"
+  },
+  {
+    "test": "quality_preview_deterministic",
+    "status": "PASS",
+    "detail": "quality 5e53dc639f313bf8 == 5e53dc639f313bf8, interactive cc720323c5f6c22f; 540x960 interactive 80.1 ms, quality 308.2 ms"
+  },
+  {
+    "test": "quality_storyboard",
+    "status": "PASS",
+    "detail": "7 PNGs on a photo-derived room, quality frame hash 5e53dc639f313bf8 found in manifest"
+  },
+  {
+    "test": "glb_normals_roundtrip",
+    "status": "PASS",
+    "detail": "fixed export: 51/51 primitives with NORMAL, re-imported normals deviate 12.66 deg from faces (smooth); legacy flat export 0.02 deg; legacy importer drops NORMAL (has_normals=0)"
+  },
+  {
+    "test": "module_load_unload_30",
+    "status": "PASS",
+    "detail": "30/30 cycles used the API; mapped after unload: 0; avg load 0.20 ms; rss after 1st 6.4 MB, after 30: 6.5 MB"
+  }
+],"pass":44,"fail":0,"not_run":0}

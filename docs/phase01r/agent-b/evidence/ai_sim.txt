@@ -1,0 +1,18 @@
+RESULT ai_script_load                     PASS    script-cafe-product-01: 3 approved shots (fa: مجری پشت پیشخوان سلام می‌کند و محصول را با دست نشان می‌دهد. نمای متوسط، عمودی ۹:۱۶.)
+RESULT ai_proposal_validated              PASS    untrusted proposal passed schema/bounds/reference validation (provenance=simulated-ai-fixture)
+RESULT ai_proposal_matches_script         PASS    content and shot ids match the approved script
+RESULT ai_scene_assembled_r1              PASS    generated 19 meshes, 24 instances, 1482 tris in 0.12 ms
+RESULT ai_storyboard_r1                   PASS    ../../../evidence/ai/r1/cafe-product-01_r1_storyboard.png
+RESULT ai_constraint_load                 PASS    Creator's actual equipment: one ring light and a phone (instead of two softboxes).
+    removed light softbox_key (softbox, not in available equipment)
+    removed light softbox_fill (softbox, not in available equipment)
+    added light ring_1 (ring, role key) at (0.00, 0.57, 1.36)
+    shot s1_hello now lit by ring_1
+    shot s2_product now lit by ring_1
+    shot s3_space now lit by ring_1
+RESULT ai_revision_r2                     PASS    removed=2 added=1 modified=3 unchanged=15 in 0.220 ms
+RESULT ai_unaffected_preserved            PASS    10 objects + 1 actors identical by content hash
+RESULT ai_constraint_satisfied            PASS    r2 lights: 1 ring, 0 softbox, 2 total
+RESULT ai_incremental_regeneration        PASS    r1->r2 in the same session: generated 2 new meshes, reused 20, evicted 3 (r1 cold build generated 19) in 0.02 ms
+RESULT ai_storyboard_r2                   PASS    ../../../evidence/ai/r2/cafe-product-01_r2_storyboard.png
+SUMMARY pass=11 fail=0

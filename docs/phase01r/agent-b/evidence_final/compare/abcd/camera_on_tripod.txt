@@ -1,0 +1,4 @@
+B camera_on_tripod: 4110 tris; quality 176.2 ms
+C forma camera_on_tripod: 924 tris, NORMAL on 5 prims, mean vertex-vs-face 4.52 deg
+D jolteon blueberry: exit 0 493 ms
+D jolteon forma: exit 0 457 ms

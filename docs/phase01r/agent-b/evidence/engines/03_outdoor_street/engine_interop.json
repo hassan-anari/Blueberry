@@ -1,0 +1,51 @@
+{
+  "kind": "blueberry.director3d.engine_interop",
+  "scene": "outdoor-walk-01",
+  "forma": {
+    "exit_code": 0,
+    "wall_ms": 68.5954,
+    "timed_out": false,
+    "glb_bytes": 136172,
+    "stdout_head": "OK [28.73ms] parts=13\n- p_bench: V=32 F=56 WT=ok NM=0 B=0 g=0 vol=0.078 bbox=[0.80,0.77,0.00]..[2.40,1.24,0.85] size=[1.60,0.47,0.85]\n  tags: back(12) bottom(12) front(12) left(8) right(8) top(4)\n- p_bounce: V=72 F=140 WT=ok NM=0 B=0 g=0 vol=0.088 bbox=[2.32,-0.64,0.00]..[2.88,-0.16,1.65] size=[0.56,0.48,1.65]\n  tags: back(2) bottom(66) front(2) left(2) right(2) side(64) top(2)\n- p_building_a: V=8 F=6 WT=ok NM=0 B=0 g=0 vol=168.000 bbox=[-7.50,4.50,0.00]..[-1.50,8.50,7.00] size=[6.00,4.00,7.00]\n  tags: back(1) bottom(1) front(1) left(1) right(1) top(1)\n- p_building_b: V=8 F=6 WT=ok NM=0 B=0 g=0 vol=168.000 bbox=[-0.50,4.80,0.00]..[5.50,8.80,7.00] size=[6.00,4.00,7.00]\n  tags: back(1) bottom(1) front(1) left(1) right(1) top(1)\n- p_guest: V=558 F=1108 WT=ok NM=0 B=0 g=0 vol=0.073 bbox=[1.43,0.72,0.38]..[1.77,1.32,1.28] size=[0.34,0.59,0.90]\n  tags: back(2) bottom(25) front(2) left(4) right(4) side(68) surface(960) top(43)\n- p_host: V=546 F=546 WT=ok NM=0 B=0 g=0 vol=0.139 bbox=[-3.17,1.83,0.00]..[-2.83,2.17,1.76] size=[0.34,0.34,1.76]\n  tags: bottom(1) side(32) surface(512) top(1)\n- p_lamp: V=72 F=140 WT=ok NM=0 B=0 g=0 vol=0.056 bbox=[-0.72,3.52,0.00]..[-0.47,3.98,3.91] size=[0.25,0.45,3.91]\n  tags: back(2) bottom(66) front(2) left(2) right(2) side(64) top(2)\n- p_lamp_b: V=72 F=140 WT=ok NM=0 B=0 g=0 vol=0.056 bbox=[4.88,3.52,0.00]..[5.12,3.98,3.91] size=[0.25,0.45,3.91]\n  tags: back(2) bottom(66) front(2) left(2) right(2) side(64) top(2)\n- p_sidewalk: V=8 F=6 WT=ok NM=0 B=0 g",
+    "stderr_head": "",
+    "glb_nodes": 13,
+    "glb_triangles": 5974,
+    "glb_materials": 13,
+    "glb_bbox_min_zup": [-10, -8, -0.13],
+    "glb_bbox_max_zup": [10, 8.8, 7],
+    "status": "PASS"
+  },
+  "jolteon": {
+    "exit_code": 0,
+    "wall_ms": 144.555,
+    "stdout_head": "OK [97.4ms cpu:fast] 270x480 hash=4f83458e66f39cad strict=PASS\ncam: pos=(-2.20,-2.20,1.50) fov=58 clear=1.50m clip=1474 nan=0\nphoto: Y_p05=0.38 p50=0.56 p95=0.71 | black=0.0% blown=0.0% stdev=0.11 | noise_p95=0.000 (100.0% conv)\nobjs(17):\n  floor: uv=[0.00..1.00,0.57..1.00] fill=100x43% vis=100% border=404 dom=#97a396\n  sidewalk: uv=[0.00..1.00,0.66..0.89] fill=100x23% vis=100% border=218 dom=#b1b2b7\n  building_a: uv=[0.00..0.67,0.00..0.63] fill=67x63% vis=100% border=486 dom=#978a84\n  building_b: uv=[0.74..1.00,0.00..0.62] fill=25x62% vis=100% border=356 dom=#5e789b\n  tree_a: OFF_SCREEN (vis=0%)\n  tree_b: OFF_SCREEN (vis=0%)\n  tree_c: OFF_SCREEN (vis=0%)\n  bench: OFF_SCREEN (vis=0%)\n  lamp: uv=[0.90..1.00,0.04..0.66] fill=10x62% vis=55% border=10 dom=#273041\n  lamp_b: OFF_SCREEN (vis=0%)\n  host: uv=[0.12..0.25,0.38..0.76] fill=13x38% vis=90% border=0 dom=#4a7072\n  guest: OFF_SCREEN (vis=0%)\n  bounce: OFF_SCREEN (vis=0%)\n  bounce: OFF_SCREEN (vis=0%)\n  cam_guest: OFF_SCREEN (vis=0%)\n  cam_guest: OFF_SCREEN (vis=0%)\n  cam_orbit: OFF_SCREEN (vis=0%)\nlights(5): sun=44% bounce=0% p_sun=30% p_bounce=1% env=25% (shadow_cov=12%)\n",
+    "stderr_head": "",
+    "subject_uv_jolteon": [
+      0.12,
+      0.25,
+      0.38,
+      0.76
+    ],
+    "subject_uv_blueberry_clipped": [
+      0.1232,
+      0.2507,
+      0.3793,
+      0.7697
+    ],
+    "framing_max_abs_diff_top_and_sides": 0.0032,
+    "forma_glb_exit_code": 0,
+    "forma_glb_wall_ms": 135.0442,
+    "status": "RUN"
+  },
+  "bonedry": {
+    "exit_code": 0,
+    "wall_ms": 113.0159,
+    "stdout_head": "{\n  \"links\": 16,\n  \"joints\": 15,\n  \"loops\": 0,\n  \"total_mass_kg\": 16.0,\n  \"clip_name\": \"blocking\",\n  \"clip_frames\": 25,\n  \"max_loop_residual_m\": 0.0,\n  \"exported\": [\n    \"bonedry_walk.png\",\n    \"bonedry_walk.glb\"\n  ],\n  \"lint\": {\n    \"issues\": [\n      {\n        \"severity\": \"warning\",\n        \"code\": \"LDLJ_JERK_SPIKE\",\n        \"message\": \"unphysical jerk on 'shin_L': LDLJ=-10.80, peak=442.4 m/s^3\",\n        \"time_range\": [\n          0.0,\n          0.9850746268656716\n        ],\n        \"links\": [\n          \"shin_L\"\n        ]\n      },\n      {\n        \"severity\": \"warning\",\n        \"code\": \"LDLJ_JERK_SPIKE\",\n        \"message\": \"unphysical jerk on 'shin_R': LDLJ=-10.81, peak=442.4 m/s^3\",\n        \"time_range\": [\n          0.0,\n          0.9850746268656716\n        ],\n        \"links\": [\n          \"shin_R\"\n        ]\n      }\n    ],\n    \"collisions\": [],\n    \"max_ldlj\": -10.81266755214342\n  }\n}\n",
+    "stderr_head": "",
+    "glb_skins": 1,
+    "glb_animations": 1,
+    "glb_triangles": 3240,
+    "glb_nodes": 18,
+    "status": "PASS"
+  }
+}

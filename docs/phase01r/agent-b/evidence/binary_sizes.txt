@@ -1,0 +1,11 @@
+498017	build/stage/BlueberryDirectorLab/d3dtool.exe
+657908	build/stage/BlueberryDirectorLab/director_lab.exe
+420860	build/stage/BlueberryDirectorLab/director_3d.dll
+18062	build/stage/BlueberryDirectorLab/scenes
+201580	build/stage/BlueberryDirectorLab/fixtures
+1083119	build/stage/BlueberryDirectorLab/fonts
+1793913	build/stage/BlueberryDirectorLab
+-rw-r--r-- 1 runneradmin None 1424593 Dec  5 21:29 BlueberryDirectorLab-phase01r-b-win64.zip
+1609728	engines/bonedry.exe
+3321856	engines/forma.exe
+1154560	engines/jolteon.exe

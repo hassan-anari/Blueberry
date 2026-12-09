@@ -1,0 +1,7 @@
+RESULT forma_scene_generation             PASS    exit 0 in 45 ms, GLB 96084 bytes, 3316 tris, bbox z -0.02..3.00 m
+RESULT forma_glb_into_blueberry_viewport  PASS    imported 3878 tris from Forma GLB and rendered
+RESULT jolteon_shot_render                PASS    exit 0 in 182 ms (270x480, engine fast, CPU)
+RESULT jolteon_framing_agrees             PASS    subject Jolteon u[0.000..1.000] v[0.130..1.000] vs Blueberry u[0.000..1.000] v[0.131..1.000] (bottom edge may differ: occlusion); top/sides max diff 0.001 of frame
+RESULT forma_to_jolteon_render            PASS    Forma GLB rendered by Jolteon with the shot camera: exit 0 in 162 ms
+RESULT bonedry_walk_clip                  PASS    exit 0 in 114 ms; animated GLB parsed by cgltf: nodes=18 skins=1 animations=1 tris=3240
+SUMMARY pass=6 fail=0 not_run=0

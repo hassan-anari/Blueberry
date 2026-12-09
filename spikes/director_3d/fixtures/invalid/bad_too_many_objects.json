@@ -1,0 +1,2069 @@
+{
+  "schema": "blueberry.director3d.scene",
+  "schema_version": 1,
+  "scene_id": "talking-head-01",
+  "content_id": "demo-content-001",
+  "script_ref": "script-talking-head-01",
+  "revision": 1,
+  "parent_revision": 0,
+  "provenance": "builtin",
+  "title": {
+    "fa": "ضبط گفت‌وگوی رو به دوربین در استودیوی خانگی",
+    "en": "Indoor talking-head recording, home studio"
+  },
+  "units": "m",
+  "up_axis": "z",
+  "handedness": "right",
+  "forward_axis": "+y",
+  "room": {
+    "type": "indoor",
+    "width": 4,
+    "depth": 5,
+    "height": 2.7,
+    "certainty": "estimated",
+    "walls": [
+      "north",
+      "east",
+      "west"
+    ],
+    "floor_color": [
+      0.55,
+      0.47,
+      0.4
+    ],
+    "wall_color": [
+      0.86,
+      0.85,
+      0.82
+    ]
+  },
+  "objects": [
+    {
+      "id": "o0",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o1",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o2",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o3",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o4",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o5",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o6",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o7",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o8",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o9",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o10",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o11",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o12",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o13",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o14",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o15",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o16",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o17",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o18",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o19",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o20",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o21",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o22",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o23",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o24",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o25",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o26",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o27",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o28",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o29",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o30",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o31",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o32",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o33",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o34",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o35",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o36",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o37",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o38",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o39",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o40",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o41",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o42",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o43",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o44",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o45",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o46",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o47",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o48",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o49",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o50",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o51",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o52",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o53",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o54",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o55",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o56",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o57",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o58",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o59",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o60",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o61",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o62",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o63",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o64",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o65",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o66",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o67",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o68",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o69",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o70",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o71",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o72",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o73",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o74",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o75",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o76",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o77",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o78",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o79",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o80",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o81",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o82",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o83",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o84",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o85",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o86",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o87",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o88",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o89",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o90",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o91",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o92",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o93",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o94",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o95",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o96",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o97",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o98",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o99",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o100",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o101",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o102",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o103",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o104",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o105",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o106",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o107",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o108",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o109",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o110",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o111",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o112",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o113",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o114",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o115",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o116",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o117",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o118",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o119",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o120",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o121",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o122",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o123",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o124",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o125",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o126",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o127",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o128",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o129",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o130",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o131",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o132",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o133",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o134",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o135",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o136",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o137",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o138",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o139",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o140",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o141",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o142",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o143",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o144",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o145",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o146",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o147",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o148",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o149",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o150",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o151",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o152",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o153",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o154",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o155",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o156",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o157",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o158",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o159",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o160",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o161",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o162",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o163",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o164",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o165",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o166",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o167",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o168",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o169",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o170",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o171",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o172",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o173",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o174",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o175",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o176",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o177",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o178",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o179",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o180",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o181",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o182",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o183",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o184",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o185",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o186",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o187",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o188",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o189",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o190",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o191",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o192",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o193",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o194",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o195",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o196",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o197",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o198",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "o199",
+      "asset": "chair",
+      "pos": [
+        0,
+        0,
+        0
+      ]
+    }
+  ],
+  "actors": [
+    {
+      "id": "host",
+      "asset": "mannequin",
+      "pos": [
+        0,
+        1,
+        0
+      ],
+      "yaw": 180,
+      "height": 1.75,
+      "pose": "sitting",
+      "color": [
+        0.2,
+        0.33,
+        0.52
+      ]
+    }
+  ],
+  "lights": [
+    {
+      "id": "key",
+      "type": "softbox",
+      "role": "key",
+      "pos": [
+        -1.1,
+        -0.05,
+        1.85
+      ],
+      "target": [
+        0,
+        1,
+        1.25
+      ],
+      "intensity": 1,
+      "color_temp_k": 5600,
+      "size": [
+        0.6,
+        0.9
+      ],
+      "cone_deg": 80,
+      "enabled": true,
+      "show_fixture": true
+    },
+    {
+      "id": "fill",
+      "type": "softbox",
+      "role": "fill",
+      "pos": [
+        1.25,
+        0.1,
+        1.55
+      ],
+      "target": [
+        0,
+        1,
+        1.2
+      ],
+      "intensity": 0.45,
+      "color_temp_k": 5600,
+      "size": [
+        0.6,
+        0.9
+      ],
+      "cone_deg": 80,
+      "enabled": true,
+      "show_fixture": true
+    },
+    {
+      "id": "rim",
+      "type": "panel",
+      "role": "back",
+      "pos": [
+        0.85,
+        1.65,
+        2
+      ],
+      "target": [
+        0,
+        1.05,
+        1.3
+      ],
+      "intensity": 0.7,
+      "color_temp_k": 4800,
+      "size": [
+        0.3,
+        0.4
+      ],
+      "cone_deg": 50,
+      "enabled": true,
+      "show_fixture": true
+    }
+  ],
+  "cameras": [
+    {
+      "id": "cam_medium",
+      "body": "phone_on_tripod",
+      "pos": [
+        0,
+        0.0159,
+        0.925
+      ],
+      "target": [
+        0,
+        1,
+        0.925
+      ],
+      "roll": 0,
+      "fov_v_deg": 52,
+      "aspect": "9:16"
+    },
+    {
+      "id": "cam_close",
+      "body": "phone_on_tripod",
+      "pos": [
+        0.1384,
+        0.2617,
+        1.105
+      ],
+      "target": [
+        0,
+        1,
+        1.105
+      ],
+      "roll": 0,
+      "fov_v_deg": 38.187,
+      "aspect": "9:16"
+    },
+    {
+      "id": "cam_wide",
+      "body": "camera_on_tripod",
+      "pos": [
+        1.0767,
+        -0.9997,
+        1.175
+      ],
+      "target": [
+        0,
+        1,
+        0.6025
+      ],
+      "roll": 0,
+      "fov_v_deg": 40,
+      "aspect": "16:9"
+    }
+  ],
+  "shots": [
+    {
+      "id": "s1_intro",
+      "name": {
+        "fa": "معرفی — نمای متوسط",
+        "en": "Intro - medium shot"
+      },
+      "camera": "cam_medium",
+      "subject": "host",
+      "framing": "medium",
+      "duration_s": 6,
+      "lights": [
+        "key",
+        "fill",
+        "rim"
+      ],
+      "move": {
+        "type": "static",
+        "amount": 0
+      },
+      "note": {
+        "fa": "نگاه مستقیم به لنز",
+        "en": "Eyes to lens"
+      }
+    },
+    {
+      "id": "s2_point",
+      "name": {
+        "fa": "نکته اصلی — نمای نزدیک با پوش‌این",
+        "en": "Key point - close-up push-in"
+      },
+      "camera": "cam_close",
+      "subject": "host",
+      "framing": "closeup",
+      "duration_s": 4,
+      "lights": [
+        "key",
+        "rim"
+      ],
+      "move": {
+        "type": "push_in",
+        "amount": 0.25
+      }
+    },
+    {
+      "id": "s3_broll",
+      "name": {
+        "fa": "نمای باز ۱۶:۹ با چرخش",
+        "en": "Wide 16:9 alternate with orbit"
+      },
+      "camera": "cam_wide",
+      "subject": "host",
+      "framing": "wide",
+      "duration_s": 5,
+      "lights": [],
+      "move": {
+        "type": "orbit",
+        "amount": 18
+      }
+    }
+  ],
+  "assumptions": [
+    {
+      "id": "a_room",
+      "field": "room",
+      "certainty": "estimated",
+      "text": {
+        "fa": "ابعاد اتاق تخمینی است (حدود ۴ در ۵ متر).",
+        "en": "Room size is an estimate (about 4 x 5 m)."
+      }
+    },
+    {
+      "id": "a_lens",
+      "field": "cameras",
+      "certainty": "estimated",
+      "text": {
+        "fa": "میدان دید دوربین گوشی تقریبی است؛ معادل فوکال فقط برای برنامه‌ریزی است.",
+        "en": "Phone field of view is approximate; focal equivalents are for planning only."
+      }
+    }
+  ]
+}

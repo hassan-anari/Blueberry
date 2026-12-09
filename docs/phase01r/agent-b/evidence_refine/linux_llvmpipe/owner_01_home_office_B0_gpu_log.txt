@@ -1,0 +1,7 @@
+precheck PASS vendor= renderer= version= software=0 (0.0 ms)
+create_ms=57.3
+view=persp 1280x720 total_ms=388.0 render_ms=383.5 readback_ms=1.08 overlay_ms=3.43 draws=24 tris=19988 meshes=21 materials=2 textures=0 vram_est_mb=22.8 target_recreated=1
+view=iso 1280x720 total_ms=306.5 render_ms=303.7 readback_ms=1.01 overlay_ms=1.72 draws=24 tris=19988 meshes=21 materials=2 textures=0 vram_est_mb=22.8 target_recreated=0
+view=shot 540x960 total_ms=240.1 readback_ms=0.43 draws=21
+live_objects_before_destroy=26
+RESULT gpu_views PASS

@@ -1,0 +1,16 @@
+{
+  "kind": "blueberry.approved_script",
+  "script_id": "script-cafe-product-01",
+  "content_id": "demo-content-002",
+  "status": "approved",
+  "provenance": "simulated fixture written for the Phase 01R-B prototype; no AI provider was called",
+  "title": { "fa": "معرفی محصول جدید کافه", "en": "Introducing the cafe's new product" },
+  "shots": [
+    { "id": "s1_hello", "duration_s": 5,
+      "description": { "fa": "مجری پشت پیشخوان سلام می‌کند و محصول را با دست نشان می‌دهد. نمای متوسط، عمودی ۹:۱۶.", "en": "Host greets from behind the counter and points at the product. Medium shot, vertical 9:16." } },
+    { "id": "s2_product", "duration_s": 4,
+      "description": { "fa": "نمای نزدیک از جعبه محصول روی پیشخوان، با حرکت آرام به جلو.", "en": "Close-up of the product box on the counter with a slow push-in." } },
+    { "id": "s3_space", "duration_s": 6,
+      "description": { "fa": "نمای باز از فضای کافه با پن آرام برای نشان دادن حال و هوای مکان.", "en": "Wide view of the cafe with a slow pan to show the atmosphere." } }
+  ]
+}

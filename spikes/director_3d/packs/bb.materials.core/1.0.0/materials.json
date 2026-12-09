@@ -1,0 +1,363 @@
+{
+ "schema": "blueberry.director.materials/1",
+ "materials": [
+  {
+   "id": "wood_oak_floor",
+   "version": 1,
+   "label": "Natural light oak floor planks",
+   "base_color": null,
+   "base_color_texture": "textures/wood_oak_floor_detail.jpg",
+   "texture_mode": "detail",
+   "tile_m": [
+    1.7,
+    1.7
+   ],
+   "roughness": 0.55,
+   "metallic": 0.0,
+   "ao": 1.0,
+   "emissive": [
+    0,
+    0,
+    0
+   ],
+   "opacity": 1.0,
+   "orm_texture": "textures/wood_oak_floor_orm.jpg",
+   "normal_texture": "textures/wood_oak_floor_nrm.jpg",
+   "normal_scale": 0.8
+  },
+  {
+   "id": "tile_terracotta",
+   "version": 1,
+   "label": "Terracotta floor tiles",
+   "base_color": null,
+   "base_color_texture": "textures/tile_terracotta_detail.jpg",
+   "texture_mode": "detail",
+   "tile_m": [
+    2.08,
+    2.08
+   ],
+   "roughness": 0.7,
+   "metallic": 0.0,
+   "ao": 1.0,
+   "emissive": [
+    0,
+    0,
+    0
+   ],
+   "opacity": 1.0,
+   "orm_texture": "textures/tile_terracotta_orm.jpg",
+   "normal_texture": "textures/tile_terracotta_nrm.jpg",
+   "normal_scale": 0.8
+  },
+  {
+   "id": "concrete_polished",
+   "version": 1,
+   "label": "Polished concrete floor",
+   "base_color": null,
+   "base_color_texture": "textures/concrete_polished_detail.jpg",
+   "texture_mode": "detail",
+   "tile_m": [
+    2.0,
+    2.0
+   ],
+   "roughness": 0.45,
+   "metallic": 0.0,
+   "ao": 1.0,
+   "emissive": [
+    0,
+    0,
+    0
+   ],
+   "opacity": 1.0,
+   "orm_texture": "textures/concrete_polished_orm.jpg",
+   "normal_texture": "textures/concrete_polished_nrm.jpg",
+   "normal_scale": 0.8
+  },
+  {
+   "id": "plaster_painted",
+   "version": 1,
+   "label": "Painted plaster wall",
+   "base_color": null,
+   "base_color_texture": "textures/plaster_painted_detail.jpg",
+   "texture_mode": "detail",
+   "tile_m": [
+    2.0,
+    2.0
+   ],
+   "roughness": 0.9,
+   "metallic": 0.0,
+   "ao": 1.0,
+   "emissive": [
+    0,
+    0,
+    0
+   ],
+   "opacity": 1.0,
+   "orm_texture": "textures/plaster_painted_orm.jpg",
+   "normal_texture": "textures/plaster_painted_nrm.jpg",
+   "normal_scale": 0.8
+  },
+  {
+   "id": "wood_walnut_panel",
+   "version": 1,
+   "label": "Walnut wall panelling",
+   "base_color": null,
+   "base_color_texture": "textures/wood_walnut_panel_detail.jpg",
+   "texture_mode": "detail",
+   "tile_m": [
+    1.4,
+    1.4
+   ],
+   "roughness": 0.6,
+   "metallic": 0.0,
+   "ao": 1.0,
+   "emissive": [
+    0,
+    0,
+    0
+   ],
+   "opacity": 1.0,
+   "orm_texture": "textures/wood_walnut_panel_orm.jpg",
+   "normal_texture": "textures/wood_walnut_panel_nrm.jpg",
+   "normal_scale": 0.8
+  },
+  {
+   "id": "wood_natural",
+   "version": 1,
+   "label": "Natural oak veneer (furniture)",
+   "base_color": null,
+   "base_color_texture": "textures/wood_natural_detail.jpg",
+   "texture_mode": "detail",
+   "tile_m": [
+    1.83,
+    1.83
+   ],
+   "roughness": 0.55,
+   "metallic": 0.0,
+   "ao": 1.0,
+   "emissive": [
+    0,
+    0,
+    0
+   ],
+   "opacity": 1.0,
+   "orm_texture": "textures/wood_natural_orm.jpg"
+  },
+  {
+   "id": "wood_dark",
+   "version": 1,
+   "label": "Walnut veneer (furniture)",
+   "base_color": null,
+   "base_color_texture": "textures/wood_dark_detail.jpg",
+   "texture_mode": "detail",
+   "tile_m": [
+    1.8,
+    1.8
+   ],
+   "roughness": 0.5,
+   "metallic": 0.0,
+   "ao": 1.0,
+   "emissive": [
+    0,
+    0,
+    0
+   ],
+   "opacity": 1.0,
+   "orm_texture": "textures/wood_dark_orm.jpg"
+  },
+  {
+   "id": "wood_painted",
+   "version": 1,
+   "label": "Painted wood (low-contrast grain)",
+   "base_color": null,
+   "base_color_texture": "textures/wood_painted_detail.jpg",
+   "texture_mode": "detail",
+   "tile_m": [
+    1.8,
+    1.8
+   ],
+   "roughness": 0.65,
+   "metallic": 0.0,
+   "ao": 1.0,
+   "emissive": [
+    0,
+    0,
+    0
+   ],
+   "opacity": 1.0,
+   "orm_texture": "textures/wood_painted_orm.jpg"
+  },
+  {
+   "id": "fabric_upholstery",
+   "version": 1,
+   "label": "Upholstery fabric (boucle)",
+   "base_color": null,
+   "base_color_texture": "textures/fabric_upholstery_detail.jpg",
+   "texture_mode": "detail",
+   "tile_m": [
+    0.35,
+    0.35
+   ],
+   "roughness": 0.95,
+   "metallic": 0.0,
+   "ao": 1.0,
+   "emissive": [
+    0,
+    0,
+    0
+   ],
+   "opacity": 1.0,
+   "orm_texture": "textures/fabric_upholstery_orm.jpg",
+   "normal_texture": "textures/fabric_upholstery_nrm.jpg",
+   "normal_scale": 0.8
+  },
+  {
+   "id": "fabric_linen",
+   "version": 1,
+   "label": "Woven linen (rugs, curtains, clothing)",
+   "base_color": null,
+   "base_color_texture": "textures/fabric_linen_detail.jpg",
+   "texture_mode": "detail",
+   "tile_m": [
+    0.27,
+    0.27
+   ],
+   "roughness": 0.95,
+   "metallic": 0.0,
+   "ao": 1.0,
+   "emissive": [
+    0,
+    0,
+    0
+   ],
+   "opacity": 1.0,
+   "orm_texture": "textures/fabric_linen_orm.jpg"
+  },
+  {
+   "id": "leather",
+   "version": 1,
+   "label": "Leather",
+   "base_color": null,
+   "base_color_texture": "textures/leather_detail.jpg",
+   "texture_mode": "detail",
+   "tile_m": [
+    0.4,
+    0.4
+   ],
+   "roughness": 0.55,
+   "metallic": 0.0,
+   "ao": 1.0,
+   "emissive": [
+    0,
+    0,
+    0
+   ],
+   "opacity": 1.0,
+   "orm_texture": "textures/leather_orm.jpg",
+   "normal_texture": "textures/leather_nrm.jpg",
+   "normal_scale": 0.8
+  },
+  {
+   "id": "metal_brushed",
+   "version": 1,
+   "label": "Brushed metal",
+   "base_color": null,
+   "base_color_texture": "textures/metal_brushed_detail.jpg",
+   "texture_mode": "detail",
+   "tile_m": [
+    2.0,
+    2.0
+   ],
+   "roughness": 0.35,
+   "metallic": 1.0,
+   "ao": 1.0,
+   "emissive": [
+    0,
+    0,
+    0
+   ],
+   "opacity": 1.0,
+   "orm_texture": "textures/metal_brushed_orm.jpg"
+  },
+  {
+   "id": "plastic_satin",
+   "version": 1,
+   "label": "Satin plastic (equipment, electronics)",
+   "base_color": null,
+   "texture_mode": "none",
+   "tile_m": [
+    1,
+    1
+   ],
+   "roughness": 0.45,
+   "metallic": 0.0,
+   "ao": 1.0,
+   "emissive": [
+    0,
+    0,
+    0
+   ],
+   "opacity": 1.0
+  },
+  {
+   "id": "ceramic_glazed",
+   "version": 1,
+   "label": "Glazed ceramic",
+   "base_color": null,
+   "texture_mode": "none",
+   "tile_m": [
+    1,
+    1
+   ],
+   "roughness": 0.25,
+   "metallic": 0.0,
+   "ao": 1.0,
+   "emissive": [
+    0,
+    0,
+    0
+   ],
+   "opacity": 1.0
+  },
+  {
+   "id": "glass_clear",
+   "version": 1,
+   "label": "Clear glass (opacity 0.25)",
+   "base_color": null,
+   "texture_mode": "none",
+   "tile_m": [
+    1,
+    1
+   ],
+   "roughness": 0.05,
+   "metallic": 0.0,
+   "ao": 1.0,
+   "emissive": [
+    0,
+    0,
+    0
+   ],
+   "opacity": 0.25
+  },
+  {
+   "id": "emissive_panel",
+   "version": 1,
+   "label": "Light-emitting surface",
+   "base_color": null,
+   "texture_mode": "none",
+   "tile_m": [
+    1,
+    1
+   ],
+   "roughness": 0.5,
+   "metallic": 0.0,
+   "ao": 1.0,
+   "emissive": [
+    1,
+    1,
+    1
+   ],
+   "opacity": 1.0
+  }
+ ]
+}

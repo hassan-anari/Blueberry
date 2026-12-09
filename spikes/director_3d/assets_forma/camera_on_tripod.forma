@@ -1,0 +1,7 @@
+# Blueberry cinematography asset: mirrorless camera with lens on a fluid-head tripod (bounds of "camera_on_tripod": 0.7 x 0.7 x 1.5 m). Metres, Z-up; lens looks +Y.
+_leg = tube([(0, 0, 1.22), (0, 0.33, 0.0)], r=0.014)
+legs = _leg | add(_leg | rot(0, 0, 120)) | add(_leg | rot(0, 0, 240)) | mat("legs", color=(0.14, 0.14, 0.15), roughness=0.5) | smooth(angle=35)
+head = cyl(0.045, 0.10, segs=32, z0=1.20) | add(box(0.09, 0.09, 0.05, at=(0, 0, 1.33)) | bevel(all, 0.012, segs=3)) | add(tube([(0, -0.02, 1.33), (0, -0.40, 1.20)], r=0.009)) | mat("head", color=(0.20, 0.20, 0.22), roughness=0.5) | smooth(angle=35)
+body = box(0.13, 0.075, 0.09, at=(0, 0, 1.405)) | bevel(all, 0.015, segs=3) | add(box(0.03, 0.06, 0.07, at=(0.06, 0.0, 1.40)) | bevel(all, 0.01, segs=2)) | mat("body", color=(0.10, 0.10, 0.11), roughness=0.45) | smooth(angle=35)
+lens = revolve([(0.0, 0.0), (0.034, 0.0), (0.036, 0.02), (0.033, 0.09), (0.038, 0.11), (0.0, 0.11)], segs=40) | rot(-90, 0, 0) | move(0, 0.035, 1.405) | mat("lens", color=(0.08, 0.08, 0.10), roughness=0.3) | smooth(angle=35)
+glass = cyl(0.028, 0.004, segs=40, axis=y, at=(0, 0.146, 1.405)) | mat("glass", color=(0.10, 0.14, 0.22), roughness=0.1, metallic=0.2)

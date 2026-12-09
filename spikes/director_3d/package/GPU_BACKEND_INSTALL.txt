@@ -1,0 +1,21 @@
+Blueberry Director - optional GPU renderer backend (R3D) - artifact B (Phase 01R-B evaluation, unsigned)
+=========================================================================================================
+
+What it is
+  bb3d_gpu_r3d.dll = R3D v0.11.0 (86303391) + raylib (c1ab645), Zlib licences (licenses\). It is OPTIONAL: the Director
+  Lab works without it on its CPU renderer, which remains the default. The DLL needs only Windows system DLLs and an
+  OpenGL 3.3 driver with GL_ARB_texture_cube_map_array (any current Intel / AMD / NVIDIA driver). No Mesa is shipped.
+
+Install
+  1. Copy bb3d_gpu_r3d.dll into the Director Lab folder, next to director_lab.exe.
+  2. Start director_lab.exe, open the 3D Director, switch "GPU (R3D)" on in the renderer panel.
+     The status line shows "GPU r3d-0.11.0+raylib-c1ab645 on <your GPU> (<GL version>)", or the reason the GPU was
+     refused (e.g. "GPU unavailable: OpenGL 1.1 < 3.3") - the CPU renderer then stays active. Nothing crashes.
+  Uninstall: delete the DLL.
+
+Diagnostics (run from the Lab folder after copying the DLL there)
+  gpu_diagnostics.cmd        writes gpu_diagnostics\ : capability probe, 3 views per room (GPU + CPU), benchmark,
+                             lifecycle cycles, Lab GPU check. Exit codes: 0 = GPU usable, 5 = refused -> CPU fallback.
+  Laptops with two GPUs: Windows Settings > System > Display > Graphics > add director_lab.exe and d3dgpu.exe,
+  choose "Power saving" (integrated) or "High performance" (discrete), run gpu_diagnostics.cmd once per choice and keep
+  both output folders.

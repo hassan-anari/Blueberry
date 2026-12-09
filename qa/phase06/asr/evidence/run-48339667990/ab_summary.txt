@@ -1,0 +1,4 @@
+fleurs_core  bb.asr.fa.shenava-rizeh-v1.5   direct [0.0288, 0.02864] module [0.0287, 0.02872] module/direct (sum) 1.000 per-round [0.997, 1.003]
+fleurs_long  bb.asr.fa.shenava-rizeh-v1.5   direct [0.02076, 0.02255] module [0.02111, 0.02492] module/direct (sum) 1.063 per-round [1.017, 1.105]
+fleurs_core  bb.asr.fa.shenava-rizeh-v1.6   direct [0.03401, 0.03056] module [0.03283, 0.02858] module/direct (sum) 0.951 per-round [0.965, 0.935]
+fleurs_long  bb.asr.fa.shenava-rizeh-v1.6   direct [0.02078, 0.02084] module [0.02115, 0.02176] module/direct (sum) 1.031 per-round [1.018, 1.044]

@@ -12,7 +12,7 @@ Status: **see §10 FINAL-QA-VERDICT.** Component acceptance only — not a model
 | Reviewed binary | test artifact 16298196859 (zip `398fda94…021c`), `bb_asr.dll` `a7b19d48…e58c` — **downloaded and executed, never rebuilt** |
 | Frozen references | PR #7 @ `03a02128c19406b810ed12cb3151c128bfa93f53`; contracts `contracts/v1` (interop header, engine/operations/transcript v1) unmodified |
 | Media input | PR #44 FINAL-DELTA-VERDICT (`phase06/qa-media` @ `0593e26`) §6 PCM adapter requirements |
-| QA runs (Windows x64, `windows-2025`) | RUN1 [48337470336](https://github.com/hassan-anari/Blueberry/actions/runs/48337470336) @ `b26f062`; RUN2 — see §9 |
+| QA runs (Windows x64, `windows-2025`, AMD EPYC 7763 4 vCPU) | RUN1 [48337470336](https://github.com/hassan-anari/Blueberry/actions/runs/48337470336) @ `b26f062`; **RUN2 (authoritative) [48339667990](https://github.com/hassan-anari/Blueberry/actions/runs/48339667990) @ `afb6d9d`** |
 
 Evidence lives in `qa/phase06/asr/evidence/` (run reports copied from the QA artifacts; no weights) and the Actions
 artifacts `qa-phase06-asr-win64-{evidence,perf,prodtrust}` of each run (30 days).
@@ -59,7 +59,7 @@ artifacts `qa-phase06-asr-win64-{evidence,perf,prodtrust}` of each run (30 days)
 * `BB_ASR_WINDOW_S` (test-only knob, 30..600 s) is used by QA solely to produce a single-window reference on identical
   audio; product behaviour (unset = 120 s) is what every other case measures.
 
-## 3. Native ABI and lifecycle (H1, H4) — RUN1: all PASS
+## 3. Native ABI and lifecycle (H1, H4) — all PASS (RUN1 and RUN2)
 
 | Area | QA cases | Result (Windows, reviewed DLL) |
 |---|---|---|
@@ -71,11 +71,11 @@ artifacts `qa-phase06-asr-win64-{evidence,perf,prodtrust}` of each run (30 days)
 | Unload | Q019–Q020, Q190, Q196 | 10 × LoadLibrary/create/transcribe/destroy/FreeLibrary: identical output, image unmapped each time, threads 1→1, handles 68→68, private 201.5→202.3 MB |
 | Request validation | Q030–Q042, Q050–Q063 | list_models filters (`en` → en-fa only, `xx` → empty); local paths → `E_ARG`+result; malformed / array / non-UTF-8 → `E_FORMAT`, no result; missing keys / unknown key / enum / negative values / `start_us` 2^53 / tag case / package charset → `E_ARG` with error result and **0 reads**; not installed `E_UNAVAILABLE`; language lacking / 44.1 kHz → `E_UNSUPPORTED`; PCM abi 2 / size 24 / NULL read → `E_INCOMPATIBLE`; `deadline_ms` 1 → `E_TIMEOUT` with result; `errcap` 4 and 1 truncate without overrun (canary) |
 | Concurrency | Q150–Q151 | 3 concurrent calls on 3 threads: all OK and identical to the single-call baseline, reads/progress only on each caller's thread; a call queued behind a running one and cancelled while waiting returns `BBF_CANCELLED` in 22.6 ms with 0 reads |
-| Cancellation | Q120–Q121, Q130–Q142 | 10 cancels (5 `progress->cancel`, 5 `cancel_all`, 30 ms…4.2 s into a 20-min stream): return latency ≤ **24.9 ms** (contract 250 ms), decode worker drained ≤ 562 ms later and counted in `active_work` until then; source-reported cancel and pre-set flag handled with no later reads; cancel raised inside a 400 ms blocking read → no further pull, return 2 ms after the read; next call identical (epoch is per call) |
+| Cancellation | Q120–Q121, Q130–Q142 | 10 cancels per run (`progress->cancel` and `cancel_all`, 30 ms…4.2 s into a 20-min stream): return latency ≤ **24.9 ms** (RUN1) / **32.9 ms** (RUN2) (contract 250 ms), decode worker drained ≤ 562 / 330 ms later and counted in `active_work` until then; source-reported cancel and pre-set flag handled with no later reads; cancel raised inside a 400 ms blocking read → no further pull, return 2 ms after the read; next call identical (epoch is per call) |
 | Exiting workers | Q195 | immediately after a cancelled call `active_work` = 1 (exiting worker), premature `destroy` **refused**, drained in 279 ms, clean unload |
-| Model switching | Q160–Q162 | 15 switches v1.5 → en-fa → v1.6: outputs reproduce, one resident model (`open_handles` 1); private 184.9 → 202.9 MB over 5 cycles, then flat (204.9 / 205.6 / 202.3); 6 × cancel-mid-inference then immediate switch: OK and identical. Fresh-process 15-cycle plateau: RUN2 §9 |
+| Model switching | Q160–Q162, switch.txt | 15 switches v1.5 → en-fa → v1.6: outputs reproduce, one resident model (`open_handles` 1); 6 × cancel-mid-inference then immediate switch: OK and identical. **Fresh process, 45 switches (15 cycles)**: private after each cycle 58.2, 59.3, 57.7, 58.6, 61.0, 71.3, 72.1, 71.7, 73.7, 61.3, 74.0, 75.8, 77.0, 76.8, 75.4 MB — a step after cycle 5, then a noisy plateau (no linear growth); transient peak 200.9 MB during loads; after destroy + FreeLibrary private 70.7 MB retained by the process heap (F7) while 10 in-process load/unload cycles stay flat (Q190) |
 
-## 4. PCM transport and transcript correctness (H2, H3) — RUN1
+## 4. PCM transport and transcript correctness (H2, H3) — RUN1 + RUN2 (identical outcomes)
 
 * Pull patterns (Q100–Q104): random 1..max, cyclic {1, 7, 160, 479, 3, 16000, 13, 99991, …}, **1-frame reads
   (270 721 reads)** and unknown length all give **byte-identical** segments+words (text and timing) to the baseline;
@@ -90,7 +90,7 @@ artifacts `qa-phase06-asr-win64-{evidence,perf,prodtrust}` of each run (30 days)
 * Source errors (Q117–Q119): `E_IO` at 5 s, `E_FORMAT` at the first read, `E_INTERNAL` returned **together with
   frames** → that status, error result (output null), no later reads.
 * Schema + invariants (qa_check C00–C03): QA requests are valid `EngineRequest`s; describe = `EngineManifest` =
-  packaged manifest; 107 results / 86 transcripts validate except F1's; error results carry null output and a message;
+  packaged manifest; RUN2: 111 results / 90 transcripts validate except F1's; error results carry null output and a message;
   **0 invariant issues** (sequential ids, contiguous segment membership, words ordered and inside their segment,
   segment text = its words, NFC, no controls/bidi, no Arabic yeh/kaf, ZWNJ only between letters, one digit script per
   token).
@@ -98,16 +98,24 @@ artifacts `qa-phase06-asr-win64-{evidence,perf,prodtrust}` of each run (30 days)
   * Q170: 60-min stream (unknown length, random pulls) — 35 windows, 0 forced cuts, RTF 0.0214, 6 404 words,
     monotonic; each of the 207 repetitions of the clip re-found at its period offset ±200 ms: overall **0.969**, the
     weakest repetition is the final partial one (C05).
-  * Q174: speech straddling the 120 s edge after 112 s of silence → identical words and segments; times re-estimated in
-    the new window context differ from baseline+112 s by 16–24 ms typically, ≤ 144 ms inside the utterance and 256 ms
-    on its first word. (RUN1 used an 80 ms QA tolerance and reported FAIL; this is model-derived timing variation, not a
-    module offset error — offsets themselves are exact, Q108–Q110. RUN2 records the distribution with a 300 ms bound.)
+  * Q174: speech straddling the 120 s edge after 112 s of silence (cut placed in the silence) → identical words and
+    segments; times re-estimated in the new window context differ from baseline+112 s by 16–24 ms typically, ≤ 144 ms
+    inside the utterance and 256 ms on its first word. RUN1 used an 80 ms QA tolerance and reported FAIL; QA reclassified
+    it as model-derived timing variation (offsets themselves are exact, Q108–Q110) and RUN2 gates text identity with a
+    300 ms bound (PASS, 64 times, max 256 ms). The tolerance change is a QA decision made after observing the data. F5.
   * Concatenations of 60 distinct clips (15.7 min, butt-joined / 0.3 s pauses, 9 windows) vs per-clip decodes (C04):
     token agreement 0.981 / 0.980, matched-token |Δt| p50 12–16 ms, p95 52–56 ms; monotonic. Differences are context
     effects of the recogniser, both directions (e.g. "۲۴ و یک دوم" vs "۲۴٫۱"; per-clip decode missed "و سه چهارم" that the
     long decode found; the long decode dropped "گوما ۵۳ ساله" at 157 s — mid-window, ~37 s from any cut, after a 4.5 s
-    pause). C07 (RUN2) isolates the window effect on identical audio.
-  * The FLEURS-based "no pause" streams never forced a cut (clips carry edge silence); RUN2 adds two-talker babble.
+    pause, i.e. tinyasr piece segmentation, not the module window).
+  * **C07 — the window effect isolated on identical audio** (same reviewed DLL, product 120 s windows vs a single 600 s
+    window): 570 s of 34 butt-joined, edge-trimmed clips (6 windows) → 914 vs 914 tokens, agreement **0.9825**, 14
+    single-token edits (punctuation, ZWNJ/spacing, proper-noun spelling, one 2→2 phrase), **no omission or duplication
+    run**, matched-token |Δt| p50 8 ms, p95 32 ms, max 96 ms, monotonic. 130 s two-talker babble (2 windows) → 223 vs 223
+    tokens, 1 edit (`می‌شوند.`→`می‌شود.` at the cut, 120.4 s), |Δt| max 80 ms. Same class and size of difference as the
+    PR #7 long-file comparison (§5).
+  * Forced cut (no ≥ 0.2 s pause in the 20 s search span): **not exercised** — FLEURS speech, butt-joined clips, the
+    looped clip and two-talker babble all offered a VAD pause (0 forced cuts in every run). F6.
 
 ## 5. Persian accuracy and timing (H6)
 
@@ -140,9 +148,24 @@ artifacts `qa-phase06-asr-win64-{evidence,perf,prodtrust}` of each run (30 days)
   0.0214 (QA 60-min stream) — within the target on these runners; owner-hardware RTF is NOT RUN. The ~1.6× gap to PR #7's absolute RTF is reproduced by the direct path on the same runner in the
   author's data; QA does **not** treat its cause as proven.
 * Cancellation latency ≤ 24.9 ms (10 cases); worker drain ≤ 562 ms (counted in `active_work`).
-* Memory: see RUN2 (fresh-process 120-min stream and 15-cycle switch plateau, sampled per-case peaks). RUN1's in-process
-  peak working set (299 MB) was reached before the long-form case and cannot be attributed from process-lifetime
-  counters; RUN2 samples peaks per case.
+* **Same-runner A/B, interleaved (RUN2 perf job, `ab.jsonl`)** — direct tinyasr (`rawtinyasr`, rebuilt here) vs the
+  reviewed module through the QA host, two rounds each, first file excluded on both paths:
+
+  | Set | Model | direct RTF (r1, r2) | module RTF (r1, r2) | module / direct (sum) | per round |
+  |---|---|---|---|---:|---|
+  | fleurs_core | v1.5 | 0.0288, 0.0286 | 0.0287, 0.0287 | 1.000 | 0.997, 1.003 |
+  | fleurs_long | v1.5 | 0.0208, 0.0226 | 0.0211, 0.0249 | 1.063 | 1.017, 1.105 |
+  | fleurs_core | v1.6 | 0.0340, 0.0306 | 0.0328, 0.0286 | 0.951 | 0.965, 0.935 |
+  | fleurs_long | v1.6 | 0.0208, 0.0208 | 0.0212, 0.0218 | 1.031 | 1.018, 1.044 |
+
+  The direct path alone varies by up to 10 % between rounds on the same VM, so the module overhead is **not
+  distinguishable from runner noise**; ratios 0.95–1.06 (per round 0.94–1.11). The author's "≈ ±5 %" is supported in
+  three of four configurations and within noise in the fourth. QA's bench host keeps all WAVs resident, so its peak WS
+  (237 MB on fleurs_core) is not a module figure.
+* **Memory (fresh processes, RUN2):** 120-min stream (unknown length, random pulls, 69 windows, RTF 0.0139): private
+  3.0 MB before load → 67.0 MB after; **peak WS 120.3 MB, peak private 131.2 MB** (author: 119 MB / 125 MB for 30 min) —
+  bounded and independent of length. In-process 60-min case (Q170, sampled): +62 MB over the call on top of a 211 MB
+  retained heap. Model switching: §3.
 
 ## 7. Packaging and dependency boundaries (H5)
 
@@ -175,9 +198,11 @@ redistribution remain owner/legal decisions; production signing does not exist y
 | F2 | Low | Hash-then-reread: model files are hashed (`verify_hashes`) and then read again for loading | static: `engine::load` | TOCTOU only if the immutable PM store is modified concurrently; defence-in-depth | Hash the bytes actually loaded (single read) |
 | F3 | Info | `list_models` reports `installed: true` for packs refused only at load (content hash, garbage, descriptor language) | C06b: `bb.asr.test.flipped/garbage/lang-mismatch` listed | A model picker could offer a pack that then fails with `E_VERIFY`/`E_FORMAT`/`E_INCOMPATIBLE`; documented design | Host surfaces the load error; optionally cache a per-pack verification result |
 | F4 | Info | After cancellation the decode worker drains for up to ~0.56 s while a new call may already run (two decoders, and two models during a switch, transiently) | Q130–Q139, Q162 | Bounded transient CPU/memory; accounted in `active_work` | None required; document for host scheduling |
-| F5 | Info | Model-derived word times shift with window context (≤ 256 ms on an utterance's first word after a long silence) | Q174 | Within model timing uncertainty; not a ground-truth claim | None; keep "native, model-derived" labelling |
+| F5 | Info | Model-derived word times shift with window context (≤ 256 ms on an utterance's first word after a long silence; ≤ 96 ms across the 120 s cuts in C07) | Q174, C07 | Within model timing uncertainty; not a ground-truth claim | None; keep "native, model-derived" labelling |
+| F6 | Low (coverage) | The forced-cut fallback (cut at the quietest point inside continuous speech) was exercised by neither QA nor, per its evidence, the author's runs (0 forced cuts everywhere) | Q175, Q178, C05b, all diag lines | Unknown behaviour for ≥ 20 s of pause-free speech (music beds, rapid speech); a cut inside a word could split/duplicate it | Add a deterministic test (e.g. a synthetic VAD-positive tone/noise or `BB_ASR_WINDOW_S` with a pause-free source) comparing against the single-window reference |
+| F7 | Info | Process private bytes stay ~70 MB after destroy + FreeLibrary (Rust allocations on the process heap are freed but not decommitted); +17 MB step over the first switch cycles, then plateau | switch.txt, Q190 | No growth across 10 load/unload cycles or 45 switches beyond the plateau; host memory budget should count it | None required; optionally document |
 
-No Critical, High or Medium finding. (RUN2 results in §9 may add or close findings.)
+No Critical, High or Medium finding.
 
 ## 9. Windows x64 QA runs
 
@@ -185,11 +210,62 @@ RUN1 [48337470336](https://github.com/hassan-anari/Blueberry/actions/runs/483374
 suite 98 PASS / 2 FAIL (Q111 = F1; Q174 = tolerance, §4) / 1 INFO; qa_pkg 14/14; qa_pm 7/7; prodtrust 6/6; offline
 rc 0; dumpbin closure PASS. The perf job was superseded before completing.
 
-RUN2: _pending_.
+**RUN2 [48339667990](https://github.com/hassan-anari/Blueberry/actions/runs/48339667990) @ `afb6d9d` (authoritative; `evidence/run-48339667990/`):**
+
+| Part | Result |
+|---|---|
+| Provenance / artifact / fixtures / dumpbin | PASS (docs-only after `5e617c8`; artifact, DLL and fixtures digests; system-only closure; single export; no network imports) |
+| QA suite (MSVC host, 106 cases) | **103 PASS, 1 FAIL (Q111 = F1), 2 INFO** (Q173 bookkeeping, Q178 = F6) |
+| qa_check (schema, invariants, seams, long-form, list) | 11 PASS, 1 FAIL (C01 = F1's result only), 2 INFO (C05b, C06b = F3) |
+| qa_pkg model-pack negative controls | 14/14 PASS |
+| qa_pm exact reviewed probe + mutations | 7/7 PASS (12/12 K-checks; M10–M14) |
+| prodtrust (production `bb_packages`) | 6/6 PASS |
+| Offline (firewalled) | rc 0 |
+| memlong 120 min / switch 15 cycles | PASS / PASS (figures §6, §3) |
+| perf A/B | completed (table §6) |
+
+The job's overall status is *failure* only because the gate counts F1 (Q111/C01); every other part passed.
 
 Author evidence preserved (not re-counted as QA): 44/44 selftest, 13/13 contract checks, 14 package-manager cases, 9/9
 PR #7 comparison rows — all in run 48327097364's evidence artifact, hash-verified.
 
 ## 10. FINAL-QA-VERDICT
 
-_Pending RUN2._
+Scope: the reviewed executable `bb_asr.dll` `a7b19d48…` from `5e617c8` (docs-only to `1d4fff8`), on GitHub-hosted
+Windows x64 VMs, with rights-cleared FLEURS / Common Voice audio and synthetic host sources. Not claimed: owner hardware,
+human timing ground truth, G09 owner corpus, production signing, legal acceptance, Media→ASR end-to-end execution.
+
+1. **ASR component acceptance, H1–H6: GO.** H1 ABI/descriptor/requests/errors, H2 bounded pull transport, H3 canonical
+   transcripts, H4 lifecycle/switching/unload, H5 separate signed packages with real-PM and production-trust behaviour,
+   H6 Windows accuracy/speed/memory all independently confirmed; no Critical/High/Medium finding. F1 (Low) and F6 (Low,
+   coverage) should be closed with finite changes before activation; they do not block component acceptance.
+2. **Integration of PR #46 at the exact reviewed candidate (`1d4fff8`, executable `5e617c8`): GO** for engineering
+   integration into the Phase 06 branch flow, subject to normal owner review. This QA does not merge, and integration
+   is not activation.
+3. **PCM and transcript contract readiness: GO.** `asr@1`, `bbf_pcm_source_v1` and `transcript.v1` are consumed
+   unmodified and behave as frozen (pull bounds, EOS, hints, offsets, errors, cancellation, ownership; 89 of 90 transcripts
+   schema-valid with 0 invariant issues). Exception, F1: inputs with `start_us` within one stream-length of 2^53−1 yield a
+   schema-invalid result.
+4. **Actual Media→ASR integration readiness: NO-GO** (not executed here, and Media is not ready). Blocking: Media N1
+   (overlap timestamp drift; ASR takes the timeline as given, so word times would drift) is OPEN in the accepted Media
+   verdict, and the later Media G03 change is unreviewed. Remaining host obligations: build the request `audio` object
+   from the adapter after its first buffer, copying `start_us` and `total_frames` exactly (mismatch → `BBF_E_ARG`, Q053/
+   Q054); route job cancellation to `progress->cancel` (and know `cancel_all` cancels every running call of the single
+   instance); decode at most one pull ahead; call `destroy` only at `active_work() == 0` (exiting workers are counted);
+   one `bb.asr` instance per process; serialise package-manager use (N-12); surface load-time errors for packs that
+   `list_models` reports (F3); lazily generated silence for forward gaps; a host-side end-to-end test once N1 is closed.
+5. **Persian accuracy and performance within the tested scope: GO.** Recognised text identical to frozen PR #7 on
+   520 utterances per model; the two long-file differences are 1–3 token orthographic edits, not regressions; the 120 s
+   windows change 1.75 % of tokens by single-token edits with no omissions/duplications versus single-window decoding;
+   RTF 0.014–0.039 ≤ 0.1 engineering target on CI VMs; module overhead within runner noise; memory bounded (131 MB peak
+   for 120 min). Retained limits: mixed Persian/English and Latin-token recall (model), confidence null, timing
+   model-derived, G09 owner-corpus acceptance NOT RUN, owner-hardware RTF NOT RUN, absolute CI speed gap to PR #7 not
+   explained.
+6. **Product activation, model redistribution and legal gates: NOT CLEARED (NO-GO).** Open: N-12 and the interop CR
+   (CR-002) before any engine is enabled; production signing authority and keys (test keys are correctly refused,
+   PT04/PT05); G11 model training-data rights and redistribution of Shenava / tinyasr weights; GPL-3.0-or-later
+   `bb_asr.dll` loaded by the Core (owner/legal); model-weight hosting. Technical package acceptance is not permission to
+   distribute.
+
+**FINAL-QA-VERDICT: component GO, PR #46 integration GO, contract GO, Media→ASR integration NO-GO, accuracy/performance
+GO within scope, activation/legal NOT CLEARED.**

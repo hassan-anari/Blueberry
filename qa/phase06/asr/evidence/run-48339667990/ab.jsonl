@@ -1,0 +1,16 @@
+{"round":1,"set":"fleurs_core","model":"bb.asr.fa.shenava-rizeh-v1.5","path":"direct","rtf":0.0288,"audio_s":1906.68}
+{"round":1,"set":"fleurs_core","model":"bb.asr.fa.shenava-rizeh-v1.5","path":"module","rtf":0.0287,"audio_s":1906.68,"peak_ws":237305856}
+{"round":2,"set":"fleurs_core","model":"bb.asr.fa.shenava-rizeh-v1.5","path":"direct","rtf":0.02864,"audio_s":1906.68}
+{"round":2,"set":"fleurs_core","model":"bb.asr.fa.shenava-rizeh-v1.5","path":"module","rtf":0.02872,"audio_s":1906.68,"peak_ws":237461504}
+{"round":1,"set":"fleurs_long","model":"bb.asr.fa.shenava-rizeh-v1.5","path":"direct","rtf":0.02076,"audio_s":676.26}
+{"round":1,"set":"fleurs_long","model":"bb.asr.fa.shenava-rizeh-v1.5","path":"module","rtf":0.02111,"audio_s":676.26,"peak_ws":165818368}
+{"round":2,"set":"fleurs_long","model":"bb.asr.fa.shenava-rizeh-v1.5","path":"direct","rtf":0.02255,"audio_s":676.26}
+{"round":2,"set":"fleurs_long","model":"bb.asr.fa.shenava-rizeh-v1.5","path":"module","rtf":0.02492,"audio_s":676.26,"peak_ws":167075840}
+{"round":1,"set":"fleurs_core","model":"bb.asr.fa.shenava-rizeh-v1.6","path":"direct","rtf":0.03401,"audio_s":1906.68}
+{"round":1,"set":"fleurs_core","model":"bb.asr.fa.shenava-rizeh-v1.6","path":"module","rtf":0.03283,"audio_s":1906.68,"peak_ws":238456832}
+{"round":2,"set":"fleurs_core","model":"bb.asr.fa.shenava-rizeh-v1.6","path":"direct","rtf":0.03056,"audio_s":1906.68}
+{"round":2,"set":"fleurs_core","model":"bb.asr.fa.shenava-rizeh-v1.6","path":"module","rtf":0.02858,"audio_s":1906.68,"peak_ws":237010944}
+{"round":1,"set":"fleurs_long","model":"bb.asr.fa.shenava-rizeh-v1.6","path":"direct","rtf":0.02078,"audio_s":676.26}
+{"round":1,"set":"fleurs_long","model":"bb.asr.fa.shenava-rizeh-v1.6","path":"module","rtf":0.02115,"audio_s":676.26,"peak_ws":166240256}
+{"round":2,"set":"fleurs_long","model":"bb.asr.fa.shenava-rizeh-v1.6","path":"direct","rtf":0.02084,"audio_s":676.26}
+{"round":2,"set":"fleurs_long","model":"bb.asr.fa.shenava-rizeh-v1.6","path":"module","rtf":0.02176,"audio_s":676.26,"peak_ws":166379520}

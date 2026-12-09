@@ -1,0 +1,1131 @@
+/* AGENT-01 AI Agent workspace and the OV-01 contextual dock, with the Agent's OV-04 (proposal approval), OV-06
+ * (attachment consent), OV-07 (capability states) and OV-09 (delete) surfaces (owner: L-AGENT-UI, Phase 04 PH04-L01).
+ *
+ * Layout follows the frozen AGENT-01 / OV-01 references and CHAT_VISUAL_SPEC.md: conversation rail (search, recent /
+ * archived, rename / archive / delete) -> central transcript (readable max width, typed blocks) with a header holding
+ * the title and the brand scope chip -> anchored composer; a context panel (context in use, sources, usage) on wide
+ * windows, a toggle below 1500 px; the rail collapses to an icon rail below 1360 px. The dock shares the same model
+ * (conversation, branch, drafts, run) and expands to AGENT-01.
+ *
+ * Everything shown comes from the bb_agent model (src/ui/agent): no fabricated progress, no model picker, no route modes
+ * (CP-K1), no export (CP-K2), no undo / revert / history (CP-K3/K4/K6), no reconcile (CP-K7). Markdown is rendered by
+ * CUI's native renderer as untrusted text: no HTML, no scripts, images shown as links and never fetched, task boxes
+ * read-only, links opened only after confirmation and only for https://. */
+#include "bb_shell_priv.h"
+#include "bb_agent.h"
+#include "bb_workspace.h"
+#include "bb_shell_agent_strings.h"
+#include "bbf/bbf_platform.h"
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#if defined(BB_UI_WIN32)
+#include <cui/cui_app.h>
+#endif
+
+typedef struct bb_agent_view {
+    bb_agent *m;
+    int bound_fixture;             /* a labelled fixture transport is bound (tests / owner preview only) */
+    char search[201], last_search[201];
+    int archived_tab;
+    int rail_open, ctx_open;       /* toggles used below the wide breakpoints */
+    /* dialogs */
+    bool rename_open, delete_open, consent_open, proposal_open, link_open, save_open;
+    char rename_conv[BB_AG_ID], rename_text[201];
+    char delete_conv[BB_AG_ID];
+    char link_url[2050];
+    char pending_text[BB_AG_TEXT_MAX + 1];   /* the message waiting for consent */
+    /* edit-in-place */
+    char edit_msg[BB_AG_ID];
+    char edit_text[BB_AG_TEXT_MAX + 1];
+    /* downloads */
+    char dl_dir[900];
+    bb_ag_block save_block;        /* file_ref the save dialog is about (copied) */
+    int save_exists;
+    char save_dest[1100];
+    /* scroll follow */
+    int follow;                    /* 1: the transcript follows new output (user near the bottom) */
+    float last_scroll_h;
+    unsigned copied_frames;
+    int mode_index;
+} bb_agent_view;
+
+/* ------------------------------------------------------------------ strings */
+static const char *T(bb_shell *sh, const char *key) {
+    size_t i;
+    for (i = 0; i < sizeof k_ag_strings / sizeof k_ag_strings[0]; i++)
+        if (!strcmp(k_ag_strings[i].key, key)) return bb_rtl(sh) ? k_ag_strings[i].fa : k_ag_strings[i].en;
+    return key;
+}
+
+static bb_agent_view *V(bb_shell *sh) {
+    if (!sh->ag) {
+        sh->ag = (struct bb_agent_view *)calloc(1, sizeof(bb_agent_view));
+        if (!sh->ag) return NULL;
+        sh->ag->m = bb_agent_new();
+        sh->ag->follow = 1;
+        sh->ag->rail_open = 1;
+    }
+    return sh->ag;
+}
+
+bb_agent *bb_shell_agent_model(bb_shell *sh) { bb_agent_view *v = V(sh); return v ? v->m : NULL; }
+
+void bb_shell_agent_set_transport(bb_shell *sh, const bb_agent_transport *t) {
+    bb_agent_view *v = V(sh);
+    if (!v) return;
+    v->bound_fixture = t && t->fixture;
+    bb_agent_set_transport(v->m, t);
+}
+void bb_shell_agent_set_download_dir(bb_shell *sh, const char *dir) {
+    bb_agent_view *v = V(sh);
+    if (v) snprintf(v->dl_dir, sizeof v->dl_dir, "%s", dir ? dir : "");
+}
+
+void bb_shell_agent_free(bb_shell *sh) {
+    if (!sh->ag) return;
+    bb_agent_free(sh->ag->m);
+    free(sh->ag);
+    sh->ag = NULL;
+}
+
+/* per frame: the live scope (open workspace + brand) and the transport's events */
+void bb_shell_agent_tick(bb_shell *sh) {
+    bb_agent_view *v = V(sh);
+    const bb_ws_service *ws = bb_services_ws();
+    if (!v) return;
+    bb_agent_set_scope(v->m, ws ? ws->open_ws : "", ws ? ws->open_brand : "");
+    if (bb_agent_tick(v->m, cui_time(sh->ui))) cui_request_redraw(sh->ui);
+    if (bb_agent_inflight(v->m) > 0) cui_request_wakeup(sh->ui, 0.05f);   /* poll the transport while work is out */
+    {
+        double w = bb_agent_next_wake(v->m, cui_time(sh->ui));
+        if (w >= 0) cui_request_wakeup(sh->ui, (float)(w < 1.0 ? w + 0.01 : 1.0));   /* Retry-After countdown, backoff */
+    }
+    if (v->copied_frames) { v->copied_frames--; if (v->copied_frames) cui_request_wakeup(sh->ui, 0.1f); }
+}
+
+/* ------------------------------------------------------------------ small widgets */
+static cui_color C(bb_shell *sh, int role) { return bb_c(sh, role); }
+
+static void muted(bb_shell *sh, const char *t, float size) {
+    cui_text(sh->ui, t, .size = size, .color = C(sh, BB_ROLE_TEXT_MUTED), .width = CUI_FILL);
+}
+
+static bool ibtn(bb_shell *sh, const char *id, const char *icon, const char *name, bool disabled) {
+    bool r;
+    cui_push_id(sh->ui, id);
+    r = cui_icon_button(sh->ui, icon, .size = CUI_SIZE_SM, .tooltip = name, .disabled = disabled);
+    bb_a11y(sh, 0, CUI_A11Y_BUTTON, name, "", disabled ? CUI_A11Y_DISABLED : 0u);
+    cui_pop_id(sh->ui);
+    return r && !disabled;
+}
+
+static void short_sha(const char *sha, char out[24]) {
+    if (!sha || strlen(sha) < 16) { snprintf(out, 24, "%s", sha ? sha : ""); return; }
+    snprintf(out, 24, "%.8s\xE2\x80\xA6%.6s", sha, sha + strlen(sha) - 6);
+}
+
+static void human_size(int64_t b, char *out, size_t cap) {
+    if (b < 1024) snprintf(out, cap, "%lld B", (long long)b);
+    else if (b < 1024 * 1024) snprintf(out, cap, "%.1f KB", (double)b / 1024.0);
+    else snprintf(out, cap, "%.1f MB", (double)b / (1024.0 * 1024.0));
+}
+
+static void ltr_text(bb_shell *sh, const char *t, float size, int role) {   /* code, paths, URLs, ids stay LTR */
+    cui_text(sh->ui, t, .font = CUI_FONT_MONO, .size = size, .color = C(sh, role), .direction = CUI_DIRECTION_LTR, .nowrap = true);
+}
+
+static void fixture_badge(bb_shell *sh) {
+    bb_agent_view *v = V(sh);
+    const bb_agent_transport *t = bb_agent_transport_get(v->m);
+    if (t && t->fixture) cui_badge(sh->ui, T(sh, "fixture"), .tone = CUI_TONE_WARNING, .icon = CUI_ICON_INFO);
+}
+
+/* ------------------------------------------------------------------ availability (OV-07) */
+static const char *avail_text(bb_shell *sh, bb_ag_avail a) {
+    switch (a) {
+        case BB_AGA_NOT_CONNECTED: return T(sh, "n.not_connected");
+        case BB_AGA_NO_SCOPE: return T(sh, "n.no_scope");
+        case BB_AGA_LOADING: return T(sh, "n.loading");
+        case BB_AGA_DISABLED: return T(sh, "n.disabled");
+        case BB_AGA_NOT_IMPLEMENTED: return T(sh, "n.not_implemented");
+        case BB_AGA_BLOCKED: return T(sh, "n.blocked");
+        case BB_AGA_OFFLINE: return T(sh, "n.offline");
+        case BB_AGA_ERROR: return T(sh, "n.error");
+        default: return "";
+    }
+}
+
+static void avail_panel(bb_shell *sh, int compact) {
+    bb_agent_view *v = V(sh);
+    bb_ag_avail a = bb_agent_avail(v->m);
+    cui_column(sh->ui, .width = CUI_FILL, .max_width = compact ? 0 : 640, .pad = compact ? 12 : 18, .gap = 10, .radius = 12, .border = 1,
+               .border_color = C(sh, BB_ROLE_BORDER), .bg = C(sh, BB_ROLE_SURFACE), .id = "ag-avail") {
+        cui_row(sh->ui, .gap = 8, .align = CUI_ALIGN_CENTER) {
+            if (a == BB_AGA_LOADING) cui_spinner(sh->ui, 16, .style = CUI_SPINNER_ARC);
+            else cui_icon(sh->ui, a == BB_AGA_OFFLINE ? CUI_ICON_WIFI : a == BB_AGA_BLOCKED ? CUI_ICON_SHIELD : CUI_ICON_INFO, 18,
+                          C(sh, a == BB_AGA_BLOCKED || a == BB_AGA_ERROR ? BB_ROLE_WARNING : BB_ROLE_TEXT_SECONDARY));
+            cui_text(sh->ui, T(sh, a == BB_AGA_OFFLINE ? "n.offline" : "send_disabled"), .font = sh->f_medium, .size = 14, .color = C(sh, BB_ROLE_TEXT));
+        }
+        cui_text(sh->ui, avail_text(sh, a), .size = 13.5f, .color = C(sh, BB_ROLE_TEXT_SECONDARY), .width = CUI_FILL);
+        if (a == BB_AGA_OFFLINE || a == BB_AGA_ERROR) {
+            if (cui_button(sh->ui, T(sh, "reconnect"), .variant = CUI_BUTTON_OUTLINE, .icon = CUI_ICON_REFRESH_CW, .size = CUI_SIZE_SM))
+                bb_agent_reconnect(v->m);
+        }
+    }
+}
+
+/* notice under the transcript for the latest request / run outcome */
+static void notice_row(bb_shell *sh) {
+    bb_agent_view *v = V(sh);
+    const bb_ag_problem *p = NULL;
+    bb_ag_notice n = bb_agent_notice(v->m, &p);
+    const char *key = NULL;
+    char line[600], extra[120] = "";
+    double ra = bb_agent_retry_at(v->m);
+    cui_tone tone = CUI_TONE_WARNING;
+    switch (n) {
+        case BB_AGN_NONE: return;
+        case BB_AGN_CAPABILITY_UNAVAILABLE: key = "n.capability_unavailable"; break;
+        case BB_AGN_BLOCKED: key = "n.blocked"; break;
+        case BB_AGN_QUOTA_EXCEEDED: key = "n.quota_exceeded"; break;
+        case BB_AGN_RATE_LIMITED: key = "n.rate_limited"; break;
+        case BB_AGN_UNKNOWN_OUTCOME: key = "n.unknown_outcome"; break;
+        case BB_AGN_OFFLINE: key = "n.offline"; tone = CUI_TONE_INFO; break;
+        case BB_AGN_ACTIVE_RUN: key = "n.active_run"; tone = CUI_TONE_INFO; break;
+        case BB_AGN_CONFLICT: key = "n.conflict"; break;
+        case BB_AGN_PROVIDER_ERROR: key = "n.provider_error"; tone = CUI_TONE_DANGER; break;
+        case BB_AGN_NOT_FOUND: key = "n.not_found"; break;
+        case BB_AGN_CONSENT_REQUIRED: key = "n.consent_required"; break;
+        case BB_AGN_INVALID: key = "n.invalid"; break;
+        default: key = "n.failed"; tone = CUI_TONE_DANGER; break;
+    }
+    if (n == BB_AGN_UNKNOWN_OUTCOME && bb_agent_run(v->m)->state == BB_AGRUN_UNKNOWN) return;   /* the run row says it */
+    if (ra > 0) {
+        int secs = (int)(ra - cui_time(sh->ui) + 0.999);
+        if (secs < 0) secs = 0;
+        if (n == BB_AGN_RATE_LIMITED) snprintf(extra, sizeof extra, " %d %s.", secs, T(sh, "n.seconds"));
+        else snprintf(extra, sizeof extra, " %s %d %s.", T(sh, "n.retry_in"), secs, T(sh, "n.seconds"));
+    }
+    snprintf(line, sizeof line, "%s%s", T(sh, key), extra);
+    cui_push_id(sh->ui, "ag-notice");
+    cui_alert(sh->ui, line, .tone = tone, .description = p && p->code[0] && n != BB_AGN_OFFLINE ? p->code : NULL);
+    cui_pop_id(sh->ui);
+    {
+        cui_id id = cui_last_id(sh->ui);
+        cui_a11y_live(sh->ui, id, line, false);
+    }
+}
+
+/* ------------------------------------------------------------------ rail */
+static void conv_menu(bb_shell *sh, const bb_ag_conv *c, int icon_only) {
+    bb_agent_view *v = V(sh);
+    cui_push_id(sh->ui, c->id);
+    cui_menu(sh->ui, T(sh, "more"), .icon_only = true, .icon = CUI_ICON_ELLIPSIS, .variant = CUI_BUTTON_GHOST) {
+        if (cui_menu_item(sh->ui, T(sh, "rename"), .icon = CUI_ICON_PENCIL)) {
+            v->rename_open = true;
+            snprintf(v->rename_conv, sizeof v->rename_conv, "%s", c->id);
+            snprintf(v->rename_text, sizeof v->rename_text, "%s", c->title);
+        }
+        if (cui_menu_item(sh->ui, T(sh, c->archived ? "unarchive" : "archive"), .icon = CUI_ICON_ARCHIVE)) bb_agent_archive(v->m, c->id, !c->archived);
+        cui_menu_separator(sh->ui);
+        if (cui_menu_item(sh->ui, T(sh, "delete"), .icon = CUI_ICON_X, .danger = true)) {
+            v->delete_open = true;
+            snprintf(v->delete_conv, sizeof v->delete_conv, "%s", c->id);
+        }
+    }
+    bb_a11y(sh, 0, CUI_A11Y_BUTTON, T(sh, "more"), c->title, 0);
+    (void)icon_only;
+    cui_pop_id(sh->ui);
+}
+
+static void rail(bb_shell *sh, float width) {
+    bb_agent_view *v = V(sh);
+    bb_agent *m = v->m;
+    int i, n = bb_agent_conv_count(m), sel = bb_agent_selected(m);
+    const char *tabs[2];
+    cui_column(sh->ui, .width = CUI_PX(width), .height = CUI_FILL, .pad = 12, .gap = 10, .radius = 12, .border = 1,
+               .border_color = C(sh, BB_ROLE_BORDER), .bg = C(sh, BB_ROLE_SURFACE), .id = "ag-rail") {
+        if (cui_search(sh->ui, "ag-search", v->search, sizeof v->search, .placeholder = T(sh, "search_chats")) & CUI_CHANGED) {}
+        bb_a11y(sh, 0, CUI_A11Y_EDIT, T(sh, "search_chats"), v->search, 0);
+        if (strcmp(v->search, v->last_search)) {
+            snprintf(v->last_search, sizeof v->last_search, "%s", v->search);
+            bb_agent_set_search(m, v->search);   /* server search (listConversations q): owner + brand scoped */
+        }
+        tabs[0] = T(sh, "recent");
+        tabs[1] = T(sh, "archived");
+        {
+            int before = v->archived_tab;
+            cui_segmented(sh->ui, "ag-tabs", tabs, 2, &v->archived_tab, .size = CUI_SIZE_SM, .full_width = true);
+            if (before != v->archived_tab) bb_agent_set_show_archived(m, v->archived_tab);
+        }
+        cui_scroll(sh->ui, .id = "ag-rail-list", .width = CUI_FILL, .height = CUI_FILL, .gap = 2) {
+            if (bb_agent_conv_loading(m) && n == 0) bb_skeleton_list(sh, 4, 1);
+            else if (n == 0 && bb_agent_avail(m) == BB_AGA_READY) muted(sh, T(sh, v->search[0] ? "no_match" : "no_chats"), 13);
+            for (i = 0; i < n; i++) {
+                const bb_ag_conv *c = bb_agent_conv(m, i);
+                bool selected = i == sel;
+                cui_push_id(sh->ui, c->id);
+                cui_row(sh->ui, .width = CUI_FILL, .gap = 4, .align = CUI_ALIGN_CENTER, .radius = 8, .pad_x = 4,
+                        .bg = selected ? C(sh, BB_ROLE_ELEVATED) : (cui_color){ 0 }) {
+                    if (cui_button(sh->ui, c->title[0] ? c->title : T(sh, "new_chat"), .variant = CUI_BUTTON_GHOST, .full_width = true,
+                                   .icon = CUI_ICON_MESSAGE_SQUARE, .selected = selected, .width = CUI_FILL))
+                        bb_agent_select(m, c->id);
+                    bb_a11y(sh, 0, CUI_A11Y_BUTTON, c->title, selected ? "selected" : "", selected ? CUI_A11Y_SELECTED : 0u);
+                    conv_menu(sh, c, 1);
+                }
+                cui_pop_id(sh->ui);
+            }
+        }
+        muted(sh, T(sh, "rail_note"), 12);
+    }
+}
+
+/* ------------------------------------------------------------------ typed blocks */
+static void open_link(bb_shell *sh, const char *url) {
+    bb_agent_view *v = V(sh);
+    snprintf(v->link_url, sizeof v->link_url, "%s", url);
+    v->link_open = true;
+}
+
+static void block_markdown(bb_shell *sh, const bb_ag_message *msg, const bb_ag_block *b, int bi) {
+    cui_markdown_result r;
+    char id[64];
+    snprintf(id, sizeof id, "md-%.8s-%d", msg->id, bi);
+    r = cui_markdown(sh->ui, id, b->text ? b->text : "", .length = (int)b->text_len, .size = 14.5f,
+                     .streaming = b->state == BB_AGB_STREAMING || b->state == BB_AGB_PENDING);
+    if (r.link) open_link(sh, r.link);   /* never opened by the renderer; confirmation first */
+    /* task boxes are read-only: a toggle is reported but never applied to the model's text */
+}
+
+static const char *prov_key(const char *p) {
+    static char k[48];
+    snprintf(k, sizeof k, "b.prov.%s", p);
+    return k;
+}
+
+static void block_card_begin(bb_shell *sh, const char *id, int accent) {
+    cui_column_begin(sh->ui, &(cui_box){ .id = id, .width = CUI_FILL, .pad = 12, .gap = 6, .radius = 10, .border = 1,
+                                         .border_color = C(sh, accent ? BB_ROLE_ACCENT_SOFT : BB_ROLE_BORDER), .bg = C(sh, BB_ROLE_SURFACE) });
+}
+
+static void save_dialog_open(bb_shell *sh, const bb_ag_block *b);
+
+static void block_render(bb_shell *sh, const bb_ag_message *msg, const bb_ag_block *b, int bi) {
+    bb_agent_view *v = V(sh);
+    char id[64], line[700], sz[32], sha[24];
+    int disp = bb_ag_block_disposition(b);
+    snprintf(id, sizeof id, "blk-%.8s-%d", msg->id, bi);
+    if (disp == 1) {   /* unknown optional kind: its fallback text, labelled */
+        block_card_begin(sh, id, 0);
+        cui_text(sh->ui, b->fallback && b->fallback[0] ? b->fallback : "\xE2\x80\x94", .size = 14, .color = C(sh, BB_ROLE_TEXT), .width = CUI_FILL);
+        cui_row(sh->ui, .gap = 6) { cui_icon(sh->ui, CUI_ICON_INFO, 13, C(sh, BB_ROLE_TEXT_MUTED)); muted(sh, T(sh, "b.fallback_note"), 12); }
+        cui_box_end(sh->ui);
+        return;
+    }
+    if (disp == 2) {   /* unknown / invalid REQUIRED block: shown as unavailable, never dropped */
+        cui_push_id(sh->ui, id);
+        cui_alert(sh->ui, T(sh, "b.required_unavailable"), .tone = CUI_TONE_WARNING, .icon = CUI_ICON_TRIANGLE_ALERT,
+                  .description = b->fallback && b->fallback[0] ? b->fallback : b->kind_name);
+        cui_pop_id(sh->ui);
+        return;
+    }
+    switch (b->kind) {
+        case BB_AGK_MARKDOWN: block_markdown(sh, msg, b, bi); break;
+        case BB_AGK_TOOL_STATUS: {
+            const char *st = b->tool_status;
+            const char *name = bb_rtl(sh) && b->tool_name_fa[0] ? b->tool_name_fa : b->tool_name_en[0] ? b->tool_name_en : b->tool;
+            snprintf(line, sizeof line, "b.tool_%s", st);
+            cui_row(sh->ui, .id = id, .width = CUI_FILL, .gap = 8, .pad = 8, .radius = 8, .border = 1, .border_color = C(sh, BB_ROLE_BORDER),
+                    .align = CUI_ALIGN_CENTER) {
+                if (!strcmp(st, "started")) cui_spinner(sh->ui, 14, .style = CUI_SPINNER_ARC);
+                else cui_icon(sh->ui, !strcmp(st, "succeeded") ? CUI_ICON_CIRCLE_CHECK : !strcmp(st, "failed") ? CUI_ICON_CIRCLE_X : CUI_ICON_CIRCLE_HELP, 15,
+                              C(sh, !strcmp(st, "succeeded") ? BB_ROLE_SUCCESS : !strcmp(st, "failed") ? BB_ROLE_ERROR : BB_ROLE_WARNING));
+                cui_text(sh->ui, name, .size = 13, .color = C(sh, BB_ROLE_TEXT_SECONDARY), .width = CUI_FILL);
+                cui_text(sh->ui, T(sh, line), .size = 12, .color = C(sh, BB_ROLE_TEXT_MUTED));
+            }
+            break;
+        }
+        case BB_AGK_CITATION:
+            block_card_begin(sh, id, 0);
+            cui_row(sh->ui, .gap = 6, .align = CUI_ALIGN_CENTER) {
+                cui_icon(sh->ui, CUI_ICON_BOOKMARK, 14, C(sh, BB_ROLE_TEXT_SECONDARY));
+                cui_text(sh->ui, b->title, .font = sh->f_medium, .size = 13.5f, .color = C(sh, BB_ROLE_TEXT), .width = CUI_FILL);
+                cui_badge(sh->ui, T(sh, prov_key(b->provenance)), .tone = CUI_TONE_NEUTRAL, .size = CUI_SIZE_SM);
+            }
+            if (b->excerpt[0]) cui_text(sh->ui, b->excerpt, .size = 13, .color = C(sh, BB_ROLE_TEXT_SECONDARY), .width = CUI_FILL);
+            snprintf(line, sizeof line, "%s %s", T(sh, "b.retrieved"), b->retrieved_at);
+            muted(sh, line, 11.5f);
+            if (b->url[0]) {   /* https only (model.c); confirmation before opening */
+                cui_push_id(sh->ui, "cite-link");
+                if (cui_link(sh->ui, b->url)) open_link(sh, b->url);
+                cui_pop_id(sh->ui);
+            }
+            cui_box_end(sh->ui);
+            break;
+        case BB_AGK_ARTIFACT_REF: {
+            char kk[48];
+            snprintf(kk, sizeof kk, "b.art.%s", b->artifact_kind);
+            block_card_begin(sh, id, 0);
+            cui_row(sh->ui, .gap = 8, .align = CUI_ALIGN_CENTER) {
+                cui_icon(sh->ui, CUI_ICON_LAYOUT_DASHBOARD, 16, C(sh, BB_ROLE_ACCENT));
+                cui_text(sh->ui, T(sh, kk), .font = sh->f_semibold, .size = 14, .color = C(sh, BB_ROLE_TEXT), .width = CUI_FILL);
+                snprintf(line, sizeof line, "%s %lld", T(sh, "b.revision"), (long long)b->ref.rev);
+                cui_badge(sh->ui, line, .tone = CUI_TONE_NEUTRAL, .size = CUI_SIZE_SM);
+            }
+            cui_text(sh->ui, b->summary, .size = 13.5f, .color = C(sh, BB_ROLE_TEXT_SECONDARY), .width = CUI_FILL);
+            cui_row(sh->ui, .gap = 8, .align = CUI_ALIGN_CENTER) {
+                cui_push_id(sh->ui, "art-open");
+                cui_button(sh->ui, T(sh, "b.open_target"), .variant = CUI_BUTTON_OUTLINE, .size = CUI_SIZE_SM, .icon = CUI_ICON_EXTERNAL_LINK,
+                           .disabled = true, .tooltip = T(sh, "b.open_target_na"));
+                bb_a11y(sh, 0, CUI_A11Y_BUTTON, T(sh, "b.open_target"), T(sh, "b.open_target_na"), CUI_A11Y_DISABLED);
+                cui_pop_id(sh->ui);
+                cui_push_id(sh->ui, "art-copy");
+                if (cui_button(sh->ui, T(sh, "copy"), .variant = CUI_BUTTON_GHOST, .size = CUI_SIZE_SM, .icon = CUI_ICON_COPY)) {
+                    cui_set_clipboard_text(sh->ui, b->summary);
+                    v->copied_frames = 90;
+                }
+                cui_pop_id(sh->ui);
+            }
+            cui_box_end(sh->ui);
+            break;
+        }
+        case BB_AGK_PROPOSAL_REF: {
+            char sk[40];
+            snprintf(sk, sizeof sk, "b.ps.%s", b->pstate == BB_AGP_PENDING ? "pending" : b->pstate == BB_AGP_APPROVED ? "approved"
+                     : b->pstate == BB_AGP_REJECTED ? "rejected" : b->pstate == BB_AGP_EXPIRED ? "expired" : b->pstate == BB_AGP_APPLIED ? "applied"
+                     : b->pstate == BB_AGP_STALE ? "stale" : b->pstate == BB_AGP_FAILED ? "failed" : "unrecognised");
+            block_card_begin(sh, id, b->pstate == BB_AGP_PENDING);
+            cui_row(sh->ui, .gap = 8, .align = CUI_ALIGN_CENTER) {
+                cui_icon(sh->ui, CUI_ICON_GIT_BRANCH, 16, C(sh, BB_ROLE_ACCENT));
+                cui_text(sh->ui, T(sh, "b.proposal"), .font = sh->f_semibold, .size = 14, .color = C(sh, BB_ROLE_TEXT), .width = CUI_FILL);
+                cui_badge(sh->ui, T(sh, sk), .tone = b->pstate == BB_AGP_PENDING ? CUI_TONE_WARNING : b->pstate == BB_AGP_APPLIED ? CUI_TONE_SUCCESS
+                                                  : b->pstate == BB_AGP_STALE || b->pstate == BB_AGP_EXPIRED || b->pstate == BB_AGP_FAILED ? CUI_TONE_DANGER : CUI_TONE_NEUTRAL,
+                          .size = CUI_SIZE_SM);
+            }
+            if (b->fallback && b->fallback[0]) cui_text(sh->ui, b->fallback, .size = 13.5f, .color = C(sh, BB_ROLE_TEXT_SECONDARY), .width = CUI_FILL);
+            short_sha(b->digest, sha);
+            cui_row(sh->ui, .gap = 6, .align = CUI_ALIGN_CENTER) {
+                muted(sh, T(sh, "p.digest"), 12);
+                ltr_text(sh, sha, 12, BB_ROLE_TEXT_SECONDARY);
+            }
+            cui_push_id(sh->ui, "prop-review");
+            if (cui_button(sh->ui, T(sh, "b.review"), .variant = b->pstate == BB_AGP_PENDING ? CUI_BUTTON_PRIMARY : CUI_BUTTON_OUTLINE,
+                           .size = CUI_SIZE_SM, .icon = CUI_ICON_EYE)) {
+                bb_agent_proposal_open(v->m, b->proposal_id, b->digest);
+                v->proposal_open = true;
+            }
+            cui_pop_id(sh->ui);
+            cui_box_end(sh->ui);
+            break;
+        }
+        case BB_AGK_FILE_REF: {
+            int ready = !strcmp(b->fstatus, "ready");
+            human_size(b->size, sz, sizeof sz);
+            short_sha(b->file_sha256, sha);
+            block_card_begin(sh, id, 0);
+            cui_row(sh->ui, .gap = 8, .align = CUI_ALIGN_CENTER) {
+                cui_icon(sh->ui, CUI_ICON_FILE_TEXT, 16, C(sh, BB_ROLE_TEXT_SECONDARY));
+                cui_text(sh->ui, b->display_name, .font = sh->f_medium, .size = 14, .color = C(sh, BB_ROLE_TEXT), .width = CUI_FILL, .direction = CUI_DIRECTION_LTR);
+                if (!ready) {
+                    char fk[32];
+                    snprintf(fk, sizeof fk, "b.fs.%s", b->fstatus);
+                    cui_badge(sh->ui, T(sh, fk), .tone = CUI_TONE_NEUTRAL, .size = CUI_SIZE_SM);
+                }
+            }
+            snprintf(line, sizeof line, "%s \xC2\xB7 %s \xC2\xB7 SHA-256 %s", b->mime, sz, sha);
+            cui_text(sh->ui, line, .size = 12, .color = C(sh, BB_ROLE_TEXT_MUTED), .direction = CUI_DIRECTION_LTR);
+            cui_push_id(sh->ui, "file-save");
+            if (cui_button(sh->ui, T(sh, "b.download"), .variant = CUI_BUTTON_OUTLINE, .size = CUI_SIZE_SM, .icon = CUI_ICON_DOWNLOAD, .disabled = !ready))
+                save_dialog_open(sh, b);
+            cui_pop_id(sh->ui);
+            cui_box_end(sh->ui);
+            break;
+        }
+        case BB_AGK_IMAGE_REF:
+            block_card_begin(sh, id, 0);
+            cui_row(sh->ui, .gap = 10, .align = CUI_ALIGN_START) {
+                cui_box(sh->ui, .width = CUI_PX(72), .height = CUI_PX(72), .radius = 8, .bg = C(sh, BB_ROLE_ELEVATED), .align = CUI_ALIGN_CENTER,
+                        .justify = CUI_JUSTIFY_CENTER) {
+                    cui_icon(sh->ui, CUI_ICON_IMAGE, 22, C(sh, BB_ROLE_TEXT_MUTED));
+                }
+                cui_column(sh->ui, .gap = 4, .width = CUI_FILL) {
+                    cui_text(sh->ui, b->alt, .font = sh->f_medium, .size = 13.5f, .color = C(sh, BB_ROLE_TEXT), .width = CUI_FILL);
+                    if (b->width > 0 && b->height > 0) snprintf(line, sizeof line, "%s \xC2\xB7 %d \xC3\x97 %d", b->mime, b->width, b->height);
+                    else snprintf(line, sizeof line, "%s", b->mime);
+                    cui_text(sh->ui, line, .size = 12, .color = C(sh, BB_ROLE_TEXT_MUTED), .direction = CUI_DIRECTION_LTR);
+                    muted(sh, T(sh, "b.image_nofetch"), 12);
+                }
+            }
+            cui_box_end(sh->ui);
+            break;
+        case BB_AGK_ERROR:
+            snprintf(line, sizeof line, "%s%s%s", b->problem.code, b->problem.retryable ? " \xC2\xB7 " : "", b->problem.retryable ? T(sh, "b.retryable") : "");
+            cui_push_id(sh->ui, id);
+            cui_alert(sh->ui, T(sh, "b.error"), .tone = CUI_TONE_DANGER, .icon = CUI_ICON_CIRCLE_ALERT, .description = line);
+            cui_pop_id(sh->ui);
+            if (b->fallback && b->fallback[0]) muted(sh, b->fallback, 12.5f);
+            break;
+        default: break;
+    }
+}
+
+/* ------------------------------------------------------------------ messages */
+static void msg_text_all(const bb_ag_message *m, char *out, size_t cap) {   /* whole answer as Markdown source (copy) */
+    size_t n = 0;
+    int j;
+    out[0] = 0;
+    for (j = 0; j < m->nblocks && n + 2 < cap; j++) {
+        const bb_ag_block *b = &m->blocks[j];
+        const char *t = b->kind == BB_AGK_MARKDOWN && b->text ? b->text : b->fallback ? b->fallback : "";
+        size_t l = strlen(t);
+        if (!l) continue;
+        if (n && n + 2 < cap) { out[n++] = '\n'; out[n++] = '\n'; }
+        if (l > cap - n - 1) l = cap - n - 1;
+        memcpy(out + n, t, l);
+        n += l;
+        out[n] = 0;
+    }
+}
+
+static void versions_row(bb_shell *sh, int idx) {
+    bb_agent_view *v = V(sh);
+    int shown = 0, n = bb_agent_versions(v->m, idx, &shown);
+    char line[64];
+    (void)v;
+    if (n < 2) return;
+    cui_row(sh->ui, .gap = 4, .align = CUI_ALIGN_CENTER) {
+        snprintf(line, sizeof line, "%s %d / %d", T(sh, "version"), shown + 1, n);
+        cui_text(sh->ui, line, .size = 12, .color = C(sh, BB_ROLE_TEXT_MUTED), .tabular = true);
+        cui_tooltip(sh->ui, T(sh, "versions_note"));
+    }
+}
+
+static void user_message(bb_shell *sh, const bb_ag_message *m, int idx, float maxw) {
+    bb_agent_view *v = V(sh);
+    const char *text = m->nblocks && m->blocks[0].text ? m->blocks[0].text : "";
+    int editing = v->edit_msg[0] && !strcmp(v->edit_msg, m->id);
+    cui_push_id(sh->ui, m->id);
+    cui_row(sh->ui, .width = CUI_FILL, .gap = 8, .align = CUI_ALIGN_START) {
+        cui_spacer(sh->ui);
+        cui_column(sh->ui, .max_width = maxw * 0.82f, .gap = 4) {
+            cui_column(sh->ui, .pad = 12, .gap = 6, .radius = 10, .border = 1, .border_color = C(sh, BB_ROLE_BORDER), .bg = C(sh, BB_ROLE_ELEVATED),
+                       .width = editing ? CUI_FILL : (cui_size){ 0 }) {
+                if (editing) {
+                    cui_textarea(sh->ui, "ag-edit", v->edit_text, sizeof v->edit_text, .height = 90);
+                    bb_a11y(sh, 0, CUI_A11Y_EDIT, T(sh, "edit"), "", 0);
+                    cui_row(sh->ui, .gap = 6) {
+                        if (cui_button(sh->ui, T(sh, "edit_save"), .variant = CUI_BUTTON_PRIMARY, .size = CUI_SIZE_SM, .disabled = !v->edit_text[0]) &&
+                            bb_agent_edit(v->m, m->id, v->edit_text) == BBF_OK)
+                            v->edit_msg[0] = 0;
+                        if (cui_button(sh->ui, bb_t(sh, "common.cancel"), .variant = CUI_BUTTON_GHOST, .size = CUI_SIZE_SM)) v->edit_msg[0] = 0;
+                    }
+                } else {
+                    cui_text(sh->ui, text, .size = 14.5f, .color = C(sh, BB_ROLE_TEXT));
+                }
+            }
+            cui_row(sh->ui, .gap = 2, .align = CUI_ALIGN_CENTER) {
+                cui_spacer(sh->ui);
+                if (m->local_pending) muted(sh, T(sh, "sending"), 12);
+                versions_row(sh, idx);
+                if (!m->local_pending && !editing) {
+                    if (ibtn(sh, "copy", CUI_ICON_COPY, T(sh, "copy"), false)) { cui_set_clipboard_text(sh->ui, text); v->copied_frames = 90; }
+                    if (ibtn(sh, "edit", CUI_ICON_PENCIL, T(sh, "edit"), bb_agent_busy(v->m) || bb_agent_avail(v->m) != BB_AGA_READY)) {
+                        snprintf(v->edit_msg, sizeof v->edit_msg, "%s", m->id);
+                        snprintf(v->edit_text, sizeof v->edit_text, "%s", text);
+                    }
+                }
+            }
+        }
+        cui_box(sh->ui, .width = CUI_PX(28), .height = CUI_PX(28), .radius = 14, .bg = C(sh, BB_ROLE_ELEVATED), .align = CUI_ALIGN_CENTER,
+                .justify = CUI_JUSTIFY_CENTER) {
+            cui_icon(sh->ui, CUI_ICON_USER, 14, C(sh, BB_ROLE_TEXT_SECONDARY));
+        }
+    }
+    cui_pop_id(sh->ui);
+}
+
+static int is_last_assistant(const bb_agent *m, int idx) {
+    int i;
+    for (i = bb_agent_msg_count(m) - 1; i > idx; i--) if (bb_agent_msg(m, i)->role == BB_AGR_ASSISTANT) return 0;
+    return 1;
+}
+
+static void run_status_row(bb_shell *sh, int compact);
+
+static void assistant_message(bb_shell *sh, const bb_ag_message *m, int idx, int compact) {
+    bb_agent_view *v = V(sh);
+    int j, last = is_last_assistant(v->m, idx);
+    cui_push_id(sh->ui, m->id);
+    cui_row(sh->ui, .width = CUI_FILL, .gap = 10, .align = CUI_ALIGN_START) {
+        if (!compact)
+            cui_box(sh->ui, .width = CUI_PX(28), .height = CUI_PX(28), .radius = 8, .border = 1, .border_color = C(sh, BB_ROLE_BORDER),
+                    .align = CUI_ALIGN_CENTER, .justify = CUI_JUSTIFY_CENTER) {
+                cui_icon(sh->ui, CUI_ICON_SPARKLES, 15, C(sh, BB_ROLE_ACCENT));
+            }
+        cui_column(sh->ui, .width = CUI_FILL, .gap = 8) {
+            for (j = 0; j < m->nblocks; j++) block_render(sh, m, &m->blocks[j], j);
+            if (m->nblocks == 0 && (m->status == BB_AGM_PENDING || m->status == BB_AGM_STREAMING)) bb_thinking(sh, T(sh, "st.running"));
+            if (m->status == BB_AGM_PARTIAL) cui_badge(sh->ui, T(sh, "partial"), .tone = CUI_TONE_WARNING, .size = CUI_SIZE_SM);
+            if (last) run_status_row(sh, compact);
+            if (m->status != BB_AGM_STREAMING && m->status != BB_AGM_PENDING) {
+                cui_row(sh->ui, .gap = 2, .align = CUI_ALIGN_CENTER) {
+                    if (ibtn(sh, "copy", CUI_ICON_COPY, T(sh, "copy"), false)) {
+                        char *all = (char *)malloc(BB_AG_MD_MAX + 1);
+                        if (all) { msg_text_all(m, all, BB_AG_MD_MAX + 1); cui_set_clipboard_text(sh->ui, all); free(all); }
+                        v->copied_frames = 90;
+                    }
+                    if (ibtn(sh, "regen", CUI_ICON_ROTATE_CCW, T(sh, "regenerate"), bb_agent_busy(v->m) || bb_agent_avail(v->m) != BB_AGA_READY ||
+                                                                                     bb_agent_retry_at(v->m) > 0))
+                        bb_agent_regenerate(v->m, m->id);
+                    versions_row(sh, idx);
+                }
+            }
+        }
+    }
+    cui_pop_id(sh->ui);
+}
+
+/* the run of the open branch: genuine state only (queued / running / stopping / outcome), Stop and Retry */
+static void run_status_row(bb_shell *sh, int compact) {
+    bb_agent_view *v = V(sh);
+    const bb_ag_run *r = bb_agent_run(v->m);
+    bb_ag_stream_phase ph = bb_agent_stream_phase(v->m);
+    const char *key = NULL;
+    int show_stop = 0, show_retry = 0, spinner = 0;
+    cui_tone tone = CUI_TONE_NEUTRAL;
+    (void)compact;
+    if (r->state == BB_AGRUN_NONE) return;
+    switch (r->state) {
+        case BB_AGRUN_QUEUED: key = "st.queued"; show_stop = 1; spinner = 1; break;
+        case BB_AGRUN_RUNNING: key = "st.running"; show_stop = 1; spinner = 1; break;
+        case BB_AGRUN_WAITING_APPROVAL: key = "st.waiting_approval"; show_stop = 1; break;
+        case BB_AGRUN_CANCEL_REQUESTED: key = "st.cancel_requested"; spinner = 1; break;
+        case BB_AGRUN_CANCELLED: key = r->partial ? "st.cancelled" : "st.cancelled_empty"; show_retry = bb_agent_retry_allowed(v->m); tone = CUI_TONE_WARNING; break;
+        case BB_AGRUN_FAILED: key = "st.failed"; show_retry = bb_agent_retry_allowed(v->m); tone = CUI_TONE_DANGER; break;
+        case BB_AGRUN_UNKNOWN: key = "st.unknown"; tone = CUI_TONE_WARNING; break;   /* never retried: no Retry here */
+        case BB_AGRUN_COMPLETED: return;
+        default: key = "st.unknown"; tone = CUI_TONE_WARNING; break;
+    }
+    cui_row(sh->ui, .id = "ag-run", .width = CUI_FILL, .gap = 8, .pad = 8, .radius = 8, .border = 1, .align = CUI_ALIGN_CENTER,
+            .border_color = C(sh, tone == CUI_TONE_DANGER ? BB_ROLE_ERROR : tone == CUI_TONE_WARNING ? BB_ROLE_WARNING : BB_ROLE_BORDER)) {
+        if (spinner) cui_spinner(sh->ui, 14, .style = CUI_SPINNER_BOUNCE);
+        else cui_icon(sh->ui, tone == CUI_TONE_DANGER ? CUI_ICON_CIRCLE_X : CUI_ICON_TRIANGLE_ALERT, 15,
+                      C(sh, tone == CUI_TONE_DANGER ? BB_ROLE_ERROR : BB_ROLE_WARNING));
+        cui_text(sh->ui, T(sh, key), .size = 13, .color = C(sh, BB_ROLE_TEXT_SECONDARY), .width = CUI_FILL);
+        {
+            cui_id rid = cui_make_id(sh->ui, "ag-run");
+            cui_a11y_live(sh->ui, rid, T(sh, key), r->state == BB_AGRUN_FAILED || r->state == BB_AGRUN_UNKNOWN);   /* status, not tokens */
+        }
+        if (show_stop && cui_button(sh->ui, T(sh, "stop"), .variant = CUI_BUTTON_OUTLINE, .size = CUI_SIZE_SM, .icon = CUI_ICON_SQUARE))
+            bb_agent_cancel(v->m);
+        if (show_retry && cui_button(sh->ui, bb_t(sh, "common.retry"), .variant = CUI_BUTTON_OUTLINE, .size = CUI_SIZE_SM, .icon = CUI_ICON_REFRESH_CW,
+                                     .disabled = bb_agent_retry_at(v->m) > 0))
+            bb_agent_retry(v->m);
+    }
+    if (ph == BB_AGS_WAIT || (ph == BB_AGS_SNAPSHOT_RUN && bb_agent_stream_stats(v->m)->snapshots > 1 && !bb_ag_rstate_terminal(r->state))) {
+        cui_row(sh->ui, .gap = 6, .align = CUI_ALIGN_CENTER) {
+            cui_spinner(sh->ui, 12, .style = CUI_SPINNER_RIPPLE);
+            muted(sh, T(sh, "reconnecting"), 12);
+        }
+    } else if (ph == BB_AGS_DEGRADED) {
+        cui_row(sh->ui, .gap = 8, .align = CUI_ALIGN_CENTER) {
+            muted(sh, T(sh, "degraded"), 12);
+            if (cui_button(sh->ui, T(sh, "reconnect"), .variant = CUI_BUTTON_GHOST, .size = CUI_SIZE_SM, .icon = CUI_ICON_REFRESH_CW)) bb_agent_reconnect(v->m);
+        }
+    }
+}
+
+static void transcript(bb_shell *sh, int compact) {
+    bb_agent_view *v = V(sh);
+    bb_agent *m = v->m;
+    int i, n = bb_agent_msg_count(m);
+    float maxw = compact ? 9999.0f : 760.0f;
+    cui_scroll(sh->ui, .id = compact ? "ag-dock-transcript" : "ag-transcript", .width = CUI_FILL, .height = CUI_FILL, .fade_edges = true) {
+        cui_column(sh->ui, .width = CUI_FILL, .align = CUI_ALIGN_CENTER, .pad_y = 8) {
+            cui_column(sh->ui, .width = CUI_FILL, .max_width = compact ? 0 : maxw + 120, .gap = 14, .pad_x = compact ? 0 : 8) {
+                if (bb_agent_msgs_loading(m) && n == 0) bb_skeleton_card(sh, 4, 1);
+                else if (n == 0) {
+                    cui_column(sh->ui, .width = CUI_FILL, .gap = 6, .pad_y = compact ? 8 : 48, .align = CUI_ALIGN_CENTER) {
+                        cui_icon(sh->ui, CUI_ICON_SPARKLES, compact ? 22 : 30, C(sh, BB_ROLE_ACCENT));
+                        cui_text(sh->ui, T(sh, "empty_title"), .font = sh->f_semibold, .size = compact ? 15 : 18, .color = C(sh, BB_ROLE_TEXT), .align = CUI_TEXT_CENTER);
+                        cui_text(sh->ui, T(sh, "empty_body"), .size = 13.5f, .color = C(sh, BB_ROLE_TEXT_SECONDARY), .align = CUI_TEXT_CENTER,
+                                 .width = CUI_FILL);
+                    }
+                }
+                for (i = 0; i < n; i++) {
+                    const bb_ag_message *msg = bb_agent_msg(m, i);
+                    if (msg->role == BB_AGR_USER) user_message(sh, msg, i, compact ? 300.0f : maxw);
+                    else assistant_message(sh, msg, i, compact);
+                }
+                if (n > 0 && bb_agent_msg(m, n - 1)->role == BB_AGR_USER) run_status_row(sh, compact);
+                notice_row(sh);
+            }
+        }
+        /* follow the stream only while the reader is near the bottom (a new frame's content is laid out next frame) */
+    }
+}
+
+/* ------------------------------------------------------------------ composer */
+static int attach_names(bb_agent_view *v, const char *names[BB_AG_MAX_ATTACH], char store[BB_AG_MAX_ATTACH][300], bb_shell *sh) {
+    int i, n = bb_agent_attach_count(v->m);
+    for (i = 0; i < n && i < BB_AG_MAX_ATTACH; i++) {
+        const bb_ag_attachment *t = bb_agent_attach(v->m, i);
+        const char *tag = t->cls == BB_AGA_SENDABLE ? "" : t->cls == BB_AGA_REFERENCE_ONLY ? " (ref)" : " (x)";
+        snprintf(store[i], 300, "%s%s", t->name, tag);
+        names[i] = store[i];
+    }
+    (void)sh;
+    return n;
+}
+
+static int needs_consent(bb_agent_view *v) {
+    int i;
+    for (i = 0; i < bb_agent_attach_count(v->m); i++) if (bb_agent_attach(v->m, i)->cls != BB_AGA_SENDABLE || !bb_agent_attach(v->m, i)->consented) return 1;
+    return !bb_agent_attach_ready(v->m);
+}
+
+static void do_send(bb_shell *sh, const char *text) {
+    bb_agent_view *v = V(sh);
+    if (bb_agent_attach_count(v->m) > 0 && needs_consent(v)) {   /* OV-06 first: the user sees which assets leave the device */
+        snprintf(v->pending_text, sizeof v->pending_text, "%s", text);
+        v->consent_open = true;
+        return;
+    }
+    {
+        bb_ag_send_opts o;
+        memset(&o, 0, sizeof o);
+        o.mode = v->mode_index > 0 && v->mode_index < bb_agent_caps(v->m)->nmodes ? bb_agent_caps(v->m)->modes[v->mode_index] : NULL;
+        if (bb_agent_send(v->m, text, &o) == BBF_OK) v->follow = 1;
+    }
+}
+
+static void composer(bb_shell *sh, int compact) {
+    bb_agent_view *v = V(sh);
+    bb_agent *m = v->m;
+    char *draft = bb_agent_draft(m);
+    const char *names[BB_AG_MAX_ATTACH];
+    static char store[BB_AG_MAX_ATTACH][300];
+    int removed = -1, n, flags;
+    int ready = bb_agent_avail(m) == BB_AGA_READY;
+    bool busy = bb_agent_busy(m) != 0;
+    n = attach_names(v, names, store, sh);
+    /* files dropped on the window are offered as attachments (never uploaded without OV-06 consent) */
+    if (ready && !compact) {
+        int k, nd = cui_dropped_file_count(sh->ui);
+        for (k = 0; k < nd; k++) { bbf_error e; bb_agent_attach_add(m, cui_dropped_file(sh->ui, k), &e); }
+    }
+    cui_column(sh->ui, .width = CUI_FILL, .gap = 6, .id = compact ? "ag-dock-composer" : "ag-composer") {
+        cui_push_disabled(sh->ui, !ready);
+        flags = cui_chat_composer(sh->ui, compact ? "ag-dock-input" : "ag-input", draft, BB_AG_TEXT_MAX + 1,
+                                  .placeholder = T(sh, compact ? "placeholder_dock" : "placeholder"), .busy = busy,
+                                  .attachments = n ? names : NULL, .attachment_count = n, .removed = &removed, .max_lines = compact ? 5 : 8);
+        cui_pop_disabled(sh->ui);
+        bb_a11y(sh, 0, CUI_A11Y_EDIT, T(sh, compact ? "placeholder_dock" : "placeholder"), "", ready ? 0u : CUI_A11Y_DISABLED);
+        if (ready) {
+            if ((flags & CUI_COMPOSER_SEND) && draft[0] && !busy) {
+                char text[BB_AG_TEXT_MAX + 1];
+                snprintf(text, sizeof text, "%s", draft);
+                do_send(sh, text);
+            }
+            if (flags & CUI_COMPOSER_STOP) bb_agent_cancel(m);
+            if ((flags & CUI_COMPOSER_REMOVE) && removed >= 0) bb_agent_attach_remove(m, removed);
+#if defined(BB_UI_WIN32)
+            if (flags & CUI_COMPOSER_ATTACH) {   /* native Open dialog: the chosen file only becomes a composer chip */
+                char path[1024];
+                cui_file_dialog_opts fo;
+                memset(&fo, 0, sizeof fo);
+                fo.kind = CUI_FILE_OPEN;
+                if (cui_app_file_dialog(NULL, &fo, path, sizeof path)) { bbf_error e; bb_agent_attach_add(m, path, &e); }
+            }
+#endif
+        }
+        cui_row(sh->ui, .gap = 8, .align = CUI_ALIGN_CENTER) {
+            if (!ready) {
+                cui_icon(sh->ui, CUI_ICON_INFO, 13, C(sh, BB_ROLE_TEXT_MUTED));
+                muted(sh, avail_text(sh, bb_agent_avail(m)), 12);
+            } else {
+                const bb_ag_caps *caps = bb_agent_caps(m);
+                if (caps->nmodes > 1 && !compact) {   /* only the contract's modes the capabilities list (never CP-K1 route modes) */
+                    const char *items[3];
+                    char mk[3][32];
+                    int k;
+                    for (k = 0; k < caps->nmodes; k++) { snprintf(mk[k], sizeof mk[k], "mode.%s", caps->modes[k]); items[k] = T(sh, mk[k]); }
+                    cui_segmented(sh->ui, "ag-mode", items, caps->nmodes, &v->mode_index, .size = CUI_SIZE_SM);
+                }
+                if (v->copied_frames) muted(sh, T(sh, "copied"), 12);
+                cui_spacer(sh->ui);
+                muted(sh, T(sh, "approval_note"), 12);
+            }
+        }
+    }
+}
+
+/* ------------------------------------------------------------------ context panel */
+static void context_panel(bb_shell *sh) {
+    bb_agent_view *v = V(sh);
+    bb_agent *m = v->m;
+    const bb_ws_service *ws = bb_services_ws();
+    const bb_ag_caps *caps = bb_agent_caps(m);
+    int i, j, k, nsrc = 0;
+    char line[300];
+    cui_column(sh->ui, .width = CUI_PX(300), .height = CUI_FILL, .gap = 0, .radius = 12, .border = 1, .border_color = C(sh, BB_ROLE_BORDER),
+               .bg = C(sh, BB_ROLE_SURFACE), .id = "ag-context") {
+        cui_scroll(sh->ui, .id = "ag-context-scroll", .width = CUI_FILL, .height = CUI_FILL, .pad = 14, .gap = 14) {
+            cui_text(sh->ui, T(sh, "context"), .font = sh->f_semibold, .size = 15, .color = C(sh, BB_ROLE_TEXT));
+            cui_row(sh->ui, .gap = 8, .align = CUI_ALIGN_CENTER) {
+                cui_icon(sh->ui, CUI_ICON_TAG, 14, C(sh, BB_ROLE_TEXT_SECONDARY));
+                snprintf(line, sizeof line, "%s", ws && ws->open_brand[0] ? ws->open_brand : "\xE2\x80\x94");
+                ltr_text(sh, line, 12, BB_ROLE_TEXT_SECONDARY);
+            }
+            muted(sh, T(sh, "context_note"), 12);
+            cui_separator(sh->ui);
+            cui_text(sh->ui, T(sh, "sources"), .font = sh->f_semibold, .size = 15, .color = C(sh, BB_ROLE_TEXT));
+            for (i = 0; i < bb_agent_msg_count(m); i++) {
+                const bb_ag_message *msg = bb_agent_msg(m, i);
+                for (j = 0; j < msg->nblocks; j++) {
+                    const bb_ag_block *b = &msg->blocks[j];
+                    if (b->kind != BB_AGK_CITATION || bb_ag_block_disposition(b)) continue;
+                    nsrc++;
+                    cui_row(sh->ui, .gap = 6, .align = CUI_ALIGN_START) {
+                        snprintf(line, sizeof line, "%d", nsrc);
+                        cui_badge(sh->ui, line, .tone = CUI_TONE_NEUTRAL, .size = CUI_SIZE_SM);
+                        cui_column(sh->ui, .gap = 2, .width = CUI_FILL) {
+                            cui_text(sh->ui, b->title, .size = 13, .color = C(sh, BB_ROLE_TEXT), .width = CUI_FILL);
+                            muted(sh, T(sh, prov_key(b->provenance)), 11.5f);
+                        }
+                    }
+                }
+            }
+            if (!nsrc) muted(sh, T(sh, "no_sources"), 12);
+            cui_separator(sh->ui);
+            cui_text(sh->ui, T(sh, "usage"), .font = sh->f_semibold, .size = 15, .color = C(sh, BB_ROLE_TEXT));
+            if (!caps->known || caps->nquota == 0) muted(sh, T(sh, "usage_unknown"), 12);
+            for (k = 0; k < caps->nquota; k++) {
+                char qk[48];
+                snprintf(qk, sizeof qk, "q.%s", caps->quota[k].name);
+                cui_row(sh->ui, .gap = 6, .width = CUI_FILL) {
+                    cui_text(sh->ui, T(sh, qk), .size = 13, .color = C(sh, BB_ROLE_TEXT_SECONDARY), .width = CUI_FILL);
+                    snprintf(line, sizeof line, "%lld / %lld", (long long)caps->quota[k].used, (long long)caps->quota[k].limit);
+                    cui_text(sh->ui, line, .size = 13, .color = C(sh, BB_ROLE_TEXT), .tabular = true, .direction = CUI_DIRECTION_LTR);
+                }
+                cui_progress(sh->ui, caps->quota[k].limit > 0 ? (float)caps->quota[k].used / (float)caps->quota[k].limit : 0.0f, .height = 4);
+            }
+        }
+    }
+}
+
+/* ------------------------------------------------------------------ AGENT-01 */
+static const bb_ag_conv *selected_conv(bb_agent *m) { int i = bb_agent_selected(m); return i >= 0 ? bb_agent_conv(m, i) : NULL; }
+
+static void header(bb_shell *sh, int ctx_toggle, int rail_toggle) {
+    bb_agent_view *v = V(sh);
+    const bb_ag_conv *c = selected_conv(v->m);
+    const bb_ws_service *ws = bb_services_ws();
+    char chip[160];
+    cui_row(sh->ui, .width = CUI_FILL, .gap = 8, .pad_x = 16, .pad_y = 12, .align = CUI_ALIGN_CENTER, .id = "ag-header") {
+        if (rail_toggle && ibtn(sh, "ag-rail-toggle", CUI_ICON_PANEL_LEFT, T(sh, "history_toggle"), false)) v->rail_open = !v->rail_open;
+        cui_text(sh->ui, c ? c->title : T(sh, "new_chat"), .font = sh->f_semibold, .size = 17, .color = C(sh, BB_ROLE_TEXT), .nowrap = true, .width = CUI_FILL);
+        fixture_badge(sh);
+        snprintf(chip, sizeof chip, "%s: %.8s", T(sh, "scope"), ws && ws->open_brand[0] ? ws->open_brand : "\xE2\x80\x94");
+        cui_badge(sh->ui, chip, .tone = CUI_TONE_NEUTRAL, .icon = CUI_ICON_TAG);
+        if (c) conv_menu(sh, c, 1);
+        if (ctx_toggle && ibtn(sh, "ag-ctx-toggle", CUI_ICON_INFO, T(sh, "context_toggle"), false)) v->ctx_open = !v->ctx_open;
+    }
+}
+
+void bb_view_agent(bb_shell *sh) {
+    bb_agent_view *v = V(sh);
+    bb_ag_avail a;
+    int wide_rail, wide_ctx;
+    if (!v) return;
+    a = bb_agent_avail(v->m);
+    wide_rail = sh->width >= 1360;
+    wide_ctx = sh->width >= 1500;
+    cui_row(sh->ui, .width = CUI_FILL, .height = CUI_FILL, .gap = 14, .pad_x = 26, .pad_bottom = 18, .id = "ag-page") {
+        if (wide_rail || v->rail_open) rail(sh, wide_rail ? 260.0f : 240.0f);
+        cui_column(sh->ui, .width = CUI_FILL, .height = CUI_FILL, .gap = 0, .radius = 12, .border = 1, .border_color = C(sh, BB_ROLE_BORDER),
+                   .bg = C(sh, BB_ROLE_SURFACE), .id = "ag-center") {
+            header(sh, !wide_ctx, !wide_rail);
+            cui_separator(sh->ui);
+            cui_column(sh->ui, .width = CUI_FILL, .height = CUI_FILL, .pad = 16, .gap = 12) {
+                if (a != BB_AGA_READY && bb_agent_msg_count(v->m) == 0) {
+                    cui_column(sh->ui, .width = CUI_FILL, .height = CUI_FILL, .align = CUI_ALIGN_CENTER, .justify = CUI_JUSTIFY_CENTER) {
+                        avail_panel(sh, 0);
+                    }
+                } else {
+                    transcript(sh, 0);
+                }
+                cui_column(sh->ui, .width = CUI_FILL, .align = CUI_ALIGN_CENTER) {
+                    cui_column(sh->ui, .width = CUI_FILL, .max_width = 900) { composer(sh, 0); }
+                }
+            }
+        }
+        if (wide_ctx || v->ctx_open) context_panel(sh);
+    }
+}
+
+/* the AGENT-01 header action (frozen reference: "New chat" in the page header); the Overview header is untouched */
+void bb_agent_topbar_actions(bb_shell *sh) {
+    bb_agent_view *v = V(sh);
+    if (!v) return;
+    if (cui_button(sh->ui, T(sh, "new_chat"), .variant = CUI_BUTTON_OUTLINE, .icon = CUI_ICON_PLUS, .disabled = bb_agent_avail(v->m) != BB_AGA_READY))
+        bb_agent_new_chat(v->m);
+    cui_gap(sh->ui, 6);
+}
+
+/* ------------------------------------------------------------------ OV-01 dock body */
+void bb_agent_dock_body(bb_shell *sh) {
+    bb_agent_view *v = V(sh);
+    const bb_ag_conv *c;
+    if (!v) return;
+    c = selected_conv(v->m);
+    fixture_badge(sh);
+    if (c) cui_text(sh->ui, c->title, .font = sh->f_medium, .size = 13.5f, .color = C(sh, BB_ROLE_TEXT_SECONDARY), .nowrap = true);
+    if (bb_agent_avail(v->m) != BB_AGA_READY && bb_agent_msg_count(v->m) == 0) avail_panel(sh, 1);
+    else transcript(sh, 1);
+    composer(sh, 1);
+    cui_push_id(sh->ui, "ag-expand");
+    if (cui_button(sh->ui, T(sh, "expand"), .variant = CUI_BUTTON_GHOST, .size = CUI_SIZE_SM, .icon = CUI_ICON_ARROW_UP_RIGHT)) {
+        bbf_error e;
+        bb_router_navigate_id(&sh->st->router, "AGENT-01", NULL, 0, &e);   /* same model: conversation, branch, draft */
+        sh->dock_open = false;
+    }
+    cui_pop_id(sh->ui);
+}
+
+/* ------------------------------------------------------------------ dialogs */
+static void save_dialog_open(bb_shell *sh, const bb_ag_block *b) {
+    bb_agent_view *v = V(sh);
+    const char *dir = v->dl_dir;
+    char safe[260];
+    size_t i, n;
+    FILE *f;
+    if (!dir[0]) {
+        const char *home = getenv("USERPROFILE");
+        if (!home) home = getenv("HOME");
+        snprintf(v->dl_dir, sizeof v->dl_dir, "%s%sDownloads", home ? home : ".", home ? "/" : "");
+        dir = v->dl_dir;
+    }
+    /* sanitized name: no separators, no reserved characters, no leading dots */
+    snprintf(safe, sizeof safe, "%s", b->display_name);
+    n = strlen(safe);
+    for (i = 0; i < n; i++) if (strchr("/\\:*?\"<>|", safe[i]) || (unsigned char)safe[i] < 0x20) safe[i] = '_';
+    while (safe[0] == '.') memmove(safe, safe + 1, strlen(safe));
+    if (!safe[0]) snprintf(safe, sizeof safe, "download");
+    snprintf(v->save_dest, sizeof v->save_dest, "%s/%s", dir, safe);
+#if defined(BB_UI_WIN32)
+    if (!v->bound_fixture) {   /* the user chooses where to save (the preview / tests use their own folder) */
+        cui_file_dialog_opts fo;
+        char chosen[1100];
+        memset(&fo, 0, sizeof fo);
+        fo.kind = CUI_FILE_SAVE;
+        fo.default_name = safe;
+        if (!cui_app_file_dialog(NULL, &fo, chosen, sizeof chosen)) return;
+        snprintf(v->save_dest, sizeof v->save_dest, "%s", chosen);
+        { char *q; for (q = v->save_dest; *q; q++) if (*q == '\\') *q = '/'; }
+    }
+#endif
+    f = fopen(v->save_dest, "rb");
+    v->save_exists = f != NULL;
+    if (f) fclose(f);
+    bb_ag_block_free(&v->save_block);
+    bb_ag_block_copy(&v->save_block, b);
+    v->save_open = true;
+}
+
+void bb_agent_overlays(bb_shell *sh) {
+    bb_agent_view *v = sh->ag;
+    cui_ctx *ui = sh->ui;
+    if (!v) return;
+    /* OV-09 delete */
+    cui_dialog(ui, T(sh, "d.title"), &v->delete_open, .description = T(sh, "d.body")) {
+        cui_dialog_footer(ui) {
+            if (cui_button(ui, bb_t(sh, "common.cancel"), .variant = CUI_BUTTON_GHOST)) v->delete_open = false;
+            if (cui_button(ui, T(sh, "d.confirm"), .variant = CUI_BUTTON_DANGER, .icon = CUI_ICON_X)) {
+                bb_agent_delete(v->m, v->delete_conv);
+                v->delete_open = false;
+            }
+        }
+    }
+    /* rename */
+    cui_dialog(ui, T(sh, "r.title"), &v->rename_open, .width = 440) {
+        int f = cui_input(ui, "ag-rename", v->rename_text, sizeof v->rename_text, .autofocus = true);
+        bb_a11y(sh, 0, CUI_A11Y_EDIT, T(sh, "r.title"), v->rename_text, 0);
+        cui_dialog_footer(ui) {
+            if (cui_button(ui, bb_t(sh, "common.cancel"), .variant = CUI_BUTTON_GHOST)) v->rename_open = false;
+            if ((cui_button(ui, T(sh, "r.save"), .variant = CUI_BUTTON_PRIMARY, .disabled = !v->rename_text[0]) || (f & CUI_SUBMITTED)) && v->rename_text[0]) {
+                bb_agent_rename(v->m, v->rename_conv, v->rename_text);
+                v->rename_open = false;
+            }
+        }
+    }
+    /* external link confirmation: https only; copy is always possible */
+    cui_dialog(ui, T(sh, "l.title"), &v->link_open, .description = T(sh, "l.body")) {
+        int https = !strncmp(v->link_url, "https://", 8);
+        cui_text(ui, v->link_url, .font = CUI_FONT_MONO, .size = 12.5f, .color = C(sh, BB_ROLE_TEXT), .direction = CUI_DIRECTION_LTR, .width = CUI_FILL);
+        if (!https) muted(sh, T(sh, "l.blocked"), 12.5f);
+        cui_dialog_footer(ui) {
+            if (cui_button(ui, T(sh, "l.copy"), .variant = CUI_BUTTON_GHOST, .icon = CUI_ICON_COPY)) { cui_set_clipboard_text(ui, v->link_url); v->link_open = false; }
+            if (https && cui_button(ui, T(sh, "l.open"), .variant = CUI_BUTTON_PRIMARY, .icon = CUI_ICON_EXTERNAL_LINK)) {
+#if defined(BB_UI_WIN32)
+                cui_app_open_url(v->link_url);
+#endif
+                v->link_open = false;
+            }
+        }
+    }
+    /* OV-06 consent: every file listed with what happens to it */
+    cui_dialog(ui, T(sh, "c.title"), &v->consent_open, .description = T(sh, "c.body"), .width = 640) {
+        int i, any = 0;
+        char line[400], sz[32], sha[24];
+        const bb_ws_service *ws = bb_services_ws();
+        for (i = 0; i < bb_agent_attach_count(v->m); i++) {
+            const bb_ag_attachment *t = bb_agent_attach(v->m, i);
+            const char *what = t->cls == BB_AGA_SENDABLE ? "c.leaves" : t->cls == BB_AGA_REFERENCE_ONLY ? "c.stays" : t->cls == BB_AGA_UNSUPPORTED ? "c.unsupported" : "c.unreadable";
+            any |= t->cls == BB_AGA_SENDABLE;
+            human_size((int64_t)t->size, sz, sizeof sz);
+            short_sha(t->sha256, sha);
+            cui_push_id(ui, t->path);
+            cui_row(ui, .width = CUI_FILL, .gap = 10, .pad = 8, .radius = 8, .border = 1, .border_color = C(sh, BB_ROLE_BORDER), .align = CUI_ALIGN_CENTER) {
+                cui_icon(ui, t->cls == BB_AGA_SENDABLE ? CUI_ICON_UPLOAD : CUI_ICON_LOCK, 16, C(sh, t->cls == BB_AGA_SENDABLE ? BB_ROLE_WARNING : BB_ROLE_TEXT_MUTED));
+                cui_column(ui, .gap = 2, .width = CUI_FILL) {
+                    cui_text(ui, t->name, .font = sh->f_medium, .size = 13.5f, .color = C(sh, BB_ROLE_TEXT), .direction = CUI_DIRECTION_LTR);
+                    snprintf(line, sizeof line, "%s \xC2\xB7 %s \xC2\xB7 SHA-256 %s", t->mime, sz, sha);
+                    cui_text(ui, line, .size = 12, .color = C(sh, BB_ROLE_TEXT_MUTED), .direction = CUI_DIRECTION_LTR);
+                    cui_text(ui, t->path, .size = 11.5f, .color = C(sh, BB_ROLE_TEXT_MUTED), .direction = CUI_DIRECTION_LTR, .nowrap = true);
+                }
+                cui_badge(ui, T(sh, what), .tone = t->cls == BB_AGA_SENDABLE ? CUI_TONE_WARNING : CUI_TONE_NEUTRAL, .size = CUI_SIZE_SM);
+            }
+            cui_pop_id(ui);
+        }
+        snprintf(line, sizeof line, "%s: %s", T(sh, "c.destination"), ws && ws->open_brand[0] ? ws->open_brand : "\xE2\x80\x94");
+        cui_text(ui, line, .size = 12, .color = C(sh, BB_ROLE_TEXT_SECONDARY), .direction = CUI_DIRECTION_LTR);
+        cui_dialog_footer(ui) {
+            if (cui_button(ui, bb_t(sh, "common.cancel"), .variant = CUI_BUTTON_GHOST)) v->consent_open = false;
+            if (cui_button(ui, T(sh, "c.agree"), .variant = CUI_BUTTON_PRIMARY, .icon = CUI_ICON_UPLOAD, .disabled = !any && !v->pending_text[0])) {
+                bb_ag_send_opts o;
+                int k;
+                for (k = bb_agent_attach_count(v->m) - 1; k >= 0; k--)   /* reference-only / unsupported files stay here */
+                    if (bb_agent_attach(v->m, k)->cls != BB_AGA_SENDABLE) bb_agent_attach_remove(v->m, k);
+                bb_agent_attach_consent(v->m);
+                memset(&o, 0, sizeof o);
+                if (bb_agent_send(v->m, v->pending_text, &o) == BBF_OK) v->follow = 1;
+                v->consent_open = false;
+            }
+        }
+    }
+    /* OV-04 proposal: the exact change, its locally verified digest, and the decision */
+    if (v->proposal_open) {
+        const bb_ag_proposal *p = bb_agent_proposal(v->m);
+        const bb_ag_problem *pp = bb_agent_proposal_problem(v->m);
+        bool was = v->proposal_open;
+        cui_dialog(ui, T(sh, "p.title"), &v->proposal_open, .width = 760) {
+            if (!p && bb_agent_proposal_loading(v->m)) bb_thinking(sh, T(sh, "p.loading"));
+            else if (!p) cui_alert(ui, T(sh, "n.not_found"), .tone = CUI_TONE_WARNING);
+            if (p) {
+                int i;
+                char line[600], sha[24];
+                cui_row(ui, .gap = 8, .align = CUI_ALIGN_CENTER) {
+                    cui_text(ui, p->summary, .font = sh->f_semibold, .size = 15, .color = C(sh, BB_ROLE_TEXT), .width = CUI_FILL);
+                    ltr_text(sh, p->tool, 12, BB_ROLE_TEXT_MUTED);
+                }
+                cui_text(ui, T(sh, "p.ops"), .font = sh->f_medium, .size = 13.5f, .color = C(sh, BB_ROLE_TEXT));
+                cui_scroll(ui, .id = "ag-prop-ops", .width = CUI_FILL, .height = CUI_PX(220), .gap = 8) {
+                    for (i = 0; i < p->nops; i++) {
+                        const bb_ag_op *op = &p->ops[i];
+                        cui_push_id_int(ui, i);
+                        cui_column(ui, .width = CUI_FILL, .pad = 10, .gap = 4, .radius = 8, .border = 1, .border_color = C(sh, BB_ROLE_BORDER)) {
+                            cui_row(ui, .gap = 6, .align = CUI_ALIGN_CENTER) {
+                                cui_icon(ui, !strcmp(op->op, "create") ? CUI_ICON_PLUS : !strcmp(op->op, "delete") ? CUI_ICON_MINUS : CUI_ICON_ARROW_RIGHT, 14,
+                                         C(sh, !strcmp(op->op, "delete") ? BB_ROLE_ERROR : !strcmp(op->op, "create") ? BB_ROLE_SUCCESS : BB_ROLE_ACCENT));
+                                snprintf(line, sizeof line, "%s %s \xC2\xB7 %s %.8s \xC2\xB7 %s %lld", op->op, op->target_kind, T(sh, "p.target"), op->target_id,
+                                         T(sh, "p.base"), (long long)op->base_rev);
+                                cui_text(ui, line, .size = 13, .color = C(sh, BB_ROLE_TEXT), .direction = CUI_DIRECTION_LTR);
+                            }
+                            if (op->data_json)   /* shown as data; never applied or executed by the client */
+                                cui_text(ui, op->data_json, .font = CUI_FONT_MONO, .size = 11.5f, .color = C(sh, BB_ROLE_TEXT_SECONDARY),
+                                         .direction = CUI_DIRECTION_LTR, .width = CUI_FILL);
+                        }
+                        cui_pop_id(ui);
+                    }
+                }
+                short_sha(p->digest, sha);
+                cui_row(ui, .gap = 8, .align = CUI_ALIGN_CENTER) {
+                    cui_icon(ui, p->digest_ok ? CUI_ICON_BADGE_CHECK : CUI_ICON_TRIANGLE_ALERT, 15, C(sh, p->digest_ok ? BB_ROLE_SUCCESS : BB_ROLE_ERROR));
+                    cui_text(ui, T(sh, "p.digest"), .size = 12.5f, .color = C(sh, BB_ROLE_TEXT_SECONDARY));
+                    cui_text(ui, p->digest, .font = CUI_FONT_MONO, .size = 11.5f, .color = C(sh, BB_ROLE_TEXT), .direction = CUI_DIRECTION_LTR, .width = CUI_FILL);
+                }
+                muted(sh, T(sh, p->digest_ok ? "p.digest_ok" : "p.digest_bad"), 12);
+                snprintf(line, sizeof line, "%s: %s", T(sh, "p.expires"), p->expires_at);
+                muted(sh, line, 12);
+                if (p->state == BB_AGP_STALE) cui_alert(ui, T(sh, "p.stale"), .tone = CUI_TONE_WARNING);
+                else if (p->state == BB_AGP_EXPIRED) cui_alert(ui, T(sh, "p.expired"), .tone = CUI_TONE_WARNING);
+                else if (p->state != BB_AGP_PENDING) {
+                    char sk[40];
+                    snprintf(sk, sizeof sk, "b.ps.%s", p->state == BB_AGP_APPLIED ? "applied" : p->state == BB_AGP_APPROVED ? "approved"
+                             : p->state == BB_AGP_REJECTED ? "rejected" : p->state == BB_AGP_FAILED ? "failed" : "unrecognised");
+                    cui_alert(ui, T(sh, "p.resolved"), .tone = CUI_TONE_INFO, .description = T(sh, sk));
+                }
+                if (pp && p->state == BB_AGP_PENDING) cui_alert(ui, T(sh, "n.failed"), .tone = CUI_TONE_DANGER, .description = pp->code);
+                muted(sh, T(sh, "p.note"), 12);
+                muted(sh, T(sh, "p.no_undo"), 12);
+                cui_dialog_footer(ui) {
+                    int pending = p->state == BB_AGP_PENDING && !bb_agent_proposal_loading(v->m);
+                    if (cui_button(ui, T(sh, "p.reject"), .variant = CUI_BUTTON_OUTLINE, .disabled = !pending)) bb_agent_proposal_decide(v->m, 0);
+                    if (cui_button(ui, T(sh, "p.approve"), .variant = CUI_BUTTON_PRIMARY, .icon = CUI_ICON_CHECK, .disabled = !pending || !p->digest_ok))
+                        bb_agent_proposal_decide(v->m, 1);
+                }
+            }
+        }
+        if (was && !v->proposal_open) bb_agent_proposal_close(v->m);
+    }
+    /* save a verified copy (download intent -> staged transfer -> size + SHA-256 -> atomic publish) */
+    if (v->save_open || bb_agent_download_state(v->m)->state != BB_AGD_NONE) {
+        const bb_ag_download *d = bb_agent_download_state(v->m);
+        bool open = v->save_open;
+        cui_dialog(ui, T(sh, "s.title"), &v->save_open, .description = T(sh, "s.body"), .width = 600) {
+            char sz[32], sha[24], line[600];
+            human_size(v->save_block.size, sz, sizeof sz);
+            short_sha(v->save_block.file_sha256, sha);
+            cui_text(ui, v->save_block.display_name, .font = sh->f_medium, .size = 14, .color = C(sh, BB_ROLE_TEXT), .direction = CUI_DIRECTION_LTR);
+            snprintf(line, sizeof line, "%s \xC2\xB7 SHA-256 %s", sz, sha);
+            cui_text(ui, line, .size = 12, .color = C(sh, BB_ROLE_TEXT_MUTED), .direction = CUI_DIRECTION_LTR);
+            cui_text(ui, v->save_dest, .font = CUI_FONT_MONO, .size = 11.5f, .color = C(sh, BB_ROLE_TEXT_SECONDARY), .direction = CUI_DIRECTION_LTR, .width = CUI_FILL);
+            if (v->save_exists && d->state == BB_AGD_NONE) cui_alert(ui, T(sh, "s.replace"), .tone = CUI_TONE_WARNING);
+            switch (d->state) {
+                case BB_AGD_INTENT: case BB_AGD_TRANSFER: case BB_AGD_VERIFYING: bb_thinking(sh, T(sh, "s.progress")); break;
+                case BB_AGD_DONE: cui_alert(ui, T(sh, "s.done"), .tone = CUI_TONE_SUCCESS, .icon = CUI_ICON_BADGE_CHECK); break;
+                case BB_AGD_MISMATCH: cui_alert(ui, T(sh, "s.mismatch"), .tone = CUI_TONE_DANGER); break;
+                case BB_AGD_EXPIRED: cui_alert(ui, T(sh, "s.expired"), .tone = CUI_TONE_WARNING); break;
+                case BB_AGD_FAILED: cui_alert(ui, T(sh, "s.failed"), .tone = CUI_TONE_DANGER); break;
+                case BB_AGD_CANCELLED: cui_alert(ui, T(sh, "s.cancelled"), .tone = CUI_TONE_INFO); break;
+                default: break;
+            }
+            cui_dialog_footer(ui) {
+                int running = d->state == BB_AGD_INTENT || d->state == BB_AGD_TRANSFER || d->state == BB_AGD_VERIFYING;
+                if (cui_button(ui, running ? bb_t(sh, "common.cancel") : bb_t(sh, "common.close"), .variant = CUI_BUTTON_GHOST)) {
+                    if (running) bb_agent_download_cancel(v->m);
+                    else v->save_open = false;
+                }
+                if (!running && d->state != BB_AGD_DONE &&
+                    cui_button(ui, T(sh, "s.save"), .variant = CUI_BUTTON_PRIMARY, .icon = CUI_ICON_DOWNLOAD)) {
+                    char dir[1100], *slash;
+                    snprintf(dir, sizeof dir, "%s", v->save_dest);
+                    slash = strrchr(dir, '/');
+                    if (slash) *slash = 0;
+                    bbf_mkdirs(dir);
+                    bb_agent_download(v->m, v->save_block.ref.id, v->save_block.ref.rev, v->save_block.display_name, (uint64_t)v->save_block.size,
+                                      v->save_block.file_sha256, dir, v->save_dest);
+                }
+            }
+        }
+        if (open && !v->save_open) {
+            /* closing forgets a finished download state (a running one keeps going until cancelled) */
+            if (d->state != BB_AGD_INTENT && d->state != BB_AGD_TRANSFER && d->state != BB_AGD_VERIFYING) {
+                bb_agent_download_cancel(v->m);
+            }
+        }
+    }
+}
+

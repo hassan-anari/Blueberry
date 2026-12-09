@@ -257,6 +257,8 @@ const bb_agent_transport *bb_agent_transport_get(const bb_agent *a);
 void bb_agent_set_scope(bb_agent *a, const char *workspace_id, const char *brand_id);
 /* drive: drain transport events and advance timers; now = monotonic seconds. Returns 1 when the model changed. */
 int bb_agent_tick(bb_agent *a, double now);
+/* number of requests in flight (the UI keeps polling while > 0) */
+int bb_agent_inflight(const bb_agent *a);
 /* seconds until the next timed action (backoff, Retry-After expiry, degraded poll), or < 0 none */
 double bb_agent_next_wake(const bb_agent *a, double now);
 

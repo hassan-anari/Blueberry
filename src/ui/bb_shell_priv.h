@@ -126,6 +126,8 @@ struct bb_shell {
     unsigned back_controls_last;     /* ... in the previous complete frame (tests) */
     /* Phase 03 workspace / brand / account (bb_shell_workspace.c) */
     struct bb_ws_view *ws;
+    /* Phase 04 Agent (bb_shell_agent.c, owner L-AGENT-UI): one model shared by AGENT-01 and the OV-01 dock */
+    struct bb_agent_view *ag;
 };
 
 /* tokens -> CUI */
@@ -216,6 +218,18 @@ unsigned bb_ws_switch_count(bb_shell *sh);
 int bb_ws_confirm_open(bb_shell *sh);
 int bb_ws_busy(bb_shell *sh);               /* UI work in flight (package operations, active jobs) */
 int bb_ws_dirty(bb_shell *sh);              /* drafts in the workspace / account forms */
+/* Phase 04 Agent (bb_shell_agent.c, owner L-AGENT-UI) */
+void bb_view_agent(bb_shell *sh);            /* AGENT-01 (full height, no page scroll) */
+void bb_agent_dock_body(bb_shell *sh);       /* OV-01 content (same model) */
+void bb_agent_topbar_actions(bb_shell *sh);  /* AGENT-01 header: New chat */
+void bb_agent_overlays(bb_shell *sh);        /* OV-04 / OV-06 / OV-09 / link / save dialogs */
+void bb_shell_agent_tick(bb_shell *sh);      /* scope + transport events, every frame */
+void bb_shell_agent_free(bb_shell *sh);
+/* tests and the owner-review preview only: bind a LABELLED fixture transport (never the product) */
+struct bb_agent_transport;
+void bb_shell_agent_set_transport(bb_shell *sh, const struct bb_agent_transport *t);
+void bb_shell_agent_set_download_dir(bb_shell *sh, const char *dir);
+struct bb_agent *bb_shell_agent_model(bb_shell *sh);
 /* F-22 local-path guidance; returns 1 when "Try again" was pressed (the caller classifies again) */
 int bb_path_guidance(bb_shell *sh, int verdict);
 #endif

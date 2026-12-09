@@ -422,6 +422,7 @@ static void topbar(bb_shell *sh) {
         bb_back_control(sh);
         bb_page_title(sh, title, sub);
         cui_spacer(ui);
+        if (loc->index == bb_router_find_id("AGENT-01")) bb_agent_topbar_actions(sh);   /* Phase 04 (L-AGENT-UI) */
         if (loc->index == bb_router_find_id("HOME-01")) {
             if (cui_button(ui, bb_t(sh, "shell.ask_agent"), .variant = CUI_BUTTON_GHOST, .icon = CUI_ICON_SPARKLES, .shortcut = "Ctrl J"))
                 sh->dock_open = !sh->dock_open;
@@ -524,8 +525,7 @@ static void agent_dock(bb_shell *sh) {
                 if (sh->dock_opener) cui_focus_id(ui, sh->dock_opener);
             }
         }
-        cui_badge(ui, bb_t(sh, "ph.title"), .tone = CUI_TONE_NEUTRAL);
-        cui_text(ui, bb_t(sh, "agent.unavailable"), .size = 13.5f, .color = bb_c(sh, BB_ROLE_TEXT_SECONDARY));
+        bb_agent_dock_body(sh);   /* Phase 04 (L-AGENT-UI): the Agent itself, sharing AGENT-01's conversation and draft */
     }
 }
 
@@ -533,6 +533,14 @@ static void content(bb_shell *sh) {
     const bb_location *loc = bb_router_current(&sh->st->router);
     int i = loc->index;
     float v = sh->mo_nav.value;   /* UI-POLISH-02: a new page fades in and rises 8 px; settled = exactly as before */
+    if (sh->st->router.state[i] == BBF_ROUTE_AVAILABLE && !strcmp(bb_router_id(i), "AGENT-01")) {
+        /* Phase 04 (L-AGENT-UI): the chat owns its scroll areas (rail, transcript) and an anchored composer */
+        cui_column(sh->ui, .width = CUI_FILL, .height = CUI_FILL, .pad_top = 4.0f + 8.0f * (1.0f - v),
+                   .opacity = v < 1.0f ? (v > 0.001f ? v : 0.001f) : 0.0f) {
+            bb_view_agent(sh);
+        }
+        return;
+    }
     cui_scroll(sh->ui, .id = "content", .width = CUI_FILL, .height = CUI_FILL) {
         cui_column(sh->ui, .pad_x = 26, .pad_top = 4.0f + 8.0f * (1.0f - v), .pad_bottom = 26, .gap = 16, .width = CUI_FILL,
                    .opacity = v < 1.0f ? (v > 0.001f ? v : 0.001f) : 0.0f) {
@@ -648,6 +656,7 @@ static void frame(bb_shell *sh) {
     sh->pending_wake = 0;
     sh->back_controls = 0;
     shortcuts(sh);
+    bb_shell_agent_tick(sh);      /* Phase 04: Agent scope and transport events (no-op without a bound transport) */
     loc = bb_router_current(&sh->st->router);
     bare = loc->index < BB_SCREEN_COUNT && bb_gen_screens[loc->index].shell != BB_SHELL_FULL;
     cui_row_begin(ui, &(cui_box){ .width = CUI_FILL, .height = CUI_FILL, .bg = bb_c(sh, BB_ROLE_BACKGROUND),
@@ -661,6 +670,7 @@ static void frame(bb_shell *sh) {
     agent_dock(sh);
     cui_box_end(ui);
     overlays(sh);
+    bb_agent_overlays(sh);        /* Phase 04 Agent dialogs: OV-04, OV-06, OV-09, link, save (only when opened) */
     bb_ov05(sh);                  /* OV-05 resource install (only when opened) */
     bb_ws_overlay(sh);            /* workspace / brand switch confirmation (only when asked) */
     bb_ops_poll(sh);              /* service jobs: completion, deadlines, end of network grants */

@@ -1683,6 +1683,12 @@ int bb_agent_tick(bb_agent *a, double now) {
     return changed;
 }
 
+int bb_agent_inflight(const bb_agent *a) {
+    int i, n = 0;
+    for (i = 0; i < BB_AG_PENDING_RQ; i++) if (a->rqs[i].kind) n++;
+    return n;
+}
+
 double bb_agent_next_wake(const bb_agent *a, double now) {
     double w = -1;
     if (a->wake_at > 0) w = a->wake_at - now;

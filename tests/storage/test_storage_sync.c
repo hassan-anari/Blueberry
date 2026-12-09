@@ -208,7 +208,9 @@ static void test_conflicts(stg_env *v) {
     /* the merged revision is rev 3 on the server head (rev 2): the conflicted op failed, the later local op is obsolete, a new op is queued */
     CHECK(rr.rev == 3);
     CHECK(qi(w.s, "SELECT state='failed' AND resolution='merged' FROM pending_operation WHERE op_id=?", op1) == 1);
-    CHECK(qi(w.s, "SELECT count(*) FROM pending_operation WHERE entity_id=? AND resolution='obsolete' AND state='blocked'", cid) == 1);
+    /* PH03-INT02 R3 (O-OD2, m0007): the obsolete op ends failed (schema 6 interim: blocked; see test_storage_m0006/m0007) */
+    CHECK(qi(w.s, "SELECT count(*) FROM pending_operation WHERE entity_id=? AND resolution='obsolete' AND state='failed'"
+                  " AND last_error='obsoleted_by_resolution'", cid) == 1);
     CHECK(qi(w.s, "SELECT origin='merge' AND rev=3 FROM entity_head WHERE id=?", cid) == 1);
     CHECK(qi(w.s, "SELECT count(*) FROM entity_revision WHERE id=? AND rev=3", cid) == 2);   /* local rev 3 (replaced) + merged rev 3 */
     push_one(&w, op2, got);   /* the resolved conflict no longer blocks; the obsolete op never does */

@@ -253,11 +253,12 @@ static void test_fail_closed(stg_env *v) {
     CHECK(bbf_store_create_workspace(&v->cfg, "future", ws, &e) == BBF_OK);
     dbpath_of(v, ws, db, sizeof db);
     CHECK_EQ_INT(raw_int(db, "PRAGMA user_version"), 5);
-    CHECK(raw_exec(db, "INSERT INTO schema_migration VALUES(7,'0007_future','" "abababababababababababababababababababababababababababababababab" "',0,0);"
-                       " PRAGMA user_version=7;") == SQLITE_OK);
+    /* PH03-INT02 R3: step 7 now exists (m0007); the "unknown newer version" case uses 99 so it stays a future version */
+    CHECK(raw_exec(db, "INSERT INTO schema_migration VALUES(99,'0099_future','" "abababababababababababababababababababababababababababababababab" "',0,0);"
+                       " PRAGMA user_version=99;") == SQLITE_OK);
     s = bbf_store_open(&v->cfg, ws, &e);
     CHECK(s == NULL && e.code == BBF_E_INCOMPATIBLE);
-    CHECK_EQ_INT(raw_int(db, "PRAGMA user_version"), 7);
+    CHECK_EQ_INT(raw_int(db, "PRAGMA user_version"), 99);
     CHECK(bbf_store_create_workspace(&v->cfg, "tampered5", ws, &e) == BBF_OK);
     dbpath_of(v, ws, db, sizeof db);
     CHECK(raw_exec(db, "UPDATE schema_migration SET checksum='" "1212121212121212121212121212121212121212121212121212121212121212" "' WHERE version=5") == SQLITE_OK);

@@ -270,6 +270,20 @@ jobs:
           if (Test-Path evidence/per_utterance) { Compress-Archive -Path evidence/per_utterance/* -DestinationPath evidence/per_utterance.zip; Remove-Item -Recurse evidence/per_utterance }
           if ($rc -ne 0) { throw "PR #7 comparison gate failed" }
 
+      - name: "Per-utterance text identity with the frozen PR #7 runs (03a0212, t4b4)"
+        run: |
+          git fetch -q --depth 1 origin 03a02128c19406b810ed12cb3151c128bfa93f53
+          New-Item -ItemType Directory -Force pr7runs, runs_txt | Out-Null
+          foreach ($s in $env:BENCH_SETS.Split(",")) {
+            foreach ($m in "shenava-rizeh-v1.5-tzf","shenava-rizeh-v1.6-tzf","tinyasr-en-fa") {
+              $f = "docs/phase01r/agent-a/results/runs/${s}__asr.fa.${m}__t4b4.jsonl.gz"
+              cmd /c "git show 03a02128c19406b810ed12cb3151c128bfa93f53:$f > pr7runs\${s}__asr.fa.${m}__t4b4.jsonl.gz"
+              if ($LASTEXITCODE -ne 0) { throw "PR #7 run file $f not found" }
+            }
+          }
+          python engines/asr/bench/compare_pr7_text.py --pr7 pr7runs --runs runs 2>&1 | Tee-Object evidence/pr7_text_identity.txt
+          if ($LASTEXITCODE -ne 0) { throw "text identity comparison failed" }
+          "`nPer-utterance identical text vs PR #7:`n" + (Get-Content evidence/pr7_text_identity.txt -Raw) | Out-File -Append $env:GITHUB_STEP_SUMMARY
       - name: Windows test artifact (engine package + test tools; NO model weights)
         if: always()
         run: |

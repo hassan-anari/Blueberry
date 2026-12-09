@@ -1,0 +1,646 @@
+
+Dump of file art\ort\onnxruntime.dll
+
+File Type: DLL
+
+  Section contains the following imports:
+
+    KERNEL32.dll
+             180FE3060 Import Address Table
+             1812C12D0 Import Name Table
+                     0 time date stamp
+                     0 Index of first forwarder reference
+
+                         248 GetCurrentProcessorNumber
+                         24B GetCurrentThreadId
+                         247 GetCurrentProcessId
+                          D9 CreateDirectoryW
+                         2A5 GetModuleFileNameA
+                         1AD FindFirstFileW
+                         385 HeapFree
+                         57D SetLastError
+                          DD CreateEventExW
+                         1B9 FindNextFileW
+                         246 GetCurrentProcess
+                         2A9 GetModuleHandleExW
+                         4F8 RemoveDirectoryW
+                         281 GetFinalPathNameByHandleW
+                         2A6 GetModuleFileNameW
+                         1A2 FindClose
+                         62A WaitForSingleObject
+                         275 GetFileAttributesW
+                          E1 CreateFile2
+                         603 UnmapViewOfFile
+                         2A7 GetModuleHandleA
+                         5CD Sleep
+                         277 GetFileInformationByHandle
+                         1D5 FormatMessageW
+                         270 GetFileAttributesA
+                         29B GetLogicalProcessorInformationEx
+                         450 OutputDebugStringW
+                         24A GetCurrentThread
+                         13B DeleteFileW
+                         319 GetSystemInfo
+                          8E CancelIoEx
+                         381 HeapAlloc
+                         2CC GetOverlappedResult
+                         5A6 SetThreadGroupAffinity
+                         2E2 GetProcAddress
+                         56E SetFilePointerEx
+                         2E9 GetProcessHeap
+                         2AA GetModuleHandleW
+                         1D9 FreeLibrary
+                          D4 CreateDirectoryA
+                         268 GetEnvironmentVariableA
+                         12A DebugBreak
+                          E8 CreateFileMappingW
+                         417 MapViewOfFile
+                         3FB LoadLibraryExW
+                         3B5 IsDebuggerPresent
+                         205 GetCommandLineW
+                         269 GetEnvironmentVariableW
+                         407 LocalFree
+                         376 GlobalMemoryStatusEx
+                         3FC LoadLibraryW
+                         10D CreateSemaphoreExW
+                         4F1 ReleaseSemaphore
+                         2EF GetProcessMitigationPolicy
+                         4EB ReleaseMutex
+                         62B WaitForSingleObjectEx
+                         448 OpenSemaphoreW
+                          FA CreateMutexExW
+                         486 QueryPerformanceCounter
+                         320 GetSystemTimePreciseAsFileTime
+                         278 GetFileInformationByHandleEx
+                          EB CreateFileW
+                         3A0 InitializeSRWLock
+                         4EF ReleaseSRWLockExclusive
+                           0 AcquireSRWLockExclusive
+                         397 InitializeConditionVariable
+                         633 WakeConditionVariable
+                         5CF SleepConditionVariableSRW
+                         50F RtlCaptureStackBackTrace
+                         619 VirtualAlloc
+                         29A GetLogicalProcessorInformation
+                         2A3 GetMaximumProcessorGroupCount
+                         2A2 GetMaximumProcessorCount
+                         308 GetStdHandle
+                         665 WriteFile
+                         44F OutputDebugStringA
+                         621 VirtualQuery
+                         27F GetFileType
+                          A2 CloseHandle
+                         27D GetFileSizeEx
+                         4AE ReadFile
+                         618 VerifyVersionInfoW
+                         614 VerSetConditionMask
+                         428 MultiByteToWideChar
+                         292 GetLastError
+                         1D4 FormatMessageA
+                         651 WideCharToMultiByte
+                         1A8 FindFirstFileExW
+                         272 GetFileAttributesExW
+                         28A GetFullPathNameW
+                          25 AreFileApisANSI
+                         394 InitOnceComplete
+                         393 InitOnceBeginInitialize
+                         4F0 ReleaseSRWLockShared
+                           1 AcquireSRWLockShared
+                         632 WakeAllConditionVariable
+                         50E RtlCaptureContext
+                         516 RtlLookupFunctionEntry
+                         51D RtlVirtualUnwind
+                         600 UnhandledExceptionFilter
+                         5BD SetUnhandledExceptionFilter
+                         5DD TerminateProcess
+                         3BD IsProcessorFeaturePresent
+                         31F GetSystemTimeAsFileTime
+                         39F InitializeSListHead
+                         49D RaiseException
+                         61F VirtualProtect
+                         295 GetLocaleInfoEx
+                         3FA LoadLibraryExA
+
+    ADVAPI32.dll
+             180FE3000 Import Address Table
+             1812C1270 Import Name Table
+                     0 time date stamp
+                     0 Index of first forwarder reference
+
+                         295 RegQueryValueExW
+                         257 RegCloseKey
+                          65 CloseServiceHandle
+                         294 RegQueryValueExA
+                         213 OpenSCManagerW
+                          FF EnumServicesStatusExW
+                         287 RegOpenKeyExA
+                         114 EventWriteTransfer
+                         10C EventRegister
+                         10D EventSetInformation
+                         10E EventUnregister
+
+    MSVCP140.dll
+             180FE33D0 Import Address Table
+             1812C1640 Import Name Table
+                     0 time date stamp
+                     0 Index of first forwarder reference
+
+                         51B ?uflow@?$basic_streambuf@DU?$char_traits@D@std@@@std@@MEAAHXZ
+                         4D5 ?showmanyc@?$basic_streambuf@DU?$char_traits@D@std@@@std@@MEAA_JXZ
+                          86 ??1?$basic_ostream@DU?$char_traits@D@std@@@std@@UEAA@XZ
+                          2F ??0?$basic_streambuf@DU?$char_traits@D@std@@@std@@IEAA@XZ
+                          25 ??0?$basic_ostream@DU?$char_traits@D@std@@@std@@QEAA@PEAV?$basic_streambuf@DU?$char_traits@D@std@@@1@_N@Z
+                           C ??0?$basic_ios@DU?$char_traits@D@std@@@std@@IEAA@XZ
+                         10C ??6?$basic_ostream@DU?$char_traits@D@std@@@std@@QEAAAEAV01@_K@Z
+                         28C ?_Xbad_function_call@std@@YAXXZ
+                         10B ??6?$basic_ostream@DU?$char_traits@D@std@@@std@@QEAAAEAV01@_J@Z
+                         275 ?_Throw_Cpp_error@std@@YAXH@Z
+                         585 _Mtx_lock
+                         589 _Mtx_unlock
+                          80 ??1?$basic_iostream@DU?$char_traits@D@std@@@std@@UEAA@XZ
+                          13 ??0?$basic_iostream@DU?$char_traits@D@std@@@std@@QEAA@PEAV?$basic_streambuf@DU?$char_traits@D@std@@@1@@Z
+                         103 ??6?$basic_ostream@DU?$char_traits@D@std@@@std@@QEAAAEAV01@M@Z
+                         100 ??6?$basic_ostream@DU?$char_traits@D@std@@@std@@QEAAAEAV01@I@Z
+                         28D ?_Xinvalid_argument@std@@YAXPEBD@Z
+                         104 ??6?$basic_ostream@DU?$char_traits@D@std@@@std@@QEAAAEAV01@N@Z
+                         10D ??6?$basic_ostream@DU?$char_traits@D@std@@@std@@QEAAAEAV01@_N@Z
+                         273 ?_Syserror_map@std@@YAPEBDH@Z
+                         285 ?_Winerror_map@std@@YAHH@Z
+                         102 ??6?$basic_ostream@DU?$char_traits@D@std@@@std@@QEAAAEAV01@K@Z
+                         5B3 _Thrd_hardware_concurrency
+                         4BE ?setp@?$basic_streambuf@DU?$char_traits@D@std@@@std@@IEAAXPEAD00@Z
+                         591 _Query_perf_frequency
+                         2A2 ?cerr@std@@3V?$basic_ostream@DU?$char_traits@D@std@@@1@A
+                         590 _Query_perf_counter
+                         10A ??6?$basic_ostream@DU?$char_traits@D@std@@@std@@QEAAAEAV01@PEBX@Z
+                         588 _Mtx_trylock
+                          A5 ??1_Lockit@std@@QEAA@XZ
+                          6D ??0_Lockit@std@@QEAA@H@Z
+                         242 ?_New_Locimp@_Locimp@locale@std@@CAPEAV123@AEBV123@@Z
+                         1D5 ?_Getgloballocale@locale@std@@CAPEAV_Locimp@12@XZ
+                         20F ?_Init@locale@std@@CAPEAV_Locimp@12@_N@Z
+                         3D1 ?id@?$ctype@_W@std@@2V0locale@2@A
+                         1EE ?_Id_cnt@id@locale@std@@0HA
+                         3C9 ?id@?$codecvt@DDU_Mbstatet@@@std@@2V0locale@2@A
+                         1AD ?_Fiopen@std@@YAPEAU_iobuf@@PEB_WHH@Z
+                         4CE ?setw@std@@YA?AU?$_Smanip@_J@1@_J@Z
+                         4B5 ?setbuf@?$basic_streambuf@DU?$char_traits@D@std@@@std@@MEAAPEAV12@PEAD_J@Z
+                         555 _Cnd_wait
+                         5CC _Xtime_get_ticks
+                         3C0 ?getloc@?$basic_streambuf@DU?$char_traits@D@std@@@std@@QEBA?AVlocale@2@XZ
+                         4CF ?sgetc@?$basic_streambuf@DU?$char_traits@D@std@@@std@@QEAAHXZ
+                         4D8 ?snextc@?$basic_streambuf@DU?$char_traits@D@std@@@std@@QEAAHXZ
+                         1F5 ?_Init@?$basic_streambuf@DU?$char_traits@D@std@@@std@@IEAAXXZ
+                         1F4 ?_Init@?$basic_streambuf@DU?$char_traits@D@std@@@std@@IEAAXPEAPEAD0PEAH001@Z
+                         219 ?_Ipfx@?$basic_istream@DU?$char_traits@D@std@@@std@@QEAA_N_N@Z
+                          35 ??0?$basic_streambuf@_WU?$char_traits@_W@std@@@std@@IEAA@XZ
+                         246 ?_Osfx@?$basic_ostream@_WU?$char_traits@_W@std@@@std@@QEAAXXZ
+                         36A ?flush@?$basic_ostream@_WU?$char_traits@_W@std@@@std@@QEAAAEAV12@XZ
+                         527 ?unshift@?$codecvt@DDU_Mbstatet@@@std@@QEBAHAEAU_Mbstatet@@PEAD1AEAPEAD@Z
+                         1B1 ?_Getcat@?$codecvt@DDU_Mbstatet@@@std@@SA_KPEAPEBVfacet@locale@2@PEBV42@@Z
+                          1A ??0?$basic_istream@DU?$char_traits@D@std@@@std@@QEAA@PEAV?$basic_streambuf@DU?$char_traits@D@std@@@1@_N@Z
+                         4C9 ?setstate@?$basic_ios@_WU?$char_traits@_W@std@@@std@@QEAAXH_N@Z
+                          10 ??0?$basic_ios@_WU?$char_traits@_W@std@@@std@@IEAA@XZ
+                         4E0 ?sputc@?$basic_streambuf@_WU?$char_traits@_W@std@@@std@@QEAAG_W@Z
+                         4E3 ?sputn@?$basic_streambuf@_WU?$char_traits@_W@std@@@std@@QEAA_JPEB_W_J@Z
+                          2B ??0?$basic_ostream@_WU?$char_traits@_W@std@@@std@@QEAA@PEAV?$basic_streambuf@_WU?$char_traits@_W@std@@@1@_N@Z
+                         12D ??6?$basic_ostream@_WU?$char_traits@_W@std@@@std@@QEAAAEAV01@_J@Z
+                          17 ??0?$basic_iostream@_WU?$char_traits@_W@std@@@std@@QEAA@PEAV?$basic_streambuf@_WU?$char_traits@_W@std@@@1@@Z
+                         3FA ?in@?$codecvt@DDU_Mbstatet@@@std@@QEBAHAEAU_Mbstatet@@PEBD1AEAPEBDPEAD3AEAPEAD@Z
+                         433 ?out@?$codecvt@DDU_Mbstatet@@@std@@QEBAHAEAU_Mbstatet@@PEBD1AEAPEBDPEAD3AEAPEAD@Z
+                         495 ?sbumpc@?$basic_streambuf@DU?$char_traits@D@std@@@std@@QEAAHXZ
+                          83 ??1?$basic_istream@DU?$char_traits@D@std@@@std@@UEAA@XZ
+                         48D ?read@?$basic_istream@DU?$char_traits@D@std@@@std@@QEAAAEAV12@PEAD_J@Z
+                         36E ?gcount@?$basic_istream@DU?$char_traits@D@std@@@std@@QEBA_JXZ
+                         108 ??6?$basic_ostream@DU?$char_traits@D@std@@@std@@QEAAAEAV01@P6AAEAVios_base@1@AEAV21@@Z@Z
+                         53F ?write@?$basic_ostream@DU?$char_traits@D@std@@@std@@QEAAAEAV12@PEBD_J@Z
+                          7F ??1?$basic_ios@_WU?$char_traits@_W@std@@@std@@UEAA@XZ
+                          8B ??1?$basic_streambuf@_WU?$char_traits@_W@std@@@std@@UEAA@XZ
+                         22A ?_Lock@?$basic_streambuf@_WU?$char_traits@_W@std@@@std@@UEAAXXZ
+                         281 ?_Unlock@?$basic_streambuf@_WU?$char_traits@_W@std@@@std@@UEAAXXZ
+                         4D7 ?showmanyc@?$basic_streambuf@_WU?$char_traits@_W@std@@@std@@MEAA_JXZ
+                         51D ?uflow@?$basic_streambuf@_WU?$char_traits@_W@std@@@std@@MEAAGXZ
+                         545 ?xsgetn@?$basic_streambuf@_WU?$char_traits@_W@std@@@std@@MEAA_JPEA_W_J@Z
+                         548 ?xsputn@?$basic_streambuf@_WU?$char_traits@_W@std@@@std@@MEAA_JPEB_W_J@Z
+                         4B7 ?setbuf@?$basic_streambuf@_WU?$char_traits@_W@std@@@std@@MEAAPEAV12@PEA_W_J@Z
+                         4FF ?sync@?$basic_streambuf@_WU?$char_traits@_W@std@@@std@@MEAAHXZ
+                         3F8 ?imbue@?$basic_streambuf@_WU?$char_traits@_W@std@@@std@@MEAAXAEBVlocale@2@@Z
+                          88 ??1?$basic_ostream@_WU?$char_traits@_W@std@@@std@@UEAA@XZ
+                         121 ??6?$basic_ostream@_WU?$char_traits@_W@std@@@std@@QEAAAEAV01@H@Z
+                         122 ??6?$basic_ostream@_WU?$char_traits@_W@std@@@std@@QEAAAEAV01@I@Z
+                          82 ??1?$basic_iostream@_WU?$char_traits@_W@std@@@std@@UEAA@XZ
+                          B1 ??4?$_Yarn@D@std@@QEAAAEAV01@PEBD@Z
+                         3C3 ?getloc@ios_base@std@@QEBA?AVlocale@2@XZ
+                         4B8 ?setf@ios_base@std@@QEAAHH@Z
+                         130 ??7ios_base@std@@QEBA_NXZ
+                         132 ??Bios_base@std@@QEBA_NXZ
+                         1B8 ?_Getcat@?$ctype@_W@std@@SA_KPEAPEBVfacet@locale@2@PEBV42@@Z
+                         53C ?widen@?$ctype@_W@std@@QEBA_WD@Z
+                          90 ??1?$codecvt@_WDU_Mbstatet@@@std@@MEAA@XZ
+                          41 ??0?$codecvt@_WDU_Mbstatet@@@std@@QEAA@_K@Z
+                         437 ?out@?$codecvt@_WDU_Mbstatet@@@std@@QEBAHAEAU_Mbstatet@@PEB_W1AEAPEB_WPEAD3AEAPEAD@Z
+                         29D ?always_noconv@codecvt_base@std@@QEBA_NXZ
+                         192 ?_Addfac@_Locimp@locale@std@@AEAAXPEAVfacet@23@_K@Z
+                         19E ?_Decref@facet@locale@std@@UEAAPEAV_Facet_base@3@XZ
+                         1F2 ?_Incref@facet@locale@std@@UEAAXXZ
+                         552 _Cnd_signal
+                         54E _Cnd_do_broadcast_at_thread_exit
+                         5B4 _Thrd_id
+                         5B5 _Thrd_join
+                         54B _Cnd_broadcast
+                         2A4 ?classic@locale@std@@SAAEBV12@XZ
+                         3F3 ?imbue@?$basic_ios@DU?$char_traits@D@std@@@std@@QEAA?AVlocale@2@AEBV32@@Z
+                         43B ?pbackfail@?$basic_streambuf@DU?$char_traits@D@std@@@std@@MEAAHH@Z
+                         520 ?underflow@?$basic_streambuf@DU?$char_traits@D@std@@@std@@MEAAHXZ
+                         4A4 ?seekoff@?$basic_streambuf@DU?$char_traits@D@std@@@std@@MEAA?AV?$fpos@U_Mbstatet@@@2@_JHH@Z
+                         4AD ?seekpos@?$basic_streambuf@DU?$char_traits@D@std@@@std@@MEAA?AV?$fpos@U_Mbstatet@@@2@V32@H@Z
+                         16F ??_D?$basic_ostream@DU?$char_traits@D@std@@@std@@QEAAXXZ
+                         534 ?widen@?$basic_ios@DU?$char_traits@D@std@@@std@@QEBADD@Z
+                         3CF ?id@?$ctype@D@std@@2V0locale@2@A
+                         4C4 ?setprecision@std@@YA?AU?$_Smanip@_J@1@_J@Z
+                          D7 ??5?$basic_istream@DU?$char_traits@D@std@@@std@@QEAAAEAV01@P6AAEAV01@AEAV01@@Z@Z
+                          D4 ??5?$basic_istream@DU?$char_traits@D@std@@@std@@QEAAAEAV01@AEA_J@Z
+                          D1 ??5?$basic_istream@DU?$char_traits@D@std@@@std@@QEAAAEAV01@AEAN@Z
+                         29E ?bad@ios_base@std@@QEBA_NXZ
+                         358 ?eof@ios_base@std@@QEBA_NXZ
+                         1B6 ?_Getcat@?$ctype@D@std@@SA_KPEAPEBVfacet@locale@2@PEBV42@@Z
+                         2B4 ?cout@std@@3V?$basic_ostream@DU?$char_traits@D@std@@@1@A
+                         461 ?put@?$basic_ostream@DU?$char_traits@D@std@@@std@@QEAAAEAV12@D@Z
+                         2A6 ?clear@?$basic_ios@DU?$char_traits@D@std@@@std@@QEAAXH_N@Z
+                         106 ??6?$basic_ostream@DU?$char_traits@D@std@@@std@@QEAAAEAV01@P6AAEAV01@AEAV01@@Z@Z
+                         506 ?tellp@?$basic_ostream@DU?$char_traits@D@std@@@std@@QEAA?AV?$fpos@U_Mbstatet@@@2@XZ
+                         57D _Mbrtowc
+                         3EF ?id@?$time_put@_WV?$ostreambuf_iterator@_WU?$char_traits@_W@std@@@std@@@std@@2V0locale@2@A
+                         3E9 ?id@?$numpunct@_W@std@@2V0locale@2@A
+                         1C4 ?_Getcat@?$time_put@_WV?$ostreambuf_iterator@_WU?$char_traits@_W@std@@@std@@@std@@SA_KPEAPEBVfacet@locale@2@PEBV42@@Z
+                         481 ?put@?$time_put@_WV?$ostreambuf_iterator@_WU?$char_traits@_W@std@@@std@@@std@@QEBA?AV?$ostreambuf_iterator@_WU?$char_traits@_W@std@@@2@V32@AEAVios_base@2@_WPEBUtm@@PEB_W4@Z
+                         3F5 ?imbue@?$basic_ios@_WU?$char_traits@_W@std@@@std@@QEAA?AVlocale@2@AEBV32@@Z
+                          AB ??1facet@locale@std@@MEAA@XZ
+                          75 ??0facet@locale@std@@IEAA@_K@Z
+                         1E1 ?_Gettrue@_Locinfo@std@@QEBAPEBDXZ
+                         1CB ?_Getfalse@_Locinfo@std@@QEBAPEBDXZ
+                          A4 ??1_Locinfo@std@@QEAA@XZ
+                          6C ??0_Locinfo@std@@QEAA@PEBD@Z
+                          FE ??6?$basic_ostream@DU?$char_traits@D@std@@@std@@QEAAAEAV01@G@Z
+                         124 ??6?$basic_ostream@_WU?$char_traits@_W@std@@@std@@QEAAAEAV01@K@Z
+                         531 ?wclog@std@@3V?$basic_ostream@_WU?$char_traits@_W@std@@@1@A
+                         1AB ?_Fiopen@std@@YAPEAU_iobuf@@PEBDHH@Z
+                         5A9 _Strxfrm
+                         291 ?_Xregex_error@std@@YAXW4error_type@regex_constants@1@@Z
+                         3CC ?id@?$collate@D@std@@2V0locale@2@A
+                         5A8 _Strcoll
+                         510 ?tolower@?$ctype@D@std@@QEBAPEBDPEADPEBD@Z
+                         50F ?tolower@?$ctype@D@std@@QEBADD@Z
+                         1C6 ?_Getcoll@_Locinfo@std@@QEBA?AU_Collvec@@XZ
+                         109 ??6?$basic_ostream@DU?$char_traits@D@std@@@std@@QEAAAEAV01@PEAV?$basic_streambuf@DU?$char_traits@D@std@@@1@@Z
+                         5B8 _Thrd_yield
+                         486 ?rdbuf@?$basic_ios@DU?$char_traits@D@std@@@std@@QEAAPEAV?$basic_streambuf@DU?$char_traits@D@std@@@2@PEAV32@@Z
+                         438 ?overflow@?$basic_streambuf@DU?$char_traits@D@std@@@std@@MEAAHH@Z
+                         3F6 ?imbue@?$basic_streambuf@DU?$char_traits@D@std@@@std@@MEAAXAEBVlocale@2@@Z
+                          89 ??1?$basic_streambuf@DU?$char_traits@D@std@@@std@@UEAA@XZ
+                         4BA ?setg@?$basic_streambuf@DU?$char_traits@D@std@@@std@@IEAAXPEAD00@Z
+                         4BF ?setp@?$basic_streambuf@DU?$char_traits@D@std@@@std@@IEAAXPEAD0@Z
+                          7D ??1?$basic_ios@DU?$char_traits@D@std@@@std@@UEAA@XZ
+                          FF ??6?$basic_ostream@DU?$char_traits@D@std@@@std@@QEAAAEAV01@H@Z
+                         28F ?_Xout_of_range@std@@YAXPEBD@Z
+                         228 ?_Lock@?$basic_streambuf@DU?$char_traits@D@std@@@std@@UEAAXXZ
+                         368 ?flush@?$basic_ostream@DU?$char_traits@D@std@@@std@@QEAAAEAV12@XZ
+                         27F ?_Unlock@?$basic_streambuf@DU?$char_traits@D@std@@@std@@UEAAXXZ
+                         51F ?uncaught_exceptions@std@@YAHXZ
+                         3C5 ?good@ios_base@std@@QEBA_NXZ
+                         4FD ?sync@?$basic_streambuf@DU?$char_traits@D@std@@@std@@MEAAHXZ
+                         244 ?_Osfx@?$basic_ostream@DU?$char_traits@D@std@@@std@@QEAAXXZ
+                         546 ?xsputn@?$basic_streambuf@DU?$char_traits@D@std@@@std@@MEAA_JPEBD_J@Z
+                         4E1 ?sputn@?$basic_streambuf@DU?$char_traits@D@std@@@std@@QEAA_JPEBD_J@Z
+                         4DE ?sputc@?$basic_streambuf@DU?$char_traits@D@std@@@std@@QEAAHD@Z
+                         487 ?rdbuf@?$basic_ios@DU?$char_traits@D@std@@@std@@QEBAPEAV?$basic_streambuf@DU?$char_traits@D@std@@@2@XZ
+                         4C5 ?setstate@?$basic_ios@DU?$char_traits@D@std@@@std@@QEAAXH_N@Z
+                         43E ?pbase@?$basic_streambuf@DU?$char_traits@D@std@@@std@@IEBAPEADXZ
+                         447 ?pptr@?$basic_streambuf@DU?$char_traits@D@std@@@std@@IEBAPEADXZ
+                         359 ?epptr@?$basic_streambuf@DU?$char_traits@D@std@@@std@@IEBAPEADXZ
+                         3C6 ?gptr@?$basic_streambuf@DU?$char_traits@D@std@@@std@@IEBAPEADXZ
+                         34D ?eback@?$basic_streambuf@DU?$char_traits@D@std@@@std@@IEBAPEADXZ
+                         350 ?egptr@?$basic_streambuf@DU?$char_traits@D@std@@@std@@IEBAPEADXZ
+                         28E ?_Xlength_error@std@@YAXPEBD@Z
+                         1C8 ?_Getcvt@_Locinfo@std@@QEBA?AU_Cvtvec@@XZ
+                         28B ?_Xbad_alloc@std@@YAXXZ
+                         543 ?xsgetn@?$basic_streambuf@DU?$char_traits@D@std@@@std@@MEAA_JPEAD_J@Z
+                         3CB ?id@?$codecvt@_WDU_Mbstatet@@@std@@2V0locale@2@A
+
+    MSVCP140_1.dll
+             180FE3980 Import Address Table
+             1812C1BF0 Import Name Table
+                     0 time date stamp
+                     0 Index of first forwarder reference
+
+                           0 _Aligned_get_default_resource
+
+    api-ms-win-core-path-l1-1-0.dll
+             180FE3A60 Import Address Table
+             1812C1CD0 Import Name Table
+                     0 time date stamp
+                     0 Index of first forwarder reference
+
+                          10 PathCchRemoveFileSpec
+                           D PathCchRemoveBackslash
+
+    dbghelp.dll
+             180FE3F58 Import Address Table
+             1812C21C8 Import Name Table
+                     0 time date stamp
+                     0 Index of first forwarder reference
+
+                          5A SymFromAddr
+                          14 ImageDirectoryEntryToData
+
+    SETUPAPI.dll
+             180FE3990 Import Address Table
+             1812C1C00 Import Name Table
+                     0 time date stamp
+                     0 Index of first forwarder reference
+
+                         13D SetupDiDestroyDeviceInfoList
+                         151 SetupDiGetClassDevsA
+                         191 SetupDiOpenDevRegKey
+                         140 SetupDiEnumDeviceInfo
+                         172 SetupDiGetDeviceRegistryPropertyW
+
+    dxgi.dll
+             180FE3F70 Import Address Table
+             1812C21E0 Import Name Table
+                     0 time date stamp
+                     0 Index of first forwarder reference
+
+                           5 CreateDXGIFactory2
+
+    VCRUNTIME140_1.dll
+             180FE3A50 Import Address Table
+             1812C1CC0 Import Name Table
+                     0 time date stamp
+                     0 Index of first forwarder reference
+
+                           0 __CxxFrameHandler4
+
+    VCRUNTIME140.dll
+             180FE39C0 Import Address Table
+             1812C1C30 Import Name Table
+                     0 time date stamp
+                     0 Index of first forwarder reference
+
+                          23 __std_terminate
+                          22 __std_exception_destroy
+                          25 __std_type_info_destroy_list
+                          1C __current_exception_context
+                          21 __std_exception_copy
+                          1B __current_exception
+                          24 __std_type_info_compare
+                          36 _purecall
+                           8 __C_specific_handler
+                          3B memcmp
+                          45 wcsrchr
+                          3A memchr
+                          40 strchr
+                           1 _CxxThrowException
+                          3C memcpy
+                          3E memset
+                          3D memmove
+
+    api-ms-win-crt-heap-l1-1-0.dll
+             180FE3B08 Import Address Table
+             1812C1D78 Import Name Table
+                     0 time date stamp
+                     0 Index of first forwarder reference
+
+                          18 free
+                           0 _aligned_free
+                           1 _aligned_malloc
+                          1A realloc
+                           8 _callnewh
+                          17 calloc
+                          19 malloc
+
+    api-ms-win-crt-runtime-l1-1-0.dll
+             180FE3D30 Import Address Table
+             1812C1FA0 Import Name Table
+                     0 time date stamp
+                     0 Index of first forwarder reference
+
+                          3F _seh_filter_dll
+                          18 _configure_narrow_argv
+                          33 _initialize_narrow_environment
+                          34 _initialize_onexit_table
+                          3C _register_onexit_function
+                          22 _execute_onexit_table
+                          1E _crt_atexit
+                          16 _cexit
+                          36 _initterm
+                          37 _initterm_e
+                          3A _invoke_watson
+                           1 __doserrno
+                          23 _exit
+                          67 terminate
+                          44 _set_doserrno
+                          21 _errno
+                          45 _set_errno
+                          65 strerror_s
+                          54 abort
+                          38 _invalid_parameter_noinfo
+                          64 strerror
+                          14 _beginthreadex
+
+    api-ms-win-crt-math-l1-1-0.dll
+             180FE3B70 Import Address Table
+             1812C1DE0 Import Name Table
+                     0 time date stamp
+                     0 Index of first forwarder reference
+
+                          50 asinf
+                          57 atanf
+                          90 cos
+                          91 cosf
+                          93 coshf
+                          D9 llroundl
+                          B2 exp
+                          B6 expf
+                          BF floorf
+                          3C _ldsign
+                          C1 fmaf
+                          C9 fmod
+                          CA fmodf
+                          DA log
+                          DB log10
+                          E0 log2
+                          E6 logf
+                          FE pow
+                          FF powf
+                         112 sin
+                          F2 nearbyint
+                          25 _fdsign
+                         10A roundf
+                          F3 nearbyintf
+                          4B acosf
+                          7D ceilf
+                          7C ceil
+                         113 sinf
+                          D0 ldexp
+                         115 sinhf
+                          10 _dclass
+                          1D _fdclass
+                          BE floor
+                         116 sqrt
+                         117 sqrtf
+                          C3 fmax
+                         106 rint
+                         107 rintf
+                          8D copysign
+                          52 asinhf
+                         11B tanhf
+                          4D acoshf
+                          59 atanhf
+                         10F scalbn
+                          CD ilogb
+                         110 scalbnf
+                          CE ilogbf
+                         119 tanf
+                          CB frexp
+                          36 _ldclass
+                         101 remainderf
+                          DE log1pf
+                         109 round
+                         11A tanh
+                          17 _dsign
+
+    api-ms-win-crt-stdio-l1-1-0.dll
+             180FE3DE8 Import Address Table
+             1812C2058 Import Name Table
+                     0 time date stamp
+                     0 Index of first forwarder reference
+
+                          6B _write
+                           0 __acrt_iob_func
+                           3 __stdio_common_vfprintf
+                          52 _read
+                           D __stdio_common_vsprintf
+                          77 fflush
+                          6E _wsopen_s
+                          11 __stdio_common_vswprintf
+                          17 _close
+                          5A _sopen_s
+                           F __stdio_common_vsprintf_s
+                          7F fputc
+                          74 fclose
+                          78 fgetc
+                           B __stdio_common_vsnprintf_s
+                          8A fwrite
+                          79 fgetpos
+                          98 setvbuf
+                          9D ungetc
+                          88 fsetpos
+                          83 fread
+                          2F _fseeki64
+                          39 _get_stream_buffer_pointers
+
+    api-ms-win-crt-convert-l1-1-0.dll
+             180FE3A78 Import Address Table
+             1812C1CE8 Import Name Table
+                     0 time date stamp
+                     0 Index of first forwarder reference
+
+                          63 strtoll
+                          5E strtod
+                          5F strtof
+                          50 atoi
+                          65 strtoull
+                          1F _strtod_l
+                          73 wcstoul
+                          61 strtol
+                          20 _strtof_l
+
+    api-ms-win-crt-string-l1-1-0.dll
+             180FE3EA8 Import Address Table
+             1812C2118 Import Name Table
+                     0 time date stamp
+                     0 Index of first forwarder reference
+
+                          97 tolower
+                          46 _towlower_l
+                          6E isspace
+                          47 _towupper_l
+                          86 strcmp
+                          91 strnlen
+                          98 toupper
+                          8F strncpy
+                          68 isdigit
+                          A3 wcslen
+                          8B strlen
+                          9A towlower
+                          8E strncmp
+                          65 isalpha
+                          4A _wcsicmp
+
+    api-ms-win-crt-locale-l1-1-0.dll
+             180FE3B48 Import Address Table
+             1812C1DB8 Import Name Table
+                     0 time date stamp
+                     0 Index of first forwarder reference
+
+                          12 localeconv
+                           A _free_locale
+                           9 _create_locale
+                           0 ___lc_codepage_func
+
+    api-ms-win-crt-time-l1-1-0.dll
+             180FE3F28 Import Address Table
+             1812C2198 Import Name Table
+                     0 time date stamp
+                     0 Index of first forwarder reference
+
+                          24 _localtime64_s
+                          28 _mktime64
+                          47 wcsftime
+                          11 _difftime64
+                          20 _gmtime64_s
+
+    api-ms-win-crt-filesystem-l1-1-0.dll
+             180FE3AE0 Import Address Table
+             1812C1D50 Import Name Table
+                     0 time date stamp
+                     0 Index of first forwarder reference
+
+                          24 _unlock_file
+                          16 _lock_file
+                          11 _fstat64i32
+                          3F remove
+
+    api-ms-win-crt-environment-l1-1-0.dll
+             180FE3AC8 Import Address Table
+             1812C1D38 Import Name Table
+                     0 time date stamp
+                     0 Index of first forwarder reference
+
+                          11 getenv_s
+                          10 getenv
+
+  Section contains the following delay load imports:
+
+    SHELL32.dll
+              00000001 Characteristics
+      000000018132BBB8 Address of HMODULE
+      000000018139E000 Import Address Table
+      00000001812C0F00 Import Name Table
+      00000001812C0F28 Bound Import Name Table
+      0000000000000000 Unload Import Name Table
+                     0 time date stamp
+
+                                    0000000180F8F066     9 CommandLineToArgvW
+
+  Summary
+
+       6A000 .data
+        1000 .didat
+       6D000 .pdata
+      2E4000 .rdata
+        F000 .reloc
+        1000 .rsrc
+      FE2000 .text
+        1000 _RDATA

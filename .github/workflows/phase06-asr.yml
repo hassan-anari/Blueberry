@@ -136,7 +136,11 @@ jobs:
           echo "exports of bb_asr.dll:" | tee -a evidence/dll_imports.txt
           objdump -p engines/asr/target/release/bb_asr.dll | sed -n '/Ordinal\/Name Pointer/,/^$/p' | tee -a evidence/dll_imports.txt
           test $bad = 0
-          test "$(objdump -p engines/asr/target/release/bb_asr.dll | sed -n '/Ordinal\/Name Pointer/,/^$/p' | grep -c '\]')" = 1
+          # exactly one export, bbf_module_entry (export lines look like "[   0] +base[   1]  0000 bbf_module_entry")
+          n=$(objdump -p engines/asr/target/release/bb_asr.dll | sed -n '/Ordinal\/Name Pointer/,/^$/p' | grep -c '+base\[')
+          echo "exports=$n" | tee -a evidence/dll_imports.txt
+          test "$n" = 1
+          objdump -p engines/asr/target/release/bb_asr.dll | grep '+base\[ *1\] *[0-9a-f]* bbf_module_entry' > /dev/null
 
       - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
         with:

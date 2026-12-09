@@ -1,0 +1,181 @@
+# PH06-GH01 Media -> ASR native integration: adapter unit tests (Linux + Windows) and end-to-end Windows x64 acceptance
+# over the PINNED engineering packages (never rebuilt here):
+#   module.media 1.0.2 + runtime.ffmpeg-min 8.1.4-bb.3  <- Media PR #39 run 48328783730 (G-MEDIA-packages-win64)
+#   module.asr 1.0.0                                    <- ASR PR #46 run 48327097364 (phase06-asr-win64-test-artifact)
+#   ASR model packages: rebuilt from the pinned upstream weights by the UNMODIFIED ASR make_packages.py (5e617c8),
+#                       compared byte for byte with the archives ASR run 48327097364 tested; never uploaded.
+# Fixtures: FLEURS fa_ir speech (asr-fixtures of run 48327097364, CC BY 4.0) + synthetic ramps, generated with the
+# SHA-256-pinned test-only BtbN FFmpeg CLI also used by Media QA; Media QA03 fixtures from the unmodified QA generator
+# (PR #44 000e614a). Engineering/test only: no activation, no publication, no production trust.
+name: phase06-media-asr
+
+on:
+  push:
+    branches: [phase06/media-asr-integration]
+    paths:
+      - "integrations/media_asr/**"
+      - ".github/workflows/phase06-media-asr.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: phase06-media-asr-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  actions: read
+
+env:
+  PYTHONIOENCODING: utf-8
+  MEDIA_RUN: "48328783730"
+  ASR_RUN: "48327097364"
+  ASR_SHA: 5e617c89fdbe01d1513b459e30baa05d6e87235a
+  QA_SHA: 000e614a5cfdb188a3322bff369c37c99fe5738d
+  FFREF_URL: https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-12-03-12-48/ffmpeg-n8.1.4-win64-lgpl-shared-8.1.zip
+  FFREF_SHA256: 9b5b520180e6b356a4b8d56ec350fb48d6bb648caaedc5a156dfdbba8a0b5f1f
+  FFREF_DIRNAME: ffmpeg-n8.1.4-win64-lgpl-shared-8.1
+
+jobs:
+  unit-linux:
+    name: Adapter unit tests (Linux, ASan + UBSan, -Werror)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+      - name: gcc + clang, sanitizers
+        run: |
+          set -e
+          cd integrations/media_asr
+          for c in gcc clang; do
+            $c -std=c11 -O1 -g -Wall -Wextra -Wpedantic -Werror -fsanitize=address,undefined -fno-sanitize-recover=all \
+               -Iinclude -I../../contracts/v1/native -I../../include src/bb_media_pcm.c tests/unit/mpcm_unit.c -o /tmp/mpcm_$c
+            /tmp/mpcm_$c | tee /tmp/unit_$c.txt
+          done
+          gcc -std=c11 -O2 -Wall -Wextra -Werror -D_GNU_SOURCE -Iinclude -Ihost -I../../contracts/v1/native -I../../include \
+              host/gh_e2e.c host/gh_plat.c src/bb_media_pcm.c -o /tmp/gh_e2e -ldl -lpthread -lm
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        with:
+          name: phase06-media-asr-unit-linux
+          path: /tmp/unit_*.txt
+
+  windows:
+    name: Windows x64 end-to-end (pinned Media + ASR packages, real models)
+    runs-on: windows-2025
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+      - name: Source SHA and machine
+        run: |
+          New-Item -ItemType Directory -Force ev | Out-Null
+          "source_sha=$env:GITHUB_SHA run=${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }} attempt=${{ github.run_attempt }}" | Tee-Object ev\run.txt
+          Get-CimInstance Win32_Processor | Select-Object Name, NumberOfCores, NumberOfLogicalProcessors, MaxClockSpeed | Format-List | Out-File ev\ci_machine.txt
+          Get-CimInstance Win32_OperatingSystem | Select-Object Caption, Version, TotalVisibleMemorySize | Format-List | Out-File -Append ev\ci_machine.txt
+          Get-Content ev\ci_machine.txt
+      - name: Pinned Media packages (run 48328783730)
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
+        with:
+          name: G-MEDIA-packages-win64
+          path: art/media
+          run-id: ${{ env.MEDIA_RUN }}
+          github-token: ${{ github.token }}
+      - name: Pinned ASR test artifact (run 48327097364)
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
+        with:
+          name: phase06-asr-win64-test-artifact
+          path: art/asr
+          run-id: ${{ env.ASR_RUN }}
+          github-token: ${{ github.token }}
+      - name: Rights-cleared Persian speech (asr-fixtures of run 48327097364)
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
+        with:
+          name: asr-fixtures
+          path: asrfx
+          run-id: ${{ env.ASR_RUN }}
+          github-token: ${{ github.token }}
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065   # v5.6.0
+        with:
+          python-version: "3.12"
+      - name: Test tooling (pinned, never shipped)
+        run: python -m pip install -q jsonschema==4.26.0 referencing==0.37.0 cryptography==51.0.1
+      - name: Verify pinned engine packages and lay out the store (no rebuild)
+        run: |
+          python integrations/media_asr/tests/verify_inputs.py --pins integrations/media_asr/tests/pins.json --media-art art/media `
+            --asr-art art/asr --store C:\gh\pkg --evidence ev\inputs 2>&1 | Tee-Object ev\verify_inputs.txt
+          if ($LASTEXITCODE -ne 0) { throw "pinned input verification failed" }
+      - name: ASR packaging tooling at the tested ASR revision (read-only, unmodified)
+        run: |
+          git fetch --no-tags --depth=1 origin $env:ASR_SHA $env:QA_SHA
+          git archive --format=zip -o C:\asrpkg.zip $env:ASR_SHA engines/asr/packaging
+          Expand-Archive C:\asrpkg.zip -DestinationPath C:\asrsrc
+          git show "${env:QA_SHA}:qa/phase06/media/tools/qa_fixtures.py" | Out-File -Encoding utf8NoBOM C:\qa_fixtures.py
+          (Get-FileHash C:\qa_fixtures.py -Algorithm SHA256).Hash | Tee-Object ev\qa_fixtures_py_sha256.txt
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: mcache
+          key: asr-models-${{ env.ASR_SHA }}
+      - name: Model files from their pinned upstream revisions + model packages (unmodified ASR make_packages.py)
+        run: |
+          $mp = "C:\asrsrc\engines\asr\packaging\make_packages.py"
+          python $mp fetch --cache mcache 2>&1 | Tee-Object ev\models_fetch.txt
+          if ($LASTEXITCODE -ne 0) { throw "model fetch/verify failed" }
+          python $mp build --cache mcache --module C:\gh\pkg\store\module.asr\1.0.0\payload\bb_asr.dll --out C:\mdist `
+            --source-sha $env:ASR_SHA --run-url "${{ github.server_url }}/${{ github.repository }}/actions/runs/$env:ASR_RUN" 2>&1 | Tee-Object ev\models_build.txt
+          if ($LASTEXITCODE -ne 0) { throw "model packaging failed" }
+          python integrations/media_asr/tests/verify_inputs.py --pins integrations/media_asr/tests/pins.json --media-art art/media `
+            --asr-art art/asr --store C:\gh\pkg --evidence ev\inputs --models-dist C:\mdist 2>&1 | Tee-Object ev\verify_inputs_models.txt
+          if ($LASTEXITCODE -ne 0) { throw "model package verification failed" }
+          Get-ChildItem -Recurse C:\gh\pkg\store -Directory -Depth 1 | ForEach-Object { $_.FullName } | Tee-Object ev\store_layout.txt
+      - name: Reference FFmpeg (test-only fixture generator, SHA-256 pinned)
+        run: |
+          Invoke-WebRequest -Uri $env:FFREF_URL -OutFile ffref.zip -UseBasicParsing
+          $h = (Get-FileHash ffref.zip -Algorithm SHA256).Hash.ToLower()
+          if ($h -ne $env:FFREF_SHA256) { throw "reference FFmpeg checksum mismatch: $h" }
+          Expand-Archive ffref.zip -DestinationPath C:\ffref
+      - name: Fixtures (GH speech/ramps + Media QA03 generator, unmodified)
+        run: |
+          $ff = "C:\ffref\$env:FFREF_DIRNAME\bin\ffmpeg.exe"
+          python integrations/media_asr/tests/gen_fixtures.py $ff asrfx C:\ghfx 2>&1 | Tee-Object ev\gen_fixtures.txt
+          if ($LASTEXITCODE -ne 0) { throw "GH fixture generation failed" }
+          python C:\qa_fixtures.py $ff C:\qafx 2>&1 | Select-Object -Last 5 | Tee-Object ev\qa_fixtures.txt
+          if (-not (Test-Path C:\qafx\overlap_ramp.mkv)) { throw "QA fixtures missing" }
+          Copy-Item C:\ghfx\fixtures.json ev\
+          Copy-Item C:\qafx\qa_fixtures.json ev\
+          Get-ChildItem C:\ghfx, C:\qafx -File | ForEach-Object { "{0}  {1}  {2}" -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower(), $_.Length, $_.Name } | Out-File ev\fixture_sha256.txt
+      - name: Build adapter unit tests + engineering host (MSVC, C11, /W4 /WX)
+        run: |
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath
+          New-Item -ItemType Directory -Force C:\ghb | Out-Null
+          $i = "/Iintegrations\media_asr\include /Iintegrations\media_asr\host /Icontracts\v1\native /Iinclude"
+          $f = "/nologo /O2 /W4 /WX /std:c11 /utf-8 /D_CRT_SECURE_NO_WARNINGS"
+          cmd /c "`"$vs\VC\Auxiliary\Build\vcvars64.bat`" >nul && cl $f $i integrations\media_asr\src\bb_media_pcm.c integrations\media_asr\tests\unit\mpcm_unit.c /Fo:C:\ghb\ /Fe:C:\ghb\mpcm_unit.exe && cl $f $i integrations\media_asr\host\gh_e2e.c integrations\media_asr\host\gh_plat.c integrations\media_asr\src\bb_media_pcm.c /Fo:C:\ghb\ /Fe:C:\ghb\gh_e2e.exe psapi.lib && cl 2>&1 | findstr /i version" | Tee-Object ev\build.txt
+          if (-not (Test-Path C:\ghb\gh_e2e.exe) -or -not (Test-Path C:\ghb\mpcm_unit.exe)) { throw "build failed" }
+      - name: Adapter unit tests (Windows)
+        run: |
+          C:\ghb\mpcm_unit.exe | Tee-Object ev\unit_windows.txt
+          if ($LASTEXITCODE -ne 0) { throw "unit tests failed" }
+      - name: End-to-end Media -> adapter -> ASR (real packages, real models)
+        run: |
+          $s = "C:\gh\pkg\store"
+          python integrations/media_asr/tests/run_e2e.py --host C:\ghb\gh_e2e.exe --media "$s\module.media\1.0.2\payload\bb_media.dll" `
+            --runtime "$s\runtime.ffmpeg-min\8.1.4-bb.3\payload\bin" --asr "$s\module.asr\1.0.0\payload\bb_asr.dll" --packages C:\gh\pkg `
+            --fx C:\ghfx --qafx C:\qafx --out C:\e2e 2>&1 | Tee-Object ev\e2e_stdout.txt
+          $e = $LASTEXITCODE
+          Copy-Item C:\e2e\results.json, C:\e2e\results.md ev\ -ErrorAction SilentlyContinue
+          New-Item -ItemType Directory -Force ev\runs | Out-Null
+          Copy-Item C:\e2e\runs\* ev\runs\
+          if (Test-Path C:\e2e\results.md) { Get-Content C:\e2e\results.md | Out-File -Append $env:GITHUB_STEP_SUMMARY }
+          if ($e -ne 0) { throw "end-to-end acceptance failed" }
+      - name: No model weights in the evidence
+        if: always()
+        run: |
+          $w = Get-ChildItem -Recurse ev -Include *.tzf, *.onnx, *.gz, *.bin -ErrorAction SilentlyContinue
+          if ($w) { $w | ForEach-Object { $_.FullName }; throw "model weights must never be uploaded" }
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with:
+          name: phase06-media-asr-win64-evidence
+          path: ev
+          retention-days: 30

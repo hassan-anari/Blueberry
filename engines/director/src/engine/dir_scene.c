@@ -1,6 +1,7 @@
 /* Canonical scene: parse, validate, serialise (see dir_scene.h). C99. */
 #include "dir_scene.h"
 #include "../core/bb3d_json.h"
+#include <ctype.h>
 #include <math.h>
 #include <stdarg.h>
 #include <stdio.h>
@@ -52,6 +53,33 @@ int dir_is_package_id(const char *s) {              /* ^[a-z0-9._-]{1,128}$ */
     size_t n = s ? strlen(s) : 0, i;
     if (n < 1 || n > 128) return 0;
     for (i = 0; i < n; i++) { char c = s[i]; if (!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '.' || c == '_' || c == '-')) return 0; }
+    return 1;
+}
+/* Engine safety bounds for untrusted scenes (M6). The contract leaves positions/rotations unbounded; values far
+ * outside any plausible set would overflow the renderer's math, so they are reported as `out_of_bounds` issues.
+ * These are engine diagnostics, not contract fields (DIRECTOR_ENGINE.md, "Engine semantic checks"). */
+#define DIR_COORD_LIMIT 1000.0   /* metres, any axis, objects and cameras (room is at most 100 m) */
+#define DIR_ROT_LIMIT 3600.0     /* degrees, any axis */
+/* exact SemVer 2.0.0 version (no ranges, no 'v' prefix, no leading zeros) — an asset pin names one immutable revision */
+int dir_is_exact_version(const char *s) {
+    int part, n, numeric, section = 0;   /* section 0 = core, 1 = pre-release, 2 = build */
+    for (part = 0; part < 3; part++) {
+        if (!isdigit((unsigned char)*s)) return 0;
+        if (*s == '0' && isdigit((unsigned char)s[1])) return 0;
+        while (isdigit((unsigned char)*s)) s++;
+        if (part < 2) { if (*s != '.') return 0; s++; }
+    }
+    while (*s) {
+        if (*s == '-' && section == 0) section = 1;
+        else if (*s == '+' && section < 2) section = 2;
+        else if (*s == '.' && section > 0) { /* next identifier in the same section */ }
+        else return 0;
+        s++;
+        for (n = 0, numeric = 1; isalnum((unsigned char)s[n]) || s[n] == '-'; n++) if (!isdigit((unsigned char)s[n])) numeric = 0;
+        if (n == 0) return 0;
+        if (section == 1 && numeric && n > 1 && s[0] == '0') return 0;
+        s += n;
+    }
     return 1;
 }
 int dir_is_sha256(const char *s) {
@@ -113,6 +141,11 @@ static int get_int(pctx *c, const bj_node *n, const char *p, int64_t lo, int64_t
     if (n->num < (double)lo || n->num > (double)hi) { dir_issue_add(c->is, p, "range", "%.17g outside [%lld, %lld]", n->num, (long long)lo, (long long)hi); return -1; }
     *out = (int64_t)n->num;
     return 0;
+}
+static void check_bounds(pctx *c, const char *ptr, const char *key, const double v[3], double lim) {
+    char p[600], pi[620]; int i;
+    ptr_join(p, sizeof p, ptr, key);
+    for (i = 0; i < 3; i++) if (!(fabs(v[i]) <= lim)) { ptr_idx(pi, sizeof pi, p, i); dir_issue_add(c->is, pi, "out_of_bounds", "%.17g outside [-%g, %g]", v[i], lim, lim); }
 }
 static int get_vec3(pctx *c, const bj_node *o, const char *key, const char *ptr, double out[3], int unit_range) {
     char p[600], pi[620]; const bj_node *a = want(c, o, key, BJ_ARR, ptr, p, sizeof p); int i, bad = 0;
@@ -223,8 +256,8 @@ static void parse_object(pctx *c, const bj_node *n, const char *p, dir_object *o
             dir_issue_add(c->is, q, "pattern", "asset must be a catalogue id ^[a-z][a-z0-9_]{0,63}$ (never a path or URL)");
         else snprintf(o->asset, sizeof o->asset, "%s", e->str);
     }
-    get_vec3(c, n, "pos", p, o->pos, 0);
-    get_vec3(c, n, "rot", p, o->rot, 0);
+    if (get_vec3(c, n, "pos", p, o->pos, 0) == 0) check_bounds(c, p, "pos", o->pos, DIR_COORD_LIMIT);
+    if (get_vec3(c, n, "rot", p, o->rot, 0) == 0) check_bounds(c, p, "rot", o->rot, DIR_ROT_LIMIT);
     if (get_vec3(c, n, "scale", p, o->scale, 0) == 0) {
         int i;
         for (i = 0; i < 3; i++) if (!(o->scale[i] > 0) || o->scale[i] > 100) {
@@ -254,8 +287,8 @@ static void parse_shot(pctx *c, const bj_node *n, const char *p, dir_shot *sh) {
     if ((e = bj_get(c->d, n, "order")) != NULL) { ptr_join(q, sizeof q, p, "order"); if (get_int(c, e, q, 0, 999, &v) == 0) sh->order = (int)v; }
     if ((e = want(c, n, "camera", BJ_OBJ, p, q, sizeof q)) != NULL) {
         check_members(c, e, q, cam_allowed, cam_allowed);
-        get_vec3(c, e, "pos", q, sh->cam_pos, 0);
-        get_vec3(c, e, "target", q, sh->cam_target, 0);
+        if (get_vec3(c, e, "pos", q, sh->cam_pos, 0) == 0) check_bounds(c, q, "pos", sh->cam_pos, DIR_COORD_LIMIT);
+        if (get_vec3(c, e, "target", q, sh->cam_target, 0) == 0) check_bounds(c, q, "target", sh->cam_target, DIR_COORD_LIMIT);
         get_num_range(c, e, "fov_deg", q, 1, 179, 1, &sh->fov_deg);
         if (bj_get(c->d, e, "pos") && bj_get(c->d, e, "target")) {
             double dx = sh->cam_target[0] - sh->cam_pos[0], dy = sh->cam_target[1] - sh->cam_pos[1], dz = sh->cam_target[2] - sh->cam_pos[2];
@@ -303,6 +336,7 @@ static void parse_packages(pctx *c, const bj_node *a, const char *p, dir_scene *
         }
         if ((f = want(c, e, "version", BJ_STR, q, q2, sizeof q2)) != NULL) {
             if (utf8_chars(f->str) > 64) dir_issue_add(c->is, q2, "max_length", "version longer than 64 characters");
+            else if (!dir_is_exact_version(f->str)) dir_issue_add(c->is, q2, "version_not_exact", "asset pin version must be one exact SemVer version (no range, prefix or wildcard)");
             else snprintf(r->version, sizeof r->version, "%s", f->str);
         }
         if ((f = want(c, e, "sha256", BJ_STR, q, q2, sizeof q2)) != NULL) {

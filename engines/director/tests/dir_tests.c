@@ -429,6 +429,189 @@ static void test_catalog(void) {
     free(cafe);
 }
 
+
+/* ------------------------------------------------------------------ M6: untrusted (manual or AI-derived) scene input
+ * The engine validates scenes; it never approves proposals. Approval, consent, digest binding, location provenance and
+ * persistence are host obligations (TB-014, IR-04, IR-10). Every case here feeds the engine a scene as an attacker or a
+ * faulty model could produce it and checks (a) validate_scene reports it with a pointer and code, never throws, and
+ * (b) render_preview refuses it without touching the output path. */
+static int m6_reject_count;
+static void sha_of(const char *path, char out[65]) { out[0] = 0; bb3d_sha256_file(path, out); }
+/* Rejection without mutation: a sentinel file at the output path must be byte-identical after a refused render. */
+static void m6_reject(const char *tag, const char *scene, const char *pointer, const char *code) {
+    char *req = req_for("validate_scene", scene, NULL), *res = NULL, p[800], before[65], after[65], tagv[120], err[600] = ""; const char *paths[1];
+    int st = run_req(req, NULL, 0, NULL, &res, err), ok;
+    snprintf(tagv, sizeof tagv, "m6_%s", tag); save_result(tagv, res);
+    if (code) ok = st == BBF_OK && res && strstr(res, "\"valid\":false") && issue_has(res, pointer, code);
+    else ok = st == BBF_E_FORMAT && res == NULL && err[0];   /* not parseable as JSON: no envelope can echo the request; status + message only */
+    if (res) E->free_mem(res); free(req);
+    snprintf(p, sizeof p, "%s/m6_sentinel.png", OUTDIR); paths[0] = p;
+    t_write(p, "sentinel: previously accepted output"); sha_of(p, before);
+    req = preview_req(scene, "wide", 320, 180); res = NULL; st = run_req(req, paths, 1, NULL, &res, NULL);
+    sha_of(p, after);
+    snprintf(tagv, sizeof tagv, "m6.%s", tag);
+    t_case(tagv, ok && st == BBF_E_FORMAT && !strcmp(before, after), "%s %s; render refused (status %d), output untouched", pointer ? pointer : "", code ? code : err, st);
+    if (res) E->free_mem(res); free(req);
+    m6_reject_count++;
+}
+static void m6_accept(const char *tag, const char *scene) {
+    char *req = req_for("validate_scene", scene, NULL), *res = NULL, tagv[120]; int st = run_req(req, NULL, 0, NULL, &res, NULL);
+    snprintf(tagv, sizeof tagv, "m6.%s", tag);
+    t_case(tagv, st == BBF_OK && res && strstr(res, "\"valid\":true"), "%s", res && strstr(res, "\"issues\"") ? strstr(res, "\"issues\"") : "");
+    if (res) E->free_mem(res); free(req);
+}
+static char *run_out(const char *req, const char *path) {
+    const char *paths[1] = { path }; char *res = NULL, *copy = NULL; int st = run_req(req, path ? paths : NULL, path ? 1 : 0, NULL, &res, NULL);
+    if (st == BBF_OK && res) copy = strdup(res);
+    if (res) E->free_mem(res);
+    return copy;
+}
+static char *with_pins(const char *scene, const char *pins) {   /* replace the asset_packages array */
+    const char *a = strstr(scene, "\"asset_packages\""); const char *b = strrchr(scene, ']'); size_t n1 = (size_t)(a - scene);
+    char *r = (char *)malloc(strlen(scene) + strlen(pins) + 32);
+    memcpy(r, scene, n1); sprintf(r + n1, "\"asset_packages\":%s", pins); strcat(r, b + 1);
+    return r;
+}
+
+static void test_m6_untrusted(void) {
+    char *cafe = canon_cafe(), *s, *t, *nopins, mat[65], ast[65], dir[800], pins[600], big[24000]; int i;
+    nopins = with_pins(cafe, "[]");
+    snprintf(dir, sizeof dir, "%s/bb.materials.core/1.0.0", PACKS); dir_pack_identity(dir, mat);
+    snprintf(dir, sizeof dir, "%s/bb.assets.interior/1.0.0", PACKS); dir_pack_identity(dir, ast);
+
+    /* strict structure */
+    s = mut(cafe, "\"units\":\"m\"", "\"units\":\"m\",\"proposal_id\":\"x\""); m6_reject("reject_unknown_member_proposal_id", s, "/proposal_id", "unknown_member"); free(s);
+    s = mut(cafe, "\"provenance\":\"ai_proposal_approved\",", ""); m6_reject("reject_missing_provenance", s, "/provenance", "required"); free(s);
+    s = mut(cafe, "blueberry.director_scene.v1", "blueberry.director_scene.v2"); m6_reject("reject_other_schema_version", s, "/schema", "const"); free(s);
+    s = mut(cafe, "{\"id\":\"counter\",", "{\"id\":\"counter\",\"id\":\"evil\","); m6_reject("reject_duplicate_json_key", s, NULL, NULL); free(s);
+    {   char deep[700]; for (i = 0; i < 300; i++) deep[i] = '['; for (; i < 600; i++) deep[i] = ']'; deep[600] = 0;
+        s = mut(cafe, "\"units\":\"m\"", "\"units\":\"m\",\"nest\":"); t = (char *)malloc(strlen(s) + 700);
+        { char *q = strstr(s, "\"nest\":") + 7; size_t k = (size_t)(q - s); memcpy(t, s, k); strcpy(t + k, deep); strcat(t, q); }
+        m6_reject("reject_deep_nesting", t, NULL, NULL); free(s); free(t); }
+    memset(big, 'a', 20000); big[20000] = 0;
+    {   char *rep = (char *)malloc(20100); snprintf(rep, 20100, "\"en\":\"%s\"", big);
+        s = mut(cafe, "\"en\":\"Product demo in a small cafe\"", rep); m6_reject("reject_oversized_string", s, NULL, NULL); free(s); free(rep); }
+
+    /* invalid asset references */
+    s = mut(cafe, "\"asset\":\"counter\"", "\"asset\":\"C:\\\\models\\\\counter.glb\""); m6_reject("reject_asset_windows_path", s, "/objects/0/asset", "pattern"); free(s);
+    s = mut(cafe, "\"asset\":\"counter\"", "\"asset\":\"counter.glb\""); m6_reject("reject_asset_file_name", s, "/objects/0/asset", "pattern"); free(s);
+    s = mut(cafe, "\"asset\":\"counter\"", "\"asset\":\"Counter\""); m6_reject("reject_asset_uppercase", s, "/objects/0/asset", "pattern"); free(s);
+    s = mut(cafe, "\"asset\":\"counter\"", "\"asset\":\"\""); m6_reject("reject_asset_empty", s, "/objects/0/asset", "pattern"); free(s);
+    s = mut(cafe, "\"asset\":\"counter\"", "\"asset\":7"); m6_reject("reject_asset_type", s, "/objects/0/asset", "type"); free(s);
+    s = mut(nopins, "\"asset\":\"product_box\"", "\"asset\":\"sofa_two_seat\"");     /* pack asset without a pin: packs are never implicit */
+    scene_case("m6.pack_asset_without_pin_reported", s, "/objects/1/asset", "unknown_asset");
+    {   char p[800], *req = preview_req(s, "wide", 320, 180), *res; snprintf(p, sizeof p, "%s/m6_unpinned_pack_asset.png", OUTDIR); res = run_out(req, p);
+        t_case("m6.pack_asset_without_pin_not_loaded", res && strstr(res, "placeholder"), "render draws a placeholder; the installed pack is not used implicitly");
+        free(res); free(req); }
+    free(s);
+
+    /* dimensions and transforms */
+    s = mut(cafe, "\"width\":6", "\"width\":100.5"); m6_reject("reject_room_width_over_100", s, "/room/width", "range"); free(s);
+    s = mut(cafe, "\"depth\":5", "\"depth\":-5"); m6_reject("reject_room_negative_depth", s, "/room/depth", "range"); free(s);
+    s = mut(cafe, "\"height\":3", "\"height\":51"); m6_reject("reject_room_height_over_50", s, "/room/height", "range"); free(s);
+    s = mut(cafe, "\"scale\":[1,1,1],\"color\":null},{\"id\":\"product\"", "\"scale\":[101,1,1],\"color\":null},{\"id\":\"product\"");
+    m6_reject("reject_scale_over_100", s, "/objects/0/scale", "invalid_scale"); free(s);
+    s = mut(cafe, "\"scale\":[1,1,1],\"color\":null},{\"id\":\"product\"", "\"scale\":[-1,1,1],\"color\":null},{\"id\":\"product\"");
+    m6_reject("reject_mirrored_scale", s, "/objects/0/scale", "invalid_scale"); free(s);
+    s = mut(cafe, "\"pos\":[0,0.9,0]", "\"pos\":[0,100000,0]"); m6_reject("reject_position_out_of_bounds", s, "/objects/0/pos/1", "out_of_bounds"); free(s);
+    s = mut(cafe, "\"pos\":[0,0.9,0]", "\"pos\":[1e308,0.9,0]"); m6_reject("reject_position_huge_finite", s, "/objects/0/pos/0", "out_of_bounds"); free(s);
+    s = mut(cafe, "\"rot\":[-15,0,0]", "\"rot\":[-15,0,1000000]"); m6_reject("reject_rotation_out_of_bounds", s, "/objects/1/rot/2", "out_of_bounds"); free(s);
+    s = mut(cafe, "\"target\":[0,0.8,1]", "\"target\":[0,0.8,2000]"); m6_reject("reject_camera_target_out_of_bounds", s, "/shots/0/camera/target/2", "out_of_bounds"); free(s);
+    s = mut(cafe, "\"fov_deg\":35", "\"fov_deg\":1"); m6_reject("reject_fov_exclusive_min", s, "/shots/1/camera/fov_deg", "range"); free(s);
+    s = mut(cafe, "\"pos\":[0,0.9,0]", "\"pos\":[0,0.9]"); m6_reject("reject_vec2_position", s, "/objects/0/pos", "min_items"); free(s);
+    s = mut(cafe, "\"pos\":[0,0.9,0]", "\"pos\":[0,\"0.9\",0]"); m6_reject("reject_string_coordinate", s, "/objects/0/pos/1", "type"); free(s);
+    {   char *req = preview_req(cafe, "wide", 320, 15), *res = NULL; const char *paths[1]; char p[800];
+        snprintf(p, sizeof p, "%s/m6_h15.png", OUTDIR); paths[0] = p; remove(p);
+        t_case("m6.reject_preview_height_15", run_req(req, paths, 1, NULL, &res, NULL) == BBF_E_FORMAT && !t_exists(p), NULL);
+        if (res) E->free_mem(res); free(req); }
+
+    /* non-finite numbers: JSON has no NaN/Infinity; overflowing literals are refused by the parser, never clamped */
+    s = mut(cafe, "\"pos\":[0,0.9,0]", "\"pos\":[0,NaN,0]"); m6_reject("reject_nan_token", s, NULL, NULL); free(s);
+    s = mut(cafe, "\"pos\":[0,0.9,0]", "\"pos\":[0,Infinity,0]"); m6_reject("reject_infinity_token", s, NULL, NULL); free(s);
+    s = mut(cafe, "\"pos\":[0,0.9,0]", "\"pos\":[0,-Infinity,0]"); m6_reject("reject_negative_infinity_token", s, NULL, NULL); free(s);
+    s = mut(cafe, "\"pos\":[0,0.9,0]", "\"pos\":[0,1e999,0]"); m6_reject("reject_overflow_literal", s, NULL, NULL); free(s);
+    s = mut(cafe, "\"width\":6", "\"width\":-1e400"); m6_reject("reject_negative_overflow_literal", s, NULL, NULL); free(s);
+
+    /* malformed identifiers and duplicate identities */
+    s = mut(cafe, "{\"id\":\"counter\"", "{\"id\":\"Counter\""); m6_reject("reject_id_uppercase", s, "/objects/0/id", "pattern"); free(s);
+    s = mut(cafe, "{\"id\":\"counter\"", "{\"id\":\"1counter\""); m6_reject("reject_id_leading_digit", s, "/objects/0/id", "pattern"); free(s);
+    s = mut(cafe, "{\"id\":\"counter\"", "{\"id\":\"c234567890123456789012345678901234567890123456789\""); m6_reject("reject_id_49_chars", s, "/objects/0/id", "pattern"); free(s);
+    s = mut(cafe, "{\"id\":\"counter\"", "{\"id\":\"\xd1\x81ounter\""); m6_reject("reject_id_cyrillic_homoglyph", s, "/objects/0/id", "pattern"); free(s);
+    s = mut(cafe, "{\"id\":\"counter\"", "{\"id\":\"coun ter\""); m6_reject("reject_id_space", s, "/objects/0/id", "pattern"); free(s);
+    s = mut(cafe, "{\"id\":\"counter\"", "{\"id\":\"counter\\u0000x\""); m6_reject("reject_id_embedded_nul", s, NULL, NULL); free(s);
+    s = mut(cafe, "{\"id\":\"ring_light\"", "{\"id\":\"counter\""); m6_reject("reject_duplicate_object_id", s, "/objects/2/id", "duplicate_id"); free(s);
+    s = mut(cafe, "{\"id\":\"close_product\"", "{\"id\":\"wide\""); m6_reject("reject_duplicate_shot_id", s, "/shots/1/id", "duplicate_id"); free(s);
+    s = mut(cafe, "\"scene_id\":\"7c8d9e0f-1a2b-4c7d-9e8f-9a0b1c2d3e4f\"", "\"scene_id\":\"7c8d9e0f-1a2b-4c7d-9e8f-9a0b1c2d3e4\"");
+    m6_reject("reject_truncated_uuid", s, "/scene_id", "pattern"); free(s);
+
+    /* missing or incompatible version pins */
+    {   static const char *const bad[] = { "^1.0.0", "1.0", "v1.0.0", "latest", "", "01.0.0", "1.0.0 ", "1.0.x", ">=1.0.0", "1.0.0-01" };
+        for (i = 0; i < (int)(sizeof bad / sizeof bad[0]); i++) {
+            char tag[80], rep[200]; snprintf(rep, sizeof rep, "\"version\":\"%s\"", bad[i]); snprintf(tag, sizeof tag, "reject_pin_version_%d", i);
+            s = mut(cafe, "\"version\":\"1.0.0\"", rep); m6_reject(tag, s, "/asset_packages/0/version", "version_not_exact"); free(s);
+        }
+    }
+    s = mut(cafe, "\"version\":\"1.0.0\"", "\"version\":\"1.0.0-rc.1+build.5\""); m6_accept("accept_exact_prerelease_pin_syntax", s); free(s);
+    s = mut(cafe, ",\"version\":\"1.0.0\"", ""); m6_reject("reject_pin_missing_version", s, "/asset_packages/0/version", "required"); free(s);
+    s = mut(cafe, "\"sha256\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\"}]", "\"sha256\":\"E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855\"}]");
+    m6_reject("reject_pin_sha_uppercase", s, "/asset_packages/0/sha256", "pattern"); free(s);
+    snprintf(pins, sizeof pins, "[{\"package_id\":\"bb.materials.core\",\"version\":\"1.0.0\",\"sha256\":\"%s\"},{\"package_id\":\"bb.assets.interior\",\"version\":\"2.0.0\",\"sha256\":\"%s\"}]", mat, ast);
+    {   char *s2 = with_pins(cafe, pins), *s3 = mut(s2, "\"asset\":\"product_box\"", "\"asset\":\"sofa_two_seat\""), *req, *res; char p[800];
+        snprintf(p, sizeof p, "%s/m6_incompatible_pin.png", OUTDIR);
+        req = preview_req(s3, "wide", 320, 180); res = run_out(req, p);
+        t_case("m6.incompatible_pin_never_substituted", res && strstr(res, "placeholder"), "installed 1.0.0, pinned 2.0.0 -> placeholder, %s", res ? strstr(res, "\"message\"") : "render failed");
+        free(res); free(req); free(s3); free(s2); }
+
+    /* explicit uncertainty: room.certainty is the only uncertainty the contract carries; preserved, never upgraded */
+    {   static const char *const cert[] = { "measured", "estimated", "unknown" };
+        for (i = 0; i < 3; i++) {
+            char rep[80], tag[80]; dir_scene sc; dir_issues is; char *j;
+            snprintf(rep, sizeof rep, "\"certainty\":\"%s\"", cert[i]); s = mut(cafe, "\"certainty\":\"estimated\"", rep);
+            dir_issues_init(&is); dir_scene_init(&sc); dir_scene_parse(&sc, s, strlen(s), &is); j = dir_scene_to_json(&sc);
+            snprintf(tag, sizeof tag, "m6.certainty_%s_preserved", cert[i]);
+            t_case(tag, is.n == 0 && j && !strcmp(j, s) && strstr(j, rep), "canonical round trip byte-identical");
+            free(j); dir_scene_free(&sc); dir_issues_free(&is); free(s);
+        }
+    }
+    s = mut(cafe, ",\"certainty\":\"estimated\"", ""); m6_reject("reject_missing_certainty", s, "/room/certainty", "required"); free(s);
+    s = mut(cafe, "\"certainty\":\"estimated\"", "\"certainty\":null"); m6_reject("reject_null_certainty", s, "/room/certainty", "type"); free(s);
+
+    /* rejection without mutation of the accepted scene; determinism of valid proposal-derived data */
+    {
+        char *s2 = with_pins(cafe, "[]"), *accepted, *bad, *reord, *req, *v1, *v2, *l1, *l2, *l3, *r1, *r2, *r3, pa[800], pb[800], pc[800], ha[65], hb[65], hc[65];
+        snprintf(pins, sizeof pins, "[{\"package_id\":\"bb.materials.core\",\"version\":\"1.0.0\",\"sha256\":\"%s\"},{\"package_id\":\"bb.assets.interior\",\"version\":\"1.0.0\",\"sha256\":\"%s\"}]", mat, ast);
+        free(s2); s2 = with_pins(cafe, pins); accepted = mut(s2, "\"asset\":\"product_box\"", "\"asset\":\"sofa_two_seat\""); free(s2);
+        /* proposal for the next revision with one invalid object */
+        s2 = mut(accepted, "\"revision\":2,\"parent_revision\":1", "\"revision\":3,\"parent_revision\":2"); bad = mut(s2, "\"pos\":[0,0.9,0]", "\"pos\":[0,0.9,1e300]"); free(s2);
+        /* the same accepted scene, as a different serialisation: members reordered + whitespace */
+        s2 = mut(accepted, "{\"id\":\"counter\",\"asset\":\"counter\",", "{ \"asset\" : \"counter\" ,\n \"id\":\"counter\",");
+        reord = mut(s2, "\"provenance\":\"ai_proposal_approved\",", ""); free(s2);
+        s2 = reord; reord = mut(s2, "{\"schema\":\"blueberry.director_scene.v1\",", "{\n\t\"provenance\" :\"ai_proposal_approved\", \"schema\":\"blueberry.director_scene.v1\","); free(s2);
+        m6_accept("accepted_proposal_derived_scene_valid", accepted);
+        req = req_for("validate_scene", accepted, NULL); v1 = run_out(req, NULL); free(req);
+        req = req_for("export_shot_list", accepted, NULL); l1 = run_out(req, NULL); free(req);
+        snprintf(pa, sizeof pa, "%s/m6_accepted_a.png", OUTDIR); req = preview_req(accepted, "wide", 640, 360); r1 = run_out(req, pa); free(req); sha_of(pa, ha);
+        m6_reject("reject_next_revision_proposal", bad, "/objects/0/pos/2", "out_of_bounds");
+        {   char *res = NULL; const char *paths[1] = { pa }; req = preview_req(bad, "wide", 640, 360);
+            t_case("m6.rejected_proposal_leaves_accepted_preview", run_req(req, paths, 1, NULL, &res, NULL) == BBF_E_FORMAT && (sha_of(pa, hb), !strcmp(ha, hb)), "accepted preview %0.12s unchanged", ha);
+            if (res) E->free_mem(res); free(req); }
+        req = req_for("validate_scene", accepted, NULL); v2 = run_out(req, NULL); free(req);
+        req = req_for("export_shot_list", accepted, NULL); l2 = run_out(req, NULL); free(req);
+        snprintf(pb, sizeof pb, "%s/m6_accepted_b.png", OUTDIR); req = preview_req(accepted, "wide", 640, 360); r2 = run_out(req, pb); free(req); sha_of(pb, hb);
+        t_case("m6.accepted_scene_unchanged_after_rejection", v1 && v2 && l1 && l2 && r1 && r2 && !strcmp(v1, v2) && !strcmp(l1, l2) && !strcmp(r1, r2) && !strcmp(ha, hb),
+               "validation, shot list and preview (%0.12s) identical before/after", hb);
+        req = req_for("export_shot_list", reord, NULL); l3 = run_out(req, NULL); free(req);
+        snprintf(pc, sizeof pc, "%s/m6_accepted_reordered.png", OUTDIR); req = preview_req(reord, "wide", 640, 360); r3 = run_out(req, pc); free(req); sha_of(pc, hc);
+        t_case("m6.deterministic_across_serialisations", l3 && l1 && !strcmp(l1, l3) && r3 && !strcmp(ha, hc), "reordered members + whitespace: same shot list and preview bytes");
+        t_case("m6.validation_is_not_approval", v1 && strstr(v1, "{\"schema\":\"blueberry.director_validation.v1\",\"valid\":true,\"issues\":[]}") != NULL
+               && !strstr(v1, "approv") && !strstr(v1, "consent"), "validation output carries only schema/valid/issues; no approval claim");
+        { bbf_mod_resources rr; D->resources(M, &rr); t_case("m6.no_state_retained", rr.worker_threads == 0 && rr.rendering == 0 && rr.bytes_reserved == 0 && D->active_work(M) == 0, NULL); }
+        free(v1); free(v2); free(l1); free(l2); free(l3); free(r1); free(r2); free(r3); free(accepted); free(bad); free(reord);
+    }
+    printf("  m6: %d rejection cases\n", m6_reject_count);
+    free(nopins); free(cafe);
+}
+
 /* ------------------------------------------------------------------ cancellation, deadlines, concurrency, memory */
 typedef struct { volatile int *flag; int delay_ms; double set_at; } canceller;
 static void *cancel_thread(void *a) { canceller *c = (canceller *)a; t_sleep_ms(c->delay_ms); c->set_at = t_now_ms(); *c->flag = 1; return NULL; }
@@ -536,6 +719,7 @@ int main(int argc, char **argv) {
     test_roundtrip();
     test_preview();
     test_catalog();
+    test_m6_untrusted();
     test_cancel();
     test_progress();
     test_dll_lifecycle();

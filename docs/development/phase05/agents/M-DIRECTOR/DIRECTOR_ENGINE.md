@@ -126,17 +126,60 @@ OPEN until owner hardware runs the real UI switch (TEST_EVIDENCE.md).
   safety limit, not a catalogue limit. Packs stay lightweight: 16 materials (1.10 MB) + 12 GLBs (2.62 MB), CC0.
 
 ## M6 — manual and AI-generated scene ingestion
-Every scene is untrusted regardless of `provenance`. `ai_proposal_approved` is just a provenance value: approval,
-consent and persistence are host obligations (TB-014). The engine validates, reports every issue with a pointer,
-renders missing assets as placeholders, carries `room.certainty` unchanged, and never upgrades an estimate. It performs
-no photo analysis, no network access and no provider call. A rendered preview is a visual approximation for planning,
-not a calibrated reconstruction.
+**Scene validation is not proposal approval.** Every scene is untrusted regardless of `provenance`;
+`ai_proposal_approved` is only a provenance value the engine cannot verify. The engine validates, reports every issue
+with a JSON pointer and a code, renders missing assets as placeholders, carries `room.certainty` unchanged and never
+upgrades an estimate. It performs no photo analysis, no network access and no provider call. A rendered preview is a
+visual approximation for planning, not a calibrated reconstruction. `validate_scene` output carries only
+`schema`/`valid`/`issues` — never an approval, consent or digest claim.
+
+Engine-side handling of untrusted scene data (all within the frozen `director.v1`; no new public fields):
+- strict structure: unknown members, missing required members, wrong types, other schema versions, duplicate JSON keys,
+  nesting deeper than 32, strings over 16 KiB, requests over the byte limit, invalid UTF-8 and embedded NUL are refused;
+- non-finite numbers: JSON has no NaN/Infinity tokens and overflowing literals (`1e999`) are refused by the parser —
+  never clamped or coerced. A request that is not valid JSON returns `BBF_E_FORMAT` with a message and no result
+  envelope (no request id can be echoed);
+- identifiers: contract patterns (`^[a-z][a-z0-9_]{0,47}$`, canonical lowercase non-nil UUIDs) — uppercase,
+  leading digits, over-length, spaces and homoglyphs are rejected; duplicate object/shot ids and duplicate package pins
+  are reported;
+- asset references are catalogue ids only (never paths, file names or URLs); a pack asset is never used without its
+  pin; a pinned version that is not installed, or installed with a different identity, is never substituted;
+- **engine semantic checks** (diagnostic codes, not contract fields): `out_of_bounds` — object/camera coordinates
+  outside ±1000 m and rotations outside ±3600° (the contract leaves them unbounded; values beyond would overflow the
+  renderer's math); `invalid_scale` — scale outside (0, 100]; `degenerate_camera`; `version_not_exact` — an asset pin
+  version must be one exact SemVer 2.0.0 version (no range, `v` prefix, wildcard or leading zero), because a pin names
+  one immutable package revision;
+- rejection never mutates: the engine retains no scene between calls; a refused `render_preview` never creates or
+  replaces the output file; a previously accepted scene re-validates, re-exports and re-renders byte-identically after a
+  rejected next-revision proposal;
+- determinism: a valid manually supplied, proposal-derived scene yields the same shot list and the same preview bytes
+  regardless of member order and whitespace.
+
+Host integration requirements that stay outside the engine (not implementable under the frozen contract):
+proposal identity, base revision binding, user consent reference and approval digest (IR-10); per-field location
+provenance/confidence and inferred dimensions (IR-04); photo consent (TB-014); persistence of accepted revisions.
 
 ## M7 — shot list and preview export
 `export_shot_list`: shots ordered by (`order`, `id`) — deterministic for equal orders — with camera exactly as in the
 scene and a deterministic English diagnostic description (position, height, distance to target, vertical FOV,
 duration, script anchor). `scene_id` + `revision` preserved for RevisionRef integration. `render_preview`: exact
 dimensions for landscape and vertical framing (16..8192 per axis), deterministic bytes for identical input.
+
+## M8 — packaging and package identity
+- One authoritative package per id@version. The Windows CPU job is the only producer of `bb.director@<version>` and the
+  asset packs. The GPU job downloads those artifacts, verifies them against `SHA256SUMS.txt`, and publishes only
+  `bb.director.gpu.r3d@<version>`, whose manifest depends on `bb.director@<version>`; `package.py` refuses to build
+  the GPU package without `--canonical` and refuses `--engine-dll/--packs` together with it. `packages.json` of the GPU
+  dist records the canonical `bb.director` manifest and archive SHA-256 it was built against (`requires`; tooling
+  metadata, not a manifest field).
+- `check_packages.py` treats several dists as one catalogue: one manifest per id@version (a competing package fails),
+  an installed id@version is never overwritten with different content, every dependency must resolve to an exact
+  strict version present, and `--expect-identity` asserts the installed packages equal the canonical ones. Entries are
+  written only after every entry hash is verified.
+- Packaging metadata is deterministic (sorted entries, fixed timestamps, fixed test key): the same built DLL produces
+  byte-identical zip, manifest, signature and `packages.json`. Byte-reproducible compiler output is NOT claimed.
+- Signatures are TEST only (`test-director-ci`); production signing and trust are out of scope. Core `bbf_pkg` import
+  is NOT RUN (needs the N-12 / D-PACKAGES test trust host).
 
 ## Performance and measurement policy
 Measured values are reported, never used to relax criteria; the 30 FPS interactive target is reported per run

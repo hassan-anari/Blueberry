@@ -12,6 +12,7 @@ int t_write(const char *path, const char *text);
 double t_now_ms(void);
 double t_cpu_ms(void);
 double t_rss_mb(void);
+int t_exists(const char *path);
 double t_private_mb(void);   /* committed private bytes (Windows PrivateUsage; Linux VmData) */
 void t_sleep_ms(int ms);
 int t_png_dims(const char *path, int *w, int *h);

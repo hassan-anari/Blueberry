@@ -131,6 +131,15 @@ jobs:
             --source-sha $BB_SHA --licenses engines/director/licenses/THIRD_PARTY_NOTICES.txt docs/development/phase05/agents/M-DIRECTOR/DEPENDENCY_LICENSE_INVENTORY.md | tee evidence/packages.txt
           python tools/director/check_packages.py dist/cpu "/c/bb director clean/packages" --report evidence/check_packages.json | tee evidence/check_packages.txt
           cp dist/cpu/packages.json dist/cpu/SHA256SUMS.txt evidence/
+      - name: Test - packaging rules (canonical identity, immutable versions, exact dependencies, deterministic metadata)
+        id: t_pkgrules
+        continue-on-error: true
+        run: |
+          set -eo pipefail
+          python tools/director/test_packaging.py "$PWD" | tee evidence/test_packaging.txt
+          python tools/director/package.py --engine-dll build/bb_director.dll --packs engines/director/packs --version $DIR_VERSION --out dist/cpu_repeat \
+            --source-sha $BB_SHA --licenses engines/director/licenses/THIRD_PARTY_NOTICES.txt docs/development/phase05/agents/M-DIRECTOR/DEPENDENCY_LICENSE_INVENTORY.md > /dev/null
+          cmp dist/cpu/SHA256SUMS.txt dist/cpu_repeat/SHA256SUMS.txt && echo "packaging metadata deterministic for the same built DLL: PASS" | tee -a evidence/test_packaging.txt
       - name: Test - clean extraction (path with spaces, system PATH only) with packs, then CPU-only without packs
         id: t_clean
         continue-on-error: true
@@ -176,14 +185,15 @@ jobs:
       - name: Gate - every required step must have succeeded
         if: always()
         run: |
-          echo "closure=${{ steps.t_closure.outcome }} unit=${{ steps.t_unit.outcome }} interact=${{ steps.t_interact.outcome }} gpu_fallback=${{ steps.t_gpu_fallback.outcome }} package=${{ steps.t_package.outcome }} clean=${{ steps.t_clean.outcome }}"
-          for o in "${{ steps.t_closure.outcome }}" "${{ steps.t_unit.outcome }}" "${{ steps.t_interact.outcome }}" "${{ steps.t_gpu_fallback.outcome }}" "${{ steps.t_package.outcome }}" "${{ steps.t_clean.outcome }}"; do
+          echo "closure=${{ steps.t_closure.outcome }} unit=${{ steps.t_unit.outcome }} interact=${{ steps.t_interact.outcome }} gpu_fallback=${{ steps.t_gpu_fallback.outcome }} package=${{ steps.t_package.outcome }} pkgrules=${{ steps.t_pkgrules.outcome }} clean=${{ steps.t_clean.outcome }}"
+          for o in "${{ steps.t_closure.outcome }}" "${{ steps.t_unit.outcome }}" "${{ steps.t_interact.outcome }}" "${{ steps.t_gpu_fallback.outcome }}" "${{ steps.t_package.outcome }}" "${{ steps.t_pkgrules.outcome }}" "${{ steps.t_clean.outcome }}"; do
             test "$o" = success || { echo "GATE FAIL"; exit 1; }
           done
           echo "GATE PASS"
 
   windows-gpu:
     name: Windows x64 - optional R3D/raylib GPU backend (build, CI software OpenGL functional run, fallback, package)
+    needs: windows-cpu
     runs-on: windows-2025
     timeout-minutes: 60
     defaults:
@@ -234,6 +244,36 @@ jobs:
           ldd build/gpu_stage/bb3d_gpu_r3d.dll | tee evidence_gpu/dll_dependencies.txt
           if ldd build/gpu_stage/bb3d_gpu_r3d.dll | awk '{print $3}' | grep -vi "/c/windows" | grep -q .; then echo "GPU DLL needs non-system DLLs"; exit 1; fi
           du -b build/gpu_stage/bb3d_gpu_r3d.dll | tee evidence_gpu/sizes.txt
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
+        with:
+          name: director-engine-cpu-win64
+          path: canonical
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
+        with:
+          name: director-asset-packs
+          path: canonical
+      - name: Package optional GPU backend against the canonical packages (TEST signature) + install CPU+GPU layout
+        id: t_pkg
+        continue-on-error: true
+        run: |
+          set -eo pipefail
+          (cd canonical && ls -1 *.zip *.manifest.json *.sig packages.json | while read f; do grep "  $f\$" SHA256SUMS.txt; done > ../evidence_gpu/canonical_sums.txt && sha256sum -c ../evidence_gpu/canonical_sums.txt) | tee evidence_gpu/canonical_verify.txt
+          mkdir -p lic; cp r3d/LICENSE lic/R3D-LICENSE.txt; cp r3d/external/raylib/LICENSE lic/raylib-LICENSE.txt
+          python tools/director/package.py --gpu-dll build/gpu_stage/bb3d_gpu_r3d.dll --gpu-licenses lic/R3D-LICENSE.txt lic/raylib-LICENSE.txt engines/director/licenses/THIRD_PARTY_NOTICES.txt \
+            --canonical canonical --version $DIR_VERSION --out dist/gpu --source-sha $BB_SHA | tee evidence_gpu/packages.txt
+          if ls dist/gpu/bb.director-* dist/gpu/bb.materials.core-* dist/gpu/bb.assets.interior-* 2>/dev/null | grep -q .; then echo "GPU job produced a competing package"; exit 1; fi
+          python tools/director/check_packages.py canonical dist/gpu "/c/bb gpu clean/packages" --expect-identity canonical/packages.json --report evidence_gpu/check_packages.json | tee evidence_gpu/check_packages.txt
+          cp dist/gpu/packages.json evidence_gpu/gpu_packages.json; cp dist/gpu/SHA256SUMS.txt evidence_gpu/gpu_SHA256SUMS.txt; cp canonical/packages.json evidence_gpu/canonical_packages.json
+          cmp "/c/bb gpu clean/packages/bb.director.gpu.r3d/$DIR_VERSION/bb3d_gpu_r3d.dll" build/gpu_stage/bb3d_gpu_r3d.dll
+      - name: Test - canonical bb.director from the CPU+GPU installed layout (system PATH only)
+        id: t_layout
+        continue-on-error: true
+        run: |
+          set +e
+          P="/c/bb gpu clean/packages"
+          PATH=/c/Windows/System32:/c/Windows ./build/dir_pkg_smoke.exe "$P/bb.director/$DIR_VERSION" contracts/v1/fixtures/native/director-scene-cafe.json evidence_gpu/layout 1 > evidence_gpu/layout_smoke.log 2>&1; rc=$?
+          cat evidence_gpu/layout_smoke.log; echo "exit=$rc" | tee -a evidence_gpu/layout_smoke.log
+          test $rc -eq 0
       - name: Fetch pinned Mesa llvmpipe (CI only) + verify SHA-256
         shell: pwsh
         run: |
@@ -241,37 +281,29 @@ jobs:
           $h = (Get-FileHash mesa.7z -Algorithm SHA256).Hash.ToLower(); if ($h -ne $env:MESA_SHA256) { throw "mesa hash $h" }
           & "C:\Program Files\7-Zip\7z.exe" x -y -omesa mesa.7z | Out-Null
           New-Item -ItemType Directory -Force run_mesa, run_sysgl | Out-Null
-          Copy-Item build\dir_gpu_harness.exe, build\gpu_stage\bb3d_gpu_r3d.dll run_mesa\
+          Copy-Item build\dir_gpu_harness.exe run_mesa\
           Copy-Item mesa\x64\*.dll run_mesa\
-          Copy-Item build\dir_gpu_harness.exe, build\gpu_stage\bb3d_gpu_r3d.dll run_sysgl\
-      - name: Test - R3D backend on Mesa llvmpipe (switching cycles, viewport + 9:16, no-input rendering, close during render, resources)
+          Copy-Item build\dir_gpu_harness.exe run_sysgl\
+      - name: Test - installed R3D backend package on Mesa llvmpipe (switching cycles, viewport + 9:16, no-input rendering, close during render, resources)
         id: t_r3d
         continue-on-error: true
         run: |
           set +e
           export GALLIUM_DRIVER=llvmpipe
+          G="/c/bb gpu clean/packages/bb.director.gpu.r3d/$DIR_VERSION/bb3d_gpu_r3d.dll"
           N="${{ inputs.gpu_cycles }}"; N=${N:-40}
-          ./run_mesa/dir_gpu_harness.exe "$PWD" evidence_gpu/mesa "$PWD/run_mesa/bb3d_gpu_r3d.dll" ok $N 8000 > evidence_gpu/mesa.log 2>&1; rc=$?
+          ./run_mesa/dir_gpu_harness.exe "$PWD" evidence_gpu/mesa "$G" ok $N 8000 > evidence_gpu/mesa.log 2>&1; rc=$?
           cat evidence_gpu/mesa.log; cat evidence_gpu/mesa/gpu_ok.json; echo "exit=$rc" | tee -a evidence_gpu/mesa.log
           test $rc -eq 0
-      - name: Test - R3D backend with the runner's system OpenGL only (expected precheck refusal -> CPU)
+      - name: Test - installed R3D backend with the runner's system OpenGL only (expected precheck refusal -> CPU)
         id: t_sysgl
         continue-on-error: true
         run: |
           set +e
-          ./run_sysgl/dir_gpu_harness.exe "$PWD" evidence_gpu/sysgl "$PWD/run_sysgl/bb3d_gpu_r3d.dll" precheck_fail 1 8000 > evidence_gpu/sysgl.log 2>&1; rc=$?
+          G="/c/bb gpu clean/packages/bb.director.gpu.r3d/$DIR_VERSION/bb3d_gpu_r3d.dll"
+          ./run_sysgl/dir_gpu_harness.exe "$PWD" evidence_gpu/sysgl "$G" precheck_fail 1 8000 > evidence_gpu/sysgl.log 2>&1; rc=$?
           cat evidence_gpu/sysgl.log; echo "exit=$rc" | tee -a evidence_gpu/sysgl.log
           test $rc -eq 0
-      - name: Package optional GPU backend (TEST signature)
-        id: t_pkg
-        continue-on-error: true
-        run: |
-          set -e
-          mkdir -p lic; cp r3d/LICENSE lic/R3D-LICENSE.txt; cp r3d/external/raylib/LICENSE lic/raylib-LICENSE.txt
-          python tools/director/package.py --engine-dll build/bb_director.dll --licenses engines/director/licenses/THIRD_PARTY_NOTICES.txt --gpu-dll build/gpu_stage/bb3d_gpu_r3d.dll --gpu-licenses lic/R3D-LICENSE.txt lic/raylib-LICENSE.txt \
-            --packs engines/director/packs --version $DIR_VERSION --out dist/gpu --source-sha $BB_SHA | tee evidence_gpu/packages.txt
-          python tools/director/check_packages.py dist/gpu clean_gpu --report evidence_gpu/check_packages.json | tee evidence_gpu/check_packages.txt
-          cp dist/gpu/packages.json dist/gpu/SHA256SUMS.txt evidence_gpu/
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
         if: steps.t_pkg.outcome == 'success'
         with:
@@ -290,8 +322,8 @@ jobs:
       - name: Gate - every required step must have succeeded
         if: always()
         run: |
-          echo "r3d_mesa=${{ steps.t_r3d.outcome }} sysgl=${{ steps.t_sysgl.outcome }} package=${{ steps.t_pkg.outcome }}"
-          for o in "${{ steps.t_r3d.outcome }}" "${{ steps.t_sysgl.outcome }}" "${{ steps.t_pkg.outcome }}"; do test "$o" = success || { echo "GATE FAIL"; exit 1; }; done
+          echo "package=${{ steps.t_pkg.outcome }} layout=${{ steps.t_layout.outcome }} r3d_mesa=${{ steps.t_r3d.outcome }} sysgl=${{ steps.t_sysgl.outcome }}"
+          for o in "${{ steps.t_pkg.outcome }}" "${{ steps.t_layout.outcome }}" "${{ steps.t_r3d.outcome }}" "${{ steps.t_sysgl.outcome }}"; do test "$o" = success || { echo "GATE FAIL"; exit 1; }; done
           echo "GATE PASS"
 
   contract-validate:

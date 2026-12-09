@@ -25,6 +25,7 @@ char *t_read(const char *path, size_t *len) { size_t l; char *p = bb3d_read_file
 int t_write(const char *path, const char *text) { return bb3d_write_file(path, text, strlen(text)); }
 double t_now_ms(void) { return bb3d_now_ms(); }
 double t_cpu_ms(void) { return bb3d_cpu_ms(); }
+int t_exists(const char *path) { FILE *f = fopen(path, "rb"); if (f) fclose(f); return f != NULL; }
 double t_rss_mb(void) { return bb3d_rss_mb(0); }
 double t_private_mb(void) {
 #if defined(_WIN32)

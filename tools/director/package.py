@@ -2,8 +2,13 @@
 """Build the optional Director packages (PH05-M01 M8) in the accepted package-manifest schema 1 layout
 (packaging/manifests/package-manifest.v1.md) with TEST signatures only.
 
-usage: package.py --engine-dll bb_director.dll [--gpu-dll bb3d_gpu_r3d.dll --gpu-runtime-dir DIR]
-                  --packs engines/director/packs --version 0.5.0 --out dist [--source-sha SHA]
+usage (canonical producer, Windows CPU job only):
+         package.py --engine-dll bb_director.dll --packs engines/director/packs --version 0.5.0 --out dist [--source-sha SHA]
+       (optional GPU backend, consumes the canonical packages; never re-packages bb.director):
+         package.py --gpu-dll bb3d_gpu_r3d.dll --gpu-licenses ... --canonical <dir with canonical packages> --version 0.5.0 --out dist_gpu
+
+One authoritative package per id@version: bb.director and the asset packs are produced once (CPU job); the GPU job
+downloads them, verifies them and publishes only bb.director.gpu.r3d, whose manifest depends on bb.director@<version>.
 
 Produces, per package, <id>-<version>.zip (deterministic: sorted entries, fixed timestamps), <id>-<version>.manifest.json
 (schema 1: files inventory + archive hash/bytes/unpacked_bytes) and <id>-<version>.manifest.json.sig
@@ -62,10 +67,11 @@ def tree(root, prefix=""):
 
 def main():
     a = argparse.ArgumentParser()
-    a.add_argument("--engine-dll", required=True)
+    a.add_argument("--engine-dll")
+    a.add_argument("--canonical", help="directory holding the canonical bb.director package this GPU package depends on")
     a.add_argument("--gpu-dll")
     a.add_argument("--gpu-licenses", nargs="*", default=[])
-    a.add_argument("--packs", required=True)
+    a.add_argument("--packs")
     a.add_argument("--licenses", nargs="*", default=[])
     a.add_argument("--version", required=True)
     a.add_argument("--out", required=True)
@@ -74,17 +80,40 @@ def main():
     out = pathlib.Path(o.out); out.mkdir(parents=True, exist_ok=True)
     prov = {"repository": "hassan-anari/Blueberry", "source_sha": o.source_sha, "task": "PH05-M01", "signing": "TEST ONLY (test-director-ci)"}
     rows = []
-    eng = [("bb_director.dll", pathlib.Path(o.engine_dll).read_bytes())] + [("licenses/" + pathlib.Path(l).name, pathlib.Path(l).read_bytes()) for l in o.licenses]
-    rows.append(build(out, "bb.director", o.version, "director-engine", "native", eng, "MIT", prov, ["windows-x64"],
-                      {"module_abi": 1, "entry": "bb_director.dll", "capabilities": ["director@1"], "locales": ["any"],
-                       "title": {"en": "Director 3D engine (CPU)", "fa": "موتور کارگردان سه‌بعدی"}}))
+    requires = []
+    if o.canonical and (o.engine_dll or o.packs):
+        a.error("--canonical consumes the authoritative bb.director/asset packages; it must not be combined with --engine-dll/--packs")
+    if not o.canonical and not o.engine_dll:
+        a.error("either --engine-dll (canonical producer) or --canonical + --gpu-dll (GPU backend) is required")
+    if o.gpu_dll and not o.canonical:
+        a.error("--gpu-dll must be built against --canonical packages (one authoritative bb.director per version)")
+    if o.canonical:
+        if not o.gpu_dll:
+            a.error("--canonical requires --gpu-dll")
+        cdir = pathlib.Path(o.canonical)
+        cmeta = json.loads((cdir / "packages.json").read_text(encoding="utf-8"))
+        mf = cdir / f"bb.director-{o.version}.manifest.json"
+        if not mf.is_file():
+            sys.exit(f"canonical bb.director@{o.version} manifest not found in {cdir}")
+        mb = mf.read_bytes(); m = json.loads(mb)
+        row = next((r for r in cmeta["packages"] if r["id"] == "bb.director" and r["version"] == o.version), None)
+        if not row or row["manifest_sha256"] != sha(mb) or m["archive"]["sha256"] != sha((cdir / m["archive"]["url"]).read_bytes()):
+            sys.exit("canonical bb.director package does not match its packages.json / archive")
+        if cmeta["test_public_key"] != keypair_from_seed(TEST_SEED)[1].hex():
+            sys.exit("canonical packages were signed with a different test key")
+        requires.append({"id": "bb.director", "version": o.version, "manifest_sha256": row["manifest_sha256"], "archive_sha256": row["archive_sha256"]})
+    if o.engine_dll:
+        eng = [("bb_director.dll", pathlib.Path(o.engine_dll).read_bytes())] + [("licenses/" + pathlib.Path(l).name, pathlib.Path(l).read_bytes()) for l in o.licenses]
+        rows.append(build(out, "bb.director", o.version, "director-engine", "native", eng, "MIT", prov, ["windows-x64"],
+                          {"module_abi": 1, "entry": "bb_director.dll", "capabilities": ["director@1"], "locales": ["any"],
+                           "title": {"en": "Director 3D engine (CPU)", "fa": "موتور کارگردان سه‌بعدی"}}))
     if o.gpu_dll:
         gpu = [("bb3d_gpu_r3d.dll", pathlib.Path(o.gpu_dll).read_bytes())] + [("licenses/" + pathlib.Path(l).name, pathlib.Path(l).read_bytes()) for l in o.gpu_licenses]
         rows.append(build(out, "bb.director.gpu.r3d", o.version, "runtime", "native", gpu, "Zlib AND MIT", prov, ["windows-x64"],
                           {"module_abi": 1, "entry": "bb3d_gpu_r3d.dll", "dependencies": [{"id": "bb.director", "version": o.version}],
                            "title": {"en": "Director optional GPU renderer (R3D v0.11.0 + raylib)"}}))
-    packs = pathlib.Path(o.packs)
-    for pid, dep in (("bb.materials.core", None), ("bb.assets.interior", "bb.materials.core")):
+    packs = pathlib.Path(o.packs) if o.packs else None
+    for pid, dep in ((("bb.materials.core", None), ("bb.assets.interior", "bb.materials.core")) if packs else ()):
         pdir = packs / pid / "1.0.0"
         pj = json.loads((pdir / "pack.json").read_text(encoding="utf-8"))
         extra = {"title": pj.get("title", {}), "pack_identity_sha256": sha((pdir / "pack.json").read_bytes())}
@@ -92,7 +121,7 @@ def main():
             extra["dependencies"] = [{"id": dep, "version": "1.0.0"}]
         rows.append(build(out, pid, "1.0.0", "asset-pack", "asset", tree(pdir), pj.get("license", "CC0-1.0"),
                           dict(prov, inventory=pj.get("provenance")), ["any"], extra))
-    (out / "packages.json").write_text(json.dumps({"test_key_id": TEST_KEY_ID, "test_public_key": keypair_from_seed(TEST_SEED)[1].hex(), "packages": rows}, indent=1) + "\n", encoding="utf-8")
+    (out / "packages.json").write_text(json.dumps({"test_key_id": TEST_KEY_ID, "test_public_key": keypair_from_seed(TEST_SEED)[1].hex(), "packages": rows, **({"requires": requires} if requires else {})}, indent=1) + "\n", encoding="utf-8")
     sums = "".join(f"{sha((out / f).read_bytes())}  {f}\n" for f in sorted(os.listdir(out)) if f != "SHA256SUMS.txt")
     (out / "SHA256SUMS.txt").write_text(sums, encoding="utf-8")
     for r in rows:

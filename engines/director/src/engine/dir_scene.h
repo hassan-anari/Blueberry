@@ -80,6 +80,7 @@ int dir_is_uuid(const char *s);
 int dir_is_ident(const char *s, int maxtail);
 int dir_is_package_id(const char *s);
 int dir_is_sha256(const char *s);
+int dir_is_exact_version(const char *s);   /* exact SemVer 2.0.0, no ranges */
 
 /* bounded JSON limits used for untrusted input */
 #define DIR_JSON_MAX_BYTES (16u << 20)

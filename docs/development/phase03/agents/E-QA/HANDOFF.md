@@ -24,9 +24,10 @@
       strict on `src/net/bbf_api.c`). Linux fixture backend: 56 PASS / 3 FAIL (RF-01, ORG-07, ORG-08) / CM unavailable-by-config.
       RF-01 deterministic (3/3 runs). A local, UNCOMMITTED one-line remediation of RF-01 turned RF-01 PASS and kept
       test_api_transport PASS (implementation restored afterwards; nothing of it is pushed).
-- [ ] Windows: phase03-build workflow_dispatch run 48234698347 on QA head `92900f8d42633ad4feee37dcdec961f306ae466d`
-      (= candidate `d39267b` + QA files only; no src/include/CMake/tools/workflow diff vs `196ab44`).
-- [ ] Report `docs/development/phase03/qa/PH03_CORE_REVIEW.md` with the Windows results.
+- [x] Windows: run 48234698347 on `92900f8` failed compiling the QA test (MinGW include order; fixed in `ab9bef4`).
+      Run 48235148780 on `ab9bef49054bad834414eac8718748291a33c059` (= candidate + QA files only): release, debug-asserts,
+      stubs — all other suites PASS; qa_ph03_core 61 PASS / 3 FAIL (RF-01, ORG-07, ORG-08) in every config; CM-01..05 PASS.
+- [x] Report `docs/development/phase03/qa/PH03_CORE_REVIEW.md`: **NO-GO** for PR #36 as is (QA-PH03-01 High; QA-PH03-02 Low).
 
 ## Commands
 ```
@@ -38,4 +39,6 @@ Git pushes go through the GitHub Git Data API (fast-forward only, never force); 
 the Windows evidence comes from the explicit workflow_dispatch on the exact SHA (no duplicate PR-triggered run).
 
 ## Next action
-Collect run 48234698347 (release / debug-asserts / stubs), record results, write the verdict report.
+Wait for A-CORE remediation (R-1, R-2 or owner deferral). Then merge the fixed `phase03/core` head into a QA re-run
+(dispatch phase03-build on the fixed head with `tests/acceptance/qa_ph03_core.c` present) and flip the verdict to GO when
+`QA-SUMMARY suite=ph03_core ... fail=0` in all three configurations. Do not re-review unrelated areas.

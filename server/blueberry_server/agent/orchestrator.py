@@ -218,6 +218,9 @@ class Worker:
                 for c in calls])]
             per_turn = limit("agent.tool_calls_per_turn")
             for i, call in enumerate(calls):
+                self.last_cancel_check = 0.0
+                if self._cancelled():
+                    raise Stop("cancelled")      # a durable cancel prevents every not-yet-started action
                 if i >= per_turn or self.tool_calls >= per_turn * int(lim["model_turns_per_run"]):
                     result = tools.reject(self, call, "tool_call_limit")
                 else:

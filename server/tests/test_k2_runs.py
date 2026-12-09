@@ -320,3 +320,22 @@ def test_crash_loop_is_bounded(ag, http, owner_engine):
                      {"n": orchestrator.MAX_DISPATCHES, "r": s["run_id"]})
     ag.work()
     assert ag.run(u, s["run_id"])["state"] == "failed"
+
+
+def test_cancel_before_tool_prevents_the_action(ag, http):
+    """Cancellation requested while the model turn streams: the requested tool call is never executed."""
+    u, ws, b, c = _setup(ag)
+    s = ag.send_ok(u, c["id"], 'x\n#mock:tool=memory.propose_fact {"category":"voice","text":"never"}')
+    w = orchestrator.Worker(None, s["run_id"])
+    w.account_id = u.account_id
+    w._claim()
+    http.post(f"/agent/runs/{s['run_id']}/cancel", headers=u.hk())
+    try:
+        w._run()
+    except orchestrator.Stop:
+        w._finish("cancelled", None)
+    run = ag.run(u, s["run_id"])
+    assert run["state"] == "cancelled"
+    with db.scoped(u.account_id) as conn:
+        assert db.one(conn, "SELECT count(*) AS n FROM agent_tool_executions WHERE run_id=:r", r=s["run_id"])["n"] == 0
+        assert db.one(conn, "SELECT count(*) AS n FROM agent_memory_facts")["n"] == 0

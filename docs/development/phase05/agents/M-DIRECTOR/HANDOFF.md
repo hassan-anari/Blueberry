@@ -8,7 +8,7 @@
 | Feasibility source | PR #6 head `1f7250bf15921bf3b2b47cf7149470a1edf63173`, tested exe `e765cad3ac41fe55da199e8140605508a00fee52`, run 47685970156 |
 | Historical reference | PR #9 (older Director 1bb1044 — not the final feasibility revision) |
 | Last verified remote SHA | recorded in PR comments (a commit cannot embed its own SHA) |
-| Status | READY-FOR-INDEPENDENT-REVIEW — Windows x64 CI PASS on tested SHA `8912a461f6908a3bbba65981061a00bc718964fb`, run 48338322574 (docs-only commit follows) |
+| Status | READY-FOR-INDEPENDENT-REVIEW — Windows x64 CI PASS on tested executable SHA `839bfb6b7f7ebc04a1bf2c4d33b66374704be8a2`, run 48343456856 (docs-only commit follows) |
 
 ## Frozen inputs read
 AGENTS.md; docs/freeze/{ARCHITECTURE_FREEZE (F09/F10), TECHNICAL_BACKLOG (TB-012..014), DEPENDENCY_REGISTER, EVIDENCE_AND_GATES};
@@ -27,7 +27,10 @@ contracts/v1/native/bbf_interop_v1.h; schemas/native/{director,engine,operations
 | CP-07 | Windows build fixes (OUT macro, static winpthreads) | `07a72fc817e1963b4919b9f1fc69925a4b0d6430` (run 48335749372: GPU memory gate FAIL) |
 | CP-08 | GPU memory measured on committed private bytes | `bb66177e082492beef11e00b9da55ee8a606fbc4` (run 48337007612: GPU memory gate FAIL) |
 | CP-09 | memory gate = bounded + no accumulation, 40 cycles | `8912a461f6908a3bbba65981061a00bc718964fb` (run 48338322574 PASS — tested SHA) |
-| CP-10 | evidence docs only (`[skip ci]`) | SHA in PR #49 comment |
+| CP-10 | evidence docs only (`[skip ci]`) | `beace078bfa4b8c3d0ded2a3e35be9b8cbd71110` |
+| CP-11 | M6 untrusted-scene hardening + 66 cases; canonical package identity (GPU job consumes the CPU job's packages), immutable versions, dependency resolution, `test_packaging.py` | `6f697c635e27c6212bfb50aa32aa6b9d588c6800` (run 48342816770: Gate FAIL, `cmp` missing) |
+| CP-12 | Python byte compare in CI | `839bfb6b7f7ebc04a1bf2c4d33b66374704be8a2` (run 48343456856 PASS — tested SHA) |
+| CP-13 | evidence docs only (`[skip ci]`) | SHA in PR #49 comment |
 
 ## Exact commands (local, Linux)
 ```
@@ -45,17 +48,20 @@ Windows: `.github/workflows/phase05-director.yml` (push to `phase05/director` or
 Plain `git push` over HTTPS is not available there; commits are recreated through the GitHub Git Data API with
 identical tree/parents/author/committer/message so the remote SHA equals the local SHA (verified per commit).
 
-## Known open items
-- TB-012 owner-hardware GPU switch acceptance (cannot be reproduced on CI software GL) — OPEN.
-- bbf_pkg import of the packages through the real package manager — NOT RUN (needs N-12 / D-PACKAGES test trust host).
-- Contract amendments IR-01..IR-10 — proposals only.
-- GPU committed-memory plateau (~43-48 MB, non-monotonic) on Mesa llvmpipe — not root-caused.
-- 30 fps no-input GPU target not met on CI software GL (7.9 fps); measured on owner hardware only (TB-012).
-- Two different bb.director@0.5.0 zips from the CPU and GPU jobs — reproducible single package not yet produced.
-- M6 AI proposals: only schema rejection is tested; no further untrusted-input tests; no live calls.
-- Interactive Studio window/host not built; acceptance is headless harnesses.
-- Known code debt: dir_gpu.c close/hostmu partly reviewed; render_shot mutates scene aspect copy; `../..` pack root assumes portable layout; one hang disables GPU for the process.
+## Known open items (gates that stay open)
+- Physical GPU performance and TB-012 owner acceptance (30 fps no-input target unmet on CI software GL: 8.0 fps).
+- GPU committed-memory plateau (~40-48 MB, non-monotonic) on Mesa llvmpipe — NOT root-caused; independent QA + owner hardware.
+- Real package-manager integration: Core `bbf_pkg` import NOT RUN (needs N-12 / D-PACKAGES test trust host).
+- Native contract adoption and CR-002; IR-01..IR-10 owner decisions (proposals only).
+- Director Studio UI / interactive window host not built; acceptance is headless harnesses.
+- Actual AI provider integration and photo consent; proposal approval/consent/digest binding (IR-10) and location
+  provenance (IR-04) are host integration requirements — the engine validates scenes only.
+- Production signing and legal acceptance (test signatures `test-director-ci` only).
+- Byte-reproducible compiler output not claimed.
+- Known code debt: dir_gpu.c close/hostmu partly reviewed; render_shot mutates scene aspect copy; `../..` pack root assumes portable layout; one hang disables GPU for the process; -Wrestrict warnings on Linux.
+
+Resolved at `839bfb6`: one canonical package per id@version (bb.director `ae6cd525…`); M6 engine-side untrusted-input
+handling and acceptance cases.
 
 ## Next action
-Independent review of PR #49 at tested SHA `8912a461`. Owner decisions: IR-01..IR-10, TB-012 hardware GPU acceptance,
-N-12 activation / bbf_pkg import on the test trust host. No merge, no activation.
+Independent review of PR #49 at tested SHA `839bfb6`. Owner decisions above. No merge, no activation.

@@ -257,6 +257,7 @@ jobs:
           $m = $r.tests | Where-Object id -eq 'M28'
           "::notice title=Negative control M28 on 6ebd275::$($m.result): $($m.detail.Substring(0, [Math]::Min(900, $m.detail.Length)))"
           if ($m.result -ne 'FAIL') { throw "negative control: M28 must FAIL on the previous module (got $($m.result))" }
+          exit 0   # the previous module's selftest exits non-zero by design (M28 FAIL); this step gates on M28 only
       - name: Benchmarks, soak, hardware diagnostics (clean bundle)
         shell: pwsh
         run: |

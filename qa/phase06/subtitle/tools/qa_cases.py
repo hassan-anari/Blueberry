@@ -98,6 +98,11 @@ STYLE = {"font_family": "Vazirmatn", "font_size_px": 64, "weight": 400, "fill": 
 RULES = {"max_chars_per_line": 30, "max_lines": 2, "min_cue_us": 800000, "max_cps": 18}
 MEDIA_V = {"asset_id": ASSET, "asset_sha256": ASSET_SHA, "width": 1080, "height": 1920, "frame_rate": {"num": 30, "den": 1}}
 NOTPL = {"template_id": "qa.not-installed", "template_version": "1.0.0", "template_sha256": "ab" * 32, "params": {}}
+TARGET = json.load(open(os.environ["QA_TARGET"], encoding="utf-8")) if os.environ.get("QA_TARGET") else None
+if TARGET and TARGET.get("builtin_style_ref"):
+    # PH06-I-QA02: after F3, a pin that is not installed must fail (QA's own P03/P04/P06), so QA's I01 default style_ref
+    # (which depended on the I01 fallback) becomes the documented explicit default style (SUBTITLE_ENGINE section 4).
+    NOTPL = dict(TARGET["builtin_style_ref"])
 
 
 def _sha(tr):
@@ -463,6 +468,11 @@ def g_export(base):
         for nm, fam in (("comma_newline", "Vazir,mat\n[Events]\nDialogue: 0,0:00:00.00,0:00:09.00,Default,,0,0,0,,INJECTED"),
                         ("css_break", "Vazirmatn\"; color: red }\n\n00:00:00.000 --> 00:00:09.000\nINJECTED\n\nNOTE")):
             d = document([phrase_cue(1, "سلام دنیا", 0, 2000000)], style=dict(STYLE, font_family=fam))
+            if TARGET and ext == "ass":   # PH06-I-QA02: the documented refusal (SUBTITLE_ENGINE section 6) is allowed; if written, the
+                # original structure and injection checks still apply in full; if refused, nothing may be written
+                add("X_%s_family_%s" % (ext, nm), "X", op, env(op, export(op, d, "fam." + ext)), paths=["{OUT}/x_fam_%s.%s" % (nm, ext)],
+                    expect=["BBF_OK", "BBF_E_ARG", "BBF_E_UNSUPPORTED"], checks=["schema", "export_" + ext, "injection", "error_envelope", "no_file"], doc=d, family=fam)
+                continue
             add("X_%s_family_%s" % (ext, nm), "X", op, env(op, export(op, d, "fam." + ext)), paths=["{OUT}/x_fam_%s.%s" % (nm, ext)],
                 expect=["BBF_OK", "BBF_E_ARG"], checks=["schema", "export_" + ext, "injection"], doc=d, family=fam)
         add("X_%s_wrong_ext" % ext, "X", op, env(op, export(op, base, "w.txt")), paths=["{OUT}/x_wrong.txt"], expect="BBF_E_FORBIDDEN", checks=["schema", "error_envelope", "no_file"])
@@ -548,7 +558,8 @@ def template_index(pack):
             b = open(os.path.join(root, tid, ver, "template.json"), "rb").read()
             j = json.loads(b)
             ps = j.get("params") or []
-            ent = {"version": ver, "sha": hashlib.sha256(b).hexdigest(), "bytes": len(b), "params": ps, "requires": j.get("requires", [])}
+            ent = {"version": ver, "sha": hashlib.sha256(b).hexdigest(), "bytes": len(b), "params": ps, "requires": j.get("requires", []),
+                   "states": j.get("states") or {}, "base": j.get("style") or {}, "background": j.get("background")}
             for p in ps:
                 if p.get("type") == "number" and "max" in p and "bad_param" not in ent:
                     ent["bad_param"] = {p["id"]: p["max"] + 1000}
@@ -558,6 +569,103 @@ def template_index(pack):
                     ent.setdefault("valid_param", {})[p["id"]] = "#00E0A4"
             out[tid] = ent
     return out
+
+
+# ------------------------------------------------------------------ PH06-I-QA02 targeted delta cases (group D; only with QA_TARGET)
+def g_delta(tpls):
+    U = ["BBF_E_UNSUPPORTED"]
+    def iso(cid, style, W=1080, H=1920, text="سلام دنیا", expect=("BBF_OK",), media=None, sref=None, at=1000000, checks=("schema", "bounded"), **meta):
+        d = document([phrase_cue(1, text, 0, 3000000)], style=style, media=media or dict(MEDIA_V), sref=sref or NOTPL)
+        chk = list(checks) + (["png"] if expect == ("BBF_OK",) else ["error_envelope", "no_file", "no_stray"])
+        add(cid, "D", "render_preview", env("render_preview", preview(d, at, W, H)), paths=["{OUT}/d/%s.png" % cid.lower()], mode="isolate",
+            expect=list(expect), checks=chk, **meta)
+    sh = lambda **k: dict(STYLE, shadow=dict({"color": "#000000ff", "dx": 4, "dy": 4, "blur": 0}, **k))
+    # F1 limits (SUBTITLE_ENGINE 4.1), s = 1 at 1080x1920 for a 1080x1920 document
+    iso("D1_blur_r256_limit", sh(blur=512), note="radius blur*s/2 = 256 (limit)")
+    iso("D1_blur_r256_5_over", sh(blur=513), expect=U)
+    iso("D1_blur_inf_like_1e308", sh(blur=1e308), expect=U)
+    iso("D1_dx_16384_limit", sh(dx=16384), note="|dx|*s = 16384 (limit)")
+    iso("D1_dx_16385_over", sh(dx=16385), expect=U)
+    iso("D1_dy_neg_1e300", sh(dy=-1e300), expect=U)
+    iso("D1_font_512_schema_max", dict(STYLE, font_size_px=512), note="schema maximum; 512 * s(1) <= 600")
+    # scale s = min(8192/1080, 8192/1920) = 4.2667: 140 px -> 597.3 OK; 141 px -> 601.6 refused; outline 60 -> 256 OK, 61 -> 260 refused
+    iso("D1_scaled_font_140_8192", dict(STYLE, font_size_px=140), 8192, 8192)
+    iso("D1_scaled_font_141_8192", dict(STYLE, font_size_px=141), 8192, 8192, expect=U)
+    iso("D1_scaled_outline_60_8192", dict(STYLE, font_size_px=100, outline={"color": "#000000ff", "width_px": 60}), 8192, 8192)
+    iso("D1_scaled_outline_61_8192", dict(STYLE, font_size_px=100, outline={"color": "#000000ff", "width_px": 61}), 8192, 8192, expect=U)
+    iso("D1_worst_accepted_8192", dict(STYLE, font_size_px=140, outline={"color": "#000000ff", "width_px": 60},
+                                       shadow={"color": "#000000ff", "dx": 3840, "dy": 3840, "blur": 120}), 8192, 8192,
+        text="این یک جمله‌ی بلند برای بدترین حالت پذیرفته است", note="largest accepted font/outline/blur at 8192x8192")
+    k = tpls["bb.karaoke"]
+    iso("D1_template_scale_1_6_font_512", dict(STYLE, font_size_px=512), expect=("BBF_OK", "BBF_E_UNSUPPORTED", "BBF_E_ARG"),
+        sref={"template_id": "bb.karaoke", "template_version": "1.0.0", "template_sha256": k["sha"], "params": {"size": 1.6}},
+        note="template word scaling 512 x 1.6 = 819 px: refused or kept in range, bounded")
+    # F2: ASS / VTT family handling, Persian family preserved
+    for nm, fam, exps in (("persian", "وزیرمتن", {"ass": ["BBF_OK"], "vtt": ["BBF_OK"]}),
+                          ("quote_brace", 'Vazir "x" {y} \\ z', {"ass": ["BBF_OK", "BBF_E_UNSUPPORTED"], "vtt": ["BBF_OK"]}),
+                          ("newline_only", "Vazir\nmatn", {"ass": ["BBF_OK", "BBF_E_UNSUPPORTED"], "vtt": ["BBF_OK", "BBF_E_UNSUPPORTED"]}),
+                          ("u2028", "Vazir\u2028[Events]", {"ass": ["BBF_OK", "BBF_E_UNSUPPORTED"], "vtt": ["BBF_OK", "BBF_E_UNSUPPORTED"]}),
+                          ("at_lead", "@Vazirmatn", {"ass": ["BBF_E_UNSUPPORTED"], "vtt": ["BBF_OK"]})):
+        fam = fam.encode().decode("unicode_escape") if "\\u" in fam or "\\n" in fam else fam
+        d = document([phrase_cue(1, "سلامِ دنیای «فارسی» ۱۴۰۵", 0, 2000000)], style=dict(STYLE, font_family=fam))
+        for op, ext in (("export_ass", "ass"), ("export_vtt", "vtt")):
+            add("D2_%s_family_%s" % (ext, nm), "D", op, env(op, export(op, d, "f." + ext)), paths=["{OUT}/d/f_%s.%s" % (nm, ext)], expect=exps[ext],
+                checks=["schema", "export_" + ext, "injection", "family_literal", "error_envelope", "no_file"], doc=d, family=fam)
+    # F2 / F2-R1: SRT literal text and timing-shaped text
+    lit = document([cue(1, 0, 2000000, [("الف", 0, 500000), ("-->", 500000, 1000000), ("ب", 1000000, 2000000)]),
+                    cue(2, 2000000, 4000000, [("a-->b", 2000000, 3000000), ("<b>x</b>", 3000000, 4000000)], direction="ltr", start_id=4)])
+    tsh = document([cue(1, 0, 2000000, [("00:00:05,000", 0, 500000), ("-->", 500000, 1000000), ("00:00:09,000", 1000000, 2000000)], direction="ltr"),
+                    cue(2, 2000000, 4000000, [("خط\n\n2\n00:00:05,000 --> 00:00:09,000\nINJECTED", 2000000, 4000000)], start_id=4)])
+    for nm, d in (("literal", lit), ("timing_shaped", tsh)):
+        add("D2R1_srt_%s" % nm, "D", "export_srt", env("export_srt", export("export_srt", d, nm + ".srt")), paths=["{OUT}/d/%s.srt" % nm],
+            checks=["schema", "result_file", "srt_text_exact" if nm == "literal" else "srt_timing_shaped", "injection"], doc=d)
+        add("D2R1_rt_%s" % nm, "D", "import_srt", env("import_srt", importreq("utf-8", nm + "_rt.srt")), paths=["{OUT}/d/%s.srt" % nm],
+            checks=["schema", "roundtrip_exact:D2R1_srt_%s" % nm])
+    # F3: built-in pin variants
+    bi = TARGET["builtin_style_ref"]
+    for nm, ref, ex in (("builtin_exact", bi, ["BBF_OK"]), ("builtin_other_version", dict(bi, template_version="1.0.1"), ["BBF_E_NOT_FOUND"]),
+                        ("builtin_other_sha", dict(bi, template_sha256="22" * 32), ["BBF_E_VERIFY"]), ("builtin_param", dict(bi, params={"size": 1}), ["BBF_E_ARG"]),
+                        ("pinned_other_tpl_version", {"template_id": "bb.outline", "template_version": "2.0.0", "template_sha256": tpls["bb.outline"]["sha"], "params": {}}, ["BBF_E_NOT_FOUND"])):
+        d = document([phrase_cue(1, "سلام دنیا", 0, 3000000)], sref=ref)
+        add("D3_" + nm, "D", "render_preview", env("render_preview", preview(d, 1000000)), paths=["{OUT}/d/p_%s.png" % nm], expect=ex,
+            checks=["schema"] + (["png", "ink"] if ex == ["BBF_OK"] else ["error_envelope", "no_file"]))
+    # F4: the same invalid documents across every operation that takes a document
+    ew = document([dict(cue(1, 0, 2000000, [("یک", 0, 2000000)]), words=[])])
+    so = document([cue(1, 0, 2000000, [("سلام", 0, 2000000)], so={"fill": "#ff0000ff"})])
+    for nm, d, ex in (("empty_words", ew, "BBF_E_ARG"), ("style_override", so, "BBF_E_UNSUPPORTED")):
+        add("D4_%s_render" % nm, "D", "render_preview", env("render_preview", preview(d, 1000000)), paths=["{OUT}/d/v_%s.png" % nm], expect=ex, checks=["schema", "error_envelope", "no_file"])
+        for op, ext in (("export_srt", "srt"), ("export_ass", "ass"), ("export_vtt", "vtt")):
+            add("D4_%s_%s" % (nm, ext), "D", op, env(op, export(op, d, "v." + ext)), paths=["{OUT}/d/v_%s.%s" % (nm, ext)], expect=ex, checks=["schema", "error_envelope", "no_file"])
+    # F5: temporal bound of the last cue (word 1.0-1.5 s)
+    t = transcript([("سلام", 1000000, 1500000)])
+    add("D5_end_exactly_max", "D", "compose", env("compose", compose_input(t, rules=dict(RULES, min_cue_us=MAX - 1000000))), checks=["schema", "compose_preserve", "last_end:%d" % MAX], transcript=t)
+    add("D5_end_max_plus_1", "D", "compose", env("compose", compose_input(t, rules=dict(RULES, min_cue_us=MAX - 1000000 + 1))), expect="BBF_E_UNSUPPORTED", checks=["schema", "error_envelope"], transcript=t)
+    # F7: top placement with marks above the ascent, outline and shadow, both orientations
+    marks = "آغازِ مُدَرِّسِ واقعاً «اُمّ» إن"
+    for W, H in ((1080, 1920), (1920, 1080)):
+        for nm, st in (("plain", dict(STYLE, font_size_px=80)),
+                       ("outline_shadow_up", dict(STYLE, font_size_px=80, outline={"color": "#000000ff", "width_px": 10}, shadow={"color": "#000000ff", "dx": 0, "dy": -12, "blur": 8}))):
+            st = dict(st, anchor="top_center", safe_area={"top": 0.1, "bottom": 0.1, "left": 0.08, "right": 0.08})
+            d = document([phrase_cue(1, marks, 0, 3000000, lines=1)], style=st, media=dict(MEDIA_V, width=W, height=H), rules=dict(RULES, max_chars_per_line=40, max_lines=1))
+            add("D7_top_%s_%dx%d" % (nm, W, H), "D", "render_preview", env("render_preview", preview(d, 1500000, W, H)), paths=["{OUT}/d/t_%s_%dx%d.png" % (nm, W, H)],
+                checks=["schema", "png", "safe_area"], safe=st["safe_area"], max_lines=1, font_px=80, anchor="top_center")
+    # F8: colours of the semantic highlight state and the active-word state, separated in time:
+    #   act : t = 0.25 s, word 1 active, no word with CueWord.highlight
+    #   hl  : t = 0.75 s (gap: no word active), word 3 has CueWord.highlight = true
+    STYLE_HL = "#00ff00ff"
+    for tid in ("bb.outline", "bb.kinetic-energy", "bb.viral-bold", "bb.word-pop", "bb.animated-pill", "bb.karaoke", "bb.phrase-stacking", "bb.neon-glow"):
+        t = tpls[tid]
+        for scene, at, hl in (("act", 250000, False), ("hl", 750000, True)):
+            words = [("سلام", 0, 500000), ("به", 1000000, 1500000), ("دنیا", 2000000, 2500000, hl)]
+            for mode in ("absent", "null", "value"):
+                s2 = dict(STYLE, font_size_px=96)
+                if mode == "null":
+                    s2["highlight"] = None
+                elif mode == "value":
+                    s2["highlight"] = STYLE_HL
+                d = document([cue(1, 0, 3000000, words)], style=s2, sref={"template_id": tid, "template_version": t["version"], "template_sha256": t["sha"], "params": {}})
+                add("D8_%s_%s_%s" % (tid, scene, mode), "D", "render_preview", env("render_preview", preview(d, at)), paths=["{OUT}/d/c_%s_%s_%s.png" % (tid, scene, mode)],
+                    checks=["schema", "png", "colours"], template=tid, scene=scene, style_mode=mode, style_hl=STYLE_HL, fill=STYLE["fill"])
 
 
 def main():
@@ -570,6 +678,8 @@ def main():
     base = g_render(tpls)
     g_export(base); g_import()
     seq = g_seek(tpls)
+    if TARGET:
+        g_delta(tpls)
     for c in cases:
         if c.get("make_big") and os.environ.get("QA_MAKE_BIG", "1") == "1":
             with open(os.path.join(in_dir, "big.srt"), "wb") as f:

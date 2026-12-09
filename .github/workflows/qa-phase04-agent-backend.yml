@@ -1,0 +1,156 @@
+name: qa-phase04-agent-backend
+# PH04-K-QA01 independent Agent backend acceptance (QA-owned, not for merge). Same pinned real services as server-ci
+# (PostgreSQL 17, Redis 7.4, SeaweedFS 4.57 S3 over TLS); MockProvider and a local fake HTTP endpoint only.
+#   candidate:      exact tested executable e50d147 (PR #42). Independent suite (qa/phase04/agent-backend/tests) with
+#                   strict xfail: the known findings must reproduce exactly (QA-K-F1, QA-K-F3), everything else
+#                   passes. Author suite re-run as reuse (not independent evidence).
+#   aligned-probe:  QA-local alignment (never pushed): candidate + merge of the accepted Phase 03 backend 0bf324d with
+#                   exactly the two edits of MIGRATIONS.md (ag01 -> 0006, head assertion ag05). Single Alembic head,
+#                   author suite, Phase 03 validation copy, and the independent suite (QA-K-F1, QA-K-F2, QA-K-F3 must
+#                   reproduce). This is a probe, NOT the aligned integration candidate.
+# No deployment, no secrets, no live provider calls.
+on:
+  workflow_dispatch:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    branches: ["phase04/agent-backend"]
+
+concurrency:
+  group: qa-phase04-agent-backend-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CANDIDATE: e50d14776ade47e8a77a4b08c020c38267543d40
+  PHASE03: 0bf324da4e08bc46f314657f756604db1c107cfb
+  WEED_VERSION: "4.57"
+  WEED_SHA256: e20d33496bb982551add00186127794731c61933f49d50e3c37ffbc80853cee9
+  BB_TEST_PG_HOST: 127.0.0.1
+  BB_TEST_PG_PORT: "5432"
+  BB_TEST_PG_ADMIN_URL: postgresql+psycopg://postgres:postgres@127.0.0.1:5432/postgres
+  BB_TEST_REQUIRE_S3: "1"
+  BLUEBERRY_S3_ENDPOINT: https://127.0.0.1:18333
+  BLUEBERRY_S3_PUBLIC_ORIGIN: https://127.0.0.1:18333
+  BLUEBERRY_S3_CA_BUNDLE: /tmp/weed/tls/cert.pem
+  BLUEBERRY_REDIS_URL: redis://127.0.0.1:6379/0
+
+jobs:
+  acceptance:
+    strategy:
+      fail-fast: false
+      matrix:
+        tree: [candidate, aligned-probe]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    services:
+      postgres:
+        image: postgres:17-bookworm@sha256:1eff563f6c868b9b433566e9f3cf6e5c79fbd3b95bf70ec7277d376cdbfc50d7
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 2s --health-timeout 5s --health-retries 30
+      redis:
+        image: redis:7.4-bookworm@sha256:6b645a37f49b0546582468706b32e71a8b7fbb5ba4583d0f9e27a8004716b738
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping" --health-interval 2s --health-timeout 5s --health-retries 30
+    steps:
+      - name: QA head (independent suite)
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          path: qa
+      - name: Exact candidate
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+        with:
+          ref: ${{ env.CANDIDATE }}
+          path: cand
+          fetch-depth: 0
+      - name: Provenance (and QA-local alignment for the probe)
+        run: |
+          test "$(git -C cand rev-parse HEAD)" = "$CANDIDATE"
+          echo "candidate=$CANDIDATE qa_head=$(git -C qa rev-parse HEAD) tree=${{ matrix.tree }}"
+          # the QA branch carries the candidate's server code unchanged (docs-only head 3e1e564 over e50d147)
+          diff -r -q qa/server cand/server
+          if [ "${{ matrix.tree }}" = aligned-probe ]; then
+            git -C cand -c user.name=qa -c user.email=qa@blueberry.invalid merge --no-edit "$PHASE03" || true
+            python3 - <<'PY'
+          import re, pathlib
+          p = pathlib.Path("cand/server/tests/test_f1_bootstrap.py"); s = p.read_text()
+          s = re.sub(r"<<<<<<< HEAD\n(.*?)=======\n.*?>>>>>>> [0-9a-f]+\n", r"\1", s, flags=re.S); p.write_text(s)
+          p = pathlib.Path("cand/server/migrations/versions/ag01_agent_conversations.py"); s = p.read_text()
+          assert 'down_revision = "0005"' in s; p.write_text(s.replace('down_revision = "0005"', 'down_revision = "0006"'))
+          PY
+            git -C cand add -A && git -C cand -c user.name=qa -c user.email=qa@blueberry.invalid commit -qm "QA-local alignment probe"
+            test -z "$(git -C cand diff --name-only --diff-filter=U)"
+            echo "aligned_probe=$(git -C cand rev-parse HEAD) parents=$(git -C cand rev-parse HEAD^1 HEAD^2 | tr '\n' ' ')"
+            git -C cand diff --stat HEAD^2 HEAD -- server/migrations server/tests/test_f1_bootstrap.py | tail -3
+          fi
+          mkdir -p cand/qa/phase04/agent-backend && cp -r qa/qa/phase04/agent-backend/tests cand/qa/phase04/agent-backend/
+      - name: Python toolchain (candidate's hash-pinned lock)
+        run: |
+          python3 -m venv .venv
+          .venv/bin/pip install --disable-pip-version-check --require-hashes --only-binary=:all: -r cand/server/requirements.lock
+      - name: S3-compatible store (SeaweedFS over TLS)
+        run: |
+          curl -fsSL -o /tmp/weed.tgz "https://github.com/seaweedfs/seaweedfs/releases/download/${WEED_VERSION}/linux_amd64.tar.gz"
+          echo "${WEED_SHA256}  /tmp/weed.tgz" | sha256sum -c -
+          mkdir -p /tmp/weed/data /tmp/weed/tls && tar -xzf /tmp/weed.tgz -C /tmp/weed weed
+          openssl req -x509 -newkey rsa:2048 -nodes -keyout /tmp/weed/tls/key.pem -out /tmp/weed/tls/cert.pem -days 2 \
+            -subj "/CN=localhost" -addext "subjectAltName=DNS:localhost,IP:127.0.0.1" 2>/dev/null
+          nohup /tmp/weed/weed server -dir=/tmp/weed/data -ip=127.0.0.1 -ip.bind=127.0.0.1 -master.port=19333 \
+            -volume.port=18080 -filer.port=18888 -s3 -s3.port=18333 -s3.config=cand/server/docker/s3.json \
+            -s3.cert.file=/tmp/weed/tls/cert.pem -s3.key.file=/tmp/weed/tls/key.pem -volume.max=50 -master.volumeSizeLimitMB=64 -master.telemetry=false \
+            > /tmp/weed/weed.log 2>&1 &
+          for i in $(seq 1 60); do curl -sk -o /dev/null https://127.0.0.1:18333/ && break; sleep 1; done
+          curl -sk -o /dev/null -w "s3 %{http_code}\n" https://127.0.0.1:18333/
+      - name: Alembic chain
+        working-directory: cand/server
+        run: |
+          ../../.venv/bin/python - <<'PY'
+          from alembic.config import Config
+          from alembic.script import ScriptDirectory
+          c = Config("alembic.ini"); c.set_main_option("script_location", "migrations")
+          s = ScriptDirectory.from_config(c)
+          chain = [r.revision for r in s.walk_revisions()]
+          print("heads", s.get_heads(), "chain", chain)
+          assert s.get_heads() == ["ag05"], s.get_heads()
+          PY
+      - name: Independent suite (exact expected findings)
+        working-directory: cand/server
+        run: |
+          mkdir -p ../../out
+          set +e
+          ../../.venv/bin/python -m pytest -q -rxXs -p no:cacheprovider -o xfail_strict=true ../qa/phase04/agent-backend/tests > ../../out/independent.log 2>&1
+          rc=$?
+          set -e
+          tail -1 ../../out/independent.log
+          test $rc = 0
+          grep -E "^XFAIL" ../../out/independent.log | sed 's/ - .*//' | sort > ../../out/findings.txt
+          cat ../../out/findings.txt
+          if [ "${{ matrix.tree }}" = aligned-probe ]; then n=3; else n=2; fi
+          test "$(wc -l < ../../out/findings.txt)" = "$n"
+          ! grep -E "^(SKIPPED|XPASS)" ../../out/independent.log
+          echo "qa_independent=${{ matrix.tree }} findings=$n"
+      - name: Author suite (reuse, not independent evidence)
+        working-directory: cand/server
+        run: |
+          ../../.venv/bin/python -m pytest -q -p no:cacheprovider 2>&1 | tee ../../out/author.log | tail -1
+      - name: Phase 03 validation copy (aligned probe only)
+        if: matrix.tree == 'aligned-probe'
+        working-directory: cand/server
+        run: |
+          ../../.venv/bin/python -m pytest -q -p no:cacheprovider -o xfail_strict=true qa_validation/tests 2>&1 | tee ../../out/validation.log | tail -1
+          grep -qE "^50 passed" ../../out/validation.log
+      - name: Upload evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        with:
+          name: qa-phase04-agent-backend-${{ matrix.tree }}
+          path: |
+            out/
+            /tmp/weed/weed.log
+          retention-days: 30

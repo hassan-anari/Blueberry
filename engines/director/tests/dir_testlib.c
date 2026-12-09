@@ -5,6 +5,7 @@
 #include <string.h>
 #if defined(_WIN32)
 #include <windows.h>
+#include <psapi.h>
 #else
 #include <time.h>
 #endif
@@ -25,6 +26,18 @@ int t_write(const char *path, const char *text) { return bb3d_write_file(path, t
 double t_now_ms(void) { return bb3d_now_ms(); }
 double t_cpu_ms(void) { return bb3d_cpu_ms(); }
 double t_rss_mb(void) { return bb3d_rss_mb(0); }
+double t_private_mb(void) {
+#if defined(_WIN32)
+    PROCESS_MEMORY_COUNTERS_EX pmc;
+    if (!GetProcessMemoryInfo(GetCurrentProcess(), (PROCESS_MEMORY_COUNTERS *)&pmc, sizeof pmc)) return -1;
+    return (double)pmc.PrivateUsage / (1024.0 * 1024.0);
+#else
+    FILE *f = fopen("/proc/self/status", "r"); char line[256]; double v = -1;
+    if (!f) return -1;
+    while (fgets(line, sizeof line, f)) if (!strncmp(line, "VmData:", 7)) { v = atof(line + 7) / 1024.0; break; }
+    fclose(f); return v;
+#endif
+}
 void t_sleep_ms(int ms) {
 #if defined(_WIN32)
     Sleep((DWORD)ms);

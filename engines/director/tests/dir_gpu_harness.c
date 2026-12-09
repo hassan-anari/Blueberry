@@ -82,7 +82,7 @@ int main(int argc, char **argv) {
         }
         fprintf(J, " \"ok\": true\n}\n");
     } else {   /* ok: switching, no-input rendering, close during render, lifecycle, memory */
-        double rss0 = 0, rss_end = 0, *open_ms = (double *)calloc((size_t)cycles, sizeof(double)), *view_ms = (double *)calloc((size_t)cycles, sizeof(double));
+        double rss0 = 0, rss_end = 0, *priv = (double *)calloc((size_t)cycles, sizeof(double)), *open_ms = (double *)calloc((size_t)cycles, sizeof(double)), *view_ms = (double *)calloc((size_t)cycles, sizeof(double));
         int ok_cycles = 0, live_ok = 1, dims_ok = 1;
         dir_gpu_info info; memset(&info, 0, sizeof info);
         fprintf(J, " \"cycles\": [\n");
@@ -110,14 +110,22 @@ int main(int argc, char **argv) {
             c_ok &= wait_threads_zero(timeout_ms);
             ok_cycles += c_ok;
             if (i == 1) rss0 = t_rss_mb();
-            rss_end = t_rss_mb();
-            fprintf(J, "  {\"cycle\": %d, \"ok\": %s, \"open_ms\": %.1f, \"first_view_ms\": %.1f, \"rss_mb\": %.1f}%s\n", i, c_ok ? "true" : "false", open_ms[i], view_ms[i], rss_end, i + 1 < cycles ? "," : "");
+            rss_end = t_rss_mb(); priv[i] = t_private_mb();
+            fprintf(J, "  {\"cycle\": %d, \"ok\": %s, \"open_ms\": %.1f, \"first_view_ms\": %.1f, \"working_set_mb\": %.1f, \"private_mb\": %.1f}%s\n", i, c_ok ? "true" : "false", open_ms[i], view_ms[i], rss_end, priv[i], i + 1 < cycles ? "," : "");
         }
         fprintf(J, " ],\n \"renderer\": \"%s\", \"software\": %d,\n", info.renderer, info.software);
         t_case("gpu.switch_cpu_gpu_cpu_repeated", ok_cycles == cycles, "%d/%d cycles; renderer %s", ok_cycles, cycles, info.renderer);
         t_case("gpu.preview_dims_vertical_landscape", dims_ok, NULL);
         t_case("gpu.resources_released_each_cycle", live_ok && dir_gpu_threads_alive() == 0, NULL);
-        t_case("gpu.memory_bounded_over_cycles", cycles < 3 || rss_end - rss0 < 24.0, "RSS cycle2 %.1f -> end %.1f MB", rss0, rss_end);
+        {   /* leak check on committed private bytes (working set is reported but is not a leak measure: run 48335749372
+             * showed it alternating 67 <-> 100 MB between cycles on Mesa llvmpipe). Least-squares slope over cycles 2..N-1
+             * plus total growth; both are reported, both are gated. */
+            int k, n = 0; double sx = 0, sy = 0, sxx = 0, sxy = 0, slope = 0, growth = 0;
+            for (k = 2; k < cycles; k++) { n++; sx += k; sy += priv[k]; sxx += (double)k * k; sxy += k * priv[k]; }
+            if (n >= 3) { slope = (n * sxy - sx * sy) / (n * sxx - sx * sx); growth = priv[cycles - 1] - priv[2]; }
+            fprintf(J, " \"private_mb_slope_per_cycle\": %.3f, \"private_mb_growth_cycle2_to_last\": %.1f, \"working_set_mb_cycle2\": %.1f, \"working_set_mb_last\": %.1f,\n", slope, growth, rss0, rss_end);
+            t_case("gpu.memory_no_growth_over_cycles", cycles < 5 || (slope < 0.5 && growth < 16.0), "private bytes slope %.3f MB/cycle, growth %.1f MB over %d cycles (working set %.1f -> %.1f MB, reported)", slope, growth, cycles - 2, rss0, rss_end);
+        }
         /* continuous rendering without input: frames keep coming, each bounded */
         g = dir_gpu_open(dll, pack_dirs, res->n_pack_dirs, 1280, 720, timeout_ms, why, sizeof why);
         if (t_case("gpu.reopen_for_noinput", g != NULL, "%s", why)) {
@@ -151,7 +159,7 @@ int main(int argc, char **argv) {
         }
         t_case("gpu.cpu_after_all", cpu_frame(1280, 720), NULL);
         fprintf(J, " \"ok_cycles\": %d\n}\n", ok_cycles);
-        free(open_ms); free(view_ms);
+        free(open_ms); free(view_ms); free(priv);
     }
     fclose(J);
     bb3d_frame_free(&f);

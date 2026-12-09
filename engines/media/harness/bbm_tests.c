@@ -206,7 +206,7 @@ static int64_t json_int(const char *j, const char *key) {   /* first occurrence,
 /* ------------------------------------------------------------------ tests */
 static int t_load(tctx *t) {
     bbf_mod_resources res;
-    CHECK(t, !strcmp(t->h.desc->id, "media"), "id %s", t->h.desc->id);
+    CHECK(t, !strcmp(t->h.desc->id, "bb.media") && !strcmp(t->h.desc->version, "1.0.0"), "id %s", t->h.desc->id);
     CHECK(t, t->h.desc->core_api_min == 1 && t->h.desc->core_api_max == 1, "core api");
     CHECK(t, !strcmp(t->h.desc->provides, BBF_CAP_MEDIA_V1), "provides %s", t->h.desc->provides);
     CHECK(t, t->h.media->abi == BBF_INTEROP_ABI, "table abi");
@@ -1055,9 +1055,13 @@ int bbm_hwdiag(const char *mod, const char *rt, const char *file, FILE *out) {
         {
             double ms = bbm_now_ms() - t0;
             const char *verdict = rc != BBF_E_NOT_FOUND && mode == 2 ? "hardware path unavailable" : "";
-            fprintf(out, "%s{\"mode\":\"%s\",\"status\":%d,\"frames\":%d,\"ms\":%.1f,\"fps\":%.1f,\"hardware_frames\":%s,\"note\":\"%s\"}",
+            char line[256] = "";
+            bbm_host_log_find("reader closed", line, sizeof line);
+            fprintf(out, "%s{\"mode\":\"%s\",\"status\":%d,\"frames\":%d,\"ms\":%.1f,\"fps\":%.1f,\"hardware_frames\":%s,\"note\":\"%s\",\"decoder\":\"",
                     mode ? "," : "", modes[mode], rc == BBF_E_NOT_FOUND ? 0 : rc, n, ms, ms > 0 ? n * 1000.0 / ms : 0,
                     bbm_host_log_contains(" hw=0 ") || n == 0 ? "false" : "true", verdict);
+            jesc(out, line);
+            fprintf(out, "\"}");
         }
         bbm_host_unload(&h, NULL);
     }

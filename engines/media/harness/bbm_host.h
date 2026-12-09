@@ -23,6 +23,8 @@ int bbm_host_load(bbm_host *h, const char *module_path, const char *runtime_dir,
 int bbm_host_unload(bbm_host *h, double *teardown_ms);
 void bbm_host_set_log(FILE *f, int echo);   /* where module log lines go (also kept in a ring for tests) */
 int bbm_host_log_contains(const char *needle);
+/* copies the newest captured module log line containing needle; 1 if found */
+int bbm_host_log_find(const char *needle, char *out, size_t cap);
 void bbm_host_log_clear(void);
 
 /* platform */

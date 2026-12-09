@@ -1,0 +1,253 @@
+name: phase06-media
+# G-MEDIA (PH06-G01): dedicated Windows x64 workflow for the optional native Media Engine (media@1). Owner: G-MEDIA.
+#   windows   minimal LGPL FFmpeg n8.1.4 from pinned sources (PR #4 build script, cached by its hash, saved right after a
+#             successful build) -> bb_media.dll + bbmedia_harness.exe (MinGW-w64 UCRT64 GCC, -Werror) -> synthetic fixtures
+#             (test-only BtbN reference ffmpeg.exe, SHA-256 pinned, never shipped) -> signed engineering packages
+#             (fixture key) -> DLL closure -> package import through the REAL D-PACKAGES test-trust build -> regression
+#             suite, benchmarks, soak and hardware diagnostics from a CLEAN extracted bundle (PATH = System32 only)
+#   contracts ubuntu: the engine's real probe outputs, engine manifest and package signatures against the accepted
+#             contract tooling (hash-pinned requirements); existing contract checks stay in contracts-v1.yml
+# No production signing, no release, no deployment, no activation in the product host.
+on:
+  workflow_dispatch:
+  push:
+    branches: [phase06/media]
+    paths:
+      - "engines/media/**"
+      - ".github/workflows/phase06-media.yml"
+  pull_request:
+    branches: [phase03/integration]
+    paths:
+      - "engines/media/**"
+      - ".github/workflows/phase06-media.yml"
+
+concurrency:
+  group: phase06-media-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  PYTHONIOENCODING: utf-8
+  # TEST-ONLY fixture generator (PR #4 pin). Never shipped, never called by the engine.
+  FFREF_URL: https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-12-03-12-48/ffmpeg-n8.1.4-win64-lgpl-shared-8.1.zip
+  FFREF_SHA256: 9b5b520180e6b356a4b8d56ec350fb48d6bb648caaedc5a156dfdbba8a0b5f1f
+  FFREF_DIRNAME: ffmpeg-n8.1.4-win64-lgpl-shared-8.1
+
+jobs:
+  windows:
+    name: Windows x64 build, packages, clean-runtime tests
+    runs-on: windows-2025
+    timeout-minutes: 170
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - name: Git line endings
+        shell: pwsh
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+      - name: Source SHA
+        shell: pwsh
+        run: |
+          $sha = (git rev-parse HEAD).Trim()
+          "BB_SHA=$sha" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+      - uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c   # v2.34.0
+        with:
+          msystem: UCRT64
+          release: true
+          update: false
+          install: >-
+            git make
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-cmake
+            mingw-w64-ucrt-x86_64-ninja
+            mingw-w64-ucrt-x86_64-nasm
+            mingw-w64-ucrt-x86_64-meson
+            mingw-w64-ucrt-x86_64-pkgconf
+            mingw-w64-ucrt-x86_64-python
+      - name: Toolchain record
+        run: |
+          mkdir -p evidence
+          {
+            echo "source_sha=$BB_SHA runner=windows-2025 msystem=$MSYSTEM"
+            gcc --version | head -1; cmake --version | head -1; echo "ninja $(ninja --version)"; meson --version; nasm -v; python --version
+            pacman -Q mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-crt mingw-w64-ucrt-x86_64-cmake mingw-w64-ucrt-x86_64-nasm mingw-w64-ucrt-x86_64-meson
+          } | tee evidence/toolchain.txt
+
+      # ---------------------------------------------------------------- shared minimal FFmpeg runtime (cached)
+      - name: Minimal FFmpeg cache restore (key = hash of the pinned build script + deps.lock)
+        id: ffcache
+        uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: ffmpeg-min
+          key: ffmpeg-min-ucrt64-${{ hashFiles('engines/media/ffmpeg/**') }}-v1
+      - name: Build minimal FFmpeg from pinned sources (cache miss only)
+        id: ffbuild
+        if: steps.ffcache.outputs.cache-hit != 'true'
+        run: |
+          JOBS=4 bash engines/media/ffmpeg/build_ffmpeg.sh "$GITHUB_WORKSPACE/ffmpeg-min" /d/ffwork 2>&1 | tee evidence/ffmpeg-build.log | tail -40
+          test -f ffmpeg-min/bin/avcodec-62.dll
+      - name: Minimal FFmpeg cache save (immediately after a successful build)
+        if: always() && steps.ffcache.outputs.cache-hit != 'true' && steps.ffbuild.outcome == 'success'
+        uses: actions/cache/save@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: ffmpeg-min
+          key: ffmpeg-min-ucrt64-${{ hashFiles('engines/media/ffmpeg/**') }}-v1
+      - name: FFmpeg licence gate (LGPL-2.1+, no GPL / nonfree / version3) and provenance
+        run: |
+          cp ffmpeg-min/share/blueberry/CONFIGURE_FLAGS.txt ffmpeg-min/share/blueberry/SOURCES.txt evidence/
+          if grep -E -- '--enable-(gpl|nonfree|version3)' ffmpeg-min/share/blueberry/CONFIGURE_FLAGS.txt; then echo "::error::GPL/nonfree enabled"; exit 1; fi
+          ls -la ffmpeg-min/bin | tee evidence/ffmpeg-bin.txt
+          sha256sum ffmpeg-min/bin/*.dll | tee evidence/ffmpeg-dll-sha256.txt
+          echo "cache_hit=${{ steps.ffcache.outputs.cache-hit }}" | tee -a evidence/ffmpeg-bin.txt
+
+      # ---------------------------------------------------------------- module + harness
+      - name: Build bb_media.dll + bbmedia_harness.exe (C99, -Werror)
+        run: |
+          cmake -S engines/media -B build-media -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DBB_FFMPEG_DIR="$(cygpath -m "$GITHUB_WORKSPACE/ffmpeg-min")" -DBBM_SOURCE_SHA=$BB_SHA 2>&1 | tee evidence/configure-media.log
+          cmake --build build-media -j4 2>&1 | tee evidence/build-media.log
+          objdump -p build-media/bb_media.dll | grep -E "DLL Name|^\s+\[.*\] bbf_" | tee evidence/module-imports-exports.txt
+          objdump -p build-media/bb_media.dll | sed -n '/Export Address Table/,/^$/p;/\[Ordinal\/Name Pointer\] Table/,/^$/p' | tee -a evidence/module-imports-exports.txt
+          ls -la build-media/*.dll build-media/*.exe
+
+      # ---------------------------------------------------------------- fixtures (test-only generator)
+      - name: Reference FFmpeg cache restore (fixture generator only)
+        id: refcache
+        uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: C:\ffref
+          key: ffref-${{ env.FFREF_SHA256 }}
+      - name: Reference FFmpeg download (SHA-256 verified)
+        if: steps.refcache.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          Invoke-WebRequest -Uri $env:FFREF_URL -OutFile ffref.zip -UseBasicParsing
+          $h = (Get-FileHash ffref.zip -Algorithm SHA256).Hash.ToLower()
+          if ($h -ne $env:FFREF_SHA256) { throw "reference FFmpeg checksum mismatch: $h" }
+          Expand-Archive ffref.zip -DestinationPath C:\ffref
+      - name: Reference FFmpeg cache save
+        if: always() && steps.refcache.outputs.cache-hit != 'true'
+        continue-on-error: true
+        uses: actions/cache/save@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: C:\ffref
+          key: ffref-${{ env.FFREF_SHA256 }}
+      - name: Synthetic fixtures
+        run: |
+          python engines/media/tests/gen_fixtures.py "C:/ffref/$FFREF_DIRNAME/bin/ffmpeg.exe" fixtures | tee evidence/fixtures.txt
+          cp fixtures/fixtures.json evidence/
+
+      # ---------------------------------------------------------------- packages + closure
+      - name: Engineering packages (test-signed) and owner bundle
+        run: |
+          python engines/media/packaging/make_packages.py --ffmpeg-prefix ffmpeg-min --module build-media/bb_media.dll \
+            --harness build-media/bbmedia_harness.exe --fixtures fixtures --out dist --source-sha $BB_SHA \
+            --run-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" | tee evidence/packages.txt
+          cp dist/SIZES.json dist/SHA256SUMS.txt dist/test-trust.json evidence/
+      - name: DLL closure (module imports only runtime.ffmpeg-min + system DLLs; no MinGW/MSVC runtime DLLs)
+        run: |
+          B=dist/bundle/G-MEDIA-harness-win64
+          python engines/media/scripts/dll_closure.py $B/runtime.ffmpeg-min/bin $B/module.media $B/harness | tee evidence/dll_closure.txt
+          ! objdump -p $B/module.media/bb_media.dll | grep -i "avfilter" || { echo "::error::media module must not import avfilter"; exit 1; }
+
+      # ---------------------------------------------------------------- package architecture acceptance (real D-PACKAGES)
+      - name: Import through the real package manager (test-trust build) and load the installed module
+        run: |
+          cmake -S . -B build-pkg -G Ninja -DCMAKE_BUILD_TYPE=Release -DBB_FETCH_DEPS=ON -DBB_BUILD_TESTS=ON -DBB_WERROR=OFF \
+            -DBB_DEPS_DIR="$PWD/deps-cache" -DCMAKE_PROJECT_INCLUDE="$PWD/engines/media/tests/pkg_import/inject.cmake" \
+            -DCMAKE_EXE_LINKER_FLAGS="-static" > evidence/configure-pkg.log 2>&1 || { tail -40 evidence/configure-pkg.log; exit 1; }
+          cmake --build build-pkg --target g_media_pkg_import -j4 2>&1 | tail -5
+          PUB=$(python -c "import json;print(json.load(open('dist/test-trust.json'))['public_key_hex'])")
+          ./build-pkg/g_media_pkg_import.exe "$(cygpath -m "$PWD/dist")" $PUB "$(cygpath -m "$PWD/fixtures/cfr_h264_aac.mp4")" 2>&1 | tee evidence/pkg_import.txt
+          grep -q "RESULT PASS" evidence/pkg_import.txt
+
+      # ---------------------------------------------------------------- clean extracted runtime (no MSYS2, no dev tools)
+      - name: Bundle ZIP
+        shell: pwsh
+        run: |
+          Compress-Archive -Path dist\bundle\G-MEDIA-harness-win64 -DestinationPath dist\G-MEDIA-harness-win64.zip -CompressionLevel Optimal
+          (Get-FileHash dist\G-MEDIA-harness-win64.zip -Algorithm SHA256).Hash.ToLower() + "  G-MEDIA-harness-win64.zip" | Tee-Object -FilePath evidence\bundle-sha256.txt
+          (Get-Item dist\G-MEDIA-harness-win64.zip).Length | Tee-Object -FilePath evidence\bundle-zip-bytes.txt
+      - name: Regression suite from the clean extracted bundle (PATH = System32 only)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $clean = 'C:\gmedia-clean'
+          Expand-Archive dist\G-MEDIA-harness-win64.zip -DestinationPath $clean
+          $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
+          $env:BBM_EXPECT_MINIMAL = '1'
+          $b = "$clean\G-MEDIA-harness-win64"
+          New-Item -ItemType Directory -Force evidence\selftest | Out-Null
+          & "$b\harness\bbmedia_harness.exe" info | Tee-Object evidence\selftest\info.json
+          & "$b\harness\bbmedia_harness.exe" selftest "$b\fixtures" "$PWD\evidence\selftest"
+          $rc = $LASTEXITCODE
+          Get-Content evidence\selftest\results.json | Out-String | Write-Output
+          if ($rc -ne 0) { throw "selftest failed ($rc)" }
+      - name: Benchmarks, soak, hardware diagnostics (clean bundle)
+        shell: pwsh
+        run: |
+          $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
+          $b = 'C:\gmedia-clean\G-MEDIA-harness-win64'
+          New-Item -ItemType Directory -Force evidence\bench | Out-Null
+          & "$b\harness\bbmedia_harness.exe" bench "$b\fixtures" "$PWD\evidence\bench"
+          & "$b\harness\bbmedia_harness.exe" soak "$b\fixtures" 60 | Tee-Object evidence\bench\soak.json
+          & "$b\harness\bbmedia_harness.exe" hwdiag "$b\fixtures\cfr_1080p_h264.mp4" | Tee-Object evidence\bench\hwdiag.json
+          & "$b\harness\bbmedia_harness.exe" pcm "$b\fixtures\long_audio_aac.m4a" "$env:TEMP\long16k.f32" | Tee-Object evidence\bench\pcm_long.json
+          Get-CimInstance Win32_VideoController | Select-Object Name, DriverVersion | Out-String | Tee-Object evidence\bench\gpu.txt
+          Get-CimInstance Win32_Processor | Select-Object Name, NumberOfLogicalProcessors | Out-String | Tee-Object evidence\bench\cpu.txt
+
+      - name: Upload owner test bundle (unsigned engineering harness)
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        with:
+          name: G-MEDIA-harness-win64
+          path: dist/G-MEDIA-harness-win64.zip
+          retention-days: 30
+      - name: Upload optional packages (runtime.ffmpeg-min + module.media, test-signed)
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        with:
+          name: G-MEDIA-packages-win64
+          path: |
+            dist/packages
+            dist/test-trust.json
+            dist/SIZES.json
+            dist/SHA256SUMS.txt
+          retention-days: 30
+      - name: Upload evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        with:
+          name: G-MEDIA-evidence
+          path: evidence
+          retention-days: 30
+
+  contracts:
+    name: Contract validation of real engine outputs
+    needs: windows
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
+        with:
+          name: G-MEDIA-evidence
+          path: evidence
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
+        with:
+          name: G-MEDIA-packages-win64
+          path: dist
+      - name: Hash-pinned contract toolchain
+        run: |
+          python3 -m venv .venv
+          .venv/bin/pip install --disable-pip-version-check --no-deps --require-hashes --only-binary=:all: -r tools/contracts/requirements.txt
+      - name: Validate probe outputs, engine manifest, package manifests and signatures
+        run: .venv/bin/python engines/media/tests/validate_outputs.py evidence/selftest dist
+      - name: Upload validation report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        with:
+          name: G-MEDIA-contract-validation
+          path: evidence/selftest/contract_validation.json
+          retention-days: 30

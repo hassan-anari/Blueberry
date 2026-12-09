@@ -1,6 +1,6 @@
 # G-MEDIA — Phase 06 native Media Engine (PH06-G01) — handoff
 
-Status: **IN PROGRESS (G1)**. Draft PR target `phase03/integration`; branch `phase06/media` created from the accepted
+Status: **IN PROGRESS (G1–G4 source complete; first Windows CI run pending)**. Draft PR target `phase03/integration`; branch `phase06/media` created from the accepted
 baseline `001b5419ecad1b202c7d56b09a9263e18f31ed44` (= `main` at task start). Nothing here enables an engine in the
 product: activation stays blocked until N-12 and the native interop CR are independently accepted.
 
@@ -23,11 +23,11 @@ the runtime package directory, entry re-hash before load), live-object accountin
 
 ## Plan / milestones
 
-- G1 — module foundation, dependency build (cached), engine + package manifests. **in progress**
-- G2 — probe, reader, seek, audio and video decoding.
-- G3 — resampling, buffer ownership, lifecycle, cancellation, errors.
-- G4 — runtime/module packages, dependency closure, ASR PCM acceptance.
-- G5 — Windows harness, regression tests, benchmarks, final handoff.
+- G1 — module foundation, dependency build (cached), engine + package manifests. source done; Windows CI pending
+- G2 — probe, reader, seek, audio and video decoding. source done; 22/22 local (Linux aarch64, FFmpeg 7.1 dev libs)
+- G3 — resampling, buffer ownership, lifecycle, cancellation, errors. source done; local PASS
+- G4 — runtime/module packages, dependency closure, ASR PCM acceptance. scripts done; Windows CI pending
+- G5 — Windows harness, regression tests, benchmarks, final handoff. pending CI
 
 ## Checkpoints
 
@@ -37,4 +37,5 @@ the runtime package directory, entry re-hash before load), live-object accountin
 
 ## Next action
 
-Implement `engines/media` module sources and the dedicated Windows workflow; push before the first FFmpeg build.
+First run of `.github/workflows/phase06-media.yml` (FFmpeg cache miss: full pinned build ~20–40 min). Fix Windows-only
+issues, then record CI links, artifact hashes, sizes and benchmark results here.

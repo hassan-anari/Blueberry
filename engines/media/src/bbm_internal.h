@@ -12,7 +12,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define BBM_MODULE_ID "media"
+#define BBM_MODULE_ID "bb.media"   /* = engine_manifest.json module_id (contracts fixture manifest-media.json) */
 #define BBM_VERSION "1.0.0"
 
 /* Engine bounds (documented in docs/development/phase06/agents/G-MEDIA/MEDIA_ENGINE.md) */

@@ -54,6 +54,14 @@ int bbm_host_log_contains(const char *needle) {
     UNLOCK();
     return hit;
 }
+int bbm_host_log_find(const char *needle, char *out, size_t cap) {
+    int i, hit = 0;
+    LOCK();
+    for (i = g_ring_n - 1; i >= 0 && i >= g_ring_n - RING && !hit; i--)
+        if (strstr(g_ring[i % RING], needle)) { snprintf(out, cap, "%s", g_ring[i % RING]); hit = 1; }
+    UNLOCK();
+    return hit;
+}
 void bbm_host_log_clear(void) { LOCK(); g_ring_n = 0; UNLOCK(); }
 
 static const void *host_require(const char *mid, const char *cap, bbf_module_inst **p) { (void)mid; (void)cap; if (p) *p = NULL; return NULL; }

@@ -21,6 +21,7 @@
 #define BBM_MAX_VIDEO_THREADS     8
 #define BBM_GAP_FILL_MAX_US       (10 * 1000000LL)   /* timestamp gaps up to 10 s are filled with silence */
 #define BBM_AUDIO_PREROLL_US      200000LL           /* audio seek lands this far before the target */
+#define BBM_SEEK_RETRIES          8                  /* accurate video seek: earlier key frames tried for leading pictures */
 #define BBM_MAX_VIDEO_STREAMS     8
 #define BBM_MAX_AUDIO_STREAMS     16
 

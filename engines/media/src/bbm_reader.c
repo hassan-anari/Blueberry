@@ -60,7 +60,13 @@ typedef struct strm {
     int at_end;                 /* seek beyond the end: reads report end of stream */
     hw_state hw;
     int force_sw;
+    int64_t skip_before;        /* drop decoded frames with pts < this (software re-open after a refused hw format) */
+    int after_seek;             /* next packet read is the first after a seek */
+    int64_t seek_key_ts;        /* min(pts, dts) of that first packet (stream time base), AV_NOPTS_VALUE unknown */
 } strm;
+
+/* strm_decode() result for "one frame decoded". Distinct from every bbf_status (BBF_CANCELLED == 1): PH06-G02 R1 / D1 */
+#define DEC_GOT 1000
 
 struct bbf_media_reader {
     uint32_t magic;
@@ -82,12 +88,17 @@ struct bbf_media_reader {
     int64_t a_pos;              /* output-rate sample index of the FIFO head; valid when a_pos_valid */
     int a_pos_valid;
     int64_t a_trim;             /* drop output samples before this index (accurate seek), INT64_MIN none */
-    int64_t a_target_us;        /* last seek target (for format reconfiguration) */
+    int64_t a_target_us;        /* last seek target, floor in us (demuxer positioning only) */
+    int64_t a_tgt_pts;          /* last seek target as the caller's rational (exact sample selection, R5) */
+    AVRational a_tgt_tb;
+    int64_t a_break_at;         /* FIFO samples before a timeline discontinuity (gap > 10 s), -1 none (R3) */
+    int64_t a_break_pos;        /* output sample index after that discontinuity */
     int a_flushed;
     /* video */
     AVFrame *v_ahead;           /* decoded look-ahead frame (owned) */
     int v_target_valid;
     int64_t v_target_pts;       /* stream time base */
+    int v_retries;              /* open-GOP / leading-picture re-seeks for the current target (R2) */
     AVRational v_tb;
     struct SwsContext *sws;
 };
@@ -197,7 +208,7 @@ static int strm_open_decoder(bbf_media_reader *r, strm *s, int video, char *err,
             bbm_err(err, cap, "hardware decode required but unavailable: %s", s->hw.why);
             return BBF_E_UNSUPPORTED;
         }
-        if (s->hw.dev) s->dec->thread_count = 1;
+        if (s->hw.dev) s->dec->thread_count = 1;   /* hardware surfaces: one thread; re-opened with threads if refused */
         else {
             int n = av_cpu_count();
             s->dec->thread_count = n < 1 ? 1 : n > BBM_MAX_VIDEO_THREADS ? BBM_MAX_VIDEO_THREADS : n;
@@ -210,6 +221,22 @@ static int strm_open_decoder(bbf_media_reader *r, strm *s, int video, char *err,
     s->dec_eof = s->demux_eof = 0;
     s->errors = 0;
     s->frames_ok = 0;
+    s->skip_before = AV_NOPTS_VALUE;
+    return BBF_OK;
+}
+
+/* raw demuxer seek in stream time base (key frame at or before ts) */
+static int strm_seek_ts(strm *s, int64_t ts) {
+    int ret;
+    if (s->st->start_time != AV_NOPTS_VALUE && ts < s->st->start_time) ts = s->st->start_time;
+    ret = av_seek_frame(s->fc, s->idx, ts, AVSEEK_FLAG_BACKWARD);
+    if (ret == AVERROR_EXIT) return BBF_CANCELLED;
+    if (ret < 0) return BBF_E_FORMAT;
+    if (s->dec) avcodec_flush_buffers(s->dec);
+    s->demux_eof = s->dec_eof = 0;
+    s->errors = 0;
+    s->after_seek = 1;
+    s->seek_key_ts = AV_NOPTS_VALUE;
     return BBF_OK;
 }
 
@@ -231,6 +258,8 @@ static int strm_seek_now(bbf_media_reader *r, strm *s, int64_t t_us) {
     if (s->dec) avcodec_flush_buffers(s->dec);
     s->demux_eof = s->dec_eof = 0;
     s->errors = 0;
+    s->after_seek = 1;
+    s->seek_key_ts = AV_NOPTS_VALUE;
     return BBF_OK;
 }
 
@@ -253,7 +282,30 @@ static int strm_ensure(bbf_media_reader *r, strm *s, int video, char *err, size_
     return BBF_OK;
 }
 
-/* one decoded frame: 1 frame, 0 end of stream, < 0 bbf_status */
+static int64_t frame_pts(const AVFrame *f) { return f->best_effort_timestamp != AV_NOPTS_VALUE ? f->best_effort_timestamp : f->pts; }
+
+/* hardware device present but the decoder refused its format for this stream: the frames are software frames decoded
+ * with one thread. Re-open the decoder in software with frame/slice threads and continue exactly at frame `pts` (R4). */
+static int strm_reopen_threaded(bbf_media_reader *r, strm *s, int64_t pts) {
+    char e[160], why[192];
+    int64_t hwf = s->hw.hw_frames, swf = s->hw.sw_frames;
+    int rc;
+    snprintf(why, sizeof why, "%s", s->hw.why);
+    s->force_sw = 1;
+    strm_close_decoder(s);
+    if ((rc = strm_open_decoder(r, s, 1, e, sizeof e)) != BBF_OK) return rc;
+    snprintf(s->hw.why, sizeof s->hw.why, "%s (software decoder re-opened with %d threads)", why, s->dec->thread_count);
+    snprintf(s->hw.name, sizeof s->hw.name, "none");
+    s->hw.refused = 1;
+    s->hw.hw_frames = hwf;
+    s->hw.sw_frames = swf;
+    if (pts == AV_NOPTS_VALUE) return strm_seek_now(r, s, s->seek_us);
+    rc = strm_seek_ts(s, pts);
+    s->skip_before = pts;
+    return rc;
+}
+
+/* one decoded frame: DEC_GOT frame, 0 end of stream, otherwise a bbf_status (BBF_CANCELLED or < 0) */
 static int strm_decode(bbf_media_reader *r, strm *s, AVFrame *f) {
     int ret;
     for (;;) {
@@ -272,10 +324,22 @@ static int strm_decode(bbf_media_reader *r, strm *s, AVFrame *f) {
                 av_frame_move_ref(f, r->tmp);
                 s->hw.hw_frames++;
             } else if (s->dec->codec_type == AVMEDIA_TYPE_VIDEO) {
+                if (r->m && r->m->hw_mode == BBM_HW_REQUIRE) { s->hw.sw_frames++; av_frame_unref(f); return BBF_E_UNSUPPORTED; }
+                if (s->hw.dev && s->hw.refused && !s->force_sw) {
+                    int64_t p = frame_pts(f);
+                    int rc;
+                    av_frame_unref(f);
+                    if ((rc = strm_reopen_threaded(r, s, p)) != BBF_OK) return rc;
+                    continue;
+                }
                 s->hw.sw_frames++;
-                if (r->m && r->m->hw_mode == BBM_HW_REQUIRE) { av_frame_unref(f); return BBF_E_UNSUPPORTED; }
             }
-            return 1;
+            if (s->skip_before != AV_NOPTS_VALUE) {
+                int64_t p = frame_pts(f);
+                if (p != AV_NOPTS_VALUE && p < s->skip_before) { av_frame_unref(f); continue; }
+                s->skip_before = AV_NOPTS_VALUE;
+            }
+            return DEC_GOT;
         }
         if (ret == AVERROR_EOF) { s->dec_eof = 1; return 0; }
         if (ret != AVERROR(EAGAIN)) {
@@ -293,6 +357,11 @@ static int strm_decode(bbf_media_reader *r, strm *s, AVFrame *f) {
             continue;
         }
         if (s->pkt->stream_index != s->idx) { av_packet_unref(s->pkt); continue; }
+        if (s->after_seek) {   /* remember where the seek landed (key frame) for open-GOP retries (R2) */
+            int64_t a = s->pkt->pts, b = s->pkt->dts;
+            s->seek_key_ts = a == AV_NOPTS_VALUE ? b : b == AV_NOPTS_VALUE ? a : (a < b ? a : b);
+            s->after_seek = 0;
+        }
         ret = avcodec_send_packet(s->dec, s->pkt);
         av_packet_unref(s->pkt);
         if (ret < 0 && ret != AVERROR(EAGAIN) && ret != AVERROR_EOF) {
@@ -304,7 +373,10 @@ static int strm_decode(bbf_media_reader *r, strm *s, AVFrame *f) {
                 strm_close_decoder(s);
                 if (strm_open_decoder(r, s, 1, e, sizeof e) != BBF_OK) return BBF_E_FORMAT;
                 snprintf(s->hw.why, sizeof s->hw.why, "hardware decode failed on the first packets: software fallback");
-                if (strm_seek_now(r, s, ts) != BBF_OK) return BBF_E_FORMAT;
+                {
+                    int rc2 = strm_seek_now(r, s, ts);
+                    if (rc2 != BBF_OK) return rc2 == BBF_CANCELLED ? BBF_CANCELLED : BBF_E_FORMAT;
+                }
                 continue;
             }
             if (++s->errors > BBM_MAX_DECODE_ERRORS) return BBF_E_FORMAT;
@@ -331,6 +403,8 @@ int bbm_open(bbf_module_inst *m, const char *path, int32_t apply_rotation, bbf_m
     r->apply_rotation = apply_rotation ? 1 : 0;
     r->vindex = r->aindex = -1;
     r->a_trim = INT64_MIN;
+    r->a_break_at = -1;
+    r->a_tgt_tb = (AVRational){ 1, AV_TIME_BASE };
     if ((rc = bbm_open_input(path, &r->irq, &fc, err, cap)) != BBF_OK) { free(r->path); free(r); return rc; }
     {   /* best usable streams (same selection rules as probe) */
         int best_v = av_find_best_stream(fc, AVMEDIA_TYPE_VIDEO, -1, -1, NULL, 0);
@@ -399,18 +473,21 @@ static void audio_reset(bbf_media_reader *r) {
     if (r->fifo) av_audio_fifo_reset(r->fifo);
     r->a_pos_valid = 0;
     r->a_flushed = 0;
+    r->a_break_at = -1;
 }
 
-static int seek_us(bbf_media_reader *r, int64_t t_us) {
+static int seek_impl(bbf_media_reader *r, int64_t t_us, int64_t tpts, AVRational ttb) {
     int rc = BBF_OK, rv;
-    if (t_us < 0) t_us = 0;
+    if (t_us < 0 || tpts < 0) { t_us = 0; tpts = 0; }
     if (r->vindex >= 0) {
         av_frame_free(&r->v_ahead);
         r->v_target_valid = 1;
         if (r->v.dec) { rv = strm_seek_now(r, &r->v, t_us); if (rv != BBF_OK) rc = rv; }
         else { r->v.seek_pending = 1; r->v.seek_us = t_us; }
         r->v.seek_us = t_us;
-        r->v_target_pts = av_rescale_q(t_us, AV_TIME_BASE_Q, r->v_tb);
+        /* frame displayed at t = last frame with pts <= t; frame pts are integers, so pts <= floor(t in tb) exactly */
+        r->v_target_pts = av_rescale_q_rnd(tpts, ttb, r->v_tb, AV_ROUND_DOWN | AV_ROUND_PASS_MINMAX);
+        r->v_retries = 0;
     }
     if (r->aindex >= 0) {
         audio_reset(r);
@@ -418,7 +495,10 @@ static int seek_us(bbf_media_reader *r, int64_t t_us) {
         r->a.seek_us = t_us;
         if (r->a.dec) { rv = strm_seek_now(r, &r->a, t_us); if (rv != BBF_OK) rc = rv; }
         else { r->a.seek_pending = 1; }
-        r->a_trim = r->cur_valid ? av_rescale_rnd(t_us, r->cur.sample_rate, AV_TIME_BASE, AV_ROUND_DOWN) : INT64_MIN;
+        r->a_tgt_pts = tpts;
+        r->a_tgt_tb = ttb;
+        /* first output sample at t: index floor(t * rate) of the output grid, from the rational (no us round trip) */
+        r->a_trim = r->cur_valid ? av_rescale_q_rnd(tpts, ttb, (AVRational){ 1, r->cur.sample_rate }, AV_ROUND_DOWN | AV_ROUND_PASS_MINMAX) : INT64_MIN;
         if (!r->cur_valid) r->a_trim = INT64_MIN + 1;   /* resolved at the first read (rate unknown yet) */
     }
     return rc;
@@ -430,7 +510,7 @@ int bbm_seek(bbf_media_reader *r, bbf_time t) {
     if (t.timebase.den <= 0 || t.timebase.num <= 0) return BBF_E_ARG;
     if (epoch_cancelled(r)) return BBF_CANCELLED;
     t_us = av_rescale_q_rnd(t.pts, (AVRational){ t.timebase.num, t.timebase.den }, AV_TIME_BASE_Q, AV_ROUND_DOWN | AV_ROUND_PASS_MINMAX);
-    return seek_us(r, t_us);
+    return seek_impl(r, t_us, t.pts, (AVRational){ t.timebase.num, t.timebase.den });
 }
 
 /* ------------------------------------------------------------------ audio */
@@ -505,15 +585,17 @@ static int fifo_push_silence(bbf_media_reader *r, int64_t n) {
 
 /* applies the accurate-seek trim to the FIFO head */
 static void fifo_trim(bbf_media_reader *r) {
-    if (r->a_trim == INT64_MIN || !r->a_pos_valid) return;
-    if (r->a_pos < r->a_trim) {
-        int64_t drop = r->a_trim - r->a_pos;
-        int have = av_audio_fifo_size(r->fifo);
-        if (drop > have) drop = have;
+    while (r->a_trim != INT64_MIN && r->a_pos_valid) {
+        int64_t drop, lim;
+        if (r->a_pos >= r->a_trim) { r->a_trim = INT64_MIN; break; }
+        drop = r->a_trim - r->a_pos;
+        lim = r->a_break_at >= 0 ? r->a_break_at : av_audio_fifo_size(r->fifo);
+        if (drop > lim) drop = lim;
+        if (drop <= 0) break;
         av_audio_fifo_drain(r->fifo, (int)drop);
         r->a_pos += drop;
+        if (r->a_break_at >= 0 && (r->a_break_at -= drop) == 0) { r->a_pos = r->a_break_pos; r->a_break_at = -1; }
     }
-    if (r->a_pos >= r->a_trim) r->a_trim = INT64_MIN;
 }
 
 static int audio_fill(bbf_media_reader *r, int want_frames) {
@@ -522,9 +604,10 @@ static int audio_fill(bbf_media_reader *r, int want_frames) {
     for (;;) {
         fifo_trim(r);
         if (av_audio_fifo_size(r->fifo) >= want_frames && r->a_trim == INT64_MIN) return BBF_OK;
+        if (r->a_break_at >= 0 && r->a_trim == INT64_MIN) return BBF_OK;   /* deliver up to the discontinuity first */
         if (r->a_flushed) return BBF_OK;
         rc = strm_decode(r, &r->a, r->af);
-        if (rc < 0) return rc;
+        if (rc != DEC_GOT && rc != 0) return rc;
         if (rc == 0) {   /* end: drain the resampler */
             if (r->swr && swr_push(r, NULL) != BBF_OK) return BBF_E_INTERNAL;
             r->a_flushed = 1;
@@ -548,15 +631,28 @@ static int audio_fill(bbf_media_reader *r, int want_frames) {
             if (!r->a_pos_valid) {
                 r->a_pos = fstart != AV_NOPTS_VALUE ? fstart : 0;
                 r->a_pos_valid = 1;
-                if (r->a_trim == INT64_MIN + 1) r->a_trim = av_rescale_rnd(r->a_target_us, r->cur.sample_rate, AV_TIME_BASE, AV_ROUND_DOWN);
+                if (r->a_trim == INT64_MIN + 1)
+                    r->a_trim = av_rescale_q_rnd(r->a_tgt_pts, r->a_tgt_tb, out_tb, AV_ROUND_DOWN | AV_ROUND_PASS_MINMAX);
             } else if (fstart != AV_NOPTS_VALUE) {
-                /* continuity: expected output index of this frame's first sample */
+                /* continuity (R3): expected output index of this frame's first sample. Gaps larger than the timestamp
+                 * resolution (one stream tick in output samples, + 2 samples of resampler rounding) are never absorbed:
+                 * up to 10 s they are filled with silence; longer gaps become a visible jump of bbf_audio_buffer.time
+                 * (the next buffer starts exactly at the media time after the gap), so time == media time always. */
                 int64_t expect = r->a_pos + av_audio_fifo_size(r->fifo) + swr_get_delay(r->swr, r->cur.sample_rate);
-                int64_t gap = fstart - expect, tol = r->cur.sample_rate / 50;   /* 20 ms */
-                if (gap > tol && gap <= av_rescale(BBM_GAP_FILL_MAX_US, r->cur.sample_rate, AV_TIME_BASE)) {
+                int64_t gap = fstart - expect;
+                int64_t tol = av_rescale_q_rnd(1, r->a.st->time_base, out_tb, AV_ROUND_UP) + 2;
+                if (gap > tol) {
                     if (swr_push(r, NULL) != BBF_OK) { av_frame_unref(f); return BBF_E_INTERNAL; }
+                    swr_free(&r->swr);   /* fresh converter after the gap (no stale filter history) */
+                    if ((rc = swr_setup(r, f)) != BBF_OK) { av_frame_unref(f); return rc; }
                     expect = r->a_pos + av_audio_fifo_size(r->fifo);
-                    if (fstart > expect && fifo_push_silence(r, fstart - expect) != BBF_OK) { av_frame_unref(f); return BBF_E_INTERNAL; }
+                    if (fstart - expect <= av_rescale(BBM_GAP_FILL_MAX_US, r->cur.sample_rate, AV_TIME_BASE)) {
+                        if (fstart > expect && fifo_push_silence(r, fstart - expect) != BBF_OK) { av_frame_unref(f); return BBF_E_INTERNAL; }
+                    } else {
+                        r->a_break_at = av_audio_fifo_size(r->fifo);   /* samples still belonging to the old timeline */
+                        r->a_break_pos = fstart;
+                        if (r->a_break_at == 0) { r->a_pos = fstart; r->a_break_at = -1; }
+                    }
                 }
             }
             rc = swr_push(r, f);
@@ -589,6 +685,8 @@ static int read_audio_impl(bbf_media_reader *r, const bbf_audio_format *want, ui
                          r->cur.sample_format != want->sample_format)) {
         /* new output format: continue seamlessly from the next sample's time with a fresh converter */
         int64_t next_us = r->a_pos_valid ? av_rescale(r->a_pos, AV_TIME_BASE, r->cur.sample_rate) : r->a_target_us;
+        int64_t npts = r->a_pos_valid ? r->a_pos : r->a_tgt_pts;
+        AVRational ntb = r->a_pos_valid ? (AVRational){ 1, r->cur.sample_rate } : r->a_tgt_tb;
         r->cur.sample_rate = want->sample_rate;
         r->cur.channels = want->channels;
         r->cur.sample_format = want->sample_format;
@@ -596,7 +694,9 @@ static int read_audio_impl(bbf_media_reader *r, const bbf_audio_format *want, ui
         audio_reset(r);
         r->a_target_us = next_us;
         if ((rc = strm_seek_now(r, &r->a, next_us)) != BBF_OK) return rc;
-        r->a_trim = av_rescale_rnd(next_us, want->sample_rate, AV_TIME_BASE, AV_ROUND_DOWN);
+        r->a_tgt_pts = npts;
+        r->a_tgt_tb = ntb;
+        r->a_trim = av_rescale_q_rnd(npts, ntb, (AVRational){ 1, want->sample_rate }, AV_ROUND_DOWN | AV_ROUND_PASS_MINMAX);
         if (r->a.at_end) return BBF_E_NOT_FOUND;
     }
     if (!r->cur_valid) {
@@ -611,6 +711,7 @@ static int read_audio_impl(bbf_media_reader *r, const bbf_audio_format *want, ui
         return BBF_E_INTERNAL;
     if ((rc = audio_fill(r, (int)max_frames)) != BBF_OK) return rc;
     n = av_audio_fifo_size(r->fifo);
+    if (r->a_break_at >= 0 && n > r->a_break_at) n = (int)r->a_break_at;   /* one buffer never spans a discontinuity */
     if (n <= 0) return BBF_E_NOT_FOUND;
     if ((uint32_t)n > max_frames) n = (int)max_frames;
     planar = av_sample_fmt_is_planar(to_av_sample_fmt(r->cur.sample_format));
@@ -636,6 +737,10 @@ static int read_audio_impl(bbf_media_reader *r, const bbf_audio_format *want, ui
     out->release = audio_release;
     out->producer = p;
     r->a_pos += n;
+    if (r->a_break_at >= 0) {
+        r->a_break_at -= n;
+        if (r->a_break_at <= 0) { r->a_pos = r->a_break_pos; r->a_break_at = -1; }
+    }
     BBM_AADD(&g_bbm.buffer_bytes, p->bytes);
     BBM_AINC(&g_bbm.audio_buffers);
     BBM_AINC(&g_bbm.total_audio_buffers);
@@ -660,48 +765,71 @@ static void video_release(bbf_video_frame *self) {
     BBM_ADEC(&g_bbm.video_frames);
 }
 
-static int64_t frame_pts(const AVFrame *f) { return f->best_effort_timestamp != AV_NOPTS_VALUE ? f->best_effort_timestamp : f->pts; }
-
-/* next frame to deliver into r->vf: 1, 0 end, < 0 status */
+/* next frame to deliver into r->vf: DEC_GOT, 0 end, otherwise a bbf_status */
 static int video_next(bbf_media_reader *r) {
     int rc;
     if (r->v.at_end) return 0;
     if (!r->v_target_valid) {
-        if (r->v_ahead) { av_frame_unref(r->vf); av_frame_move_ref(r->vf, r->v_ahead); av_frame_free(&r->v_ahead); return 1; }
+        if (r->v_ahead) { av_frame_unref(r->vf); av_frame_move_ref(r->vf, r->v_ahead); av_frame_free(&r->v_ahead); return DEC_GOT; }
         return strm_decode(r, &r->v, r->vf);
     }
-    /* accurate seek: last frame with pts <= target */
+    /* accurate seek: the frame displayed at the target = last frame with pts <= target (R2) */
     {
         AVFrame *cand = av_frame_alloc(), *cur = av_frame_alloc();
-        int have = 0;
+        int have = 0, first = 1;
+        int64_t cand_end = AV_NOPTS_VALUE, last_key = INT64_MAX;
+        int64_t nominal = 0;   /* nominal frame duration (stream time base) for frames that carry none */
+        if (r->v.st->avg_frame_rate.num > 0 && r->v.st->avg_frame_rate.den > 0)
+            nominal = av_rescale_q(1, av_inv_q(r->v.st->avg_frame_rate), r->v.st->time_base);
         if (!cand || !cur) { av_frame_free(&cand); av_frame_free(&cur); return BBF_E_INTERNAL; }
         for (;;) {
+            int64_t p;
             rc = strm_decode(r, &r->v, cur);
-            if (rc < 0) { av_frame_free(&cand); av_frame_free(&cur); return rc; }
+            if (rc != DEC_GOT && rc != 0) { av_frame_free(&cand); av_frame_free(&cur); return rc; }
             if (rc == 0) {
                 av_frame_free(&cur);
                 r->v_target_valid = 0;
                 if (!have) { av_frame_free(&cand); return 0; }
-                if (cand->duration > 0 && frame_pts(cand) != AV_NOPTS_VALUE && r->v_target_pts >= frame_pts(cand) + cand->duration) {
+                if (cand_end != AV_NOPTS_VALUE && r->v_target_pts >= cand_end) {
                     av_frame_free(&cand);
                     return 0;   /* target past the last frame's end */
                 }
                 av_frame_unref(r->vf); av_frame_move_ref(r->vf, cand); av_frame_free(&cand);
-                return 1;
+                return DEC_GOT;
             }
-            if (frame_pts(cur) == AV_NOPTS_VALUE || frame_pts(cur) <= r->v_target_pts) {
+            p = frame_pts(cur);
+            if (p == AV_NOPTS_VALUE && cand_end != AV_NOPTS_VALUE) {
+                /* no timestamp (e.g. frames drained at the end of a reordered stream): derive it from the previous
+                 * frame instead of accepting it as "<= target" */
+                p = cand_end;
+                cur->pts = cur->best_effort_timestamp = p;
+            }
+            if (first && p != AV_NOPTS_VALUE && p > r->v_target_pts && r->v_retries < BBM_SEEK_RETRIES &&
+                r->v.seek_key_ts != AV_NOPTS_VALUE && r->v.seek_key_ts < last_key && (r->v.st->start_time == AV_NOPTS_VALUE || r->v.seek_key_ts > r->v.st->start_time)) {
+                /* the first decodable frame is already after the target: the target is a leading (RASL) picture of the
+                 * key frame the seek landed on (open GOP / CRA) or the index pointed past it. Seek to the previous key
+                 * frame so the leading pictures become decodable, and decode forward again. */
+                r->v_retries++;
+                last_key = r->v.seek_key_ts;
+                av_frame_unref(cur);
+                if ((rc = strm_seek_ts(&r->v, r->v.seek_key_ts - 1)) != BBF_OK) { av_frame_free(&cand); av_frame_free(&cur); return rc; }
+                continue;
+            }
+            first = 0;
+            if (p == AV_NOPTS_VALUE || p <= r->v_target_pts) {
                 av_frame_unref(cand); av_frame_move_ref(cand, cur); have = 1;
+                cand_end = p == AV_NOPTS_VALUE ? AV_NOPTS_VALUE : cand->duration > 0 ? p + cand->duration : nominal > 0 ? p + nominal : AV_NOPTS_VALUE;
                 continue;
             }
             r->v_target_valid = 0;
             if (have) {   /* deliver the candidate, keep cur as look-ahead */
                 av_frame_unref(r->vf); av_frame_move_ref(r->vf, cand);
                 av_frame_free(&r->v_ahead); r->v_ahead = cur;
-            } else {      /* target before the first frame: deliver the first frame */
+            } else {      /* target before the first frame of the stream: deliver the first frame */
                 av_frame_unref(r->vf); av_frame_move_ref(r->vf, cur); av_frame_free(&cur);
             }
             av_frame_free(&cand);
-            return 1;
+            return DEC_GOT;
         }
     }
 }
@@ -814,8 +942,8 @@ static int read_video_impl(bbf_media_reader *r, int32_t want_pixel_format, bbf_v
     if (epoch_cancelled(r)) return BBF_CANCELLED;
     if ((rc = strm_ensure(r, &r->v, 1, e, sizeof e)) != BBF_OK) { bbm_log(3, "video open: %s", e); return rc; }
     rc = video_next(r);
-    if (rc < 0) return rc;
     if (rc == 0) return BBF_E_NOT_FOUND;
+    if (rc != DEC_GOT) return rc;   /* BBF_CANCELLED or an error: never convert an empty frame (R1 / D1) */
     rc = convert_frame(r, r->vf, dfmt, &conv);
     av_frame_unref(r->vf);
     if (rc != BBF_OK) return rc;

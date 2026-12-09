@@ -23,7 +23,7 @@ See the checkpoint log below. Remote SHAs are recorded in the PR body / next che
 | Workspace / brand management (AUTH-03, sidebar switcher) | UI IMPLEMENTED; product ops BLOCKED on REQ-B-A-01/02, REQ-B-C-01 (shown unavailable); adapter-driven tests PASS |
 | AUTH-01 / AUTH-02 account + session UI | UI IMPLEMENTED; product BLOCKED on REQ-B-A-03 (no account/sync API; shown unavailable) |
 | Interface requirements to A/C | see INTERFACE_REQUIREMENTS.md |
-| Windows x64 CI + native screenshots | PENDING (workflow_dispatch of phase02-build with ref; selftest shots added for HOME-01 1280x720, AUTH-01/02/03) |
+| Windows x64 CI + native screenshots | PASS on 02a378c (phase03-build run 48233535930: release, debug-asserts, stubs) |
 
 ## Checkpoint log
 - CP0 44d9aac: plan + handoff + interface requirements (docs only, [skip ci]).
@@ -49,6 +49,25 @@ See the checkpoint log below. Remote SHAs are recorded in the PR body / next che
 ## Commands
 `PATH=$HOME/.local/bin:$PATH cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DBB_WERROR=ON -DBB_FETCH_DEPS=ON &&
 cmake --build build -j8 && ctest --test-dir build -LE heavy` · icon font: see HUGEICONS.lock `regenerate=`.
+
+## Windows CI (head 02a378c, PR merge ref c174bc5)
+- Run https://github.com/hassan-anari/Blueberry/actions/runs/48233535930 — release, debug-asserts, stubs: success.
+- Release ctest: 105/105 passed (test_ui_header 373, test_ui_workspace, test_ui_services 84 incl. N-11 grant checks).
+- Native Win32 selftest: 31/31 screenshots (incl. HOME-01 1280x720 FA/EN, AUTH-01/02/03), UIA walks 11/11 PASS.
+- Artifact blueberry-ph03-win64-c174bc5803b4 (id 16252335673), zip sha256 7283714697f0edd8227e47d43ed9cb9f2ff45c50d6b26b691f2934e696fd3bb3.
+- Earlier failures fixed: CRT `dup` clash (CP7), MinGW maybe-uninitialized (CP9).
+- Integration: PR #33 retargeted to phase03/integration; phase03/core (PR #36) merged in at b9d48a3 for the grant API
+  (stacked on #36). UI uses bbf_net_grant_acquire/release only.
+
+## NOT RUN
+Physical-display Narrator session, Persian IME on hardware, per-monitor DPI changes on real monitors, manual tooltip
+hover on a real pointer (tooltip direction is covered headless only).
+
+## BLOCKED (product)
+Workspace list/create/open and brand list/create (REQ-B-A-01/02, REQ-B-C-01), account/session/sync (REQ-B-A-03):
+UI complete, shown unavailable until the APIs land.
+
+## Status: READY-FOR-REVIEW (draft, not merged)
 
 ## Next action
 Run Windows x64 CI on the exact head (workflow_dispatch phase02-build, ref = head SHA), review native screenshots

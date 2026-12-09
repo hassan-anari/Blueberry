@@ -31,7 +31,7 @@ def test_every_future_operation_is_explicitly_unavailable(api, http, method, pat
 
 
 def test_no_operation_is_left_as_future_placeholder():
-    assert FUTURE_OPERATIONS == [] and len(PHASE04_OPERATIONS) == 22
+    assert FUTURE_OPERATIONS == [] and len(PHASE04_OPERATIONS) == 26   # 22 + PH04-AB-M1 1.1.0 candidate (revert, local actions x3)
 
 
 @pytest.mark.parametrize("method,path,op", PHASE04_OPERATIONS, ids=[o for _, _, o in PHASE04_OPERATIONS])

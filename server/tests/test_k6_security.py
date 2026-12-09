@@ -13,7 +13,7 @@ AGENT_OWNER_TABLES = ["agent_conversations", "agent_branches", "agent_messages",
                       "agent_message_attachments", "agent_runs", "agent_run_events", "agent_steps",
                       "agent_tool_executions", "agent_provider_attempts", "agent_summaries", "agent_proposals",
                       "agent_artifacts", "agent_artifact_revisions", "agent_quota_counters",
-                      "agent_usage_reservations"]
+                      "agent_usage_reservations", "agent_local_actions"]   # + ag06 (PH04-AB-M1)
 AGENT_BRAND_TABLES = ["agent_memory_facts", "agent_memory_revisions"]
 
 

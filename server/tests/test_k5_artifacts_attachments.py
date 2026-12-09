@@ -204,7 +204,7 @@ def test_capabilities_advertise_only_what_exists(ag, http):
     caps = assert_schema("getAgentCapabilities", http.get("/agent/capabilities", headers=u.h), 200)
     assert caps["state"] == "enabled" and caps["paid_fallback"] is False
     assert set(caps["block_kinds"]) == {"markdown", "image_ref", "file_ref", "citation", "tool_status", "artifact_ref",
-                                        "proposal_ref", "error"}
+                                        "proposal_ref", "error", "local_action"}    # + 1.1.0 candidate (PH04-AB-M1)
     assert "analytics_summary" not in caps["artifact_kinds"] and "location_assessment" not in caps["artifact_kinds"]
     assert "application/pdf" in caps["attachment_mimes"]
     top = assert_schema("getCapabilities", http.get("/capabilities"), 200)

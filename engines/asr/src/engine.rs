@@ -1,0 +1,373 @@
+//! Model loading and bounded-memory transcription over the host's pull source.
+//!
+//! Transport (bbf_interop_v1.h): the calling (host job) thread pulls PCM with `read()` in bounded reads
+//! (<= BBF_ASR_PCM_MAX_PULL_FRAMES), checks cancellation between pulls, and never touches the source after it
+//! returns. Samples are copied into engine-owned windows of at most WINDOW frames. A window is cut inside the longest
+//! pause (Silero VAD) of its last CUT_SEARCH seconds, so no word straddles a cut; continuous speech with no pause
+//! falls back to the quietest point (counted in diagnostics). Each window is decoded by tinyasr's finished-recording
+//! pass (`Transcription`, the PR #7 accepted path: full-context, beam, 20 s pieces) on a decode worker thread while
+//! the calling thread reads the next window (at most one window ahead). Memory is bounded by ~2 windows + one
+//! piece's decoder state, independent of the recording length.
+//!
+//! Cancellation: the calling thread polls `progress->cancel` (and cancel_all) at least every POLL_MS while it waits
+//! and between pulls, and returns BBF_CANCELLED with no result as soon as it sees it; the decode worker stops at the
+//! next piece boundary and is joined later (counted in active_work until it has exited, so the host cannot unload
+//! the module under it).
+use crate::abi::*;
+use crate::catalog::{self, Err, ModelPack};
+use crate::transcript::{OutPiece, OutWord};
+use std::ffi::{c_int, c_void};
+use std::io::Read;
+use std::panic::{catch_unwind, AssertUnwindSafe};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::mpsc;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+pub const SR: i64 = 16_000;
+pub const POLL_MS: u64 = 20;
+const VAD_CHUNK: usize = 512;
+
+pub fn window_frames() -> usize {
+    // 120 s by default; BB_ASR_WINDOW_S (30..600) exists for tests of long recordings with small windows.
+    let s = std::env::var("BB_ASR_WINDOW_S").ok().and_then(|v| v.parse::<usize>().ok()).unwrap_or(120).clamp(30, 600);
+    s * SR as usize
+}
+const CUT_SEARCH_S: usize = 20;
+
+pub struct Loaded {
+    pub pack: ModelPack,
+    pub models: tinyasr::Models,
+    pub vad: tinyasr::Vad,
+    pub bytes: u64,
+    pub load_ms: f64,
+    pub verify_ms: f64,
+}
+
+fn read_model_file(dir: &std::path::Path, name: &str) -> Result<Vec<u8>, Err> {
+    let p = dir.join(name);
+    let raw = std::fs::read(&p).map_err(|e| Err::new(BBF_E_IO, format!("cannot read {name}: {e}")))?;
+    if name.ends_with(".gz") {
+        let mut out = Vec::new();
+        flate2::read::GzDecoder::new(&raw[..])
+            .read_to_end(&mut out)
+            .map_err(|e| Err::new(BBF_E_FORMAT, format!("{name}: not a valid gzip stream ({e})")))?;
+        Ok(out)
+    } else {
+        Ok(raw)
+    }
+}
+
+/// Verifies (size + SHA-256 of every inventory file) and loads a pack. Corrupt data that tinyasr rejects is
+/// BBF_E_FORMAT; a panic inside the parser is caught and also reported as BBF_E_FORMAT.
+pub fn load(pack: &ModelPack, cancel: &dyn Fn() -> bool) -> Result<Loaded, Err> {
+    let t0 = Instant::now();
+    catalog::verify_hashes(pack, cancel)?;
+    let verify_ms = t0.elapsed().as_secs_f64() * 1e3;
+    let t1 = Instant::now();
+    let payload = pack.payload();
+    let asr = read_model_file(&payload, &pack.asr_file)?;
+    let vadb = read_model_file(&payload, &pack.vad_file)?;
+    let id = format!("{}@{}", pack.package_id, pack.package_version);
+    let r = catch_unwind(AssertUnwindSafe(|| -> Result<(tinyasr::Models, tinyasr::Vad), String> {
+        let mut m = tinyasr::Models::load(tinyasr::Files { asr: &asr, vad: &vadb }).map_err(|e| e.to_string())?;
+        let vad = tinyasr::Vad::from_onnx(&vadb).map_err(|e| e.to_string())?;
+        m.set_threads(pack.threads);
+        Ok((m, vad))
+    }));
+    let (models, vad) = match r {
+        Ok(Ok(x)) => x,
+        Ok(Err(e)) => return Err(Err::new(BBF_E_FORMAT, format!("{id}: model data rejected by tinyasr: {e}"))),
+        Err(_) => return Err(Err::new(BBF_E_FORMAT, format!("{id}: model data could not be parsed (corrupt or incompatible)"))),
+    };
+    let langs: Vec<String> = models.langs().iter().map(|s| s.to_string()).collect();
+    for l in &pack.languages {
+        if !langs.iter().any(|m| m.eq_ignore_ascii_case(l)) {
+            return Err(Err::new(BBF_E_INCOMPATIBLE, format!("{id}: descriptor language {l} is not in the model file ({langs:?})")));
+        }
+    }
+    Ok(Loaded { pack: pack.clone(), models, vad, bytes: (asr.len() + vadb.len()) as u64, load_ms: t1.elapsed().as_secs_f64() * 1e3, verify_ms })
+}
+
+/// Index in `buf` where the window is cut: the middle of the longest non-speech run in the last CUT_SEARCH_S
+/// seconds (VAD p <= 0.35 after p > 0.5 hysteresis, as tinyasr's own defaults), else the quietest chunk.
+/// Returns (cut, forced) where forced = no pause of >= 0.2 s was found.
+pub fn find_cut(vad: &tinyasr::Vad, buf: &[f32]) -> (usize, bool) {
+    let n = buf.len();
+    let from = n.saturating_sub(CUT_SEARCH_S * SR as usize);
+    let mut st = tinyasr::VadState::new();
+    let chunks = (n - from) / VAD_CHUNK;
+    let mut p = Vec::with_capacity(chunks);
+    for c in 0..chunks {
+        let a = from + c * VAD_CHUNK;
+        p.push(vad.chunk(&mut st, &buf[a..a + VAD_CHUNK]));
+    }
+    let warm = 16; // ~0.5 s for the fresh LSTM state
+    let (mut on, mut run_start, mut best) = (false, None::<usize>, (0usize, 0usize));
+    for (i, &pi) in p.iter().enumerate() {
+        on = pi > 0.5 || (on && pi > 0.35);
+        if i < warm {
+            continue;
+        }
+        if !on {
+            run_start.get_or_insert(i);
+        } else if let Some(s) = run_start.take() {
+            if i - s > best.1 {
+                best = (s, i - s);
+            }
+        }
+    }
+    if let Some(s) = run_start {
+        let l = p.len() - s;
+        if l > best.1 {
+            best = (s, l);
+        }
+    }
+    let min_run = (SR as usize / 5).div_ceil(VAD_CHUNK); // 0.2 s
+    if best.1 >= min_run {
+        return (from + (best.0 + best.1 / 2) * VAD_CHUNK, false);
+    }
+    let q = p.iter().enumerate().skip(warm).min_by(|a, b| a.1.total_cmp(b.1)).map(|(i, _)| i).unwrap_or(0);
+    let cut = from + q * VAD_CHUNK + VAD_CHUNK / 2;
+    (cut.clamp(1, n), true)
+}
+
+pub struct Job {
+    pub audio: Vec<f32>,
+    pub offset_frames: i64,
+}
+
+pub enum Done {
+    Ok { pieces: Vec<OutPiece>, frames: usize },
+    Failed(Err),
+    Stopped,
+}
+
+/// Decodes one window. Runs on the decode worker; never calls the host.
+pub fn decode_window(m: &Loaded, job: &Job, langs: &[String], start_us: i64, stop: &AtomicBool) -> Done {
+    let r = catch_unwind(AssertUnwindSafe(|| {
+        let lr: Vec<&str> = langs.iter().map(String::as_str).collect();
+        let mut t = tinyasr::Transcription::new(&m.models, &job.audio, &lr, m.pack.beam);
+        let mut pieces = Vec::new();
+        loop {
+            if stop.load(Ordering::Relaxed) {
+                return None;
+            }
+            match t.next() {
+                Some(ws) => {
+                    let lang = t.lang().to_string();
+                    let base = job.offset_frames as f64 / SR as f64;
+                    let words = ws
+                        .into_iter()
+                        .filter(|w| w.text != "\n" && w.text != "\n\n")
+                        .map(|w| OutWord {
+                            start_us: start_us + ((base + w.start as f64) * 1e6).round() as i64,
+                            end_us: start_us + ((base + w.end as f64) * 1e6).round() as i64,
+                            text: w.text,
+                            join: w.join,
+                        })
+                        .collect();
+                    pieces.push(OutPiece { lang, words });
+                }
+                None => return Some(pieces),
+            }
+        }
+    }));
+    match r {
+        Ok(Some(pieces)) => Done::Ok { pieces, frames: job.audio.len() },
+        Ok(None) => Done::Stopped,
+        Err(_) => Done::Failed(Err::new(BBF_E_INTERNAL, "recogniser failed while decoding (internal panic caught)")),
+    }
+}
+
+#[derive(Default, Debug, Clone)]
+pub struct RunStats {
+    pub pulls: u64,
+    pub frames: u64,
+    pub max_pull: u32,
+    pub windows: u64,
+    pub forced_cuts: u64,
+    pub peak_buffer_frames: u64,
+    pub decode_wait_ms: f64,
+}
+
+pub struct Source<'a> {
+    pub pcm: &'a bbf_pcm_source_v1,
+}
+
+impl Source<'_> {
+    /// One bounded pull into `dst` (engine-owned). Returns (status, got).
+    pub fn pull(&self, dst: &mut [f32]) -> (c_int, u32) {
+        let max = dst.len().min(BBF_ASR_PCM_MAX_PULL_FRAMES as usize) as u32;
+        let mut got: u32 = 0;
+        let rd = self.pcm.read.expect("checked");
+        let rc = unsafe { rd(self.pcm.ctx as *mut c_void, dst.as_mut_ptr(), max, &mut got) };
+        (rc, got)
+    }
+}
+
+/// Everything transcribe() needs to run the pipeline, independent of the FFI layer.
+pub struct Pipeline<'a> {
+    pub model: Arc<Loaded>,
+    pub langs: Vec<String>,
+    pub start_us: i64,
+    pub total_frames: Option<i64>,
+    pub cancelled: &'a dyn Fn() -> bool,
+    pub progress: &'a dyn Fn(f64, &str),
+    pub deadline: Option<Instant>,
+    pub spawn: &'a dyn Fn(Box<dyn FnOnce() + Send>) -> Result<(), Err>,
+}
+
+pub enum Outcome {
+    Ok(Vec<OutPiece>, RunStats),
+    Cancelled(RunStats),
+    Failed(Err, RunStats),
+}
+
+pub fn run(p: &Pipeline, src: &Source) -> Outcome {
+    let mut st = RunStats::default();
+    let win = window_frames();
+    let (job_tx, job_rx) = mpsc::sync_channel::<Job>(1);
+    let (done_tx, done_rx) = mpsc::channel::<Done>();
+    let stop = Arc::new(AtomicBool::new(false));
+    let decoded = Arc::new(AtomicU64::new(0));
+    {
+        let (m, langs, stop, start_us, decoded) = (p.model.clone(), p.langs.clone(), stop.clone(), p.start_us, decoded.clone());
+        let body = Box::new(move || {
+            while let Ok(job) = job_rx.recv() {
+                let d = decode_window(&m, &job, &langs, start_us, &stop);
+                if let Done::Ok { frames, .. } = &d {
+                    decoded.fetch_add(*frames as u64, Ordering::Relaxed);
+                }
+                let last = !matches!(d, Done::Ok { .. });
+                if done_tx.send(d).is_err() || last {
+                    break;
+                }
+            }
+        });
+        if let Err(e) = (p.spawn)(body) {
+            return Outcome::Failed(e, st);
+        }
+    }
+    // on every exit path: tell the worker to stop at its next piece boundary; dropping job_tx ends its loop
+    struct StopOnDrop(Arc<AtomicBool>);
+    impl Drop for StopOnDrop {
+        fn drop(&mut self) {
+            self.0.store(true, Ordering::Relaxed);
+        }
+    }
+    let _guard = StopOnDrop(stop.clone());
+
+    let mut buf: Vec<f32> = Vec::with_capacity(win + BBF_ASR_PCM_MAX_PULL_FRAMES as usize);
+    let mut offset: i64 = 0; // frames before buf[0]
+    let (mut eos, mut in_flight, mut pieces) = (false, 0usize, Vec::new());
+    let report = |st: &RunStats, decoded: u64| {
+        if let Some(t) = p.total_frames.filter(|t| *t > 0) {
+            (p.progress)((decoded as f64 / t as f64).min(1.0) * 0.98, "transcribe");
+        } else {
+            let _ = st;
+            (p.progress)(-1.0, "transcribe");
+        }
+    };
+    let check = |st: &RunStats| -> Option<Outcome> {
+        if (p.cancelled)() {
+            return Some(Outcome::Cancelled(st.clone()));
+        }
+        if p.deadline.is_some_and(|d| Instant::now() > d) {
+            return Some(Outcome::Failed(Err::new(BBF_E_TIMEOUT, "request deadline_ms expired"), st.clone()));
+        }
+        None
+    };
+    // waits for one decoded window, polling cancellation
+    let wait_one = |st: &mut RunStats, pieces: &mut Vec<OutPiece>| -> Option<Outcome> {
+        let t = Instant::now();
+        loop {
+            if let Some(o) = check(st) {
+                return Some(o);
+            }
+            match done_rx.recv_timeout(Duration::from_millis(POLL_MS)) {
+                Ok(Done::Ok { pieces: ps, .. }) => {
+                    pieces.extend(ps);
+                    st.decode_wait_ms += t.elapsed().as_secs_f64() * 1e3;
+                    report(st, decoded.load(Ordering::Relaxed));
+                    return None;
+                }
+                Ok(Done::Failed(e)) => return Some(Outcome::Failed(e, st.clone())),
+                Ok(Done::Stopped) => return Some(Outcome::Cancelled(st.clone())),
+                Err(mpsc::RecvTimeoutError::Timeout) => {}
+                Err(mpsc::RecvTimeoutError::Disconnected) => {
+                    return Some(Outcome::Failed(Err::new(BBF_E_INTERNAL, "decode worker ended unexpectedly"), st.clone()))
+                }
+            }
+        }
+    };
+    (p.progress)(0.0, "transcribe");
+    loop {
+        // fill the window with bounded pulls
+        while !eos && buf.len() < win {
+            if let Some(o) = check(&st) {
+                return o;
+            }
+            let want = (win - buf.len()).min(BBF_ASR_PCM_MAX_PULL_FRAMES as usize);
+            let old = buf.len();
+            buf.resize(old + want, 0.0);
+            let (rc, got) = src.pull(&mut buf[old..]);
+            st.peak_buffer_frames = st.peak_buffer_frames.max(buf.len() as u64);
+            if got as usize > want {
+                return Outcome::Failed(Err::new(BBF_E_ARG, format!("PCM source returned {got} frames for a {want}-frame read")), st);
+            }
+            buf.truncate(old + got as usize);
+            st.pulls += 1;
+            st.max_pull = st.max_pull.max(want as u32);
+            if rc == BBF_CANCELLED {
+                return Outcome::Cancelled(st);
+            }
+            if rc != BBF_OK {
+                return Outcome::Failed(Err::new(rc, format!("PCM source read failed with {}", status_name(rc))), st);
+            }
+            st.frames += got as u64;
+            if got == 0 {
+                eos = true;
+            }
+        }
+        if buf.is_empty() && eos {
+            break;
+        }
+        let cut = if eos {
+            buf.len()
+        } else {
+            let (c, forced) = find_cut(&p.model.vad, &buf);
+            st.forced_cuts += forced as u64;
+            c
+        };
+        let rest = buf.split_off(cut);
+        let job = Job { audio: std::mem::replace(&mut buf, rest), offset_frames: offset };
+        offset += cut as i64;
+        st.windows += 1;
+        // keep at most one decoded window in flight while the next one is read
+        if in_flight == 1 {
+            if let Some(o) = wait_one(&mut st, &mut pieces) {
+                return o;
+            }
+            in_flight -= 1;
+        }
+        if job_tx.send(job).is_err() {
+            return Outcome::Failed(Err::new(BBF_E_INTERNAL, "decode worker unavailable"), st);
+        }
+        in_flight += 1;
+        if eos && buf.is_empty() {
+            break;
+        }
+    }
+    drop(job_tx);
+    while in_flight > 0 {
+        if let Some(o) = wait_one(&mut st, &mut pieces) {
+            return o;
+        }
+        in_flight -= 1;
+    }
+    // a stream shorter or longer than the declared total_frames is decoded as delivered (never padded or
+    // stretched); the mismatch is reported in the diagnostics log by the caller
+    (p.progress)(1.0, "done");
+    Outcome::Ok(pieces, st)
+}

@@ -418,6 +418,89 @@ static void t_lifecycle(void) {
     printf("cr002_lifecycle=checked\n");
 }
 
+
+/* ABI-06 (manifest side), CAN-05, TMP-02, TMP-05, LC-05 */
+static void t_extra(void) {
+    char o[1024], p[1200], em[2048];
+    pkg_manifest m;
+    pkg_engine *eng = (pkg_engine *)calloc(1, sizeof *eng);
+    bbf_error e;
+    int i;
+    /* ABI-06: media@1 table_min_size 72 only together with feature reader_cancel (and vice versa) */
+    memset(&m, 0, sizeof m);
+    bbf_strlcpy(m.id, "bb.test.media", sizeof m.id);
+    bbf_strlcpy(m.version, "1.0.0", sizeof m.version);
+    m.module_abi = 1; m.core_api_min = 1; m.core_api_max = 1; m.ncaps = 1;
+    bbf_strlcpy(m.caps[0], "media@1", sizeof m.caps[0]);
+    if (sizeof(void *) == 8 && eng) {
+        static const struct { const char *prov; int want; } V[] = {
+            { "[{\"id\":\"media@1\",\"table_abi\":1,\"table_min_size\":72,\"features\":[\"probe\",\"reader_cancel\"],\"operations\":[]}]", BBF_OK },
+            { "[{\"id\":\"media@1\",\"table_abi\":1,\"table_min_size\":64,\"features\":[\"probe\"],\"operations\":[]}]", BBF_OK },
+            { "[{\"id\":\"media@1\",\"table_abi\":1,\"table_min_size\":72,\"features\":[\"probe\"],\"operations\":[]}]", BBF_E_INCOMPATIBLE },
+            { "[{\"id\":\"media@1\",\"table_abi\":1,\"table_min_size\":64,\"features\":[\"reader_cancel\"],\"operations\":[]}]", BBF_E_INCOMPATIBLE },
+        };
+        size_t k;
+        for (k = 0; k < sizeof V / sizeof V[0]; k++) {
+            fx_engine_manifest(em, sizeof em, "bb.test.media", "1.0.0", V[k].prov, "[]");
+            CHECK_EQ_INT(pkg_engine_parse(em, strlen(em), &m, eng, &e), V[k].want);
+        }
+    }
+    free(eng);
+    CHECK_EQ_INT(load_interop("bb.test.interop"), BBF_OK);
+    /* TMP-05: a store directory the package manager never committed is invisible */
+    snprintf(p, sizeof p, "%s/packages/store/bb.test.ghost/1.0.0/payload", g_root);
+    bbf_mkdirs(p);
+    CHECK_EQ_INT(ctl("asset active bb.test.ghost", o, sizeof o), BBF_E_NOT_FOUND);
+    CHECK_EQ_INT(ctl("list", o, sizeof o), BBF_OK);
+    CHECK(strstr(o, "bb.test.ghost") == NULL);
+    /* TMP-02: a held asset file cannot be replaced (Windows sharing rules); on Linux the held handle keeps identity
+     * and the view's bytes were re-hashed, so a later change cannot reach the module through this lease */
+    CHECK_EQ_INT(ctl("asset active bb.test.pack", o, sizeof o), BBF_OK);
+    CHECK_EQ_INT(ctl("file pack.json", o, sizeof o), BBF_OK);
+    snprintf(p, sizeof p, "%s/packages/store/bb.test.pack/1.1.0/payload/pack.json", g_root);
+#if defined(_WIN32)
+    CHECK(fx_write(p, "x", 1) != BBF_OK);
+    printf("cr002_tmp02=checked platform=windows\n");
+#else
+    printf("cr002_tmp02=not-applicable platform=linux (no mandatory locking; identity + re-hash instead)\n");
+#endif
+    CHECK_EQ_INT(ctl("release_assets", o, sizeof o), BBF_OK);
+    /* CAN-05: a job thread waits at most ~2 s for a busy package manager, then BBF_E_BUSY */
+    {
+        hold_arg ha;
+        bbf_thread *th, *ct;
+        ctl_job j;
+        double t0;
+        memset(&ha, 0, sizeof ha);
+        ha.pm = g_pm;
+        th = bbf_thread_start(hold_thread, &ha);
+        for (i = 0; i < 2000 && ha.held != 1; i++) bbf_sleep_ms(1);
+        memset(&j, 0, sizeof j);
+        j.cmd = "asset active bb.test.pack";
+        t0 = bbf_now();
+        ct = bbf_thread_start(ctl_thread, &j);
+        bbf_thread_join(ct);
+        printf("cr002_job_thread_busy_s=%.2f rc=%s\n", bbf_now() - t0, bbf_status_name(j.rc));
+        CHECK_EQ_INT(j.rc, BBF_E_BUSY);
+        CHECK(bbf_now() - t0 >= 1.5 && bbf_now() - t0 < 10.0);
+        ha.release = 1;
+        bbf_thread_join(th);
+    }
+    /* LC-05 (mechanism): 50 load / lease / map / unload cycles leave no lease, no mapping and no quarantine behind */
+    for (i = 0; i < 50; i++) {
+        if (i) CHECK_EQ_INT(load_interop("bb.test.interop"), BBF_OK);
+        CHECK_EQ_INT(ctl("asset exact bb.test.pack 1.1.0", o, sizeof o), BBF_OK);
+        CHECK_EQ_INT(ctl("file pack.json", o, sizeof o), BBF_OK);
+        CHECK_EQ_INT(ctl("runtime bb.test.rt.b", o, sizeof o), BBF_OK);
+        CHECK_EQ_INT(ctl("call", o, sizeof o), BBF_OK);
+        CHECK_EQ_INT(bbf_host_unload(g_h, "bb.test.interop", 2000, &e), BBF_OK);
+        CHECK(!bbf_dl_is_loaded("bbtestrt_b" BB_DLL_SUFFIX));
+        CHECK_EQ_INT(bbf_pkg_lease_count(g_pm, NULL), 0);
+    }
+    printf("cr002_cycles=50\n");
+    CHECK_EQ_INT(load_interop("bb.test.interop"), BBF_OK);
+}
+
 static bbf_host *mk_host(const bbf_trust_gate *g) {
     bbf_host_config hc;
     bbf_error e;
@@ -487,6 +570,7 @@ int main(void) {
         t_assets();
         t_busy_owner();
         t_runtime();
+        t_extra();
         t_dispatch();
         t_lifecycle();
         t_recovery_and_old_gate();

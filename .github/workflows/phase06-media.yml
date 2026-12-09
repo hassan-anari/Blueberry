@@ -7,12 +7,15 @@ name: phase06-media
 #             suite, benchmarks, soak and hardware diagnostics from a CLEAN extracted bundle (PATH = System32 only)
 #   contracts ubuntu: the engine's real probe outputs, engine manifest and package signatures against the accepted
 #             contract tooling (hash-pinned requirements); existing contract checks stay in contracts-v1.yml
-#   qa        windows: the UNMODIFIED independent QA suite of PR #44 (qa/phase06/media at QA_SHA, fetched read-only, not
-#             committed here) against this run's clean bundle: QA host built with MSVC, QA fixtures, run_qa.py, then the
-#             remediation gate engines/media/tests/qa_gate.py (PH06-G02 R1-R5 acceptance from QA_REPORT.md section 7).
-#             Validation copy adaptations (documented, engines/media/tests/qa_adapt.py): A1 printf argument evaluation
-#             order in cmd_vcancel (MSVC right-to-left -> NULL dereference in the QA host), A2 module version 1.0.1,
-#             A3 kvazaar cpuid=0 fallback variants in the QA fixture generator (AVX2 crash on Intel runners)
+#   qa        windows: the UNMODIFIED independent QA02 suite of PR #44 (qa/phase06/media at QA_SHA = 0593e26c, fetched
+#             read-only, not committed here) against this run's clean bundle: QA host built with MSVC, QA fixtures,
+#             run_qa.py (suite Q01-Q22, cancellation, delta DA0-DA7, memprobe, perf, reload, fuzz), then the gate
+#             engines/media/tests/qa_gate.py (G02 R1-R5 + G03 N1: DA0-DA7 PASS, N2 Q21 disposition, memory plateau).
+#             PH06-G03: no validation-copy adaptations - QA02 already carries A1 (host fix), A2 (version from the build's
+#             manifest via QA_EXPECT_VERSION) and A3 (kvazaar cpuid=0); qa_adapt.py is kept only as G02 history.
+#   negative controls (previous accepted build 6ebd275, author run PREV_RUN, bundle SHA-256 PREV_BUNDLE_SHA256, downloaded
+#             unmodified): the new harness' M28 must FAIL on the previous module (windows job), and the unmodified QA02
+#             delta DA4 must FAIL on the previous bundle (qa job). The runtime DLLs must be byte-identical to it.
 # No production signing, no release, no deployment, no activation in the product host.
 # Runs on pushes to the engine branch (the Draft PR shows the head commit's checks); no duplicate pull_request run.
 on:
@@ -38,7 +41,11 @@ env:
   FFREF_SHA256: 9b5b520180e6b356a4b8d56ec350fb48d6bb648caaedc5a156dfdbba8a0b5f1f
   FFREF_DIRNAME: ffmpeg-n8.1.4-win64-lgpl-shared-8.1
   # independent QA (PR #44, PH06-G-QA01) final head: source of the QA host, fixtures generator and driver (read-only)
-  QA_SHA: cbf9703f82e0b10b19ab9f774f3f8d6605f08331
+  QA_SHA: 0593e26c93f5f835133565791435f3deaead420f
+  # previously accepted build (PH06-G02, tested executable 6ebd275): negative control for N1 (M28, DA4)
+  PREV_RUN: "48259113470"
+  PREV_BUNDLE_SHA256: 681d9259ecb072fc88a5229ec54cde5d1f9f8dd3e742add390df8afffa89f951
+  MODULE_VERSION: "1.0.2"
 
 jobs:
   windows:
@@ -176,6 +183,9 @@ jobs:
           Compress-Archive -Path dist\bundle\G-MEDIA-harness-win64 -DestinationPath dist\G-MEDIA-harness-win64.zip -CompressionLevel Optimal
           (Get-FileHash dist\G-MEDIA-harness-win64.zip -Algorithm SHA256).Hash.ToLower() + "  G-MEDIA-harness-win64.zip" | Tee-Object -FilePath evidence\bundle-sha256.txt
           (Get-Item dist\G-MEDIA-harness-win64.zip).Length | Tee-Object -FilePath evidence\bundle-zip-bytes.txt
+          "::notice title=Bundle ZIP::$(Get-Content evidence\bundle-sha256.txt) bytes=$((Get-Item dist\G-MEDIA-harness-win64.zip).Length)"
+          Get-Content dist\SHA256SUMS.txt | ForEach-Object { "::notice title=Package file::$_" }
+          "::notice title=Package sizes::$((Get-Content dist\SIZES.json -Raw) -replace '\s+',' ')"
       - name: Regression suite from the clean extracted bundle (PATH = System32 only)
         shell: pwsh
         run: |
@@ -191,6 +201,52 @@ jobs:
           $rc = $LASTEXITCODE
           Get-Content evidence\selftest\results.json | Out-String | Write-Output
           if ($rc -ne 0) { throw "selftest failed ($rc)" }
+      - name: Selftest record (counts as annotations)
+        if: always()
+        shell: pwsh
+        run: |
+          if (Test-Path evidence\selftest\results.json) {
+            $r = Get-Content evidence\selftest\results.json -Raw | ConvertFrom-Json
+            $np = ($r.tests | Where-Object result -ne 'PASS' | ForEach-Object { "$($_.id)=$($_.result)" }) -join ' '
+            $m28 = ($r.tests | Where-Object id -eq 'M28').detail
+            "::notice title=Author selftest $env:BB_SHA::pass=$($r.pass) fail=$($r.fail) not_run=$($r.not_run) total=$($r.tests.Count) nonpass=[$np]"
+            "::notice title=M28 corrected build::$($m28.Substring(0, [Math]::Min(900, $m28.Length)))"
+          }
+      - name: Previous accepted build (6ebd275, unmodified author artifact) for the negative controls
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
+        with:
+          name: G-MEDIA-harness-win64
+          path: prev/bundle
+          run-id: ${{ env.PREV_RUN }}
+          github-token: ${{ github.token }}
+      - name: Negative control M28 (new harness + fixtures, previous module and runtime) and runtime identity
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $h = (Get-FileHash prev\bundle\G-MEDIA-harness-win64.zip -Algorithm SHA256).Hash.ToLower()
+          "prev_bundle_sha256=$h run=$env:PREV_RUN" | Tee-Object evidence\negctl_prev_bundle.txt
+          if ($h -ne $env:PREV_BUNDLE_SHA256) { throw "previous bundle hash mismatch" }
+          Expand-Archive prev\bundle\G-MEDIA-harness-win64.zip -DestinationPath C:\gmedia-prev
+          $p = 'C:\gmedia-prev\G-MEDIA-harness-win64'; $b = 'C:\gmedia-clean\G-MEDIA-harness-win64'
+          # unchanged runtime identity: every runtime DLL byte-identical to the previously accepted bundle
+          $diff = @()
+          Get-ChildItem "$b\runtime.ffmpeg-min\bin\*.dll" | ForEach-Object {
+            $n = (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower(); $o = (Get-FileHash "$p\runtime.ffmpeg-min\bin\$($_.Name)" -Algorithm SHA256).Hash.ToLower()
+            "$($_.Name) new=$n prev=$o" | Tee-Object evidence\runtime_identity.txt -Append
+            if ($n -ne $o) { $diff += $_.Name }
+          }
+          Get-ChildItem dist\packages\runtime.ffmpeg-min -Name | Tee-Object evidence\runtime_identity.txt -Append
+          if ($diff.Count) { throw "runtime DLLs differ from the previous build: $diff" }
+          "::notice title=Runtime identity::six runtime DLLs byte-identical to the 6ebd275 bundle"
+          $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
+          $env:BBM_EXPECT_MINIMAL = '1'
+          New-Item -ItemType Directory -Force evidence\negctl_m28 | Out-Null
+          & "$b\harness\bbmedia_harness.exe" --module "$p\module.media\bb_media.dll" --runtime "$p\runtime.ffmpeg-min\bin" selftest "$b\fixtures" "$PWD\evidence\negctl_m28" | Out-File -Encoding utf8 evidence\negctl_m28\stdout.txt
+          "exit=$LASTEXITCODE" | Tee-Object evidence\negctl_m28\exit.txt
+          $r = Get-Content evidence\negctl_m28\results.json -Raw | ConvertFrom-Json
+          $m = $r.tests | Where-Object id -eq 'M28'
+          "::notice title=Negative control M28 on 6ebd275::$($m.result): $($m.detail.Substring(0, [Math]::Min(900, $m.detail.Length)))"
+          if ($m.result -ne 'FAIL') { throw "negative control: M28 must FAIL on the previous module (got $($m.result))" }
       - name: Benchmarks, soak, hardware diagnostics (clean bundle)
         shell: pwsh
         run: |
@@ -270,7 +326,7 @@ jobs:
           retention-days: 30
 
   qa:
-    name: Independent QA suite (PR #44, unmodified) against this build
+    name: Independent QA02 suite (PR #44 @ 0593e26c, unmodified) against this build + DA4 negative control
     needs: windows
     runs-on: windows-2025
     timeout-minutes: 60
@@ -304,20 +360,16 @@ jobs:
           Expand-Archive built\bundle\G-MEDIA-harness-win64.zip -DestinationPath C:\qa-clean
           python C:\qa-src\qa\phase06\media\tools\verify_artifacts.py built\packages C:\qa-clean\G-MEDIA-harness-win64 | Tee-Object qaev\artifact_verification.txt
           if ($LASTEXITCODE -ne 0) { throw "artifact verification failed" }
-      - name: Build the independent QA host (MSVC, C11, QA flags unchanged) - original and adapted validation copy
+      - name: Build the independent QA02 host (MSVC, C11, QA flags unchanged, no adaptation)
         run: |
           $ErrorActionPreference = 'Stop'
           $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath
-          New-Item -ItemType Directory -Force C:\qa, C:\qa-orig | Out-Null
+          New-Item -ItemType Directory -Force C:\qa | Out-Null
           $q = 'C:\qa-src\qa\phase06\media\src'
-          $cmd = "`"$vs\VC\Auxiliary\Build\vcvars64.bat`" >nul && cl /nologo /O2 /W3 /WX /std:c11 /utf-8 /D_CRT_SECURE_NO_WARNINGS /Iinclude /Icontracts\v1\native $q\qa_media.c $q\qa_plat.c /Fo:C:\qa-orig\ /Fe:C:\qa-orig\qa_media.exe psapi.lib"
-          cmd /c $cmd | Tee-Object -FilePath qaev\qa_build_original.txt
-          # documented adaptations A1 (argument evaluation order in cmd_vcancel) and A2 (module version 1.0.1): qa_adapt.py
-          python engines/media/tests/qa_adapt.py C:\qa-src qaev\qa_adaptations.diff
-          if ($LASTEXITCODE -ne 0) { throw "adaptation anchors not found" }
           $cmd = "`"$vs\VC\Auxiliary\Build\vcvars64.bat`" >nul && cl /nologo /O2 /W3 /WX /std:c11 /utf-8 /D_CRT_SECURE_NO_WARNINGS /Iinclude /Icontracts\v1\native $q\qa_media.c $q\qa_plat.c /Fo:C:\qa\ /Fe:C:\qa\qa_media.exe psapi.lib"
           cmd /c $cmd | Tee-Object -FilePath qaev\qa_build.txt
-          if (-not (Test-Path C:\qa\qa_media.exe) -or -not (Test-Path C:\qa-orig\qa_media.exe)) { throw "QA host build failed" }
+          if (-not (Test-Path C:\qa\qa_media.exe)) { throw "QA host build failed" }
+          (Get-FileHash C:\qa\qa_media.exe -Algorithm SHA256).Hash.ToLower() | Tee-Object qaev\qa_host_sha256.txt
       - name: Reference FFmpeg (test-only fixture generator, SHA-256 pinned)
         run: |
           $ErrorActionPreference = 'Stop'
@@ -334,26 +386,37 @@ jobs:
       - name: Independent acceptance (suite, cancellation, perf, reload, fuzz) - QA driver unchanged
         run: |
           $b = 'C:\qa-clean\G-MEDIA-harness-win64'
+          $env:QA_EXPECT_VERSION = $env:MODULE_VERSION   # QA02 reads the expected module version from the build's manifest
           python C:\qa-src\qa\phase06\media\tools\run_qa.py C:\qa\qa_media.exe "$b\module.media\bb_media.dll" "$b\runtime.ffmpeg-min\bin" C:\qafx "$b\fixtures" "$PWD\qaev\run"
           "run_qa exit=$LASTEXITCODE"
           Get-CimInstance Win32_VideoController | Select-Object Name, DriverVersion | Out-String | Tee-Object qaev\gpu.txt
           if (-not (Test-Path qaev\run\qa_summary.json)) { throw "QA driver did not complete" }
-      - name: Original (unadapted) QA host on the cancellation cases (A1 evidence, never gates)
+      - name: Previous accepted build (6ebd275, unmodified author artifact)
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
+        with:
+          name: G-MEDIA-harness-win64
+          path: prev/bundle
+          run-id: ${{ env.PREV_RUN }}
+          github-token: ${{ github.token }}
+      - name: Negative control - unmodified QA02 delta checks on the previous build (DA4 must FAIL)
         run: |
-          $b = 'C:\qa-clean\G-MEDIA-harness-win64'
+          $ErrorActionPreference = 'Stop'
+          $h = (Get-FileHash prev\bundle\G-MEDIA-harness-win64.zip -Algorithm SHA256).Hash.ToLower()
+          "prev_bundle_sha256=$h run=$env:PREV_RUN" | Tee-Object qaev\negctl_prev_bundle.txt
+          if ($h -ne $env:PREV_BUNDLE_SHA256) { throw "previous bundle hash mismatch" }
+          Expand-Archive prev\bundle\G-MEDIA-harness-win64.zip -DestinationPath C:\qa-prev
+          $p = 'C:\qa-prev\G-MEDIA-harness-win64'
           $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
-          foreach ($m in 'cancel_read','cancel_seek') {
-            $f = if ($m -eq 'cancel_read') { "$b\fixtures\cfr_1080p_h264.mp4" } else { "$b\fixtures\long_video_h264.mp4" }
-            foreach ($a in @('C:\qa-orig\qa_media.exe','C:\qa\qa_media.exe')) {
-              $o = & $a $m "$b\module.media\bb_media.dll" "$b\runtime.ffmpeg-min\bin" $f 1 120 2>&1 | Out-String
-              "$a $m exit=$LASTEXITCODE output=$($o.Trim())" | Tee-Object -FilePath qaev\qa_host_a1_comparison.txt -Append
-            }
-          }
+          $env:QA_EXPECT_VERSION = '1.0.1'
+          New-Item -ItemType Directory -Force qaev\negctl | Out-Null
+          $ErrorActionPreference = 'Continue'
+          & C:\qa\qa_media.exe delta "$p\module.media\bb_media.dll" "$p\runtime.ffmpeg-min\bin" C:\qafx "$p\fixtures" 2> qaev\negctl\delta_stderr.txt | Out-File -Encoding utf8 qaev\negctl\delta.jsonl
+          "exit=$LASTEXITCODE" | Tee-Object qaev\negctl\exit.txt
           exit 0
-      - name: Remediation gate (R1-R5 acceptance, no regression)
+      - name: QA gate (G02 R1-R5, G03 N1 DA0-DA7, N2 disposition, memory plateau, DA4 negative control)
         run: |
-          python engines/media/tests/qa_gate.py qaev\run
-          if ($LASTEXITCODE -ne 0) { throw "QA remediation gate failed" }
+          python engines/media/tests/qa_gate.py qaev\run --negative qaev\negctl\delta.jsonl
+          if ($LASTEXITCODE -ne 0) { throw "QA gate failed" }
       - name: Upload QA evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2

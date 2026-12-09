@@ -8,15 +8,11 @@ name: phase06-media
 #   contracts ubuntu: the engine's real probe outputs, engine manifest and package signatures against the accepted
 #             contract tooling (hash-pinned requirements); existing contract checks stay in contracts-v1.yml
 # No production signing, no release, no deployment, no activation in the product host.
+# Runs on pushes to the engine branch (the Draft PR shows the head commit's checks); no duplicate pull_request run.
 on:
   workflow_dispatch:
   push:
     branches: [phase06/media]
-    paths:
-      - "engines/media/**"
-      - ".github/workflows/phase06-media.yml"
-  pull_request:
-    branches: [phase03/integration]
     paths:
       - "engines/media/**"
       - ".github/workflows/phase06-media.yml"

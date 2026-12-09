@@ -158,11 +158,11 @@ static void run_test(tctx *t, const char *id, const char *title, test_fn fn) {
     ran = fn(t);
     aw = t->h.desc ? t->h.desc->active_work(t->h.inst) : 0;
     if (ran && aw != 0) {
-        bbf_mod_resources res;
-        memset(&res, 0, sizeof res); res.abi = 1; res.size = sizeof res;
-        t->h.desc->resources(t->h.inst, &res);
+        bbf_mod_resources mr;
+        memset(&mr, 0, sizeof mr); mr.abi = 1; mr.size = sizeof mr;
+        t->h.desc->resources(t->h.inst, &mr);
         t->fail = 1;
-        note(t, "active_work()=%d after test (open handles %d, %llu bytes held); ", aw, res.open_handles, (unsigned long long)res.bytes_reserved);
+        note(t, "active_work()=%d after test (open handles %d, %llu bytes held); ", aw, mr.open_handles, (unsigned long long)mr.bytes_reserved);
     }
     res = !ran ? "NOT_RUN" : t->fail ? "FAIL" : "PASS";
     if (!ran) t->n_notrun++; else if (t->fail) t->n_fail++; else t->n_pass++;

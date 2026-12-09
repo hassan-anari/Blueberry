@@ -1,30 +1,78 @@
 # GH-MEDIA-ASR — Phase 06 Media→ASR native integration (PH06-GH01) — handoff
 
-Status: **IN PROGRESS** (early checkpoint). Branch `phase06/media-asr-integration` from the accepted baseline
-`001b5419ecad1b202c7d56b09a9263e18f31ed44`, Draft PR → `phase03/integration`. Not for merge. Product activation stays
-disabled; no shared-contract, Media, ASR or QA branch change.
+Status: **READY-FOR-INDEPENDENT-REVIEW** — with the **ASR independent acceptance (PR #46) still pending**; no final
+combined Media+ASR acceptance is claimed. Draft PR [#53](https://github.com/hassan-anari/Blueberry/pull/53)
+`phase06/media-asr-integration` → `phase03/integration`, branched from the accepted baseline
+`001b5419ecad1b202c7d56b09a9263e18f31ed44`. Not for merge. Product activation stays disabled; no shared-contract,
+Media, ASR or QA branch change; no package published; no model weight uploaded.
+
+**Tested executable source `efc9c0a75287c8e2e709e2301c72c6a90ed1e26f`, Windows CI run
+[48349148746](https://github.com/hassan-anari/Blueberry/actions/runs/48349148746) (attempt 1, all green).** Later commits
+are documentation only.
 
 ## Frozen inputs
 
 | Input | Revision / artifact |
 |---|---|
-| Accepted baseline | `001b5419ecad1b202c7d56b09a9263e18f31ed44` (interop header `contracts/v1/native/bbf_interop_v1.h`, schemas) |
-| Media PR #39 | HEAD `56f7a92417aab384ce1dbbc14028d068cf39539f`, tested executable `63c67513b0228d5a85bdbc7ff26d5acf16feb55e`, Windows run 48328783730 (`G-MEDIA-packages-win64` artifact 16297403212, digest `sha256:95a705bce381870de08b0a042e450a0077e4e8dd3460a6d13fbaeb06972f9900`) |
-| Media QA PR #44 | HEAD `000e614a5cfdb188a3322bff369c37c99fe5738d`, run 48338778101 (N1 CLOSED, PCM readiness GO) |
-| ASR PR #46 | HEAD `1d4fff89410223940a6343d283709f7de4ac95d7`, tested executable `5e617c89fdbe01d1513b459e30baa05d6e87235a`, run 48327097364 (`phase06-asr-win64-test-artifact` 16298196859, digest `sha256:398fda94d73e058b2e3408068f92d44cfd004af9917e6272195b6bbb0fb4021c`) — **independent ASR acceptance pending** |
+| Baseline (interop header, schemas) | `001b5419ecad1b202c7d56b09a9263e18f31ed44` (unchanged) |
+| Media PR #39 | HEAD `56f7a924`, tested executable `63c67513b0228d5a85bdbc7ff26d5acf16feb55e`, run 48328783730; `G-MEDIA-packages-win64` 16297403212 `sha256:95a705bce381870de08b0a042e450a0077e4e8dd3460a6d13fbaeb06972f9900` |
+| Media QA PR #44 | HEAD `000e614a5cfdb188a3322bff369c37c99fe5738d`, run 48338778101 (N1 CLOSED, PCM readiness GO); `qa_fixtures.py` used unmodified |
+| ASR PR #46 | HEAD `1d4fff89`, tested executable `5e617c89fdbe01d1513b459e30baa05d6e87235a`, run 48327097364; `phase06-asr-win64-test-artifact` 16298196859 `sha256:398fda94d73e058b2e3408068f92d44cfd004af9917e6272195b6bbb0fb4021c`; `asr-fixtures` 16295073378 |
+| Packages used | `runtime.ffmpeg-min 8.1.4-bb.3` (archive `0dd81119…8eb1`, engineering reference for QA-N4), `module.media 1.0.2` (`c73d354a…be8fb`, `bb_media.dll` `e7438148…a9da`), `module.asr 1.0.0` (`0849cb04…b550`, `bb_asr.dll` `a7b19d48…e58c`), models v1.5 / v1.6 / en-fa byte-identical to ASR run 48327097364 |
 
-## Plan
+## Result (run 48349148746)
 
-| Part | Content | State |
-|---|---|---|
-| GH1 | `integrations/media_asr/{include,src}/bb_media_pcm.*` reusable adapter media@1 → `bbf_pcm_source_v1` | adapter + 21 unit tests (fake producer, per-sample oracle) passing on Linux |
-| GH2 | timeline continuity (start_us, ranges, gaps, >10 s jumps, overlap drop, rational time, EOS, cancel) | in adapter; Windows E2E pending |
-| GH3 | native lifecycle host (both modules, runtime pinning, cancellation, cleanup, repeated cycles) | pending |
-| GH4 | Windows E2E with pinned packages + models (WAV, MP4, offsets, ranges, pulls, DA4/DB1, gaps, missing/corrupt, cancel) | pending |
-| GH5 | package provenance (module.media 1.0.2, runtime.ffmpeg-min 8.1.4-bb.3 from run 48328783730, module.asr 1.0.0) | pending |
-| GH6 | E2E performance/memory | pending |
-| GH7 | ADAPTER_INTERFACE.md, INTEGRATION_REQUIREMENTS.md | pending |
+| Item | Result |
+|---|---|
+| Adapter unit tests | **21/21** Windows (MSVC `/W4 /WX`) and Linux (gcc + clang, ASan + UBSan, `-Werror`) |
+| End-to-end acceptance | **30/30 PASS** (V00, R01, E01–E23b, P01, P02) over 156 single-process runs |
+| PCM identity | WAV, +12.345 s MKV, 3/15/300 s gaps, overlap, both subranges, 5 pull sizes, 15 ramp runs: 0 differing samples |
+| Media QA DA4 + DB1 | 21/21 runs exact outside ±4 ms of overlap points; ovgap 12 s gap filled by the adapter |
+| Transcripts | identical (text and µs times) to ASR-only references on every lossless path; offsets preserved exactly; lossy AAC WER 0.007 / Opus 0.096 vs clean PCM (codec effect) |
+| Errors / cancel | no audio → `BBF_E_UNAVAILABLE`; truncated/corrupt → partial or `BBF_E_FORMAT`, no crash; injected `BBF_E_IO` propagated; job cancel 8 ms; adapter-only cancel; `cancel_all` propagation; concurrent jobs isolated |
+| Lifecycle | 5 load/transcribe/unload cycles: identical, `active_work` 0, modules unmapped, runtime pinned, flat memory |
+| Performance (20 min) | RTF 0.01087 (PCM) / 0.01089 (AAC) vs ASR alone 0.01084 → overhead 1.003× / 1.005×; peak WS 122 / 139 MB |
+
+Details: [TEST_EVIDENCE.md](TEST_EVIDENCE.md). Interface: [ADAPTER_INTERFACE.md](ADAPTER_INTERFACE.md). Future host
+requirements (Job Center, grants, activation, persistence, subtitles, dependencies, cancellation ownership, runtime
+pinning): [INTEGRATION_REQUIREMENTS.md](INTEGRATION_REQUIREMENTS.md).
+
+## Files (owned paths only)
+
+| Path | Content |
+|---|---|
+| `integrations/media_asr/include/bb_media_pcm.h`, `src/bb_media_pcm.c` | reusable adapter (GH1/GH2) |
+| `integrations/media_asr/host/gh_plat.{c,h}`, `host/gh_e2e.c` | engineering host: runtime pinning, module load/unload, job thread, cancellation, fault injection, PCM taps |
+| `integrations/media_asr/tests/unit/mpcm_unit.c` | 21 unit tests with per-sample oracle |
+| `integrations/media_asr/tests/gen_fixtures.py` | speech/ramp fixtures + reference WAVs |
+| `integrations/media_asr/tests/run_e2e.py` | E2E driver + checker (schemas from `contracts/v1`, unmodified) |
+| `integrations/media_asr/tests/verify_inputs.py`, `tests/pins.json` | GH5 pinned-package verification + store layout |
+| `.github/workflows/phase06-media-asr.yml` | Linux unit job + Windows E2E job |
+
+## Decisions
+
+* Adapter fills **every** forward gap with lazily generated silence (asr@1 requires one continuous timeline; the
+  transcript then keeps absolute media times); a gap longer than `max_gap_us` (default 6 h) ends the stream with
+  `BBF_E_FORMAT` as a broken-timeline guard. Overlaps are dropped, never relabelled. Media 1.0.2 already removes
+  overlaps and fills gaps ≤ 10 s, so on module.media the adapter only fills > 10 s jumps (E07, E07b, E12 ovgap).
+* `start_us` = first delivered sample, floored to µs (≤ 31.25 µs for odd sample indices); `total_frames` is a hint.
+* Source errors after partial data: samples first, status on the next call; cancellation is immediate with `got = 0`.
+* Single Media and single ASR instance per process (module rules) shared by jobs only through per-job flags; `cancel_all`
+  is never a job-cancel path. Per-reader cancel recorded for CR-002 (no new API).
+* QA-N4: the run 48328783730 `runtime.ffmpeg-min 8.1.4-bb.3` is the engineering reference; no rebuild, no publication.
+
+## Remaining obligations (not GH blockers)
+
+1. **ASR independent acceptance of PR #46 is pending.** If it finds a material ASR defect, this branch stays as is;
+   affected cases: every E/P case transcribes with module.asr 1.0.0 — PCM-level results (unit tests, PCM identity in
+   E01–E03/E06–E12, E13, E15, adapter statistics) are independent of ASR; transcript identity/validity (E01–E12, E14,
+   E16, E21–E23, P01, P02) and ASR cancellation/error behaviour (E17–E20) would be re-run against the corrected build by
+   changing `pins.json` and the ASR run id.
+2. Final combined-head acceptance; native contract 1.4.0; CR-002 (per-reader cancel, INTEGRATION_REQUIREMENTS §3).
+3. Product host work: Job Center, grants, persistence, package-manager install of the six packages, activation (N-12).
+4. Legal/owner: GPL boundary (module.asr), model rights (G11), QA-N4 single runtime publication, physical hardware,
+   owner corpus.
 
 ## Next action
 
-Windows host + CI workflow `phase06-media-asr`.
+Independent review of PR #53 at `efc9c0a` (evidence run 48349148746). Re-run after ASR acceptance resolves.

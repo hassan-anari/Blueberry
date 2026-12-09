@@ -18,6 +18,8 @@ void bb_stg_test_unbind_pkgreg(void);
 void bb_stg_test_set_pin_hook(void (*fn)(void *user), void *user);              /* forget bbf_pkgreg_bind_storage (each test binds its own root) */
 /* v1.3.0: the next packages.db pre-migration backups fail while on (the migration must not start) */
 void bb_stg_test_pkgreg_fail_premigration_backup(int on);
+/* Phase 03: the next storage-generated ids (FIFO, up to 16; NULL clears) */
+void bb_stg_test_force_uuid(const char *id);
 #endif
 int bb_stg_latest_schema(void);
 

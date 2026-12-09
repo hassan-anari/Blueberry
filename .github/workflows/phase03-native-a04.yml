@@ -12,6 +12,9 @@ name: phase03-native-a04
 # 5 every author suite (all but heavy) incl. test_sqlite_observer; 6 (candidate release) exe / PS 5.1 / PS 7 parity.
 # No signing, no secrets, no deployment, read-only token.
 on:
+  push:   # registration only (a dispatch-only workflow outside the default branch is not dispatchable); jobs are skipped
+    branches: ["phase03/native-activation"]
+    paths: [".github/workflows/phase03-native-a04.yml"]
   workflow_dispatch:
     inputs:
       ref:
@@ -24,7 +27,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: phase03-native-a04-${{ inputs.ref }}
+  group: phase03-native-a04-${{ inputs.ref || github.sha }}
   cancel-in-progress: true
 env:
   PYTHONIOENCODING: utf-8
@@ -34,6 +37,7 @@ env:
 jobs:
   windows-x64:
     name: A04 Windows x64 ${{ matrix.source }} ${{ matrix.config }}
+    if: github.event_name == 'workflow_dispatch'
     runs-on: windows-2025
     timeout-minutes: 170
     strategy:

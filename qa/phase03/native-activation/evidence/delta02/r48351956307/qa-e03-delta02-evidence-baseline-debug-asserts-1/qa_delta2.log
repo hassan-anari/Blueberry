@@ -1,0 +1,212 @@
+E-COMMIT held commit code=-2 ms=2.4 msg=registry commit: I/O: attempt to write a readonly database
+E-COMMIT released commit code=0 ms=3.7 msg=
+E-COMMIT held commit code=-2 ms=2.2 msg=registry commit: I/O: attempt to write a readonly database
+E-COMMIT released commit code=0 ms=4.0 msg=
+E-COMMIT held commit code=-2 ms=2.1 msg=registry commit: I/O: attempt to write a readonly database
+E-COMMIT released commit code=0 ms=3.9 msg=
+E-COMMIT held commit code=-2 ms=2.3 msg=registry commit: I/O: attempt to write a readonly database
+E-COMMIT released commit code=0 ms=3.8 msg=
+E-COMMIT held commit code=-2 ms=2.2 msg=registry commit: I/O: attempt to write a readonly database
+E-COMMIT released commit code=0 ms=3.8 msg=
+E-COMMIT held commit code=-2 ms=2.2 msg=registry commit: I/O: attempt to write a readonly database
+E-COMMIT released commit code=0 ms=4.3 msg=
+E-COMMIT held commit code=-2 ms=2.3 msg=registry commit: I/O: attempt to write a readonly database
+E-COMMIT released commit code=0 ms=4.6 msg=
+E-COMMIT held commit code=-2 ms=2.1 msg=registry commit: I/O: attempt to write a readonly database
+E-COMMIT released commit code=0 ms=3.9 msg=
+E-STORM-REFUSED create/w3 iter=0 code=-5 msg=no verified pre-migration backup of packages.db (schema 1): not migrated, nothing changed
+E-STORM-REFUSED create/w2 iter=0 code=-18 msg=packages.db migration 1: table pkgreg_meta already exists
+E-STORM-REFUSED create/w1 iter=0 code=-18 msg=packages.db migration 1: table pkgreg_meta already exists
+E-INFO reps=8 a04=0
+E-5 invalid_wal        re-examined x8 refused code=-4 unchanged, elapsed_ms min=1063.2 median=1093.3 max=1132.8
+E-5 truncated_main     re-examined x8 refused code=-4 unchanged, elapsed_ms min=983.6 median=1073.2 max=1159.6
+E-5 hot_journal        immediate   x8 refused code=-11 unchanged, elapsed_ms min=0.6 median=0.7 max=1.0
+E-5 orphan_companions  immediate   x8 refused code=-11 unchanged, elapsed_ms min=0.5 median=0.5 max=0.6
+E-5 pending_marker     immediate   x8 refused code=-11 unchanged, elapsed_ms min=0.2 median=0.2 max=0.2
+qa_e_timing=checked
+E-6 50 diagnoses + 50 peeks of a quiescent registry: file set unchanged=1
+qa_e_readonly_diag=checked
+E-4a read-only attribute: opened, commit code=-2 elapsed_ms=2.0 msg=registry commit: I/O: attempt to write a readonly database
+E-4b external share-read-only handle on packages.db x8: commit failed 8, BUSY 0, succeeded 0 (genuine failure preserved)
+qa_e_genuine=checked
+E-1 phase=create rep=0 locks_free=1 legacy_checked=1 children_clean=1/4 commits_ok=131 conflict=26 refused=3 readonly=0 other=0 final_rev=132 expected=132 schema=3 legacy_import_events=1 backups=0 extra_files=0 peeks=0 diagnoses=0 BAD
+QA-FAIL D:/a/Blueberry/Blueberry/qa/phase03/native-activation/delta/qa_e03_delta2.c:429 good
+E-STORM-REFUSED create_observe/w1 iter=0 code=-18 msg=packages.db migration 1: table pkgreg_meta already exists
+E-STORM-REFUSED create_observe/w3 iter=0 code=-18 msg=packages.db migration 3: table pkgreg_migration already exists
+E-STORM-REFUSED create_observe/w2 iter=0 code=-18 msg=packages.db migration 1: table pkgreg_meta already exists
+E-1 phase=create_observe rep=0 locks_free=1 legacy_checked=1 children_clean=1/4 commits_ok=128 conflict=29 refused=3 readonly=0 other=0 final_rev=129 expected=129 schema=3 legacy_import_events=2 backups=1 extra_files=0 peeks=167 diagnoses=42 BAD
+QA-FAIL D:/a/Blueberry/Blueberry/qa/phase03/native-activation/delta/qa_e03_delta2.c:429 good
+E-1 phase=steady_observe rep=0 locks_free=1 legacy_checked=1 children_clean=4/4 commits_ok=130 conflict=30 refused=0 readonly=0 other=0 final_rev=132 expected=132 schema=3 legacy_import_events=1 backups=0 extra_files=0 peeks=205 diagnoses=52 OK
+E-1 phase=steady rep=0 locks_free=1 legacy_checked=1 children_clean=4/4 commits_ok=134 conflict=26 refused=0 readonly=0 other=0 final_rev=136 expected=136 schema=3 legacy_import_events=1 backups=0 extra_files=0 peeks=0 diagnoses=0 OK
+E-STORM-REFUSED create/w3 iter=0 code=-5 msg=no verified pre-migration backup of packages.db (schema 1): not migrated, nothing changed
+E-STORM-REFUSED create/w2 iter=0 code=-18 msg=packages.db migration 1: table pkgreg_meta already exists
+E-1 phase=create rep=1 locks_free=1 legacy_checked=1 children_clean=2/4 commits_ok=132 conflict=26 refused=2 readonly=0 other=0 final_rev=133 expected=133 schema=3 legacy_import_events=1 backups=0 extra_files=0 peeks=0 diagnoses=0 BAD
+QA-FAIL D:/a/Blueberry/Blueberry/qa/phase03/native-activation/delta/qa_e03_delta2.c:429 good
+E-STORM-REFUSED create_observe/w2 iter=0 code=-5 msg=no verified pre-migration backup of packages.db (schema 1): not migrated, nothing changed
+E-STORM-REFUSED create_observe/w1 iter=0 code=-18 msg=packages.db migration 1: table pkgreg_meta already exists
+E-STORM-REFUSED create_observe/w3 iter=0 code=-18 msg=packages.db migration 3: table pkgreg_migration already exists
+E-1 phase=create_observe rep=1 locks_free=1 legacy_checked=1 children_clean=1/4 commits_ok=129 conflict=28 refused=3 readonly=0 other=0 final_rev=130 expected=130 schema=3 legacy_import_events=1 backups=1 extra_files=0 peeks=169 diagnoses=43 BAD
+QA-FAIL D:/a/Blueberry/Blueberry/qa/phase03/native-activation/delta/qa_e03_delta2.c:429 good
+E-STORM-COMMIT-ERR steady_observe/w0 iter=37 code=-2 msg=registry commit: I/O: attempt to write a readonly database
+E-1 phase=steady_observe rep=1 locks_free=1 legacy_checked=1 children_clean=3/4 commits_ok=128 conflict=31 refused=0 readonly=1 other=0 final_rev=130 expected=130 schema=3 legacy_import_events=1 backups=0 extra_files=0 peeks=153 diagnoses=39 BAD
+QA-FAIL D:/a/Blueberry/Blueberry/qa/phase03/native-activation/delta/qa_e03_delta2.c:429 good
+E-1 phase=steady rep=1 locks_free=1 legacy_checked=1 children_clean=4/4 commits_ok=134 conflict=26 refused=0 readonly=0 other=0 final_rev=136 expected=136 schema=3 legacy_import_events=1 backups=0 extra_files=0 peeks=0 diagnoses=0 OK
+E-STORM-REFUSED create/w3 iter=0 code=-5 msg=no verified pre-migration backup of packages.db (schema 2): not migrated, nothing changed
+E-STORM-REFUSED create/w1 iter=0 code=-18 msg=packages.db migration 1: table pkgreg_meta already exists
+E-STORM-REFUSED create/w2 iter=0 code=-5 msg=no verified pre-migration backup of packages.db (schema 2): not migrated, nothing changed
+E-1 phase=create rep=2 locks_free=1 legacy_checked=1 children_clean=1/4 commits_ok=133 conflict=24 refused=3 readonly=0 other=0 final_rev=134 expected=134 schema=3 legacy_import_events=1 backups=0 extra_files=0 peeks=0 diagnoses=0 BAD
+QA-FAIL D:/a/Blueberry/Blueberry/qa/phase03/native-activation/delta/qa_e03_delta2.c:429 good
+E-STORM-REFUSED create_observe/w2 iter=0 code=-18 msg=packages.db migration 2: table pkgreg_fence already exists
+E-STORM-REFUSED create_observe/w3 iter=0 code=-18 msg=packages.db migration 3: table pkgreg_migration already exists
+E-1 phase=create_observe rep=2 locks_free=1 legacy_checked=1 children_clean=2/4 commits_ok=129 conflict=29 refused=2 readonly=0 other=0 final_rev=130 expected=130 schema=3 legacy_import_events=1 backups=2 extra_files=0 peeks=189 diagnoses=48 BAD
+QA-FAIL D:/a/Blueberry/Blueberry/qa/phase03/native-activation/delta/qa_e03_delta2.c:429 good
+E-1 phase=steady_observe rep=2 locks_free=1 legacy_checked=1 children_clean=4/4 commits_ok=119 conflict=41 refused=0 readonly=0 other=0 final_rev=121 expected=121 schema=3 legacy_import_events=1 backups=0 extra_files=0 peeks=141 diagnoses=36 OK
+E-1 phase=steady rep=2 locks_free=1 legacy_checked=1 children_clean=4/4 commits_ok=132 conflict=28 refused=0 readonly=0 other=0 final_rev=134 expected=134 schema=3 legacy_import_events=1 backups=0 extra_files=0 peeks=0 diagnoses=0 OK
+E-STORM-REFUSED create/w3 iter=0 code=-11 msg=pre-migration backup name already in use: retry
+E-STORM-REFUSED create/w2 iter=0 code=-18 msg=packages.db migration 2: table pkgreg_fence already exists
+E-STORM-REFUSED create/w1 iter=0 code=-18 msg=packages.db migration 1: table pkgreg_meta already exists
+E-1 phase=create rep=3 locks_free=1 legacy_checked=1 children_clean=1/4 commits_ok=143 conflict=14 refused=3 readonly=0 other=0 final_rev=144 expected=144 schema=3 legacy_import_events=1 backups=1 extra_files=0 peeks=0 diagnoses=0 BAD
+QA-FAIL D:/a/Blueberry/Blueberry/qa/phase03/native-activation/delta/qa_e03_delta2.c:429 good
+E-STORM-REFUSED create_observe/w3 iter=0 code=-11 msg=pre-migration backup name already in use: retry
+E-STORM-REFUSED create_observe/w2 iter=0 code=-18 msg=packages.db migration 2: table pkgreg_fence already exists
+E-STORM-REFUSED create_observe/w1 iter=0 code=-18 msg=packages.db migration 1: table pkgreg_meta already exists
+E-1 phase=create_observe rep=3 locks_free=1 legacy_checked=1 children_clean=1/4 commits_ok=126 conflict=31 refused=3 readonly=0 other=0 final_rev=127 expected=127 schema=3 legacy_import_events=1 backups=1 extra_files=0 peeks=181 diagnoses=46 BAD
+QA-FAIL D:/a/Blueberry/Blueberry/qa/phase03/native-activation/delta/qa_e03_delta2.c:429 good
+E-1 phase=steady_observe rep=3 locks_free=1 legacy_checked=1 children_clean=4/4 commits_ok=120 conflict=40 refused=0 readonly=0 other=0 final_rev=122 expected=122 schema=3 legacy_import_events=1 backups=0 extra_files=0 peeks=160 diagnoses=40 OK
+E-1 phase=steady rep=3 locks_free=1 legacy_checked=1 children_clean=4/4 commits_ok=135 conflict=25 refused=0 readonly=0 other=0 final_rev=137 expected=137 schema=3 legacy_import_events=1 backups=0 extra_files=0 peeks=0 diagnoses=0 OK
+E-STORM-REFUSED create/w2 iter=0 code=-18 msg=packages.db migration 2: table pkgreg_fence already exists
+E-STORM-REFUSED create/w1 iter=0 code=-18 msg=packages.db migration 1: table pkgreg_meta already exists
+E-STORM-REFUSED create/w3 iter=0 code=-18 msg=packages.db migration 3: table pkgreg_migration already exists
+E-1 phase=create rep=4 locks_free=1 legacy_checked=1 children_clean=1/4 commits_ok=133 conflict=24 refused=3 readonly=0 other=0 final_rev=134 expected=134 schema=3 legacy_import_events=1 backups=2 extra_files=0 peeks=0 diagnoses=0 BAD
+QA-FAIL D:/a/Blueberry/Blueberry/qa/phase03/native-activation/delta/qa_e03_delta2.c:429 good
+E-STORM-REFUSED create_observe/w1 iter=0 code=-11 msg=a hot rollback journal exists beside packages.db: refused before SQLite would roll it back (nothing changed)
+E-STORM-REFUSED create_observe/w2 iter=0 code=-5 msg=no verified pre-migration backup of packages.db (schema 1): not migrated, nothing changed
+E-STORM-REFUSED create_observe/w3 iter=0 code=-5 msg=no verified pre-migration backup of packages.db (schema 2): not migrated, nothing changed
+E-1 phase=create_observe rep=4 locks_free=1 legacy_checked=1 children_clean=1/4 commits_ok=118 conflict=39 refused=3 readonly=0 other=0 final_rev=119 expected=119 schema=3 legacy_import_events=2 backups=0 extra_files=0 peeks=163 diagnoses=41 BAD
+QA-FAIL D:/a/Blueberry/Blueberry/qa/phase03/native-activation/delta/qa_e03_delta2.c:429 good
+E-STORM-COMMIT-ERR steady_observe/w1 iter=34 code=-2 msg=registry commit: I/O: attempt to write a readonly database
+E-1 phase=steady_observe rep=4 locks_free=1 legacy_checked=1 children_clean=3/4 commits_ok=119 conflict=40 refused=0 readonly=1 other=0 final_rev=121 expected=121 schema=3 legacy_import_events=1 backups=0 extra_files=0 peeks=173 diagnoses=44 BAD
+QA-FAIL D:/a/Blueberry/Blueberry/qa/phase03/native-activation/delta/qa_e03_delta2.c:429 good
+E-1 phase=steady rep=4 locks_free=1 legacy_checked=1 children_clean=4/4 commits_ok=129 conflict=31 refused=0 readonly=0 other=0 final_rev=131 expected=131 schema=3 legacy_import_events=1 backups=0 extra_files=0 peeks=0 diagnoses=0 OK
+E-STORM-REFUSED create/w2 iter=0 code=-4 msg=packages.db is not a Blueberry package registry
+E-STORM-REFUSED create/w3 iter=0 code=-5 msg=no verified pre-migration backup of packages.db (schema 1): not migrated, nothing changed
+E-STORM-REFUSED create/w1 iter=0 code=-18 msg=packages.db migration 1: table pkgreg_meta already exists
+E-1 phase=create rep=5 locks_free=1 legacy_checked=1 children_clean=1/4 commits_ok=129 conflict=28 refused=3 readonly=0 other=0 final_rev=130 expected=130 schema=3 legacy_import_events=1 backups=0 extra_files=0 peeks=0 diagnoses=0 BAD
+QA-FAIL D:/a/Blueberry/Blueberry/qa/phase03/native-activation/delta/qa_e03_delta2.c:429 good
+E-STORM-REFUSED create_observe/w1 iter=0 code=-18 msg=packages.db migration 1: table pkgreg_meta already exists
+E-STORM-REFUSED create_observe/w3 iter=0 code=-5 msg=no verified pre-migration backup of packages.db (schema 2): not migrated, nothing changed
+E-STORM-REFUSED create_observe/w2 iter=0 code=-18 msg=packages.db migration 3: table pkgreg_migration already exists
+E-1 phase=create_observe rep=5 locks_free=1 legacy_checked=1 children_clean=1/4 commits_ok=134 conflict=23 refused=3 readonly=0 other=0 final_rev=135 expected=135 schema=3 legacy_import_events=1 backups=1 extra_files=0 peeks=157 diagnoses=40 BAD
+QA-FAIL D:/a/Blueberry/Blueberry/qa/phase03/native-activation/delta/qa_e03_delta2.c:429 good
+E-1 phase=steady_observe rep=5 locks_free=1 legacy_checked=1 children_clean=4/4 commits_ok=128 conflict=32 refused=0 readonly=0 other=0 final_rev=130 expected=130 schema=3 legacy_import_events=1 backups=0 extra_files=0 peeks=177 diagnoses=45 OK
+E-1 phase=steady rep=5 locks_free=1 legacy_checked=1 children_clean=4/4 commits_ok=143 conflict=17 refused=0 readonly=0 other=0 final_rev=145 expected=145 schema=3 legacy_import_events=1 backups=0 extra_files=0 peeks=0 diagnoses=0 OK
+E-STORM-REFUSED create/w1 iter=0 code=-18 msg=packages.db migration 1: table pkgreg_meta already exists
+E-STORM-REFUSED create/w2 iter=0 code=-5 msg=no verified pre-migration backup of packages.db (schema 1): not migrated, nothing changed
+E-STORM-REFUSED create/w3 iter=0 code=-18 msg=packages.db migration 3: table pkgreg_migration already exists
+E-1 phase=create rep=6 locks_free=1 legacy_checked=1 children_clean=1/4 commits_ok=135 conflict=22 refused=3 readonly=0 other=0 final_rev=136 expected=136 schema=3 legacy_import_events=1 backups=1 extra_files=0 peeks=0 diagnoses=0 BAD
+QA-FAIL D:/a/Blueberry/Blueberry/qa/phase03/native-activation/delta/qa_e03_delta2.c:429 good
+E-STORM-REFUSED create_observe/w1 iter=0 code=-18 msg=packages.db migration 1: table pkgreg_meta already exists
+E-STORM-REFUSED create_observe/w2 iter=0 code=-18 msg=packages.db migration 2: table pkgreg_fence already exists
+E-STORM-REFUSED create_observe/w3 iter=0 code=-18 msg=packages.db migration 3: table pkgreg_migration already exists
+E-1 phase=create_observe rep=6 locks_free=1 legacy_checked=1 children_clean=1/4 commits_ok=128 conflict=29 refused=3 readonly=0 other=0 final_rev=129 expected=129 schema=3 legacy_import_events=1 backups=2 extra_files=0 peeks=181 diagnoses=46 BAD
+QA-FAIL D:/a/Blueberry/Blueberry/qa/phase03/native-activation/delta/qa_e03_delta2.c:429 good
+E-1 phase=steady_observe rep=6 locks_free=1 legacy_checked=1 children_clean=4/4 commits_ok=126 conflict=34 refused=0 readonly=0 other=0 final_rev=128 expected=128 schema=3 legacy_import_events=1 backups=0 extra_files=0 peeks=201 diagnoses=51 OK
+E-1 phase=steady rep=6 locks_free=1 legacy_checked=1 children_clean=4/4 commits_ok=137 conflict=23 refused=0 readonly=0 other=0 final_rev=139 expected=139 schema=3 legacy_import_events=1 backups=0 extra_files=0 peeks=0 diagnoses=0 OK
+E-STORM-REFUSED create/w2 iter=0 code=-18 msg=packages.db migration 2: table pkgreg_fence already exists
+E-STORM-REFUSED create/w3 iter=0 code=-18 msg=packages.db migration 3: table pkgreg_migration already exists
+E-STORM-REFUSED create/w1 iter=0 code=-18 msg=packages.db migration 1: table pkgreg_meta already exists
+E-1 phase=create rep=7 locks_free=1 legacy_checked=1 children_clean=1/4 commits_ok=138 conflict=19 refused=3 readonly=0 other=0 final_rev=139 expected=139 schema=3 legacy_import_events=1 backups=2 extra_files=0 peeks=0 diagnoses=0 BAD
+QA-FAIL D:/a/Blueberry/Blueberry/qa/phase03/native-activation/delta/qa_e03_delta2.c:429 good
+E-STORM-REFUSED create_observe/w1 iter=0 code=-18 msg=packages.db migration 1: table pkgreg_meta already exists
+E-STORM-REFUSED create_observe/w2 iter=0 code=-5 msg=no verified pre-migration backup of packages.db (schema 1): not migrated, nothing changed
+E-STORM-REFUSED create_observe/w3 iter=0 code=-18 msg=packages.db migration 3: table pkgreg_migration already exists
+E-1 phase=create_observe rep=7 locks_free=1 legacy_checked=1 children_clean=1/4 commits_ok=122 conflict=35 refused=3 readonly=0 other=0 final_rev=123 expected=123 schema=3 legacy_import_events=1 backups=1 extra_files=0 peeks=192 diagnoses=48 BAD
+QA-FAIL D:/a/Blueberry/Blueberry/qa/phase03/native-activation/delta/qa_e03_delta2.c:429 good
+E-1 phase=steady_observe rep=7 locks_free=1 legacy_checked=1 children_clean=4/4 commits_ok=129 conflict=31 refused=0 readonly=0 other=0 final_rev=131 expected=131 schema=3 legacy_import_events=1 backups=0 extra_files=0 peeks=149 diagnoses=38 OK
+E-1 phase=steady rep=7 locks_free=1 legacy_checked=1 children_clean=4/4 commits_ok=136 conflict=24 refused=0 readonly=0 other=0 final_rev=138 expected=138 schema=3 legacy_import_events=1 backups=0 extra_files=0 peeks=0 diagnoses=0 OK
+E-OPEN-REFUSED w0 code=-18 msg=packages.db migration 2: table pkgreg_fence already exists
+E-OPEN-REFUSED w3 code=-18 msg=packages.db migration 2: table pkgreg_fence already exists
+E-OPEN-REFUSED w2 code=-5 msg=no verified pre-migration backup of packages.db (schema 1): not migrated, nothing changed
+E-1 summary create=0/8 create_observe=0/8 steady_observe=6/8 steady=8/8
+qa_e_storm=checked reps=8
+E-2 schema=1 rep=0 opens_ok=1/4 schema_after=3 pre_migration_backups=2 steps=3/3 legacy_import_events=1 doc_rev=1 extra_files=0 peeks=33 diagnoses=9 BAD
+QA-FAIL D:/a/Blueberry/Blueberry/qa/phase03/native-activation/delta/qa_e03_delta2.c:468 good
+E-OPEN-REFUSED w2 code=-18 msg=packages.db migration 3: table pkgreg_migration already exists
+E-OPEN-REFUSED w1 code=-18 msg=packages.db migration 3: table pkgreg_migration already exists
+E-OPEN-REFUSED w3 code=-5 msg=no verified pre-migration backup of packages.db (schema 2): not migrated, nothing changed
+E-2 schema=2 rep=0 opens_ok=1/4 schema_after=3 pre_migration_backups=3 steps=3/3 legacy_import_events=1 doc_rev=1 extra_files=0 peeks=21 diagnoses=6 BAD
+QA-FAIL D:/a/Blueberry/Blueberry/qa/phase03/native-activation/delta/qa_e03_delta2.c:468 good
+E-OPEN-REFUSED w3 code=-18 msg=packages.db migration 2: table pkgreg_fence already exists
+E-OPEN-REFUSED w2 code=-18 msg=packages.db migration 2: table pkgreg_fence already exists
+E-OPEN-REFUSED w1 code=-18 msg=packages.db migration 2: table pkgreg_fence already exists
+E-2 schema=1 rep=1 opens_ok=1/4 schema_after=3 pre_migration_backups=4 steps=3/3 legacy_import_events=1 doc_rev=1 extra_files=0 peeks=53 diagnoses=14 BAD
+QA-FAIL D:/a/Blueberry/Blueberry/qa/phase03/native-activation/delta/qa_e03_delta2.c:468 good
+E-OPEN-REFUSED w1 code=-18 msg=packages.db migration 3: table pkgreg_migration already exists
+E-OPEN-REFUSED w2 code=-18 msg=packages.db migration 3: table pkgreg_migration already exists
+E-OPEN-REFUSED w3 code=-18 msg=packages.db migration 3: table pkgreg_migration already exists
+E-2 schema=2 rep=1 opens_ok=1/4 schema_after=3 pre_migration_backups=4 steps=3/3 legacy_import_events=1 doc_rev=1 extra_files=0 peeks=25 diagnoses=7 BAD
+QA-FAIL D:/a/Blueberry/Blueberry/qa/phase03/native-activation/delta/qa_e03_delta2.c:468 good
+E-OPEN-REFUSED w2 code=-18 msg=packages.db migration 2: table pkgreg_fence already exists
+E-OPEN-REFUSED w1 code=-18 msg=packages.db migration 2: table pkgreg_fence already exists
+E-OPEN-REFUSED w3 code=-18 msg=packages.db migration 2: table pkgreg_fence already exists
+E-2 schema=1 rep=2 opens_ok=1/4 schema_after=3 pre_migration_backups=4 steps=3/3 legacy_import_events=1 doc_rev=1 extra_files=0 peeks=9 diagnoses=3 BAD
+QA-FAIL D:/a/Blueberry/Blueberry/qa/phase03/native-activation/delta/qa_e03_delta2.c:468 good
+E-OPEN-REFUSED w1 code=-18 msg=packages.db migration 3: table pkgreg_migration already exists
+E-OPEN-REFUSED w2 code=-18 msg=packages.db migration 3: table pkgreg_migration already exists
+E-OPEN-REFUSED w3 code=-5 msg=no verified pre-migration backup of packages.db (schema 2): not migrated, nothing changed
+E-2 schema=2 rep=2 opens_ok=1/4 schema_after=3 pre_migration_backups=2 steps=3/3 legacy_import_events=1 doc_rev=1 extra_files=0 peeks=25 diagnoses=7 BAD
+QA-FAIL D:/a/Blueberry/Blueberry/qa/phase03/native-activation/delta/qa_e03_delta2.c:468 good
+E-OPEN-REFUSED w2 code=-18 msg=packages.db migration 2: table pkgreg_fence already exists
+E-OPEN-REFUSED w1 code=-18 msg=packages.db migration 2: table pkgreg_fence already exists
+E-OPEN-REFUSED w3 code=-18 msg=packages.db migration 2: table pkgreg_fence already exists
+E-2 schema=1 rep=3 opens_ok=1/4 schema_after=3 pre_migration_backups=4 steps=3/3 legacy_import_events=1 doc_rev=1 extra_files=0 peeks=25 diagnoses=7 BAD
+QA-FAIL D:/a/Blueberry/Blueberry/qa/phase03/native-activation/delta/qa_e03_delta2.c:468 good
+E-OPEN-REFUSED w1 code=-18 msg=packages.db migration 3: table pkgreg_migration already exists
+E-OPEN-REFUSED w2 code=-18 msg=packages.db migration 3: table pkgreg_migration already exists
+E-OPEN-REFUSED w3 code=-18 msg=packages.db migration 3: table pkgreg_migration already exists
+E-2 schema=2 rep=3 opens_ok=1/4 schema_after=3 pre_migration_backups=4 steps=3/3 legacy_import_events=1 doc_rev=1 extra_files=0 peeks=9 diagnoses=3 BAD
+QA-FAIL D:/a/Blueberry/Blueberry/qa/phase03/native-activation/delta/qa_e03_delta2.c:468 good
+E-OPEN-REFUSED w3 code=-18 msg=packages.db migration 2: table pkgreg_fence already exists
+E-OPEN-REFUSED w2 code=-18 msg=packages.db migration 2: table pkgreg_fence already exists
+E-OPEN-REFUSED w1 code=-18 msg=packages.db migration 2: table pkgreg_fence already exists
+E-2 schema=1 rep=4 opens_ok=1/4 schema_after=3 pre_migration_backups=4 steps=3/3 legacy_import_events=1 doc_rev=1 extra_files=0 peeks=32 diagnoses=8 BAD
+QA-FAIL D:/a/Blueberry/Blueberry/qa/phase03/native-activation/delta/qa_e03_delta2.c:468 good
+E-OPEN-REFUSED w2 code=-11 msg=pre-migration backup name already in use: retry
+E-OPEN-REFUSED w1 code=-18 msg=packages.db migration 3: table pkgreg_migration already exists
+E-OPEN-REFUSED w3 code=-18 msg=packages.db migration 3: table pkgreg_migration already exists
+E-2 schema=2 rep=4 opens_ok=1/4 schema_after=3 pre_migration_backups=3 steps=3/3 legacy_import_events=1 doc_rev=1 extra_files=0 peeks=21 diagnoses=6 BAD
+QA-FAIL D:/a/Blueberry/Blueberry/qa/phase03/native-activation/delta/qa_e03_delta2.c:468 good
+E-OPEN-REFUSED w3 code=-18 msg=packages.db migration 2: table pkgreg_fence already exists
+E-OPEN-REFUSED w1 code=-18 msg=packages.db migration 2: table pkgreg_fence already exists
+E-OPEN-REFUSED w2 code=-18 msg=packages.db migration 2: table pkgreg_fence already exists
+E-2 schema=1 rep=5 opens_ok=1/4 schema_after=3 pre_migration_backups=4 steps=3/3 legacy_import_events=1 doc_rev=1 extra_files=0 peeks=73 diagnoses=19 BAD
+QA-FAIL D:/a/Blueberry/Blueberry/qa/phase03/native-activation/delta/qa_e03_delta2.c:468 good
+E-OPEN-REFUSED w2 code=-18 msg=packages.db migration 3: table pkgreg_migration already exists
+E-OPEN-REFUSED w3 code=-18 msg=packages.db migration 3: table pkgreg_migration already exists
+E-OPEN-REFUSED w1 code=-18 msg=packages.db migration 3: table pkgreg_migration already exists
+E-2 schema=2 rep=5 opens_ok=1/4 schema_after=3 pre_migration_backups=4 steps=3/3 legacy_import_events=1 doc_rev=1 extra_files=0 peeks=17 diagnoses=5 BAD
+QA-FAIL D:/a/Blueberry/Blueberry/qa/phase03/native-activation/delta/qa_e03_delta2.c:468 good
+E-OPEN-REFUSED w2 code=-18 msg=packages.db migration 2: table pkgreg_fence already exists
+E-OPEN-REFUSED w1 code=-18 msg=packages.db migration 2: table pkgreg_fence already exists
+E-OPEN-REFUSED w3 code=-18 msg=packages.db migration 2: table pkgreg_fence already exists
+E-2 schema=1 rep=6 opens_ok=1/4 schema_after=3 pre_migration_backups=4 steps=3/3 legacy_import_events=1 doc_rev=1 extra_files=0 peeks=21 diagnoses=6 BAD
+QA-FAIL D:/a/Blueberry/Blueberry/qa/phase03/native-activation/delta/qa_e03_delta2.c:468 good
+E-OPEN-REFUSED w1 code=-11 msg=pre-migration backup name already in use: retry
+E-OPEN-REFUSED w0 code=-2 msg=packages.db migration 3: I/O: attempt to write a readonly database
+E-OPEN-REFUSED w3 code=-18 msg=packages.db migration 3: table pkgreg_migration already exists
+E-2 schema=2 rep=6 opens_ok=1/4 schema_after=3 pre_migration_backups=3 steps=3/3 legacy_import_events=1 doc_rev=1 extra_files=0 peeks=10 diagnoses=3 BAD
+QA-FAIL D:/a/Blueberry/Blueberry/qa/phase03/native-activation/delta/qa_e03_delta2.c:468 good
+E-OPEN-REFUSED w2 code=-18 msg=packages.db migration 2: table pkgreg_fence already exists
+E-OPEN-REFUSED w3 code=-18 msg=packages.db migration 2: table pkgreg_fence already exists
+E-OPEN-REFUSED w1 code=-18 msg=packages.db migration 2: table pkgreg_fence already exists
+E-2 schema=1 rep=7 opens_ok=1/4 schema_after=3 pre_migration_backups=4 steps=3/3 legacy_import_events=1 doc_rev=1 extra_files=0 peeks=17 diagnoses=5 BAD
+QA-FAIL D:/a/Blueberry/Blueberry/qa/phase03/native-activation/delta/qa_e03_delta2.c:468 good
+E-OPEN-REFUSED w3 code=-11 msg=pre-migration backup name already in use: retry
+E-OPEN-REFUSED w0 code=-18 msg=packages.db migration 3: table pkgreg_migration already exists
+E-OPEN-REFUSED w1 code=-18 msg=packages.db migration 3: table pkgreg_migration already exists
+E-2 schema=2 rep=7 opens_ok=1/4 schema_after=3 pre_migration_backups=3 steps=3/3 legacy_import_events=1 doc_rev=1 extra_files=0 peeks=17 diagnoses=5 BAD
+QA-FAIL D:/a/Blueberry/Blueberry/qa/phase03/native-activation/delta/qa_e03_delta2.c:468 good
+E-2 summary schema1=0/8 schema2=0/8
+qa_e_migrate=checked reps=8
+E-3 not applicable: the negative-control source has no registry init lock
+QA-SUMMARY suite=qa_e03_delta2 pass=464 fail=34 known_defects=0 unexpected_ok=0 verdict=FAIL

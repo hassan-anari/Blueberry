@@ -1,0 +1,1 @@
+qa_delta02 source=combined rc=0 pass_summary=1 e1_ok=32 e1_bad=0 e2_ok=16 e2_bad=0 storm_commit_err=0 storm_refused=0 open_refused=0

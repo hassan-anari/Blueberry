@@ -1,0 +1,13 @@
+PH03-E03-DELTA02 provenance (recomputed by QA, 2026-12-09)
+artifact 16303046832 blueberry-ph02-win64-8b32db756265  run 48338584588 head 8b32db756265dd732b9a048691b7efa4b4449eea
+  outer zip 16815322 B sha256 99938e84417285780bf1fd30599227470199d92e25291c49ba330081a864db88 (= API digest)
+  inner dist/blueberry-ph02-win64-8b32db756265.zip 2295770 B sha256 a59e23f12f2cfb7cfebc2508c6646bbff4a32174c4359bd41542978dac9348bc
+  blueberry.exe sha256 e6a3c28c232b10d33a4c8fe750f5b402a78a3501fd80adb5c1415376f549edd5 (= SHA256SUMS.txt; embeds 8b32db7)
+author runs (all success, head 8b32db7, workflow_dispatch, attempt 1):
+  48338571465 phase03-native-a04: 148426345361 cand-rel, 148426345496 cand-dbg, 148426345474 comb-rel, 148426345449 comb-dbg, 148426345584 neg-rel, 148426344840 neg-dbg
+  48338577929 phase03-native-remediation: 148426370866 rel, 148426370466 dbg (QA suites f1b69b9)
+  48338584588 phase02-build heavy: 148426396335 rel 110/110, 148426396760 dbg 110/110, 148426396798 stubs 53/53, soak 1/1
+note: A04 parity column exe_artifact = job's own build ($artCls = $cls[0]) -> ΔP1; QA ran the artifact exe (16/16)
+combined: git merge --no-ff 8b32db7 aa6727f -> tree 869f84881b7c71c70d73dfd8f28f5bf656099f14 (QA CI, both runs)
+QA runs: 48347642221 (QA 595fabc; candidate/combined 4/4 PASS; negative jobs did not build delta02: QA -Werror fix 373a6c9)
+         48351956307 (QA 373a6c9; 6/6 jobs success; negative jobs reproduce QA-D-1/QA-D-2/ΔO2)

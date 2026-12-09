@@ -1,0 +1,1 @@
+qa_delta02 source=baseline rc=1 pass_summary=0 e1_ok=12 e1_bad=20 e2_ok=0 e2_bad=16 storm_commit_err=9 storm_refused=34 open_refused=42

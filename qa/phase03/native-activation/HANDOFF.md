@@ -10,6 +10,28 @@ Draft review PR → `phase03/native-activation`. Not for merge. QA-owned paths o
 | PR #38 host side (`phase03/native-activation`) | `d51d40678588b7217ae3ebf0052e5f6474fe14e8` |
 | Tested executable revision | `95881828067dd8de7ecd7821e0560393631023aa` (d51d406 differs only in NATIVE_ACTIVATION.md) |
 
+## PH03-E03-DELTA02 — FINAL-TARGETED-DELTA-VERDICT delivered (2026-12-09) — see REVIEW.md "PH03-E03-DELTA02"
+
+| Item | SHA / id |
+|---|---|
+| Implementation HEAD (PR #38) | `0b2b314efeba68a3435a6d89c949f9c172d0e118` (docs only over the executable) |
+| Tested executable | `8b32db756265dd732b9a048691b7efa4b4449eea`; artifact 16303046832 zip `99938e84…db88`, inner `a59e23f1…48bc`, `blueberry.exe` `e6a3c28c…edd5` (recomputed; QA ran it: parity 16/16) |
+| Negative control | `3e276f2e36bb59652bd4e40e760a5d04d23d0795` |
+| Combined | `8b32db7` + `aa6727f` → tree `869f84881b7c71c70d73dfd8f28f5bf656099f14` (= author's, no conflict) |
+| Author runs verified | 48338571465 (6 jobs, 8 genuine reps each), 48338577929, 48338584588 |
+| QA Windows x64 runs | 48347642221 (QA `595fabc`), 48351956307 (QA `373a6c9`) — `qa-phase03-native-delta02.yml` |
+
+Verdicts: QA-D-1 **CLOSED** · QA-D-2 **CLOSED** · ΔO2 **CLOSED** (400.4–416.6 ms; negative 973.7–1159.6 ms) · N-12
+**GO (component)** · N-13 recovery **GO (component)** · PR #35 + #38 integration **GO** · PR #34 combined compatibility
+**GO** · 1.4.0 adoption **GO (conditional, one coordinated commit)**. Component acceptance only — no product activation.
+Open gates: final combined-head validation, coordinated 1.4.0, PH03-CR-002, recovery UI + re-diagnosis (ΔO1),
+owner-profile acceptance, production signing/trust. New low/info items: ΔP1 (author parity column did not run the
+artifact exe), ΔO7 (confirmation-token hashing still uses the delete-sharing reader), ΔO8 (refusals wait for a held init lock).
+
+QA-owned additions: `delta/qa_e03_delta2.c` (E-1..E-6) + target in `delta/delta_targets.cmake` (label `qa_native_delta2`),
+`.github/workflows/qa-phase03-native-delta02.yml` (6 jobs), `evidence/delta02/` (provenance + per-job summaries/logs);
+`qa-phase03-native-delta.yml` is now dispatch-only (historical A03 delta).
+
 ## PH03-E03-DELTA — FINAL-DELTA-VERDICT delivered (2026-12-09) — see REVIEW.md "FINAL-DELTA-VERDICT"
 
 | Item | SHA / id |

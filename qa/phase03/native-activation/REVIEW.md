@@ -319,3 +319,110 @@ WAL-aware diagnosis (N13-H strict + parity), non-mutating refusal (N13-H strict 
    never automatic; re-diagnose — ΔO1).
 7. Owner-profile validation with the engineering artifact (diagnose → confirmed set-aside → empty registry).
 8. Production signing / trust (DEC-009): no engine package in any catalogue or trust store until then.
+
+---
+
+# PH03-E03-DELTA02 — targeted independent acceptance of PH03-A04 (appended; everything above is unchanged history)
+
+| | |
+|---|---|
+| Implementation HEAD (PR #38) | `0b2b314efeba68a3435a6d89c949f9c172d0e118` (`8b32db7..0b2b314` = `NATIVE_ACTIVATION.md` + `REMEDIATION_A04.md`, docs only, `[skip ci]`) |
+| Tested executable revision | `8b32db756265dd732b9a048691b7efa4b4449eea` (source commits `de9acc1`, `cb9943e`, `c968842`, `8b32db7`) |
+| Previous HEAD / negative control | `4c3675b9c203077a205ff5ee48be000041bea686` / executable `3e276f2e36bb59652bd4e40e760a5d04d23d0795` |
+| Storage candidate (PR #34) | `aa6727f70318d71e01d7eacc243bce090ec916ed` |
+| Isolated combined candidate | `git merge --no-ff 8b32db7 aa6727f`, no conflict → tree **`869f84881b7c71c70d73dfd8f28f5bf656099f14`** = the author's tree (reproduced in CI, merge commits differ only by metadata, never pushed) |
+| Previous QA report HEAD | `e6d792b500f8daffcaefe57a6aba2daf45d46c3e` |
+| QA heads (this delta) | `15f43d3` (delta02 suite + workflow) → `595fabc` (PR trigger) → `373a6c9` (negative-control build fix, QA file only) |
+| QA Windows x64 runs | **48347642221** (QA `595fabc`: 4 candidate/combined jobs PASS; both negative jobs did not compile the new suite — QA `-Werror` unused-function, fixed in `373a6c9`) and **48351956307** (QA `373a6c9`: all 6 jobs, negative jobs reproduce the findings) — workflow `qa-phase03-native-delta02.yml` |
+| Date | 2026-12-09 |
+
+## FINAL-TARGETED-DELTA-VERDICT
+
+| # | Question | Verdict |
+|---|---|---|
+| 1 | QA-D-1 (concurrent first creation / migration) | **CLOSED** — standalone and combined, release + debug-asserts: 0 refusals in 16 creation + 16 creation-under-observer storms and 32 concurrent migrations (schema 1 and 2) per job; exactly one legacy import, exactly one verified pre-migration backup, no extra files; init lock bounded (BUSY at 15.0 s, nothing changed) and released. Negative `3e276f2`: create 0/8, create_observe 0/8, migration 0/16. |
+| 2 | QA-D-2 (observer makes a peer's commit fail SQLITE_READONLY) | **CLOSED** — 0 commit errors / 0 readonly in ≈5,120 commit attempts per job (≈2,560 under observer pressure, 5,300–14,900 peeks and 1,300–3,700 diagnoses per job); every final revision = base + successful commits. Root cause (share-read-only diagnosis handle → SQLite `winOpen` read-only fallback) **reproduced**; genuine read-only errors preserved; no retry / no READONLY→BUSY. Negative `3e276f2`: SQLITE_READONLY reproduced (steady_observe 4/8 and 6/8 clean). |
+| 3 | ΔO2 (bounded re-examination) | **CLOSED** — re-examined refusals 400.4–416.6 ms (all 4 jobs × 2 runs, 8 reps each), immediate refusals 0.1–0.6 ms, every file set byte/mtime-unchanged. Negative `3e276f2`: 973.7–1159.6 ms. |
+| 4 | N-12 technical acceptance | **GO (component)** — unchanged by the A04 delta (no host/loader change); strict N12 89/0 on candidate and combined, release + debug-asserts, both runs. |
+| 5 | N-13 recovery component acceptance | **GO (component)** — the QA-D-2 condition of the previous verdict is met; strict N13 126/0, D-3/D-4 PASS, read-only parity 16/16 on the built exe **and the published artifact exe `e6a3c28c…`**, PS 5.1.26100 and PS 7.6.10. Not product activation: recovery UI, re-diagnosis (ΔO1) and owner-profile acceptance remain open. |
+| 6 | PR #35 + PR #38 engineering integration | **GO** — every original defect stays fixed (10/10 NOT reproduced, 0 QA-FAIL), both delta findings closed. Integration carries PR #38's D-file versions and PR #38's `bb_stg_pkgreg.c` verbatim. Engine activation stays disabled. |
+| 7 | PR #34 combined-storage compatibility | **GO** — no textual conflict, tree `869f848` = author's; combined release + debug-asserts: author 114/114 (incl. all storage suites), strict PASS, A03 delta ×3 PASS, delta02 PASS. |
+| 8 | Readiness for coordinated native contract 1.4.0 adoption | **GO (conditional)** — A04 adds no contract surface (`bbf__file_open_observer`, `bbf__path_size` and the init lock are internal; byte 1 of `packages.lock` is a new on-disk locking convention to record in the storage docs). Adopt as ONE coordinated commit with CR-001 + CR-D1/D2/D3 + the A03 additive API + the R3 behaviour change. |
+
+Component acceptance ≠ product activation. Still open (independent gates, unchanged): final combined-head validation
+on the real integration head; coordinated native contract 1.4.0; PH03-CR-002; recovery UI (B) incl. re-diagnosis before
+offering recovery (ΔO1); owner-profile acceptance; production signing / trust (DEC-009).
+
+## Ε1. Evidence and provenance (author)
+| Evidence | Verified |
+|---|---|
+| Source identities | `0b2b314` → `8b32db7`: docs only (2 files). `4c3675b..8b32db7` source delta = `de9acc1` (fix), `cb9943e` (workflow registration), `c968842` (test control), `8b32db7` (workflow `set +e`): `bbf_file.c`, `bbf_platform_internal.h`, `bbf_sqlite_peek.c`, `pkg_diagnose.c`, `bb_stg_pkgreg.c`, `test_sqlite_observer.c`, CI/cmake only. No contract header, no PR #34 file. |
+| Run 48338571465 (`phase03-native-a04`, head `8b32db7`, dispatch, success) | 6 jobs: candidate release 148426345361 / debug 148426345496, combined release 148426345474 / debug 148426345449, negative release 148426345584 / debug 148426344840. **The 8 repetitions are real**: logs show `=== qa_e03_delta rep i/8` with per-rep `rc`, 8 × 3 phases + 8 × create per job (`phase=… clean=8/8`), `a04_delta … reps=8 pass=8 commit_errors=0 open_refusals=0 readonly=0`; negative jobs `pass=0`, readonly 3 / 6, refusals 22 / 17, create clean 1/4–2/4 — a genuine, sensitive negative control. Author suites 110/110 (candidate), 114/114 (combined); `test_sqlite_observer` 31/0 with M1 reproduced and M2 not reproduced. |
+| Run 48338577929 (`phase03-native-remediation`, `8b32db7`, QA suites `f1b69b9`) | release 148426370866 + debug 148426370466 success: originals 10 NOT reproduced (n12 85+4, n13 120+6), validation copy n12 89/0, n13 126/0. |
+| Run 48338584588 (`phase02-build`, heavy, `8b32db7`) | release 148426396335 / debug 148426396760 110/110, stubs 148426396798 53/53, heavy `test_lifecycle_soak` 1/1. |
+| **Artifact 16303046832** `blueberry-ph02-win64-8b32db756265` | from run 48338584588, head `8b32db7`, not expired; outer zip 16,815,322 B, SHA-256 **`99938e84…db88`** = API digest (recomputed); inner `dist/blueberry-ph02-win64-8b32db756265.zip` 2,295,770 B **`a59e23f1…48bc`**; **`blueberry.exe` `e6a3c28c232b10d33a4c8fe750f5b402a78a3501fd80adb5c1415376f549edd5`** (recomputed, = `SHA256SUMS.txt`), embeds `8b32db7…`. Re-downloaded and digest-checked inside QA runs 48347642221 / 48351956307 (`--version` ran). |
+| Separately compiled executables | Every CI job compiles its own `blueberry.exe` (not byte-reproducible across workflows). The A04 run's parity table has a column `exe_artifact`, but its workflow sets `$artCls = $cls[0]` (the job's own build) — **the author did not run the published exe** (ΔP1). QA ran the published `e6a3c28c…` exe itself: 16/16 read-only parity (below). |
+
+## Ε2. Source review (`4c3675b..8b32db7`)
+**QA-D-2.** `bbf__file_open_observer` now shares `READ|WRITE` (never DELETE); `-shm`/`-journal` sizes come from
+`GetFileAttributesExW`/`lstat` (no handle, reparse/dir/device refused); the diagnosis' `file_contains` (the former
+`BBF_FILE_READ` = share-READ-only handle on `packages.db`/`-wal`) and every finding hash use the observer open. R1 binding
+keeps `BBF_FILE_READ` (correct: a verified binary must not be writable). No change to commit paths: no retry, no error
+translation. Root cause: the A04 explanation (SQLite `winOpen` read-only fallback after a sharing violation) is consistent
+with SQLite's `os_win.c` and is **reproduced** independently by QA E-4b (an external share-read-only handle → the peer's
+commit fails `attempt to write a readonly database` 8/8, Windows) and the author's M1. That the A03 diagnosis handle was
+*the* cause in D-1 is supported by elimination (failures only in phases running `bbf_pkg_diagnose_json`; 0 after removing
+that handle; negative still fails) — strong but circumstantial. **M2 (delete sharing / delete-pending) remains
+unconfirmed** (not reproduced on `windows-2025` NTFS); removing delete sharing is a hardening, not a proven fix.
+
+**QA-D-1.** `pre_open_gate`: one unlocked examination; clean + no setup → open without the init lock (steady state
+unchanged); creation/migration **or any refusal** → EXCLUSIVE byte 1 of the existing `packages.lock` (bounded 15 s →
+`BBF_E_BUSY`, nothing changed), then the full `pre_open_check` re-run under it; released after create / quick_check /
+migrate / import (also on every error path: `init_release` before the error return; refusal paths release inside the
+gate). Order byte 0 SHARED → byte 1 EXCLUSIVE; restore / set-aside take only byte 0 → no inversion. `import_legacy`
+re-checks `legacy_checked` inside `BEGIN IMMEDIATE` (fast-path openers can reach import while a creator imports). Probes
+never create and release at once. No new file. Linux `F_OFD_SETLK`; other POSIX process-scoped (documented).
+
+**ΔO2.** Bound by `bbf_now()` elapsed: 0.4 s + at most one final examination, 2 ms sleeps; immediate classes unchanged.
+
+## Ε3. QA-owned delta02 suite (`delta/qa_e03_delta2.c`, label `qa_native_delta2`, QA_REPS=8)
+E-1 storm accounting (4 processes × 40 open/get/CAS-commit/close; create from empty root + legacy `registry.json`,
+create+observer, steady+observer, steady; final rev = base + Σ successful commits, schema 3, exactly one `legacy_import`
+member event, `legacy_checked`, 0 backups, no extra files, both lock bytes free) · E-2 concurrent migration of exact
+historical schema-1/-2 registries (+ legacy file, + observer): 4/4 opens, exactly one pre-migration backup, steps 1–3 once
+each, exactly one import, doc rev 1 · E-3 init lock held by another process: steady open not delayed, creating open BUSY
+after the bound with the file set unchanged, open after release, lock bytes free, persistent refusal under a held lock ·
+E-4 genuine errors: read-only attribute, external share-read-only handle (QA-D-2 mechanism on purpose) · E-5 ΔO2 timing ·
+E-6 50 diagnoses + 50 peeks of a quiescent registry, byte/mtime-identical. The A03 delta suite `qa_e03_delta.c` is unchanged
+and run ×3 per job.
+
+## Ε4. Windows x64 results (QA runs 48347642221 and 48351956307)
+| Gate | candidate release | candidate debug | combined release | combined debug | negative `3e276f2` (run 48351956307) |
+|---|---|---|---|---|---|
+| Originals (10 markers) | NOT reproduced 10/10, 0 QA-FAIL | same | same | same | n/a |
+| Strict copy | n12 89/0, n13 126/0, 10 STRICT-OK | same | same | same | n/a |
+| A03 delta suite ×3 (D-1..D-4) | 3/3, 0 commit err, 0 refused, 0 readonly | 3/3 | 3/3 | 3/3 | 0/3 (recorded) |
+| E-1 (32 phases) | 32/32 OK | 32/32 | 32/32 | 32/32 | release 12/32, debug 14/32: create 0/8, create_observe 0/8, steady_observe 4/8 / 6/8, steady 8/8; 9 / 2 commit errors (SQLITE_READONLY), 34 / 46 refused opens |
+| E-2 migrations (16) | 16/16 | 16/16 | 16/16 | 16/16 | 0/16 both (`table … already exists`, `backup name already in use`, `no verified pre-migration backup`, and a migration-3 SQLITE_READONLY) |
+| E-3 init lock | steady open 1.0 ms; creating open BUSY 15,004 ms unchanged; released | 1.3 ms; 15,007 ms | 1.0 ms; 15,008 ms | 1.7 ms; 15,008 ms | n/a (no init lock) |
+| E-4 genuine errors | RO attribute → `BBF_E_IO` readonly in 1.1 ms; share-RO handle → commit FAIL 8/8, BUSY 0 | same | same | same | same (unchanged behaviour) |
+| E-5 re-examined (min–max ms, run 48347642221) | 403.5–407.8 | 402.0–411.8 | 403.2–408.4 | 400.4–416.6 | **973.7–1159.6** |
+| E-5 immediate (hot journal / orphans / marker) | 0.1–0.5 ms | 0.1–0.6 | 0.1–0.5 | 0.2–0.6 | 0.1–1.0 |
+| E-6 quiescent diagnosis | unchanged | unchanged | unchanged | unchanged | — |
+| Author suites (all but heavy) | 110/110 | 110/110 | 114/114 | 114/114 | n/a |
+| Read-only parity (release candidate) | **16/16**: built exe + **artifact exe `e6a3c28c…`** + PS 5.1.26100.33822 + PS 7.6.10 agree, every profile byte/mtime-identical | | | | |
+
+Volumes (run 48347642221, per job): ≈5,120 commit attempts in E-1 (4,267–4,608 committed), observer phases 5,312–14,922
+peeks and 1,340–3,741 diagnoses; E-2 899–1,502 peeks. Run 48351956307 repeats every candidate/combined gate with the same
+results (E-5 re-examined in that run: candidate release 401.9–409.7, candidate debug 400.6–415.8, combined 400.9–415.0 ms; parity 16/16 again incl. the artifact exe). Linux aarch64 (sandbox): delta02 224/0,
+development aid only.
+
+## Ε5. Remaining findings / observations
+| Id | Severity | Observation |
+|---|---|---|
+| ΔP1 | Info (provenance) | The A04 workflow's parity column `exe_artifact` is a copy of the job's own build (`$artCls = $cls[0]`); the published exe was not executed by the author. Closed by QA (artifact exe 16/16). Fix the column or download the artifact in future author workflows. |
+| ΔO7 | Low (obs) | Not every diagnosis read uses the observer open: `pkg_diag_confirmation` (confirmation token over `packages.db`/`-wal`/`-shm`/`-journal`) and `read_json` use `bbf_sha256_file`/`bbf_read_file` → `bbf__read_chunks` (`READ|WRITE|DELETE` sharing). WRITE sharing means the reproduced mechanism cannot occur; only the unconfirmed delete-pending (M2) path remains, and the token is computed only for foreign/corrupt/unknown/incomplete classes (on a live registry only during the transient ΔO1 window). No failure observed. Route these through the observer open for consistency with the A04 comment. |
+| ΔO8 | Low (obs) | Persistent refusals are re-judged under the init lock: with another process holding it, a hot-journal refusal returned STATE after 4.0 s (holder's duration), and would become `BBF_E_BUSY` after 15 s. Fail closed and documented; the recovery UI must treat BUSY as "retry, then re-diagnose". |
+| ΔO1, ΔO3, ΔO4 | as before | unchanged (ΔO4 now only reachable after a crashed creator: a hot `-journal` left behind is refused, never adopted). |
+
+No material finding remains against A04.

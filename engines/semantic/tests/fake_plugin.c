@@ -1,3 +1,6 @@
+#ifndef _WIN32
+#define _POSIX_C_SOURCE 200809L
+#endif
 /* TEST ONLY: deterministic fake "bbss" ABI 2 provider used by bbsem_tests to exercise the model path (alignment,
  * windows, cancellation, concurrency, lifecycle, failures) without model weights. Never packaged.
  * score(token id) = ((id * 37 + 11) % 97) / 97.0 so every word's expected score is computable from its first sub-word.

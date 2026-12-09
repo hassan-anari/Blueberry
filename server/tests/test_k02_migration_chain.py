@@ -159,7 +159,7 @@ def test_populated_phase03_schema_upgrades_to_single_head(populated, owner_engin
         _alembic(name, "head")
 
         with own.connect() as c:
-            assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == "ag05"
+            assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == "ag06"
             assert c.execute(text("SELECT count(*) FROM alembic_version")).scalar() == 1      # one head
             after = _snapshot(c, tables, cols)
             assert after == before                     # every pre-existing row byte-identical (source columns)

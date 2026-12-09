@@ -82,6 +82,19 @@ class ReferenceIn(Strict):
     title: str = Field(min_length=1, max_length=300)
 
 
+class NavParams(Strict):
+    id: Optional[str] = Field(default=None, pattern=r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
+    rev: Optional[int] = Field(default=None, ge=1)
+    scene: Optional[str] = Field(default=None, pattern=r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
+    panel: Optional[str] = Field(default=None, pattern=r"^[a-z][a-z0-9_]{0,31}$")
+
+
+class NavigateIn(Strict):
+    route_id: str = Field(pattern=r"^(?:[A-Z]{2,6}-[0-9]{2}|OV-[0-9]{2})$")
+    params: NavParams = Field(default_factory=NavParams)
+    focus_anchor: Optional[str] = Field(default=None, pattern=r"^[A-Z]{2,6}-[0-9]{2}\.[a-z][a-z0-9_]{0,47}$")
+
+
 class Out(Strict):
     model_config = ConfigDict(extra="allow")
     status: str
@@ -102,6 +115,7 @@ class ToolSpec:
     max_result_bytes: int = 16384
     model_callable: bool = True
     modes: tuple = ("auto", "plan", "answer_only")
+    execution_location: str = "server"      # PH04-AB-M1: "local" = recorded as a local action, executed by the desktop
 
     def schema(self) -> dict:
         s = self.input_model.model_json_schema()
@@ -236,6 +250,30 @@ def _now_s() -> str:
     return ts(utcnow())
 
 
+def _h_navigate(w, conn, a: NavigateIn) -> dict:
+    """ui.navigate (local): the server records a typed request for the bound desktop; nothing executes here."""
+    from . import local_actions
+    args = a.model_dump(exclude_none=True)
+    args.setdefault("params", {})
+    inputs = []
+    if a.params.id and a.params.rev:
+        head = db.one(conn, "SELECT kind, sha256, brand_id FROM entity_revisions WHERE id=:i AND rev=:r",
+                      i=a.params.id, r=a.params.rev)
+        if head is None or str(head["brand_id"]) != str(w.run["brand_id"]):
+            raise ToolInputError("target_not_found")
+        inputs.append({"kind": head["kind"], "id": a.params.id, "rev": a.params.rev, "sha256": head["sha256"]})
+    try:
+        req = local_actions.create(conn, w, "ui.navigate", args, inputs)
+    except local_actions.LocalRefusal as e:
+        raise ToolInputError(e.code)
+    disp = _d("باز کردن صفحه در برنامه", "Open in the app")
+    w.add_block(conn, "local_action", {"request": req, "display_name": disp},
+                f"Open {a.route_id} in the Blueberry desktop app (needs the desktop that sent this message).",
+                required=True)
+    return {"status": "requested_on_device", "action_id": req["action_id"],
+            "note": "runs on the user's desktop after the user confirms; the outcome is not known yet"}
+
+
 def _h_external(w, conn, a: Empty) -> dict:
     raise ToolInputError("not_model_callable")
 
@@ -278,6 +316,11 @@ REGISTRY: dict[str, ToolSpec] = {t.name: t for t in [
     ToolSpec("discovery.add_reference", _d("ثبت منبع", "Add reference"),
              "Record a reference URL the user supplied in this request as a citation (not fetched).", ReferenceIn,
              "read", "read", "none", "none", _h_reference),
+    ToolSpec("ui.navigate", _d("باز کردن صفحه", "Open a screen"),
+             "Ask the user's desktop app to open a Blueberry screen (route id from the product route table, optional "
+             "entity id/revision and focus anchor). The user confirms on the desktop; the result is reported later.",
+             NavigateIn, "read", "read", "local_request", "none", _h_navigate, modes=("auto", "plan", "answer_only"),
+             execution_location="local"),
     # Registered so they are refused explicitly; never offered to the model (Phase 07 scope, policy gated).
     ToolSpec("instagram.publish", _d("انتشار", "Publish"), "", Empty, "publish", "sensitive", "external", "proposal",
              _h_external, model_callable=False),
@@ -290,10 +333,20 @@ REGISTRY: dict[str, ToolSpec] = {t.name: t for t in [
 ]}
 
 
-def model_schemas(agent_mode: str) -> list[dict]:
+def _offered(t: ToolSpec, ctx: dict | None) -> bool:
+    if t.execution_location != "local":
+        return True
+    from . import local_actions
+    return local_actions.offerable(ctx or {}, t.name)
+
+
+def model_schemas(agent_mode: str, ctx: dict | None = None) -> list[dict]:
+    """ctx = the input message's SendMessage.context; local tools are offered only when that desktop advertised them
+    ready/busy in its capability snapshot with a device binding (never an inactive tool)."""
     if agent_mode == "answer_only":
-        return [t.schema() for t in REGISTRY.values() if t.model_callable and t.side_effect == "none"]
-    return [t.schema() for t in REGISTRY.values() if t.model_callable and agent_mode in t.modes]
+        return [t.schema() for t in REGISTRY.values() if t.model_callable and t.side_effect in ("none", "local_request")
+                and _offered(t, ctx)]
+    return [t.schema() for t in REGISTRY.values() if t.model_callable and agent_mode in t.modes and _offered(t, ctx)]
 
 
 # ------------------------------------------------------------------ execution

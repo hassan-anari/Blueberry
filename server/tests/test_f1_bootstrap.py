@@ -12,7 +12,7 @@ def test_migrated_to_head(owner_engine):
     with owner_engine.begin() as c:
         # Phase 03 chain 0001..0006 (incl. the PH03-F02 remediation) + the Phase 04 Agent line ag01..ag05, one linear
         # chain (ag01.down_revision = "0006"; docs/development/phase04/agents/K-AGENT-BACKEND/MIGRATIONS.md)
-        assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == "ag05"
+        assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == "ag06"
 
 
 def test_app_role_cannot_bypass_rls(owner_engine):

@@ -35,6 +35,11 @@ PHASE04_OPERATIONS = [
     ("DELETE", "/brands/{brand_id}/memories/{memory_id}", "deleteMemory"),
     ("GET", "/artifacts/{artifact_id}", "getArtifact"),
     ("POST", "/artifacts/{artifact_id}/download-intents", "createArtifactDownloadIntent"),
+    # PH04-AB-M1, Agent contract 1.1.0 candidate (C2, CP-K6)
+    ("POST", "/agent/proposals/{proposal_id}/revert", "revertProposal"),
+    ("GET", "/agent/local-actions/{action_id}", "getLocalAction"),
+    ("POST", "/agent/local-actions/{action_id}/ack", "ackLocalAction"),
+    ("POST", "/agent/local-actions/{action_id}/outcome", "reportLocalActionOutcome"),
 ]
 
 

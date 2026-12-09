@@ -321,6 +321,12 @@ def _user_message(conn, actor, conv, branch_id, parent, body, now):
                      b=conv["brand_id"], w=conv["workspace_id"])
         if row is None or (ref.get("sha256") and ref["sha256"] != row["sha256"]):
             raise ApiError("validation_failed", errors_=[{"pointer": "/context/content", "code": "not_in_scope"}])
+    if ctx and (ctx.get("device") or ctx.get("capabilities")):
+        # PH04-AB-M1: local actions bind to the device of the authenticated session; a capability snapshot without
+        # (or with another) device binding is refused, never silently re-bound.
+        dev = (ctx.get("device") or {}).get("device_id")
+        if dev is None or str(dev) != str(actor.device_id):
+            raise ApiError("validation_failed", errors_=[{"pointer": "/context/device", "code": "device_mismatch"}])
     msg = _insert_message(conn, conv, branch_id, parent, "user", "completed",
                           client_message_id=body["client_message_id"], now=now, context=ctx)
     insert_block(conn, conv, msg["id"], 0, "markdown", {"text": body["text"], "direction": "auto"},

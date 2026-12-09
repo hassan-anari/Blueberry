@@ -16,6 +16,10 @@
 #include <stdlib.h>
 #include <string.h>
 
+/* engine package version under test (PH06-H02: the executable changed, so the package is module.asr 1.0.1; the
+ * accepted 1.0.0 identity is never reused for different content) */
+#define BBA_MODULE_VERSION "1.0.1"
+
 static int g_fail, g_pass;
 static void rec(const char *id, const char *title, int ok, const char *fmt, ...) {
     char d[2048];
@@ -90,14 +94,14 @@ static int install(const char *root, const char *dist) {
         pm ? bbf_platform_tag() : e.message);
     if (!pm) return 1;
     snprintf(dir, sizeof dir, "%s/packages/module.asr", dist);
-    rc = bbf_pkg_import(pm, dir, "module.asr", "1.0.0", NULL, &e);
+    rc = bbf_pkg_import(pm, dir, "module.asr", BBA_MODULE_VERSION, NULL, &e);
     rec("K02", "engine package refused before its signer is trusted", rc == BBF_E_UNTRUSTED, "rc=%d (%s) %s", rc, bbf_status_name(rc), e.message);
     i = trust(pm, dist, &e);
     rec("K03", "test signing keys accepted only by the test-trust build", i == 2, "keys added=%d", i);
 
-    rc = bbf_pkg_import(pm, dir, "module.asr", "1.0.0", NULL, &e);
-    ok = rc == BBF_OK && bbf_pkg_active(pm, "module.asr", v, sizeof v, d, sizeof d) == 1 && !strcmp(v, "1.0.0");
-    rec("K04", "offline import of the engine package (class native) -> active 1.0.0", ok, "rc=%d %s dir=%s", rc, rc ? e.message : "", ok ? d : "");
+    rc = bbf_pkg_import(pm, dir, "module.asr", BBA_MODULE_VERSION, NULL, &e);
+    ok = rc == BBF_OK && bbf_pkg_active(pm, "module.asr", v, sizeof v, d, sizeof d) == 1 && !strcmp(v, BBA_MODULE_VERSION);
+    rec("K04", "offline import of the engine package (class native) -> active " BBA_MODULE_VERSION, ok, "rc=%d %s dir=%s", rc, rc ? e.message : "", ok ? d : "");
     rc = bbf_pkg_native_entry(pm, "module.asr", dll, sizeof dll, &e);
     rec("K05", "native entry of the installed engine package resolves to the verified DLL", rc == BBF_OK && bbf_exists(dll), "rc=%d %s", rc, rc ? e.message : dll);
 
@@ -148,7 +152,7 @@ static int install(const char *root, const char *dist) {
             char md[1024];
             trust(p2, dist, &e);
             snprintf(md, sizeof md, "%s/packages/module.asr", dist);
-            if (bbf_pkg_import(p2, md, "module.asr", "1.0.0", NULL, &e) != BBF_OK) printf("  tamper setup: module import %s\n", e.message);
+            if (bbf_pkg_import(p2, md, "module.asr", BBA_MODULE_VERSION, NULL, &e) != BBF_OK) printf("  tamper setup: module import %s\n", e.message);
         }
         rc = p2 ? bbf_pkg_import(p2, imp, MODELS[1], MVERS[1], NULL, &e) : -999;
         ok = rc == BBF_E_VERIFY && p2 && bbf_pkg_active(p2, MODELS[1], v, sizeof v, NULL, 0) != 1;

@@ -30,9 +30,9 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 pub const MODULE_ID: &str = "bb.asr";
-pub const MODULE_VERSION: &str = "1.0.0";
+pub const MODULE_VERSION: &str = "1.0.1";
 const MODULE_ID_C: &CStr = c"bb.asr";
-const MODULE_VERSION_C: &CStr = c"1.0.0";
+const MODULE_VERSION_C: &CStr = c"1.0.1";
 const PROVIDES_C: &CStr = c"asr@1";
 const REQUIRES_C: &CStr = c"";
 pub const FEATURES: [&str; 3] = ["word_timing_native", "cancel", "progress"];
@@ -375,6 +375,12 @@ unsafe fn transcribe_impl(
     };
     let out = engine::run(&pl, &engine::Source { pcm });
     let diag = |st: &engine::RunStats, what: &str| {
+        if !st.cuts.is_empty() {
+            // PH06-H02 F6: window cut positions (stream frames; F = forced inside speech, P = middle of a pause), at most
+            // 64 listed. Logged before the "transcribe ..." summary line (hosts parse the latter as the last diagnostic).
+            let list: Vec<String> = st.cuts.iter().map(|(f, forced)| format!("{f}{}", if *forced { 'F' } else { 'P' })).collect();
+            i.log(1, &format!("window cuts: {}{}", list.join(" "), if st.windows > 65 { " ..." } else { "" }));
+        }
         i.log(1, &format!(
             "transcribe {what}: {} frames in {} pulls (max {}), {} windows ({} forced cuts), peak buffer {} frames, declared {}, {:.0} ms",
             st.frames, st.pulls, st.max_pull, st.windows, st.forced_cuts, st.peak_buffer_frames, declared, t_start.elapsed().as_secs_f64() * 1e3));

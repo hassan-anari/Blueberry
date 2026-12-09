@@ -20,6 +20,8 @@ Checks (ids continue the selftest numbering; each one is PASS/FAIL in the report
        its period offset (>= 90 % of period-0 words found within 120 ms after shifting)
   T08  list_models: every pinned pack present at its lock version; packs invalid by descriptor/engine/ABI/size/missing
        file excluded (content-level corruption is refused at load, A14/A17/A18)
+  T09  PH06-H02 F1 time bounds: every time of every result <= 2^53-1 us; p17/p18 (valid near-limit start_us, wrong
+       hints) == p01 + start_us exactly; p15/p16/p19 (stream past the maximum) are BBF_E_ARG error results, no output
 """
 import argparse, glob, json, os, sys, unicodedata
 
@@ -257,6 +259,25 @@ def main():
     ok8 = lm is not None and all(ids.get(k) == v for k, v in want.items()) and not any(k in ids for k in must_exclude)
     rec("T08", "list_models: pinned packs at lock versions; descriptor/size-invalid packs excluded", ok8,
         json.dumps(ids) + "; excluded: " + ",".join(k for k in must_exclude if k not in ids))
+
+    # PH06-H02 F1: the canonical time range is never left; near-limit requests keep exact offsets
+    MAX_US = 9_007_199_254_740_991
+    top = max([b for r in tr.values() for _, _, b in words(r) + segs(r)] or [0])
+    near = {}
+    for n in ("p17_near_max_valid", "p18_hint_overflows_stream_fits"):
+        r, off = tr.get(n), None
+        if r and base and words(r):
+            off = words(r)[0][1] - words(base)[0][1]
+        near[n] = r is not None and off is not None and off > MAX_US - 3_600_000_000 and \
+            [(t, a - off, b - off) for t, a, b in words(r)] == words(base) and [(t, a - off, b - off) for t, a, b in segs(r)] == segs(base)
+    refused = {}
+    for n in ("p15_start_near_max_overflow", "p16_start_near_max_unknown_total", "p19_overflow_midstream"):
+        r = outs.get(n)
+        refused[n] = isinstance(r, dict) and r.get("status") == "BBF_E_ARG" and r.get("output") is None and bool(r.get("message"))
+    rec("T09", "F1 time bounds: all times <= 2^53-1 us; near-limit offsets exact; overflowing streams refused (BBF_E_ARG)",
+        top <= MAX_US and near and all(near.values()) and all(refused.values()),
+        f"max time {top}; " + ", ".join(f"{k}={'exact' if v else 'DIFF'}" for k, v in near.items()) + "; " +
+        ", ".join(f"{k}={'E_ARG' if v else 'WRONG'}" for k, v in refused.items()))
 
     fails = [r for r in results if r["status"] == "FAIL"]
     print(f"check_outputs: {len(results) - len(fails)} PASS, {len(fails)} FAIL")

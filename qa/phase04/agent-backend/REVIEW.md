@@ -113,3 +113,169 @@ contract delta guard is green).
 ## 7. Final verdict
 
 See HANDOFF.md, FINAL-QA-VERDICT.
+
+---
+
+# PH04-K-QA02 — Final delta acceptance of PH04-K03 (RK-1…RK-5), 2026-12-09
+
+Sections 1–7 above are the original PH04-K-QA01 report (verdict NO-GO), kept unchanged. This section is a finite delta
+review of RK-1…RK-5 and their regression impact only. Phase 03 findings that were already accepted are not reopened.
+
+## D1. Reviewed objects and alignment
+
+| | SHA |
+|---|---|
+| Corrected executable (reviewed) | `009847685aaf7fbdeceaa71fce916d7d0062a7cc` |
+| PR #42 head | `10b923187588d2fb2f83e3db24bdaf9d96291f58`. Docs only over `009847685`: `K-AGENT-BACKEND/HANDOFF.md` +28, `[skip ci]` |
+| PH04-K02 integration (accepted in QA01 as aligned chain) | `3c76809` (contained) |
+| Accepted Phase 03 backend / PR #42 base | `0bf324da4e08bc46f314657f756604db1c107cfb` (contained; `phase03/backend` unchanged) |
+| Original QA head | `cf2881f27d2ae35780341e1f3e2e54220991f96f` |
+
+* **Server delta `3c76809..009847685`:** `agent/context.py` (RK-4), `agent/orchestrator.py` (RK-1, RK-3) and `jobs.py`
+  (RK-3 hook). There are no migration and no `contracts/` changes.
+* **Migration chain:** a single head `ag05`: `0001…0006 → ag01…ag05`, the same chain accepted in QA01 at `34e3f80`.
+* **Phase 03 code vs `0bf324d`:** only `jobs.py` changed (+23/−2), and the change is additive: an optional
+  `on_exhausted` hook (K02) and an optional `on_cancel` hook (K03). With no hook registered, `cancel()` and the
+  `run_once` claim of a `cancel_requested` job behave exactly as before. The Phase 03 validation copy passes 50/50 (CI
+  below), so Phase 03 job behaviour is unchanged.
+
+## D2. CI on the exact corrected executable (verified by QA through the GitHub API, run and job logs read)
+
+Every pull-request run checked out `a967a2f`, the merge of `009847685` into `0bf324d` (GitHub `pull/42/merge`), on
+x86_64 `ubuntu-24.04`.
+
+| Run | Workflow | Result read from log |
+|---|---|---|
+| 48317608579 | server-ci (test + compose) | 266 passed, 2 skipped. Route coverage check ran; compose smoke `capabilities` ok |
+| 48317608185 | qa-phase04-agent-backend-validation | provenance 7/7 `OK` against `cf2881f`, "xfail markers removed: 4"; **45 passed**; no XFAIL, XPASS or SKIPPED |
+| 48317608319 | qa-phase03-backend-validation | **50 passed** |
+| 48317608143 / 48317594886 | contracts-v1 (PR / push) | success; every contracts check PASS (schemas 625, openapi 727, compat 1008, …) |
+
+All five runs show `conclusion: success`, `run_attempt: 1` and `head_sha 009847685…`.
+
+## D3. Validation copy (RK-5) and the gc fixture
+
+* **Provenance:** `provenance.py` passes (rc 0, 7/7 hashes) on `git archive 0098476 server/qa_validation_phase04`.
+  QA also re-ran it independently. A diff against `cf2881f:qa/phase04/agent-backend/tests` shows only the documented
+  changes:
+  * the `conftest.py` path depth (`parents[4]` → `parents[3]`)
+  * the autouse `_release_leaked_connections` (`gc.collect()`) fixture
+  * four strict-xfail decorators replaced by comments (F1, F2, F4 parametrised ×2, F3), covering five instances
+  
+  No test body or assertion changed.
+* **The fixture fixes test hygiene and does not hide a backend defect (established independently):**
+  * The unmodified `cf2881f` suite was run against `009847685` with real services and no fixture. It hung on the
+    TRUNCATE after QA-K4-b, reproducing the hang of the earlier CI run 48312476732.
+  * `pg_stat_activity` at the hang showed one owner-role session (`blueberry_owner`), idle in transaction on
+    `SELECT context_refs FROM agent_runs WHERE id=$1`, blocking the owner TRUNCATE. Every application-role
+    (`blueberry_app`) session was idle. That SELECT is QA-K4-b's own fixture read (`owner_engine.connect().execute(…)`,
+    never closed), so the leak was in the QA harness.
+  * **Fix in the QA-owned source (preferred over gc):** QA-K4-b now reads through `with owner_engine.connect() as cn:`,
+    with the assertion unchanged. With that change, and no gc fixture, the full QA suite runs in 22.5 s with no hang.
+* **The five strict-xfail instances now pass on `009847685`:**
+  * **Unmodified `cf2881f` suite:** exactly five `XPASS(strict)`: F1, F2, F4 queued, F4 running and F3.
+  * **QA suite with the markers removed (`f3a9842`):** all five pass as ordinary assertions.
+    * QA-K2-f: queued and running both end with the job `cancelled`.
+    * QA-K4-b: only `HISTORY_MESSAGE` items are dropped.
+
+## D4. Remediation review
+
+| RK | Finding | Review | Independent evidence on `009847685` | Status |
+|---|---|---|---|---|
+| RK-1 | QA-K-F1 | See note RK-1 below | QA-K2-b passes; author RK-1 ×3; **QA02-RK1-a** | **Closed** |
+| RK-2 | QA-K-F2 | See note RK-2 below | QA-K2-c passes; **QA02-RK2-a**, **QA02-RK2-b** | **Closed** |
+| RK-3 | QA-K-F4 | See note RK-3 below | QA-K2-f[queued, running] pass; author RK-3 ×3; **QA02-RK3-a**, **-b[attempts left / exhausted]**, **-c** | **Closed** (O11 below) |
+| RK-4 | QA-K-F3 | See note RK-4 below | QA-K4-b passes; QA-K4-a/c (approved-only, isolation, untrusted wrapping) pass; **QA02-RK4-a** | **Closed** (O10 below) |
+| RK-5 | combined evidence | exact-SHA CI ran (D2); provenance verified (D3); this QA workflow re-pointed to `009847685` with 0 expected findings | QA workflow run on QA head `a2f8787` (D5) | **Closed** |
+
+**RK-1.** `attempt_no = max(attempt_no)+1` under the run row lock taken by `_fence`. The budget is
+`provider_attempts_per_run` and spans dispatches. On takeover, `started` attempts become `interrupted` with
+`cost_state=unknown` and their reservation `held_unknown`. Usage is never zeroed. Fencing and admission happen before
+every attempt, and the kill switch is re-checked per candidate.
+
+**RK-2.** No new code. K02 `on_exhausted` → `finalize_exhausted` locks the run, rotates the fence and keeps partial
+output. A `cancel_requested` run ends `cancelled`; a `started` tool ends `unknown`; otherwise the run ends `failed`.
+After visible output, a takeover never re-runs the provider; it fails the run and keeps the partial output.
+
+**RK-3.** The hook is additive. The lock order is job → run in both entry points. A queued run is closed at once. A
+worker-held run gets `cancel_requested`. A cancelled job with an active run is finished with partial output and a fence
+rotation. `handle()` no longer swallows `Cancelled` and heartbeats at the end.
+
+**RK-4.** Parts are admitted strictly by priority: 0 mandatory, then 1 brand profile or content, 2 facts, 3 history
+(newest first, contiguous), 4 summary, 5 attachments. Admitted sections are costed as sent. If the mandatory part alone
+is over budget, the build fails with `context_too_large`. `context_refs` records only the history that was kept.
+
+**Focused delta cases** (`tests/test_qa_k03_delta.py`, 8 cases; added only where the remediation adds regression risk).
+They passed locally 3 times in a row:
+
+* **QA02-RK1-a:** the attempt is left `started` and its reservation `reserved` (accounting never ran), then the
+  operator kill switch is thrown before the takeover. Result:
+  * the provider is not called again
+  * attempt 1 becomes `interrupted` / `unknown`, with a NULL cost and the reservation `held_unknown`, amount > 0
+  * no attempt 2 is created
+  * the run is `failed` with `capability_unavailable`
+* **QA02-RK2-a:** dispatch 1 dies after visible output, and every later dispatch dies in its claim, until the job's
+  attempts are exhausted. Result:
+  * run `failed` and job `failed`
+  * the partial output is kept byte-for-byte
+  * the provider is not re-executed
+  * the zombie dispatch's `_flush` raises `Fenced` and publishes nothing
+  * the branch accepts a new message (`agent_runs_one_generating` released)
+* **QA02-RK2-b** (records the recovery policy): after visible output, the next dispatch fails the run
+  (`service_unavailable`, "partial output preserved") without re-running the provider. The job is `succeeded` because
+  the handler finished the run; the run is the source of truth.
+* **QA02-RK3-a:** the run is `running` with visible output, and its job is `queued` again with no lease. A Job Center
+  cancel returns `cancelled` immediately, and the run is `cancelled` with partial output. Exactly one `run.cancelled`
+  event is emitted, with no completed or failed event. The zombie dispatch is fenced and the branch is free.
+* **QA02-RK3-b[attempts left / exhausted]:** the worker dies and its lease expires; the Job Center cancel gives
+  `cancel_requested` for both the job and the run. Then the takeover claim (attempts left) or the exhaustion reaper
+  finishes both as `cancelled`. The partial output is kept, the provider is not restarted, the zombie is fenced and the
+  branch is free.
+* **QA02-RK3-c:** a cancel that lands after the run completed but before the job's success commit leaves the run
+  `completed` with the full answer and the job `cancelled`. See O11.
+* **QA02-RK4-a:** the budget is 900, with 5 long history turns, 1 approved fact and 3 attachments, all flagged as
+  injection attempts. Result:
+  * the fact and brand profile are kept
+  * 3 history turns and 2 attachment texts are dropped
+  * the transmitted context measures 956 estimated tokens (+56, 6.2%)
+  * the overshoot is entirely framing the admission loop does not cost (see O10); every admitted section is inside the
+    budget
+
+## D5. Delta observations (non-blocking, added to O1…O9)
+
+* **QA-K-O10 (Low): the context budget is not strictly hard.** The admission loop costs each admitted section. It does
+  not cost the framing added afterwards:
+  * the `### POLICY (…)` heading
+  * the injection `WARNING` line, which grows by about 13 tokens for each flagged attachment, including attachments
+    whose text was dropped
+  * the `### ATTACHMENTS` heading
+  * per-message rounding
+  
+  Measured overshoot: +56 on 900. The author's own RK-4 test tolerates +16. The model's real context window is far
+  larger and the estimator is a heuristic, so priority order (F3) is unaffected. Recommendation: cost this framing in
+  `mandatory`, or reserve a fixed margin, before relying on `context_budget_tokens` as a hard cap.
+* **QA-K-O11 (Low): job and run can disagree in one narrow window.** A Job Center cancel that lands between run
+  completion and the job's success commit records the job `cancelled` while the run is `completed`. This comes from the
+  new end-of-handler `ctx.heartbeat()`. No output is lost or altered, and the run (the API truth) is correct. Only the
+  Job Center label differs. Recommendation: skip the final heartbeat when the run is already terminal, or map it to
+  `succeeded`.
+* **No regression found** in fencing, admission, kill switch, quota (concurrency, unknown usage held), isolation,
+  approved-only memory, approvals, artifacts or privacy. All 45 original cases pass on `009847685`.
+
+## D6. Evidence summary (PH04-K-QA02)
+
+All local runs used aarch64 with PG 17.12, Redis 8.0.2, SeaweedFS 4.57 over TLS and MockProvider only. Local results
+are non-authoritative; CI on x86_64 is the authority.
+
+| Run | Tree | Result |
+|---|---|---|
+| Local | QA suite at `cf2881f` (unmodified) on `009847685` | 5 XPASS(strict), exactly F1, F2, F4×2 and F3; hang at the TRUNCATE after K4-b, caused by the harness-leaked owner session |
+| Local | QA suite at `a2f8787` on `009847685` | **53 passed** (45 original + 8 delta); 0 XFAIL, XPASS or SKIPPED; 22.5 s |
+| CI 48322554848 | qa-phase04-agent-backend on QA head `a2f8787`, tree `009847685` | see HANDOFF (FINAL-DELTA-VERDICT) |
+
+Not run or not claimed: live OpenRouter or any live provider, Persian or model-quality evaluation (G10), discovery
+(G01), Windows or native UI, deployment.
+
+## D7. Final delta verdict
+
+See HANDOFF.md, FINAL-DELTA-VERDICT.

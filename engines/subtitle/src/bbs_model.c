@@ -82,7 +82,7 @@ int bbs_validate_transcript(const cJSON *t, char *err, size_t cap) {
     int ns = cJSON_GetArraySize(segs), nw = cJSON_GetArraySize(words);
     if (ns > 100000) { bbs_v_fail(v, "transcript.segments", "more than 100000 segments"); return BBF_E_ARG; }
     if (nw > 1000000) { bbs_v_fail(v, "transcript.words", "more than 1000000 words"); return BBF_E_ARG; }
-    idset seg, wid;
+    idset seg = {0}, wid = {0};
     if (idset_init(&seg, (size_t)ns) || idset_init(&wid, (size_t)nw)) { idset_free(&seg); idset_free(&wid); bbs_v_fail(v, "transcript", "out of memory"); return BBF_E_INTERNAL; }
     static const char *const GK[] = {"id", "start_us", "end_us", "text", "confidence", 0};
     static const char *const WK[] = {"id", "text", "start_us", "end_us", "confidence", "segment_id", 0};

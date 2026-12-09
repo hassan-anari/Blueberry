@@ -116,6 +116,7 @@ int bbs_op_export(bbs_ctx *c, const char *op, const cJSON *in, const char *path,
 int bbs_display_len(const char *s);   /* code points that occupy a cell: no ZWNJ/ZWJ/bidi marks/combining diacritics */
 int bbs_wrap(const char *const *words, int n, int max_chars, int *line_of_word);   /* returns line count */
 int bbs_text_dir(const char *s);      /* first strong character: 1 rtl, 0 ltr, -1 none */
+int bbs_has_dir(const char *s, int dir);   /* any strong character of that direction */
 
 /* ---------------------------------------------------------------- files (bbs_fs.c) */
 /* policy check for a host-supplied output path: absolute, local, no traversal/UNC/device/stream, existing directory,

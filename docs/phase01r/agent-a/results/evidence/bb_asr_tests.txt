@@ -1,0 +1,33 @@
+CHECK sha256.abc                             PASS ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad
+CHECK norm.base                              PASS [آمریکا سلام کتاب ها 123]
+CHECK norm.itn_compound                      PASS [2010 نفر و 3]
+CHECK norm.itn_price                         PASS [350000 تومان]
+CHECK wer.sdi                                PASS S1 D1 I0 N4
+CHECK cer.ins                                PASS I1
+CHECK audio.resample_44k1_to_16k             PASS len 16000 zero-crossings 879 (880 expected)
+CHECK audio.wav_roundtrip                    PASS rc 0 n 16000 max err 0.000030
+CHECK runtime.discover_engine                PASS 1 engines in D:\a\Blueberry\Blueberry\build\stage\BlueberryASRLab\tests
+CHECK runtime.caps_explicit                  PASS streaming 0 conf 0
+CHECK runtime.missing_package                PASS -2 package missing.pack not installed: D:/a/_temp/bbt\packs_rt\missing.pack\bbpack.json not found
+CHECK runtime.missing_engine                 PASS -2 engine 'nonexistent' required by test.noengine is not installed
+CHECK runtime.model_refused_structured_error PASS -4 test.refused: fake refuses this model
+CHECK runtime.model_load                     PASS 
+CHECK runtime.transcribe_segments            PASS rc 0 segs 4
+CHECK runtime.timestamps_monotonic           PASS 
+CHECK runtime.result_text                    PASS سلام دنیا سلام دنیا سلام دنیا سلام دنیا
+CHECK export.srt                             PASS 
+CHECK export.json_schema                     PASS 
+CHECK runtime.unsupported_streaming          PASS -5 engine fake has no streaming
+CHECK runtime.job_cancel                     PASS rc 1 latency 0.032 s, 4 partial segments kept
+CHECK runtime.sync_cancel_callback           PASS rc 1
+CHECK runtime.unload                         PASS model and plugin unloaded (refcount 0)
+CHECK pack.catalog_load                      PASS 
+CHECK pack.import_verified                   PASS 
+CHECK pack.verify_intact                     PASS 2 files intact
+CHECK pack.verify_detects_tamper             PASS modified/missing: model.bin
+CHECK pack.remove                            PASS 
+CHECK pack.install_download_file_url         PASS D:/a/_temp/bbt\packs_pm\test.ok\bbpack.json not found
+CHECK pack.installed_bytes                   PASS 56
+CHECK pack.reject_checksum_mismatch          PASS SHA-256 mismatch for model.bin: got 958d2fb399cada13e138c27e32a3d384259a63d0239546e3aebf646b8a528c31 expected 0000000000000000000000000000000000000000000000000000000000000000
+CHECK pack.reject_unknown_package            PASS package test.unknown is not in the catalog
+RESULT bb_asr_tests 32 PASS 0 FAIL (synthetic tests, no real model)

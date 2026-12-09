@@ -1,0 +1,12 @@
+asr.fa.tinyasr-en-fa                         tinyasr      2026.12.05-70dc778           download    32.0 MB installed    32.0 MB  GPL-3.0-or-later (engine and weights)
+asr.fa.shenava-rizeh-v1.5-tzf                tinyasr      1.5-1ffa079                  download    36.8 MB installed    36.8 MB  GPL-3.0-or-later
+asr.fa.shenava-rizeh-v1.6-tzf                tinyasr      1.6-ba40e47                  download    36.8 MB installed    36.8 MB  GPL-3.0-or-later
+asr.fa.shenava-rizeh-v1.0-tract-int4         tract-ctc    1.0-a13172b                  download    40.0 MB installed    40.0 MB  Apache-2.0 per model card at this revision (card listed CC-BY-NC-4.0 before 2026-08-03; parent 
+asr.fa.shenava-rizeh-v1.0-tract-int8         tract-ctc    1.0-a13172b                  download    49.0 MB installed    49.0 MB  Apache-2.0 per model card at this revision (card listed CC-BY-NC-4.0 before 2026-08-03; parent 
+asr.fa.shenava-rizeh-v1.0-tract-fp32         tract-ctc    1.0-a13172b                  download   116.8 MB installed   116.8 MB  Apache-2.0 per model card at this revision (card listed CC-BY-NC-4.0 before 2026-08-03; parent 
+asr.fa.shenava-rizeh-pizeh-v1.0-tract-int4   tract-ctc    1.0-c117db9                  download    14.5 MB installed    14.5 MB  Apache-2.0 per model card at this revision (card listed CC-BY-NC-4.0 before 2026-08-03; parent 
+engine.vosk-runtime-win64                    vosk         0.3.45                       download    14.9 MB installed    70.3 MB  Apache-2.0 (Vosk, Kaldi); GCC runtime library exception (libstdc++/libgcc/winpthread)
+engine.vosk-runtime-linux-aarch64            vosk         0.3.45                       download     2.4 MB installed     0.0 MB  Apache-2.0
+asr.fa.vosk-small-fa-0.42                    vosk         0.42                         download    53.4 MB installed   101.5 MB  Apache-2.0 (alphacephei model list)
+asr.fa.whisper-large-v3-turbo-q5_0           whisper.cpp  v3-turbo-q5_0-5359861        download   574.0 MB installed   574.0 MB  MIT (OpenAI Whisper weights, ggml conversion)
+media.ffmpeg-lgpl-win64                      none         n8.1.4-btbn-2026-12-03       download    81.6 MB installed     0.0 MB  LGPL-2.1-or-later / LGPL-3.0 build; patent questions per Phase 01A ADR-A05

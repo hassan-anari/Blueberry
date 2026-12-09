@@ -173,7 +173,8 @@ jobs:
           New-Item -ItemType Directory -Force $d | Out-Null
           $meta = gh api "repos/${{ github.repository }}/actions/artifacts/$env:AUTHOR_ARTIFACT_ID" | ConvertFrom-Json
           if ($meta.workflow_run.head_sha -ne $env:EXE_SHA) { throw "artifact built from $($meta.workflow_run.head_sha)" }
-          gh api "repos/${{ github.repository }}/actions/artifacts/$env:AUTHOR_ARTIFACT_ID/zip" > (Join-Path $d 'a.zip')
+          Invoke-WebRequest -Uri "https://api.github.com/repos/${{ github.repository }}/actions/artifacts/$env:AUTHOR_ARTIFACT_ID/zip" `
+            -Headers @{ Authorization = "Bearer $env:GH_TOKEN"; Accept = 'application/vnd.github+json' } -OutFile (Join-Path $d 'a.zip')
           $zd = (Get-FileHash (Join-Path $d 'a.zip') -Algorithm SHA256).Hash.ToLower()
           if ("sha256:$zd" -ne $meta.digest) { throw "artifact zip digest $zd != $($meta.digest)" }
           Expand-Archive (Join-Path $d 'a.zip') (Join-Path $d 'x')

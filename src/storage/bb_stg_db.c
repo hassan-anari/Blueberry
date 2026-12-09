@@ -3,6 +3,7 @@
  * Provenance: prep()/run()/col() pattern from PR #9 src/core/bbf_project.c @ e078bf7, extended with error mapping,
  * busy/cancel handling and savepoint nesting for Phase 02. */
 #include "bb_stg_internal.h"
+#include "bb_stg_sync_internal.h"
 #include <stdarg.h>
 #include <stdlib.h>
 #include <string.h>
@@ -48,6 +49,7 @@ int bb_stg_db_open(const char *path, int create, int busy_ms, sqlite3 **out, bbf
     }
     sqlite3_busy_timeout(db, busy_ms > 0 ? busy_ms : BB_STG_DEFAULT_BUSY_MS);
     sqlite3_extended_result_codes(db, 1);
+    bb_stg_register_sql_functions(db);
     /* journal_mode=WAL is persistent in the file; synchronous FULL for durability of each commit; FKs on;
      * trusted_schema off (no functions from schema in triggers/views beyond built-ins); secure_delete off for size. */
     rc = sqlite3_exec(db, "PRAGMA foreign_keys=ON; PRAGMA trusted_schema=OFF; PRAGMA synchronous=FULL;", NULL, NULL, NULL);
@@ -327,4 +329,16 @@ char *bb_stg_buf_take(bb_stg_buf *b) {
     p = b->p;
     memset(b, 0, sizeof *b);
     return p;
+}
+
+/* ---------------------------------------------------------------- SQL helper functions (Phase 03) */
+static void sql_bb_utc(sqlite3_context *c, int n, sqlite3_value **v) {
+    char out[32];
+    (void)n;
+    if (sqlite3_value_type(v[0]) == SQLITE_NULL) { sqlite3_result_null(c); return; }
+    if (bb_stg_ms_to_utc(sqlite3_value_int64(v[0]), out) != BBF_OK) { sqlite3_result_null(c); return; }
+    sqlite3_result_text(c, out, -1, SQLITE_TRANSIENT);
+}
+int bb_stg_register_sql_functions(sqlite3 *db) {
+    return sqlite3_create_function(db, "bb_utc", 1, SQLITE_UTF8 | SQLITE_DETERMINISTIC | SQLITE_INNOCUOUS, NULL, sql_bb_utc, NULL, NULL);
 }

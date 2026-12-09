@@ -13,6 +13,7 @@
  */
 #include "bb_stg_internal.h"
 #include "bbf/bbf_crypto.h"
+#include "bb_stg_sync_internal.h"
 #include <stdlib.h>
 #include <string.h>
 
@@ -20,6 +21,7 @@
 #include "migrations/m0002_operations.h"
 #include "migrations/m0003_pin_verify.h"
 #include "migrations/m0004_pin_installed.h"
+#include "migrations/m0005_sync.h"
 
 typedef struct bb_migration {
     int version;
@@ -27,13 +29,17 @@ typedef struct bb_migration {
     const char *const *up;                 /* statements (C99 string-length limit), NULL-terminated */
     const char *const *down;               /* NULL = irreversible */
     const char *const *down_requires_empty;
+    /* optional data step run inside the same transaction after `up` (before the registry row); its identity is part of
+     * `up` (a "-- hook:" comment statement), so the checksum changes whenever the hook does */
+    int (*hook)(bbf_store *s, bbf_error *err);
 } bb_migration;
 
 static const bb_migration MIGRATIONS[] = {
-    { 1, "0001_identity", M0001_UP, NULL, NULL },
-    { 2, "0002_operations", M0002_UP, M0002_DOWN, M0002_DOWN_EMPTY },
-    { 3, "0003_pin_verify", M0003_UP, M0003_DOWN, M0003_DOWN_EMPTY },
-    { 4, "0004_pin_installed", M0004_UP, M0004_DOWN, M0004_DOWN_EMPTY },
+    { 1, "0001_identity", M0001_UP, NULL, NULL, NULL },
+    { 2, "0002_operations", M0002_UP, M0002_DOWN, M0002_DOWN_EMPTY, NULL },
+    { 3, "0003_pin_verify", M0003_UP, M0003_DOWN, M0003_DOWN_EMPTY, NULL },
+    { 4, "0004_pin_installed", M0004_UP, M0004_DOWN, M0004_DOWN_EMPTY, NULL },
+    { 5, "0005_sync", M0005_UP, NULL, NULL, bb_stg_m0005_backfill },
 };
 #define N_MIGRATIONS ((int)(sizeof MIGRATIONS / sizeof MIGRATIONS[0]))
 
@@ -162,6 +168,10 @@ static int apply_step(bbf_store *s, const bb_migration *m, bbf_error *err) {
     rc = bb_stg_exec(s->db, "BEGIN IMMEDIATE");
     if (rc) return bb_stg_map(s->db, rc, err, "migration begin");
     rc = exec_parts(s->db, m->up);
+    if (!rc && m->hook) {
+        int h = m->hook(s, err);
+        if (h) { if (!sqlite3_get_autocommit(s->db)) bb_stg_exec(s->db, "ROLLBACK"); return h; }
+    }
     snprintf(cp, sizeof cp, "storage.migrate.v%d.mid", m->version);
     if (!rc) bbf_crash_point(cp);                     /* process dies inside the open transaction */
     if (!rc) rc = bb_stg_step_done(bb_stg_prep(s->db, "INSERT INTO schema_migration VALUES(?,?,?,?,?)", "issIi", m->version,

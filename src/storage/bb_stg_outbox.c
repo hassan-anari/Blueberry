@@ -6,6 +6,7 @@
  * the fixture server stays in tests. Changes: idempotent re-enqueue of an identical payload, durable seq ordering,
  * exact-revision ack, per-entity head-of-line blocking, scope on every statement. */
 #include "bb_stg_internal.h"
+#include "bb_stg_sync_internal.h"
 #include <string.h>
 
 static int valid_token(const char *s, size_t max) {
@@ -106,13 +107,39 @@ static int op_state(bbf_store *s, const bbf_scope *sc, const char *op_id, char s
 
 static int set_state(bbf_store *s, const bbf_scope *sc, const char *op_id, const char *from, const char *to, const char *reason,
                      const char *ref, int64_t acked, int64_t next_ms, int inc, bbf_error *err) {
-    int rc = bb_stg_step_done(bb_stg_prep(s->db,
-        "UPDATE pending_operation SET state=?, last_error=?, remote_ref=COALESCE(?,remote_ref), acked_rev=CASE WHEN ?>0 THEN ? ELSE acked_rev END,"
-        " next_attempt_ms=?, attempts=attempts+?, updated_ms=? WHERE op_id=? AND workspace_id=? AND brand_id=? AND state=?",
-        "sssIIIiIssss", to, reason, ref, acked, acked, next_ms, inc, bbf_unix_ms(), op_id, sc->workspace_id, sc->brand_id, from));
+    int rc;
+    if (s->schema >= BB_STG_SCHEMA_SYNC)
+        /* schema 5: a Phase 02 acknowledgement of an op that carries a revision identity acknowledges exactly that digest (the
+         * caller verified the server's acked_rev and acked_sha256 before calling bbf_outbox_ack, SPEC §4.2) */
+        rc = bb_stg_step_done(bb_stg_prep(s->db,
+            "UPDATE pending_operation SET state=?, last_error=?, remote_ref=COALESCE(?,remote_ref), acked_rev=CASE WHEN ?>0 THEN ? ELSE acked_rev END,"
+            " acked_sha256=CASE WHEN ?>0 AND op_kind IS NOT NULL THEN sha256 ELSE acked_sha256 END,"
+            " next_attempt_ms=?, attempts=attempts+?, updated_ms=? WHERE op_id=? AND workspace_id=? AND brand_id=? AND state=?",
+            "sssIIIIiIssss", to, reason, ref, acked, acked, acked, next_ms, inc, bbf_unix_ms(), op_id, sc->workspace_id, sc->brand_id, from));
+    else
+        rc = bb_stg_step_done(bb_stg_prep(s->db,
+            "UPDATE pending_operation SET state=?, last_error=?, remote_ref=COALESCE(?,remote_ref), acked_rev=CASE WHEN ?>0 THEN ? ELSE acked_rev END,"
+            " next_attempt_ms=?, attempts=attempts+?, updated_ms=? WHERE op_id=? AND workspace_id=? AND brand_id=? AND state=?",
+            "sssIIIiIssss", to, reason, ref, acked, acked, next_ms, inc, bbf_unix_ms(), op_id, sc->workspace_id, sc->brand_id, from));
     if (rc) return bb_stg_map(s->db, rc, err, "outbox state");
     if (sqlite3_changes(s->db) != 1) return bbf_err(err, BBF_E_STATE, "storage", "operation is no longer %s", from);
     return BBF_OK;
+}
+
+/* schema 5: the entity revision of an acknowledged op is the agreed (synced) state */
+static int mark_op_synced(bbf_store *s, const char *op_id, bbf_error *err) {
+    sqlite3_stmt *st;
+    char kind[32] = "", id[37] = "", sha[65] = "";
+    int64_t rev = 0;
+    if (s->schema < BB_STG_SCHEMA_SYNC) return BBF_OK;
+    st = bb_stg_prep(s->db, "SELECT entity, entity_id, entity_rev, CASE WHEN op_kind='delete' THEN '" BB_JCS_NULL_SHA256 "' ELSE sha256 END"
+                            " FROM pending_operation WHERE op_id=? AND op_kind IS NOT NULL", "s", op_id);
+    if (st && sqlite3_step(st) == SQLITE_ROW) {
+        bbf_strlcpy(kind, bb_stg_col(st, 0), sizeof kind); bbf_strlcpy(id, bb_stg_col(st, 1), sizeof id);
+        rev = sqlite3_column_int64(st, 2); bbf_strlcpy(sha, bb_stg_col(st, 3), sizeof sha);
+    }
+    sqlite3_finalize(st);
+    return kind[0] ? bb_stg_mark_synced(s, kind, id, rev, sha, err) : BBF_OK;
 }
 
 int bbf_outbox_claim(bbf_store *s, const bbf_scope *sc, int64_t now_ms, bbf_outbox_op *out, bbf_error *err) {
@@ -128,9 +155,15 @@ int bbf_outbox_claim(bbf_store *s, const bbf_scope *sc, int64_t now_ms, bbf_outb
     st = bb_stg_prep(s->db,
         "SELECT o.op_id, o.entity, o.entity_id, o.entity_rev, o.kind, o.idempotency_key, o.attempts, o.seq FROM pending_operation o"
         " WHERE o.workspace_id=?1 AND o.brand_id=?2 AND (o.state='pending' OR (o.state='retry_wait' AND o.next_attempt_ms<=?3))"
+        /* Phase 03 claim predicate (state-machines.v1 outbox_op, since_phase 3): an earlier op of the entity blocks while it is
+         * open; a conflict stops blocking once it is resolved (its op then moves conflict -> failed), and an op made obsolete by
+         * a resolution never blocks. Phase 02 behaviour is unchanged for every other state. */
         " AND NOT EXISTS (SELECT 1 FROM pending_operation p WHERE p.entity=o.entity AND p.entity_id=o.entity_id AND p.seq<o.seq"
-        "   AND p.state IN ('pending','retry_wait','in_flight','unknown','conflict','blocked'))"
-        " ORDER BY o.seq LIMIT 1", "ssI", sc->workspace_id, sc->brand_id, now_ms);
+        "   AND (p.state IN ('pending','retry_wait','in_flight','unknown')"
+        "        OR (p.state='blocked' AND NOT (?4 >= 5 AND p.resolution IS 'obsolete'))"
+        "        OR (p.state='conflict' AND (NOT EXISTS (SELECT 1 FROM conflict c WHERE c.op_id=p.op_id)"
+        "                                    OR EXISTS (SELECT 1 FROM conflict c WHERE c.op_id=p.op_id AND c.resolved_ms IS NULL)))))"
+        " ORDER BY o.seq LIMIT 1", "ssIi", sc->workspace_id, sc->brand_id, now_ms, s->schema);
     if (st && sqlite3_step(st) == SQLITE_ROW) {
         found = 1;
         bbf_strlcpy(out->op_id, bb_stg_col(st, 0), sizeof out->op_id);
@@ -164,6 +197,7 @@ int bbf_outbox_ack(bbf_store *s, const bbf_scope *sc, const char *op_id, int64_t
     if (!rc && strcmp(state, "in_flight") != 0 && strcmp(state, "unknown") != 0)
         rc = bbf_err(err, BBF_E_STATE, "storage", "cannot acknowledge an operation in state %s", state);
     if (!rc) rc = set_state(s, sc, op_id, state, "succeeded", NULL, remote_ref, acked_rev, 0, 0, err);
+    if (!rc) rc = mark_op_synced(s, op_id, err);
     return bb_stg_wend(s, rc, err);
 }
 
@@ -228,5 +262,6 @@ int bbf_outbox_reconcile(bbf_store *s, const bbf_scope *sc, const char *op_id, i
     if (!rc && strcmp(state, "unknown") != 0) rc = bbf_err(err, BBF_E_STATE, "storage", "only unknown operations are reconciled (is %s)", state);
     if (!rc) rc = remote_applied ? set_state(s, sc, op_id, "unknown", "succeeded", "reconciled: remote had applied it", remote_ref, rev, 0, 0, err)
                                  : set_state(s, sc, op_id, "unknown", "pending", "reconciled: remote never applied it", NULL, 0, 0, 0, err);
+    if (!rc && remote_applied) rc = mark_op_synced(s, op_id, err);
     return bb_stg_wend(s, rc, err);
 }

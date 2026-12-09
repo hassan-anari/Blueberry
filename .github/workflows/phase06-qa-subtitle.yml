@@ -1,0 +1,221 @@
+name: phase06-qa-subtitle
+# PH06-I-QA01 (QA-owned): independent acceptance of PR #51 subtitle@1 using the EXACT reviewed artifact.
+#   Reviewed PR #51 HEAD 02c191e5e6a503ffecd153a281ededa89c80cf36, executable source 9e4c1d3f8f017f699bd9bb7088b4d1c106c4dc5b,
+#   author run 48362910337, artifact 16314436363 (phase06-subtitle-windows-x64-1). Nothing of the module is rebuilt:
+#   the DLL and the three packages are taken from that artifact and verified (zip SHA-256, file SHA-256, Ed25519
+#   manifest signatures with an independent verifier, signed inventories) before use.
+#   windows-qa  MSVC independent host (qa_sub_host.c, second compiler) runs the native ABI/lifecycle suite, the QA case
+#               plan (forward) and the seek subset in reverse order in a second process; real package-manager scenarios
+#               with qa_pm_probe (root build UNCHANGED + bb_packages_testtrust, A-CORE locked MinGW toolchain).
+#   check       Linux, hash-pinned contract toolchain: qa_check.py over the Windows outputs + contact sheets.
+# No release, no signing, no secrets beyond the job token (actions: read for the artifact download), no activation.
+on:
+  workflow_dispatch:
+  push:
+    branches: [phase06/qa-subtitle]
+    paths:
+      - "qa/phase06/subtitle/host/**"
+      - "qa/phase06/subtitle/tools/**"
+      - ".github/workflows/phase06-qa-subtitle.yml"
+
+concurrency:
+  group: phase06-qa-subtitle-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  actions: read
+
+env:
+  PYTHONIOENCODING: utf-8
+  PYTHONUTF8: "1"
+  QA: qa/phase06/subtitle
+  REVIEWED_RUN: "48362910337"
+  REVIEWED_ARTIFACT: "16314436363"
+
+jobs:
+  windows-qa:
+    name: Windows x64 QA (exact reviewed DLL, MSVC host, real package manager)
+    runs-on: windows-2025
+    timeout-minutes: 150
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Git line endings
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+        with:
+          fetch-depth: 1
+      - name: QA source + environment
+        run: |
+          New-Item -ItemType Directory -Force qa-ev | Out-Null
+          $sha = (git rev-parse HEAD).Trim()
+          "QA_SHA=$sha" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          @("qa_source_sha=$sha", "runner=$env:ImageOS $env:ImageVersion", "python=$(python --version 2>&1)", "os=$([Environment]::OSVersion.VersionString)",
+            "cpu=$((Get-CimInstance Win32_Processor | Select-Object -First 1).Name)", "logical_cpus=$env:NUMBER_OF_PROCESSORS",
+            "ram_gb=$([math]::Round((Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory/1GB,1))") | Tee-Object qa-ev/environment.txt
+      - name: Download the exact reviewed artifact (run 48362910337, artifact 16314436363)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $h = @{ Authorization = "Bearer $env:GH_TOKEN"; Accept = "application/vnd.github+json"; "X-GitHub-Api-Version" = "2022-11-28" }
+          $meta = Invoke-RestMethod -Headers $h -Uri "https://api.github.com/repos/${{ github.repository }}/actions/artifacts/$env:REVIEWED_ARTIFACT"
+          $meta | ConvertTo-Json -Depth 5 | Tee-Object qa-ev/artifact_meta.json
+          if ($meta.workflow_run.id -ne [int64]$env:REVIEWED_RUN) { throw "artifact does not belong to run $env:REVIEWED_RUN" }
+          if ($meta.expired) { throw "artifact expired" }
+          Invoke-WebRequest -Headers $h -Uri "https://api.github.com/repos/${{ github.repository }}/actions/artifacts/$env:REVIEWED_ARTIFACT/zip" -OutFile reviewed.zip
+          "zip_sha256=$((Get-FileHash reviewed.zip -Algorithm SHA256).Hash.ToLower()) bytes=$((Get-Item reviewed.zip).Length) api_digest=$($meta.digest) head_sha=$($meta.workflow_run.head_sha)" | Tee-Object qa-ev/artifact_download.txt
+      - name: Verify digests, signatures, inventories; stage store layout (no rebuild)
+        run: |
+          python $env:QA/tools/qa_artifacts.py verify reviewed.zip qa-work
+          if ($LASTEXITCODE -ne 0) { Copy-Item qa-work/artifact_check.txt qa-ev/ -ErrorAction SilentlyContinue; throw "artifact verification failed" }
+          Copy-Item qa-work/artifact_check.txt qa-ev/
+      - name: QA cases (written from the frozen contract; templates = the reviewed bb.tpl.core payload)
+        run: |
+          python $env:QA/tools/qa_jcs.py
+          python $env:QA/tools/qa_cases.py qa-cases qa-work/stage/store/bb.tpl.core/1.0.0/payload | Tee-Object qa-ev/cases.txt
+          if ($LASTEXITCODE -ne 0) { throw "qa_cases failed" }
+      - name: Build the independent host with MSVC (/MT, no MinGW runtime)
+        shell: cmd
+        run: |
+          for /f "usebackq tokens=*" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath`) do set VSINST=%%i
+          call "%VSINST%\VC\Auxiliary\Build\vcvars64.bat" >nul || exit /b 1
+          mkdir qa-bin
+          cl /nologo /std:c11 /O2 /W4 /MT /utf-8 /D_CRT_SECURE_NO_WARNINGS /I include /I include\bbf /I contracts\v1\native %QA%\host\qa_sub_host.c /Fe:qa-bin\qa_sub_host.exe /Fo:qa-bin\ psapi.lib > qa-ev\msvc_build.txt 2>&1
+          set RC=%ERRORLEVEL%
+          type qa-ev\msvc_build.txt
+          cl 2>&1 | findstr /C:"Version" >> qa-ev\environment.txt
+          exit /b %RC%
+      - name: Native ABI / lifecycle / cancel / concurrency / memory suite + latency bench (MSVC host)
+        id: native
+        continue-on-error: true
+        run: |
+          $w = (Get-Location).Path
+          & qa-bin\qa_sub_host.exe native "$w\qa-work\stage\store\bb.subtitle\1.0.0\payload\bb_subtitle.dll" "$w\qa-work\stage" "$w\qa-cases" "$w\qa-out-native" | Tee-Object qa-ev/native_console.txt
+          if ($LASTEXITCODE -ne 0) { throw "native suite reported FAIL (exit $LASTEXITCODE)" }
+      - name: Case plan (forward, process 1)
+        id: plan
+        continue-on-error: true
+        run: |
+          $w = (Get-Location).Path
+          & qa-bin\qa_sub_host.exe plan "$w\qa-work\stage\store\bb.subtitle\1.0.0\payload\bb_subtitle.dll" "$w\qa-work\stage" "$w\qa-cases" "$w\qa-out" "$w\qa-cases\plan.tsv" | Tee-Object qa-ev/plan_console.txt
+          if ($LASTEXITCODE -ne 0) { throw "plan host exit $LASTEXITCODE" }
+      - name: Seek subset (reverse order, process 2)
+        id: rev
+        continue-on-error: true
+        run: |
+          $w = (Get-Location).Path
+          & qa-bin\qa_sub_host.exe plan "$w\qa-work\stage\store\bb.subtitle\1.0.0\payload\bb_subtitle.dll" "$w\qa-work\stage" "$w\qa-cases" "$w\qa-out-rev" "$w\qa-cases\plan_rev.tsv" | Tee-Object qa-ev/plan_rev_console.txt
+          if ($LASTEXITCODE -ne 0) { throw "reverse plan host exit $LASTEXITCODE" }
+      - name: Clean environment (System32-only PATH, host + reviewed packages copied outside the workspace)
+        id: clean
+        continue-on-error: true
+        run: |
+          $c = "C:\qa-clean"; if (Test-Path $c) { Remove-Item -Recurse -Force $c }
+          New-Item -ItemType Directory $c | Out-Null
+          Copy-Item qa-bin\qa_sub_host.exe $c\; Copy-Item -Recurse qa-work\stage $c\stage
+          $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
+          Set-Location $c
+          & .\qa_sub_host.exe probe "$c\stage\store\bb.subtitle\1.0.0\payload\bb_subtitle.dll" "$c\stage" "$env:GITHUB_WORKSPACE\qa-cases\requests\R01_base.json" "$c\r01.png" | Tee-Object $env:GITHUB_WORKSPACE\qa-ev\clean_probe.txt
+          $rc = $LASTEXITCODE
+          $a = (Get-FileHash "$c\r01.png" -Algorithm SHA256).Hash; $b = (Get-FileHash "$env:GITHUB_WORKSPACE\qa-out\r01.png" -Algorithm SHA256).Hash
+          "PATH=$env:PATH identical_to_plan_r01=$($a -eq $b)" | Tee-Object -Append $env:GITHUB_WORKSPACE\qa-ev\clean_probe.txt
+          if ($rc -ne 0 -or $a -ne $b) { throw "clean probe failed" }
+      - uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c   # v2.34.0 (same pin as phase02-build / phase06-subtitle)
+        with:
+          msystem: UCRT64
+          release: true
+          update: false
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: msys2-pkg-cache
+          key: msys2-ucrt64-${{ hashFiles('tools/ci/msys2-ucrt64.lock') }}
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: deps-cache
+          key: bb-deps-${{ hashFiles('cmake/BBDepsLock.cmake') }}
+      - name: qa_pm_probe against the real package manager (root build unchanged, locked toolchain)
+        id: pmbuild
+        continue-on-error: true
+        shell: msys2 {0}
+        run: |
+          bash tools/ci/msys2_install_locked.sh tools/ci/msys2-ucrt64.lock msys2-pkg-cache 2>&1 | tail -2 | tee qa-ev/toolchain_install.txt
+          { gcc --version | head -1; cmake --version | head -1; echo "ninja $(ninja --version)"; } | tee qa-ev/pm_toolchain.txt
+          cmake -S . -B build-qapm -G Ninja -DCMAKE_BUILD_TYPE=Release -DBB_WERROR=ON -DBB_FETCH_DEPS=ON -DBB_BUILD_TESTS=ON \
+            -DBB_ASSERTS=OFF -DBB_FAULT_INJECTION=OFF -DBB_DEPS_DIR="$PWD/deps-cache" -DBB_SOURCE_SHA=$QA_SHA \
+            -DCMAKE_EXE_LINKER_FLAGS="-static" -DCMAKE_PROJECT_blueberry_INCLUDE="$(cygpath -m "$PWD/$QA/host/qa_pm_inject.cmake")" > qa-ev/pm_configure.log 2>&1 || rc=$?
+          rc=${rc:-0}; grep -E "QA pm probe|Error" qa-ev/pm_configure.log || true; test $rc -eq 0
+          cp build-qapm/qa_pm_config.txt qa-ev/
+          rc=0; cmake --build build-qapm --target qa_pm_probe -j4 > qa-ev/pm_build.log 2>&1 || rc=$?; tail -5 qa-ev/pm_build.log; test $rc -eq 0
+          cp build-qapm/qa_pm_probe.exe qa-bin/
+      - name: Package-manager scenarios (import / verify / resolve / tamper / remove; module loaded from the store)
+        id: pm
+        continue-on-error: true
+        run: |
+          $w = (Get-Location).Path
+          python $env:QA/tools/qa_pm_run.py "$w\qa-bin\qa_pm_probe.exe" "$w\qa-bin\qa_sub_host.exe" "$w\qa-work" "$w\qa-cases" "$w\qa-out" "$w\qa-pm"
+          if ($LASTEXITCODE -ne 0) { throw "package-manager scenarios reported FAIL" }
+      - name: Outcomes + bundle
+        if: always()
+        run: |
+          @("native=${{ steps.native.outcome }}", "plan=${{ steps.plan.outcome }}", "reverse=${{ steps.rev.outcome }}", "clean=${{ steps.clean.outcome }}",
+            "pm_build=${{ steps.pmbuild.outcome }}", "pm=${{ steps.pm.outcome }}") | Tee-Object qa-ev/step_outcomes.txt
+          Remove-Item -Force qa-cases\inputs\big.srt -ErrorAction SilentlyContinue
+          Get-ChildItem qa-bin -File | Get-FileHash -Algorithm SHA256 | ForEach-Object { "$($_.Hash.ToLower())  $(Split-Path $_.Path -Leaf)" } | Tee-Object qa-ev/qa_bin_sha256.txt
+          if (Test-Path qa-pm) { Get-ChildItem qa-pm -Directory | Where-Object { $_.Name -like "root*" -or $_.Name -eq "tampered" } | Remove-Item -Recurse -Force }
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with:
+          name: phase06-qa-subtitle-windows-${{ github.run_attempt }}
+          path: |
+            qa-ev/
+            qa-out/
+            qa-out-native/
+            qa-out-rev/
+            qa-pm/
+            qa-cases/
+            qa-bin/
+          retention-days: 30
+
+  check:
+    name: Independent output check (Linux, hash-pinned contract toolchain) + contact sheets
+    needs: windows-qa
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
+        with:
+          name: phase06-qa-subtitle-windows-${{ github.run_attempt }}
+          path: win
+      - name: Toolchain (hash-pinned contract requirements)
+        run: |
+          python3 -m venv .venv
+          .venv/bin/pip install --disable-pip-version-check --no-deps --require-hashes --only-binary=:all: -r tools/contracts/requirements.txt
+      - name: qa_check
+        id: chk
+        continue-on-error: true
+        run: |
+          mkdir -p rep
+          cp -r win/qa-out-native/native.txt win/qa-out/ 2>/dev/null || true
+          .venv/bin/python $QA/tools/qa_check.py win/qa-cases win/qa-out --rev win/qa-out-rev --pm win/qa-pm --report rep/qa_report.json --text rep/qa_report.txt | tee rep/qa_check_console.txt
+          test ${PIPESTATUS[0]} -eq 0
+      - name: Contact sheets (visual typography review)
+        if: always()
+        run: |
+          O=win/qa-out
+          python3 $QA/tools/qa_sheet.py rep/sheet_words.png 4 480 $O/t_word_*.png
+          python3 $QA/tools/qa_sheet.py rep/sheet_bidi.png 3 640 $(ls $O/t_bidi_*_0.png $O/t_bidi_*_2.png 2>/dev/null | sort)
+          python3 $QA/tools/qa_sheet.py rep/sheet_wrap_alpha.png 3 480 $O/t_wrap_*.png $O/t_alpha_*.png $O/t_custom.png $O/r01.png $O/r05*.png
+          python3 $QA/tools/qa_sheet.py rep/sheet_templates.png 4 480 $O/m_*_1500000.png $O/s_*.png
+          python3 $QA/tools/qa_sheet.py rep/sheet_long.png 2 960 $O/t_long_*.png
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with:
+          name: phase06-qa-subtitle-report-${{ github.run_attempt }}
+          path: rep/
+          retention-days: 30
+      - name: Gate (QA findings are reported in REVIEW.md; this job only fails on checker FAILs)
+        run: test "${{ steps.chk.outcome }}" = "success"

@@ -47,10 +47,10 @@ transitions) and any unrestricted command, filesystem, SQL, network, MCP or UI-a
 | 6 | `onboarding.get_checklist` | Product help and onboarding | NEW | 04 | Local | Read | HOME-01 onboarding checklist / AUTH-04 |
 | 7 | `ui.start_walkthrough` | Product help and onboarding | NEW | 04 | Local | Navigate | Help article steps (same data) |
 | 8 | `ui.navigate` | Navigation and context inspection | NEW | 04 | Local | Navigate | Sidebar / links on the target route |
-| 9 | `context.get_surface` | Navigation and context inspection | NEW | 04 | Local; | Read | — |
-| 10 | `capability.list` | Navigation and context inspection | NEW | 04 | Local; | Read | SET-02 Packages; OV-05 |
+| 9 | `context.get_surface` | Navigation and context inspection | NEW | 04 | Local | Read | — |
+| 10 | `capability.list` | Navigation and context inspection | NEW | 04 | Local | Read | SET-02 Packages; OV-05 |
 | 11 | `job.list` | Navigation and context inspection | NEW | 04 | Local | Read | OV-03 Job Center |
-| 12 | `job.cancel` | Navigation and context inspection | NEW | 04 | Local | Read | OV-03 Cancel; card Cancel |
+| 12 | `job.cancel` | Navigation and context inspection | NEW | 04 | Local | Control | OV-03 Cancel; card Cancel |
 | 13 | `content.get` | Navigation and context inspection | NEW | 04 | Server | Read | PLAN-04 work/content/:id |
 | 14 | `brand.get_profile` | Brand and approved memory | EXISTING (#42) | 04 | Server | Read | BRAND-01 |
 | 15 | `memory.search` | Brand and approved memory | EXISTING (#42) | 04 | Server | Read | BRAND-03 |
@@ -299,7 +299,7 @@ transitions) and any unrestricted command, filesystem, SQL, network, MCP or UI-a
 | Result | `{requested: bool, state}` |
 | Execution location | Local (bbf_jobs_cancel_id) |
 | Required module / version | Core |
-| Effect | Read |
+| Effect | Control (cancel own Agent job; no data change) |
 | Authorisation / approval | Only jobs of the same action/scope; the model cannot cancel unrelated jobs |
 | Availability discovery | Job queued/running |
 | Job / cancel / retry | Idempotent request |

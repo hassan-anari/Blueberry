@@ -1,0 +1,213 @@
+-- step 1: offline startup: compose mode, no network, signed out, local workspace usable
+-- step 2: sign-in while the server is unreachable: ERROR offline, local work unaffected, grant released
+-- step 3: register two accounts through the account ops (operator invitations, verification mail)
+Traceback (most recent call last):
+  File "/workspace/work/Blueberry/tests/e2e/harness.py", line 100, in <module>
+    main(sys.argv[1:])
+  File "/workspace/work/Blueberry/tests/e2e/harness.py", line 66, in main
+    assert r.status_code == 204, r.text
+           ^^^^^^^^^^^^^^^^^^^^
+AssertionError: Forbidden
+
+Traceback (most recent call last):
+  File "/workspace/work/Blueberry/tests/e2e/harness.py", line 100, in <module>
+    main(sys.argv[1:])
+  File "/workspace/work/Blueberry/tests/e2e/harness.py", line 66, in main
+    assert r.status_code == 204, r.text
+           ^^^^^^^^^^^^^^^^^^^^
+AssertionError: Forbidden
+
+  harness failed: verify e2e-a-65d874cf7370865f@example.test -> 
+FAIL /workspace/work/Blueberry/tests/e2e/test_e2e_backend.c:198 !strcmp(H("verify %s", email_a), "verified")
+  harness failed: verify e2e-b-65d874cf7370865f@example.test -> 
+FAIL /workspace/work/Blueberry/tests/e2e/test_e2e_backend.c:202 !strcmp(H("verify %s", email_b), "verified")
+-- step 4: wrong password: credentials_invalid, nothing kept
+-- step 5: sign in account A
+FAIL /workspace/work/Blueberry/tests/e2e/test_e2e_backend.c:211 wait_state(BBF_ACCT_SIGNED_IN, 20000)
+FAIL /workspace/work/Blueberry/tests/e2e/test_e2e_backend.c:213 has(j, email_a)
+FAIL /workspace/work/Blueberry/tests/e2e/test_e2e_backend.c:215 bb_online_account(g_on, acct_a, ten) == 1 && strlen(acct_a) == 36 && strlen(ten) == 36
+-- step 6: workspace and two brands through the workspace ops; content in each brand
+-- step 7: explicit link -> sync round: durable outbox, every op exactly acknowledged
+Traceback (most recent call last):
+  File "/workspace/work/Blueberry/tests/e2e/harness.py", line 100, in <module>
+    main(sys.argv[1:])
+  File "/workspace/work/Blueberry/tests/e2e/harness.py", line 83, in main
+    tok = login(email)["access_token"]
+          ^^^^^^^^^^^^
+  File "/workspace/work/Blueberry/tests/e2e/harness.py", line 45, in login
+    r.raise_for_status()
+  File "/workspace/work/venv/lib/python3.12/site-packages/httpx/_models.py", line 829, in raise_for_status
+    raise HTTPStatusError(message, request=request, response=self)
+httpx.HTTPStatusError: Client error '403 Forbidden' for url 'http://127.0.0.1:8000/api/v1/auth/login'
+For more information check: https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/403
+Traceback (most recent call last):
+  File "/workspace/work/Blueberry/tests/e2e/harness.py", line 100, in <module>
+    main(sys.argv[1:])
+  File "/workspace/work/Blueberry/tests/e2e/harness.py", line 83, in main
+    tok = login(email)["access_token"]
+          ^^^^^^^^^^^^
+  File "/workspace/work/Blueberry/tests/e2e/harness.py", line 45, in login
+    r.raise_for_status()
+  File "/workspace/work/venv/lib/python3.12/site-packages/httpx/_models.py", line 829, in raise_for_status
+    raise HTTPStatusError(message, request=request, response=self)
+httpx.HTTPStatusError: Client error '403 Forbidden' for url 'http://127.0.0.1:8000/api/v1/auth/login'
+For more information check: https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/403
+Traceback (most recent call last):
+  File "/workspace/work/Blueberry/tests/e2e/harness.py", line 100, in <module>
+    main(sys.argv[1:])
+  File "/workspace/work/Blueberry/tests/e2e/harness.py", line 83, in main
+    tok = login(email)["access_token"]
+          ^^^^^^^^^^^^
+  File "/workspace/work/Blueberry/tests/e2e/harness.py", line 45, in login
+    r.raise_for_status()
+  File "/workspace/work/venv/lib/python3.12/site-packages/httpx/_models.py", line 829, in raise_for_status
+    raise HTTPStatusError(message, request=request, response=self)
+httpx.HTTPStatusError: Client error '403 Forbidden' for url 'http://127.0.0.1:8000/api/v1/auth/login'
+For more information check: https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/403
+  link: BBF_E_STATE sign in first
+FAIL /workspace/work/Blueberry/tests/e2e/test_e2e_backend.c:241 lrc == BBF_OK
+  last error: email_unverified
+FAIL /workspace/work/Blueberry/tests/e2e/test_e2e_backend.c:246 has(j, "\"kind\":\"online\"") && has(j, acct_a)
+FAIL /workspace/work/Blueberry/tests/e2e/test_e2e_backend.c:248 outbox_count(g_ctx->workspace, "pending") >= 3
+FAIL /workspace/work/Blueberry/tests/e2e/test_e2e_backend.c:249 bb_online_sync_now(g_on, &e) == BBF_OK
+  sync: {"mode":"local","state":"local_only","pending_ops":0,"conflicts":0,"last_sync":null,"reason":""}
+FAIL /workspace/work/Blueberry/tests/e2e/test_e2e_backend.c:253 has(j, "\"mode\":\"online\"") && has(j, "\"state\":\"idle\"") && has(j, "\"pending_ops\":0")
+FAIL /workspace/work/Blueberry/tests/e2e/test_e2e_backend.c:255 outbox_count(g_ctx->workspace, "succeeded") >= 5 && outbox_count(g_ctx->workspace, "unknown") == 0
+FAIL /workspace/work/Blueberry/tests/e2e/test_e2e_backend.c:257 rev == 1 && srev == 1 && !strcmp(sha, ssha)
+  harness failed: server-head e2e-a-65d874cf7370865f@example.test content_item a41c1062-186c-4620-ba88-dee053abacf5 -> 
+FAIL /workspace/work/Blueberry/tests/e2e/test_e2e_backend.c:261 has(H("server-head %s content_item %s", email_a, c1), want)
+  harness failed: server-head e2e-a-65d874cf7370865f@example.test content_item 4b9c0799-423f-4251-96db-2519ae83162b -> 
+FAIL /workspace/work/Blueberry/tests/e2e/test_e2e_backend.c:264 has(H("server-head %s content_item %s", email_a, c2), want)
+  harness failed: server-head e2e-b-65d874cf7370865f@example.test content_item a41c1062-186c-4620-ba88-dee053abacf5 -> 
+FAIL /workspace/work/Blueberry/tests/e2e/test_e2e_backend.c:266 has(H("server-head %s content_item %s", email_b, c1), "\"status\": 404")
+-- step 8: second device updates an item; the next round pulls it (fast-forward, exact)
+Traceback (most recent call last):
+  File "/workspace/work/Blueberry/tests/e2e/harness.py", line 100, in <module>
+    main(sys.argv[1:])
+  File "/workspace/work/Blueberry/tests/e2e/harness.py", line 70, in main
+    tok = login(email)["access_token"]
+          ^^^^^^^^^^^^
+  File "/workspace/work/Blueberry/tests/e2e/harness.py", line 45, in login
+    r.raise_for_status()
+  File "/workspace/work/venv/lib/python3.12/site-packages/httpx/_models.py", line 829, in raise_for_status
+    raise HTTPStatusError(message, request=request, response=self)
+httpx.HTTPStatusError: Client error '403 Forbidden' for url 'http://127.0.0.1:8000/api/v1/auth/login'
+For more information check: https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/403
+  harness failed: remote-update e2e-a-65d874cf7370865f@example.test content_item a41c1062-186c-4620-ba88-dee053abacf5 title remote-title -> 
+FAIL /workspace/work/Blueberry/tests/e2e/test_e2e_backend.c:270 has(H("remote-update %s content_item %s title remote-title", email_a, c1), "\"rev\": 2")
+FAIL /workspace/work/Blueberry/tests/e2e/test_e2e_backend.c:271 bb_online_sync_now(g_on, &e) == BBF_OK && idle(60000)
+FAIL /workspace/work/Blueberry/tests/e2e/test_e2e_backend.c:273 has(j, "remote-title") && jnum(j, "rev") == 2
+-- step 9: approval bound to the displayed RevisionRef; a pulled revision makes it stale
+Traceback (most recent call last):
+  File "/workspace/work/Blueberry/tests/e2e/harness.py", line 100, in <module>
+    main(sys.argv[1:])
+  File "/workspace/work/Blueberry/tests/e2e/harness.py", line 70, in main
+    tok = login(email)["access_token"]
+          ^^^^^^^^^^^^
+  File "/workspace/work/Blueberry/tests/e2e/harness.py", line 45, in login
+    r.raise_for_status()
+  File "/workspace/work/venv/lib/python3.12/site-packages/httpx/_models.py", line 829, in raise_for_status
+    raise HTTPStatusError(message, request=request, response=self)
+httpx.HTTPStatusError: Client error '403 Forbidden' for url 'http://127.0.0.1:8000/api/v1/auth/login'
+For more information check: https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/403
+  harness failed: remote-update e2e-a-65d874cf7370865f@example.test content_item a41c1062-186c-4620-ba88-dee053abacf5 title changed-after-approval -> 
+FAIL /workspace/work/Blueberry/tests/e2e/test_e2e_backend.c:288 has(H("remote-update %s content_item %s title changed-after-approval", email_a, c1), "\"rev\": 3")
+FAIL /workspace/work/Blueberry/tests/e2e/test_e2e_backend.c:289 bb_online_sync_now(g_on, &e) == BBF_OK && idle(60000)
+FAIL /workspace/work/Blueberry/tests/e2e/test_e2e_backend.c:290 bbf_approval_check_ref(g_ctx->workspace, &sc1, appr, &bound, &e) == BBF_E_CONFLICT
+-- step 10: concurrent edit: conflict kept, local data untouched, explicit keep_local resolution syncs
+Traceback (most recent call last):
+  File "/workspace/work/Blueberry/tests/e2e/harness.py", line 100, in <module>
+    main(sys.argv[1:])
+  File "/workspace/work/Blueberry/tests/e2e/harness.py", line 70, in main
+    tok = login(email)["access_token"]
+          ^^^^^^^^^^^^
+  File "/workspace/work/Blueberry/tests/e2e/harness.py", line 45, in login
+    r.raise_for_status()
+  File "/workspace/work/venv/lib/python3.12/site-packages/httpx/_models.py", line 829, in raise_for_status
+    raise HTTPStatusError(message, request=request, response=self)
+httpx.HTTPStatusError: Client error '403 Forbidden' for url 'http://127.0.0.1:8000/api/v1/auth/login'
+For more information check: https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/403
+Traceback (most recent call last):
+  File "/workspace/work/Blueberry/tests/e2e/harness.py", line 100, in <module>
+    main(sys.argv[1:])
+  File "/workspace/work/Blueberry/tests/e2e/harness.py", line 83, in main
+    tok = login(email)["access_token"]
+          ^^^^^^^^^^^^
+  File "/workspace/work/Blueberry/tests/e2e/harness.py", line 45, in login
+    r.raise_for_status()
+  File "/workspace/work/venv/lib/python3.12/site-packages/httpx/_models.py", line 829, in raise_for_status
+    raise HTTPStatusError(message, request=request, response=self)
+httpx.HTTPStatusError: Client error '403 Forbidden' for url 'http://127.0.0.1:8000/api/v1/auth/login'
+For more information check: https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/403
+  harness failed: remote-update e2e-a-65d874cf7370865f@example.test content_item a41c1062-186c-4620-ba88-dee053abacf5 title remote-concurrent -> 
+FAIL /workspace/work/Blueberry/tests/e2e/test_e2e_backend.c:302 has(H("remote-update %s content_item %s title remote-concurrent", email_a, c1), "\"rev\": 4")
+FAIL /workspace/work/Blueberry/tests/e2e/test_e2e_backend.c:303 bb_online_sync_now(g_on, &e) == BBF_OK && idle(60000)
+FAIL /workspace/work/Blueberry/tests/e2e/test_e2e_backend.c:308 has(j, "\"state\":\"conflict\"") && has(j, "\"conflicts\":1")
+FAIL /workspace/work/Blueberry/tests/e2e/test_e2e_backend.c:312 strlen(cf) == 36 && has(cl, "\"remote_rev\":4")
+FAIL /workspace/work/Blueberry/tests/e2e/test_e2e_backend.c:314 bbf_conflict_resolve(g_ctx->workspace, &sc1, cf, "keep_local", NULL, &rr, op, &e) == BBF_OK && rr.rev == 5
+FAIL /workspace/work/Blueberry/tests/e2e/test_e2e_backend.c:315 bb_online_sync_now(g_on, &e) == BBF_OK && idle(60000)
+  harness failed: server-head e2e-a-65d874cf7370865f@example.test content_item a41c1062-186c-4620-ba88-dee053abacf5 -> 
+FAIL /workspace/work/Blueberry/tests/e2e/test_e2e_backend.c:316 has(H("server-head %s content_item %s", email_a, c1), "\"rev\": 5")
+FAIL /workspace/work/Blueberry/tests/e2e/test_e2e_backend.c:318 has(j, "\"state\":\"idle\"") && has(j, "\"conflicts\":0")
+-- step 11: a push cancelled in flight is `unknown`, never obsolete; /sync/reconcile settles it exactly
+Traceback (most recent call last):
+  File "/workspace/work/Blueberry/tests/e2e/harness.py", line 100, in <module>
+    main(sys.argv[1:])
+  File "/workspace/work/Blueberry/tests/e2e/harness.py", line 83, in main
+    tok = login(email)["access_token"]
+          ^^^^^^^^^^^^
+  File "/workspace/work/Blueberry/tests/e2e/harness.py", line 45, in login
+    r.raise_for_status()
+  File "/workspace/work/venv/lib/python3.12/site-packages/httpx/_models.py", line 829, in raise_for_status
+    raise HTTPStatusError(message, request=request, response=self)
+httpx.HTTPStatusError: Client error '403 Forbidden' for url 'http://127.0.0.1:8000/api/v1/auth/login'
+For more information check: https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/403
+FAIL /workspace/work/Blueberry/tests/e2e/test_e2e_backend.c:330 bb_online_sync_now(g_on, &e) == BBF_OK
+FAIL /workspace/work/Blueberry/tests/e2e/test_e2e_backend.c:341 cancelled
+FAIL /workspace/work/Blueberry/tests/e2e/test_e2e_backend.c:344 outbox_count(g_ctx->workspace, "unknown") + outbox_count(g_ctx->workspace, "succeeded") >= 1
+  after cancel: unknown=0
+FAIL /workspace/work/Blueberry/tests/e2e/test_e2e_backend.c:346 outbox_count(g_ctx->workspace, "unknown") >= 1
+FAIL /workspace/work/Blueberry/tests/e2e/test_e2e_backend.c:348 has(j, "\"pending_ops\":") && !has(j, "\"pending_ops\":0")
+FAIL /workspace/work/Blueberry/tests/e2e/test_e2e_backend.c:359 found
+FAIL /workspace/work/Blueberry/tests/e2e/test_e2e_backend.c:361 bb_online_sync_now(g_on, &e) == BBF_OK && idle(60000)
+FAIL /workspace/work/Blueberry/tests/e2e/test_e2e_backend.c:364 srev == rev && !strcmp(sha, ssha)
+  harness failed: server-head e2e-a-65d874cf7370865f@example.test content_item 4b9c0799-423f-4251-96db-2519ae83162b -> 
+FAIL /workspace/work/Blueberry/tests/e2e/test_e2e_backend.c:368 has(H("server-head %s content_item %s", email_a, c2), want)
+-- step 12: server retention passes the cursor: 409 snapshot_required -> snapshot, data converges
+Traceback (most recent call last):
+  File "/workspace/work/Blueberry/tests/e2e/harness.py", line 100, in <module>
+    main(sys.argv[1:])
+  File "/workspace/work/Blueberry/tests/e2e/harness.py", line 70, in main
+    tok = login(email)["access_token"]
+          ^^^^^^^^^^^^
+  File "/workspace/work/Blueberry/tests/e2e/harness.py", line 45, in login
+    r.raise_for_status()
+  File "/workspace/work/venv/lib/python3.12/site-packages/httpx/_models.py", line 829, in raise_for_status
+    raise HTTPStatusError(message, request=request, response=self)
+httpx.HTTPStatusError: Client error '403 Forbidden' for url 'http://127.0.0.1:8000/api/v1/auth/login'
+For more information check: https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/403
+  harness failed: remote-update e2e-a-65d874cf7370865f@example.test content_item 4b9c0799-423f-4251-96db-2519ae83162b title after-purge -> 
+FAIL /workspace/work/Blueberry/tests/e2e/test_e2e_backend.c:375 has(H("remote-update %s content_item %s title after-purge", email_a, c2), "\"rev\"")
+FAIL /workspace/work/Blueberry/tests/e2e/test_e2e_backend.c:376 bb_online_sync_now(g_on, &e) == BBF_OK && idle(60000)
+FAIL /workspace/work/Blueberry/tests/e2e/test_e2e_backend.c:378 has(j, "after-purge")
+  sync state after snapshot: {"workspace_id":"c561df7a-e50f-4ec3-b7af-043d1b65caf5","link_state":"local","account_id":null,"tenant_id":null,"device_id":null,"cursor":null,"snapshot_state":"none","snapshot_watermark":null,"paused_reason":null,"outbox":{},"quarantined":0,"remote_cached":0}
+-- step 13: scope event stream: live after the snapshot; a second-device change arrives as sync.changed and is pulled
+Traceback (most recent call last):
+  File "/workspace/work/Blueberry/tests/e2e/harness.py", line 100, in <module>
+    main(sys.argv[1:])
+  File "/workspace/work/Blueberry/tests/e2e/harness.py", line 70, in main
+    tok = login(email)["access_token"]
+          ^^^^^^^^^^^^
+  File "/workspace/work/Blueberry/tests/e2e/harness.py", line 45, in login
+    r.raise_for_status()
+  File "/workspace/work/venv/lib/python3.12/site-packages/httpx/_models.py", line 829, in raise_for_status
+    raise HTTPStatusError(message, request=request, response=self)
+httpx.HTTPStatusError: Client error '403 Forbidden' for url 'http://127.0.0.1:8000/api/v1/auth/login'
+For more information check: https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/403
+FAIL /workspace/work/Blueberry/tests/e2e/test_e2e_backend.c:387 bb_online_stream_start(g_on, &e) == BBF_OK
+  stream: {"mode":"disconnected","on":false,"last_seq":-1,"resets":0,"snapshots":0,"applied":0,"reason":""}
+FAIL /workspace/work/Blueberry/tests/e2e/test_e2e_backend.c:399 has(sj, "\"mode\":\"live\"")
+  harness failed: remote-update e2e-a-65d874cf7370865f@example.test content_item 4b9c0799-423f-4251-96db-2519ae83162b title via-stream -> 
+FAIL /workspace/work/Blueberry/tests/e2e/test_e2e_backend.c:401 has(H("remote-update %s content_item %s title via-stream", email_a, c2), "\"rev\"")
+FAIL /workspace/work/Blueberry/tests/e2e/test_e2e_backend.c:411 has(j, "via-stream")
+-- step 14: account export: server job -> download intent -> size/sha256-verified download

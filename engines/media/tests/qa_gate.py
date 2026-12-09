@@ -28,7 +28,9 @@ def c(name, ok, detail):
 runs = summ["steps"]["cancel"]["runs"]
 okc = sum(1 for r in runs if r.get("outcome") == "ok")
 c("R1 video cancellation", okc == len(runs) and len(runs) >= 16, f"{okc}/{len(runs)} ok; counts {summ['steps']['cancel']['counts']}")
-c("R2 frame-exact seek (Q12)", tests["Q12"]["result"] == "PASS", tests["Q12"]["detail"][:600])
+q12 = tests["Q12"]["detail"]
+need = ("luma_hevc_ra.mp4: 100/100", "luma_hevc_opengop_x265.mp4: 100/100", "luma_bframes_x264.mp4: 100/100")
+c("R2 frame-exact seek (Q12)", tests["Q12"]["result"] == "PASS" and all(n in q12 for n in need), q12[:600])
 c("R3 long gap timeline (Q10)", tests["Q10"]["result"] == "PASS", tests["Q10"]["detail"][:600])
 perf = {}
 for p in summ["steps"]["perf"]:

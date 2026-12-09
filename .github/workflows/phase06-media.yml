@@ -11,7 +11,8 @@ name: phase06-media
 #             committed here) against this run's clean bundle: QA host built with MSVC, QA fixtures, run_qa.py, then the
 #             remediation gate engines/media/tests/qa_gate.py (PH06-G02 R1-R5 acceptance from QA_REPORT.md section 7).
 #             Validation copy adaptations (documented, engines/media/tests/qa_adapt.py): A1 printf argument evaluation
-#             order in cmd_vcancel (MSVC right-to-left -> NULL dereference in the QA host), A2 module version 1.0.1
+#             order in cmd_vcancel (MSVC right-to-left -> NULL dereference in the QA host), A2 module version 1.0.1,
+#             A3 kvazaar cpuid=0 fallback variants in the QA fixture generator (AVX2 crash on Intel runners)
 # No production signing, no release, no deployment, no activation in the product host.
 # Runs on pushes to the engine branch (the Draft PR shows the head commit's checks); no duplicate pull_request run.
 on:

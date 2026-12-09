@@ -56,7 +56,16 @@ class Stop(Exception):
         self.kind = kind        # cancelled | fenced | deadline
 
 
-@jobs.handler("agent.run")
+def on_job_exhausted(conn, job) -> None:
+    """The job reaper (Phase 03 R3) finalised this run's job after its last allowed attempt lost its lease, so no
+    dispatch will ever recover the run. Close the run in the same transaction with the restart-recovery outcome
+    (uncertain tool effect -> unknown; otherwise failed, partial output preserved), never continuing generation."""
+    w = Worker(None, str(job["payload"]["run_id"]))
+    w.account_id = str(job["account_id"])
+    w.finalize_exhausted(conn)
+
+
+@jobs.handler("agent.run", on_exhausted=on_job_exhausted)
 def handle(ctx: jobs.JobContext, job) -> dict | None:
     Worker(ctx, str(job["payload"]["run_id"])).execute()
     return None
@@ -169,6 +178,30 @@ class Worker:
                                                         "generation interrupted; partial output preserved"))
                 return None
             return run
+
+    def finalize_exhausted(self, conn) -> None:
+        """See on_job_exhausted. Takes the fence (lease_token) so a zombie dispatch can no longer write."""
+        run = db.one(conn, "SELECT * FROM agent_runs WHERE id=:r FOR UPDATE", r=self.run_id)
+        if run is None or run["state"] in runs.TERMINAL or run["state"] in ("unknown", "waiting_approval"):
+            return
+        db.exec_(conn, "UPDATE agent_runs SET lease_token=:t WHERE id=:r", t=self.token, r=self.run_id)
+        self.run = db.one(conn, "SELECT * FROM agent_runs WHERE id=:r", r=self.run_id)
+        self.conv = db.one(conn, "SELECT * FROM agent_conversations WHERE id=:c", c=self.run["conversation_id"])
+        if self.run["output_message_id"] is not None:
+            self._load_output(conn)
+        if run["state"] == "cancel_requested":
+            self._finish_in(conn, "cancelled", None)
+            return
+        db.exec_(conn, "UPDATE agent_provider_attempts SET state='interrupted', finished_at=:n "
+                       "WHERE run_id=:r AND state='started'", n=utcnow(), r=self.run_id)
+        if db.one(conn, "SELECT 1 AS x FROM agent_tool_executions WHERE run_id=:r AND status='started'", r=self.run_id):
+            db.exec_(conn, "UPDATE agent_tool_executions SET status='unknown', reason='worker_lost', finished_at=:n "
+                           "WHERE run_id=:r AND status='started'", n=utcnow(), r=self.run_id)
+            self._finish_in(conn, "unknown", problem("service_unavailable", None,
+                                                     "tool effect outcome unknown; reconciliation required"))
+            return
+        self._finish_in(conn, "failed", problem("service_unavailable", None,
+                                                "generation interrupted; dispatch attempts exhausted"))
 
     def _open_output(self, conn) -> None:
         inp = db.one(conn, "SELECT * FROM agent_messages WHERE id=:m", m=self.run["input_message_id"])

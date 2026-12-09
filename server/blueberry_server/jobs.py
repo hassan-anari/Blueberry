@@ -27,13 +27,18 @@ HANDLERS: dict = {}
 # runs out of attempts it ends in `unknown` (state machine: effect_uncertain; only reconciliation leaves it), never
 # in a "safe" `failed`. Every other kind is idempotent per attempt and fails normally.
 UNCERTAIN_EFFECTS: set[str] = set()
+# Kinds whose domain state must be closed when their job is finalised by the exhaustion reaper (R3) without the
+# handler running again (Phase 04 integration: agent.run). Called in the reaper's job transaction.
+EXHAUSTION_HOOKS: dict = {}
 
 
-def handler(kind: str, *, uncertain_effects: bool = False):
+def handler(kind: str, *, uncertain_effects: bool = False, on_exhausted=None):
     def deco(fn):
         HANDLERS[kind] = fn
         if uncertain_effects:
             UNCERTAIN_EFFECTS.add(kind)
+        if on_exhausted is not None:
+            EXHAUSTION_HOOKS[kind] = on_exhausted
         return fn
     return deco
 
@@ -294,6 +299,9 @@ def reap_exhausted(now: dt.datetime | None = None, limit_: int = 20) -> int:
                 continue
             fields = _terminal_on_exhaustion(cur)
             update(conn, cur["id"], finished_at=utcnow(), lease_owner=None, lease_until=None, **fields)
+            hook = EXHAUSTION_HOOKS.get(cur["kind"])
+            if hook is not None:
+                hook(conn, cur)
             log.warning("job %s exhausted %s attempts after lease expiry -> %s", cur["id"], cur["max_attempts"],
                         fields["state"])
             n += 1

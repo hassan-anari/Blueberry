@@ -78,7 +78,7 @@ jobs:
             src=$(cygpath -m "$GITHUB_WORKSPACE/qa/phase03/combined-integration/tests/qa_int_storage_boundary.c")
             cmd=$(echo "$cmd" | sed -e "s#-o [^ ]*test_storage_sync\.c\.o\(bj\)\?#-o qa_int.obj#" -e "s#-c [^ ]*test_storage_sync\.c\( \|$\)#-c $src #" -e "s#-MF [^ ]*##" -e "s#-MT [^ ]*##" -e "s# -MD # #")
             echo "COMPILE: $cmd"; eval "$cmd"; echo "compile_rc=$?"
-            ln=$(ninja -t commands "$tgt" | tail -1 | tr '\\' '/' | sed -e "s#$obj#qa_int.obj#" -e "s#-o [^ ]*test_storage_sync\(\.exe\)\?#-o qa_int_storage_boundary.exe#" -e "s#-Wl,--dependency-file=[^ ]*##" -e 's#^cmd.exe /C "cd [^&]*&& ##' -e 's# && cd [^&]*"$##' -e 's#^: && ##' -e 's# && :$##')
+            ln=$(ninja -t commands "$tgt" | tail -1 | tr '\\' '/' | sed -e "s#$obj#qa_int.obj#" -e "s#-o [^ ]*test_storage_sync\(\.exe\)\?#-o qa_int_storage_boundary.exe#" -e "s#-Wl,--dependency-file=[^ ]*##" -e 's#^.*cmd\.exe /C "cd [^&]*&& ##' -e 's# && cd [^&]*"$##' -e 's#^: && ##' -e 's# && :$##')
             echo "LINK: $ln"; eval "$ln"; echo "link_rc=$?"
             ./qa_int_storage_boundary.exe; echo "rc=$?"
           } > "$GITHUB_WORKSPACE/evidence/qa_int_storage_boundary.log" 2>&1
@@ -99,5 +99,5 @@ jobs:
           enc() { sed -e ':a;N;$!ba;s/%/%25/g;s/\r//g;s/\n/%0A/g'; }
           echo "::notice title=build::$(grep -cE '^\[[0-9]+/[0-9]+\]' build.log 2>/dev/null) ninja steps; $(tail -1 build.log 2>/dev/null)"
           echo "::notice title=1.4.0 suites (windows-2025)::$(grep -E 'Test +#|tests passed|tests failed|^rc=|app_recovery=|ui_live_services=|abi_layout' evidence/ctest_subset.log | head -30 | enc)"
-          echo "::notice title=E-QA boundary checks (windows-2025)::$(grep -E 'ninja=|tgt=|compile_rc|link_rc|QA-INT|QA-SUMMARY|^rc=|error' evidence/qa_int_storage_boundary.log | head -40 | enc)"
+          echo "::notice title=E-QA boundary checks (windows-2025)::$(grep -E 'LINK:|ninja=|compile_rc|link_rc|QA-INT|QA-SUMMARY|^rc=|error|undefined|cannot find' evidence/qa_int_storage_boundary.log | cut -c1-400 | head -40 | enc)"
           ! grep -q "^rc=[1-9]" evidence/ctest_subset.log evidence/qa_int_storage_boundary.log

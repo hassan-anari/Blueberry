@@ -1,0 +1,1 @@
+qa_delta_a03_suite source=baseline reps=3 pass=0 storm_commit_err=1 storm_refused=10 readonly=1

@@ -1,0 +1,1 @@
+artifact=16303046832 run=48338584588 zip=sha256:99938e84417285780bf1fd30599227470199d92e25291c49ba330081a864db88 exe_sha256=e6a3c28c232b10d33a4c8fe750f5b402a78a3501fd80adb5c1415376f549edd5 version=blueberry 0.2.0-ph02.dev contract=1.3.0 core_api=1 module_abi=1 platform=windows-x64 channel=engineering source=8b32db756265dd732b9a048691b7efa4b4449eea

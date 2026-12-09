@@ -1,0 +1,280 @@
+name: qa-phase03-native-delta02
+# PH03-E03-DELTA02 (QA-owned): targeted independent acceptance of PH03-A04 (QA-D-1 init lock, QA-D-2 observer, ΔO2).
+# Same locked MSYS2 UCRT64 toolchain/flags as phase02-build. Six jobs: candidate (EXE_SHA = 8b32db7), isolated combined
+# (local merge EXE_SHA + STORAGE_SHA, tree pinned to the author's 869f848), negative control (NEG_SHA = 3e276f2), each
+# release + debug-asserts. Gates (candidate/combined): original suites 10/10 NOT reproduced, strict copy PASS, the
+# unchanged A03 delta suite x3, the new delta02 suite (E-1..E-6, QA_REPS=8), author suites; release candidate also the
+# author artifact 16303046832 (digest + exe SHA-256) and exe / artifact exe / PS 5.1 / PS 7 read-only parity.
+# Negative control: delta02 must FAIL (sensitivity), recorded. No signing, no secrets, no deployment, no write permission.
+on:
+  workflow_dispatch:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    branches: ["phase03/native-activation"]
+
+concurrency:
+  group: qa-phase03-native-delta02-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  actions: read   # download the author's release artifact 16261256996 (exact executable) for the parity check
+
+env:
+  PYTHONIOENCODING: utf-8
+  EXE_SHA: 8b32db756265dd732b9a048691b7efa4b4449eea
+  ORIG_SHA: 3e276f2e36bb59652bd4e40e760a5d04d23d0795   # negative control (A03 executable)
+  STORAGE_SHA: aa6727f70318d71e01d7eacc243bce090ec916ed
+  COMBINED_TREE: 869f84881b7c71c70d73dfd8f28f5bf656099f14   # git merge --no-ff EXE_SHA + STORAGE_SHA (author's tree)
+  AUTHOR_ARTIFACT_ID: "16303046832"
+  AUTHOR_EXE_SHA256: e6a3c28c232b10d33a4c8fe750f5b402a78a3501fd80adb5c1415376f549edd5
+
+jobs:
+  windows-x64:
+    name: QA delta02 Windows x64 ${{ matrix.source == 'baseline' && 'negative-3e276f2' || matrix.source }} ${{ matrix.config }}
+    runs-on: windows-2025
+    timeout-minutes: 170
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { config: release, source: exact, build_type: Release, extra: "-DBB_FETCH_DEPS=ON -DBB_ASSERTS=OFF -DBB_FAULT_INJECTION=OFF" }
+          - { config: debug-asserts, source: exact, build_type: Debug, extra: "-DBB_FETCH_DEPS=ON -DBB_ASSERTS=ON -DBB_FAULT_INJECTION=ON" }
+          - { config: release, source: combined, build_type: Release, extra: "-DBB_FETCH_DEPS=ON -DBB_ASSERTS=OFF -DBB_FAULT_INJECTION=OFF" }
+          - { config: debug-asserts, source: combined, build_type: Debug, extra: "-DBB_FETCH_DEPS=ON -DBB_ASSERTS=ON -DBB_FAULT_INJECTION=ON" }
+          - { config: release, source: baseline, build_type: Release, extra: "-DBB_FETCH_DEPS=ON -DBB_ASSERTS=OFF -DBB_FAULT_INJECTION=OFF" }
+          - { config: debug-asserts, source: baseline, build_type: Debug, extra: "-DBB_FETCH_DEPS=ON -DBB_ASSERTS=ON -DBB_FAULT_INJECTION=ON" }
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - name: Git line endings
+        shell: pwsh
+        run: git config --global core.autocrlf false
+      - name: Checkout the source under test
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+        with:
+          ref: ${{ matrix.source == 'baseline' && env.ORIG_SHA || env.EXE_SHA }}
+          fetch-depth: ${{ matrix.source == 'combined' && '0' || '1' }}   # quoted: a bare 0 is falsy in expressions
+      - name: Isolated combined candidate (local merge, never pushed)
+        if: matrix.source == 'combined'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          git fetch --no-tags origin $env:STORAGE_SHA
+          if ($LASTEXITCODE -ne 0) { throw "fetch $env:STORAGE_SHA failed" }
+          git -c user.name=qa-e03 -c user.email=qa-e03@invalid -c core.autocrlf=false merge --no-ff --no-edit $env:STORAGE_SHA
+          if ($LASTEXITCODE -ne 0) { throw "merge conflict" }
+          $t = (git rev-parse 'HEAD^{tree}').Trim()
+          if ($t -ne $env:COMBINED_TREE) { throw "combined tree $t != $env:COMBINED_TREE" }
+          "combined_tree=$t parents=$((git rev-parse HEAD^1).Trim()),$((git rev-parse HEAD^2).Trim())" | Write-Output
+      - name: Checkout the exact QA head (QA tree only)
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          path: qa-head
+          fetch-depth: 1
+      - name: Overlay the QA tree, record SHAs
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $sha = (git rev-parse HEAD).Trim()
+          $want = @{ exact = $env:EXE_SHA; baseline = $env:ORIG_SHA; combined = '' }['${{ matrix.source }}']
+          if ($want -and $sha -ne $want) { throw "checked out $sha, expected $want" }
+          $qa = (git -C qa-head rev-parse HEAD).Trim()
+          if (Test-Path qa/phase03/native-activation) { throw "executable revision already contains qa/phase03/native-activation" }
+          New-Item -ItemType Directory -Force qa/phase03 | Out-Null
+          Copy-Item -Recurse qa-head/qa/phase03/native-activation qa/phase03/native-activation
+          Remove-Item -Recurse -Force qa-head
+          "BB_SHA=$sha" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "QA_HEAD=$qa" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          New-Item -ItemType Directory -Force evidence | Out-Null
+          "source=${{ matrix.source }} source_sha=$sha tree=$((git rev-parse 'HEAD^{tree}').Trim()) qa_head=$qa" | Tee-Object evidence/shas.txt
+          $global:LASTEXITCODE = 0
+      - uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c   # v2.34.0
+        with:
+          msystem: UCRT64
+          release: true
+          update: false
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: msys2-pkg-cache
+          key: msys2-ucrt64-${{ hashFiles('tools/ci/msys2-ucrt64.lock') }}
+      - name: Locked toolchain
+        run: |
+          bash tools/ci/msys2_install_locked.sh tools/ci/msys2-ucrt64.lock msys2-pkg-cache 2>&1 | tail -3
+          { echo "source_sha=$BB_SHA qa_head=$QA_HEAD config=${{ matrix.config }}"; gcc --version | head -1; cmake --version | head -1; } | tee evidence/toolchain.txt
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: deps-cache
+          key: bb-deps-${{ hashFiles('cmake/BBDepsLock.cmake') }}
+      - name: Configure (+ QA delta hook) and build
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=${{ matrix.build_type }} -DBB_WERROR=ON ${{ matrix.extra }} \
+            -DBB_DEPS_DIR="$PWD/deps-cache" -DBB_SOURCE_SHA=$BB_SHA -DCMAKE_EXE_LINKER_FLAGS="-static" \
+            -DCMAKE_PROJECT_INCLUDE="$PWD/qa/phase03/native-activation/qa_delta_hook.cmake" 2>&1 | tail -5
+          cmake --build build -j4 2>&1 | tee evidence/build.log | tail -5
+          for t in qa_e03_delta qa_e03_delta2; do test -f build/$t.exe || { echo "::error::$t not built"; exit 1; }; done
+          sha256sum build/stage/Blueberry/blueberry.exe | tee evidence/exe_sha256.txt
+          echo "author_release_artifact_sha256=$AUTHOR_EXE_SHA256 (separate build; this exe is compiled in this job)" | tee -a evidence/exe_sha256.txt
+      - name: "1. Original independent suites (unchanged): all 10 known defects NOT reproduced"
+        if: matrix.source != 'baseline' && (success() || failure())
+        run: |
+          set +e
+          ctest --test-dir build --output-on-failure -V -L "^qa_native$" 2>&1 | tee evidence/qa_original.log
+          set -e
+          grep -E "QA-SUMMARY|QA-KNOWN|QA-FAIL" evidence/qa_original.log || true
+          n=$(grep -cE "^[0-9]+: QA-KNOWN .* NOT reproduced" evidence/qa_original.log || true)
+          f=$(grep -cE "^[0-9]+: QA-FAIL" evidence/qa_original.log || true)
+          echo "original_not_reproduced=$n original_qa_fail=$f" | tee evidence/original_counts.txt
+          [ "$n" -eq 10 ] || { echo "::error::expected 10 NOT-reproduced markers, got $n"; exit 1; }
+          [ "$f" -eq 0 ] || { echo "::error::original suites report QA-FAIL"; exit 1; }
+          ! grep -qE "^[0-9]+: QA-KNOWN [^ ]+ .*\) reproduced " evidence/qa_original.log || { echo "::error::a known defect still reproduces"; exit 1; }
+          grep -E "QA-SUMMARY suite=qa_e03_n12 pass=[0-9]+ fail=0 known_defects=0 unexpected_ok=4 " evidence/qa_original.log
+          grep -E "QA-SUMMARY suite=qa_e03_n13 pass=[0-9]+ fail=0 known_defects=0 unexpected_ok=6 " evidence/qa_original.log
+      - name: "2. QA strict copy (QA_KNOWN as strict assertion)"
+        if: matrix.source != 'baseline' && (success() || failure())
+        run: |
+          set +e
+          ctest --test-dir build --output-on-failure -V -L "^qa_native_strict$" 2>&1 | tee evidence/qa_strict.log
+          rc=${PIPESTATUS[0]}
+          set -e
+          grep -E "QA-SUMMARY|QA-STRICT-OK|QA-FAIL" evidence/qa_strict.log || true
+          test $rc = 0
+          test "$(grep -cE '^[0-9]+: QA-STRICT-OK' evidence/qa_strict.log)" = "10"
+          for m in qa_n12_toctou=checked qa_n12_loading_window=checked qa_n12_stress=checked qa_n12_busy=checked qa_n12_legacy=checked \
+                   qa_n13_readonly=checked qa_n13_tokens=checked qa_n13_exclusive=checked "qa_n13_partial=checked mode=windows-sharing" \
+                   qa_n13_interrupted=checked qa_n13_wal_prototype=checked qa_n13_preserve=checked; do
+            grep -q "$m" evidence/qa_strict.log || { echo "::error::marker $m missing"; exit 1; }
+          done
+          grep -E "QA-SUMMARY suite=qa_e03_n12 pass=[0-9]+ fail=0 known_defects=0 unexpected_ok=0 verdict=PASS" evidence/qa_strict.log
+          grep -E "QA-SUMMARY suite=qa_e03_n13 pass=[0-9]+ fail=0 known_defects=0 unexpected_ok=0 verdict=PASS" evidence/qa_strict.log
+      - name: "3. Unchanged A03 delta suite D1-D4 x3 (negative control: recorded)"
+        if: success() || failure()
+        continue-on-error: ${{ matrix.source == 'baseline' }}
+        run: |
+          set +e
+          pass=0; : > evidence/qa_delta.log
+          for i in 1 2 3; do
+            echo "=== qa_e03_delta rep $i/3" | tee -a evidence/qa_delta.log
+            ./build/qa_e03_delta.exe >> evidence/qa_delta.log 2>&1; rc=$?
+            echo "=== rep $i rc=$rc" | tee -a evidence/qa_delta.log
+            tail -3 evidence/qa_delta.log | grep -q "QA-SUMMARY suite=qa_e03_delta pass=[0-9]* fail=0 known_defects=0 unexpected_ok=0 verdict=PASS" && [ $rc = 0 ] && pass=$((pass+1))
+          done
+          grep -E "^D-[1-4]|QA-SUMMARY|STORM-|QA-FAIL" evidence/qa_delta.log | sed -E 's/(iter|elapsed_ms|peeks|diagnoses|opens|kills|worst_open_ms)=[0-9.]+/\1=N/g' | sort | uniq -c | sort -rn | head -40
+          grep -E "^D-3|^D-2|D-1 phase=.*final|D-1 phase=.*children" evidence/qa_delta.log | head -60
+          echo "qa_delta_a03_suite source=${{ matrix.source }} reps=3 pass=$pass storm_commit_err=$(grep -c STORM-COMMIT-ERR evidence/qa_delta.log) storm_refused=$(grep -c STORM-REFUSED evidence/qa_delta.log) readonly=$(grep -c 'readonly database' evidence/qa_delta.log)" | tee evidence/delta_summary.txt
+          [ "${{ matrix.source }}" = baseline ] && exit 0
+          test $pass = 3
+      - name: "3b. Delta02 suite E-1..E-6 (QA_REPS=8; negative control must FAIL)"
+        if: success() || failure()
+        run: |
+          set +e
+          QA_REPS=8 ./build/qa_e03_delta2.exe > evidence/qa_delta2.log 2>&1; rc=$?
+          set -e
+          grep -vE "^E-FILE" evidence/qa_delta2.log | grep -E "^E-[0-9]|^E-INFO|QA-SUMMARY|QA-FAIL|^qa_e_|E-OPEN-REFUSED|E-STORM" | sed -E 's/ iter=[0-9]+//' | sort | uniq -c | sort -rn | head -80
+          grep -E "^E-[1-6] |^E-4|^E-3|summary" evidence/qa_delta2.log | head -120
+          ok=$(grep -c "QA-SUMMARY suite=qa_e03_delta2 pass=[0-9]* fail=0 known_defects=0 unexpected_ok=0 verdict=PASS" evidence/qa_delta2.log || true)
+          echo "qa_delta02 source=${{ matrix.source }} rc=$rc pass_summary=$ok e1_ok=$(grep -c '^E-1 phase=.* OK$' evidence/qa_delta2.log) e1_bad=$(grep -c '^E-1 phase=.* BAD$' evidence/qa_delta2.log) e2_ok=$(grep -c '^E-2 schema=.* OK$' evidence/qa_delta2.log) e2_bad=$(grep -c '^E-2 schema=.* BAD$' evidence/qa_delta2.log) storm_commit_err=$(grep -c E-STORM-COMMIT-ERR evidence/qa_delta2.log) storm_refused=$(grep -c E-STORM-REFUSED evidence/qa_delta2.log) open_refused=$(grep -c E-OPEN-REFUSED evidence/qa_delta2.log)" | tee evidence/delta02_summary.txt
+          if [ "${{ matrix.source }}" = baseline ]; then
+            [ "$rc" != 0 ] || { echo "::error::negative control did not fail delta02 (insensitive test)"; exit 1; }
+            exit 0
+          fi
+          [ "$rc" = 0 ] && [ "$ok" = 1 ]
+          for m in qa_e_timing=checked qa_e_readonly_diag=checked qa_e_genuine=checked "qa_e_storm=checked reps=8" "qa_e_migrate=checked reps=8" qa_e_initlock=checked; do
+            grep -q "$m" evidence/qa_delta2.log || { echo "::error::marker $m missing"; exit 1; }
+          done
+          test "$(grep -c '^E-1 phase=.* OK$' evidence/qa_delta2.log)" = 32
+          test "$(grep -c '^E-2 schema=.* OK$' evidence/qa_delta2.log)" = 16
+      - name: "4. Author regression suites (all but heavy, re-run on this runner)"
+        if: matrix.source != 'baseline' && (success() || failure())
+        run: |
+          set +e
+          ctest --test-dir build --output-on-failure -LE "^qa_native(_strict|_delta|_delta2)?$|heavy" 2>&1 | tee evidence/author.log
+          rc=${PIPESTATUS[0]}
+          set -e
+          grep -E "tests passed|Failed|\*\*\*" evidence/author.log | tail -30
+          test $rc = 0
+      - name: Profiles for the parity check
+        if: matrix.config == 'release' && matrix.source == 'exact' && (success() || failure())
+        run: |
+          Q=$(cygpath -w "$RUNNER_TEMP/qa-profiles"); D=$(cygpath -w "$RUNNER_TEMP/qa-delta-profiles"); A=$(cygpath -w "$RUNNER_TEMP/a03-profiles")
+          ./build/qa_e03_n13.exe --make-profiles "$Q" | tee evidence/profiles_expected.txt
+          ./build/qa_e03_delta.exe --make-profiles "$D" | tee -a evidence/profiles_expected.txt
+          ./build/tests/packages/test_pkg_setaside_crash.exe --make-profiles "$A" | tee -a evidence/profiles_expected.txt
+          cp build/stage/Blueberry/blueberry.exe "$RUNNER_TEMP/qa-blueberry.exe"
+      - name: Author release artifact (exact executable, digest-checked)
+        if: matrix.config == 'release' && matrix.source == 'exact' && (success() || failure())
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $d = Join-Path $env:RUNNER_TEMP 'author-art'
+          New-Item -ItemType Directory -Force $d | Out-Null
+          $meta = gh api "repos/${{ github.repository }}/actions/artifacts/$env:AUTHOR_ARTIFACT_ID" | ConvertFrom-Json
+          if ($meta.workflow_run.head_sha -ne $env:EXE_SHA) { throw "artifact built from $($meta.workflow_run.head_sha)" }
+          Invoke-WebRequest -Uri "https://api.github.com/repos/${{ github.repository }}/actions/artifacts/$env:AUTHOR_ARTIFACT_ID/zip" `
+            -Headers @{ Authorization = "Bearer $env:GH_TOKEN"; Accept = 'application/vnd.github+json' } -OutFile (Join-Path $d 'a.zip')
+          $zd = (Get-FileHash (Join-Path $d 'a.zip') -Algorithm SHA256).Hash.ToLower()
+          if ("sha256:$zd" -ne $meta.digest) { throw "artifact zip digest $zd != $($meta.digest)" }
+          Expand-Archive (Join-Path $d 'a.zip') (Join-Path $d 'x')
+          Get-ChildItem (Join-Path $d 'x\dist') -Filter *.zip | ForEach-Object { Expand-Archive $_.FullName (Join-Path $d 'y') }
+          $exe = Get-ChildItem (Join-Path $d 'y') -Recurse -Filter blueberry.exe | Select-Object -First 1
+          $h = (Get-FileHash $exe.FullName -Algorithm SHA256).Hash.ToLower()
+          if ($h -ne $env:AUTHOR_EXE_SHA256) { throw "author blueberry.exe SHA-256 $h" }
+          Copy-Item $exe.FullName (Join-Path $env:RUNNER_TEMP 'author-blueberry.exe')
+          $v = & (Join-Path $env:RUNNER_TEMP 'author-blueberry.exe') --version
+          "artifact=$env:AUTHOR_ARTIFACT_ID run=$($meta.workflow_run.id) zip=$($meta.digest) exe_sha256=$h version=$v" | Tee-Object evidence/author_artifact.txt
+      - name: "5. Read-only parity (blueberry.exe built here + author artifact exe, Windows PowerShell 5.1, PowerShell 7)"
+        if: matrix.config == 'release' && matrix.source == 'exact' && (success() || failure())
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $script = (Resolve-Path 'docs/development/phase03/agents/D-PACKAGES/n13_profile_diagnose.ps1').Path
+          $exes = @((Join-Path $env:RUNNER_TEMP 'qa-blueberry.exe'), (Join-Path $env:RUNNER_TEMP 'author-blueberry.exe'))
+          function Snap($p) { Get-ChildItem -LiteralPath $p -Recurse -Force | Sort-Object FullName | ForEach-Object {
+              if ($_.PSIsContainer) { "$($_.FullName)|dir" } else { "$($_.FullName)|$($_.Length)|$($_.LastWriteTimeUtc.Ticks)|$((Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash)" } } }
+          $bad = 0; $n = 0
+          $out = New-Object System.Collections.ArrayList
+          foreach ($set in @('qa-profiles', 'qa-delta-profiles', 'a03-profiles')) {
+            $root = Join-Path $env:RUNNER_TEMP $set
+            foreach ($line in Get-Content (Join-Path $root 'expected.txt')) {
+              if (-not $line.Trim()) { continue }
+              $case, $expect, $allowed = $line.Split(' ')
+              $prof = Join-Path $root "$case\Blueberry"
+              $before = (Snap $prof) -join "`n"
+              $env:LOCALAPPDATA = Join-Path $root $case
+              $cls = @()
+              foreach ($exe in $exes) {
+                $j = & $exe --diagnose-packages
+                if ($LASTEXITCODE -ne 0) { throw "exe exit $LASTEXITCODE for $case ($exe)" }
+                $cls += ($j | ConvertFrom-Json).classification
+              }
+              $exeCls = $cls[0]; $artCls = $cls[1]
+              $r5 = Join-Path $env:RUNNER_TEMP "r5-$set-$case.json"; $r7 = Join-Path $env:RUNNER_TEMP "r7-$set-$case.json"
+              & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $script -ProfileRoot $prof -Out $r5 | Out-Null
+              if ($LASTEXITCODE -ne 0) { throw "powershell 5.1 exit $LASTEXITCODE for $case" }
+              & pwsh -NoProfile -ExecutionPolicy Bypass -File $script -ProfileRoot $prof -Out $r7 | Out-Null
+              if ($LASTEXITCODE -ne 0) { throw "pwsh exit $LASTEXITCODE for $case" }
+              $c5 = (Get-Content -Raw $r5 | ConvertFrom-Json).classification
+              $c7 = (Get-Content -Raw $r7 | ConvertFrom-Json).classification
+              $after = (Snap $prof) -join "`n"
+              $ro = ($before -eq $after)
+              $ok = $ro -and ($exeCls -eq $expect) -and ($artCls -eq $expect) -and ($c5 -eq $expect) -and ($c7 -eq $expect)
+              if (-not $ok) { $bad++ }
+              $n++
+              $row = "set=$set case=$case expected=$expect exe_built=$exeCls exe_artifact=$artCls ps51=$c5 ps7=$c7 read_only=$ro"
+              Write-Output $row; [void]$out.Add($row)
+            }
+          }
+          $out | Set-Content -Encoding utf8 evidence/parity.txt
+          Write-Output "PSVersions: $((powershell.exe -NoProfile -Command '$PSVersionTable.PSVersion.ToString()')) / $($PSVersionTable.PSVersion)"
+          if ($bad) { throw "$bad of $n profile(s) disagree or were modified" }
+          Write-Output "qa_delta_parity=checked profiles=$n"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with:
+          name: qa-e03-delta02-evidence-${{ matrix.source }}-${{ matrix.config }}-${{ github.run_attempt }}
+          path: evidence/
+          retention-days: 30

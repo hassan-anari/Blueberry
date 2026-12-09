@@ -1,0 +1,86 @@
+E-COMMIT held commit code=-2 ms=1.1 msg=registry commit: I/O: attempt to write a readonly database
+E-COMMIT released commit code=0 ms=1.7 msg=
+E-COMMIT held commit code=-2 ms=1.2 msg=registry commit: I/O: attempt to write a readonly database
+E-COMMIT released commit code=0 ms=1.7 msg=
+E-COMMIT held commit code=-2 ms=1.1 msg=registry commit: I/O: attempt to write a readonly database
+E-COMMIT released commit code=0 ms=1.6 msg=
+E-COMMIT held commit code=-2 ms=1.1 msg=registry commit: I/O: attempt to write a readonly database
+E-COMMIT released commit code=0 ms=1.7 msg=
+E-COMMIT held commit code=-2 ms=1.1 msg=registry commit: I/O: attempt to write a readonly database
+E-COMMIT released commit code=0 ms=1.7 msg=
+E-COMMIT held commit code=-2 ms=1.1 msg=registry commit: I/O: attempt to write a readonly database
+E-COMMIT released commit code=0 ms=1.6 msg=
+E-COMMIT held commit code=-2 ms=1.1 msg=registry commit: I/O: attempt to write a readonly database
+E-COMMIT released commit code=0 ms=1.6 msg=
+E-COMMIT held commit code=-2 ms=1.2 msg=registry commit: I/O: attempt to write a readonly database
+E-COMMIT released commit code=0 ms=1.6 msg=
+E-INFO reps=8 a04=1
+E-5 invalid_wal        re-examined x8 refused code=-4 unchanged, elapsed_ms min=404.5 median=405.1 max=407.8
+E-5 truncated_main     re-examined x8 refused code=-4 unchanged, elapsed_ms min=403.5 median=404.6 max=405.4
+E-5 hot_journal        immediate   x8 refused code=-11 unchanged, elapsed_ms min=0.4 median=0.5 max=0.5
+E-5 orphan_companions  immediate   x8 refused code=-11 unchanged, elapsed_ms min=0.4 median=0.4 max=0.5
+E-5 pending_marker     immediate   x8 refused code=-11 unchanged, elapsed_ms min=0.1 median=0.1 max=0.2
+qa_e_timing=checked
+E-6 50 diagnoses + 50 peeks of a quiescent registry: file set unchanged=1
+qa_e_readonly_diag=checked
+E-4a read-only attribute: opened, commit code=-2 elapsed_ms=1.1 msg=registry commit: I/O: attempt to write a readonly database
+E-4b external share-read-only handle on packages.db x8: commit failed 8, BUSY 0, succeeded 0 (genuine failure preserved)
+qa_e_genuine=checked
+E-1 phase=create rep=0 locks_free=1 legacy_checked=1 children_clean=4/4 commits_ok=142 conflict=18 refused=0 readonly=0 other=0 final_rev=143 expected=143 schema=3 legacy_import_events=1 backups=0 extra_files=0 peeks=0 diagnoses=0 OK
+E-1 phase=create_observe rep=0 locks_free=1 legacy_checked=1 children_clean=4/4 commits_ok=148 conflict=12 refused=0 readonly=0 other=0 final_rev=149 expected=149 schema=3 legacy_import_events=1 backups=0 extra_files=0 peeks=1309 diagnoses=328 OK
+E-1 phase=steady_observe rep=0 locks_free=1 legacy_checked=1 children_clean=4/4 commits_ok=147 conflict=13 refused=0 readonly=0 other=0 final_rev=149 expected=149 schema=3 legacy_import_events=1 backups=0 extra_files=0 peeks=769 diagnoses=193 OK
+E-1 phase=steady rep=0 locks_free=1 legacy_checked=1 children_clean=4/4 commits_ok=144 conflict=16 refused=0 readonly=0 other=0 final_rev=146 expected=146 schema=3 legacy_import_events=1 backups=0 extra_files=0 peeks=0 diagnoses=0 OK
+E-1 phase=create rep=1 locks_free=1 legacy_checked=1 children_clean=4/4 commits_ok=153 conflict=7 refused=0 readonly=0 other=0 final_rev=154 expected=154 schema=3 legacy_import_events=1 backups=0 extra_files=0 peeks=0 diagnoses=0 OK
+E-1 phase=create_observe rep=1 locks_free=1 legacy_checked=1 children_clean=4/4 commits_ok=148 conflict=12 refused=0 readonly=0 other=0 final_rev=149 expected=149 schema=3 legacy_import_events=1 backups=0 extra_files=0 peeks=2357 diagnoses=590 OK
+E-1 phase=steady_observe rep=1 locks_free=1 legacy_checked=1 children_clean=4/4 commits_ok=141 conflict=19 refused=0 readonly=0 other=0 final_rev=143 expected=143 schema=3 legacy_import_events=1 backups=0 extra_files=0 peeks=569 diagnoses=143 OK
+E-1 phase=steady rep=1 locks_free=1 legacy_checked=1 children_clean=4/4 commits_ok=139 conflict=21 refused=0 readonly=0 other=0 final_rev=141 expected=141 schema=3 legacy_import_events=1 backups=0 extra_files=0 peeks=0 diagnoses=0 OK
+E-1 phase=create rep=2 locks_free=1 legacy_checked=1 children_clean=4/4 commits_ok=140 conflict=20 refused=0 readonly=0 other=0 final_rev=141 expected=141 schema=3 legacy_import_events=1 backups=0 extra_files=0 peeks=0 diagnoses=0 OK
+E-1 phase=create_observe rep=2 locks_free=1 legacy_checked=1 children_clean=4/4 commits_ok=141 conflict=19 refused=0 readonly=0 other=0 final_rev=142 expected=142 schema=3 legacy_import_events=1 backups=0 extra_files=0 peeks=853 diagnoses=214 OK
+E-1 phase=steady_observe rep=2 locks_free=1 legacy_checked=1 children_clean=4/4 commits_ok=136 conflict=24 refused=0 readonly=0 other=0 final_rev=138 expected=138 schema=3 legacy_import_events=1 backups=0 extra_files=0 peeks=1411 diagnoses=353 OK
+E-1 phase=steady rep=2 locks_free=1 legacy_checked=1 children_clean=4/4 commits_ok=144 conflict=16 refused=0 readonly=0 other=0 final_rev=146 expected=146 schema=3 legacy_import_events=1 backups=0 extra_files=0 peeks=0 diagnoses=0 OK
+E-1 phase=create rep=3 locks_free=1 legacy_checked=1 children_clean=4/4 commits_ok=148 conflict=12 refused=0 readonly=0 other=0 final_rev=149 expected=149 schema=3 legacy_import_events=1 backups=0 extra_files=0 peeks=0 diagnoses=0 OK
+E-1 phase=create_observe rep=3 locks_free=1 legacy_checked=1 children_clean=4/4 commits_ok=142 conflict=18 refused=0 readonly=0 other=0 final_rev=143 expected=143 schema=3 legacy_import_events=1 backups=0 extra_files=0 peeks=713 diagnoses=179 OK
+E-1 phase=steady_observe rep=3 locks_free=1 legacy_checked=1 children_clean=4/4 commits_ok=138 conflict=22 refused=0 readonly=0 other=0 final_rev=140 expected=140 schema=3 legacy_import_events=1 backups=0 extra_files=0 peeks=313 diagnoses=79 OK
+E-1 phase=steady rep=3 locks_free=1 legacy_checked=1 children_clean=4/4 commits_ok=137 conflict=23 refused=0 readonly=0 other=0 final_rev=139 expected=139 schema=3 legacy_import_events=1 backups=0 extra_files=0 peeks=0 diagnoses=0 OK
+E-1 phase=create rep=4 locks_free=1 legacy_checked=1 children_clean=4/4 commits_ok=150 conflict=10 refused=0 readonly=0 other=0 final_rev=151 expected=151 schema=3 legacy_import_events=1 backups=0 extra_files=0 peeks=0 diagnoses=0 OK
+E-1 phase=create_observe rep=4 locks_free=1 legacy_checked=1 children_clean=4/4 commits_ok=143 conflict=17 refused=0 readonly=0 other=0 final_rev=144 expected=144 schema=3 legacy_import_events=1 backups=0 extra_files=0 peeks=613 diagnoses=154 OK
+E-1 phase=steady_observe rep=4 locks_free=1 legacy_checked=1 children_clean=4/4 commits_ok=143 conflict=17 refused=0 readonly=0 other=0 final_rev=145 expected=145 schema=3 legacy_import_events=1 backups=0 extra_files=0 peeks=738 diagnoses=185 OK
+E-1 phase=steady rep=4 locks_free=1 legacy_checked=1 children_clean=4/4 commits_ok=139 conflict=21 refused=0 readonly=0 other=0 final_rev=141 expected=141 schema=3 legacy_import_events=1 backups=0 extra_files=0 peeks=0 diagnoses=0 OK
+E-1 phase=create rep=5 locks_free=1 legacy_checked=1 children_clean=4/4 commits_ok=140 conflict=20 refused=0 readonly=0 other=0 final_rev=141 expected=141 schema=3 legacy_import_events=1 backups=0 extra_files=0 peeks=0 diagnoses=0 OK
+E-1 phase=create_observe rep=5 locks_free=1 legacy_checked=1 children_clean=4/4 commits_ok=147 conflict=13 refused=0 readonly=0 other=0 final_rev=148 expected=148 schema=3 legacy_import_events=1 backups=0 extra_files=0 peeks=821 diagnoses=206 OK
+E-1 phase=steady_observe rep=5 locks_free=1 legacy_checked=1 children_clean=4/4 commits_ok=140 conflict=20 refused=0 readonly=0 other=0 final_rev=142 expected=142 schema=3 legacy_import_events=1 backups=0 extra_files=0 peeks=1016 diagnoses=254 OK
+E-1 phase=steady rep=5 locks_free=1 legacy_checked=1 children_clean=4/4 commits_ok=140 conflict=20 refused=0 readonly=0 other=0 final_rev=142 expected=142 schema=3 legacy_import_events=1 backups=0 extra_files=0 peeks=0 diagnoses=0 OK
+E-1 phase=create rep=6 locks_free=1 legacy_checked=1 children_clean=4/4 commits_ok=144 conflict=16 refused=0 readonly=0 other=0 final_rev=145 expected=145 schema=3 legacy_import_events=1 backups=0 extra_files=0 peeks=0 diagnoses=0 OK
+E-1 phase=create_observe rep=6 locks_free=1 legacy_checked=1 children_clean=4/4 commits_ok=142 conflict=18 refused=0 readonly=0 other=0 final_rev=143 expected=143 schema=3 legacy_import_events=1 backups=0 extra_files=0 peeks=641 diagnoses=161 OK
+E-1 phase=steady_observe rep=6 locks_free=1 legacy_checked=1 children_clean=4/4 commits_ok=146 conflict=14 refused=0 readonly=0 other=0 final_rev=148 expected=148 schema=3 legacy_import_events=1 backups=0 extra_files=0 peeks=1213 diagnoses=304 OK
+E-1 phase=steady rep=6 locks_free=1 legacy_checked=1 children_clean=4/4 commits_ok=144 conflict=16 refused=0 readonly=0 other=0 final_rev=146 expected=146 schema=3 legacy_import_events=1 backups=0 extra_files=0 peeks=0 diagnoses=0 OK
+E-1 phase=create rep=7 locks_free=1 legacy_checked=1 children_clean=4/4 commits_ok=141 conflict=19 refused=0 readonly=0 other=0 final_rev=142 expected=142 schema=3 legacy_import_events=1 backups=0 extra_files=0 peeks=0 diagnoses=0 OK
+E-1 phase=create_observe rep=7 locks_free=1 legacy_checked=1 children_clean=4/4 commits_ok=148 conflict=12 refused=0 readonly=0 other=0 final_rev=149 expected=149 schema=3 legacy_import_events=1 backups=0 extra_files=0 peeks=841 diagnoses=211 OK
+E-1 phase=steady_observe rep=7 locks_free=1 legacy_checked=1 children_clean=4/4 commits_ok=147 conflict=13 refused=0 readonly=0 other=0 final_rev=149 expected=149 schema=3 legacy_import_events=1 backups=0 extra_files=0 peeks=745 diagnoses=187 OK
+E-1 phase=steady rep=7 locks_free=1 legacy_checked=1 children_clean=4/4 commits_ok=139 conflict=21 refused=0 readonly=0 other=0 final_rev=141 expected=141 schema=3 legacy_import_events=1 backups=0 extra_files=0 peeks=0 diagnoses=0 OK
+E-1 summary create=8/8 create_observe=8/8 steady_observe=8/8 steady=8/8
+qa_e_storm=checked reps=8
+E-2 schema=1 rep=0 opens_ok=4/4 schema_after=3 pre_migration_backups=1 steps=3/3 legacy_import_events=1 doc_rev=1 extra_files=0 peeks=133 diagnoses=34 OK
+E-2 schema=2 rep=0 opens_ok=4/4 schema_after=3 pre_migration_backups=1 steps=3/3 legacy_import_events=1 doc_rev=1 extra_files=0 peeks=53 diagnoses=14 OK
+E-2 schema=1 rep=1 opens_ok=4/4 schema_after=3 pre_migration_backups=1 steps=3/3 legacy_import_events=1 doc_rev=1 extra_files=0 peeks=105 diagnoses=27 OK
+E-2 schema=2 rep=1 opens_ok=4/4 schema_after=3 pre_migration_backups=1 steps=3/3 legacy_import_events=1 doc_rev=1 extra_files=0 peeks=109 diagnoses=28 OK
+E-2 schema=1 rep=2 opens_ok=4/4 schema_after=3 pre_migration_backups=1 steps=3/3 legacy_import_events=1 doc_rev=1 extra_files=0 peeks=111 diagnoses=28 OK
+E-2 schema=2 rep=2 opens_ok=4/4 schema_after=3 pre_migration_backups=1 steps=3/3 legacy_import_events=1 doc_rev=1 extra_files=0 peeks=41 diagnoses=11 OK
+E-2 schema=1 rep=3 opens_ok=4/4 schema_after=3 pre_migration_backups=1 steps=3/3 legacy_import_events=1 doc_rev=1 extra_files=0 peeks=109 diagnoses=28 OK
+E-2 schema=2 rep=3 opens_ok=4/4 schema_after=3 pre_migration_backups=1 steps=3/3 legacy_import_events=1 doc_rev=1 extra_files=0 peeks=25 diagnoses=7 OK
+E-2 schema=1 rep=4 opens_ok=4/4 schema_after=3 pre_migration_backups=1 steps=3/3 legacy_import_events=1 doc_rev=1 extra_files=0 peeks=185 diagnoses=47 OK
+E-2 schema=2 rep=4 opens_ok=4/4 schema_after=3 pre_migration_backups=1 steps=3/3 legacy_import_events=1 doc_rev=1 extra_files=0 peeks=261 diagnoses=66 OK
+E-2 schema=1 rep=5 opens_ok=4/4 schema_after=3 pre_migration_backups=1 steps=3/3 legacy_import_events=1 doc_rev=1 extra_files=0 peeks=113 diagnoses=29 OK
+E-2 schema=2 rep=5 opens_ok=4/4 schema_after=3 pre_migration_backups=1 steps=3/3 legacy_import_events=1 doc_rev=1 extra_files=0 peeks=49 diagnoses=13 OK
+E-2 schema=1 rep=6 opens_ok=4/4 schema_after=3 pre_migration_backups=1 steps=3/3 legacy_import_events=1 doc_rev=1 extra_files=0 peeks=61 diagnoses=16 OK
+E-2 schema=2 rep=6 opens_ok=4/4 schema_after=3 pre_migration_backups=1 steps=3/3 legacy_import_events=1 doc_rev=1 extra_files=0 peeks=77 diagnoses=20 OK
+E-2 schema=1 rep=7 opens_ok=4/4 schema_after=3 pre_migration_backups=1 steps=3/3 legacy_import_events=1 doc_rev=1 extra_files=0 peeks=49 diagnoses=13 OK
+E-2 schema=2 rep=7 opens_ok=4/4 schema_after=3 pre_migration_backups=1 steps=3/3 legacy_import_events=1 doc_rev=1 extra_files=0 peeks=21 diagnoses=6 OK
+E-2 summary schema1=8/8 schema2=8/8
+qa_e_migrate=checked reps=8
+E-3 steady open while another process holds the init lock: OK in 1.0 ms
+E-3 creating open while the init lock is held: refused code=-10 elapsed_ms=15004 unchanged=1 msg=packages.db is being created or migrated by another process: try again (nothing changed)
+E-3 after release: open OK, packages.lock bytes 0/1 free=1
+E-3 hot journal while the init lock is held for 4 s: refused code=-11 elapsed_ms=4012 msg=a hot rollback journal exists beside packages.db: refused before SQLite would roll it back (nothing changed)
+qa_e_initlock=checked
+QA-SUMMARY suite=qa_e03_delta2 pass=519 fail=0 known_defects=0 unexpected_ok=0 verdict=PASS

@@ -1,0 +1,16 @@
+set=qa-profiles case=foreign_prototype expected=foreign_prototype exe_built=foreign_prototype exe_artifact=foreign_prototype ps51=foreign_prototype ps7=foreign_prototype read_only=True
+set=qa-profiles case=foreign_prototype_wal expected=foreign_prototype exe_built=foreign_prototype exe_artifact=foreign_prototype ps51=foreign_prototype ps7=foreign_prototype read_only=True
+set=qa-profiles case=corrupt expected=corrupt exe_built=corrupt exe_artifact=corrupt ps51=corrupt ps7=corrupt read_only=True
+set=qa-profiles case=unknown expected=unknown exe_built=unknown exe_artifact=unknown ps51=unknown ps7=unknown read_only=True
+set=qa-profiles case=newer_unsupported expected=newer_unsupported exe_built=newer_unsupported exe_artifact=newer_unsupported ps51=newer_unsupported ps7=newer_unsupported read_only=True
+set=qa-profiles case=older_supported expected=older_supported exe_built=older_supported exe_artifact=older_supported ps51=older_supported ps7=older_supported read_only=True
+set=qa-profiles case=current expected=current exe_built=current exe_artifact=current ps51=current ps7=current read_only=True
+set=qa-delta-profiles case=d_wal_only_prototype expected=foreign_prototype exe_built=foreign_prototype exe_artifact=foreign_prototype ps51=foreign_prototype ps7=foreign_prototype read_only=True
+set=qa-delta-profiles case=d_large_wal_prototype expected=foreign_prototype exe_built=foreign_prototype exe_artifact=foreign_prototype ps51=foreign_prototype ps7=foreign_prototype read_only=True
+set=qa-delta-profiles case=d_orphan_companions expected=incomplete exe_built=incomplete exe_artifact=incomplete ps51=incomplete ps7=incomplete read_only=True
+set=qa-delta-profiles case=d_invalid_wal_header expected=incomplete exe_built=incomplete exe_artifact=incomplete ps51=incomplete ps7=incomplete read_only=True
+set=qa-delta-profiles case=d_interrupted_recovery expected=interrupted_recovery exe_built=interrupted_recovery exe_artifact=interrupted_recovery ps51=interrupted_recovery ps7=interrupted_recovery read_only=True
+set=a03-profiles case=wal_prototype expected=foreign_prototype exe_built=foreign_prototype exe_artifact=foreign_prototype ps51=foreign_prototype ps7=foreign_prototype read_only=True
+set=a03-profiles case=orphan_companions expected=incomplete exe_built=incomplete exe_artifact=incomplete ps51=incomplete ps7=incomplete read_only=True
+set=a03-profiles case=interrupted_recovery expected=interrupted_recovery exe_built=interrupted_recovery exe_artifact=interrupted_recovery ps51=interrupted_recovery ps7=interrupted_recovery read_only=True
+set=a03-profiles case=wal_invalid_header expected=incomplete exe_built=incomplete exe_artifact=incomplete ps51=incomplete ps7=incomplete read_only=True

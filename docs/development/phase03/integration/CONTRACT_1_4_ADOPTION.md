@@ -26,7 +26,7 @@ Files changed by the bump: `include/bbf/bbf_contract.h` (version + history entry
 `tools/contracts/native_abi_test.c`. `phase02-build.yml` (still greps `contract=1.3.0`) is unchanged and only triggers on
 `phase02/**`; `phase03-build.yml` reads the header version.
 
-## B. Owner decisions of 2026-12-09 (P03-D-09..17) — adopted into 1.4.0 where approved
+## B. Owner decisions of 2026-12-09 (P03-D-22, P03-D-23, P03-D-11..17) — adopted into 1.4.0 where approved
 
 | ID | Decision | Implemented as (exact) | Commit | Evidence |
 |---|---|---|---|---|

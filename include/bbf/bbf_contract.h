@@ -103,7 +103,7 @@
  *       Other recorded behaviour: bbf_host_is_loaded is true while LOADING; diagnosis class interrupted_recovery.
  *       No existing struct layout, prototype, status value, module ABI (1), core API (1), bbf_trust_gate.abi (1) or
  *       bbf_pkg_config.abi (1) changes; v1-size gates keep the legacy rules. Owner decisions of 2026-12-09
- *       (P03-D-09..17) add, additively and size-gated: OD-1 include/bbf/bbf_storage_sync.h (1:1 bbf_ renames of the
+ *       (P03-D-22, P03-D-23, P03-D-11..17) add, additively and size-gated: OD-1 include/bbf/bbf_storage_sync.h (1:1 bbf_ renames of the
  *       storage sync API, bbf_rev_ref / bbf_pull_stats {abi,size}); OD-4 bbf_approval_grant_ref / bbf_approval_check_ref
  *       (exact RevisionRef identity); OD-6 bbf_ui_workspace_ops, OD-8 bbf_account_state + bbf_ui_account_ops, OD-9
  *       bbf_ui_recovery_ops (bbf_ui_context appended members workspace_ops/account_ops/recovery_ops,

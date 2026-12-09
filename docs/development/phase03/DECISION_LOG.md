@@ -1,5 +1,10 @@
 # Phase 03 — decision log
 
+**Identity note (PH03-INT02 R4, F-INT-04).** IDs P03-D-05…P03-D-10 were used twice: once for the Phase 03 bootstrap/core
+decisions and again for the PH03-INT01 integration decisions. The first (earlier) use keeps its ID. The second use is
+renumbered, with its date and text unchanged: second P03-D-05 → **P03-D-18**, second P03-D-06 → **P03-D-19**, second P03-D-07 → **P03-D-20**, second P03-D-08 → **P03-D-21**, second P03-D-09 → **P03-D-22**, second P03-D-10 → **P03-D-23**. References elsewhere were updated to the new IDs; no decision was
+removed, merged or reworded.
+
 | ID | Date | Decision | Rationale |
 |---|---|---|---|
 | P03-D-01 | 2026-12-09 | Integration branch from exact `001b5419ecad1b202c7d56b09a9263e18f31ed44`; remote `main` verified unchanged before branching | AGENTS.md frozen baseline |
@@ -12,12 +17,12 @@
 | P03-D-08 | 2026-12-09 | API client JSON reading uses an internal strict reader (no cJSON) so the stub configuration builds and tests the full client | stubs must stay truthful and complete |
 | P03-D-09 | 2026-12-09 | `phase03-build` runs on PRs to `phase03/integration`/`main` and pushes to `phase03/integration` only (no duplicate push+PR runs) | cheap CI, cancel superseded |
 | P03-D-10 | 2026-12-09 | Refresh replays only keyed/idempotent requests; since every effectful bearer request must carry an Idempotency-Key, all authenticated requests are replayable once | SPEC §5.1/§8 |
-| P03-D-05 | 2026-12-09 | PH03-INT01: candidate `phase03/integration-candidate` assembled by `--no-ff` merges of the six accepted SHAs in plan order (Core → Storage → UI → Packages → Activation → Backend); Draft PR #55; nothing merged into integration/main | INTEGRATION_PLAN §3–4; integration/INTEGRATION_SEQUENCE.md |
-| P03-D-06 | 2026-12-09 | Native contract 1.4.0 adopted in one commit (`33d235a`) for owner-approved items only: CR-001, CR-D1/D2/D3, A03 additive, R3 behaviour change; ABI numbers unchanged | CR-001 §version, CR-D123 §1.4.0; integration/CONTRACT_1_4_ADOPTION.md §A |
-| P03-D-07 | 2026-12-09 | S-1..S-5, REQ-B-A-01/02/03, REQ-B-C-01 and UI recovery ops are NOT adopted; owner decisions OD-1..OD-9 requested | no recorded owner approval of exact declarations |
-| P03-D-08 | 2026-12-09 | INT4 recovery controller kept composition-internal (`src/app/bbf_app_recovery.h`) until OD-9 | no unapproved public contract change |
-| P03-D-09 | 2026-12-09 | Owner: **OD-1 APPROVED** as specified — `include/bbf/bbf_storage_sync.h` (S-1) joins native contract 1.4.0 | owner decision on PR #55 |
-| P03-D-10 | 2026-12-09 | Owner: **OD-6 APPROVED** — `bbf_ui_workspace_ops` (REQ-B-A-01/02) in 1.4.0 | owner decision |
+| P03-D-18 | 2026-12-09 | PH03-INT01: candidate `phase03/integration-candidate` assembled by `--no-ff` merges of the six accepted SHAs in plan order (Core → Storage → UI → Packages → Activation → Backend); Draft PR #55; nothing merged into integration/main | INTEGRATION_PLAN §3–4; integration/INTEGRATION_SEQUENCE.md (formerly a second `P03-D-05`, renumbered by PH03-INT02 R4 / F-INT-04; content unchanged) |
+| P03-D-19 | 2026-12-09 | Native contract 1.4.0 adopted in one commit (`33d235a`) for owner-approved items only: CR-001, CR-D1/D2/D3, A03 additive, R3 behaviour change; ABI numbers unchanged | CR-001 §version, CR-D123 §1.4.0; integration/CONTRACT_1_4_ADOPTION.md §A (formerly a second `P03-D-06`, renumbered by PH03-INT02 R4 / F-INT-04; content unchanged) |
+| P03-D-20 | 2026-12-09 | S-1..S-5, REQ-B-A-01/02/03, REQ-B-C-01 and UI recovery ops are NOT adopted; owner decisions OD-1..OD-9 requested | no recorded owner approval of exact declarations (formerly a second `P03-D-07`, renumbered by PH03-INT02 R4 / F-INT-04; content unchanged) |
+| P03-D-21 | 2026-12-09 | INT4 recovery controller kept composition-internal (`src/app/bbf_app_recovery.h`) until OD-9 | no unapproved public contract change (formerly a second `P03-D-08`, renumbered by PH03-INT02 R4 / F-INT-04; content unchanged) |
+| P03-D-22 | 2026-12-09 | Owner: **OD-1 APPROVED** as specified — `include/bbf/bbf_storage_sync.h` (S-1) joins native contract 1.4.0 | owner decision on PR #55 (formerly a second `P03-D-09`, renumbered by PH03-INT02 R4 / F-INT-04; content unchanged) |
+| P03-D-23 | 2026-12-09 | Owner: **OD-6 APPROVED** — `bbf_ui_workspace_ops` (REQ-B-A-01/02) in 1.4.0 | owner decision (formerly a second `P03-D-10`, renumbered by PH03-INT02 R4 / F-INT-04; content unchanged) |
 | P03-D-11 | 2026-12-09 | Owner: **OD-8 APPROVED** — `bbf_ui_account_ops` (REQ-B-A-03) in 1.4.0 | owner decision |
 | P03-D-12 | 2026-12-09 | Owner: **OD-9 APPROVED** — `bbf_ui_recovery_ops` + `bbf_app_packages_resume` in 1.4.0 | owner decision |
 | P03-D-13 | 2026-12-09 | Owner: **OD-4 APPROVED after OD-1** — `bbf_approval_grant_ref` / `bbf_approval_check_ref` with exact RevisionRef identity enforcement (rev AND sha256) | owner decision |

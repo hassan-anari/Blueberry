@@ -61,7 +61,7 @@ typedef struct bbf_ui_context {
     void *user;                     /* first argument of the callbacks below */
     /* called once by the UI on the main thread after its first usable idle frame (trial health, CR-003 §6 step 8) */
     void (*first_idle)(void *user);
-    /* ---- 1.4.0 additive (owner decisions OD-6, OD-8, OD-9; P03-D-10..12). Read only when size covers the member
+    /* ---- 1.4.0 additive (owner decisions OD-6, OD-8, OD-9; P03-D-23, P03-D-11..12). Read only when size covers the member
      * (BBF_STRUCT_HAS); an older root's context simply has none. Each pointer may be NULL: unavailable in this run. */
     const struct bbf_ui_workspace_ops *workspace_ops;
     const struct bbf_ui_account_ops *account_ops;

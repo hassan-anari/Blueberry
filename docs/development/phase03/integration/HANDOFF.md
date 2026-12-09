@@ -11,7 +11,7 @@
 ## Done
 - **INT1** assembly of the six accepted inputs (unchanged; COMPONENT_BASELINES.md, INTEGRATION_SEQUENCE.md).
 - **INT2** native contract **1.4.0**: the approved Phase 03 set (`33d235a`) plus the owner decisions of 2026-12-09
-  (DECISION_LOG P03-D-09..17): OD-1 `bbf_storage_sync.h`, OD-4 RevisionRef approvals (`da03137`); OD-6/OD-8/OD-9
+  (DECISION_LOG P03-D-22, P03-D-23, P03-D-11..17): OD-1 `bbf_storage_sync.h`, OD-4 RevisionRef approvals (`da03137`); OD-6/OD-8/OD-9
   context ops + `bbf_app_packages_resume` (`22eb96f`); OD-3 SPEC §4.3 text (`7ab4fbf`). All additive and size-gated;
   no existing layout/prototype/status/ABI number changed; stubs export every new function (CONTRACT_1_4_ADOPTION.md §B).
 - **INT3** composition online services (`src/app/bbf_app_online.{h,c}`): `bbf_api` client (offline default, grant only

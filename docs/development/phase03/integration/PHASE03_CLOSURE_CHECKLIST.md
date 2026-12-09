@@ -21,7 +21,7 @@ State as of the final PH03-INT01 candidate head (see TEST_EVIDENCE.md for the ex
 - ✅ A04 targeted gates (run 48361246322, 6/6 jobs) (original suites 10 NOT reproduced, QA strict copy, delta D-1..D-4 ×6, create ×6, author suites, exe/PS parity) on the combined head
 - ✅ phase03-native-remediation (A03 R1–R6 gates) on the combined head (run 48361253311)
 
-## 3. Owner decisions (2026-12-09, P03-D-09..17) and 1.4.0 completion
+## 3. Owner decisions (2026-12-09, P03-D-22, P03-D-23, P03-D-11..17) and 1.4.0 completion
 - ✅ OD-1 `bbf_storage_sync.h` published (size gates, outs cleared, stubs + seed asserts) — `da03137`
 - ✅ OD-4 `bbf_approval_grant_ref` / `bbf_approval_check_ref` (exact rev + sha256) — `da03137`
 - ✅ OD-6 `bbf_ui_workspace_ops` · ✅ OD-8 `bbf_ui_account_ops` · ✅ OD-9 `bbf_ui_recovery_ops` + `bbf_app_packages_resume` — `22eb96f`

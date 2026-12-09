@@ -2,7 +2,7 @@
  * persistent side of desktop sync (outbox push/ACK, reconcile mapping, remote change application, quarantine, cursor,
  * account separation, purge). Workspace schema 5 (m0005).
  *
- * PUBLISHED (native contract 1.4.0, owner decision OD-1, P03-D-09) as include/bbf/bbf_storage_sync.h: the bbf_ names are
+ * PUBLISHED (native contract 1.4.0, owner decision OD-1, P03-D-22) as include/bbf/bbf_storage_sync.h: the bbf_ names are
  * the 1:1 public renames (src/storage/bbf_storage_sync.c adds the size gates). Consumers outside src/storage and
  * tests/storage include the public header only; this header stays storage-private.
  *

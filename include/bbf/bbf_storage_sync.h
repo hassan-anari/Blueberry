@@ -1,4 +1,4 @@
-/* Blueberry storage sync API — native contract 1.4.0, owner decision OD-1 (S-1) + OD-4 (S-4) (P03-D-09, P03-D-13).
+/* Blueberry storage sync API — native contract 1.4.0, owner decision OD-1 (S-1) + OD-4 (S-4) (P03-D-22, P03-D-13).
  *
  * Owner: A-CORE (header, published with the 1.4.0 adoption); implementation and stubs: C-STORAGE (src/storage).
  * Normative text: CR-C-P03-01 §1 and the function comments of src/storage/bb_storage_sync.h; every bbf_<x> below is the

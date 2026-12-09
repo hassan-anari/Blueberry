@@ -37,6 +37,34 @@ CI run IDs are recorded in the PR #42 description and the evidence commit that f
 | Stability | the 4 crash/cancel cases ×5 consecutive runs: all pass |
 | Migration chain | single head `ag05`; populated 0005/0006 → ag05 (`test_k02_migration_chain`) in the suite above |
 
+### Corrected candidate and CI (exact SHA, head verified via API; all success)
+**Candidate: `009847685aaf7fbdeceaa71fce916d7d0062a7cc`.** Server code identical to `57e9210`; `009847685` only adds the
+validation-copy hygiene fixture (README "Changes"). Commits: `3d8e025` (RK-1/3/4 + copy, WIP), `bee3e01` (regressions),
+`57e9210` (docs + workflow), `0098476` (copy hygiene). No force-push; base `phase03/backend` @ `0bf324d` unchanged.
+
+| Workflow | Run | Result |
+|---|---|---|
+| server-ci | 48317608579 (pull_request) | test **266 passed, 2 skipped** (x86_64, PostgreSQL 17.12 / Redis 7.4 / SeaweedFS 4.57 TLS); contract delta guard OK (no contract change); route matrix **60 ops = 38 P03 + 20 P04 + 2 P04 partial, 0 future, 0 problems**; populated-migration chain tests included; compose build + smoke **success** |
+| qa-phase04-agent-backend-validation | 48317608185 | **45 passed**, 0 xfail/xpass/skipped; provenance check OK |
+| qa-phase03-backend-validation | 48317608319 | **50 passed** |
+| contracts-v1 | 48317608143 (pull_request), 48317594886 (push) | success |
+
+Earlier run of the same server code (`57e9210`): server-ci 48312476574 (266/2, compose OK), qa-phase03 48312476717 (50),
+contracts-v1 48312476572 — success; qa-phase04 validation 48312476732 **hung at test 32 and was cancelled** (the leaked
+QA test connection described in `server/qa_validation_phase04/README.md`; fixed in `0098476`, not a server change).
+
+The original QA workflow on PR #45 pins `e50d147`/`34e3f80` and was not modified or re-pointed (QA branch preserved).
+Running the unmodified source suite against this candidate would report the five cases as strict XPASS (= failure by
+design); the validation copy is the documented substitute.
+
+### Remaining gates and obligations (unchanged by K03)
+G01 Discovery OPEN; G10 provider eligibility OPEN (no live call, smoke refused, Persian live eval NOT RUN); G02–G05
+Phase 07; BB-AGT-010 Phase 08; CP-K1…CP-K8 not applied; attachment parser / malware / EXIF decisions open; QA-K-O1…O9
+open (REMEDIATION_K03.md), including operator reconciliation of `unknown` runs and `held_unknown` reservations (CP-K7),
+artifact orphan-byte retention, explicit production provider profile. Native UI, Windows, visual evidence: NOT RUN.
+
+**Stop state: READY-FOR-DELTA-REVIEW. Do not merge. Phase 04 is not complete.**
+
 ## PH04-K02 — baseline alignment with the accepted Phase 03 backend
 
 **Integrated candidate (executable):** the commit that adds this section (SHA and CI run IDs in the PR #42 description and the evidence follow-up below; a commit cannot contain its own SHA) on `phase04/agent-backend` (PR #42).

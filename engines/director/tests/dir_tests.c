@@ -1,1 +1,545 @@
-int main(void){return 0;}
+/* Director engine regression suite (PH05-M01: M1 ABI/contract, M2 scene, M5 catalogue, M6 ingestion, M7 exports,
+ * lifecycle, cancellation). usage: dir_tests <repo_root> <module_dll> <out_dir>
+ * Every result JSON the engine produces is also written to <out_dir>/results/ for schema validation with the
+ * contract toolchain (tools/director/validate_outputs.py). */
+#include "dir_testlib.h"
+#include "dir_engine.h"
+#include "dir_scene.h"
+#include "dir_render.h"
+#include "../src/core/bb3d_json.h"
+#include "../src/core/bb3d_sys.h"
+#include <pthread.h>
+#include <stdlib.h>
+#include <string.h>
+#if defined(_WIN32)
+#include <windows.h>
+#else
+#include <dlfcn.h>
+#endif
+
+static const char *ROOT, *DLL, *OUT;
+static char FX[600];       /* contracts/v1/fixtures/native */
+static char PACKS[600];    /* engines/director/packs */
+static int g_results;
+
+static const bbf_module_desc *D;
+static bbf_module_inst *M;
+static const bbf_engine_v1 *E;
+
+static char *fx(const char *name) { char p[800]; snprintf(p, sizeof p, "%s/%s", FX, name); return t_read(p, NULL); }
+static void save_result(const char *tag, const char *json) {
+    char p[800]; snprintf(p, sizeof p, "%s/results/%03d_%s.json", OUT, g_results++, tag);
+    if (json) t_write(p, json);
+}
+
+/* run a request; returns status; *res owned by caller (free via E->free_mem) */
+static int run_req(const char *req, const char *const *paths, int np, volatile int *cancel, char **res, char *err) {
+    bbf_progress pg; char e[600]; int st;
+    memset(&pg, 0, sizeof pg); pg.cancel = cancel;
+    st = E->run(M, req, paths, np, cancel ? &pg : NULL, res, err ? err : e, 600);
+    return st;
+}
+static int json_get_str(const char *json, const char *a, const char *b, char *out, size_t cap) {
+    bj_doc d; bj_limits l; const bj_node *n; int r = -1;
+    memset(&d, 0, sizeof d); bj_default_limits(&l); l.max_bytes = 64u << 20; l.max_nodes = 1 << 22; l.max_string = 1 << 16;
+    if (bj_parse(&d, json, strlen(json), &l)) { bj_free(&d); return -1; }
+    n = bj_get(&d, bj_root(&d), a);
+    if (n && b) n = bj_get(&d, n, b);
+    if (n && n->type == BJ_STR) { snprintf(out, cap, "%s", n->str); r = 0; }
+    else if (n && n->type == BJ_BOOL) { snprintf(out, cap, "%s", n->boolean ? "true" : "false"); r = 0; }
+    else if (n && n->type == BJ_NULL) { snprintf(out, cap, "null"); r = 0; }
+    else if (n && n->type == BJ_NUM) { snprintf(out, cap, "%.17g", n->num); r = 0; }
+    bj_free(&d);
+    return r;
+}
+static char *replace(const char *src, const char *from, const char *to) {
+    const char *p = strstr(src, from); size_t a, b, c; char *r;
+    if (!p) return NULL;
+    a = (size_t)(p - src); b = strlen(from); c = strlen(to);
+    r = (char *)malloc(strlen(src) - b + c + 1);
+    memcpy(r, src, a); memcpy(r + a, to, c); strcpy(r + a + c, p + b);
+    return r;
+}
+/* wrap a scene document into a request */
+static char *req_for(const char *op, const char *scene, const char *extra) {
+    const char *schema = !strcmp(op, "validate_scene") ? "blueberry.director_validate_request.v1" :
+                         !strcmp(op, "export_shot_list") ? "blueberry.director_shot_list_request.v1" : "blueberry.director_preview_request.v1";
+    size_t n = strlen(scene) + (extra ? strlen(extra) : 0) + 512; char *r = (char *)malloc(n);
+    snprintf(r, n, "{\"schema\":\"blueberry.engine_request.v1\",\"request_id\":\"11111111-2222-4333-8444-555555555555\",\"capability\":\"director@1\","
+                   "\"operation\":\"%s\",\"input\":{\"schema\":\"%s\",\"scene\":%s%s},\"deadline_ms\":null}", op, schema, scene, extra ? extra : "");
+    return r;
+}
+static char *preview_req(const char *scene, const char *shot, int w, int h) {
+    char extra[400];
+    snprintf(extra, sizeof extra, ",\"shot_id\":\"%s\",\"width\":%d,\"height\":%d,\"output\":{\"kind\":\"local_file\",\"display_name\":\"preview.png\",\"handle\":\"8d9e0f1a-2b3c-4d8e-8f9a-0b1c2d3e4f61\"}", shot, w, h);
+    return req_for("render_preview", scene, extra);
+}
+static int issue_has(const char *res, const char *pointer, const char *code) {
+    char a[600], b[200];
+    snprintf(a, sizeof a, "\"pointer\":\"%s\"", pointer); snprintf(b, sizeof b, "\"code\":\"%s\"", code);
+    { const char *p = strstr(res, a); return p && strstr(p, b) && (size_t)(strstr(p, b) - p) < 80; }
+}
+
+/* ------------------------------------------------------------------ M1: ABI + lifecycle */
+static void test_abi(void) {
+    const bbf_engine_v1 *t; char *man = NULL; char v[200];
+    t_case("abi.min_size_x64", BBF_ENGINE_V1_MIN_SIZE == (sizeof(void *) == 8 ? 32 : 20), "BBF_ENGINE_V1_MIN_SIZE=%d", (int)BBF_ENGINE_V1_MIN_SIZE);
+    t_case("abi.entry_refuses_other_abi", bbf_module_entry(2) == NULL && bbf_module_entry(0) == NULL, NULL);
+    t_case("abi.desc", D && D->abi == BBF_MODULE_ABI && D->size >= BBF_MODULE_DESC_MIN_SIZE && !strcmp(D->id, "bb.director") && D->core_api_min == BBF_CORE_API_VERSION
+           && !strcmp(D->provides, "director@1") && D->create && D->destroy && D->query && D->active_work && D->cancel_all && D->resources, "id=%s version=%s", D ? D->id : "", D ? D->version : "");
+    t = (const bbf_engine_v1 *)D->query(M, "director@1");
+    t_case("abi.table_header", t && t->abi == BBF_INTEROP_ABI && t->size >= BBF_ENGINE_V1_MIN_SIZE && t->describe && t->run && t->free_mem, "size=%u", t ? t->size : 0u);
+    t_case("abi.query_unknown_cap", D->query(M, "director@2") == NULL && D->query(M, "asr@1") == NULL && D->query(M, NULL) == NULL, NULL);
+    t_case("abi.describe", E->describe(M, &man) == BBF_OK && man, NULL);
+    if (man) {
+        save_result("manifest", man);
+        t_case("abi.manifest_matches_desc", !json_get_str(man, "module_id", NULL, v, sizeof v) && !strcmp(v, D->id) && !json_get_str(man, "version", NULL, v, sizeof v) && !strcmp(v, D->version)
+               && strstr(man, "\"table_min_size\":32") && strstr(man, "\"operations\":[\"validate_scene\",\"render_preview\",\"export_shot_list\"]"), NULL);
+        E->free_mem(man);
+    }
+    {
+        bbf_mod_resources r; D->resources(M, &r);
+        t_case("abi.resources_idle", r.worker_threads == 0 && r.rendering == 0 && D->active_work(M) == 0, NULL);
+    }
+    {   /* NULL safety */
+        char *res = (char *)1; int st = E->run(NULL, "{}", NULL, 0, NULL, &res, NULL, 0);
+        t_case("abi.null_safety", st == BBF_E_ARG && res == NULL && E->run(M, NULL, NULL, 0, NULL, &res, NULL, 0) == BBF_E_ARG && E->describe(NULL, &res) == BBF_E_ARG, NULL);
+        D->cancel_all(NULL); D->resources(NULL, NULL); D->destroy(NULL); E->free_mem(NULL);
+    }
+}
+
+static void test_dll_lifecycle(void) {
+    int cycles = 25, ok = 1, i; double rss0 = 0, rss1 = 0; char why[200] = "";
+#if defined(_WIN32)
+    HMODULE h;
+#else
+    void *h;
+#endif
+    for (i = 0; i < cycles && ok; i++) {
+        bbf_module_entry_fn ent; const bbf_module_desc *d; bbf_module_inst *m = NULL; const bbf_engine_v1 *t; char *res = NULL, *req, err[300];
+#if defined(_WIN32)
+        h = LoadLibraryA(DLL); ent = h ? (bbf_module_entry_fn)(void *)GetProcAddress(h, BBF_MODULE_ENTRY_SYMBOL) : NULL;
+#else
+        h = dlopen(DLL, RTLD_NOW | RTLD_LOCAL); ent = h ? (bbf_module_entry_fn)dlsym(h, BBF_MODULE_ENTRY_SYMBOL) : NULL;
+#endif
+        if (!ent) { snprintf(why, sizeof why, "load/entry failed"); ok = 0; break; }
+        d = ent(BBF_MODULE_ABI);
+        if (!d || d->create(NULL, "", &m, err, sizeof err) != BBF_OK) { snprintf(why, sizeof why, "create failed"); ok = 0; }
+        else {
+            char *scene = fx("director-scene-cafe.json");
+            t = (const bbf_engine_v1 *)d->query(m, "director@1");
+            req = req_for("export_shot_list", scene, NULL);
+            if (!t || t->run(m, req, NULL, 0, NULL, &res, err, sizeof err) != BBF_OK || !res) { snprintf(why, sizeof why, "run failed: %s", err); ok = 0; }
+            if (res) t->free_mem(res);
+            free(req); free(scene);
+            if (d->active_work(m) != 0) { snprintf(why, sizeof why, "active_work != 0 after run"); ok = 0; }
+            d->destroy(m);
+        }
+#if defined(_WIN32)
+        FreeLibrary(h);
+#else
+        dlclose(h);
+#endif
+        if (i == 4) rss0 = t_rss_mb();
+        if (i == cycles - 1) rss1 = t_rss_mb();
+    }
+    t_case("lifecycle.dll_load_create_run_destroy_unload", ok, "%d cycles %s; RSS cycle5 %.1f MB -> cycle%d %.1f MB", cycles, why, rss0, cycles, rss1);
+    t_case("lifecycle.dll_rss_bounded", ok && rss1 - rss0 < 8.0, "growth %.2f MB over %d cycles", rss1 - rss0, cycles - 5);
+}
+
+/* ------------------------------------------------------------------ contract fixtures */
+static void test_fixtures(void) {
+    static const char *const ops[] = { "validate-scene", "render-preview", "export-shot-list" };
+    char name[200], *req, *res = NULL, st_s[64], v[64], p[800];
+    int i;
+    snprintf(p, sizeof p, "%s/fixture_preview.png", OUT);
+    for (i = 0; i < 3; i++) {
+        const char *paths[1] = { p };
+        snprintf(name, sizeof name, "op-director-%s-request.json", ops[i]);
+        req = fx(name); res = NULL;
+        {
+            int st = run_req(req, paths, i == 1 ? 1 : 0, NULL, &res, NULL);
+            char tag[100]; snprintf(tag, sizeof tag, "fixture_%s_valid", ops[i]); save_result(tag, res);
+            json_get_str(res ? res : "{}", "status", NULL, st_s, sizeof st_s);
+            t_case(tag, st == BBF_OK && res && !strcmp(st_s, "BBF_OK"), "status=%s", st_s);
+            if (i == 0) t_case("fixture.validate_scene_valid_true", res && !json_get_str(res, "output", "valid", v, sizeof v) && !strcmp(v, "true") && strstr(res, "\"issues\":[]"), NULL);
+            if (i == 2) {
+                char *want = fx("op-director-export-shot-list-result.json");
+                /* shot ids, order and cameras must equal the contract fixture's (description text is engine-defined) */
+                t_case("fixture.shot_list_matches_contract", res && strstr(res, "{\"shot_id\":\"wide\",\"order\":0,\"camera\":{\"pos\":[0,-3,1.6],\"target\":[0,0.8,1],\"fov_deg\":50}")
+                       && strstr(res, "{\"shot_id\":\"close_product\",\"order\":1,\"camera\":{\"pos\":[0.3,-0.6,1.1],\"target\":[0.25,0.8,1],\"fov_deg\":35}")
+                       && strstr(res, "\"scene_id\":\"7c8d9e0f-1a2b-4c7d-9e8f-9a0b1c2d3e4f\",\"revision\":2"), NULL);
+                free(want);
+            }
+            if (i == 1) {
+                int w = 0, h = 0; char sha[65], got[65] = "";
+                t_case("fixture.render_preview_png", res && !t_png_dims(p, &w, &h) && w == 1280 && h == 720, "%dx%d", w, h);
+                bb3d_sha256_file(p, sha); json_get_str(res ? res : "{}", "output", NULL, got, sizeof got);
+                t_case("fixture.render_preview_sha_matches_file", res && strstr(res, sha) && strstr(res, "\"media_type\":\"image/png\"") && strstr(res, "\"handle\":\"8d9e0f1a-2b3c-4d8e-8f9a-0b1c2d3e4f61\""), NULL);
+            }
+        }
+        if (res) E->free_mem(res);
+        free(req);
+        snprintf(name, sizeof name, "op-director-%s-request-invalid.json", ops[i]);
+        req = fx(name); res = NULL;
+        {
+            int st = run_req(req, paths, i == 1 ? 1 : 0, NULL, &res, NULL), want = i == 0 ? BBF_OK : BBF_E_FORMAT;
+            char tag[100]; snprintf(tag, sizeof tag, "fixture_%s_invalid", ops[i]); save_result(tag, res);
+            if (i == 0) t_case(tag, st == BBF_OK && res && strstr(res, "\"valid\":false") && issue_has(res, "/schema", "const"), "validate_scene reports, never throws");
+            else t_case(tag, st == want && res && strstr(res, "\"output\":null"), "status %d", st);
+        }
+        if (res) E->free_mem(res);
+        free(req);
+    }
+}
+
+static void scene_case(const char *tag, const char *scene, const char *pointer, const char *code) {
+    char *req = req_for("validate_scene", scene, NULL), *res = NULL; int st = run_req(req, NULL, 0, NULL, &res, NULL);
+    save_result(tag, res);
+    t_case(tag, st == BBF_OK && res && (code ? (strstr(res, "\"valid\":false") && issue_has(res, pointer, code)) : strstr(res, "\"valid\":true") != NULL),
+           "%s %s", pointer ? pointer : "", code ? code : "valid");
+    if (res) E->free_mem(res);
+    free(req);
+}
+static char *mut(const char *base, const char *from, const char *to) { char *r = replace(base, from, to); if (!r) { printf("mutation anchor missing: %s\n", from); exit(2); } return r; }
+
+/* canonical compact form of the cafe fixture (mutation anchors independent of the fixture's whitespace) */
+static char *canon_cafe(void) {
+    char *raw = fx("director-scene-cafe.json"), *j; dir_scene s; dir_issues is;
+    dir_issues_init(&is); dir_scene_init(&s); dir_scene_parse(&s, raw, strlen(raw), &is);
+    j = dir_scene_to_json(&s); dir_scene_free(&s); dir_issues_free(&is); free(raw);
+    return j;
+}
+/* ------------------------------------------------------------------ M2 / M6: scene schema acceptance + rejection */
+static void test_scene_validation(void) {
+    char *cafe = canon_cafe(), *s;
+    scene_case("scene.cafe_valid", cafe, NULL, NULL);
+    s = fx("director-absolute-asset-path.json"); scene_case("scene.reject_absolute_asset_path", s, "/objects/0/asset", "pattern"); free(s);
+    s = fx("director-axis-convention.json"); scene_case("scene.reject_y_up", s, "/up_axis", "const"); free(s);
+    s = fx("director-duplicate-id.json"); scene_case("scene.reject_duplicate_id_object_shot", s, "/shots/0/id", "duplicate_id"); free(s);
+    s = fx("director-spike-free-text-id.json"); scene_case("scene.reject_free_text_content_id", s, "/content_id", "pattern"); free(s);
+    s = mut(cafe, "\"units\":\"m\"", "\"units\":\"m\",\"lights\":[]"); scene_case("scene.reject_unknown_member", s, "/lights", "unknown_member"); free(s);
+    s = mut(cafe, "\"revision\":2", "\"revision\":\"2\""); scene_case("scene.reject_wrong_type", s, "/revision", "type"); free(s);
+    s = mut(cafe, "\"scene_id\":\"7c8d9e0f-1a2b-4c7d-9e8f-9a0b1c2d3e4f\"", "\"scene_id\":\"00000000-0000-0000-0000-000000000000\""); scene_case("scene.reject_nil_uuid", s, "/scene_id", "nil_uuid"); free(s);
+    s = mut(cafe, "\"scene_id\":\"7c8d9e0f-1a2b-4c7d-9e8f-9a0b1c2d3e4f\"", "\"scene_id\":\"7C8D9E0F-1A2B-4C7D-9E8F-9A0B1C2D3E4F\""); scene_case("scene.reject_uppercase_uuid", s, "/scene_id", "pattern"); free(s);
+    s = mut(cafe, "\"parent_revision\":1", "\"parent_revision\":5"); scene_case("scene.reject_revision_chain", s, "/parent_revision", "revision_chain"); free(s);
+    s = mut(cafe, "\"anchor\":\"s1\"}", "\"anchor\":\"s1\"},\"x\":1"); /* malformed by design -> unknown member */ scene_case("scene.reject_extra_in_shot", s, "/shots/0/x", "unknown_member"); free(s);
+    s = mut(cafe, "\"document_id\":\"6f7a8b9c-0d1e-4f6a-9b7c-8d9e0f1a2b3c\"", "\"document_id\":\"6f7a8b9c-0d1e-4f6a-9b7c-8d9e0f1a2b3d\""); scene_case("scene.reject_script_ref_mismatch", s, "/shots/0/script_ref", "script_ref_mismatch"); free(s);
+    s = mut(cafe, "\"target\":[0,0.8,1]", "\"target\":[0,-3,1.6]"); scene_case("scene.reject_degenerate_camera", s, "/shots/0/camera", "degenerate_camera"); free(s);
+    s = mut(cafe, "\"fov_deg\":50", "\"fov_deg\":179"); scene_case("scene.reject_fov_bound", s, "/shots/0/camera/fov_deg", "range"); free(s);
+    s = mut(cafe, "\"scale\":[1,1,1],\"color\":null},{\"id\":\"product\"", "\"scale\":[0,1,1],\"color\":null},{\"id\":\"product\""); scene_case("scene.reject_zero_scale", s, "/objects/0/scale", "invalid_scale"); free(s);
+    s = mut(cafe, "\"width\":6", "\"width\":0"); scene_case("scene.reject_room_zero_width", s, "/room/width", "range"); free(s);
+    s = mut(cafe, "\"certainty\":\"estimated\"", "\"certainty\":\"calibrated\""); scene_case("scene.reject_certainty_enum", s, "/room/certainty", "enum"); free(s);
+    s = mut(cafe, "\"color\":[0.85,", "\"color\":[1.85,"); scene_case("scene.reject_color_range", s, "/objects/1/color/0", "range"); free(s);
+    s = mut(cafe, "\"asset_packages\":[{\"package_id\":\"bb.director.assets.core\",\"version\":\"1.0.0\",\"sha256\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\"}]",
+            "\"asset_packages\":[{\"package_id\":\"a\",\"version\":\"1\",\"sha256\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\"},{\"package_id\":\"a\",\"version\":\"2\",\"sha256\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\"}]");
+    scene_case("scene.reject_duplicate_package_pin", s, "/asset_packages/1/package_id", "duplicate_package"); free(s);
+    s = mut(cafe, "\"provenance\":\"ai_proposal_approved\"", "\"provenance\":\"ai_proposal\""); scene_case("scene.reject_unapproved_ai_provenance", s, "/provenance", "enum"); free(s);
+    s = mut(cafe, "\"asset\":\"counter\"", "\"asset\":\"../../etc/passwd\""); scene_case("scene.reject_traversal_asset", s, "/objects/0/asset", "pattern"); free(s);
+    s = mut(cafe, "\"asset\":\"counter\"", "\"asset\":\"https://example.com/a.glb\""); scene_case("scene.reject_url_asset", s, "/objects/0/asset", "pattern"); free(s);
+    s = mut(cafe, "\"title\":{", "\"title\":{\"de\":\"x\","); scene_case("scene.reject_title_language", s, "/title/de", "unknown_member"); free(s);
+    s = mut(cafe, "\"room\":{", "\"room\":7,\"room_\":{"); scene_case("scene.reject_room_type", s, "/room", "type"); free(s);
+    {   /* untrusted size: 501 objects */
+        char *big; size_t cap = strlen(cafe) + 501 * 120; int i; char *o = (char *)malloc(cap), *q = o;
+        q += sprintf(q, "[");
+        for (i = 0; i < 501; i++) q += sprintf(q, "%s{\"id\":\"o%d\",\"asset\":\"chair\",\"pos\":[0,0,0],\"rot\":[0,0,0],\"scale\":[1,1,1]}", i ? "," : "", i);
+        sprintf(q, "]");
+        { char *a = strstr(cafe, "\"objects\":["), *b = strstr(cafe, "\"shots\":"); size_t n1 = (size_t)(a - cafe) + 10; big = (char *)malloc(cap + strlen(o));
+          memcpy(big, cafe, n1); strcpy(big + n1, o); strcat(big, ","); strcat(big, b); }
+        scene_case("scene.reject_501_objects", big, "/objects", "max_items"); free(big); free(o);
+    }
+    {   /* malformed JSON inside an otherwise valid envelope cannot even be parsed: no result (request_id unknown) */
+        char *res = (char *)1; int st = run_req("{\"schema\":\"blueberry.engine_request.v1\",", NULL, 0, NULL, &res, NULL);
+        t_case("request.malformed_json_no_result", st == BBF_E_FORMAT && res == NULL, NULL);
+        st = run_req("{\"schema\":\"blueberry.engine_request.v1\",\"request_id\":\"x\"}", NULL, 0, NULL, &res, NULL);
+        t_case("request.bad_request_id_no_result", st == BBF_E_FORMAT && res == NULL, NULL);
+        st = run_req("{\"a\":\"\xff\xfe\"}", NULL, 0, NULL, &res, NULL);
+        t_case("request.invalid_utf8_rejected", st == BBF_E_FORMAT && res == NULL, NULL);
+        {
+            char deep[200]; int i; for (i = 0; i < 80; i++) deep[i] = '['; deep[80] = 0;
+            st = run_req(deep, NULL, 0, NULL, &res, NULL);
+            t_case("request.nesting_bounded", st == BBF_E_FORMAT && res == NULL, NULL);
+        }
+    }
+    {   /* envelope errors with a known request_id -> contract result */
+        char *r1 = mut("{\"schema\":\"blueberry.engine_request.v1\",\"request_id\":\"11111111-2222-4333-8444-555555555555\",\"capability\":\"asr@1\",\"operation\":\"transcribe\",\"input\":{},\"deadline_ms\":null}", "asr@1", "asr@1");
+        char *res = NULL; int st = run_req(r1, NULL, 0, NULL, &res, NULL);
+        save_result("envelope_unsupported_capability", res);
+        t_case("request.unsupported_capability", st == BBF_E_UNSUPPORTED && res && strstr(res, "\"status\":\"BBF_E_UNSUPPORTED\""), NULL);
+        if (res) E->free_mem(res); free(r1); res = NULL;
+        st = run_req("{\"schema\":\"blueberry.engine_request.v1\",\"request_id\":\"11111111-2222-4333-8444-555555555555\",\"capability\":\"director@1\",\"operation\":\"render_video\",\"input\":{},\"deadline_ms\":null}", NULL, 0, NULL, &res, NULL);
+        save_result("envelope_unsupported_operation", res);
+        t_case("request.unsupported_operation", st == BBF_E_UNSUPPORTED && res, NULL);
+        if (res) E->free_mem(res); res = NULL;
+        st = run_req("{\"schema\":\"blueberry.engine_request.v1\",\"request_id\":\"11111111-2222-4333-8444-555555555555\",\"capability\":\"director@1\",\"operation\":\"validate_scene\",\"input\":{},\"deadline_ms\":null,\"x\":1}", NULL, 0, NULL, &res, NULL);
+        save_result("envelope_extra_member", res);
+        t_case("request.envelope_extra_member", st == BBF_E_FORMAT && res && strstr(res, "\"output\":null"), NULL);
+        if (res) E->free_mem(res); res = NULL;
+        st = run_req("{\"schema\":\"blueberry.engine_request.v1\",\"request_id\":\"11111111-2222-4333-8444-555555555555\",\"capability\":\"director@1\",\"operation\":\"validate_scene\",\"input\":{\"schema\":\"blueberry.director_validate_request.v1\"},\"deadline_ms\":0}", NULL, 0, NULL, &res, NULL);
+        t_case("request.deadline_bound", st == BBF_E_FORMAT && res, NULL);
+        if (res) E->free_mem(res);
+    }
+    free(cafe);
+}
+
+/* ------------------------------------------------------------------ M2: deterministic serialisation */
+static void test_roundtrip(void) {
+    char *cafe = fx("director-scene-cafe.json"); dir_scene a, b; dir_issues is; char *j1, *j2, out[800];
+    dir_issues_init(&is); dir_scene_init(&a); dir_scene_init(&b);
+    t_case("roundtrip.parse", dir_scene_parse(&a, cafe, strlen(cafe), &is) == 0, "%d issues", is.n);
+    j1 = dir_scene_to_json(&a);
+    t_case("roundtrip.reparse", j1 && dir_scene_parse(&b, j1, strlen(j1), &is) == 0, NULL);
+    j2 = dir_scene_to_json(&b);
+    t_case("roundtrip.byte_identical", j1 && j2 && !strcmp(j1, j2), "%u bytes", (unsigned)(j1 ? strlen(j1) : 0));
+    t_case("roundtrip.utf8_title_preserved", a.title_fa && b.title_fa && !strcmp(a.title_fa, b.title_fa) && strstr(j1, "\xd9\x85\xd8\xb9\xd8\xb1\xd9\x81\xdb\x8c"), NULL);
+    t_case("roundtrip.identities_preserved", !strcmp(b.scene_id, "7c8d9e0f-1a2b-4c7d-9e8f-9a0b1c2d3e4f") && !strcmp(b.content_id, "9c8b7a6d-5e4f-4d3c-8b2a-1f0e9d8c7b6a")
+           && b.revision == 2 && b.parent_revision == 1 && b.n_shots == 2 && !strcmp(b.shots[1].id, "close_product") && b.shots[0].sr_rev == 2, NULL);
+    {   /* numbers: shortest exact round-trip */
+        double v[] = { 0.1, 1.0 / 3.0, -15, 1e-7, 123456.789, 0.85 }; int i, ok = 1;
+        for (i = 0; i < 6; i++) { dir_buf bb; char *s; dir_buf_init(&bb); dir_buf_jnum(&bb, v[i]); s = dir_buf_take(&bb); ok &= strtod(s, NULL) == v[i]; free(s); }
+        t_case("roundtrip.number_exact", ok, NULL);
+    }
+    snprintf(out, sizeof out, "%s/results/canonical_cafe.json", OUT); if (j1) t_write(out, j1);
+    free(j1); free(j2); free(cafe); dir_scene_free(&a); dir_scene_free(&b); dir_issues_free(&is);
+}
+
+/* ------------------------------------------------------------------ M7: preview + shot list */
+static void test_preview(void) {
+    char *cafe = canon_cafe(), p[800], *req, *res; const char *paths[1]; int w, h, st; char sha1[65] = "", sha2[65] = "";
+    struct { const char *tag; const char *shot; int w, h; } cases[] = {
+        { "preview.landscape_1920x1080_wide", "wide", 1920, 1080 }, { "preview.vertical_1080x1920_wide", "wide", 1080, 1920 },
+        { "preview.vertical_720x1280_close", "close_product", 720, 1280 }, { "preview.square_min_16", "close_product", 16, 16 } };
+    int i;
+    for (i = 0; i < 4; i++) {
+        double t0;
+        snprintf(p, sizeof p, "%s/preview_%d_%dx%d.png", OUT, i, cases[i].w, cases[i].h); paths[0] = p;
+        req = preview_req(cafe, cases[i].shot, cases[i].w, cases[i].h); res = NULL;
+        t0 = t_now_ms();
+        st = run_req(req, paths, 1, NULL, &res, NULL);
+        save_result(cases[i].tag, res);
+        w = h = 0; t_png_dims(p, &w, &h);
+        t_case(cases[i].tag, st == BBF_OK && w == cases[i].w && h == cases[i].h, "%dx%d in %.1f ms", w, h, t_now_ms() - t0);
+        if (res) E->free_mem(res);
+        free(req);
+    }
+    /* determinism */
+    snprintf(p, sizeof p, "%s/det_a.png", OUT); paths[0] = p; req = preview_req(cafe, "wide", 640, 360); res = NULL; run_req(req, paths, 1, NULL, &res, NULL); bb3d_sha256_file(p, sha1); if (res) E->free_mem(res);
+    snprintf(p, sizeof p, "%s/det_b.png", OUT); paths[0] = p; res = NULL; run_req(req, paths, 1, NULL, &res, NULL); bb3d_sha256_file(p, sha2); if (res) E->free_mem(res); free(req);
+    t_case("preview.deterministic", sha1[0] && !strcmp(sha1, sha2), "%s", sha1);
+    /* errors */
+    req = preview_req(cafe, "nope", 320, 180); res = NULL; st = run_req(req, paths, 1, NULL, &res, NULL);
+    t_case("preview.unknown_shot_not_found", st == BBF_E_NOT_FOUND && res && strstr(res, "\"output\":null"), NULL); if (res) E->free_mem(res); free(req);
+    req = preview_req(cafe, "wide", 320, 180); res = NULL; st = run_req(req, NULL, 0, NULL, &res, NULL);
+    t_case("preview.missing_local_path_arg", st == BBF_E_ARG && res, NULL); if (res) E->free_mem(res);
+    { char *r2 = mut(req, "\"display_name\":\"preview.png\"", "\"display_name\":\"..\\\\x.png\""); res = NULL; st = run_req(r2, paths, 1, NULL, &res, NULL);
+      t_case("preview.reject_path_display_name", st == BBF_E_FORMAT && res, NULL); if (res) E->free_mem(res); free(r2); }
+    { char *r2 = mut(req, "\"display_name\":\"preview.png\"", "\"display_name\":\"CON.png\""); res = NULL; st = run_req(r2, paths, 1, NULL, &res, NULL);
+      t_case("preview.reject_device_name", st == BBF_E_FORMAT && res, NULL); if (res) E->free_mem(res); free(r2); }
+    { char *r2 = mut(req, "\"width\":320", "\"width\":8193"); res = NULL; st = run_req(r2, paths, 1, NULL, &res, NULL);
+      t_case("preview.reject_width_bound", st == BBF_E_FORMAT && res, NULL); if (res) E->free_mem(res); free(r2); }
+    free(req);
+    {   /* shot list determinism + ordering by (order, id) */
+        char *sc = mut(cafe, "\"order\":1", "\"order\":0"), *r1, *ra = NULL, *rb = NULL;
+        r1 = req_for("export_shot_list", sc, NULL);
+        run_req(r1, NULL, 0, NULL, &ra, NULL); run_req(r1, NULL, 0, NULL, &rb, NULL);
+        save_result("shot_list_tie_order", ra);
+        t_case("shot_list.deterministic", ra && rb && !strcmp(ra, rb), NULL);
+        t_case("shot_list.order_then_id", ra && strstr(ra, "close_product") && strstr(ra, "\"wide\"") && strstr(ra, "close_product") < strstr(ra, "\"shot_id\":\"wide\""), NULL);
+        t_case("shot_list.preserves_scene_revision", ra && strstr(ra, "\"scene_id\":\"7c8d9e0f-1a2b-4c7d-9e8f-9a0b1c2d3e4f\",\"revision\":2"), NULL);
+        if (ra) E->free_mem(ra); if (rb) E->free_mem(rb); free(r1); free(sc);
+        sc = mut(cafe, "\"anchor\":\"s1\"", "\"anchor\":\"s1\""); r1 = req_for("export_shot_list", "{\"schema\":\"blueberry.director_scene.v1\"}", NULL); ra = NULL;
+        t_case("shot_list.invalid_scene_format", run_req(r1, NULL, 0, NULL, &ra, NULL) == BBF_E_FORMAT && ra && strstr(ra, "scene invalid"), NULL);
+        if (ra) E->free_mem(ra); free(r1); free(sc);
+    }
+    free(cafe);
+}
+
+/* ------------------------------------------------------------------ M5: catalogue */
+static void test_catalog(void) {
+    char *cafe = canon_cafe(), mat[65], ast[65], dir[800], pin[1200], *sc, *res, *req, p[800]; const char *paths[1]; int st, n;
+    /* missing asset with no pins: catalogue complete -> unknown_asset; render: placeholder, never fatal */
+    { char *s0 = mut(cafe, "\"asset\":\"product_box\"", "\"asset\":\"unicorn_statue\""); char *a = strstr(s0, ",\"asset_packages\":");
+      sc = (char *)malloc(strlen(s0) + 32); memcpy(sc, s0, (size_t)(a - s0)); strcpy(sc + (a - s0), ",\"asset_packages\":[]}"); free(s0); }
+    scene_case("catalog.unknown_asset_reported", sc, "/objects/1/asset", "unknown_asset");
+    snprintf(p, sizeof p, "%s/placeholder.png", OUT); paths[0] = p;
+    req = preview_req(sc, "close_product", 640, 360); res = NULL; st = run_req(req, paths, 1, NULL, &res, NULL);
+    save_result("catalog_placeholder_render", res);
+    t_case("catalog.missing_asset_placeholder_render", st == BBF_OK && res && strstr(res, "placeholder"), "%s", res ? strstr(res, "message") : "");
+    if (res) E->free_mem(res); free(req); free(sc);
+    /* pinned-but-uninstalled package: incomplete catalogue -> no unknown_asset issue (cannot be decided), render placeholder */
+    scene_case("catalog.fixture_pin_not_installed_valid", cafe, NULL, NULL);
+    /* real packs */
+    n = dir_engine_add_pack_root(M, PACKS);
+    t_case("catalog.index_packs", n == 2 && dir_catalog_pack_count(dir_engine_catalog(M)) == 2 && dir_catalog_asset_count(dir_engine_catalog(M)) == 12, "%d packs, %d assets",
+           dir_catalog_pack_count(dir_engine_catalog(M)), dir_catalog_asset_count(dir_engine_catalog(M)));
+    snprintf(dir, sizeof dir, "%s/bb.materials.core/1.0.0", PACKS); dir_pack_identity(dir, mat);
+    snprintf(dir, sizeof dir, "%s/bb.assets.interior/1.0.0", PACKS); dir_pack_identity(dir, ast);
+    snprintf(pin, sizeof pin, "\"asset_packages\":[{\"package_id\":\"bb.materials.core\",\"version\":\"1.0.0\",\"sha256\":\"%s\"},{\"package_id\":\"bb.assets.interior\",\"version\":\"1.0.0\",\"sha256\":\"%s\"}]", mat, ast);
+    {
+        char *a = strstr(cafe, "\"asset_packages\""); char *b = strrchr(cafe, ']'); size_t n1 = (size_t)(a - cafe);
+        char *s2 = (char *)malloc(strlen(cafe) + strlen(pin) + 8), *s3, *s4;
+        memcpy(s2, cafe, n1); strcpy(s2 + n1, pin); strcat(s2, b + 1);
+        s3 = mut(s2, "\"asset\":\"product_box\"", "\"asset\":\"sofa_two_seat\"");
+        scene_case("catalog.pinned_pack_asset_valid", s3, NULL, NULL);
+        {
+            dir_scene sc3; dir_issues is; dir_resolution r;
+            dir_issues_init(&is); dir_scene_init(&sc3); dir_scene_parse(&sc3, s3, strlen(s3), &is);
+            dir_catalog_resolve(dir_engine_catalog(M), &sc3, &r);
+            t_case("catalog.resolves_pack_glb_exact_version", r.complete && r.n_pack == 1 && r.kind[1] == DIR_ASSET_PACK && !strcmp(r.ref[1], "pack:sofa_two_seat@1.0.0") && r.n_pack_dirs == 2
+                   && strstr(r.pack_dirs[0], "bb.materials.core"), "dirs=%d ref=%s", r.n_pack_dirs, r.ref[1]);
+            dir_resolution_free(&r); dir_scene_free(&sc3); dir_issues_free(&is);
+        }
+        snprintf(p, sizeof p, "%s/pack_glb_materials.png", OUT); paths[0] = p;
+        req = preview_req(s3, "wide", 1280, 720); res = NULL; st = run_req(req, paths, 1, NULL, &res, NULL);
+        save_result("catalog_pack_render", res);
+        t_case("catalog.render_with_pinned_packs", st == BBF_OK && res && !strstr(res, "placeholder"), NULL);
+        if (res) E->free_mem(res); free(req);
+        s4 = mut(s3, ast, "0000000000000000000000000000000000000000000000000000000000000000");
+        scene_case("catalog.pin_hash_mismatch_reported", s4, "/asset_packages/1/sha256", "package_hash_mismatch");
+        req = preview_req(s4, "wide", 320, 180); res = NULL; st = run_req(req, paths, 1, NULL, &res, NULL);
+        t_case("catalog.hash_mismatch_never_substitutes", st == BBF_OK && res && strstr(res, "placeholder"), NULL);
+        if (res) E->free_mem(res); free(req); free(s4);
+        s4 = mut(s3, "\"package_id\":\"bb.assets.interior\",\"version\":\"1.0.0\"", "\"package_id\":\"bb.assets.interior\",\"version\":\"1.1.0\"");
+        {
+            dir_scene sc4; dir_issues is; dir_resolution r;
+            dir_issues_init(&is); dir_scene_init(&sc4); dir_scene_parse(&sc4, s4, strlen(s4), &is);
+            dir_catalog_resolve(dir_engine_catalog(M), &sc4, &r);
+            t_case("catalog.other_version_not_substituted", r.pin_state[1] == DIR_PIN_VERSION_MISSING && r.kind[1] == DIR_ASSET_PLACEHOLDER, "%s", dir_pin_state_name(r.pin_state[1]));
+            dir_resolution_free(&r); dir_scene_free(&sc4); dir_issues_free(&is);
+        }
+        free(s4);
+        s4 = mut(s3, "{\"package_id\":\"bb.materials.core\",\"version\":\"1.0.0\",\"sha256\":\"", "{\"package_id\":\"bb.materials.corx\",\"version\":\"1.0.0\",\"sha256\":\"");
+        {   /* dependency closure is exact: interior needs materials.core@1.0.0 even when the scene does not pin it */
+            dir_scene sc4; dir_issues is; dir_resolution r;
+            dir_issues_init(&is); dir_scene_init(&sc4); dir_scene_parse(&sc4, s4, strlen(s4), &is);
+            dir_catalog_resolve(dir_engine_catalog(M), &sc4, &r);
+            t_case("catalog.dependency_closure", r.pin_state[1] == DIR_PIN_OK && r.n_pack_dirs == 2 && r.pin_state[0] == DIR_PIN_NOT_INSTALLED, NULL);
+            dir_resolution_free(&r); dir_scene_free(&sc4); dir_issues_free(&is);
+        }
+        free(s4); free(s3); free(s2);
+    }
+    {   /* indexed lookup at scale: 500-object scene resolves in bounded time */
+        dir_scene s; int i; dir_resolution r; double t0;
+        dir_scene_init(&s); s.n_objects = 500; s.objects = (dir_object *)calloc(500, sizeof(dir_object));
+        for (i = 0; i < 500; i++) snprintf(s.objects[i].asset, sizeof s.objects[i].asset, i % 3 ? "chair" : "sofa_two_seat");
+        t0 = t_now_ms(); dir_catalog_resolve(dir_engine_catalog(M), &s, &r);
+        t_case("catalog.resolve_500_objects", r.n_objects == 500 && t_now_ms() - t0 < 50, "%.2f ms", t_now_ms() - t0);
+        dir_resolution_free(&r); dir_scene_free(&s);
+    }
+    free(cafe);
+}
+
+/* ------------------------------------------------------------------ cancellation, deadlines, concurrency, memory */
+typedef struct { volatile int *flag; int delay_ms; double set_at; } canceller;
+static void *cancel_thread(void *a) { canceller *c = (canceller *)a; t_sleep_ms(c->delay_ms); c->set_at = t_now_ms(); *c->flag = 1; return NULL; }
+typedef struct { volatile int go; int delay_ms; double set_at; } call_all;
+static void *cancel_all_thread(void *a) { call_all *c = (call_all *)a; t_sleep_ms(c->delay_ms); c->set_at = t_now_ms(); D->cancel_all(M); return NULL; }
+typedef struct { const char *req; const char *path; int st; } runner;
+static void *run_thread(void *a) { runner *r = (runner *)a; const char *paths[1] = { r->path }; char *res = NULL; r->st = run_req(r->req, paths, 1, NULL, &res, NULL); if (res) E->free_mem(res); return NULL; }
+
+static void test_cancel(void) {
+    char *cafe = fx("director-scene-cafe.json"), *req, *res, p[800]; const char *paths[1]; int st; volatile int flag; pthread_t th; double t_end;
+    snprintf(p, sizeof p, "%s/cancelled.png", OUT); paths[0] = p; remove(p);
+    req = preview_req(cafe, "wide", 4096, 4096);
+    flag = 1; res = NULL; st = run_req(req, paths, 1, &flag, &res, NULL);
+    save_result("cancel_before_start", res);
+    t_case("cancel.before_start", st == BBF_CANCELLED && res && strstr(res, "\"status\":\"BBF_CANCELLED\"") && bb3d_file_size(p) < 0, NULL);
+    if (res) E->free_mem(res);
+    {
+        canceller c; c.flag = &flag; c.delay_ms = 60; flag = 0; res = NULL;
+        pthread_create(&th, NULL, cancel_thread, &c);
+        st = run_req(req, paths, 1, &flag, &res, NULL); t_end = t_now_ms();
+        pthread_join(th, NULL);
+        t_case("cancel.during_render_bounded", st == BBF_CANCELLED && bb3d_file_size(p) < 0 && t_end - c.set_at < 250, "latency %.1f ms (contract <= 250)", t_end - c.set_at);
+        if (res) E->free_mem(res);
+    }
+    {
+        call_all c; c.delay_ms = 60; res = NULL;
+        pthread_create(&th, NULL, cancel_all_thread, &c);
+        st = run_req(req, paths, 1, NULL, &res, NULL); t_end = t_now_ms();
+        pthread_join(th, NULL);
+        t_case("cancel.cancel_all_bounded", st == BBF_CANCELLED && bb3d_file_size(p) < 0 && t_end - c.set_at < 250, "latency %.1f ms", t_end - c.set_at);
+        if (res) E->free_mem(res);
+        { char *small = preview_req(cafe, "wide", 128, 128); res = NULL; st = run_req(small, paths, 1, NULL, &res, NULL); free(small); }   /* cancel_all affects only work in flight */
+        t_case("cancel.cancel_all_not_sticky", st == BBF_OK, "next run status %s", dir_status_name(st));
+        if (res) E->free_mem(res);
+        remove(p);
+    }
+    free(req);
+    {
+        char *r2 = preview_req(cafe, "wide", 8192, 8192), *r3 = mut(r2, "\"deadline_ms\":null", "\"deadline_ms\":5"); res = NULL;
+        st = run_req(r3, paths, 1, NULL, &res, NULL);
+        save_result("deadline_timeout", res);
+        t_case("deadline.timeout_reported", st == BBF_E_TIMEOUT && res && strstr(res, "BBF_E_TIMEOUT") && bb3d_file_size(p) < 0, NULL);
+        if (res) E->free_mem(res); free(r2); free(r3);
+    }
+    {   /* two concurrent jobs (max_concurrent_jobs 2) + active_work accounting */
+        runner a, b; pthread_t ta, tb; char pa[800], pb[800]; int peak = 0, i;
+        char *r2 = preview_req(cafe, "wide", 1920, 1080);
+        snprintf(pa, sizeof pa, "%s/conc_a.png", OUT); snprintf(pb, sizeof pb, "%s/conc_b.png", OUT);
+        a.req = r2; a.path = pa; b.req = r2; b.path = pb;
+        pthread_create(&ta, NULL, run_thread, &a); pthread_create(&tb, NULL, run_thread, &b);
+        for (i = 0; i < 400; i++) { int aw = D->active_work(M); if (aw > peak) peak = aw; t_sleep_ms(2); }
+        pthread_join(ta, NULL); pthread_join(tb, NULL);
+        { char s1[65], s2[65]; bb3d_sha256_file(pa, s1); bb3d_sha256_file(pb, s2);
+          t_case("concurrency.two_jobs", a.st == BBF_OK && b.st == BBF_OK && !strcmp(s1, s2) && peak >= 1 && D->active_work(M) == 0, "peak active_work %d", peak); }
+        free(r2);
+    }
+    {   /* result memory + repeated cycles */
+        double r0, r1; int i, ok = 1; char *r2 = req_for("validate_scene", cafe, NULL);
+        for (i = 0; i < 20; i++) { res = NULL; run_req(r2, NULL, 0, NULL, &res, NULL); if (res) E->free_mem(res); }
+        r0 = t_rss_mb();
+        for (i = 0; i < 300; i++) { res = NULL; if (run_req(r2, NULL, 0, NULL, &res, NULL) != BBF_OK) ok = 0; if (res) E->free_mem(res); }
+        r1 = t_rss_mb();
+        t_case("memory.300_validate_cycles", ok && r1 - r0 < 4.0, "RSS %.1f -> %.1f MB", r0, r1);
+        free(r2);
+        r2 = preview_req(cafe, "close_product", 1280, 720);
+        for (i = 0; i < 5; i++) { res = NULL; run_req(r2, paths, 1, NULL, &res, NULL); if (res) E->free_mem(res); }
+        r0 = t_rss_mb();
+        for (i = 0; i < 40; i++) { res = NULL; if (run_req(r2, paths, 1, NULL, &res, NULL) != BBF_OK) ok = 0; if (res) E->free_mem(res); }
+        r1 = t_rss_mb();
+        t_case("memory.40_render_cycles", ok && r1 - r0 < 16.0, "RSS %.1f -> %.1f MB", r0, r1);
+        free(r2);
+    }
+    {   /* progress reporting monotonic */
+        free(cafe); cafe = fx("director-scene-cafe.json");
+    }
+    free(cafe);
+}
+
+static double g_last_frac = -1; static int g_prog_ok = 1, g_prog_n;
+static void on_prog(void *u, double f, const char *stage) { (void)u; (void)stage; if (f < g_last_frac) g_prog_ok = 0; g_last_frac = f; g_prog_n++; }
+static void test_progress(void) {
+    char *cafe = fx("director-scene-cafe.json"), *req = preview_req(cafe, "wide", 640, 360), *res = NULL, p[800], e[300]; const char *paths[1]; bbf_progress pg; volatile int c = 0; int st;
+    snprintf(p, sizeof p, "%s/progress.png", OUT); paths[0] = p;
+    pg.user = NULL; pg.report = on_prog; pg.cancel = &c;
+    st = E->run(M, req, paths, 1, &pg, &res, e, sizeof e);
+    t_case("progress.monotonic", st == BBF_OK && g_prog_ok && g_prog_n >= 4 && g_last_frac == 1.0, "%d reports", g_prog_n);
+    if (res) E->free_mem(res); free(req); free(cafe);
+}
+
+int main(int argc, char **argv) {
+    char p[800], err[300];
+    if (argc < 4) { fprintf(stderr, "usage: dir_tests <repo_root> <module_dll> <out_dir>\n"); return 2; }
+    ROOT = argv[1]; DLL = argv[2]; OUT = argv[3];
+    snprintf(FX, sizeof FX, "%s/contracts/v1/fixtures/native", ROOT);
+    snprintf(PACKS, sizeof PACKS, "%s/engines/director/packs", ROOT);
+    bb3d_mkdirs(OUT); snprintf(p, sizeof p, "%s/results", OUT); bb3d_mkdirs(p);
+    snprintf(p, sizeof p, "%s/dir_tests.txt", OUT); t_open_log(p);
+    D = bbf_module_entry(BBF_MODULE_ABI);
+    if (!D || D->create(NULL, "", &M, err, sizeof err) != BBF_OK) { printf("create failed\n"); return 2; }
+    E = (const bbf_engine_v1 *)D->query(M, "director@1");
+    printf("director engine %s %s build=%s\n", D->id, D->version, dir_engine_build_info());
+    test_abi();
+    test_fixtures();
+    test_scene_validation();
+    test_roundtrip();
+    test_preview();
+    test_catalog();
+    test_cancel();
+    test_progress();
+    test_dll_lifecycle();
+    t_case("lifecycle.active_work_zero_before_destroy", D->active_work(M) == 0, NULL);
+    D->destroy(M);
+    return t_summary("dir_tests");
+}

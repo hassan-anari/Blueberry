@@ -1401,12 +1401,23 @@ static int t_audio_overlap(tctx *t) {
             bbf_audio_format w = afmt(16000, 1, BBF_SAMPLE_F32);
             float *xa = (float *)malloc(sizeof(float) * 170000), *xb = (float *)malloc(sizeof(float) * 170000);
             int64_t na = 0, nb = 0, k;
-            for (;;) { bbf_audio_buffer b; if (t->h.media->read_audio(ra, &w, 16000, &b)) break; if (na == 0) ta = b.time.pts;
-                       if (na + b.frames <= 170000) memcpy(xa + na, b.planes[0], b.frames * sizeof(float)); na += b.frames; b.release(&b); }
-            for (;;) { bbf_audio_buffer b; if (t->h.media->read_audio(rb, &w, 16000, &b)) break;
-                       if (nb + b.frames <= 170000) memcpy(xb + nb, b.planes[0], b.frames * sizeof(float)); nb += b.frames; b.release(&b); }
+            for (;;) {
+                bbf_audio_buffer b;
+                if (t->h.media->read_audio(ra, &w, 16000, &b)) break;
+                if (na == 0) ta = b.time.pts;
+                if (xa && na + b.frames <= 170000) memcpy(xa + na, b.planes[0], b.frames * sizeof(float));
+                na += b.frames;
+                b.release(&b);
+            }
+            for (;;) {
+                bbf_audio_buffer b;
+                if (t->h.media->read_audio(rb, &w, 16000, &b)) break;
+                if (xb && nb + b.frames <= 170000) memcpy(xb + nb, b.planes[0], b.frames * sizeof(float));
+                nb += b.frames;
+                b.release(&b);
+            }
             n = na < nb ? na : nb;
-            for (k = 0; k < n && k < 170000; k++) {
+            for (k = 0; xa && xb && k < n && k < 170000; k++) {
                 double d = fabs((double)xa[k] - xb[k]);
                 size_t e;
                 int near = 0;

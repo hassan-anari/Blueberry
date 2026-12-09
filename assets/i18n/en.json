@@ -541,5 +541,7 @@
  "sync.live_state": "Live updates:",
  "sync.connection": "Connection:",
  "sync.conflicts_open": "Open the Job Center for details; your local data is kept.",
- "sync.online_unavailable": "Online actions are not available in this build."
+ "sync.online_unavailable": "Online actions are not available in this build.",
+ "acct.verify_done": "Email verified. You can sign in now.",
+ "acct.verify_refused": "The server did not accept this code."
 }

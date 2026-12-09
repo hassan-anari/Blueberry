@@ -111,7 +111,27 @@ typedef struct bbf_ui_account_ops {
      * "error","pending_ops":N,"conflicts":N,"last_sync":null|"<RFC3339>"} from the outbox and the sync engine; NEVER a
      * synthetic "synced" */
     char *(*sync_json)(void *user, bbf_error *err);
+    /* ---- OD-10 (PROPOSED by PH03-INT02 R2, additive, size-gated; pending owner adoption, see
+     * docs/development/phase03/integration/int02/OD10_CONTRACT_PROPOSAL.md). Read only when size covers status_json
+     * (BBF_STRUCT_HAS); an older root has none and the UI shows these actions as unavailable. Main thread. Each call is
+     * the user's explicit action (it is the network authorisation); nothing here runs at startup or on its own.
+     * verify_email: redeems the e-mail verification code (async; answer in status_json account.verify).
+     * link_workspace: links the OPEN local workspace to the signed-in account (async; never another account's).
+     * sync_now: one sync round of the OPEN linked workspace (async; Job Center entry with its real outcome).
+     * set_live: explicit live updates of the OPEN linked workspace (scope stream with recovery); on = 0 stops it.
+     * export_start: requests the account export; the verified download lands in <data>/exports (Job Center entry).
+     * status_json: one truthful document {"server":{"origin","source":"setting"|"build"|"none","configured"},
+     *   "account":{"state","last_error","request","verify","network"},"workspace":{"open","linked","other_account",
+     *   "linking","sync":<sync_json>|null},"live":{"mode","on",...},"export":{"state",...}}; never a synthetic success. */
+    int (*verify_email)(void *user, const char *code, bbf_error *err);
+    int (*link_workspace)(void *user, bbf_error *err);
+    int (*sync_now)(void *user, bbf_error *err);
+    int (*set_live)(void *user, int on, bbf_error *err);
+    int (*export_start)(void *user, bbf_error *err);
+    char *(*status_json)(void *user, bbf_error *err);
 } bbf_ui_account_ops;
+/* size of the 1.4.0 (OD-8) layout; every size >= this is accepted, the OD-10 members are read only when size covers them */
+#define BBF_UI_ACCOUNT_OPS_V1_SIZE ((uint32_t)offsetof(bbf_ui_account_ops, verify_email))
 
 /* OD-9: package-registry recovery reachable from the UI (composition counterpart of bbf_app_packages_set_aside /
  * bbf_app_packages_resume). Main thread. diagnose_json always re-diagnoses (never a cached result); confirmation is the

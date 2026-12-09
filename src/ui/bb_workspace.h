@@ -54,7 +54,24 @@ typedef struct bb_account_service {
     char *(*sync_json)(void *user, bbf_error *err);              /* per OPEN workspace; never a synthetic "synced" */
     /* PH03-INT02 R2 (F-INT-02): OD-8 registration (invite-only; async, result through state()/status) */
     int (*register_account)(void *user, const char *email, const char *password, const char *invite, bbf_error *err);
+    /* OD-10 (proposal; bound only when the root's account_ops size covers them); NULL = unavailable */
+    int (*verify_email)(void *user, const char *code, bbf_error *err);
+    int (*link_workspace)(void *user, bbf_error *err);
+    int (*sync_now)(void *user, bbf_error *err);
+    int (*set_live)(void *user, int on, bbf_error *err);
+    int (*export_start)(void *user, bbf_error *err);
+    char *(*status_json)(void *user, bbf_error *err);
 } bb_account_service;
+
+/* OD-10 status_json as the UI reads it (unknown keys ignored); 0 ok */
+typedef struct bb_online_status {
+    char origin[160], source[12], acct_state[16], last_error[160], request[12], verify[12];
+    int configured, network, ws_open, linked, other_account, linking;
+    char live_mode[16];
+    int live_on;
+    char export_state[16], export_path[260], export_error[160];
+} bb_online_status;
+int bb_online_status_parse(const char *json, bb_online_status *out);
 
 /* PH03-INT02 R2: the server origin the user may enter (AUTH-01 Server): an exact https origin (scheme, host, optional
  * port, no path/query/userinfo), or http only to a loopback host (local test servers) - the bbf_api rule. 1 = valid. */

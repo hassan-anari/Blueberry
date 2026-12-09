@@ -7,7 +7,8 @@
  * The most recent committed copy of page 1 wins over the main file's page 1.
  *
  * Nothing is opened for writing, locked, created, truncated or deleted; files are opened read-only with the bounded,
- * link-refusing bbf__file_open_observer (read-only; on Windows it shares read+write+delete so a live SQLite connection is neither refused nor obstructed). No SQLite connection is ever made, so no WAL recovery, checkpoint or
+ * link-refusing bbf__file_open_observer (read-only; on Windows it shares read+write but never delete, so a live SQLite
+ * connection is neither refused nor reopened read-only - see bbf_file.c); sizes come from the path without a handle. No SQLite connection is ever made, so no WAL recovery, checkpoint or
  * -shm creation can happen. Bounded: page 1 <= 64 KiB, WAL <= BBF_SQLITE_PEEK_WAL_MAX bytes (larger -> AMBIGUOUS). */
 #include "bbf/bbf_file.h"
 #include "bbf/bbf_platform.h"
@@ -52,16 +53,12 @@ static int companion(const char *db, const char *suffix, char *out, size_t cap) 
     return n > 0 && (size_t)n < cap ? BBF_OK : BBF_E_ARG;
 }
 
-/* size of a file without opening it for writing; -1 when absent */
+/* size of a file by path, without opening it (A04: no handle, so no sharing interaction with live peers); -1 when
+ * absent, -2 when it cannot be inspected or is not a regular file */
 static int64_t file_size(const char *p) {
-    bbf_file *f = NULL;
-    bbf_error e;
     uint64_t s = 0;
-    if (!bbf_exists(p)) return -1;
-    if (bbf__file_open_observer(p, &f, &e) != BBF_OK) return -2;
-    bbf_file_size(f, &s);
-    bbf_file_close(f);
-    return (int64_t)s;
+    int rc = bbf__path_size(p, &s);
+    return rc == 1 ? (int64_t)s : rc == 0 ? -1 : -2;
 }
 
 int bbf_sqlite_peek(const char *db_path, unsigned char *page1, size_t cap, size_t *page1_len, bbf_sqlite_peek_info *info,

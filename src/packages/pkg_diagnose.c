@@ -26,6 +26,8 @@
  * profile. Supported (older/current) and newer registries are never set aside: they are migrated, or need a newer build. */
 #include "pkg_internal.h"
 #include "bbf/bbf_file.h"
+#include "bbf/bbf_crypto.h"
+#include "../platform/bbf_platform_internal.h"   /* A04: bbf__file_open_observer (A-internal, not contract) */
 #include <stdio.h>
 #include <string.h>
 
@@ -57,6 +59,29 @@ const char *pkg_diag_class_name(int c) { return c >= 0 && c < C_COUNT ? CLASS_NA
 typedef struct diag { cJSON *findings; int cls; int blocking; cJSON *recovery; } diag;
 static void diag_interrupted(diag *d, const char *root);   /* PH03 A03 R4 */
 
+/* PH03 A04 (QA-D-2): every read of the registry file set by the diagnosis goes through the platform observer open
+ * (Windows FILE_SHARE_READ|WRITE, never DELETE). A share-read-only handle here (formerly BBF_FILE_READ in
+ * file_contains) makes a concurrent peer's SQLite open of packages.db fail its read-write CreateFile, which SQLite then
+ * silently reopens read-only -> its next commit fails SQLITE_READONLY. See src/platform/bbf_file.c. */
+static int observe_sha256(const char *path, char out[65], uint64_t *bytes) {
+    bbf_file *f = NULL;
+    bbf_error e;
+    bbf_sha256_ctx c;
+    unsigned char buf[16384], dg[32];
+    size_t got = 0;
+    uint64_t total = 0;
+    int rc;
+    if ((rc = bbf__file_open_observer(path, &f, &e)) != BBF_OK) return rc;
+    bbf_sha256_init(&c);
+    while ((rc = bbf_file_read(f, buf, sizeof buf, &got, &e)) == BBF_OK && got) { bbf_sha256_update(&c, buf, got); total += got; }
+    bbf_file_close(f);
+    if (rc != BBF_OK) return rc;
+    bbf_sha256_final(&c, dg);
+    bbf_hex_encode(dg, 32, out);
+    out[64] = 0;
+    if (bytes) *bytes = total;
+    return BBF_OK;
+}
 static void finding(diag *d, const char *artifact, int cls, int blocking, const char *detail, const char *path) {
     cJSON *f = cJSON_CreateObject();
     char h[65];
@@ -65,7 +90,7 @@ static void finding(diag *d, const char *artifact, int cls, int blocking, const 
     cJSON_AddStringToObject(f, "class", pkg_diag_class_name(cls));
     cJSON_AddBoolToObject(f, "blocks_open", blocking);
     cJSON_AddStringToObject(f, "detail", detail);
-    if (path && bbf_exists(path) && bbf_sha256_file(path, h, &n) == BBF_OK) {
+    if (path && bbf_exists(path) && observe_sha256(path, h, &n) == BBF_OK) {
         cJSON_AddNumberToObject(f, "bytes", (double)n);
         cJSON_AddStringToObject(f, "sha256", h);
     }
@@ -184,7 +209,7 @@ static int file_contains(const char *path, const char *needle, uint64_t max_byte
     size_t have = 0, got = 0, k = strlen(needle), n;
     uint64_t total = 0;
     int hit = 0;
-    if (!k || k > 64 || !bbf_exists(path) || bbf_file_open(path, BBF_FILE_READ, 0, &f, &e) != BBF_OK) return 0;
+    if (!k || k > 64 || !bbf_exists(path) || bbf__file_open_observer(path, &f, &e) != BBF_OK) return 0;   /* A04: observer open */
     while (!hit && total < max_bytes && bbf_file_read(f, buf + have, 8192, &got, &e) == BBF_OK && got) {
         total += got;
         n = have + got;

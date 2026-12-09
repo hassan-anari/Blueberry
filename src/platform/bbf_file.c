@@ -150,7 +150,7 @@ static int file_open(const char *path, int mode, uint64_t max_bytes, int coop, b
         if (!w) { free(f); return bbf_err(err, BBF_E_ARG, "file", "path is not valid UTF-8"); }
         acc = mode == BBF_FILE_READ ? GENERIC_READ : (GENERIC_READ | GENERIC_WRITE | DELETE);
         share = mode == BBF_FILE_READ ? FILE_SHARE_READ : FILE_SHARE_READ;
-        if (coop) share = FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE;   /* A03: cooperative reader (see header) */
+        if (coop) share = FILE_SHARE_READ | FILE_SHARE_WRITE;   /* A03/A04: observer (see bbf__file_open_observer) */
         disp = mode == BBF_FILE_READ ? OPEN_EXISTING : mode == BBF_FILE_CREATE_NEW ? CREATE_NEW : OPEN_ALWAYS;
         f->h = CreateFileW(w, acc, share, NULL, disp, FILE_ATTRIBUTE_NORMAL | FILE_FLAG_OPEN_REPARSE_POINT, NULL);
         e = GetLastError();
@@ -243,13 +243,53 @@ int bbf_file_open(const char *path, int mode, uint64_t max_bytes, bbf_file **out
     return file_open(path, mode, max_bytes, 0, out, err);
 }
 
-/* PH03 A03 (internal, not public ABI): read-only open that tolerates other processes/connections holding the file for
- * writing or deleting (Windows FILE_SHARE_READ|WRITE|DELETE; POSIX identical to BBF_FILE_READ). For observers such as
- * bbf_sqlite_peek that must neither fail on nor obstruct a live SQLite connection (which holds the database and its
- * -wal/-shm with write access and deletes -wal on close). Same link/device/locality refusals as BBF_FILE_READ. Never
+/* PH03 A03/A04 (internal, not public ABI): read-only open for OBSERVERS of a file set other processes' SQLite
+ * connections use (bbf_sqlite_peek, the N-13 diagnosis). Windows sharing FILE_SHARE_READ|FILE_SHARE_WRITE, deliberately
+ * WITHOUT FILE_SHARE_DELETE:
+ *  - WRITE sharing: SQLite (os_win.c winOpen) opens the database and -wal read-write with FILE_SHARE_READ|WRITE. A held
+ *    handle that does not share WRITE makes that CreateFile fail with a sharing violation, and winOpen then does NOT
+ *    retry: winAccess(READ) reports the existing file readable, the loop breaks and the file is reopened READ-ONLY; the
+ *    peer's next write fails SQLITE_READONLY ("attempt to write a readonly database") - QA-D-2.
+ *  - no DELETE sharing: with delete sharing, SQLite's DeleteFile of -wal/-shm on its last close succeeds while this
+ *    handle is open and leaves the name DELETE-PENDING; a peer's CreateFile of that name then fails ACCESS_DENIED and is
+ *    likewise reopened read-only. Without it the delete fails with a sharing violation, which SQLite's winDelete retries
+ *    (winRetryIoerr, 25 ms steps), and the handle here lives for microseconds. A failed WAL delete is benign for SQLite.
+ * Same link/device/locality refusals as BBF_FILE_READ. POSIX: identical to BBF_FILE_READ (no mandatory sharing). Never
  * used to bind a verified file (R1 keeps BBF_FILE_READ: no write/delete sharing). */
 int bbf__file_open_observer(const char *path, bbf_file **out, bbf_error *err) {
     return file_open(path, BBF_FILE_READ, 0, 1, out, err);
+}
+
+/* PH03 A04 (internal): size of a regular file by path WITHOUT opening it (no handle, so no sharing interaction with
+ * peers at all). Returns 1 with *size, 0 when nothing exists, BBF_E_FORBIDDEN for a link/reparse point/directory/device,
+ * another negative status when it cannot be inspected. Used for -shm/-journal, whose contents an observer never reads. */
+int bbf__path_size(const char *path, uint64_t *size) {
+    if (size) *size = 0;
+    if (!path || !*path) return BBF_E_ARG;
+#if defined(_WIN32)
+    {
+        wchar_t *w = bbf__wpath(path);
+        WIN32_FILE_ATTRIBUTE_DATA a;
+        BOOL ok;
+        DWORD e;
+        if (!w) return BBF_E_ARG;
+        ok = GetFileAttributesExW(w, GetFileExInfoStandard, &a);
+        e = GetLastError();
+        free(w);
+        if (!ok) return (e == ERROR_FILE_NOT_FOUND || e == ERROR_PATH_NOT_FOUND) ? 0 : fmap(e);
+        if (a.dwFileAttributes & (FILE_ATTRIBUTE_REPARSE_POINT | FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_DEVICE)) return BBF_E_FORBIDDEN;
+        if (size) *size = ((uint64_t)a.nFileSizeHigh << 32) | a.nFileSizeLow;
+        return 1;
+    }
+#else
+    {
+        struct stat st;
+        if (lstat(path, &st) != 0) return (errno == ENOENT || errno == ENOTDIR) ? 0 : fmap(errno);
+        if (!S_ISREG(st.st_mode)) return BBF_E_FORBIDDEN;
+        if (size) *size = (uint64_t)st.st_size;
+        return 1;
+    }
+#endif
 }
 
 int bbf_file_read(bbf_file *f, void *buf, size_t cap, size_t *got, bbf_error *err) {

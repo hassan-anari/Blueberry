@@ -63,7 +63,7 @@ set_target_properties(bb_subtitle_compositor PROPERTIES POSITION_INDEPENDENT_COD
 
 # ---------------------------------------------------------------- module
 add_library(bb_subtitle SHARED
-  src/bbs_module.c src/bbs_json.c src/bbs_model.c src/bbs_compose.c src/bbs_preview.c src/bbs_interchange.c src/bbs_fs.c
+  src/bbs_module.c src/bbs_json.c src/bbs_text.c src/bbs_model.c src/bbs_compose.c src/bbs_preview.c src/bbs_interchange.c src/bbs_fs.c
   src/bbs_resources.c)
 set_target_properties(bb_subtitle PROPERTIES PREFIX "" OUTPUT_NAME bb_subtitle C_VISIBILITY_PRESET hidden)
 target_include_directories(bb_subtitle PRIVATE src ${BBS_REPO_ROOT}/include ${BBS_REPO_ROOT}/contracts/v1/native)
@@ -83,9 +83,10 @@ else()
 endif()
 
 # ---------------------------------------------------------------- engineering harness (host + tests + timing harness)
-add_executable(bbsub_harness harness/bbsub_main.c harness/bbsub_host.c harness/bbsub_tests.c harness/bbsub_timing.c)
+add_executable(bbsub_harness harness/bbsub_main.c harness/bbsub_host.c harness/bbsub_tests.c harness/bbsub_timing.c
+  src/bbs_json.c src/bbs_text.c)
 target_include_directories(bbsub_harness PRIVATE harness src ${BBS_REPO_ROOT}/include ${BBS_REPO_ROOT}/contracts/v1/native ${BBS_ASS_INCLUDE_DIRS})
-target_compile_options(bbsub_harness PRIVATE ${_bbs_warn})
+target_compile_options(bbsub_harness PRIVATE ${_bbs_warn} -Wno-misleading-indentation)
 target_compile_definitions(bbsub_harness PRIVATE BBS_SOURCE_SHA="${BBS_SOURCE_SHA}")
 # the harness links the compositor statically for direct (in-process) determinism/seek/layout tests and libass for
 # ASS export validation; the module under test is loaded dynamically through bbf_module_entry

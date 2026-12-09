@@ -69,6 +69,9 @@ int bbm_path_check(const char *path, char *err, size_t cap);
 int bbm_map_averror(int averr, const char *what, char *err, size_t cap);
 int bbm_cancel_epoch(void);
 
+/* the module's single export (bbf_module.h) */
+BBF_MODULE_EXPORT const bbf_module_desc *bbf_module_entry(uint32_t host_abi);
+
 /* probe (bbm_probe.c) */
 int bbm_probe(bbf_module_inst *m, const char *local_path, char **out_json, char *err, size_t errcap);
 /* reader (bbm_reader.c) */

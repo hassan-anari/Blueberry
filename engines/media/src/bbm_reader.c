@@ -745,7 +745,7 @@ static int convert_frame(bbf_media_reader *r, const AVFrame *src, enum AVPixelFo
         const int *inv, *tbl;
         int is_rgb_out = dfmt == AV_PIX_FMT_BGRA || dfmt == AV_PIX_FMT_RGBA;
         r->sws = sws_getCachedContext(r->sws, src->width, src->height, (enum AVPixelFormat)src->format, src->width, src->height,
-                                      dfmt, SWS_BICUBIC | SWS_ACCURATE_RND | SWS_FULL_CHR_H_INT, NULL, NULL, NULL);
+                                      dfmt, SWS_BILINEAR | SWS_FULL_CHR_H_INT, NULL, NULL, NULL);
         if (!r->sws) { av_frame_free(&dst); return BBF_E_UNSUPPORTED; }
         coef = sws_getCoefficients(src->colorspace == AVCOL_SPC_BT709 ? SWS_CS_ITU709 : src->colorspace == AVCOL_SPC_BT2020_NCL ||
                                    src->colorspace == AVCOL_SPC_BT2020_CL ? SWS_CS_BT2020 :

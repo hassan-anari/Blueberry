@@ -58,7 +58,9 @@ void bbm_default_paths(char *module, size_t mcap, char *runtime, size_t rcap) {
     char d[1024];
     exe_dir(d, sizeof d);
 #ifdef _WIN32
-    snprintf(module, mcap, "%s\\bb_media.dll", d);
+    /* bundle layout: <root>\harness\bbmedia_harness.exe, <root>\module.media\bb_media.dll, <root>\runtime.ffmpeg-min\bin */
+    snprintf(module, mcap, "%s\\..\\module.media\\bb_media.dll", d);
+    if (!bbm_file_exists(module)) snprintf(module, mcap, "%s\\bb_media.dll", d);
     snprintf(runtime, rcap, "%s\\..\\runtime.ffmpeg-min\\bin", d);
     if (!bbm_file_exists(runtime)) snprintf(runtime, rcap, "%s", d);
 #else

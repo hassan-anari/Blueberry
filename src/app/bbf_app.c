@@ -492,8 +492,12 @@ bbf_app *bbf_app_init(const bbf_app_config *cfg, bbf_error *err) {
 
 void bbf_app_shutdown(bbf_app *a) {
     if (!a) return;
-    /* close (reverse, always): UI -> cancel and drain jobs -> network revoked -> host -> loaded query -> update -> pm
-     * -> workspace -> settings -> jobs -> log */
+    /* close (reverse, always): network revoked -> UI -> cancel and drain jobs -> host -> loaded query -> update -> pm
+     * -> workspace -> settings -> jobs -> log.
+     * N-7 (PH03): every grant is revoked FIRST, so a job blocked in a transfer aborts (BBF_E_FORBIDDEN, F-27) before the
+     * UI waits for its operations and before an undrained pool is joined; nothing can re-authorise afterwards except an
+     * explicit grant, and nothing on the shutdown path asks for one. */
+    bbf_net_revoke_all("shutdown");
     bbf_ui_free(a->ui);   /* cancels and waits for its own operations */
     a->ui = NULL;
     if (!drain_jobs(a, APP_DRAIN_MS)) {
@@ -503,7 +507,6 @@ void bbf_app_shutdown(bbf_app *a) {
         bbf_jobs_free(a->jobs);
         a->jobs = NULL;
     }
-    bbf_net_authorize(0, "shutdown");
     close_packages_and_host(a);
     bbf_store_close(a->ws);
     a->ws = NULL;

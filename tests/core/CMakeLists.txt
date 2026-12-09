@@ -66,3 +66,9 @@ target_compile_definitions(test_ui_context PRIVATE BB_REAL_UI=$<BOOL:${BB_UI_NAT
 bb_add_test(test_app_n13 core test_app_n13.c)
 target_compile_definitions(test_app_n13 PRIVATE BB_TEST_WORK_DIR="${CMAKE_BINARY_DIR}/test-work"
   BB_REAL_PACKAGES=$<AND:$<BOOL:${BB_STORAGE_REAL}>,$<BOOL:${BB_PACKAGES_REAL}>>)
+# PH03-INT01 INT4: registry recovery controller through the composition root (A-CORE; disposable profiles only)
+bb_add_test(test_app_recovery core test_app_recovery.c)
+target_include_directories(test_app_recovery PRIVATE ${CMAKE_SOURCE_DIR}/src/app)
+target_compile_definitions(test_app_recovery PRIVATE BB_TEST_WORK_DIR="${CMAKE_BINARY_DIR}/test-work"
+  BB_REAL_PACKAGES=$<AND:$<BOOL:${BB_STORAGE_REAL}>,$<BOOL:${BB_PACKAGES_REAL}>>)
+set_tests_properties(test_app_recovery PROPERTIES TIMEOUT 120)

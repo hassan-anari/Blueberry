@@ -12,3 +12,7 @@
 | P03-D-08 | 2026-12-09 | API client JSON reading uses an internal strict reader (no cJSON) so the stub configuration builds and tests the full client | stubs must stay truthful and complete |
 | P03-D-09 | 2026-12-09 | `phase03-build` runs on PRs to `phase03/integration`/`main` and pushes to `phase03/integration` only (no duplicate push+PR runs) | cheap CI, cancel superseded |
 | P03-D-10 | 2026-12-09 | Refresh replays only keyed/idempotent requests; since every effectful bearer request must carry an Idempotency-Key, all authenticated requests are replayable once | SPEC §5.1/§8 |
+| P03-D-05 | 2026-12-09 | PH03-INT01: candidate `phase03/integration-candidate` assembled by `--no-ff` merges of the six accepted SHAs in plan order (Core → Storage → UI → Packages → Activation → Backend); Draft PR #55; nothing merged into integration/main | INTEGRATION_PLAN §3–4; integration/INTEGRATION_SEQUENCE.md |
+| P03-D-06 | 2026-12-09 | Native contract 1.4.0 adopted in one commit (`33d235a`) for owner-approved items only: CR-001, CR-D1/D2/D3, A03 additive, R3 behaviour change; ABI numbers unchanged | CR-001 §version, CR-D123 §1.4.0; integration/CONTRACT_1_4_ADOPTION.md §A |
+| P03-D-07 | 2026-12-09 | S-1..S-5, REQ-B-A-01/02/03, REQ-B-C-01 and UI recovery ops are NOT adopted; owner decisions OD-1..OD-9 requested | no recorded owner approval of exact declarations |
+| P03-D-08 | 2026-12-09 | INT4 recovery controller kept composition-internal (`src/app/bbf_app_recovery.h`) until OD-9 | no unapproved public contract change |

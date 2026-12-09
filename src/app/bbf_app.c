@@ -24,6 +24,7 @@
 #include "bbf/bbf_storage_ext.h"
 #include "bbf/bbf_ui.h"
 #include "bbf/bbf_update.h"
+#include "bbf_app_recovery.h"
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
@@ -735,4 +736,58 @@ int bbf_app_packages_set_aside(bbf_app *a, const char *confirmation, char **repo
     reconcile(a);
     ctx_sync(a);
     return rc;
+}
+
+/* ------------------------------------------------------------------ PH03-INT01 INT4: recovery controller (internal) */
+/* A04/A03 R4: complete or roll back an interrupted set-aside, with the same composition discipline as the set-aside
+ * (UI quiesced, no job running, packages/update/host closed, exclusive lock taken by the package manager, reopen either
+ * way). Internal until OD-9; the public counterpart would be bbf_app_packages_resume. */
+static int app_packages_resume(bbf_app *a, const char *confirmation, int action, char **report_json, bbf_error *err) {
+    int rc;
+    if (report_json) *report_json = NULL;
+    if ((rc = compose_only(a, err)) != BBF_OK) return rc;
+    if (!confirmation || !*confirmation) return bbf_err(err, BBF_E_ARG, "app", "the confirmation shown to the user is required (nothing changed)");
+    if (action != BBF_PKG_RESUME_COMPLETE && action != BBF_PKG_RESUME_ROLLBACK) return bbf_err(err, BBF_E_ARG, "app", "complete or roll back must be chosen explicitly (nothing changed)");
+    if (a->pkg) return bbf_err(err, BBF_E_STATE, "app", "the package registry opened in this run: nothing to resume");
+    if (a->quarantined) return bbf_err(err, BBF_E_STATE, "app", "registry quarantined by a pending updater restore (nothing changed)");
+    if ((rc = bbf_ui_quiesce(a->ui, APP_QUIESCE_MS)) != BBF_OK) return bbf_err(err, rc, "app", "a UI operation is still running (nothing changed)");
+    if (a->jobs && bbf_jobs_active(a->jobs, NULL) > 0) return bbf_err(err, BBF_E_BUSY, "app", "jobs are running (nothing changed)");
+    a->ctx.pkgmgr = NULL;
+    a->ctx.update = NULL;
+    a->ctx.generation++;
+    close_packages_and_host(a);
+    rc = bbf_pkg_set_aside_resume(a->pcfg.packages_root, confirmation, action, report_json, err);
+    bbf_log(rc == BBF_OK ? BBF_LOG_INFO : BBF_LOG_WARN, "app", "registry set-aside %s: %s",
+            action == BBF_PKG_RESUME_COMPLETE ? "completion" : "rollback", bbf_status_name(rc));
+    open_packages(a);
+    open_host(a);
+    reconcile(a);
+    ctx_sync(a);
+    return rc;
+}
+
+int bbf_app__recovery_diagnose(bbf_app *a, bb_rec_offer *out, bbf_error *err) {
+    char *j;
+    int rc;
+    if (out) memset(out, 0, sizeof *out);
+    if ((rc = compose_only(a, err)) != BBF_OK) return rc;
+    /* always a fresh read-only diagnosis (QA ΔO1): never the startup copy in a->pkg_diag */
+    j = bbf_pkg_diagnose_json(a->pcfg.packages_root, a->app_root[0] ? a->app_root : NULL, err);
+    if (!j) return err && err->code ? err->code : BBF_E_INTERNAL;
+    return bb_rec_offer_from_json(j, out, err);
+}
+
+int bbf_app__recovery_execute(bbf_app *a, const bb_rec_offer *shown, int action, int user_confirmed, char **report_json,
+                              bbf_error *err) {
+    bb_rec_offer now;
+    int rc, same;
+    if (report_json) *report_json = NULL;
+    if ((rc = bb_rec_check_request(shown, action, user_confirmed, err)) != BBF_OK) return rc;
+    /* re-diagnose immediately before acting; the package manager re-checks the token again under its exclusive lock */
+    if ((rc = bbf_app__recovery_diagnose(a, &now, err)) != BBF_OK) { bb_rec_offer_clear(&now); return rc; }
+    same = now.kind == shown->kind && !strcmp(now.confirmation, shown->confirmation);
+    bb_rec_offer_clear(&now);
+    if (!same) return bbf_err(err, BBF_E_CONFLICT, "app", "the registry changed since the diagnosis was shown: diagnose again (nothing changed)");
+    if (action == BB_REC_ACT_SET_ASIDE) return bbf_app_packages_set_aside(a, shown->confirmation, report_json, err);
+    return app_packages_resume(a, shown->confirmation, action, report_json, err);
 }

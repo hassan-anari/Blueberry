@@ -17,3 +17,9 @@
 | P03-C-* | Storage m0005, sync metadata, outbox transitions | C | TODO | |
 | P03-B-* | Workspace/UI requirements | B | TODO | |
 | P03-F-* | Backend skeleton | F | TODO | |
+| PH03-INT01-1 | Assemble integration candidate (INT1) | A | DONE | `phase03/integration-candidate`, PR #55 |
+| PH03-INT01-2 | Coordinated native contract 1.4.0 (INT2) | A | DONE (approved set) | `33d235a`; OD-1..OD-9 awaiting owner |
+| PH03-INT01-3 | Foundational wiring (INT3) | A/B/C | BLOCKED | OD-1, OD-6, OD-8 (integration/PHASE03_CLOSURE_CHECKLIST.md §4) |
+| PH03-INT01-4 | Registry recovery (INT4) | A (+B) | controller DONE; UI BLOCKED | `test_app_recovery`; UI needs OD-9 |
+| PH03-INT01-5 | Combined validation (INT5) | A | IN PROGRESS | integration/TEST_EVIDENCE.md |
+| PH03-INT01-6 | Closure checklist (INT6) | A | DONE | integration/PHASE03_CLOSURE_CHECKLIST.md |

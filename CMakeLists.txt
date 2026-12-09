@@ -87,7 +87,7 @@ file(WRITE ${BB_STAGE}/BUILD_CONFIG.txt
   "build_type=${CMAKE_BUILD_TYPE}\nsource=${BB_SOURCE_SHA}\n")
 
 # ---------------------------------------------------------------- A-CORE: composition root + entrypoint
-add_library(bbf_app STATIC src/app/bbf_app.c src/app/bbf_pkg_gate.c)
+add_library(bbf_app STATIC src/app/bbf_app.c src/app/bbf_pkg_gate.c src/app/bbf_app_recovery.c)
 target_link_libraries(bbf_app PUBLIC bbf_core bbf_api bb_ui bb_storage bb_packages)
 bb_target_defaults(bbf_app)
 

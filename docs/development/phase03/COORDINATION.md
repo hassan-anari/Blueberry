@@ -19,6 +19,15 @@ what changes for Phase 03. Durable coordination lives in this repository and PR 
 | Decisions | `DECISION_LOG.md` |
 | CI | `.github/workflows/phase03-build.yml` (native Windows), `contracts-v1.yml` (unchanged, every PR) |
 
+## PH03-INT01 status (2026-12-09)
+
+| Field | Value |
+|---|---|
+| Candidate | `phase03/integration-candidate`, Draft PR #55 → `phase03/integration` |
+| Native contract on candidate | **1.4.0** (approved set; `integration/CONTRACT_1_4_ADOPTION.md`) — `phase03/integration` itself still 1.3.0 |
+| Gate | owner decisions OD-1..OD-9; combined-head Windows evidence; then independent combined review |
+| Records | `integration/HANDOFF.md` and siblings |
+
 ## Branches and PRs
 
 | Role | Branch | PR base | Handoff |

@@ -187,6 +187,8 @@ jobs:
           else
             grep -q "ed25519=monocypher-4.0.2" evidence/ctest.log || { echo "::error::Ed25519 vectors did not run"; exit 1; }
             grep -qE "QA-SUMMARY suite=crypto pass=[1-9][0-9]* fail=0 blocked=0 open=0 unavailable_by_config=0 verdict=PASS" evidence/ctest.log || { echo "::error::mandatory qa_crypto vectors did not all pass"; exit 1; }
+            # PH03-INT01 INT4: registry recovery controller (re-diagnosis, BUSY/CONFLICT/STATE, interrupted complete/rollback)
+            grep -q "app_recovery=checked" evidence/ctest.log || { echo "::error::INT4 recovery controller test did not run"; exit 1; }
           fi
           # mandatory A2 acceptance (F-13..F-17, F-09/F-14): strict SemVer, job list, net/path policy must PASS in every config
           for suite in version jobs_list net_policy abi cr002; do

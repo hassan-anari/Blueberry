@@ -34,3 +34,7 @@ base_url = _author.base_url
 http = _author.http
 api = _author.api
 TABLES = _author.TABLES
+
+
+def pytest_configure(config):
+    config.addinivalue_line("markers", "nodb: test manages its own database (skips the shared TRUNCATE fixture)")

@@ -137,6 +137,11 @@ typedef struct {
     double max_highlight_ratio;     /* per phrase, default 0.34 */
     int suppress_fillers;           /* default 1 */
     double uncertain_margin;        /* model: |score-0.5| < margin -> uncertain (default 0.1) */
+    /* PH06-J02 R4 PROPOSAL for owner review, default 0 = disabled (current decision policy, the one QA measured).
+     * > 0: automatic highlight ranking compares emphasis quantised to this step (floor(e/q)); candidates in the same
+     * step are ordered by the deterministic Rules importance, then by word order, so INT8 noise below the step cannot
+     * reorder near-ties. The 0.62 threshold test itself is unchanged. Valid 0..0.25. */
+    double decision_quantum;
 } bbsem_options;
 void bbsem_options_default(bbsem_options *o);
 

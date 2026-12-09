@@ -201,7 +201,19 @@ static void copy_prov(bbsem_result *r, const bbsem_provenance *p, const char *fa
 /* ------------------------------------------------------------------ analysis */
 static int find_word(const bbsem_input *in, const char *id) { int i; for (i = 0; i < in->n; i++) if (!strcmp(in->w[i].id, id)) return i; return -1; }
 
-static void select_highlights(bbsem_result *r, const uint32_t *flags, const bbsem_options *o, const unsigned char *hl_locked) {
+/* candidate order for automatic highlights: higher emphasis first; with a decision quantum (J02 R4 proposal, default
+ * off) emphasis is compared in quantised steps and ties go to the higher Rules importance, then to the earlier word */
+static int better(const bbsem_result *r, const double *rules, const bbsem_options *o, int i, int best) {
+    double a = r->rec[i].emphasis, b = r->rec[best].emphasis;
+    if (o->decision_quantum > 0) {
+        double qa = floor(a / o->decision_quantum + 1e-9), qb = floor(b / o->decision_quantum + 1e-9);
+        if (qa != qb) return qa > qb;
+        if (rules[i] != rules[best]) return rules[i] > rules[best];
+        return i < best;
+    }
+    return a > b;
+}
+static void select_highlights(bbsem_result *r, const uint32_t *flags, const bbsem_options *o, const unsigned char *hl_locked, const double *rules) {
     int n = r->n, a = 0;
     char ka[512], kb[512];
     while (a < n) {
@@ -220,7 +232,7 @@ static void select_highlights(bbsem_result *r, const uint32_t *flags, const bbse
                 bbsem_fa_key(r->in->w[i].text, ka, sizeof ka);
                 for (j = a; j < b && !dup; j++) if (j != i && r->rec[j].highlight == 1) { bbsem_fa_key(r->in->w[j].text, kb, sizeof kb); dup = !strcmp(ka, kb); }
                 if (dup) continue; /* never highlight the same word twice in a phrase */
-                if (best < 0 || x->emphasis > r->rec[best].emphasis) best = i;
+                if (best < 0 || better(r, rules, o, i, best)) best = i;
             }
             if (best < 0) break;
             r->rec[best].highlight = 1;
@@ -242,7 +254,8 @@ int bbsem_analyze(bbsem_ctx *c, bbsem_input *in, const bbsem_options *oin, const
     if (oin) o = *oin; else bbsem_options_default(&o);
     if (o.provider != BBSEM_PROVIDER_RULES && o.provider != BBSEM_PROVIDER_MODEL && o.provider != BBSEM_PROVIDER_AUTO) { bbsem_seterr(e, BBSEM_E_ARG, "unknown provider"); return BBSEM_E_ARG; }
     if (o.highlight_threshold < 0 || o.highlight_threshold > 1 || o.max_highlight_ratio < 0 || o.max_highlight_ratio > 1 ||
-        o.phrase_pause_us < 0 || o.sentence_pause_us < 0 || o.uncertain_margin < 0 || o.uncertain_margin > 0.5) { bbsem_seterr(e, BBSEM_E_ARG, "option out of range"); return BBSEM_E_ARG; }
+        o.phrase_pause_us < 0 || o.sentence_pause_us < 0 || o.uncertain_margin < 0 || o.uncertain_margin > 0.5 ||
+        !(o.decision_quantum >= 0 && o.decision_quantum <= 0.25)) { bbsem_seterr(e, BBSEM_E_ARG, "option out of range"); return BBSEM_E_ARG; }
     for (i = 0; i < nov; i++) {
         int j;
         if (!ov[i].word_id) { bbsem_seterr(e, BBSEM_E_ARG, "override %d has no word id", i); return BBSEM_E_ARG; }
@@ -339,7 +352,7 @@ int bbsem_analyze(bbsem_ctx *c, bbsem_input *in, const bbsem_options *oin, const
         if (x->emphasis < 0) { x->highlight = -1; x->highlight_source = BBSEM_SRC_UNAVAILABLE; }
         else x->highlight = 0;
     }
-    select_highlights(r, flags, &o, hl_locked);
+    select_highlights(r, flags, &o, hl_locked, rs);
     for (i = 0; i < n; i++) if (!hl_locked[i] && r->rec[i].emphasis >= 0)
         r->rec[i].highlight_source = r->rec[i].emphasis_source; /* automatic highlight follows whoever set emphasis */
     (void)em_locked;
@@ -426,7 +439,9 @@ static char *result_json(const bbsem_result *r, int timing, int dec) {
          r->opts.provider == BBSEM_PROVIDER_MODEL ? "model" : r->opts.provider == BBSEM_PROVIDER_AUTO ? "auto" : "rules",
          (long long)r->opts.phrase_pause_us, (long long)r->opts.sentence_pause_us);
     sb_num(&s, r->opts.highlight_threshold, 4); sb_s(&s, ",\"max_highlight_ratio\":"); sb_num(&s, r->opts.max_highlight_ratio, 4);
-    sb_f(&s, ",\"suppress_fillers\":%s}", r->opts.suppress_fillers ? "true" : "false");
+    sb_f(&s, ",\"suppress_fillers\":%s", r->opts.suppress_fillers ? "true" : "false");
+    if (r->opts.decision_quantum > 0) { sb_s(&s, ",\"decision_quantum\":"); sb_num(&s, r->opts.decision_quantum, 4); }
+    sb_s(&s, "}");
     sb_s(&s, ",\"words\":[");
     for (i = 0; i < r->n; i++) {
         const bbsem_rec *x = &r->rec[i]; int first = 1;

@@ -24,6 +24,7 @@ on:
     branches: [phase06/semantic]
     paths:
       - "engines/semantic/**"
+      - "!engines/semantic/author-validation/**"   # author-side copy of the QA harness: its own workflow
       - ".github/workflows/phase06-semantic.yml"
 
 concurrency:

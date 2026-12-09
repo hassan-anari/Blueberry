@@ -4,7 +4,8 @@
  *   bbsem analyze TRANSCRIPT.json [--provider rules|model|auto] [--model DIR --plugin DLL --threads N]
  *                 [--transcript-sha256 HEX] [--host-revision REV] [--overrides OV.json] [--generation G] [--timing] [--out OUT.json]
  *   bbsem tokenize VOCAB EVAL.jsonl OUT.jsonl [--max-len 64]            PR #8 parity format (input_ids, word_ids)
- *   bbsem eval EVAL.jsonl OUT.jsonl [--provider rules|model] [--model DIR --plugin DLL --threads N]
+ *   bbsem eval EVAL.jsonl OUT.jsonl [--provider rules|model] [--model DIR --plugin DLL --threads N] [--decisions]
+ *                 [--decision-quantum Q]   (J02 R4 decision-policy PROPOSAL evaluation; default 0 = current policy)
  *                 PR #8 sem-eval format per example: id, words, scores (5 dp), tags; rules also writes pr8_base
  *   bbsem bench --model DIR --plugin DLL [--threads N] [--runs N] OUT.json
  *                 PR #8 sem-bench inputs (8-word caption, 220-word text), cold/first/warm p50/p95, memory, unload
@@ -187,6 +188,7 @@ static int cmd_eval(int argc, char **argv) {
     if (argc < 4) return 2;
     c = ctx_with_model(argc, argv, !strcmp(pv, "model"));
     bbsem_options_default(&op); op.provider = kind(pv);
+    op.decision_quantum = atof(opt(argc, argv, "--decision-quantum", "0"));   /* J02 R4 proposal evaluation only */
     if (!(s = bbsem_read_file(argv[2], &len, 64u << 20))) return 3;
     o = bbsem_fopen(argv[3], "wb");
     for (line = s; line && *line; line = nx) {
@@ -216,6 +218,12 @@ static int cmd_eval(int argc, char **argv) {
         }
         cJSON_AddStringToObject(r, "provider", bbsem_result_provenance(res)->provider_id);
         if (adj) cJSON_AddStringToObject(r, "input_adjusted", "U+0000 removed from the eval input (a transcript with U+0000 is refused)");
+        if (flag(argc, argv, "--decisions")) { /* decision-level outputs (qa_int8.py format: emphasis, highlight, break) */
+            cJSON *em = cJSON_AddArrayToObject(r, "emphasis"), *hl = cJSON_AddArrayToObject(r, "highlight"), *bk = cJSON_AddArrayToObject(r, "break");
+            for (i = 0; i < nw; i++) { const bbsem_rec *x = bbsem_result_rec(res, i);
+                cJSON_AddItemToArray(em, x->emphasis < 0 ? cJSON_CreateNull() : cJSON_CreateNumber(round(x->emphasis * 1e6) / 1e6));
+                cJSON_AddItemToArray(hl, cJSON_CreateNumber(x->highlight)); cJSON_AddItemToArray(bk, cJSON_CreateNumber((double)x->break_after)); }
+        }
         cJSON_AddNumberToObject(r, "ms", ms);
         js = cJSON_PrintUnformatted(r); fprintf(o, "%s\n", js); free(js); cJSON_Delete(r); cJSON_Delete(j); free(buf); free((void *)w);
         bbsem_result_release(res); bbsem_input_release(in);

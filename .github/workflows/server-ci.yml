@@ -3,7 +3,8 @@ name: server-ci
 #   * PostgreSQL 17 and Redis 7.4 service containers (pinned by digest);
 #   * SeaweedFS 4.57 S3-compatible store over TLS (release binary pinned by SHA-256, self-signed dev certificate);
 #   * the API served by uvicorn on loopback; workers as real processes (restart tests kill -9 a worker).
-# Also asserts that contracts/v1 is byte-identical to the accepted Phase 02.5 baseline, and builds the Compose images.
+# Also asserts that contracts/v1 equals the accepted Phase 02.5 baseline plus only the owner-approved P-1/P-2 delta (pinned by
+# SHA-256), and builds the Compose images.
 # No deployment, no secrets, no provider calls, no paid resources.
 on:
   workflow_dispatch:
@@ -46,8 +47,8 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
         with:
           fetch-depth: 0
-      - name: contracts/v1 unchanged since the accepted baseline
-        run: git diff --exit-code "$CONTRACT_BASELINE" -- contracts/
+      - name: contracts/v1 = accepted baseline + pinned owner-approved P-1/P-2 delta only
+        run: python3 server/scripts/contract_delta.py "$CONTRACT_BASELINE"
       - name: Python toolchain (hash-pinned lock)
         run: |
           python3 --version

@@ -53,6 +53,8 @@ def main():
             status = "MISSING"
             problems.append(f"{method.upper()} {path} ({oid}) is neither implemented nor declared future")
         tested = "yes" if re.search(re.escape(path.split("{")[0].rstrip("/")) or "x^", test_text) else "no"
+        if tested == "no" and key in future and "test_every_future_operation_is_explicitly_unavailable" in test_text:
+            tested = "yes (F5 sweep)"
         rows.append(f"| `{oid}` | {method.upper()} | `{path}` | {status} | {tested} |")
     for key in routes - seen:
         problems.append(f"route outside the contract: {key}")

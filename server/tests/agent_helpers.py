@@ -117,3 +117,24 @@ def writer_valid(target: str, value) -> None:
 
 def uid() -> str:
     return str(uuid.uuid4())
+
+
+def upload(http, u, ws, b, data: bytes, mime: str, name: str, purpose: str = "attachment") -> str:
+    """Real consent-bound upload through the Phase 03 object API (intent -> signed PUT -> verified complete)."""
+    import hashlib
+    import httpx
+    from blueberry_server.config import settings
+    sha = hashlib.sha256(data).hexdigest()
+    body = {"scope": {"workspace_id": ws, "brand_id": b}, "purpose": purpose, "display_name": name, "mime": mime,
+            "size": len(data), "sha256": sha,
+            "consent": {"consent_id": new_id(), "asset_sha256": sha, "purpose": purpose,
+                        "granted_at": "2026-12-09T00:00:00Z"}}
+    r = http.post("/objects/upload-intents", json=body, headers=u.hk())
+    assert r.status_code == 201, r.text
+    it = r.json()
+    put = httpx.put(it["upload"]["url"], content=data, headers=it["upload"]["headers"], verify=settings().s3_ca_bundle)
+    assert put.status_code == 200, put.text
+    oid = it["object"]["id"]
+    r = http.post(f"/objects/{oid}/complete", json={"sha256": sha, "size": len(data)}, headers=u.hk())
+    assert r.status_code == 200 and r.json()["state"] == "ready", r.text
+    return oid

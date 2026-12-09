@@ -321,7 +321,6 @@ static int layout_phrase(bbsi_renderer *r, int p) {
     case BBSI_ANCHOR_BOTTOM: default: top = safe_y1 - total; break;
     }
     if (top < safe_y0) top = safe_y0; if (top + total > safe_y1) top = safe_y1 - total; if (top < 0) top = 0;
-    if (cx - maxw / 2 < safe_x0) cx = safe_x0 + maxw / 2; if (cx + maxw / 2 > safe_x1) cx = safe_x1 - maxw / 2;
     P->x0 = 1e9f; P->x1 = -1e9f; P->y0 = top; P->y1 = top + total;
     float ly = top;
     for (int L = 0; L < nl; L++) {

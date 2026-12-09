@@ -1,4 +1,4 @@
-# Blueberry Phase 02 — root build. Owner: A-CORE (target registration, options, toolchain policy).
+# Blueberry Phase 02/03 — root build. Owner: A-CORE (target registration, options, toolchain policy).
 # G0-BOOTSTRAP skeleton: compiles with no third-party code (PH02-DEC-003). Windows x64 MinGW-w64 UCRT is the product
 # target; other hosts build the same sources only for cheap local contract checks (never a Windows PASS).
 cmake_minimum_required(VERSION 3.24)
@@ -56,6 +56,17 @@ set_property(TARGET bbf_core PROPERTY LINK_INTERFACE_MULTIPLICITY 3)
 target_compile_definitions(bbf_core PRIVATE BBF_SOURCE_SHA="${BB_SOURCE_SHA}")
 bb_target_defaults(bbf_core)
 
+# ---------------------------------------------------------------- A-CORE: desktop API client (PH03-CR-001)
+# bbf_api: second logical client over the same single-hop backend as bbf_net (one HTTP stack); no third-party code,
+# so every configuration (stubs included) builds and tests it.
+add_library(bbf_api STATIC src/net/bbf_api.c src/net/bbf_api_sse.c src/net/bbf_api_reconcile.c src/net/bbf_api_cred.c
+  src/net/bbf_json.c)
+target_link_libraries(bbf_api PUBLIC bbf_core bbf_platform)
+if(WIN32)
+  target_link_libraries(bbf_api PUBLIC advapi32)
+endif()
+bb_target_defaults(bbf_api)
+
 # ---------------------------------------------------------------- owner workstreams (each directory owned by its role)
 add_subdirectory(src/ui)         # B-UI      -> bb_ui
 add_subdirectory(src/storage)    # C-STORAGE -> bb_storage
@@ -77,7 +88,7 @@ file(WRITE ${BB_STAGE}/BUILD_CONFIG.txt
 
 # ---------------------------------------------------------------- A-CORE: composition root + entrypoint
 add_library(bbf_app STATIC src/app/bbf_app.c src/app/bbf_pkg_gate.c)
-target_link_libraries(bbf_app PUBLIC bbf_core bb_ui bb_storage bb_packages)
+target_link_libraries(bbf_app PUBLIC bbf_core bbf_api bb_ui bb_storage bb_packages)
 bb_target_defaults(bbf_app)
 
 add_executable(blueberry src/app/main.c)
@@ -97,6 +108,7 @@ if(BB_BUILD_TESTS)
   include(cmake/BBTests.cmake)
   add_subdirectory(tests/contract)          # A
   add_subdirectory(tests/core)              # A
+  add_subdirectory(tests/net)               # A (PH03-CR-001)
   add_subdirectory(tests/fixtures/test_module)  # A (never staged)
   add_subdirectory(tests/fixtures/test_child)   # A (never staged; CR-002 activation tests)
   add_subdirectory(tests/ui)                # B

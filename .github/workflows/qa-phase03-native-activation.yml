@@ -1,0 +1,155 @@
+name: qa-phase03-native-activation
+# PH03-E03 independent N-12 / N-13 acceptance (QA-owned). Windows x64, the SAME locked MSYS2 UCRT64 toolchain and
+# configuration flags as phase02-build (release + debug-asserts). The QA suites are injected with
+# -DCMAKE_PROJECT_INCLUDE=qa/phase03/native-activation/qa_hook.cmake, so no reviewed build file is edited.
+# Runs: the independent suites (label qa_native), the author's N-12/N-13 suites re-run on this runner, and (release)
+# a read-only cross-check of blueberry.exe --diagnose-packages and the owner script under Windows PowerShell 5.1 and
+# PowerShell 7 on synthetic profiles. Known defects are reported by the suites as QA-KNOWN (strict: a defect that no
+# longer reproduces fails the job). No signing, no secrets, no downloads beyond checkout/toolchain, no deployment.
+on:
+  workflow_dispatch:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    branches: ["phase03/native-activation"]
+
+concurrency:
+  group: qa-phase03-native-activation-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  PYTHONIOENCODING: utf-8
+
+jobs:
+  windows-x64:
+    name: QA Windows x64 ${{ matrix.config }}
+    runs-on: windows-2025
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - config: release
+            build_type: Release
+            extra: "-DBB_FETCH_DEPS=ON -DBB_ASSERTS=OFF -DBB_FAULT_INJECTION=OFF"
+          - config: debug-asserts
+            build_type: Debug
+            extra: "-DBB_FETCH_DEPS=ON -DBB_ASSERTS=ON -DBB_FAULT_INJECTION=ON"
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - name: Git line endings
+        shell: pwsh
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+        with:
+          fetch-depth: 1
+      - name: Source SHA
+        shell: pwsh
+        run: |
+          $sha = (git rev-parse HEAD).Trim()
+          "BB_SHA=$sha" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          Write-Output "qa_source_sha=$sha"
+      - uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c   # v2.34.0 (installer 2026-11-20, SHA-256 pinned in the action)
+        with:
+          msystem: UCRT64
+          release: true
+          update: false
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: msys2-pkg-cache
+          key: msys2-ucrt64-${{ hashFiles('tools/ci/msys2-ucrt64.lock') }}
+      - name: Locked toolchain (same lock as phase02-build)
+        run: |
+          mkdir -p evidence
+          bash tools/ci/msys2_install_locked.sh tools/ci/msys2-ucrt64.lock msys2-pkg-cache 2>&1 | tail -3
+          { echo "source_sha=$BB_SHA config=${{ matrix.config }}"; gcc --version | head -1; cmake --version | head -1; } | tee evidence/toolchain.txt
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: deps-cache
+          key: bb-deps-${{ hashFiles('cmake/BBDepsLock.cmake') }}
+      - name: Configure (+ QA hook) and build
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=${{ matrix.build_type }} -DBB_WERROR=ON ${{ matrix.extra }} \
+            -DBB_DEPS_DIR="$PWD/deps-cache" -DBB_SOURCE_SHA=$BB_SHA -DCMAKE_EXE_LINKER_FLAGS="-static" \
+            -DCMAKE_PROJECT_INCLUDE="$PWD/qa/phase03/native-activation/qa_hook.cmake" 2>&1 | tail -5
+          cmake --build build -j4 2>&1 | tee evidence/build.log | tail -5
+          test -f build/qa_e03_n12.exe && test -f build/qa_e03_n13.exe
+      - name: Independent suites (label qa_native)
+        run: |
+          set +e
+          ctest --test-dir build --output-on-failure -V -L qa_native 2>&1 | tee evidence/qa_native.log
+          rc=${PIPESTATUS[0]}
+          set -e
+          grep -E "QA-SUMMARY|QA-KNOWN|QA-FAIL|N12-|N13-|qa_n1[23]_" evidence/qa_native.log || true
+          test $rc = 0
+          for m in qa_n12_toctou=checked qa_n12_loading_window=checked qa_n12_stress=checked qa_n12_busy=checked qa_n12_legacy=checked \
+                   qa_n13_readonly=checked qa_n13_tokens=checked qa_n13_exclusive=checked "qa_n13_partial=checked mode=windows-sharing" \
+                   qa_n13_interrupted=checked qa_n13_wal_prototype=checked qa_n13_preserve=checked; do
+            grep -q "$m" evidence/qa_native.log || { echo "::error::marker $m missing"; exit 1; }
+          done
+          grep -qE "QA-SUMMARY suite=qa_e03_n12 .*verdict=PASS" evidence/qa_native.log
+          grep -qE "QA-SUMMARY suite=qa_e03_n13 .*verdict=PASS" evidence/qa_native.log
+      - name: Author N-12/N-13 suites re-run on this runner (reuse, not independent)
+        run: |
+          set +e
+          ctest --test-dir build --output-on-failure -R "test_pkg_(host_cr|native|n13)|test_app_n13|test_pkg_lifecycle" 2>&1 | tee evidence/author_rerun.log
+          rc=${PIPESTATUS[0]}
+          set -e
+          grep -E "tests passed|Passed|Failed" evidence/author_rerun.log | tail -15
+          test $rc = 0
+      - name: Synthetic profiles for the script / exe cross-check
+        if: matrix.config == 'release'
+        run: |
+          P=$(cygpath -w "$RUNNER_TEMP/qa-profiles")
+          ./build/qa_e03_n13.exe --make-profiles "$P" | tee evidence/profiles_expected.txt
+          cp build/stage/Blueberry/blueberry.exe "$RUNNER_TEMP/qa-blueberry.exe"
+      - name: Read-only cross-check (blueberry.exe, Windows PowerShell 5.1, PowerShell 7)
+        if: matrix.config == 'release'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $root = Join-Path $env:RUNNER_TEMP 'qa-profiles'
+          $script = (Resolve-Path 'docs/development/phase03/agents/D-PACKAGES/n13_profile_diagnose.ps1').Path
+          $exe = Join-Path $env:RUNNER_TEMP 'qa-blueberry.exe'
+          function Snap($p) { Get-ChildItem -LiteralPath $p -Recurse -Force | Sort-Object FullName | ForEach-Object {
+              if ($_.PSIsContainer) { "$($_.FullName)|dir" } else { "$($_.FullName)|$($_.Length)|$($_.LastWriteTimeUtc.Ticks)|$((Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash)" } } }
+          $bad = 0
+          $out = New-Object System.Collections.ArrayList
+          foreach ($line in Get-Content (Join-Path $root 'expected.txt')) {
+            $case, $expect, $allowed = $line.Split(' ')
+            $prof = Join-Path $root "$case\Blueberry"
+            $before = (Snap $prof) -join "`n"
+            # 1. the product binary, profile resolved from %LOCALAPPDATA% exactly as for the owner
+            $env:LOCALAPPDATA = Join-Path $root $case
+            $j = & $exe --diagnose-packages
+            if ($LASTEXITCODE -ne 0) { throw "exe exit $LASTEXITCODE for $case" }
+            $exeCls = ($j | ConvertFrom-Json).classification
+            # 2. the owner script under both shells, report outside the profile
+            $r5 = Join-Path $env:RUNNER_TEMP "r5-$case.json"; $r7 = Join-Path $env:RUNNER_TEMP "r7-$case.json"
+            & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $script -ProfileRoot $prof -Out $r5 | Out-Null
+            if ($LASTEXITCODE -ne 0) { throw "powershell 5.1 exit $LASTEXITCODE for $case" }
+            & pwsh -NoProfile -ExecutionPolicy Bypass -File $script -ProfileRoot $prof -Out $r7 | Out-Null
+            if ($LASTEXITCODE -ne 0) { throw "pwsh exit $LASTEXITCODE for $case" }
+            $c5 = (Get-Content -Raw $r5 | ConvertFrom-Json).classification
+            $c7 = (Get-Content -Raw $r7 | ConvertFrom-Json).classification
+            $after = (Snap $prof) -join "`n"
+            $ro = ($before -eq $after)
+            $ok = $ro -and ($exeCls -eq $expect) -and ($c5 -eq $expect) -and ($c7 -eq $expect)
+            if (-not $ok) { $bad++ }
+            $row = "case=$case expected=$expect exe=$exeCls ps51=$c5 ps7=$c7 read_only=$ro"
+            Write-Output $row; [void]$out.Add($row)
+          }
+          $out | Set-Content -Encoding utf8 evidence/crosscheck.txt
+          Write-Output "PSVersions: $((powershell.exe -NoProfile -Command '$PSVersionTable.PSVersion.ToString()')) / $($PSVersionTable.PSVersion)"
+          if ($bad) { Write-Output "qa_crosscheck=mismatch count=$bad" } else { Write-Output "qa_crosscheck=checked" }
+          if ($bad) { throw "$bad profile(s) disagree or were modified" }
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with:
+          name: qa-e03-evidence-${{ matrix.config }}-${{ github.run_attempt }}
+          path: evidence/
+          retention-days: 30

@@ -53,6 +53,7 @@ static void msleep(int ms) { struct timespec t; t.tv_sec = ms / 1000; t.tv_nsec 
 /* ------------------------------------------------------------------ fixture server */
 static sock_t g_ls = INVALID_SOCKET;
 static unsigned g_port;
+static volatile int g_refresh_delay_ms = 300, g_refresh_active, g_refresh_max_active;   /* PH03-A02 RF regression */
 static volatile int g_refresh_calls, g_refresh_revoked, g_storage_saw_auth, g_api_saw_foreign_auth, g_idem_seen, g_last_upload_len;
 static char g_valid_access[128] = AT1;
 static char g_last_echo_ikey[128];
@@ -218,9 +219,11 @@ static void serve(sock_t c) {
         reply(c, "204 No Content", "", "");
     } else if (strstr(req, " /api/v1/auth/refresh")) {
         g_refresh_calls++;
-        msleep(300);                                         /* widen the single-flight window */
+        if (++g_refresh_active > g_refresh_max_active) g_refresh_max_active = g_refresh_active;   /* overlapping refreshes */
+        msleep(g_refresh_delay_ms);                          /* widen the single-flight window */
         if (g_refresh_revoked) problem(c, "401 Unauthorized", "session_revoked", 0, NULL);
         else { bbf_strlcpy(g_valid_access, AT2, sizeof g_valid_access); reply(c, "200 OK", "Content-Type: application/json\r\n", tokenpair(AT2, RT2)); }
+        g_refresh_active--;
     } else if (strstr(req, " /api/v1/me")) {
         char want[256];
         snprintf(want, sizeof want, "Bearer %s", g_valid_access);
@@ -607,6 +610,39 @@ int main(void) {
         CHECK_EQ_INT(g_idem_seen, 2);
         CHECK(!g_api_saw_foreign_auth);                                             /* a refresh token never sent as bearer */
         printf("replay_keyed=checked\n");
+        /* PH03-A02 R-1 (QA-PH03-01): a request cancelled while it waits for another request's in-flight refresh returns
+         * BBF_CANCELLED and starts no refresh of its own; the owner's refresh completes once and the session survives. */
+        {
+            uint64_t owner, waiter;
+            got gw, go;
+            char acct[37];
+            double t0;
+            r = RQ(BBF_API_GET, BBF_API_MODE_JSON, BBF_API_AUTH_BEARER, "/me");
+            bbf_strlcpy(g_valid_access, "bbat_expired_for_cancel_case_xxxxxxxxxxxxxxxxxxxxxxxxxxxxx", sizeof g_valid_access);
+            g_refresh_calls = 0; g_refresh_max_active = 0; g_refresh_delay_ms = 1200;
+            owner = submit(g_api, &r, BBF_OK);
+            msleep(150);
+            waiter = submit(g_api, &r, BBF_OK);
+            msleep(350);                                                            /* owner refreshing, waiter waiting */
+            CHECK_EQ_INT(g_refresh_calls, 1);
+            t0 = bbf_now();
+            CHECK_EQ_INT(bbf_api_cancel(g_api, waiter), BBF_OK);
+            CHECK(wait_done(g_api, waiter, &gw, 15000));
+            CHECK_EQ_INT(gw.status, BBF_CANCELLED);
+            CHECK(!strcmp(gw.stop, "cancelled"));
+            CHECK(gw.t_done - t0 < 0.6);                                            /* did not wait for the owner's refresh */
+            CHECK(wait_done(g_api, owner, &go, 15000));
+            CHECK_EQ_INT(go.status, BBF_OK);                                        /* owner undisturbed, replayed with AT2 */
+            msleep(1500);                                                           /* any stray refresh would land here */
+            CHECK_EQ_INT(g_refresh_calls, 1);
+            CHECK_EQ_INT(g_refresh_max_active, 1);
+            CHECK_EQ_INT(bbf_api_account(g_api, acct), 1);                          /* session and credential kept */
+            if (run1(g_api, &r, &go, 10000)) CHECK_EQ_INT(go.status, BBF_OK);       /* rotated token still serves */
+            CHECK_EQ_INT(g_refresh_calls, 1);
+            g_refresh_delay_ms = 300;
+            printf("refresh_cancel_waiter=checked calls=%d max_concurrent=%d waiter=%s cancel_latency_s=%.3f\n", (int)g_refresh_calls,
+                   (int)g_refresh_max_active, bbf_status_name(gw.status), gw.t_done - t0);
+        }
     }
     /* ---- SSE */
     {

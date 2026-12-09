@@ -63,7 +63,7 @@ static void make_phase02(stg_env *v, p02 *x) {
     CHECK(bbf_store_create_workspace(&v->cfg, "کار \xd9\xbe phase 02", x->ws, &e) == BBF_OK);
     s = bbf_store_open(&v->cfg, x->ws, &e);
     CHECK(s && bbf_store_schema_version(s) == 4);
-    if (!s) { bb_stg_test_set_target_schema(0); return; }
+    if (!s) { bb_stg_test_set_target_schema(5); return; }
     CHECK(bbf_brand_create(s, "کافه", "fa", x->brand, &e) == BBF_OK);
     CHECK(bbf_brand_create(s, "Second", "en", x->brand2, &e) == BBF_OK);
     stg_scope(s, x->brand, &sc);
@@ -85,7 +85,7 @@ static void make_phase02(stg_env *v, p02 *x) {
     CHECK(bbf_outbox_conflict(s, &sc, op.op_id, 3, "phase 02 conflict", cf, &e) == BBF_OK);
     CHECK(bbf_outbox_claim(s, &sc, bbf_unix_ms(), &op, &e) == BBF_OK);   /* generic op, stays in flight */
     bbf_store_close(s);
-    bb_stg_test_set_target_schema(0);
+    bb_stg_test_set_target_schema(5);
 }
 
 static void test_upgrade(stg_env *v) {
@@ -245,7 +245,7 @@ static void test_interrupted(stg_env *v, const char *point) {
     }
 }
 
-/* fail closed: a newer schema (6) is refused before anything is written; a tampered step 5 checksum is refused */
+/* fail closed: a schema newer than this build (7) is refused before anything is written; a tampered step 5 checksum is refused */
 static void test_fail_closed(stg_env *v) {
     bbf_error e;
     char ws[37], db[BB_STG_PATH_MAX];
@@ -253,11 +253,11 @@ static void test_fail_closed(stg_env *v) {
     CHECK(bbf_store_create_workspace(&v->cfg, "future", ws, &e) == BBF_OK);
     dbpath_of(v, ws, db, sizeof db);
     CHECK_EQ_INT(raw_int(db, "PRAGMA user_version"), 5);
-    CHECK(raw_exec(db, "INSERT INTO schema_migration VALUES(6,'0006_future','" "abababababababababababababababababababababababababababababababab" "',0,0);"
-                       " PRAGMA user_version=6;") == SQLITE_OK);
+    CHECK(raw_exec(db, "INSERT INTO schema_migration VALUES(7,'0007_future','" "abababababababababababababababababababababababababababababababab" "',0,0);"
+                       " PRAGMA user_version=7;") == SQLITE_OK);
     s = bbf_store_open(&v->cfg, ws, &e);
     CHECK(s == NULL && e.code == BBF_E_INCOMPATIBLE);
-    CHECK_EQ_INT(raw_int(db, "PRAGMA user_version"), 6);
+    CHECK_EQ_INT(raw_int(db, "PRAGMA user_version"), 7);
     CHECK(bbf_store_create_workspace(&v->cfg, "tampered5", ws, &e) == BBF_OK);
     dbpath_of(v, ws, db, sizeof db);
     CHECK(raw_exec(db, "UPDATE schema_migration SET checksum='" "1212121212121212121212121212121212121212121212121212121212121212" "' WHERE version=5") == SQLITE_OK);
@@ -310,6 +310,7 @@ int main(int argc, char **argv) {
         bbf_error e;
         bbf_store *s;
         if (!stg_arg(argc, argv, 2)) return 9;
+        bb_stg_test_set_target_schema(5);   /* this suite pins step 5; step 6 has test_storage_m0006 */
         stg_env_reuse(&v, stg_arg(argc, argv, 2));
         bb_stg_join(p, sizeof p, v.root, "wsid.txt");
         if (bb_stg_read_file(p, &id, &n, 64)) return 2;
@@ -318,6 +319,7 @@ int main(int argc, char **argv) {
         bbf_store_close(s);
         return s ? 0 : 3;
     }
+    bb_stg_test_set_target_schema(5);   /* this suite pins step 5 (m0005 behaviour unchanged); step 6 has test_storage_m0006 */
     stg_env_init(&v, "m0005");
     test_upgrade(&v);
     test_rollback_plan_and_restore(&v);

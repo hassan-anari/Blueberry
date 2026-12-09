@@ -3,6 +3,7 @@
  * Provenance: prep()/run()/col() pattern from PR #9 src/core/bbf_project.c @ e078bf7, extended with error mapping,
  * busy/cancel handling and savepoint nesting for Phase 02. */
 #include "bb_stg_internal.h"
+#include "bb_stg_json.h"
 #include "bb_stg_sync_internal.h"
 #include <stdarg.h>
 #include <stdlib.h>
@@ -164,6 +165,15 @@ int bb_stg_check_scope(bbf_store *s, const bbf_scope *sc, bbf_error *err) {
     ok = st && sqlite3_step(st) == SQLITE_ROW;
     sqlite3_finalize(st);
     return ok ? BBF_OK : bbf_err(err, BBF_E_FORBIDDEN, "storage", "brand is not part of this workspace");
+}
+
+int bb_stg_check_scope_ws(bbf_store *s, const bbf_scope *sc, bbf_error *err) {
+    if (s && sc && sc->brand_id[0] == 0 && s->schema >= 6) {
+        if (!bb_stg_valid_id(sc->workspace_id)) return bbf_err(err, BBF_E_ARG, "storage", "invalid scope");
+        if (strcmp(sc->workspace_id, s->id) != 0) return bbf_err(err, BBF_E_FORBIDDEN, "storage", "scope belongs to another workspace");
+        return BBF_OK;
+    }
+    return bb_stg_check_scope(s, sc, err);
 }
 
 /* ---------------------------------------------------------------- transactions */
@@ -339,6 +349,17 @@ static void sql_bb_utc(sqlite3_context *c, int n, sqlite3_value **v) {
     if (bb_stg_ms_to_utc(sqlite3_value_int64(v[0]), out) != BBF_OK) { sqlite3_result_null(c); return; }
     sqlite3_result_text(c, out, -1, SQLITE_TRANSIENT);
 }
+/* bb_jcs_sha256(json text) -> lowercase hex SHA-256 of its RFC 8785 form, NULL for NULL or non-I-JSON input */
+static void sql_bb_jcs_sha256(sqlite3_context *c, int n, sqlite3_value **v) {
+    char out[65];
+    const unsigned char *t;
+    (void)n;
+    if (sqlite3_value_type(v[0]) == SQLITE_NULL || !(t = sqlite3_value_text(v[0])) || bb_jcs_sha256((const char *)t, out)) { sqlite3_result_null(c); return; }
+    sqlite3_result_text(c, out, 64, SQLITE_TRANSIENT);
+}
 int bb_stg_register_sql_functions(sqlite3 *db) {
-    return sqlite3_create_function(db, "bb_utc", 1, SQLITE_UTF8 | SQLITE_DETERMINISTIC | SQLITE_INNOCUOUS, NULL, sql_bb_utc, NULL, NULL);
+    int rc = sqlite3_create_function(db, "bb_utc", 1, SQLITE_UTF8 | SQLITE_DETERMINISTIC | SQLITE_INNOCUOUS, NULL, sql_bb_utc, NULL, NULL);
+    if (rc == SQLITE_OK)
+        rc = sqlite3_create_function(db, "bb_jcs_sha256", 1, SQLITE_UTF8 | SQLITE_DETERMINISTIC | SQLITE_INNOCUOUS, NULL, sql_bb_jcs_sha256, NULL, NULL);
+    return rc;
 }

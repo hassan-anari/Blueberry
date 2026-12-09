@@ -50,7 +50,7 @@ static int need_sync(bbf_store *s, bbf_error *err) {
 }
 static int need_sync_sc(bbf_store *s, const bbf_scope *sc, bbf_error *err) {
     int rc = need_sync(s, err);
-    return rc ? rc : bb_stg_check_scope(s, sc, err);
+    return rc ? rc : bb_stg_check_scope_ws(s, sc, err);
 }
 
 typedef struct sync_meta { char link[16], account[37], tenant[37], device[37]; } sync_meta;
@@ -233,7 +233,8 @@ int bb_sync_link(bbf_store *s, const char *account_id, const char *tenant_id, co
     st = bb_stg_prep(s->db, "SELECT id FROM brand WHERE workspace_id=? ORDER BY created_ms, id LIMIT 1", "s", s->id);
     if (st && sqlite3_step(st) == SQLITE_ROW) bbf_strlcpy(first_brand, bb_stg_col(st, 0), sizeof first_brand);
     sqlite3_finalize(st);
-    if (!first_brand[0]) return bb_stg_wend(s, bbf_err(err, BBF_E_STATE, "storage", "linking needs a brand (outbox rows are brand-scoped)"), err);
+    if (!first_brand[0] && s->schema < BB_STG_SCHEMA_SCOPE)   /* schema 6: workspace ops have their own (workspace) scope */
+        return bb_stg_wend(s, bbf_err(err, BBF_E_STATE, "storage", "linking needs a brand (outbox rows are brand-scoped)"), err);
     rc = bb_stg_step_done(bb_stg_prep(s->db, "UPDATE sync_state SET link_state='linked', account_id=?, tenant_id=?, device_id=?, linked_ms=?, paused_reason=NULL,"
                                              " updated_ms=? WHERE workspace_id=?", "sssIIs", account_id, tenant_id, device_id, bbf_unix_ms(), bbf_unix_ms(), s->id));
     if (rc) rc = bb_stg_map(s->db, rc, err, "link");
@@ -252,7 +253,7 @@ int bb_sync_link(bbf_store *s, const char *account_id, const char *tenant_id, co
         bbf_strlcpy(sha, bb_stg_col(st, 4), sizeof sha);
         memset(&sc, 0, sizeof sc);
         bbf_strlcpy(sc.workspace_id, s->id, sizeof sc.workspace_id);
-        bbf_strlcpy(sc.brand_id, brand[0] ? brand : first_brand, sizeof sc.brand_id);
+        bbf_strlcpy(sc.brand_id, brand[0] ? brand : (s->schema >= BB_STG_SCHEMA_SCOPE ? "" : first_brand), sizeof sc.brand_id);
         if (load_chain(s, kind, id, rev, sha, &c, &n)) { rc = bbf_err(err, BBF_E_STATE, "storage", "%s %s has incomplete revision history: cannot link", kind, id); break; }
         for (i = 0; i < n && !rc; i++) {
             bb_stg_rev_in r;
@@ -329,7 +330,7 @@ int bb_sync_logout(bbf_store *s, bbf_error *err) {
 /* ---------------------------------------------------------------- push */
 static const char *CLAIM_SYNC_SQL =
     "SELECT o.op_id FROM pending_operation o"
-    " WHERE o.workspace_id=?1 AND o.brand_id=?2 AND o.op_kind IS NOT NULL AND (o.state='pending' OR (o.state='retry_wait' AND o.next_attempt_ms<=?3))"
+    " WHERE o.workspace_id=?1 AND (o.brand_id=?2 OR o.brand_id IS NULL) AND o.op_kind IS NOT NULL AND (o.state='pending' OR (o.state='retry_wait' AND o.next_attempt_ms<=?3))"
     " AND NOT EXISTS (SELECT 1 FROM pending_operation p WHERE p.entity=o.entity AND p.entity_id=o.entity_id AND p.seq<o.seq"
     "   AND (p.state IN ('pending','retry_wait','in_flight','unknown')"
     "        OR (p.state='blocked' AND p.resolution IS NOT 'obsolete')"
@@ -349,13 +350,13 @@ char *bb_sync_push_begin(bbf_store *s, const bbf_scope *sc, int64_t now_ms, int 
     memset(&b, 0, sizeof b);
     bb_stg_buf_add(&b, "{\"device_id\":"); bb_stg_buf_json_str(&b, m.device);
     bb_stg_buf_add(&b, ",\"workspace_id\":"); bb_stg_buf_json_str(&b, sc->workspace_id);
-    bb_stg_buf_add(&b, ",\"brand_id\":"); bb_stg_buf_json_str(&b, sc->brand_id);
+    bb_stg_buf_add(&b, ",\"brand_id\":"); if (sc->brand_id[0]) bb_stg_buf_json_str(&b, sc->brand_id); else bb_stg_buf_add(&b, "null");
     bb_stg_buf_add(&b, ",\"ops\":[");
     rc = BBF_OK;
     while (n < max_ops && !rc) {
         char op_id[37] = "";
         char *opj;
-        sqlite3_stmt *st = bb_stg_prep(s->db, CLAIM_SYNC_SQL, "ssI", sc->workspace_id, sc->brand_id, now_ms);
+        sqlite3_stmt *st = bb_stg_prep(s->db, CLAIM_SYNC_SQL, "ssI", sc->workspace_id, BB_STG_SCOPE_BRAND(sc), now_ms);
         if (st && sqlite3_step(st) == SQLITE_ROW) bbf_strlcpy(op_id, bb_stg_col(st, 0), sizeof op_id);
         sqlite3_finalize(st);
         if (!op_id[0]) break;
@@ -398,7 +399,7 @@ static int load_op(bbf_store *s, const bbf_scope *sc, const char *op_id, op_row 
     memset(o, 0, sizeof *o);
     if (!bb_stg_valid_id(op_id)) return bbf_err(err, BBF_E_ARG, "storage", "invalid op id");
     st = bb_stg_prep(s->db, "SELECT state, entity, entity_id, idempotency_key, op_kind, sha256, entity_rev, attempts, seq, brand_id FROM pending_operation"
-                            " WHERE op_id=? AND workspace_id=? AND brand_id=?", "sss", op_id, sc->workspace_id, sc->brand_id);
+                            " WHERE op_id=? AND workspace_id=? AND (brand_id=? OR brand_id IS NULL)", "sss", op_id, sc->workspace_id, BB_STG_SCOPE_BRAND(sc));
     if (st && sqlite3_step(st) == SQLITE_ROW) {
         o->found = 1;
         bbf_strlcpy(o->state, bb_stg_col(st, 0), sizeof o->state);
@@ -585,6 +586,8 @@ int bb_sync_push_result(bbf_store *s, const bbf_scope *sc, const char *op_id, co
             char why2[128];
             snprintf(why2, sizeof why2, "blocked: %.64s", reason);   /* unknown reason (extensible): keep blocked */
             rc = move_op(s, op_id, "in_flight", "blocked", why2, 0, err);
+            if (!rc && s->schema >= BB_STG_SCHEMA_SCOPE)   /* a blocked result is never applied (SPEC §4.2): no effect, proven */
+                rc = bb_stg_step_done(bb_stg_prep(s->db, "UPDATE pending_operation SET effect='no_effect' WHERE op_id=?", "s", op_id)) ? BBF_E_DB : BBF_OK;
             to = NULL;
             if (!rc && out_state) bbf_strlcpy(out_state, "blocked", 16);
         }
@@ -613,9 +616,9 @@ char *bb_sync_reconcile_request(bbf_store *s, const bbf_scope *sc, bbf_error *er
     return bb_stg_query_json(s->db,
         "SELECT json_object('workspace_id',?1,'device_id',?3,'ops',json((SELECT COALESCE(json_group_array(json_object('idempotency_key',idempotency_key,"
         "'op_id',op_id,'entity',entity,'entity_id',entity_id,'entity_rev',entity_rev,'op',op_kind,'sha256',sha256)),'[]') FROM (SELECT * FROM pending_operation"
-        " WHERE workspace_id=?1 AND brand_id=?2 AND state='unknown' AND op_kind IS NOT NULL ORDER BY seq))),"
+        " WHERE workspace_id=?1 AND (brand_id=?2 OR brand_id IS NULL) AND state='unknown' AND op_kind IS NOT NULL ORDER BY seq))),"
         "'legacy_op_ids',json((SELECT COALESCE(json_group_array(op_id),'[]') FROM (SELECT op_id FROM pending_operation WHERE workspace_id=?1 AND brand_id=?2"
-        " AND state='unknown' AND op_kind IS NULL ORDER BY seq))))", "sss", sc->workspace_id, sc->brand_id, m.device);
+        " AND state='unknown' AND op_kind IS NULL ORDER BY seq))))", "sss", sc->workspace_id, BB_STG_SCOPE_BRAND(sc), m.device);
 }
 
 int bb_sync_reconcile_result(bbf_store *s, const bbf_scope *sc, const char *op_id, const char *result_json, char out_state[16], bbf_error *err) {
@@ -679,6 +682,8 @@ int bb_sync_reconcile_result(bbf_store *s, const bbf_scope *sc, const char *op_i
             rc = bb_stg_step_done(bb_stg_prep(s->db, "UPDATE pending_operation SET state='pending', reconcile_state='not_applied', reconcile_ms=?,"
                                                      " last_error='reconciled: proven not applied (same key)', updated_ms=? WHERE op_id=? AND state='unknown'",
                                               "IIs", bbf_unix_ms(), bbf_unix_ms(), op_id));
+            if (!rc && s->schema >= BB_STG_SCHEMA_SCOPE)
+                rc = bb_stg_step_done(bb_stg_prep(s->db, "UPDATE pending_operation SET effect='no_effect' WHERE op_id=?", "s", op_id));
             if (rc) rc = bb_stg_map(s->db, rc, err, "reconcile not_applied");
             if (!rc && out_state) bbf_strlcpy(out_state, "pending", 16);
             bb_json_free(j);
@@ -725,8 +730,8 @@ char *bb_conflict_list_json(bbf_store *s, const bbf_scope *sc, int include_resol
                                     "'local_rev',c.local_rev,'local_sha256',o.sha256,'remote_rev',c.remote_rev,'remote_sha256',c.remote_sha256,"
                                     "'remote_deleted',CASE WHEN c.remote_deleted IS NULL THEN NULL WHEN c.remote_deleted=1 THEN json('true') ELSE json('false') END,"
                                     "'reason',c.reason,'merge',json(c.merge),'resolution',c.resolution,'resolved_ms',c.resolved_ms,'created_ms',c.created_ms)),'[]')"
-                                    " FROM (SELECT * FROM conflict WHERE workspace_id=? AND brand_id=? AND (?=1 OR resolved_ms IS NULL) ORDER BY created_ms, id) c"
-                                    " JOIN pending_operation o ON o.op_id=c.op_id", "ssi", sc->workspace_id, sc->brand_id, include_resolved ? 1 : 0);
+                                    " FROM (SELECT * FROM conflict WHERE workspace_id=? AND (brand_id=? OR brand_id IS NULL) AND (?=1 OR resolved_ms IS NULL) ORDER BY created_ms, id) c"
+                                    " JOIN pending_operation o ON o.op_id=c.op_id", "ssi", sc->workspace_id, BB_STG_SCOPE_BRAND(sc), include_resolved ? 1 : 0);
 }
 
 /* fields changed between two documents (top-level pointers) as an owned array of strings */
@@ -813,7 +818,7 @@ int bb_conflict_resolve(bbf_store *s, const bbf_scope *sc, const char *conflict_
     memset(&h, 0, sizeof h);
     st = bb_stg_prep(s->db, "SELECT c.op_id, c.entity, c.entity_id, c.remote_rev, c.remote_sha256, COALESCE(c.remote_deleted,0), COALESCE(c.resolved_ms,0), c.merge,"
                             " o.base_rev, o.base_sha256, o.sha256, o.op_kind, o.entity_rev, o.state FROM conflict c JOIN pending_operation o ON o.op_id=c.op_id"
-                            " WHERE c.id=? AND c.workspace_id=? AND c.brand_id=?", "sss", conflict_id, sc->workspace_id, sc->brand_id);
+                            " WHERE c.id=? AND c.workspace_id=? AND (c.brand_id=? OR c.brand_id IS NULL)", "sss", conflict_id, sc->workspace_id, BB_STG_SCOPE_BRAND(sc));
     if (st && sqlite3_step(st) == SQLITE_ROW) {
         found = 1;
         bbf_strlcpy(op_id, bb_stg_col(st, 0), sizeof op_id);
@@ -843,6 +848,18 @@ int bb_conflict_resolve(bbf_store *s, const bbf_scope *sc, const char *conflict_
         if (!remote) rc = bbf_err(err, BBF_E_STATE, "storage", "the server head document is not cached: fetch the entity and cache it first");
     }
     if (!rc) { bb_stg_head_load(s, entity, eid, &h); rc = bb_stg_head_scope(&h, entity, sc, err); }
+    if (!rc && s->schema >= BB_STG_SCHEMA_SCOPE) {
+        /* F-1: later local ops of the entity are made obsolete by the resolution only when they are PROVEN never sent or
+         * without effect; one that may have reached the server must be reconciled first (never guessed obsolete) */
+        sqlite3_stmt *u = bb_stg_prep(s->db, "SELECT op_id, state, effect FROM pending_operation WHERE entity=? AND entity_id=? AND op_kind IS NOT NULL"
+                                             " AND seq>(SELECT seq FROM pending_operation WHERE op_id=?) AND state NOT IN ('succeeded','failed')"
+                                             " AND resolution IS NOT 'obsolete' AND NOT (state IN ('pending','blocked') AND effect IN ('unsent','no_effect'))"
+                                             " ORDER BY seq LIMIT 1", "sss", entity, eid, op_id);
+        if (u && sqlite3_step(u) == SQLITE_ROW)
+            rc = bbf_err(err, BBF_E_STATE, "storage", "later operation %s is %s with %s effect: reconcile it before resolving", bb_stg_col(u, 0),
+                         bb_stg_col(u, 1), bb_stg_col(u, 2));
+        sqlite3_finalize(u);
+    }
     if (!rc && !strcmp(resolution, "keep_local") && rdel)
         rc = bbf_err(err, BBF_E_STATE, "storage", "deleted on the server: a tombstone is never resurrected (create a new item instead)");
     if (!rc && !strcmp(resolution, "merged")) {
@@ -867,12 +884,24 @@ int bb_conflict_resolve(bbf_store *s, const bbf_scope *sc, const char *conflict_
         rc = bb_stg_entity_adopt(s, sc, entity, eid, rrev, rrev - 1, rsha, remote, rdel, "remote", NULL, 1, err);
         if (!rc && strcmp(resolution, "take_remote")) {
             const char *doc = !strcmp(resolution, "merged") ? data_json : (data_json ? data_json : mine);
+            bbf_strlcpy(s->rebase_of, op_id, sizeof s->rebase_of);   /* F-2: the new op is a replacement: op-id key, audit link */
             if (mine_deleted) rc = bb_stg_entity_write(s, sc, entity, eid, "delete", NULL, rrev, rsha, "local", 1, 1, out, out_op_id, err);
             else rc = bb_stg_entity_write(s, sc, entity, eid, "update", doc, rrev, rsha, !strcmp(resolution, "merged") ? "merge" : "local", 1, 1, out, out_op_id, err);
         } else if (!rc && out) { out->rev = rrev; bbf_strlcpy(out->sha256, rsha, sizeof out->sha256); }
+        s->rebase_of[0] = 0;
         bbf_free(mine);
     }
-    if (!rc) {   /* later unsent local ops of the entity carried revisions that the resolution replaced */
+    if (!rc && s->schema >= BB_STG_SCHEMA_SCOPE) {
+        /* later local ops carried revisions the resolution replaced. Interim (until the F-1 state-machine amendment adds
+         * pending|blocked -> failed on obsoleted_by_resolution): the existing pending -> blocked edge with
+         * resolution='obsolete', proven unsent/no-effect only (also enforced by trigger); identity and evidence kept */
+        rc = bb_stg_step_done(bb_stg_prep(s->db, "UPDATE pending_operation SET state='blocked', resolution='obsolete', last_error=?, updated_ms=?"
+                                                 " WHERE entity=? AND entity_id=? AND seq>(SELECT seq FROM pending_operation WHERE op_id=?)"
+                                                 " AND state IN ('pending','blocked') AND effect IN ('unsent','no_effect') AND resolution IS NOT 'obsolete'"
+                                                 " AND op_id IS NOT ? AND op_kind IS NOT NULL", "sIssss", BB_STG_OBSOLETE_REASON,
+                                          bbf_unix_ms(), entity, eid, op_id, out_op_id && out_op_id[0] ? out_op_id : NULL));
+        if (rc) rc = bb_stg_map(s->db, rc, err, "obsolete ops");
+    } else if (!rc) {   /* schema 5 (unchanged m0005 behaviour) */
         rc = bb_stg_step_done(bb_stg_prep(s->db, "UPDATE pending_operation SET state='blocked', resolution='obsolete', last_error=?, updated_ms=?"
                                                  " WHERE entity=? AND entity_id=? AND seq>(SELECT seq FROM pending_operation WHERE op_id=?) AND state='pending'"
                                                  " AND op_id IS NOT ? AND op_kind IS NOT NULL", "sIssss", "obsolete: replaced by conflict resolution",
@@ -893,7 +922,7 @@ int bb_conflict_resolve(bbf_store *s, const bbf_scope *sc, const char *conflict_
 
 int bb_outbox_unblock(bbf_store *s, const bbf_scope *sc, const char *op_id, bbf_error *err) {
     op_row o;
-    int rc = bb_stg_check_scope(s, sc, err);
+    int rc = bb_stg_check_scope_ws(s, sc, err);
     if (rc) return rc;
     if (!s || s->schema < 2) return bbf_err(err, BBF_E_STATE, "storage", "outbox requires schema 2");
     rc = bb_stg_wbegin(s, err);

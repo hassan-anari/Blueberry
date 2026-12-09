@@ -338,32 +338,53 @@ int bb_stg_enqueue_rev(bbf_store *s, const bbf_scope *sc, const bb_stg_rev_in *r
     int rc;
     snprintf(kindtok, sizeof kindtok, "%s.%s", r->kind, r->op);
     snprintf(key, sizeof key, "%s:%s:%s:%lld", kindtok, r->kind, r->id, (long long)r->rev);
-    {   /* idempotent: the same revision (same key and digest) is queued once */
+    {
+        /* the plain SPEC §4.3 key while this device never used it; the same revision (same key and digest) is queued once */
         sqlite3_stmt *st = bb_stg_prep(s->db, "SELECT op_id, sha256 IS ? FROM pending_operation WHERE idempotency_key=?", "ss",
                                        r->deleted ? NULL : r->sha256, key);
-        int same = -1;
+        int same = -1, op_keyed;
         if (st && sqlite3_step(st) == SQLITE_ROW) { bbf_strlcpy(op_id, bb_stg_col(st, 0), sizeof op_id); same = sqlite3_column_int(st, 1); }
         sqlite3_finalize(st);
-        if (same == 1) { if (out_op_id) bbf_strlcpy(out_op_id, op_id, 37); return BBF_OK; }
-        if (same == 0) {
-            /* the rev number was already used here by another (rebased-away) revision: a rev is only unique once acknowledged
-             * (SPEC §2), so this revision's key carries its digest; reusing the plain key would be idempotency_key_reused */
+        if (same == 1 && !(s->schema >= BB_STG_SCHEMA_SCOPE && s->rebase_of[0])) { if (out_op_id) bbf_strlcpy(out_op_id, op_id, 37); return BBF_OK; }
+        if (r->op_id && r->op_id[0]) bbf_strlcpy(op_id, r->op_id, sizeof op_id);
+        else if (bb_stg_uuid(op_id)) return bbf_err(err, BBF_E_INTERNAL, "storage", "no OS randomness for ids");
+        /* F-2: a genuinely new operation for an already used rev number (a rebased replacement, or any revision whose number
+         * this device already queued) gets a distinct durable key derived from its own op id: collision-free per device,
+         * and stored once, so every retry carries the same key and payload. Schema 5 keeps the m0005 digest suffix. */
+        op_keyed = (s->schema >= BB_STG_SCHEMA_SCOPE && s->rebase_of[0]) || same != -1;
+        if (op_keyed) {
             size_t kl = strlen(key);
-            const char *tag = r->deleted ? "tombstone0000000" : r->sha256;
-            if (kl + 18 > sizeof key) return bbf_err(err, BBF_E_INTERNAL, "storage", "idempotency key too long");
-            key[kl] = ':';
-            memcpy(key + kl + 1, tag, 16);
-            key[kl + 17] = 0;
-            st = bb_stg_prep(s->db, "SELECT op_id, sha256 IS ? FROM pending_operation WHERE idempotency_key=?", "ss", r->deleted ? NULL : r->sha256, key);
-            same = -1;
-            if (st && sqlite3_step(st) == SQLITE_ROW) { bbf_strlcpy(op_id, bb_stg_col(st, 0), sizeof op_id); same = sqlite3_column_int(st, 1); }
-            sqlite3_finalize(st);
-            if (same == 1) { if (out_op_id) bbf_strlcpy(out_op_id, op_id, 37); return BBF_OK; }
-            if (same == 0) return bbf_err(err, BBF_E_CONFLICT, "storage", "idempotency key %s already queued for another revision", key);
+            if (s->schema >= BB_STG_SCHEMA_SCOPE) {
+                if (kl + 38 > sizeof key) return bbf_err(err, BBF_E_INTERNAL, "storage", "idempotency key too long");
+                key[kl] = ':';
+                memcpy(key + kl + 1, op_id, 36);
+                key[kl + 37] = 0;
+            } else {
+                const char *tag = r->deleted ? "tombstone0000000" : r->sha256;
+                if (kl + 18 > sizeof key) return bbf_err(err, BBF_E_INTERNAL, "storage", "idempotency key too long");
+                key[kl] = ':';
+                memcpy(key + kl + 1, tag, 16);
+                key[kl + 17] = 0;
+                st = bb_stg_prep(s->db, "SELECT sha256 IS ? FROM pending_operation WHERE idempotency_key=?", "ss", r->deleted ? NULL : r->sha256, key);
+                if (st && sqlite3_step(st) == SQLITE_ROW)
+                    { sqlite3_finalize(st); return bbf_err(err, BBF_E_CONFLICT, "storage", "idempotency key %s already queued", key); }
+                sqlite3_finalize(st);
+            }
         }
     }
-    if (r->op_id && r->op_id[0]) bbf_strlcpy(op_id, r->op_id, sizeof op_id);
-    else if (bb_stg_uuid(op_id)) return bbf_err(err, BBF_E_INTERNAL, "storage", "no OS randomness for ids");
+    if (s->schema >= BB_STG_SCHEMA_SCOPE) {
+        /* F-3: the workspace entity's ops live in workspace scope (brand NULL), never under a brand */
+        rc = bb_stg_step_done(bb_stg_prep(s->db,
+            "INSERT INTO pending_operation(op_id,seq,workspace_id,brand_id,entity,entity_id,entity_rev,kind,idempotency_key,payload,state,"
+            "created_ms,updated_ms,op_kind,sha256,base_rev,base_sha256,changed_fields,effect,replaces_op_id) VALUES(?,(SELECT COALESCE(MAX(seq),0)+1 FROM pending_operation),"
+            "?,?,?,?,?,?,?,json_object('op',?,'base_rev',NULLIF(?,0)),'pending',?,?,?,?,NULLIF(?,0),?,?,'unsent',?)",
+            "sssssIsssIIIssIsss", op_id, sc->workspace_id, !strcmp(r->kind, "workspace") ? NULL : sc->brand_id, r->kind, r->id, r->rev, kindtok, key, r->op,
+            base_rev > 0 ? base_rev : (int64_t)0, now, now, r->op, r->deleted ? NULL : r->sha256, base_rev > 0 ? base_rev : (int64_t)0,
+            base_sha, r->changed_fields, s->rebase_of[0] ? s->rebase_of : NULL));
+        if (rc) return bb_stg_map(s->db, rc, err, "enqueue revision");
+        if (out_op_id) bbf_strlcpy(out_op_id, op_id, 37);
+        return BBF_OK;
+    }
     rc = bb_stg_step_done(bb_stg_prep(s->db,
         "INSERT INTO pending_operation(op_id,seq,workspace_id,brand_id,entity,entity_id,entity_rev,kind,idempotency_key,payload,state,"
         "created_ms,updated_ms,op_kind,sha256,base_rev,base_sha256,changed_fields) VALUES(?,(SELECT COALESCE(MAX(seq),0)+1 FROM pending_operation),"
@@ -549,6 +570,15 @@ char *bb_entity_history_json(bbf_store *s, const bbf_scope *sc, const char *kind
 }
 
 /* ---------------------------------------------------------------- Phase 02 API bridge (content, brand, workspace) */
+static int need5_ws(bbf_store *s, const bbf_scope *sc, bbf_error *err) {
+    int rc;
+    if (!s) return bbf_err(err, BBF_E_ARG, "storage", "NULL handle");
+    rc = bb_stg_check_scope_ws(s, sc, err);
+    if (rc) return rc;
+    if (s->schema < BB_STG_SCHEMA_SYNC) return bbf_err(err, BBF_E_STATE, "storage", "entities require schema 5");
+    return BBF_OK;
+}
+
 /* after a Phase 02 content write (content_item + content_revision already written): mirror it as an entity revision.
  * Starts from the stored entity document (verbatim) and sets title/stage/legacy_status from the row. */
 int bb_stg_bridge_content(bbf_store *s, const bbf_scope *sc, const char *id, const char *op, int enqueue, bb_rev_ref *out,
@@ -831,7 +861,7 @@ int bb_workspace_rename(bbf_store *s, const bbf_scope *sc, int64_t base_rev, con
     char *doc;
     int rc;
     if (out_op_id) out_op_id[0] = 0;
-    if ((rc = need5(s, sc, err))) return rc;
+    if ((rc = need5_ws(s, sc, err))) return rc;
     if (!name) return bbf_err(err, BBF_E_ARG, "storage", "invalid name");
     rc = bb_stg_wbegin(s, err);
     if (rc) return rc;

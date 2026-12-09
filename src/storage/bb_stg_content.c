@@ -268,6 +268,26 @@ int bbf_approval_check(bbf_store *s, const bbf_scope *sc, const char *approval_i
     if (!found) return locate(s, sc, "approval", approval_id, err);
     if (revoked) return bbf_err(err, BBF_E_STATE, "storage", "approval was revoked");
     if (bound != head) return bbf_err(err, BBF_E_CONFLICT, "storage", "stale approval: bound to rev %lld, content is at rev %lld", (long long)bound, (long long)head);
+    if (s->schema >= 6) {
+        /* O-3: the entity RevisionRef is authoritative. An approval bound to (rev, sha256) is valid only while the content's
+         * entity head is exactly that revision; the legacy counter alone never validates changed content (e.g. after a
+         * rebase or a remote adoption that re-used a revision number). An unbound legacy approval keeps the counter rule. */
+        int64_t brev = 0, hrev = 0;
+        int bound_ref = 0, same = 0, purged = 0;
+        st = bb_stg_prep(s->db, "SELECT b.entity_rev IS NOT NULL, b.entity_rev, h.rev, h.rev IS b.entity_rev AND h.sha256 IS b.entity_sha256,"
+                                " EXISTS (SELECT 1 FROM content_revision_meta m WHERE m.content_id=a.content_id AND m.rev=a.content_rev AND m.payload_purged=1)"
+                                " FROM approval a LEFT JOIN approval_binding b ON b.approval_id=a.id"
+                                " LEFT JOIN entity_head h ON h.kind='content_item' AND h.id=a.content_id WHERE a.id=?", "s", approval_id);
+        if (st && sqlite3_step(st) == SQLITE_ROW) {
+            bound_ref = sqlite3_column_int(st, 0); brev = sqlite3_column_int64(st, 1); hrev = sqlite3_column_int64(st, 2);
+            same = sqlite3_column_int(st, 3); purged = sqlite3_column_int(st, 4);
+        }
+        sqlite3_finalize(st);
+        if (purged) return bbf_err(err, BBF_E_STATE, "storage", "approval refers to a purged revision");
+        if (bound_ref && !same)
+            return bbf_err(err, BBF_E_CONFLICT, "storage", "stale approval: bound to entity rev %lld, content is at entity rev %lld (different revision)",
+                           (long long)brev, (long long)hrev);
+    }
     return BBF_OK;
 }
 

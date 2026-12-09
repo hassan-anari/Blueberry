@@ -1,5 +1,37 @@
 # G-MEDIA — Phase 06 native Media Engine — handoff
 
+Status: **PH06-G03 IN PROGRESS** (N1 overlap remediation implemented at `61e0c5a`; Windows acceptance pending).
+Previous status READY-FOR-DELTA-REVIEW (PH06-G02) is preserved below.
+
+## PH06-G03 (N1 overlapping audio timestamps) — recovered checkpoint
+
+| Item | Value |
+|---|---|
+| Task | PH06-G03-CONT (continuation; engine work not restarted, G02 not repeated) |
+| Engine checkpoint | `61e0c5a754d83277260d62165e9094fb5c56cbf6` (N1 fix + M28, module.media 1.0.2) |
+| Previously accepted executable | `6ebd27563a33ffc22982e16e3e2cb33ba3c5ca59` (run 48259113470, bundle `681d9259…f951`) |
+| Independent QA source | PR #44 `phase06/qa-media` HEAD `0593e26c93f5f835133565791435f3deaead420f` (QA02 FINAL-DELTA-VERDICT) |
+| FFmpeg runtime | unchanged: `runtime.ffmpeg-min 8.1.4-bb.3`, `engines/media/ffmpeg/**` untouched (cache key unchanged) |
+
+Changes in `61e0c5a` (engine files `bbm_reader.c`, `bbm_internal.h`; harness `bbm_tests.c`; fixtures `gen_fixtures.py`;
+version bumps in CMake, engine manifest, `make_packages.py`, pkg-import test):
+* Overlap removal in the **input domain before resampling**: decoded samples whose media time is earlier than the next
+  expected sample are skipped before they reach the resampler.
+* A provisional (not yet delivered) remainder is superseded by a later frame claiming the same media time; samples
+  already delivered to the caller are never relabelled.
+* M28 regression: index-ramp oracle (`audio_overlap_ramp.mkv`, 4 overlaps: 0.2 / 0.193 partial / 0.05 / 0.1 s),
+  pull sizes 4800 / 997 / 480000, 12 exact sample seeks + a 10/3 s rational seek, 16 kHz mono vs the clean ramp
+  (`audio_ramp_ref.wav`), cancellation and `active_work` on the overlap path, overlap diagnostics logged.
+
+Preliminary results reported by the previous session (local Linux, **not Windows acceptance**): QA02 DA0–DA7 PASS;
+DA4 480000 samples, 0 index/time mismatches, seek(4 s) → index 192000; author suite 28/28 PASS; resampled output
+exactly 160000 frames, equal to the clean reference; negative control `6ebd275` fails M28 (26064-sample drift).
+
+Open in G03-CONT: workflow (QA source `0593e26c`, QA02 delta gate, `6ebd275` negative control, N2/Q21 disposition),
+Windows CI acceptance, 1.0.2 packages and fresh harness artifact, evidence/docs, PR #39 description.
+
+---
+
 Status: **READY-FOR-DELTA-REVIEW** (PH06-G02 remediation of the independent QA findings D1–D6).
 Draft PR [#39](https://github.com/hassan-anari/Blueberry/pull/39) `phase06/media` → `phase03/integration`.
 Tested executable source **`6ebd27563a33ffc22982e16e3e2cb33ba3c5ca59`**, Windows CI

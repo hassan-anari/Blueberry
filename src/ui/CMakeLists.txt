@@ -39,6 +39,17 @@ if(NOT WIN32)
 endif()
 bb_target_defaults(bb_ui_core)
 
+# L-AGENT-UI (Phase 04, PH04-L01): portable Agent client model (contract JSON, run stream procedure, JCS digests,
+# downloads, consent). No third-party code: builds in every configuration (stubs included). Requests go through a
+# bb_agent_transport of the bbf_api shape (product: bbf_api once the composition binds it, IR-L-01).
+add_library(bb_agent STATIC agent/bb_agent.c agent/bb_agent_model.c agent/bb_agent_jcs.c)
+target_include_directories(bb_agent PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/agent PRIVATE ${CMAKE_SOURCE_DIR}/src/net)
+target_link_libraries(bb_agent PUBLIC bbf_api bbf_core bbf_platform)
+if(NOT WIN32)
+  target_link_libraries(bb_agent PUBLIC m)
+endif()
+bb_target_defaults(bb_agent)
+
 if(NOT BB_UI_NATIVE)
   add_library(bb_ui STATIC bbf_ui.c bb_shell_stub.c)
   target_link_libraries(bb_ui PUBLIC bb_ui_core bbf_core)

@@ -1,3 +1,6 @@
+#if !defined(_WIN32) && !defined(_POSIX_C_SOURCE)
+#define _POSIX_C_SOURCE 200809L
+#endif
 /* Agent client session: contract requests, the run stream procedure, drafts, proposals, downloads and attachments
  * (owner: L-AGENT-UI). Every request is a bbf_api_request through the bound transport; nothing here opens a socket.
  *
@@ -95,7 +98,7 @@ struct bb_agent {
     char scratch_draft[BB_AG_TEXT_MAX + 1];   /* no scope: never stored */
     /* proposal */
     bb_ag_proposal prop;
-    int prop_loaded, prop_loading;
+    int prop_loaded, prop_loading, prop_keep_problem;
     char prop_expect[BB_AG_SHA];
     bb_ag_problem prop_problem;
     int prop_has_problem;
@@ -892,6 +895,7 @@ static void on_sse(bb_agent *a, const bbf_api_event *ev) {
         a->attempts = 0;
         load_messages(a, RQ_MSG_SNAP);   /* the final message committed with the terminal event */
         a->inflight_mut = 0;
+        if (!rq_pending(a, RQ_CONVS)) bb_agent_refresh(a);   /* automatic title / revision */
     } else if (a->stats.applied % 64 == 0) {
         a->attempts = 0;   /* a clean live period resets the recovery budget */
     }
@@ -941,6 +945,7 @@ static void on_send_accepted(bb_agent *a, const bbf_api_response *rs, int kind) 
     }
     a->notice = BB_AGN_NONE;
     a->run_unknown_send = 0;
+    bb_agent_refresh(a);   /* the conversation's revision, active branch and title changed with the send */
     if (run[0]) {
         memset(&a->run, 0, sizeof a->run);
         scpy(a->run.id, sizeof a->run.id, run);
@@ -991,6 +996,7 @@ static void on_proposal(bb_agent *a, const bbf_api_response *rs, int decide) {
             char path[96];
             snprintf(path, sizeof path, "/agent/proposals/%s", a->prop.id);
             a->prop_loading = 1;
+            a->prop_keep_problem = 1;   /* the decision's Problem stays visible with the re-read state */
             get(a, RQ_PROP_GET, a->prop.id, path, NULL);
         }
         return;
@@ -1007,7 +1013,8 @@ static void on_proposal(bb_agent *a, const bbf_api_response *rs, int decide) {
         return;
     }
     a->prop_loaded = 1;
-    if (!decide) a->prop_has_problem = 0;
+    if (!decide && !a->prop_keep_problem) a->prop_has_problem = 0;
+    a->prop_keep_problem = 0;
     /* the block's proposal_ref status follows the proposal as read now */
     {
         int i, j;
@@ -1221,6 +1228,98 @@ int bb_agent_attach_ready(const bb_agent *a) {
     return 1;
 }
 
+/* uploads: intent (consent bound to the exact SHA-256 the user confirmed) -> PUT to the signed URL (bbf_api UPLOAD:
+ * identity pinned, hashed while streaming) -> complete -> GET until ready. Only consented, sendable attachments. */
+static int send_after_uploads(bb_agent *a);
+static void upload_next(bb_agent *a) {
+    int i;
+    for (i = 0; i < a->natt; i++) {
+        bb_ag_attachment *t = &a->att[i];
+        char body[1400], key[BB_AG_ID], cid[BB_AG_ID], when[32], *nm;
+        if (t->cls != BB_AGA_SENDABLE || t->state != 0) continue;
+        nm = jstr(t->name);
+        if (!nm) return;
+        uuid4(key);
+        uuid4(cid);
+        utc_now(when);
+        snprintf(body, sizeof body,
+                 "{\"scope\":{\"workspace_id\":\"%s\",\"brand_id\":\"%s\"},\"purpose\":\"attachment\",\"source\":null,\"display_name\":%s,\"mime\":\"%s\","
+                 "\"size\":%llu,\"sha256\":\"%s\",\"consent\":{\"consent_id\":\"%s\",\"granted_at\":\"%s\",\"purpose\":\"attachment\",\"asset_sha256\":\"%s\"}}",
+                 a->ws, a->brand, nm, t->mime, (unsigned long long)t->size, t->consent_sha, cid, when, t->consent_sha);
+        free(nm);
+        t->state = 1;
+        if (post(a, RQ_UP_INTENT, "", i, "/objects/upload-intents", body, NULL, 0) != BBF_OK) t->state = 5;
+        return;   /* one at a time (bounded) */
+    }
+    send_after_uploads(a);
+}
+
+static void on_upload(bb_agent *a, int kind, int i, const bbf_api_response *rs) {
+    bb_ag_attachment *t = i >= 0 && i < a->natt ? &a->att[i] : NULL;
+    bbf_error e;
+    if (!t) return;
+    if (rs->status != BBF_OK || (!rs->body && kind != RQ_UP_PUT)) {
+        t->state = 5;
+        notice_from_done(a, rs);
+        a->inflight_mut = 0;
+        return;
+    }
+    if (kind == RQ_UP_INTENT) {
+        bj_doc *d = bj_parse(rs->body, rs->body_len, 16, &e);
+        const bj_val *o, *u, *h, *c;
+        char url[4100] = "";
+        const char *hdr[16];
+        char hbuf[16][1100];
+        int nh = 0;
+        bbf_api_request r;
+        if (!d) { t->state = 5; a->inflight_mut = 0; return; }
+        o = bj_get(bj_root(d), "object");
+        u = bj_get(bj_root(d), "upload");
+        if (o && bj_get(o, "id")) scpy(t->object_id, sizeof t->object_id, bj_str(bj_get(o, "id")));
+        if (u && bj_get(u, "url")) scpy(url, sizeof url, bj_str(bj_get(u, "url")));
+        h = u ? bj_get(u, "headers") : NULL;
+        for (c = h ? h->child : NULL; c && nh < 16; c = c->next) {
+            snprintf(hbuf[nh], sizeof hbuf[nh], "%.*s: %s", (int)c->keylen, c->key, bj_str(c) ? bj_str(c) : "");
+            hdr[nh] = hbuf[nh];
+            nh++;
+        }
+        memset(&r, 0, sizeof r);
+        r.method = BBF_API_PUT;
+        r.mode = BBF_API_MODE_UPLOAD;
+        r.auth = BBF_API_AUTH_NONE;   /* signed URL, never credentials */
+        r.transfer_url = url;
+        r.transfer_headers = hdr;
+        r.transfer_header_count = nh;
+        r.local_path = t->path;
+        r.expected_sha256 = t->consent_sha;   /* the bytes consented to, or nothing is sent */
+        r.expected_size = t->size;
+        r.max_bytes = t->size;
+        t->state = 2;
+        if (!t->object_id[0] || strncmp(url, "https://", 8) || submit(a, RQ_UP_PUT, t->object_id, i, &r, NULL) != BBF_OK) { t->state = 5; a->inflight_mut = 0; }
+        bj_free(d);
+    } else if (kind == RQ_UP_PUT) {
+        char path[96];
+        snprintf(path, sizeof path, "/objects/%s/complete", t->object_id);
+        t->state = 3;
+        if (post(a, RQ_UP_COMPLETE, t->object_id, i, path, "{}", NULL, 0) != BBF_OK) { t->state = 5; a->inflight_mut = 0; }
+    } else {   /* complete / object read: verifying -> ready | quarantined | rejected */
+        bj_doc *d = bj_parse(rs->body, rs->body_len, 16, &e);
+        const char *st = d ? bj_str(bj_get(bj_root(d), "state")) : NULL;
+        if (st && !strcmp(st, "ready")) { t->state = 4; upload_next(a); }
+        else if (st && !strcmp(st, "verifying")) {
+            char path[96];
+            snprintf(path, sizeof path, "/objects/%s", t->object_id);
+            get(a, RQ_OBJ_GET, t->object_id, path, NULL);
+            a->att[i].state = 3;
+            {   /* keep the index on the request */
+                int k;
+                for (k = 0; k < BB_AG_PENDING_RQ; k++) if (a->rqs[k].kind == RQ_OBJ_GET && !strcmp(a->rqs[k].ref, t->object_id)) a->rqs[k].aux = i;
+            }
+        } else { t->state = 6; a->inflight_mut = 0; }
+        bj_free(d);
+    }
+}
+
 /* ------------------------------------------------------------------ actions */
 static int mode_allowed(const bb_agent *a, const char *mode) {
     int i;
@@ -1293,6 +1392,20 @@ int bb_agent_send(bb_agent *a, const char *text, const bb_ag_send_opts *o) {
         bb_ag_draft *d = draft_for(a, 0);
         if (d) d->text[0] = 0;
     }
+    {   /* consented attachments upload first; the message then names their ready object ids */
+        int k, need = 0;
+        for (k = 0; k < a->natt; k++) if (a->att[k].cls == BB_AGA_SENDABLE && a->att[k].state != 4) need = 1;
+        if (need) { upload_next(a); return BBF_OK; }
+    }
+    return send_after_uploads(a);
+}
+
+static int send_after_uploads(bb_agent *a) {
+    int k;
+    if (!a->inflight_mut) return BBF_E_STATE;
+    for (k = 0; k < a->natt; k++)
+        if (a->att[k].cls == BB_AGA_SENDABLE && a->att[k].state == 4 && a->pend_nattach < BB_AG_MAX_ATTACH) scpy(a->pend_attach[a->pend_nattach++], BB_AG_ID, a->att[k].object_id);
+    a->natt = 0;   /* the composer's chips are consumed by this message */
     if (!a->sel[0]) {   /* new chat: create the conversation in the active scope, then send */
         char body[200], key[BB_AG_ID];
         uuid4(key);
@@ -1518,12 +1631,16 @@ static void on_done(bb_agent *a, rq *q, const bbf_api_event *ev) {
                             } else a->convs[i] = c;
                             break;
                         }
-            } else notice_from_done(a, rs);
+            } else {
+                notice_from_done(a, rs);
+                if (rs->http_status == 409 || rs->http_status == 412 || rs->http_status == 428) bb_agent_refresh(a);
+            }
             break;
         case RQ_PROP_GET: on_proposal(a, rs, 0); break;
         case RQ_DECIDE: on_proposal(a, rs, 1); break;
         case RQ_DL_INTENT: on_dl_intent(a, rs); break;
         case RQ_DL_XFER: on_dl_done(a, rs); break;
+        case RQ_UP_INTENT: case RQ_UP_PUT: case RQ_UP_COMPLETE: case RQ_OBJ_GET: on_upload(a, kind, q->aux, rs); break;
         default: break;
     }
 }

@@ -24,6 +24,7 @@ int main(void) {
         printf("QA-DOCK %dx%d dock_open=%d close=[%.0f..%.0f] %s\n", sizes[k][0], sizes[k][1], (int)sh->dock_open, t->nodes[c].rect.x,
                t->nodes[c].rect.x + t->nodes[c].rect.w, t->nodes[c].rect.x + t->nodes[c].rect.w <= sizes[k][0] ? "inside" : "OUTSIDE");
     }
+    printf("QA-DOCK missing-close %d (a dock that does not fit is a FINDING, recorded in REVIEW.md; exit 0)\n", bad);
     bb_shell_destroy(sh);
     return 0;
 }

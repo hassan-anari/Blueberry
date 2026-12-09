@@ -320,6 +320,68 @@ static void workspace_cases(bb_shell *sh, bb_ui_state *st) {
     }
 }
 
+
+/* ------------------------------------------------------------------ PH03-E05-DELTA: QA-PH03-UI-01 closure */
+static int edit_value_has(bb_shell *sh, const char *field, const char *needle) {
+    const cui_a11y_tree *t = cui_a11y_tree_get(tk_ui(sh));
+    int i;
+    for (i = 0; t && i < t->count; i++)
+        if (t->nodes[i].role == CUI_A11Y_EDIT && t->nodes[i].name && !strcmp(t->nodes[i].name, field))
+            return t->nodes[i].value && strstr(t->nodes[i].value, needle) != NULL;
+    return -1;
+}
+static void delta_cases(bb_shell *sh, bb_ui_state *st) {
+    int o;
+    install();
+    g_state = BB_ACCT_SIGNED_OUT;
+    set_look(st, 0, 0);
+    nav(sh, st, "AUTH-01");
+    type_into(sh, bb_t(sh, "acct.email"), "keep@example.test");
+    type_into(sh, bb_t(sh, "acct.password"), "pw-must-go");
+    nav(sh, st, "AUTH-03");
+    type_into(sh, bb_t(sh, "ws.create_placeholder"), "Delta Space");
+    type_into(sh, bb_t(sh, "ws.brand_placeholder"), "Delta Brand");
+    g_open_rc = BBF_E_IO;
+    o = g_opens;
+    tk_click(sh, "Open Studio Beta");
+    tk_frames(sh, 6);
+    if (bb_ws_confirm_open(sh)) { tk_click(sh, bb_t(sh, "ws.confirm_switch")); tk_frames(sh, 10); }
+    ex("DLT-01", g_opens == o + 1 && !strcmp(g_ws.open_ws, WS_A) && !strcmp(g_ws.open_brand, BR_A) && bb_ws_confirm_open(sh) &&
+                 tree_has(sh, "Delta Space") && tree_has(sh, "Delta Brand"),
+       "service error: one attempt, still workspace A / brand A, dialog open, workspace AND brand drafts kept");
+    tk_click(sh, bb_t(sh, "ws.confirm_stay"));
+    tk_frames(sh, 20);
+    nav(sh, st, "AUTH-01");
+    {
+        /* the e-mail edit exposes no value to the a11y tree (bb_a11y passes ""), so the drafts are observed through the
+         * Sign in button, which is enabled only with BOTH a non-empty e-mail and a non-empty password */
+        int si = tk_find(sh, bb_t(sh, "acct.sign_in"), NULL);
+        unsigned s0 = si >= 0 ? cui_a11y_tree_get(tk_ui(sh))->nodes[si].state : 0xFFFFFFFFu, s1;
+        type_into(sh, bb_t(sh, "acct.password"), "x");
+        si = tk_find(sh, bb_t(sh, "acct.sign_in"), NULL);
+        s1 = si >= 0 ? cui_a11y_tree_get(tk_ui(sh))->nodes[si].state : 0xFFFFFFFFu;
+        ex("DLT-02", (s0 & CUI_A11Y_DISABLED) && !(s1 & CUI_A11Y_DISABLED) && !tree_has(sh, "pw-must-go"),
+           "after the failed attempt + Stay: password wiped (Sign in disabled), e-mail kept (one password char enables Sign in)");
+    }
+    nav(sh, st, "AUTH-03");
+    ex("DLT-03", tree_has(sh, "Delta Space") && tree_has(sh, "Delta Brand") && bb_ws_dirty(sh), "Stay after failure: drafts still in AUTH-03, guard still armed");
+    /* retry, now succeeding */
+    g_open_rc = BBF_OK;
+    o = g_opens;
+    tk_click(sh, "Open Studio Beta");
+    tk_frames(sh, 6);
+    ex("DLT-04", bb_ws_confirm_open(sh) && g_opens == o, "retry asks again first (drafts still at stake)");
+    if (bb_ws_confirm_open(sh)) { tk_click(sh, bb_t(sh, "ws.confirm_switch")); tk_frames(sh, 20); }
+    ex("DLT-05", g_opens == o + 1 && !strcmp(g_ws.open_ws, WS_B) && !bb_ws_confirm_open(sh) && !bb_ws_dirty(sh), "retry succeeds exactly once and clears the drafts");
+    nav(sh, st, "AUTH-03");
+    ex("DLT-06", !tree_has(sh, "Delta Space") && !tree_has(sh, "Delta Brand") && !tree_has(sh, "Alpha Coffee"), "no workspace-A draft or brand leaks into workspace B (AUTH-03)");
+    nav(sh, st, "AUTH-01");
+    ex("DLT-07", edit_value_has(sh, bb_t(sh, "acct.email"), "keep@example.test") != 1 && !tree_has(sh, "pw-must-go"), "workspace B: no e-mail or password draft from A");
+    g_open_rc = BBF_OK;
+    bb_services_set_ws(NULL, NULL);
+    tk_frames(sh, 4);
+}
+
 int main(void) {
     bb_ui_state st;
     bbf_error e;
@@ -334,6 +396,7 @@ int main(void) {
     a11y_sweep(sh, &st);
     keyboard(sh, &st);
     workspace_cases(sh, &st);
+    delta_cases(sh, &st);
     bb_shell_destroy(sh);
 done:
     printf("qa_ph03_ui=headless backend=software (not a Windows GUI, Narrator, IME or DPI result)\n");

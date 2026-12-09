@@ -412,7 +412,8 @@ static void t_ambiguous(void) {
     snprintf(a, sizeof a, "%s/packages.db", pk);
     { size_t n = 0; char *d = fx_read(a, &n); if (d && n) { d[n - 1] ^= 1; fx_write(a, d, n); d[n - 1] ^= 1; } diag(pk, cls, tok, rt); CHECK(!rt[0]);
       CHECK(bbf_pkg_set_aside_resume(pk, "interrupted_recovery:0000000000000000000000000000000000000000000000000000000000000000", 2, &rep, &e) == BBF_E_STATE);
-      if (d) fx_write(a, d, n); free(d); }
+      if (d) fx_write(a, d, n);
+      free(d); }
     diag(pk, cls, tok, rt);
     CHECK(rt[0] && bbf_pkg_set_aside_resume(pk, rt, BBF_PKG_RESUME_ROLLBACK, &rep, &e) == BBF_OK);
     bbf_free(rep);

@@ -102,7 +102,7 @@ deployment. aarch64 local results are non-authoritative; CI is x86_64.
 **QA:**
 * Locally the unmodified `cf2881f` suite gives exactly 5 XPASS(strict); with the markers removed, the QA suite passes
   53/53 (45 + 8 delta).
-* QA workflow run **48322554848** on QA head `a2f8787` against `009847685`: RESULT_PLACEHOLDER.
+* QA workflow run **48322554848** on QA head `a2f8787` against `009847685`: success: job `acceptance (final)` on x86_64, tree `009847685` (provenance and single head `ag05` checked), independent suite **53 passed** (45 original + 8 delta), 0 XFAIL/XPASS/SKIPPED; author suite (reuse) 266 passed, 2 skipped; Phase 03 validation copy 50 passed. Same push: server-ci 48322554861 and contracts-v1 48322555285 / 48322537318 success.
 
 1. **Closure of RK-1…RK-5: GO.** All five are closed.
    * **RK-1 (F1).** Attempt numbers and budgets are durable. Interrupted attempts become `interrupted`, with cost

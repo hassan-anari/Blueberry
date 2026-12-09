@@ -271,7 +271,7 @@ are non-authoritative; CI on x86_64 is the authority.
 |---|---|---|
 | Local | QA suite at `cf2881f` (unmodified) on `009847685` | 5 XPASS(strict), exactly F1, F2, F4×2 and F3; hang at the TRUNCATE after K4-b, caused by the harness-leaked owner session |
 | Local | QA suite at `a2f8787` on `009847685` | **53 passed** (45 original + 8 delta); 0 XFAIL, XPASS or SKIPPED; 22.5 s |
-| CI 48322554848 | qa-phase04-agent-backend on QA head `a2f8787`, tree `009847685` | see HANDOFF (FINAL-DELTA-VERDICT) |
+| **CI 48322554848 (x86_64)** | qa-phase04-agent-backend on QA head `a2f8787`, exact tree `009847685` | **53 passed**, 0 XFAIL/XPASS/SKIPPED; author 266 passed, 2 skipped; Phase 03 copy 50; single head `ag05` |
 
 Not run or not claimed: live OpenRouter or any live provider, Persian or model-quality evaluation (G10), discovery
 (G01), Windows or native UI, deployment.

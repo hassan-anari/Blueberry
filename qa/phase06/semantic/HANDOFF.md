@@ -1,6 +1,6 @@
 # PH06-J-QA01 — Independent acceptance of the Persian subtitle semantic component — HANDOFF
 
-Status: **IN PROGRESS — checkpoint 0 (plan only, unverified).** Draft QA PR (`phase06/qa-semantic` → `phase06/semantic`), not for merge.
+Status: **IN PROGRESS — checkpoint 1: QA tools, MSVC QA host, QA workflow and pre-declared criteria pushed before the first QA run (unverified on Windows).** Draft QA PR (`phase06/qa-semantic` → `phase06/semantic`), not for merge.
 
 ## Frozen inputs (candidate)
 - Implementation PR #52 `phase06/semantic`; final HEAD `d9f8dad97e91cd686bf1f62eb528efbb522d9213`; tested executable `1829bfacc33fffc56edf6b7554a3b63274d94fb2`.

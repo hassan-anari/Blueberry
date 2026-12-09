@@ -129,7 +129,8 @@ jobs:
         run: |
           for f in evidence/configure-media.log evidence/build-media.log evidence/configure-pkg.log; do
             [ -f "$f" ] || continue
-            grep -n -E "error|warning:|Error|FAILED" "$f" | head -40 | while IFS= read -r l; do echo "::error title=$(basename $f)::${l:0:900}"; done
+            echo "::error title=$(basename $f) tail::$(tail -c 1500 "$f" | tr '\n' ' ' | tr -d '\r')"
+            { grep -n -E "error|warning:|FAILED" "$f" || true; } | head -8 | while IFS= read -r l; do echo "::error title=$(basename $f)::${l:0:900}"; done
           done
 
       # ---------------------------------------------------------------- fixtures (test-only generator)

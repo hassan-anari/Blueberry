@@ -32,10 +32,22 @@ def handler(kind: str):
     return deco
 
 
+def scope_level(row) -> str:
+    if row["tenant_id"] is None:
+        return "account"
+    return "workspace" if row["brand_id"] is None else "brand"
+
+
 def job_json(row) -> dict:
+    level = scope_level(row)
     out = {"id": str(row["id"]), "kind": row["kind"],
+           # v1.0 member, unchanged: a brand Scope, or null for account- AND workspace-level jobs (P-2 keeps old
+           # readers on their polling path; they never see an artificial brand).
            "scope": ({"workspace_id": str(row["workspace_id"]), "brand_id": str(row["brand_id"])}
-                     if row["tenant_id"] is not None else None),
+                     if level == "brand" else None),
+           # v1.1 members (P-2, x-since 1.1.0): the explicit level and the workspace of workspace/brand jobs.
+           "scope_level": level,
+           "workspace_id": str(row["workspace_id"]) if row["workspace_id"] is not None else None,
            "state": row["state"], "progress": row["progress"], "stage": row["stage"], "attempt": int(row["attempt"]),
            "created_at": ts(row["created_at"]), "updated_at": ts(row["updated_at"]),
            "finished_at": ts(row["finished_at"]), "result_ref": row["result_ref"], "error": row["error"],
@@ -44,8 +56,15 @@ def job_json(row) -> dict:
 
 
 def _emit(conn, row) -> None:
-    if row["tenant_id"] is not None:
-        events.append(conn, row["tenant_id"], row["workspace_id"], row["brand_id"], "job.updated", {"job": job_json(row)})
+    """job.updated on the job's stream identities: brand jobs on scope:<ws> and scope:<ws>:<brand>; workspace jobs on
+    scope:<ws> and every brand stream of the workspace (workspace-level events, SPEC §5.3); account jobs on none.
+    Nothing is appended once the workspace is deleted (its streams are gone; the job is polled)."""
+    if row["tenant_id"] is None:
+        return
+    link = db.one(conn, "SELECT state FROM workspace_links WHERE workspace_id=:w", w=row["workspace_id"])
+    if link is None or link["state"] == "deleted":
+        return
+    events.append(conn, row["tenant_id"], row["workspace_id"], row["brand_id"], "job.updated", {"job": job_json(row)})
 
 
 def create(conn, account_id: str, kind: str, *, tenant_id=None, workspace_id=None, brand_id=None, payload=None,
@@ -129,7 +148,16 @@ def cancel(actor: Actor, job_id: str, key: str):
         row = db.one(conn, "SELECT * FROM jobs WHERE id=:i FOR UPDATE", i=job_id)
         _visible(actor, row, "read")
         if row["tenant_id"] is not None:
-            authz.check(actor, "write", row["tenant_id"], row["brand_id"])
+            m = authz.check(actor, "write", row["tenant_id"], row["brand_id"])
+            if row["brand_id"] is None:
+                # workspace-level: only a member without brand restriction may act on the whole workspace, with the
+                # permissions the job's request needed.
+                if m["brand_ids"] is not None:
+                    raise ApiError("forbidden")
+                if row["kind"] == "workspace.delete":
+                    authz.check(actor, "delete", row["tenant_id"])
+        elif str(row["account_id"]) != actor.account_id:
+            raise ApiError("not_found")
         if row["state"] in TERMINAL or row["state"] == "unknown":
             raise ApiError("revision_conflict", "job is not cancellable in its current state")
         if row["state"] == "queued":
@@ -149,8 +177,8 @@ def request_workspace_deletion(actor: Actor, workspace_id: str, rev_match: int |
         if rev_match is not None and (head is None or head["rev"] != rev_match):
             raise ApiError("revision_conflict", current=({"kind": "workspace", "id": workspace_id, "rev": int(head["rev"]),
                                                           "sha256": head["sha256"]} if head else None))
-        # Job.scope is a brand Scope or null; a workspace-wide job is account-level and observed by polling.
-        row = create(conn, actor.account_id, "workspace.delete",
+        # P-2: a workspace-level job (no brand). Old readers see scope null and poll; new readers use scope_level.
+        row = create(conn, actor.account_id, "workspace.delete", tenant_id=ws["tenant_id"], workspace_id=workspace_id,
                      payload={"workspace_id": workspace_id, "tenant_id": str(ws["tenant_id"])},
                      dedupe_key=f"workspace.delete:{workspace_id}:{ws['last_seq']}")
         audit(conn, "workspace.delete_requested", account_id=actor.account_id, tenant_id=ws["tenant_id"],

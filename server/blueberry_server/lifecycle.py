@@ -59,9 +59,71 @@ def _export(ctx: jobs.JobContext, job) -> dict:
            "objects": [objects.object_json(o) for o in objs]}
     body = json.dumps(doc, ensure_ascii=False, sort_keys=True).encode("utf-8")
     digest = hashlib.sha256(body).hexdigest()
-    objects.s3().put_object(Bucket=settings().s3_bucket, Key=f"accounts/{acct}/exports/{ctx.job_id}.json", Body=body,
+    objects.s3().put_object(Bucket=settings().s3_bucket, Key=export_key(acct, ctx.job_id), Body=body,
                             ContentType="application/json")
     return {"kind": "account_export", "id": ctx.job_id, "rev": 1, "sha256": digest}
+
+
+def export_key(account_id: str, job_id: str) -> str:
+    return f"accounts/{account_id}/exports/{job_id}.json"
+
+
+def export_download_intent(actor: Actor, job_id: str) -> dict:
+    """P-1 (owner-approved 2026-12-09): POST /account/export/{job_id}/download-intents.
+
+    * Owner only: the job must be the caller's own `account.export`; anything else, including another account's
+      export, answers 404 exactly like an id that never existed (no existence oracle; RLS hides the row as well).
+    * Only a succeeded export whose file is still retained is downloadable: queued/running -> 409 object_not_ready
+      (retryable, Retry-After); failed/cancelled -> 404; past retention.account_export_days or purged -> 410.
+    * The URL is a short-lived (objects.download_url_ttl_s) presigned GET on the private bucket, served as an
+      attachment; the bucket stays private. The digest and size let the client verify the bytes.
+    * Revocation: the intent needs a live session (revoked sessions get 401); account purge deletes the file, so any
+      URL already issued stops working, and the sweep deletes expired exports."""
+    with db.scoped(actor.account_id) as conn:
+        row = db.one(conn, "SELECT * FROM jobs WHERE id=:i", i=job_id)
+    if (row is None or row["kind"] != "account.export" or row["tenant_id"] is not None
+            or str(row["account_id"]) != actor.account_id):
+        raise ApiError("not_found")
+    if row["state"] in ("queued", "running", "cancel_requested", "unknown"):
+        raise ApiError("object_not_ready", retry_after_s=max(1, limit("jobs.poll_interval_ms") // 1000))
+    if row["state"] != "succeeded" or not row["result_ref"]:
+        raise ApiError("not_found")
+    if row["finished_at"] + dt.timedelta(days=limit("retention.account_export_days")) <= utcnow():
+        raise ApiError("entity_deleted", "the export has expired; request a new export")
+    key = export_key(actor.account_id, job_id)
+    try:
+        head = objects.s3().head_object(Bucket=settings().s3_bucket, Key=key)
+    except Exception as exc:  # noqa: BLE001 - a missing object is the purged/expired case
+        code = getattr(exc, "response", {}).get("Error", {}).get("Code", "")
+        if code in ("404", "NoSuchKey", "NotFound"):
+            raise ApiError("entity_deleted", "the export has expired; request a new export") from None
+        raise
+    ttl = limit("objects.download_url_ttl_s")
+    name = f"blueberry-export-{row['finished_at'].strftime('%Y%m%d')}.json"
+    url = objects.s3_public().generate_presigned_url(
+        "get_object", Params={"Bucket": settings().s3_bucket, "Key": key, "ResponseContentType": "application/json",
+                              "ResponseContentDisposition": f'attachment; filename="{name}"'}, ExpiresIn=ttl)
+    with db.scoped(actor.account_id) as conn:
+        audit(conn, "account.export_download_intent", account_id=actor.account_id)
+    return {"job_id": str(row["id"]), "sha256": row["result_ref"]["sha256"], "size": int(head["ContentLength"]),
+            "mime": "application/json", "display_name": name,
+            "download": {"method": "GET", "url": url, "headers": {"accept": "application/json"},
+                         "expires_at": ts(utcnow() + dt.timedelta(seconds=ttl))}}
+
+
+def expire_exports(conn, account_id: str, now: dt.datetime) -> int:
+    """Deletes export files older than retention.account_export_days (P-1). Jobs stay as the record."""
+    horizon = now - dt.timedelta(days=limit("retention.account_export_days"))
+    rows = db.all_(conn, """SELECT id FROM jobs WHERE account_id=:a AND tenant_id IS NULL AND kind='account.export'
+                            AND state='succeeded' AND finished_at <= :h AND result_ref IS NOT NULL""", a=account_id, h=horizon)
+    n = 0
+    for r in rows:
+        try:
+            objects.s3().delete_object(Bucket=settings().s3_bucket, Key=export_key(account_id, str(r["id"])))
+            n += 1
+        except Exception:  # noqa: BLE001 - retried on the next sweep
+            log.warning("export expiry failed")
+    return n
 
 
 # ------------------------------------------------------------------ account deletion (grace period, then purge)
@@ -177,7 +239,7 @@ def _delete_workspace(ctx: jobs.JobContext, job) -> dict | None:
         db.exec_(conn, "DELETE FROM entity_revisions WHERE workspace_id=:w", w=ws)
         db.exec_(conn, "DELETE FROM entity_heads WHERE workspace_id=:w", w=ws)
         db.exec_(conn, "DELETE FROM purge_markers WHERE workspace_id=:w", w=ws)
-        db.exec_(conn, "DELETE FROM jobs WHERE workspace_id=:w", w=ws)
+        db.exec_(conn, "DELETE FROM jobs WHERE workspace_id=:w AND id <> :me", w=ws, me=ctx.job_id)   # keep this job
         db.exec_(conn, "DELETE FROM events WHERE stream LIKE :s", s=f"scope:{ws}%")
         db.exec_(conn, "DELETE FROM stream_heads WHERE workspace_id=:w", w=ws)
         db.exec_(conn, "DELETE FROM brands WHERE workspace_id=:w", w=ws)
@@ -223,7 +285,7 @@ def sweep(now: dt.datetime | None = None) -> dict:
     """Periodic maintenance (Celery beat): idempotency expiry, tombstone payload purge, SSE replay expiry, object
     cleanup, account deletions that became due are left to their own durable jobs. Runs per account under RLS."""
     now = now or utcnow()
-    stats = {"idempotency": 0, "payloads": 0, "events": 0, "objects": 0}
+    stats = {"idempotency": 0, "payloads": 0, "events": 0, "objects": 0, "exports": 0}
     with db.system() as conn:
         accounts = [str(r["id"]) for r in db.all_(conn, "SELECT id FROM accounts")]
         db.exec_(conn, "DELETE FROM auth_attempts WHERE at < :t", t=now - dt.timedelta(hours=1))
@@ -240,6 +302,7 @@ def sweep(now: dt.datetime | None = None) -> dict:
                 stats["payloads"] += domain.purge_payloads(conn, h["kind"], str(h["id"]))
             stats["events"] += expire_events(conn, now)
             stats["objects"] += objects.cleanup_account(conn, now)["purged"]
+            stats["exports"] += expire_exports(conn, acct, now)
     return stats
 
 

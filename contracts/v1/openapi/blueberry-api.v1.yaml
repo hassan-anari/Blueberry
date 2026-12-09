@@ -3,7 +3,7 @@ openapi: 3.1.0
 jsonSchemaDialect: https://json-schema.org/draft/2020-12/schema
 info:
   title: Blueberry API
-  version: 1.0.0
+  version: 1.1.0
   summary: Contract v1 for the Blueberry desktop and server (Phase 02.5 contract checkpoint)
   description: 'Normative semantics: contracts/v1/SPEC.md. No live server exists; the domain is a placeholder. Contract tests validate schemas and fixtures only.'
   license:
@@ -1027,8 +1027,9 @@ paths:
           $ref: '#/components/responses/Internal'
         '503':
           $ref: '#/components/responses/Unavailable'
-      description: 'Account-level jobs (scope null, e.g. account export) are observed only by polling this endpoint (honour Retry-After; default jobs.poll_interval_ms).
-        Job.version is monotonic: apply a snapshot or job.updated only when its version is newer.'
+      description: 'Account-level jobs (scope_level account, e.g. account export) are observed only by polling this endpoint (honour Retry-After; default jobs.poll_interval_ms).
+        Since 1.1.0 workspace-level jobs (scope_level workspace, scope null, e.g. workspace.delete) are also on the workspace''s scope streams while the
+        workspace exists, and remain pollable here by tenant members after it is deleted. Job.version is monotonic: apply a snapshot or job.updated only when its version is newer.'
   /jobs/{job_id}/cancel:
     post:
       operationId: cancelJob
@@ -1325,6 +1326,47 @@ paths:
           $ref: '#/components/responses/Unauthenticated'
         '404':
           $ref: '#/components/responses/NotFound'
+        '413':
+          $ref: '#/components/responses/TooLarge'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/Internal'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /account/export/{job_id}/download-intents:
+    post:
+      operationId: createAccountExportDownloadIntent
+      summary: Short-lived download URL for a finished account export (since 1.1.0, P-1)
+      tags:
+      - account
+      x-since: 1.1.0
+      description: 'Owner only: job_id must be the caller''s own account.export job; any other id (another account''s export, another job kind)
+        answers 404 exactly like an unknown id. queued/running -> 409 object_not_ready (retryable, Retry-After); failed/cancelled -> 404; the
+        file is kept for retention.account_export_days after the job finished, then 410 entity_deleted (request a new export). The export stays
+        in private storage; the URL expires after objects.download_url_ttl_s. Verify size and sha256 (= the job''s result_ref.sha256). Not
+        effectful: no Idempotency-Key; a retry issues a fresh URL.'
+      parameters:
+      - $ref: '#/components/parameters/JobId'
+      responses:
+        '201':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/domain.v1.json#/$defs/AccountExportDownloadIntent
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '410':
+          $ref: '#/components/responses/Gone'
         '413':
           $ref: '#/components/responses/TooLarge'
         '422':

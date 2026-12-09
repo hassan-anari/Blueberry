@@ -1,10 +1,10 @@
 # Blueberry contract v1 — normative specification
 
-Contract family `blueberry.*` 1.0.0 (Phase 02.5, 2026-12-09). This file states the rules the machine-readable sources cannot. Where both speak, the machine source wins and CI keeps them aligned (`tools/contracts/validate.py`).
+Contract family `blueberry.*` 1.0.0 (Phase 02.5, 2026-12-09), with the owner-approved additive 1.1.0 members of Phase 03 proposals P-1 and P-2 (2026-12-09; `domain` and `limits` 1.1.0, API 1.1.0, §5.2 and §7). This file states the rules the machine-readable sources cannot. Where both speak, the machine source wins and CI keeps them aligned (`tools/contracts/validate.py`).
 
 | Source | Content |
 |---|---|
-| `openapi/blueberry-api.v1.yaml` | OpenAPI 3.1, `/api/v1`: 50 paths, 59 HTTP operations |
+| `openapi/blueberry-api.v1.yaml` | OpenAPI 3.1, `/api/v1`: 51 paths, 60 HTTP operations |
 | `schemas/*.v1.json` | JSON Schema 2020-12 writer schemas: `common`, `domain`, `sync`, `auth`, `events`, `agent` (reader profile generated, §1) |
 | `schemas/native/*.v1.json` | `media`, `transcript`, `subtitle`, `render`, `director`, `engine` interchange and `operations` (per-operation engine requests/results) |
 | `policy/*.v1.json` | errors, limits (incl. retention) and security defaults, compatibility (reader profile), roles, merge rules, state machines |
@@ -142,6 +142,10 @@ Before a request leaves, the op is durably `in_flight`. A lost response, a crash
 - **Cancel** is a durable request: queued goes to cancelled, and running goes to cancel_requested. Committed effects are not undone. `unknown` is left only through reconciliation.
 - **Version.** `Job.version` is monotonic, so a snapshot or `job.updated` is applied only when its version is newer.
 - **Account-level jobs** (`scope: null`, such as account export) are on no event stream. They are observed by polling `GET /jobs/{job_id}`, honouring `Retry-After` or `jobs.poll_interval_ms`.
+- **Scope levels (since 1.1.0, P-2).** `Job.scope_level` is `account`, `workspace` or `brand`, and `Job.workspace_id` names the workspace of workspace- and brand-level jobs. `scope` keeps its 1.0 meaning: the brand `Scope` for brand jobs and null otherwise, so a 1.0 reader treats a workspace-level job as polled and never sees an artificial brand. Readers without `scope_level` derive it from `scope`.
+  - Account-level jobs are owned by one account, are on no stream and are polled.
+  - Workspace-level jobs (such as `workspace.delete`) carry no brand. Their `job.updated` events go to `scope:<workspace_id>` and to every brand stream of the workspace, like other workspace-level events, until the workspace is deleted. Every member of the tenant may read and poll them (`GET /jobs/{job_id}`, `GET /jobs?workspace_id=` with or without `brand_id`); only a member without brand restriction, holding the permissions the job's request needed, may cancel them. A finished `workspace.delete` stays pollable after the workspace is gone.
+  - Brand-level jobs are unchanged.
 - **Local ids.** `bbf_jobs` ids are process-local and never sent to the server.
 
 ### 5.3 Stream identities and scope recovery
@@ -183,6 +187,7 @@ Before a request leaves, the op is durably `in_flight`. A lost response, a crash
 - **Download.** A download intent returns a 5-minute URL plus the expected size and hash. The desktop writes to staging, verifies, publishes atomically, and never opens or executes the file automatically.
 - **Retention (approved for development, owner 2026-12-09).** The numeric windows are kept only in `policy/limits.v1.json` as `retention.*`. Backend and Storage read them, `/capabilities` advertises the effective values, and the rules are in `retention_policy`:
   - Account deletion: purge after `retention.account_deletion_grace_days`. Export stays available during the grace period.
+  - Account export file (since 1.1.0, P-1): kept in private storage for `retention.account_export_days` after the export job finished and downloadable only through `POST /account/export/{job_id}/download-intents` by the owning account (short-lived URL, size and SHA-256 equal to the job's `result_ref`); afterwards `410 entity_deleted` and a new export is requested. Account purge deletes it, so an already issued URL stops working.
   - Tombstoned payloads: purged after `retention.tombstone_payload_days`. Content-free revision evidence stays (§4.5).
   - Rejected or unreferenced objects: purged after `retention.unreferenced_object_days`.
   - Encrypted backups: expire after `retention.backup_days`. A backup is never restored over a newer deletion without replaying the deletion log.

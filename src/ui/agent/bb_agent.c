@@ -1189,6 +1189,10 @@ int bb_ag_attachment_probe(const char *path, const bb_ag_caps *caps, bb_ag_attac
 int bb_agent_attach_count(const bb_agent *a) { return a->natt; }
 const bb_ag_attachment *bb_agent_attach(const bb_agent *a, int i) { return i >= 0 && i < a->natt ? &a->att[i] : NULL; }
 int bb_agent_attach_add(bb_agent *a, const char *path, bbf_error *err) {
+    int i;
+    if (!path || !*path) return bbf_err(err, BBF_E_ARG, "agent", "attachment path");
+    for (i = 0; i < a->natt; i++)   /* the same local file twice is one attachment (one consent row, one upload) */
+        if (!strcmp(a->att[i].path, path)) return BBF_OK;
     if (a->natt >= 10) return bbf_err(err, BBF_E_BUSY, "agent", "attachment limit (agent.attachments_per_message)");
     bb_ag_attachment_probe(path, &a->caps, &a->att[a->natt], err);
     a->natt++;

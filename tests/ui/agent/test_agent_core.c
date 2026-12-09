@@ -618,6 +618,8 @@ static void test_consent(void) {
     CHECK(bb_agent_attach_add(a, img, NULL) == BBF_OK);
     CHECK(bb_agent_attach_add(a, pdf, NULL) == BBF_OK);
     CHECK(bb_agent_attach_add(a, vid, NULL) == BBF_OK);
+    CHECK(bb_agent_attach_add(a, img, NULL) == BBF_OK);            /* same file again: no second chip / upload */
+    CHECK(bb_agent_attach_count(a) == 3);
     CHECK(bb_agent_attach(a, 0)->cls == BB_AGA_SENDABLE);
     CHECK(bb_agent_attach(a, 1)->cls == BB_AGA_REFERENCE_ONLY);   /* PDF: reference only in Phase 04 */
     CHECK(bb_agent_attach(a, 2)->cls == BB_AGA_REFERENCE_ONLY);   /* video: reference only */

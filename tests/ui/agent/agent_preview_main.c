@@ -33,6 +33,14 @@ static void add(int kind, int light, int fa, int w, int h, int uia) {
     g_kind[g_n++] = kind;
 }
 
+static int g_bad;   /* a state that did not reach what its screenshot claims: the selftest exits non-zero */
+
+static void state_check(int ok, int index, const char *what) {
+    if (ok) return;
+    g_bad++;
+    fprintf(stderr, "agent preview state %s #%d: FAIL %s\n", k_tags[g_kind[index]], index, what);
+}
+
 static void drain(bb_shell *sh, int n) { int i; (void)sh; for (i = 0; i < n; i++) { bb_agent_tick(bb_shell_agent_model(sh), (double)i); } }
 
 static void run_to_end(bb_shell *sh) {
@@ -46,11 +54,23 @@ static void run_to_end(bb_shell *sh) {
     drain(sh, 6);
 }
 
+static int g_cur;   /* index of the state being prepared */
+
 static void send(bb_shell *sh, fx_script sc, const char *text) {
     bb_agent *m = bb_shell_agent_model(sh);
+    int rc;
     fx_set_script(g_s, sc);
-    bb_agent_send(m, text, NULL);
+    rc = bb_agent_send(m, text, NULL);
+    state_check(rc == BBF_OK, g_cur, "send not submitted");
     drain(sh, 6);
+}
+
+/* every state starts from an empty composer: attachments of an earlier state (OV-06) must not block its send */
+static void reset_composer(bb_shell *sh) {
+    bb_agent *m = bb_shell_agent_model(sh);
+    while (bb_agent_attach_count(m) > 0) bb_agent_attach_remove(m, 0);
+    bb_agent_draft(m)[0] = 0;
+    if (bb_agent_retry_at(m) > 0) bb_agent_tick(m, bb_agent_retry_at(m) + 1.0);   /* an earlier OV-07 Retry-After has elapsed */
 }
 
 static void close_dialogs(bb_shell *sh) { bb_agent_proposal_close(bb_shell_agent_model(sh)); }
@@ -60,7 +80,9 @@ static void prepare(bb_shell *sh, int index, void *user) {
     int kind = g_kind[index];
     char tmp[700];
     (void)user;
+    g_cur = index;
     close_dialogs(sh);
+    reset_composer(sh);
     bb_shell_agent_test_dialog(sh, 0);
     sh->dock_open = false;
     fx_set_auto(g_s, 0, 1);
@@ -115,14 +137,18 @@ static void prepare(bb_shell *sh, int index, void *user) {
             snprintf(tmp, sizeof tmp, "%s/bb-agent-preview-brief.pdf", t ? t : ".");
             f = fopen(tmp, "wb"); if (f) { fputs("%PDF-1.7 synthetic brief", f); fclose(f); }
             bb_agent_attach_add(m, tmp, &e);
+            state_check(bb_agent_attach_count(m) == 2, index, "consent lists exactly the two attachments");
             bb_shell_agent_test_dialog(sh, 2);
             break;
         }
         case ST_RATE:
             fx_fail_next_send(g_s, "rate_limited", 429, 42);
             send(sh, FX_SCRIPT_SHORT, "One more idea, please");
+            state_check(bb_agent_retry_at(m) > 0, index, "Retry-After not recorded");
             break;
-        case ST_UNKNOWN: send(sh, FX_SCRIPT_UNKNOWN, "Publish the reel now"); run_to_end(sh); break;
+        case ST_UNKNOWN: send(sh, FX_SCRIPT_UNKNOWN, "Publish the reel now"); run_to_end(sh);
+            state_check(!bb_agent_retry_allowed(m), index, "unknown run offers Retry");
+            break;
         case ST_FAILED: send(sh, FX_SCRIPT_FAIL_PARTIAL, "Plan the whole quarter"); run_to_end(sh); break;
         case ST_BLOCKS: send(sh, FX_SCRIPT_UNKNOWN_BLOCKS, "Show the chart"); run_to_end(sh); break;
         case ST_STOPPED:
@@ -133,6 +159,7 @@ static void prepare(bb_shell *sh, int index, void *user) {
             break;
         default: break;
     }
+    state_check(kind == ST_CONSENT || kind == ST_EMPTY || bb_agent_msg_count(m) > 0, index, "no transcript");
 }
 
 int main(void) {
@@ -170,5 +197,6 @@ int main(void) {
     bb_shell_agent_set_transport(sh, NULL);
     bb_shell_destroy(sh);
     fx_free(g_s);
-    return rc == BBF_OK ? 0 : 1;
+    if (g_bad) fprintf(stderr, "agent preview selftest: %d state(s) invalid\n", g_bad);
+    return rc == BBF_OK && !g_bad ? 0 : 1;
 }

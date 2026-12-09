@@ -192,3 +192,18 @@ outs cleared; `src/storage/bbf_storage_sync.c` + `bbf_storage_sync_stub.c`; seed
 `bbf_approval_grant_ref` / `bbf_approval_check_ref` (exact rev + sha256 of the current entity head) in
 `bb_stg_content.c`, tested in `test_storage_m0006::test_public_od1_od4`. OD-2 is NOT switched: interim F-1 kept; the
 coordinated m0007 + statement change waits for F's amendment (`../integration/OD2_F1_DELTA.md`, obligation O-OD2).
+
+## Integration-authored storage code (F-INT-03, recorded by PH03-INT02)
+Storage is C-STORAGE-owned. The following storage code was written on `phase03/integration-candidate` by integration, not
+on `phase03/storage`, and was not covered by component QA #43:
+- `da03137` (PH03-INT01, OD-4): `bb_approval_grant_ref` / `bb_approval_check_ref` in `src/storage/bb_stg_content.c`, the
+  `bbf_` wrappers in `src/storage/bbf_storage_sync.c` and the stub in `bbf_storage_sync_stub.c`. Independently tested by
+  E-QA on PR #61 (OD4-01…14 PASS, E2E step 9, mutation M2 killed).
+- PH03-INT02 R1 (F-INT-01): committed-only outs in `bb_sync_quarantine_retry`, `bb_purge_tombstoned_payloads`,
+  `bb_sync_push_result`, `bb_sync_reconcile_result` and their `bbf_` wrappers; `test_storage_m0006::test_f_int_01`.
+- PH03-INT02 R3 (O-OD2): migration m0007 and the `bb_conflict_resolve` obsolete statement (see
+  `docs/development/phase03/integration/REMEDIATION_INT02.md` §R3).
+
+**Ownership obligation (open, C-STORAGE to confirm):** C-STORAGE takes ownership of the code above as part of the storage
+boundary and confirms it in this file (or records objections) before Phase 03 storage is declared closed. No code change
+is requested by this obligation.

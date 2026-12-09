@@ -152,8 +152,11 @@ char *bbf_sync_push_begin(bbf_store *s, const bbf_scope *sc, int64_t now_ms, int
 }
 int bbf_sync_push_result(bbf_store *s, const bbf_scope *sc, const char *op_id, const char *result_json, int64_t now_ms,
                          int64_t retry_at_ms, char out_state[16], bbf_error *err) {
+    int rc;
     if (out_state) out_state[0] = 0;
-    return bb_sync_push_result(s, sc, op_id, result_json, now_ms, retry_at_ms, out_state, err);
+    rc = bb_sync_push_result(s, sc, op_id, result_json, now_ms, retry_at_ms, out_state, err);
+    if (rc && out_state) out_state[0] = 0;   /* F-INT-01: cleared on every failure path, COMMIT failure included */
+    return rc;
 }
 int bbf_outbox_ack_exact(bbf_store *s, const bbf_scope *sc, const char *op_id, int64_t acked_rev, const char *acked_sha256,
                          int64_t server_seq, bbf_error *err) {
@@ -162,8 +165,11 @@ int bbf_outbox_ack_exact(bbf_store *s, const bbf_scope *sc, const char *op_id, i
 char *bbf_sync_reconcile_request(bbf_store *s, const bbf_scope *sc, bbf_error *err) { return bb_sync_reconcile_request(s, sc, err); }
 int bbf_sync_reconcile_result(bbf_store *s, const bbf_scope *sc, const char *op_id, const char *result_json, char out_state[16],
                               bbf_error *err) {
+    int rc;
     if (out_state) out_state[0] = 0;
-    return bb_sync_reconcile_result(s, sc, op_id, result_json, out_state, err);
+    rc = bb_sync_reconcile_result(s, sc, op_id, result_json, out_state, err);
+    if (rc && out_state) out_state[0] = 0;   /* F-INT-01 */
+    return rc;
 }
 char *bbf_conflict_list_json(bbf_store *s, const bbf_scope *sc, int include_resolved, bbf_error *err) {
     return bb_conflict_list_json(s, sc, include_resolved, err);
@@ -212,13 +218,17 @@ int bbf_sync_quarantine_retry(bbf_store *s, int *applied, bbf_error *err) {
     int rc;
     if (applied) *applied = 0;
     rc = bb_sync_quarantine_retry(s, applied, err);
+    if (rc && applied) *applied = 0;   /* F-INT-01: committed count only */
     return rc;
 }
 char *bbf_sync_quarantine_list_json(bbf_store *s, bbf_error *err) { return bb_sync_quarantine_list_json(s, err); }
 
 int bbf_purge_tombstoned_payloads(bbf_store *s, int64_t cutoff_ms, int *purged, bbf_error *err) {
+    int rc;
     if (purged) *purged = 0;
-    return bb_purge_tombstoned_payloads(s, cutoff_ms, purged, err);
+    rc = bb_purge_tombstoned_payloads(s, cutoff_ms, purged, err);
+    if (rc && purged) *purged = 0;   /* F-INT-01: committed count only */
+    return rc;
 }
 
 int bbf_approval_grant_ref(bbf_store *s, const bbf_scope *sc, const char *content_id, const bbf_rev_ref *ref, const char *approver,

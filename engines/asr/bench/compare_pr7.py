@@ -25,7 +25,14 @@ def main():
     ap.add_argument("--out", required=True)
     ap.add_argument("--md", required=True)
     ap.add_argument("--wer-tol", type=float, default=0.01)
+    ap.add_argument("--raw", default=None, help="JSONL of same-runner direct tinyasr runs: {set, package, rtf, ...}")
     a = ap.parse_args()
+    raw = {}
+    if a.raw and os.path.exists(a.raw):
+        for line in open(a.raw, encoding="utf-8-sig"):
+            if line.strip():
+                d = json.loads(line)
+                raw[(d["set"], d["package"])] = d
     ours = json.load(open(a.results, encoding="utf-8"))["results"]
     ref = {(r["set"], r["package"]): r for r in REF["results"]}
     rows, ok = [], True
@@ -37,6 +44,10 @@ def main():
                "latin_recall": r.get("latin_recall"), "rtf": r.get("rtf"), "first_result_s": r.get("process_first_result_s"),
                "peak_ws_mb": (r.get("peak_working_set") or 0) / 1e6 or None,
                "peak_private_mb": (r.get("peak_private") or 0) / 1e6 or None}
+        rw = raw.get((r["set"], r["package"]))
+        if rw:
+            row.update({"raw_tinyasr_rtf_same_runner": rw["rtf"],
+                        "module_overhead_ratio": r["rtf"] / rw["rtf"] if r.get("rtf") and rw.get("rtf") else None})
         if p7:
             row.update({"pr7_files": p7["files"], "pr7_wer": p7["wer"], "pr7_cer": p7["cer"], "pr7_rtf": p7["rtf"],
                         "pr7_peak_ws_mb": (p7.get("peak_working_set") or 0) / 1e6 or None,
@@ -61,6 +72,13 @@ def main():
             m.write(f"| {r['set']} | {r['package']} ({r['role']}) | {r['files']} | {f(r['wer'])} | {f(r.get('pr7_wer'))} | "
                     f"{f(r.get('d_wer'))} | {f(r['cer'])} | {f(r.get('pr7_cer'))} | {f(r['rtf'])} | {f(r.get('pr7_rtf'))} | "
                     f"{f(r['first_result_s'], 2)} | {f(r['peak_ws_mb'], 0)} | {f(r.get('pr7_peak_ws_mb'), 0)} | {r['gate']} |\n")
+        if raw:
+            m.write("\nSame-runner baseline (direct tinyasr call as the PR #7 plugin, same WAVs, 4 threads beam 4):\n\n")
+            m.write("| set | model | module RTF | direct tinyasr RTF | module / direct |\n|---|---|---:|---:|---:|\n")
+            for r in rows:
+                if r.get("raw_tinyasr_rtf_same_runner"):
+                    m.write(f"| {r['set']} | {r['package']} | {f(r['rtf'])} | {f(r['raw_tinyasr_rtf_same_runner'])} | "
+                            f"{f(r.get('module_overhead_ratio'), 3)} |\n")
     print(open(a.md, encoding="utf-8").read())
     print("comparison gate:", verdict)
     return 0 if verdict == "PASS" else 1

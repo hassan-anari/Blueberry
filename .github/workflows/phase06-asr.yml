@@ -242,11 +242,28 @@ jobs:
               if ($LASTEXITCODE -ne 0) { throw "bench $m $s had failed files" }
             }
           }
+      - name: Same-runner baseline - direct tinyasr call (PR #7 plugin path) on the same WAVs (separates module overhead from runner variance)
+        env:
+          RUSTFLAGS: -C target-feature=+crt-static
+        run: |
+          cargo build --release --locked --manifest-path engines/asr/bench/rawtinyasr/Cargo.toml 2>&1 | Select-Object -Last 2
+          if ($LASTEXITCODE -ne 0) { throw "rawtinyasr build failed" }
+          $exe = "engines/asr/bench/rawtinyasr/target/release/rawtinyasr.exe"
+          foreach ($m in "bb.asr.fa.shenava-rizeh-v1.5","bb.asr.fa.shenava-rizeh-v1.6") {
+            $f = (Get-ChildItem mcache/$m -Filter *.tzf | Select-Object -First 1).FullName
+            foreach ($s in "fleurs_core","fleurs_long") {
+              $j = & $exe $f mcache/$m/silero_vad.onnx bench/$s.tsv 4 4
+              if ($LASTEXITCODE -ne 0) { throw "rawtinyasr $m $s failed" }
+              $o = $j | ConvertFrom-Json
+              $o | Add-Member set $s; $o | Add-Member package $m
+              ($o | ConvertTo-Json -Compress) | Tee-Object -Append evidence/raw_tinyasr.jsonl
+            }
+          }
       - name: "Score (PR #7 scorer, unmodified) + comparison with the frozen PR #7 evidence (gate abs(dWER) <= 0.01)"
         run: |
           python engines/asr/bench/score.py --fixtures fx --runs runs --out evidence/bench_results.json --md evidence/bench_results.md --env "CI-Win windows-2025 asr@1 module"
           if ($LASTEXITCODE -ne 0) { throw "scoring failed" }
-          python engines/asr/bench/compare_pr7.py --results evidence/bench_results.json --out evidence/pr7_comparison.json --md evidence/pr7_comparison.md 2>&1 | Tee-Object evidence/pr7_comparison.txt
+          python engines/asr/bench/compare_pr7.py --results evidence/bench_results.json --raw evidence/raw_tinyasr.jsonl --out evidence/pr7_comparison.json --md evidence/pr7_comparison.md 2>&1 | Tee-Object evidence/pr7_comparison.txt
           $rc = $LASTEXITCODE
           Get-Content evidence/pr7_comparison.md | Out-File -Append $env:GITHUB_STEP_SUMMARY
           Compress-Archive -Path runs/* -DestinationPath evidence/bench_runs.zip

@@ -1,0 +1,39 @@
+/* Optional GPU backend host (PH05 M4, TB-012). The R3D/raylib backend (bb3d_gpu_r3d.dll, boundary gpu/director_3d_gpu.h
+ * v2) is loaded only on request and is never required: every failure path ends on the CPU renderer.
+ *
+ * Isolation model (does not assume the historical freeze's root cause):
+ *   - All backend calls run on ONE dedicated GPU thread that owns the GL context, its own bb3d_world (geometry cache)
+ *     and its own material library. The host thread never touches GL and never blocks without a bound.
+ *   - Each frame is a command carrying a private copy of the renderer scene; the host waits with a timeout
+ *     (default 2000 ms). On timeout the backend is declared HUNG: the host abandons it (the thread is detached and
+ *     frees everything it owns if it ever returns), switches to CPU and refuses further GPU use in this process.
+ *   - The GPU thread waits on a condition variable between commands (no polling, no idle rendering).
+ *   - close() with an in-flight frame (window close during rendering) is bounded the same way.
+ * This bounds the user-visible effect of a driver/backend stall to one timeout; it does not claim to remove a stall
+ * that only reproduces on owner hardware (that acceptance stays open). */
+#ifndef DIR_GPU_H
+#define DIR_GPU_H
+#include "dir_render.h"
+
+typedef enum { DIR_GPU_OFF = 0, DIR_GPU_READY, DIR_GPU_FAILED, DIR_GPU_HUNG } dir_gpu_state;
+
+typedef struct dir_gpu dir_gpu;
+typedef struct {
+    double load_ms, precheck_ms, create_ms;
+    int frames, timeouts, failures, live_objects_after_destroy, target_recreations[2];
+    double last_frame_ms; char renderer[160]; int software;
+} dir_gpu_info;
+
+/* Loads the backend library and runs its safe precheck (throw-away context) on the GPU thread. NULL + why on any
+ * failure (missing file, missing symbol, incompatible api_version, precheck refusal, thread failure). */
+dir_gpu *dir_gpu_open(const char *dll_path, const char *const *pack_dirs, int n_pack_dirs, int w, int h, int timeout_ms, char *why, size_t whycap);
+/* Renders the session's orbit viewport (vertical = 0) or a shot preview through the GPU backend. Returns 0 ok,
+ * -1 failure (backend error -> FAILED), -2 timeout (HUNG). The frame is RGBA w x h (shot: long edge = long_px). */
+int dir_gpu_render_viewport(dir_gpu *g, dir_session *ss, int w, int h, bb3d_frame *out);
+int dir_gpu_render_shot(dir_gpu *g, dir_session *ss, const char *shot_id, int vertical, int long_px, bb3d_frame *out);
+dir_gpu_state dir_gpu_get_state(const dir_gpu *g);
+void dir_gpu_get_info(const dir_gpu *g, dir_gpu_info *info);
+/* Destroys every GPU object and the context on the GPU thread, joins it (bounded). Returns 0 clean, -2 abandoned. */
+int dir_gpu_close(dir_gpu *g, int timeout_ms);
+int dir_gpu_threads_alive(void);     /* GPU threads not yet finished (process-wide; 0 after clean closes) */
+#endif

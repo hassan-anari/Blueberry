@@ -17,9 +17,11 @@
 #include <stdint.h>
 #include <stddef.h>
 
-#define BB3D_MAX_MATERIALS 64
-#define BB3D_MAX_BINDINGS 96
-#define BB3D_TEX_MAX_PX 1024
+#define BB3D_MAX_MATERIALS 256   /* PH05: lab cap 64 lifted (catalogue is indexed; packs are scene-scoped) */
+#define BB3D_MAX_BINDINGS 384
+#define BB3D_TEX_MAX_PX 2048     /* PH05: decoder bound (safety), not a catalogue limit; lab used 1024 */
+#define BB3D_MAX_MODELS 1024
+#define BB3D_MAX_PACKS 32
 
 typedef struct { uint8_t *mul; int w, h; } bb3d_tex;         /* RGB multipliers, 128 = x1.0 (range 0..2) */
 typedef struct {
@@ -40,12 +42,12 @@ typedef struct bb3d_matlib {
     bb3d_tex tex[BB3D_MAX_MATERIALS]; int ntex;
     bb3d_room_rule floor[8], wall[8]; int nfloor, nwall, floor_default, wall_default;
     bb3d_binding b[BB3D_MAX_BINDINGS]; int nb;
-    bb3d_model_override models[64]; int nmodels;
-    char packs[4][96]; int npacks;     /* "id@version" of every pack merged into this library */
+    bb3d_model_override models[BB3D_MAX_MODELS]; int nmodels;
+    char packs[BB3D_MAX_PACKS][96]; int npacks;     /* "id@version" of every pack merged into this library */
     int missing_textures, hash_mismatches; size_t texture_bytes;
     /* asset catalog (packs of kind "assets", from their provenance list): versioned models scenes may reference as
      * "pack:<id>@<version>"; only hash-verified files are listed */
-    struct { char id[48], version[16], pack[96], file[600]; } catalog[64]; int ncatalog;
+    struct { char id[48], version[16], pack[96], file[600]; } catalog[BB3D_MAX_MODELS]; int ncatalog;
 } bb3d_matlib;
 
 /* Load a material pack directory. Integrity: every file listed in pack.json is SHA-256 checked; a missing or

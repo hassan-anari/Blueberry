@@ -90,7 +90,7 @@ int bb3d_matlib_add_pack(bb3d_matlib *lib, const char *dir, char *err, size_t ec
             for (q = 0; q < lib->npacks; q++) if (!strcmp(lib->packs[q], dn->str)) ok = 1;
             if (!ok) { snprintf(err, ec, "%s needs %s (install/activate it first, exact version)", me, dn->str); bj_free(&pk); return -1; }
         }
-        if (lib->npacks >= 4) { snprintf(err, ec, "too many packs (max 4)"); bj_free(&pk); return -1; }
+        if (lib->npacks >= BB3D_MAX_PACKS) { snprintf(err, ec, "too many packs (max %d)", BB3D_MAX_PACKS); bj_free(&pk); return -1; }
         snprintf(lib->packs[lib->npacks], sizeof lib->packs[0], "%s", me); lib->npacks++;
     }
     if (!lib->dir[0]) {
@@ -143,7 +143,7 @@ int bb3d_matlib_add_pack(bb3d_matlib *lib, const char *dir, char *err, size_t ec
                 if (x->type == BJ_STR && x->key) { b->acc_rgb[b->nacc] = (uint32_t)strtoul(x->key, NULL, 16); b->acc_mat[b->nacc] = bb3d_matlib_find(lib, x->str); b->nacc++; }
             lib->nb++;
         }
-        for (a = mo && mo->first >= 0 ? bj_at(&bd, mo->first) : NULL; a && lib->nmodels < 64; a = a->next >= 0 ? bj_at(&bd, a->next) : NULL) {
+        for (a = mo && mo->first >= 0 ? bj_at(&bd, mo->first) : NULL; a && lib->nmodels < BB3D_MAX_MODELS; a = a->next >= 0 ? bj_at(&bd, a->next) : NULL) {
             const char *f = jstr(&bd, a, "file"); bb3d_model_override *m = &lib->models[lib->nmodels];
             if (!a->key || !f) continue;
             if (!file_ok(&pk, dir, f)) { lib->hash_mismatches++; continue; }   /* missing/corrupt model: the procedural asset stays */
@@ -157,7 +157,7 @@ int bb3d_matlib_add_pack(bb3d_matlib *lib, const char *dir, char *err, size_t ec
         const char *kind = jstr(&pk, r, "kind"), *prov = jstr(&pk, r, "provenance"); bj_doc ad; const bj_node *list, *e2; int k;
         if (kind && !strcmp(kind, "assets") && prov && file_ok(&pk, dir, prov) && load_json((bb3d_join(path, sizeof path, dir, prov), path), &ad, err, ec) == 0) {
             list = bj_get(&ad, bj_root(&ad), "assets");
-            for (k = 0; list && (e2 = bj_child(&ad, list, k)) != NULL && lib->ncatalog < 64; k++) {
+            for (k = 0; list && (e2 = bj_child(&ad, list, k)) != NULL && lib->ncatalog < BB3D_MAX_MODELS; k++) {
                 const char *id = jstr(&ad, e2, "id"), *ver = jstr(&ad, e2, "version"), *f = jstr(&ad, e2, "file");
                 if (!id || !ver || !f || strlen(id) > 40 || strlen(ver) > 15) continue;
                 if (!file_ok(&pk, dir, f)) { lib->hash_mismatches++; continue; }

@@ -1,0 +1,48 @@
+#include "dir_testlib.h"
+#include "../src/core/bb3d_sys.h"
+#include <stdarg.h>
+#include <stdlib.h>
+#include <string.h>
+#if defined(_WIN32)
+#include <windows.h>
+#else
+#include <time.h>
+#endif
+int t_pass, t_fail;
+FILE *t_log;
+void t_open_log(const char *path) { t_log = fopen(path, "w"); }
+int t_case(const char *name, int ok, const char *fmt, ...) {
+    char m[1024]; va_list ap; m[0] = 0;
+    if (fmt) { va_start(ap, fmt); vsnprintf(m, sizeof m, fmt, ap); va_end(ap); }
+    printf("CASE %-48s %s %s\n", name, ok ? "PASS" : "FAIL", m);
+    if (t_log) { fprintf(t_log, "CASE %s %s %s\n", name, ok ? "PASS" : "FAIL", m); fflush(t_log); }
+    fflush(stdout);
+    if (ok) t_pass++; else t_fail++;
+    return ok;
+}
+char *t_read(const char *path, size_t *len) { size_t l; char *p = bb3d_read_file(path, &l, 64u << 20); if (len) *len = l; return p; }
+int t_write(const char *path, const char *text) { return bb3d_write_file(path, text, strlen(text)); }
+double t_now_ms(void) { return bb3d_now_ms(); }
+double t_cpu_ms(void) { return bb3d_cpu_ms(); }
+double t_rss_mb(void) { return bb3d_rss_mb(0); }
+void t_sleep_ms(int ms) {
+#if defined(_WIN32)
+    Sleep((DWORD)ms);
+#else
+    struct timespec ts; ts.tv_sec = ms / 1000; ts.tv_nsec = (long)(ms % 1000) * 1000000L; nanosleep(&ts, NULL);
+#endif
+}
+int t_png_dims(const char *path, int *w, int *h) {
+    unsigned char b[24]; FILE *f = fopen(path, "rb"); size_t n;
+    if (!f) return -1;
+    n = fread(b, 1, 24, f); fclose(f);
+    if (n != 24 || memcmp(b, "\x89PNG\r\n\x1a\n", 8) || memcmp(b + 12, "IHDR", 4)) return -1;
+    *w = (b[16] << 24) | (b[17] << 16) | (b[18] << 8) | b[19];
+    *h = (b[20] << 24) | (b[21] << 16) | (b[22] << 8) | b[23];
+    return 0;
+}
+int t_summary(const char *suite) {
+    printf("SUMMARY %s pass=%d fail=%d\n", suite, t_pass, t_fail);
+    if (t_log) { fprintf(t_log, "SUMMARY %s pass=%d fail=%d\n", suite, t_pass, t_fail); fclose(t_log); t_log = NULL; }
+    return t_fail ? 1 : 0;
+}

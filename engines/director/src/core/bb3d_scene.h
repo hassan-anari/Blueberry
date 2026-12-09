@@ -10,11 +10,11 @@
 #define BB3D_SCHEMA_VERSION 1
 
 /* resource limits for untrusted specs (validated, never trusted from input) */
-#define BB3D_MAX_OBJECTS 128
+#define BB3D_MAX_OBJECTS 528      /* PH05: director.v1 Scene.objects maxItems 500 (+ location headroom); lab 128 */
 #define BB3D_MAX_ACTORS 8
 #define BB3D_MAX_LIGHTS 12
-#define BB3D_MAX_CAMERAS 8
-#define BB3D_MAX_SHOTS 24
+#define BB3D_MAX_CAMERAS 200      /* PH05: one camera per director.v1 shot (maxItems 200); lab 8 */
+#define BB3D_MAX_SHOTS 200        /* PH05: director.v1 Scene.shots maxItems 200; lab 24 */
 #define BB3D_MAX_PATH 32
 #define BB3D_MAX_ASSUMPTIONS 24
 #define BB3D_MAX_IMPORTS 8

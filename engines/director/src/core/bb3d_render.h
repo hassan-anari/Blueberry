@@ -62,6 +62,9 @@ void bb3d_world_release(bb3d_world *w);
 /* cooperative cancellation for long exports: cancel now (n = 0) or after n more frames (tests); -1 clears */
 void bb3d_world_set_cancel_after(bb3d_world *w, int n);
 int bb3d_world_tick_cancel(bb3d_world *w);     /* returns 1 when the export must stop */
+/* PH05: cooperative cancellation inside bb3d_render (checked between strips and every 8 instances) */
+void bb3d_world_set_cancel_flags(bb3d_world *w, volatile int *a, volatile int *b);
+int bb3d_world_render_cancelled(const bb3d_world *w);
 #define BB3D_CANCELLED (-2)                         /* free all cached geometry */
 void bb3d_render(bb3d_world *w, const bb3d_scene *s, const bb3d_render_opts *o, bb3d_frame *f);
 void bb3d_render_overlays(bb3d_world *w, const bb3d_scene *s, const bb3d_render_opts *o, bb3d_frame *f);  /* overlays only (used by GPU backends) */

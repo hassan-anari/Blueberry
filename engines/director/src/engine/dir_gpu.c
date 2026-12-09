@@ -1,0 +1,238 @@
+#include "dir_gpu.h"
+#include "director_3d_gpu.h"
+#include "../core/bb3d_material.h"
+#include "../core/bb3d_sys.h"
+#include <errno.h>
+#include <pthread.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+#if defined(_WIN32)
+#include <windows.h>
+typedef HMODULE dl_t;
+static dl_t dl_open(const char *p) { return LoadLibraryExA(p, NULL, LOAD_WITH_ALTERED_SEARCH_PATH); }
+static void *dl_sym(dl_t h, const char *s) { return (void *)GetProcAddress(h, s); }
+static void dl_close(dl_t h) { FreeLibrary(h); }
+#else
+#include <dlfcn.h>
+typedef void *dl_t;
+static dl_t dl_open(const char *p) { return dlopen(p, RTLD_NOW | RTLD_LOCAL); }
+static void *dl_sym(dl_t h, const char *s) { return dlsym(h, s); }
+static void dl_close(dl_t h) { dlclose(h); }
+#endif
+
+enum { CMD_NONE = 0, CMD_PRECHECK, CMD_CREATE, CMD_VIEW, CMD_SHOT, CMD_DESTROY, CMD_QUIT };
+
+typedef struct gpu_shared {
+    pthread_mutex_t mu; pthread_cond_t cv_cmd, cv_done;
+    int cmd, seq, done_seq, result, abandoned, quit;
+    /* command payload (owned by the thread once posted) */
+    bb3d_scene *scene; bb3d_render_opts opts; int w, h, shot, long_px;
+    bb3d_frame frame; bb3d_gpu_stats stats; bb3d_gpu_caps caps; char err[256];
+    /* thread-owned */
+    dl_t lib; const bb3d_gpu_backend *be; bb3d_gpu *ctx; bb3d_world *world; bb3d_matlib *mat;
+    char pack_dirs[16][520]; int n_pack_dirs;
+    int live_after_destroy;
+} gpu_shared;
+
+struct dir_gpu {
+    gpu_shared *sh; pthread_t th; int timeout_ms; dir_gpu_state state; dir_gpu_info info;
+};
+
+static volatile int g_threads_alive;
+int dir_gpu_threads_alive(void) { return g_threads_alive; }
+
+static void shared_free(gpu_shared *s) {
+    if (s->world) bb3d_world_destroy(s->world);
+    if (s->mat) bb3d_matlib_free(s->mat);
+    bb3d_frame_free(&s->frame);
+    free(s->scene);
+    if (s->lib) dl_close(s->lib);
+    pthread_mutex_destroy(&s->mu); pthread_cond_destroy(&s->cv_cmd); pthread_cond_destroy(&s->cv_done);
+    free(s);
+}
+
+static int do_cmd(gpu_shared *s, int cmd) {
+    int r = -1; char err[256]; err[0] = 0;
+    switch (cmd) {
+    case CMD_PRECHECK:
+        r = s->be->precheck(&s->caps, err, sizeof err);
+        break;
+    case CMD_CREATE: {
+        int i; char e2[256];
+        s->world = bb3d_world_create();
+        for (i = 0; i < s->n_pack_dirs; i++) {
+            e2[0] = 0;
+            if (!s->mat) s->mat = bb3d_matlib_load(s->pack_dirs[i], e2, sizeof e2);
+            else bb3d_matlib_add_pack(s->mat, s->pack_dirs[i], e2, sizeof e2);
+        }
+        if (s->world) bb3d_world_set_materials(s->world, s->mat);
+        s->ctx = s->world ? s->be->create(s->w, s->h, err, sizeof err) : NULL;
+        r = s->ctx ? 0 : -1;
+        break; }
+    case CMD_VIEW:
+        bb3d_world_sync(s->world, s->scene, -1, 0, NULL);
+        memset(&s->stats, 0, sizeof s->stats);
+        r = s->be->render(s->ctx, s->world, s->scene, &s->opts, 1, &s->frame, &s->stats);
+        break;
+    case CMD_SHOT:
+        bb3d_world_sync(s->world, s->scene, s->shot, 0, NULL);
+        memset(&s->stats, 0, sizeof s->stats);
+        r = s->be->render_shot(s->ctx, s->world, s->scene, s->shot, 0, s->long_px, 0, &s->frame, &s->stats);
+        break;
+    case CMD_DESTROY:
+        if (s->ctx) { s->be->destroy(s->ctx); s->ctx = NULL; }
+        s->live_after_destroy = 0;
+        r = 0;
+        break;
+    default: break;
+    }
+    if (err[0]) snprintf(s->err, sizeof s->err, "%s", err);
+    return r;
+}
+
+static void *gpu_thread(void *arg) {
+    gpu_shared *s = (gpu_shared *)arg; int seen = 0, abandoned;
+    pthread_mutex_lock(&s->mu);
+    for (;;) {
+        int cmd, r;
+        while (s->seq == seen && !s->quit) pthread_cond_wait(&s->cv_cmd, &s->mu);   /* idle: blocked, no polling */
+        if (s->seq == seen && s->quit) break;
+        seen = s->seq; cmd = s->cmd;
+        pthread_mutex_unlock(&s->mu);
+        r = do_cmd(s, cmd);
+        pthread_mutex_lock(&s->mu);
+        s->result = r; s->done_seq = seen;
+        pthread_cond_broadcast(&s->cv_done);
+        if (cmd == CMD_QUIT || s->abandoned) break;
+    }
+    abandoned = s->abandoned;
+    pthread_mutex_unlock(&s->mu);
+    if (abandoned) {            /* host gave up waiting: this thread owns and releases everything */
+        if (s->ctx) { s->be->destroy(s->ctx); s->ctx = NULL; }
+        shared_free(s);
+    }
+    __sync_sub_and_fetch(&g_threads_alive, 1);
+    return NULL;
+}
+
+/* posts a command and waits at most timeout_ms; -2 = timeout (backend abandoned) */
+static int post(dir_gpu *g, int cmd, int timeout_ms) {
+    gpu_shared *s = g->sh; struct timespec ts; int my, rc = 0, r;
+    pthread_mutex_lock(&s->mu);
+    s->cmd = cmd; my = ++s->seq;
+    pthread_cond_signal(&s->cv_cmd);
+    clock_gettime(CLOCK_REALTIME, &ts);
+    ts.tv_sec += timeout_ms / 1000; ts.tv_nsec += (long)(timeout_ms % 1000) * 1000000L;
+    if (ts.tv_nsec >= 1000000000L) { ts.tv_sec++; ts.tv_nsec -= 1000000000L; }
+    while (s->done_seq != my && rc != ETIMEDOUT) rc = pthread_cond_timedwait(&s->cv_done, &s->mu, &ts);
+    if (s->done_seq != my) {
+        s->abandoned = 1;          /* the thread frees shared state when (if) the call returns */
+        pthread_mutex_unlock(&s->mu);
+        pthread_detach(g->th);
+        g->sh = NULL; g->state = DIR_GPU_HUNG; g->info.timeouts++;
+        return -2;
+    }
+    r = s->result;
+    pthread_mutex_unlock(&s->mu);
+    return r;
+}
+
+dir_gpu *dir_gpu_open(const char *dll_path, const char *const *pack_dirs, int n_pack_dirs, int w, int h, int timeout_ms, char *why, size_t wc) {
+    dir_gpu *g; gpu_shared *s; bb3d_gpu_get_backend_fn get; double t0 = bb3d_now_ms(); int i, r;
+    if (why && wc) why[0] = 0;
+    g = (dir_gpu *)calloc(1, sizeof *g); s = (gpu_shared *)calloc(1, sizeof *s);
+    if (!g || !s) { free(g); free(s); snprintf(why, wc, "out of memory"); return NULL; }
+    g->sh = s; g->timeout_ms = timeout_ms > 0 ? timeout_ms : 2000;
+    pthread_mutex_init(&s->mu, NULL); pthread_cond_init(&s->cv_cmd, NULL); pthread_cond_init(&s->cv_done, NULL);
+    if (!dll_path || bb3d_file_size(dll_path) < 0) { snprintf(why, wc, "GPU backend not installed (CPU renderer)"); goto fail; }
+    if (!(s->lib = dl_open(dll_path))) { snprintf(why, wc, "GPU backend could not be loaded (missing runtime or incompatible binary)"); goto fail; }
+    if (!(get = (bb3d_gpu_get_backend_fn)dl_sym(s->lib, BB3D_GPU_GET_BACKEND_SYMBOL))) { snprintf(why, wc, "GPU backend has no %s symbol", BB3D_GPU_GET_BACKEND_SYMBOL); goto fail; }
+    s->be = get();
+    if (!s->be || s->be->api_version != BB3D_GPU_API_VERSION || !s->be->precheck || !s->be->create || !s->be->render || !s->be->render_shot || !s->be->destroy) {
+        snprintf(why, wc, "GPU backend api_version %u incompatible (need %d)", s->be ? s->be->api_version : 0u, BB3D_GPU_API_VERSION); goto fail;
+    }
+    for (i = 0; i < n_pack_dirs && i < 16; i++) snprintf(s->pack_dirs[s->n_pack_dirs++], sizeof s->pack_dirs[0], "%s", pack_dirs[i]);
+    s->w = w; s->h = h;
+    g->info.load_ms = bb3d_now_ms() - t0;
+    __sync_add_and_fetch(&g_threads_alive, 1);
+    if (pthread_create(&g->th, NULL, gpu_thread, s)) { __sync_sub_and_fetch(&g_threads_alive, 1); snprintf(why, wc, "GPU thread could not start"); goto fail; }
+    t0 = bb3d_now_ms();
+    r = post(g, CMD_PRECHECK, g->timeout_ms);
+    g->info.precheck_ms = bb3d_now_ms() - t0;
+    if (r == -2) { snprintf(why, wc, "GPU precheck timed out after %d ms (backend abandoned, CPU renderer)", g->timeout_ms); free(g); return NULL; }
+    snprintf(g->info.renderer, sizeof g->info.renderer, "%s | %s | GL %d.%d", s->caps.vendor, s->caps.renderer, s->caps.gl_major, s->caps.gl_minor);
+    g->info.software = s->caps.software;
+    if (r != 0) { snprintf(why, wc, "GPU precheck refused: %.200s", s->err[0] ? s->err : "unsupported"); dir_gpu_close(g, g->timeout_ms); return NULL; }
+    t0 = bb3d_now_ms();
+    r = post(g, CMD_CREATE, g->timeout_ms);
+    g->info.create_ms = bb3d_now_ms() - t0;
+    if (r == -2) { snprintf(why, wc, "GPU context creation timed out (backend abandoned, CPU renderer)"); free(g); return NULL; }
+    if (r != 0) { snprintf(why, wc, "GPU context creation failed: %.200s", s->err); dir_gpu_close(g, g->timeout_ms); return NULL; }
+    g->state = DIR_GPU_READY;
+    return g;
+fail:
+    shared_free(s); free(g);
+    return NULL;
+}
+
+static int frame_out(gpu_shared *s, bb3d_frame *out) {
+    if (!s->frame.rgba) return -1;
+    if (!out->rgba || out->w != s->frame.w || out->h != s->frame.h) { bb3d_frame_free(out); if (bb3d_frame_alloc(out, s->frame.w, s->frame.h)) return -1; }
+    memcpy(out->rgba, s->frame.rgba, (size_t)s->frame.w * s->frame.h * 4);
+    return 0;
+}
+static int snapshot(gpu_shared *s, dir_session *ss) {
+    dir_render_ctx *rc = dir_session_render_ctx(ss);
+    if (!s->scene && !(s->scene = (bb3d_scene *)malloc(sizeof(bb3d_scene)))) return -1;
+    memcpy(s->scene, rc->bs, sizeof(bb3d_scene));
+    return 0;
+}
+int dir_gpu_render_viewport(dir_gpu *g, dir_session *ss, int w, int h, bb3d_frame *out) {
+    int r; double t0;
+    if (!g || g->state != DIR_GPU_READY) return -1;
+    if (snapshot(g->sh, ss)) return -1;
+    dir_session_orbit_view(ss, w, h, &g->sh->opts);
+    if (!g->sh->frame.rgba || g->sh->frame.w != w || g->sh->frame.h != h) { bb3d_frame_free(&g->sh->frame); if (bb3d_frame_alloc(&g->sh->frame, w, h)) return -1; }
+    t0 = bb3d_now_ms();
+    r = post(g, CMD_VIEW, g->timeout_ms);
+    if (r == -2) return -2;
+    g->info.last_frame_ms = bb3d_now_ms() - t0;
+    if (r != 0) { g->state = DIR_GPU_FAILED; g->info.failures++; return -1; }
+    g->info.frames++;
+    g->info.target_recreations[0] = g->sh->stats.target_recreations[0]; g->info.target_recreations[1] = g->sh->stats.target_recreations[1];
+    return frame_out(g->sh, out);
+}
+int dir_gpu_render_shot(dir_gpu *g, dir_session *ss, const char *shot_id, int vertical, int long_px, bb3d_frame *out) {
+    int r, i = dir_scene_find_shot(dir_session_scene(ss), shot_id); double t0;
+    if (!g || g->state != DIR_GPU_READY || i < 0) return -1;
+    if (snapshot(g->sh, ss)) return -1;
+    g->sh->scene->cameras[i].aspect_w = vertical ? 9 : 16; g->sh->scene->cameras[i].aspect_h = vertical ? 16 : 9;
+    g->sh->shot = i; g->sh->long_px = long_px;
+    t0 = bb3d_now_ms();
+    r = post(g, CMD_SHOT, g->timeout_ms);
+    if (r == -2) return -2;
+    g->info.last_frame_ms = bb3d_now_ms() - t0;
+    if (r != 0) { g->state = DIR_GPU_FAILED; g->info.failures++; return -1; }
+    g->info.frames++;
+    g->info.target_recreations[0] = g->sh->stats.target_recreations[0]; g->info.target_recreations[1] = g->sh->stats.target_recreations[1];
+    return frame_out(g->sh, out);
+}
+dir_gpu_state dir_gpu_get_state(const dir_gpu *g) { return g ? g->state : DIR_GPU_OFF; }
+void dir_gpu_get_info(const dir_gpu *g, dir_gpu_info *info) { if (g) *info = g->info; else memset(info, 0, sizeof *info); }
+
+int dir_gpu_close(dir_gpu *g, int timeout_ms) {
+    int r = 0;
+    if (!g) return 0;
+    if (g->sh) {
+        gpu_shared *s = g->sh;
+        if (post(g, CMD_DESTROY, timeout_ms > 0 ? timeout_ms : g->timeout_ms) == -2) { free(g); return -2; }
+        g->info.live_objects_after_destroy = (s->be && s->be->live_objects && s->ctx) ? s->be->live_objects(s->ctx) : 0;
+        pthread_mutex_lock(&s->mu); s->quit = 1; pthread_cond_signal(&s->cv_cmd); pthread_mutex_unlock(&s->mu);
+        pthread_join(g->th, NULL);
+        shared_free(s);
+    }
+    free(g);
+    return r;
+}

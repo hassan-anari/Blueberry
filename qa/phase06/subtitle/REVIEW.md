@@ -1,5 +1,7 @@
 # PH06-I-QA01 — Independent acceptance review of PR #51 (`subtitle@1`, I-SUBTITLE PH06-I01)
 
+> PH06-I-QA02 note (added, verdict below unchanged): the PH06-I02 remediation (`bb.subtitle` 1.0.2) was reviewed separately in DELTA_REVIEW.md (FINAL-TARGETED-DELTA-VERDICT: CONDITIONAL GO, component engineering).
+
 **FINAL-QA-VERDICT: NOT ACCEPTED — changes required.** One Critical and two Major defects in the exact reviewed DLL
 (F1 process crash on a contract-valid request; F2 ASS/WebVTT output injection; F3 pinned template silently replaced by
 the default style). The rest of the acceptance scope passes, most of it with margin. Fixing F1–F5 needs a new

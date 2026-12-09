@@ -1,4 +1,49 @@
-# PH06-I-QA01 — Independent Subtitle acceptance — HANDOFF
+# PH06-I-QA01 / PH06-I-QA02 — Independent Subtitle acceptance — HANDOFF
+
+Status: **PH06-I-QA02 COMPLETE — FINAL-TARGETED-DELTA-VERDICT: CONDITIONAL GO (component engineering acceptance of
+`bb.subtitle` 1.0.2); product integration/activation NO-GO.** See DELTA_REVIEW.md. The PH06-I-QA01 record below
+(FINAL-QA-VERDICT: NOT ACCEPTED for the PH06-I01 binary) is unchanged. Draft PR #57 stays Draft; no merge.
+
+## PH06-I-QA02 (targeted delta of PH06-I02)
+| Item | Value |
+|---|---|
+| QA start HEAD | `f8400acb0894fc3d9288297c5431486ad1f10192` |
+| Reviewed PR #51 HEAD | `74a829efdc0b714fe30678a4927d56d98812c398` |
+| Tested executable source | `6e6747caad0d2dc36b2becf9b9a58ee7e73bacf6`, `bb.subtitle` 1.0.2 |
+| Author run / artifact | 48404629407 / 16336091584, zip `f18c30d3ed04d7723388108c6314944d39bc92de1e764041bce99a421a711625` |
+| DLL / engine package | `0cf73832cd450ad47ac689fb34253b8bab32041cdc460ff6745e36ce13a038a7` / `175e10b2fcaa4d262973608a6e19f2f7a582c8a56de76350e93b9ae85f7b0e2a` |
+| Data packages | `font.base` / `bb.tpl.core` 1.0.0 byte-identical to PH06-I01 (zip, manifest, signature) |
+| Author validation | run 48406171455, report 16336358273, Windows 16336323141 (re-checked; package-manager scenarios did not run there — DELTA_REVIEW §3.1) |
+| QA target pin | `delta/TARGET_I02.json` |
+| QA workflow | `.github/workflows/phase06-qa-subtitle-delta.yml` (original `phase06-qa-subtitle.yml` unchanged) |
+| Authoritative QA run | 48413261090 (QA source `67b9aab`): 1 001 cases (869 original + 132 group D), PASS 3 351 / FAIL 5 / INFO 131; 869 original: 0 FAIL; native 23/23; PM 33/33; seek 600/600; clean env PASS. Windows 16338822515 `7aaf8954…f420`, report 16339102010 `9313589d…3a7b` |
+| Run 1 (kept) | 48411194268 (QA source `267d87a`): same 5 findings + 48 checker_exception rows (QA-tooling colour-parser defect, fixed in `b15d6af`); outputs byte-identical to run 2 |
+
+Dispositions: F1, F2, F2-R1, F3, F4, F5, F6 RESOLVED; F7 PARTIALLY RESOLVED (F7-R1 Minor: outline + upward shadow + blur
+together 9 px above the safe top); F8 RESOLVED for absent/null/value, active-word colour classified as template
+animation (conforming; owner interpretation note D1 required); golden 18/18 unchanged; SRT markup = documented
+limitation L1. New minor observations O1 (limit rounding at non-binary scale), O2 (ARG vs UNSUPPORTED above 1e300);
+evidence defect E1 (author validation PM not run).
+
+QA tooling changes (QA-owned, PH06-I01 behaviour unchanged when `QA_TARGET` is unset): `tools/qa_artifacts.py`,
+`tools/qa_pm_run.py` (target/versions), `host/qa_sub_host.c` (`QA_ENGINE_VERSION`, `d/` output dir), `tools/qa_cases.py`
+(built-in default style and the documented ASS refusal under a target; group D), `tools/qa_check.py` (group D checks;
+empty package-manager log is NOT_RUN).
+
+Evidence: `evidence/delta-run-48413261090/` (artifact check, environment, native, pm_probe, group-D and non-PASS report
+lines, export outputs, F8 colour census, frame comparison I01 vs I02, validation-copy integrity, author validation
+re-check, hashes), `evidence/delta-run-48411194268/`.
+
+Checkpoints (PH06-I-QA02): `1aff802`, `f40bd2f`, `b062941` (tooling, [skip ci]); `267d87a` (workflow + pin → run 48411194268);
+`b15d6af`, `d6783ab` (checker fix, group D, [skip ci]); `67b9aab` (run 48413261090); final docs/evidence commit (see PR #57).
+
+Exact next action (owner): record the F8 interpretation note (D1); accept or schedule F7-R1/O1/O2; I-SUBTITLE corrects
+TEST_EVIDENCE §I02.2 (E1). Any engine change → new immutable version + its own delta check (`QA_TARGET` file + workflow
+pin). Host/product obligations stay open (DELTA_REVIEW §8). PR #57 stays Draft; no merge.
+
+---
+
+# PH06-I-QA01 record
 
 Status: **COMPLETE — FINAL-QA-VERDICT: NOT ACCEPTED (changes required: F1 Critical, F2/F3 Major; see REVIEW.md).** Draft PR #57 (`phase06/qa-subtitle` → `phase06/subtitle`).
 Checkpoint parent: `79617683ec3dac8fc27cbe37d0d95bb956f733e9` (remote HEAD at the start of this continuation session).
@@ -49,7 +94,7 @@ Added (missing pieces, committed before any execution):
   (Linux, hash-pinned contract toolchain).
 
 ## Executed (authoritative)
-QA source `883e36aa12895a2b03358e4ab054f1f69d9c1739`, run https://github.com/hassan-anari/Blueberry/actions/runs/48389180892
+QA source `883e36aa12895a2b03358e4ab054f1f69d9c1739`, run https://github.com/hassan-anari/Blueberry/actions/runs/48389180892 (URL verified via the Actions API in PH06-I-QA02)
 (Windows artifact 16326578864, report artifact 16329395910; hashes in REVIEW.md §3). 869/869 cases, 2 143 PASS / 15 FAIL /
 42 INFO checks; native suite 22 PASS / 0 FAIL; package manager 31/32; seek 600/600; clean environment PASS.
 Committed evidence: `evidence/run-48389180892/` (native, package manager, artifact verification, non-PASS report lines,

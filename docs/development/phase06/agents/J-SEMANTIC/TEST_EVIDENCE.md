@@ -54,7 +54,35 @@ Known: 43 `-Wformat-truncation` warnings (bounded `snprintf` of error messages);
 
 ## Author validation (exact QA harness copy) — see below, filled from the validation run
 
-AUTHOR_VALIDATION_PLACEHOLDER
+Run **[48408147967](https://github.com/hassan-anari/Blueberry/actions/runs/48408147967)** `phase06-semantic-validation`
+@ `41b6adf` (attempt 1, refs job 148676007895, Windows job 148677135073, SUCCESS) on the exact artifacts of author run
+48404589903 (P step: run/SHA metadata, API digests, inner zips, every binary, runtime manifest — PASS; harness copy
+byte-identical to QA head `0bdc47f2` — PASS). Evidence artifact `author-validation-evidence-win64` 16336623652
+(`sha256:1af89682…35dc2`), refs 16337875013. A first attempt (48407503096) stopped at the QA-host build step because an
+inline comment broke a PowerShell line continuation in the copy (C9); fixed in `41b6adf`, nothing else changed.
+**Author validation, not independent QA.**
+
+| QA criterion (unchanged) | J01 QA result (RUN2) | J02 author-validation result |
+|---|---|---|
+| QA1 suite (fake provider) | 38/3 (A5, A6, F3 fail) | **41/41 PASS** (adapted host C3/C4) |
+| QA1 CLI black-box | X3/X7 fail | **19/19 PASS** (X3 unknown segment → 12, X7 U+0000 → 12) |
+| QA1 production pins / author tests re-run | PASS / 19/19 | PASS / **24/24** |
+| QA2 tokenizer, 170 QA cases | 145/170 (F1) | **170/170** (all 8 categories) |
+| QA2 FP32 alignment vs independent windowed FP32 | PASS except tokenizer cases | ORT FP32 321 cases max 5e-6, 0 null/top-1/missing; Tract FP32 170 cases 5e-6 — **PASS** |
+| QA3-C1 same-machine determinism | PASS | **PASS** (ORT a/b and 4-vs-1 threads bit-identical; Tract same) |
+| QA3-C2 INT8 vs FP32 (ORT) | FAIL 98.63 % / 95.6 % | **FAIL** — highlight agreement 98.63 % (61 flips / 4 443, gate ≥ 99.0 %), strict top-1 changes 14/321 (95.6 %, gate ≥ 97 %), threshold crossings 10 (all within ±0.05), null alignment 0, Spearman mean 0.9932 |
+| QA3-C2 (Tract reference) | FAIL | FAIL (99.23 %, top-1 96.6 %) — reference only |
+| QA3-C3 Tract INT8 vs ORT INT8 | FAIL | FAIL (reference only, Tract retired) |
+| QA3-C4 cross-machine | informational | informational (author vs validation runner ORT INT8 max 0.0103, 0 top-1 changes) |
+| QA4 runtime | ORT ≥ 5× faster, peak WS ≤ 110 % | ORT 9–17× faster; **peak WS now higher than Tract** (in-memory model handoff; see RUNTIME_COMPARISON.md) → footprint condition **not met** |
+| QA5 lifecycle (ORT) | PASS | **PASS** (cancel, limit, unload refusal, ownership) |
+| QA5 100 cycles (ORT) | RUN1 stable / RUN2 inconclusive | **INCONCLUSIVE** (2nd-half slope 45.7 KiB/cycle, growth −1.6 MiB, retained 74 MiB, all calls ok); author final run STABLE RETENTION, pre-final INCONCLUSIVE → overall **INCONCLUSIVE** |
+| QA5 100 cycles (Tract reference) | accumulation | CONTINUING ACCUMULATION (reference, not remediated) |
+| QA6 static | FAIL (informational probe) | same: only `sem_pkg_probe.exe` (Core PM: winhttp/bcrypt, informational in QA's own review); Blueberry DLL/EXE system imports only, no network |
+| QA6 PM install/remove, prodtrust, tamper, offline | PASS | **PASS** (offline ORT from the verified bundle, PATH = Windows only) |
+| QA6 impostor (F4) | accepted, provenance claims model | still **loaded by the engineering CLI** (F4 stays an activation blocker), but provenance is truthful: `runtime_id: undeclared`, impostor's own plugin SHA-256, `runtime_trust: unverified-engineering`, `activation: engineering-only-not-activated`. C12: product library refuses it (exit 19, impostor code not executed); renamed into the verified ORT bundle → exit 15, not executed |
+| F14 evidence hashing | step exits 1 | fixed in the copy (C11); SHA256SUMS present |
+
 
 ## Not run / out of scope
 Physical owner-machine benchmark NOT RUN · human semantic acceptance NOT RUN · production signing, model/runtime

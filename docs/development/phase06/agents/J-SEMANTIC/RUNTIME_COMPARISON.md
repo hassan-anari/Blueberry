@@ -41,7 +41,41 @@ J02 engineering default; the choice for any release is an owner decision togethe
   pre-final run; bimodal ~70–75 MiB retained block as QA observed; no unbounded growth seen).
 
 ## R4 — INT8 decision quality after the tokenizer correction
-R4_PLACEHOLDER
+Measured with QA's unchanged `qa_int8.py` on the validation runner (EPYC, same machine, 321 cases incl. multi-window;
+FP32 reference = native ORT FP32, which equals the independent windowed FP32 within 5e-6 on all 321 cases).
+
+| Metric (ORT INT8 vs FP32) | Value | Declared gate | Result |
+|---|---|---|---|
+| Strict top-1 agreement | 307/321 = 95.6 % (14 changes; 0 beyond the 0.05 rule) | ≥ 97 % | **FAIL** |
+| Highlight decision agreement | 98.63 % (61 flips of 4 443 words, 25 examples) | ≥ 99.0 % | **FAIL** |
+| Ranking (Spearman per example) | mean 0.9932, min 0.5 (short examples) | — | reported |
+| Null alignment | 0 mismatches | 0 | PASS |
+| Threshold (0.62) crossings | 10, all within ±0.05 of the threshold | reported | reported |
+| Same-machine determinism | bit-identical (a/b, 4 vs 1 threads) | identical | PASS |
+| Cross-machine exact scores | max 0.0103 between runners, 0 top-1 changes (informational, original QA evidence retained) | informational | — |
+
+The tokenizer correction did not change these numbers: the QA decision metrics are identical to QA RUN2 (the 25
+previously mis-tokenised cases were consistent between FP32 and INT8, so their decisions agreed either way). **The INT8
+decision-quality gates remain failed; they are not relaxed or redefined.**
+
+Where the flips come from: 60 of the 61 highlight flips are pair swaps between two candidates of the same phrase whose
+FP32 emphasis differs by 0.007 (median; max 0.013) — mostly around emphasis ≈ 0.80; only 1 involves the 0.62 threshold.
+
+Policy proposals for owner review (not enabled, defaults unchanged):
+1. **Evaluated in the component, rejected:** `decision_quantum` (quantised ranking, ties → Rules importance → word
+   order), measured end-to-end: q 0.02 → 98.67 %, q 0.05 → 98.63 %. Quantisation boundaries (0.80 is a multiple of both
+   steps) sit exactly where the near-ties cluster, so it does not help. Kept as a default-off option only to document
+   the measurement; recommended for removal unless the owner wants it.
+2. **Proposed, offline estimate only:** a *tie band* — within a phrase, every candidate whose emphasis is within d of the
+   best is tied, and the tie goes to the higher Rules importance, then the earlier word. Offline simulation on the same
+   decision outputs (`engines/semantic/author-validation/tools/decision_policy_sim.py`; approximate: it reproduces the
+   current decisions exactly in 612 of 642 example outputs): d 0.01 → 99.30 %, d 0.015 → 99.53 %, **d 0.02 → 99.62 %**
+   (17 flips, 8 examples), d 0.03 → 99.66 %. Cost: d 0.02 changes 128 of 4 443 FP32 decisions versus the current policy
+   (a product-quality change that needs human semantic review). It cannot change **strict top-1**, which QA defines on
+   scores, so QA3-C2 would still fail on top-1 (95.6 % < 97 %); closing that needs either a different INT8 artefact
+   (e.g. per-channel or selective FP32 layers — a new frozen model identity, owner decision) or an owner decision to
+   judge top-1 on decisions. Implementation + independent re-measurement would be a separate, bounded work item.
+
 
 ---
 

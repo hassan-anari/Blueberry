@@ -1,6 +1,6 @@
 # J-SEMANTIC handoff — PH06-J02 remediation (continuation of PH06-J01)
 
-**J02 status: IN PROGRESS** — see REMEDIATION_J02.md (plan, dispositions) and the J02 checkpoint log at the end of this file.
+**J02 status: READY-FOR-TARGETED-DELTA-REVIEW** — tested executable `48c124848abda6294d32488b5167b6a32c6bb071` (author run 48404589903 SUCCESS), author validation 48408147967 SUCCESS (exact QA harness copy, CORRECTIONS.md). Dispositions and separate verdicts: REMEDIATION_J02.md. Evidence: TEST_EVIDENCE.md. ORT/R4: RUNTIME_COMPARISON.md. Trust integration: INTERFACE_PROPOSAL.md P4.
 Start: remote HEAD `d9f8dad97e91cd686bf1f62eb528efbb522d9213` verified and preserved; previous tested executable `1829bfacc33fffc56edf6b7554a3b63274d94fb2`.
 QA input: PR #58 @ `0bdc47f2865ba711a5fb88341fd66dc79faba551`, runs 48387783551 / 48392117399 (REVIEW.md, HANDOFF.md, criteria, evidence read in full).
 
@@ -106,3 +106,9 @@ Independent reviewer: review PR #52 at `1829bfac` + docs commits; re-run `phase0
 - CLI F12 (per-call accounting, unbounded word split, U+0000 handling), tests T20–T24, ORT bundle assembly (`packaging/make_runtime_bundle.py`), closure check (`ci/runtime_closure.py`), QA5 classification (`ci/cycles_classify.py`), tokenizer fuzz (`ci/tokenizer_fuzz.py`), exact QA harness copy in `engines/semantic/author-validation/qa01/` (unmodified).
 - LOCAL: component tests 24/24 (fake provider, ABI 2 and ABI 3), MinGW-w64 cross-compile clean.
 - Next: Windows run of `phase06-semantic`; then the author-validation workflow on the exact new artifacts.
+
+### J02-CP3 — final
+- Author run 48404589903 @ `48c1248` (executable = `0e81008`): all 39 steps SUCCESS. Pre-final 48401796758 @ `8bfdeaa` SUCCESS.
+- Validation 48407503096 FAILED at the QA-host build (PowerShell continuation broken by an inline comment in the copy) → fixed `41b6adf` → 48408147967 SUCCESS.
+- Later commits are docs and `engines/semantic/author-validation/tools/decision_policy_sim.py` (analysis tool, excluded from the author workflow) only.
+- Stop: READY-FOR-TARGETED-DELTA-REVIEW. Not done by design: shared contract changes, QA branch edits, weight uploads, provider calls, activation, signing, force-push, merge.

@@ -16,8 +16,13 @@ FROZEN_SHA256 = {  # at main dc5f729
     "docs/freeze/FEATURE_INVENTORY.json": "8cbdaee97768b3cc8ea6759fad29d05ad00ad422e5f35b0547ce5127af74991d",
     "docs/design/SCREEN_INVENTORY.json": "4faa87cc02922d547ac979c7d88bb07519a0c0cc9ed59222b392308c4c96bd4f",
     "docs/design/navigation/NAVIGATION_ROUTING.json": "6bef07bdac0fc0e0afb3d4e7947a7247de3ba6a267507581b2d5082b13ca0e7c",
-    "docs/design/DESIGN_TOKENS.json": "5a27cfbb73d438e43fe448e4efabff5467b839947dac6810e32d19c337030656",
+    # owner-approved revision 0.3.1-dec021-icons (PH02-DEC-021, G3_FINAL_ACCEPTANCE.md §9): revision + icons object only
+    "docs/design/DESIGN_TOKENS.json": "dbae4252e51533a3e741c6028263e57a30f6c100d4a5f6008ec9b15c0c37a828",
     "docs/design/APPROVAL_REGISTER.json": "2cdfe995f43dfbe0f3a27a40214bd392c05c0d4345745c0827ea6a8d12d46167",
+}
+# historical frozen hashes at main dc5f729 for files revised later by owner decision; exact match still required there
+BASELINE_SHA256_AT_MAIN = {
+    "docs/design/DESIGN_TOKENS.json": "5a27cfbb73d438e43fe448e4efabff5467b839947dac6810e32d19c337030656",  # 0.3.0-final-design-closure
 }
 CUI_PATCH_SHA256 = {  # PR #4 @ 0aa0039, spikes/native_media/patches/cui/
     "0001-textarea-rtl-shaping.patch": "7a15afbedd93d46eaf3e626c96c26e25ffbb36c6650c047bd11c3c11e395d06e",
@@ -48,7 +53,9 @@ def main():
         src = git(R, "diff", "--name-only", PR9_TESTED, PINS["9"], "--", "spikes", ".github")
         rec("PASS" if anc and not src else "FAIL", "B04.pr9-tested-vs-head", f"ancestor={anc} source-diff={'none' if not src else src}")
     except RuntimeError as e: rec("FAIL", "B04.pr9-tested-vs-head", str(e))
+    at_main = git(R, "rev-parse", f"{ref}^{{commit}}") == MAIN
     for p, h in FROZEN_SHA256.items():
+        if at_main: h = BASELINE_SHA256_AT_MAIN.get(p, h)
         got = hashlib.sha256(git(R, "show", f"{ref}:{p}", binary=True)).hexdigest()
         rec("PASS" if got == h else "FAIL", "B05.frozen-hash", f"{p} {got[:16]}")
     fi = json.loads(git(R, "show", f"{ref}:docs/freeze/FEATURE_INVENTORY.json"))

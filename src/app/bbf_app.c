@@ -480,7 +480,10 @@ bbf_app *bbf_app_init(const bbf_app_config *cfg, bbf_error *err) {
     }
     a->startup_ms = (bbf_now() - t0) * 1000.0;
     for (i = 0; i < BBF_SVC_COUNT; i++) note(a, "  %-9s %s\n", bbf_app_service_name(i), bbf_status_name(a->status[i]));
-    note(a, "  registry  %s\n", a->probe ? "not bound (probe)" : a->quarantined ? "QUARANTINED (no binding, no package manager, no pins)"
+    note(a, "  registry  %s\n", a->probe ? "not bound (probe)" : a->quarantined
+                                         ? (a->registry_bound
+                                                ? "QUARANTINED (newer registry schema: storage binding kept, storage refuses pins; no package manager)"
+                                                : "QUARANTINED (recovery: no binding, no package manager, no pins)")
                                          : a->registry_bound ? "bound" : "not bound (no storage implementation)");
     note(a, "  startup  %.3f ms, network access: none\n", a->startup_ms);
     bbf_err_clear(err);

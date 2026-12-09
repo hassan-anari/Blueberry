@@ -5,7 +5,7 @@
 
 int main(void) {
     int i, j;
-    CHECK(!strcmp(bb_gen_tok.revision, "0.3.0-final-design-closure"));
+    CHECK(!strcmp(bb_gen_tok.revision, "0.3.1-dec021-icons"));
     CHECK_EQ_INT(BB_ROLE_COUNT, 16);
     CHECK_EQ_INT(BB_EDITABLE_COUNT, 7);
     CHECK(bb_gen_tok.dark[BB_ROLE_BACKGROUND] == 0x141413 && bb_gen_tok.light[BB_ROLE_BACKGROUND] == 0xF3F2EF);

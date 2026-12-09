@@ -6,7 +6,7 @@ header. Screens and modules never carry colours, sizes, routes or strings of the
 through the theme resolver, router and catalog APIs.
 
 Inputs (all read-only):
-  docs/design/DESIGN_TOKENS.json                (frozen design tokens, revision 0.3.0-final-design-closure)
+  docs/design/DESIGN_TOKENS.json                (frozen design tokens, revision 0.3.1-dec021-icons)
   docs/design/navigation/NAVIGATION_ROUTING.json (frozen route contract: 46 screens, 11 overlays, sidebar)
   assets/i18n/en.json, assets/i18n/fa.json       (B-owned UI catalogs; key parity enforced)
   assets/ui/identity.json                       (owner/build-controlled product display identity)
@@ -29,7 +29,7 @@ INPUTS = {
     "i18n_fa": "assets/i18n/fa.json",
     "identity": "assets/ui/identity.json",
 }
-EXPECTED_TOKEN_REVISION = "0.3.0-final-design-closure"
+EXPECTED_TOKEN_REVISION = "0.3.1-dec021-icons"
 THEME_ROLES = ["background", "surface", "elevated", "border", "accent", "text", "textSecondary", "onAccent", "focus",
                "success", "warning", "error", "info", "textMuted", "accentSoft", "accentHover"]
 EDITABLE = ["background", "surface", "elevated", "border", "accent", "text", "textSecondary"]

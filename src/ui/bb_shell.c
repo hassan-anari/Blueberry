@@ -815,6 +815,14 @@ static const selftest_shot selftest_shots[] = {   /* uia = 1: an in-process UIA 
     { "SET-02", 0, 0, 1600, 1000, 0, 0, 1 },  { "SET-02", 1, 1, 1600, 1000, 0, 0, 0 },
     { "SET-05", 0, 1, 1600, 1000, 0, 0, 1 },  { "SET-05", 1, 0, 1600, 1000, 0, 0, 0 },
     { "HOME-01", 1, 1, 1366, 768, 0, 0, 0 },
+    /* Phase 03 (PH03-B01): shared header + Back + Overview header (UI-POLISH-05..07) at the 1280 x 720 minimum with the
+     * sidebar expanded (scrolling module list, workspace identity), and the workspace / account pages as the product
+     * shows them in this build (operations unavailable, stated; no test adapter is ever compiled into the product) */
+    { "HOME-01", 0, 0, 1280, 720, 0, 0, 0 },  { "HOME-01", 1, 1, 1280, 720, 0, 0, 0 },
+    { "AUTH-03", 0, 0, 1600, 1000, 0, 0, 1 }, { "AUTH-03", 1, 0, 1600, 1000, 0, 0, 0 },
+    { "AUTH-03", 0, 1, 1600, 1000, 0, 0, 0 }, { "AUTH-03", 1, 1, 1600, 1000, 0, 0, 0 },
+    { "AUTH-01", 0, 0, 1600, 1000, 0, 0, 1 }, { "AUTH-01", 1, 1, 1600, 1000, 0, 0, 0 },
+    { "AUTH-02", 1, 0, 1600, 1000, 0, 0, 0 }, { "AUTH-02", 0, 1, 1280, 720, 0, 0, 0 },
 };
 #define SELFTEST_SHOTS ((int)(sizeof selftest_shots / sizeof selftest_shots[0]))
 #define SELFTEST_SETTLE 45     /* frames per state: gliding highlights and fades settle */

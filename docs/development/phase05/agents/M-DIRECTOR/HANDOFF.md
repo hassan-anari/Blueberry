@@ -8,7 +8,7 @@
 | Feasibility source | PR #6 head `1f7250bf15921bf3b2b47cf7149470a1edf63173`, tested exe `e765cad3ac41fe55da199e8140605508a00fee52`, run 47685970156 |
 | Historical reference | PR #9 (older Director 1bb1044 — not the final feasibility revision) |
 | Last verified remote SHA | recorded in PR comments (a commit cannot embed its own SHA) |
-| Status | CP-06 implementation complete for M1–M8; first Windows CI run pending (UNVERIFIED on Windows) |
+| Status | READY-FOR-INDEPENDENT-REVIEW — Windows x64 CI PASS on tested SHA `8912a461f6908a3bbba65981061a00bc718964fb`, run 48338322574 (docs-only commit follows) |
 
 ## Frozen inputs read
 AGENTS.md; docs/freeze/{ARCHITECTURE_FREEZE (F09/F10), TECHNICAL_BACKLOG (TB-012..014), DEPENDENCY_REGISTER, EVIDENCE_AND_GATES};
@@ -23,7 +23,11 @@ contracts/v1/native/bbf_interop_v1.h; schemas/native/{director,engine,operations
 | CP-03 | dir_tests suite | `c4c687ddace265d6ca0ab59c183ecd61694d7507` |
 | CP-04 | interaction harness, GPU isolation + fake backend | `0ceea706378e36d9cbccd09a0caa14a3bd7b49b9` |
 | CP-05 | packaging, package check, output validator, installed-layout smoke | `0c5c35190b591357c146a4545e1a5f45109c42ce` |
-| CP-06 | Windows CI workflow + docs (this commit; SHA in PR comment) | see PR #49 |
+| CP-06 | Windows CI workflow + docs | `05a974b2f55f3a9078bca4ce8e3b8a0889721593` (run 48334906276 FAIL) |
+| CP-07 | Windows build fixes (OUT macro, static winpthreads) | `07a72fc817e1963b4919b9f1fc69925a4b0d6430` (run 48335749372: GPU memory gate FAIL) |
+| CP-08 | GPU memory measured on committed private bytes | `bb66177e082492beef11e00b9da55ee8a606fbc4` (run 48337007612: GPU memory gate FAIL) |
+| CP-09 | memory gate = bounded + no accumulation, 40 cycles | `8912a461f6908a3bbba65981061a00bc718964fb` (run 48338322574 PASS — tested SHA) |
+| CP-10 | evidence docs only (`[skip ci]`) | SHA in PR #49 comment |
 
 ## Exact commands (local, Linux)
 ```
@@ -45,7 +49,13 @@ identical tree/parents/author/committer/message so the remote SHA equals the loc
 - TB-012 owner-hardware GPU switch acceptance (cannot be reproduced on CI software GL) — OPEN.
 - bbf_pkg import of the packages through the real package manager — NOT RUN (needs N-12 / D-PACKAGES test trust host).
 - Contract amendments IR-01..IR-10 — proposals only.
+- GPU committed-memory plateau (~43-48 MB, non-monotonic) on Mesa llvmpipe — not root-caused.
+- 30 fps no-input GPU target not met on CI software GL (7.9 fps); measured on owner hardware only (TB-012).
+- Two different bb.director@0.5.0 zips from the CPU and GPU jobs — reproducible single package not yet produced.
+- M6 AI proposals: only schema rejection is tested; no further untrusted-input tests; no live calls.
+- Interactive Studio window/host not built; acceptance is headless harnesses.
+- Known code debt: dir_gpu.c close/hostmu partly reviewed; render_shot mutates scene aspect copy; `../..` pack root assumes portable layout; one hang disables GPU for the process.
 
 ## Next action
-Watch the first `phase05-director` run on CP-06; fix any Windows-only failure; record run ID, test counts, artifact IDs,
-SHA-256 and sizes in TEST_EVIDENCE.md; mark READY-FOR-INDEPENDENT-REVIEW.
+Independent review of PR #49 at tested SHA `8912a461`. Owner decisions: IR-01..IR-10, TB-012 hardware GPU acceptance,
+N-12 activation / bbf_pkg import on the test trust host. No merge, no activation.

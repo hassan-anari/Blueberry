@@ -1,0 +1,17 @@
+diff --git a/src/cui_widgets.c b/src/cui_widgets.c
+index 4c518ae..82012c4 100644
+--- a/src/cui_widgets.c
++++ b/src/cui_widgets.c
+@@ -1121,7 +1121,11 @@ void cui_image_update(cui_ctx *ui, cui_texture tex, int x, int y, int w, int h,
+         for (int row = 0; row < h; row++)
+             ui->renderer.texture_update(ui->renderer.user, tex, x, y + row, w, 1, src + (size_t)row * (size_t)stride, packed);
+     }
+-    cui_request_redraw(ui);
++    /* BB-CUI-002: an update made while a frame is being built is drawn by that same frame;
++     * asking for another frame then only redraws identical content (a redraw loop for callers
++     * that update a texture every frame, such as video). Updates from outside a frame still
++     * request one. */
++    if (!ui->in_frame) cui_request_redraw(ui);
+ }
+ 
+ void cui_image_destroy(cui_ctx *ui, cui_texture tex) {

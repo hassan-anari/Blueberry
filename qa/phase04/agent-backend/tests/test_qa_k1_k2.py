@@ -301,3 +301,43 @@ def test_k2_cancel_running_keeps_partial_and_is_idempotent(ag, http):
     ag.work()
     assert output_text(ag, u, c["id"], s["branch_id"]) == kept
     assert ag.run(u, new["id"])["state"] == "completed"
+
+
+def _agent_job_via_api(http, u, run_id):
+    """The run's account-level `agent.run` job as the desktop Job Center (OV-03) sees it through GET /jobs."""
+    r = http.get("/jobs", headers=u.h)
+    assert r.status_code == 200, r.text
+    items = [j for j in r.json()["items"] if j["kind"] == "agent.run"]
+    assert items, r.json()
+    return items[0]
+
+
+@pytest.mark.xfail(strict=True, reason="QA-K-F4: cancelling the agent.run job through the Phase 03 job API strands the "
+                                       "run (queued: job cancelled, run stays queued; running: worker exits on the job "
+                                       "Cancelled signal, job recorded succeeded, run stays running)")
+@pytest.mark.parametrize("phase", ["queued", "running"])
+def test_k2_job_center_cancel_does_not_strand_the_run(ag, http, owner_engine, phase):
+    """QA-K2-f: the `agent.run` job is listed by GET /jobs and cancellable by POST /jobs/{id}/cancel (Phase 03 Job
+    Center). Cancelling it must end the run (cancelled, partial kept) rather than leave it generating forever."""
+    u, ws, (b,) = ag.setup()
+    c = ag.conversation(u, ws, b)
+    s = ag.send_ok(u, c["id"], "job\n#mock:chars=9000\n#mock:chunk=5\n#mock:slow_ms=5")   # > 5 s: a heartbeat
+    job = _agent_job_via_api(http, u, s["run_id"])
+    t = None
+    if phase == "running":
+        t = threading.Thread(target=ag.work)
+        t.start()
+        for _ in range(200):
+            if ag.run(u, s["run_id"])["last_event_seq"] > 6:
+                break
+            time.sleep(0.02)
+    r = http.post(f"/jobs/{job['id']}/cancel", headers=u.hk())
+    assert r.status_code == 202, r.text
+    if t:
+        t.join(60)
+    ag.work()
+    time.sleep(0.2)
+    ag.work()
+    run = ag.run(u, s["run_id"])
+    print("QA-K2-f", phase, run["state"], job_of(owner_engine, s["run_id"]))
+    assert run["state"] in ("cancelled", "failed"), run["state"]

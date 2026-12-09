@@ -2,11 +2,11 @@ name: qa-phase04-agent-backend
 # PH04-K-QA01 independent Agent backend acceptance (QA-owned, not for merge). Same pinned real services as server-ci
 # (PostgreSQL 17, Redis 7.4, SeaweedFS 4.57 S3 over TLS); MockProvider and a local fake HTTP endpoint only.
 #   candidate:      exact tested executable e50d147 (PR #42). Independent suite (qa/phase04/agent-backend/tests) with
-#                   strict xfail: the known findings must reproduce exactly (QA-K-F1, QA-K-F3), everything else
+#                   strict xfail: the known findings must reproduce exactly (QA-K-F1, QA-K-F3, QA-K-F4 x2), all else
 #                   passes. Author suite re-run as reuse (not independent evidence).
 #   aligned-probe:  QA-local alignment (never pushed): candidate + merge of the accepted Phase 03 backend 0bf324d with
 #                   exactly the two edits of MIGRATIONS.md (ag01 -> 0006, head assertion ag05). Single Alembic head,
-#                   author suite, Phase 03 validation copy, and the independent suite (QA-K-F1, QA-K-F2, QA-K-F3 must
+#                   author suite, Phase 03 validation copy, and the independent suite (QA-K-F1..F4, 5 cases, must
 #                   reproduce). This is a probe, NOT the aligned integration candidate.
 # No deployment, no secrets, no live provider calls.
 on:
@@ -131,7 +131,7 @@ jobs:
           test $rc = 0
           grep -E "^XFAIL" ../../out/independent.log | sed 's/ - .*//' | sort > ../../out/findings.txt
           cat ../../out/findings.txt
-          if [ "${{ matrix.tree }}" = aligned-probe ]; then n=3; else n=2; fi
+          if [ "${{ matrix.tree }}" = aligned-probe ]; then n=5; else n=4; fi
           test "$(wc -l < ../../out/findings.txt)" = "$n"
           ! grep -E "^(SKIPPED|XPASS)" ../../out/independent.log
           echo "qa_independent=${{ matrix.tree }} findings=$n"

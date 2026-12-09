@@ -1,4 +1,4 @@
-# Blueberry Media Engine — `media@1` implementation (G-MEDIA, PH06-G01, remediation PH06-G02)
+# Blueberry Media Engine — `media@1` implementation (G-MEDIA, PH06-G01, remediations PH06-G02 and PH06-G03)
 
 Product implementation of the optional native Media Engine against the accepted interop contract. Engine
 development only: the product host does not load it, and activation stays blocked until N-12 and the native interop
@@ -83,7 +83,16 @@ the root build.
   * Gaps over 10 s are **not** filled (bounded memory); the next buffer's `time` jumps to the media time after the gap
     (one discontinuity; one buffer never spans it). Sequential reading and `seek()` report the same time for the
     same media position.
-  * Overlapping timestamps (time going backwards) are not rewritten; the host adapter drops the overlap (§6.6).
+  * Overlapping timestamps (PH06-G03, N1; module 1.0.2): a decoded frame whose start lies before the media time
+    already produced (repeated, muxer-clamped or partially overlapping timestamps) is trimmed **in the input domain,
+    before resampling**: its input samples whose media time precedes the next expected sample are skipped, and a frame
+    entirely inside the produced span is dropped. The resampler is flushed and restarted at the overlap point, so it
+    never sees the repeated span. If the trimmed remainder of such a frame is still in the FIFO (not yet delivered)
+    and a later frame claims the same media time, the later frame wins and the provisional remainder is dropped;
+    samples already **delivered** to the caller are never retracted or relabelled. Result: sample identity ==
+    media time after any number of overlaps (no drift), `time` never moves backwards, and sequential reading and
+    `seek()` report the same time for the same sample. Each reader logs `audio overlaps N, M repeated samples
+    dropped` on close (diagnostics only).
 * Changing `want` between calls is allowed: the reader re-seeks to the next sample's time and continues with a new
   converter — no discontinuity (test M07).
 * Frames with invalid parameters (e.g. after a damaged packet) are skipped like decode errors; more than 64
@@ -93,7 +102,8 @@ the root build.
   `bbf_pcm_source_v1` reference adapter (`harness/bbm_tests.c`, `bbm_pcm_source_init2` / `pcm_read`) pulls ≤ 30 s,
   copies into the engine-owned `dst`, decodes at most one pull ahead, honours the host cancel flag with
   `BBF_CANCELLED` and signals end with `BBF_OK` + `got == 0`. Its timeline rules (`start_us` from the first buffer,
-  lazily generated silence for forward jumps, dropped overlap) are the host obligations in §6.6.
+  lazily generated silence for forward jumps; the overlap-drop branch stays as defence in depth) are the host
+  obligations in §6.6.
 
 ### read_video(r, want_pixel_format, out)
 * Any `bbf_pixel_format` (`bgra8_premul`, `rgba8_premul`, `rgba8`, `nv12`, `i420`, `p010`); others ⇒
@@ -195,7 +205,7 @@ the root build.
    class package, so `runtime.ffmpeg-min` names `bin/avutil-60.dll` as entry. The runtime is never a module; the host
    must not call `bbf_pkg_native_entry`/`LoadLibrary` on a `kind: runtime` package. Proposed schema change (owner/D):
    optional `entry` for `kind: runtime`, plus `native_search_dirs` or an equivalent dependency-based rule.
-4. **Package catalogue** (D-PACKAGES, release): add `runtime.ffmpeg-min 8.1.4-bb.3` and `module.media 1.0.1`
+4. **Package catalogue** (D-PACKAGES, release): add `runtime.ffmpeg-min 8.1.4-bb.3` and `module.media 1.0.2`
    (dependency `=8.1.4-bb.3`), signed by the future production native key; explicit user installation only.
 5. **Host jobs** (A-CORE): run `probe` and `read_*` loops on host jobs; route job cancellation to `cancel_all()`;
    because it is process-wide, re-open the readers of unrelated jobs afterwards (or adopt the per-reader cancel
@@ -208,8 +218,10 @@ the root build.
      ASR), never 0 by assumption (audio can start after the container start: QA measured 0.478 s on `av_offset.mp4`);
    * the PCM given to ASR is one continuous timeline (sample k ⇔ `start_us + k / 16000` s): when `time` jumps
      forward (gaps > 10 s re-based by the engine) the adapter emits the missing samples as silence, generated lazily
-     per pull (no buffering); when `time` moves backwards (overlapping timestamps) it drops the overlapping samples;
-     both count as discontinuities (diagnostics);
+     per pull (no buffering). Since module 1.0.2 the engine itself removes overlapping timestamps before delivery, so
+     `time` never moves backwards; the adapter keeps its drop branch (time < expected ⇒ drop the overlap, count a
+     discontinuity) as defence in depth against other `media@1` producers. Forward jumps count as discontinuities
+     (diagnostics);
    * `total_frames` = `(duration_us − start_us) · 16000 / 10^6` when the host knows the duration (a progress hint; the
      stream ends with `BBF_OK` + `got == 0`), else -1;
    * cancellation: return `BBF_CANCELLED` with `got = 0` and release the held buffer.
@@ -231,3 +243,25 @@ the root build.
 * Video codecs: H.264, HEVC, VP8, VP9, AV1 (dav1d). MPEG-4 Part 2, ProRes, etc. ⇒ `BBF_E_UNSUPPORTED`.
 * Interlaced material is delivered as decoded fields/frames (no deinterlacing in `media@1`).
 * Per-reader cancellation is not in `bbf_media_v1`; `cancel_all()` cancels every reader started before it.
+
+## 8. PCM guarantees of `read_audio` (module 1.0.2, Windows CI evidence in TEST_EVIDENCE.md §G03)
+
+What the engine guarantees to every `read_audio` caller (and therefore to the `asr@1` adapter):
+1. **Sample identity = media time.** `out->time = {n, {1, rate}}` and the k-th sample of the buffer is the sample at
+   media time `(n + k) / rate`; no compression of gaps, no drift after overlaps (M25, M28, QA02 DA1–DA6).
+2. **Monotonic timeline.** `time` never decreases between buffers of one reader without a `seek()`. It is contiguous
+   except for one forward jump per gap > 10 s; a buffer never spans that jump.
+3. **Forward gaps** ≤ 10 s are filled with exact digital silence; gaps above the timestamp resolution are never
+   absorbed (M08, M25; DA2, DA3).
+4. **Overlaps** (repeated, clamped or partial) are removed before resampling; the remaining samples keep their media
+   time; delivered samples are never retracted (M28; DA4).
+5. **Seeks** land on `floor(t · rate)` for any rational `t`, and the first delivered sample is that sample (M26, M28; DA6).
+6. **Resampling** to 16 kHz mono f32 of an overlapping stream equals the resampling of the same clean signal outside
+   ±4 ms of each overlap point, where the resampler restarts (M28: 160000 frames, worst difference 0).
+7. **Cancellation**: after `cancel_all()` the next `read_audio` returns `BBF_CANCELLED`, `active_work()` returns to 0
+   after close (M17, M28; QA Q19, DA0).
+
+Remaining **host adapter** requirements (not engine guarantees): `start_us` from the first delivered buffer; lazily
+generated silence for forward jumps > 10 s; the defensive overlap drop; discontinuity diagnostics; `total_frames`
+hint; `BBF_CANCELLED` with `got = 0` and the held buffer released (§6.6). Activation remains disabled (N-12 + interop CR).
+

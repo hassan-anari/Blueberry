@@ -1,6 +1,92 @@
 # G-MEDIA — test and benchmark evidence
 
-## PH06-G02 remediation (current)
+## PH06-G03 N1 remediation — overlapping audio timestamps (current)
+
+Tested executable source: **`63c67513b0228d5a85bdbc7ff26d5acf16feb55e`** (engine source unchanged since `61e0c5a`;
+later commits are documentation only). Windows CI: [run 48328783730](https://github.com/hassan-anari/Blueberry/actions/runs/48328783730)
+— all three jobs SUCCESS:
+[Windows build/packages/clean-runtime tests + M28 negative control](https://github.com/hassan-anari/Blueberry/actions/runs/48328783730/job/148391132837),
+[independent QA02 suite + gate + DA4 negative control](https://github.com/hassan-anari/Blueberry/actions/runs/48328783730/job/148393719411),
+[contract validation](https://github.com/hassan-anari/Blueberry/actions/runs/48328783730/job/148393719567).
+Existing `contracts-v1`: SUCCESS (runs 48328784088, 48328805095). Runner `windows-2025` VM; MSYS2 UCRT64 GCC 16.2.0;
+QA host MSVC (C11). FFmpeg cache **hit** (key unchanged, no rebuild); the six runtime DLLs are byte-identical to the
+6ebd275 bundle (checked in CI against the downloaded artifact).
+
+Evidence classes: **Windows CI** (VM, synthetic fixtures) — the acceptance basis here · **local dev** (Linux, reported
+by the previous session: DA0–DA7 PASS, 28/28, 6ebd275 M28 drift 26064 — preliminary only, now confirmed on Windows) ·
+**physical owner / GPU** (NOT RUN).
+
+### G03.1 Gate summary (run 48328783730)
+
+| Check | Corrected build (`63c6751`, module 1.0.2) | Previous build (`6ebd275`, run 48259113470, module 1.0.1) |
+|---|---|---|
+| Author suite (clean bundle, PATH = System32) | **28 PASS / 0 FAIL / 0 NOT RUN** (workflow now requires exactly 28/28) | — |
+| M28 overlap regression | **PASS** — 480000 samples, index == time at pulls 4800 / 997 / 480000, 0 silence, 0 discontinuities; 13 exact seeks (12 sample targets + 10/3 s); 16 kHz: 160000 frames, 0 discontinuities, equal to the clean-ramp reference (worst diff 0.0 outside ±4 ms of the overlap points); cancel + active_work 0; overlap diagnostics logged | **FAIL (negative control)** — 362064 index≠time, end 506064 (+26064 samples), first mismatch time 144000 → index 134400; 7 wrong seeks (e.g. seek 192000 → index 182400) |
+| QA02 delta DA0–DA7 (QA source `0593e26c`, unmodified) | **8/8 PASS** | DA4 **FAIL** (negative control): 489600 samples, 345600 index≠time, drift 9600; seek(4 s) → index 182400. DA0–DA3, DA5–DA7 PASS |
+| DA4 corrected | 480000 samples, 0 index≠time, drift 0, 0 discontinuities; index 144000/192000/240000 at time 144000/192000/240000; **seek(4 s) → time 192000, index 192000** | — |
+| DA1 / DA2 / DA3 / DA5 forward gaps | 12 s gap: 1 discontinuity at 768000, end 960000 = media; 5 s gap: 240000 silence; jitter: 5616 silence, 0 drift; 16 kHz mono gap: jump to 256000, end 320000 | — |
+| DA6 rational audio seeks / DA7 shuffled exact seeks | 8/8 exact; 0/200 wrong on every HEVC/H.264 stream (≤ 8.2 ms per seek+read) | — |
+| QA02 suite Q01–Q22 | Q01–Q21 PASS (Q01 with `QA_EXPECT_VERSION=1.0.2`), Q22 NOT_RUN by design | — |
+| QA cancellation (separate processes, 7 delays × read/seek × I420/BGRA) | **28/28 ok** | — |
+| N2 / Q21 (300 reopen cycles) | PASS outright (20.67 → 25.82 MiB, slope 1089 B/cycle < 2048) — N2 disposition not needed | — |
+| Memory plateau (QA02 memprobe, 200 × 1080p) | auto slope(100–199) 16.5 KiB/pass, off 8.3 KiB/pass, unload 0 | — |
+| Fuzz / reload retention | gate PASS (0 crash / 0 timeout; runtime-pinned slope < ½ full reload) | — |
+| Package-manager acceptance (`g_media_pkg_import`, real test-trust build) | PASS with `runtime.ffmpeg-min 8.1.4-bb.3` + `module.media 1.0.2` | — |
+| DLL closure | PASS (module imports runtime + system DLLs only; no avfilter; no MinGW/MSVC runtime DLLs) | — |
+| Contract validation of real outputs | PASS | — |
+| Runtime identity | six DLLs byte-identical to the previously accepted bundle; runtime version 8.1.4-bb.3 | — |
+
+The QA gate (`engines/media/tests/qa_gate.py`) reported 12/12 criteria PASS: R1–R5 (G02), N1 DA0–DA7, N2 Q21
+disposition, no regression Q01–Q20, memory plateau, fuzz, reload isolation, DA4 negative control.
+
+### G03.2 CI changes and the failures found on the way (runs in order)
+
+| Run | Head | Result | Cause → fix |
+|---|---|---|---|
+| 48320519368 | `e32455c` | cancelled | superseded (annotation-limit fix of the gate) |
+| 48320731894, 48321536693, 48321991621 | `61589fc`, `35c0b8e`, `410d716` | Windows build FAIL | GCC 16 `-Werror=misleading-indentation` in the new M28 reference loops (Linux build did not flag it); diagnostics surfaced as annotations → loops split in `5fa9a56` (no behaviour change) |
+| 48322474448 | `5fa9a56` | FAIL at M28 negative control | **real gap**: `audio_overlap_ramp.mkv` was never generated on Windows (relative entries in the ffconcat list are resolved against the list's own directory), and M28 returned NOT_RUN so the suite still reported success (27/0/1). Fixed in `00656d4`/`34438a3`: absolute concat paths; a missing M28 fixture is a FAIL in CI; the workflow requires 28/28 PASS |
+| 48323451503 | `34438a3` | FAIL at M28 negative-control step | 28/28 PASS and M28 FAIL on 6ebd275 as intended, but the step inherited the previous module's non-zero selftest exit → explicit `exit 0` after the M28 check (`74657de`) |
+| 48324347495 | `74657de` | Windows ✅, QA gate FAIL on one criterion | author-added memprobe criterion: auto-mode driver slope over the last two thirds 73.8 KiB/pass (video-only decode; N1 is audio-only). Criterion moved to the QA02 plateau window (passes 100–199, QA02_DELTA_REPORT.md §5) and the private-bytes series is now reported (`63c6751`). Every other criterion, including N1 and both negative controls, passed in this run |
+| **48328783730** | **`63c6751`** | **all SUCCESS** | acceptance run |
+
+Workflow (`.github/workflows/phase06-media.yml`): QA source pinned to `0593e26c` (QA02 FINAL-DELTA-VERDICT head);
+no validation-copy adaptations any more (QA02 carries A1, version-from-manifest and A3; `qa_adapt.py` kept as G02
+history only); `QA_EXPECT_VERSION=1.0.2`; previous build downloaded from run 48259113470 and SHA-256-verified
+(`681d9259…f951`) in both jobs; runtime identity check; build diagnostics as annotations on failure. Nothing in the
+QA branch, its sources or its expected results was changed.
+
+N2 disposition (Q21): PASS, or FAIL **only** on the slope criterion with 0 open/read failures, `active_work` 0 and a net
+private-bytes change over 300 cycles ≤ 600 KiB (the same 2 KiB/cycle budget end to end) → OBS-N2. Not needed in the
+acceptance run (Q21 passed outright). Memory and lifecycle guarantees of G02 are unchanged; the memprobe plateau
+criterion is an addition.
+
+### G03.3 Artifacts (run 48328783730, 30 days)
+
+ARTIFACT_TABLE
+
+Bundle ZIP `G-MEDIA-harness-win64.zip`: 44,662,948 B, SHA-256 `f688c30491e4028201b94e022d1b98c51dcd4e853adacd5fef52575b00a2816b`;
+bundle installed 62,178,795 B.
+
+| Package file | SHA-256 |
+|---|---|
+| `runtime.ffmpeg-min-8.1.4-bb.3.zip` (7,915,901 B; installed 19,777,807 B; 23 files) | `0dd81119bffc828a67d2ce695e1b5c9bb8ba08bd7347b5dbdf8c1b5477bc8eb1` |
+| `runtime.ffmpeg-min-8.1.4-bb.3.manifest.json` | `50bfd312c838aa065e5a92f89cded890ec8ed537bdee50097918339fb328c910` |
+| `runtime.ffmpeg-min-8.1.4-bb.3.manifest.json.sig` | `56f5eaca3879724b04108b9139c969853d138f7df9c15541262168b200671dec` |
+| `module.media-1.0.2.zip` (48,109 B; installed 131,178 B; 5 files; `bb_media.dll` 91,791 B) | `c73d354a9f5c7a0de8318ad3108de34b53ce49f754c06ae5803c224b268be8fb` |
+| `module.media-1.0.2.manifest.json` | `b0ca5d28a33ead63efd5c4cb690c64a555e0043bed8b05c46c750a6ae7d7d8d7` |
+| `module.media-1.0.2.manifest.json.sig` | `e25f1345ba5af3be17d4cc7334d1a9cdff7299cca08440f26dfe42da5b068061` |
+
+Runtime DLL sizes (unchanged): avcodec-62 10,433,536 · avformat-62 906,240 · avfilter-11 3,560,960 · avutil-60
+2,557,952 · swresample-6 176,640 · swscale-9 2,032,128 bytes. The runtime package archive is re-created per run (7,915,901 B
+now vs 7,915,900 B in G02), so its hash differs; its six DLLs are byte-identical to G02 (CI check). Signatures use the fixture
+key `test-g-media-native` (test-only, refused by production builds).
+
+Not run: physical GPU decode, owner physical Windows test, legal review (separate gates).
+
+---
+
+## PH06-G02 remediation (previous)
 
 Tested executable source: **`6ebd27563a33ffc22982e16e3e2cb33ba3c5ca59`** (later commits are documentation only).
 Windows CI: [run 48259113470](https://github.com/hassan-anari/Blueberry/actions/runs/48259113470) — all three jobs SUCCESS:

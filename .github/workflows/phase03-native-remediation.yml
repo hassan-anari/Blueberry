@@ -61,6 +61,12 @@ jobs:
           git checkout $env:QA_SHA -- qa/phase03/native-activation
           git reset -q
           Write-Output "source_sha=$sha qa_suites_sha=$env:QA_SHA"
+          # documented differences of the validation copy (msys2 has no diff(1): git's no-index diff; exit 1 = differences)
+          New-Item -ItemType Directory -Force evidence | Out-Null
+          git -c core.autocrlf=false diff --no-index --stat qa/phase03/native-activation/tests tests/qa_validation/e03 | Tee-Object evidence/validation_copy.stat
+          git -c core.autocrlf=false diff --no-index qa/phase03/native-activation/tests tests/qa_validation/e03 | Out-File -Encoding utf8 evidence/validation_copy.diff
+          if (-not (Test-Path qa/phase03/native-activation/tests/qa_e03_common.h) -or (Get-Item evidence/validation_copy.diff).Length -lt 100) { throw "validation-copy diff not produced" }
+          $global:LASTEXITCODE = 0
       - uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c   # v2.34.0
         with:
           msystem: UCRT64
@@ -75,8 +81,6 @@ jobs:
           mkdir -p evidence
           bash tools/ci/msys2_install_locked.sh tools/ci/msys2-ucrt64.lock msys2-pkg-cache 2>&1 | tail -3
           { echo "source_sha=$BB_SHA qa_suites_sha=$QA_SHA config=${{ matrix.config }}"; gcc --version | head -1; cmake --version | head -1; } | tee evidence/toolchain.txt
-          diff -ru qa/phase03/native-activation/tests tests/qa_validation/e03 > evidence/validation_copy.diff || true
-          cat evidence/validation_copy.diff | head -80
       - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
         with:
           path: deps-cache
@@ -95,10 +99,13 @@ jobs:
           ctest --test-dir build --output-on-failure -V -L "^qa_native$" 2>&1 | tee evidence/qa_original.log
           set -e
           grep -E "QA-SUMMARY|QA-KNOWN|QA-FAIL" evidence/qa_original.log || true
-          n=$(grep -c "QA-KNOWN .* NOT reproduced" evidence/qa_original.log || true)
+          # ctest -V prints each test line with its "<n>: " prefix and --output-on-failure repeats the failed tests' output
+          # without it: count the prefixed copy only (exactly one per marker the suites emit)
+          n=$(grep -cE "^[0-9]+: QA-KNOWN .* NOT reproduced" evidence/qa_original.log || true)
           f=$(grep -c "^QA-FAIL\|: QA-FAIL" evidence/qa_original.log || true)
           echo "original_not_reproduced=$n original_qa_fail=$f"
-          test "$n" = "10" && test "$f" = "0"
+          [ "$n" -eq 10 ] || { echo "::error::expected 10 distinct NOT-reproduced markers, got $n"; exit 1; }
+          [ "$f" -eq 0 ] || { echo "::error::original suites report QA-FAIL"; exit 1; }
           grep -q "QA-SUMMARY suite=qa_e03_n12 pass=[0-9]* fail=0 known_defects=0 unexpected_ok=4" evidence/qa_original.log
           grep -q "QA-SUMMARY suite=qa_e03_n13 pass=[0-9]* fail=0 known_defects=0 unexpected_ok=6" evidence/qa_original.log
       - name: 2. Validation copy (markers as strict checks)

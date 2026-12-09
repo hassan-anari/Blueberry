@@ -1,0 +1,230 @@
+name: qa-phase05-director-delta
+# PH05-M-QA02 (QA-owned): FINAL targeted delta review of PH05-M02. Focused independent Windows checks on the EXACT remediated
+# artifacts of run 48372999699 (tested executable 757e2da0a37efa19cf375346f1fcf5704809a813; PR #49 final HEAD 54901bdd).
+# bb_director.dll (sha256 3bb1853f...) and bb3d_gpu_r3d.dll (sha256 b4e80240...) come from the canonical packages
+# (digest-verified) and are never rebuilt. Declared rebuilds, diagnostic only: bb3d_core (engine-internal dir_gpu/dir_session
+# APIs) and the real package manager in its test-trust build, both from the unmodified tested revision. No GPU memory
+# experiment is run (frozen F4 series are reused), no GPU activation, no release, no production signing, no secrets beyond
+# the run token.
+on:
+  workflow_dispatch:
+  push:
+    branches: [phase05/qa-director]
+    paths:
+      - "qa/phase05/director/delta/**"
+      - ".github/workflows/qa-phase05-director-delta.yml"
+
+concurrency:
+  group: qa-phase05-director-delta-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  actions: read
+  pull-requests: read
+
+env:
+  PYTHONIOENCODING: utf-8
+  TESTED_SHA: "757e2da0a37efa19cf375346f1fcf5704809a813"
+  FINAL_HEAD: "54901bdd2dae4954507ad2091da4299629e9fe1f"
+  LINK_FLAGS: "-static-libgcc -Wl,-Bstatic -lwinpthread -Wl,-Bdynamic"
+  PKG_ROOT: 'C:\qa director\packages'
+
+jobs:
+  host:
+    name: Exact bb_director.dll - MSVC delta host (F1 F5 F6 F7 F11) + bounded L001/L002 experiment
+    runs-on: windows-2025
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+        with:
+          ref: ${{ env.FINAL_HEAD }}
+          path: impl
+          fetch-depth: 0
+      - name: Provenance - PR #49 head, and no implementation source changed after the tested revision
+        run: |
+          New-Item -ItemType Directory -Force ev | Out-Null
+          "qa_head=$((git rev-parse HEAD).Trim()) run=${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }} attempt=${{ github.run_attempt }}" | Tee-Object ev/provenance.txt
+          $pr = Invoke-RestMethod -Headers @{ Authorization = "Bearer $env:GH_TOKEN" } "https://api.github.com/repos/${{ github.repository }}/pulls/49"
+          "PR #49 head $($pr.head.sha) state $($pr.state) draft $($pr.draft) merged $($pr.merged)" | Tee-Object -Append ev/provenance.txt
+          if ($pr.head.sha -ne $env:FINAL_HEAD) { throw "PR #49 head moved: $($pr.head.sha)" }
+          git -C impl merge-base --is-ancestor $env:TESTED_SHA $env:FINAL_HEAD; if ($LASTEXITCODE -ne 0) { throw "tested revision not an ancestor of the final head" }
+          $chg = git -C impl diff --name-only $env:TESTED_SHA $env:FINAL_HEAD
+          $bad = $chg | Where-Object { $_ -notmatch '^docs/development/phase05/agents/M-DIRECTOR/' -and $_ -notmatch '^tests/qa-validation/phase05/director/' -and $_ -ne '.github/workflows/phase05-director-qa-validation.yml' }
+          $exe = $chg | Where-Object { $_ -match '^(engines|src|include|contracts|packaging|tools|cmake|CMakeLists\.txt|\.github/workflows/phase05-director\.yml)' }
+          "files changed ${env:TESTED_SHA}..${env:FINAL_HEAD}: $($chg.Count)" | Tee-Object -Append ev/provenance.txt
+          "outside docs + QA validation copy + its workflow: $($bad -join ', ')" | Tee-Object -Append ev/provenance.txt
+          "engine/core/contract/packaging/tooling paths: $($exe -join ', ')" | Tee-Object -Append ev/provenance.txt
+          if ($bad -or $exe) { throw "implementation source change after the tested revision" }
+          "PASS no implementation source changed after $env:TESTED_SHA (final head $env:FINAL_HEAD)" | Tee-Object -Append ev/provenance.txt
+      - name: Exact reviewed artifacts (digest, run, head SHA, per-file sums, DLL identities)
+        run: ./qa/phase05/director/delta/tools/fetch_delta.ps1 -Repo ${{ github.repository }}
+      - name: Install the canonical packages (engine-assumed <root>/<id>/<version>/ layout, path with spaces)
+        run: |
+          $R = $env:PKG_ROOT
+          Expand-Archive art/director-engine-cpu-win64/bb.director-0.5.2.zip "$R\bb.director\0.5.2"
+          Expand-Archive art/director-asset-packs/bb.materials.core-1.0.1.zip "$R\bb.materials.core\1.0.1"
+          Expand-Archive art/director-asset-packs/bb.assets.interior-1.0.1.zip "$R\bb.assets.interior\1.0.1"
+          $d = (Get-FileHash "$R\bb.director\0.5.2\bb_director.dll" -Algorithm SHA256).Hash.ToLower()
+          "installed bb_director.dll sha256 $d" | Tee-Object -Append ev/artifact_verification.txt
+          if ($d -ne "3bb1853fafc9bb81300d478c01698812496afa9914163e0c3392f7c25d82f96d") { throw "installed DLL differs" }
+      - name: MSVC environment
+        run: |
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          cmd /c "`"$vs\VC\Auxiliary\Build\vcvars64.bat`" >nul && set" | ForEach-Object { if ($_ -match '^([^=]+)=(.*)$') { "$($matches[1])=$($matches[2])" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8 } }
+      - name: Build the delta host (MSVC cl, C11, /W4; frozen headers unmodified)
+        run: |
+          New-Item -ItemType Directory -Force bin | Out-Null
+          cl /nologo /utf-8 /std:c11 /O2 /W4 /wd4100 /wd4996 /wd4701 /wd4505 /wd4189 /Iinclude /Icontracts/v1/native qa/phase05/director/delta/qa_delta_host.c /Fe:bin/qa_delta_host.exe /Fo:bin/ psapi.lib 2>&1 | Tee-Object ev/host_build.txt
+          if ($LASTEXITCODE -ne 0) { throw "delta host build failed" }
+      - name: Targeted checks on the exact bb_director.dll (system PATH only)
+        run: |
+          $env:PATH = "C:\Windows\System32;C:\Windows"
+          & bin\qa_delta_host.exe checks "$env:PKG_ROOT\bb.director\0.5.2\bb_director.dll" "$env:PKG_ROOT\bb.director\0.5.2" "$PWD\art\director-asset-packs" "$PWD\dsuite" 2>&1 | Tee-Object ev/checks.txt
+          "checks_exit=$LASTEXITCODE" | Tee-Object -Append ev/checks.txt
+          $global:LASTEXITCODE = 0
+      - name: Bounded L001/L002 experiment - 3 fresh processes x 1200 renders, clean baseline, heap + thread attribution
+        run: |
+          $env:PATH = "C:\Windows\System32;C:\Windows"
+          foreach ($k in 1, 2, 3) {
+            "=== process $k" | Tee-Object -Append ev/res.txt
+            & bin\qa_delta_host.exe res "$env:PKG_ROOT\bb.director\0.5.2\bb_director.dll" "$env:PKG_ROOT\bb.director\0.5.2" "$PWD\dres$k" 1200 2>&1 | Tee-Object -Append ev/res.txt
+            "res_${k}_exit=$LASTEXITCODE" | Tee-Object -Append ev/res.txt
+          }
+          $global:LASTEXITCODE = 0
+      - name: Collect evidence
+        if: always()
+        run: |
+          Copy-Item dsuite/delta_results.jsonl ev/ -ErrorAction SilentlyContinue
+          Compress-Archive -Path dsuite/res -DestinationPath ev/delta_results.zip -Force -ErrorAction SilentlyContinue
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with:
+          name: qa-delta-m02-host
+          path: ev
+          retention-days: 30
+      - name: Gate
+        if: always()
+        run: if (-not (Select-String -Path ev/checks.txt -Pattern 'checks_exit=0' -Quiet)) { throw "delta host checks failed" }
+
+  core:
+    name: Rebuilt bb3d_core (757e2da) - refused GPU opens release resources + bounded I013 experiment
+    runs-on: windows-2025
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: msys2 {0}
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Git line endings
+        shell: pwsh
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+        with:
+          ref: ${{ env.TESTED_SHA }}
+          path: impl
+      - name: Exact reviewed artifacts
+        shell: pwsh
+        run: ./qa/phase05/director/delta/tools/fetch_delta.ps1 -Repo ${{ github.repository }}
+      - uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c   # v2.34.0
+        with:
+          msystem: UCRT64
+          release: true
+          update: false
+      - name: Locked toolchain (tested revision's tools/ci/msys2-ucrt64.lock)
+        run: |
+          set -eo pipefail
+          bash impl/tools/ci/msys2_install_locked.sh impl/tools/ci/msys2-ucrt64.lock msys2-pkg-cache 2>&1 | tail -3
+          gcc --version | head -1 | tee ev/core_toolchain.txt
+      - name: Build qa_delta_core (bb3d_core rebuilt from the unmodified tested source)
+        run: |
+          set -eo pipefail
+          cmake -S qa/phase05/director/delta -B dbuild -G Ninja -DCMAKE_BUILD_TYPE=Release -DQA_REPO="$PWD/impl" \
+            -DCMAKE_EXE_LINKER_FLAGS="$LINK_FLAGS" -DCMAKE_SHARED_LINKER_FLAGS="$LINK_FLAGS" 2>&1 | tail -3
+          cmake --build dbuild --target qa_delta_core -j4 2>&1 | tee ev/core_build.txt | tail -5
+          python qa/phase05/director/tools/make_scene.py qa_scene.json
+          printf 'MZ this is not a PE image, QA corrupt-dll control\n' > corrupt.dll
+      - name: CPU handle ownership - refused GPU opens (exact DLLs; runner system OpenGL only)
+        run: |
+          set +e; mkdir -p ev/refuse
+          ./dbuild/qa_delta_core.exe refuse "$(cygpath -m "$PWD/ev/refuse")" "$(cygpath -w "$PWD/x/cpu/bb_director.dll")" "$(cygpath -w "$PWD/x/gpu/bb3d_gpu_r3d.dll")" "$(cygpath -w "$PWD/corrupt.dll")" 2>&1 | tee ev/refuse.txt
+          echo "refuse_exit=${PIPESTATUS[0]}" | tee -a ev/refuse.txt
+      - name: Bounded I013 experiment - 3 fresh processes, thread attribution
+        run: |
+          set +e
+          for k in 1 2 3; do echo "=== process $k" | tee -a ev/idle.txt
+            ./dbuild/qa_delta_core.exe idle qa_scene.json ev 2>&1 | tee -a ev/idle.txt; echo "idle_${k}_exit=${PIPESTATUS[0]}" | tee -a ev/idle.txt; done
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with:
+          name: qa-delta-m02-core
+          path: ev
+          retention-days: 30
+      - name: Gate
+        if: always()
+        run: grep -q "refuse_exit=0" ev/refuse.txt
+
+  pm:
+    name: Real package manager (bbf_pkg test trust, 757e2da) - F2 / F3 / IR-05 boundary on the exact packages
+    runs-on: windows-2025
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: msys2 {0}
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Git line endings
+        shell: pwsh
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+        with:
+          ref: ${{ env.TESTED_SHA }}
+          path: impl
+      - name: Exact reviewed artifacts
+        shell: pwsh
+        run: |
+          ./qa/phase05/director/delta/tools/fetch_delta.ps1 -Repo ${{ github.repository }}
+          New-Item -ItemType Directory -Force canon | Out-Null
+          Copy-Item art/director-engine-cpu-win64/bb.director-0.5.2.* canon/; Copy-Item art/director-asset-packs/bb.* canon/
+          Get-ChildItem canon | ForEach-Object { "$($_.Name) $((Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower())" } | Tee-Object ev/canon.txt
+      - uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c   # v2.34.0
+        with:
+          msystem: UCRT64
+          release: true
+          update: false
+      - name: Locked toolchain
+        run: |
+          set -eo pipefail
+          bash impl/tools/ci/msys2_install_locked.sh impl/tools/ci/msys2-ucrt64.lock msys2-pkg-cache 2>&1 | tail -3
+      - name: Real package manager (test-trust build of the unmodified tested tree) + qa_delta_pm
+        run: |
+          set -eo pipefail
+          cmake -S impl -B corebuild -G Ninja -DCMAKE_BUILD_TYPE=Release -DBB_FETCH_DEPS=ON -DBB_BUILD_TESTS=ON -DBB_WERROR=OFF \
+            -DBB_DEPS_DIR="$PWD/deps-cache" -DCMAKE_EXE_LINKER_FLAGS="-static" \
+            -DCMAKE_PROJECT_INCLUDE="$PWD/qa/phase05/director/delta/pm_inject.cmake" > ev/pm_configure.txt 2>&1 || { tail -40 ev/pm_configure.txt; exit 1; }
+          cmake --build corebuild --target qa_delta_pm -j4 2>&1 | tail -3
+      - name: Run
+        run: |
+          set +e
+          ./corebuild/qa_delta_pm.exe "$(cygpath -m "$RUNNER_TEMP")/pmd" "$(cygpath -m "$PWD/canon")" - 2>&1 | tee ev/pm.txt
+          echo "pm_exit=${PIPESTATUS[0]}" | tee -a ev/pm.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with:
+          name: qa-delta-m02-pm
+          path: ev
+          retention-days: 30
+      - name: Gate
+        if: always()
+        run: grep -q "pm_exit=0" ev/pm.txt

@@ -37,7 +37,7 @@ static int g_opens, g_creates, g_brand_creates, g_signins, g_signouts, g_acct_st
 static char g_last_password[64];
 static int g_extra_ws;   /* workspaces created through the adapter */
 
-static char *dup(const char *s) {
+static char *fx_dup(const char *s) {
     size_t n = strlen(s) + 1;
     char *p = (char *)bbf_alloc(n);
     memcpy(p, s, n);
@@ -52,7 +52,7 @@ static char *fx_list(void *u, bbf_error *e) {
              "{\"id\":\"" WS_O "\",\"name\":\"Team Online\",\"state\":\"ok\",\"kind\":\"online\",\"account_id\":\"acct-1\"},"
              "{\"id\":\"" WS_N "\",\"name\":\"Future Schema\",\"state\":\"newer_schema\",\"kind\":\"local\"}%s]",
              g_extra_ws ? ",{\"id\":\"eeeeeeee-0000-4000-8000-000000000005\",\"name\":\"Fresh Space\",\"state\":\"ok\",\"kind\":\"local\"}" : "");
-    return dup(buf);
+    return fx_dup(buf);
 }
 static int fx_create(void *u, const char *name, char out[37], bbf_error *e) {
     (void)u; (void)e;
@@ -74,10 +74,10 @@ static int fx_open(void *u, const char *ws, const char *brand, bbf_error *e) {
 static char *fx_brands(void *u, bbf_error *e) {
     (void)u; (void)e;
     if (!strcmp(g_ws.open_ws, WS_A))
-        return dup("[{\"id\":\"" BR_A1 "\",\"name\":\"Alpha Coffee\",\"locale\":\"fa\"},{\"id\":\"" BR_A2 "\",\"name\":\"Alpha Tea\",\"locale\":\"en\"}]");
-    if (!strcmp(g_ws.open_ws, WS_B)) return dup("[{\"id\":\"" BR_B1 "\",\"name\":\"Beta Bikes\",\"locale\":\"en\"}]");
-    if (!strcmp(g_ws.open_ws, WS_O)) return dup("[{\"id\":\"" BR_O1 "\",\"name\":\"Online Brand\",\"locale\":\"en\"}]");
-    return dup("[{\"id\":\"eeeeeeee-1111-4000-8000-000000000001\",\"name\":\"Default\",\"locale\":\"fa\"}]");
+        return fx_dup("[{\"id\":\"" BR_A1 "\",\"name\":\"Alpha Coffee\",\"locale\":\"fa\"},{\"id\":\"" BR_A2 "\",\"name\":\"Alpha Tea\",\"locale\":\"en\"}]");
+    if (!strcmp(g_ws.open_ws, WS_B)) return fx_dup("[{\"id\":\"" BR_B1 "\",\"name\":\"Beta Bikes\",\"locale\":\"en\"}]");
+    if (!strcmp(g_ws.open_ws, WS_O)) return fx_dup("[{\"id\":\"" BR_O1 "\",\"name\":\"Online Brand\",\"locale\":\"en\"}]");
+    return fx_dup("[{\"id\":\"eeeeeeee-1111-4000-8000-000000000001\",\"name\":\"Default\",\"locale\":\"fa\"}]");
 }
 static int fx_brand_create(void *u, const char *n, const char *l, char out[37], bbf_error *e) {
     (void)u; (void)n; (void)l; (void)e; (void)out;
@@ -87,7 +87,7 @@ static int fx_brand_create(void *u, const char *n, const char *l, char out[37], 
 static int fx_state(void *u) { (void)u; return g_acct_state; }
 static char *fx_current(void *u, bbf_error *e) {
     (void)u; (void)e;
-    return dup("{\"account_id\":\"acct-1\",\"email\":\"owner@example.test\",\"display_name\":\"Owner\",\"server\":\"https://sync.example.test\"}");
+    return fx_dup("{\"account_id\":\"acct-1\",\"email\":\"owner@example.test\",\"display_name\":\"Owner\",\"server\":\"https://sync.example.test\"}");
 }
 static int fx_sign_in(void *u, const char *email, const char *pw, bbf_error *e) {
     (void)u; (void)e;
@@ -105,7 +105,7 @@ static int fx_sign_out(void *u, int keep, bbf_error *e) {
 }
 static char *fx_sync(void *u, bbf_error *e) {
     (void)u; (void)e;
-    return dup("{\"mode\":\"online\",\"state\":\"conflict\",\"pending_ops\":3,\"conflicts\":2,\"last_sync\":null}");
+    return fx_dup("{\"mode\":\"online\",\"state\":\"conflict\",\"pending_ops\":3,\"conflicts\":2,\"last_sync\":null}");
 }
 
 static void install_adapter(void) {

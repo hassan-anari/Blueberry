@@ -1,6 +1,9 @@
-"""Future-phase operations (Phase 04 Agent/Chat/Memory/Artifacts). They exist in the frozen contract but are not
-implemented in Phase 03: after authentication they answer 503 capability_unavailable and never a fabricated success.
-/capabilities advertises them as not_implemented."""
+"""Future-phase operations: they exist in the frozen contract but are not implemented yet; after authentication they
+answer 503 capability_unavailable and never a fabricated success.
+
+Phase 04 (PH04-K01) implemented all 22 Agent/Chat/Memory/Artifact operations that were listed here in Phase 03
+(blueberry_server/agent/routes.py); they are kept as PHASE04_OPERATIONS for the coverage matrix and the acceptance
+sweep, and FUTURE_OPERATIONS is now empty."""
 from fastapi import APIRouter, Depends
 
 from ..deps import current_actor
@@ -9,7 +12,7 @@ from ..problems import ApiError
 
 router = APIRouter()
 
-FUTURE_OPERATIONS = [
+PHASE04_OPERATIONS = [
     ("GET", "/agent/capabilities", "getAgentCapabilities"),
     ("GET", "/conversations", "listConversations"),
     ("POST", "/conversations", "createConversation"),
@@ -35,8 +38,11 @@ FUTURE_OPERATIONS = [
 ]
 
 
+FUTURE_OPERATIONS: list[tuple[str, str, str]] = []
+
+
 def _unavailable(actor: Actor = Depends(current_actor)):
-    raise ApiError("capability_unavailable", "not implemented in this phase (Phase 04)")
+    raise ApiError("capability_unavailable", "not implemented in this phase")
 
 
 for _method, _path, _op in FUTURE_OPERATIONS:

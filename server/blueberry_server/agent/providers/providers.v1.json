@@ -1,0 +1,91 @@
+{
+  "config_version": "2026-12-09.k3",
+  "policy": "development-free-only",
+  "notes": "Server-only, versioned. Candidate order is deterministic and is not a quality ranking. OpenRouter models are provisional candidates (OPENROUTER_EVALUATION.md), NOT admitted: admission 'pending' fails closed until the owner gates G10 (availability, eligibility, privacy, Persian quality) close. No paid model, paid fallback, plugin, web search or automatic credit purchase exists in this file.",
+  "providers": {
+    "mock": {
+      "kind": "mock",
+      "enabled": true,
+      "models": {
+        "mock-primary": {
+          "enabled": true, "admission": "admitted_ci",
+          "capabilities": ["text", "json_schema", "tools", "vision", "streaming"],
+          "supported_parameters": ["tools", "response_format", "max_tokens", "temperature", "stream"],
+          "data_classes": ["user_content", "synthetic"],
+          "pricing": {"prompt": "0", "completion": "0", "request": "0", "image": "0", "web_search": "0", "internal_reasoning": "0"},
+          "max_context_tokens": 131072, "max_output_tokens": 4096, "timeout_s": 60
+        },
+        "mock-secondary": {
+          "enabled": true, "admission": "admitted_ci",
+          "capabilities": ["text", "json_schema", "tools", "streaming"],
+          "supported_parameters": ["tools", "response_format", "max_tokens", "temperature", "stream"],
+          "data_classes": ["user_content", "synthetic"],
+          "pricing": {"prompt": "0", "completion": "0", "request": "0", "image": "0", "web_search": "0", "internal_reasoning": "0"},
+          "max_context_tokens": 65536, "max_output_tokens": 2048, "timeout_s": 60
+        }
+      }
+    },
+    "openrouter": {
+      "kind": "openrouter",
+      "enabled": false,
+      "base_url": "https://openrouter.ai/api/v1",
+      "egress_hosts": ["openrouter.ai"],
+      "models": {
+        "nvidia/nemotron-3.5-super-vl:free": {
+          "enabled": true, "admission": "pending",
+          "capabilities": ["text", "json_schema", "tools", "vision", "long_context", "streaming"],
+          "supported_parameters": ["tools", "response_format", "structured_outputs", "max_tokens", "temperature", "stream"],
+          "data_classes": ["synthetic"],
+          "pricing": null,
+          "max_context_tokens": 131072, "max_output_tokens": 4096, "timeout_s": 90
+        },
+        "google/gemma-4-31b-it:free": {
+          "enabled": true, "admission": "pending",
+          "capabilities": ["text", "tools", "vision", "long_context", "streaming"],
+          "supported_parameters": ["tools", "max_tokens", "temperature", "stream"],
+          "data_classes": ["synthetic"],
+          "pricing": null,
+          "max_context_tokens": 131072, "max_output_tokens": 4096, "timeout_s": 90
+        },
+        "google/gemma-4-26b-a4b-it:free": {
+          "enabled": false, "admission": "pending",
+          "capabilities": ["text", "streaming"],
+          "supported_parameters": ["max_tokens", "temperature", "stream"],
+          "data_classes": ["synthetic"],
+          "pricing": null,
+          "max_context_tokens": 65536, "max_output_tokens": 2048, "timeout_s": 90
+        }
+      }
+    }
+  },
+  "profiles": {
+    "mock": {
+      "default_route_mode": "auto",
+      "routes": {
+        "fast":     ["mock/mock-secondary", "mock/mock-primary"],
+        "auto":     ["mock/mock-primary", "mock/mock-secondary"],
+        "advanced": ["mock/mock-primary"]
+      }
+    },
+    "openrouter-dev": {
+      "default_route_mode": "auto",
+      "routes": {
+        "fast":     ["openrouter/google/gemma-4-26b-a4b-it:free", "openrouter/nvidia/nemotron-3.5-super-vl:free"],
+        "auto":     ["openrouter/nvidia/nemotron-3.5-super-vl:free", "openrouter/google/gemma-4-31b-it:free"],
+        "advanced": ["openrouter/nvidia/nemotron-3.5-super-vl:free"]
+      }
+    }
+  },
+  "limits": {
+    "provider_attempts_per_run": 3,
+    "model_turns_per_run": 4,
+    "run_deadline_s": 600,
+    "max_output_tokens": 2048,
+    "context_budget_tokens": 12000
+  },
+  "quotas": {
+    "agent_runs_daily": 200,
+    "agent_tokens_monthly": 2000000,
+    "attachments_daily": 100
+  }
+}

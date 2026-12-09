@@ -10,7 +10,9 @@ SCOPED = ["tenants", "memberships", "idempotency_records", "workspace_links", "b
 
 def test_migrated_to_head(owner_engine):
     with owner_engine.begin() as c:
-        assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0006"
+        # Phase 03 chain 0001..0006 (incl. the PH03-F02 remediation) + the Phase 04 Agent line ag01..ag05, one linear
+        # chain (ag01.down_revision = "0006"; docs/development/phase04/agents/K-AGENT-BACKEND/MIGRATIONS.md)
+        assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == "ag05"
 
 
 def test_app_role_cannot_bypass_rls(owner_engine):
@@ -35,7 +37,9 @@ def test_capabilities(http):
     assert r.status_code == 200
     body = assert_schema("getCapabilities", r)
     assert body["registration"] == "invite_only"
-    assert body["features"]["agent"] == "not_implemented"
+    # Phase 04 (PH04-K01): the Agent is implemented; with the CI mock profile it is enabled (admitted mock models)
+    assert body["features"]["agent"] == "enabled"
+    assert body["features"]["instagram"] == "not_implemented"
     assert body["limits"]["auth.access_ttl_s"] == 900
     assert body["limits"]["retention.account_deletion_grace_days"] == 14
     assert all(o.startswith("https://") for o in body["storage_origins"])
@@ -45,8 +49,9 @@ def test_unknown_route_is_problem(http):
     assert_problem(http.get("/nope"), "not_found", 404)
 
 
-def test_future_operation_is_unavailable_not_fabricated(api, http):
+def test_former_future_operation_is_implemented_not_fabricated(api, http):
+    # Phase 03 asserted 503 here; Phase 04 implements the operation, so the same calls now reach real validation.
     u = api.user()
-    assert_problem(http.get("/conversations", headers=u.h), "capability_unavailable", 503)
-    assert_problem(http.post("/conversations", headers=u.h, json={}), "capability_unavailable", 503)
+    assert_problem(http.get("/conversations", headers=u.h), "invalid_request", 400)          # brand_id required
+    assert_problem(http.post("/conversations", headers=u.hk(), json={}), "validation_failed", 422)
     assert_problem(http.get("/agent/capabilities"), "unauthenticated", 401)

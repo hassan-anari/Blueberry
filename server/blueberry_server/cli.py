@@ -7,6 +7,9 @@
   relay              outbox relay loop
   sweep              one retention sweep
   serve              uvicorn on 0.0.0.0:8000
+  agent-provider status|disable|enable TARGET [REASON]
+                     Phase 04 provider kill switch (operator only; owner role via BLUEBERRY_MIGRATION_DATABASE_URL).
+                     TARGET is a provider id (mock, openrouter) or provider/model. Prints redacted state only.
 """
 import pathlib
 import sys
@@ -42,6 +45,9 @@ def main(argv=None):
         from .lifecycle import sweep
         jobs.load_handlers()
         print(sweep())
+    elif cmd == "agent-provider":
+        from .agent.ops import provider_command
+        print(provider_command(argv[1:]))
     elif cmd == "serve":
         import uvicorn
         uvicorn.run("blueberry_server.main:app", host="0.0.0.0", port=8000, proxy_headers=True)

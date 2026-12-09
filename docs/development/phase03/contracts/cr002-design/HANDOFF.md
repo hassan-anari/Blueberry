@@ -1,4 +1,96 @@
-# PH03-CR002-D01 — handoff
+# PH03-CR002-I01 — implementation handoff (checkpoint stop)
+
+**Status: IN PROGRESS — STOPPED AT CHECKPOINT on owner instruction (2026-12-10 01:58 +0330). UNVERIFIED on Windows and
+sanitizer CI. Not READY-FOR-INDEPENDENT-INTEROP-REVIEW.** Nothing merged, signed, activated or force-pushed; no engine
+migrated. Owner decisions OD-1…OD-12 approved with Amendments A–C and OD-13 not approved are preserved unchanged
+(OWNER_DECISIONS.md).
+
+| Item | Value |
+|---|---|
+| Branch | `phase03/cr002-implementation` (from PR #62 design head `53c92ece608eb7f738f68d88b36776b9f46b3aa9`) |
+| Draft PR | **#64** → `phase03/integration-candidate` (Draft, not for merge); PR #62 stays the design record |
+| Last code commit | `b632563c858f4fa03f1fa056415c5bf7587cf18d` (CI in progress at stop) |
+| Final head | this docs commit (`[skip ci]`); its SHA is recorded in the PR #64 body |
+
+## Checkpoint log (remote SHA verified by tree comparison after each push)
+| Commit | Content |
+|---|---|
+| `41a4602` | owner decisions + Amendments A–C recorded in the design docs |
+| `c714f85` | WIP: 1.5.0 headers, pm leases, host services/loader/engine-call validator, schema embed, fixtures |
+| `bb1bdc0` | contract fixtures, ABI execution test, validator parity, bj_parse depth-leak fix |
+| **`a9e8696`** | mechanism suite `test_pkg_cr002_interop`; CI wiring (phase03-build on this branch; new `phase03-cr002-linux.yml`) |
+| `ce3b005` | MinGW duplicate import-lib rule, GCC format-truncation, pipefail, server-ci contract re-pin, CONTRACT_DELTA §12 |
+| `f8abf9a` | host validator without libm |
+| `b632563` | ABI-06 manifest rule, CAN-05, TMP-02 (W), TMP-05, LC-05 cycles |
+
+## Implemented (code present; see TEST_EVIDENCE.md for what is verified)
+- **Contract 1.5.0 surface** (headers only; `BBF_CONTRACT_VERSION` deliberately still **1.4.0**, see obligations):
+  `bbf_interop.h` (`media@1` v1.1 `cancel`, `bbf_host_services_v1`, asset/runtime structs, `bbf_pcm_source_v1`,
+  `asr@1` transcribe), `bbf_module.h` (`module_ctx`, `services`, size 72), `bbf_host.h` (trust gate v1.5 = 112 B with
+  seven lease members; `bbf_host_engine_call`, `bbf_host_is_quarantined`), `bbf_pkg.h` lease API, platform/file
+  additions. Executed sizes and implementation amendments: CONTRACT_DELTA §12.
+- **Contracts**: `runtime.v1.json`, engine/operations 1.1.0 (gated members, `consumes`, PackagePin), new valid/invalid
+  fixtures, `gen_schema_parity.py` + 532 parity cases; server-ci contract pin re-pinned (additions only).
+- **Package manager** (`pkg_runtime.c`, `pkg_lease.c`): runtime packages (entry = runtime.manifest.json, closure and
+  import check, VC++ never "system", System32 shadowing refusal, unlisted code refusal, never a module), in-memory
+  leases (asset/runtime/file/inventory/list/binding), BUSY for remove/rollback/install-over while leased, broken-version
+  marking on tamper, bounded owner wait (main thread never waits; job threads ≤ 2 s).
+- **Host** (`bbf_host_interop.c`): services table per load generation, asset views and streaming reads (re-hashed),
+  runtime mapping with closure preload + System32-only search + mapping audit + CONFLICT on ambiguous base names,
+  main-thread reaper (worker release never unmaps), load-time runtimes before the module, process-pinned policy,
+  `bbf_host_engine_call` strict request/result validation against the embedded schemas (`bbf_jschema.c`), signed
+  operation dispatch, quarantine (refuse at once → idle unload → FAILED → reload allowed), cancel/deadline, five
+  Amendment-A accounts.
+- **Test-only fixtures**: runtimes A/B/conflict (`tests/fixtures/interop`), test engines `bb_test_interop(2)`; suites
+  `tests/interop/*`, `tests/packages/test_pkg_cr002_interop.c`.
+
+## Incomplete or unverified (must be resolved before READY-FOR-INDEPENDENT-INTEROP-REVIEW)
+1. **Windows CI for the final code** (run 48420377283) and **Linux gcc ASan/UBSan** (run 48420377153) were in progress
+   at stop; no Windows release/debug-asserts result exists yet for any I01 revision (stubs passed on `ce3b005`).
+2. `qa_e03_n12_validation` N12-C: failed under `-j8` locally, passes alone; must be confirmed on W CI (N-12 re-acceptance
+   remains a mandatory later gate regardless).
+3. `qa_abi.c` ABI-06 expectation (`sizeof(bbf_host_api)==72`, `BBF_HOST_API_V1_SIZE==56`) changed by the implementer —
+   **E review required**.
+4. Operation-specific echo checks (transcript sha, template pin, scene revision) not implemented; VAL-06 feature fuzz,
+   VAL-07 at 10^5, CAN-02, CAN-06 (per-call binding), TMP-03/06/09/10, LC-03/06/07, REC-02/03/05 NOT RUN.
+5. ID-10 forged `module_ctx` is an accepted in-process limitation (Amendment C) — needs E/owner acknowledgement.
+6. `SubtitleDocument.semantic_provenance` deferred to Subtitle adoption.
+7. Contract version bump to **1.5.0** (header `BBF_CONTRACT_VERSION`/`_MINOR`, `native_abi_test.c` CT_ASSERT,
+   `validate.py` line 478, `test_status.c:53`, `qa_cr003.c:154`) **not done**: only after W/L CI are green, as one
+   coordinated commit (never by silently editing the validator).
+8. Stub configuration: new pm functions return `BBF_E_NOT_IMPLEMENTED`; `bbf_pkg_active_ex` stub behaviour changed —
+   stubs CI passed on `ce3b005`, re-confirm on the final run.
+9. Any later edit of a pinned contract file requires `python3 server/scripts/contract_delta.py 001b5419ecad1b202c7d56b09a9263e18f31ed44 --write` (owner-approved scope only).
+
+## Mandatory later gates (not part of I01, recorded)
+- Combined-head integration on `phase03/integration-candidate` with every other Phase 03 branch, full suites.
+- **N-12 re-acceptance** (and N-13) on the combined head by E.
+- Independent interop acceptance (ACCEPTANCE_MATRIX) by E; engine adoption tasks (IMPLEMENTATION_PLAN §4) each separate.
+
+## Continuation commands
+```
+# state
+curl -s -H "Authorization: Bearer $PAT" https://api.github.com/repos/hassan-anari/Blueberry/actions/runs/48420377283/jobs | jq '.jobs[]|{name,conclusion}'
+curl -s -H "Authorization: Bearer $PAT" https://api.github.com/repos/hassan-anari/Blueberry/actions/runs/48420377153/jobs | jq '.jobs[]|{name,conclusion}'
+# local build (sandbox)
+export PATH=~/bin:~/.local/bin:$PATH
+cd /workspace/work/bb && git fetch origin phase03/cr002-implementation && git checkout -B phase03/cr002-implementation origin/phase03/cr002-implementation
+cmake -S /workspace/work/bb -B /tmp/bld -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBB_FETCH_DEPS=ON -DCMAKE_C_COMPILER=zcc
+ninja -C /tmp/bld && ctest --test-dir /tmp/bld -L interop --output-on-failure
+ctest --test-dir /tmp/bld -R qa_e03_n12_validation --output-on-failure        # alone, then under -j8
+# contracts
+python3 tools/contracts/gen_schema_parity.py --check
+python3 tools/contracts/validate.py --native-abi <(cc -std=c99 -Iinclude tools/contracts/native_abi_test.c -o /tmp/nat && /tmp/nat)
+python3 server/scripts/contract_delta.py 001b5419ecad1b202c7d56b09a9263e18f31ed44
+# checkpoint push (REST tree commit, verifies remote SHA); docs-only commits carry [skip ci]
+python3 /workspace/work/tools/ghpush.py phase03/cr002-implementation "message"
+```
+Next action order: read the two in-progress runs → fix only what they show → confirm N-12 on W → E review of qa_abi
+ABI-06 → coordinated 1.5.0 bump → remaining NOT RUN cases → stop at READY-FOR-INDEPENDENT-INTEROP-REVIEW.
+
+---
+
+# PH03-CR002-D01 — design handoff (historical)
 
 **Status: READY-FOR-OWNER-CONTRACT-REVIEW** (design only; nothing implemented, adopted, activated, signed or merged).
 

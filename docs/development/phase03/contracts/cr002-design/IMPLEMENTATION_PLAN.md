@@ -5,6 +5,10 @@ its own branch + Draft PR, own CI, independent QA (E or the engine's QA agent), 
 **Core-only**; every engine, runtime, model and asset package stays an explicit optional download; production trust stays
 empty until DEC-009 is decided; nothing is activated by these steps.
 
+> **I01 status (2026-12-10, checkpoint stop):** §1 and §2 implemented on `phase03/cr002-implementation` (Draft PR #64),
+> verified on Linux locally only; Windows/sanitizer CI pending; contract version not yet bumped to 1.5.0. Details:
+> HANDOFF.md (I01 section), TEST_EVIDENCE.md, CONTRACT_DELTA §12. §3–§5 not started.
+
 ## 0. Preconditions (gates, not work)
 - G0.1 Owner acceptance of this design and the OWNER_DECISIONS (at least OD-1…OD-4, OD-8, OD-9).
 - G0.2 N-12 independent re-acceptance on the final combined head (#41 condition 7) — required before step 2 merges.

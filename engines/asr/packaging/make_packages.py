@@ -3,7 +3,7 @@
 
     make_packages.py fetch  --cache DIR                       download + verify the pinned model files (test acquisition)
     make_packages.py build  --cache DIR --module bb_asr.dll --out DIST [--source-sha SHA] [--run-url URL]
-                            [--harness EXE] [--test-store]
+                            [--test-store]
 
 Outputs (DIST):
   packages/module.asr/<id>-<v>.{zip,manifest.json,manifest.json.sig}   native module package (engine DLL + manifest)

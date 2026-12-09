@@ -1,0 +1,271 @@
+name: phase06-asr
+# PH06-H01 (H-ASR): Windows x64 acceptance of the native asr@1 engine (engines/asr). Owner: H-ASR. Runs only for this
+# branch's ASR paths or on dispatch. Builds the real bb_asr.dll (Rust, MSVC, static CRT, tinyasr 70dc778), the C test
+# host, the engine + model packages (test-signed), and a probe linked against the repository's REAL package manager
+# (test-trust build, unmodified tree). Executes the 42-case selftest, contract validation of every output, package
+# manager install/verify/tamper/remove with engine discovery, an offline (firewalled) inference, and accuracy / speed /
+# memory benchmarks on rights-cleared natural Persian speech compared with the frozen PR #7 evidence.
+# No release, no signing with real keys, no secrets, no publication: model weights are fetched from their pinned upstream
+# revisions for this run only and are NEVER uploaded as artifacts. Engine activation in the product stays disabled.
+on:
+  workflow_dispatch:
+  push:
+    branches: [phase06/asr]
+    paths:
+      - "engines/asr/**"
+      - ".github/workflows/phase06-asr.yml"
+
+concurrency:
+  group: phase06-asr-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  PYTHONIOENCODING: utf-8
+  RUST_TOOLCHAIN: "1.85.0"
+  BENCH_SETS: "fleurs_core,fleurs_long,cv_test400"
+
+jobs:
+  fixtures:
+    name: Rights-cleared Persian speech fixtures (pinned, checksum-verified; FLEURS CC BY 4.0, Common Voice CC0)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065   # v5.6.0
+        with:
+          python-version: "3.12"
+      - name: Dev-only tooling (never shipped)
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null
+          python -m pip install -q numpy==2.3.5 pyarrow==22.0.0
+          ffmpeg -version | head -1
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: fxcache
+          key: asr-fx-${{ hashFiles('engines/asr/bench/prepare.py') }}
+      - name: Prepare fixtures (PR #7 prepare.py, unmodified)
+        run: python engines/asr/bench/prepare.py --out fx --cache fxcache --ffmpeg ffmpeg --sets "$BENCH_SETS"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        with:
+          name: asr-fixtures
+          path: fx
+          retention-days: 2
+          compression-level: 1
+
+  windows-x64:
+    name: Windows x64 build + selftest + package manager + benchmarks
+    needs: fixtures
+    runs-on: windows-2025
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Git line endings
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+        with:
+          fetch-depth: 1
+      - name: Source SHA
+        run: |
+          $sha = (git rev-parse HEAD).Trim()
+          if ($sha.Length -ne 40) { throw "bad SHA $sha" }
+          "BB_SHA=$sha" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          New-Item -ItemType Directory -Force evidence | Out-Null
+          "source_sha=$sha run=${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }} attempt=${{ github.run_attempt }}" | Tee-Object evidence/run.txt
+      - name: CI machine
+        run: |
+          Get-CimInstance Win32_Processor | Select-Object Name,NumberOfCores,NumberOfLogicalProcessors,MaxClockSpeed | Format-List | Out-File evidence/ci_machine.txt
+          Get-CimInstance Win32_OperatingSystem | Select-Object Caption,Version,TotalVisibleMemorySize | Format-List | Out-File -Append evidence/ci_machine.txt
+          Get-Content evidence/ci_machine.txt
+
+      - uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c   # v2.34.0 (installer 2026-11-20, SHA-256 pinned in the action)
+        with:
+          msystem: UCRT64
+          release: true
+          update: false
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: msys2-pkg-cache
+          key: msys2-ucrt64-${{ hashFiles('tools/ci/msys2-ucrt64.lock') }}
+      - name: Locked MSYS2 UCRT64 toolchain (tools/ci/msys2-ucrt64.lock, same as phase02-build)
+        shell: msys2 {0}
+        run: |
+          set -eo pipefail
+          bash tools/ci/msys2_install_locked.sh tools/ci/msys2-ucrt64.lock msys2-pkg-cache 2>&1 | tail -3
+          { gcc --version | head -1; gcc -dumpmachine; cmake --version | head -1; echo "ninja $(ninja --version)"; } | tee evidence/toolchain.txt
+
+      - name: Rust toolchain (pinned ${{ env.RUST_TOOLCHAIN }}, MSVC)
+        run: |
+          rustup toolchain install $env:RUST_TOOLCHAIN --profile minimal --target x86_64-pc-windows-msvc
+          rustup default $env:RUST_TOOLCHAIN
+          rustc -Vv | Tee-Object -Append evidence/toolchain.txt; cargo -V | Tee-Object -Append evidence/toolchain.txt
+      - name: tinyasr source at the frozen revision (sparse, no model blobs)
+        shell: bash
+        run: set -o pipefail; bash engines/asr/scripts/fetch_tinyasr.sh | tee evidence/tinyasr_fetch.txt
+      - name: Build bb_asr.dll (release, static CRT, --locked) + Rust unit tests
+        env:
+          RUSTFLAGS: -C target-feature=+crt-static
+        run: |
+          cargo build --release --locked --manifest-path engines/asr/Cargo.toml 2>&1 | Tee-Object evidence/cargo_build.txt
+          if ($LASTEXITCODE -ne 0) { throw "cargo build failed" }
+          cargo test --release --locked --manifest-path engines/asr/Cargo.toml 2>&1 | Tee-Object evidence/cargo_test.txt
+          if ($LASTEXITCODE -ne 0) { throw "cargo test failed" }
+          Get-Item engines/asr/target/release/bb_asr.dll | Format-Table Name,Length | Out-String | Tee-Object -Append evidence/cargo_build.txt
+      - name: Build the test host (C11, MinGW-w64 UCRT GCC, static, -Wall -Wextra; warnings recorded)
+        shell: msys2 {0}
+        run: |
+          set -eo pipefail
+          mkdir -p out
+          gcc -O2 -std=c11 -Wall -Wextra -Iinclude -Iengines/asr/harness engines/asr/harness/*.c \
+            -o out/bbasr_harness.exe -static -static-libgcc -lpsapi 2>&1 | tee evidence/harness_build.txt
+      - name: Dependency check (system DLLs only; no MinGW / MSYS / VC runtime DLL)
+        shell: msys2 {0}
+        run: |
+          set -eo pipefail
+          bad=0
+          for f in engines/asr/target/release/bb_asr.dll out/bbasr_harness.exe; do
+            echo "== $f"; objdump -p "$f" | grep "DLL Name" | tee -a evidence/dll_imports.txt
+            objdump -p "$f" | grep "DLL Name" | grep -i -E "libgcc|libwinpthread|libstdc|msys|ucrt64|vcruntime|msvcp" && bad=1 || true
+          done
+          echo "exports of bb_asr.dll:" | tee -a evidence/dll_imports.txt
+          objdump -p engines/asr/target/release/bb_asr.dll | sed -n '/Ordinal\/Name Pointer/,/^$/p' | tee -a evidence/dll_imports.txt
+          test $bad = 0
+          test "$(objdump -p engines/asr/target/release/bb_asr.dll | sed -n '/Ordinal\/Name Pointer/,/^$/p' | grep -c '\]')" = 1
+
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: deps-cache
+          key: bb-deps-${{ hashFiles('cmake/BBDepsLock.cmake') }}
+      - name: Real package manager probe (unmodified tree, test-trust build, injected via CMAKE_PROJECT_INCLUDE)
+        shell: msys2 {0}
+        run: |
+          set -eo pipefail
+          cmake -S . -B corebuild -G Ninja -DCMAKE_BUILD_TYPE=Release -DBB_FETCH_DEPS=ON -DBB_BUILD_TESTS=ON -DBB_WERROR=ON \
+            -DBB_DEPS_DIR="$PWD/deps-cache" -DBB_SOURCE_SHA=$BB_SHA -DCMAKE_EXE_LINKER_FLAGS="-static" \
+            -DCMAKE_PROJECT_INCLUDE="$PWD/engines/asr/tests/pkgprobe/probe_inject.cmake" > evidence/probe_configure.txt 2>&1 || { tail -40 evidence/probe_configure.txt; exit 1; }
+          grep -E "D-PACKAGES|bb_storage" evidence/probe_configure.txt
+          cmake --build corebuild --target asr_pkg_probe -j4 2>&1 | tail -3
+          cp corebuild/asr_pkg_probe.exe out/
+
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065   # v5.6.0
+        with:
+          python-version: "3.12"
+      - name: Python test tooling
+        run: python -m pip install -q jsonschema==4.25.1 referencing==0.36.2
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: mcache
+          key: asr-models-${{ hashFiles('engines/asr/packaging/models.lock.json') }}
+      - name: Model files from their pinned upstream revisions (SHA-256 verified; test acquisition only)
+        run: |
+          python engines/asr/packaging/make_packages.py fetch --cache mcache 2>&1 | Tee-Object evidence/models_fetch.txt
+          if ($LASTEXITCODE -ne 0) { throw "model fetch/verify failed" }
+      - name: Engine + model packages (separate, Ed25519 test-signed) and installed-store image with broken test packs
+        run: |
+          python engines/asr/packaging/make_packages.py build --cache mcache --module engines/asr/target/release/bb_asr.dll --out dist `
+            --source-sha $env:BB_SHA --run-url "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" `
+            --test-store 2>&1 | Tee-Object evidence/packaging.txt
+          if ($LASTEXITCODE -ne 0) { throw "packaging failed" }
+          Copy-Item dist/SIZES.json, dist/SHA256SUMS.txt, dist/test-trust.json evidence/
+          Get-ChildItem -Recurse dist/packages -Filter *.manifest.json | ForEach-Object { Copy-Item $_.FullName evidence/ ; Copy-Item ($_.FullName + ".sig") evidence/ }
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
+        with:
+          name: asr-fixtures
+          path: fx
+      - name: Selftest (42 cases, real models, synthetic host PCM sources; 30 min long-form, 5 cold cycles)
+        run: |
+          $clip = (Get-Content fx/fleurs_core.ref.jsonl -TotalCount 1 | ConvertFrom-Json).wav
+          $clip = Join-Path (Resolve-Path fx) $clip
+          "selftest clip: $clip (FLEURS fa_ir test, CC BY 4.0)" | Tee-Object evidence/selftest.txt
+          out/bbasr_harness.exe selftest --module engines/asr/target/release/bb_asr.dll --packages dist/store --clip $clip `
+            --out selftest --long-min 30 --cycles 5 2>&1 | Tee-Object -Append evidence/selftest.txt
+          $rc = $LASTEXITCODE
+          Copy-Item selftest/results.json evidence/selftest_results.json
+          Compress-Archive -Path selftest/out/* -DestinationPath evidence/selftest_outputs.zip
+          if ($rc -ne 0) { throw "selftest failed (rc=$rc)" }
+          if (-not (Select-String -Path evidence/selftest.txt -Pattern "selftest: 42 PASS, 0 FAIL" -Quiet)) { throw "selftest did not report 42 PASS, 0 FAIL" }
+      - name: Contract validation + cross-output invariants of every selftest output
+        run: |
+          python engines/asr/tests/check_outputs.py --out selftest --report evidence/check_outputs.json 2>&1 | Tee-Object evidence/check_outputs.txt
+          if ($LASTEXITCODE -ne 0) { throw "check_outputs failed" }
+
+      - name: Real package manager - install / verify / tamper / native entry, then the engine on the PM-installed store
+        run: |
+          $pm = Join-Path $env:RUNNER_TEMP "pm"
+          out/asr_pkg_probe.exe install $pm (Resolve-Path dist) 2>&1 | Tee-Object evidence/pkg_probe.txt
+          if ($LASTEXITCODE -ne 0) { throw "package manager probe failed" }
+          $clip = Join-Path (Resolve-Path fx) ((Get-Content fx/fleurs_core.ref.jsonl -TotalCount 1 | ConvertFrom-Json).wav)
+          $entry = (Get-ChildItem -Recurse "$pm/packages" -Filter bb_asr.dll | Select-Object -First 1).FullName
+          "engine DLL loaded from the PM-installed package: $entry" | Tee-Object -Append evidence/pkg_probe.txt
+          foreach ($m in "bb.asr.fa.shenava-rizeh-v1.5","bb.asr.fa.tinyasr-en-fa","bb.asr.fa.shenava-rizeh-v1.6") {
+            out/bbasr_harness.exe one --module $entry --packages "$pm/packages" --model $m --wav $clip 2>&1 | Tee-Object -Append evidence/pkg_probe.txt
+            if ($LASTEXITCODE -ne 0) { throw "engine could not use $m installed by the package manager" }
+          }
+          out/asr_pkg_probe.exe remove $pm bb.asr.fa.shenava-rizeh-v1.6 2>&1 | Tee-Object -Append evidence/pkg_probe.txt
+          if ($LASTEXITCODE -ne 0) { throw "package removal failed" }
+          out/bbasr_harness.exe one --module $entry --packages "$pm/packages" --model bb.asr.fa.shenava-rizeh-v1.6 --wav $clip 2>&1 | Tee-Object -Append evidence/pkg_probe.txt
+          if ($LASTEXITCODE -eq 0) { throw "removed model pack was still usable" }
+          if (-not (Select-String -Path evidence/pkg_probe.txt -Pattern "is not installed" -Quiet)) { throw "removed pack not reported as not installed" }
+          "PASS K14 removed model pack -> BBF_E_UNAVAILABLE from the engine" | Tee-Object -Append evidence/pkg_probe.txt
+          $global:LASTEXITCODE = 0
+      - name: Offline inference (outbound network blocked for the test host by Windows Firewall)
+        run: |
+          $exe = (Resolve-Path out/bbasr_harness.exe).Path
+          New-NetFirewallRule -DisplayName "bb-asr-offline" -Direction Outbound -Program $exe -Action Block | Out-Null
+          $clip = Join-Path (Resolve-Path fx) ((Get-Content fx/fleurs_core.ref.jsonl -TotalCount 1 | ConvertFrom-Json).wav)
+          & $exe one --module engines/asr/target/release/bb_asr.dll --packages dist/store --model bb.asr.fa.shenava-rizeh-v1.5 --wav $clip 2>&1 | Tee-Object evidence/offline.txt
+          $rc = $LASTEXITCODE
+          Remove-NetFirewallRule -DisplayName "bb-asr-offline"
+          if ($rc -ne 0) { throw "offline inference failed" }
+
+      - name: Benchmarks (real asr@1 module, 4 threads beam 4 = shipped config; one process per model x set)
+        run: |
+          New-Item -ItemType Directory -Force bench, runs | Out-Null
+          foreach ($m in "bb.asr.fa.shenava-rizeh-v1.5","bb.asr.fa.tinyasr-en-fa","bb.asr.fa.shenava-rizeh-v1.6") {
+            foreach ($s in $env:BENCH_SETS.Split(",")) {
+              python engines/asr/bench/make_list.py --fixtures fx --set $s --out bench/$s.tsv
+              out/bbasr_harness.exe bench --module engines/asr/target/release/bb_asr.dll --packages dist/store --model $m `
+                --list bench/$s.tsv --out bench/${s}__${m}.jsonl 2>&1 | Select-Object -Last 3
+              if ($LASTEXITCODE -ne 0) { throw "bench $m $s failed" }
+              python engines/asr/bench/bench_to_runs.py --bench bench/${s}__${m}.jsonl --set $s --package $m --threads 4 --beam 4 --out runs
+              if ($LASTEXITCODE -ne 0) { throw "bench $m $s had failed files" }
+            }
+          }
+      - name: Score (PR #7 scorer, unmodified) + comparison with the frozen PR #7 evidence (gate abs(dWER) <= 0.01)
+        run: |
+          python engines/asr/bench/score.py --fixtures fx --runs runs --out evidence/bench_results.json --md evidence/bench_results.md --env "CI-Win windows-2025 asr@1 module"
+          if ($LASTEXITCODE -ne 0) { throw "scoring failed" }
+          python engines/asr/bench/compare_pr7.py --results evidence/bench_results.json --out evidence/pr7_comparison.json --md evidence/pr7_comparison.md 2>&1 | Tee-Object evidence/pr7_comparison.txt
+          $rc = $LASTEXITCODE
+          Get-Content evidence/pr7_comparison.md | Out-File -Append $env:GITHUB_STEP_SUMMARY
+          Compress-Archive -Path runs/* -DestinationPath evidence/bench_runs.zip
+          if (Test-Path evidence/per_utterance) { Compress-Archive -Path evidence/per_utterance/* -DestinationPath evidence/per_utterance.zip; Remove-Item -Recurse evidence/per_utterance }
+          if ($rc -ne 0) { throw "PR #7 comparison gate failed" }
+
+      - name: Windows test artifact (engine package + test tools; NO model weights)
+        if: always()
+        run: |
+          New-Item -ItemType Directory -Force artifact | Out-Null
+          if (Test-Path dist/packages/module.asr) { Copy-Item -Recurse dist/packages/module.asr artifact/ }
+          Get-ChildItem out -Filter *.exe | Copy-Item -Destination artifact/
+          foreach ($f in "dist/SIZES.json","dist/SHA256SUMS.txt","dist/test-trust.json","engines/asr/packaging/models.lock.json") { if (Test-Path $f) { Copy-Item $f artifact/ } }
+          "Blueberry asr@1 engine (PH06-H01) Windows x64 TEST artifact from $env:BB_SHA. Test-signed (test-* keys, refused by production builds). GPL-3.0-or-later (tinyasr). Model weights are NOT included and must not be redistributed (G11). Not for release." | Out-File artifact/README.txt -Encoding utf8
+          if (Get-ChildItem -Recurse artifact -Include *.tzf,*.tzf.gz,*.onnx,*.onnx.gz) { throw "model weight in the test artifact" }
+          Get-ChildItem -Recurse -File artifact | ForEach-Object { "{0}  {1}  {2}" -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower(), $_.Length, ($_.FullName.Substring((Resolve-Path artifact).Path.Length + 1)) } | Tee-Object evidence/test_artifact_sha256.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with:
+          name: phase06-asr-win64-test-artifact
+          path: artifact
+          retention-days: 30
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with:
+          name: phase06-asr-win64-evidence
+          path: evidence
+          retention-days: 30

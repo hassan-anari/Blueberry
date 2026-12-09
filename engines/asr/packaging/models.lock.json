@@ -1,5 +1,5 @@
 {
- "note": "Frozen ASR model selection (ARCHITECTURE_FREEZE F05) resolved from the accepted PR #7 catalogue (spikes/persian_asr/packs/catalog.json @ 03a02128c19406b810ed12cb3151c128bfa93f53). Weights are NEVER committed or published by this repository: fetch_models.py downloads them from the pinned upstream revisions for local/CI test acquisition only and verifies every SHA-256. Public redistribution and final licence approval are NOT authorised (G11).",
+ "note": "Frozen ASR model selection (ARCHITECTURE_FREEZE F05) resolved from the accepted PR #7 catalogue (spikes/persian_asr/packs/catalog.json @ 03a02128c19406b810ed12cb3151c128bfa93f53). Weights are NEVER committed or published by this repository: `make_packages.py fetch` downloads them from the pinned upstream revisions for local/CI test acquisition only and verifies every SHA-256. Public redistribution and final licence approval are NOT authorised (G11).",
  "engine": {"id": "tinyasr", "repo": "https://github.com/dkaraush/tinyasr", "revision": "70dc7786290e6481693242ab9f296b6e446576e1", "lib_version": 9, "license": "GPL-3.0-or-later"},
  "packs": [
   {

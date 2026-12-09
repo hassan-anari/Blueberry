@@ -1,0 +1,104 @@
+OK   ramp48k_s16.wav
+OK   sine440_44k_f32.wav
+OK   antiphase_48k_f32.wav
+OK   fullscale_48k_f32.wav
+OK   tones_48k_mono_f32.wav
+OK   luma_cfr25.mp4 14365
+OK   luma_cfr25.mkv 14416
+OK   nofs_luma.mp4 14365
+FAIL luma_hevc.mp4 @ 000001e7775dee80] Task finished with error code: -22 (Invalid argument)
+[vost#0:0/libkvazaar @ 000001e7775dee80] Terminating thread with return code -22 (Invalid argument)
+[out#0/mp4 @ 000001e775700200] Nothing was written into output file, because at least one of its streams received no packets.
+
+FAIL luma_hevc.mp4 @ 0000016dd48780c0] Task finished with error code: -22 (Invalid argument)
+[vost#0:0/libkvazaar @ 0000016dd48780c0] Terminating thread with return code -22 (Invalid argument)
+[out#0/mp4 @ 0000016dd2e2bec0] Nothing was written into output file, because at least one of its streams received no packets.
+
+FAIL luma_hevc.mp4 on=zero --me-early-termination=sensitive --intra-rdo-et=0 --early-skip=1 --fast-residual-cost=28 --max-merge=5 
+Compiled: INTEL, flags: MMX SSE SSE2 SSSE3 SSE41 SSE42
+Detected: INTEL, flags: MMX SSE SSE2 SSE3 SSSE3 SSE41 SSE42 AVX AVX2
+Available: avx2(60) sse2(2) sse41(4) 
+In use: avx2(60) sse2(1) 
+
+OK   luma_hevc.mp4 8497
+FAIL luma_hevc_ra.mp4 on=zero --me-early-termination=sensitive --intra-rdo-et=0 --early-skip=1 --fast-residual-cost=28 --max-merge=5 
+Compiled: INTEL, flags: MMX SSE SSE2 SSSE3 SSE41 SSE42
+Detected: INTEL, flags: MMX SSE SSE2 SSE3 SSSE3 SSE41 SSE42 AVX AVX2
+Available: avx2(60) sse2(2) sse41(4) 
+In use: avx2(60) sse2(1) 
+
+FAIL luma_hevc_ra.mp4 on=zero --me-early-termination=sensitive --intra-rdo-et=0 --early-skip=1 --fast-residual-cost=28 --max-merge=5 
+Compiled: INTEL, flags: MMX SSE SSE2 SSSE3 SSE41 SSE42
+Detected: INTEL, flags: MMX SSE SSE2 SSE3 SSSE3 SSE41 SSE42 AVX AVX2
+Available: avx2(60) sse2(2) sse41(4) 
+In use: avx2(60) sse2(1) 
+
+FAIL luma_hevc_ra.mp4 on=zero --me-early-termination=sensitive --intra-rdo-et=0 --early-skip=1 --fast-residual-cost=28 --max-merge=5 
+Compiled: INTEL, flags: MMX SSE SSE2 SSSE3 SSE41 SSE42
+Detected: INTEL, flags: MMX SSE SSE2 SSE3 SSSE3 SSE41 SSE42 AVX AVX2
+Available: avx2(60) sse2(2) sse41(4) 
+In use: avx2(60) sse2(1) 
+
+FAIL luma_hevc_ra.mp4 on=zero --me-early-termination=sensitive --intra-rdo-et=0 --early-skip=1 --fast-residual-cost=28 --max-merge=5 
+Compiled: INTEL, flags: MMX SSE SSE2 SSSE3 SSE41 SSE42
+Detected: INTEL, flags: MMX SSE SSE2 SSE3 SSSE3 SSE41 SSE42 AVX AVX2
+Available: avx2(60) sse2(2) sse41(4) 
+In use: avx2(60) sse2(1) 
+
+OK   luma_hevc_ra.mp4 8122
+FAIL luma_hevc_ra_simd.mp4 on=zero --me-early-termination=sensitive --intra-rdo-et=0 --early-skip=1 --fast-residual-cost=28 --max-merge=5 
+Compiled: INTEL, flags: MMX SSE SSE2 SSSE3 SSE41 SSE42
+Detected: INTEL, flags: MMX SSE SSE2 SSE3 SSSE3 SSE41 SSE42 AVX AVX2
+Available: avx2(60) sse2(2) sse41(4) 
+In use: avx2(60) sse2(1) 
+
+OK   luma_hevc_ra_nosimd.mp4 8122
+OK   vfr_luma.mp4 7655
+OK   vfr_luma.mkv 7518
+OK   hts_luma.mp4 8947
+OK   _rot_src.mp4 1641
+OK   rot90.mp4 1641
+OK   rot180.mp4 1641
+OK   rot270.mp4 1641
+OK   av_offset.mp4 58988
+OK   odd321x181_vp9.webm 1785
+OK   odd_rot90_vp9.mp4 2233
+OK   colour_bars_360.mp4 1929
+OK   colour_bars_720.mp4 4875
+OK   gap_15ms.mkv 113912
+OK   gap_300ms.mkv 103082
+OK   gap_12s.mkv 304552
+OK   gapramp_12s.mkv 1542153
+OK   gapramp_5s.mkv 964053
+OK   gapramp_jitter.mkv 1966638
+OK   _ovA.mkv 578582
+OK   _ovB.mkv 1387960
+OK   overlap_ramp.mkv 1966028
+OK   _ovpart_ramp_0.mkv 578582
+OK   _ovpart_ramp_1.mkv 1350387
+OK   ovpart_ramp.mkv 1928455
+OK   _ovmulti_ramp_0.mkv 578582
+OK   _ovmulti_ramp_1.mkv 617124
+OK   _ovmulti_ramp_2.mkv 386851
+OK   _ovmulti_ramp_3.mkv 482234
+OK   ovmulti_ramp.mkv 2063345
+OK   _ovodd_ramp_0.nut 578921
+OK   _ovodd_ramp_1.nut 1345772
+OK   ovodd_ramp.nut 1924397
+OK   _ovgA.mkv 578582
+OK   _ovgB.mkv 983325
+OK   ovgap_ramp.mkv 1561393
+OK   sine44_clean.mkv 889518
+OK   _ovsine44_clamped_0.mkv 267182
+OK   _ovsine44_clamped_1.mkv 640600
+OK   ovsine44_clamped.mkv 907268
+OK   _ovsine44_partial_0.mkv 267182
+OK   _ovsine44_partial_1.mkv 623267
+OK   ovsine44_partial.mkv 889935
+OK   sine48_clean.mkv 967518
+OK   _ovsine48_multi_0.mkv 290582
+OK   _ovsine48_multi_1.mkv 309924
+OK   _ovsine48_multi_2.mkv 194371
+OK   _ovsine48_multi_3.mkv 242234
+OK   ovsine48_multi.mkv 1035665
+skipped: {'luma_hevc_ra_simd.mp4': 'generator failed: tion=zero --me-early-termination=sensitive --intra-rdo-et=0 --early-skip=1 --fast-residual-cost=28 --max-merge=5 \nCompiled: INTEL, flags: MMX SSE SSE2 SSSE3 SSE41 SSE42\nDetected: INTEL, flags: MMX SSE SSE2 SSE3 SSSE3 SSE41 SSE42 AVX AVX2\nAvailable: avx2(60) sse2(2) sse41(4) \nIn use: avx2(60) sse2(1)'}

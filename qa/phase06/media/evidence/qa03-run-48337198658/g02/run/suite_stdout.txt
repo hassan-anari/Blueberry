@@ -1,0 +1,25 @@
+Q01  PASS     module ABI, negotiation, media@1 table, instance rules (6 ms) desc size 96 (min 96), media table min 64; media@1 size 64
+Q02  PASS     probe metadata vs generator parameters (24 ms) 
+Q03  PASS     no external path disclosure (JSON, err, log) (50 ms) 3 module log lines scanned
+Q04  PASS     status mapping, argument validation, NULL handles (13 ms) 
+Q05  PASS     exact audio sample continuity (index ramp) (3 ms) 480000 frames in 5 reads, exact
+Q06  PASS     audio seek exactness (sample/ms rationals, bounds) (1 ms) 
+Q07  PASS     output format change keeps exact continuity (1 ms) 
+Q08  PASS     resampling and downmix quality (16 kHz mono f32) (17 ms) 440 Hz 44.1k->16k mono: amp 0.5000 lag -0.000 smp residual 0.00000; antiphase peak 0.00e+00; full scale peak 0.9948 amp 0.9900; 7 kHz amp 0.2390; 9.5 kHz alias at 6.5 kHz 0.00000 (94.4 dB below 0.25)
+Q09  PASS     independent asr@1 pull source over 600 s (242 ms) 9600000 frames, 20 pulls, 239 ms, max engine bytes held 0, private +3.8 MiB
+Q10  PASS     timestamp gaps and audio start offset (35 ms) gap_15ms.mkv: 48000 frames, 0 discontinuities; gap_300ms.mkv: 48000 frames, 0 discontinuities; gap_12s.mkv: 128000 frames delivered, time-field end 20.00 s, media end 20.0 s, 1 discontinuities; gap_12s.mkv: after seek(17 s) time = 17.000 s; audio offset first pts 7648 (start_us must come from it; reference adapter hard-codes 0)
+Q11  PASS     CFR frame identity and exact timing (H.264, MKV, HEVC) (76 ms) luma_cfr25.mp4: 100 frames in order, exact times, duration[1]=512; luma_cfr25.mkv: 100 frames in order, exact times, duration[1]=40; luma_hevc.mp4: 100 frames in order, exact times, duration[1]=512; luma_hevc_ra.mp4: 100 frames in order, exact times, duration[1]=512; luma_bframes_x264.mp4: 100 frames in order, exact times, duration[1]=512; luma_hevc_opengop_x265.mp4: 100 frames in order, exact times, duration[1]=512
+Q12  PASS     video seek boundaries (frame-exact, mid-frame, EOS, fine time base) (695 ms) luma_hevc_ra.mp4: 100/100 exact-frame seeks correct; luma_bframes_x264.mp4: 100/100 exact-frame seeks correct; luma_hevc_opengop_x265.mp4: 100/100 exact-frame seeks correct; luma_hevc.mp4: 100/100 exact-frame seeks correct; 3 MHz time base: exact-pts seeks correct
+Q13  PASS     VFR timing and seeks (explicit timestamps) (42 ms) vfr_luma.mp4: 50 frames, identities and times exact; vfr_luma.mkv: 50 frames, identities and times exact
+Q14  PASS     pixel formats, colour matrix/range, odd sizes (49 ms) P010 word for Y=180: 0xb400; colour_bars_360.mp4 640x360 matrix=unknown range=unknown -> 601, max RGB dev 3; P010 word for Y=180: 0xb400; colour_bars_720.mp4 1280x720 matrix=unknown range=unknown -> 709, max RGB dev 2
+Q15  PASS     rotation 90/180/270 applied and reported (62 ms) 
+Q16  PASS     audio-only and video-only sources (8 ms) 
+Q17  PASS     truncated/corrupt inputs end cleanly and bounded (53 ms) trunc_5.mp4: probe -4 open -4 video 0 frames(end 0) audio 0(end 0); trunc_mid.mp4: probe 0 open 0 video 45 frames(end -3) audio 0(end -24); trunc_95.mp4: probe 0 open 0 video 94 frames(end -3) audio 0(end -24); nofs_trunc_95.mp4: probe -4 open -4 video 0 frames(end 0) audio 0(end 0); zeroed_mid.mp4: probe 0 open 0 video 51 frames(end -3) audio 0(end -24); moov_garbled.mp4: probe -4 open -4 video 0 frames(end 0) audio 0(end 0); trunc_mid.mkv: probe 0 open 0 video 48 frames(end -3) audio 0(end -24); trunc_mid.webm: probe 0 open 0 video 3 frames(end -3) audio 0(end -24); trunc_mid.wav: probe 0 open 0 video 0 frames(end -24) audio 79998(end -3); header_only.wav: probe 0 open 0 video 0 frames(end -24) audio 0(end -3); garbage.bin: probe -4 open -4 video 0 frames(end 0) audio 0(end 0)
+Q18  PASS     producer-owned buffers, retain/release, accounting, unload refusal (134 ms) bytes_reserved 209389 for >= 153600 payload bytes; 60x1080p BGRA retained after close: +477 MiB, after release -2.5 MiB
+Q19  PASS     cancellation latency (audio read, probe) and recovery (586 ms) audio cancel latency 0.0 ms after 9212 reads (video cancellation: separate processes cancel_read/cancel_seek); probe cancel latency 1.0 ms; full probe of big_600s.wav 214 ms (fingerprint of ~115 MB)
+Q20  PASS     concurrent readers on 8 threads (497 ms) 8 threads x 24 iterations (probe/open/read/seek/close, mixed formats) in 497 ms
+Q21  PASS     repeated reopen in one load (bounded memory) (2224 ms) 300 open/read/close cycles: private 27.01 -> 19.13 MiB, slope -913 B/cycle (50..299)
+Q22  NOT_RUN  hardware decode modes (0 ms) covered by the separate perf runs (process env BBF_MEDIA_HWDEC differs per process); see perf_*.json
+SUMMARY pass=21 fail=0 obs=0 not_run=1 unload=0
+
+--- stderr ---

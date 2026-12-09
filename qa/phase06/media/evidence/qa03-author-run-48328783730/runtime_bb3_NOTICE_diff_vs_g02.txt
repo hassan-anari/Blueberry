@@ -1,0 +1,4 @@
+8c8
+< SOURCES.txt plus the build script at the Blueberry source revision 63c67513b0228d5a85bdbc7ff26d5acf16feb55e.
+---
+> SOURCES.txt plus the build script at the Blueberry source revision 6ebd27563a33ffc22982e16e3e2cb33ba3c5ca59.

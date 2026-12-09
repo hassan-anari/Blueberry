@@ -1,0 +1,131 @@
+[bb.media L1] media@1 ready: bb.media 1.0.2, FFmpeg n8.1.4, hwdec=auto
+[bb.media L1] reader closed: video frames hw=0 sw=179 device=dxva2 fallback=decoder did not offer dxva2_vld for this stream (profile/format unsupported by the driver): software fallback (software decoder re-opened with 4 threads)
+[bb.media L1] reader closed: video frames hw=0 sw=75 device=dxva2 fallback=decoder did not offer dxva2_vld for this stream (profile/format unsupported by the driver): software fallback (software decoder re-opened with 4 threads)
+[bb.media L1] reader closed: video frames hw=0 sw=48 device=dxva2 fallback=decoder did not offer dxva2_vld for this stream (profile/format unsupported by the driver): software fallback (software decoder re-opened with 4 threads)
+[bb.media L1] reader closed: video frames hw=0 sw=24 device=none fallback=no hardware decode path for libdav1d in this build/platform
+[bb.media L1] reader closed: video frames hw=0 sw=60 device=dxva2 fallback=decoder did not offer dxva2_vld for this stream (profile/format unsupported by the driver): software fallback (software decoder re-opened with 4 threads)
+[bb.media L1] reader closed: video frames hw=0 sw=82 device=dxva2 fallback=decoder did not offer dxva2_vld for this stream (profile/format unsupported by the driver): software fallback (software decoder re-opened with 4 threads)
+[bb.media L1] reader closed: video frames hw=0 sw=78 device=dxva2 fallback=decoder did not offer dxva2_vld for this stream (profile/format unsupported by the driver): software fallback (software decoder re-opened with 4 threads)
+[bb.media L1] reader closed: video frames hw=0 sw=66 device=none fallback=no hardware decode path for libdav1d in this build/platform
+[bb.media L1] reader closed: video frames hw=0 sw=140 device=dxva2 fallback=decoder did not offer dxva2_vld for this stream (profile/format unsupported by the driver): software fallback (software decoder re-opened with 4 threads)
+[bb.media L1] reader closed: video frames hw=0 sw=1 device=dxva2 fallback=decoder did not offer dxva2_vld for this stream (profile/format unsupported by the driver): software fallback (software decoder re-opened with 4 threads)
+[bb.media L1] reader closed: video frames hw=0 sw=2 device=dxva2 fallback=decoder did not offer dxva2_vld for this stream (profile/format unsupported by the driver): software fallback (software decoder re-opened with 4 threads)
+[bb.media L1] reader closed: video frames hw=0 sw=1 device=dxva2 fallback=decoder did not offer dxva2_vld for this stream (profile/format unsupported by the driver): software fallback (software decoder re-opened with 4 threads)
+[bb.media L1] reader closed: video frames hw=0 sw=2 device=dxva2 fallback=decoder did not offer dxva2_vld for this stream (profile/format unsupported by the driver): software fallback (software decoder re-opened with 4 threads)
+[bb.media L1] reader closed: video frames hw=0 sw=1 device=dxva2 fallback=decoder did not offer dxva2_vld for this stream (profile/format unsupported by the driver): software fallback (software decoder re-opened with 4 threads)
+[bb.media L1] reader closed: video frames hw=0 sw=2 device=dxva2 fallback=decoder did not offer dxva2_vld for this stream (profile/format unsupported by the driver): software fallback (software decoder re-opened with 4 threads)
+[bb.media L1] reader closed: video frames hw=0 sw=82 device=dxva2 fallback=decoder did not offer dxva2_vld for this stream (profile/format unsupported by the driver): software fallback (software decoder re-opened with 4 threads)
+[bb.media L1] reader closed: video frames hw=0 sw=82 device=dxva2 fallback=decoder did not offer dxva2_vld for this stream (profile/format unsupported by the driver): software fallback (software decoder re-opened with 4 threads)
+[bb.media L1] reader closed: video frames hw=0 sw=1 device=dxva2 fallback=decoder did not offer dxva2_vld for this stream (profile/format unsupported by the driver): software fallback (software decoder re-opened with 4 threads)
+[bb.media L1] reader closed: video frames hw=0 sw=98 device=dxva2 fallback=decoder did not offer dxva2_vld for this stream (profile/format unsupported by the driver): software fallback (software decoder re-opened with 4 threads)
+[bb.media L1] reader closed: video frames hw=0 sw=150 device=dxva2 fallback=decoder did not offer dxva2_vld for this stream (profile/format unsupported by the driver): software fallback (software decoder re-opened with 4 threads)
+[bb.media L1] reader closed: video frames hw=0 sw=1 device=dxva2 fallback=decoder did not offer dxva2_vld for this stream (profile/format unsupported by the driver): software fallback (software decoder re-opened with 4 threads)
+[bb.media L1] media@1 ready: bb.media 1.0.2, FFmpeg n8.1.4, hwdec=off
+[bb.media L1] reader closed: video frames hw=0 sw=30 device=none fallback=hardware decode disabled (BBF_MEDIA_HWDEC=off)
+[bb.media L1] media@1 ready: bb.media 1.0.2, FFmpeg n8.1.4, hwdec=auto
+[bb.media L1] reader closed: video frames hw=0 sw=179 device=dxva2 fallback=decoder did not offer dxva2_vld for this stream (profile/format unsupported by the driver): software fallback (software decoder re-opened with 4 threads)
+[bb.media L1] reader closed: video frames hw=0 sw=3600 device=dxva2 fallback=decoder did not offer dxva2_vld for this stream (profile/format unsupported by the driver): software fallback (software decoder re-opened with 4 threads)
+[bb.media L1] media@1 ready: bb.media 1.0.2, FFmpeg n8.1.4, hwdec=auto
+[bb.media L1] reader closed: video frames hw=0 sw=1 device=dxva2 fallback=decoder did not offer dxva2_vld for this stream (profile/format unsupported by the driver): software fallback (software decoder re-opened with 4 threads)
+[bb.media L1] media@1 ready: bb.media 1.0.2, FFmpeg n8.1.4, hwdec=auto
+[bb.media L1] reader closed: video frames hw=0 sw=1 device=dxva2 fallback=decoder did not offer dxva2_vld for this stream (profile/format unsupported by the driver): software fallback (software decoder re-opened with 4 threads)
+[bb.media L1] media@1 ready: bb.media 1.0.2, FFmpeg n8.1.4, hwdec=auto
+[bb.media L1] reader closed: video frames hw=0 sw=1 device=dxva2 fallback=decoder did not offer dxva2_vld for this stream (profile/format unsupported by the driver): software fallback (software decoder re-opened with 4 threads)
+[bb.media L1] media@1 ready: bb.media 1.0.2, FFmpeg n8.1.4, hwdec=auto
+[bb.media L1] reader closed: video frames hw=0 sw=1 device=dxva2 fallback=decoder did not offer dxva2_vld for this stream (profile/format unsupported by the driver): software fallback (software decoder re-opened with 4 threads)
+[bb.media L1] media@1 ready: bb.media 1.0.2, FFmpeg n8.1.4, hwdec=auto
+[bb.media L1] reader closed: video frames hw=0 sw=1 device=dxva2 fallback=decoder did not offer dxva2_vld for this stream (profile/format unsupported by the driver): software fallback (software decoder re-opened with 4 threads)
+[bb.media L1] media@1 ready: bb.media 1.0.2, FFmpeg n8.1.4, hwdec=auto
+[bb.media L1] reader closed: video frames hw=0 sw=1 device=dxva2 fallback=decoder did not offer dxva2_vld for this stream (profile/format unsupported by the driver): software fallback (software decoder re-opened with 4 threads)
+[bb.media L1] media@1 ready: bb.media 1.0.2, FFmpeg n8.1.4, hwdec=auto
+[bb.media L1] reader closed: video frames hw=0 sw=1 device=dxva2 fallback=decoder did not offer dxva2_vld for this stream (profile/format unsupported by the driver): software fallback (software decoder re-opened with 4 threads)
+[bb.media L1] media@1 ready: bb.media 1.0.2, FFmpeg n8.1.4, hwdec=auto
+[bb.media L1] reader closed: video frames hw=0 sw=1 device=dxva2 fallback=decoder did not offer dxva2_vld for this stream (profile/format unsupported by the driver): software fallback (software decoder re-opened with 4 threads)
+[bb.media L1] media@1 ready: bb.media 1.0.2, FFmpeg n8.1.4, hwdec=auto
+[bb.media L1] reader closed: video frames hw=0 sw=1 device=dxva2 fallback=decoder did not offer dxva2_vld for this stream (profile/format unsupported by the driver): software fallback (software decoder re-opened with 4 threads)
+[bb.media L1] media@1 ready: bb.media 1.0.2, FFmpeg n8.1.4, hwdec=auto
+[bb.media L1] reader closed: video frames hw=0 sw=1 device=dxva2 fallback=decoder did not offer dxva2_vld for this stream (profile/format unsupported by the driver): software fallback (software decoder re-opened with 4 threads)
+[bb.media L1] media@1 ready: bb.media 1.0.2, FFmpeg n8.1.4, hwdec=auto
+[bb.media L1] reader closed: video frames hw=0 sw=1 device=dxva2 fallback=decoder did not offer dxva2_vld for this stream (profile/format unsupported by the driver): software fallback (software decoder re-opened with 4 threads)
+[bb.media L1] media@1 ready: bb.media 1.0.2, FFmpeg n8.1.4, hwdec=auto
+[bb.media L1] reader closed: video frames hw=0 sw=1 device=dxva2 fallback=decoder did not offer dxva2_vld for this stream (profile/format unsupported by the driver): software fallback (software decoder re-opened with 4 threads)
+[bb.media L1] media@1 ready: bb.media 1.0.2, FFmpeg n8.1.4, hwdec=auto
+[bb.media L1] reader closed: video frames hw=0 sw=1 device=dxva2 fallback=decoder did not offer dxva2_vld for this stream (profile/format unsupported by the driver): software fallback (software decoder re-opened with 4 threads)
+[bb.media L1] media@1 ready: bb.media 1.0.2, FFmpeg n8.1.4, hwdec=auto
+[bb.media L1] reader closed: video frames hw=0 sw=1 device=dxva2 fallback=decoder did not offer dxva2_vld for this stream (profile/format unsupported by the driver): software fallback (software decoder re-opened with 4 threads)
+[bb.media L1] media@1 ready: bb.media 1.0.2, FFmpeg n8.1.4, hwdec=auto
+[bb.media L1] reader closed: video frames hw=0 sw=1 device=dxva2 fallback=decoder did not offer dxva2_vld for this stream (profile/format unsupported by the driver): software fallback (software decoder re-opened with 4 threads)
+[bb.media L1] media@1 ready: bb.media 1.0.2, FFmpeg n8.1.4, hwdec=auto
+[bb.media L1] reader closed: video frames hw=0 sw=1 device=dxva2 fallback=decoder did not offer dxva2_vld for this stream (profile/format unsupported by the driver): software fallback (software decoder re-opened with 4 threads)
+[bb.media L1] media@1 ready: bb.media 1.0.2, FFmpeg n8.1.4, hwdec=auto
+[bb.media L1] reader closed: video frames hw=0 sw=1 device=dxva2 fallback=decoder did not offer dxva2_vld for this stream (profile/format unsupported by the driver): software fallback (software decoder re-opened with 4 threads)
+[bb.media L1] media@1 ready: bb.media 1.0.2, FFmpeg n8.1.4, hwdec=auto
+[bb.media L1] reader closed: video frames hw=0 sw=1 device=dxva2 fallback=decoder did not offer dxva2_vld for this stream (profile/format unsupported by the driver): software fallback (software decoder re-opened with 4 threads)
+[bb.media L1] media@1 ready: bb.media 1.0.2, FFmpeg n8.1.4, hwdec=auto
+[bb.media L1] reader closed: video frames hw=0 sw=1 device=dxva2 fallback=decoder did not offer dxva2_vld for this stream (profile/format unsupported by the driver): software fallback (software decoder re-opened with 4 threads)
+[bb.media L1] media@1 ready: bb.media 1.0.2, FFmpeg n8.1.4, hwdec=auto
+[bb.media L1] reader closed: video frames hw=0 sw=1 device=dxva2 fallback=decoder did not offer dxva2_vld for this stream (profile/format unsupported by the driver): software fallback (software decoder re-opened with 4 threads)
+[bb.media L1] media@1 ready: bb.media 1.0.2, FFmpeg n8.1.4, hwdec=auto
+[bb.media L1] reader closed: video frames hw=0 sw=1 device=dxva2 fallback=decoder did not offer dxva2_vld for this stream (profile/format unsupported by the driver): software fallback (software decoder re-opened with 4 threads)
+[bb.media L1] media@1 ready: bb.media 1.0.2, FFmpeg n8.1.4, hwdec=auto
+[bb.media L1] reader closed: video frames hw=0 sw=1 device=dxva2 fallback=decoder did not offer dxva2_vld for this stream (profile/format unsupported by the driver): software fallback (software decoder re-opened with 4 threads)
+[bb.media L1] media@1 ready: bb.media 1.0.2, FFmpeg n8.1.4, hwdec=auto
+[bb.media L1] reader closed: video frames hw=0 sw=1 device=dxva2 fallback=decoder did not offer dxva2_vld for this stream (profile/format unsupported by the driver): software fallback (software decoder re-opened with 4 threads)
+[bb.media L1] media@1 ready: bb.media 1.0.2, FFmpeg n8.1.4, hwdec=auto
+[bb.media L1] reader closed: video frames hw=0 sw=1 device=dxva2 fallback=decoder did not offer dxva2_vld for this stream (profile/format unsupported by the driver): software fallback (software decoder re-opened with 4 threads)
+[bb.media L1] media@1 ready: bb.media 1.0.2, FFmpeg n8.1.4, hwdec=auto
+[bb.media L1] reader closed: video frames hw=0 sw=1 device=dxva2 fallback=decoder did not offer dxva2_vld for this stream (profile/format unsupported by the driver): software fallback (software decoder re-opened with 4 threads)
+[bb.media L1] media@1 ready: bb.media 1.0.2, FFmpeg n8.1.4, hwdec=auto
+[bb.media L1] reader closed: video frames hw=0 sw=1 device=dxva2 fallback=decoder did not offer dxva2_vld for this stream (profile/format unsupported by the driver): software fallback (software decoder re-opened with 4 threads)
+[bb.media L1] media@1 ready: bb.media 1.0.2, FFmpeg n8.1.4, hwdec=auto
+[bb.media L1] reader closed: video frames hw=0 sw=1 device=dxva2 fallback=decoder did not offer dxva2_vld for this stream (profile/format unsupported by the driver): software fallback (software decoder re-opened with 4 threads)
+[bb.media L1] media@1 ready: bb.media 1.0.2, FFmpeg n8.1.4, hwdec=auto
+[bb.media L1] reader closed: video frames hw=0 sw=1 device=dxva2 fallback=decoder did not offer dxva2_vld for this stream (profile/format unsupported by the driver): software fallback (software decoder re-opened with 4 threads)
+[bb.media L1] media@1 ready: bb.media 1.0.2, FFmpeg n8.1.4, hwdec=auto
+[bb.media L1] reader closed: video frames hw=0 sw=1 device=dxva2 fallback=decoder did not offer dxva2_vld for this stream (profile/format unsupported by the driver): software fallback (software decoder re-opened with 4 threads)
+[bb.media L1] media@1 ready: bb.media 1.0.2, FFmpeg n8.1.4, hwdec=auto
+[bb.media L1] reader closed: video frames hw=0 sw=1 device=dxva2 fallback=decoder did not offer dxva2_vld for this stream (profile/format unsupported by the driver): software fallback (software decoder re-opened with 4 threads)
+[bb.media L1] media@1 ready: bb.media 1.0.2, FFmpeg n8.1.4, hwdec=auto
+[bb.media L1] reader closed: video frames hw=0 sw=71 device=dxva2 fallback=decoder did not offer dxva2_vld for this stream (profile/format unsupported by the driver): software fallback (software decoder re-opened with 4 threads)
+[bb.media L1] reader closed: video frames hw=0 sw=268 device=dxva2 fallback=decoder did not offer dxva2_vld for this stream (profile/format unsupported by the driver): software fallback (software decoder re-opened with 4 threads)
+[bb.media L1] reader closed: video frames hw=0 sw=142 device=dxva2 fallback=decoder did not offer dxva2_vld for this stream (profile/format unsupported by the driver): software fallback (software decoder re-opened with 4 threads)
+[bb.media L1] reader closed: video frames hw=0 sw=682 device=dxva2 fallback=decoder did not offer dxva2_vld for this stream (profile/format unsupported by the driver): software fallback (software decoder re-opened with 4 threads)
+[bb.media L1] reader closed: video frames hw=0 sw=360 device=dxva2 fallback=decoder did not offer dxva2_vld for this stream (profile/format unsupported by the driver): software fallback (software decoder re-opened with 4 threads)
+[bb.media L1] reader closed: video frames hw=0 sw=1519 device=dxva2 fallback=decoder did not offer dxva2_vld for this stream (profile/format unsupported by the driver): software fallback (software decoder re-opened with 4 threads)
+[bb.media L1] reader closed: video frames hw=0 sw=732 device=dxva2 fallback=decoder did not offer dxva2_vld for this stream (profile/format unsupported by the driver): software fallback (software decoder re-opened with 4 threads)
+[bb.media L1] reader closed: video frames hw=0 sw=3115 device=dxva2 fallback=decoder did not offer dxva2_vld for this stream (profile/format unsupported by the driver): software fallback (software decoder re-opened with 4 threads)
+[bb.media L1] reader closed: video frames hw=0 sw=24 device=dxva2 fallback=decoder did not offer dxva2_vld for this stream (profile/format unsupported by the driver): software fallback (software decoder re-opened with 4 threads)
+[bb.media L1] reader closed: video frames hw=0 sw=320 device=dxva2 fallback=decoder did not offer dxva2_vld for this stream (profile/format unsupported by the driver): software fallback (software decoder re-opened with 4 threads)
+[bb.media L1] reader closed: video frames hw=0 sw=60 device=dxva2 fallback=decoder did not offer dxva2_vld for this stream (profile/format unsupported by the driver): software fallback (software decoder re-opened with 4 threads)
+[bb.media L1] reader closed: video frames hw=0 sw=785 device=dxva2 fallback=decoder did not offer dxva2_vld for this stream (profile/format unsupported by the driver): software fallback (software decoder re-opened with 4 threads)
+[bb.media L1] reader closed: video frames hw=0 sw=138 device=dxva2 fallback=decoder did not offer dxva2_vld for this stream (profile/format unsupported by the driver): software fallback (software decoder re-opened with 4 threads)
+[bb.media L1] reader closed: video frames hw=0 sw=1581 device=dxva2 fallback=decoder did not offer dxva2_vld for this stream (profile/format unsupported by the driver): software fallback (software decoder re-opened with 4 threads)
+[bb.media L1] reader closed: video frames hw=0 sw=272 device=dxva2 fallback=decoder did not offer dxva2_vld for this stream (profile/format unsupported by the driver): software fallback (software decoder re-opened with 4 threads)
+[bb.media L1] reader closed: video frames hw=0 sw=3071 device=dxva2 fallback=decoder did not offer dxva2_vld for this stream (profile/format unsupported by the driver): software fallback (software decoder re-opened with 4 threads)
+[bb.media L1] reader closed: video frames hw=0 sw=47 device=dxva2 fallback=decoder did not offer dxva2_vld for this stream (profile/format unsupported by the driver): software fallback (software decoder re-opened with 4 threads)
+[bb.media L1] reader closed: video frames hw=0 sw=434 device=dxva2 fallback=decoder did not offer dxva2_vld for this stream (profile/format unsupported by the driver): software fallback (software decoder re-opened with 4 threads)
+[bb.media L1] reader closed: video frames hw=0 sw=19 device=dxva2 fallback=decoder did not offer dxva2_vld for this stream (profile/format unsupported by the driver): software fallback (software decoder re-opened with 4 threads)
+[bb.media L1] media@1 ready: bb.media 1.0.2, FFmpeg n8.1.4, hwdec=auto
+[bb.media L1] reader closed: video frames hw=0 sw=1 device=dxva2 fallback=decoder did not offer dxva2_vld for this stream (profile/format unsupported by the driver): software fallback (software decoder re-opened with 4 threads)
+[bb.media L1] reader closed: video frames hw=0 sw=4111 device=dxva2 fallback=decoder did not offer dxva2_vld for this stream (profile/format unsupported by the driver): software fallback (software decoder re-opened with 4 threads)
+[bb.media L1] reader closed: video frames hw=0 sw=3717 device=dxva2 fallback=decoder did not offer dxva2_vld for this stream (profile/format unsupported by the driver): software fallback (software decoder re-opened with 4 threads)
+[bb.media L1] reader closed: video frames hw=0 sw=8993 device=dxva2 fallback=decoder did not offer dxva2_vld for this stream (profile/format unsupported by the driver): software fallback (software decoder re-opened with 4 threads)
+[bb.media L1] reader closed: video frames hw=0 sw=3874 device=dxva2 fallback=decoder did not offer dxva2_vld for this stream (profile/format unsupported by the driver): software fallback (software decoder re-opened with 4 threads)
+[bb.media L1] reader closed: video frames hw=0 sw=3027 device=dxva2 fallback=decoder did not offer dxva2_vld for this stream (profile/format unsupported by the driver): software fallback (software decoder re-opened with 4 threads)
+[bb.media L1] reader closed: video frames hw=0 sw=3027 device=dxva2 fallback=decoder did not offer dxva2_vld for this stream (profile/format unsupported by the driver): software fallback (software decoder re-opened with 4 threads)
+[bb.media L1] reader closed: video frames hw=0 sw=4 device=dxva2 fallback=decoder did not offer dxva2_vld for this stream (profile/format unsupported by the driver): software fallback (software decoder re-opened with 4 threads)
+[bb.media L1] media@1 ready: bb.media 1.0.2, FFmpeg n8.1.4, hwdec=off
+[bb.media L1] reader closed: video frames hw=0 sw=300 device=none fallback=hardware decode disabled (BBF_MEDIA_HWDEC=off)
+[bb.media L1] media@1 ready: bb.media 1.0.2, FFmpeg n8.1.4, hwdec=auto
+[bb.media L1] reader closed: video frames hw=0 sw=300 device=dxva2 fallback=decoder did not offer dxva2_vld for this stream (profile/format unsupported by the driver): software fallback (software decoder re-opened with 4 threads)
+[bb.media L1] media@1 ready: bb.media 1.0.2, FFmpeg n8.1.4, hwdec=off
+[bb.media L1] reader closed: video frames hw=0 sw=300 device=none fallback=hardware decode disabled (BBF_MEDIA_HWDEC=off)
+[bb.media L1] media@1 ready: bb.media 1.0.2, FFmpeg n8.1.4, hwdec=auto
+[bb.media L1] reader closed: video frames hw=0 sw=300 device=dxva2 fallback=decoder did not offer dxva2_vld for this stream (profile/format unsupported by the driver): software fallback (software decoder re-opened with 4 threads)
+[bb.media L1] media@1 ready: bb.media 1.0.2, FFmpeg n8.1.4, hwdec=auto
+[bb.media L1] reader closed: audio overlaps 56, 26064 repeated samples dropped
+[bb.media L1] reader closed: audio overlaps 56, 26064 repeated samples dropped
+[bb.media L1] reader closed: audio overlaps 56, 26064 repeated samples dropped
+[bb.media L1] reader closed: audio overlaps 126, 59328 repeated samples dropped
+[bb.media L1] reader closed: audio overlaps 56, 8688 repeated samples dropped
+[bb.media L1] reader closed: audio overlaps 56, 8688 repeated samples dropped

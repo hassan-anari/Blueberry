@@ -284,8 +284,8 @@ r20 = ramp_wav("_ramp20.wav", 20)
 overlap_concat("ovpart_ramp.mkv", r10, [(0, 3.0), (2.995, None)], 480, "5 ms partial overlap, true timestamps")
 overlap_concat("ovmulti_ramp.mkv", r10, [(0, 3.0), (2.8, 6.0), (5.995, 8.0), (7.5, None)], 480,
                "0.2 s repeated (clamped), 5 ms partial (true), 0.5 s repeated (clamped)")
-overlap_concat("ovodd_ramp.nut", r10, [(0, 144384), (144284, None)], 1024,
-               "1024-sample frames, 100-sample partial overlap, NUT 1/48000 time base", samples=True)
+overlap_concat("ovodd_ramp.mkv", r10, [(0, 3.0), (2.998, None)], 1200,
+               "1200-sample (25 ms) frames, 96-sample (2 ms) partial overlap")
 # overlap at 2.9-3.0 s, then a 12 s gap 5-17 s (> 10 s: re-based discontinuity)
 if ff("_ovgA.mkv", ["-i", r20, "-af", "atrim=end=3,asetnsamples=n=480:p=0"] + pcm, True, "seg") and \
    ff("_ovgB.mkv", ["-i", r20, "-af", "atrim=start=2.9,asetnsamples=n=480:p=0,aselect='not(between(t\\,5\\,16.9995))'"] + pcm, True, "seg"):

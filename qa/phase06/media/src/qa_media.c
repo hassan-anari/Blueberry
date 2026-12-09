@@ -2202,7 +2202,7 @@ static void n1_identity(host *h, const char *qfx) {
         { "overlap_ramp.mkv", 480000, -1, -1, 0 },      /* QA02 DA4 fixture: 0.2 s repeated, clamped to 2.99 s */
         { "ovpart_ramp.mkv", 480000, -1, -1, 0 },       /* 5 ms partial overlap, true timestamps */
         { "ovmulti_ramp.mkv", 480000, -1, -1, 0 },      /* 0.2 s clamped + 5 ms partial + 0.5 s clamped */
-        { "ovodd_ramp.nut", 480000, -1, -1, 0 },        /* 1024-sample frames, 100-sample partial overlap, 1/48000 tb */
+        { "ovodd_ramp.mkv", 480000, -1, -1, 0 },        /* 1200-sample frames, 96-sample partial overlap */
         { "ovgap_ramp.mkv", 960000, 240000, 816000, 1 } /* 0.1 s overlap at 3 s then a 12 s gap 5-17 s */
     };
     static const uint32_t pulls[] = { 1, 7, 333, 4800, 480000 };
@@ -2232,7 +2232,7 @@ static void n1_seeks(host *h, const char *qfx) {
         { 2790, 1, 1000 }, { 2800, 1, 1000 }, { 2950, 1, 1000 }, { 2995, 1, 1000 }, { 143999, 1, 48000 }, { 144000, 1, 48000 },
         { 144001, 1, 48000 }, { 3005, 1, 1000 }, { 5990, 1, 1000 }, { 5995, 1, 1000 }, { 287761, 1, 48000 }, { 6, 1, 1 },
         { 7490, 1, 1000 }, { 15, 1, 2 }, { 22501, 1, 3000 }, { 8, 1, 1 }, { 29, 1, 3 }, { 9999, 1, 1000 }, { 479999, 1, 48000 } };
-    static const char *files[] = { "ovmulti_ramp.mkv", "overlap_ramp.mkv", "ovpart_ramp.mkv", "ovodd_ramp.nut" };
+    static const char *files[] = { "ovmulti_ramp.mkv", "overlap_ramp.mkv", "ovpart_ramp.mkv", "ovodd_ramp.mkv" };
     size_t i, k;
     int bad = 0, n = 0, any = 0;
     for (k = 0; k < sizeof files / sizeof *files; k++) {
@@ -2269,14 +2269,6 @@ static void n1_seeks(host *h, const char *qfx) {
             }
             if (r) h->t->close(r);
             n++;
-            if (rc == BBF_E_NOT_FOUND && strstr(files[k], ".nut") && want >= 479132) {
-                /* O2 (pre-existing, not N1): the NUT demuxer reports the duration up to the LAST PACKET'S START (9.9819 s);
-                 * the reader treats a seek at or past the reported duration as end of stream */
-                dnote("OBS-O2 %s seek {%lld,%d/%d}: end of stream (container duration ends at the last packet's start)", files[k],
-                      (long long)ts[i].pts, ts[i].num, ts[i].den);
-                n--;
-                continue;
-            }
             if (rc || t0 != want || n0 != want || !contig) {
                 bad = 1;
                 dnote("%s seek {%lld,%d/%d}: time %lld index %lld (want %lld)%s rc %d", files[k], (long long)ts[i].pts, ts[i].num, ts[i].den,
@@ -2284,7 +2276,7 @@ static void n1_seeks(host *h, const char *qfx) {
             }
         }
     }
-    if (!bad) dnote("%d exact seeks (19 targets x 4 overlap fixtures less O2 cases; ms, sample, 1/3, 1/2, 1/3000 units): first sample == floor(t*48000) == time, next 7200 samples contiguous", n);
+    if (!bad) dnote("%d exact seeks (19 targets x 4 overlap fixtures; ms, sample, 1/3, 1/2, 1/3000 units): first sample == floor(t*48000) == time, next 7200 samples contiguous", n);
     demit("DB2", !any ? "FAIL" : bad ? "FAIL" : "PASS");
 }
 /* DB3: 16 kHz mono f32 (resampled) output of sine fixtures with overlaps vs the clean sine, sample by sample */

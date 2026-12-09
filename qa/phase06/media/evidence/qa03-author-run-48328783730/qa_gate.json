@@ -1,0 +1,83 @@
+{
+ "verdict": "PASS",
+ "criteria": [
+  {
+   "criterion": "R1 video cancellation",
+   "result": "PASS",
+   "detail": "28/28 ok; counts {'ok': 28, 'bad': 0, 'hang': 0, 'crash': 0, 'timeout': 0}"
+  },
+  {
+   "criterion": "R2 frame-exact seek (Q12)",
+   "result": "PASS",
+   "detail": "luma_hevc_ra.mp4: 100/100 exact-frame seeks correct; luma_bframes_x264.mp4: 100/100 exact-frame seeks correct; luma_hevc_opengop_x265.mp4: 100/100 exact-frame seeks correct; luma_hevc.mp4: 100/100 exact-frame seeks correct; 3 MHz time base: exact-pts seeks correct"
+  },
+  {
+   "criterion": "R3 long gap timeline (Q10)",
+   "result": "PASS",
+   "detail": "gap_15ms.mkv: 48000 frames, 0 discontinuities; gap_300ms.mkv: 48000 frames, 0 discontinuities; gap_12s.mkv: 128000 frames delivered, time-field end 20.00 s, media end 20.0 s, 1 discontinuities; gap_12s.mkv: after seek(17 s) time = 17.000 s; audio offset first pts 7648 (start_us must come from it; reference adapter hard-codes 0)"
+  },
+  {
+   "criterion": "R4 software fallback threading (perf)",
+   "result": "PASS",
+   "detail": "cfr_1080p_h264.mp4: auto 883.6 fps / off 932.0 fps = 0.95; long_video_h264.mp4: auto 5040.9 fps / off 5208.8 fps = 0.97"
+  },
+  {
+   "criterion": "R5 rational seek (Q06, Q12 without OBS)",
+   "result": "PASS",
+   "detail": "Q06 PASS "
+  },
+  {
+   "criterion": "N1 QA02 delta DA0-DA7 all PASS",
+   "result": "PASS",
+   "detail": "DA0 PASS: active_work 0, unload 0; DA1 PASS: sequential 48k/2/s16: 384000 samples in 80 buffers, 0 silence, 0 index!=time (first at -1), 1 discontinuities, time after jump 768000 (media 768000), end 960000 (media 960000), status 0; max pull 480000: 2 buffers, max 192000 frames, 0 index!=time, 1 discontin; DA2 PASS: gapramp_5s.mkv: 480000 samples, 240000 silence (removed 240000), 0 index!=time (first at -1), 0 discontinuities, end 480000, status 0; DA3 PASS: gapramp_jitter.mkv: 479856 samples, 5616 silence (removed 5616), 0 index!=time (first at -1), 0 discontinuities, end 479856, status 0; DA4 PASS: sequential: 480000 samples, 0 index!=time (first at -1, last drift 0 samples), 0 discontinuities (time moving backwards would be one), end 480000; time of index 144000 / 192000 / 240000: 144000 / 192000 / 240000; seek(4 s): time 192000 index 192000 (sequential; DA5 PASS: 16 kHz mono f32: 128000 frames, 1 discontinuities, time after jump 256000 (media 256000), end 320000 (media 320000), final rc -3; DA6 PASS: 8/8 rational audio targets select sample floor(t*48000) exactly (1/3 s, 1001/30000 s, 7/44100 s, sub-us 1e-7 units); DA7 PASS: luma_hevc_ra.mp4: 0/200 wrong, seek+read mean 1.8 ms max 4.3 ms; luma_hevc_ra_simd.mp4: not generated; luma_hevc_ra_nosimd.mp4: 0/200 wrong, seek+read mean 1.8 ms max 8.2 ms; luma_hevc_opengop_x265.mp4: 0/200 wrong, seek+read mean 1.1 ms max 3.8 ms; luma_hevc."
+  },
+  {
+   "criterion": "N2 Q21 reopen memory (disposition)",
+   "result": "PASS",
+   "detail": "PASS: 300 open/read/close cycles: private 20.67 -> 25.82 MiB, slope 1089 B/cycle (50..299)"
+  },
+  {
+   "criterion": "no regression in Q01-Q20",
+   "result": "PASS",
+   "detail": "summary {'pass': 21, 'fail': 0, 'obs': 0, 'not_run': 1, 'final_unload': 0}; non-PASS: {}"
+  },
+  {
+   "criterion": "memory plateau (memprobe 200 passes, QA02 window 100-199)",
+   "result": "PASS",
+   "detail": "auto: slope(100-199) 16.5 KiB/pass, driver slope(last 2/3) 10.08 KiB/pass, private KiB at pass 0/50/100/150/199 [7692, 8764, 10852, 23648, 27156], peak ws 52340 KiB, unload 0; off: slope(100-199) 8.3 KiB/pass, driver slope(last 2/3) 37.15 KiB/pass, private KiB at pass 0/50/100/150/199 [5008, 11688, 22552, 11432, 10012], peak ws 46592 KiB, unload 0"
+  },
+  {
+   "criterion": "fuzz",
+   "result": "PASS",
+   "detail": "{'ok': 180, 'crash': 0, 'timeout': 0}, max 0.11 s"
+  },
+  {
+   "criterion": "reload retention isolated",
+   "result": "PASS",
+   "detail": "full slope 221.0 KiB/cycle (4012 -> 31272 KiB); pinned slope 49.91 KiB/cycle (7168 -> 12864 KiB); bare slope 176.42 KiB/cycle (1468 -> 22628 KiB)"
+  },
+  {
+   "criterion": "negative control: DA4 FAILS on the previous build (6ebd275)",
+   "result": "PASS",
+   "detail": "{'DA1': 'PASS', 'DA2': 'PASS', 'DA3': 'PASS', 'DA4': 'FAIL', 'DA5': 'PASS', 'DA6': 'PASS', 'DA7': 'PASS', 'DA0': 'PASS'}; DA4: sequential: 489600 samples, 345600 index!=time (first at 144000, last drift 9600 samples), 0 discontinuities (time moving backwards would be one), end 489600; time of index 144000 / 192000 / 240000: 153600 / 201600 / 249600; seek(4 s): time 192000 index 182400 (sequential reading labels index 192000 as 201600)"
+  }
+ ],
+ "qa_suite_summary": {
+  "pass": 21,
+  "fail": 0,
+  "obs": 0,
+  "not_run": 1,
+  "final_unload": 0
+ },
+ "q21_disposition": "PASS",
+ "negative_control_delta": {
+  "DA1": "PASS",
+  "DA2": "PASS",
+  "DA3": "PASS",
+  "DA4": "FAIL",
+  "DA5": "PASS",
+  "DA6": "PASS",
+  "DA7": "PASS",
+  "DA0": "PASS"
+ }
+}

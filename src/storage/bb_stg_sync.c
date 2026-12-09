@@ -920,6 +920,38 @@ int bb_conflict_resolve(bbf_store *s, const bbf_scope *sc, const char *conflict_
     return rc;
 }
 
+int bb_outbox_ack_exact(bbf_store *s, const bbf_scope *sc, const char *op_id, int64_t acked_rev, const char *acked_sha256, int64_t server_seq,
+                        bbf_error *err) {
+    op_row o;
+    int rc, is_del;
+    if ((rc = need_sync_sc(s, sc, err))) return rc;
+    if (acked_rev < 1 || server_seq < 0) return bbf_err(err, BBF_E_ARG, "storage", "invalid acknowledgement");
+    rc = bb_stg_wbegin(s, err);
+    if (rc) return rc;
+    rc = load_op(s, sc, op_id, &o, err);
+    if (!rc && !o.has_kind) rc = bbf_err(err, BBF_E_STATE, "storage", "legacy operation: acknowledged through bbf_outbox_ack");
+    is_del = !rc && !strcmp(o.op_kind, "delete");
+    if (!rc && !is_del && !acked_sha256) rc = bbf_err(err, BBF_E_ARG, "storage", "acked_sha256 is required for a revision with data");
+    if (!rc && is_del && acked_sha256 && strcmp(acked_sha256, BB_JCS_NULL_SHA256))
+        rc = bbf_err(err, BBF_E_CONFLICT, "storage", "a tombstone is acknowledged with a null digest");
+    if (!rc && acked_sha256 && (strlen(acked_sha256) != 64 || strspn(acked_sha256, "0123456789abcdef") != 64))
+        rc = bbf_err(err, BBF_E_ARG, "storage", "acked_sha256 must be 64 lowercase hex digits");
+    if (!rc && (acked_rev != o.rev || (!is_del && strcmp(acked_sha256, o.sha))))
+        rc = bbf_err(err, BBF_E_CONFLICT, "storage", "acknowledgement does not match the operation (rev %lld): not acknowledged", (long long)o.rev);
+    if (!rc && !strcmp(o.state, "succeeded")) return bb_stg_wend(s, BBF_OK, err);   /* the same exact ACK again: idempotent */
+    if (!rc && strcmp(o.state, "in_flight") && strcmp(o.state, "unknown"))
+        rc = bbf_err(err, BBF_E_STATE, "storage", "cannot acknowledge an operation in state %s", o.state);
+    if (!rc) {
+        rc = bb_stg_step_done(bb_stg_prep(s->db, "UPDATE pending_operation SET state='succeeded', acked_rev=entity_rev, acked_sha256=sha256,"
+                                                 " server_seq=NULLIF(?,0), last_error=NULL, updated_ms=? WHERE op_id=? AND state IN ('in_flight','unknown')",
+                                          "IIs", server_seq, bbf_unix_ms(), op_id));
+        if (rc) rc = bb_stg_map(s->db, rc, err, "exact ack");
+        else if (sqlite3_changes(s->db) != 1) rc = bbf_err(err, BBF_E_STATE, "storage", "operation changed state");
+    }
+    if (!rc) rc = bb_stg_mark_synced(s, o.entity, o.entity_id, o.rev, is_del ? BB_JCS_NULL_SHA256 : o.sha, err);
+    return bb_stg_wend(s, rc, err);
+}
+
 int bb_outbox_unblock(bbf_store *s, const bbf_scope *sc, const char *op_id, bbf_error *err) {
     op_row o;
     int rc = bb_stg_check_scope_ws(s, sc, err);
@@ -1187,6 +1219,34 @@ int bb_purge_tombstoned_payloads(bbf_store *s, int64_t cutoff_ms, int *purged, b
                                                       " AND h.id=autosave_draft.id AND h.deleted_ms IS NOT NULL)", ""));
     if (!rc) rc = bb_stg_step_done(bb_stg_prep(s->db, "DELETE FROM remote_revision WHERE EXISTS (SELECT 1 FROM entity_head h WHERE h.kind=remote_revision.kind"
                                                       " AND h.id=remote_revision.id AND h.deleted_ms IS NOT NULL AND h.deleted_ms < ?)", "I", cutoff_ms));
+    if (!rc) bbf_crash_point("storage.purge.mid");
+    if (!rc && s->schema >= BB_STG_SCHEMA_SCOPE) {
+        /* O-2: Phase 02 snapshots of tombstoned content under the same retention rule (deleted before the cutoff; when the
+         * workspace is linked, only after the server acknowledged the tombstone). Evidence first (purge mark on the
+         * digest row), then the snapshot becomes the purge marker; revision identity, digest, binding and deletion evidence
+         * stay. References derived from the purged payload are invalidated (append-only), never rewritten. Backups taken
+         * earlier keep their copies until their own retention removes them (bb_stg_backup.c); this purges the live file. */
+        int64_t now = bbf_unix_ms();
+        const int local = strcmp(ls, "local") ? 0 : 1;
+#define ELIGIBLE_CONTENT(col) \
+        "EXISTS (SELECT 1 FROM content_item c WHERE c.id=" col " AND c.deleted_ms IS NOT NULL AND c.deleted_ms < ?1 AND (?2=1 OR EXISTS (SELECT 1 FROM entity_head h" \
+        " WHERE h.kind='content_item' AND h.id=c.id AND h.deleted_ms IS NOT NULL AND h.synced_rev=h.rev AND h.synced_sha256=h.sha256)))"
+        rc = bb_stg_step_done(bb_stg_prep(s->db, "INSERT OR IGNORE INTO derived_invalidation(subject,subject_id,workspace_id,reason,entity_kind,entity_id,invalidated_ms)"
+                                                 " SELECT 'approval', a.id, a.workspace_id, 'payload_purged', 'content_item', a.content_id, ?3 FROM approval a WHERE "
+                                                 ELIGIBLE_CONTENT("a.content_id"), "IiI", cutoff_ms, local, now));
+        if (!rc) rc = bb_stg_step_done(bb_stg_prep(s->db, "INSERT OR IGNORE INTO derived_invalidation(subject,subject_id,workspace_id,reason,entity_kind,entity_id,invalidated_ms)"
+                                                          " SELECT 'content_ref', r.id, r.workspace_id, 'payload_purged', 'content_item', r.content_id, ?3 FROM content_ref r WHERE "
+                                                          ELIGIBLE_CONTENT("r.content_id"), "IiI", cutoff_ms, local, now));
+        if (!rc) rc = bb_stg_step_done(bb_stg_prep(s->db, "UPDATE content_revision_meta SET payload_purged=1, purged_ms=?3 WHERE payload_purged=0 AND "
+                                                          ELIGIBLE_CONTENT("content_revision_meta.content_id"), "IiI", cutoff_ms, local, now));
+        if (!rc) bbf_crash_point("storage.purge.legacy_marked");
+        if (!rc) rc = bb_stg_step_done(bb_stg_prep(s->db, "UPDATE content_revision SET snapshot='{\"purged\":true}' WHERE snapshot IS NOT '{\"purged\":true}'"
+                                                          " AND EXISTS (SELECT 1 FROM content_revision_meta m WHERE m.content_id=content_revision.content_id"
+                                                          " AND m.rev=content_revision.rev AND m.payload_purged=1)", ""));
+        if (!rc) n += sqlite3_changes(s->db);
+#undef ELIGIBLE_CONTENT
+    }
+    if (!rc) bbf_crash_point("storage.purge.before_commit");
     if (rc) rc = bb_stg_map(s->db, rc, err, "purge");
     if (!rc && purged) *purged = n;
     return bb_stg_wend(s, rc, err);

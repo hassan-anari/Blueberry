@@ -216,6 +216,17 @@ char *bbf_content_revisions_json(bbf_store *s, const bbf_scope *sc, const char *
 }
 
 /* ---------------------------------------------------------------- approvals (exact revision binding) */
+/* m0006 (O-2): a revision whose payload was purged takes no new approval or reference */
+static int purged_rev(bbf_store *s, const char *content_id, int64_t rev) {
+    sqlite3_stmt *st;
+    int p = 0;
+    if (s->schema < 6) return 0;
+    st = bb_stg_prep(s->db, "SELECT 1 FROM content_revision_meta WHERE content_id=? AND rev=? AND payload_purged=1", "sI", content_id, rev);
+    p = st && sqlite3_step(st) == SQLITE_ROW;
+    sqlite3_finalize(st);
+    return p;
+}
+
 int bbf_approval_grant(bbf_store *s, const bbf_scope *sc, const char *content_id, int64_t content_rev, const char *approver,
                       char out_id[37], bbf_error *err) {
     int rc;
@@ -226,6 +237,7 @@ int bbf_approval_grant(bbf_store *s, const bbf_scope *sc, const char *content_id
         return bbf_err(err, BBF_E_ARG, "storage", "invalid approval");
     rc = locate(s, sc, "content_item", content_id, err);
     if (rc) return rc;
+    if (purged_rev(s, content_id, content_rev)) return bbf_err(err, BBF_E_STATE, "storage", "revision payload was purged: it cannot be approved");
     if (bb_stg_uuid(out_id)) return bbf_err(err, BBF_E_INTERNAL, "storage", "no OS randomness for ids");
     rc = bb_stg_wbegin(s, err);
     if (rc) return rc;
@@ -302,6 +314,7 @@ int bbf_content_ref_add(bbf_store *s, const bbf_scope *sc, const char *content_i
         return bbf_err(err, BBF_E_ARG, "storage", "invalid reference");
     rc = locate(s, sc, "content_item", content_id, err);
     if (rc) return rc;
+    if (purged_rev(s, content_id, content_rev)) return bbf_err(err, BBF_E_STATE, "storage", "revision payload was purged: it takes no new reference");
     if (bb_stg_uuid(out_id)) return bbf_err(err, BBF_E_INTERNAL, "storage", "no OS randomness for ids");
     rc = bb_stg_wbegin(s, err);
     if (rc) return rc;

@@ -206,6 +206,10 @@ static const char *const M0006_UP[] = {
 "CREATE TRIGGER entity_head_binds_content_upd AFTER UPDATE OF rev, sha256 ON entity_head WHEN NEW.kind = 'content_item' BEGIN"
 "  UPDATE content_revision_meta SET entity_rev = NEW.rev, entity_sha256 = NEW.sha256 WHERE content_id = NEW.id"
 "    AND rev = (SELECT c.rev FROM content_item c WHERE c.id = NEW.id) AND entity_rev IS NULL; END;\n",
+"CREATE TRIGGER content_item_no_resurrection_after_purge BEFORE UPDATE OF deleted_ms ON content_item"
+"  WHEN OLD.deleted_ms IS NOT NULL AND NEW.deleted_ms IS NULL"
+"    AND EXISTS (SELECT 1 FROM content_revision_meta m WHERE m.content_id = OLD.id AND m.payload_purged = 1) BEGIN"
+"  SELECT RAISE(ABORT, 'purged content is never resurrected'); END;\n",
 /* ---- O-3: an approval binds the entity RevisionRef of the content revision it approves (frozen at grant) */
 "CREATE TABLE approval_binding("
 "  approval_id TEXT PRIMARY KEY REFERENCES approval(id),"

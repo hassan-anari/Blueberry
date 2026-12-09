@@ -194,6 +194,17 @@ int bbf_outbox_ack(bbf_store *s, const bbf_scope *sc, const char *op_id, int64_t
     rc = bb_stg_wbegin(s, err);
     if (rc) return rc;
     rc = op_state(s, sc, op_id, state, &rev, err);
+    if (!rc && s->schema >= BB_STG_SCHEMA_SYNC) {
+        /* O-4: once the workspace is linked to Phase 03 sync, an op with a revision identity is a synced op and is
+         * acknowledged only through the exact path with both acked_rev and acked_sha256 (bb_outbox_ack_exact /
+         * bb_sync_push_result). This legacy entry point keeps serving legacy-only use: ops without revision identity, and the
+         * Phase 02 transport of a local (never linked) workspace, whose wire carries no digest. */
+        sqlite3_stmt *k = bb_stg_prep(s->db, "SELECT o.op_kind IS NOT NULL AND EXISTS (SELECT 1 FROM sync_state y WHERE y.workspace_id=o.workspace_id"
+                                             " AND y.link_state <> 'local') FROM pending_operation o WHERE o.op_id=?", "s", op_id);
+        if (k && sqlite3_step(k) == SQLITE_ROW && sqlite3_column_int(k, 0))
+            rc = bbf_err(err, BBF_E_STATE, "storage", "revision-aware operation: acknowledge with its exact revision and digest");
+        sqlite3_finalize(k);
+    }
     if (!rc && acked_rev != rev)
         rc = bbf_err(err, BBF_E_CONFLICT, "storage", "ack for rev %lld does not match operation rev %lld", (long long)acked_rev, (long long)rev);
     if (!rc && strcmp(state, "in_flight") != 0 && strcmp(state, "unknown") != 0)

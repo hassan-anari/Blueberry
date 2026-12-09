@@ -139,6 +139,13 @@ int bb_conflict_resolve(bbf_store *s, const bbf_scope *sc, const char *conflict_
 int bb_sync_cache_entity(bbf_store *s, const char *entity_json, bbf_error *err);
 /* blocked -> pending (Phase 03 transition): the blocking cause (approval, dependency, earlier op) was cleared */
 int bb_outbox_unblock(bbf_store *s, const bbf_scope *sc, const char *op_id, bbf_error *err);
+/* O-4 exact ACK for a revision-aware op (in_flight or unknown -> succeeded): acked_rev AND acked_sha256 must equal the op's
+ * revision identity (acked_sha256 NULL, or the tombstone digest, only for a delete). Mismatch: BBF_E_CONFLICT and nothing
+ * changes (the caller treats the outcome as unknown and reconciles). A repeat of the same exact ACK is BBF_OK. Legacy-only
+ * use keeps bbf_outbox_ack (ops without revision identity; Phase 02 transport of a never-linked workspace); it refuses
+ * revision-aware ops of a linked workspace. server_seq 0 = not reported. */
+int bb_outbox_ack_exact(bbf_store *s, const bbf_scope *sc, const char *op_id, int64_t acked_rev, const char *acked_sha256, int64_t server_seq,
+                        bbf_error *err);
 
 /* ---------------------------------------------------------------- pull (SPEC §4.7) */
 /* applies one ChangesResponse page (verbatim JSON) and stores next_cursor in the SAME transaction. Per item: reader

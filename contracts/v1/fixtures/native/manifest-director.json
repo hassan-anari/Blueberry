@@ -11,11 +11,12 @@
   {
    "id": "director@1",
    "table_abi": 1,
-   "table_min_size": 40,
-   "features": [
-    "scene_validate",
-    "preview_png",
-    "glb_import"
+   "table_min_size": 32,
+   "features": [],
+   "operations": [
+    "validate_scene",
+    "render_preview",
+    "export_shot_list"
    ]
   }
  ],

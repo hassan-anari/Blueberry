@@ -1,5 +1,5 @@
 {
- "_note": "Each stream is parsed whole and in several chunk sizes (1 byte splits every UTF-8 sequence and CRLF). result: ok | gap | malformed | reset | invalid_utf8 | oversized. A gap/malformed/reset stops applying; the client re-reads the snapshot and resubscribes with Last-Event-ID = snapshot seq.",
+ "_note": "Each stream is parsed whole and in several chunk sizes (1 byte splits every UTF-8 sequence and CRLF). result: ok | gap | malformed | reset | unsupported | invalid_utf8 | oversized. A structurally valid envelope of an unknown type advances the seq and is ignored (unsupported when must_understand). A gap/malformed/reset stops applying and starts scope recovery (fixtures/sse/recovery.json); run streams re-read GET run and resubscribe with its last_event_seq.",
  "streams": [
   {
    "file": "ok-scope-heartbeats.sse",
@@ -141,8 +141,11 @@
    "stream": "scope:6f1c2a4e-8b7d-4c3e-9a21-5d4e3f2a1b0c",
    "last_seq": 0,
    "expect": {
-    "result": "malformed",
-    "applied": []
+    "result": "ok",
+    "applied": [],
+    "ignored": [
+     1
+    ]
    }
   },
   {
@@ -183,6 +186,95 @@
     "result": "ok",
     "applied": [
      1
+    ]
+   }
+  },
+  {
+   "file": "unknown-event-then-known.sse",
+   "stream": "scope:6f1c2a4e-8b7d-4c3e-9a21-5d4e3f2a1b0c",
+   "last_seq": 0,
+   "expect": {
+    "result": "ok",
+    "applied": [
+     1,
+     3
+    ],
+    "ignored": [
+     2
+    ]
+   }
+  },
+  {
+   "file": "unknown-event-must-understand.sse",
+   "stream": "scope:6f1c2a4e-8b7d-4c3e-9a21-5d4e3f2a1b0c",
+   "last_seq": 0,
+   "expect": {
+    "result": "unsupported",
+    "applied": [
+     1
+    ],
+    "ignored": [
+     2
+    ]
+   }
+  },
+  {
+   "file": "unknown-event-replayed-is-duplicate.sse",
+   "stream": "scope:6f1c2a4e-8b7d-4c3e-9a21-5d4e3f2a1b0c",
+   "last_seq": 7,
+   "expect": {
+    "result": "ok",
+    "applied": [
+     8
+    ],
+    "duplicates": [
+     7
+    ]
+   }
+  },
+  {
+   "file": "unknown-event-structurally-invalid.sse",
+   "stream": "scope:6f1c2a4e-8b7d-4c3e-9a21-5d4e3f2a1b0c",
+   "last_seq": 0,
+   "expect": {
+    "result": "malformed",
+    "applied": [
+     1
+    ]
+   }
+  },
+  {
+   "file": "unknown-member-in-known-event.sse",
+   "stream": "scope:6f1c2a4e-8b7d-4c3e-9a21-5d4e3f2a1b0c",
+   "last_seq": 0,
+   "expect": {
+    "result": "ok",
+    "applied": [
+     1
+    ]
+   }
+  },
+  {
+   "file": "brand-stream-gap-free.sse",
+   "stream": "scope:6f1c2a4e-8b7d-4c3e-9a21-5d4e3f2a1b0c:1a2b3c4d-5e6f-4a1b-8c2d-3e4f5a6b7c8d",
+   "last_seq": 0,
+   "expect": {
+    "result": "ok",
+    "applied": [
+     1,
+     2
+    ]
+   }
+  },
+  {
+   "file": "sync-seq-is-not-event-seq.sse",
+   "stream": "scope:6f1c2a4e-8b7d-4c3e-9a21-5d4e3f2a1b0c",
+   "last_seq": 0,
+   "expect": {
+    "result": "ok",
+    "applied": [
+     1,
+     2
     ]
    }
   }

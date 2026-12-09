@@ -1,0 +1,11 @@
+{
+ "schema": "blueberry.engine_request.v1",
+ "request_id": "8d9e0f1a-2b3c-4d8e-8f9a-0b1c2d3e4f60",
+ "capability": "asr@1",
+ "operation": "list_models",
+ "input": {
+  "schema": "blueberry.asr_list_models_request.v1",
+  "language": "fa"
+ },
+ "deadline_ms": 600000
+}

@@ -17,12 +17,14 @@
     "confidence",
     "cancel",
     "progress"
+   ],
+   "operations": [
+    "transcribe",
+    "list_models"
    ]
   }
  ],
- "requires": [
-  "media@1"
- ],
+ "requires": [],
  "optional_packages": [
   {
    "package_id": "bb.asr.fa.zipformer-small",

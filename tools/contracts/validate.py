@@ -132,6 +132,10 @@ def check_openapi(c):
                         r = doc["components"]["responses"][resp["$ref"].split("/")[-1]] if "$ref" in resp else resp
                         ck.ok(list(r["content"]) == ["application/problem+json"], f"{op['operationId']} {status}: not problem+json")
         ck.ok(len(ids) == len(set(ids)), "duplicate operationId")
+        spec = (CONTRACT / "SPEC.md").read_text()
+        m = re.search(r"(\d+) paths, (\d+) HTTP operations", spec)
+        ck.ok(m is not None and (int(m.group(1)), int(m.group(2))) == (len(doc["paths"]), len(ids)),
+              f"SPEC.md must state '{len(doc['paths'])} paths, {len(ids)} HTTP operations'")
         for path, ref in walk_refs(doc):
             if ref.startswith("../schemas/"):
                 file, _, frag = ref[len("../schemas/"):].partition("#")
@@ -158,6 +162,13 @@ def check_catalogue(c):
         for k, v in limits.items():
             ck.ok(0 < v["default"] <= v["ceiling"], f"limit {k}: default must be in (0, ceiling]")
         ck.ok(limits["agent.tool_calls_per_turn"]["default"] == 6, "BE-011 six tool calls per turn")
+        approved = {"retention.account_deletion_grace_days": 14, "retention.tombstone_payload_days": 30,
+                    "retention.unreferenced_object_days": 7, "retention.backup_days": 35}
+        for k, v in approved.items():
+            ck.ok(limits.get(k, {}).get("default") == v, f"approved retention default {k} = {v}")
+        rp = load_json(CONTRACT / "policy" / "limits.v1.json")["retention_policy"]
+        ck.ok({"conversation_history", "approved_memory", "derived_retrieval_data", "revision_evidence", "export"} <= set(rp), "retention policy statements")
+        ck.ok(not re.search(r"\b(14|35)[ -]day", (CONTRACT / "SPEC.md").read_text()), "SPEC.md repeats retention numbers instead of naming retention.* keys")
         ck.ok(limits["agent.generating_runs_per_branch"]["ceiling"] == 1, "one generating run per branch")
         kinds = enum_at(c, "common.v1.json#/$defs/EntityKind")
         server = enum_at(c, "common.v1.json#/$defs/ServerEntityKind")
@@ -256,8 +267,14 @@ def check_isolation(c):
                   {m["tenant_id"] for m in actors[case["actor"]]["memberships"]} for case in fx["cases"]), "403 only for visible resources")
 
 
+OUTBOX_AFTER_RECONCILE = {"applied": "succeeded", "superseded": "conflict", "indeterminate": "conflict", "not_applied": "pending", "in_progress": "unknown"}
+
+
 def check_sync(c):
     with Check("sync") as ck:
+        sm = load_json(CONTRACT / "policy" / "state-machines.v1.json")["machines"]["outbox_op"]
+        outbox_moves = {(t["from"], t["to"]) for t in sm["transitions"]}
+        ck.ok(set(OUTBOX_AFTER_RECONCILE) == set(refmodel._enum(c, "sync.v1.json", "ReconcileState")), "every reconcile state has an outbox action")
         files = sorted((CONTRACT / "fixtures" / "sync").glob("*.json"))
         ck.ok(len(files) >= 8, "at least 8 sync scenarios")
         resp_v = c.ref_validator("sync.v1.json#/$defs/PushResponse")
@@ -268,7 +285,7 @@ def check_sync(c):
             for ws, tenant in sc["links"].items():
                 srv.link(ws, tenant)
             for i, step in enumerate(sc["steps"]):
-                actor = sc["actors"][step["actor"]]
+                actor = sc["actors"].get(step.get("actor"))
                 tag = f"{f.name} step {i} ({step['do']})"
                 if step["do"] == "push":
                     errs = [e.message for e in req_v.iter_errors(step["request"])] + semantic_errors("PushRequest", step["request"])
@@ -296,8 +313,34 @@ def check_sync(c):
                     else:
                         ck.ok(body["code"] == step["expect"]["code"], f"{tag}: code {body['code']}")
                 elif step["do"] == "reconcile":
-                    out = srv.reconcile(actor, step["device_id"], step["keys"])
-                    ck.ok([r["state"] for r in out["results"]] == step["expect"], f"{tag}: reconcile {out}")
+                    rq = step["request"]
+                    errs = [e.message for e in c.ref_validator("sync.v1.json#/$defs/ReconcileRequest").iter_errors(rq)]
+                    ck.ok(not errs, f"{tag}: reconcile request invalid {errs[:2]}")
+                    out = srv.reconcile(actor, rq["device_id"], rq["ops"], rq["workspace_id"])
+                    ck.ok(not list(c.ref_validator("sync.v1.json#/$defs/ReconcileResponse").iter_errors(out)), f"{tag}: reconcile response schema")
+                    ck.ok([r["state"] for r in out["results"]] == step["expect"], f"{tag}: reconcile {[r['state'] for r in out['results']]}")
+                    for want, got in zip(step.get("expect_detail", []), out["results"]):
+                        for k, v in want.items():
+                            g = got.get(k)
+                            if isinstance(v, dict) and isinstance(g, dict):
+                                ck.ok(all(g.get(kk) == vv for kk, vv in v.items()), f"{tag}: {k}={g} expected {v}")
+                            else:
+                                ck.ok(g == v, f"{tag}: {k}={g!r} expected {v!r}")
+                    for qry, got in zip(rq["ops"], out["results"]):
+                        if got["state"] == "applied":
+                            ck.ok(got["acked_rev"] == qry["entity_rev"] and got["acked_sha256"] == qry["sha256"], f"{tag}: reconcile ACK not exact")
+                        frm, to = "unknown", OUTBOX_AFTER_RECONCILE[got["state"]]
+                        ck.ok(to == "unknown" or (frm, to) in outbox_moves, f"{tag}: outbox {frm}->{to} not allowed")
+                        ck.ok(to != "pending" or (got["state"] == "not_applied" and got["evidence"] == "revision_history"),
+                              f"{tag}: an op may become pending again only on proven not_applied")
+                elif step["do"] == "expire_idempotency":
+                    srv.expire_idempotency(actor, step["device_id"], step.get("keys"))
+                elif step["do"] == "purge_payloads":
+                    srv.purge_payloads(step["entity"], step["entity_id"])
+                elif step["do"] == "purge_entity":
+                    srv.purge_entity(step["entity"], step["entity_id"])
+                elif step["do"] == "begin":
+                    srv.in_progress.add((actor["account_id"], step["device_id"], step["key"]))
                 elif step["do"] == "link":
                     ck.ok(list(srv.link(step["workspace_id"], step["tenant_id"])) == step["expect"], f"{tag}: link")
 
@@ -325,7 +368,49 @@ def check_sse(c):
                 if not p.error:
                     ck.ok(cl.applied == case["expect"]["applied"], f"{tag}: applied {cl.applied}")
                     ck.ok(cl.duplicates == case["expect"].get("duplicates", []), f"{tag}: duplicates {cl.duplicates}")
+                    ck.ok(cl.ignored == case["expect"].get("ignored", []), f"{tag}: ignored {cl.ignored}")
                     ck.ok(p.comments == case["expect"].get("heartbeats", 0), f"{tag}: heartbeats {p.comments}")
+        rec = load_json(CONTRACT / "fixtures" / "sse" / "recovery.json")["scenarios"]
+        ck.ok(len(rec) >= 8, "at least 8 scope recovery scenarios")
+        for sc in rec:
+            hub = refmodel.ScopeHub(sc["workspace_id"], sc["brands"], sc["retention_events"])
+            cl = refmodel.RecoveringScopeClient(c, hub, sc["subscribe_brand"], buffer_max=sc["expect"].get("buffer_max", refmodel.LIMITS["sse.recovery_buffer_max_events"]),
+                                                attempts_max=refmodel.LIMITS["sse.recovery_attempts_max"])
+            polled = None
+            for st in sc["script"]:
+                if "server" in st:
+                    k = st["server"]
+                    if k == "change":
+                        hub.change(st["entity"], st["brand"])
+                    elif k == "job":
+                        hub.job(st["job"], st["brand"], st["state"])
+                    elif k == "future":
+                        hub.future_event(st["brand"], st["must_understand"])
+                    elif k == "reset":
+                        hub.reset(cl.stream)
+                else:
+                    k = st["client"]
+                    if k == "poll_job":
+                        polled = list(cl.poll_account_job(st["job"]))
+                    else:
+                        getattr(cl, k)()
+            for env_list in hub.streams.values():
+                seqs = [e["seq"] for e in env_list]
+                ck.ok(seqs == list(range(seqs[0], seqs[0] + len(seqs))) if seqs else True, f"recovery {sc['name']}: stream seq not gap-free")
+                for e in env_list:
+                    ck.ok(not list(c.ref_validator("events.v1.json#/$defs/Envelope").iter_errors(e)) or e["type"] not in cl.known,
+                          f"recovery {sc['name']}: server emitted an invalid envelope")
+            ex = sc["expect"]
+            ck.ok(cl.consistent() == ex["consistent"], f"recovery {sc['name']}: consistent={cl.consistent()}")
+            ck.ok(cl.recoveries == ex["recoveries"], f"recovery {sc['name']}: recoveries={cl.recoveries}")
+            ck.ok(cl.result == ex["result"] and cl.mode == ex["mode"], f"recovery {sc['name']}: result={cl.result} mode={cl.mode}")
+            if "applied_live" in ex:
+                ck.ok(cl.applied == ex["applied_live"], f"recovery {sc['name']}: applied {cl.applied}")
+            if "ignored" in ex:
+                ck.ok(cl.ignored == ex["ignored"], f"recovery {sc['name']}: ignored {cl.ignored}")
+            if "polled" in ex:
+                ck.ok(polled == ex["polled"], f"recovery {sc['name']}: polled {polled}")
+            ck.ok(cl.recoveries <= refmodel.LIMITS["sse.recovery_attempts_max"], f"recovery {sc['name']}: unbounded recovery")
         for r in cases["replay"]:
             log = refmodel.EventLog(r["first_retained"], r["last"])
             mode, ids = log.replay_from(r["last_event_id"])
@@ -344,6 +429,41 @@ def check_native(c, abi_path):
             if not errs and e.get("cross"):
                 errs = cross_native(e["cross"], doc)
             ck.ok(bool(errs) != e["valid"], f"{e['file']}: expected valid={e['valid']} ({e.get('why', '')}) {errs[:2]}")
+        # ---- per-operation contracts (C4)
+        opdoc = load_json(SCHEMAS / "native" / "operations.v1.json")
+        table = opdoc["x-operations"]
+        engine_caps = [k for k in table if k != "media@1"]
+        by_op = {}
+        for e in idx:
+            if "op" in e:
+                by_op.setdefault(e["op"], set()).add((e["role"], e["valid"]))
+        for cap in engine_caps:
+            for op, d in table[cap]["operations"].items():
+                key = f"{cap}/{op}"
+                ck.ok(by_op.get(key, set()) >= {("request", True), ("request", False), ("result", True), ("result", False)},
+                      f"{key}: needs a valid and an invalid request and result fixture")
+                # the envelope dispatches: an empty input for this pair must be rejected
+                probe = {"schema": "blueberry.engine_request.v1", "request_id": "8d9e0f1a-2b3c-4d8e-8f9a-0b1c2d3e4f60",
+                         "capability": cap, "operation": op, "input": {}, "deadline_ms": None}
+                ck.ok(bool(list(c.ref_validator("native/engine.v1.json#/$defs/EngineRequest").iter_errors(probe))), f"{key}: EngineRequest does not dispatch input")
+                ck.ok(d["call"].split(".")[0] in ("bbf_engine_v1", "bbf_asr_v1"), f"{key}: unknown call table")
+        bad_pair = {"schema": "blueberry.engine_request.v1", "request_id": "8d9e0f1a-2b3c-4d8e-8f9a-0b1c2d3e4f60",
+                    "capability": "render@1", "operation": "compose", "input": {}, "deadline_ms": None}
+        ck.ok(bool(list(c.ref_validator("native/engine.v1.json#/$defs/EngineRequest").iter_errors(bad_pair))), "undeclared (capability, operation) pair accepted")
+        manifests = {f.name: load_json(f) for f in sorted((CONTRACT / "fixtures" / "native").glob("manifest-*.json"))}
+        valid_manifests = {e["file"] for e in idx if e["file"].startswith("manifest-") and e["valid"]}
+        for name, m in manifests.items():
+            if name not in valid_manifests:
+                continue
+            for pr in m["provides"]:
+                cap = pr["id"]
+                ck.ok(cap in table, f"{name}: unknown capability {cap}")
+                if cap not in table:
+                    continue
+                ck.ok(set(pr["features"]) <= set(table[cap]["features"]), f"{name}: features outside {cap} vocabulary")
+                ck.ok(set(pr["operations"]) <= set(table[cap]["operations"]) and (cap == "media@1" or pr["operations"]),
+                      f"{name}: operations must be a non-empty subset of {cap}")
+            ck.ok(m["module_id"] != "bb.asr" or "media@1" not in m["requires"], f"{name}: ASR consumes host PCM and must not require media@1")
         if abi_path:
             abi = load_json(abi_path)
             ck.ok(abi["pixel_formats"] == enum_at(c, "native/media.v1.json#/$defs/PixelFormat"), "C pixel formats != schema")
@@ -351,12 +471,26 @@ def check_native(c, abi_path):
             ck.ok(abi["outbox_states"] == enum_at(c, "sync.v1.json#/$defs/OutboxState"), "bbf_storage.h BBF_OP_* != OutboxState")
             ck.ok(abi["uuid_buffer"] == 37, "UUID buffers are char[37]")
             ck.ok(abi["contract_version"] == "1.3.0", "accepted Phase 02 contract unchanged (1.3.0)")
-            api = load_json(CONTRACT / "fixtures" / "native" / "manifest-media.json")
             ck.ok(abi["api_contract"] == c.openapi["info"]["version"], "C API contract version != OpenAPI info.version")
-            manifests = [load_json(CONTRACT / "fixtures" / "native" / f) for f in ("manifest-media.json", "manifest-asr.json", "manifest-subtitle.json", "manifest-render.json", "manifest-director.json")]
-            provided = sorted(p["id"] for m in manifests for p in m["provides"])
-            ck.ok(provided == sorted(abi["capabilities"]), f"fixture manifests provide {provided}, header declares {abi['capabilities']}")
-            ck.ok(api["provides"][0]["id"] == "media@1", "media manifest")
+            ck.ok(sorted(abi["capabilities"]) == sorted(table), f"header capabilities {abi['capabilities']} != operations table {list(table)}")
+            for cap in engine_caps:
+                hdr = abi[cap.split("@")[0] + "_ops"]
+                ck.ok(hdr == list(table[cap]["operations"]), f"{cap}: header ops {hdr} != operations table")
+            ck.ok(abi["asr_pcm"] == {"sample_rate": 16000, "channels": 1, "sample_format": "f32", "max_pull_frames": 480000},
+                  f"asr@1 PCM transport {abi['asr_pcm']}")
+            hp = opdoc["$defs"]["HostPcm"]["properties"]
+            ck.ok((hp["sample_rate"]["const"], hp["channels"]["const"], hp["sample_format"]["const"]) ==
+                  (abi["asr_pcm"]["sample_rate"], abi["asr_pcm"]["channels"], abi["asr_pcm"]["sample_format"]), "HostPcm schema != C PCM constants")
+            ck.ok(abi["pointer_bits"] == 64, "manifest minimum sizes are for the x64 target (Win11 x64 primary)")
+            provided = []
+            for name, m in manifests.items():
+                for pr in m["provides"]:
+                    if pr["id"] in abi["min_sizes"]:
+                        ck.ok(pr["table_min_size"] == abi["min_sizes"][pr["id"]],
+                              f"{name}: table_min_size {pr['table_min_size']} != {pr['id']} minimum {abi['min_sizes'][pr['id']]}")
+                        if name in valid_manifests:
+                            provided.append(pr["id"])
+            ck.ok(sorted(provided) == sorted(abi["capabilities"]), f"fixture manifests provide {provided}, header declares {abi['capabilities']}")
         else:
             print("        (C ABI table comparison NOT RUN: pass --native-abi from tools/contracts/native_abi_test)")
 
@@ -375,12 +509,146 @@ def cross_native(rule, doc):
         if doc["subtitle"] and doc["subtitle"]["document_id"] != sub["document_id"]:
             return ["render: unknown subtitle document"]
         return []
-    if rule == "engine_request_input":
-        if doc["operation"] == "export":
-            v = Contract().ref_validator("native/render.v1.json#/$defs/RenderRequest")
-            return [e.message for e in v.iter_errors(doc["input"])]
-        return []
+    if rule == "engine_op":
+        errs = []
+        if doc.get("schema") == "blueberry.engine_request.v1" and doc["operation"] == "compose":
+            if doc["input"]["transcript_sha256"] != sha256_of(doc["input"]["transcript"]):
+                errs.append("compose: transcript_sha256 != SHA-256(JCS(transcript))")
+        if doc.get("schema") == "blueberry.engine_request.v1" and doc["operation"] == "export":
+            errs += cross_native("render_refs", doc["input"])
+        if doc.get("schema") == "blueberry.engine_result.v1" and doc["status"] == "BBF_OK":
+            out = doc["output"]
+            if doc["operation"] == "transcribe":
+                errs += semantic_errors("Transcript", out)
+            if doc["operation"] == "compose":
+                errs += semantic_errors("SubtitleDocument", out) + cross_native("subtitle_words_in_transcript", out)
+            if doc["operation"] in ("validate_scene",) and out["valid"] != (not out["issues"]):
+                errs.append("validate_scene: valid must equal issues == []")
+            if doc["operation"] == "import_srt":
+                errs += [f"import_srt: cue {i} ends before it starts" for i, q in enumerate(out["cues"]) if q["end_us"] < q["start_us"]]
+        return errs
     return [f"unknown cross rule {rule}"]
+
+
+def _mutations(doc):
+    """yield copies of doc with one unknown member added to every nested object (v1.x additions)"""
+    import copy as _copy
+    paths = []
+
+    def walk(n, path):
+        if isinstance(n, dict):
+            paths.append(path)
+            for k, v in n.items():
+                walk(v, path + [k])
+        elif isinstance(n, list):
+            for i, v in enumerate(n):
+                walk(v, path + [i])
+    walk(doc, [])
+    for path in paths:
+        d = _copy.deepcopy(doc)
+        node = d
+        for k in path:
+            node = node[k]
+        vals = list(node.values())
+        if vals and all(type(v) is type(vals[0]) and type(v) in (str, int) for v in vals):
+            node["x_added_in_1_1"] = vals[0]          # map-shaped object (additionalProperties schema): same value shape
+        else:
+            node["x_added_in_1_1"] = {"note": "member added in a later minor"}
+        yield path, d
+
+
+def check_compat(c):
+    with Check("compat") as ck:
+        from contractlib import _pointer_get, reader_pointer
+        r = c.reader()
+        pol = load_json(CONTRACT / "policy" / "compat.v1.json")
+        # 1. every enum in the wire schemas is classified exactly once (extensible or closed)
+        found = []
+
+        def walk(n, ptr, f):
+            if isinstance(n, dict):
+                if isinstance(n.get("enum"), list) and "/if/" not in ptr:
+                    found.append(f"{f}#{ptr}")
+                for k, v in n.items():
+                    walk(v, ptr + "/" + k, f)
+            elif isinstance(n, list):
+                for i, v in enumerate(n):
+                    walk(v, ptr + "/" + str(i), f)
+        for f in sorted(SCHEMAS.glob("*.json")):
+            walk(load_json(f), "", f.name)
+        ext = [e["pointer"] for e in pol["extensible_enums"]]
+        closed = [e["pointer"] for e in pol["closed_enums"]]
+        ck.ok(sorted(found) == sorted(ext + closed) and not set(ext) & set(closed), f"unclassified or stale enums: {sorted(set(found) ^ set(ext + closed))[:5]}")
+        # 2. the reader profile is generated: extensible enums accept a future token, closed ones do not, types still hold
+        for ptr in ext + closed:
+            v = r.ref_validator(ptr)
+            fut = "x_future_value_1_1"
+            ck.ok(bool(list(v.iter_errors(fut))) == (ptr in closed), f"{ptr}: reader acceptance of an unknown value is wrong")
+            ck.ok(bool(list(v.iter_errors(42))), f"{ptr}: reader accepts a wrong type")
+            ck.ok(bool(list(c.ref_validator(ptr).iter_errors(fut))), f"{ptr}: writer schema accepts an unknown value")
+        # 3. every valid wire example: reader accepts it, plus an unknown member at every object level; writer rejects
+        #    the root addition; removing a member the writer requires, or retyping a known member, fails the reader too
+        idx = load_json(CONTRACT / "examples" / "index.json")["examples"]
+        for e in idx:
+            if not e["valid"]:
+                continue
+            doc = load_json(CONTRACT / "examples" / e["file"])
+            if not isinstance(doc, dict):
+                continue
+            wv, rv = c.validator_for(e), r.validator_for(e)
+            ck.ok(not list(rv.iter_errors(doc)), f"{e['file']}: reader rejects a valid writer example")
+            for path, d in _mutations(doc):
+                errs = list(rv.iter_errors(d))
+                ck.ok(not errs, f"{e['file']} +member at /{'/'.join(map(str, path))}: reader rejects ({errs[0].message[:80] if errs else ''})")
+                if not path:
+                    ck.ok(bool(list(wv.iter_errors(d))), f"{e['file']}: writer accepts an unknown root member")
+            for k in list(doc):
+                d = {kk: vv for kk, vv in doc.items() if kk != k}
+                if list(wv.iter_errors(d)):
+                    ck.ok(bool(list(rv.iter_errors(d))), f"{e['file']}: reader accepts payload without required {k}")
+                if isinstance(doc[k], (str, int)) and not isinstance(doc[k], bool):
+                    d = dict(doc)
+                    d[k] = {"retyped": True}
+                    ck.ok(bool(list(rv.iter_errors(d))), f"{e['file']}: reader accepts a retyped known member {k}")
+        # 4. named positive/negative cases and the reader decisions
+        cases = load_json(CONTRACT / "fixtures" / "compat" / "cases.json")
+        ck.ok(len(cases["cases"]) >= 12, "at least 12 compat cases")
+        for cs in cases["cases"]:
+            ck.ok((not list(r.ref_validator(cs["schema"]).iter_errors(cs["doc"]))) == cs["reader_valid"], f"compat {cs['name']}: reader_valid")
+            ck.ok((not list(c.ref_validator(cs["schema"]).iter_errors(cs["doc"]))) == cs["writer_valid"], f"compat {cs['name']}: writer_valid")
+            if cs.get("what"):
+                got = refmodel.compat_action(c, cs["what"], cs["doc"])
+                ck.ok(got == cs["action"], f"compat {cs['name']}: action {got} != {cs['action']}")
+        for em in cases["emission"]:
+            ck.ok(refmodel.may_emit(em["x_since"], em["advertised"]) == em["may_emit"], f"emission {em['name']}")
+        # 5. x-since annotations never exceed their schema version
+        for uri, doc in c.docs.items():
+            ver = tuple(int(x) for x in doc["x-contract"]["version"].split("."))
+            for m in re.findall(r'"x-since": "([0-9.]+)"', json.dumps(doc)):
+                ck.ok(tuple(int(x) for x in m.split(".")) <= ver, f"{uri}: x-since {m} > schema version")
+
+
+def check_ci(c):
+    """C5: contracts-v1 trigger coverage, read from the workflow itself."""
+    with Check("ci") as ck:
+        import yaml
+        wf = yaml.safe_load((ROOT / ".github" / "workflows" / "contracts-v1.yml").read_text())
+        on = wf.get(True) or wf.get("on")
+        pr = on.get("pull_request")
+        ck.ok("pull_request" in on and "paths" not in (pr or {}) and "paths-ignore" not in (pr or {}), "pull_request must not be path-filtered (required check never stays pending)")
+        ck.ok("branches" not in (pr or {}), "pull_request runs for every base branch (main, integration/**, phase branches)")
+        push = on.get("push") or {}
+        ck.ok("paths" not in push and "paths-ignore" not in push, "push not path-filtered")
+        for b in ("main", "integration/**", "docs/backend-agent-contract-v1"):
+            glob = lambda g: re.escape(g).replace(r"\*\*", "\0").replace(r"\*", "[^/]*").replace("\0", ".*")
+            ck.ok(any(re.fullmatch(glob(p), b.replace("**", "x/y")) for p in push.get("branches", ["**"])), f"push covers {b}")
+        ck.ok("workflow_dispatch" in on, "manual dispatch")
+        ck.ok(wf.get("concurrency", {}).get("cancel-in-progress") is True, "superseded runs are cancelled")
+        text = (ROOT / ".github" / "workflows" / "contracts-v1.yml").read_text()
+        for needle in ("--require-hashes", "native_abi_test", "x86_64-w64-mingw32-gcc", "validate.py --native-abi"):
+            ck.ok(needle in text, f"workflow step missing: {needle}")
+        ck.ok(not re.search(r"uses: [^@\n]+@(?![0-9a-f]{40})", text), "actions pinned by full commit SHA")
+        ck.ok("Windows runtime" not in text or "not" in text, "Windows evidence described as cross-compilation only")
 
 
 def main():
@@ -389,7 +657,7 @@ def main():
     ap.add_argument("--report")
     a = ap.parse_args()
     c = Contract()
-    for fn in (check_schemas, check_openapi, check_catalogue, check_local_compat, check_examples, check_states, check_isolation, check_sync, check_sse):
+    for fn in (check_schemas, check_openapi, check_catalogue, check_local_compat, check_examples, check_compat, check_states, check_isolation, check_sync, check_sse, check_ci):
         fn(c)
     check_native(c, a.native_abi)
     total_fail = sum(len(r.failures) for r in RESULTS)

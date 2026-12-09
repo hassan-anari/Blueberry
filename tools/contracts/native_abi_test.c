@@ -16,6 +16,7 @@
 #define HDR(T) CT_ASSERT(T##_abi, offsetof(T, abi) == 0); CT_ASSERT(T##_size, offsetof(T, size) == 4)
 HDR(bbf_api_config); HDR(bbf_api_request); HDR(bbf_api_response); HDR(bbf_api_event);
 HDR(bbf_audio_format); HDR(bbf_audio_buffer); HDR(bbf_video_frame); HDR(bbf_media_v1); HDR(bbf_engine_v1);
+HDR(bbf_pcm_source_v1); HDR(bbf_asr_v1);
 /* fixed-width ABI types */
 CT_ASSERT(rational_size, sizeof(bbf_rational) == 8);
 CT_ASSERT(time_size, sizeof(bbf_time) == 16);
@@ -30,6 +31,13 @@ CT_ASSERT(contract_major, BBF_CONTRACT_VERSION_MAJOR == 1 && BBF_CONTRACT_VERSIO
 /* minimum table sizes are inside the struct */
 CT_ASSERT(media_min, BBF_MEDIA_V1_MIN_SIZE <= sizeof(bbf_media_v1));
 CT_ASSERT(engine_min, BBF_ENGINE_V1_MIN_SIZE <= sizeof(bbf_engine_v1));
+CT_ASSERT(asr_min, BBF_ASR_V1_MIN_SIZE <= sizeof(bbf_asr_v1));
+/* asr@1 keeps bbf_engine_v1's prefix layout */
+CT_ASSERT(asr_prefix_describe, offsetof(bbf_asr_v1, describe) == offsetof(bbf_engine_v1, describe));
+CT_ASSERT(asr_prefix_run, offsetof(bbf_asr_v1, run) == offsetof(bbf_engine_v1, run));
+CT_ASSERT(asr_prefix_free, offsetof(bbf_asr_v1, free_mem) == offsetof(bbf_engine_v1, free_mem));
+CT_ASSERT(asr_after_prefix, offsetof(bbf_asr_v1, transcribe) >= sizeof(bbf_engine_v1));
+CT_ASSERT(pcm_rate, BBF_ASR_PCM_SAMPLE_RATE == 16000 && BBF_ASR_PCM_CHANNELS == 1);
 /* response text fields can hold the wire values */
 CT_ASSERT(trace_id, sizeof(((bbf_api_response *)0)->trace_id) == 33);
 CT_ASSERT(sha_hex, sizeof(((bbf_api_response *)0)->sha256) == 65);
@@ -69,7 +77,12 @@ int main(void) {
     list("asr_ops", asr_ops, (int)(sizeof asr_ops / sizeof asr_ops[0]), 0, 1);
     list("subtitle_ops", sub_ops, (int)(sizeof sub_ops / sizeof sub_ops[0]), 0, 1);
     list("render_ops", ren_ops, (int)(sizeof ren_ops / sizeof ren_ops[0]), 0, 1);
-    list("director_ops", dir_ops, (int)(sizeof dir_ops / sizeof dir_ops[0]), 0, 0);
+    list("director_ops", dir_ops, (int)(sizeof dir_ops / sizeof dir_ops[0]), 0, 1);
+    printf("  \"min_sizes\": {\"media@1\": %u, \"asr@1\": %u, \"subtitle@1\": %u, \"render@1\": %u, \"director@1\": %u},\n",
+           (unsigned)BBF_MEDIA_V1_MIN_SIZE, (unsigned)BBF_ASR_V1_MIN_SIZE, (unsigned)BBF_ENGINE_V1_MIN_SIZE,
+           (unsigned)BBF_ENGINE_V1_MIN_SIZE, (unsigned)BBF_ENGINE_V1_MIN_SIZE);
+    printf("  \"asr_pcm\": {\"sample_rate\": %d, \"channels\": %d, \"sample_format\": \"%s\", \"max_pull_frames\": %u}\n",
+           BBF_ASR_PCM_SAMPLE_RATE, BBF_ASR_PCM_CHANNELS, smp[BBF_SAMPLE_F32], (unsigned)BBF_ASR_PCM_MAX_PULL_FRAMES);
     printf("}\n");
     return 0;
 }

@@ -45,7 +45,25 @@
     "agent.tool_calls_per_turn":           {"default": 6,         "ceiling": 20,         "unit": "calls"},
     "agent.generating_runs_per_branch":    {"default": 1,         "ceiling": 1,          "unit": "runs"},
     "agent.proposal_ttl_s":                {"default": 86400,     "ceiling": 604800,     "unit": "s"},
-    "jobs.cancel_ack_ms":                  {"default": 2000,      "ceiling": 10000,      "unit": "ms"}
+    "jobs.cancel_ack_ms":                  {"default": 2000,      "ceiling": 10000,      "unit": "ms"},
+    "jobs.poll_interval_ms":               {"default": 2000,      "ceiling": 60000,      "unit": "ms"},
+    "sse.recovery_buffer_max_events":      {"default": 1024,      "ceiling": 8192,       "unit": "events"},
+    "sse.recovery_attempts_max":           {"default": 5,         "ceiling": 10,         "unit": "attempts"},
+    "retention.account_deletion_grace_days": {"default": 14,      "ceiling": 30,         "unit": "days"},
+    "retention.tombstone_payload_days":    {"default": 30,        "ceiling": 90,         "unit": "days"},
+    "retention.unreferenced_object_days":  {"default": 7,         "ceiling": 30,         "unit": "days"},
+    "retention.backup_days":               {"default": 35,        "ceiling": 90,         "unit": "days"}
+  },
+  "retention_policy": {
+    "status": "approved for development (owner, 2026-12-09); legal/production confirmation before real user data (O-15/O-16); real multi-user deployment separately gated",
+    "windows": "retention.* limits above are the only numeric source (Backend and Storage read them; GET /capabilities advertises effective values)",
+    "conversation_history": "retained until explicit deletion by the user (no time-based expiry)",
+    "approved_memory": "retained until explicit deletion or disable by the user",
+    "derived_retrieval_data": "every deletion (entity, conversation, message, memory fact, object, artifact, account) invalidates derived retrieval data (indexes, embeddings, caches, search rows) immediately, in the same transaction as the deletion or before it is acknowledged",
+    "revision_evidence": "minimal per-revision evidence (sync.v1.json RevisionEvidence: rev, parent_rev, sha256, deleted, origin device/op, server_seq; no content) is kept for the life of the entity and survives payload purge until the entity's tombstone is purged, then a content-free purge marker remains until account deletion",
+    "account_deletion": "after retention.account_deletion_grace_days the account and all its data, evidence and markers are purged; backups expire within retention.backup_days and are never restored over a newer deletion without replaying the deletion log",
+    "rejected_or_unreferenced_objects": "purged after retention.unreferenced_object_days",
+    "export": "export of owned data stays available during the grace period and for every non-deleted account, independent of quotas"
   },
   "security_defaults": {
     "tls": "TLS 1.2+ with system certificate and host-name validation and revocation checking (hard fail); no pinning in v1, no user override.",

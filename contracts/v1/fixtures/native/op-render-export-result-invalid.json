@@ -1,0 +1,97 @@
+{
+ "schema": "blueberry.engine_result.v1",
+ "request_id": "8d9e0f1a-2b3c-4d8e-8f9a-0b1c2d3e4f60",
+ "capability": "render@1",
+ "operation": "export",
+ "status": "BBF_OK",
+ "output": {
+  "schema": "blueberry.engine_result.v1",
+  "job_id": "8d9e0f1a-2b3c-4d8e-8f9a-0b1c2d3e4f5a",
+  "status": "succeeded",
+  "output": {
+   "handle": "8d9e0f1a-2b3c-4d8e-8f9a-0b1c2d3e4f5b",
+   "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "size": 20118277,
+   "media_info": {
+    "schema": "blueberry.media_info.v1",
+    "container": "mov,mp4,m4a,3gp,3g2,mj2",
+    "duration_us": 31533333,
+    "size": 48211337,
+    "fingerprint": {
+     "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "size": 48211337
+    },
+    "video": [
+     {
+      "index": 0,
+      "codec": "h264",
+      "width": 1080,
+      "height": 1920,
+      "sar": {
+       "num": 1,
+       "den": 1
+      },
+      "rotation": 0,
+      "display_width": 1080,
+      "display_height": 1920,
+      "timebase": {
+       "num": 1,
+       "den": 15360
+      },
+      "frame_rate": {
+       "num": 30,
+       "den": 1
+      },
+      "vfr": false,
+      "start": {
+       "pts": 0,
+       "timebase": {
+        "num": 1,
+        "den": 600
+       }
+      },
+      "frame_count": null,
+      "pixel_format": "yuv420p",
+      "bit_depth": 8,
+      "color": {
+       "primaries": "bt709",
+       "transfer": "bt709",
+       "matrix": "bt709",
+       "range": "limited"
+      }
+     }
+    ],
+    "audio": [
+     {
+      "index": 1,
+      "codec": "aac",
+      "format": {
+       "sample_rate": 44100,
+       "channels": 2,
+       "sample_format": "f32p",
+       "layout": "stereo"
+      },
+      "timebase": {
+       "num": 1,
+       "den": 44100
+      },
+      "start": {
+       "pts": 0,
+       "timebase": {
+        "num": 1,
+        "den": 44100
+       }
+      }
+     }
+    ],
+    "probe": {
+     "engine": "ffmpeg-lgpl",
+     "version": "7.1"
+    }
+   }
+  },
+  "encoder_used": "h264_mf",
+  "error": null
+ },
+ "message": ""
+}

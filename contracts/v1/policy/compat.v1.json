@@ -1,0 +1,268 @@
+{
+ "x-contract": {
+  "name": "blueberry.compat",
+  "version": "1.0.0"
+ },
+ "description": "Forward compatibility within API major v1 (SPEC §1). The published schemas are WRITER schemas: what a sender emits at the schema version the receiver advertises, and what a server accepts. Readers validate inbound payloads with the READER PROFILE, which tools/contracts/contractlib.py generates from the writer schemas with exactly the rules below; there are no hand-maintained reader schemas.",
+ "reader_profile": {
+  "scope": "schemas/*.v1.json (wire API). schemas/native/* are versioned by capability id (media@1 ...) and validated strictly by the host.",
+  "rules": [
+   "drop additionalProperties:false (unknown object members are accepted and ignored)",
+   "oneOf -> anyOf (open objects may match more than one branch; readers dispatch on the declared discriminator)",
+   "each enum listed in extensible_enums -> any token matching token_pattern (enums inside if-conditions are discriminators and stay as written)",
+   "everything else unchanged: required members, types, formats, patterns, bounds, const values (schema_version, paid_fallback false, discriminators) and closed enums"
+  ],
+  "token_pattern": "^[a-z][a-z0-9_.]{0,63}$"
+ },
+ "unknown_members": "Ignored by readers. Entity data is hashed (sha256 = SHA-256(JCS(data))): a reader MUST keep data verbatim, including members it does not know, and build an update from the stored document, never by re-serialising its own model.",
+ "unprocessable_item": "A payload or item that fails the reader profile is handled per context, never by guessing: push result item -> op outcome unknown -> reconcile; change item -> quarantined unapplied; SSE envelope -> malformed (stop, recover); block -> 'unavailable'; proposal -> unsupported, approve disabled.",
+ "emission": "Clients emit only members and values whose x-since (absent = 1.0.0) is <= the version the server advertises for that schema in GET /capabilities (schemas). Within v1 a newer member is always optional for older readers; behaviour an older reader must not ignore is signalled only by must_understand events or a new major.",
+ "extensible_enums": [
+  {
+   "pointer": "agent.v1.json#/$defs/AgentCapabilities/properties/modes/items",
+   "fallback": "ignore the mode (never emitted)"
+  },
+  {
+   "pointer": "agent.v1.json#/$defs/AgentCapabilities/properties/state",
+   "fallback": "disabled"
+  },
+  {
+   "pointer": "agent.v1.json#/$defs/Artifact/properties/status",
+   "fallback": "unavailable (no download)"
+  },
+  {
+   "pointer": "agent.v1.json#/$defs/ArtifactKind",
+   "fallback": "opaque artifact: metadata and download intent only"
+  },
+  {
+   "pointer": "agent.v1.json#/$defs/Block/allOf/2/then/properties/payload/properties/status",
+   "fallback": "treat as unavailable (no open/download)"
+  },
+  {
+   "pointer": "agent.v1.json#/$defs/Block/allOf/3/then/properties/payload/properties/provenance",
+   "fallback": "display as a generic source"
+  },
+  {
+   "pointer": "agent.v1.json#/$defs/Block/allOf/4/then/properties/payload/properties/status",
+   "fallback": "unknown"
+  },
+  {
+   "pointer": "agent.v1.json#/$defs/BlockKind",
+   "fallback": "render fallback_text; a block with required=true and no fallback_text renders as 'unavailable'; never executed"
+  },
+  {
+   "pointer": "agent.v1.json#/$defs/BlockState",
+   "fallback": "treat as partial (display only)"
+  },
+  {
+   "pointer": "agent.v1.json#/$defs/MemoryFact/properties/origin",
+   "fallback": "display as imported"
+  },
+  {
+   "pointer": "agent.v1.json#/$defs/MemoryStatus",
+   "fallback": "disabled (not shown as approved)"
+  },
+  {
+   "pointer": "agent.v1.json#/$defs/MessageStatus",
+   "fallback": "non-final: show as pending and refresh the message snapshot"
+  },
+  {
+   "pointer": "agent.v1.json#/$defs/ProposalState",
+   "fallback": "not actionable (approve/reject disabled) until refreshed"
+  },
+  {
+   "pointer": "agent.v1.json#/$defs/ProviderError/properties/effect",
+   "fallback": "unknown (reconcile before retry)"
+  },
+  {
+   "pointer": "agent.v1.json#/$defs/ProviderErrorClass",
+   "fallback": "unknown"
+  },
+  {
+   "pointer": "agent.v1.json#/$defs/QuotaState/properties/name",
+   "fallback": "display generic quota"
+  },
+  {
+   "pointer": "agent.v1.json#/$defs/Role",
+   "fallback": "render as a non-actionable system_notice"
+  },
+  {
+   "pointer": "agent.v1.json#/$defs/RunState",
+   "fallback": "unknown (non-terminal): poll GET /agent/runs/{id}; no action buttons"
+  },
+  {
+   "pointer": "agent.v1.json#/$defs/SendAccepted/properties/status",
+   "fallback": "queued"
+  },
+  {
+   "pointer": "agent.v1.json#/$defs/Usage/properties/cost_state",
+   "fallback": "unknown (never zero)"
+  },
+  {
+   "pointer": "common.v1.json#/$defs/CalendarSystem",
+   "fallback": "gregorian (display only)"
+  },
+  {
+   "pointer": "common.v1.json#/$defs/ErrorCode",
+   "fallback": "classify by Problem.status and Problem.retryable; never treat as success"
+  },
+  {
+   "pointer": "common.v1.json#/$defs/ServerEntityKind",
+   "fallback": "display as unknown resource; no action"
+  },
+  {
+   "pointer": "common.v1.json#/$defs/TextDirection",
+   "fallback": "auto"
+  },
+  {
+   "pointer": "domain.v1.json#/$defs/Account/properties/status",
+   "fallback": "restricted: read-only, no effects, re-read /me"
+  },
+  {
+   "pointer": "domain.v1.json#/$defs/AssetData/properties/kind",
+   "fallback": "other"
+  },
+  {
+   "pointer": "domain.v1.json#/$defs/CalendarEntryData/properties/kind",
+   "fallback": "custom (display only; data kept verbatim)"
+  },
+  {
+   "pointer": "domain.v1.json#/$defs/Capabilities/properties/features/additionalProperties",
+   "fallback": "disabled"
+  },
+  {
+   "pointer": "domain.v1.json#/$defs/Capabilities/properties/registration",
+   "fallback": "closed"
+  },
+  {
+   "pointer": "domain.v1.json#/$defs/ContentFormat",
+   "fallback": "undecided (display only; data kept verbatim)"
+  },
+  {
+   "pointer": "domain.v1.json#/$defs/ContentStage",
+   "fallback": "read-only unknown stage: data kept verbatim, stage transitions disabled"
+  },
+  {
+   "pointer": "domain.v1.json#/$defs/DeletionRequest/properties/state",
+   "fallback": "display; re-read before any action"
+  },
+  {
+   "pointer": "domain.v1.json#/$defs/Device/properties/platform",
+   "fallback": "display as other"
+  },
+  {
+   "pointer": "domain.v1.json#/$defs/DocumentKind",
+   "fallback": "opaque read-only document (data kept verbatim)"
+  },
+  {
+   "pointer": "domain.v1.json#/$defs/JobState",
+   "fallback": "unknown (non-terminal): poll GET /jobs/{id}"
+  },
+  {
+   "pointer": "domain.v1.json#/$defs/ObjectState",
+   "fallback": "not ready: no download intent"
+  },
+  {
+   "pointer": "domain.v1.json#/$defs/PlanData/properties/status",
+   "fallback": "read-only unknown status"
+  },
+  {
+   "pointer": "domain.v1.json#/$defs/PublicationRef/properties/state",
+   "fallback": "unknown: no publication actions"
+  },
+  {
+   "pointer": "domain.v1.json#/$defs/Tenant/properties/kind",
+   "fallback": "display only (authorisation is server-side)"
+  },
+  {
+   "pointer": "domain.v1.json#/$defs/WorkspaceLink/properties/state",
+   "fallback": "unlinked: pause sync for the workspace"
+  },
+  {
+   "pointer": "events.v1.json#/$defs/EventType",
+   "fallback": "advance seq and ignore (must_understand false) or degrade the stream (must_understand true)"
+  },
+  {
+   "pointer": "events.v1.json#/$defs/StepEvent/properties/status",
+   "fallback": "pending (display only)"
+  },
+  {
+   "pointer": "events.v1.json#/$defs/StreamReset/properties/reason",
+   "fallback": "still a reset: run snapshot recovery"
+  },
+  {
+   "pointer": "events.v1.json#/$defs/ToolEvent/properties/status",
+   "fallback": "unknown"
+  },
+  {
+   "pointer": "sync.v1.json#/$defs/Blocked/properties/reason",
+   "fallback": "keep blocked; retry after the next successful sync cycle"
+  },
+  {
+   "pointer": "sync.v1.json#/$defs/Conflict/properties/reason",
+   "fallback": "generic conflict for the user (OV-04); never overwrite"
+  },
+  {
+   "pointer": "sync.v1.json#/$defs/ReconcileResult/allOf/0/then/properties/evidence",
+   "fallback": "none"
+  },
+  {
+   "pointer": "sync.v1.json#/$defs/ReconcileResult/properties/evidence",
+   "fallback": "none"
+  },
+  {
+   "pointer": "sync.v1.json#/$defs/ReconcileState",
+   "fallback": "indeterminate (never resend)"
+  }
+ ],
+ "closed_enums": [
+  {
+   "pointer": "agent.v1.json#/$defs/MemoryWrite/properties/status",
+   "on_unknown": "request only"
+  },
+  {
+   "pointer": "agent.v1.json#/$defs/ProposalDecision/properties/decision",
+   "on_unknown": "request only; security"
+  },
+  {
+   "pointer": "agent.v1.json#/$defs/ProposalOp/properties/op",
+   "on_unknown": "effect semantics: unknown op -> whole proposal shown as unsupported, approve disabled"
+  },
+  {
+   "pointer": "agent.v1.json#/$defs/SendMessage/properties/context/properties/planning_period/oneOf/0",
+   "on_unknown": "request only (server validates strictly)"
+  },
+  {
+   "pointer": "agent.v1.json#/$defs/SendMessage/properties/mode",
+   "on_unknown": "request only"
+  },
+  {
+   "pointer": "common.v1.json#/$defs/EntityKind",
+   "on_unknown": "unknown kind -> change item quarantined unapplied (raw kept, cursor advances, applied after client update)"
+  },
+  {
+   "pointer": "common.v1.json#/$defs/Locale",
+   "on_unknown": "owner policy FA/EN; unknown -> entity quarantined unapplied"
+  },
+  {
+   "pointer": "domain.v1.json#/$defs/ObjectPurpose",
+   "on_unknown": "consent binding: request only"
+  },
+  {
+   "pointer": "domain.v1.json#/$defs/Role",
+   "on_unknown": "security: unknown role -> membership treated as no access"
+  },
+  {
+   "pointer": "domain.v1.json#/$defs/TransferTarget/properties/method",
+   "on_unknown": "effect semantics: unknown method -> abort transfer"
+  },
+  {
+   "pointer": "sync.v1.json#/$defs/OpKind",
+   "on_unknown": "effect semantics"
+  },
+  {
+   "pointer": "sync.v1.json#/$defs/OutboxState",
+   "on_unknown": "local only, never on the wire"
+  }
+ ]
+}

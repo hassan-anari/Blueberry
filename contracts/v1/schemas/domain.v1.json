@@ -1428,7 +1428,8 @@
       {
        "type": "null"
       }
-     ]
+     ],
+     "description": "null for account-level jobs (account export). They appear on no event stream and are observed by polling GET /jobs/{job_id} (honour Retry-After; default jobs.poll_interval_ms)."
     },
     "state": {
      "$ref": "#/$defs/JobState"
@@ -1496,9 +1497,10 @@
       }
      ]
     },
-    "last_event_seq": {
+    "version": {
      "type": "integer",
-     "minimum": 0
+     "minimum": 1,
+     "description": "Monotonic per job, +1 on every persisted change. A reader applies a job snapshot or job.updated only if version > the version it holds, so applying an event already reflected in a snapshot is a no-op."
     }
    },
    "additionalProperties": false,
@@ -1510,9 +1512,9 @@
     "created_at",
     "updated_at",
     "finished_at",
-    "last_event_seq"
+    "version"
    ],
-   "description": "Durable server job (PostgreSQL). Distinct from process-local bbf_jobs ids (uint64), which never leave the desktop."
+   "description": "Durable server job (PostgreSQL). Distinct from process-local bbf_jobs ids (uint64), which never leave the desktop. Scoped jobs emit job.updated on scope:<workspace_id> and scope:<workspace_id>:<brand_id>; account-level jobs (scope null) are polled."
   },
   "ObjectPurpose": {
    "type": "string",

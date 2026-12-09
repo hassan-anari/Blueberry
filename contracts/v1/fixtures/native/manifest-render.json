@@ -11,12 +11,13 @@
   {
    "id": "render@1",
    "table_abi": 1,
-   "table_min_size": 40,
+   "table_min_size": 32,
    "features": [
     "h264",
-    "hw_encode",
-    "burn_in",
-    "verify_by_decode"
+    "hw_encode"
+   ],
+   "operations": [
+    "export"
    ]
   }
  ],

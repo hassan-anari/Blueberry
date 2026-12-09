@@ -11,10 +11,11 @@
   {
    "id": "media@1",
    "table_abi": 1,
-   "table_min_size": 40,
+   "table_min_size": 64,
    "features": [
     "probe"
-   ]
+   ],
+   "operations": []
   }
  ],
  "requires": [],

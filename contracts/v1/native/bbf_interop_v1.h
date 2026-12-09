@@ -4,8 +4,11 @@
  * module ABI 1 (include/bbf/bbf_module.h): one exported bbf_module_entry, capability tables "<name>@<major>" returned by
  * query(), {abi,size} headers, append-only growth, memory released by the providing module's free_mem. Nothing here
  * changes bbf_module.h, the package manager, trust policy or the capability registry (bbf_caps.h).
- * Capability ids: media@1 (probe/decode/resample, struct tables below), and asr@1, subtitle@1, render@1, director@1
- * (all bbf_engine_v1: JSON request/result validated against contracts/v1/schemas/native/ schemas).
+ * Capability ids: media@1 (probe/decode/resample, struct table bbf_media_v1), asr@1 (bbf_asr_v1: bbf_engine_v1 layout plus
+ * transcribe() over host-supplied PCM), subtitle@1, render@1, director@1 (bbf_engine_v1). Every JSON request/result is
+ * validated against schemas/native/engine.v1.json, which dispatches (capability, operation) to operations.v1.json.
+ * Phase placement: Director/3D Phase 05; Media/ASR/Subtitle/Render Phase 06 (isolated development earlier against these
+ * declarations and fixtures/native; nothing is enabled before N-12 and the interop CR).
  *
  * Common rules (SPEC.md §9):
  *   Time        Media positions in JSON: int64 microseconds. Frame-exact times: bbf_time {pts, timebase}; never floats.
@@ -108,11 +111,49 @@ typedef struct bbf_engine_v1 {
     void (*free_mem)(void *p);
 } bbf_engine_v1;
 
-/* minimum sizes the host accepts (bbf_cap_table_check) */
+/* asr@1 PCM transport (architecture decision, Phase 02.5): the HOST decodes the source with media@1
+ * (read_audio with want = {16000 Hz, 1 channel, BBF_SAMPLE_F32}) and lends the samples to the ASR engine through a bounded
+ * pull source. The ASR engine never opens media files and never embeds a demuxer/decoder (no FFmpeg inside ASR); the
+ * recording is never required to be resident in memory.
+ *   Ownership  bbf_pcm_source_v1 and ctx are host-owned and valid only during transcribe(). dst is engine-owned; read()
+ *              copies into it, so no sample memory crosses the boundary by pointer and nothing is released.
+ *   Bounds     max_frames <= BBF_ASR_PCM_MAX_PULL_FRAMES (30 s); the host decodes at most one pull ahead.
+ *   Threading  read() is called only on the thread running transcribe(), never after transcribe() returns; it may block
+ *              while the host decodes.
+ *   Cancel     the engine checks progress->cancel between pulls and at least every 250 ms; read() returns BBF_CANCELLED
+ *              once the host cancelled, and the engine then returns BBF_CANCELLED with no result.
+ *   End/error  BBF_OK with *got == 0 is end of stream; any other status stops the engine, which returns that status. */
+#define BBF_ASR_PCM_SAMPLE_RATE      16000
+#define BBF_ASR_PCM_CHANNELS         1
+#define BBF_ASR_PCM_MAX_PULL_FRAMES  480000u
+typedef struct bbf_pcm_source_v1 {
+    uint32_t abi, size;           /* abi = BBF_INTEROP_ABI */
+    int64_t total_frames;         /* -1 when unknown (streamed) */
+    int64_t start_us;             /* media time of the first sample */
+    int (*read)(void *ctx, float *dst, uint32_t max_frames, uint32_t *got);
+    void *ctx;
+} bbf_pcm_source_v1;
+
+/* asr@1: bbf_engine_v1's layout (describe; run for list_models; free_mem) followed by transcribe(). Field order of the
+ * common prefix is identical to bbf_engine_v1 (compile-time asserted). */
+typedef struct bbf_asr_v1 {
+    uint32_t abi, size;
+    int (*describe)(bbf_module_inst *m, char **out_json);
+    int (*run)(bbf_module_inst *m, const char *request_json, const char *const *local_paths, int32_t local_path_count,
+               const bbf_progress *progress, char **out_result_json, char *err, size_t errcap);
+    void (*free_mem)(void *p);
+    /* request: engine_request.v1 with capability asr@1, operation transcribe; result: engine_result.v1 whose output is
+     * the canonical blueberry.transcript.v1 (owned, free_mem) */
+    int (*transcribe)(bbf_module_inst *m, const char *request_json, const bbf_pcm_source_v1 *pcm,
+                      const bbf_progress *progress, char **out_result_json, char *err, size_t errcap);
+} bbf_asr_v1;
+
+/* minimum sizes the host accepts (bbf_cap_table_check); engine manifests declare exactly these (validate.py) */
 #define BBF_MEDIA_V1_MIN_SIZE  (offsetof(bbf_media_v1, free_mem) + sizeof(void (*)(void)))
 #define BBF_ENGINE_V1_MIN_SIZE (offsetof(bbf_engine_v1, free_mem) + sizeof(void (*)(void)))
+#define BBF_ASR_V1_MIN_SIZE    (offsetof(bbf_asr_v1, transcribe) + sizeof(void (*)(void)))
 
-/* operation names per capability (EngineRequest.operation) */
+/* operation names per capability (EngineRequest.operation); equal to schemas/native/operations.v1.json x-operations */
 #define BBF_ASR_OPS      { "transcribe", "list_models" }
 #define BBF_SUBTITLE_OPS { "compose", "render_preview", "import_srt", "export_srt", "export_ass", "export_vtt" }
 #define BBF_RENDER_OPS   { "export" }

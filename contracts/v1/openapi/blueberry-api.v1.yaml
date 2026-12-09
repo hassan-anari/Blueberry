@@ -941,6 +941,11 @@ paths:
           $ref: '#/components/responses/Internal'
         '503':
           $ref: '#/components/responses/Unavailable'
+      description: 'Revision-aware reconciliation of outbox ops whose outcome is unknown. Each query names the op (idempotency_key, op_id) and the revision it would
+        have produced (entity, entity_id, entity_rev, sha256; null for delete). The answer comes from the (account, device, key) idempotency record while it exists,
+        otherwise from retained revision evidence bound to the authenticated device and op_id: applied (head unchanged or advanced), superseded (competing revision;
+        same_effect when equal digest or both tombstones), not_applied (provably absent: head.rev < entity_rev), in_progress, or indeterminate (evidence purged).
+        Missing or expired evidence is never not_applied; superseded and indeterminate ops are never resent automatically. device_id must equal the session''s device.'
   /jobs:
     get:
       operationId: listJobs
@@ -1022,6 +1027,8 @@ paths:
           $ref: '#/components/responses/Internal'
         '503':
           $ref: '#/components/responses/Unavailable'
+      description: 'Account-level jobs (scope null, e.g. account export) are observed only by polling this endpoint (honour Retry-After; default jobs.poll_interval_ms).
+        Job.version is monotonic: apply a snapshot or job.updated only when its version is newer.'
   /jobs/{job_id}/cancel:
     post:
       operationId: cancelJob
@@ -1062,11 +1069,16 @@ paths:
   /events:
     get:
       operationId: scopeEvents
-      summary: Scope event stream (job.updated, sync.changed, stream.reset)
+      summary: Scope event stream (job.updated, sync.changed, stream.reset) for one stream identity
       tags:
       - events
-      description: Replay after Last-Event-ID within retention; expired -> 409 snapshot_required. Permission is rechecked on connect and periodically; loss of access
-        ends the stream with stream.reset.
+      description: 'Stream identity: scope:<workspace_id> without brand_id (requires a membership with no brand restriction, otherwise 403 forbidden), scope:<workspace_id>:<brand_id>
+        with brand_id (that brand''s events plus workspace-level events). Each identity has its own gap-free seq; the sync sequence (Blueberry-Sync-Seq, server_seq)
+        is never an event seq. Without Last-Event-ID the stream starts live after the watermark W returned in Blueberry-Event-Seq (the last seq committed to this
+        stream when the subscription was registered); the client buffers frames > W, takes its snapshot (GET /sync/changes from its cursor until has_more=false, GET
+        /jobs for the scope) and then applies the buffered frames in order (SPEC §5.3). With Last-Event-ID the server replays from Last-Event-ID+1 when retained;
+        otherwise, or when Last-Event-ID is ahead of the stream, 409 snapshot_required. Account-level jobs (scope null) are on no stream and are polled with GET /jobs/{job_id}.
+        Permission is rechecked on connect and periodically; loss of access ends the stream with stream.reset.'
       parameters:
       - name: workspace_id
         in: query
@@ -1076,7 +1088,7 @@ paths:
       - $ref: '#/components/parameters/BrandQuery'
       - $ref: '#/components/parameters/LastEventId'
       responses:
-        '200': &id002
+        '200':
           description: text/event-stream of events.v1.json#/$defs/Envelope frames
           content:
             text/event-stream:
@@ -1084,6 +1096,12 @@ paths:
                 type: string
               x-event-schema:
                 $ref: ../schemas/events.v1.json#/$defs/Envelope
+          headers:
+            Blueberry-Event-Seq:
+              description: 'Watermark W: seq of the last event committed to this stream identity at subscription (0 when empty). Frames that follow have seq > W.'
+              schema:
+                type: integer
+                minimum: 0
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -1102,6 +1120,10 @@ paths:
           $ref: '#/components/responses/Unavailable'
         '409':
           $ref: '#/components/responses/Conflict'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+      x-response-headers:
+      - Blueberry-Event-Seq
   /objects/upload-intents:
     post:
       operationId: createUploadIntent
@@ -1858,7 +1880,14 @@ paths:
       - $ref: '#/components/parameters/RunId'
       - $ref: '#/components/parameters/LastEventId'
       responses:
-        '200': *id002
+        '200':
+          description: text/event-stream of events.v1.json#/$defs/Envelope frames
+          content:
+            text/event-stream:
+              schema:
+                type: string
+              x-event-schema:
+                $ref: ../schemas/events.v1.json#/$defs/Envelope
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':

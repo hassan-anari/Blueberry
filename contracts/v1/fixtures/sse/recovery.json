@@ -1,0 +1,483 @@
+{
+ "_note": "Deterministic scope-stream recovery scenarios (SPEC §5.3) run by tools/contracts/refmodel.py ScopeHub + RecoveringScopeClient. consistent = the client's entities and jobs equal the server projection for its subscription.",
+ "scenarios": [
+  {
+   "name": "race-events-during-snapshot",
+   "description": "Events committed between subscribe and snapshot are buffered; those already reflected in the snapshot apply idempotently.",
+   "workspace_id": "6f1c2a4e-8b7d-4c3e-9a21-5d4e3f2a1b0c",
+   "brands": [
+    "1a2b3c4d-5e6f-4a1b-8c2d-3e4f5a6b7c8d",
+    "2b3c4d5e-6f7a-4b2c-8d3e-4f5a6b7c8d9e"
+   ],
+   "subscribe_brand": null,
+   "retention_events": 10000,
+   "script": [
+    {
+     "server": "change",
+     "entity": "9c8b7a6d-5e4f-4d3c-8b2a-000000000301",
+     "brand": "1a2b3c4d-5e6f-4a1b-8c2d-3e4f5a6b7c8d"
+    },
+    {
+     "client": "connect"
+    },
+    {
+     "server": "change",
+     "entity": "9c8b7a6d-5e4f-4d3c-8b2a-000000000302",
+     "brand": "2b3c4d5e-6f7a-4b2c-8d3e-4f5a6b7c8d9e"
+    },
+    {
+     "server": "job",
+     "job": "4a5b6c7d-8e9f-4a4b-8c5d-000000000001",
+     "brand": "1a2b3c4d-5e6f-4a1b-8c2d-3e4f5a6b7c8d",
+     "state": "running"
+    },
+    {
+     "client": "deliver"
+    },
+    {
+     "server": "change",
+     "entity": "9c8b7a6d-5e4f-4d3c-8b2a-000000000301",
+     "brand": "1a2b3c4d-5e6f-4a1b-8c2d-3e4f5a6b7c8d"
+    },
+    {
+     "client": "snapshot"
+    },
+    {
+     "server": "job",
+     "job": "4a5b6c7d-8e9f-4a4b-8c5d-000000000001",
+     "brand": "1a2b3c4d-5e6f-4a1b-8c2d-3e4f5a6b7c8d",
+     "state": "succeeded"
+    },
+    {
+     "client": "deliver"
+    }
+   ],
+   "expect": {
+    "consistent": true,
+    "recoveries": 1,
+    "result": "ok",
+    "mode": "live"
+   }
+  },
+  {
+   "name": "brand-filtered-stream",
+   "description": "A brand subscription has its own identity and gap-free seq; other brands' events never reach it, workspace-level ones do.",
+   "workspace_id": "6f1c2a4e-8b7d-4c3e-9a21-5d4e3f2a1b0c",
+   "brands": [
+    "1a2b3c4d-5e6f-4a1b-8c2d-3e4f5a6b7c8d",
+    "2b3c4d5e-6f7a-4b2c-8d3e-4f5a6b7c8d9e"
+   ],
+   "subscribe_brand": "1a2b3c4d-5e6f-4a1b-8c2d-3e4f5a6b7c8d",
+   "retention_events": 10000,
+   "script": [
+    {
+     "client": "connect"
+    },
+    {
+     "client": "snapshot"
+    },
+    {
+     "server": "change",
+     "entity": "9c8b7a6d-5e4f-4d3c-8b2a-000000000303",
+     "brand": "2b3c4d5e-6f7a-4b2c-8d3e-4f5a6b7c8d9e"
+    },
+    {
+     "server": "change",
+     "entity": "9c8b7a6d-5e4f-4d3c-8b2a-000000000304",
+     "brand": "1a2b3c4d-5e6f-4a1b-8c2d-3e4f5a6b7c8d"
+    },
+    {
+     "server": "job",
+     "job": "4a5b6c7d-8e9f-4a4b-8c5d-000000000002",
+     "brand": "2b3c4d5e-6f7a-4b2c-8d3e-4f5a6b7c8d9e",
+     "state": "running"
+    },
+    {
+     "server": "change",
+     "entity": "9c8b7a6d-5e4f-4d3c-8b2a-000000000305",
+     "brand": "1a2b3c4d-5e6f-4a1b-8c2d-3e4f5a6b7c8d"
+    },
+    {
+     "client": "deliver"
+    }
+   ],
+   "expect": {
+    "consistent": true,
+    "recoveries": 1,
+    "result": "ok",
+    "applied_live": [
+     1,
+     2
+    ],
+    "mode": "live"
+   }
+  },
+  {
+   "name": "reconnect-replay",
+   "description": "Disconnect and reconnect with Last-Event-ID inside retention: replay, no snapshot.",
+   "workspace_id": "6f1c2a4e-8b7d-4c3e-9a21-5d4e3f2a1b0c",
+   "brands": [
+    "1a2b3c4d-5e6f-4a1b-8c2d-3e4f5a6b7c8d",
+    "2b3c4d5e-6f7a-4b2c-8d3e-4f5a6b7c8d9e"
+   ],
+   "subscribe_brand": null,
+   "retention_events": 10000,
+   "script": [
+    {
+     "client": "connect"
+    },
+    {
+     "client": "snapshot"
+    },
+    {
+     "server": "change",
+     "entity": "9c8b7a6d-5e4f-4d3c-8b2a-000000000306",
+     "brand": "1a2b3c4d-5e6f-4a1b-8c2d-3e4f5a6b7c8d"
+    },
+    {
+     "client": "deliver"
+    },
+    {
+     "client": "disconnect"
+    },
+    {
+     "server": "change",
+     "entity": "9c8b7a6d-5e4f-4d3c-8b2a-000000000307",
+     "brand": "2b3c4d5e-6f7a-4b2c-8d3e-4f5a6b7c8d9e"
+    },
+    {
+     "client": "connect"
+    },
+    {
+     "client": "deliver"
+    }
+   ],
+   "expect": {
+    "consistent": true,
+    "recoveries": 1,
+    "result": "ok",
+    "applied_live": [
+     1,
+     2
+    ],
+    "mode": "live"
+   }
+  },
+  {
+   "name": "replay-expired",
+   "description": "Reconnect after the replay window: 409 snapshot_required -> new watermark and snapshot; nothing lost.",
+   "workspace_id": "6f1c2a4e-8b7d-4c3e-9a21-5d4e3f2a1b0c",
+   "brands": [
+    "1a2b3c4d-5e6f-4a1b-8c2d-3e4f5a6b7c8d",
+    "2b3c4d5e-6f7a-4b2c-8d3e-4f5a6b7c8d9e"
+   ],
+   "subscribe_brand": null,
+   "retention_events": 3,
+   "script": [
+    {
+     "client": "connect"
+    },
+    {
+     "client": "snapshot"
+    },
+    {
+     "server": "change",
+     "entity": "9c8b7a6d-5e4f-4d3c-8b2a-000000000308",
+     "brand": "1a2b3c4d-5e6f-4a1b-8c2d-3e4f5a6b7c8d"
+    },
+    {
+     "client": "deliver"
+    },
+    {
+     "client": "disconnect"
+    },
+    {
+     "server": "change",
+     "entity": "9c8b7a6d-5e4f-4d3c-8b2a-000000000309",
+     "brand": "1a2b3c4d-5e6f-4a1b-8c2d-3e4f5a6b7c8d"
+    },
+    {
+     "server": "change",
+     "entity": "9c8b7a6d-5e4f-4d3c-8b2a-00000000030a",
+     "brand": "1a2b3c4d-5e6f-4a1b-8c2d-3e4f5a6b7c8d"
+    },
+    {
+     "server": "change",
+     "entity": "9c8b7a6d-5e4f-4d3c-8b2a-00000000030b",
+     "brand": "1a2b3c4d-5e6f-4a1b-8c2d-3e4f5a6b7c8d"
+    },
+    {
+     "server": "change",
+     "entity": "9c8b7a6d-5e4f-4d3c-8b2a-00000000030c",
+     "brand": "1a2b3c4d-5e6f-4a1b-8c2d-3e4f5a6b7c8d"
+    },
+    {
+     "client": "connect"
+    },
+    {
+     "server": "change",
+     "entity": "9c8b7a6d-5e4f-4d3c-8b2a-000000000314",
+     "brand": "2b3c4d5e-6f7a-4b2c-8d3e-4f5a6b7c8d9e"
+    },
+    {
+     "client": "deliver"
+    },
+    {
+     "client": "snapshot"
+    },
+    {
+     "client": "deliver"
+    }
+   ],
+   "expect": {
+    "consistent": true,
+    "recoveries": 2,
+    "result": "ok",
+    "mode": "live"
+   }
+  },
+  {
+   "name": "reset-no-loop",
+   "description": "stream.reset is applied (seq advanced) and recovery subscribes without Last-Event-ID, so the reset is never redelivered.",
+   "workspace_id": "6f1c2a4e-8b7d-4c3e-9a21-5d4e3f2a1b0c",
+   "brands": [
+    "1a2b3c4d-5e6f-4a1b-8c2d-3e4f5a6b7c8d",
+    "2b3c4d5e-6f7a-4b2c-8d3e-4f5a6b7c8d9e"
+   ],
+   "subscribe_brand": null,
+   "retention_events": 10000,
+   "script": [
+    {
+     "client": "connect"
+    },
+    {
+     "client": "snapshot"
+    },
+    {
+     "server": "change",
+     "entity": "9c8b7a6d-5e4f-4d3c-8b2a-000000000315",
+     "brand": "1a2b3c4d-5e6f-4a1b-8c2d-3e4f5a6b7c8d"
+    },
+    {
+     "server": "reset"
+    },
+    {
+     "server": "change",
+     "entity": "9c8b7a6d-5e4f-4d3c-8b2a-000000000316",
+     "brand": "1a2b3c4d-5e6f-4a1b-8c2d-3e4f5a6b7c8d"
+    },
+    {
+     "client": "deliver"
+    },
+    {
+     "client": "snapshot"
+    },
+    {
+     "client": "deliver"
+    },
+    {
+     "server": "change",
+     "entity": "9c8b7a6d-5e4f-4d3c-8b2a-000000000317",
+     "brand": "2b3c4d5e-6f7a-4b2c-8d3e-4f5a6b7c8d9e"
+    },
+    {
+     "client": "deliver"
+    }
+   ],
+   "expect": {
+    "consistent": true,
+    "recoveries": 2,
+    "result": "ok",
+    "mode": "live"
+   }
+  },
+  {
+   "name": "unknown-event-ignored",
+   "description": "A v1.x event type advances the seq and is ignored; the stream continues.",
+   "workspace_id": "6f1c2a4e-8b7d-4c3e-9a21-5d4e3f2a1b0c",
+   "brands": [
+    "1a2b3c4d-5e6f-4a1b-8c2d-3e4f5a6b7c8d",
+    "2b3c4d5e-6f7a-4b2c-8d3e-4f5a6b7c8d9e"
+   ],
+   "subscribe_brand": null,
+   "retention_events": 10000,
+   "script": [
+    {
+     "client": "connect"
+    },
+    {
+     "client": "snapshot"
+    },
+    {
+     "server": "future",
+     "brand": "1a2b3c4d-5e6f-4a1b-8c2d-3e4f5a6b7c8d",
+     "must_understand": false
+    },
+    {
+     "server": "change",
+     "entity": "9c8b7a6d-5e4f-4d3c-8b2a-000000000318",
+     "brand": "1a2b3c4d-5e6f-4a1b-8c2d-3e4f5a6b7c8d"
+    },
+    {
+     "client": "deliver"
+    }
+   ],
+   "expect": {
+    "consistent": true,
+    "recoveries": 1,
+    "result": "ok",
+    "ignored": [
+     1
+    ],
+    "mode": "live"
+   }
+  },
+  {
+   "name": "unknown-required-event-degrades",
+   "description": "must_understand on an unknown type: seq advanced, nothing applied, no reconnect loop; the client polls snapshots.",
+   "workspace_id": "6f1c2a4e-8b7d-4c3e-9a21-5d4e3f2a1b0c",
+   "brands": [
+    "1a2b3c4d-5e6f-4a1b-8c2d-3e4f5a6b7c8d",
+    "2b3c4d5e-6f7a-4b2c-8d3e-4f5a6b7c8d9e"
+   ],
+   "subscribe_brand": null,
+   "retention_events": 10000,
+   "script": [
+    {
+     "client": "connect"
+    },
+    {
+     "client": "snapshot"
+    },
+    {
+     "server": "future",
+     "brand": "1a2b3c4d-5e6f-4a1b-8c2d-3e4f5a6b7c8d",
+     "must_understand": true
+    },
+    {
+     "server": "change",
+     "entity": "9c8b7a6d-5e4f-4d3c-8b2a-000000000319",
+     "brand": "1a2b3c4d-5e6f-4a1b-8c2d-3e4f5a6b7c8d"
+    },
+    {
+     "client": "deliver"
+    },
+    {
+     "client": "connect"
+    },
+    {
+     "client": "poll"
+    }
+   ],
+   "expect": {
+    "consistent": true,
+    "recoveries": 1,
+    "result": "unsupported",
+    "mode": "degraded"
+   }
+  },
+  {
+   "name": "buffer-overflow-bounded",
+   "description": "Buffer overflow during recovery restarts with a new watermark; attempts are bounded, then polling.",
+   "workspace_id": "6f1c2a4e-8b7d-4c3e-9a21-5d4e3f2a1b0c",
+   "brands": [
+    "1a2b3c4d-5e6f-4a1b-8c2d-3e4f5a6b7c8d",
+    "2b3c4d5e-6f7a-4b2c-8d3e-4f5a6b7c8d9e"
+   ],
+   "subscribe_brand": null,
+   "retention_events": 10000,
+   "script": [
+    {
+     "client": "connect"
+    },
+    {
+     "server": "change",
+     "entity": "9c8b7a6d-5e4f-4d3c-8b2a-00000000031e",
+     "brand": "1a2b3c4d-5e6f-4a1b-8c2d-3e4f5a6b7c8d"
+    },
+    {
+     "server": "change",
+     "entity": "9c8b7a6d-5e4f-4d3c-8b2a-00000000031f",
+     "brand": "1a2b3c4d-5e6f-4a1b-8c2d-3e4f5a6b7c8d"
+    },
+    {
+     "server": "change",
+     "entity": "9c8b7a6d-5e4f-4d3c-8b2a-000000000320",
+     "brand": "1a2b3c4d-5e6f-4a1b-8c2d-3e4f5a6b7c8d"
+    },
+    {
+     "client": "deliver"
+    },
+    {
+     "server": "change",
+     "entity": "9c8b7a6d-5e4f-4d3c-8b2a-000000000328",
+     "brand": "1a2b3c4d-5e6f-4a1b-8c2d-3e4f5a6b7c8d"
+    },
+    {
+     "server": "change",
+     "entity": "9c8b7a6d-5e4f-4d3c-8b2a-000000000329",
+     "brand": "1a2b3c4d-5e6f-4a1b-8c2d-3e4f5a6b7c8d"
+    },
+    {
+     "client": "deliver"
+    },
+    {
+     "client": "snapshot"
+    },
+    {
+     "client": "deliver"
+    }
+   ],
+   "expect": {
+    "consistent": true,
+    "recoveries": 2,
+    "result": "ok",
+    "mode": "live",
+    "buffer_max": 2
+   }
+  },
+  {
+   "name": "account-job-polled",
+   "description": "Jobs with scope null appear on no stream and are polled with GET /jobs/{id}.",
+   "workspace_id": "6f1c2a4e-8b7d-4c3e-9a21-5d4e3f2a1b0c",
+   "brands": [
+    "1a2b3c4d-5e6f-4a1b-8c2d-3e4f5a6b7c8d",
+    "2b3c4d5e-6f7a-4b2c-8d3e-4f5a6b7c8d9e"
+   ],
+   "subscribe_brand": null,
+   "retention_events": 10000,
+   "script": [
+    {
+     "client": "connect"
+    },
+    {
+     "client": "snapshot"
+    },
+    {
+     "server": "job",
+     "job": "4a5b6c7d-8e9f-4a4b-8c5d-0000000000aa",
+     "brand": "account",
+     "state": "running"
+    },
+    {
+     "client": "deliver"
+    },
+    {
+     "client": "poll_job",
+     "job": "4a5b6c7d-8e9f-4a4b-8c5d-0000000000aa"
+    }
+   ],
+   "expect": {
+    "consistent": true,
+    "recoveries": 1,
+    "result": "ok",
+    "mode": "live",
+    "applied_live": [],
+    "polled": [
+     "running",
+     1
+    ]
+   }
+  }
+ ]
+}

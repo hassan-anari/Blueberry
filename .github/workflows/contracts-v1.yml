@@ -1,32 +1,31 @@
 name: contracts-v1
-# Contract v1 validation (Phase 02.5 checkpoint). Machine checks of contracts/v1 only: OpenAPI 3.1 and JSON Schema
-# validity, valid/invalid examples, shared type and identifier consistency, state machines, isolation/authorisation
-# matrix, sync ACK/conflict/idempotency scenarios, SSE replay and malformed-event fixtures, and native ABI/schema
-# compatibility (proposed headers compiled against the accepted Phase 02 headers for Linux x64 and Windows x64).
-# These are contract tests: no production endpoint, client, engine, provider call, secret or release is involved.
+# Contract v1 validation (Phase 02.5). Machine checks of contracts/v1: OpenAPI 3.1 and JSON Schema validity, writer
+# schemas vs the generated forward-compatible reader profile, valid/invalid examples, identifiers, state machines,
+# isolation matrix, sync ACK/conflict/idempotency/reconciliation, SSE parsing/replay/scope recovery, native per-operation
+# engine contracts and ABI/table-size compatibility, and this workflow's own trigger coverage.
+# Native evidence: the ABI fixture is compiled AND executed on Linux x64 (gcc); Windows x64 is CROSS-COMPILED only
+# (mingw-w64, compile-time layout asserts) and nothing is executed on Windows.
+# Contract tests only: no production endpoint, client, engine, provider call, secret, network service or release.
+#
+# Triggers: every pull request (any base branch, no path filter, so a required check never stays pending), pushes to
+# main, integration and phase branches, contract/docs/qa branches, and manual dispatch. Consumers of the contract
+# (include/**, src/**, server/**, engines/**, tools/**) are covered because nothing is path-filtered. The job is
+# deterministic and takes about a minute; superseded runs of the same ref are cancelled.
 on:
   workflow_dispatch:
-  push:
-    branches: [docs/backend-agent-contract-v1, "contracts/**"]
-    paths:
-      - "contracts/**"
-      - "tools/contracts/**"
-      - "include/**"
-      - "src/storage/migrations/**"
-      - "src/storage/bb_stg_outbox.c"
-      - ".github/workflows/contracts-v1.yml"
   pull_request:
-    branches: [main]
-    paths:
+    types: [opened, synchronize, reopened, ready_for_review]
+  push:
+    branches:
+      - main
+      - "integration/**"
+      - "phase*/**"
+      - "docs/**"
       - "contracts/**"
-      - "tools/contracts/**"
-      - "include/**"
-      - "src/storage/migrations/**"
-      - "src/storage/bb_stg_outbox.c"
-      - ".github/workflows/contracts-v1.yml"
+      - "qa/**"
 
 concurrency:
-  group: contracts-v1-${{ github.ref }}
+  group: contracts-v1-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -46,13 +45,13 @@ jobs:
           sudo apt-get install -y --no-install-recommends gcc-mingw-w64-x86-64 >/dev/null
           gcc --version | head -1
           x86_64-w64-mingw32-gcc --version | head -1
-      - name: Native ABI fixture (Linux x64, C99 pedantic, run)
+      - name: Native ABI fixture (Linux x64, C99 pedantic, compiled and executed)
         run: |
           mkdir -p out
           gcc -std=c99 -pedantic -Wall -Wextra -Werror -Iinclude tools/contracts/native_abi_test.c -o out/native_abi_test
           ./out/native_abi_test > out/native_abi.json
           cat out/native_abi.json
-      - name: Native ABI fixture (Windows x64 layout, C99 pedantic, compile-time asserts)
+      - name: Native ABI fixture (Windows x64 target, cross-compilation only, not executed)
         run: x86_64-w64-mingw32-gcc -std=c99 -pedantic -Wall -Wextra -Werror -Iinclude tools/contracts/native_abi_test.c -o out/native_abi_test.exe
       - name: Validate contract v1
         run: .venv/bin/python tools/contracts/validate.py --native-abi out/native_abi.json --report out/contract-report.json

@@ -1,0 +1,382 @@
+{
+ "_note": "Forward-compatibility cases (SPEC §1, policy/compat.v1.json). reader = generated reader profile; writer = published schema. action = refmodel.compat_action decision.",
+ "cases": [
+  {
+   "name": "block-unknown-kind-with-fallback",
+   "what": "block",
+   "schema": "agent.v1.json#/$defs/Block",
+   "doc": {
+    "block_id": "9e0f1a2b-3c4d-4e9f-9a0b-1c2d3e4f5a6b",
+    "ordinal": 0,
+    "kind": "poll_widget",
+    "schema_version": 1,
+    "state": "complete",
+    "revision": 1,
+    "required": false,
+    "fallback_text": "Poll: which reel first?",
+    "payload": {
+     "options": [
+      "a",
+      "b"
+     ]
+    }
+   },
+   "reader_valid": true,
+   "writer_valid": false,
+   "action": "fallback_text"
+  },
+  {
+   "name": "block-unknown-kind-required",
+   "what": "block",
+   "schema": "agent.v1.json#/$defs/Block",
+   "doc": {
+    "block_id": "9e0f1a2b-3c4d-4e9f-9a0b-1c2d3e4f5a6b",
+    "ordinal": 0,
+    "kind": "payment_widget",
+    "schema_version": 1,
+    "state": "complete",
+    "revision": 1,
+    "required": true,
+    "fallback_text": "",
+    "payload": {}
+   },
+   "reader_valid": true,
+   "writer_valid": false,
+   "action": "unavailable"
+  },
+  {
+   "name": "block-known",
+   "what": "block",
+   "schema": "agent.v1.json#/$defs/Block",
+   "doc": {
+    "block_id": "9e0f1a2b-3c4d-4e9f-9a0b-1c2d3e4f5a6b",
+    "ordinal": 0,
+    "kind": "markdown",
+    "schema_version": 1,
+    "state": "complete",
+    "revision": 1,
+    "required": false,
+    "fallback_text": "",
+    "payload": {
+     "text": "## برنامه هفته\n- **شنبه**: ریل معرفی دانه",
+     "direction": "rtl"
+    }
+   },
+   "reader_valid": true,
+   "writer_valid": true,
+   "action": "render"
+  },
+  {
+   "name": "problem-unknown-code",
+   "what": "problem",
+   "schema": "common.v1.json#/$defs/Problem",
+   "doc": {
+    "type": "urn:blueberry:problem:quota_window_closed",
+    "title": "quota window closed",
+    "status": 429,
+    "code": "quota_window_closed",
+    "trace_id": "00000000000000000000000000000000",
+    "retryable": true
+   },
+   "reader_valid": true,
+   "writer_valid": false,
+   "action": "retry_later:4xx"
+  },
+  {
+   "name": "problem-missing-status",
+   "what": "problem",
+   "schema": "common.v1.json#/$defs/Problem",
+   "doc": {
+    "type": "urn:blueberry:problem:quota_window_closed",
+    "title": "quota window closed",
+    "code": "quota_window_closed",
+    "trace_id": "00000000000000000000000000000000",
+    "retryable": true
+   },
+   "reader_valid": false,
+   "writer_valid": false,
+   "action": "unprocessable"
+  },
+  {
+   "name": "op-result-known-plus-member",
+   "what": "op_result",
+   "schema": "sync.v1.json#/$defs/OpResult",
+   "doc": {
+    "op_id": "3a4b5c6d-7e8f-4a3b-9c4d-00000000007b",
+    "status": "accepted",
+    "acked_rev": 2,
+    "acked_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "server_seq": 9,
+    "duplicate": false,
+    "x_added_in_1_1": true
+   },
+   "reader_valid": true,
+   "writer_valid": false,
+   "action": "accepted"
+  },
+  {
+   "name": "op-result-unknown-status",
+   "what": "op_result",
+   "schema": "sync.v1.json#/$defs/OpResult",
+   "doc": {
+    "op_id": "3a4b5c6d-7e8f-4a3b-9c4d-00000000007b",
+    "status": "parked",
+    "until": "2026-12-09T05:30:00Z"
+   },
+   "reader_valid": false,
+   "writer_valid": false,
+   "action": "reconcile"
+  },
+  {
+   "name": "reconcile-unknown-state",
+   "what": "reconcile_result",
+   "schema": "sync.v1.json#/$defs/ReconcileResult",
+   "doc": {
+    "idempotency_key": "content_item.update:content_item:9c8b7a6d-5e4f-4d3c-8b2a-000000000011:2",
+    "op_id": "3a4b5c6d-7e8f-4a3b-9c4d-000000000067",
+    "state": "quarantined",
+    "evidence": "revision_history",
+    "acked_rev": null,
+    "acked_sha256": null,
+    "server_seq": null,
+    "server_head": null,
+    "same_effect": null
+   },
+   "reader_valid": true,
+   "writer_valid": false,
+   "action": "indeterminate"
+  },
+  {
+   "name": "job-unknown-state",
+   "what": "job",
+   "schema": "domain.v1.json#/$defs/Job",
+   "doc": {
+    "id": "3e4f5a6b-7c8d-4e3f-9a4b-5c6d7e8f9a0b",
+    "kind": "account.export",
+    "scope": null,
+    "state": "paused_by_operator",
+    "progress": 0.4,
+    "stage": "objects",
+    "attempt": 1,
+    "created_at": "2026-12-09T05:30:00Z",
+    "updated_at": "2026-12-09T06:00:00.250Z",
+    "finished_at": null,
+    "result_ref": null,
+    "error": null,
+    "version": 4
+   },
+   "reader_valid": true,
+   "writer_valid": false,
+   "action": "poll"
+  },
+  {
+   "name": "job-missing-required-version",
+   "what": "job",
+   "schema": "domain.v1.json#/$defs/Job",
+   "doc": {
+    "id": "3e4f5a6b-7c8d-4e3f-9a4b-5c6d7e8f9a0b",
+    "kind": "account.export",
+    "scope": null,
+    "state": "running",
+    "progress": 0.4,
+    "stage": "objects",
+    "attempt": 1,
+    "created_at": "2026-12-09T05:30:00Z",
+    "updated_at": "2026-12-09T06:00:00.250Z",
+    "finished_at": null,
+    "result_ref": null,
+    "error": null
+   },
+   "reader_valid": false,
+   "writer_valid": false,
+   "action": "unprocessable"
+  },
+  {
+   "name": "job-known-field-wrong-type",
+   "what": "job",
+   "schema": "domain.v1.json#/$defs/Job",
+   "doc": {
+    "id": "3e4f5a6b-7c8d-4e3f-9a4b-5c6d7e8f9a0b",
+    "kind": "account.export",
+    "scope": null,
+    "state": "running",
+    "progress": 0.4,
+    "stage": "objects",
+    "attempt": "two",
+    "created_at": "2026-12-09T05:30:00Z",
+    "updated_at": "2026-12-09T06:00:00.250Z",
+    "finished_at": null,
+    "result_ref": null,
+    "error": null,
+    "version": 4
+   },
+   "reader_valid": false,
+   "writer_valid": false,
+   "action": "unprocessable"
+  },
+  {
+   "name": "change-unknown-entity-kind",
+   "what": "change_item",
+   "schema": "domain.v1.json#/$defs/Entity",
+   "doc": {
+    "kind": "storyboard",
+    "id": "9c8b7a6d-5e4f-4d3c-8b2a-1f0e9d8c7b6a",
+    "workspace_id": "6f1c2a4e-8b7d-4c3e-9a21-5d4e3f2a1b0c",
+    "brand_id": "1a2b3c4d-5e6f-4a1b-8c2d-3e4f5a6b7c8d",
+    "rev": 4,
+    "parent_rev": 3,
+    "sha256": "5f1706385cf77e8361553c534223acbd6c1a141b29833c18d05b7ec3e0bc6093",
+    "created_at": "2026-12-09T05:30:00Z",
+    "updated_at": "2026-12-09T06:00:00.250Z",
+    "deleted_at": null,
+    "origin_device_id": "0d1e2f3a-4b5c-4d0e-8f1a-2b3c4d5e6f7a",
+    "data": {
+     "title": "معرفی محصول در کافه",
+     "stage": "scripting",
+     "format": "reel",
+     "pillar_id": null,
+     "series_id": null,
+     "board": {
+      "column": "scripting",
+      "rank": "0hzzz"
+     },
+     "tags": [
+      "کافه",
+      "product"
+     ],
+     "legacy_status": null
+    }
+   },
+   "reader_valid": false,
+   "writer_valid": false,
+   "action": "quarantine"
+  },
+  {
+   "name": "change-unknown-data-member",
+   "what": "change_item",
+   "schema": "domain.v1.json#/$defs/Entity",
+   "doc": {
+    "kind": "content_item",
+    "id": "9c8b7a6d-5e4f-4d3c-8b2a-1f0e9d8c7b6a",
+    "workspace_id": "6f1c2a4e-8b7d-4c3e-9a21-5d4e3f2a1b0c",
+    "brand_id": "1a2b3c4d-5e6f-4a1b-8c2d-3e4f5a6b7c8d",
+    "rev": 4,
+    "parent_rev": 3,
+    "sha256": "2d83161a2f6fd9cbed07c17d2856d3aab2d0feb912c13b4607991c52e8d92277",
+    "created_at": "2026-12-09T05:30:00Z",
+    "updated_at": "2026-12-09T06:00:00.250Z",
+    "deleted_at": null,
+    "origin_device_id": "0d1e2f3a-4b5c-4d0e-8f1a-2b3c4d5e6f7a",
+    "data": {
+     "title": "معرفی محصول در کافه",
+     "stage": "scripting",
+     "format": "reel",
+     "pillar_id": null,
+     "series_id": null,
+     "board": {
+      "column": "scripting",
+      "rank": "0hzzz"
+     },
+     "tags": [
+      "کافه",
+      "product"
+     ],
+     "legacy_status": null,
+     "x_mood": "calm"
+    }
+   },
+   "reader_valid": true,
+   "writer_valid": false,
+   "action": "apply"
+  },
+  {
+   "name": "capabilities-paid-fallback-stays-closed",
+   "what": null,
+   "schema": "agent.v1.json#/$defs/AgentCapabilities",
+   "doc": {
+    "state": "not_implemented",
+    "modes": [
+     "auto"
+    ],
+    "block_kinds": [
+     "markdown",
+     "image_ref",
+     "file_ref",
+     "citation",
+     "tool_status",
+     "artifact_ref",
+     "proposal_ref",
+     "error"
+    ],
+    "artifact_kinds": [
+     "content_plan"
+    ],
+    "attachment_mimes": [
+     "text/plain",
+     "image/png",
+     "image/jpeg",
+     "application/pdf"
+    ],
+    "quotas": [
+     {
+      "name": "agent_runs_daily",
+      "limit": 50,
+      "used": 3,
+      "reserved": 1,
+      "resets_at": "2026-12-10T00:00:00Z"
+     }
+    ],
+    "paid_fallback": true
+   },
+   "reader_valid": false,
+   "writer_valid": false
+  },
+  {
+   "name": "membership-unknown-role-stays-closed",
+   "what": null,
+   "schema": "domain.v1.json#/$defs/Role",
+   "doc": "superadmin",
+   "reader_valid": false,
+   "writer_valid": false
+  },
+  {
+   "name": "envelope-schema-version-2-rejected",
+   "what": null,
+   "schema": "events.v1.json#/$defs/Envelope",
+   "doc": {
+    "schema_version": 2,
+    "stream": "scope:6f1c2a4e-8b7d-4c3e-9a21-5d4e3f2a1b0c",
+    "seq": 1,
+    "type": "sync.changed",
+    "created_at": "2026-12-09T05:30:00Z",
+    "data": {
+     "workspace_id": "6f1c2a4e-8b7d-4c3e-9a21-5d4e3f2a1b0c",
+     "brand_id": "1a2b3c4d-5e6f-4a1b-8c2d-3e4f5a6b7c8d",
+     "server_seq": 101
+    }
+   },
+   "reader_valid": false,
+   "writer_valid": false
+  }
+ ],
+ "emission": [
+  {
+   "name": "member-newer-than-server",
+   "x_since": "1.1.0",
+   "advertised": "1.0.0",
+   "may_emit": false
+  },
+  {
+   "name": "member-of-1.0",
+   "x_since": null,
+   "advertised": "1.0.0",
+   "may_emit": true
+  },
+  {
+   "name": "server-ahead",
+   "x_since": "1.1.0",
+   "advertised": "1.2.0",
+   "may_emit": true
+  }
+ ]
+}

@@ -11,14 +11,15 @@
   {
    "id": "subtitle@1",
    "table_abi": 1,
-   "table_min_size": 40,
-   "features": [
+   "table_min_size": 32,
+   "features": [],
+   "operations": [
     "compose",
-    "rtl_shaping",
-    "templates",
-    "srt",
-    "ass",
-    "vtt"
+    "render_preview",
+    "import_srt",
+    "export_srt",
+    "export_ass",
+    "export_vtt"
    ]
   }
  ],

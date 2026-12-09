@@ -468,6 +468,42 @@
    "valid": false,
    "schema": "events.v1.json#/$defs/Envelope",
    "why": "data matches the event type"
+  },
+  {
+   "file": "valid/sync-reconcile-request.json",
+   "valid": true,
+   "operation": "syncReconcile",
+   "direction": "request"
+  },
+  {
+   "file": "invalid/sync-reconcile-delete-with-digest.json",
+   "valid": false,
+   "operation": "syncReconcile",
+   "direction": "request",
+   "why": "a delete query carries no digest"
+  },
+  {
+   "file": "invalid/sync-reconcile-keys-only.json",
+   "valid": false,
+   "operation": "syncReconcile",
+   "direction": "request",
+   "why": "a key alone is not reconcilable evidence (C2)"
+  },
+  {
+   "file": "invalid/sync-reconcile-not-applied-without-evidence.json",
+   "valid": false,
+   "operation": "syncReconcile",
+   "direction": "response",
+   "why": "not_applied only from complete revision evidence",
+   "status": 200
+  },
+  {
+   "file": "invalid/sync-reconcile-superseded-without-head.json",
+   "valid": false,
+   "operation": "syncReconcile",
+   "direction": "response",
+   "why": "superseded carries the server head",
+   "status": 200
   }
  ]
 }

@@ -2,6 +2,7 @@
 
 Contract-level reference code: canonical JSON, hashing, schema registry and semantic rules that JSON Schema cannot
 express. It is NOT a server or client implementation."""
+import copy
 import hashlib
 import json
 import pathlib
@@ -17,6 +18,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 CONTRACT = ROOT / "contracts" / "v1"
 SCHEMAS = CONTRACT / "schemas"
 OPENAPI = CONTRACT / "openapi" / "blueberry-api.v1.yaml"
+COMPAT = CONTRACT / "policy" / "compat.v1.json"
 
 
 def load_json(path):
@@ -85,15 +87,64 @@ def schema_files():
     return sorted(SCHEMAS.rglob("*.json"))
 
 
-def build_registry():
+def build_registry(profile="writer"):
     reg = Registry()
     docs = {}
     for p in schema_files():
         doc = load_json(p)
+        if profile == "reader":
+            doc = reader_profile(doc, p)
         uri = p.as_uri()
         docs[uri] = doc
         reg = reg.with_resource(uri, Resource.from_contents(doc, default_specification=DRAFT202012))
     return reg, docs
+
+
+# ------------------------------------------------------------------ forward-compatible reader profile (SPEC §1)
+
+def _pointer_get(doc, pointer):
+    node = doc
+    for part in pointer.strip("/").split("/"):
+        part = part.replace("~1", "/").replace("~0", "~")
+        node = node[int(part)] if isinstance(node, list) else node[part]
+    return node
+
+
+def reader_transform(node):
+    """Generic rules of policy/compat.v1.json reader_profile: drop additionalProperties:false, oneOf -> anyOf."""
+    if isinstance(node, dict):
+        out = {}
+        for k, v in node.items():
+            if k == "additionalProperties" and v is False:
+                continue
+            out["anyOf" if k == "oneOf" else k] = reader_transform(v)
+        return out
+    if isinstance(node, list):
+        return [reader_transform(v) for v in node]
+    return node
+
+
+def reader_profile(doc, path):
+    """Reader profile of one writer schema, generated (never hand-maintained). Native schemas are capability-versioned
+    and stay strict."""
+    if "native" in pathlib.Path(path).parts:
+        return doc
+    pol = load_json(COMPAT)
+    tok = pol["reader_profile"]["token_pattern"]
+    d = copy.deepcopy(doc)
+    for e in pol["extensible_enums"]:
+        file, _, ptr = e["pointer"].partition("#")
+        if file != pathlib.Path(path).name:
+            continue
+        node = _pointer_get(d, ptr)
+        node.pop("enum")
+        node["type"] = "string"
+        node["pattern"] = tok
+    return reader_transform(d)
+
+
+def reader_pointer(target):
+    return target.replace("/oneOf/", "/anyOf/")
 
 
 def load_openapi():
@@ -102,19 +153,29 @@ def load_openapi():
 
 
 class Contract:
-    def __init__(self):
-        self.registry, self.docs = build_registry()
+    def __init__(self, profile="writer"):
+        self.profile = profile
+        self.registry, self.docs = build_registry(profile)
         self.openapi = load_openapi()
         self.format_checker = FormatChecker()
+        self._reader = self if profile == "reader" else None
+
+    def reader(self):
+        """The generated forward-compatible reader profile of this contract."""
+        if self._reader is None:
+            self._reader = Contract("reader")
+        return self._reader
 
     def ref_validator(self, target):
         """target: 'domain.v1.json#/$defs/Entity' (relative to schemas/)"""
+        if self.profile == "reader":
+            target = reader_pointer(target)
         file, _, frag = target.partition("#")
         uri = (SCHEMAS / file).resolve().as_uri()
         return Draft202012Validator({"$ref": f"{uri}#{frag}"}, registry=self.registry, format_checker=self.format_checker)
 
     def inline_validator(self, schema):
-        s = dict(schema)
+        s = dict(reader_transform(schema) if self.profile == "reader" else schema)
         s["$id"] = OPENAPI.as_uri()
         return Draft202012Validator(s, registry=self.registry, format_checker=self.format_checker)
 

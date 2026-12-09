@@ -519,37 +519,41 @@
     "device_id": {
      "$ref": "common.v1.json#/$defs/Uuid"
     },
-    "keys": {
+    "ops": {
      "type": "array",
      "items": {
-      "$ref": "common.v1.json#/$defs/IdempotencyKey"
+      "$ref": "#/$defs/ReconcileQuery"
      },
-     "maxItems": 100,
      "minItems": 1,
-     "uniqueItems": true
+     "maxItems": 100
     }
    },
    "additionalProperties": false,
    "required": [
     "workspace_id",
     "device_id",
-    "keys"
+    "ops"
    ],
-   "description": "Keys are looked up in the (account, device) idempotency scope that pushed them."
+   "description": "device_id must equal the device bound to the authenticated session (otherwise 422 validation_failed). Each query is answered from the (account, device, key) idempotency record when it still exists, otherwise from the entity's retained revision evidence (SPEC §4.6). Missing or expired evidence is never an answer of not_applied."
   },
   "ReconcileResult": {
    "type": "object",
    "properties": {
-    "key": {
+    "idempotency_key": {
      "$ref": "common.v1.json#/$defs/IdempotencyKey"
     },
+    "op_id": {
+     "$ref": "common.v1.json#/$defs/Uuid"
+    },
     "state": {
+     "$ref": "#/$defs/ReconcileState"
+    },
+    "evidence": {
      "type": "string",
      "enum": [
-      "applied",
-      "not_applied",
-      "in_progress",
-      "expired"
+      "idempotency_record",
+      "revision_history",
+      "none"
      ]
     },
     "acked_rev": {
@@ -582,17 +586,211 @@
        "type": "null"
       }
      ]
+    },
+    "server_head": {
+     "oneOf": [
+      {
+       "$ref": "#/$defs/HeadRef"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "same_effect": {
+     "type": [
+      "boolean",
+      "null"
+     ]
     }
    },
    "additionalProperties": false,
    "required": [
-    "key",
+    "idempotency_key",
+    "op_id",
     "state",
+    "evidence",
     "acked_rev",
     "acked_sha256",
-    "server_seq"
+    "server_seq",
+    "server_head",
+    "same_effect"
    ],
-   "description": "applied -> bbf_outbox_reconcile(remote_applied=1); not_applied -> (0, op becomes pending again); in_progress -> ask later; expired (record older than idempotency.retention_days) -> compare the entity head (rev, sha256) explicitly, never resend blindly."
+   "allOf": [
+    {
+     "if": {
+      "properties": {
+       "state": {
+        "const": "applied"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "acked_rev": {
+        "$ref": "common.v1.json#/$defs/Revision"
+       },
+       "server_seq": {
+        "type": "integer",
+        "minimum": 1
+       },
+       "evidence": {
+        "enum": [
+         "idempotency_record",
+         "revision_history"
+        ]
+       }
+      }
+     },
+     "else": {
+      "properties": {
+       "acked_rev": {
+        "type": "null"
+       },
+       "acked_sha256": {
+        "type": "null"
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "state": {
+        "enum": [
+         "superseded",
+         "indeterminate"
+        ]
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "server_head": {
+        "$ref": "#/$defs/HeadRef"
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "state": {
+        "const": "not_applied"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "evidence": {
+        "const": "revision_history"
+       }
+      }
+     }
+    }
+   ],
+   "description": "Exact answer for one ReconcileQuery. applied: acked_rev = query.entity_rev and acked_sha256 = query.sha256 (null for delete), as for a push ACK. superseded: same_effect=true when the competing revision has the same digest (or both are tombstones); the client may then resolve automatically by adopting the server revision, otherwise the user resolves (OV-04). expired idempotency records are not a state: the answer falls back to revision evidence."
+  },
+  "ReconcileQuery": {
+   "type": "object",
+   "properties": {
+    "idempotency_key": {
+     "$ref": "common.v1.json#/$defs/IdempotencyKey"
+    },
+    "op_id": {
+     "$ref": "common.v1.json#/$defs/Uuid"
+    },
+    "entity": {
+     "$ref": "common.v1.json#/$defs/EntityKind"
+    },
+    "entity_id": {
+     "$ref": "common.v1.json#/$defs/Uuid"
+    },
+    "entity_rev": {
+     "$ref": "common.v1.json#/$defs/Revision"
+    },
+    "op": {
+     "$ref": "#/$defs/OpKind"
+    },
+    "sha256": {
+     "oneOf": [
+      {
+       "$ref": "common.v1.json#/$defs/Sha256Hex"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "idempotency_key",
+    "op_id",
+    "entity",
+    "entity_id",
+    "entity_rev",
+    "op",
+    "sha256"
+   ],
+   "allOf": [
+    {
+     "if": {
+      "properties": {
+       "op": {
+        "const": "delete"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "sha256": {
+        "type": "null"
+       }
+      }
+     },
+     "else": {
+      "properties": {
+       "sha256": {
+        "$ref": "common.v1.json#/$defs/Sha256Hex"
+       }
+      }
+     }
+    }
+   ],
+   "description": "The exact outbox row whose outcome is unknown: (idempotency_key, op_id) identify the op, (entity, entity_id, entity_rev, sha256) the revision it would have produced. sha256 is null exactly for delete. The device is the authenticated session's device, never a body field the server trusts for scope."
+  },
+  "HeadRef": {
+   "type": "object",
+   "properties": {
+    "rev": {
+     "$ref": "common.v1.json#/$defs/Revision"
+    },
+    "sha256": {
+     "$ref": "common.v1.json#/$defs/Sha256Hex"
+    },
+    "deleted": {
+     "type": "boolean"
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "rev",
+    "sha256",
+    "deleted"
+   ],
+   "description": "Current server head of the entity (no data). Fetch GET /entities/{kind}/{id} for the document."
+  },
+  "ReconcileState": {
+   "type": "string",
+   "enum": [
+    "applied",
+    "superseded",
+    "not_applied",
+    "in_progress",
+    "indeterminate"
+   ],
+   "description": "applied: this device's op produced revision entity_rev with the same digest (head may have advanced since) -> exact ACK, bbf_outbox_reconcile(remote_applied=1). superseded: revision entity_rev exists but was produced by another op or has another digest -> bbf_outbox_conflict with server_head, never resend. not_applied: proven absent (complete evidence, head.rev < entity_rev, nothing in progress) -> pending again with the same key. in_progress: the key is being processed -> ask again later. indeterminate: evidence is insufficient (purged entity, unknown key without query fields) -> conflict for the user against server_head, never resent automatically. Readers map an unknown value to indeterminate."
   },
   "ReconcileResponse": {
    "type": "object",
@@ -608,7 +806,83 @@
    "additionalProperties": false,
    "required": [
     "results"
-   ]
+   ],
+   "description": "One result per query, in request order."
+  },
+  "RevisionEvidence": {
+   "type": "object",
+   "properties": {
+    "kind": {
+     "$ref": "common.v1.json#/$defs/EntityKind"
+    },
+    "id": {
+     "$ref": "common.v1.json#/$defs/Uuid"
+    },
+    "rev": {
+     "$ref": "common.v1.json#/$defs/Revision"
+    },
+    "parent_rev": {
+     "oneOf": [
+      {
+       "$ref": "common.v1.json#/$defs/Revision"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "sha256": {
+     "$ref": "common.v1.json#/$defs/Sha256Hex"
+    },
+    "deleted": {
+     "type": "boolean"
+    },
+    "origin_device_id": {
+     "oneOf": [
+      {
+       "$ref": "common.v1.json#/$defs/Uuid"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "origin_op_id": {
+     "oneOf": [
+      {
+       "$ref": "common.v1.json#/$defs/Uuid"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "server_seq": {
+     "type": "integer",
+     "minimum": 1
+    },
+    "created_at": {
+     "$ref": "common.v1.json#/$defs/UtcTimestamp"
+    },
+    "payload_purged": {
+     "type": "boolean"
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "kind",
+    "id",
+    "rev",
+    "parent_rev",
+    "sha256",
+    "deleted",
+    "origin_device_id",
+    "origin_op_id",
+    "server_seq",
+    "created_at",
+    "payload_purged"
+   ],
+   "description": "Server-side minimal evidence retained for every accepted revision for the life of the entity, after its payload is purged (retention.tombstone_payload_days) and until the entity's tombstone is purged; then a purge marker (kind, id, final_rev) remains until account deletion. Contains no content (no data, titles or paths). Account deletion purges it with everything else. origin_op_id is null for revisions written through direct REST."
   }
  }
 }

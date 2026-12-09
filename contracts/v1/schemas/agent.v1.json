@@ -76,288 +76,356 @@
     "fallback_text",
     "payload"
    ],
-   "description": "Ordered typed block. A complete block is immutable; corrections create a new revision or branch. A reader that does not know 'kind' shows fallback_text when required=false and 'unavailable' when required=true; it never executes payload.",
+   "description": "Ordered typed block. A complete block is immutable; corrections create a new revision or branch. A reader that does not know 'kind' shows fallback_text when required=false and 'unavailable' when required=true; it never executes payload. Payload schema is selected by kind (if/then); a reader that meets a kind added in a later minor renders fallback_text, or 'unavailable' when required and no fallback text exists, and never executes anything.",
    "allOf": [
     {
-     "oneOf": [
-      {
-       "properties": {
-        "kind": {
-         "const": "markdown"
-        },
-        "payload": {
-         "type": "object",
-         "properties": {
-          "text": {
-           "type": "string",
-           "maxLength": 131072
-          },
-          "direction": {
-           "$ref": "common.v1.json#/$defs/TextDirection"
-          }
-         },
-         "additionalProperties": false,
-         "required": [
-          "text"
-         ],
-         "description": "CommonMark/GFM subset source. Rendered natively; never HTML/JS; links shown, never auto-fetched."
-        }
+     "if": {
+      "properties": {
+       "kind": {
+        "const": "markdown"
        }
       },
-      {
-       "properties": {
-        "kind": {
-         "const": "image_ref"
-        },
-        "payload": {
-         "type": "object",
-         "properties": {
-          "ref": {
-           "$ref": "common.v1.json#/$defs/RevisionRef"
-          },
-          "alt": {
-           "$ref": "common.v1.json#/$defs/ShortText"
-          },
-          "width": {
-           "type": "integer",
-           "minimum": 1,
-           "maximum": 16384
-          },
-          "height": {
-           "type": "integer",
-           "minimum": 1,
-           "maximum": 16384
-          },
-          "mime": {
-           "$ref": "common.v1.json#/$defs/Mime"
-          }
+      "required": [
+       "kind"
+      ]
+     },
+     "then": {
+      "properties": {
+       "payload": {
+        "type": "object",
+        "properties": {
+         "text": {
+          "type": "string",
+          "maxLength": 131072
          },
-         "additionalProperties": false,
-         "required": [
-          "ref",
-          "alt",
-          "mime"
-         ]
-        }
-       }
-      },
-      {
-       "properties": {
-        "kind": {
-         "const": "file_ref"
+         "direction": {
+          "$ref": "common.v1.json#/$defs/TextDirection"
+         }
         },
-        "payload": {
-         "type": "object",
-         "properties": {
-          "ref": {
-           "$ref": "common.v1.json#/$defs/RevisionRef"
-          },
-          "display_name": {
-           "$ref": "common.v1.json#/$defs/SafeFileName"
-          },
-          "mime": {
-           "$ref": "common.v1.json#/$defs/Mime"
-          },
-          "size": {
-           "$ref": "common.v1.json#/$defs/ByteSize"
-          },
-          "sha256": {
-           "$ref": "common.v1.json#/$defs/Sha256Hex"
-          },
-          "status": {
-           "type": "string",
-           "enum": [
-            "pending",
-            "ready",
-            "failed",
-            "deleted"
-           ]
-          }
-         },
-         "additionalProperties": false,
-         "required": [
-          "ref",
-          "display_name",
-          "mime",
-          "size",
-          "sha256",
-          "status"
-         ]
-        }
-       }
-      },
-      {
-       "properties": {
-        "kind": {
-         "const": "citation"
-        },
-        "payload": {
-         "type": "object",
-         "properties": {
-          "source_id": {
-           "$ref": "common.v1.json#/$defs/Uuid"
-          },
-          "title": {
-           "$ref": "common.v1.json#/$defs/ShortText"
-          },
-          "url": {
-           "oneOf": [
-            {
-             "type": "string",
-             "pattern": "^https://",
-             "maxLength": 2048
-            },
-            {
-             "type": "null"
-            }
-           ]
-          },
-          "excerpt": {
-           "oneOf": [
-            {
-             "$ref": "common.v1.json#/$defs/ShortText"
-            },
-            {
-             "type": "null"
-            }
-           ]
-          },
-          "retrieved_at": {
-           "$ref": "common.v1.json#/$defs/UtcTimestamp"
-          },
-          "provenance": {
-           "type": "string",
-           "enum": [
-            "user_attachment",
-            "brand_memory",
-            "content_revision",
-            "discovery_source",
-            "analytics"
-           ]
-          }
-         },
-         "additionalProperties": false,
-         "required": [
-          "source_id",
-          "title",
-          "retrieved_at",
-          "provenance"
-         ]
-        }
-       }
-      },
-      {
-       "properties": {
-        "kind": {
-         "const": "tool_status"
-        },
-        "payload": {
-         "type": "object",
-         "properties": {
-          "tool_call_id": {
-           "$ref": "common.v1.json#/$defs/Uuid"
-          },
-          "tool": {
-           "type": "string",
-           "pattern": "^[a-z][a-z0-9_.]{0,63}$"
-          },
-          "display_name": {
-           "$ref": "common.v1.json#/$defs/LocalizedText"
-          },
-          "status": {
-           "type": "string",
-           "enum": [
-            "started",
-            "succeeded",
-            "failed",
-            "unknown"
-           ]
-          }
-         },
-         "additionalProperties": false,
-         "required": [
-          "tool_call_id",
-          "tool",
-          "display_name",
-          "status"
-         ]
-        }
-       }
-      },
-      {
-       "properties": {
-        "kind": {
-         "const": "artifact_ref"
-        },
-        "payload": {
-         "type": "object",
-         "properties": {
-          "ref": {
-           "$ref": "common.v1.json#/$defs/RevisionRef"
-          },
-          "artifact_kind": {
-           "$ref": "#/$defs/ArtifactKind"
-          },
-          "summary": {
-           "$ref": "common.v1.json#/$defs/ShortText"
-          }
-         },
-         "additionalProperties": false,
-         "required": [
-          "ref",
-          "artifact_kind",
-          "summary"
-         ]
-        }
-       }
-      },
-      {
-       "properties": {
-        "kind": {
-         "const": "proposal_ref"
-        },
-        "payload": {
-         "type": "object",
-         "properties": {
-          "proposal_id": {
-           "$ref": "common.v1.json#/$defs/Uuid"
-          },
-          "digest": {
-           "$ref": "common.v1.json#/$defs/Sha256Hex"
-          },
-          "status": {
-           "$ref": "#/$defs/ProposalState"
-          }
-         },
-         "additionalProperties": false,
-         "required": [
-          "proposal_id",
-          "digest",
-          "status"
-         ]
-        }
-       }
-      },
-      {
-       "properties": {
-        "kind": {
-         "const": "error"
-        },
-        "payload": {
-         "type": "object",
-         "properties": {
-          "problem": {
-           "$ref": "common.v1.json#/$defs/Problem"
-          }
-         },
-         "additionalProperties": false,
-         "required": [
-          "problem"
-         ]
-        }
+        "additionalProperties": false,
+        "required": [
+         "text"
+        ],
+        "description": "CommonMark/GFM subset source. Rendered natively; never HTML/JS; links shown, never auto-fetched."
        }
       }
-     ]
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "kind": {
+        "const": "image_ref"
+       }
+      },
+      "required": [
+       "kind"
+      ]
+     },
+     "then": {
+      "properties": {
+       "payload": {
+        "type": "object",
+        "properties": {
+         "ref": {
+          "$ref": "common.v1.json#/$defs/RevisionRef"
+         },
+         "alt": {
+          "$ref": "common.v1.json#/$defs/ShortText"
+         },
+         "width": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 16384
+         },
+         "height": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 16384
+         },
+         "mime": {
+          "$ref": "common.v1.json#/$defs/Mime"
+         }
+        },
+        "additionalProperties": false,
+        "required": [
+         "ref",
+         "alt",
+         "mime"
+        ]
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "kind": {
+        "const": "file_ref"
+       }
+      },
+      "required": [
+       "kind"
+      ]
+     },
+     "then": {
+      "properties": {
+       "payload": {
+        "type": "object",
+        "properties": {
+         "ref": {
+          "$ref": "common.v1.json#/$defs/RevisionRef"
+         },
+         "display_name": {
+          "$ref": "common.v1.json#/$defs/SafeFileName"
+         },
+         "mime": {
+          "$ref": "common.v1.json#/$defs/Mime"
+         },
+         "size": {
+          "$ref": "common.v1.json#/$defs/ByteSize"
+         },
+         "sha256": {
+          "$ref": "common.v1.json#/$defs/Sha256Hex"
+         },
+         "status": {
+          "type": "string",
+          "enum": [
+           "pending",
+           "ready",
+           "failed",
+           "deleted"
+          ]
+         }
+        },
+        "additionalProperties": false,
+        "required": [
+         "ref",
+         "display_name",
+         "mime",
+         "size",
+         "sha256",
+         "status"
+        ]
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "kind": {
+        "const": "citation"
+       }
+      },
+      "required": [
+       "kind"
+      ]
+     },
+     "then": {
+      "properties": {
+       "payload": {
+        "type": "object",
+        "properties": {
+         "source_id": {
+          "$ref": "common.v1.json#/$defs/Uuid"
+         },
+         "title": {
+          "$ref": "common.v1.json#/$defs/ShortText"
+         },
+         "url": {
+          "oneOf": [
+           {
+            "type": "string",
+            "pattern": "^https://",
+            "maxLength": 2048
+           },
+           {
+            "type": "null"
+           }
+          ]
+         },
+         "excerpt": {
+          "oneOf": [
+           {
+            "$ref": "common.v1.json#/$defs/ShortText"
+           },
+           {
+            "type": "null"
+           }
+          ]
+         },
+         "retrieved_at": {
+          "$ref": "common.v1.json#/$defs/UtcTimestamp"
+         },
+         "provenance": {
+          "type": "string",
+          "enum": [
+           "user_attachment",
+           "brand_memory",
+           "content_revision",
+           "discovery_source",
+           "analytics"
+          ]
+         }
+        },
+        "additionalProperties": false,
+        "required": [
+         "source_id",
+         "title",
+         "retrieved_at",
+         "provenance"
+        ]
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "kind": {
+        "const": "tool_status"
+       }
+      },
+      "required": [
+       "kind"
+      ]
+     },
+     "then": {
+      "properties": {
+       "payload": {
+        "type": "object",
+        "properties": {
+         "tool_call_id": {
+          "$ref": "common.v1.json#/$defs/Uuid"
+         },
+         "tool": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_.]{0,63}$"
+         },
+         "display_name": {
+          "$ref": "common.v1.json#/$defs/LocalizedText"
+         },
+         "status": {
+          "type": "string",
+          "enum": [
+           "started",
+           "succeeded",
+           "failed",
+           "unknown"
+          ]
+         }
+        },
+        "additionalProperties": false,
+        "required": [
+         "tool_call_id",
+         "tool",
+         "display_name",
+         "status"
+        ]
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "kind": {
+        "const": "artifact_ref"
+       }
+      },
+      "required": [
+       "kind"
+      ]
+     },
+     "then": {
+      "properties": {
+       "payload": {
+        "type": "object",
+        "properties": {
+         "ref": {
+          "$ref": "common.v1.json#/$defs/RevisionRef"
+         },
+         "artifact_kind": {
+          "$ref": "#/$defs/ArtifactKind"
+         },
+         "summary": {
+          "$ref": "common.v1.json#/$defs/ShortText"
+         }
+        },
+        "additionalProperties": false,
+        "required": [
+         "ref",
+         "artifact_kind",
+         "summary"
+        ]
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "kind": {
+        "const": "proposal_ref"
+       }
+      },
+      "required": [
+       "kind"
+      ]
+     },
+     "then": {
+      "properties": {
+       "payload": {
+        "type": "object",
+        "properties": {
+         "proposal_id": {
+          "$ref": "common.v1.json#/$defs/Uuid"
+         },
+         "digest": {
+          "$ref": "common.v1.json#/$defs/Sha256Hex"
+         },
+         "status": {
+          "$ref": "#/$defs/ProposalState"
+         }
+        },
+        "additionalProperties": false,
+        "required": [
+         "proposal_id",
+         "digest",
+         "status"
+        ]
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "kind": {
+        "const": "error"
+       }
+      },
+      "required": [
+       "kind"
+      ]
+     },
+     "then": {
+      "properties": {
+       "payload": {
+        "type": "object",
+        "properties": {
+         "problem": {
+          "$ref": "common.v1.json#/$defs/Problem"
+         }
+        },
+        "additionalProperties": false,
+        "required": [
+         "problem"
+        ]
+       }
+      }
+     }
     }
    ]
   },

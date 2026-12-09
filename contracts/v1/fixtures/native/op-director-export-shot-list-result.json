@@ -1,0 +1,51 @@
+{
+ "schema": "blueberry.engine_result.v1",
+ "request_id": "8d9e0f1a-2b3c-4d8e-8f9a-0b1c2d3e4f60",
+ "capability": "director@1",
+ "operation": "export_shot_list",
+ "status": "BBF_OK",
+ "output": {
+  "schema": "blueberry.director_shot_list.v1",
+  "scene_id": "7c8d9e0f-1a2b-4c7d-9e8f-9a0b1c2d3e4f",
+  "revision": 2,
+  "shots": [
+   {
+    "shot_id": "wide",
+    "order": 0,
+    "camera": {
+     "pos": [
+      0,
+      -3,
+      1.6
+     ],
+     "target": [
+      0,
+      0.8,
+      1
+     ],
+     "fov_deg": 50
+    },
+    "description": "shot wide"
+   },
+   {
+    "shot_id": "close_product",
+    "order": 1,
+    "camera": {
+     "pos": [
+      0.3,
+      -0.6,
+      1.1
+     ],
+     "target": [
+      0.25,
+      0.8,
+      1
+     ],
+     "fov_deg": 35
+    },
+    "description": "shot close_product"
+   }
+  ]
+ },
+ "message": ""
+}

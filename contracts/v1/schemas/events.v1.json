@@ -42,7 +42,8 @@
     },
     "stream": {
      "type": "string",
-     "pattern": "^(run|scope):[0-9a-f-]{36}$"
+     "pattern": "^(run:[0-9a-f-]{36}|scope:[0-9a-f-]{36}(:[0-9a-f-]{36})?)$",
+     "description": "Stream identity. run:<run_id>; scope:<workspace_id> (unfiltered workspace stream); scope:<workspace_id>:<brand_id> (brand-filtered stream: events of that brand plus workspace-level events). Every stream identity has its own gap-free seq; the sync sequence (server_seq, Blueberry-Sync-Seq) is never an event seq."
     },
     "seq": {
      "type": "integer",
@@ -56,6 +57,11 @@
     },
     "data": {
      "type": "object"
+    },
+    "must_understand": {
+     "type": "boolean",
+     "default": false,
+     "description": "false/absent: a reader that does not know `type` advances its seq and ignores the event. true: a reader that does not know `type` advances its seq, applies nothing and enters the documented degraded mode for this stream (SPEC §5.5); it never reconnects to receive the same event again."
     }
    },
    "additionalProperties": false,
@@ -67,7 +73,7 @@
     "created_at",
     "data"
    ],
-   "description": "data: of each SSE frame (single JSON line). The SSE 'id' field equals seq and 'event' equals type. seq is gap-free and strictly increasing per stream; a client applies seq = last+1 only, drops seq <= last, and on a gap stops applying, fetches the snapshot and resubscribes from it.",
+   "description": "data: of each SSE frame (single JSON line). The SSE 'id' field equals seq and 'event' equals type. seq is gap-free and strictly increasing per stream identity; a client applies seq = last+1 only and drops seq <= last. A structurally valid envelope of an unknown type advances last and is ignored (must_understand absent/false) or degrades the stream (true); a gap or malformed frame stops applying and starts recovery (SPEC §5).",
    "allOf": [
     {
      "if": {
@@ -718,7 +724,7 @@
     "reason",
     "snapshot_seq"
    ],
-   "description": "Server tells the client to drop live state and re-read the authoritative snapshot. Never triggers an action."
+   "description": "Server tells the client to drop live state and re-read the authoritative snapshot (scope streams: SPEC §5.3 procedure without Last-Event-ID; run streams: GET run). snapshot_seq is the stream seq of this reset event's predecessor at the time of reset, informational. Never triggers an action."
   }
  }
 }

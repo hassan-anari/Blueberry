@@ -1,0 +1,18 @@
+{
+ "schema": "blueberry.engine_result.v1",
+ "request_id": "8d9e0f1a-2b3c-4d8e-8f9a-0b1c2d3e4f60",
+ "capability": "subtitle@1",
+ "operation": "export_ass",
+ "status": "BBF_OK",
+ "output": {
+  "schema": "blueberry.subtitle_export_result.v1",
+  "output": {
+   "handle": "8d9e0f1a-2b3c-4d8e-8f9a-0b1c2d3e4f61",
+   "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "size": 48213,
+   "media_type": "text/x-ass"
+  },
+  "cue_count": 2
+ },
+ "message": ""
+}

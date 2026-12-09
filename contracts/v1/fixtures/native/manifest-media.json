@@ -11,14 +11,15 @@
   {
    "id": "media@1",
    "table_abi": 1,
-   "table_min_size": 40,
+   "table_min_size": 64,
    "features": [
     "probe",
     "decode_video",
     "decode_audio",
     "resample",
     "hw_decode"
-   ]
+   ],
+   "operations": []
   }
  ],
  "requires": [],

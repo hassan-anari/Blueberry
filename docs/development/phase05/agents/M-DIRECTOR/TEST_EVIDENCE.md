@@ -1,9 +1,94 @@
-# M-DIRECTOR — test evidence (PH05-M01)
+# M-DIRECTOR — test evidence (PH05-M01, PH05-M02)
 
 Status vocabulary per AGENTS.md: PASS / FAIL / PARTIAL / BLOCKED / NOT RUN. Windows x64 CI results are recorded below
 once the run on the exact executable source SHA completes; local results are development evidence only.
 
-## Windows x64 CI (workflow `phase05-director.yml`)
+## PH05-M02 — Windows x64 CI on tested executable `757e2da0a37efa19cf375346f1fcf5704809a813`
+Run [48372999699](https://github.com/hassan-anari/Blueberry/actions/runs/48372999699) (push, attempt 1): **11/11 jobs
+success**. Companion runs on the same SHA: contracts-v1 48372999717 (push) and 48373019589 (pull_request), phase03-build
+48373019751 — success. Runner `windows-2025`, MSYS2 UCRT64 locked (`lock_sha256 bf0b0b5e…f5f2`), gcc 16.2.0, cmake 4.5.1.
+Text copies of the safe evidence: `evidence/run-48372999699/` (SHA256SUMS.txt). The executable source has not changed
+since `757e2da`; later commits touch only `docs/development/phase05/agents/M-DIRECTOR/`, `tests/qa-validation/phase05/director/`
+and `.github/workflows/phase05-director-qa-validation.yml` (enforced by the QA validation provenance step, C-06).
+
+| Job (ID) | Result |
+|---|---|
+| windows-cpu (148550044738) | export surface `bbf_module_entry` only, system-only DLL closure; **`dir_tests` 194 PASS / 0 FAIL** (incl. `m02.f1_*` 4, `m02.f3_*` 8, `m02.f5_*` 4, `m02.f6_*` 3, `m02.f7_*` 5, `m02.f11_*` 4, handle-ownership regression 3 × 300 refused opens +0 handles + attribution case); `dir_interact` 25/0; fake-backend `dir_gpu_harness` missing 5/0, incompatible 5/0, precheck_fail 5/0, create_fail 5/0, render_fail 6/0, ok 11/0, hang 8/0; `test_packaging` 20/0 (incl. `schema1.no_undeclared_top_level_keys`, `schema1.asset_identity_in_provenance`); `check_packages` 3/0; asset packs 1.0.1 byte-identical to their canonical identity (6/6 `sha256sum -c`); clean extraction with packs 5/0, CPU-only 5/0; F1 installed layout under ASCII and `C:/bb u002 پوشه‌ها ü ✓/` 5/0 each, renders byte-identical (`667bdece…8bce`) |
+| contract-validate (148551651935) | `validate_outputs` **98 PASS / 0 FAIL** |
+| windows-gpu (148551652157) | GPU dist publishes only `bb.director.gpu.r3d@0.5.2`; `check_packages` 7/0 incl. identity of bb.director 0.5.2 (`a7ef6cf1…`/`8b0d47e2…`) and both 1.0.1 packs; installed layout smoke 5/0; installed R3D on Mesa llvmpipe 12/0 (40/40 switches, no-input 14.9 fps — 30 fps target not met on software GL, not gated —, close during render 823 ms), mapped `OPENGL32.dll` = pinned Mesa (`82899c97…`); system GL → refused → CPU 5/0 |
+| windows-pm (148553874806) | real `bbf_pkg` (test trust) **17 PASS / 0 FAIL** (P000–P014, P020, P021); test-only resolver Mesa 12/12 (renderer llvmpipe, GL DLL = pinned Mesa), system GL 5/5 |
+| windows-gpu-mem × 6 (148553874909 cpu, 148553875149 switch, 148553875018 raw, 148553875020 precheck, 148553874950 switch_pinned, 148553875129 raw_threads) | all series VALID (complete, 0 failures, llvmpipe, Mesa DLL proven) |
+| gpu-mem-verdict (148566975835) | **NO-GO — a rule failed** (switch: first-150 private-bytes continued growth +8.59 MB / +8.28 per 100; settled 110.35 > 109.21 MB). Controls: cpu PASS (handles +0); raw, precheck FAIL. Details REMEDIATION_M02.md §F4 |
+
+Artifacts (run 48372999699, expire 2027-01-08; test signatures `test-director-ci`, never production):
+
+| Artifact | ID | Bytes | Digest |
+|---|---|---|---|
+| director-engine-cpu-win64 | 16316469747 | 305630 | sha256:b1da8d14e6c57ac917a82f7cf546458e190b18e42c9360a0e1738835dc05a98f |
+| director-asset-packs | 16318254435 | 2806640 | sha256:204a0d48bd9654d4bc28bc1cdec28bd81c864db3dccb0f3a54f72b1569385948 |
+| director-gpu-r3d-win64 | 16320115770 | 1766844 | sha256:cf1cbc425bdb6b24e5f41be627eefb005da74b562c3c611b08c1d7b915d2a6f5 |
+| director-gpu-test-harnesses-win64 | 16320350475 | 681420 | sha256:359705bb91998c604a7a06204361e3ff11786d6a32887d2d7fee9885e7c9afba |
+| director-evidence-windows-cpu | 16318930192 | 30650246 | sha256:596a24cc9480bd099c386877bf29950ac4bcd47937aa8189e8c0ab5c675464ad |
+| director-evidence-windows-gpu | 16320415490 | 3906616 | sha256:36c3807132763def7b1a92bac9ac8f99945923898a81e87bef8ac46927c25884 |
+| director-evidence-windows-pm | 16319280403 | 2953592 | sha256:5f8f905fff21fd186396f7415be34db78a36e25f1b5361a95a78867b6fec19c5 |
+| director-evidence-contract-outputs | 16316469832 | 2802 | sha256:43c1eab8ae89217ed66ad9b9c7dd402b90ea892bbf09ebbf45432edf14bee190 |
+| director-gpu-mem-switch | 16323191404 | 6876 | sha256:3ec65812b865ac7be38fda60a35ed79a3d01c4b20b102718b3d85a79e042f203 |
+| director-gpu-mem-raw | 16322995685 | 6866 | sha256:a71d0b0b05011f18a1c6aaa5443cdf9c55aba5e1c8139883ad04697fd5536e13 |
+| director-gpu-mem-precheck | 16318013237 | 5424 | sha256:1da3dcfaab10753542bb2504d0dd282bdad41de9047d44bdb8aaab5f192f91b5 |
+| director-gpu-mem-cpu | 16318439127 | 3218 | sha256:a80cdead24346ddc2d5ba900295027f6b4daeecf0a104ef610c54c67e63220e5 |
+| director-gpu-mem-switch_pinned | 16321316350 | 4831 | sha256:79f028387c07918df57eb30d352b5bbb9898e45fe2605045e2e4c056e94349b7 |
+| director-gpu-mem-raw_threads | 16318674749 | 4857 | sha256:656c9bc6e6df536a1c4fce6b99623dd1fe7a042d578d6dcb10b0a464a68562b4 |
+| director-gpu-mem-verdict | 16323301599 | 4875 | sha256:40f90adf07cc3648ee0cddb4a2cedef7e6279943e78b5a7bb63e9708facf4c93 |
+
+Each artifact zip was downloaded and its SHA-256 compared with the digest above (all equal) before any evidence was read.
+
+### Exact package identities (canonical; one per id@version)
+| Package | Archive SHA-256 | Manifest SHA-256 | Entry / identity |
+|---|---|---|---|
+| bb.director@0.5.2 (native, `director-engine`) | 8b0d47e229f5d58499714e290f7a215b32defd2e3ecddb990133bcc35a409ce6 | a7ef6cf1471ccff4bc19ab008e1cb62f0e4a348c484185de24ce6f4542980c79 | `bb_director.dll` 3bb1853fafc9bb81300d478c01698812496afa9914163e0c3392f7c25d82f96d (644440 B), source 757e2da |
+| bb.director.gpu.r3d@0.5.2 (native, `runtime`; depends bb.director 0.5.2) | 2d3528291d0a35048d52b4487ce1f94d4059766272dfdca5d727bdccb74fc8f3 | 42867a78c976b1b07ea58446da568c938b56d32a7662b73312bfd4faf5424068 | `bb3d_gpu_r3d.dll` b4e80240a81852f2edb1d4cb9e1951074329ae54ccf351a773e4d27170b856c5; R3D 86303391 (v0.11.0), raylib c1ab645c |
+| bb.materials.core@1.0.1 (asset) | 8f97d808b2f63b9c68c9900f95ec55cd9fa855cc238b8889badfa7a9a5543e4f | 796add12ca0a6136a53bc60af8a36d5a20a8df3bc172151f3c135ba33b5ba0fa | `provenance.pack_identity_sha256` = SHA-256(pack.json) 7ff54f913f56d9114df5e8c01f8ac4b6a35022da6580807365e0ab93c04c100c; source 0f17e0b |
+| bb.assets.interior@1.0.1 (asset; depends bb.materials.core 1.0.1) | 37ef1d9c0dfdf04ff25a0de96f523f3b9dba14e864dc00550f2cc40a7473f12c | 10c10a91168b69f717a17d77482f922af2b1b1112e116c1f791005ad4fb7640a | 1728aa42f84d2b2eedf4d6de9092da47d7c246ad869b4a4b6d0f9fe2be3a4159; source 0f17e0b |
+
+Superseded identities stay as produced and are never reused: bb.director 0.5.0 (`ae6cd525…`, M01) and 0.5.1 (0f17e0b
+build), packs 1.0.0 (`efb711e3…`, `c0022c87…`; not schema-1 conformant, F2). Pinned Mesa 26.3.1 (CI only, never shipped):
+archive `c7d8c39f…09cf`, `opengl32.dll` `82899c97…b12a`.
+
+### PH05-M02 QA validation (copy of the PR #54 harness on the exact artifacts above)
+Workflow `phase05-director-qa-validation.yml`; corrections C-01..C-10 in CORRECTIONS.md; text evidence in
+`evidence/qa-validation/`. Both runs verified all 11 input artifacts (digest, producing run, head SHA, per-file SHA256SUMS),
+the installed DLL `3bb1853f…` and both backend copies `b4e80240…`.
+
+| Suite | QA run 48353718987 on 0.5.0 (reference) | Run [48385157539](https://github.com/hassan-anari/Blueberry/actions/runs/48385157539) @ 445a31f | Run [48386223379](https://github.com/hassan-anari/Blueberry/actions/runs/48386223379) @ 5e54fff (authoritative) |
+|---|---|---|---|
+| MSVC host suite (exact `bb_director.dll`) | 145 PASS / 7 FAIL (D010, D037, C020–C022, U002, L001) | 150 / 2 (L001, L002) | **151 PASS / 1 FAIL (L001)**, 9 INFO |
+| cycles (30 load/unload) | L010 PASS | PASS | PASS (handles 57→57, threads 2→2, image unmapped each time) |
+| image assertions `qa_images.py` | 18/0 | 18/0 | 18/0 |
+| static packages `qa_pkg_static.py` | 7 / 1 (K06 FAIL, F2) | 8/0 | 8/0 |
+| contract validation `qa_validate.py` | PASS | 4/0 | 4/0 |
+| real package manager `qa_dir_pm` | 9 / 3 (PM04/PM05 F2, PM21 F3; PM10 skipped) | 11/0 | **11 PASS / 0 FAIL** (PM00–PM08, PM10, PM11, PM30), PM07 INFO (F8) |
+| GPU func on Mesa (exact backend) | 13/0 | 13/0 | 13/0 (F011 llvmpipe; F017 12 cycles handles 258→258; F018 16.1 fps) |
+| system GL / fake backends | 1/0, 1/0, 5/0 | same | same |
+| interactive session (rebuilt core) | 11 PASS / 1 FAIL (I013) | 11 / 1 (I013) | 11 / 1 (I013) |
+
+Remediation checks that changed from FAIL to PASS: **D010** (F5), **D037** (F6), **C020–C022** (F7: 3/137/447 ms for
+1/100/400 ms deadlines on an 8287 ms render), **U001/U002** (F1), **PM04/PM05 + K06** (F2), **PM10** (F3, the engine loaded
+from the store as the Core host loads it renders the PM-installed pinned packs, no placeholder), **D004** now refused
+`BBF_E_INCOMPATIBLE` (F11; INFO by QA design). **PM08**: a validly test-signed 0.5.2 with different archive bytes over
+the canonical one → `BBF_E_CONFLICT`, canonical entry still verifies.
+
+Remaining FAILs and their classification (identical to QA's own disclosure, REVIEW §8, not engine findings):
+- **L001** — QA baseline artifact: the "before" snapshot is taken while earlier test threads are still exiting (threads
+  4→1); memory after render 200→600 is flat (10.1→4.0 MB, run 48386223379; 3.8 / 10.1 flat in 48385157539).
+- **I013** — one or two `GetProcessTimes` ticks (15.6 / 31.2 ms) and OS loader workers in the MinGW harness process; the
+  exact-DLL MSVC idle check L002 is the authoritative one.
+- **L002 in run 48385157539** (3 threads after work) — did not reproduce in 48386223379 (threads 1; C-10 diagnostics L003
+  "none", L004 thread count 1). In 48385157539 the same 3 threads persisted after `FreeLibrary` with the engine image
+  unmapped (D099), so they cannot run engine code; attributed to process/OS threads, not the engine.
+Both validation workflow runs therefore end with the qa and gpu job gates failing on these QA-classified checks, exactly
+as QA's authoritative run did; no check was relaxed to hide them.
+
+## PH05-M01 — Windows x64 CI (workflow `phase05-director.yml`) — superseded for acceptance by PH05-M02 (kept as history)
 **PASS** on tested executable SHA `839bfb6b7f7ebc04a1bf2c4d33b66374704be8a2` (M6 completion + canonical package
 identity) — run [48343456856](https://github.com/hassan-anari/Blueberry/actions/runs/48343456856), conclusion success.
 Companion `contracts-v1` runs 48343457161 (push) and 48343480324 (pull_request): success. Runner `windows-2025`,

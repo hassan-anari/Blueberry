@@ -1,0 +1,14 @@
+PASS PM00  no trust key: import of bb.director 0.5.2 refused -> -6 (BBF_E_UNTRUSTED) signer "test-director-ci" is not in the trust store (production trust store is empty: fail-closed, PH02-DEC-009)
+PASS PM01  real bbf_pkg import of the canonical bb.director 0.5.2 (class native) -> rc 0 ; active dir D:/a/_temp/pm/main/packages\store\bb.director\0.5.2\payload
+PASS PM02  bbf_pkg_native_entry re-verifies and returns the entry binary -> rc 0 D:/a/_temp/pm/main/packages\store\bb.director\0.5.2\payload\bb_director.dll
+PASS PM03  re-import of the identical canonical package is idempotent or refused, never a second copy -> 0
+PASS PM04  real import of the canonical bb.materials.core 1.0.1 (class asset) -> rc 0 (BBF_OK) 
+PASS PM05  real import of the canonical bb.assets.interior 1.0.1 (class asset, depends bb.materials.core 1.0.1) -> rc 0 (BBF_OK) 
+PASS PM06  real import of bb.director.gpu.r3d 0.5.2 (class native, depends bb.director 0.5.2) -> rc 0 
+INFO PM07  GPU package entry via bbf_pkg_native_entry -> rc 0; the binary exports bbf_module_entry: no, bb3d_gpu_get_backend: yes (the Core module host would refuse it: "entry point bbf_module_entry missing")
+PASS PM08  [QA diagnostic, not canonical] validly test-signed bb.director 0.5.2 with different archive bytes (same id@version) over the canonical one -> rc -14 (BBF_E_CONFLICT); canonical entry still verifies (0)
+PASS PM10  engine loaded from the PM store (package_dir = D:/a/_temp/pm/main/packages\store\bb.director\0.5.2\payload) renders a scene pinning the PM-installed bb.assets.interior: rc 0, valid 1, message ""}
+PASS PM11  bb.director.gpu.r3d without bb.director installed -> rc -8 (BBF_E_DEPENDENCY) bb.director.gpu.r3d@0.5.2 needs bb.director 0.5.2 (not installed)
+PASS PM30  canonical archive with one flipped byte -> rc -5 (BBF_E_VERIFY), nothing active
+qa_dir_pm: 11 PASS, 0 FAIL
+pm_exit=0

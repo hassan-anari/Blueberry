@@ -1,15 +1,63 @@
-# M-DIRECTOR — PH05-M01 Native 3D Director Engine — handoff
+# M-DIRECTOR — PH05-M01 Native 3D Director Engine + PH05-M02 remediation — handoff
 
 | Field | Value |
 |---|---|
-| Task | PH05-M01 (M1–M9) |
+| Task | PH05-M01 (M1–M9); PH05-M02 remediation of PR #54 QA findings (F1–F8, F11) |
 | Baseline | `001b5419ecad1b202c7d56b09a9263e18f31ed44` (main, PR #22) |
-| Branch | `phase05/director` → Draft PR into `phase03/integration` |
+| Branch | `phase05/director` → Draft PR #49 into `phase03/integration` (draft; no merge, no activation) |
+| QA input | PR #54 `phase05/qa-director` @ `4d30a96a71b8dea69c16da1ded71cc2ce52fc8fb`, QA run 48353718987 (not modified) |
 | Feasibility source | PR #6 head `1f7250bf15921bf3b2b47cf7149470a1edf63173`, tested exe `e765cad3ac41fe55da199e8140605508a00fee52`, run 47685970156 |
-| Historical reference | PR #9 (older Director 1bb1044 — not the final feasibility revision) |
-| Last verified remote SHA | recorded in PR comments (a commit cannot embed its own SHA) |
-| Status | READY-FOR-INDEPENDENT-REVIEW — Windows x64 CI PASS on tested executable SHA `839bfb6b7f7ebc04a1bf2c4d33b66374704be8a2`, run 48343456856 (docs-only commit follows) |
+| **Tested executable SHA** | `757e2da0a37efa19cf375346f1fcf5704809a813` — run [48372999699](https://github.com/hassan-anari/Blueberry/actions/runs/48372999699), 11/11 jobs success |
+| QA validation | run [48386223379](https://github.com/hassan-anari/Blueberry/actions/runs/48386223379) @ `5e54fff` (authoritative), 48385157539 @ `445a31f` |
+| Last verified remote SHA | recorded in the PR #49 description / comments (a commit cannot embed its own SHA) |
+| **Status** | **READY-FOR-TARGETED-DELTA-REVIEW** — CPU-only Director: READY for targeted delta review. Optional GPU activation: **NO-GO, disabled** (F4 valid NO-GO, F8 open, TB-012 physical hardware open) |
 
+## PH05-M02 — current state (read first)
+- Remediation record: [REMEDIATION_M02.md](REMEDIATION_M02.md). Evidence: [TEST_EVIDENCE.md](TEST_EVIDENCE.md) §PH05-M02 and
+  `evidence/` (text copies + SHA256SUMS). Harness corrections: [CORRECTIONS.md](CORRECTIONS.md). F8 proposal:
+  [F8_RUNTIME_COMPATIBILITY_PROPOSAL.md](F8_RUNTIME_COMPATIBILITY_PROPOSAL.md). Frozen criterion:
+  [GPU_MEMORY_ACCEPTANCE_M02.md](GPU_MEMORY_ACCEPTANCE_M02.md) (unchanged).
+- Canonical identities: bb.director 0.5.2 `8b0d47e2…9ce6` (DLL `3bb1853f…f96d`), bb.director.gpu.r3d 0.5.2 `2d352829…c8f3`
+  (DLL `b4e80240…56c5`), bb.materials.core 1.0.1 `8f97d808…4f`, bb.assets.interior 1.0.1 `37ef1d9c…2c`.
+- Resolved: F1, F2, F3 (engine side), F5, F6, F7, F11; CPU handle ownership (+497 → +0). Open: F4 (valid NO-GO), F8
+  (owner decision), IR-05 (active verified asset selection = host interface), IR-01..IR-11, N-12, TB-012.
+- The six frozen memory experiments of run 48372999699 are final and must not be re-run unless a material
+  evidence-integrity problem is found (none found: all six VALID; verdict reproduced locally byte-for-byte in JSON).
+
+### PH05-M02 checkpoints (remote SHAs verified on GitHub after each push)
+| CP | Content | Remote SHA | CI |
+|---|---|---|---|
+| M02-1 | F1/F2/F3/F5/F6/F7/F11 + frozen F4 criterion (unverified) | `cdc3b19` | `[skip ci]` |
+| M02-2 | CI for the remediation (real bbf_pkg job, frozen memory experiments + verdict, F1 step) | `0f17e0b` | run 48365714262 FAIL (memory series INVALID EVIDENCE; CPU control +497 handles) |
+| M02-3 | verbatim QA harness copy (PR #54 @ 4d30a96) | `9f90e46` | `[skip ci]` |
+| M02-4 | R1 evidence validity + R2 handle ownership; bb.director 0.5.2 | `757e2da` | **run 48372999699 success (tested SHA)** |
+| M02-5 | QA validation copy retargeted (C-01..C-09) + active workflow | `445a31fba9b97cacff3c123f3e8cfe7585d6f2e4` | QA validation 48385157539 |
+| M02-6 | preserved text evidence of run 48372999699 | `445d3922e4d90b4da0306fdb7375202c48bc3bdb` | `[skip ci]` |
+| M02-7 | C-10 thread-origin diagnostics (INFO only) | `5e54fffe82bc8957a4b77a56684f92c688cfcc63` | QA validation 48386223379 |
+| M02-8 | REMEDIATION_M02, F8 proposal, TEST_EVIDENCE, INTERFACE_REQUIREMENTS, CORRECTIONS, HANDOFF; QA validation evidence | see PR #49 | `[skip ci]` (docs only) |
+
+### Exact commands (PH05-M02)
+```
+# evidence: download + verify each artifact zip against GitHub's digest, then
+python3 tools/director/gpu_mem_rule.py mem --report gpu_mem_verdict.json --min-switch 500 --expect-renderer llvmpipe
+#   (mem/ = the six director-gpu-mem-* artifacts of run 48372999699) -> identical to director-gpu-mem-verdict
+python3 tests/qa-validation/phase05/director/tools/qa_pkg_static.py cpu-only <asset-packs> <gpu-r3d>   # 8 PASS / 0 FAIL
+python3 tests/qa-validation/phase05/director/tools/qa_resign.py <canon> qavariant . qahist            # PM08 diagnostic
+```
+Windows: `.github/workflows/phase05-director.yml` (not re-run after 757e2da: no executable change) and
+`.github/workflows/phase05-director-qa-validation.yml` (push to `tests/qa-validation/phase05/director/**` or dispatch).
+
+### Known failures (recorded, not hidden)
+- Frozen GPU memory verdict: NO-GO (switch first-150 continued growth; settled above limit; raw/precheck controls also fail).
+- QA validation gates: qa job fails on L001, gpu job on I013 — QA baseline artifacts disclosed by QA (REVIEW §8);
+  L002 failed once (48385157539) and did not reproduce (48386223379, C-10 diagnostics: no extra thread).
+
+### Exact next action
+Targeted delta review of PR #49 at tested SHA `757e2da` with the QA validation evidence. Owner decisions: F8 option
+(A/B/D), IR-05 adoption, IR-01..IR-11 / CR-002, N-12. GPU stays disabled unless F4 is passed under the frozen rule
+(only on new, valid evidence) and TB-012 owner hardware acceptance passes. No merge, no activation.
+
+## PH05-M01 (history)
 ## Frozen inputs read
 AGENTS.md; docs/freeze/{ARCHITECTURE_FREEZE (F09/F10), TECHNICAL_BACKLOG (TB-012..014), DEPENDENCY_REGISTER, EVIDENCE_AND_GATES};
 contracts/v1/native/bbf_interop_v1.h; schemas/native/{director,engine,operations,render}.v1.json; fixtures/native/*director*.
@@ -50,8 +98,8 @@ identical tree/parents/author/committer/message so the remote SHA equals the loc
 
 ## Known open items (gates that stay open)
 - Physical GPU performance and TB-012 owner acceptance (30 fps no-input target unmet on CI software GL: 8.0 fps).
-- GPU committed-memory plateau (~40-48 MB, non-monotonic) on Mesa llvmpipe — NOT root-caused; independent QA + owner hardware.
-- Real package-manager integration: Core `bbf_pkg` import NOT RUN (needs N-12 / D-PACKAGES test trust host).
+- GPU committed-memory plateau (~40-48 MB, non-monotonic) on Mesa llvmpipe — NOT root-caused; superseded by PH05-M02 F4 (valid NO-GO).
+- Real package-manager integration: PH05-M01 NOT RUN; PH05-M02: real `bbf_pkg` (test trust) 17/17 and QA 11/0 — product activation still needs N-12.
 - Native contract adoption and CR-002; IR-01..IR-10 owner decisions (proposals only).
 - Director Studio UI / interactive window host not built; acceptance is headless harnesses.
 - Actual AI provider integration and photo consent; proposal approval/consent/digest binding (IR-10) and location
@@ -63,5 +111,5 @@ identical tree/parents/author/committer/message so the remote SHA equals the loc
 Resolved at `839bfb6`: one canonical package per id@version (bb.director `ae6cd525…`); M6 engine-side untrusted-input
 handling and acceptance cases.
 
-## Next action
-Independent review of PR #49 at tested SHA `839bfb6`. Owner decisions above. No merge, no activation.
+## Next action (PH05-M01, superseded)
+Independent review of PR #49 at tested SHA `839bfb6` — done by PR #54; see PH05-M02 above.

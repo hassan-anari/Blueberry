@@ -1,4 +1,4 @@
-# C-STORAGE handoff — Phase 03 storage, domain persistence and desktop sync foundation (PH03-C01)
+# C-STORAGE handoff — Phase 03 storage, domain persistence and desktop sync foundation (PH03-C01, PH03-C02)
 
 | | |
 |---|---|
@@ -7,7 +7,40 @@
 | Baseline | `main@001b5419ecad1b202c7d56b09a9263e18f31ed44`. The branch starts from the accepted bootstrap `phase03/integration@823c40a62c5a132a29c6cbaee1296cb4587d6d27`, a descendant of the baseline that adds the CP-01 docs and `phase03-build.yml`. The `phase03/storage` ref was fast-forwarded (no force) |
 | Frozen inputs | `contracts/v1/**` (blueberry.* 1.0.0, QA GO `80a892a`, unchanged); native contract 1.3.0 (`include/bbf/**`, unchanged); Phase 02 storage v1.3.0 as merged in main |
 | Last verified remote SHA | see the newest `[PH03][C]` PR comment. This file cannot carry its own SHA |
-| Status | **READY-FOR-REVIEW** at code head `cd7bd63fc751ab2cefa56bb4e1910ea2eba6077f`: Windows x64 release / debug-asserts / stubs green (§ CI). Open items are owner/F decisions (CR-C-P03-01), not unimplemented scope. Not merged |
+| Status | **PH03-C02 in CI** (code head in the newest `[PH03][C]` PR comment). PH03-C01 was READY-FOR-REVIEW at `cd7bd63`. Target: READY-FOR-INDEPENDENT-REVIEW once the final head is green on Windows (release / debug-asserts / stubs). Not merged |
+
+## PH03-C02: storage contract resolution (owner decisions on CR-C-P03-01)
+Scope was kept narrow: one new migration, m0006 (`migrations/m0006_corrections.h`, schema 6), plus targeted code and test changes. The PH03-C01 implementation was not reopened. Accepted Phase 02 steps 1-4 and Phase 03 step 5 are unchanged; their checksums are asserted byte-equal across the upgrade.
+
+| Decision | Final state | Where |
+|---|---|---|
+| Public API | Approved in principle for 1.4.0. Prepared: prototypes, ABI and ownership rules, size-gated structs, workspace-scope convention, stub requirements, consumer mapping (A transport, B editor, B brand switcher and selection, conflict UI, approvals, retention). **Not published** (shared header is the owner's) | CR §1, `bb_storage_sync.h` |
+| F-1 obsolete ops | **Interim implemented**, with no new transition: obsolete = existing `pending→blocked` + `resolution='obsolete'` + reason `obsoleted_by_resolution`. Only for ops proven `unsent`/`no_effect` (new `effect` evidence column, triggers). Uncertain later ops block the resolution (`BBF_E_STATE`, reconcile first). DB triggers refuse an unproven obsolete and any reopen. Exact state-machine amendment and regression cases prepared | m0006, `bb_conflict_resolve`, CR §2 |
+| F-2 rebase keys | **Implemented.** A replacement or re-numbered op gets key `<plain key>:<op_id>` plus immutable `replaces_op_id`. Existing keys are copied unchanged. A retry keeps key and payload (asserted). Validated against PR #32 `idem.claim`/`release` (released on conflict/reject/retry; scope account+device). No wire amendment; one SPEC §4.3 sentence proposed | `bb_stg_enqueue_rev`, CR §3 |
+| F-3 workspace scope | **Implemented.** Nullable `brand_id` for workspace-entity ops and conflicts, with a CHECK and an FK to workspace. Existing workspace ops are moved with identity unchanged. Workspace scope = `bbf_scope.brand_id ""`. A brand-scope push still carries workspace ops (fixture 01 identity preserved); a workspace-scope push sends `brand_id:null` (schema-allowed). Validated against PR #32 `_target_brand`/`authz.check`. No synthetic brand; authorization untouched | m0006, `bb_stg_sync.c`, CR §4 |
+| F-4 unknown stages | Unchanged (approved) | — |
+| O-1 workspace deletion | **Not implemented** (decision). Archive/unarchive kept; D11-1 untouched. Future deletion contract requirements documented. The product requirement stays open | CR §6 |
+| O-2 legacy purge | **Implemented.** `content_revision_meta` side table (digest, entity binding, purge mark; m0001 column sets unchanged). The m0001 trigger is replaced by a purge-only rule for tombstoned items. Purge is atomic, idempotent, retention-gated (acknowledged tombstones when linked). Approvals and content refs are invalidated append-only (`derived_invalidation`); no resurrection. Backup-retention boundary documented | m0006, `bb_purge_tombstoned_payloads`, CR §7 |
+| O-3 RevisionRef | **Implemented.** `approval_binding` (frozen at grant, backfilled where exact). `bbf_approval_check` also requires the entity head to equal the bound RevisionRef. Legacy counters are projection only. RevisionRef-native approval calls proposed; **integration gate stays OPEN** | m0006, `bb_stg_content.c`, CR §8 |
+| O-4 exact ACK | **Implemented.** `bb_outbox_ack_exact(rev, sha256)`: mismatch → CONFLICT, no change; repeat → OK; missing digest → ARG. `bbf_outbox_ack` refuses revision-aware ops of a linked workspace; legacy-only use is unchanged | `bb_stg_sync.c`, `bb_stg_outbox.c`, CR §9 |
+
+Engine: steps can now declare `fk_off`. Foreign keys are switched off around the step's transaction, `PRAGMA foreign_key_check` must be clean before COMMIT, and keys are switched back on after commit or rollback. A crash reopens with keys on (tested). New SQL function `bb_jcs_sha256(text)` on every connection.
+
+### Shared amendments still open (owner applies; C edits none of these)
+S-1 publish `bbf_storage_sync.h` (1.4.0) · S-2 F-1 transitions in `state-machines.v1.json` · S-3 SPEC §4.3 opaque-key sentence · S-4 RevisionRef approval API (**gate open**) · S-5 D11-1 deletion-marker contract. Details and exact text: CR-C-P03-01 §10.
+
+### PH03-C02 tests (local Linux aarch64, non-authoritative)
+- `test_storage_m0006` (new): **171 passed, 0 failed**. Covers:
+  - upgrade from a populated schema 5: op identity byte-equal, steps 1-5 checksums equal, workspace ops moved, effect/evidence/binding backfill, FKs on and clean;
+  - interrupted at `v6.mid` and `v6.before_commit` (schema stays 5, ops unchanged, reopen completes);
+  - F-3: no brand, multiple brands, archived brand, brand-restricted rejection, DB refusal of brand-less rows, brand list and selection;
+  - F-1 and F-2 (`test_rebase`);
+  - O-4: match, wrong rev, wrong digest, missing digest, repeat, unknown→ACK, tombstone, legacy refusal, legacy-only success;
+  - O-2: ineligible live items, cutoff, interrupted purge, evidence kept, derived invalidation, repeat, no resurrection, linked retention boundary, recovery after unknown;
+  - O-3: binding at grant, stale after a local edit and after take_remote, rebind.
+- All 15 storage suites PASS, including `test_storage_m0005`. That suite is pinned to target schema 5 so m0005 behaviour stays tested as released; the only edit is the "newer schema" probe, moved from 6 to 7. `test_storage_contract` (fixture 01 wire identity) and `test_storage_sync` run at schema 6.
+- Full CTest 99/100. The only failure is A-owned `test_file` (known sandbox hard-link case, green on Windows). Stubs 51/52, same `test_file` only. mingw-w64 `-Werror` cross-build with fault injection: OK.
+- `test_storage_ext` failed once under `ctest -j3` load locally and passed on rerun and alone. Watch for this on Windows; it is not yet reproduced.
 
 ## Owned paths (only these were written)
 - `src/storage/**`
@@ -34,12 +67,10 @@ Not touched: `include/bbf/**`, root build, `cmake/**`, workflows, `contracts/**`
 | Tombstone payload purge (evidence kept; acknowledged tombstones only when linked) | `bb_purge_tombstoned_payloads` | Implemented and tested |
 | Public API | `src/storage/bb_storage_sync.h` (storage-private) | **Proposed** in `CR-C-P03-01.md` |
 
-### Not done / blocked by decisions (see CR-C-P03-01 §2–3)
-- **O-1:** whole-workspace deletion conflicts with D11-1.
-- **O-2:** purge of Phase 02 `content_revision` snapshots needs a trigger change.
-- **F-1:** terminal edge for obsoleted ops.
-- **F-2:** idempotency key after a rebase is a documented convention; F should confirm it.
-- **F-3:** workspace ops run in brand scope.
+### Not done / blocked by decisions (PH03-C01 list, superseded by PH03-C02 above)
+- **O-1:** whole-workspace deletion is not implemented, by owner decision.
+- **O-2, F-2, F-3, O-4:** implemented in PH03-C02.
+- **F-1:** interim implemented; the state-machine amendment (S-2) is open.
 - **Derived-data invalidation on delete:** there is no local index or search table yet, so there is nothing to invalidate. This is noted for the phase that adds one.
 
 ## Tests (local Linux aarch64, gcc 14.2, SQLite 3.54.1; non-authoritative, Windows CI is authoritative)
@@ -140,7 +171,7 @@ The size growth is the entity store keeping each revision's verbatim document be
 Push method: `git` transport to github.com is unavailable from this sandbox. Commits are replayed with the GitHub Git Data API (blobs → tree → commit with the identical author, committer and message; each created SHA is asserted equal to the local SHA), then the branch ref is moved non-forced.
 
 ## Exact next action
-1. Read the Windows CI result of the CP-05 head (release / debug-asserts / stubs) and fix any Windows-only failure in owned paths.
-2. Owner: review `CR-C-P03-01.md` (public header; F-1..F-4; O-1..O-4).
-3. On acceptance, C adds the stubs and the `test_storage_seed` assertions for the published header and renames bb_ → bbf_ 1:1.
-4. Stop at READY-FOR-REVIEW. Do not merge.
+1. Record the Windows CI result of the PH03-C02 final head in this file and in the PR comment, and fix any Windows-only failure in owned paths.
+2. Owner: independent review of m0006 and CR-C-P03-01 §2-§10; apply S-1..S-5 in the shared integration.
+3. After S-1: C adds the `bbf_` symbols, size checks, stubs and `test_storage_seed` assertions (CR §1.5). After S-2: C ships the one-statement switch plus a migration step that moves blocked/obsolete ops to failed (CR §2).
+4. Stop at READY-FOR-INDEPENDENT-REVIEW. Do not merge.

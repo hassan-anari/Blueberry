@@ -144,7 +144,12 @@ static int install(const char *root, const char *dist) {
         snprintf(zp, sizeof zp, "%s/%s.zip", imp, name);
         if (bbf_read_file(src, &z, &n) == BBF_OK) { ((unsigned char *)z)[n / 2] ^= 0x5a; bbf_write_file_atomic(zp, z, n); bbf_free(z); }
         p2 = open_pm(r2, &e);
-        if (p2) trust(p2, dist, &e);
+        if (p2) {   /* the model package depends on module.asr >= 1.0.0: install the engine first so only integrity decides */
+            char md[1024];
+            trust(p2, dist, &e);
+            snprintf(md, sizeof md, "%s/packages/module.asr", dist);
+            if (bbf_pkg_import(p2, md, "module.asr", "1.0.0", NULL, &e) != BBF_OK) printf("  tamper setup: module import %s\n", e.message);
+        }
         rc = p2 ? bbf_pkg_import(p2, imp, MODELS[1], MVERS[1], NULL, &e) : -999;
         ok = rc == BBF_E_VERIFY && p2 && bbf_pkg_active(p2, MODELS[1], v, sizeof v, NULL, 0) != 1;
         rec("K12", "tampered model archive refused (BBF_E_VERIFY), nothing activated", ok, "rc=%d (%s) %s", rc, bbf_status_name(rc), e.message);

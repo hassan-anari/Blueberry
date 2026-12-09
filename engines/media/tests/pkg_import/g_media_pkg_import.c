@@ -34,13 +34,13 @@ int main(int argc, char **argv) {
     EXPECT(rc == BBF_E_UNTRUSTED, "import without trust refused (%d %s)", rc, e.message);
     rc = bbf_pkg_trust_add(pm, "test-g-media-native", argv[2], "native", &e);
     EXPECT(rc == BBF_OK, "fixture key added for class native (%d %s)", rc, e.message);
-    rc = bbf_pkg_import(pm, mod_dir, "module.media", "1.0.1", NULL, &e);
+    rc = bbf_pkg_import(pm, mod_dir, "module.media", "1.0.2", NULL, &e);
     EXPECT(rc == BBF_E_DEPENDENCY, "module before its runtime refused (%d %s)", rc, e.message);
     rc = bbf_pkg_import(pm, rt_dir, "runtime.ffmpeg-min", "8.1.4-bb.3", NULL, &e);
     EXPECT(rc == BBF_OK, "runtime.ffmpeg-min 8.1.4-bb.3 imported (%d %s)", rc, e.message);
-    rc = bbf_pkg_import(pm, mod_dir, "module.media", "1.0.1", NULL, &e);
-    EXPECT(rc == BBF_OK, "module.media 1.0.1 imported (%d %s)", rc, e.message);
-    EXPECT(bbf_pkg_active(pm, "module.media", ver, sizeof ver, NULL, 0) == 1 && !strcmp(ver, "1.0.1"), "module active");
+    rc = bbf_pkg_import(pm, mod_dir, "module.media", "1.0.2", NULL, &e);
+    EXPECT(rc == BBF_OK, "module.media 1.0.2 imported (%d %s)", rc, e.message);
+    EXPECT(bbf_pkg_active(pm, "module.media", ver, sizeof ver, NULL, 0) == 1 && !strcmp(ver, "1.0.2"), "module active");
     EXPECT(bbf_pkg_active(pm, "runtime.ffmpeg-min", ver, sizeof ver, rdir, sizeof rdir) == 1, "runtime active at %s", rdir);
     {
         char prov[128] = "";

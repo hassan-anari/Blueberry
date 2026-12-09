@@ -21,7 +21,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import ed25519_ref  # noqa: E402
 
 RUNTIME_ID, RUNTIME_VERSION = "runtime.ffmpeg-min", "8.1.4-bb.3"
-MODULE_ID, MODULE_VERSION = "module.media", "1.0.1"
+MODULE_ID, MODULE_VERSION = "module.media", "1.0.2"
 RUNTIME_DLLS = ["avcodec-62.dll", "avformat-62.dll", "avfilter-11.dll", "avutil-60.dll", "swresample-6.dll", "swscale-9.dll"]
 DOMAIN = b"blueberry.package-manifest.v1"
 TEST_KEY_ID = "test-g-media-native"

@@ -93,6 +93,9 @@ struct bbf_media_reader {
     AVRational a_tgt_tb;
     int64_t a_break_at;         /* FIFO samples before a timeline discontinuity (gap > 10 s), -1 none (R3) */
     int64_t a_break_pos;        /* output sample index after that discontinuity */
+    int64_t a_overlap_events, a_overlap_samples;   /* diagnostics, logged on close */
+    int64_t a_prov;             /* FIFO tail samples kept from a frame that overlapped (its non-repeated remainder): held
+                                   back until the next frame confirms them or claims the same media time (N1) */
     int a_flushed;
     /* video */
     AVFrame *v_ahead;           /* decoded look-ahead frame (owned) */
@@ -454,6 +457,9 @@ void bbm_close(bbf_media_reader *r) {
     if (r->v.dec && (r->v.hw.hw_frames || r->v.hw.sw_frames))
         bbm_log(1, "reader closed: video frames hw=%lld sw=%lld device=%s%s%s", (long long)r->v.hw.hw_frames,
                 (long long)r->v.hw.sw_frames, r->v.hw.name, r->v.hw.why[0] ? " fallback=" : "", r->v.hw.why);
+    if (r->a_overlap_events)
+        bbm_log(1, "reader closed: audio overlaps %lld, %lld repeated samples dropped", (long long)r->a_overlap_events,
+                (long long)r->a_overlap_samples);
     r->magic = 0;
     strm_close(&r->a);
     strm_close(&r->v);
@@ -480,6 +486,7 @@ static void audio_reset(bbf_media_reader *r) {
     r->a_pos_valid = 0;
     r->a_flushed = 0;
     r->a_break_at = -1;
+    r->a_prov = 0;
 }
 
 static int seek_impl(bbf_media_reader *r, int64_t t_us, int64_t tpts, AVRational ttb) {
@@ -558,20 +565,47 @@ static int swr_setup(bbf_media_reader *r, const AVFrame *f) {
     return BBF_OK;
 }
 
-/* converts (or flushes, f == NULL) into the FIFO */
-static int swr_push(bbf_media_reader *r, const AVFrame *f) {
-    int out_max, got;
+/* converts (or flushes, f == NULL) into the FIFO; the first `skip` input samples of f are not converted (overlap, N1) */
+static int swr_push_skip(bbf_media_reader *r, const AVFrame *f, int skip) {
+    int out_max, got, c;
     uint8_t **dst = NULL;
-    int in_n = f ? f->nb_samples : 0;
+    const uint8_t *in[64];
+    int in_n = f ? f->nb_samples - skip : 0;
+    if (f && in_n <= 0) return BBF_OK;
+    if (f) {
+        int planar = av_sample_fmt_is_planar((enum AVSampleFormat)f->format);
+        int bps = av_get_bytes_per_sample((enum AVSampleFormat)f->format);
+        int np = planar ? f->ch_layout.nb_channels : 1;
+        size_t off = (size_t)skip * (size_t)bps * (size_t)(planar ? 1 : f->ch_layout.nb_channels);
+        for (c = 0; c < np && c < 64; c++) in[c] = f->extended_data[c] + off;
+    }
     out_max = (int)swr_get_out_samples(r->swr, in_n);
     if (out_max <= 0) return BBF_OK;
     if (av_samples_alloc_array_and_samples(&dst, NULL, r->cur.channels, out_max, to_av_sample_fmt(r->cur.sample_format), 0) < 0)
         return BBF_E_INTERNAL;
-    got = swr_convert(r->swr, dst, out_max, f ? (const uint8_t **)f->extended_data : NULL, in_n);
+    got = swr_convert(r->swr, dst, out_max, f ? in : NULL, in_n);
     if (got > 0 && av_audio_fifo_write(r->fifo, (void **)dst, got) < got) got = -1;
     av_freep(&dst[0]);
     av_freep(&dst);
     return got < 0 ? BBF_E_INTERNAL : BBF_OK;
+}
+static int swr_push(bbf_media_reader *r, const AVFrame *f) { return swr_push_skip(r, f, 0); }
+
+/* removes the newest k samples of the FIFO (provisional overlap remainder superseded by a later frame) */
+static int fifo_drop_tail(bbf_media_reader *r, int64_t k) {
+    int n = av_audio_fifo_size(r->fifo), keep;
+    uint8_t **tmp = NULL;
+    if (k <= 0) return BBF_OK;
+    if (k >= n) { av_audio_fifo_reset(r->fifo); return BBF_OK; }
+    keep = n - (int)k;
+    if (av_samples_alloc_array_and_samples(&tmp, NULL, r->cur.channels, keep, to_av_sample_fmt(r->cur.sample_format), 0) < 0)
+        return BBF_E_INTERNAL;
+    if (av_audio_fifo_peek(r->fifo, (void **)tmp, keep) != keep) { av_freep(&tmp[0]); av_freep(&tmp); return BBF_E_INTERNAL; }
+    av_audio_fifo_reset(r->fifo);
+    if (av_audio_fifo_write(r->fifo, (void **)tmp, keep) < keep) { av_freep(&tmp[0]); av_freep(&tmp); return BBF_E_INTERNAL; }
+    av_freep(&tmp[0]);
+    av_freep(&tmp);
+    return BBF_OK;
 }
 
 static int fifo_push_silence(bbf_media_reader *r, int64_t n) {
@@ -604,12 +638,19 @@ static void fifo_trim(bbf_media_reader *r) {
     }
 }
 
+/* output-rate media time of the next sample that would enter the FIFO (after a pending > 10 s jump: on the new timeline) */
+static int64_t audio_expect(const bbf_media_reader *r) {
+    int64_t n = av_audio_fifo_size(r->fifo);
+    return r->a_break_at >= 0 ? r->a_break_pos + (n - r->a_break_at) : r->a_pos + n;
+}
+
 static int audio_fill(bbf_media_reader *r, int want_frames) {
     AVRational out_tb = { 1, r->cur.sample_rate };
     int rc;
     for (;;) {
         fifo_trim(r);
-        if (av_audio_fifo_size(r->fifo) >= want_frames && r->a_trim == INT64_MIN) return BBF_OK;
+        if (r->a_prov > av_audio_fifo_size(r->fifo)) r->a_prov = av_audio_fifo_size(r->fifo);
+        if (av_audio_fifo_size(r->fifo) - r->a_prov >= want_frames && r->a_trim == INT64_MIN) return BBF_OK;
         if (r->a_break_at >= 0 && r->a_trim == INT64_MIN) return BBF_OK;   /* deliver up to the discontinuity first */
         if (r->a_flushed) return BBF_OK;
         rc = strm_decode(r, &r->a, r->af);
@@ -617,6 +658,7 @@ static int audio_fill(bbf_media_reader *r, int want_frames) {
         if (rc == 0) {   /* end: drain the resampler */
             if (r->swr && swr_push(r, NULL) != BBF_OK) return BBF_E_INTERNAL;
             r->a_flushed = 1;
+            r->a_prov = 0;   /* nothing later claims that time: the remainder stands */
             fifo_trim(r);
             return BBF_OK;
         }
@@ -644,14 +686,15 @@ static int audio_fill(bbf_media_reader *r, int want_frames) {
                  * resolution (one stream tick in output samples, + 2 samples of resampler rounding) are never absorbed:
                  * up to 10 s they are filled with silence; longer gaps become a visible jump of bbf_audio_buffer.time
                  * (the next buffer starts exactly at the media time after the gap), so time == media time always. */
-                int64_t expect = r->a_pos + av_audio_fifo_size(r->fifo) + swr_get_delay(r->swr, r->cur.sample_rate);
+                int64_t expect = audio_expect(r) + swr_get_delay(r->swr, r->cur.sample_rate);
                 int64_t gap = fstart - expect;
                 int64_t tol = av_rescale_q_rnd(1, r->a.st->time_base, out_tb, AV_ROUND_UP) + 2;
+                if (gap >= -tol) r->a_prov = 0;   /* no overlap: a pending overlap remainder is confirmed */
                 if (gap > tol) {
                     if (swr_push(r, NULL) != BBF_OK) { av_frame_unref(f); return BBF_E_INTERNAL; }
                     swr_free(&r->swr);   /* fresh converter after the gap (no stale filter history) */
                     if ((rc = swr_setup(r, f)) != BBF_OK) { av_frame_unref(f); return rc; }
-                    expect = r->a_pos + av_audio_fifo_size(r->fifo);
+                    expect = audio_expect(r);
                     if (fstart - expect <= av_rescale(BBM_GAP_FILL_MAX_US, r->cur.sample_rate, AV_TIME_BASE)) {
                         if (fstart > expect && fifo_push_silence(r, fstart - expect) != BBF_OK) { av_frame_unref(f); return BBF_E_INTERNAL; }
                     } else {
@@ -659,6 +702,44 @@ static int audio_fill(bbf_media_reader *r, int want_frames) {
                         r->a_break_pos = fstart;
                         if (r->a_break_at == 0) { r->a_pos = fstart; r->a_break_at = -1; }
                     }
+                } else if (gap < -tol) {
+                    /* overlap (N1): this frame starts before media time already delivered (repeated or clamped
+                     * timestamps). Its first (expect - fstart) output samples repeat that time span and are dropped,
+                     * so the remaining samples land exactly on their media time; a frame entirely inside the delivered
+                     * span is dropped whole. No time label is rewritten and no drift accumulates. */
+                    int64_t start;
+                    if (swr_push(r, NULL) != BBF_OK) { av_frame_unref(f); return BBF_E_INTERNAL; }
+                    swr_free(&r->swr);
+                    if ((rc = swr_setup(r, f)) != BBF_OK) { av_frame_unref(f); return rc; }
+                    expect = audio_expect(r);
+                    if (r->a_prov > 0) {
+                        /* the provisional remainder of an earlier overlapping frame claims the same time as this
+                         * frame: the later frame wins over samples not yet delivered (e.g. muxer-clamped timestamps
+                         * followed by the first correctly stamped frame); delivered samples are never retracted */
+                        int64_t k = expect - fstart < r->a_prov ? expect - fstart : r->a_prov;
+                        if (r->a_break_at >= 0 && k > av_audio_fifo_size(r->fifo) - r->a_break_at) k = av_audio_fifo_size(r->fifo) - r->a_break_at;
+                        if (fifo_drop_tail(r, k) != BBF_OK) { av_frame_unref(f); return BBF_E_INTERNAL; }
+                        r->a_overlap_samples += k;
+                        r->a_prov = 0;
+                        expect = audio_expect(r);
+                    }
+                    {   /* skip the input samples whose media time precedes `expect` (computed in the input
+                         * domain, so the resampler never sees the repeated span and keeps no residue of it) */
+                        int64_t fin = av_rescale_q(fpts, r->a.st->time_base, (AVRational){ 1, f->sample_rate });
+                        int64_t skip = av_rescale(expect, f->sample_rate, r->cur.sample_rate) - fin;
+                        if (skip < 0) skip = 0;
+                        if (skip > f->nb_samples) skip = f->nb_samples;
+                        r->a_overlap_events++;
+                        r->a_overlap_samples += expect > fstart ? expect - fstart : 0;
+                        start = expect;
+                        rc = swr_push_skip(r, f, (int)skip);
+                    }
+                    av_frame_unref(f);
+                    if (rc != BBF_OK) return rc;
+                    /* remainder (output samples after the repeated span, incl. those still in the resampler) */
+                    r->a_prov = audio_expect(r) + swr_get_delay(r->swr, r->cur.sample_rate) - start;
+                    if (r->a_prov < 0) r->a_prov = 0;
+                    continue;
                 }
             }
             rc = swr_push(r, f);
@@ -718,6 +799,7 @@ static int read_audio_impl(bbf_media_reader *r, const bbf_audio_format *want, ui
     if ((rc = audio_fill(r, (int)max_frames)) != BBF_OK) return rc;
     n = av_audio_fifo_size(r->fifo);
     if (r->a_break_at >= 0 && n > r->a_break_at) n = (int)r->a_break_at;   /* one buffer never spans a discontinuity */
+    if (r->a_prov > 0 && n > av_audio_fifo_size(r->fifo) - r->a_prov) n = av_audio_fifo_size(r->fifo) - (int)r->a_prov;   /* unconfirmed overlap remainder */
     if (n <= 0) return BBF_E_NOT_FOUND;
     if ((uint32_t)n > max_frames) n = (int)max_frames;
     planar = av_sample_fmt_is_planar(to_av_sample_fmt(r->cur.sample_format));

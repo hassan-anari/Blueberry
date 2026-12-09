@@ -245,7 +245,7 @@ static int64_t json_int(const char *j, const char *key) {   /* first occurrence,
 /* ------------------------------------------------------------------ tests */
 static int t_load(tctx *t) {
     bbf_mod_resources res;
-    CHECK(t, !strcmp(t->h.desc->id, "bb.media") && !strcmp(t->h.desc->version, "1.0.1"), "id %s", t->h.desc->id);
+    CHECK(t, !strcmp(t->h.desc->id, "bb.media") && !strcmp(t->h.desc->version, "1.0.2"), "id %s", t->h.desc->id);
     CHECK(t, t->h.desc->core_api_min == 1 && t->h.desc->core_api_max == 1, "core api");
     CHECK(t, !strcmp(t->h.desc->provides, BBF_CAP_MEDIA_V1), "provides %s", t->h.desc->provides);
     CHECK(t, t->h.media->abi == BBF_INTEROP_ABI, "table abi");
@@ -1318,6 +1318,129 @@ static int t_fallback_threads(tctx *t) {
     return 1;
 }
 
+
+/* M28 (PH06-G03 N1): overlapping audio timestamps. Oracle: the fixture's samples carry their own original index n
+ * (L = n & 0x7FFF, R = n >> 15) of a 48 kHz ramp whose sample n is at media time n / 48000 s. Every delivered sample
+ * must satisfy index == time (no drift after repeated / partial overlaps), the timeline must stay continuous (no time
+ * going backwards, no silence), seeks must land on the media time, 16 kHz mono must stay continuous with the media
+ * length, and cancellation / bounded state must hold on this path. */
+static int64_t ramp_idx(const int16_t *x, uint32_t i) { return (int64_t)(uint16_t)x[2 * i] | ((int64_t)(uint16_t)x[2 * i + 1] << 15); }
+static int t_audio_overlap(tctx *t) {
+    static const uint32_t pulls[] = { 4800, 997, 480000 };
+    static const int64_t seeks[] = { 0, 143999, 144000, 144001, 192000, 239856, 240000, 240143, 312000, 383999, 384000, 479999 };
+    bbf_media_reader *r = NULL;
+    int64_t wrong = 0, silence = 0, disc = 0, end = 0, total = 0;
+    size_t pi, i;
+    if (!have_fx(t, "audio_overlap_ramp.mkv")) {
+        CHECK(t, !t->minimal, "audio_overlap_ramp.mkv missing (generator failure)");
+        return 0;
+    }
+    for (pi = 0; pi < sizeof pulls / sizeof *pulls; pi++) {
+        int64_t next = INT64_MIN;
+        wrong = silence = disc = total = 0;
+        if (open_fx(t, "audio_overlap_ramp.mkv", 0, &r)) { CHECK(t, 0, "open"); return 1; }
+        for (;;) {
+            bbf_audio_format w = afmt(48000, 2, BBF_SAMPLE_S16);
+            bbf_audio_buffer b;
+            uint32_t k;
+            int rc = t->h.media->read_audio(r, &w, pulls[pi], &b);
+            if (rc) { CHECK(t, rc == BBF_E_NOT_FOUND, "read rc %d", rc); break; }
+            if (next != INT64_MIN && b.time.pts != next) disc++;
+            for (k = 0; k < b.frames; k++) {
+                const int16_t *x = (const int16_t *)b.planes[0];
+                int64_t tt = b.time.pts + k;
+                if (x[2 * k] == 0 && x[2 * k + 1] == 0 && tt != 0) silence++;
+                else if (ramp_idx(x, k) != tt) { if (!wrong) note(t, "pull %u: first mismatch time %lld index %lld; ", pulls[pi], (long long)tt, (long long)ramp_idx(x, k)); wrong++; }
+            }
+            total += b.frames;
+            next = b.time.pts + b.frames;
+            b.release(&b);
+        }
+        end = next;
+        t->h.media->close(r);
+        CHECK(t, wrong == 0 && silence == 0 && disc == 0 && end == 480000 && total == 480000,
+              "pull %u: %lld index!=time, %lld silence, %lld discontinuities, end %lld, total %lld", pulls[pi], (long long)wrong, (long long)silence,
+              (long long)disc, (long long)end, (long long)total);
+    }
+    if (open_fx(t, "audio_overlap_ramp.mkv", 0, &r) == 0) {   /* exact seeks (rational sample units and a 1/3 s target) */
+        int bad = 0;
+        for (i = 0; i <= sizeof seeks / sizeof *seeks; i++) {
+            bbf_audio_format w = afmt(48000, 2, BBF_SAMPLE_S16);
+            bbf_audio_buffer b;
+            bbf_time tt;
+            int64_t want;
+            if (i < sizeof seeks / sizeof *seeks) { tt.pts = seeks[i]; tt.timebase.num = 1; tt.timebase.den = 48000; want = seeks[i]; }
+            else { tt.pts = 10; tt.timebase.num = 1; tt.timebase.den = 3; want = 160000; }   /* 10/3 s -> floor(160000) */
+            if (t->h.media->seek(r, tt) || t->h.media->read_audio(r, &w, 64, &b)) { bad++; continue; }
+            if (b.time.pts != want || ramp_idx((const int16_t *)b.planes[0], 0) != want) {
+                note(t, "seek %lld/%d -> time %lld index %lld; ", (long long)tt.pts, tt.timebase.den, (long long)b.time.pts,
+                     (long long)ramp_idx((const int16_t *)b.planes[0], 0));
+                bad++;
+            }
+            b.release(&b);
+        }
+        CHECK(t, bad == 0, "%d wrong seeks", bad);
+        t->h.media->close(r);
+    }
+    {   /* 16 kHz mono f32 (resampled): continuous, media length, PCM adapter sees no discontinuity */
+        char p[1024], err[256];
+        bbm_pcm_stats st;
+        fxp(t, "audio_overlap_ramp.mkv", p, sizeof p);
+        CHECK(t, bbm_pcm_to_file(&t->h, p, NULL, -1, &st, err, sizeof err) == 0, "pcm");
+        CHECK(t, st.discontinuities == 0 && st.zeros == 0 && st.dropped == 0 && llabs(st.frames - 160000) <= 2 && st.start_us == 0,
+              "16 kHz: %lld frames (media 160000), %d discontinuities, %lld zeros, %lld dropped", (long long)st.frames, st.discontinuities,
+              (long long)st.zeros, (long long)st.dropped);
+        note(t, "16 kHz: %lld frames, 0 discontinuities; ", (long long)st.frames);
+    }
+    if (have_fx(t, "audio_ramp_ref.wav")) {   /* resampling: 16 kHz mono of the overlap file == 16 kHz mono of the clean ramp */
+        bbf_media_reader *ra = NULL, *rb = NULL;
+        int64_t n = 0, bad = 0, ta = 0;
+        double worst = 0;
+        static const double edges[] = { 3.0, 5.0, 6.5, 8.0 };   /* resampler restarts at the overlap points */
+        if (open_fx(t, "audio_overlap_ramp.mkv", 0, &ra) == 0 && open_fx(t, "audio_ramp_ref.wav", 0, &rb) == 0) {
+            bbf_audio_format w = afmt(16000, 1, BBF_SAMPLE_F32);
+            float *xa = (float *)malloc(sizeof(float) * 170000), *xb = (float *)malloc(sizeof(float) * 170000);
+            int64_t na = 0, nb = 0, k;
+            for (;;) { bbf_audio_buffer b; if (t->h.media->read_audio(ra, &w, 16000, &b)) break; if (na == 0) ta = b.time.pts;
+                       if (na + b.frames <= 170000) memcpy(xa + na, b.planes[0], b.frames * sizeof(float)); na += b.frames; b.release(&b); }
+            for (;;) { bbf_audio_buffer b; if (t->h.media->read_audio(rb, &w, 16000, &b)) break;
+                       if (nb + b.frames <= 170000) memcpy(xb + nb, b.planes[0], b.frames * sizeof(float)); nb += b.frames; b.release(&b); }
+            n = na < nb ? na : nb;
+            for (k = 0; k < n && k < 170000; k++) {
+                double d = fabs((double)xa[k] - xb[k]);
+                size_t e;
+                int near = 0;
+                for (e = 0; e < sizeof edges / sizeof *edges; e++) if (llabs(k - (int64_t)(edges[e] * 16000)) <= 64) near = 1;
+                if (near) continue;
+                if (d > worst) worst = d;
+                if (d > 1e-4) bad++;
+            }
+            CHECK(t, na == nb && ta == 0 && bad == 0, "16 kHz vs clean reference: %lld vs %lld frames, %lld samples differ > 1e-4 (worst %.2e) outside +-4 ms of the overlap points",
+                  (long long)na, (long long)nb, (long long)bad, worst);
+            note(t, "16 kHz equals the clean-ramp reference (%lld frames, worst diff %.1e outside +-4 ms of overlap points); ", (long long)n, worst);
+            free(xa); free(xb);
+        }
+        if (ra) t->h.media->close(ra);
+        if (rb) t->h.media->close(rb);
+    }
+    if (open_fx(t, "audio_overlap_ramp.mkv", 0, &r) == 0) {   /* cancellation on the overlap path */
+        bbf_audio_format w = afmt(48000, 2, BBF_SAMPLE_S16);
+        bbf_audio_buffer b;
+        int rc;
+        CHECK(t, t->h.media->read_audio(r, &w, 4800, &b) == 0, "read before cancel");
+        if (!t->fail) b.release(&b);
+        t->h.desc->cancel_all(t->h.inst);
+        rc = t->h.media->read_audio(r, &w, 4800, &b);
+        CHECK(t, rc == BBF_CANCELLED, "read after cancel_all: %d", rc);
+        t->h.media->close(r);
+        CHECK(t, t->h.desc->active_work(t->h.inst) == 0, "active_work after cancel");
+    }
+    CHECK(t, bbm_host_log_contains("audio overlaps"), "overlap diagnostics not logged");
+    note(t, "4 overlaps (0.2 / 0.193 partial / 0.05 / 0.1 s): 480000 samples index == time at pulls 4800/997/480000, 0 silence, 0 discontinuities; %d exact seeks",
+         (int)(sizeof seeks / sizeof *seeks) + 1);
+    return 1;
+}
+
 int bbm_selftest(const char *mod, const char *rt, const char *fixtures, const char *evidence) {
     tctx t;
     char err[512], p[1024];
@@ -1368,6 +1491,7 @@ int bbm_selftest(const char *mod, const char *rt, const char *fixtures, const ch
     run_test(&t, "M25", "> 10 s audio gap: time == media time, PCM adapter fills (D3)", t_long_gap);
     run_test(&t, "M26", "rational seek: sample units, 3 MHz time base (D5)", t_rational_seek);
     run_test(&t, "M27", "software fallback keeps decoder threads (D4)", t_fallback_threads);
+    run_test(&t, "M28", "overlapping audio timestamps: index == media time, no drift (N1)", t_audio_overlap);
     fprintf(t.results, "\n],\"pass\":%d,\"fail\":%d,\"not_run\":%d}\n", t.n_pass, t.n_fail, t.n_notrun);
     fclose(t.results);
     if (bbm_host_unload(&t.h, NULL) != BBF_OK) { printf("FAIL: module busy at exit\n"); t.n_fail++; }

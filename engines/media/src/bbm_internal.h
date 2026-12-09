@@ -13,7 +13,7 @@
 #include <stdint.h>
 
 #define BBM_MODULE_ID "bb.media"   /* = engine_manifest.json module_id (contracts fixture manifest-media.json) */
-#define BBM_VERSION "1.0.1"
+#define BBM_VERSION "1.0.2"
 
 /* Engine bounds (documented in docs/development/phase06/agents/G-MEDIA/MEDIA_ENGINE.md) */
 #define BBM_MAX_AUDIO_FRAMES      480000u   /* per read_audio call (= BBF_ASR_PCM_MAX_PULL_FRAMES) */

@@ -129,6 +129,48 @@ if HEVC == "libkvazaar":
 elif HEVC:
     run("hevc_opengop.mp4", lav + ["testsrc2=size=160x120:rate=25:duration=4"] + ["-c:v", "libx265", "-x265-params",
         "log-level=error:keyint=24:min-keyint=24:open-gop=1:bframes=3", "-pix_fmt", "yuv420p", "-tag:v", "hvc1", "-an"], HEVC, "open-GOP HEVC (CRA + RASL)")
+# PH06-G03 (N1): overlapping audio timestamps over a 48 kHz stereo s16 index ramp (frame n: L = n & 0x7FFF, R = n >> 15,
+# media time n / 48000 s). Segments are concatenated with "duration" shorter than their content, so the next segment's
+# timestamps step back: clamped by the muxer (whole repeated frames) or partially overlapping (non-frame-aligned).
+def ramp_wav(name, secs):
+    import array, struct
+    a = array.array("h")
+    for n in range(48000 * secs):
+        a.append(n & 0x7FFF); a.append(n >> 15)
+    if sys.byteorder != "little":
+        a.byteswap()
+    data = a.tobytes()
+    fmt = struct.pack("<HHIIHH", 1, 2, 48000, 48000 * 4, 4, 16)
+    body = b"WAVE" + b"fmt " + struct.pack("<I", len(fmt)) + fmt + b"data" + struct.pack("<I", len(data)) + data
+    p = os.path.join(OUT, name)
+    open(p, "wb").write(b"RIFF" + struct.pack("<I", len(body)) + body)
+    return p
+
+
+_r10 = ramp_wav("_ramp10.wav", 10)
+# segments (start, end) in seconds; each next start lies before the previous end: overlaps 0.2 s (frame aligned),
+# 0.193 s (partial frame: 144 samples of the first unclamped frame repeat), 0.05 s, 0.1 s
+_segs = [(0.0, 3.0), (2.8, 5.0), (4.807, 6.5), (6.45, 8.0), (7.9, 10.0)]
+_parts = []
+for i, (a, b) in enumerate(_segs):
+    nm = "_ovl%d.mkv" % i
+    if run(nm, ["-i", _r10, "-af", f"atrim=start={a}:end={b},asetnsamples=n=480:p=0", "-c:a", "pcm_s16le"], True, "overlap part"):
+        _parts.append((os.path.join(OUT, nm), a, b))
+if len(_parts) == len(_segs):
+    lst = os.path.join(OUT, "_ovl.ffconcat")
+    with open(lst, "w") as f:
+        f.write("ffconcat version 1.0\n")
+        for k, (pth, a, b) in enumerate(_parts):
+            nxt = _segs[k + 1][0] if k + 1 < len(_segs) else b
+            f.write("file '%s'\nduration %.3f\n" % (pth.replace("\\", "/"), nxt - a))
+    run("audio_overlap_ramp.mkv", ["-f", "concat", "-safe", "0", "-i", lst, "-c", "copy"], True,
+        "index ramp 10 s with 4 timestamp overlaps (0.2 / 0.193 / 0.05 / 0.1 s)")
+    os.remove(lst)
+for pth, a, b in _parts:
+    os.remove(pth)
+    manifest["fixtures"].pop(os.path.basename(pth), None)
+os.rename(_r10, os.path.join(OUT, "audio_ramp_ref.wav"))   # the same ramp without overlaps: resampling reference
+manifest["fixtures"]["audio_ramp_ref.wav"] = {"bytes": os.path.getsize(os.path.join(OUT, "audio_ramp_ref.wav")), "note": "48 kHz stereo s16 index ramp, 10 s (reference for M28)"}
 run("unsupported_mpeg4.mp4", lav + ["testsrc2=size=320x240:rate=25:duration=1"] + ["-c:v", "mpeg4", "-an"], True, "MPEG-4 Part 2: decoder not in the minimal build")
 run("unsupported.mp3", lav + ["sine=frequency=440:sample_rate=44100:duration=1"] + ["-c:a", "libmp3lame"], MP3, "MP3 container not in the minimal build")
 run("unsupported.ogg", lav + ["sine=frequency=440:sample_rate=44100:duration=1"] + ["-c:a", VORBIS or "vorbis"] + (["-strict", "-2"] if VORBIS == "vorbis" else []), VORBIS, "Ogg container not in the minimal build")

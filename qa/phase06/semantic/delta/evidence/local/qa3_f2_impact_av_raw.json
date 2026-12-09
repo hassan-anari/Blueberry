@@ -1,0 +1,104 @@
+{
+ "strict_top1_changes": 14,
+ "top1_fp32_gap_max": 0.00575,
+ "top1_fp32_gap_median": 0.00287,
+ "highlight_cases_changed": 25,
+ "swap_pairs": 30,
+ "swap_fp32_gap_max": 0.01281,
+ "swap_fp32_gap_median": 0.00736,
+ "swaps_within_0.02": 30,
+ "unpaired_flips (threshold/count changes)": 1,
+ "top1": [
+  {
+   "id": "fa087",
+   "fp32_gap": 0.00437,
+   "fp32_top": 0.8601,
+   "int8_top_in_fp32": 0.8557
+  },
+  {
+   "id": "fa095",
+   "fp32_gap": 0.00575,
+   "fp32_top": 0.8204,
+   "int8_top_in_fp32": 0.8146
+  },
+  {
+   "id": "j4-zwnj-04",
+   "fp32_gap": 2e-05,
+   "fp32_top": 0.8331,
+   "int8_top_in_fp32": 0.8331
+  },
+  {
+   "id": "j4-arvar-03",
+   "fp32_gap": 0.00183,
+   "fp32_top": 0.8821,
+   "int8_top_in_fp32": 0.8802
+  },
+  {
+   "id": "qa-norm-021",
+   "fp32_gap": 0.00547,
+   "fp32_top": 0.9479,
+   "int8_top_in_fp32": 0.9424
+  },
+  {
+   "id": "qa-win-006",
+   "fp32_gap": 0.0033,
+   "fp32_top": 0.8724,
+   "int8_top_in_fp32": 0.8691
+  },
+  {
+   "id": "qa-win-007",
+   "fp32_gap": 0.00094,
+   "fp32_top": 0.8713,
+   "int8_top_in_fp32": 0.8703
+  },
+  {
+   "id": "qa-win-008",
+   "fp32_gap": 0.00094,
+   "fp32_top": 0.8713,
+   "int8_top_in_fp32": 0.8703
+  },
+  {
+   "id": "qa-win-009",
+   "fp32_gap": 0.00094,
+   "fp32_top": 0.8713,
+   "int8_top_in_fp32": 0.8703
+  },
+  {
+   "id": "qa-win-010",
+   "fp32_gap": 0.00453,
+   "fp32_top": 0.8748,
+   "int8_top_in_fp32": 0.8703
+  },
+  {
+   "id": "qa-win-013",
+   "fp32_gap": 0.00287,
+   "fp32_top": 0.8732,
+   "int8_top_in_fp32": 0.8703
+  },
+  {
+   "id": "qa-win-014",
+   "fp32_gap": 0.00108,
+   "fp32_top": 0.8732,
+   "int8_top_in_fp32": 0.8721
+  },
+  {
+   "id": "qa-win-015",
+   "fp32_gap": 0.00287,
+   "fp32_top": 0.8732,
+   "int8_top_in_fp32": 0.8703
+  },
+  {
+   "id": "qa-win-020",
+   "fp32_gap": 0.00157,
+   "fp32_top": 0.867,
+   "int8_top_in_fp32": 0.8655
+  }
+ ],
+ "unpaired": [
+  {
+   "id": "qa-win-021",
+   "word": 199,
+   "fp32_emphasis": 0.6233131289482117
+  }
+ ]
+}

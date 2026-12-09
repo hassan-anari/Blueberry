@@ -1,0 +1,149 @@
+{
+ "csv_rows": 251445,
+ "file": "shenavasanj_int8.onnx",
+ "bytes": 163044341,
+ "per_process": {
+  "ort_abi3": {
+   "pid": "8308",
+   "data_opens": 4,
+   "other_opens": 0,
+   "read_bytes": 163044341,
+   "read_ops": 157,
+   "mappings": 0,
+   "first_ops": [
+    [
+     "CreateFile",
+     "SUCCESS",
+     "Desired Access: Generic Read, Disposition: Open, Options: Synchronous IO Non-Alert, Non-Directory File, Attributes: N, S"
+    ],
+    [
+     "QueryStandardInformationFile",
+     "SUCCESS",
+     "AllocationSize: 163,045,376, EndOfFile: 163,044,341, NumberOfLinks: 1, DeletePending: False, Directory: False"
+    ],
+    [
+     "CloseFile",
+     "SUCCESS",
+     ""
+    ],
+    [
+     "IRP_MJ_CLOSE",
+     "SUCCESS",
+     ""
+    ],
+    [
+     "CreateFile",
+     "SUCCESS",
+     "Desired Access: Generic Read, Disposition: Open, Options: Synchronous IO Non-Alert, Non-Directory File, Attributes: N, S"
+    ],
+    [
+     "QueryStandardInformationFile",
+     "SUCCESS",
+     "AllocationSize: 163,045,376, EndOfFile: 163,044,341, NumberOfLinks: 1, DeletePending: False, Directory: False"
+    ],
+    [
+     "CloseFile",
+     "SUCCESS",
+     ""
+    ],
+    [
+     "IRP_MJ_CLOSE",
+     "SUCCESS",
+     ""
+    ],
+    [
+     "CreateFile",
+     "SUCCESS",
+     "Desired Access: Generic Read, Disposition: Open, Options: Synchronous IO Non-Alert, Non-Directory File, Attributes: N, S"
+    ],
+    [
+     "QueryStandardInformationFile",
+     "SUCCESS",
+     "AllocationSize: 163,045,376, EndOfFile: 163,044,341, NumberOfLinks: 1, DeletePending: False, Directory: False"
+    ],
+    [
+     "CloseFile",
+     "SUCCESS",
+     ""
+    ],
+    [
+     "IRP_MJ_CLOSE",
+     "SUCCESS",
+     ""
+    ]
+   ],
+   "read_multiple_of_file": 1.0
+  },
+  "tract_abi2": {
+   "pid": "7348",
+   "data_opens": 3,
+   "other_opens": 0,
+   "read_bytes": 163044341,
+   "read_ops": 2488,
+   "mappings": 2,
+   "first_ops": [
+    [
+     "CreateFile",
+     "SUCCESS",
+     "Desired Access: Generic Read, Disposition: Open, Options: Synchronous IO Non-Alert, Non-Directory File, Attributes: N, S"
+    ],
+    [
+     "QueryStandardInformationFile",
+     "SUCCESS",
+     "AllocationSize: 163,045,376, EndOfFile: 163,044,341, NumberOfLinks: 1, DeletePending: False, Directory: False"
+    ],
+    [
+     "CloseFile",
+     "SUCCESS",
+     ""
+    ],
+    [
+     "IRP_MJ_CLOSE",
+     "SUCCESS",
+     ""
+    ],
+    [
+     "CreateFile",
+     "SUCCESS",
+     "Desired Access: Generic Read, Disposition: Open, Options: Synchronous IO Non-Alert, Non-Directory File, Attributes: N, S"
+    ],
+    [
+     "ReadFile",
+     "SUCCESS",
+     "Offset: 0, Length: 65,536, Priority: Low"
+    ],
+    [
+     "ReadFile",
+     "SUCCESS",
+     "Offset: 65,536, Length: 65,536"
+    ],
+    [
+     "ReadFile",
+     "SUCCESS",
+     "Offset: 131,072, Length: 65,536"
+    ],
+    [
+     "ReadFile",
+     "SUCCESS",
+     "Offset: 196,608, Length: 65,536"
+    ],
+    [
+     "ReadFile",
+     "SUCCESS",
+     "Offset: 262,144, Length: 65,536"
+    ],
+    [
+     "ReadFile",
+     "SUCCESS",
+     "Offset: 327,680, Length: 65,536"
+    ],
+    [
+     "ReadFile",
+     "SUCCESS",
+     "Offset: 393,216, Length: 65,536"
+    ]
+   ],
+   "read_multiple_of_file": 1.0
+  }
+ }
+}

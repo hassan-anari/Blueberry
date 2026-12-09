@@ -1,0 +1,16 @@
+
+D-P PASS
+D-static PASS
+D-suite exit 0
+D-F7 PASS
+D-F5/F6-cli PASS
+MODEL ready
+D-F1-tokenizer measured
+D-F1-fp32 exit 0
+D-Q4 measured exit 0
+D-F15-modules PASS
+D-F15 closure=PASS neg_missing=13 neg_substituted=15
+D-Q3 standalone=PASS j01_vs_j02=PASS
+D-Q5-prodgate exit 0
+D-F12 measured
+D-F10 measured

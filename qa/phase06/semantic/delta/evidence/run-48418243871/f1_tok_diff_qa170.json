@@ -1,0 +1,48 @@
+{
+ "cases": 170,
+ "identical": 170,
+ "mismatched": 0,
+ "per_category": {
+  "norm": {
+   "cases": 25,
+   "identical": 25,
+   "mismatch": []
+  },
+  "zw": {
+   "cases": 22,
+   "identical": 22,
+   "mismatch": []
+  },
+  "mix": {
+   "cases": 28,
+   "identical": 28,
+   "mismatch": []
+  },
+  "num": {
+   "cases": 12,
+   "identical": 12,
+   "mismatch": []
+  },
+  "punct": {
+   "cases": 30,
+   "identical": 30,
+   "mismatch": []
+  },
+  "unk": {
+   "cases": 21,
+   "identical": 21,
+   "mismatch": []
+  },
+  "zero": {
+   "cases": 10,
+   "identical": 10,
+   "mismatch": []
+  },
+  "win": {
+   "cases": 22,
+   "identical": 22,
+   "mismatch": []
+  }
+ },
+ "mismatches": []
+}

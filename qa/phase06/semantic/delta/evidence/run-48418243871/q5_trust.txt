@@ -1,0 +1,20 @@
+PASS DQ5-1 — product library + bin\qa_impostor.dll: load E_UNAVAILABLE, plugin code executed=no, plugin/runtime modules in process=0, AUTO=rules (fallback "model not loaded")
+PASS DQ5-1m — MODEL request after the refused load: E_UNAVAILABLE (no partial result)
+PASS DQ5-2 — product library + art\bin\bbss_fake.dll: load E_UNAVAILABLE, plugin code executed=no, plugin/runtime modules in process=0, AUTO=rules (fallback "model not loaded")
+PASS DQ5-2m — MODEL request after the refused load: E_UNAVAILABLE (no partial result)
+PASS DQ5-3 — product library + C:\rt\ort\bbss_ort.dll: load E_UNAVAILABLE, plugin code executed=no, plugin/runtime modules in process=0, AUTO=rules (fallback "model not loaded")
+PASS DQ5-3m — MODEL request after the refused load: E_UNAVAILABLE (no partial result)
+PASS DQ5-4 — product library + bin\qa_fail.dll: load E_UNAVAILABLE, plugin code executed=no, plugin/runtime modules in process=0, AUTO=rules (fallback "model not loaded")
+PASS DQ5-4m — MODEL request after the refused load: E_UNAVAILABLE (no partial result)
+qa_delta_host prodgate: 8 PASS, 0 FAIL
+product library load_model: E_UNAVAILABLE (semantic runtime plugins are disabled in this build: executable runtime trust (D4) is not adopted; Rules remains available)
+AUTO analysis: OK provider=rules fallback=model not loaded
+PASS product build refuses executable runtime plugins (D4 open) and keeps Rules
+reviewed bbsem_gate_probe.exe (product variant) + bin\qa_impostor.dll: exit 0 (expect 0), plugin code executed: False
+product library load_model: E_UNAVAILABLE (semantic runtime plugins are disabled in this build: executable runtime trust (D4) is not adopted; Rules remains available)
+AUTO analysis: OK provider=rules fallback=model not loaded
+PASS product build refuses executable runtime plugins (D4 open) and keeps Rules
+reviewed bbsem_gate_probe.exe (product variant) + C:\rt\ort\bbss_ort.dll: exit 0 (expect 0), plugin code executed: False
+ENGINEERING bbsem.exe + undeclared impostor (F4 status): exit 0, impostor code executed: True, provenance runtime_id=undeclared trust='unverified-engineering: executable runtime trust (D4/N-12) not adopted; not a product activation' activation=engineering-only-not-activated
+bbsem: model load: runtime file bbss_ort.dll does not match the runtime manifest (size/SHA-256) (E_CORRUPT)
+ENGINEERING bbsem.exe + impostor renamed into the verified bundle: exit 15 (expect 15), impostor code executed: False

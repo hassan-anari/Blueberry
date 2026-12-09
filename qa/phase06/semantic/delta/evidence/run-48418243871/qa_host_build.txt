@@ -1,0 +1,46 @@
+qa_delta_host.c
+qa/phase06/semantic/delta/host/qa_delta_host.c(75): warning C4101: 'i': unreferenced local variable
+bbsem_core.c
+bbsem_input.c
+bbsem_model.c
+bbsem_plat.c
+bbsem_rules.c
+bbsem_sha256.c
+bbsem_text.c
+bbsem_wordpiece.c
+cJSON.c
+Generating Code...
+   Creating library bin\qa_delta_host_tp.lib and object bin\qa_delta_host_tp.exp
+qa_delta_host.c
+qa/phase06/semantic/delta/host/qa_delta_host.c(75): warning C4101: 'i': unreferenced local variable
+bbsem_core.c
+bbsem_input.c
+bbsem_model.c
+bbsem_plat.c
+bbsem_rules.c
+bbsem_sha256.c
+bbsem_text.c
+bbsem_wordpiece.c
+cJSON.c
+Generating Code...
+   Creating library bin\qa_delta_host_prod.lib and object bin\qa_delta_host_prod.exp
+qa_sem_host.c
+bbsem_core.c
+bbsem_input.c
+bbsem_model.c
+bbsem_plat.c
+bbsem_rules.c
+bbsem_sha256.c
+bbsem_text.c
+bbsem_wordpiece.c
+cJSON.c
+Generating Code...
+   Creating library bin\qa_sem_host_eng.lib and object bin\qa_sem_host_eng.exp
+qa_impostor_plugin.c
+   Creating library bin/qa_impostor.lib and object bin/qa_impostor.exp
+qa_fail_plugin.c
+qa/phase06/semantic/delta/host/qa_fail_plugin.c(22): warning C4996: 'fopen': This function or variable may be unsafe. Consider using fopen_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details.
+qa/phase06/semantic/delta/host/qa_fail_plugin.c(26): warning C4996: 'fopen': This function or variable may be unsafe. Consider using fopen_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details.
+qa/phase06/semantic/delta/host/qa_fail_plugin.c(27): warning C4996: 'fopen': This function or variable may be unsafe. Consider using fopen_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details.
+   Creating library bin/qa_fail.lib and object bin/qa_fail.exp
+QA01 host source unchanged since QA01: yes

@@ -1,0 +1,8 @@
+tokenize qa170 exit 0
+{"cases": 170, "identical": 170, "mismatched": 0, "per_category": {"norm": "25/25", "zw": "22/22", "mix": "28/28", "num": "12/12", "punct": "30/30", "unk": "21/21", "zero": "10/10", "win": "22/22"}}
+tokenize orig21 exit 0
+{"cases": 21, "identical": 21, "mismatched": 0, "per_category": {"norm": "2/2", "zw": "5/5", "mix": "9/9", "punct": "1/1", "unk": "2/2", "zero": "2/2"}}
+tokenize delta exit 0
+{"cases": 3109, "identical": 3109, "mismatched": 0, "per_category": {"ar_marks": "17/17", "ar_letters": "45/45", "ar_pres": "78/78", "ws_ctrl": "59/59", "marks_any": "168/168", "case_acc": "168/168", "cjk": "69/69", "emoji": "6/6", "digits": "43/43", "punct": "447/447", "len": "9/9", "random": "2000/2000"}}
+tokenize allcp exit 0
+{"cases": 17376, "identical": 17376, "mismatched": 0, "per_category": {"allcp": "17376/17376"}}

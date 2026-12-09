@@ -1,0 +1,1 @@
+bbsem: analyze: inference failed: qa-fail: injected inference failure (E_INFERENCE)

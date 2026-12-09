@@ -1,0 +1,21 @@
+{"id": "qa-norm-023", "cat": "norm", "text": "سلامؐ علیکؕم"}
+{"id": "qa-norm-024", "cat": "norm", "text": "کتابࣰ جدید"}
+{"id": "qa-zw-014", "cat": "zw", "text": "می خواهم بروم"}
+{"id": "qa-zw-015", "cat": "zw", "text": "کتاب ها"}
+{"id": "qa-zw-016", "cat": "zw", "text": "نیم⁠فاصله"}
+{"id": "qa-zw-017", "cat": "zw", "text": "متن⁡ریاضی"}
+{"id": "qa-zw-018", "cat": "zw", "text": "آیه۝۱۲"}
+{"id": "qa-mix-004", "cat": "mix", "text": "برند Škoda در ایران"}
+{"id": "qa-mix-005", "cat": "mix", "text": "آقای Erdoğan گفت"}
+{"id": "qa-mix-006", "cat": "mix", "text": "شهر İstanbul زیباست"}
+{"id": "qa-mix-009", "cat": "mix", "text": "Łódź و Gdańsk"}
+{"id": "qa-mix-010", "cat": "mix", "text": "Ørsted و Æsir"}
+{"id": "qa-mix-018", "cat": "mix", "text": "Привет دوست"}
+{"id": "qa-mix-019", "cat": "mix", "text": "ΑΘΗΝΑ یونان"}
+{"id": "qa-mix-020", "cat": "mix", "text": "東京 و 北京"}
+{"id": "qa-mix-028", "cat": "mix", "text": "µ و Ω و Å"}
+{"id": "qa-punct-027", "cat": "punct", "text": "یک・دو"}
+{"id": "qa-unk-015", "cat": "unk", "text": " خط"}
+{"id": "qa-unk-016", "cat": "unk", "text": "ab\u0000cd"}
+{"id": "qa-zero-008", "cat": "zero", "text": "قبل ؐ بعد"}
+{"id": "qa-zero-009", "cat": "zero", "text": "قبل ️ بعد"}

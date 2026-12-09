@@ -245,7 +245,7 @@ static int64_t json_int(const char *j, const char *key) {   /* first occurrence,
 /* ------------------------------------------------------------------ tests */
 static int t_load(tctx *t) {
     bbf_mod_resources res;
-    CHECK(t, !strcmp(t->h.desc->id, "bb.media") && !strcmp(t->h.desc->version, "1.0.0"), "id %s", t->h.desc->id);
+    CHECK(t, !strcmp(t->h.desc->id, "bb.media") && !strcmp(t->h.desc->version, "1.0.1"), "id %s", t->h.desc->id);
     CHECK(t, t->h.desc->core_api_min == 1 && t->h.desc->core_api_max == 1, "core api");
     CHECK(t, !strcmp(t->h.desc->provides, BBF_CAP_MEDIA_V1), "provides %s", t->h.desc->provides);
     CHECK(t, t->h.media->abi == BBF_INTEROP_ABI, "table abi");

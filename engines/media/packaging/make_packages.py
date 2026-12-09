@@ -20,8 +20,8 @@ import argparse, hashlib, io, json, os, shutil, sys, zipfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import ed25519_ref  # noqa: E402
 
-RUNTIME_ID, RUNTIME_VERSION = "runtime.ffmpeg-min", "8.1.4-bb.2"
-MODULE_ID, MODULE_VERSION = "module.media", "1.0.0"
+RUNTIME_ID, RUNTIME_VERSION = "runtime.ffmpeg-min", "8.1.4-bb.3"
+MODULE_ID, MODULE_VERSION = "module.media", "1.0.1"
 RUNTIME_DLLS = ["avcodec-62.dll", "avformat-62.dll", "avfilter-11.dll", "avutil-60.dll", "swresample-6.dll", "swscale-9.dll"]
 DOMAIN = b"blueberry.package-manifest.v1"
 TEST_KEY_ID = "test-g-media-native"
@@ -111,11 +111,16 @@ def main():
     for f in sorted(os.listdir(share)):
         if f.startswith("LICENSE-") or f in ("SOURCES.txt", "CONFIGURE_FLAGS.txt"):
             rt["licenses/" + f] = open(os.path.join(share, f), "rb").read()
+    toolchain_lic = os.path.join(eng, "packaging", "licenses")   # statically linked libstdc++/libgcc/winpthreads (R6)
+    for f in sorted(os.listdir(toolchain_lic)):
+        rt["licenses/toolchain/" + f] = open(os.path.join(toolchain_lic, f), "rb").read()
     rt["licenses/NOTICE.txt"] = (
         "runtime.ffmpeg-min " + RUNTIME_VERSION + " - shared optional FFmpeg runtime for Blueberry engines.\n"
         "FFmpeg n8.1.4 (b591b1fc0f69af869a2462963b96ef8aeeb456b6), LGPL-2.1-or-later, built from pinned sources by\n"
         "engines/media/ffmpeg/build_ffmpeg.sh with the configuration in CONFIGURE_FLAGS.txt (no GPL, no nonfree, no\n"
         "version3, no network protocols). Statically included libraries and their licences: SOURCES.txt and LICENSE-*.\n"
+        "The DLLs also contain statically linked toolchain runtime code: libstdc++ and libgcc (GPL-3.0 with the GCC Runtime\n"
+        "Library Exception 3.1) and mingw-w64 winpthreads (MIT-style notice): texts in licenses/toolchain/.\n"
         "The FFmpeg libraries are separate, replaceable DLLs. Corresponding source: the pinned upstream tags listed in\n"
         "SOURCES.txt plus the build script at the Blueberry source revision " + a.source_sha + ".\n"
         "Release obligations (written offer / source mirror, codec patent review) remain open (DEPENDENCY_REGISTER.md).\n").encode()
@@ -133,7 +138,10 @@ def main():
     mod = {"bb_media.dll": open(a.module, "rb").read(),
            "engine_manifest.json": (json.dumps(engine_manifest, indent=1) + "\n").encode(),
            "licenses/NOTICE.txt": ("module.media " + MODULE_VERSION + " - Blueberry Media Engine (media@1), source revision " + a.source_sha +
-                                   ".\nLinks dynamically to runtime.ffmpeg-min " + RUNTIME_VERSION + " (LGPL-2.1-or-later, see that package).\n").encode()}
+                                   ".\nLinks dynamically to runtime.ffmpeg-min " + RUNTIME_VERSION + " (LGPL-2.1-or-later, see that package).\n"
+                                   "Contains statically linked libgcc code (GPL-3.0 with the GCC Runtime Library Exception 3.1): licenses/toolchain/.\n").encode(),
+           "licenses/toolchain/LICENSE-GPL-3.0.txt": open(os.path.join(eng, "packaging", "licenses", "LICENSE-GPL-3.0.txt"), "rb").read(),
+           "licenses/toolchain/LICENSE-GCC-RUNTIME-EXCEPTION-3.1.txt": open(os.path.join(eng, "packaging", "licenses", "LICENSE-GCC-RUNTIME-EXCEPTION-3.1.txt"), "rb").read()}
     minfo = build_package(os.path.join(out, "packages", MODULE_ID), MODULE_ID, MODULE_VERSION, "native_module",
                           "Blueberry Media Engine", "LicenseRef-Blueberry-pending", "bb_media.dll", mod,
                           {"description": "media@1: probe, open, seek, read_audio, read_video, close (bbf_media_v1).",

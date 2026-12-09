@@ -9,7 +9,7 @@
 #   bb_media.dll           the module (imports only the six runtime.ffmpeg-min DLLs and Windows system DLLs)
 #   bbmedia_harness.exe    engineering host + regression suite (never part of the module package)
 cmake_minimum_required(VERSION 3.24)
-project(bb_media_engine VERSION 1.0.0 LANGUAGES C)
+project(bb_media_engine VERSION 1.0.1 LANGUAGES C)
 
 set(BBM_REPO_ROOT ${CMAKE_CURRENT_SOURCE_DIR}/../.. CACHE PATH "repository root")
 set(BB_FFMPEG_DIR "" CACHE PATH "install prefix of the minimal FFmpeg build (include/, lib/, bin/)")

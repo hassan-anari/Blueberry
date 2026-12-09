@@ -1,0 +1,46 @@
+{
+ "schema": "blueberry.engine_manifest.v1",
+ "module_id": "bb.asr",
+ "version": "1.0.0",
+ "module_abi": 1,
+ "core_api": {
+  "min": 1,
+  "max": 1
+ },
+ "provides": [
+  {
+   "id": "asr@1",
+   "table_abi": 1,
+   "table_min_size": 40,
+   "features": [
+    "word_timing_native",
+    "cancel",
+    "progress"
+   ],
+   "operations": [
+    "transcribe",
+    "list_models"
+   ]
+  }
+ ],
+ "requires": [],
+ "optional_packages": [
+  {
+   "package_id": "bb.asr.fa.shenava-rizeh-v1.5",
+   "purpose": "model"
+  },
+  {
+   "package_id": "bb.asr.fa.tinyasr-en-fa",
+   "purpose": "model"
+  },
+  {
+   "package_id": "bb.asr.fa.shenava-rizeh-v1.6",
+   "purpose": "model"
+  }
+ ],
+ "threading": {
+  "max_concurrent_jobs": 1,
+  "uses_gpu": false
+ },
+ "license": "GPL-3.0-or-later"
+}

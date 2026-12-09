@@ -1,0 +1,64 @@
+{
+ "note": "Frozen ASR model selection (ARCHITECTURE_FREEZE F05) resolved from the accepted PR #7 catalogue (spikes/persian_asr/packs/catalog.json @ 03a02128c19406b810ed12cb3151c128bfa93f53). Weights are NEVER committed or published by this repository: fetch_models.py downloads them from the pinned upstream revisions for local/CI test acquisition only and verifies every SHA-256. Public redistribution and final licence approval are NOT authorised (G11).",
+ "engine": {"id": "tinyasr", "repo": "https://github.com/dkaraush/tinyasr", "revision": "70dc7786290e6481693242ab9f296b6e446576e1", "lib_version": 9, "license": "GPL-3.0-or-later"},
+ "packs": [
+  {
+   "role": "default",
+   "package_id": "bb.asr.fa.shenava-rizeh-v1.5",
+   "package_version": "1.5.0",
+   "pr7_catalog_id": "asr.fa.shenava-rizeh-v1.5-tzf",
+   "model": "Shenava Rizeh v1.5 (tinyasr Zipformer2 RNN-T fine-tune, int4, no LM)",
+   "languages": ["fa"],
+   "source": {"repo": "https://huggingface.co/Reza2kn/Shenava-Rizeh-v1.5", "revision": "1ffa079afe0f093ce9074f1a5cebf8b7101d9813",
+              "base": "fine-tune of tinyasr en-fa, 50/50 weight average",
+              "training_data": "~149 h teacher-labelled Persian (Telegram audiobooks, Tarjoman, NasleMana) per model card"},
+   "license_declared": "GPL-3.0-or-later (model card; earlier card revisions CC-BY-NC-4.0; training-data rights unverified, PR #7 L-01)",
+   "asr_file": "shenava-rizeh-v1.5.tzf",
+   "vad_file": "silero_vad.onnx",
+   "files": [
+    {"name": "shenava-rizeh-v1.5.tzf", "url": "https://huggingface.co/Reza2kn/Shenava-Rizeh-v1.5/resolve/1ffa079afe0f093ce9074f1a5cebf8b7101d9813/shenava-rizeh-v1.5.tzf", "sha256": "e04254685527e8d8a708d0cfd2e0dc18d1a589a002e9beb898057c6904dfd78a", "bytes": 34619127},
+    {"name": "silero_vad.onnx", "url": "https://huggingface.co/Reza2kn/Shenava-Rizeh-v1.5/resolve/1ffa079afe0f093ce9074f1a5cebf8b7101d9813/silero_vad.onnx", "sha256": "f6f4407b41e05e277e7f5cfd9b9ae957b1dfe763c6076a934734c0b448e09b31", "bytes": 2204103}
+   ],
+   "decode": {"beam": 4, "threads": 4}
+  },
+  {
+   "role": "fallback",
+   "package_id": "bb.asr.fa.tinyasr-en-fa",
+   "package_version": "2026.12.5",
+   "pr7_catalog_id": "asr.fa.tinyasr-en-fa",
+   "pr7_catalog_version": "2026.12.05-70dc778",
+   "model": "tinyasr en-fa (60M Zipformer2 RNN-T, int4)",
+   "languages": ["fa", "en"],
+   "default_language": "fa",
+   "source": {"repo": "https://github.com/dkaraush/tinyasr", "revision": "70dc7786290e6481693242ab9f296b6e446576e1",
+              "training_data": "YODAS v3 (CC BY 3.0) primarily, per upstream README"},
+   "license_declared": "GPL-3.0-or-later (engine and weights, upstream repository)",
+   "asr_file": "en-fa.tzf.gz",
+   "vad_file": "silero_vad.onnx.gz",
+   "files": [
+    {"name": "en-fa.tzf.gz", "url": "https://raw.githubusercontent.com/dkaraush/tinyasr/70dc7786290e6481693242ab9f296b6e446576e1/models/en-fa.tzf.gz", "sha256": "026ec5da9f9eede7619f2c18e1fe2766a389dd6368f998572d2edc7cb9e36411", "bytes": 30111631},
+    {"name": "silero_vad.onnx.gz", "url": "https://raw.githubusercontent.com/dkaraush/tinyasr/70dc7786290e6481693242ab9f296b6e446576e1/models/silero_vad.onnx.gz", "sha256": "4f4fd094f7d05a852d037c5c190c91fd2c0b87047f4f788da63ad7322e7fbc13", "bytes": 1936861}
+   ],
+   "decode": {"beam": 4, "threads": 4}
+  },
+  {
+   "role": "optional",
+   "package_id": "bb.asr.fa.shenava-rizeh-v1.6",
+   "package_version": "1.6.0",
+   "pr7_catalog_id": "asr.fa.shenava-rizeh-v1.6-tzf",
+   "model": "Shenava Rizeh v1.6 (tinyasr fine-tune, int4, no LM)",
+   "languages": ["fa"],
+   "source": {"repo": "https://huggingface.co/Reza2kn/Shenava-Rizeh-v1.6", "revision": "ba40e475ebb59484ef5ffbfdd7cb030848525e34",
+              "base": "fine-tune of tinyasr en-fa, 50/50 weight average",
+              "training_data": "~149 h teacher-labelled Persian (Telegram audiobooks, Tarjoman, NasleMana) per model card; + Ganjoor recitations"},
+   "license_declared": "GPL-3.0-or-later (model card; training-data rights unverified, PR #7 L-01)",
+   "asr_file": "shenava-rizeh-v1.6.tzf",
+   "vad_file": "silero_vad.onnx",
+   "files": [
+    {"name": "shenava-rizeh-v1.6.tzf", "url": "https://huggingface.co/Reza2kn/Shenava-Rizeh-v1.6/resolve/ba40e475ebb59484ef5ffbfdd7cb030848525e34/shenava-rizeh-v1.6.tzf", "sha256": "df181fd7664592c013d0b8346f41331be16c50ddc7ddea8c38bbc3abe9965fc1", "bytes": 34619127},
+    {"name": "silero_vad.onnx", "url": "https://huggingface.co/Reza2kn/Shenava-Rizeh-v1.6/resolve/ba40e475ebb59484ef5ffbfdd7cb030848525e34/silero_vad.onnx", "sha256": "f6f4407b41e05e277e7f5cfd9b9ae957b1dfe763c6076a934734c0b448e09b31", "bytes": 2204103}
+   ],
+   "decode": {"beam": 4, "threads": 4}
+  }
+ ]
+}

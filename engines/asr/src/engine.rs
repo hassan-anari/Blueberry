@@ -156,13 +156,16 @@ pub fn decode_window(m: &Loaded, job: &Job, langs: &[String], start_us: i64, sto
             match t.next() {
                 Some(ws) => {
                     let lang = t.lang().to_string();
-                    let base = job.offset_frames as f64 / SR as f64;
+                    // window offset in exact microseconds (frames * 62.5 us); tinyasr's own times are f32 seconds on
+                    // its 20/40 ms frame grid, rounded to whole milliseconds so f32 noise never reaches the transcript
+                    let base_us = (job.offset_frames as i128 * 1_000_000 / SR as i128) as i64;
+                    let ms = |t: f32| ((t as f64) * 1000.0).round() as i64 * 1000;
                     let words = ws
                         .into_iter()
                         .filter(|w| w.text != "\n" && w.text != "\n\n")
                         .map(|w| OutWord {
-                            start_us: start_us + ((base + w.start as f64) * 1e6).round() as i64,
-                            end_us: start_us + ((base + w.end as f64) * 1e6).round() as i64,
+                            start_us: start_us + base_us + ms(w.start),
+                            end_us: start_us + base_us + ms(w.end),
                             text: w.text,
                             join: w.join,
                         })

@@ -3,6 +3,7 @@ name: phase06-qa-subtitle-delta
 #   tested executable source 6e6747caad0d2dc36b2becf9b9a58ee7e73bacf6, bb.subtitle 1.0.2, author run 48404629407, artifact 16336091584).
 #   Same QA tooling as PH06-I-QA01 (phase06-qa-subtitle.yml, kept unchanged for the original verdict), retargeted with
 #   QA_TARGET=qa/phase06/subtitle/delta/TARGET_I02.json; the 869 original cases plus the targeted group D.
+#   Run 2: group D extended after run 48411194268 (F7 decomposition, F1 exact s=2 boundary, F8 hlp scene, SRT literal without markup).
 #   Nothing of the module is rebuilt: the DLL and packages come from that artifact and are verified before use.
 # No release, no signing, no secrets beyond the job token (actions: read for the artifact download), no activation.
 on:

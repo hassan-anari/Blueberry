@@ -12,6 +12,7 @@
 #include "stg_test_util.h"
 #include "bbf_check.h"
 #include "bb_stg_sync_internal.h"
+#include "bbf/bbf_storage_sync.h"
 #include <stdlib.h>
 #include <string.h>
 
@@ -617,6 +618,79 @@ static void test_approval_rebase(stg_env *v) {
     bbf_store_close(s);
 }
 
+
+/* ================================================================ 1.4.0 public header (OD-1 size gates, OD-4 grant_ref/check_ref) */
+static void test_public_od1_od4(stg_env *v) {
+    bbf_error e;
+    char ws[37], b1[37], b2[37], cid[37], appr[37], legacy[37], op[37], got[37], cf[37], *body, *j;
+    bbf_store *s;
+    bbf_scope s1, s2, sw;
+    bbf_rev_ref r1, rr, bad, bound, small;
+    bbf_pull_stats ps;
+    int64_t seq = 0, crev;
+    CHECK(bbf_store_create_workspace(&v->cfg, "public", ws, &e) == BBF_OK);
+    s = bbf_store_open(&v->cfg, ws, &e);
+    if (!s || bbf_brand_create(s, "A", "fa", b1, &e) || bbf_brand_create(s, "B", "en", b2, &e)) { CHECK(0); return; }
+    stg_scope(s, b1, &s1);
+    stg_scope(s, b2, &s2);
+    ws_scope(s, &sw);
+    BBF_STRUCT_INIT_HEADER(r1, bbf_rev_ref, 1);
+    BBF_STRUCT_INIT_HEADER(rr, bbf_rev_ref, 1);
+    BBF_STRUCT_INIT_HEADER(bound, bbf_rev_ref, 1);
+    BBF_STRUCT_INIT_HEADER(ps, bbf_pull_stats, 1);
+    /* size gates: wrong abi / short size -> BBF_E_ARG, nothing written, outs cleared */
+    small = r1; small.size = 8; small.rev = 77;
+    cid[0] = op[0] = 'x';
+    CHECK(bbf_entity_create(s, &s1, "content_item", NULL, "{\"title\":\"t\",\"stage\":\"draft\"}", cid, &small, op, &e) == BBF_E_ARG);
+    CHECK(small.rev == 77 && cid[0] == 0 && op[0] == 0);
+    CHECK(stg_sql_int(s, "SELECT count(*) FROM content_item") == 0);
+    small.abi = 2; small.size = sizeof small;
+    CHECK(bbf_entity_create(s, &s1, "content_item", NULL, "{\"title\":\"t\",\"stage\":\"draft\"}", cid, &small, op, &e) == BBF_E_ARG);
+    { bbf_pull_stats sp = ps; sp.size = 4; CHECK(bbf_sync_apply_changes(s, "{}", &sp, &e) == BBF_E_ARG); }
+    /* the 1:1 rename behaves like bb_: workspace scope refused for brand data, accepted for sync */
+    CHECK(bbf_entity_create(s, &sw, "content_item", NULL, "{\"title\":\"t\",\"stage\":\"draft\"}", cid, &r1, op, &e) == BBF_E_ARG && cid[0] == 0);
+    CHECK(bbf_sync_link(s, ACC, TEN, DEV, &e) == BBF_OK);
+    CHECK(bbf_sync_account_check(s, ACC, &e) == BBF_OK && bbf_sync_account_check(s, TEN, &e) == BBF_E_FORBIDDEN);
+    j = bbf_brand_list_json(s, &e);
+    CHECK(j && stg_contains(j, b1) && stg_contains(j, b2));
+    bbf_free(j);
+    CHECK(bbf_entity_create(s, &s1, "content_item", NULL, "{\"title\":\"t\",\"stage\":\"draft\"}", cid, &r1, op, &e) == BBF_OK);
+    CHECK(r1.rev == 1 && strlen(r1.sha256) == 64 && strlen(op) == 36);
+    drain(s, &s1, &seq);
+    /* OD-4 grant_ref: exact head only */
+    bad = r1; bad.rev = 2;
+    appr[0] = 'x';
+    CHECK(bbf_approval_grant_ref(s, &s1, cid, &bad, "owner", appr, &e) == BBF_E_CONFLICT && appr[0] == 0);
+    bad = r1; bad.sha256[0] = bad.sha256[0] == 'a' ? 'b' : 'a';
+    CHECK(bbf_approval_grant_ref(s, &s1, cid, &bad, "owner", appr, &e) == BBF_E_CONFLICT && appr[0] == 0);
+    CHECK(bbf_approval_grant_ref(s, &s2, cid, &r1, "owner", appr, &e) == BBF_E_FORBIDDEN);   /* brand isolation */
+    CHECK(bbf_approval_grant_ref(s, &sw, cid, &r1, "owner", appr, &e) == BBF_E_ARG);
+    CHECK(bbf_approval_grant_ref(s, &s1, cid, NULL, "owner", appr, &e) == BBF_E_ARG);
+    CHECK(stg_sql_int(s, "SELECT count(*) FROM approval") == 0);
+    CHECK(bbf_approval_grant_ref(s, &s1, cid, &r1, "owner", appr, &e) == BBF_OK);
+    CHECK(bbf_approval_check_ref(s, &s1, appr, &bound, &e) == BBF_OK && bound.rev == r1.rev && !strcmp(bound.sha256, r1.sha256));
+    CHECK(bbf_approval_check(s, &s1, appr, &e) == BBF_OK);
+    /* legacy counter-only approval (no binding) never passes check_ref */
+    crev = qi(s, "SELECT rev FROM content_item WHERE id=?1", cid);
+    CHECK(bbf_approval_grant(s, &s1, cid, crev, "owner", legacy, &e) == BBF_OK);
+    CHECK(bbf_approval_check_ref(s, &s1, legacy, &bound, &e) == BBF_OK);   /* m0006 trigger binds it: same ref */
+    /* rebase: the head becomes another revision -> stale */
+    CHECK(bbf_entity_update(s, &s1, "content_item", cid, 1, r1.sha256, "{\"title\":\"mine\",\"stage\":\"review\"}", &rr, op, &e) == BBF_OK);
+    CHECK(bbf_approval_check_ref(s, &s1, appr, &bound, &e) == BBF_E_CONFLICT && bound.rev == 1);
+    body = claim(s, &s1, 1, got);
+    bbf_free(body);
+    conflict_on(s, &s1, op, "content_item", cid, 2, "{\"title\":\"theirs\",\"stage\":\"draft\"}");
+    first_conflict(s, &s1, cf);
+    CHECK(bbf_conflict_resolve(s, &s1, cf, "take_remote", NULL, &rr, op, &e) == BBF_OK && rr.rev == 2);
+    /* same rev number as the local edit (2) but another digest: identity, not the counter, decides */
+    CHECK(bbf_approval_check_ref(s, &s1, appr, &bound, &e) == BBF_E_CONFLICT);
+    { bbf_rev_ref mine = rr; CHECK(bbf_approval_grant_ref(s, &s1, cid, &mine, "owner", appr, &e) == BBF_OK); }
+    CHECK(bbf_approval_check_ref(s, &s1, appr, &bound, &e) == BBF_OK && bound.rev == 2 && !strcmp(bound.sha256, rr.sha256));
+    CHECK(bbf_approval_revoke(s, &s1, appr, &e) == BBF_OK);
+    CHECK(bbf_approval_check_ref(s, &s1, appr, &bound, &e) == BBF_E_STATE && bound.rev == 2);
+    bbf_store_close(s);
+}
+
 /* ================================================================ children */
 static int child(int argc, char **argv) {
     stg_env v;
@@ -653,6 +727,7 @@ int main(int argc, char **argv) {
     test_purge(&v);
     test_purge_linked(&v);
     test_approval_rebase(&v);
+    test_public_od1_od4(&v);
     stg_rmtree(v.root);
     return CHECK_DONE("test_storage_m0006");
 }

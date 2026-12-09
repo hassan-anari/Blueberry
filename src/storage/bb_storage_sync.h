@@ -2,9 +2,9 @@
  * persistent side of desktop sync (outbox push/ACK, reconcile mapping, remote change application, quarantine, cursor,
  * account separation, purge). Workspace schema 5 (m0005).
  *
- * STORAGE-PRIVATE until accepted: the proposed public declarations (bbf_ names, 1:1 with these bb_ names) are in
- * docs/development/phase03/agents/C-STORAGE/CR-C-P03-01.md for owner review. Nothing outside src/storage and
- * tests/storage may include this header before that (same rule as CR-C-01 in Phase 02).
+ * PUBLISHED (native contract 1.4.0, owner decision OD-1, P03-D-09) as include/bbf/bbf_storage_sync.h: the bbf_ names are
+ * the 1:1 public renames (src/storage/bbf_storage_sync.c adds the size gates). Consumers outside src/storage and
+ * tests/storage include the public header only; this header stays storage-private.
  *
  * Conventions (bbf_contract.h): UTF-8, int bbf_status, owned char* freed with bbf_free, thread "owner" per bbf_store,
  * canonical lowercase UUIDs. Wire shapes (PushOp, OpResult, ReconcileQuery/Result, Entity) are contracts/v1 exactly;
@@ -175,6 +175,12 @@ int bb_purge_tombstoned_payloads(bbf_store *s, int64_t cutoff_ms, int *purged, b
 /* ---------------------------------------------------------------- utilities shared with tests */
 int bb_stg_ms_to_utc(int64_t ms, char out[32]);           /* RFC 3339 "YYYY-MM-DDTHH:MM:SS.mmmZ" */
 int bb_stg_utc_to_ms(const char *utc, int64_t *out_ms);   /* accepts only the contract's UtcTimestamp form */
+
+/* OD-4 (S-4, 1.4.0): RevisionRef-bound approvals; public as bbf_approval_grant_ref / bbf_approval_check_ref */
+int bb_approval_grant_ref(bbf_store *s, const bbf_scope *sc, const char *content_id, int64_t ref_rev, const char *ref_sha256,
+                          const char *approver, char out_id[37], bbf_error *err);
+int bb_approval_check_ref(bbf_store *s, const bbf_scope *sc, const char *approval_id, int64_t *out_rev, char out_sha256[65],
+                          bbf_error *err);
 
 BBF_EXTERN_C_END
 #endif

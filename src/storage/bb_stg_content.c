@@ -326,3 +326,100 @@ int bbf_content_ref_add(bbf_store *s, const bbf_scope *sc, const char *content_i
     if (rc) out_id[0] = 0;
     return rc;
 }
+
+/* ---------------------------------------------------------------- OD-4 (S-4): RevisionRef-bound approvals (1.4.0)
+ * Exact identity: (entity rev, sha256) of the CURRENT content entity head, the revision the caller displayed. */
+int bb_approval_grant_ref(bbf_store *s, const bbf_scope *sc, const char *content_id, int64_t ref_rev, const char *ref_sha,
+                          const char *approver, char out_id[37], bbf_error *err) {
+    sqlite3_stmt *st;
+    int rc, found = 0, deleted = 0, purged = 0, bound_ok = 0;
+    int64_t hrev = 0, crev = 0;
+    char hsha[65] = "";
+    if (out_id) out_id[0] = 0;
+    rc = bb_stg_check_scope(s, sc, err);
+    if (rc) return rc;
+    if (s->schema < 6) return bbf_err(err, BBF_E_STATE, "storage", "RevisionRef approvals require workspace schema 6");
+    if (!out_id || !bb_stg_valid_id(content_id) || ref_rev < 1 || !ref_sha || strlen(ref_sha) != 64 || !approver || !approver[0] ||
+        strlen(approver) > 200)
+        return bbf_err(err, BBF_E_ARG, "storage", "invalid approval");
+    rc = locate(s, sc, "content_item", content_id, err);
+    if (rc) return rc;
+    rc = bb_stg_wbegin(s, err);
+    if (rc) return rc;
+    st = bb_stg_prep(s->db, "SELECT rev, sha256, deleted_ms IS NOT NULL FROM entity_head WHERE kind='content_item' AND id=? AND workspace_id=?"
+                            " AND brand_id=?", "sss", content_id, sc->workspace_id, sc->brand_id);
+    if (st && sqlite3_step(st) == SQLITE_ROW) {
+        found = 1; hrev = sqlite3_column_int64(st, 0);
+        snprintf(hsha, sizeof hsha, "%s", bb_stg_col(st, 1)); deleted = sqlite3_column_int(st, 2);
+    }
+    sqlite3_finalize(st);
+    if (!found) rc = bbf_err(err, BBF_E_STATE, "storage", "content has no entity revision to approve");
+    else if (deleted) rc = bbf_err(err, BBF_E_STATE, "storage", "content is deleted: it cannot be approved");
+    else if (hrev != ref_rev || strcmp(hsha, ref_sha) != 0)
+        rc = bbf_err(err, BBF_E_CONFLICT, "storage", "stale RevisionRef: content head is rev %lld (approval asked for rev %lld)", (long long)hrev,
+                     (long long)ref_rev);
+    if (!rc) {
+        st = bb_stg_prep(s->db, "SELECT rev, payload_purged FROM content_revision_meta WHERE content_id=? AND entity_rev=? AND entity_sha256=?"
+                                " ORDER BY rev DESC LIMIT 1", "sIs", content_id, ref_rev, ref_sha);
+        if (st && sqlite3_step(st) == SQLITE_ROW) { crev = sqlite3_column_int64(st, 0); purged = sqlite3_column_int(st, 1); }
+        sqlite3_finalize(st);
+        if (!crev) rc = bbf_err(err, BBF_E_STATE, "storage", "no local content revision carries that RevisionRef");
+        else if (purged) rc = bbf_err(err, BBF_E_STATE, "storage", "revision payload was purged: it cannot be approved");
+    }
+    if (!rc && bb_stg_uuid(out_id)) rc = bbf_err(err, BBF_E_INTERNAL, "storage", "no OS randomness for ids");
+    if (!rc) {
+        rc = bb_stg_step_done(bb_stg_prep(s->db, "INSERT INTO approval(id,workspace_id,brand_id,content_id,content_rev,approver,granted_ms)"
+                                                 " VALUES(?,?,?,?,?,?,?)", "ssssIsI", out_id, sc->workspace_id, sc->brand_id, content_id,
+                                          crev, approver, bbf_unix_ms()));
+        if (rc) rc = bb_stg_map(s->db, rc, err, "grant approval");
+    }
+    if (!rc) {   /* the frozen binding must be exactly the requested ref (trigger-filled from content_revision_meta) */
+        st = bb_stg_prep(s->db, "SELECT entity_rev IS ? AND entity_sha256 IS ? FROM approval_binding WHERE approval_id=?", "Iss", ref_rev, ref_sha, out_id);
+        bound_ok = st && sqlite3_step(st) == SQLITE_ROW && sqlite3_column_int(st, 0);
+        sqlite3_finalize(st);
+        if (!bound_ok) rc = bbf_err(err, BBF_E_INTERNAL, "storage", "approval binding does not equal the requested RevisionRef");
+    }
+    rc = bb_stg_wend(s, rc, err);
+    if (rc && out_id) out_id[0] = 0;
+    return rc;
+}
+
+int bb_approval_check_ref(bbf_store *s, const bbf_scope *sc, const char *approval_id, int64_t *out_rev, char out_sha[65], bbf_error *err) {
+    sqlite3_stmt *st;
+    int rc, found = 0, revoked = 0, bound = 0, hfound = 0, hdel = 0, purged = 0;
+    int64_t brev = 0, hrev = 0;
+    char bsha[65] = "", hsha[65] = "";
+    if (out_rev) *out_rev = 0;
+    if (out_sha) out_sha[0] = 0;
+    rc = bb_stg_check_scope(s, sc, err);
+    if (rc) return rc;
+    if (!bb_stg_valid_id(approval_id)) return bbf_err(err, BBF_E_ARG, "storage", "invalid approval id");
+    rc = locate(s, sc, "approval", approval_id, err);
+    if (rc) return rc;
+    if (s->schema < 6) return bbf_err(err, BBF_E_STATE, "storage", "approval has no RevisionRef binding (schema < 6)");
+    st = bb_stg_prep(s->db, "SELECT a.revoked_ms IS NOT NULL, b.entity_rev IS NOT NULL, b.entity_rev, b.entity_sha256, h.rev IS NOT NULL, h.rev, h.sha256,"
+                            " h.deleted_ms IS NOT NULL,"
+                            " EXISTS (SELECT 1 FROM content_revision_meta m WHERE m.content_id=a.content_id AND m.rev=a.content_rev AND m.payload_purged=1)"
+                            " FROM approval a LEFT JOIN approval_binding b ON b.approval_id=a.id"
+                            " LEFT JOIN entity_head h ON h.kind='content_item' AND h.id=a.content_id WHERE a.id=? AND a.workspace_id=? AND a.brand_id=?",
+                     "sss", approval_id, sc->workspace_id, sc->brand_id);
+    if (st && sqlite3_step(st) == SQLITE_ROW) {
+        found = 1; revoked = sqlite3_column_int(st, 0); bound = sqlite3_column_int(st, 1); brev = sqlite3_column_int64(st, 2);
+        snprintf(bsha, sizeof bsha, "%s", bb_stg_col(st, 3)); hfound = sqlite3_column_int(st, 4); hrev = sqlite3_column_int64(st, 5);
+        snprintf(hsha, sizeof hsha, "%s", bb_stg_col(st, 6)); hdel = sqlite3_column_int(st, 7); purged = sqlite3_column_int(st, 8);
+    }
+    sqlite3_finalize(st);
+    if (!found) return bbf_err(err, BBF_E_NOT_FOUND, "storage", "approval not found");
+    if (bound) {
+        if (out_rev) *out_rev = brev;
+        if (out_sha) snprintf(out_sha, 65, "%s", bsha);
+    }
+    if (revoked) return bbf_err(err, BBF_E_STATE, "storage", "approval was revoked");
+    if (!bound) return bbf_err(err, BBF_E_STATE, "storage", "approval has no RevisionRef binding (legacy counter-only approval)");
+    if (purged) return bbf_err(err, BBF_E_STATE, "storage", "approval refers to a purged revision");
+    if (!hfound || hdel) return bbf_err(err, BBF_E_STATE, "storage", "approved content no longer has a live head");
+    if (hrev != brev || strcmp(hsha, bsha) != 0)
+        return bbf_err(err, BBF_E_CONFLICT, "storage", "stale approval: bound to rev %lld, content head is rev %lld (or another digest)",
+                       (long long)brev, (long long)hrev);
+    return BBF_OK;
+}

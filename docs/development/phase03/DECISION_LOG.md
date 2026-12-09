@@ -16,3 +16,12 @@
 | P03-D-06 | 2026-12-09 | Native contract 1.4.0 adopted in one commit (`33d235a`) for owner-approved items only: CR-001, CR-D1/D2/D3, A03 additive, R3 behaviour change; ABI numbers unchanged | CR-001 §version, CR-D123 §1.4.0; integration/CONTRACT_1_4_ADOPTION.md §A |
 | P03-D-07 | 2026-12-09 | S-1..S-5, REQ-B-A-01/02/03, REQ-B-C-01 and UI recovery ops are NOT adopted; owner decisions OD-1..OD-9 requested | no recorded owner approval of exact declarations |
 | P03-D-08 | 2026-12-09 | INT4 recovery controller kept composition-internal (`src/app/bbf_app_recovery.h`) until OD-9 | no unapproved public contract change |
+| P03-D-09 | 2026-12-09 | Owner: **OD-1 APPROVED** as specified — `include/bbf/bbf_storage_sync.h` (S-1) joins native contract 1.4.0 | owner decision on PR #55 |
+| P03-D-10 | 2026-12-09 | Owner: **OD-6 APPROVED** — `bbf_ui_workspace_ops` (REQ-B-A-01/02) in 1.4.0 | owner decision |
+| P03-D-11 | 2026-12-09 | Owner: **OD-8 APPROVED** — `bbf_ui_account_ops` (REQ-B-A-03) in 1.4.0 | owner decision |
+| P03-D-12 | 2026-12-09 | Owner: **OD-9 APPROVED** — `bbf_ui_recovery_ops` + `bbf_app_packages_resume` in 1.4.0 | owner decision |
+| P03-D-13 | 2026-12-09 | Owner: **OD-4 APPROVED after OD-1** — `bbf_approval_grant_ref` / `bbf_approval_check_ref` with exact RevisionRef identity enforcement (rev AND sha256) | owner decision |
+| P03-D-14 | 2026-12-09 | Owner: **OD-7** — brand listing is OD-1's `bbf_brand_list_json`; the optional `bbf_brand_rename` is NOT introduced | owner decision |
+| P03-D-15 | 2026-12-09 | Owner: **OD-2 APPROVED** (F-1 transition semantics); wire-policy amendment, forward migration and storage switch are coordinated; interim behaviour preserved until the coordinated amendment is ready | owner decision; delta in integration/OD2_F1_DELTA.md |
+| P03-D-16 | 2026-12-09 | Owner: **OD-3 APPROVED** — opaque idempotency-key clarification (SPEC §4.3 text) | owner decision |
+| P03-D-17 | 2026-12-09 | Owner: **OD-5 DEFERRED** — whole-workspace deletion not authorised | owner decision |

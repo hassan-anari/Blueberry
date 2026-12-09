@@ -1,0 +1,43 @@
+name: qa-contracts-v1-review
+# QA (E) evidence for the Phase 02.5 final contract review of PR #22 (candidate 917f55dc). Review branch only.
+# Re-runs the unchanged contracts-v1 validation on this branch and then the QA adversarial specification probes.
+# Probes record contract defects as evidence (exit 0); they prove nothing about production behaviour.
+# Windows x64 is cross-compiled only (mingw-w64); nothing executes on Windows.
+on:
+  workflow_dispatch:
+  push:
+    branches: ["qa/**"]
+
+permissions:
+  contents: read
+
+jobs:
+  review:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+      - name: Toolchain (same pins as contracts-v1)
+        run: |
+          python3 -m venv .venv
+          .venv/bin/pip install --disable-pip-version-check --no-deps --require-hashes --only-binary=:all: -r tools/contracts/requirements.txt
+          sudo apt-get install -y --no-install-recommends gcc-mingw-w64-x86-64 >/dev/null
+      - name: Native ABI (Linux x64 run; Windows x64 cross-compile only)
+        run: |
+          mkdir -p out
+          gcc -std=c99 -pedantic -Wall -Wextra -Werror -Iinclude tools/contracts/native_abi_test.c -o out/native_abi_test
+          ./out/native_abi_test > out/native_abi.json
+          x86_64-w64-mingw32-gcc -std=c99 -pedantic -Wall -Wextra -Werror -Iinclude tools/contracts/native_abi_test.c -o out/native_abi_test.exe
+      - name: Candidate contract validation (unchanged validator)
+        run: .venv/bin/python tools/contracts/validate.py --native-abi out/native_abi.json --report out/contract-report.json
+      - name: QA adversarial specification probes
+        run: .venv/bin/python qa/contracts-v1-phase02.5/adversarial.py --native-abi out/native_abi.json --report out/qa-probes.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with:
+          name: qa-contracts-v1-review
+          path: |
+            out/contract-report.json
+            out/native_abi.json
+            out/qa-probes.json
+          retention-days: 30

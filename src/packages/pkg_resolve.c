@@ -145,7 +145,7 @@ int pkg_resolve(bbf_pkgmgr *pm, const char *id, const char *constraint, pkg_plan
     return resolve_rec(pm, id, constraint, p, &rs, 1, err);
 }
 
-int bbf_pkg_plan(bbf_pkgmgr *pm, const char *id, const char *constraint, char **plan_json, bbf_error *err) {
+int pkg_u_plan(bbf_pkgmgr *pm, const char *id, const char *constraint, char **plan_json, bbf_error *err) {
     pkg_plan p;
     int rc, i;
     if (plan_json) *plan_json = NULL;

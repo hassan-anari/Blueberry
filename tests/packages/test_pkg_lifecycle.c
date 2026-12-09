@@ -49,13 +49,16 @@ static void build_repo(void) {
     fx_entry f1[] = { { "fonts/vazir.ttf", A1, strlen(A1) }, { "LICENSE.txt", "OFL", 3 } };
     fx_entry f2[] = { { "fonts/vazir.ttf", A2, strlen(A2) }, { "LICENSE.txt", "OFL", 3 } };
     fx_entry ft[] = { { "templates/t.json", B1, strlen(B1) } };
-    fx_entry fm[] = { { "bin/mod.dll", DLL, sizeof DLL - 1 } };
+    static char em[1024];
+    fx_entry fm[] = { { "bin/mod.dll", DLL, sizeof DLL - 1 }, { "engine.manifest.json", em, 0 } };   /* N-12: signed engine manifest */
+    fx_engine_manifest(em, sizeof em, "bb.mod", "1.0.0", FX_ECHO_PROVIDES, "[]");
+    fm[1].len = strlen(em);
     fx_package(g_repo, &g_data, "bb.font", "1.0.0", "font", "\"capabilities\":[\"font.fa@1\"],", f1, 2, sha);
     fx_package(g_repo, &g_data, "bb.font", "1.1.0", "font", "\"capabilities\":[\"font.fa@1\"],", f2, 2, sha);
     fx_package(g_repo, &g_data, "bb.tpl", "1.0.0", "template-pack", "\"dependencies\":[{\"id\":\"bb.font\",\"version\":\"^1.0.0\"}],", ft, 1, sha);
     { fx_entry ft2[] = { { "templates/t2.json", "second template\n", 16 } };
       fx_package(g_repo, &g_data, "bb.tpl2", "1.0.0", "template-pack", "\"dependencies\":[{\"id\":\"bb.font\",\"version\":\"^1.0.0\"}],", ft2, 1, sha); }
-    fx_package(g_repo, &g_native, "bb.mod", "1.0.0", "native_module", "\"module_abi\":1,\"entry\":\"bin/mod.dll\",\"capabilities\":[\"mod.test@1\"],", fm, 1, sha);
+    fx_package(g_repo, &g_native, "bb.mod", "1.0.0", "native_module", "\"module_abi\":1,\"entry\":\"bin/mod.dll\",\"capabilities\":[\"echo@1\"],", fm, 2, sha);
     fx_package(g_repo, &g_data, "bb.cyc.a", "1.0.0", "font", "\"dependencies\":[{\"id\":\"bb.cyc.b\",\"version\":\"^1.0.0\"}],", f1, 1, sha);
     fx_package(g_repo, &g_data, "bb.cyc.b", "1.0.0", "font", "\"dependencies\":[{\"id\":\"bb.cyc.a\",\"version\":\"^1.0.0\"}],", f1, 1, sha);
     fx_package(g_repo, &g_data, "bb.miss", "1.0.0", "font", "\"dependencies\":[{\"id\":\"bb.nowhere\",\"version\":\"^1.0.0\"}],", f1, 1, sha);

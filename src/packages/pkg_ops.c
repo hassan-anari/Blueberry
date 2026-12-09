@@ -51,7 +51,7 @@ out:
 
 static int remove_version(bbf_pkgmgr *pm, const char *id, const char *ver, char *impact, size_t icap, bbf_error *err);
 
-int bbf_pkg_install(bbf_pkgmgr *pm, const char *id, const char *constraint, const bbf_progress *pr, bbf_error *err) {
+int pkg_u_install(bbf_pkgmgr *pm, const char *id, const char *constraint, const bbf_progress *pr, bbf_error *err) {
     pkg_plan p;
     int rc, i, k;
     uint64_t freeb = 0;
@@ -91,7 +91,7 @@ int bbf_pkg_install(bbf_pkgmgr *pm, const char *id, const char *constraint, cons
     return rc;
 }
 
-int bbf_pkg_import(bbf_pkgmgr *pm, const char *dir, const char *id, const char *version, const bbf_progress *pr, bbf_error *err) {
+int pkg_u_import(bbf_pkgmgr *pm, const char *dir, const char *id, const char *version, const bbf_progress *pr, bbf_error *err) {
     char name[PKG_ID_MAX + PKG_VER_MAX + 32], mp[PKG_PATH_MAX], sp[PKG_PATH_MAX + 8], ap[PKG_PATH_MAX], *mb = NULL, *sb = NULL;
     size_t mn = 0, sn = 0;
     pkg_manifest m;
@@ -271,7 +271,7 @@ static int remove_version(bbf_pkgmgr *pm, const char *id, const char *ver, char 
     return pkg_removal_finish(pm, &tx, err);
 }
 
-int bbf_pkg_remove(bbf_pkgmgr *pm, const char *id, const char *version, int force, char *impact, size_t icap, bbf_error *err) {
+int pkg_u_remove(bbf_pkgmgr *pm, const char *id, const char *version, int force, char *impact, size_t icap, bbf_error *err) {
     char who[512], deps[512], vers[32][PKG_VER_MAX];
     int nv = 0, i, rc;
     cJSON *p, *v;
@@ -308,7 +308,7 @@ int bbf_pkg_remove(bbf_pkgmgr *pm, const char *id, const char *version, int forc
     return BBF_OK;
 }
 
-int bbf_pkg_rollback(bbf_pkgmgr *pm, const char *id, bbf_error *err) {
+int pkg_u_rollback(bbf_pkgmgr *pm, const char *id, bbf_error *err) {
     cJSON *p;
     const cJSON *pv;
     char act[PKG_VER_MAX], prev[PKG_VER_MAX], dir[PKG_PATH_MAX], payload[PKG_PATH_MAX];
@@ -348,7 +348,7 @@ int pkg_verify_version(bbf_pkgmgr *pm, const char *id, const char *ver, bbf_erro
     return rc;
 }
 
-int bbf_pkg_verify(bbf_pkgmgr *pm, const char *id, bbf_error *err) {
+int pkg_u_verify(bbf_pkgmgr *pm, const char *id, bbf_error *err) {
     char ver[PKG_VER_MAX];
     int o;
     if (!pkg_handle_live(pm)) return bbf_err(err, BBF_E_ARG, "pkg", "NULL handle");
@@ -362,7 +362,7 @@ int bbf_pkg_verify(bbf_pkgmgr *pm, const char *id, bbf_error *err) {
     return err && err->code ? err->code : BBF_E_UNTRUSTED;
 }
 
-int bbf_pkg_native_entry(bbf_pkgmgr *pm, const char *id, char *dll_path, size_t cap, bbf_error *err) {
+int pkg_u_native_entry(bbf_pkgmgr *pm, const char *id, char *dll_path, size_t cap, bbf_error *err) {
     char ver[PKG_VER_MAX], dir[PKG_PATH_MAX], payload[PKG_PATH_MAX], p[PKG_PATH_MAX], h[65];
     pkg_manifest m;
     uint64_t n = 0;
@@ -387,6 +387,18 @@ int bbf_pkg_native_entry(bbf_pkgmgr *pm, const char *id, char *dll_path, size_t 
     for (i = 0; rc == BBF_OK && i < m.nfiles; i++)
         if (!strcmp(m.files[i].path, m.entry) && (n != m.files[i].bytes || strcmp(h, m.files[i].sha256)))
             rc = bbf_err(err, BBF_E_VERIFY, "pkg", "%s: entry binary does not match the signed inventory", id);
+    if (rc == BBF_OK) {   /* N-12: signed engine manifest + dependency resolution + immutable bindings */
+        pkg_engine eng;
+        int erc = pkg_engine_load(&m, payload, &eng, err);
+        if (erc == BBF_OK) erc = pkg_engine_resolve(pm, &m, &eng, err);
+        if (erc != BBF_OK) {
+            pkg_manifest_free(&m);
+            /* a manifest that no longer matches its signed inventory is a broken package; a missing dependency or a
+             * changed binding is a state of the registry, not a defect of this version (it stays installed) */
+            if (erc == BBF_E_VERIFY) pkg_set_state(pm, id, ver, "broken");
+            return erc;
+        }
+    }
     pkg_manifest_free(&m);
     if (rc == BBF_E_FORBIDDEN) return rc;   /* path policy refusal is not a package defect */
     if (rc != BBF_OK) { pkg_set_state(pm, id, ver, "broken"); return rc == BBF_E_VERIFY ? rc : bbf_err(err, BBF_E_VERIFY, "pkg", "%s: entry binary missing", id); }

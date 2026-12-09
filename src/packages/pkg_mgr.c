@@ -77,7 +77,7 @@ int bbf_pkg__set_refs(bbf_pkgmgr *pm, const pkg_refs *refs) {
 #define PKG_LIVE_MAX 64
 static bbf_pkgmgr *g_live[PKG_LIVE_MAX];
 static int live_add(bbf_pkgmgr *pm) { int i; for (i = 0; i < PKG_LIVE_MAX; i++) if (!g_live[i]) { g_live[i] = pm; return 1; } return 0; }
-static void live_del(bbf_pkgmgr *pm) { int i; for (i = 0; i < PKG_LIVE_MAX; i++) if (g_live[i] == pm) g_live[i] = NULL; }
+void pkg_live_del(bbf_pkgmgr *pm) { int i; for (i = 0; i < PKG_LIVE_MAX; i++) if (g_live[i] == pm) g_live[i] = NULL; }
 int pkg_live_on_root(const char *root) { int i; for (i = 0; i < PKG_LIVE_MAX; i++) if (g_live[i] && root && !strcmp(g_live[i]->root, root)) return 1; return 0; }
 int pkg_live_any(void) { int i; for (i = 0; i < PKG_LIVE_MAX; i++) if (g_live[i]) return 1; return 0; }
 int pkg_handle_live(const bbf_pkgmgr *pm) { int i; if (!pm) return 0; for (i = 0; i < PKG_LIVE_MAX; i++) if (g_live[i] == pm) return 1; return 0; }
@@ -94,6 +94,7 @@ bbf_pkgmgr *bbf_pkg_open(const bbf_pkg_config *cfg, bbf_error *err) {
         bbf_err(err, BBF_E_ARG, "pkg", "root path too long");
         return NULL;
     }
+    pkg_owner_init();
     pm = (bbf_pkgmgr *)bbf_alloc(sizeof *pm);
     if (!pm) { bbf_err(err, BBF_E_INTERNAL, "pkg", "out of memory"); return NULL; }
     memset(pm, 0, sizeof *pm);
@@ -174,7 +175,7 @@ bbf_pkgmgr *bbf_pkg_open(const bbf_pkg_config *cfg, bbf_error *err) {
 
 void bbf_pkg_close(bbf_pkgmgr *pm) {
     if (!pkg_handle_live(pm)) return;
-    live_del(pm);
+    pkg_owner_close(pm);   /* N-12: waits for the current owner, retires the handle, wakes waiters */
     pkg_reg_close(pm);
     cJSON_Delete(pm->catalog);
     cJSON_Delete(pm->indet);
@@ -183,13 +184,13 @@ void bbf_pkg_close(bbf_pkgmgr *pm) {
 
 const char *bbf_pkg_recovery_report(bbf_pkgmgr *pm) { return pm ? pm->report : ""; }
 
-void bbf_pkg_set_loaded_query(bbf_pkgmgr *pm, int (*is_loaded)(void *user, const char *id), void *user) {
+void pkg_u_set_loaded_query(bbf_pkgmgr *pm, int (*is_loaded)(void *user, const char *id), void *user) {
     if (!pkg_handle_live(pm)) return;
     pm->is_loaded = is_loaded;
     pm->loaded_user = user;
 }
 
-int bbf_pkg_active(bbf_pkgmgr *pm, const char *id, char *version, size_t vcap, char *dir, size_t dcap) {
+int pkg_u_active(bbf_pkgmgr *pm, const char *id, char *version, size_t vcap, char *dir, size_t dcap) {
     const char *a;
     cJSON *v, *st;
     if (version && vcap) version[0] = 0;
@@ -208,7 +209,7 @@ int bbf_pkg_active(bbf_pkgmgr *pm, const char *id, char *version, size_t vcap, c
     return 1;
 }
 
-char *bbf_pkg_list_json(bbf_pkgmgr *pm, bbf_error *err) {
+char *pkg_u_list_json(bbf_pkgmgr *pm, bbf_error *err) {
     cJSON *out, *arr, *pk, *p;
     char *s;
     if (!pkg_handle_live(pm)) { bbf_err(err, BBF_E_ARG, "pkg", "NULL handle"); return NULL; }
@@ -250,7 +251,7 @@ char *bbf_pkg_list_json(bbf_pkgmgr *pm, bbf_error *err) {
     { char *r = bbf_strdup(s); cJSON_free(s); return r; }
 }
 
-int bbf_pkg_provider(bbf_pkgmgr *pm, const char *cap_id, char *package_id, size_t cap) {
+int pkg_u_provider(bbf_pkgmgr *pm, const char *cap_id, char *package_id, size_t cap) {
     cJSON *pk, *p;
     if (package_id && cap) package_id[0] = 0;
     if (!pkg_handle_live(pm) || !cap_id) return BBF_E_ARG;
@@ -272,7 +273,7 @@ int bbf_pkg_provider(bbf_pkgmgr *pm, const char *cap_id, char *package_id, size_
 
 /* Exact-version pin. Interim registry-local pins until C's package_pin API (C PR #15, CR-C-01) is a published
  * contract (REQ D-03); the semantics already match C's: exact version only, a pinned version is never removed. */
-int bbf_pkg_pin(bbf_pkgmgr *pm, const char *project_id, const char *id, const char *version, bbf_error *err) {
+int pkg_u_pin(bbf_pkgmgr *pm, const char *project_id, const char *id, const char *version, bbf_error *err) {
     cJSON *pins, *o;
     if (!pkg_handle_live(pm)) return bbf_err(err, BBF_E_ARG, "pkg", "NULL handle");
     if (!project_id || !*project_id || strlen(project_id) > 128 || !pkg_id_valid(id) || !bbf_version_package_valid(version))

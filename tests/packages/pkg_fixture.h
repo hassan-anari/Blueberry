@@ -49,4 +49,8 @@ void fx_transport_init(fx_transport *ft, const char *dir);
 /* opens <root>/packages and binds storage roots <root>/{user,backups,temp} (bbf_pkg_bind_storage, REQ D-09) */
 bbf_pkgmgr *fx_open(const char *root, bbf_error *e);
 int fx_bind(bbf_pkgmgr *pm, const char *root, bbf_error *e);
+/* N-12: an engine.manifest.json body (blueberry.engine_manifest.v1) for module <id>@<ver>; provides_json is the
+ * provides array, requires_json the requires array; core_api 1..1, module_abi 1. Returns out. */
+char *fx_engine_manifest(char *out, size_t cap, const char *id, const char *ver, const char *provides_json, const char *requires_json);
+#define FX_ECHO_PROVIDES "[{\"id\":\"echo@1\",\"table_abi\":1,\"table_min_size\":24,\"features\":[\"cancel\"],\"operations\":[\"echo\"]}]"
 #endif

@@ -1,0 +1,325 @@
+name: phase05-director
+# PH05-M01 Native 3D Director engine (owner: M-DIRECTOR). Windows x64 build + execution of the actual engine, optional
+# GPU backend acceptance on CI software OpenGL (functional only, never physical GPU acceptance), packaging with TEST
+# signatures, clean-extraction execution, and contract validation of every engine output with the hash-pinned contract
+# toolchain. No release, no production signing, no secrets, no engine activation, no live providers.
+# Every required step records its real exit code; the Gate step of each job fails the job unless every required step
+# succeeded (continue-on-error is only used so later evidence steps still run).
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "exact branch or full SHA to build"
+        required: false
+        default: ""
+      gpu_cycles:
+        description: "CPU<->GPU switching cycles in the GPU job"
+        required: false
+        default: "12"
+  push:
+    branches: [phase05/director]
+    paths:
+      - "engines/director/**"
+      - "tools/director/**"
+      - "contracts/v1/**"
+      - ".github/workflows/phase05-director.yml"
+
+concurrency:
+  group: phase05-director-${{ github.event_name }}-${{ inputs.ref || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  PYTHONIOENCODING: utf-8
+  LINK_FLAGS: "-static-libgcc -Wl,-Bstatic -lwinpthread -Wl,-Bdynamic"
+  DIR_VERSION: "0.5.0"
+  R3D_REPO: https://github.com/Bigfoot71/r3d.git
+  R3D_SHA: 86303391c92e32418181a8133848a15ba02f060d       # tag v0.11.0
+  RAYLIB_SHA: c1ab645ca298a2801097931d1079b10ff7eb9df8    # R3D v0.11.0 vendored submodule
+  # CI-only software OpenGL (functional validation of the optional backend; never shipped)
+  MESA_URL: https://github.com/pal1000/mesa-dist-win/releases/download/26.3.1/mesa3d-26.3.1-release-mingw.7z
+  MESA_SHA256: c7d8c39f43a248a06debb5523d39facb58d0e029e0334ed49bfd23273e4809cf
+
+jobs:
+  windows-cpu:
+    name: Windows x64 - engine build, contract/scene/render/interaction/lifecycle tests, packages, clean extraction
+    runs-on: windows-2025
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - name: Git line endings
+        shell: pwsh
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+          fetch-depth: 1
+      - name: Source SHA
+        shell: pwsh
+        run: |
+          $sha = (git rev-parse HEAD).Trim(); if ($sha.Length -ne 40) { throw "bad SHA $sha" }
+          "BB_SHA=$sha" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+      - uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c   # v2.34.0
+        with:
+          msystem: UCRT64
+          release: true
+          update: false
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: msys2-pkg-cache
+          key: msys2-ucrt64-${{ hashFiles('tools/ci/msys2-ucrt64.lock') }}
+      - name: Locked toolchain (tools/ci/msys2-ucrt64.lock, SHA-256 verified)
+        run: |
+          mkdir -p evidence
+          bash tools/ci/msys2_install_locked.sh tools/ci/msys2-ucrt64.lock msys2-pkg-cache 2>&1 | tail -3
+          { echo "source_sha=$BB_SHA"; echo "runner=windows-2025 msystem=$MSYSTEM"; echo "lock_sha256=$(sha256sum tools/ci/msys2-ucrt64.lock | cut -d' ' -f1)";
+            gcc --version | head -1; cmake --version | head -1; echo "ninja $(ninja --version)"; python --version; } | tee evidence/toolchain.txt
+      - name: Configure + build (C99, Release, static libgcc/winpthread)
+        run: |
+          cmake -S engines/director -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DDIR_BUILD_INFO="ph05 ${BB_SHA::12} windows-x64 mingw-ucrt" \
+            -DDIR_ENGINE_VERSION=$DIR_VERSION -DCMAKE_EXE_LINKER_FLAGS="$LINK_FLAGS" -DCMAKE_SHARED_LINKER_FLAGS="$LINK_FLAGS" 2>&1 | tee evidence/configure.log
+          cmake --build build -j4 2>&1 | tee evidence/build.log
+          test ${PIPESTATUS[0]} -eq 0
+          ls -la build/*.dll build/*.exe | tee evidence/build_listing.txt
+      - name: Test - module export surface + DLL dependency closure (system DLLs only)
+        id: t_closure
+        continue-on-error: true
+        run: |
+          set -e
+          objdump -p build/bb_director.dll | awk '/\[Ordinal\/Name Pointer\] Table/{f=1;next} f&&/\[ *[0-9]+\]/{print $NF} f&&/^$/{if(f)exit}' | tee evidence/bb_director_exports.txt
+          test "$(cat evidence/bb_director_exports.txt)" = "bbf_module_entry"
+          for f in build/bb_director.dll build/*.exe; do echo "== $f"; ldd "$f"; done > evidence/dll_dependencies.txt
+          if grep -vi "/c/windows" evidence/dll_dependencies.txt | grep -E "=> /" ; then echo "non-system dependency"; exit 1; fi
+          echo "closure=system-only" | tee -a evidence/dll_dependencies.txt
+      - name: Test - dir_tests (ABI, contract fixtures, scene acceptance/rejection, round-trip, preview, catalogue, cancel, lifecycle)
+        id: t_unit
+        continue-on-error: true
+        run: |
+          set +e
+          ./build/dir_tests.exe "$PWD" build/bb_director.dll evidence/dir_tests > evidence/dir_tests.log 2>&1; rc=$?
+          grep -E "FAIL|SUMMARY" evidence/dir_tests.log; echo "exit=$rc" | tee -a evidence/dir_tests.log
+          test $rc -eq 0 && grep -qE "SUMMARY dir_tests pass=[0-9]+ fail=0" evidence/dir_tests.log
+      - name: Test - interaction harness (picking, edits, redraw, viewport + 9:16 preview, reload, idle CPU)
+        id: t_interact
+        continue-on-error: true
+        run: |
+          set +e
+          ./build/dir_interact.exe "$PWD" evidence/interact 90 > evidence/interact.log 2>&1; rc=$?
+          cat evidence/interact.log; cat evidence/interact/interact.json; echo "exit=$rc" | tee -a evidence/interact.log
+          test $rc -eq 0
+      - name: Test - GPU backend absent / incompatible / failing / stalling -> bounded CPU fallback (test doubles)
+        id: t_gpu_fallback
+        continue-on-error: true
+        run: |
+          set +e; rc=0; E=evidence/gpu_fallback; mkdir -p $E
+          ./build/dir_gpu_harness.exe "$PWD" $E - missing > $E/missing.log 2>&1 || rc=1
+          ./build/dir_gpu_harness.exe "$PWD" $E build/bb3d_gpu_incompatible.dll incompatible > $E/incompatible.log 2>&1 || rc=1
+          for m in precheck_fail create_fail render_fail ok; do BB3D_FAKE_MODE=$m ./build/dir_gpu_harness.exe "$PWD" $E build/bb3d_gpu_fake.dll $m 6 2000 > $E/$m.log 2>&1 || rc=1; done
+          BB3D_FAKE_MODE=hang BB3D_FAKE_HANG_AT=3 BB3D_FAKE_HANG_MS=6000 ./build/dir_gpu_harness.exe "$PWD" $E build/bb3d_gpu_fake.dll hang 1 1500 > $E/hang.log 2>&1 || rc=1
+          grep -hE "FAIL|SUMMARY|stall|refused" $E/*.log
+          test $rc -eq 0
+      - name: Package (schema-1 manifests, TEST signatures) + rule check + extraction into a clean packages root
+        id: t_package
+        continue-on-error: true
+        run: |
+          set -e
+          python tools/director/package.py --engine-dll build/bb_director.dll --packs engines/director/packs --version $DIR_VERSION --out dist/cpu \
+            --source-sha $BB_SHA --licenses engines/director/licenses/THIRD_PARTY_NOTICES.txt docs/development/phase05/agents/M-DIRECTOR/DEPENDENCY_LICENSE_INVENTORY.md | tee evidence/packages.txt
+          python tools/director/check_packages.py dist/cpu "/c/bb director clean/packages" --report evidence/check_packages.json | tee evidence/check_packages.txt
+          cp dist/cpu/packages.json dist/cpu/SHA256SUMS.txt evidence/
+      - name: Test - clean extraction (path with spaces, system PATH only) with packs, then CPU-only without packs
+        id: t_clean
+        continue-on-error: true
+        run: |
+          set +e; rc=0
+          P="/c/bb director clean/packages"
+          PATH=/c/Windows/System32:/c/Windows ./build/dir_pkg_smoke.exe "$P/bb.director/$DIR_VERSION" contracts/v1/fixtures/native/director-scene-cafe.json evidence/clean 1 > evidence/clean_with_packs.log 2>&1 || rc=1
+          rm -rf "$P/bb.materials.core" "$P/bb.assets.interior"
+          PATH=/c/Windows/System32:/c/Windows ./build/dir_pkg_smoke.exe "$P/bb.director/$DIR_VERSION" contracts/v1/fixtures/native/director-scene-cafe.json evidence/clean 0 > evidence/clean_cpu_only.log 2>&1 || rc=1
+          cat evidence/clean_with_packs.log evidence/clean_cpu_only.log
+          test $rc -eq 0
+      - name: Sizes
+        if: always()
+        run: |
+          du -b build/bb_director.dll | tee evidence/sizes.txt
+          ls -l dist/cpu/*.zip 2>/dev/null | tee -a evidence/sizes.txt || true
+          du -sb engines/director/packs/bb.materials.core/1.0.0 engines/director/packs/bb.assets.interior/1.0.0 | tee -a evidence/sizes.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: steps.t_package.outcome == 'success'
+        with:
+          name: director-engine-cpu-win64
+          path: |
+            dist/cpu/bb.director-*
+            dist/cpu/packages.json
+            dist/cpu/SHA256SUMS.txt
+          retention-days: 30
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: steps.t_package.outcome == 'success'
+        with:
+          name: director-asset-packs
+          path: |
+            dist/cpu/bb.materials.core-*
+            dist/cpu/bb.assets.interior-*
+            dist/cpu/packages.json
+            dist/cpu/SHA256SUMS.txt
+          retention-days: 30
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with:
+          name: director-evidence-windows-cpu
+          path: evidence/
+          retention-days: 30
+      - name: Gate - every required step must have succeeded
+        if: always()
+        run: |
+          echo "closure=${{ steps.t_closure.outcome }} unit=${{ steps.t_unit.outcome }} interact=${{ steps.t_interact.outcome }} gpu_fallback=${{ steps.t_gpu_fallback.outcome }} package=${{ steps.t_package.outcome }} clean=${{ steps.t_clean.outcome }}"
+          for o in "${{ steps.t_closure.outcome }}" "${{ steps.t_unit.outcome }}" "${{ steps.t_interact.outcome }}" "${{ steps.t_gpu_fallback.outcome }}" "${{ steps.t_package.outcome }}" "${{ steps.t_clean.outcome }}"; do
+            test "$o" = success || { echo "GATE FAIL"; exit 1; }
+          done
+          echo "GATE PASS"
+
+  windows-gpu:
+    name: Windows x64 - optional R3D/raylib GPU backend (build, CI software OpenGL functional run, fallback, package)
+    runs-on: windows-2025
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - name: Git line endings
+        shell: pwsh
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+          fetch-depth: 1
+      - name: Source SHA
+        shell: pwsh
+        run: |
+          $sha = (git rev-parse HEAD).Trim(); "BB_SHA=$sha" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+      - uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c   # v2.34.0
+        with:
+          msystem: UCRT64
+          release: true
+          update: false
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: msys2-pkg-cache
+          key: msys2-ucrt64-${{ hashFiles('tools/ci/msys2-ucrt64.lock') }}
+      - name: Locked toolchain
+        run: |
+          mkdir -p evidence_gpu
+          bash tools/ci/msys2_install_locked.sh tools/ci/msys2-ucrt64.lock msys2-pkg-cache 2>&1 | tail -3
+          pacman -S --noconfirm --needed git > /dev/null 2>&1 || true
+          gcc --version | head -1 | tee evidence_gpu/toolchain.txt
+      - name: Fetch R3D v0.11.0 + raylib (pinned SHAs) + apply the reviewed no-Assimp patch
+        run: |
+          git init -q r3d && cd r3d && git remote add origin "$R3D_REPO" && git fetch -q --depth 1 origin "$R3D_SHA" && git checkout -q FETCH_HEAD
+          git submodule update --init --depth 1 external/raylib
+          test "$(git rev-parse HEAD)" = "$R3D_SHA"
+          test "$(git -C external/raylib rev-parse HEAD)" = "$RAYLIB_SHA"
+          git apply ../engines/director/gpu/r3d/patches/r3d_v0.11.0_no_assimp.patch
+          { echo "source_sha=$BB_SHA"; echo "r3d=$(git rev-parse HEAD)"; echo "raylib=$(git -C external/raylib rev-parse HEAD)"; } | tee ../evidence_gpu/revisions.txt
+      - name: Build engine harnesses + bb3d_gpu_r3d.dll
+        run: |
+          cmake -S engines/director -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DDIR_BUILD_R3D=ON -DD3_R3D_DIR="$PWD/r3d" -DDIR_ENGINE_VERSION=$DIR_VERSION \
+            -DDIR_BUILD_INFO="ph05 ${BB_SHA::12} windows-x64 gpu" -DCMAKE_EXE_LINKER_FLAGS="$LINK_FLAGS" -DCMAKE_SHARED_LINKER_FLAGS="$LINK_FLAGS" 2>&1 | tail -3
+          cmake --build build -j4 2>&1 | tee evidence_gpu/build.log | tail -3
+          test ${PIPESTATUS[0]} -eq 0
+          cmake --build build --target bb3d_gpu_r3d -j4 2>&1 | tail -3
+          ldd build/gpu_stage/bb3d_gpu_r3d.dll | tee evidence_gpu/dll_dependencies.txt
+          if ldd build/gpu_stage/bb3d_gpu_r3d.dll | awk '{print $3}' | grep -vi "/c/windows" | grep -q .; then echo "GPU DLL needs non-system DLLs"; exit 1; fi
+          du -b build/gpu_stage/bb3d_gpu_r3d.dll | tee evidence_gpu/sizes.txt
+      - name: Fetch pinned Mesa llvmpipe (CI only) + verify SHA-256
+        shell: pwsh
+        run: |
+          Invoke-WebRequest -Uri $env:MESA_URL -OutFile mesa.7z
+          $h = (Get-FileHash mesa.7z -Algorithm SHA256).Hash.ToLower(); if ($h -ne $env:MESA_SHA256) { throw "mesa hash $h" }
+          & "C:\Program Files\7-Zip\7z.exe" x -y -omesa mesa.7z | Out-Null
+          New-Item -ItemType Directory -Force run_mesa, run_sysgl | Out-Null
+          Copy-Item build\dir_gpu_harness.exe, build\gpu_stage\bb3d_gpu_r3d.dll run_mesa\
+          Copy-Item mesa\x64\*.dll run_mesa\
+          Copy-Item build\dir_gpu_harness.exe, build\gpu_stage\bb3d_gpu_r3d.dll run_sysgl\
+      - name: Test - R3D backend on Mesa llvmpipe (switching cycles, viewport + 9:16, no-input rendering, close during render, resources)
+        id: t_r3d
+        continue-on-error: true
+        run: |
+          set +e
+          export GALLIUM_DRIVER=llvmpipe
+          N="${{ inputs.gpu_cycles }}"; N=${N:-12}
+          ./run_mesa/dir_gpu_harness.exe "$PWD" evidence_gpu/mesa "$PWD/run_mesa/bb3d_gpu_r3d.dll" ok $N 8000 > evidence_gpu/mesa.log 2>&1; rc=$?
+          cat evidence_gpu/mesa.log; cat evidence_gpu/mesa/gpu_ok.json; echo "exit=$rc" | tee -a evidence_gpu/mesa.log
+          test $rc -eq 0
+      - name: Test - R3D backend with the runner's system OpenGL only (expected precheck refusal -> CPU)
+        id: t_sysgl
+        continue-on-error: true
+        run: |
+          set +e
+          ./run_sysgl/dir_gpu_harness.exe "$PWD" evidence_gpu/sysgl "$PWD/run_sysgl/bb3d_gpu_r3d.dll" precheck_fail 1 8000 > evidence_gpu/sysgl.log 2>&1; rc=$?
+          cat evidence_gpu/sysgl.log; echo "exit=$rc" | tee -a evidence_gpu/sysgl.log
+          test $rc -eq 0
+      - name: Package optional GPU backend (TEST signature)
+        id: t_pkg
+        continue-on-error: true
+        run: |
+          set -e
+          mkdir -p lic; cp r3d/LICENSE lic/R3D-LICENSE.txt; cp r3d/external/raylib/LICENSE lic/raylib-LICENSE.txt
+          python tools/director/package.py --engine-dll build/bb_director.dll --licenses engines/director/licenses/THIRD_PARTY_NOTICES.txt --gpu-dll build/gpu_stage/bb3d_gpu_r3d.dll --gpu-licenses lic/R3D-LICENSE.txt lic/raylib-LICENSE.txt \
+            --packs engines/director/packs --version $DIR_VERSION --out dist/gpu --source-sha $BB_SHA | tee evidence_gpu/packages.txt
+          python tools/director/check_packages.py dist/gpu clean_gpu --report evidence_gpu/check_packages.json | tee evidence_gpu/check_packages.txt
+          cp dist/gpu/packages.json dist/gpu/SHA256SUMS.txt evidence_gpu/
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: steps.t_pkg.outcome == 'success'
+        with:
+          name: director-gpu-r3d-win64
+          path: |
+            dist/gpu/bb.director.gpu.r3d-*
+            dist/gpu/packages.json
+            dist/gpu/SHA256SUMS.txt
+          retention-days: 30
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with:
+          name: director-evidence-windows-gpu
+          path: evidence_gpu/
+          retention-days: 30
+      - name: Gate - every required step must have succeeded
+        if: always()
+        run: |
+          echo "r3d_mesa=${{ steps.t_r3d.outcome }} sysgl=${{ steps.t_sysgl.outcome }} package=${{ steps.t_pkg.outcome }}"
+          for o in "${{ steps.t_r3d.outcome }}" "${{ steps.t_sysgl.outcome }}" "${{ steps.t_pkg.outcome }}"; do test "$o" = success || { echo "GATE FAIL"; exit 1; }; done
+          echo "GATE PASS"
+
+  contract-validate:
+    name: Contract validation of every engine output (hash-pinned contract toolchain)
+    needs: windows-cpu
+    if: always() && needs.windows-cpu.result != 'skipped'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+          fetch-depth: 1
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
+        with:
+          name: director-evidence-windows-cpu
+          path: evidence
+      - name: Validate outputs
+        run: |
+          python3 -m venv .venv
+          .venv/bin/pip install --disable-pip-version-check --no-deps --require-hashes --only-binary=:all: -r tools/contracts/requirements.txt > /dev/null
+          .venv/bin/python tools/director/validate_outputs.py evidence/dir_tests --report contract_outputs.json | tee contract_outputs.txt
+          .venv/bin/python tools/director/ed25519_test.py
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with:
+          name: director-evidence-contract-outputs
+          path: |
+            contract_outputs.json
+            contract_outputs.txt
+          retention-days: 30

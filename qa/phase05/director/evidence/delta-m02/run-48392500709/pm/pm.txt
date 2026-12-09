@@ -1,0 +1,18 @@
+PASS Q02-01 real bbf_pkg import of the canonical bb.director 0.5.2 / bb.materials.core 1.0.1 / bb.assets.interior 1.0.1 -> 0 / 0 / 0 
+PASS Q02-02 F2/IR-06: active bb.assets.interior 1.0.1 at D:/a/_temp/pmd/main/packages\store\bb.assets.interior\1.0.1\payload; SHA-256(installed pack.json) 1728aa42f84d2b2eedf4d6de9092da47d7c246ad869b4a4b6d0f9fe2be3a4159 = the pin identity
+PASS Q02-03 bbf_pkg_verify of both installed packs -> 0 / 0
+PASS Q02-04 native entry re-verified: D:/a/_temp/pmd/main/packages\store\bb.director\0.5.2\payload\bb_director.dll
+PASS Q03-01 engine from the store, package_dir = D:/a/_temp/pmd/main/packages\store\bb.director\0.5.2\payload (the Core host's value): pinned packs used -> rc 0 ""}
+PASS Q03-02 package_dir empty, host->path(BBF_ROOT_PACKAGES) = D:/a/_temp/pmd/main/packages: pinned packs used -> rc 0 ""}
+PASS Q03-03 pin with the superseded 1.0.0 identity at version 1.0.1: installed pack NOT used -> "1 missing asset drawn as placeholder"}
+PASS Q03-04 pin of 1.0.0 (not installed; 1.0.1 installed): never substituted -> "1 missing asset drawn as placeholder"}
+PASS Q03-05 bb.assets.interior installed but not pinned: never used implicitly -> "1 missing asset drawn as placeholder"}
+FAIL Q03-06 one byte flipped in each of 12 installed .glb files: bbf_pkg_verify -> -5; engine refuses the tampered assets (placeholders) -> ""}
+PASS Q03-07 bytes restored: verify 0, pinned packs used again yes
+INFO Q05-IR1 [IR-05] store copy with manifest.sig = 4 junk bytes, never committed by bbf_pkg, reached via host->path: engine USES the pinned pack (rc 0 ""}). The engine checks presence of a committed manifest, not its signature; content integrity still comes from the exact pin (Q03-06).
+PASS Q03-08 store copy without manifest.sig: not indexed (engine rule) -> "1 missing asset drawn as placeholder"}
+PASS Q03-09 store copy whose manifest.json names 1.0.9 in directory 1.0.1: not indexed -> "1 missing asset drawn as placeholder"}
+Q05-IR2 INFO  [IR-05] bbf_pkg_remove(bb.assets.interior 1.0.1) -> 0 (); active now 0; committed store dir still present no; engine does NOT use the removed pack (rc 0 "1 missing asset drawn as placeholder"})
+PASS Q01-PM Unicode work root: bbf_pkg store + exact engine from it (package_dir D:/a/_temp/pmd/u پوشه‌ها ✓/u/packages\store\bb.director\0.5.2\payload): pinned packs used -> rc 0 ""}
+qa_delta_pm: 13 PASS, 1 FAIL
+pm_exit=1

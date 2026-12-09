@@ -1,0 +1,6 @@
+QA copy at 9f90e46 vs PR #54 QA branch 4d30a96 (qa/phase05/director, evidence excluded):
+Only in /tmp/qa/qa/phase05/director: HANDOFF.md
+Only in /tmp/qa/tests/qa-validation/phase05/director: README.md
+Only in /tmp/qa/qa/phase05/director: REVIEW.md
+Only in /tmp/qa/tests/qa-validation/phase05/director: upstream
+upstream workflow copy byte-identical to .github/workflows/qa-phase05-director.yml @ 4d30a96: yes

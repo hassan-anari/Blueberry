@@ -1,0 +1,146 @@
+{
+ "switch": {
+  "n": 500,
+  "valid": true,
+  "first150": {
+   "windows": 5,
+   "max_first_last": [
+    101.21,
+    109.8
+   ],
+   "max_rise": 8.59,
+   "max_slope_per100": 8.28,
+   "min_rise": 1.55,
+   "min_slope_per100": 1.176,
+   "growth": true
+  },
+  "first500": {
+   "windows": 19,
+   "max_first_last": [
+    101.21,
+    113.11
+   ],
+   "max_rise": 11.9,
+   "max_slope_per100": 1.622,
+   "min_rise": 0.41,
+   "min_slope_per100": -0.047,
+   "growth": false
+  },
+  "tail_rows": [
+   [
+    "after_close",
+    "110.35"
+   ]
+  ]
+ },
+ "raw": {
+  "n": 500,
+  "valid": true,
+  "first500": {
+   "windows": 19,
+   "max_first_last": [
+    98.55,
+    112.06
+   ],
+   "max_rise": 13.51,
+   "max_slope_per100": 2.06,
+   "min_rise": 0.12,
+   "min_slope_per100": 0.1,
+   "growth": true
+  },
+  "tail_rows": [
+   [
+    "after_close",
+    "109.12"
+   ]
+  ]
+ },
+ "precheck": {
+  "n": 500,
+  "valid": true,
+  "first500": {
+   "windows": 19,
+   "max_first_last": [
+    52.28,
+    65.43
+   ],
+   "max_rise": 13.15,
+   "max_slope_per100": 1.976,
+   "min_rise": 0.36,
+   "min_slope_per100": 0.16,
+   "growth": false
+  },
+  "tail_rows": [
+   [
+    "after_close",
+    "65.23"
+   ]
+  ]
+ },
+ "cpu": {
+  "n": 500,
+  "valid": true,
+  "first500": {
+   "windows": 19,
+   "max_first_last": [
+    32.01,
+    32.01
+   ],
+   "max_rise": 0.0,
+   "max_slope_per100": 0.0,
+   "min_rise": 0.0,
+   "min_slope_per100": 0.0,
+   "growth": false
+  },
+  "tail_rows": [
+   [
+    "after_close",
+    "32.01"
+   ]
+  ]
+ },
+ "switch_pinned": {
+  "n": 300,
+  "valid": true,
+  "first300": {
+   "windows": 11,
+   "max_first_last": [
+    99.98,
+    115.44
+   ],
+   "max_rise": 15.46,
+   "max_slope_per100": 4.496,
+   "min_rise": 0.33,
+   "min_slope_per100": -0.294,
+   "growth": true
+  },
+  "tail_rows": [
+   [
+    "after_close",
+    "110.80"
+   ]
+  ]
+ },
+ "raw_threads": {
+  "n": 300,
+  "valid": true,
+  "first300": {
+   "windows": 11,
+   "max_first_last": [
+    102.53,
+    114.73
+   ],
+   "max_rise": 12.2,
+   "max_slope_per100": 5.105,
+   "min_rise": -0.89,
+   "min_slope_per100": -0.175,
+   "growth": true
+  },
+  "tail_rows": [
+   [
+    "after_close",
+    "112.10"
+   ]
+  ]
+ }
+}

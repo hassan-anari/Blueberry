@@ -1,0 +1,24 @@
+=== process 1
+INFO T000 process start (before any engine call): threads 4; other threads: [tid 9864 ntdll.dll+0x845d0 cpu 0.0 ms] [tid 9132 ntdll.dll+0x845d0 cpu 0.0 ms] [tid 9256 ntdll.dll+0x845d0 cpu 0.0 ms]
+INFO T001 after session open + 5 viewport renders: threads 4; other threads: [tid 9864 ntdll.dll+0x845d0 cpu 0.0 ms] [tid 9132 ntdll.dll+0x845d0 cpu 0.0 ms] [tid 9256 ntdll.dll+0x845d0 cpu 0.0 ms]
+FAIL T010 [I013 criterion, as in PH05-M-QA01] idle 3 s with an open session: CPU 15.6 ms over 3018 ms (bound < 30), threads 4 / 4 (bound 1); main thread CPU 15.6 ms, other threads CPU 0.0 ms; others at end: [tid 9864 ntdll.dll+0x845d0 cpu 0.0 ms] [tid 9132 ntdll.dll+0x845d0 cpu 0.0 ms] [tid 9256 ntdll.dll+0x845d0 cpu 0.0 ms]
+INFO T011 thread count 1 after 27060 ms more idle (no engine call); remaining: none
+PASS T012 [I013 criterion, clean baseline] idle 3 s with the session still open: CPU 15.6 ms over 3015 ms, threads 1 / 1; main thread CPU 15.6 ms; others: none
+INFO T013 GPU threads alive (engine-owned threads) 0
+idle_1_exit=0
+=== process 2
+INFO T000 process start (before any engine call): threads 4; other threads: [tid 10112 ntdll.dll+0x845d0 cpu 0.0 ms] [tid 6688 ntdll.dll+0x845d0 cpu 0.0 ms] [tid 8376 ntdll.dll+0x845d0 cpu 0.0 ms]
+INFO T001 after session open + 5 viewport renders: threads 4; other threads: [tid 10112 ntdll.dll+0x845d0 cpu 0.0 ms] [tid 6688 ntdll.dll+0x845d0 cpu 0.0 ms] [tid 8376 ntdll.dll+0x845d0 cpu 0.0 ms]
+FAIL T010 [I013 criterion, as in PH05-M-QA01] idle 3 s with an open session: CPU 0.0 ms over 3021 ms (bound < 30), threads 4 / 4 (bound 1); main thread CPU 0.0 ms, other threads CPU 0.0 ms; others at end: [tid 10112 ntdll.dll+0x845d0 cpu 0.0 ms] [tid 6688 ntdll.dll+0x845d0 cpu 0.0 ms] [tid 8376 ntdll.dll+0x845d0 cpu 0.0 ms]
+INFO T011 thread count 1 after 26881 ms more idle (no engine call); remaining: none
+PASS T012 [I013 criterion, clean baseline] idle 3 s with the session still open: CPU 15.6 ms over 3018 ms, threads 1 / 1; main thread CPU 15.6 ms; others: none
+INFO T013 GPU threads alive (engine-owned threads) 0
+idle_2_exit=0
+=== process 3
+INFO T000 process start (before any engine call): threads 4; other threads: [tid 504 ntdll.dll+0x845d0 cpu 0.0 ms] [tid 8036 ntdll.dll+0x845d0 cpu 0.0 ms] [tid 5268 ntdll.dll+0x845d0 cpu 0.0 ms]
+INFO T001 after session open + 5 viewport renders: threads 4; other threads: [tid 504 ntdll.dll+0x845d0 cpu 0.0 ms] [tid 8036 ntdll.dll+0x845d0 cpu 0.0 ms] [tid 5268 ntdll.dll+0x845d0 cpu 0.0 ms]
+FAIL T010 [I013 criterion, as in PH05-M-QA01] idle 3 s with an open session: CPU 31.2 ms over 3017 ms (bound < 30), threads 4 / 4 (bound 1); main thread CPU 31.2 ms, other threads CPU 0.0 ms; others at end: [tid 504 ntdll.dll+0x845d0 cpu 0.0 ms] [tid 8036 ntdll.dll+0x845d0 cpu 0.0 ms] [tid 5268 ntdll.dll+0x845d0 cpu 0.0 ms]
+INFO T011 thread count 1 after 26934 ms more idle (no engine call); remaining: none
+PASS T012 [I013 criterion, clean baseline] idle 3 s with the session still open: CPU 15.6 ms over 3013 ms, threads 1 / 1; main thread CPU 15.6 ms; others: none
+INFO T013 GPU threads alive (engine-owned threads) 0
+idle_3_exit=0

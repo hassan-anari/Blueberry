@@ -1,0 +1,9 @@
+bb.assets.interior-1.0.1.manifest.json 10c10a91168b69f717a17d77482f922af2b1b1112e116c1f791005ad4fb7640a
+bb.assets.interior-1.0.1.manifest.json.sig ba0cf722554c133dcc1599e20568243800423091a439c1a0f724aef1b9025693
+bb.assets.interior-1.0.1.zip 37ef1d9c0dfdf04ff25a0de96f523f3b9dba14e864dc00550f2cc40a7473f12c
+bb.director-0.5.2.manifest.json a7ef6cf1471ccff4bc19ab008e1cb62f0e4a348c484185de24ce6f4542980c79
+bb.director-0.5.2.manifest.json.sig 735d96da2a4c8c7a134adc5f326924e2e8e183bd8a31efbef61139fbeee7c654
+bb.director-0.5.2.zip 8b0d47e229f5d58499714e290f7a215b32defd2e3ecddb990133bcc35a409ce6
+bb.materials.core-1.0.1.manifest.json 796add12ca0a6136a53bc60af8a36d5a20a8df3bc172151f3c135ba33b5ba0fa
+bb.materials.core-1.0.1.manifest.json.sig fb9d6d55229390251f374c9dcd086104114b9049f1039e962e183bf1da1d0ca7
+bb.materials.core-1.0.1.zip 8f97d808b2f63b9c68c9900f95ec55cd9fa855cc238b8889badfa7a9a5543e4f

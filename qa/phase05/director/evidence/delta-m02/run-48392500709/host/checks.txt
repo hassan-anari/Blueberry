@@ -1,0 +1,49 @@
+INFO Q00-00 descriptor bb.director 0.5.2 abi 1 size 96
+PASS Q11-01 create with host abi 0 -> rc -7 (want -7 BBF_E_INCOMPATIBLE), instance none, err "host table abi 0 size 56 not supported (module ABI 1)"
+PASS Q11-02 create with host abi 2 (different major) -> rc -7 (want -7 BBF_E_INCOMPATIBLE), instance none, err "host table abi 2 size 56 not supported (module ABI 1)"
+PASS Q11-03 create with host abi ~0 -> rc -7 (want -7 BBF_E_INCOMPATIBLE), instance none, err "host table abi 4294967295 size 56 not supported (module ABI 1)"
+PASS Q11-04 create with host abi 1 size 0 -> rc -7 (want -7 BBF_E_INCOMPATIBLE), instance none, err "host table abi 1 size 0 not supported (module ABI 1)"
+PASS Q11-05 create with host abi 1 size 8 ({abi,size} only) -> rc -7 (want -7 BBF_E_INCOMPATIBLE), instance none, err "host table abi 1 size 8 not supported (module ABI 1)"
+PASS Q11-06 create with host abi 1 size one byte short of path -> rc -7 (want -7 BBF_E_INCOMPATIBLE), instance none, err "host table abi 1 size 39 not supported (module ABI 1)"
+PASS Q11-07 create with host abi 1 size exactly through path (fields beyond poisoned) -> rc 0, instance yes (accepted, usable)
+PASS Q11-08 create with host abi 1 size larger than this header's table (+64) -> rc 0, instance yes (accepted, usable)
+PASS Q11-09 create with NULL host -> rc 0 (documented: no host services; accepted)
+PASS Q11-10 create with a full abi-1 table whose log/path/require are NULL -> rc 0
+PASS Q11-11 create with out == NULL -> rc -1 (want BBF_E_ARG)
+PASS Q11-12 after the refused/accepted creates: active_work 0 on the main instance
+PASS Q05-01 baseline: active_work 0, open_handles 0
+PASS Q05-02 3 describe() buffers held: active_work 3 (want 3), open_handles 3 (baseline 0)
+PASS Q05-03 + one operation result and one error result held: active_work 5 (want 5; last rc -20)
+PASS Q05-04 module-wide: a second instance reports active_work 5 while the first instance's 5 buffers are held
+PASS Q05-05 free_mem of one buffer -> active_work 4 (want 4)
+PASS Q05-06 free_mem(NULL) x2 does not change the count -> 4
+PASS Q05-07 a buffer from an instance already destroyed is still counted: active_work 5 (want 5)
+PASS Q05-08 all freed: active_work 0 / 0, open_handles 0 (baseline 0)
+PASS Q05-09 64 buffers -> active_work 64; released from 4 other threads concurrently -> 0
+PASS Q06-01 request_id nil UUID -> rc -4, no result, err "request has no canonical request_id"
+PASS Q06-02 output.handle nil UUID -> rc -4, output absent, error result with the request's id
+PASS Q06-03 control: a non-nil v4 request_id is accepted and echoed (rc -4)
+INFO Q06-04 max UUID (RFC 9562) as request_id -> rc -4, result (not part of F6; recorded for IR review)
+PASS Q06-05 near-nil non-hex id -> rc -4, no result
+INFO Q07-00 uncapped 4096x4096 render: rc 0 in 7232 ms
+PASS Q07-01 deadline_ms 1 on a 7232 ms render: rc -21 after 3 ms (bound deadline + 250 ms), previous output byte-identical yes, .part files 0, result status BBF_E_TIMEOUT
+PASS Q07-02 deadline_ms 50 on a 7232 ms render: rc -21 after 86 ms (bound deadline + 250 ms), previous output byte-identical yes, .part files 0, result status BBF_E_TIMEOUT
+PASS Q07-03 deadline_ms 100 on a 7232 ms render: rc -21 after 118 ms (bound deadline + 250 ms), previous output byte-identical yes, .part files 0, result status BBF_E_TIMEOUT
+PASS Q07-04 deadline_ms 400 on a 7232 ms render: rc -21 after 425 ms (bound deadline + 250 ms), previous output byte-identical yes, .part files 0, result status BBF_E_TIMEOUT
+PASS Q07-05 deadline_ms 1500 on a 7232 ms render: rc -21 after 1524 ms (bound deadline + 250 ms), previous output byte-identical yes, .part files 0, result status BBF_E_TIMEOUT
+PASS Q07-06 deadline_ms 3000 on a 7232 ms render: rc -21 after 3035 ms (bound deadline + 250 ms), previous output byte-identical yes, .part files 0, result status BBF_E_TIMEOUT
+PASS Q07-10 deadline_ms 120000 (generous) -> rc 0 in 7198 ms, output written (deadline state not sticky)
+PASS Q07-11 concurrent: 4096^2 with deadline 200 -> rc -21 in 217 ms (no file yes); 2048^2 without deadline -> rc 0 in 1833 ms (file yes)
+INFO Q07-12 validate_scene with deadline_ms 1 -> rc 0 (fast operation; completion before the first deadline poll is acceptable)
+PASS Q07-13 after the deadline cases active_work 0
+PASS Q01-01 root "ascii root": package_dir + output (Unicode dir + Unicode file name) -> rc 0, pinned packs used yes, PNG written (reference)
+PASS Q01-02 root "پوشه‌ها فایل": package_dir + output (Unicode dir + Unicode file name) -> rc 0, pinned packs used yes, PNG byte-identical to the ASCII reference
+PASS Q01-03 root "📁 emoji 😀": package_dir + output (Unicode dir + Unicode file name) -> rc 0, pinned packs used yes, PNG byte-identical to the ASCII reference
+PASS Q01-04 root "フォルダ": package_dir + output (Unicode dir + Unicode file name) -> rc 0, pinned packs used yes, PNG byte-identical to the ASCII reference
+PASS Q01-05 root "été ü✓": package_dir + output (Unicode dir + Unicode file name) -> rc 0, pinned packs used yes, PNG byte-identical to the ASCII reference
+PASS Q01-06 store layout (manifest.json + manifest.sig + payload) under the Unicode packages root via host->path(BBF_ROOT_PACKAGES): rc 0, packs used yes, PNG byte-identical
+PASS Q01-07 output path with invalid UTF-8 (C3 28) -> rc -2 (refused)
+INFO Q01-08 output path of 306 bytes (> MAX_PATH) -> rc -2 (long paths are outside F1; recorded only)
+PASS Q00-99 image unmapped after destroy + FreeLibrary
+qa_delta_host checks: 42 PASS, 0 FAIL, 5 INFO
+checks_exit=0

@@ -1,0 +1,25 @@
+# PH05-M-QA02 static artifact provenance (downloaded through the GitHub API by QA, 2026-12-09T20:01:33Z)
+artifact 16316469747 zip sha256 b1da8d14e6c57ac917a82f7cf546458e190b18e42c9360a0e1738835dc05a98f (GitHub digest recorded identical; producing run 48372999699, head 757e2da0a37efa19cf375346f1fcf5704809a813)
+artifact 16318254435 zip sha256 204a0d48bd9654d4bc28bc1cdec28bd81c864db3dccb0f3a54f72b1569385948 (GitHub digest recorded identical; producing run 48372999699, head 757e2da0a37efa19cf375346f1fcf5704809a813)
+artifact 16320115770 zip sha256 cf1cbc425bdb6b24e5f41be627eefb005da74b562c3c611b08c1d7b915d2a6f5 (GitHub digest recorded identical; producing run 48372999699, head 757e2da0a37efa19cf375346f1fcf5704809a813)
+artifact 16318930192 zip sha256 596a24cc9480bd099c386877bf29950ac4bcd47937aa8189e8c0ab5c675464ad (GitHub digest recorded identical; producing run 48372999699, head 757e2da0a37efa19cf375346f1fcf5704809a813)
+artifact 16319280403 zip sha256 5f8f905fff21fd186396f7415be34db78a36e25f1b5361a95a78867b6fec19c5 (GitHub digest recorded identical; producing run 48372999699, head 757e2da0a37efa19cf375346f1fcf5704809a813)
+artifact 16323301599 zip sha256 40f90adf07cc3648ee0cddb4a2cedef7e6279943e78b5a7bb63e9708facf4c93 (GitHub digest recorded identical; producing run 48372999699, head 757e2da0a37efa19cf375346f1fcf5704809a813)
+bb_director.dll 3bb1853fafc9bb81300d478c01698812496afa9914163e0c3392f7c25d82f96d
+bb3d_gpu_r3d.dll b4e80240a81852f2edb1d4cb9e1951074329ae54ccf351a773e4d27170b856c5
+QA validation-copy runs: 48385157539 head 445a31f (failure: qa+gpu gates on L001/L002/I013), 48386223379 head 5e54fff (failure: qa+gpu gates on L001/I013); evidence artifacts 16326632110 / 16325183785 provenance.txt name those runs
+engine/bb.director-0.5.2.manifest.json: OK
+engine/bb.director-0.5.2.manifest.json.sig: OK
+engine/bb.director-0.5.2.zip: OK
+engine/packages.json: OK
+packs/bb.assets.interior-1.0.1.manifest.json: OK
+packs/bb.assets.interior-1.0.1.manifest.json.sig: OK
+packs/bb.assets.interior-1.0.1.zip: OK
+packs/bb.materials.core-1.0.1.manifest.json: OK
+packs/bb.materials.core-1.0.1.manifest.json.sig: OK
+packs/bb.materials.core-1.0.1.zip: OK
+packs/packages.json: OK
+gpu/bb.director.gpu.r3d-0.5.2.manifest.json: OK
+gpu/bb.director.gpu.r3d-0.5.2.manifest.json.sig: OK
+gpu/bb.director.gpu.r3d-0.5.2.zip: OK
+gpu/packages.json: OK

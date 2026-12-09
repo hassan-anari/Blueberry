@@ -1,0 +1,190 @@
+name: phase04-win-agent-e2e
+# PH04-AB-M1 (G-WIN-E2E for the Agent bridge): the Windows desktop composition + the M1 Agent bridge controller against
+# the REAL backend over TLS, in one isolated, disposable windows-2025 runner. This is the PROVEN PH03-INT02 R5
+# arrangement (PR #55, phase03-win-e2e.yml @ 374d616, run 48418707493) reused as a test-only copy, adapted only where
+# this branch differs (attributable, nothing of INT02's product or contract changes is imported):
+#  - client: this branch's test_e2e_backend (20 steps incl. the M1 local-action steps 19-20) instead of INT02's
+#    17-step backend test + test_e2e_ui (the latter does not exist on this branch);
+#  - negative control: the same UNTRUSTED self-signed listener (:8444); here the real composition must refuse it
+#    (sign-in never succeeds, nothing is authorised), as an extra step of test_e2e_backend (BB_E2E_UNTRUSTED_ORIGIN);
+#  - tests/e2e/win-test-extra.lock and the Windows popen quoting of the harness call are the INT02 test-only files;
+#  - the navigation TTL is shortened for the expiry case exactly as in phase03-e2e (test-only, Amendment C default).
+# Unchanged: throw-away CA (key deleted after signing), CRL served on loopback and WinHTTP revocation hard-fail,
+# LocalMachine Root of this runner only, production TLS policy untouched, capture mail, MockProvider (no provider calls).
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "exact branch or full SHA"
+        required: false
+        default: ""
+  # workflow_dispatch needs the file on the default branch; until then the Draft PR (#67) triggers it
+  pull_request:
+    branches: [phase03/integration-candidate]
+    paths:
+      - "include/**"
+      - "src/**"
+      - "server/**"
+      - "tests/e2e/**"
+      - "CMakeLists.txt"
+      - "cmake/**"
+      - ".github/workflows/phase04-win-agent-e2e.yml"
+
+concurrency:
+  group: phase04-win-agent-e2e-${{ inputs.ref || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  PYTHONIOENCODING: utf-8
+  WEED_VERSION: "4.57"
+  WEED_WIN_SHA256: 460b9256bfbb5cdb9c90010c3e171be57d3695088fa2dda8051770c091372525
+  BLUEBERRY_ENVIRONMENT: development
+  BLUEBERRY_DATABASE_URL: postgresql+psycopg://blueberry_app:blueberry_app_dev@127.0.0.1:5432/blueberry
+  BLUEBERRY_MIGRATION_DATABASE_URL: postgresql+psycopg://blueberry_owner:blueberry_owner_dev@127.0.0.1:5432/blueberry
+  BLUEBERRY_CELERY_BROKER_URL: sqla+postgresql+psycopg://blueberry_owner:blueberry_owner_dev@127.0.0.1:5432/blueberry
+  BLUEBERRY_REDIS_URL: redis://127.0.0.1:6379/0
+  BLUEBERRY_S3_ENDPOINT: http://127.0.0.1:18333
+  BLUEBERRY_S3_PUBLIC_ORIGIN: http://127.0.0.1:18333
+  BLUEBERRY_MAIL_DELIVERY: capture
+  BLUEBERRY_AGENT_LOCAL_TTL_NAVIGATE_S: "45"
+  NO_PROXY: 127.0.0.1,localhost
+
+jobs:
+  win-e2e:
+    name: Windows desktop + M1 Agent bridge <-> real backend over TLS (WinHTTP, test-only trust)
+    runs-on: windows-2025
+    timeout-minutes: 60
+    steps:
+      - name: Git line endings
+        shell: pwsh
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+          fetch-depth: 1
+      - name: Source SHA
+        shell: pwsh
+        run: |
+          $sha = (git rev-parse HEAD).Trim()
+          "BB_SHA=$sha" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          New-Item -ItemType Directory -Force out | Out-Null
+          "source_sha=$sha runner=windows-2025" | Tee-Object out/identity.txt
+      # ---------------------------------------------------------------- backend (native, loopback only)
+      - name: PostgreSQL 17 (preinstalled service) + roles
+        shell: pwsh
+        run: |
+          $svc = Get-Service -Name "postgresql*" | Select-Object -First 1
+          Set-Service $svc.Name -StartupType Manual
+          Start-Service $svc.Name
+          $env:PGPASSWORD = "root"
+          & "$env:PGBIN\psql.exe" -h 127.0.0.1 -U postgres -v ON_ERROR_STOP=1 -f server/docker/postgres-init.sql
+          & "$env:PGBIN\psql.exe" --version | Tee-Object -Append out/identity.txt
+      - name: Python (hash-pinned server lock)
+        shell: pwsh
+        run: |
+          py -3.12 -m venv .venv
+          .venv\Scripts\python.exe -m pip install --disable-pip-version-check --require-hashes --only-binary=:all: -r server/requirements.lock -r tests/e2e/win-test-extra.lock 2>&1 | Tee-Object out/pip.log | Select-Object -Last 5
+          if ($LASTEXITCODE -ne 0) { throw "BLOCKER: the hash-pinned server lock does not install on windows-2025 (see out/pip.log)" }
+          .venv\Scripts\python.exe --version | Tee-Object -Append out/identity.txt
+      - name: S3-compatible store binary (SeaweedFS Windows build, pinned SHA-256)
+        shell: pwsh
+        run: |
+          Invoke-WebRequest -Uri "https://github.com/seaweedfs/seaweedfs/releases/download/$env:WEED_VERSION/windows_amd64.zip" -OutFile weed.zip
+          $h = (Get-FileHash weed.zip -Algorithm SHA256).Hash.ToLower()
+          if ($h -ne $env:WEED_WIN_SHA256) { throw "weed.zip sha256 $h" }
+          Expand-Archive weed.zip -DestinationPath weed
+          New-Item -ItemType Directory -Force weed\data | Out-Null
+      - name: Test-only TLS (throw-away CA + CRL served on loopback, localhost certificate, this runner's Root only; untrusted control)
+        # WinHTTP's revocation check stays HARD-FAIL (bbf_net_winhttp.c F-30): the test certificate names a CRL
+        # distribution point on loopback, served during the run, so revocation is checked, not skipped.
+        shell: pwsh
+        run: |
+          $o = "C:\Program Files\Git\usr\bin\openssl.exe"
+          New-Item -ItemType Directory -Force tls, tls\crl, tls\db | Out-Null
+          New-Item -ItemType File -Force tls\db\index.txt | Out-Null
+          Set-Content -Path tls\db\crlnumber -Value "1000"
+          Set-Content -Path tls\ca.cnf -Value "[ca]`ndefault_ca=e2e`n[e2e]`ndatabase=tls/db/index.txt`ncrlnumber=tls/db/crlnumber`ndefault_md=sha256`ndefault_crl_days=2`n"
+          & $o req -x509 -newkey rsa:2048 -nodes -days 2 -subj "/CN=Blueberry E2E throw-away CA" -keyout tls\ca.key -out tls\ca.pem -addext "basicConstraints=critical,CA:TRUE" -addext "keyUsage=critical,keyCertSign,cRLSign"
+          & $o ca -config tls\ca.cnf -gencrl -keyfile tls\ca.key -cert tls\ca.pem -out tls\crl\ca.crl.pem
+          & $o crl -in tls\crl\ca.crl.pem -outform DER -out tls\crl\ca.crl
+          & $o req -newkey rsa:2048 -nodes -subj "/CN=localhost" -keyout tls\srv.key -out tls\srv.csr
+          Set-Content -Path tls\ext.cnf -Value "subjectAltName=DNS:localhost,IP:127.0.0.1`nextendedKeyUsage=serverAuth`nbasicConstraints=CA:FALSE`ncrlDistributionPoints=URI:http://127.0.0.1:8099/ca.crl"
+          & $o x509 -req -in tls\srv.csr -CA tls\ca.pem -CAkey tls\ca.key -CAcreateserial -days 2 -out tls\srv.pem -extfile tls\ext.cnf
+          & $o req -x509 -newkey rsa:2048 -nodes -days 2 -subj "/CN=localhost" -keyout tls\bad.key -out tls\bad.pem -addext "subjectAltName=DNS:localhost"
+          Import-Certificate -FilePath tls\ca.pem -CertStoreLocation Cert:\LocalMachine\Root | Format-List Subject, Thumbprint | Tee-Object out/tls.txt
+          Remove-Item tls\ca.key   # the CA can sign nothing else
+          & $o x509 -in tls\srv.pem -noout -subject -issuer -ext subjectAltName,crlDistributionPoints | Tee-Object -Append out/tls.txt
+      # ---------------------------------------------------------------- client (locked MinGW-UCRT toolchain, WinHTTP)
+      - uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c   # v2.34.0 (installer 2026-11-20, SHA-256 pinned in the action)
+        with:
+          msystem: UCRT64
+          release: true
+          update: false
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: msys2-pkg-cache
+          key: msys2-ucrt64-${{ hashFiles('tools/ci/msys2-ucrt64.lock') }}
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: deps-cache
+          key: bb-deps-${{ hashFiles('cmake/BBDepsLock.cmake') }}
+      - name: Locked toolchain + build (Debug, asserts; e2e targets)
+        shell: msys2 {0}
+        run: |
+          bash tools/ci/msys2_install_locked.sh tools/ci/msys2-ucrt64.lock msys2-pkg-cache 2>&1 | tail -3
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBB_WERROR=ON -DBB_FETCH_DEPS=ON -DBB_ASSERTS=ON -DBB_FAULT_INJECTION=ON \
+            -DBB_DEPS_DIR="$PWD/deps-cache" -DBB_SOURCE_SHA=$BB_SHA -DCMAKE_EXE_LINKER_FLAGS="-static" > out/configure.log 2>&1 || { tail -30 out/configure.log; exit 1; }
+          cmake --build build -j4 --target test_e2e_backend 2>&1 | tail -5
+          grep -i "net backend\|winhttp" build/stage/Blueberry/BUILD_CONFIG.txt | tee -a out/identity.txt || true
+      - name: Backend over TLS + Windows desktop E2E (one step - Windows ends a step's processes when the step ends)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Continue"
+          $root = (Get-Location).Path
+          $py = "$root\.venv\Scripts\python.exe"
+          function Tail($f) { if (Test-Path $f) { Write-Output "---- $f"; Get-Content $f -Tail 30 } }
+          Start-Process -FilePath weed\weed.exe -ArgumentList "server -dir=weed\data -ip=127.0.0.1 -ip.bind=127.0.0.1 -master.port=19333 -volume.port=18080 -filer.port=18888 -s3 -s3.port=18333 -s3.config=server\docker\s3.json -volume.max=50 -master.volumeSizeLimitMB=64 -master.telemetry=false" -RedirectStandardOutput out\weed.log -RedirectStandardError out\weed.err -NoNewWindow
+          Start-Process -FilePath $py -ArgumentList "-m http.server 8099 --bind 127.0.0.1 --directory tls\crl" -RedirectStandardOutput out\crl.log -RedirectStandardError out\crl.err -NoNewWindow
+          $s3 = $false
+          for ($i = 0; $i -lt 90; $i++) { & curl.exe -s -o NUL http://127.0.0.1:18333/; if ($LASTEXITCODE -eq 0) { $s3 = $true; break }; Start-Sleep 1 }
+          if (-not $s3) { Tail out\weed.err; throw "BLOCKER: SeaweedFS S3 did not come up on 127.0.0.1:18333" }
+          Push-Location server
+          & $py -m blueberry_server.cli migrate
+          if ($LASTEXITCODE -ne 0) { throw "migrate failed" }
+          $b = $false
+          for ($i = 0; $i -lt 15; $i++) { & $py -m blueberry_server.cli ensure-bucket 2> $null; if ($LASTEXITCODE -eq 0) { $b = $true; break }; Start-Sleep 2 }
+          if (-not $b) { throw "BLOCKER: ensure-bucket failed" }
+          Start-Process -FilePath $py -ArgumentList "-m uvicorn blueberry_server.main:app --host 127.0.0.1 --port 8443 --ssl-keyfile ..\tls\srv.key --ssl-certfile ..\tls\srv.pem --proxy-headers" -RedirectStandardOutput ..\out\api.log -RedirectStandardError ..\out\api.err -NoNewWindow
+          Start-Process -FilePath $py -ArgumentList "-m uvicorn blueberry_server.main:app --host 127.0.0.1 --port 8444 --ssl-keyfile ..\tls\bad.key --ssl-certfile ..\tls\bad.pem" -RedirectStandardOutput ..\out\api_bad.log -RedirectStandardError ..\out\api_bad.err -NoNewWindow
+          Start-Process -FilePath "$root\.venv\Scripts\celery.exe" -ArgumentList "-A blueberry_server.celery_app worker --loglevel=INFO --pool=solo -Q blueberry" -RedirectStandardOutput ..\out\worker.log -RedirectStandardError ..\out\worker.err -NoNewWindow
+          Start-Process -FilePath $py -ArgumentList "-m blueberry_server.cli relay" -RedirectStandardOutput ..\out\relay.log -RedirectStandardError ..\out\relay.err -NoNewWindow
+          Pop-Location
+          $ok = $false
+          for ($i = 0; $i -lt 90; $i++) { & curl.exe -fsS https://localhost:8443/healthz; if ($LASTEXITCODE -eq 0) { $ok = $true; break }; Start-Sleep 1 }
+          if (-not $ok) { Tail out\api.err; Tail out\crl.err; throw "BLOCKER: the backend did not answer over TLS with revocation checking (schannel, Windows trust store)" }
+          & curl.exe -fsS https://localhost:8443/api/v1/capabilities | Tee-Object out\capabilities.json
+          & curl.exe -sS https://localhost:8444/healthz 2>&1 | Tee-Object out\untrusted_curl.txt   # must fail verification
+          # ---- client: the real composition over WinHTTP, then the product UI
+          $env:TMPDIR = $env:RUNNER_TEMP
+          $env:BB_E2E_SERVER_DIR = "$root\server"
+          $env:BB_E2E_HARNESS = "`"$py`" `"$root\tests\e2e\harness.py`""
+          $env:SSL_CERT_FILE = "$root\tls\ca.pem"   # the harness (httpx) trusts the same test CA
+          $env:BB_E2E_ORIGIN = "https://localhost:8443"
+          $env:BB_E2E_UNTRUSTED_ORIGIN = "https://localhost:8444"
+          & .\build\tests\e2e\test_e2e_backend.exe *> out\e2e_backend.log; $rb = $LASTEXITCODE
+          Get-Content out\e2e_backend.log -Tail 40
+          Write-Output "rc backend=$rb"
+          $pb = (Select-String -Path out\e2e_backend.log -Pattern "^e2e_backend=checked steps=21 failures=0" -Quiet) -and (Select-String -Path out\e2e_backend.log -Pattern "^PASS test_e2e_backend" -Quiet)
+          if (-not $pb) { Tail out\api.err; Tail out\worker.err; Tail out\relay.err; exit 1 }
+          Get-FileHash .\build\tests\e2e\test_e2e_backend.exe -Algorithm SHA256 | Format-List | Tee-Object -Append out\identity.txt
+      - name: Upload evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        with:
+          name: phase04-win-agent-e2e-evidence
+          path: |
+            out/
+          retention-days: 14

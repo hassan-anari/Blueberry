@@ -54,7 +54,13 @@ static const char *H(const char *fmt, ...) {
     va_start(ap, fmt);
     vsnprintf(args, sizeof args, fmt, ap);
     va_end(ap);
+#if defined(_WIN32)
+    /* cmd.exe /c strips the first and last quote of a line that starts with one: wrap the whole line (PH03-INT02 R5,
+     * test-only; reused by phase04-win-agent-e2e) */
+    snprintf(cmd, sizeof cmd, "\"%s %s\"", g_harness, args);
+#else
     snprintf(cmd, sizeof cmd, "%s %s", g_harness, args);
+#endif
     out[0] = 0;
     p = popen(cmd, "r");
     if (!p) return out;
@@ -394,6 +400,33 @@ int main(void) {
     CHECK(bbf_net_authorized() == 0);
     bbf_app_shutdown(g_app);
 
+    if (getenv("BB_E2E_UNTRUSTED_ORIGIN") && *getenv("BB_E2E_UNTRUSTED_ORIGIN")) {
+        /* phase04-win-agent-e2e negative control: a server whose certificate this machine does not trust is refused by
+         * the real composition (WinHTTP chain validation); the sign-in never succeeds and nothing is authorised */
+        char root2[1100];
+        bbf_app *bad;
+        STEP("negative control: a server with an untrusted certificate is refused (no sign-in, no grant)");
+        snprintf(root2, sizeof root2, "%s-untrusted", root);
+        bad = start_app(root2, getenv("BB_E2E_UNTRUSTED_ORIGIN"));
+        CHECK(bad != NULL);
+        if (bad) {
+            const bbf_ui_context *bc = bbf_app__context(bad);
+            int s2 = 0;
+            double until = bbf_now() + 30;
+            CHECK(bc->account_ops->sign_in(bc->account_ops->user, "nobody@example.test", "correct horse battery staple", &e) == BBF_OK ||
+                  e.code != BBF_OK);
+            while (bbf_now() < until) {
+                bb_online_pump(bbf_app__online(bad));
+                s2 = bc->account_ops->state(bc->account_ops->user);
+                if (s2 == BBF_ACCT_ERROR || s2 == BBF_ACCT_SIGNED_OUT) break;
+                bbf_sleep_ms(50);
+            }
+            printf("  untrusted server: state %d, last error '%s'\n", s2, bb_online_last_error(bbf_app__online(bad)));
+            CHECK(s2 == BBF_ACCT_ERROR);   /* refused at the TLS layer: never signed in */
+            bbf_app_shutdown(bad);
+        }
+        bbf_rmtree(root2);
+    }
     /* ---------------------------------------------------------------- register, verify, sign in (AUTH-01/02) */
     g_app = start_app(root, origin);
     CHECK(g_app != NULL);

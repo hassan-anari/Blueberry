@@ -1,0 +1,111 @@
+=== process 1
+INFO R000 process start: threads 1 private 0.55 MB; other threads: none
+INFO R001 after load + create + 1 render: threads 2; other threads: [tid 2088 ntdll.dll+0x845d0 cpu 0.0 ms]
+INFO R002 clean baseline: thread count 1 after 29921 ms with no engine call (QA baseline rule: settle to 1 before measuring)
+render,private_mb,heap_allocated_mb,heap_committed_mb,threads,handles
+0,1.13,0.14,3.37,1,57
+50,1.37,0.14,7.77,1,57
+100,2.00,0.14,7.77,1,57
+150,2.43,0.14,7.77,1,57
+200,2.45,0.14,7.77,1,57
+250,8.51,0.14,7.77,1,57
+300,8.51,0.14,7.77,1,57
+350,8.51,0.14,7.77,1,57
+400,2.44,0.14,7.77,1,57
+450,8.51,0.14,7.77,1,57
+500,2.46,0.14,7.77,1,57
+550,8.51,0.14,7.77,1,57
+600,8.51,0.14,7.77,1,57
+650,8.51,0.14,7.77,1,57
+700,8.51,0.14,7.77,1,57
+750,8.63,0.14,7.89,1,57
+800,8.57,0.14,7.83,1,57
+850,8.76,0.14,8.02,1,57
+900,4.28,0.14,7.88,1,57
+950,8.82,0.14,8.08,1,57
+1000,8.82,0.14,8.08,1,57
+1050,8.82,0.14,8.08,1,57
+1100,8.82,0.14,8.08,1,57
+1150,8.82,0.14,8.08,1,57
+1200,8.82,0.14,8.08,1,57
+FAIL R020 [L001 criterion, clean baseline] private 2.45 MB at 200 -> 8.51 MB at 600 (bound < 4 MB), threads 1 -> 1, handles 57 -> 57 (bound +4)
+INFO R021 renders 200..1200: private min 2.44 max 8.82 MB (range 6.38); live heap allocations min 0.14 max 0.14 MB (range 0.00); last-sample private 8.82, live heap 0.14 MB
+INFO R022 private-bytes states: lowest 1.37 MB; first sample >= lowest + 3 MB at render 250; samples in that high state 17 of 24
+PASS R030 [L002 criterion] idle 3 s after work: process CPU 15.6 ms over 3008 ms (bound < 30), threads 1 (bound 1); main thread CPU 15.6 ms, other threads 0.0 ms; others: none
+INFO R031 thread count 1 after 13 ms more idle; remaining: none
+INFO R032 engine resources: worker_threads 0 open_handles 0 bytes_reserved 0 rendering 0; active_work 0
+res_1_exit=0
+=== process 2
+INFO R000 process start: threads 1 private 0.54 MB; other threads: none
+INFO R001 after load + create + 1 render: threads 2; other threads: [tid 1216 ntdll.dll+0x845d0 cpu 0.0 ms]
+INFO R002 clean baseline: thread count 1 after 29968 ms with no engine call (QA baseline rule: settle to 1 before measuring)
+render,private_mb,heap_allocated_mb,heap_committed_mb,threads,handles
+0,1.12,0.14,3.37,1,57
+50,1.37,0.14,7.77,1,57
+100,2.00,0.14,7.77,1,57
+150,2.43,0.14,7.77,1,57
+200,2.45,0.14,7.77,1,57
+250,8.51,0.14,7.77,1,57
+300,8.51,0.14,7.77,1,57
+350,8.51,0.14,7.77,1,57
+400,2.44,0.14,7.77,1,57
+450,8.51,0.14,7.77,1,57
+500,2.46,0.14,7.77,1,57
+550,8.51,0.14,7.77,1,57
+600,8.51,0.14,7.77,1,57
+650,8.51,0.14,7.77,1,57
+700,8.51,0.14,7.77,1,57
+750,8.63,0.14,7.89,1,57
+800,8.57,0.14,7.83,1,57
+850,8.76,0.14,8.02,1,57
+900,4.28,0.14,7.88,1,57
+950,8.82,0.14,8.08,1,57
+1000,8.82,0.14,8.08,1,57
+1050,8.82,0.14,8.08,1,57
+1100,8.82,0.14,8.08,1,57
+1150,8.82,0.14,8.08,1,57
+1200,8.82,0.14,8.08,1,57
+FAIL R020 [L001 criterion, clean baseline] private 2.45 MB at 200 -> 8.51 MB at 600 (bound < 4 MB), threads 1 -> 1, handles 57 -> 57 (bound +4)
+INFO R021 renders 200..1200: private min 2.44 max 8.82 MB (range 6.38); live heap allocations min 0.14 max 0.14 MB (range 0.00); last-sample private 8.82, live heap 0.14 MB
+INFO R022 private-bytes states: lowest 1.37 MB; first sample >= lowest + 3 MB at render 250; samples in that high state 17 of 24
+PASS R030 [L002 criterion] idle 3 s after work: process CPU 15.6 ms over 3008 ms (bound < 30), threads 1 (bound 1); main thread CPU 15.6 ms, other threads 0.0 ms; others: none
+INFO R031 thread count 1 after 13 ms more idle; remaining: none
+INFO R032 engine resources: worker_threads 0 open_handles 0 bytes_reserved 0 rendering 0; active_work 0
+res_2_exit=0
+=== process 3
+INFO R000 process start: threads 1 private 0.54 MB; other threads: none
+INFO R001 after load + create + 1 render: threads 2; other threads: [tid 8220 ntdll.dll+0x845d0 cpu 0.0 ms]
+INFO R002 clean baseline: thread count 1 after 29932 ms with no engine call (QA baseline rule: settle to 1 before measuring)
+render,private_mb,heap_allocated_mb,heap_committed_mb,threads,handles
+0,1.13,0.14,3.37,1,57
+50,1.37,0.14,7.77,1,57
+100,2.00,0.14,7.77,1,57
+150,2.43,0.14,7.77,1,57
+200,2.45,0.14,7.77,1,57
+250,8.51,0.14,7.77,1,57
+300,8.51,0.14,7.77,1,57
+350,8.51,0.14,7.77,1,57
+400,2.44,0.14,7.77,1,57
+450,8.51,0.14,7.77,1,57
+500,2.46,0.14,7.77,1,57
+550,8.51,0.14,7.77,1,57
+600,8.51,0.14,7.77,1,57
+650,8.51,0.14,7.77,1,57
+700,8.51,0.14,7.77,1,57
+750,8.63,0.14,7.89,1,57
+800,8.57,0.14,7.83,1,57
+850,8.76,0.14,8.02,1,57
+900,4.28,0.14,7.88,1,57
+950,8.82,0.14,8.08,1,57
+1000,8.82,0.14,8.08,1,57
+1050,8.82,0.14,8.08,1,57
+1100,8.82,0.14,8.08,1,57
+1150,8.82,0.14,8.08,1,57
+1200,8.82,0.14,8.08,1,57
+FAIL R020 [L001 criterion, clean baseline] private 2.45 MB at 200 -> 8.51 MB at 600 (bound < 4 MB), threads 1 -> 1, handles 57 -> 57 (bound +4)
+INFO R021 renders 200..1200: private min 2.44 max 8.82 MB (range 6.38); live heap allocations min 0.14 max 0.14 MB (range 0.00); last-sample private 8.82, live heap 0.14 MB
+INFO R022 private-bytes states: lowest 1.37 MB; first sample >= lowest + 3 MB at render 250; samples in that high state 17 of 24
+PASS R030 [L002 criterion] idle 3 s after work: process CPU 15.6 ms over 3009 ms (bound < 30), threads 1 (bound 1); main thread CPU 15.6 ms, other threads 0.0 ms; others: none
+INFO R031 thread count 1 after 15 ms more idle; remaining: none
+INFO R032 engine resources: worker_threads 0 open_handles 0 bytes_reserved 0 rendering 0; active_work 0
+res_3_exit=0

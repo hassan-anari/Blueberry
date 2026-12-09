@@ -1,4 +1,4 @@
-# Server-origin configuration policy (PH03-INT02 R2, F-INT-02) — FOR OWNER APPROVAL (ODR-INT02-02)
+# Server-origin configuration policy (PH03-INT02 R2, F-INT-02) — OWNER APPROVED (ODR-INT02-02 / P03-D-25)
 
 ## Mechanism (implemented, controlled)
 1. **User setting `api.origin`** (AUTH-01 → *Blueberry server*). The user types an exact origin; the UI accepts
@@ -13,7 +13,7 @@
 
 Nothing hardcodes an endpoint: no production or staging hostname exists in the source tree.
 
-## Proposed policy (requires owner approval before any non-empty default is built)
+## Approved policy (exact non-empty default still requires owner approval)
 | Build | `BB_API_ORIGIN_DEFAULT` | Who may set it | Notes |
 |---|---|---|---|
 | Engineering / CI (all current workflows) | empty | — | users (and tests) enter a server explicitly |
@@ -22,6 +22,5 @@ Nothing hardcodes an endpoint: no production or staging hostname exists in the s
 Conditions: the default is recorded in `BUILD_CONFIG.txt`; changing it is a release decision; no build ever embeds
 credentials or trust anchors; test-only trust (R5 throw-away CA) exists only inside a disposable CI runner.
 
-## Decision requested — ODR-INT02-02
-Approve (a) the mechanism as implemented and (b) the table above, naming the staging and production origins when they
-exist. Until then every build ships with no default server.
+## Owner decision — ODR-INT02-02 / P03-D-25
+Mechanism and table approved. Exact staging and production origins are not yet authorized; until separately approved all builds ship with an empty default. Preserve signed-out-only edits, explicit user network authority, TLS validation, and no embedded credentials/test trust.

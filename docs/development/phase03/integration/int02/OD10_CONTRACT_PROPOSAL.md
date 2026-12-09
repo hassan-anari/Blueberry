@@ -1,9 +1,6 @@
-# OD-10 — exact additive contract proposal (PH03-INT02 R2) — PENDING OWNER ADOPTION
+# OD-10 — exact additive contract proposal (PH03-INT02 R2) — APPROVED FOR COORDINATED 1.5.0 ADOPTION
 
-Status: **proposed, isolated, not adopted.** Implemented on `phase03/integration-candidate` in ONE commit,
-`[PH03][INT02][R2b][OD-10 PROPOSAL - pending owner adoption]` (`1e19d69`), so the owner can adopt it as is or drop that
-commit. `BBF_CONTRACT_VERSION` is NOT changed by this proposal (it stays `1.4.0` until the owner adopts it; on adoption
-the owner chooses `1.4.1` or `1.5.0` and F/E move their exact version assertions with it, as P03-D-07 did).
+Status: **owner-approved for coordinated native 1.5.0 adoption (P03-D-24); version transition and combined acceptance pending.** Original implementation commit `1e19d69` isolates the interface addition, but QA02-F2 confirmed that rejecting it would also require conflict resolution in i18n and adjustment of test_e2e_ui. A simple drop/revert is not valid. Rejection is not scheduled. `BBF_CONTRACT_VERSION` remains 1.4.0 on INT02 until coordinated CR-002 1.5.0 adoption; no independent 1.4.1 bump.
 
 ## Why a public addition is needed
 The OD-8 struct `bbf_ui_account_ops` (1.4.0) reaches sign-in / register / sign-out / recover / sync state. It has no
@@ -48,6 +45,5 @@ Rules:
   sync now, live on/off, export verified, verification).
 - Windows: `phase03-win-e2e` (same UI test over TLS/WinHTTP) — see REMEDIATION_INT02.md §R5.
 
-## Owner decision requested — ODR-INT02-01
-Adopt the six members exactly as above (and the contract version step), or reject (drop commit `1e19d69`; the UI then
-reports the online actions unavailable and the copy `acct.no_auto_upload`/`acct.local_body` must be changed again).
+## Owner decision — ODR-INT02-01 / P03-D-24
+Adopt the six exact members above with native 1.5.0 in the combined CR-002 candidate. Add executable member-offset and prefix-size assertions (72 B old prefix, 120 B new table, 248 B context on x64), preserve size-gated unavailable behavior, coordinate version checks, and independently accept the final combined head. See #61 and #71. No merge or activation approval.

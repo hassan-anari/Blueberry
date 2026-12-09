@@ -307,7 +307,7 @@ def test_workspace_deletion_purges_only_that_scope(api, http, owner_engine):
     assert_problem(http.delete(f"/workspaces/{ws1}", headers=v.hk()), "not_found", 404)   # no oracle across tenants
     r = http.delete(f"/workspaces/{ws1}", headers=u.hk())
     assert r.status_code == 202, r.text
-    jid = assert_schema("deleteWorkspace", r, 202)["id"]
+    jid = assert_schema("deleteServerWorkspace", r, 202)["id"]
     assert jobs.run_until_idle(10) >= 1
     g = http.get(f"/jobs/{jid}", headers=u.h)
     assert assert_schema("getJob", g, 200)["state"] == "succeeded"
@@ -357,6 +357,9 @@ def test_sweep_expires_idempotency_and_purges_tombstone_payloads(api, http, owne
                                              config.limit("retention.tombstone_payload_days")) + 1)
     s1 = sweep(now=later)
     assert s1["idempotency"] >= 1 and s1["payloads"] == 2
+    assert sweep(now=later)["payloads"] == 0                                         # idempotent
+    u = api.session(u, u.device_id)          # the sweep at `later` also expired the access token; sign in again
+    key = {**u.h, "Idempotency-Key": key["Idempotency-Key"]}
     with db.scoped(u.account_id) as conn:
         revs = db.all_(conn, "SELECT * FROM entity_revisions WHERE id=:i ORDER BY rev", i=gone)
         live_revs = db.all_(conn, "SELECT * FROM entity_revisions WHERE id=:i", i=live)
@@ -366,8 +369,8 @@ def test_sweep_expires_idempotency_and_purges_tombstone_payloads(api, http, owne
     q = lambda op: {k: op[k] for k in ("idempotency_key", "op_id", "entity", "entity_id", "entity_rev", "op", "sha256")}
     rec = http.post("/sync/reconcile", json={"workspace_id": ws, "device_id": u.device_id, "ops": [q(c_op), q(del_op)]},
                     headers=u.h)
+    assert rec.status_code == 200, rec.text
     res = assert_schema("syncReconcile", rec)["results"]
     assert [x["state"] for x in res] == ["applied", "applied"] and res[0]["evidence"] == "revision_history"
-    assert sweep(now=later)["payloads"] == 0                                         # idempotent
     # the expired idempotency key is free again: a new request creates a new job
     assert http.post("/account/export", headers=key).json()["id"] != j1

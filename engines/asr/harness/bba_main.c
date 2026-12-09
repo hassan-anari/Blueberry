@@ -415,7 +415,7 @@ static int selftest(const char *packages, const char *clip_path, int long_min, i
         cancel_ctx cc;
         bba_thread *t;
         double drain0, lat, drain;
-        int64_t len = (int64_t)5 * 60 * 16000;
+        int64_t len = (int64_t)30 * 60 * 16000; /* long enough that a fast CPU cannot finish before the 1.5 s cancel (decode RTF ~0.01) */
         bba_source_init(&ls, SRC_LOOP, clip, n, len, 1, 0);
         ls.gap_frames = 16000;
         memset(&cc, 0, sizeof cc);
@@ -456,7 +456,7 @@ static int selftest(const char *packages, const char *clip_path, int long_min, i
         bba_source ls;
         ca_ctx ca;
         bba_thread *t;
-        int64_t len = (int64_t)3 * 60 * 16000;
+        int64_t len = (int64_t)30 * 60 * 16000; /* run 48317410261: 3 min finished before cancel_all on windows-2025 */
         bba_source_init(&ls, SRC_LOOP, clip, n, len, 1, 0);
         ls.gap_frames = 16000;
         ca.h = &h;
@@ -556,6 +556,11 @@ static int selftest(const char *packages, const char *clip_path, int long_min, i
         int ar;
         bba_source_init(&s, SRC_WAV, clip, n, n, 1, 0);
         r = run_src(&h, M_V15, "fa", "preferred", &s, NULL);
+        {   /* a decode worker may still be exiting right after transcribe returns (it is counted until it has exited):
+             * wait for it, so what remains is exactly the result string the host still holds */
+            double t0 = bba_now_ms();
+            while (h.desc->active_work(h.inst) > 1 && bba_now_ms() - t0 < 5000) bba_sleep_ms(2);
+        }
         ar = h.desc->active_work(h.inst);
         h.desc->destroy(h.inst); /* host contract violation on purpose: must be refused while a result is held */
         record("L05", "unreleased result keeps active_work > 0; destroy() refused; free_mem(NULL/foreign) ignored",

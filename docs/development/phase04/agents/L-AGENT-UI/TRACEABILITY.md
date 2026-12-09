@@ -34,4 +34,4 @@ Windows x64 CI; see TEST_EVIDENCE.md for run IDs). "Not exposed" rows are delibe
 | L6 capability_unavailable / blocked / quota / rate_limited / unknown; Retry-After | PROVIDER_OPERATIONS; errors | `set_notice_problem`, `retry_at` gating | test_agent_core problems; test_ui_agent §8, §14 |
 | L6 MockProvider + local fixtures only | task brief | labelled fixture backend | no network in tests; fixture label visible |
 | L7 explicit adapters, no second transport | PH03-CR-001; N-11 | `bb_agent_transport` = bbf_api shape; product unbound | IR-L-01..03; code |
-| L8 Windows builds, stubs, contract validation, UI tests, screenshots, UIA | task brief | phase03-build matrix + phase04-agent-ui workflow | TEST_EVIDENCE.md |
+| L8 Windows builds, stubs, contract validation, UI tests, screenshots, UIA | task brief | phase03-build matrix + phase04-agent-ui workflow; preview harness asserts every captured state | TEST_EVIDENCE.md (runs 48367018686, 48367027366 at a44523e) |

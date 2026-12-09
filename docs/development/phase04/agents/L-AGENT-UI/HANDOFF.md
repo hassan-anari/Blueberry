@@ -8,7 +8,7 @@
 | Accepted main baseline | `001b5419ecad1b202c7d56b09a9263e18f31ed44` |
 | Agent backend (contract consumer side) | PR #42 `10b923187588d2fb2f83e3db24bdaf9d96291f58`, executable `009847685aaf7fbdeceaa71fce916d7d0062a7cc`, independent final acceptance PR #45 `c2405697fab6efe2227c4bbdbd1299693cdc115b` (FINAL-DELTA-VERDICT GO) |
 | Contract | `contracts/v1` 1.0.0 (+P-1/P-2) **unchanged**; CP-K1…CP-K8 **not applied** |
-| Status | IN PROGRESS — implementation complete on Linux headless; Windows CI running |
+| Status | **READY-FOR-INDEPENDENT-REVIEW** (draft; not merged). Exact executable revision `a44523e1496083486d9b83f535ac3967c6cad148`; Windows evidence in TEST_EVIDENCE.md |
 
 ## Frozen inputs read
 AGENTS.md; docs/backend-v1 AGENT_CHAT_UX, CHAT_VISUAL_SPEC, AGENT_SESSIONS_AND_MEMORY, AGENT_OUTPUT_CONTRACT,
@@ -53,6 +53,26 @@ memory history (CP-K3). Discovery (G01) and live providers (G10) remain open: ho
 | L8 prep | preview exe, selftest override, workflow, native test | `f2501be`, `253cbde` |
 | L1–L8 | tests green on Linux headless (test_agent_core 196/196, test_ui_agent 66/66, 35 screenshots) | this commit |
 
+| evidence review | Win32 preview evidence repaired (L-O1…L-O9), Windows CI green on the exact revision | `eea3ec6` … `a44523e` |
+
+## Final state (2026-12-09)
+* Executable revision `a44523e`; runs phase04-agent-ui **48367018686**, phase03-build **48367027366** (release,
+  debug-asserts, stubs), contracts-v1 48367018644 / 48367040499 — all success.
+* Review artifact id 16314684933; blueberry.exe sha256 `9e11df07ebaa487612a838ac8accf3a61f4451a6422c514d3e2858268d5179d3`;
+  blueberry-agent-preview.exe sha256 `109a0fcfe379d6c0f6a047b94e809dc112fe731262b89d302eab3c322d60801b`.
+* Diff vs `bf29a61` touches only `src/ui/**`, `tests/ui/**`, `docs/development/phase04/**` and the
+  `phase04-agent-ui` workflow: no contract, backend, route-table addition beyond AGENT-01 AVAILABLE, or shared API change.
+* Non-blocking observations: OBSERVATIONS.md (open: L-O6 Send affordance during Retry-After, L-O7 running step in an
+  `unknown` run, L-O8 preview cosmetics).
+
+## Remaining integration obligations (not part of PH04-L01)
+* IR-L-01/02/03 (A-CORE): bind the authorised `bbf_api` client + UI wakeup in `bbf_ui_context`; until then the product
+  AGENT-01 says "not connected" and nothing reaches the network.
+* IR-L-04/05/08 (API owner): branch listing, run↔job link, artifact file metadata.
+* IR-L-06 (B-UI): move Agent strings into `assets/i18n` after owner FA review.
+* IR-L-07: CP-K1…CP-K8 remain unapplied; their UI stays absent.
+* Combined product acceptance (shell + Agent UI + backend) is **not** claimed; it needs an independent combined review
+  after IR-L-01 lands. Hardware checks listed under NOT RUN in TEST_EVIDENCE.md.
+
 ## Next action
-Windows CI on the exact head: phase04-agent-ui (push trigger) and phase03-build (workflow_dispatch, release /
-debug-asserts / stubs). Then TEST_EVIDENCE.md with run IDs, artifact and SHA-256.
+Independent review of PR #48 at `a44523e` (+ docs). Do not merge.

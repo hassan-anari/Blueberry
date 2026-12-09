@@ -8,6 +8,7 @@
  *                 PR #8 sem-eval format per example: id, words, scores (5 dp), tags; rules also writes pr8_base
  *   bbsem bench --model DIR --plugin DLL [--threads N] [--runs N] OUT.json
  *                 PR #8 sem-bench inputs (8-word caption, 220-word text), cold/first/warm p50/p95, memory, unload
+ *   bbsem lifecycle --model DIR --plugin DLL [--threads N] OUT.json   real-model cancel latency, concurrency limit, unload refusal
  *   bbsem cycles --model DIR --plugin DLL [--threads N] [--cycles N] OUT.json   repeated load/analyse/unload memory
  *
  * Words for eval/tokenize are text.split() exactly as the PR #8 tools and upstream model card. */
@@ -242,6 +243,51 @@ static int cmd_bench(int argc, char **argv) {
     return 0;
 }
 
+
+typedef struct { bbsem_ctx *c; bbsem_input *in; bbsem_cancel *cx; int rc; bbsem_result *r; double ms; } ljob;
+static void ljob_main(void *p) {
+    ljob *j = (ljob *)p; bbsem_options o; bbsem_err e; double t0 = bbsem_now();
+    bbsem_options_default(&o); o.provider = BBSEM_PROVIDER_MODEL; memset(&e, 0, sizeof e);
+    j->rc = bbsem_analyze(j->c, j->in, &o, NULL, 0, 1, j->cx, &j->r, &e);
+    j->ms = (bbsem_now() - t0) * 1000;
+}
+static int cmd_lifecycle(int argc, char **argv) {
+    bbsem_err e; bbsem_ctx_config cc; bbsem_ctx *c; bbsem_model_spec sp; const char *longw[220]; bbsem_input *lg; ljob j[4]; bbsem_thread *th[4];
+    int i, busy = 0, okn = 0, u_active, u_owned, u_after, cu, crc; double t_cancel, lat; FILE *o; bbsem_cancel *pre;
+    memset(&e, 0, sizeof e); memset(&cc, 0, sizeof cc);
+    for (i = 0; i < 220; i++) longw[i] = BASEW[i % 22];
+    if (!(lg = proj_from_words(longw, 220, &e))) die("projection", &e);
+    cc.max_concurrent = 2; c = bbsem_ctx_create(&cc);
+    sp.model_dir = opt(argc, argv, "--model", NULL); sp.plugin_path = opt(argc, argv, "--plugin", NULL); sp.threads = atoi(opt(argc, argv, "--threads", "4"));
+    pre = bbsem_cancel_new(); bbsem_cancel_request(pre);
+    cu = bbsem_ctx_load_model(c, &sp, pre, &e);           /* cancel before load */
+    bbsem_cancel_free(pre);
+    if (bbsem_ctx_load_model(c, &sp, NULL, &e)) die("model load", &e);
+    /* cancel during a 220-word analysis */
+    memset(&j[0], 0, sizeof j[0]); j[0].c = c; j[0].in = lg; j[0].cx = bbsem_cancel_new();
+    th[0] = bbsem_thread_start(ljob_main, &j[0]); bbsem_sleep_ms(300); t_cancel = bbsem_now(); bbsem_cancel_request(j[0].cx); bbsem_thread_join(th[0]);
+    lat = (bbsem_now() - t_cancel) * 1000; crc = j[0].rc; bbsem_result_release(j[0].r);
+    bbsem_cancel_free(j[0].cx);
+    /* 4 concurrent requests, limit 2 */
+    for (i = 0; i < 4; i++) { memset(&j[i], 0, sizeof j[i]); j[i].c = c; j[i].in = lg; th[i] = bbsem_thread_start(ljob_main, &j[i]); bbsem_sleep_ms(30); }
+    bbsem_sleep_ms(50);
+    u_active = bbsem_ctx_unload_if_idle(c);
+    for (i = 0; i < 4; i++) { bbsem_thread_join(th[i]); if (j[i].rc == BBSEM_E_BUSY) busy++; else if (!j[i].rc) okn++; }
+    u_owned = bbsem_ctx_unload_if_idle(c);
+    for (i = 0; i < 4; i++) bbsem_result_release(j[i].r);
+    u_after = bbsem_ctx_unload_if_idle(c);
+    o = bbsem_fopen(argv[argc - 1], "wb");
+    fprintf(o, "{\"cancel_before_load\":\"%s\",\"cancel_during_220w_rc\":\"%s\",\"cancel_latency_ms\":%.1f,\"concurrent_ok\":%d,\"concurrent_busy\":%d,"
+               "\"unload_with_active_work\":\"%s\",\"unload_with_owned_results\":\"%s\",\"unload_after_release\":\"%s\",\"model_loaded_after\":%d}\n",
+            bbsem_status_name(cu), bbsem_status_name(crc), lat, okn, busy,
+            bbsem_status_name(u_active), bbsem_status_name(u_owned), bbsem_status_name(u_after), bbsem_ctx_model_loaded(c));
+    fclose(o);
+    printf("cancel-before-load %s, cancel latency %.1f ms, concurrent ok %d busy %d, unload active %s owned %s after %s\n", bbsem_status_name(cu), lat, okn, busy,
+           bbsem_status_name(u_active), bbsem_status_name(u_owned), bbsem_status_name(u_after));
+    bbsem_ctx_destroy(c); bbsem_input_release(lg);
+    return (cu == BBSEM_E_CANCELLED && crc == BBSEM_E_CANCELLED && lat < 250 && okn == 2 && busy == 2 && u_active == BBSEM_E_BUSY && u_owned == BBSEM_E_BUSY && u_after == BBSEM_OK) ? 0 : 1;
+}
+
 static int cmd_cycles(int argc, char **argv) {
     bbsem_err e; int cycles = atoi(opt(argc, argv, "--cycles", "10")), i; bbsem_mem m; FILE *o; bbsem_input *sh; bbsem_options op;
     bbsem_model_spec sp; bbsem_ctx_config cc;
@@ -278,6 +324,7 @@ int main(int argc, char **argv) {
     if (!strcmp(c, "eval")) return cmd_eval(argc, argv);
     if (!strcmp(c, "bench")) return cmd_bench(argc, argv);
     if (!strcmp(c, "cycles")) return cmd_cycles(argc, argv);
+    if (!strcmp(c, "lifecycle")) return cmd_lifecycle(argc, argv);
     fprintf(stderr, "usage: bbsem info|analyze|tokenize|eval|bench|cycles ... (see source header)\n");
     return 2;
 }

@@ -1,5 +1,8 @@
-# PH03-INT02 R5: Windows-only transitive dependency missing from server/requirements.lock (compiled on Linux):
+# PH03-INT02 R5: Windows-only transitive dependencies missing from server/requirements.lock (compiled on Linux):
 # kombu==5.7.0 requires tzdata on sys_platform == "win32". Test arrangement only (phase03-win-e2e); the server lock
 # (F-owned) is unchanged. Hash-pinned like the lock.
 tzdata==2026.6 \
     --hash=sha256:0a10eec6e13ef16b627fabed9a5f2ba61a62b1c67f327305f4e7e412a70b4aec
+# pytest==9.2.0 requires colorama on sys_platform == "win32"
+colorama==0.4.6 \
+    --hash=sha256:4f1d9991f5acc0ca119f9d443620b77f9d6b33703e51011c16baf57afb285fc6

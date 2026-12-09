@@ -14,6 +14,7 @@
 #include "bbf_host_internal.h"
 #include "bbf_assert.h"
 #include "bbf_jschema.h"
+#include "bbf_host_echo.h"
 #include "bbf/bbf_crypto.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -812,6 +813,7 @@ int bbf_host_engine_call(bbf_host *h, const bbf_engine_call *c, char **result_js
         goto done;
     }
     if (!gated_ok(m->binding, m->engine_pkg, cap, op, "input", input, msg, sizeof msg)) { st = bbf_err(err, BBF_E_UNSUPPORTED, "host", "%s (engine not called)", msg); goto done; }
+    if ((st = bbf_host_req_identity(cap, op, input, msg, sizeof msg)) != BBF_OK) { st = bbf_err(err, st, "host", "request refused before the engine: %s", msg); goto done; }
     /* cancellation and deadline: the engine sees one host-owned flag (caller cancel + host-armed deadline + 250 ms) */
     memset(&wd, 0, sizeof wd);
     wd.user = c->progress;
@@ -849,6 +851,7 @@ int bbf_host_engine_call(bbf_host *h, const bbf_engine_call *c, char **result_js
         else if (!sn || strcmp(sn, bbf_status_name(ret))) { invalid = 1; snprintf(msg, sizeof msg, "result status %s differs from the returned %s", sn ? sn : "?", bbf_status_name(ret)); }
         else if ((ret == BBF_OK) != (out && out->type != BJ_NULL)) { invalid = 1; snprintf(msg, sizeof msg, "output must be present exactly for BBF_OK"); }
         else if (out && !gated_ok(m->binding, m->engine_pkg, cap, op, "output", out, msg, sizeof msg)) invalid = 1;
+        else if (ret == BBF_OK && !bbf_host_res_echo(cap, op, input, out, msg, sizeof msg)) invalid = 1;
     }
     if (invalid) {
         bbf_mutex_lock(h->mu);

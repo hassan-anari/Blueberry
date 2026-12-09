@@ -173,6 +173,19 @@ jobs:
           if [ $rc != 0 ]; then
             echo "::error::CTest failed (rc=$rc); failing tests:"
             grep -E "\*\*\*Failed|\*\*\*Exception|\*\*\*Timeout|^FAIL |\[FAIL\]" evidence/ctest.log | head -100
+            # diagnostics only (CR-002 I01): a crashed test's buffered stdout is lost, so re-run each crashed executable
+            # under cdb and resolve the stack with addr2line; the verdict above stays the verdict (rc unchanged)
+            crashed=$(grep -E "Test +#[0-9]+: [^ ]+ \.*\*\*\*Exception" evidence/ctest.log | sed -E 's/.*Test +#([0-9]+): .*/\1/' | sort -u || true)
+            exes=""
+            for t in $crashed; do
+              x=$(grep -E "^$t: Test command: " evidence/ctest.log | head -1 | sed -E "s/^$t: Test command: ([^ ]+).*/\1/" || true)
+              [ -n "$x" ] && exes="$exes $x"
+            done
+            if [ -n "$exes" ]; then
+              echo "::group::crash traces"
+              timeout 900 python tools/ci/win_crash_trace.py $exes 2>&1 | tee evidence/crash-traces.txt || true
+              echo "::endgroup::"
+            fi
             exit $rc
           fi
           test "$n" -ge ${{ matrix.min_tests }} || { echo "::error::expected at least ${{ matrix.min_tests }} test cases, got $n"; exit 1; }

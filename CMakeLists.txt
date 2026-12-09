@@ -47,7 +47,7 @@ bb_embed_schemas(${CMAKE_BINARY_DIR}/generated/bbf_schemas_gen.c)
 add_library(bbf_core STATIC
   src/core/bbf_status.c src/core/bbf_memory.c src/core/bbf_version.c src/core/bbf_negotiate.c
   src/core/bbf_core_misc.c src/core/bbf_crypto.c src/core/bbf_jobs.c src/core/bbf_host.c
-  src/core/bbf_assert.c src/core/bbf_log.c src/core/bbf_host_interop.c src/core/bbf_jschema.c src/net/bbf_json.c
+  src/core/bbf_assert.c src/core/bbf_log.c src/core/bbf_host_interop.c src/core/bbf_jschema.c src/core/bbf_jcs.c src/core/bbf_host_echo.c src/net/bbf_json.c
   ${CMAKE_BINARY_DIR}/generated/bbf_schemas_gen.c)
 target_link_libraries(bbf_core PUBLIC bbf_headers bbf_platform)
 if(TARGET bb_dep_monocypher)

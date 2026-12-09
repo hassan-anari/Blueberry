@@ -30,3 +30,12 @@ target_compile_definitions(bb_test_interop2 PRIVATE BB_INTEROP_ID="bb.test.inter
 bb_target_defaults(bb_test_interop2)
 set_target_properties(bb_test_interop2 PROPERTIES PREFIX "" C_VISIBILITY_PRESET hidden
   LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/test-modules/interop2 RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/test-modules/interop2)
+# Sanitizer builds (phase03-cr002-linux): the runtime fixtures must keep the import closure a runtime package may declare.
+# An instrumented .so imports libasan/libubsan, which the package manager correctly refuses as an undeclared system
+# import (TMP-07), so the fixtures are built uninstrumented; the host, pm, test engine and suites stay instrumented.
+if(CMAKE_C_FLAGS MATCHES "-fsanitize=")
+  foreach(_rt bbtestrt_a bbtestrt_b bbtestrt_a_conflict)
+    target_compile_options(${_rt} PRIVATE -fno-sanitize=all)
+    target_link_options(${_rt} PRIVATE -fno-sanitize=all)
+  endforeach()
+endif()

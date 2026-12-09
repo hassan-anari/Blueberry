@@ -73,6 +73,16 @@ def release(conn, reservation_id: str) -> None:
     db.exec_(conn, "UPDATE agent_usage_reservations SET state='released' WHERE id=:i AND settled=0", i=reservation_id)
 
 
+def precheck_run(account_id: str) -> None:
+    """Read-only early answer (with Retry-After) before an idempotent request starts; the authoritative, locked check is
+    charge_run inside the request's transaction."""
+    from .core import tx
+    with tx(account_id) as conn:
+        c = _counter(conn, account_id, "agent_runs_daily")
+        if int(c["used"]) + int(c["reserved"]) + 1 > int(c["quota_limit"]):
+            raise ApiError("quota_exceeded", retry_after_s=max(1, int((c["resets_at"] - utcnow()).total_seconds())))
+
+
 def charge_run(conn, account_id: str) -> None:
     rid = reserve(conn, account_id, "agent_runs_daily", 1)
     settle(conn, rid, 1)

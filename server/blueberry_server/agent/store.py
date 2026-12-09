@@ -369,6 +369,10 @@ def _start_run(conn, actor, conv, branch_id, input_msg, mode: str, attempt_of=No
 
 
 def send_message(actor: Actor, cid: str, body: dict, key: str):
+    if body["generate"]:
+        from . import quota
+        quota.precheck_run(actor.account_id)
+
     def effect(conn):
         bound(conn)
         conv = load_conversation(conn, actor, cid, "agent_use", lock=True)
@@ -404,6 +408,10 @@ def send_message(actor: Actor, cid: str, body: dict, key: str):
 
 
 def edit_message(actor: Actor, cid: str, mid: str, body: dict, key: str):
+    if body["generate"]:
+        from . import quota
+        quota.precheck_run(actor.account_id)
+
     def effect(conn):
         bound(conn)
         conv = load_conversation(conn, actor, cid, "agent_use", lock=True)
@@ -428,6 +436,9 @@ def edit_message(actor: Actor, cid: str, mid: str, body: dict, key: str):
 def regenerate_message(actor: Actor, cid: str, mid: str, body: dict, key: str):
     """A new assistant sibling on a new branch forked at the input user message; committed effects of the earlier
     answer (proposals, artifacts) are referenced, never repeated."""
+    from . import quota
+    quota.precheck_run(actor.account_id)
+
     def effect(conn):
         bound(conn)
         conv = load_conversation(conn, actor, cid, "agent_use", lock=True)

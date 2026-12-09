@@ -21,10 +21,13 @@ concurrency:
 
 permissions:
   contents: read
+  actions: read   # download the author's release artifact 16261256996 (exact executable) for the parity check
 
 env:
   PYTHONIOENCODING: utf-8
   EXE_SHA: 3e276f2e36bb59652bd4e40e760a5d04d23d0795
+  AUTHOR_ARTIFACT_ID: "16261256996"
+  AUTHOR_EXE_SHA256: 8a59cae4ce0f52797075fc58b5fc1d8996deaedd29f4d203f795e5fc06301d6f
 
 jobs:
   windows-x64:
@@ -159,13 +162,35 @@ jobs:
           ./build/qa_e03_delta.exe --make-profiles "$D" | tee -a evidence/profiles_expected.txt
           ./build/tests/packages/test_pkg_setaside_crash.exe --make-profiles "$A" | tee -a evidence/profiles_expected.txt
           cp build/stage/Blueberry/blueberry.exe "$RUNNER_TEMP/qa-blueberry.exe"
-      - name: "5. Read-only parity (blueberry.exe, Windows PowerShell 5.1, PowerShell 7)"
+      - name: Author release artifact (exact executable, digest-checked)
+        if: matrix.config == 'release'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $d = Join-Path $env:RUNNER_TEMP 'author-art'
+          New-Item -ItemType Directory -Force $d | Out-Null
+          $meta = gh api "repos/${{ github.repository }}/actions/artifacts/$env:AUTHOR_ARTIFACT_ID" | ConvertFrom-Json
+          if ($meta.workflow_run.head_sha -ne $env:EXE_SHA) { throw "artifact built from $($meta.workflow_run.head_sha)" }
+          gh api "repos/${{ github.repository }}/actions/artifacts/$env:AUTHOR_ARTIFACT_ID/zip" > (Join-Path $d 'a.zip')
+          $zd = (Get-FileHash (Join-Path $d 'a.zip') -Algorithm SHA256).Hash.ToLower()
+          if ("sha256:$zd" -ne $meta.digest) { throw "artifact zip digest $zd != $($meta.digest)" }
+          Expand-Archive (Join-Path $d 'a.zip') (Join-Path $d 'x')
+          Get-ChildItem (Join-Path $d 'x\dist') -Filter *.zip | ForEach-Object { Expand-Archive $_.FullName (Join-Path $d 'y') }
+          $exe = Get-ChildItem (Join-Path $d 'y') -Recurse -Filter blueberry.exe | Select-Object -First 1
+          $h = (Get-FileHash $exe.FullName -Algorithm SHA256).Hash.ToLower()
+          if ($h -ne $env:AUTHOR_EXE_SHA256) { throw "author blueberry.exe SHA-256 $h" }
+          Copy-Item $exe.FullName (Join-Path $env:RUNNER_TEMP 'author-blueberry.exe')
+          $v = & (Join-Path $env:RUNNER_TEMP 'author-blueberry.exe') --version
+          "artifact=$env:AUTHOR_ARTIFACT_ID run=$($meta.workflow_run.id) zip=$($meta.digest) exe_sha256=$h version=$v" | Tee-Object evidence/author_artifact.txt
+      - name: "5. Read-only parity (blueberry.exe built here + author artifact exe, Windows PowerShell 5.1, PowerShell 7)"
         if: matrix.config == 'release'
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
           $script = (Resolve-Path 'docs/development/phase03/agents/D-PACKAGES/n13_profile_diagnose.ps1').Path
-          $exe = Join-Path $env:RUNNER_TEMP 'qa-blueberry.exe'
+          $exes = @((Join-Path $env:RUNNER_TEMP 'qa-blueberry.exe'), (Join-Path $env:RUNNER_TEMP 'author-blueberry.exe'))
           function Snap($p) { Get-ChildItem -LiteralPath $p -Recurse -Force | Sort-Object FullName | ForEach-Object {
               if ($_.PSIsContainer) { "$($_.FullName)|dir" } else { "$($_.FullName)|$($_.Length)|$($_.LastWriteTimeUtc.Ticks)|$((Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash)" } } }
           $bad = 0; $n = 0
@@ -178,9 +203,13 @@ jobs:
               $prof = Join-Path $root "$case\Blueberry"
               $before = (Snap $prof) -join "`n"
               $env:LOCALAPPDATA = Join-Path $root $case
-              $j = & $exe --diagnose-packages
-              if ($LASTEXITCODE -ne 0) { throw "exe exit $LASTEXITCODE for $case" }
-              $exeCls = ($j | ConvertFrom-Json).classification
+              $cls = @()
+              foreach ($exe in $exes) {
+                $j = & $exe --diagnose-packages
+                if ($LASTEXITCODE -ne 0) { throw "exe exit $LASTEXITCODE for $case ($exe)" }
+                $cls += ($j | ConvertFrom-Json).classification
+              }
+              $exeCls = $cls[0]; $artCls = $cls[1]
               $r5 = Join-Path $env:RUNNER_TEMP "r5-$set-$case.json"; $r7 = Join-Path $env:RUNNER_TEMP "r7-$set-$case.json"
               & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $script -ProfileRoot $prof -Out $r5 | Out-Null
               if ($LASTEXITCODE -ne 0) { throw "powershell 5.1 exit $LASTEXITCODE for $case" }
@@ -190,10 +219,10 @@ jobs:
               $c7 = (Get-Content -Raw $r7 | ConvertFrom-Json).classification
               $after = (Snap $prof) -join "`n"
               $ro = ($before -eq $after)
-              $ok = $ro -and ($exeCls -eq $expect) -and ($c5 -eq $expect) -and ($c7 -eq $expect)
+              $ok = $ro -and ($exeCls -eq $expect) -and ($artCls -eq $expect) -and ($c5 -eq $expect) -and ($c7 -eq $expect)
               if (-not $ok) { $bad++ }
               $n++
-              $row = "set=$set case=$case expected=$expect exe=$exeCls ps51=$c5 ps7=$c7 read_only=$ro"
+              $row = "set=$set case=$case expected=$expect exe_built=$exeCls exe_artifact=$artCls ps51=$c5 ps7=$c7 read_only=$ro"
               Write-Output $row; [void]$out.Add($row)
             }
           }

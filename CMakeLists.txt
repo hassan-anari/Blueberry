@@ -99,6 +99,7 @@ if(BB_API_ORIGIN_DEFAULT AND NOT BB_API_ORIGIN_DEFAULT MATCHES "^https://[A-Za-z
   message(FATAL_ERROR "BB_API_ORIGIN_DEFAULT must be an exact https origin without path (got '${BB_API_ORIGIN_DEFAULT}')")
 endif()
 target_compile_definitions(bbf_app PRIVATE BB_API_ORIGIN_DEFAULT="${BB_API_ORIGIN_DEFAULT}")
+file(APPEND ${BB_STAGE}/BUILD_CONFIG.txt "api_origin_default=${BB_API_ORIGIN_DEFAULT}\n")   # empty = no server
 
 add_executable(blueberry src/app/main.c)
 target_link_libraries(blueberry PRIVATE bbf_app)

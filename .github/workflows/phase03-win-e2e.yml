@@ -20,7 +20,10 @@ on:
         description: "exact branch or full SHA"
         required: false
         default: ""
-  # workflow_dispatch needs the file on the default branch; until it is merged the run is triggered by the PR
+  # workflow_dispatch needs the file on the default branch; until it is merged the run is triggered by the PR, or by a
+  # push to the auxiliary probe branch (bounded R5 iterations without re-running every PR workflow)
+  push:
+    branches: [phase03/int02-win-e2e-probe]
   pull_request:
     branches: [phase03/integration]
     paths:
@@ -87,7 +90,7 @@ jobs:
         shell: pwsh
         run: |
           py -3.12 -m venv .venv
-          .venv\Scripts\python.exe -m pip install --disable-pip-version-check --require-hashes --only-binary=:all: -r server/requirements.lock 2>&1 | Tee-Object out/pip.log | Select-Object -Last 5
+          .venv\Scripts\python.exe -m pip install --disable-pip-version-check --require-hashes --only-binary=:all: -r server/requirements.lock -r tests/e2e/win-test-extra.lock 2>&1 | Tee-Object out/pip.log | Select-Object -Last 5
           if ($LASTEXITCODE -ne 0) { throw "BLOCKER: the hash-pinned server lock does not install on windows-2025 (see out/pip.log)" }
           .venv\Scripts\python.exe --version | Tee-Object -Append out/identity.txt
       - name: S3-compatible store (SeaweedFS Windows build, pinned SHA-256, loopback)

@@ -42,3 +42,4 @@ target_compile_definitions(test_storage_contract PRIVATE BB_STG_FIXTURES="${CMAK
 bb_storage_test(test_storage_sync)        # entities + outbox atomicity, claim predicate, conflicts/merge, pull/quarantine/cursor, logout, autosave, selection
 bb_storage_test(test_storage_m0006)       # PH03-C02: m0006 upgrade, scope, rebase keys, obsolete proof, exact ACK, legacy purge, approval binding
 bb_storage_test(test_storage_m0007)       # PH03-INT02 R3: O-OD2 F-1 amendment (m0007 obsolete -> failed), upgrade, interruption, refusals
+bb_storage_test(qa_int02_storage_boundary_copy)   # PH03-INT02: targeted copy of the PR #61 E-QA boundary checks (OD1/OD4)

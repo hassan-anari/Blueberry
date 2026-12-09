@@ -36,3 +36,6 @@ Recover feasibility semantic source (spikes/subtitle_intelligence/src/semantic.c
 
 ## Continuation checkpoint 3 (after run 48358601418 @ 8e71ff41)
 - Windows: Tract build PASS, licence inventory PASS, C build PASS, DLL closure PASS, **component tests 19/19 PASS on Windows**. Production-pin step printed exit 14 + PASS but failed because the runner's pwsh wrapper exits with `$LASTEXITCODE` (14): step now ends with `exit 0`.
+
+## Continuation checkpoint 4 (after run 48360549051 @ 904c9a68)
+- Windows: production pins reject fixture (exit 14) PASS; Rules-only isolated folder PASS (rules parity 115/115, 0 base mismatches, 21 examples changed by J2 R1–R4, deterministic). Model cache restore FAILED: Linux-saved cache is invisible on Windows without `enableCrossOsArchive: true` on save and restore (first time the workflow reached this step). Fixed.

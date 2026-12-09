@@ -94,6 +94,7 @@ jobs:
         with:
           path: model-cache
           key: sem-onnx-c1f2c77-${{ hashFiles('engines/semantic/model/reference.py', 'engines/semantic/model/PIN.txt') }}-v1-${{ github.run_id }}
+          enableCrossOsArchive: true   # saved on Linux, restored on Windows (cache version includes the OS otherwise)
       - name: Cache key for the Windows job
         id: key
         run: echo "key=sem-onnx-c1f2c77-${{ hashFiles('engines/semantic/model/reference.py', 'engines/semantic/model/PIN.txt') }}-v1-${{ github.run_id }}" >> $GITHUB_OUTPUT
@@ -223,6 +224,7 @@ jobs:
           path: model-cache
           key: ${{ needs.convert.outputs.cache_key }}
           fail-on-cache-miss: true
+          enableCrossOsArchive: true
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
         with:
           name: semantic-references-json

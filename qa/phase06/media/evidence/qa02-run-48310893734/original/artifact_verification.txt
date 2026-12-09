@@ -1,0 +1,5 @@
+bundle_sha256=3004f9238d6862cb132be1bd0e1642e54c9253cdcd533e9462048ed9b98a2be1
+module.media         1.0.0        kind=native_module  zip=31649 installed=87917 files=3
+runtime.ffmpeg-min   8.1.4-bb.2   kind=runtime        zip=7899221 installed=19734368 files=19
+module depends on runtime.ffmpeg-min =8.1.4-bb.2 ; runtime entry bin/avutil-60.dll ; signing test fixture key (engineering only)
+RESULT PASS

@@ -1,0 +1,6 @@
+
+Name                     Manufacturer
+----                     ------------
+Intel(R) Xeon(R) 6973P-C GenuineIntel
+
+

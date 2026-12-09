@@ -1,0 +1,393 @@
+
+Dump of file C:\qa-clean\G-MEDIA-harness-win64\module.media\bb_media.dll
+
+File Type: DLL
+
+  Image has the following dependencies:
+
+    KERNEL32.dll
+    api-ms-win-crt-environment-l1-1-0.dll
+    api-ms-win-crt-heap-l1-1-0.dll
+    api-ms-win-crt-math-l1-1-0.dll
+    api-ms-win-crt-private-l1-1-0.dll
+    api-ms-win-crt-runtime-l1-1-0.dll
+    api-ms-win-crt-stdio-l1-1-0.dll
+    api-ms-win-crt-string-l1-1-0.dll
+    api-ms-win-crt-utility-l1-1-0.dll
+    avcodec-62.dll
+    avformat-62.dll
+    avutil-60.dll
+    swresample-6.dll
+    swscale-9.dll
+
+Dump of file C:\qa-clean\G-MEDIA-harness-win64\runtime.ffmpeg-min\bin\avcodec-62.dll
+
+File Type: DLL
+
+  Image has the following dependencies:
+
+    ADVAPI32.dll
+    KERNEL32.dll
+    api-ms-win-crt-convert-l1-1-0.dll
+    api-ms-win-crt-environment-l1-1-0.dll
+    api-ms-win-crt-filesystem-l1-1-0.dll
+    api-ms-win-crt-heap-l1-1-0.dll
+    api-ms-win-crt-locale-l1-1-0.dll
+    api-ms-win-crt-math-l1-1-0.dll
+    api-ms-win-crt-private-l1-1-0.dll
+    api-ms-win-crt-runtime-l1-1-0.dll
+    api-ms-win-crt-stdio-l1-1-0.dll
+    api-ms-win-crt-string-l1-1-0.dll
+    api-ms-win-crt-time-l1-1-0.dll
+    api-ms-win-crt-utility-l1-1-0.dll
+    ole32.dll
+    avutil-60.dll
+    swresample-6.dll
+
+Dump of file C:\qa-clean\G-MEDIA-harness-win64\runtime.ffmpeg-min\bin\avfilter-11.dll
+
+File Type: DLL
+
+  Image has the following dependencies:
+
+    KERNEL32.dll
+    api-ms-win-crt-convert-l1-1-0.dll
+    api-ms-win-crt-environment-l1-1-0.dll
+    api-ms-win-crt-filesystem-l1-1-0.dll
+    api-ms-win-crt-heap-l1-1-0.dll
+    api-ms-win-crt-locale-l1-1-0.dll
+    api-ms-win-crt-math-l1-1-0.dll
+    api-ms-win-crt-private-l1-1-0.dll
+    api-ms-win-crt-runtime-l1-1-0.dll
+    api-ms-win-crt-stdio-l1-1-0.dll
+    api-ms-win-crt-string-l1-1-0.dll
+    api-ms-win-crt-utility-l1-1-0.dll
+    avutil-60.dll
+    swresample-6.dll
+    swscale-9.dll
+
+Dump of file C:\qa-clean\G-MEDIA-harness-win64\runtime.ffmpeg-min\bin\avformat-62.dll
+
+File Type: DLL
+
+  Image has the following dependencies:
+
+    KERNEL32.dll
+    api-ms-win-crt-convert-l1-1-0.dll
+    api-ms-win-crt-filesystem-l1-1-0.dll
+    api-ms-win-crt-heap-l1-1-0.dll
+    api-ms-win-crt-locale-l1-1-0.dll
+    api-ms-win-crt-math-l1-1-0.dll
+    api-ms-win-crt-private-l1-1-0.dll
+    api-ms-win-crt-runtime-l1-1-0.dll
+    api-ms-win-crt-stdio-l1-1-0.dll
+    api-ms-win-crt-string-l1-1-0.dll
+    api-ms-win-crt-time-l1-1-0.dll
+    api-ms-win-crt-utility-l1-1-0.dll
+    avcodec-62.dll
+    avutil-60.dll
+
+Dump of file C:\qa-clean\G-MEDIA-harness-win64\runtime.ffmpeg-min\bin\avutil-60.dll
+
+File Type: DLL
+
+  Image has the following dependencies:
+
+    ADVAPI32.dll
+    bcrypt.dll
+    KERNEL32.dll
+    api-ms-win-crt-convert-l1-1-0.dll
+    api-ms-win-crt-environment-l1-1-0.dll
+    api-ms-win-crt-filesystem-l1-1-0.dll
+    api-ms-win-crt-heap-l1-1-0.dll
+    api-ms-win-crt-locale-l1-1-0.dll
+    api-ms-win-crt-math-l1-1-0.dll
+    api-ms-win-crt-private-l1-1-0.dll
+    api-ms-win-crt-runtime-l1-1-0.dll
+    api-ms-win-crt-stdio-l1-1-0.dll
+    api-ms-win-crt-string-l1-1-0.dll
+    api-ms-win-crt-time-l1-1-0.dll
+    api-ms-win-crt-utility-l1-1-0.dll
+    ole32.dll
+    USER32.dll
+
+Dump of file C:\qa-clean\G-MEDIA-harness-win64\runtime.ffmpeg-min\bin\swresample-6.dll
+
+File Type: DLL
+
+  Image has the following dependencies:
+
+    KERNEL32.dll
+    api-ms-win-crt-math-l1-1-0.dll
+    api-ms-win-crt-private-l1-1-0.dll
+    api-ms-win-crt-runtime-l1-1-0.dll
+    api-ms-win-crt-stdio-l1-1-0.dll
+    api-ms-win-crt-string-l1-1-0.dll
+    avutil-60.dll
+
+Dump of file C:\qa-clean\G-MEDIA-harness-win64\runtime.ffmpeg-min\bin\swscale-9.dll
+
+File Type: DLL
+
+  Image has the following dependencies:
+
+    KERNEL32.dll
+    api-ms-win-crt-convert-l1-1-0.dll
+    api-ms-win-crt-heap-l1-1-0.dll
+    api-ms-win-crt-locale-l1-1-0.dll
+    api-ms-win-crt-math-l1-1-0.dll
+    api-ms-win-crt-private-l1-1-0.dll
+    api-ms-win-crt-runtime-l1-1-0.dll
+    api-ms-win-crt-stdio-l1-1-0.dll
+    api-ms-win-crt-string-l1-1-0.dll
+    api-ms-win-crt-utility-l1-1-0.dll
+    avutil-60.dll
+
+  Summary
+
+      2C0000 .bss
+        B000 .data
+        D000 .edata
+       14000 .idata
+       4A000 .pdata
+      2B3000 .rdata
+       11000 .reloc
+        6000 .rsrc
+      F47000 .text
+        2000 .tls
+       67000 .xdata
+
+Dump of file C:\qa-clean\G-MEDIA-harness-win64\module.media\bb_media.dll
+
+File Type: DLL
+
+  Section contains the following exports for bb_media.dll
+
+    00000000 characteristics
+    6B18F68F time date stamp Wed Dec  9 06:34:55 2026
+        0.00 version
+           1 ordinal base
+           1 number of functions
+           1 number of names
+
+    ordinal hint RVA      name
+
+          1    0 00001B00 bbf_module_entry
+
+  Summary
+
+        1000 .bss
+        1000 .data
+        1000 .edata
+        2000 .idata
+        1000 .pdata
+        2000 .rdata
+        1000 .reloc
+        8000 .text
+        1000 .xdata
+
+Dump of file C:\qa-clean\G-MEDIA-harness-win64\module.media\bb_media.dll
+
+PE signature found
+
+File Type: DLL
+
+FILE HEADER VALUES
+            8664 machine (x64)
+               9 number of sections
+        6B18F68F time date stamp Wed Dec  9 06:34:55 2026
+            B600 file pointer to symbol table
+             6E4 number of symbols
+              F0 size of optional header
+            2226 characteristics
+                   Executable
+                   Line numbers stripped
+                   Application can handle large (>2GB) addresses
+                   Debug information stripped
+                   DLL
+
+OPTIONAL HEADER VALUES
+             20B magic # (PE32+)
+            2.47 linker version
+            7A00 size of code
+            3800 size of initialized data
+             200 size of uninitialized data
+            1320 entry point (00000002753C1320)
+            1000 base of code
+       2753C0000 image base (00000002753C0000 to 00000002753D2FFF)
+            1000 section alignment
+             200 file alignment
+            4.00 operating system version
+            0.00 image version
+            5.02 subsystem version
+               0 Win32 version
+           13000 size of image
+             400 size of headers
+           1BF2F checksum
+               3 subsystem (Windows CUI)
+             160 DLL characteristics
+                   High Entropy Virtual Addresses
+                   Dynamic base
+                   NX compatible
+          200000 size of stack reserve
+            1000 size of stack commit
+          100000 size of heap reserve
+            1000 size of heap commit
+               0 loader flags
+              10 number of directories
+            F000 [      50] RVA [size] of Export Directory
+           10000 [    15C4] RVA [size] of Import Directory
+               0 [       0] RVA [size] of Resource Directory
+            C000 [     378] RVA [size] of Exception Directory
+               0 [       0] RVA [size] of Certificates Directory
+           12000 [      60] RVA [size] of Base Relocation Directory
+               0 [       0] RVA [size] of Debug Directory
+               0 [       0] RVA [size] of Architecture Directory
+               0 [       0] RVA [size] of Global Pointer Directory
+               0 [       0] RVA [size] of Thread Storage Directory
+               0 [       0] RVA [size] of Load Configuration Directory
+               0 [       0] RVA [size] of Bound Import Directory
+           10548 [     418] RVA [size] of Import Address Table Directory
+               0 [       0] RVA [size] of Delay Import Directory
+               0 [       0] RVA [size] of COM Descriptor Directory
+               0 [       0] RVA [size] of Reserved Directory
+
+
+SECTION HEADER #1
+   .text name
+    7870 virtual size
+    1000 virtual address (00000002753C1000 to 00000002753C886F)
+    7A00 size of raw data
+     400 file pointer to raw data (00000400 to 00007DFF)
+       0 file pointer to relocation table
+       0 file pointer to line numbers
+       0 number of relocations
+       0 number of line numbers
+60000020 flags
+         Code
+         Execute Read
+
+SECTION HEADER #2
+   .data name
+      30 virtual size
+    9000 virtual address (00000002753C9000 to 00000002753C902F)
+     200 size of raw data
+    7E00 file pointer to raw data (00007E00 to 00007FFF)
+       0 file pointer to relocation table
+       0 file pointer to line numbers
+       0 number of relocations
+       0 number of line numbers
+C0000040 flags
+         Initialized Data
+         Read Write
+
+SECTION HEADER #3
+  .rdata name
+    1378 virtual size
+    A000 virtual address (00000002753CA000 to 00000002753CB377)
+    1400 size of raw data
+    8000 file pointer to raw data (00008000 to 000093FF)
+       0 file pointer to relocation table
+       0 file pointer to line numbers
+       0 number of relocations
+       0 number of line numbers
+40000040 flags
+         Initialized Data
+         Read Only
+
+SECTION HEADER #4
+  .pdata name
+     378 virtual size
+    C000 virtual address (00000002753CC000 to 00000002753CC377)
+     400 size of raw data
+    9400 file pointer to raw data (00009400 to 000097FF)
+       0 file pointer to relocation table
+       0 file pointer to line numbers
+       0 number of relocations
+       0 number of line numbers
+40000040 flags
+         Initialized Data
+         Read Only
+
+SECTION HEADER #5
+  .xdata name
+     310 virtual size
+    D000 virtual address (00000002753CD000 to 00000002753CD30F)
+     400 size of raw data
+    9800 file pointer to raw data (00009800 to 00009BFF)
+       0 file pointer to relocation table
+       0 file pointer to line numbers
+       0 number of relocations
+       0 number of line numbers
+40000040 flags
+         Initialized Data
+         Read Only
+
+SECTION HEADER #6
+    .bss name
+     128 virtual size
+    E000 virtual address (00000002753CE000 to 00000002753CE127)
+       0 size of raw data
+       0 file pointer to raw data
+       0 file pointer to relocation table
+       0 file pointer to line numbers
+       0 number of relocations
+       0 number of line numbers
+C0000080 flags
+         Uninitialized Data
+         Read Write
+
+SECTION HEADER #7
+  .edata name
+      50 virtual size
+    F000 virtual address (00000002753CF000 to 00000002753CF04F)
+     200 size of raw data
+    9C00 file pointer to raw data (00009C00 to 00009DFF)
+       0 file pointer to relocation table
+       0 file pointer to line numbers
+       0 number of relocations
+       0 number of line numbers
+40000040 flags
+         Initialized Data
+         Read Only
+
+SECTION HEADER #8
+  .idata name
+    15C4 virtual size
+   10000 virtual address (00000002753D0000 to 00000002753D15C3)
+    1600 size of raw data
+    9E00 file pointer to raw data (00009E00 to 0000B3FF)
+       0 file pointer to relocation table
+       0 file pointer to line numbers
+       0 number of relocations
+       0 number of line numbers
+40000040 flags
+         Initialized Data
+         Read Only
+
+SECTION HEADER #9
+  .reloc name
+      60 virtual size
+   12000 virtual address (00000002753D2000 to 00000002753D205F)
+     200 size of raw data
+    B400 file pointer to raw data (0000B400 to 0000B5FF)
+       0 file pointer to relocation table
+       0 file pointer to line numbers
+       0 number of relocations
+       0 number of line numbers
+42000040 flags
+         Initialized Data
+         Discardable
+         Read Only
+
+  Summary
+
+        1000 .bss
+        1000 .data
+        1000 .edata
+        2000 .idata
+        1000 .pdata
+        2000 .rdata
+        1000 .reloc
+        8000 .text
+        1000 .xdata

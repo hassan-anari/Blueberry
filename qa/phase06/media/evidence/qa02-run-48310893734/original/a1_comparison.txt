@@ -1,0 +1,8 @@
+C:\qa01\qa_media.exe cancel_read fmt=1 exit=-1073741819 stdout= stderr=
+C:\qa\qa_media.exe cancel_read fmt=1 exit=-1073740791 stdout= stderr=Assertion desc failed at D:/ffwork/src/ffmpeg/libswscale/swscale_internal.h:773
+C:\qa01\qa_media.exe cancel_read fmt=5 exit=-1073740791 stdout= stderr=Assertion desc failed at D:/ffwork/src/ffmpeg/libswscale/swscale_internal.h:773
+C:\qa\qa_media.exe cancel_read fmt=5 exit=-1073740791 stdout= stderr=Assertion desc failed at D:/ffwork/src/ffmpeg/libswscale/swscale_internal.h:773
+C:\qa01\qa_media.exe cancel_seek fmt=1 exit=3 stdout={"mode":"seek","fmt":1,"delay":120,"result":"hang","iters":7,"active_work":2} stderr=
+C:\qa\qa_media.exe cancel_seek fmt=1 exit=3 stdout={"mode":"seek","fmt":1,"delay":120,"result":"hang","iters":7,"active_work":2} stderr=
+C:\qa01\qa_media.exe cancel_seek fmt=5 exit=3 stdout={"mode":"seek","fmt":5,"delay":120,"result":"hang","iters":8,"active_work":2} stderr=
+C:\qa\qa_media.exe cancel_seek fmt=5 exit=3 stdout={"mode":"seek","fmt":5,"delay":120,"result":"hang","iters":8,"active_work":2} stderr=

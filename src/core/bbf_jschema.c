@@ -1,7 +1,6 @@
 /* Host-side JSON Schema validator (native contract 1.5.0, PH03-CR-002 I01). Owner: A-CORE. See bbf_jschema.h. */
 #include "bbf_jschema.h"
 #include "bbf/bbf_platform.h"
-#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -431,7 +430,14 @@ static int fail(vctx *c, const char *path, const char *what) {
     return 0;
 }
 static double num(const bj_val *v) { return strtod(v->s, NULL); }
-static int is_int(const bj_val *v) { double d; if (v->type != BJ_NUM) return 0; d = num(v); return isfinite(d) && floor(d) == d; }
+static int is_int(const bj_val *v) {   /* no libm: |d| >= 2^53 is always integral; below, an exact int64 round trip */
+    double d;
+    if (v->type != BJ_NUM) return 0;
+    d = num(v);
+    if (d != d || d > 1.7e308 || d < -1.7e308) return 0;
+    if (d >= 9007199254740992.0 || d <= -9007199254740992.0) return 1;
+    return (double)(long long)d == d;
+}
 static int deq(const bj_val *a, const bj_val *b) {
     int ta = a->type == BJ_TRUE || a->type == BJ_FALSE ? 100 + a->type : a->type, tb = b->type == BJ_TRUE || b->type == BJ_FALSE ? 100 + b->type : b->type;
     if (ta != tb) return 0;

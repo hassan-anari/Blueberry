@@ -1,6 +1,6 @@
 # PH06-I-QA01 — Independent Subtitle acceptance — HANDOFF
 
-Status: **IN PROGRESS — tooling complete, Windows QA run pending.** Draft PR #57 (`phase06/qa-subtitle` → `phase06/subtitle`).
+Status: **COMPLETE — FINAL-QA-VERDICT: NOT ACCEPTED (changes required: F1 Critical, F2/F3 Major; see REVIEW.md).** Draft PR #57 (`phase06/qa-subtitle` → `phase06/subtitle`).
 Checkpoint parent: `79617683ec3dac8fc27cbe37d0d95bb956f733e9` (remote HEAD at the start of this continuation session).
 
 ## Frozen inputs
@@ -48,10 +48,20 @@ Added (missing pieces, committed before any execution):
   native suite, forward plan, reverse seek run, clean System32-only environment, real package manager) and `check`
   (Linux, hash-pinned contract toolchain).
 
+## Executed (authoritative)
+QA source `883e36aa12895a2b03358e4ab054f1f69d9c1739`, run https://github.com/hassan-anari/Blueberry/actions/runs/48389180892
+(Windows artifact 16326578864, report artifact 16329395910; hashes in REVIEW.md §3). 869/869 cases, 2 143 PASS / 15 FAIL /
+42 INFO checks; native suite 22 PASS / 0 FAIL; package manager 31/32; seek 600/600; clean environment PASS.
+Committed evidence: `evidence/run-48389180892/` (native, package manager, artifact verification, non-PASS report lines,
+reproducers for F1–F3, hashes of the full report and contact sheets).
+
+Bring-up runs (QA-tooling fixes only, module untouched): 48386004716 (verifier formatting), 48386941456 (host stale
+outputs before cancel runs, package-manager trust is per-session runtime state, C26/T_wrap fixtures). Checker fixes
+were validated locally against the downloaded run outputs before pushing.
+
 ## Pending
-1. Run `phase06-qa-subtitle` on the tooling checkpoint; fix QA-tooling defects only (never the module).
-2. Visual review of the contact sheets (Persian joining, ZWNJ, diacritics, bidi, digits, wrap, safe area).
-3. REVIEW.md with every result (PASS/FAIL/INFO/NOT RUN), findings, FINAL-QA-VERDICT; PR #57 body.
+Nothing for PH06-I-QA01. Owner decisions: F1–F8 remediation by I-SUBTITLE on a new executable SHA + author run; then
+re-run this workflow (update `EXPECT` in `tools/qa_artifacts.py` and `REVIEWED_RUN`/`REVIEWED_ARTIFACT` in the workflow).
 
 ## Commands
 ```
@@ -67,8 +77,10 @@ python qa/phase06/subtitle/tools/qa_check.py qa-cases qa-out --rev qa-out-rev --
 |---|---|---|
 | 1 | `7192105` | scaffold |
 | 2 | `7961768` | host, cases, JCS, PNG reader (recovered this session) |
-| 3 | (this commit; see PR #57) | remaining tooling + workflow, C34 fix, handoff |
+| 3 | `1c8d7c4`, `bd6f0be` | remaining tooling + workflow, C34 fix, handoff |
+| 4 | `1a28d87`, `9cbcc6a`, `883e36a` | QA-tooling fixes from bring-up runs (authoritative QA source `883e36a`) |
+| 5 | (this commit; see PR #57) | REVIEW.md with FINAL-QA-VERDICT, evidence, handoff (docs/evidence only) |
 
 ## Exact next action
-Trigger `phase06-qa-subtitle` (workflow_dispatch or push) on the remote head of `phase06/qa-subtitle`; download both
-artifacts; run/iterate `qa_check.py`; write REVIEW.md.
+Owner: review REVIEW.md findings; I-SUBTITLE: fix F1–F5 (F6–F8 as decided) on `phase06/subtitle`; QA: re-run
+`phase06-qa-subtitle` against the new artifact. PR #57 stays Draft; no merge.

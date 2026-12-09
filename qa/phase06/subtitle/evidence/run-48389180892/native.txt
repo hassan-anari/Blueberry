@@ -1,0 +1,33 @@
+PASS N01   entry/descriptor: ABI 1 only, size, id, version, provides, core 1..1, all functions — load=1 refuse(0|2|~0)=1 abi=1 size=96 (MSVC sizeof 96, min 96) id=bb.subtitle version=1.0.0 provides=subtitle@1 requires=''
+PASS N02   create(): host ABI 2 / short host table / core API 2 / NULL out refused; valid create; second instance refused — abi2=-7 short=-7 core2=-7 nullout=-1 create=0 second=-11 (subtitle module already instantiated in this process)
+PASS N03   query(): subtitle@1 table abi/size (BBF_ENGINE_V1_MIN_SIZE) and functions; other capabilities NULL — abi=1 size=32 min=32 sizeof=32
+PASS N04   describe(): owned result counted in active_work/resources until free_mem; NULL arguments refused — rc=0 held aw=1 open_handles=1 bytes=600 threads=0 after free aw=0 null-out=-1 null-inst=-1 (out cleared=1)
+PASS N05   run(): NULL request / NULL out / negative or NULL paths / foreign instance refused; NULL err buffer accepted — null-req=-1 (out cleared=1) null-out=-1 npaths<0=-1 paths-NULL=-1 foreign=-11 err-NULL=0
+PASS N06   free_mem(NULL / foreign / double) ignored; accounting exact — held=2 open_handles=2 bytes=1028 after bad frees=2 final=0
+PASS N07   destroy() with unreleased results is refused and the instance stays usable — run after refused destroy rc=0
+PASS N08a  progress stages reported; host cancel flag at every stage -> BBF_CANCELLED, nothing under the final name, no temp left — R01_base stages=[render_preview,layout,encode,done] render_preview->BBF_CANCELLED(file=0,part=0,0.0ms) layout->BBF_CANCELLED(file=0,part=0,2.0ms) encode->BBF_CANCELLED(file=0,part=0,29.0ms) done->BBF_OK(file=1,part=0,0.0ms) | preset flag -> BBF_CANCELLED
+PASS N08b  progress stages reported; host cancel flag at every stage -> BBF_CANCELLED, nothing under the final name, no temp left — C01_news stages=[compose,verify,compose,done] compose->BBF_CANCELLED(file=-1,part=0,0.2ms) verify->BBF_CANCELLED(file=-1,part=0,0.1ms) compose->BBF_CANCELLED(file=-1,part=0,0.2ms) done->BBF_OK(file=-1,part=0,0.0ms) | preset flag -> BBF_CANCELLED
+PASS N08c  progress stages reported; host cancel flag at every stage -> BBF_CANCELLED, nothing under the final name, no temp left — X_srt_base stages=[export_srt,write] export_srt->BBF_CANCELLED(file=0,part=0,0.0ms) write->BBF_CANCELLED(file=0,part=0,0.2ms) | preset flag -> BBF_CANCELLED
+PASS N08d  progress stages reported; host cancel flag at every stage -> BBF_CANCELLED, nothing under the final name, no temp left — X_vtt_base stages=[export_vtt,write] export_vtt->BBF_CANCELLED(file=0,part=0,0.0ms) write->BBF_CANCELLED(file=0,part=0,0.2ms) | preset flag -> BBF_CANCELLED
+PASS N08e  progress stages reported; host cancel flag at every stage -> BBF_CANCELLED, nothing under the final name, no temp left — I01_utf8 stages=[import_srt] import_srt->BBF_CANCELLED(file=1,part=0,0.1ms) | preset flag -> BBF_CANCELLED
+PASS N09a  cancel_all() from another thread during a 30 000-word compose — rc=1 BBF_CANCELLED, returned 105.4 ms after cancel_all (call 138.5 ms; uncancelled compose 284.4 ms rc=0)
+INFO N09b  cancel_all() during a 4096x4096 preview (rendering phase) — uncancelled 1340.8 ms rc=0; with cancel_all at +446 ms: rc=1 BBF_CANCELLED, returned 515.5 ms after cancel_all (call 962.2 ms), file=0
+PASS N09c  deadline_ms=1 on a 4096x4096 preview -> BBF_E_TIMEOUT, no output — rc=-21 BBF_E_TIMEOUT after 1005.8 ms (deadline overshoot 1004.8 ms; uncancelled render 1340.8 ms)
+PASS N09d  deadline_ms=5 on a 30 000-word compose -> BBF_E_TIMEOUT — rc=-21 BBF_E_TIMEOUT after 129.9 ms
+PASS N10   4 host threads x 15 previews of different documents: all OK, bytes identical to serial renders — errors=0 identical=4/4 wall 1058 ms (60 renders); active_work=0; threads 2->2
+PASS N11   a cancelled call does not affect concurrent calls — others errors=0 identical=4/4; cancelled rc=1 file=0
+PASS N12   cancel_all() cancels the calls in flight; calls started afterwards run normally — cancelled 4/4 in-flight composes; next call rc=0; active_work=0
+PASS N13   no module-owned threads; idle resources report zero — threads 2->2 resources{threads=0 handles=0 bytes=0 rendering=0}
+PASS N14   200 previews (1080x1920) in one instance: private bytes and handles plateau — private 7.68 MB (after 20) -> 7.78 MB (after 200); handles 64 -> 64; mean 34.0 ms max 47.3 ms
+PASS N15   destroy + FreeLibrary: module image unmapped — active_work before destroy=0, GetModuleHandle after FreeLibrary=0000000000000000
+PASS N16   25 load/create/compose/preview/export/import/destroy/FreeLibrary cycles — failures=0 identical frames=1; after 5 cycles private 8.09 MB handles 79 threads 3 -> after 25: 8.07 MB, 79, 3 (process start 0.60 MB)
+INFO L01   R01_base — n=60 first 33.55 ms; sorted: p50 32.98 p95 38.39 max 47.35 ms; mean(excl. first) 33.95 ms
+INFO L01   T_wrap_1920x1080_bottom_center — n=60 first 43.98 ms; sorted: p50 43.95 p95 53.94 max 59.51 ms; mean(excl. first) 45.37 ms
+INFO L01   M_bb.karaoke_1500000 — n=60 first 34.72 ms; sorted: p50 34.72 p95 41.48 max 43.22 ms; mean(excl. first) 35.47 ms
+INFO L01   M_bb.neon-glow_1500000 — n=30 first 43.41 ms; sorted: p50 36.92 p95 43.98 max 44.60 ms; mean(excl. first) 38.16 ms
+INFO L01   C01_news — n=100 first 0.43 ms; sorted: p50 0.22 p95 0.29 max 0.43 ms; mean(excl. first) 0.23 ms
+INFO L01   C34_30000_words — n=5 first 274.25 ms; sorted: p50 271.10 p95 293.56 max 293.56 ms; mean(excl. first) 276.73 ms
+INFO L01   X_ass_base — n=100 first 0.90 ms; sorted: p50 0.42 p95 0.64 max 0.90 ms; mean(excl. first) 0.45 ms
+INFO L01   I01_utf8 — n=100 first 0.20 ms; sorted: p50 0.03 p95 0.06 max 0.20 ms; mean(excl. first) 0.04 ms
+INFO L02   module load+create and process memory — load+create 0.38 ms; private 3.28 -> 4.19 MB, peak WS 140.08 MB, threads 3
+native: 22 PASS, 0 FAIL, 10 INFO; host log lines 30 (warnings 3)

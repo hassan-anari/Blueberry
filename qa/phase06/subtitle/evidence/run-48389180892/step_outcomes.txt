@@ -1,0 +1,6 @@
+native=success
+plan=success
+reverse=success
+clean=success
+pm_build=success
+pm=failure

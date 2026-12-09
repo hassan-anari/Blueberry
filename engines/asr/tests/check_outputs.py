@@ -11,7 +11,8 @@ Checks (ids continue the selftest numbering; each one is PASS/FAIL in the report
   T01  transcript structure: unique ids, words in segment, start<=end, monotonic, segment text contains words in order
   T02  Persian text: NFC, no C0/C1 controls, no bidi controls, Persian-script dominant, ZWNJ only between letters,
        Arabic yeh/kaf (U+064A/U+0643) absent, digits of one script per number token
-  T03  pull-pattern invariance: full / random / tiny / unknown-total / concurrent / repeated outputs identical to p01
+  T03  pull-pattern invariance: full / random / tiny / unknown-total / total-hint longer+shorter / concurrent /
+       repeated outputs identical to p01
   T04  media-relative timing: p04 (start_us 5 s) == p01 + 5 000 000 us exactly, text identical
   T05  silence -> no words; empty stream -> no segments; word_timing none -> segments only, no words
   T06  model switching: engine.package_id follows the request; returning to v1.5 reproduces the warm v1.5 output
@@ -198,7 +199,7 @@ def main():
 
     base = tr.get("p01_full")
     same = {}
-    for n in ("p01_warm", "p02_random", "p03_tiny", "p05_unknown_total", "l03_repeat1", "l03_repeat9", "l04_conc_a", "l04_conc_b", "l02_v15_again"):
+    for n in ("p01_warm", "p02_random", "p03_tiny", "p05_unknown_total", "p13_hint_longer", "p14_hint_shorter", "l03_repeat1", "l03_repeat9", "l04_conc_a", "l04_conc_b", "l02_v15_again"):
         if n in outs:
             same[n] = n in tr and base is not None and words(tr[n]) == words(base) and segs(tr[n]) == segs(base)
     rec("T03", "pull pattern / repetition / concurrency invariance (identical text and timing to p01)", same and all(same.values()),

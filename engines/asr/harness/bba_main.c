@@ -348,6 +348,22 @@ static int selftest(const char *packages, const char *clip_path, int long_min, i
     save("p05_unknown_total", r.out);
     record("P05", "unknown length (total_frames -1 / null)", r.rc == 0 && src_clean(&s), "rc=%d", r.rc);
     freeout(&h, &r);
+    /* PH06-H01-CONT: total_frames is a host progress HINT (Media PR #39 §6.6: duration-derived), not a promise. A
+     * stream that ends before (P13) or runs past (P14) the declared length is decoded exactly as delivered. */
+    bba_source_init(&s, SRC_WAV, clip, n, n, 1, 0);
+    s.pcm.total_frames = n + 32000;
+    r = run_src(&h, M_V15, "fa", "preferred", &s, NULL);
+    save("p13_hint_longer", r.out);
+    record("P13", "declared total_frames 2 s longer than the stream (hint) -> OK, decoded as delivered", r.rc == 0 && src_clean(&s),
+           "rc=%d declared=%lld delivered=%lld", r.rc, (long long)(n + 32000), (long long)n);
+    freeout(&h, &r);
+    bba_source_init(&s, SRC_WAV, clip, n, n, 1, 0);
+    s.pcm.total_frames = n - 32000;
+    r = run_src(&h, M_V15, "fa", "preferred", &s, NULL);
+    save("p14_hint_shorter", r.out);
+    record("P14", "declared total_frames 2 s shorter than the stream (hint) -> OK, nothing dropped", r.rc == 0 && src_clean(&s),
+           "rc=%d declared=%lld delivered=%lld", r.rc, (long long)(n - 32000), (long long)n);
+    freeout(&h, &r);
     bba_source_init(&s, SRC_WAV, clip, n, n / 2, 1, 0);
     s.error_at = n / 4;
     s.error_status = BBF_E_IO;

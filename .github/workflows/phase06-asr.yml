@@ -46,7 +46,7 @@ jobs:
         with:
           path: fxcache
           key: asr-fx-${{ hashFiles('engines/asr/bench/prepare.py') }}
-      - name: Prepare fixtures (PR #7 prepare.py, unmodified)
+      - name: "Prepare fixtures (PR #7 prepare.py, unmodified)"
         run: python engines/asr/bench/prepare.py --out fx --cache fxcache --ffmpeg ffmpeg --sets "$BENCH_SETS"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
         with:
@@ -105,6 +105,8 @@ jobs:
           rustc -Vv | Tee-Object -Append evidence/toolchain.txt; cargo -V | Tee-Object -Append evidence/toolchain.txt
       - name: tinyasr source at the frozen revision (sparse, no model blobs)
         shell: bash
+        env:
+          MSYS_NO_PATHCONV: "1"   # Git-for-Windows bash would rewrite the sparse-checkout patterns ('/src/' ...)
         run: set -o pipefail; bash engines/asr/scripts/fetch_tinyasr.sh | tee evidence/tinyasr_fetch.txt
       - name: Build bb_asr.dll (release, static CRT, --locked) + Rust unit tests
         env:
@@ -177,7 +179,7 @@ jobs:
         with:
           name: asr-fixtures
           path: fx
-      - name: Selftest (42 cases, real models, synthetic host PCM sources; 30 min long-form, 5 cold cycles)
+      - name: Selftest (44 cases, real models, synthetic host PCM sources; 30 min long-form, 5 cold cycles)
         run: |
           $clip = (Get-Content fx/fleurs_core.ref.jsonl -TotalCount 1 | ConvertFrom-Json).wav
           $clip = Join-Path (Resolve-Path fx) $clip
@@ -188,7 +190,7 @@ jobs:
           Copy-Item selftest/results.json evidence/selftest_results.json
           Compress-Archive -Path selftest/out/* -DestinationPath evidence/selftest_outputs.zip
           if ($rc -ne 0) { throw "selftest failed (rc=$rc)" }
-          if (-not (Select-String -Path evidence/selftest.txt -Pattern "selftest: 42 PASS, 0 FAIL" -Quiet)) { throw "selftest did not report 42 PASS, 0 FAIL" }
+          if (-not (Select-String -Path evidence/selftest.txt -Pattern "selftest: 44 PASS, 0 FAIL" -Quiet)) { throw "selftest did not report 44 PASS, 0 FAIL" }
       - name: Contract validation + cross-output invariants of every selftest output
         run: |
           python engines/asr/tests/check_outputs.py --out selftest --report evidence/check_outputs.json 2>&1 | Tee-Object evidence/check_outputs.txt
@@ -236,7 +238,7 @@ jobs:
               if ($LASTEXITCODE -ne 0) { throw "bench $m $s had failed files" }
             }
           }
-      - name: Score (PR #7 scorer, unmodified) + comparison with the frozen PR #7 evidence (gate abs(dWER) <= 0.01)
+      - name: "Score (PR #7 scorer, unmodified) + comparison with the frozen PR #7 evidence (gate abs(dWER) <= 0.01)"
         run: |
           python engines/asr/bench/score.py --fixtures fx --runs runs --out evidence/bench_results.json --md evidence/bench_results.md --env "CI-Win windows-2025 asr@1 module"
           if ($LASTEXITCODE -ne 0) { throw "scoring failed" }
@@ -252,7 +254,8 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force artifact | Out-Null
           if (Test-Path dist/packages/module.asr) { Copy-Item -Recurse dist/packages/module.asr artifact/ }
-          Get-ChildItem out -Filter *.exe | Copy-Item -Destination artifact/
+          if (Test-Path out) { Get-ChildItem out -Filter *.exe | Copy-Item -Destination artifact/ }
+          if (Test-Path engines/asr/target/release/bb_asr.dll) { Copy-Item engines/asr/target/release/bb_asr.dll artifact/ }
           foreach ($f in "dist/SIZES.json","dist/SHA256SUMS.txt","dist/test-trust.json","engines/asr/packaging/models.lock.json") { if (Test-Path $f) { Copy-Item $f artifact/ } }
           "Blueberry asr@1 engine (PH06-H01) Windows x64 TEST artifact from $env:BB_SHA. Test-signed (test-* keys, refused by production builds). GPL-3.0-or-later (tinyasr). Model weights are NOT included and must not be redistributed (G11). Not for release." | Out-File artifact/README.txt -Encoding utf8
           if (Get-ChildItem -Recurse artifact -Include *.tzf,*.tzf.gz,*.onnx,*.onnx.gz) { throw "model weight in the test artifact" }

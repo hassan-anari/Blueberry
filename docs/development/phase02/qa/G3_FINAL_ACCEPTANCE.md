@@ -38,6 +38,20 @@ Reviewed: PR #28 head `49f7c086103a748930dc3f5b196c99992582821f` (docs-only over
   997 frames, 21/21 screenshots, 9/9 UIA walks. `--status`: probe mode, storage/settings/packages `BBF_E_ARG`, update unavailable.
 - Imports (release exe): system DLLs + api-ms-win-crt sets + `WINHTTP.dll` (positive gate). No `LoadLibraryW` (0005).
 
+### 2.1 Owner-side evidence on `b9f91f3` (reported 2026-12-09, recorded as given; not re-run by E)
+
+- **Fresh profile:** startup succeeds, every service `BBF_OK` including Packages and Update; startup 61.651 ms; no network access.
+  Consistent with the CI GUI smoke on a fresh runner profile.
+- **Existing (original) profile — compatibility finding N-13:** Packages `BBF_E_FORMAT`, therefore Update `BBF_E_UNAVAILABLE`
+  (update opens only with a package manager). Existing data reported untouched. The behaviour is fail-closed and truthful
+  (no JSON fallback, no rewrite, run not quarantined because only `BBF_E_INCOMPATIBLE` quarantines), but a profile created by an
+  earlier engineering build no longer opens its package registry. Root cause not determined by E (no copy of the profile);
+  classification needs the `packages/` listing (`packages.db`, `-wal`, `registry.json`, staging) and the startup log line from D's open.
+- **Manual checks reported passed (qualitative):** settings persistence, Persian text editing, accessibility (qualitative), idle
+  performance; RAM ≈ 45 MB. These are recorded as owner observations. They narrow but do not close A-1/A-2: the frozen BB-CORE-004
+  and BB-CORE-013 texts need the itemised matrix (IME/half-space/clipboard/undo; Narrator, high contrast, 100–200 % DPI, and the
+  documented screen-reader gaps + release decision), see §7.
+
 ## 3. CR-004 review (declarations and implementation)
 
 | Item | Result | Evidence |
@@ -125,6 +139,8 @@ calls the entry point. This is an incomplete current-phase acceptance item, not 
 - A-5 BB-CORE-001 clean-machine launch NOT RUN; TD-F32/F-33 mandatory pre-release gate NOT RUN.
 
 **Minimum owner-side manual tests** (on the exact ZIP `ff50c33a…`, physical Windows 10 22H2 and 11 x64, record build SHA):
+Owner reported (§2.1) settings persistence, Persian editing, qualitative accessibility and idle performance as passed; record the
+itemised results below against those reports rather than repeating them.
 1. M-IME (CORE-004): Persian (standard) keyboard + one TSF composition IME in a LIB-01 multi-line field: mixed FA/EN selection and caret,
    copy/paste, undo/redo, ZWNJ half-space, composition commit/cancel, reconversion; screenshot each.
 2. M-A11Y (CORE-013): keyboard-only walk with Narrator on HOME-01, SET-01, SET-02, SET-05, LIB-01, Job Center; High Contrast on;
@@ -150,6 +166,7 @@ Blocking (implementation): **none**. Blocking (full acceptance): A-1..A-5.
 | N-12 | P3 | A/D | Host trust gate calls pm outside the UI serialiser; UI service state is a process singleton (one `bbf_ui` per process) | Latent in Phase 02; route through one pm owner before native packages ship; document singleton |
 | N-1/N-2 | P3 | D | carried | open |
 | N-4 | — | C | carried | C decides |
+| N-13 | P2 | D (A for composition) | Existing engineering profile: Packages `BBF_E_FORMAT` -> Update unavailable on `b9f91f3` (owner, §2.1); fresh profile all OK. Fail-closed, data untouched, but no migration path from that profile and no user-facing recovery guidance | D to classify from the profile's `packages/` contents and log; migrate/verify it, or state the unsupported pre-release format explicitly in the UI and docs. Not an implementation blocker for the engineering candidate (pre-release profiles carry no compatibility promise); resolve before any user-facing build (BB-CORE-010/017) |
 | L-1 | info | — | Local Linux (non-authoritative): test_file hard-link sandbox artifact; test_ui_shell/overlay/idle time out under -j6 software rendering. Windows authoritative runs pass | none |
 
 ## 9. Design tokens (DEC-021) — exact minimal revision
@@ -188,7 +205,19 @@ is reused; a normal matrix (release, debug-asserts, stubs) runs on `5d36b15`: se
 
 ## 11. CI on the QA review candidate
 
-(filled in below)
+Run **48192689405** (`workflow_dispatch`, ref `review/e-qa-g3-final`, head `5d36b152448b1040b02a36d36e1b01a2abc8276f`, heavy=false): **success**.
+
+| Job | id | Conclusion | CTest | Notes |
+|---|---|---|---|---|
+| release | 147924326636 | success | 98/98 passed, 0 skipped | qa_g3: probe 6/0, compose 8/0, incompat 5/0, g3_all 3/0; JC-09 PASS (117 591 cancel calls during 500 submits); self-test 983 frames, 21/21 screenshots, 9/9 UIA walks; no `LoadLibraryW` import; WinHTTP import present |
+| debug-asserts | 147924326902 | success | 98/98 passed, 0 skipped | qa_g3 same 22/0; JC-09 PASS (284 747 during); self-test 997 frames, 21/21, 9/9 |
+| stubs | 147924326870 | success | 52 total = **44 passed + 8 skipped** | skipped: qa_crypto (UNAVAILABLE-BY-CONFIG); qa_storage, qa_settings, qa_packages, qa_ui, qa_storage_mp, qa_registry_real, qa_g3 (BLOCKED-by-config, exit 79). JC-09 PASS (65 948 during); skips are not passes |
+
+Artifacts: release `blueberry-ph02-win64-5d36b152448b` id 16232900645 (`sha256:cfc8e6d6…2ec9`), ZIP SHA-256
+`b1e0f6467be433bde077875f3db0d4d1a7aaba36ffb83860890cb159217ad95a`; evidence debug-asserts 16233690911, stubs 16231444537.
+`--status` probe output identical in shape to 48187909736 (storage/settings/packages `BBF_E_ARG` in probe mode, network none).
+The review ZIP is QA evidence only; the candidate artifact remains `b9f91f3` / 48187909736 (`ff50c33a…d7a2`).
+Heavy soak not re-run: executable sources unchanged from `b9f91f3`; heavy 48187909736 (300/300) stands.
 
 ## 12. Minimal actions before closure
 

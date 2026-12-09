@@ -1,0 +1,254 @@
+/* N-12 (Phase 03): the single package-manager owner. Owner: D-PACKAGES.
+ *
+ * G3 finding N-12: the host trust gate (A's bbf_pkg_trust_gate adapter -> bbf_pkg_native_entry / bbf_pkg_active)
+ * called the package manager outside the UI serialiser, so a gate call on the main thread could interleave with an
+ * install/remove running in a host job. The contract said "one thread at a time" but nothing enforced it.
+ * Now the package manager enforces it itself: every public entry point that takes a bbf_pkgmgr runs under that
+ * manager's owner (one owner lock for the process, a per-manager owner token):
+ *   - re-entrant on the owning thread (internal calls between public functions are free);
+ *   - other threads WAIT for their turn (host jobs, UI jobs);
+ *   - the MAIN thread NEVER waits: a contended call returns BBF_E_BUSY (bbf_pkg_active: 0, i.e. "not active", the
+ *     predicate's fail-closed value; the gate's package_state maps it to NOT_INSTALLED until the job finishes and a
+ *     native load is refused with BBF_E_BUSY, so the user can retry; nothing is half-read);
+ *   - bbf_pkg_close takes ownership (waits), retires the handle under the lock and wakes every waiter, which then
+ *     sees a dead handle (BBF_E_ARG) instead of touching freed memory.
+ * The UI serialiser (B, src/ui/bb_services.c) keeps working unchanged: it orders UI calls among themselves, D's owner
+ * orders everything (UI, gate, updater) per manager. Lock order is always UI mutex -> D owner -> storage, and D never
+ * waits for the UI mutex, so no cycle exists. The updater's entry points that use the manager take the same owner. */
+#include "pkg_internal.h"
+#include <string.h>
+
+#if defined(_MSC_VER)
+#define PKG_TLS __declspec(thread)
+#else
+#define PKG_TLS __thread
+#endif
+static PKG_TLS char t_me;   /* its address is this thread's owner token */
+static bbf_mutex *g_mu;
+static bbf_cond *g_cv;
+
+void pkg_owner_init(void) {   /* first bbf_pkg_open (owner thread, before any manager can be shared) */
+    if (!g_mu) { g_mu = bbf_mutex_new(); g_cv = bbf_cond_new(); }
+}
+
+static int enter_mode(bbf_pkgmgr *pm, int wait, bbf_error *err) {
+    if (!g_mu || !g_cv) return BBF_OK;   /* no manager was ever opened: nothing to serialise */
+    bbf_mutex_lock(g_mu);
+    for (;;) {
+        if (!pkg_handle_live(pm)) { bbf_mutex_unlock(g_mu); return bbf_err(err, BBF_E_ARG, "pkg", "package manager closed"); }
+        if (pm->own_tok == &t_me) { pm->own_depth++; bbf_mutex_unlock(g_mu); return BBF_OK; }
+        if (!pm->own_tok) break;
+        if (!wait) {
+            bbf_mutex_unlock(g_mu);
+            return bbf_err(err, BBF_E_BUSY, "pkg", "the package manager is busy with another operation (the main thread never waits; retry)");
+        }
+        bbf_cond_wait(g_cv, g_mu, 1000);
+    }
+    pm->own_tok = &t_me;
+    pm->own_depth = 1;
+    bbf_mutex_unlock(g_mu);
+    return BBF_OK;
+}
+int pkg_owner_enter(bbf_pkgmgr *pm, bbf_error *err) { return enter_mode(pm, !bbf_thread_is_main(), err); }
+int pkg_owner_enter_wait(bbf_pkgmgr *pm, bbf_error *err) { return enter_mode(pm, 1, err); }
+void pkg_owner_leave(bbf_pkgmgr *pm) {
+    if (!g_mu) return;
+    bbf_mutex_lock(g_mu);
+    if (pkg_handle_live(pm) && pm->own_tok == &t_me && --pm->own_depth <= 0) { pm->own_tok = NULL; pm->own_depth = 0; bbf_cond_broadcast(g_cv); }
+    bbf_mutex_unlock(g_mu);
+}
+void pkg_owner_close(bbf_pkgmgr *pm) {
+    bbf_error e;
+    enter_mode(pm, 1, &e);
+    if (!g_mu) { pkg_live_del(pm); return; }
+    bbf_mutex_lock(g_mu);
+    pkg_live_del(pm);
+    bbf_cond_broadcast(g_cv);
+    bbf_mutex_unlock(g_mu);
+}
+
+#ifdef BBF_PKG_TEST_TRUST
+void bbf_pkg__test_hold_owner(bbf_pkgmgr *pm, volatile int *release, volatile int *held) {
+    bbf_error e;
+    if (enter_mode(pm, 1, &e) != BBF_OK) { if (held) *held = -1; return; }
+    if (held) *held = 1;
+    while (release && !*release) bbf_sleep_ms(2);
+    pkg_owner_leave(pm);
+    if (held) *held = 2;
+}
+#endif
+
+/* ------------------------------------------------------------------ public entry points under the owner */
+
+int bbf_pkg_trust_add(bbf_pkgmgr *pm, const char *key_id, const char *pub_hex, const char *allow, bbf_error *err) {
+    int r;
+    if (!pkg_handle_live(pm)) return pkg_u_trust_add(pm, key_id, pub_hex, allow, err);
+    if (pkg_owner_enter(pm, err) != BBF_OK) return BBF_E_BUSY;
+    r = pkg_u_trust_add(pm, key_id, pub_hex, allow, err);
+    pkg_owner_leave(pm);
+    return r;
+}
+
+int bbf_pkg_trust_count(bbf_pkgmgr *pm) {
+    int r;
+    if (!pkg_handle_live(pm)) return pkg_u_trust_count(pm);
+    if (pkg_owner_enter(pm, NULL) != BBF_OK) return BBF_E_BUSY;
+    r = pkg_u_trust_count(pm);
+    pkg_owner_leave(pm);
+    return r;
+}
+
+int bbf_pkg_catalog_fetch(bbf_pkgmgr *pm, const char *url, bbf_error *err) {
+    int r;
+    if (!pkg_handle_live(pm)) return pkg_u_catalog_fetch(pm, url, err);
+    if (pkg_owner_enter(pm, err) != BBF_OK) return BBF_E_BUSY;
+    r = pkg_u_catalog_fetch(pm, url, err);
+    pkg_owner_leave(pm);
+    return r;
+}
+
+int bbf_pkg_catalog_load_cached(bbf_pkgmgr *pm, bbf_error *err) {
+    int r;
+    if (!pkg_handle_live(pm)) return pkg_u_catalog_load_cached(pm, err);
+    if (pkg_owner_enter(pm, err) != BBF_OK) return BBF_E_BUSY;
+    r = pkg_u_catalog_load_cached(pm, err);
+    pkg_owner_leave(pm);
+    return r;
+}
+
+char *bbf_pkg_catalog_json(bbf_pkgmgr *pm, bbf_error *err) {
+    char *r;
+    if (!pkg_handle_live(pm)) return pkg_u_catalog_json(pm, err);
+    if (pkg_owner_enter(pm, err) != BBF_OK) return NULL;
+    r = pkg_u_catalog_json(pm, err);
+    pkg_owner_leave(pm);
+    return r;
+}
+
+int bbf_pkg_plan(bbf_pkgmgr *pm, const char *id, const char *constraint, char **plan_json, bbf_error *err) {
+    int r;
+    if (!pkg_handle_live(pm)) return pkg_u_plan(pm, id, constraint, plan_json, err);
+    if (pkg_owner_enter(pm, err) != BBF_OK) return BBF_E_BUSY;
+    r = pkg_u_plan(pm, id, constraint, plan_json, err);
+    pkg_owner_leave(pm);
+    return r;
+}
+
+int bbf_pkg_install(bbf_pkgmgr *pm, const char *id, const char *constraint, const bbf_progress *pr, bbf_error *err) {
+    int r;
+    if (!pkg_handle_live(pm)) return pkg_u_install(pm, id, constraint, pr, err);
+    if (pkg_owner_enter(pm, err) != BBF_OK) return BBF_E_BUSY;
+    r = pkg_u_install(pm, id, constraint, pr, err);
+    pkg_owner_leave(pm);
+    return r;
+}
+
+int bbf_pkg_import(bbf_pkgmgr *pm, const char *dir, const char *id, const char *version, const bbf_progress *pr, bbf_error *err) {
+    int r;
+    if (!pkg_handle_live(pm)) return pkg_u_import(pm, dir, id, version, pr, err);
+    if (pkg_owner_enter(pm, err) != BBF_OK) return BBF_E_BUSY;
+    r = pkg_u_import(pm, dir, id, version, pr, err);
+    pkg_owner_leave(pm);
+    return r;
+}
+
+int bbf_pkg_remove(bbf_pkgmgr *pm, const char *id, const char *version, int force, char *impact, size_t icap, bbf_error *err) {
+    int r;
+    if (!pkg_handle_live(pm)) return pkg_u_remove(pm, id, version, force, impact, icap, err);
+    if (pkg_owner_enter(pm, err) != BBF_OK) return BBF_E_BUSY;
+    r = pkg_u_remove(pm, id, version, force, impact, icap, err);
+    pkg_owner_leave(pm);
+    return r;
+}
+
+int bbf_pkg_rollback(bbf_pkgmgr *pm, const char *id, bbf_error *err) {
+    int r;
+    if (!pkg_handle_live(pm)) return pkg_u_rollback(pm, id, err);
+    if (pkg_owner_enter(pm, err) != BBF_OK) return BBF_E_BUSY;
+    r = pkg_u_rollback(pm, id, err);
+    pkg_owner_leave(pm);
+    return r;
+}
+
+int bbf_pkg_verify(bbf_pkgmgr *pm, const char *id, bbf_error *err) {
+    int r;
+    if (!pkg_handle_live(pm)) return pkg_u_verify(pm, id, err);
+    if (pkg_owner_enter(pm, err) != BBF_OK) return BBF_E_BUSY;
+    r = pkg_u_verify(pm, id, err);
+    pkg_owner_leave(pm);
+    return r;
+}
+
+int bbf_pkg_active(bbf_pkgmgr *pm, const char *id, char *version, size_t vcap, char *dir, size_t dcap) {
+    int r;
+    if (version && vcap) version[0] = 0;
+    if (dir && dcap) dir[0] = 0;
+    if (!pkg_handle_live(pm)) return pkg_u_active(pm, id, version, vcap, dir, dcap);
+    if (pkg_owner_enter(pm, NULL) != BBF_OK) return 0;
+    r = pkg_u_active(pm, id, version, vcap, dir, dcap);
+    pkg_owner_leave(pm);
+    return r;
+}
+
+char *bbf_pkg_list_json(bbf_pkgmgr *pm, bbf_error *err) {
+    char *r;
+    if (!pkg_handle_live(pm)) return pkg_u_list_json(pm, err);
+    if (pkg_owner_enter(pm, err) != BBF_OK) return NULL;
+    r = pkg_u_list_json(pm, err);
+    pkg_owner_leave(pm);
+    return r;
+}
+
+int bbf_pkg_provider(bbf_pkgmgr *pm, const char *cap_id, char *package_id, size_t cap) {
+    int r;
+    if (package_id && cap) package_id[0] = 0;
+    if (!pkg_handle_live(pm)) return pkg_u_provider(pm, cap_id, package_id, cap);
+    if (pkg_owner_enter(pm, NULL) != BBF_OK) return BBF_E_BUSY;
+    r = pkg_u_provider(pm, cap_id, package_id, cap);
+    pkg_owner_leave(pm);
+    return r;
+}
+
+int bbf_pkg_pin(bbf_pkgmgr *pm, const char *project_id, const char *id, const char *version, bbf_error *err) {
+    int r;
+    if (!pkg_handle_live(pm)) return pkg_u_pin(pm, project_id, id, version, err);
+    if (pkg_owner_enter(pm, err) != BBF_OK) return BBF_E_BUSY;
+    r = pkg_u_pin(pm, project_id, id, version, err);
+    pkg_owner_leave(pm);
+    return r;
+}
+
+void bbf_pkg_set_loaded_query(bbf_pkgmgr *pm, int (*is_loaded)(void *user, const char *id), void *user) {
+    if (!pkg_handle_live(pm)) { pkg_u_set_loaded_query(pm, is_loaded, user); return; }
+    if (pkg_owner_enter_wait(pm, NULL) != BBF_OK) return;
+    pkg_u_set_loaded_query(pm, is_loaded, user);
+    pkg_owner_leave(pm);
+}
+
+int bbf_pkg_native_entry(bbf_pkgmgr *pm, const char *id, char *dll_path, size_t cap, bbf_error *err) {
+    int r;
+    if (dll_path && cap && pkg_handle_live(pm)) dll_path[0] = 0;
+    if (!pkg_handle_live(pm)) return pkg_u_native_entry(pm, id, dll_path, cap, err);
+    if (pkg_owner_enter(pm, err) != BBF_OK) return BBF_E_BUSY;
+    r = pkg_u_native_entry(pm, id, dll_path, cap, err);
+    pkg_owner_leave(pm);
+    return r;
+}
+
+int bbf_pkg_bind_storage(bbf_pkgmgr *pm, const bbf_store_config *cfg, bbf_error *err) {
+    int r;
+    if (!pkg_handle_live(pm)) return pkg_u_bind_storage(pm, cfg, err);
+    if (pkg_owner_enter(pm, err) != BBF_OK) return BBF_E_BUSY;
+    r = pkg_u_bind_storage(pm, cfg, err);
+    pkg_owner_leave(pm);
+    return r;
+}
+
+int bbf_pkg_reconcile_pins(bbf_pkgmgr *pm, const char *pin_list_json, char **report_json, bbf_error *err) {
+    int r;
+    if (!pkg_handle_live(pm)) return pkg_u_reconcile_pins(pm, pin_list_json, report_json, err);
+    if (pkg_owner_enter(pm, err) != BBF_OK) return BBF_E_BUSY;
+    r = pkg_u_reconcile_pins(pm, pin_list_json, report_json, err);
+    pkg_owner_leave(pm);
+    return r;
+}

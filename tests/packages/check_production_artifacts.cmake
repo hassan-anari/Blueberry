@@ -1,7 +1,7 @@
 # F-04 artifact check (D-PACKAGES): the PRODUCTION package library and the staged executable must not contain the
 # fixture-trust code path; the test-trust library must (positive control, so an empty scan can never pass).
 # Invoked by CTest: cmake -DPROD_LIB=... -DTEST_LIB=... -DEXE=... -P check_production_artifacts.cmake
-set(_forbidden "TEST TRUST LIBRARY" "bbf_pkg__test_trust_add_ex" "bbf_pkg__test_set_free_bytes" "fixture key ids must start with")
+set(_forbidden "TEST TRUST LIBRARY" "bbf_pkg__test_trust_add_ex" "bbf_pkg__test_set_free_bytes" "fixture key ids must start with" "bb\\.test\\.work@1")
 set(_required_prod "runtime trust-root insertion is disabled in production builds")
 function(_scan file pattern out)
   file(STRINGS "${file}" _hits REGEX "${pattern}" LIMIT_COUNT 1)

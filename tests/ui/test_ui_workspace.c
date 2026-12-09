@@ -281,6 +281,7 @@ int main(void) {
     CHECK(bb_ws_dirty(sh));
     {
         int opens0 = g_opens;
+        char brand0[64];
         CHECK(tk_click(sh, "Open Studio Beta"));
         tk_frames(sh, 6);
         CHECK(bb_ws_confirm_open(sh));
@@ -292,6 +293,7 @@ int main(void) {
         CHECK_EQ_INT(g_opens, opens0);
         CHECK(!strcmp(g_ws.open_ws, WS_A));
         /* ---- 4b. QA-PH03-UI-01: a confirmed switch that FAILS keeps the drafts; Stay keeps them; retry succeeds */
+        snprintf(brand0, sizeof brand0, "%s", g_ws.open_brand);
         type_into(sh, bb_t(sh, "ws.brand_placeholder"), "Draft Brand");
         CHECK(tree_has(sh, "Half typed") && tree_has(sh, "Draft Brand"));
         g_open_fail = BBF_E_IO;
@@ -303,7 +305,7 @@ int main(void) {
         CHECK_EQ_INT(g_opens, opens0 + 1);            /* the service was asked once and refused */
         CHECK(bb_ws_confirm_open(sh));                /* dialog stays open with the error */
         CHECK(tree_has(sh, bb_t(sh, "ws.switch_failed")));
-        CHECK(!strcmp(g_ws.open_ws, WS_A) && !strcmp(g_ws.open_brand, BR_A1));   /* still workspace A */
+        CHECK(!strcmp(g_ws.open_ws, WS_A) && !strcmp(g_ws.open_brand, brand0));   /* still workspace A, same brand */
         CHECK(bb_ws_dirty(sh));
         CHECK(tree_has(sh, "Half typed"));            /* drafts preserved */
         CHECK(tree_has(sh, "Draft Brand"));
@@ -311,7 +313,7 @@ int main(void) {
         tk_frames(sh, 20);
         CHECK(!bb_ws_confirm_open(sh));
         CHECK(tree_has(sh, "Half typed") && tree_has(sh, "Draft Brand"));
-        CHECK(!tree_has(sh, bb_t(sh, "ws.switch_failed")));
+        CHECK(tree_has(sh, bb_t(sh, "ws.switch_failed")));   /* AUTH-03 keeps reporting the last failure until the next request */
         CHECK(tk_click(sh, "Open Studio Beta"));      /* retry, still failing: same outcome, no duplicate switch */
         tk_frames(sh, 6);
         CHECK(bb_ws_confirm_open(sh));

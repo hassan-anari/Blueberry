@@ -7,9 +7,9 @@ A-owned. Updated from remote PRs/handoffs at each A invocation. Exact SHAs live 
 | Gate | Status | Evidence |
 |---|---|---|
 | G0-BOOTSTRAP | **ACCEPTED** — E G0-GO + owner GO on `0b499421cc89db648535dce2583aa41826ffb998` (E CI [47943656034](https://github.com/hassan-anari/Blueberry/actions/runs/47943656034)) | executable source `b6e0efc1be17e76dab25fe748ec29d8b5767caf5`, Windows CI [47942131476](https://github.com/hassan-anari/Blueberry/actions/runs/47942131476) PASS; READY comment on PR #11 |
-| G1-WORKSTREAM | **IN PROGRESS** (activated 2026-12-08) | per-workstream PRs to `phase02/integration` |
-| G2-NATIVE-VISUAL | TODO | — |
-| G3-INTEGRATED | **CANDIDATE READY FOR REVIEW** (not accepted) — Draft PR #28 `phase02/final-candidate`; CR-004 pending E | [`G3_HANDOFF.md`](G3_HANDOFF.md) (31-row accounting, NOT RUN list, final CI) |
+| G1-WORKSTREAM | **INTEGRATED** | A #13/#26, C #15, D #16, QA #12/#25/#27 merged into `phase02/integration`; B #14 and QA #29 merged into `phase02/final-candidate` (Draft PR #28) |
+| G2-NATIVE-VISUAL | **FOLDED INTO G3** | UI PR #14 evidence on the final candidate (21/21 screenshots, 9/9 UIA walks, owner qualitative review); next-cycle polish in [NEXT_VERSION_UI_BACKLOG.md](NEXT_VERSION_UI_BACKLOG.md) |
+| G3-INTEGRATED | **ENGINEERING FOUNDATION ACCEPTED** (PH02-DEC-028); full frozen acceptance INCOMPLETE with owner-scheduled obligations ([register](PHASE02_DISPOSITION_REGISTER.md)); production release NOT authorized. E: CR-004 GO, engineering GO, full NO-GO. Closure candidate on Draft PR #28, awaiting owner merge approval | [`G3_HANDOFF.md`](G3_HANDOFF.md) (31-row accounting, NOT RUN list, final CI) |
 
 ## Umbrella
 

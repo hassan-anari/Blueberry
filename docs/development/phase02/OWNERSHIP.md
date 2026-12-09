@@ -74,3 +74,10 @@ Rules
 | Trust store, signature policy, manifests | D `src/packages/` | `bbf_pkg.h` | A (native entry verify), B (view) |
 | Settings/theme persistence | C `src/storage/` implements; schema/keys co-owned with B through A | `bbf_settings.h` | B, A |
 | Route registry and capability view model | B `src/ui/` implements | `bbf_ui.h` | A (composition) |
+
+## Cross-owner edits recorded at Phase 02 closure (2026-12-09)
+
+- A edited the B-owned `src/ui/bb_services.c/.h`, `bb_shell_packages.c`, `bb_shell.c`, `bb_shell_priv.h`, `bb_shell_stub.c`, `bbf_ui.c`, `bb_ui_state.c` and the i18n keys. These were minimal REQ-9 wiring edits under the owner's final-composition assignment, reviewed by E (G3_FINAL_ACCEPTANCE §3, §5).
+- A applied the coupled token pins in the same commit as the owner revision PH02-DEC-026: B-owned `src/ui/tools/bb_ui_gen.py` (`EXPECTED_TOKEN_REVISION`) and `tests/ui/test_ui_tokens.c` (revision string), and E-owned `docs/development/phase02/agents/E-QA/tools/g0_baseline_check.py` (new frozen hash; the historical `main@dc5f729` hash kept). These are exactly the lines G3_FINAL_ACCEPTANCE §9 named, and no other change was made to those owners' files.
+- The QA-owned `tests/acceptance/qa_cr002.c`, `qa_g3.c` and `docs/development/phase02/qa/G3_FINAL_ACCEPTANCE.md` entered through QA PR #29, with E's authored history preserved by a merge commit. A did not edit them.
+

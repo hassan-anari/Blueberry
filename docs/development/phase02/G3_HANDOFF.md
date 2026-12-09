@@ -1,5 +1,26 @@
 # Phase 02 — G3-INTEGRATED handoff (final composition candidate)
 
+## Closure (2026-12-09, PH02-DEC-028) — current state
+
+**Phase 02: Engineering foundation ACCEPTED. Full original frozen-requirement acceptance INCOMPLETE, with owner-approved scheduling of the remaining obligations (PH02-DEC-025, `PHASE02_DISPOSITION_REGISTER.md` r1). Production release NOT authorized.**
+
+- Independent E G3 verdicts (`qa/G3_FINAL_ACCEPTANCE.md`): CR-004 **GO**; integrated implementation **GO** as an engineering candidate; full frozen-requirement acceptance **NO-GO**, with the remaining obligations recorded.
+- Owner decisions on 2026-12-09:
+  - DEC-007: licensing deferred; no blanket licence; dependency notices preserved.
+  - DEC-008: Windows 11 x64 primary; Windows 10 22H2 x64 conditional on evidence; ARM64, x86, Linux and macOS outside V1.
+  - DEC-009: no paid signing; unsigned engineering EXE/ZIP; Ed25519 architecture kept; production trust empty.
+- Since `49f7c08`:
+  - QA PR #29 (`phase02/qa @ a786cf8`: deterministic JC-09, `qa_g3`, G3_FINAL_ACCEPTANCE.md) merged with a merge commit.
+  - DESIGN_TOKENS revision 0.3.1-dec021-icons with its coupled pins (DEC-026).
+  - N-6 report wording, and N-10 counts corrected below.
+  - The disposition register, the UI backlog UI-POLISH-04..08 (DEC-027, not implemented), and these records.
+- Counts corrected per N-10: the original candidate stubs run had 44 passed + 7 skipped; the QA candidate (`5d36b15`, run 48192689405) had 44 passed + 8 skipped.
+- 15-versus-16: reconciled to **15** (register §2). The "16" stated below and in PROGRESS_REGISTER is withdrawn.
+- Owner manual evidence on `b9f91f3` is recorded as given in register §4. It is not extrapolated.
+- Closure CI: see "Closure evidence (CI)" at the end.
+- Not done by design: no merge of PR #28 or PR #11 into main, no release, no signing or key generation, no paid service, no Phase 03 work.
+
+
 A-owned. This is the handoff for the owner's G3 decision. **It is not acceptance**: nothing here waives, reduces or
 accepts a P0 row. The frozen inventory (`docs/freeze/FEATURE_INVENTORY.json`) is unchanged, and every row stays
 `NOT_IMPLEMENTED` there until owner acceptance.
@@ -16,7 +37,7 @@ accepts a P0 row. The frozen inventory (`docs/freeze/FEATURE_INVENTORY.json`) is
 
 ## What the final composition adds (A, owner-authorized)
 
-- **REQ-9 / CR-004 (PROPOSED, pending E review):** additive, size-gated `bbf_ui_services.context` (live `bbf_ui_context`), `bbf_ui_quiesce`, `bbf_app` config fields, `BBF_SVC_UPDATE`, and workspace/restore entry points (`contracts/CR-004.md`).
+- **REQ-9 / CR-004 (ACCEPTED 2026-12-09 on E GO, PH02-DEC-024; N-6 wording applied):** additive, size-gated `bbf_ui_services.context` (live `bbf_ui_context`), `bbf_ui_quiesce`, `bbf_app` config fields, `BBF_SVC_UPDATE`, and workspace/restore entry points (`contracts/CR-004.md`).
 - **Composition root (`src/app/bbf_app.c`):** CR-003 r2 §6 steps 0–8 as specified, plus a probe mode for `--status`, quarantine, exclusive registry restore ordering, workspace restore with reconciliation, trial health after the first usable idle frame, and a drained shutdown.
 - **UI wiring (minimal B-path edits):** `bb_services.c` binds the real `bbf_pkg_*`, `bbf_pkg_reconcile_pins`, `bbf_update_*` and verified workspace pins. The unavailable adapters are removed where a real service exists; fixtures stay in tests only. `bb_shell_packages.c` adds per-generation pin reconciliation and quiesce. `bb_shell.c` adds the first-idle hook. `bbf_ui.c` / `bb_ui_state.c` add the size gate. The i18n keys added are `svc.pkg_quarantined`, `svc.pkg_failed`, `svc.update_failed` and `svc.busy`.
 - **DEC-021 sync:** the unused `BB_LUCIDE_*` lock entry and the Lucide notice row are removed. Hugeicons 4.4.0 is now stated in VISUAL_DIRECTION, COMPONENT_SPECIFICATIONS and DEVELOPMENT_DECISIONS. **DESIGN_TOKENS.json is not changed:** it is SHA-pinned as frozen by E's G0 check and its hash is embedded by the UI generator, so it needs a token revision plus an E pin update (OPEN-OWNER/E).
@@ -64,7 +85,7 @@ Counts: 31 rows. 19 CORE (2 CONTRACT-ONLY, 1 UI-UNAVAILABLE, 2 BLOCKED P0, 2 PAR
 
 ## Owner decisions still open (unchanged)
 
-DEC-007 (distribution licence), DEC-008, DEC-009 (production trust roots, empty), all OPEN-OWNER. TD-F32 / F-33 remain **mandatory pre-release gates**: non-elevated, no waiver. Further items: DESIGN_TOKENS `icons` revision; E review of CR-004; whether PR #14's PR object is closed after PR #28's decision.
+DEC-007, DEC-008 and DEC-009 were **decided by the owner on 2026-12-09** (see "Closure" below). TD-F32 / F-33 remain **mandatory pre-release gates**: non-elevated, no waiver. Further items: DESIGN_TOKENS `icons` revision; E review of CR-004; whether PR #14's PR object is closed after PR #28's decision.
 
 ## Findings carried (CR003_COMBINED_ACCEPTANCE)
 
@@ -86,7 +107,7 @@ Final-candidate items: physical-GPU M-PERF and every manual M-* test; IME, DPI, 
 | Run | [48187909736](https://github.com/hassan-anari/Blueberry/actions/runs/48187909736): workflow_dispatch, `heavy=true`, **success**. Jobs: release 147907749489, debug-asserts 147907749059, stubs 147907749640 |
 | release | CTest 97/97 (`-LE heavy`) + heavy 1/1 (`soak cycles=300 ran=300`). qa_registry_real 41/0, qa_cr002 126/0, qa_ui 11/0, qa_app 8/0, abi 49/0, crypto 26/0 (real Ed25519), net_policy 69/0. Self-test: `997 frames, fonts ok, backend win32, screenshots 21/21, uia walks 9/9`, gui_exit=0. launcher_exit=3 (no activation). `winhttp_import=present` with the positive gate enforced. test_pkg_f04_artifacts PASS (no fixture trust in production lib/exe) |
 | debug-asserts | CTest 97/97 + heavy 1/1. qa_registry_real 41/0, qa_cr002 126/0. Self-test 1000 frames, 21/21 screenshots, 9/9 UIA |
-| stubs | CTest 51/51. qa_crypto UNAVAILABLE-BY-CONFIG (exact). Storage/settings/packages/ui/registry_real BLOCKED by configuration, as gated. gui_exit=3 (no native UI). winhttp_import=present (the gate applies only to real compositions) |
+| stubs | CTest 51 = **44 passed + 7 skipped** (corrected per N-10; the skips are not passes). qa_crypto UNAVAILABLE-BY-CONFIG (exact). Storage/settings/packages/ui/registry_real BLOCKED by configuration, as gated. gui_exit=3 (no native UI). winhttp_import=present (the gate applies only to real compositions) |
 | `--status` (release) | probe mode, `network access: none`. storage/settings/packages report `BBF_E_ARG` (no root configured, unchanged accepted probe behaviour), update `BBF_E_UNAVAILABLE`, registry not bound |
 | Artifact (unsigned, engineering) | `blueberry-ph02-win64-b9f91f3f9f9f.zip`: **2,256,195 bytes**, SHA-256 `ff50c33a5b2f06e8d497c59dec475c6adeefd14e8adcc636671b6070514cd7a2`. `blueberry.exe`: **4,636,672 bytes**, SHA-256 `ddb00947e03b11e7177a40c4587b82ac3691d473ee5d369553dc00ad0754281f` (matches `evidence/SHA256SUMS.txt`) |
 | Actions artifacts | `blueberry-ph02-win64-b9f91f3f9f9f` (id 16231425527, 16,736,759 bytes, digest `sha256:3e0ca7c1…2885`, ZIP + release evidence), `blueberry-ph02-evidence-debug-asserts-1` (16229658057), `blueberry-ph02-evidence-stubs-1` (16229094623) |

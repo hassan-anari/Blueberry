@@ -1,16 +1,17 @@
 # A-CORE handoff
 
-## Final Phase 02 composition (2026-12-09) — current
+## Final Phase 02 composition and closure (2026-12-09) — current
 
 | Field | Value |
 |---|---|
 | Branch / PR | `phase02/final-candidate` → `phase02/integration`, Draft PR #28 (not merged; owner decision) |
 | Base | integration `3462da5` + UI PR #14 `32dd73f` (merge `1ed9a74`) |
-| Contract | v1.3.0 frozen; REQ-9 additive headers as **CR-004 PROPOSED** (pending E review), `bbf_contract.h` not bumped |
+| Contract | v1.3.0 frozen + **CR-004 ACCEPTED** 2026-12-09 (E GO; PH02-DEC-024; N-6 wording applied); `bbf_contract.h` not bumped |
 | Done | composition root CR-003 r2 §6 (`src/app/bbf_app.c`, `main.c`); REQ-9 UI wiring (`src/ui/bb_services.c`, `bb_shell_packages.c`, `bb_shell.c`, `bbf_ui.c`, `bb_ui_state.c`, stub); tests `test_app_compose` (probe/compose/quarantine), `test_ui_context`, `test_ui_live_services`; positive WinHTTP gate; Lucide lock/notice removed; G3 handoff |
 | Local (non-authoritative, aarch64 Linux zig cc) | real build: all new tests pass; stub build passes; Windows x64 cross-compile clean, `WINHTTP.dll` imported |
 | Final CI | recorded in `../../G3_HANDOFF.md` ("Final evidence (CI)") |
-| Open | E review CR-004; DESIGN_TOKENS `icons` revision (E-frozen hash); DEC-007/008/009; TD-F32/F-33 mandatory pre-release gates; NOT RUN list in G3_HANDOFF |
+| Closure (2026-12-09) | PH02-DEC-028: engineering foundation ACCEPTED; full frozen acceptance INCOMPLETE with owner scheduling (`../../PHASE02_DISPOSITION_REGISTER.md` r1); production release NOT authorized. QA PR #29 merged; tokens 0.3.1-dec021-icons (DEC-026); DEC-007/008/009 decided; UI backlog UI-POLISH-04..08 (DEC-027, not implemented). Awaiting explicit owner merge approval of PR #28 |
+| Open (scheduled) | see register §1/§3: N-13, N-7 (Phase 03 start), N-11, N-12, N-5, N-8 (distribution gate), N-9, TD-F32/F-33 (pre-release gates), manual M-* |
 | Junk | `phase02/final-composition` (ghpush-linearized UI history) deleted after verification |
 
 ## Earlier milestones (historical)

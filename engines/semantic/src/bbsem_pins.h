@@ -8,10 +8,18 @@
 #define BBSEM_PIN_MODEL_ID "shenavasanj-v1.0"
 #define BBSEM_PIN_REPO "Reza2kn/ShenavaSanj-v1.0"
 #define BBSEM_PIN_REVISION "c1f2c771b50e3febf38c095d2c2093063128e195"
+#ifdef BBSEM_TEST_PINS
+/* unit-test build only (bbsem_testpins library): fake fixture model in tests/fixtures/fake_model, never shipped */
+#define BBSEM_PIN_VOCAB_SHA256 "d793fedeade4adb8e2f77f9eb7f353abc4c6da9603f039cd1e572e47e3b0f90c"
+#define BBSEM_PIN_VOCAB_BYTES 324
+#define BBSEM_PIN_INT8_SHA256 "a0cd149f49895051fb275885796773537d9679eeb5372e61e52b95d53187a482"
+#define BBSEM_PIN_FP32_SHA256 "0000000000000000000000000000000000000000000000000000000000000000"
+#else
 #define BBSEM_PIN_VOCAB_SHA256 "8d960672ac78c1c4c7adcf44dcfe0a4a4073f24ae575fd4ad6b8c7c8d5493a3c"
 #define BBSEM_PIN_VOCAB_BYTES 1215509
 #define BBSEM_PIN_INT8_SHA256 "ae0fce4fb1f818bac30efeaa7af2a2c3ecc1bd47947c69a8a7e71380a3694168"
 #define BBSEM_PIN_FP32_SHA256 "189cd1a588b9c7c18bb564a51638d0a5c65646d6d3aa4342a75e3eee89e3f6c2"
+#endif
 #define BBSEM_DESCRIPTOR_NAME "bbsem-model.json"
 #define BBSEM_DESCRIPTOR_SCHEMA "blueberry.internal.semantic_model.v1"
 /* tokenizer/window configuration (PR #8 bbsi_sem_model_score; upstream card max_length 64) */

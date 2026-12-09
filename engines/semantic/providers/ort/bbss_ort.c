@@ -152,7 +152,7 @@ BBSS_EXPORT int bbss_run(void *hv, const int64_t *ids, int n, float *out, char *
 #else
     h->ro = ro;
 #endif
-    if (h->stop) h->api->RunOptionsSetTerminate(ro);
+    if (h->stop) { OrtStatus *ts = h->api->RunOptionsSetTerminate(ro); if (ts) h->api->ReleaseStatus(ts); }
     {
         OrtStatus *st = h->api->Run(h->sess, ro, names, (const OrtValue *const *)in, 3, onames, 1, &o);
 #ifdef _WIN32
@@ -184,10 +184,10 @@ BBSS_EXPORT void bbss_interrupt(void *hv) {
     h->stop = 1;
 #ifdef _WIN32
     EnterCriticalSection(&h->mu);
-    if (h->ro) h->api->RunOptionsSetTerminate(h->ro);
+    if (h->ro) { OrtStatus *ts = h->api->RunOptionsSetTerminate(h->ro); if (ts) h->api->ReleaseStatus(ts); }
     LeaveCriticalSection(&h->mu);
 #else
-    if (h->ro) h->api->RunOptionsSetTerminate(h->ro);
+    if (h->ro) { OrtStatus *ts = h->api->RunOptionsSetTerminate(h->ro); if (ts) h->api->ReleaseStatus(ts); }
 #endif
 }
 BBSS_EXPORT void bbss_clear_interrupt(void *hv) { H *h = (H *)hv; if (h) h->stop = 0; }

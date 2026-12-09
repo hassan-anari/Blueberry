@@ -1,0 +1,297 @@
+name: phase06-subtitle
+# PH06-I01 (I-SUBTITLE owned): native subtitle@1 module + shared compositor, Windows x64 acceptance evidence.
+#   windows-x64  MSYS2 UCRT64 with the A-CORE locked toolchain (tools/ci/msys2-ucrt64.lock, verified, no drift) plus
+#                build-only tools for the text stack (msys git/make, meson 1.9.1 hash-pinned via pip; never shipped).
+#                Static text stack from engines/subtitle/deps/deps.lock (PR #4 / PR #8 pins, cached) -> bb_subtitle.dll
+#                + bbsub_harness. Fixtures, selftest (golden frames when engines/subtitle/tests/golden/windows-x64.json
+#                exists), cold/warm 1080x1920 bench + memory, export/import surface + DLL closure, signed engineering
+#                packages, REAL package-manager import (D-PACKAGES bb_packages_testtrust, root build unchanged, injected
+#                with CMAKE_PROJECT_blueberry_INCLUDE), selftest again on the installed layout, clean extraction outside
+#                the build tree with a System32-only PATH, sizes + SHA-256.
+#   contracts    ubuntu-24.04 (the hash-pinned contract toolchain is Linux x86_64): full tools/contracts/validate.py and
+#                engines/subtitle/tests/validate_outputs.py over the Windows module's real outputs.
+# No release, no signing authority (fixture test key only), no secrets, no models. Artifacts are review-only.
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "exact branch or full SHA to build"
+        required: false
+        default: ""
+  push:
+    branches: [phase06/subtitle]
+    paths:
+      - "engines/subtitle/**"
+      - "contracts/v1/**"
+      - "include/**"
+      - "src/packages/**"
+      - "tools/ci/**"
+      - ".github/workflows/phase06-subtitle.yml"
+
+concurrency:
+  group: phase06-subtitle-${{ github.event_name }}-${{ inputs.ref || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  PYTHONIOENCODING: utf-8
+  PYTHONUTF8: "1"
+  SUB: engines/subtitle
+
+jobs:
+  fixtures:
+    name: Fixtures (generated + contract-validated with the hash-pinned Linux toolchain)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+      - name: Generate (transcripts validated against transcript.v1 + contractlib semantics)
+        run: |
+          python3 -m venv .venv
+          .venv/bin/pip install --disable-pip-version-check --no-deps --require-hashes --only-binary=:all: -r tools/contracts/requirements.txt
+          .venv/bin/python engines/subtitle/tests/make_fixtures.py fixtures
+          (cd fixtures && find . -type f | sort | xargs sha256sum) | tee fixtures/../fixtures_sha256.txt
+          mv fixtures_sha256.txt fixtures/
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        with:
+          name: phase06-subtitle-fixtures-${{ github.run_attempt }}
+          path: fixtures/
+          retention-days: 30
+
+  windows-x64:
+    name: Windows x64 subtitle@1 (MinGW-w64 UCRT64, locked toolchain)
+    needs: fixtures
+    runs-on: windows-2025
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - name: Git line endings
+        shell: pwsh
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+          fetch-depth: 1
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
+        with:
+          name: phase06-subtitle-fixtures-${{ github.run_attempt }}
+          path: fixtures
+      - name: Source SHA
+        shell: pwsh
+        run: |
+          $sha = (git rev-parse HEAD).Trim()
+          if ($sha.Length -ne 40) { throw "bad SHA $sha" }
+          "BB_SHA=$sha" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+      - uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c   # v2.34.0 (same pin as phase02-build)
+        with:
+          msystem: UCRT64
+          release: true
+          update: false
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: msys2-pkg-cache
+          key: msys2-ucrt64-${{ hashFiles('tools/ci/msys2-ucrt64.lock') }}
+      - name: Locked toolchain (PF-03) + build-only text-stack tools
+        run: |
+          mkdir -p evidence
+          bash tools/ci/msys2_install_locked.sh tools/ci/msys2-ucrt64.lock msys2-pkg-cache 2>&1 | tail -3 | tee evidence/toolchain_install.txt
+          # build-only (never in an artifact): msys git + make for deps/build_textdeps.sh; not mingw-w64-ucrt packages,
+          # so the lock check above stays exact
+          pacman -S --noconfirm --needed git make 2>&1 | tail -2
+          printf 'meson==1.9.1 --hash=sha256:f824ab770c041a202f532f69e114c971918ed2daff7ea56583d80642564598d0\n' > /tmp/meson-req.txt
+          python -m pip install --disable-pip-version-check --no-deps --require-hashes --only-binary=:all: --target /tmp/mesonpkg -r /tmp/meson-req.txt | tail -1
+          mkdir -p /tmp/mesonbin
+          printf '#!/bin/sh\nPYTHONPATH=/tmp/mesonpkg exec python -m mesonbuild.mesonmain "$@"\n' > /tmp/mesonbin/meson; chmod +x /tmp/mesonbin/meson
+          {
+            echo "source_sha=$BB_SHA"
+            echo "runner=windows-2025 msystem=$MSYSTEM setup-msys2=v2.34.0"
+            echo "lock_sha256=$(sha256sum tools/ci/msys2-ucrt64.lock | cut -d' ' -f1)"
+            gcc --version | head -1; gcc -dumpmachine; cmake --version | head -1; echo "ninja $(ninja --version)"
+            python --version; /tmp/mesonbin/meson --version | sed 's/^/meson /'; pkgconf --version | sed 's/^/pkgconf /'
+            pacman -Q git make
+          } | tee evidence/toolchain.txt
+      - name: Text stack cache restore
+        id: tdcache
+        uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: textdeps
+          key: bb-sub-textdeps-${{ hashFiles('engines/subtitle/deps/deps.lock', 'engines/subtitle/deps/build_textdeps.sh', 'tools/ci/msys2-ucrt64.lock') }}
+      - name: Text stack from pinned sources (zlib, FreeType, FriBidi, HarfBuzz, libass; static)
+        id: tdbuild
+        if: steps.tdcache.outputs.cache-hit != 'true'
+        run: PATH="/tmp/mesonbin:$PATH" JOBS=4 bash $SUB/deps/build_textdeps.sh "$GITHUB_WORKSPACE/textdeps" /d/tdwork 2>&1 | tee evidence/textdeps_build.log | tail -20
+      - name: Text stack cache save
+        if: always() && steps.tdcache.outputs.cache-hit != 'true' && steps.tdbuild.outcome == 'success'
+        uses: actions/cache/save@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: textdeps
+          key: bb-sub-textdeps-${{ hashFiles('engines/subtitle/deps/deps.lock', 'engines/subtitle/deps/build_textdeps.sh', 'tools/ci/msys2-ucrt64.lock') }}
+      - name: Text stack pins (verified at clone time) + fonts
+        run: |
+          cp textdeps/share/blueberry/SOURCES.txt evidence/textdeps_sources.txt; cat evidence/textdeps_sources.txt
+          bash $SUB/deps/fetch_fonts.sh "$GITHUB_WORKSPACE/basefonts" | tee evidence/fonts.txt
+          cp fixtures/fixtures_sha256.txt evidence/; rm fixtures/fixtures_sha256.txt
+          (cd fixtures && sha256sum -c ../evidence/fixtures_sha256.txt --quiet) && echo "fixtures verified"
+      - name: Configure + build bb_subtitle.dll + bbsub_harness (C99, -Werror, static text stack)
+        run: |
+          cmake -S $SUB -B build-sub -G Ninja -DCMAKE_BUILD_TYPE=Release -DBB_TEXTDEPS_DIR="$(cygpath -m "$GITHUB_WORKSPACE/textdeps")" \
+            -DBBS_SOURCE_SHA=$BB_SHA 2>&1 | tee evidence/configure.log
+          cmake --build build-sub -j4 2>&1 | tee evidence/build.log
+          ls -la build-sub/bb_subtitle.dll build-sub/bbsub_harness.exe
+      - name: Module surface (exports = bbf_module_entry only; imports = Windows system DLLs only)
+        run: |
+          objdump -p build-sub/bb_subtitle.dll > /tmp/dllp.txt
+          sed -n '/\[Ordinal\/Name Pointer\] Table/,/^$/p' /tmp/dllp.txt | tee evidence/exports.txt
+          n=$(grep -cE '^\s+\[ *[0-9]+\] ' evidence/exports.txt || true)
+          grep -q 'bbf_module_entry' evidence/exports.txt && [ "$n" = "1" ] || { echo "::error::exports must be exactly bbf_module_entry ($n)"; exit 1; }
+          grep "DLL Name" /tmp/dllp.txt | tee evidence/imports.txt
+          if grep -v -i -E "DLL Name: (KERNEL32|api-ms-win-crt-[a-z0-9-]+|ucrtbase|ADVAPI32|bcrypt)\.dll" evidence/imports.txt; then echo "::error::unexpected DLL import"; exit 1; fi
+          objdump -p build-sub/bbsub_harness.exe | grep "DLL Name" | tee evidence/imports-harness.txt
+      - name: Stage packages (signed with the fixture test key) + store layout
+        run: |
+          python $SUB/packaging/make_packages.py --dll build-sub/bb_subtitle.dll --fonts basefonts --licenses textdeps/share/licenses \
+            --sources textdeps/share/blueberry/SOURCES.txt --cjson-license build-sub/_deps/cjson/cJSON-1.7.18/LICENSE \
+            --out pkg --source-sha $BB_SHA --stage-store stage 2>&1 | tee evidence/packages.txt
+          cp pkg/packages.json pkg/SHA256SUMS.txt pkg/test_key.json evidence/
+      - name: Selftest (staged layout; golden frames when committed)
+        id: selftest
+        continue-on-error: true
+        run: |
+          G=""; [ -f $SUB/tests/golden/windows-x64.json ] && G="$(cygpath -m "$PWD/$SUB/tests/golden/windows-x64.json")"
+          W=$(cygpath -m "$PWD")
+          ./build-sub/bbsub_harness.exe selftest "$W/build-sub/bb_subtitle.dll" "$W/stage" "$W/contracts/v1/fixtures/native" "$W/fixtures" "$W/out/selftest" $G 2>&1 | tee evidence/selftest.txt
+          test ${PIPESTATUS[0]} -eq 0
+      - name: Bench (cold/warm 1080x1920, memory)
+        id: bench
+        continue-on-error: true
+        run: |
+          W=$(cygpath -m "$PWD")
+          ./build-sub/bbsub_harness.exe bench "$W/build-sub/bb_subtitle.dll" "$W/stage" "$W/contracts/v1/fixtures/native" "$W/fixtures" "$W/out/bench" 50 2>&1 | tee evidence/bench.txt
+          test ${PIPESTATUS[0]} -eq 0
+          # a second process = a second cold start (OS file cache warm, process cold)
+          ./build-sub/bbsub_harness.exe bench "$W/build-sub/bb_subtitle.dll" "$W/stage" "$W/contracts/v1/fixtures/native" "$W/fixtures" "$W/out/bench2" 50 > evidence/bench_process2.txt 2>&1
+      - name: Deps cache for the root build (cmake/BBDepsLock.cmake)
+        uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: deps-cache
+          key: bb-deps-${{ hashFiles('cmake/BBDepsLock.cmake') }}
+      - name: Real package manager import (root build unchanged; bb_packages_testtrust; BB_PKG_TEST_DEFS checked)
+        id: pkgimport
+        continue-on-error: true
+        run: |
+          cmake -S . -B build-pm -G Ninja -DCMAKE_BUILD_TYPE=Release -DBB_WERROR=ON -DBB_FETCH_DEPS=ON -DBB_BUILD_TESTS=ON \
+            -DBB_ASSERTS=OFF -DBB_FAULT_INJECTION=OFF -DBB_DEPS_DIR="$PWD/deps-cache" -DBB_SOURCE_SHA=$BB_SHA \
+            -DCMAKE_EXE_LINKER_FLAGS="-static" -DCMAKE_PROJECT_blueberry_INCLUDE="$(cygpath -m "$PWD/$SUB/tests/pkg_import/inject.cmake")" \
+            2>&1 | tee evidence/pm_configure.log | grep -E "I-SUBTITLE|D-PACKAGES|Error"
+          cp build-pm/pkg_import_config.txt evidence/
+          cmake --build build-pm --target bbsub_pkg_import -j4 2>&1 | tail -3
+          W=$(cygpath -m "$PWD")
+          ./build-pm/bbsub_pkg_import.exe "$W/pkg/import" "$W/pmroot" "$W/pkg/test_key.json" "$W/evidence/pkg_import.txt" | tee evidence/pkg_import_console.txt
+          test ${PIPESTATUS[0]} -eq 0
+          ENTRY=$(grep '^ENTRY=' evidence/pkg_import_console.txt | cut -d= -f2-); ROOT=$(grep '^PKGROOT=' evidence/pkg_import_console.txt | cut -d= -f2-)
+          echo "entry=$ENTRY root=$ROOT" | tee -a evidence/pkg_import.txt
+          ./build-sub/bbsub_harness.exe selftest "$ENTRY" "$ROOT" "$W/contracts/v1/fixtures/native" "$W/fixtures" "$W/out/installed" 2>&1 | tee evidence/selftest_installed.txt
+          test ${PIPESTATUS[0]} -eq 0
+          python - <<'EOF' | tee -a evidence/pkg_import.txt
+          import json
+          a = json.load(open("out/selftest/results.json", encoding="utf-8"))["frames"]
+          b = json.load(open("out/installed/results.json", encoding="utf-8"))["frames"]
+          print(f"installed_vs_staged_frames identical={a == b} n={len(a)}")
+          raise SystemExit(0 if a == b and a else 1)
+          EOF
+      - name: DLL closure (package payload + harness; no redistributable runtimes)
+        id: closure
+        continue-on-error: true
+        run: |
+          mkdir -p closure && cp stage/store/bb.subtitle/1.0.0/payload/bb_subtitle.dll build-sub/bbsub_harness.exe closure/
+          python $SUB/packaging/dll_closure.py closure 2>&1 | tee evidence/dll_closure.txt; test ${PIPESTATUS[0]} -eq 0
+      - name: Clean extraction (outside the build tree, System32-only PATH, no MSYS2)
+        id: clean
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $c = "C:\bbsub-clean"; if (Test-Path $c) { Remove-Item -Recurse -Force $c }
+          New-Item -ItemType Directory $c | Out-Null
+          python -c "import zipfile,sys; [zipfile.ZipFile(f).extractall(sys.argv[1]+'/'+f.split('/')[-1][:-4]) for f in sys.argv[2:]]" $c pkg/import/bb.subtitle-1.0.0.zip pkg/import/font.base-1.0.0.zip pkg/import/bb.tpl.core-1.0.0.zip
+          # store layout from the extracted archives (what the package manager writes under payload/)
+          foreach ($p in @("bb.subtitle","font.base","bb.tpl.core")) { $d = "$c\root\store\$p\1.0.0"; New-Item -ItemType Directory -Force $d | Out-Null; Move-Item "$c\$p-1.0.0" "$d\payload" }
+          Copy-Item build-sub\bbsub_harness.exe $c\
+          Copy-Item -Recurse fixtures $c\fixtures; Copy-Item -Recurse contracts\v1\fixtures\native $c\native
+          $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
+          Set-Location $c
+          & .\bbsub_harness.exe info "$c\root\store\bb.subtitle\1.0.0\payload\bb_subtitle.dll" "$c\root" | Tee-Object $env:GITHUB_WORKSPACE\evidence\clean_info.txt
+          if ($LASTEXITCODE -ne 0) { throw "info failed" }
+          & .\bbsub_harness.exe selftest "$c\root\store\bb.subtitle\1.0.0\payload\bb_subtitle.dll" "$c\root" "$c\native" "$c\fixtures" "$c\out" | Tee-Object $env:GITHUB_WORKSPACE\evidence\clean_selftest.txt
+          $rc = $LASTEXITCODE
+          "PATH=$env:PATH" | Out-File $env:GITHUB_WORKSPACE\evidence\clean_env.txt
+          Copy-Item -Recurse $c\out $env:GITHUB_WORKSPACE\out\clean
+          if ($rc -ne 0) { throw "clean selftest failed" }
+      - name: Sizes + SHA-256
+        if: always()
+        run: |
+          {
+            sha256sum build-sub/bb_subtitle.dll build-sub/bbsub_harness.exe pkg/import/* 2>/dev/null
+          } | tee evidence/artifact_sha256.txt
+          { stat -c '%s %n' build-sub/bb_subtitle.dll build-sub/bbsub_harness.exe pkg/import/*.zip 2>/dev/null; du -sb stage/store/* 2>/dev/null; } | tee evidence/sizes.txt
+          {
+            echo "selftest=${{ steps.selftest.outcome }}"; echo "bench=${{ steps.bench.outcome }}"; echo "pkg_import=${{ steps.pkgimport.outcome }}"
+            echo "dll_closure=${{ steps.closure.outcome }}"; echo "clean_extraction=${{ steps.clean.outcome }}"
+          } | tee evidence/step_outcomes.txt
+          mkdir -p dist && cp -r pkg/import dist/packages && cp build-sub/bbsub_harness.exe dist/
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with:
+          name: phase06-subtitle-windows-x64-${{ github.run_attempt }}
+          path: |
+            evidence/
+            out/
+            dist/
+          retention-days: 30
+      - name: Gate
+        run: |
+          cat evidence/step_outcomes.txt
+          ! grep -v '=success$' evidence/step_outcomes.txt
+
+  contracts:
+    name: Contract validation of the Windows module outputs (Linux, hash-pinned toolchain)
+    needs: windows-x64
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
+        with:
+          name: phase06-subtitle-windows-x64-${{ github.run_attempt }}
+          path: win
+      - name: Toolchain (hash-pinned)
+        run: |
+          python3 -m venv .venv
+          .venv/bin/pip install --disable-pip-version-check --no-deps --require-hashes --only-binary=:all: -r tools/contracts/requirements.txt
+      - name: Contract v1 validator (unchanged frozen contract)
+        run: |
+          mkdir -p rep
+          gcc -std=c99 -pedantic -Wall -Wextra -Werror -Iinclude tools/contracts/native_abi_test.c -o rep/native_abi_test
+          ./rep/native_abi_test > rep/native_abi.json
+          .venv/bin/python tools/contracts/validate.py --native-abi rep/native_abi.json --report rep/contract-report.json | tee rep/validate.txt
+      - name: Windows module outputs against contract v1
+        run: |
+          for d in selftest installed clean; do
+            [ -d win/out/$d ] || { echo "NOT RUN: $d"; continue; }
+            .venv/bin/python engines/subtitle/tests/validate_outputs.py win/out/$d --manifest engines/subtitle/engine_manifest.json --report rep/outputs-$d.json | tee rep/outputs-$d.txt
+          done
+          test -d win/out/selftest
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with:
+          name: phase06-subtitle-contracts-${{ github.run_attempt }}
+          path: rep/
+          retention-days: 30

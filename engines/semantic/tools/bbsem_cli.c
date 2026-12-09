@@ -11,7 +11,12 @@
  *   bbsem lifecycle --model DIR --plugin DLL [--threads N] OUT.json   real-model cancel latency, concurrency limit, unload refusal
  *   bbsem cycles --model DIR --plugin DLL [--threads N] [--cycles N] OUT.json   repeated load/analyse/unload memory
  *
- * Words for eval/tokenize are text.split() exactly as the PR #8 tools and upstream model card. */
+ * Words for eval/tokenize: the text split on U+0020 with empty items dropped (the transcript word unit; identical to
+ * text.split(" ") minus empties as used by the QA reference tools). No cap on the number of words (PH06-J02, QA F12).
+ * U+0000 in eval/tokenize inputs: the upstream normaliser deletes U+0000 before anything else, so `tokenize` removes the
+ * escape (exact upstream semantics); `eval` removes it from the test input and marks the line "input_adjusted" — a
+ * transcript containing U+0000 is refused by the projection (QA F6). bench/cycles check every call and exit non-zero on
+ * any failed or mis-classified call (QA F12). */
 #include "bbsem.h"
 #include "../src/bbsem_plat.h"
 #include "cJSON.h"
@@ -53,10 +58,29 @@ static bbsem_ctx *ctx_with_model(int argc, char **argv, int need) {
     return c;
 }
 
-static int split_words(char *buf, const char **w, int cap) {
-    int nw = 0; char *p = buf;
-    while (*p && nw < cap) { while (*p == ' ') *p++ = 0; if (!*p) break; w[nw++] = p; while (*p && *p != ' ') p++; }
+/* split on U+0020, empty items dropped; *w is malloc'd (caller frees) */
+static int split_words(char *buf, const char ***w) {
+    int nw = 0, cap = 0; char *p = buf; const char **v = NULL;
+    while (*p) {
+        while (*p == ' ') *p++ = 0;
+        if (!*p) break;
+        if (nw == cap) { cap = cap ? cap * 2 : 64; v = (const char **)realloc((void *)v, sizeof(char *) * (size_t)cap); if (!v) { fprintf(stderr, "bbsem: out of memory\n"); exit(1); } }
+        v[nw++] = p;
+        while (*p && *p != ' ') p++;
+    }
+    *w = v;
     return nw;
+}
+/* remove JSON escapes of U+0000 ("\u0000") from one JSONL line in place; returns how many were removed */
+static int strip_nul_escapes(char *s) {
+    char *r = s, *w = s; int n = 0;
+    while (*r) {
+        if (r[0] == '\\' && r[1] == 'u' && r[2] == '0' && r[3] == '0' && r[4] == '0' && r[5] == '0') { r += 6; n++; continue; }
+        if (r[0] == '\\' && r[1]) { *w++ = *r++; *w++ = *r++; continue; }
+        *w++ = *r++;
+    }
+    *w = 0;
+    return n;
 }
 
 /* eval / bench inputs become a canonical projection with synthetic, monotonic ids and timing (test fixture only) */
@@ -126,26 +150,33 @@ static int cmd_analyze(int argc, char **argv) {
 }
 
 static int cmd_tokenize(int argc, char **argv) {
-    bbsem_err e; bbsem_wordpiece *wp; size_t len; char *s, *line, *nx; FILE *o; int maxlen;
+    bbsem_err e; bbsem_wordpiece *wp; size_t len; char *s, *line, *nx; FILE *o; int maxlen, cap = 8192;
+    int32_t *ids = (int32_t *)malloc(sizeof(int32_t) * 8192); int *wof = (int *)malloc(sizeof(int) * 8192);
     memset(&e, 0, sizeof e);
     if (argc < 5) return 2;
     if (!(wp = bbsem_wp_load(argv[2], &e))) die("vocab", &e);
     if (!(s = bbsem_read_file(argv[3], &len, 64u << 20))) return 3;
-    o = bbsem_fopen(argv[4], "wb"); maxlen = atoi(opt(argc, argv, "--max-len", "64"));
+    if (!(o = bbsem_fopen(argv[4], "wb")) || !ids || !wof) return 3;
+    maxlen = atoi(opt(argc, argv, "--max-len", "64"));
     for (line = s; line && *line; line = nx) {
-        cJSON *j, *r, *a, *b; const char *w[2048]; int nw, n, i; char *buf; char *js;
-        static int32_t ids[8192]; static int wof[8192];
+        cJSON *j, *r, *a, *b, *tx, *id; const char **w = NULL; int nw, n, i; char *buf; char *js;
         nx = strchr(line, '\n'); if (nx) *nx++ = 0;
+        strip_nul_escapes(line); /* the upstream normaliser deletes U+0000 first: identical token ids */
         if (!(j = cJSON_Parse(line))) continue;
-        buf = xstrdup(cJSON_GetObjectItem(j, "text")->valuestring);
-        nw = split_words(buf, w, 2048);
-        n = bbsem_wp_encode(wp, w, nw, maxlen, ids, wof, 8192);
-        r = cJSON_CreateObject(); cJSON_AddStringToObject(r, "id", cJSON_GetObjectItem(j, "id")->valuestring);
+        tx = cJSON_GetObjectItem(j, "text"); id = cJSON_GetObjectItem(j, "id");
+        if (!cJSON_IsString(tx) || !cJSON_IsString(id)) { cJSON_Delete(j); continue; }
+        buf = xstrdup(tx->valuestring);
+        nw = split_words(buf, &w);
+        while ((n = bbsem_wp_encode(wp, w, nw, maxlen, ids, wof, cap)) > cap) {
+            cap = n; ids = (int32_t *)realloc(ids, sizeof(int32_t) * (size_t)cap); wof = (int *)realloc(wof, sizeof(int) * (size_t)cap);
+            if (!ids || !wof) { fprintf(stderr, "bbsem: out of memory\n"); return 1; }
+        }
+        r = cJSON_CreateObject(); cJSON_AddStringToObject(r, "id", id->valuestring);
         a = cJSON_AddArrayToObject(r, "input_ids"); b = cJSON_AddArrayToObject(r, "word_ids");
-        for (i = 0; i < n && i < 8192; i++) { cJSON_AddItemToArray(a, cJSON_CreateNumber(ids[i])); cJSON_AddItemToArray(b, cJSON_CreateNumber(wof[i])); }
-        js = cJSON_PrintUnformatted(r); fprintf(o, "%s\n", js); free(js); cJSON_Delete(r); cJSON_Delete(j); free(buf);
+        for (i = 0; i < n; i++) { cJSON_AddItemToArray(a, cJSON_CreateNumber(ids[i])); cJSON_AddItemToArray(b, cJSON_CreateNumber(wof[i])); }
+        js = cJSON_PrintUnformatted(r); fprintf(o, "%s\n", js); free(js); cJSON_Delete(r); cJSON_Delete(j); free(buf); free((void *)w);
     }
-    fclose(o); free(s); bbsem_wp_free(wp);
+    fclose(o); free(s); bbsem_wp_free(wp); free(ids); free(wof);
     return 0;
 }
 
@@ -159,11 +190,13 @@ static int cmd_eval(int argc, char **argv) {
     if (!(s = bbsem_read_file(argv[2], &len, 64u << 20))) return 3;
     o = bbsem_fopen(argv[3], "wb");
     for (line = s; line && *line; line = nx) {
-        cJSON *j, *r, *ws, *ss, *tg, *pb, *src; const char *w[2048]; int nw, i; char *buf, *js; bbsem_input *in; bbsem_result *res = NULL; double t0, ms;
+        cJSON *j, *r, *ws, *ss, *tg, *pb, *src; const char **w = NULL; int nw, i, adj; char *buf, *js; bbsem_input *in; bbsem_result *res = NULL; double t0, ms;
         nx = strchr(line, '\n'); if (nx) *nx++ = 0;
+        adj = strip_nul_escapes(line);
         if (!(j = cJSON_Parse(line))) continue;
+        if (!cJSON_IsString(cJSON_GetObjectItem(j, "text")) || !cJSON_IsString(cJSON_GetObjectItem(j, "id"))) { cJSON_Delete(j); continue; }
         buf = xstrdup(cJSON_GetObjectItem(j, "text")->valuestring);
-        nw = split_words(buf, w, 2048);
+        nw = split_words(buf, &w);
         if (!(in = proj_from_words(w, nw, &e))) die("projection", &e);
         t0 = bbsem_now();
         if (bbsem_analyze(c, in, &op, NULL, 0, 1, NULL, &res, &e)) die("analyze", &e);
@@ -182,8 +215,9 @@ static int cmd_eval(int argc, char **argv) {
             cJSON_AddItemToArray(pb, cJSON_CreateNumber(round(bbsem_rules_base_score(t, bbsem_utf8_len(key)) * 1e5) / 1e5));
         }
         cJSON_AddStringToObject(r, "provider", bbsem_result_provenance(res)->provider_id);
+        if (adj) cJSON_AddStringToObject(r, "input_adjusted", "U+0000 removed from the eval input (a transcript with U+0000 is refused)");
         cJSON_AddNumberToObject(r, "ms", ms);
-        js = cJSON_PrintUnformatted(r); fprintf(o, "%s\n", js); free(js); cJSON_Delete(r); cJSON_Delete(j); free(buf);
+        js = cJSON_PrintUnformatted(r); fprintf(o, "%s\n", js); free(js); cJSON_Delete(r); cJSON_Delete(j); free(buf); free((void *)w);
         bbsem_result_release(res); bbsem_input_release(in);
     }
     fclose(o); free(s);
@@ -220,13 +254,13 @@ static int cmd_bench(int argc, char **argv) {
     t = bbsem_now(); if (bbsem_analyze(c, sh, &op, NULL, 0, 1, NULL, &r, &e)) die("analyze", &e); first_s = (bbsem_now() - t) * 1000; bbsem_result_release(r);
     t = bbsem_now(); if (bbsem_analyze(c, lg, &op, NULL, 0, 1, NULL, &r, &e)) die("analyze", &e); first_l = (bbsem_now() - t) * 1000; bbsem_result_release(r);
     vs = (double *)malloc(sizeof(double) * (size_t)runs); vl = (double *)malloc(sizeof(double) * (size_t)runs);
-    for (i = 0; i < runs; i++) { t = bbsem_now(); bbsem_analyze(c, sh, &op, NULL, 0, 1, NULL, &r, &e); vs[i] = (bbsem_now() - t) * 1000; bbsem_result_release(r); }
-    for (i = 0; i < runs; i++) { t = bbsem_now(); bbsem_analyze(c, lg, &op, NULL, 0, 1, NULL, &r, &e); vl[i] = (bbsem_now() - t) * 1000; bbsem_result_release(r); }
+    for (i = 0; i < runs; i++) { t = bbsem_now(); if (bbsem_analyze(c, sh, &op, NULL, 0, 1, NULL, &r, &e)) die("warm analyze (8 words)", &e); vs[i] = (bbsem_now() - t) * 1000; bbsem_result_release(r); r = NULL; }
+    for (i = 0; i < runs; i++) { t = bbsem_now(); if (bbsem_analyze(c, lg, &op, NULL, 0, 1, NULL, &r, &e)) die("warm analyze (220 words)", &e); vl[i] = (bbsem_now() - t) * 1000; bbsem_result_release(r); r = NULL; }
     bbsem_proc_memory(&m1);
     ws_loaded = (double)m1.ws; pv_loaded = (double)m1.private_bytes;
     unload_rc = bbsem_ctx_unload_if_idle(c);
     bbsem_proc_memory(&m2);
-    bbsem_ctx_destroy(c);
+    if (bbsem_ctx_destroy(c)) { fprintf(stderr, "bbsem: bench context not destroyable\n"); return 1; }
     o = bbsem_fopen(argv[argc - 1], "wb");
     fprintf(o, "{\"plugin\":\"%s\",\"threads\":%d,\"runs\":%d,\"inputs\":\"PR #8 sem-bench (8-word caption, 220-word text)\","
                "\"load_ms\":%.1f,\"verify_ms\":%.1f,\"runtime_load_ms\":%.1f,\"first_short_8w_ms\":%.2f,\"first_long_220w_ms\":%.2f,",
@@ -241,7 +275,7 @@ static int cmd_bench(int argc, char **argv) {
     printf("load %.0f ms (verify %.0f, runtime %.0f), first 8w %.1f ms, warm 8w p50 %.1f, 220w p50 %.1f ms, peak WS %.0f MB\n",
            load_ms, verify_ms, runtime_ms, first_s, vs[runs / 2], vl[runs / 2], m1.peak_ws / 1e6);
     free(vs); free(vl); bbsem_input_release(sh); bbsem_input_release(lg);
-    return 0;
+    return unload_rc == BBSEM_OK ? 0 : 1;
 }
 
 
@@ -294,31 +328,43 @@ static int cmd_lifecycle(int argc, char **argv) {
 }
 
 static int cmd_cycles(int argc, char **argv) {
-    bbsem_err e; int cycles = atoi(opt(argc, argv, "--cycles", "10")), i; bbsem_mem m; FILE *o; bbsem_input *sh; bbsem_options op;
+    bbsem_err e; int cycles = atoi(opt(argc, argv, "--cycles", "10")), i, bad = 0; bbsem_mem m, ml; FILE *o; bbsem_input *sh; bbsem_options op;
     bbsem_model_spec sp; bbsem_ctx_config cc;
     memset(&e, 0, sizeof e); memset(&cc, 0, sizeof cc);
+    if (cycles < 1) cycles = 1;
     if (!(sh = proj_from_words(SHORTW, 8, &e))) die("projection", &e);
     bbsem_options_default(&op); op.provider = BBSEM_PROVIDER_MODEL;
     sp.model_dir = opt(argc, argv, "--model", NULL); sp.plugin_path = opt(argc, argv, "--plugin", NULL); sp.threads = atoi(opt(argc, argv, "--threads", "4"));
-    o = bbsem_fopen(argv[argc - 1], "wb");
+    if (!(o = bbsem_fopen(argv[argc - 1], "wb"))) return 3;
     bbsem_proc_memory(&m);
     fprintf(o, "{\"cycles\":%d,\"baseline_ws\":%llu,\"baseline_private\":%llu,\"after\":[", cycles, (unsigned long long)m.ws, (unsigned long long)m.private_bytes);
     for (i = 0; i < cycles; i++) {
-        bbsem_ctx *c = bbsem_ctx_create(&cc); bbsem_result *r = NULL; int u1, u2;
-        if (bbsem_ctx_load_model(c, &sp, NULL, &e)) die("model load", &e);
-        if (bbsem_analyze(c, sh, &op, NULL, 0, 1, NULL, &r, &e)) die("analyze", &e);
-        u1 = bbsem_ctx_unload_if_idle(c);           /* refused: the result still references the model */
+        /* every call is checked and accounted per cycle (QA F12): load, analyse, refused unload while the result is
+         * owned, unload after release, context destroy. "private" = after destroy; "private_loaded" = model loaded. */
+        bbsem_ctx *c = bbsem_ctx_create(&cc); bbsem_result *r = NULL; int lr, ar, u1 = -1, u2 = -1, dr = -1, ok;
+        memset(&e, 0, sizeof e);
+        lr = c ? bbsem_ctx_load_model(c, &sp, NULL, &e) : BBSEM_E_NOMEM;
+        ar = lr ? lr : bbsem_analyze(c, sh, &op, NULL, 0, 1, NULL, &r, &e);
+        bbsem_proc_memory(&ml);
+        if (!ar) u1 = bbsem_ctx_unload_if_idle(c);   /* must be refused: the result still references the model */
         bbsem_result_release(r);
-        u2 = bbsem_ctx_unload_if_idle(c);
-        bbsem_ctx_destroy(c);
+        if (c) { u2 = bbsem_ctx_unload_if_idle(c); dr = bbsem_ctx_destroy(c); }
         bbsem_proc_memory(&m);
-        fprintf(o, "%s{\"cycle\":%d,\"unload_with_result\":\"%s\",\"unload_after_release\":\"%s\",\"ws\":%llu,\"private\":%llu}", i ? "," : "", i + 1,
-                bbsem_status_name(u1), bbsem_status_name(u2), (unsigned long long)m.ws, (unsigned long long)m.private_bytes);
-        printf("cycle %d: refuse=%s unload=%s ws %.1f MB private %.1f MB\n", i + 1, bbsem_status_name(u1), bbsem_status_name(u2), m.ws / 1e6, m.private_bytes / 1e6);
+        ok = !lr && !ar && u1 == BBSEM_E_BUSY && u2 == BBSEM_OK && dr == BBSEM_OK;
+        if (!ok) bad++;
+        fprintf(o, "%s{\"cycle\":%d,\"load\":\"%s\",\"analyze\":\"%s\",\"unload_with_result\":\"%s\",\"unload_after_release\":\"%s\",\"destroy\":\"%s\",\"ok\":%s,"
+                   "\"ws\":%llu,\"private\":%llu,\"private_loaded\":%llu}", i ? "," : "", i + 1, bbsem_status_name(lr), bbsem_status_name(ar),
+                u1 < 0 ? "NOT_RUN" : bbsem_status_name(u1), u2 < 0 ? "NOT_RUN" : bbsem_status_name(u2), dr < 0 ? "NOT_RUN" : bbsem_status_name(dr), ok ? "true" : "false",
+                (unsigned long long)m.ws, (unsigned long long)m.private_bytes, (unsigned long long)ml.private_bytes);
+        printf("cycle %d: load=%s analyze=%s refuse=%s unload=%s destroy=%s ws %.1f MB private %.1f MB (loaded %.1f MB)%s\n", i + 1, bbsem_status_name(lr), bbsem_status_name(ar),
+               u1 < 0 ? "NOT_RUN" : bbsem_status_name(u1), u2 < 0 ? "NOT_RUN" : bbsem_status_name(u2), dr < 0 ? "NOT_RUN" : bbsem_status_name(dr),
+               m.ws / 1e6, m.private_bytes / 1e6, ml.private_bytes / 1e6, ok ? "" : "  <-- FAILED");
+        if (lr && e.msg[0]) fprintf(stderr, "bbsem: cycle %d: %s\n", i + 1, e.msg);
     }
-    fprintf(o, "],\"peak_ws\":%llu}\n", (unsigned long long)m.peak_ws);
+    fprintf(o, "],\"failed_cycles\":%d,\"peak_ws\":%llu}\n", bad, (unsigned long long)m.peak_ws);
     fclose(o); bbsem_input_release(sh);
-    return 0;
+    printf("cycles: %d of %d failed\n", bad, cycles);
+    return bad ? 1 : 0;
 }
 
 int main(int argc, char **argv) {

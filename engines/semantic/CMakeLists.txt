@@ -77,11 +77,12 @@ target_compile_definitions(bbsem_tests PRIVATE BBSEM_TEST_PINS)  # tests compare
 target_compile_options(bbsem_tests PRIVATE ${BBSEM_WARN})
 
 add_library(bbss_fake SHARED tests/fake_plugin.c)
+target_include_directories(bbss_fake PRIVATE include)
 set_target_properties(bbss_fake PROPERTIES PREFIX "" ${BBSEM_C99})
 
 if(BBSEM_ORT_INCLUDE)
   add_library(bbss_ort SHARED providers/ort/bbss_ort.c)
-  target_include_directories(bbss_ort PRIVATE ${BBSEM_ORT_INCLUDE})
+  target_include_directories(bbss_ort PRIVATE ${BBSEM_ORT_INCLUDE} include)
   set_target_properties(bbss_ort PROPERTIES PREFIX "" ${BBSEM_C99})
   if(NOT WIN32)
     target_link_libraries(bbss_ort PRIVATE dl)

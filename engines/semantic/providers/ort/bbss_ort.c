@@ -1,12 +1,13 @@
-/* TB-016 bounded comparison ONLY: ShenavaSanj-v1.0 provider plugin on ONNX Runtime CPU (PH06-J01 J6).
- * Implements the same component-private "bbss" ABI 2 as the Tract plugin, so the host, tokenizer, windows, inputs and
- * scoring are identical and the runtime is the only variable. NOT a shipped component and not a selected runtime:
- * F07 keeps Tract INT8 provisional until the owner decides (RUNTIME_COMPARISON.md).
+/* ShenavaSanj-v1.0 provider plugin on ONNX Runtime CPU — PH06-J02 SELECTED ENGINEERING RUNTIME CANDIDATE (ORT 1.32.0,
+ * CPU EP, INT8, Windows x64). Engineering only: not activated, not trusted (D4/N-12 open), never loaded by product
+ * builds of the component (BBSEM_ENGINEERING_RUNTIME gate in bbsem_model.c).
  *
- * onnxruntime.dll is loaded at bbss_open() from the plugin's own directory (or BBSS_ORT_DLL) and released at
- * bbss_close(), so unload behaviour can be measured. Session: CPU EP, intra-op = threads, inter-op = 1, sequential
- * execution, graph optimisation ORT_ENABLE_ALL (ORT default), no profiling, no telemetry calls.
- * Interrupt: OrtApi::RunOptionsSetTerminate on the in-flight run (any thread). */
+ * "bbss" ABI 3 (include/bbss_abi.h): the HOST verifies and loads the runtime bundle (bbsem-runtime.json: this plugin,
+ * onnxruntime.dll pinned to the official 1.32.0 build, and its app-local VC++ runtime closure) and hands this plugin
+ * (a) the handle of the verified onnxruntime.dll and (b) the verified model bytes. The plugin performs NO runtime
+ * discovery (no environment variable, no PATH or directory search, no LoadLibrary) and never re-opens the model file
+ * (OrtApi::CreateSessionFromArray). ABI 1/2 entry points refuse.
+ * Session: CPU EP, intra-op = threads, inter-op 1, sequential, ORT_ENABLE_ALL. Interrupt: RunOptionsSetTerminate. */
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
@@ -16,6 +17,7 @@
 #define BBSS_EXPORT __attribute__((visibility("default")))
 #endif
 #include "onnxruntime_c_api.h"
+#include "bbss_abi.h"
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -36,7 +38,7 @@ typedef struct {
     char ver[64];
 } H;
 
-static char g_info[160] = "bb_sem_ort 0.1.0 (onnxruntime, not loaded)";
+static char g_info[200] = "bb_sem_ort 0.2.0 (onnxruntime, not opened; engineering candidate)";
 
 static void set_err(char *err, int len, const char *msg) {
     if (!err || len <= 0) return;
@@ -51,28 +53,6 @@ static int ort_fail(H *h, OrtStatus *st, char *err, int len, const char *what) {
     return 1;
 }
 
-static void *load_ort(char *err, int len) {
-    const char *env = getenv("BBSS_ORT_DLL");
-#ifdef _WIN32
-    wchar_t self[2048], path[2100]; HMODULE me = NULL; void *lib; wchar_t *s;
-    if (env && *env) {
-        int n = MultiByteToWideChar(CP_UTF8, 0, env, -1, path, 2100);
-        if (n <= 0) { set_err(err, len, "bad BBSS_ORT_DLL"); return NULL; }
-    } else {
-        GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, (LPCWSTR)(void *)&load_ort, &me);
-        GetModuleFileNameW(me, self, 2048);
-        s = wcsrchr(self, L'\\'); if (s) s[1] = 0; else self[0] = 0;
-        _snwprintf(path, 2100, L"%sonnxruntime.dll", self);
-    }
-    lib = (void *)LoadLibraryExW(path, NULL, LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_DEFAULT_DIRS);
-    if (!lib) { char b[128]; snprintf(b, sizeof b, "onnxruntime.dll not loadable (error %lu)", (unsigned long)GetLastError()); set_err(err, len, b); }
-    return lib;
-#else
-    void *lib = dlopen(env && *env ? env : "libonnxruntime.so", RTLD_NOW | RTLD_LOCAL);
-    if (!lib) set_err(err, len, dlerror());
-    return lib;
-#endif
-}
 static void *sym(void *lib, const char *n) {
 #ifdef _WIN32
     return (void *)GetProcAddress((HMODULE)lib, n);
@@ -80,54 +60,44 @@ static void *sym(void *lib, const char *n) {
     return dlsym(lib, n);
 #endif
 }
-static void unload_ort(void *lib) {
-#ifdef _WIN32
-    if (lib) FreeLibrary((HMODULE)lib);
-#else
-    if (lib) dlclose(lib);
-#endif
-}
-
-BBSS_EXPORT int bbss_abi_version(void) { return 2; }
+BBSS_EXPORT int bbss_abi_version(void) { return 3; }
 BBSS_EXPORT const char *bbss_info(void) { return g_info; }
 
 BBSS_EXPORT void bbss_close(void *hv);
 
 BBSS_EXPORT void *bbss_open(const char *path, int threads, char *err, int errlen) {
+    (void)path; (void)threads;
+    set_err(err, errlen, "bb_sem_ort requires an ABI 3 host (verified runtime module and verified model bytes)");
+    return NULL;
+}
+
+BBSS_EXPORT void *bbss_open3(const bbss_open_args *a, char *err, int errlen) {
     typedef const OrtApiBase *(ORT_API_CALL *base_fn)(void);
     H *h; base_fn gb; const OrtApiBase *base;
-    if (!path) { set_err(err, errlen, "null path"); return NULL; }
+    if (!a || a->struct_size < (int)sizeof(bbss_open_args) || !a->model_bytes || !a->model_len) { set_err(err, errlen, "bad open arguments"); return NULL; }
+    if (!a->runtime_module) { set_err(err, errlen, "no verified onnxruntime module supplied by the host (runtime bundle manifest required)"); return NULL; }
     h = (H *)calloc(1, sizeof *h);
     if (!h) { set_err(err, errlen, "out of memory"); return NULL; }
 #ifdef _WIN32
     InitializeCriticalSection(&h->mu);
 #endif
-    h->lib = load_ort(err, errlen);
-    if (!h->lib) { bbss_close(h); return NULL; }
+    h->lib = a->runtime_module; /* host-owned: never freed here */
     gb = (base_fn)sym(h->lib, "OrtGetApiBase");
     if (!gb || !(base = gb())) { set_err(err, errlen, "OrtGetApiBase missing"); bbss_close(h); return NULL; }
     h->api = base->GetApi(ORT_API_VERSION);
     if (!h->api) { set_err(err, errlen, "onnxruntime does not provide the compiled ORT_API_VERSION"); bbss_close(h); return NULL; }
     snprintf(h->ver, sizeof h->ver, "%s", base->GetVersionString());
-    snprintf(g_info, sizeof g_info, "bb_sem_ort 0.1.0 (onnxruntime %s, CPU EP)", h->ver);
+    snprintf(g_info, sizeof g_info, "bb_sem_ort 0.2.0 (onnxruntime %s, CPU EP; engineering candidate, not activated)", h->ver);
     if (ort_fail(h, h->api->CreateEnv(ORT_LOGGING_LEVEL_ERROR, "bbsem", &h->env), err, errlen, "CreateEnv") ||
         ort_fail(h, h->api->CreateSessionOptions(&h->so), err, errlen, "CreateSessionOptions") ||
-        ort_fail(h, h->api->SetIntraOpNumThreads(h->so, threads > 0 ? threads : 1), err, errlen, "SetIntraOpNumThreads") ||
+        ort_fail(h, h->api->SetIntraOpNumThreads(h->so, a->threads > 0 ? a->threads : 1), err, errlen, "SetIntraOpNumThreads") ||
         ort_fail(h, h->api->SetInterOpNumThreads(h->so, 1), err, errlen, "SetInterOpNumThreads") ||
         ort_fail(h, h->api->SetSessionExecutionMode(h->so, ORT_SEQUENTIAL), err, errlen, "SetSessionExecutionMode") ||
-        ort_fail(h, h->api->SetSessionGraphOptimizationLevel(h->so, ORT_ENABLE_ALL), err, errlen, "SetSessionGraphOptimizationLevel")) {
+        ort_fail(h, h->api->SetSessionGraphOptimizationLevel(h->so, ORT_ENABLE_ALL), err, errlen, "SetSessionGraphOptimizationLevel") ||
+        ort_fail(h, h->api->CreateSessionFromArray(h->env, a->model_bytes, a->model_len, h->so, &h->sess), err, errlen, "CreateSessionFromArray") ||
+        ort_fail(h, h->api->CreateCpuMemoryInfo(OrtArenaAllocator, OrtMemTypeDefault, &h->mem), err, errlen, "CreateCpuMemoryInfo")) {
         bbss_close(h); return NULL;
     }
-    {
-#ifdef _WIN32
-        wchar_t wp[4096];
-        if (MultiByteToWideChar(CP_UTF8, 0, path, -1, wp, 4096) <= 0) { set_err(err, errlen, "bad path"); bbss_close(h); return NULL; }
-        if (ort_fail(h, h->api->CreateSession(h->env, wp, h->so, &h->sess), err, errlen, "CreateSession")) { bbss_close(h); return NULL; }
-#else
-        if (ort_fail(h, h->api->CreateSession(h->env, path, h->so, &h->sess), err, errlen, "CreateSession")) { bbss_close(h); return NULL; }
-#endif
-    }
-    if (ort_fail(h, h->api->CreateCpuMemoryInfo(OrtArenaAllocator, OrtMemTypeDefault, &h->mem), err, errlen, "CreateCpuMemoryInfo")) { bbss_close(h); return NULL; }
     return h;
 }
 
@@ -200,7 +170,7 @@ BBSS_EXPORT void bbss_close(void *hv) {
         if (h->so) h->api->ReleaseSessionOptions(h->so);
         if (h->env) h->api->ReleaseEnv(h->env);
     }
-    unload_ort(h->lib);
+    /* h->lib is the host's verified runtime module: the host releases it after bbss_close */
 #ifdef _WIN32
     DeleteCriticalSection(&h->mu);
 #endif

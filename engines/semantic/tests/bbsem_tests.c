@@ -7,6 +7,7 @@
  *   bbsem_tests FIXTURES_DIR FAKE_PLUGIN TMP_DIR [CONTRACT_FIXTURES_DIR]
  * Prints "PASS|FAIL Txx name — detail" per test and a summary; exit 1 on any FAIL. */
 #include "bbsem.h"
+#include "../src/bbsem_sha256.h"
 #include "../src/bbsem_internal.h"
 #include "../src/bbsem_pins.h"
 #include <math.h>
@@ -480,6 +481,139 @@ static void t_cycles(void) {
     bbsem_input_release(in);
 }
 
+/* ---------------------------------------------------------------- PH06-J02 regression tests for QA findings */
+static void t_j02_segments(void) { /* F5 */
+    char why[512] = "", p[1024]; int ok = 1; bbsem_err e; bbsem_input *in; size_t n; char *s;
+    const char *good = TR_HEAD "\"words\":[{\"id\":\"w000001\",\"text\":\"a\",\"start_us\":1,\"end_us\":4,\"confidence\":null,\"segment_id\":\"s000001\"}]}";
+    const char *unknown = TR_HEAD "\"words\":[{\"id\":\"w000001\",\"text\":\"a\",\"start_us\":1,\"end_us\":4,\"confidence\":null,\"segment_id\":\"s000002\"}]}";
+    const char *noseg = "{\"schema\":\"blueberry.transcript.v1\",\"transcript_id\":\"11111111-2222-4333-8444-555555555555\",\"language\":\"fa\",\"direction\":\"rtl\",\"words\":[]}";
+    memset(&e, 0, sizeof e); in = bbsem_input_from_transcript_json(good, strlen(good), NULL, NULL, &e); CHECK(in != NULL, "canonical transcript refused: %s", e.msg); bbsem_input_release(in);
+    memset(&e, 0, sizeof e); in = bbsem_input_from_transcript_json(unknown, strlen(unknown), NULL, NULL, &e); CHECK(!in && e.code == BBSEM_E_SCHEMA, "word naming an unknown segment accepted"); bbsem_input_release(in);
+    memset(&e, 0, sizeof e); in = bbsem_input_from_transcript_json(noseg, strlen(noseg), NULL, NULL, &e); CHECK(!in && e.code == BBSEM_E_SCHEMA, "transcript without required members/segments accepted"); bbsem_input_release(in);
+    if (CFIX) {
+        pjoin(p, sizeof p, CFIX, "transcript-unknown-segment.json"); s = readall(p, &n); memset(&e, 0, sizeof e);
+        in = s ? bbsem_input_from_transcript_json(s, n, NULL, NULL, &e) : NULL;
+        CHECK(s && !in && e.code == BBSEM_E_SCHEMA, "contract-invalid transcript-unknown-segment.json accepted"); bbsem_input_release(in); free(s);
+    }
+    rec("T20", "strict transcript: required members, segments and word->segment references validated (QA F5)", ok, "%s", ok ? "ok" : why);
+}
+static void t_j02_nul(void) { /* F6 */
+    char why[512] = ""; int ok = 1; bbsem_err e; bbsem_input *in;
+    const char *nul = TR_HEAD "\"words\":[{\"id\":\"w000001\",\"text\":\"ab\\u0000cd\",\"start_us\":1,\"end_us\":4,\"confidence\":null,\"segment_id\":\"s000001\"}]}";
+    const char *lit = TR_HEAD "\"words\":[{\"id\":\"w000001\",\"text\":\"ab\\\\u0000cd\",\"start_us\":1,\"end_us\":4,\"confidence\":null,\"segment_id\":\"s000001\"}]}";
+    memset(&e, 0, sizeof e); in = bbsem_input_from_transcript_json(nul, strlen(nul), NULL, NULL, &e);
+    CHECK(!in && e.code == BBSEM_E_SCHEMA, "U+0000 in word text not refused (%s)", in ? bbsem_input_word(in, 0)->text : "-"); bbsem_input_release(in);
+    memset(&e, 0, sizeof e); in = bbsem_input_from_transcript_json(lit, strlen(lit), NULL, NULL, &e);
+    CHECK(in && !strcmp(bbsem_input_word(in, 0)->text, "ab\\u0000cd"), "escaped backslash text not preserved byte-exact"); bbsem_input_release(in);
+    rec("T21", "U+0000 in transcript text refused explicitly, never truncated; literal \\\\u0000 text preserved (QA F6)", ok, "%s", ok ? "ok" : why);
+}
+static void t_j02_digest(void) { /* F7 */
+    char why[512] = ""; int ok = 1; bbsem_err e; bbsem_input *p, *q, *p2; bbsem_word w1[2], w2[1];
+    memset(&e, 0, sizeof e); memset(w1, 0, sizeof w1); memset(w2, 0, sizeof w2);
+    w1[0].id = "w000001"; w1[0].text = "a"; w1[0].segment_id = "s000001"; w1[0].start_us = 0; w1[0].end_us = 250000;
+    w1[1].id = "w000002"; w1[1].text = "b"; w1[1].segment_id = "s000001"; w1[1].start_us = 300000; w1[1].end_us = 550000;
+    w2[0].id = "w000001"; w2[0].text = "a\nw000002\t300000\t550000\ts000001\tb"; w2[0].segment_id = "s000001"; w2[0].start_us = 0; w2[0].end_us = 250000;
+    p = bbsem_input_from_words("11111111-2222-4333-8444-555555555555", "fa", "rtl", w1, 2, NULL, NULL, &e);
+    q = bbsem_input_from_words("11111111-2222-4333-8444-555555555555", "fa", "rtl", w2, 1, NULL, NULL, &e);
+    p2 = bbsem_input_from_words("11111111-2222-4333-8444-555555555555", "fa", "rtl", w1, 2, NULL, NULL, &e);
+    CHECK(p && q && p2, "projection failed");
+    if (p && q && p2) {
+        CHECK(strcmp(bbsem_input_projection_sha256(p), bbsem_input_projection_sha256(q)) != 0, "LF/TAB text collides with a 2-word projection");
+        CHECK(!strcmp(bbsem_input_projection_sha256(p), bbsem_input_projection_sha256(p2)), "equal projections give different digests");
+    }
+    rec("T22", "projection digest v2 is length-prefixed: LF/TAB text cannot collide; deterministic (QA F7)", ok, "%s", ok ? bbsem_input_projection_sha256(p) : why);
+    bbsem_input_release(p); bbsem_input_release(q); bbsem_input_release(p2);
+}
+static void t_j02_unavailable(void) { /* F8 */
+    const char *t[] = {"سلام", "\xE2\x80\x8C", "قیمت", "\xE2\x80\x8C", "تومان"};
+    char dir[1024], why[512] = ""; int ok = 1, rc, i, k; bbsem_err e; bbsem_ctx *c = ctx_n(2); bbsem_input *in = mk(t, 5, NULL, NULL); bbsem_result *r;
+    bbsem_override ov[1]; memset(ov, 0, sizeof ov); ov[0].word_id = "w000002"; ov[0].set_emphasis = 1; ov[0].emphasis = 0.97;
+    make_model("m_unav", dir, sizeof dir); memset(&e, 0, sizeof e);
+    CHECK(load_fake(c, dir, &e) == 0, "load: %s", e.msg);
+    for (k = 0; k < 2; k++) {
+        r = run(c, in, k ? BBSEM_PROVIDER_MODEL : BBSEM_PROVIDER_RULES, ov, 1, &rc, &e);
+        CHECK(r && rc == 0, "analyze: %s", e.msg);
+        for (i = 0; r && i < 5; i++) {
+            const bbsem_rec *x = bbsem_result_rec(r, i);
+            CHECK((x->highlight < 0) == (x->highlight_source == BBSEM_SRC_UNAVAILABLE), "word %d highlight %d with source %s", i, x->highlight, bbsem_source_name(x->highlight_source));
+            CHECK((x->emphasis < 0) == (x->emphasis_source == BBSEM_SRC_UNAVAILABLE), "word %d emphasis %.3f with source %s", i, x->emphasis, bbsem_source_name(x->emphasis_source));
+            CHECK((x->importance < 0) == (x->score_source == BBSEM_SRC_UNAVAILABLE), "word %d importance with source %s", i, bbsem_source_name(x->score_source));
+        }
+        if (r && k) {
+            const bbsem_rec *z = bbsem_result_rec(r, 1), *u = bbsem_result_rec(r, 3);
+            CHECK(z->importance < 0 && z->emphasis_source == BBSEM_SRC_OVERRIDE && z->highlight >= 0 && z->highlight_source == BBSEM_SRC_OVERRIDE, "overridden zero-token word: highlight %d source %s", z->highlight, bbsem_source_name(z->highlight_source));
+            CHECK(u->importance < 0 && u->emphasis < 0 && u->highlight < 0 && u->highlight_source == BBSEM_SRC_UNAVAILABLE, "zero-token word without override not unavailable");
+        }
+        bbsem_result_release(r);
+    }
+    rec("T23", "zero-token/unavailable results: per-field sources always agree with availability; override-derived highlight labelled override (QA F8)", ok, "%s", ok ? "ok" : why);
+    bbsem_input_release(in); bbsem_ctx_unload_if_idle(c); bbsem_ctx_destroy(c);
+}
+static void t_j02_runtime_bundle(void) { /* R3/R5: runtime manifest, verified closure, ABI 3 in-memory model handoff, provenance */
+    char dir[1024], rdir[1100], plug[1200], man[1200], why[512] = "", hex[65], buf[4096]; int ok = 1, rc; bbsem_err e; bbsem_ctx *c; size_t n; char *d;
+    bbsem_model_spec sp; bbsem_input *in; bbsem_result *r; const char *t[] = {"سلام", "دنیا"};
+    const char *base = strrchr(PLUGIN, '/'); base = base ? base + 1 : PLUGIN;
+    make_model("m_rt", dir, sizeof dir);
+    snprintf(rdir, sizeof rdir, "%s/rt_bundle", TMP); mkdir_(rdir);
+    snprintf(plug, sizeof plug, "%s/%s", rdir, base); copyfile(PLUGIN, plug);
+    d = readall(plug, &n); bbsem_sha256_hex(d, n, hex); free(d);
+    snprintf(man, sizeof man, "%s/bbsem-runtime.json", rdir);
+    snprintf(buf, sizeof buf, "{\"schema\":\"blueberry.internal.semantic_runtime.v1\",\"runtime_id\":\"fake-test\",\"activation\":\"engineering-candidate-not-activated\","
+             "\"plugin\":{\"name\":\"%s\",\"bytes\":%zu,\"sha256\":\"%s\"},\"load_order\":[]}", base, n, hex);
+    writeall(man, buf, strlen(buf));
+    in = mk(t, 2, NULL, NULL);
+    /* valid bundle, ABI 2 and ABI 3 */
+    for (rc = 2; rc <= 3; rc++) {
+        char abi[4]; int lr; snprintf(abi, sizeof abi, "%d", rc);
+#ifdef _WIN32
+        SetEnvironmentVariableA("BBSS_FAKE_ABI", abi);
+#else
+        setenv("BBSS_FAKE_ABI", abi, 1);
+#endif
+        c = ctx_n(2); memset(&e, 0, sizeof e); sp.model_dir = dir; sp.plugin_path = plug; sp.threads = 1;
+        lr = bbsem_ctx_load_model(c, &sp, NULL, &e); CHECK(lr == 0, "ABI %d bundle load: %s", rc, e.msg);
+        r = lr ? NULL : run(c, in, BBSEM_PROVIDER_MODEL, NULL, 0, &lr, &e);
+        if (r) {
+            const bbsem_provenance *p = bbsem_result_provenance(r); char *js = bbsem_result_to_json(r, 0);
+            CHECK(!strcmp(p->runtime_id, "fake-test") && !strcmp(p->runtime_plugin_sha256, hex) && strlen(p->runtime_manifest_sha256) == 64, "runtime identity [%s|%s]", p->runtime_id, p->runtime_plugin_sha256);
+            CHECK(!strcmp(p->model_handoff, rc == 3 ? "verified-bytes-in-memory" : "path-reopen-after-verify (ABI 2)"), "ABI %d handoff %s", rc, p->model_handoff);
+            CHECK(strstr(p->runtime_trust, "unverified-engineering") != NULL, "trust label %s", p->runtime_trust);
+            CHECK(js && strstr(js, "\"activation\":\"engineering-only-not-activated\"") && strstr(js, "\"runtime_identity\":{"), "result JSON lacks activation/runtime identity");
+            free(js);
+        } else CHECK(0, "ABI %d analysis failed: %s", rc, e.msg);
+        bbsem_result_release(r); bbsem_ctx_unload_if_idle(c); bbsem_ctx_destroy(c);
+    }
+#ifdef _WIN32
+    SetEnvironmentVariableA("BBSS_FAKE_ABI", NULL);
+#else
+    unsetenv("BBSS_FAKE_ABI");
+#endif
+    /* tampered plugin (manifest hash mismatch) -> CORRUPT; plugin not named by the manifest -> INCOMPATIBLE;
+     * manifest with another activation state -> INCOMPATIBLE; missing closure file -> MISSING */
+    {
+        char alt[1300], b2[4096]; const char *tamper = "\nX"; FILE *f;
+        c = ctx_n(2); sp.model_dir = dir; sp.plugin_path = plug; sp.threads = 1;
+        f = bbsem_fopen(plug, "ab"); if (f) { fwrite(tamper, 1, 2, f); fclose(f); }
+        memset(&e, 0, sizeof e); CHECK(bbsem_ctx_load_model(c, &sp, NULL, &e) == BBSEM_E_CORRUPT, "tampered plugin accepted: %s", e.msg);
+        copyfile(PLUGIN, plug);
+        snprintf(alt, sizeof alt, "%s/other%s", rdir, BBSEM_DLL_EXT); copyfile(PLUGIN, alt); sp.plugin_path = alt;
+        memset(&e, 0, sizeof e); CHECK(bbsem_ctx_load_model(c, &sp, NULL, &e) == BBSEM_E_INCOMPATIBLE, "plugin not declared by the manifest accepted: %s", e.msg);
+        sp.plugin_path = plug;
+        snprintf(b2, sizeof b2, "{\"schema\":\"blueberry.internal.semantic_runtime.v1\",\"runtime_id\":\"fake-test\",\"activation\":\"product\","
+                 "\"plugin\":{\"name\":\"%s\",\"bytes\":%zu,\"sha256\":\"%s\"},\"load_order\":[]}", base, n, hex);
+        writeall(man, b2, strlen(b2));
+        memset(&e, 0, sizeof e); CHECK(bbsem_ctx_load_model(c, &sp, NULL, &e) == BBSEM_E_INCOMPATIBLE, "manifest claiming activation accepted: %s", e.msg);
+        snprintf(b2, sizeof b2, "{\"schema\":\"blueberry.internal.semantic_runtime.v1\",\"runtime_id\":\"fake-test\",\"activation\":\"engineering-candidate-not-activated\","
+                 "\"plugin\":{\"name\":\"%s\",\"bytes\":%zu,\"sha256\":\"%s\"},\"load_order\":[{\"name\":\"absent%s\",\"bytes\":1,\"sha256\":\"%s\",\"role\":\"runtime\"}]}", base, n, hex, BBSEM_DLL_EXT, hex);
+        writeall(man, b2, strlen(b2));
+        memset(&e, 0, sizeof e); CHECK(bbsem_ctx_load_model(c, &sp, NULL, &e) == BBSEM_E_MISSING, "missing closure file accepted: %s", e.msg);
+        CHECK(!bbsem_ctx_model_loaded(c), "a refused bundle left a model loaded");
+        bbsem_ctx_destroy(c);
+    }
+    rec("T24", "runtime bundle: manifest-verified plugin/closure, ABI 3 verified in-memory model handoff, runtime identity + unverified-engineering trust in provenance", ok, "%s", ok ? "ok" : why);
+    bbsem_input_release(in);
+}
+
 int main(int argc, char **argv) {
     if (argc < 4) { fprintf(stderr, "usage: bbsem_tests FIXTURES FAKE_PLUGIN TMP [CONTRACT_FIXTURES]\n"); return 2; }
     FIX = argv[1]; PLUGIN = argv[2]; TMP = argv[3]; CFIX = argc > 4 ? argv[4] : NULL;
@@ -488,6 +622,7 @@ int main(int argc, char **argv) {
     t_invalid_inputs(); t_rules_basic(); t_rules_indicators(); t_breaks(); t_determinism(); t_asr_conf_independent(); t_timing_independent();
     t_overrides(); t_no_model(); t_model_alignment(); t_windows(); t_bad_resources(); t_model_failure(); t_cancel(); t_concurrency(); t_stale();
     t_ui_thread(); t_cycles();
+    t_j02_segments(); t_j02_nul(); t_j02_digest(); t_j02_unavailable(); t_j02_runtime_bundle();
     printf("bbsem_tests: %d PASS, %d FAIL\n", g_pass, g_fail);
     return g_fail ? 1 : 0;
 }

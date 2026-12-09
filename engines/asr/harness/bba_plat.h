@@ -17,6 +17,7 @@ void bba_thread_join(bba_thread *t);
 uint64_t bba_thread_id(void);
 
 double bba_now_ms(void);
+int bba_setenv(const char *name, const char *value); /* value NULL: unset (process environment the module reads) */
 void bba_sleep_ms(int ms);
 
 typedef struct bba_mem {

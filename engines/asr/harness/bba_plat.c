@@ -259,3 +259,12 @@ int bba_rmtree(const char *path) {
     return system(cmd);
 #endif
 }
+
+int bba_setenv(const char *name, const char *value) {
+#ifdef _WIN32
+    /* Rust std::env::var reads the process environment block (GetEnvironmentVariableW) */
+    return SetEnvironmentVariableA(name, value) ? 0 : -1;
+#else
+    return value ? setenv(name, value, 1) : unsetenv(name);
+#endif
+}

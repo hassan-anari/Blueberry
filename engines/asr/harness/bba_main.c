@@ -3,6 +3,7 @@
  *   bbasr_harness selftest --module DLL --packages ROOT --clip WAV --out DIR [--long-min N] [--cycles N]
  *   bbasr_harness bench    --module DLL --packages ROOT --model ID --list LIST.tsv --out RESULTS.jsonl [--repeat-first]
  *   bbasr_harness one      --module DLL --packages ROOT --model ID --wav WAV [--language fa|auto]
+ *   bbasr_harness forcedcut --module DLL --packages ROOT --wav WAV --out DIR   (PH06-H02 R3 / F6, see tests/forced_cut)
  *
  * selftest writes DIR/results.json (one record per test: id, status PASS/FAIL, details) and the raw engine outputs
  * (DIR/out/<name>.json) that tests/check_outputs.py validates against the contract and compares across variants.
@@ -747,6 +748,152 @@ static int one(const char *packages, const char *model, const char *wav, const c
     return r.rc ? 1 : 0;
 }
 
+
+/* ------------------------------------------------------------------ forced-cut coverage (PH06-H02 R3, QA finding F6)
+ * Decodes a pause-free continuous-speech fixture (tests/forced_cut/make_fixture.py) so the window cut has to fall back
+ * to the quietest point inside speech. Writes DIR/out/fc_*.json (transcripts), DIR/fc_runs.json (per run: rc, window
+ * cuts as logged by the module, summary diagnostic) and DIR/results.json; tests/forced_cut/check_forced_cut.py
+ * analyses them against the single-window reference. BB_ASR_WINDOW_S is the module's documented test-only knob
+ * (30..600 s): unset = product 120 s windows; 600 = one window over the whole fixture (reference); 30 = more cuts. */
+typedef struct fc_run { const char *name; int rc; char cuts[2048], diag[1024]; double ms; int forced, windows; } fc_run;
+static fc_run g_fc[16];
+static int g_nfc;
+
+static void fc_parse(fc_run *f) {
+    const char *w = strstr(f->diag, " windows (");
+    const char *b = w;
+    f->forced = w ? atoi(w + 10) : -1;
+    while (b && b > f->diag && b[-1] != ' ') b--;
+    f->windows = w ? atoi(b) : -1;
+}
+
+static fc_run *fc_do(bba_host *h, const char *name, const char *window_s, bba_source *s, bba_progress_rec *pr, run_res *keep) {
+    fc_run *f = &g_fc[g_nfc++];
+    run_res r;
+    memset(f, 0, sizeof *f);
+    f->name = name;
+    g_cuts[0] = g_diag[0] = 0;
+    bba_setenv("BB_ASR_WINDOW_S", window_s);
+    r = run_src(h, M_V15, "fa", "preferred", s, pr);
+    bba_setenv("BB_ASR_WINDOW_S", NULL);
+    f->rc = r.rc;
+    f->ms = r.ms;
+    snprintf(f->cuts, sizeof f->cuts, "%s", g_cuts);
+    snprintf(f->diag, sizeof f->diag, "%s", g_diag);
+    fc_parse(f);
+    {
+        char nm[128];
+        snprintf(nm, sizeof nm, "fc_%s", name);
+        if (r.out) save(nm, r.out);
+    }
+    printf("     %s: rc=%d %.0f ms; cuts: %s; %s\n", name, r.rc, r.ms, f->cuts[0] ? f->cuts : "-", f->diag);
+    if (keep) *keep = r; else freeout(h, &r);
+    return f;
+}
+
+static int forcedcut(const char *packages, const char *wav) {
+    bba_host h;
+    char err[512], p[1200];
+    int64_t n;
+    float *x;
+    bba_source s;
+    bba_progress_rec pr;
+    run_res r;
+    fc_run *f;
+    int i, rc;
+    snprintf(p, sizeof p, "%s/out", g_out);
+    bba_mkdirs(p);
+    snprintf(p, sizeof p, "%s/results.json", g_out);
+    g_res = fopen(p, "w");
+    fprintf(g_res, "{\"tests\": [\n");
+    snprintf(g_packages_root, sizeof g_packages_root, "%s", packages);
+    x = read_wav(wav, &n);
+    if (!x) { record("F00", "fixture readable", 0, "cannot read %s", wav); goto done; }
+    if ((rc = bba_host_load(&h, g_dll, err, sizeof err)) != BBF_OK) { record("F00", "load", 0, "rc=%d %s", rc, err); goto done; }
+
+    /* F01: product windows (120 s), full pulls, declared length -> the forced-cut fallback must run */
+    bba_source_init(&s, SRC_WAV, x, n, n, 1, 0);
+    f = fc_do(&h, "w120", NULL, &s, NULL, NULL);
+    record("F01", "product 120 s windows on pause-free speech: forced cut(s) executed (window cut inside speech)",
+           f->rc == 0 && f->forced >= 1 && src_clean(&s), "rc=%d, %d windows, %d forced cuts; cuts %s; %.1f s audio in %.0f ms",
+           f->rc, f->windows, f->forced, f->cuts, n / 16000.0, f->ms);
+    /* F02: single-window reference on identical audio (BB_ASR_WINDOW_S=600 > fixture length) */
+    bba_source_init(&s, SRC_WAV, x, n, n, 1, 0);
+    f = fc_do(&h, "w600", "600", &s, NULL, NULL);
+    record("F02", "single 600 s window reference on identical audio (no cut)", f->rc == 0 && f->windows == 1 && f->forced == 0 && n <= 600 * 16000,
+           "rc=%d, %d window(s)", f->rc, f->windows);
+    /* F03: 30 s windows: many cuts, most of them forced (seam statistics) */
+    bba_source_init(&s, SRC_WAV, x, n, n, 1, 0);
+    f = fc_do(&h, "w30", "30", &s, NULL, NULL);
+    record("F03", "30 s windows (test knob): many cuts inside speech", f->rc == 0 && f->forced >= 3,
+           "rc=%d, %d windows, %d forced; cuts %s", f->rc, f->windows, f->forced, f->cuts);
+    /* F04: identity under other pull patterns / unknown length / nonzero start_us (exact offsets, check_forced_cut FC03) */
+    bba_source_init(&s, SRC_WAV, x, n, n, 0, 3600000000LL);
+    s.mode = PULL_TINY;
+    f = fc_do(&h, "w120_tiny_unknown_start1h", NULL, &s, NULL, NULL);
+    record("F04", "same stream: 160-frame pulls, unknown length, start_us 1 h -> same cuts, same forced count", f->rc == 0 && src_clean(&s) &&
+           !strcmp(f->cuts, g_fc[0].cuts), "rc=%d cuts %s", f->rc, f->cuts);
+    {
+        int64_t dur_us = (n * 1000000 + 15999) / 16000;
+        bba_source_init(&s, SRC_WAV, x, n, n, 1, MAX_US - dur_us - 1000000);
+        s.mode = PULL_RANDOM;
+        f = fc_do(&h, "w120_random_nearmax", NULL, &s, NULL, NULL);
+        record("F05", "same stream: random pulls, start_us near 2^53-1 (ends 1 s before) -> OK, same cuts", f->rc == 0 && src_clean(&s) &&
+               !strcmp(f->cuts, g_fc[0].cuts), "rc=%d start_us=%lld", f->rc, (long long)(MAX_US - dur_us - 1000000));
+    }
+    /* F06/F07: cancellation while a forced-cut window is being decoded, then in the last window; drain + clean */
+    {
+        static const char *nm[2] = {"cancel_after_first_cut", "cancel_last_window"};
+        int64_t at[2];
+        /* the first window is cut (and handed to the decode worker) once 120 s are buffered: cancel 5 s later, while
+         * that forced-cut window is decoding and the next one is being read */
+        at[0] = (int64_t)125 * 16000;
+        at[1] = n - 16000;
+        for (i = 0; i < 2; i++) {
+            double t0, drain;
+            bba_source_init(&s, SRC_WAV, x, n, n, 1, 0);
+            s.mode = PULL_TINY;
+            s.flag_cancel_at = at[i];
+            f = fc_do(&h, nm[i], NULL, &s, &pr, &r);
+            t0 = bba_now_ms();
+            {
+                int idle = wait_idle(&h, 10000);
+                drain = bba_now_ms() - t0;
+                record(i ? "F07" : "F06", i ? "cancel in the last window -> BBF_CANCELLED, no result, worker drained, active_work 0"
+                                            : "cancel right after a forced cut was dispatched -> BBF_CANCELLED, no result, drained",
+                       r.rc == BBF_CANCELLED && !r.out && src_clean(&s) && idle && h.desc->active_work(h.inst) == 0 && f->forced >= 1,
+                       "rc=%d cancel at frame %lld (pulled %lld) after %d forced cut(s), drain %.0f ms", r.rc, (long long)at[i],
+                       (long long)s.pos, f->forced, drain);
+            }
+            freeout(&h, &r);
+        }
+    }
+    /* F08: after the cancellations the next call reproduces F01 exactly (check_forced_cut FC03) */
+    bba_source_init(&s, SRC_WAV, x, n, n, 1, 0);
+    f = fc_do(&h, "w120_after_cancel", NULL, &s, NULL, NULL);
+    record("F08", "after cancellations: identical cuts (transcript identity checked by FC03)", f->rc == 0 && !strcmp(f->cuts, g_fc[0].cuts),
+           "rc=%d cuts %s", f->rc, f->cuts);
+    rc = bba_host_unload(&h);
+    record("F09", "clean unload after the forced-cut runs (active_work 0, destroy)", rc == BBF_OK, "rc=%d", rc);
+    {
+        FILE *o;
+        snprintf(p, sizeof p, "%s/fc_runs.json", g_out);
+        o = fopen(p, "w");
+        fprintf(o, "{\"frames\": %lld, \"runs\": [\n", (long long)n);
+        for (i = 0; i < g_nfc; i++)
+            fprintf(o, "%s  {\"name\": \"%s\", \"rc\": %d, \"windows\": %d, \"forced\": %d, \"cuts\": \"%s\", \"ms\": %.0f}", i ? ",\n" : "",
+                    g_fc[i].name, g_fc[i].rc, g_fc[i].windows, g_fc[i].forced, g_fc[i].cuts, g_fc[i].ms);
+        fprintf(o, "\n]}\n");
+        fclose(o);
+    }
+done:
+    fprintf(g_res, "\n], \"pass\": %d, \"fail\": %d}\n", g_pass, g_fail);
+    fclose(g_res);
+    free(x);
+    printf("forcedcut: %d PASS, %d FAIL\n", g_pass, g_fail);
+    return g_fail ? 1 : 0;
+}
+
 static const char *opt(int argc, char **argv, const char *name, const char *def) {
     int i;
     for (i = 2; i < argc - 1; i++) if (!strcmp(argv[i], name)) return argv[i + 1];
@@ -765,6 +912,10 @@ int main(int argc, char **argv) {
     if (!strcmp(cmd, "bench"))
         return bench(opt(argc, argv, "--packages", ""), opt(argc, argv, "--model", M_V15), opt(argc, argv, "--list", ""),
                      opt(argc, argv, "--out", "bench.jsonl"), opt(argc, argv, "--language", "fa"));
+    if (!strcmp(cmd, "forcedcut")) {
+        g_out = opt(argc, argv, "--out", ".");
+        return forcedcut(opt(argc, argv, "--packages", ""), opt(argc, argv, "--wav", ""));
+    }
     if (!strcmp(cmd, "one"))
         return one(opt(argc, argv, "--packages", ""), opt(argc, argv, "--model", M_V15), opt(argc, argv, "--wav", ""),
                    opt(argc, argv, "--language", "fa"));

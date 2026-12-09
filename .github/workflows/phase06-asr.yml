@@ -5,6 +5,9 @@ name: phase06-asr
 # (test-trust build, unmodified tree). Executes the 42-case selftest, contract validation of every output, package
 # manager install/verify/tamper/remove with engine discovery, an offline (firewalled) inference, and accuracy / speed /
 # memory benchmarks on rights-cleared natural Persian speech compared with the frozen PR #7 evidence.
+# PH06-H02 (targeted remediation of independent QA PH06-H-QA01): F1 time-bound cases (selftest P15-P19, check_outputs
+# T09), F2 verified-bytes regression with the real equal-size model files (ignored Rust test, run after the fetch), F6
+# forced-cut coverage on a pause-free FLEURS fixture against the single-window reference (tests/forced_cut).
 # No release, no signing with real keys, no secrets, no publication: model weights are fetched from their pinned upstream
 # revisions for this run only and are NEVER uploaded as artifacts. Engine activation in the product stays disabled.
 on:
@@ -170,6 +173,14 @@ jobs:
         run: |
           python engines/asr/packaging/make_packages.py fetch --cache mcache 2>&1 | Tee-Object evidence/models_fetch.txt
           if ($LASTEXITCODE -ne 0) { throw "model fetch/verify failed" }
+      - name: "F2 regression with the real model files: an equal-size, parseable replacement is never loaded (cargo test --ignored)"
+        env:
+          RUSTFLAGS: -C target-feature=+crt-static
+        run: |
+          $env:BB_ASR_MCACHE = (Resolve-Path mcache).Path
+          cargo test --release --locked --manifest-path engines/asr/Cargo.toml -- --ignored --nocapture 2>&1 | Tee-Object evidence/cargo_test_f2_real_models.txt
+          if ($LASTEXITCODE -ne 0) { throw "F2 real-model regression failed" }
+          if (-not (Select-String -Path evidence/cargo_test_f2_real_models.txt -Pattern "test result: ok. 1 passed" -Quiet)) { throw "F2 real-model test did not run" }
       - name: Engine + model packages (separate, Ed25519 test-signed) and installed-store image with broken test packs
         run: |
           python engines/asr/packaging/make_packages.py build --cache mcache --module engines/asr/target/release/bb_asr.dll --out dist `
@@ -183,7 +194,7 @@ jobs:
         with:
           name: asr-fixtures
           path: fx
-      - name: Selftest (44 cases, real models, synthetic host PCM sources; 30 min long-form, 5 cold cycles)
+      - name: Selftest (49 cases, real models, synthetic host PCM sources; 30 min long-form, 5 cold cycles)
         run: |
           $clip = (Get-Content fx/fleurs_core.ref.jsonl -TotalCount 1 | ConvertFrom-Json).wav
           $clip = Join-Path (Resolve-Path fx) $clip
@@ -194,12 +205,30 @@ jobs:
           Copy-Item selftest/results.json evidence/selftest_results.json
           Compress-Archive -Path selftest/out/* -DestinationPath evidence/selftest_outputs.zip
           if ($rc -ne 0) { throw "selftest failed (rc=$rc)" }
-          if (-not (Select-String -Path evidence/selftest.txt -Pattern "selftest: 44 PASS, 0 FAIL" -Quiet)) { throw "selftest did not report 44 PASS, 0 FAIL" }
+          if (-not (Select-String -Path evidence/selftest.txt -Pattern "selftest: 49 PASS, 0 FAIL" -Quiet)) { throw "selftest did not report 49 PASS, 0 FAIL" }
       - name: Contract validation + cross-output invariants of every selftest output
         run: |
           python engines/asr/tests/check_outputs.py --out selftest --report evidence/check_outputs.json 2>&1 | Tee-Object evidence/check_outputs.txt
           if ($LASTEXITCODE -ne 0) { throw "check_outputs failed" }
 
+      - name: "Forced-cut coverage (PH06-H02 R3 / QA F6): pause-free FLEURS fixture, product windows vs single-window reference"
+        run: |
+          python engines/asr/tests/forced_cut/make_fixture.py --fixtures fx --out forcedcut 2>&1 | Tee-Object evidence/forced_cut.txt
+          if ($LASTEXITCODE -ne 0) { throw "forced-cut fixture generation failed" }
+          $env:BBA_QUIET = "1"
+          out/bbasr_harness.exe forcedcut --module engines/asr/target/release/bb_asr.dll --packages dist/store --wav forcedcut/fc_continuous.wav `
+            --out forcedcut 2>&1 | Tee-Object -Append evidence/forced_cut.txt
+          $rc = $LASTEXITCODE
+          Remove-Item Env:BBA_QUIET
+          python engines/asr/tests/forced_cut/check_forced_cut.py --run forcedcut --fixture forcedcut/fc_fixture.json --fixtures fx `
+            --report evidence/forced_cut_report.json 2>&1 | Tee-Object -Append evidence/forced_cut.txt
+          $rc2 = $LASTEXITCODE
+          Copy-Item forcedcut/fc_fixture.json evidence/forced_cut_fixture.json
+          Copy-Item forcedcut/fc_runs.json evidence/forced_cut_runs.json
+          Copy-Item forcedcut/results.json evidence/forced_cut_harness.json
+          Compress-Archive -Path forcedcut/out/* -DestinationPath evidence/forced_cut_outputs.zip
+          "`nForced-cut coverage:`n" + ((Get-Content evidence/forced_cut.txt | Select-String -Pattern "^(PASS|FAIL|INFO) |check_forced_cut:|forcedcut:") -join "`n") | Out-File -Append $env:GITHUB_STEP_SUMMARY
+          if ($rc -ne 0 -or $rc2 -ne 0) { throw "forced-cut coverage failed (harness rc=$rc, analysis rc=$rc2)" }
       - name: Real package manager - install / verify / tamper / native entry, then the engine on the PM-installed store
         run: |
           $pm = Join-Path $env:RUNNER_TEMP "pm"

@@ -26,11 +26,17 @@ Physical IME, Narrator, per-monitor DPI and manual pointer checks are NOT RUN un
 | `qa_agent_ui.c` | focused checks: headless CUI shell + author's labelled fixture, real CUI input, a11y tree |
 | `qa_hook.cmake`, `qa_targets.cmake` | add `qa_agent_ui` to a QA build via `-DCMAKE_PROJECT_INCLUDE` (no reviewed file changed) |
 | `verify_identity.py` | artifact provenance, digests, product/preview separation, author counts, screenshot/UIA integrity |
+| `qa_dock_control.c` | OV-01 dock fit at 1280/1366/1440 (also the bf29a61 negative control) |
 | `qa_uia_probe.ps1` | out-of-process UIA + SendKeys probe of the reviewed exes in a real window |
 | `.github/workflows/qa-phase04-agent-ui.yml` | the one QA workflow: identity / windows-reviewed / windows-qa-build |
 
 ## Reproduce
 * CI: push to `phase04/qa-agent-ui` (paths above) or dispatch `qa-phase04-agent-ui`.
 * Local probes: `cmake -S <a44523e checkout> -B build -G Ninja -DBB_FETCH_DEPS=ON -DCMAKE_PROJECT_INCLUDE=$PWD/qa/phase04/agent-ui/qa_hook.cmake && cmake --build build --target qa_agent_ui && ./build/qa_agent_ui`
-- [ ] Windows QA run: artifact digest + exe identity, re-run of the reviewed exes, focused QA probes.
+- [x] Windows QA run 48425696813 (QA SHA 1a82781): windows-reviewed success, windows-qa-build success (author suites
+      27/27 incl. 198/0 and 70/0; qa_agent_ui 116/0/5), identity 1 FAIL = QA regex for the author's ctest summary line
+      (fixed in CP-03; the author line reads "100% tests passed out of 27").
+- [x] Visual review of the 32 preview + 35 product captures; dock clipping at 1280/1366 found; negative control on
+      bf29a61 (Linux headless, qa_dock_control) shows it pre-exists in the accepted shell.
+- [ ] CP-03: probes extended (dock fit, product UIA in FA), identity regex fixed; final Windows run.
 - [ ] REVIEW.md, findings / acceptance matrix, FINAL-AGENT-UI-QA-VERDICT.

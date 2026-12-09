@@ -163,6 +163,23 @@ static void type_into_composer(const char *text) {
         focus_composer();
     }
 }
+/* OV-01 at the minimum window: the dock's own Close and its composer field must be fully inside the window */
+static void dock_fit(const char *id, const char *what, int w, int h) {
+    int c = node("Close", 1, 0), f = -1, i;
+    const cui_a11y_tree *t = tree();
+    cui_rect rc = rect_of(c), rf = { 0, 0, 0, 0 };
+    char b[300];
+    for (i = 0; t && i < t->count; i++)
+        if (t->nodes[i].role == CUI_A11Y_TEXTAREA && t->nodes[i].name && !strcmp(t->nodes[i].name, "Ask about this content...")) { f = i; rf = t->nodes[i].rect; }
+    snprintf(b, sizeof b, "%s at %dx%d: dock Close %s [%.0f..%.0f], dock composer %s [%.0f..%.0f]", what, w, h, c >= 0 ? "found" : "missing", rc.x, rc.x + rc.w,
+             f >= 0 ? "found" : "missing", rf.x, rf.x + rf.w);
+    info(id, b);
+    {
+        char t2[200];
+        snprintf(t2, sizeof t2, "%s: OV-01 dock at %dx%d keeps its Close button and composer inside the window", what, w, h);
+        finding(id, !(c >= 0 && f >= 0 && rc.x + rc.w <= w + 0.5f && rf.x + rf.w <= w + 0.5f && rc.x >= 0 && rf.x >= 0), t2);
+    }
+}
 static void send_via_ui(const char *text) {
     focus_composer();
     if (getenv("QADEBUG")) printf("qa-dbg focus before typing: '%s'\n", focused_name() ? focused_name() : "(none)");
@@ -199,6 +216,12 @@ int main(void) {
     frames(20);
     rec("P-06", g_sh->dock_open && (has_text("not connected") || has_text("Open an online workspace")), "product OV-01 dock (Ctrl+J) shows the same not-connected state");
     snap("QA_P_dock-not-connected_en-dark_1600x1000");
+    look(0, 0, 1280, 720);
+    dock_fit("RS-10", "product (not connected)", 1280, 720);
+    snap("QA_P_dock-not-connected_en-dark_1280x720");
+    look(0, 0, 1366, 768);
+    dock_fit("RS-11", "product (not connected)", 1366, 768);
+    look(0, 0, 1600, 1000);
     key(CUI_KEY_J, CUI_MOD_CTRL);
     frames(20);
     go("AGENT-01");
@@ -943,7 +966,10 @@ int main(void) {
             rec("RT-04", c >= 0 && r.x > 800, "EN: OV-01 dock on the right");
         }
         look(0, 0, 1280, 720);
+        dock_fit("RS-12", "fixture conversation", 1280, 720);
         snap("QA_RS_dock_en-dark_1280x720");
+        look(0, 0, 1440, 900);
+        dock_fit("RS-13", "fixture conversation", 1440, 900);
         look(0, 0, 1600, 1000);
         key(CUI_KEY_J, CUI_MOD_CTRL);
         frames(20);

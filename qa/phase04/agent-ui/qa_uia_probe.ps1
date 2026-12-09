@@ -56,11 +56,13 @@ try {
   if ($root) {
     $all = Walk $root "$Out\uia_product_start.tsv"
     Q "INFO" "UP-01" ("product window '{0}', {1} UIA elements" -f $root.Current.Name, $all.Count)
-    $nav = Find $all "AI Agent"
+    $faNav = [regex]::Unescape("\u062f\u0633\u062a\u06cc\u0627\u0631 \u0647\u0648\u0634\u0645\u0646\u062f")
+    $nav = Find $all "AI Agent"; if (-not $nav) { $nav = Find $all $faNav }
     if ($nav) { [void](Invoke $nav); Start-Sleep -Seconds 2; $all = Walk $root "$Out\uia_product_agent.tsv" } else { Q "NOTRUN" "UP-02" "no 'AI Agent' navigation item exposed" }
-    $nc = FindLike $all "not connected"
+    $nc = FindLike $all "not connected"; if (-not $nc) { $nc = FindLike $all ([regex]::Unescape("\u0633\u0631\u0648\u06cc\u0633 \u062f\u0633\u062a\u06cc\u0627\u0631")) }
     if ($nav) { if ($nc) { Q "PASS" "UP-02" "product AGENT-01 via UIA: 'not connected' text exposed" } else { Q "FAIL" "UP-02" "product AGENT-01 via UIA: no 'not connected' text" } }
-    $comp = Find $all "Ask about this brand..."
+    $comp = $null; foreach ($e in $all) { try { if ($e.Current.ControlType.ProgrammaticName -match "Edit|Document" -and $e.Current.BoundingRectangle.Width -gt 200 -and $e.Current.Name -notmatch "Search|\u062c\u0633\u062a") { $comp = $e } } catch {} }
+    if ($comp) { Q "INFO" "UP-03i" ("product composer '{0}' IsEnabled={1}" -f $comp.Current.Name, $comp.Current.IsEnabled) }
     if ($comp) { if (-not $comp.Current.IsEnabled) { Q "PASS" "UP-03" "product composer IsEnabled=False" } else { Q "FINDING" "UP-03" "product composer reported IsEnabled=True to UIA while not connected" } } else { Q "INFO" "UP-03" "product composer not in the tree (no-scope state)" }
     if (Shot $root "$Out\win32-product-agent-uia.png") { Q "INFO" "UP-04" "real-window capture saved" } else { Q "NOTRUN" "UP-04" "screen capture unavailable" }
     $unn = 0; foreach ($e in $all) { try { if ($e.Current.IsKeyboardFocusable -and [string]::IsNullOrEmpty($e.Current.Name)) { $unn++ } } catch {} }

@@ -170,12 +170,12 @@ def build(conn, run, conv) -> Built:
     # history on the run's branch, up to (excluding) the input message
     path = [m for m in branch_path(conn, inp["parent_message_id"])] if inp["parent_message_id"] else []
     recent, older = path[-HISTORY_KEEP:], path[:-HISTORY_KEEP]
-    history_msgs = []
+    history = []                  # (ModelMessage, ref), oldest first
     for m in recent:
         t = _block_text(conn, m["id"])
         if t and m["role"] in ("user", "assistant"):
-            history_msgs.append(ModelMessage(m["role"], t))
-            refs.append({"kind": "message", "id": str(m["id"]), "rev": int(m["revision"])})
+            history.append((ModelMessage(m["role"], t), {"kind": "message", "id": str(m["id"]),
+                                                          "rev": int(m["revision"])}))
     summ = summary_for(conn, conv, older)
     if summ:
         parts.append(Part("EARLIER_CONVERSATION_SUMMARY", 4, wrap_untrusted("summary", summ[0]), [summ[1]]))
@@ -201,23 +201,40 @@ def build(conn, run, conv) -> Built:
             if hits:
                 flagged.append(f"attachment:{a['object_id']}")
             parts.append(Part(f"ATTACHMENT {a['object_id']}", 5, wrap_untrusted(f"attachment:{a['object_id']}", text)))
-    # budget: drop low priority first
+    # budget (RK-4, QA-K-F3): parts are admitted strictly in priority order, so lower priority is always what is
+    # dropped first: 0 policy + request (mandatory) -> 1 brand profile / active content -> 2 approved facts ->
+    # 3 recent history (newest first; an older message is never kept when a newer one was dropped) ->
+    # 4 summary of earlier conversation -> 5 attachment text (external, untrusted). Hard bound: used <= budget.
     mandatory = SYSTEM_POLICY + request_text + "\n".join(meta_lines)
-    used = estimate_tokens(mandatory) + sum(estimate_tokens(m.content) for m in history_msgs)
-    dropped = []
-    keep = []
-    for p in sorted(parts, key=lambda p: p.priority):
-        if used + p.tokens <= budget:
+    used = estimate_tokens(mandatory)
+    if used > budget:
+        raise ApiError("payload_too_large", "context_too_large")
+    dropped: list[str] = []
+    keep: list[Part] = []
+
+    def admit(p: Part) -> None:
+        nonlocal used
+        t = estimate_tokens(f"\n\n### {p.name}\n{p.text}")      # the section as it is sent
+        if used + t <= budget:
             keep.append(p)
-            used += p.tokens
+            used += t
         else:
             dropped.append(p.name)
-    while used > budget and history_msgs:
-        used -= estimate_tokens(history_msgs[0].content)
-        history_msgs.pop(0)
-        dropped.append("HISTORY_MESSAGE")
-    if estimate_tokens(mandatory) > budget:
-        raise ApiError("payload_too_large", "context_too_large")
+    for p in sorted((p for p in parts if p.priority <= 2), key=lambda p: p.priority):
+        admit(p)
+    history_msgs: list[ModelMessage] = []
+    full = False
+    for msg, ref in reversed(history):
+        t = estimate_tokens(msg.content)
+        if not full and used + t <= budget:
+            history_msgs.insert(0, msg)
+            refs.append(ref)
+            used += t
+        else:
+            full = True
+            dropped.append("HISTORY_MESSAGE")
+    for p in sorted((p for p in parts if p.priority > 2), key=lambda p: p.priority):
+        admit(p)
     for p in keep:
         refs.extend(p.refs)
     policy = SYSTEM_POLICY

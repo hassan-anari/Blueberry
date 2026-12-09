@@ -30,15 +30,21 @@ UNCERTAIN_EFFECTS: set[str] = set()
 # Kinds whose domain state must be closed when their job is finalised by the exhaustion reaper (R3) without the
 # handler running again (Phase 04 integration: agent.run). Called in the reaper's job transaction.
 EXHAUSTION_HOOKS: dict = {}
+# Kinds whose domain state must follow a Job Center cancel (Phase 04 RK-3: agent.run). Called in the job's own
+# transaction after its state changed to `cancelled` (no handler will run again) or `cancel_requested` (a worker holds
+# the lease and observes the request).
+CANCEL_HOOKS: dict = {}
 
 
-def handler(kind: str, *, uncertain_effects: bool = False, on_exhausted=None):
+def handler(kind: str, *, uncertain_effects: bool = False, on_exhausted=None, on_cancel=None):
     def deco(fn):
         HANDLERS[kind] = fn
         if uncertain_effects:
             UNCERTAIN_EFFECTS.add(kind)
         if on_exhausted is not None:
             EXHAUSTION_HOOKS[kind] = on_exhausted
+        if on_cancel is not None:
+            CANCEL_HOOKS[kind] = on_cancel
         return fn
     return deco
 
@@ -178,6 +184,9 @@ def cancel(actor: Actor, job_id: str, key: str):
             row = update(conn, job_id, state="cancelled", finished_at=utcnow(), lease_owner=None, lease_until=None)
         elif row["state"] == "running":
             row = update(conn, job_id, state="cancel_requested")
+        hook = CANCEL_HOOKS.get(row["kind"])
+        if hook is not None:
+            hook(conn, row)
         return 202, job_json(row), {}
     return idem.run(actor.account_id, f"POST /jobs/{job_id}/cancel", key, {"job": job_id}, effect)
 
@@ -329,7 +338,10 @@ def run_once(worker: str | None = None) -> str | None:
         row = db.one(conn, "SELECT * FROM jobs WHERE id=:i", i=job_id)
         _emit(conn, row)                       # the claim's version bump is published like any other change
         if row["state"] == "cancel_requested":
-            update(conn, job_id, state="cancelled", finished_at=utcnow(), lease_owner=None, lease_until=None)
+            row = update(conn, job_id, state="cancelled", finished_at=utcnow(), lease_owner=None, lease_until=None)
+            hook = CANCEL_HOOKS.get(row["kind"])
+            if hook is not None:
+                hook(conn, row)
             return job_id
     fn = HANDLERS.get(row["kind"])
     ctx = JobContext(job_id, account_id, worker, int(row["attempt"]))

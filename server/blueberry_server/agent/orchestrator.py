@@ -65,9 +65,37 @@ def on_job_exhausted(conn, job) -> None:
     w.finalize_exhausted(conn)
 
 
-@jobs.handler("agent.run", on_exhausted=on_job_exhausted)
+def on_job_cancel(conn, job) -> None:
+    """RK-3 (QA-K-F4): a Job Center cancel (POST /jobs/{id}/cancel) of an agent.run job is a cancel of its run.
+    Same transaction as the job change, lock order job -> run (as the reaper and the claim).
+    * job `cancelled` (it was queued, or a claim found it cancel_requested): no handler will run again, so the run is
+      closed here: queued -> cancelled; running/cancel_requested -> cancelled with the partial output kept, the lease
+      token rotated (a zombie worker is fenced and cannot publish), interrupted attempts held as unknown usage.
+    * job `cancel_requested` (a worker holds the lease): the run gets the durable run cancel request; the worker ends it
+      `cancelled` at its next poll or heartbeat (Worker.execute), exactly like POST /agent/runs/{id}/cancel."""
+    run_id = str((job["payload"] or {}).get("run_id") or "")
+    if not run_id:
+        return
+    run = db.one(conn, "SELECT * FROM agent_runs WHERE id=:r FOR UPDATE", r=run_id)
+    if run is None or run["state"] in runs.TERMINAL or run["state"] in ("unknown", "waiting_approval"):
+        return
+    if run["state"] == "queued":
+        finish_cancelled_queued(conn, run)
+        return
+    if run["state"] == "running":
+        runs.set_state(conn, run_id, "cancel_requested", cancel_requested_at=utcnow())
+    if job["state"] == "cancelled":
+        w = Worker(None, run_id)
+        w.account_id = str(job["account_id"])
+        w.finalize_exhausted(conn)          # run is cancel_requested here -> cancelled, partial kept, fenced
+
+
+@jobs.handler("agent.run", on_exhausted=on_job_exhausted, on_cancel=on_job_cancel)
 def handle(ctx: jobs.JobContext, job) -> dict | None:
     Worker(ctx, str(job["payload"]["run_id"])).execute()
+    # A Job Center cancel that arrived while this dispatch held the lease must end the job `cancelled`, not
+    # `succeeded`: the heartbeat raises jobs.Cancelled for run_once to record (lease loss is handled there too).
+    ctx.heartbeat()
     return None
 
 
@@ -75,6 +103,24 @@ def finish_cancelled_queued(conn, row) -> None:
     """queued -> cancelled under the caller's lock; the token is cleared so a racing claim cannot continue it."""
     db.exec_(conn, "UPDATE agent_runs SET lease_token=NULL WHERE id=:r", r=row["id"])
     runs.set_state(conn, row["id"], "cancelled", event="run.cancelled", partial=False)
+
+
+def _durable_attempts(conn, run_id: str) -> int:
+    return int(db.one(conn, "SELECT coalesce(max(attempt_no), 0) AS n FROM agent_provider_attempts WHERE run_id=:r",
+                      r=run_id)["n"])
+
+
+def _hold_interrupted(conn, run_id: str) -> None:
+    """Attempts left `started` by a dead dispatch become `interrupted`; their reservations are settled as unknown usage
+    (held_unknown: still counted, never zero) because the provider may have generated tokens."""
+    rows = db.all_(conn, "SELECT id FROM agent_provider_attempts WHERE run_id=:r AND state='started'", r=run_id)
+    if not rows:
+        return
+    db.exec_(conn, "UPDATE agent_provider_attempts SET state='interrupted', cost_state='unknown', finished_at=:n "
+                   "WHERE run_id=:r AND state='started'", n=utcnow(), r=run_id)
+    for res in db.all_(conn, """SELECT id FROM agent_usage_reservations WHERE run_id=:r AND state='reserved'
+                                AND attempt_id::text = ANY(:a)""", r=run_id, a=[str(x["id"]) for x in rows]):
+        quota.settle(conn, str(res["id"]), None)
 
 
 class Worker:
@@ -120,8 +166,18 @@ class Worker:
                 self._finish("failed", f.error)
             except (runs.Fenced, Stop):
                 pass
-        except jobs.Cancelled:
-            log.info("agent run %s: job lease lost", self.run_id)
+        except jobs.Cancelled as c:
+            if str(c) != "cancel requested":
+                log.info("agent run %s: job lease lost", self.run_id)
+                return
+            # RK-3: the job was cancelled through the Job Center while this dispatch streamed: end the run cancelled
+            # (partial kept) under the run fence, then let run_once record the job cancelled.
+            try:
+                self._flush(force=True, check_cancel=False)
+                self._finish("cancelled", None)
+            except (runs.Fenced, Stop):
+                pass
+            raise
         except Exception as exc:  # noqa: BLE001 - sanitised; the partial output is preserved
             log.warning("agent run %s failed: %s", self.run_id, type(exc).__name__)
             try:
@@ -145,6 +201,7 @@ class Worker:
                      t=self.token, r=self.run_id)
             run = db.one(conn, "SELECT * FROM agent_runs WHERE id=:r", r=self.run_id)
             self.run = run
+            self.attempts = _durable_attempts(conn, self.run_id)
             self.conv = db.one(conn, "SELECT * FROM agent_conversations WHERE id=:c", c=run["conversation_id"])
             if run["dispatch_count"] > MAX_DISPATCHES:
                 self._finish_in(conn, "failed", problem("internal_error", None, "run dispatched too many times"))
@@ -159,8 +216,7 @@ class Worker:
                 return run
             # state == running: a previous dispatch died (restart recovery)
             self._load_output(conn)
-            db.exec_(conn, "UPDATE agent_provider_attempts SET state='interrupted', finished_at=:n "
-                           "WHERE run_id=:r AND state='started'", n=utcnow(), r=self.run_id)
+            _hold_interrupted(conn, self.run_id)
             uncertain = db.all_(conn, "SELECT id FROM agent_tool_executions WHERE run_id=:r AND status='started'",
                                 r=self.run_id)
             if uncertain:
@@ -192,8 +248,7 @@ class Worker:
         if run["state"] == "cancel_requested":
             self._finish_in(conn, "cancelled", None)
             return
-        db.exec_(conn, "UPDATE agent_provider_attempts SET state='interrupted', finished_at=:n "
-                       "WHERE run_id=:r AND state='started'", n=utcnow(), r=self.run_id)
+        _hold_interrupted(conn, self.run_id)
         if db.one(conn, "SELECT 1 AS x FROM agent_tool_executions WHERE run_id=:r AND status='started'", r=self.run_id):
             db.exec_(conn, "UPDATE agent_tool_executions SET status='unknown', reason='worker_lost', finished_at=:n "
                            "WHERE run_id=:r AND status='started'", n=utcnow(), r=self.run_id)
@@ -297,11 +352,16 @@ class Worker:
                             retry_after_s=last_err.retry_after_s))
 
     def _attempt(self, cand, req: ModelRequest):
-        self.attempts += 1
         attempt_id = new_id()
         est_in = estimate_tokens("".join(m.content for m in req.messages))
         with tx(self.account_id) as conn:
             self._fence(conn)
+            # RK-1 (QA-K-F1): the attempt number comes from durable state under the run row lock (taken by _fence),
+            # never from a per-process counter, so a restarted or taken-over dispatch records a new attempt.
+            self.attempts = _durable_attempts(conn, self.run_id) + 1
+            if self.attempts > int(provider_limits()["provider_attempts_per_run"]):
+                raise _Fail(problem("provider_error", None, "provider_error class=unavailable effect=none "
+                                                            "(provider attempts per run exhausted)"))
             reservation = quota.reserve(conn, self.account_id, "agent_tokens_monthly", est_in + req.max_output_tokens,
                                         run_id=self.run_id, attempt_id=attempt_id)
             db.exec_(conn, """INSERT INTO agent_provider_attempts (id, run_id, conversation_id, attempt_no, provider_id,

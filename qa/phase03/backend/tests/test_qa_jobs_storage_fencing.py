@@ -228,3 +228,40 @@ def test_stale_worker_cannot_finish_or_fail_a_job_it_lost(api, owner_engine, mon
     after = _job(owner_engine, jid)
     assert (after["state"], after["version"], after["attempt"], after["error"]) == \
            (before["state"], before["version"], before["attempt"], before["error"])
+
+
+# ------------------------------------------------------------------ QA-F5: worker frozen inside a transaction
+
+@pytest.mark.xfail(strict=True, reason="QA-F5: a worker frozen inside its heartbeat transaction keeps the job row "
+                                       "locked; bb_claim_job skips locked rows (SKIP LOCKED) and no idle-in-transaction "
+                                       "timeout exists, so lease expiry never lets a replacement take over")
+def test_replacement_takes_over_when_stale_worker_froze_inside_a_transaction(api, owner_engine, monkeypatch):
+    u = api.user()
+    ws, (b,) = api.setup_workspace(u)
+    with db.scoped(u.account_id) as conn:
+        jid = str(jobs.create(conn, u.account_id, "test.sleep", tenant_id=u.tenant_id, workspace_id=ws, brand_id=b,
+                              payload={"steps": 2, "step_s": 0.05})["id"])
+    monkeypatch.setattr(settings(), "job_lease_s", 1)
+    real_update = jobs.update
+    entered, release = threading.Event(), threading.Event()
+
+    def update(conn, job_id, **fields):
+        if threading.current_thread().name == "frozen" and "lease_until" in fields and not release.is_set():
+            entered.set()                       # SIGSTOP equivalent: inside the heartbeat tx, row lock held
+            release.wait(30)
+        return real_update(conn, job_id, **fields)
+
+    monkeypatch.setattr(jobs, "update", update)
+    t = threading.Thread(target=jobs.run_once, args=("frozen",), name="frozen", daemon=True)
+    t.start()
+    try:
+        assert entered.wait(10)
+        time.sleep(1.5)                         # lease expired
+        deadline, got = time.monotonic() + 8, None
+        while time.monotonic() < deadline and got is None:
+            got = jobs.run_once("rescuer")
+            time.sleep(0.2)
+        assert got == jid, "no replacement could claim the job after its lease expired"
+    finally:
+        release.set()
+        t.join(20)

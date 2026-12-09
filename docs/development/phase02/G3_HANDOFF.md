@@ -114,3 +114,18 @@ Final-candidate items: physical-GPU M-PERF and every manual M-* test; IME, DPI, 
 | Earlier attempts on this branch | 790ab17 heavy 48186772456: release and stubs failed the build on a GCC `-Wformat-truncation` in `hk_backup` (fixed in b9f91f3); debug-asserts 97/97. 78104b3 runs cancelled (superseded) |
 
 Not shown by this run, and not claimed: settings/theme persistence across a real process restart, and the SET-02/SET-05/OV-05 flows driven through the GUI on Windows. They are covered by unit/integration tests (`test_ui_settings`, `test_ui_live_services`, `test_ui_services`), not by a GUI walk. Real IME, Narrator and high contrast, manual M-*, clean machine, TD-F32, F-37, F-30/live network, the launcher restart and signing are still on the NOT RUN list above.
+
+## Closure evidence (CI)
+
+| Item | Value |
+|---|---|
+| Exact closure SHA | `4bd8a16a3ea23169a118fd98ff17d645f0846fea`, which is `b9f91f3`, QA PR #29 (merge `dfb1bb3`), closure commit `ab5ca37` (tokens 0.3.1, N-6 report text, records) and the records commit. Only docs follow (this section, `[skip ci]`) |
+| Run | [48198002725](https://github.com/hassan-anari/Blueberry/actions/runs/48198002725): workflow_dispatch, standard matrix (`heavy=false`), **success**. Jobs: release 147942754959, debug-asserts 147942754750, stubs 147942754384 |
+| release | CTest **98/98 passed, 0 skipped**. test_ui_tokens 339/0 (revision 0.3.1-dec021-icons). qa_g3: probe 6/0, compose 8/0, incompat 5/0, g3_all 3/0. qa_registry_real 41/0, qa_cr002 126/0 (JC-09 PASS, 81,077 cancel calls during 500 submits), qa_ui 11/0, qa_app 8/0. Self-test: 996 frames, 21/21 screenshots, 9/9 UIA walks. gui_exit=0, launcher_exit=3, `winhttp_import=present` |
+| N-6 wording on Windows | `QUARANTINED (recovery: no binding, no package manager, no pins)` (test_app_compose) and `QUARANTINED (newer registry schema: storage binding kept, storage refuses pins; no package manager)` (qa_g3 incompat) |
+| debug-asserts | CTest **98/98 passed, 0 skipped**. qa_g3 22/0. JC-09 PASS (421,276 calls during submits). Self-test: 983 frames, 21/21, 9/9 |
+| stubs | CTest 52 = **44 passed + 8 skipped**. Skips: qa_crypto UNAVAILABLE-BY-CONFIG; qa_storage, qa_settings, qa_packages, qa_ui, qa_storage_mp, qa_registry_real and qa_g3 BLOCKED by configuration. Skips are not passes |
+| Heavy | **not re-run** (justified). The executable change since `b9f91f3` is one startup-report string; tokens and tests changed, and production behaviour did not. Heavy run 48187909736 (soak 300/300, lifecycle) stands |
+| Artifact (unsigned engineering build, **NOT A RELEASE**) | `blueberry-ph02-win64-4bd8a16a3ea2.zip`, 2,256,192 bytes, SHA-256 `d08cfa9ed691ae794e18a2dc66eacac119b4fd6f75df2d27675d53646af0c178`. `blueberry.exe` SHA-256 `b67731967a70e9aeebd19176c06234f15118276aaa0ef2b7906c82c323be7f42` |
+| Actions artifacts | `blueberry-ph02-win64-4bd8a16a3ea2` id 16234878009 (16,757,993 bytes, `sha256:2dca83b1…c5c9a5`); `blueberry-ph02-evidence-debug-asserts-1` id 16235800535 (`sha256:b0ffab4c…0ac0a`); `blueberry-ph02-evidence-stubs-1` id 16235165225 (`sha256:dcd7fbcc…3ef9`) |
+| Owner manual evidence | recorded on `b9f91f3` (register §4). The closure build differs only in the report text and token metadata, so this is recorded, not re-run |

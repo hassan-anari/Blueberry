@@ -1,4 +1,107 @@
-# G-MEDIA — Phase 06 native Media Engine (PH06-G01) — handoff
+# G-MEDIA — Phase 06 native Media Engine — handoff
+
+Status: **READY-FOR-DELTA-REVIEW** (PH06-G02 remediation of the independent QA findings D1–D6).
+Draft PR [#39](https://github.com/hassan-anari/Blueberry/pull/39) `phase06/media` → `phase03/integration`.
+Tested executable source **`6ebd27563a33ffc22982e16e3e2cb33ba3c5ca59`**, Windows CI
+[run 48259113470](https://github.com/hassan-anari/Blueberry/actions/runs/48259113470) (Windows, independent QA, contract
+jobs all SUCCESS). Commits after it are documentation only (`[skip ci]`). Activation stays disabled (N-12 + interop CR);
+no merge, deployment, production key, trust change, host or ASR change, shared-contract change.
+
+Documents: [TEST_EVIDENCE.md](TEST_EVIDENCE.md) (G02 results first, G01 history after) · [MEDIA_ENGINE.md](MEDIA_ENGINE.md)
+(behaviour incl. R1–R5, per-reader cancel proposal, integration obligations §6) ·
+[DEPENDENCY_LICENSE_INVENTORY.md](DEPENDENCY_LICENSE_INVENTORY.md) (R6, §1a).
+
+## PH06-G02 inputs (exact)
+
+| Input | Revision |
+|---|---|
+| Implementation before G02 | `9519eadbea7d707c067d1c87a6e18b859580b5c3` (tested `f4d6742`) |
+| Independent QA (PR #44) | final head `cbf9703f82e0b10b19ab9f774f3f8d6605f08331`, report `qa/phase06/media/QA_REPORT.md`, Windows evidence run [48251535522](https://github.com/hassan-anari/Blueberry/actions/runs/48251535522) |
+| Shared contracts / headers | unchanged (`bbf_interop_v1.h`, `bbf_module.h`, schemas, fixtures) |
+| FFmpeg runtime | same pins and cached build: six DLLs byte-identical to G01 |
+
+## PH06-G02 result
+
+| Item | Result (Windows CI run 48259113470) |
+|---|---|
+| R1 cancellation (D1) | PASS — QA cancel 16/16 ok (≤ 1.5 ms, active_work 0, unload OK); M23 16/16 + concurrent |
+| R2 frame-exact seek (D2) | PASS — QA Q12 100/100 on kvazaar RA, x265 open GOP, HEVC LD, x264 B-frames; M24 1407 seeks |
+| R3 audio timeline (D3) | PASS — QA Q10 (gap_12s time end 20.00 s; 15 ms gap now filled); M25 incl. adapter |
+| R4 threaded fallback (D4) | PASS — auto/off 0.94 (1080p) and 0.98 (360p), was 0.46/0.53; M27 |
+| R5 rational seek (D5) | PASS — QA Q06 11/11, Q12 1 µs / 3 MHz exact; M26 |
+| R6 licence inventory (D6) | DONE — toolchain notices packaged; inventory §1a (no legal approval claimed) |
+| Author regression suite | **27 PASS / 0 FAIL / 0 NOT RUN** (22 original + 5 new) |
+| Independent QA suite (PR #44, validation copy with documented adaptations A1–A3) | **21 PASS / 0 FAIL / 0 OBS / 1 NOT RUN (Q22 by design)**; cancel 16/16; fuzz 180/180; verify_artifacts PASS; gate 8/8 |
+| Package-manager acceptance | PASS (`g_media_pkg_import`, 14 checks, bb.3 + 1.0.1) |
+| Contract validation; existing contracts-v1 | PASS; PASS |
+| Dependency closure | PASS (runtime and module) |
+| Memory / lifecycle | PASS — no module leak; runtime reload retention unchanged and isolated (pinning obligation) |
+| Physical GPU decode | **NOT RUN** (CI VM only) |
+| Owner physical Windows test | NOT RUN |
+
+Fresh artifacts (run 48259113470): owner bundle
+[G-MEDIA-harness-win64](https://github.com/hassan-anari/Blueberry/actions/runs/48259113470/artifacts/16261628004)
+(artifact 16261628004, ZIP 42,259,012 B, SHA-256 `681d9259ecb072fc88a5229ec54cde5d1f9f8dd3e742add390df8afffa89f951`) ·
+[packages](https://github.com/hassan-anari/Blueberry/actions/runs/48259113470/artifacts/16261598291) (16261598291) ·
+[evidence](https://github.com/hassan-anari/Blueberry/actions/runs/48259113470/artifacts/16262276865) (16262276865) ·
+[QA reproduction](https://github.com/hassan-anari/Blueberry/actions/runs/48259113470/artifacts/16263265006) (16263265006) ·
+[contract validation](https://github.com/hassan-anari/Blueberry/actions/runs/48259113470/artifacts/16261944789) (16261944789).
+Digests and package file hashes: TEST_EVIDENCE.md §G02.6.
+
+Package sizes: `runtime.ffmpeg-min 8.1.4-bb.3` ZIP 7,915,900 B, installed 19,777,807 B (23 files; DLLs identical to
+bb.2, + `licenses/toolchain/`); `module.media 1.0.1` ZIP 47,198 B, installed 128,946 B (5 files; `bb_media.dll`
+89,559 B); bundle installed 58,216,411 B.
+
+## PH06-G02 changes
+
+* Engine (`engines/media/src`): `DEC_GOT` decode result (R1); leading-picture re-seek + derived timestamps (R2);
+  gap handling with resolution-based tolerance, silence ≤ 10 s, time jump > 10 s, no buffer across a jump (R3);
+  threaded software re-open after a refused hardware format, diagnostics keep the device (R4); rational seek targets
+  for video and audio and for format changes (R5). Module version 1.0.1.
+* Harness: reference PCM adapter (`bbm_pcm_source_init2`: `start_us` from the first buffer, lazy silence for forward
+  jumps, overlap drop, `total_frames` hint); tests M23–M27; soak unchanged.
+* Fixtures: `audio_gap12.mkv`, `ramp48k_f32.wav`, `fine_tb_h264.mp4`, `hevc_opengop.mp4`; kvazaar variants with
+  `cpuid=0` first (AVX2 crash on Intel runners).
+* Packaging (R6): vendored toolchain licence texts (`engines/media/packaging/licenses/`, provenance + SHA-256);
+  `runtime.ffmpeg-min 8.1.4-bb.3`, `module.media 1.0.1` (dependency `=8.1.4-bb.3`).
+* CI: job `qa` runs the PR #44 QA suite (sources fetched read-only at `cbf9703f`, MSVC host, QA fixtures, QA driver)
+  against this run's clean bundle, then `engines/media/tests/qa_gate.py`. Validation-copy adaptations A1 (QA-host
+  printf evaluation-order NULL dereference under MSVC; original host still run for evidence), A2 (module version),
+  A3 (kvazaar `cpuid=0` fallbacks) — `engines/media/tests/qa_adapt.py`; justification in TEST_EVIDENCE.md §G02.2.
+  The QA branch and its evidence are untouched.
+
+## PH06-G02 checkpoints (remote SHAs verified after each push)
+
+| SHA | Content |
+|---|---|
+| `da3b735` | R1–R5 engine fixes |
+| `3853d9b` | M23–M27, PCM adapter obligations, fixtures |
+| `bd3fd74` | R6 licences, version bumps, QA CI job + gate |
+| `bd2bd0b` | MEDIA_ENGINE / inventory docs |
+| `224ff87`, `3f56035`, `8eb4c53` | GCC `-Wformat-truncation` fixes, diagnostics |
+| `bcf25fb`, `c601c7f`, `6ebd275` | HEVC fixture robustness, QA adaptations A1–A3, stricter R2 gate — **tested executable** |
+
+## Remaining integration and owner obligations
+
+MEDIA_ENGINE.md §6, updated: N-12 + native interop CR (blocking activation); per-reader cancel proposal for the CR
+(§4); host DLL search + process-lifetime runtime pinning covering every engine sharing the runtime, runtime updates at
+restart; schema-1 rule for `kind: runtime`; catalogue entries `runtime.ffmpeg-min 8.1.4-bb.3` / `module.media 1.0.1`
+signed by the future production key; host job cancellation wiring (process-wide `cancel_all`, re-open unrelated
+readers, unload on the main thread after an idle check); host PCM adapter rules (`start_us`, discontinuities,
+`total_frames`); asset `media_info` storage; UI playback; legal release review (LGPL source offer, codec patents,
+project licence). Owner: physical GPU tests (`hw_diagnostics.cmd` on NVIDIA/AMD/Intel) and own media corpus (phone
+HEVC/HDR, 4K) with the fresh bundle.
+
+## Next action
+
+Delta review of PR #39 (G02 commits `da3b735..6ebd275` + docs). QA may re-run its unmodified workflow by setting
+`AUTHOR_RUN=48259113470` and `BUNDLE_SHA256=681d9259ecb072fc88a5229ec54cde5d1f9f8dd3e742add390df8afffa89f951`; its
+`cmd_vcancel` needs the A1 evaluation-order fix on MSVC to report the cancellation cases.
+
+---
+
+# PH06-G01 handoff (historical)
+
 
 Status: **READY-FOR-REVIEW.** Draft PR [#39](https://github.com/hassan-anari/Blueberry/pull/39) `phase06/media` →
 `phase03/integration`. Final executable source revision **`f4d6742ecd6568c3934d9601f289717af4a22325`**, Windows CI

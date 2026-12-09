@@ -1,4 +1,230 @@
-# G-MEDIA — test and benchmark evidence (PH06-G01)
+# G-MEDIA — test and benchmark evidence
+
+## PH06-G02 remediation (current)
+
+Tested executable source: **`6ebd27563a33ffc22982e16e3e2cb33ba3c5ca59`** (later commits are documentation only).
+Windows CI: [run 48259113470](https://github.com/hassan-anari/Blueberry/actions/runs/48259113470) — all three jobs SUCCESS:
+[Windows build/packages/clean-runtime tests](https://github.com/hassan-anari/Blueberry/actions/runs/48259113470/job/148148169926),
+[independent QA suite + remediation gate](https://github.com/hassan-anari/Blueberry/actions/runs/48259113470/job/148150354313),
+[contract validation](https://github.com/hassan-anari/Blueberry/actions/runs/48259113470/job/148150354361).
+Runner `windows-2025` VM (Hyper-V video adapter), MSYS2 UCRT64 GCC 16.2.0; QA host MSVC (C11). Pinned FFmpeg cache
+reused: the six runtime DLLs are byte-identical to PH06-G01 (`ffmpeg-dll-sha256.txt` diff empty; no FFmpeg rebuild).
+Evidence classes: **Windows CI** (VM, synthetic fixtures) · **local dev** (Linux aarch64 + Debian FFmpeg 7.1, used only
+to develop/localise) · **physical owner test** (NOT RUN).
+
+### G02.1 QA findings → result
+
+| Finding | Remediation | Acceptance check (QA_REPORT.md §7) | Result |
+|---|---|---|---|
+| D1 video cancel crash/hang | R1: `DEC_GOT` ≠ `BBF_CANCELLED`, all callers audited | QA `cancel_read`/`cancel_seek` (separate processes) **16/16 ok**, max latency 1.5 ms, `active_work` 0, unload OK; author M23 16/16 + 4 concurrent readers | **PASS** |
+| D2 HEVC RA / open-GOP seek | R2: re-seek to the previous key frame for leading pictures; derived timestamps | QA Q12: `luma_hevc_ra.mp4` (kvazaar RA, CRA + RASL) **100/100**, `luma_hevc_opengop_x265.mp4` 100/100, `luma_hevc.mp4` 100/100, `luma_bframes_x264.mp4` 100/100; author M24 1407 seeks exact | **PASS** |
+| D3 > 10 s gap timeline | R3: time jump to media time, sub-20 ms gaps filled, adapter fills lazily | QA Q10 `gap_12s.mkv` time end 20.00 s, seek(17 s) = 17.000 s; `gap_15ms` 48000 frames (was 47760: compression removed); author M25 | **PASS** |
+| D4 single-threaded fallback | R4: threaded software re-open when hw format refused | QA perf `auto`/`off`: 1080p **0.94** (1102.5 / 1174.6 fps), 360p **0.98** (6619.6 / 6777.0) — was 0.46 / 0.53; author M27 | **PASS** |
+| D5 seek rounding | R5: rational targets | QA Q06 PASS (11/11 sample-unit seeks), Q12 1 µs-before and 3 MHz exact (no OBS); author M26 | **PASS** |
+| D6 licence inventory | R6: libstdc++/libgcc (GPL-3.0 + GCC RLE 3.1), winpthreads notices | texts in `runtime.ffmpeg-min/licenses/toolchain/` and `module.media/licenses/toolchain/`; inventory §1a | **DONE** (not a legal approval) |
+
+Remediation gate `engines/media/tests/qa_gate.py` over the QA outputs: **PASS** (8/8 criteria). The same gate applied to
+QA's original evidence (run 48251535522, reviewed build) reports FAIL on R1–R5 — it discriminates.
+
+### G02.2 Independent QA suite (PR #44 @ `cbf9703f`, MSVC host) against this build — 21 PASS, 0 FAIL, 0 OBS, 1 NOT_RUN
+
+| ID | Test | Result | Detail (truncated) |
+|---|---|---|---|
+| Q01 | module ABI, negotiation, media@1 table, instance rules | PASS | desc size 96 (min 96), media table min 64; media@1 size 64 |
+| Q02 | probe metadata vs generator parameters | PASS |  |
+| Q03 | no external path disclosure (JSON, err, log) | PASS | 3 module log lines scanned |
+| Q04 | status mapping, argument validation, NULL handles | PASS |  |
+| Q05 | exact audio sample continuity (index ramp) | PASS | 480000 frames in 5 reads, exact |
+| Q06 | audio seek exactness (sample/ms rationals, bounds) | PASS |  |
+| Q07 | output format change keeps exact continuity | PASS |  |
+| Q08 | resampling and downmix quality (16 kHz mono f32) | PASS | 440 Hz 44.1k->16k mono: amp 0.5000 lag -0.000 smp residual 0.00000; antiphase peak 0.00e+00; full scale peak 0.9948 amp 0.9900; 7 kHz amp 0.2390; 9.5 kHz alias at 6.5 kHz 0.00000 (94.4 dB below 0.25) |
+| Q09 | independent asr@1 pull source over 600 s | PASS | 9600000 frames, 20 pulls, 293 ms, max engine bytes held 0, private +3.7 MiB |
+| Q10 | timestamp gaps and audio start offset | PASS | gap_15ms.mkv: 48000 frames, 0 discontinuities; gap_300ms.mkv: 48000 frames, 0 discontinuities; gap_12s.mkv: 128000 frames delivered, time-field end 20.00 s, media end 20.0 s, 1 discontinuities; gap_12 |
+| Q11 | CFR frame identity and exact timing (H.264, MKV, HEVC) | PASS | luma_cfr25.mp4: 100 frames in order, exact times, duration[1]=512; luma_cfr25.mkv: 100 frames in order, exact times, duration[1]=40; luma_hevc.mp4: 100 frames in order, exact times, duration[1]=512; l |
+| Q12 | video seek boundaries (frame-exact, mid-frame, EOS, fine time base) | PASS | luma_hevc_ra.mp4: 100/100 exact-frame seeks correct; luma_bframes_x264.mp4: 100/100 exact-frame seeks correct; luma_hevc_opengop_x265.mp4: 100/100 exact-frame seeks correct; luma_hevc.mp4: 100/100 exa |
+| Q13 | VFR timing and seeks (explicit timestamps) | PASS | vfr_luma.mp4: 50 frames, identities and times exact; vfr_luma.mkv: 50 frames, identities and times exact |
+| Q14 | pixel formats, colour matrix/range, odd sizes | PASS | P010 word for Y=180: 0xb400; colour_bars_360.mp4 640x360 matrix=unknown range=unknown -> 601, max RGB dev 3; P010 word for Y=180: 0xb400; colour_bars_720.mp4 1280x720 matrix=unknown range=unknown -> 7 |
+| Q15 | rotation 90/180/270 applied and reported | PASS |  |
+| Q16 | audio-only and video-only sources | PASS |  |
+| Q17 | truncated/corrupt inputs end cleanly and bounded | PASS | trunc_5.mp4: probe -4 open -4 video 0 frames(end 0) audio 0(end 0); trunc_mid.mp4: probe 0 open 0 video 45 frames(end -3) audio 0(end -24); trunc_95.mp4: probe 0 open 0 video 94 frames(end -3) audio 0 |
+| Q18 | producer-owned buffers, retain/release, accounting, unload refusal | PASS | bytes_reserved 209389 for >= 153600 payload bytes; 60x1080p BGRA retained after close: +475 MiB, after release -3.9 MiB |
+| Q19 | cancellation latency (audio read, probe) and recovery | PASS | audio cancel latency 0.0 ms after 6448 reads (video cancellation: separate processes cancel_read/cancel_seek); probe cancel latency 1.8 ms; full probe of big_600s.wav 311 ms (fingerprint of ~115 MB) |
+| Q20 | concurrent readers on 8 threads | PASS | 8 threads x 24 iterations (probe/open/read/seek/close, mixed formats) in 601 ms |
+| Q21 | repeated reopen in one load (bounded memory) | PASS | 300 open/read/close cycles: private 25.03 -> 23.22 MiB, slope -24189 B/cycle (50..299) |
+| Q22 | hardware decode modes | NOT_RUN | covered by the separate perf runs (process env BBF_MEDIA_HWDEC differs per process); see perf_*.json |
+
+Q22 is NOT_RUN by QA design (hardware modes are measured by the separate perf processes). Other QA steps: cancel 16/16
+ok; perf as above (`require` → `BBF_E_UNSUPPORTED` on the VM, as designed); reload retention full 216.5 KiB/cycle,
+runtime pinned 38.6 KiB/cycle (7,080 → 8,684 KiB, allocator oscillation), bare runtime only 177.6 KiB/cycle; fuzz 180
+mutants (6 seeds) 0 crash / 0 timeout, max 0.05 s; QA `verify_artifacts.py` PASS on the new packages and bundle.
+
+**Validation-copy adaptations** (QA branch untouched; `engines/media/tests/qa_adapt.py`, diff in the artifact
+`qa_adaptations.diff`):
+* **A1** `cmd_vcancel` result line: `h.d->active_work(h.m)` and `host_unload(&h)` were arguments of one `printf`; MSVC
+  evaluates right to left, so the unload (which zeroes the host struct) ran first and `active_work` dereferenced NULL
+  → 0xC0000005 inside the QA host once a cancellation completes cleanly. Evidence in the same run
+  (`qa_host_a1_comparison.txt`): the original QA host exits -1073741819 with no output on `cancel_read`/`cancel_seek`,
+  the adapted copy prints `"result":"ok","status":1,"active_work_after":0,"unload":0`. Only the evaluation order
+  changed; printed fields and the ok/bad rule are unchanged.
+* **A2** Q01 expected descriptor version `1.0.0` → `1.0.1` (the remediated module; package content changed).
+* **A3** QA fixture generator: kvazaar `cpuid=0` fallback variants appended after the unchanged original variants (the
+  BtbN kvazaar AVX2 path crashes on Intel runners; QA's own run used an AMD runner). In run 48259113470
+  `luma_hevc_ra.mp4` was produced by the first fallback = QA's first-choice parameters `qp=8,gop=8,period=24,open-gop=1`
+  without SIMD. Expectations unchanged.
+
+### G02.3 Author regression suite (clean bundle, PATH = System32 only) — 27 PASS, 0 FAIL, 0 NOT RUN
+
+### Regression suite: 27 PASS, 0 FAIL, 0 NOT RUN (minimal build expected: True)
+
+| ID | Test | Result | ms | Detail |
+|---|---|---|---|---|
+| M01 | module load, negotiation, media@1 table (>=64 bytes) | PASS | 0 | load 3.3 ms create 0.1 ms |
+| M02 | probe every fixture (MediaInfo JSON, no paths) | PASS | 316 | 20 files probed (schema/semantic validation: validate_outputs.py) |
+| M03 | probe properties: CFR/VFR, rotation, missing streams, layouts | PASS | 20 |  |
+| M04 | invalid input, corrupt, unsupported, forbidden paths | PASS | 1 | open(unsupported_mpeg4.mp4)=-20 no supported audio/video stream; open(unsupported.mp3)=-20 container mp3 is not supported by this media engine build; open(unsupported.ogg)=-20 container ogg is not supported by this media |
+| M05 | 16 kHz mono f32 PCM for asr@1 (pull source, continuity) | PASS | 178 | peak 0.624 rms 0.250; 96256 frames, 1 pulls, 163 ms |
+| M06 | sample formats x rates x channel layouts | PASS | 182 | 216 format/rate/layout cases |
+| M07 | output format change keeps time continuous | PASS | 15 |  |
+| M08 | timestamp gap filled with silence (PCM continuity) | PASS | 1 | 48000 frames for 3.0 s with a 0.5 s timestamp gap |
+| M09 | video decode H.264/HEVC/AV1/VP9 frame counts | PASS | 171 | cfr_h264_aac.mp4=179; video_only_h264.mp4=75; hevc_aac.mp4=48; av1_10bit.mkv=24; vp9_opus.webm=60; vfr_h264.mkv=82;  |
+| M10 | pixel formats bgra/rgba/nv12/i420/p010 | PASS | 69 | 12 cases |
+| M11 | accurate seek (video frame at t, audio sample at t, bounds) | PASS | 74 |  |
+| M12 | rotation 90/180/270 applied == clockwise pixels | PASS | 65 |  |
+| M13 | variable frame rate timing | PASS | 46 | vfr_h264.mp4 82 frames, 33333..100000 us; vfr_h264.mkv 82 frames, 33000..100000 us;  |
+| M14 | missing audio / missing video streams | PASS | 15 |  |
+| M15 | truncated and corrupt files end cleanly | PASS | 94 | truncated.mp4: 98 frames, 51883 samples, ended with -3; corrupt_mid.mp4: 150 frames, 96256 samples, ended with -3;  |
+| M16 | retained buffers outlive the reader; unload refused | PASS | 21 |  |
+| M17 | cancellation <= 250 ms (cancel_all, PCM source) | PASS | 59 | long_audio_aac.m4a: cancelled after 988800 frames, latency 0.0 ms |
+| M18 | concurrent readers on 4 threads | PASS | 25 |  |
+| M19 | UTF-8 (Persian) file name | PASS | 3 |  |
+| M20 | software fallback and hwdec modes | PASS | 67 | auto: software (fallback reason logged) |
+| M21 | long-running bounded memory (600 s audio, 3600 frames) | PASS | 1117 | audio 600 s: 394 ms (1523.7x realtime), peak WS +11 MiB; video 3600 frames 723 ms, WS delta -5 MiB |
+| M22 | repeated module load/unload (30 cycles) | PASS | 601 | 30 cycles: load+create avg 1.62 ms, teardown avg 0.69 ms, private bytes +11684 KiB |
+| M23 | video cancellation: reads, accurate seeks, concurrent readers (D1) | PASS | 4465 | 16/16 single-reader cancellations (read+seek, I420+BGRA, 4 delays) + 4 concurrent readers: BBF_CANCELLED, worst latency 7.3 ms, active_work 0, unload ok |
+| M24 | frame-exact seek on reordered/open-GOP HEVC and B-frames (D2) | PASS | 7103 | hevc_opengop.mp4: 100 frames x 3 targets exact; hevc_aac.mp4: 48 frames x 3 targets exact; cfr_h264_aac.mp4: 179 frames x 3 targets exact; vfr_h264.mp4: 82 frames x 3 targets exact; fine_tb_h264.mp4: 60 frames x 3 target |
+| M25 | > 10 s audio gap: time == media time, PCM adapter fills (D3) | PASS | 27 | time end 20.000 s, 1 jump; adapter 320000 frames incl. 192000 silence, start_us 0 |
+| M26 | rational seek: sample units, 3 MHz time base (D5) | PASS | 279 | fine_tb_h264.mp4: 60 frames x 3 targets exact; 9 sample-unit audio seeks exact |
+| M27 | software fallback keeps decoder threads (D4) | PASS | 1319 | cfr_1080p_h264.mp4: auto 962 fps, off 986 fps (best of 2); device present, format refused: threaded software re-open logged |
+
+
+New in G02: M23 (D1), M24 (D2), M25 (D3 + adapter obligations), M26 (D5), M27 (D4). M24 now fails when the HEVC
+fixtures are missing in CI (no silent skip). Package-manager acceptance (`g_media_pkg_import`, real test-trust build):
+**PASS** 14/14 with `runtime.ffmpeg-min 8.1.4-bb.3` + `module.media 1.0.1`. DLL closure: **PASS** (module imports only
+avcodec/avformat/avutil/swresample/swscale + KERNEL32/UCRT; no avfilter; no MinGW/MSVC runtime DLLs). Contract
+validation of real outputs (probe JSONs, engine manifest, package manifests/signatures/inventories): **PASS**.
+Existing `contracts-v1` checks: PASS on every pushed head.
+
+### Benchmarks (CI VM, clean extracted bundle)
+
+| Metric | Value |
+|---|---|
+| startup.load_ms | 3.45 |
+| startup.create_ms | 0.01 |
+| startup.private_mib_before | 1.2 |
+| startup.private_mib_loaded | 4.4 |
+| probe_1080p_ms | 20.0 |
+| decode_1080p_nv12.total_ms | 355.2 |
+| decode_1080p_nv12.fps | 844.5 |
+| decode_1080p_nv12.cpu_ms | 1203 |
+| decode_1080p_nv12.peak_ws_mib | 46.0 |
+| decode_1080p_bgra.total_ms | 660.2 |
+| decode_1080p_bgra.fps | 454.4 |
+| decode_1080p_bgra.cpu_ms | 1250 |
+| decode_1080p_bgra.peak_ws_mib | 52.7 |
+| decode_1080p_i420_zero_copy.total_ms | 271.2 |
+| decode_1080p_i420_zero_copy.fps | 1106.4 |
+| decode_1080p_i420_zero_copy.cpu_ms | 969 |
+| decode_1080p_i420_zero_copy.peak_ws_mib | 52.7 |
+| pcm16k_600s.frames | 9600000 |
+| pcm16k_600s.ms | 408.1 |
+| pcm16k_600s.x_realtime | 1470.3 |
+| pcm16k_600s.cpu_ms | 406 |
+| pcm16k_600s.pulls | 20 |
+| seek_1080p_gop60.avg_ms | 55.6 |
+| seek_1080p_gop60.worst_ms | 74.9 |
+| teardown.unload_ms | 0.87 |
+| teardown.private_mib_after_work | 8.1 |
+| teardown.private_mib_after_unload | 5.2 |
+| teardown.private_mib_after_heap_trim | 5.1 |
+| teardown.peak_ws_mib | 53.5 |
+
+Reading: startup ≈ 3.5 ms, unload < 1 ms. 1080p software decode is now **845 fps NV12 / 1106 fps I420 / 454 fps
+BGRA** on the CI VM (G01: 410 / 588 / 269) because the `auto` path no longer runs single-threaded after DXVA2 refuses
+the stream (R4); CPU time rises accordingly (frame threads) and peak working set is 53.5 MiB (G01 36 MiB; frame-thread
+buffers, still bounded). 600 s → 16 kHz PCM in 0.41 s (≈1470×). Accurate seek in GOP-60 1080p ≈ 56 ms average.
+CI VM numbers, not reference hardware.
+
+### G02.4 Memory and lifecycle (Windows CI, private bytes after heap trim)
+
+| Variant | Cycles | Start → median 10–19 → median last 10 (MiB) | Floor (min last 20) |
+|---|---|---|---|
+| module kept loaded, hwdec off | 60 | 4.96 → 5.96 → 13.59 | 5.71 (flat floor; 6↔13 MiB allocator oscillation) |
+| module kept loaded, hwdec auto | 60 | 6.96 → 7.85 → 12.05 | 7.93 |
+| module reloaded, runtime pinned, auto | 200 | 6.93 → 8.67 → 16.50 | 8.61 (≈ +1.7 MiB over 200 cycles) |
+| module reloaded, runtime pinned, off | 60 | 4.96 → 5.65 → 14.20 | 5.70 |
+| module **and runtime** reloaded, auto | 200 | 4.04 → 8.24 → **47.79** | 40.08 (≈ 225 KiB per runtime reload) |
+| module and runtime reloaded, off | 60 | 2.03 → 6.75 → 20.14 | 11.12 |
+
+Unchanged conclusion (independently confirmed by QA's bare-runtime measurement, 177.6 KiB/cycle with no module): the
+growth comes from unloading/reloading the FFmpeg DLL set itself; with the runtime pinned the floor is flat (allocator
+retention). Process-lifetime runtime pinning stays a host obligation (MEDIA_ENGINE.md §6.9). Lifecycle checks
+(M16, M18, M22, M23; QA Q18–Q21): outstanding buffers outlive the reader, unload refused while buffers are held,
+`active_work` 0 after every cancellation, repeated load/unload and reopen bounded.
+
+### G02.5 Hardware acceleration
+
+### Hardware decode diagnostics
+
+| Mode | Status | Frames | fps | Hardware frames | Decoder |
+|---|---|---|---|---|---|
+| auto | 0 | 300 | 856.7 | False | reader closed: video frames hw=0 sw=300 device=dxva2 fallback=decoder did not offer dxva2_vld for this stream (profile/format unsupported by the driver): software fallback (software decoder re-opened with 4 threads) |
+| off | 0 | 300 | 939.2 | False | reader closed: video frames hw=0 sw=300 device=none fallback=hardware decode disabled (BBF_MEDIA_HWDEC=off) |
+| require | -20 | 0 | 0.0 | False | reader closed: video frames hw=0 sw=1 device=dxva2 fallback=decoder did not offer dxva2_vld for this stream (profile/format unsupported by the driver): software fallback |
+
+
+* Software fallback + diagnostics: **PASS** (Windows CI). The refusing device stays named in the log, with the threaded
+  re-open. `off` never creates a device; `require` refuses software frames with `BBF_E_UNSUPPORTED`.
+* **Physical GPU hardware decode: NOT RUN.** The CI VM's DXVA2 device on the Hyper-V adapter is not GPU acceptance.
+
+### G02.6 Artifacts (run 48259113470, retention 30 days)
+
+| Artifact | ID | Actions digest |
+|---|---|---|
+| [G-MEDIA-harness-win64](https://github.com/hassan-anari/Blueberry/actions/runs/48259113470/artifacts/16261628004) (bundle ZIP 42,259,012 B, file SHA-256 `681d9259ecb072fc88a5229ec54cde5d1f9f8dd3e742add390df8afffa89f951`) | 16261628004 | `sha256:8092cccd001bdc6b4dd52ac659ad35adcd0cfe21875cc3d08810cca8dce8ffdf` |
+| [G-MEDIA-packages-win64](https://github.com/hassan-anari/Blueberry/actions/runs/48259113470/artifacts/16261598291) | 16261598291 | `sha256:dcc5a40c022184fa985193b4a1ca7bf23d669574661b7c493ff58d6073ddad8f` |
+| [G-MEDIA-evidence](https://github.com/hassan-anari/Blueberry/actions/runs/48259113470/artifacts/16262276865) | 16262276865 | `sha256:fc486342d6573a7586bc53339b6442cc8d284acf6fa7aecfe7f5f46fc94335ed` |
+| [G-MEDIA-qa-reproduction](https://github.com/hassan-anari/Blueberry/actions/runs/48259113470/artifacts/16263265006) | 16263265006 | `sha256:d9f841be3411dd7cba2080d671611ea38023068796e3b4119a3ab9066f35e7e0` |
+| [G-MEDIA-contract-validation](https://github.com/hassan-anari/Blueberry/actions/runs/48259113470/artifacts/16261944789) | 16261944789 | `sha256:077296536f65a5b40c275c8d6f84fbdb5314c54396c9c8077e4f2d5c9fb3dd40` |
+
+### Package sizes
+
+| Package | Compressed (ZIP) | Installed | Files |
+|---|---|---|---|
+| runtime.ffmpeg-min 8.1.4-bb.3 | 7,915,900 | 19,777,807 | 23 |
+| module.media 1.0.1 | 47,198 | 128,946 | 5 |
+
+Runtime DLLs: avcodec-62.dll 10,433,536, avformat-62.dll 906,240, avfilter-11.dll 3,560,960, avutil-60.dll 2,557,952, swresample-6.dll 176,640, swscale-9.dll 2,032,128; module DLL 89,559 bytes; bundle installed 58,216,411 bytes.
+
+
+Package files (`SHA256SUMS.txt`):
+
+```
+8462a14fba90f5078ebed35da49513c593bc2b54533a46a3416c65bddd536211  packages/module.media/module.media-1.0.1.manifest.json
+f60439795649ebf707f2f733374a914d946ffe6d512c94e23384a18b27527c5c  packages/module.media/module.media-1.0.1.manifest.json.sig
+66b2c9ad0156a8970a6b1fce3a4508ca22bd86eec85b0cdaab2a35ec0f097d7d  packages/module.media/module.media-1.0.1.zip
+5900814c86238b75b389c26ed4ff3063b8de1cc9003cc0e86998234d6532af3e  packages/runtime.ffmpeg-min/runtime.ffmpeg-min-8.1.4-bb.3.manifest.json
+49e46fa9bed8ea8b8f840d8fb105aeb86dc61a75e20b7905cf177d70f5111bec  packages/runtime.ffmpeg-min/runtime.ffmpeg-min-8.1.4-bb.3.manifest.json.sig
+25d3566089936e6db1fd6fdc3ca9625c247add18b1728f74d2bb1072b0dc1887  packages/runtime.ffmpeg-min/runtime.ffmpeg-min-8.1.4-bb.3.zip
+```
+
+Intermediate G02 runs (fixes found by CI, kept for traceability): 48255105318 / 48255605453 (GCC
+`-Wformat-truncation` on the new diagnostic), 48255996144 (engine green; QA gate exposed QA-host defect A1 and Q01
+version A2), 48257302833 (kvazaar crash → M24 missing HEVC fixtures, now a failure), 48257986680 (all green but QA's
+`luma_hevc_ra.mp4` not generated on an Intel runner → gate tightened + A3).
+
+---
+
+## PH06-G01 (historical: first implementation, superseded by G02)
 
 Source under test: `f4d6742ecd6568c3934d9601f289717af4a22325` (final executable source revision; later commits are
 documentation only). Windows CI: [run 48244650868](https://github.com/hassan-anari/Blueberry/actions/runs/48244650868)
@@ -10,7 +236,7 @@ owner bundle ZIP with `PATH = System32;Windows` (no MSYS2, no compiler, no Pytho
 Evidence classes: **Windows CI** (real x64 execution on a VM, synthetic fixtures) · **local dev** (Linux aarch64, Debian
 FFmpeg 7.1 shared libs, same sources, pre-CI only) · **physical owner test** (not yet run).
 
-## 1. Gates in the Windows job
+### G01 1. Gates in the Windows job
 
 | Gate | Result |
 |---|---|
@@ -28,7 +254,7 @@ runtime then module import OK; both active; `media@1` provider = `module.media`;
 `bbf_pkg_native_entry`; the **installed** module loads with the **installed** runtime directory on the DLL search path
 and probes a file; removing the runtime while the module depends on it → refused.
 
-### Regression suite: 22 PASS, 0 FAIL, 0 NOT RUN (minimal build expected: True)
+#### Regression suite: 22 PASS, 0 FAIL, 0 NOT RUN (minimal build expected: True)
 
 | ID | Test | Result | ms | Detail |
 |---|---|---|---|---|
@@ -62,7 +288,7 @@ seek boundaries M11; PCM resampling/continuity M05–M08; retained buffers M16; 
 long-running bounded memory M21; cancellation M17; software fallback M20 + hwdiag; clean extracted runtime: the whole
 suite; UTF-8 (Persian) path M19; concurrency M18.
 
-### Benchmarks (CI VM, clean extracted bundle)
+#### Benchmarks (CI VM, clean extracted bundle)
 
 | Metric | Value |
 |---|---|
@@ -107,7 +333,7 @@ Reading: startup (LoadLibrary + create) ≈ 4 ms; 1080p30 H.264 software decode 
 random seek in a GOP-60 1080p file ≈ 100 ms average (decode-forward from the key frame); peak working set 36 MiB;
 unload < 1 ms. CI VM numbers, not reference hardware.
 
-## 2. Memory: retention vs leaks (PR #4 post-operation retention, TB-019)
+### G01 2. Memory: retention vs leaks (PR #4 post-operation retention, TB-019)
 
 Private bytes after each cycle (heap trimmed with `_heapmin` + `HeapCompact`), Windows CI, `bench/soak*.json`:
 
@@ -134,7 +360,7 @@ Conclusions:
   mapped for the process lifetime (pin) and unload only `bb_media.dll` when idle; the cost of the pin is ~20 MB of
   mapped image (shared, mostly clean pages), and it removes the per-cycle growth entirely in the measurements above.
 
-## 3. Hardware acceleration
+### G01 3. Hardware acceleration
 
 | Item | Result |
 |---|---|
@@ -142,7 +368,7 @@ Conclusions:
 | D3D11VA/DXVA2 device creation on the CI VM | DXVA2 device created on the VM's basic display adapter; decoder refused `dxva2_vld` → per-stream software fallback (diagnosed) |
 | **Physical GPU hardware decode** | **NOT RUN** — no physical GPU in CI; a VM, device enumeration or a software adapter is not evidence. Owner: `hw_diagnostics.cmd` on NVIDIA/AMD/Intel (PASS only with `"hardware_frames": true`). |
 
-### Package sizes
+#### Package sizes
 
 | Package | Compressed (ZIP) | Installed | Files |
 |---|---|---|---|
@@ -155,7 +381,7 @@ Runtime DLLs: avcodec-62.dll 10,433,536, avformat-62.dll 906,240, avfilter-11.dl
 Owner bundle ZIP `G-MEDIA-harness-win64.zip`: 41,444,532 bytes (includes ~25 MB of synthetic fixtures),
 SHA-256 `3004f9238d6862cb132be1bd0e1642e54c9253cdcd533e9462048ed9b98a2be1`.
 
-## 4. Artifacts (run 48244650868, retention 30 days)
+### G01 4. Artifacts (run 48244650868, retention 30 days)
 
 | Artifact | Content | Actions digest |
 |---|---|---|

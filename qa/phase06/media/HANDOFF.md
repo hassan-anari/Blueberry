@@ -30,7 +30,8 @@ file if Windows execution is needed). No merge, deployment or provider calls.
 
 | SHA | Content |
 |---|---|
-| (this commit) | QA branch scaffold + plan |
+| `7500276` | QA branch scaffold + plan |
+| (this commit) | artifact verification + static review notes |
 
 ## Next action
 

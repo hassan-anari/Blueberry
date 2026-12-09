@@ -1,0 +1,199 @@
+#!/usr/bin/env python3
+"""PH06-G-QA01 independent QA fixtures for the Media Engine (media@1).
+
+    qa_fixtures.py FFMPEG_EXE OUT_DIR
+
+Synthetic only (Python-generated PCM and FFmpeg lavfi sources); no third-party or owner media. The FFmpeg CLI is a
+TEST-ONLY generator (CI: the same SHA-256-pinned BtbN LGPL build the author used; never shipped, never called by the
+engine). Every expected value used by qa_media.c is a generator parameter, not an engine output:
+
+  ramp48k_s16.wav        48 kHz stereo s16, 480000 frames; frame n: L = n & 0x7FFF, R = n >> 15 (exact index oracle)
+  sine440_44k_f32.wav    44.1 kHz stereo f32, 10 s, 0.5*sin(2*pi*440*t) both channels (phase 0 at t = 0)
+  antiphase_48k_f32.wav  48 kHz stereo f32, L = +0.5 sin, R = -0.5 sin (mono average must cancel)
+  fullscale_48k_f32.wav  48 kHz stereo f32, 0.99*sin(2*pi*1000*t) both channels (no clip, no attenuation)
+  tones_48k_mono_f32.wav 48 kHz mono f32, 0.25 sin 7 kHz + 0.25 sin 9.5 kHz (passband / alias rejection at 16 kHz)
+  big_600s.wav           48 kHz stereo s16, 600 s (probe fingerprint cancellation)
+  luma_cfr25.{mp4,mkv}   160x120, 25 fps, 100 frames, GOP 25; frame n has uniform luma 16 + 2*(n mod 100)
+  luma_hevc.mp4          same content, HEVC
+  vfr_luma.{mp4,mkv}     50 frames, explicit times: 40 ms steps, then 120 ms steps (frames 20-29), then 40 ms; luma = index
+  hts_luma.mp4           60 frames at 30000/1001 fps in a 3,000,000 Hz track time base; luma = index
+  rot{90,180,270}.mp4    320x180 grey with a red 80x45 block top-left; display matrix = clockwise rotation
+  av_offset.mp4          luma video 0-4 s + mono AAC 48 kHz starting at 0.5 s
+  odd321x181_vp9.webm    VP9 321x181; odd_rot90_vp9.mp4 VP9 321x181 with a 90 degree display matrix
+  colour_bars_{360,720}.mp4  8 vertical colour bars (75 %), untagged (matrix rule: < 720 lines BT.601, >= 720 BT.709)
+  gap_{15ms,300ms}.mkv   16 kHz sine 3 s with a timestamp gap at 1.0 s; gap_12s.mkv: 20 s with a gap 4-16 s
+  damaged set            trunc_5/mid/95.mp4, nofs_trunc_95.mp4, zeroed_mid.mp4, moov_garbled.mp4, trunc_mid.{mkv,webm,wav},
+                         header_only.wav, garbage.bin, empty.mp4, text.txt
+"""
+import json, math, os, random, struct, subprocess, sys
+
+FF, OUT = sys.argv[1], sys.argv[2]
+os.makedirs(OUT, exist_ok=True)
+BITEXACT = ["-fflags", "+bitexact", "-flags:v", "+bitexact", "-flags:a", "+bitexact", "-map_metadata", "-1"]
+ENC = set()
+for l in subprocess.run([FF, "-hide_banner", "-encoders"], capture_output=True, text=True).stdout.splitlines():
+    p = l.split()
+    if len(p) > 1 and len(p[0]) == 6:
+        ENC.add(p[1])
+
+
+def pick(*n):
+    return next((x for x in n if x in ENC), None)
+
+
+H264, HEVC, VP9 = pick("libopenh264", "libx264"), pick("libkvazaar", "libx265"), pick("libvpx-vp9")
+man = {"generator": subprocess.run([FF, "-hide_banner", "-version"], capture_output=True, text=True).stdout.splitlines()[0],
+       "encoders": {"h264": H264, "hevc": HEVC, "vp9": VP9}, "fixtures": {}, "skipped": {}}
+
+
+def h264(gop):
+    if H264 == "libx264":
+        return ["-c:v", "libx264", "-preset", "veryfast", "-crf", "8", "-g", str(gop), "-bf", "0", "-pix_fmt", "yuv420p"]
+    return ["-c:v", "libopenh264", "-g", str(gop), "-b:v", "4M", "-pix_fmt", "yuv420p"]
+
+
+def hevc(gop):
+    if HEVC == "libkvazaar":
+        return ["-c:v", "libkvazaar", "-kvazaar-params", f"threads=0,owf=0,preset=ultrafast,qp=8,period={gop}", "-pix_fmt", "yuv420p", "-tag:v", "hvc1"]
+    return ["-c:v", "libx265", "-x265-params", f"log-level=error:crf=8:keyint={gop}:min-keyint={gop}", "-pix_fmt", "yuv420p", "-tag:v", "hvc1"]
+
+
+def ff(name, args, need=True, note=""):
+    dst = os.path.join(OUT, name)
+    if not need:
+        man["skipped"][name] = "encoder not available"
+        print("SKIP", name)
+        return False
+    r = subprocess.run([FF, "-hide_banner", "-loglevel", "error", "-y"] + args + BITEXACT + [dst], capture_output=True, text=True)
+    if r.returncode != 0:
+        if os.path.exists(dst):
+            os.remove(dst)
+        man["skipped"][name] = "generator failed: " + r.stderr.strip()[-300:]
+        print("FAIL", name, r.stderr[-300:])
+        return False
+    man["fixtures"][name] = {"bytes": os.path.getsize(dst), "note": note}
+    print("OK  ", name, os.path.getsize(dst))
+    return True
+
+
+def wav(name, rate, ch, fmt, frames, sample, note=""):
+    """fmt 'pcm16' or 'f32'; sample(n, c) -> value (int or float)"""
+    bps = 2 if fmt == "pcm16" else 4
+    tag = 1 if fmt == "pcm16" else 3
+    data = bytearray()
+    pk = "<h" if fmt == "pcm16" else "<f"
+    for n in range(frames):
+        for c in range(ch):
+            data += struct.pack(pk, sample(n, c))
+    with open(os.path.join(OUT, name), "wb") as f:
+        fmtck = struct.pack("<HHIIHH", tag, ch, rate, rate * ch * bps, ch * bps, bps * 8)
+        if tag == 3:
+            fmtck += struct.pack("<H", 0)
+        body = b"WAVE" + b"fmt " + struct.pack("<I", len(fmtck)) + fmtck
+        if tag == 3:
+            body += b"fact" + struct.pack("<II", 4, frames)
+        body += b"data" + struct.pack("<I", len(data)) + bytes(data)
+        f.write(b"RIFF" + struct.pack("<I", len(body)) + body)
+    man["fixtures"][name] = {"bytes": os.path.getsize(os.path.join(OUT, name)), "note": note}
+    print("OK  ", name)
+
+
+TWO_PI = 2 * math.pi
+wav("ramp48k_s16.wav", 48000, 2, "pcm16", 480000, lambda n, c: (n & 0x7FFF) if c == 0 else (n >> 15), "index ramp")
+wav("sine440_44k_f32.wav", 44100, 2, "f32", 441000, lambda n, c: 0.5 * math.sin(TWO_PI * 440 * n / 44100))
+wav("antiphase_48k_f32.wav", 48000, 2, "f32", 96000, lambda n, c: (0.5 if c == 0 else -0.5) * math.sin(TWO_PI * 300 * n / 48000))
+wav("fullscale_48k_f32.wav", 48000, 2, "f32", 96000, lambda n, c: 0.99 * math.sin(TWO_PI * 1000 * n / 48000))
+wav("tones_48k_mono_f32.wav", 48000, 1, "f32", 96000, lambda n, c: 0.25 * math.sin(TWO_PI * 7000 * n / 48000) + 0.25 * math.sin(TWO_PI * 9500 * n / 48000))
+# big file: one second repeated (content irrelevant; size drives the fingerprint time)
+one = bytearray()
+for n in range(48000):
+    v = int(8000 * math.sin(TWO_PI * 440 * n / 48000))
+    one += struct.pack("<hh", v, v)
+with open(os.path.join(OUT, "big_600s.wav"), "wb") as f:
+    size = len(one) * 600
+    f.write(b"RIFF" + struct.pack("<I", 36 + size) + b"WAVEfmt " + struct.pack("<IHHIIHH", 16, 1, 2, 48000, 192000, 4, 16) + b"data" + struct.pack("<I", size))
+    for _ in range(600):
+        f.write(one)
+man["fixtures"]["big_600s.wav"] = {"bytes": os.path.getsize(os.path.join(OUT, "big_600s.wav"))}
+
+lav = ["-f", "lavfi", "-i"]
+luma = "color=c=black:s=160x120:r=25:d=4,format=yuv420p,geq=lum='16+2*mod(N\\,100)':cb=128:cr=128"
+if ff("luma_cfr25.mp4", lav + [luma] + h264(25) + ["-an", "-movflags", "+faststart"], H264, "luma = 16 + 2*index"):
+    ff("luma_cfr25.mkv", ["-i", os.path.join(OUT, "luma_cfr25.mp4"), "-c", "copy"])
+    ff("nofs_luma.mp4", lav + [luma] + h264(25) + ["-an"], H264, "moov at the end")
+ff("luma_hevc.mp4", lav + [luma] + hevc(25) + ["-an"], HEVC)
+if HEVC == "libkvazaar":   # random-access GOP (reordering, leading pictures) - kvazaar is the only reordering encoder in the LGPL generator
+    ff("luma_hevc_ra.mp4", lav + [luma] + ["-c:v", "libkvazaar", "-kvazaar-params", "threads=0,owf=0,preset=ultrafast,qp=8,gop=8,period=24,open-gop=1",
+       "-pix_fmt", "yuv420p", "-tag:v", "hvc1", "-an"], True, "HEVC random access GOP 8, intra period 24, open GOP")
+vfr_expr = "if(lt(N\\,20)\\,40*N\\,if(lt(N\\,30)\\,800+120*(N-20)\\,2000+40*(N-30)))"
+vfr = "color=c=black:s=160x120:r=25:d=2,format=yuv420p,geq=lum='16+2*N':cb=128:cr=128,settb=1/1000,setpts='" + vfr_expr + "'"
+ff("vfr_luma.mp4", lav + [vfr] + ["-fps_mode", "passthrough"] + h264(250) + ["-an", "-video_track_timescale", "1000"], H264, "explicit VFR times")
+ff("vfr_luma.mkv", lav + [vfr] + ["-fps_mode", "passthrough"] + h264(250) + ["-an"], H264, "explicit VFR times")
+hts = "color=c=black:s=160x120:r=30000/1001:d=2.002,format=yuv420p,geq=lum='16+2*N':cb=128:cr=128"
+ff("hts_luma.mp4", lav + [hts] + h264(30) + ["-an", "-video_track_timescale", "3000000", "-frames:v", "60"], H264, "3 MHz track time base")
+rot_src = os.path.join(OUT, "_rot_src.mp4")
+if ff("_rot_src.mp4", lav + ["color=c=gray:s=320x180:r=30:d=1,drawbox=x=0:y=0:w=80:h=45:color=red:t=fill"] + h264(30) + ["-an"], H264):
+    for deg in (90, 180, 270):
+        ff(f"rot{deg}.mp4", ["-display_rotation:v:0", str((360 - deg) % 360), "-i", rot_src, "-c", "copy"], True, f"{deg} cw")
+    os.remove(rot_src)
+    man["fixtures"].pop("_rot_src.mp4", None)
+ff("av_offset.mp4", lav + [luma] + ["-itsoffset", "0.5"] + lav + ["sine=frequency=1000:sample_rate=48000:duration=3.5"] +
+   h264(25) + ["-c:a", "aac", "-b:a", "96k", "-ac", "1", "-map", "0:v", "-map", "1:a"], H264, "audio starts at 0.5 s")
+vp9 = ["-c:v", "libvpx-vp9", "-deadline", "realtime", "-cpu-used", "8", "-b:v", "1M", "-pix_fmt", "yuv420p"]
+ff("odd321x181_vp9.webm", lav + ["color=c=gray:s=321x181:r=30:d=1,drawbox=x=0:y=0:w=81:h=45:color=red:t=fill,format=yuv420p"] + vp9 + ["-an"], VP9, "odd dimensions")
+ff("odd_rot90_vp9.mp4", ["-display_rotation:v:0", "270", "-i", os.path.join(OUT, "odd321x181_vp9.webm"), "-c", "copy"],
+   VP9 is not None and os.path.exists(os.path.join(OUT, "odd321x181_vp9.webm")), "odd dims, 90 cw")
+bars = "geq=r='191*(eq(floor(X*8/W)\\,0)+eq(floor(X*8/W)\\,1)+eq(floor(X*8/W)\\,4)+eq(floor(X*8/W)\\,5))':" \
+       "g='191*(eq(floor(X*8/W)\\,0)+eq(floor(X*8/W)\\,1)+eq(floor(X*8/W)\\,2)+eq(floor(X*8/W)\\,3))':" \
+       "b='191*(eq(floor(X*8/W)\\,0)+eq(floor(X*8/W)\\,2)+eq(floor(X*8/W)\\,4)+eq(floor(X*8/W)\\,6))'"
+for h, w in ((360, 640), (720, 1280)):
+    ff(f"colour_bars_{h}.mp4", lav + [f"color=c=black:s={w}x{h}:r=25:d=0.4,format=gbrp,{bars}"] + h264(25) + ["-an"], H264, "8 bars")
+gsrc = ["-f", "lavfi", "-i", "sine=frequency=440:sample_rate=16000:duration=%g"]
+for name, dur, a, b in (("gap_15ms.mkv", 3, 1.0, 1.015), ("gap_300ms.mkv", 3, 1.0, 1.3), ("gap_12s.mkv", 20, 4.0, 16.0)):
+    ff(name, ["-f", "lavfi", "-i", f"sine=frequency=440:sample_rate=16000:duration={dur}", "-af",
+              f"asetnsamples=n=16,aselect='not(between(t\\,{a}\\,{b - 0.0005}))'", "-c:a", "pcm_s16le"], True, f"gap {a}-{b} s")
+
+# damaged inputs (deterministic)
+def put(name, data, note):
+    with open(os.path.join(OUT, name), "wb") as f:
+        f.write(data)
+    man["fixtures"][name] = {"bytes": len(data), "note": note}
+
+
+def rd(name):
+    p = os.path.join(OUT, name)
+    return open(p, "rb").read() if os.path.exists(p) else None
+
+
+src = rd("luma_cfr25.mp4")
+if src:
+    put("trunc_5.mp4", src[: len(src) * 5 // 100], "first 5%")
+    put("trunc_mid.mp4", src[: len(src) // 2], "first 50%")
+    put("trunc_95.mp4", src[: len(src) * 95 // 100], "first 95%")
+    z = bytearray(src)
+    o = len(z) // 2
+    z[o:o + 4096] = b"\0" * min(4096, len(z) - o)
+    put("zeroed_mid.mp4", bytes(z), "4 KiB zeroed at 50%")
+    g = bytearray(src)
+    i = g.find(b"moov")
+    if i > 0:
+        rnd = random.Random(7731)
+        for k in range(i + 8, min(i + 400, len(g)), 7):
+            g[k] = rnd.randrange(256)
+        put("moov_garbled.mp4", bytes(g), "moov payload bytes scrambled")
+nofs = rd("nofs_luma.mp4")
+if nofs:
+    put("nofs_trunc_95.mp4", nofs[: len(nofs) * 95 // 100], "moov-at-end file truncated: moov lost")
+for n, ext in (("luma_cfr25.mkv", "mkv"), ("odd321x181_vp9.webm", "webm"), ("ramp48k_s16.wav", "wav")):
+    d = rd(n)
+    if d:
+        put("trunc_mid." + ext, d[: len(d) // 2], "first 50% of " + n)
+r = rd("ramp48k_s16.wav")
+if r:
+    put("header_only.wav", r[:44], "WAV header, no data")
+rnd = random.Random(0x5EED)
+put("garbage.bin", bytes(rnd.randrange(256) for _ in range(65536)), "random bytes")
+put("empty.mp4", b"", "zero bytes")
+put("text.txt", b"hello, this is not media\n" * 40, "text")
+json.dump(man, open(os.path.join(OUT, "qa_fixtures.json"), "w", encoding="utf-8"), indent=1, ensure_ascii=False)
+print("skipped:", man["skipped"])

@@ -31,7 +31,8 @@ file if Windows execution is needed). No merge, deployment or provider calls.
 | SHA | Content |
 |---|---|
 | `7500276` | QA branch scaffold + plan |
-| (this commit) | artifact verification + static review notes |
+| `22635be` | artifact verification + static review notes |
+| (this commit) | independent QA host, fixtures, driver, Windows QA workflow; local-dev defect localisation |
 
 ## Next action
 

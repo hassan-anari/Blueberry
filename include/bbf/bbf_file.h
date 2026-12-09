@@ -45,5 +45,15 @@ BBF_API int bbf_file_close(bbf_file *f);                 /* NULL is a no-op retu
  * when it cannot be inspected. Predicate for callers that must refuse links (fails closed: treat < 0 as refusal). */
 BBF_API int bbf_path_is_link(const char *path);
 
+/* v1.4 additive (PH03 CR-D1): advisory cross-process lock on a lock file (created when missing, never deleted).
+ * shared != 0: any number of shared holders; exclusive: one holder and no shared ones. Never waits: a conflicting
+ * holder in this or another process -> BBF_E_BUSY. Windows: LockFileEx on a handle opened without following a final
+ * reparse point (local volume only); POSIX: flock (per open file description, so it also excludes within a process).
+ * Byte 0, length 1: the same lock storage takes on <packages_root>/packages.lock (bb_stg_lock_named), so both agree.
+ * The lock ends at bbf_file_unlock or when the process exits. Thread: any. */
+typedef struct bbf_file_lock bbf_file_lock;
+BBF_API int bbf_file_lock_acquire(const char *lock_path, int shared, bbf_file_lock **out, bbf_error *err);
+BBF_API void bbf_file_unlock(bbf_file_lock *l);          /* NULL is a no-op */
+
 BBF_EXTERN_C_END
 #endif

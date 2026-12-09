@@ -383,7 +383,7 @@ static void t_single_owner(void) {
     CHECK(ha.held == 1);   /* a host/UI job owns the package manager */
     t0 = bbf_now();
     CHECK(g.verify_native_entry(g.user, "bb.test.echo", dll, sizeof dll, &e) == BBF_E_BUSY && !dll[0]);   /* main never waits */
-    CHECK(g.package_state(g.user, "bb.test.echo", v, sizeof v) == BBF_CAP_NOT_INSTALLED);
+    CHECK(g.package_state(g.user, "bb.test.echo", v, sizeof v) == BBF_CAP_BUSY);   /* PH03 CR-D3 (A): busy, not "not installed" */
     CHECK(bbf_pkg_list_json(pm, &e) == NULL && e.code == BBF_E_BUSY);
     CHECK(bbf_now() - t0 < 1.0);
     memset(&la, 0, sizeof la);

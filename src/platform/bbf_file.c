@@ -309,3 +309,80 @@ int bbf_file_close(bbf_file *f) {
     free(f);
     return rc;
 }
+
+/* ------------------------------------------------------------------ advisory cross-process lock (PH03 CR-D1) */
+#if !defined(_WIN32)
+#include <sys/file.h>
+#endif
+struct bbf_file_lock {
+#if defined(_WIN32)
+    HANDLE h;
+#else
+    int fd;
+#endif
+};
+
+int bbf_file_lock_acquire(const char *lock_path, int shared, bbf_file_lock **out, bbf_error *err) {
+    bbf_file_lock *l;
+    if (out) *out = NULL;
+    if (!lock_path || !*lock_path || !out) return bbf_err(err, BBF_E_ARG, "file", "lock path and output required");
+    {
+        int prc = bbf_path_is_local(lock_path, err);
+        if (prc != BBF_OK) return prc;
+    }
+    if (bbf_path_is_link(lock_path) == 1) return bbf_err(err, BBF_E_FORBIDDEN, "file", "lock file is a link (refused)");
+    l = (bbf_file_lock *)calloc(1, sizeof *l);
+    if (!l) return bbf_err(err, BBF_E_INTERNAL, "file", "out of memory");
+#if defined(_WIN32)
+    {
+        wchar_t *w = bbf__wpath(lock_path);
+        OVERLAPPED ov;
+        int rc;
+        if (!w) { free(l); return bbf_err(err, BBF_E_ARG, "file", "bad lock path"); }
+        l->h = CreateFileW(w, GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL, OPEN_ALWAYS,
+                           FILE_ATTRIBUTE_NORMAL | FILE_FLAG_OPEN_REPARSE_POINT, NULL);
+        free(w);
+        if (l->h == INVALID_HANDLE_VALUE) {
+            DWORD e = GetLastError();
+            free(l);
+            return bbf_err(err, fmap(e), "file", "cannot open lock file (%lu)", (unsigned long)e);
+        }
+        if ((rc = handle_is_local(l->h)) != BBF_OK) { CloseHandle(l->h); free(l); return bbf_err(err, rc, "file", "lock file is not on a local volume"); }
+        memset(&ov, 0, sizeof ov);
+        if (!LockFileEx(l->h, LOCKFILE_FAIL_IMMEDIATELY | (shared ? 0 : LOCKFILE_EXCLUSIVE_LOCK), 0, 1, 0, &ov)) {
+            DWORD e = GetLastError();
+            CloseHandle(l->h);
+            free(l);
+            return bbf_err(err, BBF_E_BUSY, "file", "lock held elsewhere (%lu)", (unsigned long)e);
+        }
+    }
+#else
+    l->fd = open(lock_path, O_RDWR | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0600);
+    if (l->fd < 0) { int e = errno; free(l); return bbf_err(err, fmap(e), "file", "cannot open lock file (errno %d)", e); }
+    if (flock(l->fd, (shared ? LOCK_SH : LOCK_EX) | LOCK_NB) != 0) {
+        int e = errno;
+        close(l->fd);
+        free(l);
+        return bbf_err(err, e == EWOULDBLOCK ? BBF_E_BUSY : BBF_E_IO, "file", "lock held elsewhere (errno %d)", e);
+    }
+#endif
+    *out = l;
+    bbf_err_clear(err);
+    return BBF_OK;
+}
+
+void bbf_file_unlock(bbf_file_lock *l) {
+    if (!l) return;
+#if defined(_WIN32)
+    {
+        OVERLAPPED ov;
+        memset(&ov, 0, sizeof ov);
+        UnlockFileEx(l->h, 0, 1, 0, &ov);
+        CloseHandle(l->h);
+    }
+#else
+    flock(l->fd, LOCK_UN);
+    close(l->fd);
+#endif
+    free(l);
+}

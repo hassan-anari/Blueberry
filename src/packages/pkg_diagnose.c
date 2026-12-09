@@ -292,6 +292,10 @@ int pkg_diag_classify(const char *packages_root, const char *app_root, cJSON **o
     cJSON_AddBoolToObject(o, "blocks_open", d.blocking);
     cJSON_AddStringToObject(o, "action", advice(d.cls));
     cJSON_AddBoolToObject(o, "set_aside_allowed", d.cls == C_FOREIGN || d.cls == C_CORRUPT || d.cls == C_UNKNOWN);
+    if (d.cls == C_FOREIGN || d.cls == C_CORRUPT || d.cls == C_UNKNOWN) {   /* CR-D1: bound to this exact state */
+        char tok[128];
+        if (pkg_diag_confirmation(packages_root, d.cls, tok, sizeof tok) == BBF_OK) cJSON_AddStringToObject(o, "confirmation", tok);
+    }
     cJSON_AddStringToObject(o, "registry_backend", pkg_reg_backend_name());
     cJSON_AddItemToObject(o, "findings", d.findings);
     *out_json = o;
@@ -352,7 +356,79 @@ static int g_fail_move_at = -1;   /* test hook: fail the n-th rename of a set-as
 void bbf_pkg__test_fail_set_aside_move(int n) { g_fail_move_at = n; }
 #endif
 
+static const char *const SET_ASIDE_CANDIDATES[] = { "packages.db", "packages.db-wal", "packages.db-shm", "packages.db-journal",
+                                                    "registry.json", "journal.json" };
+
+/* CR-D1: "<class>:<sha256>" over the class and, for every file a set-aside could move, its presence, size and SHA-256.
+ * Any change to those files (or a different classification) yields a different token: a stale confirmation is refused. */
+int pkg_diag_confirmation(const char *packages_root, int cls, char *out, size_t cap) {
+    bbf_sha256_ctx c;
+    uint8_t dg[32];
+    char hex[65], p[PKG_PATH_MAX], line[256];
+    size_t i;
+    if (!packages_root || !out || cap < 96) return BBF_E_ARG;
+    bbf_sha256_init(&c);
+    snprintf(line, sizeof line, "blueberry.pkg_set_aside_confirmation.v1\n%s\n", pkg_diag_class_name(cls));
+    bbf_sha256_update(&c, line, strlen(line));
+    for (i = 0; i < sizeof SET_ASIDE_CANDIDATES / sizeof SET_ASIDE_CANDIDATES[0]; i++) {
+        char h[65] = "-";
+        uint64_t n = 0;
+        int ex;
+        bbf_path_join(p, sizeof p, packages_root, SET_ASIDE_CANDIDATES[i]);
+        ex = bbf_exists(p);
+        if (ex && bbf_sha256_file(p, h, &n) != BBF_OK) return BBF_E_IO;   /* unreadable: no confirmation is possible */
+        snprintf(line, sizeof line, "%s %d %llu %s\n", SET_ASIDE_CANDIDATES[i], ex ? 1 : 0, (unsigned long long)n, h);
+        bbf_sha256_update(&c, line, strlen(line));
+    }
+    bbf_sha256_final(&c, dg);
+    bbf_hex_encode(dg, 32, hex);
+    snprintf(out, cap, "%s:%s", pkg_diag_class_name(cls), hex);
+    return BBF_OK;
+}
+
+static int set_aside_locked(const char *packages_root, const char *confirm_class, const char *confirm_token, char **report_json, bbf_error *err);
+
+/* exclusive registry lock (this and every other process), then the set-aside. No exclusivity -> BUSY, nothing moved. */
+static int set_aside(const char *packages_root, const char *confirm_class, const char *confirm_token, char **report_json, bbf_error *err) {
+    char lp[PKG_PATH_MAX];
+    bbf_file_lock *lk = NULL;
+    bbf_error le;
+    int rc;
+    if (report_json) *report_json = NULL;
+    if (!packages_root || !*packages_root) return bbf_err(err, BBF_E_ARG, "pkg", "packages_root required");
+    if ((rc = pkg_path_local(packages_root, "packages_root", err)) != BBF_OK) return rc;
+    if (pkg_live_on_root(packages_root)) return bbf_err(err, BBF_E_BUSY, "pkg", "a package manager is open on this root: close it first (nothing changed)");
+    if (!bbf_exists(packages_root)) return bbf_err(err, BBF_E_STATE, "pkg", "package root does not exist (nothing to set aside)");
+    bbf_err_clear(&le);
+    if (bbf_path_join(lp, sizeof lp, packages_root, PKG_ROOT_LOCK_NAME) != BBF_OK) return bbf_err(err, BBF_E_ARG, "pkg", "path too long");
+    if ((rc = bbf_file_lock_acquire(lp, 0, &lk, &le)) != BBF_OK)
+        return bbf_err(err, BBF_E_BUSY, "pkg", "exclusive access to the package registry could not be established (another Blueberry window, the updater or a restore holds it): nothing changed [%s]", le.message);
+    rc = set_aside_locked(packages_root, confirm_class, confirm_token, report_json, err);
+    bbf_file_unlock(lk);
+    return rc;
+}
+
 int bbf_pkg__set_aside_registry(const char *packages_root, const char *confirm_class, char **report_json, bbf_error *err) {
+    return set_aside(packages_root, confirm_class, NULL, report_json, err);
+}
+
+/* CR-D1 public: the confirmation must be the "confirmation" string of a diagnosis the user was shown */
+int bbf_pkg_set_aside_registry(const char *packages_root, const char *confirmation, char **report_json, bbf_error *err) {
+    char cls[48];
+    const char *c = confirmation ? strchr(confirmation, ':') : NULL;
+    if (report_json) *report_json = NULL;
+    if (!c || c == confirmation || (size_t)(c - confirmation) >= sizeof cls || strlen(c + 1) != 64)
+        return bbf_err(err, BBF_E_ARG, "pkg", "a confirmation token from bbf_pkg_diagnose_json is required (nothing changed)");
+    memcpy(cls, confirmation, (size_t)(c - confirmation));
+    cls[c - confirmation] = 0;
+    return set_aside(packages_root, cls, confirmation, report_json, err);
+}
+
+char *bbf_pkg_diagnose_json(const char *packages_root, const char *app_root, bbf_error *err) {
+    return bbf_pkg__diagnose_json(packages_root, app_root, err);
+}
+
+static int set_aside_locked(const char *packages_root, const char *confirm_class, const char *confirm_token, char **report_json, bbf_error *err) {
     static const char *const DB_FILES[] = { "packages.db", "packages.db-wal", "packages.db-shm", "packages.db-journal" };
     static const char *const JSON_FILES[] = { "registry.json", "journal.json" };
     const char *names[8];
@@ -361,12 +437,18 @@ int bbf_pkg__set_aside_registry(const char *packages_root, const char *confirm_c
     int cls, i, n = 0, done = 0, rc = BBF_OK, db_blocks = 0, json_blocks = 0;
     if (report_json) *report_json = NULL;
     if (!packages_root || !*packages_root || !confirm_class || !*confirm_class) return bbf_err(err, BBF_E_ARG, "pkg", "packages_root and the confirmed class are required");
-    if ((rc = pkg_path_local(packages_root, "packages_root", err)) != BBF_OK) return rc;
-    if (pkg_live_on_root(packages_root)) return bbf_err(err, BBF_E_BUSY, "pkg", "a package manager is open on this root: close it first (nothing changed)");
+    /* re-diagnosed UNDER the exclusive lock: what is moved is what was confirmed */
     if (pkg_diag_classify(packages_root, NULL, &j, &cls) != BBF_OK || !j) return bbf_err(err, BBF_E_INTERNAL, "pkg", "diagnosis failed (nothing changed)");
     if (strcmp(confirm_class, pkg_diag_class_name(cls))) {
         cJSON_Delete(j);
         return bbf_err(err, BBF_E_CONFLICT, "pkg", "registry is now classified \"%s\", not the confirmed \"%s\": nothing changed", pkg_diag_class_name(cls), confirm_class);
+    }
+    if (confirm_token) {
+        char now[128];
+        if (pkg_diag_confirmation(packages_root, cls, now, sizeof now) != BBF_OK || strcmp(now, confirm_token)) {
+            cJSON_Delete(j);
+            return bbf_err(err, BBF_E_CONFLICT, "pkg", "the registry files changed after the diagnosis the user confirmed (stale confirmation): nothing changed");
+        }
     }
     if (cls != C_FOREIGN && cls != C_CORRUPT && cls != C_UNKNOWN) {
         cJSON_Delete(j);

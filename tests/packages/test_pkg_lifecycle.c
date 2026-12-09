@@ -227,7 +227,13 @@ int main(void) {
         CHECK(bbf_pkg_native_entry(pm, "bb.absent", dll, sizeof dll, &e) == BBF_E_UNAVAILABLE);
         {   /* public trust gate (v1.2.0 D-05, A's adapter src/app/bbf_pkg_gate.c) over D's entry verification */
             bbf_trust_gate g;
-            CHECK(bbf_pkg_trust_gate(pm, &g, &e) == BBF_OK && g.verify_native_entry(g.user, "bb.mod", dll, sizeof dll, &e) == BBF_OK);
+            /* PH03 CR-D2 (A): the v1.2 member never hands a signed engine package to a host that cannot verify it;
+             * the v1.4 member returns it flagged as an engine package */
+            CHECK(bbf_pkg_trust_gate(pm, &g, &e) == BBF_OK && g.verify_native_entry(g.user, "bb.mod", dll, sizeof dll, &e) == BBF_E_INCOMPATIBLE && !dll[0]);
+            {
+                uint32_t fl = 0;
+                CHECK(g.verify_native_entry_ex(g.user, "bb.mod", dll, sizeof dll, &fl, &e) == BBF_OK && (fl & BBF_TRUST_ENTRY_ENGINE) && strstr(dll, "mod.dll"));
+            }
             CHECK(g.verify_native_entry(g.user, "bb.font", dll, sizeof dll, &e) == BBF_E_UNTRUSTED);   /* data class: never loads */
             CHECK(g.package_state(g.user, "bb.mod", v, sizeof v) == BBF_CAP_INSTALLED && g.package_state(g.user, "x.y", v, sizeof v) == BBF_CAP_NOT_INSTALLED);
             CHECK(bbf_pkg_trust_gate(NULL, &g, &e) == BBF_E_ARG && g.verify_native_entry == NULL);  /* fail closed */

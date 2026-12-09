@@ -1117,7 +1117,7 @@ const char *bbf_exe_dir(void) {
     return dir;
 }
 
-int bbf_paths_init(bbf_paths *p, const char *base, bbf_error *err) {
+static int paths_init(bbf_paths *p, const char *base, int create, bbf_error *err) {
     static const char *sub[BBF_ROOT_COUNT] = { "", "user", "packages", "shared", "cache", "temp", "logs", "backups" };
     char b[1024];
     int i, r;
@@ -1151,12 +1151,16 @@ int bbf_paths_init(bbf_paths *p, const char *base, bbf_error *err) {
         if (i == 0) bbf_strlcpy(p->root[0], b, sizeof p->root[0]);
         else if (bbf_path_join(p->root[i], sizeof p->root[i], b, sub[i]) != BBF_OK)
             return bbf_err(err, BBF_E_ARG, "paths", "path too long");
-        if ((r = bbf_mkdirs(p->root[i])) != BBF_OK)
+        if (create && (r = bbf_mkdirs(p->root[i])) != BBF_OK)
             return bbf_err(err, r, "paths", "cannot create %s", p->root[i]);
     }
     bbf_err_clear(err);
     return BBF_OK;
 }
+
+int bbf_paths_init(bbf_paths *p, const char *base, bbf_error *err) { return paths_init(p, base, 1, err); }
+/* v1.4 additive (CR-D1): the same roots, nothing created (read-only diagnostics) */
+int bbf_paths_resolve(bbf_paths *p, const char *base, bbf_error *err) { return paths_init(p, base, 0, err); }
 
 const char *bbf_root(const bbf_paths *p, bbf_root_kind k) {
     if (!p || (int)k < 0 || k >= BBF_ROOT_COUNT) return "";

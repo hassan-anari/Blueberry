@@ -252,3 +252,25 @@ int bbf_pkg_reconcile_pins(bbf_pkgmgr *pm, const char *pin_list_json, char **rep
     pkg_owner_leave(pm);
     return r;
 }
+
+/* ---- PH03 CR-D3 / CR-D2 public adoption (A-CORE, approved D proposals) */
+int bbf_pkg_active_ex(bbf_pkgmgr *pm, const char *id, char *version, size_t vcap, char *dir, size_t dcap, bbf_error *err) {
+    int r;
+    if (version && vcap) version[0] = 0;
+    if (dir && dcap) dir[0] = 0;
+    if (!pkg_handle_live(pm)) { r = pkg_u_active(pm, id, version, vcap, dir, dcap); bbf_err_clear(err); return r; }
+    if (pkg_owner_enter(pm, err) != BBF_OK) return bbf_err(err, BBF_E_BUSY, "pkg", "package manager busy");
+    r = pkg_u_active(pm, id, version, vcap, dir, dcap);
+    pkg_owner_leave(pm);
+    bbf_err_clear(err);
+    return r;
+}
+
+int bbf_pkg_native_entry_ex(bbf_pkgmgr *pm, const char *id, char *dll_path, size_t cap, uint32_t *flags, bbf_error *err) {
+    int r;
+    if (flags) *flags = 0;
+    r = bbf_pkg_native_entry(pm, id, dll_path, cap, err);
+    /* every loadable native package carries a verified signed engine manifest (pkg_u_native_entry refuses otherwise) */
+    if (r == BBF_OK && flags) *flags = BBF_PKG_ENTRY_ENGINE;
+    return r;
+}

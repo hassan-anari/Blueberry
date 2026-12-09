@@ -2,6 +2,7 @@
  * Provenance: PR #9 spikes/unified_foundation/src/core/bbf_pkg.c bbf_pkg_open/close/active/list_json/provider/pin
  * @ e078bf7, adapted to the contract v1.0.0 signatures (config struct, err out-params) and the JSON registry seam. */
 #include "pkg_internal.h"
+#include "bbf/bbf_file.h"
 #include "bbf_update_internal.h"
 #if PKG_BACKEND_PKGREG
 #include "bbf/bbf_pkgreg.h"
@@ -115,12 +116,24 @@ bbf_pkgmgr *bbf_pkg_open(const bbf_pkg_config *cfg, bbf_error *err) {
         bbf_free(pm);
         return NULL;
     }
+    {   /* CR-D1: shared registry lock for the handle's lifetime. An exclusive holder (a registry set-aside or restore,
+         * in this or another process) makes the open fail BUSY instead of racing it; nothing is touched. */
+        char lp[PKG_PATH_MAX];
+        bbf_error le;
+        bbf_err_clear(&le);
+        bbf_path_join(lp, sizeof lp, pm->root, PKG_ROOT_LOCK_NAME);
+        if (bbf_file_lock_acquire(lp, 1, &pm->root_lock, &le) != BBF_OK) {
+            bbf_err(err, le.code == BBF_E_BUSY ? BBF_E_BUSY : le.code, "pkg", "package registry is held exclusively (a recovery or restore is in progress): %s", le.message);
+            bbf_free(pm);
+            return NULL;
+        }
+    }
     pkg_trust_init_production(&pm->trust);
     if (pkg_reg_load(pm, err) != BBF_OK) {
         /* N-13: name which artifact refused and why (read-only; nothing is reset, migrated or deleted here) */
         if (err && err->code != BBF_E_BUSY) pkg_diag_annotate(pm->root, err);
         pkg_reg_close(pm);
-        bbf_free(pm);
+        bbf_file_unlock(pm->root_lock); bbf_free(pm);
         return NULL;
     }
 #if PKG_BACKEND_PKGREG
@@ -163,13 +176,13 @@ bbf_pkgmgr *bbf_pkg_open(const bbf_pkg_config *cfg, bbf_error *err) {
     if ((rc = pkg_membership_pass(pm, diverged, err)) != BBF_OK) {
         pkg_reg_close(pm);
         cJSON_Delete(pm->indet);
-        bbf_free(pm);
+        bbf_file_unlock(pm->root_lock); bbf_free(pm);
         return NULL;
     }
 #ifdef BBF_PKG_TEST_TRUST
     pkg_report(pm, "TEST TRUST LIBRARY (fixture keys only; never a production build)");
 #endif
-    if (!live_add(pm)) { pkg_reg_close(pm); cJSON_Delete(pm->indet); bbf_free(pm); bbf_err(err, BBF_E_BUSY, "pkg", "too many open package managers"); return NULL; }
+    if (!live_add(pm)) { pkg_reg_close(pm); cJSON_Delete(pm->indet); bbf_file_unlock(pm->root_lock); bbf_free(pm); bbf_err(err, BBF_E_BUSY, "pkg", "too many open package managers"); return NULL; }
     return pm;
 }
 
@@ -179,6 +192,7 @@ void bbf_pkg_close(bbf_pkgmgr *pm) {
     pkg_reg_close(pm);
     cJSON_Delete(pm->catalog);
     cJSON_Delete(pm->indet);
+    bbf_file_unlock(pm->root_lock);   /* after the storage handle released its own shared lock */
     bbf_free(pm);
 }
 

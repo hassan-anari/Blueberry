@@ -381,3 +381,8 @@ char *bbf_pkg__native_binding_json(bbf_pkgmgr *pm, const char *package_id, bbf_e
     if (s) { size_t n = strlen(s); o = (char *)bbf_alloc(n + 1); if (o) memcpy(o, s, n + 1); cJSON_free(s); }
     return o;
 }
+
+/* ---- PH03 CR-D2 public adoption (A-CORE): thin wrappers over the approved D checks (owner-serialised) */
+int bbf_pkg_check_module_desc(bbf_pkgmgr *pm, const char *id, const bbf_module_desc *desc, bbf_error *err) { return bbf_pkg__check_module_desc(pm, id, desc, err); }
+int bbf_pkg_check_cap_table(bbf_pkgmgr *pm, const char *id, const char *cap_id, const void *table, bbf_error *err) { return bbf_pkg__check_cap_table(pm, id, cap_id, table, err); }
+char *bbf_pkg_native_binding_json(bbf_pkgmgr *pm, const char *id, bbf_error *err) { return bbf_pkg__native_binding_json(pm, id, err); }

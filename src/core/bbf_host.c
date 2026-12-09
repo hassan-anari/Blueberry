@@ -28,6 +28,9 @@ typedef struct module {
     int loads, unloads;
     double last_load_ms, last_unload_ms;
     unsigned char depends_on[MAX_MODULES];   /* edges recorded by require(): this module uses module j */
+    int gate_checked;                     /* CR-D2: tables of this load are verified by the gate */
+    int nverified;                        /* CR-D2: tables verified in this load generation */
+    struct { char cap_id[64]; const void *table; } verified[16];
 } module;
 
 typedef struct cap_entry { char cap_id[64]; int module; } cap_entry;
@@ -161,7 +164,7 @@ bbf_host *bbf_host_new(const bbf_host_config *cfg, bbf_error *err) {
         return NULL;
     }
     if (!cfg->jobs) { bbf_err(err, BBF_E_ARG, "host", "a job pool is required"); return NULL; }
-    if (cfg->trust && (cfg->trust->abi != 1 || cfg->trust->size < (uint32_t)sizeof(bbf_trust_gate) ||
+    if (cfg->trust && (cfg->trust->abi != 1 || cfg->trust->size < (uint32_t)BBF_TRUST_GATE_V1_SIZE ||
                        !cfg->trust->verify_native_entry)) {
         bbf_err(err, BBF_E_INCOMPATIBLE, "host", "bbf_trust_gate abi/size mismatch or no verifier");
         return NULL;
@@ -170,7 +173,13 @@ bbf_host *bbf_host_new(const bbf_host_config *cfg, bbf_error *err) {
     h = (bbf_host *)calloc(1, sizeof *h);
     if (!h || !(h->mu = bbf_mutex_new())) { free(h); bbf_err(err, BBF_E_INTERNAL, "host", "out of memory"); return NULL; }
     h->jobs = cfg->jobs;
-    if (cfg->trust) { h->trust = *cfg->trust; h->has_trust = 1; }
+    if (cfg->trust) {   /* size-gated copy (CR-D2): members a legacy gate does not cover stay NULL */
+        size_t n = cfg->trust->size < (uint32_t)sizeof h->trust ? cfg->trust->size : sizeof h->trust;
+        memset(&h->trust, 0, sizeof h->trust);
+        memcpy(&h->trust, cfg->trust, n);
+        h->trust.size = (uint32_t)n;
+        h->has_trust = 1;
+    }
     if (cfg->root_paths)
         for (i = 0; i < BBF_ROOT_COUNT; i++) bbf_strlcpy(h->roots[i], cfg->root_paths[i] ? cfg->root_paths[i] : "", sizeof h->roots[i]);
     bbf_strlcpy(h->locale, (cfg->locale && !strcmp(cfg->locale, "fa")) ? "fa" : "en", sizeof h->locale);
@@ -253,7 +262,10 @@ void bbf_host_refresh(bbf_host *h) {
             int ps = BBF_CAP_NOT_INSTALLED;
             char ver[64] = "";
             if (h->has_trust && h->trust.package_state) ps = h->trust.package_state(h->trust.user, m->package_id, ver, sizeof ver);
-            if (ps == BBF_CAP_INSTALLED || ps == BBF_CAP_INCOMPATIBLE) {
+            if (ps == BBF_CAP_BUSY) {
+                /* CR-D3: the package manager is busy (a package operation owns it): keep the last known state; an
+                 * installed package is never reported as not installed because of it */
+            } else if (ps == BBF_CAP_INSTALLED || ps == BBF_CAP_INCOMPATIBLE) {
                 m->incompatible = ps == BBF_CAP_INCOMPATIBLE;
                 if (m->state != BBF_MOD_FAILED) m->state = BBF_MOD_INSTALLED;
                 bbf_strlcpy(m->version, ver, sizeof m->version);
@@ -311,6 +323,39 @@ int bbf_host_info_by_id(bbf_host *h, const char *id, bbf_mod_info *out) {
     return fill_info(h, mi, out);
 }
 
+/* CR-D2: every capability the loaded module declares must expose a table the gate accepts (signed table ABI and
+ * minimum size); the verified pointers are remembered for this load generation */
+static int verify_all_tables(bbf_host *h, int mi, char *msg, size_t mcap) {
+    module *m = &h->mods[mi];
+    const char *p = m->desc->provides ? m->desc->provides : "";
+    m->nverified = 0;
+    while (*p) {
+        char cap[64];
+        size_t n = 0;
+        const void *t;
+        bbf_error te;
+        int r;
+        while (*p == ',' || *p == ' ') p++;
+        while (p[n] && p[n] != ',') n++;
+        if (!n) break;
+        if (n >= sizeof cap) { snprintf(msg, mcap, "capability id too long"); return BBF_E_INCOMPATIBLE; }
+        memcpy(cap, p, n);
+        cap[n] = 0;
+        p += n;
+        t = m->desc->query ? m->desc->query(m->inst, cap) : NULL;
+        if (!t) { snprintf(msg, mcap, "declares %s but exposes no table", cap); return BBF_E_INCOMPATIBLE; }
+        bbf_err_clear(&te);
+        if ((r = h->trust.verify_table(h->trust.user, m->package_id, cap, t, &te)) != BBF_OK) {
+            snprintf(msg, mcap, "%s", te.message[0] ? te.message : "capability table refused by the trust gate");
+            return r;
+        }
+        if (m->nverified >= (int)(sizeof m->verified / sizeof m->verified[0])) { snprintf(msg, mcap, "too many capabilities"); return BBF_E_INCOMPATIBLE; }
+        bbf_strlcpy(m->verified[m->nverified].cap_id, cap, sizeof m->verified[m->nverified].cap_id);
+        m->verified[m->nverified++].table = t;
+    }
+    return BBF_OK;
+}
+
 static int load_fail(bbf_host *h, int mi, int status, bbf_error *err, const char *msg) {
     module *m = &h->mods[mi];
     if (m->lib) { bbf_dl_close(m->lib); m->lib = NULL; }
@@ -351,10 +396,19 @@ int bbf_host_load(bbf_host *h, const char *id, bbf_error *err) {
         bbf_module_entry_fn entry;
         bbf_error te;
         if (!h->has_trust) return load_fail(h, mi, BBF_E_FORBIDDEN, err, "no trust gate: native modules cannot load");
+        uint32_t eflags = 0;
         bbf_err_clear(&te);
         dll[0] = 0;
-        r = h->trust.verify_native_entry(h->trust.user, m->package_id, dll, sizeof dll, &te);
+        if (h->trust.verify_native_entry_ex)
+            r = h->trust.verify_native_entry_ex(h->trust.user, m->package_id, dll, sizeof dll, &eflags, &te);
+        else
+            r = h->trust.verify_native_entry(h->trust.user, m->package_id, dll, sizeof dll, &te);
         if (r != BBF_OK || !dll[0]) return load_fail(h, mi, r != BBF_OK ? r : BBF_E_VERIFY, err, te.message[0] ? te.message : "trust gate refused the binary");
+        /* CR-D2: a signed native engine package needs both host verification hooks: fail closed before LoadLibrary */
+        if ((eflags & BBF_TRUST_ENTRY_ENGINE) && (!h->trust.verify_descriptor || !h->trust.verify_table))
+            return load_fail(h, mi, BBF_E_INCOMPATIBLE, err, "signed engine package: the trust gate provides no descriptor/table verification (CR-D2), load refused");
+        m->gate_checked = h->trust.verify_table != NULL;
+        m->nverified = 0;
         m->lib = bbf_dl_open(dll, &te);
         if (!m->lib) return load_fail(h, mi, BBF_E_MODULE, err, te.message);
         basename_of(dll, m->binary, sizeof m->binary);
@@ -365,6 +419,11 @@ int bbf_host_load(bbf_host *h, const char *id, bbf_error *err) {
         if ((r = bbf_module_negotiate(m->desc, BBF_MODULE_ABI, BBF_CORE_API_VERSION, &te)) != BBF_OK)
             return load_fail(h, mi, r, err, te.message);
         if (strcmp(m->desc->id, m->id) != 0) return load_fail(h, mi, BBF_E_INCOMPATIBLE, err, "descriptor id does not match the declared module");
+        if (h->trust.verify_descriptor) {   /* CR-D2: the descriptor against the signed package binding, before create() */
+            bbf_err_clear(&te);
+            r = h->trust.verify_descriptor(h->trust.user, m->package_id, m->desc, &te);
+            if (r != BBF_OK) return load_fail(h, mi, r, err, te.message[0] ? te.message : "descriptor does not match the signed package");
+        }
         /* package directory = folder of the verified binary */
         {
             size_t n = strlen(dll);
@@ -373,6 +432,12 @@ int bbf_host_load(bbf_host *h, const char *id, bbf_error *err) {
         }
         r = m->desc->create(&h->api, dll, &m->inst, cerr, sizeof cerr);
         if (r != BBF_OK || !m->inst) return load_fail(h, mi, r != BBF_OK ? r : BBF_E_MODULE, err, cerr[0] ? cerr : "create() failed");
+        if (m->gate_checked && (r = verify_all_tables(h, mi, cerr, sizeof cerr)) != BBF_OK) {
+            /* roll back: the instance is destroyed and the library released before the module is ever READY */
+            if (m->desc->cancel_all) m->desc->cancel_all(m->inst);
+            m->desc->destroy(m->inst);
+            return load_fail(h, mi, r, err, cerr);
+        }
     }
     if (m->builtin) {
         r = m->desc->create(&h->api, "", &m->inst, cerr, sizeof cerr);
@@ -417,7 +482,20 @@ const void *bbf_host_require(bbf_host *h, const char *cap_id, bbf_module_inst **
             if (!bbf_cap_list_contains(m->provides, cap_id)) continue;
             t = m->desc->query ? m->desc->query(m->inst, cap_id) : NULL;
             if (!t) { bbf_err(err, BBF_E_UNAVAILABLE, "host", "%s declares %s but returned no table", m->id, cap_id); return NULL; }
-            if (bbf_cap_table_check(t, 1, 8, err) != BBF_OK) return NULL;
+            if (m->gate_checked) {   /* CR-D2: signed ABI + minimum size; re-verified if query() hands out another table */
+                int k, ok = 0;
+                for (k = 0; k < m->nverified; k++) if (!strcmp(m->verified[k].cap_id, cap_id) && m->verified[k].table == t) ok = 1;
+                if (!ok) {
+                    bbf_error te;
+                    int r;
+                    bbf_err_clear(&te);
+                    if ((r = h->trust.verify_table(h->trust.user, m->package_id, cap_id, t, &te)) != BBF_OK) {
+                        bbf_err(err, r, "host", "%s: %s", m->id, te.message[0] ? te.message : "capability table refused by the trust gate");
+                        return NULL;
+                    }
+                    for (k = 0; k < m->nverified; k++) if (!strcmp(m->verified[k].cap_id, cap_id)) { m->verified[k].table = t; ok = 1; }
+                }
+            } else if (bbf_cap_table_check(t, 1, 8, err) != BBF_OK) return NULL;
             if (inst) *inst = m->inst;
             bbf_err_clear(err);
             return t;
@@ -550,8 +628,9 @@ char *bbf_host_diag_json(bbf_host *h) {
     if (!h) return NULL;
     out = (char *)bbf_alloc(cap);
     if (!out) return NULL;
-    n += (size_t)snprintf(out + n, cap - n, "{\"core_api\":%d,\"module_abi\":%d,\"trust_gate\":%s,\"modules\":[",
-                          BBF_CORE_API_VERSION, BBF_MODULE_ABI, h->has_trust ? "true" : "false");
+    n += (size_t)snprintf(out + n, cap - n, "{\"core_api\":%d,\"module_abi\":%d,\"trust_gate\":%s,\"gate_verifies_descriptor\":%s,\"gate_verifies_tables\":%s,\"modules\":[",
+                          BBF_CORE_API_VERSION, BBF_MODULE_ABI, h->has_trust ? "true" : "false",
+                          h->has_trust && h->trust.verify_descriptor ? "true" : "false", h->has_trust && h->trust.verify_table ? "true" : "false");
     for (i = 0; i < h->nmods && n < cap; i++) {
         bbf_mod_info mi;
         BBF_STRUCT_INIT_HEADER(mi, bbf_mod_info, 1);

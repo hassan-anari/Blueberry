@@ -73,6 +73,8 @@ typedef struct bbf_paths { char root[BBF_ROOT_COUNT][1024]; int portable; } bbf_
 /* base NULL: portable if "<exe>/portable.flag" exists (data in <exe>/BlueberryData), else per-user
  * (%LOCALAPPDATA%\Blueberry on Windows). Product display name never changes these paths (THEME_AND_BRANDING). */
 BBF_API int bbf_paths_init(bbf_paths *p, const char *base, bbf_error *err);
+/* v1.4 additive (PH03 CR-D1): the same resolution as bbf_paths_init, creating nothing (read-only diagnostics) */
+BBF_API int bbf_paths_resolve(bbf_paths *p, const char *base, bbf_error *err);
 BBF_API const char *bbf_root(const bbf_paths *p, bbf_root_kind k);
 BBF_API const char *bbf_exe_dir(void);
 

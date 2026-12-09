@@ -145,7 +145,9 @@ typedef struct pkg_refs {
     int (*referenced)(void *user, const char *package_id, const char *version, int *count, bbf_error *err);
 } pkg_refs;
 
+struct bbf_file_lock;
 struct bbf_pkgmgr {
+    struct bbf_file_lock *root_lock;   /* CR-D1: <root>/packages.lock held SHARED for the handle's lifetime */
     const void *own_tok;   /* N-12 single owner: thread token of the current owner (guarded by the owner lock) */
     int own_depth;
     uint32_t core_api;
@@ -300,6 +302,10 @@ void pkg_diag_annotate(const char *packages_root, bbf_error *err);   /* appends 
 void pkg_log_set_aside(const char *root, const char *dir, int n);
 /* D-internal until the proposed public API is adopted (CR_PROPOSALS.md, PH03-D CR-D1). Owned JSON (bbf_free). */
 char *bbf_pkg__diagnose_json(const char *packages_root, const char *app_root, bbf_error *err);
+#define PKG_ROOT_LOCK_NAME "packages.lock"   /* shared with storage (BB_STG_PKGREG_LOCK) */
+/* CR-D1: the diagnosed state's confirmation token "<class>:<sha256 hex>" (bound to every set-aside candidate file's
+ * presence, size and SHA-256); cap >= 96 */
+int pkg_diag_confirmation(const char *packages_root, int cls, char *out, size_t cap);
 int bbf_pkg__set_aside_registry(const char *packages_root, const char *confirm_class, char **report_json, bbf_error *err);
 void bbf_pkg__test_fail_set_aside_move(int n);
 

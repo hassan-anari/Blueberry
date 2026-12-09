@@ -55,3 +55,12 @@ int bbf_update_resume_restore(const bbf_update_config *cfg, const bbf_update_hoo
     if (resumed) *resumed = 0;   /* a build without D's update manager cannot have persisted a plan */
     return bbf_err(err, BBF_E_NOT_IMPLEMENTED, "update", "update manager not in this build (BB_FETCH_DEPS=OFF)");
 }
+
+/* PH03 CR-D1/D2/D3 (v1.4 additive): not implemented in the no-dependency build; fail closed */
+int bbf_pkg_active_ex(bbf_pkgmgr *pm, const char *i, char *v, size_t vc, char *d, size_t dc, bbf_error *err) { (void)pm; (void)i; if (v && vc) v[0] = 0; if (d && dc) d[0] = 0; bbf_err_clear(err); return 0; }
+int bbf_pkg_native_entry_ex(bbf_pkgmgr *pm, const char *i, char *d, size_t c, uint32_t *f, bbf_error *err) { if (f) *f = 0; return bbf_pkg_native_entry(pm, i, d, c, err); }
+int bbf_pkg_check_module_desc(bbf_pkgmgr *pm, const char *i, const bbf_module_desc *d, bbf_error *err) { (void)pm; (void)i; (void)d; return NI("check_module_desc"); }
+int bbf_pkg_check_cap_table(bbf_pkgmgr *pm, const char *i, const char *c, const void *t, bbf_error *err) { (void)pm; (void)i; (void)c; (void)t; return NI("check_cap_table"); }
+char *bbf_pkg_native_binding_json(bbf_pkgmgr *pm, const char *i, bbf_error *err) { (void)pm; (void)i; NI("native_binding_json"); return NULL; }
+char *bbf_pkg_diagnose_json(const char *r, const char *a, bbf_error *err) { (void)r; (void)a; NI("diagnose_json"); return NULL; }
+int bbf_pkg_set_aside_registry(const char *r, const char *c, char **rep, bbf_error *err) { (void)r; (void)c; if (rep) *rep = NULL; return NI("set_aside_registry"); }

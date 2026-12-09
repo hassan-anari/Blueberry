@@ -1,0 +1,14 @@
+0 row 0 col 0  t_bidi_digits_0.png
+1 row 0 col 1  t_bidi_digits_2.png
+2 row 0 col 2  t_bidi_excel_0.png
+3 row 1 col 0  t_bidi_excel_2.png
+4 row 1 col 1  t_bidi_ios_0.png
+5 row 1 col 2  t_bidi_ios_2.png
+6 row 2 col 0  t_bidi_ltrcue_0.png
+7 row 2 col 1  t_bidi_ltrcue_2.png
+8 row 2 col 2  t_bidi_paren_0.png
+9 row 3 col 0  t_bidi_paren_2.png
+10 row 3 col 1  t_bidi_price_0.png
+11 row 3 col 2  t_bidi_price_2.png
+12 row 4 col 0  t_bidi_quote_0.png
+13 row 4 col 1  t_bidi_quote_2.png

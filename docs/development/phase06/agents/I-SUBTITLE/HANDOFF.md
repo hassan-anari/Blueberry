@@ -1,6 +1,6 @@
 # I-SUBTITLE — Phase 06 PH06-I01 handoff
 
-Status: IN PROGRESS (Draft PR #51). Not ready for review. Windows x64 CI NOT RUN yet.
+Status: IN PROGRESS (Draft PR #51). Not ready for review. Windows x64 CI being brought up (first runs failed on toolchain setup; see TEST_EVIDENCE.md).
 
 This handoff was **recovered from the committed tree** at `2a11a40b7223fd858399934e859152b550240fa7` (continuation
 session, 2026-12-09). The previous handoff (skeleton at `dc3a207`) was stale: it listed only the plan. Everything below
@@ -28,12 +28,17 @@ Native `subtitle@1` engine and shared subtitle compositor (PH06-I01).
 | I4/I7 typography, timing, seek, cancellation, lifecycle, visual harness | present | `harness/*` (selftest suites A/C/P/X/T/…/V/L; `bench`) |
 | Fixtures generator | present | `engines/subtitle/tests/make_fixtures.py` |
 | Fonts lock + fetch | present | `engines/subtitle/deps/FONTS.lock`, `fetch_fonts.sh` |
-| `deps/deps.lock`, `deps/build_textdeps.sh` | **MISSING (never pushed)** — referenced by `CMakeLists.txt` | to recreate |
-| `packaging/make_packages.py`, `ed25519_ref.py`, notices, bundle scripts, `engine_manifest.json` | **MISSING** | to recreate |
-| `tests/pkg_import/`, `tests/validate_outputs.py` | **MISSING** | to recreate |
-| Windows workflow `phase06-subtitle.yml` | **MISSING** | to create |
-| Golden frame hashes (V02) | **NOT RUN** — by code inspection the single NOT_RUN is V02, which records NOT_RUN when no golden file is passed | to produce on Windows + visually validate |
-| Six documentation files | only HANDOFF.md exists | to write |
+| `deps/deps.lock`, `deps/build_textdeps.sh` | was MISSING → **recreated** (pins verbatim from PR #4/#8; libass asm off) | `engines/subtitle/deps/` |
+| `packaging/make_packages.py`, `ed25519_ref.py`, notices, `dll_closure.py`, `engine_manifest.json` | was MISSING → **recreated** | `engines/subtitle/packaging/`, `engines/subtitle/engine_manifest.json` |
+| `tests/pkg_import/`, `tests/validate_outputs.py`, `tests/golden/check_frames.py` | was MISSING → **recreated / added** | `engines/subtitle/tests/` |
+| Windows workflow | **created** `.github/workflows/phase06-subtitle.yml` (owner-requested; outside owned paths) | CI in progress |
+| Golden frame hashes (V02) | NOT RUN until the Windows frames are reviewed; by code inspection the single NOT_RUN is V02 (no golden file) | pending Windows run |
+| Six documentation files | HANDOFF, SUBTITLE_ENGINE, COMPOSITOR_INTERFACE, INTERFACE_REQUIREMENTS, DEPENDENCY_LICENSE_INVENTORY written; TEST_EVIDENCE pending CI | this directory |
+
+### Corrections made in this session
+- `src/bbs_resources.c`, `harness/bbsub_main.c`: data packages resolved in the real installed layout
+  `store/<id>/<ver>/payload/` (found by the real package-manager import test); the engineering layout without
+  `payload/` is kept as fallback. Linux dev check: selftest 66/0/1 on both layouts, identical frame hashes.
 
 Reported (not reproduced here yet) Linux arm64 development evidence from the last session: selftest 66 PASS / 0 FAIL /
 1 NOT_RUN; 91/91 contract checks. Not authoritative; no Windows result exists.
@@ -56,6 +61,11 @@ Packages root layout: `<root>/store/font.base/1.0.0/fonts/*.ttf`, `<root>/store/
 | 5 | `ea9a4f2`,`eef361c`,`2a11a40` | Linux-green fixes (word mode, display-length budget, Style absent-vs-null) |
 | 6 | (this commit; see PR) | handoff recovered from tree |
 
+## Push method (this session)
+Git over HTTPS was not available from the sandbox; commits were published with the GitHub Git Data API
+(blob → tree → commit with the remote head as parent → fast-forward ref update, never forced) and each checkpoint was
+verified by re-reading the remote ref. Commit history is linear on top of `2a11a40`.
+
 ## Next action
-Recreate `deps/deps.lock` + `deps/build_textdeps.sh` from the recovered pins, then packaging/notices/manifest, then the
-Windows workflow; push before the first CI run.
+Make the Windows run green, review the Windows contact sheets/frames, commit `tests/golden/windows-x64.json` only if
+`check_frames.py` and visual review pass, re-run CI on the exact final source, write TEST_EVIDENCE.md.

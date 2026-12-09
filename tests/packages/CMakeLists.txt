@@ -59,7 +59,7 @@ foreach(_t ${_pkg_tests})
 endforeach()
 # N-13 (Phase 03): historical registry fixtures are built at test time from exact prior schema text
 # (tests/fixtures/packages/n13); SQLite is used ONLY by the test to write those fixtures (A's single bbf_sqlite3).
-foreach(_n13 test_pkg_n13 test_pkg_n13_pkgreg_fx test_pkg_host_cr test_pkg_host_cr_pkgreg_fx)
+foreach(_n13 test_pkg_n13 test_pkg_n13_pkgreg_fx test_pkg_host_cr test_pkg_host_cr_pkgreg_fx test_pkg_setaside_crash test_pkg_setaside_crash_pkgreg_fx)
   if(TARGET ${_n13})
     target_compile_definitions(${_n13} PRIVATE BB_N13_FIXTURES="${CMAKE_SOURCE_DIR}/tests/fixtures/packages/n13")
     if(TARGET bbf_sqlite3)

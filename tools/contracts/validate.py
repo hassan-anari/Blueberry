@@ -120,7 +120,7 @@ def check_openapi(c):
         ck.ok(doc["openapi"].startswith("3.1"), "OpenAPI 3.1")
         ids = []
         exempt_idem = {"login", "refresh", "logout", "verifyEmail", "startRecovery", "completeRecovery", "changePassword",
-                       "syncReconcile", "revokeSession", "cancelAccountDeletion", "createDownloadIntent", "createArtifactDownloadIntent", "patchConversation", "patchMemory", "deleteMemory"}
+                       "syncReconcile", "revokeSession", "cancelAccountDeletion", "createDownloadIntent", "createAccountExportDownloadIntent", "createArtifactDownloadIntent", "patchConversation", "patchMemory", "deleteMemory"}
         for path, item in doc["paths"].items():
             for method, op in item.items():
                 ids.append(op["operationId"])

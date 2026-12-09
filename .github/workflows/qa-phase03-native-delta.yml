@@ -76,6 +76,8 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
+          git fetch --no-tags origin $env:STORAGE_SHA
+          if ($LASTEXITCODE -ne 0) { throw "fetch $env:STORAGE_SHA failed" }
           git -c user.name=qa-e03 -c user.email=qa-e03@invalid -c core.autocrlf=false merge --no-ff --no-edit $env:STORAGE_SHA
           if ($LASTEXITCODE -ne 0) { throw "merge conflict" }
           $t = (git rev-parse 'HEAD^{tree}').Trim()

@@ -3,7 +3,7 @@ openapi: 3.1.0
 jsonSchemaDialect: https://json-schema.org/draft/2020-12/schema
 info:
   title: Blueberry API
-  version: 1.1.0
+  version: 1.0.0
   summary: Contract v1 for the Blueberry desktop and server (Phase 02.5 contract checkpoint)
   description: 'Normative semantics: contracts/v1/SPEC.md. No live server exists; the domain is a placeholder. Contract tests validate schemas and fixtures only.'
   license:

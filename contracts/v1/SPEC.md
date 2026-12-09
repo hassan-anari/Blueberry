@@ -1,6 +1,6 @@
 # Blueberry contract v1 — normative specification
 
-Contract family `blueberry.*` 1.0.0 (Phase 02.5, 2026-12-09), with the owner-approved additive 1.1.0 members of Phase 03 proposals P-1 and P-2 (2026-12-09; `domain` and `limits` 1.1.0, API 1.1.0, §5.2 and §7). This file states the rules the machine-readable sources cannot. Where both speak, the machine source wins and CI keeps them aligned (`tools/contracts/validate.py`).
+Contract family `blueberry.*` 1.0.0 (Phase 02.5, 2026-12-09), with the owner-approved additive 1.1.0 members of Phase 03 proposals P-1 and P-2 (2026-12-09; `domain` and `limits` 1.1.0, §5.2 and §7; API major/minor and the native C API version stay 1.0.0). This file states the rules the machine-readable sources cannot. Where both speak, the machine source wins and CI keeps them aligned (`tools/contracts/validate.py`).
 
 | Source | Content |
 |---|---|

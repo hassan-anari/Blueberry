@@ -397,7 +397,7 @@ static void fill_info(bbf_pkgreg *r, bbf_pkgreg_info *info) {
  *   effective (WAL-aware) user_version > PKGREG_LATEST       -> BBF_E_INCOMPATIBLE
  *   user_version 0 with tables on page 1                     -> BBF_E_FORMAT (not a Blueberry package registry)
  * Uses bbf_sqlite_peek (A platform, no SQLite). Nothing is written, created or locked. */
-static int pre_open_check(const char *root, const char *path, bbf_error *err) {
+static int pre_open_once(const char *root, const char *path, int *transient, bbf_error *err) {
     char mk[BB_STG_PATH_MAX];
     unsigned char *pg;
     size_t n = 0, i;
@@ -407,15 +407,18 @@ static int pre_open_check(const char *root, const char *path, bbf_error *err) {
         return bbf_err(err, BBF_E_STATE, "storage", "an unfinished registry set-aside exists: refused before any database access (nothing changed)");
     pg = (unsigned char *)bbf_alloc(65536);
     if (!pg) return bbf_err(err, BBF_E_INTERNAL, "storage", "out of memory");
-    if (bbf_sqlite_peek(path, pg, 65536, &n, &pi, NULL) != BBF_OK) { bbf_free(pg); return bbf_err(err, BBF_E_IO, "storage", "packages.db files cannot be inspected: refused (nothing changed)"); }
+    *transient = 0;
+    if (bbf_sqlite_peek(path, pg, 65536, &n, &pi, NULL) != BBF_OK) { bbf_free(pg); *transient = 1; return bbf_err(err, BBF_E_IO, "storage", "packages.db files cannot be inspected: refused (nothing changed)"); }
     if (pi.main_state == BBF_SQLITE_MAIN_ABSENT) {
         if (pi.wal_bytes >= 0 || pi.shm_bytes >= 0 || pi.journal_bytes >= 0)
             rc = bbf_err(err, BBF_E_STATE, "storage", "packages.db companion files exist without packages.db (interrupted copy/move/set-aside): refused, nothing created or deleted");
     } else if (pi.journal_bytes > 0) {
         rc = bbf_err(err, BBF_E_STATE, "storage", "a hot rollback journal exists beside packages.db: refused before SQLite would roll it back (nothing changed)");
     } else if (pi.main_state == BBF_SQLITE_MAIN_NOT_SQLITE || pi.main_state == BBF_SQLITE_MAIN_BAD_HEADER || pi.main_state == BBF_SQLITE_MAIN_TRUNCATED) {
+        *transient = pi.main_state == BBF_SQLITE_MAIN_TRUNCATED;
         rc = bbf_err(err, BBF_E_FORMAT, "storage", "packages.db is not a complete SQLite database: refused, never reset (nothing changed)");
     } else if (pi.wal_state == BBF_SQLITE_WAL_INVALID || pi.wal_state == BBF_SQLITE_WAL_AMBIGUOUS) {
+        *transient = 1;
         rc = bbf_err(err, BBF_E_FORMAT, "storage", "packages.db-wal cannot be established read-only: refused (nothing changed)");
     } else if (pi.main_state == BBF_SQLITE_MAIN_OK || pi.page1_from_wal) {
         if (pi.user_version > PKGREG_LATEST) {
@@ -426,6 +429,21 @@ static int pre_open_check(const char *root, const char *path, bbf_error *err) {
         }
     }
     bbf_free(pg);
+    return rc;
+}
+
+/* Other Blueberry processes may hold live connections to packages.db while this check runs (it only takes the shared
+ * packages.lock): SQLite can be appending to, resetting or deleting -wal/-shm, or extending packages.db, mid-read.
+ * Such a moving file set can look unreadable, truncated or carry an unusable WAL for an instant; those outcomes are
+ * re-examined (bounded: about 400 ms) and only a result that persists refuses. A refusal that does not depend on a
+ * moving file (pending marker, orphans, hot journal, foreign/newer schema) is returned at once. Still SQLite-free. */
+static int pre_open_check(const char *root, const char *path, bbf_error *err) {
+    int i, rc = BBF_OK, transient = 0;
+    for (i = 0; i < 80; i++) {
+        rc = pre_open_once(root, path, &transient, err);
+        if (rc == BBF_OK || !transient) return rc;
+        bbf_sleep_ms(5);
+    }
     return rc;
 }
 

@@ -162,7 +162,7 @@ jobs:
           @("native=${{ steps.native.outcome }}", "plan=${{ steps.plan.outcome }}", "reverse=${{ steps.rev.outcome }}", "clean=${{ steps.clean.outcome }}",
             "pm_build=${{ steps.pmbuild.outcome }}", "pm=${{ steps.pm.outcome }}") | Tee-Object qa-ev/step_outcomes.txt
           Remove-Item -Force qa-cases\inputs\big.srt -ErrorAction SilentlyContinue
-          Get-ChildItem qa-bin -File | Get-FileHash -Algorithm SHA256 | ForEach-Object { "$($_.Hash.ToLower())  $(Split-Path $_.Path -Leaf)" } | Tee-Object qa-ev/qa_bin_sha256.txt
+          Get-ChildItem qa-bin -File -ErrorAction SilentlyContinue | Get-FileHash -Algorithm SHA256 | ForEach-Object { "$($_.Hash.ToLower())  $(Split-Path $_.Path -Leaf)" } | Tee-Object qa-ev/qa_bin_sha256.txt
           if (Test-Path qa-pm) { Get-ChildItem qa-pm -Directory | Where-Object { $_.Name -like "root*" -or $_.Name -eq "tampered" } | Remove-Item -Recurse -Force }
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
         if: always()

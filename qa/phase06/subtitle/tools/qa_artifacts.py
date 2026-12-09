@@ -132,7 +132,7 @@ def verify(art_zip, work):
     lines, fails = [], [0]
 
     def rec(okk, what, detail=""):
-        lines.append("%s %s%s" % ("PASS" if okk else "FAIL", what, (" :: " + detail) if detail else ""))
+        lines.append("%s %s%s" % ("PASS" if okk else "FAIL", what, (" :: " + str(detail)) if detail not in (None, "") else ""))
         if not okk:
             fails[0] += 1
         print(lines[-1])

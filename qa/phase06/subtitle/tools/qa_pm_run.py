@@ -18,6 +18,11 @@ import subprocess
 import sys
 
 REVIEWED_DLL = "9a43e0316e41bb7088fd38c9c4df432cd1a8574edd5a6d0874c149df970e887b"
+VER = {"bb.subtitle": "1.0.0", "font.base": "1.0.0", "bb.tpl.core": "1.0.0"}
+if os.environ.get("QA_TARGET"):   # PH06-I-QA02: same scenarios against another exact artifact (delta/TARGET_I02.json)
+    import json
+    _T = json.load(open(os.environ["QA_TARGET"], encoding="utf-8"))
+    REVIEWED_DLL, VER = _T["dll"], _T["versions"]
 
 
 def main():
@@ -66,22 +71,22 @@ def main():
     shutil.rmtree(A, ignore_errors=True)
     r = pm(A, "open")
     rec(r["rc"] == 0 and r["kv"].get("trust_count") == "0", "PM01", "fresh manager opens; trust store empty (production default)", r["kv"])
-    r = pm(A, "import", imp, "font.base", "1.0.0")
+    r = pm(A, "import", imp, "font.base", VER["font.base"])
     rec(r["rc"] not in (0, None), "PM02", "import with no trusted key is refused (fail closed)", "%s %s" % (r["status"], r["msg"][:200]))
     r = pm(A, "trust", key, "data")
     rec(r["rc"] == 0, "PM03a", "fixture key trusted for class data only", r["kv"])
     r = pm(A, "open")
     rec(r["rc"] == 0 and r["kv"].get("trust_count") == "0", "PM03d", "trust added at run time is not persisted: a new session starts with an empty trust store", r["kv"])
-    r = pm(A, "import", imp, "bb.subtitle", "1.0.0", trust="data")
+    r = pm(A, "import", imp, "bb.subtitle", VER["bb.subtitle"], trust="data")
     rec(r["status"] == "BBF_E_UNTRUSTED" and "not in the trust store" not in r["msg"], "PM03b", "native module signed by a data-only key is refused", "%s %s" % (r["status"], r["msg"][:200]))
     r = pm(A, "entry", "bb.subtitle", trust="data")
     rec(r["rc"] != 0, "PM03c", "nothing resolvable after the refused native import", "%s" % r["status"])
     # tampered archive copy (one byte) must be refused even with the key
     tam = os.path.join(pmout, "tampered")
     shutil.rmtree(tam, ignore_errors=True); shutil.copytree(imp, tam)
-    zp = os.path.join(tam, "bb.tpl.core-1.0.0.zip")
+    zp = os.path.join(tam, "bb.tpl.core-%s.zip" % VER["bb.tpl.core"])
     b = bytearray(open(zp, "rb").read()); b[len(b) // 2] ^= 0x01; open(zp, "wb").write(bytes(b))
-    r = pm(A, "import", tam, "bb.tpl.core", "1.0.0", trust="native,data")
+    r = pm(A, "import", tam, "bb.tpl.core", VER["bb.tpl.core"], trust="native,data")
     rec(r["rc"] not in (0, None) and "not in the trust store" not in r["msg"], "PM04", "archive altered after signing is refused", "%s %s" % (r["status"], r["msg"][:200]))
     r = pm(A, "active", "bb.tpl.core", trust="native,data")
     rec(r["rc"] != 0, "PM04b", "refused import leaves nothing active", r["kv"])
@@ -92,8 +97,8 @@ def main():
     r = pm(B, "open", trust="native,data")
     rec(r["rc"] == 0 and "SESSION_TRUST" in r.get("out", ""), "PM05", "session trust: fixture key trusted for native,data after bbf_pkg_open (runtime state, re-added per session)", r["kv"])
     for i, pid in enumerate(("font.base", "bb.tpl.core", "bb.subtitle")):
-        r = pm(B, "import", imp, pid, "1.0.0", trust="native,data")
-        rec(r["rc"] == 0, "PM06%s" % "abc"[i], "import %s@1.0.0 (exact reviewed archive)" % pid, "%s %s" % (r["status"], r["msg"][:200]))
+        r = pm(B, "import", imp, pid, VER[pid], trust="native,data")
+        rec(r["rc"] == 0, "PM06%s" % "abc"[i], "import %s@%s (exact reviewed archive)" % (pid, VER[pid]), "%s %s" % (r["status"], r["msg"][:200]))
     for i, pid in enumerate(("font.base", "bb.tpl.core", "bb.subtitle")):
         r = pm(B, "verify", pid, trust="native,data")
         rec(r["rc"] == 0, "PM07%s" % "abc"[i], "bbf_pkg_verify %s" % pid, "%s %s" % (r["status"], r["msg"][:200]))
@@ -101,8 +106,8 @@ def main():
     for pid in ("font.base", "bb.tpl.core", "bb.subtitle"):
         r = pm(B, "active", pid, trust="native,data")
         dirs[pid] = r["kv"].get("dir", "")
-        rec(r["rc"] == 0 and r["kv"].get("version") == "1.0.0" and os.path.abspath(dirs[pid]).lower().startswith(os.path.abspath(B).lower()), "PM08",
-            "%s@1.0.0 active inside the managed store" % pid, dirs[pid])
+        rec(r["rc"] == 0 and r["kv"].get("version") == VER[pid] and os.path.abspath(dirs[pid]).lower().startswith(os.path.abspath(B).lower()), "PM08",
+            "%s@%s active inside the managed store" % (pid, VER[pid]), dirs[pid])
     r = pm(B, "entry", "bb.subtitle", trust="native,data")
     entry = r["kv"].get("entry", "")
     rec(r["rc"] == 0 and entry.lower().endswith("bb_subtitle.dll") and sha(entry) == REVIEWED_DLL, "PM09", "bbf_pkg_native_entry resolves the reviewed DLL inside the store",

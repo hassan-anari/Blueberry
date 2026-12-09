@@ -34,6 +34,14 @@ EXPECT = {
     "dll": "9a43e0316e41bb7088fd38c9c4df432cd1a8574edd5a6d0874c149df970e887b",
     "dll_bytes": 2814579,
 }
+VER = {"bb.subtitle": "1.0.0", "font.base": "1.0.0", "bb.tpl.core": "1.0.0"}
+LABEL = "artifact 16314436363"
+# PH06-I-QA02: QA_TARGET=<json> retargets the same checks to another exact artifact (delta/TARGET_I02.json); unset = PH06-I01.
+if os.environ.get("QA_TARGET"):
+    _T = json.load(open(os.environ["QA_TARGET"], encoding="utf-8"))
+    EXPECT = {k: _T[k] for k in ("artifact_zip", "source_sha", "files", "dll", "dll_bytes")}
+    VER = _T["versions"]
+    LABEL = "artifact %s" % _T["artifact_id"]
 PKGS = ["bb.subtitle", "font.base", "bb.tpl.core"]
 DOMAIN = b"blueberry.package-manifest.v1"
 
@@ -141,7 +149,7 @@ def verify(art_zip, work):
     _selftest()
     rec(True, "A00 independent Ed25519 verifier passes RFC 8032 vectors")
     zb = open(art_zip, "rb").read()
-    rec(sha(zb) == EXPECT["artifact_zip"], "A01 artifact zip SHA-256 equals TEST_EVIDENCE (artifact 16314436363)", "%s (%d B)" % (sha(zb), len(zb)))
+    rec(sha(zb) == EXPECT["artifact_zip"], "A01 artifact zip SHA-256 equals the pinned value (%s)" % LABEL, "%s (%d B)" % (sha(zb), len(zb)))
     art = os.path.join(work, "artifact")
     shutil.rmtree(art, ignore_errors=True)
     with zipfile.ZipFile(art_zip) as z:
@@ -158,7 +166,7 @@ def verify(art_zip, work):
     ev = os.path.join(art, "evidence", "artifact_sha256.txt")
     if os.path.exists(ev):
         t = open(ev, encoding="utf-8").read()
-        rec(EXPECT["dll"] in t and EXPECT["files"]["dist/packages/bb.subtitle-1.0.0.zip"] in t, "A04 artifact's own evidence/artifact_sha256.txt lists the same DLL and package hashes")
+        rec(EXPECT["dll"] in t and EXPECT["files"]["dist/packages/bb.subtitle-%s.zip" % VER["bb.subtitle"]] in t, "A04 artifact's own evidence/artifact_sha256.txt lists the same DLL and package hashes")
     st = os.path.join(art, "evidence", "step_outcomes.txt")
     if os.path.exists(st):
         t = open(st, encoding="utf-8").read()
@@ -177,16 +185,16 @@ def verify(art_zip, work):
     store = os.path.join(work, "stage", "store")
     shutil.rmtree(os.path.join(work, "stage"), ignore_errors=True)
     for pid in PKGS:
-        mb = open(os.path.join(imp, "%s-1.0.0.manifest.json" % pid), "rb").read()
-        sg = load_json(os.path.join(imp, "%s-1.0.0.manifest.json.sig" % pid)) or {}
+        mb = open(os.path.join(imp, "%s-%s.manifest.json" % (pid, VER[pid])), "rb").read()
+        sg = load_json(os.path.join(imp, "%s-%s.manifest.json.sig" % (pid, VER[pid]))) or {}
         good = key is not None and sg.get("key_id") == key.get("key_id") and ed25519_verify(bytes.fromhex(key["public_key"]), DOMAIN + b"\n" + mb, bytes.fromhex(sg.get("sig", "")))
         rec(good, "A08 %s manifest Ed25519 signature (independent verifier, domain-separated)" % pid, sg.get("key_id"))
         man = json.loads(mb)
-        zp = os.path.join(imp, "%s-1.0.0.zip" % pid)
+        zp = os.path.join(imp, "%s-%s.zip" % (pid, VER[pid]))
         zbytes = open(zp, "rb").read()
         arch = man.get("archive") or {}
         rec(arch.get("sha256") == sha(zbytes) and arch.get("bytes") == len(zbytes), "A09 %s archive SHA-256/size match the signed manifest" % pid, "%s %d" % (sha(zbytes)[:16], len(zbytes)))
-        dst = os.path.join(store, pid, "1.0.0", "payload")
+        dst = os.path.join(store, pid, VER[pid], "payload")
         os.makedirs(dst, exist_ok=True)
         with zipfile.ZipFile(zp) as z:
             names = z.namelist()
@@ -203,11 +211,11 @@ def verify(art_zip, work):
                 mism.append(f.get("path"))
         rec(inv and not mism and len(inv) == len([n for n in names if not n.endswith("/")]), "A11 %s every archive file matches the signed inventory" % pid,
             "%d files, mismatches %s" % (len(inv), mism[:3]))
-    dll = os.path.join(store, "bb.subtitle", "1.0.0", "payload", "bb_subtitle.dll")
+    dll = os.path.join(store, "bb.subtitle", VER["bb.subtitle"], "payload", "bb_subtitle.dll")
     db = open(dll, "rb").read() if os.path.exists(dll) else b""
     rec(sha(db) == EXPECT["dll"] and len(db) == EXPECT["dll_bytes"], "A12 bb_subtitle.dll in the package is the reviewed DLL", "%s %d B" % (sha(db), len(db)))
     rec(EXPECT["source_sha"].encode() in db, "A13 DLL embeds the executable source SHA (BBS_SOURCE_SHA)", EXPECT["source_sha"])
-    tp = os.path.join(store, "bb.tpl.core", "1.0.0", "payload")
+    tp = os.path.join(store, "bb.tpl.core", VER["bb.tpl.core"], "payload")
     n = sum(len(v) for _, _, v in os.walk(os.path.join(tp, "templates")))
     rec(n == 13, "A14 bb.tpl.core carries 13 template.json files", n)
     with open(os.path.join(work, "artifact_check.txt"), "w", encoding="utf-8") as f:

@@ -11,10 +11,11 @@ import datetime as dt
 import hashlib
 import json
 import logging
+import re
 import uuid
 
 from . import authz, db, domain, events, idem, jobs, objects
-from .config import limit, settings
+from .config import limit, limits_table, settings
 from .contract import sha256_of
 from .identity import Actor, audit, revoke_sessions
 from .problems import ApiError, ts, utcnow
@@ -35,8 +36,12 @@ def request_export(actor: Actor, key: str):
 
 @jobs.handler("account.export")
 def _export(ctx: jobs.JobContext, job) -> dict:
-    """Builds a JSON export of everything the account owns and stores it privately (account prefix). Idempotent: the
-    object key is derived from the job id, so a retried attempt overwrites the same object."""
+    """Builds a JSON export of everything the account owns and stores it privately (account prefix).
+
+    R1 (PH03-F02): every attempt writes its OWN object (`exports/<job>/<attempt token>.json`), so a stale attempt can
+    never overwrite another attempt's bytes. The attempt's key is published only by the fenced success commit
+    (jobs.result_internal, written together with result_ref.sha256); a losing attempt deletes its own object, and the
+    sweep removes any leftover (a late write of an attempt that died)."""
     acct = ctx.account_id
     ctx.heartbeat(0.1, "collect")
     with db.scoped(acct) as conn:
@@ -59,13 +64,39 @@ def _export(ctx: jobs.JobContext, job) -> dict:
            "objects": [objects.object_json(o) for o in objs]}
     body = json.dumps(doc, ensure_ascii=False, sort_keys=True).encode("utf-8")
     digest = hashlib.sha256(body).hexdigest()
-    objects.s3().put_object(Bucket=settings().s3_bucket, Key=export_key(acct, ctx.job_id), Body=body,
-                            ContentType="application/json")
+    key = attempt_export_key(acct, ctx.job_id, ctx.token)
+    ctx.publish({"storage_key": key, "sha256": digest, "size": len(body)},
+                abandon=lambda: objects.s3().delete_object(Bucket=settings().s3_bucket, Key=key))
+    objects.s3().put_object(Bucket=settings().s3_bucket, Key=key, Body=body, ContentType="application/json")
     return {"kind": "account_export", "id": ctx.job_id, "rev": 1, "sha256": digest}
 
 
-def export_key(account_id: str, job_id: str) -> str:
+def export_prefix(account_id: str, job_id: str) -> str:
+    return f"accounts/{account_id}/exports/{job_id}/"
+
+
+def attempt_export_key(account_id: str, job_id: str, token: str) -> str:
+    return f"{export_prefix(account_id, job_id)}{token}.json"
+
+
+def legacy_export_key(account_id: str, job_id: str) -> str:
+    """Pre-0006 exports (one key per job)."""
     return f"accounts/{account_id}/exports/{job_id}.json"
+
+
+def _committed_key(row) -> str:
+    internal = row["result_internal"] if "result_internal" in row.keys() else None
+    if internal and internal.get("storage_key"):
+        return internal["storage_key"]
+    return legacy_export_key(str(row["account_id"]), str(row["id"]))
+
+
+def export_key(account_id: str, job_id: str) -> str:
+    """The storage key of the export attempt that won the fenced commit (R1); legacy key for pre-0006 jobs."""
+    with db.scoped(account_id) as conn:
+        row = db.one(conn, "SELECT id, account_id, result_internal FROM jobs WHERE id=:i AND account_id=:a",
+                     i=job_id, a=account_id)
+    return _committed_key(row) if row else legacy_export_key(account_id, job_id)
 
 
 def export_download_intent(actor: Actor, job_id: str) -> dict:
@@ -90,7 +121,7 @@ def export_download_intent(actor: Actor, job_id: str) -> dict:
         raise ApiError("not_found")
     if row["finished_at"] + dt.timedelta(days=limit("retention.account_export_days")) <= utcnow():
         raise ApiError("entity_deleted", "the export has expired; request a new export")
-    key = export_key(actor.account_id, job_id)
+    key = _committed_key(row)                    # R1: only the reference published by the fenced commit
     try:
         head = objects.s3().head_object(Bucket=settings().s3_bucket, Key=key)
     except Exception as exc:  # noqa: BLE001 - a missing object is the purged/expired case
@@ -112,17 +143,50 @@ def export_download_intent(actor: Actor, job_id: str) -> dict:
 
 
 def expire_exports(conn, account_id: str, now: dt.datetime) -> int:
-    """Deletes export files older than retention.account_export_days (P-1). Jobs stay as the record."""
+    """Deletes export files older than retention.account_export_days (P-1), every attempt's object included. Jobs stay
+    as the record."""
     horizon = now - dt.timedelta(days=limit("retention.account_export_days"))
     rows = db.all_(conn, """SELECT id FROM jobs WHERE account_id=:a AND tenant_id IS NULL AND kind='account.export'
                             AND state='succeeded' AND finished_at <= :h AND result_ref IS NOT NULL""", a=account_id, h=horizon)
     n = 0
     for r in rows:
         try:
-            objects.s3().delete_object(Bucket=settings().s3_bucket, Key=export_key(account_id, str(r["id"])))
+            _delete_prefix(export_prefix(account_id, str(r["id"])))
+            objects.s3().delete_object(Bucket=settings().s3_bucket, Key=legacy_export_key(account_id, str(r["id"])))
             n += 1
         except Exception:  # noqa: BLE001 - retried on the next sweep
             log.warning("export expiry failed")
+    return n
+
+
+def cleanup_export_attempts(conn, account_id: str) -> int:
+    """R1: removes export objects no fenced commit published — losing attempts whose worker died after its write, or
+    late writes of a stale attempt. Only jobs that can no longer publish (terminal, or gone) are touched; the winning
+    object of a succeeded job is kept."""
+    prefix = f"accounts/{account_id}/exports/"
+    keys = _list_prefix(prefix)
+    if not keys:
+        return 0
+    by_job: dict[str, list[str]] = {}
+    for k in keys:
+        rest = k[len(prefix):]
+        if "/" in rest:
+            by_job.setdefault(rest.split("/", 1)[0], []).append(k)
+    n = 0
+    for jid, ks in by_job.items():
+        try:
+            uuid.UUID(jid)
+        except ValueError:
+            continue
+        row = db.one(conn, "SELECT id, account_id, state, result_internal FROM jobs WHERE id=:i AND account_id=:a",
+                     i=jid, a=account_id)
+        if row is not None and row["state"] not in jobs.TERMINAL:
+            continue                                   # an attempt may still be running and publish
+        keep = _committed_key(row) if row is not None and row["state"] == "succeeded" else None
+        for k in ks:
+            if k != keep:
+                objects.s3().delete_object(Bucket=settings().s3_bucket, Key=k)
+                n += 1
     return n
 
 
@@ -183,8 +247,11 @@ def cancel_deletion(actor: Actor, deletion_id: str) -> dict:
         return deletion_json(row)
 
 
-@jobs.handler("account.purge")
+@jobs.handler("account.purge", uncertain_effects=True)
 def _purge_account(ctx: jobs.JobContext, job) -> dict | None:
+    """R2: the storage prefixes of every tenant the purge removes and the account prefix are queued durably in the
+    same transaction as the database purge, then purged at once and again after the maximum lifetime of any upload
+    intent issued before the purge (storage_purge_queue), so bytes PUT late through a still-valid URL are removed."""
     acct = ctx.account_id
     did = job["payload"]["deletion_id"]
     with db.scoped(acct) as conn:
@@ -192,54 +259,125 @@ def _purge_account(ctx: jobs.JobContext, job) -> dict | None:
         if req is None or req["state"] == "cancelled":
             return None
         db.exec_(conn, "UPDATE deletion_requests SET state='purging', updated_at=:t WHERE id=:i", t=utcnow(), i=did)
-        keys = [r["storage_key"] for r in db.all_(conn, "SELECT storage_key FROM objects")]
-    for k in keys:
-        objects._delete_bytes(k)
-    _delete_prefix(f"accounts/{acct}/")
     with db.scoped(acct) as conn:
+        tenants = [str(r[0]) for r in db.exec_(conn, "SELECT * FROM bb_purge_tenants(:a)", a=acct)]
+        prefixes = [f"t/{t}/" for t in tenants] + [f"accounts/{acct}/"]
+        queue_storage_purge(conn, prefixes, "account_purged")
         revoke_sessions(conn, acct, "account_deletion")
         db.exec_(conn, "SELECT bb_purge_account(:a)", a=acct)
+    process_storage_purges(only=prefixes)
     log.info("account purged")
     return None
 
 
-def _delete_prefix(prefix: str) -> None:
-    c = objects.s3()
-    token = None
+# ------------------------------------------------------------------ durable storage prefix purge (R2)
+
+PURGE_CLAIM_S = 600
+PURGE_SKEW_S = 300
+
+
+def storage_purge_final_delay_s() -> int:
+    """Longest possible life of an upload intent issued before a deletion: the hard ceiling of
+    objects.upload_intent_ttl_s (not the current value, which an operator may lower after issuing longer URLs) plus a
+    clock-skew margin between this server, the database and the object store."""
+    return int(limits_table()["limits"]["objects.upload_intent_ttl_s"]["ceiling"]) + PURGE_SKEW_S
+
+
+def queue_storage_purge(conn, prefixes: list[str], reason: str) -> None:
+    """Inside the deletion transaction: durable, content-free (opaque ids only) record of what must be purged. The
+    final pass is measured from the database clock at commit time of this transaction or later."""
+    for p in prefixes:
+        db.exec_(conn, """INSERT INTO storage_purge_queue (prefix, reason, next_at, final_after, created_at)
+                          VALUES (:p, :r, now(), now() + make_interval(secs => :d), now())
+                          ON CONFLICT (prefix) DO UPDATE SET final_after = GREATEST(storage_purge_queue.final_after,
+                                                                                    EXCLUDED.final_after),
+                                                            next_at = LEAST(storage_purge_queue.next_at, EXCLUDED.next_at)""",
+                 p=p, r=reason, d=storage_purge_final_delay_s())
+
+
+def process_storage_purges(now: dt.datetime | None = None, only: list[str] | None = None, limit_: int = 100) -> int:
+    """Runs due purge passes. Each row is claimed for PURGE_CLAIM_S (a crashed worker's claim simply expires), its prefix
+    is deleted, and the row is either rescheduled for its final pass or, after the final pass, removed (the content-free
+    deletion_log entry remains). Safe to run concurrently and repeatedly."""
+    now = now or utcnow()
+    with db.system() as conn:
+        rows = db.all_(conn, f"""UPDATE storage_purge_queue SET next_at = :claim
+                                  WHERE id IN (SELECT id FROM storage_purge_queue WHERE next_at <= :n
+                                               {"AND prefix = ANY(:only)" if only else ""}
+                                               ORDER BY next_at LIMIT :l FOR UPDATE SKIP LOCKED)
+                                  RETURNING id, prefix, final_after""",
+                       claim=now + dt.timedelta(seconds=PURGE_CLAIM_S), n=now, l=limit_,
+                       **({"only": only} if only else {}))
+    done = 0
+    for r in rows:
+        try:
+            _delete_prefix(r["prefix"])
+        except Exception as exc:  # noqa: BLE001 - the claim expires and the pass is retried
+            with db.system() as conn:
+                db.exec_(conn, "UPDATE storage_purge_queue SET last_error=:e WHERE id=:i", e=type(exc).__name__, i=r["id"])
+            continue
+        with db.system() as conn:
+            if now >= r["final_after"]:
+                db.exec_(conn, "DELETE FROM storage_purge_queue WHERE id=:i AND final_after <= :n", i=r["id"], n=now)
+            else:
+                db.exec_(conn, """UPDATE storage_purge_queue SET next_at = final_after, passes = passes + 1, last_error = NULL
+                                  WHERE id=:i""", i=r["id"])
+        done += 1
+    return done
+
+
+_PREFIX_RE = re.compile(r"^(t/[0-9a-f-]{36}/(w/[0-9a-f-]{36}/)?|accounts/[0-9a-f-]{36}/)$")
+
+
+def _list_prefix(prefix: str) -> list[str]:
+    c, out, token = objects.s3(), [], None
     while True:
         kw = {"Bucket": settings().s3_bucket, "Prefix": prefix}
         if token:
             kw["ContinuationToken"] = token
-        out = c.list_objects_v2(**kw)
-        for o in out.get("Contents", []):
-            c.delete_object(Bucket=settings().s3_bucket, Key=o["Key"])
-        if not out.get("IsTruncated"):
-            break
-        token = out.get("NextContinuationToken")
+        page = c.list_objects_v2(**kw)
+        out += [o["Key"] for o in page.get("Contents", [])]
+        if not page.get("IsTruncated"):
+            return out
+        token = page.get("NextContinuationToken")
+
+
+def _delete_prefix(prefix: str) -> None:
+    """Deletes every object under one account/tenant/workspace prefix. Only well-formed prefixes ending in '/' are
+    accepted, so a prefix can never match another tenant's or workspace's keys (t/<a>/ is not a prefix of t/<ab>/)."""
+    if not (_PREFIX_RE.match(prefix) or re.match(r"^accounts/[0-9a-f-]{36}/exports/[0-9a-f-]{36}/$", prefix)):
+        raise ValueError("refusing to purge a malformed storage prefix")
+    c = objects.s3()
+    for k in _list_prefix(prefix):
+        c.delete_object(Bucket=settings().s3_bucket, Key=k)
 
 
 # ------------------------------------------------------------------ workspace deletion
 
-@jobs.handler("workspace.delete")
+@jobs.handler("workspace.delete", uncertain_effects=True)
 def _delete_workspace(ctx: jobs.JobContext, job) -> dict | None:
+    """Purges the server copy of one workspace. R2: the workspace's storage prefix is queued durably in the purge
+    transaction and purged at once and again after the maximum upload-intent lifetime. QA-O2: other workspace.delete
+    job rows of this workspace (content-free records clients may be polling) are kept; every other job is removed."""
     ws = job["payload"]["workspace_id"]
     with db.scoped(ctx.account_id) as conn:
-        link = db.one(conn, "SELECT * FROM workspace_links WHERE workspace_id=:w FOR UPDATE", w=ws)
-        if link is None:
-            return None
-        keys = [r["storage_key"] for r in db.all_(conn, "SELECT storage_key FROM objects WHERE workspace_id=:w", w=ws)]
-    ctx.heartbeat(0.3, "objects")
-    for k in keys:
-        objects._delete_bytes(k)
-    ctx.heartbeat(0.6, "entities")
+        link = db.one(conn, "SELECT * FROM workspace_links WHERE workspace_id=:w", w=ws)
+    if link is None or link["state"] == "deleted":
+        return None                                       # already purged (a retry or a second request)
+    ctx.heartbeat(0.3, "entities")
+    prefix = f"t/{link['tenant_id']}/w/{ws}/"
     with db.scoped(ctx.account_id) as conn:
+        link = db.one(conn, "SELECT * FROM workspace_links WHERE workspace_id=:w FOR UPDATE", w=ws)
+        if link["state"] == "deleted":
+            return None
         db.exec_(conn, "SELECT set_config('app.purge', 'on', true)")
         domain.invalidate_derived_scope(conn, workspace_id=ws)
         db.exec_(conn, "DELETE FROM objects WHERE workspace_id=:w", w=ws)
         db.exec_(conn, "DELETE FROM entity_revisions WHERE workspace_id=:w", w=ws)
         db.exec_(conn, "DELETE FROM entity_heads WHERE workspace_id=:w", w=ws)
         db.exec_(conn, "DELETE FROM purge_markers WHERE workspace_id=:w", w=ws)
-        db.exec_(conn, "DELETE FROM jobs WHERE workspace_id=:w AND id <> :me", w=ws, me=ctx.job_id)   # keep this job
+        db.exec_(conn, "DELETE FROM jobs WHERE workspace_id=:w AND id <> :me AND kind <> 'workspace.delete'",
+                 w=ws, me=ctx.job_id)
         db.exec_(conn, "DELETE FROM events WHERE stream LIKE :s", s=f"scope:{ws}%")
         db.exec_(conn, "DELETE FROM stream_heads WHERE workspace_id=:w", w=ws)
         db.exec_(conn, "DELETE FROM brands WHERE workspace_id=:w", w=ws)
@@ -249,7 +387,9 @@ def _delete_workspace(ctx: jobs.JobContext, job) -> dict | None:
         db.exec_(conn, "UPDATE workspace_links SET state='deleted', purge_floor_seq=last_seq WHERE workspace_id=:w", w=ws)
         db.exec_(conn, "INSERT INTO deletion_log (subject, subject_id_sha256, deleted_at) VALUES ('workspace', :h, :t)",
                  h=hashlib.sha256(ws.encode()).hexdigest(), t=utcnow())
+        queue_storage_purge(conn, [prefix], "workspace_deleted")
         audit(conn, "workspace.deleted", account_id=ctx.account_id, workspace_id=ws)
+    process_storage_purges(only=[prefix])
     return None
 
 
@@ -271,11 +411,24 @@ def _verify_object(ctx: jobs.JobContext, job) -> dict | None:
 if settings().environment in ("test", "ci"):
     @jobs.handler("test.sleep")
     def _sleep(ctx: jobs.JobContext, job) -> dict | None:
+        """Test-only. Optional deterministic freeze points for the worker-restart tests: after heartbeat `hold_step`,
+        write `marker` and wait `hold_s` either outside any transaction or (hold_in_tx) inside a job transaction that
+        holds the job's row lock, so a test can SIGSTOP the process at a known point."""
+        import pathlib
         import time
-        steps = int(job["payload"].get("steps", 5))
+        p = job["payload"]
+        steps = int(p.get("steps", 5))
         for i in range(steps):
             ctx.heartbeat(i / steps, f"step-{i}")
-            time.sleep(float(job["payload"].get("step_s", 0.5)))
+            if p.get("marker") and i == int(p.get("hold_step", 0)):
+                if p.get("hold_in_tx"):
+                    with ctx.transaction():
+                        pathlib.Path(p["marker"]).write_text("in-tx")
+                        time.sleep(float(p.get("hold_s", 5)))
+                else:
+                    pathlib.Path(p["marker"]).write_text("outside-tx")
+                    time.sleep(float(p.get("hold_s", 5)))
+            time.sleep(float(p.get("step_s", 0.5)))
         return None
 
 
@@ -285,7 +438,8 @@ def sweep(now: dt.datetime | None = None) -> dict:
     """Periodic maintenance (Celery beat): idempotency expiry, tombstone payload purge, SSE replay expiry, object
     cleanup, account deletions that became due are left to their own durable jobs. Runs per account under RLS."""
     now = now or utcnow()
-    stats = {"idempotency": 0, "payloads": 0, "events": 0, "objects": 0, "exports": 0}
+    stats = {"idempotency": 0, "payloads": 0, "events": 0, "objects": 0, "exports": 0, "export_attempts": 0}
+    stats["storage_purges"] = process_storage_purges(now)
     with db.system() as conn:
         accounts = [str(r["id"]) for r in db.all_(conn, "SELECT id FROM accounts")]
         db.exec_(conn, "DELETE FROM auth_attempts WHERE at < :t", t=now - dt.timedelta(hours=1))
@@ -303,6 +457,7 @@ def sweep(now: dt.datetime | None = None) -> dict:
             stats["events"] += expire_events(conn, now)
             stats["objects"] += objects.cleanup_account(conn, now)["purged"]
             stats["exports"] += expire_exports(conn, acct, now)
+            stats["export_attempts"] += cleanup_export_attempts(conn, acct)
     return stats
 
 

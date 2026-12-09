@@ -107,6 +107,17 @@ CREATE TABLE storage_purge_queue (
 CREATE INDEX storage_purge_due ON storage_purge_queue (next_at);
 """)
     op.execute(f"GRANT SELECT, INSERT, UPDATE, DELETE ON storage_purge_queue TO {APP}")
+    # The personal/sole-owner tenants bb_purge_account will remove (same predicate), so their storage prefixes can be
+    # queued in the purge transaction itself. Only the caller's own account can be asked about.
+    op.execute("""
+CREATE FUNCTION bb_purge_tenants(acct uuid) RETURNS SETOF uuid
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
+  SELECT m.tenant_id FROM memberships m
+   WHERE m.account_id = acct AND acct = bb_account() AND m.role = 'owner'
+     AND NOT EXISTS (SELECT 1 FROM memberships o WHERE o.tenant_id = m.tenant_id AND o.account_id <> acct)
+$$;
+""")
+    op.execute(f"GRANT EXECUTE ON FUNCTION bb_purge_tenants(uuid) TO {APP}")
     op.execute(f"GRANT USAGE ON SEQUENCE storage_purge_queue_id_seq TO {APP}")
 
 

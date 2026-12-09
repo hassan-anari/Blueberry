@@ -212,6 +212,10 @@ def test_constraints_trigger_and_grants_exist(world):
 @pytest.fixture
 def on_mig_db(world, monkeypatch):
     """Points the candidate's own data access at the migrated database as the APPLICATION role (FORCE RLS)."""
+    # VALIDATION COPY (PH03-F02): the current application code requires the current schema head (0006: purge queue,
+    # bounded claim, result_internal). The 0004 -> 0005 checks above ran on the 0005 schema exactly as in the original;
+    # tests that execute the application are run after the forward-only upgrade to head (0005 -> 0006).
+    _alembic("head")
     eng = create_engine(_url("blueberry_app"), future=True)
     monkeypatch.setattr(db, "engine", lambda: eng)
     yield world
@@ -267,6 +271,9 @@ def test_historic_queued_workspace_delete_runs_after_upgrade(on_mig_db, owner_en
         assert c.execute(text("SELECT state FROM workspace_links WHERE workspace_id=:w"), {"w": w["W1"]}).scalar() == "deleted"
         left = {str(r[0]) for r in c.execute(text("SELECT id FROM jobs WHERE workspace_id=:w"), {"w": w["W1"]})}
         assert c.execute(text("SELECT count(*) FROM events WHERE data->'job'->>'id' = :j"), {"j": J["wsdel_q"]}).scalar() == 0
-    assert left == {J["wsdel_q"]}                     # QA-O2: historical wsdel_cancelled and brand jobs removed
-    with pytest.raises(ApiError):
-        jobs.get(A, J["wsdel_cancelled"])
+    # VALIDATION COPY (PH03-F02, QA-O2 remediation approved by the owner): the original recorded that the historical
+    # `wsdel_cancelled` row was purged. The remediation keeps content-free workspace.delete records pollable; brand jobs
+    # are still removed. Original assertions: `left == {wsdel_q}` and `jobs.get(A, wsdel_cancelled)` raises.
+    assert left == {J["wsdel_q"], J["wsdel_cancelled"]}
+    assert J["brand_ok"] not in left and J["brand_q"] not in left
+    assert jobs.get(A, J["wsdel_cancelled"])["state"] == "cancelled"

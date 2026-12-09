@@ -259,9 +259,7 @@ def test_p2_cancel_authorization_by_role_and_level(api, http):
     assert http.post(f"/jobs/{j_b1}/cancel", headers=rm.hk()).json()["state"] == "cancelled"  # own brand: write ok
 
 
-@pytest.mark.xfail(strict=True, reason="QA-F4: cancelling workspace.delete checks only `delete`; SPEC 5.2 requires the "
-                                       "permissions the request needed (`delete` + `link_workspace`), so an editor can "
-                                       "cancel an owner's server-copy deletion it could never request")
+# VALIDATION COPY: strict-xfail marker for QA-F4 removed (defect fixed in PH03-F02); assertion unchanged
 def test_p2_workspace_delete_cancel_requires_the_requesting_permissions(api, http):
     owner, ws, b1, b2, _ = _team(api, http)
     editor = api.user()

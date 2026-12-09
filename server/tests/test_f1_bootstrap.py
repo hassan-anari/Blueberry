@@ -10,7 +10,7 @@ SCOPED = ["tenants", "memberships", "idempotency_records", "workspace_links", "b
 
 def test_migrated_to_head(owner_engine):
     with owner_engine.begin() as c:
-        assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0005"
+        assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0006"
 
 
 def test_app_role_cannot_bypass_rls(owner_engine):

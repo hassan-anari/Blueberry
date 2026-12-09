@@ -72,8 +72,7 @@ class _GatedS3:
 
 # ------------------------------------------------------------------ QA-F1: stale export worker
 
-@pytest.mark.xfail(strict=True, reason="QA-F1: a stale export worker overwrites the stored export after the "
-                                       "replacement recorded result_ref.sha256 (no fencing of the storage write)")
+# VALIDATION COPY: strict-xfail marker for QA-F1 removed (defect fixed in PH03-F02); assertion unchanged
 def test_stale_export_worker_cannot_replace_the_recorded_export(api, http, owner_engine, monkeypatch):
     u = api.user()
     real = objects.s3()
@@ -105,8 +104,7 @@ def test_stale_export_worker_cannot_replace_the_recorded_export(api, http, owner
 
 # ------------------------------------------------------------------ QA-F2: uploads into a deleted scope
 
-@pytest.mark.xfail(strict=True, reason="QA-F2: a still-valid upload URL issued before workspace deletion stores "
-                                       "bytes after the purge; no row references them and no sweep removes them")
+# VALIDATION COPY: strict-xfail marker for QA-F2 removed (defect fixed in PH03-F02); assertion unchanged
 def test_upload_url_issued_before_workspace_deletion_leaves_no_bytes(api, http, owner_engine):
     u = api.user()
     ws, (b,) = api.setup_workspace(u)
@@ -125,8 +123,7 @@ def test_upload_url_issued_before_workspace_deletion_leaves_no_bytes(api, http, 
         f"orphaned private bytes of a deleted workspace remain at {key} (PUT {put.status_code})"
 
 
-@pytest.mark.xfail(strict=True, reason="QA-F2: account purge deletes only keys of existing rows and accounts/<id>/; "
-                                       "bytes PUT afterwards through a live intent under t/<tenant>/ are never purged")
+# VALIDATION COPY: strict-xfail marker for QA-F2 removed (defect fixed in PH03-F02); assertion unchanged
 def test_upload_url_issued_before_account_purge_leaves_no_bytes(api, http, owner_engine, monkeypatch):
     u = api.user()
     ws, (b,) = api.setup_workspace(u)
@@ -176,8 +173,7 @@ def test_account_purge_removes_every_stored_byte_it_knows_about(api, http, owner
 
 # ------------------------------------------------------------------ QA-F3: bounded retries across lease takeovers
 
-@pytest.mark.xfail(strict=True, reason="QA-F3: lease-expiry takeovers increment attempt without bound; a job that "
-                                       "kills its worker every time is reclaimed forever (max_attempts ignored)")
+# VALIDATION COPY: strict-xfail marker for QA-F3 removed (defect fixed in PH03-F02); assertion unchanged
 def test_lease_takeovers_respect_max_attempts(api, owner_engine):
     u = api.user()
     ws, (b,) = api.setup_workspace(u)
@@ -232,9 +228,7 @@ def test_stale_worker_cannot_finish_or_fail_a_job_it_lost(api, owner_engine, mon
 
 # ------------------------------------------------------------------ QA-F5: worker frozen inside a transaction
 
-@pytest.mark.xfail(strict=True, reason="QA-F5: a worker frozen inside its heartbeat transaction keeps the job row "
-                                       "locked; bb_claim_job skips locked rows (SKIP LOCKED) and no idle-in-transaction "
-                                       "timeout exists, so lease expiry never lets a replacement take over")
+# VALIDATION COPY: strict-xfail marker for QA-F5 removed (defect fixed in PH03-F02); assertion unchanged
 def test_replacement_takes_over_when_stale_worker_froze_inside_a_transaction(api, owner_engine, monkeypatch):
     u = api.user()
     ws, (b,) = api.setup_workspace(u)

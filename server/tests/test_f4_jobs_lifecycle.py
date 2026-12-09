@@ -22,7 +22,7 @@ import httpx
 import pytest
 from sqlalchemy import text
 
-from blueberry_server import config, db, jobs
+from blueberry_server import config, db, jobs, lifecycle
 from blueberry_server.contract import sha256_of
 from blueberry_server.problems import utcnow
 from conftest import SERVER_DIR
@@ -223,7 +223,7 @@ def test_celery_worker_consumes_relayed_job_and_export_is_private(api, http, own
     assert "blueberry.run_jobs" in log, log[-2000:]
     job = assert_schema("getJob", http.get(f"/jobs/{jid}", headers=u.h), 200)
     assert job["scope"] is None and job["result_ref"]["kind"] == "account_export"
-    key = f"accounts/{u.account_id}/exports/{jid}.json"
+    key = lifecycle.export_key(u.account_id, jid)   # R1: the committed attempt key
     body = s3.s3().get_object(Bucket=settings().s3_bucket, Key=key)["Body"].read()
     assert hashlib.sha256(body).hexdigest() == job["result_ref"]["sha256"]
     doc = json.loads(body)

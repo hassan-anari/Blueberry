@@ -36,7 +36,16 @@ from blueberry_server.lifecycle import expire_events
 from helpers import content, new_id, op_create, op_update
 
 sys.path.insert(0, str(REPO_ROOT / "tools" / "contracts"))
+import contractlib  # noqa: E402
 import refmodel  # noqa: E402
+
+_C = []
+
+
+def _contract():
+    if not _C:
+        _C.append(contractlib.Contract())
+    return _C[0]
 
 FIXTURES = json.loads((REPO_ROOT / "contracts" / "v1" / "fixtures" / "sse" / "recovery.json").read_text())["scenarios"]
 SKIP = {"reset-no-loop": "persisted stream.reset has no Phase 03 trigger; see test_terminal_reset_frames"}
@@ -208,8 +217,7 @@ def test_recovery_fixture_against_live_server(sc, api, http, base_url, owner_eng
         lim["sse.replay_retention_events"] = sc["retention_events"]          # the scenario's retention (test override)
         monkeypatch.setattr(config, "limits", lambda: lim)
         hub.retention = sc["retention_events"]
-    from blueberry_server.contract import writer
-    contract = writer()
+    contract = _contract()
     cl = refmodel.RecoveringScopeClient(contract, hub, sc["subscribe_brand"],
                                         buffer_max=sc["expect"].get("buffer_max", config.limit("sse.recovery_buffer_max_events")),
                                         attempts_max=config.limit("sse.recovery_attempts_max"))

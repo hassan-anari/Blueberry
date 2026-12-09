@@ -73,3 +73,44 @@
 ## Separate gates (unchanged)
 Independent combined-head acceptance (E-QA) of `7ab4fbf`; owner-profile read-only diagnosis; PH03-CR-002; production
 signing/trust (DEC-009). Engine activation disabled; no Phase 04/05/06 branch integrated.
+
+## INT02 final checkpoint — 2026-12-10T01:58+03:30 (session ended at owner request)
+
+Status: **READY-FOR-TARGETED-COMBINED-DELTA-REVIEW** (pending one in-progress run, see below).
+
+Final executable candidate SHA: `5382803f9ccf28b11e01c0cba7bfa5a22b523f7d` (executable source identical to `5cb9e42`; this checkpoint commit is docs-only).
+
+### Final-head CI on `5382803f` (snapshot 2026-12-10T01:57+03:30; no reruns started)
+| Run | Workflow | Result |
+|---|---|---|
+| 48418707291 | phase03-build (Windows release/debug/stubs) | success |
+| 48418707493 | phase03-win-e2e (Windows TLS E2E, exact SHA) | success |
+| 48418707359 | phase03-e2e (Linux real backend) | success |
+| 48418707348 | server-ci | success |
+| 48418707323 / 48418697603 | contracts-v1 (PR / push) | success |
+| 48418726894 | phase03-native-remediation | success |
+| 48418732982 | phase03-n13-script | success |
+| 48418719773 | phase03-native-a04 | **in progress at checkpoint — result not collected; next session must record it** |
+| 48418707305 | qa-phase03-backend-validation | failure — expected: 49 passed / 1 failed, `test_qa_contract_compat.py::test_delta_is_exactly_the_pinned_files` (E-owned guard does not yet admit the two O-OD2 contract files). Preserved as evidence; guard not modified. ODR-INT02-07. |
+
+### Evidence classes (kept distinct)
+- Windows probe-tree evidence: run 48417271283 on auxiliary `phase03/int02-win-e2e-probe` (`187feb2`): backend 17/17 steps 112 assertions; UI 12/12 steps 81 assertions; TLS negative control refused; WinHTTP validation + CRL revocation enforced.
+- Final candidate exact-SHA evidence: table above (win-e2e 48418707493 on `5382803f`).
+- Linux real-backend evidence: phase03-e2e 48418707359.
+- Automated headless product UI evidence: `tests/e2e/test_e2e_ui.c` (Linux and Windows runs above).
+- Physical/manual GUI acceptance: **not done** — person must repeat UI steps on the Windows ZIP once an owner-approved staging origin exists.
+- Production readiness: **not claimed**. Differences from production: Windows test-only Celery broker on PostgreSQL (`BLUEBERRY_CELERY_BROKER_URL`) instead of Redis; `--pool=solo`; loopback-only services; throw-away CA in runner LocalMachine Root; test-only extra lock `tests/e2e/win-test-extra.lock`; no real staging/production origin; no signing.
+
+### Dispositions
+R1 DONE · R2 DONE (OD-10 ABI part isolated in `1e19d69`, not adopted) · R3 DONE (re-pin awaiting confirmation) · R4 DONE · R5 DONE as arrangement evidence.
+
+### Owner decisions open
+ODR-INT02-01 OD-10 adoption — version step must be coordinated with the CR-002 1.5.0 foundation, not assigned independently; ODR-INT02-02 server-origin policy (no production origin invented); ODR-INT02-03 approval UI route (proposed Phase 04 deferral, not approved); ODR-INT02-04 O-OD2 digest confirmation; ODR-INT02-05 Windows TLS arrangement acceptance; ODR-INT02-06 C-STORAGE ownership (F-INT-03); ODR-INT02-07 E-QA guard update. Preserved: offline startup, explicit network authorization, OD-5 whole-workspace deletion deferral (P03-D-17); owner-profile recovery, DEC-009 signing, PH03-CR-002 separate gates; engine activation disabled.
+
+### Incidents
+One non-fast-forward push to auxiliary probe branch (replaced empty commit `19e258c`). No further force-pushes on any branch. Candidate never force-pushed.
+
+### Next steps
+1. Record conclusion of phase03-native-a04 48418719773; if failure, investigate only that regression.
+2. Targeted combined delta review of R1–R5 diff vs PR #61 head `650bc2e`.
+3. Owner decisions ODR-INT02-01…07; manual Windows GUI smoke.

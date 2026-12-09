@@ -6,11 +6,10 @@ name: qa-phase03-native-activation
 # a read-only cross-check of blueberry.exe --diagnose-packages and the owner script under Windows PowerShell 5.1 and
 # PowerShell 7 on synthetic profiles. Known defects are reported by the suites as QA-KNOWN (strict: a defect that no
 # longer reproduces fails the job). No signing, no secrets, no downloads beyond checkout/toolchain, no deployment.
+# PH03-E03-DELTA: historical (original review, executable 9588182, run 48243788874). Pull-request trigger removed so
+# QA-branch pushes run only qa-phase03-native-delta.yml against the remediated executable; still dispatchable.
 on:
   workflow_dispatch:
-  pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
-    branches: ["phase03/native-activation"]
 
 concurrency:
   group: qa-phase03-native-activation-${{ github.ref }}

@@ -30,6 +30,11 @@ Recovered state (2026-12-09):
   appends `/packages` (tests/packages/pkg_fixture.c L231) → nested `packages/packages/` registry, a spurious successful
   open and a wrong file count (6 interrupted iterations × 2 checks = the 12 failures). Caller corrected to the profile
   root; assertions unchanged.
+* D4 fix verified locally (Linux aarch64, dev aid): `qa_e03_delta` 2070 pass / 0 fail; D4 24 kills, 18 before marker,
+  6 interrupted → 3 complete + 3 rollback, every file exactly once; originals 10/10 markers NOT reproduced; strict PASS.
+* Added (QA-owned): `qa_e03_delta --make-profiles` (5 A03 shapes: WAL-only prototype, large-WAL prototype, orphan
+  companions, invalid WAL header, OS-terminated interrupted recovery; QA-stated expected classes) and
+  `.github/workflows/qa-phase03-native-delta.yml` (exact `3e276f2` + this QA tree; old workflow now dispatch-only).
 * Next: re-run locally, then the Windows x64 delta workflow on the exact executable revision `3e276f2` with this QA tree
   overlaid; Storage combined probe (`aa6727f` + `3e276f2`, isolated, never pushed to an implementation branch).
 

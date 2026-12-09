@@ -10,6 +10,7 @@
  *   D-4  set-aside terminated at RANDOM times by the OS (TerminateProcess / SIGKILL; no product crash hooks), on a
  *        prototype registry whose content is in a real, large SQLite WAL; then the product's own recovery path
  *        (diagnose -> resume COMPLETE/ROLLBACK): every original byte exists exactly once, never in both places.
+ * Generator: --make-profiles <dir> (A03 delta shapes for the exe / PowerShell 5.1 / 7 parity check).
  * Child modes: --storm <root> <iters> <tag> | --writer <root> <ms> <x> | --set-aside <pk> <token> <x> */
 #if !defined(_WIN32) && !defined(_POSIX_C_SOURCE)
 #define _POSIX_C_SOURCE 200809L
@@ -392,7 +393,7 @@ static char *slurp_sql(const char *name) {
     return t;
 }
 /* prototype registry (exact Phase 01 schema) whose content lives in a real, large, un-checkpointed WAL */
-static int mk_big_prototype(const char *pk) {
+static int mk_proto(const char *pk, int rows) {
     char p[900];
     sqlite3 *db = NULL;
     char *s = slurp_sql("spike_r1e_packages_schema.sql");
@@ -407,7 +408,7 @@ static int mk_big_prototype(const char *pk) {
     if (rc == SQLITE_OK) rc = sqlite3_file_control(db, "main", SQLITE_FCNTL_PERSIST_WAL, &one);
     if (rc == SQLITE_OK) rc = sqlite3_exec(db, s, NULL, NULL, NULL);
     if (rc == SQLITE_OK) rc = sqlite3_exec(db, "BEGIN", NULL, NULL, NULL);
-    for (i = 0; rc == SQLITE_OK && i < 6000; i++) {
+    for (i = 0; rc == SQLITE_OK && i < rows; i++) {
         char q[2400], pad[2001];
         memset(pad, 'p', 2000);
         pad[2000] = 0;
@@ -419,6 +420,7 @@ static int mk_big_prototype(const char *pk) {
     free(s);
     return rc;
 }
+static int mk_big_prototype(const char *pk) { return mk_proto(pk, 6000); }
 #endif
 
 typedef struct { char rel[300]; char sha[65]; } ent;
@@ -546,6 +548,106 @@ static void t_random_kill(void) {
 #endif
 }
 
+/* ------------------------------------------------------------------ parity profiles (QA-owned shapes of the A03 delta)
+ * --make-profiles <dir>: <dir>/<case>/Blueberry/packages, as %LOCALAPPDATA% lays it out, plus <dir>/expected.txt
+ * ("case class allowed"). The expected class is stated here by QA from the remediation's specification and must ALSO
+ * be what the C diagnosis reports (else the generator fails); the workflow then requires blueberry.exe, Windows
+ * PowerShell 5.1 and PowerShell 7 to report the same class without changing a byte. */
+static int diag_allowed(const char *pk, char *cls, size_t ccap, char *al, size_t acap) {
+    bbf_error e;
+    char *j = bbf_pkg_diagnose_json(pk, NULL, &e);
+    cJSON *o = j ? cJSON_Parse(j) : NULL;
+    const cJSON *x;
+    cls[0] = 0;
+    bbf_strlcpy(al, "-", acap);
+    if (o) {
+        x = cJSON_GetObjectItemCaseSensitive(o, "classification");
+        if (cJSON_IsString(x)) bbf_strlcpy(cls, x->valuestring, ccap);
+        x = cJSON_GetObjectItemCaseSensitive(o, "set_aside_allowed");
+        if (cJSON_IsBool(x)) bbf_strlcpy(al, cJSON_IsTrue(x) ? "true" : "false", acap);
+    }
+    cJSON_Delete(o);
+    bbf_free(j);
+    return cls[0] ? 0 : -1;
+}
+static int make_profiles(const char *dir) {
+#if BB_N13_SQLITE
+    static const char *const K[] = { "d_wal_only_prototype", "d_large_wal_prototype", "d_orphan_companions", "d_invalid_wal_header",
+                                     "d_interrupted_recovery" };
+    static const char *const X[] = { "foreign_prototype", "foreign_prototype", "incomplete", "incomplete|unknown", "interrupted_recovery" };
+    char list[4096] = "";
+    int i, bad = 0;
+    for (i = 0; i < 5; i++) {
+        char root[1000], pk[1100], p[1200], q[1200], cls[64], al[16], line[300];
+        snprintf(root, sizeof root, "%s/%s/Blueberry", dir, K[i]);
+        snprintf(pk, sizeof pk, "%s/packages", root);
+        bbf_rmtree(root);
+        snprintf(p, sizeof p, "%s/user", root); bbf_mkdirs(p);
+        snprintf(p, sizeof p, "%s/logs", root); bbf_mkdirs(p);
+        if (i == 0) mk_proto(pk, 3);
+        else if (i == 1 || i == 4) mk_proto(pk, 6000);
+        else if (i == 2) {   /* the crash shape of the pre-A03 order: packages.db gone, companions left behind */
+            mk_proto(pk, 50);
+            snprintf(p, sizeof p, "%s/packages.db", pk);
+            snprintf(q, sizeof q, "%s/../moved-packages.db", pk);
+            bbf_rename(p, q);
+        } else {             /* valid prototype main file + a -wal whose header is not a SQLite WAL header */
+            char buf[4096];
+            int k;
+            mk_proto(pk, 50);
+            for (k = 0; k < (int)sizeof buf; k++) buf[k] = (char)(k * 37 + 11);
+            snprintf(p, sizeof p, "%s/packages.db-wal", pk);
+            fx_write(p, buf, sizeof buf);
+        }
+        if (i == 4) {        /* OS-terminate the product's own set-aside until it is caught between marker and commit */
+            char tok[200], rtok[200], c2[64];
+            double t0, full = 1000;
+            int a, got = 0;
+            for (a = 0; a < 80 && !got; a++) {
+                qa_child c;
+                mk_proto(pk, 6000);
+                diag2(pk, c2, sizeof c2, rtok, sizeof rtok, tok, sizeof tok);
+                if (!tok[0]) break;
+                c = qa_spawn("--set-aside", pk, tok, "x");
+                t0 = now_ms();
+                if (a == 0) { qa_wait(&c, 60000); full = now_ms() - t0; printf("profiles: set-aside %.1f ms\n", full); continue; }
+                kill_after(&c, (int)(full * (0.2 + 0.8 * ((a * 37) % 61) / 60.0)));
+                diag2(pk, c2, sizeof c2, rtok, sizeof rtok, tok, sizeof tok);
+                got = !strcmp(c2, "interrupted_recovery");
+            }
+            printf("profiles: interrupted state %s after %d attempts\n", got ? "reached" : "NOT reached", a);
+            if (!got) { bad++; continue; }
+        }
+        diag_allowed(pk, cls, sizeof cls, al, sizeof al);
+        {
+            char want[64];
+            const char *w = X[i];
+            int ok = 0;
+            while (*w) {
+                size_t n = strcspn(w, "|");
+                snprintf(want, sizeof want, "%.*s", (int)n, w);
+                if (!strcmp(want, cls)) ok = 1;
+                w += n + (w[n] == '|');
+            }
+            if (!ok) { bad++; printf("profiles: %s classified %s, QA expects %s\n", K[i], cls, X[i]); }
+        }
+        snprintf(line, sizeof line, "%s %s %s\n", K[i], cls, al);
+        strcat(list, line);
+    }
+    {
+        char p[1200];
+        snprintf(p, sizeof p, "%s/expected.txt", dir);
+        fx_write(p, list, strlen(list));
+    }
+    printf("%s", list);
+    return bad ? 1 : 0;
+#else
+    (void)dir;
+    printf("profiles NOT RUN (no SQLite)\n");
+    return 1;
+#endif
+}
+
 int main(int argc, char **argv) {
     bbf_error pe;
     qa_self = argv[0];
@@ -559,6 +661,7 @@ int main(int argc, char **argv) {
         bbf_free(rep);
         return rc == BBF_OK ? 0 : 10 + (rc < 0 ? -rc : rc) % 50;
     }
+    if (argc >= 3 && !strcmp(argv[1], "--make-profiles")) return make_profiles(argv[2]);
     fx_root(g_base, sizeof g_base, "qa-e03-delta");
     t_persist();
     t_storm();

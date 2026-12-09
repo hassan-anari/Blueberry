@@ -6,9 +6,87 @@
 | Reviewed candidate HEAD | `d39267b3ac8f8039598fc47ca212c729f497ec14` |
 | Tested implementation | `196ab4413c130de0e3db48755f3a16ce3ea2d049` (`d39267b` adds only `docs/development/phase03/contracts/PH03-CR-002.md`) |
 | Integration baseline | `823c40a62c5a132a29c6cbaee1296cb4587d6d27` |
+| Delta verdict (a8984d8, section 0) | **GO for integrating PR #36** — QA-PH03-01 and QA-PH03-02 closed |
 | QA branch / Draft PR | `phase03/qa-core` → `phase03/integration`, PR #37 |
 | QA head tested on Windows | `ab9bef49054bad834414eac8718748291a33c059` = candidate + QA-owned files only (no diff in `src/`, `include/`, `CMakeLists.txt`, `cmake/`, `tools/`, `.github/` vs `196ab44`) |
-| Verdict | **NO-GO for integrating PR #36 as is** — one material defect (QA-PH03-01, High). GO after the finite remediation below and a green `qa_ph03_core` on Windows. |
+| Original verdict (d39267b) | **NO-GO for integrating PR #36 as is** — one material defect (QA-PH03-01, High). GO after the finite remediation below and a green `qa_ph03_core` on Windows. |
+
+
+---
+
+> **Two verdicts are recorded in this file and are kept separate.** Sections 1–8 below are the **original review**
+> (candidate `d39267b`, verdict NO-GO, 2026-12-09) and are preserved unchanged. The **delta review** (PH03-E01-DELTA,
+> 2026-12-09) is section 0 and supersedes the verdict for integration only.
+
+## 0. Delta review PH03-E01-DELTA — R-1 / R-2 (2026-12-09)
+
+| Field | Value |
+|---|---|
+| PR #36 final HEAD | `a8984d873aba1ed24518e9c052775cc6ae6e940b` (`a8984d8` = A-CORE HANDOFF docs only over `1cd0c21`) |
+| Tested executable revision | `1cd0c21218e4975ba307707659efa5d52e100d3b` (`330b059` source fix + `1cd0c21` regression tests over `d39267b`) |
+| A-CORE validation ref | `3e30a8395a222a20cc8f2a514a5b5f9d073b60e3` = `1cd0c21` + QA files of `d61a5df`, verified byte-identical |
+| E-QA delta validation ref | `6e098e20619dd36758f6ff0b4270d375c362e6cd` (branch `validation/ph03-e01-delta`, not for merge) = `3e30a83` + `tests/acceptance/qa_ph03_delta.c` and its registration, byte-identical to `phase03/qa-core` |
+| Original verdict | NO-GO (QA-PH03-01 High, QA-PH03-02 Low) — unchanged record in sections 1–8 |
+| **Delta verdict** | **GO for integrating PR #36** at `a8984d8`. QA-PH03-01 and QA-PH03-02 CLOSED. No remaining material findings. |
+
+### 0.1 Source verification (`git diff d39267b 1cd0c21 -- src/net/bbf_api.c`, the only implementation file changed)
+- **R-1.** `refresh_tokens()`: after the wait loop, `if (r->cancel && !a->closing)` returns `BBF_CANCELLED` before
+  `refreshing` is claimed. `r->cancel` is written by `bbf_api_cancel` and by sign-out under `a->mu`, and the check is made
+  under `a->mu`, so it is synchronized with the owner's release/broadcast. The owner's own refresh still runs with a private
+  cancel flag (`tmp.cancel = 0`), so cancelling the owner never aborts a rotation in flight; ownership is claimed and
+  released only by the single owner under the mutex. Shutdown (`closing`) keeps its previous outcome (`BBF_E_FORBIDDEN`,
+  no refresh). `run_json` returns `BBF_CANCELLED` immediately (no `continue`), so a cancelled waiter is never replayed.
+  Other callers (`run_json` no-access path, SSE 401 path) already treat any non-OK as terminal.
+- **R-2.** `origin_ok()` parses scheme, host and optional port: host is a bracketed IPv6 literal or a `[a-z0-9.-]` name not
+  starting/ending in `.`/`-`; port is 1–65535, decimal, no leading zero; nothing may follow. Plaintext `http://` is accepted
+  only when the parsed host is exactly `127.0.0.1`, `localhost` or `[::1]` (length-checked). The same function guards the
+  API and storage origins. Prefix forms (ORG-07/08), userinfo, paths, query, fragment, empty/odd ports are refused.
+- Informational (not material): `https://` hosts with consecutive dots (`a..b`) are still accepted; they cannot resolve
+  and gain no plaintext or credential exception.
+
+### 0.2 Provenance
+- `3e30a83` vs `1cd0c21`: only `tests/acceptance/{qa_ph03_core.c,CMakeLists.txt}` and the two E-QA docs differ; blob ids
+  equal those at `d61a5df` (`qa_ph03_core.c` `e3583ed8…`, `CMakeLists.txt` `cfb495c7…`). No other path differs.
+- `1cd0c21` vs `a8984d8`: only `docs/development/phase03/agents/A-CORE/HANDOFF.md`.
+- CI 48237707173 (`phase03-build`, pull_request, head `1cd0c21`): release, debug-asserts, stubs success.
+  CI 48237708057 (`contracts-v1`, head `1cd0c21`): success. CI 48237777749 (`phase03-build`, workflow_dispatch, head
+  `3e30a83`): all three success; artifacts re-downloaded and digest-checked (release `sha256:72caccb1…c1b9`, debug-asserts
+  `sha256:0401547e…6e9c`, stubs `sha256:1557d309…62ee`); `toolchain.txt source_sha=3e30a83…`.
+
+### 0.3 Windows results
+| Run | Ref | Config | Suites | `ph03_core` | `ph03_delta` |
+|---|---|---|---|---|---|
+| 48237777749 (A-CORE) | `3e30a83` | release / debug-asserts / stubs | 105/105, 105/105, 59/59 (8 config skips) | 63 PASS / 0 FAIL each | — |
+| **48241750447** (E-QA) | `6e098e2` | release / debug-asserts / stubs | 106/106, 106/106, 60/60 (8 config skips) | 63 PASS / 0 FAIL each | 4 PASS / 0 FAIL each |
+
+All on `backend=winhttp`. RF-01 `calls=1 reuse=0 r1=BBF_OK r2=BBF_CANCELLED signed_in=1`; ORG-07/08 `BBF_E_ARG`;
+CM-01..05 PASS (real Credential Manager). The 63 = previous 64 outcomes minus ORG-07b, which only runs when ORG-07 is
+wrongly accepted. A-CORE's own `test_api_transport` (cancelled refresh waiter) and `test_api_origin` (68 checks) PASS.
+E-QA artifacts: release `sha256:22142a12…c202`, debug-asserts `sha256:159e1e05…e9c9`, stubs `sha256:bf877d73…56b9`.
+
+### 0.4 New independent delta suite `tests/acceptance/qa_ph03_delta.c` (suite `ph03_delta`)
+Includes `qa_ph03_core.c` unchanged (its `main` renamed, never called) so the 63-check suite stays byte-identical.
+| Case | Asserts |
+|---|---|
+| D-01 | cancelled waiter: `BBF_CANCELLED`, keyed POST hits 3 (owner 401+replay, waiter 401 only → **not replayed**), refresh 1, reuse 0, signed in |
+| D-02 | cancelled **owner**: refresh completes once (no reuse), owner not replayed, a later waiter succeeds on the rotated token |
+| D-03 | 4 waiters cancelled together: all `BBF_CANCELLED`, one refresh, owner OK, hits 6, session kept |
+| D-04 | refresh ownership released afterwards: next 401 → exactly one refresh, OK |
+Negative control (Linux, `src/net/bbf_api.c` from `d39267b`): D-01 `refresh=2 reuse=1 signed_in=0`, 0/4 PASS; with
+`1cd0c21`: 4/4 PASS (3/3 runs).
+
+### 0.5 Regression boundaries checked (not a re-audit)
+N-7 shutdown abort, N-11 grants, offline startup, storage/bearer isolation, redirects/bounds/timeouts/cancel, SSE,
+recovery, reconciliation, Credential Manager and the Phase 02 suites all PASS in the same Windows runs; no file outside
+`src/net/bbf_api.c`, `tests/net/*` and the A-CORE handoff changed since the original review.
+
+### 0.6 Delta verdict
+**FINAL-DELTA-VERDICT: GO** for integrating PR #36 at `a8984d873aba1ed24518e9c052775cc6ae6e940b`. Remaining material
+findings: **none**. This is component acceptance of Core/Network only. Still open and NOT accepted here: desktop service
+composition and UI migration (B), storage reconciliation consumption (C), contract 1.3.0 → 1.4.0, N-12, PH03-CR-002,
+live-backend interop — see section 5. Final Phase 03 acceptance is not granted.
+
+---
 
 ## 1. Evidence read
 AGENTS.md; contracts/v1/SPEC.md §3, §4.2–4.7, §5.3–5.5, §8, §9; docs/backend-v1/DESKTOP_API_REQUIREMENTS.md and

@@ -133,6 +133,17 @@ static bool ibtn(bb_shell *sh, const char *id, const char *icon, const char *nam
     return r && !disabled;
 }
 
+/* CUI's dialog close button is an unnamed icon button: name it (id: the dialog scope push_id_int(make_id(title) ^
+ * 0xD1A106), then the icon-button id of its "Close" tooltip). Pinned CUI internals; covered by test_ui_agent. */
+static void name_dialog_close(bb_shell *sh, const char *title) {
+    extern uint32_t cui__hash_str(const char *s, uint32_t seed);
+    cui_id x;
+    cui_push_id_int(sh->ui, (int)(cui_make_id(sh->ui, title) ^ 0xD1A106u));
+    x = cui__hash_str(CUI_ICON_X, cui_make_id(sh->ui, "Close"));
+    cui_pop_id(sh->ui);
+    bb_a11y(sh, x, CUI_A11Y_BUTTON, bb_t(sh, "common.close"), title, CUI_A11Y_FOCUSABLE);
+}
+
 static void short_sha(const char *sha, char out[24]) {
     if (!sha || strlen(sha) < 16) { snprintf(out, 24, "%s", sha ? sha : ""); return; }
     snprintf(out, 24, "%.8s\xE2\x80\xA6%.6s", sha, sha + strlen(sha) - 6);
@@ -802,6 +813,20 @@ static void composer(bb_shell *sh, int compact) {
             cui_pop_id(sh->ui);
             bb_a11y(sh, base ^ 0x5E7Du, CUI_A11Y_BUTTON, busy ? T(sh, "stop") : T(sh, "send"), "", (draft[0] || busy) && ready ? CUI_A11Y_FOCUSABLE : CUI_A11Y_DISABLED);
             bb_a11y(sh, attach, CUI_A11Y_BUTTON, T(sh, "c.attach"), "", ready ? CUI_A11Y_FOCUSABLE : CUI_A11Y_DISABLED);
+            {   /* each attachment chip's remove button: push_id_int(k) -> icon-button id of its "Remove" tooltip */
+                int k;
+                cui_push_id(sh->ui, compact ? "ag-dock-input" : "ag-input");
+                for (k = 0; k < n; k++) {
+                    cui_id rm;
+                    char nm[340];
+                    cui_push_id_int(sh->ui, k);
+                    rm = cui__hash_str(CUI_ICON_X, cui_make_id(sh->ui, "Remove"));
+                    cui_pop_id(sh->ui);
+                    snprintf(nm, sizeof nm, "%s: %s", T(sh, "remove"), names[k]);
+                    bb_a11y(sh, rm, CUI_A11Y_BUTTON, nm, "", CUI_A11Y_FOCUSABLE);
+                }
+                cui_pop_id(sh->ui);
+            }
         }
         /* the field carries the composer's name for assistive technology (the placeholder alone is not a name) */
         bb_a11y(sh, field, CUI_A11Y_TEXTAREA, T(sh, compact ? "placeholder_dock" : "placeholder"), draft,
@@ -1023,6 +1048,12 @@ void bb_agent_overlays(bb_shell *sh) {
     bb_agent_view *v = sh->ag;
     cui_ctx *ui = sh->ui;
     if (!v) return;
+    if (v->delete_open) name_dialog_close(sh, T(sh, "d.title"));
+    if (v->rename_open) name_dialog_close(sh, T(sh, "r.title"));
+    if (v->link_open) name_dialog_close(sh, T(sh, "l.title"));
+    if (v->consent_open) name_dialog_close(sh, T(sh, "c.title"));
+    if (v->proposal_open) name_dialog_close(sh, T(sh, "p.title"));
+    if (v->save_open) name_dialog_close(sh, T(sh, "s.title"));
     /* OV-09 delete */
     cui_dialog(ui, T(sh, "d.title"), &v->delete_open, .description = T(sh, "d.body")) {
         cui_dialog_footer(ui) {

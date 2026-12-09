@@ -253,11 +253,13 @@ static void ljob_main(void *p) {
     j->ms = (bbsem_now() - t0) * 1000;
 }
 static int cmd_lifecycle(int argc, char **argv) {
-    bbsem_err e; bbsem_ctx_config cc; bbsem_ctx *c; bbsem_model_spec sp; const char *longw[220]; bbsem_input *lg; ljob j[4]; bbsem_thread *th[4];
+    bbsem_err e; bbsem_ctx_config cc; bbsem_ctx *c; bbsem_model_spec sp; const char *longw[2200]; bbsem_input *lg; int waited; ljob j[4]; bbsem_thread *th[4];
     int i, busy = 0, okn = 0, u_active, u_owned, u_after, cu, crc; double t_cancel, lat; FILE *o; bbsem_cancel *pre;
     memset(&e, 0, sizeof e); memset(&cc, 0, sizeof cc);
-    for (i = 0; i < 220; i++) longw[i] = BASEW[i % 22];
-    if (!(lg = proj_from_words(longw, 220, &e))) die("projection", &e);
+    /* 2200 words (10 x the PR #8 220-word text): long enough that cancellation lands inside model inference on every
+     * runtime (a fast runtime finished 220 words before a fixed 300 ms cancel in run 48364215253) */
+    for (i = 0; i < 2200; i++) longw[i] = BASEW[i % 22];
+    if (!(lg = proj_from_words(longw, 2200, &e))) die("projection", &e);
     cc.max_concurrent = 2; c = bbsem_ctx_create(&cc);
     sp.model_dir = opt(argc, argv, "--model", NULL); sp.plugin_path = opt(argc, argv, "--plugin", NULL); sp.threads = atoi(opt(argc, argv, "--threads", "4"));
     pre = bbsem_cancel_new(); bbsem_cancel_request(pre);
@@ -266,7 +268,9 @@ static int cmd_lifecycle(int argc, char **argv) {
     if (bbsem_ctx_load_model(c, &sp, NULL, &e)) die("model load", &e);
     /* cancel during a 220-word analysis */
     memset(&j[0], 0, sizeof j[0]); j[0].c = c; j[0].in = lg; j[0].cx = bbsem_cancel_new();
-    th[0] = bbsem_thread_start(ljob_main, &j[0]); bbsem_sleep_ms(300); t_cancel = bbsem_now(); bbsem_cancel_request(j[0].cx); bbsem_thread_join(th[0]);
+    th[0] = bbsem_thread_start(ljob_main, &j[0]);
+    for (waited = 0; waited < 5000 && bbsem_ctx_active(c) < 1; waited++) bbsem_sleep_ms(1); /* job admitted */
+    bbsem_sleep_ms(25); t_cancel = bbsem_now(); bbsem_cancel_request(j[0].cx); bbsem_thread_join(th[0]);
     lat = (bbsem_now() - t_cancel) * 1000; crc = j[0].rc; bbsem_result_release(j[0].r);
     bbsem_cancel_free(j[0].cx);
     /* 4 concurrent requests, limit 2 */
@@ -278,7 +282,7 @@ static int cmd_lifecycle(int argc, char **argv) {
     for (i = 0; i < 4; i++) bbsem_result_release(j[i].r);
     u_after = bbsem_ctx_unload_if_idle(c);
     o = bbsem_fopen(argv[argc - 1], "wb");
-    fprintf(o, "{\"cancel_before_load\":\"%s\",\"cancel_during_220w_rc\":\"%s\",\"cancel_latency_ms\":%.1f,\"concurrent_ok\":%d,\"concurrent_busy\":%d,"
+    fprintf(o, "{\"cancel_before_load\":\"%s\",\"cancel_during_2200w_rc\":\"%s\",\"cancel_latency_ms\":%.1f,\"concurrent_ok\":%d,\"concurrent_busy\":%d,"
                "\"unload_with_active_work\":\"%s\",\"unload_with_owned_results\":\"%s\",\"unload_after_release\":\"%s\",\"model_loaded_after\":%d}\n",
             bbsem_status_name(cu), bbsem_status_name(crc), lat, okn, busy,
             bbsem_status_name(u_active), bbsem_status_name(u_owned), bbsem_status_name(u_after), bbsem_ctx_model_loaded(c));

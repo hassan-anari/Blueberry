@@ -287,7 +287,7 @@ jobs:
           pip install -q numpy
           python $env:SEM/ci/sem_eval.py $env:SEM/eval/semantic_eval_fa.jsonl $env:SEM/eval/fp32_reference.jsonl ev/semantic rules=ev/rules_eval.jsonl tract_int8=ev/tract_int8_eval.jsonl ort_int8=ev/ort_int8_eval.jsonl
           Get-Content ev/semantic/semantic_results.md
-      - name: T - lifecycle with the real model (cancel before load / during 220 words, limit 2 of 4, unload refusal)
+      - name: T - lifecycle with the real model (cancel before load / during 2200 words, limit 2 of 4, unload refusal)
         run: |
           $env:BBSS_ORT_DLL = "$PWD\out\ort_onnxruntime.dll"; $f = 0
           out/bbsem.exe lifecycle --model C:\m\int8 --plugin out/bb_sem_shenavasanj.dll --threads 4 ev/lifecycle_tract.json; if ($LASTEXITCODE) { $f++ }

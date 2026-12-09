@@ -50,6 +50,13 @@ class Settings(BaseSettings):
     limit_overrides: str = "{}"
 
     sse_poll_interval_ms: int = 250
+    # R5 (PH03-F02): bounded PostgreSQL waits for every application/worker connection. transaction_timeout (PG >= 17)
+    # stays below the idempotency in-progress lease (60 s, QA-O7) so an effect transaction can never outlive the lease
+    # that protects it. Job-row transactions additionally get lease-derived limits (jobs.job_tx).
+    db_statement_timeout_ms: int = 30000
+    db_lock_timeout_ms: int = 10000
+    db_idle_in_transaction_timeout_ms: int = 30000
+    db_transaction_timeout_ms: int = 45000
     job_lease_s: int = 30
     worker_id: str = "worker"
     argon2_time_cost: int = 3

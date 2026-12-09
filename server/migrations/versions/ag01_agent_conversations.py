@@ -1,9 +1,9 @@
 """Phase 04 K1: owner-bound conversations, branches, messages, ordered typed blocks and message attachments.
 
 Revision identifiers of the Agent line use the distinct prefix `ag` so they never compete with the Phase 03
-remediation migrations (0006+). The Agent line currently starts from Phase 03 head `0005`; at integration its first
-revision (`ag01`) is re-parented onto the final remediation head (see docs/development/phase04/agents/
-K-AGENT-BACKEND/MIGRATIONS.md). Forward-only.
+remediation migrations (0006+). At integration (PH04-K02) the Agent line was re-parented onto the accepted Phase 03
+remediation head `0006` (phase03/backend @ 0bf324d), giving one linear chain 0001..0006, ag01..ag05 (see
+docs/development/phase04/agents/K-AGENT-BACKEND/MIGRATIONS.md). Forward-only.
 
 Isolation (defence in depth below the application check, SPEC §3):
   * every table carries tenant_id/workspace_id/brand_id with a composite FK to the brand registry;
@@ -14,14 +14,14 @@ Isolation (defence in depth below the application check, SPEC §3):
   * scope and owner are immutable (trigger); a completed block is immutable (trigger).
 
 Revision ID: ag01
-Revises: 0005
+Revises: 0006
 """
 import os
 
 from alembic import op
 
 revision = "ag01"
-down_revision = "0005"
+down_revision = "0006"
 branch_labels = None
 depends_on = None
 

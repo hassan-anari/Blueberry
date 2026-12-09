@@ -23,11 +23,17 @@ from .problems import ApiError, problem, ts, utcnow
 log = logging.getLogger("blueberry.jobs")
 TERMINAL = ("succeeded", "failed", "cancelled")
 HANDLERS: dict = {}
+# Kinds whose external effects may be partially applied when an attempt dies (destructive purges). When such a job
+# runs out of attempts it ends in `unknown` (state machine: effect_uncertain; only reconciliation leaves it), never
+# in a "safe" `failed`. Every other kind is idempotent per attempt and fails normally.
+UNCERTAIN_EFFECTS: set[str] = set()
 
 
-def handler(kind: str):
+def handler(kind: str, *, uncertain_effects: bool = False):
     def deco(fn):
         HANDLERS[kind] = fn
+        if uncertain_effects:
+            UNCERTAIN_EFFECTS.add(kind)
         return fn
     return deco
 
@@ -86,8 +92,9 @@ def create(conn, account_id: str, kind: str, *, tenant_id=None, workspace_id=Non
 
 def update(conn, job_id, **fields) -> dict:
     sets = ", ".join(f"{k} = :{k}" for k in fields)
-    params = {k: (json.dumps(v) if k in ("result_ref", "error", "payload") and v is not None else v) for k, v in fields.items()}
-    for k in ("result_ref", "error", "payload"):
+    params = {k: (json.dumps(v) if k in ("result_ref", "error", "payload", "result_internal") and v is not None else v)
+              for k, v in fields.items()}
+    for k in ("result_ref", "error", "payload", "result_internal"):
         if k in fields:
             sets = sets.replace(f"{k} = :{k}", f"{k} = CAST(:{k} AS jsonb)")
     row = db.one(conn, f"UPDATE jobs SET {sets}, version = version + 1, updated_at = :_now WHERE id = :_id RETURNING *",
@@ -155,7 +162,9 @@ def cancel(actor: Actor, job_id: str, key: str):
                 if m["brand_ids"] is not None:
                     raise ApiError("forbidden")
                 if row["kind"] == "workspace.delete":
+                    # R4: exactly the permissions request_workspace_deletion needs (delete AND link_workspace)
                     authz.check(actor, "delete", row["tenant_id"])
+                    authz.check(actor, "link_workspace", row["tenant_id"])
         elif str(row["account_id"]) != actor.account_id:
             raise ApiError("not_found")
         if row["state"] in TERMINAL or row["state"] == "unknown":
@@ -193,18 +202,37 @@ class Cancelled(Exception):
     pass
 
 
+def job_tx_limits() -> dict:
+    """R5: lease-derived limits for transactions that lock a job row. A session that sits idle inside such a
+    transaction (frozen worker) is terminated by PostgreSQL after half a lease, which releases the row lock, so a
+    replacement can claim the job as soon as the lease has expired. Lock waits are bounded the same way."""
+    ms = max(200, settings().job_lease_s * 1000 // 2)
+    return {"idle_ms": ms, "lock_ms": ms}
+
+
+def job_tx(account_id: str):
+    return db.scoped(account_id, **job_tx_limits())
+
+
 class JobContext:
-    def __init__(self, job_id: str, account_id: str, worker: str):
-        self.job_id, self.account_id, self.worker = job_id, account_id, worker
+    """Per-attempt context. `token` is unique per attempt (worker + attempt); handlers derive per-attempt external
+    names from it (R1) and publish them only through the fenced success commit (`publish`)."""
+
+    def __init__(self, job_id: str, account_id: str, worker: str, attempt: int = 1):
+        self.job_id, self.account_id, self.worker, self.attempt = job_id, account_id, worker, attempt
+        self.token = f"{attempt}-{uuid.uuid5(uuid.NAMESPACE_URL, worker).hex[:16]}"
+        self.internal: dict | None = None
+        self.abandon: list = []          # callbacks undoing this attempt's external effects if it does not win
+
+    def transaction(self):
+        """A short transaction holding this job's row lock (lease-derived timeouts); raises Cancelled when the
+        lease was lost or a cancel was requested."""
+        return _LockedJob(self)
 
     def heartbeat(self, progress: float | None = None, stage: str | None = None) -> None:
-        """Extends the lease, records progress and honours a durable cancel request between steps."""
-        with db.scoped(self.account_id) as conn:
-            row = db.one(conn, "SELECT state, lease_owner FROM jobs WHERE id=:i FOR UPDATE", i=self.job_id)
-            if row["lease_owner"] != self.worker:
-                raise Cancelled("lease lost")
-            if row["state"] == "cancel_requested":
-                raise Cancelled("cancel requested")
+        """Extends the lease, records progress and honours a durable cancel request between steps. The transaction
+        holds only the row lock and the update (R5)."""
+        with self.transaction() as conn:
             fields = {"lease_until": utcnow() + dt.timedelta(seconds=settings().job_lease_s)}
             if progress is not None:
                 fields["progress"] = progress
@@ -212,49 +240,127 @@ class JobContext:
                 fields["stage"] = stage
             update(conn, self.job_id, **fields)
 
+    def publish(self, internal: dict, abandon=None) -> None:
+        """Records server-internal result data (e.g. the attempt's storage key). It is written only by the fenced
+        success commit; if this attempt does not win, `abandon` runs to remove the attempt's external effect."""
+        self.internal = internal
+        if abandon is not None:
+            self.abandon.append(abandon)
+
+
+class _LockedJob:
+    def __init__(self, ctx: JobContext):
+        self.ctx = ctx
+
+    def __enter__(self):
+        self.cm = job_tx(self.ctx.account_id)
+        conn = self.cm.__enter__()
+        try:
+            row = db.one(conn, "SELECT state, lease_owner FROM jobs WHERE id=:i FOR UPDATE", i=self.ctx.job_id)
+            if row is None or row["lease_owner"] != self.ctx.worker:
+                raise Cancelled("lease lost")
+            if row["state"] == "cancel_requested":
+                raise Cancelled("cancel requested")
+        except BaseException as e:
+            self.cm.__exit__(type(e), e, e.__traceback__)
+            raise
+        return conn
+
+    def __exit__(self, et, ev, tb):
+        return self.cm.__exit__(et, ev, tb)
+
+
+def _terminal_on_exhaustion(row) -> dict:
+    if row["state"] == "cancel_requested":
+        return {"state": "cancelled"}
+    if row["kind"] in UNCERTAIN_EFFECTS:
+        return {"state": "unknown", "error": problem("internal_error")}
+    return {"state": "failed", "error": problem("internal_error")}
+
+
+def reap_exhausted(now: dt.datetime | None = None, limit_: int = 20) -> int:
+    """R3: jobs whose lease expired after their last allowed attempt are no longer claimable (bb_claim_job, 0006); they
+    are finalised here, under the job's own RLS scope, in one transaction with their job.updated event."""
+    now = now or utcnow()
+    with db.system() as conn:
+        rows = db.all_(conn, "SELECT * FROM bb_exhausted_jobs(:n, :l)", n=now, l=limit_)
+    n = 0
+    for r in rows:
+        with job_tx(str(r["job_account"])) as conn:
+            cur = db.one(conn, """SELECT * FROM jobs WHERE id=:i AND state IN ('running','cancel_requested')
+                                  AND (lease_until IS NULL OR lease_until < :n) AND attempt >= max_attempts
+                                  FOR UPDATE SKIP LOCKED""", i=str(r["job_id"]), n=now)
+            if cur is None:
+                continue
+            fields = _terminal_on_exhaustion(cur)
+            update(conn, cur["id"], finished_at=utcnow(), lease_owner=None, lease_until=None, **fields)
+            log.warning("job %s exhausted %s attempts after lease expiry -> %s", cur["id"], cur["max_attempts"],
+                        fields["state"])
+            n += 1
+    return n
+
+
+def _abandon(ctx: JobContext) -> None:
+    for fn in ctx.abandon:
+        try:
+            fn()
+        except Exception:  # noqa: BLE001 - leftovers are removed by the retention sweep
+            log.warning("job %s: abandoned attempt cleanup failed", ctx.job_id)
+
 
 def run_once(worker: str | None = None) -> str | None:
     """Claims and runs at most one due job. Returns the job id, or None when nothing is due."""
     worker = worker or f"{settings().worker_id}:{uuid.uuid4().hex[:8]}"
+    reap_exhausted()
     with db.system() as conn:
         claimed = db.one(conn, "SELECT * FROM bb_claim_job(:w, :l, :n)", w=worker, l=settings().job_lease_s, n=utcnow())
     if claimed is None:
         return None
     job_id, account_id = str(claimed["job_id"]), str(claimed["job_account"])
-    with db.scoped(account_id) as conn:
+    with job_tx(account_id) as conn:
         row = db.one(conn, "SELECT * FROM jobs WHERE id=:i", i=job_id)
         _emit(conn, row)                       # the claim's version bump is published like any other change
         if row["state"] == "cancel_requested":
             update(conn, job_id, state="cancelled", finished_at=utcnow(), lease_owner=None, lease_until=None)
             return job_id
     fn = HANDLERS.get(row["kind"])
-    ctx = JobContext(job_id, account_id, worker)
+    ctx = JobContext(job_id, account_id, worker, int(row["attempt"]))
+    won = False
     try:
-        if fn is None:
-            raise RuntimeError(f"no handler for {row['kind']}")
-        result_ref = fn(ctx, row)
-        with db.scoped(account_id) as conn:
-            cur = db.one(conn, "SELECT lease_owner FROM jobs WHERE id=:i FOR UPDATE", i=job_id)
-            if cur and cur["lease_owner"] == worker:
-                update(conn, job_id, state="succeeded", progress=1.0, finished_at=utcnow(), result_ref=result_ref,
-                       lease_owner=None, lease_until=None)
-    except Cancelled:
-        with db.scoped(account_id) as conn:
-            cur = db.one(conn, "SELECT state, lease_owner FROM jobs WHERE id=:i FOR UPDATE", i=job_id)
-            if cur and cur["lease_owner"] == worker and cur["state"] == "cancel_requested":
-                update(conn, job_id, state="cancelled", finished_at=utcnow(), lease_owner=None, lease_until=None)
-    except Exception as exc:  # noqa: BLE001 - every failure is recorded, sanitised
-        log.warning("job %s attempt failed: %s", job_id, type(exc).__name__)
-        with db.scoped(account_id) as conn:
-            cur = db.one(conn, "SELECT * FROM jobs WHERE id=:i FOR UPDATE", i=job_id)
-            if cur and cur["lease_owner"] == worker:
-                if cur["attempt"] >= cur["max_attempts"]:
-                    update(conn, job_id, state="failed", finished_at=utcnow(), lease_owner=None, lease_until=None,
-                           error=problem("internal_error"))
-                else:
-                    backoff = min(300, 2 ** int(cur["attempt"]))
-                    update(conn, job_id, state="queued", attempt=int(cur["attempt"]) + 1, lease_owner=None,
-                           lease_until=None, run_after=utcnow() + dt.timedelta(seconds=backoff))
+        try:
+            if fn is None:
+                raise RuntimeError(f"no handler for {row['kind']}")
+            result_ref = fn(ctx, row)
+            # the fenced commit: only the current lease owner publishes its result (and its internal reference)
+            with job_tx(account_id) as conn:
+                cur = db.one(conn, "SELECT lease_owner FROM jobs WHERE id=:i FOR UPDATE", i=job_id)
+                if cur and cur["lease_owner"] == worker:
+                    fields = {}
+                    if ctx.internal is not None:
+                        fields["result_internal"] = ctx.internal
+                    update(conn, job_id, state="succeeded", progress=1.0, finished_at=utcnow(), result_ref=result_ref,
+                           lease_owner=None, lease_until=None, **fields)
+                    won = True
+        except Cancelled:
+            with job_tx(account_id) as conn:
+                cur = db.one(conn, "SELECT state, lease_owner FROM jobs WHERE id=:i FOR UPDATE", i=job_id)
+                if cur and cur["lease_owner"] == worker and cur["state"] == "cancel_requested":
+                    update(conn, job_id, state="cancelled", finished_at=utcnow(), lease_owner=None, lease_until=None)
+        except Exception as exc:  # noqa: BLE001 - every failure is recorded, sanitised
+            log.warning("job %s attempt failed: %s", job_id, type(exc).__name__)
+            with job_tx(account_id) as conn:
+                cur = db.one(conn, "SELECT * FROM jobs WHERE id=:i FOR UPDATE", i=job_id)
+                if cur and cur["lease_owner"] == worker:
+                    if cur["attempt"] >= cur["max_attempts"]:
+                        fields = _terminal_on_exhaustion(cur)
+                        update(conn, job_id, finished_at=utcnow(), lease_owner=None, lease_until=None, **fields)
+                    else:
+                        backoff = min(300, 2 ** int(cur["attempt"]))
+                        update(conn, job_id, state="queued", attempt=int(cur["attempt"]) + 1, lease_owner=None,
+                               lease_until=None, run_after=utcnow() + dt.timedelta(seconds=backoff))
+    finally:
+        if not won:
+            _abandon(ctx)
     return job_id
 
 

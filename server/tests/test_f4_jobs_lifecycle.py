@@ -22,7 +22,7 @@ import httpx
 import pytest
 from sqlalchemy import text
 
-from blueberry_server import config, db, jobs
+from blueberry_server import config, db, jobs, lifecycle
 from blueberry_server.contract import sha256_of
 from blueberry_server.problems import utcnow
 from conftest import SERVER_DIR
@@ -123,15 +123,28 @@ def test_killed_worker_is_recovered_by_replacement(api, owner_engine):
         assert evs[-1]["attempt"] == 2 and evs[-1]["version"] == done["version"]
 
 
-def test_frozen_worker_cannot_commit_after_losing_its_lease(api, owner_engine):
+@pytest.mark.parametrize("hold_in_tx", [False, True], ids=["frozen-outside-tx", "frozen-holding-row-lock"])
+def test_frozen_worker_cannot_commit_after_losing_its_lease(api, owner_engine, tmp_path, hold_in_tx):
+    """Deterministic (PH03-F02 R5): the worker announces a known point (marker file) and is SIGSTOPped exactly there,
+    either outside any transaction or inside a job transaction holding the job's row lock. In the second case the
+    lease-derived idle-in-transaction timeout ends the frozen session, so the replacement can claim once the lease
+    has expired. The resumed zombie commits nothing."""
     u, ws, b = _world(api)
-    job = scoped_sleep_job(u, ws, b, steps=6, step_s=0.3)
+    marker = tmp_path / "frozen"
+    with db.scoped(u.account_id) as conn:
+        job = jobs.create(conn, u.account_id, "test.sleep", tenant_id=u.tenant_id, workspace_id=ws, brand_id=b,
+                          payload={"steps": 4, "step_s": 0.1, "marker": str(marker), "hold_step": 1, "hold_s": 3,
+                                   "hold_in_tx": hold_in_tx})
     w1 = worker("zombie")
     try:
-        wait_for(lambda: job_row(owner_engine, job["id"])["state"] == "running", what="claim")
+        wait_for(marker.exists, what="the worker reaching its freeze point")
         w1.signal(signal.SIGSTOP)
+        assert marker.read_text() == ("in-tx" if hold_in_tx else "outside-tx")
+        frozen_at = time.monotonic()
         wait_for(lambda: job_row(owner_engine, job["id"])["lease_until"] < utcnow(), timeout=LEASE_S + 3, what="lease expiry")
-        assert jobs.run_once("rescuer") == str(job["id"])
+        # bounded: lease (2 s) + idle-in-transaction limit (lease/2) + polling slack
+        got = wait_for(lambda: jobs.run_once("rescuer"), timeout=LEASE_S + 4, step=0.1, what="replacement claim")
+        assert got == str(job["id"]) and time.monotonic() - frozen_at < 2 * LEASE_S + 4
         done = job_row(owner_engine, job["id"])
         assert done["state"] == "succeeded" and done["attempt"] == 2
         w1.signal(signal.SIGCONT)                                   # the zombie resumes its old attempt
@@ -141,7 +154,10 @@ def test_frozen_worker_cannot_commit_after_losing_its_lease(api, owner_engine):
         assert (after["state"], after["version"], after["attempt"]) == ("succeeded", done["version"], 2)
         evs = job_events(owner_engine, f"scope:{ws}", job["id"])
         assert [e["state"] for e in evs].count("succeeded") == 1    # ...commits nothing
+        versions = [e["version"] for e in evs]
+        assert versions == sorted(set(versions))
     finally:
+        w1.signal(signal.SIGCONT)
         w1.stop()
 
 
@@ -223,7 +239,7 @@ def test_celery_worker_consumes_relayed_job_and_export_is_private(api, http, own
     assert "blueberry.run_jobs" in log, log[-2000:]
     job = assert_schema("getJob", http.get(f"/jobs/{jid}", headers=u.h), 200)
     assert job["scope"] is None and job["result_ref"]["kind"] == "account_export"
-    key = f"accounts/{u.account_id}/exports/{jid}.json"
+    key = lifecycle.export_key(u.account_id, jid)   # R1: the committed attempt key
     body = s3.s3().get_object(Bucket=settings().s3_bucket, Key=key)["Body"].read()
     assert hashlib.sha256(body).hexdigest() == job["result_ref"]["sha256"]
     doc = json.loads(body)

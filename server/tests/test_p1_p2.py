@@ -14,7 +14,7 @@ import pytest
 from sqlalchemy import exc as sa_exc
 from sqlalchemy import text
 
-from blueberry_server import config, db, jobs
+from blueberry_server import config, db, jobs, lifecycle
 from blueberry_server.config import settings
 from blueberry_server.problems import utcnow
 from helpers import assert_problem, assert_schema, content, new_id, op_create
@@ -53,7 +53,7 @@ def test_p1_download_intent_for_own_finished_export(api, http, s3):
     assert got.headers["content-disposition"].startswith("attachment")
     assert u.account_id in got.text
     # the object itself stays private
-    key = f"accounts/{u.account_id}/exports/{jid}.json"
+    key = lifecycle.export_key(u.account_id, jid)   # R1: the committed attempt key
     assert _get(f"{settings().s3_public_origin}/{settings().s3_bucket}/{key}").status_code in (401, 403)
 
 
@@ -110,7 +110,7 @@ def test_p1_url_expiry_retention_and_revocation(api, http, s3, owner_engine, mon
     assert http.get(f"/jobs/{jid}", headers=u.h).json()["state"] == "succeeded"
     # a file removed out of band is reported the same way
     jid2 = _export(api, http, u)
-    s3.s3().delete_object(Bucket=settings().s3_bucket, Key=f"accounts/{u.account_id}/exports/{jid2}.json")
+    s3.s3().delete_object(Bucket=settings().s3_bucket, Key=lifecycle.export_key(u.account_id, jid2))
     assert_problem(http.post(f"/account/export/{jid2}/download-intents", headers=u.h), "entity_deleted", 410)
     # revocation: a logged-out session cannot mint URLs
     assert http.post("/auth/logout", headers=u.h).status_code == 204

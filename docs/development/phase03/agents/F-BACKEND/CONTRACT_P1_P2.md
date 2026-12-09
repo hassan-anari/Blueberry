@@ -45,7 +45,7 @@ during the deletion grace period. Tests: `server/tests/test_p1_p2.py` (4 P-1 tes
 | Level | `scope` (1.0, unchanged meaning) | `scope_level` / `workspace_id` (1.1) | Stream identities of `job.updated` | Read / poll | Cancel |
 |---|---|---|---|---|---|
 | account | `null` | `account` / `null` | none (polled) | owning account only | owning account |
-| workspace | `null` | `workspace` / ws id | `scope:<ws>` and every `scope:<ws>:<brand>` (workspace-level events) while the workspace exists | every tenant member (incl. brand-restricted); still pollable after workspace deletion | members without brand restriction, with the job request's permission (`workspace.delete` needs `delete`) |
+| workspace | `null` | `workspace` / ws id | `scope:<ws>` and every `scope:<ws>:<brand>` (workspace-level events) while the workspace exists | every tenant member (incl. brand-restricted); still pollable after workspace deletion | members without brand restriction, with the job request's permissions (`workspace.delete` needs `delete` **and** `link_workspace`, PH03-F02 R4) |
 | brand | brand `Scope` | `brand` / ws id | `scope:<ws>` and `scope:<ws>:<brand>` | members whose scope includes the brand | `write` in that brand |
 
 Database (migration `0005`): `jobs_scope_level` CHECK (account = all null; otherwise tenant + workspace, brand
@@ -77,3 +77,21 @@ own row when it purges the workspace's jobs and appends no events once the works
    atomically; on 409 retry after `Retry-After`; on 410 offer a new export; never cache the URL.
 5. Advertised versions: `GET /capabilities` reports schema `blueberry.domain` 1.1.0 (`api_version` and `min_client_contract` stay 1.0.0, matching the unchanged native C API version); per compat `emission` rules the
    desktop may rely on the new members only when advertised.
+
+## PH03-F02 clarifications (no contract change)
+
+* **Capability versions (QA-O4, corrected).** `GET /capabilities.schemas` lists the JSON schemas under
+  `contracts/v1/schemas/` only (`blueberry.domain` 1.1.0, …). Policy documents such as `policy/limits.v1.json` are
+  **not** advertised there, so `blueberry.limits` 1.1.0 is not discoverable by version. What a client can rely on is
+  the presence of the key `retention.account_export_days` in `capabilities.limits`; gate P-1 retention UI on that key.
+  (Earlier wording that implied `limits` 1.1.0 is advertised was inaccurate.)
+* **Polling after workspace deletion (QA-O1).** After the purge the workspace's brand registry is gone, so a brand-
+  filtered listing `GET /jobs?workspace_id=&brand_id=` answers 404. Clients poll the deletion job by id
+  (`GET /jobs/{job_id}`), or use the unfiltered `GET /jobs?workspace_id=`. Both keep working for every tenant member.
+* **Workspace deletion records (QA-O2).** A workspace purge now keeps every `workspace.delete` row of that workspace
+  (content-free: kind, state, ids, timestamps), so a client polling another deletion request still gets its state;
+  brand-level and other jobs of the workspace are removed with the workspace's content.
+* **Terminal stream.reset (QA-O3).** A terminal, non-persisted `stream.reset` carries `seq = cursor+1` local to the
+  closing connection; a real event may later commit with the same `(stream, seq)`. Clients apply the reset, advance
+  `last`, and recover **without** `Last-Event-ID` (new snapshot, then a fresh subscription from its watermark). They
+  must never resume with a reset's `seq` as `Last-Event-ID`.

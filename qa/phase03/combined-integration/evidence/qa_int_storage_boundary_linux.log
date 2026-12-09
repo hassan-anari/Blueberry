@@ -1,0 +1,23 @@
+QA-INT OD4-01 uppercase digest refused (CONFLICT), out_id cleared PASS
+QA-INT OD4-02 unterminated sha256 -> BBF_E_ARG, no row PASS
+QA-INT OD4-03 ref abi=2 -> BBF_E_ARG PASS
+QA-INT OD4-04 ref short size -> BBF_E_ARG PASS
+QA-INT OD4-05 exact head grant OK PASS
+QA-INT OD4-06 check_ref short out_bound -> ARG, untouched PASS
+QA-INT OD4-07 check_ref from the other brand is refused PASS
+QA-INT OD4-08 legacy counter grant at head binds to the head ref (passes check_ref) PASS
+QA-INT OD4-09 head moved: exact and legacy approvals both CONFLICT PASS
+QA-INT OD4-10 grant on an older ref after the move -> CONFLICT PASS
+QA-INT OD4-11 grant before delete OK PASS
+QA-INT OD4-12 delete content PASS
+QA-INT OD4-13 check_ref after delete -> STATE (not OK) PASS
+QA-INT OD4-14 grant_ref on tombstone -> STATE or CONFLICT, never OK PASS
+QA-INT OD1-01 push_result unknown op: failure and out_state cleared PASS
+QA-INT OD1-02 setup: two items quarantined PASS
+qa: quarantine_retry rc=-14 applied=1 msg=quarantine retry: constraint: not an error
+QA-INT OD1-03 fault injected mid-retry: call fails PASS
+QA-INT OD1-04 nothing committed (both rows still quarantined) PASS
+QA-INT OD1-05 *applied cleared on failure (header: outs cleared on every path) FAIL
+QA-INT OD1-06 control: without the fault retry applies both PASS
+QA-SUMMARY suite=qa_int_storage_boundary pass=19 fail=1
+rc=1

@@ -1,0 +1,90 @@
+name: qa-phase03-combined-integration
+# PH03-E-QA-INT01 (E-QA owned). Independent Windows re-execution of the 1.4.0 integration-specific suites on the exact
+# candidate tree plus the E-QA boundary checks in qa/phase03/combined-integration/tests. Same pinned toolchain path as
+# phase03-build (setup-msys2 pinned, tools/ci/msys2-ucrt64.lock). No secrets, no artifacts published beyond evidence,
+# no signing, no deployment, no provider call. NOT a desktop<->backend E2E (see REVIEW.md §6).
+on:
+  push:
+    branches: [phase03/qa-combined-integration]
+    paths:
+      - "qa/phase03/combined-integration/tests/**"
+      - ".github/workflows/qa-phase03-combined-integration.yml"
+  workflow_dispatch:
+concurrency:
+  group: qa-phase03-combined-integration-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  windows:
+    name: Windows x64 debug-asserts (E-QA combined boundary)
+    runs-on: windows-2025
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - name: Git line endings
+        shell: pwsh
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+        with:
+          fetch-depth: 2
+      - name: Source identity (QA branch = candidate + qa/** only)
+        shell: pwsh
+        run: |
+          git rev-parse HEAD
+          git fetch --depth=1 origin d9d12f0e58016af39d41163994aaa6e20c5571d1
+          $d = git diff --name-only d9d12f0e58016af39d41163994aaa6e20c5571d1 HEAD | Where-Object { $_ -notmatch '^(qa/phase03/combined-integration/|\.github/workflows/qa-phase03-combined-integration\.yml$)' }
+          if ($d) { Write-Output $d; throw "QA branch changes paths outside qa/** vs the candidate" }
+          Write-Output "tree outside qa/** == d9d12f0"
+      - uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c   # v2.34.0
+        with:
+          msystem: UCRT64
+          release: true
+          update: false
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: msys2-pkg-cache
+          key: msys2-ucrt64-${{ hashFiles('tools/ci/msys2-ucrt64.lock') }}
+      - name: Locked toolchain
+        run: bash tools/ci/msys2_install_locked.sh tools/ci/msys2-ucrt64.lock msys2-pkg-cache 2>&1 | tail -3
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: deps-cache
+          key: bb-deps-${{ hashFiles('cmake/BBDepsLock.cmake') }}
+      - name: Configure + build (debug-asserts, as phase03-build)
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBB_WERROR=ON -DBB_FETCH_DEPS=ON -DBB_ASSERTS=ON -DBB_FAULT_INJECTION=ON \
+            -DBB_DEPS_DIR="$PWD/deps-cache" -DBB_SOURCE_SHA=7ab4fbf50d3330ecbf3b73c0e64e23a33882d4a9 -DCMAKE_EXE_LINKER_FLAGS="-static" > configure.log 2>&1 || { tail -50 configure.log; exit 1; }
+          cmake --build build -j4 > build.log 2>&1 || { tail -80 build.log; exit 1; }
+      - name: 1.4.0 integration suites (Windows re-execution)
+        run: |
+          mkdir -p evidence
+          set +e
+          ctest --test-dir build --output-on-failure -R "test_storage_m0006|test_storage_seed|test_storage_sync|test_ui_live_services|test_app_recovery|test_api_transport|test_abi_layout|native_abi|qa_cr003|test_status" 2>&1 | tee evidence/ctest_subset.log
+          echo "rc=${PIPESTATUS[0]}" | tee -a evidence/ctest_subset.log
+      - name: E-QA boundary checks (OD-1 outs, OD-4 identity) on Windows
+        run: |
+          cd build
+          obj=$(ninja -t commands tests/storage/test_storage_sync.exe | grep -o '[^ ]*test_storage_sync\.c\.obj' | head -1)
+          cc=$(ninja -t commands "$obj" | tail -1)
+          src=$(cygpath -m "$GITHUB_WORKSPACE/qa/phase03/combined-integration/tests/qa_int_storage_boundary.c")
+          cc=$(echo "$cc" | sed -e "s#-o [^ ]*test_storage_sync\.c\.obj#-o qa_int.obj#" -e "s#-c [^ ]*test_storage_sync\.c#-c $src#" -e "s#-MF [^ ]*\.d##" -e "s#-MD##" -e "s#-MT [^ ]*##")
+          echo "$cc"; eval "$cc"
+          ln=$(ninja -t commands tests/storage/test_storage_sync.exe | tail -1 | sed -e "s#$obj#qa_int.obj#" -e "s#-o [^ ]*test_storage_sync\.exe#-o qa_int_storage_boundary.exe#" -e "s#-Wl,--dependency-file=[^ ]*##")
+          ln=$(echo "$ln" | sed -e 's#^: && ##' -e 's# && :$##')
+          echo "$ln"; eval "$ln"
+          set +e
+          ./qa_int_storage_boundary.exe 2>&1 | tee ../evidence/qa_int_storage_boundary.log
+          echo "rc=${PIPESTATUS[0]}" | tee -a ../evidence/qa_int_storage_boundary.log
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with:
+          name: qa-phase03-combined-integration-windows
+          path: evidence/
+          retention-days: 14
+      - name: Verdict (failures preserved in the artifact; the job reports them)
+        run: |
+          grep -E "PASS test_|FAIL test_|tests passed|rc=|QA-INT|QA-SUMMARY" evidence/*.log || true
+          ! grep -q "^rc=[1-9]" evidence/ctest_subset.log evidence/qa_int_storage_boundary.log

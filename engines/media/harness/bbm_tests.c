@@ -1333,7 +1333,7 @@ static int t_audio_overlap(tctx *t) {
     size_t pi, i;
     if (!have_fx(t, "audio_overlap_ramp.mkv")) {
         CHECK(t, !t->minimal, "audio_overlap_ramp.mkv missing (generator failure)");
-        return 0;
+        return t->minimal;   /* CI (minimal build expected): a missing fixture is a FAIL, never a silent NOT_RUN */
     }
     for (pi = 0; pi < sizeof pulls / sizeof *pulls; pi++) {
         int64_t next = INT64_MIN;

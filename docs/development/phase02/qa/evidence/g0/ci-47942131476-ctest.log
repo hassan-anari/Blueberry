@@ -1,0 +1,29 @@
+Test project D:/a/Blueberry/Blueberry/build
+    Start 1: test_status
+1/8 Test #1: test_status ......................   Passed    0.01 sec
+    Start 2: test_abi
+2/8 Test #2: test_abi .........................   Passed    0.01 sec
+    Start 3: test_stubs
+3/8 Test #3: test_stubs .......................   Passed    0.01 sec
+    Start 4: test_version
+4/8 Test #4: test_version .....................   Passed    0.01 sec
+    Start 5: test_crypto
+5/8 Test #5: test_crypto ......................   Passed    0.03 sec
+    Start 6: test_ui_seed
+6/8 Test #6: test_ui_seed .....................   Passed    0.01 sec
+    Start 7: test_storage_seed
+7/8 Test #7: test_storage_seed ................   Passed    0.04 sec
+    Start 8: test_packages_seed
+8/8 Test #8: test_packages_seed ...............   Passed    0.01 sec
+
+100% tests passed out of 8
+
+Label Time Summary:
+contract    =   0.04 sec*proc (3 tests)
+core        =   0.05 sec*proc (2 tests)
+packages    =   0.01 sec*proc (1 test)
+storage     =   0.04 sec*proc (1 test)
+ui          =   0.01 sec*proc (1 test)
+
+Total Test time (real) =   0.17 sec
+testcases=8

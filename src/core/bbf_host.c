@@ -1,0 +1,612 @@
+/* Native module host + capability registry (BB-CORE-016/018, TB-003/TB-004). Owner: A-CORE.
+ * Provenance: PR #9 spikes/unified_foundation/src/core/bbf_registry.c @ e078bf7 — module table, lazy load
+ * (LoadLibraryExW safe search order -> entry(host_abi) -> negotiate -> create), dependency edges recorded by
+ * require(), A/B/C/D unload contract, unmap check after FreeLibrary, diagnostics JSON. Phase 02 changes: trust gate
+ * (D) is the only way to obtain a native binary path (fail-closed when absent), TIMEOUT instead of BUSY for an
+ * undrained cancel-and-unload, event-based drain wait (no sleep polling), capability states, main-thread assertions.
+ *
+ * One host per process (the module ABI's host callbacks carry no user pointer). Main-thread functions assert affinity
+ * in assert builds; bbf_host_submit / bbf_host_is_loaded are callable from any thread (host mutex). */
+#include "bbf/bbf_host.h"
+#include "bbf/bbf_platform.h"
+#include "bbf_assert.h"
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define MAX_MODULES 64
+#define MAX_CAPS 128
+#define MAX_SUBS 16
+
+typedef struct module {
+    char id[64], package_id[128], version[64], provides[512], message[480], binary[64];
+    const bbf_module_desc *builtin;
+    const bbf_module_desc *desc;          /* valid while loaded */
+    bbf_module_inst *inst;
+    void *lib;
+    int state, last_status, incompatible;
+    int loads, unloads;
+    double last_load_ms, last_unload_ms;
+    unsigned char depends_on[MAX_MODULES];   /* edges recorded by require(): this module uses module j */
+} module;
+
+typedef struct cap_entry { char cap_id[64]; int module; } cap_entry;
+
+struct bbf_host {
+    bbf_mutex *mu;
+    bbf_jobs *jobs;
+    bbf_trust_gate trust;
+    int has_trust;
+    char roots[BBF_ROOT_COUNT][1024];
+    char locale[8];
+    module mods[MAX_MODULES];
+    int nmods;
+    cap_entry caps[MAX_CAPS];
+    int ncaps;
+    struct { void (*fn)(void *, const char *, int); void *user; } subs[MAX_SUBS];
+    int nsubs;
+    bbf_host_api api;
+};
+
+static bbf_host *g_host;   /* one host per process */
+
+/* ------------------------------------------------------------------ helpers */
+static int find_mod(bbf_host *h, const char *id) {
+    int i;
+    if (!id) return -1;
+    for (i = 0; i < h->nmods; i++) if (!strcmp(h->mods[i].id, id)) return i;
+    return -1;
+}
+
+static int is_loaded_state(int s) { return s == BBF_MOD_READY || s == BBF_MOD_BUSY || s == BBF_MOD_CANCELLING || s == BBF_MOD_UNLOADING; }
+
+static int cap_state_of(const module *m) {
+    switch (m->state) {
+    case BBF_MOD_UNAVAILABLE: return BBF_CAP_NOT_INSTALLED;
+    case BBF_MOD_INSTALLED: return m->incompatible ? BBF_CAP_INCOMPATIBLE : BBF_CAP_INSTALLED;
+    case BBF_MOD_LOADING: return BBF_CAP_LOADING;
+    case BBF_MOD_READY: return BBF_CAP_READY;
+    case BBF_MOD_BUSY: case BBF_MOD_CANCELLING: case BBF_MOD_UNLOADING: return BBF_CAP_BUSY;
+    case BBF_MOD_FAILED: return m->incompatible ? BBF_CAP_INCOMPATIBLE : BBF_CAP_FAILED;
+    default: return BBF_CAP_NOT_IMPLEMENTED;
+    }
+}
+
+/* register every capability in a comma list for module index mi (idempotent) */
+static void learn_caps(bbf_host *h, int mi, const char *list) {
+    const char *p = list;
+    while (p && *p) {
+        const char *e = strchr(p, ',');
+        size_t n = e ? (size_t)(e - p) : strlen(p);
+        while (n && *p == ' ') { p++; n--; }
+        while (n && p[n - 1] == ' ') n--;
+        if (n && n < 64) {
+            int i, found = 0;
+            for (i = 0; i < h->ncaps; i++)
+                if (strlen(h->caps[i].cap_id) == n && !strncmp(h->caps[i].cap_id, p, n)) { found = 1; h->caps[i].module = mi; }
+            if (!found && h->ncaps < MAX_CAPS) {
+                memcpy(h->caps[h->ncaps].cap_id, p, n);
+                h->caps[h->ncaps].cap_id[n] = 0;
+                h->caps[h->ncaps].module = mi;
+                h->ncaps++;
+            }
+        }
+        p = e ? e + 1 : NULL;
+    }
+}
+
+static void notify(bbf_host *h, int mi) {
+    int i, k, st = cap_state_of(&h->mods[mi]);
+    for (i = 0; i < h->ncaps; i++) {
+        if (h->caps[i].module != mi) continue;
+        for (k = 0; k < h->nsubs; k++) h->subs[k].fn(h->subs[k].user, h->caps[i].cap_id, st);
+    }
+}
+
+static void set_state(bbf_host *h, int mi, int st) {
+    bbf_mutex_lock(h->mu);
+    h->mods[mi].state = st;
+    bbf_mutex_unlock(h->mu);
+    notify(h, mi);
+}
+
+static int dependents_of(bbf_host *h, int mi) {
+    int i, n = 0;
+    for (i = 0; i < h->nmods; i++)
+        if (i != mi && h->mods[i].depends_on[mi] && is_loaded_state(h->mods[i].state)) n++;
+    return n;
+}
+
+static void basename_of(const char *path, char *out, size_t cap) {
+    const char *b = path, *p;
+    for (p = path; *p; p++) if (*p == '/' || *p == '\\') b = p + 1;
+    bbf_strlcpy(out, b, cap);
+}
+
+/* ------------------------------------------------------------------ host API given to modules */
+static void api_log(int level, const char *module_id, const char *msg) {
+    bbf_log((bbf_log_level)(level < 0 ? 0 : level > 3 ? 3 : level), module_id ? module_id : "module", "%s", msg ? msg : "");
+}
+static const void *api_require(const char *module_id, const char *cap_id, bbf_module_inst **provider) {
+    bbf_host *h = g_host;
+    const void *t;
+    int caller, pm;
+    bbf_error e;
+    if (provider) *provider = NULL;
+    if (!h || !cap_id) return NULL;
+    t = bbf_host_require(h, cap_id, provider, &e);
+    if (!t) return NULL;
+    caller = find_mod(h, module_id);
+    for (pm = 0; pm < h->ncaps; pm++)
+        if (!strcmp(h->caps[pm].cap_id, cap_id)) {
+            if (caller >= 0 && h->caps[pm].module != caller) h->mods[caller].depends_on[h->caps[pm].module] = 1;
+            break;
+        }
+    return t;
+}
+static const char *api_path(int root_kind) {
+    if (!g_host || root_kind < 0 || root_kind >= BBF_ROOT_COUNT) return "";
+    return g_host->roots[root_kind];
+}
+static const char *api_locale(void) { return g_host ? g_host->locale : "en"; }
+static int api_network(void) { return bbf_net_available(); }
+
+/* ------------------------------------------------------------------ lifecycle */
+bbf_host *bbf_host_new(const bbf_host_config *cfg, bbf_error *err) {
+    bbf_host *h;
+    int i;
+    BBF_ASSERT_MAIN_THREAD();
+    if (!cfg || cfg->abi != 1 || cfg->size < (uint32_t)sizeof(bbf_host_config)) {
+        bbf_err(err, BBF_E_INCOMPATIBLE, "host", "bbf_host_config abi/size mismatch");
+        return NULL;
+    }
+    if (!cfg->jobs) { bbf_err(err, BBF_E_ARG, "host", "a job pool is required"); return NULL; }
+    if (cfg->trust && (cfg->trust->abi != 1 || cfg->trust->size < (uint32_t)sizeof(bbf_trust_gate) ||
+                       !cfg->trust->verify_native_entry)) {
+        bbf_err(err, BBF_E_INCOMPATIBLE, "host", "bbf_trust_gate abi/size mismatch or no verifier");
+        return NULL;
+    }
+    if (g_host) { bbf_err(err, BBF_E_STATE, "host", "a host already exists in this process"); return NULL; }
+    h = (bbf_host *)calloc(1, sizeof *h);
+    if (!h || !(h->mu = bbf_mutex_new())) { free(h); bbf_err(err, BBF_E_INTERNAL, "host", "out of memory"); return NULL; }
+    h->jobs = cfg->jobs;
+    if (cfg->trust) { h->trust = *cfg->trust; h->has_trust = 1; }
+    if (cfg->root_paths)
+        for (i = 0; i < BBF_ROOT_COUNT; i++) bbf_strlcpy(h->roots[i], cfg->root_paths[i] ? cfg->root_paths[i] : "", sizeof h->roots[i]);
+    bbf_strlcpy(h->locale, (cfg->locale && !strcmp(cfg->locale, "fa")) ? "fa" : "en", sizeof h->locale);
+    h->api.abi = BBF_MODULE_ABI;
+    h->api.size = (uint32_t)sizeof h->api;
+    h->api.core_api = BBF_CORE_API_VERSION;
+    h->api.log = api_log;
+    h->api.require = api_require;
+    h->api.path = api_path;
+    h->api.locale = api_locale;
+    h->api.network_available = api_network;
+    g_host = h;
+    bbf_err_clear(err);
+    return h;
+}
+
+void bbf_host_free(bbf_host *h) {
+    int progress = 1, i;
+    bbf_error e;
+    if (!h) return;
+    BBF_ASSERT_MAIN_THREAD();
+    /* unload in dependency order: modules nobody depends on first */
+    while (progress) {
+        progress = 0;
+        for (i = 0; i < h->nmods; i++)
+            if (is_loaded_state(h->mods[i].state) && dependents_of(h, i) == 0 &&
+                bbf_host_unload(h, h->mods[i].id, 5000, &e) == BBF_OK)
+                progress = 1;
+    }
+    for (i = 0; i < h->nmods; i++)
+        if (is_loaded_state(h->mods[i].state))
+            bbf_log(BBF_LOG_ERROR, "host", "module %s could not be unloaded at shutdown (left mapped)", h->mods[i].id);
+    if (g_host == h) g_host = NULL;
+    bbf_mutex_free(h->mu);
+    free(h);
+}
+
+int bbf_host_declare(bbf_host *h, const char *module_id, const char *package_id, const bbf_module_desc *builtin) {
+    module *m;
+    if (!h || !module_id || !*module_id || strlen(module_id) >= 64) return BBF_E_ARG;
+    BBF_ASSERT_MAIN_THREAD();
+    if (!builtin && (!package_id || !*package_id)) return BBF_E_ARG;
+    if (find_mod(h, module_id) >= 0) return BBF_E_STATE;   /* already declared */
+    if (h->nmods >= MAX_MODULES) return BBF_E_BUSY;
+    if (builtin) {
+        bbf_error e;
+        int r = bbf_module_negotiate(builtin, BBF_MODULE_ABI, BBF_CORE_API_VERSION, &e);
+        if (r != BBF_OK) return r;
+        if (strcmp(builtin->id, module_id) != 0) return BBF_E_ARG;
+    }
+    bbf_mutex_lock(h->mu);
+    m = &h->mods[h->nmods];
+    memset(m, 0, sizeof *m);
+    bbf_strlcpy(m->id, module_id, sizeof m->id);
+    bbf_strlcpy(m->package_id, package_id ? package_id : "", sizeof m->package_id);
+    m->builtin = builtin;
+    if (builtin) {
+        m->state = BBF_MOD_INSTALLED;
+        bbf_strlcpy(m->version, builtin->version, sizeof m->version);
+        bbf_strlcpy(m->provides, builtin->provides, sizeof m->provides);
+        learn_caps(h, h->nmods, builtin->provides);
+    } else m->state = BBF_MOD_UNAVAILABLE;
+    h->nmods++;
+    bbf_mutex_unlock(h->mu);
+    bbf_host_refresh(h);
+    return BBF_OK;
+}
+
+void bbf_host_refresh(bbf_host *h) {
+    int i;
+    if (!h) return;
+    BBF_ASSERT_MAIN_THREAD();
+    for (i = 0; i < h->nmods; i++) {
+        module *m = &h->mods[i];
+        int old = m->state;
+        if (is_loaded_state(m->state)) {
+            int busy = bbf_jobs_active(h->jobs, m->id) > 0 || (m->desc->active_work && m->desc->active_work(m->inst) > 0);
+            if (m->state == BBF_MOD_READY || m->state == BBF_MOD_BUSY) m->state = busy ? BBF_MOD_BUSY : BBF_MOD_READY;
+        } else if (!m->builtin && m->state != BBF_MOD_LOADING) {
+            int ps = BBF_CAP_NOT_INSTALLED;
+            char ver[64] = "";
+            if (h->has_trust && h->trust.package_state) ps = h->trust.package_state(h->trust.user, m->package_id, ver, sizeof ver);
+            if (ps == BBF_CAP_INSTALLED || ps == BBF_CAP_INCOMPATIBLE) {
+                m->incompatible = ps == BBF_CAP_INCOMPATIBLE;
+                if (m->state != BBF_MOD_FAILED) m->state = BBF_MOD_INSTALLED;
+                bbf_strlcpy(m->version, ver, sizeof m->version);
+            } else {
+                m->state = BBF_MOD_UNAVAILABLE;
+                m->version[0] = 0;
+            }
+        }
+        if (m->state != old) notify(h, i);
+    }
+}
+
+int bbf_host_count(bbf_host *h) { return h ? h->nmods : BBF_E_ARG; }
+
+static int fill_info(bbf_host *h, int mi, bbf_mod_info *out) {
+    module *m = &h->mods[mi];
+    uint32_t abi, size;
+    if (out->size < (uint32_t)sizeof *out) return BBF_E_INCOMPATIBLE;
+    abi = out->abi; size = out->size;
+    memset(out, 0, sizeof *out);
+    out->abi = abi; out->size = size;
+    bbf_strlcpy(out->id, m->id, sizeof out->id);
+    bbf_strlcpy(out->package_id, m->package_id, sizeof out->package_id);
+    bbf_strlcpy(out->version, m->version, sizeof out->version);
+    bbf_strlcpy(out->provides, m->provides, sizeof out->provides);
+    bbf_strlcpy(out->message, m->message, sizeof out->message);
+    out->state = m->state;
+    out->jobs_active = bbf_jobs_active(h->jobs, m->id);
+    if (out->jobs_active < 0) out->jobs_active = 0;
+    out->loads = m->loads;
+    out->unloads = m->unloads;
+    out->last_load_ms = m->last_load_ms;
+    out->last_unload_ms = m->last_unload_ms;
+    out->res.abi = 1;
+    out->res.size = (uint32_t)sizeof out->res;
+    if (is_loaded_state(m->state) && m->desc->resources) {
+        m->desc->resources(m->inst, &out->res);
+        out->res.abi = 1;
+        out->res.size = (uint32_t)sizeof out->res;
+    }
+    out->builtin = m->builtin != NULL;
+    return BBF_OK;
+}
+
+int bbf_host_info(bbf_host *h, int index, bbf_mod_info *out) {
+    if (!h || !out) return BBF_E_ARG;
+    if (index < 0 || index >= h->nmods) return BBF_E_NOT_FOUND;
+    return fill_info(h, index, out);
+}
+
+int bbf_host_info_by_id(bbf_host *h, const char *id, bbf_mod_info *out) {
+    int mi;
+    if (!h || !out || !id) return BBF_E_ARG;
+    if ((mi = find_mod(h, id)) < 0) return BBF_E_NOT_FOUND;
+    return fill_info(h, mi, out);
+}
+
+static int load_fail(bbf_host *h, int mi, int status, bbf_error *err, const char *msg) {
+    module *m = &h->mods[mi];
+    if (m->lib) { bbf_dl_close(m->lib); m->lib = NULL; }
+    m->desc = NULL;
+    m->inst = NULL;
+    m->last_status = status;
+    m->incompatible = status == BBF_E_INCOMPATIBLE;
+    bbf_strlcpy(m->message, msg, sizeof m->message);
+    set_state(h, mi, BBF_MOD_FAILED);
+    bbf_log(BBF_LOG_WARN, "host", "load %s failed: %s (%s)", m->id, msg, bbf_status_name(status));
+    return bbf_err(err, status, "host", "%s: %s", m->id, msg);
+}
+
+int bbf_host_load(bbf_host *h, const char *id, bbf_error *err) {
+    module *m;
+    int mi, r;
+    double t0;
+    char cerr[256] = "";
+    if (!h || !id) return bbf_err(err, BBF_E_ARG, "host", "NULL host or id");
+    BBF_ASSERT_MAIN_THREAD();
+    if ((mi = find_mod(h, id)) < 0) return bbf_err(err, BBF_E_NOT_FOUND, "host", "module %s not declared", id);
+    m = &h->mods[mi];
+    if (is_loaded_state(m->state)) {
+        if (m->state == BBF_MOD_UNLOADING || m->state == BBF_MOD_CANCELLING) return bbf_err(err, BBF_E_STATE, "host", "%s is unloading", id);
+        bbf_err_clear(err);
+        return BBF_OK;
+    }
+    if (m->state == BBF_MOD_UNAVAILABLE) return bbf_err(err, BBF_E_UNAVAILABLE, "host", "package %s is not installed", m->package_id);
+    if (m->state == BBF_MOD_NOT_IMPLEMENTED) return bbf_err(err, BBF_E_NOT_IMPLEMENTED, "host", "%s is not implemented", id);
+    t0 = bbf_now();
+    memset(m->depends_on, 0, sizeof m->depends_on);   /* edges are re-recorded by require() during create() */
+    set_state(h, mi, BBF_MOD_LOADING);
+    if (m->builtin) {
+        m->desc = m->builtin;
+    } else {
+        char dll[1024];
+        void *sym;
+        bbf_module_entry_fn entry;
+        bbf_error te;
+        if (!h->has_trust) return load_fail(h, mi, BBF_E_FORBIDDEN, err, "no trust gate: native modules cannot load");
+        bbf_err_clear(&te);
+        dll[0] = 0;
+        r = h->trust.verify_native_entry(h->trust.user, m->package_id, dll, sizeof dll, &te);
+        if (r != BBF_OK || !dll[0]) return load_fail(h, mi, r != BBF_OK ? r : BBF_E_VERIFY, err, te.message[0] ? te.message : "trust gate refused the binary");
+        m->lib = bbf_dl_open(dll, &te);
+        if (!m->lib) return load_fail(h, mi, BBF_E_MODULE, err, te.message);
+        basename_of(dll, m->binary, sizeof m->binary);
+        sym = bbf_dl_sym(m->lib, BBF_MODULE_ENTRY_SYMBOL);
+        if (!sym) return load_fail(h, mi, BBF_E_MODULE, err, "entry point bbf_module_entry missing");
+        memcpy(&entry, &sym, sizeof entry);
+        m->desc = entry(BBF_MODULE_ABI);
+        if ((r = bbf_module_negotiate(m->desc, BBF_MODULE_ABI, BBF_CORE_API_VERSION, &te)) != BBF_OK)
+            return load_fail(h, mi, r, err, te.message);
+        if (strcmp(m->desc->id, m->id) != 0) return load_fail(h, mi, BBF_E_INCOMPATIBLE, err, "descriptor id does not match the declared module");
+        /* package directory = folder of the verified binary */
+        {
+            size_t n = strlen(dll);
+            while (n && dll[n - 1] != '/' && dll[n - 1] != '\\') n--;
+            if (n) dll[n - 1] = 0;
+        }
+        r = m->desc->create(&h->api, dll, &m->inst, cerr, sizeof cerr);
+        if (r != BBF_OK || !m->inst) return load_fail(h, mi, r != BBF_OK ? r : BBF_E_MODULE, err, cerr[0] ? cerr : "create() failed");
+    }
+    if (m->builtin) {
+        r = m->desc->create(&h->api, "", &m->inst, cerr, sizeof cerr);
+        if (r != BBF_OK || !m->inst) return load_fail(h, mi, r != BBF_OK ? r : BBF_E_MODULE, err, cerr[0] ? cerr : "create() failed");
+    }
+    bbf_mutex_lock(h->mu);
+    bbf_strlcpy(m->version, m->desc->version, sizeof m->version);
+    bbf_strlcpy(m->provides, m->desc->provides ? m->desc->provides : "", sizeof m->provides);
+    learn_caps(h, mi, m->provides);
+    m->loads++;
+    m->last_load_ms = (bbf_now() - t0) * 1000.0;
+    m->message[0] = 0;
+    m->last_status = BBF_OK;
+    m->incompatible = 0;
+    bbf_mutex_unlock(h->mu);
+    set_state(h, mi, BBF_MOD_READY);
+    bbf_log(BBF_LOG_INFO, "host", "loaded %s %s in %.1f ms", m->id, m->version, m->last_load_ms);
+    bbf_err_clear(err);
+    return BBF_OK;
+}
+
+const void *bbf_host_require(bbf_host *h, const char *cap_id, bbf_module_inst **inst, bbf_error *err) {
+    int i, pass;
+    if (inst) *inst = NULL;
+    if (!h || !cap_id) { bbf_err(err, BBF_E_ARG, "host", "NULL host or capability"); return NULL; }
+    BBF_ASSERT_MAIN_THREAD();
+    /* pass 0: known providers (loaded or builtin); pass 1: installed packaged modules not loaded yet */
+    for (pass = 0; pass < 2; pass++) {
+        for (i = 0; i < h->nmods; i++) {
+            module *m = &h->mods[i];
+            const void *t;
+            if (pass == 0 && !bbf_cap_list_contains(m->provides, cap_id)) continue;
+            if (pass == 1 && (m->builtin || m->provides[0] || m->state != BBF_MOD_INSTALLED)) continue;
+            if (!is_loaded_state(m->state) && bbf_host_load(h, m->id, err) != BBF_OK) {
+                if (pass == 0) return NULL;
+                continue;
+            }
+            if (m->state == BBF_MOD_UNLOADING || m->state == BBF_MOD_CANCELLING) {
+                bbf_err(err, BBF_E_STATE, "host", "provider %s is unloading", m->id);
+                return NULL;
+            }
+            if (!bbf_cap_list_contains(m->provides, cap_id)) continue;
+            t = m->desc->query ? m->desc->query(m->inst, cap_id) : NULL;
+            if (!t) { bbf_err(err, BBF_E_UNAVAILABLE, "host", "%s declares %s but returned no table", m->id, cap_id); return NULL; }
+            if (bbf_cap_table_check(t, 1, 8, err) != BBF_OK) return NULL;
+            if (inst) *inst = m->inst;
+            bbf_err_clear(err);
+            return t;
+        }
+    }
+    bbf_err(err, BBF_E_UNAVAILABLE, "host", "no installed provider for %s", cap_id);
+    return NULL;
+}
+
+int bbf_host_unload_check(bbf_host *h, const char *id, int *jobs_active, int *module_work, int *dependents) {
+    int mi, ja, mw, dp;
+    if (jobs_active) *jobs_active = 0;
+    if (module_work) *module_work = 0;
+    if (dependents) *dependents = 0;
+    if (!h || !id) return BBF_E_ARG;
+    BBF_ASSERT_MAIN_THREAD();
+    if ((mi = find_mod(h, id)) < 0) return BBF_E_NOT_FOUND;
+    if (!is_loaded_state(h->mods[mi].state)) return BBF_E_STATE;
+    ja = bbf_jobs_active(h->jobs, id);
+    mw = h->mods[mi].desc->active_work ? h->mods[mi].desc->active_work(h->mods[mi].inst) : 0;
+    dp = dependents_of(h, mi);
+    if (jobs_active) *jobs_active = ja;
+    if (module_work) *module_work = mw;
+    if (dependents) *dependents = dp;
+    return (ja == 0 && mw == 0 && dp == 0) ? BBF_OK : BBF_E_BUSY;
+}
+
+static int do_unload(bbf_host *h, int mi) {
+    module *m = &h->mods[mi];
+    double t0 = bbf_now();
+    int still_mapped = 0;
+    set_state(h, mi, BBF_MOD_UNLOADING);
+    m->desc->destroy(m->inst);
+    m->inst = NULL;
+    if (m->lib) {
+        bbf_dl_close(m->lib);
+        m->lib = NULL;
+        still_mapped = m->binary[0] && bbf_dl_is_loaded(m->binary);
+    }
+    bbf_mutex_lock(h->mu);
+    m->desc = NULL;
+    m->unloads++;
+    m->last_unload_ms = (bbf_now() - t0) * 1000.0;
+    memset(m->depends_on, 0, sizeof m->depends_on);
+    if (still_mapped) bbf_strlcpy(m->message, "binary still mapped after FreeLibrary (another reference holds it)", sizeof m->message);
+    m->state = BBF_MOD_INSTALLED;
+    bbf_mutex_unlock(h->mu);
+    notify(h, mi);
+    bbf_log(BBF_LOG_INFO, "host", "unloaded %s in %.1f ms%s", m->id, m->last_unload_ms, still_mapped ? " (still mapped)" : "");
+    return BBF_OK;
+}
+
+int bbf_host_unload_if_idle(bbf_host *h, const char *id, bbf_error *err) {
+    int r, ja, mw, dp;
+    if (!h || !id) return bbf_err(err, BBF_E_ARG, "host", "NULL host or id");
+    r = bbf_host_unload_check(h, id, &ja, &mw, &dp);
+    if (r == BBF_E_BUSY) return bbf_err(err, BBF_E_BUSY, "host", "%s busy: jobs %d, module work %d, dependents %d", id, ja, mw, dp);
+    if (r != BBF_OK) return bbf_err(err, r, "host", "%s cannot be unloaded (%s)", id, bbf_status_name(r));
+    do_unload(h, find_mod(h, id));
+    bbf_err_clear(err);
+    return BBF_OK;
+}
+
+int bbf_host_unload(bbf_host *h, const char *id, int timeout_ms, bbf_error *err) {
+    module *m;
+    int mi;
+    double deadline;
+    uint64_t seq;
+    if (!h || !id) return bbf_err(err, BBF_E_ARG, "host", "NULL host or id");
+    BBF_ASSERT_MAIN_THREAD();
+    if ((mi = find_mod(h, id)) < 0) return bbf_err(err, BBF_E_NOT_FOUND, "host", "module %s not declared", id);
+    m = &h->mods[mi];
+    if (!is_loaded_state(m->state)) return bbf_err(err, BBF_E_STATE, "host", "%s is not loaded", id);
+    if (dependents_of(h, mi) > 0) return bbf_err(err, BBF_E_BUSY, "host", "%s is used by other loaded modules", id);
+    set_state(h, mi, BBF_MOD_CANCELLING);
+    bbf_jobs_cancel_owner(h->jobs, id);
+    if (m->desc->cancel_all) m->desc->cancel_all(m->inst);
+    deadline = bbf_now() + (timeout_ms < 0 ? 0 : timeout_ms) / 1000.0;
+    seq = bbf_jobs_sequence(h->jobs);
+    for (;;) {
+        int jobs = bbf_jobs_active(h->jobs, id);
+        int work = m->desc->active_work ? m->desc->active_work(m->inst) : 0;
+        int left = (int)((deadline - bbf_now()) * 1000.0);
+        if (jobs == 0 && work == 0) break;
+        if (left <= 0) {
+            set_state(h, mi, BBF_MOD_BUSY);
+            return bbf_err(err, BBF_E_TIMEOUT, "host", "%s did not drain within %d ms (jobs %d, module work %d); still loaded",
+                           id, timeout_ms, jobs, work);
+        }
+        /* job completions wake us immediately; module-internal work has no event, so re-check at most every 25 ms */
+        seq = bbf_jobs_wait_change(h->jobs, seq, left < 25 ? left : 25);
+    }
+    do_unload(h, mi);
+    bbf_err_clear(err);
+    return BBF_OK;
+}
+
+bbf_job *bbf_host_submit(bbf_host *h, const char *module_id, const char *title, bbf_job_fn fn, void *arg, bbf_error *err) {
+    int mi, st;
+    bbf_job *j;
+    if (!h || !module_id) { bbf_err(err, BBF_E_ARG, "host", "NULL host or module"); return NULL; }
+    bbf_mutex_lock(h->mu);
+    mi = find_mod(h, module_id);
+    st = mi >= 0 ? h->mods[mi].state : -1;
+    if (st != BBF_MOD_READY && st != BBF_MOD_BUSY) {
+        bbf_mutex_unlock(h->mu);
+        bbf_err(err, mi < 0 ? BBF_E_NOT_FOUND : BBF_E_STATE, "host", "%s is not loaded or is unloading", module_id);
+        return NULL;
+    }
+    j = bbf_job_submit(h->jobs, module_id, title, fn, arg, err);   /* under the host mutex: unload cannot interleave */
+    if (j) h->mods[mi].state = BBF_MOD_BUSY;
+    bbf_mutex_unlock(h->mu);
+    return j;
+}
+
+int bbf_host_is_loaded(bbf_host *h, const char *module_id) {
+    int mi, r;
+    if (!h || !module_id) return 0;
+    bbf_mutex_lock(h->mu);
+    mi = find_mod(h, module_id);
+    r = mi >= 0 && is_loaded_state(h->mods[mi].state);
+    bbf_mutex_unlock(h->mu);
+    return r;
+}
+
+char *bbf_host_diag_json(bbf_host *h) {
+    size_t cap = 4096 + (size_t)(h ? h->nmods : 0) * 1024, n = 0;
+    char *out;
+    int i;
+    if (!h) return NULL;
+    out = (char *)bbf_alloc(cap);
+    if (!out) return NULL;
+    n += (size_t)snprintf(out + n, cap - n, "{\"core_api\":%d,\"module_abi\":%d,\"trust_gate\":%s,\"modules\":[",
+                          BBF_CORE_API_VERSION, BBF_MODULE_ABI, h->has_trust ? "true" : "false");
+    for (i = 0; i < h->nmods && n < cap; i++) {
+        bbf_mod_info mi;
+        BBF_STRUCT_INIT_HEADER(mi, bbf_mod_info, 1);
+        fill_info(h, i, &mi);
+        n += (size_t)snprintf(out + n, cap - n,
+                              "%s{\"id\":\"%s\",\"package\":\"%s\",\"version\":\"%s\",\"state\":\"%s\",\"builtin\":%s,"
+                              "\"loads\":%d,\"unloads\":%d,\"jobs_active\":%d,\"threads\":%d,\"bytes_reserved\":%llu,\"mapped\":%s}",
+                              i ? "," : "", mi.id, mi.package_id, mi.version, bbf_mod_state_name(mi.state),
+                              mi.builtin ? "true" : "false", mi.loads, mi.unloads, mi.jobs_active, mi.res.worker_threads,
+                              (unsigned long long)mi.res.bytes_reserved,
+                              h->mods[i].binary[0] && bbf_dl_is_loaded(h->mods[i].binary) ? "true" : "false");
+    }
+    if (n < cap) snprintf(out + n, cap - n, "]}");
+    return out;
+}
+
+/* ------------------------------------------------------------------ capability registry */
+int bbf_caps_count(bbf_host *h) { return h ? h->ncaps : BBF_E_ARG; }
+
+static int fill_cap(bbf_host *h, int ci, bbf_cap_info *out) {
+    const module *m = &h->mods[h->caps[ci].module];
+    uint32_t abi, size;
+    if (out->size < (uint32_t)sizeof *out) return BBF_E_INCOMPATIBLE;
+    abi = out->abi; size = out->size;
+    memset(out, 0, sizeof *out);
+    out->abi = abi; out->size = size;
+    bbf_strlcpy(out->cap_id, h->caps[ci].cap_id, sizeof out->cap_id);
+    bbf_strlcpy(out->provider_module, m->id, sizeof out->provider_module);
+    bbf_strlcpy(out->package_id, m->package_id, sizeof out->package_id);
+    bbf_strlcpy(out->version, m->state == BBF_MOD_UNAVAILABLE ? "" : m->version, sizeof out->version);
+    out->state = cap_state_of(m);
+    out->status = m->last_status;
+    bbf_strlcpy(out->message, m->message, sizeof out->message);
+    return BBF_OK;
+}
+
+int bbf_caps_get(bbf_host *h, int index, bbf_cap_info *out) {
+    if (!h || !out) return BBF_E_ARG;
+    if (index < 0 || index >= h->ncaps) return BBF_E_NOT_FOUND;
+    return fill_cap(h, index, out);
+}
+
+int bbf_caps_find(bbf_host *h, const char *cap_id, bbf_cap_info *out) {
+    int i;
+    if (!h || !out || !cap_id) return BBF_E_ARG;
+    for (i = 0; i < h->ncaps; i++) if (!strcmp(h->caps[i].cap_id, cap_id)) return fill_cap(h, i, out);
+    return BBF_E_NOT_FOUND;
+}
+
+int bbf_caps_subscribe(bbf_host *h, void (*fn)(void *user, const char *cap_id, int state), void *user) {
+    if (!h || !fn) return BBF_E_ARG;
+    BBF_ASSERT_MAIN_THREAD();
+    if (h->nsubs >= MAX_SUBS) return BBF_E_BUSY;
+    h->subs[h->nsubs].fn = fn;
+    h->subs[h->nsubs].user = user;
+    h->nsubs++;
+    return BBF_OK;
+}

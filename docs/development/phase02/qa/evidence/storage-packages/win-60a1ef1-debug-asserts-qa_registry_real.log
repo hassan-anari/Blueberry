@@ -1,0 +1,35 @@
+61: Test command: D:\a\Blueberry\Blueberry\build\tests\acceptance\qa_registry_real.exe
+61: Working Directory: D:/a/Blueberry/Blueberry/build/tests/acceptance
+61: Test timeout computed to be: 300
+61: == E-QA acceptance suite registry_real (contract 1.2.0, platform build windows-x64)
+61: [PASS] registry_real/RR-01a: unreadable legacy journal: migration refused, never discarded (BBF_E_FORMAT)
+61: [PASS] registry_real/RR-01b: REAL storage refuses to import while the legacy journal is open (BBF_E_STATE)
+61: [PASS] registry_real/RR-01c: legacy journal recovered, interrupted install rolled back, registry.json imported into packages.db (active 2.0.0)
+61: [PASS] registry_real/RR-00: D selects the REAL pkgreg backend in the combined tree (list_json registry_backend)
+61: [PASS] registry_real/RR-02: D11-8: a later registry.json is never re-imported; divergence reported (registry.json diverged after import (recorded earlier): reconcile, it is never re-imported)
+61: [PASS] registry_real/RR-03: imports commit to packages.db (rev 4 -> 16); registry.json never written; journal and fences empty (BBF_OK BBF_OK BBF_OK)
+61: [PASS] registry_real/RR-03b: INTERNAL bbf_pkg__registry_backup through storage (BBF_OK)
+61: [PASS] registry_real/RR-04: stale CAS -> CONFLICT; D after an external commit: BBF_E_CONFLICT (no lost or partial write)
+61:    observation RR-04: D's next state change after an external packages.db commit -> BBF_E_CONFLICT (registry changed (rev 17, expected 16))
+61:    observation RR-04: after the refused change: store/qa.font/1.2.0 absent, journal [], fences []
+61: [PASS] registry_real/RR-04b: after reopen the change commits (BBF_OK: ; store dir PRESENT)
+61: [PASS] registry_real/RR-05: without a reference provider removal is refused, nothing deleted, fence reverted (BBF_E_UNAVAILABLE)
+61: [PASS] registry_real/RR-05b: bbf_pkgreg_bind_storage (public) + INTERNAL bbf_pkg__use_store_refs (REQ D-09 missing) (BBF_OK, BBF_OK)
+61: [PASS] registry_real/RR-06: pinned version: removal BUSY, files kept, fence reverted (pin BBF_OK, remove BBF_E_BUSY)
+61: [PASS] registry_real/RR-07: a recorded workspace whose database is missing: removal fails closed, nothing deleted (BBF_E_BUSY)
+61: [PASS] registry_real/RR-08: unreferenced version removed: files gone, fence retired, journal empty (BBF_OK)
+61: [OPEN] registry_real/CR-C-06: pin of a fully removed version (fence already retired) -> BBF_OK: residual REPRODUCED with real storage + D (needs bbf_pin_add_observed / installed-set contract)
+61: [PASS] registry_real/RR-09: D11-9: INTERNAL reconciliation lists the stale pin as not_installed (1 stale)
+61: [PASS] registry_real/RR-10: D11-4: partial delete keeps the fence and removing:committed (import BBF_OK, remove BBF_E_BUSY)
+61: [PASS] registry_real/RR-11: D11-5: fenced version: reinstall refused (BBF_E_STATE), pin refused (BBF_E_STATE)
+61: [PASS] registry_real/RR-12: D11-7: packages.db restore refused while a removal is open (BBF_E_STATE)
+61: [PASS] registry_real/RR-13: recovery at open finishes R4: files gone, fence and journal retired (packages.db: registry.json diverged after import (recorded earlier): reconcile, it is never re-imported;1 open journal entry: the package manager must recover; registry.json changed after the packages.db migration (a pre-DEC-011 build ran): NOT imported; packages it installed are not registered and are verified/marked on use; completed removal of qa.font@2.5.0; TEST TRUST LIBRARY (fixture keys only; never a production build))
+61: [PASS] registry_real/RR-14: pin between fence and count: refused and removed, or counted and kept (pin BBF_E_STATE, remove BBF_OK, verified pins left 0)
+61: [PASS] registry_real/RR-15: racing pinner vs removal: removal BBF_OK; pins ok 4 refused 1 other 0; verified unreleased pins to the removed version 0
+61:    note RR-15: unreleased pins listed after the race: 0 (non-verified ones are stale by design, D11-9)
+61: [PASS] registry_real/RR-16: workspace restore: the pin returns unreleased with state restored, still counted (BBF_OK BBF_OK BBF_OK, 1)
+61: [PASS] registry_real/RR-17a: restore refused while another registry handle is open (BBF_E_BUSY)
+61: [PASS] registry_real/RR-17b: restored registry: modified 1.1.0 never active, listed broken; removed 1.0.0 missing on disk (packages.db: registry.json diverged after import (recorded earlier): reconcile, it is never re-imported; registry.json changed after the packages.db migration (a pre-DEC-011 build ran): NOT imported; packages it installed are not registered and are verified/marked on use; bb.old@2.0.0 fails signed-inventory verification: marked not installed (broken); qa.font@1.0.0 missing on disk: marked not installed (broken); qa.font@1.1.0 fails signed-inventory verification: marked not installed (broken); qa.keep@1.0.0 fails signed-inventory verification: marked not installed (broken); post-restore verification done; TEST TRUST LIBRARY (fixture keys only; never a production build))
+61:    observation RR-17c: intact qa.keep@1.0.0 after restore -> active 0 (marked broken); trust keys are added after bbf_pkg_open in the test library
+61: QA-SUMMARY suite=registry_real pass=24 fail=0 blocked=0 open=1 unavailable_by_config=0 verdict=BLOCKED
+61: QA-SUMMARY suite=registry_real pass=24 fail=0 blocked=0 open=1 unavailable_by_config=0 verdict=BLOCKED

@@ -1,0 +1,145 @@
+source_sha=cb939854500eaca40c14a2b30bb918638b416591 config=debug-asserts
+ 1/32 Test  #1: test_status ......................   Passed    0.01 sec
+ 2/32 Test  #2: test_abi .........................   Passed    0.01 sec
+3: config real_storage=0 real_packages=0 real_ui=0
+ 3/32 Test  #3: test_stubs .......................   Passed    0.01 sec
+4: abi_layout pointer_bits=64 platform=windows
+ 4/32 Test  #4: test_abi_layout ..................   Passed    0.01 sec
+ 5/32 Test  #5: test_version .....................   Passed    0.01 sec
+ 6/32 Test  #6: test_crypto ......................   Passed    0.05 sec
+7: remote_drive=checked Z:
+7: reparse_parse=checked
+7: symlink_unc=checked
+7: junction=checked
+ 7/32 Test  #7: test_url_policy ..................   Passed    0.03 sec
+8: asserts=on
+ 8/32 Test  #8: test_asserts .....................   Passed    0.01 sec
+9: fault_injection=on
+ 9/32 Test  #9: test_platform ....................   Passed    1.19 sec
+10/32 Test #10: test_jobs ........................   Passed    0.55 sec
+11/32 Test #11: test_log .........................   Passed    0.04 sec
+12/32 Test #12: test_host ........................   Passed    0.22 sec
+13: ed25519=monocypher-4.0.2
+13/32 Test #13: test_ed25519 .....................   Passed    0.01 sec
+14/32 Test #14: test_deps ........................   Passed    0.01 sec
+15/32 Test #16: test_ui_seed .....................   Passed    0.01 sec
+16/32 Test #17: test_storage_seed ................   Passed    0.01 sec
+17/32 Test #18: test_packages_seed ...............   Passed    0.01 sec
+19: QA-SUMMARY suite=abi pass=49 fail=0 blocked=0 open=0 unavailable_by_config=0 verdict=PASS
+18/32 Test #19: qa_abi ...........................   Passed    0.01 sec
+20: QA-SUMMARY suite=crypto pass=26 fail=0 blocked=0 open=0 unavailable_by_config=0 verdict=PASS
+19/32 Test #20: qa_crypto ........................   Passed    0.03 sec
+21: [FAIL] net_policy/F14-03: dir symlink -> \\?\unc\... (lower-case NT prefix): bbf_path_is_local -> BBF_OK (following it reaches the share: yes)
+21: [FAIL] net_policy/F14-05: dir symlink -> \\?\globalroot\device\mup\... (lower case): bbf_path_is_local -> BBF_OK (following it reaches the share: yes)
+21: [FAIL] net_policy/F14-06: dir symlink -> \\?\Global\UNC\... (Global alias): bbf_path_is_local -> BBF_OK (following it reaches the share: yes)
+21: [FAIL] net_policy/F14-07: dir symlink -> \\?\global\unc\... (alias, lower case): bbf_path_is_local -> BBF_OK (following it reaches the share: yes)
+21: [FAIL] net_policy/F14-09: junction (mount point) -> \??\unc\localhost\C$\Windows (lower case): bbf_path_is_local -> BBF_OK (following it reaches the share: no)
+21: [FAIL] net_policy/F14-10: junction (mount point) -> \??\Global\UNC\localhost\C$\Windows: bbf_path_is_local -> BBF_OK (following it reaches the share: no)
+21:    f14_network_links_ran=13
+21: QA-SUMMARY suite=net_policy pass=49 fail=6 blocked=0 open=0 unavailable_by_config=0 verdict=FAIL
+20/32 Test #21: qa_net_policy ....................***Failed    0.03 sec
+22: QA-SUMMARY suite=platform pass=30 fail=0 blocked=0 open=0 unavailable_by_config=0 verdict=PASS
+21/32 Test #22: qa_platform ......................   Passed    0.30 sec
+23: QA-SUMMARY suite=jobs pass=16 fail=0 blocked=0 open=0 unavailable_by_config=0 verdict=PASS
+22/32 Test #23: qa_jobs ..........................   Passed    0.51 sec
+24: QA-SUMMARY suite=jobs_list pass=13 fail=0 blocked=0 open=0 unavailable_by_config=0 verdict=PASS
+23/32 Test #24: qa_jobs_list .....................   Passed    0.46 sec
+25: QA-SUMMARY suite=version pass=17 fail=0 blocked=0 open=0 unavailable_by_config=0 verdict=PASS
+24/32 Test #25: qa_version .......................   Passed    0.01 sec
+26: QA-SUMMARY suite=host pass=28 fail=0 blocked=0 open=0 unavailable_by_config=0 verdict=PASS
+25/32 Test #26: qa_host ..........................   Passed    0.18 sec
+27:    retention: threads 6->6 handles 58->58 modules 9->9 private 1273856->1273856 ws 4362240->4395008
+27: QA-SUMMARY suite=dll pass=15 fail=0 blocked=0 open=0 unavailable_by_config=0 verdict=PASS
+26/32 Test #27: qa_dll ...........................   Passed    0.45 sec
+28: [BLOCKED] storage/STO-01: bbf_store_create_workspace not implemented; dependent checks not run: STO-02..STO-22 (scope, revisions, tx, outbox, persistence)
+28: QA-SUMMARY suite=storage pass=1 fail=0 blocked=1 open=0 unavailable_by_config=0 verdict=BLOCKED
+27/32 Test #28: qa_storage .......................***Skipped   0.01 sec
+29: [BLOCKED] settings/SET-01: bbf_settings_open not implemented; dependent checks not run: SET-02..SET-10 (SET-01 persistence, theme fallback)
+29: QA-SUMMARY suite=settings pass=1 fail=0 blocked=1 open=0 unavailable_by_config=0 verdict=BLOCKED
+28/32 Test #29: qa_settings ......................***Skipped   0.01 sec
+30: [BLOCKED] packages/PATH-01: positive control rejected (fail-closed stub or over-strict); negative matrix undecidable
+30: [BLOCKED] packages/ZIP-ALL: bbf_extract_zip_safe not implemented (D1); 13 hostile archives not run
+30: [BLOCKED] packages/PKG-01: bbf_pkg_open not implemented; dependent checks not run: PKG-02..PKG-09, TB-005 signed fixtures
+30: QA-SUMMARY suite=packages pass=6 fail=0 blocked=3 open=0 unavailable_by_config=0 verdict=BLOCKED
+29/32 Test #30: qa_packages ......................***Skipped   0.01 sec
+31: [BLOCKED] ui/UI-01: bbf_ui_new (headless, no services) not implemented; dependent checks not run: UI-02..UI-08 route registry
+31: QA-SUMMARY suite=ui pass=3 fail=0 blocked=1 open=0 unavailable_by_config=0 verdict=BLOCKED
+30/32 Test #31: qa_ui ............................***Skipped   0.01 sec
+32: QA-SUMMARY suite=app pass=8 fail=0 blocked=0 open=0 unavailable_by_config=0 verdict=PASS
+31/32 Test #32: qa_app ...........................   Passed    0.04 sec
+33: [BLOCKED] storage_mp/MP-01..MP-07: pending implementation acceptance: no bbf_store_restore/bbf_store_downgrade implementation in this tree (bbf_storage_ext.h, C-STORAGE); two-process exclusion not executed
+33: QA-SUMMARY suite=storage_mp pass=0 fail=0 blocked=1 open=0 unavailable_by_config=0 verdict=BLOCKED
+32/32 Test #33: qa_storage_mp ....................***Skipped   0.01 sec
+97% tests passed, 1 tests failed out of 32
+ 1/32 Test  #1: test_status ......................   Passed    0.01 sec
+ 2/32 Test  #2: test_abi .........................   Passed    0.01 sec
+3: config real_storage=0 real_packages=0 real_ui=0
+ 3/32 Test  #3: test_stubs .......................   Passed    0.01 sec
+4: abi_layout pointer_bits=64 platform=windows
+ 4/32 Test  #4: test_abi_layout ..................   Passed    0.01 sec
+ 5/32 Test  #5: test_version .....................   Passed    0.01 sec
+ 6/32 Test  #6: test_crypto ......................   Passed    0.05 sec
+7: remote_drive=checked Z:
+7: reparse_parse=checked
+7: symlink_unc=checked
+7: junction=checked
+ 7/32 Test  #7: test_url_policy ..................   Passed    0.03 sec
+8: asserts=on
+ 8/32 Test  #8: test_asserts .....................   Passed    0.01 sec
+9: fault_injection=on
+ 9/32 Test  #9: test_platform ....................   Passed    1.19 sec
+10/32 Test #10: test_jobs ........................   Passed    0.55 sec
+11/32 Test #11: test_log .........................   Passed    0.04 sec
+12/32 Test #12: test_host ........................   Passed    0.22 sec
+13: ed25519=monocypher-4.0.2
+13/32 Test #13: test_ed25519 .....................   Passed    0.01 sec
+14/32 Test #14: test_deps ........................   Passed    0.01 sec
+15/32 Test #16: test_ui_seed .....................   Passed    0.01 sec
+16/32 Test #17: test_storage_seed ................   Passed    0.01 sec
+17/32 Test #18: test_packages_seed ...............   Passed    0.01 sec
+19: QA-SUMMARY suite=abi pass=49 fail=0 blocked=0 open=0 unavailable_by_config=0 verdict=PASS
+18/32 Test #19: qa_abi ...........................   Passed    0.01 sec
+20: QA-SUMMARY suite=crypto pass=26 fail=0 blocked=0 open=0 unavailable_by_config=0 verdict=PASS
+19/32 Test #20: qa_crypto ........................   Passed    0.03 sec
+21: QA-SUMMARY suite=net_policy pass=49 fail=6 blocked=0 open=0 unavailable_by_config=0 verdict=FAIL
+20/32 Test #21: qa_net_policy ....................***Failed    0.03 sec
+22: QA-SUMMARY suite=platform pass=30 fail=0 blocked=0 open=0 unavailable_by_config=0 verdict=PASS
+21/32 Test #22: qa_platform ......................   Passed    0.30 sec
+23: QA-SUMMARY suite=jobs pass=16 fail=0 blocked=0 open=0 unavailable_by_config=0 verdict=PASS
+22/32 Test #23: qa_jobs ..........................   Passed    0.51 sec
+24: QA-SUMMARY suite=jobs_list pass=13 fail=0 blocked=0 open=0 unavailable_by_config=0 verdict=PASS
+23/32 Test #24: qa_jobs_list .....................   Passed    0.46 sec
+25: QA-SUMMARY suite=version pass=17 fail=0 blocked=0 open=0 unavailable_by_config=0 verdict=PASS
+24/32 Test #25: qa_version .......................   Passed    0.01 sec
+26: QA-SUMMARY suite=host pass=28 fail=0 blocked=0 open=0 unavailable_by_config=0 verdict=PASS
+25/32 Test #26: qa_host ..........................   Passed    0.18 sec
+27: QA-SUMMARY suite=dll pass=15 fail=0 blocked=0 open=0 unavailable_by_config=0 verdict=PASS
+26/32 Test #27: qa_dll ...........................   Passed    0.45 sec
+28: QA-SUMMARY suite=storage pass=1 fail=0 blocked=1 open=0 unavailable_by_config=0 verdict=BLOCKED
+27/32 Test #28: qa_storage .......................***Skipped   0.01 sec
+29: QA-SUMMARY suite=settings pass=1 fail=0 blocked=1 open=0 unavailable_by_config=0 verdict=BLOCKED
+28/32 Test #29: qa_settings ......................***Skipped   0.01 sec
+30: QA-SUMMARY suite=packages pass=6 fail=0 blocked=3 open=0 unavailable_by_config=0 verdict=BLOCKED
+29/32 Test #30: qa_packages ......................***Skipped   0.01 sec
+31: QA-SUMMARY suite=ui pass=3 fail=0 blocked=1 open=0 unavailable_by_config=0 verdict=BLOCKED
+30/32 Test #31: qa_ui ............................***Skipped   0.01 sec
+32: QA-SUMMARY suite=app pass=8 fail=0 blocked=0 open=0 unavailable_by_config=0 verdict=PASS
+31/32 Test #32: qa_app ...........................   Passed    0.04 sec
+33: QA-SUMMARY suite=storage_mp pass=0 fail=0 blocked=1 open=0 unavailable_by_config=0 verdict=BLOCKED
+32/32 Test #33: qa_storage_mp ....................***Skipped   0.01 sec
+97% tests passed, 1 tests failed out of 32
+27/32 Test #28: qa_storage .......................***Skipped   0.01 sec
+28/32 Test #29: qa_settings ......................***Skipped   0.01 sec
+29/32 Test #30: qa_packages ......................***Skipped   0.01 sec
+30/32 Test #31: qa_ui ............................***Skipped   0.01 sec
+32/32 Test #33: qa_storage_mp ....................***Skipped   0.01 sec
+skipped=5
+##[error]CTest failed (rc=8); failing tests:
+21: [FAIL] net_policy/F14-03: dir symlink -> \\?\unc\... (lower-case NT prefix): bbf_path_is_local -> BBF_OK (following it reaches the share: yes)
+21: [FAIL] net_policy/F14-05: dir symlink -> \\?\globalroot\device\mup\... (lower case): bbf_path_is_local -> BBF_OK (following it reaches the share: yes)
+21: [FAIL] net_policy/F14-06: dir symlink -> \\?\Global\UNC\... (Global alias): bbf_path_is_local -> BBF_OK (following it reaches the share: yes)
+21: [FAIL] net_policy/F14-07: dir symlink -> \\?\global\unc\... (alias, lower case): bbf_path_is_local -> BBF_OK (following it reaches the share: yes)
+21: [FAIL] net_policy/F14-09: junction (mount point) -> \??\unc\localhost\C$\Windows (lower case): bbf_path_is_local -> BBF_OK (following it reaches the share: no)
+21: [FAIL] net_policy/F14-10: junction (mount point) -> \??\Global\UNC\localhost\C$\Windows: bbf_path_is_local -> BBF_OK (following it reaches the share: no)
+20/32 Test #21: qa_net_policy ....................***Failed    0.03 sec
+##[error]Process completed with exit code 8.

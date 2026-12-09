@@ -1,0 +1,26 @@
+UpdateCTestConfiguration  from :D:/a/Blueberry/Blueberry/build/DartConfiguration.tcl
+Test project D:/a/Blueberry/Blueberry/build
+Constructing a list of tests
+Done constructing a list of tests
+Updating test list for fixtures
+Added 0 tests to meet fixture requirements
+Checking test dependency graph...
+Checking test dependency graph end
+test 15
+    Start 15: test_lifecycle_soak
+
+15: Test command: D:\a\Blueberry\Blueberry\build\tests\core\test_lifecycle_soak.exe
+15: Working Directory: D:/a/Blueberry/Blueberry/build/tests/core
+15: Test timeout computed to be: 600
+15: soak cycles=300 elapsed_s=0.08 ran=300
+15: soak warm: threads=6 handles=58 modules=9 ws=4255744
+15: soak end:  threads=6 handles=58 modules=9 ws=4288512
+15: PASS test_lifecycle_soak: 8 passed, 0 failed
+1/1 Test #15: test_lifecycle_soak ..............   Passed    0.09 sec
+
+100% tests passed out of 1
+
+Label Time Summary:
+heavy    =   0.09 sec*proc (1 test)
+
+Total Test time (real) =   0.09 sec

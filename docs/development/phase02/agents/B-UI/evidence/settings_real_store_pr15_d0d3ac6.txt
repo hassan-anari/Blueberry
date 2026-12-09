@@ -1,0 +1,22 @@
+B-UI final pass - UI settings persistence against C's REAL store (local verification, not CI)
+Date: 2026-12-09 (UTC+03:30)
+Tree: phase02/native-ui working tree (on ac1ff87 = merge of integration@870f086) + a LOCAL, UNCOMMITTED merge of
+      phase02/storage @ d0d3ac69872003d6c892066b87ba9328a2415fc6 (PR #15 head). Nothing of PR #15 is on this branch.
+Build: Linux, gcc, Debug + BB_ASSERTS, headless UI.
+
+First run of test_ui_settings_store on that tree (before the B fix):
+  settings_store=real
+  FAIL test_ui_settings_store.c:59 bb_ui_state_save_ui(&st, "ui.route") == BBF_OK (-1 != 0)
+  FAIL test_ui_settings_store.c:76 restored route != SET-01
+Cause: C's ui.* validation (bb_stg_settings.c ui_value_ok) requires bb-route/1|<fa|en>|/<path> with a leading '/'
+       (C test_storage_settings.c:131 refuses "bb-route/1|en|x"); B wrote bb-route/1|en|settings/general.
+       INTEGRATION_ENABLEMENT.md (B REQ-5) only says <path>: the leading '/' is a C implementation rule.
+B fix (bb_router.c): write the path with a leading '/', accept both forms on restore (test_ui_router).
+After the fix, same tree:
+  test_ui_router            Passed
+  test_ui_settings          Passed   (in-memory seam)
+  test_ui_settings_store    Passed   settings_store=real: first run fell_back=1, no notice; appearance (FA, Light) and
+                                     ui.digits/calendar/reduce_motion/sidebar_collapsed/route written; store closed and
+                                     reopened; new UI state read every value back; 0 repaired keys.
+On the integration tree (stub store) the same test prints settings_store=stub and checks the honest unavailable state.
+Central doc note for final integration: INTEGRATION_ENABLEMENT.md ui.route row should state the leading '/'.

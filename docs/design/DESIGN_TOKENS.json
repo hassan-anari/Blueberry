@@ -1,5 +1,5 @@
 {
-  "revision": "0.3.0-final-design-closure",
+  "revision": "0.3.1-dec021-icons",
   "status": "OWNER_APPROVED_DESIGN_FROZEN_NATIVE_VALIDATION_PENDING",
   "themes": {
     "dark": {
@@ -63,12 +63,13 @@
     "unit": "logical px at 100% scaling"
   },
   "icons": {
-    "family": "Lucide",
+    "family": "Hugeicons",
+    "style": "Stroke Rounded",
     "sizes": [
       18,
       20
     ],
-    "library": "lucide-static 0.468.0 (vendored SVG subset, design prototype only)"
+    "library": "@hugeicons/core-free-icons 4.4.0 (MIT; PH02-DEC-021, supersedes the Lucide prototype set of PH02-DEC-005)"
   },
   "spacing": [
     4,

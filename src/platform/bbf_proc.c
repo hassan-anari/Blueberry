@@ -1,0 +1,205 @@
+/* Dynamic loading, CSPRNG, process statistics. Owner: A-CORE.
+ * Provenance: PR #9 spikes/unified_foundation/src/core/bbf_platform.c @ e078bf7 — LoadLibraryExW with
+ * LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_DEFAULT_DIRS (PATH and CWD never searched), dlopen RTLD_LOCAL,
+ * GetModuleHandle unmap check, PSAPI/Toolhelp counters, BCryptGenRandom. Adapted to the Phase 02 status contract. */
+#if !defined(_WIN32) && !defined(_DEFAULT_SOURCE)
+#define _DEFAULT_SOURCE
+#endif
+#include "bbf/bbf_crypto.h"
+#include "bbf/bbf_platform.h"
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#if defined(_WIN32)
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef _WIN32_WINNT
+#define _WIN32_WINNT 0x0A00
+#endif
+#include <windows.h>
+#include <bcrypt.h>
+#include <psapi.h>
+#include <tlhelp32.h>
+#else
+#include <dirent.h>
+#include <dlfcn.h>
+#include <fcntl.h>
+#include <sys/resource.h>
+#include <unistd.h>
+#endif
+
+#if defined(_WIN32)
+static wchar_t *wide8(const char *s) {
+    int n = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, s, -1, NULL, 0);
+    wchar_t *w;
+    if (n <= 0) return NULL;
+    w = (wchar_t *)malloc(sizeof(wchar_t) * (size_t)n);
+    if (w) MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, s, -1, w, n);
+    return w;
+}
+#endif
+
+void *bbf_dl_open(const char *path, bbf_error *err) {
+    if (!path || !*path) { bbf_err(err, BBF_E_ARG, "platform", "no library path"); return NULL; }
+#if defined(_WIN32)
+    {
+        wchar_t *w = wide8(path);
+        HMODULE h;
+        if (!w) { bbf_err(err, BBF_E_FORMAT, "platform", "library path is not valid UTF-8"); return NULL; }
+        h = LoadLibraryExW(w, NULL, LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_DEFAULT_DIRS);
+        free(w);
+        if (!h) bbf_err(err, BBF_E_MODULE, "platform", "LoadLibraryExW failed (%lu)", (unsigned long)GetLastError());
+        else bbf_err_clear(err);
+        return (void *)h;
+    }
+#else
+    {
+        void *h = dlopen(path, RTLD_NOW | RTLD_LOCAL);
+        if (!h) bbf_err(err, BBF_E_MODULE, "platform", "dlopen failed: %s", dlerror());
+        else bbf_err_clear(err);
+        return h;
+    }
+#endif
+}
+
+void *bbf_dl_sym(void *lib, const char *name) {
+    if (!lib || !name) return NULL;
+#if defined(_WIN32)
+    {
+        FARPROC f = GetProcAddress((HMODULE)lib, name);
+        void *p;
+        memcpy(&p, &f, sizeof p);   /* function -> object pointer without a pedantic cast */
+        return p;
+    }
+#else
+    return dlsym(lib, name);
+#endif
+}
+
+int bbf_dl_close(void *lib) {
+    if (!lib) return BBF_E_ARG;
+#if defined(_WIN32)
+    return FreeLibrary((HMODULE)lib) ? BBF_OK : BBF_E_MODULE;
+#else
+    return dlclose(lib) == 0 ? BBF_OK : BBF_E_MODULE;
+#endif
+}
+
+int bbf_dl_is_loaded(const char *basename) {
+    if (!basename || !*basename) return 0;
+#if defined(_WIN32)
+    {
+        wchar_t *w = wide8(basename);
+        HMODULE h;
+        if (!w) return 0;
+        h = GetModuleHandleW(w);
+        free(w);
+        return h != NULL;
+    }
+#else
+    {
+        FILE *f = fopen("/proc/self/maps", "r");
+        char line[1400];
+        size_t bn = strlen(basename);
+        int found = 0;
+        if (!f) return 0;
+        while (!found && fgets(line, sizeof line, f)) {
+            size_t n = strlen(line);
+            while (n && (line[n - 1] == '\n' || line[n - 1] == ' ')) line[--n] = 0;
+            if (n >= bn + 1 && line[n - bn - 1] == '/' && strcmp(line + n - bn, basename) == 0) found = 1;
+        }
+        fclose(f);
+        return found;
+    }
+#endif
+}
+
+int bbf_random_bytes(void *buf, size_t n) {
+    if (!buf && n) return BBF_E_ARG;
+    if (!n) return BBF_OK;
+#if defined(_WIN32)
+    return BCRYPT_SUCCESS(BCryptGenRandom(NULL, (PUCHAR)buf, (ULONG)n, BCRYPT_USE_SYSTEM_PREFERRED_RNG)) ? BBF_OK : BBF_E_INTERNAL;
+#else
+    {
+        int fd = open("/dev/urandom", O_RDONLY);
+        size_t got = 0;
+        if (fd < 0) return BBF_E_INTERNAL;
+        while (got < n) {
+            ssize_t k = read(fd, (char *)buf + got, n - got);
+            if (k <= 0) { close(fd); return BBF_E_INTERNAL; }
+            got += (size_t)k;
+        }
+        close(fd);
+        return BBF_OK;
+    }
+#endif
+}
+
+int bbf_proc_stats_get(bbf_proc_stats *s) {
+    if (!s) return BBF_E_ARG;
+    if (s->size < (uint32_t)sizeof *s) return BBF_E_INCOMPATIBLE;
+    {
+        uint32_t abi = s->abi, size = s->size;
+        memset(s, 0, sizeof *s);
+        s->abi = abi; s->size = size;
+    }
+#if defined(_WIN32)
+    {
+        HANDLE p = GetCurrentProcess();
+        PROCESS_MEMORY_COUNTERS_EX pm;
+        DWORD hc = 0, me = GetCurrentProcessId();
+        FILETIME c, e, k, u;
+        HMODULE mods[1024];
+        DWORD needed = 0;
+        HANDLE snap;
+        memset(&pm, 0, sizeof pm);
+        pm.cb = sizeof pm;
+        if (GetProcessMemoryInfo(p, (PROCESS_MEMORY_COUNTERS *)&pm, sizeof pm)) {
+            s->working_set = pm.WorkingSetSize; s->peak_working_set = pm.PeakWorkingSetSize;
+            s->private_bytes = pm.PrivateUsage; s->peak_private_bytes = pm.PeakPagefileUsage;
+        }
+        if (GetProcessHandleCount(p, &hc)) s->handles = (int)hc;
+        if (GetProcessTimes(p, &c, &e, &k, &u)) {
+            s->cpu_kernel_s = (double)(((uint64_t)k.dwHighDateTime << 32) | k.dwLowDateTime) / 1e7;
+            s->cpu_user_s = (double)(((uint64_t)u.dwHighDateTime << 32) | u.dwLowDateTime) / 1e7;
+        }
+        if (EnumProcessModules(p, mods, sizeof mods, &needed)) s->loaded_modules = (int)(needed / sizeof(HMODULE));
+        snap = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
+        if (snap != INVALID_HANDLE_VALUE) {
+            THREADENTRY32 te;
+            te.dwSize = sizeof te;
+            if (Thread32First(snap, &te)) do { if (te.th32OwnerProcessID == me) s->threads++; } while (Thread32Next(snap, &te));
+            CloseHandle(snap);
+        }
+    }
+    return BBF_OK;
+#else
+    {
+        FILE *f = fopen("/proc/self/status", "r");
+        char line[256];
+        DIR *d;
+        struct dirent *e;
+        struct rusage ru;
+        if (f) {
+            while (fgets(line, sizeof line, f)) {
+                unsigned long long v;
+                if (sscanf(line, "VmRSS: %llu", &v) == 1) s->working_set = v * 1024u;
+                else if (sscanf(line, "VmHWM: %llu", &v) == 1) s->peak_working_set = v * 1024u;
+                else if (sscanf(line, "RssAnon: %llu", &v) == 1) s->private_bytes = v * 1024u;
+                else if (sscanf(line, "Threads: %llu", &v) == 1) s->threads = (int)v;
+            }
+            fclose(f);
+        }
+        d = opendir("/proc/self/fd");
+        if (d) { while ((e = readdir(d)) != NULL) if (e->d_name[0] != '.') s->handles++; closedir(d); }
+        f = fopen("/proc/self/maps", "r");
+        if (f) { while (fgets(line, sizeof line, f)) if (strstr(line, ".so")) s->loaded_modules++; fclose(f); }
+        if (getrusage(RUSAGE_SELF, &ru) == 0) {
+            s->cpu_user_s = (double)ru.ru_utime.tv_sec + (double)ru.ru_utime.tv_usec / 1e6;
+            s->cpu_kernel_s = (double)ru.ru_stime.tv_sec + (double)ru.ru_stime.tv_usec / 1e6;
+        }
+    }
+    return BBF_OK;
+#endif
+}

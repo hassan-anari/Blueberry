@@ -1,0 +1,3 @@
+idle en Overview                  settle  2 frames, then 0/120 frames asked for another, min wakeup 3600.00 s
+idle en pointer resting on nav    settle 61 frames, then 120/120 frames asked for another, min wakeup 3600.00 s
+FAIL test_ui_idle: 50 passed, 4 failed

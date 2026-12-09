@@ -1,0 +1,1483 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 322e943..682ab09 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -34,6 +34,7 @@ endif()
+ 
+ set(CUI_CORE_SOURCES
+     src/cui_core.c
++    src/cui_a11y.c
+     src/cui_theme.c
+     src/cui_draw.c
+     src/cui_text.c
+@@ -129,7 +130,7 @@ if(CUI_WITH_APP)
+     endif()
+     list(APPEND CUI_CORE_SOURCES src/platform/cui_app.c src/platform/cui_dialogs.c)
+     if(CUI_BACKEND STREQUAL "win32")
+-        list(APPEND CUI_CORE_SOURCES src/platform/cui_app_win32.c src/platform/cui_win32_composition.c)
++        list(APPEND CUI_CORE_SOURCES src/platform/cui_app_win32.c src/platform/cui_win32_composition.c src/platform/cui_uia_win32.c)
+     elseif(CUI_BACKEND STREQUAL "cocoa")
+         list(APPEND CUI_CORE_SOURCES src/platform/cui_app_cocoa.m)
+     elseif(CUI_BACKEND STREQUAL "x11")
+@@ -223,7 +224,7 @@ if(NOT WIN32 AND NOT MSVC)
+ endif()
+ 
+ if(CUI_BACKEND STREQUAL "win32")
+-    target_link_libraries(cui PUBLIC user32 gdi32 opengl32 shell32 imm32 dwmapi comdlg32 ole32)
++    target_link_libraries(cui PUBLIC user32 gdi32 opengl32 shell32 imm32 dwmapi comdlg32 ole32 oleaut32)
+ elseif(CUI_BACKEND STREQUAL "cocoa")
+     target_link_libraries(cui PUBLIC "-framework Cocoa" "-framework QuartzCore" "-framework OpenGL")
+     target_compile_definitions(cui PRIVATE GL_SILENCE_DEPRECATION)
+diff --git a/include/cui/cui_a11y.h b/include/cui/cui_a11y.h
+new file mode 100644
+index 0000000..4ca7ae9
+--- /dev/null
++++ b/include/cui/cui_a11y.h
+@@ -0,0 +1,95 @@
++/* CUI accessibility (BB-CUI-003, Blueberry patch). MIT, same as CUI.
++ *
++ * CUI draws every pixel itself, so assistive technology sees nothing unless the app describes what is on screen.
++ * This adds a small, renderer-independent accessibility tree and, on Windows, a UI Automation provider for it.
++ *
++ * Tree: built after layout at the end of a frame, only while a client listens (cui_a11y_enable). Elements, in
++ * document order (reading order; for RTL the logical order the layout mirrors):
++ *   - every annotated id (cui_a11y): role, name, value, state as given;
++ *   - every other focusable control (focus order): role BUTTON, name from the text inside it;
++ *   - every text run that is not inside one of the above: role TEXT, its text as the name.
++ * Bounds are the layout rectangles in window points (the backend converts to screen pixels).
++ *
++ * Live regions: cui_a11y_live marks an element whose text changes should be announced (UIA LiveRegionChanged).
++ * Actions from assistive technology (invoke, toggle, focus, select) are queued and applied at the start of the next
++ * frame on the UI thread, as the matching keyboard input to the control (focus + Enter/Space), so a control behaves
++ * exactly as it does for a keyboard user. */
++#ifndef CUI_A11Y_H
++#define CUI_A11Y_H
++#include "cui.h"
++
++#ifdef __cplusplus
++extern "C" {
++#endif
++
++typedef enum cui_a11y_role {
++    CUI_A11Y_NONE = 0,
++    CUI_A11Y_WINDOW, CUI_A11Y_GROUP, CUI_A11Y_TEXT, CUI_A11Y_HEADING, CUI_A11Y_BUTTON, CUI_A11Y_LINK,
++    CUI_A11Y_CHECKBOX, CUI_A11Y_SWITCH, CUI_A11Y_RADIO, CUI_A11Y_TAB, CUI_A11Y_TAB_LIST, CUI_A11Y_COMBOBOX,
++    CUI_A11Y_EDIT, CUI_A11Y_TEXTAREA, CUI_A11Y_LIST, CUI_A11Y_LIST_ITEM, CUI_A11Y_MENU_ITEM, CUI_A11Y_SLIDER,
++    CUI_A11Y_PROGRESS, CUI_A11Y_STATUS, CUI_A11Y_DIALOG, CUI_A11Y_NAVIGATION, CUI_A11Y_IMAGE,
++    CUI_A11Y_ROLE_COUNT
++} cui_a11y_role;
++
++enum {
++    CUI_A11Y_FOCUSABLE = 1u << 0,
++    CUI_A11Y_FOCUSED = 1u << 1,     /* filled in by the tree */
++    CUI_A11Y_DISABLED = 1u << 2,
++    CUI_A11Y_CHECKED = 1u << 3,
++    CUI_A11Y_SELECTED = 1u << 4,
++    CUI_A11Y_EXPANDED = 1u << 5,
++    CUI_A11Y_COLLAPSED = 1u << 6,
++    CUI_A11Y_READONLY = 1u << 7,
++    CUI_A11Y_RTL = 1u << 8,         /* filled in by the tree from the layout direction */
++    CUI_A11Y_LIVE_POLITE = 1u << 9,
++    CUI_A11Y_LIVE_ASSERTIVE = 1u << 10,
++    CUI_A11Y_PASSWORD = 1u << 11,
++    CUI_A11Y_HIDDEN = 1u << 12      /* annotate a decorative id to keep it out of the tree */
++};
++
++typedef enum cui_a11y_action {
++    CUI_A11Y_ACT_FOCUS = 1, CUI_A11Y_ACT_INVOKE, CUI_A11Y_ACT_TOGGLE, CUI_A11Y_ACT_SELECT
++} cui_a11y_action;
++
++/* Describe the element with this id (0: the previous component) for this frame. Strings are copied. */
++CUI_API void cui_a11y(cui_ctx *ui, cui_id id, cui_a11y_role role, const char *name, const char *value, unsigned state);
++/* The element's text is a live region; a change of `text` between frames is announced. */
++CUI_API void cui_a11y_live(cui_ctx *ui, cui_id id, const char *text, bool assertive);
++
++typedef struct cui_a11y_node {
++    cui_id id;                  /* 0 for anonymous text runs (index is then their identity in this frame) */
++    int parent;                 /* index, -1 for top level */
++    int first_child, next_sibling, prev_sibling, last_child;
++    cui_a11y_role role;
++    unsigned state;
++    cui_rect rect;              /* window points */
++    const char *name;           /* UTF-8, valid until the next tree */
++    const char *value;          /* UTF-8 or "" */
++    int sel_start, sel_end;     /* byte offsets into value for the focused edit, else -1 */
++} cui_a11y_node;
++
++typedef struct cui_a11y_tree {
++    cui_a11y_node *nodes;
++    int count;
++    uint64_t generation;        /* bumps when structure (ids, roles, parents) changed */
++    uint64_t frame;
++    cui_id focus;               /* focused element id (0 none) */
++    float scale;                /* pixels per point */
++    int rtl;                    /* window layout direction */
++} cui_a11y_tree;
++
++/* Start (or stop) building the tree each frame. Off by default: no cost until a client listens. */
++CUI_API void cui_a11y_enable(cui_ctx *ui, bool on);
++CUI_API bool cui_a11y_enabled(cui_ctx *ui);
++/* The tree of the last finished frame (NULL before the first). Owned by the context; UI thread. */
++CUI_API const cui_a11y_tree *cui_a11y_tree_get(cui_ctx *ui);
++/* Queue an action for the element; applied at the start of the next frame. Thread: UI thread or the backend's
++ * lock; a redraw is requested. */
++CUI_API void cui_a11y_request(cui_ctx *ui, cui_id id, cui_a11y_action action);
++/* Live regions whose text changed in the last frame: fills up to cap ids, returns the count. */
++CUI_API int cui_a11y_live_changes(cui_ctx *ui, cui_id *out, int cap);
++
++#ifdef __cplusplus
++}
++#endif
++#endif
+diff --git a/src/cui_a11y.c b/src/cui_a11y.c
+new file mode 100644
+index 0000000..5dd4367
+--- /dev/null
++++ b/src/cui_a11y.c
+@@ -0,0 +1,300 @@
++/* Accessibility tree (BB-CUI-003, Blueberry patch). See include/cui/cui_a11y.h. MIT, same as CUI. */
++#include "cui_internal.h"
++#include "../include/cui/cui_a11y.h"
++#include <stdlib.h>
++#include <string.h>
++
++typedef struct cui__a11y_note { cui_id id; int role; unsigned state; int name, value; } cui__a11y_note;
++typedef struct cui__a11y_live { cui_id id; uint32_t hash; bool assertive; } cui__a11y_live;
++typedef struct cui__a11y_req { cui_id id; int action; int stage; int wait; } cui__a11y_req;
++
++typedef struct cui__a11y {
++    bool enabled;
++    /* this frame's annotations */
++    cui__a11y_note *notes; int note_count, note_cap;
++    char *pool; int pool_len, pool_cap;
++    cui__a11y_live live[32], prev_live[32]; int live_count, prev_live_count;
++    cui_id live_changed[32]; int live_changed_count;
++    /* queued actions */
++    cui__a11y_req req[16]; int req_count;
++    /* the tree of the last finished frame */
++    cui_a11y_tree tree;
++    cui_a11y_node *tnodes; int tcap;
++    char *tpool; int tpool_len, tpool_cap;
++    uint64_t structure_hash;
++} cui__a11y;
++
++static cui__a11y *A(cui_ctx *ui) {
++    if (!ui->a11y) {
++        ui->a11y = calloc(1, sizeof(cui__a11y));
++    }
++    return (cui__a11y *)ui->a11y;
++}
++
++void cui__a11y_free(cui_ctx *ui) {
++    cui__a11y *a = (cui__a11y *)ui->a11y;
++    if (!a) return;
++    free(a->notes); free(a->pool); free(a->tnodes); free(a->tpool);
++    free(a);
++    ui->a11y = NULL;
++}
++
++static int pool_add(char **pool, int *len, int *cap, const char *s, int n) {
++    int at;
++    if (!s) s = "";
++    if (n < 0) n = (int)strlen(s);
++    if (*len + n + 1 > *cap) {
++        int nc = *cap ? *cap * 2 : 4096;
++        char *p;
++        while (nc < *len + n + 1) nc *= 2;
++        p = realloc(*pool, (size_t)nc);
++        if (!p) return -1;
++        *pool = p; *cap = nc;
++    }
++    at = *len;
++    memcpy(*pool + at, s, (size_t)n);
++    (*pool)[at + n] = 0;
++    *len += n + 1;
++    return at;
++}
++
++static uint32_t fnv(const char *s) {
++    uint32_t h = 2166136261u;
++    for (; s && *s; s++) { h ^= (unsigned char)*s; h *= 16777619u; }
++    return h;
++}
++
++void cui_a11y_enable(cui_ctx *ui, bool on) { cui__a11y *a = A(ui); if (a) { a->enabled = on; cui_request_redraw(ui); } }
++bool cui_a11y_enabled(cui_ctx *ui) { return ui->a11y && ((cui__a11y *)ui->a11y)->enabled; }
++
++void cui_a11y(cui_ctx *ui, cui_id id, cui_a11y_role role, const char *name, const char *value, unsigned state) {
++    cui__a11y *a = (cui__a11y *)ui->a11y;
++    cui__a11y_note *n;
++    if (!a || !a->enabled) return;
++    if (!id) id = ui->last_id;
++    if (!id) return;
++    if (a->note_count == a->note_cap) {
++        int nc = a->note_cap ? a->note_cap * 2 : 128;
++        cui__a11y_note *p = realloc(a->notes, (size_t)nc * sizeof *p);
++        if (!p) return;
++        a->notes = p; a->note_cap = nc;
++    }
++    n = &a->notes[a->note_count++];
++    n->id = id; n->role = role; n->state = state;
++    n->name = pool_add(&a->pool, &a->pool_len, &a->pool_cap, name, -1);
++    n->value = pool_add(&a->pool, &a->pool_len, &a->pool_cap, value, -1);
++}
++
++void cui_a11y_live(cui_ctx *ui, cui_id id, const char *text, bool assertive) {
++    cui__a11y *a = (cui__a11y *)ui->a11y;
++    if (!a || !a->enabled) return;
++    if (!id) id = ui->last_id;
++    if (!id || a->live_count >= 32) return;
++    a->live[a->live_count].id = id;
++    a->live[a->live_count].hash = fnv(text);
++    a->live[a->live_count].assertive = assertive;
++    a->live_count++;
++}
++
++int cui_a11y_live_changes(cui_ctx *ui, cui_id *out, int cap) {
++    cui__a11y *a = (cui__a11y *)ui->a11y;
++    int i, n = 0;
++    if (!a) return 0;
++    for (i = 0; i < a->live_changed_count && n < cap; i++) out[n++] = a->live_changed[i];
++    return n;
++}
++
++void cui_a11y_request(cui_ctx *ui, cui_id id, cui_a11y_action action) {
++    cui__a11y *a = A(ui);
++    if (!a || !id || a->req_count >= 16) return;
++    a->req[a->req_count].id = id;
++    a->req[a->req_count].action = action;
++    a->req[a->req_count].stage = 0;
++    a->req_count++;
++    cui_request_redraw(ui);
++}
++
++const cui_a11y_tree *cui_a11y_tree_get(cui_ctx *ui) {
++    cui__a11y *a = (cui__a11y *)ui->a11y;
++    return a && a->tree.frame ? &a->tree : NULL;
++}
++
++/* called by cui_begin_frame after the frame arena reset */
++void cui__a11y_begin(cui_ctx *ui) {
++    cui__a11y *a = (cui__a11y *)ui->a11y;
++    if (!a) return;
++    a->note_count = 0;
++    a->pool_len = 0;
++    memcpy(a->prev_live, a->live, sizeof a->live);
++    a->prev_live_count = a->live_count;
++    a->live_count = 0;
++}
++
++/* Actions run as keyboard input: stage 0 focuses the control (focus visible, as after Tab); stage 1, one frame later,
++ * presses Enter or Space; stage 2 releases it. Called at the end of a frame, after the per-frame input was cleared,
++ * so the next frame sees the input exactly like a key the user pressed. */
++static void run_requests(cui_ctx *ui, cui__a11y *a) {
++    int i, keep = 0;
++    for (i = 0; i < a->req_count; i++) {
++        cui__a11y_req r = a->req[i];
++        cui_key k = r.action == CUI_A11Y_ACT_TOGGLE ? CUI_KEY_SPACE : CUI_KEY_ENTER;
++        if (r.stage == 0) {
++            cui_focus_id(ui, r.id);
++            ui->focus_visible = true;
++            if (r.action == CUI_A11Y_ACT_FOCUS) continue;
++            r.stage = 1;
++        } else if (r.stage == 1) {
++            if (ui->focus != r.id) {             /* not focusable this frame (yet): give up after a few frames */
++                if (++r.wait > 8) continue;
++            } else {
++                cui_input_key(ui, k, true, 0);
++                r.stage = 2;
++            }
++        } else {
++            cui_input_key(ui, k, false, 0);
++            continue;
++        }
++        a->req[keep++] = r;
++    }
++    a->req_count = keep;
++    if (keep) cui_request_redraw(ui);
++}
++
++static const cui__a11y_note *note_for(cui__a11y *a, cui_id id) {
++    int i;
++    if (!id) return NULL;
++    for (i = a->note_count - 1; i >= 0; i--) if (a->notes[i].id == id) return &a->notes[i];
++    return NULL;
++}
++
++static bool focusable(cui_ctx *ui, cui_id id) {
++    int i;
++    if (!id) return false;
++    for (i = 0; i < ui->focus_count; i++) if (ui->focus_order[i].id == id) return true;
++    return false;
++}
++
++/* gathers the visible text under node k (icons and hidden notes excluded) into buf */
++static void gather_text(cui_ctx *ui, int k, char *buf, int cap, int *len) {
++    cui_node *n = &ui->nodes[k];
++    int c;
++    if ((n->flags & CUI_NF_TEXT) && n->font != CUI_FONT_ICONS && n->text && n->text_len > 0) {
++        int take = n->text_len;
++        if (*len && *len < cap - 1) buf[(*len)++] = ' ';
++        if (*len + take > cap - 1) take = cap - 1 - *len;
++        if (take > 0) { memcpy(buf + *len, n->text, (size_t)take); *len += take; }
++        buf[*len] = 0;
++    }
++    for (c = n->first; c >= 0; c = ui->nodes[c].next) gather_text(ui, c, buf, cap, len);
++}
++
++typedef struct build { cui_ctx *ui; cui__a11y *a; int count; uint64_t h; } build;
++
++static int add_node(build *b, int parent, cui_id id, int role, unsigned state, cui_rect r, const char *name, const char *value) {
++    cui__a11y *a = b->a;
++    cui_a11y_node *t;
++    int nm, vl;
++    if (b->count == a->tcap) {
++        int nc = a->tcap ? a->tcap * 2 : 256;
++        cui_a11y_node *p = realloc(a->tnodes, (size_t)nc * sizeof *p);
++        if (!p) return -1;
++        a->tnodes = p; a->tcap = nc;
++    }
++    nm = pool_add(&a->tpool, &a->tpool_len, &a->tpool_cap, name, -1);
++    vl = pool_add(&a->tpool, &a->tpool_len, &a->tpool_cap, value, -1);
++    t = &a->tnodes[b->count];
++    memset(t, 0, sizeof *t);
++    t->id = id; t->parent = parent; t->role = (cui_a11y_role)role; t->state = state; t->rect = r;
++    t->first_child = t->last_child = t->next_sibling = t->prev_sibling = -1;
++    t->name = (const char *)(intptr_t)nm;     /* fixed up after the pool stops moving */
++    t->value = (const char *)(intptr_t)vl;
++    t->sel_start = t->sel_end = -1;
++    if (parent >= 0) {
++        cui_a11y_node *p = &a->tnodes[parent];
++        if (p->last_child >= 0) { a->tnodes[p->last_child].next_sibling = b->count; t->prev_sibling = p->last_child; }
++        else p->first_child = b->count;
++        p->last_child = b->count;
++    }
++    b->h = (b->h ^ (uint64_t)id ^ ((uint64_t)role << 40) ^ ((uint64_t)(parent + 1) << 20)) * 1099511628211ull;
++    return b->count++;
++}
++
++static void walk(build *b, int k, int parent) {
++    cui_ctx *ui = b->ui;
++    cui_node *n = &ui->nodes[k];
++    const cui__a11y_note *note = note_for(b->a, n->id);
++    bool fo = focusable(ui, n->id);
++    int c, me = parent;
++    if (note && (note->state & CUI_A11Y_HIDDEN)) return;
++    if (note || fo) {
++        char text[512];
++        int len = 0;
++        const char *name = note ? b->a->pool + note->name : "";
++        unsigned st = note ? note->state : 0;
++        int role = note && note->role ? note->role : CUI_A11Y_BUTTON;
++        text[0] = 0;
++        if (!name[0]) { gather_text(ui, k, text, (int)sizeof text, &len); name = text; }
++        if (fo) st |= CUI_A11Y_FOCUSABLE;
++        if (n->id == ui->focus) st |= CUI_A11Y_FOCUSED;
++        if (n->rtl) st |= CUI_A11Y_RTL;
++        me = add_node(b, parent, n->id, role, st, n->rect, name, note ? b->a->pool + note->value : "");
++        if (me < 0) return;
++        if (n->id == ui->focus && ui->edit && (role == CUI_A11Y_EDIT || role == CUI_A11Y_TEXTAREA)) {
++            int s = ui->edit->cursor, e = ui->edit->anchor;
++            b->a->tnodes[me].sel_start = s < e ? s : e;
++            b->a->tnodes[me].sel_end = s < e ? e : s;
++        }
++        /* a control's own text is its name; only annotated containers expose their children */
++        if (!(note && (note->role == CUI_A11Y_GROUP || note->role == CUI_A11Y_LIST || note->role == CUI_A11Y_TAB_LIST ||
++                       note->role == CUI_A11Y_DIALOG || note->role == CUI_A11Y_NAVIGATION)))
++            return;
++    } else if ((n->flags & CUI_NF_TEXT) && n->font != CUI_FONT_ICONS && n->text && n->text_len > 0) {
++        char text[1024];
++        int take = n->text_len < (int)sizeof text - 1 ? n->text_len : (int)sizeof text - 1;
++        memcpy(text, n->text, (size_t)take);
++        text[take] = 0;
++        add_node(b, parent, 0, CUI_A11Y_TEXT, n->rtl ? CUI_A11Y_RTL : 0, n->rect, text, "");
++        return;
++    }
++    for (c = n->first; c >= 0; c = ui->nodes[c].next) walk(b, c, me);
++    for (c = n->abs_first; c >= 0; c = ui->nodes[c].next) walk(b, c, me);
++}
++
++/* called by cui_end_frame after layout and paint, before the per-frame input is cleared */
++void cui__a11y_end(cui_ctx *ui) {
++    cui__a11y *a = (cui__a11y *)ui->a11y;
++    build b;
++    int i, j;
++    if (!a) return;
++    if (a->enabled && ui->node_count > 0) {
++        b.ui = ui; b.a = a; b.count = 0; b.h = 1469598103934665603ull;
++        a->tpool_len = 0;
++        walk(&b, 0, -1);
++        /* floating roots (popovers, menus, dialogs, toasts) are laid out apart from the tree: top level, in order */
++        for (i = 0; i < ui->float_count; i++) walk(&b, ui->float_roots[i], -1);
++        for (i = 0; i < b.count; i++) {
++            a->tnodes[i].name = a->tpool + (intptr_t)a->tnodes[i].name;
++            a->tnodes[i].value = a->tpool + (intptr_t)a->tnodes[i].value;
++        }
++        a->tree.nodes = a->tnodes;
++        a->tree.count = b.count;
++        if (b.h != a->structure_hash) { a->structure_hash = b.h; a->tree.generation++; }
++        a->tree.frame = ui->frame;
++        a->tree.focus = ui->focus;
++        a->tree.scale = ui->scale;
++        /* the app may set the direction on its root box rather than on the context */
++        a->tree.rtl = ui->direction == CUI_DIRECTION_RTL || (ui->nodes[0].first >= 0 && ui->nodes[ui->nodes[0].first].rtl);
++        /* live regions: an id present in both frames whose text hash changed */
++        a->live_changed_count = 0;
++        for (i = 0; i < a->live_count; i++)
++            for (j = 0; j < a->prev_live_count; j++)
++                if (a->live[i].id == a->prev_live[j].id && a->live[i].hash != a->prev_live[j].hash && a->live_changed_count < 32)
++                    a->live_changed[a->live_changed_count++] = a->live[i].id;
++    }
++}
++
++/* called at the very end of cui_end_frame (per-frame input already cleared) */
++void cui__a11y_after(cui_ctx *ui) {
++    cui__a11y *a = (cui__a11y *)ui->a11y;
++    if (a && a->req_count) run_requests(ui, a);
++}
+diff --git a/src/cui_core.c b/src/cui_core.c
+index ad9738b..3dd217c 100644
+--- a/src/cui_core.c
++++ b/src/cui_core.c
+@@ -272,6 +272,7 @@ void cui_destroy(cui_ctx *ui) {
+     cui__free(ui, ui->focus_order);
+     cui__free(ui, ui->prev_focus_order);
+     cui__free(ui, ui->focus_scope_stack);
++    cui__a11y_free(ui);   /* BB-CUI-003 */
+     cui__free(ui, ui->dl.vtx);
+     cui__free(ui, ui->dl.idx);
+     cui__free(ui, ui->dl.cmd);
+@@ -1101,6 +1102,7 @@ void cui_begin_frame(cui_ctx *ui, float dt) {
+     cui__trim_buffers(ui);   /* before anything of this frame is in them */
+     ui->building.screen_pointer = NULL;   /* saved positions belong to the previous frame */
+     cui__frame_arena_reset(ui);
++    cui__a11y_begin(ui);   /* BB-CUI-003 */
+ 
+     /* swap hit lists and focus order */
+     { cui_hit *t = ui->prev_hits; ui->prev_hits = ui->hits; ui->hits = t;
+@@ -1163,6 +1165,7 @@ void cui_end_frame(cui_ctx *ui) {
+ 
+     cui__layout(ui);
+     cui__paint(ui);
++    cui__a11y_end(ui);     /* BB-CUI-003: tree of this frame, only while a client listens */
+ 
+     ui->edit_prev = ui->edit != NULL;
+     /* caret blink, tooltips and toasts ask for wakeups through ui->wakeup */
+@@ -1217,6 +1220,7 @@ void cui_end_frame(cui_ctx *ui) {
+         ui->component_input.focus_request = 0;
+     }
+     ui->in_frame = false;
++    cui__a11y_after(ui);   /* BB-CUI-003: queued assistive-technology actions become next frame's input */
+ }
+ 
+ const cui_draw_data *cui_get_draw_data(cui_ctx *ui) { return &ui->draw_data; }
+diff --git a/src/cui_internal.h b/src/cui_internal.h
+index 3f8998f..28e012e 100644
+--- a/src/cui_internal.h
++++ b/src/cui_internal.h
+@@ -728,7 +728,13 @@ struct cui_ctx {
+     void *text_fx_data;
+     int text_fx_base;              /* byte offset of the line being drawn */
+     float text_fx_line_y;
++    void *a11y;                    /* BB-CUI-003: accessibility tree state (cui_a11y.c), NULL until used */
+ };
++/* BB-CUI-003 hooks (cui_a11y.c) */
++void cui__a11y_begin(cui_ctx *ui);
++void cui__a11y_end(cui_ctx *ui);
++void cui__a11y_after(cui_ctx *ui);
++void cui__a11y_free(cui_ctx *ui);
+ 
+ /* ---- theme ---- */
+ void cui__theme_init(cui_ctx *ui, cui_theme_mode mode, cui_accent accent);
+diff --git a/src/platform/cui_app_win32.c b/src/platform/cui_app_win32.c
+index f89ccb9..cdd1f75 100644
+--- a/src/platform/cui_app_win32.c
++++ b/src/platform/cui_app_win32.c
+@@ -773,6 +773,11 @@ static void cui__win32_transition(cui_app *app) {
+     if (!w->swap_fast) { w->set_swap_interval(0); w->swap_fast = true; app->present_fast = true; }
+ }
+ 
++/* BB-CUI-003: UI Automation provider (cui_uia_win32.c) */
++LRESULT cui__uia_get_object(cui_ctx *ui, HWND hwnd, WPARAM wp, LPARAM lp, int *handled);
++int cui__uia_sync(cui_ctx *ui);
++void cui__uia_shutdown(HWND hwnd);
++
+ static LRESULT CALLBACK cui__win32_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
+     cui_app *app = (cui_app *)GetWindowLongPtrW(hwnd, GWLP_USERDATA);
+     if (!app) {
+@@ -788,6 +793,12 @@ static LRESULT CALLBACK cui__win32_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM l
+     LRESULT frame_result;
+     if (cui__win32_frame_message(app, hwnd, msg, wp, lp, &frame_result)) return frame_result;
+     switch (msg) {
++    case WM_GETOBJECT: {
++        int handled = 0;
++        LRESULT r = cui__uia_get_object(ui, hwnd, wp, lp, &handled);
++        if (handled) return r;
++        break;
++    }
+     case WM_CLOSE:
+         app->running = false;
+         return 0;
+@@ -1088,6 +1099,7 @@ void cui__plat_show(cui_app *app) {
+ void cui__plat_shutdown(cui_app *app) {
+     cui__win32 *w = cui__w(app);
+     if (!w) return;
++    cui__uia_shutdown(w->hwnd);                       /* BB-CUI-003: disconnect UIA clients first */
+     SetWindowLongPtrW(w->hwnd, GWLP_USERDATA, 0);   /* teardown can pump dispatcher messages */
+     if (w->glrc) { wglMakeCurrent(NULL, NULL); wglDeleteContext(w->glrc); }
+     cui__win32_comp_destroy(w->composition);
+@@ -1441,6 +1453,7 @@ void *cui__plat_native(cui_app *app) { return cui__w(app)->hwnd; }
+ 
+ void cui__plat_wait(cui_app *app, double timeout) {
+     cui__win32_sync_frame_theme(app);
++    if (cui__uia_sync(app->ui)) timeout = 0;   /* BB-CUI-003: publish the tree, raise events; queued actions need a frame now */
+     if (timeout != 0) {
+         /* QS_ALLINPUT without QS_RAWINPUT: CUI does not register for raw input, and Wine
+          * leaves that bit set, which made every wait return at once */
+diff --git a/src/platform/cui_uia_win32.c b/src/platform/cui_uia_win32.c
+new file mode 100644
+index 0000000..2486007
+--- /dev/null
++++ b/src/platform/cui_uia_win32.c
+@@ -0,0 +1,941 @@
++/* UI Automation provider for CUI windows (BB-CUI-003, Blueberry patch). MIT, same as CUI.
++ *
++ * Exposes the accessibility tree of include/cui/cui_a11y.h to Narrator and other UIA clients:
++ *   - fragment root = the window (UiaHostProviderFromHwnd supplies the window's own name and frame);
++ *   - one fragment per tree node: Name, ControlType, AutomationId, BoundingRectangle, IsEnabled, focusability,
++ *     HasKeyboardFocus, LiveSetting, IsPassword; Navigate, RuntimeId, SetFocus;
++ *   - patterns: Invoke, Toggle, SelectionItem, Value (read), Text (read: selection/caret, character/word/line/
++ *     paragraph/document units, FindText, GetText);
++ *   - events: focus changed, structure changed (children invalidated on the root), live region changed.
++ *
++ * Threading: UIA calls providers on its own threads. They never touch cui_ctx: the UI thread publishes a deep copy of
++ * the last tree under a critical section (cui__uia_sync, once per message-loop iteration) and drains the actions the
++ * providers queued (invoke, toggle, select, focus), which cui_a11y_request turns into keyboard input next frame.
++ *
++ * UIAutomationCore.dll is loaded on first WM_GETOBJECT (no import-table entry, nothing loaded when no client asks). */
++#define COBJMACROS
++#define CINTERFACE
++#include <windows.h>
++#include <ole2.h>
++#include <oleauto.h>
++#include <uiautomationcore.h>
++#include <uiautomationcoreapi.h>
++#include <uiautomationclient.h>
++#include <stddef.h>
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++#include <wchar.h>
++#include "../../include/cui/cui.h"
++#include "../../include/cui/cui_a11y.h"
++
++/* interface ids, local copies (no uuid/uiautomationcore import library needed) */
++static const IID BB_IID_IRawElementProviderSimple = { 0xd6dd68d1, 0x86fd, 0x4332, {0x86,0x66, 0x9a,0xbe,0xde,0xa2,0xd2,0x4c} };
++static const IID BB_IID_IRawElementProviderFragment = { 0xf7063da8, 0x8359, 0x439c, {0x92,0x97, 0xbb,0xc5,0x29,0x9a,0x7d,0x87} };
++static const IID BB_IID_IRawElementProviderFragmentRoot = { 0x620ce2a5, 0xab8f, 0x40a9, {0x86,0xcb, 0xde,0x3c,0x75,0x59,0x9b,0x58} };
++static const IID BB_IID_IInvokeProvider = { 0x54fcb24b, 0xe18e, 0x47a2, {0xb4,0xd3, 0xec,0xcb,0xe7,0x75,0x99,0xa2} };
++static const IID BB_IID_IToggleProvider = { 0x56d00bd0, 0xc4f4, 0x433c, {0xa8,0x36, 0x1a,0x52,0xa5,0x7e,0x08,0x92} };
++static const IID BB_IID_ISelectionItemProvider = { 0x2acad808, 0xb2d4, 0x452d, {0xa4,0x07, 0x91,0xff,0x1a,0xd1,0x67,0xb2} };
++static const IID BB_IID_IValueProvider = { 0xc7935180, 0x6fb3, 0x4201, {0xb1,0x74, 0x7d,0xf7,0x3a,0xdb,0xf6,0x4a} };
++static const IID BB_IID_ITextProvider = { 0x3589c92c, 0x63f3, 0x4367, {0x99,0xbb, 0xad,0xa6,0x53,0xb7,0x7c,0xf2} };
++static const IID BB_IID_ITextRangeProvider = { 0x5347ad7b, 0xc355, 0x46f8, {0xaf,0xf5, 0x90,0x90,0x33,0x58,0x2f,0x63} };
++static const IID BB_IID_IUnknown = { 0x00000000, 0x0000, 0x0000, {0xc0,0x00, 0x00,0x00,0x00,0x00,0x00,0x46} };
++
++#ifndef UIA_IsReadOnlyAttributeId
++#define UIA_IsReadOnlyAttributeId 40015
++#endif
++#ifndef UIA_TextFlowDirectionsAttributeId
++#define UIA_TextFlowDirectionsAttributeId 40028
++#endif
++#define BB_FLOW_DEFAULT 0
++#define BB_FLOW_RTL 2
++#define E_ELEMENTNOTAVAILABLE ((HRESULT)0x80040201L)
++#define E_NOTSUPPORTED ((HRESULT)0x80040204L)
++#define E_INVALIDOPERATION ((HRESULT)0x80131509L)
++
++/* ------------------------------------------------------------------ UIAutomationCore entry points (dynamic) */
++typedef LRESULT (WINAPI *pfn_return)(HWND, WPARAM, LPARAM, IRawElementProviderSimple *);
++typedef HRESULT (WINAPI *pfn_host)(HWND, IRawElementProviderSimple **);
++typedef HRESULT (WINAPI *pfn_event)(IRawElementProviderSimple *, EVENTID);
++typedef HRESULT (WINAPI *pfn_struct)(IRawElementProviderSimple *, enum StructureChangeType, int *, int);
++typedef BOOL (WINAPI *pfn_listening)(void);
++typedef HRESULT (WINAPI *pfn_notsupported)(IUnknown **);
++typedef HRESULT (WINAPI *pfn_disconnect)(IRawElementProviderSimple *);
++static struct {
++    HMODULE dll;
++    pfn_return ret; pfn_host host; pfn_event event; pfn_struct structure; pfn_listening listening;
++    pfn_notsupported notsupported; pfn_disconnect disconnect;
++} U;
++
++static int uia_load(void) {
++    if (U.dll) return U.ret != NULL;
++    U.dll = LoadLibraryW(L"UIAutomationCore.dll");
++    if (!U.dll) return 0;
++    U.ret = (pfn_return)(void *)GetProcAddress(U.dll, "UiaReturnRawElementProvider");
++    U.host = (pfn_host)(void *)GetProcAddress(U.dll, "UiaHostProviderFromHwnd");
++    U.event = (pfn_event)(void *)GetProcAddress(U.dll, "UiaRaiseAutomationEvent");
++    U.structure = (pfn_struct)(void *)GetProcAddress(U.dll, "UiaRaiseStructureChangedEvent");
++    U.listening = (pfn_listening)(void *)GetProcAddress(U.dll, "UiaClientsAreListening");
++    U.notsupported = (pfn_notsupported)(void *)GetProcAddress(U.dll, "UiaGetReservedNotSupportedValue");
++    U.disconnect = (pfn_disconnect)(void *)GetProcAddress(U.dll, "UiaDisconnectProvider");
++    return U.ret && U.host;
++}
++
++/* ------------------------------------------------------------------ shared snapshot */
++typedef struct snode {
++    cui_id id; int parent, first, last, next, prev;
++    int role; unsigned state;
++    float x, y, w, h;
++    wchar_t *name, *value;      /* into G.wpool */
++    int sel_start, sel_end;     /* UTF-16 offsets into value, -1 none */
++} snode;
++
++static struct {
++    CRITICAL_SECTION cs;
++    int cs_init, alive;
++    HWND hwnd;
++    cui_ctx *ui;
++    snode *nodes; int count, cap;
++    wchar_t *wpool; size_t wlen, wcap;
++    uint64_t generation, frame;
++    cui_id focus;
++    float scale;
++    struct { cui_id id; int act; } q[32]; int qn;
++    /* UI thread only */
++    uint64_t raised_generation; cui_id raised_focus; int published;
++    IRawElementProviderSimple *root;
++} G;
++
++static void lock(void) { EnterCriticalSection(&G.cs); }
++static void unlock(void) { LeaveCriticalSection(&G.cs); }
++
++static size_t wpool_add(const char *utf8) {
++    int n = MultiByteToWideChar(CP_UTF8, 0, utf8 ? utf8 : "", -1, NULL, 0);
++    size_t at = G.wlen;
++    if (n <= 0) n = 1;
++    if (G.wlen + (size_t)n > G.wcap) {
++        size_t nc = G.wcap ? G.wcap * 2 : 8192;
++        wchar_t *p;
++        while (nc < G.wlen + (size_t)n) nc *= 2;
++        p = realloc(G.wpool, nc * sizeof *p);
++        if (!p) return (size_t)-1;
++        G.wpool = p; G.wcap = nc;
++    }
++    if (MultiByteToWideChar(CP_UTF8, 0, utf8 ? utf8 : "", -1, G.wpool + at, n) <= 0) G.wpool[at] = 0;
++    G.wlen += (size_t)n;
++    return at;
++}
++
++/* UTF-8 byte offset -> UTF-16 unit offset */
++static int u16_offset(const char *s, int bytes) {
++    int i, u = 0;
++    for (i = 0; s[i] && i < bytes;) {
++        unsigned char c = (unsigned char)s[i];
++        int len = c < 0x80 ? 1 : c < 0xE0 ? 2 : c < 0xF0 ? 3 : 4;
++        u += len == 4 ? 2 : 1;
++        i += len;
++    }
++    return u;
++}
++
++static void publish(const cui_a11y_tree *t) {
++    int i;
++    size_t *nm, *vl;
++    lock();
++    if (t->count > G.cap) {
++        snode *p = realloc(G.nodes, (size_t)t->count * sizeof *p);
++        if (!p) { unlock(); return; }
++        G.nodes = p; G.cap = t->count;
++    }
++    nm = malloc(sizeof(size_t) * (size_t)(t->count ? t->count : 1) * 2);
++    if (!nm) { unlock(); return; }
++    vl = nm + (t->count ? t->count : 1);
++    G.wlen = 0;
++    for (i = 0; i < t->count; i++) {
++        const cui_a11y_node *s = &t->nodes[i];
++        snode *d = &G.nodes[i];
++        d->id = s->id; d->parent = s->parent; d->first = s->first_child; d->last = s->last_child;
++        d->next = s->next_sibling; d->prev = s->prev_sibling;
++        d->role = s->role; d->state = s->state;
++        d->x = s->rect.x; d->y = s->rect.y; d->w = s->rect.w; d->h = s->rect.h;
++        nm[i] = wpool_add(s->name);
++        vl[i] = wpool_add((s->state & CUI_A11Y_PASSWORD) ? "" : s->value);
++        d->sel_start = s->sel_start >= 0 ? u16_offset(s->value, s->sel_start) : -1;
++        d->sel_end = s->sel_end >= 0 ? u16_offset(s->value, s->sel_end) : -1;
++    }
++    for (i = 0; i < t->count; i++) {   /* the pool may have moved while growing */
++        G.nodes[i].name = nm[i] == (size_t)-1 ? L"" : G.wpool + nm[i];
++        G.nodes[i].value = vl[i] == (size_t)-1 ? L"" : G.wpool + vl[i];
++    }
++    free(nm);
++    G.count = t->count;
++    G.generation = t->generation;
++    G.frame = t->frame;
++    G.focus = t->focus;
++    G.scale = t->scale > 0 ? t->scale : 1;
++    unlock();
++}
++
++/* index of an element in the snapshot (lock held); -1 when gone */
++static int find(cui_id id, int anon, uint64_t anon_gen) {
++    int i;
++    if (id) { for (i = 0; i < G.count; i++) if (G.nodes[i].id == id) return i; return -1; }
++    if (anon >= 0 && anon < G.count && anon_gen == G.generation && !G.nodes[anon].id) return anon;
++    return -1;
++}
++
++static void queue(cui_id id, int act) {
++    lock();
++    if (G.qn < 32 && id) { G.q[G.qn].id = id; G.q[G.qn].act = act; G.qn++; }
++    unlock();
++    if (G.hwnd) PostMessageW(G.hwnd, WM_NULL, 0, 0);
++}
++
++/* ------------------------------------------------------------------ element object */
++typedef struct el {
++    const IRawElementProviderSimpleVtbl *simple;
++    const IRawElementProviderFragmentVtbl *frag;
++    const IRawElementProviderFragmentRootVtbl *froot;
++    const IInvokeProviderVtbl *invoke;
++    const IToggleProviderVtbl *toggle;
++    const ISelectionItemProviderVtbl *selitem;
++    const IValueProviderVtbl *value;
++    const ITextProviderVtbl *text;
++    LONG ref;
++    int is_root;
++    cui_id id;
++    int anon;
++    uint64_t anon_gen;
++} el;
++
++#define EL(p, field) ((el *)((char *)(p) - offsetof(el, field)))
++
++static const IRawElementProviderSimpleVtbl simple_vt;
++static const IRawElementProviderFragmentVtbl frag_vt;
++static const IRawElementProviderFragmentRootVtbl froot_vt;
++static const IInvokeProviderVtbl invoke_vt;
++static const IToggleProviderVtbl toggle_vt;
++static const ISelectionItemProviderVtbl selitem_vt;
++static const IValueProviderVtbl value_vt;
++static const ITextProviderVtbl text_vt;
++
++static el *el_new(int is_root, cui_id id, int anon, uint64_t gen) {
++    el *e = calloc(1, sizeof *e);
++    if (!e) return NULL;
++    e->simple = &simple_vt; e->frag = &frag_vt; e->froot = &froot_vt; e->invoke = &invoke_vt; e->toggle = &toggle_vt;
++    e->selitem = &selitem_vt; e->value = &value_vt; e->text = &text_vt;
++    e->ref = 1; e->is_root = is_root; e->id = id; e->anon = anon; e->anon_gen = gen;
++    return e;
++}
++
++/* new element for snapshot index i (lock held) */
++static el *el_for(int i) {
++    if (i < 0 || i >= G.count) return NULL;
++    return el_new(0, G.nodes[i].id, G.nodes[i].id ? -1 : i, G.generation);
++}
++
++static ULONG el_addref(el *e) { return (ULONG)InterlockedIncrement(&e->ref); }
++static ULONG el_release(el *e) {
++    LONG r = InterlockedDecrement(&e->ref);
++    if (r == 0) free(e);
++    return (ULONG)r;
++}
++
++static int role_has(int role, REFIID riid) {
++    if (IsEqualIID(riid, &BB_IID_IInvokeProvider))
++        return role == CUI_A11Y_BUTTON || role == CUI_A11Y_LINK || role == CUI_A11Y_MENU_ITEM;
++    if (IsEqualIID(riid, &BB_IID_IToggleProvider)) return role == CUI_A11Y_CHECKBOX || role == CUI_A11Y_SWITCH;
++    if (IsEqualIID(riid, &BB_IID_ISelectionItemProvider))
++        return role == CUI_A11Y_TAB || role == CUI_A11Y_RADIO || role == CUI_A11Y_LIST_ITEM;
++    if (IsEqualIID(riid, &BB_IID_IValueProvider)) return role == CUI_A11Y_EDIT || role == CUI_A11Y_TEXTAREA || role == CUI_A11Y_COMBOBOX;
++    if (IsEqualIID(riid, &BB_IID_ITextProvider)) return role == CUI_A11Y_EDIT || role == CUI_A11Y_TEXTAREA;
++    return 0;
++}
++
++static int el_role(el *e) {
++    int i, r = -1;
++    if (e->is_root) return CUI_A11Y_WINDOW;
++    lock();
++    i = find(e->id, e->anon, e->anon_gen);
++    if (i >= 0) r = G.nodes[i].role;
++    unlock();
++    return r;
++}
++
++static HRESULT el_qi(el *e, REFIID riid, void **out) {
++    int role;
++    if (!out) return E_POINTER;
++    *out = NULL;
++    if (IsEqualIID(riid, &BB_IID_IUnknown) || IsEqualIID(riid, &BB_IID_IRawElementProviderSimple)) *out = &e->simple;
++    else if (IsEqualIID(riid, &BB_IID_IRawElementProviderFragment)) *out = &e->frag;
++    else if (IsEqualIID(riid, &BB_IID_IRawElementProviderFragmentRoot) && e->is_root) *out = &e->froot;
++    else if ((role = el_role(e)) >= 0 && role_has(role, riid)) {
++        if (IsEqualIID(riid, &BB_IID_IInvokeProvider)) *out = &e->invoke;
++        else if (IsEqualIID(riid, &BB_IID_IToggleProvider)) *out = &e->toggle;
++        else if (IsEqualIID(riid, &BB_IID_ISelectionItemProvider)) *out = &e->selitem;
++        else if (IsEqualIID(riid, &BB_IID_IValueProvider)) *out = &e->value;
++        else if (IsEqualIID(riid, &BB_IID_ITextProvider)) *out = &e->text;
++    }
++    if (!*out) return E_NOINTERFACE;
++    el_addref(e);
++    return S_OK;
++}
++
++/* ---- IRawElementProviderSimple */
++static HRESULT STDMETHODCALLTYPE sp_qi(IRawElementProviderSimple *p, REFIID r, void **o) { return el_qi(EL(p, simple), r, o); }
++static ULONG STDMETHODCALLTYPE sp_addref(IRawElementProviderSimple *p) { return el_addref(EL(p, simple)); }
++static ULONG STDMETHODCALLTYPE sp_release(IRawElementProviderSimple *p) { return el_release(EL(p, simple)); }
++static HRESULT STDMETHODCALLTYPE sp_options(IRawElementProviderSimple *p, enum ProviderOptions *o) {
++    (void)p; *o = ProviderOptions_ServerSideProvider; return S_OK;
++}
++static HRESULT STDMETHODCALLTYPE sp_pattern(IRawElementProviderSimple *p, PATTERNID id, IUnknown **out) {
++    el *e = EL(p, simple);
++    int role = el_role(e);
++    *out = NULL;
++    if (!G.alive) return E_ELEMENTNOTAVAILABLE;
++    if (role < 0) return E_ELEMENTNOTAVAILABLE;
++    switch (id) {
++    case UIA_InvokePatternId: if (role_has(role, &BB_IID_IInvokeProvider)) { *out = (IUnknown *)&e->invoke; el_addref(e); } break;
++    case UIA_TogglePatternId: if (role_has(role, &BB_IID_IToggleProvider)) { *out = (IUnknown *)&e->toggle; el_addref(e); } break;
++    case UIA_SelectionItemPatternId: if (role_has(role, &BB_IID_ISelectionItemProvider)) { *out = (IUnknown *)&e->selitem; el_addref(e); } break;
++    case UIA_ValuePatternId: if (role_has(role, &BB_IID_IValueProvider)) { *out = (IUnknown *)&e->value; el_addref(e); } break;
++    case UIA_TextPatternId: if (role_has(role, &BB_IID_ITextProvider)) { *out = (IUnknown *)&e->text; el_addref(e); } break;
++    default: break;
++    }
++    return S_OK;
++}
++
++static long control_type(int role) {
++    switch (role) {
++    case CUI_A11Y_WINDOW: return UIA_WindowControlTypeId;
++    case CUI_A11Y_GROUP: case CUI_A11Y_NAVIGATION: return UIA_GroupControlTypeId;
++    case CUI_A11Y_TEXT: case CUI_A11Y_HEADING: case CUI_A11Y_STATUS: return UIA_TextControlTypeId;
++    case CUI_A11Y_BUTTON: return UIA_ButtonControlTypeId;
++    case CUI_A11Y_LINK: return UIA_HyperlinkControlTypeId;
++    case CUI_A11Y_CHECKBOX: case CUI_A11Y_SWITCH: return UIA_CheckBoxControlTypeId;
++    case CUI_A11Y_RADIO: return UIA_RadioButtonControlTypeId;
++    case CUI_A11Y_TAB: return UIA_TabItemControlTypeId;
++    case CUI_A11Y_TAB_LIST: return UIA_TabControlTypeId;
++    case CUI_A11Y_COMBOBOX: return UIA_ComboBoxControlTypeId;
++    case CUI_A11Y_EDIT: case CUI_A11Y_TEXTAREA: return UIA_EditControlTypeId;
++    case CUI_A11Y_LIST: return UIA_ListControlTypeId;
++    case CUI_A11Y_LIST_ITEM: return UIA_ListItemControlTypeId;
++    case CUI_A11Y_MENU_ITEM: return UIA_MenuItemControlTypeId;
++    case CUI_A11Y_SLIDER: return UIA_SliderControlTypeId;
++    case CUI_A11Y_PROGRESS: return UIA_ProgressBarControlTypeId;
++    case CUI_A11Y_DIALOG: return UIA_WindowControlTypeId;
++    case CUI_A11Y_IMAGE: return UIA_ImageControlTypeId;
++    default: return UIA_CustomControlTypeId;
++    }
++}
++
++static void v_bool(VARIANT *v, int b) { v->vt = VT_BOOL; v->boolVal = b ? VARIANT_TRUE : VARIANT_FALSE; }
++static void v_i4(VARIANT *v, long x) { v->vt = VT_I4; v->lVal = x; }
++static void v_str(VARIANT *v, const wchar_t *s) { v->vt = VT_BSTR; v->bstrVal = SysAllocString(s ? s : L""); }
++
++static HRESULT STDMETHODCALLTYPE sp_prop(IRawElementProviderSimple *p, PROPERTYID id, VARIANT *v) {
++    el *e = EL(p, simple);
++    int i;
++    snode n;
++    wchar_t aid[32];
++    VariantInit(v);
++    if (!G.alive) return E_ELEMENTNOTAVAILABLE;
++    if (e->is_root) {
++        if (id == UIA_FrameworkIdPropertyId) v_str(v, L"CUI");
++        else if (id == UIA_ProviderDescriptionPropertyId) v_str(v, L"CUI UIA provider (BB-CUI-003)");
++        return S_OK;   /* name, control type and frame come from the host window provider */
++    }
++    lock();
++    i = find(e->id, e->anon, e->anon_gen);
++    if (i < 0) { unlock(); return E_ELEMENTNOTAVAILABLE; }
++    n = G.nodes[i];
++    switch (id) {
++    case UIA_ControlTypePropertyId: v_i4(v, control_type(n.role)); break;
++    case UIA_NamePropertyId: v_str(v, n.name); break;
++    case UIA_AutomationIdPropertyId:
++        if (n.id) { swprintf(aid, 32, L"cui-%08lx", (unsigned long)(n.id & 0xffffffffu)); v_str(v, aid); }
++        break;
++    case UIA_FrameworkIdPropertyId: v_str(v, L"CUI"); break;
++    case UIA_IsKeyboardFocusablePropertyId: v_bool(v, (n.state & CUI_A11Y_FOCUSABLE) && !(n.state & CUI_A11Y_DISABLED)); break;
++    case UIA_HasKeyboardFocusPropertyId: v_bool(v, n.id && n.id == G.focus && GetFocus() == G.hwnd); break;
++    case UIA_IsEnabledPropertyId: v_bool(v, !(n.state & CUI_A11Y_DISABLED)); break;
++    case UIA_IsControlElementPropertyId: v_bool(v, 1); break;
++    case UIA_IsContentElementPropertyId: v_bool(v, 1); break;
++    case UIA_IsPasswordPropertyId: v_bool(v, (n.state & CUI_A11Y_PASSWORD) != 0); break;
++    case UIA_IsOffscreenPropertyId: {
++        RECT rc;
++        GetClientRect(G.hwnd, &rc);
++        v_bool(v, n.w <= 0 || n.h <= 0 || (n.x + n.w) * G.scale < 0 || (n.y + n.h) * G.scale < 0 ||
++                  n.x * G.scale > rc.right || n.y * G.scale > rc.bottom);
++        break;
++    }
++    case UIA_LiveSettingPropertyId:
++        if (n.state & (CUI_A11Y_LIVE_POLITE | CUI_A11Y_LIVE_ASSERTIVE))
++            v_i4(v, (n.state & CUI_A11Y_LIVE_ASSERTIVE) ? Assertive : Polite);
++        break;
++    case UIA_ToggleToggleStatePropertyId:
++        if (n.role == CUI_A11Y_CHECKBOX || n.role == CUI_A11Y_SWITCH) v_i4(v, (n.state & CUI_A11Y_CHECKED) ? ToggleState_On : ToggleState_Off);
++        break;
++    case UIA_SelectionItemIsSelectedPropertyId:
++        if (n.role == CUI_A11Y_TAB || n.role == CUI_A11Y_RADIO || n.role == CUI_A11Y_LIST_ITEM) v_bool(v, (n.state & CUI_A11Y_SELECTED) != 0);
++        break;
++    case UIA_ValueValuePropertyId:
++        if (n.role == CUI_A11Y_EDIT || n.role == CUI_A11Y_TEXTAREA || n.role == CUI_A11Y_COMBOBOX) v_str(v, n.value);
++        break;
++    default: break;
++    }
++    unlock();
++    return S_OK;
++}
++
++static HRESULT STDMETHODCALLTYPE sp_host(IRawElementProviderSimple *p, IRawElementProviderSimple **out) {
++    el *e = EL(p, simple);
++    *out = NULL;
++    if (e->is_root && U.host && G.hwnd) return U.host(G.hwnd, out);
++    return S_OK;
++}
++
++static const IRawElementProviderSimpleVtbl simple_vt = { sp_qi, sp_addref, sp_release, sp_options, sp_pattern, sp_prop, sp_host };
++
++/* ---- IRawElementProviderFragment */
++static HRESULT STDMETHODCALLTYPE f_qi(IRawElementProviderFragment *p, REFIID r, void **o) { return el_qi(EL(p, frag), r, o); }
++static ULONG STDMETHODCALLTYPE f_addref(IRawElementProviderFragment *p) { return el_addref(EL(p, frag)); }
++static ULONG STDMETHODCALLTYPE f_release(IRawElementProviderFragment *p) { return el_release(EL(p, frag)); }
++
++static HRESULT STDMETHODCALLTYPE f_navigate(IRawElementProviderFragment *p, enum NavigateDirection d, IRawElementProviderFragment **out) {
++    el *e = EL(p, frag), *r = NULL;
++    int i, t = -1;
++    *out = NULL;
++    if (!G.alive) return E_ELEMENTNOTAVAILABLE;
++    lock();
++    if (e->is_root) {
++        if (d == NavigateDirection_FirstChild || d == NavigateDirection_LastChild) {
++            for (i = 0; i < G.count; i++) if (G.nodes[i].parent < 0) { t = i; if (d == NavigateDirection_FirstChild) break; }
++            r = el_for(t);
++        }
++    } else {
++        i = find(e->id, e->anon, e->anon_gen);
++        if (i < 0) { unlock(); return E_ELEMENTNOTAVAILABLE; }
++        switch (d) {
++        case NavigateDirection_Parent:
++            if (G.nodes[i].parent < 0) { unlock(); el_addref(G.root ? EL(G.root, simple) : e); *out = G.root ? (IRawElementProviderFragment *)&EL(G.root, simple)->frag : NULL; return S_OK; }
++            r = el_for(G.nodes[i].parent);
++            break;
++        case NavigateDirection_NextSibling:
++            t = G.nodes[i].next;
++            if (t < 0 && G.nodes[i].parent < 0) { for (t = i + 1; t < G.count && G.nodes[t].parent >= 0; t++) {} if (t >= G.count) t = -1; }
++            r = el_for(t);
++            break;
++        case NavigateDirection_PreviousSibling:
++            t = G.nodes[i].prev;
++            if (t < 0 && G.nodes[i].parent < 0) { for (t = i - 1; t >= 0 && G.nodes[t].parent >= 0; t--) {} }
++            r = el_for(t);
++            break;
++        case NavigateDirection_FirstChild: r = el_for(G.nodes[i].first); break;
++        case NavigateDirection_LastChild: r = el_for(G.nodes[i].last); break;
++        default: break;
++        }
++    }
++    unlock();
++    if (r) *out = (IRawElementProviderFragment *)&r->frag;
++    return S_OK;
++}
++
++static HRESULT STDMETHODCALLTYPE f_runtime(IRawElementProviderFragment *p, SAFEARRAY **out) {
++    el *e = EL(p, frag);
++    LONG k;
++    int v[2];
++    *out = NULL;
++    if (e->is_root) return S_OK;   /* the host provider supplies the window's runtime id */
++    v[0] = UiaAppendRuntimeId;
++    v[1] = e->id ? (int)(e->id & 0x7fffffff) : (int)(0x40000000 | (e->anon & 0xffff) | ((int)(e->anon_gen & 0x3fff) << 16));
++    *out = SafeArrayCreateVector(VT_I4, 0, 2);
++    if (!*out) return E_OUTOFMEMORY;
++    for (k = 0; k < 2; k++) SafeArrayPutElement(*out, &k, &v[k]);
++    return S_OK;
++}
++
++static HRESULT STDMETHODCALLTYPE f_bounds(IRawElementProviderFragment *p, struct UiaRect *r) {
++    el *e = EL(p, frag);
++    int i;
++    POINT o = { 0, 0 };
++    memset(r, 0, sizeof *r);
++    if (!G.alive) return E_ELEMENTNOTAVAILABLE;
++    if (e->is_root) return S_OK;
++    ClientToScreen(G.hwnd, &o);
++    lock();
++    i = find(e->id, e->anon, e->anon_gen);
++    if (i >= 0) {
++        r->left = o.x + G.nodes[i].x * G.scale;
++        r->top = o.y + G.nodes[i].y * G.scale;
++        r->width = G.nodes[i].w * G.scale;
++        r->height = G.nodes[i].h * G.scale;
++    }
++    unlock();
++    return i >= 0 ? S_OK : E_ELEMENTNOTAVAILABLE;
++}
++
++static HRESULT STDMETHODCALLTYPE f_embedded(IRawElementProviderFragment *p, SAFEARRAY **out) { (void)p; *out = NULL; return S_OK; }
++static HRESULT STDMETHODCALLTYPE f_setfocus(IRawElementProviderFragment *p) {
++    el *e = EL(p, frag);
++    if (!e->is_root && e->id) queue(e->id, CUI_A11Y_ACT_FOCUS);
++    return S_OK;
++}
++static HRESULT STDMETHODCALLTYPE f_root(IRawElementProviderFragment *p, IRawElementProviderFragmentRoot **out) {
++    (void)p;
++    *out = NULL;
++    if (!G.root) return E_ELEMENTNOTAVAILABLE;
++    el_addref(EL(G.root, simple));
++    *out = (IRawElementProviderFragmentRoot *)&EL(G.root, simple)->froot;
++    return S_OK;
++}
++static const IRawElementProviderFragmentVtbl frag_vt = { f_qi, f_addref, f_release, f_navigate, f_runtime, f_bounds, f_embedded, f_setfocus, f_root };
++
++/* ---- IRawElementProviderFragmentRoot */
++static HRESULT STDMETHODCALLTYPE r_qi(IRawElementProviderFragmentRoot *p, REFIID r, void **o) { return el_qi(EL(p, froot), r, o); }
++static ULONG STDMETHODCALLTYPE r_addref(IRawElementProviderFragmentRoot *p) { return el_addref(EL(p, froot)); }
++static ULONG STDMETHODCALLTYPE r_release(IRawElementProviderFragmentRoot *p) { return el_release(EL(p, froot)); }
++static HRESULT STDMETHODCALLTYPE r_frompoint(IRawElementProviderFragmentRoot *p, double x, double y, IRawElementProviderFragment **out) {
++    POINT o = { 0, 0 };
++    int i, best = -1;
++    float px, py, area = 1e30f;
++    el *r = NULL;
++    (void)p;
++    *out = NULL;
++    ClientToScreen(G.hwnd, &o);
++    lock();
++    px = (float)((x - o.x) / G.scale);
++    py = (float)((y - o.y) / G.scale);
++    for (i = 0; i < G.count; i++) {
++        const snode *n = &G.nodes[i];
++        if (px >= n->x && py >= n->y && px < n->x + n->w && py < n->y + n->h && n->w * n->h <= area) { best = i; area = n->w * n->h; }
++    }
++    r = el_for(best);
++    unlock();
++    if (r) *out = (IRawElementProviderFragment *)&r->frag;
++    return S_OK;
++}
++static HRESULT STDMETHODCALLTYPE r_focus(IRawElementProviderFragmentRoot *p, IRawElementProviderFragment **out) {
++    el *r = NULL;
++    (void)p;
++    *out = NULL;
++    lock();
++    if (G.focus) r = el_for(find(G.focus, -1, 0));
++    unlock();
++    if (r) *out = (IRawElementProviderFragment *)&r->frag;
++    return S_OK;
++}
++static const IRawElementProviderFragmentRootVtbl froot_vt = { r_qi, r_addref, r_release, r_frompoint, r_focus };
++
++/* ---- Invoke / Toggle / SelectionItem / Value */
++static HRESULT STDMETHODCALLTYPE i_qi(IInvokeProvider *p, REFIID r, void **o) { return el_qi(EL(p, invoke), r, o); }
++static ULONG STDMETHODCALLTYPE i_addref(IInvokeProvider *p) { return el_addref(EL(p, invoke)); }
++static ULONG STDMETHODCALLTYPE i_release(IInvokeProvider *p) { return el_release(EL(p, invoke)); }
++static HRESULT STDMETHODCALLTYPE i_invoke(IInvokeProvider *p) {
++    el *e = EL(p, invoke);
++    int i, ok;
++    lock();
++    i = find(e->id, e->anon, e->anon_gen);
++    ok = i >= 0 && !(G.nodes[i].state & CUI_A11Y_DISABLED);
++    unlock();
++    if (i < 0) return E_ELEMENTNOTAVAILABLE;
++    if (!ok) return (HRESULT)UIA_E_ELEMENTNOTENABLED;
++    queue(e->id, CUI_A11Y_ACT_INVOKE);
++    return S_OK;
++}
++static const IInvokeProviderVtbl invoke_vt = { i_qi, i_addref, i_release, i_invoke };
++
++static HRESULT STDMETHODCALLTYPE t_qi(IToggleProvider *p, REFIID r, void **o) { return el_qi(EL(p, toggle), r, o); }
++static ULONG STDMETHODCALLTYPE t_addref(IToggleProvider *p) { return el_addref(EL(p, toggle)); }
++static ULONG STDMETHODCALLTYPE t_release(IToggleProvider *p) { return el_release(EL(p, toggle)); }
++static HRESULT STDMETHODCALLTYPE t_toggle(IToggleProvider *p) { queue(EL(p, toggle)->id, CUI_A11Y_ACT_TOGGLE); return S_OK; }
++static HRESULT STDMETHODCALLTYPE t_state(IToggleProvider *p, enum ToggleState *out) {
++    el *e = EL(p, toggle);
++    int i;
++    lock();
++    i = find(e->id, e->anon, e->anon_gen);
++    *out = i >= 0 && (G.nodes[i].state & CUI_A11Y_CHECKED) ? ToggleState_On : ToggleState_Off;
++    unlock();
++    return i >= 0 ? S_OK : E_ELEMENTNOTAVAILABLE;
++}
++static const IToggleProviderVtbl toggle_vt = { t_qi, t_addref, t_release, t_toggle, t_state };
++
++static HRESULT STDMETHODCALLTYPE si_qi(ISelectionItemProvider *p, REFIID r, void **o) { return el_qi(EL(p, selitem), r, o); }
++static ULONG STDMETHODCALLTYPE si_addref(ISelectionItemProvider *p) { return el_addref(EL(p, selitem)); }
++static ULONG STDMETHODCALLTYPE si_release(ISelectionItemProvider *p) { return el_release(EL(p, selitem)); }
++static HRESULT STDMETHODCALLTYPE si_select(ISelectionItemProvider *p) { queue(EL(p, selitem)->id, CUI_A11Y_ACT_SELECT); return S_OK; }
++static HRESULT STDMETHODCALLTYPE si_add(ISelectionItemProvider *p) { (void)p; return E_INVALIDOPERATION; }
++static HRESULT STDMETHODCALLTYPE si_remove(ISelectionItemProvider *p) { (void)p; return E_INVALIDOPERATION; }
++static HRESULT STDMETHODCALLTYPE si_selected(ISelectionItemProvider *p, BOOL *out) {
++    el *e = EL(p, selitem);
++    int i;
++    lock();
++    i = find(e->id, e->anon, e->anon_gen);
++    *out = i >= 0 && (G.nodes[i].state & CUI_A11Y_SELECTED) ? TRUE : FALSE;
++    unlock();
++    return i >= 0 ? S_OK : E_ELEMENTNOTAVAILABLE;
++}
++static HRESULT STDMETHODCALLTYPE si_container(ISelectionItemProvider *p, IRawElementProviderSimple **out) {
++    el *e = EL(p, selitem), *r = NULL;
++    int i;
++    *out = NULL;
++    lock();
++    i = find(e->id, e->anon, e->anon_gen);
++    if (i >= 0) r = el_for(G.nodes[i].parent);
++    unlock();
++    if (r) *out = (IRawElementProviderSimple *)&r->simple;
++    return S_OK;
++}
++static const ISelectionItemProviderVtbl selitem_vt = { si_qi, si_addref, si_release, si_select, si_add, si_remove, si_selected, si_container };
++
++static HRESULT STDMETHODCALLTYPE va_qi(IValueProvider *p, REFIID r, void **o) { return el_qi(EL(p, value), r, o); }
++static ULONG STDMETHODCALLTYPE va_addref(IValueProvider *p) { return el_addref(EL(p, value)); }
++static ULONG STDMETHODCALLTYPE va_release(IValueProvider *p) { return el_release(EL(p, value)); }
++static HRESULT STDMETHODCALLTYPE va_set(IValueProvider *p, LPCWSTR v) { (void)p; (void)v; return E_NOTSUPPORTED; }   /* typing goes through the keyboard/IME path */
++static HRESULT STDMETHODCALLTYPE va_get(IValueProvider *p, BSTR *out) {
++    el *e = EL(p, value);
++    int i;
++    lock();
++    i = find(e->id, e->anon, e->anon_gen);
++    *out = SysAllocString(i >= 0 ? G.nodes[i].value : L"");
++    unlock();
++    return i >= 0 ? S_OK : E_ELEMENTNOTAVAILABLE;
++}
++static HRESULT STDMETHODCALLTYPE va_ro(IValueProvider *p, BOOL *out) { (void)p; *out = TRUE; return S_OK; }
++static const IValueProviderVtbl value_vt = { va_qi, va_addref, va_release, va_set, va_get, va_ro };
++
++/* ------------------------------------------------------------------ Text pattern (read) */
++typedef struct trange {
++    const ITextRangeProviderVtbl *vt;
++    LONG ref;
++    el *owner;            /* holds a reference */
++    wchar_t *text;        /* copy of the value when the range was made */
++    int len, start, end;
++} trange;
++static const ITextRangeProviderVtbl range_vt;
++
++static trange *range_new(el *owner, const wchar_t *text, int len, int s, int e) {
++    trange *r = calloc(1, sizeof *r);
++    if (!r) return NULL;
++    r->text = malloc(sizeof(wchar_t) * (size_t)(len + 1));
++    if (!r->text) { free(r); return NULL; }
++    memcpy(r->text, text, sizeof(wchar_t) * (size_t)len);
++    r->text[len] = 0;
++    r->vt = &range_vt; r->ref = 1; r->owner = owner; el_addref(owner);
++    r->len = len; r->start = s < 0 ? 0 : s > len ? len : s; r->end = e < r->start ? r->start : e > len ? len : e;
++    return r;
++}
++
++/* range over the owner's current value (lock taken here) */
++static trange *range_of(el *owner, int s, int e, int whole) {
++    trange *r = NULL;
++    int i;
++    lock();
++    i = find(owner->id, owner->anon, owner->anon_gen);
++    if (i >= 0) {
++        int len = (int)wcslen(G.nodes[i].value);
++        r = range_new(owner, G.nodes[i].value, len, whole ? 0 : s, whole ? len : e);
++    }
++    unlock();
++    return r;
++}
++
++static HRESULT STDMETHODCALLTYPE tp_qi(ITextProvider *p, REFIID r, void **o) { return el_qi(EL(p, text), r, o); }
++static ULONG STDMETHODCALLTYPE tp_addref(ITextProvider *p) { return el_addref(EL(p, text)); }
++static ULONG STDMETHODCALLTYPE tp_release(ITextProvider *p) { return el_release(EL(p, text)); }
++
++static HRESULT one_range(trange *r, SAFEARRAY **out) {
++    LONG k = 0;
++    *out = SafeArrayCreateVector(VT_UNKNOWN, 0, r ? 1 : 0);
++    if (!*out) { if (r) r->vt->Release((ITextRangeProvider *)r); return E_OUTOFMEMORY; }
++    if (r) { SafeArrayPutElement(*out, &k, (IUnknown *)r); r->vt->Release((ITextRangeProvider *)r); }
++    return S_OK;
++}
++static HRESULT STDMETHODCALLTYPE tp_selection(ITextProvider *p, SAFEARRAY **out) {
++    el *e = EL(p, text);
++    int i, s = -1, en = -1;
++    lock();
++    i = find(e->id, e->anon, e->anon_gen);
++    if (i >= 0 && G.nodes[i].id == G.focus) { s = G.nodes[i].sel_start; en = G.nodes[i].sel_end; }
++    unlock();
++    if (i < 0) return E_ELEMENTNOTAVAILABLE;
++    return one_range(s >= 0 ? range_of(e, s, en, 0) : NULL, out);
++}
++static HRESULT STDMETHODCALLTYPE tp_visible(ITextProvider *p, SAFEARRAY **out) { return one_range(range_of(EL(p, text), 0, 0, 1), out); }
++static HRESULT STDMETHODCALLTYPE tp_fromchild(ITextProvider *p, IRawElementProviderSimple *c, ITextRangeProvider **out) {
++    (void)p; (void)c; *out = NULL; return E_INVALIDARG;   /* text runs have no embedded children */
++}
++static HRESULT STDMETHODCALLTYPE tp_frompoint(ITextProvider *p, struct UiaPoint pt, ITextRangeProvider **out) {
++    /* no glyph geometry is published: the degenerate range at the caret (or the start) */
++    el *e = EL(p, text);
++    int i, c = 0;
++    (void)pt;
++    lock();
++    i = find(e->id, e->anon, e->anon_gen);
++    if (i >= 0 && G.nodes[i].sel_start >= 0) c = G.nodes[i].sel_start;
++    unlock();
++    *out = (ITextRangeProvider *)range_of(e, c, c, 0);
++    return *out ? S_OK : E_ELEMENTNOTAVAILABLE;
++}
++static HRESULT STDMETHODCALLTYPE tp_document(ITextProvider *p, ITextRangeProvider **out) {
++    *out = (ITextRangeProvider *)range_of(EL(p, text), 0, 0, 1);
++    return *out ? S_OK : E_ELEMENTNOTAVAILABLE;
++}
++static HRESULT STDMETHODCALLTYPE tp_supported(ITextProvider *p, enum SupportedTextSelection *out) {
++    (void)p; *out = SupportedTextSelection_Single; return S_OK;
++}
++static const ITextProviderVtbl text_vt = { tp_qi, tp_addref, tp_release, tp_selection, tp_visible, tp_fromchild, tp_frompoint, tp_document, tp_supported };
++
++/* unit boundaries over a UTF-16 string */
++static int is_space(wchar_t c) { return c == L' ' || c == L'\t' || c == L'\n' || c == L'\r' || c == 0x200F || c == 0x200E || c == 0x00A0; }
++static int next_char(const trange *r, int p) {
++    if (p >= r->len) return r->len;
++    if (r->text[p] >= 0xD800 && r->text[p] <= 0xDBFF && p + 1 < r->len) return p + 2;
++    p++;
++    while (p < r->len && ((r->text[p] >= 0x064B && r->text[p] <= 0x065F) || r->text[p] == 0x0670 || r->text[p] == 0x200C ||
++                          r->text[p] == 0x200D || (r->text[p] >= 0x0300 && r->text[p] <= 0x036F)))
++        p++;   /* combining marks and joiners stay with their base (grapheme approximation) */
++    return p;
++}
++static int prev_char(const trange *r, int p) {
++    int q = 0, last = 0;
++    if (p <= 0) return 0;
++    while (q < p) { last = q; q = next_char(r, q); }
++    return last;
++}
++static int is_boundary(const trange *r, int p, int unit) {
++    if (p <= 0 || p >= r->len) return 1;
++    switch (unit) {
++    case TextUnit_Character: case TextUnit_Format: return next_char(r, prev_char(r, p)) == p;
++    case TextUnit_Word: return !is_space(r->text[p]) && is_space(r->text[p - 1]);
++    case TextUnit_Line: case TextUnit_Paragraph: return r->text[p - 1] == L'\n';
++    default: return 0;
++    }
++}
++static int unit_next(const trange *r, int p, int unit) {
++    if (unit >= TextUnit_Page) return r->len;
++    if (unit <= TextUnit_Format) return next_char(r, p);
++    do p++; while (p < r->len && !is_boundary(r, p, unit));
++    return p > r->len ? r->len : p;
++}
++static int unit_prev(const trange *r, int p, int unit) {
++    if (unit >= TextUnit_Page) return 0;
++    if (unit <= TextUnit_Format) return prev_char(r, p);
++    do p--; while (p > 0 && !is_boundary(r, p, unit));
++    return p < 0 ? 0 : p;
++}
++static int unit_floor(const trange *r, int p, int unit) {
++    if (is_boundary(r, p, unit)) return p;
++    return unit_prev(r, p, unit);
++}
++
++#define TR(p) ((trange *)(p))
++static HRESULT STDMETHODCALLTYPE tr_qi(ITextRangeProvider *p, REFIID riid, void **o) {
++    if (IsEqualIID(riid, &BB_IID_IUnknown) || IsEqualIID(riid, &BB_IID_ITextRangeProvider)) { *o = p; InterlockedIncrement(&TR(p)->ref); return S_OK; }
++    *o = NULL;
++    return E_NOINTERFACE;
++}
++static ULONG STDMETHODCALLTYPE tr_addref(ITextRangeProvider *p) { return (ULONG)InterlockedIncrement(&TR(p)->ref); }
++static ULONG STDMETHODCALLTYPE tr_release(ITextRangeProvider *p) {
++    LONG r = InterlockedDecrement(&TR(p)->ref);
++    if (r == 0) { el_release(TR(p)->owner); free(TR(p)->text); free(p); }
++    return (ULONG)r;
++}
++static HRESULT STDMETHODCALLTYPE tr_clone(ITextRangeProvider *p, ITextRangeProvider **out) {
++    trange *r = TR(p);
++    *out = (ITextRangeProvider *)range_new(r->owner, r->text, r->len, r->start, r->end);
++    return *out ? S_OK : E_OUTOFMEMORY;
++}
++static int same_doc(trange *a, ITextRangeProvider *b) { return b && b->lpVtbl == &range_vt && TR(b)->owner->id == a->owner->id; }
++static HRESULT STDMETHODCALLTYPE tr_compare(ITextRangeProvider *p, ITextRangeProvider *o, BOOL *out) {
++    *out = same_doc(TR(p), o) && TR(o)->start == TR(p)->start && TR(o)->end == TR(p)->end;
++    return S_OK;
++}
++static HRESULT STDMETHODCALLTYPE tr_cmp_ep(ITextRangeProvider *p, enum TextPatternRangeEndpoint e, ITextRangeProvider *o,
++                                           enum TextPatternRangeEndpoint oe, int *out) {
++    int a, b;
++    if (!same_doc(TR(p), o)) return E_INVALIDARG;
++    a = e == TextPatternRangeEndpoint_Start ? TR(p)->start : TR(p)->end;
++    b = oe == TextPatternRangeEndpoint_Start ? TR(o)->start : TR(o)->end;
++    *out = a - b;
++    return S_OK;
++}
++static HRESULT STDMETHODCALLTYPE tr_expand(ITextRangeProvider *p, enum TextUnit unit) {
++    trange *r = TR(p);
++    if (unit >= TextUnit_Page) { r->start = 0; r->end = r->len; return S_OK; }
++    r->start = unit_floor(r, r->start, unit);
++    r->end = unit_next(r, r->start, unit);
++    return S_OK;
++}
++static HRESULT STDMETHODCALLTYPE tr_findattr(ITextRangeProvider *p, TEXTATTRIBUTEID id, VARIANT v, BOOL back, ITextRangeProvider **out) {
++    (void)p; (void)id; (void)v; (void)back; *out = NULL; return S_OK;
++}
++static HRESULT STDMETHODCALLTYPE tr_findtext(ITextRangeProvider *p, BSTR s, BOOL back, BOOL icase, ITextRangeProvider **out) {
++    trange *r = TR(p);
++    int n = s ? (int)SysStringLen(s) : 0, i, hit = -1;
++    *out = NULL;
++    if (n <= 0) return S_OK;
++    for (i = back ? r->end - n : r->start; back ? i >= r->start : i + n <= r->end; i += back ? -1 : 1) {
++        int ok = icase ? CompareStringOrdinal(r->text + i, n, s, n, TRUE) == CSTR_EQUAL : !wcsncmp(r->text + i, s, (size_t)n);
++        if (ok) { hit = i; break; }
++    }
++    if (hit >= 0) *out = (ITextRangeProvider *)range_new(r->owner, r->text, r->len, hit, hit + n);
++    return S_OK;
++}
++static HRESULT STDMETHODCALLTYPE tr_attr(ITextRangeProvider *p, TEXTATTRIBUTEID id, VARIANT *v) {
++    trange *r = TR(p);
++    int i;
++    VariantInit(v);
++    if (id == UIA_IsReadOnlyAttributeId) { v_bool(v, 1); return S_OK; }
++    if (id == UIA_TextFlowDirectionsAttributeId) {
++        lock();
++        i = find(r->owner->id, r->owner->anon, r->owner->anon_gen);
++        v_i4(v, i >= 0 && (G.nodes[i].state & CUI_A11Y_RTL) ? BB_FLOW_RTL : BB_FLOW_DEFAULT);
++        unlock();
++        return S_OK;
++    }
++    if (U.notsupported) { v->vt = VT_UNKNOWN; return U.notsupported(&v->punkVal); }
++    return S_OK;
++}
++static HRESULT STDMETHODCALLTYPE tr_rects(ITextRangeProvider *p, SAFEARRAY **out) {
++    /* no per-glyph geometry is published: the element's bounds (6.1 approximation, documented) */
++    trange *r = TR(p);
++    struct UiaRect b;
++    double v[4];
++    LONG k;
++    *out = SafeArrayCreateVector(VT_R8, 0, 4);
++    if (!*out) return E_OUTOFMEMORY;
++    if (f_bounds((IRawElementProviderFragment *)&r->owner->frag, &b) != S_OK) memset(&b, 0, sizeof b);
++    v[0] = b.left; v[1] = b.top; v[2] = b.width; v[3] = b.height;
++    for (k = 0; k < 4; k++) SafeArrayPutElement(*out, &k, &v[k]);
++    return S_OK;
++}
++static HRESULT STDMETHODCALLTYPE tr_enclosing(ITextRangeProvider *p, IRawElementProviderSimple **out) {
++    el_addref(TR(p)->owner);
++    *out = (IRawElementProviderSimple *)&TR(p)->owner->simple;
++    return S_OK;
++}
++static HRESULT STDMETHODCALLTYPE tr_gettext(ITextRangeProvider *p, int max, BSTR *out) {
++    trange *r = TR(p);
++    int n = r->end - r->start;
++    if (max >= 0 && n > max) n = max;
++    *out = SysAllocStringLen(r->text + r->start, (UINT)n);
++    return *out || n == 0 ? S_OK : E_OUTOFMEMORY;
++}
++static HRESULT STDMETHODCALLTYPE tr_move(ITextRangeProvider *p, enum TextUnit unit, int count, int *moved) {
++    trange *r = TR(p);
++    int n = 0, pos = r->start, degenerate = r->start == r->end;
++    pos = unit_floor(r, pos, unit);
++    while (count > 0 && n < count && pos < r->len) { pos = unit_next(r, pos, unit); n++; }
++    while (count < 0 && n < -count && pos > 0) { pos = unit_prev(r, pos, unit); n++; }
++    if (pos >= r->len && count > 0 && !degenerate) n--;   /* cannot start a unit at the very end */
++    r->start = pos;
++    r->end = degenerate ? pos : unit_next(r, pos, unit);
++    if (r->end > r->len) r->end = r->len;
++    *moved = count < 0 ? -n : n;
++    return S_OK;
++}
++static HRESULT STDMETHODCALLTYPE tr_move_ep(ITextRangeProvider *p, enum TextPatternRangeEndpoint ep, enum TextUnit unit, int count, int *moved) {
++    trange *r = TR(p);
++    int *e = ep == TextPatternRangeEndpoint_Start ? &r->start : &r->end, n = 0;
++    while (count > 0 && n < count && *e < r->len) { *e = unit_next(r, *e, unit); n++; }
++    while (count < 0 && n < -count && *e > 0) { *e = unit_prev(r, *e, unit); n++; }
++    if (r->start > r->end) { if (ep == TextPatternRangeEndpoint_Start) r->end = r->start; else r->start = r->end; }
++    *moved = count < 0 ? -n : n;
++    return S_OK;
++}
++static HRESULT STDMETHODCALLTYPE tr_move_by_range(ITextRangeProvider *p, enum TextPatternRangeEndpoint ep, ITextRangeProvider *o,
++                                                  enum TextPatternRangeEndpoint oe) {
++    trange *r = TR(p);
++    int v;
++    if (!same_doc(r, o)) return E_INVALIDARG;
++    v = oe == TextPatternRangeEndpoint_Start ? TR(o)->start : TR(o)->end;
++    if (ep == TextPatternRangeEndpoint_Start) { r->start = v; if (r->end < v) r->end = v; }
++    else { r->end = v; if (r->start > v) r->start = v; }
++    return S_OK;
++}
++static HRESULT STDMETHODCALLTYPE tr_select(ITextRangeProvider *p) { (void)p; return E_NOTSUPPORTED; }   /* selection is set by the keyboard */
++static HRESULT STDMETHODCALLTYPE tr_addsel(ITextRangeProvider *p) { (void)p; return E_INVALIDOPERATION; }
++static HRESULT STDMETHODCALLTYPE tr_remsel(ITextRangeProvider *p) { (void)p; return E_INVALIDOPERATION; }
++static HRESULT STDMETHODCALLTYPE tr_scroll(ITextRangeProvider *p, BOOL top) { (void)p; (void)top; return S_OK; }
++static HRESULT STDMETHODCALLTYPE tr_children(ITextRangeProvider *p, SAFEARRAY **out) {
++    (void)p;
++    *out = SafeArrayCreateVector(VT_UNKNOWN, 0, 0);
++    return *out ? S_OK : E_OUTOFMEMORY;
++}
++static const ITextRangeProviderVtbl range_vt = {
++    tr_qi, tr_addref, tr_release, tr_clone, tr_compare, tr_cmp_ep, tr_expand, tr_findattr, tr_findtext, tr_attr, tr_rects,
++    tr_enclosing, tr_gettext, tr_move, tr_move_ep, tr_move_by_range, tr_select, tr_addsel, tr_remsel, tr_scroll, tr_children };
++
++/* ------------------------------------------------------------------ window integration (UI thread) */
++LRESULT cui__uia_get_object(cui_ctx *ui, HWND hwnd, WPARAM wp, LPARAM lp, int *handled) {
++    *handled = 0;
++    if ((LONG)lp != UiaRootObjectId || !uia_load()) return 0;
++    if (!G.cs_init) { InitializeCriticalSection(&G.cs); G.cs_init = 1; }
++    if (!G.root) {
++        el *r = el_new(1, 0, -1, 0);
++        if (!r) return 0;
++        G.root = (IRawElementProviderSimple *)&r->simple;
++        G.hwnd = hwnd;
++        G.ui = ui;
++        G.alive = 1;
++        G.scale = 1;
++        cui_a11y_enable(ui, true);
++    }
++    *handled = 1;
++    return U.ret(hwnd, wp, lp, G.root);
++}
++
++static void raise_for(cui_id id, EVENTID ev) {
++    el *e = NULL;
++    lock();
++    if (find(id, -1, 0) >= 0) e = el_new(0, id, -1, 0);
++    unlock();
++    if (e) { U.event((IRawElementProviderSimple *)&e->simple, ev); el_release(e); }
++}
++
++/* once per message-loop iteration; returns 1 when actions were queued into the context (a frame is needed) */
++int cui__uia_sync(cui_ctx *ui) {
++    const cui_a11y_tree *t;
++    int i, n;
++    struct { cui_id id; int act; } q[32];
++    if (!G.alive || G.ui != ui) return 0;
++    lock();
++    n = G.qn;
++    memcpy(q, G.q, sizeof(q[0]) * (size_t)n);
++    G.qn = 0;
++    unlock();
++    for (i = 0; i < n; i++) cui_a11y_request(ui, q[i].id, (cui_a11y_action)q[i].act);
++    t = cui_a11y_tree_get(ui);
++    if (!t || t->frame == G.frame) return n > 0;
++    publish(t);
++    if (!U.listening || !U.listening()) { G.raised_generation = t->generation; G.raised_focus = t->focus; return n > 0; }
++    if (U.structure && (!G.published || t->generation != G.raised_generation))
++        U.structure(G.root, StructureChangeType_ChildrenInvalidated, NULL, 0);
++    G.published = 1;
++    G.raised_generation = t->generation;
++    if (t->focus != G.raised_focus) {
++        G.raised_focus = t->focus;
++        if (t->focus && GetFocus() == G.hwnd) raise_for(t->focus, UIA_AutomationFocusChangedEventId);
++    }
++    {
++        cui_id live[32];
++        int k, m = cui_a11y_live_changes(ui, live, 32);
++        for (k = 0; k < m; k++) raise_for(live[k], UIA_LiveRegionChangedEventId);
++    }
++    return n > 0;
++}
++
++void cui__uia_shutdown(HWND hwnd) {
++    if (!G.root || G.hwnd != hwnd) return;
++    lock();
++    G.alive = 0;
++    G.count = 0;
++    unlock();
++    if (U.ret) U.ret(hwnd, 0, 0, NULL);
++    if (U.disconnect) U.disconnect(G.root);
++    G.root->lpVtbl->Release(G.root);
++    G.root = NULL;
++    G.ui = NULL;
++    G.hwnd = NULL;
++}

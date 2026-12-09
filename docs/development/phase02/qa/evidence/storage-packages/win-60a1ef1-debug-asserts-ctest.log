@@ -1,0 +1,1126 @@
+[36;1mgrep -E "Test +#|tests passed|asserts=|fault_injection=|abi_layout|ed25519=|sqlite=|remote_drive=|symlink_unc=|junction=|reparse_parse=|nt_namespace=|net_policy_layer=|tls_plain_port=|cancel_latency_s=|launcher=|trust_gate=|file_symlink=|file_junction=|file_hardlink=|version_dir_link=|header_injection=|revoke_in_flight=|jobs_cancel_id|long_path|sharing_violation=|reason_|atomic_hardlink_dst=|config real_|QA-SUMMARY|NOT RUN" evidence/ctest.log || true[0m
+1: Test command: D:\a\Blueberry\Blueberry\build\tests\contract\test_status.exe
+1: Working Directory: D:/a/Blueberry/Blueberry/build/tests/contract
+1: Test timeout computed to be: 60
+1: PASS test_status: 472 passed, 0 failed
+ 1/60 Test  #1: test_status ......................   Passed    0.01 sec
+2: Test command: D:\a\Blueberry\Blueberry\build\tests\contract\test_abi.exe
+2: Working Directory: D:/a/Blueberry/Blueberry/build/tests/contract
+2: Test timeout computed to be: 60
+2: PASS test_abi: 50 passed, 0 failed
+ 2/60 Test  #2: test_abi .........................   Passed    0.01 sec
+3: Test command: D:\a\Blueberry\Blueberry\build\tests\contract\test_stubs.exe
+3: Working Directory: D:/a/Blueberry/Blueberry/build/tests/contract
+3: Test timeout computed to be: 60
+3: config real_storage=1 real_packages=1 real_ui=0
+3: PASS test_stubs: 44 passed, 0 failed
+ 3/60 Test  #3: test_stubs .......................   Passed    0.01 sec
+4: Test command: D:\a\Blueberry\Blueberry\build\tests\contract\test_abi_layout.exe
+4: Working Directory: D:/a/Blueberry/Blueberry/build/tests/contract
+4: Test timeout computed to be: 60
+4: abi_layout pointer_bits=64 platform=windows
+4: PASS test_abi_layout: 1 passed, 0 failed
+ 4/60 Test  #4: test_abi_layout ..................   Passed    0.01 sec
+5: Test command: D:\a\Blueberry\Blueberry\build\tests\core\test_version.exe
+5: Working Directory: D:/a/Blueberry/Blueberry/build/tests/core
+5: Test timeout computed to be: 60
+5: PASS test_version: 160 passed, 0 failed
+ 5/60 Test  #5: test_version .....................   Passed    0.01 sec
+6: Test command: D:\a\Blueberry\Blueberry\build\tests\core\test_crypto.exe
+6: Working Directory: D:/a/Blueberry/Blueberry/build/tests/core
+6: Test timeout computed to be: 60
+6: PASS test_crypto: 16 passed, 0 failed
+ 6/60 Test  #6: test_crypto ......................   Passed    0.05 sec
+7: Test command: D:\a\Blueberry\Blueberry\build\tests\core\test_url_policy.exe
+7: Working Directory: D:/a/Blueberry/Blueberry/build/tests/core
+7: Test timeout computed to be: 60
+7: remote_drive=checked Z:
+7: reparse_parse=checked
+7: nt_namespace=checked
+7: symlink_unc=checked
+7: junction=checked
+7: volume_guid_link=checked
+7: junction_lowercase_drive=checked
+7: PASS test_url_policy: 184 passed, 0 failed
+ 7/60 Test  #7: test_url_policy ..................   Passed    0.04 sec
+8: Test command: D:\a\Blueberry\Blueberry\build\tests\core\test_asserts.exe
+8: Working Directory: D:/a/Blueberry/Blueberry/build/tests/core
+8: Test timeout computed to be: 60
+8: ASSERT D:/a/Blueberry/Blueberry/tests/core/test_asserts.c:23: 1 == 2
+8: ASSERT D:/a/Blueberry/Blueberry/tests/core/test_asserts.c:12: bbf__thread_is_main_checked()
+8: asserts=on
+8: PASS test_asserts: 5 passed, 0 failed
+ 8/60 Test  #8: test_asserts .....................   Passed    0.01 sec
+9: Test command: D:\a\Blueberry\Blueberry\build\tests\core\test_platform.exe
+9: Working Directory: D:/a/Blueberry/Blueberry/build/tests/core
+9: Test timeout computed to be: 60
+9: fault_injection=on
+9: PASS test_platform: 56 passed, 0 failed
+ 9/60 Test  #9: test_platform ....................   Passed    1.18 sec
+10: Test command: D:\a\Blueberry\Blueberry\build\tests\core\test_jobs.exe
+10: Working Directory: D:/a/Blueberry/Blueberry/build/tests/core
+10: Test timeout computed to be: 60
+10: PASS test_jobs: 63 passed, 0 failed
+10/60 Test #10: test_jobs ........................   Passed    0.54 sec
+11: Test command: D:\a\Blueberry\Blueberry\build\tests\core\test_log.exe
+11: Working Directory: D:/a/Blueberry/Blueberry/build/tests/core
+11: Test timeout computed to be: 60
+11: PASS test_log: 21 passed, 0 failed
+11/60 Test #11: test_log .........................   Passed    0.04 sec
+12: Test command: D:\a\Blueberry\Blueberry\build\tests\core\test_host.exe
+12: Working Directory: D:/a/Blueberry/Blueberry/build/tests/core
+12: Test timeout computed to be: 60
+12: 2026-12-08T20:17:16.541Z WARN  [host] load bb.test.tampered failed: inventory hash mismatch for pkg.tampered (BBF_E_VERIFY)
+12: PASS test_host: 71 passed, 0 failed
+12/60 Test #12: test_host ........................   Passed    0.21 sec
+13: Test command: D:\a\Blueberry\Blueberry\build\tests\core\test_ed25519.exe
+13: Working Directory: D:/a/Blueberry/Blueberry/build/tests/core
+13: Test timeout computed to be: 60
+13: ed25519=monocypher-4.0.2
+13: PASS test_ed25519: 15 passed, 0 failed
+13/60 Test #13: test_ed25519 .....................   Passed    0.01 sec
+14: Test command: D:\a\Blueberry\Blueberry\build\tests\core\test_deps.exe
+14: Working Directory: D:/a/Blueberry/Blueberry/build/tests/core
+14: Test timeout computed to be: 60
+14: sqlite=3.54.1 cjson=1.7.18 miniz=11.0.2
+14: PASS test_deps: 8 passed, 0 failed
+14/60 Test #14: test_deps ........................   Passed    0.01 sec
+16: Test command: D:\a\Blueberry\Blueberry\build\tests\core\test_file.exe
+16: Working Directory: D:/a/Blueberry/Blueberry/build/tests/core
+16: Test timeout computed to be: 60
+16: file_hardlink=checked
+16: file_symlink=checked
+16: file_junction=checked
+16: PASS test_file: 279 passed, 0 failed
+15/60 Test #16: test_file ........................   Passed    0.04 sec
+17: Test command: D:\a\Blueberry\Blueberry\build\tests\core\test_net.exe
+17: Working Directory: D:/a/Blueberry/Blueberry/build/tests/core
+17: Test timeout computed to be: 60
+17: fixture server 127.0.0.1:50392, production backend 1
+17: header_injection=checked
+17: cancel_latency_s=0.317
+17: tls_plain_port=BBF_E_NETWORK (TLS verification failed (12175): refused)
+17: revoke_in_flight=BBF_E_FORBIDDEN latency_s=0.331
+17: net_policy_layer=checked backend=winhttp
+17: PASS test_net: 137 passed, 0 failed
+16/60 Test #17: test_net .........................   Passed    2.58 sec
+18: Test command: D:\a\Blueberry\Blueberry\build\tests\core\test_activation.exe
+18: Working Directory: D:/a/Blueberry/Blueberry/build/tests/core
+18: Test timeout computed to be: 60
+18: 2026-12-08T20:17:19.425Z WARN  [activation] trial 1.2.0 failed (health check failed): rolled back to 1.0.0
+18: launcher: BBF_E_FORMAT: activation record is malformed: refusing to select a version
+18: version_dir_link=checked
+18: launcher=checked
+18: PASS test_activation: 137 passed, 0 failed
+17/60 Test #18: test_activation ..................   Passed    0.19 sec
+19: Test command: D:\a\Blueberry\Blueberry\build\tests\core\test_trust_gate.exe
+19: Working Directory: D:/a/Blueberry/Blueberry/build/tests/core
+19: Test timeout computed to be: 60
+19: package_manager=BBF_E_ARG
+19: trust_gate=checked
+19: PASS test_trust_gate: 20 passed, 0 failed
+18/60 Test #19: test_trust_gate ..................   Passed    0.01 sec
+20: Test command: D:\a\Blueberry\Blueberry\build\tests\core\test_jobs_cancel_id.exe
+20: Working Directory: D:/a/Blueberry/Blueberry/build/tests/core
+20: Test timeout computed to be: 60
+20: jobs_cancel_id_stress submitted=2000 cancel_calls=1027667
+20: jobs_cancel_id=checked
+20: PASS test_jobs_cancel_id: 32 passed, 0 failed
+19/60 Test #20: test_jobs_cancel_id ..............   Passed    0.29 sec
+21: Test command: D:\a\Blueberry\Blueberry\build\tests\core\test_longpath.exe
+21: Working Directory: D:/a/Blueberry/Blueberry/build/tests/core
+21: Test timeout computed to be: 60
+21: long_path_utf16_units=371
+21: sharing_violation=checked
+21: atomic_hardlink_dst=checked
+21: reason_link_unc=checked
+21: reason_remote_drive=checked Z:
+21: reason_online_only=NOT RUN (needs a real cloud provider placeholder; manual acceptance)
+21: long_paths=checked
+21: PASS test_longpath: 60 passed, 0 failed
+20/60 Test #21: test_longpath ....................   Passed    0.02 sec
+22: Test command: D:\a\Blueberry\Blueberry\build\tests\ui\test_ui_seed.exe
+22: Working Directory: D:/a/Blueberry/Blueberry/build/tests/ui
+22: Test timeout computed to be: 60
+22: PASS test_ui_seed: 4 passed, 0 failed
+21/60 Test #22: test_ui_seed .....................   Passed    0.01 sec
+23: Test command: D:\a\Blueberry\Blueberry\build\tests\storage\test_storage_core.exe
+23: Working Directory: D:/a/Blueberry/Blueberry/build/tests/storage
+23: Test timeout computed to be: 120
+23: EVIDENCE long_path_len=318 db_create=BBF_OK
+23: PASS test_storage_core: 115 passed, 0 failed
+22/60 Test #23: test_storage_core ................   Passed    0.16 sec
+24: Test command: D:\a\Blueberry\Blueberry\build\tests\storage\test_storage_migrate.exe
+24: Working Directory: D:/a/Blueberry/Blueberry/build/tests/storage
+24: Test timeout computed to be: 120
+24: 2026-12-08T20:17:20.444Z ERROR [storage] prepare failed: file is not a database
+24: PASS test_storage_migrate: 92 passed, 0 failed
+23/60 Test #24: test_storage_migrate .............   Passed    0.41 sec
+25: Test command: D:\a\Blueberry\Blueberry\build\tests\storage\test_storage_outbox.exe
+25: Working Directory: D:/a/Blueberry/Blueberry/build/tests/storage
+25: Test timeout computed to be: 120
+25: NOTE remote side = deterministic in-memory fake adapter (no network); live sync is TB-009, Phase 03
+25: PASS test_storage_outbox: 130 passed, 0 failed
+24/60 Test #25: test_storage_outbox ..............   Passed    0.40 sec
+26: Test command: D:\a\Blueberry\Blueberry\build\tests\storage\test_storage_assets_pins.exe
+26: Working Directory: D:/a/Blueberry/Blueberry/build/tests/storage
+26: Test timeout computed to be: 120
+26: PASS test_storage_assets_pins: 62 passed, 0 failed
+25/60 Test #26: test_storage_assets_pins .........   Passed    0.12 sec
+27: Test command: D:\a\Blueberry\Blueberry\build\tests\storage\test_storage_settings.exe
+27: Working Directory: D:/a/Blueberry/Blueberry/build/tests/storage
+27: Test timeout computed to be: 120
+27: settings_disk_full=checked
+27: settings_orphan_temps=checked
+27: settings_live_writer_race=checked
+27: PASS test_storage_settings: 89 passed, 0 failed
+26/60 Test #27: test_storage_settings ............   Passed    0.59 sec
+28: Test command: D:\a\Blueberry\Blueberry\build\tests\storage\test_storage_faults.exe
+28: Working Directory: D:/a/Blueberry/Blueberry/build/tests/storage
+28: Test timeout computed to be: 120
+28: MEASURE busy_wait_s=0.359 (timeout 0.250)
+28: MEASURE concurrency threads=4 creates=240 updates=160 retries=1 wall_s=0.346
+28: PASS test_storage_faults: 51 passed, 0 failed
+27/60 Test #28: test_storage_faults ..............   Passed    0.88 sec
+29: Test command: D:\a\Blueberry\Blueberry\build\tests\storage\test_storage_ext.exe
+29: Working Directory: D:/a/Blueberry/Blueberry/build/tests/storage
+29: Test timeout computed to be: 120
+29: asset_path_policy=checked
+29: cross_process_lock=checked
+29: PASS test_storage_ext: 68 passed, 0 failed
+28/60 Test #29: test_storage_ext .................   Passed    0.18 sec
+30: Test command: D:\a\Blueberry\Blueberry\build\tests\storage\test_storage_pkgreg.exe
+30: Working Directory: D:/a/Blueberry/Blueberry/build/tests/storage
+30: Test timeout computed to be: 120
+30: registry_basics=checked
+30: registry_crash=checked
+30: busy_wait_s=2.24
+30: registry_cas_processes=checked
+30: registry_disk_full=checked
+30: registry_legacy=checked
+30: registry_refusals=checked
+30: restore_busy_other_process=checked
+30: restore_disk_full=checked
+30: registry_backup_restore=checked
+30: pin_interleavings=checked (fence set, fence retired before P2, registry restored)
+30: OBSERVED CR-C-06 residual: pin of a fully removed version -> BBF_OK (expected after CR-C-06: BBF_E_STATE)
+30: pin_stale_reporting=checked
+30: pin_restore_reconcile=checked
+30: workspace_set_fail_closed=checked
+30: PASS test_storage_pkgreg: 189 passed, 0 failed
+29/60 Test #30: test_storage_pkgreg ..............   Passed    2.93 sec
+31: Test command: D:\a\Blueberry\Blueberry\build\tests\storage\test_storage_winpaths.exe
+31: Working Directory: D:/a/Blueberry/Blueberry/build/tests/storage
+31: Test timeout computed to be: 120
+31: long_path=496 bytes (root of the long tree)
+31: long_path_db_utf16_units=384
+31: sharing_violation=checked
+31: pkgreg_long_path=checked
+31: restore_disk_full=checked
+31: PASS test_storage_winpaths: 62 passed, 0 failed
+30/60 Test #31: test_storage_winpaths ............   Passed    0.21 sec
+32: Test command: D:\a\Blueberry\Blueberry\build\tests\storage\test_storage_measure.exe
+32: Working Directory: D:/a/Blueberry/Blueberry/build/tests/storage
+32: Test timeout computed to be: 120
+32: MEASURE platform=windows-x64 sqlite=3.54.1
+32: MEASURE empty_workspace_bytes=172032 create_s=0.0143
+32: MEASURE populated items=1000 revisions=2000 ops=1000 bytes=2060288 fill_s=0.730
+32: MEASURE open_avg_s=0.0229 (5 opens, quick_check + schema verify + recovery scan)
+32: MEASURE after_crash_bytes=3774048 (db+wal+shm)
+32: MEASURE open_with_recovery_s=0.0278
+32: PASS test_storage_measure: 15 passed, 0 failed
+31/60 Test #32: test_storage_measure .............   Passed    1.56 sec
+33: Test command: D:\a\Blueberry\Blueberry\build\tests\packages\test_pkg_production.exe
+33: Working Directory: D:/a/Blueberry/Blueberry/build/tests/packages
+33: Test timeout computed to be: 60
+33: PASS test_pkg_production: 13 passed, 0 failed
+32/60 Test #33: test_pkg_production ..............   Passed    0.02 sec
+34: Test command: D:\a\_temp\msys64\ucrt64\bin\cmake.exe "-DPROD_LIB=D:/a/Blueberry/Blueberry/build/src/packages/libbb_packages.a" "-DTEST_LIB=D:/a/Blueberry/Blueberry/build/src/packages/libbb_packages_testtrust.a" "-DEXE=D:/a/Blueberry/Blueberry/build/stage/Blueberry/blueberry.exe" "-P" "D:/a/Blueberry/Blueberry/tests/packages/check_production_artifacts.cmake"
+34: Working Directory: D:/a/Blueberry/Blueberry/build/tests/packages
+34: Test timeout computed to be: 60
+34: -- PASS test_pkg_f04_artifacts: production lib + staged exe free of fixture-trust code; test lib marker present
+33/60 Test #34: test_pkg_f04_artifacts ...........   Passed    0.30 sec
+35: Test command: D:\a\Blueberry\Blueberry\build\tests\packages\test_pkg_fuzz.exe
+35: Working Directory: D:/a/Blueberry/Blueberry/build/tests/packages
+35: Test timeout computed to be: 120
+35: fuzz: manifests parsed-after-mutation=145 (all schema-valid), archives extracted-after-mutation=95, forged verifications=0
+35: PASS test_pkg_fuzz: 455 passed, 0 failed
+34/60 Test #35: test_pkg_fuzz ....................   Passed    2.14 sec
+36: Test command: D:\a\Blueberry\Blueberry\build\tests\packages\test_pkg_lifecycle.exe
+36: Working Directory: D:/a/Blueberry/Blueberry/build/tests/packages
+36: Test timeout computed to be: 120
+36: FAIL D:/a/Blueberry/Blueberry/tests/packages/test_pkg_lifecycle.c:247 bbf_pkg_remove(pm, "bb.mod", NULL, 0, impact, sizeof impact, &e) == BBF_OK
+36: FAIL D:/a/Blueberry/Blueberry/tests/packages/test_pkg_lifecycle.c:401 bbf_pkg_active(p3, "bb.font", NULL, 0, NULL, 0) == 0
+36: FAIL D:/a/Blueberry/Blueberry/tests/packages/test_pkg_lifecycle.c:409 bbf_pkg_install(p3, "bb.font", NULL, NULL, &e) == BBF_E_DISK_FULL
+36: FAIL D:/a/Blueberry/Blueberry/tests/packages/test_pkg_lifecycle.c:411 bbf_pkg_active(p3, "bb.font", NULL, 0, NULL, 0) == 0
+36: FAIL test_pkg_lifecycle: 125 passed, 4 failed
+35/60 Test #36: test_pkg_lifecycle ...............***Failed    0.34 sec
+37: Test command: D:\a\Blueberry\Blueberry\build\tests\packages\test_pkg_net.exe
+37: Working Directory: D:/a/Blueberry/Blueberry/build/tests/packages
+37: Test timeout computed to be: 120
+37: PASS test_pkg_net: 16 passed, 0 failed
+36/60 Test #37: test_pkg_net .....................   Passed    1.31 sec
+38: Test command: D:\a\Blueberry\Blueberry\build\tests\packages\test_pkg_recovery.exe
+38: Working Directory: D:/a/Blueberry/Blueberry/build/tests/packages
+38: Test timeout computed to be: 120
+38: recovery after pkg.install.staged: packages.db: 1 open journal entry: the package manager must recover; discarded interrupted staging bb.font@1.0.0; TEST TRUST LIBRARY (fixture keys only; never a production build)
+38: FAIL D:/a/Blueberry/Blueberry/tests/packages/test_pkg_recovery.c:134 st == 77
+38: FAIL D:/a/Blueberry/Blueberry/tests/packages/test_pkg_recovery.c:137 pm && bbf_pkg_active(pm, "bb.font", NULL, 0, NULL, 0) == 0
+38: FAIL D:/a/Blueberry/Blueberry/tests/packages/test_pkg_recovery.c:138 !store_has(root)
+38: FAIL D:/a/Blueberry/Blueberry/tests/packages/test_pkg_recovery.c:139 pm && strstr(bbf_pkg_recovery_report(pm), "removal") != NULL
+38: recovery after pkg.install.moved: packages.db: 1 open journal entry: the package manager must recover; rolled back interrupted install bb.font@1.0.0; TEST TRUST LIBRARY (fixture keys only; never a production build)
+38: recovery after pkg.install.committed: clean (no interrupted transactions); TEST TRUST LIBRARY (fixture keys only; never a production build)
+38: recovery after fs.atomic.before_rename: clean (no interrupted transactions); TEST TRUST LIBRARY (fixture keys only; never a production build)
+38: FAIL test_pkg_recovery: 30 passed, 4 failed
+37/60 Test #38: test_pkg_recovery ................***Failed    0.39 sec
+39: Test command: D:\a\Blueberry\Blueberry\build\tests\packages\test_pkg_schema.exe
+39: Working Directory: D:/a/Blueberry/Blueberry/build/tests/packages
+39: Test timeout computed to be: 120
+39: PASS test_pkg_schema: 72 passed, 0 failed
+38/60 Test #39: test_pkg_schema ..................   Passed    0.01 sec
+40: Test command: D:\a\Blueberry\Blueberry\build\tests\packages\test_pkg_trust.exe
+40: Working Directory: D:/a/Blueberry/Blueberry/build/tests/packages
+40: Test timeout computed to be: 120
+40: PASS test_pkg_trust: 33 passed, 0 failed
+39/60 Test #40: test_pkg_trust ...................   Passed    0.03 sec
+41: Test command: D:\a\Blueberry\Blueberry\build\tests\packages\test_upd_update.exe
+41: Working Directory: D:/a/Blueberry/Blueberry/build/tests/packages
+41: Test timeout computed to be: 120
+41: 2026-12-08T20:17:32.181Z WARN  [activation] trial 1.3.0 failed (fixture: health probe failed): rolled back to 1.2.0
+41: FAIL D:/a/Blueberry/Blueberry/tests/packages/test_upd_update.c:278 bbf_update_state_get(u) == BBF_UPD_ROLLED_BACK && g_restores == 1 && st_has(u, "\"restore_pending\":false")
+41: FAIL D:/a/Blueberry/Blueberry/tests/packages/test_upd_update.c:279 d && n == 12 && !memcmp(d, "user data v1", 12)
+41: FAIL D:/a/Blueberry/Blueberry/tests/packages/test_upd_update.c:284 g_restores == 1
+41: FAIL D:/a/Blueberry/Blueberry/tests/packages/test_upd_update.c:385 bbf_update_recover_last_known_good(w, &e) == BBF_OK && !strcmp(bbf_update_current(w), "1.2.0")
+41: FAIL D:/a/Blueberry/Blueberry/tests/packages/test_upd_update.c:386 !strcmp(launch(r, &trial), "1.2.0") && trial == 0
+41: FAIL D:/a/Blueberry/Blueberry/tests/packages/test_upd_update.c:387 bbf_update_recover_last_known_good(w, &e) == BBF_E_STATE
+41: FAIL D:/a/Blueberry/Blueberry/tests/packages/test_upd_update.c:405 bbf_update__gc(w, &removed, &e) == BBF_OK && removed == 0
+41: FAIL D:/a/Blueberry/Blueberry/tests/packages/test_upd_update.c:407 bbf_update__gc(w, &removed, &e) == BBF_OK && removed == 1
+41: FAIL D:/a/Blueberry/Blueberry/tests/packages/test_upd_update.c:409 !bbf_exists(x)
+41: FAIL D:/a/Blueberry/Blueberry/tests/packages/test_upd_update.c:411 bbf_exists(x)
+41: FAIL D:/a/Blueberry/Blueberry/tests/packages/test_upd_update.c:420 bbf_update_recover_last_known_good(w, &e) == BBF_E_VERIFY && !strcmp(bbf_update_current(w), "1.4.0")
+41: NOT RUN (BLOCKED): real process replacement/restart through the launcher, signed distribution, Authenticode, elevated install, live GitHub Releases
+41: FAIL test_upd_update: 63 passed, 11 failed
+40/60 Test #41: test_upd_update ..................***Failed    0.37 sec
+42: Test command: D:\a\Blueberry\Blueberry\build\tests\packages\test_reg_pkgreg.exe
+42: Working Directory: D:/a/Blueberry/Blueberry/build/tests/packages
+42: Test timeout computed to be: 120
+42: PASS test_reg_pkgreg: 62 passed, 0 failed
+41/60 Test #42: test_reg_pkgreg ..................   Passed    0.14 sec
+43: Test command: D:\a\Blueberry\Blueberry\build\tests\acceptance\qa_abi.exe
+43: Working Directory: D:/a/Blueberry/Blueberry/build/tests/acceptance
+43: Test timeout computed to be: 180
+43: == E-QA acceptance suite abi (contract 1.2.0, platform build windows-x64)
+43: [PASS] abi/ABI-01: 27 assigned status values keep their frozen names
+43: [PASS] abi/ABI-02: unassigned values are not valid statuses
+43: [PASS] abi/ABI-03: CANCELLED / NOT_IMPLEMENTED / UNAVAILABLE are never success
+43: [PASS] abi/ABI-04: module ABI 1, core API 1
+43: [PASS] abi/ABI-05: bbf_module_desc layout equals PR #9 e078bf7 (96 B)
+43: [PASS] abi/ABI-06: bbf_host_api layout equals PR #9 (56 B)
+43: [PASS] abi/ABI-07: bbf_mod_resources (32 B) and bbf_progress (24 B) layout
+43: [PASS] abi/ABI-08: {abi,size} header leads versioned structs
+43: [PASS] abi/NEG-01: valid descriptor -> BBF_OK
+43: [PASS] abi/NEG-02: error cleared on success
+43: [PASS] abi/NEG-03: NULL descriptor (module refused host ABI) -> BBF_E_INCOMPATIBLE
+43: [PASS] abi/NEG-04: host ABI 2 vs module ABI 1 -> BBF_E_INCOMPATIBLE
+43: [PASS] abi/NEG-05: bbf_error carries domain+message
+43: [PASS] abi/NEG-06: module ABI 0 -> BBF_E_INCOMPATIBLE
+43: [PASS] abi/NEG-07: core API above module range -> BBF_E_INCOMPATIBLE
+43: [PASS] abi/NEG-08: core API below module range -> BBF_E_INCOMPATIBLE
+43: [PASS] abi/NEG-09: inverted range -> BBF_E_INCOMPATIBLE
+43: [PASS] abi/NEG-10: descriptor truncated before resources -> BBF_E_INCOMPATIBLE
+43: [PASS] abi/NEG-11: larger (newer minor) descriptor accepted -> BBF_OK
+43: [PASS] abi/NEG-12: empty id -> BBF_E_FORMAT
+43: [PASS] abi/NEG-13: NULL id -> BBF_E_FORMAT
+43: [PASS] abi/NEG-14: garbage version -> BBF_E_FORMAT
+43: [PASS] abi/NEG-14b: two-component version 1.2 rejected (strict SemVer)
+43: [PASS] abi/NEG-15: NULL version -> BBF_E_FORMAT
+43: [PASS] abi/NEG-16: each missing mandatory entry point is rejected with BBF_E_FORMAT
+43: [PASS] abi/NEG-17: NULL bbf_error tolerated -> BBF_E_FORMAT
+43: [PASS] abi/CAP-01: table abi+size ok -> BBF_OK
+43: [PASS] abi/CAP-02: missing table -> BBF_E_UNAVAILABLE
+43: [PASS] abi/CAP-03: table shorter than required -> BBF_E_INCOMPATIBLE
+43: [PASS] abi/CAP-04: table ABI 2 when 1 expected -> BBF_E_INCOMPATIBLE
+43: [PASS] abi/CAP-05: BBF_STRUCT_HAS honours producer size and NULL
+43: [PASS] abi/CAP-06: capability list match is exact (no prefix match), NULL-safe
+43: [PASS] abi/MEM-01: default allocator is a versioned table
+43: [PASS] abi/MEM-02: default allocator round trip
+43: [PASS] abi/MEM-03: bbf_alloc/bbf_free, bbf_free(NULL) no-op
+43: [PASS] abi/MEM-04: bbf_strdup copies UTF-8 bytes, NULL -> NULL
+43: [PASS] abi/MEM-05: bbf_strlcpy truncates, NUL-terminates, returns source length
+43: [PASS] abi/ERR-01: bbf_err returns code and truncates domain/message safely
+43: [PASS] abi/ERR-02: bbf_err tolerates NULL error
+43: [PASS] abi/ERR-03: bbf_err_clear resets
+43: [PASS] abi/BLD-01: build info versioned
+43: [PASS] abi/BLD-02: build identity matches headers
+43: [PASS] abi/BLD-03: channel is engineering (never release) in Phase 02
+43: [PASS] abi/BLD-04: source SHA is a full 40-char SHA or explicitly unknown (60a1ef121b4a8898df824ca4d2bf757dd1a0a4f6)
+43: [PASS] abi/BLD-05: platform tag present (windows-x64)
+43: [PASS] abi/VER-01: SemVer 2.0 precedence incl. pre-release and build metadata
+43: [PASS] abi/VER-02: version validity: empty, dangling '-', 4 components rejected
+43: [PASS] abi/VER-02b: strict SemVer 2.0 validity
+43: [PASS] abi/VER-03: constraint grammar (AND, ||, ^, ~, *) fails closed on garbage
+43: QA-SUMMARY suite=abi pass=49 fail=0 blocked=0 open=0 unavailable_by_config=0 verdict=PASS
+42/60 Test #43: qa_abi ...........................   Passed    0.01 sec
+44: Test command: D:\a\Blueberry\Blueberry\build\tests\acceptance\qa_crypto.exe
+44: Working Directory: D:/a/Blueberry/Blueberry/build/tests/acceptance
+44: Test timeout computed to be: 180
+44: == E-QA acceptance suite crypto (contract 1.2.0, platform build windows-x64)
+44: [PASS] crypto/SHA-01: SHA-256 empty
+44: [PASS] crypto/SHA-02: SHA-256 abc
+44: [PASS] crypto/SHA-03: SHA-256 448-bit message (padding boundary)
+44: [PASS] crypto/SHA-04: SHA-256 one million 'a'
+44: [PASS] crypto/SHA-05: streaming update equals one-shot for lengths 0..200 and chunk sizes 1..130
+44: [PASS] crypto/SHA-06: bbf_sha256_file on a UTF-8 path -> BBF_OK
+44: [PASS] crypto/SHA-07: file digest and byte count
+44: [PASS] crypto/SHA-08: missing file -> NOT_FOUND/IO (BBF_E_NOT_FOUND)
+44:    config: ed25519=real (Monocypher compiled in; NOT_IMPLEMENTED is a FAIL)
+44: [PASS] crypto/ED-01: RFC 8032 TEST 1 valid -> BBF_OK
+44: [PASS] crypto/ED-02: RFC 8032 TEST 2 valid -> BBF_OK
+44: [PASS] crypto/ED-03: tampered message -> BBF_E_VERIFY
+44: [PASS] crypto/ED-04: tampered signature R -> BBF_E_VERIFY
+44: [PASS] crypto/ED-05: wrong public key (key substitution) -> BBF_E_VERIFY
+44: [PASS] crypto/ED-06: non-canonical S (malleability) -> BBF_E_VERIFY
+44: [PASS] crypto/ED-07: malformed public key hex rejected (BBF_E_FORMAT)
+44: [PASS] crypto/ED-08: short signature rejected (BBF_E_FORMAT)
+44: [PASS] crypto/ED-09: NULL key rejected (BBF_E_ARG)
+44: [PASS] crypto/ED-10: all-zero (small-order) public key rejected (BBF_E_VERIFY)
+44: [PASS] crypto/RNG-01: OS CSPRNG 32 bytes -> BBF_OK
+44: [PASS] crypto/RNG-02: two draws differ
+44: [PASS] crypto/UUID-01: uuid v4 -> BBF_OK
+44: [PASS] crypto/UUID-02: canonical lowercase, version 4, RFC 4122 variant, unique (3218afd6-c2a9-4a75-9bf2-58c7796b430c)
+44: [PASS] crypto/UUID-03: canonical UUID predicate
+44: [PASS] crypto/HEX-01: hex encode lowercase
+44: [PASS] crypto/HEX-02: hex decode round trip
+44: [PASS] crypto/HEX-03: hex decode rejects odd length and non-hex
+44: QA-SUMMARY suite=crypto pass=26 fail=0 blocked=0 open=0 unavailable_by_config=0 verdict=PASS
+43/60 Test #44: qa_crypto ........................   Passed    0.03 sec
+45: Test command: D:\a\Blueberry\Blueberry\build\tests\acceptance\qa_net_policy.exe
+45: Working Directory: D:/a/Blueberry/Blueberry/build/tests/acceptance
+45: Test timeout computed to be: 180
+45: == E-QA acceptance suite net_policy (contract 1.2.0, platform build windows-x64)
+45: [PASS] net_policy/URL-01: loopback fixture IPv4: "http://127.0.0.1:8080/catalog.json" -> BBF_OK (expected BBF_OK)
+45: [PASS] net_policy/URL-02: loopback fixture name: "http://localhost/x" -> BBF_OK (expected BBF_OK)
+45: [PASS] net_policy/URL-03: loopback fixture IPv6: "http://[::1]:9/x" -> BBF_OK (expected BBF_OK)
+45: [PASS] net_policy/URL-04: plain http to a public host: "http://example.com/x" -> BBF_E_FORBIDDEN (expected BBF_E_FORBIDDEN)
+45: [PASS] net_policy/URL-05: loopback-prefixed public host: "http://127.0.0.1.evil.example/x" -> BBF_E_FORBIDDEN (expected BBF_E_FORBIDDEN)
+45: [PASS] net_policy/URL-06: localhost-prefixed public host: "http://localhost.evil.example/x" -> BBF_E_FORBIDDEN (expected BBF_E_FORBIDDEN)
+45: [PASS] net_policy/URL-07: credentials / userinfo host confusion: "http://localhost@evil.example/x" -> BBF_E_FORBIDDEN (expected BBF_E_FORBIDDEN)
+45: [PASS] net_policy/URL-08: credentials in loopback URL: "***127.0.0.1/x" -> BBF_E_FORBIDDEN (expected BBF_E_FORBIDDEN)
+45: [PASS] net_policy/URL-09: unsupported scheme: "ftp://example.com/x" -> BBF_E_UNSUPPORTED (expected BBF_E_UNSUPPORTED)
+45: [PASS] net_policy/URL-10: file:// scheme: "file:///C:/x.zip" -> BBF_E_UNSUPPORTED (expected BBF_E_UNSUPPORTED)
+45: [PASS] net_policy/URL-11: empty URL: "" -> BBF_E_ARG (expected BBF_E_ARG)
+45: [PASS] net_policy/URL-12: local drive path (offline import): "C:\pkgs\a.zip" -> BBF_OK (expected BBF_OK)
+45: [PASS] net_policy/URL-13: relative local path: "pkgs/a.zip" -> BBF_OK (expected BBF_OK)
+45: [PASS] net_policy/F02-01: UNC path = implicit SMB network access: "\\attacker\share\pkg.zip" -> BBF_E_FORBIDDEN (expected BBF_E_FORBIDDEN)
+45: [PASS] net_policy/F02-02: //host path = UNC on Windows: "//attacker/share/pkg.zip" -> BBF_E_FORBIDDEN (expected BBF_E_FORBIDDEN)
+45: [PASS] net_policy/F02-03: extended-length UNC: "\\?\UNC\attacker\share\pkg.zip" -> BBF_E_FORBIDDEN (expected BBF_E_FORBIDDEN)
+45: [PASS] net_policy/F02-04: device namespace: "\\.\pipe\x" -> BBF_E_FORBIDDEN (expected BBF_E_FORBIDDEN)
+45: [PASS] net_policy/F02-05: garbage after bracketed loopback host: "http://[::1]evil.example/x" -> BBF_E_ARG (expected BBF_E_FORBIDDEN)
+45: [PASS] net_policy/F02-06: mixed-separator UNC: "/\attacker\share\pkg.zip" -> BBF_E_FORBIDDEN (expected BBF_E_FORBIDDEN)
+45: [PASS] net_policy/F02-07: NT object namespace path: "\??\UNC\attacker\share\x" -> BBF_E_FORBIDDEN (expected BBF_E_FORBIDDEN)
+45: [PASS] net_policy/F02-08: port out of range: "http://127.0.0.1:99999/x" -> BBF_E_ARG (expected BBF_E_ARG)
+45: [PASS] net_policy/F02-09: percent-encoded authority: "http://127.0.0.1%2eevil.example/x" -> BBF_E_ARG (expected BBF_E_ARG)
+45: [PASS] net_policy/F02-10: backslash/userinfo confusion: "http://127.0.0.1\@evil.example/x" -> BBF_E_ARG (expected BBF_E_FORBIDDEN)
+45: [PASS] net_policy/URL-14: NULL URL -> ARG
+45: [PASS] net_policy/URL-15: upper-case scheme to public host is not allowed (BBF_E_FORBIDDEN)
+45: [PASS] net_policy/NET-01: https:// without the production transport -> BBF_E_UNAVAILABLE
+45: [PASS] net_policy/NET-02: register test transport -> BBF_OK
+45: [PASS] net_policy/NET-03: https:// allowed once a transport exists -> BBF_OK
+45: [PASS] net_policy/NET-04: transport with wrong ABI rejected -> BBF_E_INCOMPATIBLE
+45: [PASS] net_policy/NET-05: truncated transport rejected -> BBF_E_INCOMPATIBLE
+45: [PASS] net_policy/NET-06: transport without download rejected -> BBF_E_INCOMPATIBLE
+45: [PASS] net_policy/NET-07: policy checks never perform a transfer (calls=0/0)
+45: [PASS] net_policy/NET-08: transport removal takes effect -> BBF_E_UNAVAILABLE
+45: [PASS] net_policy/NET-09: availability hint is a boolean, never a network call
+45: [PASS] net_policy/F09-01: drive letter that does not exist (cannot classify) fails closed -> BBF_E_FORBIDDEN
+45: [PASS] net_policy/F09-02: fixed local drive stays allowed -> BBF_OK
+45: [PASS] net_policy/F09-03: mapped network drive Z: refused in every spelling (drive-relative, forward slash, bare, dot-dot, lower case)
+45: [PASS] net_policy/F14-01: dir symlink -> \\localhost\C$\Windows: bbf_path_is_local -> BBF_E_FORBIDDEN (following it reaches the share: yes)
+45: [PASS] net_policy/F14-02: dir symlink -> \\?\UNC\localhost\C$\Windows: bbf_path_is_local -> BBF_E_FORBIDDEN (following it reaches the share: yes)
+45: [PASS] net_policy/F14-03: dir symlink -> \\?\unc\... (lower-case NT prefix): bbf_path_is_local -> BBF_E_FORBIDDEN (following it reaches the share: yes)
+45: [PASS] net_policy/F14-04: dir symlink -> \\?\GLOBALROOT\Device\Mup\...: bbf_path_is_local -> BBF_E_FORBIDDEN (following it reaches the share: yes)
+45: [PASS] net_policy/F14-05: dir symlink -> \\?\globalroot\device\mup\... (lower case): bbf_path_is_local -> BBF_E_FORBIDDEN (following it reaches the share: yes)
+45: [PASS] net_policy/F14-06: dir symlink -> \\?\Global\UNC\... (Global alias): bbf_path_is_local -> BBF_E_FORBIDDEN (following it reaches the share: yes)
+45: [PASS] net_policy/F14-07: dir symlink -> \\?\global\unc\... (alias, lower case): bbf_path_is_local -> BBF_E_FORBIDDEN (following it reaches the share: yes)
+45: [PASS] net_policy/F14-08: junction (mount point) -> \??\UNC\localhost\C$\Windows: bbf_path_is_local -> BBF_E_FORBIDDEN (following it reaches the share: no)
+45: [PASS] net_policy/F14-09: junction (mount point) -> \??\unc\localhost\C$\Windows (lower case): bbf_path_is_local -> BBF_E_FORBIDDEN (following it reaches the share: no)
+45: [PASS] net_policy/F14-10: junction (mount point) -> \??\Global\UNC\localhost\C$\Windows: bbf_path_is_local -> BBF_E_FORBIDDEN (following it reaches the share: no)
+45: [PASS] net_policy/F14-11: file symlink -> \\localhost\C$\Windows\win.ini: BBF_E_FORBIDDEN
+45: [PASS] net_policy/F14-12: relative local link -> local link -> UNC: BBF_E_FORBIDDEN
+45: [PASS] net_policy/F14-13: symlink loop fails closed: BBF_E_FORBIDDEN
+45: [PASS] net_policy/F14-14: 18 chained links (> depth 16) fail closed: BBF_E_FORBIDDEN
+45: [PASS] net_policy/F14-15: 4 chained local links to a local directory stay allowed: BBF_OK
+45: [PASS] net_policy/F14-16: junction to a local directory stays allowed: BBF_OK
+45: [PASS] net_policy/F14-19: junction -> \??\UnC\localhost\C$ (mixed case): BBF_E_FORBIDDEN
+45: [PASS] net_policy/F14-20: junction -> \??\GLOBAL??\UNC\localhost\C$: BBF_E_FORBIDDEN
+45: [PASS] net_policy/F14-21: junction -> \??\gLoBaLrOoT\Device\Mup\localhost\C$: BBF_E_FORBIDDEN
+45: [PASS] net_policy/F14-22: junction -> \??\pipe\x: BBF_E_FORBIDDEN
+45: [PASS] net_policy/F14-23: junction -> \??\Volume{not-a-guid}\: BBF_E_FORBIDDEN
+45: [PASS] net_policy/F14-24: junction -> \??\Device\Mup\localhost\C$: BBF_E_FORBIDDEN
+45: [PASS] net_policy/F14-25: junction -> local \??\Volume{GUID}\ allowed and walked: BBF_OK
+45: [PASS] net_policy/F14-26: junction -> \??\volume{guid}\ (lower case) allowed: BBF_OK
+45: [PASS] net_policy/F14-27: volume-GUID junction -> dir holding a symlink to UNC: BBF_E_FORBIDDEN
+45: [PASS] net_policy/F14-28: relative symlink, drive-relative target "C:Windows" -> BBF_E_FORBIDDEN: BBF_E_FORBIDDEN
+45: [PASS] net_policy/F14-28b: relative symlink, root-relative target "\Windows" -> BBF_E_FORBIDDEN: BBF_E_FORBIDDEN
+45: [PASS] net_policy/F14-28c: relative symlink, target with ':' (stream syntax) -> BBF_E_FORBIDDEN: BBF_E_FORBIDDEN
+45: [PASS] net_policy/F14-28d: relative-flagged symlink, UNC target -> BBF_E_FORBIDDEN: BBF_E_FORBIDDEN
+45: [PASS] net_policy/F14-29: junction -> \??\d:\Windows (lower-case drive) allowed: BBF_OK
+45: [PASS] net_policy/F14-17: symlink -> mapped drive Z:: BBF_E_FORBIDDEN
+45: [PASS] net_policy/F14-18: junction -> \??\Z:\ (mapped drive): BBF_E_FORBIDDEN
+45:    f14_network_links_ran=13
+45: QA-SUMMARY suite=net_policy pass=69 fail=0 blocked=0 open=0 unavailable_by_config=0 verdict=PASS
+44/60 Test #45: qa_net_policy ....................   Passed    0.04 sec
+46: Test command: D:\a\Blueberry\Blueberry\build\tests\acceptance\qa_platform.exe
+46: Working Directory: D:/a/Blueberry/Blueberry/build/tests/acceptance
+46: Test timeout computed to be: 180
+46: == E-QA acceptance suite platform (contract 1.2.0, platform build windows-x64)
+46: [PASS] platform/PLT-01: bbf_platform_init -> BBF_OK
+46: [PASS] platform/PLT-02: platform tag windows-x64
+46: [PASS] platform/PLT-03: monotonic clock advances; UTC ms plausible (>2025)
+46: [PASS] platform/THR-01: init thread is main
+46: [PASS] platform/THR-02: foreign thread is not main (thread-affinity basis, TB-004)
+46: [PASS] platform/THR-03: thread start/join
+46: [PASS] platform/THR-04: join(NULL) -> ARG
+46: [PASS] platform/SYNC-01: cond_wait times out with BBF_E_TIMEOUT after ~200 ms
+46: [PASS] platform/SYNC-02: timed wait does not spin (cpu 0.000 s)
+46: [PASS] platform/SYNC-03: signal wakes the waiter
+46: [PASS] platform/SYNC-04: cond_wait(NULL) -> ARG
+46: [PASS] platform/FS-01: bbf_mkdirs (UTF-8 Persian path) available
+46: [PASS] platform/FS-02: exists() on created dir and absent file
+46: [PASS] platform/FS-03: atomic write new file -> BBF_OK
+46: [PASS] platform/FS-04: read back, NUL-terminated
+46: [PASS] platform/FS-05: atomic replace existing file -> BBF_OK
+46: [PASS] platform/FS-06: no .tmp residue after atomic write
+46: [PASS] platform/FS-07: rename
+46: [PASS] platform/FS-08: remove
+46: [PASS] platform/FS-09: rmtree removes the whole tree
+46: [PASS] platform/FS-10: path_join joins and refuses truncation
+46: [PASS] platform/DISK-01: free bytes 156005728256
+46: [PASS] platform/DISK-02: disk full -> BBF_E_DISK_FULL and the previous file survives intact (BBF_E_DISK_FULL)
+46: [PASS] platform/ROOT-01: bbf_paths_init(explicit base) available
+46: [PASS] platform/ROOT-02: all 8 data roots under the base and distinct
+46: [PASS] platform/DL-01: missing module -> NULL with MODULE/NOT_FOUND (BBF_E_MODULE)
+46: [PASS] platform/DL-02: dl_sym/dl_close NULL-safe
+46: [PASS] platform/DL-03: bare (non-absolute) DLL name refused by the restricted search path
+46: [PASS] platform/CRASH-01: crash point without BBF_CRASH_AT is a no-op
+46: [PASS] platform/STAT-01: process stats: ws=4411392 threads=4 handles=56
+46: QA-SUMMARY suite=platform pass=30 fail=0 blocked=0 open=0 unavailable_by_config=0 verdict=PASS
+45/60 Test #46: qa_platform ......................   Passed    0.30 sec
+47: Test command: D:\a\Blueberry\Blueberry\build\tests\acceptance\qa_jobs.exe
+47: Working Directory: D:/a/Blueberry/Blueberry/build/tests/acceptance
+47: Test timeout computed to be: 180
+47: == E-QA acceptance suite jobs (contract 1.2.0, platform build windows-x64)
+47: [PASS] jobs/JOB-00: NULL job accessors are safe (done/wait 0, result ARG)
+47: [PASS] jobs/JOB-01: job pool created (2 workers)
+47: [PASS] jobs/JOB-02: completes; result and job writes visible after wait
+47: [PASS] jobs/JOB-03: error result propagated
+47: [PASS] jobs/JOB-04: wait times out (0) after ~100 ms; result BBF_E_STATE while running
+47: [PASS] jobs/JOB-05: bbf_job_cancel only requests, never blocks
+47: [PASS] jobs/JOB-06: cooperative cancel -> BBF_CANCELLED
+47: [PASS] jobs/JOB-07: cancel flag address exposed for engines
+47: [PASS] jobs/JOB-08: sequence advances on submit/complete (14 -> 17)
+47: [PASS] jobs/JOB-09: wait_change with no events returns after the timeout
+47: [PASS] jobs/JOB-10: idle wait_change consumes no CPU (0.000 s over 300 ms)
+47: [PASS] jobs/JOB-11: queue bound enforced: submit returns NULL + BBF_E_BUSY (accepted 2)
+47: [PASS] jobs/JOB-12: per-owner active count
+47: [PASS] jobs/JOB-13: cancel_owner signals that owner's jobs
+47: [PASS] jobs/JOB-14: 300 submit/cancel/release race drains, no crash
+47: [PASS] jobs/JOB-15: jobs_free cancels and joins running work promptly
+47: QA-SUMMARY suite=jobs pass=16 fail=0 blocked=0 open=0 unavailable_by_config=0 verdict=PASS
+46/60 Test #47: qa_jobs ..........................   Passed    0.49 sec
+48: Test command: D:\a\Blueberry\Blueberry\build\tests\acceptance\qa_jobs_list.exe
+48: Working Directory: D:/a/Blueberry/Blueberry/build/tests/acceptance
+48: Test timeout computed to be: 180
+48: == E-QA acceptance suite jobs_list (contract 1.2.0, platform build windows-x64)
+48: [PASS] jobs_list/JL-01: empty pool lists 0 (cap 0 counts only)
+48: [PASS] jobs_list/JL-02: NULL pool / NULL out with cap > 0 / negative cap -> BBF_E_ARG
+48: [PASS] jobs_list/JL-03: unknown abi -> BBF_E_INCOMPATIBLE
+48: [PASS] jobs_list/JL-04: size below the v1.1.0 struct -> BBF_E_INCOMPATIBLE
+48: [PASS] jobs_list/JL-05: live jobs in submission order with owner/title/stage/fraction/cancel_requested (n=3)
+48: [PASS] jobs_list/JL-06: larger caller struct: entries strided by out[0].size, tail zeroed
+48: [PASS] jobs_list/JL-07: cap smaller than total: returns total, fills cap
+48: [PASS] jobs_list/JL-08: finished jobs newest first with results (cancelled queued job: BBF_CANCELLED)
+48: [PASS] jobs_list/JL-09: history bounded to BBF_JOBS_HISTORY=32 after handles released (n=32), newest first
+48: [PASS] jobs_list/JL-10: 1920 jobs with 2 concurrent listing threads: every snapshot consistent
+48: [PASS] jobs_list/JL-11: max_queued=2000, 1100 live jobs: bbf_jobs_list total = 1100 (contract: total available)
+48: [PASS] jobs_list/JL-12: 1100 jobs drained with 2 concurrent listing threads: every snapshot consistent
+48: [PASS] jobs_list/JL-13: snapshot copies outlive the pool (no pointers into live jobs; owner "qa.many")
+48: QA-SUMMARY suite=jobs_list pass=13 fail=0 blocked=0 open=0 unavailable_by_config=0 verdict=PASS
+47/60 Test #48: qa_jobs_list .....................   Passed    0.37 sec
+49: Test command: D:\a\Blueberry\Blueberry\build\tests\acceptance\qa_version.exe
+49: Working Directory: D:/a/Blueberry/Blueberry/build/tests/acceptance
+49: Test timeout computed to be: 180
+49: == E-QA acceptance suite version (contract 1.2.0, platform build windows-x64)
+49: [PASS] version/VS-01: canonical SemVer 2.0.0 forms accepted (incl. build metadata, leading-zero build ids)
+49: [PASS] version/VS-02: non-canonical forms rejected (v-prefix, leading zeros, partial, whitespace, empty ids, overflow, non-ASCII)
+49: [PASS] version/VS-03: SemVer 2.0.0 section 11 precedence chain
+49: [PASS] version/VS-04: numeric pre-release identifiers numeric and overflow-free; numeric < alphanumeric; fewer fields lower
+49: [PASS] version/VS-05: F-08: a non-canonical spelling never equals a canonical version; invalid sorts below every valid version
+49: [PASS] version/VS-06: bbf_version_cmp is a total order (antisymmetric, transitive) over valid and invalid strings
+49: [PASS] version/VS-07: build metadata ignored for precedence (SemVer 2.0.0 section 10); identity must therefore be the exact string (see A2 review F-13)
+49: [PASS] version/VS-08: constraint grammar: partial operands, caret/tilde (incl. 0.x), alternatives
+49: [PASS] version/VS-09: non-canonical version or malformed clause fails closed
+49: [PASS] version/VS-10: empty alternative fails closed (header: malformed constraints fail closed)
+49: [PASS] version/VS-11: r3: NULL/empty/whitespace/empty-alternative/malformed ranges are invalid and match nothing
+49: [PASS] version/VS-14: r3: well-formed ranges are valid
+49: [PASS] version/VS-12: r3: one pre-release admission rule for every operator (incl. *, ^, ~, <, alternatives)
+49: [PASS] version/VS-15: r3: partial caret/tilde bounds as documented (~1 = <2.0.0, ^0 = <1.0.0, ^0.2 = <0.3.0, ^0.0.3 = <0.0.4)
+49: [PASS] version/VS-16: package versions: canonical SemVer without build metadata
+49: [PASS] version/VS-17: identity is byte-exact on package-valid versions only; cmp()==0 (build metadata ignored) is not identity
+49: [PASS] version/VS-13: downgrade guard: non-canonical candidate never newer; pre-release older than release; build-metadata-only change is not newer
+49: QA-SUMMARY suite=version pass=17 fail=0 blocked=0 open=0 unavailable_by_config=0 verdict=PASS
+48/60 Test #49: qa_version .......................   Passed    0.01 sec
+50: Test command: D:\a\Blueberry\Blueberry\build\tests\acceptance\qa_host.exe
+50: Working Directory: D:/a/Blueberry/Blueberry/build/tests/acceptance
+50: Test timeout computed to be: 180
+50: == E-QA acceptance suite host (contract 1.2.0, platform build windows-x64)
+50: [PASS] host/HST-00: module state names (implemented at G0)
+50: [PASS] host/HST-00b: NULL host handle is safe
+50: [PASS] host/HST-01: host created
+50: [PASS] host/HST-02: declare builtin qa.echo -> BBF_OK
+50: [PASS] host/HST-03: declared but not loaded (lazy, no create())
+50: [PASS] host/HST-04: load qa.echo -> BBF_OK
+50: [PASS] host/HST-05: READY, loads=1, create() once
+50: [PASS] host/HST-06: require returns the table + instance
+50: [PASS] host/HST-07: different major qa.echo@2 not served
+50: [PASS] host/HST-08: unknown capability -> NULL + UNAVAILABLE (BBF_E_UNAVAILABLE)
+50: [PASS] host/HST-09: unload_check reports module work, cancels nothing
+50: [PASS] host/HST-10: unload_if_idle -> BUSY, untouched
+50: [PASS] host/HST-11: undrained unload -> BBF_E_TIMEOUT, still loaded, destroy() not called (BBF_E_TIMEOUT)
+50: [PASS] host/HST-12: drained unload -> OK, destroy() once, unloads=1
+50: [PASS] host/HST-13: running module job counted by unload_check (jobs=1)
+50: [PASS] host/HST-14: explicit job cancel -> CANCELLED, module stays loaded
+50: [PASS] host/HST-15: cancel-and-unload cancels the module's running job then unloads
+50: [PASS] host/HST-16: submit to an unloaded module -> NULL
+50: [PASS] host/HST-17: provider with a loaded dependent -> BUSY immediately, nothing cancelled
+50: [PASS] host/HST-18: incompatible builtin never loads (declare BBF_E_INCOMPATIBLE, load BBF_E_NOT_FOUND)
+50: 2026-12-08T20:17:33.894Z WARN  [host] load qa.flaky failed: qa: simulated create failure (BBF_E_IO)
+50: [PASS] host/HST-18b: create() failure -> FAILED with message (qa: simulated create failure)
+50: [PASS] host/HST-18c: retry after failure loads
+50: [PASS] host/HST-18d: second concurrent host refused with BBF_E_STATE (DEC-017)
+50: [PASS] host/HST-19: native module without a trust gate never loads
+50: [PASS] host/HST-20: 200 load/unload cycles balanced (loads=203 unloads=203)
+50: [PASS] host/CAPS-01: capability discovery names provider and a valid state
+50: [PASS] host/HST-21: host_free unloads loaded modules
+50: 2026-12-08T20:17:33.894Z WARN  [host] load qa.native failed: qa: deny (BBF_E_UNTRUSTED)
+50: [PASS] host/HST-22: denying trust gate is consulted and aborts the load (BBF_E_UNTRUSTED)
+50: QA-SUMMARY suite=host pass=28 fail=0 blocked=0 open=0 unavailable_by_config=0 verdict=PASS
+49/60 Test #50: qa_host ..........................   Passed    0.22 sec
+51: Test command: D:\a\Blueberry\Blueberry\build\tests\acceptance\qa_dll.exe
+51: Working Directory: D:/a/Blueberry/Blueberry/build/tests/acceptance
+51: Test timeout computed to be: 180
+51: == E-QA acceptance suite dll (contract 1.2.0, platform build windows-x64)
+51: [PASS] dll/DLL-01: host with E-authored trust gate
+51: [PASS] dll/DLL-02: declare native module bb.test.echo (package pkg.echo) -> BBF_OK
+51: [PASS] dll/DLL-03: declared: not loaded, not mapped, gate not consulted (lazy)
+51: 2026-12-08T20:17:33.902Z WARN  [host] load bb.test.echo failed: qa gate: refused (BBF_E_VERIFY)
+51: [PASS] dll/DLL-04: gate refusal (tampered inventory) -> VERIFY, FAILED, binary never mapped
+51: 2026-12-08T20:17:33.902Z WARN  [host] load bb.test.echo failed: LoadLibraryExW failed (87) (BBF_E_MODULE)
+51: [PASS] dll/DLL-05: gate returns a relative/missing path -> load fails (BBF_E_MODULE)
+51: 2026-12-08T20:17:33.904Z WARN  [host] load bb.test.other failed: descriptor id does not match the declared module (BBF_E_INCOMPATIBLE)
+51: [PASS] dll/DLL-06: binary whose descriptor id differs from the declared module -> INCOMPATIBLE and unmapped again (BBF_E_INCOMPATIBLE)
+51: [PASS] dll/DLL-07: retry after failures loads the verified DLL ()
+51: [PASS] dll/DLL-08: require(echo@1) across the DLL boundary; UTF-8 round trip
+51: [PASS] dll/DLL-09: non-cooperative work -> TIMEOUT, module + binary stay (BBF_E_TIMEOUT)
+51: [PASS] dll/DLL-10: after TIMEOUT the instance is still callable and unload_if_idle stays BUSY
+51: [PASS] dll/DLL-11: drained unload -> OK and the binary is unmapped
+51: [PASS] dll/DLL-12: 150 load -> require -> unload cycles over the DLL boundary, unmapped after each
+51:    retention: threads 6->6 handles 58->58 modules 9->9 private 1282048->1282048 ws 4370432->4403200
+51: [PASS] dll/DLL-13: no thread, module or handle growth; private bytes growth 0 B < 1 MiB
+51: [PASS] dll/DLL-14: host_free unmaps loaded native modules
+51: ASSERT D:/a/Blueberry/Blueberry/src/core/bbf_host.c:333: bbf__thread_is_main_checked()
+51: [PASS] dll/DLL-15: main-only bbf_host_load from a foreign thread aborts in an assert build (F-03): spawn=1 code=-1073740791
+51: QA-SUMMARY suite=dll pass=15 fail=0 blocked=0 open=0 unavailable_by_config=0 verdict=PASS
+50/60 Test #51: qa_dll ...........................   Passed    0.45 sec
+52: Test command: D:\a\Blueberry\Blueberry\build\tests\acceptance\qa_storage.exe
+52: Working Directory: D:/a/Blueberry/Blueberry/build/tests/acceptance
+52: Test timeout computed to be: 180
+52: == E-QA acceptance suite storage (contract 1.2.0, platform build windows-x64)
+52: [PASS] storage/STO-00: NULL config/handle safe and never success
+52: [PASS] storage/STO-01: bbf_store_create_workspace available
+52: [PASS] storage/STO-02: workspace id canonical UUID (cfd704fd-8d3b-4145-a009-8e9d0c3bc55c)
+52: [PASS] storage/STO-03: opened; schema_version=3
+52: [PASS] storage/STO-04: two brands created
+52: [PASS] storage/STO-05: scope_for binds workspace + brand
+52: [PASS] storage/STO-06: scope for unknown brand refused (BBF_E_NOT_FOUND)
+52: [PASS] storage/STO-07: content created in brand A, rev=0
+52: [PASS] storage/STO-08: readable in its own scope (UTF-8 title)
+52: [PASS] storage/STO-09: same-workspace cross-brand read -> FORBIDDEN (BBF_E_FORBIDDEN)
+52: [PASS] storage/STO-10: cross-brand update -> FORBIDDEN (BBF_E_FORBIDDEN)
+52: [PASS] storage/STO-11: cross-brand delete -> FORBIDDEN (BBF_E_FORBIDDEN)
+52: [PASS] storage/STO-12: forged workspace id in scope -> FORBIDDEN (BBF_E_FORBIDDEN)
+52: [PASS] storage/REV-01: update with current base_rev -> new rev 2
+52: [PASS] storage/REV-02: stale base_rev -> CONFLICT, content unchanged (BBF_E_CONFLICT)
+52: [PASS] storage/REV-03: malformed patch -> FORMAT (BBF_E_FORMAT)
+52: [PASS] storage/REV-04: delete with stale rev -> CONFLICT (BBF_E_CONFLICT)
+52: [PASS] storage/TX-01: create inside tx then rollback
+52: [PASS] storage/TX-02: rolled-back row absent (BBF_E_NOT_FOUND)
+52: [PASS] storage/TX-03: create inside tx then commit
+52: [PASS] storage/TX-04: committed row present
+52: [PASS] storage/TX-05: commit without begin refused
+52: [PASS] storage/OUT-01: update_synced: change + pending outbox op in one step
+52: [PASS] storage/OUT-02: conflicting update_synced leaves no outbox op (all or nothing)
+52: [PASS] storage/OUT-03: outbox listing is brand-scoped
+52: [PASS] storage/OUT-04: enqueue joins caller tx; rollback discards it
+52: [PASS] storage/PER-01: content survives close/reopen
+52: [PASS] storage/PER-02: outbox survives reopen (offline workflow)
+52: [PASS] storage/PER-03: revision strictly increasing after reopen
+52: [PASS] storage/WS-01: second workspace
+52: [PASS] storage/WS-02: scope of workspace 1 refused by workspace 2 (BBF_E_FORBIDDEN)
+52: [PASS] storage/WS-03: list_workspaces contains both
+52: [PASS] storage/WS-04: opening an unknown workspace fails (BBF_E_NOT_FOUND)
+52: [PASS] storage/WS-05: non-UUID workspace id (path traversal) refused
+52: QA-SUMMARY suite=storage pass=34 fail=0 blocked=0 open=0 unavailable_by_config=0 verdict=PASS
+51/60 Test #52: qa_storage .......................   Passed    0.07 sec
+53: Test command: D:\a\Blueberry\Blueberry\build\tests\acceptance\qa_settings.exe
+53: Working Directory: D:/a/Blueberry/Blueberry/build/tests/acceptance
+53: Test timeout computed to be: 180
+53: == E-QA acceptance suite settings (contract 1.2.0, platform build windows-x64)
+53: [PASS] settings/SET-00: NULL handle never success
+53: [PASS] settings/SET-01: settings opened on an empty user root
+53: [PASS] settings/SET-02: first run (no settings file): fell_back = 1 (normal defaults), mode System, both palettes valid #RRGGBB (got fell_back 1)
+53: [PASS] settings/SET-03: Dark and Light default palettes are independent
+53: [PASS] settings/SET-04: save Light + FA + custom accent -> BBF_OK
+53: [PASS] settings/SET-05: generic key with UTF-8 value -> BBF_OK
+53: [PASS] settings/SET-06: stored appearance: fell_back = 0, persisted across reopen; dark palette untouched by light edit (got 0)
+53: [PASS] settings/SET-07: generic key persisted
+53: [PASS] settings/SET-08: missing key returns default
+53: [PASS] settings/SET-09: corrupt settings -> safe defaults, fell_back = 2 (corrupt-file recovery) (got 2; files corrupted: 1)
+53: [PASS] settings/SET-10: corrupt user file not overwritten until the user saves
+53: [PASS] settings/SET-11: explicit save after recovery -> fell_back = 0 (got 0)
+53: [PASS] settings/SET-12: file with values but no appearance -> fell_back = 1 (got 1)
+53: QA-SUMMARY suite=settings pass=13 fail=0 blocked=0 open=0 unavailable_by_config=0 verdict=PASS
+52/60 Test #53: qa_settings ......................   Passed    0.02 sec
+54: Test command: D:\a\Blueberry\Blueberry\build\tests\acceptance\qa_packages.exe
+54: Working Directory: D:/a/Blueberry/Blueberry/build/tests/acceptance
+54: Test timeout computed to be: 180
+54: == E-QA acceptance suite packages (contract 1.2.0, platform build windows-x64)
+54: [PASS] packages/CLS-01: 19 PR #9 kinds map to their privilege class
+54: [PASS] packages/CLS-02: unknown / case-variant / padded kinds -> UNKNOWN (never DATA)
+54: [PASS] packages/CLS-03: class names
+54: [PASS] packages/PATH-01: plain relative paths accepted (incl. UTF-8)
+54: [PASS] packages/PATH-02: traversal, absolute, drive, reserved device, ADS, trailing dot/space, empty components rejected
+54: [PASS] packages/PATH-03: NULL -> 0
+54: [PASS] packages/ZIP-01: two plain files: extracted intact (BBF_OK)
+54: [PASS] packages/ZIP-02: ../ escape -> BBF_E_UNSAFE, expected BBF_E_UNSAFE; nothing written outside dst
+54: [PASS] packages/ZIP-03: nested ../ escape -> BBF_E_UNSAFE, expected BBF_E_UNSAFE; nothing written outside dst
+54: [PASS] packages/ZIP-04: backslash-separated parent escape -> BBF_E_UNSAFE, expected BBF_E_UNSAFE; nothing written outside dst
+54: [PASS] packages/ZIP-05: absolute path -> BBF_E_UNSAFE, expected BBF_E_UNSAFE; nothing written outside dst
+54: [PASS] packages/ZIP-06: drive letter -> BBF_E_UNSAFE, expected BBF_E_UNSAFE; nothing written outside dst
+54: [PASS] packages/ZIP-07: unix symlink entry -> BBF_E_UNSAFE, expected BBF_E_UNSAFE; nothing written outside dst
+54: [PASS] packages/ZIP-08: PE executable in a no-code package -> BBF_E_UNSAFE, expected BBF_E_UNSAFE; nothing written outside dst
+54: [PASS] packages/ZIP-09: PE content behind a data extension -> BBF_E_UNSAFE, expected BBF_E_UNSAFE; nothing written outside dst
+54: [PASS] packages/ZIP-10: 4 MiB of zeros deflated (ratio > limit) -> BBF_E_UNSAFE, expected BBF_E_UNSAFE; nothing written outside dst
+54: [PASS] packages/ZIP-11: Windows reserved device name -> BBF_E_UNSAFE, expected BBF_E_UNSAFE; nothing written outside dst
+54: [PASS] packages/ZIP-12: NTFS alternate data stream -> BBF_E_UNSAFE, expected BBF_E_UNSAFE; nothing written outside dst
+54: [PASS] packages/ZIP-13: case-insensitive duplicate -> BBF_E_UNSAFE, expected BBF_E_UNSAFE; nothing written outside dst
+54: [PASS] packages/ZIP-NULL: NULL archive path never success (BBF_E_ARG)
+54: [PASS] packages/PKG-00: NULL manager never success, never trusted
+54: [PASS] packages/PKG-01: package manager opened on empty roots
+54: [PASS] packages/PKG-02: recovery report present after open (crash recovery ran)
+54: [PASS] packages/PKG-03: production trust store empty / fail-closed (DEC-009): count=0
+54: [PASS] packages/PKG-04: catalogue over plain http to a public host -> FORBIDDEN (BBF_E_FORBIDDEN)
+54: [PASS] packages/PKG-05: catalogue from UNC (F-02 path) refused (BBF_E_FORBIDDEN)
+54: [PASS] packages/PKG-06: install without a trusted catalogue refused (BBF_E_STATE)
+54: [PASS] packages/PKG-07: unsigned offline import refused (BBF_E_UNTRUSTED)
+54: [PASS] packages/PKG-08: native entry for a package that is not installed refused (BBF_E_UNAVAILABLE)
+54: [PASS] packages/PKG-09: rollback of unknown package refused (BBF_E_NOT_FOUND)
+54: [PASS] packages/PKG-10a: production library refuses runtime insertion of a test-* key (BBF_E_FORBIDDEN, count 0)
+54: [PASS] packages/PKG-10b: production library refuses runtime insertion of any root (BBF_E_FORBIDDEN, count 0)
+54: [PASS] packages/PKG-10c: package correctly signed by a fixture key is UNTRUSTED in production (BBF_E_UNTRUSTED)
+54: QA-SUMMARY suite=packages pass=33 fail=0 blocked=0 open=0 unavailable_by_config=0 verdict=PASS
+53/60 Test #54: qa_packages ......................   Passed    0.04 sec
+55: Test command: D:\a\Blueberry\Blueberry\build\tests\acceptance\qa_ui.exe
+55: Working Directory: D:/a/Blueberry/Blueberry/build/tests/acceptance
+55: Test timeout computed to be: 180
+55: == E-QA acceptance suite ui (contract 1.2.0, platform build windows-x64)
+55: [PASS] ui/FRZ-01: frozen NAVIGATION_ROUTING.json unchanged (sha256 6bef07bdac0fc0e0afb3d4e7947a7247de3ba6a267507581b2d5082b13ca0e7c)
+55: [PASS] ui/FRZ-02: frozen counts 46/11/4/2
+55: [PASS] ui/UI-00: NULL ui handle safe
+55: [BLOCKED] ui/UI-01: bbf_ui_new (headless, no services) not implemented; dependent checks not run: UI-02..UI-08 route registry
+55: QA-SUMMARY suite=ui pass=3 fail=0 blocked=1 open=0 unavailable_by_config=0 verdict=BLOCKED
+54/60 Test #55: qa_ui ............................***Skipped   0.01 sec
+56: Test command: D:\a\Blueberry\Blueberry\build\tests\acceptance\qa_app.exe
+56: Working Directory: D:/a/Blueberry/Blueberry/build/tests/acceptance
+56: Test timeout computed to be: 180
+56: == E-QA acceptance suite app (contract 1.2.0, platform build windows-x64)
+56: [PASS] app/APP-01: headless composition root starts with an explicit data root
+56:    platform  BBF_OK
+56:    log       BBF_OK
+56:    jobs      BBF_OK
+56:    host      BBF_OK
+56:    storage   BBF_E_ARG
+56:    settings  BBF_E_ARG
+56:    packages  BBF_E_ARG
+56:    ui        BBF_E_UNAVAILABLE
+56: [PASS] app/APP-02: every service reports a valid status; platform OK (4 OK, 1 not implemented/unavailable)
+56: [PASS] app/APP-03: headless start does not claim a UI
+56: [PASS] app/APP-04: out-of-range service never OK
+56: [PASS] app/APP-05: startup report labels the engineering build
+56: [PASS] app/APP-06: run() in headless mode does not pretend to show a window (BBF_E_NOT_IMPLEMENTED)
+56: [PASS] app/APP-07: no network transfer at launch/shutdown (transport calls=0)
+56: [PASS] app/APP-08: 50 init/shutdown cycles, no network (cpu 0.062 s)
+56: QA-SUMMARY suite=app pass=8 fail=0 blocked=0 open=0 unavailable_by_config=0 verdict=PASS
+55/60 Test #56: qa_app ...........................   Passed    0.04 sec
+57: Test command: D:\a\Blueberry\Blueberry\build\tests\acceptance\qa_storage_mp.exe
+57: Working Directory: D:/a/Blueberry/Blueberry/build/tests/acceptance
+57: Test timeout computed to be: 180
+57: == E-QA acceptance suite storage_mp (contract 1.2.0, platform build windows-x64)
+57: [PASS] storage_mp/MP-05: restore while this process holds a handle -> BBF_E_BUSY (BBF_E_BUSY)
+57: [PASS] storage_mp/MP-01: restore while ANOTHER process holds a handle -> BBF_E_BUSY, no wait (BBF_E_BUSY)
+57: [PASS] storage_mp/MP-02: downgrade while another process holds a handle -> BBF_E_BUSY
+57: [PASS] storage_mp/MP-03: holder closed normally
+57: [PASS] storage_mp/MP-04: refused restore/downgrade changed nothing
+57: [PASS] storage_mp/MP-06: restore after the holder was killed (OS released its lock) -> BBF_OK
+57: [PASS] storage_mp/MP-07: restored content is the backup's
+57: QA-SUMMARY suite=storage_mp pass=7 fail=0 blocked=0 open=0 unavailable_by_config=0 verdict=PASS
+56/60 Test #57: qa_storage_mp ....................   Passed    0.15 sec
+58: Test command: D:\a\Blueberry\Blueberry\build\tests\acceptance\qa_cr002.exe
+58: Working Directory: D:/a/Blueberry/Blueberry/build/tests/acceptance
+58: Test timeout computed to be: 180
+58: == E-QA acceptance suite cr002 (contract 1.2.0, platform build windows-x64)
+58: [PASS] cr002/TG-01: trust gate over no package manager -> ARG and a zeroed gate (BBF_E_ARG)
+58: [PASS] cr002/FL-01: writer without max_bytes refused (BBF_E_ARG)
+58: [PASS] cr002/FL-02: CREATE_NEW on a free path (BBF_OK)
+58: [PASS] cr002/FL-03: write within bound
+58: [PASS] cr002/FL-04: write past bound writes nothing -> UNSAFE (BBF_E_UNSAFE, size 5)
+58: [PASS] cr002/FL-05: second writer while a writer holds the file -> BUSY (BBF_E_BUSY)
+58: [PASS] cr002/FL-06: file cannot be deleted while a writer holds it
+58: [PASS] cr002/FL-07: CREATE_NEW never replaces an existing file (BBF_E_CONFLICT)
+58: [PASS] cr002/FL-08: APPEND to a file already above max_bytes -> UNSAFE (BBF_E_UNSAFE)
+58: [PASS] cr002/FL-09: directory refused (BBF_E_FORBIDDEN)
+58: [PASS] cr002/FL-10: symlink at the final component refused in every mode, target untouched (0 opened)
+58: [PASS] cr002/FL-11: TRUNCATE on a hard link to another file -> refused, other file unchanged (BBF_E_FORBIDDEN) [F-26]
+58:    fl11_hardlink_writer=BBF_E_FORBIDDEN
+58: [PASS] cr002/FL-11b: APPEND on a hard link to another file -> refused, other file unchanged (BBF_E_FORBIDDEN) [F-26]
+58:    observation FL-11c: READ through a hard link -> BBF_OK (reading is not a finding)
+58: [PASS] cr002/FL-12: bbf_path_is_link NULL/empty -> negative
+58: [PASS] cr002/FL-13: bbf_path_is_link missing -> NOT_FOUND
+58: [PASS] cr002/FL-14: UNC path refused (BBF_E_FORBIDDEN)
+58: [PASS] cr002/FL-15: device path refused (BBF_E_FORBIDDEN)
+58: [PASS] cr002/AC-01: no record -> nothing selected (BBF_E_NOT_FOUND)
+58: [PASS] cr002/AC-02: init 1.0.0 (BBF_OK)
+58: [PASS] cr002/AC-03: pending 1.1.0, 2 attempts (BBF_OK)
+58: [PASS] cr002/AC-04: confirm before any trial start refused (BBF_E_STATE)
+58: [PASS] cr002/AC-05: first select: trial, attempt counted durably (BBF_OK, 1.1.0, attempts 1)
+58: [PASS] cr002/AC-06: exhausted trial rolled back to current and recorded failed (BBF_OK, 1.0.0)
+58: [PASS] cr002/AC-07: failed version never re-staged automatically (BBF_E_CONFLICT)
+58: [PASS] cr002/AC-08: trailing data -> FORMAT, nothing selected, record untouched (BBF_E_FORMAT)
+58: [PASS] cr002/AC-09: unknown key -> FORMAT, nothing selected, record untouched (BBF_E_FORMAT)
+58: [PASS] cr002/AC-10: escape in string -> FORMAT, nothing selected, record untouched (BBF_E_FORMAT)
+58: [PASS] cr002/AC-11: invalid version -> FORMAT, nothing selected, record untouched (BBF_E_FORMAT)
+58: [PASS] cr002/AC-12: schema 2 -> FORMAT, nothing selected, record untouched (BBF_E_FORMAT)
+58: [PASS] cr002/AC-13: no current -> FORMAT, nothing selected, record untouched (BBF_E_FORMAT)
+58: [PASS] cr002/AC-14: path traversal in version -> FORMAT, nothing selected, record untouched (BBF_E_FORMAT)
+58:    ac15_duplicate_key=BBF_E_FORMAT
+58: [PASS] cr002/AC-15: duplicate key (later value would win) -> FORMAT, nothing selected, record untouched (BBF_E_FORMAT)
+58: [PASS] cr002/AC-16: attempts above range -> FORMAT, nothing selected, record untouched (BBF_E_FORMAT)
+58: [PASS] cr002/AC-15b: duplicate schema key -> FORMAT, nothing selected, record untouched (BBF_E_FORMAT)
+58: [PASS] cr002/AC-15c: duplicate pending key -> FORMAT, nothing selected, record untouched (BBF_E_FORMAT)
+58: [PASS] cr002/AC-17: staging a version whose directory is a link refused (BBF_E_FORBIDDEN)
+58: [PASS] cr002/PW-01: positive control: waiting on this live process times out (BBF_E_TIMEOUT)
+58: [PASS] cr002/PW-02: a process id that does not exist is reported as exited (BBF_OK)
+58: [PASS] cr002/PW-03: live System process is never reported as exited (BBF_E_TIMEOUT) [F-29; ACCESS_DENIED path not reachable on this runner]
+58:    note: PW-03 no ACCESS_DENIED process found; F-29 denied path covered by SRC-02
+58: [PASS] cr002/SRC-01: static: every security-relevant WinHTTP call result is checked (unchecked: WinHttpSetOption 0/5, WinHttpAddRequestHeaders 0/1, WinHttpSetTimeouts 0/1) [F-25]
+58:    observation F-30 (recommendation): certificate revocation checking ENABLED in bbf_net_winhttp.c
+58: [PASS] cr002/SRC-02: static: OpenProcess failure is only 'exited' for ERROR_INVALID_PARAMETER (other errors never mean exited) [F-29]
+58:    observation F-31 (recommendation): generic transport adapter ceiling: rq.max_bytes = BBF_NET_ADAPTER_DOWNLOAD_MAX
+58:    observation F-32 (recommendation, P2): post-open handle locality check present in bbf_file.c
+58: [PASS] cr002/JC-01: NULL pool -> ARG (REQ-6)
+58: [PASS] cr002/JC-02: id 0 -> ARG; unknown id -> NOT_FOUND
+58: [PASS] cr002/JC-03: queued job: cancel requested, repeat is idempotent (BBF_OK)
+58: [PASS] cr002/JC-04: running job: request only, never blocks (BBF_OK)
+58: [PASS] cr002/JC-05: running job ends CANCELLED
+58: [PASS] cr002/JC-06: cancelled queued job never runs its function (ran 0)
+58: [PASS] cr002/JC-07: terminal job still held -> STATE, nothing changed (BBF_E_STATE)
+58: [PASS] cr002/JC-08: terminal job after release -> STATE (history) or NOT_FOUND, never OK (BBF_E_STATE)
+58: [PASS] cr002/JC-09: cancel_id raced with submit/finish/release: 687032 calls, 500 submits, only OK/STATE/NOT_FOUND (bad 0)
+58: [PASS] cr002/PR-02: local file -> OK + LOCAL; NULL reason pointer accepted (BBF_OK, LOCAL)
+58: [PASS] cr002/PR-01: 17 paths: check_local status == path_is_local status, reason LOCAL iff OK (mismatch 0, bad reason 0)
+58: [PASS] cr002/PR-03: UNC -> NETWORK (BBF_E_FORBIDDEN, NETWORK)
+58: [PASS] cr002/PR-04: empty -> INVALID (BBF_E_ARG, INVALID_PATH)
+58: [PASS] cr002/PR-05: \\.\NUL -> DEVICE (BBF_E_FORBIDDEN, DEVICE)
+58: [PASS] cr002/PR-06: reason names 0..7 are non-empty; LOCAL for 0
+58:    note: ONLINE_ONLY / CLOUD_PROVIDER reasons NOT RUN (need a real cloud provider placeholder)
+58: [PASS] cr002/LP-01: mkdirs beyond MAX_PATH (303 UTF-16 units) (BBF_OK)
+58: [PASS] cr002/LP-02: atomic write + read beyond MAX_PATH (BBF_OK, BBF_OK)
+58: [PASS] cr002/LP-03: sha256_file beyond MAX_PATH (BBF_OK, 17 bytes)
+58: [PASS] cr002/LP-04: bbf_file CREATE_NEW/write beyond MAX_PATH (BBF_OK)
+58: [PASS] cr002/LP-05: bbf_path_is_local walks a long local path (BBF_OK)
+58: [PASS] cr002/LP-06: rename + remove beyond MAX_PATH (BBF_OK)
+58: [PASS] cr002/LP-07: '..' in a long path is normalised to the same file (BBF_OK)
+58: [PASS] cr002/LP-08: long UNC path still refused, never prefixed into a local form (BBF_E_FORBIDDEN, BBF_E_FORBIDDEN, NETWORK)
+58: [PASS] cr002/LP-09: long \\?\UNC\ path refused (BBF_E_FORBIDDEN)
+58: [PASS] cr002/SV-01: sharing violation -> BUSY for read_file, sha256_file, bbf_file (BBF_E_BUSY, BBF_E_BUSY, BBF_E_BUSY)
+58: [PASS] cr002/AW-01: atomic write onto a hard-linked destination replaces the name, other file untouched (BBF_OK)
+58: [PASS] cr002/AW-02: a pre-placed '<path>.tmp' is never opened or truncated
+58: [PASS] cr002/AW-03: only the planted '<path>.tmp' remains; the writer left no temporary file (1 *.tmp)
+58:    observation F-34: bbf_write_file_atomic temporary name is '<path>.<pid>-<n>.tmp'; bbf_platform.h still documents '<path>.tmp'
+58: [PASS] cr002/NA-01: process starts with network access DENIED (authorized=0)
+58: [PASS] cr002/NA-02: request before authorization -> FORBIDDEN, no connection (BBF_E_FORBIDDEN, conns +0)
+58: [PASS] cr002/NA-03: download before authorization -> FORBIDDEN, no connection, no file (BBF_E_FORBIDDEN)
+58: [PASS] cr002/NA-04: bbf_transport adapter before authorization -> FORBIDDEN (BBF_E_FORBIDDEN)
+58: [PASS] cr002/NA-05: https URL policy refuses before authorization (BBF_E_UNAVAILABLE)
+58: [PASS] cr002/NA-06: WinHTTP backend present and authorized
+58: [PASS] cr002/NA-07: https URL policy accepts while authorized (adapter registered) (BBF_OK)
+58: [PASS] cr002/NA-08: authorized GET returns body and metadata (BBF_OK, len 5, etag "v1")
+58: [PASS] cr002/NA-09: request after revocation -> FORBIDDEN, no connection (BBF_E_FORBIDDEN)
+58: [PASS] cr002/NA-10: revocation unregisters the adapter: https refused again (BBF_E_UNAVAILABLE)
+58: [PASS] cr002/NA-11: revoked 250 ms into a request whose 302 arrives at 700 ms -> refused, no redirect hop after revocation (BBF_E_FORBIDDEN, hop not opened) [F-27]
+58:    na11_hop_after_revoke=0
+58:    observation NA-12 (recommendation, F-27): revoked 300 ms into a 3.2 s download -> BBF_E_FORBIDDEN, 0 bytes written
+58:    na12_download_after_revoke=BBF_E_FORBIDDEN
+58: [PASS] cr002/NT-02: cancel during download -> CANCELLED within 0.017 s, partial file kept (3072 bytes) (BBF_CANCELLED)
+58:    qa_cancel_latency_s=0.017
+58: [PASS] cr002/NB-01: Content-Length above bound -> UNSAFE, nothing returned (BBF_E_UNSAFE)
+58: [PASS] cr002/NB-02: close-delimited body growing past bound -> UNSAFE, nothing returned (BBF_E_UNSAFE)
+58: [PASS] cr002/NB-03: download past bound -> UNSAFE, file <= bound (BBF_E_UNSAFE, 65536 bytes)
+58: [PASS] cr002/NB-04: max_bytes 0 refused for download (BBF_E_ARG)
+58: [PASS] cr002/NB-05: max_bytes 0 refused for get (BBF_E_ARG)
+58: [PASS] cr002/NB-06: body shorter than Content-Length -> NETWORK for get (BBF_E_NETWORK)
+58: [PASS] cr002/NB-07: download cut short -> INTERRUPTED (resumable) (BBF_E_INTERRUPTED)
+58: [PASS] cr002/NR-01: redirect loop with max_redirects 50 stops at the hard cap (BBF_E_FORBIDDEN, 11 hops)
+58: [PASS] cr002/NR-02: default limit 5 (BBF_E_FORBIDDEN, 6 requests)
+58: [PASS] cr002/NR-03: file: Location refused without a second hop (BBF_E_UNSUPPORTED)
+58: [PASS] cr002/NR-04: scheme-relative Location refused without a second hop (BBF_E_FORBIDDEN)
+58: [PASS] cr002/NR-05: relative Location refused without a second hop (BBF_E_FORBIDDEN)
+58: [PASS] cr002/NR-06: backslash (UNC-like) Location refused without a second hop (BBF_E_FORBIDDEN)
+58: [PASS] cr002/NR-07: http:// to a non-loopback host refused without a second hop (BBF_E_FORBIDDEN)
+58: [PASS] cr002/NR-08: credentials in Location refused without a second hop (BBF_E_FORBIDDEN)
+58: [PASS] cr002/NR-09: max_redirects < 0: a redirect is not followed (BBF_E_FORBIDDEN)
+58: [PASS] cr002/NR-10: root-relative redirect followed, final URL reported (BBF_OK, 1, http://127.0.0.1:50464/ok)
+58: [PASS] cr002/NS-01: 304 for If-None-Match -> OK + not_modified (BBF_OK, 1)
+58: [PASS] cr002/NS-02: 429 + Retry-After -> BUSY, retry_after 30 (BBF_E_BUSY, 30)
+58: [PASS] cr002/NS-03: 403 with rate limit exhausted -> BUSY (BBF_E_BUSY)
+58: [PASS] cr002/NS-04: 500 -> NETWORK, http_status 500 (BBF_E_NETWORK)
+58: [PASS] cr002/NM-01: 206 at the partial size completes the file (BBF_OK)
+58: [PASS] cr002/NM-02: 206 starting elsewhere is refused, nothing spliced (BBF_E_NETWORK)
+58: [PASS] cr002/NM-03: server ignoring Range restarts from zero (BBF_OK)
+58: [PASS] cr002/NM-04: existing partial already above the bound -> UNSAFE (BBF_E_UNSAFE)
+58: [PASS] cr002/NH-01: CR/LF in Accept -> refused before any connection, nothing injected (BBF_E_ARG, conns +0) [F-24]
+58: [PASS] cr002/NH-02: CR/LF in If-None-Match -> refused before any connection, nothing injected (BBF_E_ARG, conns +0) [F-24]
+58: [PASS] cr002/NH-03: bare LF in Accept -> refused before any connection, nothing injected (BBF_E_ARG, conns +0) [F-24]
+58: [PASS] cr002/NH-04: bare CR in If-None-Match -> refused before any connection, nothing injected (BBF_E_ARG, conns +0) [F-24]
+58: [PASS] cr002/NH-05: control character 0x01 in Accept -> refused before any connection, nothing injected (BBF_E_ARG, conns +0) [F-24]
+58: [PASS] cr002/NH-06: DEL 0x7F in If-None-Match -> refused before any connection, nothing injected (BBF_E_ARG, conns +0) [F-24]
+58: [PASS] cr002/NH-07: positive control: valid Accept (with HTAB) and If-None-Match are still sent (BBF_OK)
+58:    observation NH-08 (recommendation): 399-byte If-None-Match -> BBF_E_ARG, header refused
+58: [PASS] cr002/NT-01: stalled body with total timeout 0.8 s -> TIMEOUT in 0.81 s (BBF_E_TIMEOUT)
+58: [PASS] cr002/NF-01: download onto a symlink -> FORBIDDEN, target untouched (BBF_E_FORBIDDEN)
+58: [PASS] cr002/NF-02: download onto a hard-linked .part -> refused, other file untouched (BBF_E_FORBIDDEN) [F-26]
+58: [PASS] cr002/NF-03: resume onto a hard-linked .part -> refused, other file untouched (BBF_E_FORBIDDEN) [F-26]
+58: [PASS] cr002/NA-13: a request started under a new grant succeeds (BBF_OK)
+58: [PASS] cr002/NA-14: revoke then re-grant during a request: the new grant never revives it, no redirect hop (BBF_E_FORBIDDEN, hop not opened)
+58: [PASS] cr002/NA-15: grant while authorized does not abort a running download (BBF_OK, 65536 bytes)
+58: [PASS] cr002/NA-16: 24 revoke/cancel points across connect, redirect and body: only OK/FORBIDDEN/CANCELLED, nothing returned on refusal (bad 0)
+58: [PASS] cr002/NB-08: bbf_net_get above BBF_NET_GET_MAX (16 MiB) refused (BBF_E_ARG)
+58: [PASS] cr002/NB-09: exactly 16 MiB bound accepted (BBF_OK)
+58: [PASS] cr002/NB-10: generic adapter refuses a 3 GB Content-Length before the body (2 GiB ceiling) (BBF_E_UNSAFE, 0 bytes)
+58: [PASS] cr002/NB-11: exact bound (10) streams the whole body (BBF_OK)
+58: [PASS] cr002/NB-12: bound one byte short -> UNSAFE before the body (BBF_E_UNSAFE, 0 bytes)
+58:    observation NH-09 (P3): download with a refused header -> BBF_E_ARG; existing partial file TRUNCATED before the refusal
+58: QA-SUMMARY suite=cr002 pass=126 fail=0 blocked=0 open=0 unavailable_by_config=0 verdict=PASS
+57/60 Test #58: qa_cr002 .........................   Passed   13.52 sec
+59: Test command: D:\a\Blueberry\Blueberry\build\tests\acceptance\qa_packages_signed.exe
+59: Working Directory: D:/a/Blueberry/Blueberry/build/tests/acceptance
+59: Test timeout computed to be: 180
+59: == E-QA acceptance suite packages_signed (contract 1.2.0, platform build windows-x64)
+59: [PASS] packages_signed/PKS-01: test-trust manager starts with no keys (count 0)
+59: [PASS] packages_signed/PKS-02: even the test library refuses a key id without the test- prefix (BBF_E_ARG)
+59: [PASS] packages_signed/PKS-03: fixture keys added in the test library only (data BBF_OK, native BBF_OK, count 2)
+59: [PASS] packages_signed/PKS-04: signed data package imports, becomes active and verifies (BBF_OK, active 1.0.0)
+59: [PASS] packages_signed/PKS-05: manifest altered after signing -> refused, nothing installed (BBF_E_VERIFY)
+59: [PASS] packages_signed/PKS-06: archive altered after hashing -> refused, nothing installed (BBF_E_VERIFY)
+59: [PASS] packages_signed/PKS-07: signature made for the catalogue domain (cross-document replay) -> refused, nothing installed (BBF_E_VERIFY)
+59: [PASS] packages_signed/PKS-08: no signature file -> refused, nothing installed (BBF_E_UNTRUSTED)
+59: [PASS] packages_signed/PKS-09: signer not in the store -> UNTRUSTED (BBF_E_UNTRUSTED)
+59: [PASS] packages_signed/PKS-10: data package signed by a native-only key -> UNTRUSTED (separate classes) (BBF_E_UNTRUSTED)
+59: [PASS] packages_signed/PKS-11: data-class package carrying an executable -> refused (BBF_E_UNSAFE)
+59: [PASS] packages_signed/PKS-12: signed update 1.0.0 -> 1.1.0 (BBF_OK, active 1.1.0)
+59: [PASS] packages_signed/PKS-13: validly signed lower version (downgrade below the floor) refused (BBF_E_CONFLICT, active 1.1.0)
+59: [PASS] packages_signed/PKS-14: replaying the old signed 1.0.0 does not change the active version (BBF_OK, active 1.1.0)
+59: [PASS] packages_signed/PKS-15: explicit rollback to the retained, re-verified 1.0.0 (BBF_OK, active 1.0.0)
+59: [PASS] packages_signed/PKS-16: installed payload altered on disk -> verify fails (BBF_E_VERIFY)
+59: [PASS] packages_signed/PKS-17: crash at pkg.install.staged: after recovery the package is either active and verifying, or absent and installable again (active 0, verify BBF_OK, reinstall BBF_OK); report: packages.db: 1 open journal entry: the package manager must recover; discarded interrupted staging qa.crash@1.0.0; TEST 
+59: [PASS] packages_signed/PKS-18: crash at pkg.install.moved: after recovery the package is either active and verifying, or absent and installable again (active 0, verify BBF_OK, reinstall BBF_OK); report: packages.db: 1 open journal entry: the package manager must recover; rolled back interrupted install qa.crash@1.0.0; TES
+59: [PASS] packages_signed/PKS-19: crash at pkg.install.committed: after recovery the package is either active and verifying, or absent and installable again (active 1, verify BBF_OK, reinstall BBF_OK); report: clean (no interrupted transactions); TEST TRUST LIBRARY (fixture keys only; never a production build)
+59: QA-SUMMARY suite=packages_signed pass=19 fail=0 blocked=0 open=0 unavailable_by_config=0 verdict=PASS
+58/60 Test #59: qa_packages_signed ...............   Passed    0.17 sec
+60: Test command: D:\a\_temp\msys64\ucrt64\bin\cmake.exe "-DPROD_LIB=D:/a/Blueberry/Blueberry/build/src/packages/libbb_packages.a" "-DTEST_LIB=D:/a/Blueberry/Blueberry/build/src/packages/libbb_packages_testtrust.a" "-DEXE=D:/a/Blueberry/Blueberry/build/stage/Blueberry/blueberry.exe" "-P" "D:/a/Blueberry/Blueberry/tests/acceptance/qa_pkg_isolation.cmake"
+60: Working Directory: D:/a/Blueberry/Blueberry/build/tests/acceptance
+60: Test timeout computed to be: 60
+60: [PASS] packages/PKG-10d: fixture-trust markers present in the test-trust library, absent from bb_packages and blueberry
+60: QA-SUMMARY suite=pkg_isolation pass=1 fail=0 blocked=0 open=0 unavailable_by_config=0 verdict=PASS
+59/60 Test #60: qa_pkg_isolation .................   Passed    0.16 sec
+61: Test command: D:\a\Blueberry\Blueberry\build\tests\acceptance\qa_registry_real.exe
+61: Working Directory: D:/a/Blueberry/Blueberry/build/tests/acceptance
+61: Test timeout computed to be: 300
+61: == E-QA acceptance suite registry_real (contract 1.2.0, platform build windows-x64)
+61: [PASS] registry_real/RR-01a: unreadable legacy journal: migration refused, never discarded (BBF_E_FORMAT)
+61: [PASS] registry_real/RR-01b: REAL storage refuses to import while the legacy journal is open (BBF_E_STATE)
+61: [PASS] registry_real/RR-01c: legacy journal recovered, interrupted install rolled back, registry.json imported into packages.db (active 2.0.0)
+61: [PASS] registry_real/RR-00: D selects the REAL pkgreg backend in the combined tree (list_json registry_backend)
+61: [PASS] registry_real/RR-02: D11-8: a later registry.json is never re-imported; divergence reported (registry.json diverged after import (recorded earlier): reconcile, it is never re-imported)
+61: [PASS] registry_real/RR-03: imports commit to packages.db (rev 4 -> 16); registry.json never written; journal and fences empty (BBF_OK BBF_OK BBF_OK)
+61: [PASS] registry_real/RR-03b: INTERNAL bbf_pkg__registry_backup through storage (BBF_OK)
+61: [PASS] registry_real/RR-04: stale CAS -> CONFLICT; D after an external commit: BBF_E_CONFLICT (no lost or partial write)
+61:    observation RR-04: D's next state change after an external packages.db commit -> BBF_E_CONFLICT (registry changed (rev 17, expected 16))
+61:    observation RR-04: after the refused change: store/qa.font/1.2.0 absent, journal [], fences []
+61: [PASS] registry_real/RR-04b: after reopen the change commits (BBF_OK: ; store dir PRESENT)
+61: [PASS] registry_real/RR-05: without a reference provider removal is refused, nothing deleted, fence reverted (BBF_E_UNAVAILABLE)
+61: [PASS] registry_real/RR-05b: bbf_pkgreg_bind_storage (public) + INTERNAL bbf_pkg__use_store_refs (REQ D-09 missing) (BBF_OK, BBF_OK)
+61: [PASS] registry_real/RR-06: pinned version: removal BUSY, files kept, fence reverted (pin BBF_OK, remove BBF_E_BUSY)
+61: [PASS] registry_real/RR-07: a recorded workspace whose database is missing: removal fails closed, nothing deleted (BBF_E_BUSY)
+61: [PASS] registry_real/RR-08: unreferenced version removed: files gone, fence retired, journal empty (BBF_OK)
+61: [OPEN] registry_real/CR-C-06: pin of a fully removed version (fence already retired) -> BBF_OK: residual REPRODUCED with real storage + D (needs bbf_pin_add_observed / installed-set contract)
+61: [PASS] registry_real/RR-09: D11-9: INTERNAL reconciliation lists the stale pin as not_installed (1 stale)
+61: [PASS] registry_real/RR-10: D11-4: partial delete keeps the fence and removing:committed (import BBF_OK, remove BBF_E_BUSY)
+61: [PASS] registry_real/RR-11: D11-5: fenced version: reinstall refused (BBF_E_STATE), pin refused (BBF_E_STATE)
+61: [PASS] registry_real/RR-12: D11-7: packages.db restore refused while a removal is open (BBF_E_STATE)
+61: [PASS] registry_real/RR-13: recovery at open finishes R4: files gone, fence and journal retired (packages.db: registry.json diverged after import (recorded earlier): reconcile, it is never re-imported;1 open journal entry: the package manager must recover; registry.json changed after the packages.db migration (a pre-DEC-011 build ran): NOT imported; packages it installed are not registered and are verified/marked on use; completed removal of qa.font@2.5.0; TEST TRUST LIBRARY (fixture keys only; never a production build))
+61: [PASS] registry_real/RR-14: pin between fence and count: refused and removed, or counted and kept (pin BBF_E_STATE, remove BBF_OK, verified pins left 0)
+61: [PASS] registry_real/RR-15: racing pinner vs removal: removal BBF_OK; pins ok 4 refused 1 other 0; verified unreleased pins to the removed version 0
+61:    note RR-15: unreleased pins listed after the race: 0 (non-verified ones are stale by design, D11-9)
+61: [PASS] registry_real/RR-16: workspace restore: the pin returns unreleased with state restored, still counted (BBF_OK BBF_OK BBF_OK, 1)
+61: [PASS] registry_real/RR-17a: restore refused while another registry handle is open (BBF_E_BUSY)
+61: [PASS] registry_real/RR-17b: restored registry: modified 1.1.0 never active, listed broken; removed 1.0.0 missing on disk (packages.db: registry.json diverged after import (recorded earlier): reconcile, it is never re-imported; registry.json changed after the packages.db migration (a pre-DEC-011 build ran): NOT imported; packages it installed are not registered and are verified/marked on use; bb.old@2.0.0 fails signed-inventory verification: marked not installed (broken); qa.font@1.0.0 missing on disk: marked not installed (broken); qa.font@1.1.0 fails signed-inventory verification: marked not installed (broken); qa.keep@1.0.0 fails signed-inventory verification: marked not installed (broken); post-restore verification done; TEST TRUST LIBRARY (fixture keys only; never a production build))
+61:    observation RR-17c: intact qa.keep@1.0.0 after restore -> active 0 (marked broken); trust keys are added after bbf_pkg_open in the test library
+61: QA-SUMMARY suite=registry_real pass=24 fail=0 blocked=0 open=1 unavailable_by_config=0 verdict=BLOCKED
+60/60 Test #61: qa_registry_real .................***Skipped   0.42 sec
+95% tests passed, 3 tests failed out of 60
+	 55 - qa_ui (Skipped)
+	 61 - qa_registry_real (Skipped)
+	 36 - test_pkg_lifecycle (Failed)                       packages
+	 38 - test_pkg_recovery (Failed)                        packages
+	 41 - test_upd_update (Failed)                          packages
+ 1/60 Test  #1: test_status ......................   Passed    0.01 sec
+ 2/60 Test  #2: test_abi .........................   Passed    0.01 sec
+3: config real_storage=1 real_packages=1 real_ui=0
+ 3/60 Test  #3: test_stubs .......................   Passed    0.01 sec
+4: Test command: D:\a\Blueberry\Blueberry\build\tests\contract\test_abi_layout.exe
+4: abi_layout pointer_bits=64 platform=windows
+4: PASS test_abi_layout: 1 passed, 0 failed
+ 4/60 Test  #4: test_abi_layout ..................   Passed    0.01 sec
+ 5/60 Test  #5: test_version .....................   Passed    0.01 sec
+ 6/60 Test  #6: test_crypto ......................   Passed    0.05 sec
+7: remote_drive=checked Z:
+7: reparse_parse=checked
+7: nt_namespace=checked
+7: symlink_unc=checked
+7: junction=checked
+ 7/60 Test  #7: test_url_policy ..................   Passed    0.04 sec
+8: asserts=on
+ 8/60 Test  #8: test_asserts .....................   Passed    0.01 sec
+9: fault_injection=on
+ 9/60 Test  #9: test_platform ....................   Passed    1.18 sec
+10/60 Test #10: test_jobs ........................   Passed    0.54 sec
+11/60 Test #11: test_log .........................   Passed    0.04 sec
+12/60 Test #12: test_host ........................   Passed    0.21 sec
+13: ed25519=monocypher-4.0.2
+13/60 Test #13: test_ed25519 .....................   Passed    0.01 sec
+14: sqlite=3.54.1 cjson=1.7.18 miniz=11.0.2
+14/60 Test #14: test_deps ........................   Passed    0.01 sec
+16: file_hardlink=checked
+16: file_symlink=checked
+16: file_junction=checked
+15/60 Test #16: test_file ........................   Passed    0.04 sec
+17: header_injection=checked
+17: cancel_latency_s=0.317
+17: tls_plain_port=BBF_E_NETWORK (TLS verification failed (12175): refused)
+17: revoke_in_flight=BBF_E_FORBIDDEN latency_s=0.331
+17: net_policy_layer=checked backend=winhttp
+16/60 Test #17: test_net .........................   Passed    2.58 sec
+18: version_dir_link=checked
+18: launcher=checked
+17/60 Test #18: test_activation ..................   Passed    0.19 sec
+19: trust_gate=checked
+18/60 Test #19: test_trust_gate ..................   Passed    0.01 sec
+20: Test command: D:\a\Blueberry\Blueberry\build\tests\core\test_jobs_cancel_id.exe
+20: jobs_cancel_id_stress submitted=2000 cancel_calls=1027667
+20: jobs_cancel_id=checked
+20: PASS test_jobs_cancel_id: 32 passed, 0 failed
+19/60 Test #20: test_jobs_cancel_id ..............   Passed    0.29 sec
+21: long_path_utf16_units=371
+21: sharing_violation=checked
+21: atomic_hardlink_dst=checked
+21: reason_link_unc=checked
+21: reason_remote_drive=checked Z:
+21: reason_online_only=NOT RUN (needs a real cloud provider placeholder; manual acceptance)
+21: long_paths=checked
+20/60 Test #21: test_longpath ....................   Passed    0.02 sec
+21/60 Test #22: test_ui_seed .....................   Passed    0.01 sec
+23: EVIDENCE long_path_len=318 db_create=BBF_OK
+22/60 Test #23: test_storage_core ................   Passed    0.16 sec
+23/60 Test #24: test_storage_migrate .............   Passed    0.41 sec
+24/60 Test #25: test_storage_outbox ..............   Passed    0.40 sec
+25/60 Test #26: test_storage_assets_pins .........   Passed    0.12 sec
+26/60 Test #27: test_storage_settings ............   Passed    0.59 sec
+27/60 Test #28: test_storage_faults ..............   Passed    0.88 sec
+28/60 Test #29: test_storage_ext .................   Passed    0.18 sec
+29/60 Test #30: test_storage_pkgreg ..............   Passed    2.93 sec
+31: long_path=496 bytes (root of the long tree)
+31: long_path_db_utf16_units=384
+31: sharing_violation=checked
+31: pkgreg_long_path=checked
+30/60 Test #31: test_storage_winpaths ............   Passed    0.21 sec
+32: MEASURE platform=windows-x64 sqlite=3.54.1
+31/60 Test #32: test_storage_measure .............   Passed    1.56 sec
+32/60 Test #33: test_pkg_production ..............   Passed    0.02 sec
+33/60 Test #34: test_pkg_f04_artifacts ...........   Passed    0.30 sec
+34/60 Test #35: test_pkg_fuzz ....................   Passed    2.14 sec
+35/60 Test #36: test_pkg_lifecycle ...............***Failed    0.34 sec
+36/60 Test #37: test_pkg_net .....................   Passed    1.31 sec
+37/60 Test #38: test_pkg_recovery ................***Failed    0.39 sec
+38/60 Test #39: test_pkg_schema ..................   Passed    0.01 sec
+39/60 Test #40: test_pkg_trust ...................   Passed    0.03 sec
+41: NOT RUN (BLOCKED): real process replacement/restart through the launcher, signed distribution, Authenticode, elevated install, live GitHub Releases
+40/60 Test #41: test_upd_update ..................***Failed    0.37 sec
+41/60 Test #42: test_reg_pkgreg ..................   Passed    0.14 sec
+43: QA-SUMMARY suite=abi pass=49 fail=0 blocked=0 open=0 unavailable_by_config=0 verdict=PASS
+42/60 Test #43: qa_abi ...........................   Passed    0.01 sec
+44:    config: ed25519=real (Monocypher compiled in; NOT_IMPLEMENTED is a FAIL)
+44: QA-SUMMARY suite=crypto pass=26 fail=0 blocked=0 open=0 unavailable_by_config=0 verdict=PASS
+43/60 Test #44: qa_crypto ........................   Passed    0.03 sec
+45: QA-SUMMARY suite=net_policy pass=69 fail=0 blocked=0 open=0 unavailable_by_config=0 verdict=PASS
+44/60 Test #45: qa_net_policy ....................   Passed    0.04 sec
+46: QA-SUMMARY suite=platform pass=30 fail=0 blocked=0 open=0 unavailable_by_config=0 verdict=PASS
+45/60 Test #46: qa_platform ......................   Passed    0.30 sec
+47: QA-SUMMARY suite=jobs pass=16 fail=0 blocked=0 open=0 unavailable_by_config=0 verdict=PASS
+46/60 Test #47: qa_jobs ..........................   Passed    0.49 sec
+48: QA-SUMMARY suite=jobs_list pass=13 fail=0 blocked=0 open=0 unavailable_by_config=0 verdict=PASS
+47/60 Test #48: qa_jobs_list .....................   Passed    0.37 sec
+49: QA-SUMMARY suite=version pass=17 fail=0 blocked=0 open=0 unavailable_by_config=0 verdict=PASS
+48/60 Test #49: qa_version .......................   Passed    0.01 sec
+50: QA-SUMMARY suite=host pass=28 fail=0 blocked=0 open=0 unavailable_by_config=0 verdict=PASS
+49/60 Test #50: qa_host ..........................   Passed    0.22 sec
+51: QA-SUMMARY suite=dll pass=15 fail=0 blocked=0 open=0 unavailable_by_config=0 verdict=PASS
+50/60 Test #51: qa_dll ...........................   Passed    0.45 sec
+52: QA-SUMMARY suite=storage pass=34 fail=0 blocked=0 open=0 unavailable_by_config=0 verdict=PASS
+51/60 Test #52: qa_storage .......................   Passed    0.07 sec
+53: QA-SUMMARY suite=settings pass=13 fail=0 blocked=0 open=0 unavailable_by_config=0 verdict=PASS
+52/60 Test #53: qa_settings ......................   Passed    0.02 sec
+54: QA-SUMMARY suite=packages pass=33 fail=0 blocked=0 open=0 unavailable_by_config=0 verdict=PASS
+53/60 Test #54: qa_packages ......................   Passed    0.04 sec
+55: QA-SUMMARY suite=ui pass=3 fail=0 blocked=1 open=0 unavailable_by_config=0 verdict=BLOCKED
+54/60 Test #55: qa_ui ............................***Skipped   0.01 sec
+56: QA-SUMMARY suite=app pass=8 fail=0 blocked=0 open=0 unavailable_by_config=0 verdict=PASS
+55/60 Test #56: qa_app ...........................   Passed    0.04 sec
+57: QA-SUMMARY suite=storage_mp pass=7 fail=0 blocked=0 open=0 unavailable_by_config=0 verdict=PASS
+56/60 Test #57: qa_storage_mp ....................   Passed    0.15 sec
+58:    note: ONLINE_ONLY / CLOUD_PROVIDER reasons NOT RUN (need a real cloud provider placeholder)
+58:    qa_cancel_latency_s=0.017
+58: QA-SUMMARY suite=cr002 pass=126 fail=0 blocked=0 open=0 unavailable_by_config=0 verdict=PASS
+57/60 Test #58: qa_cr002 .........................   Passed   13.52 sec
+59: QA-SUMMARY suite=packages_signed pass=19 fail=0 blocked=0 open=0 unavailable_by_config=0 verdict=PASS
+58/60 Test #59: qa_packages_signed ...............   Passed    0.17 sec
+60: QA-SUMMARY suite=pkg_isolation pass=1 fail=0 blocked=0 open=0 unavailable_by_config=0 verdict=PASS
+59/60 Test #60: qa_pkg_isolation .................   Passed    0.16 sec
+61: QA-SUMMARY suite=registry_real pass=24 fail=0 blocked=0 open=1 unavailable_by_config=0 verdict=BLOCKED
+60/60 Test #61: qa_registry_real .................***Skipped   0.42 sec
+95% tests passed, 3 tests failed out of 60
+54/60 Test #55: qa_ui ............................***Skipped   0.01 sec
+60/60 Test #61: qa_registry_real .................***Skipped   0.42 sec
+35/60 Test #36: test_pkg_lifecycle ...............***Failed    0.34 sec
+37/60 Test #38: test_pkg_recovery ................***Failed    0.39 sec
+40/60 Test #41: test_upd_update ..................***Failed    0.37 sec

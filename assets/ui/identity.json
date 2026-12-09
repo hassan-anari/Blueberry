@@ -1,0 +1,15 @@
+{
+  "schema": 1,
+  "note": "Owner/build-controlled product DISPLAY identity (THEME_AND_BRANDING.md). Blueberry is the temporary working name; values mirror docs/design/prototype/identity.json. Changing display.* never changes technical identity, data paths, package IDs, signing trust or the update source. The native build reads this file at build time; screens never hardcode product strings.",
+  "display": {
+    "name": { "en": "Blueberry", "fa": "بلوبری" },
+    "shortName": { "en": "Blueberry", "fa": "بلوبری" },
+    "tagline": { "en": "Creative workspace for Persian-first creators", "fa": "فضای کار خلاق برای تولیدکنندگان فارسی‌زبان" },
+    "publisher": { "en": "Blueberry Publisher (placeholder)", "fa": "ناشر بلوبری (موقت)" },
+    "about": { "en": "Phase 02 engineering build — not a release.", "fa": "نسخهٔ مهندسی فاز ۲ — انتشار نیست." },
+    "logo": "builtin:placeholder-mark",
+    "website": "https://example.invalid/blueberry",
+    "support": "https://example.invalid/blueberry/support"
+  },
+  "limits": { "nameMax": 32, "shortNameMax": 16, "taglineMax": 80 }
+}

@@ -1,17 +1,26 @@
 # PH05-M-QA01 — Independent Director acceptance — HANDOFF
 
-Status: IN PROGRESS (checkpoint 0 — branch + Draft PR).
+Status: **FINAL-QA-VERDICT delivered** (REVIEW.md §11). Draft QA PR #54 (`phase05/qa-director` → `phase05/director`); not merged.
 
-Reviewed: PR #49 HEAD b7eb6369248e67eb1f9ae0d2e7c94491a2b5a5dd; tested executable 839bfb6b7f7ebc04a1bf2c4d33b66374704be8a2; run 48343456856; contract runs 48343457161, 48343480324.
+| Field | Value |
+|---|---|
+| Reviewed | PR #49 HEAD b7eb6369248e67eb1f9ae0d2e7c94491a2b5a5dd; tested executable 839bfb6b7f7ebc04a1bf2c4d33b66374704be8a2; run 48343456856 |
+| Authoritative QA run | 48353718987 @ dab10ed (qa, validate, gpu, pm) |
+| Superseded QA run | 48352435979 @ a4fc9cb |
+| Last verified remote SHA | recorded in the PR #54 body after each push (a commit cannot contain its own SHA) |
 
-Verified: git diff 839bfb6..b7eb636 touches only docs/development/phase05/agents/M-DIRECTOR/{HANDOFF,TEST_EVIDENCE}.md.
+Verdict summary: component CONDITIONAL GO (F1, F5–F7); CPU GO; GPU functional GO on llvmpipe only; GPU memory NO-GO (F4),
+lifecycle cleanup GO; packaging CONDITIONAL GO (F2); M6 GO; PR #49 integration CONDITIONAL GO; Studio readiness CONDITIONAL GO;
+package-manager integration NO-GO (F2, F3, F8); physical/owner NOT RUN; activation/legal NOT CLEARED.
 
-## Checkpoint 1 (QA tooling, unverified on Windows yet)
-- Local verification (sandbox, byte-level only): all 6 reviewed artifact zips match their GitHub digests; 4 canonical archive
-  hashes match the authoritative list; manifests' signatures verify with the test key; qa_pkg_static 7 PASS / 1 FAIL
-  (K06: asset-pack manifests carry `pack_identity_sha256`, not allowed by package-manifest schema 1).
-- Static review notes (to verify natively): active_work() counts only running calls (contract: also retained buffers);
-  real bbf_pkg layout is <root>/store/<id>/<version>/payload and the Core passes package_dir = payload dir, while the engine
-  indexes package_dir/../.. (IR-05); GPU package entry has no bbf_module_entry; deadline_ms not polled inside the rasteriser.
-- Files: host/qa_dir_host.c (MSVC), gpu/qa_dir_gpu.c (+CMakeLists), pm/qa_dir_pm.c (+inject), tools/*.py, fetch_artifacts.ps1;
-  workflow .github/workflows/qa-phase05-director.yml (jobs qa, validate, gpu, pm).
+## Files
+- host/qa_dir_host.c — MSVC host on the exact bb_director.dll (suite | cycles)
+- gpu/qa_dir_gpu.c + CMakeLists.txt — session / func / sysgl / fake / mem (rebuilt bb3d_core; exact bb3d_gpu_r3d.dll)
+- pm/qa_dir_pm.c + qa_inject.cmake + qa_targets.cmake — real bbf_pkg (test-trust build)
+- tools/ — fetch_artifacts.ps1, qa_validate.py, qa_images.py, qa_gpu_mem.py, qa_pkg_static.py, qa_resign.py (diagnostic only), make_scene.py
+- evidence/run-48353718987 (authoritative), evidence/run-48352435979 (superseded), evidence/static
+- workflow .github/workflows/qa-phase05-director.yml
+
+## Re-acceptance
+After fixes, update TESTED_SHA/FINAL_HEAD and the artifact ids/digests in tools/fetch_artifacts.ps1, the canonical hashes in
+qa_pkg_static.py (AUTH) and the DLL hashes in the workflow, then re-run. Reviewed artifacts expire 2027-01-08.

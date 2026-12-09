@@ -1,0 +1,110 @@
+[
+ {
+  "id": "V001",
+  "status": "PASS",
+  "title": "every render_preview PNG has exactly the requested width x height",
+  "details": "7 files incl. 16x16, 8192x16, 16x8192, 1080x1920"
+ },
+ {
+  "id": "V010",
+  "status": "PASS",
+  "title": "image centroid of the green box matches an independent pinhole projection: box at the origin",
+  "details": "centroid (319.5, 181.3) vs projected (320.0, 181.8); tolerance 4 % W / 6 % H"
+ },
+ {
+  "id": "V011",
+  "status": "PASS",
+  "title": "image centroid of the green box matches an independent pinhole projection: box at x = +0.8 m",
+  "details": "centroid (395.4, 181.3) vs projected (395.2, 181.8); tolerance 4 % W / 6 % H"
+ },
+ {
+  "id": "V012",
+  "status": "PASS",
+  "title": "image centroid of the green box matches an independent pinhole projection: box at x = -0.8 m",
+  "details": "centroid (243.7, 181.3) vs projected (244.8, 181.8); tolerance 4 % W / 6 % H"
+ },
+ {
+  "id": "V013",
+  "status": "PASS",
+  "title": "image centroid of the green box matches an independent pinhole projection: box at y = +2 m (further along +Y forward)",
+  "details": "centroid (319.5, 152.5) vs projected (320.0, 153.3); tolerance 4 % W / 6 % H"
+ },
+ {
+  "id": "V014",
+  "status": "PASS",
+  "title": "image centroid of the green box matches an independent pinhole projection: box raised to z = +0.6 m",
+  "details": "centroid (319.5, 125.0) vs projected (320.0, 125.0); tolerance 4 % W / 6 % H"
+ },
+ {
+  "id": "V015",
+  "status": "PASS",
+  "title": "image centroid of the green box matches an independent pinhole projection: vertical FOV 30 deg",
+  "details": "centroid (319.5, 182.9) vs projected (320.0, 183.2); tolerance 4 % W / 6 % H"
+ },
+ {
+  "id": "V016",
+  "status": "PASS",
+  "title": "image centroid of the green box matches an independent pinhole projection: 360 x 640 vertical frame",
+  "details": "centroid (179.5, 322.8) vs projected (180.0, 323.3); tolerance 4 % W / 6 % H"
+ },
+ {
+  "id": "V017",
+  "status": "PASS",
+  "title": "image centroid of the green box matches an independent pinhole projection: camera on +X looking -X",
+  "details": "centroid (319.5, 182.1) vs projected (320.0, 181.8); tolerance 4 % W / 6 % H"
+ },
+ {
+  "id": "V020",
+  "status": "PASS",
+  "title": "handedness: +X appears to the right, -X to the left, symmetric (camera looking +Y, Z up)",
+  "details": "x: left 243.7 centre 319.5 right 395.4"
+ },
+ {
+  "id": "V021",
+  "status": "PASS",
+  "title": "Z up: raising the box moves it up in the image",
+  "details": "y 181.3 -> 125.0"
+ },
+ {
+  "id": "V022",
+  "status": "PASS",
+  "title": "+Y forward: a box further along +Y is smaller and higher (camera above)",
+  "details": "area 2186 -> 986 px, y 181.3 -> 152.5"
+ },
+ {
+  "id": "V023",
+  "status": "PASS",
+  "title": "fov_deg is the vertical FOV: area ratio FOV 30 / FOV 50 = (tan 25 / tan 15)^2",
+  "details": "measured 2.99, expected 3.03 (\u00b125 %)"
+ },
+ {
+  "id": "V024",
+  "status": "PASS",
+  "title": "vertical FOV fixed across aspect ratios: box height scales with frame height (640/360)",
+  "details": "box height 56 px (640x360) -> 99 px (360x640), ratio 1.77 vs 1.78 (\u00b112 %)"
+ },
+ {
+  "id": "V025",
+  "status": "PASS",
+  "title": "rot about Z (yaw): a box elongated along X turned 90 deg is narrow in the image",
+  "details": "bbox width 190 px (0 deg) vs 16 px (90 deg)"
+ },
+ {
+  "id": "V030",
+  "status": "PASS",
+  "title": "missing asset drawn as a marked (magenta) placeholder at its place",
+  "details": "magenta px: 1620 with the unknown asset, 0 without"
+ },
+ {
+  "id": "V031",
+  "status": "PASS",
+  "title": "pinned pack assets render; unpinned / wrong-hash / other-version pins never substitute (placeholders)",
+  "details": "magenta px: pinned 0, no pin 748, wrong hash 748, other version 748"
+ },
+ {
+  "id": "V032",
+  "status": "PASS",
+  "title": "repeated render (fresh instance) is byte-identical on disk",
+  "details": "98587 bytes"
+ }
+]

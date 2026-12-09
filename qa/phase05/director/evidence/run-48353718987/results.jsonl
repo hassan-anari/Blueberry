@@ -1,0 +1,159 @@
+{"id":"D000","status":"INFO","details":"host start: threads 1 handles 64 private 0.6 MB"}
+{"id":"D001","status":"PASS","details":"bbf_module_entry(0|2|~0) -> NULL, (1) -> descriptor"}
+{"id":"D002","status":"PASS","details":"descriptor abi 1 size 96 (MSVC sizeof 96) id bb.director version 0.5.0 core 1..1 provides \"director@1\" requires \"\""}
+{"id":"D003","status":"PASS","details":"create(out = NULL) -> -1"}
+{"id":"D004","status":"INFO","details":"create with host_api abi 2 -> 0 (instance created); the engine does not negotiate the host table (it only calls host->log)"}
+{"id":"D005","status":"INFO","details":"create(host = NULL) -> 0 (instance created; NULL host tolerated)"}
+{"id":"D006","status":"PASS","details":"create + query(director@1)"}
+{"id":"D007","status":"PASS","details":"engine table abi 1 size 32 (min 32) describe/run/free_mem present"}
+{"id":"D008","status":"PASS","details":"query of other / near-miss / empty / NULL capability ids -> NULL"}
+{"id":"D009","status":"PASS","details":"describe -> 0, manifest saved for schema check"}
+{"id":"D010","status":"FAIL","details":"active_work() with the describe() manifest still held = 0 (bbf_interop_v1.h Lifecycle: \"active_work() counts open readers, retained buffers and running calls; the host unloads only at zero\")"}
+{"id":"D011","status":"PASS","details":"describe(NULL inst) -1, describe(out NULL) -1"}
+{"id":"D012","status":"PASS","details":"idle resources: threads 0 handles 0 bytes 0 rendering 0"}
+{"id":"D013","status":"PASS","details":"cancel_all() while idle is harmless; active_work(NULL) = 0"}
+{"id":"D020","status":"PASS","details":"run(NULL inst|NULL request|NULL out|path count -1) -> -1 -1 -1 -1, no result"}
+{"id":"D021","status":"PASS","details":"{... -> -4 (want -4), no result; err \"request is not valid JSON: line 1: expected member name\""}
+{"id":"D022","status":"PASS","details":"[1,2]... -> -4 (want -4), no result; err \"request has no canonical request_id\""}
+{"id":"D023","status":"PASS","details":"{\"schema\":\"blueberry.engine_request.v1\"}... -> -4 (want -4), no result; err \"request has no canonical request_id\""}
+{"id":"D024","status":"PASS","details":"{\"request_id\":\"A1B2C3D4-0000-4000-8000-00000000000A\"}... -> -4 (want -4), no result; err \"request has no canonical request_id\""}
+{"id":"D025","status":"PASS","details":"<UTF-8 BOM>{...}... -> -4 (want -4), error result; err \"request.schema must be blueberry.engine_request.v1\""}
+{"id":"D026","status":"PASS","details":"{\"request_id\":\"a1b2c3d4-0000-4000-8000-00000000000a\"} x... -> -4 (want -4), no result; err \"request is not valid JSON: line 1: trailing characters after\""}
+{"id":"D027","status":"PASS","details":"{\"schema\":\"blueberry.engine_request.v1\",\"request_id\":\"a1b2c3d4-0000-40... -> -20 (want -20), error result; err \"capability media@1 not provided by this module\""}
+{"id":"D028","status":"PASS","details":"{\"schema\":\"blueberry.engine_request.v1\",\"request_id\":\"a1b2c3d4-0000-40... -> -20 (want -20), error result; err \"operation render_video not supported by director@1\""}
+{"id":"D029","status":"PASS","details":"{\"schema\":\"blueberry.engine_request.v1\",\"request_id\":\"a1b2c3d4-0000-40... -> -4 (want -4), error result; err \"request: member 'x' not allowed\""}
+{"id":"D030","status":"PASS","details":"{\"schema\":\"blueberry.engine_request.v2\",\"request_id\":\"a1b2c3d4-0000-40... -> -4 (want -4), error result; err \"request.schema must be blueberry.engine_request.v1\""}
+{"id":"D031","status":"PASS","details":"{\"schema\":\"blueberry.engine_request.v1\",\"request_id\":\"a1b2c3d4-0000-40... -> -4 (want -4), error result; err \"request.deadline_ms missing\""}
+{"id":"D032","status":"PASS","details":"{\"schema\":\"blueberry.engine_request.v1\",\"request_id\":\"a1b2c3d4-0000-40... -> -4 (want -4), error result; err \"deadline_ms must be an integer in [1, 86400000] or null\""}
+{"id":"D033","status":"PASS","details":"{\"schema\":\"blueberry.engine_request.v1\",\"request_id\":\"a1b2c3d4-0000-40... -> -4 (want -4), error result; err \"deadline_ms must be an integer in [1, 86400000] or null\""}
+{"id":"D034","status":"PASS","details":"{\"schema\":\"blueberry.engine_request.v1\",\"request_id\":\"a1b2c3d4-0000-40... -> -4 (want -4), error result; err \"deadline_ms must be an integer in [1, 86400000] or null\""}
+{"id":"D035","status":"PASS","details":"{\"schema\":\"blueberry.engine_request.v1\",\"request_id\":\"a1b2c3d4-0000-40... -> -4 (want -4), error result; err \"request.input must be an object\""}
+{"id":"D036","status":"PASS","details":"{\"schema\":\"blueberry.engine_request.v1\",\"request_id\":\"a1b2c3d4-0000-40... -> -4 (want -4), no result; err \"request is not valid JSON: line 1: duplicate key \"request_id\""}
+{"id":"D037","status":"FAIL","details":"{\"schema\":\"blueberry.engine_request.v1\",\"request_id\":\"00000000-0000-00... -> -4 (want -4), error result; err \"input: required member 'schema' missing\""}
+{"id":"D038","status":"PASS","details":"{\"schema\":\"blueberry.engine_request.v1\",\"request_id\":\"a1b2c3d4-0000-40... -> -4 (want -4), error result; err \"input: required member 'scene' missing\""}
+{"id":"D039","status":"PASS","details":"errcap 4: \"req\", canary intact"}
+{"id":"D040","status":"PASS","details":"errcap 1: empty string, canary intact"}
+{"id":"D041","status":"PASS","details":"err NULL with cap 100 tolerated"}
+{"id":"D042","status":"PASS","details":"request of 16778240 bytes (> 16 MiB) -> -4, no result"}
+{"id":"D043","status":"PASS","details":"validate input with an unknown member -> -4"}
+{"id":"D044","status":"PASS","details":"export_shot_list with the wrong input schema id -> -4"}
+{"id":"D045","status":"PASS","details":"no call in flight after the envelope cases (active_work 0)"}
+{"id":"S001","status":"PASS","details":"QA base scene (2 built-in objects, 2 shots, no pins) -> rc 0 valid true; \"issues\":[]},\"message\":\"\"}"}
+{"id":"S002","status":"PASS","details":"director-absolute-asset-path.json -> rc 0 valid false; \"issues\":[{\"pointer\":\"/objects/0/asset\",\"code\":\"pattern\",\"message\":\"asset must be a catalogue id ^[a-z][a-z0-9_]{0,63}$ (never a path or URL)\"}]},\"message\":\"\"}"}
+{"id":"S003","status":"PASS","details":"director-axis-convention.json -> rc 0 valid false; \"issues\":[{\"pointer\":\"/up_axis\",\"code\":\"const\",\"message\":\"must be \\\"z\\\" (Blueberry Z-up, right-handed, metres, +Y forward)\"}]},\"message\":\"\"}"}
+{"id":"S004","status":"PASS","details":"director-duplicate-id.json -> rc 0 valid false; \"issues\":[{\"pointer\":\"/shots/0/id\",\"code\":\"duplicate_id\",\"message\":\"id 'counter' is not unique within the scene (objects and shots share one id space)\"}]},\"message\":\"\"}"}
+{"id":"S005","status":"PASS","details":"director-spike-free-text-id.json -> rc 0 valid false; \"issues\":[{\"pointer\":\"/content_id\",\"code\":\"pattern\",\"message\":\"content_id must be the canonical content item UUID\"}]},\"message\":\"\"}"}
+{"id":"S006","status":"PASS","details":"director-scene-cafe.json fixture -> rc 0 valid true; \"issues\":[]},\"message\":\"\"}"}
+{"id":"S010","status":"PASS","details":"revision 1, parent null -> rc 0 valid true; \"issues\":[]},\"message\":\"\"}"}
+{"id":"S011","status":"PASS","details":"revision 0 (Revision minimum 1) -> rc 0 valid false; \"issues\":[{\"pointer\":\"/revision\",\"code\":\"range\",\"message\":\"0 outside [1, 9007199254740991]\"}]},\"message\":\"\"}"}
+{"id":"S012","status":"PASS","details":"parent_revision == revision -> rc 0 valid false want code revision_chain; \"issues\":[{\"pointer\":\"/parent_revision\",\"code\":\"revision_chain\",\"message\":\"parent_revision 5 must be revision - 1 (4)\"}]},\"message\":\"\"}"}
+{"id":"S013","status":"PASS","details":"revision 5 with parent null (schema allows null) -> rc 0 valid true; \"issues\":[]},\"message\":\"\"}"}
+{"id":"S014","status":"PASS","details":"revision 2^53 (> Revision maximum) -> rc 0 valid false; \"issues\":[{\"pointer\":\"/revision\",\"code\":\"range\",\"message\":\"9007199254740992 outside [1, 9007199254740991]\"}]},\"message\":\"\"}"}
+{"id":"S015","status":"PASS","details":"revision written 2.0 (integer-valued number; JSON Schema 2020-12 integer) -> rc 0 valid true; \"issues\":[]},\"message\":\"\"}"}
+{"id":"S020","status":"PASS","details":"room 100 x 100 x 50 (schema maxima, inclusive) -> rc 0 valid true; \"issues\":[]},\"message\":\"\"}"}
+{"id":"S021","status":"PASS","details":"room width 100.000001 -> rc 0 valid false; \"issues\":[{\"pointer\":\"/room/width\",\"code\":\"range\",\"message\":\"100.000001 outside (0, 100]\"}]},\"message\":\"\"}"}
+{"id":"S022","status":"PASS","details":"room width 1e-9 (> exclusive minimum 0) -> rc 0 valid true; \"issues\":[]},\"message\":\"\"}"}
+{"id":"S023","status":"PASS","details":"fov 1.0000001 (exclusiveMinimum 1) -> rc 0 valid true; \"issues\":[]},\"message\":\"\"}"}
+{"id":"S024","status":"PASS","details":"fov 178.9999 -> rc 0 valid true; \"issues\":[]},\"message\":\"\"}"}
+{"id":"S025","status":"PASS","details":"fov 179 (exclusiveMaximum) -> rc 0 valid false; \"issues\":[{\"pointer\":\"/shots/0/camera/fov_deg\",\"code\":\"range\",\"message\":\"179 outside (1, 179)\"}]},\"message\":\"\"}"}
+{"id":"S026","status":"PASS","details":"color component 1.0000001 -> rc 0 valid false; \"issues\":[{\"pointer\":\"/objects/1/color/0\",\"code\":\"range\",\"message\":\"1.0000001000000001 outside [0, 1]\"}]},\"message\":\"\"}"}
+{"id":"S027","status":"PASS","details":"scale 100 (engine bound (0,100]) -> rc 0 valid true; \"issues\":[]},\"message\":\"\"}"}
+{"id":"S028","status":"PASS","details":"scale 1e-6 -> rc 0 valid true; \"issues\":[]},\"message\":\"\"}"}
+{"id":"S029","status":"PASS","details":"scale 0 (schema-valid number, engine invalid_scale) -> rc 0 valid false want code invalid_scale; \"issues\":[{\"pointer\":\"/objects/1/scale\",\"code\":\"invalid_scale\",\"message\":\"scale components must be in (0, 100] (degenerate or mirrored geometry)\"}]},\"message\":\"\"}"}
+{"id":"S030","status":"PASS","details":"pos x 1000 (engine bound, inclusive) -> rc 0 valid true; \"issues\":[]},\"message\":\"\"}"}
+{"id":"S031","status":"PASS","details":"pos x 1000.001 (schema-valid, engine out_of_bounds) -> rc 0 valid false want code out_of_bounds; \"issues\":[{\"pointer\":\"/objects/1/pos/0\",\"code\":\"out_of_bounds\",\"message\":\"1000.001 outside [-1000, 1000]\"}]},\"message\":\"\"}"}
+{"id":"S032","status":"PASS","details":"rot z -3600 -> rc 0 valid true; \"issues\":[]},\"message\":\"\"}"}
+{"id":"S033","status":"PASS","details":"pos 1e-320 (subnormal) -> rc 0 valid true; \"issues\":[]},\"message\":\"\"}"}
+{"id":"S034","status":"PASS","details":"pos -0 -> rc 0 valid true; \"issues\":[]},\"message\":\"\"}"}
+{"id":"S035","status":"PASS","details":"pos 1e-400 (underflows to 0 in binary64) -> rc 0 valid true; \"issues\":[]},\"message\":\"\"}"}
+{"id":"S035i","status":"INFO","details":"1e-400 underflow: accepted=see S035 (author: 1e999 / -1e400 refused as overflow)"}
+{"id":"S036","status":"PASS","details":"pos 1e308 -> rc 0 valid false want code out_of_bounds; \"issues\":[{\"pointer\":\"/objects/1/pos/0\",\"code\":\"out_of_bounds\",\"message\":\"1e+308 outside [-1000, 1000]\"}]},\"message\":\"\"}"}
+{"id":"S040","status":"PASS","details":"object id 48 chars -> rc 0 valid true; \"issues\":[]},\"message\":\"\"}"}
+{"id":"S041","status":"PASS","details":"object id with escaped NUL -> request refused as BBF_E_FORMAT (no result); never accepted"}
+{"id":"S042","status":"PASS","details":"title with a lone surrogate escape \\ud800 -> request refused as BBF_E_FORMAT (no result); never accepted"}
+{"id":"S043","status":"PASS","details":"title with overlong UTF-8 (C0 AF) -> request refused as BBF_E_FORMAT (no result); never accepted"}
+{"id":"S044","status":"PASS","details":"title {} (LocalizedText minProperties 1) -> rc 0 valid false; \"issues\":[{\"pointer\":\"/title\",\"code\":\"min_properties\",\"message\":\"title needs at least one of fa/en\"}]},\"message\":\"\"}"}
+{"id":"S045","status":"PASS","details":"Persian title with ZWNJ -> rc 0 valid true; \"issues\":[]},\"message\":\"\"}"}
+{"id":"S046","status":"PASS","details":"shot id equal to an object id (one id space) -> rc 0 valid false want code duplicate_id; \"issues\":[{\"pointer\":\"/shots/1/id\",\"code\":\"duplicate_id\",\"message\":\"id 'box' is not unique within the scene (objects and shots share one id space)\"}]},\"message\":\"\"}"}
+{"id":"S047","status":"PASS","details":"shot order 1000 (> 999) -> rc 0 valid false; \"issues\":[{\"pointer\":\"/shots/1/order\",\"code\":\"range\",\"message\":\"1000 outside [0, 999]\"}]},\"message\":\"\"}"}
+{"id":"S048","status":"PASS","details":"two shots with equal order 0 -> rc 0 valid true; \"issues\":[]},\"message\":\"\"}"}
+{"id":"S049","status":"PASS","details":"asset id 'https' (pattern-valid, unknown asset, no pins) -> rc 0 valid false want code unknown_asset; \"issues\":[{\"pointer\":\"/objects/0/asset\",\"code\":\"unknown_asset\",\"message\":\"asset 'https' is not provided by the pinned packages or the built-in library\"}]},\"message\":\"\"}"}
+{"id":"S050","status":"PASS","details":"units cm -> rc 0 valid false; \"issues\":[{\"pointer\":\"/units\",\"code\":\"const\",\"message\":\"must be \\\"m\\\" (Blueberry Z-up, right-handed, metres, +Y forward)\"}]},\"message\":\"\"}"}
+{"id":"S051","status":"PASS","details":"left-handed -> rc 0 valid false; \"issues\":[{\"pointer\":\"/handedness\",\"code\":\"const\",\"message\":\"must be \\\"right\\\" (Blueberry Z-up, right-handed, metres, +Y forward)\"}]},\"message\":\"\"}"}
+{"id":"S052","status":"PASS","details":"forward -y -> rc 0 valid false; \"issues\":[{\"pointer\":\"/forward_axis\",\"code\":\"const\",\"message\":\"must be \\\"+y\\\" (Blueberry Z-up, right-handed, metres, +Y forward)\"}]},\"message\":\"\"}"}
+{"id":"S053","status":"PASS","details":"room.certainty 'inferred' (not in the enum) -> rc 0 valid false; \"issues\":[{\"pointer\":\"/room/certainty\",\"code\":\"enum\",\"message\":\"'inferred' is not an allowed value\"}]},\"message\":\"\"}"}
+{"id":"S054","status":"PASS","details":"script RevisionRef without sha256 (optional in common.v1) -> rc 0 valid true; \"issues\":[]},\"message\":\"\"}"}
+{"id":"S055","status":"PASS","details":"provenance 'ai_proposal' (not in the enum) -> rc 0 valid false; \"issues\":[{\"pointer\":\"/provenance\",\"code\":\"enum\",\"message\":\"'ai_proposal' is not an allowed value\"}]},\"message\":\"\"}"}
+{"id":"S060","status":"PASS","details":"500 objects (maxItems) -> rc 0 valid true; \"issues\":[]},\"message\":\"\"}"}
+{"id":"S060r","status":"PASS","details":"render 500 objects 640x360 -> 0 in 191 ms"}
+{"id":"S061","status":"PASS","details":"501 objects -> rc 0 valid false; \"issues\":[{\"pointer\":\"/objects\",\"code\":\"max_items\",\"message\":\"at most 500 objects\"}]},\"message\":\"\"}"}
+{"id":"S062","status":"PASS","details":"33 asset_packages (maxItems 32) -> rc 0 valid false; \"issues\":[{\"pointer\":\"/asset_packages\",\"code\":\"max_items\",\"message\":\"at most 32 asset packages\"}]},\"message\":\"\"}"}
+{"id":"S070","status":"PASS","details":"export_shot_list byte-identical across repeats and member reorder + whitespace"}
+{"id":"S071","status":"PASS","details":"shot order (order 0 then 1), scene revision preserved"}
+{"id":"S072","status":"PASS","details":"equal order -> sorted by id (close before wide)"}
+{"id":"S073","status":"PASS","details":"validation output carries no approval / consent / digest claim"}
+{"id":"X010","status":"PASS","details":"op-director-validate-scene-request.json -> 0"}
+{"id":"X011","status":"PASS","details":"op-director-validate-scene-request-invalid.json -> 0 with valid:false issues (DIRECTOR_ENGINE.md: invalid scene reported as issues)"}
+{"id":"X012","status":"PASS","details":"op-director-export-shot-list-request.json -> 0"}
+{"id":"X013","status":"PASS","details":"op-director-export-shot-list-request-invalid.json -> -4"}
+{"id":"X014","status":"PASS","details":"op-director-render-preview-request.json -> 0"}
+{"id":"X015","status":"PASS","details":"op-director-render-preview-request-invalid.json -> -4"}
+{"id":"R001","status":"PASS","details":"1920x1080 -> 0 in 839 ms (PNG checked by qa_images.py)"}
+{"id":"R002","status":"PASS","details":"1080x1920 -> 0 in 1010 ms (PNG checked by qa_images.py)"}
+{"id":"R003","status":"PASS","details":"720x1280 -> 0 in 469 ms (PNG checked by qa_images.py)"}
+{"id":"R004","status":"PASS","details":"16x16 -> 0 in 19 ms (PNG checked by qa_images.py)"}
+{"id":"R005","status":"PASS","details":"8192x16 -> 0 in 31 ms (PNG checked by qa_images.py)"}
+{"id":"R006","status":"PASS","details":"16x8192 -> 0 in 112 ms (PNG checked by qa_images.py)"}
+{"id":"R007","status":"PASS","details":"1000x1000 -> 0 in 456 ms (PNG checked by qa_images.py)"}
+{"id":"R010","status":"PASS","details":"width 15,\"height -> -4, nothing written"}
+{"id":"R011","status":"PASS","details":"width 8193,\"heig -> -4, nothing written"}
+{"id":"R012","status":"PASS","details":"width 100.5,\"hei -> -4, nothing written"}
+{"id":"R013","status":"PASS","details":"width \"100\",\"hei -> -4, nothing written"}
+{"id":"R014","status":"PASS","details":"width -16,\"heigh -> -4, nothing written"}
+{"id":"R020","status":"PASS","details":"display_name \"a/b.png\" -> -4 (want -4)"}
+{"id":"R021","status":"PASS","details":"display_name \"..\\\\p.png\" -> -4 (want -4)"}
+{"id":"R022","status":"PASS","details":"display_name \"con.png\" -> -4 (want -4)"}
+{"id":"R023","status":"PASS","details":"display_name \"LPT1\" -> -4 (want -4)"}
+{"id":"R024","status":"PASS","details":"display_name \"p.png.\" -> -4 (want -4)"}
+{"id":"R025","status":"PASS","details":"display_name \"پیش.png\" -> 0 (want 0)"}
+{"id":"R026","status":"PASS","details":"render_preview with 0 / 2 / empty paths -> -1 -1 -1 (E_ARG), nothing written"}
+{"id":"R028","status":"PASS","details":"output in a missing directory -> -2 (E_IO), nothing created (dir created: no)"}
+{"id":"R029","status":"PASS","details":"unknown shot -> -3 with result, nothing written"}
+{"id":"R030","status":"PASS","details":"rejected scene: existing output untouched, no .part left (rc -4)"}
+{"id":"R031","status":"PASS","details":"valid render replaces an existing file (4405 bytes PNG)"}
+{"id":"R040","status":"PASS","details":"640x360 preview bytes identical: repeat and fresh instance (8aadbb7b004ee74e…)"}
+{"id":"R041","status":"PASS","details":"whitespace-different request -> identical bytes"}
+{"id":"R042","status":"INFO","details":"object array order swapped (a different canonical scene): bytes identical"}
+{"id":"R050","status":"PASS","details":"2 concurrent renders on 2 threads: OK, bytes identical to the single-thread render (124 ms)"}
+{"id":"R051","status":"PASS","details":"4 concurrent renders (above the declared 2): all OK and identical; active_work back to 0"}
+{"id":"R060","status":"PASS","details":"unknown asset -> OK, placeholder reported in message (image checked by qa_images.py)"}
+{"id":"R070","status":"PASS","details":"4096x4096 render -> 0 in 8564 ms; private 2 MB before, sampled peak private 284 MB / WS 286 MB"}
+{"id":"R071","status":"PASS","details":"8192x8192 render -> 0 in 34025 ms; private 2 MB before, sampled peak private 1074 MB / WS 1073 MB"}
+{"id":"C000","status":"INFO","details":"uncancelled 4096x4096 render takes 7237 ms"}
+{"id":"C001","status":"PASS","details":"progress->cancel after 5 ms: rc 1, return 5.1 ms after the flag (contract 250 ms), no output, no .part, progress 3 reports monotonic on caller thread"}
+{"id":"C002","status":"PASS","details":"progress->cancel after 50 ms: rc 1, return 16.2 ms after the flag (contract 250 ms), no output, no .part, progress 3 reports monotonic on caller thread"}
+{"id":"C003","status":"PASS","details":"cancel_all after 200 ms: rc 1, return 8.8 ms after the flag (contract 250 ms), no output, no .part, progress 3 reports monotonic on caller thread"}
+{"id":"C004","status":"PASS","details":"progress->cancel after 600 ms: rc 1, return 40.7 ms after the flag (contract 250 ms), no output, no .part, progress 3 reports monotonic on caller thread"}
+{"id":"C005","status":"PASS","details":"cancel_all after 1200 ms: rc 1, return 4.0 ms after the flag (contract 250 ms), no output, no .part, progress 3 reports monotonic on caller thread"}
+{"id":"C010","status":"PASS","details":"worst cancellation return latency 40.7 ms (4096x4096 quality path)"}
+{"id":"C011","status":"PASS","details":"cancel flag set before the call -> 1, nothing written"}
+{"id":"C012","status":"PASS","details":"call after an idle cancel_all() completes (flag not sticky) -> 0"}
+{"id":"C020","status":"FAIL","details":"deadline_ms 1 on a 7237 ms render: rc -21 after 6195 ms (overrun 6194 ms; QA bound deadline + 250 ms), file absent"}
+{"id":"C021","status":"FAIL","details":"deadline_ms 100 on a 7237 ms render: rc -21 after 6204 ms (overrun 6104 ms; QA bound deadline + 250 ms), file absent"}
+{"id":"C022","status":"FAIL","details":"deadline_ms 400 on a 7237 ms render: rc -21 after 6202 ms (overrun 5802 ms; QA bound deadline + 250 ms), file absent"}
+{"id":"C030","status":"PASS","details":"active_work 0 after the cancellation cases"}
+{"id":"G000","status":"INFO","details":"10 geometry renders written for qa_images.py"}
+{"id":"P001","status":"PASS","details":"pins bb.assets.interior + bb.materials.core 1.0.0 with the installed pack.json identities -> rc 0 valid true; \"issues\":[]},\"message\":\"\"}"}
+{"id":"P002","status":"PASS","details":"render with exact pins: OK, no placeholder message (\"\"message\":\"\"}\")"}
+{"id":"P003","status":"PASS","details":"pin of bb.assets.interior only (dependency bb.materials.core not pinned): rc 0, message \"\"message\":\"\"}\" (closure loaded dependencies-first per DIRECTOR_ENGINE M5)"}
+{"id":"P004","status":"PASS","details":"pin with a different identity hash -> rc 0 valid false want code package_hash_mismatch; \"issues\":[{\"pointer\":\"/asset_packages/0/sha256\",\"code\":\"package_hash_mismatch\",\"message\":\"installed bb.assets.interior@1.0.0 differs from the pinned revision\"}]},\"message\":\"\"}"}
+{"id":"P005","status":"PASS","details":"render with a mismatching pin: the installed pack is NOT used (2 placeholders)"}
+{"id":"P006","status":"PASS","details":"pin of version 1.0.1 (1.0.0 installed) -> rc 0 valid true; \"issues\":[]},\"message\":\"\"}"}
+{"id":"P007","status":"PASS","details":"pinned 1.0.1 not installed: 1.0.0 never substituted (2 placeholders)"}
+{"id":"P008","status":"PASS","details":"pack assets referenced without any pin -> rc 0 valid false want code unknown_asset; \"issues\":[{\"pointer\":\"/objects/0/asset\",\"code\":\"unknown_asset\",\"message\":\"asset 'sofa_two_seat' is not provided by the pinned packages or the built-in library\"},{\"pointer\":\"/object"}
+{"id":"P009","status":"PASS","details":"no pin: installed pack never used implicitly (2 placeholders)"}
+{"id":"U001","status":"PASS","details":"ASCII root (UTF-8 package_dir + output path): rc 0, output at the UTF-8 path exists, message \"\"\"}\""}
+{"id":"U002","status":"FAIL","details":"Persian-named root (UTF-8 package_dir + output path): rc -2, output at the UTF-8 path MISSING, message \"\"could not write output (temporary name + rename)\"}\""}
+{"id":"L001","status":"FAIL","details":"600 renders (640x360) in one instance: private MB after 0/100/.../600 = 3.0 2.8 8.5 8.5 8.5 8.4 8.4 (QA bound: < 4 MB growth from 200 to 600), threads 5 -> 1, handles 79 -> 79"}
+{"id":"L002","status":"PASS","details":"idle 3 s after work: process CPU 0.0 ms over 3001 ms; threads 1 (host main only)"}
+{"id":"D099","status":"PASS","details":"image unmapped after destroy + FreeLibrary; threads 1"}

@@ -1,0 +1,188 @@
+{
+ "results": [
+  {
+   "id": "M40",
+   "status": "FAIL",
+   "title": "precheck: CONTINUED GROWTH",
+   "details": "150 iterations; baseline before backend 32.2 MB private / 27.0 MB WS; floor 36.6, peak 62.5 MB; window minima [36.6, 36.8, 37.0, 37.1, 36.8], maxima [50.9, 59.9, 61.4, 62.5, 62.5], medians [36.9, 53.2, 59.0, 60.0, 60.1]; slopes min +0.27 / max +10.34 MB per 100; first->last window min +0.2, max +11.6 MB; low state 70 / high state 78 iterations (high-state mean 23.7 MB above floor); WS 46.4..61.5 MB; after close 61.0 MB"
+  },
+  {
+   "id": "M41",
+   "status": "PASS",
+   "title": "precheck: OS resources settle",
+   "details": "threads 12 -> 12, handles 166 -> 166, GDI 0 -> 0, USER 18 -> 18; after close threads 12, opengl32 mapped 0"
+  },
+  {
+   "id": "M42",
+   "status": "INFO",
+   "title": "precheck: author's gate applied to this series",
+   "details": "first 40: FAIL {'floor_c2': 37.55, 'peak': 55.9, 'max': [37.8, 55.9], 'min': [36.64, 36.68]}; all 150: PASS {'floor_c2': 37.55, 'peak': 62.54, 'max': [61.39, 62.54], 'min': [36.64, 36.84]}"
+  },
+  {
+   "id": "M30",
+   "status": "PASS",
+   "title": "raw: bounded, recurring plateau (no continued growth by the fixed rule)",
+   "details": "150 iterations; baseline before backend 32.2 MB private / 27.1 MB WS; floor 54.2, peak 106.6 MB; window minima [55.9, 55.5, 55.3, 55.4, 55.8], maxima [99.6, 99.1, 97.7, 101.3, 106.6], medians [92.1, 95.0, 94.2, 94.6, 99.6]; slopes min -0.08 / max +6.45 MB per 100; first->last window min -0.0, max +6.9 MB; low state 42 / high state 106 iterations (high-state mean 43.1 MB above floor); WS 55.0..117.9 MB; after close 99.0 MB"
+  },
+  {
+   "id": "M31",
+   "status": "PASS",
+   "title": "raw: OS resources settle",
+   "details": "threads 15 -> 12, handles 248 -> 248, GDI 6 -> 6, USER 26 -> 26; after close threads 12, opengl32 mapped 0"
+  },
+  {
+   "id": "M32",
+   "status": "INFO",
+   "title": "raw: author's gate applied to this series",
+   "details": "first 40: PASS {'floor_c2': 56.04, 'peak': 99.63, 'max': [95.31, 99.63], 'min': [55.86, 55.53]}; all 150: PASS {'floor_c2': 56.04, 'peak': 106.57, 'max': [99.63, 106.57], 'min': [55.32, 54.19]}"
+  },
+  {
+   "id": "M20",
+   "status": "FAIL",
+   "title": "steady: CONTINUED GROWTH",
+   "details": "300 iterations; baseline before backend 32.2 MB private / 27.1 MB WS; floor 226.3, peak 359.1 MB; window minima [226.3, 281.9, 282.7, 280.7, 280.7, 281.5, 285.2, 282.8, 285.8, 287.3, 290.1], maxima [359.1, 292.6, 292.7, 293.1, 293.2, 293.1, 293.0, 292.1, 292.2, 296.4, 297.5], medians [283.2, 285.1, 287.4, 290.1, 290.9, 288.3, 289.0, 287.9, 289.8, 291.8, 293.6]; slopes min +13.04 / max -10.79 MB per 100; first->last window min +63.7, max -61.6 MB; low state 7 / high state 291 iterations (high-state mean 63.6 MB above floor); WS 219.3..351.3 MB; after close 55.4 MB"
+  },
+  {
+   "id": "M21",
+   "status": "PASS",
+   "title": "steady: OS resources settle",
+   "details": "threads 16 -> 13, handles 269 -> 269, GDI 11 -> 11, USER 32 -> 32; after close threads 12, opengl32 mapped 0"
+  },
+  {
+   "id": "M22",
+   "status": "INFO",
+   "title": "steady: author's gate applied to this series",
+   "details": "first 40: FAIL {'floor_c2': 227.88, 'peak': 359.11, 'max': [359.11, 292.62], 'min': [226.32, 282.23]}; all 300: FAIL {'floor_c2': 227.88, 'peak': 359.11, 'max': [359.11, 297.49], 'min': [226.32, 282.79]}"
+  },
+  {
+   "id": "M10",
+   "status": "FAIL",
+   "title": "switch: CONTINUED GROWTH",
+   "details": "150 iterations; baseline before backend 32.2 MB private / 27.0 MB WS; floor 49.1, peak 106.7 MB; window minima [49.1, 49.9, 49.9, 49.8, 50.3], maxima [95.7, 101.2, 99.3, 103.0, 104.2], medians [89.8, 95.0, 95.3, 96.6, 99.2]; slopes min +0.87 / max +7.51 MB per 100; first->last window min +1.1, max +8.5 MB; low state 39 / high state 109 iterations (high-state mean 48.8 MB above floor); WS 58.1..110.2 MB; after close 106.7 MB"
+  },
+  {
+   "id": "M11",
+   "status": "PASS",
+   "title": "switch: OS resources settle",
+   "details": "threads 15 -> 15, handles 250 -> 248, GDI 6 -> 6, USER 26 -> 26; after close threads 15, opengl32 mapped 0"
+  },
+  {
+   "id": "M12",
+   "status": "INFO",
+   "title": "switch: author's gate applied to this series",
+   "details": "first 40: PASS {'floor_c2': 49.14, 'peak': 99.14, 'max': [95.45, 99.14], 'min': [49.14, 49.8]}; all 150: PASS {'floor_c2': 49.14, 'peak': 106.65, 'max': [101.22, 106.65], 'min': [49.14, 49.79]}"
+  },
+  {
+   "id": "M50",
+   "status": "INFO",
+   "title": "author's gate sensitivity on the author's series (run 48343456856, 40 cycles)",
+   "details": "gate PASS on the recorded series; the smallest synthetic linear leak it flags is 0.25 MB/cycle (= 9.5 MB over the 38 measured cycles); slower leaks pass. If the low state stopped recurring, the min envelope would jump ~44 MB and the gate would FAIL without any leak."
+  }
+ ],
+ "summary": {
+  "precheck": {
+   "exp": "precheck",
+   "n": 150,
+   "floor": 36.64,
+   "peak": 62.54,
+   "mins": [
+    36.64,
+    36.82,
+    37.0,
+    37.09,
+    36.84
+   ],
+   "maxs": [
+    50.88,
+    59.93,
+    61.39,
+    62.54,
+    62.5
+   ],
+   "growth": true,
+   "low": 70,
+   "high": 78
+  },
+  "raw": {
+   "exp": "raw",
+   "n": 150,
+   "floor": 54.19,
+   "peak": 106.57,
+   "mins": [
+    55.86,
+    55.53,
+    55.32,
+    55.38,
+    55.83
+   ],
+   "maxs": [
+    99.63,
+    99.08,
+    97.71,
+    101.33,
+    106.57
+   ],
+   "growth": false,
+   "low": 42,
+   "high": 106
+  },
+  "steady": {
+   "exp": "steady",
+   "n": 300,
+   "floor": 226.32,
+   "peak": 359.11,
+   "mins": [
+    226.32,
+    281.9,
+    282.69,
+    280.67,
+    280.7,
+    281.49,
+    285.25,
+    282.79,
+    285.82,
+    287.32,
+    290.05
+   ],
+   "maxs": [
+    359.11,
+    292.62,
+    292.68,
+    293.11,
+    293.16,
+    293.05,
+    292.98,
+    292.15,
+    292.2,
+    296.39,
+    297.48
+   ],
+   "growth": true,
+   "low": 7,
+   "high": 291
+  },
+  "switch": {
+   "exp": "switch",
+   "n": 150,
+   "floor": 49.14,
+   "peak": 106.65,
+   "mins": [
+    49.14,
+    49.87,
+    49.94,
+    49.79,
+    50.27
+   ],
+   "maxs": [
+    95.69,
+    101.22,
+    99.3,
+    102.96,
+    104.21
+   ],
+   "growth": true,
+   "low": 39,
+   "high": 109
+  }
+ }
+}

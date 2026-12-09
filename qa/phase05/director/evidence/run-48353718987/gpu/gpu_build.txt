@@ -1,0 +1,31 @@
+[1/19] Building C object director/CMakeFiles/bb3d_core.dir/src/core/bb3d_json.c.obj
+[2/19] Building C object director/CMakeFiles/bb3d_core.dir/src/core/bb3d_sys.c.obj
+[3/19] Building C object director/CMakeFiles/bb3d_core.dir/src/core/bb3d_mesh.c.obj
+[4/19] Building C object director/CMakeFiles/bb3d_core.dir/src/core/bb3d_scene.c.obj
+[5/19] Building C object director/CMakeFiles/bb3d_core.dir/src/core/bb3d_assets.c.obj
+[6/19] Building C object director/CMakeFiles/bb3d_core.dir/src/core/bb3d_proc.c.obj
+[7/19] Building C object director/CMakeFiles/bb3d_core.dir/src/engine/dir_buf.c.obj
+[8/19] Building C object director/CMakeFiles/bb3d_core.dir/src/core/bb3d_render.c.obj
+[9/19] Building C object director/CMakeFiles/bb3d_core.dir/src/engine/dir_scene.c.obj
+[10/19] Building C object director/CMakeFiles/bb3d_core.dir/src/engine/dir_render.c.obj
+In function 'copy_id',
+    inlined from 'dir_render_build' at D:/a/Blueberry/Blueberry/engines/director/src/engine/dir_render.c:81:9:
+D:/a/Blueberry/Blueberry/engines/director/src/engine/dir_render.c:23:63: warning: 'snprintf' argument 4 may overlap destination object 'b' [-Wrestrict]
+   23 | static void copy_id(char *dst, size_t cap, const char *src) { snprintf(dst, cap, "%s", src); }
+      |                                                               ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+[11/19] Building C object director/CMakeFiles/bb3d_core.dir/src/engine/dir_catalog.c.obj
+[12/19] Building C object director/CMakeFiles/bb3d_core.dir/src/core/bb3d_glb.c.obj
+[13/19] Building C object director/CMakeFiles/bb3d_core.dir/src/core/bb3d_material.c.obj
+D:/a/Blueberry/Blueberry/engines/director/src/core/bb3d_material.c: In function 'bb3d_matlib_add_pack':
+D:/a/Blueberry/Blueberry/engines/director/src/core/bb3d_material.c:166:17: warning: 'snprintf' argument 4 may overlap destination object 'lib' [-Wrestrict]
+  166 |                 snprintf(lib->catalog[lib->ncatalog].pack, sizeof lib->catalog[0].pack, "%s", lib->packs[lib->npacks - 1]);
+      |                 ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+D:/a/Blueberry/Blueberry/engines/director/src/core/bb3d_material.c:72:39: note: destination object referenced by 'restrict'-qualified argument 1 was declared here
+   72 | int bb3d_matlib_add_pack(bb3d_matlib *lib, const char *dir, char *err, size_t ec) {
+      |                          ~~~~~~~~~~~~~^~~
+[14/19] Building C object director/CMakeFiles/bb3d_core.dir/src/engine/dir_gpu.c.obj
+[15/19] Linking C static library director\libbb3d_core.a
+[16/19] Building C object CMakeFiles/qa_dir_gpu.dir/qa_dir_gpu.c.obj
+[17/19] Linking C executable qa_dir_gpu.exe
+[18/19] Building C object director/CMakeFiles/bb3d_gpu_fake.dir/tests/gpu_backend_fake.c.obj
+[19/19] Linking C shared library director\bb3d_gpu_fake.dll

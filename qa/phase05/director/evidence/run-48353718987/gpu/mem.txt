@@ -1,0 +1,8 @@
+PASS M001  memory experiment switch, 150 iterations, 0 operation failures; final threads 15, opengl32 still mapped 0 (series analysed by qa_gpu_mem.py)
+mem_switch_exit=0
+PASS M001  memory experiment steady, 300 iterations, 0 operation failures; final threads 12, opengl32 still mapped 0 (series analysed by qa_gpu_mem.py)
+mem_steady_exit=0
+PASS M001  memory experiment raw, 150 iterations, 0 operation failures; final threads 12, opengl32 still mapped 0 (series analysed by qa_gpu_mem.py)
+mem_raw_exit=0
+PASS M001  memory experiment precheck, 150 iterations, 0 operation failures; final threads 12, opengl32 still mapped 0 (series analysed by qa_gpu_mem.py)
+mem_precheck_exit=0

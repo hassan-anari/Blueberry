@@ -1,0 +1,2 @@
+bb.materials.core canonical signature verifies: True
+bb.assets.interior canonical signature verifies: True

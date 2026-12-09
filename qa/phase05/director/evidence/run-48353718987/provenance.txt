@@ -1,0 +1,4 @@
+qa_head=dab10ed30843b9d2fc6cb2e247b6a0dc92712e14 run=https://github.com/hassan-anari/Blueberry/actions/runs/48353718987 attempt=1
+files changed 839bfb6b7f7ebc04a1bf2c4d33b66374704be8a2..b7eb6369248e67eb1f9ae0d2e7c94491a2b5a5dd: docs/development/phase05/agents/M-DIRECTOR/HANDOFF.md, docs/development/phase05/agents/M-DIRECTOR/TEST_EVIDENCE.md
+non-QA files changed b7eb6369248e67eb1f9ae0d2e7c94491a2b5a5dd..HEAD: 
+PASS docs-only after 839bfb6b7f7ebc04a1bf2c4d33b66374704be8a2; QA branch touches only QA paths

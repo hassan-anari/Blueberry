@@ -1,0 +1,15 @@
+PASS F001  CPU-only operation before any backend is loaded (opengl32 mapped: no)
+PASS F002  missing backend file -> refused ("GPU backend not installed (CPU renderer)", 0.1 ms), CPU frame OK, no thread left
+PASS F003  a real DLL without bb3d_gpu_get_backend (the reviewed bb_director.dll) -> refused ("GPU backend has no bb3d_gpu_get_backend symbol", 1.5 ms)
+PASS F004  corrupt file named .dll -> refused ("GPU backend could not be loaded (missing runtime or incompatible binary)")
+PASS F010  exact canonical bb3d_gpu_r3d.dll on Mesa llvmpipe: open 222 ms 
+PASS F011  truthful reporting: renderer "Mesa | llvmpipe (LLVM 23.1.5, 256 bits) | GL 4.6", software 1
+PASS F012  GPU and CPU viewports place the green box at the same place: GPU (639, 399) 156 px, CPU (639, 399) 158 px
+PASS F013  GPU vertical 9:16 shot 720x1280
+PASS F014  GPU landscape shot 1280x720
+PASS F015  close during an in-flight 2048 px frame: close rc 0 after 1257 ms, in-flight frame rc 0 (1235 ms), GPU thread joined
+PASS F016  CPU rendering continues after the GPU closed
+PASS F017  12 x (CPU -> GPU frame -> CPU): 12 OK, live GPU objects after each destroy 0, GPU thread joined each time; threads 15 -> 15, handles 261 -> 261, GDI 6 -> 6
+PASS F018  no-input rendering 5 s: 42 frames, 8.3 fps, worst 1324 ms (30 fps target NOT met on software GL: owner hardware open)
+qa_dir_gpu func: 13 PASS, 0 FAIL
+func_exit=0

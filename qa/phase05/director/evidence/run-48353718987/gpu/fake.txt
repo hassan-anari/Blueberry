@@ -1,0 +1,10 @@
+PASS F031  [fake backend] render failure -> FAILED state, clean close, CPU frame OK
+qa_dir_gpu fake render_fail: 1 PASS, 0 FAIL
+fake_rf_exit=0
+PASS F032  [fake backend] stall after 2 frames detected as HUNG within 1531 ms (timeout 1500)
+PASS F033  [fake backend] CPU frame right after the stall (0 ms)
+PASS F034  [fake backend] close after a stall returns immediately
+PASS F035  [fake backend] no reuse after a stall in this process ("GPU backend hung earlier in this process; CPU renderer until restart")
+PASS F036  [fake backend] abandoned thread exits and cleans up (0 ms)
+qa_dir_gpu fake hang: 5 PASS, 0 FAIL
+fake_hang_exit=0

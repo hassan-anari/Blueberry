@@ -1,0 +1,538 @@
+
+Dump of file C:\qa director\packages\bb.director\0.5.0\bb_director.dll
+
+File Type: DLL
+
+  Section contains the following imports:
+
+    KERNEL32.dll
+             2DC1E8370 Import Address Table
+             2DC1E80E0 Import Name Table
+                     0 time date stamp
+                     0 Index of first forwarder reference
+
+                         198 FindClose
+                         19C FindFirstFileA
+                         1AD FindNextFileA
+                         23D GetCurrentProcess
+                         28D GetLastError
+                         2F0 GetProcessTimes
+                         3E4 K32GetProcessMemoryInfo
+                         425 MoveFileExA
+                         48E QueryPerformanceCounter
+                         48F QueryPerformanceFrequency
+                         5B0 Sleep
+                         604 VirtualProtect
+                         606 VirtualQuery
+
+    api-ms-win-crt-convert-l1-1-0.dll
+             2DC1E83E0 Import Address Table
+             2DC1E8150 Import Name Table
+                     0 time date stamp
+                     0 Index of first forwarder reference
+
+                          53 atof
+                          54 atoi
+                          56 atoll
+                          61 strtod
+                          66 strtoul
+
+    api-ms-win-crt-filesystem-l1-1-0.dll
+             2DC1E8410 Import Address Table
+             2DC1E8180 Import Name Table
+                     0 time date stamp
+                     0 Index of first forwarder reference
+
+                          26 _mkdir
+                          62 remove
+
+    api-ms-win-crt-heap-l1-1-0.dll
+             2DC1E8428 Import Address Table
+             2DC1E8198 Import Name Table
+                     0 time date stamp
+                     0 Index of first forwarder reference
+
+                          18 calloc
+                          19 free
+                          1A malloc
+                          1B realloc
+
+    api-ms-win-crt-math-l1-1-0.dll
+             2DC1E8450 Import Address Table
+             2DC1E81C0 Import Name Table
+                     0 time date stamp
+                     0 Index of first forwarder reference
+
+                          53 acos
+                          59 asinf
+                          5E atan2f
+                          5F atanf
+                          79 ceilf
+                          87 cosf
+                          A1 expf
+                          A8 floorf
+                          AC fmaxf
+                          AE fminf
+                          B0 fmodf
+                          D4 pow
+                          D5 powf
+                          DF sinf
+                          E3 sqrtf
+                          E5 tanf
+
+    api-ms-win-crt-private-l1-1-0.dll
+             2DC1E84D8 Import Address Table
+             2DC1E8248 Import Name Table
+                     0 time date stamp
+                     0 Index of first forwarder reference
+
+                         440 memcpy
+                         441 memmove
+                         444 strchr
+                         445 strrchr
+                         446 strstr
+
+    api-ms-win-crt-runtime-l1-1-0.dll
+             2DC1E8508 Import Address Table
+             2DC1E8278 Import Name Table
+                     0 time date stamp
+                     0 Index of first forwarder reference
+
+                          22 _execute_onexit_table
+                          35 _initialize_onexit_table
+                          39 _initterm
+                          3A _initterm_e
+                          3E _register_onexit_function
+                          57 abort
+
+    api-ms-win-crt-stdio-l1-1-0.dll
+             2DC1E8540 Import Address Table
+             2DC1E82B0 Import Name Table
+                     0 time date stamp
+                     0 Index of first forwarder reference
+
+                           0 __acrt_iob_func
+                           3 __stdio_common_vfprintf
+                           D __stdio_common_vsprintf
+                          10 __stdio_common_vsscanf
+                          99 fclose
+                          A0 fgets
+                          A3 fopen
+                          AA fread
+                          AF fseek
+                          B3 ftell
+                          B4 fwrite
+
+    api-ms-win-crt-string-l1-1-0.dll
+             2DC1E85A0 Import Address Table
+             2DC1E8310 Import Name Table
+                     0 time date stamp
+                     0 Index of first forwarder reference
+
+                          80 isalnum
+                          A0 memset
+                          A3 strcmp
+                          A5 strcpy
+                          A7 strcspn
+                          A8 strlen
+                          AB strncmp
+                          AC strncpy
+                          B4 tolower
+
+    api-ms-win-crt-utility-l1-1-0.dll
+             2DC1E85F0 Import Address Table
+             2DC1E8360 Import Name Table
+                     0 time date stamp
+                     0 Index of first forwarder reference
+
+                          1C qsort
+
+  Summary
+
+       17000 .bss
+        1000 .data
+        1000 .edata
+        1000 .idata
+        2000 .pdata
+        B000 .rdata
+        1000 .reloc
+       7F000 .text
+        2000 .xdata
+
+Dump of file gpupkg\bb3d_gpu_r3d.dll
+
+File Type: DLL
+
+  Section contains the following imports:
+
+    GDI32.dll
+             20C929998 Import Address Table
+             20C929158 Import Name Table
+                     0 time date stamp
+                     0 Index of first forwarder reference
+
+                          19 ChoosePixelFormat
+                          29 CreateBitmap
+                          34 CreateDCW
+                          37 CreateDIBSection
+                          53 CreateRectRgn
+                         180 DeleteDC
+                         183 DeleteObject
+                         184 DescribePixelFormat
+                         27C GetDeviceCaps
+                         27D GetDeviceGammaRamp
+                         378 SetDeviceGammaRamp
+                         38A SetPixelFormat
+                         3A5 SwapBuffers
+
+    KERNEL32.dll
+             20C929A08 Import Address Table
+             20C9291C8 Import Name Table
+                     0 time date stamp
+                     0 Index of first forwarder reference
+
+                         12A DeleteCriticalSection
+                         152 EnterCriticalSection
+                         1CB FormatMessageW
+                         1CF FreeLibrary
+                         23D GetCurrentProcess
+                         26B GetFileAttributesA
+                         28D GetLastError
+                         2A1 GetModuleFileNameA
+                         2A3 GetModuleHandleA
+                         2A5 GetModuleHandleExW
+                         2A6 GetModuleHandleW
+                         2DF GetProcAddress
+                         2F0 GetProcessTimes
+                         303 GetStartupInfoW
+                         366 GlobalAlloc
+                         36D GlobalFree
+                         371 GlobalLock
+                         375 GlobalSize
+                         378 GlobalUnlock
+                         39B InitializeCriticalSection
+                         3E4 K32GetProcessMemoryInfo
+                         3F9 LeaveCriticalSection
+                         3FD LoadLibraryA
+                         425 MoveFileExA
+                         42D MultiByteToWideChar
+                         48E QueryPerformanceCounter
+                         48F QueryPerformanceFrequency
+                         589 SetThreadExecutionState
+                         5B0 Sleep
+                         5D2 TlsAlloc
+                         5D3 TlsFree
+                         5D4 TlsGetValue
+                         5D6 TlsSetValue
+                         5F9 VerSetConditionMask
+                         604 VirtualProtect
+                         606 VirtualQuery
+                         63B WideCharToMultiByte
+
+    api-ms-win-crt-convert-l1-1-0.dll
+             20C929B38 Import Address Table
+             20C9292F8 Import Name Table
+                     0 time date stamp
+                     0 Index of first forwarder reference
+
+                          53 atof
+                          54 atoi
+                          56 atoll
+                          61 strtod
+                          64 strtol
+                          66 strtoul
+
+    api-ms-win-crt-filesystem-l1-1-0.dll
+             20C929B70 Import Address Table
+             20C929330 Import Name Table
+                     0 time date stamp
+                     0 Index of first forwarder reference
+
+                           0 _access
+                           2 _chdir
+                           7 _findclose
+                           E _findfirst64i32
+                          13 _findnext64i32
+                          1F _fullpath
+                          26 _mkdir
+                          38 _stat64i32
+                          62 remove
+
+    api-ms-win-crt-heap-l1-1-0.dll
+             20C929BC0 Import Address Table
+             20C929380 Import Name Table
+                     0 time date stamp
+                     0 Index of first forwarder reference
+
+                          18 calloc
+                          19 free
+                          1A malloc
+                          1B realloc
+
+    api-ms-win-crt-math-l1-1-0.dll
+             20C929BE8 Import Address Table
+             20C9293A8 Import Name Table
+                     0 time date stamp
+                     0 Index of first forwarder reference
+
+                          31 _hypot
+                          53 acos
+                          54 acosf
+                          59 asinf
+                          5C atan
+                          5E atan2f
+                          5F atanf
+                          79 ceilf
+                          86 cos
+                          87 cosf
+                          A1 expf
+                          A7 floor
+                          A8 floorf
+                          AB fmax
+                          AC fmaxf
+                          AD fmin
+                          AE fminf
+                          AF fmod
+                          B0 fmodf
+                          B1 frexp
+                          B2 hypot
+                          BB log
+                          C4 logf
+                          C6 lrintf
+                          D4 pow
+                          D5 powf
+                          DD roundf
+                          DE sin
+                          DF sinf
+                          E2 sqrt
+                          E3 sqrtf
+                          E4 tan
+                          E5 tanf
+
+    api-ms-win-crt-private-l1-1-0.dll
+             20C929CF8 Import Address Table
+             20C9294B8 Import Name Table
+                     0 time date stamp
+                     0 Index of first forwarder reference
+
+                         43F memcmp
+                         440 memcpy
+                         441 memmove
+                         444 strchr
+                         445 strrchr
+                         446 strstr
+
+    api-ms-win-crt-runtime-l1-1-0.dll
+             20C929D30 Import Address Table
+             20C9294F0 Import Name Table
+                     0 time date stamp
+                     0 Index of first forwarder reference
+
+                          21 _errno
+                          22 _execute_onexit_table
+                          35 _initialize_onexit_table
+                          39 _initterm
+                          3A _initterm_e
+                          3E _register_onexit_function
+                          57 abort
+                          58 exit
+                          69 system
+
+    api-ms-win-crt-stdio-l1-1-0.dll
+             20C929D80 Import Address Table
+             20C929540 Import Name Table
+                     0 time date stamp
+                     0 Index of first forwarder reference
+
+                           0 __acrt_iob_func
+                           3 __stdio_common_vfprintf
+                           D __stdio_common_vsprintf
+                          10 __stdio_common_vsscanf
+                          4C _getcwd
+                          99 fclose
+                          9A feof
+                          9B ferror
+                          9C fflush
+                          9D fgetc
+                          A0 fgets
+                          A3 fopen
+                          AA fread
+                          AF fseek
+                          B3 ftell
+                          B4 fwrite
+                          BE puts
+                          C9 ungetc
+
+    api-ms-win-crt-string-l1-1-0.dll
+             20C929E18 Import Address Table
+             20C9295D8 Import Name Table
+                     0 time date stamp
+                     0 Index of first forwarder reference
+
+                          A0 memset
+                          A1 strcat
+                          A3 strcmp
+                          A5 strcpy
+                          A7 strcspn
+                          A8 strlen
+                          AB strncmp
+                          AC strncpy
+                          AF strpbrk
+                          B0 strspn
+                          B1 strtok
+                          B4 tolower
+                          BA wcscmp
+                          BC wcscpy
+
+    api-ms-win-crt-time-l1-1-0.dll
+             20C929E90 Import Address Table
+             20C929650 Import Name Table
+                     0 time date stamp
+                     0 Index of first forwarder reference
+
+                          3E _time64
+
+    api-ms-win-crt-utility-l1-1-0.dll
+             20C929EA0 Import Address Table
+             20C929660 Import Name Table
+                     0 time date stamp
+                     0 Index of first forwarder reference
+
+                          1C qsort
+                          1E rand
+
+    OPENGL32.dll
+             20C929EB8 Import Address Table
+             20C929678 Import Name Table
+                     0 time date stamp
+                     0 Index of first forwarder reference
+
+                          60 glFinish
+                          6F glGetIntegerv
+                          7C glGetString
+                         159 wglCreateContext
+                         15B wglDeleteContext
+                         164 wglMakeCurrent
+
+    SHELL32.dll
+             20C929EF0 Import Address Table
+             20C9296B0 Import Name Table
+                     0 time date stamp
+                     0 Index of first forwarder reference
+
+                          1F DragAcceptFiles
+                          20 DragFinish
+                          24 DragQueryFileW
+                          25 DragQueryPoint
+
+    USER32.dll
+             20C929F18 Import Address Table
+             20C9296D8 Import Name Table
+                     0 time date stamp
+                     0 Index of first forwarder reference
+
+                           3 AdjustWindowRectEx
+                          12 BringWindowToTop
+                          27 ChangeDisplaySettingsExW
+                          4B ClientToScreen
+                          4C ClipCursor
+                          4D CloseClipboard
+                          6C CreateIconIndirect
+                          73 CreateWindowExA
+                          74 CreateWindowExW
+                          A4 DefWindowProcA
+                          A5 DefWindowProcW
+                          AE DestroyIcon
+                          B2 DestroyWindow
+                          BB DispatchMessageW
+                          E7 EmptyClipboard
+                          FB EnumDisplayDevicesW
+                          FC EnumDisplayMonitors
+                          FF EnumDisplaySettingsExW
+                         100 EnumDisplaySettingsW
+                         113 FlashWindow
+                         118 GetActiveWindow
+                         12C GetClassLongPtrW
+                         131 GetClientRect
+                         134 GetClipboardData
+                         13F GetCursorPos
+                         140 GetDC
+                         166 GetKeyState
+                         16F GetLayeredWindowAttributes
+                         185 GetMessageTime
+                         188 GetMonitorInfoW
+                         1AA GetPropW
+                         1AD GetRawInputData
+                         1AE GetRawInputDeviceInfoA
+                         1B0 GetRawInputDeviceList
+                         1BF GetSystemMetrics
+                         1E1 GetWindowLongW
+                         1E6 GetWindowPlacement
+                         1E7 GetWindowRect
+                         227 IsIconic
+                         23E IsWindowVisible
+                         240 IsZoomed
+                         24A LoadCursorW
+                         24E LoadImageW
+                         269 MapVirtualKeyW
+                         27B MonitorFromWindow
+                         27C MoveWindow
+                         27D MsgWaitForMultipleObjects
+                         286 OffsetRect
+                         287 OpenClipboard
+                         295 PeekMessageW
+                         299 PostMessageW
+                         2A3 PtInRect
+                         2C3 RegisterClassA
+                         2C5 RegisterClassExW
+                         2CB RegisterDeviceNotificationW
+                         2D8 RegisterRawInputDevices
+                         2E4 ReleaseCapture
+                         2E5 ReleaseDC
+                         2EB RemovePropW
+                         2EF ScreenToClient
+                         2FE SendMessageW
+                         303 SetCapture
+                         30B SetClipboardData
+                         30F SetCursor
+                         311 SetCursorPos
+                         31D SetFocus
+                         31E SetForegroundWindow
+                         324 SetLayeredWindowAttributes
+                         33F SetPropW
+                         340 SetRect
+                         35F SetWindowLongW
+                         360 SetWindowPlacement
+                         361 SetWindowPos
+                         366 SetWindowTextW
+                         374 ShowWindow
+                         384 SystemParametersInfoW
+                         38B ToUnicode
+                         38D TrackMouseEvent
+                         394 TranslateMessage
+                         39D UnregisterClassA
+                         39E UnregisterClassW
+                         39F UnregisterDeviceNotification
+                         3C5 WaitMessage
+                         3CB WindowFromPoint
+
+    WINMM.dll
+             20C92A1C0 Import Address Table
+             20C929980 Import Name Table
+                     0 time date stamp
+                     0 Index of first forwarder reference
+
+                          9F timeBeginPeriod
+                          A0 timeEndPeriod
+
+  Summary
+
+       14000 .bss
+        3000 .data
+        1000 .edata
+        3000 .idata
+        8000 .pdata
+      1C2000 .rdata
+        1000 .reloc
+      1AB000 .text
+        B000 .xdata

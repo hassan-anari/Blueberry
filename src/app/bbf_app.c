@@ -554,6 +554,7 @@ void bbf_app_shutdown(bbf_app *a) {
      * UI waits for its operations and before an undrained pool is joined; nothing can re-authorise afterwards except an
      * explicit grant, and nothing on the shutdown path asks for one. */
     bbf_net_revoke_all("shutdown");
+    bb_online_set_wakeup(a->online, NULL, NULL);   /* the UI's window may already be gone: no wake during teardown */
     if (bb_agent_host_get() == &a->agent_host) bb_agent_host_publish(NULL);   /* withdrawn before its client is freed */
     bb_online_free(a->online);   /* its Job Center trackers end (cancelled) before the pool drains; grants released */
     a->online = NULL;

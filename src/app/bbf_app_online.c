@@ -301,7 +301,7 @@ static int ag_push(bb_online *o, const bbf_api_event *ev) {
 }
 /* a synthetic DONE for every outstanding Agent request (client freed): never a silent hang, never a fake success */
 static void ag_fail_all(bb_online *o, const char *why) {
-    int i;
+    int i, queued = 0;
     for (i = 0; i < AG_MAX_IDS; i++) {
         bbf_api_event ev;
         if (!o->ag_ids[i]) continue;
@@ -314,9 +314,12 @@ static void ag_fail_all(bb_online *o, const char *why) {
         snprintf(ev.response.problem_code, sizeof ev.response.problem_code, "%s", why);
         snprintf(ev.response.stop_reason, sizeof ev.response.stop_reason, "%s", why);
         if (!ag_push(o, &ev)) o->ag_overflows++;
+        else queued++;
         o->ag_ids[i] = 0;
     }
-    if (o->wake_fn) o->wake_fn(o->wake_user);
+    /* wake only for something to deliver: at shutdown the UI it would wake may already be gone (the root clears the
+     * wake before freeing; this is the second guard) */
+    if (queued && o->wake_fn) o->wake_fn(o->wake_user);
 }
 /* the Agent model keeps a COPY of the transport (ctx included) and may call it after the composition freed bb_online
  * (shutdown order: online, then UI). ctx is therefore this link, never bb_online itself: freeing bb_online clears it
@@ -421,6 +424,8 @@ static void drop_clients(bb_online *o) {
 void bb_online_free(bb_online *o) {
     int i;
     if (!o) return;
+    o->wake_fn = NULL;           /* nothing may wake a UI that is being torn down */
+    o->wake_user = NULL;
     drop_clients(o);
     if (g_ag_link.o == o) g_ag_link.o = NULL;   /* later calls through a kept transport copy are refused */
     for (i = 0; i < o->agq_n; i++) { ag_ev *e = &o->agq[(o->agq_head + i) % o->agq_cap]; bbf_free(e->data); bbf_free(e->body); }

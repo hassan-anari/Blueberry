@@ -108,6 +108,11 @@ void bb_shell_agent_test_dialog(bb_shell *sh, int which) {
 
 void bb_shell_agent_free(bb_shell *sh) {
     if (!sh->ag) return;
+    {   /* the window this view's wake posts to is going away: unregister it first (IR-L-02) */
+        const bb_agent_host *h = bb_agent_host_get();
+        if (h && h->set_wakeup && sh->ag->wake_registered) h->set_wakeup(h->user, NULL, NULL);
+        sh->ag->wake_registered = 0;
+    }
     bb_agent_free(sh->ag->m);
     free(sh->ag);
     sh->ag = NULL;

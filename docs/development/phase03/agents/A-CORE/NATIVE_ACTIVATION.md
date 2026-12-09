@@ -7,7 +7,7 @@
 | Not touched | PR #36 / `phase03/core` |
 | Record | `docs/development/phase03/contracts/PH03-CR-D123.md` (APIs, behaviour, 1.4.0 sync, UI requirements, singleton) |
 | Last verified remote SHA / CI | latest `[PH03][A][CP-NN]` comment on PR #38 (a commit cannot embed its own SHA) |
-| Status | IMPLEMENTED; Windows CI evidence in the PR comments; READY-FOR-REVIEW only when that evidence is green |
+| Status | **READY-FOR-REVIEW** on code head `95881828067dd8de7ecd7821e0560393631023aa` (this handoff commit is docs-only, `[skip ci]`) |
 
 ## Evidence split for N-12
 - **Package side (D, unchanged here):** `test_pkg_native` — signed engine manifest, approved capabilities/ops/min sizes,
@@ -40,3 +40,24 @@ build of the full tree: compiles (test_pkg_host_cr not built in the cross tree: 
 ## Open
 - B: UI items in CR-D123 §UI; singleton note in `bbf_ui.h`. C: none required (storage already holds packages.lock shared).
 - Coordinated 1.4.0 bump after PR #36 and this PR (CR-D123 §1.4.0). Independent N-12 QA (E). CR-002 stays disabled.
+
+## Windows CI evidence (code head 95881828067dd8de7ecd7821e0560393631023aa)
+- phase02-build dispatch (heavy=true) run **48238384566**: https://github.com/hassan-anari/Blueberry/actions/runs/48238384566
+  release **success** (105/105, heavy soak PASS), debug-asserts **success** (105/105, heavy soak PASS), stubs **success**.
+  Markers on Windows (release + debug-asserts): `app_n13=checked`, `cr_d1=checked class=foreign_prototype` (exact Phase 01
+  schema, real storage), `cross_process=checked`, `cr_d2=checked`, `cr_d2_fail_closed=checked`, `cr_d3=checked`.
+- Earlier run 48236999001 on `bafd66d`: debug-asserts success; release/stubs FAILED to build (`-Werror=format-truncation`
+  in bbf_host.c at -O2), fixed in `9588182`.
+- phase03-n13-script run 48236990874 (and dispatch 48237003000): Windows PowerShell 5.1 + pwsh 7 **success**,
+  `matching_lines` plain strings, profile unchanged.
+- Engineering artifact (unsigned, review only): `blueberry-ph02-win64-95881828067d` (artifact id 16252939842,
+  16789315 bytes, Actions zip SHA-256 `402246d234c481af82fc0a41f06622a2082c6f5795d6a1294979c547afa8ff14`; inner
+  `blueberry-ph02-win64-95881828067d.zip` SHA-256 `a2fedc6caee5bd2f370097d290c8401d051c2dae107874bf093022b22a8ce562`).
+  **`blueberry.exe` SHA-256 `567e1aedccf4dbbaf13caa769aaeac960ec2c3a683c4b349acb187a369d92cf1`.**
+
+## Known limitations
+- Owner-profile recovery NOT RUN yet (needs the owner with the artifact above). UI button for set-aside not built (B).
+- Workflow is phase02-build (the candidate predates phase03-build.yml); artifact names say ph02.
+- The cross-process proof uses the advisory lock in a child process; a non-Blueberry tool holding packages.db open is
+  covered only by Windows rename failure + rollback (D's behaviour), not by the lock.
+- 1.4.0 version bump deliberately not done (see CR-D123). CR-002 engine activation disabled.

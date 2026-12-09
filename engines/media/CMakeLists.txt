@@ -46,7 +46,7 @@ endif()
 
 add_executable(bbmedia_harness harness/bbm_harness.c harness/bbm_host.c harness/bbm_tests.c)
 target_include_directories(bbmedia_harness PRIVATE harness ${BBM_REPO_ROOT}/include ${BBM_REPO_ROOT}/contracts/v1/native)
-target_compile_options(bbmedia_harness PRIVATE -Wall -Wextra -Werror)
+target_compile_options(bbmedia_harness PRIVATE -Wall -Wextra -Werror -Wno-format-truncation)   # test paths: truncation is checked by the file ops
 if(WIN32)
   target_link_libraries(bbmedia_harness PRIVATE psapi shell32)
   target_link_options(bbmedia_harness PRIVATE -static-libgcc -static)

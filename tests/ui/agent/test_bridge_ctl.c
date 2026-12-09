@@ -55,7 +55,9 @@ static int t_submit(void *ctx, const bbf_api_request *r, uint64_t *id, bbf_error
 static int t_cancel(void *ctx, uint64_t id) { (void)ctx; (void)id; return BBF_OK; }
 static int t_poll(void *ctx, bbf_api_event *out, int cap) {
     tport *t = (tport *)ctx;
-    int n = t->nev < cap ? t->nev : cap;
+    int n = t->nev < cap ? t->nev : cap, i;
+    /* the product transport copies only out[i].size bytes (bbf_api versioning): an unset header loses the event */
+    for (i = 0; i < n; i++) if (out[i].size != sizeof *out || out[i].abi != BBF_API_CLIENT_ABI) { fprintf(stderr, "poll: event header not set\n"); return 0; }
     memcpy(out, t->ev, (size_t)n * sizeof *out);
     memmove(t->ev, t->ev + n, (size_t)(t->nev - n) * sizeof *out);
     t->nev -= n;

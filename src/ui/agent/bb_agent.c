@@ -1687,7 +1687,11 @@ int bb_agent_tick(bb_agent *a, double now) {
     int n, i, changed = 0;
     a->now = now;
     if (!a->has_t) return 0;
-    while ((n = a->t.poll(a->t.ctx, ev, 16)) > 0) {
+    for (;;) {
+        /* F-M1-05: bbf_api's borrowing rule is versioned by the caller's struct header; the product transport (the
+         * composition's poll) copies only out[i].size bytes, so the headers must be set before every poll */
+        for (i = 0; i < 16; i++) { memset(&ev[i], 0, sizeof ev[i]); ev[i].abi = BBF_API_CLIENT_ABI; ev[i].size = (uint32_t)sizeof ev[i]; }
+        if ((n = a->t.poll(a->t.ctx, ev, 16)) <= 0) break;
         changed = 1;
         for (i = 0; i < n; i++) {
             rq *q = rq_find(a, ev[i].request_id);

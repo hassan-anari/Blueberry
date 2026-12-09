@@ -18,8 +18,9 @@ Corrected build (all must hold):
   N2  Q21 (300 reopen cycles, slope < 2 KiB/cycle) PASS, or - per QA02_DELTA_REPORT.md section 5/7 (N2: slope criterion
       noisy under threaded allocation) - FAIL only on the slope criterion while 0 open/read failures, active_work 0 and the
       NET private-bytes change over the 300 cycles stays within the same 2 KiB/cycle budget (<= 600 KiB); recorded as OBS-N2
-  memory plateau: QA02 memprobe (200 1080p decode passes) auto and off: unload 0, private-bytes slope over the last
-      two thirds < 64 KiB/pass (QA02 measured +21..+38 KiB/pass noise on the threaded plateau)
+  memory plateau: QA02 memprobe (200 1080p decode passes) auto and off: unload 0, private-bytes least-squares slope over
+      passes 100-199 (the plateau window of QA02_DELTA_REPORT.md section 5) < 64 KiB/pass; QA02 measured +24/-21/+38
+      KiB/pass there. (An author-added criterion; QA02 itself gates nothing on memprobe.)
   fuzz 0 crash / 0 timeout; reload: runtime-pinned slope < 0.5 x full reload (retention isolated to runtime DLL reload)
 Previous build (negative control, only with --negative):
   DA4 FAIL (the N1 defect is detected by the unmodified QA02 check); DA0 PASS (the control itself ran cleanly)
@@ -83,9 +84,24 @@ c("no regression in Q01-Q20", not others and tests.get("Q22", {}).get("result") 
   f"summary {res['summary']}; non-PASS: {others}")
 
 mem = summ["steps"].get("memprobe", [])
-mok = len(mem) >= 2 and all(m.get("unload") == 0 and abs(m.get("private_slope_kib_per_pass", 1e9)) < 64 for m in mem)
-c("memory plateau (memprobe 200 passes)", mok,
-  "; ".join(f"{m.get('mode')}: slope {m.get('private_slope_kib_per_pass')} KiB/pass, peak ws {m.get('peak_ws_kib')} KiB, unload {m.get('unload')}" for m in mem))
+
+
+def slope(ys, a, b):   # least-squares KiB/pass over passes a..b-1
+    xs = list(range(a, b)); ys = ys[a:b]
+    if len(ys) < 2:
+        return 1e9
+    mx, my = sum(xs) / len(xs), sum(ys) / len(ys)
+    return sum((x - mx) * (y - my) for x, y in zip(xs, ys)) / sum((x - mx) ** 2 for x in xs)
+
+
+mok, md = len(mem) >= 2, []
+for m in mem:
+    pk = m.get("private_kib") or []
+    s100 = slope(pk, 100, 200) if len(pk) >= 200 else 1e9   # QA02 section 5 analysis window (passes 100-199)
+    mok &= m.get("unload") == 0 and abs(s100) < 64
+    md.append(f"{m.get('mode')}: slope(100-199) {s100:.1f} KiB/pass, driver slope(last 2/3) {m.get('private_slope_kib_per_pass')} KiB/pass, "
+              f"private KiB at pass 0/50/100/150/199 {[pk[i] for i in (0, 50, 100, 150, 199) if i < len(pk)]}, peak ws {m.get('peak_ws_kib')} KiB, unload {m.get('unload')}")
+c("memory plateau (memprobe 200 passes, QA02 window 100-199)", mok, "; ".join(md))
 fz = summ["steps"]["fuzz"]["counts"]
 c("fuzz", fz.get("crash", 1) == 0 and fz.get("timeout", 1) == 0, f"{fz}, max {summ['steps']['fuzz']['max_seconds']} s")
 rl = {r.get("mode"): r for r in summ["steps"]["reload"]}

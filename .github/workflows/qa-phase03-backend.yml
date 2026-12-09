@@ -41,6 +41,9 @@ jobs:
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
         with:
+          # the QA head itself (original candidate 5b9668c + the original suite), never the PR merge ref: this workflow
+          # preserves the original PH03-E02 evidence; the delta against 0bf324d is qa-phase03-backend-delta.yml
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           fetch-depth: 0
       - name: Python toolchain (hash-pinned lock)
         run: |

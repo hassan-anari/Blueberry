@@ -103,7 +103,7 @@ for f in ("cfr_1080p_h264.mp4",):
     for mode in ("auto", "off"):
         env = dict(ENV)
         env["BBF_MEDIA_HWDEC"] = mode
-        rc, so, se, dt = child(["memprobe", MOD, RT, p, "6" if QUICK else "60"], 1200, env)
+        rc, so, se, dt = child(["memprobe", MOD, RT, p, "6" if QUICK else "200"], 1800, env)
         j = last_json(so) or {"exit": rc, "stderr": se[-200:]}
         j.update({"file": f, "mode": mode})
         mem.append(j)

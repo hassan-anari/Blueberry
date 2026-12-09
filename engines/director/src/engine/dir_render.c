@@ -236,6 +236,8 @@ int dir_session_pick(dir_session *ss, int x, int y) {
     uint32_t e;
     if (!ss->last_ids || x < 0 || y < 0 || x >= ss->last_w || y >= ss->last_h) return -1;
     e = ss->last_ids[(size_t)y * ss->last_w + x];
+    if (e == 0) return -1;
+    e -= 1;                                   /* the rasteriser stores entity + 1 (0 = nothing) */
     if (BB3D_ENTITY_KIND(e) != BB3D_KIND_OBJECT) return -1;
     return BB3D_ENTITY_INDEX(e) < ss->scene.n_objects ? BB3D_ENTITY_INDEX(e) : -1;
 }
@@ -245,6 +247,17 @@ int dir_session_object_screen_center(dir_session *ss, int obj, int w, int h, int
     bb3d_world_sync(ss->rc.world, ss->rc.bs, -1, 0, NULL);
     if (bb3d_entity_screen_box(ss->rc.world, &o.view, w, h, BB3D_ENTITY(BB3D_KIND_OBJECT, obj), box) < 0) return -1;
     *x = (int)((box[0] + box[2]) * 0.5f); *y = (int)((box[1] + box[3]) * 0.5f);
+    /* thin geometry (stands, legs): use the visible pixel of this object nearest the box centre in the last viewport */
+    if (ss->last_ids && ss->last_w == w && ss->last_h == h) {
+        uint32_t want = BB3D_ENTITY(BB3D_KIND_OBJECT, obj) + 1; int bx, by, best = -1; long bd = 0;
+        int x0 = (int)box[0] < 0 ? 0 : (int)box[0], y0 = (int)box[1] < 0 ? 0 : (int)box[1], x1 = (int)box[2] >= w ? w - 1 : (int)box[2], y1 = (int)box[3] >= h ? h - 1 : (int)box[3];
+        for (by = y0; by <= y1; by++) for (bx = x0; bx <= x1; bx++) if (ss->last_ids[(size_t)by * w + bx] == want) {
+            long d = (long)(bx - *x) * (bx - *x) + (long)(by - *y) * (by - *y);
+            if (best < 0 || d < bd) { best = by * w + bx; bd = d; }
+        }
+        if (best < 0) return -1;              /* fully occluded */
+        *x = best % w; *y = best / w;
+    }
     return 0;
 }
 static int finite3(const double v[3]) { return v[0] == v[0] && v[1] == v[1] && v[2] == v[2] && fabs(v[0]) < 1e6 && fabs(v[1]) < 1e6 && fabs(v[2]) < 1e6; }

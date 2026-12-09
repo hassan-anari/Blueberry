@@ -32,6 +32,7 @@ dir_gpu *dir_gpu_open(const char *dll_path, const char *const *pack_dirs, int n_
 int dir_gpu_render_viewport(dir_gpu *g, dir_session *ss, int w, int h, bb3d_frame *out);
 int dir_gpu_render_shot(dir_gpu *g, dir_session *ss, const char *shot_id, int vertical, int long_px, bb3d_frame *out);
 dir_gpu_state dir_gpu_get_state(const dir_gpu *g);
+int dir_gpu_inflight(const dir_gpu *g);   /* 1 while a frame is inside the backend */
 void dir_gpu_get_info(const dir_gpu *g, dir_gpu_info *info);
 /* Destroys every GPU object and the context on the GPU thread, joins it (bounded). Returns 0 clean, -2 abandoned. */
 int dir_gpu_close(dir_gpu *g, int timeout_ms);

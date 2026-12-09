@@ -38,7 +38,10 @@ typedef struct gpu_shared {
 
 struct dir_gpu {
     gpu_shared *sh; pthread_t th; int timeout_ms; dir_gpu_state state; dir_gpu_info info;
+    volatile int inflight;    /* a host call is inside the backend */
+    pthread_mutex_t hostmu;   /* serialises host calls; close() from another thread waits for an in-flight frame (bounded) */
 };
+static volatile int g_hung_once;   /* a backend that hung once is not used again in this process */
 
 static volatile int g_threads_alive;
 int dir_gpu_threads_alive(void) { return g_threads_alive; }
@@ -131,7 +134,7 @@ static int post(dir_gpu *g, int cmd, int timeout_ms) {
         s->abandoned = 1;          /* the thread frees shared state when (if) the call returns */
         pthread_mutex_unlock(&s->mu);
         pthread_detach(g->th);
-        g->sh = NULL; g->state = DIR_GPU_HUNG; g->info.timeouts++;
+        g->sh = NULL; g->state = DIR_GPU_HUNG; g->info.timeouts++; g_hung_once = 1;
         return -2;
     }
     r = s->result;
@@ -142,9 +145,11 @@ static int post(dir_gpu *g, int cmd, int timeout_ms) {
 dir_gpu *dir_gpu_open(const char *dll_path, const char *const *pack_dirs, int n_pack_dirs, int w, int h, int timeout_ms, char *why, size_t wc) {
     dir_gpu *g; gpu_shared *s; bb3d_gpu_get_backend_fn get; double t0 = bb3d_now_ms(); int i, r;
     if (why && wc) why[0] = 0;
+    if (g_hung_once) { snprintf(why, wc, "GPU backend hung earlier in this process; CPU renderer until restart"); return NULL; }
     g = (dir_gpu *)calloc(1, sizeof *g); s = (gpu_shared *)calloc(1, sizeof *s);
     if (!g || !s) { free(g); free(s); snprintf(why, wc, "out of memory"); return NULL; }
     g->sh = s; g->timeout_ms = timeout_ms > 0 ? timeout_ms : 2000;
+    pthread_mutex_init(&g->hostmu, NULL);
     pthread_mutex_init(&s->mu, NULL); pthread_cond_init(&s->cv_cmd, NULL); pthread_cond_init(&s->cv_done, NULL);
     if (!dll_path || bb3d_file_size(dll_path) < 0) { snprintf(why, wc, "GPU backend not installed (CPU renderer)"); goto fail; }
     if (!(s->lib = dl_open(dll_path))) { snprintf(why, wc, "GPU backend could not be loaded (missing runtime or incompatible binary)"); goto fail; }
@@ -189,7 +194,19 @@ static int snapshot(gpu_shared *s, dir_session *ss) {
     memcpy(s->scene, rc->bs, sizeof(bb3d_scene));
     return 0;
 }
+static int render_viewport_locked(dir_gpu *g, dir_session *ss, int w, int h, bb3d_frame *out);
+static int render_shot_locked(dir_gpu *g, dir_session *ss, const char *shot_id, int vertical, int long_px, bb3d_frame *out);
 int dir_gpu_render_viewport(dir_gpu *g, dir_session *ss, int w, int h, bb3d_frame *out) {
+    int r; if (!g) return -1;
+    pthread_mutex_lock(&g->hostmu); g->inflight = 1; r = render_viewport_locked(g, ss, w, h, out); g->inflight = 0; pthread_mutex_unlock(&g->hostmu);
+    return r;
+}
+int dir_gpu_render_shot(dir_gpu *g, dir_session *ss, const char *shot_id, int vertical, int long_px, bb3d_frame *out) {
+    int r; if (!g) return -1;
+    pthread_mutex_lock(&g->hostmu); g->inflight = 1; r = render_shot_locked(g, ss, shot_id, vertical, long_px, out); g->inflight = 0; pthread_mutex_unlock(&g->hostmu);
+    return r;
+}
+static int render_viewport_locked(dir_gpu *g, dir_session *ss, int w, int h, bb3d_frame *out) {
     int r; double t0;
     if (!g || g->state != DIR_GPU_READY) return -1;
     if (snapshot(g->sh, ss)) return -1;
@@ -204,7 +221,7 @@ int dir_gpu_render_viewport(dir_gpu *g, dir_session *ss, int w, int h, bb3d_fram
     g->info.target_recreations[0] = g->sh->stats.target_recreations[0]; g->info.target_recreations[1] = g->sh->stats.target_recreations[1];
     return frame_out(g->sh, out);
 }
-int dir_gpu_render_shot(dir_gpu *g, dir_session *ss, const char *shot_id, int vertical, int long_px, bb3d_frame *out) {
+static int render_shot_locked(dir_gpu *g, dir_session *ss, const char *shot_id, int vertical, int long_px, bb3d_frame *out) {
     int r, i = dir_scene_find_shot(dir_session_scene(ss), shot_id); double t0;
     if (!g || g->state != DIR_GPU_READY || i < 0) return -1;
     if (snapshot(g->sh, ss)) return -1;
@@ -219,20 +236,29 @@ int dir_gpu_render_shot(dir_gpu *g, dir_session *ss, const char *shot_id, int ve
     g->info.target_recreations[0] = g->sh->stats.target_recreations[0]; g->info.target_recreations[1] = g->sh->stats.target_recreations[1];
     return frame_out(g->sh, out);
 }
+int dir_gpu_inflight(const dir_gpu *g) { return g ? g->inflight : 0; }
 dir_gpu_state dir_gpu_get_state(const dir_gpu *g) { return g ? g->state : DIR_GPU_OFF; }
 void dir_gpu_get_info(const dir_gpu *g, dir_gpu_info *info) { if (g) *info = g->info; else memset(info, 0, sizeof *info); }
 
 int dir_gpu_close(dir_gpu *g, int timeout_ms) {
-    int r = 0;
+    int r = 0, tmo = timeout_ms > 0 ? timeout_ms : (g ? g->timeout_ms : 2000);
+    struct timespec ts;
     if (!g) return 0;
+    /* a frame may be in flight on another host thread (window closed while rendering): wait for it, bounded */
+    clock_gettime(CLOCK_REALTIME, &ts);
+    ts.tv_sec += tmo / 1000; ts.tv_nsec += (long)(tmo % 1000) * 1000000L;
+    if (ts.tv_nsec >= 1000000000L) { ts.tv_sec++; ts.tv_nsec -= 1000000000L; }
+    if (pthread_mutex_timedlock(&g->hostmu, &ts) != 0) return -2;   /* the in-flight call abandons on its own timeout; caller retries close */
+    pthread_mutex_unlock(&g->hostmu);
     if (g->sh) {
         gpu_shared *s = g->sh;
-        if (post(g, CMD_DESTROY, timeout_ms > 0 ? timeout_ms : g->timeout_ms) == -2) { free(g); return -2; }
+        if (post(g, CMD_DESTROY, tmo) == -2) { pthread_mutex_destroy(&g->hostmu); free(g); return -2; }
         g->info.live_objects_after_destroy = (s->be && s->be->live_objects && s->ctx) ? s->be->live_objects(s->ctx) : 0;
         pthread_mutex_lock(&s->mu); s->quit = 1; pthread_cond_signal(&s->cv_cmd); pthread_mutex_unlock(&s->mu);
         pthread_join(g->th, NULL);
         shared_free(s);
     }
+    pthread_mutex_destroy(&g->hostmu);
     free(g);
     return r;
 }

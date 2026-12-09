@@ -44,7 +44,13 @@ bb_target_defaults(bb_ui_core)
 # bb_agent_transport of the bbf_api shape (product: bbf_api once the composition binds it, IR-L-01).
 # PH04-AB-M1: + the desktop half of the Agent Capability Bridge (catalogue, local actions, ledger, guidance).
 # IR-L-03 resolved: the strict JSON reader is consumed through the documented internal target bbf_json_internal.
-add_library(bb_agent STATIC agent/bb_agent.c agent/bb_agent_model.c agent/bb_agent_jcs.c agent/bb_bridge.c agent/bb_bridge_ws.c agent/bb_agent_host.c)
+add_custom_command(
+  OUTPUT ${BB_UI_GEN_DIR}/bb_help_core.c
+  COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/bb_help_embed.py ${CMAKE_SOURCE_DIR}/assets/help/core.v1.json ${BB_UI_GEN_DIR}/bb_help_core.c
+  DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/tools/bb_help_embed.py ${CMAKE_SOURCE_DIR}/assets/help/core.v1.json
+  COMMENT "PH04-AB-M1: embedding the help index"
+  VERBATIM)
+add_library(bb_agent STATIC ${BB_UI_GEN_DIR}/bb_help_core.c agent/bb_agent.c agent/bb_agent_model.c agent/bb_agent_jcs.c agent/bb_bridge.c agent/bb_bridge_ws.c agent/bb_bridge_ctl.c agent/bb_agent_host.c)
 target_include_directories(bb_agent PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/agent)
 # the ledger adapter uses the existing workspace store (bbf_ws_setting_*, bbf_tx_*): bb_storage (stub or real)
 target_link_libraries(bb_agent PUBLIC bbf_api bbf_json_internal bb_storage bbf_core bbf_platform)

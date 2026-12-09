@@ -185,6 +185,8 @@ typedef struct bb_guide_hit { char help_id[64]; char kind[16]; int score; } bb_g
 /* loads the versioned help index (assets/help/core.v1.json); NULL + err on failure */
 bb_guide *bb_guide_load_file(const char *path, bbf_error *err);
 bb_guide *bb_guide_load_mem(const char *json, size_t n, bbf_error *err);
+/* the index embedded in the product at build time (src/ui/tools/bb_help_embed.py); NULL + err on failure */
+bb_guide *bb_guide_load_embedded(bbf_error *err);
 void bb_guide_free(bb_guide *g);
 const char *bb_guide_version(const bb_guide *g);
 int bb_guide_count(const bb_guide *g);

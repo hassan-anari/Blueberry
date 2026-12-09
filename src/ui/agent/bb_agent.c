@@ -38,7 +38,8 @@ int bb_ag__md_sha(const bb_ag_block *b, char out[BB_AG_SHA]);
 enum {
     RQ_NONE = 0, RQ_CAPS, RQ_CONVS, RQ_CONV_CREATE, RQ_MSGS, RQ_SEND, RQ_EDIT, RQ_REGEN, RQ_RETRY, RQ_CANCEL,
     RQ_RUN_SNAP, RQ_MSG_SNAP, RQ_EVENTS, RQ_PATCH, RQ_DELETE, RQ_PROP_GET, RQ_DECIDE, RQ_DL_INTENT, RQ_DL_XFER,
-    RQ_UP_INTENT, RQ_UP_PUT, RQ_UP_COMPLETE, RQ_OBJ_GET, RQ_POLL_RUN
+    RQ_UP_INTENT, RQ_UP_PUT, RQ_UP_COMPLETE, RQ_OBJ_GET, RQ_POLL_RUN,
+    RQ_RAW                     /* PH04-AB-M1 R5: a request owned by another main-thread client (the bridge controller) */
 };
 
 typedef struct rq {
@@ -47,6 +48,9 @@ typedef struct rq {
     unsigned gen;              /* scope/conversation generation at submit (stale answers are dropped) */
     char ref[BB_AG_ID];        /* conversation / run / proposal / object id the request is about */
     int aux;                   /* attachment index, patch kind... */
+    bb_agent_raw_cb cb;        /* RQ_RAW: completion (owner's callback; response lent for the call) */
+    void *cbu;
+    uint64_t tag;
 } rq;
 
 #define MAX_BRANCHES 16
@@ -110,6 +114,9 @@ struct bb_agent {
     int natt;
     /* requests */
     rq rqs[BB_AG_PENDING_RQ];
+    /* PH04-AB-M1 R5.1: SendMessage.context provider (surface, capability snapshot, originating device) */
+    int (*ctx_fn)(void *user, char *out, size_t cap);
+    void *ctx_user;
 };
 
 /* ------------------------------------------------------------------ helpers */
@@ -253,18 +260,31 @@ static void stream_stop(bb_agent *a) {
     a->run.state = BB_AGRUN_NONE;
 }
 
-static void drop_requests(bb_agent *a) {
+/* raw requests belong to their owner, not to the shown scope: they survive scope changes and end (callback with a NULL
+ * response: outcome unknown to this client) only when the transport goes away */
+static void raw_end(rq *q) {
+    bb_agent_raw_cb cb = q->cb;
+    void *u = q->cbu;
+    uint64_t tag = q->tag;
+    q->kind = 0;
+    q->cb = NULL;
+    if (cb) cb(u, tag, NULL);
+}
+static void drop_requests_ex(bb_agent *a, int all) {
     int i;
     for (i = 0; i < BB_AG_PENDING_RQ; i++) {
-        if (a->rqs[i].kind && a->has_t) a->t.cancel(a->t.ctx, a->rqs[i].id);
-        a->rqs[i].kind = 0;
+        if (!a->rqs[i].kind || (a->rqs[i].kind == RQ_RAW && !all)) continue;
+        if (a->has_t) a->t.cancel(a->t.ctx, a->rqs[i].id);
+        if (a->rqs[i].kind == RQ_RAW) raw_end(&a->rqs[i]);
+        else a->rqs[i].kind = 0;
     }
     a->events_rq = 0;
 }
+static void drop_requests(bb_agent *a) { drop_requests_ex(a, 0); }
 
 void bb_agent_free(bb_agent *a) {
     if (!a) return;
-    drop_requests(a);
+    drop_requests_ex(a, 1);
     msgs_clear(a);
     bb_ag_proposal_free(&a->prop);
     free(a);
@@ -276,7 +296,7 @@ static void avail_eval(bb_agent *a) {
 }
 
 void bb_agent_set_transport(bb_agent *a, const bb_agent_transport *t) {
-    drop_requests(a);
+    drop_requests_ex(a, 1);
     stream_stop(a);
     if (t && t->submit && t->poll && t->cancel) { a->t = *t; a->has_t = 1; }
     else { memset(&a->t, 0, sizeof a->t); a->has_t = 0; }
@@ -1341,11 +1361,16 @@ static int do_send(bb_agent *a) {
     if (!txt) { a->inflight_mut = 0; return BBF_E_INTERNAL; }
     attach[0] = 0;
     for (i = 0; i < a->pend_nattach; i++) n += (size_t)snprintf(attach + n, sizeof attach - n, "%s\"%s\"", i ? "," : "", a->pend_attach[i]);
-    cap = strlen(txt) + strlen(attach) + 256;
-    body = (char *)malloc(cap);
-    if (!body) { free(txt); a->inflight_mut = 0; return BBF_E_INTERNAL; }
-    snprintf(body, cap, "{\"client_message_id\":\"%s\",\"parent_message_id\":null,\"text\":%s,\"attachments\":[%s],\"mode\":\"%s\",\"generate\":true}",
-             a->pend_client_id, txt, attach, a->pend_mode);
+    {   /* R5.1: the desktop's context (surface, CapabilitySnapshot, originating device) when the owner provides one */
+        static char ctxj[8192];
+        ctxj[0] = 0;
+        if (a->ctx_fn && a->ctx_fn(a->ctx_user, ctxj, sizeof ctxj) != BBF_OK) ctxj[0] = 0;
+        cap = strlen(txt) + strlen(attach) + strlen(ctxj) + 288;
+        body = (char *)malloc(cap);
+        if (!body) { free(txt); a->inflight_mut = 0; return BBF_E_INTERNAL; }
+        snprintf(body, cap, "{\"client_message_id\":\"%s\",\"parent_message_id\":null,\"text\":%s,\"attachments\":[%s],\"mode\":\"%s\",\"generate\":true%s%s}",
+                 a->pend_client_id, txt, attach, a->pend_mode, ctxj[0] ? ",\"context\":" : "", ctxj);
+    }
     snprintf(path, sizeof path, "/conversations/%s/messages", a->sel);
     rc = post(a, RQ_SEND, a->sel, 0, path, body, NULL, 0);
     free(txt);
@@ -1586,6 +1611,13 @@ static void on_done(bb_agent *a, rq *q, const bbf_api_event *ev) {
     const bbf_api_response *rs = &ev->response;
     int kind = q->kind;
     int stale = q->gen != a->gen;
+    if (kind == RQ_RAW) {   /* owner's request: answered whatever scope is shown now */
+        bb_agent_raw_cb cb = q->cb;
+        q->kind = 0;
+        q->cb = NULL;
+        if (cb) cb(q->cbu, q->tag, rs);
+        return;
+    }
     q->kind = 0;
     if (stale) return;   /* answer for another scope: never shown */
     switch (kind) {
@@ -1686,6 +1718,31 @@ int bb_agent_tick(bb_agent *a, double now) {
     }
     if (a->retry_at > 0 && now >= a->retry_at) { a->retry_at = 0; changed = 1; }
     return changed;
+}
+
+void bb_agent_set_context_fn(bb_agent *a, int (*fn)(void *user, char *out, size_t cap), void *user) {
+    a->ctx_fn = fn;
+    a->ctx_user = user;
+}
+
+int bb_agent_raw(bb_agent *a, int method, const char *path, const char *body, const char *idempotency_key,
+                 bb_agent_raw_cb cb, void *user, uint64_t tag) {
+    bbf_api_request r;
+    uint64_t id = 0;
+    int rc, i;
+    if (!a || !path) return BBF_E_ARG;
+    memset(&r, 0, sizeof r);
+    r.method = method;
+    r.mode = BBF_API_MODE_JSON;
+    r.path = path;
+    r.body = body;
+    r.body_len = body ? strlen(body) : 0;
+    r.idempotency_key = idempotency_key && idempotency_key[0] ? idempotency_key : NULL;
+    rc = submit(a, RQ_RAW, "", 0, &r, &id);
+    if (rc != BBF_OK) return rc;
+    for (i = 0; i < BB_AG_PENDING_RQ; i++)
+        if (a->rqs[i].kind == RQ_RAW && a->rqs[i].id == id) { a->rqs[i].cb = cb; a->rqs[i].cbu = user; a->rqs[i].tag = tag; break; }
+    return BBF_OK;
 }
 
 int bb_agent_inflight(const bb_agent *a) {

@@ -14,6 +14,9 @@
 #include "bb_shell_priv.h"
 #include "bb_agent.h"
 #include "bb_agent_host.h"
+#include "bb_bridge_ctl.h"
+#include "bb_services.h"
+#include "bbf/bbf_ui.h"
 #include "bb_workspace.h"
 #include "bb_shell_agent_strings.h"
 #include "bbf/bbf_platform.h"
@@ -60,6 +63,11 @@ typedef struct bb_agent_view {
     int host_bound;                /* the product transport is bound (signed in) */
     int wake_registered;
     char account_id[37], device_id[37];   /* identity of the bound session: originating device */
+    /* PH04-AB-M1 R5: the bridge controller (local actions) and the embedded help index (guidance). Owned by the shell
+     * for its whole life (not by AGENT-01 or the dock): it runs every frame whatever route is shown. */
+    bb_brc *brc;
+    bb_guide *guide;
+    char la_err[48];               /* last decision refusal shown on its card */
 } bb_agent_view;
 
 /* ------------------------------------------------------------------ strings */
@@ -70,16 +78,68 @@ static const char *T(bb_shell *sh, const char *key) {
     return key;
 }
 
+/* ------------------------------------------------------------------ bridge controller environment (R5) */
+static int ctl_identity(void *u, char acc[37], char dev[37]) {
+    bb_shell *sh = (bb_shell *)u;
+    bb_agent_view *v = sh->ag;
+    if (!v || !v->host_bound || !v->device_id[0]) { acc[0] = dev[0] = 0; return 0; }
+    snprintf(acc, 37, "%s", v->account_id);
+    snprintf(dev, 37, "%s", v->device_id);
+    return 1;
+}
+static struct bbf_store *ctl_store(void *u, char ws[37], char brand[37]) {
+    const bbf_ui_context *ctx = bb_services_context();
+    const bb_ws_service *w = bb_services_ws();
+    (void)u;
+    ws[0] = brand[0] = 0;
+    if (!ctx || !ctx->workspace || !w || !w->open_ws[0] || !w->open_brand[0]) return NULL;
+    snprintf(ws, 37, "%s", w->open_ws);
+    snprintf(brand, 37, "%s", w->open_brand);
+    return ctx->workspace;
+}
+static int ctl_route_available(void *u, const char *route) {
+    bb_shell *sh = (bb_shell *)u;
+    int i = bb_router_find_id(route);
+    return i >= 0 && i < BB_SCREEN_COUNT && sh->st->router.state[i] == BBF_ROUTE_AVAILABLE;
+}
+static int ctl_navigate(void *u, const char *route, bbf_error *err) {
+    bb_shell *sh = (bb_shell *)u;
+    int rc = bb_router_navigate_id(&sh->st->router, route, NULL, 0, err);
+    if (rc != BBF_OK) return rc;
+    if (strcmp(bb_router_id(bb_router_current(&sh->st->router)->index), route) != 0)
+        return bbf_err(err, BBF_E_STATE, "agent", "the router did not reach %s", route);
+    if (sh->ui) cui_request_redraw(sh->ui);
+    return BBF_OK;
+}
+static const char *ctl_surface(void *u) {
+    bb_shell *sh = (bb_shell *)u;
+    return bb_router_id(bb_router_current(&sh->st->router)->index);
+}
+
 static bb_agent_view *V(bb_shell *sh) {
     if (!sh->ag) {
+        bb_brc_env env;
+        bbf_error e;
         sh->ag = (struct bb_agent_view *)calloc(1, sizeof(bb_agent_view));
         if (!sh->ag) return NULL;
         sh->ag->m = bb_agent_new();
         sh->ag->follow = 1;
         sh->ag->rail_open = 0;   /* below 1360 px the rail is a toggle (closed by default) */
+        memset(&env, 0, sizeof env);
+        env.user = sh;
+        env.identity = ctl_identity;
+        env.store = ctl_store;
+        env.route_available = ctl_route_available;
+        env.navigate = ctl_navigate;
+        env.surface = ctl_surface;
+        sh->ag->brc = bb_brc_new(&env);
+        if (sh->ag->m && sh->ag->brc) bb_agent_set_context_fn(sh->ag->m, bb_brc_context_json, sh->ag->brc);
+        sh->ag->guide = bb_guide_load_embedded(&e);   /* NULL: guidance falls back to the catalog strings */
     }
     return sh->ag;
 }
+
+bb_brc *bb_shell_agent_bridge(bb_shell *sh) { bb_agent_view *v = V(sh); return v ? v->brc : NULL; }
 
 bb_agent *bb_shell_agent_model(bb_shell *sh) { bb_agent_view *v = V(sh); return v ? v->m : NULL; }
 
@@ -113,7 +173,9 @@ void bb_shell_agent_free(bb_shell *sh) {
         if (h && h->set_wakeup && sh->ag->wake_registered) h->set_wakeup(h->user, NULL, NULL);
         sh->ag->wake_registered = 0;
     }
-    bb_agent_free(sh->ag->m);
+    bb_agent_free(sh->ag->m);     /* ends the controller's requests first (outcome unknown to it; rows stay unreported) */
+    bb_brc_free(sh->ag->brc);
+    bb_guide_free(sh->ag->guide);
     free(sh->ag);
     sh->ag = NULL;
 }
@@ -172,6 +234,16 @@ void bb_shell_agent_tick(bb_shell *sh) {
     host_bind(sh, v);
     bb_agent_set_scope(v->m, ws ? ws->open_ws : "", ws ? ws->open_brand : "");
     if (bb_agent_tick(v->m, cui_time(sh->ui))) cui_request_redraw(sh->ui);
+    /* R5 / F-M1-03: the controller runs here, every frame and whatever route is shown (navigation away from AGENT-01,
+     * a closed dock or an acted-on navigation do not stop acknowledgement, reporting or recovery); frames come from
+     * user input and from the composition's wake (IR-L-02), so no other loop exists */
+    if (v->brc) {
+        double w;
+        if (bb_brc_tick(v->brc, v->m)) cui_request_redraw(sh->ui);
+        if (bb_brc_pending(v->brc) > 0) cui_request_wakeup(sh->ui, 0.5f);
+        w = bb_brc_next_wake(v->brc);
+        if (w >= 0) cui_request_wakeup(sh->ui, (float)(w < 0.05 ? 0.05 : w));
+    }
     /* a fixture has no wake source: poll it while work is out; the product transport wakes the loop itself (IR-L-02),
      * with a slow safety tick only while requests are in flight */
     if (bb_agent_inflight(v->m) > 0) cui_request_wakeup(sh->ui, v->host_bound ? 0.5f : 0.05f);
@@ -230,6 +302,8 @@ static void fixture_badge(bb_shell *sh) {
     if (t && t->fixture) cui_badge(sh->ui, T(sh, "fixture"), .tone = CUI_TONE_WARNING, .icon = CUI_ICON_INFO);
 }
 
+static const char *guide_for(bb_shell *sh, const char *reason);
+
 /* ------------------------------------------------------------------ availability (OV-07) */
 static const char *avail_text(bb_shell *sh, bb_ag_avail a) {
     switch (a) {
@@ -256,7 +330,13 @@ static void avail_panel(bb_shell *sh, int compact) {
                           C(sh, a == BB_AGA_BLOCKED || a == BB_AGA_ERROR ? BB_ROLE_WARNING : BB_ROLE_TEXT_SECONDARY));
             cui_text(sh->ui, T(sh, a == BB_AGA_OFFLINE ? "n.offline" : "send_disabled"), .font = sh->f_medium, .size = 14, .color = C(sh, BB_ROLE_TEXT));
         }
-        cui_text(sh->ui, avail_text(sh, a), .size = 13.5f, .color = C(sh, BB_ROLE_TEXT_SECONDARY), .width = CUI_FILL);
+        {   /* R5.3: a published product host that is not bound means signed out: say so, with the help index's guidance */
+            const bb_agent_host *h = bb_agent_host_get();
+            int signed_out = a == BB_AGA_NOT_CONNECTED && h && h->transport && !v->bound_fixture && !v->host_bound;
+            const char *g = guide_for(sh, signed_out ? "not_signed_in" : a == BB_AGA_OFFLINE ? "offline" : "");
+            cui_text(sh->ui, signed_out ? T(sh, "n.sign_in") : avail_text(sh, a), .size = 13.5f, .color = C(sh, BB_ROLE_TEXT_SECONDARY), .width = CUI_FILL);
+            if (g[0]) muted(sh, g, 12.5f);
+        }
         if (a == BB_AGA_OFFLINE || a == BB_AGA_ERROR) {
             if (cui_button(sh->ui, T(sh, "reconnect"), .variant = CUI_BUTTON_OUTLINE, .icon = CUI_ICON_REFRESH_CW, .size = CUI_SIZE_SM))
                 bb_agent_reconnect(v->m);
@@ -440,6 +520,83 @@ static void block_card_begin(bb_shell *sh, const char *id, int accent) {
 
 static void save_dialog_open(bb_shell *sh, const bb_ag_block *b);
 
+/* guidance text of a reason code from the help index (EN/FA), "" none */
+static const char *guide_for(bb_shell *sh, const char *reason) {
+    bb_agent_view *v = V(sh);
+    const char *id;
+    if (!v->guide || !reason || !reason[0]) return "";
+    id = bb_guide_reason(v->guide, reason);
+    return id[0] ? bb_guide_text(v->guide, id, "summary", bb_rtl(sh) ? "fa" : "en") : "";
+}
+
+/* R5.3: the local-action card. Every state shown is the ledger row's (or the local refusal that kept it out of the
+ * ledger) and the server's acceptance of what was reported; nothing is shown as done before the router did it. */
+static void local_action_card(bb_shell *sh, const char *id, const bb_ag_block *b) {
+    bb_agent_view *v = V(sh);
+    bb_brc_card cd;
+    const char *nm = bb_rtl(sh) && b->la_name_fa[0] ? b->la_name_fa : b->la_name_en[0] ? b->la_name_en : b->la_op;
+    const char *key, *icon = CUI_ICON_INFO, *g;
+    char line[700], sha[24];
+    int role = BB_ROLE_TEXT_SECONDARY;
+    cui_tone tone = CUI_TONE_NEUTRAL;
+    if (!v->brc || bb_brc_card_get(v->brc, b->la_action_id, &cd) != BBF_OK) { memset(&cd, 0, sizeof cd); cd.ui = BB_BRC_WAITING; }
+    switch (cd.ui) {
+        case BB_BRC_AWAITING: key = "la.awaiting"; tone = CUI_TONE_WARNING; icon = CUI_ICON_CIRCLE_HELP; role = BB_ROLE_WARNING; break;
+        case BB_BRC_REFUSED: key = "la.refused"; tone = CUI_TONE_DANGER; icon = CUI_ICON_CIRCLE_X; role = BB_ROLE_ERROR; break;
+        case BB_BRC_UNAVAILABLE: key = "la.unavailable"; tone = CUI_TONE_WARNING; icon = CUI_ICON_CIRCLE_ALERT; role = BB_ROLE_WARNING; break;
+        case BB_BRC_EXPIRED: key = "la.expired"; tone = CUI_TONE_WARNING; icon = CUI_ICON_CIRCLE_ALERT; role = BB_ROLE_WARNING; break;
+        case BB_BRC_EXECUTING: key = "la.executing"; break;
+        case BB_BRC_SUCCEEDED: key = "la.succeeded"; tone = CUI_TONE_SUCCESS; icon = CUI_ICON_CIRCLE_CHECK; role = BB_ROLE_SUCCESS; break;
+        case BB_BRC_FAILED: key = "la.failed"; tone = CUI_TONE_DANGER; icon = CUI_ICON_CIRCLE_X; role = BB_ROLE_ERROR; break;
+        case BB_BRC_CANCELLED: key = "la.cancelled"; break;
+        case BB_BRC_EFFECT_UNKNOWN: key = "la.effect_unknown"; tone = CUI_TONE_WARNING; icon = CUI_ICON_TRIANGLE_ALERT; role = BB_ROLE_WARNING; break;
+        default: key = "la.waiting"; break;
+    }
+    (void)tone;
+    block_card_begin(sh, id, cd.ui == BB_BRC_AWAITING);
+    cui_row(sh->ui, .gap = 8, .align = CUI_ALIGN_CENTER) {
+        if (cd.ui == BB_BRC_EXECUTING) cui_spinner(sh->ui, 14, .style = CUI_SPINNER_ARC);
+        else cui_icon(sh->ui, icon, 16, C(sh, role));
+        cui_text(sh->ui, T(sh, "b.local_action"), .font = sh->f_semibold, .size = 14, .color = C(sh, BB_ROLE_TEXT), .width = CUI_FILL);
+        cui_badge(sh->ui, T(sh, key), .tone = tone, .size = CUI_SIZE_SM);
+    }
+    snprintf(line, sizeof line, "%s \xC2\xB7 %s %s", nm, T(sh, "la.open_screen"), cd.route_id[0] ? cd.route_id : "\xE2\x80\x94");
+    cui_text(sh->ui, line, .size = 13.5f, .color = C(sh, BB_ROLE_TEXT_SECONDARY), .width = CUI_FILL);
+    if (cd.ui == BB_BRC_EFFECT_UNKNOWN || cd.ui == BB_BRC_WAITING) muted(sh, T(sh, key), 12.5f);
+    if (cd.reason[0] && cd.ui != BB_BRC_SUCCEEDED && cd.ui != BB_BRC_AWAITING) {
+        g = guide_for(sh, cd.reason);
+        snprintf(line, sizeof line, "%s: %s", T(sh, "la.reason"), cd.reason);
+        cui_text(sh->ui, line, .size = 12, .color = C(sh, BB_ROLE_TEXT_MUTED), .direction = CUI_DIRECTION_LTR);
+        if (g[0]) muted(sh, g, 12.5f);
+    }
+    if (cd.digest[0]) {
+        short_sha(cd.digest, sha);
+        cui_row(sh->ui, .gap = 6, .align = CUI_ALIGN_CENTER) { muted(sh, T(sh, "p.digest"), 12); ltr_text(sh, sha, 12, BB_ROLE_TEXT_SECONDARY); }
+    }
+    if (cd.recorded && cd.ui != BB_BRC_AWAITING && cd.ui != BB_BRC_EXECUTING)
+        muted(sh, T(sh, cd.conflict ? "la.conflict" : cd.reported ? "la.reported" : cd.reporting ? "la.reporting" : "la.not_reported"), 12);
+    if (cd.ui == BB_BRC_AWAITING) {
+        cui_row(sh->ui, .gap = 8, .align = CUI_ALIGN_CENTER) {
+            bbf_error e;
+            cui_push_id(sh->ui, "la-confirm");
+            if (cui_button(sh->ui, T(sh, "la.confirm"), .variant = CUI_BUTTON_PRIMARY, .size = CUI_SIZE_SM, .icon = CUI_ICON_CHECK))
+                bb_brc_confirm(v->brc, v->m, b->la_action_id, &e);
+            bb_a11y(sh, 0, CUI_A11Y_BUTTON, T(sh, "la.confirm"), cd.route_id, 0);
+            cui_pop_id(sh->ui);
+            cui_push_id(sh->ui, "la-decline");
+            if (cui_button(sh->ui, T(sh, "la.decline"), .variant = CUI_BUTTON_OUTLINE, .size = CUI_SIZE_SM))
+                bb_brc_cancel(v->brc, v->m, b->la_action_id, &e);
+            bb_a11y(sh, 0, CUI_A11Y_BUTTON, T(sh, "la.decline"), cd.route_id, 0);
+            cui_pop_id(sh->ui);
+        }
+    }
+    cui_box_end(sh->ui);
+    {
+        cui_id cid = cui_make_id(sh->ui, id);
+        cui_a11y_live(sh->ui, cid, T(sh, key), cd.ui == BB_BRC_FAILED || cd.ui == BB_BRC_EFFECT_UNKNOWN);
+    }
+}
+
 static void block_render(bb_shell *sh, const bb_ag_message *msg, const bb_ag_block *b, int bi) {
     bb_agent_view *v = V(sh);
     char id[64], line[700], sz[32], sha[24];
@@ -595,16 +752,7 @@ static void block_render(bb_shell *sh, const bb_ag_message *msg, const bb_ag_blo
             cui_pop_id(sh->ui);
             if (b->fallback && b->fallback[0]) muted(sh, b->fallback, 12.5f);
             break;
-        case BB_AGK_LOCAL_ACTION: {
-            /* truthful until the bridge controller is bound in the shell (HANDOFF R5): nothing is executed, acknowledged
-             * or reported from here; the server keeps the action requested and later delivery_uncertain */
-            const char *nm = bb_rtl(sh) && b->la_name_fa[0] ? b->la_name_fa : b->la_name_en[0] ? b->la_name_en : b->la_op;
-            snprintf(line, sizeof line, "%s \xC2\xB7 %s", nm, T(sh, "b.local_action.unavailable"));
-            cui_push_id(sh->ui, id);
-            cui_alert(sh->ui, T(sh, "b.local_action"), .tone = CUI_TONE_WARNING, .icon = CUI_ICON_CIRCLE_ALERT, .description = line);
-            cui_pop_id(sh->ui);
-            break;
-        }
+        case BB_AGK_LOCAL_ACTION: local_action_card(sh, id, b); break;
         default: break;
     }
 }

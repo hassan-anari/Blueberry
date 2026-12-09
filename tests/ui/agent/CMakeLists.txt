@@ -17,6 +17,13 @@ target_link_libraries(test_bridge PRIVATE bb_agent bb_ui_core bb_storage bbf_cor
 target_compile_definitions(test_bridge PRIVATE BB_SOURCE_DIR="${CMAKE_SOURCE_DIR}" BB_TEST_WORK_DIR="${CMAKE_BINARY_DIR}/test-work/bridge")
 set_tests_properties(test_bridge PROPERTIES TIMEOUT 300)
 
+# PH04-AB-M1 R5: the operational controller (block -> ledger -> ack -> confirmation -> router -> outcome -> reported only
+# on acceptance; refused / expired / cancelled / uncertain / conflict / restart / account switch) over the real store
+bb_add_test(test_bridge_ctl ui test_bridge_ctl.c)
+target_link_libraries(test_bridge_ctl PRIVATE bb_agent bb_storage bbf_core)
+target_compile_definitions(test_bridge_ctl PRIVATE BB_TEST_WORK_DIR="${CMAKE_BINARY_DIR}/test-work/bridge_ctl")
+set_tests_properties(test_bridge_ctl PROPERTIES TIMEOUT 120)
+
 # native (headless CUI shell): behaviour + visual evidence (EN/FA x Dark/Light x 1600x1000 / 1280x720)
 if(BB_UI_NATIVE)
   set(BB_UI_EVIDENCE_AGENT ${CMAKE_BINARY_DIR}/ui-evidence)

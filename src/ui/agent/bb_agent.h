@@ -376,6 +376,18 @@ int bb_agent_attach_ready(const bb_agent *a);
  *   "run_completed_job_cancelled" when they disagree that way, otherwise the run state name. */
 const char *bb_ag_run_job_label(bb_ag_rstate run, const char *job_state);
 
+/* ---------------------------------------------------------------- owner hooks (PH04-AB-M1 R5) */
+/* SendMessage.context provider: fn writes the context JSON object (surface, CapabilitySnapshot, device) and returns
+ * BBF_OK, or anything else to send no context. Called on the main thread when a message is sent. */
+void bb_agent_set_context_fn(bb_agent *a, int (*fn)(void *user, char *out, size_t cap), void *user);
+/* A request of another main-thread client (the bridge controller's ack / outcome / record reads) over the SAME
+ * transport: the model drains the transport, so ids it does not know would be dropped. The callback runs from
+ * bb_agent_tick with the response lent for the call; with rs == NULL when the request was dropped because the transport
+ * went away (sign-out, account switch, shutdown): its outcome is unknown to the client. Survives scope changes. */
+typedef void (*bb_agent_raw_cb)(void *user, uint64_t tag, const bbf_api_response *rs);
+int bb_agent_raw(bb_agent *a, int method, const char *path, const char *body, const char *idempotency_key,
+                 bb_agent_raw_cb cb, void *user, uint64_t tag);
+
 /* test hooks (never called by the product) */
 void bb_agent_test_inject_frame(bb_agent *a, const bbf_api_event *ev);
 

@@ -35,7 +35,7 @@ typedef struct opts {
     int64_t range_start, range_end, duration_us, max_gap_us, compare_at, cancel_after_frames, cancel_after_ms,
         media_cancel_after_frames, start_us;
     uint32_t pull;
-    int ramp16, fail_after_calls, cycles;
+    int ramp16, fail_after_calls, cycles, adapter_cancel_only;
     int64_t ramp_offset;
 } opts;
 
@@ -211,7 +211,7 @@ typedef struct job {
     const char *file;
     const bbf_media_v1 *media;
     gh_module *mm, *am;
-    volatile int cancel;
+    volatile int cancel, adapter_cancel;   /* adapter_cancel: separate flag seen only by the adapter (test) */
     int64_t cancel_after_frames;
     volatile int64_t frames_now;
     /* out */
@@ -286,7 +286,7 @@ static void job_run(void *arg) {
     c.duration_us = o->duration_us;
     c.media_pull_frames = o->pull;
     if (o->max_gap_us != -2) c.max_gap_us = o->max_gap_us;
-    c.cancel = &j->cancel;
+    c.cancel = o->adapter_cancel_only ? &j->adapter_cancel : &j->cancel;
     t1 = gh_now_ms();
     j->rc_adapter = bb_mpcm_open(j->media, r, &c, &a, j->adapter_err, sizeof j->adapter_err);
     j->ms_adapter = gh_now_ms() - t1;
@@ -296,7 +296,8 @@ static void job_run(void *arg) {
     {
         bb_mpcm_stats s0;
         bb_mpcm_get_stats(a, &s0);
-        tap_init(&j->tp, o, bb_mpcm_source(a), s0.first_sample, &j->cancel, j->cancel_after_frames, &j->frames_now);
+        tap_init(&j->tp, o, bb_mpcm_source(a), s0.first_sample, o->adapter_cancel_only ? &j->adapter_cancel : &j->cancel,
+                 j->cancel_after_frames, &j->frames_now);
     }
     build_request(req_local, 4096, o, j->total_frames, j->start_us);
     memset(&p, 0, sizeof p);
@@ -410,6 +411,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(k, "--media-cancel-all-after-frames")) o.media_cancel_after_frames = argi(v);
         else if (!strcmp(k, "--fail-after-calls")) o.fail_after_calls = (int)argi(v);
         else if (!strcmp(k, "--cycles")) o.cycles = (int)argi(v);
+        else if (!strcmp(k, "--adapter-cancel-only")) o.adapter_cancel_only = (int)argi(v);
         else if (!strcmp(k, "--start-us")) o.start_us = argi(v);
         else if (!strcmp(k, "--timing")) o.timing = v;
         else if (!strcmp(k, "--log")) o.log = v;

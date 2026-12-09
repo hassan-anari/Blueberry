@@ -195,7 +195,7 @@ def f32(path):
 rec("V00", "transcript validator accepts the accepted valid fixture and refuses the invalid one", V_SANE, "contracts/v1/fixtures/native")
 ref = {}
 for nm, f, st in (("ref_sp", "sp_ref.wav", 0), ("ref_sp_off", "sp_ref.wav", 12345000), ("ref_gap3", "sp_gap3_ref.wav", 0),
-                  ("ref_gap15", "sp_gap15_ref.wav", 0), ("ref_ovl", "sp_ovl_ref.wav", 0),
+                  ("ref_gap15", "sp_gap15_ref.wav", 0), ("ref_gap300", "sp_gap300_ref.wav", 0), ("ref_ovl", "sp_ovl_ref.wav", 0),
                   ("ref_slice", "sp_slice_ref_20500000_55250000.wav", 20500000),
                   ("ref_slice_off", "sp_slice_off_15000000_40000000.wav", 15000000)):
     ref[nm] = run(nm, "reference", fx(f), start_us=st)
@@ -251,14 +251,16 @@ for cid, f, exp_start, title in (("E04", "sp_aac.mp4", 600000, "AAC 48 kHz stere
 for cid, f, rf, title, exp_gaps, exp_sil in (
         ("E06", "sp_gap3.mkv", "sp_gap3_ref.wav", "3 s timestamp gap (filled by media@1)", 0, 0),
         ("E07", "sp_gap15.mkv", "sp_gap15_ref.wav", "15 s timestamp gap (> 10 s: media@1 jumps, adapter fills lazily)", 1, 15 * SR),
+        ("E07b", "sp_gap300.mkv", "sp_gap300_ref.wav", "300 s timestamp gap (long discontinuity; silence generated per pull, no gap-sized buffer)", 1, 300 * SR),
         ("E08", "sp_ovl.mkv", "sp_ovl_ref.wav", "0.2 s overlapping timestamps (removed by media@1; adapter drop branch idle)", 0, 0)):
     r = run(cid.lower(), file=fx(f), compare_wav=fx(rf), compare_at=0)
     j = job(r)
-    rk = {"E06": "ref_gap3", "E07": "ref_gap15", "E08": "ref_ovl"}[cid]
+    rk = {"E06": "ref_gap3", "E07": "ref_gap15", "E07b": "ref_gap300", "E08": "ref_ovl"}[cid]
     rec(cid, title + ": PCM == expected continuous timeline, transcript == reference",
         j.get("rc_transcribe") == 0 and j["compare"]["mismatches"] == 0 and j["compare"]["ref_used"] == j["compare"]["ref_frames"] and
         j["adapter"]["delivered"] == j["compare"]["ref_frames"] and j["adapter"]["gaps"] == exp_gaps and
-        j["adapter"]["silence_frames"] == exp_sil and same_words(words(r), words(ref[rk])) and idle_ok(r),
+        j["adapter"]["silence_frames"] == exp_sil and same_words(words(r), words(ref[rk])) and idle_ok(r) and
+        j["adapter"]["max_held_frames"] <= 480000,
         f"delivered {j.get('adapter', {}).get('delivered')} (ref {j.get('compare', {}).get('ref_frames')}), adapter gaps "
         f"{j.get('adapter', {}).get('gaps')} silence {j.get('adapter', {}).get('silence_frames')} dropped "
         f"{j.get('adapter', {}).get('dropped_frames')}, PCM mismatches {j.get('compare', {}).get('mismatches')}")
@@ -367,9 +369,18 @@ rec("E17", "job cancel flag after 1.5 s (progress->cancel + adapter flag): BBF_C
     f"rc {j.get('rc_transcribe')}, job ended {lat:.0f} ms after cancel, delivered {j.get('adapter', {}).get('delivered')}")
 r = run("e18_cancel_frames", file=LONG, cancel_after_frames=960000)
 j = job(r)
-rec("E18", "job cancel at 60 s of delivered PCM: next read -> BBF_CANCELLED got 0, engine returns BBF_CANCELLED",
-    j.get("rc_transcribe") == 1 and j["engine_reads"]["last_rc"] == 1 and j["adapter"]["status"] == 1 and idle_ok(r),
-    f"delivered {j.get('engine_reads', {}).get('frames')}, last read rc {j.get('engine_reads', {}).get('last_rc')}")
+rec("E18", "job cancel at 60 s of delivered PCM (shared flag): engine stops at its next between-pull check -> BBF_CANCELLED, no result",
+    j.get("rc_transcribe") == 1 and j["engine_reads"]["frames"] == 960000 and j["engine_reads"]["last_rc"] in (0, 1) and
+    result_of(r) is None and idle_ok(r),
+    f"delivered {j.get('engine_reads', {}).get('frames')}, reads {j.get('engine_reads', {}).get('reads')}, last read rc "
+    f"{j.get('engine_reads', {}).get('last_rc')} (0: the engine saw progress->cancel before pulling again)")
+r = run("e18b_adapter_cancel", file=LONG, cancel_after_frames=960000, adapter_cancel_only=1)
+j = job(r)
+rec("E18b", "cancel seen only by the adapter (flag not shared with progress->cancel): next read -> BBF_CANCELLED got 0, held "
+    "buffer released, engine returns BBF_CANCELLED", j.get("rc_transcribe") == 1 and j["engine_reads"]["last_rc"] == 1 and
+    j["adapter"]["status"] == 1 and j["engine_reads"]["frames"] == 960000 and j["adapter"]["buffers_live"] == 0 and idle_ok(r),
+    f"delivered {j.get('engine_reads', {}).get('frames')}, last read rc {j.get('engine_reads', {}).get('last_rc')}, adapter status "
+    f"{j.get('adapter', {}).get('status')}, engine err {j.get('err')}")
 r = run("e19_cancel_all", file=LONG, media_cancel_all_after_frames=960000)
 j = job(r)
 rec("E19", "media cancel_all() (process-wide) during a job: reader BBF_CANCELLED propagated by the adapter -> ASR BBF_CANCELLED",
@@ -377,9 +388,11 @@ rec("E19", "media cancel_all() (process-wide) during a job: reader BBF_CANCELLED
     f"rc {j.get('rc_transcribe')}, adapter status {j.get('adapter', {}).get('status')}")
 r = run("e20_source_error", file=LONG, fail_after_calls=6)
 j = job(r)
-rec("E20", "media@1 source error (BBF_E_IO injected at read_audio call 7): propagated, ASR returns BBF_E_IO, no result, idle",
-    j.get("rc_transcribe") == -2 and result_of(r) is None and j["adapter"]["status"] == -2 and idle_ok(r),
-    f"rc {j.get('rc_transcribe')}, delivered before error {j.get('adapter', {}).get('delivered')}")
+rec("E20", "media@1 source error (BBF_E_IO injected at read_audio call 7): propagated, ASR returns BBF_E_IO with a valid error result (output null), idle",
+    j.get("rc_transcribe") == -2 and (result_of(r) or {}).get("status") == "BBF_E_IO" and (result_of(r) or {}).get("output", 1) is None
+    and V_RES.is_valid(result_of(r)) and j["adapter"]["status"] == -2 and idle_ok(r),
+    f"rc {j.get('rc_transcribe')}, error result {(result_of(r) or {}).get('status')} output null, delivered before error "
+    f"{j.get('adapter', {}).get('delivered')}")
 r = run("e21_concurrent", "concurrent", file=LONG, file_b=fx("sp_ref.wav"), cancel_after_ms=800)
 ja, jb = job(r), job(r, "job_b")
 rec("E21", "two jobs, two readers, one Media + one ASR instance: job A cancelled by its own flag, job B unaffected (no cancel_all)",
@@ -423,10 +436,21 @@ if not A.quick:
             a["rtf_total"] = round(j.get("ms", {}).get("total", 0) / 1000 / a["audio_s"], 5)
             a["rtf_media"] = round((a["media_decode_ms"] or 0) / 1000 / a["audio_s"], 5)
             a["rtf_asr"] = round(((a["transcribe_ms"] or 0) - (a["media_decode_ms"] or 0)) / 1000 / a["audio_s"], 5)
+    rb = run("p_long_asr_only", "reference", fx("sp_long_ref.wav"))
+    perf["p_long_asr_only"] = {"rc": rb.get("rc_transcribe"), "audio_s": (rb.get("frames") or 0) / SR, "transcribe_ms": rb.get("ms_transcribe"),
+                               "load_asr_ms": rb.get("ms_load_asr"), "load_media_ms": None, "open_reader_ms": None, "first_progress_ms": None,
+                               "peak_ws_mb": None, "peak_private_mb": None, "max_held_frames": 0, "words": len(words(rb) or []),
+                               "rtf_total": round((rb.get("ms_transcribe") or 0) / 1000 / 1200, 5)}
     okp = all(v["rc"] == 0 and v["audio_s"] >= 1199 and (v["max_held_frames"] or 0) <= 480000 for v in perf.values())
+    base = perf["p_long_asr_only"]["rtf_total"] or 1
+    same_long = same_words(words(runs["p_long_pcm"]), words(rb))
+    rec("P02", "integration overhead vs ASR alone on the same 20 min PCM (clean WAV, no Media): ratio and identical transcript",
+        same_long and perf["p_long_pcm"].get("rtf_total", 9) / base <= 1.15,
+        f"e2e PCM-MKV RTF {perf['p_long_pcm'].get('rtf_total')} / ASR-only {base} = {perf['p_long_pcm'].get('rtf_total', 0) / base:.3f}; "
+        f"AAC-MP4 {perf['p_long_aac'].get('rtf_total', 0) / base:.3f}; transcript identical={same_long} ({perf['p_long_pcm']['words']} words)")
     rec("P01", "20 min PCM-MKV and AAC-MP4 end to end: complete, bounded (<= one 30 s media buffer held), timing per stage",
         okp, "; ".join(f"{k}: RTF {v.get('rtf_total')} (media {v.get('rtf_media')}, asr {v.get('rtf_asr')}), peak WS {v['peak_ws_mb']} MB"
-                       for k, v in perf.items()))
+                       for k, v in perf.items() if k != "p_long_asr_only"))
 
 json.dump({"results": results, "perf": perf, "fixtures": FX.get("generator")}, open(os.path.join(A.out, "results.json"), "w",
           encoding="utf-8"), indent=1, ensure_ascii=False)
@@ -438,7 +462,7 @@ with open(os.path.join(A.out, "results.md"), "w", encoding="utf-8") as f:
         f.write("\n| Run | audio s | RTF total | RTF media | RTF asr | load media ms | load asr ms | open ms | first progress ms | peak WS MB | peak private MB |\n"
                 "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|\n")
         for k, v in perf.items():
-            f.write(f"| {k} | {v['audio_s']:.1f} | {v.get('rtf_total')} | {v.get('rtf_media')} | {v.get('rtf_asr')} | {v['load_media_ms']} | "
+            f.write(f"| {k} | {v['audio_s']:.1f} | {v.get('rtf_total')} | {v.get('rtf_media')} | {v.get('rtf_asr')} | {v.get('load_media_ms')} | "
                     f"{v['load_asr_ms']} | {v['open_reader_ms']} | {v['first_progress_ms']} | {v['peak_ws_mb']} | {v['peak_private_mb']} |\n")
 n_fail = sum(1 for x in results if x["status"] != "PASS")
 print(f"e2e: {len(results) - n_fail} PASS, {n_fail} FAIL")

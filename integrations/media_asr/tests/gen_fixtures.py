@@ -15,6 +15,7 @@ Speech (16 kHz mono s16 source = concatenated FLEURS clips):
   sp_opus.webm          Opus 48 kHz mono (lossy, another container)
   sp_gap3.mkv           A (30 s) | 3 s timestamp gap | B (30 s)       (media@1 fills: <= 10 s)
   sp_gap15.mkv          A | 15 s gap | B                              (media@1 jumps: > 10 s; adapter fills lazily)
+  sp_gap300.mkv         A | 300 s gap | B                             (long discontinuity: 4.8 M silence frames, O(1) memory)
   sp_ovl.mkv            A then B' = B with 0.2 s of A's end repeated, true timestamps (overlap)
   sp_long.mkv           20 min (sp_ref looped), pcm_s16le             (long-stream bounds, performance)
   sp_long_aac.mp4       20 min AAC 48 kHz stereo + H.264              (decode + resample cost)
@@ -146,7 +147,7 @@ def concat(name, parts, durations, note_kw):
 
 
 zero = lambda s: array.array("h", [0]) * int(round(s * SR))
-for g in (3, 15):
+for g in (3, 15, 300):
     concat("sp_gap%d.mkv" % g, [os.path.join(OUT, "_A.wav"), os.path.join(OUT, "_B.wav")], [30.0 + g],
            dict(kind="speech", lossless=True, start_us=0, gap_us=[30000000, (30 + g) * 1000000], ref="sp_gap%d_ref.wav" % g))
     write_wav(os.path.join(OUT, "sp_gap%d_ref.wav" % g), A + zero(g) + B)
@@ -160,7 +161,14 @@ write_wav(os.path.join(OUT, "sp_slice_ref_20500000_55250000.wav"), sp[int(20.5 *
 write_wav(os.path.join(OUT, "sp_slice_off_15000000_40000000.wav"), sp[int(15 * SR) - 197520:int(40 * SR) - 197520])
 man["ranges"] = {"sp_ref.wav": [20500000, 55250000, "sp_slice_ref_20500000_55250000.wav"],
                  "sp_off.mkv": [15000000, 40000000, "sp_slice_off_15000000_40000000.wav"]}
-# long stream: 20 minutes
+# long stream: 20 minutes (and its clean WAV for the ASR-only baseline, never through Media)
+lp = array.array("h")
+while len(lp) < 1200 * SR:
+    lp.extend(sp)
+del lp[1200 * SR:]
+write_wav(os.path.join(OUT, "sp_long_ref.wav"), lp)
+note("sp_long_ref.wav", kind="speech", lossless=True, start_us=0, frames=len(lp))
+del lp
 loops = int(20 * 60 * SR / N) + 1
 run(["-stream_loop", str(loops - 1), "-i", os.path.join(OUT, "sp_ref.wav"), "-t", "1200", "-af", "asetnsamples=n=1600:p=0"] + pcm +
     BITEXACT + [os.path.join(OUT, "sp_long.mkv")])

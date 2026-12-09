@@ -1,0 +1,9 @@
+test_ui_overlay against 27f99c6 shell logic (shim exposing jobs_open/jobs_tab; panel rect not available there):
+step 2 Notifications second click -> still open (line 136)   [reported bug]
+step 4 outside click -> reopened (142, 154)
+step 5 Escape -> reopened (158, 164, 169), focus not returned (170)
+step 6 navigation -> stays open/reopens (176, 180, 187)
+step 7 Overview button -> toggles wrong (196, 198)
+Same failures in EN and FA. Cause: two states (sh->jobs_open + CUI popup) with bb_job_center writing jobs_open=true
+while CUI animates the dismissed popover out, so the next frame reopens it; bell sets jobs_open=true (no toggle) and its
+press counts as an outside click (it is not the anchor).

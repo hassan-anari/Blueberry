@@ -1,0 +1,13 @@
+http://127.0.0.1:8080/c.json     -> BBF_OK
+http://localhost/x               -> BBF_OK
+http://127.0.0.1.evil.com/       -> BBF_E_FORBIDDEN
+http://localhost@evil.com/       -> BBF_E_FORBIDDEN
+http://evil.com/                 -> BBF_E_FORBIDDEN
+HTTP://evil.com/                 -> BBF_E_UNSUPPORTED
+https://api.github.com/          -> BBF_E_UNAVAILABLE
+ftp://x/                         -> BBF_E_UNSUPPORTED
+http://[::1]:9/                  -> BBF_OK
+http://[::1]evil.com/            -> BBF_OK
+\\attacker\share\pkg.zip         -> BBF_OK
+//attacker/share/pkg.zip         -> BBF_OK
+C:\pkgs\a.zip                    -> BBF_OK

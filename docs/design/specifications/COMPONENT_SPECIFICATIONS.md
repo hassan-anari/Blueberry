@@ -7,7 +7,7 @@ Status: **owner-approved design reference (component libraries approved 2026-12-
 | Token group | Values used by the drafts |
 |---|---|
 | Typography | Inter (EN/Latin), Vazirmatn (FA/Arabic script, unicode-range fallback); body 14, secondary 12–13, panel title 16.5/600, page title 26/600, editor breadcrumb 19/600, Persian script/teleprompter 16–46. Tabular numerals for times, sizes, counts. |
-| Icons | Lucide, stroke 1.75; 14 (xs), 16 (s), 18 (default), 20 (l), 28 (xl). Directional icons (chevrons, arrows, send, undo/redo) mirror in RTL; media/time icons (play, skip) do not. |
+| Icons | Hugeicons Stroke Rounded 4.4.0 (PH02-DEC-021; supersedes Lucide), one icon font, stroke as drawn; 14 (xs), 16 (s), 18 (default), 20 (l), 28 (xl). Directional icons (chevrons, arrows, send, undo/redo) mirror in RTL; media/time icons (play, skip) do not. |
 | Spacing | 4 / 8 / 12 / 16 / 20 / 24; content gutter 14; page padding 22–26. |
 | Radius | controls 6–8, chips/badges 6–8, panels 12, dialogs 14, thumbnails 8. |
 | Elevation | Flat surfaces with 1 px `border`; shadow only for floating layers (menu, toast, dialog, drawer, dragged card). No blur, no glass, gradients only for teleprompter fade masks and the subtitle legibility overlay. |

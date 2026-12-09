@@ -1,0 +1,18 @@
+# Phase 02 build and cache outputs (new outputs only; already tracked files are intentionally left untouched)
+/build/
+/build-*/
+/out/
+/_deps_dl/
+/evidence-local/
+CMakeUserPresets.json
+Testing/
+*.o
+*.obj
+*.a
+*.lib
+*.exe
+*.dll
+*.so
+*.dylib
+*.pdb
+__pycache__/

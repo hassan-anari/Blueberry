@@ -1,0 +1,29 @@
+[36;1m  echo "source_sha=$SHA"[0m
+source_sha=c6484fad50b7db8b6575908803fda2629cd5ffa0
+gcc.exe (Rev7, Built by MSYS2 project) 16.2.0
+ 1/19 Test  #1: test_status ......................   Passed    0.01 sec
+ 2/19 Test  #2: test_abi .........................   Passed    0.01 sec
+ 3/19 Test  #3: test_stubs .......................   Passed    0.01 sec
+ 4/19 Test  #4: test_version .....................   Passed    0.01 sec
+ 5/19 Test  #5: test_crypto ......................   Passed    0.01 sec
+ 6/19 Test  #6: test_ui_seed .....................   Passed    0.01 sec
+ 7/19 Test  #7: test_storage_seed ................   Passed    0.01 sec
+ 8/19 Test  #8: test_packages_seed ...............   Passed    0.01 sec
+ 9/19 Test  #9: qa_abi ...........................***Skipped   0.01 sec
+10/19 Test #10: qa_crypto ........................***Skipped   0.01 sec
+11/19 Test #11: qa_net_policy ....................***Failed    0.01 sec
+[FAIL] net_policy/F02-01: UNC path = implicit SMB network access: "\\attacker\share\pkg.zip" -> BBF_OK (expected BBF_E_FORBIDDEN)
+[FAIL] net_policy/F02-02: //host path = UNC on Windows: "//attacker/share/pkg.zip" -> BBF_OK (expected BBF_E_FORBIDDEN)
+[FAIL] net_policy/F02-03: extended-length UNC: "\\?\UNC\attacker\share\pkg.zip" -> BBF_OK (expected BBF_E_FORBIDDEN)
+[FAIL] net_policy/F02-04: device namespace: "\\.\pipe\x" -> BBF_OK (expected BBF_E_FORBIDDEN)
+[FAIL] net_policy/F02-05: garbage after bracketed loopback host: "http://[::1]evil.example/x" -> BBF_OK (expected BBF_E_FORBIDDEN)
+QA-SUMMARY suite=net_policy pass=24 fail=5 blocked=0 open=0 verdict=FAIL
+12/19 Test #12: qa_platform ......................***Skipped   0.03 sec
+13/19 Test #13: qa_jobs ..........................***Skipped   0.01 sec
+14/19 Test #14: qa_host ..........................***Skipped   0.01 sec
+15/19 Test #15: qa_storage .......................***Skipped   0.01 sec
+16/19 Test #16: qa_settings ......................***Skipped   0.01 sec
+17/19 Test #17: qa_packages ......................***Skipped   0.01 sec
+18/19 Test #18: qa_ui ............................***Skipped   0.01 sec
+19/19 Test #19: qa_app ...........................   Passed    0.01 sec
+95% tests passed, 1 tests failed out of 19

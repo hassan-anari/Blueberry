@@ -1,0 +1,108 @@
+# Blueberry Phase 02 — root build. Owner: A-CORE (target registration, options, toolchain policy).
+# G0-BOOTSTRAP skeleton: compiles with no third-party code (PH02-DEC-003). Windows x64 MinGW-w64 UCRT is the product
+# target; other hosts build the same sources only for cheap local contract checks (never a Windows PASS).
+cmake_minimum_required(VERSION 3.24)
+project(blueberry VERSION 0.2.0 LANGUAGES C)
+
+option(BB_BUILD_TESTS "Build CTest suites" ON)
+option(BB_WERROR "Treat warnings as errors" ON)
+option(BB_FETCH_DEPS "Download + verify pinned third-party sources (cmake/BBDepsLock.cmake) and build them (cmake/BBDeps.cmake)" OFF)
+if(CMAKE_BUILD_TYPE STREQUAL "Debug")
+  set(_bb_assert_default ON)
+else()
+  set(_bb_assert_default OFF)
+endif()
+option(BB_ASSERTS "Compile internal assertions incl. thread-affinity checks (F-03)" ${_bb_assert_default})
+option(BB_FAULT_INJECTION "Compile fault-injection hooks (tests only, never in an artifact)" OFF)
+set(BB_SOURCE_SHA "unknown" CACHE STRING "git SHA of the source tree, injected by CI")
+
+include(cmake/BBToolchainPolicy.cmake)
+set(BB_STAGE ${CMAKE_BINARY_DIR}/stage/Blueberry)
+file(MAKE_DIRECTORY ${BB_STAGE}/licenses)
+configure_file(${CMAKE_CURRENT_SOURCE_DIR}/THIRD_PARTY_NOTICES.md ${BB_STAGE}/licenses/THIRD_PARTY_NOTICES.md COPYONLY)
+include(cmake/BBDepsLock.cmake)
+include(cmake/BBDeps.cmake)
+
+# ---------------------------------------------------------------- A-CORE: public headers (shared ABI/API)
+add_library(bbf_headers INTERFACE)
+target_include_directories(bbf_headers INTERFACE ${CMAKE_CURRENT_SOURCE_DIR}/include)
+
+# ---------------------------------------------------------------- A-CORE: platform seam
+add_library(bbf_platform STATIC src/platform/bbf_platform.c src/platform/bbf_threads.c src/platform/bbf_fs.c
+  src/platform/bbf_proc.c src/platform/bbf_file.c src/platform/bbf_net.c src/platform/bbf_net_winhttp.c
+  src/platform/bbf_net_posix.c src/platform/bbf_activation.c)
+target_link_libraries(bbf_platform PUBLIC bbf_headers)
+if(WIN32)
+  target_link_libraries(bbf_platform PUBLIC psapi bcrypt winhttp)
+else()
+  target_link_libraries(bbf_platform PUBLIC ${CMAKE_DL_LIBS} pthread)
+endif()
+bb_target_defaults(bbf_platform)
+
+# ---------------------------------------------------------------- A-CORE: core services
+add_library(bbf_core STATIC
+  src/core/bbf_status.c src/core/bbf_memory.c src/core/bbf_version.c src/core/bbf_negotiate.c
+  src/core/bbf_core_misc.c src/core/bbf_crypto.c src/core/bbf_jobs.c src/core/bbf_host.c
+  src/core/bbf_assert.c src/core/bbf_log.c)
+target_link_libraries(bbf_core PUBLIC bbf_headers bbf_platform)
+if(TARGET bb_dep_monocypher)
+  target_link_libraries(bbf_core PRIVATE bb_dep_monocypher)
+  target_compile_definitions(bbf_core PRIVATE BBF_HAVE_MONOCYPHER=1)
+endif()
+# bbf_platform uses core utilities (bbf_err, bbf_strlcpy, allocator) and core uses the platform: a deliberate static
+# cycle. Declaring both edges makes CMake repeat the pair on the link line (GNU ld is order-sensitive; lld is not).
+target_link_libraries(bbf_platform PUBLIC bbf_core)
+set_property(TARGET bbf_core PROPERTY LINK_INTERFACE_MULTIPLICITY 3)
+target_compile_definitions(bbf_core PRIVATE BBF_SOURCE_SHA="${BB_SOURCE_SHA}")
+bb_target_defaults(bbf_core)
+
+# ---------------------------------------------------------------- owner workstreams (each directory owned by its role)
+add_subdirectory(src/ui)         # B-UI      -> bb_ui
+add_subdirectory(src/storage)    # C-STORAGE -> bb_storage
+add_subdirectory(src/packages)   # D-PACKAGES-> bb_packages
+
+# configuration record (CI smoke and test_stubs are configuration-aware; PH02-CR-001). 1 = owner's real implementation
+# compiled in this build. Owners set: B BB_UI_NATIVE, C BB_STORAGE_REAL, D BB_PACKAGES_REAL.
+foreach(_v BB_UI_NATIVE BB_STORAGE_REAL BB_PACKAGES_REAL BB_FETCH_DEPS BB_ASSERTS BB_FAULT_INJECTION)
+  if(${_v})
+    set(_${_v} 1)
+  else()
+    set(_${_v} 0)
+  endif()
+endforeach()
+file(WRITE ${BB_STAGE}/BUILD_CONFIG.txt
+  "ui_native=${_BB_UI_NATIVE}\nreal_storage=${_BB_STORAGE_REAL}\nreal_packages=${_BB_PACKAGES_REAL}\n"
+  "fetch_deps=${_BB_FETCH_DEPS}\nasserts=${_BB_ASSERTS}\nfault_injection=${_BB_FAULT_INJECTION}\n"
+  "build_type=${CMAKE_BUILD_TYPE}\nsource=${BB_SOURCE_SHA}\n")
+
+# ---------------------------------------------------------------- A-CORE: composition root + entrypoint
+add_library(bbf_app STATIC src/app/bbf_app.c src/app/bbf_pkg_gate.c)
+target_link_libraries(bbf_app PUBLIC bbf_core bb_ui bb_storage bb_packages)
+bb_target_defaults(bbf_app)
+
+add_executable(blueberry src/app/main.c)
+target_link_libraries(blueberry PRIVATE bbf_app)
+bb_target_defaults(blueberry)
+set_target_properties(blueberry PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${BB_STAGE})
+
+# CR-002 D-08: versioned-activation launcher (Core only; never links UI, storage, packages or update code)
+add_executable(blueberry-launcher src/app/launcher_main.c)
+target_link_libraries(blueberry-launcher PRIVATE bbf_core bbf_platform)
+bb_target_defaults(blueberry-launcher)
+set_target_properties(blueberry-launcher PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${BB_STAGE})
+
+# ---------------------------------------------------------------- tests
+if(BB_BUILD_TESTS)
+  enable_testing()
+  include(cmake/BBTests.cmake)
+  add_subdirectory(tests/contract)          # A
+  add_subdirectory(tests/core)              # A
+  add_subdirectory(tests/fixtures/test_module)  # A (never staged)
+  add_subdirectory(tests/fixtures/test_child)   # A (never staged; CR-002 activation tests)
+  add_subdirectory(tests/ui)                # B
+  add_subdirectory(tests/storage)           # C
+  add_subdirectory(tests/packages)          # D
+  if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/tests/acceptance/CMakeLists.txt)
+    add_subdirectory(tests/acceptance)      # E (added by E on phase02/qa)
+  endif()
+endif()

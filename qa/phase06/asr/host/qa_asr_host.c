@@ -1176,7 +1176,7 @@ static void suite_long(host *h) {
 
 /* repeated load/unload cycles */
 static void suite_cycles(int cycles) {
-    procmem a, b, first = {0};
+    procmem a = {0}, b, first = {0};
     int k, ok = 1;
     double tload = 0;
     for (k = 0; k < cycles; k++) {

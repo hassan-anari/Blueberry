@@ -125,6 +125,11 @@ jobs:
           python-version: "3.12"
       - name: Python tooling
         run: python -m pip install -q jsonschema==4.25.1 referencing==0.36.2
+      - name: tinyasr 70dc778 source (sparse; LICENSE needed by the packaging tool)
+        shell: bash
+        env:
+          MSYS_NO_PATHCONV: "1"
+        run: bash engines/asr/scripts/fetch_tinyasr.sh
       - name: Model files from the pinned upstream revisions (author's fetch tool; hashes re-verified independently by qa_pkg P01)
         run: |
           python engines/asr/packaging/make_packages.py fetch --cache mcache 2>&1 | Tee-Object ev/models_fetch.txt
@@ -143,12 +148,12 @@ jobs:
           python qa/phase06/asr/tools/make_clips.py fx clips.tsv | Tee-Object ev/clips.txt
       - name: QA suite (exact reviewed DLL; 60-min long-form)
         run: |
-          bin/qa_asr_host.exe suite --module (Resolve-Path art/bb_asr.dll) --packages (Resolve-Path dist/store) --clips clips.tsv --out qa --long-min 60 --quick 0 2>&1 | Tee-Object ev/suite.txt
+          bin/qa_asr_host.exe suite --module (Resolve-Path art/bb_asr.dll) --packages (Resolve-Path dist/store) --clips clips.tsv --out qasuite --long-min 60 --quick 0 2>&1 | Tee-Object ev/suite.txt
           "suite_exit=$LASTEXITCODE" | Tee-Object -Append ev/suite.txt
           $global:LASTEXITCODE = 0
       - name: Independent contract validation + seam / long-form analysis
         run: |
-          python qa/phase06/asr/tools/qa_check.py --suite qa --contracts contracts/v1 --manifest engines/asr/packaging/engine_manifest.json --lock engines/asr/packaging/models.lock.json --report ev/qa_check.json 2>&1 | Tee-Object ev/qa_check.txt
+          python qa/phase06/asr/tools/qa_check.py --suite qasuite --contracts contracts/v1 --manifest engines/asr/packaging/engine_manifest.json --lock engines/asr/packaging/models.lock.json --report ev/qa_check.json 2>&1 | Tee-Object ev/qa_check.txt
           "check_exit=$LASTEXITCODE" | Tee-Object -Append ev/qa_check.txt
           $global:LASTEXITCODE = 0
       - name: Model-pack negative controls (QA-made damaged packs)
@@ -174,7 +179,7 @@ jobs:
       - name: Collect evidence (no weights)
         if: always()
         run: |
-          if (Test-Path qa) { Copy-Item qa/results.jsonl ev/suite_results.jsonl -ErrorAction SilentlyContinue; Compress-Archive -Path qa/out/* -DestinationPath ev/suite_outputs.zip -ErrorAction SilentlyContinue }
+          if (Test-Path qasuite/out) { Copy-Item qasuite/results.jsonl ev/suite_results.jsonl; Compress-Archive -Path qasuite/out/* -DestinationPath ev/suite_outputs.zip }
           if (Get-ChildItem -Recurse ev -Include *.tzf,*.tzf.gz,*.onnx,*.onnx.gz) { throw "weight in evidence" }
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
         if: always()

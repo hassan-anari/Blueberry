@@ -43,15 +43,75 @@ and the R1 fix above are C-STORAGE-owned code written by integration. C-STORAGE 
 C-STORAGE owner to confirm; E-QA coverage of `da03137` is OD4-01…14 on PR #61.
 
 ## R2 — Online product reachability (OD-10, F-INT-02)
-_pending_
 
-## R3 — Coordinated O-OD2 amendment
-_pending_
+One transport and one sync engine (INT3 `bb_online` + `bbf_api` + storage sync API) — nothing new. Startup stays
+offline (`network access: none`); every network use is the user's click.
+
+| Function | Path | UI (screen → control) | Contract |
+|---|---|---|---|
+| Server origin | user setting `api.origin` (+ empty build default) | AUTH-01 → *Blueberry server* (validated, signed-out only) | none (SERVER_ORIGIN_POLICY.md, ODR-INT02-02) |
+| Create account | OD-8 `register_account` | AUTH-01 → *New account* → *Create account* | 1.4.0 (bound now) |
+| E-mail verification | `bb_online_verify_email` (POST /auth/verify-email) | AUTH-01 → *Verification code* → *Verify email* | OD-10 proposal |
+| Close workspace | OD-6 `close` | AUTH-03 → *Close workspace* (quiesce, scoped state cleared) | 1.4.0 (bound now) |
+| Last selection | OD-6 `last_selection` | AUTH-03 (none open) → *Reopen last workspace* (offered, never implicit) | 1.4.0 (bound now) |
+| Link workspace | `bb_online_link` | AUTH-03 → *Turn on sync for this workspace* | OD-10 proposal |
+| Sync now | `bb_online_sync_now` | AUTH-03 → *Sync now* (Job Center entry) | OD-10 proposal |
+| Live updates | `bb_online_stream_start/stop` | AUTH-03 → *Live updates* switch (on/off) + live mode line | OD-10 proposal |
+| Account export | `bb_online_export_start` | AUTH-01 (signed in) → *Export my account data* + state/path | OD-10 proposal |
+| Status | `status_json` (+ OD-8 `sync_json`) | connection line, sync line, live mode, export state, verification state | OD-10 proposal |
+| Conflicts / errors | `sync_json.conflicts`, `status_json.account.last_error` | warning line + *Server answered: <code>* on AUTH-01/AUTH-03 | OD-10 proposal |
+
+Isolation: commit `9bd31ec` = everything reachable without an ABI change; commit `1e19d69` = the OD-10 proposal alone
+(header + wrappers + UI binding, size-gated). Exact proposal: `int02/OD10_CONTRACT_PROPOSAL.md` (ODR-INT02-01).
+Copy: `acct.no_auto_upload` / `acct.local_body` are true with OD-10 (the per-workspace control exists); if OD-10 is
+rejected they must change. EN/FA: 41 new keys, both catalogs (`test_ui_i18n` parity PASS); design system unchanged
+(existing panels, status lines, buttons, switch, segmented control; icons from the approved Hugeicons map).
+
+Evidence: `tests/e2e/test_e2e_ui.c` — the PRODUCT shell (headless CUI, real pointer/keyboard input, controls found by
+accessible name) bound to the REAL composition exactly like `bbf_ui_new`, against the REAL backend: server origin
+(invalid refused, saved without network), create account (operator invitation), verification code from the mail,
+sign in, create/open, link, local edit + Sync now → exact ACK, live on → `live` / off, export → verified file, close →
+reopen from the list, sign out, restart → last selection offered and reopened, no grant. Local Linux loopback: 11/11
+(`int02/evidence/R2_e2e_ui_local_linux_loopback.log`); CI: phase03-e2e (Linux) and phase03-win-e2e (Windows/TLS).
+`test_ui_workspace` (fixtures, B's suite) still PASS 137/137 after renaming the mode segment labels.
+
+## R3 — Coordinated O-OD2 amendment (P03-D-15, OD2_F1_DELTA.md applied)
+
+Applied as ONE coordinated candidate (`8e6a590` + `a2bd99a`):
+1. **Wire policy** `contracts/v1/policy/state-machines.v1.json` outbox_op: `pending→failed` and `blocked→failed` on
+   `obsoleted_by_resolution`, `since_phase: 3`, guard text exactly as OD2_F1_DELTA.md §1 (optional `terminal += failed`
+   NOT taken: not needed, keeps the change minimal). State fixtures (`fixtures/state/sequences.json`) +5 sequences:
+   obsolete from pending / from blocked (valid, phase 3), not in phase 2, uncertain op never obsoleted, obsolete final.
+2. **Guarded pin** `CONTRACT_DELTA_P1_P2.sha256` re-pinned with `contract_delta.py --write` (2 new lines only); guard
+   refusal before the re-pin and PASS after: `int02/evidence/R3_contract_delta_{before_repin_guard_refuses,after_repin}.log`.
+3. **Reference model / validator parity** `tools/contracts/refmodel.py` (`outbox_obsolete(state, effect)`, proven
+   effects `unsent`/`no_effect`) + `validate.py check_states` (policy edges == model edges; every state × effect
+   agrees). Local: contract v1 3964/0 (13 checks).
+4. **Storage m0007** (`src/storage/migrations/m0007_obsolete_failed.h`, schema 7, one BEGIN IMMEDIATE step, no table
+   rebuild): drop the interim triggers, convert `blocked/obsolete` rows to `failed` (identity, payload, effect,
+   resolution, reason byte-equal), create the `failed` forms + a new edge guard (`pending|blocked→failed` only as a
+   proven obsolete op). `bb_conflict_resolve` uses `failed` on schema ≥ 7; schema 6 keeps the interim form unchanged.
+5. **Backend**: no change (the server holds no client outbox; reconcile semantics unchanged). Composition: no change
+   (obsolete ops no longer count as pending in `sync_json`, which is now truthful).
+
+Tests: `test_storage_m0007` 118/118 — transition, uncertain refused (API and 4 raw-SQL forms), `earlier_op_unresolved`
+proves `no_effect`, identity unchanged, unblock/reopen/un-obsolete refused, interim form refused on 7, m0006→m0007
+upgrade with existing interim rows (pre-migration backup v6→v7, steps 1–6 checksums unchanged, FK clean),
+interruption at `v7.mid` and `v7.before_commit` (schema stays 6, rows untouched, reopen completes), schema-6 interim
+kept when pinned to 6. Mutation checks: no conversion → 4 failures; no edge guard → 3 failures
+(`int02/evidence/R3_m0007_mutation_*.txt`). `test_storage_m0006` pinned to schema 6 (interim evidence) 243/243;
+accepted suites adjusted only where they asserted the interim at latest schema or used 7 as the "future" version
+(`test_storage_sync`, `test_storage_m0005`, `test_storage_contract` reset uses exact-ACK instead of a raw
+`pending→failed`). E2E step 11 (uncertain op stays `unknown` until reconcile) unchanged and PASS.
 
 ## R4 — Records integrity (F-INT-04, F-INT-05)
-F-INT-05 (text): `include/bbf/bbf_storage_sync.h` (comment only), m0006 test comment, CONTRACT_1_4_ADOPTION.md OD-4 row —
-distinguish UNBOUND legacy approvals (pre-schema-6: never pass `check_ref`) from counter grants on schema ≥ 6 (bound to
-that revision's exact RevisionRef; pass while head, stale like any exact approval). Remaining R4 items: _pending_.
+- F-INT-04: second-use IDs P03-D-05…10 renumbered P03-D-18…23 with an identity note; text/dates unchanged;
+  references updated (CONTRACT_1_4_ADOPTION.md, integration HANDOFF.md, PHASE03_CLOSURE_CHECKLIST.md, `bbf_contract.h`,
+  `bbf_storage_sync.h`, `bbf_ui.h`, `bb_storage_sync.h` comments). No decision removed or merged.
+- F-INT-05: header text, m0006 test comment and the adoption record now distinguish UNBOUND (pre-schema-6) approvals,
+  which never pass `check_ref`, from counter grants on schema ≥ 6, bound to that revision's exact RevisionRef.
+- Approval UI route: **owner decision requested** (ODR-INT02-03, proposed deferral to Phase 04) — not claimed approved.
+- OD-5 deferral preserved (no deletion path anywhere).
 
 ## R5 — Windows product E2E (G-WIN-E2E / F-INT-06)
 _pending_

@@ -93,7 +93,7 @@ jobs:
           .venv\Scripts\python.exe -m pip install --disable-pip-version-check --require-hashes --only-binary=:all: -r server/requirements.lock -r tests/e2e/win-test-extra.lock 2>&1 | Tee-Object out/pip.log | Select-Object -Last 5
           if ($LASTEXITCODE -ne 0) { throw "BLOCKER: the hash-pinned server lock does not install on windows-2025 (see out/pip.log)" }
           .venv\Scripts\python.exe --version | Tee-Object -Append out/identity.txt
-      - name: S3-compatible store (SeaweedFS Windows build, pinned SHA-256, loopback)
+      - name: S3-compatible store binary (SeaweedFS Windows build, pinned SHA-256)
         shell: pwsh
         run: |
           Invoke-WebRequest -Uri "https://github.com/seaweedfs/seaweedfs/releases/download/$env:WEED_VERSION/windows_amd64.zip" -OutFile weed.zip
@@ -101,37 +101,26 @@ jobs:
           if ($h -ne $env:WEED_WIN_SHA256) { throw "weed.zip sha256 $h" }
           Expand-Archive weed.zip -DestinationPath weed
           New-Item -ItemType Directory -Force weed\data | Out-Null
-          Start-Process -FilePath weed\weed.exe -ArgumentList "server -dir=weed\data -ip=127.0.0.1 -ip.bind=127.0.0.1 -master.port=19333 -volume.port=18080 -filer.port=18888 -s3 -s3.port=18333 -s3.config=server\docker\s3.json -volume.max=50 -master.volumeSizeLimitMB=64 -master.telemetry=false" -RedirectStandardOutput out\weed.log -RedirectStandardError out\weed.err -NoNewWindow
-          for ($i = 0; $i -lt 90; $i++) { try { Invoke-WebRequest -Uri http://127.0.0.1:18333/ -UseBasicParsing -TimeoutSec 2 | Out-Null; break } catch { if ($_.Exception.Response) { break } ; Start-Sleep 1 } }
-      - name: Test-only TLS (throw-away CA, localhost certificate, LocalMachine Root of this runner only; untrusted control)
+      - name: Test-only TLS (throw-away CA + CRL served on loopback, localhost certificate, this runner's Root only; untrusted control)
+        # WinHTTP's revocation check stays HARD-FAIL (bbf_net_winhttp.c F-30): the test certificate names a CRL
+        # distribution point on loopback, served during the run, so revocation is checked, not skipped.
         shell: pwsh
         run: |
           $o = "C:\Program Files\Git\usr\bin\openssl.exe"
-          New-Item -ItemType Directory -Force tls | Out-Null
+          New-Item -ItemType Directory -Force tls, tls\crl, tls\db | Out-Null
+          New-Item -ItemType File -Force tls\db\index.txt | Out-Null
+          Set-Content -Path tls\db\crlnumber -Value "1000"
+          Set-Content -Path tls\ca.cnf -Value "[ca]`ndefault_ca=e2e`n[e2e]`ndatabase=tls/db/index.txt`ncrlnumber=tls/db/crlnumber`ndefault_md=sha256`ndefault_crl_days=2`n"
           & $o req -x509 -newkey rsa:2048 -nodes -days 2 -subj "/CN=Blueberry E2E throw-away CA" -keyout tls\ca.key -out tls\ca.pem -addext "basicConstraints=critical,CA:TRUE" -addext "keyUsage=critical,keyCertSign,cRLSign"
+          & $o ca -config tls\ca.cnf -gencrl -keyfile tls\ca.key -cert tls\ca.pem -out tls\crl\ca.crl.pem
+          & $o crl -in tls\crl\ca.crl.pem -outform DER -out tls\crl\ca.crl
           & $o req -newkey rsa:2048 -nodes -subj "/CN=localhost" -keyout tls\srv.key -out tls\srv.csr
-          Set-Content -Path tls\ext.cnf -Value "subjectAltName=DNS:localhost,IP:127.0.0.1`nextendedKeyUsage=serverAuth`nbasicConstraints=CA:FALSE"
+          Set-Content -Path tls\ext.cnf -Value "subjectAltName=DNS:localhost,IP:127.0.0.1`nextendedKeyUsage=serverAuth`nbasicConstraints=CA:FALSE`ncrlDistributionPoints=URI:http://127.0.0.1:8099/ca.crl"
           & $o x509 -req -in tls\srv.csr -CA tls\ca.pem -CAkey tls\ca.key -CAcreateserial -days 2 -out tls\srv.pem -extfile tls\ext.cnf
           & $o req -x509 -newkey rsa:2048 -nodes -days 2 -subj "/CN=localhost" -keyout tls\bad.key -out tls\bad.pem -addext "subjectAltName=DNS:localhost"
           Import-Certificate -FilePath tls\ca.pem -CertStoreLocation Cert:\LocalMachine\Root | Format-List Subject, Thumbprint | Tee-Object out/tls.txt
           Remove-Item tls\ca.key   # the CA can sign nothing else
-          & $o x509 -in tls\srv.pem -noout -subject -issuer -ext subjectAltName | Tee-Object -Append out/tls.txt
-      - name: Backend (migrate, bucket, API over TLS on 8443 + untrusted control on 8444, worker, relay)
-        shell: pwsh
-        working-directory: server
-        run: |
-          $py = "..\.venv\Scripts\python.exe"
-          & $py -m blueberry_server.cli migrate
-          for ($i = 0; $i -lt 30; $i++) { & $py -m blueberry_server.cli ensure-bucket; if ($LASTEXITCODE -eq 0) { break }; Start-Sleep 2 }
-          Start-Process -FilePath $py -ArgumentList "-m uvicorn blueberry_server.main:app --host 127.0.0.1 --port 8443 --ssl-keyfile ..\tls\srv.key --ssl-certfile ..\tls\srv.pem --proxy-headers" -RedirectStandardOutput ..\out\api.log -RedirectStandardError ..\out\api.err -NoNewWindow
-          Start-Process -FilePath $py -ArgumentList "-m uvicorn blueberry_server.main:app --host 127.0.0.1 --port 8444 --ssl-keyfile ..\tls\bad.key --ssl-certfile ..\tls\bad.pem" -RedirectStandardOutput ..\out\api_bad.log -RedirectStandardError ..\out\api_bad.err -NoNewWindow
-          Start-Process -FilePath "..\.venv\Scripts\celery.exe" -ArgumentList "-A blueberry_server.celery_app worker --loglevel=INFO --pool=solo -Q blueberry" -RedirectStandardOutput ..\out\worker.log -RedirectStandardError ..\out\worker.err -NoNewWindow
-          Start-Process -FilePath $py -ArgumentList "-m blueberry_server.cli relay" -RedirectStandardOutput ..\out\relay.log -RedirectStandardError ..\out\relay.err -NoNewWindow
-          $ok = $false
-          for ($i = 0; $i -lt 90; $i++) { & curl.exe -fsS --cacert ..\tls\ca.pem https://localhost:8443/healthz; if ($LASTEXITCODE -eq 0) { $ok = $true; break }; Start-Sleep 1 }
-          if (-not $ok) { Get-Content ..\out\api.err -Tail 40; throw "BLOCKER: the backend did not come up over TLS" }
-          & curl.exe -fsS --cacert ..\tls\ca.pem https://localhost:8443/api/v1/capabilities | Tee-Object ..\out\capabilities.json
-          & curl.exe -sS --cacert ..\tls\ca.pem https://localhost:8444/healthz 2>&1 | Tee-Object ..\out\untrusted_curl.txt   # must fail verification
+          & $o x509 -in tls\srv.pem -noout -subject -issuer -ext subjectAltName,crlDistributionPoints | Tee-Object -Append out/tls.txt
       # ---------------------------------------------------------------- client (locked MinGW-UCRT toolchain, WinHTTP)
       - uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c   # v2.34.0 (installer 2026-11-20, SHA-256 pinned in the action)
         with:
@@ -154,21 +143,48 @@ jobs:
             -DBB_DEPS_DIR="$PWD/deps-cache" -DBB_SOURCE_SHA=$BB_SHA -DCMAKE_EXE_LINKER_FLAGS="-static" > out/configure.log 2>&1 || { tail -30 out/configure.log; exit 1; }
           cmake --build build -j4 --target test_e2e_backend test_e2e_ui 2>&1 | tail -5
           grep -i "net backend\|winhttp" build/stage/Blueberry/BUILD_CONFIG.txt | tee -a out/identity.txt || true
-      - name: Windows desktop <-> real backend over TLS (composition, 17 steps) and through the product UI
-        shell: msys2 {0}
+      - name: Backend over TLS + Windows desktop E2E (one step - Windows ends a step's processes when the step ends)
+        shell: pwsh
         run: |
-          set +e
-          export TMPDIR="$(cygpath -w "$RUNNER_TEMP")"
-          export BB_E2E_SERVER_DIR="$(cygpath -w "$PWD/server")"
-          export BB_E2E_HARNESS="\"$(cygpath -w "$PWD/.venv/Scripts/python.exe")\" \"$(cygpath -w "$PWD/tests/e2e/harness.py")\""
-          export SSL_CERT_FILE="$(cygpath -w "$PWD/tls/ca.pem")"   # the harness (httpx) trusts the same test CA
-          export BB_E2E_ORIGIN=https://localhost:8443
-          ./build/tests/e2e/test_e2e_backend.exe > out/e2e_backend.log 2>&1; rb=$?
-          BB_E2E_UNTRUSTED_ORIGIN=https://localhost:8444 ./build/tests/e2e/test_e2e_ui.exe > out/e2e_ui.log 2>&1; ru=$?
-          tail -25 out/e2e_backend.log; tail -25 out/e2e_ui.log
-          echo "rc backend=$rb ui=$ru"
-          grep -q "^e2e_backend=checked steps=17 failures=0" out/e2e_backend.log && grep -q "^PASS test_e2e_backend" out/e2e_backend.log || exit 1
-          grep -q "^e2e_ui=checked steps=.* failures=0" out/e2e_ui.log && grep -q "^PASS test_e2e_ui" out/e2e_ui.log || exit 1
+          $ErrorActionPreference = "Continue"
+          $root = (Get-Location).Path
+          $py = "$root\.venv\Scripts\python.exe"
+          function Tail($f) { if (Test-Path $f) { Write-Output "---- $f"; Get-Content $f -Tail 30 } }
+          Start-Process -FilePath weed\weed.exe -ArgumentList "server -dir=weed\data -ip=127.0.0.1 -ip.bind=127.0.0.1 -master.port=19333 -volume.port=18080 -filer.port=18888 -s3 -s3.port=18333 -s3.config=server\docker\s3.json -volume.max=50 -master.volumeSizeLimitMB=64 -master.telemetry=false" -RedirectStandardOutput out\weed.log -RedirectStandardError out\weed.err -NoNewWindow
+          Start-Process -FilePath $py -ArgumentList "-m http.server 8099 --bind 127.0.0.1 --directory tls\crl" -RedirectStandardOutput out\crl.log -RedirectStandardError out\crl.err -NoNewWindow
+          $s3 = $false
+          for ($i = 0; $i -lt 90; $i++) { & curl.exe -s -o NUL http://127.0.0.1:18333/; if ($LASTEXITCODE -eq 0) { $s3 = $true; break }; Start-Sleep 1 }
+          if (-not $s3) { Tail out\weed.err; throw "BLOCKER: SeaweedFS S3 did not come up on 127.0.0.1:18333" }
+          Push-Location server
+          & $py -m blueberry_server.cli migrate
+          if ($LASTEXITCODE -ne 0) { throw "migrate failed" }
+          $b = $false
+          for ($i = 0; $i -lt 15; $i++) { & $py -m blueberry_server.cli ensure-bucket 2> $null; if ($LASTEXITCODE -eq 0) { $b = $true; break }; Start-Sleep 2 }
+          if (-not $b) { throw "BLOCKER: ensure-bucket failed" }
+          Start-Process -FilePath $py -ArgumentList "-m uvicorn blueberry_server.main:app --host 127.0.0.1 --port 8443 --ssl-keyfile ..\tls\srv.key --ssl-certfile ..\tls\srv.pem --proxy-headers" -RedirectStandardOutput ..\out\api.log -RedirectStandardError ..\out\api.err -NoNewWindow
+          Start-Process -FilePath $py -ArgumentList "-m uvicorn blueberry_server.main:app --host 127.0.0.1 --port 8444 --ssl-keyfile ..\tls\bad.key --ssl-certfile ..\tls\bad.pem" -RedirectStandardOutput ..\out\api_bad.log -RedirectStandardError ..\out\api_bad.err -NoNewWindow
+          Start-Process -FilePath "$root\.venv\Scripts\celery.exe" -ArgumentList "-A blueberry_server.celery_app worker --loglevel=INFO --pool=solo -Q blueberry" -RedirectStandardOutput ..\out\worker.log -RedirectStandardError ..\out\worker.err -NoNewWindow
+          Start-Process -FilePath $py -ArgumentList "-m blueberry_server.cli relay" -RedirectStandardOutput ..\out\relay.log -RedirectStandardError ..\out\relay.err -NoNewWindow
+          Pop-Location
+          $ok = $false
+          for ($i = 0; $i -lt 90; $i++) { & curl.exe -fsS https://localhost:8443/healthz; if ($LASTEXITCODE -eq 0) { $ok = $true; break }; Start-Sleep 1 }
+          if (-not $ok) { Tail out\api.err; Tail out\crl.err; throw "BLOCKER: the backend did not answer over TLS with revocation checking (schannel, Windows trust store)" }
+          & curl.exe -fsS https://localhost:8443/api/v1/capabilities | Tee-Object out\capabilities.json
+          & curl.exe -sS https://localhost:8444/healthz 2>&1 | Tee-Object out\untrusted_curl.txt   # must fail verification
+          # ---- client: the real composition over WinHTTP, then the product UI
+          $env:TMPDIR = $env:RUNNER_TEMP
+          $env:BB_E2E_SERVER_DIR = "$root\server"
+          $env:BB_E2E_HARNESS = "`"$py`" `"$root\tests\e2e\harness.py`""
+          $env:SSL_CERT_FILE = "$root\tls\ca.pem"   # the harness (httpx) trusts the same test CA
+          $env:BB_E2E_ORIGIN = "https://localhost:8443"
+          & .\build\tests\e2e\test_e2e_backend.exe *> out\e2e_backend.log; $rb = $LASTEXITCODE
+          $env:BB_E2E_UNTRUSTED_ORIGIN = "https://localhost:8444"
+          & .\build\tests\e2e\test_e2e_ui.exe *> out\e2e_ui.log; $ru = $LASTEXITCODE
+          Get-Content out\e2e_backend.log -Tail 25; Get-Content out\e2e_ui.log -Tail 25
+          Write-Output "rc backend=$rb ui=$ru"
+          $pb = (Select-String -Path out\e2e_backend.log -Pattern "^e2e_backend=checked steps=17 failures=0" -Quiet) -and (Select-String -Path out\e2e_backend.log -Pattern "^PASS test_e2e_backend" -Quiet)
+          $pu = (Select-String -Path out\e2e_ui.log -Pattern "^e2e_ui=checked steps=\d+ failures=0" -Quiet) -and (Select-String -Path out\e2e_ui.log -Pattern "^PASS test_e2e_ui" -Quiet)
+          if (-not ($pb -and $pu)) { Tail out\api.err; Tail out\worker.err; Tail out\relay.err; exit 1 }
       - name: Upload evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2

@@ -25,3 +25,23 @@ manual pointer acceptance are NOT RUN unless actually performed.
 ## Status: STOPPED at FINAL-QA-VERDICT
 No further E-QA work unless PR #33 changes after 02a378c. Then rerun qa_ph03_ui on Windows on the exact SHA.
 `validation/ph03-e05-combined` is temporary and not for merge.
+
+
+## PH03-E05-DELTA (2026-12-09): FINAL-DELTA-VERDICT, STOPPED
+
+**Reviewed:** candidate `bf29a61`, executable `f9c1eaa`. Core `a8984d8` was merged at `415c577`.
+
+**Decisions:**
+1. QA-PH03-UI-01: CLOSED.
+2. Core alignment: ALIGNED. Core trees are equal to `1cd0c21`.
+3. PR #33: GO at `bf29a61`. The ordering condition is resolved in-branch.
+4. Service integration: OPEN, unchanged.
+
+**Evidence:**
+- Author run 48318971114 verified: merge ref `76b0e35` has the same tree as `f9c1eaa`. `blueberry.exe` SHA-256 `03e7d0f4…5fdf` was recomputed and matches.
+- E-QA run 48323077071 on `622af5a` (`validation/ph03-e05-delta`, temporary, not for merge): `qa_ph03_ui` 51/0 in release and debug-asserts.
+- Negative control on the `02a378c` `bb_shell_workspace.c`: `test_ui_workspace` 10 failures; `qa_ph03_ui` DLT-01/03 FAIL with a GRD-03b FINDING.
+
+**New observation:** O-6, the AUTH-01 e-mail edit has an empty accessibility value.
+
+**Next:** none. Rerun `qa_ph03_ui` on Windows only if #33 changes after `f9c1eaa` (other than docs).

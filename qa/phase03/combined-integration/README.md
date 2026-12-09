@@ -1,6 +1,6 @@
 # PH03-E-QA-INT01 — Independent combined acceptance (Phase 03 integration candidate)
 
-Status: **IN PROGRESS — unverified checkpoint** (not a verdict).
+Status: **FINAL-INDEPENDENT-COMBINED-VERDICT** — see REVIEW.md §10 and HANDOFF.md.
 
 - Candidate PR: #55 (`phase03/integration-candidate`)
 - Candidate final HEAD: `d9d12f0e58016af39d41163994aaa6e20c5571d1` (docs-only on top of tested executable)

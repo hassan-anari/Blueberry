@@ -345,7 +345,22 @@ int bb_stg_enqueue_rev(bbf_store *s, const bbf_scope *sc, const bb_stg_rev_in *r
         if (st && sqlite3_step(st) == SQLITE_ROW) { bbf_strlcpy(op_id, bb_stg_col(st, 0), sizeof op_id); same = sqlite3_column_int(st, 1); }
         sqlite3_finalize(st);
         if (same == 1) { if (out_op_id) bbf_strlcpy(out_op_id, op_id, 37); return BBF_OK; }
-        if (same == 0) return bbf_err(err, BBF_E_CONFLICT, "storage", "idempotency key %s already queued for another revision", key);
+        if (same == 0) {
+            /* the rev number was already used here by another (rebased-away) revision: a rev is only unique once acknowledged
+             * (SPEC §2), so this revision's key carries its digest; reusing the plain key would be idempotency_key_reused */
+            size_t kl = strlen(key);
+            const char *tag = r->deleted ? "tombstone0000000" : r->sha256;
+            if (kl + 18 > sizeof key) return bbf_err(err, BBF_E_INTERNAL, "storage", "idempotency key too long");
+            key[kl] = ':';
+            memcpy(key + kl + 1, tag, 16);
+            key[kl + 17] = 0;
+            st = bb_stg_prep(s->db, "SELECT op_id, sha256 IS ? FROM pending_operation WHERE idempotency_key=?", "ss", r->deleted ? NULL : r->sha256, key);
+            same = -1;
+            if (st && sqlite3_step(st) == SQLITE_ROW) { bbf_strlcpy(op_id, bb_stg_col(st, 0), sizeof op_id); same = sqlite3_column_int(st, 1); }
+            sqlite3_finalize(st);
+            if (same == 1) { if (out_op_id) bbf_strlcpy(out_op_id, op_id, 37); return BBF_OK; }
+            if (same == 0) return bbf_err(err, BBF_E_CONFLICT, "storage", "idempotency key %s already queued for another revision", key);
+        }
     }
     if (r->op_id && r->op_id[0]) bbf_strlcpy(op_id, r->op_id, sizeof op_id);
     else if (bb_stg_uuid(op_id)) return bbf_err(err, BBF_E_INTERNAL, "storage", "no OS randomness for ids");

@@ -39,3 +39,4 @@ bb_storage_test(test_storage_m0005)       # upgrade from the released Phase 02 s
 bb_storage_test(test_storage_contract)    # contracts/v1 fixtures: JCS digests, exact wire PushOps, push/reconcile/changes mapping, policy
 target_compile_definitions(test_storage_contract PRIVATE BB_STG_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/fixtures"
                                                          BB_CONTRACTS_DIR="${CMAKE_SOURCE_DIR}/contracts/v1")
+bb_storage_test(test_storage_sync)        # entities + outbox atomicity, claim predicate, conflicts/merge, pull/quarantine/cursor, logout, autosave, selection

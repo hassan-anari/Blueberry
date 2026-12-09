@@ -105,15 +105,29 @@ int main(int argc, char **argv) {
     rc = run2(dll, pkgdir, NULL, scene_with(PIN_MAT), out, msg, sizeof msg);
     CHECK("Q03-05", rc == BBF_OK && placeholder(msg), "bb.assets.interior installed but not pinned: never used implicitly -> %s", msg);
 
-    /* content integrity after install: the pin commits to pack.json, pack.json to every file */
-    {   wchar_t wp[1100]; static unsigned char keep[4096]; int idx = 0, nf, idx2 = 0; u2w(pdir, wp);
-        nf = glb_walk(wp, 0, keep, &idx);
+    /* content integrity after install: the pin commits to pack.json, pack.json to every file. Decisive form: the installed
+     * sofa model is replaced by ANOTHER VALID model of the same pack (chair_arm_modern.glb, wrong hash for that path). If the
+     * engine loaded unverified bytes, the frame would equal a pristine render of the chair at the same place. */
+    {   char sofa[1100], chair[1100], bak[1100], oA[1100], oB[1100], oC[1100], oD[1100]; unsigned char *A, *B, *C, *D; size_t nA = 0, nB = 0, nC = 0, nD = 0;
+        const char *chair_scene_fmt = "{\"schema\":\"blueberry.director_scene.v1\",\"scene_id\":\"5c0e1a2b-3c4d-4e5f-8a6b-7c8d9e0f1a2b\",\"content_id\":\"6d1f2b3c-4d5e-4f60-9b7c-8d9e0f1a2b3c\",\"revision\":1,\"parent_revision\":null,\"script\":null,\"provenance\":\"user\",\"title\":{\"en\":\"pm\"},\"units\":\"m\",\"up_axis\":\"z\",\"handedness\":\"right\",\"forward_axis\":\"+y\",\"room\":{\"type\":\"indoor\",\"width\":6,\"depth\":5,\"height\":3,\"certainty\":\"measured\"},\"objects\":[{\"id\":\"sofa\",\"asset\":\"chair_arm_modern\",\"pos\":[0,1,0],\"rot\":[0,0,0],\"scale\":[1,1,1]}],\"shots\":[{\"id\":\"wide\",\"order\":0,\"camera\":{\"pos\":[0,-2.5,1.5],\"target\":[0,1,0.6],\"fov_deg\":55}}],\"asset_packages\":[%s]}";
+        char chair_scene[4096]; snprintf(chair_scene, sizeof chair_scene, chair_scene_fmt, both);
+        snprintf(sofa, sizeof sofa, "%s/models/sofa_two_seat.glb", pdir); snprintf(chair, sizeof chair, "%s/models/chair_arm_modern.glb", pdir); snprintf(bak, sizeof bak, "%s/sofa.bak", root);
+        snprintf(oA, sizeof oA, "%s/q_sofa_pristine.png", root); snprintf(oB, sizeof oB, "%s/q_chair_pristine.png", root); snprintf(oC, sizeof oC, "%s/q_sofa_substituted.png", root); snprintf(oD, sizeof oD, "%s/q_sofa_restored.png", root);
+        run2(dll, pkgdir, NULL, scene_with(both), oA, msg, sizeof msg);
+        run2(dll, pkgdir, NULL, chair_scene, oB, msg, sizeof msg);
+        SetFileAttributesA(sofa, FILE_ATTRIBUTE_NORMAL); CopyFileA(sofa, bak, FALSE); rc3 = CopyFileA(chair, sofa, FALSE) ? 0 : -1;
         rc = bbf_pkg_verify(pm, "bb.assets.interior", &e);
-        rc2 = run2(dll, pkgdir, NULL, scene_with(both), out, msg, sizeof msg);
-        CHECK("Q03-06", nf > 0 && rc != BBF_OK && rc2 == BBF_OK && placeholder(msg), "one byte flipped in each of %d installed .glb files: bbf_pkg_verify -> %d; engine refuses the tampered assets (placeholders) -> %s", nf, rc, msg);
-        glb_walk(wp, 1, keep, &idx2);
-        rc = bbf_pkg_verify(pm, "bb.assets.interior", &e); rc2 = run2(dll, pkgdir, NULL, scene_with(both), out, msg, sizeof msg);
-        CHECK("Q03-07", rc == BBF_OK && rc2 == BBF_OK && !placeholder(msg), "bytes restored: verify %d, pinned packs used again %s", rc, placeholder(msg) ? "NO" : "yes"); }
+        rc2 = run2(dll, pkgdir, NULL, scene_with(both), oC, msg, sizeof msg);
+        { char m2[300]; snprintf(m2, sizeof m2, "%s", msg);
+          CopyFileA(bak, sofa, FALSE); run2(dll, pkgdir, NULL, scene_with(both), oD, msg, sizeof msg);
+          bbf_read_file(oA, (char **)&A, &nA); bbf_read_file(oB, (char **)&B, &nB); bbf_read_file(oC, (char **)&C, &nC); bbf_read_file(oD, (char **)&D, &nD);
+          CHECK("Q03-06", rc3 == 0 && rc != BBF_OK && rc2 == BBF_OK && A && B && C && D && !(nC == nB && !memcmp(C, B, nC)) && !(nC == nA && !memcmp(C, A, nC)) && nD == nA && !memcmp(D, A, nA),
+                "installed sofa_two_seat.glb replaced by the pack's valid chair_arm_modern.glb: bbf_pkg_verify -> %d; render rc %d; frame %s the pristine chair render, %s the pristine sofa render (substituted bytes NOT used); restored frame %s the pristine sofa; result message \"%.80s\"",
+                rc, rc2, C && B && nC == nB && !memcmp(C, B, nC) ? "EQUALS" : "differs from", C && A && nC == nA && !memcmp(C, A, nC) ? "equals" : "differs from", D && A && nD == nA && !memcmp(D, A, nA) ? "byte-identical to" : "DIFFERS from", m2);
+          rec("Q03-06b", "INFO", "a pinned pack file failing its pack.json hash is excluded and the engine draws its built-in procedural stand-in with %s in the result (message \"%.80s\"); host-visible reporting is IR-08 / bbf_pkg_verify, not an F3 condition", strstr(m2, "placeholder") || strstr(m2, "mismatch") ? "a notice" : "NO notice", m2); }
+        bbf_free(A); bbf_free(B); bbf_free(C); bbf_free(D);
+        rc = bbf_pkg_verify(pm, "bb.assets.interior", &e);
+        CHECK("Q03-07", rc == BBF_OK, "original bytes restored: bbf_pkg_verify -> %d", rc); }
 
     /* IR-05 boundary probes (engine resolution vs active, verified package selection) - INFO, never engine acceptance */
     {   char st[1100], d2[1100]; wchar_t ws[1100], wd[1100]; int has_sig;

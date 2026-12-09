@@ -1,0 +1,775 @@
+diff --git a/.github/workflows/phase05-director-qa-validation.yml b/.github/workflows/phase05-director-qa-validation.yml
+new file mode 100644
+index 0000000..c88ba17
+--- /dev/null
++++ b/.github/workflows/phase05-director-qa-validation.yml
+@@ -0,0 +1,314 @@
++name: phase05-director-qa-validation
++# PH05-M02 targeted QA validation copy (active). Derived from the QA-owned workflow of PR #54 (phase05/qa-director @ 4d30a96,
++# kept verbatim as tests/qa-validation/phase05/director/upstream/qa-phase05-director.yml). Every difference from that file is a
++# harness correction listed in docs/development/phase05/agents/M-DIRECTOR/CORRECTIONS.md (C-01..C-09): it re-runs the QA
++# suites against the EXACT remediated artifacts of run 48372999699 (tested executable 757e2da0a37efa19cf375346f1fcf5704809a813:
++# bb.director 0.5.2, bb.director.gpu.r3d 0.5.2, asset packs 1.0.1). bb_director.dll and bb3d_gpu_r3d.dll come from the
++# canonical packages (digest-verified) and are never rebuilt. The QA GPU memory experiments are NOT run here (owner
++# instruction: the frozen F4 experiments of run 48372999699 are final; GPU memory stays NO-GO). No release, no production
++# signing or trust, no secrets beyond the run token (actions:read), no activation.
++on:
++  workflow_dispatch:
++  push:
++    branches: [phase05/director]
++    paths:
++      - "tests/qa-validation/phase05/director/host/**"
++      - "tests/qa-validation/phase05/director/gpu/**"
++      - "tests/qa-validation/phase05/director/pm/**"
++      - "tests/qa-validation/phase05/director/tools/**"
++      - ".github/workflows/phase05-director-qa-validation.yml"
++
++concurrency:
++  group: phase05-director-qa-validation-${{ github.ref }}
++  cancel-in-progress: false
++
++permissions:
++  contents: read
++  actions: read
++
++env:
++  PYTHONIOENCODING: utf-8
++  TESTED_SHA: "757e2da0a37efa19cf375346f1fcf5704809a813"
++  LINK_FLAGS: "-static-libgcc -Wl,-Bstatic -lwinpthread -Wl,-Bdynamic"
++  MESA_URL: https://github.com/pal1000/mesa-dist-win/releases/download/26.3.1/mesa3d-26.3.1-release-mingw.7z
++  MESA_SHA256: c7d8c39f43a248a06debb5523d39facb58d0e029e0334ed49bfd23273e4809cf
++  PKG_ROOT: 'C:\qa director\packages'
++
++jobs:
++  qa:
++    name: Exact bb_director.dll - MSVC host (ABI, contract, scene, render, cancel, lifecycle) + packages + images
++    runs-on: windows-2025
++    timeout-minutes: 90
++    defaults:
++      run:
++        shell: pwsh
++    env:
++      GH_TOKEN: ${{ github.token }}
++    steps:
++      - run: git config --global core.autocrlf false
++      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
++        with:
++          fetch-depth: 0
++      - name: Provenance - after the tested revision only docs, the QA validation copy and this workflow changed (C-06)
++        run: |
++          New-Item -ItemType Directory -Force ev | Out-Null
++          $h = (git rev-parse HEAD).Trim()
++          git merge-base --is-ancestor $env:TESTED_SHA $h; if ($LASTEXITCODE -ne 0) { throw "head does not contain the tested revision $env:TESTED_SHA" }
++          $chg = git diff --name-only $env:TESTED_SHA $h
++          $bad = $chg | Where-Object { $_ -notmatch '^docs/development/phase05/agents/M-DIRECTOR/' -and $_ -notmatch '^tests/qa-validation/phase05/director/' -and $_ -ne '.github/workflows/phase05-director-qa-validation.yml' }
++          "validation_head=$h run=${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }} attempt=${{ github.run_attempt }}" | Tee-Object ev/provenance.txt
++          "files changed ${env:TESTED_SHA}..HEAD: $($chg -join ', ')" | Tee-Object -Append ev/provenance.txt
++          if ($bad) { throw "executable/source change after the tested revision: $bad" }
++          "PASS only docs + QA validation copy + this workflow changed after $env:TESTED_SHA" | Tee-Object -Append ev/provenance.txt
++      - name: Reviewed artifacts (6) + superseded 8912a46 packages (negative controls) - digests, runs, head SHAs, file hashes
++        run: ./tests/qa-validation/phase05/director/tools/fetch_artifacts.ps1 -Repo ${{ github.repository }}
++      - name: Install the canonical packages into a packages root with spaces (engine-assumed <root>/<id>/<version>/ layout)
++        run: |
++          $R = $env:PKG_ROOT
++          Expand-Archive art/director-engine-cpu-win64/bb.director-0.5.2.zip "$R\bb.director\0.5.2"
++          Expand-Archive art/director-asset-packs/bb.materials.core-1.0.1.zip "$R\bb.materials.core\1.0.1"
++          Expand-Archive art/director-asset-packs/bb.assets.interior-1.0.1.zip "$R\bb.assets.interior\1.0.1"
++          $d = (Get-FileHash "$R\bb.director\0.5.2\bb_director.dll" -Algorithm SHA256).Hash.ToLower()
++          "installed bb_director.dll sha256 $d (canonical manifest: 3bb1853fafc9bb81300d478c01698812496afa9914163e0c3392f7c25d82f96d)" | Tee-Object -Append ev/artifact_verification.txt
++          if ($d -ne "3bb1853fafc9bb81300d478c01698812496afa9914163e0c3392f7c25d82f96d") { throw "installed DLL differs from the canonical manifest" }
++      - name: MSVC environment
++        run: |
++          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
++          cmd /c "`"$vs\VC\Auxiliary\Build\vcvars64.bat`" >nul && set" | ForEach-Object { if ($_ -match '^([^=]+)=(.*)$') { "$($matches[1])=$($matches[2])" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8 } }
++      - name: Static binary checks (dumpbin) - engine and GPU backend from the canonical packages
++        run: |
++          Expand-Archive art/director-gpu-r3d-win64/bb.director.gpu.r3d-0.5.2.zip gpupkg
++          foreach ($f in "$env:PKG_ROOT\bb.director\0.5.2\bb_director.dll", "gpupkg\bb3d_gpu_r3d.dll") {
++            "== $f" | Tee-Object -Append ev/dumpbin.txt
++            dumpbin /nologo /headers $f | Select-String -Pattern "machine|DLL characteristics|Dynamic base|NX compatible|High Entropy" | Tee-Object -Append ev/dumpbin.txt
++            dumpbin /nologo /dependents $f | Tee-Object -Append ev/dumpbin.txt
++            dumpbin /nologo /exports $f | Tee-Object -Append ev/dumpbin.txt
++            dumpbin /nologo /imports $f | Out-File -Append ev/dumpbin_imports.txt
++          }
++          $deps = (dumpbin /nologo /dependents "$env:PKG_ROOT\bb.director\0.5.2\bb_director.dll") -match '^\s+\S+\.dll\s*$' | ForEach-Object { $_.Trim().ToLower() }
++          $bad = $deps | Where-Object { $_ -notmatch '^(kernel32|msvcrt|user32|gdi32|advapi32|bcrypt|shell32|ole32|psapi|api-ms-win-[a-z0-9-]+)\.dll$' }
++          $ex = (dumpbin /nologo /exports "$env:PKG_ROOT\bb.director\0.5.2\bb_director.dll") -match '^\s+\d+\s+[0-9A-F]+\s+[0-9A-F]{8}\s+\S+'
++          $gex = (dumpbin /nologo /exports gpupkg\bb3d_gpu_r3d.dll) -match '^\s+\d+\s+[0-9A-F]+\s+[0-9A-F]{8}\s+\S+'
++          $net = Select-String -Path ev/dumpbin_imports.txt -Pattern '(?i)ws2_32|winhttp|wininet|dnsapi|urlmon|iphlpapi'
++          "bb_director.dll dependents: $($deps -join ', ')`nnon-system: $($bad -join ', ')`nexports: $($ex -join ' | ')`nbb3d_gpu_r3d.dll exports: $($gex -join ' | ')`nnetwork imports (both): $($net.Count)" | Tee-Object -Append ev/dumpbin.txt
++          if ($bad) { throw "non-system DLL dependency: $bad" }
++          if ($ex.Count -ne 1 -or $ex[0] -notmatch 'bbf_module_entry') { throw "engine export set is not exactly bbf_module_entry" }
++          if ($net) { throw "network API import" }
++          "PASS bb_director.dll: system-only closure, single export bbf_module_entry, no network imports" | Tee-Object -Append ev/dumpbin.txt
++      - name: Build the QA host (MSVC cl, C11, /W4; frozen headers unmodified)
++        run: |
++          New-Item -ItemType Directory -Force bin | Out-Null
++          cl /nologo /std:c11 /O2 /W4 /wd4100 /wd4996 /wd4701 /Iinclude /Icontracts/v1/native tests/qa-validation/phase05/director/host/qa_dir_host.c /Fe:bin/qa_dir_host.exe /Fo:bin/ psapi.lib 2>&1 | Tee-Object ev/host_build.txt
++          if ($LASTEXITCODE -ne 0) { throw "QA host build failed" }
++      - name: QA suite on the exact bb_director.dll (installed canonical package, system PATH only)
++        run: |
++          $env:PATH = "C:\Windows\System32;C:\Windows"
++          & bin\qa_dir_host.exe suite "$env:PKG_ROOT\bb.director\0.5.2\bb_director.dll" "$env:PKG_ROOT\bb.director\0.5.2" "$PWD\contracts\v1\fixtures\native" "$PWD\qasuite" 2>&1 | Tee-Object ev/suite.txt
++          "suite_exit=$LASTEXITCODE" | Tee-Object -Append ev/suite.txt
++          & bin\qa_dir_host.exe cycles "$env:PKG_ROOT\bb.director\0.5.2\bb_director.dll" "$env:PKG_ROOT\bb.director\0.5.2" "$PWD\qacycles" 30 2>&1 | Tee-Object ev/cycles.txt
++          "cycles_exit=$LASTEXITCODE" | Tee-Object -Append ev/cycles.txt
++          $global:LASTEXITCODE = 0
++      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065   # v5.6.0
++        with:
++          python-version: "3.12"
++      - name: Image assertions (pure Python PNG decoder) + static package checks
++        run: |
++          python tests/qa-validation/phase05/director/tools/qa_images.py qasuite 2>&1 | Tee-Object ev/qa_images.txt
++          "images_exit=$LASTEXITCODE" | Tee-Object -Append ev/qa_images.txt
++          New-Item -ItemType Directory -Force art/hist-cpu-only | Out-Null
++          Copy-Item art/hist-cpu/bb.director-0.5.0.* art/hist-cpu-only/; Copy-Item art/hist-cpu/packages.json, art/hist-cpu/SHA256SUMS.txt art/hist-cpu-only/
++          New-Item -ItemType Directory -Force art/cpu-only | Out-Null
++          Copy-Item art/director-engine-cpu-win64/bb.director-0.5.2.* art/cpu-only/; Copy-Item art/director-engine-cpu-win64/packages.json, art/director-engine-cpu-win64/SHA256SUMS.txt art/cpu-only/
++          python tests/qa-validation/phase05/director/tools/qa_pkg_static.py art/cpu-only art/director-asset-packs art/director-gpu-r3d-win64 art/hist-cpu-only art/hist-gpu art/hist-assets 2>&1 | Tee-Object ev/qa_pkg_static.txt
++          Copy-Item qa_pkg_static.json ev/
++          $global:LASTEXITCODE = 0
++      - name: Collect evidence
++        if: always()
++        run: |
++          Copy-Item qasuite/results.jsonl, qasuite/qa_validate.json, qasuite/qa_images.json, qasuite/geometry.json ev/ -ErrorAction SilentlyContinue
++          Compress-Archive -Path qasuite/res, qasuite/req -DestinationPath ev/suite_results.zip -Force -ErrorAction SilentlyContinue
++          Get-ChildItem qasuite/img -Filter *.png | Where-Object { $_.Length -lt 3MB } | Compress-Archive -DestinationPath ev/suite_images.zip -Force -ErrorAction SilentlyContinue
++      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
++        if: always()
++        with:
++          name: qa-validation-m02-win64-evidence
++          path: ev
++          retention-days: 30
++      - name: Gate (QA findings are recorded, not hidden; the job fails when any QA check fails)
++        if: always()
++        run: |
++          $f = @()
++          if (-not (Select-String -Path ev/suite.txt -Pattern "suite_exit=0" -Quiet)) { $f += "suite" }
++          if (-not (Select-String -Path ev/cycles.txt -Pattern "^PASS L010" -Quiet)) { $f += "cycles" }
++          if (-not (Select-String -Path ev/qa_images.txt -Pattern "images_exit=0" -Quiet)) { $f += "images" }
++          if (Select-String -Path ev/qa_pkg_static.txt -Pattern "^FAIL" -Quiet) { $f += "pkg_static" }
++          "gate: $(if ($f) { 'FAIL ' + ($f -join ',') } else { 'PASS' })"
++          if ($f) { exit 1 }
++
++  validate:
++    name: Contract validation of every QA-suite output (hash-pinned contract toolchain, linux like the author's job)
++    needs: qa
++    if: always()
++    runs-on: ubuntu-24.04
++    timeout-minutes: 15
++    steps:
++      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
++      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
++        with:
++          name: qa-validation-m02-win64-evidence
++          path: ev
++      - name: Validate
++        run: |
++          python3 -m venv .venv
++          .venv/bin/pip install --disable-pip-version-check --no-deps --require-hashes --only-binary=:all: -r tools/contracts/requirements.txt > /dev/null
++          mkdir -p qasuite && cd qasuite && unzip -q ../ev/suite_results.zip && cd ..
++          set +e; .venv/bin/python tests/qa-validation/phase05/director/tools/qa_validate.py qasuite contracts/v1 2>&1 | tee qa_validate.txt; echo "validate_exit=${PIPESTATUS[0]}" | tee -a qa_validate.txt
++          cp qasuite/qa_validate.json . ; grep -q "validate_exit=0" qa_validate.txt
++      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
++        if: always()
++        with:
++          name: qa-validation-m02-validate
++          path: |
++            qa_validate.txt
++            qa_validate.json
++          retention-days: 30
++
++  gpu:
++    name: Exact bb3d_gpu_r3d.dll on Mesa llvmpipe + fallback + interactive session (rebuilt core; no memory experiments, C-08)
++    runs-on: windows-2025
++    timeout-minutes: 90
++    defaults:
++      run:
++        shell: msys2 {0}
++    env:
++      GH_TOKEN: ${{ github.token }}
++    steps:
++      - name: Git line endings
++        shell: pwsh
++        run: git config --global core.autocrlf false
++      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
++      - name: Reviewed artifacts (digest verified)
++        shell: pwsh
++        run: ./tests/qa-validation/phase05/director/tools/fetch_artifacts.ps1 -Repo ${{ github.repository }}
++      - uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c   # v2.34.0
++        with:
++          msystem: UCRT64
++          release: true
++          update: false
++      - name: Locked toolchain (tools/ci/msys2-ucrt64.lock)
++        run: |
++          set -eo pipefail
++          bash tools/ci/msys2_install_locked.sh tools/ci/msys2-ucrt64.lock msys2-pkg-cache 2>&1 | tail -3
++          gcc --version | head -1 | tee ev/gpu_toolchain.txt
++      - name: Build qa_dir_gpu (bb3d_core rebuilt from the unmodified reviewed source) + author's fake backend
++        run: |
++          set -eo pipefail
++          cmake -S tests/qa-validation/phase05/director/gpu -B qbuild -G Ninja -DCMAKE_BUILD_TYPE=Release -DQA_REPO="$PWD" \
++            -DCMAKE_EXE_LINKER_FLAGS="$LINK_FLAGS" -DCMAKE_SHARED_LINKER_FLAGS="$LINK_FLAGS" 2>&1 | tail -3
++          cmake --build qbuild --target qa_dir_gpu bb3d_gpu_fake -j4 2>&1 | tee ev/gpu_build.txt | tail -5
++          python tests/qa-validation/phase05/director/tools/make_scene.py qa_scene.json
++      - name: Fetch pinned Mesa llvmpipe (CI only) + verify SHA-256; stage the exact canonical backend (Mesa beside the backend, C-07)
++        shell: pwsh
++        run: |
++          # C-07: the engine loads the backend with LoadLibraryExW(LOAD_WITH_ALTERED_SEARCH_PATH) (author R1, run 48372999699), so
++          # the backend's opengl32.dll import resolves from the BACKEND's directory, then System32 - never from the harness
++          # directory. Mesa is therefore placed beside a COPY of the exact backend (gpupkg_mesa); the system-GL refusal test uses
++          # the untouched package extraction (gpupkg). F011 proves the renderer is llvmpipe.
++          Invoke-WebRequest -Uri $env:MESA_URL -OutFile mesa.7z
++          $h = (Get-FileHash mesa.7z -Algorithm SHA256).Hash.ToLower(); if ($h -ne $env:MESA_SHA256) { throw "mesa hash $h" }
++          & "C:\Program Files\7-Zip\7z.exe" x -y -omesa mesa.7z | Out-Null
++          Expand-Archive art/director-gpu-r3d-win64/bb.director.gpu.r3d-0.5.2.zip gpupkg
++          Expand-Archive art/director-gpu-r3d-win64/bb.director.gpu.r3d-0.5.2.zip gpupkg_mesa
++          Copy-Item mesa/x64/*.dll gpupkg_mesa/
++          foreach ($p in "gpupkg", "gpupkg_mesa") {
++            $g = (Get-FileHash "$p/bb3d_gpu_r3d.dll" -Algorithm SHA256).Hash.ToLower()
++            "$p/bb3d_gpu_r3d.dll sha256 $g (canonical manifest b4e80240a81852f2edb1d4cb9e1951074329ae54ccf351a773e4d27170b856c5)" | Tee-Object -Append ev/gpu_dll.txt
++            if ($g -ne "b4e80240a81852f2edb1d4cb9e1951074329ae54ccf351a773e4d27170b856c5") { throw "backend DLL differs from the canonical manifest" }
++          }
++          "mesa_opengl32_sha256=$((Get-FileHash mesa/x64/opengl32.dll -Algorithm SHA256).Hash.ToLower())" | Tee-Object -Append ev/gpu_dll.txt
++          New-Item -ItemType Directory -Force run_mesa, run_sysgl, run_fake | Out-Null
++          Copy-Item qbuild/qa_dir_gpu.exe run_mesa/
++          Copy-Item qbuild/qa_dir_gpu.exe run_sysgl/
++          Copy-Item qbuild/qa_dir_gpu.exe run_fake/; Copy-Item qbuild/director/bb3d_gpu_fake.dll run_fake/
++          Expand-Archive art/director-engine-cpu-win64/bb.director-0.5.2.zip enginepkg
++      - name: Interactive session (rebuilt core, CPU)
++        run: |
++          set +e; mkdir -p ev/session
++          ./run_sysgl/qa_dir_gpu.exe session qa_scene.json ev/session 2>&1 | tee ev/session.txt; echo "session_exit=${PIPESTATUS[0]}" | tee -a ev/session.txt
++      - name: Real backend on Mesa llvmpipe - fallback, switching, reporting, close during render
++        run: |
++          set +e; export GALLIUM_DRIVER=llvmpipe; mkdir -p ev/func
++          ./run_mesa/qa_dir_gpu.exe func qa_scene.json ev/func "$(cygpath -w "$PWD/gpupkg_mesa/bb3d_gpu_r3d.dll")" "$(cygpath -w "$PWD/enginepkg/bb_director.dll")" 2>&1 | tee ev/func.txt; echo "func_exit=${PIPESTATUS[0]}" | tee -a ev/func.txt
++          ./run_sysgl/qa_dir_gpu.exe sysgl qa_scene.json ev/func "$(cygpath -w "$PWD/gpupkg/bb3d_gpu_r3d.dll")" 2>&1 | tee ev/sysgl.txt; echo "sysgl_exit=${PIPESTATUS[0]}" | tee -a ev/sysgl.txt
++          BB3D_FAKE_MODE=render_fail ./run_fake/qa_dir_gpu.exe fake qa_scene.json ev/func "$(cygpath -m "$PWD/run_fake/bb3d_gpu_fake.dll")" render_fail 2>&1 | tee ev/fake.txt; echo "fake_rf_exit=${PIPESTATUS[0]}" | tee -a ev/fake.txt
++          BB3D_FAKE_MODE=hang BB3D_FAKE_HANG_AT=3 BB3D_FAKE_HANG_MS=6000 ./run_fake/qa_dir_gpu.exe fake qa_scene.json ev/func "$(cygpath -m "$PWD/run_fake/bb3d_gpu_fake.dll")" hang 2>&1 | tee -a ev/fake.txt; echo "fake_hang_exit=${PIPESTATUS[0]}" | tee -a ev/fake.txt
++      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
++        if: always()
++        with:
++          name: qa-validation-m02-win64-gpu
++          path: ev
++          retention-days: 30
++      - name: Gate
++        if: always()
++        run: |
++          f=""
++          for k in session_exit=0:ev/session.txt func_exit=0:ev/func.txt sysgl_exit=0:ev/sysgl.txt fake_rf_exit=0:ev/fake.txt fake_hang_exit=0:ev/fake.txt; do
++            grep -q "${k%%:*}" "${k#*:}" 2>/dev/null || f="$f ${k%%=*}"; done
++          echo "gate: ${f:-PASS}"; test -z "$f"
++
++  pm:
++    name: Canonical packages through the REAL package manager (bb_packages_testtrust) + engine loaded as the Core host does
++    runs-on: windows-2025
++    timeout-minutes: 60
++    defaults:
++      run:
++        shell: msys2 {0}
++    env:
++      GH_TOKEN: ${{ github.token }}
++    steps:
++      - name: Git line endings
++        shell: pwsh
++        run: git config --global core.autocrlf false
++      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
++      - name: Reviewed + historical artifacts (digest verified)
++        shell: pwsh
++        run: |
++          ./tests/qa-validation/phase05/director/tools/fetch_artifacts.ps1 -Repo ${{ github.repository }}
++          New-Item -ItemType Directory -Force canon | Out-Null
++          Copy-Item art/director-engine-cpu-win64/bb.director-0.5.2.* canon/; Copy-Item art/director-asset-packs/bb.* canon/
++      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065   # v5.6.0
++        with:
++          python-version: "3.12"
++      - name: QA diagnostics (NOT canonical; never published) - asset re-sign only if still needed; PM08 different-bytes bb.director 0.5.2 (C-04)
++        shell: pwsh
++        run: python tests/qa-validation/phase05/director/tools/qa_resign.py canon qavariant . qahist 2>&1 | Tee-Object ev/qa_resign.txt
++      - uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c   # v2.34.0
++        with:
++          msystem: UCRT64
++          release: true
++          update: false
++      - name: Locked toolchain
++        run: |
++          set -eo pipefail
++          bash tools/ci/msys2_install_locked.sh tools/ci/msys2-ucrt64.lock msys2-pkg-cache 2>&1 | tail -3
++      - name: Real package manager (test-trust build, unmodified tree, injected via CMAKE_PROJECT_INCLUDE) + qa_dir_pm
++        run: |
++          set -eo pipefail
++          cmake -S . -B corebuild -G Ninja -DCMAKE_BUILD_TYPE=Release -DBB_FETCH_DEPS=ON -DBB_BUILD_TESTS=ON -DBB_WERROR=OFF \
++            -DBB_DEPS_DIR="$PWD/deps-cache" -DCMAKE_EXE_LINKER_FLAGS="-static" \
++            -DCMAKE_PROJECT_INCLUDE="$PWD/tests/qa-validation/phase05/director/pm/qa_inject.cmake" > ev/pm_configure.txt 2>&1 || { tail -40 ev/pm_configure.txt; exit 1; }
++          cmake --build corebuild --target qa_dir_pm -j4 2>&1 | tail -3
++      - name: Run
++        run: |
++          set +e
++          ./corebuild/qa_dir_pm.exe "$(cygpath -m "$RUNNER_TEMP")/pm" "$(cygpath -m "$PWD/canon")" "$(cygpath -m "$PWD/art/director-gpu-r3d-win64")" "$(cygpath -m "$PWD/qahist")" - 2>&1 | tee ev/pm.txt
++          echo "pm_exit=${PIPESTATUS[0]}" | tee -a ev/pm.txt
++      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
++        if: always()
++        with:
++          name: qa-validation-m02-win64-pm
++          path: ev
++          retention-days: 30
++      - name: Gate (C-09)
++        if: always()
++        run: grep -q "pm_exit=0" ev/pm.txt
+diff --git a/tests/qa-validation/phase05/director/host/qa_dir_host.c b/tests/qa-validation/phase05/director/host/qa_dir_host.c
+index 5045037..75f7e2a 100644
+--- a/tests/qa-validation/phase05/director/host/qa_dir_host.c
++++ b/tests/qa-validation/phase05/director/host/qa_dir_host.c
+@@ -2,6 +2,8 @@
+  * QA-owned. Written for this review (not derived from engines/director/tests), compiled with MSVC (cl /std:c11 /W4)
+  * against the FROZEN headers only: include/bbf/bbf_module.h and contracts/v1/native/bbf_interop_v1.h. The engine is
+  * loaded from the exact canonical package payload (bb.director-0.5.0.zip, archive ae6cd525…), never rebuilt.
++ * PH05-M02 targeted validation copy: retargeted to bb.director-0.5.2.zip (archive 8b0d47e2…, run 48372999699) and asset
++ * packs 1.0.1; every retargeted literal is listed in docs/development/phase05/agents/M-DIRECTOR/CORRECTIONS.md (C-02).
+  *
+  *   qa_dir_host suite  DLL PKGDIR FIXTURES OUT     one-line results (PASS|FAIL|INFO id — details) + OUT/results.jsonl,
+  *                                                  every engine result JSON in OUT/res/, every rendered PNG in OUT/img/
+@@ -66,6 +68,28 @@ static procmem pm_now(void) {
+     GetProcessHandleCount(GetCurrentProcess(), &a.handles); a.threads = thread_count();
+     return a;
+ }
++/* PH05-M02 C-10 (diagnostic only, adds no pass criterion): name the module that started each extra thread of this
++ * process (ThreadQuerySetWin32StartAddress via ntdll), so a thread count above 1 can be attributed to the engine, the host
++ * or the OS (thread pool / loader workers). */
++typedef LONG (WINAPI *qa_ntqit_fn)(HANDLE, int, PVOID, ULONG, PULONG);
++static void thread_origins(char *out, size_t cap) {
++    DWORD pid = GetCurrentProcessId(), me = GetCurrentThreadId(); THREADENTRY32 te; HANDLE s = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
++    qa_ntqit_fn q = (qa_ntqit_fn)(void *)GetProcAddress(GetModuleHandleA("ntdll.dll"), "NtQueryInformationThread"); size_t n = 0;
++    out[0] = 0; if (s == INVALID_HANDLE_VALUE) return;
++    te.dwSize = sizeof te;
++    if (Thread32First(s, &te)) do {
++        HANDLE h; void *start = NULL; HMODULE mod = NULL; char path[MAX_PATH] = "?", *base;
++        if (te.th32OwnerProcessID != pid || te.th32ThreadID == me) continue;
++        h = OpenThread(THREAD_QUERY_INFORMATION, FALSE, te.th32ThreadID);
++        if (h && q) q(h, 9, &start, sizeof start, NULL);
++        if (h) CloseHandle(h);
++        if (start && GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, (LPCSTR)start, &mod)) GetModuleFileNameA(mod, path, sizeof path);
++        base = strrchr(path, '\\'); base = base ? base + 1 : path;
++        if (n < cap) n += (size_t)snprintf(out + n, cap - n, "%s tid %lu start %p (%s+0x%llx)", n ? ";" : "", (unsigned long)te.th32ThreadID, start, base,
++                                           (unsigned long long)(mod ? (ULONG_PTR)start - (ULONG_PTR)mod : 0));
++    } while (Thread32Next(s, &te));
++    CloseHandle(s);
++}
+ static double cpu_ms(void) { FILETIME a, b, k, u; ULARGE_INTEGER x, y; GetProcessTimes(GetCurrentProcess(), &a, &b, &k, &u); x.LowPart = k.dwLowDateTime; x.HighPart = k.dwHighDateTime; y.LowPart = u.dwLowDateTime; y.HighPart = u.dwHighDateTime; return (double)(x.QuadPart + y.QuadPart) / 10000.0; }
+ 
+ /* peak sampler (private bytes / working set every 5 ms) */
+@@ -200,7 +224,7 @@ static void suite_abi(const char *dll) {
+     f = (bbf_module_entry_fn)(void *)GetProcAddress(g_lib, BBF_MODULE_ENTRY_SYMBOL);
+     d0 = f(0); d2 = f(2);
+     CHECK("D001", f && !d0 && !d2 && f(0xFFFFFFFFu) == NULL && D, "bbf_module_entry(0|2|~0) -> NULL, (1) -> descriptor");
+-    CHECK("D002", D->abi == BBF_MODULE_ABI && D->size == sizeof(bbf_module_desc) && D->size >= BBF_MODULE_DESC_MIN_SIZE && !strcmp(D->id, "bb.director") && !strcmp(D->version, "0.5.0")
++    CHECK("D002", D->abi == BBF_MODULE_ABI && D->size == sizeof(bbf_module_desc) && D->size >= BBF_MODULE_DESC_MIN_SIZE && !strcmp(D->id, "bb.director") && !strcmp(D->version, "0.5.2")
+                   && D->core_api_min == 1 && D->core_api_max == 1 && !strcmp(D->provides, "director@1") && D->requires_caps && !D->requires_caps[0]
+                   && D->create && D->destroy && D->query && D->active_work && D->cancel_all && D->resources,
+           "descriptor abi %u size %u (MSVC sizeof %zu) id %s version %s core %u..%u provides \"%s\" requires \"%s\"", D->abi, D->size, sizeof(bbf_module_desc), D->id, D->version, D->core_api_min, D->core_api_max, D->provides, D->requires_caps ? D->requires_caps : "(null)");
+@@ -225,7 +249,7 @@ static void suite_abi(const char *dll) {
+     }
+     rc = E->describe(M, &man);
+     save_res("describe", man);
+-    CHECK("D009", rc == BBF_OK && man && strstr(man, "\"module_id\":\"bb.director\"") && strstr(man, "\"version\":\"0.5.0\"") && strstr(man, "\"id\":\"director@1\""), "describe -> %d, manifest saved for schema check", rc);
++    CHECK("D009", rc == BBF_OK && man && strstr(man, "\"module_id\":\"bb.director\"") && strstr(man, "\"version\":\"0.5.2\"") && strstr(man, "\"id\":\"director@1\""), "describe -> %d, manifest saved for schema check", rc);
+     rc = D->active_work(M);
+     CHECK("D010", rc >= 1, "active_work() with the describe() manifest still held = %d (bbf_interop_v1.h Lifecycle: \"active_work() counts open readers, retained buffers and running calls; the host unloads only at zero\")", rc);
+     E->free_mem(man); E->free_mem(NULL);
+@@ -559,12 +583,12 @@ static void suite_packs(void) {
+     qroom r = {6, 5, 3, "measured", "indoor", 1, NULL, NULL};
+     qobj o[2] = { {"sofa", "sofa_two_seat", {0, 1, 0}, {0, 0, 0}, {1, 1, 1}, 0, {0}}, {"lamp", "lamp_ceiling_dome", {0, 1, 2.2}, {0, 0, 0}, {1, 1, 1}, 0, {0}} };
+     qshot s = {"wide", 0, {0, -2.5, 1.5}, {0, 1, 0.6}, 55};
+-    snprintf(pins_ok, sizeof pins_ok, "{\"package_id\":\"bb.assets.interior\",\"version\":\"1.0.0\",\"sha256\":\"e78f08d0e0f132c1cb668eebb8ae239eb16ee474a73469dfb8ab463080061c97\"},{\"package_id\":\"bb.materials.core\",\"version\":\"1.0.0\",\"sha256\":\"f1ed85e95f076f08d31c2972d672b6d00d43e036e9deae26f7abf7e6fe016e8a\"}");
+-    snprintf(pins_dep, sizeof pins_dep, "{\"package_id\":\"bb.assets.interior\",\"version\":\"1.0.0\",\"sha256\":\"e78f08d0e0f132c1cb668eebb8ae239eb16ee474a73469dfb8ab463080061c97\"}");
+-    snprintf(pins_bad, sizeof pins_bad, "{\"package_id\":\"bb.assets.interior\",\"version\":\"1.0.0\",\"sha256\":\"%064d\"}", 1);
+-    snprintf(pins_ver, sizeof pins_ver, "{\"package_id\":\"bb.assets.interior\",\"version\":\"1.0.1\",\"sha256\":\"e78f08d0e0f132c1cb668eebb8ae239eb16ee474a73469dfb8ab463080061c97\"}");
++    snprintf(pins_ok, sizeof pins_ok, "{\"package_id\":\"bb.assets.interior\",\"version\":\"1.0.1\",\"sha256\":\"1728aa42f84d2b2eedf4d6de9092da47d7c246ad869b4a4b6d0f9fe2be3a4159\"},{\"package_id\":\"bb.materials.core\",\"version\":\"1.0.1\",\"sha256\":\"7ff54f913f56d9114df5e8c01f8ac4b6a35022da6580807365e0ab93c04c100c\"}");
++    snprintf(pins_dep, sizeof pins_dep, "{\"package_id\":\"bb.assets.interior\",\"version\":\"1.0.1\",\"sha256\":\"1728aa42f84d2b2eedf4d6de9092da47d7c246ad869b4a4b6d0f9fe2be3a4159\"}");
++    snprintf(pins_bad, sizeof pins_bad, "{\"package_id\":\"bb.assets.interior\",\"version\":\"1.0.1\",\"sha256\":\"%064d\"}", 1);
++    snprintf(pins_ver, sizeof pins_ver, "{\"package_id\":\"bb.assets.interior\",\"version\":\"1.0.0\",\"sha256\":\"1728aa42f84d2b2eedf4d6de9092da47d7c246ad869b4a4b6d0f9fe2be3a4159\"}");
+     r.pins = pins_ok; sc = scene_json(&r, o, 2, &s, 1);
+-    vcase("P001", "pins bb.assets.interior + bb.materials.core 1.0.0 with the installed pack.json identities", sc, 1, NULL);
++    vcase("P001", "pins bb.assets.interior + bb.materials.core 1.0.1 with the installed pack.json identities", sc, 1, NULL);
+     st = render_to("p_pinned", sc, "wide", 640, 360, &res, NULL); save_res("P002", res);
+     CHECK("P002", st == BBF_OK && res && !strstr(res, "placeholder"), "render with exact pins: OK, no placeholder message (\"%.60s\")", res && strstr(res, "\"message\":") ? strstr(res, "\"message\":") : ""); fr(res); free(sc);
+     r.pins = pins_dep; sc = scene_json(&r, o, 2, &s, 1);
+@@ -575,9 +599,9 @@ static void suite_packs(void) {
+     st = render_to("p_badhash", sc, "wide", 640, 360, &res, NULL); save_res("P005", res);
+     CHECK("P005", st == BBF_OK && res && strstr(res, "2 missing assets drawn as placeholders"), "render with a mismatching pin: the installed pack is NOT used (2 placeholders)"); fr(res); free(sc);
+     r.pins = pins_ver; sc = scene_json(&r, o, 2, &s, 1);
+-    vcase("P006", "pin of version 1.0.1 (1.0.0 installed)", sc, 1, NULL);
++    vcase("P006", "pin of version 1.0.0 (1.0.1 installed)", sc, 1, NULL);
+     st = render_to("p_otherver", sc, "wide", 640, 360, &res, NULL); save_res("P007", res);
+-    CHECK("P007", st == BBF_OK && res && strstr(res, "2 missing assets drawn as placeholders"), "pinned 1.0.1 not installed: 1.0.0 never substituted (2 placeholders)"); fr(res); free(sc);
++    CHECK("P007", st == BBF_OK && res && strstr(res, "2 missing assets drawn as placeholders"), "pinned 1.0.0 not installed: 1.0.1 never substituted (2 placeholders)"); fr(res); free(sc);
+     r.pins = NULL; sc = scene_json(&r, o, 2, &s, 1);
+     vcase("P008", "pack assets referenced without any pin", sc, 0, "unknown_asset");
+     st = render_to("p_nopin", sc, "wide", 640, 360, &res, NULL); save_res("P009", res);
+@@ -599,23 +623,23 @@ static void suite_unicode(void) {
+     /* the same installed packs copied under an ASCII root and under a Persian-named root; the engine gets UTF-8 paths */
+     static const char *names[2] = { "ascii", "\xD9\xBE\xD9\x88\xD8\xB4\xD9\x87" };   /* "پوشه" */
+     wchar_t wsrc[600], wroot[600], w1[700], w2[700]; char u8root[600], pkgdir[800], out[800]; int i;
+-    const char *pins = "{\"package_id\":\"bb.assets.interior\",\"version\":\"1.0.0\",\"sha256\":\"e78f08d0e0f132c1cb668eebb8ae239eb16ee474a73469dfb8ab463080061c97\"},{\"package_id\":\"bb.materials.core\",\"version\":\"1.0.0\",\"sha256\":\"f1ed85e95f076f08d31c2972d672b6d00d43e036e9deae26f7abf7e6fe016e8a\"}";
++    const char *pins = "{\"package_id\":\"bb.assets.interior\",\"version\":\"1.0.1\",\"sha256\":\"1728aa42f84d2b2eedf4d6de9092da47d7c246ad869b4a4b6d0f9fe2be3a4159\"},{\"package_id\":\"bb.materials.core\",\"version\":\"1.0.1\",\"sha256\":\"7ff54f913f56d9114df5e8c01f8ac4b6a35022da6580807365e0ab93c04c100c\"}";
+     qroom r = {6, 5, 3, "measured", "indoor", 1, NULL, NULL};
+     qobj o[1] = { {"sofa", "sofa_two_seat", {0, 1, 0}, {0, 0, 0}, {1, 1, 1}, 0, {0}} };
+     qshot s = {"wide", 0, {0, -2.5, 1.5}, {0, 1, 0.6}, 55};
+     char *sc; r.pins = pins; sc = scene_json(&r, o, 1, &s, 1);
+     MultiByteToWideChar(CP_UTF8, 0, g_pkg, -1, wsrc, 600);
+-    { wchar_t *q = wcsstr(wsrc, L"\\bb.director\\0.5.0"); if (q) *q = 0; }   /* <root> of the installed layout */
++    { wchar_t *q = wcsstr(wsrc, L"\\bb.director\\0.5.2"); if (q) *q = 0; }   /* <root> of the installed layout */
+     for (i = 0; i < 2; i++) {
+         char *req, *res = NULL; const char *pp[1]; int st, okfile; wchar_t wn[64];
+         MultiByteToWideChar(CP_UTF8, 0, names[i], -1, wn, 64);
+         swprintf(wroot, 600, L"C:\\qa_u\\%ls", wn); CreateDirectoryW(L"C:\\qa_u", NULL); CreateDirectoryW(wroot, NULL);
+         swprintf(w1, 700, L"%ls\\packages", wroot); CreateDirectoryW(w1, NULL);
+-        swprintf(w1, 700, L"%ls\\packages\\bb.director", wroot); CreateDirectoryW(w1, NULL); swprintf(w1, 700, L"%ls\\packages\\bb.director\\0.5.0", wroot); CreateDirectoryW(w1, NULL);
++        swprintf(w1, 700, L"%ls\\packages\\bb.director", wroot); CreateDirectoryW(w1, NULL); swprintf(w1, 700, L"%ls\\packages\\bb.director\\0.5.2", wroot); CreateDirectoryW(w1, NULL);
+         swprintf(w1, 700, L"%ls\\bb.assets.interior", wsrc); swprintf(w2, 700, L"%ls\\packages\\bb.assets.interior", wroot); wcopy_tree(w1, w2);
+         swprintf(w1, 700, L"%ls\\bb.materials.core", wsrc); swprintf(w2, 700, L"%ls\\packages\\bb.materials.core", wroot); wcopy_tree(w1, w2);
+         snprintf(u8root, sizeof u8root, "C:\\qa_u\\%s", names[i]);
+-        snprintf(pkgdir, sizeof pkgdir, "%s\\packages\\bb.director\\0.5.0", u8root);
++        snprintf(pkgdir, sizeof pkgdir, "%s\\packages\\bb.director\\0.5.2", u8root);
+         snprintf(out, sizeof out, "%s\\preview.png", u8root);
+         inst_down(); if (inst_up(pkgdir)) { rec(i ? "U002" : "U001", "FAIL", "create with package_dir under %s root", names[i]); continue; }
+         req = preview(sc, "wide", 320, 180, NULL); pp[0] = out;
+@@ -643,6 +667,13 @@ static void suite_resources(void) {
+     /* idle: no thread, no CPU while nothing is asked */
+     m = pm_now(); c0 = cpu_ms(); t0 = now_ms(); Sleep(3000); c1 = cpu_ms();
+     CHECK("L002", c1 - c0 < 30 && m.threads == 1, "idle 3 s after work: process CPU %.1f ms over %.0f ms; threads %d (host main only)", c1 - c0, now_ms() - t0, m.threads);
++    {   char who[2000]; double tw = now_ms(); int nt;   /* C-10 diagnostics: who owns the extra threads, and do they time out */
++        thread_origins(who, sizeof who);
++        rec("L003", "INFO", "[C-10 diagnostic] threads other than the host main thread at L002: %s", who[0] ? who : "none");
++        while ((nt = thread_count()) > 1 && now_ms() - tw < 60000) Sleep(250);
++        thread_origins(who, sizeof who);
++        rec("L004", "INFO", "[C-10 diagnostic] thread count %d after waiting %.0f ms more (no engine call in between); remaining: %s", nt, now_ms() - tw, who[0] ? who : "none");
++    }
+     free(req); free(base);
+ }
+ 
+diff --git a/tests/qa-validation/phase05/director/pm/qa_dir_pm.c b/tests/qa-validation/phase05/director/pm/qa_dir_pm.c
+index fb3012d..373a311 100644
+--- a/tests/qa-validation/phase05/director/pm/qa_dir_pm.c
++++ b/tests/qa-validation/phase05/director/pm/qa_dir_pm.c
+@@ -8,7 +8,11 @@
+  *     CANON  dir with the canonical bb.director / bb.materials.core / bb.assets.interior archives+manifests+sigs (artifacts 16302699748 + 16303298835)
+  *     GPU    dir with bb.director.gpu.r3d-0.5.0.* (artifact 16305037400)
+  *     HIST   dir with the superseded 8912a46 bb.director-0.5.0.* (artifact 16301829241), or "-"
+- *     QAVAR  dir with QA diagnostic re-signed asset packs (pack_identity_sha256 removed; NOT canonical), or "-" */
++ *     QAVAR  dir with QA diagnostic re-signed asset packs (pack_identity_sha256 removed; NOT canonical), or "-"
++ * PH05-M02 targeted validation copy (CORRECTIONS.md C-03): CANON = bb.director 0.5.2 + asset packs 1.0.1 (run 48372999699),
++ * GPU = bb.director.gpu.r3d 0.5.2 (same run); HIST = a QA diagnostic bb.director 0.5.2 with different archive bytes, validly
++ * signed with the public test key (no superseded build of 0.5.2 exists); QAVAR = "-" (the canonical 1.0.1 manifests are
++ * schema-1 conformant, so the F2 work-around variant is no longer needed and PM20/PM21 are skipped). */
+ #include "bbf/bbf_pkg.h"
+ #include "bbf/bbf_platform.h"
+ #include "bbf/bbf_file.h"
+@@ -71,58 +75,58 @@ int main(int argc, char **argv) {
+     memset(&e, 0, sizeof e);
+     /* untrusted first: nothing imports without the signer */
+     pm = open_pm(root, "untrusted", 0, &e);
+-    rc = pm ? imp(pm, canon, "bb.director", "0.5.0", &e) : -999;
+-    CHECK("PM00", rc == BBF_E_UNTRUSTED || rc == BBF_E_VERIFY, "no trust key: import of bb.director 0.5.0 refused -> %d (%s) %s", rc, bbf_status_name(rc), e.message);
++    rc = pm ? imp(pm, canon, "bb.director", "0.5.2", &e) : -999;
++    CHECK("PM00", rc == BBF_E_UNTRUSTED || rc == BBF_E_VERIFY, "no trust key: import of bb.director 0.5.2 refused -> %d (%s) %s", rc, bbf_status_name(rc), e.message);
+     if (pm) bbf_pkg_close(pm);
+ 
+     pm = open_pm(root, "main", 1, &e);
+     if (!pm) { rec("PM01", "FAIL", "open test-trust package manager: %s", e.message); return 1; }
+-    rc = imp(pm, canon, "bb.director", "0.5.0", &e);
+-    CHECK("PM01", rc == BBF_OK && bbf_pkg_active(pm, "bb.director", v, sizeof v, dir, sizeof dir) == 1 && !strcmp(v, "0.5.0"), "real bbf_pkg import of the canonical bb.director 0.5.0 (class native) -> rc %d %s; active dir %s", rc, rc ? e.message : "", rc ? "" : dir);
++    rc = imp(pm, canon, "bb.director", "0.5.2", &e);
++    CHECK("PM01", rc == BBF_OK && bbf_pkg_active(pm, "bb.director", v, sizeof v, dir, sizeof dir) == 1 && !strcmp(v, "0.5.2"), "real bbf_pkg import of the canonical bb.director 0.5.2 (class native) -> rc %d %s; active dir %s", rc, rc ? e.message : "", rc ? "" : dir);
+     rc = bbf_pkg_native_entry(pm, "bb.director", dll, sizeof dll, &e);
+     CHECK("PM02", rc == BBF_OK && strstr(dll, "bb_director.dll"), "bbf_pkg_native_entry re-verifies and returns the entry binary -> rc %d %s", rc, rc ? e.message : dll);
+-    rc = imp(pm, canon, "bb.director", "0.5.0", &e);
++    rc = imp(pm, canon, "bb.director", "0.5.2", &e);
+     CHECK("PM03", rc == BBF_OK || rc == BBF_E_CONFLICT, "re-import of the identical canonical package is idempotent or refused, never a second copy -> %d", rc);
+-    rc = imp(pm, canon, "bb.materials.core", "1.0.0", &e);
+-    CHECK("PM04", rc == BBF_OK && bbf_pkg_active(pm, "bb.materials.core", v, sizeof v, NULL, 0) == 1, "real import of the canonical bb.materials.core 1.0.0 (class asset) -> rc %d (%s) %s", rc, bbf_status_name(rc), rc ? e.message : "");
+-    rc2 = imp(pm, canon, "bb.assets.interior", "1.0.0", &e);
+-    CHECK("PM05", rc2 == BBF_OK && bbf_pkg_active(pm, "bb.assets.interior", v, sizeof v, NULL, 0) == 1, "real import of the canonical bb.assets.interior 1.0.0 (class asset, depends bb.materials.core 1.0.0) -> rc %d (%s) %s", rc2, bbf_status_name(rc2), rc2 ? e.message : "");
+-    rc = imp(pm, gpu, "bb.director.gpu.r3d", "0.5.0", &e);
+-    CHECK("PM06", rc == BBF_OK && bbf_pkg_active(pm, "bb.director.gpu.r3d", v, sizeof v, NULL, 0) == 1, "real import of bb.director.gpu.r3d 0.5.0 (class native, depends bb.director 0.5.0) -> rc %d %s", rc, rc ? e.message : "");
++    rc = imp(pm, canon, "bb.materials.core", "1.0.1", &e);
++    CHECK("PM04", rc == BBF_OK && bbf_pkg_active(pm, "bb.materials.core", v, sizeof v, NULL, 0) == 1, "real import of the canonical bb.materials.core 1.0.1 (class asset) -> rc %d (%s) %s", rc, bbf_status_name(rc), rc ? e.message : "");
++    rc2 = imp(pm, canon, "bb.assets.interior", "1.0.1", &e);
++    CHECK("PM05", rc2 == BBF_OK && bbf_pkg_active(pm, "bb.assets.interior", v, sizeof v, NULL, 0) == 1, "real import of the canonical bb.assets.interior 1.0.1 (class asset, depends bb.materials.core 1.0.1) -> rc %d (%s) %s", rc2, bbf_status_name(rc2), rc2 ? e.message : "");
++    rc = imp(pm, gpu, "bb.director.gpu.r3d", "0.5.2", &e);
++    CHECK("PM06", rc == BBF_OK && bbf_pkg_active(pm, "bb.director.gpu.r3d", v, sizeof v, NULL, 0) == 1, "real import of bb.director.gpu.r3d 0.5.2 (class native, depends bb.director 0.5.2) -> rc %d %s", rc, rc ? e.message : "");
+     rc = bbf_pkg_native_entry(pm, "bb.director.gpu.r3d", gdll, sizeof gdll, &e);
+     {   HMODULE h = rc == BBF_OK ? LoadLibraryExA(gdll, NULL, DONT_RESOLVE_DLL_REFERENCES) : NULL; int has_entry = h && GetProcAddress(h, BBF_MODULE_ENTRY_SYMBOL) != NULL, has_be = h && GetProcAddress(h, "bb3d_gpu_get_backend") != NULL;
+         rec("PM07", rc == BBF_OK && !has_entry ? "INFO" : "INFO", "GPU package entry via bbf_pkg_native_entry -> rc %d; the binary exports bbf_module_entry: %s, bb3d_gpu_get_backend: %s (the Core module host would refuse it: \"entry point bbf_module_entry missing\")", rc, has_entry ? "yes" : "no", has_be ? "yes" : "no");
+         if (h) FreeLibrary(h); }
+     if (strcmp(hist, "-")) {
+-        rc = imp(pm, hist, "bb.director", "0.5.0", &e);
++        rc = imp(pm, hist, "bb.director", "0.5.2", &e);
+         rc2 = bbf_pkg_native_entry(pm, "bb.director", gdll, sizeof gdll, &e);
+-        CHECK("PM08", rc != BBF_OK && rc2 == BBF_OK, "superseded 8912a46 bb.director 0.5.0 (different bytes, same id@version) over the canonical one -> rc %d (%s); canonical entry still verifies (%d)", rc, bbf_status_name(rc), rc2);
++        CHECK("PM08", rc != BBF_OK && rc2 == BBF_OK, "[QA diagnostic, not canonical] validly test-signed bb.director 0.5.2 with different archive bytes (same id@version) over the canonical one -> rc %d (%s); canonical entry still verifies (%d)", rc, bbf_status_name(rc), rc2);
+     }
+     /* the installed engine, as the Core host loads it, with an installed pinned pack */
+     {   char pkgdir[1024], msg[300], out[1024]; int st, valid; size_t n = strlen(dll);
+-        const char *scene = "{\"schema\":\"blueberry.director_scene.v1\",\"scene_id\":\"5c0e1a2b-3c4d-4e5f-8a6b-7c8d9e0f1a2b\",\"content_id\":\"6d1f2b3c-4d5e-4f60-9b7c-8d9e0f1a2b3c\",\"revision\":1,\"parent_revision\":null,\"script\":null,\"provenance\":\"user\",\"title\":{\"en\":\"pm\"},\"units\":\"m\",\"up_axis\":\"z\",\"handedness\":\"right\",\"forward_axis\":\"+y\",\"room\":{\"type\":\"indoor\",\"width\":6,\"depth\":5,\"height\":3,\"certainty\":\"measured\"},\"objects\":[{\"id\":\"sofa\",\"asset\":\"sofa_two_seat\",\"pos\":[0,1,0],\"rot\":[0,0,0],\"scale\":[1,1,1]}],\"shots\":[{\"id\":\"wide\",\"order\":0,\"camera\":{\"pos\":[0,-2.5,1.5],\"target\":[0,1,0.6],\"fov_deg\":55}}],\"asset_packages\":[{\"package_id\":\"bb.assets.interior\",\"version\":\"1.0.0\",\"sha256\":\"e78f08d0e0f132c1cb668eebb8ae239eb16ee474a73469dfb8ab463080061c97\"},{\"package_id\":\"bb.materials.core\",\"version\":\"1.0.0\",\"sha256\":\"f1ed85e95f076f08d31c2972d672b6d00d43e036e9deae26f7abf7e6fe016e8a\"}]}";
++        const char *scene = "{\"schema\":\"blueberry.director_scene.v1\",\"scene_id\":\"5c0e1a2b-3c4d-4e5f-8a6b-7c8d9e0f1a2b\",\"content_id\":\"6d1f2b3c-4d5e-4f60-9b7c-8d9e0f1a2b3c\",\"revision\":1,\"parent_revision\":null,\"script\":null,\"provenance\":\"user\",\"title\":{\"en\":\"pm\"},\"units\":\"m\",\"up_axis\":\"z\",\"handedness\":\"right\",\"forward_axis\":\"+y\",\"room\":{\"type\":\"indoor\",\"width\":6,\"depth\":5,\"height\":3,\"certainty\":\"measured\"},\"objects\":[{\"id\":\"sofa\",\"asset\":\"sofa_two_seat\",\"pos\":[0,1,0],\"rot\":[0,0,0],\"scale\":[1,1,1]}],\"shots\":[{\"id\":\"wide\",\"order\":0,\"camera\":{\"pos\":[0,-2.5,1.5],\"target\":[0,1,0.6],\"fov_deg\":55}}],\"asset_packages\":[{\"package_id\":\"bb.assets.interior\",\"version\":\"1.0.1\",\"sha256\":\"1728aa42f84d2b2eedf4d6de9092da47d7c246ad869b4a4b6d0f9fe2be3a4159\"},{\"package_id\":\"bb.materials.core\",\"version\":\"1.0.1\",\"sha256\":\"7ff54f913f56d9114df5e8c01f8ac4b6a35022da6580807365e0ab93c04c100c\"}]}";
+         snprintf(pkgdir, sizeof pkgdir, "%s", dll); while (n && pkgdir[n - 1] != '/' && pkgdir[n - 1] != '\\') n--; if (n) pkgdir[n - 1] = 0;
+         snprintf(out, sizeof out, "%s/pm_render.png", root);
+         if (bbf_pkg_active(pm, "bb.assets.interior", v, sizeof v, NULL, 0) == 1) {
+             st = run_scene(dll, pkgdir, scene, out, msg, sizeof msg, &valid);
+             CHECK("PM10", st == BBF_OK && !strstr(msg, "placeholder"), "engine loaded from the PM store (package_dir = %s) renders a scene pinning the PM-installed bb.assets.interior: rc %d, valid %d, message %s", pkgdir, st, valid, msg);
+-        } else rec("PM10", "INFO", "skipped with the canonical asset packs: they did not import (PM04/PM05)");
++        } else rec("PM10", "FAIL", "skipped with the canonical asset packs: they did not import (PM04/PM05)");
+     }
+     bbf_pkg_close(pm);
+ 
+     /* dependency enforcement in a fresh store */
+     pm = open_pm(root, "deps", 1, &e);
+-    rc = pm ? imp(pm, gpu, "bb.director.gpu.r3d", "0.5.0", &e) : -999;
++    rc = pm ? imp(pm, gpu, "bb.director.gpu.r3d", "0.5.2", &e) : -999;
+     CHECK("PM11", rc != BBF_OK && (!pm || bbf_pkg_active(pm, "bb.director.gpu.r3d", v, sizeof v, NULL, 0) != 1), "bb.director.gpu.r3d without bb.director installed -> rc %d (%s) %s", rc, bbf_status_name(rc), e.message);
+     if (pm) bbf_pkg_close(pm);
+     /* QA diagnostic variant: asset packs re-signed without the extra manifest key */
+     if (strcmp(qav, "-")) {
+         char pkgdir[1024], msg[300], out[1024]; int st, valid; size_t n;
+-        const char *scene = "{\"schema\":\"blueberry.director_scene.v1\",\"scene_id\":\"5c0e1a2b-3c4d-4e5f-8a6b-7c8d9e0f1a2b\",\"content_id\":\"6d1f2b3c-4d5e-4f60-9b7c-8d9e0f1a2b3c\",\"revision\":1,\"parent_revision\":null,\"script\":null,\"provenance\":\"user\",\"title\":{\"en\":\"pm\"},\"units\":\"m\",\"up_axis\":\"z\",\"handedness\":\"right\",\"forward_axis\":\"+y\",\"room\":{\"type\":\"indoor\",\"width\":6,\"depth\":5,\"height\":3,\"certainty\":\"measured\"},\"objects\":[{\"id\":\"sofa\",\"asset\":\"sofa_two_seat\",\"pos\":[0,1,0],\"rot\":[0,0,0],\"scale\":[1,1,1]}],\"shots\":[{\"id\":\"wide\",\"order\":0,\"camera\":{\"pos\":[0,-2.5,1.5],\"target\":[0,1,0.6],\"fov_deg\":55}}],\"asset_packages\":[{\"package_id\":\"bb.assets.interior\",\"version\":\"1.0.0\",\"sha256\":\"e78f08d0e0f132c1cb668eebb8ae239eb16ee474a73469dfb8ab463080061c97\"},{\"package_id\":\"bb.materials.core\",\"version\":\"1.0.0\",\"sha256\":\"f1ed85e95f076f08d31c2972d672b6d00d43e036e9deae26f7abf7e6fe016e8a\"}]}";
++        const char *scene = "{\"schema\":\"blueberry.director_scene.v1\",\"scene_id\":\"5c0e1a2b-3c4d-4e5f-8a6b-7c8d9e0f1a2b\",\"content_id\":\"6d1f2b3c-4d5e-4f60-9b7c-8d9e0f1a2b3c\",\"revision\":1,\"parent_revision\":null,\"script\":null,\"provenance\":\"user\",\"title\":{\"en\":\"pm\"},\"units\":\"m\",\"up_axis\":\"z\",\"handedness\":\"right\",\"forward_axis\":\"+y\",\"room\":{\"type\":\"indoor\",\"width\":6,\"depth\":5,\"height\":3,\"certainty\":\"measured\"},\"objects\":[{\"id\":\"sofa\",\"asset\":\"sofa_two_seat\",\"pos\":[0,1,0],\"rot\":[0,0,0],\"scale\":[1,1,1]}],\"shots\":[{\"id\":\"wide\",\"order\":0,\"camera\":{\"pos\":[0,-2.5,1.5],\"target\":[0,1,0.6],\"fov_deg\":55}}],\"asset_packages\":[{\"package_id\":\"bb.assets.interior\",\"version\":\"1.0.1\",\"sha256\":\"1728aa42f84d2b2eedf4d6de9092da47d7c246ad869b4a4b6d0f9fe2be3a4159\"},{\"package_id\":\"bb.materials.core\",\"version\":\"1.0.1\",\"sha256\":\"7ff54f913f56d9114df5e8c01f8ac4b6a35022da6580807365e0ab93c04c100c\"}]}";
+         pm = open_pm(root, "qavariant", 1, &e);
+-        rc = pm ? imp(pm, canon, "bb.director", "0.5.0", &e) : -999;
+-        rc2 = pm ? imp(pm, qav, "bb.materials.core", "1.0.0", &e) : -999;
+-        { int rc3 = pm ? imp(pm, qav, "bb.assets.interior", "1.0.0", &e) : -999;
++        rc = pm ? imp(pm, canon, "bb.director", "0.5.2", &e) : -999;
++        rc2 = pm ? imp(pm, qav, "bb.materials.core", "1.0.1", &e) : -999;
++        { int rc3 = pm ? imp(pm, qav, "bb.assets.interior", "1.0.1", &e) : -999;
+           rec("PM20", rc == BBF_OK && rc2 == BBF_OK && rc3 == BBF_OK ? "PASS" : "FAIL", "[QA diagnostic, not canonical] asset packs re-signed with the same test key after removing \"pack_identity_sha256\": import rc %d / %d / %d %s", rc, rc2, rc3, e.message); }
+         if (pm && bbf_pkg_native_entry(pm, "bb.director", dll, sizeof dll, &e) == BBF_OK) {
+             n = strlen(dll); snprintf(pkgdir, sizeof pkgdir, "%s", dll); while (n && pkgdir[n - 1] != '/' && pkgdir[n - 1] != '\\') n--; if (n) pkgdir[n - 1] = 0;
+@@ -133,12 +137,12 @@ int main(int argc, char **argv) {
+         if (pm) bbf_pkg_close(pm);
+     }
+     /* tamper: one flipped byte in a copy of the canonical archive */
+-    {   char t[1024], src[1024], dst[1024]; char *b; size_t n2; const char *names[] = { "bb.director-0.5.0.zip", "bb.director-0.5.0.manifest.json", "bb.director-0.5.0.manifest.json.sig" }; int i;
++    {   char t[1024], src[1024], dst[1024]; char *b; size_t n2; const char *names[] = { "bb.director-0.5.2.zip", "bb.director-0.5.2.manifest.json", "bb.director-0.5.2.manifest.json.sig" }; int i;
+         snprintf(t, sizeof t, "%s/tamper_in", root); bbf_mkdirs(t);
+         for (i = 0; i < 3; i++) { snprintf(src, sizeof src, "%s/%s", canon, names[i]); snprintf(dst, sizeof dst, "%s/%s", t, names[i]);
+             if (bbf_read_file(src, &b, &n2) == BBF_OK) { if (i == 0) b[n2 / 2] ^= 0x01; bbf_write_file_atomic(dst, b, n2); bbf_free(b); } }
+         pm = open_pm(root, "tamper", 1, &e);
+-        rc = pm ? imp(pm, t, "bb.director", "0.5.0", &e) : -999;
++        rc = pm ? imp(pm, t, "bb.director", "0.5.2", &e) : -999;
+         CHECK("PM30", rc != BBF_OK && (!pm || bbf_pkg_active(pm, "bb.director", v, sizeof v, NULL, 0) != 1), "canonical archive with one flipped byte -> rc %d (%s), nothing active", rc, bbf_status_name(rc));
+         if (pm) bbf_pkg_close(pm);
+     }
+diff --git a/tests/qa-validation/phase05/director/tools/fetch_artifacts.ps1 b/tests/qa-validation/phase05/director/tools/fetch_artifacts.ps1
+index 84e8860..5991527 100644
+--- a/tests/qa-validation/phase05/director/tools/fetch_artifacts.ps1
++++ b/tests/qa-validation/phase05/director/tools/fetch_artifacts.ps1
+@@ -4,13 +4,20 @@
+ param([string]$Repo, [string]$Out = "art", [string]$Ev = "ev")
+ $ErrorActionPreference = "Stop"
+ New-Item -ItemType Directory -Force $Out, $Ev | Out-Null
++# PH05-M02 targeted validation copy (CORRECTIONS.md C-01): the reviewed set is now run 48372999699 at the tested
++# executable 757e2da0a37efa19cf375346f1fcf5704809a813 (bb.director 0.5.2, bb.director.gpu.r3d 0.5.2, asset packs 1.0.1),
++# plus its real-package-manager evidence and the frozen GPU memory verdict (preserved, never re-run). The superseded
++# 8912a46 artifacts stay as historical negative controls for qa_pkg_static.py K07.
++$T = "757e2da0a37efa19cf375346f1fcf5704809a813"; $R = 48372999699
+ $list = @(
+-  @{ id = 16302699748; name = "director-engine-cpu-win64";          run = 48343456856; sha = "839bfb6b7f7ebc04a1bf2c4d33b66374704be8a2"; digest = "60b7c6ed31a0f07cf6592ecd246ee4ce1c328d0b13039baaa9be6632697abc49" },
+-  @{ id = 16303298835; name = "director-asset-packs";               run = 48343456856; sha = "839bfb6b7f7ebc04a1bf2c4d33b66374704be8a2"; digest = "d18060eaf91c58dea31a45d85bfb017c2b25e2809c7afd043ccb3a70607e9072" },
+-  @{ id = 16305037400; name = "director-gpu-r3d-win64";             run = 48343456856; sha = "839bfb6b7f7ebc04a1bf2c4d33b66374704be8a2"; digest = "ee54871a8af709f369e8e7f993c6348ccbffe14edd2eb8c46886400f22a10be5" },
+-  @{ id = 16302624689; name = "director-evidence-windows-cpu";      run = 48343456856; sha = "839bfb6b7f7ebc04a1bf2c4d33b66374704be8a2"; digest = "da89120d997f56cfe831f605276f929d065c0c0bf671a221d0a958cd7b448b25" },
+-  @{ id = 16306300803; name = "director-evidence-windows-gpu";      run = 48343456856; sha = "839bfb6b7f7ebc04a1bf2c4d33b66374704be8a2"; digest = "82608a3d035e3e73da7998f33c38e979351c20355196035b276f631ab46818fd" },
+-  @{ id = 16304119788; name = "director-evidence-contract-outputs"; run = 48343456856; sha = "839bfb6b7f7ebc04a1bf2c4d33b66374704be8a2"; digest = "7f40e2f279fc82ead770bfb155e0fc6529f98dbae04110052caf0da6d0476c07" },
++  @{ id = 16316469747; name = "director-engine-cpu-win64";          run = $R; sha = $T; digest = "b1da8d14e6c57ac917a82f7cf546458e190b18e42c9360a0e1738835dc05a98f" },
++  @{ id = 16318254435; name = "director-asset-packs";               run = $R; sha = $T; digest = "204a0d48bd9654d4bc28bc1cdec28bd81c864db3dccb0f3a54f72b1569385948" },
++  @{ id = 16320115770; name = "director-gpu-r3d-win64";             run = $R; sha = $T; digest = "cf1cbc425bdb6b24e5f41be627eefb005da74b562c3c611b08c1d7b915d2a6f5" },
++  @{ id = 16318930192; name = "director-evidence-windows-cpu";      run = $R; sha = $T; digest = "596a24cc9480bd099c386877bf29950ac4bcd47937aa8189e8c0ab5c675464ad" },
++  @{ id = 16320415490; name = "director-evidence-windows-gpu";      run = $R; sha = $T; digest = "36c3807132763def7b1a92bac9ac8f99945923898a81e87bef8ac46927c25884" },
++  @{ id = 16316469832; name = "director-evidence-contract-outputs"; run = $R; sha = $T; digest = "43c1eab8ae89217ed66ad9b9c7dd402b90ea892bbf09ebbf45432edf14bee190" },
++  @{ id = 16319280403; name = "director-evidence-windows-pm";       run = $R; sha = $T; digest = "5f8f905fff21fd186396f7415be34db78a36e25f1b5361a95a78867b6fec19c5" },
++  @{ id = 16323301599; name = "director-gpu-mem-verdict";           run = $R; sha = $T; digest = "40f90adf07cc3648ee0cddb4a2cedef7e6279943e78b5a7bb63e9708facf4c93" },
+   @{ id = 16301829241; name = "director-engine-cpu-win64";          run = 48338322574; sha = "8912a461f6908a3bbba65981061a00bc718964fb"; digest = "61849eeb7547fa9039ccbad944317877d4903df812a6df83a79f6e26714255c4"; hist = "hist-cpu" },
+   @{ id = 16300883900; name = "director-gpu-r3d-win64";             run = 48338322574; sha = "8912a461f6908a3bbba65981061a00bc718964fb"; digest = "31b9c73cafd1290895a2e9a710c2d0a6f75b8bdabffa27840fcc621043121ccb"; hist = "hist-gpu" },
+   @{ id = 16301317862; name = "director-asset-packs";               run = 48338322574; sha = "8912a461f6908a3bbba65981061a00bc718964fb"; digest = "41959d057f00847c269456d07aaaf34038d1583ed206a33cd8afd0f8031b0477"; hist = "hist-assets" }
+@@ -25,7 +32,7 @@ foreach ($a in $list) {
+   $dst = if ($a.hist) { "$Out/$($a.hist)" } else { "$Out/$($a.name)" }
+   Expand-Archive -Force "$($a.id).zip" $dst
+ }
+-foreach ($r in 48343456856, 48338322574) {
++foreach ($r in 48372999699, 48338322574) {
+   $run = Invoke-RestMethod -Headers @{ Authorization = "Bearer $env:GH_TOKEN" } "https://api.github.com/repos/$Repo/actions/runs/$r"
+   "run $($run.id) $($run.name) $($run.event) $($run.conclusion) head $($run.head_sha) attempt $($run.run_attempt)" | Tee-Object -Append "$Ev/artifact_verification.txt"
+ }
+diff --git a/tests/qa-validation/phase05/director/tools/qa_pkg_static.py b/tests/qa-validation/phase05/director/tools/qa_pkg_static.py
+index 29273c0..59c2a0e 100644
+--- a/tests/qa-validation/phase05/director/tools/qa_pkg_static.py
++++ b/tests/qa-validation/phase05/director/tools/qa_pkg_static.py
+@@ -6,7 +6,7 @@
+ K01 archive SHA-256 = manifest archive.sha256 = packages.json = SHA256SUMS.txt = the four authoritative hashes
+ K02 every payload file hash/size = the manifest inventory; sizes add up; no extra or missing entries; safe paths
+ K03 one manifest per id@version across the CPU, asset and GPU dists (one producer each)
+-K04 the GPU package carries no Director engine and no asset payload; it depends on bb.director 0.5.0; its packages.json
++K04 the GPU package carries no Director engine and no asset payload; it depends on bb.director 0.5.2; its packages.json
+     "requires" names the canonical bb.director manifest + archive hashes
+ K05 asset-pack identity: pack_identity_sha256 = SHA-256(pack.json) inside the archive = the pin the engine uses
+ K06 manifest keys against the frozen package-manifest schema 1 (packaging/manifests/package-manifest.v1.md;
+@@ -19,10 +19,12 @@ import hashlib, io, json, os, sys, zipfile
+ CPU, AS, GPU = sys.argv[1:4]
+ HIST = sys.argv[4:7] if len(sys.argv) >= 7 else None
+ res = []
+-AUTH = {"bb.director@0.5.0": "ae6cd5251c7d6d91f615ea80059c7b405c73cb8dbeafacefea830e5529bff519",
+-        "bb.director.gpu.r3d@0.5.0": "067a201e8e03c4cd50c97c451a00ec93050bdc4c7c57a638ca376fdc031b7873",
+-        "bb.materials.core@1.0.0": "efb711e3768dab51923d53cdabfb05b7807060e68ad7991eead0cd19bae87581",
+-        "bb.assets.interior@1.0.0": "c0022c874cf02b28e4043880a4028327cbd76dab279101d06c72d80c3bc3c377"}
++# PH05-M02 targeted validation copy (CORRECTIONS.md C-05): the authoritative list is the canonical set of run 48372999699
++# (source 757e2da; asset packs 1.0.1 defined by run 48365714262 @ 0f17e0b and re-verified byte-for-byte in 48372999699).
++AUTH = {"bb.director@0.5.2": "8b0d47e229f5d58499714e290f7a215b32defd2e3ecddb990133bcc35a409ce6",
++        "bb.director.gpu.r3d@0.5.2": "2d3528291d0a35048d52b4487ce1f94d4059766272dfdca5d727bdccb74fc8f3",
++        "bb.materials.core@1.0.1": "8f97d808b2f63b9c68c9900f95ec55cd9fa855cc238b8889badfa7a9a5543e4f",
++        "bb.assets.interior@1.0.1": "37ef1d9c0dfdf04ff25a0de96f523f3b9dba14e864dc00550f2cc40a7473f12c"}
+ TOP = {"schema", "id", "version", "kind", "title", "description", "license", "signing_class", "platforms", "core_api", "module_abi",
+        "locales", "capabilities", "dependencies", "archive", "files", "entry", "source", "provenance"}
+ 
+@@ -81,25 +83,27 @@ rec("K02", "PASS" if not k2 else "FAIL", "payload inventory: every file hash/siz
+ multi = {k: v for k, v in seen.items() if len(v) > 1}
+ rec("K03", "PASS" if not multi and sorted(seen) == sorted(AUTH) else "FAIL", "one manifest per id@version across the CPU, asset and GPU dists", f"ids {sorted(seen)}; competing {list(multi)}")
+ # K04
+-d, fn, g = uniq["bb.director.gpu.r3d@0.5.0"]
++d, fn, g = uniq["bb.director.gpu.r3d@0.5.2"]
+ gz = zipfile.ZipFile(os.path.join(d, g["archive"]["url"]))
+ gn = [i.filename for i in gz.infolist()]
+ gp = json.load(open(os.path.join(d, "packages.json")))
+-dm = sha(open(os.path.join(*uniq["bb.director@0.5.0"][:2]), "rb").read())
++dm = sha(open(os.path.join(*uniq["bb.director@0.5.2"][:2]), "rb").read())
+ req = gp.get("requires", [{}])[0]
+-ok = not any("bb_director" in n or n.endswith((".glb", ".jpg", ".png")) or "pack.json" in n for n in gn) and g.get("dependencies") == [{"id": "bb.director", "version": "0.5.0"}] \
+-    and req.get("manifest_sha256") == dm and req.get("archive_sha256") == AUTH["bb.director@0.5.0"] and all(p["id"] == "bb.director.gpu.r3d" for p in gp["packages"])
+-rec("K04", "PASS" if ok else "FAIL", "GPU package: backend only (no engine, no assets), depends on bb.director 0.5.0, records the canonical engine identity", f"entries {gn}; dependencies {g.get('dependencies')}; requires {req}")
+-dll_cpu = zipfile.ZipFile(os.path.join(uniq['bb.director@0.5.0'][0], 'bb.director-0.5.0.zip')).read('bb_director.dll')
++ok = not any("bb_director" in n or n.endswith((".glb", ".jpg", ".png")) or "pack.json" in n for n in gn) and g.get("dependencies") == [{"id": "bb.director", "version": "0.5.2"}] \
++    and req.get("manifest_sha256") == dm and req.get("archive_sha256") == AUTH["bb.director@0.5.2"] and all(p["id"] == "bb.director.gpu.r3d" for p in gp["packages"])
++rec("K04", "PASS" if ok else "FAIL", "GPU package: backend only (no engine, no assets), depends on bb.director 0.5.2, records the canonical engine identity", f"entries {gn}; dependencies {g.get('dependencies')}; requires {req}")
++dll_cpu = zipfile.ZipFile(os.path.join(uniq['bb.director@0.5.2'][0], 'bb.director-0.5.2.zip')).read('bb_director.dll')
+ rec("K04b", "PASS", "CPU-only and CPU+GPU layouts install the same Director payload bytes (one archive; the GPU package contains no copy)", f"bb_director.dll sha256 {sha(dll_cpu)}")
+ # K05
+ k5 = []
+-for k in ("bb.materials.core@1.0.0", "bb.assets.interior@1.0.0"):
++for k in ("bb.materials.core@1.0.1", "bb.assets.interior@1.0.1"):
+     d, fn, m = uniq[k]
+     pj = zipfile.ZipFile(os.path.join(d, m["archive"]["url"])).read("pack.json")
+-    if sha(pj) != m.get("pack_identity_sha256"):
++    # C-05: after F2 the identity lives in the free-form provenance object (schema 1), not at the top level
++    ident = (m.get("provenance") or {}).get("pack_identity_sha256")
++    if sha(pj) != ident or "pack_identity_sha256" in m:
+         k5.append(k)
+-    print(f"  {k}: SHA-256(pack.json) {sha(pj)} manifest pack_identity_sha256 {m.get('pack_identity_sha256')}")
++    print(f"  {k}: SHA-256(pack.json) {sha(pj)} manifest provenance.pack_identity_sha256 {ident}; top-level key present: {'pack_identity_sha256' in m}")
+ rec("K05", "PASS" if not k5 else "FAIL", "asset-pack identity = SHA-256 of the archived pack.json (the engine's pin identity, IR-06)", f"mismatch {k5}")
+ # K06
+ extra = {k: sorted(set(m) - TOP) for k, (d, fn, m) in uniq.items() if set(m) - TOP}
+@@ -109,6 +113,9 @@ if HIST:
+     hc, hg, ha = (load(x) for x in HIST)
+     lines = []
+     for k, (d, fn, m) in list(hc.items()) + list(ha.items()):
++        if k not in uniq:   # C-05: the canonical set uses new immutable versions; superseded id@versions are never reused
++            lines.append(f"{k}: superseded identity (archive {m['archive']['sha256'][:12]}, source_sha {m['provenance']['source_sha'][:7]}), version not reused by the canonical set")
++            continue
+         cz = AUTH.get(k); hz = m["archive"]["sha256"]
+         cm = sha(open(os.path.join(*uniq[k][:2]), "rb").read()); hm = sha(open(os.path.join(d, fn), "rb").read())
+         lines.append(f"{k}: archive {'SAME' if hz == cz else hz[:12] + ' != canonical'}, manifest {'SAME' if hm == cm else 'differs (source_sha ' + m['provenance']['source_sha'][:7] + ')'}")
+diff --git a/tests/qa-validation/phase05/director/tools/qa_resign.py b/tests/qa-validation/phase05/director/tools/qa_resign.py
+index b8c4b50..16c0e49 100644
+--- a/tests/qa-validation/phase05/director/tools/qa_resign.py
++++ b/tests/qa-validation/phase05/director/tools/qa_resign.py
+@@ -3,23 +3,67 @@
+ package-manifest schema 1 does not allow ("pack_identity_sha256"), with the same publicly derivable TEST key the author's
+ package.py uses ("test-director-ci", fixed seed). The archives are copied unchanged. The output is NOT a canonical
+ package and must never be published; it only lets qa_dir_pm.c show what the real package manager and the engine do next.
+-    python qa_resign.py SRC_DIR OUT_DIR REPO_ROOT"""
+-import hashlib, json, os, shutil, sys
++    python qa_resign.py SRC_DIR OUT_DIR REPO_ROOT [HIST_OUT_DIR]
++
++PH05-M02 targeted validation copy (CORRECTIONS.md C-04):
++  * asset packs 1.0.1: the canonical manifests no longer carry a top-level "pack_identity_sha256" (F2), so no re-signed
++    asset variant is produced when the key is absent; the script reports that and writes nothing for them.
++  * HIST_OUT_DIR (optional): a QA diagnostic bb.director 0.5.2 whose archive has DIFFERENT BYTES (same entries, a zip
++    comment added) and whose manifest is validly signed with the same public test key. It replaces the superseded 8912a46
++    bb.director 0.5.0 as the PM08 negative control (same id@version, different bytes), because no superseded build of
++    0.5.2 exists. It is never canonical and never published."""
++import hashlib, io, json, os, shutil, sys, zipfile
+ src, out, repo = sys.argv[1:4]
++hist_out = sys.argv[4] if len(sys.argv) > 4 else None
+ sys.path.insert(0, os.path.join(repo, "tools", "director"))
+ from ed25519_test import keypair_from_seed, sign, verify  # author's RFC 8032 implementation (tooling reuse, declared)
+ SEED = hashlib.sha256(b"blueberry phase05 director CI test key (never trusted in production)").digest()
+ DOMAIN = b"blueberry.package-manifest.v1\n"
++PACK_VER, DIR_VER = "1.0.1", "0.5.2"
+ sk, pk = keypair_from_seed(SEED)
+ assert pk.hex() == "93f18842e485e68041a5f1bde914f98daf8396b5f305f7a9d8ce17109a037e00", pk.hex()
+ os.makedirs(out, exist_ok=True)
++
++
++def signed(mb):
++    return json.dumps({"alg": "ed25519", "key_id": "test-director-ci", "sig": sign(sk, pk, DOMAIN + mb).hex()}) + "\n"
++
++
+ for pid in ("bb.materials.core", "bb.assets.interior"):
+-    mb = open(os.path.join(src, f"{pid}-1.0.0.manifest.json"), "rb").read()
+-    sig = json.load(open(os.path.join(src, f"{pid}-1.0.0.manifest.json.sig")))
+-    print(pid, "canonical signature verifies:", verify(pk, DOMAIN + mb, bytes.fromhex(sig["sig"])))
+-    m = json.loads(mb); m.pop("pack_identity_sha256", None)
++    mb = open(os.path.join(src, f"{pid}-{PACK_VER}.manifest.json"), "rb").read()
++    sig = json.load(open(os.path.join(src, f"{pid}-{PACK_VER}.manifest.json.sig")))
++    print(pid, PACK_VER, "canonical signature verifies:", verify(pk, DOMAIN + mb, bytes.fromhex(sig["sig"])))
++    m = json.loads(mb)
++    if "pack_identity_sha256" not in m:
++        print(f"  {pid} {PACK_VER}: no top-level pack_identity_sha256 (identity in provenance: "
++              f"{m.get('provenance', {}).get('pack_identity_sha256')}); no re-signed variant needed")
++        continue
++    m.pop("pack_identity_sha256", None)
+     nb = (json.dumps(m, indent=1, ensure_ascii=False) + "\n").encode("utf-8")
+-    open(os.path.join(out, f"{pid}-1.0.0.manifest.json"), "wb").write(nb)
+-    open(os.path.join(out, f"{pid}-1.0.0.manifest.json.sig"), "w").write(json.dumps({"alg": "ed25519", "key_id": "test-director-ci", "sig": sign(sk, pk, DOMAIN + nb).hex()}) + "\n")
+-    shutil.copy(os.path.join(src, f"{pid}-1.0.0.zip"), out)
+-mb = open(os.path.join(src, "..", "cpu", "bb.director-0.5.0.manifest.json"), "rb").read() if os.path.exists(os.path.join(src, "..", "cpu", "bb.director-0.5.0.manifest.json")) else None
++    open(os.path.join(out, f"{pid}-{PACK_VER}.manifest.json"), "wb").write(nb)
++    open(os.path.join(out, f"{pid}-{PACK_VER}.manifest.json.sig"), "w").write(signed(nb))
++    shutil.copy(os.path.join(src, f"{pid}-{PACK_VER}.zip"), out)
++
++if hist_out:
++    os.makedirs(hist_out, exist_ok=True)
++    base = f"bb.director-{DIR_VER}"
++    mb = open(os.path.join(src, f"{base}.manifest.json"), "rb").read()
++    sig = json.load(open(os.path.join(src, f"{base}.manifest.json.sig")))
++    print(base, "canonical signature verifies:", verify(pk, DOMAIN + mb, bytes.fromhex(sig["sig"])))
++    zin = zipfile.ZipFile(os.path.join(src, f"{base}.zip"))
++    buf = io.BytesIO()
++    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zo:
++        for i in zin.infolist():
++            zo.writestr(i, zin.read(i.filename))
++        zo.comment = b"PH05-M02 QA diagnostic: same payload, different archive bytes (never canonical)"
++    zb = buf.getvalue()
++    m = json.loads(mb)
++    canon_sha = m["archive"]["sha256"]
++    m["archive"]["sha256"] = hashlib.sha256(zb).hexdigest(); m["archive"]["bytes"] = len(zb)
++    m.setdefault("provenance", {})["qa_diagnostic"] = "not canonical; different archive bytes for the PM08 negative control"
++    nb = (json.dumps(m, indent=1, ensure_ascii=False) + "\n").encode("utf-8")
++    open(os.path.join(hist_out, f"{base}.zip"), "wb").write(zb)
++    open(os.path.join(hist_out, f"{base}.manifest.json"), "wb").write(nb)
++    open(os.path.join(hist_out, f"{base}.manifest.json.sig"), "w").write(signed(nb))
++    print(f"  HIST variant {base}: archive {m['archive']['sha256']} (canonical {canon_sha}); payload entries identical")
++    assert m["archive"]["sha256"] != canon_sha
+diff --git a/tests/qa-validation/phase05/director/tools/qa_validate.py b/tests/qa-validation/phase05/director/tools/qa_validate.py
+index 2e5cfb4..1482e1d 100644
+--- a/tests/qa-validation/phase05/director/tools/qa_validate.py
++++ b/tests/qa-validation/phase05/director/tools/qa_validate.py
+@@ -48,7 +48,7 @@ for p in sorted(glob.glob(os.path.join(OUT, "res", "*.json"))):
+         fx = json.load(open(os.path.join(C, "fixtures", "native", "manifest-director.json"), encoding="utf-8"))
+         fx = fx.get("document", fx)
+         diff = sorted(k for k in fx if k in j and fx[k] != j[k] and k not in ("version",))
+-        rec("X00", "PASS" if not e and j["module_id"] == "bb.director" and j["version"] == "0.5.0" else "FAIL", "describe() is a valid EngineManifest for bb.director 0.5.0", f"schema errors {e[:2]}; keys differing from fixture manifest-director.json: {diff}")
++        rec("X00", "PASS" if not e and j["module_id"] == "bb.director" and j["version"] == "0.5.2" else "FAIL", "describe() is a valid EngineManifest for bb.director 0.5.2", f"schema errors {e[:2]}; keys differing from fixture manifest-director.json: {diff}")
+         continue
+     n += 1
+     e = [f"{list(x.absolute_path)}: {x.message[:120]}" for x in ER.iter_errors(j)]

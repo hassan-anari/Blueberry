@@ -44,12 +44,6 @@ before CR-002 (OD-AB-11 may choose a different first op).
 configuration that sets it (as Phase 03 E2E does); product exposure of server configuration remains tracked as a
 Phase 03 completeness item and is not claimed by M1.
 
-## 2a. M1b — Bounded execution sessions (V1, after M1; Owner Amendment A)
-
-Implements `DECISIONS_M1.md` §A: approved-plan sessions with scope, permitted ops, action/duration/model budgets,
-durable progress, cancellation and server-side continuation within the plan; separate approval for new authority,
-egress or external effects. Prerequisite: M1 accepted. Not part of the initial M1 slice.
-
 ## 3. Module milestones (dependency-ordered)
 
 | Milestone | Phase | Scope | Hard prerequisites | Exit |

@@ -85,10 +85,8 @@ Ledger record (existing workspace store, additive migration owned by C-STORAGE; 
 `action_id (PK), run_id, scope, account_id, device_id, op, op_version, args_sha256, digest, state, job_id (local,
 nullable), outputs (RevisionRef[]), error_code, attempts, created_ms, updated_ms, reported (0/1), report_key`.
 
-- **At-most-once dispatch per action (not exactly-once effect).** The ledger insert (`received`) is unique on
-  `action_id`; a re-delivered block (SSE replay, second window, restart) finds the row and renders its current state;
-  it is never re-gated or re-dispatched. Per Amendment B an action id and a ledger row alone do **not** guarantee an
-  exactly-once *effect*: effects are made safe by the recovery boundary and reconciliation rules of §12.
+- **Exactly-once effect**: the ledger insert (`received`) is unique on `action_id`; a re-delivered block (SSE replay,
+  second window, restart) finds the row and renders its current state; it is never re-gated or re-executed.
 - **Atomic commit**: an op's committed outputs (new entity revision, new asset) and the ledger transition to
   `succeeded` are written in the same storage transaction where the store allows it; where an engine writes a file,
   it writes to a temp name, verifies size + SHA-256, renames, then commits the revision + ledger row (CR-002 "output
@@ -123,9 +121,9 @@ Conceptual `POST /agent/local-actions/{action_id}/outcome` (Idempotency-Key = `a
 ### 5.1 Delivery acknowledgement
 
 Delivery is the run block itself; an explicit acknowledgement is recorded when the desktop transitions
-`received → pending` (`POST …/ack`, idempotent). Amended by §12: a **missing** acknowledgement is never treated as
-proof that the action was not delivered or not executed — an unacknowledged action past its TTL becomes
-`delivery_uncertain`, not "never delivered", and is closed only by a desktop report or by reconciliation.
+`received → pending` (conceptual `POST …/ack`, idempotent). This lets the server and other devices distinguish
+"never reached the desktop" (`expired`) from "reached it, outcome unknown" (`unknown`), as required by the owner
+direction ("exact ACK/reconcile").
 
 ## 6. Continuation of multi-step workflows
 
@@ -201,75 +199,3 @@ No Agent-owned verifier, signature check, path allowlist or package resolver is 
 Per op (declared): max input media duration, max file size, max cues/words, timeout, max concurrent Agent jobs per
 device (default 1 compute job + 1 preview job, OD-AB-06), max actions per run (default 5), max outcome summary 2 KiB.
 Exceeding a limit is `refused(limit)` with the manual alternative.
-
-## 12. Delivery and effect correctness (Owner Amendment B, normative for M1)
-
-### 12.1 Server-side action states
-
-| State | Meaning | Entered when | Leaves to |
-|---|---|---|---|
-| `requested` | Record written in the run's fenced transaction; block emitted | tool dispatch | `acknowledged`, `delivery_uncertain`, `cancelled` (run cancelled before any ack) |
-| `acknowledged` | The bound desktop durably recorded the action (ledger row) and said so | valid `ack` from bound account/device | `terminal:*`, `effect_unknown` |
-| `delivery_uncertain` | TTL passed **without** an ack. The block may still have been received and even executed (ack lost) | lazy expiry check on read/write after `expires_at` | `acknowledged`-then-terminal (late ack/outcome), `terminal:expired_unexecuted` (only from a desktop report proving the gate refused it) |
-| `effect_unknown` | Acknowledged, no terminal outcome by `expires_at + grace`, or the desktop reported `interrupted` without proof either way | grace passed / report | `terminal:*` via reconciliation report |
-| `terminal:succeeded` / `failed` / `cancelled` / `timed_out` / `refused` / `expired_unexecuted` | Final, attributable outcome | desktop report (digest-checked) | — (immutable; a later contradicting report is recorded as `conflict` evidence, never applied) |
-
-Rules: no state is inferred from silence; `delivery_uncertain` and `effect_unknown` are shown as such ("may have run")
-and **block retry** of that action. A retry is a *new* action with a new id, offered only after a terminal state or
-after a reconciliation report shows `not_committed`.
-
-### 12.2 Desktop ledger states and recovery boundary
-
-The ledger row is the desktop's single durable record; its transitions are committed in the workspace store
-(SQLite WAL) **before** the side effects they authorise:
-
-```
-B0 received          (row inserted, digest/binding recorded)          → ack may be sent
-B1 dispatching       (row updated BEFORE the job starts; records the expected effect key)
-B2 temp written      (engine/op output in temp location; not visible)
-B3 verified final    (temp verified size+SHA-256, renamed to final name; still not referenced by any revision)
-B4 revision commit   (entity revision + ledger 'succeeded' in ONE store transaction where the effect is a revision)
-B5 reported          (server accepted the outcome; row.reported = 1)
-```
-
-| Crash after | Found on restart | Reconciliation | Result |
-|---|---|---|---|
-| B0 | `received` | Not dispatched (B1 never committed) | Safe to gate again **only** while unexpired; otherwise `refused(expired)` |
-| B1 (before B2) | `dispatching`, no temp | Effect key absent | `not_committed` → terminal `failed(interrupted)`; user may retry as new action |
-| B2 | `dispatching`, temp file present | Temp is never trusted; deleted | `not_committed` |
-| B3 | final file present, no revision | Verify file hash against expected; orphan final files are removed unless referenced | `not_committed` (file removed) |
-| B4 | revision present with `effect_key` = action id + attempt | Revision is the proof | `committed` → terminal `succeeded` |
-| B5 not reached | terminal state, `reported = 0` | Report again with the same idempotency key; on network uncertainty `GET` the server record first | Server converges to the same terminal state |
-
-For **ui.navigate** (M1) the effect is a router transition, which is not durable: B1 records `dispatching`, the
-navigation runs on the UI thread, then `succeeded` is committed. A crash between them yields `effect_unknown`
-locally; because navigation is idempotent and harmless the user is shown "may have opened — Open again" (a *new*
-user click, not an automatic replay). Engine ops that create revisions follow B2–B4 exactly.
-
-### 12.3 Reconciliation before retry
-
-- Retry is never automatic for an action in `dispatching`, `delivery_uncertain` or `effect_unknown`.
-- Reconciliation reads only the local store (effect key on revisions; temp/final file names derived from action id +
-  attempt) and the server record; it never re-executes to "find out".
-- Outcome reports are idempotent (`Idempotency-Key` = action id + attempt + state). A send whose receipt is uncertain
-  is followed by `GET /agent/local-actions/{id}` before any resend.
-
-### 12.4 Complete binding
-
-`digest = SHA-256(JCS({action_id, run_id, scope, account_id, device_binding, op, op_version, args, inputs,
-catalogue_digest, policy_version, expires_at}))`. The desktop recomputes it from the block and from its own context
-(open scope, signed-in account, own device/session, catalogue digest it advertised, policy version in force);
-any mismatch refuses the action. Approval cards (when an op needs confirmation) display and bind the same digest.
-
-### 12.5 Attribution and isolation of late outcomes
-
-A report is accepted only from the account and device bound in the record, and is stored against that action even
-when it arrives after expiry or after a later sign-in of the same account. Reports from another account are rejected
-with 404 (no disclosure that the action exists); a desktop never sends reports for a different signed-in account
-(queued reports are retained per account and dropped from sending if another account signs in).
-
-### 12.6 Defaults (configurable, Amendment C)
-
-`expires_at`: navigation 5 min, compute 15 min; grace for late outcomes 24 h; per device 1 compute + 1 preview Agent
-job; 5 local actions per run. Values live in server agent settings and desktop policy; changing them requires no
-contract change.

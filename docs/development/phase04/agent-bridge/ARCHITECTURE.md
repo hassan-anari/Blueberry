@@ -193,21 +193,6 @@ No unrestricted commands, shell, SQL, filesystem, DLL paths, generic HTTP, MCP, 
 synthetic keyboard input. No autonomous external publication, messaging, automation activation, package installation
 or raw-media egress.
 
-## 8a. Owner amendments (2026-12-10)
-
-- **Modes** are presented as **Answer**, **Plan**, **Execute** (contract values `answer_only`, `plan`, `auto`).
-- **Amendment A — bounded execution.** M1 keeps the independent cloud-run/local-action model with one-tap
-  continuation. The architecture reserves a future **bounded execution session** (milestone M1b, after M1): one
-  explicitly approved plan; defined scope and permitted capabilities; maximum action count, duration and model
-  budget; durable progress and cancellation; model-driven continuation *within* the approved plan; separate approval
-  for any new authority, sensitive egress or external effect. A **declared local workflow** already executes multiple
-  deterministic steps under one action without repeated confirmations. Design: `DECISIONS_M1.md` §A.
-- **Amendment B — delivery and effect correctness.** A missing acknowledgement is never proof of non-delivery or
-  non-execution; uncertain effects are reconciled durably before any retry; approval and execution bind the complete
-  action identity. Normative states and recovery boundaries: EXECUTION_PROTOCOL §12.
-- **Amendment C — defaults.** TTLs, concurrency and action limits are configurable initial defaults; Agent contract
-  1.1.0 is the approved direction (contract candidate in `contract/`).
-
 ## 9. Document map
 
 | Document | Covers |
@@ -219,6 +204,5 @@ or raw-media egress.
 | UX_FLOWS.md | D6 — states and the six interaction flows |
 | ACCEPTANCE_MATRIX.md | D6 — AG-BRIDGE-01..06 decomposition with evidence classes |
 | IMPLEMENTATION_PLAN.md | D7 — M1 first milestone, module milestones, dependency tracker |
-| OWNER_DECISIONS.md | Decisions (approved) |
-| DECISIONS_M1.md | Owner amendments A/B/C and their design consequences |
+| OWNER_DECISIONS.md | Decisions this design needs |
 | HANDOFF.md | Checkpoints, status, next action |

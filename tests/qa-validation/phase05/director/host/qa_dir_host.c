@@ -68,6 +68,28 @@ static procmem pm_now(void) {
     GetProcessHandleCount(GetCurrentProcess(), &a.handles); a.threads = thread_count();
     return a;
 }
+/* PH05-M02 C-10 (diagnostic only, adds no pass criterion): name the module that started each extra thread of this
+ * process (ThreadQuerySetWin32StartAddress via ntdll), so a thread count above 1 can be attributed to the engine, the host
+ * or the OS (thread pool / loader workers). */
+typedef LONG (WINAPI *qa_ntqit_fn)(HANDLE, int, PVOID, ULONG, PULONG);
+static void thread_origins(char *out, size_t cap) {
+    DWORD pid = GetCurrentProcessId(), me = GetCurrentThreadId(); THREADENTRY32 te; HANDLE s = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
+    qa_ntqit_fn q = (qa_ntqit_fn)(void *)GetProcAddress(GetModuleHandleA("ntdll.dll"), "NtQueryInformationThread"); size_t n = 0;
+    out[0] = 0; if (s == INVALID_HANDLE_VALUE) return;
+    te.dwSize = sizeof te;
+    if (Thread32First(s, &te)) do {
+        HANDLE h; void *start = NULL; HMODULE mod = NULL; char path[MAX_PATH] = "?", *base;
+        if (te.th32OwnerProcessID != pid || te.th32ThreadID == me) continue;
+        h = OpenThread(THREAD_QUERY_INFORMATION, FALSE, te.th32ThreadID);
+        if (h && q) q(h, 9, &start, sizeof start, NULL);
+        if (h) CloseHandle(h);
+        if (start && GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, (LPCSTR)start, &mod)) GetModuleFileNameA(mod, path, sizeof path);
+        base = strrchr(path, '\\'); base = base ? base + 1 : path;
+        if (n < cap) n += (size_t)snprintf(out + n, cap - n, "%s tid %lu start %p (%s+0x%llx)", n ? ";" : "", (unsigned long)te.th32ThreadID, start, base,
+                                           (unsigned long long)(mod ? (ULONG_PTR)start - (ULONG_PTR)mod : 0));
+    } while (Thread32Next(s, &te));
+    CloseHandle(s);
+}
 static double cpu_ms(void) { FILETIME a, b, k, u; ULARGE_INTEGER x, y; GetProcessTimes(GetCurrentProcess(), &a, &b, &k, &u); x.LowPart = k.dwLowDateTime; x.HighPart = k.dwHighDateTime; y.LowPart = u.dwLowDateTime; y.HighPart = u.dwHighDateTime; return (double)(x.QuadPart + y.QuadPart) / 10000.0; }
 
 /* peak sampler (private bytes / working set every 5 ms) */
@@ -645,6 +667,13 @@ static void suite_resources(void) {
     /* idle: no thread, no CPU while nothing is asked */
     m = pm_now(); c0 = cpu_ms(); t0 = now_ms(); Sleep(3000); c1 = cpu_ms();
     CHECK("L002", c1 - c0 < 30 && m.threads == 1, "idle 3 s after work: process CPU %.1f ms over %.0f ms; threads %d (host main only)", c1 - c0, now_ms() - t0, m.threads);
+    {   char who[2000]; double tw = now_ms(); int nt;   /* C-10 diagnostics: who owns the extra threads, and do they time out */
+        thread_origins(who, sizeof who);
+        rec("L003", "INFO", "[C-10 diagnostic] threads other than the host main thread at L002: %s", who[0] ? who : "none");
+        while ((nt = thread_count()) > 1 && now_ms() - tw < 60000) Sleep(250);
+        thread_origins(who, sizeof who);
+        rec("L004", "INFO", "[C-10 diagnostic] thread count %d after waiting %.0f ms more (no engine call in between); remaining: %s", nt, now_ms() - tw, who[0] ? who : "none");
+    }
     free(req); free(base);
 }
 

@@ -177,7 +177,7 @@ static int find_edit(bb_shell *sh, const char *field_name, cui_rect *r) {
     return -1;
 }
 static void type_into(bb_shell *sh, const char *field_name, const char *text) {
-    cui_rect r;
+    cui_rect r = { 0, 0, 0, 0 };
     if (find_edit(sh, field_name, &r) < 0) { fprintf(stdout, "field %s not found\n", field_name); return; }
     tk_click_at(sh, r.x + r.w / 2, r.y + r.h / 2);
     cui_input_text(tk_ui(sh), text);
@@ -333,7 +333,7 @@ int main(void) {
     /* ---- 6. account: sign in (async through the service), password never kept; account scope of online rows */
     nav(sh, &st, "AUTH-01");
     {
-        cui_rect r;
+        cui_rect r = { 0, 0, 0, 0 };
         int i = find_edit(sh, bb_t(sh, "acct.email"), &r);
         CHECK(i >= 0 && !(cui_a11y_tree_get(tk_ui(sh))->nodes[i].state & CUI_A11Y_DISABLED));
     }
@@ -368,10 +368,11 @@ int main(void) {
     tk_frames(sh, 6);
     CHECK(tree_has(sh, bb_t(sh, "acct.sign_out_body")));
     {
-        cui_rect r;
+        cui_rect r = { 0, 0, 0, 0 };
         int n = 0;
         while (tk_find_ex(sh, bb_t(sh, "acct.sign_out"), n, 0, &r) >= 0) n++;
         CHECK(n >= 2);   /* the page's button and the dialog's */
+        if (n < 1) n = 1;
         tk_find_ex(sh, bb_t(sh, "acct.sign_out"), n - 1, 0, &r);
         tk_click_at(sh, r.x + r.w / 2, r.y + r.h / 2);
         tk_frames(sh, 10);

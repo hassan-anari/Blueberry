@@ -144,6 +144,7 @@ static int mark_op_synced(bbf_store *s, const char *op_id, bbf_error *err) {
 
 int bbf_outbox_claim(bbf_store *s, const bbf_scope *sc, int64_t now_ms, bbf_outbox_op *out, bbf_error *err) {
     sqlite3_stmt *st;
+    char sql[1400];
     int rc, found = 0;
     if (!out || out->abi != 1 || out->size < sizeof(bbf_outbox_op)) return bbf_err(err, BBF_E_ARG, "storage", "invalid bbf_outbox_op");
     rc = bb_stg_check_scope(s, sc, err);
@@ -152,7 +153,7 @@ int bbf_outbox_claim(bbf_store *s, const bbf_scope *sc, int64_t now_ms, bbf_outb
     rc = bb_stg_wbegin(s, err);
     if (rc) return rc;
     /* oldest sendable op whose entity has no EARLIER op still open: preserves per-entity order across retries/restarts */
-    st = bb_stg_prep(s->db,
+    snprintf(sql, sizeof sql,
         "SELECT o.op_id, o.entity, o.entity_id, o.entity_rev, o.kind, o.idempotency_key, o.attempts, o.seq FROM pending_operation o"
         " WHERE o.workspace_id=?1 AND o.brand_id=?2 AND (o.state='pending' OR (o.state='retry_wait' AND o.next_attempt_ms<=?3))"
         /* Phase 03 claim predicate (state-machines.v1 outbox_op, since_phase 3): an earlier op of the entity blocks while it is
@@ -160,10 +161,11 @@ int bbf_outbox_claim(bbf_store *s, const bbf_scope *sc, int64_t now_ms, bbf_outb
          * a resolution never blocks. Phase 02 behaviour is unchanged for every other state. */
         " AND NOT EXISTS (SELECT 1 FROM pending_operation p WHERE p.entity=o.entity AND p.entity_id=o.entity_id AND p.seq<o.seq"
         "   AND (p.state IN ('pending','retry_wait','in_flight','unknown')"
-        "        OR (p.state='blocked' AND NOT (?4 >= 5 AND p.resolution IS 'obsolete'))"
+        "        OR (p.state='blocked' AND %s)"
         "        OR (p.state='conflict' AND (NOT EXISTS (SELECT 1 FROM conflict c WHERE c.op_id=p.op_id)"
         "                                    OR EXISTS (SELECT 1 FROM conflict c WHERE c.op_id=p.op_id AND c.resolved_ms IS NULL)))))"
-        " ORDER BY o.seq LIMIT 1", "ssIi", sc->workspace_id, sc->brand_id, now_ms, s->schema);
+        " ORDER BY o.seq LIMIT 1", s->schema >= BB_STG_SCHEMA_SYNC ? "p.resolution IS NOT 'obsolete'" : "1");
+    st = bb_stg_prep(s->db, sql, "ssI", sc->workspace_id, sc->brand_id, now_ms);
     if (st && sqlite3_step(st) == SQLITE_ROW) {
         found = 1;
         bbf_strlcpy(out->op_id, bb_stg_col(st, 0), sizeof out->op_id);

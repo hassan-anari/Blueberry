@@ -405,6 +405,11 @@ static bool named(bb_shell *sh, bool hit, const char *name, bool disabled) {
     return hit;
 }
 
+/* Top bar (74 h). Phase 03:
+ *  UI-POLISH-06 the shared Back control (bb_back_control) is the first element on every page;
+ *  UI-POLISH-07 the Overview uses the same header as every other page: Back + title, no subtitle, no date line;
+ *  UI-POLISH-05 Search is a compact 38 x 38 icon button opening the existing OV-02 palette (Ctrl K unchanged), and the
+ *               header icon actions share one component with 38 x 38 hit areas, 20 px glyphs and a 4 px gap. */
 static void topbar(bb_shell *sh) {
     cui_ctx *ui = sh->ui;
     const bb_location *loc = bb_router_current(&sh->st->router);
@@ -413,13 +418,9 @@ static void topbar(bb_shell *sh) {
     if (loc->index == BB_ROUTE_LIB_INDEX) snprintf(key, sizeof key, "screen.LIB-01");
     else snprintf(key, sizeof key, "screen.%s", bb_router_id(loc->index));
     title = bb_t(sh, key);
-    if (loc->index == bb_router_find_id("HOME-01")) sub = sh->today;
-    else if (loc->index < BB_SCREEN_COUNT && !strcmp(bb_gen_screens[loc->index].module, "Settings")) { title = bb_t(sh, "set.title"); sub = bb_t(sh, "set.sub"); }
-    cui_row(ui, .height = CUI_PX(74), .width = CUI_FILL, .pad_x = 26, .gap = 10, .align = CUI_ALIGN_CENTER) {
-        if (named(sh, cui_icon_button(ui, bb_dir_icon(sh, BB_SEM_NAV_BACK), .size = CUI_SIZE_SM,
-                                      .tooltip = bb_t(sh, "shell.back"), .shortcut = "Alt Left", .disabled = sh->st->router.pos == 0),
-                  bb_t(sh, "shell.back"), sh->st->router.pos == 0))
-            bb_router_back(&sh->st->router);
+    if (loc->index < BB_SCREEN_COUNT && !strcmp(bb_gen_screens[loc->index].module, "Settings")) { title = bb_t(sh, "set.title"); sub = bb_t(sh, "set.sub"); }
+    cui_row(ui, .height = CUI_PX(74), .width = CUI_FILL, .pad_x = 22, .gap = 10, .align = CUI_ALIGN_CENTER, .id = "topbar") {
+        bb_back_control(sh);
         bb_page_title(sh, title, sub);
         cui_spacer(ui);
         if (loc->index == bb_router_find_id("HOME-01")) {
@@ -430,27 +431,25 @@ static void topbar(bb_shell *sh) {
             cui_button(ui, bb_t(sh, "home.new_content"), .variant = CUI_BUTTON_PRIMARY, .icon = CUI_ICON_PLUS, .disabled = true,
                        .tooltip = bb_t(sh, "home.storage_unavailable"));
             bb_a11y(sh, 0, CUI_A11Y_BUTTON, bb_t(sh, "home.new_content"), "", CUI_A11Y_DISABLED);
+            cui_gap(ui, 6);
         }
-        if (sh->width >= 1400 && !sh->st->sidebar_collapsed) {
-            if (cui_button(ui, bb_t(sh, "shell.search"), .variant = CUI_BUTTON_OUTLINE, .icon = CUI_ICON_SEARCH, .width = CUI_PX(300),
-                           .shortcut = "Ctrl K"))
+        cui_row(ui, .gap = 4, .align = CUI_ALIGN_CENTER, .id = "topbar-actions") {
+            if (bb_icon_btn(sh, "hdr-search", CUI_ICON_SEARCH, bb_t(sh, "shell.search"), "Ctrl K", false, sh->search_open))
                 sh->search_open = true;
-        } else if (named(sh, cui_icon_button(ui, CUI_ICON_SEARCH, .tooltip = bb_t(sh, "shell.search"), .shortcut = "Ctrl K"),
-                         bb_t(sh, "shell.search"), false)) {
-            sh->search_open = true;
+            /* OV-03 triggers: one overlay state (bb_shell_jobs.c); the same trigger toggles, the other switches the tab */
+            bb_overlay_trigger(sh, BB_OV_TRIGGER_JOBS, BB_OV_JOBS,
+                               bb_icon_btn(sh, "hdr-jobs", CUI_ICON_LIST_CHECKS, bb_t(sh, "shell.jobs"), NULL, false, sh->overlay == BB_OV_JOBS));
+            bb_job_center(sh);             /* OV-03 popover anchored to the jobs button (frozen design) */
+            bb_overlay_trigger(sh, BB_OV_TRIGGER_BELL, BB_OV_NOTIF,
+                               bb_icon_btn(sh, "hdr-notif", CUI_ICON_BELL, bb_t(sh, "shell.notifications"), NULL, false, sh->overlay == BB_OV_NOTIF));
+            bb_icon_btn(sh, "hdr-help", CUI_ICON_CIRCLE_HELP, bb_t(sh, "shell.help"), NULL, true, false);
+            /* AUTH-01: the account entry opens the account page; it states honestly what is available */
+            if (bb_icon_btn(sh, "hdr-account", CUI_ICON_CIRCLE_USER, bb_t(sh, "shell.account"), NULL, false,
+                            loc->index == bb_router_find_id("AUTH-01") || loc->index == bb_router_find_id("AUTH-02"))) {
+                bbf_error e;
+                bb_router_navigate_id(&sh->st->router, "AUTH-01", NULL, 0, &e);
+            }
         }
-        /* OV-03 triggers: one overlay state (bb_shell_jobs.c); the same trigger toggles, the other switches the tab */
-        bb_overlay_trigger(sh, BB_OV_TRIGGER_JOBS, BB_OV_JOBS,
-                           named(sh, cui_icon_button(ui, CUI_ICON_LIST_CHECKS, .tooltip = bb_t(sh, "shell.jobs"),
-                                                     .selected = sh->overlay == BB_OV_JOBS), bb_t(sh, "shell.jobs"), false));
-        if (cui_focused_id(ui) == cui_last_id(ui)) bb_note_focus(sh, bb_t(sh, "shell.jobs"));
-        bb_job_center(sh);             /* OV-03 popover anchored to the jobs button (frozen design) */
-        bb_overlay_trigger(sh, BB_OV_TRIGGER_BELL, BB_OV_NOTIF,
-                           named(sh, cui_icon_button(ui, CUI_ICON_BELL, .tooltip = bb_t(sh, "shell.notifications"),
-                                                     .selected = sh->overlay == BB_OV_NOTIF), bb_t(sh, "shell.notifications"), false));
-        if (cui_focused_id(ui) == cui_last_id(ui)) bb_note_focus(sh, bb_t(sh, "shell.notifications"));
-        named(sh, cui_icon_button(ui, CUI_ICON_CIRCLE_HELP, .tooltip = bb_t(sh, "shell.help"), .disabled = true), bb_t(sh, "shell.help"), true);
-        named(sh, cui_icon_button(ui, CUI_ICON_CIRCLE_USER, .tooltip = bb_t(sh, "shell.account"), .disabled = true), bb_t(sh, "shell.account"), true);
     }
 }
 
@@ -559,28 +558,6 @@ static void shortcuts(bb_shell *sh) {
     }
 }
 
-static void build_today(bb_shell *sh) {
-    time_t now = time(NULL);
-    struct tm tmv;
-    int jy, jm, jd, d;
-    char raw[96], key[24], key2[24], wd[24];
-    bb_localtime(now, &tmv);
-    d = bb_days_from_civil(tmv.tm_year + 1900, tmv.tm_mon + 1, tmv.tm_mday);
-    bb_to_jalali(tmv.tm_year + 1900, tmv.tm_mon + 1, tmv.tm_mday, &jy, &jm, &jd);
-    snprintf(wd, sizeof wd, "cal.wd.%d", bb_weekday(d));
-    snprintf(key, sizeof key, "cal.gm.%d", tmv.tm_mon);
-    snprintf(key2, sizeof key2, "cal.jm.%d", jm - 1);
-    if (sh->st->calendar_jalali)
-        snprintf(raw, sizeof raw, "%s %d %s %d \xC2\xB7 %d %s %d", bb_t(sh, wd), jd, bb_t(sh, key2), jy, tmv.tm_mday, bb_t(sh, key), tmv.tm_year + 1900);
-    else
-        snprintf(raw, sizeof raw, "%s %d %s %d \xC2\xB7 %d %s %d", bb_t(sh, wd), tmv.tm_mday, bb_t(sh, key), tmv.tm_year + 1900, jd, bb_t(sh, key2), jy);
-    {
-        char loc[128];
-        bb_digits(sh->st->locale, sh->st->digits, raw, loc, sizeof loc);
-        snprintf(sh->today, sizeof sh->today, "%s \xC2\xB7 %s", bb_t(sh, "shell.local_workspace"), loc);
-    }
-}
-
 int bb_motion_snap(bb_shell *sh) { return sh->st->reduce_motion || sh->minimized || !sh->motion_started; }
 
 /* Targets from the state; Reduce Motion, a minimized window and the very first frame snap. Called at the start of
@@ -613,7 +590,7 @@ static void motion_step(bb_shell *sh) {
  *  - hovered sidebar row changed: one more frame (the tint follows), never a frame per frame;
  *  - jobs queued or running: a frame every 0.5 s for progress, only while some job is active and the window is not
  *    minimized (the summary text is also the UIA live region, so it must keep updating while visible);
- *  - the date line: one wakeup at the next local midnight (capped at an hour, CUI's timer range).
+ *  - the Overview week strip (today's day): one wakeup at the next local midnight (capped at an hour, CUI's timer range).
  * Animations, caret blink, tooltips and toasts ask CUI themselves; UIA events and IME input arrive as messages. */
 static void schedule(bb_shell *sh) {
     cui_ctx *ui = sh->ui;
@@ -633,6 +610,11 @@ static void schedule(bb_shell *sh) {
         cui_request_redraw(ui);
     }
     sh->nav_hover_next = 0;
+    if (sh->ib_hover_next != sh->ib_hover) {
+        sh->ib_hover = sh->ib_hover_next;
+        cui_request_redraw(ui);
+    }
+    sh->ib_hover_next = 0;
     if (!sh->minimized && sh->st->jobs_status == BBF_OK && sh->st->svc.jobs &&
         bbf_jobs_active((bbf_jobs *)sh->st->svc.jobs, NULL) > 0)
         cui_request_wakeup(ui, 0.5f);
@@ -662,8 +644,8 @@ static void frame(bb_shell *sh) {
     sh->clock += cui_delta_time(ui);
     sh->skel_animating = 0;
     sh->pending_wake = 0;
+    sh->back_controls = 0;
     shortcuts(sh);
-    build_today(sh);
     loc = bb_router_current(&sh->st->router);
     bare = loc->index < BB_SCREEN_COUNT && bb_gen_screens[loc->index].shell != BB_SHELL_FULL;
     cui_row_begin(ui, &(cui_box){ .width = CUI_FILL, .height = CUI_FILL, .bg = bb_c(sh, BB_ROLE_BACKGROUND),
@@ -682,6 +664,7 @@ static void frame(bb_shell *sh) {
     bb_overlay_check_route(sh);   /* any navigation this frame (sidebar, tabs, Alt+arrows, palette) closes OV-03 */
     if (sh->st->settings_status == BBF_OK) bb_ui_state_save_ui(sh->st, "ui.route");   /* writes only on change */
     schedule(sh);
+    sh->back_controls_last = sh->back_controls;
     sh->frame_count++;
 }
 

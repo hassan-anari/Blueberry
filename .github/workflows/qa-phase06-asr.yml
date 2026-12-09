@@ -151,6 +151,13 @@ jobs:
           bin/qa_asr_host.exe suite --module (Resolve-Path art/bb_asr.dll) --packages (Resolve-Path dist/store) --clips clips.tsv --out qasuite --long-min 60 --quick 0 2>&1 | Tee-Object ev/suite.txt
           "suite_exit=$LASTEXITCODE" | Tee-Object -Append ev/suite.txt
           $global:LASTEXITCODE = 0
+      - name: Fresh-process memory - 120-min stream and 15 model-switch cycles
+        run: |
+          bin/qa_asr_host.exe memlong --module (Resolve-Path art/bb_asr.dll) --packages (Resolve-Path dist/store) --clips clips.tsv --long-min 120 2>&1 | Tee-Object ev/memlong.txt
+          "memlong_exit=$LASTEXITCODE" | Tee-Object -Append ev/memlong.txt
+          bin/qa_asr_host.exe switch --module (Resolve-Path art/bb_asr.dll) --packages (Resolve-Path dist/store) --clips clips.tsv --long-min 15 2>&1 | Tee-Object ev/switch.txt
+          "switch_exit=$LASTEXITCODE" | Tee-Object -Append ev/switch.txt
+          $global:LASTEXITCODE = 0
       - name: Independent contract validation + seam / long-form analysis
         run: |
           python qa/phase06/asr/tools/qa_check.py --suite qasuite --contracts contracts/v1 --manifest engines/asr/packaging/engine_manifest.json --lock engines/asr/packaging/models.lock.json --report ev/qa_check.json 2>&1 | Tee-Object ev/qa_check.txt
@@ -195,6 +202,8 @@ jobs:
           if (-not (Select-String -Path ev/qa_pkg.txt -Pattern "pkg_exit=0" -Quiet)) { $f += "qa_pkg" }
           if (-not (Select-String -Path ev/qa_pm.txt -Pattern "pm_exit=0" -Quiet)) { $f += "qa_pm" }
           if (-not (Select-String -Path ev/offline.txt -Pattern "^rc=0 " -Quiet)) { $f += "offline" }
+          if (-not (Select-String -Path ev/memlong.txt -Pattern "memlong_exit=0" -Quiet)) { $f += "memlong" }
+          if (-not (Select-String -Path ev/switch.txt -Pattern "switch_exit=0" -Quiet)) { $f += "switch" }
           (Select-String -Path ev/suite.txt -Pattern "^FAIL") | ForEach-Object { $_.Line } | Out-File -Append $env:GITHUB_STEP_SUMMARY
           (Select-String -Path ev/suite.txt -Pattern "qa suite:") | ForEach-Object { $_.Line } | Out-File -Append $env:GITHUB_STEP_SUMMARY
           if ($f) { throw "failing parts: $($f -join ', ')" }

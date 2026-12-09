@@ -1,0 +1,19 @@
+PASS P000  canonical asset manifests carry pack_identity_sha256 only inside provenance: materials 7ff54f913f56d9114df5e8c01f8ac4b6a35022da6580807365e0ab93c04c100c, interior 1728aa42f84d2b2eedf4d6de9092da47d7c246ad869b4a4b6d0f9fe2be3a4159
+PASS P001  no trust key: bb.director 0.5.2 refused -> -6 (BBF_E_UNTRUSTED)
+PASS P002  real bbf_pkg import of canonical bb.director 0.5.2 (native) -> 0 ; active payload D:/a/_temp/pm root/main pm/packages\store\bb.director\0.5.2\payload
+PASS P003  bbf_pkg_native_entry re-verifies the entry -> 0 D:/a/_temp/pm root/main pm/packages\store\bb.director\0.5.2\payload\bb_director.dll
+PASS P004  bb.assets.interior 1.0.1 before its exact dependency bb.materials.core 1.0.1 -> refused -8 (BBF_E_DEPENDENCY) bb.assets.interior@1.0.1 needs bb.materials.core 1.0.1 (not installed)
+PASS P005  F2: real import of canonical bb.materials.core 1.0.1 (asset, schema 1) -> 0 (BBF_OK) 
+PASS P006  F2: real import of canonical bb.assets.interior 1.0.1 (asset, depends bb.materials.core 1.0.1) -> 0 (BBF_OK) D:/a/_temp/pm root/main pm/packages\store\bb.assets.interior\1.0.1\payload
+PASS P007  identical re-import of bb.materials.core 1.0.1 is idempotent, never a second copy -> 0
+PASS P008  store payload SHA-256(pack.json) equals the signed provenance identity (materials 7ff54f913f56, interior 1728aa42f84d)
+PASS P009  bb.director.gpu.r3d 0.5.2 (class native, depends bb.director 0.5.2) imports -> 0 
+PASS P010  F8: the GPU package entry is a runtime library (bb3d_gpu_get_backend: yes), not a native module (bbf_module_entry: no); the Core module host must not load it as a module (product route blocked, see COMPAT proposal)
+PASS P011  F3: engine loaded from the PM store (package_dir = D:/a/_temp/pm root/main pm/packages\store\bb.director\0.5.2\payload, host table without services) resolves the PM-installed pinned packs: rc 0 valid 1 placeholder 0 message ""}
+PASS P012  F3: same through host->path(BBF_ROOT_PACKAGES) = D:/a/_temp/pm root/main pm/packages: rc 0 placeholder 0, image identical 1
+PASS P013  F3 image check: PM-store render fdb66729d0911ad3 == development-layout render fdb66729d0911ad3 of the same canonical packages (C:/bb pm dev/packages/bb.director/0.5.2)
+PASS P014  wrong pinned identity with the same installed versions -> placeholders, never substituted (valid 0, placeholder 1)
+PASS P020  bb.director.gpu.r3d without bb.director -> -8 (BBF_E_DEPENDENCY)
+PASS P021  canonical asset archive with one flipped byte -> -5 (BBF_E_VERIFY), nothing active
+dir_pm: 17 PASS, 0 FAIL
+pm_exit=0

@@ -1,0 +1,27 @@
+CASE session.open_cafe                                PASS 0 issues
+CASE pick.objects_at_screen_centre                    PASS 3 objects picked
+CASE pick.empty_space_none                            PASS 
+CASE pick.out_of_bounds_none                          PASS 
+CASE edit.move_rotate_object                          PASS 
+CASE edit.redraw_reflects_move                        PASS 17.8 ms
+CASE edit.pick_follows_object                         PASS 
+CASE edit.reject_invalid_position                     PASS 
+CASE preview.vertical_1080x1920                       PASS 136.2 ms
+CASE edit.camera                                      PASS 
+CASE edit.camera_redraw                               PASS 
+CASE edit.camera_reject_degenerate                    PASS 
+CASE preview.landscape_1920x1080                      PASS 115.4 ms
+CASE edit.light_key_off                               PASS 
+CASE edit.light_redraw_darker                         PASS mean luma 159.0 -> 135.3
+CASE edit.light_reject_out_of_range                   PASS 
+CASE reload.reopen_committed                          PASS 
+CASE reload.revision_chain                            PASS rev 3 parent 2
+CASE reload.parameters_preserved                      PASS 
+CASE reload.identities_preserved                      PASS 
+CASE reload.render_identical                          PASS 9d0b8bae5a3eb815
+CASE reload.lights_reset_to_default_rig               PASS contract carries no lights
+CASE perf.viewport_measured                           PASS 1280x720 p50 13.5 ms p95 18.5 ms = 72.2 fps (target 30 fps: met; reported, not gated)
+CASE memory.edit_redraw_soak_200                      PASS RSS 118.8 -> 115.5 MB
+CASE idle.no_render_no_cpu                            PASS 0.00 ms CPU in 2 s idle
+SUMMARY dir_interact pass=25 fail=0
+exit=0

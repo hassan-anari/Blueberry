@@ -13,7 +13,9 @@ Role: F (Backend and Contracts). PR #22, branch `docs/backend-agent-contract-v1`
 | CP-4 | `917f55dc1a85cbbff82f57aeb2e32daa838bd078` | first review candidate | `contracts-v1` PASS; QA verdict **NO-GO (C1–C6)** |
 | QA | `273289c`, `7beed1909cfef34ef08b9fc03c6257edd3f7e6d3` | QA (E) handoff corrections and review evidence (`qa/contracts-v1-phase02.5/REVIEW.md`, `adversarial.py`, workflow `qa-contracts-v1-review`; CI 48216824766) | fast-forwarded into this branch **unchanged**: author, SHAs and files preserved |
 | CP-5 | remediation WIP (`[skip ci]`) | C1–C5 contract changes | local only |
-| CP-6 | final candidate = PR #22 head (exact SHA, CI links and counts in the PR description) | C1–C6 remediation, SPEC/README/register/handoff | `contracts-v1` on that SHA |
+| CP-6 | `80a892a18562c982403033d09fee195e1ebf945f` | accepted contract candidate: C1–C6 remediation, SPEC/README/register/handoff | `contracts-v1` 48220796417 (PR), 48220787452 (push) PASS 3849/0, 13 checks |
+| QA-Δ | `dfa04d5737372be02bf52099ea39904ac1ab5a92` | QA (E) delta review evidence (`REVIEW-DELTA.md`, `delta_80a892a.py` 66/66, `win_min_sizes.c`), QA CI 48222771769 success, verdict **GO**, C1–C6 closed | fast-forwarded unchanged |
+| CP-7 | closure docs commit (this file, PR description) | records GO and the enforcement gap; contract contents identical to `80a892a` | `contracts-v1` on the final head |
 
 Push method: Git Data API replay script (`ghpush.py`, kept outside the repository). It preserves commit SHAs. No commit was force-pushed, rewritten or discarded, and main was not changed.
 
@@ -133,9 +135,13 @@ Phase placement: Director/3D is **Phase 05**. Media, ASR, Subtitle and Render ar
 **Other owners:**
 - B owns Native UI.
 - D owns Packages & Recovery and is the single package-manager owner for N-12.
-- E owns Independent QA and verifies every workstream against `contracts-v1`, which stays a required check on every PR.
+- E owns Independent QA and verifies every workstream against `contracts-v1`, which runs on every PR. **Enforcement gap:** `main` has no branch protection or ruleset (verified 2026-12-09), so `contracts-v1` is not yet a *required* check. The owner must enable it before any Phase 03 implementation merges; this closure did not change repository settings.
 - F owns `contracts/**`, and changes there must be additive within v1.
 
 Phase 04 Agent starts once WS-1 is accepted, against the `agent.v1` envelope.
 
-**Next action:** an independent delta review of C1–C6 on the final candidate. It is not to be merged and not marked ready without owner instruction.
+## Phase 02.5 closure (2026-12-09)
+- **Verdict:** independent QA (E) **GO** on `80a892a` ([REVIEW-DELTA.md](../../qa/contracts-v1-phase02.5/REVIEW-DELTA.md); QA CI [48222771769](https://github.com/hassan-anari/Blueberry/actions/runs/48222771769)). C1–C6 are closed and there are no material contract blockers.
+- **Merge authority:** the owner authorised merging PR #22 by a normal, history-preserving merge commit (no squash and no rebase).
+- **Contract integrity:** `contracts/**`, `tools/contracts/**` and `contracts-v1.yml` on the merged head are byte-identical to `80a892a`. Only QA evidence and this closure text were added after it.
+- **Open gates:** required-check enforcement on `main` (see Other owners), the remaining implementation obligations above, and the open owner decisions. Phase 03 is assigned separately.

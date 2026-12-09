@@ -231,6 +231,23 @@ int main(void) {
     bbf_free(s);
     CHECK(bbf_net_authorized() == 0);
 
+    if (getenv("BB_E2E_UNTRUSTED_ORIGIN") && *getenv("BB_E2E_UNTRUSTED_ORIGIN")) {
+        /* R5 negative control (Windows TLS arrangement): the same backend behind a certificate NO trust anchor vouches
+         * for. Certificate validation is kept: the sign-in fails as offline/TLS, nothing is signed in, grant released. */
+        STEP("TLS negative control: an untrusted server certificate is refused by the real transport");
+        CHECK(bbf_settings_set(bbf_app__settings(g_app), "api.origin", getenv("BB_E2E_UNTRUSTED_ORIGIN"), &e) == BBF_OK);
+        CHECK(type_into(bb_t(g_sh, "acct.email"), "nobody@example.test"));
+        CHECK(type_into(bb_t(g_sh, "acct.password"), "x-password-x"));
+        CHECK(click("acct.sign_in"));
+        CHECK(wait_acct(BBF_ACCT_ERROR, 30000));
+        s = status();
+        printf("  untrusted: %s\n", s ? s : "(null)");
+        CHECK(has(s, "\"state\":\"error\"") && !has(s, "\"state\":\"signed_in\""));
+        bbf_free(s);
+        CHECK(bbf_settings_set(bbf_app__settings(g_app), "api.origin", origin, &e) == BBF_OK);
+        frames(3);
+    }
+
     STEP("create account through the UI (operator invitation), then the verification code from the mail");
     snprintf(inv, sizeof inv, "%s", H("invite %s", email));
     CHECK(inv[0] != 0);

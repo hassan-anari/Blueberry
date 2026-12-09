@@ -1,0 +1,32 @@
+{
+ "ort": {
+  "cycles": 100,
+  "baseline_private_mib": 0.68,
+  "after_cycle1_mib": 3.555,
+  "after_half_mib": 72.496,
+  "after_last_mib": 72.805,
+  "first_half_slope_kib_per_cycle": 1745.99,
+  "second_half_slope_kib_per_cycle": -69.06,
+  "second_half_growth_mib": 0.309,
+  "retained_vs_baseline_mib": 73.492,
+  "max_private_mib": 74.738,
+  "peak_ws_mib": 288.8,
+  "unload_refused_with_result_and_ok_after_release_every_cycle": true,
+  "classification": "STABLE RETENTION"
+ },
+ "tract": {
+  "cycles": 100,
+  "baseline_private_mib": 0.676,
+  "after_cycle1_mib": 4.734,
+  "after_half_mib": 84.742,
+  "after_last_mib": 100.48,
+  "first_half_slope_kib_per_cycle": 1515.89,
+  "second_half_slope_kib_per_cycle": 400.43,
+  "second_half_growth_mib": 15.738,
+  "retained_vs_baseline_mib": 97.342,
+  "max_private_mib": 100.48,
+  "peak_ws_mib": 373.6,
+  "unload_refused_with_result_and_ok_after_release_every_cycle": true,
+  "classification": "CONTINUING ACCUMULATION"
+ }
+}

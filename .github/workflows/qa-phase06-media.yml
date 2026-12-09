@@ -39,14 +39,15 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - build: remediated
+          # QA03: final G03 candidate (tested executable 63c6751) and, as negative control, the QA02-accepted build 6ebd275
+          - build: g03
+            author_run: "48328783730"
+            bundle_sha256: f688c30491e4028201b94e022d1b98c51dcd4e853adacd5fef52575b00a2816b
+            version: "1.0.2"
+          - build: g02
             author_run: "48259113470"
             bundle_sha256: 681d9259ecb072fc88a5229ec54cde5d1f9f8dd3e742add390df8afffa89f951
             version: "1.0.1"
-          - build: original
-            author_run: "48244650868"
-            bundle_sha256: 3004f9238d6862cb132be1bd0e1642e54c9253cdcd533e9462048ed9b98a2be1
-            version: "1.0.0"
     env:
       AUTHOR_RUN: ${{ matrix.author_run }}
       BUNDLE_SHA256: ${{ matrix.bundle_sha256 }}
@@ -154,6 +155,6 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
         with:
-          name: QA02-PH06-media-evidence-${{ matrix.build }}
+          name: QA03-PH06-media-evidence-${{ matrix.build }}
           path: qaev
           retention-days: 30

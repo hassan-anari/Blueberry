@@ -247,6 +247,69 @@ if ff("_ovA.mkv", ["-i", r10, "-af", "atrim=end=3,asetnsamples=n=480"] + pcm, Tr
         f.write("ffconcat version 1.0\nfile '%s'\nduration 2.8\nfile '%s'\n" % (ffA.replace("\\", "/"), ffB.replace("\\", "/")))
     ff("overlap_ramp.mkv", ["-f", "concat", "-safe", "0", "-i", lst, "-c", "copy"], True,
        "0.2 s overlap: media 2.8-3.0 s repeated (muxer clamps its packet times to 2.99 s), correct timestamps from 3.0 s")
+# ---- QA03 (N1) overlap fixtures (asetnsamples p=0: no zero padding of a segment's last frame, which would be real
+# container content and not part of the ramp): segments of ONE continuous source, each keeping its true timestamps; the concat
+# demuxer's per-file `duration` places segment k at its own start, so every overlap repeats real earlier audio (and the
+# muxer clamps repeated non-monotonic timestamps to the last one, like real remuxed recordings).
+def overlap_concat(name, src, segs, nsamp, note, container_args=(), samples=False):
+    """segs: (start, end) in seconds, or in 48 kHz samples with samples=True (then NUT intermediates, 1/48000 time base)"""
+    parts = []
+    ext = ".nut" if samples else ".mkv"
+    for k, (a, b) in enumerate(segs):
+        part = "_%s_%d%s" % (name.split(".")[0], k, ext)
+        if samples:
+            flt = ("atrim=start_sample=%d" % a) + ((":end_sample=%d" % b) if b is not None else "") + ",asetnsamples=n=%d:p=0" % nsamp
+        else:
+            flt = ("atrim=start=%r" % a) + ((":end=%r" % b) if b is not None else "") + ",asetnsamples=n=%d:p=0" % nsamp
+        if not ff(part, ["-i", src, "-af", flt] + pcm, True, "segment"):
+            return False
+        parts.append(os.path.join(OUT, part))
+    lst = os.path.join(OUT, "_%s.ffconcat" % name.split(".")[0])
+    with open(lst, "w") as f:
+        f.write("ffconcat version 1.0\n")
+        for k, part in enumerate(parts):
+            f.write("file '%s'\n" % part.replace("\\", "/"))
+            if k + 1 < len(segs):
+                d = segs[k + 1][0] - (segs[k][0] if k else 0)
+                f.write("duration %r\n" % (d / 48000.0 if samples else d))
+    ok = ff(name, ["-f", "concat", "-safe", "0", "-i", lst, "-c", "copy"] + list(container_args), True, note)
+    for part in parts:
+        try:
+            os.remove(part); man["fixtures"].pop(os.path.basename(part), None)
+        except OSError:
+            pass
+    return ok
+r10 = ramp_wav("_ramp10.wav", 10)
+r20 = ramp_wav("_ramp20.wav", 20)
+overlap_concat("ovpart_ramp.mkv", r10, [(0, 3.0), (2.995, None)], 480, "5 ms partial overlap, true timestamps")
+overlap_concat("ovmulti_ramp.mkv", r10, [(0, 3.0), (2.8, 6.0), (5.995, 8.0), (7.5, None)], 480,
+               "0.2 s repeated (clamped), 5 ms partial (true), 0.5 s repeated (clamped)")
+overlap_concat("ovodd_ramp.nut", r10, [(0, 144384), (144284, None)], 1024,
+               "1024-sample frames, 100-sample partial overlap, NUT 1/48000 time base", samples=True)
+# overlap at 2.9-3.0 s, then a 12 s gap 5-17 s (> 10 s: re-based discontinuity)
+if ff("_ovgA.mkv", ["-i", r20, "-af", "atrim=end=3,asetnsamples=n=480:p=0"] + pcm, True, "seg") and \
+   ff("_ovgB.mkv", ["-i", r20, "-af", "atrim=start=2.9,asetnsamples=n=480:p=0,aselect='not(between(t\\,5\\,16.9995))'"] + pcm, True, "seg"):
+    lst = os.path.join(OUT, "_ovg.ffconcat")
+    with open(lst, "w") as f:
+        f.write("ffconcat version 1.0\nfile '%s'\nduration 2.9\nfile '%s'\n" % (os.path.join(OUT, "_ovgA.mkv").replace("\\", "/"),
+                                                                              os.path.join(OUT, "_ovgB.mkv").replace("\\", "/")))
+    ff("ovgap_ramp.mkv", ["-f", "concat", "-safe", "0", "-i", lst, "-c", "copy"], True, "0.1 s overlap at 3 s, gap 5-17 s")
+for rate, nm in ((44100, "sine44"), (48000, "sine48")):
+    src = os.path.join(OUT, "_%s.wav" % nm)
+    subprocess.run([FF, "-v", "error", "-y", "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=%d:duration=10" % rate, "-c:a", "pcm_s16le", src], check=True)
+    ff("%s_clean.mkv" % nm, ["-i", src, "-af", "asetnsamples=n=%d:p=0" % (rate // 100)] + pcm, True, "clean reference")
+    if rate == 44100:
+        overlap_concat("ovsine44_clamped.mkv", src, [(0, 3.0), (2.8, None)], 441, "0.2 s repeated (clamped)")
+        overlap_concat("ovsine44_partial.mkv", src, [(0, 3.0), (2.995, None)], 441, "5 ms partial overlap")
+    else:
+        overlap_concat("ovsine48_multi.mkv", src, [(0, 3.0), (2.8, 6.0), (5.995, 8.0), (7.5, None)], 480, "three overlaps")
+    os.remove(src)
+for tmp in ["_ovgA.mkv", "_ovgB.mkv"] + [n for n in os.listdir(OUT) if n.endswith(".ffconcat")] + ["_ovA.mkv", "_ovB.mkv"]:
+    try:
+        os.remove(os.path.join(OUT, tmp)); man["fixtures"].pop(tmp, None)
+    except OSError:
+        pass
+
 for tmp in ("_ramp20.wav", "_ramp10.wav"):
     try:
         os.remove(os.path.join(OUT, tmp))

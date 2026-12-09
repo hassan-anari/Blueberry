@@ -94,6 +94,13 @@ summary["steps"]["delta"] = {"exit": rc if isinstance(rc, int) else str(rc), "ch
 for d in delta:
     print("delta", d["id"], d["result"], d["detail"][:300])
 
+# ------------------------------------------------------------------ QA03 N1 targeted checks (overlap identity, seeks, 16 kHz, cancel)
+rc, so, se, dt = child(["n1", MOD, RT, QFX], 1200)
+n1 = [json.loads(l) for l in so.splitlines() if l.strip().startswith("{")]
+summary["steps"]["n1"] = {"exit": rc if isinstance(rc, int) else str(rc), "checks": n1, "stderr": se.strip()[-300:]}
+for d in n1:
+    print("n1", d["id"], d["result"], d["detail"][:300])
+
 # ------------------------------------------------------------------ QA02 memory over repeated decode passes, per hw mode
 mem = []
 for f in ("cfr_1080p_h264.mp4",):

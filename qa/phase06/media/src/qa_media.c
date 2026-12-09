@@ -2139,6 +2139,283 @@ static int cmd_memprobe(const char *file, int passes) {
     return 0;
 }
 
+/* ==================================================================== QA03 N1 targeted checks (PH06-G-QA03)
+ * Index-ramp oracle as in QA02 (sample n of the clean ramp is at media time n / 48000 s). Every overlap fixture is
+ * built from the SAME continuous ramp, so the correct output is the clean ramp: every index exactly once, in order,
+ * at time == index, with silence only where a gap fixture removed samples. Checks print {"id","result","detail"}. */
+typedef struct id_scan {
+    int64_t delivered, silence, mismatch, first_mismatch, dup_or_back, missing, disc, buffers, end_time, first_time, last_idx;
+    int status;
+} id_scan;
+/* sequential native 48 kHz stereo s16 read with a given pull size; checks identity (index == time) and that the index
+ * sequence is exactly the clean ramp (no index skipped unless `gap_lo..gap_hi` removed it, none repeated) */
+static void id_scan_file(host *h, const char *p, uint32_t pull, int64_t gap_lo, int64_t gap_hi, id_scan *s) {
+    char err[256];
+    bbf_media_reader *r = NULL;
+    bbf_audio_format w = AF(48000, 2, BBF_SAMPLE_S16);
+    int64_t next = INT64_MIN, prev = -1;
+    memset(s, 0, sizeof *s);
+    s->first_mismatch = -1; s->first_time = INT64_MIN; s->last_idx = -1;
+    if ((s->status = h->t->open(h->m, p, 0, &r, err, sizeof err)) != 0) return;
+    for (;;) {
+        bbf_audio_buffer b;
+        const int16_t *x;
+        uint32_t i;
+        int rc = h->t->read_audio(r, &w, pull, &b);
+        if (rc) { s->status = rc == BBF_E_NOT_FOUND ? 0 : rc; break; }
+        x = (const int16_t *)b.planes[0];
+        if (s->first_time == INT64_MIN) s->first_time = b.time.pts;
+        if (next != INT64_MIN && b.time.pts != next) s->disc++;
+        for (i = 0; i < b.frames; i++) {
+            int64_t t = b.time.pts + i, n = (int64_t)(uint16_t)x[2 * i] | ((int64_t)(uint16_t)x[2 * i + 1] << 15);
+            if (x[2 * i] == 0 && x[2 * i + 1] == 0 && t != 0) { s->silence++; continue; }
+            if (n != t) { if (!s->mismatch) s->first_mismatch = t; s->mismatch++; }
+            if (n <= prev) s->dup_or_back++;
+            else if (n != prev + 1) {
+                int64_t lo = prev + 1;
+                if (!(lo >= gap_lo && n == gap_hi)) s->missing += n - lo;   /* the fixture's own gap is not "missing" */
+            }
+            prev = n;
+        }
+        s->delivered += b.frames;
+        s->buffers++;
+        next = b.time.pts + b.frames;
+        s->end_time = next;
+        b.release(&b);
+    }
+    s->last_idx = prev;
+    h->t->close(r);
+}
+static int id_ok(const id_scan *s, int64_t want_end, int64_t want_disc) {
+    return s->status == 0 && s->mismatch == 0 && s->dup_or_back == 0 && s->missing == 0 && s->silence == 0 && s->first_time == 0 &&
+           s->end_time == want_end && s->last_idx == want_end - 1 && s->disc == want_disc;
+}
+static void id_note(const char *f, uint32_t pull, const id_scan *s) {
+    dnote("%s pull %u: %lld samples/%lld buffers, index!=time %lld (first %lld), repeated %lld, missing %lld, silence %lld, disc %lld, "
+          "end time %lld, last index %lld, status %d", f, pull, (long long)s->delivered, (long long)s->buffers, (long long)s->mismatch,
+          (long long)s->first_mismatch, (long long)s->dup_or_back, (long long)s->missing, (long long)s->silence, (long long)s->disc,
+          (long long)s->end_time, (long long)s->last_idx, s->status);
+}
+/* DB1: identity for every overlap fixture and every pull size */
+static void n1_identity(host *h, const char *qfx) {
+    static const struct { const char *f; int64_t end, glo, ghi, disc; } fx[] = {
+        { "overlap_ramp.mkv", 480000, -1, -1, 0 },      /* QA02 DA4 fixture: 0.2 s repeated, clamped to 2.99 s */
+        { "ovpart_ramp.mkv", 480000, -1, -1, 0 },       /* 5 ms partial overlap, true timestamps */
+        { "ovmulti_ramp.mkv", 480000, -1, -1, 0 },      /* 0.2 s clamped + 5 ms partial + 0.5 s clamped */
+        { "ovodd_ramp.nut", 480000, -1, -1, 0 },        /* 1024-sample frames, 100-sample partial overlap, 1/48000 tb */
+        { "ovgap_ramp.mkv", 960000, 240000, 816000, 1 } /* 0.1 s overlap at 3 s then a 12 s gap 5-17 s */
+    };
+    static const uint32_t pulls[] = { 1, 7, 333, 4800, 480000 };
+    size_t i, k;
+    int bad = 0, any = 0;
+    for (i = 0; i < sizeof fx / sizeof *fx; i++) {
+        char p[1200];
+        snprintf(p, sizeof p, "%s/%s", qfx, fx[i].f);
+        if (!qa_file_exists(p)) { dnote("%s missing", fx[i].f); bad = 1; continue; }   /* missing fixture is a FAIL, never NOT_RUN */
+        any = 1;
+        for (k = 0; k < sizeof pulls / sizeof *pulls; k++) {
+            id_scan s;
+            int ok;
+            if (pulls[k] == 1 && i > 0) continue;   /* pull 1 only on the first fixture (480000 calls) */
+            id_scan_file(h, p, pulls[k], fx[i].glo, fx[i].ghi, &s);
+            ok = id_ok(&s, fx[i].end, fx[i].disc);
+            if (fx[i].glo >= 0) ok = ok && s.delivered == fx[i].end - (fx[i].ghi - fx[i].glo);
+            if (!ok || k == 3) id_note(fx[i].f, pulls[k], &s);
+            if (!ok) bad = 1;
+        }
+    }
+    demit("DB1", !any ? "FAIL" : bad ? "FAIL" : "PASS");
+}
+/* DB2: exact and rational seeks around every overlap boundary */
+static void n1_seeks(host *h, const char *qfx) {
+    static const struct { int64_t pts; int num, den; } ts[] = {
+        { 2790, 1, 1000 }, { 2800, 1, 1000 }, { 2950, 1, 1000 }, { 2995, 1, 1000 }, { 143999, 1, 48000 }, { 144000, 1, 48000 },
+        { 144001, 1, 48000 }, { 3005, 1, 1000 }, { 5990, 1, 1000 }, { 5995, 1, 1000 }, { 287761, 1, 48000 }, { 6, 1, 1 },
+        { 7490, 1, 1000 }, { 15, 1, 2 }, { 22501, 1, 3000 }, { 8, 1, 1 }, { 29, 1, 3 }, { 9999, 1, 1000 }, { 479999, 1, 48000 } };
+    static const char *files[] = { "ovmulti_ramp.mkv", "overlap_ramp.mkv", "ovpart_ramp.mkv", "ovodd_ramp.nut" };
+    size_t i, k;
+    int bad = 0, n = 0, any = 0;
+    for (k = 0; k < sizeof files / sizeof *files; k++) {
+        char p[1200];
+        snprintf(p, sizeof p, "%s/%s", qfx, files[k]);
+        if (!qa_file_exists(p)) { dnote("%s missing", files[k]); bad = 1; continue; }
+        any = 1;
+        for (i = 0; i < sizeof ts / sizeof *ts; i++) {
+            int64_t want = ts[i].pts * 48000 * ts[i].num / ts[i].den, t0 = -1, n0 = -1;
+            char err[256];
+            bbf_media_reader *r = NULL;
+            bbf_audio_format w = AF(48000, 2, BBF_SAMPLE_S16);
+            bbf_audio_buffer b;
+            int rc = h->t->open(h->m, p, 0, &r, err, sizeof err);
+            int contig = 1;
+            if (!rc && (rc = h->t->seek(r, TM(ts[i].pts, ts[i].num, ts[i].den))) == 0) {
+                /* first buffer: identity of its first sample, then 2 more pulls must continue the ramp */
+                int j;
+                int64_t expect_idx = -1;
+                for (j = 0; j < 3 && rc == 0; j++) {
+                    if ((rc = h->t->read_audio(r, &w, 2400, &b)) != 0) { if (rc == BBF_E_NOT_FOUND && j > 0) rc = 0; break; }
+                    {
+                        const int16_t *x = (const int16_t *)b.planes[0];
+                        uint32_t q;
+                        if (j == 0) { t0 = b.time.pts; n0 = (int64_t)(uint16_t)x[0] | ((int64_t)(uint16_t)x[1] << 15); expect_idx = n0; }
+                        for (q = 0; q < b.frames; q++) {
+                            int64_t m = (int64_t)(uint16_t)x[2 * q] | ((int64_t)(uint16_t)x[2 * q + 1] << 15);
+                            if (m != expect_idx || m != b.time.pts + q) contig = 0;
+                            expect_idx++;
+                        }
+                    }
+                    b.release(&b);
+                }
+            }
+            if (r) h->t->close(r);
+            n++;
+            if (rc == BBF_E_NOT_FOUND && strstr(files[k], ".nut") && want >= 479132) {
+                /* O2 (pre-existing, not N1): the NUT demuxer reports the duration up to the LAST PACKET'S START (9.9819 s);
+                 * the reader treats a seek at or past the reported duration as end of stream */
+                dnote("OBS-O2 %s seek {%lld,%d/%d}: end of stream (container duration ends at the last packet's start)", files[k],
+                      (long long)ts[i].pts, ts[i].num, ts[i].den);
+                n--;
+                continue;
+            }
+            if (rc || t0 != want || n0 != want || !contig) {
+                bad = 1;
+                dnote("%s seek {%lld,%d/%d}: time %lld index %lld (want %lld)%s rc %d", files[k], (long long)ts[i].pts, ts[i].num, ts[i].den,
+                      (long long)t0, (long long)n0, (long long)want, contig ? "" : " NOT CONTIGUOUS", rc);
+            }
+        }
+    }
+    if (!bad) dnote("%d exact seeks (19 targets x 4 overlap fixtures less O2 cases; ms, sample, 1/3, 1/2, 1/3000 units): first sample == floor(t*48000) == time, next 7200 samples contiguous", n);
+    demit("DB2", !any ? "FAIL" : bad ? "FAIL" : "PASS");
+}
+/* DB3: 16 kHz mono f32 (resampled) output of sine fixtures with overlaps vs the clean sine, sample by sample */
+static int read16(host *h, const char *p, float **out, int64_t *n, int64_t *t0, int64_t *disc) {
+    char err[256];
+    bbf_media_reader *r = NULL;
+    bbf_audio_format w = AF(16000, 1, BBF_SAMPLE_F32);
+    int64_t cap = 0, next = INT64_MIN;
+    int rc = h->t->open(h->m, p, 0, &r, err, sizeof err);
+    *out = NULL; *n = 0; *t0 = -1; *disc = 0;
+    if (rc) return rc;
+    for (;;) {
+        bbf_audio_buffer b;
+        if ((rc = h->t->read_audio(r, &w, 4000, &b)) != 0) break;
+        if (*t0 < 0) *t0 = b.time.pts;
+        if (next != INT64_MIN && b.time.pts != next) (*disc)++;
+        if (*n + b.frames > cap) { cap = (*n + b.frames) * 2; *out = (float *)realloc(*out, (size_t)cap * sizeof(float)); }
+        memcpy(*out + *n, b.planes[0], b.frames * sizeof(float));
+        *n += b.frames;
+        next = b.time.pts + b.frames;
+        b.release(&b);
+    }
+    h->t->close(r);
+    return rc == BBF_E_NOT_FOUND ? 0 : rc;
+}
+static void n1_resample(host *h, const char *qfx) {
+    static const struct { const char *ov, *ref; double splices[3]; } fx[] = {
+        /* restart points of the resampler = where the engine resumes after the repeated span (media time already
+         * delivered when the overlapping frame arrives): 3.0 s; 3.0 s (partial overlap from 2.995 s); 3.0, 6.0, 8.0 s */
+        { "ovsine44_clamped.mkv", "sine44_clean.mkv", { 3.0, -1, -1 } },
+        { "ovsine44_partial.mkv", "sine44_clean.mkv", { 3.0, -1, -1 } },
+        { "ovsine48_multi.mkv", "sine48_clean.mkv", { 3.0, 6.0, 8.0 } } };
+    size_t i;
+    int bad = 0, any = 0;
+    for (i = 0; i < sizeof fx / sizeof *fx; i++) {
+        char p[1200], q[1200];
+        float *a = NULL, *b = NULL;
+        int64_t na, nb, ta, tb, da, db, j, far_n = 0, near_n = 0;
+        double far_max = 0, near_max = 0;
+        int64_t far_at = -1;
+        snprintf(p, sizeof p, "%s/%s", qfx, fx[i].ov);
+        snprintf(q, sizeof q, "%s/%s", qfx, fx[i].ref);
+        if (!qa_file_exists(p) || !qa_file_exists(q)) { dnote("%s/%s missing", fx[i].ov, fx[i].ref); bad = 1; continue; }
+        any = 1;
+        if (read16(h, p, &a, &na, &ta, &da) || read16(h, q, &b, &nb, &tb, &db)) { dnote("%s read failed", fx[i].ov); bad = 1; free(a); free(b); continue; }
+        for (j = 0; j < na && j < nb; j++) {
+            double d = fabs((double)a[j] - b[j]);
+            int near = 0, s;
+            for (s = 0; s < 3; s++) if (fx[i].splices[s] >= 0 && llabs(j - (int64_t)(fx[i].splices[s] * 16000)) <= 64) near = 1;   /* 4 ms */
+            if (near) { near_n++; if (d > near_max) near_max = d; } else { far_n++; if (d > far_max) { far_max = d; far_at = j; } }
+        }
+        dnote("%s vs %s at 16 kHz: frames %lld/%lld, start %lld/%lld, disc %lld/%lld, max |diff| %.2e outside +-4 ms of the splices "
+              "(%lld samples, worst at %lld), %.2e within (resampler restart transient)", fx[i].ov, fx[i].ref, (long long)na, (long long)nb,
+              (long long)ta, (long long)tb, (long long)da, (long long)db, far_max, (long long)far_n, (long long)far_at, near_max, (long long)near_n);
+        if (na != nb || ta != tb || da != 0 || far_max > 1e-3 || near_max > 0.05) bad = 1;
+        free(a); free(b);
+    }
+    demit("DB3", !any ? "FAIL" : bad ? "FAIL" : "PASS");
+}
+/* DB4: audio cancellation while reading an overlap fixture in 1-frame pulls (overlap path hot) */
+typedef struct acw { host *h; const char *file; volatile int started, done; int status; double t_end; long iters; } acw;
+static void acancel_worker(void *p) {
+    acw *c = (acw *)p;
+    char err[256];
+    bbf_media_reader *r = NULL;
+    bbf_audio_format w = AF(16000, 1, BBF_SAMPLE_F32);
+    int rc = c->h->t->open(c->h->m, c->file, 0, &r, err, sizeof err);
+    if (rc) { c->status = rc; c->t_end = qa_now_ms(); c->done = 1; return; }
+    c->started = 1;
+    for (;;) {
+        bbf_audio_buffer b;
+        rc = c->h->t->read_audio(r, &w, 1, &b);
+        if (rc == BBF_E_NOT_FOUND) { rc = c->h->t->seek(r, TM(0, 1, 1)); if (rc) break; continue; }
+        if (rc) break;
+        b.release(&b);
+        c->iters++;
+    }
+    c->status = rc; c->t_end = qa_now_ms();
+    c->h->t->close(r);
+    c->done = 1;
+}
+static void n1_cancel(host *h, const char *qfx) {
+    static const int delays[] = { 0, 3, 17, 60, 150 };
+    char p[1200];
+    size_t i;
+    int bad = 0;
+    snprintf(p, sizeof p, "%s/ovmulti_ramp.mkv", qfx);
+    if (!qa_file_exists(p)) { dnote("ovmulti_ramp.mkv missing"); demit("DB4", "FAIL"); return; }
+    for (i = 0; i < sizeof delays / sizeof *delays; i++) {
+        acw c;
+        qa_thread *th;
+        double tc;
+        int k, aw;
+        memset(&c, 0, sizeof c);
+        c.h = h; c.file = p;
+        th = qa_thread_start(acancel_worker, &c);
+        for (k = 0; k < 400 && !c.started && !c.done; k++) qa_sleep_ms(5);
+        qa_sleep_ms(delays[i]);
+        tc = qa_now_ms();
+        h->d->cancel_all(h->m);
+        for (k = 0; k < 300 && !c.done; k++) qa_sleep_ms(10);
+        if (!c.done) { dnote("delay %d: HANG (active_work %d)", delays[i], h->d->active_work(h->m)); demit("DB4", "FAIL"); fflush(stdout); _Exit(3); }
+        qa_thread_join(th);
+        aw = h->d->active_work(h->m);
+        dnote("delay %d: status %d after %ld pulls, latency %.1f ms, active_work %d", delays[i], c.status, c.iters, c.t_end - tc, aw);
+        if (c.status != BBF_CANCELLED || c.t_end - tc > 250 || aw != 0) bad = 1;
+    }
+    {   /* a reader opened after the cancellations works and is still exact */
+        id_scan s;
+        id_scan_file(h, p, 4800, -1, -1, &s);
+        if (!id_ok(&s, 480000, 0)) { bad = 1; id_note("after cancel: ovmulti_ramp.mkv", 4800, &s); }
+        else dnote("reader opened afterwards: identity exact over 480000 samples");
+    }
+    demit("DB4", bad ? "FAIL" : "PASS");
+}
+static int cmd_n1(const char *qfx) {
+    host h;
+    char err[512];
+    int rc, aw, u;
+    if ((rc = host_load(&h, err, sizeof err))) { printf("{\"id\":\"load\",\"result\":\"FAIL\",\"detail\":\"%d\"}\n", rc); return 2; }
+    n1_identity(&h, qfx);
+    n1_seeks(&h, qfx);
+    n1_resample(&h, qfx);
+    n1_cancel(&h, qfx);
+    aw = h.d->active_work(h.m);
+    u = host_unload(&h);
+    g_dl = 0; dnote("active_work %d, unload %d", aw, u);
+    demit("DB0", aw == 0 && u == 0 ? "PASS" : "FAIL");
+    return g_dfail ? 1 : 0;
+}
+
 int main(int argc, char **argv) {
     g_logmx = qa_mutex_new();
     g_only = getenv("QA_ONLY");
@@ -2154,6 +2431,7 @@ int main(int argc, char **argv) {
     if (!strcmp(argv[1], "reload") && argc >= 7) return cmd_reload(argv[4], atoi(argv[5]), argv[6]);
     if (!strcmp(argv[1], "perf") && argc >= 5) return cmd_perf(argv[4]);
     if (!strcmp(argv[1], "cancel_read") && argc >= 7) return cmd_vcancel(argv[4], 0, atoi(argv[5]), atoi(argv[6]));
+    if (!strcmp(argv[1], "n1") && argc >= 5) return cmd_n1(argv[4]);
     if (!strcmp(argv[1], "delta") && argc >= 6) return cmd_delta(argv[4], argv[5]);
     if (!strcmp(argv[1], "memprobe") && argc >= 6) return cmd_memprobe(argv[4], atoi(argv[5]));
     if (!strcmp(argv[1], "cancel_seek") && argc >= 7) return cmd_vcancel(argv[4], 1, atoi(argv[5]), atoi(argv[6]));

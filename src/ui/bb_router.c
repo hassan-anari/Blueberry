@@ -8,7 +8,10 @@
 #include <stdio.h>
 #include <string.h>
 
-static const char *const k_available[] = { "HOME-01", "SET-01", "SET-02", "SET-05", "OV-02", "OV-03", "OV-05" };
+/* Phase 03: AUTH-01 (account), AUTH-02 (recovery / session) and AUTH-03 (workspace chooser) are real pages that state
+ * honestly which services this build has (bb_shell_workspace.c), like Packages and Updates */
+static const char *const k_available[] = { "HOME-01", "SET-01", "SET-02", "SET-05", "OV-02", "OV-03", "OV-05",
+                                           "AUTH-01", "AUTH-02", "AUTH-03" };
 
 const char *bb_router_id(int i) {
     if (i >= 0 && i < BB_SCREEN_COUNT) return bb_gen_screens[i].id;
@@ -165,6 +168,24 @@ int bb_router_back(bb_router *r) {
     r->pos--;
     r->open_overlays = 0;
     return 1;
+}
+
+/* Phase 03 workspace / brand switch: history entries that carry entity parameters belong to the previous workspace or
+ * brand, so Back/Forward can never reach them (no cross-brand leakage through history). Entries without parameters
+ * (module roots, settings) stay. The current entry is kept or replaced by keep (already matched by the caller). */
+int bb_router_drop_scoped(bb_router *r, const bb_location *keep) {
+    int i, n = 0, pos = 0, removed = 0;
+    if (!r || !keep) return 0;
+    for (i = 0; i < r->count; i++) {
+        if (i == r->pos) { r->hist[n] = *keep; pos = n++; continue; }
+        if (r->hist[i].nparams > 0) { removed++; continue; }
+        if (n != i) r->hist[n] = r->hist[i];
+        n++;
+    }
+    r->count = n;
+    r->pos = pos;
+    r->open_overlays = 0;
+    return removed;
 }
 
 int bb_router_forward(bb_router *r) {

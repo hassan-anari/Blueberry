@@ -205,6 +205,17 @@ cui_rect bb_overlay_panel_rect(bb_shell *sh);
 int bb_overlay_tab(bb_shell *sh);
 int bb_overlay_open(bb_shell *sh);
 cui_rect bb_overlay_panel_rect(bb_shell *sh);
+/* Phase 03 workspace / brand / account (bb_shell_workspace.c) */
+void bb_view_workspaces(bb_shell *sh);      /* AUTH-03 */
+void bb_view_account(bb_shell *sh);         /* AUTH-01 */
+void bb_view_recovery(bb_shell *sh);        /* AUTH-02 */
+void bb_ws_sidebar(bb_shell *sh, int collapsed);   /* shell identity + switcher entry */
+void bb_ws_overlay(bb_shell *sh);           /* switch confirmation (overlay pass) */
+int bb_ws_request_switch(bb_shell *sh, const char *ws_id, const char *brand_id);   /* BBF_OK switched; BUSY asked */
+unsigned bb_ws_switch_count(bb_shell *sh);
+int bb_ws_confirm_open(bb_shell *sh);
+int bb_ws_busy(bb_shell *sh);               /* UI work in flight (package operations, active jobs) */
+int bb_ws_dirty(bb_shell *sh);              /* drafts in the workspace / account forms */
 /* F-22 local-path guidance; returns 1 when "Try again" was pressed (the caller classifies again) */
 int bb_path_guidance(bb_shell *sh, int verdict);
 #endif

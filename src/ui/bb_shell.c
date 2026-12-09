@@ -385,16 +385,9 @@ static void sidebar(bb_shell *sh) {
             }
         }
         cui_spacer(ui);
-        /* workspace switch shell: local-only, truthful */
-        if (!collapsed) {
-            cui_row(ui, .gap = 10, .pad = 10, .border = 1, .border_color = bb_c(sh, BB_ROLE_BORDER), .radius = 10, .width = CUI_FILL) {
-                bb_icon(sh, "hard-drive", 18, bb_c(sh, BB_ROLE_TEXT_SECONDARY));
-                cui_column(ui, .gap = 0, .width = CUI_FILL) {
-                    cui_text(ui, bb_t(sh, "shell.workspace"), .size = 12, .color = bb_c(sh, BB_ROLE_TEXT_MUTED));
-                    cui_text(ui, bb_t(sh, "shell.local_workspace"), .font = sh->f_medium, .size = 13, .color = bb_c(sh, BB_ROLE_TEXT), .nowrap = true);
-                }
-            }
-        }
+        /* Phase 03: the open workspace and brand (real identity from the live context), local/online and sync state;
+         * the switcher opens AUTH-03 */
+        bb_ws_sidebar(sh, collapsed);
     }
     cui_box(ui, .width = CUI_PX(1), .height = CUI_FILL, .bg = bb_c(sh, BB_ROLE_BORDER)) {}
 }
@@ -539,6 +532,9 @@ static void content(bb_shell *sh) {
                    .opacity = v < 1.0f ? (v > 0.001f ? v : 0.001f) : 0.0f) {
             if (i == BB_ROUTE_LIB_INDEX) bb_view_showcase(sh);
             else if (sh->st->router.state[i] == BBF_ROUTE_AVAILABLE && !strcmp(bb_router_id(i), "HOME-01")) bb_view_home(sh);
+            else if (sh->st->router.state[i] == BBF_ROUTE_AVAILABLE && !strcmp(bb_router_id(i), "AUTH-03")) bb_view_workspaces(sh);
+            else if (sh->st->router.state[i] == BBF_ROUTE_AVAILABLE && !strcmp(bb_router_id(i), "AUTH-01")) bb_view_account(sh);
+            else if (sh->st->router.state[i] == BBF_ROUTE_AVAILABLE && !strcmp(bb_router_id(i), "AUTH-02")) bb_view_recovery(sh);
             else if (sh->st->router.state[i] == BBF_ROUTE_AVAILABLE && !strncmp(bb_router_id(i), "SET-0", 5)) bb_view_settings(sh);
             else if (i < BB_SCREEN_COUNT && !strcmp(bb_gen_screens[i].module, "Settings")) bb_view_settings(sh);   /* rail + placeholder */
             else bb_view_placeholder(sh, i);
@@ -660,6 +656,7 @@ static void frame(bb_shell *sh) {
     cui_box_end(ui);
     overlays(sh);
     bb_ov05(sh);                  /* OV-05 resource install (only when opened) */
+    bb_ws_overlay(sh);            /* workspace / brand switch confirmation (only when asked) */
     bb_ops_poll(sh);              /* service jobs: completion, deadlines, end of network grants */
     bb_overlay_check_route(sh);   /* any navigation this frame (sidebar, tabs, Alt+arrows, palette) closes OV-03 */
     if (sh->st->settings_status == BBF_OK) bb_ui_state_save_ui(sh->st, "ui.route");   /* writes only on change */

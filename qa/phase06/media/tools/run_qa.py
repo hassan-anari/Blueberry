@@ -61,7 +61,7 @@ print("suite exit", rc, res.get("summary") if isinstance(res, dict) else res)
 cancel = []
 v1080 = os.path.join(BFX, "cfr_1080p_h264.mp4")
 vlong = os.path.join(BFX, "long_video_h264.mp4")
-delays = [40, 120, 260, 530] if not QUICK else [120]
+delays = [0, 5, 15, 40, 120, 260, 530] if not QUICK else [120]   # QA02: 0-15 ms hit the threaded re-open (R4) window
 for mode, f in (("cancel_read", v1080), ("cancel_seek", vlong)):
     if not os.path.exists(f):
         cancel.append({"mode": mode, "result": "not_run", "why": "fixture missing"})
@@ -86,6 +86,29 @@ for mode, f in (("cancel_read", v1080), ("cancel_seek", vlong)):
             print("cancel", e)
 summary["steps"]["cancel"] = {"runs": cancel,
                               "counts": {k: sum(1 for c in cancel if c.get("outcome") == k) for k in ("ok", "bad", "hang", "crash", "timeout")}}
+
+# ------------------------------------------------------------------ QA02 delta checks (timeline, rational seek, shuffled seeks)
+rc, so, se, dt = child(["delta", MOD, RT, QFX, BFX], 900)
+delta = [json.loads(l) for l in so.splitlines() if l.strip().startswith("{")]
+summary["steps"]["delta"] = {"exit": rc if isinstance(rc, int) else str(rc), "checks": delta, "stderr": se.strip()[-300:]}
+for d in delta:
+    print("delta", d["id"], d["result"], d["detail"][:300])
+
+# ------------------------------------------------------------------ QA02 memory over repeated decode passes, per hw mode
+mem = []
+for f in ("cfr_1080p_h264.mp4",):
+    p = os.path.join(BFX, f)
+    if not os.path.exists(p):
+        continue
+    for mode in ("auto", "off"):
+        env = dict(ENV)
+        env["BBF_MEDIA_HWDEC"] = mode
+        rc, so, se, dt = child(["memprobe", MOD, RT, p, "6" if QUICK else "15"], 900, env)
+        j = last_json(so) or {"exit": rc, "stderr": se[-200:]}
+        j.update({"file": f, "mode": mode})
+        mem.append(j)
+        print("memprobe", {k: j.get(k) for k in ("mode", "base_ws_kib", "during_max_ws_kib", "peak_ws_kib", "private_slope_kib_per_pass", "ws_kib")})
+summary["steps"]["memprobe"] = mem
 
 # ------------------------------------------------------------------ perf (hardware decode modes)
 perf = []

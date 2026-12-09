@@ -133,10 +133,19 @@ def ff_try(name, variants, note):
 if HEVC == "libkvazaar":
     kv = lambda prm, size="160x120": lav + [luma.replace("160x120", size)] + ["-c:v", "libkvazaar", "-kvazaar-params", prm, "-pix_fmt", "yuv420p", "-tag:v", "hvc1", "-an"]
     base = "threads=0,owf=0,preset=ultrafast"
-    ff_try("luma_hevc.mp4", [kv(base + ",qp=8,period=24"), kv(base + ",period=24"), kv(base), kv(base, "320x240")], "HEVC low delay")
+    # QA02: the author's adaptation A3 adopted after independent assessment: kvazaar's cpuid=0 (no SIMD) variants appended
+    # AFTER the original variants (BtbN kvazaar crashes in AVX2 paths on Intel runners); stream properties re-verified by
+    # tools/fixture_oracle.py (frame oracle + reordering/leading-picture structure) on every run.
+    ff_try("luma_hevc.mp4", [kv(base + ",qp=8,period=24"), kv(base + ",period=24"), kv(base), kv(base, "320x240")]
+           + [kv("cpuid=0," + base + ",qp=8,period=24"), kv("cpuid=0," + base)], "HEVC low delay")
     # random-access GOP (reordering, leading pictures): kvazaar is the only reordering encoder in the LGPL generator
     ff_try("luma_hevc_ra.mp4", [kv(base + ",qp=8,gop=8,period=24,open-gop=1"), kv(base + ",gop=8,period=24"), kv(base + ",gop=8"),
-                                kv(base + ",gop=8", "320x240")], "HEVC random access GOP 8")
+                                kv(base + ",gop=8", "320x240")]
+           + [kv("cpuid=0," + base + ",qp=8,gop=8,period=24,open-gop=1"), kv("cpuid=0," + base + ",gop=8,period=24")],
+           "HEVC random access GOP 8")
+    # QA02 A3 controls: the same random-access parameter set forced with SIMD (as in variant 0) and without (cpuid=0)
+    ff("luma_hevc_ra_simd.mp4", kv(base + ",qp=8,gop=8,period=24,open-gop=1"), True, "HEVC RA, kvazaar SIMD (variant 0 forced)")
+    ff("luma_hevc_ra_nosimd.mp4", kv("cpuid=0," + base + ",qp=8,gop=8,period=24,open-gop=1"), True, "HEVC RA, kvazaar cpuid=0 (A3 variant forced)")
 elif HEVC:
     ff("luma_hevc.mp4", lav + [luma] + hevc(25) + ["-an"], True)
 vfr_expr = "if(lt(N\\,20)\\,40*N\\,if(lt(N\\,30)\\,800+120*(N-20)\\,2000+40*(N-30)))"
@@ -209,5 +218,40 @@ rnd = random.Random(0x5EED)
 put("garbage.bin", bytes(rnd.randrange(256) for _ in range(65536)), "random bytes")
 put("empty.mp4", b"", "zero bytes")
 put("text.txt", b"hello, this is not media\n" * 40, "text")
+# ---- QA02 timeline fixtures: 48 kHz stereo s16 index ramp (L = n & 0x7FFF, R = n >> 15), sample n at media time n/48000 s
+import array
+def ramp_wav(name, secs):
+    a = array.array("h")
+    for n in range(48000 * secs):
+        a.append(n & 0x7FFF); a.append(n >> 15)
+    if sys.byteorder != "little":
+        a.byteswap()
+    data = a.tobytes()
+    fmtck = struct.pack("<HHIIHH", 1, 2, 48000, 48000 * 4, 4, 16)
+    body = b"WAVE" + b"fmt " + struct.pack("<I", len(fmtck)) + fmtck + b"data" + struct.pack("<I", len(data)) + data
+    with open(os.path.join(OUT, name), "wb") as f:
+        f.write(b"RIFF" + struct.pack("<I", len(body)) + body)
+    return os.path.join(OUT, name)
+r20 = ramp_wav("_ramp20.wav", 20)
+r10 = ramp_wav("_ramp10.wav", 10)
+pcm = ["-c:a", "pcm_s16le"]
+ff("gapramp_12s.mkv", ["-i", r20, "-af", "asetnsamples=n=480,aselect='not(between(t\\,4\\,15.9995))'"] + pcm, True, "ramp 20 s, gap 4-16 s")
+ff("gapramp_5s.mkv", ["-i", r10, "-af", "asetnsamples=n=480,aselect='not(between(t\\,4\\,8.9995))'"] + pcm, True, "ramp 10 s, gap 4-9 s")
+ff("gapramp_jitter.mkv", ["-i", r10, "-af", "asetnsamples=n=48,aselect='not(between(mod(n\\,250)\\,247\\,249))'"] + pcm, True,
+   "ramp 10 s, 3 ms removed after every 247 ms (1 ms frames)")
+ffA, ffB = os.path.join(OUT, "_ovA.mkv"), os.path.join(OUT, "_ovB.mkv")
+if ff("_ovA.mkv", ["-i", r10, "-af", "atrim=end=3,asetnsamples=n=480"] + pcm, True, "overlap part A 0-3 s") and \
+   ff("_ovB.mkv", ["-i", r10, "-af", "atrim=start=2.8,asetnsamples=n=480"] + pcm, True, "overlap part B 2.8-10 s (pts kept)"):
+    lst = os.path.join(OUT, "_ov.ffconcat")
+    with open(lst, "w") as f:
+        f.write("ffconcat version 1.0\nfile '%s'\nduration 2.8\nfile '%s'\n" % (ffA.replace("\\", "/"), ffB.replace("\\", "/")))
+    ff("overlap_ramp.mkv", ["-f", "concat", "-safe", "0", "-i", lst, "-c", "copy"], True,
+       "0.2 s overlap: media 2.8-3.0 s repeated (muxer clamps its packet times to 2.99 s), correct timestamps from 3.0 s")
+for tmp in ("_ramp20.wav", "_ramp10.wav"):
+    try:
+        os.remove(os.path.join(OUT, tmp))
+    except OSError:
+        pass
+
 json.dump(man, open(os.path.join(OUT, "qa_fixtures.json"), "w", encoding="utf-8"), indent=1, ensure_ascii=False)
 print("skipped:", man["skipped"])

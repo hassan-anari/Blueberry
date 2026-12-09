@@ -22,6 +22,7 @@ double qa_now_ms(void);
 void qa_sleep_ms(int ms);
 int64_t qa_private_bytes(void);      /* process private bytes (Windows) / VmRSS (POSIX, approximation) */
 int64_t qa_peak_ws(void);
+int64_t qa_ws(void);                 /* current working set */
 void qa_heap_trim(void);
 
 typedef struct qa_thread qa_thread;

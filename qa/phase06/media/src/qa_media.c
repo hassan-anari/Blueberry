@@ -249,7 +249,10 @@ static int q_abi(test_ctx *t) {
     if (!d) { qa_lib_unload(l); return 1; }
     CHECK(t, d->size >= BBF_MODULE_DESC_MIN_SIZE, "desc size %u < %u", d->size, (unsigned)BBF_MODULE_DESC_MIN_SIZE);
     CHECK(t, d->id && !strcmp(d->id, "bb.media"), "id %s", d->id ? d->id : "(null)");
-    CHECK(t, d->version && !strcmp(d->version, "1.0.0"), "version");
+    {   /* QA02: expected module version comes from the package manifest of the build under test (QA_EXPECT_VERSION) */
+        const char *ev = getenv("QA_EXPECT_VERSION");
+        CHECK(t, ev && d->version && !strcmp(d->version, ev), "version %s (expected %s)", d->version ? d->version : "(null)", ev ? ev : "(QA_EXPECT_VERSION unset)");
+    }
     CHECK(t, d->core_api_min == 1 && d->core_api_max == 1, "core api range %u..%u", d->core_api_min, d->core_api_max);
     CHECK(t, d->provides && !strcmp(d->provides, "media@1"), "provides '%s'", d->provides ? d->provides : "(null)");
     CHECK(t, d->requires_caps && !d->requires_caps[0], "requires_caps not empty");
@@ -1753,9 +1756,15 @@ static int cmd_vcancel(const char *file, int seekmode, int fmt, int delay) {
         _Exit(3);   /* the worker never returns: the reader cannot be closed or the module unloaded */
     }
     qa_thread_join(th);
-    printf("{\"mode\":\"%s\",\"fmt\":%d,\"delay\":%d,\"result\":\"%s\",\"status\":%d,\"latency_ms\":%.1f,\"iters\":%ld,\"active_work_after\":%d,\"unload\":%d}\n",
-           seekmode ? "seek" : "read", fmt, delay, c.status == BBF_CANCELLED && c.t_end - tc <= 250 ? "ok" : "bad", c.status, c.t_end - tc, c.iters,
-           h.d->active_work(h.m), host_unload(&h));
+    {   /* QA02 fix of a QA-host defect (QA01 cbf9703): both values were printf arguments, and C leaves argument evaluation
+         * order unspecified. MSVC evaluated host_unload() (which zeroes the host) before active_work() -> NULL call in the
+         * QA host. Explicit order: active_work, then unload. ok additionally requires active_work 0 and unload OK. */
+        int aw_after = h.d->active_work(h.m);
+        int unl = host_unload(&h);
+        int ok = c.status == BBF_CANCELLED && c.t_end - tc <= 250 && aw_after == 0 && unl == BBF_OK;
+        printf("{\"mode\":\"%s\",\"fmt\":%d,\"delay\":%d,\"result\":\"%s\",\"status\":%d,\"latency_ms\":%.1f,\"iters\":%ld,\"active_work_after\":%d,\"unload\":%d}\n",
+               seekmode ? "seek" : "read", fmt, delay, ok ? "ok" : "bad", c.status, c.t_end - tc, c.iters, aw_after, unl);
+    }
     return 0;
 }
 
@@ -1824,6 +1833,310 @@ static int cmd_perf(const char *file) {
     return 0;
 }
 
+/* ==================================================================== QA02 delta checks (PH06-G-QA02)
+ * Additional independent checks for the PH06-G02 remediation; the QA01 suite (Q01-Q22) is unchanged apart from the
+ * documented host fixes. Each check prints one JSON line {"id","result","detail"}; result PASS / FAIL / OBS / NOT_RUN.
+ * Oracles: gapramp_*.mkv / overlap_ramp.mkv carry the ORIGINAL sample index n (L = n & 0x7FFF, R = n >> 15) of a
+ * continuous 48 kHz ramp whose sample n is at media time n / 48000 s, so every delivered sample proves its media time. */
+static char g_dd[4000];
+static size_t g_dl;
+static void dnote(const char *fmt, ...) {
+    va_list ap;
+    if (g_dl >= sizeof g_dd - 2) return;
+    if (g_dl) g_dd[g_dl++] = ';', g_dd[g_dl++] = ' ';
+    va_start(ap, fmt);
+    g_dl += (size_t)vsnprintf(g_dd + g_dl, sizeof g_dd - g_dl, fmt, ap);
+    va_end(ap);
+    if (g_dl >= sizeof g_dd) g_dl = sizeof g_dd - 1;
+}
+static int g_dpass, g_dfail;
+static void demit(const char *id, const char *result) {
+    printf("{\"id\":\"%s\",\"result\":\"%s\",\"detail\":\"", id, result);
+    jesc(stdout, g_dd);
+    printf("\"}\n");
+    fflush(stdout);
+    if (!strcmp(result, "FAIL")) g_dfail++; else g_dpass++;
+    g_dl = 0; g_dd[0] = 0;
+}
+typedef struct ramp_scan {
+    int64_t delivered, silence, mismatch, first_mismatch_t, disc, buffers, max_frames;
+    int64_t first_time, end_time, after_jump_time, drift_last;
+    int64_t time_at[4]; int64_t idx_at[4];   /* probes: time of the sample whose index is idx_at[k] */
+    int status;
+} ramp_scan;
+/* sequential native-format scan (48 kHz stereo s16: no resampling) */
+static void ramp_scan_file(host *h, const char *p, uint32_t pull, ramp_scan *s) {
+    char err[256];
+    bbf_media_reader *r = NULL;
+    bbf_audio_format w = AF(48000, 2, BBF_SAMPLE_S16);
+    int64_t next = INT64_MIN;
+    int k;
+    memset(s, 0, sizeof *s);
+    s->first_mismatch_t = -1; s->after_jump_time = -1; s->first_time = INT64_MIN;
+    for (k = 0; k < 4; k++) s->time_at[k] = INT64_MIN;
+    s->idx_at[0] = 144000; s->idx_at[1] = 192000; s->idx_at[2] = 240000; s->idx_at[3] = 768000;
+    if ((s->status = h->t->open(h->m, p, 0, &r, err, sizeof err)) != 0) return;
+    for (;;) {
+        bbf_audio_buffer b;
+        const int16_t *x;
+        uint32_t i;
+        int rc = h->t->read_audio(r, &w, pull, &b);
+        if (rc) { s->status = rc == BBF_E_NOT_FOUND ? 0 : rc; break; }
+        x = (const int16_t *)b.planes[0];
+        if (s->first_time == INT64_MIN) s->first_time = b.time.pts;
+        if (next != INT64_MIN && b.time.pts != next) { s->disc++; if (s->after_jump_time < 0) s->after_jump_time = b.time.pts; }
+        for (i = 0; i < b.frames; i++) {
+            int64_t t = b.time.pts + i, n = (int64_t)(uint16_t)x[2 * i] | ((int64_t)(uint16_t)x[2 * i + 1] << 15);
+            if (x[2 * i] == 0 && x[2 * i + 1] == 0 && t != 0) { s->silence++; continue; }
+            if (n != t) { if (!s->mismatch) s->first_mismatch_t = t; s->mismatch++; s->drift_last = t - n; }
+            for (k = 0; k < 4; k++) if (n == s->idx_at[k]) s->time_at[k] = t;
+        }
+        s->delivered += b.frames;
+        s->buffers++;
+        if ((int64_t)b.frames > s->max_frames) s->max_frames = b.frames;
+        next = b.time.pts + b.frames;
+        s->end_time = next;
+        b.release(&b);
+    }
+    h->t->close(r);
+}
+/* first buffer after seek {k, 1/48000}: its time and the original index of its first non-silent sample */
+static int ramp_seek(host *h, const char *p, int64_t k, int64_t *time0, int64_t *idx0) {
+    char err[256];
+    bbf_media_reader *r = NULL;
+    bbf_audio_format w = AF(48000, 2, BBF_SAMPLE_S16);
+    bbf_audio_buffer b;
+    int rc = h->t->open(h->m, p, 0, &r, err, sizeof err);
+    *time0 = *idx0 = -1;
+    if (rc) return rc;
+    if ((rc = h->t->seek(r, TM(k, 1, 48000))) == 0 && (rc = h->t->read_audio(r, &w, 4800, &b)) == 0) {
+        const int16_t *x = (const int16_t *)b.planes[0];
+        *time0 = b.time.pts;
+        *idx0 = (int64_t)(uint16_t)x[0] | ((int64_t)(uint16_t)x[1] << 15);
+        b.release(&b);
+    }
+    h->t->close(r);
+    return rc;
+}
+static void d_gap12(host *h, const char *qfx) {
+    char p[1200];
+    ramp_scan s;
+    static const int64_t ks[] = { 0, 100, 191999, 192000, 400000, 767999, 768000, 768001, 959999 };
+    size_t i;
+    int bad = 0;
+    snprintf(p, sizeof p, "%s/gapramp_12s.mkv", qfx);
+    if (!qa_file_exists(p)) { dnote("fixture missing"); demit("DA1", "NOT_RUN"); return; }
+    ramp_scan_file(h, p, 4800, &s);
+    dnote("sequential 48k/2/s16: %lld samples in %lld buffers, %lld silence, %lld index!=time (first at %lld), %lld discontinuities, "
+          "time after jump %lld (media 768000), end %lld (media 960000), status %d", (long long)s.delivered, (long long)s.buffers,
+          (long long)s.silence, (long long)s.mismatch, (long long)s.first_mismatch_t, (long long)s.disc, (long long)s.after_jump_time,
+          (long long)s.end_time, s.status);
+    bad |= s.mismatch != 0 || s.disc != 1 || s.after_jump_time != 768000 || s.end_time != 960000 || s.silence != 0 || s.status != 0;
+    ramp_scan_file(h, p, 480000, &s);   /* one pull larger than the whole first segment: a buffer must never span the jump */
+    dnote("max pull 480000: %lld buffers, max %lld frames, %lld index!=time, %lld discontinuities", (long long)s.buffers,
+          (long long)s.max_frames, (long long)s.mismatch, (long long)s.disc);
+    bad |= s.mismatch != 0 || s.disc != 1;
+    for (i = 0; i < sizeof ks / sizeof *ks; i++) {
+        int64_t t0, n0, want = ks[i] >= 192000 && ks[i] < 768000 ? 768000 : ks[i];
+        int rc = ramp_seek(h, p, ks[i], &t0, &n0);
+        dnote("seek %lld -> time %lld index %lld%s", (long long)ks[i], (long long)t0, (long long)n0, rc ? " (rc!=0)" : "");
+        if (rc || t0 != n0) bad = 1;               /* time must equal media time */
+        if (!rc && t0 != want) { dnote("  (expected first sample %lld)", (long long)want); bad = 1; }
+    }
+    demit("DA1", bad ? "FAIL" : "PASS");
+}
+static void d_gap5_jitter(host *h, const char *qfx) {
+    static const struct { const char *f; int64_t silence; } fx[] = { { "gapramp_5s.mkv", 240000 }, { "gapramp_jitter.mkv", -1 } };
+    size_t i;
+    for (i = 0; i < 2; i++) {
+        char p[1200];
+        ramp_scan s;
+        int64_t want;
+        snprintf(p, sizeof p, "%s/%s", qfx, fx[i].f);
+        if (!qa_file_exists(p)) { dnote("%s missing", fx[i].f); demit(i ? "DA3" : "DA2", "NOT_RUN"); continue; }
+        ramp_scan_file(h, p, 4800, &s);
+        want = fx[i].silence >= 0 ? fx[i].silence : 39 * 144;   /* jitter: 3 ms (144 samples) removed after each 250 ms, 39x in 10 s */
+        dnote("%s: %lld samples, %lld silence (removed %lld), %lld index!=time (first at %lld), %lld discontinuities, end %lld, status %d", fx[i].f,
+              (long long)s.delivered, (long long)s.silence, (long long)want, (long long)s.mismatch, (long long)s.first_mismatch_t,
+              (long long)s.disc, (long long)s.end_time, s.status);
+        demit(i ? "DA3" : "DA2", s.mismatch == 0 && s.disc == 0 && s.silence == want && s.status == 0 ? "PASS" : "FAIL");
+    }
+}
+static void d_overlap(host *h, const char *qfx) {
+    char p[1200];
+    ramp_scan s;
+    int64_t t0, n0;
+    snprintf(p, sizeof p, "%s/overlap_ramp.mkv", qfx);
+    if (!qa_file_exists(p)) { dnote("fixture missing"); demit("DA4", "NOT_RUN"); return; }
+    ramp_scan_file(h, p, 4800, &s);
+    dnote("sequential: %lld samples, %lld index!=time (first at %lld, last drift %lld samples), %lld discontinuities (time moving "
+          "backwards would be one), end %lld; time of index 144000 / 192000 / 240000: %lld / %lld / %lld", (long long)s.delivered,
+          (long long)s.mismatch, (long long)s.first_mismatch_t, (long long)s.drift_last, (long long)s.disc, (long long)s.end_time,
+          (long long)s.time_at[0], (long long)s.time_at[1], (long long)s.time_at[2]);
+    ramp_seek(h, p, 192000, &t0, &n0);
+    dnote("seek(4 s): time %lld index %lld (sequential reading labels index 192000 as %lld)", (long long)t0, (long long)n0, (long long)s.time_at[1]);
+    /* media time after the overlap is unambiguous (packets after 3.0 s carry correct timestamps) */
+    demit("DA4", s.time_at[1] == 192000 && t0 == 192000 && n0 == 192000 ? "PASS" : "FAIL");
+}
+static void d_asr_gap(host *h, const char *qfx) {
+    char p[1200], err[256];
+    bbf_media_reader *r = NULL;
+    bbf_audio_format w = AF(16000, 1, BBF_SAMPLE_F32);
+    int64_t next = INT64_MIN, jump = -1, n = 0, disc = 0, end = 0;
+    int rc;
+    snprintf(p, sizeof p, "%s/gapramp_12s.mkv", qfx);
+    if (!qa_file_exists(p) || h->t->open(h->m, p, 0, &r, err, sizeof err)) { dnote("fixture/open"); demit("DA5", "NOT_RUN"); return; }
+    for (;;) {
+        bbf_audio_buffer b;
+        if ((rc = h->t->read_audio(r, &w, 480000, &b))) break;
+        if (next != INT64_MIN && b.time.pts != next) { disc++; if (jump < 0) jump = b.time.pts; }
+        n += b.frames; next = end = b.time.pts + b.frames;
+        b.release(&b);
+    }
+    h->t->close(r);
+    dnote("16 kHz mono f32: %lld frames, %lld discontinuities, time after jump %lld (media 256000), end %lld (media 320000), final rc %d",
+          (long long)n, (long long)disc, (long long)jump, (long long)end, rc);
+    demit("DA5", disc == 1 && jump == 256000 && llabs(end - 320000) <= 16 && rc == BBF_E_NOT_FOUND ? "PASS" : "FAIL");
+}
+static void d_rational(host *h, const char *qfx) {
+    static const struct { int64_t pts; int num, den; } ts[] = { { 1, 1, 3 }, { 2, 1, 3 }, { 1001, 1, 30000 }, { 7, 1, 44100 }, { 123457, 1, 48000 },
+                                                                 { 1, 1, 48000 }, { 9999999, 1, 10000000 }, { 479999, 1, 48000 } };
+    char p[1200];
+    size_t i;
+    int bad = 0;
+    snprintf(p, sizeof p, "%s/ramp48k_s16.wav", qfx);
+    if (!qa_file_exists(p)) { dnote("fixture missing"); demit("DA6", "NOT_RUN"); return; }
+    for (i = 0; i < sizeof ts / sizeof *ts; i++) {
+        int64_t t0 = -1, n0 = -1, want = (ts[i].pts * 48000 * ts[i].num) / ts[i].den;   /* floor(t * 48000) */
+        char err[256];
+        bbf_media_reader *r = NULL;
+        bbf_audio_format w = AF(48000, 2, BBF_SAMPLE_S16);
+        bbf_audio_buffer b;
+        if (h->t->open(h->m, p, 0, &r, err, sizeof err) == 0) {
+            if (h->t->seek(r, TM(ts[i].pts, ts[i].num, ts[i].den)) == 0 && h->t->read_audio(r, &w, 16, &b) == 0) {
+                const int16_t *x = (const int16_t *)b.planes[0];
+                t0 = b.time.pts; n0 = (int64_t)(uint16_t)x[0] | ((int64_t)(uint16_t)x[1] << 15);
+                b.release(&b);
+            }
+            h->t->close(r);
+        }
+        if (t0 != want || n0 != want) { bad = 1; dnote("seek {%lld,%d/%d}: time %lld index %lld, expected %lld", (long long)ts[i].pts, ts[i].num, ts[i].den,
+                                                       (long long)t0, (long long)n0, (long long)want); }
+    }
+    if (!bad) dnote("8/8 rational audio targets select sample floor(t*48000) exactly (1/3 s, 1001/30000 s, 7/44100 s, sub-us 1e-7 units)");
+    demit("DA6", bad ? "FAIL" : "PASS");
+}
+/* shuffled exact-frame seeks: every frame, random order, then backwards; timing per seek */
+static void d_seek_shuffle(host *h, const char *qfx, const char *bfx) {
+    static const char *files[] = { "luma_hevc_ra.mp4", "luma_hevc_ra_simd.mp4", "luma_hevc_ra_nosimd.mp4", "luma_hevc_opengop_x265.mp4",
+                                   "luma_hevc.mp4", "luma_bframes_x264.mp4", "luma_cfr25.mp4", "luma_cfr25.mkv" };
+    size_t k;
+    int any = 0, bad = 0;
+    (void)bfx;
+    for (k = 0; k < sizeof files / sizeof *files; k++) {
+        char p[1200], err[256], list[160] = "";
+        bbf_media_reader *r = NULL;
+        int order[2 * LUMA_FRAMES], i, wrong = 0, n = 0;
+        uint32_t lcg = 7731u + (uint32_t)k;
+        double t0, tmax = 0, tsum = 0;
+        snprintf(p, sizeof p, "%s/%s", qfx, files[k]);
+        if (!qa_file_exists(p)) { dnote("%s: not generated", files[k]); continue; }
+        if (h->t->open(h->m, p, 0, &r, err, sizeof err)) { dnote("%s: open failed", files[k]); bad = 1; continue; }
+        any = 1;
+        for (i = 0; i < LUMA_FRAMES; i++) order[i] = i;
+        for (i = LUMA_FRAMES - 1; i > 0; i--) { int j; lcg = lcg * 1664525u + 1013904223u; j = (int)(lcg % (uint32_t)(i + 1)); { int x = order[i]; order[i] = order[j]; order[j] = x; } }
+        for (i = 0; i < LUMA_FRAMES; i++) order[LUMA_FRAMES + i] = LUMA_FRAMES - 1 - i;
+        for (i = 0; i < 2 * LUMA_FRAMES; i++) {
+            bbf_video_frame f;
+            int idx = -1, rc;
+            double dt;
+            t0 = qa_now_ms();
+            rc = h->t->seek(r, TM(order[i], 1, LUMA_FPS));
+            if (!rc) rc = h->t->read_video(r, BBF_PIX_I420, &f);
+            dt = qa_now_ms() - t0;
+            tsum += dt; if (dt > tmax) tmax = dt;
+            n++;
+            if (!rc) { idx = luma_index(&f); f.release(&f); }
+            if (rc || idx != order[i]) {
+                size_t l = strlen(list);
+                wrong++;
+                if (l < 120) snprintf(list + l, sizeof list - l, "%s%d->%d", l ? "," : "", order[i], idx);
+            }
+        }
+        h->t->close(r);
+        dnote("%s: %d/%d wrong%s%s, seek+read mean %.1f ms max %.1f ms", files[k], wrong, n, wrong ? " " : "", list, tsum / n, tmax);
+        if (wrong) bad = 1;
+    }
+    demit("DA7", !any ? "NOT_RUN" : bad ? "FAIL" : "PASS");
+}
+static int cmd_delta(const char *qfx, const char *bfx) {
+    host h;
+    char err[512];
+    int rc;
+    if ((rc = host_load(&h, err, sizeof err))) { printf("{\"id\":\"load\",\"result\":\"FAIL\",\"detail\":\"%d\"}\n", rc); return 2; }
+    d_gap12(&h, qfx);
+    d_gap5_jitter(&h, qfx);
+    d_overlap(&h, qfx);
+    d_asr_gap(&h, qfx);
+    d_rational(&h, qfx);
+    d_seek_shuffle(&h, qfx, bfx);
+    {
+        int aw = h.d->active_work(h.m);
+        int u = host_unload(&h);
+        g_dl = 0; dnote("active_work %d, unload %d", aw, u);
+        demit("DA0", aw == 0 && u == 0 ? "PASS" : "FAIL");
+    }
+    return g_dfail ? 1 : 0;
+}
+
+/* ==================================================================== memprobe: decode memory over repeated passes
+ * memprobe <file> <passes>: each pass opens, decodes every frame (NV12), closes. Prints the working set and private bytes
+ * after each pass (after heap compaction) plus the peak working set, so a growing series (leak) is distinguishable from
+ * a higher but flat plateau (more frames in flight with threaded decoding). Run once per BBF_MEDIA_HWDEC mode. */
+static int cmd_memprobe(const char *file, int passes) {
+    host h;
+    char err[512];
+    int rc, i, frames = 0;
+    int64_t base_ws, base_pb, *ws, *pb, during_max = 0;
+    if (passes < 2) passes = 2;
+    ws = (int64_t *)calloc((size_t)passes, sizeof *ws);
+    pb = (int64_t *)calloc((size_t)passes, sizeof *pb);
+    if (!ws || !pb) return 2;
+    if ((rc = host_load(&h, err, sizeof err))) { printf("{\"error\":\"load %d\"}\n", rc); return 2; }
+    qa_heap_trim();
+    base_ws = qa_ws(); base_pb = qa_private_bytes();
+    for (i = 0; i < passes; i++) {
+        bbf_media_reader *r = NULL;
+        int n = 0;
+        if (h.t->open(h.m, file, 0, &r, err, sizeof err) == 0) {
+            for (;;) {
+                bbf_video_frame f;
+                if (h.t->read_video(r, BBF_PIX_NV12, &f)) break;
+                f.release(&f);
+                if ((++n & 31) == 0) { int64_t w = qa_ws(); if (w > during_max) during_max = w; }
+            }
+            h.t->close(r);
+        }
+        frames = n;
+        qa_heap_trim();
+        ws[i] = qa_ws(); pb[i] = qa_private_bytes();
+    }
+    {
+        double sx = 0, sy = 0, sxx = 0, sxy = 0;
+        int a = passes / 3, m = passes - a;
+        for (i = a; i < passes; i++) { sx += i; sy += (double)pb[i]; sxx += (double)i * i; sxy += (double)i * pb[i]; }
+        printf("{\"file_frames\":%d,\"passes\":%d,\"base_ws_kib\":%lld,\"base_private_kib\":%lld,\"during_max_ws_kib\":%lld,\"peak_ws_kib\":%lld,"
+               "\"private_slope_kib_per_pass\":%.2f,\"ws_kib\":[", frames, passes, (long long)(base_ws / 1024), (long long)(base_pb / 1024),
+               (long long)(during_max / 1024), (long long)(qa_peak_ws() / 1024), (m * sxy - sx * sy) / (m * sxx - sx * sx) / 1024.0);
+        for (i = 0; i < passes; i++) printf("%s%lld", i ? "," : "", (long long)(ws[i] / 1024));
+        printf("],\"private_kib\":[");
+        for (i = 0; i < passes; i++) printf("%s%lld", i ? "," : "", (long long)(pb[i] / 1024));
+        printf("],\"unload\":%d}\n", host_unload(&h));
+    }
+    free(ws); free(pb);
+    return 0;
+}
+
 int main(int argc, char **argv) {
     g_logmx = qa_mutex_new();
     g_only = getenv("QA_ONLY");
@@ -1839,6 +2152,8 @@ int main(int argc, char **argv) {
     if (!strcmp(argv[1], "reload") && argc >= 7) return cmd_reload(argv[4], atoi(argv[5]), argv[6]);
     if (!strcmp(argv[1], "perf") && argc >= 5) return cmd_perf(argv[4]);
     if (!strcmp(argv[1], "cancel_read") && argc >= 7) return cmd_vcancel(argv[4], 0, atoi(argv[5]), atoi(argv[6]));
+    if (!strcmp(argv[1], "delta") && argc >= 6) return cmd_delta(argv[4], argv[5]);
+    if (!strcmp(argv[1], "memprobe") && argc >= 6) return cmd_memprobe(argv[4], atoi(argv[5]));
     if (!strcmp(argv[1], "cancel_seek") && argc >= 7) return cmd_vcancel(argv[4], 1, atoi(argv[5]), atoi(argv[6]));
     fprintf(stderr, "bad arguments\n");
     return 2;

@@ -1,5 +1,8 @@
 name: qa-phase06-media
-# PH06-G-QA01 (QA): independent acceptance of the PR #39 Media Engine on Windows x64. Review branch only.
+# PH06-G-QA01/QA02 (QA): independent acceptance of the PR #39 Media Engine on Windows x64. Review branch only.
+# QA02 (delta acceptance of PH06-G02): matrix over the REMEDIATED build (author run 48259113470, tested executable
+# 6ebd275) and, as a negative control, the ORIGINAL build (run 48244650868, f4d6742). Both builds run the same QA02 host
+# and fixtures; the QA01 host (cbf9703, unmodified) is also built to compare the cancellation cases (adaptation A1).
 # Uses the UNMODIFIED engine build of the author's CI run 48244650868 (tested revision f4d6742): the owner bundle and
 # packages are downloaded, SHA-256-verified and extracted; nothing in engines/media is rebuilt (no FFmpeg rebuild).
 # The independent QA host (qa/phase06/media/src, plain C + Win32) is compiled with MSVC - a different toolchain than the
@@ -24,15 +27,30 @@ permissions:
 
 env:
   PYTHONIOENCODING: utf-8
-  AUTHOR_RUN: "48244650868"
-  BUNDLE_SHA256: 3004f9238d6862cb132be1bd0e1642e54c9253cdcd533e9462048ed9b98a2be1
+  QA01_SHA: cbf9703f82e0b10b19ab9f774f3f8d6605f08331
   FFREF_URL: https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-12-03-12-48/ffmpeg-n8.1.4-win64-lgpl-shared-8.1.zip
   FFREF_SHA256: 9b5b520180e6b356a4b8d56ec350fb48d6bb648caaedc5a156dfdbba8a0b5f1f
   FFREF_DIRNAME: ffmpeg-n8.1.4-win64-lgpl-shared-8.1
 
 jobs:
   windows:
-    name: Windows x64 independent acceptance (author build, QA host)
+    name: Windows x64 QA (${{ matrix.build }} build)
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - build: remediated
+            author_run: "48259113470"
+            bundle_sha256: 681d9259ecb072fc88a5229ec54cde5d1f9f8dd3e742add390df8afffa89f951
+            version: "1.0.1"
+          - build: original
+            author_run: "48244650868"
+            bundle_sha256: 3004f9238d6862cb132be1bd0e1642e54c9253cdcd533e9462048ed9b98a2be1
+            version: "1.0.0"
+    env:
+      AUTHOR_RUN: ${{ matrix.author_run }}
+      BUNDLE_SHA256: ${{ matrix.bundle_sha256 }}
+      QA_EXPECT_VERSION: ${{ matrix.version }}
     runs-on: windows-2025
     timeout-minutes: 60
     defaults:
@@ -40,18 +58,18 @@ jobs:
         shell: pwsh
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
-      - name: Author artifacts (run 48244650868, unmodified)
+      - name: Author artifacts (unmodified)
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
         with:
           name: G-MEDIA-harness-win64
           path: author/bundle
-          run-id: ${{ env.AUTHOR_RUN }}
+          run-id: ${{ matrix.author_run }}
           github-token: ${{ github.token }}
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
         with:
           name: G-MEDIA-packages-win64
           path: author/packages
-          run-id: ${{ env.AUTHOR_RUN }}
+          run-id: ${{ matrix.author_run }}
           github-token: ${{ github.token }}
       - name: Verify and extract (clean location)
         run: |
@@ -71,6 +89,13 @@ jobs:
           $cmd = "`"$vs\VC\Auxiliary\Build\vcvars64.bat`" >nul && cl /nologo /O2 /W3 /WX /std:c11 /utf-8 /D_CRT_SECURE_NO_WARNINGS /Iinclude /Icontracts\v1\native qa\phase06\media\src\qa_media.c qa\phase06\media\src\qa_plat.c /Fo:C:\qa\ /Fe:C:\qa\qa_media.exe psapi.lib && cl 2>&1 | findstr /i version"
           cmd /c $cmd | Tee-Object -FilePath qaev\qa_build.txt
           if (-not (Test-Path C:\qa\qa_media.exe)) { throw "QA host build failed" }
+          git fetch --no-tags --depth=1 origin $env:QA01_SHA
+          git archive --format=zip -o C:\qa01.zip $env:QA01_SHA qa/phase06/media/src
+          Expand-Archive C:\qa01.zip -DestinationPath C:\qa01src
+          New-Item -ItemType Directory -Force C:\qa01 | Out-Null
+          $q = 'C:\qa01src\qa\phase06\media\src'
+          cmd /c "`"$vs\VC\Auxiliary\Build\vcvars64.bat`" >nul && cl /nologo /O2 /W3 /WX /std:c11 /utf-8 /D_CRT_SECURE_NO_WARNINGS /Iinclude /Icontracts\v1\native $q\qa_media.c $q\qa_plat.c /Fo:C:\qa01\ /Fe:C:\qa01\qa_media.exe psapi.lib" | Tee-Object -FilePath qaev\qa01_build.txt
+          if (-not (Test-Path C:\qa01\qa_media.exe)) { throw "QA01 host build failed" }
           cmd /c "`"$vs\VC\Auxiliary\Build\vcvars64.bat`" >nul && dumpbin /nologo /dependents C:\qa-clean\G-MEDIA-harness-win64\module.media\bb_media.dll C:\qa-clean\G-MEDIA-harness-win64\runtime.ffmpeg-min\bin\*.dll && dumpbin /nologo /exports C:\qa-clean\G-MEDIA-harness-win64\module.media\bb_media.dll && dumpbin /nologo /headers C:\qa-clean\G-MEDIA-harness-win64\module.media\bb_media.dll" | Out-File -Encoding utf8 qaev\dumpbin.txt
       - name: Reference FFmpeg (test-only fixture generator, SHA-256 pinned)
         run: |
@@ -87,7 +112,9 @@ jobs:
           Copy-Item C:\qafx\qa_fixtures.json qaev\
           $fp = "C:\ffref\$env:FFREF_DIRNAME\bin\ffprobe.exe"
           foreach ($f in 'rot90.mp4','av_offset.mp4','gap_12s.mkv','hts_luma.mp4','colour_bars_720.mp4') { if (Test-Path "C:\qafx\$f") { & $fp -v error -show_streams -show_format -of json "C:\qafx\$f" | Out-File -Encoding utf8 "qaev\ffprobe_$f.json" } }
-          foreach ($f in 'luma_hevc_ra.mp4','luma_hevc.mp4','luma_hevc_opengop_x265.mp4','luma_bframes_x264.mp4') { if (Test-Path "C:\qafx\$f") { & $fp -v error -select_streams v -show_entries packet=pts,dts,flags -of csv "C:\qafx\$f" | Out-File -Encoding utf8 "qaev\packets_$f.csv" } }
+          foreach ($f in 'luma_hevc_ra.mp4','luma_hevc_ra_simd.mp4','luma_hevc_ra_nosimd.mp4','luma_hevc.mp4','luma_hevc_opengop_x265.mp4','luma_bframes_x264.mp4') { if (Test-Path "C:\qafx\$f") { & $fp -v error -select_streams v -show_entries packet=pts,dts,flags -of csv "C:\qafx\$f" | Out-File -Encoding utf8 "qaev\packets_$f.csv" } }
+          python qa\phase06\media\tools\fixture_oracle.py "C:\ffref\$env:FFREF_DIRNAME\bin\ffmpeg.exe" C:\qafx qaev\fixture_oracle.json
+          Get-CimInstance Win32_Processor | Select-Object Name, Manufacturer | Out-String | Tee-Object qaev\cpu_fixtures.txt
           exit 0
       - name: Reproduce the author's selftest from the clean bundle (PATH = System32 only)
         run: |
@@ -98,7 +125,22 @@ jobs:
           & "$b\harness\bbmedia_harness.exe" selftest "$b\fixtures" "$PWD\qaev\author_selftest" | Out-File -Encoding utf8 qaev\author_selftest\stdout.txt
           "exit=$LASTEXITCODE" | Tee-Object -FilePath qaev\author_selftest\exit.txt
           exit 0
-      - name: Independent acceptance (suite, cancellation, perf, reload, fuzz)
+      - name: QA01 host vs QA02 host on the cancellation cases (adaptation A1 assessment; never gates)
+        run: |
+          $b = 'C:\qa-clean\G-MEDIA-harness-win64'
+          $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
+          foreach ($m in 'cancel_read','cancel_seek') {
+            $f = if ($m -eq 'cancel_read') { "$b\fixtures\cfr_1080p_h264.mp4" } else { "$b\fixtures\long_video_h264.mp4" }
+            foreach ($fmt in 1, 5) {
+              foreach ($a in 'C:\qa01\qa_media.exe','C:\qa\qa_media.exe') {
+                $p = Start-Process -FilePath $a -ArgumentList $m,"$b\module.media\bb_media.dll","$b\runtime.ffmpeg-min\bin",$f,$fmt,120 -NoNewWindow -PassThru -RedirectStandardOutput C:\a1o.txt -RedirectStandardError C:\a1e.txt
+                if (-not $p.WaitForExit(30000)) { $p.Kill(); $ex = 'timeout' } else { $ex = $p.ExitCode }
+                "$a $m fmt=$fmt exit=$ex stdout=$((Get-Content C:\a1o.txt -Raw) -replace '\s+$','') stderr=$((Get-Content C:\a1e.txt -Raw) -replace '\s+$','')" | Tee-Object -FilePath qaev\a1_comparison.txt -Append
+              }
+            }
+          }
+          exit 0
+      - name: Independent acceptance (suite, cancellation, delta, memory, perf, reload, fuzz)
         run: |
           $b = 'C:\qa-clean\G-MEDIA-harness-win64'
           python qa\phase06\media\tools\run_qa.py C:\qa\qa_media.exe "$b\module.media\bb_media.dll" "$b\runtime.ffmpeg-min\bin" C:\qafx "$b\fixtures" "$PWD\qaev\run"
@@ -112,6 +154,6 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
         with:
-          name: QA-PH06-media-evidence
+          name: QA02-PH06-media-evidence-${{ matrix.build }}
           path: qaev
           retention-days: 30

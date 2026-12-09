@@ -86,6 +86,13 @@ int64_t qa_peak_ws(void) {
     GetProcessMemoryInfo(GetCurrentProcess(), &pmc, sizeof pmc);
     return (int64_t)pmc.PeakWorkingSetSize;
 }
+int64_t qa_ws(void) {
+    PROCESS_MEMORY_COUNTERS pmc;
+    memset(&pmc, 0, sizeof pmc);
+    pmc.cb = sizeof pmc;
+    GetProcessMemoryInfo(GetCurrentProcess(), &pmc, sizeof pmc);
+    return (int64_t)pmc.WorkingSetSize;
+}
 void qa_heap_trim(void) {
     HANDLE hs[64];
     DWORD n = GetProcessHeaps(64, hs), i;
@@ -183,6 +190,7 @@ static int64_t status_kb(const char *key) {
 }
 int64_t qa_private_bytes(void) { return status_kb("VmRSS:"); }
 int64_t qa_peak_ws(void) { return status_kb("VmHWM:"); }
+int64_t qa_ws(void) { return status_kb("VmRSS:"); }
 void qa_heap_trim(void) { malloc_trim(0); }
 struct qa_thread { pthread_t t; void (*fn)(void *); void *arg; };
 static void *thr(void *p) { qa_thread *t = (qa_thread *)p; t->fn(t->arg); return NULL; }

@@ -287,9 +287,10 @@ static int64_t frame_pts(const AVFrame *f) { return f->best_effort_timestamp != 
 /* hardware device present but the decoder refused its format for this stream: the frames are software frames decoded
  * with one thread. Re-open the decoder in software with frame/slice threads and continue exactly at frame `pts` (R4). */
 static int strm_reopen_threaded(bbf_media_reader *r, strm *s, int64_t pts) {
-    char e[160], why[192];
+    char e[160], why[192], dev[32];
     int64_t hwf = s->hw.hw_frames, swf = s->hw.sw_frames;
     int rc;
+    memcpy(dev, s->hw.name, sizeof dev);
     {   /* bounded copy (keeps GCC's -Wformat-truncation analysis exact) */
         size_t l = strlen(s->hw.why);
         if (l > sizeof why - 1) l = sizeof why - 1;
@@ -300,7 +301,7 @@ static int strm_reopen_threaded(bbf_media_reader *r, strm *s, int64_t pts) {
     strm_close_decoder(s);
     if ((rc = strm_open_decoder(r, s, 1, e, sizeof e)) != BBF_OK) return rc;
     snprintf(s->hw.why, sizeof s->hw.why, "%s (software decoder re-opened with %d threads)", why, s->dec->thread_count);
-    snprintf(s->hw.name, sizeof s->hw.name, "none");
+    memcpy(s->hw.name, dev, sizeof s->hw.name);   /* keep naming the device that refused the format (diagnostics) */
     s->hw.refused = 1;
     s->hw.hw_frames = hwf;
     s->hw.sw_frames = swf;

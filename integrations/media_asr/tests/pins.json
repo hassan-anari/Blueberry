@@ -70,8 +70,8 @@
   }
  ],
  "asr_model_zip_sha256_run48327097364": {
-  "bb.asr.fa.shenava-rizeh-v1.5": "193216658f347c4c446315454c89cdd7b09bf2f51000bd107df5f59b7b50624e",
-  "bb.asr.fa.shenava-rizeh-v1.6": "410e79429c46456dd8a17b702e0580969e7509d930ab4433434bdaa40118d641",
-  "bb.asr.fa.tinyasr-en-fa": "7100e39835a830de6e9466a6566d9c4167162915e8b1aa3d2a1892676b4f8343"
+  "bb.asr.fa.shenava-rizeh-v1.5-1.5.0.zip": "193216658f347c4c446315454c89cdd7b09bf2f51000bd107df5f59b7b50624e",
+  "bb.asr.fa.shenava-rizeh-v1.6-1.6.0.zip": "410e79429c46456dd8a17b702e0580969e7509d930ab4433434bdaa40118d641",
+  "bb.asr.fa.tinyasr-en-fa-2026.12.5.zip": "7100e39835a830de6e9466a6566d9c4167162915e8b1aa3d2a1892676b4f8343"
  }
 }

@@ -469,6 +469,7 @@ int main(int argc, char **argv) {
     JL(&b, ",\"cycles\":[");
     for (cyc = 0; cyc < o.cycles; cyc++) {
         job ja, jbj;
+        memset(&jbj, 0, sizeof jbj);
         gh_thread *ta, *tb = NULL;
         int ua, um, sma = 0, smm = 0, aw_m, aw_a;
         double tl = gh_now_ms(), ms_load_media, ms_load_asr;

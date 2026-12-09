@@ -109,3 +109,16 @@ int t_copy_tree(const char *src, const char *dst) {
 #endif
     return rc;
 }
+
+int t_gl_module(char *out, size_t cap) {
+    if (cap) out[0] = 0;
+#if defined(_WIN32)
+    { HMODULE m = GetModuleHandleW(L"opengl32.dll"); wchar_t w[1024]; DWORD n; char *u;
+      if (!m) return 0;
+      n = GetModuleFileNameW(m, w, 1023); if (!n) return 1; w[n] = 0;
+      if ((u = bb3d_wide_to_utf8(w)) != NULL) { snprintf(out, cap, "%s", u); free(u); }
+      return 1; }
+#else
+    return 0;
+#endif
+}

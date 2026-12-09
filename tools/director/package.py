@@ -76,6 +76,9 @@ def main():
     a.add_argument("--version", required=True)
     a.add_argument("--out", required=True)
     a.add_argument("--source-sha", default="")
+    a.add_argument("--packs-source-sha", default=None,
+                   help="provenance source_sha recorded in the asset-pack manifests (default --source-sha). PH05-M02: asset packs "
+                        "keep one immutable identity per id@version, so they are re-produced with the revision that defined them")
     o = a.parse_args()
     out = pathlib.Path(o.out); out.mkdir(parents=True, exist_ok=True)
     prov = {"repository": "hassan-anari/Blueberry", "source_sha": o.source_sha, "task": "PH05-M01/M02", "signing": "TEST ONLY (test-director-ci)"}
@@ -133,7 +136,7 @@ def main():
         if deps:
             extra["dependencies"] = deps
         rows.append(build(out, pid, pj["version"], "asset-pack", "asset", tree(pdir), pj.get("license", "CC0-1.0"),
-                          dict(prov, inventory=pj.get("provenance"), pack_identity_sha256=sha((pdir / "pack.json").read_bytes())), ["any"], extra))
+                          dict(prov, source_sha=o.packs_source_sha if o.packs_source_sha is not None else o.source_sha, inventory=pj.get("provenance"), pack_identity_sha256=sha((pdir / "pack.json").read_bytes())), ["any"], extra))
     (out / "packages.json").write_text(json.dumps({"test_key_id": TEST_KEY_ID, "test_public_key": keypair_from_seed(TEST_SEED)[1].hex(), "packages": rows, **({"requires": requires} if requires else {})}, indent=1) + "\n", encoding="utf-8")
     sums = "".join(f"{sha((out / f).read_bytes())}  {f}\n" for f in sorted(os.listdir(out)) if f != "SHA256SUMS.txt")
     (out / "SHA256SUMS.txt").write_text(sums, encoding="utf-8")

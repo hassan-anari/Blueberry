@@ -56,6 +56,15 @@ static void shared_free(gpu_shared *s) {
     free(s);
 }
 
+/* PH05-M02 R2: every exit of dir_gpu_open / dir_gpu_close that frees the handle object releases its host mutex too.
+ * winpthreads backs an initialised mutex with a kernel object, so the refused-open path (no backend installed: the CPU-only
+ * product path) leaked one handle per call (+497 handles over 500 iterations in the cpu control of run 48365714262). */
+static void handle_free(dir_gpu *g) {
+    if (!g) return;
+    pthread_mutex_destroy(&g->hostmu);
+    free(g);
+}
+
 static int do_cmd(gpu_shared *s, int cmd) {
     int r = -1; char err[256]; err[0] = 0;
     switch (cmd) {
@@ -166,19 +175,19 @@ dir_gpu *dir_gpu_open(const char *dll_path, const char *const *pack_dirs, int n_
     t0 = bb3d_now_ms();
     r = post(g, CMD_PRECHECK, g->timeout_ms);
     g->info.precheck_ms = bb3d_now_ms() - t0;
-    if (r == -2) { snprintf(why, wc, "GPU precheck timed out after %d ms (backend abandoned, CPU renderer)", g->timeout_ms); free(g); return NULL; }
+    if (r == -2) { snprintf(why, wc, "GPU precheck timed out after %d ms (backend abandoned, CPU renderer)", g->timeout_ms); handle_free(g); return NULL; }
     snprintf(g->info.renderer, sizeof g->info.renderer, "%s | %s | GL %d.%d", s->caps.vendor, s->caps.renderer, s->caps.gl_major, s->caps.gl_minor);
     g->info.software = s->caps.software;
     if (r != 0) { snprintf(why, wc, "GPU precheck refused: %.200s", s->err[0] ? s->err : "unsupported"); dir_gpu_close(g, g->timeout_ms); return NULL; }
     t0 = bb3d_now_ms();
     r = post(g, CMD_CREATE, g->timeout_ms);
     g->info.create_ms = bb3d_now_ms() - t0;
-    if (r == -2) { snprintf(why, wc, "GPU context creation timed out (backend abandoned, CPU renderer)"); free(g); return NULL; }
+    if (r == -2) { snprintf(why, wc, "GPU context creation timed out (backend abandoned, CPU renderer)"); handle_free(g); return NULL; }
     if (r != 0) { snprintf(why, wc, "GPU context creation failed: %.200s", s->err); dir_gpu_close(g, g->timeout_ms); return NULL; }
     g->state = DIR_GPU_READY;
     return g;
 fail:
-    shared_free(s); free(g);
+    shared_free(s); handle_free(g);
     return NULL;
 }
 
@@ -252,13 +261,12 @@ int dir_gpu_close(dir_gpu *g, int timeout_ms) {
     pthread_mutex_unlock(&g->hostmu);
     if (g->sh) {
         gpu_shared *s = g->sh;
-        if (post(g, CMD_DESTROY, tmo) == -2) { pthread_mutex_destroy(&g->hostmu); free(g); return -2; }
+        if (post(g, CMD_DESTROY, tmo) == -2) { handle_free(g); return -2; }
         g->info.live_objects_after_destroy = (s->be && s->be->live_objects && s->ctx) ? s->be->live_objects(s->ctx) : 0;
         pthread_mutex_lock(&s->mu); s->quit = 1; pthread_cond_signal(&s->cv_cmd); pthread_mutex_unlock(&s->mu);
         pthread_join(g->th, NULL);
         shared_free(s);
     }
-    pthread_mutex_destroy(&g->hostmu);
-    free(g);
+    handle_free(g);
     return r;
 }

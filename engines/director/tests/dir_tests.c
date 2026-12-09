@@ -6,6 +6,7 @@
 #include "dir_engine.h"
 #include "dir_scene.h"
 #include "dir_render.h"
+#include "dir_gpu.h"
 #include "../src/core/bb3d_json.h"
 #include "../src/core/bb3d_sys.h"
 #include <pthread.h>
@@ -900,6 +901,47 @@ static void test_progress(void) {
     if (res) E->free_mem(res); free(req); free(cafe);
 }
 
+/* PH05-M02 R2: the refused GPU-open paths (no backend installed = the CPU-only product path, a missing file, a DLL without the
+ * backend symbol) must release every resource. Run 48365714262's cpu control showed +497 handles over 500 refused opens
+ * (dir_gpu_open freed the handle object without destroying its winpthreads mutex). Bounded: 3 x 300 refused opens, the
+ * OS handle count (Windows) / committed private bytes must not grow. Linux reports the private-bytes part only. */
+static long handle_count(void) {
+#if defined(_WIN32)
+    DWORD n = 0; GetProcessHandleCount(GetCurrentProcess(), &n); return (long)n;
+#else
+    return 0;
+#endif
+}
+/* attribution of the R2 finding: the ownership pattern of the pre-fix refused-open path (initialise a pthread mutex, free
+ * its storage without pthread_mutex_destroy) reproduced in isolation, and the corrected pattern. On Windows/winpthreads the
+ * first keeps one kernel handle per iteration; this is what the cpu control measured. Linux: no handles, reported only. */
+static void test_mutex_ownership_attribution(void) {
+    long h0, h1, h2; int i;
+    h0 = handle_count();
+    for (i = 0; i < 300; i++) { pthread_mutex_t *m = (pthread_mutex_t *)calloc(1, sizeof *m); pthread_mutex_init(m, NULL); pthread_mutex_lock(m); pthread_mutex_unlock(m); free(m); }
+    h1 = handle_count();
+    for (i = 0; i < 300; i++) { pthread_mutex_t *m = (pthread_mutex_t *)calloc(1, sizeof *m); pthread_mutex_init(m, NULL); pthread_mutex_lock(m); pthread_mutex_unlock(m); pthread_mutex_destroy(m); free(m); }
+    h2 = handle_count();
+    printf("INFO attribution.mutex_init_free_without_destroy: handles %+ld over 300 (pre-fix pattern); with destroy %+ld over 300\n", h1 - h0, h2 - h1);
+    if (t_log) fprintf(t_log, "INFO attribution.mutex_init_free_without_destroy: handles %+ld over 300 (pre-fix pattern); with destroy %+ld over 300\n", h1 - h0, h2 - h1);
+    t_case("gpu.mutex_ownership_corrected_pattern_releases_handles", h2 - h1 <= 2, "destroy before free: %+ld handles over 300", h2 - h1);
+}
+static void test_gpu_refusal_resources(void) {
+    const char *paths[3]; char missing[700]; const char *names[3] = {"none_installed", "missing_file", "dll_without_backend_symbol"}; int k, i;
+    snprintf(missing, sizeof missing, "%s/no_such_gpu_backend.dll", OUTDIR);
+    paths[0] = NULL; paths[1] = missing; paths[2] = DLL;
+    for (k = 0; k < 3; k++) {
+        char why[300]; long h0, h1; double p0, p1; int refused = 0;
+        for (i = 0; i < 5; i++) { dir_gpu *g = dir_gpu_open(paths[k], NULL, 0, 64, 64, 2000, why, sizeof why); if (g) dir_gpu_close(g, 2000); }   /* warm-up */
+        h0 = handle_count(); p0 = t_private_mb();
+        for (i = 0; i < 300; i++) { dir_gpu *g = dir_gpu_open(paths[k], NULL, 0, 64, 64, 2000, why, sizeof why); if (g) dir_gpu_close(g, 2000); else refused++; }
+        h1 = handle_count(); p1 = t_private_mb();
+        { char tag[96]; snprintf(tag, sizeof tag, "gpu.refused_open_releases_resources.%s", names[k]);
+          t_case(tag, refused == 300 && h1 - h0 <= 2 && p1 - p0 < 1.0 && dir_gpu_threads_alive() == 0,
+                 "300 refused opens (%s): handles %ld -> %ld (%+ld), private %.2f -> %.2f MB, gpu threads %d", why, h0, h1, h1 - h0, p0, p1, dir_gpu_threads_alive()); }
+    }
+}
+
 int main(int argc, char **argv) {
     char p[800], err[300];
     t_utf8_args(&argc, &argv);
@@ -923,6 +965,8 @@ int main(int argc, char **argv) {
     test_cancel();
     test_progress();
     test_m02();
+    test_mutex_ownership_attribution();
+    test_gpu_refusal_resources();
     test_dll_lifecycle();
     t_case("lifecycle.active_work_zero_before_destroy", D->active_work(M) == 0, NULL);
     D->destroy(M);

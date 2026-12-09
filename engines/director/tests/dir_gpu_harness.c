@@ -84,8 +84,8 @@ int main(int argc, char **argv) {
         fprintf(J, " \"ok\": true\n}\n");
     } else {   /* ok: switching, no-input rendering, close during render, lifecycle, memory */
         double rss0 = 0, rss_end = 0, *priv = (double *)calloc((size_t)cycles, sizeof(double)), *open_ms = (double *)calloc((size_t)cycles, sizeof(double)), *view_ms = (double *)calloc((size_t)cycles, sizeof(double));
-        int ok_cycles = 0, live_ok = 1, dims_ok = 1;
-        dir_gpu_info info; memset(&info, 0, sizeof info);
+        int ok_cycles = 0, live_ok = 1, dims_ok = 1; char gl_dll[1100]; const char *want = getenv("DIR_EXPECT_RENDERER");
+        dir_gpu_info info; memset(&info, 0, sizeof info); gl_dll[0] = 0;
         fprintf(J, " \"cycles\": [\n");
         for (i = 0; i < cycles; i++) {
             double t0 = t_now_ms(); int c_ok = 1;
@@ -104,6 +104,7 @@ int main(int argc, char **argv) {
                 dims_ok &= f.w == 1280 && f.h == 720;
                 c_ok &= dir_gpu_render_viewport(g, SS, 960, 540, &f) == 0;      /* viewport resize -> target re-creation */
                 dir_gpu_get_info(g, &info);
+                if (!gl_dll[0]) t_gl_module(gl_dll, sizeof gl_dll);           /* PH05-M02 R1: the OpenGL DLL actually mapped */
                 c_ok &= dir_gpu_close(g, timeout_ms) == 0;                           /* GPU -> CPU */
                 live_ok &= info.live_objects_after_destroy == 0;
             }
@@ -114,7 +115,10 @@ int main(int argc, char **argv) {
             rss_end = t_rss_mb(); priv[i] = t_private_mb();
             fprintf(J, "  {\"cycle\": %d, \"ok\": %s, \"open_ms\": %.1f, \"first_view_ms\": %.1f, \"working_set_mb\": %.1f, \"private_mb\": %.1f}%s\n", i, c_ok ? "true" : "false", open_ms[i], view_ms[i], rss_end, priv[i], i + 1 < cycles ? "," : "");
         }
-        fprintf(J, " ],\n \"renderer\": \"%s\", \"software\": %d,\n", info.renderer, info.software);
+        { char esc[2300]; size_t a = 0, b = 0; for (; gl_dll[a] && b + 2 < sizeof esc; a++) { if (gl_dll[a] == '\\' || gl_dll[a] == '"') esc[b++] = '\\'; esc[b++] = gl_dll[a]; } esc[b] = 0;
+          fprintf(J, " ],\n \"renderer\": \"%s\", \"software\": %d, \"gl_dll\": \"%s\",\n", info.renderer, info.software, esc); }
+        printf("GL_DLL %s\nRENDERER %s\n", gl_dll[0] ? gl_dll : "(none)", info.renderer);
+        if (want && want[0]) t_case("gpu.renderer_identity", ok_cycles > 0 && strstr(info.renderer, want) != NULL, "expected '%s' in '%s'; opengl32 mapped from %s", want, info.renderer, gl_dll[0] ? gl_dll : "(none)");
         t_case("gpu.switch_cpu_gpu_cpu_repeated", ok_cycles == cycles, "%d/%d cycles; renderer %s", ok_cycles, cycles, info.renderer);
         t_case("gpu.preview_dims_vertical_landscape", dims_ok, NULL);
         t_case("gpu.resources_released_each_cycle", live_ok && dir_gpu_threads_alive() == 0, NULL);

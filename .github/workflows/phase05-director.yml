@@ -40,8 +40,12 @@ permissions:
 env:
   PYTHONIOENCODING: utf-8
   LINK_FLAGS: "-static-libgcc -Wl,-Bstatic -lwinpthread -Wl,-Bdynamic"
-  DIR_VERSION: "0.5.1"          # PH05-M02: engine changed -> new immutable identity (0.5.0 stays as published)
+  DIR_VERSION: "0.5.2"          # PH05-M02 R2: engine changed again (dir_gpu handle ownership) -> new immutable identity; 0.5.0/0.5.1 stay as produced
   PACK_VERSION: "1.0.1"         # PH05-M02 F2: asset packs re-identified (1.0.0 manifests were not schema-1 conformant)
+  # PH05-M02 R5: asset packs 1.0.1 keep ONE identity: re-produced with the revision that defined them (run 48365714262) and
+  # checked byte-for-byte against those canonical manifests/archives (pack content unchanged since cdc3b19)
+  PACK_SOURCE_SHA: 0f17e0b3abd540a715f055a57aecc098a82a8bdd
+  PACK_CANONICAL_SUMS: "37ef1d9c0dfdf04ff25a0de96f523f3b9dba14e864dc00550f2cc40a7473f12c bb.assets.interior-1.0.1.zip;10c10a91168b69f717a17d77482f922af2b1b1112e116c1f791005ad4fb7640a bb.assets.interior-1.0.1.manifest.json;ba0cf722554c133dcc1599e20568243800423091a439c1a0f724aef1b9025693 bb.assets.interior-1.0.1.manifest.json.sig;8f97d808b2f63b9c68c9900f95ec55cd9fa855cc238b8889badfa7a9a5543e4f bb.materials.core-1.0.1.zip;796add12ca0a6136a53bc60af8a36d5a20a8df3bc172151f3c135ba33b5ba0fa bb.materials.core-1.0.1.manifest.json;fb9d6d55229390251f374c9dcd086104114b9049f1039e962e183bf1da1d0ca7 bb.materials.core-1.0.1.manifest.json.sig"
   R3D_REPO: https://github.com/Bigfoot71/r3d.git
   R3D_SHA: 86303391c92e32418181a8133848a15ba02f060d       # tag v0.11.0
   RAYLIB_SHA: c1ab645ca298a2801097931d1079b10ff7eb9df8    # R3D v0.11.0 vendored submodule
@@ -135,9 +139,12 @@ jobs:
         run: |
           set -e
           python tools/director/package.py --engine-dll build/bb_director.dll --packs engines/director/packs --version $DIR_VERSION --out dist/cpu \
-            --source-sha $BB_SHA --licenses engines/director/licenses/THIRD_PARTY_NOTICES.txt docs/development/phase05/agents/M-DIRECTOR/DEPENDENCY_LICENSE_INVENTORY.md | tee evidence/packages.txt
+            --source-sha $BB_SHA --packs-source-sha $PACK_SOURCE_SHA --licenses engines/director/licenses/THIRD_PARTY_NOTICES.txt docs/development/phase05/agents/M-DIRECTOR/DEPENDENCY_LICENSE_INVENTORY.md | tee evidence/packages.txt
           python tools/director/check_packages.py dist/cpu "/c/bb director clean/packages" --report evidence/check_packages.json | tee evidence/check_packages.txt
           cp dist/cpu/packages.json dist/cpu/SHA256SUMS.txt evidence/
+          # asset packs 1.0.1 must be byte-identical to their canonical identity (same id@version never gets other bytes)
+          echo "$PACK_CANONICAL_SUMS" | tr ';' '\n' | sed 's/ /  /' > evidence/pack_canonical_sums.txt
+          (cd dist/cpu && sha256sum -c ../../evidence/pack_canonical_sums.txt) | tee evidence/pack_identity_check.txt
       - name: Test - packaging rules (canonical identity, immutable versions, exact dependencies, deterministic metadata)
         id: t_pkgrules
         continue-on-error: true
@@ -145,7 +152,7 @@ jobs:
           set -eo pipefail
           python tools/director/test_packaging.py "$PWD" | tee evidence/test_packaging.txt
           python tools/director/package.py --engine-dll build/bb_director.dll --packs engines/director/packs --version $DIR_VERSION --out dist/cpu_repeat \
-            --source-sha $BB_SHA --licenses engines/director/licenses/THIRD_PARTY_NOTICES.txt docs/development/phase05/agents/M-DIRECTOR/DEPENDENCY_LICENSE_INVENTORY.md > /dev/null
+            --source-sha $BB_SHA --packs-source-sha $PACK_SOURCE_SHA --licenses engines/director/licenses/THIRD_PARTY_NOTICES.txt docs/development/phase05/agents/M-DIRECTOR/DEPENDENCY_LICENSE_INVENTORY.md > /dev/null
           python -c "import sys,filecmp; sys.exit(0 if filecmp.cmp(sys.argv[1], sys.argv[2], shallow=False) else 1)" dist/cpu/SHA256SUMS.txt dist/cpu_repeat/SHA256SUMS.txt && echo "packaging metadata deterministic for the same built DLL: PASS" | tee -a evidence/test_packaging.txt
       - name: Test - clean extraction (path with spaces, system PATH only) with packs, then CPU-only without packs
         id: t_clean
@@ -298,36 +305,46 @@ jobs:
           PATH=/c/Windows/System32:/c/Windows ./build/dir_pkg_smoke.exe "$P/bb.director/$DIR_VERSION" contracts/v1/fixtures/native/director-scene-cafe.json evidence_gpu/layout 1 > evidence_gpu/layout_smoke.log 2>&1; rc=$?
           cat evidence_gpu/layout_smoke.log; echo "exit=$rc" | tee -a evidence_gpu/layout_smoke.log
           test $rc -eq 0
-      - name: Fetch pinned Mesa llvmpipe (CI only) + verify SHA-256
-        shell: pwsh
-        run: |
-          Invoke-WebRequest -Uri $env:MESA_URL -OutFile mesa.7z
-          $h = (Get-FileHash mesa.7z -Algorithm SHA256).Hash.ToLower(); if ($h -ne $env:MESA_SHA256) { throw "mesa hash $h" }
-          & "C:\Program Files\7-Zip\7z.exe" x -y -omesa mesa.7z | Out-Null
-          New-Item -ItemType Directory -Force run_mesa, run_sysgl | Out-Null
-          Copy-Item build\dir_gpu_harness.exe run_mesa\
-          Copy-Item mesa\x64\*.dll run_mesa\
-          Copy-Item build\dir_gpu_harness.exe run_sysgl\
-      - name: Test - installed R3D backend package on Mesa llvmpipe (switching cycles, viewport + 9:16, no-input rendering, close during render, resources)
-        id: t_r3d
-        continue-on-error: true
-        run: |
-          set +e
-          export GALLIUM_DRIVER=llvmpipe
-          G="/c/bb gpu clean/packages/bb.director.gpu.r3d/$DIR_VERSION/bb3d_gpu_r3d.dll"
-          N="${{ inputs.gpu_cycles }}"; N=${N:-40}
-          ./run_mesa/dir_gpu_harness.exe "$PWD" evidence_gpu/mesa "$G" ok $N 8000 > evidence_gpu/mesa.log 2>&1; rc=$?
-          cat evidence_gpu/mesa.log; cat evidence_gpu/mesa/gpu_ok.json; echo "exit=$rc" | tee -a evidence_gpu/mesa.log
-          test $rc -eq 0
       - name: Test - installed R3D backend with the runner's system OpenGL only (expected precheck refusal -> CPU)
         id: t_sysgl
         continue-on-error: true
         run: |
           set +e
-          G="/c/bb gpu clean/packages/bb.director.gpu.r3d/$DIR_VERSION/bb3d_gpu_r3d.dll"
+          mkdir -p run_sysgl && cp build/dir_gpu_harness.exe run_sysgl/
+          G="$(cygpath -w "/c/bb gpu clean/packages/bb.director.gpu.r3d/$DIR_VERSION/bb3d_gpu_r3d.dll")"
           ./run_sysgl/dir_gpu_harness.exe "$PWD" evidence_gpu/sysgl "$G" precheck_fail 1 8000 > evidence_gpu/sysgl.log 2>&1; rc=$?
           cat evidence_gpu/sysgl.log; echo "exit=$rc" | tee -a evidence_gpu/sysgl.log
           test $rc -eq 0
+      - name: Fetch pinned Mesa llvmpipe (CI only) + verify SHA-256 + place it beside the installed backend (test layout only)
+        shell: pwsh
+        run: |
+          # PH05-M02 R1: the engine loads the backend with LoadLibraryExW(LOAD_WITH_ALTERED_SEARCH_PATH), so the backend's
+          # opengl32.dll import is resolved from the BACKEND's directory, then System32 - never from the harness directory.
+          # Until run 48365714262 the Mesa DLLs sat beside the harness; this job only reached Mesa because MSYS2 passed the
+          # backend path with forward slashes (altered search not applied). Mesa now sits beside the backend in this CI-only
+          # layout (after the system-GL refusal test), and the mapped opengl32.dll is hashed against the pinned Mesa build.
+          Invoke-WebRequest -Uri $env:MESA_URL -OutFile mesa.7z
+          $h = (Get-FileHash mesa.7z -Algorithm SHA256).Hash.ToLower(); if ($h -ne $env:MESA_SHA256) { throw "mesa hash $h" }
+          & "C:\Program Files\7-Zip\7z.exe" x -y -omesa mesa.7z | Out-Null
+          New-Item -ItemType Directory -Force run_mesa | Out-Null
+          Copy-Item build\dir_gpu_harness.exe run_mesa\
+          Copy-Item mesa\x64\*.dll "C:\bb gpu clean\packages\bb.director.gpu.r3d\$env:DIR_VERSION\"
+          "mesa_opengl32_sha256=$((Get-FileHash mesa\x64\opengl32.dll -Algorithm SHA256).Hash.ToLower())" | Tee-Object evidence_gpu/mesa_identity.txt
+      - name: Test - installed R3D backend package on Mesa llvmpipe (switching cycles, viewport + 9:16, no-input rendering, close during render, resources)
+        id: t_r3d
+        continue-on-error: true
+        run: |
+          set +e
+          export GALLIUM_DRIVER=llvmpipe DIR_EXPECT_RENDERER=llvmpipe
+          G="$(cygpath -w "/c/bb gpu clean/packages/bb.director.gpu.r3d/$DIR_VERSION/bb3d_gpu_r3d.dll")"
+          N="${{ inputs.gpu_cycles }}"; N=${N:-40}
+          ./run_mesa/dir_gpu_harness.exe "$PWD" evidence_gpu/mesa "$G" ok $N 8000 > evidence_gpu/mesa.log 2>&1; rc=$?
+          cat evidence_gpu/mesa.log; cat evidence_gpu/mesa/gpu_ok.json; echo "exit=$rc" | tee -a evidence_gpu/mesa.log
+          GL="$(sed -n 's/^GL_DLL //p' evidence_gpu/mesa.log | head -1 | tr -d '\r')"
+          W="$(sed -n 's/^mesa_opengl32_sha256=//p' evidence_gpu/mesa_identity.txt | tr -d '\r')"
+          if [ -n "$GL" ] && [ -f "$(cygpath -u "$GL")" ]; then M="$(sha256sum "$(cygpath -u "$GL")" | cut -d' ' -f1)"; else M=none; fi
+          echo "gl_dll=$GL gl_dll_sha256=$M gl_dll_matches_mesa=$([ "$M" = "$W" ] && echo 1 || echo 0)" | tee -a evidence_gpu/mesa_identity.txt
+          test $rc -eq 0 && test "$M" = "$W"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
         with:
           name: director-gpu-test-harnesses-win64
@@ -403,7 +420,12 @@ jobs:
           Invoke-WebRequest -Uri $env:MESA_URL -OutFile mesa.7z
           $h = (Get-FileHash mesa.7z -Algorithm SHA256).Hash.ToLower(); if ($h -ne $env:MESA_SHA256) { throw "mesa hash $h" }
           & "C:\Program Files\7-Zip\7z.exe" x -y -omesa mesa.7z | Out-Null
-          Copy-Item harness/dir_gpu_mem.exe run/; Copy-Item mesa/x64/*.dll run/
+          # PH05-M02 R1: Mesa beside the BACKEND (the engine's LoadLibraryExW altered search resolves opengl32.dll from the
+          # backend's directory, never from the harness directory, which is why run 48365714262 ran on GDI Generic 1.1);
+          # the cpu control gets no Mesa
+          Copy-Item harness/dir_gpu_mem.exe run/
+          if ("${{ matrix.exp }}" -ne "cpu") { Copy-Item mesa/x64/*.dll backend/ }
+          "mesa_opengl32_sha256=$((Get-FileHash mesa/x64/opengl32.dll -Algorithm SHA256).Hash.ToLower())" | Tee-Object -Append ev/provenance_${{ matrix.exp }}.txt
       - name: Experiment (fresh process)
         run: |
           $env:GALLIUM_DRIVER = "llvmpipe"
@@ -411,9 +433,18 @@ jobs:
           $be = (Resolve-Path backend/bb3d_gpu_r3d.dll).Path
           $t0 = Get-Date
           & run/dir_gpu_mem.exe "$PWD" "$PWD/ev" $be ${{ matrix.exp }} $n 2>&1 | Tee-Object ev/run_${{ matrix.exp }}.txt
-          "exit=$LASTEXITCODE seconds=$(((Get-Date) - $t0).TotalSeconds)" | Tee-Object -Append ev/run_${{ matrix.exp }}.txt
+          $rc = $LASTEXITCODE
+          "exit=$rc seconds=$(((Get-Date) - $t0).TotalSeconds)" | Tee-Object -Append ev/run_${{ matrix.exp }}.txt
+          # R1: which opengl32.dll did the run actually map? (path reported by the harness while the backend was live)
+          $m = Select-String -Path ev/run_${{ matrix.exp }}.txt -Pattern '^GL_DLL (.+)$' | Select-Object -First 1
+          $gl = if ($m) { $m.Matches[0].Groups[1].Value.Trim() } else { "" }
+          $want = (Get-FileHash mesa/x64/opengl32.dll -Algorithm SHA256).Hash.ToLower()
+          if ($gl -and $gl -ne "(none)" -and (Test-Path -LiteralPath $gl)) { $got = (Get-FileHash -LiteralPath $gl -Algorithm SHA256).Hash.ToLower() } else { $got = "none" }
+          "gl_dll=$($gl -replace ' ', '%20') gl_dll_sha256=$got gl_dll_matches_mesa=$(if ($got -eq $want) { 1 } else { 0 })" | Tee-Object -Append ev/provenance_${{ matrix.exp }}.txt
           if (-not (Test-Path "ev/mem_${{ matrix.exp }}.csv")) { throw "no series" }
-          $global:LASTEXITCODE = 0
+          if (-not (Test-Path "ev/mem_${{ matrix.exp }}.json")) { throw "no validity record" }
+          # a crashed, refused or failing experiment fails its job (evidence is still uploaded); the verdict re-checks validity
+          if ($rc -ne 0) { throw "experiment exit $rc" }
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
         if: always()
         with:
@@ -436,12 +467,13 @@ jobs:
         with:
           pattern: director-gpu-mem-*
           path: mem
-      - name: Apply the frozen rule (the verdict is evidence; this job fails only when a series is missing)
+      - name: Apply the frozen rule to VALID series only (GO / NO-GO are both outcomes; invalid or missing evidence fails this job)
         run: |
           set +e
-          python3 tools/director/gpu_mem_rule.py mem --report gpu_mem_verdict.json --min-switch 500 | tee gpu_mem_verdict.txt
-          echo "rule_exit=${PIPESTATUS[0]}" | tee -a gpu_mem_verdict.txt
+          python3 tools/director/gpu_mem_rule.py mem --report gpu_mem_verdict.json --min-switch 500 --expect-renderer llvmpipe | tee gpu_mem_verdict.txt
+          rc=${PIPESTATUS[0]}; echo "rule_exit=$rc" | tee -a gpu_mem_verdict.txt
           for e in switch raw precheck cpu switch_pinned raw_threads; do ls mem/*/mem_$e.csv > /dev/null 2>&1 || { echo "missing series $e"; exit 1; }; done
+          test $rc -ne 2 || { echo "INVALID EVIDENCE - no memory verdict can be claimed from this run"; exit 1; }
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
         if: always()
         with:
@@ -526,7 +558,8 @@ jobs:
           $h = (Get-FileHash mesa.7z -Algorithm SHA256).Hash.ToLower(); if ($h -ne $env:MESA_SHA256) { throw "mesa hash $h" }
           & "C:\Program Files\7-Zip\7z.exe" x -y -omesa mesa.7z | Out-Null
           New-Item -ItemType Directory -Force run_mesa, run_sysgl | Out-Null
-          Copy-Item harness/dir_gpu_harness.exe run_mesa/; Copy-Item mesa/x64/*.dll run_mesa/; Copy-Item harness/dir_gpu_harness.exe run_sysgl/
+          Copy-Item harness/dir_gpu_harness.exe run_mesa/; Copy-Item harness/dir_gpu_harness.exe run_sysgl/
+          "mesa_opengl32_sha256=$((Get-FileHash mesa/x64/opengl32.dll -Algorithm SHA256).Hash.ToLower())" | Tee-Object evidence_pm/mesa_identity.txt
       - name: Test - F8 TEST-ONLY engineering resolver - optional backend loaded as a runtime library from its bbf_pkg-verified store path
         id: t_resolver
         continue-on-error: true
@@ -534,10 +567,17 @@ jobs:
           set +e
           G="$(cat evidence_pm/gpu_backend_path.txt)"; echo "bbf_pkg_native_entry(bb.director.gpu.r3d) = $G" | tee evidence_pm/resolver.txt
           test -n "$G" || exit 1
-          GALLIUM_DRIVER=llvmpipe ./run_mesa/dir_gpu_harness.exe "$PWD" evidence_pm/resolver_mesa "$G" ok 3 8000 > evidence_pm/resolver_mesa.log 2>&1; r1=$?
+          # system GL first (refusal), then the pinned Mesa placed beside the resolved backend in this CI store (test-only:
+          # the engine's altered DLL search resolves opengl32.dll from the backend's directory, see windows-gpu)
           ./run_sysgl/dir_gpu_harness.exe "$PWD" evidence_pm/resolver_sysgl "$G" precheck_fail 1 8000 > evidence_pm/resolver_sysgl.log 2>&1; r2=$?
-          grep -hE "FAIL|SUMMARY|switch|refused" evidence_pm/resolver_mesa.log evidence_pm/resolver_sysgl.log | tee -a evidence_pm/resolver.txt
-          test $r1 -eq 0 && test $r2 -eq 0
+          cp mesa/x64/*.dll "$(dirname "$(cygpath -u "$G")")/"
+          GALLIUM_DRIVER=llvmpipe DIR_EXPECT_RENDERER=llvmpipe ./run_mesa/dir_gpu_harness.exe "$PWD" evidence_pm/resolver_mesa "$G" ok 3 8000 > evidence_pm/resolver_mesa.log 2>&1; r1=$?
+          GL="$(sed -n 's/^GL_DLL //p' evidence_pm/resolver_mesa.log | head -1 | tr -d '\r')"
+          W="$(sed -n 's/^mesa_opengl32_sha256=//p' evidence_pm/mesa_identity.txt | tr -d '\r')"
+          if [ -n "$GL" ] && [ -f "$(cygpath -u "$GL")" ]; then M="$(sha256sum "$(cygpath -u "$GL")" | cut -d' ' -f1)"; else M=none; fi
+          echo "gl_dll=$GL gl_dll_sha256=$M gl_dll_matches_mesa=$([ "$M" = "$W" ] && echo 1 || echo 0)" | tee -a evidence_pm/mesa_identity.txt
+          grep -hE "FAIL|SUMMARY|switch|refused|RENDERER|GL_DLL|renderer_identity" evidence_pm/resolver_mesa.log evidence_pm/resolver_sysgl.log | tee -a evidence_pm/resolver.txt
+          test $r1 -eq 0 && test $r2 -eq 0 && test "$M" = "$W"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
         if: always()
         with:

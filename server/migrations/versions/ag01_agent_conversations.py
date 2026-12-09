@@ -87,6 +87,7 @@ CREATE TABLE agent_messages (
   status            text NOT NULL CHECK (status IN ('pending','streaming','completed','partial','failed','cancelled')),
   depth             integer NOT NULL CHECK (depth >= 1),
   run_id            uuid,
+  context           jsonb,                -- SendMessage.context (content RevisionRef, planning period), validated
   search_text       text NOT NULL DEFAULT '',
   created_at        timestamptz NOT NULL,
   updated_at        timestamptz NOT NULL,

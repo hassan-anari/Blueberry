@@ -82,7 +82,7 @@ def title_from(text: str, max_chars: int = 60) -> str | None:
     Returns None when nothing usable remains (the caller uses the localized fallback)."""
     for line in (text or "").splitlines():
         t = re.sub(r"[\s\u200c]+", lambda m: "\u200c" if m.group(0) == "\u200c" else " ", line).strip(" #*>-`_")
-        t = "".join(ch for ch in t if ch.isprintable())
+        t = "".join(ch for ch in t if ch.isprintable() or ch in "\u200c\u200d")
         if not t.strip():
             continue
         if len(t) <= max_chars:

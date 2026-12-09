@@ -273,6 +273,7 @@ def worker_loop(poll_s: float = 1.0, worker: str | None = None, stop=None) -> No
 
 def _ensure_handlers():
     from . import lifecycle  # noqa: F401  (registers handlers)
+    from .agent import orchestrator  # noqa: F401  (Phase 04: registers agent.run)
 
 
 _ensure_handlers_loaded = False

@@ -270,16 +270,19 @@ def _check_text(text: str) -> None:
         raise ApiError("payload_too_large")
 
 
-def _insert_message(conn, conv, branch_id, parent, role, status, *, client_message_id=None, run_id=None, now=None):
+def _insert_message(conn, conv, branch_id, parent, role, status, *, client_message_id=None, run_id=None, now=None,
+                    context=None):
     now = now or utcnow()
     mid = new_id()
     depth = int(parent["depth"]) + 1 if parent is not None else 1
     return db.one(conn, """INSERT INTO agent_messages (id, conversation_id, branch_id, parent_message_id, client_message_id,
-                               account_id, tenant_id, workspace_id, brand_id, role, status, depth, run_id, created_at,
-                               updated_at)
-                           VALUES (:i, :c, :b, :p, :cm, :a, :t, :w, :br, :r, :s, :d, :run, :n, :n) RETURNING *""",
+                               account_id, tenant_id, workspace_id, brand_id, role, status, depth, run_id, context,
+                               created_at, updated_at)
+                           VALUES (:i, :c, :b, :p, :cm, :a, :t, :w, :br, :r, :s, :d, :run, CAST(:ctx AS jsonb), :n, :n)
+                           RETURNING *""",
                   i=mid, c=conv["id"], b=branch_id, p=parent["id"] if parent is not None else None,
-                  cm=client_message_id, r=role, s=status, d=depth, run=run_id, n=now, **_sc(conv))
+                  cm=client_message_id, r=role, s=status, d=depth, run=run_id,
+                  ctx=json.dumps(context) if context else None, n=now, **_sc(conv))
 
 
 def _sc(conv) -> dict:
@@ -310,8 +313,16 @@ def _new_branch(conn, conv, parent_branch_id, fork_parent_id, head_id, now):
 def _user_message(conn, actor, conv, branch_id, parent, body, now):
     _check_text(body["text"])
     attached = att.resolve(conn, actor, conv, body.get("attachments") or [])
+    ctx = body.get("context") or None
+    if ctx and ctx.get("content"):
+        ref = ctx["content"]
+        row = db.one(conn, """SELECT sha256 FROM entity_revisions WHERE kind=:k AND id=:i AND rev=:r AND brand_id=:b
+                              AND workspace_id=:w AND data IS NOT NULL""", k=ref["kind"], i=ref["id"], r=ref["rev"],
+                     b=conv["brand_id"], w=conv["workspace_id"])
+        if row is None or (ref.get("sha256") and ref["sha256"] != row["sha256"]):
+            raise ApiError("validation_failed", errors_=[{"pointer": "/context/content", "code": "not_in_scope"}])
     msg = _insert_message(conn, conv, branch_id, parent, "user", "completed",
-                          client_message_id=body["client_message_id"], now=now)
+                          client_message_id=body["client_message_id"], now=now, context=ctx)
     insert_block(conn, conv, msg["id"], 0, "markdown", {"text": body["text"], "direction": "auto"},
                  fallback_text=body["text"][:2000])
     att.attach(conn, conv, msg["id"], attached)

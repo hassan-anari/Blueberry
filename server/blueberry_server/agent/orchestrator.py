@@ -29,7 +29,7 @@ import time
 from .. import db, jobs
 from ..config import limit
 from ..contract import sha256_of
-from ..problems import problem, utcnow
+from ..problems import ApiError, problem, utcnow
 from . import context, quota, runs, store, tools
 from .core import new_id, tx
 from .providers import gateway
@@ -195,7 +195,10 @@ class Worker:
         lim = provider_limits()
         with tx(self.account_id) as conn:
             self._step(conn, "Preparing context", "running")
-            built = context.build(conn, self.run, self.conv)
+            try:
+                built = context.build(conn, self.run, self.conv)
+            except ApiError as e:
+                raise _Fail(problem(e.code, None, e.detail))
             self._step(conn, "Preparing context", "done")
         messages: list[ModelMessage] = built.messages
         tool_defs = tools.model_schemas(self.run["agent_mode"])

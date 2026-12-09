@@ -159,6 +159,7 @@ jobs:
         if: success() || failure()
         continue-on-error: ${{ matrix.source == 'negative' }}
         run: |
+          set +e   # a failing repetition is counted, not fatal (msys2 runs bash -e)
           reps=${{ inputs.reps }}; pass=0; : > evidence/qa_delta.log
           for i in $(seq 1 $reps); do
             echo "=== qa_e03_delta rep $i/$reps" | tee -a evidence/qa_delta.log
@@ -176,6 +177,7 @@ jobs:
         if: success() || failure()
         continue-on-error: ${{ matrix.source == 'negative' }}
         run: |
+          set +e
           reps=${{ inputs.reps }}; pass=0; : > evidence/qa_create.log
           for i in $(seq 1 $reps); do
             ( cd build && timeout 600 "$(cygpath -m "$PWD")/qa_e03_delta_create.exe" ) >> evidence/qa_create.log 2>&1; rc=$?

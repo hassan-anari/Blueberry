@@ -136,7 +136,7 @@ jobs:
           New-Item -ItemType Directory -Force bin | Out-Null
           cl /nologo /std:c11 /O2 /W4 /wd4100 /wd4996 /Iinclude /Icontracts/v1/native qa0/qa/phase06/asr/host/qa_asr_host.c /Fe:bin/qa_asr_host.exe /Fo:bin/ psapi.lib 2>&1 | Tee-Object ev/host_build.txt
           if ($LASTEXITCODE -ne 0) { throw "original QA host build failed" }
-          cl /nologo /std:c11 /O2 /W4 /wd4100 /wd4996 /Iinclude /Icontracts/v1/native qa/phase06/media-asr/asr/qa_h02_host.c /Fe:bin/qa_h02_host.exe /Fo:bin/ 2>&1 | Tee-Object -Append ev/host_build.txt
+          cl /nologo /std:c11 /O2 /W4 /wd4100 /wd4996 /Iinclude /Icontracts/v1/native qa/phase06/media-asr/asr/qa_h02_host.c /Fe:bin/qa_h02_host.exe /Fo:bin/ psapi.lib 2>&1 | Tee-Object -Append ev/host_build.txt
           if ($LASTEXITCODE -ne 0) { throw "H02 host build failed" }
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065   # v5.6.0
         with:
@@ -210,10 +210,18 @@ jobs:
           bin/qa_h02_host.exe lc --module (Resolve-Path artprev/bb_asr.dll) --packages (Resolve-Path dist/store) --wav $clip --iters 12 --out h02lcprev 2>&1 | Tee-Object ev/lcprev.txt
           "lc_exit=$LASTEXITCODE" | Tee-Object -Append ev/lcprev.txt
           $global:LASTEXITCODE = 0
+      - name: "A4c memory: original Q190 scenario, 20 cycles per fresh process, 3 processes each for 1.0.1 and 1.0.0"
+        run: |
+          $clip = (Get-Content clips.tsv -TotalCount 1).Split("`t")[1]
+          foreach ($k in 1, 2, 3) {
+            bin/qa_h02_host.exe mc --module (Resolve-Path art/bb_asr.dll) --packages (Resolve-Path dist/store) --wav $clip --iters 20 --out "h02mc$k" 2>&1 | Select-String MC_ | Tee-Object -Append ev/mc.txt
+            bin/qa_h02_host.exe mc --module (Resolve-Path artprev/bb_asr.dll) --packages (Resolve-Path dist/store) --wav $clip --iters 20 --out "h02mcprev$k" 2>&1 | Select-String MC_ | Tee-Object -Append ev/mcprev.txt
+          }
+          $global:LASTEXITCODE = 0
       - name: Collect evidence (no weights)
         if: always()
         run: |
-          foreach ($d in 'h02f1', 'h02f2', 'h02f2neg', 'h02fc', 'h02lc', 'h02lcprev') { if (Test-Path $d) { Copy-Item "$d/cases.jsonl" "ev/$d.cases.jsonl"; if (Test-Path "$d/out") { Compress-Archive -Path "$d/out/*" -DestinationPath "ev/$d.out.zip" -Force } } }
+          foreach ($d in 'h02f1', 'h02f2', 'h02f2neg', 'h02fc', 'h02lc', 'h02lcprev', 'h02mc1', 'h02mc2', 'h02mc3', 'h02mcprev1', 'h02mcprev2', 'h02mcprev3') { if (Test-Path $d) { Copy-Item "$d/cases.jsonl" "ev/$d.cases.jsonl"; if (Test-Path "$d/out") { Compress-Archive -Path "$d/out/*" -DestinationPath "ev/$d.out.zip" -Force } } }
           if (Test-Path qasuite/out) { Copy-Item qasuite/results.jsonl ev/suite_results.jsonl; Compress-Archive -Path qasuite/out/* -DestinationPath ev/suite_outputs.zip -Force }
           if (Get-ChildItem -Recurse ev -Include *.tzf,*.tzf.gz,*.onnx,*.onnx.gz) { throw "weight in evidence" }
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
@@ -233,6 +241,8 @@ jobs:
   gate-b:
     name: Gate B - combined Media -> adapter -> ASR 1.0.1 (PR #53 harness at efc9c0a, QA pins)
     needs: gate-a
+    # runs after Gate A whatever its status; its results are used only if QA grants ASR 1.0.1 GO from Gate A's evidence
+    if: ${{ !cancelled() }}
     runs-on: windows-2025
     timeout-minutes: 150
     defaults:

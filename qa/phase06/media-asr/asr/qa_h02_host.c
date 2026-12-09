@@ -11,6 +11,7 @@
  * Engine results are written to DIR/out/<id>.json; the verdicts are computed by qa_h02_check.py (schema, times). */
 #define _CRT_SECURE_NO_WARNINGS
 #include <windows.h>
+#include <psapi.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -460,6 +461,38 @@ static int lc(const char *wav, int iters) {
     return 0;
 }
 
+/* ------------------------------------------------------------------ MC: private bytes across load/transcribe/unload cycles (original QA Q190 scenario, longer) */
+static double priv_mb(void) {
+    PROCESS_MEMORY_COUNTERS_EX c;
+    memset(&c, 0, sizeof c);
+    GetProcessMemoryInfo(GetCurrentProcess(), (PROCESS_MEMORY_COUNTERS *)&c, sizeof c);
+    return (double)c.PrivateUsage / 1e6;
+}
+static int mc(const char *wav, int iters) {
+    int64_t n;
+    float *pcm = read_wav(wav, &n);
+    int i;
+    double p0 = priv_mb();
+    if (!pcm) return 2;
+    fprintf(g_cases, "{\"id\":\"MC_start\",\"private_mb\":%.1f}\n", p0);
+    for (i = 0; i < iters; i++) {
+        host h;
+        src s;
+        char id[32];
+        int loaded;
+        if (host_load(&h) != BBF_OK) return 2;
+        src_init(&s, pcm, n, n, n, 0);
+        snprintf(id, sizeof id, "MC_%03d", i);
+        one(&h, id, M15, &s, n, NULL, NULL, NULL);
+        host_unload(&h);
+        loaded = GetModuleHandleA("bb_asr.dll") != NULL;
+        fprintf(g_cases, "{\"id\":\"MC_%03d_mem\",\"private_mb\":%.1f,\"still_mapped\":%d}\n", i, priv_mb(), loaded);
+        printf("MC_%03d private %.1f MB mapped %d\n", i, priv_mb(), loaded);
+        fflush(stdout);
+    }
+    return 0;
+}
+
 int main(int argc, char **argv) {
     const char *cmd = argc > 1 ? argv[1] : "", *wav = NULL, *list = NULL, *target = NULL, *alt = NULL;
     int i, iters = 40, rc = 2;
@@ -484,6 +517,7 @@ int main(int argc, char **argv) {
     else if (!strcmp(cmd, "f2") && list && target && alt) rc = f2(list, target, alt, iters);
     else if (!strcmp(cmd, "fc") && wav) rc = fc(wav);
     else if (!strcmp(cmd, "lc") && wav) rc = lc(wav, iters);
+    else if (!strcmp(cmd, "mc") && wav) rc = mc(wav, iters);
     else fprintf(stderr, "usage: qa_h02_host f1|f2|fc ...\n");
     fclose(g_cases);
     return rc;

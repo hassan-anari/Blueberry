@@ -9,7 +9,12 @@ from sqlalchemy import text
 from blueberry_server.contract import sha256_of, writer
 from blueberry_server.identity import create_invite
 
-NOW = "2026-12-09T05:30:00Z"
+def _now() -> str:
+    import datetime as dt
+    return (dt.datetime.now(dt.timezone.utc) - dt.timedelta(minutes=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+NOW = _now()
 
 
 def new_id() -> str:

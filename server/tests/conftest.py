@@ -23,7 +23,7 @@ os.environ.setdefault("BLUEBERRY_ARGON2_TIME_COST", "1")
 os.environ.setdefault("BLUEBERRY_ARGON2_MEMORY_KIB", "8192")
 os.environ.setdefault("BLUEBERRY_CURSOR_KEY", "test-cursor-key")
 os.environ.setdefault("BLUEBERRY_SSE_POLL_INTERVAL_MS", "50")
-os.environ.setdefault("BLUEBERRY_S3_BUCKET", f"bb-test-{uuid.uuid4().hex[:8]}")
+os.environ.setdefault("BLUEBERRY_S3_BUCKET", "bb-test")
 for k in ("NO_PROXY", "no_proxy"):
     os.environ[k] = ",".join(filter(None, [os.environ.get(k, ""), "127.0.0.1", "localhost"]))
 

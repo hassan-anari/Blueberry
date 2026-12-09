@@ -5,7 +5,9 @@
 #
 # Native: MSYS2 UCRT64 (CI). Pins: deps.lock (recovered from accepted PR #4 / PR #8). Configuration is the PR #8 text
 # subset of spikes/subtitle_intelligence/ffmpeg/build_ffmpeg.sh, unchanged: static libraries, no system font provider,
-# no glib/icu/graphite. The CI cache key hashes this file + deps.lock. Writes PREFIX/share/blueberry/SOURCES.txt.
+# no glib/icu/graphite. One deviation: libass -Dasm=disabled (nasm is not in the locked toolchain; libass is used only
+# by the engineering harness to validate ASS export, never linked into bb_subtitle.dll). The CI cache key hashes this
+# file + deps.lock. Writes PREFIX/share/blueberry/SOURCES.txt.
 set -euo pipefail
 PREFIX=$(mkdir -p "$1" && cd "$1" && pwd)
 WORK=${2:-$PWD/_textdeps}
@@ -54,7 +56,7 @@ meson_build harfbuzz -Dglib=disabled -Dgobject=disabled -Dcairo=disabled -Dchafa
   -Dgraphite2=disabled -Dfreetype=enabled -Dgdi=disabled -Ddirectwrite=disabled -Dcoretext=disabled \
   -Dtests=disabled -Ddocs=disabled -Dutilities=disabled -Dintrospection=disabled -Dbenchmark=disabled
 meson_build libass -Dfontconfig=disabled -Ddirectwrite=disabled -Dcoretext=disabled -Dlibunibreak=disabled \
-  -Drequire-system-font-provider=false -Dasm=enabled -Dtest=disabled -Dcompare=disabled -Dprofile=disabled -Dfuzz=disabled -Dcheckasm=disabled
+  -Drequire-system-font-provider=false -Dasm=disabled -Dtest=disabled -Dcompare=disabled -Dprofile=disabled -Dfuzz=disabled -Dcheckasm=disabled
 
 # license texts for the notices bundle (packaging/make_packages.py copies them)
 cp "$WORK/src/zlib/LICENSE" "$PREFIX/share/licenses/zlib.txt"

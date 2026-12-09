@@ -127,7 +127,7 @@ jobs:
       - name: Text stack from pinned sources (zlib, FreeType, FriBidi, HarfBuzz, libass; static)
         id: tdbuild
         if: steps.tdcache.outputs.cache-hit != 'true'
-        run: PATH="/tmp/mesonbin:$PATH" JOBS=4 bash $SUB/deps/build_textdeps.sh "$GITHUB_WORKSPACE/textdeps" /d/tdwork > evidence/textdeps_build.log 2>&1; rc=$?; tail -40 evidence/textdeps_build.log; test $rc -eq 0
+        run: rc=0; PATH="/tmp/mesonbin:$PATH" JOBS=4 bash $SUB/deps/build_textdeps.sh "$GITHUB_WORKSPACE/textdeps" /d/tdwork > evidence/textdeps_build.log 2>&1 || rc=$?; tail -40 evidence/textdeps_build.log; test $rc -eq 0
       - name: Text stack cache save
         if: always() && steps.tdcache.outputs.cache-hit != 'true' && steps.tdbuild.outcome == 'success'
         uses: actions/cache/save@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
@@ -238,14 +238,14 @@ jobs:
         if: always()
         run: |
           {
-            sha256sum build-sub/bb_subtitle.dll build-sub/bbsub_harness.exe pkg/import/* 2>/dev/null
+            sha256sum build-sub/bb_subtitle.dll build-sub/bbsub_harness.exe pkg/import/* 2>/dev/null || true
           } | tee evidence/artifact_sha256.txt
-          { stat -c '%s %n' build-sub/bb_subtitle.dll build-sub/bbsub_harness.exe pkg/import/*.zip 2>/dev/null; du -sb stage/store/* 2>/dev/null; } | tee evidence/sizes.txt
+          { stat -c '%s %n' build-sub/bb_subtitle.dll build-sub/bbsub_harness.exe pkg/import/*.zip 2>/dev/null || true; du -sb stage/store/* 2>/dev/null; true; } | tee evidence/sizes.txt
           {
             echo "selftest=${{ steps.selftest.outcome }}"; echo "bench=${{ steps.bench.outcome }}"; echo "pkg_import=${{ steps.pkgimport.outcome }}"
             echo "dll_closure=${{ steps.closure.outcome }}"; echo "clean_extraction=${{ steps.clean.outcome }}"
           } | tee evidence/step_outcomes.txt
-          mkdir -p dist && cp -r pkg/import dist/packages && cp build-sub/bbsub_harness.exe dist/
+          mkdir -p dist; cp -r pkg/import dist/packages 2>/dev/null || true; cp build-sub/bbsub_harness.exe dist/ 2>/dev/null || true
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
         if: always()
         with:

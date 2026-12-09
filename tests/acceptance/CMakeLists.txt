@@ -121,3 +121,14 @@ else()
     "QA-SUMMARY suite=registry_real pass=0 fail=0 blocked=1 open=0 unavailable_by_config=0 verdict=BLOCKED (needs real storage bbf_pkgreg + D test-trust library in one tree)")
   set_tests_properties(qa_registry_real PROPERTIES LABELS acceptance SKIP_REGULAR_EXPRESSION "verdict=BLOCKED")
 endif()
+
+# E-QA G3 composition acceptance (2026-12-09, Phase 02 final candidate): bbf_app.h CR-004 / CR-003 r2 §6 through the
+# public contract, one process per mode (the registry binding is process-wide). BLOCKED (exit 79) without the real
+# C storage + real D packages, never PASS.
+bb_add_test(qa_g3 acceptance ${CMAKE_CURRENT_SOURCE_DIR}/qa_g3.c)
+set_tests_properties(qa_g3 PROPERTIES SKIP_RETURN_CODE 79)
+target_include_directories(qa_g3 PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(qa_g3 PRIVATE Threads::Threads)
+target_compile_definitions(qa_g3 PRIVATE QA_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
+  QA_REAL_COMPOSE=$<AND:$<BOOL:${BB_STORAGE_REAL}>,$<BOOL:${BB_PACKAGES_REAL}>>)
+set_tests_properties(qa_g3 PROPERTIES TIMEOUT 300)

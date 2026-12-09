@@ -893,18 +893,31 @@ static void req6_cases(void) {
     {   /* lifetime: cancel_id against ids that are being submitted, finished and released concurrently */
         jc_race r;
         qa_thread_t t;
-        int i, sub = 0;
+        int i, sub = 0, c0, during, started;
+        double t_end;
         memset(&r, 0, sizeof r); r.js = js;
         t = qa_thread_start(jc_race_main, &r);
-        for (i = 0; i < 500; i++) {
+        /* JC-09 determinism (2026-12-09): the canceller must be RUNNING before the submissions start, and the race
+         * window must actually contain cancel_id calls. Previously the 500 submissions could finish before the OS ever
+         * scheduled the canceller (stubs run 48172088925: 0 calls), which proved nothing. Now: wait until it has made
+         * a call, then submit at least 500 jobs and keep submitting until it has made >= 1000 calls DURING the
+         * submissions (bounded: 20000 submits / 20 s). Assertions unchanged except the overlap is now required. */
+        t_end = qa_wall() + 5.0;
+        while (r.calls == 0 && qa_wall() < t_end) qa_sleep_ms(1);
+        started = r.calls > 0;
+        c0 = r.calls;
+        t_end = qa_wall() + 20.0;
+        for (i = 0; i < 20000 && (i < 500 || (r.calls - c0 < 1000 && qa_wall() < t_end)); i++) {
             bbf_job *j = bbf_job_submit(js, "qa", "jc-race", jc_noop, NULL, &e);
             if (j) { sub++; if (i % 3 == 0) bbf_job_wait(j, 2000); bbf_job_release(j); }
             else qa_sleep_ms(1);
         }
+        during = r.calls - c0;
         r.stop = 1;
         qa_thread_join(t);
-        qa_expect("JC-09", r.bad == 0 && sub > 0 && r.calls > 0, "cancel_id raced with submit/finish/release: %d calls, %d submits, only OK/STATE/NOT_FOUND (bad %d)",
-                  r.calls, sub, r.bad);
+        qa_expect("JC-09", started && r.bad == 0 && sub >= 500 && during > 0,
+                  "cancel_id raced with submit/finish/release: %d calls (%d during %d submits), only OK/STATE/NOT_FOUND (bad %d)",
+                  r.calls, during, sub, r.bad);
     }
     bbf_jobs_free(js);
 }

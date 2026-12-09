@@ -46,3 +46,11 @@ candidate stays READY. Conflicts in another owner's paths go back to that owner.
 `blueberry-ph02-<gate>-win64-<short-sha>.zip` (engineering, unsigned, labelled `ENGINEERING BUILD — NOT A RELEASE`)
 plus `SHA256SUMS.txt` and `evidence/` (toolchain, build log, CTest JUnit, size inventory). Artifacts are Actions
 artifacts for review only; GitHub Releases are not created in Phase 02.
+
+## Phase 02 closure record (2026-12-09)
+
+- `phase02/integration` @ `3462da5`, then `phase02/final-candidate` (Draft PR #28), which adds the UI PR #14 merge `1ed9a74`, the A composition/REQ-9 commits up to the executable `b9f91f3`, the QA PR #29 merge (`phase02/qa @ a786cf8`), and the closure commit (tokens 0.3.1, N-6 wording, records).
+- E G3: CR-004 GO, engineering candidate GO, full frozen acceptance NO-GO. Closure state per PH02-DEC-028.
+- Heavy evidence (soak 300/300, lifecycle) is reused from run 48187909736 on `b9f91f3`. The closure changes only report text, design-token metadata and tests, so the production behaviour is unchanged. A standard matrix runs on the exact closure SHA (G3_HANDOFF "Closure evidence").
+- Merging PR #28 into `phase02/integration`, and any later step toward `main` (PR #11), needs **explicit owner approval**. A merges neither.
+

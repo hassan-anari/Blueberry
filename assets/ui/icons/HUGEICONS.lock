@@ -1,0 +1,21 @@
+# Hugeicons pin for the Blueberry icon font (owner: B-UI). Read by src/ui/tools/bb_iconfont_check.py at configure time.
+# Owner decision 2026-12-08: Hugeicons Stroke Rounded Free supersedes Lucide 0.468.0 in the executable UI.
+package=@hugeicons/core-free-icons
+version=4.4.0
+license=MIT
+style=Stroke Rounded (the only style in the free package; Pro styles are a separate, unused product)
+tarball=https://registry.npmjs.org/@hugeicons/core-free-icons/-/core-free-icons-4.4.0.tgz
+tarball_sha256=c69dae55981a6316bcfe90037dc54dab008367d032344930d1f021a3c691c3d1
+tarball_sha1=4057bf3b06916378d16d76712e2783b163106aa4
+npm_integrity=sha512-7Mz8bmGoY6tZ6l3C2TXwNMLVSr0I8HPwjjFIERAuJFj3rWwLxdF2ZLkDqdrVuEE1dx5b/VXyIsP4WoSU6Q40KQ==
+upstream=https://github.com/hugeicons/hugeicons packages/core-free-icons
+upstream_commit=4fd1c2d5572f832eb908d401ca95a18013069abf
+license_file=LICENSE-Hugeicons-MIT.txt
+license_sha256=1658d8213209df7b9b86dfc05d724ede48d00dbc27abc15976ec7adec9601cde
+map=hugeicons-map.tsv
+map_sha256=b5aa63d426707beff0946509b133dd0573bd6e4a3bf79d57fdecc418bb676b7a
+font=Blueberry-Hugeicons-SR.ttf
+font_sha256=f2593f18d41417f4283964104457eb7162332d050cd095f35a1d44541027ac20
+generator=src/ui/tools/bb_hugeicons_font.py
+generator_tools=Python 3.12.16, fonttools 4.61.1, picosvg 0.23.0, skia-pathops 0.9.2
+regenerate=pip install fonttools==4.61.1 picosvg==0.23.0 skia-pathops==0.9.2; tar xzf core-free-icons-4.4.0.tgz; python3 src/ui/tools/bb_hugeicons_font.py package <cui>/include/cui/cui_icons.h assets/ui/icons/hugeicons-map.tsv assets/ui/icons/Blueberry-Hugeicons-SR.ttf assets/ui/icons/hugeicons-glyphs.tsv

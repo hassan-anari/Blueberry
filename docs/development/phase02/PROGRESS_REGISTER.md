@@ -49,6 +49,8 @@ feature is not claimed), **UI-UNAVAILABLE** (route present, renders an honest un
 | BB-ACC-011 | Account deletion and retention | P0 | — | DEFERRED-OWNER | account deletion needs account server; local data deletion is C scope |
 | BB-ACC-012 | Admin console and support | P0 | — | DEFERRED-OWNER | OPS-01/02 deferred external surfaces |
 
+Closure state of every row (E class, owner scheduling r1, remaining obligations, owner manual evidence): [`PHASE02_DISPOSITION_REGISTER.md`](PHASE02_DISPOSITION_REGISTER.md) (PH02-DEC-025), evidence in [`G3_HANDOFF.md`](G3_HANDOFF.md). The dispositions below are the original scheduling and are unchanged. **The "16 P0 rows" statement above is withdrawn: the reconciled, enumerated count is 15 (register §2), and all 15 now have an owner-approved schedule. None is accepted or waived.**
+
 Counts: 17 IMPLEMENT (some partial/local), 2 CONTRACT-ONLY, 3 UI-UNAVAILABLE, 9 DEFERRED-OWNER. Total 31.
 Note: ACC rows and BB-CORE-012 dispositions are A's scheduling proposal to keep Phase 02 inside the approved G1 scopes;
 the owner can change any of them. They schedule work and waive nothing.

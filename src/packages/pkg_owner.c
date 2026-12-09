@@ -67,7 +67,10 @@ void pkg_owner_leave(bbf_pkgmgr *pm) {
 }
 void pkg_owner_close(bbf_pkgmgr *pm) {
     bbf_error e;
-    enter_mode(pm, 1, &e);
+    /* N-12: waits for the current owner without a bound (-1). CR-002 I01 fix: c714f85 changed enter_mode's second
+     * argument from a flag to a bound in ms and left the literal 1 here, so close waited at most 1 ms and could retire
+     * and free a manager another thread still owned (W CI: test_pkg_native_pkgreg_fx 0xC0000005, intermittent). */
+    enter_mode(pm, -1, &e);
     if (!g_mu) { pkg_live_del(pm); return; }
     bbf_mutex_lock(g_mu);
     pkg_live_del(pm);
@@ -78,7 +81,7 @@ void pkg_owner_close(bbf_pkgmgr *pm) {
 #ifdef BBF_PKG_TEST_TRUST
 void bbf_pkg__test_hold_owner(bbf_pkgmgr *pm, volatile int *release, volatile int *held) {
     bbf_error e;
-    if (enter_mode(pm, 1, &e) != BBF_OK) { if (held) *held = -1; return; }
+    if (enter_mode(pm, -1, &e) != BBF_OK) { if (held) *held = -1; return; }   /* waits like a job (was 1 = flag) */
     if (held) *held = 1;
     while (release && !*release) bbf_sleep_ms(2);
     pkg_owner_leave(pm);

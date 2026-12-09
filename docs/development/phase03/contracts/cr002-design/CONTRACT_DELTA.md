@@ -361,3 +361,60 @@ Implementation amendments (documented here; all additive, none changes a frozen 
    files under owner decision OD-1 (additions only; every earlier pin unchanged).
 7. Defect fixed in passing: the strict JSON reader (`src/net/bbf_json.c`) leaked nesting depth on every empty `{}`/`[]`,
    so documents with many empty containers were refused as "nesting too deep" (found by the validator parity vectors).
+8. **Operation-specific identity and echo validation (I01 continuation, `src/core/bbf_host_echo.c`).** After the
+   envelope and operation schema checks, `bbf_host_engine_call` applies, per operation:
+   - *before the engine is called* — `subtitle@1 compose`: `transcript_sha256` must equal SHA-256(JCS(`transcript`))
+     (host-private RFC 8785 canonicaliser `src/core/bbf_jcs.c`, the same number/ordering rules as
+     `contractlib.canonical` and the storage canonicaliser) → **`BBF_E_VERIFY`** on mismatch (Amendment B: digest
+     mismatch); `asr@1 transcribe`: `model_pin.package_id` must equal `model_package_id` (schema description) →
+     `BBF_E_ARG` (an inconsistent request, not a verification of installed content). The engine is not called.
+   - *on a `BBF_OK` result* (any mismatch → `BBF_E_FORMAT`, module quarantined, Amendment A) — `asr@1 transcribe`:
+     `transcript_id`, `content_id`, `source` copied from the request; with `model_pin`, `engine.package_id/
+     package_version` equal the pin (transcript provenance = leased identity), else `engine.package_id` equals
+     `model_package_id`. `subtitle@1 compose`: `document_id`, `content_id`, `transcript.transcript_id`,
+     `transcript.sha256 == transcript_sha256`, and `style_ref` canonically equal to the request's (template pin:
+     id, version, sha256, params). `director@1 export_shot_list`: `scene_id` and `revision` equal the request scene's
+     (scene revision). `render@1 export`: `job_id` and `output.handle`. Every operation whose input carries an
+     `OutputRef` (`render_preview`, `export_srt/ass/vtt`): the result's `output.handle` equals the request's.
+   - Not host-checkable and therefore left to the engine adoption tasks (recorded, not claimed): Director pack pins
+     inside the scene (`asset_packages[].sha256`, OD-9/ID-07) are resolved by the engine through asset leases, whose
+     identity the host already verifies at lease time (ID-01..05); `SubtitleDocument.semantic_provenance` stays
+     deferred (item 6).
+   Reference model and parity: `tools/contracts/gen_jcs_vectors.py` writes `tests/interop/jcs_vectors.json`
+   (120 JCS digests over every native fixture, every embedded transcript and number/ordering edge cases; 44 echo cases
+   = 13 request/result fixture pairs + their mutations, verdicts from a Python implementation of the same rules).
+   `test_interop_validate` must reproduce all of them; the Linux workflow regenerates the vectors (`--check`).
+9. **Sanitizer job hygiene (no product change).** The CR-002 runtime fixtures (`bbtestrt_*`) are built
+   uninstrumented in the ASan/UBSan job because an instrumented `.so` imports `libasan`, which the package manager
+   correctly refuses as an undeclared system import (TMP-07); two base test files freed what they leaked
+   (`tests/storage/test_storage_sync.c`, `tests/packages/test_pkg_native.c` — test-code allocations only, first exposed
+   by this job); `qa_dll` DLL-13 (private-byte growth over 150 load/unload cycles) is classified SANITIZER-ENVIRONMENT
+   in that job only when it is the sole failing check (+4.4 MB under ASan quarantine, every handle/thread/module count
+   flat) and stays authoritative on Windows.
+10. **Native contract 1.5.0 transition — prepared, not applied.** `contract_1_5_0_transition.patch` (this directory)
+    is the single coordinated change: `BBF_CONTRACT_VERSION` "1.4.0" → "1.5.0" and `_MINOR` 4 → 5 with the 1.5.0
+    history entry (`include/bbf/bbf_contract.h`), `native_abi_test.c` CT_ASSERT, `validate.py` contract check,
+    `tests/contract/test_status.c`, `tests/acceptance/qa_cr003.c` AB-01. The smoke step and `qa.h` read the header and
+    follow automatically. Verified locally with the patch applied: native ABI + `validate.py` 3942/0, `test_status`
+    472/0, `qa_cr003` 16/0 (AB-01 PASS). It is **not applied** because (a) `qa_cr003.c` AB-01 and `validate.py` are
+    authoritative E/F guards whose change needs independent review together with ABI-06 (item 11), and (b) PR #55
+    (INT02) records ODR-INT02-01: the Phase 03 OD-10 interface candidate is also to be versioned "in coordination with
+    the CR-002 1.5.0 foundation". **Combined-head obligation:** exactly one version step is assigned on
+    `phase03/integration-candidate` — either both changes form 1.5.0 or one of them takes the following minor; this
+    branch neither imports OD-10 nor claims a number that would conflict.
+11. **ABI-06 QA expectation (`tests/acceptance/qa_abi.c`) — pending independent review, not self-approved.**
+    Original criterion (E, PR #9 baseline, preserved here verbatim): `sizeof(bbf_host_api) == 56` with offsets
+    core_api 8, log 16, require 24, path 32, locale 40, network_available 48 — "bbf_host_api layout equals PR #9 (56 B)".
+    Implementer change on this branch (commit `c714f85`): `BBF_HOST_API_V1_SIZE == 56 && sizeof(bbf_host_api) == 72`,
+    same offsets — "v1 prefix equals PR #9 (56 B); 1.5.0 size 72 B". Evidence for the reviewer: the v1 prefix offsets
+    are executed on W and L by `test_interop_abi` (`host_api_v1=56 host_api=72`, frozen v1 header compiled in its own
+    TU) and the 1.5.0 members are size-gated (ABI-05 / REC-06: a 56-byte table means no services). The change is
+    needed for any 1.5.0 build to compile the suite; whether ABI-06 is re-baselined, split (v1 prefix + 1.5.0 size) or
+    kept as a separate frozen-v1 check is E's decision.
+12. **Trust gate v1.5 size (112 B vs design 88 B).** Executed on Windows x64 (MinGW UCRT64, phase03-build release,
+    run 48425317742) and Linux x64 (gcc ASan job run 48425317599; zig/clang locally): `trust_gate_v1=32
+    trust_gate_v1_4=56 trust_gate_v1_5=112`. Delta = 3 additional 8-byte function pointers (`lease_inventory`,
+    `list_assets`, `binding_json`, item 1). The v1 and v1.4 prefixes are unchanged and a gate's `size` selects the
+    members a host may read (`BBF_TABLE_HAS`, ABI-03); lifetime: every lease returned by a v1.5 member is owned by the
+    package manager until `lease_release`, and is detached (not freed) by `bbf_pkg_close` so a late release never
+    touches a closed manager.

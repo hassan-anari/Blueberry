@@ -1,8 +1,77 @@
 # PH03-CR002-I01 — test evidence (author evidence only; NOT independent acceptance)
 
-Status at checkpoint stop (owner instruction 2026-12-10 01:58 +0330): **IN PROGRESS — implementation checkpoint, not
-verified on Windows/sanitizer CI.** No case below is claimed as accepted. Platforms: W = Windows x64 MinGW UCRT64
+Status: see §0 (I01 continuation). Earlier checkpoint stop (2026-12-10 01:58 +0330) recorded in §1–§3. No case below is claimed as accepted. Platforms: W = Windows x64 MinGW UCRT64
 (phase03-build.yml), L = Linux x64.
+
+## 0. I01 continuation (2026-12-10 02:03–, this session) — author evidence, NOT independent acceptance
+
+Remote head at start `ac643844eecad4f9e1be651ae2116718e6558f01` (verified). Code commits of this session (each pushed as
+a fast-forward, remote tree compared with the local tree after every push): `4bfa0334220e728e0a98f474bcc339b3dbebcbec`,
+`d7cfd438ee37f474c301dd285fd3487ec6a6ec0d` (plus `[skip ci]` part-commits `85097aa`, `3b74760` of the first, needed
+only because one push request is size-limited). Final docs head: see the PR #64 body.
+
+### 0.1 Recovery of the in-progress CI (runs on `b632563`, inspected before anything was dispatched; kept, not re-run)
+| Run / job | Result | Finding | Disposition |
+|---|---|---|---|
+| 48420377283 / W stubs | success | — | — |
+| 48420377283 / W release | **success** | first W release result for I01 | — |
+| 48420377283 / W debug-asserts (job 148719878799) | **failure** 127/128 | `test_pkg_native_pkgreg_fx` ***Exception: SegFault 0.31 s; no output (stdout buffered) | OPEN — see 0.3 |
+| 48420377153 / L gcc ASan+UBSan (job 148719888305) | **failure** 120/126 | 0 ASan memory errors, 0 UBSan errors; LeakSanitizer in test code of `test_storage_sync` and `test_pkg_native(_pkgreg_fx)` (cJSON root never freed, `t_contract`); `test_pkg_cr002_interop(_pkgreg_fx)` 125 failures because the instrumented runtime fixtures import `libasan.so.8`, correctly refused as an undeclared system import; `qa_dll` DLL-13 private bytes +4.4 MB over 150 cycles (handles/threads/modules flat) | fixed in `4bfa033` (CONTRACT_DELTA §12.9) |
+Logs of both jobs were retrieved through the Actions API (job logs) and are summarised here; the runs stay in GitHub.
+
+### 0.2 CI on this session's commits
+| Commit | Run | Job | Result | Evidence |
+|---|---|---|---|---|
+| `4bfa033` | 48425317794 | contracts-v1 | success | |
+| `4bfa033` | 48425317742 | W stubs 148737234472 | success | |
+| `4bfa033` | 48425317742 | W release 148737234571 | **success, 128/128, skipped=0** | artifact `blueberry-ph03-win64-4bfa0334220e` id 16342754477, zip SHA-256 `bea5800798c44270088d719e7f039ad25624ef23eafe6d889dc9306dd0655e33`; `interop_abi=checked platform=windows … trust_gate_v1_5=112`; `jcs_parity=120/120 echo_parity=44/44`; `cr002_tmp02=checked platform=windows`; N12-C `ok=95 busy=217 bad=0` → `qa_e03_n12` 89/0 PASS; `qa_e03_n13` 126/0 PASS |
+| `4bfa033` | 48425317742 | W debug-asserts 148737234115 | **failure 127/128** | same `test_pkg_native_pkgreg_fx` SegFault (0.31 s); evidence artifact id 16345248359 (zip SHA-256 `61fea533863f7c692af1370055e7d5914839199b3e19f0405f1c7424cd4f5ae7`); the first crash-trace attempt under cdb did not fault |
+| `4bfa033` | 48425317599 | L gcc ASan+UBSan 148737234073 | **success** | sanitizers fatal, leak detection on; markers incl. jcs/echo parity and `val_fuzz=100000` |
+| `d7cfd43` | 48428259244 | contracts-v1 | success | |
+| `d7cfd43` | 48428259199 | W stubs 148747621370 | success | |
+| `d7cfd43` | 48428259199 | W release 148747621390 | **failure 129/130** | `test_pkg_native_pkgreg_fx` 0xC0000005 (0.23 s); every other suite passed incl. `cr002_echo_e2e=checked`, `engine_imports=clean` (both test engines) / `flagged … LoadLibraryExW` (self-test), N12-C `ok=82 bad=0` |
+| `d7cfd43` | 48428259199 | W debug-asserts 148747621013 | **failure 129/130** | same test (0.25 s); N12-C `ok=77 bad=0` |
+| `d7cfd43` | 48428259206 | L gcc ASan+UBSan 148747621103 | **success** | |
+
+### 0.3 Open: Windows debug-asserts `test_pkg_native_pkgreg_fx` SegFault
+Deterministic in both debug-asserts runs (0.31 s, the same duration as the passing non-fixture variant, i.e. at or near
+the end of the suite); release and stubs pass the same source; Linux (zig/clang Debug with asserts + fault injection, and
+gcc ASan/UBSan) passes it repeatedly with no sanitizer finding. The suite is the N-12 owner/loader suite with the
+TEST-ONLY fixture registry. `d7cfd43` adds plain re-runs and a cdb run without the debug heap (`-hd`) with event
+commands on access violation / heap corruption / stack overflow to the failure branch of the Tests step (diagnostics
+only; the verdict is unchanged). Root cause: **found and fixed after `d7cfd43`.** The diagnostics showed the crash is intermittent, not configuration-specific
+(release: plain re-runs exit 0, 0, then 0xC0000005 with no stdout; it passed in release on `4bfa033`). Reading the owner
+code: `c714f85` changed `enter_mode()`'s second argument from a wait *flag* to a wait *bound in ms* (0 never, −1 unbounded,
+>0 at most that long) for the 1.5.0 bounded service waits, but left the literal `1` in `pkg_owner_close()` and in the test
+hook `bbf_pkg__test_hold_owner()`. `bbf_pkg_close()` therefore waited **at most 1 ms** for the current owner and could
+retire and free a manager that another thread still owned — exactly `test_pkg_native`'s "close while a job waits" case
+(N-12 single-owner), a real use-after-free window in product code, not only in the test. Fix: both call sites pass −1
+(unbounded, the pre-1.5 meaning). This is an I01 regression of an N-12 guarantee and is recorded for E's N-12
+re-acceptance. Linux could not show it because the window needs the closing thread to be descheduled for > 1 ms between
+taking its deadline and its first owner check (Windows 15.6 ms quantum).
+
+### 0.4 N-12 / registry under parallel load (investigated, not accepted from isolated success)
+- `qa_e03_n12` N12-C asserts safety (`bad == 0`: only 1.0.0's descriptor ever loads, echo always correct) **and** a
+  liveness condition `ok > 0` (the main thread, which never waits for the package-manager owner, wins at least one
+  load in 4 s against a worker that holds the owner almost continuously).
+- Windows release (authoritative): `ok=95 busy=217 refused=1 bad=0` — PASS.
+- Linux 2-vCPU sandbox, same binary sequence alternated with the unmodified base `53c92ec` (zig/clang Debug), 5 + 3/4
+  runs each: **safety held in every run (bad=0, ready_while_other_active=0)**; the liveness check failed (ok=0) in 4 of
+  8 branch runs and 1 of 9 base runs (branch ok 0–3, base ok 0–4). So the failure mode exists on the base, and the
+  branch makes it more likely on a starved 2-core machine — consistent with a longer main-thread load path between
+  owner acquisitions (mapping audit snapshots, 1.5.0 gate). Not a correctness defect; the criterion is E's, and it is
+  not changed here. Recorded for E's N-12 re-acceptance (mandatory later gate).
+- Full local CTest `-j2` on `4bfa033` content: 125/126, the one failure `test_ui_overlay` Timeout (sandbox UI, also on
+  the base); `qa_e03_n12_validation` and `qa_registry_real` passed in that run. Sandbox UI timeouts are never counted
+  as Windows evidence.
+
+### 0.5 New coverage added in this session
+| Case | Where | Result |
+|---|---|---|
+| VAL-03 (transcript digest, template pin, scene revision, output handle, job_id, model-pin provenance) | `bbf_host_echo.c`; `test_interop_validate` echo parity 44/44 (30 rejections) vs Python reference; end to end through the host: `render_preview` handle mismatch → `BBF_E_FORMAT` + quarantine → idle unload → reload (`cr002_echo_e2e=checked`) | PASS on W (release) and L (ASan, local) for `4bfa033`; e2e from `d7cfd43` |
+| JCS digest (host) | `test_interop_validate` jcs_parity 120/120 | PASS W/L |
+| VAL-07 | 10^5 malformed inputs (byte flips, truncation, invalid/truncated UTF-8, duplicated bytes) + depth bomb + 2^53 | PASS W/L (`val_fuzz=100000`) |
+| TMP-09 | `tools/ci/check_engine_imports.py` (PE import directory / ELF undefined dynsyms, no external tool); `test_engine_imports` (test engines clean) + `test_engine_imports_selftest` (suite exe flagged) | PASS L local; PE parser checked on cross-built DLLs (clean / `LoadLibraryExW` flagged); W from `d7cfd43` |
 
 ## 1. Local Linux evidence (sandbox, zig cc 0.17.1 = clang, `-DBB_FETCH_DEPS=ON`, Debug, `BB_WERROR=OFF`)
 Not CI, not gcc, no sanitizers. Source = working tree of the commits listed (final local run on `b632563` content).
@@ -38,13 +107,14 @@ Failed-run evidence is kept: the runs above are not re-run or deleted; their log
 ## 3. Acceptance-matrix mapping (author view; E decides)
 | Group | Author status |
 |---|---|
-| ABI-01/02/03 | PASS on L (executed); **W pending** (run 48420377283; stubs passed on `ce3b005`) |
+| ABI-01/02/03 | PASS on L (executed) and **on W** (release run 48425317742, `4bfa033`: identical sizes, trust gate v1.5 = 112) |
 | ABI-04 (frozen v1 module under 1.5 host) | existing test_pkg_host_cr / N-12 suites pass on L |
 | ABI-05 / ABI-07 / REC-06 (old gate → no services) | PASS on L (`cr002_recovery`) |
 | ABI-06 | manifest side PASS on L; host-side `cancel` use NOT RUN (no media engine; adoption task) |
-| VAL-01/02/03/04/05 | PASS on L for director@1 validate_scene via the test engine; op-specific echo (transcript sha, template pin, scene revision) **not implemented** beyond request_id/capability/operation/status + schema |
-| VAL-06 | gates implemented for asr model_pin, subtitle semantic, preview warnings; fuzz over all features NOT RUN |
-| VAL-07 | PARTIAL (4 004 cases, not 10^5) |
+| VAL-01/02/04/05 | PASS on L and W (director@1 via the test engine) |
+| VAL-03 | **implemented** (CONTRACT_DELTA §12.8): echo/identity rules for every operation, parity 44/44 with the reference rules on all 13 fixture pairs + mutations (W + L); end to end through the host for render_preview (`d7cfd43`). Compose/transcribe/export_shot_list are exercised at rule level only (no subtitle/asr test engine in I01) |
+| VAL-06 | gates implemented for asr model_pin, subtitle semantic, preview warnings (all CONTRACT_DELTA §8.3 gated members); exercised for the director preview gate only — **PARTIAL**: no subtitle/asr test engine, so the asr/subtitle gates are not driven end to end (adoption tasks or a later test engine) |
+| VAL-07 | **PASS** W/L: 10^5 malformed cases + depth bomb + 2^53 integers |
 | VAL-08 | amended by Amendment A: first violation quarantines; PASS on L (5 invalid-result modes) |
 | CAN-01/03 | PASS on L (caller cancel; host-armed deadline → TIMEOUT) |
 | CAN-02 | NOT RUN (media adoption) |
@@ -54,7 +124,8 @@ Failed-run evidence is kept: the runs above are not re-run or deleted; their log
 | ID-10 | **limitation**: a module holding another module's real `module_ctx` pointer is not distinguishable in-process (Amendment C: not a sandbox) |
 | TMP-01, 05, 07, 08, 11 | PASS on L |
 | TMP-02 | Windows-only check written, **W pending**; L not applicable |
-| TMP-03 (swap race harness), TMP-06 (impostor search paths), TMP-09 (engine static import check) | NOT RUN |
+| TMP-09 | **implemented** (`check_engine_imports.py` + CTest pair); L PASS, W from `d7cfd43` |
+| TMP-03 (swap race harness), TMP-06 (impostor search paths) | NOT RUN (mechanism present: held handles + mapping audit + System32-only search; no harness written in I01) |
 | TMP-10 (production trust) | not re-tested for leases (existing production/F-04 tests extended with the new test capability string) |
 | LC-01, 02, 04, 05 (mechanism) | PASS on L; LC-03 (threaded runtime), LC-06, LC-07 NOT RUN |
 | REC-01 | PARTIAL (reopen, not a process kill); REC-02/03/05 NOT RUN; REC-04 existing suites |

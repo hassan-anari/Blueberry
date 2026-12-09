@@ -36,3 +36,6 @@ bb_storage_test(test_storage_winpaths)    # long Unicode paths, sharing violatio
 bb_storage_test(test_storage_measure)     # footprint + open/recovery timing (reports numbers; bounds are generous)
 # Phase 03 (PH03-C01): m0005, entities, sync storage, contract fixtures
 bb_storage_test(test_storage_m0005)       # upgrade from the released Phase 02 schema, backfill digests, interruption, fail-closed
+bb_storage_test(test_storage_contract)    # contracts/v1 fixtures: JCS digests, exact wire PushOps, push/reconcile/changes mapping, policy
+target_compile_definitions(test_storage_contract PRIVATE BB_STG_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/fixtures"
+                                                         BB_CONTRACTS_DIR="${CMAKE_SOURCE_DIR}/contracts/v1")

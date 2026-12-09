@@ -173,8 +173,8 @@ char *bb_sync_state_json(bbf_store *s, bbf_error *err) {
     if (need_sync(s, err)) return NULL;
     return bb_stg_query_json(s->db, "SELECT json_object('workspace_id',workspace_id,'link_state',link_state,'account_id',account_id,'tenant_id',tenant_id,"
                                     "'device_id',device_id,'cursor',cursor,'snapshot_state',snapshot_state,'snapshot_watermark',snapshot_watermark,"
-                                    "'paused_reason',paused_reason,'outbox',(SELECT json_group_object(state,n) FROM (SELECT state, count(*) n FROM pending_operation"
-                                    " GROUP BY state)),'quarantined',(SELECT count(*) FROM sync_quarantine WHERE state='quarantined'),"
+                                    "'paused_reason',paused_reason,'outbox',json((SELECT COALESCE(json_group_object(state,n),'{}') FROM (SELECT state, count(*) n FROM pending_operation"
+                                    " GROUP BY state))),'quarantined',(SELECT count(*) FROM sync_quarantine WHERE state='quarantined'),"
                                     "'remote_cached',(SELECT count(*) FROM remote_revision)) FROM sync_state WHERE workspace_id=?", "s", s->id);
 }
 
@@ -549,7 +549,9 @@ int bb_sync_push_result(bbf_store *s, const bbf_scope *sc, const char *op_id, co
         const char *rr;
         int head_ok = head && head->t == BB_JNULL;
         memset(&re, 0, sizeof re);
-        if (head && head->t == BB_JOBJ) head_ok = read_entity(result_json, head, &re, &rr) && !strcmp(re.kind, o.entity) && !strcmp(re.id, o.entity_id);
+        /* the server head must be this op's entity in this workspace and pass the reader profile + digest check */
+        if (head && head->t == BB_JOBJ) head_ok = read_entity(result_json, head, &re, &rr) && !strcmp(re.kind, o.entity) && !strcmp(re.id, o.entity_id)
+                                                  && !strcmp(re.ws, s->id);
         if (reason && head_ok && merge && (merge->t == BB_JNULL || merge->t == BB_JOBJ)) {
             char *mtxt = NULL;
             /* extensible enum (compat.v1): an unknown reason is a generic conflict for the user, never an overwrite */
@@ -609,11 +611,11 @@ char *bb_sync_reconcile_request(bbf_store *s, const bbf_scope *sc, bbf_error *er
     load_meta(s, &m);
     if (!m.device[0]) { bbf_err(err, BBF_E_STATE, "storage", "workspace is not linked"); return NULL; }
     return bb_stg_query_json(s->db,
-        "SELECT json_object('workspace_id',?1,'device_id',?3,'ops',(SELECT COALESCE(json_group_array(json_object('idempotency_key',idempotency_key,"
+        "SELECT json_object('workspace_id',?1,'device_id',?3,'ops',json((SELECT COALESCE(json_group_array(json_object('idempotency_key',idempotency_key,"
         "'op_id',op_id,'entity',entity,'entity_id',entity_id,'entity_rev',entity_rev,'op',op_kind,'sha256',sha256)),'[]') FROM (SELECT * FROM pending_operation"
-        " WHERE workspace_id=?1 AND brand_id=?2 AND state='unknown' AND op_kind IS NOT NULL ORDER BY seq)),"
-        "'legacy_op_ids',(SELECT COALESCE(json_group_array(op_id),'[]') FROM (SELECT op_id FROM pending_operation WHERE workspace_id=?1 AND brand_id=?2"
-        " AND state='unknown' AND op_kind IS NULL ORDER BY seq)))", "sss", sc->workspace_id, sc->brand_id, m.device);
+        " WHERE workspace_id=?1 AND brand_id=?2 AND state='unknown' AND op_kind IS NOT NULL ORDER BY seq))),"
+        "'legacy_op_ids',json((SELECT COALESCE(json_group_array(op_id),'[]') FROM (SELECT op_id FROM pending_operation WHERE workspace_id=?1 AND brand_id=?2"
+        " AND state='unknown' AND op_kind IS NULL ORDER BY seq))))", "sss", sc->workspace_id, sc->brand_id, m.device);
 }
 
 int bb_sync_reconcile_result(bbf_store *s, const bbf_scope *sc, const char *op_id, const char *result_json, char out_state[16], bbf_error *err) {

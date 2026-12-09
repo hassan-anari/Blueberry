@@ -1,0 +1,89 @@
+CHECK DOC-IMPORT-ASR                     PASS words=14 segs=2 
+CHECK DOC-IDS-STABLE                     PASS w000001..w000014
+CHECK DOC-TIMES-INTEGER-US               PASS 1500000 1900000
+CHECK DOC-ASR-CONF-SEPARATE              PASS conf=0.81
+CHECK SEM-SEPARATE-FROM-CONF             PASS sem=0.160 conf=0.810
+CHECK SEM-PRICE-TAGGED                   PASS tags=1004
+CHECK SEM-FILLER                         PASS خب tags=801 hl=0
+CHECK SEM-SENTENCES                      PASS s7=0 s8=1
+CHECK SEM-QUESTION-END                   PASS tags=10402
+CHECK DOC-ROUNDTRIP-BYTE-IDENTICAL       PASS len 6891 vs 6891 
+CHECK EDIT-INSERT-ID                     PASS id=w000015 at 3
+CHECK EDIT-INSERT-TIMING                 PASS [925000,1100000]
+CHECK EDIT-REPLACE-KEEPS-TIME            PASS orig kept
+CHECK EDIT-DELETE-SOFT                   PASS soft
+CHECK EDIT-SPLIT-PROPORTIONAL            PASS 5050000|5256250|5600000
+CHECK EDIT-JOIN-UNION                    PASS 
+CHECK EDIT-NO-ID-REUSE                   PASS next=17
+CHECK EDIT-VALID-AFTER-EDITS             PASS 
+CHECK EDIT-ORIGINAL-TEXT-PRESERVED       PASS orig='قیمت این گوشی فقط ۱۲ میلیون تومان است. خب، با iPhone 15 کار می‌کنیم؟'
+CHECK OVERRIDE-HIGHLIGHT                 PASS manual
+CHECK REVISIONS                          PASS nrev=8
+CHECK DOC-ROUNDTRIP-AFTER-EDITS          PASS 
+CHECK DOC-REJECT-SCHEMA                  PASS unsupported document schema 'blueberry.caption/9'
+CHECK DOC-TEMPLATE-NEEDS-VERSION         PASS template reference without exact version
+CHECK TPL-MINIMAL-VALID                  PASS 
+CHECK TPL-REJECT-UNKNOWN-KEY(script)     PASS template: unknown key 'script'
+CHECK TPL-REJECT-OUT-OF-RANGE            PASS typography: size out of range [0.015, 0.25]
+CHECK TPL-REJECT-UNKNOWN-CAPABILITY      PASS unsupported required capability 'effect.particles3d' (renderer 0.2.0)
+CHECK TPL-REJECT-RENDERER-VERSION        PASS template needs renderer 9.0.0..0.999.0, this is 0.2.0
+CHECK TPL-REJECT-PRIMITIVE               PASS animation[0]: unsupported primitive 'explode'
+CHECK TPL-REJECT-UNDECLARED-PRIMITIVE    PASS requires: primitive used but not declared: anim.fade
+CHECK TPL-REJECT-FONT-PATH               PASS fonts: font file '../../Windows/Fonts/x.ttf' must be a bare file name
+CHECK TPL-LOAD-PACKAGE                   PASS fonts: font file '../../Windows/Fonts/x.ttf' must be a bare file name
+CHECK PARAM-SET-COLOR                    PASS fonts: font file '../../Windows/Fonts/x.ttf' must be a bare file name
+CHECK PARAM-REJECT-OUT-OF-RANGE          PASS param size out of [0.6,1.6]
+CHECK PARAM-MUL-BIND                     PASS json size after x1.5
+CHECK PARAM-JSON                         PASS {"accent":"#00FF88","size":"1.5"}
+CHECK RENDER-PREPARE                     PASS 
+CHECK RENDER-DETERMINISTIC               PASS 062d0b7c21b4e8e4
+CHECK RENDER-DRAWS                       PASS pixels=14198 words=8
+CHECK RENDER-NO-MISSING-GLYPHS           PASS missing=0 fallbacks=0
+CHECK RENDER-GAP-EMPTY                   PASS pixels between phrases=0
+CHECK BIDI-RTL-ORDER                     PASS x(قیمت)=390 x(این)=309
+CHECK BIDI-MIXED-LTR-ISLAND              PASS x(iPhone)=239 x(15)=386 x(با)=462
+CHECK SHAPING-CONTEXTUAL-FORMS           PASS word glyphs=4 isolated-equal=0 (connected letters use joining forms)
+CHECK SHAPING-ZWNJ-ONE-WORD              PASS glyphs=7 runs=1
+CHECK LAYOUT-SAFE-AREA                   PASS safe=[32,76]-[507,806]
+CHECK RENDER-MISSING-FONT-ERROR          PASS font 'NoSuchFont-X.ttf' required by template t.min@1.0.0 not found (package or fonts dir)
+CHECK EXPORT-SRT-TXT-ASS                 PASS srt ok
+CHECK EXPORT-ASS-REPORTS-UNSUPPORTED     PASS report lines=1
+CHECK PKG-MANIFEST                       PASS 
+CHECK PKG-VERIFY                         PASS 
+CHECK PKG-REJECT-EXECUTABLE              PASS package file not allowed: 'evil.dll'
+CHECK CAT-IMPORT-OFFLINE                 PASS catalog unavailable (\catalog.json): offline mode, installed templates only
+CHECK CAT-INSTALLED-PATH                 PASS D:/a/Blueberry/Blueberry/work/unit\cat_lib\bb.viral-bold\1.0.0\template.json
+CHECK CAT-IMMUTABLE-VERSION              PASS bb.viral-bold@1.0.0 is already installed with different content: versions are immutable, publish a new version
+CHECK CAT-UPDATE                         PASS D:/a/Blueberry/Blueberry/work/unit\cat_lib\bb.viral-bold\1.1.0\template.json
+CHECK CAT-ROLLBACK                       PASS D:/a/Blueberry/Blueberry/work/unit\cat_lib\bb.viral-bold\1.0.0\template.json
+CHECK CAT-PINNED-OLD-VERSION-KEPT        PASS both versions remain installed
+CHECK CAT-MISSING-VERSION                PASS pinned version absent -> explicit error
+CHECK CAT-TAMPER-DETECTED                PASS sha256 mismatch: template.json
+CHECK CAT-LIST-INSTALLED                 PASS n=2
+CHECK SNAP-CLONE-IDENTICAL               PASS 
+CHECK SEM-MERGE-SNAPSHOT                 PASS merged=14 stale=0
+CHECK SEM-NEVER-CHANGES-WORDS-OR-TIMES   PASS text and timestamps identical
+CHECK SEM-OVERRIDE-KEPT-AFTER-MERGE      PASS ov=1 hl=1
+CHECK SEM-STALE-AFTER-EDIT               PASS merged=12 stale=2 edited.semantic=-1.00
+CHECK SEM-REPLACED-DOC-DISCARDED         PASS semantic result belongs to another document (doc-33c15e0c1763bef6): discarded
+CHECK SEM-RECOMPUTE-KEEPS-OVERRIDES      PASS emph=0.05
+CHECK VAL-TPL-FONT-TRAVERSAL             PASS fonts: font file '../../Windows/evil.ttf' must be a bare file name
+CHECK VAL-TPL-FONT-DRIVE-PATH            PASS fonts: font file 'C:evil.ttf' must be a bare file name
+CHECK VAL-TPL-PREVIEW-ABSOLUTE           PASS requires: preview '/etc/passwd' must be a bare file name inside the package
+CHECK VAL-TPL-NUMERIC-OVERFLOW           PASS typography: size out of range [0.015, 0.25]
+CHECK VAL-TPL-MALFORMED-JSON             PASS template JSON does not parse
+CHECK VAL-TPL-OVERSIZED                  PASS template.json larger than 256 KiB
+CHECK TPL-BIND-ANIMATION-FIELD           PASS bound
+CHECK VAL-TPL-BIND-BAD-TRACK-INDEX       PASS params.d: cannot bind 'animation.5.color_to'
+CHECK VAL-TPL-BIND-PRIMITIVE-FORBIDDEN   PASS params.d: cannot bind 'animation.0.primitive'
+CHECK VAL-TPL-MISSING-ASSET              PASS assets: asset 'sticker.png' missing from the package
+CHECK VAL-TPL-ASSET-EXECUTABLE           PASS assets: asset 'run.exe' must be .png/.jpg/.webp
+CHECK VAL-TPL-MISSING-FONT               PASS font 'NoSuchFont-Bold.ttf' required by template t.min@1.0.0 not found (package or fonts dir)
+CHECK TYPO-DIGITS-LATIN-TERMS-KEPT       PASS latin terms unchanged=2/2, standalone 3 -> Persian digit=1
+CHECK VAL-DOC-DUPLICATE-ID               PASS duplicate word id w000001
+CHECK VAL-DOC-MALFORMED-JSON             PASS document JSON does not parse
+CHECK VAL-DOC-INVALID-DIMENSIONS         PASS invalid media/output dimensions
+CHECK VAL-MASK-OVERSIZED                 PASS mask dimensions/maxval out of range (70000x70000, 255)
+CHECK VAL-MASK-TRUNCATED                 PASS mask truncated
+CHECK VAL-MASK-INT-OVERFLOW              PASS mask dimensions/maxval out of range (-4x2147483647, 255)
+SUMMARY 88 passed, 0 failed

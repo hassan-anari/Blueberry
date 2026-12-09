@@ -1,0 +1,34 @@
+/build*/
+/_deps/
+engines/*/target/
+*.partial
+*.partial.mp4
+__pycache__/
+# large / downloaded artefacts (never commit)
+*.onnx
+*.onnx.data
+*.safetensors
+*.pt
+*.bin
+*.tflite
+/models/
+/hf/
+/sref/
+/fx/
+/out/
+/ci_out/
+*.mp4
+*.webm
+*.wav
+*.so
+*.dll
+*.exe
+*.obj
+*.o
+*.a
+*.lib
+engines/*/target/
+segmentation/*/target/
+# rights-cleared small fixtures are committed explicitly
+!fixtures/media/*.mp4
+!fixtures/media/*.wav

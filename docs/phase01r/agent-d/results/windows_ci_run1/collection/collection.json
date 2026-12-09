@@ -1,0 +1,1541 @@
+{
+ "summary": {
+  "packages": 22,
+  "functional_non_experimental": 21,
+  "distinct_functional_families": 21,
+  "experimental": [
+   "subject-depth"
+  ],
+  "families": [
+   [
+    "animated-pill"
+   ],
+   [
+    "clean-education"
+   ],
+   [
+    "karaoke"
+   ],
+   [
+    "kinetic-energy"
+   ],
+   [
+    "layered"
+   ],
+   [
+    "luxury-editorial"
+   ],
+   [
+    "minimal-cinematic"
+   ],
+   [
+    "mixed-size-editorial"
+   ],
+   [
+    "neon-glow"
+   ],
+   [
+    "outline"
+   ],
+   [
+    "phrase-stacking"
+   ],
+   [
+    "podcast"
+   ],
+   [
+    "product-price"
+   ],
+   [
+    "question-answer"
+   ],
+   [
+    "semantic-keyword"
+   ],
+   [
+    "soft-pastel"
+   ],
+   [
+    "viral-bold"
+   ],
+   [
+    "word-pop"
+   ],
+   [
+    "gradient-rise"
+   ],
+   [
+    "sticker-tilt"
+   ],
+   [
+    "typewriter-lower-third"
+   ]
+  ],
+  "preview_export": [
+   {
+    "template": "karaoke",
+    "max_norm_geom_diff": 0.00185,
+    "lines_and_phrases_identical": true,
+    "precode_psnr_db_360_vs_1080_downscaled": [
+     31.54,
+     32.34,
+     35.09
+    ],
+    "preview_vs_decoded_export_psnr_db": [
+     39.26,
+     38.07,
+     38.94
+    ],
+    "times_ms": [
+     5400,
+     6633,
+     8233
+    ]
+   },
+   {
+    "template": "mixed-size-editorial",
+    "max_norm_geom_diff": 0.0037,
+    "lines_and_phrases_identical": true,
+    "precode_psnr_db_360_vs_1080_downscaled": [
+     33.74,
+     40.08,
+     35.66
+    ],
+    "preview_vs_decoded_export_psnr_db": [
+     39.4,
+     39.52,
+     38.95
+    ],
+    "times_ms": [
+     5400,
+     6633,
+     8233
+    ]
+   },
+   {
+    "template": "gradient-rise",
+    "max_norm_geom_diff": 0.00371,
+    "lines_and_phrases_identical": true,
+    "precode_psnr_db_360_vs_1080_downscaled": [
+     38.84,
+     43.48,
+     43.71
+    ],
+    "preview_vs_decoded_export_psnr_db": [
+     39.42,
+     39.48,
+     38.95
+    ],
+    "times_ms": [
+     5400,
+     6633,
+     8233
+    ]
+   }
+  ]
+ },
+ "templates": [
+  {
+   "group": "initial",
+   "slug": "animated-pill",
+   "id": "bb.animated-pill",
+   "version": "1.0.0",
+   "category": "pill",
+   "name_fa": "قرص متحرک",
+   "name_en": "Animated Pill",
+   "experimental": false,
+   "provenance": "manual",
+   "issues": [],
+   "valid": true,
+   "pinned": true,
+   "save_load": true,
+   "params": [
+    {
+     "id": "pill",
+     "value": "#FF00FF",
+     "changes_frame": true
+    },
+    {
+     "id": "pill_hl",
+     "value": "#FF00FF",
+     "changes_frame": true
+    },
+    {
+     "id": "size",
+     "value": "1.6",
+     "changes_frame": true
+    },
+    {
+     "id": "y",
+     "value": "0.12",
+     "changes_frame": true
+    }
+   ],
+   "preview_ok": true,
+   "preview_sheet": "work/collection/previews/initial/animated-pill.png",
+   "signature": {
+    "layout": "phrase",
+    "anim": [
+     [
+      "active",
+      "scale"
+     ],
+     [
+      "phrase",
+      "fade"
+     ]
+    ],
+    "caps": [
+     "bg.word_pill",
+     "layout.phrase",
+     "layout.safe_area",
+     "style.fill"
+    ]
+   },
+   "clip": "animated-pill.mp4",
+   "nearest": [
+    "semantic-keyword",
+    5.084505081176758
+   ],
+   "same_signature_as": [],
+   "functional": true
+  },
+  {
+   "group": "initial",
+   "slug": "clean-education",
+   "id": "bb.clean-education",
+   "version": "1.0.0",
+   "category": "education",
+   "name_fa": "آموزشی تمیز",
+   "name_en": "Clean Educational",
+   "experimental": false,
+   "provenance": "manual",
+   "issues": [],
+   "valid": true,
+   "pinned": true,
+   "save_load": true,
+   "params": [
+    {
+     "id": "band",
+     "value": "#FF00FF",
+     "changes_frame": true
+    },
+    {
+     "id": "size",
+     "value": "1.6",
+     "changes_frame": true
+    },
+    {
+     "id": "y",
+     "value": "0.12",
+     "changes_frame": true
+    }
+   ],
+   "preview_ok": true,
+   "preview_sheet": "work/collection/previews/initial/clean-education.png",
+   "signature": {
+    "layout": "phrase",
+    "anim": [
+     [
+      "phrase",
+      "fade"
+     ]
+    ],
+    "caps": [
+     "bg.line_box",
+     "layout.phrase",
+     "layout.safe_area",
+     "style.fill"
+    ]
+   },
+   "clip": "clean-education.mp4",
+   "nearest": [
+    "phrase-stacking",
+    3.7071962356567383
+   ],
+   "same_signature_as": [],
+   "functional": true
+  },
+  {
+   "group": "initial",
+   "slug": "karaoke",
+   "id": "bb.karaoke",
+   "version": "1.0.0",
+   "category": "karaoke",
+   "name_fa": "کارائوکه",
+   "name_en": "Karaoke Highlight",
+   "experimental": false,
+   "provenance": "manual",
+   "issues": [],
+   "valid": true,
+   "pinned": true,
+   "save_load": true,
+   "params": [
+    {
+     "id": "accent",
+     "value": "#FF00FF",
+     "changes_frame": true
+    },
+    {
+     "id": "size",
+     "value": "1.6",
+     "changes_frame": true
+    },
+    {
+     "id": "y",
+     "value": "0.12",
+     "changes_frame": true
+    }
+   ],
+   "preview_ok": true,
+   "preview_sheet": "work/collection/previews/initial/karaoke.png",
+   "signature": {
+    "layout": "phrase",
+    "anim": [
+     [
+      "active",
+      "karaoke"
+     ],
+     [
+      "phrase",
+      "fade"
+     ]
+    ],
+    "caps": [
+     "layout.phrase",
+     "layout.safe_area",
+     "style.fill",
+     "style.stroke"
+    ]
+   },
+   "clip": "karaoke.mp4",
+   "nearest": [
+    "question-answer",
+    4.28562068939209
+   ],
+   "same_signature_as": [],
+   "functional": true
+  },
+  {
+   "group": "initial",
+   "slug": "kinetic-energy",
+   "id": "bb.kinetic-energy",
+   "version": "1.0.0",
+   "category": "kinetic",
+   "name_fa": "تایپوگرافی پرانرژی",
+   "name_en": "High-Energy Kinetic",
+   "experimental": false,
+   "provenance": "manual",
+   "issues": [],
+   "valid": true,
+   "pinned": true,
+   "save_load": true,
+   "params": [
+    {
+     "id": "accent",
+     "value": "#FF00FF",
+     "changes_frame": true
+    },
+    {
+     "id": "edge",
+     "value": "#FF00FF",
+     "changes_frame": true
+    },
+    {
+     "id": "size",
+     "value": "1.6",
+     "changes_frame": true
+    },
+    {
+     "id": "y",
+     "value": "0.12",
+     "changes_frame": true
+    }
+   ],
+   "preview_ok": true,
+   "preview_sheet": "work/collection/previews/initial/kinetic-energy.png",
+   "signature": {
+    "layout": "phrase",
+    "anim": [
+     [
+      "active",
+      "bounce"
+     ],
+     [
+      "highlight",
+      "scale"
+     ],
+     [
+      "highlight",
+      "trail"
+     ],
+     [
+      "word",
+      "rotate"
+     ],
+     [
+      "word",
+      "slide"
+     ]
+    ],
+    "caps": [
+     "layout.phrase",
+     "layout.safe_area",
+     "style.fill",
+     "style.stroke"
+    ]
+   },
+   "clip": "kinetic-energy.mp4",
+   "nearest": [
+    "luxury-editorial",
+    7.182688236236572
+   ],
+   "same_signature_as": [],
+   "functional": true
+  },
+  {
+   "group": "initial",
+   "slug": "layered",
+   "id": "bb.layered",
+   "version": "1.0.0",
+   "category": "layered",
+   "name_fa": "تایپوگرافی لایه‌ای",
+   "name_en": "Layered Typography",
+   "experimental": false,
+   "provenance": "manual",
+   "issues": [],
+   "valid": true,
+   "pinned": true,
+   "save_load": true,
+   "params": [
+    {
+     "id": "text",
+     "value": "#FF00FF",
+     "changes_frame": true
+    },
+    {
+     "id": "size",
+     "value": "1.6",
+     "changes_frame": true
+    },
+    {
+     "id": "y",
+     "value": "0.12",
+     "changes_frame": true
+    }
+   ],
+   "preview_ok": true,
+   "preview_sheet": "work/collection/previews/initial/layered.png",
+   "signature": {
+    "layout": "phrase",
+    "anim": [
+     [
+      "active",
+      "keyframes"
+     ],
+     [
+      "phrase",
+      "pop"
+     ]
+    ],
+    "caps": [
+     "layout.phrase",
+     "layout.safe_area",
+     "style.fill",
+     "style.layers",
+     "style.stroke"
+    ]
+   },
+   "clip": "layered.mp4",
+   "nearest": [
+    "luxury-editorial",
+    5.080503463745117
+   ],
+   "same_signature_as": [],
+   "functional": true
+  },
+  {
+   "group": "initial",
+   "slug": "luxury-editorial",
+   "id": "bb.luxury-editorial",
+   "version": "1.0.0",
+   "category": "editorial",
+   "name_fa": "ادیتوریال لوکس",
+   "name_en": "Luxury Editorial",
+   "experimental": false,
+   "provenance": "manual",
+   "issues": [],
+   "valid": true,
+   "pinned": true,
+   "save_load": true,
+   "params": [
+    {
+     "id": "gold",
+     "value": "#FF00FF",
+     "changes_frame": true
+    },
+    {
+     "id": "gold2",
+     "value": "#FF00FF",
+     "changes_frame": true
+    },
+    {
+     "id": "size",
+     "value": "1.6",
+     "changes_frame": true
+    },
+    {
+     "id": "y",
+     "value": "0.12",
+     "changes_frame": true
+    }
+   ],
+   "preview_ok": true,
+   "preview_sheet": "work/collection/previews/initial/luxury-editorial.png",
+   "signature": {
+    "layout": "phrase",
+    "anim": [
+     [
+      "phrase",
+      "fade"
+     ],
+     [
+      "word",
+      "blur"
+     ],
+     [
+      "word",
+      "fade"
+     ],
+     [
+      "word",
+      "slide"
+     ]
+    ],
+    "caps": [
+     "layout.phrase",
+     "layout.safe_area",
+     "style.fill",
+     "style.gradient",
+     "style.shadow"
+    ]
+   },
+   "clip": "luxury-editorial.mp4",
+   "nearest": [
+    "phrase-stacking",
+    0.9689091444015503
+   ],
+   "same_signature_as": [],
+   "functional": true
+  },
+  {
+   "group": "initial",
+   "slug": "minimal-cinematic",
+   "id": "bb.minimal-cinematic",
+   "version": "1.0.0",
+   "category": "cinematic",
+   "name_fa": "سینمایی مینیمال",
+   "name_en": "Minimal Cinematic",
+   "experimental": false,
+   "provenance": "manual",
+   "issues": [],
+   "valid": true,
+   "pinned": true,
+   "save_load": true,
+   "params": [
+    {
+     "id": "color",
+     "value": "#FF00FF",
+     "changes_frame": true
+    },
+    {
+     "id": "size",
+     "value": "1.6",
+     "changes_frame": true
+    },
+    {
+     "id": "y",
+     "value": "0.12",
+     "changes_frame": true
+    }
+   ],
+   "preview_ok": true,
+   "preview_sheet": "work/collection/previews/initial/minimal-cinematic.png",
+   "signature": {
+    "layout": "phrase",
+    "anim": [
+     [
+      "phrase",
+      "fade"
+     ],
+     [
+      "phrase",
+      "slide"
+     ]
+    ],
+    "caps": [
+     "layout.phrase",
+     "layout.safe_area",
+     "style.fill",
+     "style.shadow"
+    ]
+   },
+   "clip": "minimal-cinematic.mp4",
+   "nearest": [
+    "phrase-stacking",
+    1.5774073600769043
+   ],
+   "same_signature_as": [],
+   "functional": true
+  },
+  {
+   "group": "initial",
+   "slug": "mixed-size-editorial",
+   "id": "bb.mixed-size-editorial",
+   "version": "1.0.0",
+   "category": "editorial",
+   "name_fa": "ادیتوریال چنداندازه",
+   "name_en": "Mixed-Size Editorial",
+   "experimental": false,
+   "provenance": "manual",
+   "issues": [],
+   "valid": true,
+   "pinned": true,
+   "save_load": true,
+   "params": [
+    {
+     "id": "accent",
+     "value": "#FF00FF",
+     "changes_frame": true
+    },
+    {
+     "id": "contrast",
+     "value": "0.0",
+     "changes_frame": true
+    },
+    {
+     "id": "size",
+     "value": "1.6",
+     "changes_frame": true
+    },
+    {
+     "id": "y",
+     "value": "0.12",
+     "changes_frame": true
+    }
+   ],
+   "preview_ok": true,
+   "preview_sheet": "work/collection/previews/initial/mixed-size-editorial.png",
+   "signature": {
+    "layout": "phrase",
+    "anim": [
+     [
+      "word",
+      "fade"
+     ],
+     [
+      "word",
+      "slide"
+     ]
+    ],
+    "caps": [
+     "layout.mixed_size",
+     "layout.phrase",
+     "layout.safe_area",
+     "style.fill",
+     "style.shadow"
+    ]
+   },
+   "clip": "mixed-size-editorial.mp4",
+   "nearest": [
+    "phrase-stacking",
+    3.1468300819396973
+   ],
+   "same_signature_as": [],
+   "functional": true
+  },
+  {
+   "group": "initial",
+   "slug": "neon-glow",
+   "id": "bb.neon-glow",
+   "version": "1.0.0",
+   "category": "kinetic",
+   "name_fa": "نئون درخشان",
+   "name_en": "Neon Glow",
+   "experimental": false,
+   "provenance": "manual",
+   "issues": [],
+   "valid": true,
+   "pinned": true,
+   "save_load": true,
+   "params": [
+    {
+     "id": "glow",
+     "value": "#FF00FF",
+     "changes_frame": true
+    },
+    {
+     "id": "size",
+     "value": "1.6",
+     "changes_frame": true
+    },
+    {
+     "id": "y",
+     "value": "0.12",
+     "changes_frame": true
+    }
+   ],
+   "preview_ok": true,
+   "preview_sheet": "work/collection/previews/initial/neon-glow.png",
+   "signature": {
+    "layout": "phrase",
+    "anim": [
+     [
+      "active",
+      "glow"
+     ],
+     [
+      "phrase",
+      "fade"
+     ],
+     [
+      "phrase",
+      "keyframes"
+     ]
+    ],
+    "caps": [
+     "layout.phrase",
+     "layout.safe_area",
+     "style.fill",
+     "style.glow"
+    ]
+   },
+   "clip": "neon-glow.mp4",
+   "nearest": [
+    "phrase-stacking",
+    2.965785503387451
+   ],
+   "same_signature_as": [],
+   "functional": true
+  },
+  {
+   "group": "initial",
+   "slug": "outline",
+   "id": "bb.outline",
+   "version": "1.0.0",
+   "category": "outline",
+   "name_fa": "تایپوگرافی دورخط",
+   "name_en": "Outline Typography",
+   "experimental": false,
+   "provenance": "manual",
+   "issues": [],
+   "valid": true,
+   "pinned": true,
+   "save_load": true,
+   "params": [
+    {
+     "id": "accent",
+     "value": "#FF00FF",
+     "changes_frame": true
+    },
+    {
+     "id": "size",
+     "value": "1.6",
+     "changes_frame": true
+    },
+    {
+     "id": "y",
+     "value": "0.12",
+     "changes_frame": true
+    }
+   ],
+   "preview_ok": true,
+   "preview_sheet": "work/collection/previews/initial/outline.png",
+   "signature": {
+    "layout": "phrase",
+    "anim": [
+     [
+      "active",
+      "stroke"
+     ],
+     [
+      "phrase",
+      "fade"
+     ]
+    ],
+    "caps": [
+     "layout.phrase",
+     "layout.safe_area",
+     "style.fill",
+     "style.stroke"
+    ]
+   },
+   "clip": "outline.mp4",
+   "nearest": [
+    "luxury-editorial",
+    4.300086975097656
+   ],
+   "same_signature_as": [],
+   "functional": true
+  },
+  {
+   "group": "initial",
+   "slug": "phrase-stacking",
+   "id": "bb.phrase-stacking",
+   "version": "1.0.0",
+   "category": "stacking",
+   "name_fa": "چیدمان پله‌ای",
+   "name_en": "Dynamic Phrase Stacking",
+   "experimental": false,
+   "provenance": "manual",
+   "issues": [],
+   "valid": true,
+   "pinned": true,
+   "save_load": true,
+   "params": [
+    {
+     "id": "accent",
+     "value": "#FF00FF",
+     "changes_frame": true
+    },
+    {
+     "id": "size",
+     "value": "1.6",
+     "changes_frame": true
+    },
+    {
+     "id": "y",
+     "value": "0.12",
+     "changes_frame": true
+    }
+   ],
+   "preview_ok": true,
+   "preview_sheet": "work/collection/previews/initial/phrase-stacking.png",
+   "signature": {
+    "layout": "stack",
+    "anim": [
+     [
+      "word",
+      "fade"
+     ],
+     [
+      "word",
+      "slide"
+     ]
+    ],
+    "caps": [
+     "layout.mixed_size",
+     "layout.safe_area",
+     "layout.stack",
+     "style.fill",
+     "style.stroke"
+    ]
+   },
+   "clip": "phrase-stacking.mp4",
+   "nearest": [
+    "luxury-editorial",
+    0.9689091444015503
+   ],
+   "same_signature_as": [],
+   "functional": true
+  },
+  {
+   "group": "initial",
+   "slug": "podcast",
+   "id": "bb.podcast",
+   "version": "1.0.1",
+   "category": "podcast",
+   "name_fa": "پادکست",
+   "name_en": "Podcast Captions",
+   "experimental": false,
+   "provenance": "manual",
+   "issues": [],
+   "valid": true,
+   "pinned": true,
+   "save_load": true,
+   "params": [
+    {
+     "id": "box",
+     "value": "#FF00FF",
+     "changes_frame": true
+    },
+    {
+     "id": "accent",
+     "value": "#FF00FF",
+     "changes_frame": true
+    },
+    {
+     "id": "size",
+     "value": "1.6",
+     "changes_frame": true
+    },
+    {
+     "id": "y",
+     "value": "0.12",
+     "changes_frame": true
+    }
+   ],
+   "preview_ok": true,
+   "preview_sheet": "work/collection/previews/initial/podcast.png",
+   "signature": {
+    "layout": "phrase",
+    "anim": [
+     [
+      "active",
+      "color"
+     ],
+     [
+      "phrase",
+      "fade"
+     ]
+    ],
+    "caps": [
+     "bg.box",
+     "layout.phrase",
+     "layout.safe_area",
+     "style.fill"
+    ]
+   },
+   "clip": "podcast.mp4",
+   "nearest": [
+    "typewriter-lower-third",
+    2.6319141387939453
+   ],
+   "same_signature_as": [],
+   "functional": true
+  },
+  {
+   "group": "initial",
+   "slug": "product-price",
+   "id": "bb.product-price",
+   "version": "1.0.0",
+   "category": "product",
+   "name_fa": "تأکید قیمت محصول",
+   "name_en": "Product Price Emphasis",
+   "experimental": false,
+   "provenance": "manual",
+   "issues": [],
+   "valid": true,
+   "pinned": true,
+   "save_load": true,
+   "params": [
+    {
+     "id": "price",
+     "value": "#FF00FF",
+     "changes_frame": true
+    },
+    {
+     "id": "size",
+     "value": "1.6",
+     "changes_frame": true
+    },
+    {
+     "id": "y",
+     "value": "0.12",
+     "changes_frame": true
+    }
+   ],
+   "preview_ok": true,
+   "preview_sheet": "work/collection/previews/initial/product-price.png",
+   "signature": {
+    "layout": "phrase",
+    "anim": [
+     [
+      "highlight",
+      "bounce"
+     ],
+     [
+      "phrase",
+      "pop"
+     ]
+    ],
+    "caps": [
+     "layout.phrase",
+     "layout.safe_area",
+     "style.fill",
+     "style.shadow",
+     "style.stroke"
+    ]
+   },
+   "clip": "product-price.mp4",
+   "nearest": [
+    "luxury-editorial",
+    4.435720443725586
+   ],
+   "same_signature_as": [],
+   "functional": true
+  },
+  {
+   "group": "initial",
+   "slug": "question-answer",
+   "id": "bb.question-answer",
+   "version": "1.0.0",
+   "category": "qa",
+   "name_fa": "پرسش و پاسخ",
+   "name_en": "Question & Answer",
+   "experimental": false,
+   "provenance": "manual",
+   "issues": [],
+   "valid": true,
+   "pinned": true,
+   "save_load": true,
+   "params": [
+    {
+     "id": "qbox",
+     "value": "#FF00FF",
+     "changes_frame": true
+    },
+    {
+     "id": "size",
+     "value": "1.6",
+     "changes_frame": true
+    },
+    {
+     "id": "qy",
+     "value": "0.6",
+     "changes_frame": true
+    }
+   ],
+   "preview_ok": true,
+   "preview_sheet": "work/collection/previews/initial/question-answer.png",
+   "signature": {
+    "layout": "phrase",
+    "anim": [
+     [
+      "phrase",
+      "fade"
+     ],
+     [
+      "phrase",
+      "slide"
+     ]
+    ],
+    "caps": [
+     "bg.box",
+     "layout.phrase",
+     "layout.safe_area",
+     "style.fill",
+     "style.shadow"
+    ]
+   },
+   "clip": "question-answer.mp4",
+   "nearest": [
+    "phrase-stacking",
+    3.669654130935669
+   ],
+   "same_signature_as": [],
+   "functional": true
+  },
+  {
+   "group": "initial",
+   "slug": "semantic-keyword",
+   "id": "bb.semantic-keyword",
+   "version": "1.0.0",
+   "category": "semantic",
+   "name_fa": "تأکید معنایی",
+   "name_en": "Semantic Keyword Emphasis",
+   "experimental": false,
+   "provenance": "manual",
+   "issues": [],
+   "valid": true,
+   "pinned": true,
+   "save_load": true,
+   "params": [
+    {
+     "id": "accent",
+     "value": "#FF00FF",
+     "changes_frame": true
+    },
+    {
+     "id": "size",
+     "value": "1.6",
+     "changes_frame": true
+    },
+    {
+     "id": "y",
+     "value": "0.12",
+     "changes_frame": true
+    },
+    {
+     "id": "threshold",
+     "value": "0.95",
+     "changes_frame": true
+    }
+   ],
+   "preview_ok": true,
+   "preview_sheet": "work/collection/previews/initial/semantic-keyword.png",
+   "signature": {
+    "layout": "phrase",
+    "anim": [
+     [
+      "highlight",
+      "glow"
+     ],
+     [
+      "highlight",
+      "scale"
+     ],
+     [
+      "phrase",
+      "fade"
+     ]
+    ],
+    "caps": [
+     "layout.phrase",
+     "layout.safe_area",
+     "style.fill",
+     "style.glow",
+     "style.shadow"
+    ]
+   },
+   "clip": "semantic-keyword.mp4",
+   "nearest": [
+    "phrase-stacking",
+    3.064725160598755
+   ],
+   "same_signature_as": [],
+   "functional": true
+  },
+  {
+   "group": "initial",
+   "slug": "soft-pastel",
+   "id": "bb.soft-pastel",
+   "version": "1.0.0",
+   "category": "pastel",
+   "name_fa": "پاستلی نرم",
+   "name_en": "Soft Pastel",
+   "experimental": false,
+   "provenance": "manual",
+   "issues": [],
+   "valid": true,
+   "pinned": true,
+   "save_load": true,
+   "params": [
+    {
+     "id": "pill",
+     "value": "#FF00FF",
+     "changes_frame": true
+    },
+    {
+     "id": "text",
+     "value": "#FF00FF",
+     "changes_frame": true
+    },
+    {
+     "id": "size",
+     "value": "1.6",
+     "changes_frame": true
+    },
+    {
+     "id": "y",
+     "value": "0.12",
+     "changes_frame": true
+    }
+   ],
+   "preview_ok": true,
+   "preview_sheet": "work/collection/previews/initial/soft-pastel.png",
+   "signature": {
+    "layout": "phrase",
+    "anim": [
+     [
+      "background",
+      "bg"
+     ],
+     [
+      "phrase",
+      "fade"
+     ],
+     [
+      "phrase",
+      "scale"
+     ]
+    ],
+    "caps": [
+     "bg.pill",
+     "layout.phrase",
+     "layout.safe_area",
+     "style.fill"
+    ]
+   },
+   "clip": "soft-pastel.mp4",
+   "nearest": [
+    "karaoke",
+    18.37600326538086
+   ],
+   "same_signature_as": [],
+   "functional": true
+  },
+  {
+   "group": "initial",
+   "slug": "subject-depth",
+   "id": "bb.subject-depth",
+   "version": "1.0.0",
+   "category": "depth",
+   "name_fa": "عمق پشت سوژه",
+   "name_en": "Subject-Aware Depth",
+   "experimental": true,
+   "provenance": "manual",
+   "issues": [],
+   "valid": true,
+   "pinned": true,
+   "save_load": true,
+   "params": [
+    {
+     "id": "accent",
+     "value": "#FF00FF",
+     "changes_frame": true
+    },
+    {
+     "id": "size",
+     "value": "1.6",
+     "changes_frame": true
+    },
+    {
+     "id": "y",
+     "value": "0.88",
+     "changes_frame": true
+    }
+   ],
+   "preview_ok": true,
+   "preview_sheet": "work/collection/previews/initial/subject-depth.png",
+   "signature": {
+    "layout": "stack",
+    "anim": [
+     [
+      "highlight",
+      "scale"
+     ],
+     [
+      "phrase",
+      "fade"
+     ]
+    ],
+    "caps": [
+     "effect.behind_subject",
+     "layout.mixed_size",
+     "layout.safe_area",
+     "layout.stack",
+     "style.fill",
+     "style.shadow"
+    ]
+   },
+   "clip": "subject-depth.mp4",
+   "nearest": [
+    "phrase-stacking",
+    4.950309753417969
+   ],
+   "same_signature_as": [],
+   "functional": true
+  },
+  {
+   "group": "initial",
+   "slug": "viral-bold",
+   "id": "bb.viral-bold",
+   "version": "1.0.0",
+   "category": "viral",
+   "name_fa": "درشت وایرال",
+   "name_en": "Bold Viral",
+   "experimental": false,
+   "provenance": "manual",
+   "issues": [],
+   "valid": true,
+   "pinned": true,
+   "save_load": true,
+   "params": [
+    {
+     "id": "accent",
+     "value": "#FF00FF",
+     "changes_frame": true
+    },
+    {
+     "id": "size",
+     "value": "1.6",
+     "changes_frame": true
+    },
+    {
+     "id": "y",
+     "value": "0.12",
+     "changes_frame": true
+    }
+   ],
+   "preview_ok": true,
+   "preview_sheet": "work/collection/previews/initial/viral-bold.png",
+   "signature": {
+    "layout": "phrase",
+    "anim": [
+     [
+      "active",
+      "scale"
+     ],
+     [
+      "phrase",
+      "pop"
+     ]
+    ],
+    "caps": [
+     "layout.phrase",
+     "layout.safe_area",
+     "style.fill",
+     "style.shadow",
+     "style.stroke"
+    ]
+   },
+   "clip": "viral-bold.mp4",
+   "nearest": [
+    "phrase-stacking",
+    5.580882549285889
+   ],
+   "same_signature_as": [],
+   "functional": true
+  },
+  {
+   "group": "initial",
+   "slug": "word-pop",
+   "id": "bb.word-pop",
+   "version": "1.0.0",
+   "category": "word-pop",
+   "name_fa": "پاپ تک‌واژه",
+   "name_en": "Word-by-Word Pop",
+   "experimental": false,
+   "provenance": "manual",
+   "issues": [],
+   "valid": true,
+   "pinned": true,
+   "save_load": true,
+   "params": [
+    {
+     "id": "accent",
+     "value": "#FF00FF",
+     "changes_frame": true
+    },
+    {
+     "id": "size",
+     "value": "1.6",
+     "changes_frame": true
+    },
+    {
+     "id": "y",
+     "value": "0.12",
+     "changes_frame": true
+    }
+   ],
+   "preview_ok": true,
+   "preview_sheet": "work/collection/previews/initial/word-pop.png",
+   "signature": {
+    "layout": "word",
+    "anim": [
+     [
+      "word",
+      "fade"
+     ],
+     [
+      "word",
+      "pop"
+     ]
+    ],
+    "caps": [
+     "layout.safe_area",
+     "layout.word",
+     "style.fill",
+     "style.shadow",
+     "style.stroke"
+    ]
+   },
+   "clip": "word-pop.mp4",
+   "nearest": [
+    "phrase-stacking",
+    1.8849002122879028
+   ],
+   "same_signature_as": [],
+   "functional": true
+  },
+  {
+   "group": "post_build",
+   "slug": "gradient-rise",
+   "id": "community.gradient-rise",
+   "version": "1.0.0",
+   "category": "community",
+   "name_fa": "برخاستن گرادیانی",
+   "name_en": "Gradient Rise",
+   "experimental": false,
+   "provenance": "ai-generated",
+   "issues": [],
+   "valid": true,
+   "pinned": true,
+   "save_load": true,
+   "params": [
+    {
+     "id": "grad",
+     "value": "#FF00FF",
+     "changes_frame": true
+    },
+    {
+     "id": "glow",
+     "value": "#FF00FF",
+     "changes_frame": true
+    },
+    {
+     "id": "size",
+     "value": "1.6",
+     "changes_frame": true
+    }
+   ],
+   "preview_ok": true,
+   "preview_sheet": "work/collection/previews/post_build/gradient-rise.png",
+   "signature": {
+    "layout": "phrase",
+    "anim": [
+     [
+      "word",
+      "blur"
+     ],
+     [
+      "word",
+      "fade"
+     ],
+     [
+      "word",
+      "slide"
+     ]
+    ],
+    "caps": [
+     "layout.mixed_size",
+     "layout.phrase",
+     "layout.safe_area",
+     "style.fill",
+     "style.glow",
+     "style.gradient"
+    ]
+   },
+   "clip": "gradient-rise.mp4",
+   "nearest": [
+    "phrase-stacking",
+    2.041738986968994
+   ],
+   "same_signature_as": [],
+   "functional": true
+  },
+  {
+   "group": "post_build",
+   "slug": "sticker-tilt",
+   "id": "community.sticker-tilt",
+   "version": "1.0.1",
+   "category": "community",
+   "name_fa": "برچسب کج",
+   "name_en": "Tilted Stickers",
+   "experimental": false,
+   "provenance": "ai-assisted",
+   "issues": [],
+   "valid": true,
+   "pinned": true,
+   "save_load": true,
+   "params": [
+    {
+     "id": "sticker",
+     "value": "#FF00FF",
+     "changes_frame": true
+    },
+    {
+     "id": "sticker_hl",
+     "value": "#FF00FF",
+     "changes_frame": true
+    },
+    {
+     "id": "size",
+     "value": "1.6",
+     "changes_frame": true
+    }
+   ],
+   "preview_ok": true,
+   "preview_sheet": "work/collection/previews/post_build/sticker-tilt.png",
+   "signature": {
+    "layout": "phrase",
+    "anim": [
+     [
+      "word",
+      "keyframes"
+     ],
+     [
+      "word",
+      "pop"
+     ]
+    ],
+    "caps": [
+     "bg.word_pill",
+     "layout.phrase",
+     "layout.safe_area",
+     "style.fill",
+     "style.shadow",
+     "style.stroke"
+    ]
+   },
+   "clip": "sticker-tilt.mp4",
+   "nearest": [
+    "luxury-editorial",
+    3.8758058547973633
+   ],
+   "same_signature_as": [],
+   "functional": true
+  },
+  {
+   "group": "post_build",
+   "slug": "typewriter-lower-third",
+   "id": "community.typewriter-lower-third",
+   "version": "1.0.0",
+   "category": "community",
+   "name_fa": "زیرنویس ماشین‌تحریری",
+   "name_en": "Typewriter Lower Third",
+   "experimental": false,
+   "provenance": "ai-generated",
+   "issues": [],
+   "valid": true,
+   "pinned": true,
+   "save_load": true,
+   "params": [
+    {
+     "id": "band",
+     "value": "#FF00FF",
+     "changes_frame": true
+    },
+    {
+     "id": "accent",
+     "value": "#FF00FF",
+     "changes_frame": true
+    },
+    {
+     "id": "y",
+     "value": "0.12",
+     "changes_frame": true
+    }
+   ],
+   "preview_ok": true,
+   "preview_sheet": "work/collection/previews/post_build/typewriter-lower-third.png",
+   "signature": {
+    "layout": "phrase",
+    "anim": [
+     [
+      "active",
+      "color"
+     ],
+     [
+      "word",
+      "opacity"
+     ]
+    ],
+    "caps": [
+     "bg.line_box",
+     "layout.phrase",
+     "layout.safe_area",
+     "style.fill"
+    ]
+   },
+   "clip": "typewriter-lower-third.mp4",
+   "nearest": [
+    "phrase-stacking",
+    2.313605308532715
+   ],
+   "same_signature_as": [],
+   "functional": true
+  }
+ ]
+}

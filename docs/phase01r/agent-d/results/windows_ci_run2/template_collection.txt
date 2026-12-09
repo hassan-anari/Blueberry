@@ -1,0 +1,26 @@
+OK   initial animated-pill []
+OK   initial clean-education []
+OK   initial karaoke []
+OK   initial kinetic-energy []
+OK   initial layered []
+OK   initial luxury-editorial []
+OK   initial minimal-cinematic []
+OK   initial mixed-size-editorial []
+OK   initial neon-glow []
+OK   initial outline []
+OK   initial phrase-stacking []
+OK   initial podcast []
+OK   initial product-price []
+OK   initial question-answer []
+OK   initial semantic-keyword []
+OK   initial soft-pastel []
+OK   initial subject-depth []
+OK   initial viral-bold []
+OK   initial word-pop []
+OK   post_build gradient-rise []
+OK   post_build sticker-tilt []
+OK   post_build typewriter-lower-third []
+PE {'template': 'karaoke', 'max_norm_geom_diff': 0.00185, 'lines_and_phrases_identical': True, 'precode_psnr_db_360_vs_1080_downscaled': [np.float64(31.54), np.float64(32.34), np.float64(35.09)], 'preview_vs_decoded_export_psnr_db': [np.float64(39.26), np.float64(38.07), np.float64(38.94)], 'times_ms': [5400, 6633, 8233]}
+PE {'template': 'mixed-size-editorial', 'max_norm_geom_diff': 0.0037, 'lines_and_phrases_identical': True, 'precode_psnr_db_360_vs_1080_downscaled': [np.float64(33.74), np.float64(40.08), np.float64(35.66)], 'preview_vs_decoded_export_psnr_db': [np.float64(39.4), np.float64(39.52), np.float64(38.95)], 'times_ms': [5400, 6633, 8233]}
+PE {'template': 'gradient-rise', 'max_norm_geom_diff': 0.00371, 'lines_and_phrases_identical': True, 'precode_psnr_db_360_vs_1080_downscaled': [np.float64(38.84), np.float64(43.48), np.float64(43.71)], 'preview_vs_decoded_export_psnr_db': [np.float64(39.42), np.float64(39.48), np.float64(38.95)], 'times_ms': [5400, 6633, 8233]}
+SUMMARY {"packages": 22, "functional_non_experimental": 21, "distinct_functional_families": 21, "experimental": ["subject-depth"], "families": [["animated-pill"], ["clean-education"], ["karaoke"], ["kinetic-energy"], ["layered"], ["luxury-editorial"], ["minimal-cinematic"], ["mixed-size-editorial"], ["neon-glow"], ["outline"], ["phrase-stacking"], ["podcast"], ["product-price"], ["question-answer"], ["semantic-keyword"], ["soft-pastel"], ["viral-bold"], ["word-pop"], ["gradient-rise"], ["sticker-tilt"], ["typewriter-lower-third"]]}

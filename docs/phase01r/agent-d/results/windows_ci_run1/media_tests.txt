@@ -1,0 +1,20 @@
+CHECK AUDIO-fx_main_portrait30.mp4           PASS rc=0 mode=copy:aac out_audio=aac audio_end=9.334 video_last=9.3667 
+CHECK AUDIO-fx_audio_pcm.mov                 PASS rc=0 mode=aac-transcode:pcm_s16le out_audio=aac audio_end=3.934 video_last=3.9667 
+CHECK AUDIO-fx_audio_mp3.mp4                 PASS rc=0 mode=aac-transcode:mp3float out_audio=aac audio_end=3.9689 video_last=3.9667 
+CHECK AUDIO-fx_audio_opus.mkv                PASS rc=0 mode=aac-transcode:opus out_audio=aac audio_end=3.933 video_last=3.9667 
+CHECK AUDIO-ALAC-TRANSCODE-OR-REFUSE         FAIL rc=3221225477 mode=None out_audio=None error=None
+CHECK AUDIO-NO-AUDIO-INPUT                   PASS rc=0 mode=none (input has no audio)
+CHECK AUDIO-EXPLICIT-STRIP                   PASS rc=0 mode=stripped (explicit)
+CHECK AV-SYNC                                PASS source=[0.0, 0.0, 0.0] export=[0.0, 0.0, 0.0] max=0.0 ms (1 frame = 33.3 ms)
+CHECK EXPORT-fx_landscape24.mp4              PASS in=960x540 rot=0 fps=24/1 vfr=0 dur=6.000s out_dur=6.000s frames=144 speed=4.416x
+CHECK EXPORT-fx_main_portrait30.mp4          PASS in=540x960 rot=0 fps=30/1 vfr=0 dur=9.400s out_dur=9.400s frames=282 speed=3.561x
+CHECK EXPORT-fx_portrait60.mp4               PASS in=540x960 rot=0 fps=60/1 vfr=0 dur=4.000s out_dur=4.000s frames=240 speed=2.039x
+CHECK EXPORT-fx_vfr.mp4                      PASS in=540x960 rot=0 fps=30/1 vfr=1 dur=6.000s out_dur=6.000s frames=180 speed=3.782x
+CHECK EXPORT-fx_rotated90.mp4                PASS in=960x540 rot=270 fps=24/1 vfr=0 dur=6.000s out_dur=6.000s frames=180 speed=3.66x
+CHECK VFR-PTS-MAPPING                        PASS t=0ms pts=0us; t=500ms pts=466667us; t=1000ms pts=1000000us; t=2500ms pts=2500000us; t=4000ms pts=4000000us
+CHECK ROTATION-METADATA                      PASS libbbsi rot=270 = clockwise degrees for a display matrix tagged 90 counter-clockwise (ffprobe convention); output orientation verified against FFmpeg autorotate
+CHECK EXPORT-CANCEL                          PASS rc=7 export cancelled after 20 frames; partial file removed
+CHECK EXPORT-TXT                             PASS 60 bytes
+CHECK EXPORT-SRT                             PASS 193 bytes
+CHECK EXPORT-ASS                             PASS 1482 bytes
+SUMMARY 18 passed, 1 failed

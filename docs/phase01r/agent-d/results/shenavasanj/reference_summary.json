@@ -1,0 +1,69 @@
+{
+ "revision": "c1f2c771b50e3febf38c095d2c2093063128e195",
+ "torch": "2.15.0+cpu",
+ "transformers": "5.26.0",
+ "machine": "aarch64",
+ "threads": 2,
+ "params_encoder": 162841344,
+ "params_embeddings": 77196288,
+ "params_head": 769,
+ "params_total": 162842113,
+ "load_s": 1.355,
+ "n_examples": 115,
+ "truncated_examples": 0,
+ "lat_ms_median": 58.59,
+ "lat_ms_p95": 85.43,
+ "card_example": {
+  "words": [
+   "خب",
+   "یعنی",
+   "چی",
+   "الان؟"
+  ],
+  "scores": [
+   0.022,
+   0.283,
+   0.828,
+   0.71
+  ],
+  "card_published": [
+   0.02,
+   0.28,
+   0.83,
+   0.71
+  ]
+ },
+ "tokenizer_max_len_trained": 64,
+ "position_embeddings": 512,
+ "long_text": {
+  "words": 203,
+  "tokens_512": 233,
+  "scored_words_max64": 55,
+  "scored_words_max512": 203
+ },
+ "export_s": 7.1,
+ "ort_parity": {
+  "fp32": {
+   "bytes": 649245700,
+   "load_s": 0.73,
+   "lat_ms_median": 39.5,
+   "max_abs_diff_token_vs_torch": 0.0,
+   "mean_max_abs_diff": 0.0
+  },
+  "int8": {
+   "bytes": 163044341,
+   "load_s": 3.487,
+   "lat_ms_median": 13.87,
+   "max_abs_diff_token_vs_torch": 0.02374,
+   "mean_max_abs_diff": 0.0123
+  },
+  "int4": {
+   "bytes": 362599538,
+   "load_s": 3.429,
+   "lat_ms_median": 33.93,
+   "max_abs_diff_token_vs_torch": 0.06116,
+   "mean_max_abs_diff": 0.02549
+  }
+ },
+ "onnxruntime": "1.32.0"
+}

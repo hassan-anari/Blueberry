@@ -32,17 +32,25 @@ def image_base(exe):
 
 def trace(cdb, exe):
     name = os.path.splitext(os.path.basename(exe))[0]
-    cmds = "sxe av; sxe c0000005; sxe c00000fd; sxe c0000374; g; .echo ===FAULT===; r; .echo ===MODULES===; lm; .echo ===STACK===; k 60; q"
-    print("=== %s ===" % exe, flush=True)
+    # plain re-runs first: is the crash deterministic outside CTest?
+    for i in range(3):
+        try:
+            p = subprocess.run([exe], capture_output=True, text=True, timeout=300, cwd=os.path.dirname(exe) or ".")
+            print("plain run %d: exit=%d (0x%08x) last stdout: %s" % (i + 1, p.returncode, p.returncode & 0xFFFFFFFF,
+                  (p.stdout.strip().splitlines() or [""])[-1][:200]), flush=True)
+        except Exception as ex:
+            print("plain run %d failed: %s" % (i + 1, ex))
+    ev = ".echo ===FAULT===;r;.echo ===MODULES===;lm;.echo ===STACK===;k 60;q"
+    cmds = 'sxe -c "%s" av; sxe -c "%s" c0000374; sxe -c "%s" c00000fd; g; .echo ===EXITED===; q' % (ev, ev, ev)
+    print("=== %s (cdb -hd: no debug heap, same heap as the CTest run) ===" % exe, flush=True)
     try:
-        p = subprocess.run([cdb, "-lines", "-c", cmds, exe], capture_output=True, text=True, timeout=300,
+        p = subprocess.run([cdb, "-hd", "-lines", "-c", cmds, exe], capture_output=True, text=True, timeout=300,
                            cwd=os.path.dirname(exe) or ".")
     except Exception as ex:   # diagnostics only
         print("cdb failed: %s" % ex)
         return
-    out = p.stdout
-    tail = out[out.find("===FAULT===") - 4000 if "===FAULT===" in out else -8000:]
-    print(tail[:20000])
+    out = "\n".join(l for l in p.stdout.splitlines() if "NatVis" not in l and not l.startswith("ModLoad"))
+    print(out[-30000:])
     base = None
     for m in re.finditer(r"^([0-9a-f`]{8,17})\s+([0-9a-f`]{8,17})\s+(\S+)", out, re.M):
         if m.group(3).lower() == name.lower():

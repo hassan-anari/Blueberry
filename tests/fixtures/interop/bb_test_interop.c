@@ -1,7 +1,8 @@
 /* CR-002 I01 test engine module (A-CORE). Never staged, never shipped; signed only with test-trust fixture keys.
  * Exposes director@1 (validate_scene, behaviour selected by bb.test.interop@1) and the TEST-ONLY bb.test.interop@1
  * control table whose ctl() drives every 1.5.0 host service from inside the module, exactly as an engine would:
- *   "mode <ok|badjson|noecho|wrongstatus|nooutput|slow|warnings|resultoncancel>"
+ *   "mode <ok|badjson|noecho|wrongstatus|nooutput|slow|warnings|resultoncancel|badhandle>" (badhandle: render_preview
+ *   returns another output handle than the request's OutputRef, VAL-03 end to end)
  *   "services"                         -> "size=<n>" or "none"
  *   "path_packages"                    -> "null" or the path
  *   "asset <exact|active> <id> [ver] [msha|-] [content_path content_sha]" -> "<STATUS> <version> <msha>"
@@ -105,6 +106,15 @@ static int dir_run(bbf_module_inst *m, const char *request_json, const char *con
     else if (!strcmp(m->mode, "noecho")) snprintf(buf, sizeof buf, "{\"schema\":\"blueberry.engine_result.v1\",\"request_id\":\"00000000-0000-4000-8000-000000000000\",\"capability\":\"director@1\",\"operation\":\"%s\",\"status\":\"BBF_OK\",\"output\":{\"schema\":\"blueberry.director_validation.v1\",\"valid\":true,\"issues\":[]},\"message\":\"\"}", op);
     else if (!strcmp(m->mode, "wrongstatus")) snprintf(buf, sizeof buf, "{\"schema\":\"blueberry.engine_result.v1\",\"request_id\":\"%s\",\"capability\":\"director@1\",\"operation\":\"%s\",\"status\":\"BBF_E_IO\",\"output\":null,\"message\":\"\"}", rid, op);
     else if (!strcmp(m->mode, "nooutput")) snprintf(buf, sizeof buf, "{\"schema\":\"blueberry.engine_result.v1\",\"request_id\":\"%s\",\"capability\":\"director@1\",\"operation\":\"%s\",\"status\":\"BBF_OK\",\"output\":null,\"message\":\"\"}", rid, op);
+    else if (!strcmp(op, "render_preview")) {   /* PreviewOutput echoing the request's OutputRef handle (badhandle: another) */
+        char hd[40] = "";
+        const char *o = after(request_json, "\"output\"");
+        const char *hp = o ? after(o, "\"handle\"") : NULL;
+        size_t i = 0;
+        if (hp && *hp == '"') { hp++; while (*hp && *hp != '"' && i < 39) hd[i++] = *hp++; hd[i] = 0; }
+        if (!strcmp(m->mode, "badhandle")) snprintf(hd, sizeof hd, "00000000-0000-4000-8000-0000000000fe");
+        snprintf(buf, sizeof buf, "{\"schema\":\"blueberry.engine_result.v1\",\"request_id\":\"%s\",\"capability\":\"director@1\",\"operation\":\"render_preview\",\"status\":\"BBF_OK\",\"output\":{\"schema\":\"blueberry.preview_result.v1\",\"output\":{\"handle\":\"%s\",\"sha256\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\",\"size\":0,\"media_type\":\"image/png\"},\"width\":1280,\"height\":720},\"message\":\"\"}", rid, hd);
+    }
     else snprintf(buf, sizeof buf, "{\"schema\":\"blueberry.engine_result.v1\",\"request_id\":\"%s\",\"capability\":\"director@1\",\"operation\":\"%s\",\"status\":\"BBF_OK\",\"output\":{\"schema\":\"blueberry.director_validation.v1\",\"valid\":true,\"issues\":[]},\"message\":\"\"}", rid, op);
     *out_result_json = dup(buf);
     m->calls--;

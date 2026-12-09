@@ -104,3 +104,14 @@ foreach(_c2 test_pkg_cr002_interop test_pkg_cr002_interop_pkgreg_fx)
     set_tests_properties(${_c2} PROPERTIES LABELS "packages;interop")
   endif()
 endforeach()
+# PH03-CR-002 I01, ACCEPTANCE_MATRIX TMP-09: engine modules import no library-loading/search-path API (static check of
+# the binaries' own import tables, tools/ci/check_engine_imports.py); the self-test proves the checker sees a real import
+# (the suite executable maps modules through bbf_platform and therefore imports LoadLibraryExW / dlopen).
+find_program(BB_PYTHON NAMES python3 python)
+if(BB_PYTHON AND TARGET bb_test_interop AND TARGET test_pkg_cr002_interop)
+  add_test(NAME test_engine_imports COMMAND ${BB_PYTHON} ${CMAKE_SOURCE_DIR}/tools/ci/check_engine_imports.py
+    $<TARGET_FILE:bb_test_interop> $<TARGET_FILE:bb_test_interop2>)
+  add_test(NAME test_engine_imports_selftest COMMAND ${BB_PYTHON} ${CMAKE_SOURCE_DIR}/tools/ci/check_engine_imports.py
+    --expect-flagged $<TARGET_FILE:test_pkg_cr002_interop>)
+  set_tests_properties(test_engine_imports test_engine_imports_selftest PROPERTIES LABELS "packages;interop" TIMEOUT 60)
+endif()

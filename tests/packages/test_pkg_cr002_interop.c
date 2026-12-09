@@ -77,7 +77,7 @@ static int mod_pkg(const char *id, const char *dll, const char *deps, const char
     if (!bin) return BBF_E_IO;
     snprintf(em, sizeof em,
              "{\"schema\":\"blueberry.engine_manifest.v1\",\"module_id\":\"%s\",\"version\":\"1.0.0\",\"module_abi\":1,\"core_api\":{\"min\":1,\"max\":1},"
-             "\"provides\":[{\"id\":\"director@1\",\"table_abi\":1,\"table_min_size\":%u,\"features\":[\"cancel\"],\"operations\":[\"validate_scene\"]},"
+             "\"provides\":[{\"id\":\"director@1\",\"table_abi\":1,\"table_min_size\":%u,\"features\":[\"cancel\"],\"operations\":[\"validate_scene\",\"render_preview\"]},"
              "{\"id\":\"bb.test.interop@1\",\"table_abi\":1,\"table_min_size\":%u,\"features\":[],\"operations\":[\"ctl\"]}],"
              "\"requires\":[],\"optional_packages\":[%s],\"threading\":{\"max_concurrent_jobs\":2,\"uses_gpu\":false},\"license\":\"CC0-1.0\"%s%s}",
              id, (unsigned)BBF_ENGINE_V1_MIN_SIZE, (unsigned)(8 + sizeof(void *)), opt ? opt : "", consumes ? ",\"consumes\":" : "", consumes ? consumes : "");
@@ -331,6 +331,24 @@ static void t_dispatch(void) {
     CHECK_EQ_INT(call(bad, NULL, &res), BBF_E_ARG);                                           /* refused before the engine */
     CHECK(res == NULL);
     CHECK_EQ_INT(call(shot, NULL, &res), BBF_E_UNSUPPORTED);                                  /* not a signed operation */
+    {   /* VAL-03 end to end through the host: render_preview's OutputFile must echo the request's OutputRef handle */
+        char *pv = fixture("op-director-render-preview-request.json");
+        CHECK(pv != NULL);
+        if (pv) {
+            CHECK_EQ_INT(call(pv, NULL, &res), BBF_OK);
+            CHECK(res && strstr(res, "8d9e0f1a-2b3c-4d8e-8f9a-0b1c2d3e4f61"));
+            bbf_free(res); res = NULL;
+            ctl("mode badhandle", o, sizeof o);
+            CHECK_EQ_INT(call(pv, NULL, &res), BBF_E_FORMAT);                                 /* echo mismatch: quarantined */
+            CHECK(res == NULL);
+            CHECK(bbf_host_is_quarantined(g_h, "bb.test.interop"));
+            bbf_host_refresh(g_h);                                                            /* idle path -> FAILED */
+            CHECK_EQ_INT(load_interop("bb.test.interop"), BBF_OK);
+            ctl("mode ok", o, sizeof o);
+            printf("cr002_echo_e2e=checked\n");
+        }
+        free(pv);
+    }
     {   /* cancellation: caller flag; deadline -> TIMEOUT */
         volatile int flag = 0;
         cancel_arg ca;

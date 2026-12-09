@@ -118,7 +118,7 @@ static void test_dll_lifecycle(void) {
     for (i = 0; i < cycles && ok; i++) {
         bbf_module_entry_fn ent; const bbf_module_desc *d; bbf_module_inst *m = NULL; const bbf_engine_v1 *t; char *res = NULL, *req, err[300];
 #if defined(_WIN32)
-        h = LoadLibraryA(DLL); ent = h ? (bbf_module_entry_fn)(void *)GetProcAddress(h, BBF_MODULE_ENTRY_SYMBOL) : NULL;
+        h = (HMODULE)bb3d_dl_open(DLL); ent = h ? (bbf_module_entry_fn)(void *)GetProcAddress(h, BBF_MODULE_ENTRY_SYMBOL) : NULL;
 #else
         h = dlopen(DLL, RTLD_NOW | RTLD_LOCAL); ent = h ? (bbf_module_entry_fn)dlsym(h, BBF_MODULE_ENTRY_SYMBOL) : NULL;
 #endif
@@ -372,9 +372,9 @@ static void test_catalog(void) {
     n = dir_engine_add_pack_root(M, PACKS);
     t_case("catalog.index_packs", n == 2 && dir_catalog_pack_count(dir_engine_catalog(M)) == 2 && dir_catalog_asset_count(dir_engine_catalog(M)) == 12, "%d packs, %d assets",
            dir_catalog_pack_count(dir_engine_catalog(M)), dir_catalog_asset_count(dir_engine_catalog(M)));
-    snprintf(dir, sizeof dir, "%s/bb.materials.core/1.0.0", PACKS); dir_pack_identity(dir, mat);
-    snprintf(dir, sizeof dir, "%s/bb.assets.interior/1.0.0", PACKS); dir_pack_identity(dir, ast);
-    snprintf(pin, sizeof pin, "\"asset_packages\":[{\"package_id\":\"bb.materials.core\",\"version\":\"1.0.0\",\"sha256\":\"%s\"},{\"package_id\":\"bb.assets.interior\",\"version\":\"1.0.0\",\"sha256\":\"%s\"}]", mat, ast);
+    snprintf(dir, sizeof dir, "%s/bb.materials.core/1.0.1", PACKS); dir_pack_identity(dir, mat);
+    snprintf(dir, sizeof dir, "%s/bb.assets.interior/1.0.1", PACKS); dir_pack_identity(dir, ast);
+    snprintf(pin, sizeof pin, "\"asset_packages\":[{\"package_id\":\"bb.materials.core\",\"version\":\"1.0.1\",\"sha256\":\"%s\"},{\"package_id\":\"bb.assets.interior\",\"version\":\"1.0.1\",\"sha256\":\"%s\"}]", mat, ast);
     {
         char *a = strstr(cafe, "\"asset_packages\""); char *b = strrchr(cafe, ']'); size_t n1 = (size_t)(a - cafe);
         char *s2 = (char *)malloc(strlen(cafe) + strlen(pin) + 8), *s3, *s4;
@@ -385,7 +385,7 @@ static void test_catalog(void) {
             dir_scene sc3; dir_issues is; dir_resolution r;
             dir_issues_init(&is); dir_scene_init(&sc3); dir_scene_parse(&sc3, s3, strlen(s3), &is);
             dir_catalog_resolve(dir_engine_catalog(M), &sc3, &r);
-            t_case("catalog.resolves_pack_glb_exact_version", r.complete && r.n_pack == 1 && r.kind[1] == DIR_ASSET_PACK && !strcmp(r.ref[1], "pack:sofa_two_seat@1.0.0") && r.n_pack_dirs == 2
+            t_case("catalog.resolves_pack_glb_exact_version", r.complete && r.n_pack == 1 && r.kind[1] == DIR_ASSET_PACK && !strcmp(r.ref[1], "pack:sofa_two_seat@1.0.1") && r.n_pack_dirs == 2
                    && strstr(r.pack_dirs[0], "bb.materials.core"), "dirs=%d ref=%s", r.n_pack_dirs, r.ref[1]);
             dir_resolution_free(&r); dir_scene_free(&sc3); dir_issues_free(&is);
         }
@@ -399,7 +399,7 @@ static void test_catalog(void) {
         req = preview_req(s4, "wide", 320, 180); res = NULL; st = run_req(req, paths, 1, NULL, &res, NULL);
         t_case("catalog.hash_mismatch_never_substitutes", st == BBF_OK && res && strstr(res, "placeholder"), NULL);
         if (res) E->free_mem(res); free(req); free(s4);
-        s4 = mut(s3, "\"package_id\":\"bb.assets.interior\",\"version\":\"1.0.0\"", "\"package_id\":\"bb.assets.interior\",\"version\":\"1.1.0\"");
+        s4 = mut(s3, "\"package_id\":\"bb.assets.interior\",\"version\":\"1.0.1\"", "\"package_id\":\"bb.assets.interior\",\"version\":\"1.1.0\"");
         {
             dir_scene sc4; dir_issues is; dir_resolution r;
             dir_issues_init(&is); dir_scene_init(&sc4); dir_scene_parse(&sc4, s4, strlen(s4), &is);
@@ -408,8 +408,8 @@ static void test_catalog(void) {
             dir_resolution_free(&r); dir_scene_free(&sc4); dir_issues_free(&is);
         }
         free(s4);
-        s4 = mut(s3, "{\"package_id\":\"bb.materials.core\",\"version\":\"1.0.0\",\"sha256\":\"", "{\"package_id\":\"bb.materials.corx\",\"version\":\"1.0.0\",\"sha256\":\"");
-        {   /* dependency closure is exact: interior needs materials.core@1.0.0 even when the scene does not pin it */
+        s4 = mut(s3, "{\"package_id\":\"bb.materials.core\",\"version\":\"1.0.1\",\"sha256\":\"", "{\"package_id\":\"bb.materials.corx\",\"version\":\"1.0.1\",\"sha256\":\"");
+        {   /* dependency closure is exact: interior needs materials.core@1.0.1 even when the scene does not pin it */
             dir_scene sc4; dir_issues is; dir_resolution r;
             dir_issues_init(&is); dir_scene_init(&sc4); dir_scene_parse(&sc4, s4, strlen(s4), &is);
             dir_catalog_resolve(dir_engine_catalog(M), &sc4, &r);
@@ -476,8 +476,8 @@ static char *with_pins(const char *scene, const char *pins) {   /* replace the a
 static void test_m6_untrusted(void) {
     char *cafe = canon_cafe(), *s, *t, *nopins, mat[65], ast[65], dir[800], pins[600], big[24000]; int i;
     nopins = with_pins(cafe, "[]");
-    snprintf(dir, sizeof dir, "%s/bb.materials.core/1.0.0", PACKS); dir_pack_identity(dir, mat);
-    snprintf(dir, sizeof dir, "%s/bb.assets.interior/1.0.0", PACKS); dir_pack_identity(dir, ast);
+    snprintf(dir, sizeof dir, "%s/bb.materials.core/1.0.1", PACKS); dir_pack_identity(dir, mat);
+    snprintf(dir, sizeof dir, "%s/bb.assets.interior/1.0.1", PACKS); dir_pack_identity(dir, ast);
 
     /* strict structure */
     s = mut(cafe, "\"units\":\"m\"", "\"units\":\"m\",\"proposal_id\":\"x\""); m6_reject("reject_unknown_member_proposal_id", s, "/proposal_id", "unknown_member"); free(s);
@@ -555,11 +555,11 @@ static void test_m6_untrusted(void) {
     s = mut(cafe, ",\"version\":\"1.0.0\"", ""); m6_reject("reject_pin_missing_version", s, "/asset_packages/0/version", "required"); free(s);
     s = mut(cafe, "\"sha256\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\"}]", "\"sha256\":\"E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855\"}]");
     m6_reject("reject_pin_sha_uppercase", s, "/asset_packages/0/sha256", "pattern"); free(s);
-    snprintf(pins, sizeof pins, "[{\"package_id\":\"bb.materials.core\",\"version\":\"1.0.0\",\"sha256\":\"%s\"},{\"package_id\":\"bb.assets.interior\",\"version\":\"2.0.0\",\"sha256\":\"%s\"}]", mat, ast);
+    snprintf(pins, sizeof pins, "[{\"package_id\":\"bb.materials.core\",\"version\":\"1.0.1\",\"sha256\":\"%s\"},{\"package_id\":\"bb.assets.interior\",\"version\":\"2.0.0\",\"sha256\":\"%s\"}]", mat, ast);
     {   char *s2 = with_pins(cafe, pins), *s3 = mut(s2, "\"asset\":\"product_box\"", "\"asset\":\"sofa_two_seat\""), *req, *res; char p[800];
         snprintf(p, sizeof p, "%s/m6_incompatible_pin.png", OUTDIR);
         req = preview_req(s3, "wide", 320, 180); res = run_out(req, p);
-        t_case("m6.incompatible_pin_never_substituted", res && strstr(res, "placeholder"), "installed 1.0.0, pinned 2.0.0 -> placeholder, %s", res ? strstr(res, "\"message\"") : "render failed");
+        t_case("m6.incompatible_pin_never_substituted", res && strstr(res, "placeholder"), "installed 1.0.1, pinned 2.0.0 -> placeholder, %s", res ? strstr(res, "\"message\"") : "render failed");
         free(res); free(req); free(s3); free(s2); }
 
     /* explicit uncertainty: room.certainty is the only uncertainty the contract carries; preserved, never upgraded */
@@ -579,7 +579,7 @@ static void test_m6_untrusted(void) {
     /* rejection without mutation of the accepted scene; determinism of valid proposal-derived data */
     {
         char *s2 = with_pins(cafe, "[]"), *accepted, *bad, *reord, *req, *v1, *v2, *l1, *l2, *l3, *r1, *r2, *r3, pa[800], pb[800], pc[800], ha[65], hb[65], hc[65];
-        snprintf(pins, sizeof pins, "[{\"package_id\":\"bb.materials.core\",\"version\":\"1.0.0\",\"sha256\":\"%s\"},{\"package_id\":\"bb.assets.interior\",\"version\":\"1.0.0\",\"sha256\":\"%s\"}]", mat, ast);
+        snprintf(pins, sizeof pins, "[{\"package_id\":\"bb.materials.core\",\"version\":\"1.0.1\",\"sha256\":\"%s\"},{\"package_id\":\"bb.assets.interior\",\"version\":\"1.0.1\",\"sha256\":\"%s\"}]", mat, ast);
         free(s2); s2 = with_pins(cafe, pins); accepted = mut(s2, "\"asset\":\"product_box\"", "\"asset\":\"sofa_two_seat\""); free(s2);
         /* proposal for the next revision with one invalid object */
         s2 = mut(accepted, "\"revision\":2,\"parent_revision\":1", "\"revision\":3,\"parent_revision\":2"); bad = mut(s2, "\"pos\":[0,0.9,0]", "\"pos\":[0,0.9,1e300]"); free(s2);
@@ -690,6 +690,205 @@ static void test_cancel(void) {
     free(cafe);
 }
 
+/* ------------------------------------------------------------------ PH05-M02 remediation regressions (F1 F3 F5 F6 F7 F11) */
+static char g_host_pkgroot[900];
+static const char *m02_host_path(int k) { return k == 2 ? g_host_pkgroot : ""; }   /* 2 = BBF_ROOT_PACKAGES */
+static void m02_host_log(int l, const char *id, const char *m) { (void)l; (void)id; (void)m; }
+static void m02_host(bbf_host_api *h) { memset(h, 0, sizeof *h); h->abi = BBF_MODULE_ABI; h->size = (uint32_t)sizeof *h; h->core_api = BBF_CORE_API_VERSION; h->log = m02_host_log; h->path = m02_host_path; }
+/* <store>/<id>/<dirver>/{manifest.json (names id@manver), manifest.sig?, payload/<pack>} like bbf_pkg's committed install */
+static void m02_store_version(const char *store, const char *id, const char *dirver, const char *manver, int with_sig) {
+    char d[1200], p[1300], m[400], src[900];
+    snprintf(src, sizeof src, "%s/%s/%s", PACKS, id, DIR_TEST_PACK_VER);
+    snprintf(d, sizeof d, "%s/%s/%s", store, id, dirver);
+    snprintf(p, sizeof p, "%s/payload", d); t_copy_tree(src, p);
+    snprintf(m, sizeof m, "{\"schema\":1,\"id\":\"%s\",\"version\":\"%s\"}\n", id, manver);
+    snprintf(p, sizeof p, "%s/manifest.json", d); t_write(p, m);
+    if (with_sig) { snprintf(p, sizeof p, "%s/manifest.sig", d); t_write(p, "{\"alg\":\"ed25519\",\"key_id\":\"test-director-ci\",\"sig\":\"00\"}\n"); }
+}
+static char *m02_pinned_scene(void) {
+    char *cafe = canon_cafe(), *s2, *s3, mat[65], ast[65], dir[800], pins[600];
+    snprintf(dir, sizeof dir, "%s/bb.materials.core/%s", PACKS, DIR_TEST_PACK_VER); dir_pack_identity(dir, mat);
+    snprintf(dir, sizeof dir, "%s/bb.assets.interior/%s", PACKS, DIR_TEST_PACK_VER); dir_pack_identity(dir, ast);
+    snprintf(pins, sizeof pins, "[{\"package_id\":\"bb.materials.core\",\"version\":\"%s\",\"sha256\":\"%s\"},{\"package_id\":\"bb.assets.interior\",\"version\":\"%s\",\"sha256\":\"%s\"}]",
+             DIR_TEST_PACK_VER, mat, DIR_TEST_PACK_VER, ast);
+    s2 = with_pins(cafe, pins); s3 = mut(s2, "\"asset\":\"product_box\"", "\"asset\":\"sofa_two_seat\""); free(s2); free(cafe);
+    return s3;
+}
+/* fresh instance (host may be NULL) renders the pinned scene; returns status, result message flags and output hash */
+static int m02_render(const bbf_host_api *host, const char *pkgdir, const char *extra_root, const char *scene, const char *out, int *placeholder, char hex[65]) {
+    bbf_module_inst *m = NULL; const bbf_engine_v1 *t; char err[300], *req, *res = NULL, part[1300]; const char *paths[1]; int st;
+    hex[0] = 0; *placeholder = -1;
+    if (D->create(host, pkgdir, &m, err, sizeof err) != BBF_OK) return -100;
+    if (extra_root) dir_engine_add_pack_root(m, extra_root);
+    t = (const bbf_engine_v1 *)D->query(m, "director@1");
+    req = preview_req(scene, "wide", 640, 360); paths[0] = out;
+    st = t->run(m, req, paths, 1, NULL, &res, err, sizeof err);
+    if (res) { *placeholder = strstr(res, "placeholder") != NULL; t->free_mem(res); }
+    if (st == BBF_OK) bb3d_sha256_file(out, hex);
+    snprintf(part, sizeof part, "%s.part", out);
+    if (t_exists(part)) st = -200;
+    if (D->active_work(m) != 0) st = -300;
+    D->destroy(m); free(req);
+    return st;
+}
+typedef struct { const char *req; const char *path; int st; char *res; } holder;
+static void *hold_thread(void *a) { holder *h = (holder *)a; const char *paths[1] = { h->path }; h->res = NULL; h->st = run_req(h->req, paths, 1, NULL, &h->res, NULL); return NULL; }
+
+static void test_m02(void) {
+    char *scene = m02_pinned_scene(), ref[65], hex[65], p[1300], store[1100], pkgdir[1300], base[1100]; int st, ph; bbf_host_api host;
+    /* reference: development layout (engines/director/packs) */
+    snprintf(p, sizeof p, "%s/m02_ref.png", OUTDIR);
+    st = m02_render(NULL, "", PACKS, scene, p, &ph, ref);
+    t_case("m02.reference_dev_layout_render", st == BBF_OK && ph == 0, "st %d placeholder %d", st, ph);
+
+    /* F3: real bbf_pkg store layout, engine package_dir = <store>/bb.director/<v>/payload (as the Core host passes it) */
+    snprintf(base, sizeof base, "%s/m02 pm root/packages", OUTDIR); snprintf(store, sizeof store, "%s/store", base);
+    m02_store_version(store, "bb.materials.core", DIR_TEST_PACK_VER, DIR_TEST_PACK_VER, 1);
+    m02_store_version(store, "bb.assets.interior", DIR_TEST_PACK_VER, DIR_TEST_PACK_VER, 1);
+    snprintf(pkgdir, sizeof pkgdir, "%s/bb.director/0.5.1/payload", store);
+    snprintf(p, sizeof p, "%s/m02_store.png", OUTDIR);
+    st = m02_render(NULL, pkgdir, NULL, scene, p, &ph, hex);
+    t_case("m02.f3_store_layout_resolves_pinned_packs", st == BBF_OK && ph == 0 && !strcmp(hex, ref), "st %d placeholder %d, image %s reference", st, ph, strcmp(hex, ref) ? "differs from" : "byte-identical to");
+    {   char pd2[1400]; snprintf(pd2, sizeof pd2, "%s\\", pkgdir);   /* trailing separator, Windows style */
+        snprintf(p, sizeof p, "%s/m02_store_sep.png", OUTDIR); st = m02_render(NULL, pd2, NULL, scene, p, &ph, hex);
+        t_case("m02.f3_store_layout_trailing_separator", st == BBF_OK && ph == 0 && !strcmp(hex, ref), "st %d placeholder %d", st, ph); }
+    snprintf(g_host_pkgroot, sizeof g_host_pkgroot, "%s", base); m02_host(&host);
+    snprintf(p, sizeof p, "%s/m02_hostroot.png", OUTDIR);
+    st = m02_render(&host, "", NULL, scene, p, &ph, hex);
+    t_case("m02.f3_host_packages_root_resolves", st == BBF_OK && ph == 0 && !strcmp(hex, ref), "host path(BBF_ROOT_PACKAGES) = %s: st %d placeholder %d", base, st, ph);
+    {   /* never substituted: an unsigned (uncommitted) store version, or one whose committed manifest names another
+         * version, is not indexed; a pin for a version that is not in the store is never served by another one */
+        char s2[1100], pd2[1300];
+        snprintf(s2, sizeof s2, "%s/m02 unsigned/store", OUTDIR);
+        m02_store_version(s2, "bb.materials.core", DIR_TEST_PACK_VER, DIR_TEST_PACK_VER, 1);
+        m02_store_version(s2, "bb.assets.interior", DIR_TEST_PACK_VER, DIR_TEST_PACK_VER, 0);
+        snprintf(pd2, sizeof pd2, "%s/bb.director/0.5.1/payload", s2); snprintf(p, sizeof p, "%s/m02_unsigned.png", OUTDIR);
+        st = m02_render(NULL, pd2, NULL, scene, p, &ph, hex);
+        t_case("m02.f3_store_version_without_committed_manifest_ignored", st == BBF_OK && ph == 1, "st %d placeholder %d", st, ph);
+        snprintf(s2, sizeof s2, "%s/m02 mismatch/store", OUTDIR);
+        m02_store_version(s2, "bb.materials.core", DIR_TEST_PACK_VER, DIR_TEST_PACK_VER, 1);
+        m02_store_version(s2, "bb.assets.interior", DIR_TEST_PACK_VER, "9.9.9", 1);
+        snprintf(pd2, sizeof pd2, "%s/bb.director/0.5.1/payload", s2); snprintf(p, sizeof p, "%s/m02_mismatch.png", OUTDIR);
+        st = m02_render(NULL, pd2, NULL, scene, p, &ph, hex);
+        t_case("m02.f3_store_manifest_identity_mismatch_ignored", st == BBF_OK && ph == 1, "st %d placeholder %d", st, ph);
+        {   char *other = mut(scene, "\"package_id\":\"bb.assets.interior\",\"version\":\"" DIR_TEST_PACK_VER "\"", "\"package_id\":\"bb.assets.interior\",\"version\":\"1.0.0\"");
+            snprintf(p, sizeof p, "%s/m02_otherver.png", OUTDIR);
+            st = m02_render(NULL, pkgdir, NULL, other, p, &ph, hex);
+            t_case("m02.f3_store_other_version_not_substituted", st == BBF_OK && ph == 1, "pin 1.0.0, store has %s: st %d placeholder %d", DIR_TEST_PACK_VER, st, ph); free(other); }
+        snprintf(p, sizeof p, "%s/m02_notstore.png", OUTDIR);   /* package_dir not in the store shape and no host: nothing found */
+        { char pd3[1300]; snprintf(pd3, sizeof pd3, "%s/bb.director/0.5.1/payload", base); st = m02_render(NULL, pd3, NULL, scene, p, &ph, hex); }
+        t_case("m02.f3_no_store_shape_no_inference", st == BBF_OK && ph == 1, "st %d placeholder %d", st, ph);
+    }
+
+    /* F1 U001/U002: identical content under ASCII and Persian / mixed-Unicode directory and file names (packages root,
+     * engine package_dir and output) */
+    {   static const char *const names[] = { "u001 ascii", "u002 \xD9\xBE\xD9\x88\xD8\xB4\xD9\x87", "u003 \xD9\xBE\xD9\x88\xD8\xB4\xD9\x87\xE2\x80\x8C\xD9\x87\xD8\xA7 mixed \xC3\xBC\xC3\xB1\xC3\xAF \xE2\x9C\x93 \xE6\x96\x87" };
+        static const char *const files[] = { "out.png", "\xD8\xAE\xD8\xB1\xD9\x88\xD8\xAC\xDB\x8C.png", "\xD8\xB5\xD8\xAD\xD9\x86\xD9\x87-\xC3\xBC-\xE2\x9C\x93.png" };
+        int i;
+        for (i = 0; i < 3; i++) {
+            char root[1100], st2[1200], pd[1400], tag[64];
+            snprintf(root, sizeof root, "%s/%s", OUTDIR, names[i]); snprintf(st2, sizeof st2, "%s/packages/store", root);
+            m02_store_version(st2, "bb.materials.core", DIR_TEST_PACK_VER, DIR_TEST_PACK_VER, 1);
+            m02_store_version(st2, "bb.assets.interior", DIR_TEST_PACK_VER, DIR_TEST_PACK_VER, 1);
+            snprintf(pd, sizeof pd, "%s/bb.director/0.5.1/payload", st2);
+            snprintf(p, sizeof p, "%s/%s", root, files[i]); bb3d_remove(p);
+            st = m02_render(NULL, pd, NULL, scene, p, &ph, hex);
+            snprintf(tag, sizeof tag, "m02.f1_u00%d_%s", i + 1, i == 0 ? "ascii_control" : i == 1 ? "persian_dir_and_file" : "mixed_unicode_dir_and_file");
+            t_case(tag, st == BBF_OK && ph == 0 && !strcmp(hex, ref) && bb3d_file_size(p) > 0, "st %d placeholder %d, output %s reference (%s)", st, ph, strcmp(hex, ref) ? "differs from" : "byte-identical to", p);
+        }
+        {   /* invalid UTF-8 path is refused like an unwritable path (BBF_E_IO), never written under a mangled name */
+            char bad[1200]; snprintf(bad, sizeof bad, "%s/bad\xC3(\xFF.png", OUTDIR);
+            snprintf(p, sizeof p, "%s/u002 \xD9\xBE\xD9\x88\xD8\xB4\xD9\x87/packages/store/bb.director/0.5.1/payload", OUTDIR);
+            st = m02_render(NULL, p, NULL, scene, bad, &ph, hex);
+#if defined(_WIN32)
+            t_case("m02.f1_invalid_utf8_path_refused", st == BBF_E_IO, "st %d", st);
+#else
+            t_case("m02.f1_invalid_utf8_path_refused", 1, "POSIX: byte paths, not applicable (st %d)", st);
+#endif
+        }
+    }
+
+    /* F5 D010: active_work counts result buffers still held by the host */
+    {   char *man = NULL, *res = NULL, *res2 = NULL, *req; const char *paths[1]; volatile int flag = 1; int aw0 = D->active_work(M), aw1, aw2, aw3, aw4;
+        E->describe(M, &man); aw1 = D->active_work(M);
+        req = req_for("validate_scene", scene, NULL); run_req(req, NULL, 0, NULL, &res, NULL); aw2 = D->active_work(M); free(req);
+        snprintf(p, sizeof p, "%s/m02_cancel.png", OUTDIR); paths[0] = p;
+        req = preview_req(scene, "wide", 640, 360); st = run_req(req, paths, 1, &flag, &res2, NULL); aw3 = D->active_work(M); free(req);
+        E->free_mem(man); E->free_mem(res); E->free_mem(res2); E->free_mem(NULL); aw4 = D->active_work(M);
+        t_case("m02.f5_d010_active_work_counts_retained_buffers", aw0 == 0 && aw1 == 1 && aw2 == 2 && aw3 == 3 && st == BBF_CANCELLED && aw4 == 0,
+               "idle %d, +manifest %d, +result %d, +cancelled result %d, after free_mem %d", aw0, aw1, aw2, aw3, aw4);
+        {   bbf_mod_resources rr; char *r3 = NULL; E->describe(M, &r3); D->resources(M, &rr);
+            t_case("m02.f5_resources_open_handles_include_buffers", rr.open_handles == 1 && rr.worker_threads == 0, "open_handles %d", rr.open_handles);
+            E->free_mem(r3); }
+        {   /* concurrency: two calls finish, results held -> 2; a host following the contract would not destroy/unload */
+            holder a, b; pthread_t ta, tb; char pa[1300], pb[1300]; char *r2 = preview_req(scene, "wide", 320, 180); int held, after;
+            snprintf(pa, sizeof pa, "%s/m02_ca.png", OUTDIR); snprintf(pb, sizeof pb, "%s/m02_cb.png", OUTDIR);
+            a.req = r2; a.path = pa; b.req = r2; b.path = pb;
+            pthread_create(&ta, NULL, hold_thread, &a); pthread_create(&tb, NULL, hold_thread, &b);
+            pthread_join(ta, NULL); pthread_join(tb, NULL);
+            held = D->active_work(M); E->free_mem(a.res); after = D->active_work(M); E->free_mem(b.res);
+            t_case("m02.f5_concurrent_results_retained", a.st == BBF_OK && b.st == BBF_OK && held == 2 && after == 1 && D->active_work(M) == 0, "held %d, after one free %d", held, after);
+            free(r2); }
+        {   /* buffers are module-wide: a second instance's outstanding buffer keeps the DLL busy for every instance */
+            bbf_module_inst *m2 = NULL; char err[200], *mm = NULL; const bbf_engine_v1 *t2; int a1, a2;
+            D->create(NULL, "", &m2, err, sizeof err); t2 = (const bbf_engine_v1 *)D->query(m2, "director@1");
+            t2->describe(m2, &mm); a1 = D->active_work(M); a2 = D->active_work(m2); t2->free_mem(mm);
+            t_case("m02.f5_module_wide_buffer_accounting", a1 == 1 && a2 == 1 && D->active_work(M) == 0 && D->active_work(m2) == 0, "instance A %d, instance B %d", a1, a2);
+            D->destroy(m2); }
+    }
+
+    /* F6 D037/X01: nil UUID request_id -> BBF_E_FORMAT, no result; nil output handle -> E_FORMAT result (valid envelope) */
+    {   char *req = req_for("validate_scene", scene, NULL), *bad = mut(req, "11111111-2222-4333-8444-555555555555", "00000000-0000-0000-0000-000000000000"), *res = (char *)1, err[300];
+        st = E->run(M, bad, NULL, 0, NULL, &res, err, sizeof err);
+        t_case("m02.f6_d037_nil_request_id_refused_no_result", st == BBF_E_FORMAT && res == NULL && D->active_work(M) == 0, "st %s, result %s", dir_status_name(st), res ? "present" : "none");
+        free(bad); free(req);
+        req = preview_req(scene, "wide", 64, 64); bad = mut(req, "8d9e0f1a-2b3c-4d8e-8f9a-0b1c2d3e4f61", "00000000-0000-0000-0000-000000000000"); res = NULL;
+        { const char *paths[1]; snprintf(p, sizeof p, "%s/m02_nilhandle.png", OUTDIR); paths[0] = p; bb3d_remove(p); st = run_req(bad, paths, 1, NULL, &res, NULL); }
+        save_result("m02_nil_output_handle", res);
+        t_case("m02.f6_nil_output_handle_refused", st == BBF_E_FORMAT && res && strstr(res, "\"output\":null") && strstr(res, "11111111-2222-4333-8444-555555555555") && !t_exists(p), NULL);
+        if (res) E->free_mem(res); free(bad); free(req);
+        req = req_for("validate_scene", scene, NULL); bad = mut(req, "11111111-2222-4333-8444-555555555555", "00000000-0000-0000-0000-000000000001"); res = NULL;
+        st = run_req(bad, NULL, 0, NULL, &res, NULL);
+        save_result("m02_near_nil_request_id", res);
+        t_case("m02.f6_valid_uuid_still_accepted", st == BBF_OK && res && strstr(res, "00000000-0000-0000-0000-000000000001"), NULL);
+        if (res) E->free_mem(res); free(bad); free(req);
+    }
+
+    /* F7 C020-C022: deadline_ms enforced inside a long render (4096^2), no output, no .part, no retained work */
+    {   static const int dl[] = { 1, 100, 400 }; int i; char *base_req = preview_req(scene, "wide", 4096, 4096);
+        for (i = 0; i < 3; i++) {
+            char rep[64], tag[64], part[1400], *req, *res = NULL; const char *paths[1]; double t0, el;
+            snprintf(rep, sizeof rep, "\"deadline_ms\":%d", dl[i]); req = mut(base_req, "\"deadline_ms\":null", rep);
+            snprintf(p, sizeof p, "%s/m02_deadline_%d.png", OUTDIR, dl[i]); snprintf(part, sizeof part, "%s.part", p); paths[0] = p; bb3d_remove(p);
+            t0 = t_now_ms(); st = run_req(req, paths, 1, NULL, &res, NULL); el = t_now_ms() - t0;
+            snprintf(tag, sizeof tag, "m02.f7_c02%d_deadline_%d_ms", i, dl[i]); save_result(tag + 4, res);
+            t_case(tag, st == BBF_E_TIMEOUT && res && strstr(res, "\"output\":null") && !t_exists(p) && !t_exists(part) && el <= dl[i] + 250.0,
+                   "status %s after %.0f ms (deadline %d ms, bound deadline + 250 ms)", dir_status_name(st), el, dl[i]);
+            if (res) E->free_mem(res); free(req);
+        }
+        t_case("m02.f7_no_retained_work_after_timeouts", D->active_work(M) == 0, NULL);
+        {   char *req = mut(base_req, "\"deadline_ms\":null", "\"deadline_ms\":86400000"), *res = NULL; const char *paths[1]; char *small = mut(req, "\"width\":4096,\"height\":4096", "\"width\":320,\"height\":180");
+            snprintf(p, sizeof p, "%s/m02_deadline_generous.png", OUTDIR); paths[0] = p;
+            st = run_req(small, paths, 1, NULL, &res, NULL);
+            t_case("m02.f7_generous_deadline_completes", st == BBF_OK && bb3d_file_size(p) > 0, NULL);
+            if (res) E->free_mem(res); free(req); free(small); }
+        free(base_req);
+    }
+
+    /* F11: host table {abi,size} is checked; NULL host (no services) stays accepted */
+    {   bbf_module_inst *m = (bbf_module_inst *)1; char err[300]; bbf_host_api h; int a, b, c;
+        m02_host(&h); h.abi = 2; a = D->create(&h, "", &m, err, sizeof err);
+        t_case("m02.f11_host_abi2_refused", a == BBF_E_INCOMPATIBLE && m == NULL, "%s", err);
+        m02_host(&h); h.size = 8; m = (bbf_module_inst *)1; b = D->create(&h, "", &m, err, sizeof err);
+        t_case("m02.f11_host_short_table_refused", b == BBF_E_INCOMPATIBLE && m == NULL, "%s", err);
+        m02_host(&h); m = NULL; c = D->create(&h, "", &m, err, sizeof err);
+        t_case("m02.f11_host_abi1_accepted", c == BBF_OK && m != NULL, NULL); if (m) D->destroy(m);
+        m = NULL; c = D->create(NULL, "", &m, err, sizeof err);
+        t_case("m02.f11_null_host_accepted_no_services", c == BBF_OK && m != NULL, NULL); if (m) D->destroy(m);
+    }
+    free(scene);
+}
+
 static double g_last_frac = -1; static int g_prog_ok = 1, g_prog_n;
 static void on_prog(void *u, double f, const char *stage) { (void)u; (void)stage; if (f < g_last_frac) g_prog_ok = 0; g_last_frac = f; g_prog_n++; }
 static void test_progress(void) {
@@ -703,6 +902,7 @@ static void test_progress(void) {
 
 int main(int argc, char **argv) {
     char p[800], err[300];
+    t_utf8_args(&argc, &argv);
     if (argc < 4) { fprintf(stderr, "usage: dir_tests <repo_root> <module_dll> <out_dir>\n"); return 2; }
     ROOT = argv[1]; DLL = argv[2]; OUTDIR = argv[3];
     snprintf(FX, sizeof FX, "%s/contracts/v1/fixtures/native", ROOT);
@@ -722,6 +922,7 @@ int main(int argc, char **argv) {
     test_m6_untrusted();
     test_cancel();
     test_progress();
+    test_m02();
     test_dll_lifecycle();
     t_case("lifecycle.active_work_zero_before_destroy", D->active_work(M) == 0, NULL);
     D->destroy(M);

@@ -23,6 +23,9 @@ typedef struct dir_catalog dir_catalog;
 dir_catalog *dir_catalog_create(void);
 void dir_catalog_free(dir_catalog *c);
 int dir_catalog_add_root(dir_catalog *c, const char *root);    /* scans root now; returns packs indexed */
+/* PH05-M02 F3: indexes a bbf_pkg store, <store>/<id>/<version>/payload/pack.json, only where the committed signed
+ * manifest (manifest.json + manifest.sig) names that id@version. Exact pins (version + SHA-256) still decide use. */
+int dir_catalog_add_store(dir_catalog *c, const char *store);
 int dir_catalog_pack_count(const dir_catalog *c);
 int dir_catalog_asset_count(const dir_catalog *c);             /* distinct (pack, asset) entries indexed */
 

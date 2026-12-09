@@ -17,4 +17,10 @@ double t_private_mb(void);   /* committed private bytes (Windows PrivateUsage; L
 void t_sleep_ms(int ms);
 int t_png_dims(const char *path, int *w, int *h);
 int t_summary(const char *suite);
+/* PH05-M02 F1: on Windows replaces argv with the UTF-8 form of the wide command line (the narrow argv main() receives is
+ * in the ANSI code page and loses Persian characters); no-op elsewhere. */
+void t_utf8_args(int *argc, char ***argv);
+/* recursive copy of a directory tree (UTF-8 paths; wide API on Windows). 0 = ok. */
+int t_copy_tree(const char *src, const char *dst);
+#define DIR_TEST_PACK_VER "1.0.1"   /* source asset-pack revision (PH05-M02 F2: 1.0.0 -> 1.0.1, new identity) */
 #endif

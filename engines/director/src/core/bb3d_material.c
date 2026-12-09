@@ -266,7 +266,7 @@ void bb3d_tex_sample(const bb3d_tex *t, float u, float v, float out[3]) {
 /* packs/INSTALLED format: one pack directory per line relative to `root` ('#' comments, blank lines ignored); the first
  * usable line is the material base, later lines are merged in order (dependencies must come first). */
 bb3d_matlib *bb3d_matlib_load_installed(const char *installed_file, const char *root, char *msg, size_t mc) {
-    FILE *f = fopen(installed_file, "r"); char line[512], full[900], err[256]; bb3d_matlib *lib = NULL; int bad = 0;
+    FILE *f = bb3d_fopen(installed_file, "r"); char line[512], full[900], err[256]; bb3d_matlib *lib = NULL; int bad = 0;
     if (msg && mc) msg[0] = 0;
     if (!f) { if (msg) snprintf(msg, mc, "no packs file %s: flat colours", installed_file); return NULL; }
     while (fgets(line, sizeof line, f)) {

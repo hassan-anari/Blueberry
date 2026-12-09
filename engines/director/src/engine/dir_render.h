@@ -26,6 +26,10 @@ void dir_render_free(dir_render_ctx *rc);
  * aspect = w/h). quality = 2x2 supersampled export path. Cancel flags may be NULL. 0 ok, 1 cancelled, <0 error. */
 int dir_render_shot(dir_render_ctx *rc, const dir_scene *s, int shot_index, int w, int h, int quality,
                     volatile int *cancel_a, volatile int *cancel_b, bb3d_frame *out);
+/* PH05-M02 F7: as dir_render_shot, plus an absolute deadline on the bb3d_now_ms() clock (0 = none) polled inside the
+ * rasteriser with the cancel flags. Returns 2 when the deadline stopped the render (partial frame: discard it). */
+int dir_render_shot_deadline(dir_render_ctx *rc, const dir_scene *s, int shot_index, int w, int h, int quality,
+                             volatile int *cancel_a, volatile int *cancel_b, double deadline_abs_ms, bb3d_frame *out);
 /* Encodes RGBA to PNG in memory (stb_image_write, pinned). Caller frees *png. 0 = ok. */
 int dir_png_encode(const bb3d_frame *f, unsigned char **png, size_t *len);
 

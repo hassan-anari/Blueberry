@@ -18,7 +18,7 @@ CLASS = {"native_module": "native", "asr-runtime": "native", "media-component": 
          "runtime": "native", "asr-model": "model", "language-pack": "model", "3d-asset": "asset", "asset-pack": "asset", "emoji": "asset",
          "subtitle-template": "data", "font": "data", "template-pack": "data", "catalog": "data", "placeholder": "placeholder"}
 ALLOWED = {"schema", "id", "version", "kind", "signing_class", "license", "source", "provenance", "platforms", "core_api", "module_abi", "entry",
-           "capabilities", "locales", "dependencies", "archive", "files", "title", "description", "pack_identity_sha256"}
+           "capabilities", "locales", "dependencies", "archive", "files", "title", "description"}   # = src/packages/pkg_manifest.c (schema 1); PH05-M02 F2
 SEMVER = re.compile(r"^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$")
 EXEC = (".dll", ".exe", ".so", ".dylib", ".bat", ".cmd", ".ps1", ".scr", ".com")
 

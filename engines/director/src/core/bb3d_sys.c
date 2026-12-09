@@ -18,8 +18,88 @@
 #include <unistd.h>
 #endif
 
+/* ---- UTF-8 paths (PH05-M02 F1). Every path crossing the module ABI is UTF-8 (bbf_contract.h). On Windows the narrow CRT /
+ * Win32 "A" functions interpret char strings in the ANSI code page, so non-ANSI names (Persian user profiles, packages
+ * roots) failed. All file-system and DLL operations go through these wrappers, which convert strict UTF-8 to UTF-16 and
+ * call the wide API. Invalid UTF-8 (overlong, surrogates, truncated) is refused like a missing file (NULL / -1), so path
+ * validation and error semantics are unchanged. POSIX builds pass the bytes through. */
+#ifdef _WIN32
+wchar_t *bb3d_utf8_to_wide(const char *s) {
+    int n; wchar_t *w;
+    if (!s) return NULL;
+    if (!s[0]) { w = (wchar_t *)calloc(1, sizeof(wchar_t)); return w; }
+    n = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, s, -1, NULL, 0);
+    if (n <= 0) return NULL;
+    w = (wchar_t *)malloc(sizeof(wchar_t) * (size_t)n);
+    if (!w) return NULL;
+    if (MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, s, -1, w, n) != n) { free(w); return NULL; }
+    return w;
+}
+char *bb3d_wide_to_utf8(const wchar_t *w) {
+    int n; char *s;
+    if (!w) return NULL;
+    n = WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, w, -1, NULL, 0, NULL, NULL);
+    if (n <= 0) return NULL;
+    s = (char *)malloc((size_t)n);
+    if (!s) return NULL;
+    if (WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, w, -1, s, n, NULL, NULL) != n) { free(s); return NULL; }
+    return s;
+}
+#endif
+FILE *bb3d_fopen(const char *path, const char *mode) {
+#ifdef _WIN32
+    wchar_t *wp, wm[8]; FILE *f; size_t i;
+    if (!path || !mode || strlen(mode) >= 8) return NULL;
+    for (i = 0; mode[i]; i++) wm[i] = (wchar_t)(unsigned char)mode[i];
+    wm[i] = 0;
+    if (!(wp = bb3d_utf8_to_wide(path))) return NULL;
+    f = _wfopen(wp, wm);
+    free(wp);
+    return f;
+#else
+    return path && mode ? fopen(path, mode) : NULL;
+#endif
+}
+int bb3d_remove(const char *path) {
+#ifdef _WIN32
+    wchar_t *wp = bb3d_utf8_to_wide(path); int r;
+    if (!wp) return -1;
+    r = _wremove(wp); free(wp); return r ? -1 : 0;
+#else
+    return path && !remove(path) ? 0 : -1;
+#endif
+}
+int bb3d_replace_file(const char *from, const char *to) {
+#ifdef _WIN32
+    wchar_t *wf = bb3d_utf8_to_wide(from), *wt = bb3d_utf8_to_wide(to); int r = -1;
+    if (wf && wt && MoveFileExW(wf, wt, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) r = 0;
+    free(wf); free(wt); return r;
+#else
+    return from && to && !rename(from, to) ? 0 : -1;
+#endif
+}
+int bb3d_mkdir1(const char *path) {
+#ifdef _WIN32
+    wchar_t *wp = bb3d_utf8_to_wide(path); int r;
+    if (!wp) return -1;
+    r = _wmkdir(wp); free(wp); return r ? -1 : 0;
+#else
+    return path && !mkdir(path, 0755) ? 0 : -1;
+#endif
+}
+void *bb3d_dl_open(const char *path) {
+#ifdef _WIN32
+    wchar_t *wp = bb3d_utf8_to_wide(path); HMODULE h;
+    if (!wp) return NULL;
+    h = LoadLibraryExW(wp, NULL, LOAD_WITH_ALTERED_SEARCH_PATH);
+    free(wp); return (void *)h;
+#else
+    return NULL;   /* POSIX callers use dlopen directly (byte paths) */
+#endif
+}
+
 char *bb3d_read_file(const char *path, size_t *len, size_t max_bytes) {
-    FILE *f = fopen(path, "rb"); long n; char *buf;
+    FILE *f = bb3d_fopen(path, "rb"); long n; char *buf;
     if (!f) return NULL;
     if (fseek(f, 0, SEEK_END) || (n = ftell(f)) < 0 || fseek(f, 0, SEEK_SET)) { fclose(f); return NULL; }
     if ((size_t)n > max_bytes) { fclose(f); return NULL; }
@@ -33,19 +113,15 @@ int bb3d_write_file(const char *path, const void *data, size_t len) {
     char tmp[1024]; FILE *f;
     if (strlen(path) + 6 >= sizeof tmp) return -1;
     snprintf(tmp, sizeof tmp, "%s.part", path);
-    f = fopen(tmp, "wb");
+    f = bb3d_fopen(tmp, "wb");
     if (!f) return -1;
-    if (len && fwrite(data, 1, len, f) != len) { fclose(f); remove(tmp); return -1; }
-    if (fclose(f)) { remove(tmp); return -1; }
-#ifdef _WIN32
-    if (!MoveFileExA(tmp, path, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) { remove(tmp); return -1; }
-#else
-    if (rename(tmp, path)) { remove(tmp); return -1; }
-#endif
+    if (len && fwrite(data, 1, len, f) != len) { fclose(f); bb3d_remove(tmp); return -1; }
+    if (fclose(f)) { bb3d_remove(tmp); return -1; }
+    if (bb3d_replace_file(tmp, path)) { bb3d_remove(tmp); return -1; }   /* atomic publication (MoveFileExW / rename) */
     return 0;
 }
 long long bb3d_file_size(const char *path) {
-    FILE *f = fopen(path, "rb"); long n;
+    FILE *f = bb3d_fopen(path, "rb"); long n;
     if (!f) return -1;
     if (fseek(f, 0, SEEK_END)) { fclose(f); return -1; }
     n = ftell(f); fclose(f); return n;
@@ -58,11 +134,7 @@ int bb3d_mkdirs(const char *path) {
         if (buf[i] == '/' || buf[i] == '\\' || buf[i] == 0) {
             char c = buf[i]; buf[i] = 0;
             if (!(i == 2 && buf[1] == ':')) {
-#ifdef _WIN32
-                _mkdir(buf);
-#else
-                mkdir(buf, 0755);
-#endif
+                bb3d_mkdir1(buf);
             }
             buf[i] = c;
         }
@@ -152,7 +224,7 @@ static void sha_final(sha_ctx *c, char hex[65]) {
 }
 void bb3d_sha256(const void *data, size_t n, char hex_out[65]) { sha_ctx c; sha_init(&c); sha_update(&c, data, n); sha_final(&c, hex_out); }
 int bb3d_sha256_file(const char *path, char hex_out[65]) {
-    FILE *f = fopen(path, "rb"); unsigned char buf[65536]; size_t n; sha_ctx c;
+    FILE *f = bb3d_fopen(path, "rb"); unsigned char buf[65536]; size_t n; sha_ctx c;
     if (!f) return -1;
     sha_init(&c);
     while ((n = fread(buf, 1, sizeof buf, f)) > 0) sha_update(&c, buf, n);

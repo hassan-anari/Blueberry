@@ -96,6 +96,21 @@ def main():
         z = tz / "bb.director-0.5.0.zip"; b = bytearray(z.read_bytes()); b[-30] ^= 1; z.write_bytes(bytes(b))
         rc, o = check(tz, root=t / "root f" / "packages")
         case("tamper.archive_hash_rejected_nothing_installed", rc != 0 and "archive hash/bytes" in o and not (t / "root f" / "packages" / "bb.director" / "0.5.0" / "bb_director.dll").exists())
+        # PH05-M02 F2: every manifest uses only the top-level keys src/packages/pkg_manifest.c accepts for schema 1; the asset
+        # identity (SHA-256 of pack.json) is kept inside the free-form provenance object; pack version = package version
+        top = {"schema", "id", "version", "kind", "title", "description", "license", "signing_class", "platforms", "core_api", "module_abi",
+               "locales", "capabilities", "dependencies", "archive", "files", "entry", "source", "provenance"}
+        mans = [json.loads(p.read_text(encoding="utf-8")) for d in (t / "cpu", t / "gpu") for p in sorted(d.glob("*.manifest.json"))]
+        extra = {f"{m['id']}@{m['version']}": sorted(set(m) - top) for m in mans if set(m) - top}
+        case("schema1.no_undeclared_top_level_keys", len(mans) == 4 and not extra, json.dumps(extra))
+        okid = True
+        for m in mans:
+            if m["kind"] != "asset-pack":
+                continue
+            pj = PACKS / m["id"] / m["version"] / "pack.json"
+            okid &= pj.is_file() and m["provenance"].get("pack_identity_sha256") == hashlib.sha256(pj.read_bytes()).hexdigest() \
+                and json.loads(pj.read_text(encoding="utf-8"))["version"] == m["version"]
+        case("schema1.asset_identity_in_provenance", okid and any(m["kind"] == "asset-pack" for m in mans))
     finally:
         shutil.rmtree(t, ignore_errors=True)
     print(f"SUMMARY test_packaging pass={sum(results)} fail={len(results) - sum(results)}")

@@ -110,20 +110,31 @@ static void shot_state(const dir_scene *s, int i, int w, int h, bb3d_cam_state *
 
 int dir_render_shot(dir_render_ctx *rc, const dir_scene *s, int shot_index, int w, int h, int quality,
                     volatile int *ca, volatile int *cb, bb3d_frame *out) {
-    bb3d_render_opts o; bb3d_cam_state cs;
+    return dir_render_shot_deadline(rc, s, shot_index, w, h, quality, ca, cb, 0, out);
+}
+int dir_render_shot_deadline(dir_render_ctx *rc, const dir_scene *s, int shot_index, int w, int h, int quality,
+                             volatile int *ca, volatile int *cb, double deadline_abs_ms, bb3d_frame *out) {
+    bb3d_render_opts o; bb3d_cam_state cs; int r;
+#define DIR_DEADLINE_PASSED() (deadline_abs_ms > 0 && bb3d_now_ms() > deadline_abs_ms)
     if (!rc->bs || shot_index < 0 || shot_index >= s->n_shots || w < 1 || h < 1) return -1;
     if (!out->rgba || out->w != w || out->h != h) { bb3d_frame_free(out); if (bb3d_frame_alloc(out, w, h)) return -1; }
     if ((ca && *ca) || (cb && *cb)) return 1;
+    if (DIR_DEADLINE_PASSED()) return 2;
     bb3d_world_sync(rc->world, rc->bs, shot_index, 0, NULL);
     if ((ca && *ca) || (cb && *cb)) return 1;
+    if (DIR_DEADLINE_PASSED()) return 2;
     shot_state(s, shot_index, w, h, &cs);
     memset(&o, 0, sizeof o);
     bb3d_view_shot(&o.view, &cs);
     o.flags = BB3D_DRAW_SHOT | (quality ? BB3D_DRAW_QUALITY : 0); o.shot = shot_index; o.time_s = 0; o.exclude_camera = shot_index;
     bb3d_world_set_cancel_flags(rc->world, ca, cb);
+    bb3d_world_set_deadline(rc->world, deadline_abs_ms);
     bb3d_render(rc->world, rc->bs, &o, out);
     bb3d_world_set_cancel_flags(rc->world, NULL, NULL);
-    return bb3d_world_render_cancelled(rc->world) ? 1 : 0;
+    bb3d_world_set_deadline(rc->world, 0);
+    r = !bb3d_world_render_cancelled(rc->world) ? 0 : bb3d_world_render_timed_out(rc->world) ? 2 : 1;
+    return r;
+#undef DIR_DEADLINE_PASSED
 }
 
 typedef struct { unsigned char *p; size_t n, cap; int failed; } membuf;

@@ -113,14 +113,21 @@ static int index_pack(dir_catalog *c, const char *dir) {
 static int list_dir(const char *dir, char (*out)[260], int max) {
     int n = 0;
 #if defined(_WIN32)
-    char pat[600]; WIN32_FIND_DATAA fd; HANDLE h;
+    /* PH05-M02 F1: wide API; the root is UTF-8, entry names are converted back to UTF-8 (callers then accept only
+     * package-id / SemVer shaped names, so a non-ASCII entry is simply never indexed) */
+    char pat[600]; WIN32_FIND_DATAW fd; HANDLE h; wchar_t *wpat;
     snprintf(pat, sizeof pat, "%s\\*", dir);
-    h = FindFirstFileA(pat, &fd);
+    if (!(wpat = bb3d_utf8_to_wide(pat))) return 0;
+    h = FindFirstFileW(wpat, &fd);
+    free(wpat);
     if (h == INVALID_HANDLE_VALUE) return 0;
     do {
-        if ((fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) && !(fd.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) && fd.cFileName[0] != '.' && n < max)
-            snprintf(out[n++], 260, "%s", fd.cFileName);
-    } while (FindNextFileA(h, &fd));
+        if ((fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) && !(fd.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) && fd.cFileName[0] != L'.' && n < max) {
+            char *u = bb3d_wide_to_utf8(fd.cFileName);
+            if (u && strlen(u) < 260) snprintf(out[n++], 260, "%s", u);
+            free(u);
+        }
+    } while (FindNextFileW(h, &fd));
     FindClose(h);
 #else
     DIR *d = opendir(dir); struct dirent *e;
@@ -152,6 +159,72 @@ int dir_catalog_add_root(dir_catalog *c, const char *root) {
             if (index_pack(c, p2) == 0) {
                 cat_pack *pk = &c->packs[c->n_packs - 1];
                 /* directory names must agree with the manifest identity (no aliasing of pinned revisions) */
+                if (strcmp(pk->id, ids[i]) || strcmp(pk->version, vers[j])) {
+                    int k = c->n_packs - 1;
+                    while (c->n_assets && c->assets[c->n_assets - 1].pack == k) c->n_assets--;
+                    c->n_packs--;
+                    continue;
+                }
+                added++;
+            }
+        }
+    }
+    rebuild_index(c);
+    return added;
+}
+
+/* PH05-M02 F3: the real package-manager store. bbf_pkg installs <packages_root>/store/<id>/<version>/{manifest.json,
+ * manifest.sig, payload/}, and the Core host passes package_dir = <store>/bb.director/<version>/payload. A version is
+ * indexed only when (a) the directory names are a package id and a SemVer-shaped version, (b) the signed manifest the
+ * package manager committed (manifest.json + manifest.sig) is present and names exactly that id and version, and (c)
+ * payload/pack.json agrees with both. This index makes nothing usable by itself: a pack is used only for a scene pin with
+ * the exact id, version and SHA-256(pack.json), and every file it loads is re-verified against pack.json (size + SHA-256).
+ * Whether a store version is the package manager's ACTIVE / verified version cannot be asked through the accepted host
+ * table; that is IR-05 (INTERFACE_REQUIREMENTS.md) and a product-activation gate (REMEDIATION_M02.md). */
+static int semver_shaped(const char *v) {
+    int dots = 0, digits = 0; const char *p;
+    if (!v || !v[0] || strlen(v) > 64) return 0;
+    for (p = v; *p && *p != '-' && *p != '+'; p++) {
+        if (*p == '.') { if (!digits) return 0; dots++; digits = 0; }
+        else if (*p >= '0' && *p <= '9') digits++;
+        else return 0;
+    }
+    return dots == 2 && digits > 0 && bb3d_safe_relpath(v);
+}
+static int store_manifest_matches(const char *vdir, const char *id, const char *ver) {
+    char p[700], *txt; size_t len; bj_doc d; bj_limits lim; const bj_node *r; const char *a, *b; int ok = 0;
+    bb3d_join(p, sizeof p, vdir, "manifest.sig");
+    if (bb3d_file_size(p) <= 0) return 0;
+    bb3d_join(p, sizeof p, vdir, "manifest.json");
+    if (!(txt = bb3d_read_file(p, &len, 4u << 20))) return 0;
+    memset(&d, 0, sizeof d); bj_default_limits(&lim); lim.max_bytes = 4u << 20; lim.max_string = 1 << 16;
+    if (!bj_parse(&d, txt, len, &lim)) {
+        r = bj_root(&d); a = jstr(&d, r, "id"); b = jstr(&d, r, "version");
+        ok = a && b && !strcmp(a, id) && !strcmp(b, ver);
+    }
+    bj_free(&d); free(txt);
+    return ok;
+}
+int dir_catalog_add_store(dir_catalog *c, const char *store) {
+    static char ids[256][260], vers[64][260];
+    int ni, nv, i, j, added = 0;
+    char p1[600], p2[600], pl[700], pj[760];
+    if (!c || !store || !store[0]) return 0;
+    ni = list_dir(store, ids, 256);
+    qsort(ids, (size_t)ni, sizeof ids[0], cmp_name);
+    for (i = 0; i < ni; i++) {
+        if (!dir_is_package_id(ids[i])) continue;
+        bb3d_join(p1, sizeof p1, store, ids[i]);
+        nv = list_dir(p1, vers, 64);
+        qsort(vers, (size_t)nv, sizeof vers[0], cmp_name);
+        for (j = 0; j < nv; j++) {
+            if (!semver_shaped(vers[j])) continue;
+            bb3d_join(p2, sizeof p2, p1, vers[j]);
+            bb3d_join(pl, sizeof pl, p2, "payload");
+            bb3d_join(pj, sizeof pj, pl, "pack.json");
+            if (bb3d_file_size(pj) < 0 || !store_manifest_matches(p2, ids[i], vers[j])) continue;
+            if (index_pack(c, pl) == 0) {
+                cat_pack *pk = &c->packs[c->n_packs - 1];
                 if (strcmp(pk->id, ids[i]) || strcmp(pk->version, vers[j])) {
                     int k = c->n_packs - 1;
                     while (c->n_assets && c->assets[c->n_assets - 1].pack == k) c->n_assets--;

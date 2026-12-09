@@ -3,9 +3,9 @@
 (packaging/manifests/package-manifest.v1.md) with TEST signatures only.
 
 usage (canonical producer, Windows CPU job only):
-         package.py --engine-dll bb_director.dll --packs engines/director/packs --version 0.5.0 --out dist [--source-sha SHA]
+         package.py --engine-dll bb_director.dll --packs engines/director/packs --version 0.5.1 --out dist [--source-sha SHA]
        (optional GPU backend, consumes the canonical packages; never re-packages bb.director):
-         package.py --gpu-dll bb3d_gpu_r3d.dll --gpu-licenses ... --canonical <dir with canonical packages> --version 0.5.0 --out dist_gpu
+         package.py --gpu-dll bb3d_gpu_r3d.dll --gpu-licenses ... --canonical <dir with canonical packages> --version 0.5.1 --out dist_gpu
 
 One authoritative package per id@version: bb.director and the asset packs are produced once (CPU job); the GPU job
 downloads them, verifies them and publishes only bb.director.gpu.r3d, whose manifest depends on bb.director@<version>.
@@ -78,7 +78,7 @@ def main():
     a.add_argument("--source-sha", default="")
     o = a.parse_args()
     out = pathlib.Path(o.out); out.mkdir(parents=True, exist_ok=True)
-    prov = {"repository": "hassan-anari/Blueberry", "source_sha": o.source_sha, "task": "PH05-M01", "signing": "TEST ONLY (test-director-ci)"}
+    prov = {"repository": "hassan-anari/Blueberry", "source_sha": o.source_sha, "task": "PH05-M01/M02", "signing": "TEST ONLY (test-director-ci)"}
     rows = []
     requires = []
     if o.canonical and (o.engine_dll or o.packs):
@@ -113,14 +113,27 @@ def main():
                           {"module_abi": 1, "entry": "bb3d_gpu_r3d.dll", "dependencies": [{"id": "bb.director", "version": o.version}],
                            "title": {"en": "Director optional GPU renderer (R3D v0.11.0 + raylib)"}}))
     packs = pathlib.Path(o.packs) if o.packs else None
-    for pid, dep in ((("bb.materials.core", None), ("bb.assets.interior", "bb.materials.core")) if packs else ()):
-        pdir = packs / pid / "1.0.0"
+    for pid in (("bb.materials.core", "bb.assets.interior") if packs else ()):
+        # exactly one source revision per pack id; the package version IS the pack version (pack.json "version"), so the
+        # store path <id>/<version>/payload/pack.json agrees with the pin (id, version, SHA-256(pack.json)) (PH05-M02 F2/F3)
+        vdirs = sorted(d for d in (packs / pid).iterdir() if (d / "pack.json").is_file())
+        if len(vdirs) != 1:
+            sys.exit(f"{pid}: expected exactly one source revision, found {[d.name for d in vdirs]}")
+        pdir = vdirs[0]
         pj = json.loads((pdir / "pack.json").read_text(encoding="utf-8"))
-        extra = {"title": pj.get("title", {}), "pack_identity_sha256": sha((pdir / "pack.json").read_bytes())}
-        if dep:
-            extra["dependencies"] = [{"id": dep, "version": "1.0.0"}]
-        rows.append(build(out, pid, "1.0.0", "asset-pack", "asset", tree(pdir), pj.get("license", "CC0-1.0"),
-                          dict(prov, inventory=pj.get("provenance")), ["any"], extra))
+        if pj.get("id") != pid or pj.get("version") != pdir.name:
+            sys.exit(f"{pdir}: pack.json id/version {pj.get('id')}@{pj.get('version')} differs from its directory")
+        # F2: package-manifest schema 1 allows no undeclared top-level keys; the asset-content identity (SHA-256 of
+        # pack.json, the value scenes pin) is recorded inside the free-form "provenance" object instead
+        extra = {"title": pj.get("title", {})}
+        deps = []
+        for d in pj.get("dependencies", []):
+            did, _, dver = d.partition("@")
+            deps.append({"id": did, "version": dver})
+        if deps:
+            extra["dependencies"] = deps
+        rows.append(build(out, pid, pj["version"], "asset-pack", "asset", tree(pdir), pj.get("license", "CC0-1.0"),
+                          dict(prov, inventory=pj.get("provenance"), pack_identity_sha256=sha((pdir / "pack.json").read_bytes())), ["any"], extra))
     (out / "packages.json").write_text(json.dumps({"test_key_id": TEST_KEY_ID, "test_public_key": keypair_from_seed(TEST_SEED)[1].hex(), "packages": rows, **({"requires": requires} if requires else {})}, indent=1) + "\n", encoding="utf-8")
     sums = "".join(f"{sha((out / f).read_bytes())}  {f}\n" for f in sorted(os.listdir(out)) if f != "SHA256SUMS.txt")
     (out / "SHA256SUMS.txt").write_text(sums, encoding="utf-8")

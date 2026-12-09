@@ -11,7 +11,7 @@
 #if defined(_WIN32)
 #include <windows.h>
 typedef HMODULE dl_t;
-static dl_t dl_open(const char *p) { return LoadLibraryExA(p, NULL, LOAD_WITH_ALTERED_SEARCH_PATH); }
+static dl_t dl_open(const char *p) { return (dl_t)bb3d_dl_open(p); }   /* PH05-M02 F1: UTF-8 path -> LoadLibraryExW */
 static void *dl_sym(dl_t h, const char *s) { return (void *)GetProcAddress(h, s); }
 static void dl_close(dl_t h) { FreeLibrary(h); }
 #else

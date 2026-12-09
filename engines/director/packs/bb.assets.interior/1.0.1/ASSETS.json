@@ -3,7 +3,7 @@
  "assets": [
   {
    "id": "plant_potted_succulent",
-   "version": "1.0.0",
+   "version": "1.0.1",
    "category": "plant",
    "file": "models/plant_potted_succulent.glb",
    "replaces_procedural": [
@@ -75,7 +75,7 @@
   },
   {
    "id": "chair_lounge_midcentury",
-   "version": "1.0.0",
+   "version": "1.0.1",
    "category": "seating",
    "file": "models/chair_lounge_midcentury.glb",
    "replaces_procedural": [],
@@ -144,7 +144,7 @@
   },
   {
    "id": "chair_arm_modern",
-   "version": "1.0.0",
+   "version": "1.0.1",
    "category": "seating",
    "file": "models/chair_arm_modern.glb",
    "replaces_procedural": [],
@@ -234,7 +234,7 @@
   },
   {
    "id": "ottoman_leather",
-   "version": "1.0.0",
+   "version": "1.0.1",
    "category": "seating",
    "file": "models/ottoman_leather.glb",
    "replaces_procedural": [],
@@ -303,7 +303,7 @@
   },
   {
    "id": "sofa_two_seat",
-   "version": "1.0.0",
+   "version": "1.0.1",
    "category": "seating",
    "file": "models/sofa_two_seat.glb",
    "replaces_procedural": [],
@@ -372,7 +372,7 @@
   },
   {
    "id": "table_side_oak",
-   "version": "1.0.0",
+   "version": "1.0.1",
    "category": "table",
    "file": "models/table_side_oak.glb",
    "replaces_procedural": [],
@@ -441,7 +441,7 @@
   },
   {
    "id": "table_coffee_round",
-   "version": "1.0.0",
+   "version": "1.0.1",
    "category": "table",
    "file": "models/table_coffee_round.glb",
    "replaces_procedural": [],
@@ -510,7 +510,7 @@
   },
   {
    "id": "shelves_display_oak",
-   "version": "1.0.0",
+   "version": "1.0.1",
    "category": "storage",
    "file": "models/shelves_display_oak.glb",
    "replaces_procedural": [],
@@ -579,7 +579,7 @@
   },
   {
    "id": "shelves_steel_frame",
-   "version": "1.0.0",
+   "version": "1.0.1",
    "category": "storage",
    "file": "models/shelves_steel_frame.glb",
    "replaces_procedural": [],
@@ -669,7 +669,7 @@
   },
   {
    "id": "lamp_ceiling_dome",
-   "version": "1.0.0",
+   "version": "1.0.1",
    "category": "lighting",
    "file": "models/lamp_ceiling_dome.glb",
    "replaces_procedural": [],
@@ -756,7 +756,7 @@
   },
   {
    "id": "vase_ceramic_white",
-   "version": "1.0.0",
+   "version": "1.0.1",
    "category": "decor",
    "file": "models/vase_ceramic_white.glb",
    "replaces_procedural": [],
@@ -825,7 +825,7 @@
   },
   {
    "id": "frame_hanging_print",
-   "version": "1.0.0",
+   "version": "1.0.1",
    "category": "decor",
    "file": "models/frame_hanging_print.glb",
    "replaces_procedural": [],

@@ -179,11 +179,22 @@ int bb3d_glb_export(const char *path, const bb3d_scene *s, bb3d_world *w, int sh
 }
 
 /* ------------------------------------------------------------------ import / inspect (cgltf) */
+/* PH05-M02 F1: cgltf's default reader uses fopen (ANSI code page on Windows); read through the UTF-8 wrapper instead.
+ * The size bound is the same import limit load_gltf checks; release frees with free() (memory options are default). */
+static cgltf_result glb_file_read(const struct cgltf_memory_options *mo, const struct cgltf_file_options *fo, const char *path, cgltf_size *size, void **data) {
+    size_t n = 0; char *b;
+    (void)mo; (void)fo;
+    if (!(b = bb3d_read_file(path, &n, BB3D_IMPORT_MAX_BYTES))) return cgltf_result_file_not_found;
+    *size = (cgltf_size)n; *data = b;
+    return cgltf_result_success;
+}
+static void glb_file_release(const struct cgltf_memory_options *mo, const struct cgltf_file_options *fo, void *data, cgltf_size size) { (void)mo; (void)fo; (void)size; free(data); }
 static int load_gltf(const char *path, cgltf_data **out, char *err, int errcap) {
     cgltf_options opt; cgltf_result r; long long sz = bb3d_file_size(path);
     if (sz < 0) { snprintf(err, (size_t)errcap, "cannot open %s", path); return -1; }
     if (sz > (long long)BB3D_IMPORT_MAX_BYTES) { snprintf(err, (size_t)errcap, "file is %lld bytes, limit %u", sz, BB3D_IMPORT_MAX_BYTES); return -1; }
     memset(&opt, 0, sizeof opt);
+    opt.file.read = glb_file_read; opt.file.release = glb_file_release;
     r = cgltf_parse_file(&opt, path, out);
     if (r != cgltf_result_success) { snprintf(err, (size_t)errcap, "glTF parse failed (cgltf result %d)", (int)r); return -1; }
     /* only embedded (GLB BIN chunk) buffers are accepted: no external URIs, no data: URIs, no path escapes */

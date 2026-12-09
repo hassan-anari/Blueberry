@@ -24,6 +24,7 @@ static void *bg_thread(void *a) { bg_render *b = (bg_render *)a; bb3d_frame f; d
 int main(int argc, char **argv) {
     const char *root, *dll, *expect; char p[800], why[300], *scene; size_t len; dir_issues is; int cycles, i;
     const char *pack_dirs[DIR_MAX_PACKAGES * 2]; const dir_resolution *res; dir_gpu *g; bb3d_frame f;
+    t_utf8_args(&argc, &argv);
     if (argc < 5) { fprintf(stderr, "usage: dir_gpu_harness <repo_root> <out_dir> <backend_dll|-> <expect> [cycles] [timeout_ms]\n"); return 2; }
     root = argv[1]; OUTDIR = argv[2]; dll = strcmp(argv[3], "-") ? argv[3] : NULL; expect = argv[4];
     cycles = argc > 5 ? atoi(argv[5]) : 10; if (argc > 6) timeout_ms = atoi(argv[6]);

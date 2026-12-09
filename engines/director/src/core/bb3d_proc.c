@@ -33,13 +33,17 @@ static void append_quoted(char *cmd, size_t cap, const char *arg) {
     { int i; for (i = 0; i < bs && n + 2 < cap; i++) cmd[n++] = '\\'; }
     cmd[n++] = '"'; cmd[n] = 0;
 }
-static HANDLE open_inherit(const char *path, int write) {
-    SECURITY_ATTRIBUTES sa; sa.nLength = sizeof sa; sa.lpSecurityDescriptor = NULL; sa.bInheritHandle = TRUE;
-    return CreateFileA(path, write ? GENERIC_WRITE : GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, &sa, write ? CREATE_ALWAYS : OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+static HANDLE open_inherit(const char *path, int write) {   /* PH05-M02 F1: UTF-8 path -> CreateFileW */
+    SECURITY_ATTRIBUTES sa; wchar_t *wp = bb3d_utf8_to_wide(path); HANDLE h;
+    if (!wp) return INVALID_HANDLE_VALUE;
+    sa.nLength = sizeof sa; sa.lpSecurityDescriptor = NULL; sa.bInheritHandle = TRUE;
+    h = CreateFileW(wp, write ? GENERIC_WRITE : GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, &sa, write ? CREATE_ALWAYS : OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+    free(wp);
+    return h;
 }
 int bb3d_proc_run(const char *const *argv, const char *cwd, const char *in, const char *out, const char *errf, int timeout_ms, bb3d_proc_result *r) {
-    char cmd[8192] = ""; STARTUPINFOA si; PROCESS_INFORMATION pi; HANDLE hin = NULL, hout = NULL, herr = NULL, nul = NULL; DWORD code = 1, w; double t0;
-    int i;
+    char cmd[8192] = ""; STARTUPINFOW si; PROCESS_INFORMATION pi; HANDLE hin = NULL, hout = NULL, herr = NULL, nul = NULL; DWORD code = 1, w; double t0;
+    int i, ok; wchar_t *wexe, *wcmd, *wcwd = NULL;
     memset(r, 0, sizeof *r); r->exit_code = -1;
     for (i = 0; argv[i]; i++) append_quoted(cmd, sizeof cmd, argv[i]);
     memset(&si, 0, sizeof si); si.cb = sizeof si; si.dwFlags = STARTF_USESTDHANDLES;
@@ -47,7 +51,11 @@ int bb3d_proc_run(const char *const *argv, const char *cwd, const char *in, cons
     hin = in ? open_inherit(in, 0) : nul; hout = out ? open_inherit(out, 1) : NULL; herr = errf ? open_inherit(errf, 1) : NULL;
     si.hStdInput = hin; si.hStdOutput = hout ? hout : GetStdHandle(STD_OUTPUT_HANDLE); si.hStdError = herr ? herr : GetStdHandle(STD_ERROR_HANDLE);
     t0 = bb3d_now_ms();
-    if (!CreateProcessA(argv[0], cmd, NULL, NULL, TRUE, CREATE_NO_WINDOW, NULL, cwd, &si, &pi)) {
+    /* PH05-M02 F1: UTF-8 executable, command line and working directory -> CreateProcessW */
+    wexe = bb3d_utf8_to_wide(argv[0]); wcmd = bb3d_utf8_to_wide(cmd); if (cwd) wcwd = bb3d_utf8_to_wide(cwd);
+    ok = wexe && wcmd && (!cwd || wcwd) && CreateProcessW(wexe, wcmd, NULL, NULL, TRUE, CREATE_NO_WINDOW, NULL, wcwd, &si, &pi);
+    free(wexe); free(wcmd); free(wcwd);
+    if (!ok) {
         if (hin && hin != nul) CloseHandle(hin); if (hout) CloseHandle(hout); if (herr) CloseHandle(herr); if (nul) CloseHandle(nul);
         return -1;
     }

@@ -1,7 +1,7 @@
 {
  "schema": "blueberry.director.asset-pack/1",
  "id": "bb.assets.interior",
- "version": "1.0.0",
+ "version": "1.0.1",
  "kind": "assets",
  "title": {
   "en": "Curated interior assets (CC0)",
@@ -19,13 +19,13 @@
  "materials": "materials.json",
  "bindings": "bindings.json",
  "dependencies": [
-  "bb.materials.core@1.0.0"
+  "bb.materials.core@1.0.1"
  ],
  "files": [
   {
    "path": "ASSETS.json",
    "bytes": 25900,
-   "sha256": "4ff5b44e1ed36b0a97ec112595a165e9ff6d1236391112c0690da9c21206c08b"
+   "sha256": "b269bf0925ffefe6016b821d163e5452f79c9aa7195d5ce3a72129d0f29457ca"
   },
   {
    "path": "bindings.json",

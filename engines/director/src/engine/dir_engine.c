@@ -9,9 +9,11 @@
  * render leaves nothing under the final output name. */
 #include "dir_engine.h"
 #include "dir_render.h"
+#include "bbf/bbf_platform.h"   /* bbf_root_kind (BBF_ROOT_PACKAGES) */
 #include "../core/bb3d_json.h"
 #include "../core/bb3d_sys.h"
 #include <math.h>
+#include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -34,13 +36,18 @@ static int atomic_add(volatile int *p, int d) {
 #endif
 }
 
+/* F5 (interop Lifecycle: "active_work() counts open readers, retained buffers and running calls; the host unloads only at
+ * zero"): every result / manifest buffer handed out and not yet released through free_mem is counted module-wide (the
+ * buffers belong to this DLL image, whichever instance produced them), and active_work() reports it, so a host that
+ * follows the contract never unloads the DLL while it still holds a buffer whose free_mem lives in it. */
+static volatile int g_outstanding_buffers;
+
 struct bbf_module_inst {
     const bbf_host_api *host;
     char package_dir[520];
     dir_catalog *cat;
     volatile int running;           /* calls in flight (active_work) */
     volatile int cancel_all_flag;   /* set by cancel_all(), cleared when no call runs */
-    volatile int retained;          /* result buffers handed out and not yet freed (informational) */
 };
 
 /* ------------------------------------------------------------------ manifest */
@@ -57,6 +64,8 @@ static char *make_manifest(void) {
                    (int)BBF_ENGINE_V1_MIN_SIZE, OPS[0], OPS[1], OPS[2]);
     return dir_buf_take(&b);
 }
+
+#define NIL_UUID "00000000-0000-0000-0000-000000000000"
 
 /* ------------------------------------------------------------------ result writer */
 typedef struct {
@@ -251,7 +260,7 @@ static int op_render_preview(run_ctx *c, const bj_doc *d, const bj_node *in, con
     if (o->type != BJ_OBJ || input_members(d, o, out_allowed, out_allowed, msg, mc)) { if (!msg[0]) snprintf(msg, mc, "input.output must be an OutputRef"); return BBF_E_FORMAT; }
     if (!(e = bj_get(d, o, "kind")) || e->type != BJ_STR || strcmp(e->str, "local_file")) { snprintf(msg, mc, "output.kind must be local_file"); return BBF_E_FORMAT; }
     if (!(e = bj_get(d, o, "display_name")) || e->type != BJ_STR || !safe_file_name(e->str)) { snprintf(msg, mc, "output.display_name must be a safe file name (never a path)"); return BBF_E_FORMAT; }
-    if (!(e = bj_get(d, o, "handle")) || e->type != BJ_STR || !dir_is_uuid(e->str)) { snprintf(msg, mc, "output.handle must be a canonical UUID"); return BBF_E_FORMAT; }
+    if (!(e = bj_get(d, o, "handle")) || e->type != BJ_STR || !dir_is_uuid(e->str) || !strcmp(e->str, NIL_UUID)) { snprintf(msg, mc, "output.handle must be a canonical UUID"); return BBF_E_FORMAT; }
     snprintf(handle, sizeof handle, "%s", e->str);
     if (npaths != 1 || !paths || !paths[0] || !paths[0][0]) { snprintf(msg, mc, "render_preview needs exactly one host-validated local path (output)"); return BBF_E_ARG; }
     dir_scene_init(&s);
@@ -265,8 +274,16 @@ static int op_render_preview(run_ctx *c, const bj_doc *d, const bj_node *in, con
     if ((st = stop_reason(c)) != BBF_OK) goto done;
     progress(c, 0.3, "render");
     memset(&f, 0, sizeof f);
-    rr = dir_render_shot(&rc, &s, si, w, h, 1, c->pg ? c->pg->cancel : NULL, &c->m->cancel_all_flag, &f);
-    if (rr == 1 || (st = stop_reason(c)) != BBF_OK) { bb3d_frame_free(&f); if (st == BBF_OK) st = BBF_CANCELLED; goto done; }
+    /* F7: the request deadline is polled inside the rasteriser together with the cancel flags (same 8-instance /
+     * strip granularity), so a long render stops within the cancel bound once deadline_ms has passed */
+    rr = dir_render_shot_deadline(&rc, &s, si, w, h, 1, c->pg ? c->pg->cancel : NULL, &c->m->cancel_all_flag,
+                                  c->deadline_ms > 0 ? c->t0 + (double)c->deadline_ms : 0, &f);
+    if (rr == 1 || rr == 2 || (st = stop_reason(c)) != BBF_OK) {
+        bb3d_frame_free(&f);
+        if (st == BBF_OK) st = stop_reason(c);          /* cancel wins over timeout when both apply */
+        if (st == BBF_OK) st = rr == 2 ? BBF_E_TIMEOUT : BBF_CANCELLED;
+        goto done;
+    }
     if (rr < 0) { bb3d_frame_free(&f); snprintf(msg, mc, "out of memory for %dx%d frame", w, h); st = BBF_E_INTERNAL; goto done; }
     progress(c, 0.8, "encode");
     rr = dir_png_encode(&f, &png, &plen);
@@ -277,7 +294,7 @@ static int op_render_preview(run_ctx *c, const bj_doc *d, const bj_node *in, con
     progress(c, 0.9, "write");
     if (bb3d_write_file(paths[0], png, plen)) { st = BBF_E_IO; snprintf(msg, mc, "could not write output (temporary name + rename)"); goto done; }
     fsz = bb3d_file_size(paths[0]);
-    if (fsz != (long long)plen || bb3d_sha256_file(paths[0], hex2) || strcmp(hex, hex2)) { remove(paths[0]); st = BBF_E_IO; snprintf(msg, mc, "output verification failed"); goto done; }
+    if (fsz != (long long)plen || bb3d_sha256_file(paths[0], hex2) || strcmp(hex, hex2)) { bb3d_remove(paths[0]); st = BBF_E_IO; snprintf(msg, mc, "output verification failed"); goto done; }
     {
         dir_buf b; dir_buf_init(&b);
         dir_buf_put(&b, "{\"schema\":\"blueberry.preview_result.v1\",\"output\":{\"handle\":"); dir_buf_jstr(&b, handle);
@@ -311,7 +328,9 @@ static int run(bbf_module_inst *m, const char *request_json, const char *const *
         bj_free(&d); atomic_add(&m->running, -1); return BBF_E_FORMAT;
     }
     root = bj_root(&d);
-    if (root->type != BJ_OBJ || !(e = bj_get(&d, root, "request_id")) || e->type != BJ_STR || !dir_is_uuid(e->str)) {
+    /* F6: the nil UUID is not a valid request_id (common.v1 Uuid: "not const 00000000-…"); refused like any
+     * non-canonical id: BBF_E_FORMAT and no result, so a schema-invalid EngineResult is never produced */
+    if (root->type != BJ_OBJ || !(e = bj_get(&d, root, "request_id")) || e->type != BJ_STR || !dir_is_uuid(e->str) || !strcmp(e->str, NIL_UUID)) {
         if (err && errcap) snprintf(err, errcap, "request has no canonical request_id");
         bj_free(&d); atomic_add(&m->running, -1); return BBF_E_FORMAT;
     }
@@ -346,7 +365,7 @@ out:
     *out_result_json = make_result(&id, st, output, msg);
     free(output);
     bj_free(&d);
-    if (*out_result_json) atomic_add(&m->retained, 1);
+    if (*out_result_json) atomic_add(&g_outstanding_buffers, 1);
     if (err && errcap && st != BBF_OK) snprintf(err, errcap, "%s", msg);
     if (atomic_add(&m->running, -1) == 0) m->cancel_all_flag = 0;
     if (!*out_result_json) return BBF_E_INTERNAL;
@@ -356,18 +375,44 @@ out:
 static int describe(bbf_module_inst *m, char **out_json) {
     if (!m || !out_json) return BBF_E_ARG;
     *out_json = make_manifest();
-    if (*out_json) atomic_add(&m->retained, 1);
+    if (*out_json) atomic_add(&g_outstanding_buffers, 1);
     return *out_json ? BBF_OK : BBF_E_INTERNAL;
 }
-static void free_mem(void *p) { free(p); }   /* producer-owned results: always released through this module */
+/* producer-owned results: always released through this module; NULL is a no-op and is not counted */
+static void free_mem(void *p) { if (!p) return; free(p); atomic_add(&g_outstanding_buffers, -1); }
 
 static const bbf_engine_v1 DIRECTOR_TABLE = { BBF_INTEROP_ABI, (uint32_t)sizeof(bbf_engine_v1), describe, run, free_mem };
 
 /* ------------------------------------------------------------------ module descriptor */
+static int is_sep(char ch) { return ch == '/' || ch == '\\'; }
+/* <store>/bb.director/<version>/payload[/] -> <store>; 0 when package_dir does not have that shape */
+static int store_from_package_dir(const char *pd, char *out, size_t cap) {
+    size_t n; int lvl; const char *seg[4]; size_t segn[4]; size_t end;
+    if (!pd || !(n = strlen(pd)) || n >= cap) return 0;
+    end = n; while (end && is_sep(pd[end - 1])) end--;
+    for (lvl = 0; lvl < 4; lvl++) {            /* payload, <version>, bb.director, store */
+        size_t b = end; while (b && !is_sep(pd[b - 1])) b--;
+        if (b == end) return 0;
+        seg[lvl] = pd + b; segn[lvl] = end - b;
+        if (lvl < 3) { end = b; while (end && is_sep(pd[end - 1])) end--; if (!end) return 0; }
+    }
+    if (segn[0] != 7 || strncmp(seg[0], "payload", 7) || segn[2] != strlen(DIR_MODULE_ID) || strncmp(seg[2], DIR_MODULE_ID, segn[2])
+        || segn[3] != 5 || strncmp(seg[3], "store", 5)) return 0;
+    snprintf(out, cap, "%.*s", (int)(seg[3] - pd + segn[3]), pd);
+    return 1;
+}
+
 static int create(const bbf_host_api *host, const char *package_dir, bbf_module_inst **out, char *err, size_t el) {
     bbf_module_inst *m; char root[600];
     if (!out) return BBF_E_ARG;
     *out = NULL;
+    /* F11: the host table follows the {abi,size} rule of bbf_module.h (abi = major: a different abi is a different,
+     * incompatible layout; size covers at least the fields this module reads). A NULL host means "no host services"
+     * (this engine needs none: log is optional, pack roots come from package_dir) and stays accepted. */
+    if (host && (host->abi != BBF_MODULE_ABI || host->size < (uint32_t)(offsetof(bbf_host_api, path) + sizeof host->path))) {
+        if (err && el) snprintf(err, el, "host table abi %u size %u not supported (module ABI %d)", (unsigned)host->abi, (unsigned)host->size, BBF_MODULE_ABI);
+        return BBF_E_INCOMPATIBLE;
+    }
     m = (bbf_module_inst *)calloc(1, sizeof *m);
     if (!m) { if (err && el) snprintf(err, el, "out of memory"); return BBF_E_INTERNAL; }
     m->host = host;
@@ -383,6 +428,15 @@ static int create(const bbf_host_api *host, const char *package_dir, bbf_module_
         bb3d_join(root, sizeof root, package_dir, "../.."); dir_catalog_add_root(m->cat, root);
         bb3d_join(root, sizeof root, package_dir, "packs"); dir_catalog_add_root(m->cat, root);
     }
+    /* F3: the real bbf_pkg layout. The Core host passes package_dir = <packages_root>/store/bb.director/<v>/payload
+     * (folder of the verified entry binary); the store is three levels up. Without that shape, the packages root from
+     * the accepted host table (path(BBF_ROOT_PACKAGES)) gives <root>/store. Only signed-manifest-backed store versions
+     * are indexed (dir_catalog_add_store) and only exact pins use them. */
+    if (store_from_package_dir(package_dir, root, sizeof root)) dir_catalog_add_store(m->cat, root);
+    else if (host && host->path) {
+        const char *pr = host->path(BBF_ROOT_PACKAGES);
+        if (pr && pr[0]) { bb3d_join(root, sizeof root, pr, "store"); dir_catalog_add_store(m->cat, root); }
+    }
     if (host && host->log) host->log(1, DIR_MODULE_ID, "director engine created (CPU renderer; GPU backend optional, not used by director@1)");
     *out = m;
     return BBF_OK;
@@ -393,7 +447,7 @@ static const void *query(bbf_module_inst *m, const char *cap) {
     if (cap && !strcmp(cap, BBF_CAP_DIRECTOR_V1)) return &DIRECTOR_TABLE;
     return NULL;
 }
-static int active_work(bbf_module_inst *m) { return m ? m->running : 0; }
+static int active_work(bbf_module_inst *m) { return m ? m->running + g_outstanding_buffers : 0; }
 static void cancel_all(bbf_module_inst *m) { if (m && m->running) m->cancel_all_flag = 1; }
 static void resources(bbf_module_inst *m, bbf_mod_resources *out) {
     if (!out) return;
@@ -401,7 +455,7 @@ static void resources(bbf_module_inst *m, bbf_mod_resources *out) {
     out->abi = 1; out->size = (uint32_t)sizeof *out;
     if (!m) return;
     out->worker_threads = 0;                 /* the engine never starts threads */
-    out->open_handles = m->running;
+    out->open_handles = m->running + g_outstanding_buffers;   /* running calls + result buffers the host still holds */
     out->bytes_reserved = 0;                 /* frames and scenes live only for the duration of a call */
     out->rendering = 0;                      /* never renders continuously */
 }

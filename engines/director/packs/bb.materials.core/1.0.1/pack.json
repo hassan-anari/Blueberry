@@ -1,7 +1,7 @@
 {
  "schema": "blueberry.director.asset-pack/1",
  "id": "bb.materials.core",
- "version": "1.0.0",
+ "version": "1.0.1",
  "kind": "materials",
  "title": {
   "en": "Core interior materials",

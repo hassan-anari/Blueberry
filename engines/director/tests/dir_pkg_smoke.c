@@ -21,12 +21,13 @@ int main(int argc, char **argv) {
 #else
     void *lib;
 #endif
+    t_utf8_args(&argc, &argv);
     if (argc < 5) { fprintf(stderr, "usage: dir_pkg_smoke <engine_package_dir> <scene.json> <out_dir> <expect_packs>\n"); return 2; }
     expect = atoi(argv[4]); bb3d_mkdirs(argv[3]);
     snprintf(p, sizeof p, "%s/pkg_smoke_%d.txt", argv[3], expect); t_open_log(p);
 #if defined(_WIN32)
     snprintf(dll, sizeof dll, "%s\\bb_director.dll", argv[1]);
-    lib = LoadLibraryExA(dll, NULL, LOAD_WITH_ALTERED_SEARCH_PATH); ent = lib ? (bbf_module_entry_fn)(void *)GetProcAddress(lib, BBF_MODULE_ENTRY_SYMBOL) : NULL;
+    lib = (HMODULE)bb3d_dl_open(dll); ent = lib ? (bbf_module_entry_fn)(void *)GetProcAddress(lib, BBF_MODULE_ENTRY_SYMBOL) : NULL;
 #else
     snprintf(dll, sizeof dll, "%s/bb_director.so", argv[1]);
     lib = dlopen(dll, RTLD_NOW | RTLD_LOCAL); ent = lib ? (bbf_module_entry_fn)dlsym(lib, BBF_MODULE_ENTRY_SYMBOL) : NULL;
@@ -35,15 +36,15 @@ int main(int argc, char **argv) {
     d = ent(BBF_MODULE_ABI);
     t_case("pkg.create_with_package_dir", d && d->create(NULL, argv[1], &m, err, sizeof err) == BBF_OK, "%s", err);
     t = (const bbf_engine_v1 *)d->query(m, "director@1");
-    snprintf(p, sizeof p, "%s/../../bb.materials.core/1.0.0/pack.json", argv[1]); bb3d_sha256_file(p, mat);
-    snprintf(p, sizeof p, "%s/../../bb.assets.interior/1.0.0/pack.json", argv[1]); bb3d_sha256_file(p, ast);
+    snprintf(p, sizeof p, "%s/../../bb.materials.core/1.0.1/pack.json", argv[1]); bb3d_sha256_file(p, mat);
+    snprintf(p, sizeof p, "%s/../../bb.assets.interior/1.0.1/pack.json", argv[1]); bb3d_sha256_file(p, ast);
     if (!mat[0]) memset(mat, 'a', 64), mat[64] = 0;
     if (!ast[0]) memset(ast, 'b', 64), ast[64] = 0;
     raw = t_read(argv[2], &len);
     a = strstr(raw, "\"asset_packages\"");
     scene = (char *)malloc(len + 600);
     memcpy(scene, raw, (size_t)(a - raw));
-    sprintf(scene + (a - raw), "\"asset_packages\":[{\"package_id\":\"bb.materials.core\",\"version\":\"1.0.0\",\"sha256\":\"%s\"},{\"package_id\":\"bb.assets.interior\",\"version\":\"1.0.0\",\"sha256\":\"%s\"}]}", mat, ast);
+    sprintf(scene + (a - raw), "\"asset_packages\":[{\"package_id\":\"bb.materials.core\",\"version\":\"1.0.1\",\"sha256\":\"%s\"},{\"package_id\":\"bb.assets.interior\",\"version\":\"1.0.1\",\"sha256\":\"%s\"}]}", mat, ast);
     { char *q = strstr(scene, "\"product_box\""); if (q) { memmove(q + 15, q + 13, strlen(q + 13) + 1); memcpy(q, "\"sofa_two_seat\"", 15); } }
     req = (char *)malloc(strlen(scene) + 600);
     sprintf(req, "{\"schema\":\"blueberry.engine_request.v1\",\"request_id\":\"11111111-2222-4333-8444-555555555556\",\"capability\":\"director@1\",\"operation\":\"render_preview\","

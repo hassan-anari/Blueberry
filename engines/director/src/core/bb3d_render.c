@@ -115,11 +115,16 @@ struct bb3d_world {
     const bb3d_matlib *mat;            /* optional material pack (borrowed) */
     volatile int *cancel_a, *cancel_b; /* PH05: cooperative cancel flags (host progress + module cancel_all), may be NULL */
     int cancelled;                     /* PH05: 1 when the last bb3d_render stopped early because a flag was set */
+    double deadline_ms;                /* PH05-M02 F7: absolute bb3d_now_ms() deadline polled with the cancel flags; 0 = none */
+    int timed_out;                     /* PH05-M02 F7: 1 when the last bb3d_render stopped because the deadline passed */
 };
 void bb3d_world_set_cancel_flags(bb3d_world *w, volatile int *a, volatile int *b) { w->cancel_a = a; w->cancel_b = b; }
 int bb3d_world_render_cancelled(const bb3d_world *w) { return w->cancelled; }
+void bb3d_world_set_deadline(bb3d_world *w, double deadline_ms) { w->deadline_ms = deadline_ms; }
+int bb3d_world_render_timed_out(const bb3d_world *w) { return w->timed_out; }
 static int world_cancel_requested(bb3d_world *w) {
     if ((w->cancel_a && *w->cancel_a) || (w->cancel_b && *w->cancel_b)) { w->cancelled = 1; return 1; }
+    if (w->deadline_ms > 0 && bb3d_now_ms() > w->deadline_ms) { w->cancelled = 1; w->timed_out = 1; return 1; }   /* F7 */
     return 0;
 }
 bb3d_world *bb3d_world_create(void) { bb3d_world *w = (bb3d_world *)calloc(1, sizeof *w); if (w) w->cancel_after = -1; return w; }
@@ -767,7 +772,7 @@ static m4 normal_matrix(m4 a) {
 }
 
 void bb3d_render(bb3d_world *w, const bb3d_scene *s, const bb3d_render_opts *o, bb3d_frame *f) {
-    w->cancelled = 0;   /* PH05 */
+    w->cancelled = 0; w->timed_out = 0;   /* PH05 (+F7) */
     const bb3d_shot *sh = o->shot >= 0 && o->shot < s->n_shots ? &s->shots[o->shot] : NULL;
     m4 vp = m4mul(o->view.proj, o->view.view);
     raster_ctx rc; int i, j, key = -1, on[BB3D_MAX_LIGHTS], quality = (o->flags & BB3D_DRAW_QUALITY) != 0, ss = quality ? 2 : 1;

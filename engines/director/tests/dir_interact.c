@@ -23,9 +23,11 @@ static double pct(double *v, int n, double p) { int i = (int)(p * (n - 1) + 0.5)
 
 int main(int argc, char **argv) {
     const char *root, *out; char p[800], *scene_json, *committed = NULL; size_t len; dir_catalog *cat; dir_session *ss, *s2, *s3;
-    dir_issues is; bb3d_frame f, g; double ms, *times; int frames = argc > 3 ? atoi(argv[3]) : 60, i, W = 1280, H = 720;
+    dir_issues is; bb3d_frame f, g; double ms, *times; int frames = 60, i, W = 1280, H = 720;
     FILE *J;
+    t_utf8_args(&argc, &argv);
     if (argc < 3) { fprintf(stderr, "usage: dir_interact <repo_root> <out_dir> [frames]\n"); return 2; }
+    if (argc > 3) frames = atoi(argv[3]);
     root = argv[1]; out = argv[2]; bb3d_mkdirs(out);
     snprintf(p, sizeof p, "%s/interact.txt", out); t_open_log(p);
     snprintf(p, sizeof p, "%s/contracts/v1/fixtures/native/director-scene-cafe.json", root);

@@ -41,7 +41,11 @@ until the marker is removed. Remove each marker in the remediation PR.
 | server-ci on PR #40 | 48238913446 attempt 1 (head `2ab210d`) | failure: author's `test_frozen_worker_cannot_commit_after_losing_its_lease` (flaky; root cause QA-F5); re-run of failed job requested (attempt 2) |
 | Author frozen-worker test, 15 local repeats | local | 15/15 passed locally (intermittent; failure needs SIGSTOP inside the heartbeat transaction) |
 
-Final-revision CI links are added to PR #40's description after the last push.
+| **Final executable revision `d394d52`** | qa-phase03-backend 48239625079 | **success: 44 passed, 6 xfailed** (all six defects reproduced on x86_64) |
+| | server-ci 48239625092 (test + compose) | success: 153 passed, 1 skipped (author suite on an implementation identical to `5b9668c`) |
+| | contracts-v1 48239625067 (PR), 48239619276 (push) | success |
+
+Later commits on this branch are docs-only and labelled `[skip ci]`.
 
 ## Commands
 ```

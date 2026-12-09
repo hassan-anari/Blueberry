@@ -29,6 +29,8 @@ Accuracy labels: **PASS** = executed here against real services; **FAIL** = repr
 | Contract delta guard | PASS — exactly the 10 pinned files |
 | Independent suite `qa/phase03/backend/tests` (local) | 44 passed + 6 strict xfails (each a reproduced defect, failing at its intended assertion) |
 | Independent suite on GitHub Actions, run 48238913483 (head `2ab210d`) | `success`: 44 passed, 5 xfailed (QA-F5 added afterwards, see HANDOFF) |
+| Final QA revision `d394d52`: qa-phase03-backend 48239625079 | `success`: 44 passed, 6 strict xfails (QA-F1..F5) on x86_64 |
+| server-ci 48239625092 / contracts-v1 48239625067 on `d394d52` | `success` (153 passed, 1 skipped) |
 | server-ci on PR #40, run 48238913446 (implementation identical to `5b9668c`) | **failure**: author test `test_frozen_worker_cannot_commit_after_losing_its_lease` (`run_once("rescuer")` returned None). Root cause reproduced deterministically: QA-F5. Flaky, not caused by QA files. |
 
 Strict xfail means: the test asserts the correct behaviour, fails today, and an unexpected pass fails CI, forcing the

@@ -679,7 +679,7 @@ static void req_neg(host *h, const char *id, const char *input, int want_rc, con
 }
 
 static void suite_requests(host *h) {
-    const char *IN = "{\"schema\":\"blueberry.asr_transcribe_request.v1\",\"transcript_id\":\"6a6b7c8d-9e0f-4a5b-9c6d-7e8f9a0b1c2d\",\"content_id\":null,"
+    const char *INFMT = "{\"schema\":\"blueberry.asr_transcribe_request.v1\",\"transcript_id\":\"6a6b7c8d-9e0f-4a5b-9c6d-7e8f9a0b1c2d\",\"content_id\":null,"
                      "\"source\":{\"asset_id\":\"7a6b7c8d-9e0f-4a5b-9c6d-7e8f9a0b1c2d\",\"asset_sha256\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\",\"audio_stream\":0,\"range_us\":null},"
                      "\"audio\":{\"transport\":\"host_pcm_stream\",\"sample_rate\":%s,\"channels\":1,\"sample_format\":\"f32\",\"total_frames\":%s,\"start_us\":%s},"
                      "\"language\":\"%s\",\"model_package_id\":\"%s\",\"word_timing\":\"%s\"%s}";
@@ -688,7 +688,7 @@ static void suite_requests(host *h) {
     tres r;
     bbf_pcm_source_v1 bad;
 #define NEG(id, sr, tf, st, lang, model, wt, extra, rc, what) \
-    snprintf(in, sizeof in, IN, sr, tf, st, lang, model, wt, extra); req_neg(h, id, in, rc, what)
+    snprintf(in, sizeof in, INFMT, sr, tf, st, lang, model, wt, extra); req_neg(h, id, in, rc, what)
     NEG("Q050", "16000", "16000", "0", "fa", "bb.asr.not-installed", "required", "", BBF_E_UNAVAILABLE, "model not installed");
     NEG("Q051", "16000", "16000", "0", "en", MODEL_V15, "required", "", BBF_E_UNSUPPORTED, "language the pack lacks");
     NEG("Q052", "44100", "16000", "0", "fa", MODEL_V15, "required", "", BBF_E_UNSUPPORTED, "sample_rate 44100");

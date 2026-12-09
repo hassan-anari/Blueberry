@@ -1,70 +1,76 @@
-# PH04-AB01 — Agent Capability Bridge design: HANDOFF
+# PH04-AB-M1 — HANDOFF (implementation continuation)
 
-Status: **READY-FOR-OWNER-ARCHITECTURE-REVIEW** (design only).
+Status: **EXPLICIT PARTIAL HANDOFF** — not READY-FOR-INDEPENDENT-M1-REVIEW. R1–R4 are complete with evidence; R5 is
+started (model parsing + truthful card), R6 and the deterministic-provider run E2E of R7 are not done. The acceptance
+blocker is scope, not a defect: the product shell has no bridge controller yet (R5), so no local action can be
+confirmed, executed through the router, acknowledged or reported from blueberry.exe.
+
+The design-phase handoff (PH04-AB01, READY-FOR-OWNER-ARCHITECTURE-REVIEW) is superseded by this file; the design is
+unchanged and preserved at PR #63 `0f62d45` (design branch head `af81579`, identical tree).
 
 ## Identity
 
 | Item | Value |
 |---|---|
-| Task | PH04-AB01 — V1 operational Agent Capability Bridge and integrated product-guidance architecture |
-| Branch | `phase04/agent-bridge-design` |
-| Draft PR | #63 → `phase03/integration-candidate` (Draft; not for merge) |
-| Exact foundation | `d9d12f0e58016af39d41163994aaa6e20c5571d1` (= `phase03/integration-candidate` at branch creation) |
-| Owner direction | `docs/freeze/AGENT_CAPABILITY_BRIDGE.md` @ `17dbb79e98da891ee94eb0c5459df675eca262dc` (PR #59, branch `docs/agent-capability-bridge`) |
-| Tracking issue | #60 |
-| Last verified remote checkpoint before this file's commit | `4455b74d77af866555053ca9b8ec88ab725f41d0` (the final SHA is recorded in the PR description, not inside its own commit) |
+| Branch / PR | `phase04/agent-bridge-m1`, Draft PR #67 (no replacement branch or PR) |
+| Start of this continuation | `0954cfe92302250d29a4fa7aebaa2fb6d67594a3` |
+| Code checkpoints | `a1516c3` (R1–R3), `2594400` (R4) — CI below ran on `2594400` |
+| Final head | recorded in the PR description (a commit cannot contain its own SHA) |
+| Decisions | DECISIONS_M1.md (OD-AB-01..16 + Amendments A/B/C) — binding, not reopened |
 
-## Frozen inputs read
+## Completed (with evidence) — preserve
 
-PR #42 head `10b92318` / executable `00984768` (agent backend: `tools.py`, `orchestrator.py`, `proposals.py`,
-`context.py`, `artifacts.py`, `routes.py`, `CONTRACT_PROPOSALS.md` CP-K1..K8, `INTEGRATION.md`); QA #45 head `c2405697`
-(FINAL-DELTA-VERDICT GO); PR #48 head `1ff36a15` / executable `a44523e1` (`INTERFACE_REQUIREMENTS.md` IR-L-01..08);
-PR #55 = `d9d12f0` (headers `bbf_app.h`, `bbf_api.h`, `bbf_jobs.h`, `bbf_caps.h`, `bbf_module.h`, `bbf_storage_sync.h`,
-router, `contracts/v1` agent schema/OpenAPI, native interop header and operations schema, PH03-CR-002); QA #61 head
-`650bc2e1` (foundation GO, Phase 03 completeness NO-GO, Phase 04 readiness GO); freeze documents and feature inventory
-IDs; NAVIGATION_ROUTING.json and SCREEN_SPECIFICATIONS (46 screens, OV-01..OV-11); engine candidates #39, #46, #49,
-#51, #52, #53, #56 (PR descriptions).
-
-## Deliverables (all under `docs/development/phase04/agent-bridge/`)
-
-| File | Content | State |
+| Item | Where | Evidence |
 |---|---|---|
-| ARCHITECTURE.md | D1 component view, 11-step path, server vs local, offline, isolation, failure summary | Complete |
-| EXECUTION_PROTOCOL.md | D1/D4 local action request, lifecycle, ledger, outcome, ack, continuation, catalogue, asset ids, CR-002 dependency, cancel/timeout/interruption table, limits | Complete |
-| TOOL_MATRIX.md | D2 57 capability cards (9 existing, 4 refused, 44 new conceptual) with all required fields; coverage + exclusions | Complete |
-| PRODUCT_GUIDANCE.md | D3 help index model, anchors, explainers, reason codes, search, contribution model, anti-invention controls, EN/FA/RTL/a11y, offline | Complete |
-| PERMISSIONS_AND_APPROVALS.md | D5 least privilege, isolation, modes, effect classes, consent, capability states, approval mechanics, revocation, CR-002 abstract interface, prohibitions | Complete |
-| UX_FLOWS.md | D6 card states, navigation rules, flows F1–F6, evidence classes E0/E1/E2 | Complete |
-| ACCEPTANCE_MATRIX.md | D6 AG-BRIDGE-01..06 decomposed into cases with milestone and evidence class | Complete |
-| IMPLEMENTATION_PLAN.md | D7 M1 smallest proof, M2–M6 + release gate, contract deltas C1–C8, dependency tracker (CP-K, IR-L, CR-002, others) | Complete |
-| OWNER_DECISIONS.md | OD-AB-01..16 with recommendations | Complete |
-| HANDOFF.md | This file | Complete |
+| R1 checkpoint review; ledger hardening on `workspace_setting` (no migration needed) | M1_IMPLEMENTATION.md §R1; `bb_bridge.c` | test_bridge |
+| R2 bridge unit + storage tests; server golden vectors | `tests/ui/agent/test_bridge.c`, `tests/fixtures/agent_bridge/`, `tools/agent/bridge_golden.py`, `server/tests/test_m1_bridge_golden.py` | local 484/0 (real store), 341/0 (stubs); server-ci 48419578816 |
+| R3 Job Center fixture job; B0..B5 + `storage.tx.before_commit` by real child exit; recovery | test_bridge | same |
+| R4 transport binding through the online composition; UI wake; device identity; offline-first | `src/ui/agent/bb_agent_host.*`, `src/app/bbf_app_online.c`, `src/app/bbf_app.c`, `src/ui/bb_shell_agent.c` | phase03-e2e 48419590539 step 18 (real backend, Linux) |
+| F-M1-01 JSON reader depth leak | `src/net/bbf_json.c` | test_bridge regression check |
+| R5 (part) `local_action` block kind parsed by the model; request kept verbatim for the bridge; truthful "cannot run in this build" card | `bb_agent.h`, `bb_agent_model.c`, `bb_shell_agent.c` | test_bridge (block parse/copy/digest) |
 
-## Key findings to carry forward
+Contracts: **no change** to `contracts/v1` or `include/bbf` since `0954cfe`; the 1.1.0 candidate pin
+(`contract/CONTRACT_DELTA_AGENT_1_1_0.sha256`) verifies 10/10; contracts-v1 48419584437 success.
 
-1. The Agent backend (#42) and Agent UI (#48) are **not in** `d9d12f0`; M1.0 must integrate both onto the combined
-   foundation without functional change (OD-AB-14).
-2. Recommended local execution model: request → run completes → desktop gate/execute/ledger → idempotent outcome
-   (OD-AB-01), consistent with CP-K8.
-3. No engine op can be enabled before CR-002/N-12 acceptance; M1 proves the protocol with `ui.navigate` plus a
-   test-only fixture module.
-4. QA #61 F-INT-02 (no `api.origin` path in a stock build) limits product exposure of online Agent features; M1 E1
-   uses the test configuration.
+## Remaining obligations (exact)
 
-## Method and tooling notes
+1. **R5 bridge controller in the shell** (`bb_shell_agent.c` + a portable controller beside `bb_bridge.c`):
+   - send `context` with surface (current AVAILABLE route), CapabilitySnapshot (`bb_br_catalogue_build` from the router
+     and `bbf_cap_state`, engine gate closed) and `device.device_id` (`bb_shell_agent_device_id`) on every SendMessage —
+     needs a `bb_agent` hook to add context to its send body (today it sends `content`/`planning_period` only);
+   - on a `BB_AGK_LOCAL_ACTION` block: `bb_br_request_parse` (digest) → `bb_br_ledger_receive` in the open workspace
+     store (`bb_br_store_workspace`) → POST `/agent/local-actions/{id}/ack` (idempotency key per action) → card;
+   - card states from the ledger: awaiting confirmation / refused(reason, guidance via `bb_guide_reason`) /
+     expired / executing / succeeded / failed / cancelled / effect_unknown; Confirm → `bb_br_confirm` →
+     `bb_br_execute` with an effect whose commit calls `bb_router_navigate_id`; Cancel → `bb_br_cancel`;
+   - outcome POST from `bb_br_record_outcome_body`, `bb_br_ledger_mark(reported)` only on acceptance; startup
+     reconciliation + unreported reports (procedure as `recover()` in test_bridge);
+   - Agent-owned requests for ack/outcome must go through `bb_agent` (it drains the transport; ids it does not know are
+     dropped) — add a small "raw request with callback" entry in `bb_agent.c`;
+   - offline / signed-out guidance from the help index (records `ts.offline`, `ts.not_signed_in` exist).
+2. **R6** proposal → review → approval → revision → sync → navigation → undo in the product using an AVAILABLE route
+   (PLAN-04 is NOT_IMPLEMENTED in `bb_router.c` k_available → refuse navigation truthfully, gate reason
+   `route_not_available`, already tested); server half exists (`test_revert_route_cp_k6_round_trip`).
+3. **R7** deterministic-provider run E2E that yields a real `local_action` (provider config emitting the `ui.navigate`
+   tool call) through the composition transport, ack + outcome to the real server; then final CI on the final head:
+   server-ci, contracts-v1, phase03-build release/debug/stubs, phase04-agent-ui, phase03-e2e.
+4. Golden value `212dccf2…` (F-M1-02): the owner should confirm which vector it denotes; the committed golden file
+   (server-generated) replaces it until then.
 
-- Remote checkpoints were pushed through the GitHub API (`push_files`) because direct `git push` over HTTPS returned
-  an authentication error in this environment (`Invalid username or token`); all commits are on the remote branch and
-  were verified by the returned ref SHA.
-- No code, contract, schema, workflow or CI file was changed; all commits are docs-only and marked `[skip ci]`. No CI
-  is required for this design-only task; no build, test, provider call or deployment was run.
+## Gates that stay open (not claimed)
+- **G-WIN-E2E**: no Windows desktop against a real backend with valid TLS and isolated test trust was run. phase03-e2e
+  is Linux; phase04-agent-ui / phase03-build are Windows fixture/headless evidence and are not real-backend acceptance.
+- Independent Agent UI acceptance (PR #48 line) and combined-head alignment with INT02.
 
-## Not done (by design)
+## Findings
+| Id | Severity | State |
+|---|---|---|
+| F-M1-01 | medium | `bbf_json` empty container leaked nesting depth (help index refused). Fixed `a1516c3`; A-CORE to review the one-line change. |
+| F-M1-02 | low | Golden `212dccf2…` not reproducible from committed material; replaced by server-generated vectors. |
+| F-M1-03 | info | `bb_online_pump` had no product driver (only E2E called it); the Agent host's pump now drives it from the shell tick while the Agent view ticks. Phase 03 owners should confirm this is the intended product pump. |
+| F-M1-04 | info | Local ctest under parallel load showed `qa_registry_real` RR-15 (race timing) and `qa_e03_n12_validation` failures that pass when re-run alone; unrelated to M1 (packages), recorded, not waived for CI. |
 
-Implementation, contract adoption (`contracts/v1` unchanged), native header changes, provider calls, deployment,
-production activation, merge.
-
-## Next action
-
-Owner architecture review of this package and decisions OD-AB-01..16. On approval: open the coordinated contract
-review (C1/C2 with CP-K, OD-AB-15), then schedule M1.0 integration of #42/#48 onto the combined foundation.
+## Method notes
+- Pushes through the GitHub Git Data API (`ghpush.py`, fast-forward only, tree verified per commit, ref read before
+  every write). No force-push, no merge, no other branch or PR touched. git-over-HTTPS was not attempted.
+- Local builds: zig cc (clang 22) on Linux aarch64, stubs / real-deps / native-headless configurations.

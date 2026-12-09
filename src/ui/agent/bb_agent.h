@@ -56,7 +56,9 @@ int bb_ag_proposal_digest(const char *proposal_json, size_t n, char out[BB_AG_SH
 /* ---------------------------------------------------------------- typed model */
 typedef enum bb_ag_kind {
     BB_AGK_MARKDOWN = 0, BB_AGK_IMAGE_REF, BB_AGK_FILE_REF, BB_AGK_CITATION, BB_AGK_TOOL_STATUS, BB_AGK_ARTIFACT_REF,
-    BB_AGK_PROPOSAL_REF, BB_AGK_ERROR, BB_AGK_UNKNOWN, BB_AGK_COUNT
+    BB_AGK_PROPOSAL_REF, BB_AGK_ERROR,
+    BB_AGK_LOCAL_ACTION,       /* Agent 1.1.0 candidate (C2): a request for the desktop bridge (PH04-AB-M1) */
+    BB_AGK_UNKNOWN, BB_AGK_COUNT
 } bb_ag_kind;
 typedef enum bb_ag_bstate { BB_AGB_PENDING = 0, BB_AGB_STREAMING, BB_AGB_COMPLETE, BB_AGB_PARTIAL, BB_AGB_ERROR } bb_ag_bstate;
 typedef enum bb_ag_role { BB_AGR_USER = 0, BB_AGR_ASSISTANT, BB_AGR_NOTICE, BB_AGR_UNKNOWN } bb_ag_role;
@@ -110,6 +112,11 @@ typedef struct bb_ag_block {
     bb_ag_pstate pstate;
     /* error */
     bb_ag_problem problem;
+    /* local_action (C2): the LocalActionRequest exactly as received (owned; the bridge re-parses it and recomputes its
+     * digest before anything else: bb_br_request_parse), and its display name */
+    char *la_request;
+    size_t la_request_len;
+    char la_name_en[160], la_name_fa[160], la_action_id[BB_AG_ID], la_op[72];
 } bb_ag_block;
 
 typedef struct bb_ag_message {

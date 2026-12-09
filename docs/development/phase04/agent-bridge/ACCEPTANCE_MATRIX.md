@@ -97,3 +97,20 @@ R release gate (IMPLEMENTATION_PLAN).
 
 Preview executables and fixture-driven screenshots (E0), mock provider transcripts, component-only engine harness
 runs, Linux-only runs for Windows behaviour, and any run on a revision other than the one claimed.
+
+## M1 implementation status (PH04-AB-M1 continuation, see M1_EVIDENCE.md)
+
+Evidence class reached so far is **E1-partial** (Linux real backend for the transport; Windows fixture/headless for the
+desktop bridge). Nothing below is E2, and nothing is Windows real-backend acceptance (G-WIN-E2E open).
+
+| Case group | State | Evidence |
+|---|---|---|
+| 01-01/01-08 guidance EN/FA, determinism, Persian normalisation | met at unit level (engine + index); not yet surfaced by an Agent card | test_bridge |
+| 01-04 route consistency; NOT_IMPLEMENTED refused | gate + index consistency met (PLAN-04 → `route_not_available`); product navigation from a card pending R5 | test_bridge, help_catalogue_check |
+| 01-06 offline/signed-out | transport refuses without sign-in, no network at start-up | phase03-e2e step 1 + step 18 post-sign-out check |
+| 04-01 module not installed / engine gate | catalogue: engine ops never `ready` while the gate is closed | test_bridge |
+| 05-03 interruption at B0..B5 (Amendment B) | met for the fixture job (real child exit, real store, Job Center) | test_bridge |
+| 05-xx delivery_uncertain / effect_unknown / late outcome (server) | met (server) | server-ci `test_m1_local_actions` |
+| digest agreement desktop ↔ server | met (server-generated golden vectors) | test_bridge + `test_m1_bridge_golden` |
+| local action card, confirm/cancel, router execution, ack/outcome from blueberry.exe | **not met** (R5 open) | — |
+| proposal → … → undo product round trip | **not met** in the product (server half only) | server `test_revert_route_cp_k6_round_trip` |

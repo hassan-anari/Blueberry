@@ -276,6 +276,27 @@ static void test_digest_and_gate(const char *golden) {
     CHECK(bb_br_request_parse(js, strlen(js), &r, &e) == BBF_OK);
     CHECK(!strcmp(bb_br_gate(&r, &c), "invalid_args"));
     bb_br_request_free(&r);
+    /* the Agent model reads a local_action block and keeps the request exactly as received for the bridge */
+    {
+        char blk[9000];
+        bb_ag_block b;
+        golden_request(golden, "available_set02", js, sizeof js);
+        snprintf(blk, sizeof blk, "{\"block_id\":\"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa\",\"kind\":\"local_action\",\"ordinal\":1,"
+                 "\"revision\":1,\"required\":true,\"state\":\"complete\",\"fallback_text\":\"Open settings\",\"payload\":"
+                 "{\"request\":%s,\"display_name\":{\"en\":\"Open Settings\",\"fa\":\"باز کردن تنظیمات\"}}}", js);
+        memset(&b, 0, sizeof b);
+        CHECK(bb_ag_parse_block(blk, strlen(blk), &b) == 0 && b.kind == BB_AGK_LOCAL_ACTION && b.schema_ok);
+        CHECK(!strcmp(b.la_op, "ui.navigate") && !strcmp(b.la_name_fa, "باز کردن تنظیمات"));
+        CHECK(b.la_request && bb_br_request_parse(b.la_request, b.la_request_len, &r, &e) == BBF_OK);   /* digest intact */
+        bb_br_request_free(&r);
+        {
+            bb_ag_block c;
+            CHECK(bb_ag_block_copy(&c, &b) == 0 && c.la_request != b.la_request && !strcmp(c.la_request, b.la_request));
+            bb_ag_block_free(&c);
+        }
+        CHECK(bb_ag_block_disposition(&b) == 0);
+        bb_ag_block_free(&b);
+    }
     /* bodies */
     {
         char body[512];

@@ -590,6 +590,16 @@ static void block_render(bb_shell *sh, const bb_ag_message *msg, const bb_ag_blo
             cui_pop_id(sh->ui);
             if (b->fallback && b->fallback[0]) muted(sh, b->fallback, 12.5f);
             break;
+        case BB_AGK_LOCAL_ACTION: {
+            /* truthful until the bridge controller is bound in the shell (HANDOFF R5): nothing is executed, acknowledged
+             * or reported from here; the server keeps the action requested and later delivery_uncertain */
+            const char *nm = bb_rtl(sh) && b->la_name_fa[0] ? b->la_name_fa : b->la_name_en[0] ? b->la_name_en : b->la_op;
+            snprintf(line, sizeof line, "%s \xC2\xB7 %s", nm, T(sh, "b.local_action.unavailable"));
+            cui_push_id(sh->ui, id);
+            cui_alert(sh->ui, T(sh, "b.local_action"), .tone = CUI_TONE_WARNING, .icon = CUI_ICON_CIRCLE_ALERT, .description = line);
+            cui_pop_id(sh->ui);
+            break;
+        }
         default: break;
     }
 }

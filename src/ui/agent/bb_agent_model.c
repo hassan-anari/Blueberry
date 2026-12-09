@@ -13,7 +13,7 @@ int bb_ag__jcs_val_sha(const void *val, char out[BB_AG_SHA]);
 char *bb_ag__jcs_val(const void *val, size_t *out_len);
 
 static const char *const k_kinds[BB_AGK_COUNT] = { "markdown", "image_ref", "file_ref", "citation", "tool_status",
-                                                  "artifact_ref", "proposal_ref", "error", "" };
+                                                  "artifact_ref", "proposal_ref", "error", "local_action", "" };
 const char *bb_ag_kind_name(bb_ag_kind k) { return (unsigned)k < BB_AGK_UNKNOWN ? k_kinds[k] : "unknown"; }
 bb_ag_kind bb_ag_kind_of(const char *s) {
     int i;
@@ -191,6 +191,7 @@ void bb_ag_block_free(bb_ag_block *b) {
     if (!b) return;
     free(b->text);
     free(b->fallback);
+    free(b->la_request);
     memset(b, 0, sizeof *b);
 }
 
@@ -216,6 +217,12 @@ int bb_ag_block_copy(bb_ag_block *dst, const bb_ag_block *src) {
     dst->text = NULL;
     dst->text_len = dst->text_cap = 0;
     dst->fallback = NULL;
+    dst->la_request = NULL;
+    if (src->la_request) {
+        dst->la_request = (char *)malloc(src->la_request_len + 1);
+        if (!dst->la_request) return -1;
+        memcpy(dst->la_request, src->la_request, src->la_request_len + 1);
+    }
     if (src->text && bb_ag_block_append(dst, src->text, src->text_len) != 0) return -1;
     if (src->fallback) {
         size_t l = strlen(src->fallback);
@@ -314,6 +321,27 @@ static int block_from(const bj_val *o, bb_ag_block *b) {
         case BB_AGK_ERROR:
             b->schema_ok = problem_from(bj_get(p, "problem"), &b->problem) == 0;
             break;
+        case BB_AGK_LOCAL_ACTION: {
+            const bj_val *rq = bj_get(p, "request"), *dn = bj_get(p, "display_name");
+            if (rq && bj_is(rq, BJ_OBJ) && dn) {
+                b->la_request = (char *)malloc(rq->rawlen + 1);
+                if (!b->la_request) return -1;
+                memcpy(b->la_request, rq->raw, rq->rawlen);
+                b->la_request[rq->rawlen] = 0;
+                b->la_request_len = rq->rawlen;
+                str_in(rq, "action_id", b->la_action_id, sizeof b->la_action_id);
+                str_in(rq, "op", b->la_op, sizeof b->la_op);
+                if (bj_is(dn, BJ_OBJ)) {
+                    str_in(dn, "en", b->la_name_en, sizeof b->la_name_en);
+                    str_in(dn, "fa", b->la_name_fa, sizeof b->la_name_fa);
+                } else {
+                    cpy(b->la_name_en, sizeof b->la_name_en, dn);
+                }
+                /* structurally readable here; authenticity (digest over the complete identity) is the bridge's */
+                b->schema_ok = bj_is_uuid(b->la_action_id) && b->la_op[0];
+            }
+            break;
+        }
         default: break;
     }
     return 0;

@@ -1,11 +1,27 @@
-# H-ASR — native Persian ASR engine `asr@1` (PH06-H01)
+# H-ASR — native Persian ASR engine `asr@1` (PH06-H01, PH06-H02)
 
-Status: READY-FOR-INDEPENDENT-REVIEW — H1–H6 verified on Windows x64 (CI run 48327097364); evidence in
-TEST_EVIDENCE.md. Engine activation in the product is **disabled** (N-12 / CR-002); nothing here is wired into Core.
+Status: READY-FOR-TARGETED-DELTA-REVIEW (PH06-H02) — H1–H6 accepted by independent QA PH06-H-QA01 (GO within the tested
+scope); PH06-H02 closes QA findings F1, F2 and F6 with module `bb.asr` **1.0.1** (evidence: TEST_EVIDENCE.md §0, the
+H01 sections below it remain valid where marked). Engine activation in the product is **disabled** (N-12 / CR-002);
+nothing here is wired into Core.
+
+## 0. PH06-H02 changes (delta to the accepted 1.0.0)
+
+| QA finding | Change (engine only) | Behaviour now |
+|---|---|---|
+| F1 (Low) — times above the transcript maximum | `engine::stream_end_us` / `engine::word_time_us`: exact i128 arithmetic for `start_us` + window offset + recogniser time; non-finite recogniser times are `BBF_E_INTERNAL`; a final check before publishing | Every emitted time is ≤ 2^53−1 µs. The **delivered** audio decides (the `total_frames` hint never rejects and stays a hint): once `start_us` + delivered frames passes 2^53−1 µs the call stops pulling and returns `BBF_E_ARG` with an error result (output null) — never a clamped or schema-invalid transcript. Valid near-limit requests keep exact offsets. |
+| F2 (Low) — hash-then-reread | `catalog::read_verified`: each inventory file is opened **once**; the ASR/VAD/descriptor bytes are hashed while they are read into the engine-owned buffer of the signed size, and that buffer is what tinyasr parses (`.gz` decompressed from it in memory). The descriptor is re-parsed from its verified bytes and must equal what discovery read. A file shorter or longer than the signed size at read time is `BBF_E_VERIFY`. | Content replaced after verification cannot be loaded; no extra full-size copy (one read into a buffer allocated at the signed size, as before the change the file was read once for hashing and again for loading). Pins, hashes, path rules, package trust and compatibility checks unchanged. |
+| F6 (Low, coverage) — forced cut never exercised | No behaviour change. Diagnostics: one `window cuts: <frame>F|P ...` log line per call (first 64 cuts; F = forced inside speech, P = middle of a pause), logged before the unchanged `transcribe ...` summary line. New deterministic coverage (`tests/forced_cut`). | See §3 "Forced cut" and TEST_EVIDENCE.md §0.4. |
+
+Version identity: the executable changed, so the module descriptor, `describe` manifest, Cargo package and engine
+package are **1.0.1**; the accepted `module.asr` 1.0.0 identity is not reused for different content. Model packs are
+unchanged (same ids, versions, payload hashes; they still depend on `module.asr >= 1.0.0`). ABI, `asr@1` table,
+request/transcript schemas, window size, VAD cut rule, decoding configuration and every output for inputs that were
+valid before are unchanged.
 
 ## 1. Frozen architecture (unchanged)
 
-* One optional native module `bb.asr` 1.0.0 (`engines/asr/`, Rust `cdylib` → `bb_asr.dll`) behind module ABI 1
+* One optional native module `bb.asr` 1.0.1 (PH06-H02; accepted 1.0.0) (`engines/asr/`, Rust `cdylib` → `bb_asr.dll`) behind module ABI 1
   (`include/bbf/bbf_module.h`) providing exactly `asr@1` through the frozen `bbf_asr_v1` table
   (`contracts/v1/native/bbf_interop_v1.h`, table ABI 1, size 40 = `BBF_ASR_V1_MIN_SIZE`). No shared contract file is
   changed; schemas `engine`, `operations`, `transcript` v1 are used as accepted.
@@ -19,12 +35,12 @@ TEST_EVIDENCE.md. Engine activation in the product is **disabled** (N-12 / CR-00
 
 | Entry | Behaviour |
 |---|---|
-| `bbf_module_entry(1)` | descriptor `bb.asr` 1.0.0, provides `asr@1`, requires nothing, core API 1..1; any other ABI → NULL |
+| `bbf_module_entry(1)` | descriptor `bb.asr` 1.0.1, provides `asr@1`, requires nothing, core API 1..1; any other ABI → NULL |
 | `create` | refuses a host ABI mismatch (`BBF_E_INCOMPATIBLE`); one instance per process (second → `BBF_E_STATE`); reads `BBF_ROOT_PACKAGES` from the host API |
 | `describe` | `blueberry.engine_manifest.v1` (identical to `packaging/engine_manifest.json`); features `word_timing_native`, `cancel`, `progress`; `max_concurrent_jobs` 1, no GPU |
 | `run(list_models)` | validated `engine_request.v1` → `engine_result.v1` with `asr_models.v1`: installed packs that pass the cheap checks (descriptor schema, engine id, engine ABI, all files present at signed size), optional language filter, max 64 |
 | `run(transcribe)` | `BBF_E_UNSUPPORTED` (needs the PCM table call) |
-| `transcribe(req, pcm, progress)` | validated request; resolves the requested pack, verifies every model file's SHA-256 against the signed inventory, loads it (one resident model; switching unloads the previous one), pulls PCM, returns `engine_result.v1` with `transcript.v1` |
+| `transcribe(req, pcm, progress)` | validated request; resolves the requested pack, reads every model file once and verifies its size and SHA-256 against the signed inventory while reading, parses exactly those bytes (one resident model; switching unloads the previous one), pulls PCM, returns `engine_result.v1` with `transcript.v1` |
 | `free_mem` | releases only strings this module returned (tracked set); NULL / foreign / double free are ignored and logged |
 | `cancel_all` | bumps an epoch: every running transcribe returns `BBF_CANCELLED` |
 | `active_work` | running calls + unreleased result strings + decode workers not yet exited |
@@ -37,7 +53,8 @@ aborting the host. Requests are validated strictly (unknown keys refused, as the
 Error mapping: pack not installed → `BBF_E_UNAVAILABLE`; pack for another engine / newer pack ABI / descriptor
 language absent from the model → `BBF_E_INCOMPATIBLE`; size or SHA-256 mismatch → `BBF_E_VERIFY`; missing file →
 `BBF_E_UNAVAILABLE`; data tinyasr rejects → `BBF_E_FORMAT`; language the model lacks → `BBF_E_UNSUPPORTED`; request
-audio header disagreeing with the source (`total_frames`, `start_us`) → `BBF_E_ARG` before any read; source read error
+audio header disagreeing with the source (`total_frames`, `start_us`) → `BBF_E_ARG` before any read; `start_us` plus
+the delivered audio passing 2^53−1 µs → `BBF_E_ARG` with an error result at the pull that crosses it (PH06-H02 F1); source read error
 → propagated status with an error result and no further reads; cancellation → `BBF_CANCELLED`, no result.
 
 ## 3. PCM transport (accepted pull-source contract)
@@ -48,9 +65,18 @@ audio header disagreeing with the source (`total_frames`, `start_us`) → `BBF_E
 * `total_frames` is a progress hint: −1/null = unknown; a stream shorter or longer than declared is decoded exactly as
   delivered (selftest P13/P14). `start_us` offsets every output time (media-relative timing, P04/T04 exact).
 * Bounded memory: engine-owned windows of ≤ 120 s, cut inside the longest Silero-VAD pause of the last 20 s (no word
-  straddles a cut; continuous speech falls back to the quietest point and is counted); one decode worker decodes a
+  straddles a cut; continuous speech falls back to the quietest point and is counted — see "Forced cut"); one decode worker decodes a
   window while the caller reads the next (≤ 1 window ahead). Memory is independent of recording length (P12: 30 min
   in CI). `BB_ASR_WINDOW_S` (30..600) exists only so tests can exercise many windows; unset in the product.
+* Forced cut (PH06-H02 F6): when the last 20 s of a full window hold no VAD pause of ≥ 0.2 s, the window is cut at
+  the quietest 32 ms chunk (after a 0.5 s VAD warm-up) — inside speech. Exercised deterministically by
+  `tests/forced_cut` on a pause-free FLEURS fixture against a single-window reference: no word spans or is duplicated
+  across a forced cut, timing at cuts within the model-derived 300 ms bound, identical output under every pull pattern,
+  offset and after cancellation. Words near a forced cut can differ from a single-window decode in the same way they
+  differ anywhere else between two window contexts (TEST_EVIDENCE.md §0.4); natural speech rarely triggers it (0 forced
+  cuts in every H01/QA run).
+* Time range (PH06-H02 F1): output times are `start_us` + exact window offset + recogniser time, checked against the
+  transcript maximum 2^53−1 µs; see §0.
 * Cancellation: `progress->cancel` and `cancel_all` polled at least every 20 ms while waiting and between pulls;
   return within 250 ms (H01/H02), the worker drains at the next piece boundary and stays in `active_work` until it
   exits.
@@ -68,7 +94,7 @@ segment text, NFC, no control / bidi characters, Persian letters (no Arabic yeh/
 
 `packaging/make_packages.py` produces, separately from Core and from each other:
 
-* `module.asr` 1.0.0 — class **native**, signing class `native` (`test-h-asr-native`): `bb_asr.dll`,
+* `module.asr` 1.0.1 (PH06-H02; accepted 1.0.0 kept for its own content) — class **native**, signing class `native` (`test-h-asr-native`): `bb_asr.dll`,
   `engine_manifest.json`, NOTICE; capability `asr@1`, module ABI 1.
 * one package per model pack — class **model** (`kind` `asr-model`), signing class `model` (`test-h-asr-model`): the
   model files and the engine descriptor `bb-asr-model.json`; data only (no executable — checked by the builder and by
@@ -95,8 +121,25 @@ executable `6ebd27563a33ffc22982e16e3e2cb33ba3c5ca59` (`MEDIA_ENGINE.md` §6.6, 
 | cancellation = `BBF_CANCELLED`, 0 frames | propagated, no result, no later reads | P07 |
 | request `audio.total_frames` / `start_us` must equal the source's | mismatch refused before any read (`BBF_E_ARG`) — the host must copy the adapter's values into the request | A20 |
 
-No Media file was modified. Open for the integrating host (A-CORE / Phase 06 host): build the request's `audio`
-object from the adapter after its first buffer; route job cancellation to `progress->cancel`.
+No Media file was modified. Media N1 is now CLOSED (Media final QA head `000e614a5cfdb188a3322bff369c37c99fe5738d`);
+the Media→ASR adapter is **not** implemented here (separate integration step) and the ASR interface is unchanged by
+PH06-H02, so the corrected candidate (`bb.asr` 1.0.1) is the identity to integrate.
+
+Host obligations (unchanged by PH06-H02; QA F3, F4, F5, F7 remain documented obligations/observations, no remediation
+requested):
+
+* build the request's `audio` object from the adapter after its first buffer, copying `start_us` and `total_frames`
+  exactly (mismatch → `BBF_E_ARG`, A20 / QA Q053–Q054); route job cancellation to `progress->cancel` (`cancel_all`
+  cancels every running call of the single instance); decode at most one pull ahead; one `bb.asr` instance per process;
+  serialise package-manager use (N-12); lazily generated silence for forward gaps; a host-side end-to-end test;
+* call `destroy` only at `active_work() == 0` — a cancelled call's decode worker drains for up to ~0.6 s and is counted
+  (F4: two decoders, or two models during a switch, can coexist briefly);
+* surface load-time errors for packs that `list_models` reports as installed (F3: content-level corruption is found at
+  load by design);
+* keep labelling word times "native, model-derived": they shift with window context (F5, ≤ 256 ms observed);
+* budget ~70 MB of process private bytes that stay committed after destroy + FreeLibrary (F7, Rust allocations on the
+  process heap; no growth across cycles);
+* new from PH06-H02: a stream whose `start_us` + delivered duration passes 2^53−1 µs is refused with `BBF_E_ARG`.
 
 ## 7. Known limits
 

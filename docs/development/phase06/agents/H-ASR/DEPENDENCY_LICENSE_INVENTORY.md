@@ -3,14 +3,14 @@
 Scope: everything compiled into, packaged with, or used to test the optional `asr@1` engine (`engines/asr/`). Nothing
 here is part of the Core distribution. Engine activation in the product stays disabled (N-12 / CR-002).
 
-## 1. Shipped in the optional engine package `module.asr` 1.0.0 (class native)
+## 1. Shipped in the optional engine package `module.asr` 1.0.1 (class native; accepted 1.0.0 had the same dependency set)
 
 `bb_asr.dll` is one Rust `cdylib` (x86_64-pc-windows-msvc, static CRT, exports only `bbf_module_entry`). Its full
 statically linked closure (`cargo tree -e normal`, `Cargo.lock` committed, built with `--locked`):
 
 | Component | Version / revision | Licence | Role | Obligation |
 |---|---|---|---|---|
-| bb_asr (this module) | 1.0.0 | GPL-3.0-or-later (forced by tinyasr) | asr@1 module | full corresponding source: this repository at the build SHA |
+| bb_asr (this module) | 1.0.1 | GPL-3.0-or-later (forced by tinyasr) | asr@1 module | full corresponding source: this repository at the build SHA |
 | tinyasr | `70dc7786290e6481693242ab9f296b6e446576e1` (lib 9), used **unmodified**, sparse source fetch verified by commit | GPL-3.0-or-later | inference runtime (Zipformer2 RNN-T, Silero VAD, fbank) | GPL-3.0 §4–6: licence text + source offer with every binary; no further restrictions |
 | serde_json | =1.0.145 | MIT OR Apache-2.0 | JSON | notice |
 | serde_core | 1.0.230 | MIT OR Apache-2.0 | (serde_json dep) | notice |

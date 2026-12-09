@@ -19,6 +19,10 @@
 #if !defined(_WIN32) && !defined(_POSIX_C_SOURCE)
 #define _POSIX_C_SOURCE 200809L
 #endif
+#if defined(_WIN32)
+#include <winsock2.h>                  /* before qa.h, which includes windows.h */
+#include <ws2tcpip.h>
+#endif
 #include "qa.h"
 #include "bbf/bbf_api.h"
 #include "bbf/bbf_app.h"

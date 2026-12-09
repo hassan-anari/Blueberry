@@ -112,6 +112,13 @@ json.dump({"verdict": verdict, "criteria": crit, "qa_suite_summary": res["summar
            "negative_control_delta": negres}, open(os.path.join(out, "qa_gate.json"), "w"), indent=1)
 for x in crit:
     print(f"{x['result']:5} {x['criterion']}: {x['detail']}")
-    print(f"::notice title=QA gate {x['result']} {x['criterion'][:60]}::{x['detail'][:900]}")
+# annotations (GitHub keeps at most 10 notices per step): one summary, the N1 / N2 / negative-control details, failures
+notes = [("QA gate " + ("PASS" if all(x["result"] == "PASS" for x in crit) else "FAIL"),
+          " | ".join(f"{x['result']} {x['criterion']}" for x in crit))]
+for x in crit:
+    if x["criterion"].startswith(("N1", "N2", "negative", "memory", "R1")) or x["result"] != "PASS":
+        notes.append((f"{x['result']} {x['criterion'][:50]}", x["detail"]))
+for t, d in notes[:10]:
+    print(f"::notice title={t}::{d[:1800]}")
 print("QA GATE", verdict)
 sys.exit(0 if verdict == "PASS" else 1)

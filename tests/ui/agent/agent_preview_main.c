@@ -41,15 +41,23 @@ static void state_check(int ok, int index, const char *what) {
     fprintf(stderr, "agent preview state %s #%d: FAIL %s\n", k_tags[g_kind[index]], index, what);
 }
 
-static void drain(bb_shell *sh, int n) { int i; (void)sh; for (i = 0; i < n; i++) { bb_agent_tick(bb_shell_agent_model(sh), (double)i); } }
+/* One virtual monotonic clock for every tick the harness makes, far ahead of the shell's own frame clock
+ * (cui_time): a Retry-After set here is still pending when the screenshot frame is drawn, and time never runs
+ * backwards between harness ticks. */
+static double g_clock = 1.0e6;
+static double clk(void) { g_clock += 1.0; return g_clock; }
+
+static void drain(bb_shell *sh, int n) { int i; for (i = 0; i < n; i++) bb_agent_tick(bb_shell_agent_model(sh), clk()); }
 
 static void run_to_end(bb_shell *sh) {
     int i;
     bb_agent *m = bb_shell_agent_model(sh);
+    int seen = 0;   /* the run of THIS send must have started: a previous run's TERMINAL phase is not the end */
     for (i = 0; i < 400; i++) {
         fx_advance(g_s, 1);
-        bb_agent_tick(m, 1000.0 + i);
-        if (!bb_agent_busy(m) && bb_agent_stream_phase(m) == BB_AGS_TERMINAL) break;
+        bb_agent_tick(m, clk());
+        if (bb_agent_busy(m)) seen = 1;
+        if (seen && i >= 3 && !bb_agent_busy(m) && bb_agent_stream_phase(m) == BB_AGS_TERMINAL) break;
     }
     drain(sh, 6);
 }
@@ -70,7 +78,7 @@ static void reset_composer(bb_shell *sh) {
     bb_agent *m = bb_shell_agent_model(sh);
     while (bb_agent_attach_count(m) > 0) bb_agent_attach_remove(m, 0);
     bb_agent_draft(m)[0] = 0;
-    if (bb_agent_retry_at(m) > 0) bb_agent_tick(m, bb_agent_retry_at(m) + 1.0);   /* an earlier OV-07 Retry-After has elapsed */
+    if (bb_agent_retry_at(m) > 0) { g_clock = bb_agent_retry_at(m) + 1.0; bb_agent_tick(m, clk()); }   /* an earlier OV-07 Retry-After has elapsed */
 }
 
 static void close_dialogs(bb_shell *sh) { bb_agent_proposal_close(bb_shell_agent_model(sh)); }
@@ -108,7 +116,7 @@ static void prepare(bb_shell *sh, int index, void *user) {
             bb_agent_new_chat(m);
             drain(sh, 2);
             send(sh, FX_SCRIPT_RICH, "Draft three captions for the winter menu");
-            { int i; for (i = 0; i < 8; i++) { fx_advance(g_s, 1); bb_agent_tick(m, 2000.0 + i); } }
+            { int i; for (i = 0; i < 8; i++) { fx_advance(g_s, 1); bb_agent_tick(m, clk()); } }
             break;
         case ST_STALE: {
             const bb_ag_message *msg;
@@ -144,18 +152,22 @@ static void prepare(bb_shell *sh, int index, void *user) {
         case ST_RATE:
             fx_fail_next_send(g_s, "rate_limited", 429, 42);
             send(sh, FX_SCRIPT_SHORT, "One more idea, please");
-            state_check(bb_agent_retry_at(m) > 0, index, "Retry-After not recorded");
+            state_check(bb_agent_retry_at(m) > 0 && bb_agent_notice(m, NULL) == BB_AGN_RATE_LIMITED, index, "rate_limited notice / Retry-After not shown");
             break;
         case ST_UNKNOWN: send(sh, FX_SCRIPT_UNKNOWN, "Publish the reel now"); run_to_end(sh);
+            state_check(bb_agent_run(m)->state == BB_AGRUN_UNKNOWN, index, "run did not end unknown");
             state_check(!bb_agent_retry_allowed(m), index, "unknown run offers Retry");
             break;
-        case ST_FAILED: send(sh, FX_SCRIPT_FAIL_PARTIAL, "Plan the whole quarter"); run_to_end(sh); break;
+        case ST_FAILED: send(sh, FX_SCRIPT_FAIL_PARTIAL, "Plan the whole quarter"); run_to_end(sh);
+            state_check(bb_agent_run(m)->state == BB_AGRUN_FAILED && bb_agent_run(m)->partial, index, "run did not end failed/partial");
+            break;
         case ST_BLOCKS: send(sh, FX_SCRIPT_UNKNOWN_BLOCKS, "Show the chart"); run_to_end(sh); break;
         case ST_STOPPED:
             send(sh, FX_SCRIPT_SLOW, "\xD9\x85\xD8\xAA\xD9\x86 \xD8\xB7\xD9\x88\xD9\x84\xD8\xA7\xD9\x86\xDB\x8C");
-            { int i; for (i = 0; i < 6; i++) { fx_advance(g_s, 1); bb_agent_tick(m, 3000.0 + i); } }
+            { int i; for (i = 0; i < 6; i++) { fx_advance(g_s, 1); bb_agent_tick(m, clk()); } }
             bb_agent_cancel(m);
             run_to_end(sh);
+            state_check(bb_agent_run(m)->state == BB_AGRUN_CANCELLED, index, "run did not end cancelled");
             break;
         default: break;
     }

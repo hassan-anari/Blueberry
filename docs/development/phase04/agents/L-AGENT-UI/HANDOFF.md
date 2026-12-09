@@ -4,7 +4,7 @@
 |---|---|
 | Task | PH04-L01 Phase 04 native Agent chat UI (L-AGENT-UI) |
 | Branch / PR | `phase04/agent-ui`, Draft PR → `phase03/native-ui` |
-| UI foundation base | `bf29a61b26b8382c7ac45ebc34ddfe8ac78dc98f` (PR #33, PH03-B02). **Targeted final acceptance PENDING** — this work depends on it; no combined final acceptance is claimed until it resolves. |
+| UI foundation base | `bf29a61b26b8382c7ac45ebc34ddfe8ac78dc98f` (PR #33, PH03-B02). **Accepted**: independent final QA PR #47 `d01dc3c5ddc2a4efdd726dd6f9f743d4b34f1a8d` — GO (2026-12-09). This is component acceptance of the shell only; **no combined product acceptance** of shell + Agent UI + backend is claimed. |
 | Accepted main baseline | `001b5419ecad1b202c7d56b09a9263e18f31ed44` |
 | Agent backend (contract consumer side) | PR #42 `10b923187588d2fb2f83e3db24bdaf9d96291f58`, executable `009847685aaf7fbdeceaa71fce916d7d0062a7cc`, independent final acceptance PR #45 `c2405697fab6efe2227c4bbdbd1299693cdc115b` (FINAL-DELTA-VERDICT GO) |
 | Contract | `contracts/v1` 1.0.0 (+P-1/P-2) **unchanged**; CP-K1…CP-K8 **not applied** |

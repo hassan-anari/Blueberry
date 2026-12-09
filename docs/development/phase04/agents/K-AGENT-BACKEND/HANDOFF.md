@@ -54,6 +54,16 @@ Local note: the first runs on the network workspace filesystem were I/O-bound (3
 tests timed out waiting for a worker that was still importing; the same tree on local disk passes all of them. CI on
 the exact candidate is the authority (PR description).
 
+### CI on the exact candidate `3c7680929b49023392cbe66b60d0636b7ab5f105` (all success, head SHA verified via API)
+| Workflow | Runs | Result |
+|---|---|---|
+| server-ci | 48264192748 (workflow_dispatch, branch head), 48264182482 (pull_request) | test **259 passed, 2 skipped** (x86_64, PostgreSQL 17 / Redis 7.4 / SeaweedFS 4.57 TLS); contract delta guard: baseline `001b5419ecad` + approved P-1/P-2 (10 files); route matrix 60 ops = 38 P03 + 20 P04 + 2 P04 partial, 0 future, 0 problems; compose build + smoke success |
+| qa-phase03-backend-validation | 48264202681 (dispatch), 48264182458 (pull_request) | **50 passed**, `xfail_strict=true`, no xfail/xpass |
+| contracts-v1 | 48264197761 (dispatch), 48264182476 (pull_request), 48264171140 (push) | 3919 assertions passed, 0 failed, 13 checks (incl. native ABI) |
+
+PR #42 now gets `pull_request` runs again (the K01 textual conflict with `phase03/backend` is resolved by the merge).
+Commits after the candidate are documentation-only and `[skip ci]`.
+
 ### Remaining obligations (unchanged unless stated)
 * Independent Phase 04 backend acceptance of PR #42 at the candidate, incl. the `on_exhausted` hook in `jobs.py`
   (a Phase 03 file; additive, no Phase 03 kind uses it).

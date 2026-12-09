@@ -42,9 +42,11 @@ bb_target_defaults(bb_ui_core)
 # L-AGENT-UI (Phase 04, PH04-L01): portable Agent client model (contract JSON, run stream procedure, JCS digests,
 # downloads, consent). No third-party code: builds in every configuration (stubs included). Requests go through a
 # bb_agent_transport of the bbf_api shape (product: bbf_api once the composition binds it, IR-L-01).
-add_library(bb_agent STATIC agent/bb_agent.c agent/bb_agent_model.c agent/bb_agent_jcs.c)
-target_include_directories(bb_agent PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/agent PRIVATE ${CMAKE_SOURCE_DIR}/src/net)
-target_link_libraries(bb_agent PUBLIC bbf_api bbf_core bbf_platform)
+# PH04-AB-M1: + the desktop half of the Agent Capability Bridge (catalogue, local actions, ledger, guidance).
+# IR-L-03 resolved: the strict JSON reader is consumed through the documented internal target bbf_json_internal.
+add_library(bb_agent STATIC agent/bb_agent.c agent/bb_agent_model.c agent/bb_agent_jcs.c agent/bb_bridge.c)
+target_include_directories(bb_agent PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/agent)
+target_link_libraries(bb_agent PUBLIC bbf_api bbf_json_internal bbf_core bbf_platform)
 if(NOT WIN32)
   target_link_libraries(bb_agent PUBLIC m)
 endif()

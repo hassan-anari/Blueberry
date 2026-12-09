@@ -66,6 +66,11 @@ if(WIN32)
   target_link_libraries(bbf_api PUBLIC advapi32)
 endif()
 bb_target_defaults(bbf_api)
+# IR-L-03 (PH04-AB-M1): the strict JSON reader src/net/bbf_json.h (compiled into bbf_api) is a documented INTERNAL
+# library header for in-tree consumers (Agent UI/bridge). Not installed, not public ABI; its owner stays A-CORE.
+add_library(bbf_json_internal INTERFACE)
+target_include_directories(bbf_json_internal INTERFACE ${CMAKE_SOURCE_DIR}/src/net)
+target_link_libraries(bbf_json_internal INTERFACE bbf_api)
 
 # ---------------------------------------------------------------- owner workstreams (each directory owned by its role)
 add_subdirectory(src/ui)         # B-UI      -> bb_ui

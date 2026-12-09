@@ -164,7 +164,7 @@ static int e_run(bbf_module_inst *m, const char *request_json, const char *const
     cJSON *req = NULL;
     if (rlen > BBS_MAX_REQUEST_BYTES) { bbs_err(err, errcap, "request larger than %u bytes", BBS_MAX_REQUEST_BYTES); status = BBF_E_UNSUPPORTED; goto out; }
     if (!bbs_utf8_valid(request_json)) { bbs_err(err, errcap, "request is not valid UTF-8"); status = BBF_E_FORMAT; goto out; }
-    req = cJSON_ParseWithLengthOpts(request_json, rlen, NULL, 1);
+    req = cJSON_ParseWithOpts(request_json, NULL, 1);   /* whole string, nothing after the value */
     if (!req) { bbs_err(err, errcap, "request is not well-formed JSON"); status = BBF_E_FORMAT; goto out; }
     /* envelope */
     char verr[400] = "";

@@ -1,11 +1,12 @@
 /* Data-package resources of subtitle@1: font and template lookup (I-SUBTITLE, PH06-I01).
  *
  * Fonts and templates are separately versioned DATA packages (F11), never part of the engine package. The module ABI
- * gives a module only host->path(BBF_ROOT_PACKAGES), so lookup uses the installed layout <packages>/<id>/<version>/
- * (INTERFACE_REQUIREMENTS IR-04 proposes a host resolver for active data packages):
- *   fonts      <packages>/font.base/1.0.0/fonts/                         exact pin BBS_FONT_PACKAGE_VERSION
- *   templates  <packages>/<template_id>/<template_version>/template.json  one package per template version, or
- *              <packages>/bb.tpl.core/<v>/templates/<template_id>/<template_version>/template.json (pack)
+ * gives a module only host->path(BBF_ROOT_PACKAGES), so lookup uses the package manager's installed layout
+ * <packages>/store/<id>/<version>/ (src/packages/pkg_registry.c; INTERFACE_REQUIREMENTS IR-04 proposes a host
+ * resolver for active data packages):
+ *   fonts      store/font.base/1.0.0/fonts/                               exact pin BBS_FONT_PACKAGE_VERSION
+ *   templates  store/<template_id>/<template_version>/template.json       one package per template version, or
+ *              store/bb.tpl.core/<v>/templates/<template_id>/<template_version>/template.json (pack)
  * A template is used only when SHA-256(template.json bytes) equals StyleRef.template_sha256 (immutable version pin). */
 #include "bbs_internal.h"
 #include "bbs_sha256.h"
@@ -16,7 +17,8 @@
 int bbs_font_dirs(bbf_module_inst *m, char (*dirs)[1100], int cap) {
     int n = 0; char p[1100], q[1100];
     if (m->packages_root[0] && n < cap) {
-        bbs_join(p, sizeof p, m->packages_root, BBS_FONT_PACKAGE);
+        char st[1100]; bbs_join(st, sizeof st, m->packages_root, "store");
+        bbs_join(p, sizeof p, st, BBS_FONT_PACKAGE);
         bbs_join(q, sizeof q, p, BBS_FONT_PACKAGE_VERSION);
         bbs_join(p, sizeof p, q, "fonts");
         if (bbs_is_dir(p)) snprintf(dirs[n++], 1100, "%s", p);
@@ -39,10 +41,11 @@ int bbs_find_template(bbf_module_inst *m, const char *id, const char *version, c
                       char *err, size_t cap) {
     *json = NULL; int mismatch = 0;
     if (!m->packages_root[0]) return 0;
-    char a[1100], b[1100], f[1100];
-    bbs_join(a, sizeof a, m->packages_root, id); bbs_join(b, sizeof b, a, version); bbs_join(f, sizeof f, b, "template.json");
+    char a[1100], b[1100], f[1100], st[1100];
+    bbs_join(st, sizeof st, m->packages_root, "store");
+    bbs_join(a, sizeof a, st, id); bbs_join(b, sizeof b, a, version); bbs_join(f, sizeof f, b, "template.json");
     if (try_template(f, sha, json, &mismatch)) { snprintf(dir, dcap, "%s", b); return 1; }
-    bbs_join(a, sizeof a, m->packages_root, BBS_TEMPLATE_PACK);
+    bbs_join(a, sizeof a, st, BBS_TEMPLATE_PACK);
     char (*vers)[256] = (char (*)[256])calloc(64, 256);
     if (!vers) return 0;
     int nv = bbs_list_dir(a, vers, 64);

@@ -40,6 +40,7 @@ typedef struct bbsc_style {
     int weight;                       /* 100..900 */
     float font_size_px;
     bbsc_color fill;
+    /* optional Style members, tri-state: 1 = value given, -1 = explicitly null (none), 0 = absent (template default) */
     int has_outline; bbsc_color outline; float outline_px;
     int has_shadow; bbsc_color shadow; float shadow_dx, shadow_dy, shadow_blur;
     int has_background; bbsc_color background;

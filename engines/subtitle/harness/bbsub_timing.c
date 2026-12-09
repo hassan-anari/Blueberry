@@ -25,10 +25,13 @@ static int dscene_open(const bbsub_env *e, const cJSON *doc, int W, int H, const
     const cJSON *s = G(doc, "style"), *x;
     snprintf(d->st.font_family, sizeof d->st.font_family, "%s", GS(s, "font_family")); d->st.weight = (int)GN(s, "weight"); d->st.font_size_px = (float)GN(s, "font_size_px");
     d->st.fill = col(GS(s, "fill"));
-    if ((x = G(s, "outline")) && cJSON_IsObject(x)) { d->st.has_outline = 1; d->st.outline = col(GS(x, "color")); d->st.outline_px = (float)GN(x, "width_px"); }
-    if ((x = G(s, "shadow")) && cJSON_IsObject(x)) { d->st.has_shadow = 1; d->st.shadow = col(GS(x, "color")); d->st.shadow_dx = (float)GN(x, "dx"); d->st.shadow_dy = (float)GN(x, "dy"); d->st.shadow_blur = (float)GN(x, "blur"); }
-    if ((x = G(s, "background")) && cJSON_IsString(x)) { d->st.has_background = 1; d->st.background = col(x->valuestring); }
-    if ((x = G(s, "highlight")) && cJSON_IsString(x)) { d->st.has_highlight = 1; d->st.highlight = col(x->valuestring); }
+    const cJSON *ol = G(s, "outline"), *sh = G(s, "shadow"), *bg = G(s, "background"), *hl = G(s, "highlight");
+    d->st.has_outline = !ol ? 0 : cJSON_IsNull(ol) ? -1 : 1; d->st.has_shadow = !sh ? 0 : cJSON_IsNull(sh) ? -1 : 1;
+    d->st.has_background = !bg ? 0 : cJSON_IsNull(bg) ? -1 : 1; d->st.has_highlight = !hl ? 0 : cJSON_IsNull(hl) ? -1 : 1;
+    if (d->st.has_outline > 0) { d->st.outline = col(GS(ol, "color")); d->st.outline_px = (float)GN(ol, "width_px"); }
+    if (d->st.has_shadow > 0) { d->st.shadow = col(GS(sh, "color")); d->st.shadow_dx = (float)GN(sh, "dx"); d->st.shadow_dy = (float)GN(sh, "dy"); d->st.shadow_blur = (float)GN(sh, "blur"); }
+    if (d->st.has_background > 0) d->st.background = col(bg->valuestring);
+    if (d->st.has_highlight > 0) d->st.highlight = col(hl->valuestring);
     const char *a = GS(s, "anchor");
     d->st.anchor = !strcmp(a, "center") ? BBSC_ANCHOR_CENTER : !strcmp(a, "top_center") ? BBSC_ANCHOR_TOP_CENTER : !strcmp(a, "custom") ? BBSC_ANCHOR_CUSTOM : BBSC_ANCHOR_BOTTOM_CENTER;
     if ((x = G(s, "position")) && cJSON_IsObject(x)) { d->st.pos_x = (float)GN(x, "x"); d->st.pos_y = (float)GN(x, "y"); }
@@ -210,6 +213,14 @@ int bbsub_visual(const bbsub_env *e, bbsub_suite *S) {
         for (int i = 0; i < NSH; i++) {
             char pth[1300], dd[1100], fn[200]; bbsub_join(dd, sizeof dd, e->out, "compose"); snprintf(fn, sizeof fn, "doc_%s.json", shots[i].doc); bbsub_join(pth, sizeof pth, dd, fn);
             cJSON *doc = bbsub_load_json(pth); char *tj = shots[i].tpl_id ? tpl(e, shots[i].tpl_id, shots[i].tpl_ver) : NULL;
+            if (doc && tj) {   /* template shots: outline/shadow/background left to the template (Style members absent) */
+                cJSON *sty = (cJSON *)G(doc, "style");
+                cJSON_DeleteItemFromObjectCaseSensitive(sty, "outline"); cJSON_DeleteItemFromObjectCaseSensitive(sty, "shadow"); cJSON_DeleteItemFromObjectCaseSensitive(sty, "background");
+            }
+            if (doc && orient) {   /* landscape frames come from a landscape document (media 1920x1080, 48 px type) */
+                cJSON *md = (cJSON *)G(doc, "media"); cJSON_ReplaceItemInObjectCaseSensitive(md, "width", cJSON_CreateNumber(1920)); cJSON_ReplaceItemInObjectCaseSensitive(md, "height", cJSON_CreateNumber(1080));
+                cJSON_ReplaceItemInObjectCaseSensitive((cJSON *)G(doc, "style"), "font_size_px", cJSON_CreateNumber(48));
+            }
             const cJSON *cue = doc ? cJSON_GetArrayItem(G(doc, "cues"), shots[i].cue) : NULL;
             dscene ds; bbsc_err err; bbsc_scene *s = NULL; int rc = -1;
             if (cue && !(rc = dscene_open(e, doc, W, H, tj, shots[i].params, &ds, &s, &err))) {

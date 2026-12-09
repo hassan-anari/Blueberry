@@ -23,11 +23,18 @@ static int scene_from_doc(const cJSON *doc, scene_in *si, char *err, size_t cap)
     snprintf(st->font_family, sizeof st->font_family, "%s", cJSON_GetObjectItemCaseSensitive(s, "font_family")->valuestring);
     st->font_size_px = (float)num(s, "font_size_px"); st->weight = (int)num(s, "weight");
     st->fill = parse_color(cJSON_GetObjectItemCaseSensitive(s, "fill")->valuestring);
-    if ((x = opt(s, "outline"))) { st->has_outline = 1; st->outline = parse_color(cJSON_GetObjectItemCaseSensitive(x, "color")->valuestring); st->outline_px = (float)num(x, "width_px"); }
-    if ((x = opt(s, "shadow"))) { st->has_shadow = 1; st->shadow = parse_color(cJSON_GetObjectItemCaseSensitive(x, "color")->valuestring);
-        st->shadow_dx = (float)num(x, "dx"); st->shadow_dy = (float)num(x, "dy"); st->shadow_blur = (float)num(x, "blur"); }
-    if ((x = opt(s, "background"))) { st->has_background = 1; st->background = parse_color(x->valuestring); }
-    if ((x = opt(s, "highlight"))) { st->has_highlight = 1; st->highlight = parse_color(x->valuestring); }
+    /* optional members: absent = template default (0), null = none (-1), value = override (1) */
+    const cJSON *ol = cJSON_GetObjectItemCaseSensitive(s, "outline"), *sh = cJSON_GetObjectItemCaseSensitive(s, "shadow");
+    const cJSON *bg = cJSON_GetObjectItemCaseSensitive(s, "background"), *hl = cJSON_GetObjectItemCaseSensitive(s, "highlight");
+    st->has_outline = !ol ? 0 : cJSON_IsNull(ol) ? -1 : 1;
+    st->has_shadow = !sh ? 0 : cJSON_IsNull(sh) ? -1 : 1;
+    st->has_background = !bg ? 0 : cJSON_IsNull(bg) ? -1 : 1;
+    st->has_highlight = !hl ? 0 : cJSON_IsNull(hl) ? -1 : 1;
+    if (st->has_outline > 0) { st->outline = parse_color(cJSON_GetObjectItemCaseSensitive(ol, "color")->valuestring); st->outline_px = (float)num(ol, "width_px"); }
+    if (st->has_shadow > 0) { st->shadow = parse_color(cJSON_GetObjectItemCaseSensitive(sh, "color")->valuestring);
+        st->shadow_dx = (float)num(sh, "dx"); st->shadow_dy = (float)num(sh, "dy"); st->shadow_blur = (float)num(sh, "blur"); }
+    if (st->has_background > 0) st->background = parse_color(bg->valuestring);
+    if (st->has_highlight > 0) st->highlight = parse_color(hl->valuestring);
     const char *a = cJSON_GetObjectItemCaseSensitive(s, "anchor")->valuestring;
     st->anchor = !strcmp(a, "center") ? BBSC_ANCHOR_CENTER : !strcmp(a, "top_center") ? BBSC_ANCHOR_TOP_CENTER : !strcmp(a, "custom") ? BBSC_ANCHOR_CUSTOM : BBSC_ANCHOR_BOTTOM_CENTER;
     if (st->anchor == BBSC_ANCHOR_CUSTOM) {

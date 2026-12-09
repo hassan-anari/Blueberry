@@ -466,11 +466,12 @@ static void diag2(const char *pk, char *cls, size_t ccap, char *rtok, size_t tca
 
 static void t_random_kill(void) {
 #if BB_N13_SQLITE
-    char pk[800], cls[64], tok[200], rtok[200];
+    char prof[700], pk[800], cls[64], tok[200], rtok[200];
     ent orig[8], now[16];
     int no, it, outcomes[6] = {0}, kills = 0;
     double t0, full_ms;
-    snprintf(pk, sizeof pk, "%s/kill/packages", g_base);
+    snprintf(prof, sizeof prof, "%s/kill", g_base);
+    snprintf(pk, sizeof pk, "%s/packages", prof);
     /* calibrate: how long one confirmed set-aside takes on this machine */
     QA_CHECK(mk_big_prototype(pk) == 0);
     no = scan(pk, orig, 8);
@@ -499,9 +500,11 @@ static void t_random_kill(void) {
             bbf_error e;
             char *rep = NULL;
             int rr;
-            /* never a fresh registry over an unfinished recovery */
+            /* never a fresh registry over an unfinished recovery. fx_open() takes the PROFILE root and derives
+             * <root>/packages itself (tests/packages/pkg_fixture.c); passing pk opened <pk>/packages instead
+             * (harness defect fixed in PH03-E03-DELTA-CONT: a nested registry, a spurious open and file count). */
             {
-                bbf_pkgmgr *pm = fx_open(pk, &e);
+                bbf_pkgmgr *pm = fx_open(prof, &e);
                 QA_CHECK(pm == NULL);
                 if (pm) bbf_pkg_close(pm);
             }

@@ -10,6 +10,29 @@ Draft review PR → `phase03/native-activation`. Not for merge. QA-owned paths o
 | PR #38 host side (`phase03/native-activation`) | `d51d40678588b7217ae3ebf0052e5f6474fe14e8` |
 | Tested executable revision | `95881828067dd8de7ecd7821e0560393631023aa` (d51d406 differs only in NATIVE_ACTIVATION.md) |
 
+## PH03-E03-DELTA — delta acceptance state (IN PROGRESS, supersedes the status line below for the remediated heads)
+
+| Item | SHA / id |
+|---|---|
+| Original reviewed candidate | `d51d40678588b7217ae3ebf0052e5f6474fe14e8` |
+| Remediated implementation HEAD (PR #38) | `4c3675b9c203077a205ff5ee48be000041bea686` (`3e276f2..4c3675b`: CI workflow + 2 docs only, see REVIEW Δ) |
+| Tested executable revision | `3e276f2e36bb59652bd4e40e760a5d04d23d0795` |
+| QA checkpoint recovered | `ff877c7` (delta hook, strict copy generator, `delta/qa_e03_delta.c` D1–D4) |
+| Author evidence claimed | remediation 48256832516, heavy 48255454020, artifact 16261256996, exe SHA-256 `8a59cae4…06301d6f` |
+
+Recovered state (2026-12-09):
+* Delta harness: `qa_delta_hook.cmake` = original suites unchanged (label `qa_native`) + QA-generated strict copy
+  (`qa_native_strict`, `QA_KNOWN` → strict assertion, generated in the build tree) + D1–D4 (`qa_native_delta`).
+* Preliminary local Linux aarch64 run (development aid, NOT Windows acceptance): 922 passed / 12 failed; D1 4 processes,
+  0 refusals, final rev 178, 440 live peeks 0 errors; D2 804 opens 0 refused 0 BUSY; D3 refused unchanged; D4 24 OS kills
+  (18 before marker, 6 interrupted: 3 complete + 3 rollback resumed).
+* QA harness defect (QA-owned, D4): `fx_open(pk, …)` passed the packages dir; `fx_open` takes the profile root and
+  appends `/packages` (tests/packages/pkg_fixture.c L231) → nested `packages/packages/` registry, a spurious successful
+  open and a wrong file count (6 interrupted iterations × 2 checks = the 12 failures). Caller corrected to the profile
+  root; assertions unchanged.
+* Next: re-run locally, then the Windows x64 delta workflow on the exact executable revision `3e276f2` with this QA tree
+  overlaid; Storage combined probe (`aa6727f` + `3e276f2`, isolated, never pushed to an implementation branch).
+
 Status: **FINAL-QA-VERDICT delivered** — see [REVIEW.md](REVIEW.md).
 1. PR #35 package side: GO (conditional) · 2. PR #38 host side: GO (conditional) · 3. N-12 acceptance: NO-GO
 (QA-N12-1/2 Medium, -3 Low) · 4. N-13 recovery: NO-GO conditional (QA-N13-1/2 Medium, -3/-4 Low/Medium) ·

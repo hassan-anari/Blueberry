@@ -1,0 +1,215 @@
+{
+ "_note": "Shared fixtures for independent Media/ASR/Subtitle/Render/Director engine development; validated by tools/contracts/validate.py (schema, semantic and cross-document rules).",
+ "fixtures": [
+  {
+   "file": "media-iphone-vfr-rotated.json",
+   "schema": "native/media.v1.json#/$defs/MediaInfo",
+   "valid": true,
+   "semantic": "MediaInfo"
+  },
+  {
+   "file": "media-cfr-ntsc.json",
+   "schema": "native/media.v1.json#/$defs/MediaInfo",
+   "valid": true,
+   "semantic": "MediaInfo"
+  },
+  {
+   "file": "media-rotation-not-applied.json",
+   "schema": "native/media.v1.json#/$defs/MediaInfo",
+   "valid": false,
+   "semantic": "MediaInfo",
+   "why": "display size must reflect rotation"
+  },
+  {
+   "file": "media-zero-denominator.json",
+   "schema": "native/media.v1.json#/$defs/MediaInfo",
+   "valid": false,
+   "why": "den > 0"
+  },
+  {
+   "file": "media-vfr-with-frame-rate.json",
+   "schema": "native/media.v1.json#/$defs/MediaInfo",
+   "valid": false,
+   "semantic": "MediaInfo",
+   "why": "frame_rate null exactly when vfr"
+  },
+  {
+   "file": "frame-desc-nv12.json",
+   "schema": "native/media.v1.json#/$defs/FrameDesc",
+   "valid": true
+  },
+  {
+   "file": "transcript-fa.json",
+   "schema": "native/transcript.v1.json#/$defs/Transcript",
+   "valid": true,
+   "semantic": "Transcript"
+  },
+  {
+   "file": "transcript-word-ends-before-start.json",
+   "schema": "native/transcript.v1.json#/$defs/Transcript",
+   "valid": false,
+   "semantic": "Transcript",
+   "why": "end >= start"
+  },
+  {
+   "file": "transcript-unknown-segment.json",
+   "schema": "native/transcript.v1.json#/$defs/Transcript",
+   "valid": false,
+   "semantic": "Transcript",
+   "why": "segment exists"
+  },
+  {
+   "file": "transcript-confidence-range.json",
+   "schema": "native/transcript.v1.json#/$defs/Transcript",
+   "valid": false,
+   "why": "0..1 or null (never synthesised)"
+  },
+  {
+   "file": "subtitle-fa.json",
+   "schema": "native/subtitle.v1.json#/$defs/SubtitleDocument",
+   "valid": true,
+   "semantic": "SubtitleDocument",
+   "cross": "subtitle_words_in_transcript"
+  },
+  {
+   "file": "subtitle-overlapping-cues.json",
+   "schema": "native/subtitle.v1.json#/$defs/SubtitleDocument",
+   "valid": false,
+   "semantic": "SubtitleDocument",
+   "why": "cues never overlap"
+  },
+  {
+   "file": "subtitle-unknown-word.json",
+   "schema": "native/subtitle.v1.json#/$defs/SubtitleDocument",
+   "valid": false,
+   "cross": "subtitle_words_in_transcript",
+   "why": "word ids come from the transcript"
+  },
+  {
+   "file": "subtitle-bad-color.json",
+   "schema": "native/subtitle.v1.json#/$defs/SubtitleDocument",
+   "valid": false,
+   "why": "#rrggbbaa"
+  },
+  {
+   "file": "render-request.json",
+   "schema": "native/render.v1.json#/$defs/RenderRequest",
+   "valid": true,
+   "cross": "render_refs"
+  },
+  {
+   "file": "render-silent-audio-drop.json",
+   "schema": "native/render.v1.json#/$defs/RenderRequest",
+   "valid": false,
+   "why": "audio omitted only explicitly"
+  },
+  {
+   "file": "render-output-path.json",
+   "schema": "native/render.v1.json#/$defs/RenderRequest",
+   "valid": false,
+   "why": "no paths in JSON"
+  },
+  {
+   "file": "render-result-ok.json",
+   "schema": "native/render.v1.json#/$defs/RenderResult",
+   "valid": true
+  },
+  {
+   "file": "render-result-cancelled.json",
+   "schema": "native/render.v1.json#/$defs/RenderResult",
+   "valid": true
+  },
+  {
+   "file": "render-result-success-without-output.json",
+   "schema": "native/render.v1.json#/$defs/RenderResult",
+   "valid": false,
+   "why": "success names its verified output"
+  },
+  {
+   "file": "director-scene-cafe.json",
+   "schema": "native/director.v1.json#/$defs/Scene",
+   "valid": true,
+   "semantic": "Scene"
+  },
+  {
+   "file": "director-absolute-asset-path.json",
+   "schema": "native/director.v1.json#/$defs/Scene",
+   "valid": false,
+   "why": "asset ids, never paths"
+  },
+  {
+   "file": "director-duplicate-id.json",
+   "schema": "native/director.v1.json#/$defs/Scene",
+   "valid": false,
+   "semantic": "Scene",
+   "why": "ids unique within the scene"
+  },
+  {
+   "file": "director-spike-free-text-id.json",
+   "schema": "native/director.v1.json#/$defs/Scene",
+   "valid": false,
+   "why": "canonical content UUID, spike ids not reused"
+  },
+  {
+   "file": "director-axis-convention.json",
+   "schema": "native/director.v1.json#/$defs/Scene",
+   "valid": false,
+   "why": "Z-up right-handed metres"
+  },
+  {
+   "file": "manifest-media.json",
+   "schema": "native/engine.v1.json#/$defs/EngineManifest",
+   "valid": true
+  },
+  {
+   "file": "manifest-asr.json",
+   "schema": "native/engine.v1.json#/$defs/EngineManifest",
+   "valid": true
+  },
+  {
+   "file": "manifest-subtitle.json",
+   "schema": "native/engine.v1.json#/$defs/EngineManifest",
+   "valid": true
+  },
+  {
+   "file": "manifest-render.json",
+   "schema": "native/engine.v1.json#/$defs/EngineManifest",
+   "valid": true
+  },
+  {
+   "file": "manifest-director.json",
+   "schema": "native/engine.v1.json#/$defs/EngineManifest",
+   "valid": true
+  },
+  {
+   "file": "manifest-module-abi-2.json",
+   "schema": "native/engine.v1.json#/$defs/EngineManifest",
+   "valid": false,
+   "why": "module ABI 1 only"
+  },
+  {
+   "file": "manifest-bad-capability-id.json",
+   "schema": "native/engine.v1.json#/$defs/EngineManifest",
+   "valid": false,
+   "why": "<name>@<major> lowercase"
+  },
+  {
+   "file": "engine-request-export.json",
+   "schema": "native/engine.v1.json#/$defs/EngineRequest",
+   "valid": true,
+   "cross": "engine_request_input"
+  },
+  {
+   "file": "engine-request-export-bad-input.json",
+   "schema": "native/engine.v1.json#/$defs/EngineRequest",
+   "valid": false,
+   "cross": "engine_request_input",
+   "why": "input validated against the operation schema"
+  },
+  {
+   "file": "engine-result-unsupported.json",
+   "schema": "native/engine.v1.json#/$defs/EngineResult",
+   "valid": true
+  }
+ ]
+}

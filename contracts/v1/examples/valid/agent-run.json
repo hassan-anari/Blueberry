@@ -1,0 +1,25 @@
+{
+ "id": "7e8f9a0b-1c2d-4e7f-9a8b-9c0d1e2f3a4b",
+ "conversation_id": "4b5c6d7e-8f9a-4b4c-8d5e-6f7a8b9c0d1e",
+ "branch_id": "5c6d7e8f-9a0b-4c5d-9e6f-7a8b9c0d1e2f",
+ "input_message_id": "6d7e8f9a-0b1c-4d6e-8f7a-8b9c0d1e2f3a",
+ "output_message_id": "6d7e8f9a-0b1c-4d6e-8f7a-8b9c0d1e2f3b",
+ "attempt_of": null,
+ "state": "completed",
+ "partial": false,
+ "last_event_seq": 57,
+ "model_route": {
+  "route_id": "dev-free-allowlist",
+  "config_version": "2026-12-08.1"
+ },
+ "usage": {
+  "input_tokens": 1840,
+  "output_tokens": 622,
+  "measured": true,
+  "cost_micro_usd": 0,
+  "cost_state": "zero"
+ },
+ "error": null,
+ "created_at": "2026-12-09T05:30:00Z",
+ "updated_at": "2026-12-09T06:00:00.250Z"
+}

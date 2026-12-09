@@ -1,0 +1,405 @@
+#!/usr/bin/env python3
+"""Blueberry contract v1 validator. Usage:
+    python tools/contracts/validate.py [--native-abi abi.json] [--report report.json]
+
+Checks (each prints PASS/FAIL with counts; exit status 1 on any failure):
+  schemas      every JSON Schema is valid 2020-12, every $ref resolves, primitives are defined only in common.v1.json
+  openapi      OpenAPI 3.1 document is valid; operation ids unique; mutations carry Idempotency-Key or If-Match;
+               every error response is application/problem+json
+  catalogue    error codes / native statuses / limits / role and merge tables agree with schemas and Phase 02 headers
+  local-compat SQLite migration constraints (ids, title/name lengths, idempotency key, outbox states) agree with schemas
+  examples     contracts/v1/examples: valid examples pass, invalid examples fail (schema or declared semantic rule)
+  states       state machines match schema enums, are well formed, and fixture sequences behave as declared
+  isolation    authorisation matrix fixtures against the reference oracle
+  sync         offline sync scenarios (ACK, idempotency, conflicts, merge, tombstones, reconcile) against the reference model
+  sse          SSE parsing, replay, duplicate/gap/malformed fixtures
+  native       native interchange fixtures, plus C-side enum tables when --native-abi is given
+These are contract validation tests only; they prove no production endpoint, client or engine exists."""
+import argparse
+import json
+import pathlib
+import re
+import sys
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+from contractlib import CONTRACT, OPENAPI, ROOT, SCHEMAS, Contract, load_json, semantic_errors, sha256_of  # noqa: E402
+from jsonschema import Draft202012Validator  # noqa: E402
+from openapi_spec_validator import validate as openapi_validate  # noqa: E402
+from openapi_spec_validator.readers import read_from_filename  # noqa: E402
+import refmodel  # noqa: E402
+
+RESULTS = []
+
+
+class Check:
+    def __init__(self, name):
+        self.name, self.passed, self.failures = name, 0, []
+
+    def ok(self, cond, msg):
+        if cond:
+            self.passed += 1
+        else:
+            self.failures.append(msg)
+        return cond
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, et, ev, tb):
+        if et is not None:
+            self.failures.append(f"exception: {et.__name__}: {ev}")
+        RESULTS.append(self)
+        status = "PASS" if not self.failures else "FAIL"
+        print(f"[{status}] {self.name}: {self.passed} assertions passed, {len(self.failures)} failed")
+        for f in self.failures[:40]:
+            print(f"        - {f}")
+        return True
+
+
+def walk_refs(node, path=""):
+    if isinstance(node, dict):
+        for k, v in node.items():
+            if k == "$ref" and isinstance(v, str):
+                yield path, v
+            else:
+                yield from walk_refs(v, f"{path}/{k}")
+    elif isinstance(node, list):
+        for i, v in enumerate(node):
+            yield from walk_refs(v, f"{path}/{i}")
+
+
+def enum_at(contract, target):
+    file, _, frag = target.partition("#")
+    node = contract.docs[(SCHEMAS / file).resolve().as_uri()]
+    for part in frag.strip("/").split("/"):
+        node = node[part]
+    return node["enum"] if "enum" in node else [node["const"]]
+
+
+def check_schemas(c):
+    with Check("schemas") as ck:
+        uuid_re = None
+        for uri, doc in c.docs.items():
+            name = uri.rsplit("/", 2)[-2:]
+            try:
+                Draft202012Validator.check_schema(doc)
+                ck.ok(True, "")
+            except Exception as e:  # noqa: BLE001
+                ck.ok(False, f"{name}: {e}")
+            ck.ok("x-contract" in doc and re.match(r"^\d+\.\d+\.\d+$", doc["x-contract"]["version"]), f"{name}: x-contract version")
+            resolver = c.registry.resolver(base_uri=uri)
+            for path, ref in walk_refs(doc):
+                try:
+                    resolver.lookup(ref)
+                    ck.ok(True, "")
+                except Exception:  # noqa: BLE001
+                    ck.ok(False, f"{name}{path}: unresolved $ref {ref}")
+            if uri.endswith("common.v1.json"):
+                uuid_re = doc["$defs"]["Uuid"]["pattern"]
+        for uri, doc in c.docs.items():
+            if uri.endswith("common.v1.json"):
+                continue
+            text = json.dumps(doc)
+            ck.ok(json.dumps(uuid_re)[1:-1] not in text, f"{uri}: redefines the Uuid pattern instead of $ref")
+            ck.ok('"format": "date-time"' not in text, f"{uri}: uses format date-time instead of UtcTimestamp")
+
+
+def check_openapi(c):
+    with Check("openapi") as ck:
+        doc, base = read_from_filename(str(OPENAPI))
+        try:
+            openapi_validate(doc, base_uri=base)
+            ck.ok(True, "")
+        except Exception as e:  # noqa: BLE001
+            ck.ok(False, f"openapi invalid: {str(e)[:400]}")
+        ck.ok(doc["openapi"].startswith("3.1"), "OpenAPI 3.1")
+        ids = []
+        exempt_idem = {"login", "refresh", "logout", "verifyEmail", "startRecovery", "completeRecovery", "changePassword",
+                       "syncReconcile", "revokeSession", "cancelAccountDeletion", "createDownloadIntent", "createArtifactDownloadIntent", "patchConversation", "patchMemory", "deleteMemory"}
+        for path, item in doc["paths"].items():
+            for method, op in item.items():
+                ids.append(op["operationId"])
+                params = [p["$ref"].split("/")[-1] if "$ref" in p else p["name"] for p in op.get("parameters", [])]
+                if method in ("post", "put", "patch", "delete") and op["operationId"] not in exempt_idem:
+                    ck.ok("IdempotencyKey" in params or "IfMatch" in params, f"{op['operationId']}: mutation without Idempotency-Key/If-Match")
+                if method in ("patch",) or (method == "delete" and path.startswith("/entities")):
+                    ck.ok("IfMatch" in params, f"{op['operationId']}: needs If-Match")
+                for name in re.findall(r"{([a-z_]+)}", path):
+                    declared = {doc["components"]["parameters"][p]["name"] if p in doc["components"]["parameters"] else p for p in params}
+                    ck.ok(name in declared, f"{op['operationId']}: path parameter {name} undeclared")
+                for status, resp in op["responses"].items():
+                    if status[0] in "45":
+                        r = doc["components"]["responses"][resp["$ref"].split("/")[-1]] if "$ref" in resp else resp
+                        ck.ok(list(r["content"]) == ["application/problem+json"], f"{op['operationId']} {status}: not problem+json")
+        ck.ok(len(ids) == len(set(ids)), "duplicate operationId")
+        for path, ref in walk_refs(doc):
+            if ref.startswith("../schemas/"):
+                file, _, frag = ref[len("../schemas/"):].partition("#")
+                try:
+                    c.registry.resolver(base_uri=(SCHEMAS / file).resolve().as_uri()).lookup(f"#{frag}")
+                    ck.ok(True, "")
+                except Exception:  # noqa: BLE001
+                    ck.ok(False, f"openapi{path}: unresolved {ref}")
+        ck.ok(doc["components"]["parameters"]["Limit"]["schema"]["maximum"] == refmodel.load_json(CONTRACT / "policy" / "limits.v1.json")["limits"]["page.limit_default"]["ceiling"], "page limit maximum equals limits ceiling")
+
+
+def check_catalogue(c):
+    with Check("catalogue") as ck:
+        errors = load_json(CONTRACT / "policy" / "errors.v1.json")["errors"]
+        codes = [e["code"] for e in errors]
+        ck.ok(codes == enum_at(c, "common.v1.json#/$defs/ErrorCode"), "errors.v1.json codes != Problem ErrorCode enum (order and content)")
+        core = (ROOT / "include" / "bbf" / "bbf_core.h").read_text()
+        native = set(re.findall(r"\b(BBF_(?:OK|CANCELLED|E_[A-Z_]+))\s*=", core))
+        for e in errors:
+            ck.ok(e["native"] in native, f"{e['code']}: native status {e['native']} not in bbf_core.h")
+            ck.ok(400 <= e["status"] <= 599, f"{e['code']}: status")
+            ck.ok(not (e["status"] == 404 and e["code"] != "not_found"), f"{e['code']}: 404 reserved for not_found")
+        limits = load_json(CONTRACT / "policy" / "limits.v1.json")["limits"]
+        for k, v in limits.items():
+            ck.ok(0 < v["default"] <= v["ceiling"], f"limit {k}: default must be in (0, ceiling]")
+        ck.ok(limits["agent.tool_calls_per_turn"]["default"] == 6, "BE-011 six tool calls per turn")
+        ck.ok(limits["agent.generating_runs_per_branch"]["ceiling"] == 1, "one generating run per branch")
+        kinds = enum_at(c, "common.v1.json#/$defs/EntityKind")
+        server = enum_at(c, "common.v1.json#/$defs/ServerEntityKind")
+        merge = load_json(CONTRACT / "policy" / "merge.v1.json")
+        ck.ok(not set(kinds) & set(server), "sync and server-only kinds overlap")
+        ck.ok(set(merge["independent_fields"]) == set(kinds) == set(merge["immutable_fields"]) == set(refmodel.DATA_DEF), "merge tables / DATA_DEF cover exactly EntityKind")
+        ck.ok(all(len(k) <= 31 for k in kinds), "entity kind longer than local pending_operation.entity (31)")
+        for kind, fields in merge["independent_fields"].items():
+            ck.ok(not set(fields) & set(merge["never_merged"].get(kind, [])) and not set(fields) & set(merge["immutable_fields"][kind]),
+                  f"{kind}: field both mergeable and never-merged/immutable")
+            props = c.docs[(SCHEMAS / "domain.v1.json").as_uri()]["$defs"][refmodel.DATA_DEF[kind]]["properties"]
+            for f in fields + merge["never_merged"].get(kind, []) + merge["immutable_fields"][kind]:
+                ck.ok(f[1:] in props, f"{kind}: merge table names unknown field {f}")
+        roles = load_json(CONTRACT / "policy" / "roles.v1.json")
+        ck.ok(list(roles["roles"]) == enum_at(c, "domain.v1.json#/$defs/Role"), "roles.v1.json roles != Role enum")
+        for r, acts in roles["roles"].items():
+            ck.ok(set(acts) <= set(roles["actions"]), f"role {r}: unknown action")
+        ck.ok(set(roles["roles"]["viewer"]) == {"read"}, "viewer is read-only")
+
+
+def check_local_compat(c):
+    with Check("local-compat") as ck:
+        mig = "".join((ROOT / "src" / "storage" / "migrations" / f).read_text() for f in ("m0001_identity.h", "m0002_operations.h"))
+        common = c.docs[(SCHEMAS / "common.v1.json").as_uri()]["$defs"]
+        ck.ok("length(id) = 36" in mig and common["Uuid"]["pattern"].count("[0-9a-f]") == 5, "local ids are 36-char canonical UUIDs")
+        ck.ok("length(title) BETWEEN 1 AND 500" in mig and common["Title"]["maxLength"] == 500 and common["Title"]["minLength"] == 1, "title 1..500")
+        ck.ok("length(name) BETWEEN 1 AND 200" in mig and common["Name"]["maxLength"] == 200, "name 1..200")
+        ck.ok("length(idempotency_key) BETWEEN 1 AND 191" in mig and "{1,191}" in common["IdempotencyKey"]["pattern"], "idempotency key 1..191")
+        ck.ok("locale IN ('fa','en')" in mig and common["Locale"]["enum"] == ["fa", "en"], "brand locale fa|en")
+        states = re.search(r"state IN \(([^)]*)\)", mig.split("CREATE TABLE pending_operation")[1]).group(1)
+        local_states = [s.strip().strip("'") for s in states.split(",")]
+        ck.ok(local_states == enum_at(c, "sync.v1.json#/$defs/OutboxState"), "outbox states differ from pending_operation CHECK")
+        ck.ok("acked_rev IS NULL OR acked_rev = entity_rev" in mig, "exact-ACK constraint present locally")
+        ck.ok("'draft'" in mig and "draft" in enum_at(c, "domain.v1.json#/$defs/ContentStage"), "Phase 02 default status 'draft' is a stage")
+        ck.ok("ref_kind IN ('transcript','template','export','publication','asset')" in mig, "content_ref kinds unchanged")
+        outbox_c = (ROOT / "src" / "storage" / "bb_stg_outbox.c").read_text()
+        ck.ok('"%s:%s:%s:%lld", kind, entity, entity_id' in outbox_c, "local idempotency key scheme kind:entity:id:rev")
+        sample = "content.update:content_item:9c8b7a6d-5e4f-4d3c-8b2a-1f0e9d8c7b6a:12"
+        ck.ok(re.fullmatch(common["IdempotencyKey"]["pattern"], sample) is not None, "local key accepted by API pattern")
+
+
+def check_examples(c):
+    with Check("examples") as ck:
+        idx = load_json(CONTRACT / "examples" / "index.json")["examples"]
+        files = {str(p.relative_to(CONTRACT / "examples")) for p in (CONTRACT / "examples").rglob("*.json") if p.name != "index.json"}
+        ck.ok(files == {e["file"] for e in idx}, "examples/index.json does not list exactly the example files")
+        nv = sum(e["valid"] for e in idx)
+        ck.ok(nv >= 30 and len(idx) - nv >= 25, "at least 30 valid and 25 invalid examples")
+        for e in idx:
+            doc = load_json(CONTRACT / "examples" / e["file"])
+            errs = [f"{'/'.join(map(str, x.absolute_path))}: {x.message[:120]}" for x in c.validator_for(e).iter_errors(doc)]
+            if not errs and e.get("semantic"):
+                errs = semantic_errors(e["semantic"], doc)
+            if e["valid"]:
+                ck.ok(not errs, f"{e['file']} should be valid: {errs[:3]}")
+            else:
+                ck.ok(bool(errs), f"{e['file']} should be invalid ({e.get('why')})")
+
+
+def check_states(c):
+    with Check("states") as ck:
+        sm = load_json(CONTRACT / "policy" / "state-machines.v1.json")["machines"]
+        for name, m in sm.items():
+            states = enum_at(c, m["schema_ref"]) if m.get("schema_ref") else m["states"]
+            used = {t["from"] for t in m["transitions"]} | {t["to"] for t in m["transitions"]} | set(m["initial"])
+            ck.ok(used <= set(states), f"{name}: transition uses unknown state {used - set(states)}")
+            reach, frontier = set(m["initial"]), list(m["initial"])
+            while frontier:
+                s = frontier.pop()
+                for t in m["transitions"]:
+                    if t["from"] == s and t["to"] not in reach:
+                        reach.add(t["to"])
+                        frontier.append(t["to"])
+            ck.ok(reach == set(states), f"{name}: unreachable states {set(states) - reach}")
+            for t in m["transitions"]:
+                ck.ok(t["from"] not in m["terminal"], f"{name}: terminal state {t['from']} has an outgoing transition")
+        fx = load_json(CONTRACT / "fixtures" / "state" / "sequences.json")["sequences"]
+        ck.ok(len(fx) >= 15, "at least 15 state sequences")
+        for s in fx:
+            m = sm[s["machine"]]
+            allowed = {(t["from"], t["to"]) for t in m["transitions"] if t.get("since_phase", 2) <= s.get("phase", 3)}
+            seq = s["states"]
+            valid = seq[0] in m["initial"] and all((a, b) in allowed for a, b in zip(seq, seq[1:]))
+            ck.ok(valid == s["valid"], f"state sequence {s['name']}: expected valid={s['valid']}")
+
+
+def check_isolation(c):
+    with Check("isolation") as ck:
+        fx = load_json(CONTRACT / "fixtures" / "isolation" / "matrix.json")
+        actors = fx["actors"]
+        ck.ok(len(fx["cases"]) >= 20, "at least 20 isolation cases")
+        for case in fx["cases"]:
+            got = refmodel.authorize(actors.get(case["actor"]), case["action"], fx["resources"][case["resource"]])
+            ck.ok(list(got) == [case["expect"]["status"], case["expect"]["code"]], f"{case['name']}: got {got}, expected {case['expect']}")
+        ck.ok(all(case["expect"]["status"] != 403 or fx["resources"][case["resource"]]["tenant_id"] in
+                  {m["tenant_id"] for m in actors[case["actor"]]["memberships"]} for case in fx["cases"]), "403 only for visible resources")
+
+
+def check_sync(c):
+    with Check("sync") as ck:
+        files = sorted((CONTRACT / "fixtures" / "sync").glob("*.json"))
+        ck.ok(len(files) >= 8, "at least 8 sync scenarios")
+        resp_v = c.ref_validator("sync.v1.json#/$defs/PushResponse")
+        req_v = c.ref_validator("sync.v1.json#/$defs/PushRequest")
+        for f in files:
+            sc = load_json(f)
+            srv = refmodel.SyncServer(c, retention_floor=sc.get("retention_floor", 0))
+            for ws, tenant in sc["links"].items():
+                srv.link(ws, tenant)
+            for i, step in enumerate(sc["steps"]):
+                actor = sc["actors"][step["actor"]]
+                tag = f"{f.name} step {i} ({step['do']})"
+                if step["do"] == "push":
+                    errs = [e.message for e in req_v.iter_errors(step["request"])] + semantic_errors("PushRequest", step["request"])
+                    ck.ok(not errs, f"{tag}: request invalid {errs[:2]}")
+                    out = srv.push(actor, step["request"])
+                    ck.ok(not list(resp_v.iter_errors(out)), f"{tag}: response does not match schema")
+                    for want, got, op in zip(step["expect"], out["results"], step["request"]["ops"]):
+                        for k, v in want.items():
+                            if k == "problem_code":
+                                ck.ok(got.get("problem", {}).get("code") == v, f"{tag}: op {op['seq']} problem {got.get('problem', {}).get('code')} != {v}")
+                            elif k == "merge_possible":
+                                ck.ok((got.get("merge") or {}).get("possible") == v, f"{tag}: op {op['seq']} merge possible != {v}")
+                            else:
+                                ck.ok(got.get(k) == v, f"{tag}: op {op['seq']} {k}={got.get(k)!r} expected {v!r}")
+                        if got["status"] == "accepted":
+                            ck.ok(got["acked_rev"] == op["entity_rev"] and got["acked_sha256"] == op["sha256"], f"{tag}: ACK not exact")
+                    ck.ok(len(out["results"]) == len(step["request"]["ops"]), f"{tag}: one result per op")
+                elif step["do"] == "changes":
+                    st, body = srv.changes(actor, step["workspace_id"], step.get("brand_id"), step.get("cursor"))
+                    ck.ok(st == step["expect"]["status"], f"{tag}: status {st}")
+                    if st == 200:
+                        got = [(e["kind"], e["id"], e["rev"], e["deleted_at"] is not None) for e in body["changes"]]
+                        ck.ok(got == [tuple(x) for x in step["expect"]["changes"]], f"{tag}: changes {got}")
+                        ck.ok(not list(c.ref_validator("sync.v1.json#/$defs/ChangesResponse").iter_errors(body)), f"{tag}: changes schema")
+                    else:
+                        ck.ok(body["code"] == step["expect"]["code"], f"{tag}: code {body['code']}")
+                elif step["do"] == "reconcile":
+                    out = srv.reconcile(actor, step["device_id"], step["keys"])
+                    ck.ok([r["state"] for r in out["results"]] == step["expect"], f"{tag}: reconcile {out}")
+                elif step["do"] == "link":
+                    ck.ok(list(srv.link(step["workspace_id"], step["tenant_id"])) == step["expect"], f"{tag}: link")
+
+
+def check_sse(c):
+    with Check("sse") as ck:
+        lim = refmodel.LIMITS
+        cases = load_json(CONTRACT / "fixtures" / "sse" / "cases.json")
+        ck.ok(len(cases["streams"]) >= 10, "at least 10 SSE stream cases")
+        for case in cases["streams"]:
+            raw = (CONTRACT / "fixtures" / "sse" / case["file"]).read_bytes()
+            for chunk in case.get("chunk_sizes", [len(raw) or 1, 1, 7]):
+                p = refmodel.SseParser(case.get("line_max", lim["sse.line_max_bytes"]), case.get("event_max", lim["sse.event_data_max_bytes"]))
+                for i in range(0, len(raw), chunk):
+                    p.feed(raw[i:i + chunk])
+                p.close()
+                cl = refmodel.SseClient(c, case["stream"], case["last_seq"])
+                if p.error:
+                    result = p.error
+                else:
+                    cl.consume(p.frames)
+                    result = cl.result
+                tag = f"{case['file']} chunk={chunk}"
+                ck.ok(result == case["expect"]["result"], f"{tag}: result {result} != {case['expect']['result']}")
+                if not p.error:
+                    ck.ok(cl.applied == case["expect"]["applied"], f"{tag}: applied {cl.applied}")
+                    ck.ok(cl.duplicates == case["expect"].get("duplicates", []), f"{tag}: duplicates {cl.duplicates}")
+                    ck.ok(p.comments == case["expect"].get("heartbeats", 0), f"{tag}: heartbeats {p.comments}")
+        for r in cases["replay"]:
+            log = refmodel.EventLog(r["first_retained"], r["last"])
+            mode, ids = log.replay_from(r["last_event_id"])
+            ck.ok(mode == r["expect"]["mode"] and (ids == r["expect"].get("ids", ids)), f"replay {r['name']}: {mode} {ids}")
+
+
+def check_native(c, abi_path):
+    with Check("native") as ck:
+        idx = load_json(CONTRACT / "fixtures" / "native" / "index.json")["fixtures"]
+        ck.ok(len(idx) >= 16, "at least 16 native fixtures")
+        for e in idx:
+            doc = load_json(CONTRACT / "fixtures" / "native" / e["file"])
+            errs = [f"{'/'.join(map(str, x.absolute_path))}: {x.message[:100]}" for x in c.ref_validator(e["schema"]).iter_errors(doc)]
+            if not errs and e.get("semantic"):
+                errs = semantic_errors(e["semantic"], doc)
+            if not errs and e.get("cross"):
+                errs = cross_native(e["cross"], doc)
+            ck.ok(bool(errs) != e["valid"], f"{e['file']}: expected valid={e['valid']} ({e.get('why', '')}) {errs[:2]}")
+        if abi_path:
+            abi = load_json(abi_path)
+            ck.ok(abi["pixel_formats"] == enum_at(c, "native/media.v1.json#/$defs/PixelFormat"), "C pixel formats != schema")
+            ck.ok(abi["sample_formats"] == enum_at(c, "native/media.v1.json#/$defs/SampleFormat"), "C sample formats != schema")
+            ck.ok(abi["outbox_states"] == enum_at(c, "sync.v1.json#/$defs/OutboxState"), "bbf_storage.h BBF_OP_* != OutboxState")
+            ck.ok(abi["uuid_buffer"] == 37, "UUID buffers are char[37]")
+            ck.ok(abi["contract_version"] == "1.3.0", "accepted Phase 02 contract unchanged (1.3.0)")
+            api = load_json(CONTRACT / "fixtures" / "native" / "manifest-media.json")
+            ck.ok(abi["api_contract"] == c.openapi["info"]["version"], "C API contract version != OpenAPI info.version")
+            manifests = [load_json(CONTRACT / "fixtures" / "native" / f) for f in ("manifest-media.json", "manifest-asr.json", "manifest-subtitle.json", "manifest-render.json", "manifest-director.json")]
+            provided = sorted(p["id"] for m in manifests for p in m["provides"])
+            ck.ok(provided == sorted(abi["capabilities"]), f"fixture manifests provide {provided}, header declares {abi['capabilities']}")
+            ck.ok(api["provides"][0]["id"] == "media@1", "media manifest")
+        else:
+            print("        (C ABI table comparison NOT RUN: pass --native-abi from tools/contracts/native_abi_test)")
+
+
+def cross_native(rule, doc):
+    """cross-document rules between native fixtures"""
+    nd = CONTRACT / "fixtures" / "native"
+    if rule == "subtitle_words_in_transcript":
+        tr = load_json(nd / "transcript-fa.json")
+        words = {w["id"] for w in tr["words"]}
+        if doc["transcript"]["sha256"] != sha256_of(tr):
+            return ["subtitle: transcript sha256 does not match the transcript fixture"]
+        return [f"subtitle: word {w['word_id']} not in transcript" for c in doc["cues"] for w in c["words"] if w["origin"] != "insert" and w["word_id"] not in words]
+    if rule == "render_refs":
+        sub = load_json(nd / "subtitle-fa.json")
+        if doc["subtitle"] and doc["subtitle"]["document_id"] != sub["document_id"]:
+            return ["render: unknown subtitle document"]
+        return []
+    if rule == "engine_request_input":
+        if doc["operation"] == "export":
+            v = Contract().ref_validator("native/render.v1.json#/$defs/RenderRequest")
+            return [e.message for e in v.iter_errors(doc["input"])]
+        return []
+    return [f"unknown cross rule {rule}"]
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--native-abi")
+    ap.add_argument("--report")
+    a = ap.parse_args()
+    c = Contract()
+    for fn in (check_schemas, check_openapi, check_catalogue, check_local_compat, check_examples, check_states, check_isolation, check_sync, check_sse):
+        fn(c)
+    check_native(c, a.native_abi)
+    total_fail = sum(len(r.failures) for r in RESULTS)
+    total_pass = sum(r.passed for r in RESULTS)
+    print(f"\ncontract v1: {total_pass} assertions passed, {total_fail} failed, {len(RESULTS)} checks")
+    if a.report:
+        json.dump({"checks": [{"name": r.name, "passed": r.passed, "failures": r.failures} for r in RESULTS],
+                   "passed": total_pass, "failed": total_fail, "native_abi": bool(a.native_abi)}, open(a.report, "w"), indent=1)
+    return 1 if total_fail else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

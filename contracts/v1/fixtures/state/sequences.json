@@ -1,0 +1,360 @@
+{
+ "_note": "Lifecycle sequences checked against policy/state-machines.v1.json; phase selects whether since_phase 3 transitions apply.",
+ "sequences": [
+  {
+   "name": "content happy path",
+   "machine": "content_stage",
+   "states": [
+    "draft",
+    "planned",
+    "scripting",
+    "pre_production",
+    "filming",
+    "editing",
+    "review",
+    "approved",
+    "scheduled",
+    "published",
+    "archived"
+   ],
+   "valid": true,
+   "phase": 3
+  },
+  {
+   "name": "content back to editing after review",
+   "machine": "content_stage",
+   "states": [
+    "draft",
+    "scripting",
+    "pre_production",
+    "filming",
+    "editing",
+    "review",
+    "editing",
+    "review",
+    "approved"
+   ],
+   "valid": true,
+   "phase": 3
+  },
+  {
+   "name": "content skips approval",
+   "machine": "content_stage",
+   "states": [
+    "draft",
+    "scripting",
+    "pre_production",
+    "filming",
+    "editing",
+    "review",
+    "published"
+   ],
+   "valid": false,
+   "phase": 3
+  },
+  {
+   "name": "content restore archived",
+   "machine": "content_stage",
+   "states": [
+    "draft",
+    "archived",
+    "draft"
+   ],
+   "valid": true,
+   "phase": 3
+  },
+  {
+   "name": "content published back to draft",
+   "machine": "content_stage",
+   "states": [
+    "draft",
+    "planned",
+    "scripting",
+    "pre_production",
+    "filming",
+    "editing",
+    "review",
+    "approved",
+    "published",
+    "draft"
+   ],
+   "valid": false,
+   "phase": 3
+  },
+  {
+   "name": "outbox normal",
+   "machine": "outbox_op",
+   "states": [
+    "pending",
+    "in_flight",
+    "succeeded"
+   ],
+   "valid": true,
+   "phase": 3
+  },
+  {
+   "name": "outbox crash then reconcile applied",
+   "machine": "outbox_op",
+   "states": [
+    "pending",
+    "in_flight",
+    "unknown",
+    "succeeded"
+   ],
+   "valid": true,
+   "phase": 3
+  },
+  {
+   "name": "outbox unknown never blind retried",
+   "machine": "outbox_op",
+   "states": [
+    "pending",
+    "in_flight",
+    "unknown",
+    "in_flight"
+   ],
+   "valid": false,
+   "phase": 3
+  },
+  {
+   "name": "outbox retry before effect",
+   "machine": "outbox_op",
+   "states": [
+    "pending",
+    "in_flight",
+    "retry_wait",
+    "in_flight",
+    "succeeded"
+   ],
+   "valid": true,
+   "phase": 3
+  },
+  {
+   "name": "outbox succeeded is final",
+   "machine": "outbox_op",
+   "states": [
+    "pending",
+    "in_flight",
+    "succeeded",
+    "pending"
+   ],
+   "valid": false,
+   "phase": 3
+  },
+  {
+   "name": "outbox conflict resolved (phase 3)",
+   "machine": "outbox_op",
+   "states": [
+    "pending",
+    "in_flight",
+    "conflict",
+    "failed"
+   ],
+   "valid": true,
+   "phase": 3
+  },
+  {
+   "name": "outbox conflict resolution not in phase 2",
+   "machine": "outbox_op",
+   "states": [
+    "pending",
+    "in_flight",
+    "conflict",
+    "failed"
+   ],
+   "valid": false,
+   "phase": 2
+  },
+  {
+   "name": "job cancel after commit",
+   "machine": "server_job",
+   "states": [
+    "queued",
+    "running",
+    "cancel_requested",
+    "succeeded"
+   ],
+   "valid": true,
+   "phase": 3
+  },
+  {
+   "name": "job unknown reconciled",
+   "machine": "server_job",
+   "states": [
+    "queued",
+    "running",
+    "unknown",
+    "failed"
+   ],
+   "valid": true,
+   "phase": 3
+  },
+  {
+   "name": "job terminal cannot restart",
+   "machine": "server_job",
+   "states": [
+    "queued",
+    "running",
+    "failed",
+    "running"
+   ],
+   "valid": false,
+   "phase": 3
+  },
+  {
+   "name": "run approval round trip",
+   "machine": "agent_run",
+   "states": [
+    "queued",
+    "running",
+    "waiting_approval",
+    "running",
+    "completed"
+   ],
+   "valid": true,
+   "phase": 3
+  },
+  {
+   "name": "run completes from queued",
+   "machine": "agent_run",
+   "states": [
+    "queued",
+    "completed"
+   ],
+   "valid": false,
+   "phase": 3
+  },
+  {
+   "name": "proposal applied",
+   "machine": "proposal",
+   "states": [
+    "pending",
+    "approved",
+    "applied"
+   ],
+   "valid": true,
+   "phase": 3
+  },
+  {
+   "name": "proposal stale after approval",
+   "machine": "proposal",
+   "states": [
+    "pending",
+    "approved",
+    "stale"
+   ],
+   "valid": true,
+   "phase": 3
+  },
+  {
+   "name": "proposal rejected then applied",
+   "machine": "proposal",
+   "states": [
+    "pending",
+    "rejected",
+    "applied"
+   ],
+   "valid": false,
+   "phase": 3
+  },
+  {
+   "name": "object verified",
+   "machine": "object",
+   "states": [
+    "pending_upload",
+    "verifying",
+    "ready",
+    "deleted"
+   ],
+   "valid": true,
+   "phase": 3
+  },
+  {
+   "name": "object ready without verification",
+   "machine": "object",
+   "states": [
+    "pending_upload",
+    "ready"
+   ],
+   "valid": false,
+   "phase": 3
+  },
+  {
+   "name": "publication unknown reconciled",
+   "machine": "publication",
+   "states": [
+    "draft",
+    "awaiting_approval",
+    "uploading",
+    "scheduled",
+    "publishing",
+    "unknown",
+    "published"
+   ],
+   "valid": true,
+   "phase": 3
+  },
+  {
+   "name": "publication unknown retried blindly",
+   "machine": "publication",
+   "states": [
+    "draft",
+    "awaiting_approval",
+    "uploading",
+    "scheduled",
+    "publishing",
+    "unknown",
+    "publishing"
+   ],
+   "valid": false,
+   "phase": 3
+  },
+  {
+   "name": "memory inferred approved",
+   "machine": "memory_fact",
+   "states": [
+    "proposed",
+    "approved",
+    "disabled",
+    "approved"
+   ],
+   "valid": true,
+   "phase": 3
+  },
+  {
+   "name": "memory deleted restored",
+   "machine": "memory_fact",
+   "states": [
+    "approved",
+    "deleted",
+    "approved"
+   ],
+   "valid": false,
+   "phase": 3
+  },
+  {
+   "name": "account deletion cancelled",
+   "machine": "account",
+   "states": [
+    "pending_verification",
+    "active",
+    "deletion_pending",
+    "active"
+   ],
+   "valid": true,
+   "phase": 3
+  },
+  {
+   "name": "plan approve and supersede",
+   "machine": "plan_status",
+   "states": [
+    "draft",
+    "proposed",
+    "approved",
+    "superseded"
+   ],
+   "valid": true,
+   "phase": 3
+  }
+ ]
+}

@@ -1,0 +1,17 @@
+{
+ "session_id": "4f5a6b7c-8d9e-4f4a-8b5c-6d7e8f9a0b1c",
+ "access_token": "eyJhbGciOi.payload.sig",
+ "access_expires_at": "2026-12-09T06:15:00.250Z",
+ "refresh_token": "bbrt_BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB",
+ "refresh_expires_at": "2027-01-08T06:00:00.250Z",
+ "account": {
+  "id": "1e2f3a4b-5c6d-4e1f-9a2b-3c4d5e6f7a8b",
+  "email": "owner@example.com",
+  "display_name": "Hassan",
+  "locale": "fa",
+  "calendar": "solar_hijri",
+  "time_zone": "Asia/Tehran",
+  "status": "active",
+  "created_at": "2026-12-09T05:30:00Z"
+ }
+}

@@ -1,0 +1,11 @@
+{
+ "schema": "blueberry.render_result.v1",
+ "job_id": "8d9e0f1a-2b3c-4d8e-8f9a-0b1c2d3e4f5a",
+ "status": "cancelled",
+ "output": null,
+ "encoder_used": null,
+ "error": {
+  "status": "BBF_CANCELLED",
+  "message": "cancelled by user"
+ }
+}

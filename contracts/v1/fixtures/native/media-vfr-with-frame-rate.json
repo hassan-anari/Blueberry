@@ -1,0 +1,77 @@
+{
+ "schema": "blueberry.media_info.v1",
+ "container": "mov,mp4,m4a,3gp,3g2,mj2",
+ "duration_us": 31533333,
+ "size": 48211337,
+ "fingerprint": {
+  "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "size": 48211337
+ },
+ "video": [
+  {
+   "index": 0,
+   "codec": "hevc",
+   "width": 1920,
+   "height": 1080,
+   "sar": {
+    "num": 1,
+    "den": 1
+   },
+   "rotation": 90,
+   "display_width": 1080,
+   "display_height": 1920,
+   "timebase": {
+    "num": 1,
+    "den": 600
+   },
+   "frame_rate": {
+    "num": 30,
+    "den": 1
+   },
+   "vfr": true,
+   "start": {
+    "pts": 0,
+    "timebase": {
+     "num": 1,
+     "den": 600
+    }
+   },
+   "frame_count": null,
+   "pixel_format": "yuv420p10le",
+   "bit_depth": 10,
+   "color": {
+    "primaries": "bt709",
+    "transfer": "bt709",
+    "matrix": "bt709",
+    "range": "limited"
+   }
+  }
+ ],
+ "audio": [
+  {
+   "index": 1,
+   "codec": "aac",
+   "format": {
+    "sample_rate": 44100,
+    "channels": 2,
+    "sample_format": "f32p",
+    "layout": "stereo"
+   },
+   "timebase": {
+    "num": 1,
+    "den": 44100
+   },
+   "start": {
+    "pts": 0,
+    "timebase": {
+     "num": 1,
+     "den": 44100
+    }
+   }
+  }
+ ],
+ "probe": {
+  "engine": "ffmpeg-lgpl",
+  "version": "7.1"
+ }
+}

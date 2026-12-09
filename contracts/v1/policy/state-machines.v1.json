@@ -692,7 +692,6 @@
    "schema_ref": null,
    "states": [
     "active",
-    "rotated",
     "revoked",
     "expired"
    ],

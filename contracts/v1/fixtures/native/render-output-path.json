@@ -1,0 +1,40 @@
+{
+ "schema": "blueberry.render_request.v1",
+ "job_id": "8d9e0f1a-2b3c-4d8e-8f9a-0b1c2d3e4f5a",
+ "content": {
+  "kind": "content_item",
+  "id": "9c8b7a6d-5e4f-4d3c-8b2a-1f0e9d8c7b6a",
+  "rev": 4,
+  "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+ },
+ "source": {
+  "asset_id": "7a8b9c0d-1e2f-4a7b-8c8d-9e0f1a2b3c4d",
+  "asset_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "in_us": null,
+  "out_us": null
+ },
+ "subtitle": {
+  "document_id": "6b7c8d9e-0f1a-4b6c-8d7e-8f9a0b1c2d3e",
+  "rev": 2,
+  "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+ },
+ "profile": {
+  "container": "mp4",
+  "video_codec": "h264",
+  "width": 1080,
+  "height": 1920,
+  "frame_rate": {
+   "num": 30,
+   "den": 1
+  },
+  "bitrate_kbps": 8000,
+  "audio": "copy",
+  "encoder": "auto"
+ },
+ "fit": "cover",
+ "output": {
+  "kind": "local_file",
+  "display_name": "C:\\Users\\me\\out.mp4",
+  "handle": "8d9e0f1a-2b3c-4d8e-8f9a-0b1c2d3e4f5b"
+ }
+}

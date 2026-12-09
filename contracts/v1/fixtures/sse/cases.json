@@ -1,0 +1,256 @@
+{
+ "_note": "Each stream is parsed whole and in several chunk sizes (1 byte splits every UTF-8 sequence and CRLF). result: ok | gap | malformed | reset | invalid_utf8 | oversized. A gap/malformed/reset stops applying; the client re-reads the snapshot and resubscribes with Last-Event-ID = snapshot seq.",
+ "streams": [
+  {
+   "file": "ok-scope-heartbeats.sse",
+   "stream": "scope:6f1c2a4e-8b7d-4c3e-9a21-5d4e3f2a1b0c",
+   "last_seq": 0,
+   "expect": {
+    "result": "ok",
+    "applied": [
+     1,
+     2,
+     3
+    ],
+    "heartbeats": 2
+   }
+  },
+  {
+   "file": "ok-run-persian-utf8-split.sse",
+   "stream": "run:7e8f9a0b-1c2d-4e7f-9a8b-9c0d1e2f3a4b",
+   "last_seq": 0,
+   "expect": {
+    "result": "ok",
+    "applied": [
+     1,
+     2
+    ]
+   }
+  },
+  {
+   "file": "ok-multiline-data.sse",
+   "stream": "scope:6f1c2a4e-8b7d-4c3e-9a21-5d4e3f2a1b0c",
+   "last_seq": 0,
+   "expect": {
+    "result": "ok",
+    "applied": [
+     1
+    ]
+   },
+   "chunk_sizes": [
+    1,
+    3,
+    1000
+   ]
+  },
+  {
+   "file": "ok-bom-cr-only.sse",
+   "stream": "scope:6f1c2a4e-8b7d-4c3e-9a21-5d4e3f2a1b0c",
+   "last_seq": 0,
+   "expect": {
+    "result": "ok",
+    "applied": [
+     1,
+     2
+    ]
+   }
+  },
+  {
+   "file": "duplicate-dropped.sse",
+   "stream": "scope:6f1c2a4e-8b7d-4c3e-9a21-5d4e3f2a1b0c",
+   "last_seq": 0,
+   "expect": {
+    "result": "ok",
+    "applied": [
+     1,
+     2,
+     3
+    ],
+    "duplicates": [
+     2
+    ]
+   }
+  },
+  {
+   "file": "replay-overlap-after-reconnect.sse",
+   "stream": "scope:6f1c2a4e-8b7d-4c3e-9a21-5d4e3f2a1b0c",
+   "last_seq": 5,
+   "expect": {
+    "result": "ok",
+    "applied": [
+     6
+    ],
+    "duplicates": [
+     4,
+     5
+    ]
+   }
+  },
+  {
+   "file": "gap-stops-and-resyncs.sse",
+   "stream": "scope:6f1c2a4e-8b7d-4c3e-9a21-5d4e3f2a1b0c",
+   "last_seq": 0,
+   "expect": {
+    "result": "gap",
+    "applied": [
+     1,
+     2
+    ]
+   }
+  },
+  {
+   "file": "malformed-json.sse",
+   "stream": "scope:6f1c2a4e-8b7d-4c3e-9a21-5d4e3f2a1b0c",
+   "last_seq": 0,
+   "expect": {
+    "result": "malformed",
+    "applied": [
+     1
+    ]
+   }
+  },
+  {
+   "file": "id-differs-from-seq.sse",
+   "stream": "scope:6f1c2a4e-8b7d-4c3e-9a21-5d4e3f2a1b0c",
+   "last_seq": 0,
+   "expect": {
+    "result": "malformed",
+    "applied": []
+   }
+  },
+  {
+   "file": "event-differs-from-type.sse",
+   "stream": "scope:6f1c2a4e-8b7d-4c3e-9a21-5d4e3f2a1b0c",
+   "last_seq": 0,
+   "expect": {
+    "result": "malformed",
+    "applied": []
+   }
+  },
+  {
+   "file": "wrong-stream.sse",
+   "stream": "scope:6f1c2a4e-8b7d-4c3e-9a21-5d4e3f2a1b0c",
+   "last_seq": 0,
+   "expect": {
+    "result": "malformed",
+    "applied": []
+   }
+  },
+  {
+   "file": "unknown-event-type.sse",
+   "stream": "scope:6f1c2a4e-8b7d-4c3e-9a21-5d4e3f2a1b0c",
+   "last_seq": 0,
+   "expect": {
+    "result": "malformed",
+    "applied": []
+   }
+  },
+  {
+   "file": "invalid-utf8.sse",
+   "stream": "scope:6f1c2a4e-8b7d-4c3e-9a21-5d4e3f2a1b0c",
+   "last_seq": 0,
+   "expect": {
+    "result": "invalid_utf8"
+   }
+  },
+  {
+   "file": "oversized-line.sse",
+   "stream": "scope:6f1c2a4e-8b7d-4c3e-9a21-5d4e3f2a1b0c",
+   "last_seq": 0,
+   "expect": {
+    "result": "oversized"
+   },
+   "line_max": 256,
+   "event_max": 256
+  },
+  {
+   "file": "stream-reset.sse",
+   "stream": "scope:6f1c2a4e-8b7d-4c3e-9a21-5d4e3f2a1b0c",
+   "last_seq": 0,
+   "expect": {
+    "result": "reset",
+    "applied": [
+     1,
+     2
+    ]
+   }
+  },
+  {
+   "file": "incomplete-final-event.sse",
+   "stream": "scope:6f1c2a4e-8b7d-4c3e-9a21-5d4e3f2a1b0c",
+   "last_seq": 0,
+   "expect": {
+    "result": "ok",
+    "applied": [
+     1
+    ]
+   }
+  }
+ ],
+ "replay": [
+  {
+   "name": "live without Last-Event-ID",
+   "first_retained": 100,
+   "last": 180,
+   "last_event_id": null,
+   "expect": {
+    "mode": "live"
+   }
+  },
+  {
+   "name": "replay within retention",
+   "first_retained": 100,
+   "last": 104,
+   "last_event_id": "101",
+   "expect": {
+    "mode": "replay",
+    "ids": [
+     102,
+     103,
+     104
+    ]
+   }
+  },
+  {
+   "name": "replay at the edge",
+   "first_retained": 100,
+   "last": 101,
+   "last_event_id": "99",
+   "expect": {
+    "mode": "replay",
+    "ids": [
+     100,
+     101
+    ]
+   }
+  },
+  {
+   "name": "expired cursor",
+   "first_retained": 100,
+   "last": 180,
+   "last_event_id": "42",
+   "expect": {
+    "mode": "snapshot_required"
+   }
+  },
+  {
+   "name": "client ahead of server",
+   "first_retained": 1,
+   "last": 10,
+   "last_event_id": "11",
+   "expect": {
+    "mode": "snapshot_required"
+   }
+  },
+  {
+   "name": "caught up",
+   "first_retained": 1,
+   "last": 10,
+   "last_event_id": "10",
+   "expect": {
+    "mode": "replay",
+    "ids": []
+   }
+  }
+ ]
+}

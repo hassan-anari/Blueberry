@@ -1,0 +1,18 @@
+{
+ "results": [
+  {
+   "key": "content.update:content_item:9c8b7a6d-5e4f-4d3c-8b2a-1f0e9d8c7b6a:2",
+   "state": "applied",
+   "acked_rev": 2,
+   "acked_sha256": "d15fb41658cda27069311b2e1164b0d7db91ba3f0dac810521be05ab31e3e872",
+   "server_seq": 40
+  },
+  {
+   "key": "content.update:content_item:9c8b7a6d-5e4f-4d3c-8b2a-1f0e9d8c7b6a:3",
+   "state": "not_applied",
+   "acked_rev": null,
+   "acked_sha256": null,
+   "server_seq": null
+  }
+ ]
+}

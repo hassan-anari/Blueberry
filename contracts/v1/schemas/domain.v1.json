@@ -1103,6 +1103,19 @@
   "EntityWrite": {
    "type": "object",
    "properties": {
+    "workspace_id": {
+     "$ref": "common.v1.json#/$defs/Uuid"
+    },
+    "brand_id": {
+     "oneOf": [
+      {
+       "$ref": "common.v1.json#/$defs/Uuid"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
     "data": {
      "type": "object"
     },
@@ -1122,7 +1135,10 @@
    },
    "additionalProperties": false,
    "required": [
+    "workspace_id",
+    "brand_id",
     "data",
+    "base_sha256",
     "sha256"
    ],
    "description": "PUT body. Create: If-None-Match: * and base_sha256 null; update: If-Match: \"rev-<n>\" plus base_sha256 of that head. sha256 is the client's hash of data; a mismatch is validation_failed."

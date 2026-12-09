@@ -1,0 +1,21 @@
+{
+ "id": "9a0b1c2d-3e4f-4a9b-9c0d-1e2f3a4b5c6d",
+ "brand_id": "1a2b3c4d-5e6f-4a1b-8c2d-3e4f5a6b7c8d",
+ "revision": 2,
+ "category": "audience",
+ "value": {
+  "text": "Audience is mostly 25–34 in Tehran",
+  "structured": null
+ },
+ "origin": "model_inferred",
+ "source": {
+  "kind": "message",
+  "id": "6d7e8f9a-0b1c-4d6e-8f7a-8b9c0d1e2f3a",
+  "rev": 1
+ },
+ "status": "proposed",
+ "author_account_id": null,
+ "approved_by": null,
+ "created_at": "2026-12-09T05:30:00Z",
+ "updated_at": "2026-12-09T06:00:00.250Z"
+}

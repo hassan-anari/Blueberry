@@ -1,0 +1,31 @@
+{
+ "account": {
+  "id": "1e2f3a4b-5c6d-4e1f-9a2b-3c4d5e6f7a8b",
+  "email": "owner@example.com",
+  "display_name": "Hassan",
+  "locale": "fa",
+  "calendar": "solar_hijri",
+  "time_zone": "Asia/Tehran",
+  "status": "active",
+  "created_at": "2026-12-09T05:30:00Z"
+ },
+ "tenants": [
+  {
+   "id": "2f3a4b5c-6d7e-4f2a-8b3c-4d5e6f7a8b9c",
+   "kind": "personal",
+   "name": "Hassan",
+   "role": "owner",
+   "created_at": "2026-12-09T05:30:00Z"
+  }
+ ],
+ "memberships": [
+  {
+   "tenant_id": "2f3a4b5c-6d7e-4f2a-8b3c-4d5e6f7a8b9c",
+   "account_id": "1e2f3a4b-5c6d-4e1f-9a2b-3c4d5e6f7a8b",
+   "role": "owner",
+   "brand_ids": null,
+   "created_at": "2026-12-09T05:30:00Z"
+  }
+ ],
+ "session_id": "4f5a6b7c-8d9e-4f4a-8b5c-6d7e8f9a0b1c"
+}

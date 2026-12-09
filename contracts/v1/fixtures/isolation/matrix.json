@@ -1,0 +1,393 @@
+{
+ "_note": "Applies to REST, SSE subscribe/replay, object intents, exports, search, jobs, workers and tool calls alike (policy/roles.v1.json).",
+ "actors": {
+  "owner_a": {
+   "account_id": "1e2f3a4b-5c6d-4e1f-9a2b-3c4d5e6f7a8b",
+   "memberships": [
+    {
+     "tenant_id": "2f3a4b5c-6d7e-4f2a-8b3c-4d5e6f7a8b9c",
+     "role": "owner",
+     "brand_ids": null
+    }
+   ]
+  },
+  "owner_b": {
+   "account_id": "b2b2b2b2-5c6d-4e1f-9a2b-3c4d5e6f7a8b",
+   "memberships": [
+    {
+     "tenant_id": "a1a1a1a1-6d7e-4f2a-8b3c-4d5e6f7a8b9c",
+     "role": "owner",
+     "brand_ids": null
+    }
+   ]
+  },
+  "editor_brand1": {
+   "account_id": "c3c3c3c3-5c6d-4e1f-9a2b-3c4d5e6f7a8b",
+   "memberships": [
+    {
+     "tenant_id": "2f3a4b5c-6d7e-4f2a-8b3c-4d5e6f7a8b9c",
+     "role": "editor",
+     "brand_ids": [
+      "1a2b3c4d-5e6f-4a1b-8c2d-3e4f5a6b7c8d"
+     ]
+    }
+   ]
+  },
+  "viewer": {
+   "account_id": "d4d4d4d4-5c6d-4e1f-9a2b-3c4d5e6f7a8b",
+   "memberships": [
+    {
+     "tenant_id": "2f3a4b5c-6d7e-4f2a-8b3c-4d5e6f7a8b9c",
+     "role": "viewer",
+     "brand_ids": null
+    }
+   ]
+  },
+  "reviewer": {
+   "account_id": "d4d4d4d4-5c6d-4e1f-9a2b-3c4d5e6f7a8b",
+   "memberships": [
+    {
+     "tenant_id": "2f3a4b5c-6d7e-4f2a-8b3c-4d5e6f7a8b9c",
+     "role": "reviewer",
+     "brand_ids": null
+    }
+   ]
+  }
+ },
+ "resources": {
+  "content_b1": {
+   "tenant_id": "2f3a4b5c-6d7e-4f2a-8b3c-4d5e6f7a8b9c",
+   "workspace_id": "6f1c2a4e-8b7d-4c3e-9a21-5d4e3f2a1b0c",
+   "brand_id": "1a2b3c4d-5e6f-4a1b-8c2d-3e4f5a6b7c8d",
+   "kind": "content_item",
+   "owner_account_id": null,
+   "deleted": false
+  },
+  "content_b2": {
+   "tenant_id": "2f3a4b5c-6d7e-4f2a-8b3c-4d5e6f7a8b9c",
+   "workspace_id": "6f1c2a4e-8b7d-4c3e-9a21-5d4e3f2a1b0c",
+   "brand_id": "2b3c4d5e-6f7a-4b2c-9d3e-4f5a6b7c8d9e",
+   "kind": "content_item",
+   "owner_account_id": null,
+   "deleted": false
+  },
+  "content_b1_deleted": {
+   "tenant_id": "2f3a4b5c-6d7e-4f2a-8b3c-4d5e6f7a8b9c",
+   "workspace_id": "6f1c2a4e-8b7d-4c3e-9a21-5d4e3f2a1b0c",
+   "brand_id": "1a2b3c4d-5e6f-4a1b-8c2d-3e4f5a6b7c8d",
+   "kind": "content_item",
+   "owner_account_id": null,
+   "deleted": true
+  },
+  "content_t2": {
+   "tenant_id": "a1a1a1a1-6d7e-4f2a-8b3c-4d5e6f7a8b9c",
+   "workspace_id": "e5e5e5e5-8b7d-4c3e-9a21-5d4e3f2a1b0c",
+   "brand_id": "f9f9f9f9-6f7a-4b2c-9d3e-4f5a6b7c8d9e",
+   "kind": "content_item",
+   "owner_account_id": null,
+   "deleted": false
+  },
+  "conv_owner_a": {
+   "tenant_id": "2f3a4b5c-6d7e-4f2a-8b3c-4d5e6f7a8b9c",
+   "workspace_id": "6f1c2a4e-8b7d-4c3e-9a21-5d4e3f2a1b0c",
+   "brand_id": "1a2b3c4d-5e6f-4a1b-8c2d-3e4f5a6b7c8d",
+   "kind": "conversation",
+   "owner_account_id": "1e2f3a4b-5c6d-4e1f-9a2b-3c4d5e6f7a8b",
+   "deleted": false
+  },
+  "memory_b1": {
+   "tenant_id": "2f3a4b5c-6d7e-4f2a-8b3c-4d5e6f7a8b9c",
+   "workspace_id": "6f1c2a4e-8b7d-4c3e-9a21-5d4e3f2a1b0c",
+   "brand_id": "1a2b3c4d-5e6f-4a1b-8c2d-3e4f5a6b7c8d",
+   "kind": "memory_fact",
+   "owner_account_id": null,
+   "deleted": false
+  },
+  "object_b2": {
+   "tenant_id": "2f3a4b5c-6d7e-4f2a-8b3c-4d5e6f7a8b9c",
+   "workspace_id": "6f1c2a4e-8b7d-4c3e-9a21-5d4e3f2a1b0c",
+   "brand_id": "2b3c4d5e-6f7a-4b2c-9d3e-4f5a6b7c8d9e",
+   "kind": "object",
+   "owner_account_id": null,
+   "deleted": false
+  },
+  "run_owner_a": {
+   "tenant_id": "2f3a4b5c-6d7e-4f2a-8b3c-4d5e6f7a8b9c",
+   "workspace_id": "6f1c2a4e-8b7d-4c3e-9a21-5d4e3f2a1b0c",
+   "brand_id": "1a2b3c4d-5e6f-4a1b-8c2d-3e4f5a6b7c8d",
+   "kind": "agent_run",
+   "owner_account_id": "1e2f3a4b-5c6d-4e1f-9a2b-3c4d5e6f7a8b",
+   "deleted": false
+  },
+  "workspace_t1": {
+   "tenant_id": "2f3a4b5c-6d7e-4f2a-8b3c-4d5e6f7a8b9c",
+   "workspace_id": "6f1c2a4e-8b7d-4c3e-9a21-5d4e3f2a1b0c",
+   "brand_id": null,
+   "kind": "workspace",
+   "owner_account_id": null,
+   "deleted": false
+  }
+ },
+ "cases": [
+  {
+   "name": "owner reads own content",
+   "actor": "owner_a",
+   "resource": "content_b1",
+   "action": "read",
+   "expect": {
+    "status": 200,
+    "code": null
+   }
+  },
+  {
+   "name": "owner writes other brand same workspace",
+   "actor": "owner_a",
+   "resource": "content_b2",
+   "action": "write",
+   "expect": {
+    "status": 200,
+    "code": null
+   }
+  },
+  {
+   "name": "anonymous read",
+   "actor": "anonymous",
+   "resource": "content_b1",
+   "action": "read",
+   "expect": {
+    "status": 401,
+    "code": "unauthenticated"
+   }
+  },
+  {
+   "name": "cross-tenant read is 404",
+   "actor": "owner_b",
+   "resource": "content_b1",
+   "action": "read",
+   "expect": {
+    "status": 404,
+    "code": "not_found"
+   }
+  },
+  {
+   "name": "cross-tenant write is 404 not 403",
+   "actor": "owner_b",
+   "resource": "content_b1",
+   "action": "write",
+   "expect": {
+    "status": 404,
+    "code": "not_found"
+   }
+  },
+  {
+   "name": "cross-tenant delete",
+   "actor": "owner_b",
+   "resource": "content_b1",
+   "action": "delete",
+   "expect": {
+    "status": 404,
+    "code": "not_found"
+   }
+  },
+  {
+   "name": "brand-restricted editor other brand read",
+   "actor": "editor_brand1",
+   "resource": "content_b2",
+   "action": "read",
+   "expect": {
+    "status": 404,
+    "code": "not_found"
+   }
+  },
+  {
+   "name": "brand-restricted editor other brand object",
+   "actor": "editor_brand1",
+   "resource": "object_b2",
+   "action": "read",
+   "expect": {
+    "status": 404,
+    "code": "not_found"
+   }
+  },
+  {
+   "name": "brand-restricted editor own brand write",
+   "actor": "editor_brand1",
+   "resource": "content_b1",
+   "action": "write",
+   "expect": {
+    "status": 200,
+    "code": null
+   }
+  },
+  {
+   "name": "editor cannot approve",
+   "actor": "editor_brand1",
+   "resource": "content_b1",
+   "action": "approve",
+   "expect": {
+    "status": 403,
+    "code": "forbidden"
+   }
+  },
+  {
+   "name": "viewer reads",
+   "actor": "viewer",
+   "resource": "content_b1",
+   "action": "read",
+   "expect": {
+    "status": 200,
+    "code": null
+   }
+  },
+  {
+   "name": "viewer cannot write",
+   "actor": "viewer",
+   "resource": "content_b1",
+   "action": "write",
+   "expect": {
+    "status": 403,
+    "code": "forbidden"
+   }
+  },
+  {
+   "name": "viewer cannot export",
+   "actor": "viewer",
+   "resource": "content_b1",
+   "action": "export",
+   "expect": {
+    "status": 403,
+    "code": "forbidden"
+   }
+  },
+  {
+   "name": "reviewer approves",
+   "actor": "reviewer",
+   "resource": "content_b1",
+   "action": "approve",
+   "expect": {
+    "status": 200,
+    "code": null
+   }
+  },
+  {
+   "name": "reviewer cannot write",
+   "actor": "reviewer",
+   "resource": "content_b1",
+   "action": "write",
+   "expect": {
+    "status": 403,
+    "code": "forbidden"
+   }
+  },
+  {
+   "name": "tombstone read in scope",
+   "actor": "owner_a",
+   "resource": "content_b1_deleted",
+   "action": "read",
+   "expect": {
+    "status": 410,
+    "code": "entity_deleted"
+   }
+  },
+  {
+   "name": "tombstone read out of scope hides existence",
+   "actor": "owner_b",
+   "resource": "content_b1_deleted",
+   "action": "read",
+   "expect": {
+    "status": 404,
+    "code": "not_found"
+   }
+  },
+  {
+   "name": "other member cannot read owner conversation",
+   "actor": "viewer",
+   "resource": "conv_owner_a",
+   "action": "read",
+   "expect": {
+    "status": 404,
+    "code": "not_found"
+   }
+  },
+  {
+   "name": "other member cannot replay owner run events",
+   "actor": "editor_brand1",
+   "resource": "run_owner_a",
+   "action": "read",
+   "expect": {
+    "status": 404,
+    "code": "not_found"
+   }
+  },
+  {
+   "name": "owner reads own conversation",
+   "actor": "owner_a",
+   "resource": "conv_owner_a",
+   "action": "read",
+   "expect": {
+    "status": 200,
+    "code": null
+   }
+  },
+  {
+   "name": "viewer cannot approve memory",
+   "actor": "viewer",
+   "resource": "memory_b1",
+   "action": "memory_approve",
+   "expect": {
+    "status": 403,
+    "code": "forbidden"
+   }
+  },
+  {
+   "name": "editor cannot approve memory",
+   "actor": "editor_brand1",
+   "resource": "memory_b1",
+   "action": "memory_approve",
+   "expect": {
+    "status": 403,
+    "code": "forbidden"
+   }
+  },
+  {
+   "name": "owner approves memory",
+   "actor": "owner_a",
+   "resource": "memory_b1",
+   "action": "memory_approve",
+   "expect": {
+    "status": 200,
+    "code": null
+   }
+  },
+  {
+   "name": "editor cannot link workspace",
+   "actor": "editor_brand1",
+   "resource": "workspace_t1",
+   "action": "link_workspace",
+   "expect": {
+    "status": 403,
+    "code": "forbidden"
+   }
+  },
+  {
+   "name": "cross-tenant object download",
+   "actor": "owner_b",
+   "resource": "object_b2",
+   "action": "read",
+   "expect": {
+    "status": 404,
+    "code": "not_found"
+   }
+  },
+  {
+   "name": "cross-tenant publish",
+   "actor": "owner_b",
+   "resource": "content_b1",
+   "action": "publish",
+   "expect": {
+    "status": 404,
+    "code": "not_found"
+   }
+  }
+ ]
+}

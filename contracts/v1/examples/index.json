@@ -1,0 +1,473 @@
+{
+ "_note": "generated fixtures for contract v1; tools/contracts/validate.py validates every entry",
+ "examples": [
+  {
+   "file": "valid/entity-workspace.json",
+   "valid": true,
+   "schema": "domain.v1.json#/$defs/Entity",
+   "semantic": "Entity"
+  },
+  {
+   "file": "valid/entity-brand.json",
+   "valid": true,
+   "schema": "domain.v1.json#/$defs/Entity",
+   "semantic": "Entity"
+  },
+  {
+   "file": "valid/entity-brand-profile.json",
+   "valid": true,
+   "schema": "domain.v1.json#/$defs/Entity",
+   "semantic": "Entity"
+  },
+  {
+   "file": "valid/entity-content-item.json",
+   "valid": true,
+   "schema": "domain.v1.json#/$defs/Entity",
+   "semantic": "Entity"
+  },
+  {
+   "file": "valid/entity-content-item-tombstone.json",
+   "valid": true,
+   "schema": "domain.v1.json#/$defs/Entity",
+   "semantic": "Entity"
+  },
+  {
+   "file": "valid/entity-plan.json",
+   "valid": true,
+   "schema": "domain.v1.json#/$defs/Entity",
+   "semantic": "Entity"
+  },
+  {
+   "file": "valid/entity-brief.json",
+   "valid": true,
+   "schema": "domain.v1.json#/$defs/Entity",
+   "semantic": "Entity"
+  },
+  {
+   "file": "valid/entity-calendar-publication.json",
+   "valid": true,
+   "schema": "domain.v1.json#/$defs/Entity",
+   "semantic": "Entity"
+  },
+  {
+   "file": "valid/entity-calendar-filming-allday.json",
+   "valid": true,
+   "schema": "domain.v1.json#/$defs/Entity",
+   "semantic": "Entity"
+  },
+  {
+   "file": "valid/entity-document-script.json",
+   "valid": true,
+   "schema": "domain.v1.json#/$defs/Entity",
+   "semantic": "Entity"
+  },
+  {
+   "file": "valid/entity-asset.json",
+   "valid": true,
+   "schema": "domain.v1.json#/$defs/Entity",
+   "semantic": "Entity"
+  },
+  {
+   "file": "valid/entity-approval.json",
+   "valid": true,
+   "schema": "domain.v1.json#/$defs/Entity",
+   "semantic": "Entity"
+  },
+  {
+   "file": "invalid/entity-uppercase-uuid.json",
+   "valid": false,
+   "schema": "domain.v1.json#/$defs/Entity",
+   "why": "ids are canonical lowercase"
+  },
+  {
+   "file": "invalid/entity-nil-uuid.json",
+   "valid": false,
+   "schema": "domain.v1.json#/$defs/Entity",
+   "why": "nil UUID"
+  },
+  {
+   "file": "invalid/entity-offset-timestamp.json",
+   "valid": false,
+   "schema": "domain.v1.json#/$defs/Entity",
+   "why": "UTC Z only"
+  },
+  {
+   "file": "invalid/entity-microsecond-timestamp.json",
+   "valid": false,
+   "schema": "domain.v1.json#/$defs/Entity",
+   "why": "ms precision max (lossless with *_ms)"
+  },
+  {
+   "file": "invalid/entity-null-data-not-deleted.json",
+   "valid": false,
+   "schema": "domain.v1.json#/$defs/Entity",
+   "why": "only tombstones have null data"
+  },
+  {
+   "file": "invalid/entity-workspace-with-brand.json",
+   "valid": false,
+   "schema": "domain.v1.json#/$defs/Entity",
+   "why": "workspace has no brand"
+  },
+  {
+   "file": "invalid/entity-rev1-with-parent.json",
+   "valid": false,
+   "schema": "domain.v1.json#/$defs/Entity",
+   "why": "rev 1 has no parent"
+  },
+  {
+   "file": "invalid/entity-unknown-stage.json",
+   "valid": false,
+   "schema": "domain.v1.json#/$defs/Entity",
+   "why": "stage enum"
+  },
+  {
+   "file": "invalid/entity-calendar-allday-with-time.json",
+   "valid": false,
+   "schema": "domain.v1.json#/$defs/Entity",
+   "why": "all-day entries carry dates only"
+  },
+  {
+   "file": "invalid/entity-plan-bad-zone.json",
+   "valid": false,
+   "schema": "domain.v1.json#/$defs/Entity",
+   "why": "IANA zone name"
+  },
+  {
+   "file": "invalid/entity-hash-mismatch.json",
+   "valid": false,
+   "schema": "domain.v1.json#/$defs/Entity",
+   "semantic": "Entity",
+   "why": "sha256 must hash data"
+  },
+  {
+   "file": "invalid/entity-calendar-utc-local-mismatch.json",
+   "valid": false,
+   "schema": "domain.v1.json#/$defs/Entity",
+   "semantic": "Entity",
+   "why": "utc must equal local resolved in time_zone"
+  },
+  {
+   "file": "invalid/entity-asset-path-leak.json",
+   "valid": false,
+   "schema": "domain.v1.json#/$defs/Entity",
+   "why": "display_name is never a path"
+  },
+  {
+   "file": "valid/sync-push-request.json",
+   "valid": true,
+   "operation": "syncPush",
+   "direction": "request",
+   "semantic": "PushRequest"
+  },
+  {
+   "file": "valid/sync-push-response.json",
+   "valid": true,
+   "operation": "syncPush",
+   "direction": "response",
+   "status": 200
+  },
+  {
+   "file": "valid/sync-changes-response.json",
+   "valid": true,
+   "operation": "syncChanges",
+   "direction": "response",
+   "status": 200
+  },
+  {
+   "file": "valid/sync-reconcile-response.json",
+   "valid": true,
+   "operation": "syncReconcile",
+   "direction": "response",
+   "status": 200
+  },
+  {
+   "file": "invalid/sync-delete-with-data.json",
+   "valid": false,
+   "operation": "syncPush",
+   "direction": "request",
+   "why": "delete carries no data"
+  },
+  {
+   "file": "invalid/sync-create-rev2.json",
+   "valid": false,
+   "operation": "syncPush",
+   "direction": "request",
+   "why": "create is rev 1"
+  },
+  {
+   "file": "invalid/sync-bad-idempotency-key.json",
+   "valid": false,
+   "operation": "syncPush",
+   "direction": "request",
+   "why": "key charset"
+  },
+  {
+   "file": "invalid/sync-seq-not-ascending.json",
+   "valid": false,
+   "operation": "syncPush",
+   "direction": "request",
+   "semantic": "PushRequest",
+   "why": "ascending seq"
+  },
+  {
+   "file": "invalid/sync-op-hash-mismatch.json",
+   "valid": false,
+   "operation": "syncPush",
+   "direction": "request",
+   "semantic": "PushRequest",
+   "why": "op hash"
+  },
+  {
+   "file": "invalid/sync-ack-without-rev.json",
+   "valid": false,
+   "operation": "syncPush",
+   "direction": "response",
+   "status": 200,
+   "why": "exact ACK names the revision"
+  },
+  {
+   "file": "valid/auth-register.json",
+   "valid": true,
+   "operation": "register",
+   "direction": "request"
+  },
+  {
+   "file": "valid/auth-login.json",
+   "valid": true,
+   "operation": "login",
+   "direction": "request"
+  },
+  {
+   "file": "valid/auth-token-pair.json",
+   "valid": true,
+   "operation": "login",
+   "direction": "response",
+   "status": 200
+  },
+  {
+   "file": "valid/auth-me.json",
+   "valid": true,
+   "operation": "getMe",
+   "direction": "response",
+   "status": 200
+  },
+  {
+   "file": "invalid/auth-register-short-password.json",
+   "valid": false,
+   "operation": "register",
+   "direction": "request",
+   "why": "password >= 12"
+  },
+  {
+   "file": "invalid/auth-register-no-invite.json",
+   "valid": false,
+   "operation": "register",
+   "direction": "request",
+   "why": "invite-only"
+  },
+  {
+   "file": "invalid/auth-token-not-opaque.json",
+   "valid": false,
+   "operation": "login",
+   "direction": "response",
+   "status": 200,
+   "why": "opaque prefixed tokens only"
+  },
+  {
+   "file": "valid/problem-revision-conflict.json",
+   "valid": true,
+   "operation": "putEntity",
+   "direction": "response",
+   "status": 409
+  },
+  {
+   "file": "valid/problem-not-found.json",
+   "valid": true,
+   "operation": "getEntity",
+   "direction": "response",
+   "status": 404
+  },
+  {
+   "file": "invalid/problem-leaks-stack.json",
+   "valid": false,
+   "operation": "getEntity",
+   "direction": "response",
+   "status": 500,
+   "why": "no extra fields (stack, upstream payload)"
+  },
+  {
+   "file": "invalid/problem-unknown-code.json",
+   "valid": false,
+   "schema": "common.v1.json#/$defs/Problem",
+   "why": "closed code catalogue"
+  },
+  {
+   "file": "valid/objects-upload-intent-request.json",
+   "valid": true,
+   "operation": "createUploadIntent",
+   "direction": "request"
+  },
+  {
+   "file": "valid/objects-upload-intent.json",
+   "valid": true,
+   "operation": "createUploadIntent",
+   "direction": "response",
+   "status": 201
+  },
+  {
+   "file": "invalid/objects-upload-without-consent.json",
+   "valid": false,
+   "operation": "createUploadIntent",
+   "direction": "request",
+   "why": "consent required"
+  },
+  {
+   "file": "invalid/objects-upload-bad-name.json",
+   "valid": false,
+   "operation": "createUploadIntent",
+   "direction": "request",
+   "why": "safe file name"
+  },
+  {
+   "file": "invalid/objects-download-http.json",
+   "valid": false,
+   "operation": "createDownloadIntent",
+   "direction": "response",
+   "status": 201,
+   "why": "https only"
+  },
+  {
+   "file": "valid/capabilities.json",
+   "valid": true,
+   "operation": "getCapabilities",
+   "direction": "response",
+   "status": 200
+  },
+  {
+   "file": "valid/agent-send-message.json",
+   "valid": true,
+   "operation": "sendMessage",
+   "direction": "request"
+  },
+  {
+   "file": "valid/agent-send-accepted.json",
+   "valid": true,
+   "operation": "sendMessage",
+   "direction": "response",
+   "status": 202
+  },
+  {
+   "file": "valid/agent-message-completed.json",
+   "valid": true,
+   "schema": "agent.v1.json#/$defs/Message",
+   "semantic": "Message"
+  },
+  {
+   "file": "valid/agent-proposal.json",
+   "valid": true,
+   "operation": "getProposal",
+   "direction": "response",
+   "status": 200,
+   "semantic": "Proposal"
+  },
+  {
+   "file": "invalid/agent-proposal-bad-digest.json",
+   "valid": false,
+   "operation": "getProposal",
+   "direction": "response",
+   "status": 200,
+   "semantic": "Proposal",
+   "why": "digest binds scope/tool/ops/expiry"
+  },
+  {
+   "file": "invalid/agent-block-html.json",
+   "valid": false,
+   "schema": "agent.v1.json#/$defs/Message",
+   "why": "no executable/HTML block kinds"
+  },
+  {
+   "file": "invalid/agent-completed-with-streaming-block.json",
+   "valid": false,
+   "schema": "agent.v1.json#/$defs/Message",
+   "semantic": "Message",
+   "why": "completed message blocks are immutable/complete"
+  },
+  {
+   "file": "valid/agent-run.json",
+   "valid": true,
+   "operation": "getRun",
+   "direction": "response",
+   "status": 200
+  },
+  {
+   "file": "valid/agent-decision.json",
+   "valid": true,
+   "operation": "decideProposal",
+   "direction": "request"
+  },
+  {
+   "file": "valid/agent-memory.json",
+   "valid": true,
+   "operation": "createMemory",
+   "direction": "response",
+   "status": 201
+  },
+  {
+   "file": "valid/agent-capabilities.json",
+   "valid": true,
+   "operation": "getAgentCapabilities",
+   "direction": "response",
+   "status": 200
+  },
+  {
+   "file": "invalid/agent-capabilities-paid-fallback.json",
+   "valid": false,
+   "operation": "getAgentCapabilities",
+   "direction": "response",
+   "status": 200,
+   "why": "no paid fallback (BE-007)"
+  },
+  {
+   "file": "valid/agent-artifact.json",
+   "valid": true,
+   "operation": "getArtifact",
+   "direction": "response",
+   "status": 200
+  },
+  {
+   "file": "valid/job-running.json",
+   "valid": true,
+   "operation": "getJob",
+   "direction": "response",
+   "status": 200
+  },
+  {
+   "file": "valid/event-job-updated.json",
+   "valid": true,
+   "schema": "events.v1.json#/$defs/Envelope"
+  },
+  {
+   "file": "valid/event-message-delta.json",
+   "valid": true,
+   "schema": "events.v1.json#/$defs/Envelope"
+  },
+  {
+   "file": "valid/event-sync-changed.json",
+   "valid": true,
+   "schema": "events.v1.json#/$defs/Envelope"
+  },
+  {
+   "file": "invalid/event-seq-zero.json",
+   "valid": false,
+   "schema": "events.v1.json#/$defs/Envelope",
+   "why": "seq starts at 1"
+  },
+  {
+   "file": "invalid/event-delta-carries-job.json",
+   "valid": false,
+   "schema": "events.v1.json#/$defs/Envelope",
+   "why": "data matches the event type"
+  }
+ ]
+}

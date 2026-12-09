@@ -1,0 +1,26 @@
+{
+ "api_version": "1.0.0",
+ "min_client_contract": "1.0.0",
+ "schemas": {
+  "blueberry.domain": "1.0.0",
+  "blueberry.sync": "1.0.0",
+  "blueberry.events": "1.0.0",
+  "blueberry.agent": "1.0.0"
+ },
+ "features": {
+  "sync": "enabled",
+  "uploads": "enabled",
+  "agent": "not_implemented",
+  "instagram": "not_implemented",
+  "registration": "enabled"
+ },
+ "limits": {
+  "sync.push_max_ops": 100,
+  "page.limit_default": 50,
+  "objects.attachment_max_bytes": 26214400
+ },
+ "storage_origins": [
+  "https://objects.blueberry.invalid"
+ ],
+ "registration": "invite_only"
+}

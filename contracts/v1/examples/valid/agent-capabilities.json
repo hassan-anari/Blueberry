@@ -1,0 +1,35 @@
+{
+ "state": "not_implemented",
+ "modes": [
+  "auto"
+ ],
+ "block_kinds": [
+  "markdown",
+  "image_ref",
+  "file_ref",
+  "citation",
+  "tool_status",
+  "artifact_ref",
+  "proposal_ref",
+  "error"
+ ],
+ "artifact_kinds": [
+  "content_plan"
+ ],
+ "attachment_mimes": [
+  "text/plain",
+  "image/png",
+  "image/jpeg",
+  "application/pdf"
+ ],
+ "quotas": [
+  {
+   "name": "agent_runs_daily",
+   "limit": 50,
+   "used": 3,
+   "reserved": 1,
+   "resets_at": "2026-12-10T00:00:00Z"
+  }
+ ],
+ "paid_fallback": false
+}

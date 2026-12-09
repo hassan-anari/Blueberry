@@ -1,0 +1,31 @@
+{
+ "schema": "blueberry.engine_manifest.v1",
+ "module_id": "bb.media",
+ "version": "1.0.0",
+ "module_abi": 1,
+ "core_api": {
+  "min": 1,
+  "max": 1
+ },
+ "provides": [
+  {
+   "id": "media@1",
+   "table_abi": 1,
+   "table_min_size": 40,
+   "features": [
+    "probe",
+    "decode_video",
+    "decode_audio",
+    "resample",
+    "hw_decode"
+   ]
+  }
+ ],
+ "requires": [],
+ "optional_packages": [],
+ "threading": {
+  "max_concurrent_jobs": 2,
+  "uses_gpu": false
+ },
+ "license": "LGPL-2.1-or-later"
+}

@@ -235,7 +235,7 @@
     "brand_id",
     "ops"
    ],
-   "description": "Ops in ascending local seq. brand_id null only when every op targets the workspace entity itself."
+   "description": "Op idempotency scope is (account, device_id, key): the local key scheme kind:entity:id:rev is unique per device only, so two devices producing the same revision number never collide; they conflict. Ops in ascending local seq. brand_id null only when every op targets the workspace entity itself."
   },
   "Accepted": {
    "type": "object",
@@ -516,6 +516,9 @@
     "workspace_id": {
      "$ref": "common.v1.json#/$defs/Uuid"
     },
+    "device_id": {
+     "$ref": "common.v1.json#/$defs/Uuid"
+    },
     "keys": {
      "type": "array",
      "items": {
@@ -529,8 +532,10 @@
    "additionalProperties": false,
    "required": [
     "workspace_id",
+    "device_id",
     "keys"
-   ]
+   ],
+   "description": "Keys are looked up in the (account, device) idempotency scope that pushed them."
   },
   "ReconcileResult": {
    "type": "object",

@@ -1,0 +1,8 @@
+{
+ "type": "urn:blueberry:problem:not_found",
+ "title": "not found",
+ "status": 404,
+ "code": "not_found",
+ "trace_id": "4bf92f3577b34da6a3ce929d0e0e4736",
+ "retryable": false
+}

@@ -1,0 +1,146 @@
+{
+ "schema": "blueberry.director_scene.v1",
+ "scene_id": "7c8d9e0f-1a2b-4c7d-9e8f-9a0b1c2d3e4f",
+ "content_id": "9c8b7a6d-5e4f-4d3c-8b2a-1f0e9d8c7b6a",
+ "revision": 2,
+ "parent_revision": 1,
+ "script": {
+  "kind": "document",
+  "id": "6f7a8b9c-0d1e-4f6a-9b7c-8d9e0f1a2b3c",
+  "rev": 2,
+  "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+ },
+ "provenance": "ai_proposal_approved",
+ "title": {
+  "fa": "معرفی محصول در کافه کوچک",
+  "en": "Product demo in a small cafe"
+ },
+ "units": "m",
+ "up_axis": "z",
+ "handedness": "right",
+ "forward_axis": "+y",
+ "room": {
+  "type": "indoor",
+  "width": 6,
+  "depth": 5,
+  "height": 3,
+  "certainty": "estimated"
+ },
+ "objects": [
+  {
+   "id": "counter",
+   "asset": "counter",
+   "pos": [
+    0,
+    0.9,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ],
+   "scale": [
+    1,
+    1,
+    1
+   ],
+   "color": null
+  },
+  {
+   "id": "product",
+   "asset": "product_box",
+   "pos": [
+    0.25,
+    0.8,
+    1
+   ],
+   "rot": [
+    -15,
+    0,
+    0
+   ],
+   "scale": [
+    1,
+    1,
+    1
+   ],
+   "color": [
+    0.85,
+    0.35,
+    0.25
+   ]
+  },
+  {
+   "id": "ring_light",
+   "asset": "ring_light",
+   "pos": [
+    0,
+    -1.6,
+    1.5
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ],
+   "scale": [
+    1,
+    1,
+    1
+   ],
+   "color": null
+  }
+ ],
+ "shots": [
+  {
+   "id": "counter",
+   "order": 0,
+   "camera": {
+    "pos": [
+     0,
+     -3,
+     1.6
+    ],
+    "target": [
+     0,
+     0.8,
+     1
+    ],
+    "fov_deg": 50
+   },
+   "script_ref": {
+    "document_id": "6f7a8b9c-0d1e-4f6a-9b7c-8d9e0f1a2b3c",
+    "rev": 2,
+    "anchor": "s1"
+   },
+   "duration_us": 4000000
+  },
+  {
+   "id": "close_product",
+   "order": 1,
+   "camera": {
+    "pos": [
+     0.3,
+     -0.6,
+     1.1
+    ],
+    "target": [
+     0.25,
+     0.8,
+     1
+    ],
+    "fov_deg": 35
+   },
+   "script_ref": null,
+   "duration_us": null
+  }
+ ],
+ "asset_packages": [
+  {
+   "package_id": "bb.director.assets.core",
+   "version": "1.0.0",
+   "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  }
+ ]
+}

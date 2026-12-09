@@ -11,47 +11,83 @@
 #include <string.h>
 
 /* ------------------------------------------------------------------ PCM pull source (asr@1 transport reference) */
-static int pcm_read(void *ctx, float *dst, uint32_t max_frames, uint32_t *got) {
-    bbm_pcm_ctx *c = (bbm_pcm_ctx *)ctx;
+static int pcm_fetch(bbm_pcm_ctx *c, uint32_t want_frames) {
     bbf_audio_format want;
-    *got = 0;
-    if (!dst || max_frames == 0 || max_frames > BBF_ASR_PCM_MAX_PULL_FRAMES) return BBF_E_ARG;
+    int rc;
     want.abi = BBF_INTEROP_ABI; want.size = sizeof want;
     want.sample_rate = BBF_ASR_PCM_SAMPLE_RATE; want.channels = BBF_ASR_PCM_CHANNELS; want.sample_format = BBF_SAMPLE_F32;
+    rc = c->media->read_audio(c->reader, &want, want_frames, &c->cur);
+    if (rc == BBF_E_NOT_FOUND) { c->eof = 1; return BBF_OK; }
+    if (rc != BBF_OK) return rc;
+    if (c->cur.format.sample_rate != 16000 || c->cur.format.channels != 1 || c->cur.format.sample_format != BBF_SAMPLE_F32 ||
+        c->cur.time.timebase.den != 16000 || c->cur.time.timebase.num != 1) { c->cur.release(&c->cur); return BBF_E_FORMAT; }
+    c->have = 1;
+    c->off = 0;
+    if (c->first_pts == INT64_MIN) { c->first_pts = c->cur.time.pts; c->next_pts = c->cur.time.pts; }
+    if (c->cur.time.pts > c->next_pts) {            /* forward jump: owe silence up to the buffer's media time */
+        c->discontinuities++;
+        c->zeros = c->cur.time.pts - c->next_pts;
+    } else if (c->cur.time.pts < c->next_pts) {     /* overlap: drop samples already delivered for that time */
+        int64_t drop = c->next_pts - c->cur.time.pts;
+        c->discontinuities++;
+        if (drop >= c->cur.frames) { c->dropped_total += c->cur.frames; c->cur.release(&c->cur); c->have = 0; }
+        else { c->off = (uint32_t)drop; c->dropped_total += drop; }
+    }
+    return BBF_OK;
+}
+static int pcm_read(void *ctx, float *dst, uint32_t max_frames, uint32_t *got) {
+    bbm_pcm_ctx *c = (bbm_pcm_ctx *)ctx;
+    *got = 0;
+    if (!dst || max_frames == 0 || max_frames > BBF_ASR_PCM_MAX_PULL_FRAMES) return BBF_E_ARG;
     while (*got < max_frames) {
         uint32_t n;
-        if (c->cancel && *c->cancel) { if (c->have) { c->cur.release(&c->cur); c->have = 0; } return BBF_CANCELLED; }
-        if (!c->have) {
+        if (c->cancel && *c->cancel) { if (c->have) { c->cur.release(&c->cur); c->have = 0; } *got = 0; return BBF_CANCELLED; }
+        if (!c->have && c->zeros == 0) {
             int rc;
             if (c->eof) break;
-            rc = c->media->read_audio(c->reader, &want, max_frames - *got, &c->cur);
-            if (rc == BBF_E_NOT_FOUND) { c->eof = 1; break; }
-            if (rc != BBF_OK) return rc;
-            if (c->cur.format.sample_rate != 16000 || c->cur.format.channels != 1 || c->cur.format.sample_format != BBF_SAMPLE_F32 ||
-                c->cur.time.timebase.den != 16000) { c->cur.release(&c->cur); return BBF_E_FORMAT; }
-            if (c->next_pts != INT64_MIN && c->cur.time.pts != c->next_pts) c->discontinuities++;
-            if (c->first_pts == INT64_MIN) c->first_pts = c->cur.time.pts;
-            c->next_pts = c->cur.time.pts + c->cur.frames;
-            c->have = 1;
-            c->off = 0;
+            if ((rc = pcm_fetch(c, max_frames - *got)) != BBF_OK) return rc;
+            if (!c->have && c->zeros == 0) continue;   /* end, or a buffer dropped entirely as overlap */
+        }
+        if (c->zeros > 0) {
+            n = c->zeros > (int64_t)(max_frames - *got) ? max_frames - *got : (uint32_t)c->zeros;
+            memset(dst + *got, 0, (size_t)n * sizeof(float));
+            *got += n;
+            c->zeros -= n;
+            c->zero_total += n;
+            c->next_pts += n;
+            continue;
         }
         n = c->cur.frames - c->off;
         if (n > max_frames - *got) n = max_frames - *got;
         memcpy(dst + *got, (const float *)c->cur.planes[0] + c->off, (size_t)n * sizeof(float));
         *got += n;
         c->off += n;
+        c->next_pts += n;
         if (c->off == c->cur.frames) { c->cur.release(&c->cur); c->have = 0; }
     }
     return BBF_OK;
 }
-int bbm_pcm_source_init(bbm_pcm_ctx *c, bbf_pcm_source_v1 *src, const bbf_media_v1 *media, bbf_media_reader *r, volatile int *cancel) {
+int bbm_pcm_source_init2(bbm_pcm_ctx *c, bbf_pcm_source_v1 *src, const bbf_media_v1 *media, bbf_media_reader *r, volatile int *cancel,
+                         int64_t duration_us) {
+    int rc;
     memset(c, 0, sizeof *c);
     c->media = media; c->reader = r; c->cancel = cancel; c->next_pts = INT64_MIN; c->first_pts = INT64_MIN;
     memset(src, 0, sizeof *src);
     src->abi = BBF_INTEROP_ABI; src->size = sizeof *src;
-    src->total_frames = -1; src->start_us = 0;
     src->read = pcm_read; src->ctx = c;
+    /* start_us comes from the first buffer: read it now (it is handed out by the first pull) */
+    rc = pcm_fetch(c, 16000);
+    if (rc != BBF_OK) return rc;
+    src->start_us = c->first_pts == INT64_MIN ? 0 : c->first_pts * 1000000 / BBF_ASR_PCM_SAMPLE_RATE;
+    src->total_frames = -1;
+    if (duration_us > 0) {
+        int64_t span = duration_us - src->start_us;
+        src->total_frames = span > 0 ? span * BBF_ASR_PCM_SAMPLE_RATE / 1000000 : 0;
+    }
     return BBF_OK;
+}
+int bbm_pcm_source_init(bbm_pcm_ctx *c, bbf_pcm_source_v1 *src, const bbf_media_v1 *media, bbf_media_reader *r, volatile int *cancel) {
+    return bbm_pcm_source_init2(c, src, media, r, cancel, -1);
 }
 void bbm_pcm_source_done(bbm_pcm_ctx *c) { if (c->have) { c->cur.release(&c->cur); c->have = 0; } }
 
@@ -81,6 +117,9 @@ int bbm_pcm_to_file(bbm_host *h, const char *file, const char *outp, double secs
     }
     st->first_pts = c.first_pts;
     st->discontinuities = c.discontinuities;
+    st->start_us = src.start_us;
+    st->zeros = c.zero_total;
+    st->dropped = c.dropped_total;
     bbm_pcm_source_done(&c);
     h->media->close(r);
     free(buf);
@@ -978,6 +1017,306 @@ static int t_bounded_long(tctx *t) {
 }
 
 /* ------------------------------------------------------------------ selftest */
+
+/* ==================================================================== PH06-G02 regression tests (QA findings D1-D5) */
+/* M23 (D1/R1): cancel_all() during sequential video reads, accurate seeks and mixed concurrent readers */
+typedef struct vthr { tctx *t; const char *name; int mode; int fmt; int rc; int64_t iters; volatile int started; double t_cancel, latency; } vthr;
+static void video_thread(void *p) {
+    vthr *a = (vthr *)p;
+    bbf_media_reader *r = NULL;
+    char path[1024], err[256];
+    int64_t dur = 0;
+    fxp(a->t, a->name, path, sizeof path);
+    a->rc = a->t->h.media->open(a->t->h.inst, path, 0, &r, err, sizeof err);
+    if (a->rc) { a->started = 1; return; }
+    a->started = 1;
+    for (;;) {
+        bbf_video_frame f;
+        if (a->mode == 1) {   /* accurate seeks to the last frame of a GOP (longest decode-forward) */
+            bbf_time tt;
+            tt.pts = (int64_t)((a->iters % 50) * 2 + 1) * 1000000 + 1966667; tt.timebase.num = 1; tt.timebase.den = 1000000;
+            a->rc = a->t->h.media->seek(r, tt);
+            if (a->rc) break;
+        } else if (a->mode == 2) {   /* audio reader among video readers */
+            bbf_audio_format w = afmt(16000, 1, BBF_SAMPLE_F32);
+            bbf_audio_buffer b;
+            a->rc = a->t->h.media->read_audio(r, &w, 1600, &b);
+            if (a->rc == BBF_E_NOT_FOUND) { bbf_time z; z.pts = 0; z.timebase.num = 1; z.timebase.den = 1; a->t->h.media->seek(r, z); a->rc = 0; continue; }
+            if (a->rc) break;
+            b.release(&b);
+            a->iters++;
+            continue;
+        }
+        a->rc = a->t->h.media->read_video(r, a->fmt, &f);
+        if (a->rc == BBF_E_NOT_FOUND) { bbf_time z; z.pts = 0; z.timebase.num = 1; z.timebase.den = 1; a->t->h.media->seek(r, z); a->rc = 0; continue; }
+        if (a->rc) break;
+        dur += f.width > 0;
+        f.release(&f);
+        a->iters++;
+    }
+    if (a->t_cancel > 0) a->latency = bbm_now_ms() - a->t_cancel;
+    a->t->h.media->close(r);
+    (void)dur;
+}
+static int t_video_cancel(tctx *t) {
+    static const int delays[] = { 40, 120, 260, 530 };
+    const char *vid = have_fx(t, "cfr_1080p_h264.mp4") ? "cfr_1080p_h264.mp4" : "cfr_h264_aac.mp4";
+    const char *gop = have_fx(t, "long_video_h264.mp4") ? "long_video_h264.mp4" : vid;
+    int fi, di, runs = 0, ok = 0;
+    double worst = 0;
+    for (fi = 0; fi < 2; fi++) {
+        int fmt = fi ? BBF_PIX_BGRA8_PREMUL : BBF_PIX_I420;
+        for (di = 0; di < 4; di++) {
+            int mode;
+            for (mode = 0; mode < 2; mode++) {
+                vthr a;
+                bbm_thread *th;
+                memset(&a, 0, sizeof a);
+                a.t = t; a.name = mode ? gop : vid; a.mode = mode; a.fmt = fmt;
+                th = bbm_thread_start(video_thread, &a);
+                while (!a.started) bbm_sleep_ms(1);
+                bbm_sleep_ms(delays[di]);
+                a.t_cancel = bbm_now_ms();
+                t->h.desc->cancel_all(t->h.inst);
+                bbm_thread_join(th);
+                runs++;
+                if (a.latency > worst) worst = a.latency;
+                CHECK(t, a.rc == BBF_CANCELLED, "%s fmt %d delay %d: rc %d after %lld iterations", mode ? "seek" : "read", fmt, delays[di], a.rc, (long long)a.iters);
+                CHECK(t, a.latency < 250.0, "%s: cancel latency %.1f ms", mode ? "seek" : "read", a.latency);
+                CHECK(t, t->h.desc->active_work(t->h.inst) == 0, "active_work %d after cancelled %s", t->h.desc->active_work(t->h.inst), mode ? "seek" : "read");
+                ok += a.rc == BBF_CANCELLED && a.latency < 250.0;
+            }
+        }
+    }
+    {   /* concurrent readers: 2 video readers, 1 seeking reader, 1 audio reader, one cancel_all */
+        vthr a[4];
+        bbm_thread *th[4];
+        int i;
+        memset(a, 0, sizeof a);
+        for (i = 0; i < 4; i++) {
+            a[i].t = t; a[i].mode = i == 2 ? 1 : i == 3 ? 2 : 0; a[i].fmt = i ? BBF_PIX_BGRA8_PREMUL : BBF_PIX_NV12;
+            a[i].name = a[i].mode == 1 ? gop : a[i].mode == 2 ? (have_fx(t, "long_audio_aac.m4a") ? "long_audio_aac.m4a" : "cfr_h264_aac.mp4") : vid;
+            th[i] = bbm_thread_start(video_thread, &a[i]);
+        }
+        for (i = 0; i < 4; i++) while (!a[i].started) bbm_sleep_ms(1);
+        bbm_sleep_ms(150);
+        for (i = 0; i < 4; i++) a[i].t_cancel = bbm_now_ms();
+        t->h.desc->cancel_all(t->h.inst);
+        for (i = 0; i < 4; i++) bbm_thread_join(th[i]);
+        for (i = 0; i < 4; i++) {
+            CHECK(t, a[i].rc == BBF_CANCELLED && a[i].latency < 250.0, "concurrent reader %d: rc %d latency %.1f ms", i, a[i].rc, a[i].latency);
+            if (a[i].latency > worst) worst = a[i].latency;
+        }
+        CHECK(t, t->h.desc->active_work(t->h.inst) == 0, "active_work after concurrent cancel");
+    }
+    {   /* unload / reload after the cancellations, then decode normally */
+        char err[256];
+        bbf_media_reader *r = NULL;
+        CHECK(t, bbm_host_unload(&t->h, NULL) == 0, "unload after cancellations");
+        CHECK(t, bbm_host_load(&t->h, t->mod, t->rt, err, sizeof err) == 0, "reload");
+        if (!t->fail && open_fx(t, vid, 0, &r) == 0) {
+            bbf_video_frame f;
+            CHECK(t, t->h.media->read_video(r, BBF_PIX_BGRA8_PREMUL, &f) == 0, "decode after reload");
+            if (!t->fail) f.release(&f);
+            t->h.media->close(r);
+        }
+    }
+    note(t, "%d/%d single-reader cancellations (read+seek, I420+BGRA, 4 delays) + 4 concurrent readers: BBF_CANCELLED, worst latency %.1f ms, active_work 0, unload ok", ok, runs, worst);
+    return 1;
+}
+
+/* M24 (D2/R2): frame-exact accurate seek on reordered / open-GOP HEVC and B-frame streams: for every frame, seeking to
+ * its pts, to its middle and to 1 tick before the next frame returns that frame (oracle: sequential decode order) */
+static int seek_identity(tctx *t, const char *name, int *checked) {
+    bbf_media_reader *r = NULL;
+    int64_t pts[1024];
+    int n = 0, k, bad = 0;
+    bbf_time tb;
+    if (!have_fx(t, name)) return 0;
+    if (open_fx(t, name, 0, &r)) { CHECK(t, 0, "open %s", name); return 1; }
+    for (;;) {
+        bbf_video_frame f;
+        if (t->h.media->read_video(r, BBF_PIX_I420, &f)) break;
+        if (n < 1024) pts[n++] = f.time.pts;
+        tb = f.time;
+        f.release(&f);
+    }
+    for (k = 0; k < n; k++) {
+        int v;
+        for (v = 0; v < 3; v++) {
+            bbf_time tt = tb;
+            bbf_video_frame f;
+            int64_t nx = k + 1 < n ? pts[k + 1] : pts[k] + (k ? pts[k] - pts[k - 1] : 1);
+            tt.pts = v == 0 ? pts[k] : v == 1 ? (pts[k] + nx) / 2 : nx - 1;
+            if (tt.pts < pts[k]) tt.pts = pts[k];
+            if (t->h.media->seek(r, tt) || t->h.media->read_video(r, BBF_PIX_I420, &f)) { bad++; continue; }
+            if (f.time.pts != pts[k]) { if (bad < 6) note(t, "%s seek %lld -> pts %lld (want %lld); ", name, (long long)tt.pts, (long long)f.time.pts, (long long)pts[k]); bad++; }
+            f.release(&f);
+            (*checked)++;
+        }
+    }
+    t->h.media->close(r);
+    CHECK(t, n > 20 && bad == 0, "%s: %d frames, %d wrong seeks", name, n, bad);
+    note(t, "%s: %d frames x 3 targets exact; ", name, n);
+    return 1;
+}
+static int t_seek_reordered(tctx *t) {
+    int ran = 0, checked = 0;
+    ran |= seek_identity(t, "hevc_opengop.mp4", &checked);
+    ran |= seek_identity(t, "hevc_aac.mp4", &checked);
+    ran |= seek_identity(t, "cfr_h264_aac.mp4", &checked);
+    ran |= seek_identity(t, "vfr_h264.mp4", &checked);
+    ran |= seek_identity(t, "fine_tb_h264.mp4", &checked);
+    note(t, "%d seeks", checked);
+    return ran;
+}
+
+/* M25 (D3/R3): > 10 s timestamp gap: buffer time jumps so time == media time; seek and sequential agree; the reference
+ * PCM adapter turns the jump into silence (continuous 20 s) and takes start_us from the first buffer */
+static int t_long_gap(tctx *t) {
+    char p[1024], err[256];
+    bbf_media_reader *r = NULL;
+    int64_t next = INT64_MIN, end = 0, seq_at_17 = -1;
+    int disc = 0;
+    bbm_pcm_stats st;
+    if (!have_fx(t, "audio_gap12.mkv")) return 0;
+    fxp(t, "audio_gap12.mkv", p, sizeof p);
+    if (open_fx(t, "audio_gap12.mkv", 0, &r) == 0) {
+        bbf_audio_format w = afmt(16000, 1, BBF_SAMPLE_F32);
+        for (;;) {
+            bbf_audio_buffer b;
+            if (t->h.media->read_audio(r, &w, 4000, &b)) break;
+            if (next != INT64_MIN && b.time.pts != next) { disc++; CHECK(t, b.time.pts > next, "time moved backwards"); }
+            if (b.time.pts <= 17 * 16000 && b.time.pts + b.frames > 17 * 16000) seq_at_17 = ((const float *)b.planes[0])[17 * 16000 - b.time.pts] * 1000000;
+            next = b.time.pts + b.frames;
+            b.release(&b);
+        }
+        end = next;
+        CHECK(t, llabs(end - 20 * 16000) <= 1600, "time ends at %.3f s (media 20 s)", end / 16000.0);
+        CHECK(t, disc == 1, "%d discontinuities (expected one jump at 4 s)", disc);
+        {
+            bbf_audio_buffer b;
+            CHECK(t, t->h.media->seek(r, us_time(17000000)) == 0 && t->h.media->read_audio(r, &w, 160, &b) == 0, "seek 17 s");
+            if (!t->fail) {
+                CHECK(t, b.time.pts == 17 * 16000, "after seek(17 s) time %lld", (long long)b.time.pts);
+                CHECK(t, (int64_t)(((const float *)b.planes[0])[0] * 1000000) == seq_at_17, "seek/sequential sample mismatch at 17 s");
+                b.release(&b);
+            }
+        }
+        t->h.media->close(r);
+    }
+    CHECK(t, bbm_pcm_to_file(&t->h, p, NULL, -1, &st, err, sizeof err) == 0, "pcm source");
+    CHECK(t, llabs(st.frames - 20 * 16000) <= 1600 && st.zeros >= 11 * 16000 && st.start_us == 0, "adapter: %lld frames, %lld zeros, start_us %lld",
+          (long long)st.frames, (long long)st.zeros, (long long)st.start_us);
+    note(t, "time end %.3f s, %d jump; adapter %lld frames incl. %lld silence, start_us %lld", end / 16000.0, disc, (long long)st.frames,
+         (long long)st.zeros, (long long)st.start_us);
+    if (have_fx(t, "audio_gap.mkv")) {   /* short gaps still filled: no jump */
+        fxp(t, "audio_gap.mkv", p, sizeof p);
+        CHECK(t, bbm_pcm_to_file(&t->h, p, NULL, -1, &st, err, sizeof err) == 0 && st.discontinuities == 0 && st.zeros == 0, "0.5 s gap: %d discontinuities", st.discontinuities);
+    }
+    return 1;
+}
+
+/* M26 (D5/R5): seeks use the rational target: sample-unit audio seeks and fine video time bases are exact */
+static int t_rational_seek(tctx *t) {
+    bbf_media_reader *r = NULL;
+    int ran = 0, bad = 0, n = 0;
+    if (have_fx(t, "ramp48k_f32.wav") && open_fx(t, "ramp48k_f32.wav", 0, &r) == 0) {
+        static const int64_t idx[] = { 1, 2, 3, 47, 48001, 23457, 47999, 72001, 95999 };
+        bbf_audio_format w = afmt(48000, 1, BBF_SAMPLE_F32);
+        size_t i;
+        ran = 1;
+        for (i = 0; i < sizeof idx / sizeof *idx; i++) {
+            bbf_time tt;
+            bbf_audio_buffer b;
+            tt.pts = idx[i]; tt.timebase.num = 1; tt.timebase.den = 48000;
+            if (t->h.media->seek(r, tt) || t->h.media->read_audio(r, &w, 4, &b)) { bad++; continue; }
+            if (b.time.pts != idx[i] || fabs(((const float *)b.planes[0])[0] - idx[i] / 480000.0) > 1e-6) {
+                note(t, "seek {%lld,1/48000}: pts %lld value*480000 %.1f; ", (long long)idx[i], (long long)b.time.pts, ((const float *)b.planes[0])[0] * 480000.0);
+                bad++;
+            }
+            b.release(&b);
+            n++;
+        }
+        {   /* 1 us before sample n (48 kHz: 20.8 us per sample) still selects sample n-1's slot floor -> n-1 */
+            bbf_audio_buffer b;
+            if (t->h.media->seek(r, us_time(1000000 - 1)) == 0 && t->h.media->read_audio(r, &w, 4, &b) == 0) {
+                CHECK(t, b.time.pts == 47999, "seek 999999 us -> sample %lld (want 47999)", (long long)b.time.pts);
+                b.release(&b);
+            }
+        }
+        t->h.media->close(r);
+    }
+    CHECK(t, bad == 0, "%d of %d sample-unit seeks wrong", bad, n);
+    if (have_fx(t, "fine_tb_h264.mp4")) {
+        int checked = 0;
+        ran = 1;
+        seek_identity(t, "fine_tb_h264.mp4", &checked);
+        if (open_fx(t, "fine_tb_h264.mp4", 0, &r) == 0) {   /* exact pts in 3 MHz and 1 us before a frame */
+            bbf_video_frame f, g;
+            if (t->h.media->read_video(r, BBF_PIX_I420, &f) == 0 && t->h.media->read_video(r, BBF_PIX_I420, &g) == 0) {
+                bbf_time tt = g.time;
+                bbf_video_frame x;
+                CHECK(t, tt.timebase.den == 3000000, "time base %d", tt.timebase.den);
+                tt.pts = g.time.pts * 1000000 / 3000000;   /* floor in us: just before frame 1 */
+                if (tt.pts * 3 < g.time.pts) {
+                    tt.timebase.den = 1000000;
+                    if (t->h.media->seek(r, tt) == 0 && t->h.media->read_video(r, BBF_PIX_I420, &x) == 0) {
+                        CHECK(t, x.time.pts == f.time.pts, "1 us-floor before frame 1 -> pts %lld (want frame 0)", (long long)x.time.pts);
+                        x.release(&x);
+                    }
+                }
+                f.release(&f); g.release(&g);
+            }
+            t->h.media->close(r);
+        }
+    }
+    note(t, "%d sample-unit audio seeks exact", n - bad);
+    return ran;
+}
+
+/* M27 (D4/R4): hardware device present but format refused: software decoding keeps its threads (no single-threaded
+ * fallback); on hosts without a device the auto path equals off. Throughput auto vs off on the same file. */
+static double fps_mode(tctx *t, const char *mode, const char *name, int *frames) {
+    char err[256];
+    bbf_media_reader *r = NULL;
+    double t0, ms;
+    int n = 0;
+    bbm_host_unload(&t->h, NULL);
+    bbm_setenv("BBF_MEDIA_HWDEC", mode);
+    if (bbm_host_load(&t->h, t->mod, t->rt, err, sizeof err)) return -1;
+    bbm_host_log_clear();
+    if (open_fx(t, name, 0, &r)) return -1;
+    t0 = bbm_now_ms();
+    for (;;) { bbf_video_frame f; if (t->h.media->read_video(r, BBF_PIX_NV12, &f)) break; n++; f.release(&f); }
+    ms = bbm_now_ms() - t0;
+    t->h.media->close(r);
+    *frames = n;
+    return ms > 0 ? n * 1000.0 / ms : 0;
+}
+static int t_fallback_threads(tctx *t) {
+    const char *name = have_fx(t, "cfr_1080p_h264.mp4") ? "cfr_1080p_h264.mp4" : "cfr_h264_aac.mp4";
+    char err[256];
+    int na = 0, no = 0, refused, hwused;
+    double fa, fo, fa2, fo2;
+    fo = fps_mode(t, "off", name, &no);
+    fa = fps_mode(t, "auto", name, &na);
+    refused = bbm_host_log_contains("re-opened with");
+    hwused = !bbm_host_log_contains(" hw=0 ");
+    fo2 = fps_mode(t, "off", name, &no);
+    fa2 = fps_mode(t, "auto", name, &na);
+    if (fo2 > fo) fo = fo2;
+    if (fa2 > fa) fa = fa2;
+    bbm_host_unload(&t->h, NULL);
+    bbm_setenv("BBF_MEDIA_HWDEC", NULL);
+    CHECK(t, bbm_host_load(&t->h, t->mod, t->rt, err, sizeof err) == 0, "reload");
+    CHECK(t, na == no && na > 0, "frames auto %d off %d", na, no);
+    if (!hwused) CHECK(t, fa >= 0.85 * fo, "software fallback slower than hwdec=off: %.0f vs %.0f fps", fa, fo);
+    note(t, "%s: auto %.0f fps, off %.0f fps (best of 2); %s", name, fa, fo,
+         hwused ? "hardware frames used (not compared)" : refused ? "device present, format refused: threaded software re-open logged" : "no device: plain software");
+    return 1;
+}
+
 int bbm_selftest(const char *mod, const char *rt, const char *fixtures, const char *evidence) {
     tctx t;
     char err[512], p[1024];
@@ -1023,6 +1362,11 @@ int bbm_selftest(const char *mod, const char *rt, const char *fixtures, const ch
     run_test(&t, "M20", "software fallback and hwdec modes", t_hw_fallback);
     run_test(&t, "M21", "long-running bounded memory (600 s audio, 3600 frames)", t_bounded_long);
     run_test(&t, "M22", "repeated module load/unload (30 cycles)", t_reload);
+    run_test(&t, "M23", "video cancellation: reads, accurate seeks, concurrent readers (D1)", t_video_cancel);
+    run_test(&t, "M24", "frame-exact seek on reordered/open-GOP HEVC and B-frames (D2)", t_seek_reordered);
+    run_test(&t, "M25", "> 10 s audio gap: time == media time, PCM adapter fills (D3)", t_long_gap);
+    run_test(&t, "M26", "rational seek: sample units, 3 MHz time base (D5)", t_rational_seek);
+    run_test(&t, "M27", "software fallback keeps decoder threads (D4)", t_fallback_threads);
     fprintf(t.results, "\n],\"pass\":%d,\"fail\":%d,\"not_run\":%d}\n", t.n_pass, t.n_fail, t.n_notrun);
     fclose(t.results);
     if (bbm_host_unload(&t.h, NULL) != BBF_OK) { printf("FAIL: module busy at exit\n"); t.n_fail++; }

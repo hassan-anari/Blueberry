@@ -99,6 +99,20 @@ run("vp9_opus.webm", lav + ["testsrc2=size=320x240:rate=30:duration=2"] + lav + 
     (["-c:v", "libvpx-vp9", "-deadline", "realtime", "-cpu-used", "8", "-b:v", "500k"] if VP9 else []) +
     (["-c:a", OPUS, "-b:a", "64k"] + (["-strict", "-2"] if OPUS == "opus" else []) if OPUS else []) + ["-shortest"], VP9 and OPUS)
 run("audio_gap.mkv", lav + ["sine=frequency=440:sample_rate=16000:duration=3"] + ["-af", "aselect='not(between(t\\,1.0\\,1.5))'", "-c:a", "pcm_s16le"], True, "timestamp gap 1.0-1.5 s")
+# PH06-G02 regression fixtures (R2/R3/R5)
+run("audio_gap12.mkv", lav + ["sine=frequency=440:sample_rate=16000:duration=20"] +
+    ["-af", "asetnsamples=n=16,aselect='not(between(t\\,4.0\\,15.9995))'", "-c:a", "pcm_s16le"], True, "timestamp gap 4-16 s (> 10 s: time jump)")
+run("ramp48k_f32.wav", lav + ["aevalsrc='n/480000':s=48000:d=2"] + ["-c:a", "pcm_f32le"], True, "48 kHz mono ramp: sample n = n/480000")
+run("fine_tb_h264.mp4", lav + ["testsrc2=size=160x120:rate=30000/1001:duration=2"] + h264_args(30) + ["-an", "-video_track_timescale", "3000000"],
+    H264, "29.97 fps in a 3 MHz track time base")
+if HEVC == "libkvazaar":
+    for prm in ("threads=0,owf=0,preset=ultrafast,gop=8,period=24,open-gop=1", "threads=0,owf=0,preset=ultrafast,gop=8,period=24"):
+        if run("hevc_opengop.mp4", lav + ["testsrc2=size=160x120:rate=25:duration=4"] + ["-c:v", "libkvazaar", "-kvazaar-params", prm,
+               "-pix_fmt", "yuv420p", "-tag:v", "hvc1", "-an"], HEVC, "reordered random-access HEVC (" + prm + ")"):
+            break
+elif HEVC:
+    run("hevc_opengop.mp4", lav + ["testsrc2=size=160x120:rate=25:duration=4"] + ["-c:v", "libx265", "-x265-params",
+        "log-level=error:keyint=24:min-keyint=24:open-gop=1:bframes=3", "-pix_fmt", "yuv420p", "-tag:v", "hvc1", "-an"], HEVC, "open-GOP HEVC (CRA + RASL)")
 run("unsupported_mpeg4.mp4", lav + ["testsrc2=size=320x240:rate=25:duration=1"] + ["-c:v", "mpeg4", "-an"], True, "MPEG-4 Part 2: decoder not in the minimal build")
 run("unsupported.mp3", lav + ["sine=frequency=440:sample_rate=44100:duration=1"] + ["-c:a", "libmp3lame"], MP3, "MP3 container not in the minimal build")
 run("unsupported.ogg", lav + ["sine=frequency=440:sample_rate=44100:duration=1"] + ["-c:a", VORBIS or "vorbis"] + (["-strict", "-2"] if VORBIS == "vorbis" else []), VORBIS, "Ogg container not in the minimal build")

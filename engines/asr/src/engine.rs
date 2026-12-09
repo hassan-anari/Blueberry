@@ -75,11 +75,12 @@ pub struct Loaded {
     pub bytes: u64,
     pub load_ms: f64,
     pub verify_ms: f64,
+    /// SHA-256 of the ASR model bytes the recogniser parsed (= the signed inventory entry; diagnostics + F2 tests)
+    pub asr_sha256: String,
 }
 
-fn read_model_file(dir: &std::path::Path, name: &str) -> Result<Vec<u8>, Err> {
-    let p = dir.join(name);
-    let raw = std::fs::read(&p).map_err(|e| Err::new(BBF_E_IO, format!("cannot read {name}: {e}")))?;
+/// Decompresses a `.gz` model file from its verified in-memory bytes (never from disk); other files are used as is.
+fn unpack(name: &str, raw: Vec<u8>) -> Result<Vec<u8>, Err> {
     if name.ends_with(".gz") {
         let mut out = Vec::new();
         flate2::read::GzDecoder::new(&raw[..])
@@ -91,21 +92,26 @@ fn read_model_file(dir: &std::path::Path, name: &str) -> Result<Vec<u8>, Err> {
     }
 }
 
-/// Verifies (size + SHA-256 of every inventory file) and loads a pack. Corrupt data that tinyasr rejects is
-/// BBF_E_FORMAT; a panic inside the parser is caught and also reported as BBF_E_FORMAT.
+/// Verifies (size + SHA-256 of every inventory file) and loads a pack. PH06-H02 F2: the recogniser parses exactly
+/// the bytes that were hashed (one read per file, `catalog::read_verified`); nothing is read from disk again after
+/// verification. Corrupt data that tinyasr rejects is BBF_E_FORMAT; a panic inside the parser is caught and also
+/// reported as BBF_E_FORMAT.
 pub fn load(pack: &ModelPack, cancel: &dyn Fn() -> bool) -> Result<Loaded, Err> {
+    load_in(pack, &catalog::StdFs, cancel)
+}
+
+pub fn load_in(pack: &ModelPack, fs: &dyn catalog::PackFs, cancel: &dyn Fn() -> bool) -> Result<Loaded, Err> {
     let t0 = Instant::now();
-    catalog::verify_hashes(pack, cancel)?;
+    let v = catalog::read_verified_in(pack, fs, cancel)?;
     let verify_ms = t0.elapsed().as_secs_f64() * 1e3;
     let t1 = Instant::now();
-    let payload = pack.payload();
-    let asr = read_model_file(&payload, &pack.asr_file)?;
-    let vadb = read_model_file(&payload, &pack.vad_file)?;
+    let asr = unpack(&v.descriptor.asr_file, v.asr)?;
+    let vadb = unpack(&v.descriptor.vad_file, v.vad)?;
     let id = format!("{}@{}", pack.package_id, pack.package_version);
     let r = catch_unwind(AssertUnwindSafe(|| -> Result<(tinyasr::Models, tinyasr::Vad), String> {
         let mut m = tinyasr::Models::load(tinyasr::Files { asr: &asr, vad: &vadb }).map_err(|e| e.to_string())?;
         let vad = tinyasr::Vad::from_onnx(&vadb).map_err(|e| e.to_string())?;
-        m.set_threads(pack.threads);
+        m.set_threads(v.descriptor.threads);
         Ok((m, vad))
     }));
     let (models, vad) = match r {
@@ -114,12 +120,20 @@ pub fn load(pack: &ModelPack, cancel: &dyn Fn() -> bool) -> Result<Loaded, Err> 
         Err(_) => return Err(Err::new(BBF_E_FORMAT, format!("{id}: model data could not be parsed (corrupt or incompatible)"))),
     };
     let langs: Vec<String> = models.langs().iter().map(|s| s.to_string()).collect();
-    for l in &pack.languages {
+    for l in &v.descriptor.languages {
         if !langs.iter().any(|m| m.eq_ignore_ascii_case(l)) {
             return Err(Err::new(BBF_E_INCOMPATIBLE, format!("{id}: descriptor language {l} is not in the model file ({langs:?})")));
         }
     }
-    Ok(Loaded { pack: pack.clone(), models, vad, bytes: (asr.len() + vadb.len()) as u64, load_ms: t1.elapsed().as_secs_f64() * 1e3, verify_ms })
+    Ok(Loaded {
+        pack: pack.clone(),
+        models,
+        vad,
+        bytes: (asr.len() + vadb.len()) as u64,
+        load_ms: t1.elapsed().as_secs_f64() * 1e3,
+        verify_ms,
+        asr_sha256: v.asr_sha256,
+    })
 }
 
 /// Index in `buf` where the window is cut: the middle of the longest non-speech run in the last CUT_SEARCH_S
@@ -463,5 +477,52 @@ mod tests {
         assert_eq!(word_time_us(0, 0, f32::NAN).unwrap_err().status, BBF_E_INTERNAL);
         assert_eq!(word_time_us(0, 0, f32::INFINITY).unwrap_err().status, BBF_E_INTERNAL);
         assert_eq!(word_time_us(0, 0, f32::MAX).unwrap_err().status, BBF_E_INTERNAL);
+    }
+
+    // PH06-H02 F2 with REAL model files (gated: needs the pinned weights; CI sets BB_ASR_MCACHE after the verified
+    // fetch and runs `cargo test --release -- --ignored`). Shenava v1.5 and v1.6 .tzf have the SAME size
+    // (34 619 127 bytes) and both parse: the strongest replacement an attacker of the store could make.
+    fn mcache() -> std::path::PathBuf {
+        std::path::PathBuf::from(std::env::var("BB_ASR_MCACHE").expect("BB_ASR_MCACHE (model cache of make_packages.py fetch)"))
+    }
+
+    #[test]
+    #[ignore]
+    fn f2_real_models_equal_size_valid_replacement_cannot_be_loaded() {
+        use crate::catalog::fake::*;
+        let m = mcache();
+        let v15 = std::fs::read(m.join("bb.asr.fa.shenava-rizeh-v1.5/shenava-rizeh-v1.5.tzf")).unwrap();
+        let v16 = std::fs::read(m.join("bb.asr.fa.shenava-rizeh-v1.6/shenava-rizeh-v1.6.tzf")).unwrap();
+        let vad = std::fs::read(m.join("bb.asr.fa.shenava-rizeh-v1.5/silero_vad.onnx")).unwrap();
+        assert_eq!(v15.len(), v16.len());
+        assert_ne!(sha(&v15), sha(&v16));
+        let never = || false;
+        // control: the replacement is itself a loadable model when it is what the inventory signs
+        let (p, fs) = pack(&v16, &vad, "shenava-rizeh-v1.6.tzf", "silero_vad.onnx");
+        let l = load_in(&p, &fs, &never).expect("v1.6 loads under its own inventory");
+        assert_eq!(l.asr_sha256, sha(&v16));
+        drop(l);
+        // (a) replaced BEFORE the single read: refused, nothing parsed
+        let (p, mut fs) = pack(&v15, &vad, "shenava-rizeh-v1.5.tzf", "silero_vad.onnx");
+        swap(&mut fs, &p, "shenava-rizeh-v1.5.tzf", 0, v16.clone());
+        let e = load_in(&p, &fs, &never).err().expect("replacement must be refused");
+        assert_eq!(e.status, BBF_E_VERIFY, "{}", e.msg);
+        // (b) replaced right AFTER the hash (the F2 window): the pre-H02 loader re-opened the file and parsed v1.6;
+        // now the file is opened once and the verified v1.5 bytes are parsed
+        let (p, mut fs) = pack(&v15, &vad, "shenava-rizeh-v1.5.tzf", "silero_vad.onnx");
+        swap(&mut fs, &p, "shenava-rizeh-v1.5.tzf", 1, v16.clone());
+        let l = load_in(&p, &fs, &never).expect("verified v1.5 loads");
+        assert_eq!(l.asr_sha256, sha(&v15));
+        assert_eq!(fs.opens.borrow()[&p.payload().join("shenava-rizeh-v1.5.tzf")], 1);
+        // what the pre-H02 sequence (hash on open #1, parse on open #2) would have consumed in scenario (b)
+        let second_open = {
+            let mut r = crate::catalog::PackFs::open(&fs, &p.payload().join("shenava-rizeh-v1.5.tzf")).unwrap();
+            let mut b = Vec::new();
+            r.read_to_end(&mut b).unwrap();
+            b
+        };
+        assert_eq!(sha(&second_open), sha(&v16), "the scenario really serves v1.6 on a re-read");
+        println!("F2 real-model regression: v1.5 {} / v1.6 {} ({} bytes each): (a) BBF_E_VERIFY, (b) loaded {} after 1 open",
+                 sha(&v15), sha(&v16), v15.len(), l.asr_sha256);
     }
 }

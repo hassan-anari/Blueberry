@@ -414,7 +414,7 @@ char *bb_agent_draft(bb_agent *a) {
 
 /* ------------------------------------------------------------------ conversations */
 int bb_agent_refresh(bb_agent *a) {
-    char path[64], q[512];
+    char path[256], q[512];
     avail_eval(a);
     if (!a->has_t || !a->ws[0] || !a->brand[0]) return BBF_E_STATE;
     if (!rq_pending(a, RQ_CAPS)) {
@@ -449,7 +449,7 @@ int bb_agent_set_show_archived(bb_agent *a, int archived) {
 }
 
 static int load_messages(bb_agent *a, int kind) {
-    char path[96], q[96];
+    char path[256], q[96];
     if (!a->sel[0]) return BBF_E_STATE;
     snprintf(path, sizeof path, "/conversations/%s/messages", a->sel);
     if (a->branch[0]) snprintf(q, sizeof q, "branch_id=%s&limit=200", a->branch);
@@ -488,7 +488,7 @@ int bb_agent_new_chat(bb_agent *a) { return bb_agent_select(a, ""); }
 static void stream_attach(bb_agent *a, const char *run_id);
 
 static void snapshot_run(bb_agent *a) {
-    char path[80];
+    char path[256];
     if (!a->run.id[0]) return;
     a->phase = BB_AGS_SNAPSHOT_RUN;
     a->stats.snapshots++;
@@ -498,7 +498,7 @@ static void snapshot_run(bb_agent *a) {
 
 static void subscribe(bb_agent *a, int64_t last_event_id) {
     bbf_api_request r;
-    char path[96], lei[24], stream[48];
+    char path[256], lei[24], stream[48];
     memset(&r, 0, sizeof r);
     snprintf(path, sizeof path, "/agent/runs/%s/events", a->run.id);
     snprintf(lei, sizeof lei, "%lld", (long long)last_event_id);
@@ -993,7 +993,7 @@ static void on_proposal(bb_agent *a, const bbf_api_response *rs, int decide) {
         a->prop_has_problem = 1;
         /* 409 revision_conflict -> stale, 410 intent_expired -> expired: re-read the proposal so its state is shown */
         if (decide && a->prop.id[0] && (rs->http_status == 409 || rs->http_status == 410)) {
-            char path[96];
+            char path[256];
             snprintf(path, sizeof path, "/agent/proposals/%s", a->prop.id);
             a->prop_loading = 1;
             a->prop_keep_problem = 1;   /* the decision's Problem stays visible with the re-read state */
@@ -1055,7 +1055,7 @@ int bb_ag_verify_publish(const char *staged, const char *dest, uint64_t expected
 
 int bb_agent_download(bb_agent *a, const char *artifact_id, int64_t revision, const char *display_name, uint64_t expected_size,
                       const char *expected_sha256, const char *staging_dir, const char *dest) {
-    char path[96], body[64];
+    char path[256], body[128];
     if (a->dl.state == BB_AGD_INTENT || a->dl.state == BB_AGD_TRANSFER || a->dl.state == BB_AGD_VERIFYING) return BBF_E_BUSY;
     if (!artifact_id || !bj_is_uuid(artifact_id) || revision < 1 || !staging_dir || !dest || !dest[0]) return BBF_E_ARG;
     memset(&a->dl, 0, sizeof a->dl);
@@ -1236,7 +1236,7 @@ static void upload_next(bb_agent *a) {
     int i;
     for (i = 0; i < a->natt; i++) {
         bb_ag_attachment *t = &a->att[i];
-        char body[1400], key[BB_AG_ID], cid[BB_AG_ID], when[32], *nm;
+        char body[2600], key[BB_AG_ID], cid[BB_AG_ID], when[32], *nm;
         if (t->cls != BB_AGA_SENDABLE || t->state != 0) continue;
         nm = jstr(t->name);
         if (!nm) return;
@@ -1299,7 +1299,7 @@ static void on_upload(bb_agent *a, int kind, int i, const bbf_api_response *rs) 
         if (!t->object_id[0] || strncmp(url, "https://", 8) || submit(a, RQ_UP_PUT, t->object_id, i, &r, NULL) != BBF_OK) { t->state = 5; a->inflight_mut = 0; }
         bj_free(d);
     } else if (kind == RQ_UP_PUT) {
-        char path[96];
+        char path[256];
         snprintf(path, sizeof path, "/objects/%s/complete", t->object_id);
         t->state = 3;
         if (post(a, RQ_UP_COMPLETE, t->object_id, i, path, "{}", NULL, 0) != BBF_OK) { t->state = 5; a->inflight_mut = 0; }
@@ -1308,7 +1308,7 @@ static void on_upload(bb_agent *a, int kind, int i, const bbf_api_response *rs) 
         const char *st = d ? bj_str(bj_get(bj_root(d), "state")) : NULL;
         if (st && !strcmp(st, "ready")) { t->state = 4; upload_next(a); }
         else if (st && !strcmp(st, "verifying")) {
-            char path[96];
+            char path[256];
             snprintf(path, sizeof path, "/objects/%s", t->object_id);
             get(a, RQ_OBJ_GET, t->object_id, path, NULL);
             a->att[i].state = 3;
@@ -1330,7 +1330,7 @@ static int mode_allowed(const bb_agent *a, const char *mode) {
 }
 
 static int do_send(bb_agent *a) {
-    char path[96], *body, *txt, attach[BB_AG_MAX_ATTACH * 40 + 4];
+    char path[256], *body, *txt, attach[BB_AG_MAX_ATTACH * 40 + 4];
     size_t cap, n = 0;
     int i, rc;
     txt = jstr(a->pend_text);
@@ -1408,7 +1408,7 @@ static int send_after_uploads(bb_agent *a) {
         if (a->att[k].cls == BB_AGA_SENDABLE && a->att[k].state == 4 && a->pend_nattach < BB_AG_MAX_ATTACH) scpy(a->pend_attach[a->pend_nattach++], BB_AG_ID, a->att[k].object_id);
     a->natt = 0;   /* the composer's chips are consumed by this message */
     if (!a->sel[0]) {   /* new chat: create the conversation in the active scope, then send */
-        char body[200], key[BB_AG_ID];
+        char body[512], key[BB_AG_ID];
         uuid4(key);
         snprintf(body, sizeof body, "{\"client_request_id\":\"%s\",\"scope\":{\"workspace_id\":\"%s\",\"brand_id\":\"%s\"},\"title\":null,\"content_id\":null}",
                  key, a->ws, a->brand);
@@ -1430,7 +1430,7 @@ static int send_after_uploads(bb_agent *a) {
 }
 
 int bb_agent_edit(bb_agent *a, const char *message_id, const char *text) {
-    char path[160], *body, *txt, cid[BB_AG_ID];
+    char path[256], *body, *txt, cid[BB_AG_ID];
     size_t cap;
     int rc;
     bb_ag_message *m = message_id ? msg_by_id(a, message_id) : NULL;
@@ -1453,7 +1453,7 @@ int bb_agent_edit(bb_agent *a, const char *message_id, const char *text) {
 }
 
 int bb_agent_regenerate(bb_agent *a, const char *mid) {
-    char path[160], body[96], key[BB_AG_ID];
+    char path[256], body[256], key[BB_AG_ID];
     bb_ag_message *m = mid ? msg_by_id(a, mid) : NULL;
     int rc;
     if (a->avail != BB_AGA_READY || bb_agent_busy(a) || a->retry_at > a->now) return BBF_E_STATE;
@@ -1468,7 +1468,7 @@ int bb_agent_regenerate(bb_agent *a, const char *mid) {
 }
 
 int bb_agent_retry(bb_agent *a) {
-    char path[96];
+    char path[256];
     int rc;
     if (!bb_agent_retry_allowed(a)) return a->run.state == BB_AGRUN_UNKNOWN ? BBF_E_UNSUPPORTED : BBF_E_STATE;
     if (a->retry_at > a->now || a->inflight_mut) return BBF_E_STATE;
@@ -1480,7 +1480,7 @@ int bb_agent_retry(bb_agent *a) {
 }
 
 int bb_agent_cancel(bb_agent *a) {
-    char path[96];
+    char path[256];
     if (!a->run.id[0] || bb_ag_rstate_terminal(a->run.state) || a->run.state == BB_AGRUN_CANCEL_REQUESTED) return BBF_E_STATE;
     if (rq_pending(a, RQ_CANCEL)) return BBF_OK;
     snprintf(path, sizeof path, "/agent/runs/%s/cancel", a->run.id);
@@ -1488,7 +1488,7 @@ int bb_agent_cancel(bb_agent *a) {
 }
 
 static int patch_conv(bb_agent *a, const char *conv_id, const char *body, int aux) {
-    char path[96], im[32];
+    char path[256], im[48];
     int i;
     for (i = 0; i < a->nconvs; i++)
         if (!strcmp(a->convs[i].id, conv_id)) {
@@ -1499,7 +1499,7 @@ static int patch_conv(bb_agent *a, const char *conv_id, const char *body, int au
     return BBF_E_ARG;
 }
 int bb_agent_rename(bb_agent *a, const char *conv_id, const char *title) {
-    char body[700], *t;
+    char body[1400], *t;
     if (!title || !title[0] || strlen(title) > 200) return BBF_E_ARG;
     t = jstr(title);
     if (!t) return BBF_E_INTERNAL;
@@ -1512,7 +1512,7 @@ int bb_agent_archive(bb_agent *a, const char *conv_id, int archived) {
 }
 int bb_agent_delete(bb_agent *a, const char *conv_id) { return patch_conv(a, conv_id, NULL, 9); }
 int bb_agent_switch_branch(bb_agent *a, const char *branch_id) {
-    char body[96];
+    char body[256];
     if (!a->sel[0] || !branch_id || !bj_is_uuid(branch_id)) return BBF_E_ARG;
     snprintf(body, sizeof body, "{\"active_branch_id\":\"%s\"}", branch_id);
     stream_stop(a);
@@ -1545,7 +1545,7 @@ int bb_agent_reconnect(bb_agent *a) {
 
 /* ------------------------------------------------------------------ proposals */
 int bb_agent_proposal_open(bb_agent *a, const char *pid, const char *expected_digest) {
-    char path[96];
+    char path[256];
     if (!pid || !bj_is_uuid(pid)) return BBF_E_ARG;
     bb_ag_proposal_free(&a->prop);
     a->prop_loaded = 0;
@@ -1564,7 +1564,7 @@ void bb_agent_proposal_close(bb_agent *a) {
     a->prop_loaded = a->prop_loading = a->prop_has_problem = 0;
 }
 int bb_agent_proposal_decide(bb_agent *a, int approve) {
-    char path[96], body[200];
+    char path[256], body[512];
     if (!a->prop_loaded || a->prop_loading || rq_pending(a, RQ_DECIDE)) return BBF_E_STATE;
     if (a->prop.state != BB_AGP_PENDING) return BBF_E_STATE;      /* stale / expired / resolved: no decision */
     if (approve && !a->prop.digest_ok) return BBF_E_VERIFY;        /* what is shown is not what the digest binds */
@@ -1673,7 +1673,7 @@ int bb_agent_tick(bb_agent *a, double now) {
         a->wake_at = 0;
         changed = 1;
         if (a->phase == BB_AGS_DEGRADED) {   /* snapshot polling: GET run, stay degraded until terminal or user action */
-            char path[80];
+            char path[256];
             snprintf(path, sizeof path, "/agent/runs/%s", a->run.id);
             get(a, RQ_POLL_RUN, a->run.id, path, NULL);
             a->wake_at = now + 15.0;

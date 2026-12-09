@@ -464,7 +464,11 @@ static int run_step(fx_server *s, fx_run *r) {
                              "\"digest\":\"DIGEST\",\"state\":\"pending\",\"expires_at\":\"2026-12-10T09:30:00Z\",\"created_at\":\"%s\",\"decided_at\":null}",
                              pp->id, r->id, FX_WS, FX_BRAND, TS);
                     bb_ag_proposal_digest(tmp, strlen(tmp), dg);
-                    { char *at = strstr(tmp, "DIGEST"); char rest[2048]; sc(rest, sizeof rest, at + 6); sprintf(at, "%s%s", dg, rest); }
+                    {   /* replace the DIGEST placeholder in place (tmp has room for the 58 extra bytes) */
+                        char *at = strstr(tmp, "DIGEST");
+                        memmove(at + 64, at + 6, strlen(at + 6) + 1);
+                        memcpy(at, dg, 64);
+                    }
                     pp->json = dupf("%s", tmp);
                     pl = dupf("{\"proposal_id\":\"%s\",\"digest\":\"%s\",\"status\":\"pending\"}", pp->id, dg);
                 }

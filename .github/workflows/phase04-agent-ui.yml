@@ -80,7 +80,7 @@ jobs:
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DBB_WERROR=ON -DBB_FETCH_DEPS=ON -DBB_ASSERTS=OFF -DBB_FAULT_INJECTION=OFF \
             -DBB_DEPS_DIR="$PWD/deps-cache" -DBB_SOURCE_SHA=$BB_SHA -DCMAKE_EXE_LINKER_FLAGS="-static" 2>&1 | tee evidence/configure.log
       - name: Build
-        run: cmake --build build -j4 2>&1 | tee evidence/build.log
+        run: cmake --build build -j4 -- -k 0 2>&1 | tee evidence/build.log; test ${PIPESTATUS[0]} = 0
       - name: Agent and shell UI tests (CTest label ui)
         run: |
           set +e

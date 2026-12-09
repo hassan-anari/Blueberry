@@ -31,7 +31,7 @@ typedef struct bb_agent_view {
     int rail_open, ctx_open;       /* toggles used below the wide breakpoints */
     /* dialogs */
     bool rename_open, delete_open, consent_open, proposal_open, link_open, save_open;
-    char rename_conv[BB_AG_ID], rename_text[201];
+    char rename_conv[BB_AG_ID], rename_text[300];
     char delete_conv[BB_AG_ID];
     char link_url[2050];
     char pending_text[BB_AG_TEXT_MAX + 1];   /* the message waiting for consent */
@@ -42,7 +42,7 @@ typedef struct bb_agent_view {
     char dl_dir[900];
     bb_ag_block save_block;        /* file_ref the save dialog is about (copied) */
     int save_exists;
-    char save_dest[1100];
+    char save_dest[1200];
     /* scroll follow */
     int follow;                    /* 1: the transcript follows new output (user near the bottom) */
     float last_scroll_h;
@@ -961,7 +961,7 @@ static void save_dialog_open(bb_shell *sh, const bb_ag_block *b) {
 #if defined(BB_UI_WIN32)
     if (!v->bound_fixture) {   /* the user chooses where to save (the preview / tests use their own folder) */
         cui_file_dialog_opts fo;
-        char chosen[1100];
+        char chosen[1200];
         memset(&fo, 0, sizeof fo);
         fo.kind = CUI_FILE_SAVE;
         fo.default_name = safe;
@@ -1155,7 +1155,7 @@ void bb_agent_overlays(bb_shell *sh) {
                 }
                 if (!running && d->state != BB_AGD_DONE &&
                     cui_button(ui, T(sh, "s.save"), .variant = CUI_BUTTON_PRIMARY, .icon = CUI_ICON_DOWNLOAD)) {
-                    char dir[1100], *slash;
+                    char dir[1200], *slash;
                     snprintf(dir, sizeof dir, "%s", v->save_dest);
                     slash = strrchr(dir, '/');
                     if (slash) *slash = 0;

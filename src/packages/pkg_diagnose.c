@@ -404,8 +404,8 @@ void bbf_pkg__test_fail_set_aside_move(int n) { g_fail_move_at = n; }
 #endif
 
 static void sa_crash(const char *what, int i) {
-    char pt[64];
-    if (i >= 0) snprintf(pt, sizeof pt, "%s.%d", what, i);
+    char pt[128];
+    if (i >= 0) { int k = snprintf(pt, sizeof pt, "%s.%d", what, i); if (k < 0 || (size_t)k >= sizeof pt) bbf_strlcpy(pt, what, sizeof pt); }
     else bbf_strlcpy(pt, what, sizeof pt);
     bbf_crash_point(pt);
 }

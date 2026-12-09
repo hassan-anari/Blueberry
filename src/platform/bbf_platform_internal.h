@@ -25,4 +25,9 @@ wchar_t *bbf__wpath(const char *utf8);
 #endif
 /* reads a file in chunks (shared read, sharing violation -> BBF_E_BUSY) */
 int bbf__read_chunks(const char *path, int (*fn)(void *user, const void *data, size_t n), void *user);
+/* PH03 A03: read-only open that shares write+delete on Windows (observer of a file another connection may write or
+ * delete; see bbf_file.c). POSIX: same as BBF_FILE_READ. */
+struct bbf_file;
+struct bbf_error;
+int bbf__file_open_observer(const char *path, struct bbf_file **out, struct bbf_error *err);
 #endif

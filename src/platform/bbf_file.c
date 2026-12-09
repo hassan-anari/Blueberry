@@ -128,7 +128,7 @@ int bbf_path_is_link(const char *path) {
 #endif
 }
 
-int bbf_file_open(const char *path, int mode, uint64_t max_bytes, bbf_file **out, bbf_error *err) {
+static int file_open(const char *path, int mode, uint64_t max_bytes, int coop, bbf_file **out, bbf_error *err) {
     bbf_file *f;
     int rc;
     if (out) *out = NULL;
@@ -150,6 +150,7 @@ int bbf_file_open(const char *path, int mode, uint64_t max_bytes, bbf_file **out
         if (!w) { free(f); return bbf_err(err, BBF_E_ARG, "file", "path is not valid UTF-8"); }
         acc = mode == BBF_FILE_READ ? GENERIC_READ : (GENERIC_READ | GENERIC_WRITE | DELETE);
         share = mode == BBF_FILE_READ ? FILE_SHARE_READ : FILE_SHARE_READ;
+        if (coop) share = FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE;   /* A03: cooperative reader (see header) */
         disp = mode == BBF_FILE_READ ? OPEN_EXISTING : mode == BBF_FILE_CREATE_NEW ? CREATE_NEW : OPEN_ALWAYS;
         f->h = CreateFileW(w, acc, share, NULL, disp, FILE_ATTRIBUTE_NORMAL | FILE_FLAG_OPEN_REPARSE_POINT, NULL);
         e = GetLastError();
@@ -236,6 +237,19 @@ int bbf_file_open(const char *path, int mode, uint64_t max_bytes, bbf_file **out
     *out = f;
     bbf_err_clear(err);
     return BBF_OK;
+}
+
+int bbf_file_open(const char *path, int mode, uint64_t max_bytes, bbf_file **out, bbf_error *err) {
+    return file_open(path, mode, max_bytes, 0, out, err);
+}
+
+/* PH03 A03 (internal, not public ABI): read-only open that tolerates other processes/connections holding the file for
+ * writing or deleting (Windows FILE_SHARE_READ|WRITE|DELETE; POSIX identical to BBF_FILE_READ). For observers such as
+ * bbf_sqlite_peek that must neither fail on nor obstruct a live SQLite connection (which holds the database and its
+ * -wal/-shm with write access and deletes -wal on close). Same link/device/locality refusals as BBF_FILE_READ. Never
+ * used to bind a verified file (R1 keeps BBF_FILE_READ: no write/delete sharing). */
+int bbf__file_open_observer(const char *path, bbf_file **out, bbf_error *err) {
+    return file_open(path, BBF_FILE_READ, 0, 1, out, err);
 }
 
 int bbf_file_read(bbf_file *f, void *buf, size_t cap, size_t *got, bbf_error *err) {

@@ -7,10 +7,11 @@
  * The most recent committed copy of page 1 wins over the main file's page 1.
  *
  * Nothing is opened for writing, locked, created, truncated or deleted; files are opened read-only with the bounded,
- * link-refusing bbf_file_open (shared for reading). No SQLite connection is ever made, so no WAL recovery, checkpoint or
+ * link-refusing bbf__file_open_observer (read-only; on Windows it shares read+write+delete so a live SQLite connection is neither refused nor obstructed). No SQLite connection is ever made, so no WAL recovery, checkpoint or
  * -shm creation can happen. Bounded: page 1 <= 64 KiB, WAL <= BBF_SQLITE_PEEK_WAL_MAX bytes (larger -> AMBIGUOUS). */
 #include "bbf/bbf_file.h"
 #include "bbf/bbf_platform.h"
+#include "bbf_platform_internal.h"
 #include <stdlib.h>
 #include <string.h>
 #include <stdio.h>
@@ -57,7 +58,7 @@ static int64_t file_size(const char *p) {
     bbf_error e;
     uint64_t s = 0;
     if (!bbf_exists(p)) return -1;
-    if (bbf_file_open(p, BBF_FILE_READ, 0, &f, &e) != BBF_OK) return -2;
+    if (bbf__file_open_observer(p, &f, &e) != BBF_OK) return -2;
     bbf_file_size(f, &s);
     bbf_file_close(f);
     return (int64_t)s;
@@ -87,7 +88,7 @@ int bbf_sqlite_peek(const char *db_path, unsigned char *page1, size_t cap, size_
     /* ---- main file */
     if (info->db_bytes > 0) {
         size_t want;
-        if ((rc = bbf_file_open(db_path, BBF_FILE_READ, 0, &f, &e)) != BBF_OK) return bbf_err(err, rc, "sqlite_peek", "%s", e.message);
+        if ((rc = bbf__file_open_observer(db_path, &f, &e)) != BBF_OK) return bbf_err(err, rc, "sqlite_peek", "%s", e.message);
         if (info->db_bytes < 100 || read_all(f, hdr, 100, &e) != BBF_OK || memcmp(hdr, "SQLite format 3", 16) != 0) {
             info->main_state = BBF_SQLITE_MAIN_NOT_SQLITE;
             bbf_file_close(f);
@@ -115,7 +116,7 @@ int bbf_sqlite_peek(const char *db_path, unsigned char *page1, size_t cap, size_
 wal_part:
     if (info->wal_bytes <= 0) { info->wal_state = info->wal_bytes == 0 ? BBF_SQLITE_WAL_EMPTY : BBF_SQLITE_WAL_NONE; goto done; }
     if (info->wal_bytes > (int64_t)BBF_SQLITE_PEEK_WAL_MAX) { info->wal_state = BBF_SQLITE_WAL_AMBIGUOUS; goto done; }
-    if ((rc = bbf_file_open(wal, BBF_FILE_READ, 0, &f, &e)) != BBF_OK) return bbf_err(err, rc, "sqlite_peek", "%s", e.message);
+    if ((rc = bbf__file_open_observer(wal, &f, &e)) != BBF_OK) return bbf_err(err, rc, "sqlite_peek", "%s", e.message);
     {
         uint32_t magic, ver, psz, salt1, salt2, s0 = 0, s1 = 0, frames = 0, commits = 0, lastcommit_db = 0;
         int big, pend_has = 0;

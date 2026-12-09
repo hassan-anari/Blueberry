@@ -3,12 +3,13 @@ advertised. `enabled` requires at least one admitted model for a plain text requ
 otherwise `blocked` (e.g. the OpenRouter profile while no candidate passed admission, G10 open)."""
 from __future__ import annotations
 
-from . import artifacts, attachments, quota
+from . import artifacts, attachments, local_actions, quota
 from .core import tx
 from .providers import gateway
 from .providers.base import ModelMessage, ModelRequest
 
-BLOCK_KINDS = ["markdown", "image_ref", "file_ref", "citation", "tool_status", "artifact_ref", "proposal_ref", "error"]
+BLOCK_KINDS = ["markdown", "image_ref", "file_ref", "citation", "tool_status", "artifact_ref", "proposal_ref", "error",
+               "local_action"]
 
 
 def state(conn) -> str:
@@ -23,7 +24,7 @@ def agent_capabilities(actor) -> dict:
         quotas = quota.states(conn, actor.account_id)
     return {"state": st, "modes": ["auto", "answer_only", "plan"], "block_kinds": BLOCK_KINDS,
             "artifact_kinds": list(artifacts.SUPPORTED_KINDS), "attachment_mimes": attachments.advertised_mimes(),
-            "quotas": quotas, "paid_fallback": False}
+            "quotas": quotas, "paid_fallback": False, "local_ops": sorted(local_actions.LOCAL_OPS)}
 
 
 def feature_states() -> dict:

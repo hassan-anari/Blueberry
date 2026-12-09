@@ -16,7 +16,7 @@ from ..deps import current_actor, json_body
 from ..http import empty, etag, idempotency_key, if_match, json_response, page_limit, uuid_param, validate_request
 from ..identity import Actor, authenticate
 from ..problems import ApiError, ts, utcnow
-from . import artifacts, capabilities, memory, proposals, runs, store
+from . import artifacts, capabilities, local_actions, memory, proposals, runs, store
 from .core import tx
 
 router = APIRouter()
@@ -231,6 +231,33 @@ def decide_proposal(proposal_id: str, request: Request, actor: Actor = Depends(c
     uuid_param(proposal_id)
     validate_request("decideProposal", body)
     return proposals.decide(actor, proposal_id, body, idempotency_key(request))
+
+
+@router.post("/agent/proposals/{proposal_id}/revert")
+def revert_proposal(proposal_id: str, request: Request, actor: Actor = Depends(current_actor)):
+    uuid_param(proposal_id)
+    return proposals.revert_route(actor, proposal_id, idempotency_key(request))
+
+
+# ------------------------------------------------------------------ local actions (Agent 1.1.0 candidate, PH04-AB-M1)
+@router.get("/agent/local-actions/{action_id}")
+def get_local_action(action_id: str, actor: Actor = Depends(current_actor)):
+    return json_response(local_actions.get(actor, uuid_param(action_id)))
+
+
+@router.post("/agent/local-actions/{action_id}/ack")
+def ack_local_action(action_id: str, request: Request, actor: Actor = Depends(current_actor), body=Depends(json_body)):
+    uuid_param(action_id)
+    validate_request("ackLocalAction", body)
+    return local_actions.ack(actor, action_id, body, idempotency_key(request))
+
+
+@router.post("/agent/local-actions/{action_id}/outcome")
+def report_local_action_outcome(action_id: str, request: Request, actor: Actor = Depends(current_actor),
+                                body=Depends(json_body)):
+    uuid_param(action_id)
+    validate_request("reportLocalActionOutcome", body)
+    return local_actions.outcome(actor, action_id, body, idempotency_key(request))
 
 
 # ------------------------------------------------------------------ memory

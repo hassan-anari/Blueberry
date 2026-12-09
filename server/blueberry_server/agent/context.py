@@ -161,6 +161,14 @@ def build(conn, run, conv) -> Built:
         r = {"kind": kind, "id": str(crow["id"]), "rev": int(crow["rev"]), "sha256": crow["sha256"]}
         parts.append(Part("ACTIVE_CONTENT", 1, wrap_untrusted(f"{kind}:{crow['id']}@{crow['rev']}",
                                                                _compact(crow["data"])), [r]))
+    # PH04-AB-M1: desktop surface and capability snapshot (untrusted, advisory; ids only, never paths)
+    if isinstance(ctx, dict) and (ctx.get("surface") or ctx.get("capabilities")):
+        surf = ctx.get("surface") or {}
+        caps = ctx.get("capabilities") or {}
+        lines = [f"route: {surf.get('route_id')}"] if surf else []
+        lines += [f"local op {o.get('op')} v{o.get('op_version')}: {o.get('state')}"
+                  + (f" ({o.get('reason')})" if o.get("reason") else "") for o in (caps.get("ops") or [])[:64]]
+        parts.append(Part("DESKTOP_CONTEXT", 2, wrap_untrusted("desktop_context", "\n".join(lines)), []))
     # approved, relevant facts only
     facts = memory.retrieve(conn, str(conv["brand_id"]), request_text)
     if facts:

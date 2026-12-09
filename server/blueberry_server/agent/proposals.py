@@ -206,3 +206,24 @@ def revert_ops(conn, applied) -> list[dict]:
     if not ops:
         raise ValueError("nothing to revert")
     return ops
+
+
+def revert_route(actor: Actor, pid: str, key: str):
+    """CP-K6 (Agent 1.1.0 candidate): POST /agent/proposals/{id}/revert -> 201 pending revert proposal bound to the
+    current heads. Owner only; needs `approve`. The new proposal keeps the source's run/conversation as provenance."""
+    def effect(conn):
+        src = owned(actor, db.one(conn, "SELECT * FROM agent_proposals WHERE id=:i FOR UPDATE", i=pid), "read",
+                    kind="conversation")
+        authz.check(actor, "approve", src["tenant_id"], src["brand_id"])
+        if src["state"] != "applied":
+            raise ApiError("revision_conflict", "only an applied proposal can be reverted")
+        try:
+            ops = revert_ops(conn, src)
+            run = {"id": src["run_id"], "conversation_id": src["conversation_id"], "account_id": src["account_id"],
+                   "tenant_id": src["tenant_id"], "workspace_id": src["workspace_id"], "brand_id": src["brand_id"]}
+            p = create(conn, run, "proposal.revert", f"Undo: {src['summary']}"[:500], ops, reverts=src["id"])
+        except ValueError:
+            raise ApiError("revision_conflict", "not revertible")
+        _audit(conn, actor, p, "revert_requested")
+        return 201, proposal_json(p), {}
+    return idem.run(actor.account_id, f"POST /agent/proposals/{pid}/revert", key, {"proposal_id": pid}, effect)

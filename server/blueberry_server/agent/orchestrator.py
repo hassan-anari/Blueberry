@@ -287,9 +287,11 @@ class Worker:
                 built = context.build(conn, self.run, self.conv)
             except ApiError as e:
                 raise _Fail(problem(e.code, None, e.detail))
+            from . import local_actions
+            msg_ctx = local_actions.message_context(conn, self.run)
             self._step(conn, "Preparing context", "done")
         messages: list[ModelMessage] = built.messages
-        tool_defs = tools.model_schemas(self.run["agent_mode"])
+        tool_defs = tools.model_schemas(self.run["agent_mode"], msg_ctx)
         for turn in range(int(lim["model_turns_per_run"])):
             req = ModelRequest(task="chat" if not tool_defs else "tool_workflow", messages=messages,
                                tools=tool_defs if turn < int(lim["model_turns_per_run"]) - 1 else [],

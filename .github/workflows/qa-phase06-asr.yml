@@ -6,8 +6,6 @@ name: qa-phase06-asr
 # 1.0.0 -> 1.0.1 (new executable, new immutable package version): workflow paths, and a build-time patch of the three
 # version literals in qa_asr_host.c (Q001), qa_pm.py and qa_prodtrust.c whose diff is saved as ev/h02_adaptation.diff.
 on:
-# model weights are fetched from their pinned upstream revisions for this run only and are never uploaded.
-on:
   workflow_dispatch:
   push:
     branches: [phase06/asr-h02-qa-validation]

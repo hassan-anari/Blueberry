@@ -1,0 +1,103 @@
+#!/usr/bin/env python3
+"""Build the optional Director packages (PH05-M01 M8) in the accepted package-manifest schema 1 layout
+(packaging/manifests/package-manifest.v1.md) with TEST signatures only.
+
+usage: package.py --engine-dll bb_director.dll [--gpu-dll bb3d_gpu_r3d.dll --gpu-runtime-dir DIR]
+                  --packs engines/director/packs --version 0.5.0 --out dist [--source-sha SHA]
+
+Produces, per package, <id>-<version>.zip (deterministic: sorted entries, fixed timestamps), <id>-<version>.manifest.json
+(schema 1: files inventory + archive hash/bytes/unpacked_bytes) and <id>-<version>.manifest.json.sig
+(Ed25519 envelope over "blueberry.package-manifest.v1\\n" + manifest bytes) signed by the fixed-seed CI key
+"test-director-ci". Test keys are never trusted by a production build (trust-policy.md F-04); no production signing.
+Also writes packages.json (sizes, hashes) and SHA256SUMS.txt.
+"""
+import argparse, hashlib, json, os, pathlib, sys, zipfile
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+from ed25519_test import keypair_from_seed, sign  # noqa: E402
+
+TEST_KEY_ID = "test-director-ci"
+TEST_SEED = hashlib.sha256(b"blueberry phase05 director CI test key (never trusted in production)").digest()
+DOMAIN = b"blueberry.package-manifest.v1\n"
+ZIP_TIME = (2026, 1, 1, 0, 0, 0)
+
+
+def sha(b):
+    return hashlib.sha256(b).hexdigest()
+
+
+def build(out, pid, version, kind, sclass, files, license_, provenance, platforms, extra):
+    """files: list of (relpath, bytes)"""
+    files = sorted(files, key=lambda x: x[0])
+    inv = [{"path": p, "sha256": sha(b), "bytes": len(b)} for p, b in files]
+    zpath = out / f"{pid}-{version}.zip"
+    with zipfile.ZipFile(zpath, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
+        for p, b in files:
+            zi = zipfile.ZipInfo(p, ZIP_TIME)
+            zi.compress_type = zipfile.ZIP_DEFLATED
+            zi.external_attr = 0o644 << 16
+            z.writestr(zi, b)
+    zb = zpath.read_bytes()
+    man = {"schema": 1, "id": pid, "version": version, "kind": kind, "signing_class": sclass, "license": license_,
+           "source": "https://github.com/hassan-anari/Blueberry", "provenance": provenance, "platforms": platforms,
+           "core_api": {"min": 1, "max": 1}}
+    man.update(extra)
+    man["archive"] = {"url": zpath.name, "sha256": sha(zb), "bytes": len(zb), "unpacked_bytes": sum(len(b) for _, b in files)}
+    man["files"] = inv
+    mb = (json.dumps(man, indent=1, ensure_ascii=False) + "\n").encode("utf-8")
+    mpath = out / f"{pid}-{version}.manifest.json"
+    mpath.write_bytes(mb)
+    sk, pk = keypair_from_seed(TEST_SEED)
+    sig = {"alg": "ed25519", "key_id": TEST_KEY_ID, "sig": sign(sk, pk, DOMAIN + mb).hex()}
+    (out / f"{pid}-{version}.manifest.json.sig").write_text(json.dumps(sig) + "\n", encoding="utf-8")
+    return {"id": pid, "version": version, "kind": kind, "class": sclass, "archive": zpath.name, "archive_sha256": sha(zb),
+            "compressed_bytes": len(zb), "installed_bytes": man["archive"]["unpacked_bytes"], "files": len(inv),
+            "manifest_sha256": sha(mb)}
+
+
+def tree(root, prefix=""):
+    root = pathlib.Path(root)
+    return [(prefix + str(p.relative_to(root)).replace(os.sep, "/"), p.read_bytes()) for p in sorted(root.rglob("*")) if p.is_file()]
+
+
+def main():
+    a = argparse.ArgumentParser()
+    a.add_argument("--engine-dll", required=True)
+    a.add_argument("--gpu-dll")
+    a.add_argument("--gpu-licenses", nargs="*", default=[])
+    a.add_argument("--packs", required=True)
+    a.add_argument("--licenses", nargs="*", default=[])
+    a.add_argument("--version", required=True)
+    a.add_argument("--out", required=True)
+    a.add_argument("--source-sha", default="")
+    o = a.parse_args()
+    out = pathlib.Path(o.out); out.mkdir(parents=True, exist_ok=True)
+    prov = {"repository": "hassan-anari/Blueberry", "source_sha": o.source_sha, "task": "PH05-M01", "signing": "TEST ONLY (test-director-ci)"}
+    rows = []
+    eng = [("bb_director.dll", pathlib.Path(o.engine_dll).read_bytes())] + [("licenses/" + pathlib.Path(l).name, pathlib.Path(l).read_bytes()) for l in o.licenses]
+    rows.append(build(out, "bb.director", o.version, "director-engine", "native", eng, "MIT", prov, ["windows-x64"],
+                      {"module_abi": 1, "entry": "bb_director.dll", "capabilities": ["director@1"], "locales": ["any"],
+                       "title": {"en": "Director 3D engine (CPU)", "fa": "موتور کارگردان سه‌بعدی"}}))
+    if o.gpu_dll:
+        gpu = [("bb3d_gpu_r3d.dll", pathlib.Path(o.gpu_dll).read_bytes())] + [("licenses/" + pathlib.Path(l).name, pathlib.Path(l).read_bytes()) for l in o.gpu_licenses]
+        rows.append(build(out, "bb.director.gpu.r3d", o.version, "runtime", "native", gpu, "Zlib AND MIT", prov, ["windows-x64"],
+                          {"module_abi": 1, "entry": "bb3d_gpu_r3d.dll", "dependencies": [{"id": "bb.director", "version": o.version}],
+                           "title": {"en": "Director optional GPU renderer (R3D v0.11.0 + raylib)"}}))
+    packs = pathlib.Path(o.packs)
+    for pid, dep in (("bb.materials.core", None), ("bb.assets.interior", "bb.materials.core")):
+        pdir = packs / pid / "1.0.0"
+        pj = json.loads((pdir / "pack.json").read_text(encoding="utf-8"))
+        extra = {"title": pj.get("title", {}), "pack_identity_sha256": sha((pdir / "pack.json").read_bytes())}
+        if dep:
+            extra["dependencies"] = [{"id": dep, "version": "1.0.0"}]
+        rows.append(build(out, pid, "1.0.0", "asset-pack", "asset", tree(pdir), pj.get("license", "CC0-1.0"),
+                          dict(prov, inventory=pj.get("provenance")), ["any"], extra))
+    (out / "packages.json").write_text(json.dumps({"test_key_id": TEST_KEY_ID, "test_public_key": keypair_from_seed(TEST_SEED)[1].hex(), "packages": rows}, indent=1) + "\n", encoding="utf-8")
+    sums = "".join(f"{sha((out / f).read_bytes())}  {f}\n" for f in sorted(os.listdir(out)) if f != "SHA256SUMS.txt")
+    (out / "SHA256SUMS.txt").write_text(sums, encoding="utf-8")
+    for r in rows:
+        print(f"{r['id']}@{r['version']} {r['class']:6s} zip {r['compressed_bytes']} B installed {r['installed_bytes']} B files {r['files']} sha256 {r['archive_sha256']}")
+
+
+if __name__ == "__main__":
+    main()

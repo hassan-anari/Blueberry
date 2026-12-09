@@ -51,7 +51,7 @@ target_compile_options(bb_director_static PRIVATE ${DIR_WARN})
 target_link_libraries(bb_director_static PUBLIC bb3d_core)
 
 if(DIR_BUILD_TESTS)
-  foreach(t dir_tests dir_interact dir_gpu_harness)
+  foreach(t dir_tests dir_interact dir_gpu_harness dir_pkg_smoke)
     add_executable(${t} tests/${t}.c tests/dir_testlib.c)
     set_target_properties(${t} PROPERTIES ${DIR_C99})
     target_compile_options(${t} PRIVATE ${DIR_WARN})

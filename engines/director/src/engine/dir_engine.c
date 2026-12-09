@@ -374,10 +374,13 @@ static int create(const bbf_host_api *host, const char *package_dir, bbf_module_
     snprintf(m->package_dir, sizeof m->package_dir, "%s", package_dir ? package_dir : "");
     m->cat = dir_catalog_create();
     if (!m->cat) { free(m); return BBF_E_INTERNAL; }
-    /* optional asset packs are separate packages; in the portable layout they are installed beside the engine
-     * package as <engine package>/../director-packs/<id>/<version> (INTERFACE_REQUIREMENTS.md IR-05: host-provided roots) */
+    /* optional asset packs are separate packages installed by the package manager beside this one:
+     * <packages_root>/<id>/<version>/ (bbf_pkg layout). This engine's package_dir is <packages_root>/bb.director/<v>,
+     * so the catalogue indexes <package_dir>/../.. ; <package_dir>/packs is accepted for development layouts.
+     * A host-provided pack-root list is proposed as IR-05 (INTERFACE_REQUIREMENTS.md). Indexing reads pack.json and the
+     * provenance inventory only; nothing is loaded or downloaded until a scene pins a pack. */
     if (package_dir && package_dir[0]) {
-        bb3d_join(root, sizeof root, package_dir, "../director-packs"); dir_catalog_add_root(m->cat, root);
+        bb3d_join(root, sizeof root, package_dir, "../.."); dir_catalog_add_root(m->cat, root);
         bb3d_join(root, sizeof root, package_dir, "packs"); dir_catalog_add_root(m->cat, root);
     }
     if (host && host->log) host->log(1, DIR_MODULE_ID, "director engine created (CPU renderer; GPU backend optional, not used by director@1)");

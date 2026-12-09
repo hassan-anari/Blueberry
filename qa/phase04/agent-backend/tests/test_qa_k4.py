@@ -66,8 +66,7 @@ def _chain(ag, u, cid, n, size):
     return parent
 
 
-@pytest.mark.xfail(strict=True, reason="QA-K-F3: budget fitting counts all history first, so priority-1/2 parts "
-                                       "(brand profile, approved facts) are dropped before priority-3 history")
+# QA-K-F3 closed by RK-4 (PH04-K03, reviewed 0098476 in PH04-K-QA02): strict xfail removed, assertion unchanged.
 def test_k4_budget_drops_old_history_before_approved_facts(ag, http, monkeypatch, owner_engine):
     """QA-K4-b: under budget pressure the documented order drops lower priority (old history, priority 3) before
     approved facts (priority 2)."""
@@ -79,9 +78,12 @@ def test_k4_budget_drops_old_history_before_approved_facts(ag, http, monkeypatch
     parent = _chain(ag, u, c["id"], 5, 1000)                 # ~250 tokens each
     s = ag.send_ok(u, c["id"], "what is the colour?", parent=parent)
     ag.work()
-    refs = json.loads(json.dumps(dict(
-        owner_engine.connect().execute(text("SELECT context_refs FROM agent_runs WHERE id=:r"),
-                                       {"r": s["run_id"]}).mappings().one())["context_refs"]))
+    # PH04-K-QA02 harness hygiene: the owner connection is closed explicitly (it previously leaked, idle in
+    # transaction, until garbage collection and could block the next test's TRUNCATE). Assertion unchanged.
+    with owner_engine.connect() as cn:
+        refs = json.loads(json.dumps(dict(
+            cn.execute(text("SELECT context_refs FROM agent_runs WHERE id=:r"),
+                       {"r": s["run_id"]}).mappings().one())["context_refs"]))
     print("QA-K4-b dropped:", refs["dropped"])
     assert f["id"] in approved_facts_seen(output_text(ag, u, c["id"], s["branch_id"])), refs["dropped"]
 

@@ -173,8 +173,7 @@ def _crash_in(monkeypatch, target, attr, *, times: int):
     return calls
 
 
-@pytest.mark.xfail(strict=True, reason="QA-K-F1: the restarted dispatch re-uses attempt_no 1 -> UNIQUE (run_id, "
-                                       "attempt_no) IntegrityError -> run failed internal_error, provider not retried")
+# QA-K-F1 closed by RK-1 (PH04-K03, reviewed 0098476 in PH04-K-QA02): strict xfail removed, assertions unchanged.
 def test_k2_restart_after_crash_while_waiting_for_provider_completes(ag, owner_engine, monkeypatch):
     """QA-K2-b (finding QA-K-F1): a worker dies while the provider call is open and before any visible output. The
     documented recovery is "nothing visible -> provider work restarts from the beginning". Expected: the next dispatch
@@ -195,8 +194,7 @@ def test_k2_restart_after_crash_while_waiting_for_provider_completes(ag, owner_e
     assert output_text(ag, u, c["id"], s["branch_id"]) == "recovered answer"
 
 
-@pytest.mark.xfail(ALIGNED, strict=True, reason="QA-K-F2: with 0006 bounded takeovers the exhausted agent.run job is "
-                                                 "reaped `failed` while the run stays `running` (branch blocked)")
+# QA-K-F2 closed by RK-2 (PH04-K02 on_exhausted, revalidated on 0098476 in PH04-K-QA02): strict xfail removed.
 def test_k2_repeated_worker_crash_ends_run_terminal(ag, http, owner_engine, monkeypatch):
     """QA-K2-c (finding QA-K-F2 on the aligned tree): a worker that dies on every dispatch before any provider attempt
     must not leave the run generating forever: after the job's attempts are used up, the run is terminal, a cancel is
@@ -312,9 +310,7 @@ def _agent_job_via_api(http, u, run_id):
     return items[0]
 
 
-@pytest.mark.xfail(strict=True, reason="QA-K-F4: cancelling the agent.run job through the Phase 03 job API strands the "
-                                       "run (queued: job cancelled, run stays queued; running: worker exits on the job "
-                                       "Cancelled signal, job recorded succeeded, run stays running)")
+# QA-K-F4 closed by RK-3 (PH04-K03 on_cancel hook, reviewed 0098476 in PH04-K-QA02): strict xfail removed.
 @pytest.mark.parametrize("phase", ["queued", "running"])
 def test_k2_job_center_cancel_does_not_strand_the_run(ag, http, owner_engine, phase):
     """QA-K2-f: the `agent.run` job is listed by GET /jobs and cancellable by POST /jobs/{id}/cancel (Phase 03 Job

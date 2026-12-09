@@ -1,13 +1,13 @@
 name: qa-phase04-agent-backend
-# PH04-K-QA01 independent Agent backend acceptance (QA-owned, not for merge). Same pinned real services as server-ci
-# (PostgreSQL 17, Redis 7.4, SeaweedFS 4.57 S3 over TLS); MockProvider and a local fake HTTP endpoint only.
-#   candidate:      exact tested executable e50d147 (PR #42). Independent suite (qa/phase04/agent-backend/tests) with
-#                   strict xfail: the known findings must reproduce exactly (QA-K-F1, QA-K-F3, QA-K-F4 x2), all else
-#                   passes. Author suite re-run as reuse (not independent evidence).
-#   aligned:        exact aligned Phase 03/04 candidate 34e3f80 (PR #42 head after PH04-K02: merge of 0bf324d, ag01 -> 0006).
-#                   Single Alembic head ag05, author suite (reuse), Phase 03 validation copy (50), and the independent
-#                   suite (QA-K-F1..F4, 5 cases, must reproduce exactly).
-# No deployment, no secrets, no live provider calls.
+# PH04-K-QA01 independent Agent backend acceptance (QA-owned, not for merge), re-pointed by PH04-K-QA02 (final delta
+# acceptance of PH04-K03). Same pinned real services as server-ci (PostgreSQL 17, Redis 7.4, SeaweedFS 4.57 S3 over TLS);
+# MockProvider and a local fake HTTP endpoint only.
+#   final:  exact corrected executable 009847685 (PR #42, PH04-K03; head 10b9231 is docs-only over it). Contains the
+#           accepted Phase 03 backend 0bf324d and the PH04-K02 integration 3c76809. Single Alembic head ag05.
+#           Independent suite (qa/phase04/agent-backend/tests, QA-K-F1..F4 markers removed, PH04-K-QA02 delta cases
+#           added) must pass with 0 xfail / xpass / skip. Author suite and Phase 03 validation copy re-run as reuse.
+# Historical QA01 runs on e50d147 / 34e3f80 (4 / 5 expected findings): 48256765628. No deployment, no secrets, no
+# live provider calls.
 on:
   workflow_dispatch:
   pull_request:
@@ -22,8 +22,8 @@ permissions:
   contents: read
 
 env:
-  CANDIDATE: e50d14776ade47e8a77a4b08c020c38267543d40
-  ALIGNED: 34e3f80bf52168dab1adc17e3d230dfc68ea4938
+  FINAL: 009847685aaf7fbdeceaa71fce916d7d0062a7cc
+  K02: 3c7680929b49023392cbe66b60d0636b7ab5f105
   PHASE03: 0bf324da4e08bc46f314657f756604db1c107cfb
   WEED_VERSION: "4.57"
   WEED_SHA256: e20d33496bb982551add00186127794731c61933f49d50e3c37ffbc80853cee9
@@ -41,7 +41,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        tree: [candidate, aligned]
+        tree: [final]
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     services:
@@ -66,21 +66,17 @@ jobs:
       - name: Exact candidate
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
         with:
-          ref: ${{ matrix.tree == 'aligned' && env.ALIGNED || env.CANDIDATE }}
+          ref: ${{ env.FINAL }}
           path: cand
           fetch-depth: 0
-      - name: Provenance (and QA-local alignment for the probe)
+      - name: Provenance (exact final candidate)
         run: |
-          if [ "${{ matrix.tree }}" = aligned ]; then
-            test "$(git -C cand rev-parse HEAD)" = "$ALIGNED"
-            git -C cand merge-base --is-ancestor "$PHASE03" HEAD     # contains the accepted Phase 03 backend
-            git -C cand merge-base --is-ancestor "$CANDIDATE" HEAD   # contains the reviewed executable
-            echo "aligned server delta vs reviewed executable + Phase 03 (expected: ag01 re-parent, head assertion, K02 test):"
-            git -C cand diff --stat "$CANDIDATE" HEAD -- server/blueberry_server server/migrations | tail -3
-          else
-            test "$(git -C cand rev-parse HEAD)" = "$CANDIDATE"
-            diff -r -q qa/server cand/server
-          fi
+          test "$(git -C cand rev-parse HEAD)" = "$FINAL"
+          git -C cand merge-base --is-ancestor "$PHASE03" HEAD     # contains the accepted Phase 03 backend
+          git -C cand merge-base --is-ancestor "$K02" HEAD         # contains the accepted PH04-K02 integration
+          echo "server delta vs PH04-K02 (expected: agent/context.py, agent/orchestrator.py, jobs.py; no migration):"
+          git -C cand diff --stat "$K02" HEAD -- server/blueberry_server server/migrations | tail -4
+          test -z "$(git -C cand diff --name-only "$K02" HEAD -- server/migrations contracts)"
           echo "tree=${{ matrix.tree }} head=$(git -C cand rev-parse HEAD) qa_head=$(git -C qa rev-parse HEAD)"
           mkdir -p cand/qa/phase04/agent-backend && cp -r qa/qa/phase04/agent-backend/tests cand/qa/phase04/agent-backend/
       - name: Python toolchain (candidate's hash-pinned lock)
@@ -112,7 +108,7 @@ jobs:
           print("heads", s.get_heads(), "chain", chain)
           assert s.get_heads() == ["ag05"], s.get_heads()
           PY
-      - name: Independent suite (exact expected findings)
+      - name: Independent suite (0 expected findings)
         working-directory: cand/server
         run: |
           mkdir -p ../../out
@@ -122,18 +118,14 @@ jobs:
           set -e
           tail -1 ../../out/independent.log
           test $rc = 0
-          grep -E "^XFAIL" ../../out/independent.log | sed 's/ - .*//' | sort > ../../out/findings.txt
-          cat ../../out/findings.txt
-          if [ "${{ matrix.tree }}" = aligned ]; then n=5; else n=4; fi
-          test "$(wc -l < ../../out/findings.txt)" = "$n"
-          ! grep -E "^(SKIPPED|XPASS)" ../../out/independent.log
-          echo "qa_independent=${{ matrix.tree }} findings=$n"
+          ! grep -E "^(XFAIL|XPASS|SKIPPED)" ../../out/independent.log
+          grep -E "QA02-|QA-K4-b" ../../out/independent.log || true
+          echo "qa_independent=${{ matrix.tree }} findings=0"
       - name: Author suite (reuse, not independent evidence)
         working-directory: cand/server
         run: |
           ../../.venv/bin/python -m pytest -q -p no:cacheprovider 2>&1 | tee ../../out/author.log | tail -1
-      - name: Phase 03 validation copy (aligned only)
-        if: matrix.tree == 'aligned'
+      - name: Phase 03 validation copy (reuse)
         working-directory: cand/server
         run: |
           ../../.venv/bin/python -m pytest -q -p no:cacheprovider -o xfail_strict=true qa_validation/tests 2>&1 | tee ../../out/validation.log | tail -1

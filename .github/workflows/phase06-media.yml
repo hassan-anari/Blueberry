@@ -124,6 +124,13 @@ jobs:
           objdump -p build-media/bb_media.dll | grep -E "DLL Name|^\s+\[.*\] bbf_" | tee evidence/module-imports-exports.txt
           objdump -p build-media/bb_media.dll | sed -n '/Export Address Table/,/^$/p;/\[Ordinal\/Name Pointer\] Table/,/^$/p' | tee -a evidence/module-imports-exports.txt
           ls -la build-media/*.dll build-media/*.exe
+      - name: Build diagnostics as annotations (failure only)
+        if: failure()
+        run: |
+          for f in evidence/configure-media.log evidence/build-media.log evidence/configure-pkg.log; do
+            [ -f "$f" ] || continue
+            grep -n -E "error|warning:|Error|FAILED" "$f" | head -40 | while IFS= read -r l; do echo "::error title=$(basename $f)::${l:0:900}"; done
+          done
 
       # ---------------------------------------------------------------- fixtures (test-only generator)
       - name: Reference FFmpeg cache restore (fixture generator only)

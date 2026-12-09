@@ -269,7 +269,9 @@ def g_compose():
             t = transcript(timed(EDU + " " + NEWS))
             add("C33_rules_L%d_N%d" % (L, N), "C", "compose", env("compose", compose_input(t, rules=dict(RULES, max_chars_per_line=L, max_lines=N))),
                 checks=["schema", "compose_preserve", "compose_rules"], transcript=t)
-    t = transcript(timed(" ".join(["کلمه%d" % k for k in range(30000)]), per=200000, gap=10000))
+    # 30 000 words in 150 segments of 200 words (Segment.text maxLength 10000)
+    w30 = timed(" ".join(["کلمه%d" % k for k in range(30000)]), per=200000, gap=10000)
+    t = transcript([(a, b, c, k // 200) for k, (a, b, c, _s) in enumerate(w30)])
     add("C34_30000_words", "C", "compose", env("compose", compose_input(t)), checks=["schema", "compose_preserve", "compose_rules"], transcript=t, perf=True)
     req_only("N_long_deadline5", env("compose", compose_input(t), deadline=5))
     # sub-clip transcript (range_us) is passed through unchanged

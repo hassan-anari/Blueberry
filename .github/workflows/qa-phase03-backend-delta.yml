@@ -62,6 +62,7 @@ jobs:
         with:
           ref: ${{ env.CANDIDATE }}
           path: cand
+          fetch-depth: 0     # contract-compat tests diff against the baseline commit
       - name: Provenance
         run: |
           test "$(git -C cand rev-parse HEAD)" = "$CANDIDATE"
@@ -110,7 +111,8 @@ jobs:
           sed -i 's/^ *//' ../../out/expected.txt
           diff ../../out/expected.txt ../../out/deviations.txt
           test "$(grep -c '^\[XPASS(strict)\]' ../../out/original.log)" = 6 || { grep -E "XPASS" ../../out/original.log; exit 1; }
-          grep -E "^[0-9]+ failed, 42 passed" ../../out/original.log
+          grep -E "^8 failed, 42 passed" ../../out/original.log
+          ! grep -E "^SKIPPED" ../../out/original.log
           echo "qa_delta_original=checked xpass_strict=6 adapted=2"
       - name: 2. Candidate validation copy
         working-directory: cand/server

@@ -1,4 +1,7 @@
 /* bb_media_pcm.c — media@1 -> asr@1 bbf_pcm_source_v1 host adapter (PH06-GH01). See include/bb_media_pcm.h. */
+#if !defined(_WIN32) && !defined(_POSIX_C_SOURCE)
+#define _POSIX_C_SOURCE 200809L
+#endif
 #include "bb_media_pcm.h"
 
 #include <stdio.h>

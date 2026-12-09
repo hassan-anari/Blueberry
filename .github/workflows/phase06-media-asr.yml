@@ -119,6 +119,10 @@ jobs:
       - name: Model files from their pinned upstream revisions + model packages (unmodified ASR make_packages.py)
         run: |
           $mp = "C:\asrsrc\engines\asr\packaging\make_packages.py"
+          # make_packages.py packs the tinyasr licence text from the ASR build tree (_deps/tinyasr, pinned 70dc778)
+          New-Item -ItemType Directory -Force C:\asrsrc\engines\asr\_deps\tinyasr | Out-Null
+          Invoke-WebRequest -Uri https://raw.githubusercontent.com/dkaraush/tinyasr/70dc7786290e6481693242ab9f296b6e446576e1/LICENSE -OutFile C:\asrsrc\engines\asr\_deps\tinyasr\LICENSE -UseBasicParsing
+          "tinyasr LICENSE sha256 " + (Get-FileHash C:\asrsrc\engines\asr\_deps\tinyasr\LICENSE -Algorithm SHA256).Hash.ToLower() | Tee-Object ev\tinyasr_license.txt
           python $mp fetch --cache mcache 2>&1 | Tee-Object ev\models_fetch.txt
           if ($LASTEXITCODE -ne 0) { throw "model fetch/verify failed" }
           python $mp build --cache mcache --module C:\gh\pkg\store\module.asr\1.0.0\payload\bb_asr.dll --out C:\mdist `

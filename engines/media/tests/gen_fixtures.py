@@ -61,7 +61,9 @@ def run(name, args, need=None, note=""):
     cmd = [FF, "-hide_banner", "-loglevel", "error", "-y"] + args + BITEXACT + [dst]
     r = subprocess.run(cmd, capture_output=True, text=True)
     if r.returncode != 0:
-        manifest["skipped"][name] = "generator failed: " + r.stderr.strip()[-300:]
+        if os.path.exists(dst):
+            os.remove(dst)   # never leave a partial fixture behind (it would be reported as corrupt media)
+        manifest["skipped"][name] = "generator failed (rc %d): " % r.returncode + r.stderr.strip()[-300:]
         print("FAIL", name, r.stderr[-400:])
         return False
     manifest["fixtures"][name] = {"bytes": os.path.getsize(dst), "note": note}
@@ -89,7 +91,7 @@ if run("_rot_src.mp4", lav + ["testsrc2=size=320x180:rate=30:duration=2"] + h264
     os.remove(base_rot)
     manifest["fixtures"].pop("_rot_src.mp4", None)
 run("hevc_aac.mp4", lav + ["testsrc2=size=320x240:rate=24:duration=2"] + lav + ["sine=frequency=500:sample_rate=48000:duration=2"] +
-    (["-c:v", "libkvazaar"] if HEVC == "libkvazaar" else ["-c:v", "libx265", "-x265-params", "log-level=error"] if HEVC else []) +
+    (["-c:v", "libkvazaar", "-kvazaar-params", "threads=0,owf=0,preset=ultrafast"] if HEVC == "libkvazaar" else ["-c:v", "libx265", "-x265-params", "log-level=error"] if HEVC else []) +
     ["-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", "-tag:v", "hvc1"], HEVC)
 run("av1_10bit.mkv", lav + ["testsrc2=size=320x180:rate=24:duration=1"] +
     (["-c:v", AV1] + (["-preset", "12"] if AV1 == "libsvtav1" else ["-cpu-used", "8"] if AV1 == "libaom-av1" else [])) + ["-pix_fmt", "yuv420p10le", "-an"] if AV1 else [], AV1)

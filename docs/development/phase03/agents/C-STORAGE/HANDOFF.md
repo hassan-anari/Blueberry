@@ -7,7 +7,7 @@
 | Baseline | `main@001b5419ecad1b202c7d56b09a9263e18f31ed44`. The branch starts from the accepted bootstrap `phase03/integration@823c40a62c5a132a29c6cbaee1296cb4587d6d27`, a descendant of the baseline that adds the CP-01 docs and `phase03-build.yml`. The `phase03/storage` ref was fast-forwarded (no force) |
 | Frozen inputs | `contracts/v1/**` (blueberry.* 1.0.0, QA GO `80a892a`, unchanged); native contract 1.3.0 (`include/bbf/**`, unchanged); Phase 02 storage v1.3.0 as merged in main |
 | Last verified remote SHA | see the newest `[PH03][C]` PR comment. This file cannot carry its own SHA |
-| Status | **IN PROGRESS → candidate**. Code complete for PH03-C01 scope; Windows CI evidence pending on the pushed head (see § CI) |
+| Status | **READY-FOR-REVIEW** at code head `cd7bd63fc751ab2cefa56bb4e1910ea2eba6077f`: Windows x64 release / debug-asserts / stubs green (§ CI). Open items are owner/F decisions (CR-C-P03-01), not unimplemented scope. Not merged |
 
 ## Owned paths (only these were written)
 - `src/storage/**`
@@ -115,8 +115,17 @@ ctest --test-dir build -L storage
 
 The size growth is the entity store keeping each revision's verbatim document beside the Phase 02 snapshot. This is a known cost; see O-2/O-3.
 
-## CI
-`phase03-build.yml` (A-owned) triggers on pushes to `phase03/**` touching `src/**` and `tests/**`. Results for the exact pushed head are recorded in PR #34 comments and in the checkpoint table below. A Linux run or a cross-compile is never claimed as a Windows PASS.
+## CI (authoritative, exact head `cd7bd63fc751ab2cefa56bb4e1910ea2eba6077f`)
+`phase03-build` push run **48235322296** (https://github.com/hassan-anari/Blueberry/actions/runs/48235322296), windows-2025, MSYS2 UCRT64 locked toolchain:
+
+| Config (job) | CTest | Storage suites |
+|---|---|---|
+| release (148068855833) | 101/101 passed | all 14 PASS, incl. `test_storage_m0005` 182/0, `test_storage_contract` 581/0 (`jcs_pairs=52 mismatches=0`; push results 60/6/5/1), `test_storage_sync` 150/0, `test_storage_migrate` 92/0 |
+| debug-asserts (148068856158) | 101/101 passed (fault injection on) | same, all PASS |
+| stubs (148068856175) | 52/52 passed | `test_storage_seed` 37/0; real-implementation QA suites Skipped by configuration (as designed) |
+
+- **NOT RUN by configuration (not passes):** release runs with fault injection compiled out (`settings`/`restore_disk_full`), plus the existing A/E NOT RUN items (cloud placeholder, launcher replacement, signed distribution). These are unchanged from Phase 02. Heavy dispatch was not requested.
+- **Other runs:** PR run 48235327901 on the same SHA was in progress when this was recorded; see the PR comment. contracts-v1 push run 48235322336 succeeded (no contract files changed).
 
 ## Checkpoints (remote SHAs verified after each push via the Git Data API; SHAs preserved, no force-push)
 | CP | Remote SHA | Content | CI |
@@ -125,7 +134,8 @@ The size growth is the entity store keeping each revision's verbatim document be
 | CP-02 | `f8e566567f3f9ec1555bd9ef5cd627c9d18bbd90` | m0005, JCS, entity store, sync storage (WIP) | `[skip ci]`, unverified |
 | CP-03 | `ba6b651f18089da6802c4a0d095bd7f927db4a17` | m0005 upgrade tests, schema-aware claim | `[skip ci]` |
 | CP-04 | `684d84fa71dc1064835dd7f33234486322dff976` | contract fixture mapping + golden generator | `[skip ci]` |
-| CP-05 | see PR comment | sync behaviour suite, rebase key rule, CR, this handoff | first CI-triggering push |
+| CP-05 | `cd7bd63fc751ab2cefa56bb4e1910ea2eba6077f` | sync behaviour suite, rebase key rule, CR, handoff (**code candidate**) | phase03-build push run 48235322296: **success** in all three configs; contracts-v1 push 48235322336 success |
+| CP-06 | see PR comment | this CI record (docs only) | `[skip ci]` |
 
 Push method: `git` transport to github.com is unavailable from this sandbox. Commits are replayed with the GitHub Git Data API (blobs → tree → commit with the identical author, committer and message; each created SHA is asserted equal to the local SHA), then the branch ref is moved non-forced.
 

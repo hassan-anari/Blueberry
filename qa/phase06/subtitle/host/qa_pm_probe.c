@@ -13,6 +13,8 @@
  *   qa_pm_probe entry   ROOT ID                       bbf_pkg_native_entry -> DLL path
  *   qa_pm_probe remove  ROOT ID VERSION               bbf_pkg_remove (force=0)
  *   qa_pm_probe list    ROOT                          bbf_pkg_list_json
+ * Trust is runtime state of a manager instance (not persisted): when QA_PM_TRUST_KEY (test_key.json) and QA_PM_TRUST_ALLOW are
+ * set, the key is added right after bbf_pkg_open, exactly like an application session re-establishing its trust store.
  * Output: "PM rc=<int> status=<name> <key>=<value> ... msg=<error message>" on stdout; exit 0 when rc == BBF_OK.
  * Trust note: the test key persists in the registry of ROOT only (QA work directory, discarded with the runner). */
 #include "bbf/bbf_pkg.h"
@@ -64,6 +66,15 @@ int main(int argc, char **argv) {
     if (!pm) return done(e.code ? e.code : BBF_E_INTERNAL, &e, "phase=open");
     char extra[2400] = ""; int rc = BBF_OK;
     const char *rep = bbf_pkg_recovery_report(pm);
+    const char *tk = getenv("QA_PM_TRUST_KEY"), *ta = getenv("QA_PM_TRUST_ALLOW");
+    if (tk && *tk && ta && *ta) {
+        char *kj = slurp(tk); char kid[64] = "", pub[80] = "";
+        if (!kj || jstr(kj, "key_id", kid, sizeof kid) || jstr(kj, "public_key", pub, sizeof pub)) { free(kj); bbf_pkg_close(pm); return done(BBF_E_ARG, NULL, "phase=session_key_json"); }
+        free(kj);
+        int trc = bbf_pkg_trust_add(pm, kid, pub, ta, &e);
+        if (trc != BBF_OK) { bbf_pkg_close(pm); return done(trc, &e, "phase=session_trust"); }
+        printf("SESSION_TRUST key=%s allow=%s\n", kid, ta);
+    }
     if (!strcmp(cmd, "open")) {
         snprintf(extra, sizeof extra, "platform=%s core_api=%d trust_count=%d recovery=%s", bbf_platform_tag(), BBF_CORE_API_VERSION, bbf_pkg_trust_count(pm), rep && *rep ? "yes" : "none");
     } else if (!strcmp(cmd, "trust") && argc >= 5) {

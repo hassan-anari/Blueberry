@@ -246,7 +246,7 @@ def g_compose():
     add("C24_64_simultaneous_words", "C", "compose", env("compose", compose_input(t)), checks=["schema", "compose_preserve"], transcript=t)
     t = transcript([("همزمان%d" % k, 1000000, 1500000) for k in range(65)])
     add("C25_65_simultaneous_words", "C", "compose", env("compose", compose_input(t)), expect="BBF_E_UNSUPPORTED", checks=["schema", "error_envelope"])
-    t = transcript([("جمله%d." % k, 1000 * k, 1000 * k + 500) for k in range(20001)])
+    t = transcript([("جمله%d." % k, 1000 * k, 1000 * k + 500, k) for k in range(20001)])   # one segment per sentence (Segment.text maxLength)
     add("C26_20001_cues", "C", "compose", env("compose", compose_input(t, rules=dict(RULES, min_cue_us=0))), expect="BBF_E_UNSUPPORTED", checks=["schema", "error_envelope"])
     # timing edge cases (contract-valid): zero-duration words, overlaps, pauses at 699/700 ms, segment change
     w = [("الف", 1000000, 1000000), ("ب", 1000000, 1400000), ("پ", 1300000, 1600000), ("ت", 1600000, 1600000),
@@ -327,11 +327,12 @@ def g_typo():
     for (W, H) in ((1080, 1920), (1920, 1080)):
         for anchor in ("bottom_center", "center", "top_center"):
             st2 = dict(STYLE, font_size_px=72, anchor=anchor, safe_area={"top": 0.1, "bottom": 0.12, "left": 0.08, "right": 0.08})
+            # 42 display characters per line -> exactly 3 greedy lines (the cue respects its own rules)
             d = document([phrase_cue(1, long, 0, 6000000, lines=3)], style=st2, media=dict(MEDIA_V, width=W, height=H),
-                         rules=dict(RULES, max_chars_per_line=34, max_lines=3))
+                         rules=dict(RULES, max_chars_per_line=42, max_lines=3))
             add("T_wrap_%dx%d_%s" % (W, H, anchor), "T", "render_preview", env("render_preview", preview(d, 1000000, W, H)),
                 paths=["{OUT}/t_wrap_%dx%d_%s.png" % (W, H, anchor)], checks=["schema", "png", "safe_area"], anchor=anchor, W=W, H=H,
-                safe=st2["safe_area"], max_lines=3)
+                safe=st2["safe_area"], max_lines=3, font_px=72)
     st3 = dict(STYLE, anchor="custom", position={"x": 0.25, "y": 0.3})
     d = document([phrase_cue(1, "سلام دنیا", 0, 3000000)], style=st3)
     add("T_custom_position", "T", "render_preview", env("render_preview", preview(d, 1000000)), paths=["{OUT}/t_custom.png"], checks=["schema", "png", "custom_pos"])

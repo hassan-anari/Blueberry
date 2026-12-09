@@ -8,7 +8,9 @@
  *   qa_sub_host probe  DLL PKGROOT REQ OUTPNG             one render_preview (package-manager scenarios)
  * All paths are UTF-8 (wmain + wide Win32 APIs). Output: OUT/results.tsv, OUT/results/<id>.json, OUT/native.txt. */
 #define WIN32_LEAN_AND_MEAN
+#ifndef _CRT_SECURE_NO_WARNINGS
 #define _CRT_SECURE_NO_WARNINGS
+#endif
 #include <windows.h>
 #include <psapi.h>
 #include <tlhelp32.h>
@@ -372,6 +374,7 @@ static void native_suite(const char *dll) {
             char *ctx = NULL;
             for (char *s = strtok_s(tmp, ",", &ctx); s; s = strtok_s(NULL, ",", &ctx)) {
                 char mode[64]; snprintf(mode, sizeof mode, "cancel_at:%s", s);
+                { char fp0[2048]; subst(ops[k][1], fp0, sizeof fp0); if (k != 1 && k != 4) uremove(fp0); }   /* no stale output from the previous run */
                 runres rc; exec_req(&x, rq, ops[k][1], atoi(ops[k][2]), mode, &rc);
                 char st[64]; status_of(rc.json, st, sizeof st);
                 int okk = (rc.rc == BBF_CANCELLED && !strcmp(st, "BBF_CANCELLED") && rc.parts == 0 && (k == 1 || k == 4 || rc.file_exists == 0)) || (rc.rc == BBF_OK && !strcmp(s, "done"));
@@ -381,6 +384,7 @@ static void native_suite(const char *dll) {
                 free(rc.json);
                 char fp[2048]; subst(ops[k][1], fp, sizeof fp); if (k != 1 && k != 4) uremove(fp);
             }
+            { char fp0[2048]; subst(ops[k][1], fp0, sizeof fp0); if (k != 1 && k != 4) uremove(fp0); }
             runres rp; exec_req(&x, rq, ops[k][1], atoi(ops[k][2]), "cancel_pre", &rp); char st[64]; status_of(rp.json, st, sizeof st);
             okall &= rp.rc == BBF_CANCELLED && rp.parts == 0;
             char id[8]; snprintf(id, sizeof id, "N08%c", 'a' + k);
@@ -405,6 +409,7 @@ static void native_suite(const char *dll) {
         char hp[2048]; snprintf(hp, sizeof hp, "%s\\n_heavy.png", g_out); const char *pp[1] = {hp};
         out = NULL; double h0 = now_ms(); int rh = x.e->run(x.m, heavy, pp, 1, NULL, &out, e, sizeof e); double h1 = now_ms(); if (out) x.e->free_mem(out);
         memset(&ca, 0, sizeof ca); ca.x = &x; ca.iters = (int)((h1 - h0) / 3 > 1 ? (h1 - h0) / 3 : 1);
+        uremove(hp);   /* the uncancelled render above left its output: start without it */
         th = (HANDLE)_beginthreadex(NULL, 0, thr_cancel_all, &ca, 0, NULL);
         out = NULL; double c0 = now_ms(); int rcc = x.e->run(x.m, heavy, pp, 1, NULL, &out, e, sizeof e); double c1 = now_ms();
         WaitForSingleObject(th, INFINITE); CloseHandle(th); status_of(out, st, sizeof st); if (out) x.e->free_mem(out);

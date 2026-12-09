@@ -16,3 +16,7 @@ Authority: explicit owner scope > this freeze > non-conflicting Phase 00 require
 ## Owner-approved design and distribution supplement (2026-12-07)
 
 [Design direction](../design/VISUAL_DIRECTION.md) and [Core-only distribution/GitHub Releases updates](../design/DISTRIBUTION_AND_UPDATES.md) clarify F02/F11 and CORE-015/017–019 without changing frozen feature IDs or closing release gates. In-app updates are required; optional resources download only by user action. These supplements arrived with design PR #10 (final design closure 2026-12-08; design frozen, see ../design/README.md).
+
+## Owner-approved operational Agent supplement (2026-12-09)
+
+[AGENT_CAPABILITY_BRIDGE.md](AGENT_CAPABILITY_BRIDGE.md) records the V1 product direction: a real operational, context-aware Agent integrated with permitted application modules, including Director and Subtitle, and version-aware in-product guidance/onboarding. It adds cross-phase delivery and acceptance obligations without claiming implementation or changing historical feature counts. The concrete bridge protocol and tool contracts require design approval after Phase 03 combined acceptance; external and release gates are unchanged.

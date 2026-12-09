@@ -38,3 +38,7 @@ Design system deliverables: actual screen inventory with route IDs and feature m
 | Future | V2 editor, extra languages, subject segmentation, 3D animation, platforms | separate approved scope |
 
 Tasks use cloud agents, early Draft PR, verified remote checkpoints and Windows artifacts per AGENTS.md. Avoid importing all feasibility branches together; keep their frozen SHAs for evidence; choose reviewed code and tests in scoped PRs with explicit merge approval. No parallel production implementation before design is approved. Cloud/provider research may be separately authorized; no provider credentials, purchases, deployment or live action in this freeze.
+
+## Operational Agent — owner-approved V1 supplement (2026-12-09)
+
+The Agent is a cross-module operational assistant and in-product guide, not a standalone chatbot. See [AGENT_CAPABILITY_BRIDGE.md](AGENT_CAPABILITY_BRIDGE.md) for the approved product direction, proposed capability matrix, delivery dependencies and acceptance scenarios. After Phase 03 combined acceptance, Phase 04 must define the bridge and product-help/navigation protocol and bind the actual Agent transport; Phases 05–08 deliver module-specific adapters, help and independent tests. Phase 09 must verify the combined operational scenarios, with external/production gates unchanged. Existing V2/Future editing exclusions remain in force.

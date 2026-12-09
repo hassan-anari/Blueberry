@@ -6,7 +6,7 @@
 | Start HEAD | `d9d12f0e58016af39d41163994aaa6e20c5571d1` (tested candidate `7ab4fbf`) |
 | Independent QA | PR #61, head `650bc2e13c870b4f98004c84a41c4544b598b77e`, Windows run 48399946718 (read only; not modified) |
 | Inputs read | qa/phase03/combined-integration/{REVIEW,FINDINGS,HANDOFF,MATRIX_R1_R11,MATRIX_OWNER_DECISIONS}.md @650bc2e; integration/{HANDOFF,TEST_EVIDENCE,CONTRACT_1_4_ADOPTION,PHASE03_CLOSURE_CHECKLIST,OD2_F1_DELTA}.md |
-| Status | IN PROGRESS (see HANDOFF.md for the last verified checkpoint) |
+| Status | **READY-FOR-TARGETED-COMBINED-DELTA-REVIEW** (final tested SHA and runs: HANDOFF.md) |
 
 The accepted combined foundation is not rebuilt. Every change below is scoped to one finding or obligation.
 
@@ -114,4 +114,40 @@ accepted suites adjusted only where they asserted the interim at latest schema o
 - OD-5 deferral preserved (no deletion path anywhere).
 
 ## R5 — Windows product E2E (G-WIN-E2E / F-INT-06)
-_pending_
+
+**Arrangement** (`.github/workflows/phase03-win-e2e.yml`, one disposable `windows-2025` runner, nothing deployed,
+nothing reachable from outside the runner, no paid infrastructure, no owner profile):
+- Backend: the same `server/` code and hash-pinned `server/requirements.lock` as phase03-e2e, run natively on loopback:
+  preinstalled PostgreSQL 17 service (dev roles from `server/docker/postgres-init.sql`), SeaweedFS Windows build pinned
+  by SHA-256, migrate + bucket + API + Celery worker (`--pool=solo`) + relay. Two Windows-only facts handled in the
+  test arrangement only (server code and lock unchanged): (1) the Linux-compiled lock lacks the win32-only transitive
+  `tzdata` (kombu) and `colorama` (pytest) → `tests/e2e/win-test-extra.lock`, hash-pinned; (2) no Redis on Windows →
+  the Celery broker is the existing setting `BLUEBERRY_CELERY_BROKER_URL` on the same PostgreSQL (kombu SQLAlchemy
+  transport); the relay's best-effort Redis wake publish fails and is retried (the API's SSE does not depend on it).
+- TLS, test-only trust, validation kept: a throw-away CA (key deleted after signing) issues a `localhost` certificate
+  with a CRL distribution point on loopback; the CA is imported into THIS runner's LocalMachine Root only; the API is
+  the same ASGI app served by uvicorn with that certificate on `https://localhost:8443`. WinHTTP's chain, host-name and
+  HARD-FAIL revocation checks (`bbf_net_winhttp.c`, F-30) are unchanged — the CRL was fetched
+  (`crl.err: GET /ca.crl 200`). Negative control: the same backend behind an UNTRUSTED self-signed certificate on 8444
+  is refused by the real transport (account state `error`, nothing signed in, no grant kept) and by curl/schannel
+  (`SEC_E_UNTRUSTED_ROOT`).
+- Client: the locked MinGW-UCRT toolchain, Debug + asserts + fault injection, the real WinHTTP backend:
+  `test_e2e_backend` (all 17 composition steps) and `test_e2e_ui` (the product shell driven through the UI, 12 steps).
+
+**Result** — probe run **48417271283** (probe commit `187feb2`, tree = candidate `5cb9e42`; the final candidate re-runs it, see HANDOFF): `test_e2e_backend`
+**17/17 steps, 112/0**; `test_e2e_ui` **12/12 steps, 81/0** (server origin, TLS negative control, create account,
+verification, sign in, link, Sync now → exact ACK, live updates → `live`, export → verified, close / reopen, sign out,
+restart → last selection offered). Evidence: `int02/evidence/win_probe4_run48417271283/` and the run artifact.
+Iterations (bounded, each one a precise environmental cause, no product change except the test harness quoting):
+run 48411968999 / 48412500715 — lock lacks win32-only deps; 48413109188 — background processes end with their step on
+Windows (cancelled); 48415022896 — backend + TLS + CRL up, steps 1–2 and the TLS negative control PASS, harness
+`popen` line mangled by cmd.exe quote stripping (fixed in both E2E tests); 48417271283 — PASS.
+Auxiliary branch `phase03/int02-win-e2e-probe` carried these probe runs (dispatch needs the default branch) so they
+did not re-run every PR workflow; its tree equals the candidate at each probe. One non-fast-forward push happened on
+that auxiliary branch (probe 2 replaced an empty probe commit `19e258c`; nothing else lost); later probes were pushed
+fast-forward. No force-push on `phase03/integration-candidate`.
+
+**Remaining manual acceptance (smallest procedure):** on the Windows engineering ZIP of the final run, a person opens
+AUTH-01 → *Blueberry server*, enters the staging origin once it exists (ODR-INT02-02), and repeats steps 4–9 of
+`test_e2e_ui` by hand (create account, verify, sign in, turn on sync, Sync now, live updates, export). The automated
+run above is headless (software-rendered CUI); it is not a physical GUI test.

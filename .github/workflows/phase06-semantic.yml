@@ -201,6 +201,7 @@ jobs:
           out/bbsem.exe analyze contracts/v1/fixtures/native/transcript-fa.json --provider model --model $env:SEM/tests/fixtures/fake_model --plugin out/bbss_fake.dll 2>&1 | Tee-Object ev/prod_pin_rejects_fake.txt
           if ($LASTEXITCODE -ne 14) { throw "expected exit 14 (E_INCOMPATIBLE), got $LASTEXITCODE" }
           "PASS production build rejects fixture model (exit 14 = E_INCOMPATIBLE)" | Tee-Object -Append ev/prod_pin_rejects_fake.txt
+          exit 0   # the runner's pwsh wrapper would otherwise exit with the expected native code 14
 
       - name: T - Rules-only, no model, no runtime (isolated folder holding only bbsem.exe)
         run: |

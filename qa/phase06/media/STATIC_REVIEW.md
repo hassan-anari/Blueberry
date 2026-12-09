@@ -4,7 +4,7 @@ Source reviewed: `9519eadbea7d707c067d1c87a6e18b859580b5c3` (executable sources 
 `f4d6742ecd6568c3934d9601f289717af4a22325`; `git diff --stat f4d6742..9519ead` touches only
 `docs/development/phase06/agents/G-MEDIA/{HANDOFF,MEDIA_ENGINE,TEST_EVIDENCE}.md` and `engines/media/README.md`).
 
-Status of this file: working notes. Final dispositions are in `QA_REPORT.md`.
+Status of this file: working notes, superseded by `QA_REPORT.md` (S1 confirmed as D4, S2 as D5 on Windows; S3–S8 are integration notes there).
 
 ## Verified so far (artifact-level, Linux sandbox, no Windows execution)
 

@@ -1,6 +1,14 @@
 # PH06-G-QA01 — Independent acceptance of the native Media Engine (PR #39) — QA handoff
 
-Status: **IN PROGRESS** (checkpoint 1: plan only, unverified, `[skip ci]`).
+Status: **FINAL-QA-VERDICT reached** (see [QA_REPORT.md](QA_REPORT.md)). Draft QA PR
+[#44](https://github.com/hassan-anari/Blueberry/pull/44) `phase06/qa-media` → `phase06/media`. Not for merge.
+
+| Verdict | Result |
+|---|---|
+| Component integration of PR #39 | **NO-GO** until R1–R3 (QA_REPORT §7) are fixed and this suite re-run |
+| PCM contract as ASR development foundation | **GO (conditional)** |
+| Product activation | blocked (N-12, interop CR, host obligations) |
+| Physical GPU / owner tests | NOT RUN |
 
 ## Frozen review inputs
 
@@ -10,30 +18,53 @@ Status: **IN PROGRESS** (checkpoint 1: plan only, unverified, `[skip ci]`).
 | Candidate HEAD | `9519eadbea7d707c067d1c87a6e18b859580b5c3` (docs-only after the tested revision) |
 | Tested executable revision | `f4d6742ecd6568c3934d9601f289717af4a22325` |
 | Accepted baseline | `001b5419ecad1b202c7d56b09a9263e18f31ed44` |
-| Author CI | run 48244650868 |
-| QA branch | `phase06/qa-media` (from candidate HEAD) → Draft PR into `phase06/media` |
+| Engine build under test | author run 48244650868, bundle SHA-256 `3004f9238d6862cb132be1bd0e1642e54c9253cdcd533e9462048ed9b98a2be1` (unmodified) |
 
-## Rules for this review
+## QA executable revision and CI
 
-No engine, host, contract or trust-root changes. QA material only under `qa/phase06/media/` (plus a QA-only workflow
-file if Windows execution is needed). No merge, deployment or provider calls.
+| Item | Value |
+|---|---|
+| Final QA executable source | `73d3d86f4e607b9dd9f654e1bca129f3c5fd2d69` (later commits: report/evidence only, `[skip ci]`) |
+| Windows QA run | [48251535522](https://github.com/hassan-anari/Blueberry/actions/runs/48251535522), job 148122859536, success |
+| Evidence artifact | `QA-PH06-media-evidence` id 16257993948, `sha256:f35173045ca73766793373bce89dd74d14ff5d00e36f61a6be7f5bc2f7aa279f` (30 days); text copies in `evidence/run-48251535522/` |
+| Earlier QA run | 48251071642 (failed at the fixture step: kvazaar option set; fixed in `73d3d86`) |
 
-## Plan
+## Files
 
-1. Verify author CI run, artifacts and hashes; diff tested revision vs HEAD (docs-only).
-2. Static review: contract/ABI conformance, status mapping, ownership/lifecycle, path disclosure, packaging scripts.
-3. Independent tests against the CI-built bundle on Windows x64 (QA harness, independent expected values).
-4. Packaging/licence verification from the CI packages artifact.
-5. Verdict report `qa/phase06/media/QA_REPORT.md`.
+| Path | Content |
+|---|---|
+| `QA_REPORT.md` | final verdict, contract/behaviour/lifecycle/packaging results, defects D1–D6, §6 dispositions, remediation R1–R6 |
+| `STATIC_REVIEW.md` | static/artifact review notes (S1–S8; S1→D4, S2→D5 confirmed on Windows) |
+| `LOCAL_DEV_EVIDENCE.md` | Linux aarch64 defect localisation (not Windows evidence) |
+| `src/qa_media.c`, `src/qa_plat.{c,h}` | independent QA host: `suite` (Q01–Q22), `cancel_read`, `cancel_seek`, `perf`, `reload`, `fuzz1` |
+| `tools/qa_fixtures.py` | fixture generator (expected values = generator parameters) |
+| `tools/run_qa.py` | driver (suite, cancellation, perf, reload, fuzz) → `qa_summary.json` |
+| `tools/verify_artifacts.py` | package/bundle verification |
+| `fixtures/*.mp4` | two committed synthetic reordering fixtures (x264 B-frames, x265 open GOP) |
+| `.github/workflows/qa-phase06-media.yml` | Windows QA workflow on the author's unmodified build |
 
-## Checkpoints
+## Exact commands
+
+```
+# Windows (workflow): download author artifacts (run 48244650868), verify SHA-256, Expand-Archive to C:\qa-clean
+python qa/phase06/media/tools/verify_artifacts.py author/packages C:\qa-clean\G-MEDIA-harness-win64
+cl /O2 /W3 /WX /std:c11 /utf-8 /D_CRT_SECURE_NO_WARNINGS /Iinclude /Icontracts\v1\native qa\phase06\media\src\qa_media.c qa\phase06\media\src\qa_plat.c psapi.lib
+python qa/phase06/media/tools/qa_fixtures.py <BtbN ffmpeg.exe, SHA-256 pinned> C:\qafx ; copy qa/phase06/media/fixtures/*.mp4 C:\qafx
+python qa/phase06/media/tools/run_qa.py C:\qa\qa_media.exe <bundle>\module.media\bb_media.dll <bundle>\runtime.ffmpeg-min\bin C:\qafx <bundle>\fixtures <out>
+```
+
+## Checkpoints (remote, verified)
 
 | SHA | Content |
 |---|---|
 | `7500276` | QA branch scaffold + plan |
 | `22635be` | artifact verification + static review notes |
-| (this commit) | independent QA host, fixtures, driver, Windows QA workflow; local-dev defect localisation |
+| `e73a206` | QA host, fixtures, driver, Windows QA workflow, local-dev localisation |
+| `73d3d86` | kvazaar fallbacks; tolerant evidence step — **final QA executable source**, run 48251535522 |
+| (this commit) | QA_REPORT.md (FINAL-QA-VERDICT), evidence copies, handoff |
 
 ## Next action
 
-Verify CI run 48244650868 and download artifacts.
+Author: R1–R3 (mandatory), R4–R6 (recommended/before release) on `phase06/media`; new author CI run. QA: set `AUTHOR_RUN` and
+`BUNDLE_SHA256` in `qa-phase06-media.yml` to the new run and re-run this suite (delta review). Owner: physical GPU
+(`hw_diagnostics.cmd`) and owner-media tests; decisions on N-12 / interop CR / runtime-package schema CR.

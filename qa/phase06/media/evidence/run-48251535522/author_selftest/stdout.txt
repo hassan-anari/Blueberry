@@ -1,0 +1,24 @@
+module bb.media 1.0.0 (load 3.7 ms, create 0.1 ms)
+PASS     M01  module load, negotiation, media@1 table (>=64 bytes)             0 ms  load 3.7 ms create 0.1 ms
+PASS     M02  probe every fixture (MediaInfo JSON, no paths)                 187 ms  20 files probed (schema/semantic validation: validate_outputs.py)
+PASS     M03  probe properties: CFR/VFR, rotation, missing streams, layouts      21 ms  
+PASS     M04  invalid input, corrupt, unsupported, forbidden paths             2 ms  open(unsupported_mpeg4.mp4)=-20 no supported audio/video stream; open(unsupported.mp3)=-20 container mp3 is not supported by this media engine build; open(unsupported.ogg)=-20 container ogg is not supported by this media engine build; 
+PASS     M05  16 kHz mono f32 PCM for asr@1 (pull source, continuity)        182 ms  peak 0.624 rms 0.250; 96256 frames, 1 pulls, 166 ms
+PASS     M06  sample formats x rates x channel layouts                       169 ms  216 format/rate/layout cases
+PASS     M07  output format change keeps time continuous                      16 ms  
+PASS     M08  timestamp gap filled with silence (PCM continuity)               1 ms  48000 frames for 3.0 s with a 0.5 s timestamp gap
+PASS     M09  video decode H.264/HEVC/AV1/VP9 frame counts                   202 ms  cfr_h264_aac.mp4=179; video_only_h264.mp4=75; hevc_aac.mp4=48; av1_10bit.mkv=24; vp9_opus.webm=60; vfr_h264.mkv=82; 
+PASS     M10  pixel formats bgra/rgba/nv12/i420/p010                          75 ms  12 cases
+PASS     M11  accurate seek (video frame at t, audio sample at t, bounds)      86 ms  
+PASS     M12  rotation 90/180/270 applied == clockwise pixels                 54 ms  
+PASS     M13  variable frame rate timing                                      52 ms  vfr_h264.mp4 82 frames, 33333..100000 us; vfr_h264.mkv 82 frames, 33000..100000 us; 
+PASS     M14  missing audio / missing video streams                           15 ms  
+PASS     M15  truncated and corrupt files end cleanly                        134 ms  truncated.mp4: 98 frames, 51883 samples, ended with -3; corrupt_mid.mp4: 150 frames, 96256 samples, ended with -3; 
+PASS     M16  retained buffers outlive the reader; unload refused             21 ms  
+PASS     M17  cancellation <= 250 ms (cancel_all, PCM source)                 70 ms  long_audio_aac.m4a: cancelled after 1128000 frames, latency 0.0 ms
+PASS     M18  concurrent readers on 4 threads                                 30 ms  
+PASS     M19  UTF-8 (Persian) file name                                        3 ms  
+PASS     M20  software fallback and hwdec modes                              101 ms  auto: software (fallback reason logged)
+PASS     M21  long-running bounded memory (600 s audio, 3600 frames)        1962 ms  audio 600 s: 397 ms (1510.7x realtime), peak WS +11 MiB; video 3600 frames 1565 ms, WS delta -2 MiB
+PASS     M22  repeated module load/unload (30 cycles)                        564 ms  30 cycles: load+create avg 1.73 ms, teardown avg 0.70 ms, private bytes +4776 KiB
+SUMMARY pass=22 fail=0 not_run=0

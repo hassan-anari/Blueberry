@@ -24,7 +24,7 @@ permissions:
 
 env:
   PYTHONIOENCODING: utf-8
-  RUST_TOOLCHAIN: "1.85.0"
+  RUST_TOOLCHAIN: "1.100.1"   # same toolchain as the PR #7 feasibility evidence; tinyasr x86 AVX-512 kernels need >= 1.89
   BENCH_SETS: "fleurs_core,fleurs_long,cv_test400"
 
 jobs:

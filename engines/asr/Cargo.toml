@@ -5,7 +5,7 @@ edition = "2021"
 license = "GPL-3.0-or-later"
 description = "Blueberry asr@1 native engine (PH06-H01): tinyasr Rust plugin behind module ABI 1 / bbf_asr_v1"
 publish = false
-rust-version = "1.85"
+rust-version = "1.89"   # tinyasr 70dc778 x86_64 AVX-512 kernels (stable since 1.89); CI and PR #7 use 1.100.1
 
 [lib]
 name = "bb_asr"

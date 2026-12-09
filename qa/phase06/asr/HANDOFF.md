@@ -1,6 +1,8 @@
 # PH06-H-QA01 — Independent Persian ASR engine acceptance — HANDOFF
 
-Status: IN PROGRESS (checkpoint 0 — branch + Draft PR opened; no verdict yet).
+Status: IN PROGRESS (checkpoint 1 — independent suite + workflow pushed, first Windows run pending; no verdict yet).
+
+Draft QA PR: https://github.com/hassan-anari/Blueberry/pull/50
 
 ## Frozen inputs
 - Implementation PR: #46, branch `phase06/asr`
@@ -18,6 +20,12 @@ Status: IN PROGRESS (checkpoint 0 — branch + Draft PR opened; no verdict yet).
 
 ## Completed
 - Verified `git diff --stat 5e617c8 1d4fff8` touches only 4 files under `docs/development/phase06/agents/H-ASR/` (docs-only).
+
+- Verified test artifact 16298196859 zip SHA-256 398fda94… and bb_asr.dll a7b19d48… locally (download via API); evidence artifact digest 0ea86138… = API digest; module zip carries the same DLL; no weights.
+- models.lock hashes/revisions all present in the frozen PR #7 catalogue (03a0212).
+- Independent per-utterance identity vs PR #7 runs reproduced (520/520 per model; fleurs_long 6/8) and long-file diffs inspected: 1–3 token edits per 180-s file, no omissions/duplications (evidence/static/qa_textid.out).
+- Focused numerals / Latin / ZWNJ analysis on the author's exact-SHA outputs (evidence/static/qa_focus.*).
+- QA host qa_asr_host.c (MSVC), qa_check.py, qa_pkg.py, qa_pm.py, qa_prodtrust.c, workflow qa-phase06-asr.yml (jobs qa / perf / prodtrust).
 
 ## Pending / next action
 - Static review of ABI/contracts, artifact provenance verification, independent Windows QA suite.

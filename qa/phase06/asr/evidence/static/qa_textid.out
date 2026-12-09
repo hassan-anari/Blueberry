@@ -1,0 +1,24 @@
+cv_test400   bb.asr.fa.shenava-rizeh-v1.5     ids 400/400 identical 400/400 missing 0
+cv_test400   bb.asr.fa.shenava-rizeh-v1.6     ids 400/400 identical 400/400 missing 0
+cv_test400   bb.asr.fa.tinyasr-en-fa          ids 400/400 identical 400/400 missing 0
+fleurs_core  bb.asr.fa.shenava-rizeh-v1.5     ids 120/120 identical 120/120 missing 0
+fleurs_core  bb.asr.fa.shenava-rizeh-v1.6     ids 120/120 identical 120/120 missing 0
+fleurs_core  bb.asr.fa.tinyasr-en-fa          ids 120/120 identical 120/120 missing 0
+fleurs_long  bb.asr.fa.shenava-rizeh-v1.5     ids 8/8 identical 6/8 missing 0
+  DIFF fl_180s_0 audio_s=? pr7_words=286 module_words=286 edits=1
+    replace: PR7[دارند] -> MODULE[دارند،]
+  DIFF fl_180s_1 audio_s=? pr7_words=296 module_words=295 edits=2
+    replace: PR7[مارت لی] -> MODULE[مارتلی]
+    replace: PR7[نه] -> MODULE[نُه]
+fleurs_long  bb.asr.fa.shenava-rizeh-v1.6     ids 8/8 identical 6/8 missing 0
+  DIFF fl_180s_0 audio_s=? pr7_words=286 module_words=286 edits=1
+    replace: PR7[شرکت‌های] -> MODULE[شرکتهای]
+  DIFF fl_180s_1 audio_s=? pr7_words=297 module_words=297 edits=3
+    replace: PR7[باشند.] -> MODULE[باشند]
+    replace: PR7[هفته،] -> MODULE[هفته]
+    replace: PR7[بود] -> MODULE[بود،]
+fleurs_long  bb.asr.fa.tinyasr-en-fa          ids 8/8 identical 6/8 missing 0
+  DIFF fl_180s_0 audio_s=? pr7_words=284 module_words=284 edits=1
+    replace: PR7[USOC] -> MODULE[USC]
+  DIFF fl_180s_1 audio_s=? pr7_words=297 module_words=297 edits=1
+    replace: PR7[دراگن] -> MODULE[دراگون]

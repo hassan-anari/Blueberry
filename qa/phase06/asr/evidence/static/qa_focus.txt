@@ -1,0 +1,9 @@
+cv_test400/bb.asr.fa.shenava-rizeh-v1.5            numerals 0/0 (None) latin 0/4 (0.0) zwnj 0/0 (None; 0 only without ZWNJ) punct ref/hyp 223/263
+cv_test400/bb.asr.fa.shenava-rizeh-v1.6            numerals 0/0 (None) latin 0/4 (0.0) zwnj 0/0 (None; 0 only without ZWNJ) punct ref/hyp 223/187
+cv_test400/bb.asr.fa.tinyasr-en-fa                 numerals 0/0 (None) latin 0/4 (0.0) zwnj 0/0 (None; 0 only without ZWNJ) punct ref/hyp 223/295
+fleurs_core/bb.asr.fa.shenava-rizeh-v1.5           numerals 22/32 (0.688) latin 2/10 (0.2) zwnj 159/198 (0.803; 27 only without ZWNJ) punct ref/hyp 251/212
+fleurs_core/bb.asr.fa.shenava-rizeh-v1.6           numerals 19/32 (0.594) latin 1/10 (0.1) zwnj 159/198 (0.803; 28 only without ZWNJ) punct ref/hyp 251/193
+fleurs_core/bb.asr.fa.tinyasr-en-fa                numerals 22/32 (0.688) latin 3/10 (0.3) zwnj 154/198 (0.778; 31 only without ZWNJ) punct ref/hyp 251/200
+fleurs_long/bb.asr.fa.shenava-rizeh-v1.5           numerals 8/11 (0.727) latin 1/8 (0.125) zwnj 54/72 (0.75; 13 only without ZWNJ) punct ref/hyp 93/78
+fleurs_long/bb.asr.fa.shenava-rizeh-v1.6           numerals 8/11 (0.727) latin 2/8 (0.25) zwnj 54/72 (0.75; 13 only without ZWNJ) punct ref/hyp 93/78
+fleurs_long/bb.asr.fa.tinyasr-en-fa                numerals 8/11 (0.727) latin 1/8 (0.125) zwnj 52/72 (0.722; 13 only without ZWNJ) punct ref/hyp 93/75

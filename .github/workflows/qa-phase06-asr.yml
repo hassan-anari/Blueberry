@@ -1,0 +1,319 @@
+name: qa-phase06-asr
+# PH06-H-QA01 (QA-owned): independent Windows x64 acceptance of the asr@1 engine at the EXACT reviewed executable
+# (test artifact 16298196859 of run 48327097364 @ 5e617c89fdbe01d1513b459e30baa05d6e87235a). The reviewed bb_asr.dll
+# is downloaded and hash-verified, never rebuilt. QA host built with MSVC (second compiler) from qa/phase06/asr only.
+# No release, no real signing, no secrets beyond the run token (actions:read for cross-run artifacts), no publication:
+# model weights are fetched from their pinned upstream revisions for this run only and are never uploaded.
+on:
+  workflow_dispatch:
+  push:
+    branches: [phase06/qa-asr]
+    paths:
+      - "qa/phase06/asr/host/**"
+      - "qa/phase06/asr/tools/**"
+      - "qa/phase06/asr/pm/**"
+      - ".github/workflows/qa-phase06-asr.yml"
+
+concurrency:
+  group: qa-phase06-asr-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  actions: read
+
+env:
+  PYTHONIOENCODING: utf-8
+  REVIEWED_RUN: "48327097364"
+  REVIEWED_SHA: "5e617c89fdbe01d1513b459e30baa05d6e87235a"
+  FINAL_HEAD: "1d4fff89410223940a6343d283709f7de4ac95d7"
+  TEST_ARTIFACT_ID: "16298196859"
+  TEST_ARTIFACT_SHA256: "398fda94d73e058b2e3408068f92d44cfd004af9917e6272195b6bbb0fb4021c"
+  DLL_SHA256: "a7b19d482d7a942f59b596c3b6cba42cb9623ead82dd16088dfdbdb2da06e58c"
+  FIXTURES_ARTIFACT_ID: "16295073378"
+  RUST_TOOLCHAIN: "1.100.1"
+
+jobs:
+  qa:
+    name: QA suite on the reviewed bb_asr.dll (MSVC host, ABI/PCM/cancel/concurrency/long-form/packages)
+    runs-on: windows-2025
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+        with:
+          fetch-depth: 0
+      - name: Provenance - QA head contains the reviewed head; only docs/QA paths differ from the tested revision
+        run: |
+          New-Item -ItemType Directory -Force ev | Out-Null
+          $h = (git rev-parse HEAD).Trim()
+          git merge-base --is-ancestor $env:FINAL_HEAD $h; if ($LASTEXITCODE -ne 0) { throw "QA head does not contain $env:FINAL_HEAD" }
+          git merge-base --is-ancestor $env:REVIEWED_SHA $env:FINAL_HEAD; if ($LASTEXITCODE -ne 0) { throw "tested revision not an ancestor" }
+          $impl = git diff --name-only $env:REVIEWED_SHA $env:FINAL_HEAD
+          $bad = $impl | Where-Object { $_ -notmatch '^docs/development/phase06/agents/H-ASR/' }
+          $qa = git diff --name-only $env:FINAL_HEAD $h | Where-Object { $_ -notmatch '^qa/phase06/asr/' -and $_ -ne '.github/workflows/qa-phase06-asr.yml' }
+          "qa_head=$h run=${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }} attempt=${{ github.run_attempt }}" | Tee-Object ev/provenance.txt
+          "files changed ${env:REVIEWED_SHA}..${env:FINAL_HEAD}:" | Tee-Object -Append ev/provenance.txt
+          $impl | Tee-Object -Append ev/provenance.txt
+          "non-QA files changed ${env:FINAL_HEAD}..HEAD: $($qa -join ', ')" | Tee-Object -Append ev/provenance.txt
+          if ($bad) { throw "non-documentation change after the tested revision: $bad" }
+          if ($qa) { throw "QA branch changes non-QA paths: $qa" }
+          "PASS docs-only after $env:REVIEWED_SHA; QA branch touches only QA paths" | Tee-Object -Append ev/provenance.txt
+      - name: Reviewed test artifact - download, digest, file hashes, run/SHA metadata
+        run: |
+          $meta = gh api repos/${{ github.repository }}/actions/artifacts/$env:TEST_ARTIFACT_ID | ConvertFrom-Json
+          $run = gh api repos/${{ github.repository }}/actions/runs/$env:REVIEWED_RUN | ConvertFrom-Json
+          "artifact $($meta.name) id $($meta.id) digest $($meta.digest) run $($meta.workflow_run.id) head $($meta.workflow_run.head_sha)" | Tee-Object ev/artifact_verification.txt
+          "run $($run.id) $($run.name) $($run.event) $($run.conclusion) head_sha $($run.head_sha) attempt $($run.run_attempt)" | Tee-Object -Append ev/artifact_verification.txt
+          curl.exe -sSfL -H "Authorization: Bearer $env:GH_TOKEN" -H "Accept: application/vnd.github+json" -o test-artifact.zip "https://api.github.com/repos/${{ github.repository }}/actions/artifacts/$env:TEST_ARTIFACT_ID/zip"
+          $z = (Get-FileHash test-artifact.zip -Algorithm SHA256).Hash.ToLower()
+          "zip sha256 $z (expected $env:TEST_ARTIFACT_SHA256)" | Tee-Object -Append ev/artifact_verification.txt
+          if ($z -ne $env:TEST_ARTIFACT_SHA256 -or $meta.digest -ne "sha256:$env:TEST_ARTIFACT_SHA256") { throw "test artifact digest mismatch" }
+          if ($meta.workflow_run.id -ne [int64]$env:REVIEWED_RUN -or $meta.workflow_run.head_sha -ne $env:REVIEWED_SHA -or $run.head_sha -ne $env:REVIEWED_SHA -or $run.conclusion -ne "success") { throw "artifact provenance mismatch" }
+          Expand-Archive test-artifact.zip art
+          $d = (Get-FileHash art/bb_asr.dll -Algorithm SHA256).Hash.ToLower()
+          "bb_asr.dll sha256 $d (expected $env:DLL_SHA256)" | Tee-Object -Append ev/artifact_verification.txt
+          if ($d -ne $env:DLL_SHA256) { throw "bb_asr.dll hash mismatch" }
+          Get-Content art/SHA256SUMS.txt | Tee-Object -Append ev/artifact_verification.txt | Out-Null
+          Get-ChildItem -Recurse -File art | ForEach-Object { "{0}  {1}  {2}" -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower(), $_.Length, $_.FullName.Substring((Resolve-Path art).Path.Length + 1) } | Tee-Object -Append ev/artifact_verification.txt
+          if (Get-ChildItem -Recurse art -Include *.tzf,*.tzf.gz,*.onnx,*.onnx.gz) { throw "model weight inside the reviewed test artifact" } else { "PASS no model weights in the reviewed test artifact" | Tee-Object -Append ev/artifact_verification.txt }
+          Expand-Archive art/module.asr/module.asr-1.0.0.zip modzip
+          if ((Get-FileHash modzip/bb_asr.dll -Algorithm SHA256).Hash.ToLower() -ne $env:DLL_SHA256) { throw "module package DLL differs from the reviewed DLL" } else { "PASS module.asr-1.0.0.zip carries the reviewed bb_asr.dll" | Tee-Object -Append ev/artifact_verification.txt }
+          Get-Content art/README.txt | Tee-Object -Append ev/artifact_verification.txt
+      - name: Fixtures of the reviewed run (rights-cleared FLEURS CC BY 4.0 / Common Voice CC0) - digest verified
+        run: |
+          $meta = gh api repos/${{ github.repository }}/actions/artifacts/$env:FIXTURES_ARTIFACT_ID | ConvertFrom-Json
+          if ($meta.workflow_run.id -ne [int64]$env:REVIEWED_RUN) { throw "fixtures not from the reviewed run" }
+          curl.exe -sSfL -H "Authorization: Bearer $env:GH_TOKEN" -H "Accept: application/vnd.github+json" -o fx.zip "https://api.github.com/repos/${{ github.repository }}/actions/artifacts/$env:FIXTURES_ARTIFACT_ID/zip"
+          $z = (Get-FileHash fx.zip -Algorithm SHA256).Hash.ToLower()
+          "fixtures $($meta.name) digest $($meta.digest) local $z" | Tee-Object -Append ev/artifact_verification.txt
+          if ("sha256:$z" -ne $meta.digest) { throw "fixtures digest mismatch" }
+          Expand-Archive fx.zip fx
+      - name: MSVC environment
+        run: |
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          cmd /c "`"$vs\VC\Auxiliary\Build\vcvars64.bat`" >nul && set" | ForEach-Object { if ($_ -match '^([^=]+)=(.*)$') { "$($matches[1])=$($matches[2])" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8 } }
+      - name: Static binary checks of the reviewed DLL (dumpbin - independent of the author's objdump step)
+        run: |
+          dumpbin /nologo /headers art/bb_asr.dll | Select-String -Pattern "machine|DLL characteristics|Dynamic base|NX compatible|High Entropy|Guard" | Tee-Object ev/dumpbin.txt
+          dumpbin /nologo /dependents art/bb_asr.dll | Tee-Object -Append ev/dumpbin.txt
+          dumpbin /nologo /exports art/bb_asr.dll | Tee-Object -Append ev/dumpbin.txt
+          dumpbin /nologo /imports art/bb_asr.dll | Out-File ev/dumpbin_imports.txt
+          $deps = (dumpbin /nologo /dependents art/bb_asr.dll) -match '\.dll' | ForEach-Object { $_.Trim().ToLower() } | Where-Object { $_ -ne 'art/bb_asr.dll' -and $_ -notmatch 'dump of file' }
+          $allowed = '^(kernel32\.dll|ntdll\.dll|bcryptprimitives\.dll|api-ms-win-[a-z0-9-]+\.dll)$'
+          $bad = $deps | Where-Object { $_ -notmatch $allowed }
+          $net = Select-String -Path ev/dumpbin_imports.txt -Pattern '(?i)ws2_32|winhttp|wininet|dnsapi|urlmon|iphlpapi|socket|connect\b|InternetOpen|WinHttpOpen'
+          $ex = (dumpbin /nologo /exports art/bb_asr.dll) -match '^\s+\d+\s+[0-9A-F]+\s+[0-9A-F]{8}\s+\S+'
+          "dependents: $($deps -join ', ')`nnon-system: $($bad -join ', ')`nnetwork imports: $($net.Count)`nexports: $($ex -join ' | ')" | Tee-Object -Append ev/dumpbin.txt
+          if ($bad) { throw "non-system DLL dependency: $bad" }
+          if ($net) { throw "network API import: $net" }
+          if ($ex.Count -ne 1 -or $ex[0] -notmatch 'bbf_module_entry') { throw "export set is not exactly bbf_module_entry" }
+          "PASS system-only closure, no network imports, single export bbf_module_entry" | Tee-Object -Append ev/dumpbin.txt
+      - name: Build the QA host (MSVC cl, C11, /W4; frozen headers unmodified)
+        run: |
+          New-Item -ItemType Directory -Force bin | Out-Null
+          cl 2>&1 | Select-Object -First 1 | Tee-Object ev/host_build.txt
+          cl /nologo /std:c11 /O2 /W4 /wd4100 /wd4996 /Iinclude /Icontracts/v1/native qa/phase06/asr/host/qa_asr_host.c /Fe:bin/qa_asr_host.exe /Fo:bin/ psapi.lib 2>&1 | Tee-Object -Append ev/host_build.txt
+          if ($LASTEXITCODE -ne 0) { throw "QA host build failed" }
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065   # v5.6.0
+        with:
+          python-version: "3.12"
+      - name: Python tooling
+        run: python -m pip install -q jsonschema==4.25.1 referencing==0.36.2
+      - name: Model files from the pinned upstream revisions (author's fetch tool; hashes re-verified independently by qa_pkg P01)
+        run: |
+          python engines/asr/packaging/make_packages.py fetch --cache mcache 2>&1 | Tee-Object ev/models_fetch.txt
+          if ($LASTEXITCODE -ne 0) { throw "model fetch failed" }
+          git show 03a02128c19406b810ed12cb3151c128bfa93f53:spikes/persian_asr/packs/catalog.json > pr7_catalog.json
+      - name: Installed-store image around the REVIEWED DLL (test-signed QA-run packages; author's packaging tool)
+        run: |
+          python engines/asr/packaging/make_packages.py build --cache mcache --module art/bb_asr.dll --out dist `
+            --source-sha $env:REVIEWED_SHA --run-url "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" --test-store 2>&1 | Tee-Object ev/packaging.txt
+          if ($LASTEXITCODE -ne 0) { throw "packaging failed" }
+          $a = (Get-FileHash dist/packages/module.asr/module.asr-1.0.0.zip -Algorithm SHA256).Hash.ToLower()
+          $b = (Get-FileHash art/module.asr/module.asr-1.0.0.zip -Algorithm SHA256).Hash.ToLower()
+          "module.asr zip rebuilt here $a vs reviewed artifact $b (reproducibility: $($a -eq $b))" | Tee-Object -Append ev/packaging.txt
+      - name: Clip list (QA choice of primary clip, not the author's)
+        run: |
+          python qa/phase06/asr/tools/make_clips.py fx clips.tsv | Tee-Object ev/clips.txt
+      - name: QA suite (exact reviewed DLL; 60-min long-form)
+        run: |
+          bin/qa_asr_host.exe suite --module (Resolve-Path art/bb_asr.dll) --packages (Resolve-Path dist/store) --clips clips.tsv --out qa --long-min 60 --quick 0 2>&1 | Tee-Object ev/suite.txt
+          "suite_exit=$LASTEXITCODE" | Tee-Object -Append ev/suite.txt
+          $global:LASTEXITCODE = 0
+      - name: Independent contract validation + seam / long-form analysis
+        run: |
+          python qa/phase06/asr/tools/qa_check.py --suite qa --contracts contracts/v1 --manifest engines/asr/packaging/engine_manifest.json --lock engines/asr/packaging/models.lock.json --report ev/qa_check.json 2>&1 | Tee-Object ev/qa_check.txt
+          "check_exit=$LASTEXITCODE" | Tee-Object -Append ev/qa_check.txt
+          $global:LASTEXITCODE = 0
+      - name: Model-pack negative controls (QA-made damaged packs)
+        run: |
+          $clip = (Get-Content clips.tsv -TotalCount 1).Split("`t")[1]
+          python qa/phase06/asr/tools/qa_pkg.py --host bin/qa_asr_host.exe --module (Resolve-Path art/bb_asr.dll) --store dist/store --wav $clip --lock engines/asr/packaging/models.lock.json --pr7-catalog pr7_catalog.json --mcache mcache --work pkgwork --report ev/qa_pkg.json 2>&1 | Tee-Object ev/qa_pkg.txt
+          "pkg_exit=$LASTEXITCODE" | Tee-Object -Append ev/qa_pkg.txt
+          $global:LASTEXITCODE = 0
+      - name: Real package manager - exact reviewed asr_pkg_probe.exe + QA mutations
+        run: |
+          python qa/phase06/asr/tools/qa_pm.py --probe art/asr_pkg_probe.exe --dist dist --work pmwork --report ev/qa_pm.json 2>&1 | Tee-Object ev/qa_pm.txt
+          "pm_exit=$LASTEXITCODE" | Tee-Object -Append ev/qa_pm.txt
+          Copy-Item pmwork/probe_runs.txt ev/pm_probe_runs.txt
+          $global:LASTEXITCODE = 0
+      - name: Offline inference (QA host firewalled outbound)
+        run: |
+          $exe = (Resolve-Path bin/qa_asr_host.exe).Path
+          New-NetFirewallRule -DisplayName "qa-asr-offline" -Direction Outbound -Program $exe -Action Block | Out-Null
+          $clip = (Get-Content clips.tsv -TotalCount 1).Split("`t")[1]
+          & $exe tx1 --module (Resolve-Path art/bb_asr.dll) --packages (Resolve-Path dist/store) --model bb.asr.fa.shenava-rizeh-v1.5 --wav $clip 2>&1 | Select-Object -First 1 | Tee-Object ev/offline.txt
+          Remove-NetFirewallRule -DisplayName "qa-asr-offline"
+          $global:LASTEXITCODE = 0
+      - name: Collect evidence (no weights)
+        if: always()
+        run: |
+          if (Test-Path qa) { Copy-Item qa/results.jsonl ev/suite_results.jsonl -ErrorAction SilentlyContinue; Compress-Archive -Path qa/out/* -DestinationPath ev/suite_outputs.zip -ErrorAction SilentlyContinue }
+          if (Get-ChildItem -Recurse ev -Include *.tzf,*.tzf.gz,*.onnx,*.onnx.gz) { throw "weight in evidence" }
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with:
+          name: qa-phase06-asr-win64-evidence
+          path: ev
+          retention-days: 30
+      - name: Gate
+        run: |
+          $f = @()
+          if (-not (Select-String -Path ev/suite.txt -Pattern "suite_exit=0" -Quiet)) { $f += "suite" }
+          if (-not (Select-String -Path ev/qa_check.txt -Pattern "check_exit=0" -Quiet)) { $f += "qa_check" }
+          if (-not (Select-String -Path ev/qa_pkg.txt -Pattern "pkg_exit=0" -Quiet)) { $f += "qa_pkg" }
+          if (-not (Select-String -Path ev/qa_pm.txt -Pattern "pm_exit=0" -Quiet)) { $f += "qa_pm" }
+          if (-not (Select-String -Path ev/offline.txt -Pattern "^rc=0 " -Quiet)) { $f += "offline" }
+          (Select-String -Path ev/suite.txt -Pattern "^FAIL") | ForEach-Object { $_.Line } | Out-File -Append $env:GITHUB_STEP_SUMMARY
+          (Select-String -Path ev/suite.txt -Pattern "qa suite:") | ForEach-Object { $_.Line } | Out-File -Append $env:GITHUB_STEP_SUMMARY
+          if ($f) { throw "failing parts: $($f -join ', ')" }
+
+  perf:
+    name: Same-runner A/B - direct tinyasr vs the reviewed module (interleaved)
+    runs-on: windows-2025
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+      - name: Reviewed DLL + fixtures (digests verified)
+        run: |
+          New-Item -ItemType Directory -Force ev | Out-Null
+          curl.exe -sSfL -H "Authorization: Bearer $env:GH_TOKEN" -H "Accept: application/vnd.github+json" -o t.zip "https://api.github.com/repos/${{ github.repository }}/actions/artifacts/$env:TEST_ARTIFACT_ID/zip"
+          if ((Get-FileHash t.zip -Algorithm SHA256).Hash.ToLower() -ne $env:TEST_ARTIFACT_SHA256) { throw "artifact digest" }
+          Expand-Archive t.zip art
+          if ((Get-FileHash art/bb_asr.dll -Algorithm SHA256).Hash.ToLower() -ne $env:DLL_SHA256) { throw "dll hash" }
+          $meta = gh api repos/${{ github.repository }}/actions/artifacts/$env:FIXTURES_ARTIFACT_ID | ConvertFrom-Json
+          curl.exe -sSfL -H "Authorization: Bearer $env:GH_TOKEN" -H "Accept: application/vnd.github+json" -o fx.zip "https://api.github.com/repos/${{ github.repository }}/actions/artifacts/$env:FIXTURES_ARTIFACT_ID/zip"
+          if ("sha256:" + (Get-FileHash fx.zip -Algorithm SHA256).Hash.ToLower() -ne $meta.digest) { throw "fixtures digest" }
+          Expand-Archive fx.zip fx
+          Get-CimInstance Win32_Processor | Select-Object Name,NumberOfCores,NumberOfLogicalProcessors | Format-List | Out-File ev/ci_machine.txt
+      - name: MSVC environment
+        run: |
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          cmd /c "`"$vs\VC\Auxiliary\Build\vcvars64.bat`" >nul && set" | ForEach-Object { if ($_ -match '^([^=]+)=(.*)$') { "$($matches[1])=$($matches[2])" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8 } }
+      - name: QA host
+        run: |
+          New-Item -ItemType Directory -Force bin | Out-Null
+          cl /nologo /std:c11 /O2 /W4 /wd4100 /wd4996 /Iinclude /Icontracts/v1/native qa/phase06/asr/host/qa_asr_host.c /Fe:bin/qa_asr_host.exe /Fo:bin/ psapi.lib
+          if ($LASTEXITCODE -ne 0) { throw "build" }
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065   # v5.6.0
+        with:
+          python-version: "3.12"
+      - name: tinyasr 70dc778 source (sparse)
+        shell: bash
+        env:
+          MSYS_NO_PATHCONV: "1"
+        run: bash engines/asr/scripts/fetch_tinyasr.sh
+      - name: Rust ${{ env.RUST_TOOLCHAIN }} + rawtinyasr (author's baseline tool, built here)
+        env:
+          RUSTFLAGS: -C target-feature=+crt-static
+        run: |
+          rustup toolchain install $env:RUST_TOOLCHAIN --profile minimal --target x86_64-pc-windows-msvc
+          rustup default $env:RUST_TOOLCHAIN
+          cargo build --release --locked --manifest-path engines/asr/bench/rawtinyasr/Cargo.toml 2>&1 | Select-Object -Last 2
+          if ($LASTEXITCODE -ne 0) { throw "rawtinyasr build" }
+      - name: Models + store
+        run: |
+          python engines/asr/packaging/make_packages.py fetch --cache mcache | Out-Null
+          python engines/asr/packaging/make_packages.py build --cache mcache --module art/bb_asr.dll --out dist --source-sha $env:REVIEWED_SHA --run-url x | Out-Null
+          if ($LASTEXITCODE -ne 0) { throw "packaging" }
+          foreach ($s in "fleurs_core","fleurs_long") { python engines/asr/bench/make_list.py --fixtures fx --set $s --out "$s.tsv" }
+      - name: Interleaved A/B (raw, module, raw, module) per model x set
+        run: |
+          $raw = "engines/asr/bench/rawtinyasr/target/release/rawtinyasr.exe"
+          foreach ($m in "bb.asr.fa.shenava-rizeh-v1.5","bb.asr.fa.shenava-rizeh-v1.6") {
+            $f = (Get-ChildItem mcache/$m -Filter *.tzf | Select-Object -First 1).FullName
+            foreach ($s in "fleurs_core","fleurs_long") {
+              foreach ($round in 1,2) {
+                $j = & $raw $f mcache/$m/silero_vad.onnx "$s.tsv" 4 4 | ConvertFrom-Json
+                "{`"round`":$round,`"set`":`"$s`",`"model`":`"$m`",`"path`":`"direct`",`"rtf`":$($j.rtf),`"audio_s`":$($j.audio_s)}" | Tee-Object -Append ev/ab.jsonl
+                bin/qa_asr_host.exe bench --module (Resolve-Path art/bb_asr.dll) --packages (Resolve-Path dist/store) --model $m --list "$s.tsv" --out "b_${m}_${s}_$round.jsonl" | Out-Null
+                $sum = Get-Content "b_${m}_${s}_$round.jsonl" | Select-Object -Last 1 | ConvertFrom-Json
+                "{`"round`":$round,`"set`":`"$s`",`"model`":`"$m`",`"path`":`"module`",`"rtf`":$($sum.rtf),`"audio_s`":$($sum.audio_s),`"peak_ws`":$($sum.peak_ws)}" | Tee-Object -Append ev/ab.jsonl
+              }
+            }
+          }
+          python qa/phase06/asr/tools/ab_summary.py ev/ab.jsonl | Tee-Object ev/ab_summary.txt
+          Get-Content ev/ab_summary.txt | Out-File -Append $env:GITHUB_STEP_SUMMARY
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with:
+          name: qa-phase06-asr-win64-perf
+          path: ev
+          retention-days: 30
+
+  prodtrust:
+    name: Production package manager refuses the test-signed engine package
+    runs-on: windows-2025
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+      - name: Reviewed package (digest verified)
+        run: |
+          New-Item -ItemType Directory -Force ev | Out-Null
+          curl.exe -sSfL -H "Authorization: Bearer $env:GH_TOKEN" -H "Accept: application/vnd.github+json" -o t.zip "https://api.github.com/repos/${{ github.repository }}/actions/artifacts/$env:TEST_ARTIFACT_ID/zip"
+          if ((Get-FileHash t.zip -Algorithm SHA256).Hash.ToLower() -ne $env:TEST_ARTIFACT_SHA256) { throw "artifact digest" }
+          Expand-Archive t.zip art
+      - uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c   # v2.34.0
+        with:
+          msystem: UCRT64
+          release: true
+          update: false
+      - name: Locked MSYS2 UCRT64 toolchain (tools/ci/msys2-ucrt64.lock)
+        shell: msys2 {0}
+        run: |
+          set -eo pipefail
+          bash tools/ci/msys2_install_locked.sh tools/ci/msys2-ucrt64.lock msys2-pkg-cache 2>&1 | tail -3
+      - name: Production bb_packages + qa_prodtrust (unmodified tree, injected via CMAKE_PROJECT_INCLUDE)
+        shell: msys2 {0}
+        run: |
+          set -eo pipefail
+          cmake -S . -B corebuild -G Ninja -DCMAKE_BUILD_TYPE=Release -DBB_FETCH_DEPS=ON -DBB_BUILD_TESTS=OFF -DBB_WERROR=OFF \
+            -DBB_DEPS_DIR="$PWD/deps-cache" -DCMAKE_EXE_LINKER_FLAGS="-static" \
+            -DCMAKE_PROJECT_INCLUDE="$PWD/qa/phase06/asr/pm/qa_inject.cmake" > ev/configure.txt 2>&1 || { tail -40 ev/configure.txt; exit 1; }
+          grep -E "D-PACKAGES" ev/configure.txt || true
+          cmake --build corebuild --target qa_prodtrust -j4 2>&1 | tail -3
+          ./corebuild/qa_prodtrust.exe "$(cygpath -m "$RUNNER_TEMP")/pt" "$(cygpath -m "$PWD")/art/module.asr" "$(cygpath -m "$PWD")/art/test-trust.json" 2>&1 | tee ev/prodtrust.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with:
+          name: qa-phase06-asr-win64-prodtrust
+          path: ev
+          retention-days: 30

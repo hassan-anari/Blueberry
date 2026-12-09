@@ -7,7 +7,7 @@
  * failed CreateFile on Windows:
  *   M1 a held handle that does not share WRITE (formerly BBF_FILE_READ in the diagnosis' file_contains) on packages.db
  *      or -wal -> ERROR_SHARING_VIOLATION for the peer's read-write open;
- *   M2 a held handle WITH delete sharing (the 64ac9ed observer) on -wal/-shm while the last connection closes: SQLite's
+ *   M2 (possible, OS dependent) a held handle WITH delete sharing (the 64ac9ed observer) on -wal/-shm while the last connection closes: SQLite's
  *      DeleteFile succeeds but leaves the name DELETE-PENDING until the observer closes; the next peer's CreateFile of
  *      that name fails ERROR_ACCESS_DENIED.
  * Negative controls reproduce M1/M2 with handles opened like the old code; the fixed observer
@@ -96,16 +96,6 @@ int main(void) {
     CHECK(holder != NULL && sqlite3_exec(holder, "INSERT INTO t(v) VALUES(2)", NULL, NULL, NULL) == SQLITE_OK);
     CHECK(bbf_exists(wal) && bbf_exists(shm));
 
-#if defined(_WIN32)
-    {   /* NEGATIVE CONTROL M1: a share-read-only handle on packages.db (the old diagnosis file_contains) */
-        HANDLE h = raw_open(db, FILE_SHARE_READ);
-        CHECK(h != INVALID_HANDLE_VALUE);
-        rc = peer_write(0, NULL);
-        CloseHandle(h);
-        printf("negative_control M1 share_read_only_on_db peer_write=%s (%d)\n", rcname(rc), rc);
-        CHECK(is_readonly(rc));   /* the mechanism: SQLite fell back to a read-only open instead of retrying */
-    }
-#endif
     /* FIXED M1: the observer open on packages.db and -wal while peers open and write */
     CHECK_EQ_INT(bbf__file_open_observer(db, &f, &e), BBF_OK);
     CHECK_EQ_INT(bbf__file_open_observer(wal, &g, &e), BBF_OK);
@@ -117,6 +107,27 @@ int main(void) {
 
     sqlite3_close(holder);   /* last connection: SQLite checkpoints and deletes -wal and -shm */
     holder = NULL;
+
+    /* With a live connection a share-read-only open cannot even be made (it would deny the writer's access), so M1 needs
+     * the window in which no connection holds packages.db: the observer opens, then a peer opens and writes. */
+#if defined(_WIN32)
+    {   /* NEGATIVE CONTROL M1: a share-read-only handle on packages.db (the old diagnosis file_contains) */
+        HANDLE h = raw_open(db, FILE_SHARE_READ);
+        CHECK(h != INVALID_HANDLE_VALUE);
+        rc = peer_write(0, NULL);
+        CloseHandle(h);
+        printf("negative_control M1 share_read_only_on_db peer_write=%s (%d)\n", rcname(rc), rc);
+        CHECK(is_readonly(rc));   /* the mechanism: SQLite fell back to a read-only open instead of retrying */
+    }
+#endif
+    {   /* FIXED M1 in the same window: observer handles on packages.db (and -wal when present), then a peer writes */
+        int b2 = 0;
+        CHECK_EQ_INT(bbf__file_open_observer(db, &f, &e), BBF_OK);
+        for (i = 0; i < 20; i++) { rc = peer_write(0, NULL); if (rc != SQLITE_OK) { b2++; printf("observer M1 idle write %d -> %s\n", i, rcname(rc)); } }
+        bbf_file_close(f); f = NULL;
+        CHECK_EQ_INT(b2, 0);
+        printf("observer M1 idle writes=20 failed=%d\n", b2);
+    }
 
 #if defined(_WIN32)
     {   /* NEGATIVE CONTROL M2: delete sharing (the 64ac9ed observer) on -wal/-shm across the LAST close */
@@ -133,7 +144,10 @@ int main(void) {
         printf("negative_control M2 delete_pending peer_write=%s (%d)\n", rcname(rc), rc);
         CloseHandle(hw); CloseHandle(hs);
         sqlite3_close(p2); p2 = NULL;
-        CHECK(is_readonly(rc));
+        /* evidence only, not asserted: with POSIX delete semantics (DeleteFileW on NTFS, Windows 10 1809+ / Server
+         * 2019+) the name is removed at once and this does NOT reproduce; on older Windows or other file systems the
+         * name stays delete-pending. The fixed observer avoids the question by never sharing DELETE. */
+        printf("negative_control M2 %s\n", is_readonly(rc) ? "reproduced" : "not_reproduced (POSIX delete semantics)");
     }
 #endif
     {   /* FIXED M2: the observer (no delete sharing) held across the last close, then a new peer writes */

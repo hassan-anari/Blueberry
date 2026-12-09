@@ -1,0 +1,250 @@
+name: qa-phase04-agent-ui
+# PH04-L-QA01 (owner: E-QA) — the one dedicated QA workflow for the independent component acceptance of the native
+# Agent UI (PH04-L01, PR #48). Read-only towards the reviewed work: no reviewed file is changed, nothing is merged,
+# deployed, signed or released, no provider or network service is called, no secrets are used (GITHUB_TOKEN read-only).
+#   identity          provenance of the reviewed artifact 16314684933 (API metadata, zip digest, inner zip and both
+#                     executable SHA-256), product/preview separation inside the binaries, the author's reported counts
+#                     from the author's own logs, screenshot / manifest / UIA integrity, docs-only + contract-unchanged
+#                     diffs. Ubuntu, no build.
+#   windows-reviewed  the REVIEWED executables (downloaded, hash-verified, never rebuilt) re-run on Windows: product and
+#                     preview selftests into fresh folders, compared with the author's captures; idle probe; an
+#                     out-of-process UI Automation + SendKeys probe in a real window (NOT Narrator / IME / DPI).
+#   windows-qa-build  the exact tested source a44523e rebuilt ONLY for test execution (never for visual acceptance):
+#                     the author's ctest -L ui suites re-run independently, plus the QA probes qa_agent_ui.c (headless
+#                     CUI shell + labelled fixture), with the same locked toolchain and flags as phase04-agent-ui.yml.
+on:
+  push:
+    branches: [phase04/qa-agent-ui]
+    paths:
+      - "qa/phase04/agent-ui/**"
+      - ".github/workflows/qa-phase04-agent-ui.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: qa-phase04-agent-ui-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  actions: read          # download the reviewed artifact of run 48367018686 and read run metadata
+
+env:
+  PYTHONIOENCODING: utf-8
+  REVIEWED_SOURCE: a44523e1496083486d9b83f535ac3967c6cad148
+  REVIEWED_HEAD: 1ff36a1519c6145d1b30f73644dc24b9623d432c
+  REVIEW_ARTIFACT_ID: "16314684933"
+  UI_BASE: bf29a61b26b8382c7ac45ebc34ddfe8ac78dc98f
+
+jobs:
+  identity:
+    name: Provenance and evidence integrity (artifact 16314684933)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+        with:
+          fetch-depth: 0
+      - name: Download the reviewed artifact (no rebuild)
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p qa-out/identity
+          curl -sSfL -H "Authorization: Bearer $GITHUB_TOKEN" -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${{ github.repository }}/actions/artifacts/$REVIEW_ARTIFACT_ID/zip" -o review-artifact.zip
+          sha256sum review-artifact.zip | tee qa-out/identity/artifact-zip.sha256
+      - name: Identity, separation, author counts, screenshot and UIA integrity
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -o pipefail
+          python3 qa/phase04/agent-ui/verify_identity.py --artifact-zip review-artifact.zip --out qa-out/identity --extract qa-out/extract 2>&1 | tee qa-out/identity/identity.log
+      - name: Reviewed diff scope (docs-only after the executable; contracts unchanged)
+        run: |
+          set -e
+          {
+            echo "## $REVIEWED_SOURCE..$REVIEWED_HEAD (expected docs-only)"
+            git diff --stat $REVIEWED_SOURCE $REVIEWED_HEAD
+            echo "non-doc paths:"; git diff --name-only $REVIEWED_SOURCE $REVIEWED_HEAD | grep -v '^docs/' || echo "(none)"
+            echo "## $UI_BASE..$REVIEWED_SOURCE paths outside src/ui, tests/ui, docs/development/phase04, the phase04-agent-ui workflow"
+            git diff --name-only $UI_BASE $REVIEWED_SOURCE | grep -vE '^(src/ui/|tests/ui/|docs/development/phase04/|\.github/workflows/phase04-agent-ui\.yml$)' || echo "(none)"
+            echo "## contracts/ server/ include/ changes $UI_BASE..$REVIEWED_HEAD"
+            git diff --stat $UI_BASE $REVIEWED_HEAD -- contracts server include || true
+            echo "## QA branch vs reviewed head (QA-owned paths only)"
+            git diff --name-only $REVIEWED_HEAD HEAD
+          } | tee qa-out/identity/diff-scope.txt
+          test -z "$(git diff --name-only $REVIEWED_SOURCE $REVIEWED_HEAD | grep -v '^docs/')" && echo "::notice title=QA DIFF::a44523e..1ff36a1 docs-only"
+          test -z "$(git diff --name-only $UI_BASE $REVIEWED_HEAD -- contracts server include)" && echo "::notice title=QA DIFF::contracts/server/include unchanged vs bf29a61"
+          test -z "$(git diff --name-only $REVIEWED_HEAD HEAD | grep -vE '^(qa/phase04/agent-ui/|\.github/workflows/qa-phase04-agent-ui\.yml$)')" && echo "::notice title=QA DIFF::QA branch touches QA-owned paths only"
+      - name: Annotate summary
+        if: always()
+        run: |
+          grep -E "^QA-SUMMARY|^QA (FAIL|FINDING)" qa-out/identity/identity.log | head -40 | while IFS= read -r l; do echo "::notice title=QA identity::$l"; done
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with:
+          name: qa-ph04-agent-ui-identity
+          path: qa-out/identity
+          retention-days: 30
+
+  windows-reviewed:
+    name: Windows — reviewed executables re-run (no rebuild)
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+        with:
+          fetch-depth: 1
+      - name: Download and verify the reviewed executables
+        shell: pwsh
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          New-Item -ItemType Directory -Force qa-out\win | Out-Null
+          Invoke-WebRequest -Uri "https://api.github.com/repos/${{ github.repository }}/actions/artifacts/$env:REVIEW_ARTIFACT_ID/zip" `
+            -Headers @{ Authorization = "Bearer $env:GITHUB_TOKEN"; Accept = "application/vnd.github+json" } -OutFile review-artifact.zip
+          $z = (Get-FileHash review-artifact.zip -Algorithm SHA256).Hash.ToLower()
+          if ($z -ne "a367cc6c66bfe5b82861e58c55414268725efb9fa48d64da884f85c2ce82ff90") { throw "artifact digest $z" }
+          Expand-Archive review-artifact.zip -DestinationPath art
+          $inner = Get-ChildItem art -Recurse -Filter "blueberry-ph04-agent-ui-review-win64-a44523e14960.zip" | Select-Object -First 1
+          if ((Get-FileHash $inner.FullName -Algorithm SHA256).Hash.ToLower() -ne "fcd47c3a8bc53b88bacaa06a61216ae3ae6ae4fed30e40bd3919dcb369e10bd3") { throw "inner zip" }
+          Expand-Archive $inner.FullName -DestinationPath rev
+          $d = "rev\blueberry-ph04-agent-ui-review-win64-a44523e14960"
+          $e1 = (Get-FileHash "$d\blueberry.exe" -Algorithm SHA256).Hash.ToLower()
+          $e2 = (Get-FileHash "$d\blueberry-agent-preview.exe" -Algorithm SHA256).Hash.ToLower()
+          "artifact $z`nblueberry.exe $e1`nblueberry-agent-preview.exe $e2" | Tee-Object qa-out\win\exe-identity.txt
+          if ($e1 -ne "9e11df07ebaa487612a838ac8accf3a61f4451a6422c514d3e2858268d5179d3") { throw "blueberry.exe $e1" }
+          if ($e2 -ne "109a0fcfe379d6c0f6a047b94e809dc112fe731262b89d302eab3c322d60801b") { throw "preview $e2" }
+          echo "::notice title=QA windows identity::artifact, blueberry.exe and blueberry-agent-preview.exe SHA-256 verified on Windows"
+          "REV=$((Resolve-Path $d).Path)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+      - name: Re-run the reviewed selftests into fresh folders (product, then preview)
+        shell: pwsh
+        run: |
+          $o = "qa-out\win"
+          $env:BB_UI_SELFTEST = "1"
+          $env:BB_UI_SELFTEST_DIR = (Join-Path (Resolve-Path $o) "selftest-product")
+          $p = Start-Process -FilePath "$env:REV\blueberry.exe" -WorkingDirectory $env:REV -RedirectStandardOutput "$o\selftest_product.txt" -RedirectStandardError "$o\selftest_product.err" -PassThru -Wait
+          $rc1 = $p.ExitCode
+          $env:BB_UI_SELFTEST_DIR = (Join-Path (Resolve-Path $o) "selftest-preview")
+          $p = Start-Process -FilePath "$env:REV\blueberry-agent-preview.exe" -WorkingDirectory $env:REV -RedirectStandardOutput "$o\selftest_preview.txt" -RedirectStandardError "$o\selftest_preview.err" -PassThru -Wait
+          $rc2 = $p.ExitCode
+          Remove-Item Env:\BB_UI_SELFTEST, Env:\BB_UI_SELFTEST_DIR
+          Get-Content "$o\selftest_product.txt", "$o\selftest_product.err", "$o\selftest_preview.txt", "$o\selftest_preview.err"
+          "product_exit=$rc1 preview_exit=$rc2" | Tee-Object -Append "$o\selftest_preview.txt"
+          echo "::notice title=QA reviewed selftest::product_exit=$rc1 preview_exit=$rc2 ; $((Get-Content "$o\selftest_product.txt" | Select-String 'ui selftest:').Line) ; $((Get-Content "$o\selftest_preview.txt" | Select-String 'ui selftest:').Line)"
+      - name: Compare with the author's captures (same executables)
+        shell: pwsh
+        run: |
+          $o = "qa-out\win"; $rows = @("set`tfile`tauthor_sha256`tqa_sha256`tsame")
+          foreach ($pair in @(@("win32-product", "selftest-product"), @("win32-agent-preview", "selftest-preview"))) {
+            $a = Join-Path $env:REV "screenshots\$($pair[0])"; $q = Join-Path $o $pair[1]
+            $same = 0; $diff = 0; $missing = 0
+            foreach ($f in Get-ChildItem $a -File) {
+              $qf = Join-Path $q $f.Name
+              if (-not (Test-Path $qf)) { $missing++; $rows += "$($pair[0])`t$($f.Name)`t-`t-`tmissing"; continue }
+              $h1 = (Get-FileHash $f.FullName).Hash; $h2 = (Get-FileHash $qf).Hash
+              if ($h1 -eq $h2) { $same++ } else { $diff++ }
+              $rows += "$($pair[0])`t$($f.Name)`t$h1`t$h2`t$($h1 -eq $h2)"
+            }
+            echo "::notice title=QA capture compare $($pair[0])::identical $same, different $diff, missing in QA rerun $missing"
+          }
+          [IO.File]::WriteAllLines("$o\capture-compare.tsv", $rows)
+      - name: Idle probe of the reviewed product executable
+        shell: pwsh
+        run: |
+          $env:BB_UI_IDLE_PROBE = "1"; $env:BB_UI_SELFTEST_DIR = (Resolve-Path "qa-out\win").Path
+          $p = Start-Process -FilePath "$env:REV\blueberry.exe" -WorkingDirectory $env:REV -RedirectStandardOutput "qa-out\win\idle.txt" -RedirectStandardError "qa-out\win\idle.err" -PassThru -Wait
+          Remove-Item Env:\BB_UI_IDLE_PROBE, Env:\BB_UI_SELFTEST_DIR
+          Get-Content qa-out\win\idle.txt
+          echo "::notice title=QA idle probe::exit $($p.ExitCode) $((Get-Content qa-out\win\idle.txt) -join ' ')"
+      - name: Out-of-process UI Automation probe (real window; NOT Narrator / IME / DPI)
+        shell: pwsh
+        run: |
+          pwsh -NoProfile -File qa/phase04/agent-ui/qa_uia_probe.ps1 -Dir $env:REV -Out qa-out\win\uia-probe | Tee-Object qa-out\win\uia-probe.log
+          Get-Content qa-out\win\uia-probe.log | Select-String "^QA (PASS|FAIL|FINDING|NOTRUN)" | ForEach-Object { echo "::notice title=QA UIA probe::$($_.Line)" }
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with:
+          name: qa-ph04-agent-ui-windows-reviewed
+          path: qa-out/win
+          retention-days: 30
+
+  windows-qa-build:
+    name: Windows — author suites re-run + QA probes at a44523e (test build only)
+    runs-on: windows-2025
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - name: Git line endings
+        shell: pwsh
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+        with:
+          ref: ${{ env.REVIEWED_SOURCE }}
+          fetch-depth: 1
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+        with:
+          path: qa-branch
+          fetch-depth: 1
+      - name: Source SHA (must be the reviewed executable source)
+        shell: pwsh
+        run: |
+          $sha = (git rev-parse HEAD).Trim()
+          if ($sha -ne $env:REVIEWED_SOURCE) { throw "checked out $sha" }
+          "BB_SHA=$sha" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+      - uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c   # v2.34.0
+        with:
+          msystem: UCRT64
+          release: true
+          update: false
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: msys2-pkg-cache
+          key: msys2-ucrt64-${{ hashFiles('tools/ci/msys2-ucrt64.lock') }}
+      - name: Locked toolchain
+        run: |
+          mkdir -p qa-out
+          bash tools/ci/msys2_install_locked.sh tools/ci/msys2-ucrt64.lock msys2-pkg-cache 2>&1 | tail -5
+          { echo "source_sha=$BB_SHA"; gcc --version | head -1; cmake --version | head -1; echo "ninja $(ninja --version)"; } | tee qa-out/toolchain.txt
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: deps-cache
+          key: bb-deps-${{ hashFiles('cmake/BBDepsLock.cmake') }}
+      - name: Configure (author's release flags + QA hook; no reviewed file changed)
+        run: |
+          test -z "$(git status --porcelain --untracked-files=no)" || { echo "::error::reviewed tree modified"; exit 1; }
+          export QA_AGENT_EVIDENCE="$PWD/qa-out/qa-shots"
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DBB_WERROR=ON -DBB_FETCH_DEPS=ON -DBB_ASSERTS=OFF -DBB_FAULT_INJECTION=OFF \
+            -DBB_DEPS_DIR="$PWD/deps-cache" -DBB_SOURCE_SHA=$BB_SHA -DCMAKE_EXE_LINKER_FLAGS="-static" \
+            -DCMAKE_PROJECT_INCLUDE="$PWD/qa-branch/qa/phase04/agent-ui/qa_hook.cmake" 2>&1 | tee qa-out/configure.log
+          grep -q "E-QA qa_agent_ui: enabled" qa-out/configure.log
+      - name: Build
+        run: cmake --build build -j4 -- -k 0 2>&1 | tee qa-out/build.log; test ${PIPESTATUS[0]} = 0
+      - name: Author UI suites re-run independently (ctest -L ui)
+        run: |
+          set +e
+          ctest --test-dir build --output-on-failure -V -L ui --timeout 900 > qa-out/ctest-ui.log 2>&1
+          rc=$?
+          set -e
+          grep -E "test_agent_core:|test_ui_agent|tests passed" qa-out/ctest-ui.log | grep -v "^[0-9]*: QA" | tail -8 | tee qa-out/ctest-ui-summary.txt
+          echo "::notice title=QA author suites rerun::rc=$rc $(tr '\n' ' ' < qa-out/ctest-ui-summary.txt)"
+          exit $rc
+      - name: QA probes (qa_agent_ui, headless CUI shell + labelled fixture)
+        if: always()
+        run: |
+          mkdir -p qa-out/qa-shots
+          set +e
+          ./build/qa_agent_ui.exe > qa-out/qa_agent_ui.log 2>&1
+          rc=$?
+          set -e
+          cat qa-out/qa_agent_ui.log
+          grep -E "^QA (FAIL|FINDING)|^QA-SUMMARY" qa-out/qa_agent_ui.log | while IFS= read -r l; do echo "::notice title=QA probes::$l"; done
+          exit $rc
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with:
+          name: qa-ph04-agent-ui-windows-qa-build
+          path: qa-out
+          retention-days: 30

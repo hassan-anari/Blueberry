@@ -16,6 +16,21 @@ Physical IME, Narrator, per-monitor DPI and manual pointer checks are NOT RUN un
 
 ## Progress
 - [x] CP-01: branch `phase04/qa-agent-ui` created at `1ff36a1` (= PR #48 head); Draft QA PR opened.
-- [ ] CP-02: QA probes + QA workflow pushed (before Windows runs).
+- [x] CP-02: QA probes + QA workflow pushed (before Windows runs). Local pre-check (Linux aarch64 headless, zig cc,
+      NOT Windows evidence) at a44523e: author suites reproduce (test_agent_core 198/0, test_ui_agent 70/0, 35 shots);
+      qa_agent_ui 116 PASS / 0 FAIL / 5 FINDING (pre-Windows, harness may still change).
+
+## Files (QA-owned)
+| File | Purpose |
+|---|---|
+| `qa_agent_ui.c` | focused checks: headless CUI shell + author's labelled fixture, real CUI input, a11y tree |
+| `qa_hook.cmake`, `qa_targets.cmake` | add `qa_agent_ui` to a QA build via `-DCMAKE_PROJECT_INCLUDE` (no reviewed file changed) |
+| `verify_identity.py` | artifact provenance, digests, product/preview separation, author counts, screenshot/UIA integrity |
+| `qa_uia_probe.ps1` | out-of-process UIA + SendKeys probe of the reviewed exes in a real window |
+| `.github/workflows/qa-phase04-agent-ui.yml` | the one QA workflow: identity / windows-reviewed / windows-qa-build |
+
+## Reproduce
+* CI: push to `phase04/qa-agent-ui` (paths above) or dispatch `qa-phase04-agent-ui`.
+* Local probes: `cmake -S <a44523e checkout> -B build -G Ninja -DBB_FETCH_DEPS=ON -DCMAKE_PROJECT_INCLUDE=$PWD/qa/phase04/agent-ui/qa_hook.cmake && cmake --build build --target qa_agent_ui && ./build/qa_agent_ui`
 - [ ] Windows QA run: artifact digest + exe identity, re-run of the reviewed exes, focused QA probes.
 - [ ] REVIEW.md, findings / acceptance matrix, FINAL-AGENT-UI-QA-VERDICT.

@@ -1,0 +1,17 @@
+# PH04-L-QA01 (owner: E-QA). Independent focused checks of the native Agent UI at the reviewed source.
+# Not part of the reviewed tree: included at the end of the top-level configure by qa_hook.cmake only.
+set(QA_AGENT_DIR ${CMAKE_CURRENT_LIST_DIR})
+if(BB_UI_NATIVE AND TARGET bb_agent_fixture AND TARGET cui::cui)
+  set(QA_AGENT_EVIDENCE ${CMAKE_BINARY_DIR}/qa-agent-ui-evidence)
+  if(DEFINED ENV{QA_AGENT_EVIDENCE})
+    set(QA_AGENT_EVIDENCE $ENV{QA_AGENT_EVIDENCE})
+  endif()
+  bb_add_test(qa_agent_ui qa ${QA_AGENT_DIR}/qa_agent_ui.c)
+  target_link_libraries(qa_agent_ui PRIVATE bb_agent_fixture bb_ui cui::cui)
+  target_include_directories(qa_agent_ui PRIVATE ${CMAKE_SOURCE_DIR}/tests/ui ${CMAKE_SOURCE_DIR}/tests/ui/agent)
+  target_compile_definitions(qa_agent_ui PRIVATE QA_EVIDENCE="${QA_AGENT_EVIDENCE}" BB_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
+  set_tests_properties(qa_agent_ui PROPERTIES LABELS "qa" TIMEOUT 900)
+  message(STATUS "E-QA qa_agent_ui: enabled (evidence ${QA_AGENT_EVIDENCE})")
+else()
+  message(STATUS "E-QA qa_agent_ui: BLOCKED (needs BB_UI_NATIVE + bb_agent_fixture)")
+endif()

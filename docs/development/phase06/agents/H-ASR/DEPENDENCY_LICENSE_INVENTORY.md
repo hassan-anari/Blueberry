@@ -21,7 +21,7 @@ statically linked closure (`cargo tree -e normal`, `Cargo.lock` committed, built
 | adler2 / crc32fast / simd-adler32 | 2.0.1 / 1.5.6 / 0.3.10 | 0BSD OR MIT OR Apache-2.0 / MIT OR Apache-2.0 / MIT | checksums | notice |
 | sha2, digest, block-buffer, crypto-common, cpufeatures, generic-array, typenum, cfg-if, libc | 0.10.9, 0.10.7, 0.10.4, 0.1.7, 0.2.17, 0.14.7, 1.20.1, 1.0.5, 0.2.191 | MIT OR Apache-2.0 (generic-array: MIT) | SHA-256 of model files | notice |
 | version_check | 0.9.5 | MIT/Apache-2.0 | build-time only (generic-array build script) | none in the binary |
-| Rust std (MSVC target, static CRT) | rustc 1.85.0 | MIT OR Apache-2.0 | runtime | notice |
+| Rust std (MSVC target, static CRT) | rustc 1.100.1 | MIT OR Apache-2.0 | runtime | notice |
 
 `serde`, `serde_derive`, `syn`, `proc-macro2`, `quote`, `unicode-ident` appear in `Cargo.lock` but are not compiled
 (no enabled feature pulls them; absent from `cargo tree -e normal`).
@@ -67,10 +67,11 @@ Obligations / restrictions:
 | `engines/asr/tests/check_outputs.py`, `pkgprobe/` | project | contract validation; real package-manager probe (links the repository's `bb_packages_testtrust`, test keys only) |
 | jsonschema 4.25.1, referencing 0.36.2 | MIT | contract validation in CI |
 | PR #7 `prepare.py`, `bb_norm.py`, `score.py` (copied unmodified) | project | fixtures and scoring |
+| `bench/rawtinyasr` (direct tinyasr call, GPL-3.0-or-later via tinyasr) | GPL-3.0-or-later | same-runner speed baseline, CI only |
 | FLEURS fa_ir (google/fleurs @ `70bb2e84`) | CC BY 4.0 | rights-cleared test speech (selftest clip, fleurs_core, fleurs_long) |
 | Common Voice fa test (aliyzd95/common_voice_26_0_fa @ `842a5820`) | CC0-1.0 | rights-cleared test speech (cv_test400) |
 | numpy 2.3.5, pyarrow 22.0.0, FFmpeg (Ubuntu apt) | BSD-3 / Apache-2.0 / LGPL-GPL (distro build) | fixture preparation on Linux CI only |
 | `packaging/ed25519_ref.py` + test keys `test-h-asr-native`, `test-h-asr-model` | project; keys derived from public seeds | test signing; refused by every production build (F-04) |
-| MSYS2 UCRT64 toolchain (`tools/ci/msys2-ucrt64.lock`), Rust 1.85.0 | various | build only |
+| MSYS2 UCRT64 toolchain (`tools/ci/msys2-ucrt64.lock`), Rust 1.100.1 | various | build only |
 
 Fixtures and per-utterance outputs are not committed; references and scores are kept as CI evidence only.

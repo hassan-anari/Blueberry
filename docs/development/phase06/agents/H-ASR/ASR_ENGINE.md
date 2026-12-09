@@ -1,6 +1,6 @@
 # H-ASR — native Persian ASR engine `asr@1` (PH06-H01)
 
-Status: implementation complete for H1–H5 pending independent review; Windows x64 acceptance evidence in
+Status: READY-FOR-INDEPENDENT-REVIEW — H1–H6 verified on Windows x64 (CI run 48327097364); evidence in
 TEST_EVIDENCE.md. Engine activation in the product is **disabled** (N-12 / CR-002); nothing here is wired into Core.
 
 ## 1. Frozen architecture (unchanged)

@@ -43,7 +43,7 @@ typedef struct hw_state {
     AVBufferRef *dev;
     enum AVPixelFormat pix;
     char name[32];              /* device type in use, "none" otherwise */
-    char why[192];              /* why frames are (or may be) software */
+    char why[256];              /* why frames are (or may be) software */
     int64_t hw_frames, sw_frames;
     int refused;
 } hw_state;

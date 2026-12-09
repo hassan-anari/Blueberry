@@ -290,7 +290,12 @@ static int strm_reopen_threaded(bbf_media_reader *r, strm *s, int64_t pts) {
     char e[160], why[192];
     int64_t hwf = s->hw.hw_frames, swf = s->hw.sw_frames;
     int rc;
-    snprintf(why, sizeof why, "%s", s->hw.why);
+    {   /* bounded copy (keeps GCC's -Wformat-truncation analysis exact) */
+        size_t l = strlen(s->hw.why);
+        if (l > sizeof why - 1) l = sizeof why - 1;
+        memcpy(why, s->hw.why, l);
+        why[l] = 0;
+    }
     s->force_sw = 1;
     strm_close_decoder(s);
     if ((rc = strm_open_decoder(r, s, 1, e, sizeof e)) != BBF_OK) return rc;

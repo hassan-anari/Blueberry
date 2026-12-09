@@ -330,6 +330,9 @@ class Worker:
         last_err: ProviderError | None = None
         for cand in cands:
             if self.attempts >= int(lim["provider_attempts_per_run"]):
+                if last_err is None:      # the run's durable attempt budget was used by earlier dispatches
+                    raise _Fail(problem("provider_error", None, "provider_error class=unavailable effect=none "
+                                                                "(provider attempts per run exhausted)"))
                 break
             if self.visible or self.effects:
                 if last_err is not None:

@@ -1,0 +1,21 @@
+/* Frozen ShenavaSanj identity and verified model inputs (ARCHITECTURE_FREEZE F07, DEPENDENCY_REGISTER "Semantic").
+ * Recovered from PR #8 @ 62cd866b592a4f49ebb7b83bdc9583dce03d8d0a:
+ *   spikes/subtitle_intelligence/shenavasanj/PIN.txt (upstream snapshot hashes)
+ *   docs/phase01r/agent-d/results/windows_ci_run2/semantic/onnx_sha256.txt (converted ONNX, run 47663681173)
+ * A model data package is accepted only when its descriptor and every file match these pins exactly. */
+#ifndef BBSEM_PINS_H
+#define BBSEM_PINS_H
+#define BBSEM_PIN_MODEL_ID "shenavasanj-v1.0"
+#define BBSEM_PIN_REPO "Reza2kn/ShenavaSanj-v1.0"
+#define BBSEM_PIN_REVISION "c1f2c771b50e3febf38c095d2c2093063128e195"
+#define BBSEM_PIN_VOCAB_SHA256 "8d960672ac78c1c4c7adcf44dcfe0a4a4073f24ae575fd4ad6b8c7c8d5493a3c"
+#define BBSEM_PIN_VOCAB_BYTES 1215509
+#define BBSEM_PIN_INT8_SHA256 "ae0fce4fb1f818bac30efeaa7af2a2c3ecc1bd47947c69a8a7e71380a3694168"
+#define BBSEM_PIN_FP32_SHA256 "189cd1a588b9c7c18bb564a51638d0a5c65646d6d3aa4342a75e3eee89e3f6c2"
+#define BBSEM_DESCRIPTOR_NAME "bbsem-model.json"
+#define BBSEM_DESCRIPTOR_SCHEMA "blueberry.internal.semantic_model.v1"
+/* tokenizer/window configuration (PR #8 bbsi_sem_model_score; upstream card max_length 64) */
+#define BBSEM_MAX_LEN 64
+#define BBSEM_WINDOW_SUBWORDS 62
+#define BBSEM_CONTEXT_SUBWORDS 16
+#endif

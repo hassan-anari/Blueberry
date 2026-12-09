@@ -1,0 +1,80 @@
+name: phase03-cr002-linux
+# PH03-CR002-I01 (A-CORE): Linux x64 evidence for the native contract 1.5.0 mechanism - gcc with AddressSanitizer +
+# UndefinedBehaviorSanitizer (leak detection on), the full CTest set (heavy excluded), the 1.5.0 ABI execution, the
+# host-validator parity file regenerated from the reference model (must be current), and contract validate.py with the
+# executed native ABI. Windows x64 release / debug-asserts / stubs run in phase03-build.yml on the same push.
+# No release, no signing, no secrets, no engines/models.
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "exact branch or full SHA"
+        required: false
+        default: ""
+  push:
+    branches: [phase03/cr002-implementation]
+    paths:
+      - "CMakeLists.txt"
+      - "cmake/**"
+      - "include/**"
+      - "src/**"
+      - "tests/**"
+      - "contracts/**"
+      - "tools/contracts/**"
+      - ".github/workflows/phase03-cr002-linux.yml"
+concurrency:
+  group: phase03-cr002-linux-${{ inputs.ref || github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  linux-sanitizers:
+    name: Linux x64 gcc ASan+UBSan (CR-002 I01)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+          fetch-depth: 1
+      - name: Toolchain + hash-pinned contract tooling
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends ninja-build >/dev/null
+          python3 -m venv .venv && .venv/bin/pip install -q --require-hashes -r tools/contracts/requirements.txt
+          mkdir -p evidence
+          { echo "source_sha=$(git rev-parse HEAD)"; gcc --version | head -1; cmake --version | head -1; echo "ninja $(ninja --version)"; } | tee evidence/toolchain.txt
+      - name: Contract validators + reference-model parity (vectors must be current)
+        run: |
+          gcc -std=c99 -pedantic -Wall -Wextra -Werror -Iinclude tools/contracts/native_abi_test.c -o evidence/native_abi_test
+          ./evidence/native_abi_test > evidence/native_abi.json
+          .venv/bin/python tools/contracts/validate.py --native-abi evidence/native_abi.json 2>&1 | tee evidence/validate.log
+          .venv/bin/python tools/contracts/gen_schema_parity.py --check 2>&1 | tee evidence/parity_vectors.log
+      - name: Configure + build (Debug, asserts, fault injection, ASan+UBSan, warnings as errors)
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBB_WERROR=ON -DBB_FETCH_DEPS=ON -DBB_ASSERTS=ON -DBB_FAULT_INJECTION=ON \
+            -DBB_DEPS_DIR="$PWD/deps-cache" -DBB_SOURCE_SHA=$(git rev-parse HEAD) \
+            -DCMAKE_C_FLAGS="-fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer" \
+            -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=address,undefined" -DCMAKE_SHARED_LINKER_FLAGS="-fsanitize=address,undefined" 2>&1 | tee evidence/configure.log
+          cmake --build build -j4 2>&1 | tee evidence/build.log
+      - name: CTest (heavy excluded), sanitizers fatal
+        env:
+          ASAN_OPTIONS: detect_leaks=1:abort_on_error=1:strict_string_checks=1
+          UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
+        run: |
+          set +e
+          ctest --test-dir build --output-on-failure -V -LE heavy --timeout 600 2>&1 | tee evidence/ctest.log
+          rc=${PIPESTATUS[0]}
+          set -e
+          grep -E "tests passed|\*\*\*Failed|\*\*\*Timeout|\*\*\*Exception" evidence/ctest.log | tee evidence/summary.txt || true
+          for m in "interop_abi=checked pointer_bits=64 platform=linux" cr002_install=checked cr002_assets=checked cr002_runtime=checked \
+                   cr002_dispatch=checked cr002_lifecycle=checked cr002_recovery=checked; do
+            grep -q "$m" evidence/ctest.log || { echo "::error::marker $m missing"; rc=1; }
+          done
+          grep -qE "schema_parity=([0-9]+)/\1 regex_parity=([0-9]+)/\2" evidence/ctest.log || { echo "::error::validator parity incomplete"; rc=1; }
+          exit $rc
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with:
+          name: cr002-linux-sanitizers-${{ github.run_attempt }}
+          path: evidence/
+          retention-days: 30

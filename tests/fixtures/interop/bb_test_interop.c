@@ -262,9 +262,10 @@ static const void *query(bbf_module_inst *m, const char *cap) {
 }
 static int active_work(bbf_module_inst *m) { return m ? m->calls : 0; }   /* accounts 1/2 only - never leases */
 static void cancel_all(bbf_module_inst *m) { (void)m; }
+static void resources(bbf_module_inst *m, bbf_mod_resources *r) { (void)m; (void)r; }
 
 static const bbf_module_desc g_desc = {
     BBF_MODULE_ABI, (uint32_t)sizeof(bbf_module_desc), BB_INTEROP_ID, "1.0.0", 1, 1,
-    "director@1,bb.test.interop@1", "", create, destroy, query, active_work, cancel_all, NULL
+    "director@1,bb.test.interop@1", "", create, destroy, query, active_work, cancel_all, resources
 };
 const bbf_module_desc *bbf_module_entry(uint32_t host_abi) { return host_abi == BBF_MODULE_ABI ? &g_desc : NULL; }

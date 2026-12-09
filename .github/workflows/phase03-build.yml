@@ -26,8 +26,9 @@ on:
         type: boolean
         default: false
   push:
-    # working branches get native coverage through their PR to phase03/integration (no duplicate push+PR runs)
-    branches: [phase03/integration]
+    # working branches get native coverage through their PR to phase03/integration (no duplicate push+PR runs);
+    # PH03-CR002-I01: its implementation branch targets phase03/integration-candidate, so it is covered on push
+    branches: [phase03/integration, phase03/cr002-implementation]
     paths:
       - "CMakeLists.txt"
       - "CMakePresets.json"
@@ -195,6 +196,14 @@ jobs:
             grep -qE "QA-SUMMARY suite=$suite pass=[1-9][0-9]* fail=0 blocked=0 open=0 .*verdict=PASS" evidence/ctest.log || { echo "::error::E suite $suite is not a clean PASS"; exit 1; }
           done
           grep -q "reparse_parse=checked" evidence/ctest.log || { echo "::error::reparse parser regression did not run"; exit 1; }
+          # PH03-CR-002 I01 (native contract 1.5.0): ABI executed on Windows, validator parity, mechanism suite
+          grep -q "interop_abi=checked pointer_bits=64 platform=windows" evidence/ctest.log || { echo "::error::1.5.0 ABI execution did not run on Windows"; exit 1; }
+          grep -qE "schema_parity=([0-9]+)/\1 regex_parity=([0-9]+)/\2" evidence/ctest.log || { echo "::error::host validator parity incomplete"; exit 1; }
+          if [ "${{ matrix.config }}" != stubs ]; then
+            for m in cr002_install=checked cr002_assets=checked cr002_runtime=checked cr002_dispatch=checked cr002_lifecycle=checked cr002_recovery=checked; do
+              grep -q "$m" evidence/ctest.log || { echo "::error::CR-002 marker $m missing"; exit 1; }
+            done
+          fi
           # CR-002 (D-01/02/05/08): the Windows production backend and the Windows link checks must actually run
           grep -q "net_policy_layer=checked backend=winhttp" evidence/ctest.log || { echo "::error::WinHTTP backend tests did not run"; exit 1; }
           grep -q "tls_plain_port=BBF_E_NETWORK" evidence/ctest.log || { echo "::error::TLS fail-closed check did not run"; exit 1; }

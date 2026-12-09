@@ -1,0 +1,10 @@
+{
+ "keys": [
+  {
+   "key_id": "test-j-semantic-model",
+   "public_key_hex": "ffd2c15259d9fd734b98f9994d4b298034c28b2edd67eb71dce40497ba37039b",
+   "allow": "model"
+  }
+ ],
+ "note": "fixture key derived from a public seed; refused by every production build (F-04, PH02-DEC-009)"
+}

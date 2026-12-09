@@ -190,6 +190,13 @@ jobs:
           New-Item -ItemType Directory -Force evidence\bench | Out-Null
           & "$b\harness\bbmedia_harness.exe" bench "$b\fixtures" "$PWD\evidence\bench"
           & "$b\harness\bbmedia_harness.exe" soak "$b\fixtures" 60 | Tee-Object evidence\bench\soak.json
+          # retention analysis: which part grows? (module kept loaded vs reloaded) x (hardware device vs software)
+          $env:BBM_SOAK_RELOAD = '0'
+          & "$b\harness\bbmedia_harness.exe" soak "$b\fixtures" 60 | Tee-Object evidence\bench\soak_keep_auto.json
+          & "$b\harness\bbmedia_harness.exe" --hwdec off soak "$b\fixtures" 60 | Tee-Object evidence\bench\soak_keep_off.json
+          $env:BBM_SOAK_RELOAD = '1'
+          & "$b\harness\bbmedia_harness.exe" --hwdec off soak "$b\fixtures" 60 | Tee-Object evidence\bench\soak_reload_off.json
+          Remove-Item Env:BBM_SOAK_RELOAD
           & "$b\harness\bbmedia_harness.exe" hwdiag "$b\fixtures\cfr_1080p_h264.mp4" | Tee-Object evidence\bench\hwdiag.json
           & "$b\harness\bbmedia_harness.exe" pcm "$b\fixtures\long_audio_aac.m4a" "$env:TEMP\long16k.f32" | Tee-Object evidence\bench\pcm_long.json
           Get-CimInstance Win32_VideoController | Select-Object Name, DriverVersion | Out-String | Tee-Object evidence\bench\gpu.txt

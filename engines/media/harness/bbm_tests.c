@@ -1164,16 +1164,20 @@ int bbm_bench(const char *mod, const char *rt, const char *fixtures, const char 
 
 /* ------------------------------------------------------------------ soak: memory trend across cycles */
 int bbm_soak(const char *mod, const char *rt, const char *fixtures, int n, FILE *out) {
+    /* BBM_SOAK_RELOAD=0 keeps the module loaded and repeats reader work only; default 1 = full load/decode/unload */
+    const char *rv = getenv("BBM_SOAK_RELOAD");
+    int reload = !(rv && *rv == '0');
     char err[512], p[1024];
     int i;
     int64_t base = 0, at10 = 0, last = 0;
+    bbm_host h;
     snprintf(p, sizeof p, "%s/cfr_h264_aac.mp4", fixtures);
-    fprintf(out, "{\"cycles\":[");
+    if (!reload && bbm_host_load(&h, mod, rt, err, sizeof err)) { fprintf(stderr, "%s\n", err); return 1; }
+    fprintf(out, "{\"reload\":%s,\"hwdec\":\"%s\",\"cycles\":[", reload ? "true" : "false", getenv("BBF_MEDIA_HWDEC") ? getenv("BBF_MEDIA_HWDEC") : "auto");
     for (i = 0; i < n; i++) {
-        bbm_host h;
         bbf_media_reader *r = NULL;
         bbm_mem m;
-        if (bbm_host_load(&h, mod, rt, err, sizeof err)) { fprintf(stderr, "%s\n", err); return 1; }
+        if (reload && bbm_host_load(&h, mod, rt, err, sizeof err)) { fprintf(stderr, "%s\n", err); return 1; }
         if (h.media->open(h.inst, p, 1, &r, err, sizeof err) == 0) {
             bbf_video_frame f;
             bbf_audio_buffer b;
@@ -1184,7 +1188,8 @@ int bbm_soak(const char *mod, const char *rt, const char *fixtures, int n, FILE 
             while (h.media->read_audio(r, &w, 16000, &b) == 0) b.release(&b);
             h.media->close(r);
         }
-        if (bbm_host_unload(&h, NULL)) { fprintf(stderr, "busy\n"); return 1; }
+        if (h.desc->active_work(h.inst) != 0) { fprintf(stderr, "active work after cycle\n"); return 1; }
+        if (reload && bbm_host_unload(&h, NULL)) { fprintf(stderr, "busy\n"); return 1; }
         bbm_heap_trim();
         bbm_mem_now(&m);
         if (i == 0) base = m.private_bytes;
@@ -1192,6 +1197,7 @@ int bbm_soak(const char *mod, const char *rt, const char *fixtures, int n, FILE 
         last = m.private_bytes;
         fprintf(out, "%s%.2f", i ? "," : "", m.private_bytes / 1048576.0);
     }
+    if (!reload) bbm_host_unload(&h, NULL);
     fprintf(out, "],\"first_mib\":%.2f,\"after10_mib\":%.2f,\"last_mib\":%.2f,\"growth_after_warmup_kib_per_cycle\":%.2f}\n", base / 1048576.0,
             at10 / 1048576.0, last / 1048576.0, n > 11 ? (last - at10) / 1024.0 / (n - 11) : 0.0);
     return 0;

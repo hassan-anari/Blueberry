@@ -346,7 +346,7 @@ static int verify_all_tables(bbf_host *h, int mi, char *msg, size_t mcap) {
         if (!t) { snprintf(msg, mcap, "declares %s but exposes no table", cap); return BBF_E_INCOMPATIBLE; }
         bbf_err_clear(&te);
         if ((r = h->trust.verify_table(h->trust.user, m->package_id, cap, t, &te)) != BBF_OK) {
-            snprintf(msg, mcap, "%s", te.message[0] ? te.message : "capability table refused by the trust gate");
+            bbf_strlcpy(msg, te.message[0] ? te.message : "capability table refused by the trust gate", mcap);
             return r;
         }
         if (m->nverified >= (int)(sizeof m->verified / sizeof m->verified[0])) { snprintf(msg, mcap, "too many capabilities"); return BBF_E_INCOMPATIBLE; }

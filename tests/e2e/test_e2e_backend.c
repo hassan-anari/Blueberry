@@ -55,8 +55,7 @@ static const char *H(const char *fmt, ...) {
     vsnprintf(args, sizeof args, fmt, ap);
     va_end(ap);
 #if defined(_WIN32)
-    /* cmd.exe /c strips the first and last quote of a line that starts with one: wrap the whole line (PH03-INT02 R5,
-     * test-only; reused by phase04-win-agent-e2e) */
+    /* cmd.exe /c strips the first and last quote of a line that starts with one: wrap the whole line (PH03-INT02 R5) */
     snprintf(cmd, sizeof cmd, "\"%s %s\"", g_harness, args);
 #else
     snprintf(cmd, sizeof cmd, "%s %s", g_harness, args);

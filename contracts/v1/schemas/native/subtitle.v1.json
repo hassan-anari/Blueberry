@@ -1,0 +1,463 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "title": "Blueberry subtitle document interchange",
+ "x-contract": {
+  "name": "blueberry.subtitle",
+  "version": "1.0.0"
+ },
+ "description": "subtitle@1 document: cues, word timing, styles and template reference (BB-SUB-008..018, PR #8).",
+ "$defs": {
+  "StyleRef": {
+   "type": "object",
+   "properties": {
+    "template_id": {
+     "type": "string",
+     "pattern": "^[a-z0-9._-]{1,96}$"
+    },
+    "template_version": {
+     "type": "string",
+     "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+(-[0-9A-Za-z.-]+)?$"
+    },
+    "template_sha256": {
+     "$ref": "../common.v1.json#/$defs/Sha256Hex"
+    },
+    "params": {
+     "type": "object",
+     "maxProperties": 64
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "template_id",
+    "template_version",
+    "template_sha256",
+    "params"
+   ],
+   "description": "Exact data-only template package version (immutable, pinned via package_pin holder_kind 'template' or 'content')."
+  },
+  "Style": {
+   "type": "object",
+   "properties": {
+    "font_family": {
+     "type": "string",
+     "maxLength": 128
+    },
+    "font_size_px": {
+     "type": "number",
+     "minimum": 4,
+     "maximum": 512
+    },
+    "weight": {
+     "type": "integer",
+     "minimum": 100,
+     "maximum": 900
+    },
+    "fill": {
+     "type": "string",
+     "pattern": "^#[0-9a-f]{8}$"
+    },
+    "outline": {
+     "oneOf": [
+      {
+       "type": "object",
+       "properties": {
+        "color": {
+         "type": "string",
+         "pattern": "^#[0-9a-f]{8}$"
+        },
+        "width_px": {
+         "type": "number",
+         "minimum": 0,
+         "maximum": 64
+        }
+       },
+       "additionalProperties": false,
+       "required": [
+        "color",
+        "width_px"
+       ]
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "shadow": {
+     "oneOf": [
+      {
+       "type": "object",
+       "properties": {
+        "color": {
+         "type": "string",
+         "pattern": "^#[0-9a-f]{8}$"
+        },
+        "dx": {
+         "type": "number"
+        },
+        "dy": {
+         "type": "number"
+        },
+        "blur": {
+         "type": "number",
+         "minimum": 0
+        }
+       },
+       "additionalProperties": false,
+       "required": [
+        "color",
+        "dx",
+        "dy",
+        "blur"
+       ]
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "background": {
+     "oneOf": [
+      {
+       "type": "string",
+       "pattern": "^#[0-9a-f]{8}$"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "highlight": {
+     "oneOf": [
+      {
+       "type": "string",
+       "pattern": "^#[0-9a-f]{8}$"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "anchor": {
+     "type": "string",
+     "enum": [
+      "bottom_center",
+      "center",
+      "top_center",
+      "custom"
+     ]
+    },
+    "position": {
+     "oneOf": [
+      {
+       "type": "object",
+       "properties": {
+        "x": {
+         "type": "number",
+         "minimum": 0,
+         "maximum": 1
+        },
+        "y": {
+         "type": "number",
+         "minimum": 0,
+         "maximum": 1
+        }
+       },
+       "additionalProperties": false,
+       "required": [
+        "x",
+        "y"
+       ]
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "safe_area": {
+     "type": "object",
+     "properties": {
+      "top": {
+       "type": "number",
+       "minimum": 0,
+       "maximum": 0.5
+      },
+      "bottom": {
+       "type": "number",
+       "minimum": 0,
+       "maximum": 0.5
+      },
+      "left": {
+       "type": "number",
+       "minimum": 0,
+       "maximum": 0.5
+      },
+      "right": {
+       "type": "number",
+       "minimum": 0,
+       "maximum": 0.5
+      }
+     },
+     "additionalProperties": false,
+     "required": [
+      "top",
+      "bottom",
+      "left",
+      "right"
+     ]
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "font_family",
+    "font_size_px",
+    "weight",
+    "fill",
+    "anchor",
+    "safe_area"
+   ],
+   "description": "Resolved style (template + overrides). Colours #rrggbbaa."
+  },
+  "CueWord": {
+   "type": "object",
+   "properties": {
+    "word_id": {
+     "type": "string",
+     "pattern": "^w[0-9]{6,9}$"
+    },
+    "text": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 200
+    },
+    "start_us": {
+     "type": "integer",
+     "minimum": 0,
+     "maximum": 9007199254740991,
+     "description": "microseconds (bbf_contract.h media positions)"
+    },
+    "end_us": {
+     "type": "integer",
+     "minimum": 0,
+     "maximum": 9007199254740991,
+     "description": "microseconds (bbf_contract.h media positions)"
+    },
+    "emphasis": {
+     "type": "number",
+     "minimum": 0,
+     "maximum": 1
+    },
+    "highlight": {
+     "type": "boolean"
+    },
+    "origin": {
+     "type": "string",
+     "enum": [
+      "asr",
+      "insert",
+      "split",
+      "join",
+      "replace"
+     ]
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "word_id",
+    "text",
+    "start_us",
+    "end_us",
+    "emphasis",
+    "highlight",
+    "origin"
+   ]
+  },
+  "Cue": {
+   "type": "object",
+   "properties": {
+    "id": {
+     "type": "string",
+     "pattern": "^c[0-9]{6,9}$"
+    },
+    "start_us": {
+     "type": "integer",
+     "minimum": 0,
+     "maximum": 9007199254740991,
+     "description": "microseconds (bbf_contract.h media positions)"
+    },
+    "end_us": {
+     "type": "integer",
+     "minimum": 0,
+     "maximum": 9007199254740991,
+     "description": "microseconds (bbf_contract.h media positions)"
+    },
+    "lines": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 3
+    },
+    "direction": {
+     "$ref": "../common.v1.json#/$defs/TextDirection"
+    },
+    "words": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/CueWord"
+     },
+     "maxItems": 64,
+     "minItems": 1
+    },
+    "style_override": {
+     "oneOf": [
+      {
+       "type": "object",
+       "maxProperties": 16
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "id",
+    "start_us",
+    "end_us",
+    "lines",
+    "direction",
+    "words"
+   ]
+  },
+  "SubtitleDocument": {
+   "type": "object",
+   "properties": {
+    "schema": {
+     "const": "blueberry.subtitle.v1"
+    },
+    "document_id": {
+     "$ref": "../common.v1.json#/$defs/Uuid"
+    },
+    "content_id": {
+     "$ref": "../common.v1.json#/$defs/Uuid"
+    },
+    "transcript": {
+     "type": "object",
+     "properties": {
+      "transcript_id": {
+       "$ref": "../common.v1.json#/$defs/Uuid"
+      },
+      "sha256": {
+       "$ref": "../common.v1.json#/$defs/Sha256Hex"
+      }
+     },
+     "additionalProperties": false,
+     "required": [
+      "transcript_id",
+      "sha256"
+     ]
+    },
+    "media": {
+     "type": "object",
+     "properties": {
+      "asset_id": {
+       "$ref": "../common.v1.json#/$defs/Uuid"
+      },
+      "asset_sha256": {
+       "$ref": "../common.v1.json#/$defs/Sha256Hex"
+      },
+      "width": {
+       "type": "integer",
+       "minimum": 1
+      },
+      "height": {
+       "type": "integer",
+       "minimum": 1
+      },
+      "frame_rate": {
+       "oneOf": [
+        {
+         "$ref": "media.v1.json#/$defs/Rational"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      }
+     },
+     "additionalProperties": false,
+     "required": [
+      "asset_id",
+      "asset_sha256",
+      "width",
+      "height",
+      "frame_rate"
+     ]
+    },
+    "language": {
+     "type": "string",
+     "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,8})?$"
+    },
+    "style_ref": {
+     "$ref": "#/$defs/StyleRef"
+    },
+    "style": {
+     "$ref": "#/$defs/Style"
+    },
+    "rules": {
+     "type": "object",
+     "properties": {
+      "max_chars_per_line": {
+       "type": "integer",
+       "minimum": 8,
+       "maximum": 80
+      },
+      "max_lines": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 3
+      },
+      "min_cue_us": {
+       "type": "integer",
+       "minimum": 0,
+       "maximum": 9007199254740991,
+       "description": "microseconds (bbf_contract.h media positions)"
+      },
+      "max_cps": {
+       "type": "number",
+       "minimum": 1,
+       "maximum": 60
+      }
+     },
+     "additionalProperties": false,
+     "required": [
+      "max_chars_per_line",
+      "max_lines",
+      "min_cue_us",
+      "max_cps"
+     ]
+    },
+    "cues": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/Cue"
+     },
+     "maxItems": 20000
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "schema",
+    "document_id",
+    "content_id",
+    "transcript",
+    "media",
+    "language",
+    "style_ref",
+    "style",
+    "rules",
+    "cues"
+   ],
+   "description": "Cues ordered and non-overlapping; every word_id exists in the referenced transcript or has origin 'insert'. Template interchange is by exact package version + sha256 (data only, no executable code)."
+  }
+ }
+}

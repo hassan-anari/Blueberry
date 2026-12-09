@@ -1,0 +1,116 @@
+{
+ "x-contract": {
+  "name": "blueberry.merge",
+  "version": "1.0.0"
+ },
+ "description": "Automatic three-way merge is allowed only for the listed independent top-level fields, only when the local and remote changed-field sets (relative to the same base revision) are disjoint, and never for delete or tombstoned heads. Everything else is a conflict for the user (OV-04). There is no last-write-wins anywhere. immutable_fields may never change after create (local triggers asset_no_move / approval_revoke_only and their server equivalents); an update that changes one is rejected validation_failed. id, kind, workspace_id and brand_id are immutable for every kind.",
+ "independent_fields": {
+  "workspace": [
+   "/name"
+  ],
+  "brand": [
+   "/name",
+   "/locale"
+  ],
+  "brand_profile": [
+   "/summary",
+   "/audience",
+   "/goals",
+   "/voice",
+   "/visual_kit",
+   "/pillars",
+   "/products",
+   "/equipment",
+   "/constraints"
+  ],
+  "content_item": [
+   "/title",
+   "/format",
+   "/pillar_id",
+   "/series_id",
+   "/board",
+   "/tags"
+  ],
+  "plan": [
+   "/title",
+   "/cadence"
+  ],
+  "brief": [
+   "/topic",
+   "/goal",
+   "/audience",
+   "/references",
+   "/hook",
+   "/format",
+   "/cta",
+   "/target_length_s"
+  ],
+  "calendar_entry": [
+   "/title",
+   "/depends_on"
+  ],
+  "document": [
+   "/title"
+  ],
+  "asset": [
+   "/display_name"
+  ],
+  "approval": []
+ },
+ "never_merged": {
+  "content_item": [
+   "/stage"
+  ],
+  "plan": [
+   "/status",
+   "/items",
+   "/horizon"
+  ],
+  "calendar_entry": [
+   "/start",
+   "/end",
+   "/start_date",
+   "/end_date",
+   "/all_day",
+   "/kind"
+  ],
+  "document": [
+   "/body"
+  ],
+  "asset": [
+   "/sha256",
+   "/size",
+   "/object_id"
+  ],
+  "approval": [
+   "/revoked_at"
+  ]
+ },
+ "immutable_fields": {
+  "content_item": [],
+  "brief": [
+   "/content_id"
+  ],
+  "calendar_entry": [
+   "/content_id"
+  ],
+  "document": [
+   "/content_id",
+   "/doc_kind"
+  ],
+  "asset": [
+   "/content_id",
+   "/sha256",
+   "/size"
+  ],
+  "approval": [
+   "/target",
+   "/approver",
+   "/granted_at"
+  ],
+  "brand": [],
+  "workspace": [],
+  "brand_profile": [],
+  "plan": []
+ }
+}

@@ -1,0 +1,240 @@
+{
+  "x-contract": {
+    "name": "blueberry.errors",
+    "version": "1.0.0"
+  },
+  "description": "Authoritative error catalogue. Problem.code enum, HTTP status, retryable flag and the native bbf_status the desktop maps to. 'retryable' means a client MAY repeat an idempotent request (or a keyed request with the same Idempotency-Key) after backoff; a request whose effect may have happened is reconciled first, never blindly repeated. 404 is used for every out-of-scope id.",
+  "errors": [
+    {
+      "code": "invalid_request",
+      "status": 400,
+      "retryable": false,
+      "native": "BBF_E_ARG",
+      "meaning": "Malformed JSON, header or parameter"
+    },
+    {
+      "code": "validation_failed",
+      "status": 422,
+      "retryable": false,
+      "native": "BBF_E_FORMAT",
+      "meaning": "Schema-valid JSON that violates a field rule; errors[] lists pointers"
+    },
+    {
+      "code": "unsupported_api_version",
+      "status": 400,
+      "retryable": false,
+      "native": "BBF_E_INCOMPATIBLE",
+      "meaning": "Requested contract major/minor not served; see GET /capabilities"
+    },
+    {
+      "code": "unauthenticated",
+      "status": 401,
+      "retryable": false,
+      "native": "BBF_E_FORBIDDEN",
+      "meaning": "Missing or invalid access token; client refreshes once (single-flight)"
+    },
+    {
+      "code": "token_expired",
+      "status": 401,
+      "retryable": false,
+      "native": "BBF_E_FORBIDDEN",
+      "meaning": "Access token expired; client refreshes once (single-flight)"
+    },
+    {
+      "code": "session_revoked",
+      "status": 401,
+      "retryable": false,
+      "native": "BBF_E_FORBIDDEN",
+      "meaning": "Session revoked, refresh reuse detected or logged out elsewhere; clear tokens, sign in again"
+    },
+    {
+      "code": "email_unverified",
+      "status": 403,
+      "retryable": false,
+      "native": "BBF_E_FORBIDDEN",
+      "meaning": "Login before email verification"
+    },
+    {
+      "code": "invite_required",
+      "status": 403,
+      "retryable": false,
+      "native": "BBF_E_FORBIDDEN",
+      "meaning": "Registration is invite-only"
+    },
+    {
+      "code": "invite_invalid",
+      "status": 422,
+      "retryable": false,
+      "native": "BBF_E_FORMAT",
+      "meaning": "Invite unknown, used, expired or bound to another email (one indistinguishable answer)"
+    },
+    {
+      "code": "credentials_invalid",
+      "status": 401,
+      "retryable": false,
+      "native": "BBF_E_FORBIDDEN",
+      "meaning": "Login failed (no account enumeration)"
+    },
+    {
+      "code": "recovery_token_invalid",
+      "status": 422,
+      "retryable": false,
+      "native": "BBF_E_FORMAT",
+      "meaning": "Recovery/verification token unknown, used or expired"
+    },
+    {
+      "code": "forbidden",
+      "status": 403,
+      "retryable": false,
+      "native": "BBF_E_FORBIDDEN",
+      "meaning": "Caller can see the resource but its role does not permit the action"
+    },
+    {
+      "code": "not_found",
+      "status": 404,
+      "retryable": false,
+      "native": "BBF_E_NOT_FOUND",
+      "meaning": "Absent OR outside the caller's tenant/workspace/brand/owner scope (no existence oracle)"
+    },
+    {
+      "code": "entity_deleted",
+      "status": 410,
+      "retryable": false,
+      "native": "BBF_E_STATE",
+      "meaning": "Tombstoned entity inside the caller's scope; revisions remain readable"
+    },
+    {
+      "code": "revision_conflict",
+      "status": 409,
+      "retryable": false,
+      "native": "BBF_E_CONFLICT",
+      "meaning": "If-Match / base_rev / base_sha256 is not the current head; Problem.current names it"
+    },
+    {
+      "code": "precondition_required",
+      "status": 428,
+      "retryable": false,
+      "native": "BBF_E_ARG",
+      "meaning": "Mutation of an existing resource without If-Match"
+    },
+    {
+      "code": "idempotency_key_reused",
+      "status": 409,
+      "retryable": false,
+      "native": "BBF_E_CONFLICT",
+      "meaning": "Same Idempotency-Key with a different canonical request"
+    },
+    {
+      "code": "idempotency_in_progress",
+      "status": 409,
+      "retryable": true,
+      "native": "BBF_E_BUSY",
+      "meaning": "First request with this key still executing; retry after Retry-After"
+    },
+    {
+      "code": "id_collision",
+      "status": 409,
+      "retryable": false,
+      "native": "BBF_E_CONFLICT",
+      "meaning": "Client-generated id already exists outside the caller's scope; never re-keyed silently"
+    },
+    {
+      "code": "active_run",
+      "status": 409,
+      "retryable": false,
+      "native": "BBF_E_BUSY",
+      "meaning": "A generating run already exists on this conversation branch"
+    },
+    {
+      "code": "snapshot_required",
+      "status": 409,
+      "retryable": false,
+      "native": "BBF_E_STATE",
+      "meaning": "Cursor or Last-Event-ID expired; fetch the authoritative snapshot and resume from its seq"
+    },
+    {
+      "code": "consent_required",
+      "status": 422,
+      "retryable": false,
+      "native": "BBF_E_FORBIDDEN",
+      "meaning": "Upload without consent bound to the exact asset hash and purpose"
+    },
+    {
+      "code": "checksum_mismatch",
+      "status": 422,
+      "retryable": false,
+      "native": "BBF_E_VERIFY",
+      "meaning": "Uploaded bytes differ from the declared SHA-256/size"
+    },
+    {
+      "code": "object_not_ready",
+      "status": 409,
+      "retryable": true,
+      "native": "BBF_E_STATE",
+      "meaning": "Object still verifying/quarantined"
+    },
+    {
+      "code": "intent_expired",
+      "status": 410,
+      "retryable": false,
+      "native": "BBF_E_STATE",
+      "meaning": "Upload/download intent expired; request a new one"
+    },
+    {
+      "code": "payload_too_large",
+      "status": 413,
+      "retryable": false,
+      "native": "BBF_E_UNSAFE",
+      "meaning": "Body, field, batch or file exceeds the advertised limit"
+    },
+    {
+      "code": "unsupported_media_type",
+      "status": 415,
+      "retryable": false,
+      "native": "BBF_E_UNSUPPORTED",
+      "meaning": "Content-Type or declared MIME not allowed for the purpose"
+    },
+    {
+      "code": "rate_limited",
+      "status": 429,
+      "retryable": true,
+      "native": "BBF_E_BUSY",
+      "meaning": "Throttled; honour Retry-After"
+    },
+    {
+      "code": "quota_exceeded",
+      "status": 429,
+      "retryable": false,
+      "native": "BBF_E_BUSY",
+      "meaning": "Plan/budget quota exhausted; export of owned data is never blocked"
+    },
+    {
+      "code": "capability_unavailable",
+      "status": 503,
+      "retryable": false,
+      "native": "BBF_E_UNAVAILABLE",
+      "meaning": "Feature disabled, not in this phase, or kill-switched"
+    },
+    {
+      "code": "provider_error",
+      "status": 502,
+      "retryable": true,
+      "native": "BBF_E_NETWORK",
+      "meaning": "Upstream model/platform failure, sanitised"
+    },
+    {
+      "code": "service_unavailable",
+      "status": 503,
+      "retryable": true,
+      "native": "BBF_E_NETWORK",
+      "meaning": "Temporary outage or maintenance"
+    },
+    {
+      "code": "internal_error",
+      "status": 500,
+      "retryable": true,
+      "native": "BBF_E_INTERNAL",
+      "meaning": "Unexpected failure; trace_id only"
+    }
+  ]
+}

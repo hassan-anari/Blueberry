@@ -1,0 +1,414 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "title": "Blueberry media metadata and timebase",
+ "x-contract": {
+  "name": "blueberry.media",
+  "version": "1.0.0"
+ },
+ "description": "Media probing, rational timebase, audio and pixel formats shared by media@1, asr@1, subtitle@1, render@1 and director@1.",
+ "$defs": {
+  "Rational": {
+   "type": "object",
+   "properties": {
+    "num": {
+     "type": "integer",
+     "minimum": -2147483647,
+     "maximum": 2147483647
+    },
+    "den": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 2147483647
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "num",
+    "den"
+   ],
+   "description": "bbf_rational (int32/int32, den > 0, reduced form not required). Frame-exact times are pts * timebase."
+  },
+  "Timestamp": {
+   "type": "object",
+   "properties": {
+    "pts": {
+     "type": "integer",
+     "minimum": -9007199254740991,
+     "maximum": 9007199254740991
+    },
+    "timebase": {
+     "$ref": "#/$defs/Rational"
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "pts",
+    "timebase"
+   ]
+  },
+  "SampleFormat": {
+   "type": "string",
+   "enum": [
+    "s16",
+    "s32",
+    "f32",
+    "s16p",
+    "s32p",
+    "f32p"
+   ]
+  },
+  "PixelFormat": {
+   "type": "string",
+   "enum": [
+    "bgra8_premul",
+    "rgba8_premul",
+    "rgba8",
+    "nv12",
+    "i420",
+    "p010"
+   ]
+  },
+  "ColorInfo": {
+   "type": "object",
+   "properties": {
+    "primaries": {
+     "type": "string",
+     "enum": [
+      "bt709",
+      "bt2020",
+      "bt601",
+      "unknown"
+     ]
+    },
+    "transfer": {
+     "type": "string",
+     "enum": [
+      "bt709",
+      "srgb",
+      "pq",
+      "hlg",
+      "unknown"
+     ]
+    },
+    "matrix": {
+     "type": "string",
+     "enum": [
+      "bt709",
+      "bt601",
+      "bt2020nc",
+      "rgb",
+      "unknown"
+     ]
+    },
+    "range": {
+     "type": "string",
+     "enum": [
+      "limited",
+      "full",
+      "unknown"
+     ]
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "primaries",
+    "transfer",
+    "matrix",
+    "range"
+   ]
+  },
+  "AudioFormat": {
+   "type": "object",
+   "properties": {
+    "sample_rate": {
+     "type": "integer",
+     "minimum": 8000,
+     "maximum": 384000
+    },
+    "channels": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 16
+    },
+    "sample_format": {
+     "$ref": "#/$defs/SampleFormat"
+    },
+    "layout": {
+     "type": "string",
+     "enum": [
+      "mono",
+      "stereo",
+      "5.1",
+      "7.1",
+      "unknown"
+     ]
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "sample_rate",
+    "channels",
+    "sample_format",
+    "layout"
+   ],
+   "description": "ASR input is always sample_rate 16000, channels 1, f32 (resampled by the media engine)."
+  },
+  "VideoStream": {
+   "type": "object",
+   "properties": {
+    "index": {
+     "type": "integer",
+     "minimum": 0
+    },
+    "codec": {
+     "type": "string",
+     "maxLength": 32
+    },
+    "width": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 16384
+    },
+    "height": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 16384
+    },
+    "sar": {
+     "$ref": "#/$defs/Rational"
+    },
+    "rotation": {
+     "type": "integer",
+     "enum": [
+      0,
+      90,
+      180,
+      270
+     ]
+    },
+    "display_width": {
+     "type": "integer",
+     "minimum": 1
+    },
+    "display_height": {
+     "type": "integer",
+     "minimum": 1
+    },
+    "timebase": {
+     "$ref": "#/$defs/Rational"
+    },
+    "frame_rate": {
+     "oneOf": [
+      {
+       "$ref": "#/$defs/Rational"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "vfr": {
+     "type": "boolean"
+    },
+    "start": {
+     "$ref": "#/$defs/Timestamp"
+    },
+    "frame_count": {
+     "oneOf": [
+      {
+       "type": "integer",
+       "minimum": 0
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "pixel_format": {
+     "type": "string",
+     "maxLength": 32
+    },
+    "bit_depth": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 16
+    },
+    "color": {
+     "$ref": "#/$defs/ColorInfo"
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "index",
+    "codec",
+    "width",
+    "height",
+    "sar",
+    "rotation",
+    "display_width",
+    "display_height",
+    "timebase",
+    "frame_rate",
+    "vfr",
+    "start",
+    "bit_depth",
+    "color"
+   ],
+   "description": "frame_rate null when variable (vfr true); timing then comes only from per-frame pts."
+  },
+  "AudioStream": {
+   "type": "object",
+   "properties": {
+    "index": {
+     "type": "integer",
+     "minimum": 0
+    },
+    "codec": {
+     "type": "string",
+     "maxLength": 32
+    },
+    "format": {
+     "$ref": "#/$defs/AudioFormat"
+    },
+    "timebase": {
+     "$ref": "#/$defs/Rational"
+    },
+    "start": {
+     "$ref": "#/$defs/Timestamp"
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "index",
+    "codec",
+    "format",
+    "timebase",
+    "start"
+   ]
+  },
+  "MediaInfo": {
+   "type": "object",
+   "properties": {
+    "schema": {
+     "const": "blueberry.media_info.v1"
+    },
+    "container": {
+     "type": "string",
+     "maxLength": 64
+    },
+    "duration_us": {
+     "type": "integer",
+     "minimum": 0,
+     "maximum": 9007199254740991,
+     "description": "microseconds (bbf_contract.h media positions)"
+    },
+    "size": {
+     "$ref": "../common.v1.json#/$defs/ByteSize"
+    },
+    "fingerprint": {
+     "type": "object",
+     "properties": {
+      "sha256": {
+       "$ref": "../common.v1.json#/$defs/Sha256Hex"
+      },
+      "size": {
+       "$ref": "../common.v1.json#/$defs/ByteSize"
+      }
+     },
+     "additionalProperties": false,
+     "required": [
+      "sha256",
+      "size"
+     ]
+    },
+    "video": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/VideoStream"
+     },
+     "maxItems": 8
+    },
+    "audio": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/AudioStream"
+     },
+     "maxItems": 16
+    },
+    "probe": {
+     "type": "object",
+     "properties": {
+      "engine": {
+       "type": "string",
+       "maxLength": 64
+      },
+      "version": {
+       "type": "string",
+       "maxLength": 64
+      }
+     },
+     "additionalProperties": false,
+     "required": [
+      "engine",
+      "version"
+     ]
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "schema",
+    "container",
+    "duration_us",
+    "size",
+    "fingerprint",
+    "video",
+    "audio",
+    "probe"
+   ],
+   "description": "BB-MEDIA-001/003. Produced by media@1; stored in asset.media_info."
+  },
+  "FrameDesc": {
+   "type": "object",
+   "properties": {
+    "width": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 16384
+    },
+    "height": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 16384
+    },
+    "pixel_format": {
+     "$ref": "#/$defs/PixelFormat"
+    },
+    "time": {
+     "$ref": "#/$defs/Timestamp"
+    },
+    "duration": {
+     "oneOf": [
+      {
+       "$ref": "#/$defs/Timestamp"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "color": {
+     "$ref": "#/$defs/ColorInfo"
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "width",
+    "height",
+    "pixel_format",
+    "time",
+    "color"
+   ],
+   "description": "JSON mirror of bbf_video_frame metadata (contracts/v1/native/bbf_interop_v1.h) for fixtures and logs; pixels never travel as JSON."
+  }
+ }
+}

@@ -1,0 +1,724 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "title": "Blueberry SSE event envelope",
+ "x-contract": {
+  "name": "blueberry.events",
+  "version": "1.0.0"
+ },
+ "description": "Server-sent events for jobs, sync hints and agent runs (text/event-stream). SPEC.md §5.",
+ "$defs": {
+  "EventType": {
+   "type": "string",
+   "enum": [
+    "job.updated",
+    "sync.changed",
+    "run.started",
+    "run.status",
+    "plan.created",
+    "step.updated",
+    "block.started",
+    "message.delta",
+    "block.snapshot",
+    "block.completed",
+    "block.failed",
+    "message.snapshot",
+    "tool.started",
+    "tool.completed",
+    "proposal.created",
+    "approval.required",
+    "artifact.ready",
+    "usage.updated",
+    "run.completed",
+    "run.failed",
+    "run.cancelled",
+    "stream.reset"
+   ]
+  },
+  "Envelope": {
+   "type": "object",
+   "properties": {
+    "schema_version": {
+     "const": 1
+    },
+    "stream": {
+     "type": "string",
+     "pattern": "^(run|scope):[0-9a-f-]{36}$"
+    },
+    "seq": {
+     "type": "integer",
+     "minimum": 1
+    },
+    "type": {
+     "$ref": "#/$defs/EventType"
+    },
+    "created_at": {
+     "$ref": "common.v1.json#/$defs/UtcTimestamp"
+    },
+    "data": {
+     "type": "object"
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "schema_version",
+    "stream",
+    "seq",
+    "type",
+    "created_at",
+    "data"
+   ],
+   "description": "data: of each SSE frame (single JSON line). The SSE 'id' field equals seq and 'event' equals type. seq is gap-free and strictly increasing per stream; a client applies seq = last+1 only, drops seq <= last, and on a gap stops applying, fetches the snapshot and resubscribes from it.",
+   "allOf": [
+    {
+     "if": {
+      "properties": {
+       "type": {
+        "const": "job.updated"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "data": {
+        "$ref": "#/$defs/JobUpdated"
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "type": {
+        "const": "sync.changed"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "data": {
+        "$ref": "#/$defs/SyncChanged"
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "type": {
+        "const": "message.delta"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "data": {
+        "$ref": "#/$defs/MessageDelta"
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "type": {
+        "const": "block.started"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "data": {
+        "$ref": "#/$defs/BlockStarted"
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "type": {
+        "const": "block.completed"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "data": {
+        "$ref": "#/$defs/BlockCompleted"
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "type": {
+        "const": "run.status"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "data": {
+        "$ref": "#/$defs/RunStatus"
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "type": {
+        "const": "run.completed"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "data": {
+        "$ref": "#/$defs/RunStatus"
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "type": {
+        "const": "run.failed"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "data": {
+        "$ref": "#/$defs/RunStatus"
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "type": {
+        "const": "run.cancelled"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "data": {
+        "$ref": "#/$defs/RunStatus"
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "type": {
+        "const": "stream.reset"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "data": {
+        "$ref": "#/$defs/StreamReset"
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "type": {
+        "const": "block.snapshot"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "data": {
+        "$ref": "#/$defs/BlockSnapshot"
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "type": {
+        "const": "message.snapshot"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "data": {
+        "$ref": "#/$defs/MessageSnapshot"
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "type": {
+        "const": "usage.updated"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "data": {
+        "$ref": "#/$defs/UsageUpdated"
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "type": {
+        "const": "artifact.ready"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "data": {
+        "$ref": "#/$defs/ArtifactReady"
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "type": {
+        "const": "proposal.created"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "data": {
+        "$ref": "#/$defs/ProposalCreated"
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "type": {
+        "const": "approval.required"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "data": {
+        "$ref": "#/$defs/ProposalCreated"
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "type": {
+        "const": "tool.started"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "data": {
+        "$ref": "#/$defs/ToolEvent"
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "type": {
+        "const": "tool.completed"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "data": {
+        "$ref": "#/$defs/ToolEvent"
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "type": {
+        "const": "run.started"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "data": {
+        "$ref": "#/$defs/RunStatus"
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "type": {
+        "const": "plan.created"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "data": {
+        "$ref": "#/$defs/StepEvent"
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "type": {
+        "const": "step.updated"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "data": {
+        "$ref": "#/$defs/StepEvent"
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "type": {
+        "const": "block.failed"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "data": {
+        "$ref": "#/$defs/BlockFailed"
+       }
+      }
+     }
+    }
+   ]
+  },
+  "JobUpdated": {
+   "type": "object",
+   "properties": {
+    "job": {
+     "$ref": "domain.v1.json#/$defs/Job"
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "job"
+   ]
+  },
+  "SyncChanged": {
+   "type": "object",
+   "properties": {
+    "workspace_id": {
+     "$ref": "common.v1.json#/$defs/Uuid"
+    },
+    "brand_id": {
+     "oneOf": [
+      {
+       "$ref": "common.v1.json#/$defs/Uuid"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "server_seq": {
+     "type": "integer",
+     "minimum": 1
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "workspace_id",
+    "brand_id",
+    "server_seq"
+   ],
+   "description": "Hint only: pull GET /sync/changes. Never carries entity data."
+  },
+  "RunStatus": {
+   "type": "object",
+   "properties": {
+    "run": {
+     "$ref": "agent.v1.json#/$defs/Run"
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "run"
+   ]
+  },
+  "StepEvent": {
+   "type": "object",
+   "properties": {
+    "step_id": {
+     "$ref": "common.v1.json#/$defs/Uuid"
+    },
+    "label": {
+     "$ref": "common.v1.json#/$defs/ShortText"
+    },
+    "status": {
+     "type": "string",
+     "enum": [
+      "pending",
+      "running",
+      "done",
+      "failed",
+      "skipped"
+     ]
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "step_id",
+    "label",
+    "status"
+   ]
+  },
+  "BlockStarted": {
+   "type": "object",
+   "properties": {
+    "message_id": {
+     "$ref": "common.v1.json#/$defs/Uuid"
+    },
+    "block_id": {
+     "$ref": "common.v1.json#/$defs/Uuid"
+    },
+    "ordinal": {
+     "type": "integer",
+     "minimum": 0,
+     "maximum": 999
+    },
+    "kind": {
+     "$ref": "agent.v1.json#/$defs/BlockKind"
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "message_id",
+    "block_id",
+    "ordinal",
+    "kind"
+   ]
+  },
+  "MessageDelta": {
+   "type": "object",
+   "properties": {
+    "message_id": {
+     "$ref": "common.v1.json#/$defs/Uuid"
+    },
+    "block_id": {
+     "$ref": "common.v1.json#/$defs/Uuid"
+    },
+    "byte_offset": {
+     "type": "integer",
+     "minimum": 0
+    },
+    "text": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 16384
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "message_id",
+    "block_id",
+    "byte_offset",
+    "text"
+   ],
+   "description": "Markdown blocks only. byte_offset = UTF-8 byte length of the block text before this delta; a delta whose offset differs from the client's length is a gap (snapshot)."
+  },
+  "BlockSnapshot": {
+   "type": "object",
+   "properties": {
+    "message_id": {
+     "$ref": "common.v1.json#/$defs/Uuid"
+    },
+    "block": {
+     "$ref": "agent.v1.json#/$defs/Block"
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "message_id",
+    "block"
+   ]
+  },
+  "BlockCompleted": {
+   "type": "object",
+   "properties": {
+    "message_id": {
+     "$ref": "common.v1.json#/$defs/Uuid"
+    },
+    "block_id": {
+     "$ref": "common.v1.json#/$defs/Uuid"
+    },
+    "revision": {
+     "$ref": "common.v1.json#/$defs/Revision"
+    },
+    "sha256": {
+     "$ref": "common.v1.json#/$defs/Sha256Hex"
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "message_id",
+    "block_id",
+    "revision",
+    "sha256"
+   ]
+  },
+  "BlockFailed": {
+   "type": "object",
+   "properties": {
+    "message_id": {
+     "$ref": "common.v1.json#/$defs/Uuid"
+    },
+    "block_id": {
+     "$ref": "common.v1.json#/$defs/Uuid"
+    },
+    "error": {
+     "$ref": "common.v1.json#/$defs/Problem"
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "message_id",
+    "block_id",
+    "error"
+   ]
+  },
+  "MessageSnapshot": {
+   "type": "object",
+   "properties": {
+    "message": {
+     "$ref": "agent.v1.json#/$defs/Message"
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "message"
+   ]
+  },
+  "ToolEvent": {
+   "type": "object",
+   "properties": {
+    "tool_call_id": {
+     "$ref": "common.v1.json#/$defs/Uuid"
+    },
+    "tool": {
+     "type": "string",
+     "pattern": "^[a-z][a-z0-9_.]{0,63}$"
+    },
+    "display_name": {
+     "$ref": "common.v1.json#/$defs/LocalizedText"
+    },
+    "status": {
+     "type": "string",
+     "enum": [
+      "started",
+      "succeeded",
+      "failed",
+      "unknown"
+     ]
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "tool_call_id",
+    "tool",
+    "display_name",
+    "status"
+   ]
+  },
+  "ProposalCreated": {
+   "type": "object",
+   "properties": {
+    "proposal": {
+     "$ref": "agent.v1.json#/$defs/Proposal"
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "proposal"
+   ]
+  },
+  "ArtifactReady": {
+   "type": "object",
+   "properties": {
+    "artifact": {
+     "$ref": "common.v1.json#/$defs/RevisionRef"
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "artifact"
+   ]
+  },
+  "UsageUpdated": {
+   "type": "object",
+   "properties": {
+    "usage": {
+     "$ref": "agent.v1.json#/$defs/Usage"
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "usage"
+   ]
+  },
+  "StreamReset": {
+   "type": "object",
+   "properties": {
+    "reason": {
+     "type": "string",
+     "enum": [
+      "permission_changed",
+      "replay_expired",
+      "server_restart",
+      "logout"
+     ]
+    },
+    "snapshot_seq": {
+     "type": "integer",
+     "minimum": 0
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "reason",
+    "snapshot_seq"
+   ],
+   "description": "Server tells the client to drop live state and re-read the authoritative snapshot. Never triggers an action."
+  }
+ }
+}

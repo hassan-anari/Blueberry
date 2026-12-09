@@ -1,0 +1,361 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "title": "Blueberry render and export interchange",
+ "x-contract": {
+  "name": "blueberry.render",
+  "version": "1.0.0"
+ },
+ "description": "render@1 input/progress/output (Phase 06).",
+ "$defs": {
+  "OutputRef": {
+   "type": "object",
+   "properties": {
+    "kind": {
+     "type": "string",
+     "enum": [
+      "local_file"
+     ]
+    },
+    "display_name": {
+     "$ref": "../common.v1.json#/$defs/SafeFileName"
+    },
+    "handle": {
+     "$ref": "../common.v1.json#/$defs/Uuid"
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "kind",
+    "display_name",
+    "handle"
+   ],
+   "description": "Output is named by an opaque handle the host maps to a local path chosen by the user; engines never receive a raw user path in JSON (the C call passes the host-validated path separately)."
+  },
+  "RenderRequest": {
+   "type": "object",
+   "properties": {
+    "schema": {
+     "const": "blueberry.render_request.v1"
+    },
+    "job_id": {
+     "$ref": "../common.v1.json#/$defs/Uuid"
+    },
+    "content": {
+     "$ref": "../common.v1.json#/$defs/RevisionRef"
+    },
+    "source": {
+     "type": "object",
+     "properties": {
+      "asset_id": {
+       "$ref": "../common.v1.json#/$defs/Uuid"
+      },
+      "asset_sha256": {
+       "$ref": "../common.v1.json#/$defs/Sha256Hex"
+      },
+      "in_us": {
+       "oneOf": [
+        {
+         "type": "integer",
+         "minimum": 0,
+         "maximum": 9007199254740991,
+         "description": "microseconds (bbf_contract.h media positions)"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "out_us": {
+       "oneOf": [
+        {
+         "type": "integer",
+         "minimum": 0,
+         "maximum": 9007199254740991,
+         "description": "microseconds (bbf_contract.h media positions)"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      }
+     },
+     "additionalProperties": false,
+     "required": [
+      "asset_id",
+      "asset_sha256",
+      "in_us",
+      "out_us"
+     ]
+    },
+    "subtitle": {
+     "oneOf": [
+      {
+       "type": "object",
+       "properties": {
+        "document_id": {
+         "$ref": "../common.v1.json#/$defs/Uuid"
+        },
+        "rev": {
+         "$ref": "../common.v1.json#/$defs/Revision"
+        },
+        "sha256": {
+         "$ref": "../common.v1.json#/$defs/Sha256Hex"
+        }
+       },
+       "additionalProperties": false,
+       "required": [
+        "document_id",
+        "rev",
+        "sha256"
+       ]
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "profile": {
+     "type": "object",
+     "properties": {
+      "container": {
+       "const": "mp4"
+      },
+      "video_codec": {
+       "type": "string",
+       "enum": [
+        "h264"
+       ]
+      },
+      "width": {
+       "type": "integer",
+       "minimum": 16,
+       "maximum": 4096
+      },
+      "height": {
+       "type": "integer",
+       "minimum": 16,
+       "maximum": 4096
+      },
+      "frame_rate": {
+       "$ref": "media.v1.json#/$defs/Rational"
+      },
+      "bitrate_kbps": {
+       "type": "integer",
+       "minimum": 100,
+       "maximum": 100000
+      },
+      "audio": {
+       "type": "string",
+       "enum": [
+        "copy",
+        "aac",
+        "none_explicit"
+       ]
+      },
+      "encoder": {
+       "type": "string",
+       "enum": [
+        "auto",
+        "hardware",
+        "software"
+       ]
+      }
+     },
+     "additionalProperties": false,
+     "required": [
+      "container",
+      "video_codec",
+      "width",
+      "height",
+      "frame_rate",
+      "bitrate_kbps",
+      "audio",
+      "encoder"
+     ]
+    },
+    "fit": {
+     "type": "string",
+     "enum": [
+      "contain",
+      "cover",
+      "pad"
+     ]
+    },
+    "output": {
+     "$ref": "#/$defs/OutputRef"
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "schema",
+    "job_id",
+    "content",
+    "source",
+    "subtitle",
+    "profile",
+    "fit",
+    "output"
+   ],
+   "description": "BB-MEDIA-012..016, BB-SUB-023. Audio is omitted only with 'none_explicit'."
+  },
+  "RenderProgress": {
+   "type": "object",
+   "properties": {
+    "job_id": {
+     "$ref": "../common.v1.json#/$defs/Uuid"
+    },
+    "fraction": {
+     "type": "number",
+     "minimum": 0,
+     "maximum": 1
+    },
+    "stage": {
+     "type": "string",
+     "enum": [
+      "prepare",
+      "decode",
+      "render",
+      "encode",
+      "mux",
+      "verify",
+      "finalize"
+     ]
+    },
+    "frames_done": {
+     "type": "integer",
+     "minimum": 0
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "job_id",
+    "fraction",
+    "stage"
+   ]
+  },
+  "RenderResult": {
+   "type": "object",
+   "properties": {
+    "schema": {
+     "const": "blueberry.render_result.v1"
+    },
+    "job_id": {
+     "$ref": "../common.v1.json#/$defs/Uuid"
+    },
+    "status": {
+     "type": "string",
+     "enum": [
+      "succeeded",
+      "cancelled",
+      "failed"
+     ]
+    },
+    "output": {
+     "oneOf": [
+      {
+       "type": "object",
+       "properties": {
+        "handle": {
+         "$ref": "../common.v1.json#/$defs/Uuid"
+        },
+        "sha256": {
+         "$ref": "../common.v1.json#/$defs/Sha256Hex"
+        },
+        "size": {
+         "$ref": "../common.v1.json#/$defs/ByteSize"
+        },
+        "media_info": {
+         "$ref": "media.v1.json#/$defs/MediaInfo"
+        }
+       },
+       "additionalProperties": false,
+       "required": [
+        "handle",
+        "sha256",
+        "size",
+        "media_info"
+       ]
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "encoder_used": {
+     "oneOf": [
+      {
+       "type": "string",
+       "maxLength": 32
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "error": {
+     "oneOf": [
+      {
+       "type": "object",
+       "properties": {
+        "status": {
+         "type": "string",
+         "pattern": "^BBF_(E_[A-Z_]+|CANCELLED)$"
+        },
+        "message": {
+         "type": "string",
+         "maxLength": 512
+        }
+       },
+       "additionalProperties": false,
+       "required": [
+        "status",
+        "message"
+       ]
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "schema",
+    "job_id",
+    "status",
+    "output",
+    "encoder_used",
+    "error"
+   ],
+   "description": "Output is written to a temp file, verified by decode and atomically renamed; cancelled/failed leave no partial output under the final name.",
+   "allOf": [
+    {
+     "if": {
+      "properties": {
+       "status": {
+        "const": "succeeded"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "output": {
+        "type": "object"
+       },
+       "error": {
+        "type": "null"
+       }
+      }
+     },
+     "else": {
+      "properties": {
+       "output": {
+        "type": "null"
+       }
+      }
+     }
+    }
+   ]
+  }
+ }
+}

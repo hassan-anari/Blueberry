@@ -1,0 +1,609 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "title": "Blueberry offline synchronisation",
+ "x-contract": {
+  "name": "blueberry.sync",
+  "version": "1.0.0"
+ },
+ "description": "Outbox push with exact ACK, explicit conflicts, tombstones, pull and reconciliation. SPEC.md §4.",
+ "$defs": {
+  "OutboxState": {
+   "type": "string",
+   "enum": [
+    "pending",
+    "in_flight",
+    "succeeded",
+    "retry_wait",
+    "failed",
+    "unknown",
+    "conflict",
+    "blocked"
+   ],
+   "description": "Local pending_operation.state, identical to the BBF_OP_* constants of include/bbf/bbf_storage.h (CI-checked)."
+  },
+  "OpKind": {
+   "type": "string",
+   "enum": [
+    "create",
+    "update",
+    "delete"
+   ]
+  },
+  "PushOp": {
+   "type": "object",
+   "properties": {
+    "op_id": {
+     "$ref": "common.v1.json#/$defs/Uuid"
+    },
+    "seq": {
+     "type": "integer",
+     "minimum": 1
+    },
+    "idempotency_key": {
+     "$ref": "common.v1.json#/$defs/IdempotencyKey"
+    },
+    "entity": {
+     "$ref": "common.v1.json#/$defs/EntityKind"
+    },
+    "entity_id": {
+     "$ref": "common.v1.json#/$defs/Uuid"
+    },
+    "entity_rev": {
+     "$ref": "common.v1.json#/$defs/Revision"
+    },
+    "op": {
+     "$ref": "#/$defs/OpKind"
+    },
+    "base_rev": {
+     "oneOf": [
+      {
+       "$ref": "common.v1.json#/$defs/Revision"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "base_sha256": {
+     "oneOf": [
+      {
+       "$ref": "common.v1.json#/$defs/Sha256Hex"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "data": {
+     "type": [
+      "object",
+      "null"
+     ]
+    },
+    "sha256": {
+     "oneOf": [
+      {
+       "$ref": "common.v1.json#/$defs/Sha256Hex"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "changed_fields": {
+     "type": "array",
+     "items": {
+      "type": "string",
+      "pattern": "^/[A-Za-z0-9_/~-]{0,255}$"
+     },
+     "maxItems": 64,
+     "uniqueItems": true
+    },
+    "client_created_at": {
+     "$ref": "common.v1.json#/$defs/UtcTimestamp"
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "op_id",
+    "seq",
+    "idempotency_key",
+    "entity",
+    "entity_id",
+    "entity_rev",
+    "op",
+    "base_rev",
+    "base_sha256",
+    "data",
+    "sha256",
+    "client_created_at"
+   ],
+   "description": "One local outbox row. entity_rev is the local revision this op produces: create => 1 with base null; update/delete => base_rev + 1. data/sha256 null only for delete. changed_fields (JSON Pointers relative to base) enable the merge check; omitted = whole document changed.",
+   "allOf": [
+    {
+     "if": {
+      "properties": {
+       "op": {
+        "const": "create"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "entity_rev": {
+        "const": 1
+       },
+       "base_rev": {
+        "type": "null"
+       },
+       "base_sha256": {
+        "type": "null"
+       },
+       "data": {
+        "type": "object"
+       },
+       "sha256": {
+        "$ref": "common.v1.json#/$defs/Sha256Hex"
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "op": {
+        "const": "update"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "base_rev": {
+        "$ref": "common.v1.json#/$defs/Revision"
+       },
+       "base_sha256": {
+        "$ref": "common.v1.json#/$defs/Sha256Hex"
+       },
+       "data": {
+        "type": "object"
+       },
+       "sha256": {
+        "$ref": "common.v1.json#/$defs/Sha256Hex"
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "op": {
+        "const": "delete"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "base_rev": {
+        "$ref": "common.v1.json#/$defs/Revision"
+       },
+       "base_sha256": {
+        "$ref": "common.v1.json#/$defs/Sha256Hex"
+       },
+       "data": {
+        "type": "null"
+       },
+       "sha256": {
+        "type": "null"
+       }
+      }
+     }
+    }
+   ]
+  },
+  "PushRequest": {
+   "type": "object",
+   "properties": {
+    "device_id": {
+     "$ref": "common.v1.json#/$defs/Uuid"
+    },
+    "workspace_id": {
+     "$ref": "common.v1.json#/$defs/Uuid"
+    },
+    "brand_id": {
+     "oneOf": [
+      {
+       "$ref": "common.v1.json#/$defs/Uuid"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "ops": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/PushOp"
+     },
+     "maxItems": 500,
+     "minItems": 1
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "device_id",
+    "workspace_id",
+    "brand_id",
+    "ops"
+   ],
+   "description": "Ops in ascending local seq. brand_id null only when every op targets the workspace entity itself."
+  },
+  "Accepted": {
+   "type": "object",
+   "properties": {
+    "op_id": {
+     "$ref": "common.v1.json#/$defs/Uuid"
+    },
+    "status": {
+     "const": "accepted"
+    },
+    "acked_rev": {
+     "$ref": "common.v1.json#/$defs/Revision"
+    },
+    "acked_sha256": {
+     "oneOf": [
+      {
+       "$ref": "common.v1.json#/$defs/Sha256Hex"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "server_seq": {
+     "type": "integer",
+     "minimum": 1
+    },
+    "duplicate": {
+     "type": "boolean"
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "op_id",
+    "status",
+    "acked_rev",
+    "acked_sha256",
+    "server_seq",
+    "duplicate"
+   ],
+   "description": "Exact ACK: acked_rev MUST equal the op's entity_rev and acked_sha256 its sha256 (null for delete); the client verifies both before bbf_outbox_ack. duplicate = this key was already applied with an identical canonical op."
+  },
+  "MergeProposal": {
+   "type": "object",
+   "properties": {
+    "possible": {
+     "type": "boolean"
+    },
+    "fields": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     },
+     "maxItems": 64
+    },
+    "merged_data": {
+     "type": [
+      "object",
+      "null"
+     ]
+    },
+    "merged_sha256": {
+     "oneOf": [
+      {
+       "$ref": "common.v1.json#/$defs/Sha256Hex"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "possible",
+    "fields",
+    "merged_data",
+    "merged_sha256"
+   ],
+   "description": "Computed only when local and remote changed-field sets (vs the common base) are disjoint and every field is declared independent (policy/merge.v1.json). The client applies it as a NEW local revision on top of the server head and pushes it; nothing is merged silently server-side."
+  },
+  "Conflict": {
+   "type": "object",
+   "properties": {
+    "op_id": {
+     "$ref": "common.v1.json#/$defs/Uuid"
+    },
+    "status": {
+     "const": "conflict"
+    },
+    "reason": {
+     "type": "string",
+     "enum": [
+      "stale_base",
+      "deleted",
+      "already_exists",
+      "scope_mismatch_hidden"
+     ]
+    },
+    "server_head": {
+     "oneOf": [
+      {
+       "$ref": "domain.v1.json#/$defs/Entity"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "merge": {
+     "oneOf": [
+      {
+       "$ref": "#/$defs/MergeProposal"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "op_id",
+    "status",
+    "reason",
+    "server_head",
+    "merge"
+   ],
+   "description": "bbf_outbox_conflict: local data is never overwritten. 'scope_mismatch_hidden' is never sent (out-of-scope ids are 'rejected' not_found); listed to keep the enum closed."
+  },
+  "Rejected": {
+   "type": "object",
+   "properties": {
+    "op_id": {
+     "$ref": "common.v1.json#/$defs/Uuid"
+    },
+    "status": {
+     "const": "rejected"
+    },
+    "problem": {
+     "$ref": "common.v1.json#/$defs/Problem"
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "op_id",
+    "status",
+    "problem"
+   ],
+   "description": "Permanent: maps to bbf_outbox_fail(BBF_OUTBOX_FAILED). Includes validation_failed, not_found (incl. other tenant/brand), forbidden, id_collision, idempotency_key_reused, payload_too_large."
+  },
+  "Blocked": {
+   "type": "object",
+   "properties": {
+    "op_id": {
+     "$ref": "common.v1.json#/$defs/Uuid"
+    },
+    "status": {
+     "const": "blocked"
+    },
+    "reason": {
+     "type": "string",
+     "enum": [
+      "earlier_op_unresolved",
+      "approval_required",
+      "dependency_missing"
+     ]
+    },
+    "blocked_by": {
+     "oneOf": [
+      {
+       "$ref": "common.v1.json#/$defs/Uuid"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "op_id",
+    "status",
+    "reason",
+    "blocked_by"
+   ],
+   "description": "Not applied, no effect. earlier_op_unresolved: an earlier op of the same entity in this batch was not accepted."
+  },
+  "Deferred": {
+   "type": "object",
+   "properties": {
+    "op_id": {
+     "$ref": "common.v1.json#/$defs/Uuid"
+    },
+    "status": {
+     "const": "retry"
+    },
+    "problem": {
+     "$ref": "common.v1.json#/$defs/Problem"
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "op_id",
+    "status",
+    "problem"
+   ],
+   "description": "Transient failure proven to have had NO effect (e.g. idempotency_in_progress, rate_limited). bbf_outbox_fail(BBF_OUTBOX_RETRY)."
+  },
+  "OpResult": {
+   "oneOf": [
+    {
+     "$ref": "#/$defs/Accepted"
+    },
+    {
+     "$ref": "#/$defs/Conflict"
+    },
+    {
+     "$ref": "#/$defs/Rejected"
+    },
+    {
+     "$ref": "#/$defs/Blocked"
+    },
+    {
+     "$ref": "#/$defs/Deferred"
+    }
+   ]
+  },
+  "PushResponse": {
+   "type": "object",
+   "properties": {
+    "results": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/OpResult"
+     },
+     "maxItems": 500
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "results"
+   ],
+   "description": "Exactly one result per op, same order. Each op is atomic on its own; a batch is not."
+  },
+  "ChangesResponse": {
+   "type": "object",
+   "properties": {
+    "changes": {
+     "type": "array",
+     "items": {
+      "$ref": "domain.v1.json#/$defs/Entity"
+     },
+     "maxItems": 500
+    },
+    "next_cursor": {
+     "$ref": "common.v1.json#/$defs/Cursor"
+    },
+    "has_more": {
+     "type": "boolean"
+    },
+    "server_time": {
+     "$ref": "common.v1.json#/$defs/UtcTimestamp"
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "changes",
+    "next_cursor",
+    "has_more",
+    "server_time"
+   ],
+   "description": "Entity heads (including tombstones) changed after the cursor, ordered by server_seq. A device also receives its own accepted changes (idempotent apply by (id, rev, sha256))."
+  },
+  "ReconcileRequest": {
+   "type": "object",
+   "properties": {
+    "workspace_id": {
+     "$ref": "common.v1.json#/$defs/Uuid"
+    },
+    "keys": {
+     "type": "array",
+     "items": {
+      "$ref": "common.v1.json#/$defs/IdempotencyKey"
+     },
+     "maxItems": 100,
+     "minItems": 1,
+     "uniqueItems": true
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "workspace_id",
+    "keys"
+   ]
+  },
+  "ReconcileResult": {
+   "type": "object",
+   "properties": {
+    "key": {
+     "$ref": "common.v1.json#/$defs/IdempotencyKey"
+    },
+    "state": {
+     "type": "string",
+     "enum": [
+      "applied",
+      "not_applied",
+      "in_progress",
+      "expired"
+     ]
+    },
+    "acked_rev": {
+     "oneOf": [
+      {
+       "$ref": "common.v1.json#/$defs/Revision"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "acked_sha256": {
+     "oneOf": [
+      {
+       "$ref": "common.v1.json#/$defs/Sha256Hex"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "server_seq": {
+     "oneOf": [
+      {
+       "type": "integer",
+       "minimum": 1
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "key",
+    "state",
+    "acked_rev",
+    "acked_sha256",
+    "server_seq"
+   ],
+   "description": "applied -> bbf_outbox_reconcile(remote_applied=1); not_applied -> (0, op becomes pending again); in_progress -> ask later; expired (record older than idempotency.retention_days) -> compare the entity head (rev, sha256) explicitly, never resend blindly."
+  },
+  "ReconcileResponse": {
+   "type": "object",
+   "properties": {
+    "results": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/ReconcileResult"
+     },
+     "maxItems": 100
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "results"
+   ]
+  }
+ }
+}

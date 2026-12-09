@@ -1,0 +1,240 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "title": "Blueberry optional engine discovery and invocation",
+ "x-contract": {
+  "name": "blueberry.engine",
+  "version": "1.0.0"
+ },
+ "description": "Capability/version discovery and the generic JSON request envelope for optional native engines.",
+ "$defs": {
+  "CapabilityId": {
+   "type": "string",
+   "pattern": "^[a-z][a-z0-9_]{0,31}@[1-9][0-9]{0,3}$"
+  },
+  "EngineManifest": {
+   "type": "object",
+   "properties": {
+    "schema": {
+     "const": "blueberry.engine_manifest.v1"
+    },
+    "module_id": {
+     "type": "string",
+     "pattern": "^[a-z0-9._-]{1,64}$"
+    },
+    "version": {
+     "type": "string",
+     "maxLength": 64
+    },
+    "module_abi": {
+     "const": 1
+    },
+    "core_api": {
+     "type": "object",
+     "properties": {
+      "min": {
+       "type": "integer",
+       "minimum": 1
+      },
+      "max": {
+       "type": "integer",
+       "minimum": 1
+      }
+     },
+     "additionalProperties": false,
+     "required": [
+      "min",
+      "max"
+     ]
+    },
+    "provides": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "id": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9_]{0,31}@[1-9][0-9]{0,3}$"
+       },
+       "table_abi": {
+        "type": "integer",
+        "minimum": 1
+       },
+       "table_min_size": {
+        "type": "integer",
+        "minimum": 8
+       },
+       "features": {
+        "type": "array",
+        "items": {
+         "type": "string",
+         "pattern": "^[a-z][a-z0-9_]{0,47}$"
+        },
+        "maxItems": 64,
+        "uniqueItems": true
+       }
+      },
+      "additionalProperties": false,
+      "required": [
+       "id",
+       "table_abi",
+       "table_min_size",
+       "features"
+      ]
+     },
+     "maxItems": 16,
+     "minItems": 1
+    },
+    "requires": {
+     "type": "array",
+     "items": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{0,31}@[1-9][0-9]{0,3}$"
+     },
+     "maxItems": 16,
+     "uniqueItems": true
+    },
+    "optional_packages": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "package_id": {
+        "type": "string",
+        "pattern": "^[a-z0-9._-]{1,128}$"
+       },
+       "purpose": {
+        "type": "string",
+        "enum": [
+         "model",
+         "runtime",
+         "assets",
+         "templates",
+         "language_pack"
+        ]
+       }
+      },
+      "additionalProperties": false,
+      "required": [
+       "package_id",
+       "purpose"
+      ]
+     },
+     "maxItems": 32
+    },
+    "threading": {
+     "type": "object",
+     "properties": {
+      "max_concurrent_jobs": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 64
+      },
+      "uses_gpu": {
+       "type": "boolean"
+      }
+     },
+     "additionalProperties": false,
+     "required": [
+      "max_concurrent_jobs",
+      "uses_gpu"
+     ]
+    },
+    "license": {
+     "type": "string",
+     "maxLength": 64
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "schema",
+    "module_id",
+    "version",
+    "module_abi",
+    "core_api",
+    "provides",
+    "requires",
+    "optional_packages",
+    "threading",
+    "license"
+   ],
+   "description": "JSON returned by bbf_engine_v1.describe(); must agree with the module's bbf_module_desc (id, version, provides). Capability features are additive; a missing feature is reported, never emulated."
+  },
+  "EngineRequest": {
+   "type": "object",
+   "properties": {
+    "schema": {
+     "const": "blueberry.engine_request.v1"
+    },
+    "request_id": {
+     "$ref": "../common.v1.json#/$defs/Uuid"
+    },
+    "capability": {
+     "type": "string",
+     "pattern": "^[a-z][a-z0-9_]{0,31}@[1-9][0-9]{0,3}$"
+    },
+    "operation": {
+     "type": "string",
+     "pattern": "^[a-z][a-z0-9_]{0,47}$"
+    },
+    "input": {
+     "type": "object"
+    },
+    "deadline_ms": {
+     "oneOf": [
+      {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 86400000
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "schema",
+    "request_id",
+    "capability",
+    "operation",
+    "input",
+    "deadline_ms"
+   ],
+   "description": "Envelope for bbf_engine_v1.run(). 'input' is validated against the operation's schema (e.g. blueberry.render_request.v1)."
+  },
+  "EngineResult": {
+   "type": "object",
+   "properties": {
+    "schema": {
+     "const": "blueberry.engine_result.v1"
+    },
+    "request_id": {
+     "$ref": "../common.v1.json#/$defs/Uuid"
+    },
+    "status": {
+     "type": "string",
+     "pattern": "^BBF_(OK|CANCELLED|E_[A-Z_]+)$"
+    },
+    "output": {
+     "type": [
+      "object",
+      "null"
+     ]
+    },
+    "message": {
+     "type": "string",
+     "maxLength": 512
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "schema",
+    "request_id",
+    "status",
+    "output",
+    "message"
+   ]
+  }
+ }
+}

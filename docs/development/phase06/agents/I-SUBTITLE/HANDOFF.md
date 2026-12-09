@@ -1,4 +1,46 @@
-# I-SUBTITLE — Phase 06 PH06-I01 handoff
+# I-SUBTITLE — Phase 06 handoff
+
+## PH06-I02 (current)
+
+Status: **READY-FOR-TARGETED-DELTA-REVIEW**. Draft PR #51 stays Draft; no merge, no activation, no deployment.
+
+| Item | Value |
+|---|---|
+| Tested executable source | `6e6747caad0d2dc36b2becf9b9a58ee7e73bacf6` (`bb.subtitle` **1.0.2**; `font.base` / `bb.tpl.core` 1.0.0 byte-identical to PH06-I01) |
+| Author run / artifact | 48404629407 (all jobs success; selftest 79/0/0, golden 18/18, pm 16/16, contract 3849/0, outputs 43/43×3) / Windows 16336091584 (zip `f18c30d3ed04d7723388108c6314944d39bc92de1e764041bce99a421a711625`), contracts 16333658796 |
+| DLL | `bb_subtitle.dll` 2 828 509 B, sha256 `0cf73832cd450ad47ac689fb34253b8bab32041cdc460ff6745e36ce13a038a7` |
+| Author validation copy of the QA harness | run 48406171455 (pin `7c244a3`): **869/869, PASS 2 127, FAIL 0, INFO 45**; report 16336358273 (`d4c58e96…f626`), Windows 16336323141 (`26975eb7…991f`) |
+| Previous candidate (kept) | `5919ce0` / 1.0.1, author 48399368057 / 16332959134; validation 48400516176: FAIL 2 (F2-R1), report 16333486565 (`4e0db6dc…b18`), Windows 16331329905 (`3a7efdf1…728`) |
+| Documents | REMEDIATION_I02.md (dispositions F1–F8, F2-R1), CORRECTIONS.md (V1–V7, implementation corrections), TEST_EVIDENCE.md §I02 |
+
+Finding dispositions: F1, F2, F3, F4, F5, F6, F7 **Fixed**; F2-R1 (author over-correction of F2 in SRT text, found
+by validation run 48400516176) **Fixed** in `6e6747c`; F8 **Fixed** for the measured members, with one interpretation
+**left open** for the delta review: whether Style `highlight: null` must also suppress a template's *active-word*
+colour (`bb.outline` keeps #FF4D6D on the active word; author reading: active state = template animation, Style
+`highlight` = `states.highlight`; TEST_EVIDENCE §I02.4).
+
+For the delta reviewer: diff `5919ce0..6e6747c` is `bbs_interchange.c` (SRT line rule), `bbsub_tests.c` (SRT parser
+criterion, Q2c) and the version bump; `9e4c1d3..6e6747c` is the full PH06-I02 delta. The validation copy diff against
+QA `883e36a` is exactly V1–V7.
+
+Open gates (unchanged): IR-01…IR-06, host asset resolution (IR-04), FriBidi LGPL distribution, production signing
+(fixture test key only), runtime trust, production activation. Not touched: `contracts/`, shared contracts, QA branch
+`phase06/qa-subtitle` / PR #57.
+
+### PH06-I02 checkpoints (remote, fast-forward only, Git Data API)
+| SHA | Content |
+|---|---|
+| `ebbca9d`, `45e3f40`, `52956d6` | plan, F1–F8 engine fixes + regressions, 1.0.1 packaging (unverified on Windows) |
+| `5919ce0` | first remediation executable (1.0.1) + validation copy V1–V6 |
+| `499aa41`, `6b7654e` | docs; pin of author run 48399368057 (validation 48400516176: FAIL 2) |
+| `f9ba7b2` | recovered author evidence of 48399368057 + validation 48400516176 evidence |
+| `6e6747c` | **F2-R1 executable (1.0.2)** — tested source |
+| `7c244a3` | author evidence 48404629407 + V7 pin (validation 48406171455 PASS) |
+| (next) | validation evidence, TEST_EVIDENCE / REMEDIATION / HANDOFF (docs/evidence only) |
+
+---
+
+## PH06-I01 handoff (historical, unchanged)
 
 Status: **READY-FOR-INDEPENDENT-REVIEW** (Draft PR #51 kept as Draft; no merge, no activation).
 Final executable source `9e4c1d3f8f017f699bd9bb7088b4d1c106c4dc5b`; Windows x64 CI run 48362910337 green

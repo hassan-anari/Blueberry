@@ -1,0 +1,15 @@
+# Independent re-execution of the two author mutation controls (local, uncommitted edits of src/storage/migrations/m0007_obsolete_failed.h, reverted; tree 5382803)
+# M-a: conversion UPDATE removed
+FAIL <repo>/tests/storage/test_storage_m0007.c:167 qs(s, "SELECT state||'/'||resolution||'/'||last_error||'/'||effect FROM pending_operation WHERE op_id=?1", op2, "failed/obsolete/" BB_STG_OBSOLETE_REASON "/no_effect")
+FAIL <repo>/tests/storage/test_storage_m0007.c:169 qi(s, "SELECT count(*) FROM pending_operation WHERE state='blocked' AND resolution IS 'obsolete' AND ?1 IS NOT NULL", "x") == 0
+FAIL <repo>/tests/storage/test_storage_m0007.c:215 qs(s, "SELECT state FROM pending_operation WHERE op_id=?1", op2, "failed")
+FAIL <repo>/tests/storage/test_storage_m0007.c:215 qs(s, "SELECT state FROM pending_operation WHERE op_id=?1", op2, "failed")
+FAIL test_storage_m0007: 114 passed, 4 failed
+
+# M-b: pending_operation_obsolete_edge trigger removed
+FAIL <repo>/tests/storage/test_storage_m0007.c:65 (stg_sql_exec(s, sql) & 0xff) == SQLITE_CONSTRAINT
+FAIL <repo>/tests/storage/test_storage_m0007.c:65 (stg_sql_exec(s, sql) & 0xff) == SQLITE_CONSTRAINT
+FAIL <repo>/tests/storage/test_storage_m0007.c:143 qs(s, "SELECT state||'/'||effect||'/'||COALESCE(resolution,'-') FROM pending_operation WHERE op_id=?1", opB, "pending/unsent/-")
+FAIL test_storage_m0007: 115 passed, 3 failed
+
+# restored source: PASS test_storage_m0007: 118 passed, 0 failed

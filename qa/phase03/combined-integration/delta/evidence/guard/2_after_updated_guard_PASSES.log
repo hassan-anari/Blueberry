@@ -1,0 +1,10 @@
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0 -- <venv>/python
+rootdir: <repo>/server
+configfile: pyproject.toml
+plugins: anyio-4.16.0
+collecting ... collected 1 item
+
+qa_validation/tests/test_qa_contract_compat.py::test_delta_is_exactly_the_pinned_files PASSED [100%]
+
+============================== 1 passed in 0.49s ===============================

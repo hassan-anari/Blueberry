@@ -1,0 +1,47 @@
+diff --git a/server/qa_validation/tests/test_qa_contract_compat.py b/server/qa_validation/tests/test_qa_contract_compat.py
+index 3acb27a..4bada88 100644
+--- a/server/qa_validation/tests/test_qa_contract_compat.py
++++ b/server/qa_validation/tests/test_qa_contract_compat.py
+@@ -1,6 +1,7 @@
+ """PH03-E02 — contract compatibility of the P-1/P-2 delta.
+ 
+-* The delta against the accepted baseline is exactly the 10 pinned files and nothing else under contracts/.
++* The delta against the accepted baseline is exactly the 10 pinned files plus the two O-OD2 amendment files (exact
++  SHA-256, PH03-INT-QA02) and nothing else under contracts/.
+ * Responses the CANDIDATE server emits for 1.1 shapes (account/workspace/brand jobs, the export intent's sibling
+   getJob/listJobs, job.updated envelopes) are accepted by the BASELINE 1.0 reader profile, built from the baseline
+   commit's own contract files in a separate process (BLUEBERRY_CONTRACT_DIR), so 1.0 readers keep working.
+@@ -9,6 +10,7 @@
+ * The 1.0 OpenAPI has no P-1 operation, so a 1.0 client cannot call it by accident (additive)."""
+ from __future__ import annotations
+ 
++import hashlib
+ import io
+ import json
+ import pathlib
+@@ -32,6 +34,14 @@ PINNED = {"contracts/v1/SPEC.md", "contracts/v1/examples/index.json",
+           "contracts/v1/examples/valid/job-workspace-scope.json", "contracts/v1/openapi/blueberry-api.v1.yaml",
+           "contracts/v1/policy/compat.v1.json", "contracts/v1/policy/limits.v1.json",
+           "contracts/v1/schemas/domain.v1.json"}
++# PH03-INT-QA02 (E-QA, independent targeted delta review of PR #55 @ 5382803): the owner-approved O-OD2 F-1 amendment
++# (P03-D-15; OD2_F1_DELTA.md §1, applied by PH03-INT02 R3 in 8e6a590) adds exactly these two files to the delta. Admitted
++# by name AND by exact SHA-256 independently verified by E-QA against OD2_F1_DELTA.md §1 (ODR-INT02-04/-07); any other
++# file, or any later edit of these two, fails this guard. qa/phase03/combined-integration/delta/DELTA_REVIEW.md §R3.
++O_OD2_AMENDMENT = {"contracts/v1/fixtures/state/sequences.json":
++                   "332bdc695da8e968831726803d3f0ba862137dbf55259752eb3a77a0d4524891",
++                   "contracts/v1/policy/state-machines.v1.json":
++                   "a1fa5d3eabad69180c79bb6526802f4cf47c1058523e80a3f40f8ca9a4c8a2db"}
+ 
+ pytestmark = pytest.mark.skipif(
+     subprocess.run(["git", "-C", str(REPO_ROOT), "cat-file", "-e", BASELINE], capture_output=True).returncode != 0,
+@@ -73,7 +83,9 @@ print(json.dumps(out))
+ 
+ def test_delta_is_exactly_the_pinned_files():
+     changed = set(_git("diff", "--name-only", BASELINE, "HEAD", "--", "contracts/").split())
+-    assert changed == PINNED
++    assert changed == PINNED | set(O_OD2_AMENDMENT)
++    for path, digest in O_OD2_AMENDMENT.items():   # exact content of the amendment, independent of the F-owned pin file
++        assert hashlib.sha256((REPO_ROOT / path).read_bytes()).hexdigest() == digest, path
+     # the delta guard itself passes on this tree
+     subprocess.run([sys.executable, str(REPO_ROOT / "server" / "scripts" / "contract_delta.py"), BASELINE], check=True,
+                    capture_output=True)

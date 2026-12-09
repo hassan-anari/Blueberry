@@ -1,0 +1,24 @@
+# PH03-INT-QA02 independent replay of the ORIGINAL QA source (qa/phase03/combined-integration/tests/qa_int_storage_boundary.c @650bc2e, unmodified, sha256 d8df99dc48a5bd022072ce0dc527e9ced08c83e301699d5c9871fcaa47238f38)
+# tree: 5382803f9ccf28b11e01c0cba7bfa5a22b523f7d, Linux aarch64 Debian 13 gcc 14.2, Debug + BB_ASSERTS + BB_FAULT_INJECTION, build dir on local tmpfs
+QA-INT OD4-01 uppercase digest refused (CONFLICT), out_id cleared PASS
+QA-INT OD4-02 unterminated sha256 -> BBF_E_ARG, no row PASS
+QA-INT OD4-03 ref abi=2 -> BBF_E_ARG PASS
+QA-INT OD4-04 ref short size -> BBF_E_ARG PASS
+QA-INT OD4-05 exact head grant OK PASS
+QA-INT OD4-06 check_ref short out_bound -> ARG, untouched PASS
+QA-INT OD4-07 check_ref from the other brand is refused PASS
+QA-INT OD4-08 legacy counter grant at head binds to the head ref (passes check_ref) PASS
+QA-INT OD4-09 head moved: exact and legacy approvals both CONFLICT PASS
+QA-INT OD4-10 grant on an older ref after the move -> CONFLICT PASS
+QA-INT OD4-11 grant before delete OK PASS
+QA-INT OD4-12 delete content PASS
+QA-INT OD4-13 check_ref after delete -> STATE (not OK) PASS
+QA-INT OD4-14 grant_ref on tombstone -> STATE or CONFLICT, never OK PASS
+QA-INT OD1-01 push_result unknown op: failure and out_state cleared PASS
+QA-INT OD1-02 setup: two items quarantined PASS
+qa: quarantine_retry rc=-14 applied=0 msg=quarantine retry: constraint: qa fault
+QA-INT OD1-03 fault injected mid-retry: call fails PASS
+QA-INT OD1-04 nothing committed (both rows still quarantined) PASS
+QA-INT OD1-05 *applied cleared on failure (header: outs cleared on every path) PASS
+QA-INT OD1-06 control: without the fault retry applies both PASS
+QA-SUMMARY suite=qa_int_storage_boundary pass=20 fail=0

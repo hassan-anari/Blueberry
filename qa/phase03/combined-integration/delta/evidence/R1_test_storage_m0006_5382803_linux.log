@@ -1,0 +1,9 @@
+# test_storage_m0006 (author regression incl. test_f_int_01) re-run by E-QA on 5382803
+EVIDENCE m0006 interrupted at storage.migrate.v6.mid: schema stayed 5, reopen completed
+EVIDENCE m0006 interrupted at storage.migrate.v6.before_commit: schema stayed 5, reopen completed
+  F-INT-01 quarantine retry (statement fault): rc=-14 applied=0 msg=quarantine retry: constraint: f01 fault
+  F-INT-01 quarantine retry (COMMIT fault): rc=-15 applied=0 msg=commit: reference outside scope or to a missing row
+  F-INT-01 push_result (COMMIT fault): rc=-15 state='' msg=commit: reference outside scope or to a missing row
+  F-INT-01 reconcile_result (COMMIT fault): rc=-15 state='' msg=commit: reference outside scope or to a missing row
+  F-INT-01 purge (COMMIT fault): rc=-15 purged=0 msg=commit: reference outside scope or to a missing row
+PASS test_storage_m0006: 243 passed, 0 failed

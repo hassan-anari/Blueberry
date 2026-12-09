@@ -1,0 +1,5 @@
+# test_storage_m0007 re-run by E-QA on 5382803
+EVIDENCE m0007 upgrade: interim obsolete row converted blocked->failed, identity and evidence byte-equal
+EVIDENCE m0007 interrupted at storage.migrate.v7.mid: schema stayed 6, reopen completed
+EVIDENCE m0007 interrupted at storage.migrate.v7.before_commit: schema stayed 6, reopen completed
+PASS test_storage_m0007: 118 passed, 0 failed

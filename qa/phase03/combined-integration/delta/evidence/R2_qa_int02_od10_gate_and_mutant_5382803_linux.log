@@ -1,0 +1,33 @@
+# qa_int02_od10_gate (E-QA, delta/tests) on 5382803, compiled with -DQA_OLD_SIZEOF=72 (sizeof(bbf_ui_account_ops) from the d9d12f0 header, x86-64/aarch64 LP64)
+QA-OD10 L-01 BBF_UI_ACCOUNT_OPS_V1_SIZE == offsetof(verify_email) PASS
+QA-OD10 L-02 verify_email directly after sync_json PASS
+QA-OD10 L-03 appended order verify<link<sync_now<set_live<export<status = last member PASS
+QA-OD10 L-04 V1 size equals the 1.4.0 (d9d12f0) sizeof PASS
+QA-OD10 G-01 full size: OD-8 bound and all six OD-10 members bound PASS
+QA-OD10 G-02 V1 size (1.4.0 root): OD-8 bound, OD-10 all NULL (unavailable) PASS
+QA-OD10 G-03 size short of status_json: OD-10 none bound (all-or-nothing) PASS
+QA-OD10 G-04 re-read after size shrink: no stale OD-10 pointer PASS
+QA-OD10 G-05 size below sync_json: account service unavailable with reason PASS
+QA-OD10 G-06 account_ops abi=2 refused PASS
+QA-OD10 G-07 no account_ops: unavailable with reason PASS
+QA-OD10 G-08 pre-1.4.0 bbf_ui_context (V1 size): refused at bind (fail-closed), account unavailable PASS
+QA-OD10 G-08b context short of recovery_ops: refused at bind (fail-closed) PASS
+QA-OD10 G-09 binding made no OD-10 call PASS
+QA-SUMMARY suite=qa_int02_od10_gate pass=14 fail=0
+
+# mutation control: src/ui/bb_workspace.c with the BBF_STRUCT_HAS(o, bbf_ui_account_ops, status_json) gate replaced by if (1) (local copy, never committed)
+QA-OD10 L-01 BBF_UI_ACCOUNT_OPS_V1_SIZE == offsetof(verify_email) PASS
+QA-OD10 L-02 verify_email directly after sync_json PASS
+QA-OD10 L-03 appended order verify<link<sync_now<set_live<export<status = last member PASS
+QA-OD10 L-04 V1 size equals the 1.4.0 (d9d12f0) sizeof PASS
+QA-OD10 G-01 full size: OD-8 bound and all six OD-10 members bound PASS
+QA-OD10 G-02 V1 size (1.4.0 root): OD-8 bound, OD-10 all NULL (unavailable) FAIL
+QA-OD10 G-03 size short of status_json: OD-10 none bound (all-or-nothing) FAIL
+QA-OD10 G-04 re-read after size shrink: no stale OD-10 pointer FAIL
+QA-OD10 G-05 size below sync_json: account service unavailable with reason PASS
+QA-OD10 G-06 account_ops abi=2 refused PASS
+QA-OD10 G-07 no account_ops: unavailable with reason PASS
+QA-OD10 G-08 pre-1.4.0 bbf_ui_context (V1 size): refused at bind (fail-closed), account unavailable PASS
+QA-OD10 G-08b context short of recovery_ops: refused at bind (fail-closed) PASS
+QA-OD10 G-09 binding made no OD-10 call PASS
+QA-SUMMARY suite=qa_int02_od10_gate pass=11 fail=3

@@ -1,0 +1,4 @@
+# ABI prefix: sizeof/offsets of bbf_ui_account_ops members and sizeof(bbf_ui_context), gcc 14.2 LP64
+# fields: sizeof user state current_json sign_in register_account sign_out recover sync_json sizeof(bbf_ui_context)
+d9d12f0: 72 8 16 24 32 40 48 56 64 248
+5382803: 120 8 16 24 32 40 48 56 64 248

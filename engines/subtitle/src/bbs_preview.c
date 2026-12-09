@@ -2,6 +2,7 @@
  * through the shared compositor (bbsc.h). I-SUBTITLE, PH06-I01. */
 #include "bbs_internal.h"
 #include "compositor/bbsc.h"
+#include "bbs_sha256.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -79,11 +80,26 @@ int bbs_scene_open(bbf_module_inst *m, const cJSON *doc, int W, int H, bbsc_scen
     const cJSON *sr = cJSON_GetObjectItemCaseSensitive(doc, "style_ref"), *media = cJSON_GetObjectItemCaseSensitive(doc, "media");
     const cJSON *rules = cJSON_GetObjectItemCaseSensitive(doc, "rules");
     char *tjson = NULL, tdir[1100] = "", *params = NULL;
-    int found = bbs_find_template(m, cJSON_GetObjectItemCaseSensitive(sr, "template_id")->valuestring,
-                                  cJSON_GetObjectItemCaseSensitive(sr, "template_version")->valuestring,
-                                  cJSON_GetObjectItemCaseSensitive(sr, "template_sha256")->valuestring, &tjson, tdir, sizeof tdir, err, cap);
-    if (found < 0) { scene_in_free(&si); return BBF_E_VERIFY; }
-    if (found) {
+    const char *tid = cJSON_GetObjectItemCaseSensitive(sr, "template_id")->valuestring, *tver = cJSON_GetObjectItemCaseSensitive(sr, "template_version")->valuestring;
+    const char *tsha = cJSON_GetObjectItemCaseSensitive(sr, "template_sha256")->valuestring;
+    int found;
+    if (!strcmp(tid, BBSC_BUILTIN_TEMPLATE_ID)) {
+        /* PH06-I02 (F3): the explicit default style is the module's built-in static template, selected by its exact identity
+         * (id, version, SHA-256 of its bytes, no parameters). It is resolved here, never through the package store, and
+         * nothing else ever falls back to it. */
+        const char *bj = bbsc_builtin_template_json(); char hex[65]; bb_sha256_hex(bj, strlen(bj), hex);
+        if (strcmp(tver, BBSC_BUILTIN_TEMPLATE_VERSION)) { scene_in_free(&si); bbs_err(err, cap, "template %s@%s is not available (this module has %s@%s built in)", tid, tver, BBSC_BUILTIN_TEMPLATE_ID, BBSC_BUILTIN_TEMPLATE_VERSION); return BBF_E_NOT_FOUND; }
+        if (strcmp(tsha, hex)) { scene_in_free(&si); bbs_err(err, cap, "style_ref.template_sha256 does not match the built-in template %s@%s (%s)", tid, tver, hex); return BBF_E_VERIFY; }
+        if (cJSON_GetArraySize(cJSON_GetObjectItemCaseSensitive(sr, "params")) > 0) { scene_in_free(&si); bbs_err(err, cap, "template %s@%s has no parameters", tid, tver); return BBF_E_ARG; }
+        found = 2;
+    } else {
+        found = bbs_find_template(m, tid, tver, tsha, &tjson, tdir, sizeof tdir, err, cap);
+        if (found < 0) { scene_in_free(&si); return BBF_E_VERIFY; }
+        /* PH06-I02 (F3): a pinned template that is not installed (removed, other version, other id) is an error; it was
+         * rendered with the default style before. */
+        if (!found) { scene_in_free(&si); bbs_err(err, cap, "template %s@%s pinned by style_ref is not installed", tid, tver); return BBF_E_NOT_FOUND; }
+    }
+    if (found == 1) {
         const cJSON *p = cJSON_GetObjectItemCaseSensitive(sr, "params"), *x;
         cJSON_ArrayForEach(x, p) if (!cJSON_IsString(x) && !cJSON_IsNumber(x) && !cJSON_IsBool(x)) {
             free(tjson); scene_in_free(&si); bbs_err(err, cap, "style_ref.params.%s: template parameters are strings, numbers or booleans", x->string); return BBF_E_ARG; }
@@ -105,10 +121,12 @@ int bbs_scene_open(bbf_module_inst *m, const cJSON *doc, int W, int H, bbsc_scen
     if (rc) {
         bbs_err(err, cap, "%s", e.msg);
         return rc == BBSC_E_FONT ? BBF_E_UNAVAILABLE : rc == BBSC_E_UNSUPPORTED ? BBF_E_UNSUPPORTED : rc == BBSC_E_TEMPLATE ? (strstr(e.msg, "parameter") ? BBF_E_ARG : BBF_E_FORMAT)
-             : rc == BBSC_E_NOMEM ? BBF_E_INTERNAL : BBF_E_ARG;
+             : rc == BBSC_E_NOMEM ? BBF_E_INTERNAL : BBF_E_ARG;   /* BBSC_E_UNSUPPORTED includes the engine limits (F1) */
     }
     return BBF_OK;
 }
+
+static int poll_ctx(void *p) { return bbs_ctx_stop((bbs_ctx *)p) != 0; }
 
 int bbs_op_render_preview(bbs_ctx *c, const cJSON *in, const char *path, bbs_out *o) {
     char err[400] = "";
@@ -131,20 +149,24 @@ int bbs_op_render_preview(bbs_ctx *c, const cJSON *in, const char *path, bbs_out
     bbs_ctx_progress(c, 0.1, "layout");
     bbsc_scene *scene = NULL;
     if ((st = bbs_scene_open(c->m, doc, (int)W, (int)H, &scene, err, sizeof err))) { snprintf(o->msg, sizeof o->msg, "%s", err); return o->status = st; }
-    size_t stride = (size_t)W * 4;
+    size_t stride = (size_t)W * 4;   /* W, H <= 8192 (validated): at most 256 MiB, no size_t overflow */
     uint8_t *px = (uint8_t *)malloc(stride * (size_t)H);
     if (!px) { bbsc_scene_free(scene); snprintf(o->msg, sizeof o->msg, "out of memory for a %lldx%lld frame", (long long)W, (long long)H); return o->status = BBF_E_INTERNAL; }
-    bbsc_stats stats;
+    bbsc_stats stats; bbsc_err re; memset(&re, 0, sizeof re);
     const volatile int *cf = c->progress && c->progress->cancel ? c->progress->cancel : &c->cancel_flag;
-    int rc = bbsc_scene_render(scene, at, px, stride, cf, &stats);
+    /* PH06-I02 (F6): the compositor polls the host flag, cancel_all and the deadline inside rasterisation/blur/compositing */
+    int rc = bbsc_scene_render_ex(scene, at, px, stride, cf, poll_ctx, c, &stats, &re);
     bbsc_scene_free(scene);
     if (rc == BBSC_CANCELLED || (st = bbs_ctx_stop(c))) { free(px); st = st ? st : bbs_ctx_stop(c); return o->status = st ? st : BBF_CANCELLED; }
-    if (rc) { free(px); snprintf(o->msg, sizeof o->msg, "compositor failed (%d)", rc); return o->status = BBF_E_INTERNAL; }
+    if (rc == BBSC_E_UNSUPPORTED) { free(px); snprintf(o->msg, sizeof o->msg, "%s", re.msg); return o->status = BBF_E_UNSUPPORTED; }
+    if (rc) { free(px); snprintf(o->msg, sizeof o->msg, "compositor failed (%d)%s%s", rc, re.msg[0] ? ": " : "", re.msg); return o->status = BBF_E_INTERNAL; }
     bbs_ctx_progress(c, 0.7, "encode");
     uint8_t *png = NULL; size_t plen = 0;
-    rc = bbsc_png_encode(px, (int)W, (int)H, stride, &png, &plen);
+    rc = bbsc_png_encode_ex(px, (int)W, (int)H, stride, &png, &plen, poll_ctx, c);
     free(px);
-    if (rc) { snprintf(o->msg, sizeof o->msg, "PNG encoding failed"); return o->status = BBF_E_INTERNAL; }
+    if (rc == BBSC_CANCELLED) { st = bbs_ctx_stop(c); return o->status = st ? st : BBF_CANCELLED; }
+    if (rc) { snprintf(o->msg, sizeof o->msg, "PNG encoding failed (%d)", rc); return o->status = BBF_E_INTERNAL; }
+    if ((st = bbs_ctx_stop(c))) { bbsc_free(png); return o->status = st; }
     char sha[65];
     st = bbs_write_verified(c, path, png, plen, sha, err, sizeof err);
     bbsc_free(png);

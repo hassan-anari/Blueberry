@@ -7,6 +7,7 @@
 #include "bbs_sha256.h"
 #include "compositor/bbsc.h"
 #include <ass/ass.h>
+#include <ctype.h>
 #include <math.h>
 #include <stdarg.h>
 #include <stdio.h>
@@ -63,11 +64,24 @@ static void outpath(const bbsub_env *e, const char *sub, const char *name, char 
 }
 static char *file_sha(const char *path, char hex[65], size_t *len) { size_t n = 0; char *b = bbsub_read(path, &n); if (!b) { hex[0] = 0; return NULL; } bb_sha256_hex(b, n, hex); if (len) *len = n; return b; }
 
+/* StyleRef of the module's built-in static template (explicit default style) */
+cJSON *bbsub_builtin_ref(void) {
+    const char *bj = bbsc_builtin_template_json(); char hex[65]; bb_sha256_hex(bj, strlen(bj), hex);
+    cJSON *r = cJSON_CreateObject();
+    cJSON_AddStringToObject(r, "template_id", BBSC_BUILTIN_TEMPLATE_ID); cJSON_AddStringToObject(r, "template_version", BBSC_BUILTIN_TEMPLATE_VERSION);
+    cJSON_AddStringToObject(r, "template_sha256", hex); cJSON_AddObjectToObject(r, "params");
+    return r;
+}
 /* base compose request (contract fixture input without its transcript) */
 static cJSON *base_compose_input(const bbsub_env *e) {
     char p[1100]; bbsub_join(p, sizeof p, e->contracts, "op-subtitle-compose-request.json");
     cJSON *r = bbsub_load_json(p); if (!r) return NULL;
-    cJSON *in = cJSON_DetachItemFromObjectCaseSensitive(r, "input"); cJSON_Delete(r); return in;
+    cJSON *in = cJSON_DetachItemFromObjectCaseSensitive(r, "input"); cJSON_Delete(r);
+    /* PH06-I02 (F3): the contract fixture pins bb.tpl.bold-pop@1.2.0, which no package installs; a pinned template that is
+     * not installed is now BBF_E_NOT_FOUND. Documents used for rendering select the explicit default style instead (the
+     * built-in static template by id/version/SHA-256), which renders exactly what the unresolved pin rendered before. */
+    if (in) cJSON_ReplaceItemInObjectCaseSensitive(in, "style_ref", bbsub_builtin_ref());
+    return in;
 }
 static cJSON *load_transcript(const bbsub_env *e, const char *name) {
     char f[300], p[1300]; snprintf(f, sizeof f, "transcript_%s.json", name); bbsub_join(p, sizeof p, e->fixtures, f); return bbsub_load_json(p);
@@ -309,6 +323,17 @@ static void t_contract(T *x) {
         cJSON *bad = bbsub_load_json(p); char *bs = bad ? bbsub_print(bad) : NULL;
         bbsub_res rb; int sb = bs ? bbsub_run(&x->h, bs, paths, np, NULL, &rb) : -1000;
         int ok = st == BBF_OK && status_is(r.json, "BBF_OK") && sb != BBF_OK && sb != -1000;
+        if (i == 1 && st != -1000) {
+            /* PH06-I02 (F3): the fixture pins bb.tpl.bold-pop@1.2.0, which is not installed: BBF_E_NOT_FOUND (it rendered the
+             * default style before). The same request with the built-in template pinned must render. */
+            int nf = st == BBF_E_NOT_FOUND && status_is(r.json, "BBF_E_NOT_FOUND");
+            cJSON *rq2 = cJSON_Duplicate(req, 1); cJSON *d2 = (cJSON *)G(G(rq2, "input"), "document");
+            cJSON_ReplaceItemInObjectCaseSensitive(d2, "style_ref", bbsub_builtin_ref());
+            char *s2 = bbsub_print(rq2); bbsub_res r2; int st2 = bbsub_run(&x->h, s2, paths, np, NULL, &r2);
+            ok = nf && st2 == BBF_OK && status_is(r2.json, "BBF_OK") && sb != BBF_OK && sb != -1000;
+            snprintf(r.err, sizeof r.err, "pinned-not-installed=%s, builtin=%d", nf ? "BBF_E_NOT_FOUND" : "WRONG", st2);
+            bbsub_res_free(&r2); free(s2); cJSON_Delete(rq2);
+        }
         /* compose: structure equals the accepted result fixture except the semantic fields (emphasis/highlight: IR-01) */
         char diff[256] = "";
         if (i == 0 && ok) {
@@ -894,13 +919,390 @@ static void t_lifecycle(T *x) {
     END;
 }
 
+/* ---------------------------------------------------------------- PH06-I02: targeted regression tests for QA findings F1-F8
+ * (independent QA PR #57, REVIEW.md §5). Each test reproduces the QA case that failed and checks the documented behaviour.
+ * Exported files are re-read with parsers written here (not the module's writers): SRT/VTT block parsers and libass for ASS. */
+static cJSON *rd_doc(const char *style_json, cJSON *sref, const char *cues_json, int mw, int mh) {
+    char media[256];
+    snprintf(media, sizeof media, "{\"asset_id\":\"7a8b9c0d-1e2f-4a7b-8c8d-9e0f1a2b3c4d\",\"asset_sha256\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\","
+                                  "\"width\":%d,\"height\":%d,\"frame_rate\":{\"num\":30,\"den\":1}}", mw, mh);
+    cJSON *d = cJSON_CreateObject();
+    cJSON_AddStringToObject(d, "schema", "blueberry.subtitle.v1");
+    cJSON_AddStringToObject(d, "document_id", "6b7c8d9e-0f1a-4b6c-8d7e-8f9a0b1c2d3e");
+    cJSON_AddStringToObject(d, "content_id", "9c8b7a6d-5e4f-4d3c-8b2a-1f0e9d8c7b6a");
+    cJSON_AddItemToObject(d, "transcript", cJSON_Parse("{\"transcript_id\":\"5a6b7c8d-9e0f-4a5b-9c6d-7e8f9a0b1c2d\",\"sha256\":\"a5a5545c25d7453bddb09455f305da942718db177a452275506e0f69512e53b7\"}"));
+    cJSON_AddItemToObject(d, "media", cJSON_Parse(media));
+    cJSON_AddStringToObject(d, "language", "fa");
+    cJSON_AddItemToObject(d, "style_ref", sref ? sref : bbsub_builtin_ref());
+    cJSON_AddItemToObject(d, "style", cJSON_Parse(style_json));
+    cJSON_AddItemToObject(d, "rules", cJSON_Parse("{\"max_chars_per_line\":30,\"max_lines\":2,\"min_cue_us\":800000,\"max_cps\":18}"));
+    cJSON_AddItemToObject(d, "cues", cJSON_Parse(cues_json));
+    return d;
+}
+/* one cue [0, 3 s) with the given words (texts), each 1/n of the cue; word hl gets highlight=true */
+static char *rd_cue(const char *const *words, int n, int hl, const char *extra) {
+    bbs_buf b = {0}; bbs_buf_puts(&b, "[{\"id\":\"c000001\",\"start_us\":0,\"end_us\":3000000,\"lines\":2,\"direction\":\"rtl\",\"words\":[");
+    for (int i = 0; i < n; i++) {
+        cJSON *t = cJSON_CreateString(words[i]); char *ts = cJSON_PrintUnformatted(t); cJSON_Delete(t);
+        bbs_buf_printf(&b, "%s{\"word_id\":\"w%06d\",\"text\":%s,\"start_us\":%lld,\"end_us\":%lld,\"emphasis\":0,\"highlight\":%s,\"origin\":\"asr\"}",
+                       i ? "," : "", i + 1, ts, (long long)(3000000LL * i / n), (long long)(3000000LL * (i + 1) / n), i == hl ? "true" : "false");
+        cJSON_free(ts);
+    }
+    bbs_buf_printf(&b, "]%s}]", extra ? extra : "");
+    return b.p;
+}
+static const char *RD_STYLE = "{\"font_family\":\"Vazirmatn\",\"font_size_px\":64,\"weight\":400,\"fill\":\"#ffffffff\",\"anchor\":\"bottom_center\","
+                              "\"safe_area\":{\"top\":0.06,\"bottom\":0.1,\"left\":0.06,\"right\":0.06}";
+static char *rd_style(const char *more) { bbs_buf b = {0}; bbs_buf_puts(&b, RD_STYLE); if (more && more[0]) { bbs_buf_puts(&b, ","); bbs_buf_puts(&b, more); } bbs_buf_puts(&b, "}"); return b.p; }
+static int rd_preview(T *x, const cJSON *doc, int64_t at, int W, int H, const char *name, char *path, size_t pcap, double *ms, char *msg, size_t mcap) {
+    outpath(x->e, "remediation", name, path, pcap); bbsub_remove(path);
+    char *rq = preview_req(doc, at, W, H, name); const char *pp[1] = {path}; bbsub_res r;
+    int st = bbsub_run(&x->h, rq, pp, 1, NULL, &r); if (ms) *ms = r.ms; if (msg) snprintf(msg, mcap, "%s", r.err);
+    bbsub_res_free(&r); free(rq); return st;
+}
+static int rd_export(T *x, const char *op, const cJSON *doc, const char *name, char *path, size_t pcap, char *msg, size_t mcap) {
+    outpath(x->e, "remediation", name, path, pcap); bbsub_remove(path);
+    char *rq = export_req(op, doc, name); const char *pp[1] = {path}; bbsub_res r;
+    int st = bbsub_run(&x->h, rq, pp, 1, NULL, &r); if (msg) snprintf(msg, mcap, "%s", r.err);
+    bbsub_res_free(&r); free(rq); return st;
+}
+static int rd_count_colour(const uint8_t *px, int w, int h, int R, int G_, int B, int tol) {
+    int n = 0;
+    for (size_t i = 0; i < (size_t)w * h * 4; i += 4) if (px[i + 3] > 160 && abs(px[i] - R) <= tol && abs(px[i + 1] - G_) <= tol && abs(px[i + 2] - B) <= tol) n++;
+    return n;
+}
+/* independent SRT block parser: blocks separated by blank lines (CRLF or LF); a cue = index line + timing line with "-->" */
+static int rd_srt_cues(const char *s, int *bad) {
+    int cues = 0; *bad = 0;
+    if (!strncmp(s, "\xEF\xBB\xBF", 3)) s += 3;
+    while (*s) {
+        while (*s == '\r' || *s == '\n') s++;
+        if (!*s) break;
+        const char *l[64]; int nl = 0;
+        while (*s && !(*s == '\n' || (*s == '\r' && s[1] == '\n'))) {   /* lines of the block until a blank line */
+            const char *a = s; while (*s && *s != '\n') s++;
+            const char *e = s; if (e > a && e[-1] == '\r') e--;
+            if (e == a) break;
+            int blank = 1; for (const char *q = a; q < e; q++) if (*q != ' ' && *q != '\t') blank = 0;
+            if (blank) break;
+            if (nl < 64) l[nl++] = a;
+            if (*s == '\n') s++;
+        }
+        if (nl >= 2 && strstr(l[1], "-->") && strstr(l[1], "-->") < strchr(l[1], '\n')) cues++; else (*bad)++;
+        for (int i = 2; i < nl; i++) { const char *nlp = strchr(l[i], '\n'); const char *arw = strstr(l[i], "-->"); if (arw && (!nlp || arw < nlp)) (*bad)++; }
+        if (*s == '\r') s++; if (*s == '\n') s++;
+    }
+    return cues;
+}
+/* independent WebVTT block parser (WebVTT §6.1 block structure): header, then blocks separated by blank lines; a block
+ * whose first or second line contains "-->" is a cue, "STYLE"/"NOTE" blocks are counted apart; a cue payload line
+ * containing "-->" would end the cue (counted as bad). Returns cues; *styles = STYLE blocks; family = first font-family. */
+static int rd_vtt_cues(const char *s, int *styles, int *bad, char *family, size_t fcap) {
+    int cues = 0; *styles = 0; *bad = 0; if (family) family[0] = 0;
+    if (strncmp(s, "WEBVTT", 6)) { *bad = 1; return 0; }
+    while (*s && *s != '\n') s++;
+    while (*s) {
+        while (*s == '\n') s++;
+        if (!*s) break;
+        const char *blk = s; int nl = 0, arrow_line = -1, payload_arrow = 0;
+        while (*s && *s != '\n') {
+            const char *a = s; while (*s && *s != '\n') s++;
+            char line[4096]; size_t n = (size_t)(s - a) < sizeof line - 1 ? (size_t)(s - a) : sizeof line - 1; memcpy(line, a, n); line[n] = 0;
+            if (strstr(line, "-->")) { if (arrow_line < 0 && nl <= 1) arrow_line = nl; else payload_arrow = 1; }
+            nl++;
+            if (*s == '\n') s++;
+        }
+        if (!strncmp(blk, "STYLE", 5)) {
+            (*styles)++;
+            if (family && !family[0]) {   /* CSS string after font-family:, hex escapes decoded */
+                const char *f = strstr(blk, "font-family:"); const char *end = s;
+                if (f && f < end) { f += 12; while (*f == ' ') f++;
+                    if (*f == '"') { f++; size_t k = 0;
+                        while (f < end && *f != '"' && k + 5 < fcap) {
+                            if (*f == '\\') { f++; unsigned cp = 0; int nd = 0; while (nd < 6 && isxdigit((unsigned char)*f)) { cp = cp * 16 + (unsigned)(isdigit((unsigned char)*f) ? *f - '0' : (tolower((unsigned char)*f) - 'a' + 10)); f++; nd++; }
+                                if (*f == ' ') f++;
+                                if (cp < 0x80) family[k++] = (char)cp; else if (cp < 0x800) { family[k++] = (char)(0xC0 | cp >> 6); family[k++] = (char)(0x80 | (cp & 63)); }
+                                else { family[k++] = (char)(0xE0 | cp >> 12); family[k++] = (char)(0x80 | ((cp >> 6) & 63)); family[k++] = (char)(0x80 | (cp & 63)); } }
+                            else family[k++] = *f++;
+                        }
+                        family[k] = 0; } } }
+        } else if (!strncmp(blk, "NOTE", 4)) { if (arrow_line >= 0) (*bad)++; }
+        else if (arrow_line >= 0) { cues++; if (payload_arrow) (*bad)++; }
+        else (*bad)++;
+    }
+    return cues;
+}
+static int rd_ass(const bbsub_env *e, const char *path, int *styles, char *font, size_t fcap) {
+    size_t n = 0; char *body = bbsub_read(path, &n); int ev = -1; *styles = -1; font[0] = 0;
+    ASS_Library *al = ass_library_init();
+    if (al && body) { ASS_Track *tk = ass_read_memory(al, body, n, NULL);
+        if (tk) { ev = tk->n_events; *styles = tk->n_styles; for (int i = 0; i < tk->n_styles; i++) if (tk->styles[i].Name && !strcmp(tk->styles[i].Name, "Default") && tk->styles[i].FontName) snprintf(font, fcap, "%s", tk->styles[i].FontName);
+            ass_free_track(tk); } }
+    if (al) ass_library_done(al);
+    free(body); (void)e;
+    return ev;
+}
+typedef struct rd_cancel { volatile int flag; int delay_ms; double set_at; } rd_cancel;
+static void rd_cancel_fn(void *p) { rd_cancel *c = (rd_cancel *)p; bbsub_sleep_ms(c->delay_ms); c->set_at = bbsub_now(); c->flag = 1; }
+
+static void t_remediation(T *x) {
+    bbsub_suite *S = x->S; const bbsub_env *e = x->e;
+    static const char *const W2[] = {"سلام", "دنیا"};
+    char *cues2 = rd_cue(W2, 2, 1, NULL), *sty = rd_style(NULL);
+    char path[1300], msg[512];
+    /* ---- F1: bounded rendering parameters (QA B01-B08) */
+    BEGIN("Q1a", "F1: extreme Style values are refused (BBF_E_UNSUPPORTED) quickly with no output; plausible values render");
+    static const struct { const char *name, *style; int W, H, mw, mh, want; } k[] = {
+        {"b01", "\"shadow\":{\"color\":\"#000000ff\",\"dx\":4,\"dy\":4,\"blur\":64}", 1080, 1920, 1080, 1920, BBF_OK},
+        {"b02", "\"shadow\":{\"color\":\"#000000ff\",\"dx\":4,\"dy\":4,\"blur\":2000}", 1080, 1920, 1080, 1920, BBF_E_UNSUPPORTED},
+        {"b03", "\"shadow\":{\"color\":\"#000000ff\",\"dx\":4,\"dy\":4,\"blur\":1000000}", 1080, 1920, 1080, 1920, BBF_E_UNSUPPORTED},
+        {"b04", "\"shadow\":{\"color\":\"#000000ff\",\"dx\":4,\"dy\":4,\"blur\":1e300}", 1080, 1920, 1080, 1920, BBF_E_UNSUPPORTED},
+        {"b05", "\"shadow\":{\"color\":\"#000000ff\",\"dx\":1e300,\"dy\":-1e300,\"blur\":0}", 1080, 1920, 1080, 1920, BBF_E_UNSUPPORTED},
+        {"b07", "\"font_size_px\":512,\"outline\":{\"color\":\"#000000ff\",\"width_px\":64}", 8192, 8192, 8192, 8192, BBF_OK},
+        {"b08", "\"font_size_px\":512", 1080, 1920, 1, 1, BBF_E_UNSUPPORTED},
+        {"b12", "\"font_size_px\":4,\"outline\":{\"color\":\"#000000ff\",\"width_px\":64}", 8192, 8192, 1080, 1920, BBF_E_UNSUPPORTED},
+    };
+    int ok = 1; char det[900] = ""; double worst = 0;
+    for (size_t i = 0; i < sizeof k / sizeof k[0]; i++) {
+        /* font_size_px given in the case replaces the base 64 (duplicate keys are refused by the module) */
+        char sty1[512]; snprintf(sty1, sizeof sty1, "%s", RD_STYLE);
+        if (strstr(k[i].style, "font_size_px")) { char *p = strstr(sty1, "\"font_size_px\":64,"); memmove(p, p + 18, strlen(p + 18) + 1); }
+        char *full = (char *)malloc(strlen(sty1) + strlen(k[i].style) + 4); sprintf(full, "%s,%s}", sty1, k[i].style);
+        cJSON *d = rd_doc(full, NULL, cues2, k[i].mw, k[i].mh); free(full);
+        char nm[64]; snprintf(nm, sizeof nm, "%s.png", k[i].name); double ms = 0;
+        int st = rd_preview(x, d, 1000000, k[i].W, k[i].H, nm, path, sizeof path, &ms, msg, sizeof msg);
+        int good = st == k[i].want && (st == BBF_OK) == (bbsub_exists(path) != 0);
+        if (ms > worst) worst = ms;
+        ok &= good; size_t l = strlen(det); snprintf(det + l, sizeof det - l, "%s=%d(%.0fms)%s ", k[i].name, st, ms, good ? "" : "!");
+        if (!good) { l = strlen(det); snprintf(det + l, sizeof det - l, "[%s] ", msg); }
+        cJSON_Delete(d);
+    }
+    REC(ok, "%sslowest %.0f ms", det, worst);
+    END;
+    BEGIN("Q1b", "F1: a 64-word x 200-letter cue renders every word completely (no fixed shaping buffer / 255-byte word truncation)");
+    mini m; memset(&m, 0, sizeof m); mini_style(&m, "Vazirmatn", 400, 40);
+    static char longw[64][1024]; char rtext[256 * 64] = "";
+    for (int i = 0; i < 64; i++) { longw[i][0] = 0; for (int j = 0; j < 200; j++) strcat(longw[i], "\xD8\xA8"); }   /* 200 x U+0628 */
+    bbsc_word ww[64]; for (int i = 0; i < 64; i++) { ww[i].text = longw[i]; ww[i].start_us = i * 1000; ww[i].end_us = i * 1000 + 999; ww[i].emphasis = 0; ww[i].highlight = 0; }
+    bbsc_cue cc; cc.start_us = 0; cc.end_us = 100000; cc.lines = 3; cc.dir = BBSC_DIR_RTL; cc.first_word = 0; cc.word_count = 64;
+    const char *fd[1] = {e->fonts};
+    bbsc_scene_desc dd; memset(&dd, 0, sizeof dd); dd.ref_w = 1080; dd.ref_h = 1920; dd.style = &m.st; dd.max_chars_per_line = 80; dd.cues = &cc; dd.ncues = 1; dd.words = ww; dd.nwords = 64;
+    dd.font_dirs = fd; dd.nfont_dirs = 1;
+    bbsc_scene *sc = NULL; bbsc_err er; int rc = bbsc_scene_new(&dd, 1080, 1920, &sc, &er), lay = -1, minglyphs = 1 << 30, words = 0;
+    if (!rc) { lay = bbsc_scene_layout(sc, NULL); unsigned g[1024];
+        for (int i = 0; i < 64; i++) { int n = bbsc_scene_word_glyphs(sc, i, g, NULL, 1024); if (n >= 0) { words++; if (n < minglyphs) minglyphs = n; } } }
+    (void)rtext;
+    REC(!rc && lay == BBSC_OK && words == 64 && minglyphs >= 200, "scene=%d layout=%d words=%d min glyphs per word=%d (200 letters each)", rc, lay, words, minglyphs);
+    bbsc_scene_free(sc);
+    END;
+    /* ---- F2: export integrity */
+    BEGIN("Q2a", "F2: font_family injection: ASS refuses ',' / control / '@' families; VTT escapes the CSS string; independent parsers see only the intended cues and styles");
+    static const char *const FAM_INJ = "Vazir,mat\n[Events]\nDialogue: 0,0:00:00.00,0:00:09.00,Default,,0,0,0,,INJECTED";
+    static const char *const FAM_CSS = "Vazir\", sans-serif; }\n\n00:00:00.000 --> 00:00:09.000\nINJECTED\n\nSTYLE\n::cue { color: red";
+    int ok2 = 1; char d2[900] = "";
+    for (int f = 0; f < 4; f++) {
+        const char *fam = f == 0 ? FAM_INJ : f == 1 ? FAM_CSS : f == 2 ? "@Vazirmatn" : "وزیرمتن Persian";
+        cJSON *fs = cJSON_CreateString(fam); char *fj = cJSON_PrintUnformatted(fs); cJSON_Delete(fs);
+        char *st = (char *)malloc(strlen(RD_STYLE) + strlen(fj) + 64); sprintf(st, "%s}", RD_STYLE);
+        cJSON *sj = cJSON_Parse(st); cJSON_ReplaceItemInObjectCaseSensitive(sj, "font_family", cJSON_CreateString(fam)); char *sjs = cJSON_PrintUnformatted(sj); cJSON_Delete(sj);
+        cJSON *d = rd_doc(sjs, NULL, cues2, 1080, 1920); free(st); free(fj); free(sjs);
+        char p[1300]; int sa = rd_export(x, "export_ass", d, f == 0 ? "inj0.ass" : f == 1 ? "inj1.ass" : f == 2 ? "inj2.ass" : "inj3.ass", p, sizeof p, msg, sizeof msg);
+        int want_ass = f == 3 ? BBF_OK : f == 1 ? BBF_E_UNSUPPORTED : BBF_E_UNSUPPORTED;   /* f1 contains ',' too */
+        int styles = -1; char font[512] = ""; int ev = sa == BBF_OK ? rd_ass(e, p, &styles, font, sizeof font) : -1;
+        int ga = sa == want_ass && (sa != BBF_OK || (ev == 1 && styles >= 1 && !strcmp(font, fam)));
+        int sv = rd_export(x, "export_vtt", d, f == 0 ? "inj0.vtt" : f == 1 ? "inj1.vtt" : f == 2 ? "inj2.vtt" : "inj3.vtt", p, sizeof p, msg, sizeof msg);
+        size_t n = 0; char *body = sv == BBF_OK ? bbsub_read(p, &n) : NULL; int vst = 0, vbad = 0; char vf[512] = "";
+        int vc = body ? rd_vtt_cues(body, &vst, &vbad, vf, sizeof vf) : -1; free(body);
+        int gv = sv == BBF_OK && vc == 1 && vst == 1 && vbad == 0 && !strcmp(vf, fam);
+        int ss = rd_export(x, "export_srt", d, "inj.srt", p, sizeof p, msg, sizeof msg);
+        body = ss == BBF_OK ? bbsub_read(p, &n) : NULL; int sbad = 0; int sc2 = body ? rd_srt_cues(body, &sbad) : -1; free(body);
+        int gs = ss == BBF_OK && sc2 == 1 && sbad == 0;
+        ok2 &= ga && gv && gs;
+        size_t l = strlen(d2); snprintf(d2 + l, sizeof d2 - l, "fam%d: ass=%d(ev=%d font-exact=%d) vtt=%d(cues=%d style=%d bad=%d family-exact=%d) srt=%d(cues=%d) | ", f, sa, ev, sa == BBF_OK ? !strcmp(font, fam) : -1,
+                 sv, vc, vst, vbad, !strcmp(vf, fam), ss, sc2);
+        cJSON_Delete(d);
+    }
+    REC(ok2, "%s", d2);
+    END;
+    BEGIN("Q2b", "F2: word text with line separators, '-->', blank-looking words and ASS/VTT markup cannot add cues or blocks (SRT/VTT/ASS re-parsed)");
+    static const char *const TXT[] = {"خط\n\n2\n00:00:05,000 --> 00:00:09,000\nINJECTED", "a\xE2\x80\xA8" "b", "-->", " ", "{\\an8}", "<c.hl>x</c>", "\x0b\x0c\xC2\x85", "سلام"};
+    char *cs = rd_cue(TXT, 8, -1, NULL);
+    cJSON *d = rd_doc("{\"font_family\":\"Vazirmatn\",\"font_size_px\":64,\"weight\":400,\"fill\":\"#ffffffff\",\"anchor\":\"bottom_center\",\"safe_area\":{\"top\":0.06,\"bottom\":0.1,\"left\":0.06,\"right\":0.06}}", NULL, cs, 1080, 1920);
+    cJSON_ReplaceItemInObjectCaseSensitive((cJSON *)G(d, "rules"), "max_chars_per_line", cJSON_CreateNumber(80));
+    char p[1300]; size_t n = 0;
+    int ss = rd_export(x, "export_srt", d, "txt.srt", p, sizeof p, msg, sizeof msg); char *body = ss == BBF_OK ? bbsub_read(p, &n) : NULL; int sbad = 0, sc2 = body ? rd_srt_cues(body, &sbad) : -1; free(body);
+    int sv = rd_export(x, "export_vtt", d, "txt.vtt", p, sizeof p, msg, sizeof msg); body = sv == BBF_OK ? bbsub_read(p, &n) : NULL; int vst = 0, vbad = 0, vc = body ? rd_vtt_cues(body, &vst, &vbad, NULL, 0) : -1; free(body);
+    int sa = rd_export(x, "export_ass", d, "txt.ass", p, sizeof p, msg, sizeof msg); int styles = -1; char font[256]; int ev = sa == BBF_OK ? rd_ass(e, p, &styles, font, sizeof font) : -1;
+    REC(ss == BBF_OK && sc2 == 1 && sbad == 0 && sv == BBF_OK && vc == 1 && vbad == 0 && sa == BBF_OK && ev == 1 && styles == 2,
+        "srt=%d cues=%d bad=%d vtt=%d cues=%d bad=%d ass=%d events=%d styles=%d (libass adds its own Default)", ss, sc2, sbad, sv, vc, vbad, sa, ev, styles);
+    cJSON_Delete(d); free(cs);
+    END;
+    /* ---- F3: pinned template identity */
+    BEGIN("Q3a", "F3: pinned template not installed / other version / other id -> BBF_E_NOT_FOUND; SHA mismatch -> BBF_E_VERIFY; built-in default style only by its exact pin");
+    char ksha[65] = "", ssha[65] = ""; free(read_template(e, "bb.karaoke", "1.0.0", ksha)); free(read_template(e, "community.sticker-tilt", "1.0.1", ssha));
+    const char *bj = bbsc_builtin_template_json(); char bsha[65]; bb_sha256_hex(bj, strlen(bj), bsha);
+    static const struct { const char *id, *ver; int sha; const char *params; int want; } pc[] = {
+        {"bb.karaoke", "1.0.0", 0, "{}", BBF_OK}, {"bb.karaoke", "1.0.1", 0, "{}", BBF_E_NOT_FOUND}, {"qa.no-such-template", "1.0.0", 0, "{}", BBF_E_NOT_FOUND},
+        {"community.sticker-tilt", "1.0.0", 1, "{}", BBF_E_NOT_FOUND}, {"community.sticker-tilt", "1.0.1", 1, "{}", BBF_OK}, {"bb.karaoke", "1.0.0", 3, "{}", BBF_E_VERIFY},
+        {BBSC_BUILTIN_TEMPLATE_ID, "1.0.0", 2, "{}", BBF_OK}, {BBSC_BUILTIN_TEMPLATE_ID, "1.0.0", 3, "{}", BBF_E_VERIFY},
+        {BBSC_BUILTIN_TEMPLATE_ID, "2.0.0", 2, "{}", BBF_E_NOT_FOUND}, {BBSC_BUILTIN_TEMPLATE_ID, "1.0.0", 2, "{\"accent\":\"#ff0000\"}", BBF_E_ARG},
+        {"bb.tpl.bold-pop", "1.2.0", 3, "{}", BBF_E_NOT_FOUND},
+    };
+    int ok3 = 1; char d3[900] = "";
+    for (size_t i = 0; i < sizeof pc / sizeof pc[0]; i++) {
+        cJSON *r = cJSON_CreateObject(); cJSON_AddStringToObject(r, "template_id", pc[i].id); cJSON_AddStringToObject(r, "template_version", pc[i].ver);
+        cJSON_AddStringToObject(r, "template_sha256", pc[i].sha == 0 ? ksha : pc[i].sha == 1 ? ssha : pc[i].sha == 2 ? bsha : "1111111111111111111111111111111111111111111111111111111111111111");
+        cJSON_AddItemToObject(r, "params", cJSON_Parse(pc[i].params));
+        cJSON *dc = rd_doc(sty, r, cues2, 1080, 1920); char nm[64]; snprintf(nm, sizeof nm, "p%02d.png", (int)i);
+        int st = rd_preview(x, dc, 1500000, 1080, 1920, nm, path, sizeof path, NULL, msg, sizeof msg);
+        int good = st == pc[i].want && (st == BBF_OK) == (bbsub_exists(path) != 0); ok3 &= good;
+        size_t l = strlen(d3); snprintf(d3 + l, sizeof d3 - l, "%s@%s=%d%s ", pc[i].id, pc[i].ver, st, good ? "" : "!");
+        cJSON_Delete(dc);
+    }
+    REC(ok3, "%s", d3);
+    END;
+    BEGIN("Q3b", "F3: built-in default style renders exactly the frame the unresolved pin rendered before (golden static frames unchanged; see V02)");
+    cJSON *dA = rd_doc(sty, NULL, cues2, 1080, 1920); char pA[1300], hA[65], hB[65];
+    int sA = rd_preview(x, dA, 1500000, 1080, 1920, "builtin_a.png", pA, sizeof pA, NULL, msg, sizeof msg); free(file_sha(pA, hA, NULL));
+    int sB = rd_preview(x, dA, 1500000, 1080, 1920, "builtin_b.png", path, sizeof path, NULL, msg, sizeof msg); free(file_sha(path, hB, NULL));
+    REC(sA == BBF_OK && sB == BBF_OK && !strcmp(hA, hB), "builtin=%d repeat=%d identical=%d sha=%.16s (V02 compares the golden static frames)", sA, sB, !strcmp(hA, hB), hA);
+    cJSON_Delete(dA);
+    END;
+    /* ---- F4: validation consistency */
+    BEGIN("Q4a", "F4: cue with words [] refused by every operation; non-null style_override refused by every export and by render_preview; null accepted");
+    char *cE = rd_cue(W2, 0, -1, NULL); char *cO = rd_cue(W2, 2, -1, ",\"style_override\":{}"); char *cN = rd_cue(W2, 2, -1, ",\"style_override\":null");
+    cJSON *dE = rd_doc(sty, NULL, cE, 1080, 1920), *dO = rd_doc(sty, NULL, cO, 1080, 1920), *dN = rd_doc(sty, NULL, cN, 1080, 1920);
+    static const char *const ops[] = {"export_srt", "export_vtt", "export_ass"}; static const char *const ext[] = {"e.srt", "e.vtt", "e.ass"};
+    int r_e = rd_preview(x, dE, 1000000, 1080, 1920, "empty.png", path, sizeof path, NULL, msg, sizeof msg), r_o = rd_preview(x, dO, 1000000, 1080, 1920, "ovr.png", path, sizeof path, NULL, msg, sizeof msg);
+    int r_n = rd_preview(x, dN, 1000000, 1080, 1920, "null.png", path, sizeof path, NULL, msg, sizeof msg);
+    int ok4 = r_e == BBF_E_ARG && r_o == BBF_E_UNSUPPORTED && r_n == BBF_OK; char d4[400]; snprintf(d4, sizeof d4, "render empty=%d override=%d null=%d;", r_e, r_o, r_n);
+    for (int i = 0; i < 3; i++) {
+        int a = rd_export(x, ops[i], dE, ext[i], path, sizeof path, msg, sizeof msg), b = rd_export(x, ops[i], dO, ext[i], path, sizeof path, msg, sizeof msg);
+        int c = rd_export(x, ops[i], dN, ext[i], path, sizeof path, msg, sizeof msg);
+        ok4 &= a == BBF_E_ARG && b == BBF_E_UNSUPPORTED && c == BBF_OK;
+        size_t l = strlen(d4); snprintf(d4 + l, sizeof d4 - l, " %s empty=%d override=%d null=%d", ops[i], a, b, c);
+    }
+    REC(ok4, "%s", d4);
+    cJSON_Delete(dE); cJSON_Delete(dO); cJSON_Delete(dN); free(cE); free(cO); free(cN);
+    END;
+    /* ---- F5: temporal bounds */
+    BEGIN("Q5a", "F5: compose with rules.min_cue_us = 2^53-1 -> BBF_E_UNSUPPORTED (not BBF_E_INTERNAL); words and timings untouched when it succeeds");
+    cJSON *in = base_compose_input(e); set_transcript(in, load_transcript(e, "synthetic_creator_fa"));
+    cJSON_ReplaceItemInObjectCaseSensitive((cJSON *)G(in, "rules"), "min_cue_us", cJSON_CreateNumber(9007199254740991.0));
+    char *rq = bbsub_envelope("compose", cJSON_Duplicate(in, 1), 0); bbsub_res r; int s5 = bbsub_run(&x->h, rq, NULL, 0, NULL, &r);
+    int ok5 = s5 == BBF_E_UNSUPPORTED && status_is(r.json, "BBF_E_UNSUPPORTED"); char m5[200]; snprintf(m5, sizeof m5, "%.150s", r.err); bbsub_res_free(&r); free(rq);
+    cJSON *in2 = base_compose_input(e); set_transcript(in2, load_transcript(e, "synthetic_creator_fa"));
+    cJSON_ReplaceItemInObjectCaseSensitive((cJSON *)G(in2, "rules"), "min_cue_us", cJSON_CreateNumber(1000000000000.0));
+    rq = bbsub_envelope("compose", cJSON_Duplicate(in2, 1), 0); int s5b = bbsub_run(&x->h, rq, NULL, 0, NULL, &r); cJSON *doc5 = s5b == BBF_OK ? result_output(r.json) : NULL; bbsub_res_free(&r); free(rq);
+    char why[200] = ""; int kept = doc5 && words_preserved(G(in2, "transcript"), doc5, why, sizeof why);
+    REC(ok5 && s5b == BBF_OK && kept, "min_cue_us=2^53-1 -> %d (%s); min_cue_us=1e12 -> %d words preserved=%d %s", s5, m5, s5b, kept, why);
+    cJSON_Delete(doc5); cJSON_Delete(in); cJSON_Delete(in2);
+    END;
+    /* ---- F6: cancellation / deadline inside one expensive render (QA N09b/N09c heavy 4096x4096 preview) */
+    BEGIN("Q6a", "F6: cancel flag and deadline observed inside a single 4096x4096 render: BBF_CANCELLED / BBF_E_TIMEOUT within the contract's 250 ms, no output, no temp file");
+    static const char *const HW[] = {"این", "یک", "پیش‌نمایش", "سنگین", "برای", "آزمون", "لغو", "است", "و", "چند", "خط", "دارد"};
+    char *hc = rd_cue(HW, 12, -1, NULL);
+    cJSON *dh = rd_doc("{\"font_family\":\"Vazirmatn\",\"font_size_px\":200,\"weight\":400,\"fill\":\"#ffffffff\",\"anchor\":\"bottom_center\",\"outline\":{\"color\":\"#000000ff\",\"width_px\":24},"
+                       "\"shadow\":{\"color\":\"#000000c0\",\"dx\":10,\"dy\":10,\"blur\":40},\"safe_area\":{\"top\":0.06,\"bottom\":0.1,\"left\":0.06,\"right\":0.06}}", NULL, hc, 1080, 1920);
+    cJSON_ReplaceItemInObjectCaseSensitive((cJSON *)G(dh, "cues")->child, "lines", cJSON_CreateNumber(3));
+    cJSON_ReplaceItemInObjectCaseSensitive((cJSON *)G(dh, "rules"), "max_chars_per_line", cJSON_CreateNumber(20));
+    cJSON_ReplaceItemInObjectCaseSensitive((cJSON *)G(dh, "rules"), "max_lines", cJSON_CreateNumber(3));
+    char hp[1300]; double full_ms = 0; int sf = rd_preview(x, dh, 1500000, 4096, 4096, "heavy.png", hp, sizeof hp, &full_ms, msg, sizeof msg);
+    double lat[3] = {-1, -1, -1}; int stc[3] = {0, 0, 0}, file_left = 0;
+    for (int i = 0; i < 3; i++) {   /* cancel at 25 %, 50 %, 75 % of the uncancelled time */
+        rd_cancel cn; cn.flag = 0; cn.delay_ms = (int)(full_ms * (i + 1) / 4); cn.set_at = 0;
+        bbf_progress pr; memset(&pr, 0, sizeof pr); pr.cancel = &cn.flag;
+        outpath(e, "remediation", "heavy_c.png", hp, sizeof hp); bbsub_remove(hp);
+        char *rq6 = preview_req(dh, 1500000, 4096, 4096, "heavy_c.png"); const char *pp[1] = {hp}; bbsub_res r6;
+        bbsub_thread *th = bbsub_thread_start(rd_cancel_fn, &cn);
+        stc[i] = bbsub_run(&x->h, rq6, pp, 1, &pr, &r6); double end = bbsub_now();
+        bbsub_thread_join(th);
+        lat[i] = cn.set_at > 0 && stc[i] == BBF_CANCELLED ? (end - cn.set_at) * 1000 : -1;
+        file_left += bbsub_exists(hp) != 0; bbsub_res_free(&r6); free(rq6);
+    }
+    char names[16][256]; int tmp_left = bbsub_list_files(e->out, "heavy_c.png.bbs-", names, 16);
+    char *rqd = NULL; double dms = 0; int sd = 0; { cJSON *in6 = cJSON_CreateObject(); (void)in6; cJSON_Delete(in6); }
+    { outpath(e, "remediation", "heavy_d.png", hp, sizeof hp); bbsub_remove(hp);
+      cJSON *inp = cJSON_Parse("{}"); cJSON_Delete(inp);
+      char *base = preview_req(dh, 1500000, 4096, 4096, "heavy_d.png"); cJSON *env = cJSON_Parse(base); free(base);
+      cJSON_ReplaceItemInObjectCaseSensitive(env, "deadline_ms", cJSON_CreateNumber(50)); rqd = bbsub_print(env); cJSON_Delete(env);
+      const char *pp[1] = {hp}; bbsub_res rd; sd = bbsub_run(&x->h, rqd, pp, 1, NULL, &rd); dms = rd.ms; file_left += bbsub_exists(hp) != 0; bbsub_res_free(&rd); free(rqd); }
+    double mx = 0; int okc = 1; for (int i = 0; i < 3; i++) { okc &= stc[i] == BBF_CANCELLED && lat[i] >= 0 && lat[i] <= 250; if (lat[i] > mx) mx = lat[i]; }
+    cJSON_AddNumberToObject(S->metrics, "cancel_latency_heavy_max_ms", mx); cJSON_AddNumberToObject(S->metrics, "deadline50_heavy_return_ms", dms);
+    REC(sf == BBF_OK && okc && sd == BBF_E_TIMEOUT && dms <= 50 + 250 && file_left == 0 && tmp_left == 0,
+        "uncancelled %.0f ms; cancel at 25/50/75%%: %d/%d/%d, returned %.1f/%.1f/%.1f ms after the flag; deadline_ms=50 -> %d after %.1f ms (overshoot %.1f ms); files left=%d temp=%d",
+        full_ms, stc[0], stc[1], stc[2], lat[0], lat[1], lat[2], sd, dms, dms - 50, file_left, tmp_left);
+    cJSON_Delete(dh); free(hc);
+    END;
+    /* ---- F7: top_center safe area from the actual ink (QA T_wrap_*_top_center) */
+    BEGIN("Q7a", "F7: top_center ink (dots, harakat, tanwin) stays inside the safe area in portrait and landscape; bottom/center anchors inside too");
+    static const char *const TW[] = {"کِتابِ", "پُژوهشگاه‌چی", "واقعاً", "سؤال", "إنَّ", "آیا", "می‌خواهم", "بخوانیم؟"};
+    char *tc = rd_cue(TW, 8, -1, NULL); int ok7 = 1; char d7[700] = "";
+    for (int o = 0; o < 2; o++) for (int a = 0; a < 3; a++) {
+        int W = o ? 1920 : 1080, H = o ? 1080 : 1920; const char *an = a == 0 ? "top_center" : a == 1 ? "center" : "bottom_center";
+        char s7[400]; snprintf(s7, sizeof s7, "{\"font_family\":\"Vazirmatn\",\"font_size_px\":72,\"weight\":400,\"fill\":\"#ffffffff\",\"anchor\":\"%s\",\"safe_area\":{\"top\":0.1,\"bottom\":0.12,\"left\":0.08,\"right\":0.08}}", an);
+        cJSON *d7d = rd_doc(s7, NULL, tc, W, H); cJSON_ReplaceItemInObjectCaseSensitive((cJSON *)G(d7d, "rules"), "max_chars_per_line", cJSON_CreateNumber(22));
+        char nm[64]; snprintf(nm, sizeof nm, "ink_%dx%d_%s.png", W, H, an);
+        int st = rd_preview(x, d7d, 1500000, W, H, nm, path, sizeof path, NULL, msg, sizeof msg); int w = 0, h = 0; uint8_t *px = st == BBF_OK ? png_decode(path, &w, &h) : NULL;
+        bbox b = {0, 0, -1, -1, 0}; if (px) { b.x0 = w; b.y0 = h; for (int y = 0; y < h; y++) for (int xx = 0; xx < w; xx++) if (px[((size_t)y * w + xx) * 4 + 3] > 0) { b.n++; if (xx < b.x0) b.x0 = xx; if (xx > b.x1) b.x1 = xx; if (y < b.y0) b.y0 = y; if (y > b.y1) b.y1 = y; } }
+        int sy0 = (int)(0.1 * H), sy1 = (int)(H - 0.12 * H);
+        int good = px && b.n > 0 && b.y0 >= sy0 && b.y1 < sy1; ok7 &= good;
+        size_t l = strlen(d7); snprintf(d7 + l, sizeof d7 - l, "%dx%d %s ink y %d..%d safe %d..%d%s; ", W, H, an, b.y0, b.y1, sy0, sy1, good ? "" : " OUT");
+        free(px); cJSON_Delete(d7d);
+    }
+    REC(ok7, "%s", d7);
+    free(tc);
+    END;
+    /* ---- F8: Style vs template precedence */
+    BEGIN("Q8a", "F8: absent = template, null = off (with coherent foreground), value = override: background (word pill), highlight, outline");
+    char asha[65] = "", wsha[65] = "", osha[65] = ""; free(read_template(e, "bb.animated-pill", "1.0.0", asha)); free(read_template(e, "bb.word-pop", "1.0.0", wsha));
+    free(read_template(e, "bb.outline", "1.0.0", osha));
+    static const char *const W3[] = {"سلام", "دنیا", "خوب"};
+    char *c3 = rd_cue(W3, 3, 1, NULL);   /* word 1 highlighted, active at 1.5 s */
+    struct { const char *tid, *sha, *more, *name; } v[] = {
+        {"bb.animated-pill", asha, "", "pill_absent"}, {"bb.animated-pill", asha, "\"background\":\"#ff00ffff\",\"outline\":{\"color\":\"#00ff00ff\",\"width_px\":6}", "pill_value"},
+        {"bb.animated-pill", asha, "\"background\":null", "pill_null"},
+        {"bb.word-pop", wsha, "", "wp_absent"}, {"bb.word-pop", wsha, "\"highlight\":\"#ffff00ff\"", "wp_value"}, {"bb.word-pop", wsha, "\"highlight\":null", "wp_null"},
+        {"bb.outline", osha, "\"outline\":null", "ol_null"}, {"bb.outline", osha, "\"outline\":{\"color\":\"#00ff00ff\",\"width_px\":6}", "ol_value"},
+    };
+    int cnt[8][4]; int ok8 = 1;
+    for (int i = 0; i < 8; i++) {
+        cJSON *rf = cJSON_CreateObject(); cJSON_AddStringToObject(rf, "template_id", v[i].tid); cJSON_AddStringToObject(rf, "template_version", "1.0.0");
+        cJSON_AddStringToObject(rf, "template_sha256", v[i].sha); cJSON_AddObjectToObject(rf, "params");
+        char *st8 = rd_style(v[i].more); cJSON *d8 = rd_doc(st8, rf, c3, 1080, 1920); free(st8);
+        cJSON_ReplaceItemInObjectCaseSensitive((cJSON *)G(d8, "style"), "font_size_px", cJSON_CreateNumber(80));
+        char nm[64]; snprintf(nm, sizeof nm, "%s.png", v[i].name);
+        int st = rd_preview(x, d8, 1500000, 1080, 1920, nm, path, sizeof path, NULL, msg, sizeof msg); int w = 0, h = 0; uint8_t *px = st == BBF_OK ? png_decode(path, &w, &h) : NULL;
+        cnt[i][0] = px ? rd_count_colour(px, w, h, 0xF5, 0x9E, 0x0B, 24) : -1;   /* template important-word pill */
+        cnt[i][1] = px ? rd_count_colour(px, w, h, 255, 0, 255, 24) : -1;         /* Style background */
+        cnt[i][2] = px ? rd_count_colour(px, w, h, 0x11, 0x11, 0x11, 10) : -1;    /* pill-paired dark active text */
+        cnt[i][3] = px ? (i < 3 ? rd_count_colour(px, w, h, 0, 255, 0, 40) : i < 6 ? rd_count_colour(px, w, h, 0x7C, 0xF5, 0xFF, 24) + 0 * rd_count_colour(px, w, h, 255, 255, 0, 24)
+                                : rd_count_colour(px, w, h, 0, 255, 0, 40)) : -1;
+        if (i == 4 && px) cnt[i][3] = rd_count_colour(px, w, h, 255, 255, 0, 24);
+        free(px); cJSON_Delete(d8);
+    }
+    /* expectations */
+    ok8 &= cnt[0][0] > 0;                                    /* absent: template pill */
+    ok8 &= cnt[1][1] > 0 && cnt[1][0] == 0 && cnt[1][3] > 0; /* value: Style background replaces both pill colours; outline value drawn */
+    ok8 &= cnt[2][0] == 0 && cnt[2][1] == 0 && cnt[2][2] == 0; /* null: no pill and no dark pill text on nothing */
+    ok8 &= cnt[3][3] > 0;                                    /* word-pop absent: template highlight colour */
+    ok8 &= cnt[4][3] > 0;                                    /* value: Style highlight colour */
+    ok8 &= cnt[5][3] == 0;                                   /* null: no template highlight colour */
+    ok8 &= cnt[6][3] == 0 && cnt[7][3] > 0;                  /* outline null: none; value: Style outline */
+    REC(ok8, "pill absent tpl=%d | value magenta=%d tpl=%d green=%d | null tpl=%d magenta=%d dark-text=%d | word-pop hl absent=%d value(yellow)=%d null=%d | outline null green=%d value green=%d",
+        cnt[0][0], cnt[1][1], cnt[1][0], cnt[1][3], cnt[2][0], cnt[2][1], cnt[2][2], cnt[3][3], cnt[4][3], cnt[5][3], cnt[6][3], cnt[7][3]);
+    free(c3);
+    END;
+    free(sty); free(cues2);
+}
+
 int bbsub_selftest(const bbsub_env *e) {
     bbsub_suite s; memset(&s, 0, sizeof s); s.tests = cJSON_CreateArray(); s.metrics = cJSON_CreateObject(); s.frames = cJSON_CreateObject();
     bbsub_mkdir(e->out);
     T x; memset(&x, 0, sizeof x); x.e = e; x.S = &s;
     t_abi(&x);
     if (x.loaded) {
-        t_contract(&x); t_compose(&x); t_preview(&x); t_interchange(&x); t_compositor(&x); t_templates(&x);
+        t_contract(&x); t_compose(&x); t_preview(&x); t_interchange(&x); t_compositor(&x); t_templates(&x); t_remediation(&x);
         bbsub_timing(e, &s);
         bbsub_visual(e, &s);
         t_lifecycle(&x);

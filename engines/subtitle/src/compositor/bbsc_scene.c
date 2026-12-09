@@ -30,6 +30,8 @@ static const char k_static_template[] =
     "\"typography\":{\"size\":0.05,\"line_height\":1.3,\"word_gap\":0.28,\"digits\":\"keep\"},"
     "\"layout\":{\"mode\":\"phrase\",\"align\":\"center\",\"x\":0.5,\"y\":0.8,\"max_width\":0.9,\"max_lines\":3,\"max_chars\":42}}";
 
+const char *bbsc_builtin_template_json(void) { return k_static_template; }
+
 static void seterr(bbsc_err *e, int code, const char *fmt, const char *a) {
     if (!e) return;
     e->code = code;
@@ -52,7 +54,23 @@ static int family_ok(const char *f) {
 static int apply_style(bbsi_tpl *t, const bbsc_scene_desc *d, int W, int H, bbsc_err *e) {
     const bbsc_style *st = d->style;
     float scale = fminf((float)W / (float)d->ref_w, (float)H / (float)d->ref_h);
-    float em = st->font_size_px * scale; if (em < 1) em = 1;
+    float em = st->font_size_px * scale;
+    /* PH06-I02 engine limits (F1): checked on the scaled values before anything is converted or allocated; refused, never
+     * clamped. A word's own size (emphasis/highlight scaling from a template) keeps the renderer's 6..600 px ceiling; the
+     * effect radii of every frame are checked again at draw time (bbsc_render.c effect_px). */
+    { char m[200];
+      if (!(em <= BBSC_MAX_EM_PX)) { snprintf(m, sizeof m, "Style.font_size_px scaled to this output is %.0f px; the engine limit is %d px", (double)em, BBSC_MAX_EM_PX);
+          seterr(e, BBSC_E_UNSUPPORTED, "%s", m); return -1; }
+      if (st->has_outline > 0 && !(st->outline_px * scale <= BBSC_MAX_EFFECT_PX)) { snprintf(m, sizeof m, "Style.outline.width_px scaled to this output is %.0f px; the engine limit is %d px",
+          (double)(st->outline_px * scale), BBSC_MAX_EFFECT_PX); seterr(e, BBSC_E_UNSUPPORTED, "%s", m); return -1; }
+      if (st->has_shadow > 0) {
+          double br = (double)st->shadow_blur * scale * 0.5, ox = fabs((double)st->shadow_dx * scale), oy = fabs((double)st->shadow_dy * scale);
+          if (!(br <= BBSC_MAX_EFFECT_PX)) { snprintf(m, sizeof m, "Style.shadow.blur gives a blur radius of %.3g px at this output size; the engine limit is %d px", br, BBSC_MAX_EFFECT_PX);
+              seterr(e, BBSC_E_UNSUPPORTED, "%s", m); return -1; }
+          if (!(ox <= BBSC_MAX_OFFSET_PX) || !(oy <= BBSC_MAX_OFFSET_PX)) { snprintf(m, sizeof m, "Style.shadow offset of %.3g px at this output size exceeds the engine limit %d px",
+              ox > oy || oy != oy ? ox : oy, BBSC_MAX_OFFSET_PX); seterr(e, BBSC_E_UNSUPPORTED, "%s", m); return -1; }
+      } }
+    if (em < 1) em = 1;
     t->size = em / (float)H;
     /* font chain: Style family at its weight, then the shipped Persian and Latin families at the same weight */
     if (!family_ok(st->font_family)) { seterr(e, BBSC_E_ARG, "font_family '%s' is not a plain family name", st->font_family); return -1; }
@@ -69,20 +87,37 @@ static int apply_style(bbsi_tpl *t, const bbsc_scene_desc *d, int W, int H, bbsc
         char f[200]; snprintf(f, sizeof f, "%s-%s.ttf", fams[i], weight_name(st->weight));
         if (font_in_dirs(d, f)) snprintf(t->fonts[t->nfonts++], 128, "%s", f);
     }
-    /* typography and colours: the resolved Style wins over the template */
+    /* typography and colours: the resolved Style wins over the template.
+     * PH06-I02 (F8): optional members follow one rule (IR-02, COMPOSITOR_INTERFACE §4): absent = the template's value,
+     * null = the effect is off everywhere (base style and every state overlay), value = overrides the template's value.
+     *   outline    <-> stroke (base; null also clears state stroke colour/width overrides)
+     *   shadow     <-> drop shadow (base; null also clears state shadow overrides)
+     *   highlight  <-> colour of words with CueWord.highlight (template states.highlight: fill/gradient, and its stroke and
+     *                  glow colour when null); the active-word state is template animation and stays the template's
+     *   background <-> phrase box / line box / word pill. A value replaces every background colour the template uses
+     *                  (word pill: normal and important-word pill); null removes it, together with the foreground the
+     *                  template pairs with its word pill (active-state fill and stroke width), so the active word falls
+     *                  back to the Style fill and outline instead of e.g. dark text on nothing. */
+    word_style *ov[7] = {&t->st_upcoming, &t->st_active, &t->st_past, &t->st_highlight, &t->st_price, &t->st_question, NULL};
     t->base.fill = col(st->fill); t->base.gradient = 0;
     if (st->has_outline > 0 && st->outline_px > 0) { t->base.stroke = col(st->outline); t->base.stroke_w = st->outline_px / st->font_size_px; }
-    else if (st->has_outline) { t->base.stroke.a = 0; t->base.stroke_w = 0; }   /* explicit null or width 0: no outline */
+    else if (st->has_outline) {   /* explicit null or width 0: no outline in any state */
+        t->base.stroke.a = 0; t->base.stroke_w = 0;
+        for (int i = 0; ov[i]; i++) ov[i]->set_mask &= ~(WS_STROKE | WS_STROKEW);
+    }
     if (st->has_shadow > 0) { t->base.shadow = col(st->shadow); t->base.shadow_dx = st->shadow_dx / st->font_size_px;
         t->base.shadow_dy = st->shadow_dy / st->font_size_px; t->base.shadow_blur = st->shadow_blur / st->font_size_px; }
-    else if (st->has_shadow < 0) t->base.shadow.a = 0;
+    else if (st->has_shadow < 0) { t->base.shadow.a = 0; for (int i = 0; ov[i]; i++) ov[i]->set_mask &= ~WS_SHADOW; }
     if (st->has_highlight > 0) { t->st_highlight.fill = col(st->highlight); t->st_highlight.set_mask |= WS_FILL; t->st_highlight.set_mask &= ~WS_FILL2; }
-    else if (st->has_highlight < 0) t->st_highlight.set_mask &= ~(WS_FILL | WS_FILL2);
+    else if (st->has_highlight < 0) t->st_highlight.set_mask &= ~(WS_FILL | WS_FILL2 | WS_STROKE | WS_GLOW);
     if (st->has_background > 0) {
         if (t->bg.kind == BG_NONE) { t->bg.kind = BG_LINE_BOX; t->bg.pad_x = 0.3f; t->bg.pad_y = 0.12f; t->bg.radius = 0.18f; }
         t->bg.color = col(st->background);
-        if (t->bg.kind != BG_WORD_PILL) t->bg.active_color = t->bg.color;
-    } else if (st->has_background < 0) t->bg.kind = BG_NONE;
+        t->bg.active_color = t->bg.color;   /* was kept for word pills: the important-word pill stayed the template colour */
+    } else if (st->has_background < 0) {
+        if (t->bg.kind == BG_WORD_PILL) t->st_active.set_mask &= ~(WS_FILL | WS_FILL2 | WS_STROKEW);
+        t->bg.kind = BG_NONE;
+    }
     t->safe_t = st->safe_top; t->safe_b = st->safe_bottom; t->safe_l = st->safe_left; t->safe_r = st->safe_right;
     t->x = 0.5f;
     t->max_chars = d->max_chars_per_line;
@@ -149,10 +184,18 @@ int bbsc_scene_new(const bbsc_scene_desc *d, int W, int H, bbsc_scene **out, bbs
 }
 
 int bbsc_scene_render(bbsc_scene *s, int64_t t_us, uint8_t *bgra, size_t stride, const volatile int *cancel, bbsc_stats *st) {
-    if (!s || !bgra || stride < (size_t)s->w * 4) return BBSC_E_ARG;
+    return bbsc_scene_render_ex(s, t_us, bgra, stride, cancel, NULL, NULL, st, NULL);
+}
+int bbsc_scene_render_ex(bbsc_scene *s, int64_t t_us, uint8_t *bgra, size_t stride, const volatile int *cancel, bbsc_poll_fn poll, void *pctx,
+                         bbsc_stats *st, bbsc_err *err) {
+    if (!s || !bgra || stride < (size_t)s->w * 4 || stride > 0x7FFFFFFF) return BBSC_E_ARG;
     bbsi_frame f; f.w = s->w; f.h = s->h; f.stride = (int)stride; f.px = bgra;
     bbsi_render_stats rs; memset(&rs, 0, sizeof rs);
-    int rc = bbsi_render_frame(s->r, t_us, &f, cancel, &rs);
+    int rc = bbsi_render_frame_ex(s->r, t_us, &f, cancel, poll, pctx, &rs);
+    if (rc == BBSI_ELIMIT || rc == BBSI_ENOMEM) {
+        seterr(err, rc == BBSI_ELIMIT ? BBSC_E_UNSUPPORTED : BBSC_E_NOMEM, "%s", bbsi_render_error(s->r));
+        return rc == BBSI_ELIMIT ? BBSC_E_UNSUPPORTED : BBSC_E_NOMEM;
+    }
     if (st) { st->words_drawn = rs.words_drawn; st->glyphs = rs.glyphs; st->lines = rs.lines; st->cues_shaped = rs.phrases_shaped;
               st->missing_glyphs = rs.missing_glyphs; st->font_fallbacks = rs.font_fallbacks; }
     return rc == BBSI_ECANCEL ? BBSC_CANCELLED : rc ? BBSC_E_ARG : BBSC_OK;

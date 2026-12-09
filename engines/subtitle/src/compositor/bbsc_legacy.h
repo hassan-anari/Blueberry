@@ -18,7 +18,7 @@
 
 typedef struct bbsi_err { int code; char msg[512]; } bbsi_err;
 enum { BBSI_OK = 0, BBSI_EINVAL = 1, BBSI_EIO = 2, BBSI_ESCHEMA = 3, BBSI_ECAP = 4, BBSI_EMISSING = 5, BBSI_EINTEGRITY = 6,
-       BBSI_ECANCEL = 7, BBSI_ELIMIT = 8 };
+       BBSI_ECANCEL = 7, BBSI_ELIMIT = 8, BBSI_ENOMEM = 9 };
 void bbsi_seterr(bbsi_err *e, int code, const char *fmt, ...);
 
 /* lexical classes (bbsc_text.c); used by the renderer only for the digit-shaping exception next to Latin tokens */
@@ -88,6 +88,12 @@ int bbsi_render_add_font_dir(bbsi_renderer *r, const char *dir);
 int bbsi_render_prepare(bbsi_renderer *r, const bbsi_doc *d, const bbsi_tpl *t, int w, int h, bbsi_err *e);
 /* cancel: polled between cues; returns BBSI_ECANCEL when set */
 int bbsi_render_frame(bbsi_renderer *r, int64_t t_us, bbsi_frame *dst, const volatile int *cancel, bbsi_render_stats *st);
+/* PH06-I02: bounded polling inside the expensive loops (rasterisation, blur, compositing rows). poll() returning non-zero
+ * stops the frame (BBSI_ECANCEL). A frame that exceeds an engine limit or fails an allocation returns BBSI_ELIMIT /
+ * BBSI_ENOMEM with a message (bbsi_render_error). The renderer stays reusable after any of these. */
+int bbsi_render_frame_ex(bbsi_renderer *r, int64_t t_us, bbsi_frame *dst, const volatile int *cancel, int (*poll)(void *), void *poll_ctx,
+                         bbsi_render_stats *st);
+const char *bbsi_render_error(const bbsi_renderer *r);
 int bbsi_render_word_count(const bbsi_renderer *r);
 int bbsi_render_word_info(const bbsi_renderer *r, int i, int *doc_index, float *x, float *y, float *w, float *h, int *line, int *phrase,
                           int *rtl, int *glyphs, int *runs);

@@ -19,6 +19,7 @@ static double num(const cJSON *o, const char *k) { return get(o, k)->valuedouble
 static int hexv(char c) { return c >= '0' && c <= '9' ? c - '0' : c - 'a' + 10; }
 static unsigned byte_at(const char *col, int i) { return (unsigned)(hexv(col[1 + 2 * i]) * 16 + hexv(col[2 + 2 * i])); }
 
+static int blank_line(const char *s);
 typedef struct tcue { int64_t s, e; } tcue;
 /* integer unit times (unit = 1000 us for ms, 10000 us for cs), strictly positive and non-overlapping */
 static void unit_times(const cJSON *cues, int64_t unit, tcue *out) {
@@ -61,29 +62,79 @@ static void cue_lines(const cJSON *cue, int max_chars, int highlight_mode, const
             esc(&b, get(w, "text")->valuestring);
             if (hl) bbs_buf_puts(&b, hl_close);
         }
+        if (b.p && blank_line(b.p)) { bbs_buf nb = {0}; bbs_buf_puts(&nb, "\xE2\x80\x8B"); bbs_buf_puts(&nb, b.p); bbs_buf_free(&b); b = nb; }
         ls->line[L] = b.p ? b.p : xstrdup("");
     }
     free(tx); free(lo);
 }
 static void line_set_free(line_set *ls) { for (int i = 0; i < ls->n; i++) free(ls->line[i]); ls->n = 0; }
 
-static void esc_plain(bbs_buf *b, const char *s) {   /* SRT: text verbatim except CR/LF (a word never contains them) */
-    for (; *s; s++) { if (*s == '\r' || *s == '\n') bbs_buf_put(b, " ", 1); else bbs_buf_put(b, s, 1); }
+/* PH06-I02 (F2): length in bytes of a line-structure control at s, else 0: C0 controls except TAB (CR, LF, VT, FF, ...),
+ * DEL, C1 controls (U+0080..U+009F, incl. NEL), LINE SEPARATOR / PARAGRAPH SEPARATOR (U+2028/U+2029). Input is valid
+ * UTF-8 (request validation). Such characters are written as a space in cue text (a documented loss): they could end a
+ * cue, a block or a line in a player. */
+static int ctl_len(const char *s) {
+    unsigned char c = (unsigned char)s[0];
+    if ((c < 0x20 && c != '\t') || c == 0x7F) return 1;
+    if (c == 0xC2 && (unsigned char)s[1] >= 0x80 && (unsigned char)s[1] <= 0x9F) return 2;
+    if (c == 0xE2 && (unsigned char)s[1] == 0x80 && ((unsigned char)s[2] == 0xA8 || (unsigned char)s[2] == 0xA9)) return 3;
+    return 0;
 }
-static void esc_vtt(bbs_buf *b, const char *s) {
+static void esc_plain(bbs_buf *b, const char *s) {   /* SRT: text verbatim except line-structure controls */
+    int k;
+    for (; *s; s++) {
+        if ((k = ctl_len(s))) { bbs_buf_put(b, " ", 1); s += k - 1; }
+        /* "-->" marks a timing line for lenient SRT readers: written as "--" U+2060 WORD JOINER ">" (invisible) */
+        else if (s[0] == '-' && s[1] == '-' && s[2] == '>') { bbs_buf_puts(b, "--\xE2\x81\xA0>"); s += 2; }
+        else bbs_buf_put(b, s, 1);
+    }
+}
+static void esc_vtt(bbs_buf *b, const char *s) {   /* "&", "<", ">" as character references, so "-->" and tags cannot occur */
+    int k;
     for (; *s; s++) {
         if (*s == '&') bbs_buf_puts(b, "&amp;"); else if (*s == '<') bbs_buf_puts(b, "&lt;"); else if (*s == '>') bbs_buf_puts(b, "&gt;");
-        else if (*s == '\r' || *s == '\n') bbs_buf_put(b, " ", 1); else bbs_buf_put(b, s, 1);
+        else if ((k = ctl_len(s))) { bbs_buf_put(b, " ", 1); s += k - 1; } else bbs_buf_put(b, s, 1);
     }
 }
 static void esc_ass(bbs_buf *b, const char *s) {
     /* "{" "}" would open/close override blocks and "\" escapes; they are written as fullwidth brackets / backslash
      * followed by WORD JOINER (U+2060) so they display instead of being interpreted (documented loss) */
+    int k;
     for (; *s; s++) {
         if (*s == '{') bbs_buf_puts(b, "\xEF\xBD\x9B"); else if (*s == '}') bbs_buf_puts(b, "\xEF\xBD\x9D");
         else if (*s == '\\') bbs_buf_puts(b, "\\\xE2\x81\xA0");
-        else if (*s == '\r' || *s == '\n') bbs_buf_put(b, " ", 1); else bbs_buf_put(b, s, 1);
+        else if ((k = ctl_len(s))) { bbs_buf_put(b, " ", 1); s += k - 1; } else bbs_buf_put(b, s, 1);
     }
+}
+/* a text line made only of spaces/tabs would read as the blank line that ends an SRT/VTT block: prefix U+200B */
+static int blank_line(const char *s) { for (; *s; s++) if (*s != ' ' && *s != '\t') return 0; return 1; }
+/* WebVTT STYLE block: the family is a CSS string; every character that could end the string, the declaration, the block
+ * ("-->", a blank line) or that is a control is written as a CSS hex escape ("\22 " for a quote), so the family keeps its
+ * exact value for a CSS parser (Persian and other non-ASCII names are written as UTF-8 unchanged). */
+static void css_string(bbs_buf *b, const char *s) {
+    bbs_buf_puts(b, "\"");
+    for (; *s; s++) {
+        unsigned char c = (unsigned char)*s; int k = ctl_len(s);
+        if (k == 2 || k == 3) {   /* C1 / U+2028 / U+2029: escape the code point */
+            unsigned cp = k == 2 ? (unsigned char)s[1] : 0x2000u | ((unsigned char)s[2] & 0x3F);
+            bbs_buf_printf(b, "\\%x ", cp); s += k - 1;
+        } else if (c < 0x20 || c == 0x7F || c == '"' || c == '\\' || c == '<' || c == '>' || c == '&' || c == '{' || c == '}' || c == ';')
+            bbs_buf_printf(b, "\\%x ", c);
+        else bbs_buf_put(b, s, 1);
+    }
+    bbs_buf_puts(b, "\"");
+}
+/* ASS Style lines have no escaping: a family is written verbatim only when it cannot change the line's fields, else the
+ * export is refused (BBF_E_UNSUPPORTED). Refused: "," (field separator), controls (line breaks), a leading "@" (vertical
+ * font in VSFilter/libass) and leading/trailing spaces (trimmed by parsers). Persian and other names are kept as UTF-8. */
+static const char *ass_family_problem(const char *f) {
+    if (f[0] == '@') return "starts with '@' (ASS vertical-font prefix)";
+    if (f[0] == ' ' || f[0] == '\t' || (f[0] && (f[strlen(f) - 1] == ' ' || f[strlen(f) - 1] == '\t'))) return "has leading or trailing whitespace (trimmed by ASS parsers)";
+    for (const char *s = f; *s; s++) {
+        if (*s == ',') return "contains ',' (the ASS field separator)";
+        if (ctl_len(s) || *s == '\t') return "contains a control or line-separator character";
+    }
+    return NULL;
 }
 static void ts(bbs_buf *b, int64_t units, int per_sec, char frac_sep, int hour_digits) {
     int64_t secs = units / per_sec, frac = units % per_sec;
@@ -115,7 +166,8 @@ static void write_vtt(const cJSON *doc, bbs_buf *b) {
     bbs_buf_puts(b, "WEBVTT\n\nNOTE generated by Blueberry subtitle@1 (" BBS_MODULE_ID " " BBS_VERSION "); word timing as cue timestamps, "
                     "template animation not represented\n\nSTYLE\n::cue {\n  color: ");
     css_rgba(b, get(st, "fill")->valuestring);
-    bbs_buf_printf(b, ";\n  font-family: \"%s\", sans-serif;\n  font-weight: %d;\n", get(st, "font_family")->valuestring, (int)num(st, "weight"));
+    bbs_buf_puts(b, ";\n  font-family: "); css_string(b, get(st, "font_family")->valuestring);
+    bbs_buf_printf(b, ", sans-serif;\n  font-weight: %d;\n", (int)num(st, "weight"));
     if ((x = get(st, "background")) && !cJSON_IsNull(x)) { bbs_buf_puts(b, "  background-color: "); css_rgba(b, x->valuestring); bbs_buf_puts(b, ";\n"); }
     if ((x = get(st, "outline")) && !cJSON_IsNull(x) && num(x, "width_px") > 0) {
         bbs_buf_printf(b, "  text-shadow: 0 0 %.0fpx ", num(x, "width_px")); css_rgba(b, get(x, "color")->valuestring); bbs_buf_puts(b, ";\n"); }
@@ -147,6 +199,7 @@ static void write_vtt(const cJSON *doc, bbs_buf *b) {
                 int fd = bbs_text_dir(tx[k]);
                 if (!strcmp(dir, "rtl") && fd == 0) bbs_buf_puts(b, "\xE2\x80\x8F"); else if (!strcmp(dir, "ltr") && fd == 1) bbs_buf_puts(b, "\xE2\x80\x8E");
             } else bbs_buf_puts(b, " ");
+            if (blank_line(tx[k])) bbs_buf_puts(b, "\xE2\x80\x8B");   /* a word of spaces must not make a blank line */
             int64_t wms = (int64_t)num(w, "start_us") / 1000;
             if (k > 0 && wms > last_ts && wms < t[i].e) { bbs_buf_puts(b, "<"); ts(b, wms, 1000, '.', 2); bbs_buf_puts(b, ">"); last_ts = wms; }
             int hl = cJSON_IsTrue(get(w, "highlight"));
@@ -227,9 +280,14 @@ int bbs_op_export(bbs_ctx *c, const char *op, const cJSON *in, const char *path,
     if (V.bad) goto bad;
     if (bbs_validate_document(doc, err, sizeof err)) goto bad;
     const cJSON *cue;
-    if (!strcmp(op, "export_ass")) cJSON_ArrayForEach(cue, get(doc, "cues")) {
+    /* PH06-I02 (F4): a non-null style_override is refused by every export (was export_ass only), as by render_preview */
+    cJSON_ArrayForEach(cue, get(doc, "cues")) {
         const cJSON *so = get(cue, "style_override");
         if (so && !cJSON_IsNull(so)) { snprintf(o->msg, sizeof o->msg, "cue %s: style_override is not supported (no contract-defined override keys)", get(cue, "id")->valuestring); return o->status = BBF_E_UNSUPPORTED; }
+    }
+    if (!strcmp(op, "export_ass")) {   /* PH06-I02 (F2) */
+        const char *why = ass_family_problem(get(get(doc, "style"), "font_family")->valuestring);
+        if (why) { snprintf(o->msg, sizeof o->msg, "style.font_family %s: not representable in an ASS Style line", why); return o->status = BBF_E_UNSUPPORTED; }
     }
     int st = bbs_output_path_check(path, ext, err, sizeof err);
     if (st) { snprintf(o->msg, sizeof o->msg, "output path refused: %s", err); return o->status = st; }

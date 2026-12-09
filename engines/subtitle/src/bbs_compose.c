@@ -145,6 +145,16 @@ int bbs_op_compose(bbs_ctx *c, const cJSON *in, bbs_out *o) {
         if (k + 1 < ncue && e > w[cstart[k + 1]].s) e = w[cstart[k + 1]].s;
         if (e < last_end) e = last_end;
         if (e <= s) e = s + 1;   /* only reachable when min_cue_us = 0 and the cue's words have zero duration; next cue starts later */
+        /* PH06-I02 (F5): s <= 2^53-1 and min_cue_us <= 2^53-1, so s + min_cue_us cannot overflow int64 but can pass the
+         * contract's media-time maximum when nothing clips it (last cue). That is a predictable input limit, reported as
+         * BBF_E_UNSUPPORTED (no clamping: the rule end >= start + min_cue_us would silently not hold) instead of failing the
+         * self-check with BBF_E_INTERNAL. Transcript words and their timings are untouched either way. */
+        if (e > BBS_MAX_US) {
+            cJSON_Delete(doc); free(w); free(cstart);
+            snprintf(o->msg, sizeof o->msg, "cue c%06d would end at %.0f us (start + rules.min_cue_us / reading time), beyond the maximum media time %lld us",
+                     k + 1, (double)e, (long long)BBS_MAX_US);
+            return o->status = BBF_E_UNSUPPORTED;
+        }
         if (k + 1 < ncue && e > w[cstart[k + 1]].s) { /* defensive: cannot happen (next cue starts after s, see must_join) */
             cJSON_Delete(doc); free(w); free(cstart); snprintf(o->msg, sizeof o->msg, "internal: overlapping cue"); return o->status = BBF_E_INTERNAL; }
         char id[16]; snprintf(id, sizeof id, "c%06d", k + 1);

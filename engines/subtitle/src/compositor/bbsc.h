@@ -15,13 +15,32 @@
  * Threading: a bbsc_scene is single-threaded (one caller at a time); distinct scenes are independent (each owns its
  * FreeType library and HarfBuzz fonts) and may render concurrently on different threads.
  * Memory: everything a scene allocates is released by bbsc_scene_free(); no global state, no caches outside a scene.
- * Cancellation: bbsc_scene_render polls *cancel between cues and returns BBSC_CANCELLED. */
+ * Cancellation: bbsc_scene_render polls *cancel between cues and returns BBSC_CANCELLED; bbsc_scene_render_ex (PH06-I02) also
+ * polls *cancel and a caller poll function at bounded intervals inside rasterisation, blur and compositing.
+ *
+ * Engine limits (PH06-I02, F1): every accepted value has a bounded cost. Values beyond these limits are refused with
+ * BBSC_E_UNSUPPORTED and a message; they are never clamped silently:
+ *   BBSC_MAX_EM_PX       the Style font size after scaling to the output (font_size_px * scale)
+ *   BBSC_MAX_EFFECT_PX   any effect radius in output pixels: outline (stroke), shadow blur, glow, entrance blur
+ *   BBSC_MAX_OFFSET_PX   the Style shadow offset (|dx|, |dy|) in output pixels
+ *   BBSC_MAX_COVERAGE    pixels of one word's intermediate coverage bitmap (glyph, stroke or blurred) */
 #ifndef BBSC_H
 #define BBSC_H
 #include <stddef.h>
 #include <stdint.h>
 
 #define BBSC_INTERFACE_VERSION 1
+#define BBSC_MAX_EM_PX 600
+#define BBSC_MAX_EFFECT_PX 256
+#define BBSC_MAX_OFFSET_PX 16384
+#define BBSC_MAX_COVERAGE (64 * 1024 * 1024)
+
+/* Built-in static template (no animation, phrase layout, centred lines): the explicit "default style" a document selects
+ * with StyleRef {template_id BBSC_BUILTIN_TEMPLATE_ID, template_version BBSC_BUILTIN_TEMPLATE_VERSION, template_sha256 =
+ * SHA-256 of bbsc_builtin_template_json() bytes, params {}}. It is part of the module, never a package. */
+#define BBSC_BUILTIN_TEMPLATE_ID "bb.static-builtin"
+#define BBSC_BUILTIN_TEMPLATE_VERSION "1.0.0"
+const char *bbsc_builtin_template_json(void);
 
 enum { BBSC_OK = 0, BBSC_E_ARG = 1, BBSC_E_FONT = 2, BBSC_E_TEMPLATE = 3, BBSC_E_UNSUPPORTED = 4, BBSC_E_NOMEM = 5,
        BBSC_CANCELLED = 6 };
@@ -74,6 +93,11 @@ typedef struct bbsc_stats { int words_drawn, glyphs, lines, cues_shaped, missing
 int bbsc_scene_new(const bbsc_scene_desc *desc, int out_w, int out_h, bbsc_scene **out, bbsc_err *err);
 /* draws the frame at media time t_us into bgra (stride >= 4*out_w bytes, cleared to transparent first) */
 int bbsc_scene_render(bbsc_scene *s, int64_t t_us, uint8_t *bgra, size_t stride, const volatile int *cancel, bbsc_stats *st);
+/* as bbsc_scene_render, plus poll(poll_ctx) called at bounded intervals inside the expensive loops (non-zero = stop ->
+ * BBSC_CANCELLED); limit violations -> BBSC_E_UNSUPPORTED, allocation failure -> BBSC_E_NOMEM, message in err */
+typedef int (*bbsc_poll_fn)(void *ctx);
+int bbsc_scene_render_ex(bbsc_scene *s, int64_t t_us, uint8_t *bgra, size_t stride, const volatile int *cancel, bbsc_poll_fn poll,
+                         void *poll_ctx, bbsc_stats *st, bbsc_err *err);
 /* index of the cue visible at t_us, or -1 (cue visibility is [start_us, end_us)) */
 int bbsc_scene_active_cue(const bbsc_scene *s, int64_t t_us);
 void bbsc_scene_free(bbsc_scene *s);
@@ -90,5 +114,7 @@ const char *bbsc_renderer_version(void);
 
 /* PNG encoding of a premultiplied BGRA frame (un-premultiplied RGBA8, zlib level 6, no ancillary chunks: deterministic) */
 int bbsc_png_encode(const uint8_t *bgra, int w, int h, size_t stride, uint8_t **out, size_t *out_len);
+/* streaming encoder (same bytes as bbsc_png_encode); poll(poll_ctx) between row batches, non-zero -> BBSC_CANCELLED */
+int bbsc_png_encode_ex(const uint8_t *bgra, int w, int h, size_t stride, uint8_t **out, size_t *out_len, bbsc_poll_fn poll, void *poll_ctx);
 void bbsc_free(void *p);
 #endif

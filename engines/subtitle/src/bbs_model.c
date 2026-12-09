@@ -249,6 +249,8 @@ int bbs_validate_document(const cJSON *d, char *err, size_t cap) {
         const cJSON *ws = bbs_v_get(v, x, path, "words", BJ_ARR);
         if (V.bad) break;
         if (cJSON_GetArraySize(ws) > 64) { bbs_v_fail(v, path, "more than 64 words"); break; }
+        /* PH06-I02 (F4): Cue.words minItems 1 (subtitle.v1.json); this validator is shared by every operation */
+        if (cJSON_GetArraySize(ws) < 1) { bbs_v_fail(v, path, "words must contain at least 1 word"); break; }
         if (e <= s) { bbs_v_fail(v, path, "cue has no duration"); break; }
         if (s < prev_end) { bbs_v_fail(v, path, "cue overlaps the previous cue"); break; }
         prev_end = e;

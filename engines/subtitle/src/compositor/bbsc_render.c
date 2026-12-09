@@ -14,6 +14,7 @@
  * FriBidi paragraph levels + L2 reordering at word granularity, FreeType rasterisation and stroking, CPU compositing.
  * One pure function of (document, template, size, time) => premultiplied RGBA overlay. Preview and export call the same code. */
 #include "bbsc_tpl.h"
+#include "bbsc.h"
 #include <ft2build.h>
 #include FT_FREETYPE_H
 #include FT_GLYPH_H
@@ -42,7 +43,7 @@ typedef struct wsprite {
     float w, h;
     int highlight, price, question;
     int64_t ws, we, act_end;
-    char text[256];
+    char text[1024];   /* PH06-I02: was 256 bytes, which truncated words of more than ~127 Persian letters (contract: 200 characters) */
 } wsprite;
 typedef struct phrase_t { int first, last; int64_t start, end, vis_start, vis_end; float x0, y0, x1, y1; int question; int nlines;
     int max_lines, dir, rtl, shaped; } phrase_t;
@@ -54,7 +55,35 @@ struct bbsi_renderer {
     const bbsi_tpl *t; const bbsi_doc *d; int W, H; float em;
     wsprite *ws; int nws; phrase_t *ph; int nph;
     int missing, fallbacks, shaped;
+    /* PH06-I02: stop/limit state of the frame being drawn (F1, F6) */
+    const volatile int *cancel; int (*poll)(void *); void *poll_ctx; unsigned tick;
+    int stop;            /* 0 running, BBSI_ECANCEL, BBSI_ELIMIT, BBSI_ENOMEM */
+    char err[200];
 };
+
+/* bounded polling: the host cancel flag on every call, the caller's poll (cancel_all epoch + deadline clock) every 8th call.
+ * Callers invoke it per glyph, per blur/compositing row and per word, so the work between two polls is bounded by one
+ * row of at most BBSC_MAX_COVERAGE / height pixels or one glyph. */
+static int should_stop(bbsi_renderer *r) {
+    if (r->stop) return 1;
+    if (r->cancel && *r->cancel) { r->stop = BBSI_ECANCEL; return 1; }
+    if (r->poll && (r->tick++ & 7) == 0 && r->poll(r->poll_ctx)) { r->stop = BBSI_ECANCEL; return 1; }
+    return 0;
+}
+static int fail(bbsi_renderer *r, int code, const char *fmt, double v) {
+    if (!r->stop) { r->stop = code; snprintf(r->err, sizeof r->err, fmt, v); }
+    return -1;
+}
+/* effect radius in output pixels, checked before any conversion to int (F1: non-finite or huge values never reach lroundf) */
+static int effect_px(bbsi_renderer *r, float v, const char *what, int *out) {   /* float: same rounding as before (golden frames) */
+    if (!(v >= 0) || v > BBSC_MAX_EFFECT_PX + 0.49f) {
+        char fmt[160]; snprintf(fmt, sizeof fmt, "%s radius %%.0f px at this output size exceeds the engine limit %d px", what, BBSC_MAX_EFFECT_PX);
+        return fail(r, BBSI_ELIMIT, fmt, v != v ? -1.0 : (double)v);
+    }
+    *out = (int)lroundf(v);
+    return 0;
+}
+const char *bbsi_render_error(const bbsi_renderer *r) { return r && r->err[0] ? r->err : ""; }
 
 /* ------------------------------------------------------------------ fonts */
 static int load_face(bbsi_renderer *r, const char *file, const char *pkg_dir) {
@@ -121,6 +150,9 @@ static void shape_run(bbsi_renderer *r, run_t *ru, const uint32_t *cp, int n, in
     ru->face = fi; ru->rtl = rtl; ru->nglyphs = (int)ng;
     ru->gid = (unsigned *)malloc(sizeof(unsigned) * (ng + 1)); ru->cl = (unsigned *)malloc(sizeof(unsigned) * (ng + 1));
     ru->x = (int *)malloc(sizeof(int) * (ng + 1)); ru->y = (int *)malloc(sizeof(int) * (ng + 1));
+    if (!ru->gid || !ru->cl || !ru->x || !ru->y) {   /* PH06-I02: allocation failure reported, never dereferenced */
+        free(ru->gid); free(ru->cl); free(ru->x); free(ru->y); ru->gid = ru->cl = NULL; ru->x = ru->y = NULL; ru->nglyphs = 0; ru->adv = 0;
+        hb_buffer_destroy(b); fail(r, BBSI_ENOMEM, "out of memory shaping %.0f glyphs", (double)ng); return; }
     int pen = 0;
     for (unsigned i = 0; i < ng; i++) {
         ru->gid[i] = gi[i].codepoint; ru->cl[i] = gi[i].cluster; ru->x[i] = pen + gp[i].x_offset; ru->y[i] = gp[i].y_offset; pen += gp[i].x_advance;
@@ -131,7 +163,16 @@ static void shape_run(bbsi_renderer *r, run_t *ru, const uint32_t *cp, int n, in
 }
 
 /* ------------------------------------------------------------------ rasterisation */
-static void cov_alloc(cov_t *c, int w, int h, int ox, int oy) { c->w = w; c->h = h; c->ox = ox; c->oy = oy; c->a = (uint8_t *)calloc((size_t)(w * h + 1), 1); }
+/* checked: dimensions positive, product within BBSC_MAX_COVERAGE (size_t arithmetic), allocation failure reported */
+static int cov_alloc(bbsi_renderer *r, cov_t *c, int64_t w, int64_t h, int ox, int oy) {
+    c->a = NULL; c->w = 0; c->h = 0; c->ox = ox; c->oy = oy;
+    if (w < 1 || h < 1 || w > BBSC_MAX_COVERAGE || h > BBSC_MAX_COVERAGE || w * h > BBSC_MAX_COVERAGE)
+        return fail(r, BBSI_ELIMIT, "intermediate glyph bitmap of %.0f pixels exceeds the engine limit (BBSC_MAX_COVERAGE)", (double)w * (double)h);
+    c->a = (uint8_t *)calloc((size_t)(w * h) + 1, 1);
+    if (!c->a) return fail(r, BBSI_ENOMEM, "out of memory for a %.0f-pixel glyph bitmap", (double)w * (double)h);
+    c->w = (int)w; c->h = (int)h;
+    return 0;
+}
 static void blit_max(cov_t *c, const FT_Bitmap *bm, int left, int top) {
     for (int y = 0; y < (int)bm->rows; y++) {
         int dy = top + y; if (dy < 0 || dy >= c->h) continue;
@@ -143,16 +184,17 @@ static void blit_max(cov_t *c, const FT_Bitmap *bm, int left, int top) {
     }
 }
 /* render all runs of a word; stroke_px > 0 renders the outline border (outside + inside) */
-static void raster_word(bbsi_renderer *r, wsprite *s, int px, int stroke_px, cov_t *out) {
+static int raster_word(bbsi_renderer *r, wsprite *s, int px, int stroke_px, cov_t *out) {
     int margin = stroke_px + 2;
-    int W = s->adv_px + 2 * margin + 4, H = s->asc_px + s->desc_px + 2 * margin + 4;
-    cov_alloc(out, W, H, margin + 2, margin + 2 + s->asc_px);
+    int64_t W = (int64_t)s->adv_px + 2 * (int64_t)margin + 4, H = (int64_t)s->asc_px + s->desc_px + 2 * (int64_t)margin + 4;
+    if (cov_alloc(r, out, W, H, margin + 2, margin + 2 + s->asc_px)) return -1;
     FT_Stroker st = NULL;
     if (stroke_px > 0) { FT_Stroker_New(r->ft, &st); FT_Stroker_Set(st, stroke_px * 64, FT_STROKER_LINECAP_ROUND, FT_STROKER_LINEJOIN_ROUND, 0); }
     int pen = 0;
     for (int k = 0; k < s->nruns; k++) {
         run_t *ru = &s->runs[k]; face_size(r, ru->face, px); FT_Face f = r->faces[ru->face].face;
         for (int g = 0; g < ru->nglyphs; g++) {
+            if (should_stop(r)) { if (st) FT_Stroker_Done(st); free(out->a); out->a = NULL; return -1; }
             if (FT_Load_Glyph(f, ru->gid[g], FT_LOAD_NO_BITMAP | FT_LOAD_NO_HINTING)) continue;
             FT_Glyph gl; if (FT_Get_Glyph(f->glyph, &gl)) continue;
             if (st) FT_Glyph_Stroke(&gl, st, 1);
@@ -166,32 +208,60 @@ static void raster_word(bbsi_renderer *r, wsprite *s, int px, int stroke_px, cov
         pen += ru->adv;
     }
     if (st) FT_Stroker_Done(st);
+    return 0;
 }
+/* cached stroke coverage; NULL when stopped or over a limit (a partial bitmap is never cached) */
 static const cov_t *stroke_cov(bbsi_renderer *r, wsprite *s, int spx) {
     for (int k = 0; k < s->nstroke; k++) if (s->stroke_px[k] == spx) return &s->stroke[k];
-    int slot = s->nstroke < 3 ? s->nstroke++ : 2;
-    if (slot == 2 && s->stroke[2].a) free(s->stroke[2].a);
-    raster_word(r, s, (int)lroundf(s->size_px), spx, &s->stroke[slot]); s->stroke_px[slot] = spx;
+    int slot = s->nstroke < 3 ? s->nstroke : 2;
+    if (slot == 2 && s->stroke[2].a) { free(s->stroke[2].a); s->stroke[2].a = NULL; }
+    if (raster_word(r, s, (int)lroundf(s->size_px), spx, &s->stroke[slot])) { s->stroke[slot].a = NULL; if (slot == 2 && s->nstroke == 3) s->nstroke = 2; return NULL; }
+    if (slot == s->nstroke) s->nstroke++;
+    s->stroke_px[slot] = spx;
     return &s->stroke[slot];
 }
-static void box_blur(const cov_t *in, cov_t *out, int rad) {
-    int W = in->w + 2 * rad, H = in->h + 2 * rad;
-    cov_alloc(out, W, H, in->ox + rad, in->oy + rad);
-    if (rad <= 0) { for (int y = 0; y < in->h; y++) memcpy(out->a + y * W, in->a + y * in->w, (size_t)in->w); return; }
-    uint16_t *tmp = (uint16_t *)calloc((size_t)(W * H), sizeof(uint16_t));
-    for (int y = 0; y < in->h; y++) { /* horizontal: output column xo is centred on input column xo - rad */
-        const uint8_t *row = in->a + y * in->w;
+/* box blur, separable, radius rad. PH06-I02 (F1): running-sum implementation (O(1) per pixel instead of O(rad)) that
+ * produces exactly the same integer results as the transferred O(rad) loops (same window, same sums, same truncating
+ * division); checked sizes and allocations; poll per row. Returns 0, or -1 with r->stop set. */
+static int box_blur(bbsi_renderer *r, const cov_t *in, cov_t *out, int rad) {
+    out->a = NULL;
+    if (rad < 0 || rad > BBSC_MAX_EFFECT_PX) return fail(r, BBSI_ELIMIT, "blur radius %.0f px exceeds the engine limit", (double)rad);
+    int64_t W64 = (int64_t)in->w + 2 * (int64_t)rad, H64 = (int64_t)in->h + 2 * (int64_t)rad;
+    if (cov_alloc(r, out, W64, H64, in->ox + rad, in->oy + rad)) return -1;
+    int W = (int)W64, H = (int)H64;
+    if (rad <= 0) { for (int y = 0; y < in->h; y++) memcpy(out->a + (size_t)y * W, in->a + (size_t)y * in->w, (size_t)in->w); return 0; }
+    uint16_t *tmp = (uint16_t *)calloc((size_t)W * (size_t)H, sizeof(uint16_t));
+    if (!tmp) { free(out->a); out->a = NULL; return fail(r, BBSI_ENOMEM, "out of memory for a %.0f-pixel blur buffer", (double)W * (double)H); }
+    const int div = 2 * rad + 1;
+    for (int y = 0; y < in->h; y++) {   /* horizontal: output column xo sums input columns xo-2rad .. xo */
+        if (should_stop(r)) goto stopped;
+        const uint8_t *row = in->a + (size_t)y * in->w; uint16_t *o = tmp + (size_t)(y + rad) * W;
+        int acc = 0;
         for (int xo = 0; xo < W; xo++) {
-            int acc = 0;
-            for (int k = -rad; k <= rad; k++) { int sx = xo - rad + k; if (sx >= 0 && sx < in->w) acc += row[sx]; }
-            tmp[(y + rad) * W + xo] = (uint16_t)(acc / (2 * rad + 1));
+            if (xo < in->w) acc += row[xo];
+            int drop = xo - 2 * rad - 1; if (drop >= 0 && drop < in->w) acc -= row[drop];
+            o[xo] = (uint16_t)(acc / div);
         }
     }
-    for (int x = 0; x < W; x++) for (int y = 0; y < H; y++) {
-        int acc = 0; for (int k = -rad; k <= rad; k++) { int sy = y + k; if (sy >= 0 && sy < H) acc += tmp[sy * W + x]; }
-        out->a[y * W + x] = (uint8_t)(acc / (2 * rad + 1));
+    {   /* vertical: output row y sums tmp rows y-rad .. y+rad (inside 0..H-1); column sums kept per x, row by row */
+        int *acc = (int *)calloc((size_t)W, sizeof(int));
+        if (!acc) { free(tmp); free(out->a); out->a = NULL; return fail(r, BBSI_ENOMEM, "out of memory for a %.0f-column blur", (double)W); }
+        for (int y = 0; y < rad && y < H; y++) { const uint16_t *t = tmp + (size_t)y * W; for (int x = 0; x < W; x++) acc[x] += t[x]; }
+        for (int y = 0; y < H; y++) {
+            if (should_stop(r)) { free(acc); goto stopped; }
+            int add = y + rad, drop = y - rad - 1;
+            if (add < H) { const uint16_t *t = tmp + (size_t)add * W; for (int x = 0; x < W; x++) acc[x] += t[x]; }
+            if (drop >= 0) { const uint16_t *t = tmp + (size_t)drop * W; for (int x = 0; x < W; x++) acc[x] -= t[x]; }
+            uint8_t *o = out->a + (size_t)y * W;
+            for (int x = 0; x < W; x++) o[x] = (uint8_t)(acc[x] / div);
+        }
+        free(acc);
     }
     free(tmp);
+    return 0;
+stopped:
+    free(tmp); free(out->a); out->a = NULL;
+    return -1;
 }
 
 /* ------------------------------------------------------------------ prepare (layout) */
@@ -240,7 +310,7 @@ static void build_word(bbsi_renderer *r, wsprite *s, const uint32_t *cp, const F
     /* word level for line reordering: level of first strong character else min level */
     for (int i = 0; i < n; i++) { FriBidiCharType ty = fribidi_get_bidi_type(cp[i]); if (FRIBIDI_IS_STRONG(ty)) { s->level = lv[i]; break; } }
     s->rtl = s->level & 1;
-    raster_word(r, s, px, 0, &s->fill);
+    raster_word(r, s, px, 0, &s->fill);   /* failure/stop: r->stop set, the cue is not marked shaped */
     s->w = (float)s->adv_px; s->h = (float)(s->asc_px + s->desc_px);
 }
 
@@ -269,10 +339,15 @@ static int disp_len(const char *s) {
  * stay inside one HarfBuzz run. */
 static void shape_phrase(bbsi_renderer *r, int p, float fit) {
     const bbsi_tpl *t = r->t; const bbsi_doc *d = r->d; phrase_t *P = &r->ph[p];
-    int cap = 8192;
+    /* PH06-I02: buffer sized from the cue's actual text (was a fixed 8192 code points, which silently dropped the tail of a
+     * cue of 64 words x 200 characters) */
+    int cap = 2;
+    for (int k = P->first; k <= P->last; k++) cap += (int)sizeof r->ws[k].text + 1;   /* a word's text buffer holds < 256 code points */
     uint32_t *cp = (uint32_t *)malloc(sizeof(uint32_t) * (size_t)cap); FriBidiCharType *ty = (FriBidiCharType *)malloc(sizeof(FriBidiCharType) * (size_t)cap);
     FriBidiBracketType *bt = (FriBidiBracketType *)malloc(sizeof(FriBidiBracketType) * (size_t)cap); FriBidiLevel *lv = (FriBidiLevel *)malloc(sizeof(FriBidiLevel) * (size_t)cap);
     int nwp = P->last - P->first + 1; int *wstart = (int *)malloc(sizeof(int) * (size_t)nwp), *wlen = (int *)malloc(sizeof(int) * (size_t)nwp);
+    if (!cp || !ty || !bt || !lv || !wstart || !wlen) { free(cp); free(ty); free(bt); free(lv); free(wstart); free(wlen);
+        fail(r, BBSI_ENOMEM, "out of memory shaping a cue of %.0f code points", (double)cap); return; }
     int n = 0;
     for (int k = P->first; k <= P->last; k++) {
         wsprite *s = &r->ws[k];
@@ -299,6 +374,7 @@ static void shape_phrase(bbsi_renderer *r, int p, float fit) {
     for (int k = P->first; k <= P->last; k++) {
         wsprite *s = &r->ws[k]; const bbsi_word *w = &d->w[s->doc_index];
         free_word(s);
+        if (should_stop(r)) continue;   /* stopped: words stay empty, the cue is reshaped next time */
         float f = fit * (1.f + t->size_by_emphasis * (float)(w->emphasis > 0 ? w->emphasis : 0));
         if (s->highlight) f *= t->highlight_size;
         s->size_px = r->em * f; if (s->size_px < 6) s->size_px = 6; if (s->size_px > 600) s->size_px = 600;
@@ -306,6 +382,46 @@ static void shape_phrase(bbsi_renderer *r, int p, float fit) {
     }
     free(cp); free(ty); free(bt); free(lv); free(wstart); free(wlen);
 }
+/* PH06-I02 (F7): vertical ink extent of a laid-out cue in output pixels, from the rasterised glyph coverage (so dots,
+ * diacritics and tall glyphs above/below the nominal line box count), widened by the static outline, drop shadow and
+ * background the template/Style draws. Animation transients (scale, bounce, stroke pulses) are not included. */
+static void phrase_ink(const bbsi_renderer *r, const phrase_t *P, float *top, float *bot) {
+    const bbsi_tpl *t = r->t; float y0 = 1e30f, y1 = -1e30f;
+    for (int k = P->first; k <= P->last; k++) {
+        const wsprite *s = &r->ws[k]; const cov_t *c = &s->fill; if (!c->a) continue;
+        int r0 = -1, r1 = -1;
+        for (int y = 0; y < c->h && r0 < 0; y++) for (int x = 0; x < c->w; x++) if (c->a[(size_t)y * c->w + x]) { r0 = y; break; }
+        for (int y = c->h - 1; y >= 0 && r1 < 0; y--) for (int x = 0; x < c->w; x++) if (c->a[(size_t)y * c->w + x]) { r1 = y; break; }
+        if (r0 < 0) continue;
+        float oyc = c->oy - (s->asc_px - s->desc_px) / 2.f, em = s->size_px;
+        float a = s->y - oyc + r0 - 1, b = s->y - oyc + r1 + 2, ex_t = 0, ex_b = 0;
+        if (t->base.stroke.a > 0 && t->base.stroke_w > 0) { ex_t = ex_b = t->base.stroke_w * em; }
+        if (t->base.shadow.a > 0) { float bl = t->base.shadow_blur * em * 0.5f, dy = t->base.shadow_dy * em;
+            float st = bl - (dy < 0 ? dy : 0), sb = bl + (dy > 0 ? dy : 0); if (st > ex_t) ex_t = st; if (sb > ex_b) ex_b = sb; }
+        a -= ex_t; b += ex_b;
+        if (t->bg.kind == BG_LINE_BOX) { float py = t->bg.pad_y * r->em; if (s->y - em * 0.62f - py < a) a = s->y - em * 0.62f - py; if (s->y + em * 0.62f + py > b) b = s->y + em * 0.62f + py; }
+        else if (t->bg.kind == BG_WORD_PILL) { float py = t->bg.pad_y * em; if (s->y - em * 0.6f - py < a) a = s->y - em * 0.6f - py; if (s->y + em * 0.6f + py > b) b = s->y + em * 0.6f + py; }
+        if (a < y0) y0 = a; if (b > y1) y1 = b;
+    }
+    if ((t->bg.kind == BG_BOX || t->bg.kind == BG_PILL) && P->y1 > P->y0) { float py = t->bg.pad_y * r->em; if (P->y0 - py < y0) y0 = P->y0 - py; if (P->y1 + py > y1) y1 = P->y1 + py; }
+    *top = y0; *bot = y1;
+}
+/* top_center: moves a cue down so its ink top is at or below the safe-area top. The line box is placed at the safe top
+ * (unchanged), but marks above the nominal ascent (dots, kasra/fatha/shadda, tanwin, hamza, the outline and shadow
+ * margins) used to reach up to ~6 px above it (QA F7). bottom_center and center keep their placement (their ink was
+ * inside the safe area in every QA and golden frame; the golden frames are unchanged); custom positions are as given. */
+static void ink_fit(bbsi_renderer *r, phrase_t *P, float safe_y0, float safe_y1) {
+    (void)safe_y1;
+    if (r->d->anchor != BBSI_ANCHOR_TOP) return;
+    float top, bot; phrase_ink(r, P, &top, &bot);
+    if (top > bot) return;
+    float d = top < safe_y0 ? safe_y0 - top : 0;
+    if (d == 0) return;
+    d = d > 0 ? ceilf(d) : floorf(d);
+    for (int k = P->first; k <= P->last; k++) r->ws[k].y += d;
+    P->y0 += d; P->y1 += d;
+}
+
 /* line breaking (logical order, greedy by pixel width and character budget), then visual order per line; returns lines.
  * Vertical placement follows Style.anchor inside the safe area (bottom/top edge, centre, or custom position). */
 static int layout_phrase(bbsi_renderer *r, int p) {
@@ -329,6 +445,9 @@ static int layout_phrase(bbsi_renderer *r, int p) {
             float x = cxw - s->w / 2; if (x < safe_x0) x = safe_x0; if (x + s->w > safe_x1) x = safe_x1 - s->w;
             s->line = 0; s->x = x + s->w / 2; s->y = top + h / 2;
             if (x < P->x0) P->x0 = x; if (x + s->w > P->x1) P->x1 = x + s->w; if (top < P->y0) P->y0 = top; if (top + h > P->y1) P->y1 = top + h;
+        }
+        for (int k = P->first; k <= P->last; k++) {   /* word mode: each word is shown alone, fit each one */
+            phrase_t one = *P; one.first = one.last = k; ink_fit(r, &one, safe_y0, safe_y1);
         }
         return 1;
     }
@@ -380,6 +499,7 @@ static int layout_phrase(bbsi_renderer *r, int p) {
             if (lx0 < P->x0) P->x0 = lx0; if (lx1 > P->x1) P->x1 = lx1; }
         ly += lh[L];
     }
+    ink_fit(r, P, safe_y0, safe_y1);
     return P->nlines;
 }
 /* shape + lay out one cue (once); auto-fit shrinks the cue until it fits its line budget (deterministic) */
@@ -391,6 +511,7 @@ static void ensure_shaped(bbsi_renderer *r, int p) {
     for (int it = 0; it < 6; it++) {
         int m0 = r->missing, f0 = r->fallbacks;
         shape_phrase(r, p, f);
+        if (r->stop) return;   /* PH06-I02: a stopped or failed shaping is never marked as shaped */
         int nl = layout_phrase(r, p);
         if (t->mode == LM_STACK || t->mode == LM_WORD || nl <= P->max_lines || it == 5) break;
         r->missing = m0; r->fallbacks = f0;   /* count only the final shaping */
@@ -435,8 +556,10 @@ int bbsi_render_prepare(bbsi_renderer *r, const bbsi_doc *d, const bbsi_tpl *t, 
     return 0;
 }
 int bbsi_render_shape_all(bbsi_renderer *r, const volatile int *cancel) {
-    for (int p = 0; p < r->nph; p++) { if (cancel && *cancel) return BBSI_ECANCEL; ensure_shaped(r, p); }
-    return 0;
+    r->cancel = cancel; r->stop = 0; int rc = 0;
+    for (int p = 0; p < r->nph && !rc; p++) { if (should_stop(r)) rc = BBSI_ECANCEL; else { ensure_shaped(r, p); rc = r->stop; } }
+    r->cancel = NULL; r->stop = 0;
+    return rc;
 }
 
 int bbsi_render_safe_area(const bbsi_renderer *r, int *x0, int *y0, int *x1, int *y1) {
@@ -542,18 +665,22 @@ typedef struct draw_args {
     int wipe_on; float wipe; rgba_f wipe_col; int rtl;
     const uint8_t *mask; int mw, mh; int behind;
 } draw_args;
-static void draw_cov(bbsi_frame *dst, const draw_args *A) {
-    const cov_t *c = A->c; if (!c->a || A->alpha <= 0.002f) return;
+static void draw_cov(bbsi_renderer *r, bbsi_frame *dst, const draw_args *A) {
+    const cov_t *c = A->c; if (!c || !c->a || A->alpha <= 0.002f) return;
     aff m = A->m;
     float det = m.a * m.d - m.b * m.c; if (fabsf(det) < 1e-6f) return;
     float ia = m.d / det, ib = -m.b / det, ic = -m.c / det, id = m.a / det;
     /* bounding box of the transformed coverage */
     float xs[4] = {0, (float)c->w, 0, (float)c->w}, ys[4] = {0, 0, (float)c->h, (float)c->h}; float x0 = 1e9f, y0 = 1e9f, x1 = -1e9f, y1 = -1e9f;
     for (int i = 0; i < 4; i++) { float X = m.a * xs[i] + m.b * ys[i] + m.e, Y = m.c * xs[i] + m.d * ys[i] + m.f; if (X < x0) x0 = X; if (X > x1) x1 = X; if (Y < y0) y0 = Y; if (Y > y1) y1 = Y; }
+    /* PH06-I02: clip in float before any int conversion (a NaN/inf or far off-frame box is skipped, never converted) */
+    if (!(x1 >= 0 && y1 >= 0 && x0 <= (float)dst->w && y0 <= (float)dst->h)) return;
+    if (x0 < -2) x0 = -2; if (y0 < -2) y0 = -2; if (x1 > dst->w + 2.f) x1 = dst->w + 2.f; if (y1 > dst->h + 2.f) y1 = dst->h + 2.f;
     int X0 = (int)floorf(x0) - 1, Y0 = (int)floorf(y0) - 1, X1 = (int)ceilf(x1) + 1, Y1 = (int)ceilf(y1) + 1;
     if (X0 < 0) X0 = 0; if (Y0 < 0) Y0 = 0; if (X1 > dst->w) X1 = dst->w; if (Y1 > dst->h) Y1 = dst->h;
     float wipe_x = A->rtl ? (1 - A->wipe) * c->w : A->wipe * c->w;
     for (int y = Y0; y < Y1; y++) {
+        if (should_stop(r)) return;
         uint8_t *row = dst->px + (size_t)y * dst->stride;
         for (int x = X0; x < X1; x++) {
             float fx = x + 0.5f - m.e, fy = y + 0.5f - m.f;
@@ -578,19 +705,20 @@ static void draw_cov(bbsi_frame *dst, const draw_args *A) {
         }
     }
 }
-static void fill_rrect(bbsi_frame *dst, float x0, float y0, float x1, float y1, float rad, rgba_f col, float alpha) {
-    if (alpha <= 0.002f || x1 <= x0 || y1 <= y0) return;
+static void fill_rrect(bbsi_renderer *r, bbsi_frame *dst, float x0, float y0, float x1, float y1, float rad, rgba_f col, float alpha) {
+    if (alpha <= 0.002f || !(x1 > x0) || !(y1 > y0)) return;
+    if (!(x1 >= 0 && y1 >= 0 && x0 <= (float)dst->w && y0 <= (float)dst->h)) return;   /* off frame / non-finite */
     float h = y1 - y0, w = x1 - x0; if (rad > h / 2) rad = h / 2; if (rad > w / 2) rad = w / 2;
-    int X0 = (int)floorf(x0), Y0 = (int)floorf(y0), X1 = (int)ceilf(x1), Y1 = (int)ceilf(y1);
-    if (X0 < 0) X0 = 0; if (Y0 < 0) Y0 = 0; if (X1 > dst->w) X1 = dst->w; if (Y1 > dst->h) Y1 = dst->h;
-    for (int y = Y0; y < Y1; y++) for (int x = X0; x < X1; x++) {
+    int X0 = x0 < 0 ? 0 : (int)floorf(x0), Y0 = y0 < 0 ? 0 : (int)floorf(y0);
+    int X1 = x1 > dst->w ? dst->w : (int)ceilf(x1), Y1 = y1 > dst->h ? dst->h : (int)ceilf(y1);
+    for (int y = Y0; y < Y1; y++) { if (should_stop(r)) return; for (int x = X0; x < X1; x++) {
         float px = x + 0.5f, py = y + 0.5f;
         float qx = fabsf(px - (x0 + x1) / 2) - (w / 2 - rad), qy = fabsf(py - (y0 + y1) / 2) - (h / 2 - rad);
         float ox = qx > 0 ? qx : 0, oy = qy > 0 ? qy : 0;
         float dist = sqrtf(ox * ox + oy * oy) + fminf(fmaxf(qx, qy), 0) - rad;   /* SDF of rounded box */
         float cov = clamp01(0.5f - dist);
         if (cov > 0) blend(dst->px + (size_t)y * dst->stride + x * 4, col.r, col.g, col.b, cov * col.a * alpha);
-    }
+    } }
 }
 
 static word_style merged_style(const bbsi_tpl *t, const wsprite *s, int state) {
@@ -645,58 +773,78 @@ static void draw_word(bbsi_renderer *r, bbsi_frame *dst, wsprite *s, int64_t t, 
     draw_args A; memset(&A, 0, sizeof A); A.rtl = s->rtl; A.mask = mask; A.mw = mw; A.mh = mh; A.behind = behind;
     /* shadow */
     if (st.shadow.a > 0 && p.shadow_mul > 0) {
-        int bpx = (int)lroundf(st.shadow_blur * em * 0.5f);
-        if (!s->blur_cache.a || s->blur_px != bpx) { free(s->blur_cache.a); s->blur_cache.a = NULL;
-            const cov_t *src = st.stroke_w > 0 && st.stroke.a > 0 ? stroke_cov(r, s, (int)lroundf(st.stroke_w * em)) : &s->fill;
-            box_blur(src, &s->blur_cache, bpx); s->blur_px = bpx; }
+        int bpx, spx = 0;
+        if (effect_px(r, st.shadow_blur * em * 0.5f, "shadow blur", &bpx)) return;
+        if (st.stroke_w > 0 && st.stroke.a > 0 && effect_px(r, st.stroke_w * em, "outline", &spx)) return;
+        if (!s->blur_cache.a || s->blur_px != bpx) { free(s->blur_cache.a); s->blur_cache.a = NULL; s->blur_px = -1;
+            const cov_t *src = st.stroke_w > 0 && st.stroke.a > 0 ? stroke_cov(r, s, spx) : &s->fill;
+            if (!src || box_blur(r, src, &s->blur_cache, bpx)) return;
+            s->blur_px = bpx; }
         A.c = &s->blur_cache; A.m = aff_make(cx + st.shadow_dx * em * p.scale, cy + st.shadow_dy * em * p.scale, p.scale, p.rot, s->blur_cache.ox + s->adv_px / 2.f, s->blur_cache.oy - (s->asc_px - s->desc_px) / 2.f);
-        A.col = st.shadow; A.alpha = p.opacity * p.shadow_mul; draw_cov(dst, &A);
+        A.col = st.shadow; A.alpha = p.opacity * p.shadow_mul; draw_cov(r, dst, &A);
     }
     /* layered copies (extrusion) */
     for (int i = 0; i < T->nlayers; i++) {
         const layer_spec *L = &T->layers[i];
         A.c = &s->fill; A.m = aff_make(cx + L->dx * em * p.scale, cy + L->dy * em * p.scale, p.scale, p.rot, ox, oy); A.col = L->color; A.alpha = p.opacity; A.gradient = 0;
-        draw_cov(dst, &A);
-        if (st.stroke_w > 0 && st.stroke.a > 0) { const cov_t *sc = stroke_cov(r, s, (int)lroundf(st.stroke_w * em)); A.c = sc; A.m = aff_make(cx + L->dx * em * p.scale, cy + L->dy * em * p.scale, p.scale, p.rot, sc->ox + s->adv_px / 2.f, sc->oy - (s->asc_px - s->desc_px) / 2.f); draw_cov(dst, &A); }
+        draw_cov(r, dst, &A);
+        if (st.stroke_w > 0 && st.stroke.a > 0) { int lpx; if (effect_px(r, st.stroke_w * em, "outline", &lpx)) return;
+            const cov_t *sc = stroke_cov(r, s, lpx); if (!sc) return; A.c = sc; A.m = aff_make(cx + L->dx * em * p.scale, cy + L->dy * em * p.scale, p.scale, p.rot, sc->ox + s->adv_px / 2.f, sc->oy - (s->asc_px - s->desc_px) / 2.f); draw_cov(r, dst, &A); }
     }
     /* glow */
     float glow = (st.glow.a > 0 ? 1.f : 0.f) + p.glow;
     if (glow > 0 && st.glow_r > 0) {
-        int gpx = (int)lroundf(st.glow_r * em * 0.5f); cov_t g; box_blur(&s->fill, &g, gpx);
+        int gpx; if (effect_px(r, st.glow_r * em * 0.5f, "glow", &gpx)) return;
+        cov_t g; if (box_blur(r, &s->fill, &g, gpx)) return;
         rgba_f gc = st.glow.a > 0 ? st.glow : fill;
         A.c = &g; A.m = aff_make(cx, cy, p.scale, p.rot, g.ox + s->adv_px / 2.f, g.oy - (s->asc_px - s->desc_px) / 2.f); A.col = gc; A.alpha = p.opacity * (glow > 1 ? 1 : glow) * 1.4f;
-        draw_cov(dst, &A); free(g.a);
+        draw_cov(r, dst, &A); free(g.a);
     }
     /* stroke */
     float sw = st.stroke_w * p.stroke_mul;
     if (sw > 0 && st.stroke.a > 0) {
-        const cov_t *sc = stroke_cov(r, s, (int)lroundf(sw * em) > 0 ? (int)lroundf(sw * em) : 1);
+        int opx; if (effect_px(r, sw * em > 0 ? sw * em : 0.f, "outline", &opx)) return;   /* <= 0 drew a 1 px stroke before */
+        const cov_t *sc = stroke_cov(r, s, opx > 0 ? opx : 1); if (!sc) return;
         A.c = sc; A.m = aff_make(cx, cy, p.scale, p.rot, sc->ox + s->adv_px / 2.f, sc->oy - (s->asc_px - s->desc_px) / 2.f); A.col = st.stroke; A.alpha = p.opacity; A.gradient = 0;
-        draw_cov(dst, &A);
+        draw_cov(r, dst, &A);
     }
     /* fill (optional entrance blur) */
     cov_t bl = {0}; const cov_t *fc = &s->fill; float fox = ox, foy = oy;
-    if (p.blur > 0.001f) { int bpx = (int)lroundf(p.blur * em * 0.5f); if (bpx > 0) { box_blur(&s->fill, &bl, bpx); fc = &bl; fox = bl.ox + s->adv_px / 2.f; foy = bl.oy - (s->asc_px - s->desc_px) / 2.f; } }
+    if (p.blur > 0.001f) { int bpx; if (effect_px(r, p.blur * em * 0.5f, "entrance blur", &bpx)) return;
+        if (bpx > 0) { if (box_blur(r, &s->fill, &bl, bpx)) return; fc = &bl; fox = bl.ox + s->adv_px / 2.f; foy = bl.oy - (s->asc_px - s->desc_px) / 2.f; } }
     A.c = fc; A.m = aff_make(cx, cy, p.scale, p.rot, fox, foy); A.col = fill; A.col2 = st.fill2; A.gradient = st.gradient; A.alpha = p.opacity;
     A.wipe_on = p.wipe_on && state >= 1; A.wipe = state == 2 ? 1 : p.wipe;
     /* karaoke fill colour: the template's "past" state fill when declared (it is the user-bindable "filled" colour), else the
      * track's color_to. Fix (01R-D continuation): the wipe previously always used color_to, so a parameter bound to
      * states.past.fill had no visible effect. Default output is unchanged when both colours are equal (bb.karaoke). */
     A.wipe_col = (T->st_past.set_mask & WS_FILL) ? T->st_past.fill : p.wipe_color;
-    draw_cov(dst, &A);
+    draw_cov(r, dst, &A);
     free(bl.a);
 }
 
 int bbsi_render_frame(bbsi_renderer *r, int64_t t, bbsi_frame *dst, const volatile int *cancel, bbsi_render_stats *st) {
+    return bbsi_render_frame_ex(r, t, dst, cancel, NULL, NULL, st);
+}
+static int frame_body(bbsi_renderer *r, int64_t t, bbsi_frame *dst, bbsi_render_stats *st);
+int bbsi_render_frame_ex(bbsi_renderer *r, int64_t t, bbsi_frame *dst, const volatile int *cancel, int (*poll)(void *), void *poll_ctx,
+                         bbsi_render_stats *st) {
     for (int y = 0; y < dst->h; y++) memset(dst->px + (size_t)y * dst->stride, 0, (size_t)dst->w * 4);
     if (!r->t) return -1;
-    if (cancel && *cancel) return BBSI_ECANCEL;
+    r->cancel = cancel; r->poll = poll; r->poll_ctx = poll_ctx; r->tick = 0; r->stop = 0; r->err[0] = 0;
+    int rc = frame_body(r, t, dst, st);
+    if (!rc && r->stop) rc = r->stop;
+    r->cancel = NULL; r->poll = NULL; r->poll_ctx = NULL; r->stop = 0;   /* reusable; r->err keeps the message */
+    return rc;
+}
+static int frame_body(bbsi_renderer *r, int64_t t, bbsi_frame *dst, bbsi_render_stats *st) {
+    if (should_stop(r)) return BBSI_ECANCEL;
     const bbsi_tpl *T = r->t; int drawn = 0, glyphs = 0, lines = 0;
     for (int pi = 0; pi < r->nph; pi++) {
         phrase_t *P = &r->ph[pi];
         if (t < P->vis_start || t >= P->vis_end) continue;
-        if (cancel && *cancel) return BBSI_ECANCEL;
+        if (should_stop(r)) return r->stop;
         ensure_shaped(r, pi);
+        if (r->stop) return r->stop;
         lines += P->nlines;
         props pp; props_init(&pp);
         float bgp = 1;
@@ -712,7 +860,7 @@ int bbsi_render_frame(bbsi_renderer *r, int64_t t, bbsi_frame *dst, const volati
             float hw = (P->x1 - P->x0) / 2 + px, hh = (P->y1 - P->y0) / 2 + py;
             hw *= pp.scale * (0.6f + 0.4f * bgp); hh *= pp.scale;
             float rad = bg->kind == BG_PILL ? hh : bg->radius * r->em;
-            fill_rrect(dst, cxm - hw + pp.dx * r->em, cym - hh + pp.dy * r->em, cxm + hw + pp.dx * r->em, cym + hh + pp.dy * r->em, rad, bg->color, pp.opacity * bgp);
+            fill_rrect(r, dst, cxm - hw + pp.dx * r->em, cym - hh + pp.dy * r->em, cxm + hw + pp.dx * r->em, cym + hh + pp.dy * r->em, rad, bg->color, pp.opacity * bgp);
         } else if (bg->kind == BG_LINE_BOX) {
             for (int L = 0; L < P->nlines; L++) {
                 float x0 = 1e9f, x1 = -1e9f, y0 = 1e9f, y1 = -1e9f;
@@ -721,7 +869,7 @@ int bbsi_render_frame(bbsi_renderer *r, int64_t t, bbsi_frame *dst, const volati
                     if (s->y - s->size_px * 0.62f < y0) y0 = s->y - s->size_px * 0.62f; if (s->y + s->size_px * 0.62f > y1) y1 = s->y + s->size_px * 0.62f; }
                 if (x1 < x0) continue;
                 float px = bg->pad_x * r->em, py = bg->pad_y * r->em;
-                fill_rrect(dst, x0 - px + pp.dx * r->em, y0 - py + pp.dy * r->em, x1 + px + pp.dx * r->em, y1 + py + pp.dy * r->em, bg->radius * r->em, bg->color, pp.opacity * bgp);
+                fill_rrect(r, dst, x0 - px + pp.dx * r->em, y0 - py + pp.dy * r->em, x1 + px + pp.dx * r->em, y1 + py + pp.dy * r->em, bg->radius * r->em, bg->color, pp.opacity * bgp);
             }
         } else if (bg->kind == BG_WORD_PILL) {
             /* pill behind the active word; with follow_active it slides from the previous word */
@@ -738,7 +886,7 @@ int bbsi_render_frame(bbsi_renderer *r, int64_t t, bbsi_frame *dst, const volati
                     x0 = lerpf(qx0, x0, m); x1 = lerpf(qx1, x1, m); y0 = lerpf(qy0, y0, m); y1 = lerpf(qy1, y1, m);
                 }
                 rgba_f c = s->highlight ? bg->active_color : bg->color;
-                fill_rrect(dst, x0, y0, x1, y1, (y1 - y0) / 2 * bg->radius * 2, c, pp.opacity * bgp);
+                fill_rrect(r, dst, x0, y0, x1, y1, (y1 - y0) / 2 * bg->radius * 2, c, pp.opacity * bgp);
             }
             (void)prev;
         }
@@ -749,6 +897,7 @@ int bbsi_render_frame(bbsi_renderer *r, int64_t t, bbsi_frame *dst, const volati
                 if (!(t >= from && t < to)) continue;
             }
             draw_word(r, dst, &r->ws[k], t, &pp, 0); drawn++;
+            if (r->stop) return r->stop;
             for (int g = 0; g < r->ws[k].nruns; g++) glyphs += r->ws[k].runs[g].nglyphs;
         }
     }

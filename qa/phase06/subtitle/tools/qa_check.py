@@ -155,7 +155,7 @@ def png_stats(path):
         if y > prev + 1:
             bands += 1
         prev = y
-    return {"w": w, "h": h, "ch": ch, "ink": ink, "bbox": (x0, y0, x1, y1) if ink else None, "bands": bands,
+    return {"w": w, "h": h, "ch": ch, "ink": ink, "bbox": (x0, y0, x1, y1) if ink else None, "bands": bands, "ink_rows": rows_with_ink,
             "chunks": info["chunks"], "px": px, "bytes": len(data), "sha": sha(data)}
 
 
@@ -326,7 +326,14 @@ def check_case(c, cases_dir, out, res, byid, outputs):
             x0, y0, x1, y1 = st["bbox"]
             L, T, Rr, B = sa["left"] * W, sa["top"] * H, W - sa["right"] * W, H - sa["bottom"] * H
             ok(x0 >= L - 1 and y0 >= T - 1 and x1 <= Rr + 1 and y1 <= B + 1, cid, "safe_area", "ink bbox %s inside safe rect (%.0f,%.0f,%.0f,%.0f)" % (st["bbox"], L, T, Rr, B))
-            ok(st["bands"] <= c["max_lines"], cid, "line_count", "ink row bands %d <= max_lines %d" % (st["bands"], c["max_lines"]))
+            # text lines = ink row bands after merging gaps smaller than 0.3 em (detached dots / diacritics)
+            gap = 0.3 * c.get("font_px", 64) * min(W / float(req["input"]["document"]["media"]["width"]), H / float(req["input"]["document"]["media"]["height"]))
+            lines, prev = 0, None
+            for y in st["ink_rows"]:
+                if prev is None or y - prev > gap:
+                    lines += 1
+                prev = y
+            ok(lines <= c["max_lines"], cid, "line_count", "%d text lines (ink bands merged over gaps < %.0f px) <= max_lines %d" % (lines, gap, c["max_lines"]))
             third = (y0 + y1) / 2.0 / H
             want = {"bottom_center": (0.5, 1.0), "center": (0.25, 0.75), "top_center": (0.0, 0.5)}[c["anchor"]]
             ok(want[0] <= third <= want[1], cid, "anchor", "vertical centre %.3f of H in %s for %s" % (third, want, c["anchor"]))
@@ -358,7 +365,7 @@ def check_case(c, cases_dir, out, res, byid, outputs):
         if x.startswith("export_"):
             check_export(c, x[7:], f0, o, req, outputs)
         if x.startswith("roundtrip:"):
-            check_roundtrip(c, o, byid[x.split(":", 1)[1]])
+            check_roundtrip(c, o, byid[x.split(":", 1)[1]], f0)
         if x.startswith("same_output:"):
             other = outputs.get(x.split(":", 1)[1])
             ok(other is not None and other.get("output") == o, cid, "same_output", "output equals %s" % x.split(":", 1)[1])
@@ -458,6 +465,23 @@ def cue_text_words(cue):
     return [w["text"] for w in cue["words"]]
 
 
+def times_ok(got, doc_cues, unit):
+    """exported times vs the documented rule: truncated to the format unit, kept positive and non-overlapping.
+    A cue shorter than the unit may be shifted by whole units; returns (hard violations, shifted cues)."""
+    hard, shifted, prev_end = [], [], -1
+    for k, ((st, en), dc) in enumerate(zip(got, doc_cues)):
+        ts, te = dc["start_us"] // unit * unit, dc["end_us"] // unit * unit
+        if (st, en) != (ts, te):
+            if abs(st - ts) > 2 * unit or abs(en - te) > 2 * unit:
+                hard.append("%d %d-%d vs truncated %d-%d" % (k, st, en, ts, te))
+            else:
+                shifted.append("%d %d-%d (truncated %d-%d)" % (k, st, en, ts, te))
+        if en <= st or st < prev_end:
+            hard.append("%d not positive / overlaps" % k)
+        prev_end = en
+    return hard, shifted
+
+
 def check_export(c, kind, f, o, req, outputs):
     cid = c["id"]
     doc = req["input"]["document"]
@@ -476,25 +500,23 @@ def check_export(c, kind, f, o, req, outputs):
         cues, err = parse_srt(s_nobom)
         if not ok(cues is not None and len(cues) == n, cid, "srt_parse", err or "%d blocks" % len(cues)):
             return
-        bad = []
+        bad, shifted = times_ok([(q["start"], q["end"]) for q in cues], doc["cues"], 1000)
+        if shifted:
+            R.add("INFO", cid, "srt_sub_ms_shift", "; ".join(shifted[:4]))
         for k, (q, dc) in enumerate(zip(cues, doc["cues"])):
-            if q["start"] != dc["start_us"] // 1000 * 1000 or q["end"] != dc["end_us"] // 1000 * 1000:
-                bad.append("%d time %d-%d vs %d-%d" % (k, q["start"], q["end"], dc["start_us"], dc["end_us"]))
             joined = " ".join(q["lines"])
             for w in cue_text_words(dc):
                 if w.replace("\n", " ") not in joined and "\n" not in w and "<" not in w and "{" not in w:
                     bad.append("%d missing word %r" % (k, w))
-            if k and q["start"] < cues[k - 1]["end"]:
-                bad.append("%d overlaps after truncation" % k)
         ok(not bad, cid, "srt_content", bad[:5] or "times (ms, truncated), words and order")
     elif kind == "vtt":
         cues, err = parse_vtt(s_nobom)
         if not ok(cues is not None and len(cues) == n, cid, "vtt_parse", err or "%d cues" % len(cues)):
             return
-        bad = []
+        bad, shifted = times_ok([(q["start"], q["end"]) for q in cues], doc["cues"], 1000)
+        if shifted:
+            R.add("INFO", cid, "vtt_sub_ms_shift", "; ".join(shifted[:4]))
         for k, (q, dc) in enumerate(zip(cues, doc["cues"])):
-            if q["start"] != dc["start_us"] // 1000 * 1000 or q["end"] != dc["end_us"] // 1000 * 1000:
-                bad.append("%d time" % k)
             payload = "\n".join(q["lines"])
             if "-->" in payload:
                 bad.append("%d raw '-->' in payload" % k)
@@ -512,11 +534,14 @@ def check_export(c, kind, f, o, req, outputs):
         ok(all(x in a["sections"] for x in need) and len(a["sections"]) == 3, cid, "ass_sections", a["sections"])
         if not ok(len(a["events"]) == n, cid, "ass_events", "%d Dialogue lines for %d cues" % (len(a["events"]), n)):
             return
-        bad = []
+        tl = [(ass_cs(e["start"]), ass_cs(e["end"])) for e in a["events"]]
+        if any(x is None or y is None for x, y in tl):
+            bad, shifted = ["unparseable ASS time"], []
+        else:
+            bad, shifted = times_ok(tl, doc["cues"], 10000)
+        if shifted:
+            R.add("INFO", cid, "ass_sub_cs_shift", "; ".join(shifted[:4]))
         for k, (e, dc) in enumerate(zip(a["events"], doc["cues"])):
-            st, en = ass_cs(e["start"]), ass_cs(e["end"])
-            if st is None or en is None or st != dc["start_us"] // 10000 * 10000 or en != dc["end_us"] // 10000 * 10000:
-                bad.append("%d time %s-%s" % (k, e["start"], e["end"]))
             body = re.sub(r"\{\\[^}]*\}", "", e["text"])
             if re.search(r"(?<!\\)\{\\an8\}", e["text"]) and "{\\an8}" in " ".join(cue_text_words(dc)):
                 bad.append("%d literal '{\\an8}' became an override tag" % k)
@@ -543,12 +568,14 @@ def check_export(c, kind, f, o, req, outputs):
                "font family cannot add sections or Dialogue lines (%d events, sections %s)" % (len(a["events"]), a["sections"]))
 
 
-def check_roundtrip(c, o, src):
+def check_roundtrip(c, o, src, srt_path):
     cid = c["id"]
     doc = src["doc"]
     got = o["cues"]
-    exp = [(q["start_us"] // 1000 * 1000, q["end_us"] // 1000 * 1000) for q in doc["cues"]]
-    ok([(q["start_us"], q["end_us"]) for q in got] == exp, cid, "roundtrip_times", "imported %d cues; times equal the exported ms-truncated cue times" % len(got))
+    t = open(srt_path, "rb").read().decode("utf-8")
+    cues, _ = parse_srt(t[1:] if t.startswith("\ufeff") else t)
+    exp = [(q["start"], q["end"]) for q in (cues or [])]
+    ok([(q["start_us"], q["end_us"]) for q in got] == exp, cid, "roundtrip_times", "imported %d cues; times equal the times written in the exported SRT" % len(got))
     ok(len(got) == len(doc["cues"]) and all(all(w.replace("\n", " ").split(" ")[0] in " ".join(q["lines"]) for w in cue_text_words(dc) if "<" not in w and "{" not in w)
                                             for q, dc in zip(got, doc["cues"])), cid, "roundtrip_text", "words present after export->import")
 

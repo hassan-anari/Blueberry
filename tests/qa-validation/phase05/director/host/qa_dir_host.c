@@ -2,6 +2,8 @@
  * QA-owned. Written for this review (not derived from engines/director/tests), compiled with MSVC (cl /std:c11 /W4)
  * against the FROZEN headers only: include/bbf/bbf_module.h and contracts/v1/native/bbf_interop_v1.h. The engine is
  * loaded from the exact canonical package payload (bb.director-0.5.0.zip, archive ae6cd525…), never rebuilt.
+ * PH05-M02 targeted validation copy: retargeted to bb.director-0.5.2.zip (archive 8b0d47e2…, run 48372999699) and asset
+ * packs 1.0.1; every retargeted literal is listed in docs/development/phase05/agents/M-DIRECTOR/CORRECTIONS.md (C-02).
  *
  *   qa_dir_host suite  DLL PKGDIR FIXTURES OUT     one-line results (PASS|FAIL|INFO id — details) + OUT/results.jsonl,
  *                                                  every engine result JSON in OUT/res/, every rendered PNG in OUT/img/
@@ -200,7 +202,7 @@ static void suite_abi(const char *dll) {
     f = (bbf_module_entry_fn)(void *)GetProcAddress(g_lib, BBF_MODULE_ENTRY_SYMBOL);
     d0 = f(0); d2 = f(2);
     CHECK("D001", f && !d0 && !d2 && f(0xFFFFFFFFu) == NULL && D, "bbf_module_entry(0|2|~0) -> NULL, (1) -> descriptor");
-    CHECK("D002", D->abi == BBF_MODULE_ABI && D->size == sizeof(bbf_module_desc) && D->size >= BBF_MODULE_DESC_MIN_SIZE && !strcmp(D->id, "bb.director") && !strcmp(D->version, "0.5.0")
+    CHECK("D002", D->abi == BBF_MODULE_ABI && D->size == sizeof(bbf_module_desc) && D->size >= BBF_MODULE_DESC_MIN_SIZE && !strcmp(D->id, "bb.director") && !strcmp(D->version, "0.5.2")
                   && D->core_api_min == 1 && D->core_api_max == 1 && !strcmp(D->provides, "director@1") && D->requires_caps && !D->requires_caps[0]
                   && D->create && D->destroy && D->query && D->active_work && D->cancel_all && D->resources,
           "descriptor abi %u size %u (MSVC sizeof %zu) id %s version %s core %u..%u provides \"%s\" requires \"%s\"", D->abi, D->size, sizeof(bbf_module_desc), D->id, D->version, D->core_api_min, D->core_api_max, D->provides, D->requires_caps ? D->requires_caps : "(null)");
@@ -225,7 +227,7 @@ static void suite_abi(const char *dll) {
     }
     rc = E->describe(M, &man);
     save_res("describe", man);
-    CHECK("D009", rc == BBF_OK && man && strstr(man, "\"module_id\":\"bb.director\"") && strstr(man, "\"version\":\"0.5.0\"") && strstr(man, "\"id\":\"director@1\""), "describe -> %d, manifest saved for schema check", rc);
+    CHECK("D009", rc == BBF_OK && man && strstr(man, "\"module_id\":\"bb.director\"") && strstr(man, "\"version\":\"0.5.2\"") && strstr(man, "\"id\":\"director@1\""), "describe -> %d, manifest saved for schema check", rc);
     rc = D->active_work(M);
     CHECK("D010", rc >= 1, "active_work() with the describe() manifest still held = %d (bbf_interop_v1.h Lifecycle: \"active_work() counts open readers, retained buffers and running calls; the host unloads only at zero\")", rc);
     E->free_mem(man); E->free_mem(NULL);
@@ -559,12 +561,12 @@ static void suite_packs(void) {
     qroom r = {6, 5, 3, "measured", "indoor", 1, NULL, NULL};
     qobj o[2] = { {"sofa", "sofa_two_seat", {0, 1, 0}, {0, 0, 0}, {1, 1, 1}, 0, {0}}, {"lamp", "lamp_ceiling_dome", {0, 1, 2.2}, {0, 0, 0}, {1, 1, 1}, 0, {0}} };
     qshot s = {"wide", 0, {0, -2.5, 1.5}, {0, 1, 0.6}, 55};
-    snprintf(pins_ok, sizeof pins_ok, "{\"package_id\":\"bb.assets.interior\",\"version\":\"1.0.0\",\"sha256\":\"e78f08d0e0f132c1cb668eebb8ae239eb16ee474a73469dfb8ab463080061c97\"},{\"package_id\":\"bb.materials.core\",\"version\":\"1.0.0\",\"sha256\":\"f1ed85e95f076f08d31c2972d672b6d00d43e036e9deae26f7abf7e6fe016e8a\"}");
-    snprintf(pins_dep, sizeof pins_dep, "{\"package_id\":\"bb.assets.interior\",\"version\":\"1.0.0\",\"sha256\":\"e78f08d0e0f132c1cb668eebb8ae239eb16ee474a73469dfb8ab463080061c97\"}");
-    snprintf(pins_bad, sizeof pins_bad, "{\"package_id\":\"bb.assets.interior\",\"version\":\"1.0.0\",\"sha256\":\"%064d\"}", 1);
-    snprintf(pins_ver, sizeof pins_ver, "{\"package_id\":\"bb.assets.interior\",\"version\":\"1.0.1\",\"sha256\":\"e78f08d0e0f132c1cb668eebb8ae239eb16ee474a73469dfb8ab463080061c97\"}");
+    snprintf(pins_ok, sizeof pins_ok, "{\"package_id\":\"bb.assets.interior\",\"version\":\"1.0.1\",\"sha256\":\"1728aa42f84d2b2eedf4d6de9092da47d7c246ad869b4a4b6d0f9fe2be3a4159\"},{\"package_id\":\"bb.materials.core\",\"version\":\"1.0.1\",\"sha256\":\"7ff54f913f56d9114df5e8c01f8ac4b6a35022da6580807365e0ab93c04c100c\"}");
+    snprintf(pins_dep, sizeof pins_dep, "{\"package_id\":\"bb.assets.interior\",\"version\":\"1.0.1\",\"sha256\":\"1728aa42f84d2b2eedf4d6de9092da47d7c246ad869b4a4b6d0f9fe2be3a4159\"}");
+    snprintf(pins_bad, sizeof pins_bad, "{\"package_id\":\"bb.assets.interior\",\"version\":\"1.0.1\",\"sha256\":\"%064d\"}", 1);
+    snprintf(pins_ver, sizeof pins_ver, "{\"package_id\":\"bb.assets.interior\",\"version\":\"1.0.0\",\"sha256\":\"1728aa42f84d2b2eedf4d6de9092da47d7c246ad869b4a4b6d0f9fe2be3a4159\"}");
     r.pins = pins_ok; sc = scene_json(&r, o, 2, &s, 1);
-    vcase("P001", "pins bb.assets.interior + bb.materials.core 1.0.0 with the installed pack.json identities", sc, 1, NULL);
+    vcase("P001", "pins bb.assets.interior + bb.materials.core 1.0.1 with the installed pack.json identities", sc, 1, NULL);
     st = render_to("p_pinned", sc, "wide", 640, 360, &res, NULL); save_res("P002", res);
     CHECK("P002", st == BBF_OK && res && !strstr(res, "placeholder"), "render with exact pins: OK, no placeholder message (\"%.60s\")", res && strstr(res, "\"message\":") ? strstr(res, "\"message\":") : ""); fr(res); free(sc);
     r.pins = pins_dep; sc = scene_json(&r, o, 2, &s, 1);
@@ -575,9 +577,9 @@ static void suite_packs(void) {
     st = render_to("p_badhash", sc, "wide", 640, 360, &res, NULL); save_res("P005", res);
     CHECK("P005", st == BBF_OK && res && strstr(res, "2 missing assets drawn as placeholders"), "render with a mismatching pin: the installed pack is NOT used (2 placeholders)"); fr(res); free(sc);
     r.pins = pins_ver; sc = scene_json(&r, o, 2, &s, 1);
-    vcase("P006", "pin of version 1.0.1 (1.0.0 installed)", sc, 1, NULL);
+    vcase("P006", "pin of version 1.0.0 (1.0.1 installed)", sc, 1, NULL);
     st = render_to("p_otherver", sc, "wide", 640, 360, &res, NULL); save_res("P007", res);
-    CHECK("P007", st == BBF_OK && res && strstr(res, "2 missing assets drawn as placeholders"), "pinned 1.0.1 not installed: 1.0.0 never substituted (2 placeholders)"); fr(res); free(sc);
+    CHECK("P007", st == BBF_OK && res && strstr(res, "2 missing assets drawn as placeholders"), "pinned 1.0.0 not installed: 1.0.1 never substituted (2 placeholders)"); fr(res); free(sc);
     r.pins = NULL; sc = scene_json(&r, o, 2, &s, 1);
     vcase("P008", "pack assets referenced without any pin", sc, 0, "unknown_asset");
     st = render_to("p_nopin", sc, "wide", 640, 360, &res, NULL); save_res("P009", res);
@@ -599,23 +601,23 @@ static void suite_unicode(void) {
     /* the same installed packs copied under an ASCII root and under a Persian-named root; the engine gets UTF-8 paths */
     static const char *names[2] = { "ascii", "\xD9\xBE\xD9\x88\xD8\xB4\xD9\x87" };   /* "پوشه" */
     wchar_t wsrc[600], wroot[600], w1[700], w2[700]; char u8root[600], pkgdir[800], out[800]; int i;
-    const char *pins = "{\"package_id\":\"bb.assets.interior\",\"version\":\"1.0.0\",\"sha256\":\"e78f08d0e0f132c1cb668eebb8ae239eb16ee474a73469dfb8ab463080061c97\"},{\"package_id\":\"bb.materials.core\",\"version\":\"1.0.0\",\"sha256\":\"f1ed85e95f076f08d31c2972d672b6d00d43e036e9deae26f7abf7e6fe016e8a\"}";
+    const char *pins = "{\"package_id\":\"bb.assets.interior\",\"version\":\"1.0.1\",\"sha256\":\"1728aa42f84d2b2eedf4d6de9092da47d7c246ad869b4a4b6d0f9fe2be3a4159\"},{\"package_id\":\"bb.materials.core\",\"version\":\"1.0.1\",\"sha256\":\"7ff54f913f56d9114df5e8c01f8ac4b6a35022da6580807365e0ab93c04c100c\"}";
     qroom r = {6, 5, 3, "measured", "indoor", 1, NULL, NULL};
     qobj o[1] = { {"sofa", "sofa_two_seat", {0, 1, 0}, {0, 0, 0}, {1, 1, 1}, 0, {0}} };
     qshot s = {"wide", 0, {0, -2.5, 1.5}, {0, 1, 0.6}, 55};
     char *sc; r.pins = pins; sc = scene_json(&r, o, 1, &s, 1);
     MultiByteToWideChar(CP_UTF8, 0, g_pkg, -1, wsrc, 600);
-    { wchar_t *q = wcsstr(wsrc, L"\\bb.director\\0.5.0"); if (q) *q = 0; }   /* <root> of the installed layout */
+    { wchar_t *q = wcsstr(wsrc, L"\\bb.director\\0.5.2"); if (q) *q = 0; }   /* <root> of the installed layout */
     for (i = 0; i < 2; i++) {
         char *req, *res = NULL; const char *pp[1]; int st, okfile; wchar_t wn[64];
         MultiByteToWideChar(CP_UTF8, 0, names[i], -1, wn, 64);
         swprintf(wroot, 600, L"C:\\qa_u\\%ls", wn); CreateDirectoryW(L"C:\\qa_u", NULL); CreateDirectoryW(wroot, NULL);
         swprintf(w1, 700, L"%ls\\packages", wroot); CreateDirectoryW(w1, NULL);
-        swprintf(w1, 700, L"%ls\\packages\\bb.director", wroot); CreateDirectoryW(w1, NULL); swprintf(w1, 700, L"%ls\\packages\\bb.director\\0.5.0", wroot); CreateDirectoryW(w1, NULL);
+        swprintf(w1, 700, L"%ls\\packages\\bb.director", wroot); CreateDirectoryW(w1, NULL); swprintf(w1, 700, L"%ls\\packages\\bb.director\\0.5.2", wroot); CreateDirectoryW(w1, NULL);
         swprintf(w1, 700, L"%ls\\bb.assets.interior", wsrc); swprintf(w2, 700, L"%ls\\packages\\bb.assets.interior", wroot); wcopy_tree(w1, w2);
         swprintf(w1, 700, L"%ls\\bb.materials.core", wsrc); swprintf(w2, 700, L"%ls\\packages\\bb.materials.core", wroot); wcopy_tree(w1, w2);
         snprintf(u8root, sizeof u8root, "C:\\qa_u\\%s", names[i]);
-        snprintf(pkgdir, sizeof pkgdir, "%s\\packages\\bb.director\\0.5.0", u8root);
+        snprintf(pkgdir, sizeof pkgdir, "%s\\packages\\bb.director\\0.5.2", u8root);
         snprintf(out, sizeof out, "%s\\preview.png", u8root);
         inst_down(); if (inst_up(pkgdir)) { rec(i ? "U002" : "U001", "FAIL", "create with package_dir under %s root", names[i]); continue; }
         req = preview(sc, "wide", 320, 180, NULL); pp[0] = out;

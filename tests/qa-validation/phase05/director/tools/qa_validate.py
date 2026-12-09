@@ -48,7 +48,7 @@ for p in sorted(glob.glob(os.path.join(OUT, "res", "*.json"))):
         fx = json.load(open(os.path.join(C, "fixtures", "native", "manifest-director.json"), encoding="utf-8"))
         fx = fx.get("document", fx)
         diff = sorted(k for k in fx if k in j and fx[k] != j[k] and k not in ("version",))
-        rec("X00", "PASS" if not e and j["module_id"] == "bb.director" and j["version"] == "0.5.0" else "FAIL", "describe() is a valid EngineManifest for bb.director 0.5.0", f"schema errors {e[:2]}; keys differing from fixture manifest-director.json: {diff}")
+        rec("X00", "PASS" if not e and j["module_id"] == "bb.director" and j["version"] == "0.5.2" else "FAIL", "describe() is a valid EngineManifest for bb.director 0.5.2", f"schema errors {e[:2]}; keys differing from fixture manifest-director.json: {diff}")
         continue
     n += 1
     e = [f"{list(x.absolute_path)}: {x.message[:120]}" for x in ER.iter_errors(j)]

@@ -1,4 +1,5 @@
 name: qa-phase03-native-delta
+# PH03-E03-DELTA02: now dispatch-only (historical A03 delta); superseded by qa-phase03-native-delta02.yml
 # PH03-E03-DELTA independent acceptance of the A03 remediation (QA-owned). Windows x64, the SAME locked MSYS2 UCRT64
 # toolchain and flags as phase02-build / phase03-native-remediation (release + debug-asserts).
 # Source under test: the EXACT tested executable revision EXE_SHA (checked out by SHA, never a branch head). The QA tree
@@ -11,9 +12,6 @@ name: qa-phase03-native-delta
 # No signing, no secrets, no deployment, no write permission.
 on:
   workflow_dispatch:
-  pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
-    branches: ["phase03/native-activation"]
 
 concurrency:
   group: qa-phase03-native-delta-${{ github.ref }}

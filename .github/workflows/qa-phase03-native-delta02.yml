@@ -8,6 +8,9 @@ name: qa-phase03-native-delta02
 # Negative control: delta02 must FAIL (sensitivity), recorded. No signing, no secrets, no deployment, no write permission.
 on:
   workflow_dispatch:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    branches: ["phase03/native-activation"]
 
 concurrency:
   group: qa-phase03-native-delta02-${{ github.ref }}

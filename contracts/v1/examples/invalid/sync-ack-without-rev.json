@@ -1,0 +1,11 @@
+{
+ "results": [
+  {
+   "op_id": "3a4b5c6d-7e8f-4a3b-9c4d-5e6f7a8b9c0d",
+   "status": "accepted",
+   "acked_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "server_seq": 1,
+   "duplicate": false
+  }
+ ]
+}

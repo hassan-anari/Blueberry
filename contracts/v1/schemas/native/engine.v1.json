@@ -1,0 +1,997 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "title": "Blueberry optional engine discovery and invocation",
+ "x-contract": {
+  "name": "blueberry.engine",
+  "version": "1.0.0"
+ },
+ "description": "Capability/version discovery and the generic JSON request envelope for optional native engines.",
+ "$defs": {
+  "CapabilityId": {
+   "type": "string",
+   "pattern": "^[a-z][a-z0-9_]{0,31}@[1-9][0-9]{0,3}$"
+  },
+  "EngineManifest": {
+   "type": "object",
+   "properties": {
+    "schema": {
+     "const": "blueberry.engine_manifest.v1"
+    },
+    "module_id": {
+     "type": "string",
+     "pattern": "^[a-z0-9._-]{1,64}$"
+    },
+    "version": {
+     "type": "string",
+     "maxLength": 64
+    },
+    "module_abi": {
+     "const": 1
+    },
+    "core_api": {
+     "type": "object",
+     "properties": {
+      "min": {
+       "type": "integer",
+       "minimum": 1
+      },
+      "max": {
+       "type": "integer",
+       "minimum": 1
+      }
+     },
+     "additionalProperties": false,
+     "required": [
+      "min",
+      "max"
+     ]
+    },
+    "provides": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "id": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9_]{0,31}@[1-9][0-9]{0,3}$"
+       },
+       "table_abi": {
+        "type": "integer",
+        "minimum": 1
+       },
+       "table_min_size": {
+        "type": "integer",
+        "minimum": 8,
+        "description": "Must equal the capability's *_MIN_SIZE on the target (x64: media@1 64, asr@1 40, others 32), exported by tools/contracts/native_abi_test.c and compared by validate.py."
+       },
+       "features": {
+        "type": "array",
+        "items": {
+         "type": "string",
+         "pattern": "^[a-z][a-z0-9_]{0,47}$"
+        },
+        "maxItems": 64,
+        "uniqueItems": true
+       },
+       "operations": {
+        "type": "array",
+        "items": {
+         "type": "string",
+         "pattern": "^[a-z][a-z0-9_]{0,47}$"
+        },
+        "maxItems": 32,
+        "uniqueItems": true,
+        "description": "Operations this module implements for the capability (subset of operations.v1.json x-operations; others answer BBF_E_UNSUPPORTED). Empty for media@1 (struct table)."
+       }
+      },
+      "additionalProperties": false,
+      "required": [
+       "id",
+       "table_abi",
+       "table_min_size",
+       "features",
+       "operations"
+      ]
+     },
+     "maxItems": 16,
+     "minItems": 1
+    },
+    "requires": {
+     "type": "array",
+     "items": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{0,31}@[1-9][0-9]{0,3}$"
+     },
+     "maxItems": 16,
+     "uniqueItems": true
+    },
+    "optional_packages": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "package_id": {
+        "type": "string",
+        "pattern": "^[a-z0-9._-]{1,128}$"
+       },
+       "purpose": {
+        "type": "string",
+        "enum": [
+         "model",
+         "runtime",
+         "assets",
+         "templates",
+         "language_pack"
+        ]
+       }
+      },
+      "additionalProperties": false,
+      "required": [
+       "package_id",
+       "purpose"
+      ]
+     },
+     "maxItems": 32
+    },
+    "threading": {
+     "type": "object",
+     "properties": {
+      "max_concurrent_jobs": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 64
+      },
+      "uses_gpu": {
+       "type": "boolean"
+      }
+     },
+     "additionalProperties": false,
+     "required": [
+      "max_concurrent_jobs",
+      "uses_gpu"
+     ]
+    },
+    "license": {
+     "type": "string",
+     "maxLength": 64
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "schema",
+    "module_id",
+    "version",
+    "module_abi",
+    "core_api",
+    "provides",
+    "requires",
+    "optional_packages",
+    "threading",
+    "license"
+   ],
+   "description": "JSON returned by bbf_engine_v1.describe(); must agree with the module's bbf_module_desc (id, version, provides). Capability features are additive; a missing feature is reported, never emulated."
+  },
+  "EngineRequest": {
+   "type": "object",
+   "properties": {
+    "schema": {
+     "const": "blueberry.engine_request.v1"
+    },
+    "request_id": {
+     "$ref": "../common.v1.json#/$defs/Uuid"
+    },
+    "capability": {
+     "type": "string",
+     "pattern": "^[a-z][a-z0-9_]{0,31}@[1-9][0-9]{0,3}$"
+    },
+    "operation": {
+     "type": "string",
+     "pattern": "^[a-z][a-z0-9_]{0,47}$"
+    },
+    "input": {
+     "type": "object"
+    },
+    "deadline_ms": {
+     "oneOf": [
+      {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 86400000
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "schema",
+    "request_id",
+    "capability",
+    "operation",
+    "input",
+    "deadline_ms"
+   ],
+   "description": "Envelope for bbf_engine_v1.run() and bbf_asr_v1.transcribe(). (capability, operation) selects the input schema from operations.v1.json x-operations; an undeclared pair is invalid.",
+   "allOf": [
+    {
+     "properties": {
+      "capability": {
+       "enum": [
+        "asr@1",
+        "subtitle@1",
+        "render@1",
+        "director@1"
+       ]
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "capability": {
+        "const": "asr@1"
+       }
+      },
+      "required": [
+       "capability"
+      ]
+     },
+     "then": {
+      "properties": {
+       "operation": {
+        "enum": [
+         "transcribe",
+         "list_models"
+        ]
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "capability": {
+        "const": "asr@1"
+       },
+       "operation": {
+        "const": "transcribe"
+       }
+      },
+      "required": [
+       "capability",
+       "operation"
+      ]
+     },
+     "then": {
+      "properties": {
+       "input": {
+        "$ref": "operations.v1.json#/$defs/AsrTranscribeInput"
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "capability": {
+        "const": "asr@1"
+       },
+       "operation": {
+        "const": "list_models"
+       }
+      },
+      "required": [
+       "capability",
+       "operation"
+      ]
+     },
+     "then": {
+      "properties": {
+       "input": {
+        "$ref": "operations.v1.json#/$defs/AsrListModelsInput"
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "capability": {
+        "const": "subtitle@1"
+       }
+      },
+      "required": [
+       "capability"
+      ]
+     },
+     "then": {
+      "properties": {
+       "operation": {
+        "enum": [
+         "compose",
+         "render_preview",
+         "import_srt",
+         "export_srt",
+         "export_ass",
+         "export_vtt"
+        ]
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "capability": {
+        "const": "subtitle@1"
+       },
+       "operation": {
+        "const": "compose"
+       }
+      },
+      "required": [
+       "capability",
+       "operation"
+      ]
+     },
+     "then": {
+      "properties": {
+       "input": {
+        "$ref": "operations.v1.json#/$defs/SubtitleComposeInput"
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "capability": {
+        "const": "subtitle@1"
+       },
+       "operation": {
+        "const": "render_preview"
+       }
+      },
+      "required": [
+       "capability",
+       "operation"
+      ]
+     },
+     "then": {
+      "properties": {
+       "input": {
+        "$ref": "operations.v1.json#/$defs/SubtitleRenderPreviewInput"
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "capability": {
+        "const": "subtitle@1"
+       },
+       "operation": {
+        "const": "import_srt"
+       }
+      },
+      "required": [
+       "capability",
+       "operation"
+      ]
+     },
+     "then": {
+      "properties": {
+       "input": {
+        "$ref": "operations.v1.json#/$defs/SubtitleImportSrtInput"
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "capability": {
+        "const": "subtitle@1"
+       },
+       "operation": {
+        "const": "export_srt"
+       }
+      },
+      "required": [
+       "capability",
+       "operation"
+      ]
+     },
+     "then": {
+      "properties": {
+       "input": {
+        "$ref": "operations.v1.json#/$defs/SubtitleExportSrtInput"
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "capability": {
+        "const": "subtitle@1"
+       },
+       "operation": {
+        "const": "export_ass"
+       }
+      },
+      "required": [
+       "capability",
+       "operation"
+      ]
+     },
+     "then": {
+      "properties": {
+       "input": {
+        "$ref": "operations.v1.json#/$defs/SubtitleExportAssInput"
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "capability": {
+        "const": "subtitle@1"
+       },
+       "operation": {
+        "const": "export_vtt"
+       }
+      },
+      "required": [
+       "capability",
+       "operation"
+      ]
+     },
+     "then": {
+      "properties": {
+       "input": {
+        "$ref": "operations.v1.json#/$defs/SubtitleExportVttInput"
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "capability": {
+        "const": "render@1"
+       }
+      },
+      "required": [
+       "capability"
+      ]
+     },
+     "then": {
+      "properties": {
+       "operation": {
+        "enum": [
+         "export"
+        ]
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "capability": {
+        "const": "render@1"
+       },
+       "operation": {
+        "const": "export"
+       }
+      },
+      "required": [
+       "capability",
+       "operation"
+      ]
+     },
+     "then": {
+      "properties": {
+       "input": {
+        "$ref": "render.v1.json#/$defs/RenderRequest"
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "capability": {
+        "const": "director@1"
+       }
+      },
+      "required": [
+       "capability"
+      ]
+     },
+     "then": {
+      "properties": {
+       "operation": {
+        "enum": [
+         "validate_scene",
+         "render_preview",
+         "export_shot_list"
+        ]
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "capability": {
+        "const": "director@1"
+       },
+       "operation": {
+        "const": "validate_scene"
+       }
+      },
+      "required": [
+       "capability",
+       "operation"
+      ]
+     },
+     "then": {
+      "properties": {
+       "input": {
+        "$ref": "operations.v1.json#/$defs/DirectorValidateSceneInput"
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "capability": {
+        "const": "director@1"
+       },
+       "operation": {
+        "const": "render_preview"
+       }
+      },
+      "required": [
+       "capability",
+       "operation"
+      ]
+     },
+     "then": {
+      "properties": {
+       "input": {
+        "$ref": "operations.v1.json#/$defs/DirectorRenderPreviewInput"
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "capability": {
+        "const": "director@1"
+       },
+       "operation": {
+        "const": "export_shot_list"
+       }
+      },
+      "required": [
+       "capability",
+       "operation"
+      ]
+     },
+     "then": {
+      "properties": {
+       "input": {
+        "$ref": "operations.v1.json#/$defs/DirectorExportShotListInput"
+       }
+      }
+     }
+    }
+   ]
+  },
+  "EngineResult": {
+   "type": "object",
+   "properties": {
+    "schema": {
+     "const": "blueberry.engine_result.v1"
+    },
+    "request_id": {
+     "$ref": "../common.v1.json#/$defs/Uuid"
+    },
+    "status": {
+     "type": "string",
+     "pattern": "^BBF_(OK|CANCELLED|E_[A-Z_]+)$"
+    },
+    "output": {
+     "type": [
+      "object",
+      "null"
+     ]
+    },
+    "message": {
+     "type": "string",
+     "maxLength": 512
+    },
+    "capability": {
+     "type": "string",
+     "pattern": "^[a-z][a-z0-9_]{0,31}@[1-9][0-9]{0,3}$"
+    },
+    "operation": {
+     "type": "string",
+     "pattern": "^[a-z][a-z0-9_]{0,47}$"
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "schema",
+    "request_id",
+    "capability",
+    "operation",
+    "status",
+    "output",
+    "message"
+   ],
+   "allOf": [
+    {
+     "if": {
+      "properties": {
+       "capability": {
+        "const": "asr@1"
+       },
+       "operation": {
+        "const": "transcribe"
+       },
+       "status": {
+        "const": "BBF_OK"
+       }
+      },
+      "required": [
+       "capability",
+       "operation",
+       "status"
+      ]
+     },
+     "then": {
+      "properties": {
+       "output": {
+        "$ref": "transcript.v1.json#/$defs/Transcript"
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "capability": {
+        "const": "asr@1"
+       },
+       "operation": {
+        "const": "list_models"
+       },
+       "status": {
+        "const": "BBF_OK"
+       }
+      },
+      "required": [
+       "capability",
+       "operation",
+       "status"
+      ]
+     },
+     "then": {
+      "properties": {
+       "output": {
+        "$ref": "operations.v1.json#/$defs/AsrListModelsOutput"
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "capability": {
+        "const": "subtitle@1"
+       },
+       "operation": {
+        "const": "compose"
+       },
+       "status": {
+        "const": "BBF_OK"
+       }
+      },
+      "required": [
+       "capability",
+       "operation",
+       "status"
+      ]
+     },
+     "then": {
+      "properties": {
+       "output": {
+        "$ref": "subtitle.v1.json#/$defs/SubtitleDocument"
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "capability": {
+        "const": "subtitle@1"
+       },
+       "operation": {
+        "const": "render_preview"
+       },
+       "status": {
+        "const": "BBF_OK"
+       }
+      },
+      "required": [
+       "capability",
+       "operation",
+       "status"
+      ]
+     },
+     "then": {
+      "properties": {
+       "output": {
+        "$ref": "operations.v1.json#/$defs/PreviewOutput"
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "capability": {
+        "const": "subtitle@1"
+       },
+       "operation": {
+        "const": "import_srt"
+       },
+       "status": {
+        "const": "BBF_OK"
+       }
+      },
+      "required": [
+       "capability",
+       "operation",
+       "status"
+      ]
+     },
+     "then": {
+      "properties": {
+       "output": {
+        "$ref": "operations.v1.json#/$defs/SubtitleImportSrtOutput"
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "capability": {
+        "const": "subtitle@1"
+       },
+       "operation": {
+        "const": "export_srt"
+       },
+       "status": {
+        "const": "BBF_OK"
+       }
+      },
+      "required": [
+       "capability",
+       "operation",
+       "status"
+      ]
+     },
+     "then": {
+      "properties": {
+       "output": {
+        "$ref": "operations.v1.json#/$defs/SubtitleExportOutput"
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "capability": {
+        "const": "subtitle@1"
+       },
+       "operation": {
+        "const": "export_ass"
+       },
+       "status": {
+        "const": "BBF_OK"
+       }
+      },
+      "required": [
+       "capability",
+       "operation",
+       "status"
+      ]
+     },
+     "then": {
+      "properties": {
+       "output": {
+        "$ref": "operations.v1.json#/$defs/SubtitleExportOutput"
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "capability": {
+        "const": "subtitle@1"
+       },
+       "operation": {
+        "const": "export_vtt"
+       },
+       "status": {
+        "const": "BBF_OK"
+       }
+      },
+      "required": [
+       "capability",
+       "operation",
+       "status"
+      ]
+     },
+     "then": {
+      "properties": {
+       "output": {
+        "$ref": "operations.v1.json#/$defs/SubtitleExportOutput"
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "capability": {
+        "const": "render@1"
+       },
+       "operation": {
+        "const": "export"
+       },
+       "status": {
+        "const": "BBF_OK"
+       }
+      },
+      "required": [
+       "capability",
+       "operation",
+       "status"
+      ]
+     },
+     "then": {
+      "properties": {
+       "output": {
+        "$ref": "render.v1.json#/$defs/RenderResult"
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "capability": {
+        "const": "director@1"
+       },
+       "operation": {
+        "const": "validate_scene"
+       },
+       "status": {
+        "const": "BBF_OK"
+       }
+      },
+      "required": [
+       "capability",
+       "operation",
+       "status"
+      ]
+     },
+     "then": {
+      "properties": {
+       "output": {
+        "$ref": "operations.v1.json#/$defs/DirectorValidateSceneOutput"
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "capability": {
+        "const": "director@1"
+       },
+       "operation": {
+        "const": "render_preview"
+       },
+       "status": {
+        "const": "BBF_OK"
+       }
+      },
+      "required": [
+       "capability",
+       "operation",
+       "status"
+      ]
+     },
+     "then": {
+      "properties": {
+       "output": {
+        "$ref": "operations.v1.json#/$defs/PreviewOutput"
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "capability": {
+        "const": "director@1"
+       },
+       "operation": {
+        "const": "export_shot_list"
+       },
+       "status": {
+        "const": "BBF_OK"
+       }
+      },
+      "required": [
+       "capability",
+       "operation",
+       "status"
+      ]
+     },
+     "then": {
+      "properties": {
+       "output": {
+        "$ref": "operations.v1.json#/$defs/DirectorShotListOutput"
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "status": {
+        "const": "BBF_OK"
+       }
+      },
+      "required": [
+       "status"
+      ]
+     },
+     "then": {
+      "properties": {
+       "output": {
+        "type": "object"
+       }
+      }
+     },
+     "else": {
+      "properties": {
+       "output": {
+        "type": "null"
+       }
+      }
+     }
+    }
+   ],
+   "description": "Result of one EngineRequest (same request_id, capability, operation). status BBF_OK carries the operation's output schema; any other status carries output null (BBF_E_UNSUPPORTED for a feature the engine lacks, BBF_CANCELLED after cancel with no output left under its final name)."
+  }
+ }
+}

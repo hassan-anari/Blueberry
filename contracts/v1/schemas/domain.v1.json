@@ -1,0 +1,1961 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "title": "Blueberry domain model",
+ "x-contract": {
+  "name": "blueberry.domain",
+  "version": "1.0.0"
+ },
+ "description": "Canonical identities, relationships and revisioned entity envelopes shared by SQLite (local) and PostgreSQL (authoritative server). See contracts/v1/SPEC.md §2.",
+ "$defs": {
+  "WorkspaceData": {
+   "type": "object",
+   "properties": {
+    "name": {
+     "$ref": "common.v1.json#/$defs/Name"
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "name"
+   ]
+  },
+  "BrandData": {
+   "type": "object",
+   "properties": {
+    "name": {
+     "$ref": "common.v1.json#/$defs/Name"
+    },
+    "locale": {
+     "$ref": "common.v1.json#/$defs/Locale"
+    },
+    "archived_at": {
+     "oneOf": [
+      {
+       "$ref": "common.v1.json#/$defs/UtcTimestamp"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "name",
+    "locale",
+    "archived_at"
+   ]
+  },
+  "BrandProfileData": {
+   "type": "object",
+   "properties": {
+    "summary": {
+     "$ref": "common.v1.json#/$defs/LongText"
+    },
+    "audience": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "maxProperties": 64
+     },
+     "maxItems": 20
+    },
+    "goals": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "maxProperties": 64
+     },
+     "maxItems": 20
+    },
+    "voice": {
+     "type": "object",
+     "maxProperties": 64
+    },
+    "visual_kit": {
+     "type": "object",
+     "maxProperties": 64
+    },
+    "pillars": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "id": {
+        "$ref": "common.v1.json#/$defs/Uuid"
+       },
+       "name": {
+        "$ref": "common.v1.json#/$defs/Name"
+       },
+       "weight": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 100
+       }
+      },
+      "additionalProperties": false,
+      "required": [
+       "id",
+       "name"
+      ]
+     },
+     "maxItems": 24
+    },
+    "products": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "maxProperties": 64
+     },
+     "maxItems": 100
+    },
+    "equipment": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "maxProperties": 64
+     },
+     "maxItems": 100
+    },
+    "constraints": {
+     "type": "object",
+     "maxProperties": 64
+    },
+    "extensions": {
+     "type": "object",
+     "maxProperties": 32,
+     "description": "Phase 03+ additive sections; readers ignore unknown keys"
+    }
+   },
+   "additionalProperties": false,
+   "description": "Singleton per brand: entity id == brand_id. Sections are owned by Phase 03 brand features; the contract fixes identity, revisioning and scope only."
+  },
+  "ContentStage": {
+   "type": "string",
+   "enum": [
+    "draft",
+    "planned",
+    "scripting",
+    "pre_production",
+    "filming",
+    "editing",
+    "post_production",
+    "review",
+    "approved",
+    "scheduled",
+    "published",
+    "archived"
+   ],
+   "description": "Workflow stage of the one canonical content item. 'draft' is the Phase 02 local default (content_item.status). Transitions: policy/state-machines.v1.json#content_stage."
+  },
+  "ContentFormat": {
+   "type": "string",
+   "enum": [
+    "undecided",
+    "reel",
+    "image",
+    "carousel"
+   ],
+   "description": "Instagram-only V1 formats."
+  },
+  "LexoRank": {
+   "type": "string",
+   "pattern": "^[0-9a-z]{1,64}$",
+   "description": "Board order key compared byte-wise; avoids floating ranks."
+  },
+  "ContentItemData": {
+   "type": "object",
+   "properties": {
+    "title": {
+     "$ref": "common.v1.json#/$defs/Title"
+    },
+    "stage": {
+     "$ref": "#/$defs/ContentStage"
+    },
+    "format": {
+     "$ref": "#/$defs/ContentFormat"
+    },
+    "pillar_id": {
+     "oneOf": [
+      {
+       "$ref": "common.v1.json#/$defs/Uuid"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "series_id": {
+     "oneOf": [
+      {
+       "$ref": "common.v1.json#/$defs/Uuid"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "board": {
+     "oneOf": [
+      {
+       "type": "object",
+       "properties": {
+        "column": {
+         "type": "string",
+         "pattern": "^[a-z][a-z0-9_]{0,31}$"
+        },
+        "rank": {
+         "$ref": "#/$defs/LexoRank"
+        }
+       },
+       "additionalProperties": false,
+       "required": [
+        "column",
+        "rank"
+       ]
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "tags": {
+     "type": "array",
+     "items": {
+      "$ref": "common.v1.json#/$defs/Tag"
+     },
+     "maxItems": 64,
+     "uniqueItems": true
+    },
+    "legacy_status": {
+     "oneOf": [
+      {
+       "type": "string",
+       "maxLength": 40,
+       "description": "Phase 02 status value outside the stage enum, preserved verbatim by migration m0005"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "title",
+    "stage"
+   ]
+  },
+  "PlanItem": {
+   "type": "object",
+   "properties": {
+    "content_id": {
+     "$ref": "common.v1.json#/$defs/Uuid"
+    },
+    "slot_date": {
+     "oneOf": [
+      {
+       "$ref": "common.v1.json#/$defs/Date"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "note": {
+     "$ref": "common.v1.json#/$defs/ShortText"
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "content_id"
+   ]
+  },
+  "PlanData": {
+   "type": "object",
+   "properties": {
+    "title": {
+     "$ref": "common.v1.json#/$defs/Title"
+    },
+    "status": {
+     "type": "string",
+     "enum": [
+      "draft",
+      "proposed",
+      "approved",
+      "superseded"
+     ]
+    },
+    "horizon": {
+     "type": "object",
+     "properties": {
+      "start_date": {
+       "$ref": "common.v1.json#/$defs/Date"
+      },
+      "end_date": {
+       "$ref": "common.v1.json#/$defs/Date"
+      },
+      "time_zone": {
+       "$ref": "common.v1.json#/$defs/IanaTimeZone"
+      }
+     },
+     "additionalProperties": false,
+     "required": [
+      "start_date",
+      "end_date",
+      "time_zone"
+     ]
+    },
+    "cadence": {
+     "oneOf": [
+      {
+       "type": "object",
+       "properties": {
+        "posts_per_week": {
+         "type": "integer",
+         "minimum": 0,
+         "maximum": 50
+        }
+       },
+       "additionalProperties": false,
+       "required": [
+        "posts_per_week"
+       ]
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "items": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/PlanItem"
+     },
+     "maxItems": 500
+    },
+    "derived_from": {
+     "oneOf": [
+      {
+       "$ref": "common.v1.json#/$defs/RevisionRef"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "title",
+    "status",
+    "horizon",
+    "items"
+   ],
+   "description": "A plan references content items by id; it never copies them. Approval is an approval entity bound to the exact plan revision (BB-PLAN-012)."
+  },
+  "BriefData": {
+   "type": "object",
+   "properties": {
+    "content_id": {
+     "$ref": "common.v1.json#/$defs/Uuid"
+    },
+    "topic": {
+     "$ref": "common.v1.json#/$defs/ShortText"
+    },
+    "goal": {
+     "$ref": "common.v1.json#/$defs/ShortText"
+    },
+    "audience": {
+     "$ref": "common.v1.json#/$defs/ShortText"
+    },
+    "references": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "label": {
+        "$ref": "common.v1.json#/$defs/ShortText"
+       },
+       "url": {
+        "type": "string",
+        "format": "uri",
+        "pattern": "^https://",
+        "maxLength": 2048
+       },
+       "asset_id": {
+        "oneOf": [
+         {
+          "$ref": "common.v1.json#/$defs/Uuid"
+         },
+         {
+          "type": "null"
+         }
+        ]
+       }
+      },
+      "additionalProperties": false,
+      "required": [
+       "label"
+      ]
+     },
+     "maxItems": 20
+    },
+    "hook": {
+     "$ref": "common.v1.json#/$defs/ShortText"
+    },
+    "format": {
+     "$ref": "#/$defs/ContentFormat"
+    },
+    "cta": {
+     "$ref": "common.v1.json#/$defs/ShortText"
+    },
+    "target_length_s": {
+     "oneOf": [
+      {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 3600
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "content_id"
+   ],
+   "description": "BB-PLAN-003. Own id; 0..1 live brief per content item (server enforces uniqueness among non-deleted briefs)."
+  },
+  "ScheduledTime": {
+   "type": "object",
+   "properties": {
+    "utc": {
+     "$ref": "common.v1.json#/$defs/UtcTimestamp"
+    },
+    "local": {
+     "$ref": "common.v1.json#/$defs/LocalDateTime"
+    },
+    "time_zone": {
+     "$ref": "common.v1.json#/$defs/IanaTimeZone"
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "utc",
+    "local",
+    "time_zone"
+   ],
+   "description": "'local'+'time_zone' is the user's intent; 'utc' is the instant resolved with the OS zone rules at save time. If zone rules change, the writer re-resolves 'utc' from 'local' and records a new revision; readers never recompute silently."
+  },
+  "CalendarEntryData": {
+   "type": "object",
+   "properties": {
+    "content_id": {
+     "oneOf": [
+      {
+       "$ref": "common.v1.json#/$defs/Uuid"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "kind": {
+     "type": "string",
+     "enum": [
+      "filming",
+      "editing",
+      "approval",
+      "publication",
+      "custom"
+     ]
+    },
+    "title": {
+     "oneOf": [
+      {
+       "$ref": "common.v1.json#/$defs/Title"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "all_day": {
+     "type": "boolean"
+    },
+    "start": {
+     "$ref": "#/$defs/ScheduledTime"
+    },
+    "end": {
+     "oneOf": [
+      {
+       "$ref": "#/$defs/ScheduledTime"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "start_date": {
+     "oneOf": [
+      {
+       "$ref": "common.v1.json#/$defs/Date"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "end_date": {
+     "oneOf": [
+      {
+       "$ref": "common.v1.json#/$defs/Date"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "depends_on": {
+     "type": "array",
+     "items": {
+      "$ref": "common.v1.json#/$defs/Uuid"
+     },
+     "maxItems": 20,
+     "uniqueItems": true
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "kind",
+    "all_day",
+    "depends_on"
+   ],
+   "description": "BB-PLAN-009: separate filming/editing/approval/publication entries per content item. Timed entries use start/end; all-day entries use start_date/end_date (Gregorian).",
+   "allOf": [
+    {
+     "if": {
+      "properties": {
+       "all_day": {
+        "const": true
+       }
+      }
+     },
+     "then": {
+      "required": [
+       "start_date"
+      ],
+      "properties": {
+       "start": {
+        "not": {}
+       },
+       "end": {
+        "not": {}
+       }
+      }
+     },
+     "else": {
+      "required": [
+       "start"
+      ],
+      "properties": {
+       "start_date": {
+        "not": {}
+       },
+       "end_date": {
+        "not": {}
+       }
+      }
+     }
+    }
+   ]
+  },
+  "DocumentKind": {
+   "type": "string",
+   "enum": [
+    "script",
+    "shot_list",
+    "caption",
+    "transcript",
+    "subtitle_doc",
+    "director_scene",
+    "render_spec",
+    "note"
+   ]
+  },
+  "DocumentData": {
+   "type": "object",
+   "properties": {
+    "content_id": {
+     "$ref": "common.v1.json#/$defs/Uuid"
+    },
+    "doc_kind": {
+     "$ref": "#/$defs/DocumentKind"
+    },
+    "schema": {
+     "type": "string",
+     "pattern": "^blueberry\\.[a-z0-9_.]+\\.v[0-9]+$",
+     "description": "Interchange schema of body, e.g. blueberry.transcript.v1 (schemas/native)"
+    },
+    "title": {
+     "oneOf": [
+      {
+       "$ref": "common.v1.json#/$defs/Title"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "body": {
+     "type": "object"
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "content_id",
+    "doc_kind",
+    "schema",
+    "body"
+   ],
+   "description": "Revisioned typed document attached to a content item (scripts, shot lists, captions, transcripts, subtitle documents, director scenes, render specs). Large bodies are bounded by entity.snapshot_max_bytes."
+  },
+  "AssetData": {
+   "type": "object",
+   "properties": {
+    "content_id": {
+     "oneOf": [
+      {
+       "$ref": "common.v1.json#/$defs/Uuid"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "kind": {
+     "type": "string",
+     "enum": [
+      "video",
+      "audio",
+      "image",
+      "subtitle_file",
+      "project_file",
+      "other"
+     ]
+    },
+    "display_name": {
+     "$ref": "common.v1.json#/$defs/SafeFileName"
+    },
+    "sha256": {
+     "$ref": "common.v1.json#/$defs/Sha256Hex"
+    },
+    "size": {
+     "$ref": "common.v1.json#/$defs/ByteSize"
+    },
+    "mime": {
+     "oneOf": [
+      {
+       "$ref": "common.v1.json#/$defs/Mime"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "media_info": {
+     "oneOf": [
+      {
+       "$ref": "native/media.v1.json#/$defs/MediaInfo"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "object_id": {
+     "oneOf": [
+      {
+       "$ref": "common.v1.json#/$defs/Uuid"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "kind",
+    "display_name",
+    "sha256",
+    "size"
+   ],
+   "description": "Asset identity and fingerprint. The local path (asset.path) is device-local and NEVER synchronised; object_id is set only after a consented upload."
+  },
+  "ApprovalData": {
+   "type": "object",
+   "properties": {
+    "target": {
+     "$ref": "common.v1.json#/$defs/RevisionRef"
+    },
+    "approver": {
+     "type": "object",
+     "properties": {
+      "account_id": {
+       "oneOf": [
+        {
+         "$ref": "common.v1.json#/$defs/Uuid"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "label": {
+       "$ref": "common.v1.json#/$defs/Name"
+      }
+     },
+     "additionalProperties": false,
+     "required": [
+      "account_id",
+      "label"
+     ]
+    },
+    "granted_at": {
+     "$ref": "common.v1.json#/$defs/UtcTimestamp"
+    },
+    "revoked_at": {
+     "oneOf": [
+      {
+       "$ref": "common.v1.json#/$defs/UtcTimestamp"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "target",
+    "approver",
+    "granted_at",
+    "revoked_at"
+   ],
+   "description": "Provenance bound to one exact revision (local table approval). Revocation is the only allowed change."
+  },
+  "Entity": {
+   "type": "object",
+   "properties": {
+    "kind": {
+     "$ref": "common.v1.json#/$defs/EntityKind"
+    },
+    "id": {
+     "$ref": "common.v1.json#/$defs/Uuid"
+    },
+    "workspace_id": {
+     "$ref": "common.v1.json#/$defs/Uuid"
+    },
+    "brand_id": {
+     "oneOf": [
+      {
+       "$ref": "common.v1.json#/$defs/Uuid"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "rev": {
+     "$ref": "common.v1.json#/$defs/Revision"
+    },
+    "parent_rev": {
+     "oneOf": [
+      {
+       "$ref": "common.v1.json#/$defs/Revision"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "sha256": {
+     "$ref": "common.v1.json#/$defs/Sha256Hex"
+    },
+    "created_at": {
+     "$ref": "common.v1.json#/$defs/UtcTimestamp"
+    },
+    "updated_at": {
+     "$ref": "common.v1.json#/$defs/UtcTimestamp"
+    },
+    "deleted_at": {
+     "oneOf": [
+      {
+       "$ref": "common.v1.json#/$defs/UtcTimestamp"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "origin_device_id": {
+     "oneOf": [
+      {
+       "$ref": "common.v1.json#/$defs/Uuid"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "data": {
+     "type": [
+      "object",
+      "null"
+     ]
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "kind",
+    "id",
+    "workspace_id",
+    "brand_id",
+    "rev",
+    "parent_rev",
+    "sha256",
+    "created_at",
+    "updated_at",
+    "deleted_at",
+    "data"
+   ],
+   "description": "Uniform revisioned envelope for every synchronisable entity. sha256 = SHA-256 of the RFC 8785 canonical JSON of data (data is null only for a tombstone). workspace has brand_id null; every other kind has its brand. Scope (workspace_id, brand_id) and id never change.",
+   "allOf": [
+    {
+     "oneOf": [
+      {
+       "properties": {
+        "kind": {
+         "const": "workspace"
+        },
+        "data": {
+         "oneOf": [
+          {
+           "$ref": "#/$defs/WorkspaceData"
+          },
+          {
+           "type": "null"
+          }
+         ]
+        }
+       }
+      },
+      {
+       "properties": {
+        "kind": {
+         "const": "brand"
+        },
+        "data": {
+         "oneOf": [
+          {
+           "$ref": "#/$defs/BrandData"
+          },
+          {
+           "type": "null"
+          }
+         ]
+        }
+       }
+      },
+      {
+       "properties": {
+        "kind": {
+         "const": "brand_profile"
+        },
+        "data": {
+         "oneOf": [
+          {
+           "$ref": "#/$defs/BrandProfileData"
+          },
+          {
+           "type": "null"
+          }
+         ]
+        }
+       }
+      },
+      {
+       "properties": {
+        "kind": {
+         "const": "content_item"
+        },
+        "data": {
+         "oneOf": [
+          {
+           "$ref": "#/$defs/ContentItemData"
+          },
+          {
+           "type": "null"
+          }
+         ]
+        }
+       }
+      },
+      {
+       "properties": {
+        "kind": {
+         "const": "plan"
+        },
+        "data": {
+         "oneOf": [
+          {
+           "$ref": "#/$defs/PlanData"
+          },
+          {
+           "type": "null"
+          }
+         ]
+        }
+       }
+      },
+      {
+       "properties": {
+        "kind": {
+         "const": "brief"
+        },
+        "data": {
+         "oneOf": [
+          {
+           "$ref": "#/$defs/BriefData"
+          },
+          {
+           "type": "null"
+          }
+         ]
+        }
+       }
+      },
+      {
+       "properties": {
+        "kind": {
+         "const": "calendar_entry"
+        },
+        "data": {
+         "oneOf": [
+          {
+           "$ref": "#/$defs/CalendarEntryData"
+          },
+          {
+           "type": "null"
+          }
+         ]
+        }
+       }
+      },
+      {
+       "properties": {
+        "kind": {
+         "const": "document"
+        },
+        "data": {
+         "oneOf": [
+          {
+           "$ref": "#/$defs/DocumentData"
+          },
+          {
+           "type": "null"
+          }
+         ]
+        }
+       }
+      },
+      {
+       "properties": {
+        "kind": {
+         "const": "asset"
+        },
+        "data": {
+         "oneOf": [
+          {
+           "$ref": "#/$defs/AssetData"
+          },
+          {
+           "type": "null"
+          }
+         ]
+        }
+       }
+      },
+      {
+       "properties": {
+        "kind": {
+         "const": "approval"
+        },
+        "data": {
+         "oneOf": [
+          {
+           "$ref": "#/$defs/ApprovalData"
+          },
+          {
+           "type": "null"
+          }
+         ]
+        }
+       }
+      }
+     ]
+    },
+    {
+     "if": {
+      "properties": {
+       "kind": {
+        "const": "workspace"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "brand_id": {
+        "type": "null"
+       }
+      }
+     },
+     "else": {
+      "properties": {
+       "brand_id": {
+        "$ref": "common.v1.json#/$defs/Uuid"
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "deleted_at": {
+        "type": "null"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "data": {
+        "type": "object"
+       }
+      }
+     },
+     "else": {
+      "properties": {
+       "data": {
+        "type": "null"
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "rev": {
+        "const": 1
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "parent_rev": {
+        "type": "null"
+       }
+      }
+     },
+     "else": {
+      "properties": {
+       "parent_rev": {
+        "type": "integer"
+       }
+      }
+     }
+    }
+   ]
+  },
+  "EntityPage": {
+   "type": "object",
+   "properties": {
+    "items": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/Entity"
+     },
+     "maxItems": 500
+    },
+    "page": {
+     "$ref": "common.v1.json#/$defs/PageInfo"
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "items",
+    "page"
+   ]
+  },
+  "EntityWrite": {
+   "type": "object",
+   "properties": {
+    "workspace_id": {
+     "$ref": "common.v1.json#/$defs/Uuid"
+    },
+    "brand_id": {
+     "oneOf": [
+      {
+       "$ref": "common.v1.json#/$defs/Uuid"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "data": {
+     "type": "object"
+    },
+    "base_sha256": {
+     "oneOf": [
+      {
+       "$ref": "common.v1.json#/$defs/Sha256Hex"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "sha256": {
+     "$ref": "common.v1.json#/$defs/Sha256Hex"
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "workspace_id",
+    "brand_id",
+    "data",
+    "base_sha256",
+    "sha256"
+   ],
+   "description": "PUT body. Create: If-None-Match: * and base_sha256 null; update: If-Match: \"rev-<n>\" plus base_sha256 of that head. sha256 is the client's hash of data; a mismatch is validation_failed."
+  },
+  "Account": {
+   "type": "object",
+   "properties": {
+    "id": {
+     "$ref": "common.v1.json#/$defs/Uuid"
+    },
+    "email": {
+     "type": "string",
+     "format": "email",
+     "maxLength": 254
+    },
+    "display_name": {
+     "$ref": "common.v1.json#/$defs/Name"
+    },
+    "locale": {
+     "$ref": "common.v1.json#/$defs/Locale"
+    },
+    "calendar": {
+     "$ref": "common.v1.json#/$defs/CalendarSystem"
+    },
+    "time_zone": {
+     "$ref": "common.v1.json#/$defs/IanaTimeZone"
+    },
+    "status": {
+     "type": "string",
+     "enum": [
+      "pending_verification",
+      "active",
+      "locked",
+      "deletion_pending",
+      "deleted"
+     ]
+    },
+    "created_at": {
+     "$ref": "common.v1.json#/$defs/UtcTimestamp"
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "id",
+    "email",
+    "display_name",
+    "locale",
+    "status",
+    "created_at"
+   ]
+  },
+  "Role": {
+   "type": "string",
+   "enum": [
+    "owner",
+    "admin",
+    "editor",
+    "reviewer",
+    "viewer"
+   ],
+   "description": "Matrix: policy/roles.v1.json. V1 personal tenants have exactly one owner; team roles are contract-ready, enabled with BB-ACC-004."
+  },
+  "Tenant": {
+   "type": "object",
+   "properties": {
+    "id": {
+     "$ref": "common.v1.json#/$defs/Uuid"
+    },
+    "kind": {
+     "type": "string",
+     "enum": [
+      "personal",
+      "team"
+     ]
+    },
+    "name": {
+     "$ref": "common.v1.json#/$defs/Name"
+    },
+    "role": {
+     "$ref": "#/$defs/Role"
+    },
+    "created_at": {
+     "$ref": "common.v1.json#/$defs/UtcTimestamp"
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "id",
+    "kind",
+    "name",
+    "role",
+    "created_at"
+   ]
+  },
+  "Membership": {
+   "type": "object",
+   "properties": {
+    "tenant_id": {
+     "$ref": "common.v1.json#/$defs/Uuid"
+    },
+    "account_id": {
+     "$ref": "common.v1.json#/$defs/Uuid"
+    },
+    "role": {
+     "$ref": "#/$defs/Role"
+    },
+    "brand_ids": {
+     "oneOf": [
+      {
+       "type": "array",
+       "items": {
+        "$ref": "common.v1.json#/$defs/Uuid"
+       },
+       "maxItems": 500,
+       "uniqueItems": true
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "created_at": {
+     "$ref": "common.v1.json#/$defs/UtcTimestamp"
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "tenant_id",
+    "account_id",
+    "role",
+    "brand_ids",
+    "created_at"
+   ],
+   "description": "brand_ids null = all brands of the tenant; otherwise the membership is restricted to the listed brands."
+  },
+  "Device": {
+   "type": "object",
+   "properties": {
+    "id": {
+     "$ref": "common.v1.json#/$defs/Uuid"
+    },
+    "name": {
+     "$ref": "common.v1.json#/$defs/Name"
+    },
+    "platform": {
+     "type": "string",
+     "enum": [
+      "windows"
+     ]
+    },
+    "os_version": {
+     "type": "string",
+     "maxLength": 64
+    },
+    "app_version": {
+     "type": "string",
+     "maxLength": 64
+    },
+    "created_at": {
+     "$ref": "common.v1.json#/$defs/UtcTimestamp"
+    },
+    "last_seen_at": {
+     "oneOf": [
+      {
+       "$ref": "common.v1.json#/$defs/UtcTimestamp"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "id",
+    "name",
+    "platform",
+    "app_version",
+    "created_at"
+   ],
+   "description": "Install identity: client-generated UUID created once per user profile, stored in local settings; not a secret and not an authenticator."
+  },
+  "Session": {
+   "type": "object",
+   "properties": {
+    "id": {
+     "$ref": "common.v1.json#/$defs/Uuid"
+    },
+    "device": {
+     "$ref": "#/$defs/Device"
+    },
+    "created_at": {
+     "$ref": "common.v1.json#/$defs/UtcTimestamp"
+    },
+    "last_used_at": {
+     "$ref": "common.v1.json#/$defs/UtcTimestamp"
+    },
+    "expires_at": {
+     "$ref": "common.v1.json#/$defs/UtcTimestamp"
+    },
+    "current": {
+     "type": "boolean"
+    },
+    "revoked_at": {
+     "oneOf": [
+      {
+       "$ref": "common.v1.json#/$defs/UtcTimestamp"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "id",
+    "device",
+    "created_at",
+    "last_used_at",
+    "expires_at",
+    "current",
+    "revoked_at"
+   ]
+  },
+  "WorkspaceLink": {
+   "type": "object",
+   "properties": {
+    "workspace_id": {
+     "$ref": "common.v1.json#/$defs/Uuid"
+    },
+    "tenant_id": {
+     "$ref": "common.v1.json#/$defs/Uuid"
+    },
+    "linked_by": {
+     "$ref": "common.v1.json#/$defs/Uuid"
+    },
+    "linked_at": {
+     "$ref": "common.v1.json#/$defs/UtcTimestamp"
+    },
+    "state": {
+     "type": "string",
+     "enum": [
+      "linked",
+      "unlinked",
+      "deleted"
+     ]
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "workspace_id",
+    "tenant_id",
+    "linked_by",
+    "linked_at",
+    "state"
+   ],
+   "description": "Server record that an existing local workspace id belongs to a tenant. Created only by explicit user action."
+  },
+  "JobState": {
+   "type": "string",
+   "enum": [
+    "queued",
+    "running",
+    "cancel_requested",
+    "succeeded",
+    "failed",
+    "cancelled",
+    "unknown"
+   ]
+  },
+  "Job": {
+   "type": "object",
+   "properties": {
+    "id": {
+     "$ref": "common.v1.json#/$defs/Uuid"
+    },
+    "kind": {
+     "type": "string",
+     "pattern": "^[a-z][a-z0-9_.]{0,63}$"
+    },
+    "scope": {
+     "oneOf": [
+      {
+       "$ref": "common.v1.json#/$defs/Scope"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "description": "null for account-level jobs (account export). They appear on no event stream and are observed by polling GET /jobs/{job_id} (honour Retry-After; default jobs.poll_interval_ms)."
+    },
+    "state": {
+     "$ref": "#/$defs/JobState"
+    },
+    "progress": {
+     "oneOf": [
+      {
+       "type": "number",
+       "minimum": 0,
+       "maximum": 1
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "stage": {
+     "oneOf": [
+      {
+       "type": "string",
+       "maxLength": 64
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "attempt": {
+     "type": "integer",
+     "minimum": 1
+    },
+    "created_at": {
+     "$ref": "common.v1.json#/$defs/UtcTimestamp"
+    },
+    "updated_at": {
+     "$ref": "common.v1.json#/$defs/UtcTimestamp"
+    },
+    "finished_at": {
+     "oneOf": [
+      {
+       "$ref": "common.v1.json#/$defs/UtcTimestamp"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "result_ref": {
+     "oneOf": [
+      {
+       "$ref": "common.v1.json#/$defs/RevisionRef"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "error": {
+     "oneOf": [
+      {
+       "$ref": "common.v1.json#/$defs/Problem"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "version": {
+     "type": "integer",
+     "minimum": 1,
+     "description": "Monotonic per job, +1 on every persisted change. A reader applies a job snapshot or job.updated only if version > the version it holds, so applying an event already reflected in a snapshot is a no-op."
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "id",
+    "kind",
+    "state",
+    "attempt",
+    "created_at",
+    "updated_at",
+    "finished_at",
+    "version"
+   ],
+   "description": "Durable server job (PostgreSQL). Distinct from process-local bbf_jobs ids (uint64), which never leave the desktop. Scoped jobs emit job.updated on scope:<workspace_id> and scope:<workspace_id>:<brand_id>; account-level jobs (scope null) are polled."
+  },
+  "ObjectPurpose": {
+   "type": "string",
+   "enum": [
+    "attachment",
+    "publication_media",
+    "asset_backup",
+    "artifact"
+   ]
+  },
+  "ObjectState": {
+   "type": "string",
+   "enum": [
+    "pending_upload",
+    "verifying",
+    "ready",
+    "quarantined",
+    "rejected",
+    "deleted"
+   ]
+  },
+  "ObjectRecord": {
+   "type": "object",
+   "properties": {
+    "id": {
+     "$ref": "common.v1.json#/$defs/Uuid"
+    },
+    "scope": {
+     "$ref": "common.v1.json#/$defs/Scope"
+    },
+    "purpose": {
+     "$ref": "#/$defs/ObjectPurpose"
+    },
+    "state": {
+     "$ref": "#/$defs/ObjectState"
+    },
+    "display_name": {
+     "$ref": "common.v1.json#/$defs/SafeFileName"
+    },
+    "mime": {
+     "$ref": "common.v1.json#/$defs/Mime"
+    },
+    "size": {
+     "$ref": "common.v1.json#/$defs/ByteSize"
+    },
+    "sha256": {
+     "$ref": "common.v1.json#/$defs/Sha256Hex"
+    },
+    "source": {
+     "oneOf": [
+      {
+       "$ref": "common.v1.json#/$defs/RevisionRef"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "consent_id": {
+     "oneOf": [
+      {
+       "$ref": "common.v1.json#/$defs/Uuid"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "created_at": {
+     "$ref": "common.v1.json#/$defs/UtcTimestamp"
+    },
+    "expires_at": {
+     "oneOf": [
+      {
+       "$ref": "common.v1.json#/$defs/UtcTimestamp"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "id",
+    "scope",
+    "purpose",
+    "state",
+    "display_name",
+    "mime",
+    "size",
+    "sha256",
+    "created_at"
+   ]
+  },
+  "UploadConsent": {
+   "type": "object",
+   "properties": {
+    "consent_id": {
+     "$ref": "common.v1.json#/$defs/Uuid"
+    },
+    "granted_at": {
+     "$ref": "common.v1.json#/$defs/UtcTimestamp"
+    },
+    "purpose": {
+     "$ref": "#/$defs/ObjectPurpose"
+    },
+    "asset_sha256": {
+     "$ref": "common.v1.json#/$defs/Sha256Hex"
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "consent_id",
+    "granted_at",
+    "purpose",
+    "asset_sha256"
+   ],
+   "description": "Recorded at the user's explicit confirmation (OV-06). Binds exact bytes and purpose; a changed file needs new consent."
+  },
+  "UploadIntentRequest": {
+   "type": "object",
+   "properties": {
+    "scope": {
+     "$ref": "common.v1.json#/$defs/Scope"
+    },
+    "purpose": {
+     "$ref": "#/$defs/ObjectPurpose"
+    },
+    "source": {
+     "oneOf": [
+      {
+       "$ref": "common.v1.json#/$defs/RevisionRef"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "display_name": {
+     "$ref": "common.v1.json#/$defs/SafeFileName"
+    },
+    "mime": {
+     "$ref": "common.v1.json#/$defs/Mime"
+    },
+    "size": {
+     "$ref": "common.v1.json#/$defs/ByteSize"
+    },
+    "sha256": {
+     "$ref": "common.v1.json#/$defs/Sha256Hex"
+    },
+    "consent": {
+     "$ref": "#/$defs/UploadConsent"
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "scope",
+    "purpose",
+    "display_name",
+    "mime",
+    "size",
+    "sha256",
+    "consent"
+   ]
+  },
+  "TransferTarget": {
+   "type": "object",
+   "properties": {
+    "method": {
+     "type": "string",
+     "enum": [
+      "PUT",
+      "GET"
+     ]
+    },
+    "url": {
+     "type": "string",
+     "pattern": "^https://",
+     "maxLength": 4096
+    },
+    "headers": {
+     "type": "object",
+     "additionalProperties": {
+      "type": "string",
+      "maxLength": 1024
+     },
+     "maxProperties": 16
+    },
+    "expires_at": {
+     "$ref": "common.v1.json#/$defs/UtcTimestamp"
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "method",
+    "url",
+    "headers",
+    "expires_at"
+   ],
+   "description": "Short-lived signed object-storage URL. Never carries API credentials; never logged; host must be an advertised storage origin."
+  },
+  "UploadIntent": {
+   "type": "object",
+   "properties": {
+    "object": {
+     "$ref": "#/$defs/ObjectRecord"
+    },
+    "upload": {
+     "$ref": "#/$defs/TransferTarget"
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "object",
+    "upload"
+   ]
+  },
+  "UploadComplete": {
+   "type": "object",
+   "properties": {
+    "sha256": {
+     "$ref": "common.v1.json#/$defs/Sha256Hex"
+    },
+    "size": {
+     "$ref": "common.v1.json#/$defs/ByteSize"
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "sha256",
+    "size"
+   ]
+  },
+  "DownloadIntent": {
+   "type": "object",
+   "properties": {
+    "object_id": {
+     "$ref": "common.v1.json#/$defs/Uuid"
+    },
+    "sha256": {
+     "$ref": "common.v1.json#/$defs/Sha256Hex"
+    },
+    "size": {
+     "$ref": "common.v1.json#/$defs/ByteSize"
+    },
+    "mime": {
+     "$ref": "common.v1.json#/$defs/Mime"
+    },
+    "display_name": {
+     "$ref": "common.v1.json#/$defs/SafeFileName"
+    },
+    "download": {
+     "$ref": "#/$defs/TransferTarget"
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "object_id",
+    "sha256",
+    "size",
+    "mime",
+    "display_name",
+    "download"
+   ]
+  },
+  "PublicationRef": {
+   "type": "object",
+   "properties": {
+    "id": {
+     "$ref": "common.v1.json#/$defs/Uuid"
+    },
+    "content": {
+     "$ref": "common.v1.json#/$defs/RevisionRef"
+    },
+    "platform": {
+     "const": "instagram"
+    },
+    "state": {
+     "type": "string",
+     "enum": [
+      "draft",
+      "awaiting_approval",
+      "uploading",
+      "scheduled",
+      "publishing",
+      "published",
+      "failed",
+      "cancelled",
+      "unknown"
+     ]
+    },
+    "scheduled": {
+     "oneOf": [
+      {
+       "$ref": "#/$defs/ScheduledTime"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "remote_media_id": {
+     "oneOf": [
+      {
+       "type": "string",
+       "maxLength": 128
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "permalink": {
+     "oneOf": [
+      {
+       "type": "string",
+       "pattern": "^https://",
+       "maxLength": 2048
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "approval_id": {
+     "oneOf": [
+      {
+       "$ref": "common.v1.json#/$defs/Uuid"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "updated_at": {
+     "$ref": "common.v1.json#/$defs/UtcTimestamp"
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "id",
+    "content",
+    "platform",
+    "state",
+    "updated_at"
+   ],
+   "description": "Identity bridge only (Phase 07 owns behaviour). Always bound to the exact approved content revision; analytics attach to this id + remote_media_id."
+  },
+  "DeletionRequest": {
+   "type": "object",
+   "properties": {
+    "id": {
+     "$ref": "common.v1.json#/$defs/Uuid"
+    },
+    "state": {
+     "type": "string",
+     "enum": [
+      "scheduled",
+      "cancelled",
+      "purging",
+      "completed"
+     ]
+    },
+    "requested_at": {
+     "$ref": "common.v1.json#/$defs/UtcTimestamp"
+    },
+    "purge_after": {
+     "$ref": "common.v1.json#/$defs/UtcTimestamp"
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "id",
+    "state",
+    "requested_at",
+    "purge_after"
+   ]
+  },
+  "Capabilities": {
+   "type": "object",
+   "properties": {
+    "api_version": {
+     "type": "string",
+     "pattern": "^1\\.[0-9]+\\.[0-9]+$"
+    },
+    "min_client_contract": {
+     "type": "string",
+     "pattern": "^1\\.[0-9]+\\.[0-9]+$"
+    },
+    "schemas": {
+     "type": "object",
+     "additionalProperties": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+     }
+    },
+    "features": {
+     "type": "object",
+     "additionalProperties": {
+      "type": "string",
+      "enum": [
+       "enabled",
+       "disabled",
+       "not_implemented",
+       "blocked"
+      ]
+     }
+    },
+    "limits": {
+     "type": "object",
+     "additionalProperties": {
+      "type": "integer"
+     }
+    },
+    "storage_origins": {
+     "type": "array",
+     "items": {
+      "type": "string",
+      "pattern": "^https://[a-z0-9.-]+(:[0-9]{1,5})?$"
+     },
+     "maxItems": 8
+    },
+    "registration": {
+     "type": "string",
+     "enum": [
+      "invite_only",
+      "closed"
+     ]
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "api_version",
+    "min_client_contract",
+    "schemas",
+    "features",
+    "limits",
+    "storage_origins",
+    "registration"
+   ]
+  }
+ }
+}

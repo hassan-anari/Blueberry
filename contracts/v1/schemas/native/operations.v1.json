@@ -1,0 +1,900 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "title": "Blueberry native engine operations",
+ "x-contract": {
+  "name": "blueberry.engine_operations",
+  "version": "1.0.0"
+ },
+ "description": "Operation -> request input / result output schema table for every capability (SPEC §9). EngineRequest/EngineResult dispatch on (capability, operation) to these schemas; tools/contracts/validate.py checks the table against bbf_interop_v1.h and requires a valid and an invalid request and result fixture per operation. local_paths lists, in order, the host-validated files passed beside the JSON.",
+ "x-operations": {
+  "media@1": {
+   "table": "bbf_media_v1",
+   "min_size_symbol": "BBF_MEDIA_V1_MIN_SIZE",
+   "features": [
+    "probe",
+    "decode_video",
+    "decode_audio",
+    "resample",
+    "hw_decode"
+   ],
+   "operations": {
+    "probe": {
+     "input": null,
+     "output": "media.v1.json#/$defs/MediaInfo",
+     "call": "bbf_media_v1.probe",
+     "local_paths": [
+      "source"
+     ],
+     "note": "struct calls open/seek/read_audio/read_video/close deliver bbf_audio_buffer/bbf_video_frame; read_audio converts to the requested bbf_audio_format (the host uses it to produce asr@1 PCM)"
+    }
+   }
+  },
+  "asr@1": {
+   "table": "bbf_asr_v1",
+   "min_size_symbol": "BBF_ASR_V1_MIN_SIZE",
+   "features": [
+    "word_timing_native",
+    "confidence",
+    "cancel",
+    "progress",
+    "gpu"
+   ],
+   "operations": {
+    "transcribe": {
+     "input": "#/$defs/AsrTranscribeInput",
+     "output": "transcript.v1.json#/$defs/Transcript",
+     "call": "bbf_asr_v1.transcribe",
+     "local_paths": [],
+     "note": "PCM through bbf_pcm_source_v1"
+    },
+    "list_models": {
+     "input": "#/$defs/AsrListModelsInput",
+     "output": "#/$defs/AsrListModelsOutput",
+     "call": "bbf_engine_v1.run",
+     "local_paths": []
+    }
+   }
+  },
+  "subtitle@1": {
+   "table": "bbf_engine_v1",
+   "min_size_symbol": "BBF_ENGINE_V1_MIN_SIZE",
+   "features": [
+    "bidi",
+    "word_highlight",
+    "ass_export",
+    "preview",
+    "cancel",
+    "progress"
+   ],
+   "operations": {
+    "compose": {
+     "input": "#/$defs/SubtitleComposeInput",
+     "output": "subtitle.v1.json#/$defs/SubtitleDocument",
+     "call": "bbf_engine_v1.run",
+     "local_paths": []
+    },
+    "render_preview": {
+     "input": "#/$defs/SubtitleRenderPreviewInput",
+     "output": "#/$defs/PreviewOutput",
+     "call": "bbf_engine_v1.run",
+     "local_paths": [
+      "output"
+     ]
+    },
+    "import_srt": {
+     "input": "#/$defs/SubtitleImportSrtInput",
+     "output": "#/$defs/SubtitleImportSrtOutput",
+     "call": "bbf_engine_v1.run",
+     "local_paths": [
+      "source"
+     ]
+    },
+    "export_srt": {
+     "input": "#/$defs/SubtitleExportSrtInput",
+     "output": "#/$defs/SubtitleExportOutput",
+     "call": "bbf_engine_v1.run",
+     "local_paths": [
+      "output"
+     ]
+    },
+    "export_ass": {
+     "input": "#/$defs/SubtitleExportAssInput",
+     "output": "#/$defs/SubtitleExportOutput",
+     "call": "bbf_engine_v1.run",
+     "local_paths": [
+      "output"
+     ]
+    },
+    "export_vtt": {
+     "input": "#/$defs/SubtitleExportVttInput",
+     "output": "#/$defs/SubtitleExportOutput",
+     "call": "bbf_engine_v1.run",
+     "local_paths": [
+      "output"
+     ]
+    }
+   }
+  },
+  "render@1": {
+   "table": "bbf_engine_v1",
+   "min_size_symbol": "BBF_ENGINE_V1_MIN_SIZE",
+   "features": [
+    "h264",
+    "hevc",
+    "hw_encode",
+    "burn_subtitles",
+    "cancel",
+    "progress"
+   ],
+   "operations": {
+    "export": {
+     "input": "render.v1.json#/$defs/RenderRequest",
+     "output": "render.v1.json#/$defs/RenderResult",
+     "call": "bbf_engine_v1.run",
+     "local_paths": [
+      "source",
+      "output"
+     ]
+    }
+   }
+  },
+  "director@1": {
+   "table": "bbf_engine_v1",
+   "min_size_symbol": "BBF_ENGINE_V1_MIN_SIZE",
+   "features": [
+    "preview",
+    "shot_list",
+    "gpu",
+    "cancel",
+    "progress"
+   ],
+   "operations": {
+    "validate_scene": {
+     "input": "#/$defs/DirectorValidateSceneInput",
+     "output": "#/$defs/DirectorValidateSceneOutput",
+     "call": "bbf_engine_v1.run",
+     "local_paths": []
+    },
+    "render_preview": {
+     "input": "#/$defs/DirectorRenderPreviewInput",
+     "output": "#/$defs/PreviewOutput",
+     "call": "bbf_engine_v1.run",
+     "local_paths": [
+      "output"
+     ]
+    },
+    "export_shot_list": {
+     "input": "#/$defs/DirectorExportShotListInput",
+     "output": "#/$defs/DirectorShotListOutput",
+     "call": "bbf_engine_v1.run",
+     "local_paths": []
+    }
+   }
+  }
+ },
+ "$defs": {
+  "OutputFile": {
+   "type": "object",
+   "properties": {
+    "handle": {
+     "$ref": "../common.v1.json#/$defs/Uuid"
+    },
+    "sha256": {
+     "$ref": "../common.v1.json#/$defs/Sha256Hex"
+    },
+    "size": {
+     "$ref": "../common.v1.json#/$defs/ByteSize"
+    },
+    "media_type": {
+     "type": "string",
+     "enum": [
+      "image/png",
+      "application/x-subrip",
+      "text/x-ass",
+      "text/vtt"
+     ]
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "handle",
+    "sha256",
+    "size",
+    "media_type"
+   ],
+   "description": "A file the engine wrote to the host-validated path for OutputRef.handle: written to a temporary name, verified, renamed; sha256/size are of the final file."
+  },
+  "InputFile": {
+   "type": "object",
+   "properties": {
+    "handle": {
+     "$ref": "../common.v1.json#/$defs/Uuid"
+    },
+    "display_name": {
+     "$ref": "../common.v1.json#/$defs/SafeFileName"
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "handle",
+    "display_name"
+   ],
+   "description": "A host-validated local input file named by handle; its path is passed in local_paths[0], never in JSON."
+  },
+  "HostPcm": {
+   "type": "object",
+   "properties": {
+    "transport": {
+     "const": "host_pcm_stream"
+    },
+    "sample_rate": {
+     "const": 16000
+    },
+    "channels": {
+     "const": 1
+    },
+    "sample_format": {
+     "const": "f32"
+    },
+    "total_frames": {
+     "oneOf": [
+      {
+       "type": "integer",
+       "minimum": 0
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "start_us": {
+     "type": "integer",
+     "minimum": 0,
+     "maximum": 9007199254740991,
+     "description": "microseconds"
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "transport",
+    "sample_rate",
+    "channels",
+    "sample_format",
+    "total_frames",
+    "start_us"
+   ],
+   "description": "Audio is supplied by the host through bbf_pcm_source_v1 (bbf_interop_v1.h): 16 kHz, mono, float32, pulled in bounded reads of at most BBF_ASR_PCM_MAX_PULL_FRAMES. The host decodes with media@1; the ASR engine never opens media files and never embeds a demuxer/decoder (no FFmpeg). total_frames null = unknown length (streamed)."
+  },
+  "AsrTranscribeInput": {
+   "type": "object",
+   "properties": {
+    "schema": {
+     "const": "blueberry.asr_transcribe_request.v1"
+    },
+    "transcript_id": {
+     "$ref": "../common.v1.json#/$defs/Uuid"
+    },
+    "content_id": {
+     "oneOf": [
+      {
+       "$ref": "../common.v1.json#/$defs/Uuid"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "source": {
+     "$ref": "transcript.v1.json#/$defs/Transcript/properties/source"
+    },
+    "audio": {
+     "$ref": "#/$defs/HostPcm"
+    },
+    "language": {
+     "oneOf": [
+      {
+       "type": "string",
+       "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,8})?$"
+      },
+      {
+       "const": "auto"
+      }
+     ]
+    },
+    "model_package_id": {
+     "type": "string",
+     "pattern": "^[a-z0-9._-]{1,128}$"
+    },
+    "word_timing": {
+     "type": "string",
+     "enum": [
+      "required",
+      "preferred",
+      "none"
+     ]
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "schema",
+    "transcript_id",
+    "content_id",
+    "source",
+    "audio",
+    "language",
+    "model_package_id",
+    "word_timing"
+   ],
+   "description": "asr@1 transcribe via bbf_asr_v1.transcribe(request, pcm, progress). word_timing=required and an engine without it -> BBF_E_UNSUPPORTED (never synthesised). The result output is the canonical Transcript with transcript_id/content_id/source copied from this request."
+  },
+  "AsrListModelsInput": {
+   "type": "object",
+   "properties": {
+    "schema": {
+     "const": "blueberry.asr_list_models_request.v1"
+    },
+    "language": {
+     "oneOf": [
+      {
+       "type": "string",
+       "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,8})?$"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "schema",
+    "language"
+   ]
+  },
+  "AsrListModelsOutput": {
+   "type": "object",
+   "properties": {
+    "schema": {
+     "const": "blueberry.asr_models.v1"
+    },
+    "models": {
+     "type": "array",
+     "maxItems": 64,
+     "items": {
+      "type": "object",
+      "properties": {
+       "package_id": {
+        "type": "string",
+        "pattern": "^[a-z0-9._-]{1,128}$"
+       },
+       "package_version": {
+        "type": "string",
+        "maxLength": 64
+       },
+       "languages": {
+        "type": "array",
+        "items": {
+         "type": "string",
+         "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,8})?$"
+        },
+        "minItems": 1,
+        "maxItems": 32,
+        "uniqueItems": true
+       },
+       "word_timing": {
+        "type": "string",
+        "enum": [
+         "none",
+         "native",
+         "ctc_aggregated",
+         "token"
+        ]
+       },
+       "size": {
+        "$ref": "../common.v1.json#/$defs/ByteSize"
+       },
+       "installed": {
+        "type": "boolean"
+       }
+      },
+      "additionalProperties": false,
+      "required": [
+       "package_id",
+       "package_version",
+       "languages",
+       "word_timing",
+       "size",
+       "installed"
+      ]
+     }
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "schema",
+    "models"
+   ],
+   "description": "Models the engine can use, from installed packages only; engines never download."
+  },
+  "SubtitleComposeInput": {
+   "type": "object",
+   "properties": {
+    "schema": {
+     "const": "blueberry.subtitle_compose_request.v1"
+    },
+    "document_id": {
+     "$ref": "../common.v1.json#/$defs/Uuid"
+    },
+    "content_id": {
+     "$ref": "../common.v1.json#/$defs/Uuid"
+    },
+    "transcript": {
+     "$ref": "transcript.v1.json#/$defs/Transcript"
+    },
+    "transcript_sha256": {
+     "$ref": "../common.v1.json#/$defs/Sha256Hex"
+    },
+    "media": {
+     "$ref": "subtitle.v1.json#/$defs/SubtitleDocument/properties/media"
+    },
+    "language": {
+     "type": "string",
+     "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,8})?$"
+    },
+    "style_ref": {
+     "$ref": "subtitle.v1.json#/$defs/StyleRef"
+    },
+    "style": {
+     "$ref": "subtitle.v1.json#/$defs/Style"
+    },
+    "rules": {
+     "$ref": "subtitle.v1.json#/$defs/SubtitleDocument/properties/rules"
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "schema",
+    "document_id",
+    "content_id",
+    "transcript",
+    "transcript_sha256",
+    "media",
+    "language",
+    "style_ref",
+    "style",
+    "rules"
+   ],
+   "description": "subtitle@1 compose: Transcript -> SubtitleDocument. transcript_sha256 = SHA-256(JCS(transcript)) and becomes SubtitleDocument.transcript.sha256; every cue word not inserted refers to a transcript word id."
+  },
+  "SubtitleRenderPreviewInput": {
+   "type": "object",
+   "properties": {
+    "schema": {
+     "const": "blueberry.subtitle_preview_request.v1"
+    },
+    "document": {
+     "$ref": "subtitle.v1.json#/$defs/SubtitleDocument"
+    },
+    "at_us": {
+     "type": "integer",
+     "minimum": 0,
+     "maximum": 9007199254740991,
+     "description": "microseconds"
+    },
+    "width": {
+     "type": "integer",
+     "minimum": 16,
+     "maximum": 8192
+    },
+    "height": {
+     "type": "integer",
+     "minimum": 16,
+     "maximum": 8192
+    },
+    "output": {
+     "$ref": "render.v1.json#/$defs/OutputRef"
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "schema",
+    "document",
+    "at_us",
+    "width",
+    "height",
+    "output"
+   ],
+   "description": "One PNG frame (premultiplied BGRA rendered, PNG encoded) of the cues visible at at_us over a transparent background; local_paths[0] = output path."
+  },
+  "PreviewOutput": {
+   "type": "object",
+   "properties": {
+    "schema": {
+     "const": "blueberry.preview_result.v1"
+    },
+    "output": {
+     "$ref": "#/$defs/OutputFile"
+    },
+    "width": {
+     "type": "integer",
+     "minimum": 16,
+     "maximum": 8192
+    },
+    "height": {
+     "type": "integer",
+     "minimum": 16,
+     "maximum": 8192
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "schema",
+    "output",
+    "width",
+    "height"
+   ]
+  },
+  "SubtitleImportSrtInput": {
+   "type": "object",
+   "properties": {
+    "schema": {
+     "const": "blueberry.subtitle_import_request.v1"
+    },
+    "source": {
+     "$ref": "#/$defs/InputFile"
+    },
+    "encoding": {
+     "type": "string",
+     "enum": [
+      "utf-8",
+      "auto"
+     ]
+    },
+    "language": {
+     "type": "string",
+     "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,8})?$"
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "schema",
+    "source",
+    "encoding",
+    "language"
+   ],
+   "description": "Parses an SRT file (local_paths[0]) into timed text; it creates no transcript words. The host turns the cues into a SubtitleDocument (origin insert) or aligns them with compose."
+  },
+  "SubtitleImportSrtOutput": {
+   "type": "object",
+   "properties": {
+    "schema": {
+     "const": "blueberry.subtitle_import_result.v1"
+    },
+    "cues": {
+     "type": "array",
+     "maxItems": 20000,
+     "items": {
+      "type": "object",
+      "properties": {
+       "start_us": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 9007199254740991,
+        "description": "microseconds"
+       },
+       "end_us": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 9007199254740991,
+        "description": "microseconds"
+       },
+       "lines": {
+        "type": "array",
+        "items": {
+         "type": "string",
+         "maxLength": 500
+        },
+        "minItems": 1,
+        "maxItems": 3
+       }
+      },
+      "additionalProperties": false,
+      "required": [
+       "start_us",
+       "end_us",
+       "lines"
+      ]
+     }
+    },
+    "warnings": {
+     "type": "array",
+     "maxItems": 1000,
+     "items": {
+      "type": "object",
+      "properties": {
+       "line": {
+        "type": "integer",
+        "minimum": 1
+       },
+       "code": {
+        "type": "string",
+        "enum": [
+         "bad_timestamp",
+         "empty_cue",
+         "overlap_trimmed",
+         "encoding_replaced",
+         "too_many_lines"
+        ]
+       }
+      },
+      "additionalProperties": false,
+      "required": [
+       "line",
+       "code"
+      ]
+     }
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "schema",
+    "cues",
+    "warnings"
+   ]
+  },
+  "SubtitleExportSrtInput": {
+   "type": "object",
+   "properties": {
+    "schema": {
+     "const": "blueberry.subtitle_export_srt_request.v1"
+    },
+    "document": {
+     "$ref": "subtitle.v1.json#/$defs/SubtitleDocument"
+    },
+    "output": {
+     "$ref": "render.v1.json#/$defs/OutputRef"
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "schema",
+    "document",
+    "output"
+   ],
+   "description": "Writes the document as SRT to local_paths[0]; output media_type application/x-subrip."
+  },
+  "SubtitleExportAssInput": {
+   "type": "object",
+   "properties": {
+    "schema": {
+     "const": "blueberry.subtitle_export_ass_request.v1"
+    },
+    "document": {
+     "$ref": "subtitle.v1.json#/$defs/SubtitleDocument"
+    },
+    "output": {
+     "$ref": "render.v1.json#/$defs/OutputRef"
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "schema",
+    "document",
+    "output"
+   ],
+   "description": "Writes the document as ASS to local_paths[0]; output media_type text/x-ass."
+  },
+  "SubtitleExportVttInput": {
+   "type": "object",
+   "properties": {
+    "schema": {
+     "const": "blueberry.subtitle_export_vtt_request.v1"
+    },
+    "document": {
+     "$ref": "subtitle.v1.json#/$defs/SubtitleDocument"
+    },
+    "output": {
+     "$ref": "render.v1.json#/$defs/OutputRef"
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "schema",
+    "document",
+    "output"
+   ],
+   "description": "Writes the document as VTT to local_paths[0]; output media_type text/vtt."
+  },
+  "SubtitleExportOutput": {
+   "type": "object",
+   "properties": {
+    "schema": {
+     "const": "blueberry.subtitle_export_result.v1"
+    },
+    "output": {
+     "$ref": "#/$defs/OutputFile"
+    },
+    "cue_count": {
+     "type": "integer",
+     "minimum": 0,
+     "maximum": 20000
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "schema",
+    "output",
+    "cue_count"
+   ]
+  },
+  "DirectorValidateSceneInput": {
+   "type": "object",
+   "properties": {
+    "schema": {
+     "const": "blueberry.director_validate_request.v1"
+    },
+    "scene": {
+     "$ref": "director.v1.json#/$defs/Scene"
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "schema",
+    "scene"
+   ]
+  },
+  "DirectorValidateSceneOutput": {
+   "type": "object",
+   "properties": {
+    "schema": {
+     "const": "blueberry.director_validation.v1"
+    },
+    "valid": {
+     "type": "boolean"
+    },
+    "issues": {
+     "type": "array",
+     "maxItems": 1000,
+     "items": {
+      "type": "object",
+      "properties": {
+       "pointer": {
+        "type": "string",
+        "maxLength": 512
+       },
+       "code": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9_]{0,47}$"
+       },
+       "message": {
+        "type": "string",
+        "maxLength": 512
+       }
+      },
+      "additionalProperties": false,
+      "required": [
+       "pointer",
+       "code",
+       "message"
+      ]
+     }
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "schema",
+    "valid",
+    "issues"
+   ],
+   "description": "valid = issues is empty. Codes are diagnostics, not localised UI text."
+  },
+  "DirectorRenderPreviewInput": {
+   "type": "object",
+   "properties": {
+    "schema": {
+     "const": "blueberry.director_preview_request.v1"
+    },
+    "scene": {
+     "$ref": "director.v1.json#/$defs/Scene"
+    },
+    "shot_id": {
+     "type": "string",
+     "pattern": "^[a-z][a-z0-9_]{0,47}$"
+    },
+    "width": {
+     "type": "integer",
+     "minimum": 16,
+     "maximum": 8192
+    },
+    "height": {
+     "type": "integer",
+     "minimum": 16,
+     "maximum": 8192
+    },
+    "output": {
+     "$ref": "render.v1.json#/$defs/OutputRef"
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "schema",
+    "scene",
+    "shot_id",
+    "width",
+    "height",
+    "output"
+   ],
+   "description": "Renders one PNG from the shot's camera; local_paths[0] = output path."
+  },
+  "DirectorExportShotListInput": {
+   "type": "object",
+   "properties": {
+    "schema": {
+     "const": "blueberry.director_shot_list_request.v1"
+    },
+    "scene": {
+     "$ref": "director.v1.json#/$defs/Scene"
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "schema",
+    "scene"
+   ]
+  },
+  "DirectorShotListOutput": {
+   "type": "object",
+   "properties": {
+    "schema": {
+     "const": "blueberry.director_shot_list.v1"
+    },
+    "scene_id": {
+     "$ref": "../common.v1.json#/$defs/Uuid"
+    },
+    "revision": {
+     "$ref": "../common.v1.json#/$defs/Revision"
+    },
+    "shots": {
+     "type": "array",
+     "maxItems": 1000,
+     "items": {
+      "type": "object",
+      "properties": {
+       "shot_id": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9_]{0,47}$"
+       },
+       "order": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 999
+       },
+       "camera": {
+        "$ref": "director.v1.json#/$defs/Shot/properties/camera"
+       },
+       "description": {
+        "type": "string",
+        "maxLength": 2000
+       }
+      },
+      "additionalProperties": false,
+      "required": [
+       "shot_id",
+       "order",
+       "camera",
+       "description"
+      ]
+     }
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "schema",
+    "scene_id",
+    "revision",
+    "shots"
+   ],
+   "description": "Ordered shot list derived deterministically from the scene revision; stored by the host as a document of kind shot_list."
+  }
+ }
+}

@@ -1,0 +1,23 @@
+{
+ "schema": "blueberry.engine_result.v1",
+ "request_id": "8d9e0f1a-2b3c-4d8e-8f9a-0b1c2d3e4f60",
+ "capability": "asr@1",
+ "operation": "list_models",
+ "status": "BBF_OK",
+ "output": {
+  "schema": "blueberry.asr_models.v1",
+  "models": [
+   {
+    "package_id": "bb.asr.fa.zipformer-small",
+    "package_version": "1.0.0",
+    "languages": [
+     "fa"
+    ],
+    "word_timing": "native",
+    "size": 88080384,
+    "installed": true
+   }
+  ]
+ },
+ "message": ""
+}

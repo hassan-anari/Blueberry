@@ -1,0 +1,222 @@
+{
+ "name": "04-conflict-same-field",
+ "description": "Both devices changed the title: conflict, merge not possible, nothing overwritten (no last-write-wins).",
+ "links": {
+  "6f1c2a4e-8b7d-4c3e-9a21-5d4e3f2a1b0c": "2f3a4b5c-6d7e-4f2a-8b3c-4d5e6f7a8b9c"
+ },
+ "actors": {
+  "owner_a": {
+   "account_id": "1e2f3a4b-5c6d-4e1f-9a2b-3c4d5e6f7a8b",
+   "memberships": [
+    {
+     "tenant_id": "2f3a4b5c-6d7e-4f2a-8b3c-4d5e6f7a8b9c",
+     "role": "owner",
+     "brand_ids": null
+    }
+   ]
+  },
+  "owner_b": {
+   "account_id": "b2b2b2b2-5c6d-4e1f-9a2b-3c4d5e6f7a8b",
+   "memberships": [
+    {
+     "tenant_id": "a1a1a1a1-6d7e-4f2a-8b3c-4d5e6f7a8b9c",
+     "role": "owner",
+     "brand_ids": null
+    }
+   ]
+  },
+  "viewer": {
+   "account_id": "d4d4d4d4-5c6d-4e1f-9a2b-3c4d5e6f7a8b",
+   "memberships": [
+    {
+     "tenant_id": "2f3a4b5c-6d7e-4f2a-8b3c-4d5e6f7a8b9c",
+     "role": "viewer",
+     "brand_ids": null
+    }
+   ]
+  }
+ },
+ "retention_floor": 0,
+ "steps": [
+  {
+   "do": "push",
+   "actor": "owner_a",
+   "request": {
+    "device_id": "0d1e2f3a-4b5c-4d0e-8f1a-2b3c4d5e6f7a",
+    "workspace_id": "6f1c2a4e-8b7d-4c3e-9a21-5d4e3f2a1b0c",
+    "brand_id": "1a2b3c4d-5e6f-4a1b-8c2d-3e4f5a6b7c8d",
+    "ops": [
+     {
+      "op_id": "3a4b5c6d-7e8f-4a3b-9c4d-000000000001",
+      "seq": 1,
+      "idempotency_key": "workspace.create:workspace:6f1c2a4e-8b7d-4c3e-9a21-5d4e3f2a1b0c:1",
+      "entity": "workspace",
+      "entity_id": "6f1c2a4e-8b7d-4c3e-9a21-5d4e3f2a1b0c",
+      "entity_rev": 1,
+      "op": "create",
+      "base_rev": null,
+      "base_sha256": null,
+      "data": {
+       "name": "Personal"
+      },
+      "sha256": "0ad94347b364342d1bf10750ded5d906754ce54c9dfbe290c3770f6d400348b4",
+      "client_created_at": "2026-12-09T05:30:00Z"
+     },
+     {
+      "op_id": "3a4b5c6d-7e8f-4a3b-9c4d-000000000002",
+      "seq": 2,
+      "idempotency_key": "brand.create:brand:1a2b3c4d-5e6f-4a1b-8c2d-3e4f5a6b7c8d:1",
+      "entity": "brand",
+      "entity_id": "1a2b3c4d-5e6f-4a1b-8c2d-3e4f5a6b7c8d",
+      "entity_rev": 1,
+      "op": "create",
+      "base_rev": null,
+      "base_sha256": null,
+      "data": {
+       "name": "کافه بلوبری",
+       "locale": "fa",
+       "archived_at": null
+      },
+      "sha256": "e6cff51207f7e7646e5ae79dc5ee4568d1c5b9001325ba505d76b1160e6fc4a8",
+      "client_created_at": "2026-12-09T05:30:00Z"
+     },
+     {
+      "op_id": "3a4b5c6d-7e8f-4a3b-9c4d-000000000003",
+      "seq": 3,
+      "idempotency_key": "content_item.create:content_item:9c8b7a6d-5e4f-4d3c-8b2a-1f0e9d8c7b6a:1",
+      "entity": "content_item",
+      "entity_id": "9c8b7a6d-5e4f-4d3c-8b2a-1f0e9d8c7b6a",
+      "entity_rev": 1,
+      "op": "create",
+      "base_rev": null,
+      "base_sha256": null,
+      "data": {
+       "title": "ریل معرفی",
+       "stage": "draft",
+       "tags": []
+      },
+      "sha256": "272baf6ca54cc6cd458b571a32ddf823e8fd99c873d438a7a7120deb899f4379",
+      "client_created_at": "2026-12-09T05:30:00Z"
+     }
+    ]
+   },
+   "expect": [
+    {
+     "status": "accepted"
+    },
+    {
+     "status": "accepted"
+    },
+    {
+     "status": "accepted"
+    }
+   ]
+  },
+  {
+   "do": "push",
+   "actor": "owner_a",
+   "request": {
+    "device_id": "0d1e2f3a-4b5c-4d0e-8f1a-2b3c4d5e6f7b",
+    "workspace_id": "6f1c2a4e-8b7d-4c3e-9a21-5d4e3f2a1b0c",
+    "brand_id": "1a2b3c4d-5e6f-4a1b-8c2d-3e4f5a6b7c8d",
+    "ops": [
+     {
+      "op_id": "3a4b5c6d-7e8f-4a3b-9c4d-000000000007",
+      "seq": 1,
+      "idempotency_key": "content_item.update:content_item:9c8b7a6d-5e4f-4d3c-8b2a-1f0e9d8c7b6a:2",
+      "entity": "content_item",
+      "entity_id": "9c8b7a6d-5e4f-4d3c-8b2a-1f0e9d8c7b6a",
+      "entity_rev": 2,
+      "op": "update",
+      "base_rev": 1,
+      "base_sha256": "272baf6ca54cc6cd458b571a32ddf823e8fd99c873d438a7a7120deb899f4379",
+      "data": {
+       "title": "الف",
+       "stage": "draft",
+       "tags": []
+      },
+      "sha256": "04159bf059c1d56cb9dc38788cb284f8e4c4f301f4a10af4d438d7409a8407ad",
+      "client_created_at": "2026-12-09T05:30:00Z",
+      "changed_fields": [
+       "/title"
+      ]
+     }
+    ]
+   },
+   "expect": [
+    {
+     "status": "accepted"
+    }
+   ]
+  },
+  {
+   "do": "push",
+   "actor": "owner_a",
+   "request": {
+    "device_id": "0d1e2f3a-4b5c-4d0e-8f1a-2b3c4d5e6f7a",
+    "workspace_id": "6f1c2a4e-8b7d-4c3e-9a21-5d4e3f2a1b0c",
+    "brand_id": "1a2b3c4d-5e6f-4a1b-8c2d-3e4f5a6b7c8d",
+    "ops": [
+     {
+      "op_id": "3a4b5c6d-7e8f-4a3b-9c4d-000000000008",
+      "seq": 1,
+      "idempotency_key": "content_item.update:content_item:9c8b7a6d-5e4f-4d3c-8b2a-1f0e9d8c7b6a:2",
+      "entity": "content_item",
+      "entity_id": "9c8b7a6d-5e4f-4d3c-8b2a-1f0e9d8c7b6a",
+      "entity_rev": 2,
+      "op": "update",
+      "base_rev": 1,
+      "base_sha256": "272baf6ca54cc6cd458b571a32ddf823e8fd99c873d438a7a7120deb899f4379",
+      "data": {
+       "title": "ب",
+       "stage": "draft",
+       "tags": []
+      },
+      "sha256": "f0d73f7dae6c3a012ba8d92aefd95921eb55d8aa94f16ec1e6f266c58ded5080",
+      "client_created_at": "2026-12-09T05:30:00Z",
+      "changed_fields": [
+       "/title"
+      ]
+     }
+    ]
+   },
+   "expect": [
+    {
+     "status": "conflict",
+     "reason": "stale_base",
+     "merge_possible": false
+    }
+   ]
+  },
+  {
+   "do": "changes",
+   "actor": "owner_a",
+   "workspace_id": "6f1c2a4e-8b7d-4c3e-9a21-5d4e3f2a1b0c",
+   "brand_id": "1a2b3c4d-5e6f-4a1b-8c2d-3e4f5a6b7c8d",
+   "cursor": null,
+   "expect": {
+    "status": 200,
+    "changes": [
+     [
+      "workspace",
+      "6f1c2a4e-8b7d-4c3e-9a21-5d4e3f2a1b0c",
+      1,
+      false
+     ],
+     [
+      "brand",
+      "1a2b3c4d-5e6f-4a1b-8c2d-3e4f5a6b7c8d",
+      1,
+      false
+     ],
+     [
+      "content_item",
+      "9c8b7a6d-5e4f-4d3c-8b2a-1f0e9d8c7b6a",
+      2,
+      false
+     ]
+    ]
+   }
+  }
+ ]
+}

@@ -1,0 +1,13 @@
+{
+ "schema": "blueberry.engine_result.v1",
+ "request_id": "8d9e0f1a-2b3c-4d8e-8f9a-0b1c2d3e4f60",
+ "capability": "director@1",
+ "operation": "validate_scene",
+ "status": "BBF_OK",
+ "output": {
+  "schema": "blueberry.director_validation.v1",
+  "valid": true,
+  "issues": []
+ },
+ "message": ""
+}

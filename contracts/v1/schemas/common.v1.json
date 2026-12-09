@@ -1,0 +1,360 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Blueberry shared primitives",
+  "x-contract": {
+    "name": "blueberry.common",
+    "version": "1.0.0"
+  },
+  "description": "Single source for identifiers, time, revisions, scope, problem details and pagination. Every other schema references these definitions; no schema redefines an identifier or timestamp pattern (checked by tools/contracts/validate.py).",
+  "$defs": {
+    "Uuid": {
+      "description": "Canonical lowercase 8-4-4-4-12 hex UUID, exactly as accepted by bbf_uuid_is_canonical(). The version nibble is not interpreted; client-generated ids are RFC 9562 v4. The nil UUID is never an entity id.",
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+      "not": {
+        "const": "00000000-0000-0000-0000-000000000000"
+      }
+    },
+    "UtcTimestamp": {
+      "description": "RFC 3339 instant in UTC with 'Z' and at most millisecond precision; lossless with local int64 UTC milliseconds (*_ms columns).",
+      "type": "string",
+      "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](\\.[0-9]{1,3})?Z$"
+    },
+    "LocalDateTime": {
+      "description": "Wall-clock date-time as entered by the user, without offset (ISO 8601, Gregorian). Interpreted only together with an IanaTimeZone.",
+      "type": "string",
+      "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9](:[0-5][0-9])?$"
+    },
+    "Date": {
+      "description": "Gregorian calendar date (ISO 8601). Solar Hijri is presentation only and never appears on the wire.",
+      "type": "string",
+      "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$"
+    },
+    "IanaTimeZone": {
+      "description": "IANA tz database name (e.g. Asia/Tehran, Europe/Riga) or UTC. Zone rules come from the operating system (Phase 01R-E bbf_tz); an unknown zone is an explicit error, never a guess.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^(UTC|[A-Z][A-Za-z_]+(/[A-Za-z0-9_+-]+){1,2})$"
+    },
+    "Revision": {
+      "description": "Per-entity revision number. Starts at 1; every accepted change (including delete) is exactly previous + 1.",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "Sha256Hex": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "Locale": {
+      "type": "string",
+      "enum": [
+        "fa",
+        "en"
+      ]
+    },
+    "TextDirection": {
+      "type": "string",
+      "enum": [
+        "rtl",
+        "ltr",
+        "auto"
+      ]
+    },
+    "CalendarSystem": {
+      "description": "Display preference only (BB-PLAN-007). Stored values are always Gregorian dates / UTC instants.",
+      "type": "string",
+      "enum": [
+        "solar_hijri",
+        "gregorian"
+      ]
+    },
+    "LocalizedText": {
+      "type": "object",
+      "properties": {
+        "fa": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "en": {
+          "type": "string",
+          "maxLength": 2000
+        }
+      },
+      "additionalProperties": false,
+      "minProperties": 1
+    },
+    "Name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+    },
+    "Title": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 500
+    },
+    "ShortText": {
+      "type": "string",
+      "maxLength": 2000
+    },
+    "LongText": {
+      "type": "string",
+      "maxLength": 65536
+    },
+    "Tag": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "Mime": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9!#$&^_.+-]{0,63}/[a-z0-9][a-z0-9!#$&^_.+-]{0,63}$"
+    },
+    "ByteSize": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 1099511627776
+    },
+    "SafeFileName": {
+      "description": "Display file name only; never a path. No separators, control characters, reserved Windows device names or trailing dot/space.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 255,
+      "pattern": "^[^\\\\/:*?\"<>|\\u0000-\\u001f]*[^\\\\/:*?\"<>|\\u0000-\\u001f. ]$",
+      "not": {
+        "pattern": "^([Cc][Oo][Nn]|[Pp][Rr][Nn]|[Aa][Uu][Xx]|[Nn][Uu][Ll]|[Cc][Oo][Mm][0-9]|[Ll][Pp][Tt][0-9])(\\..*)?$"
+      }
+    },
+    "IdempotencyKey": {
+      "description": "Opaque idempotency key. Accepts the existing local outbox scheme '<kind>:<entity>:<entity_id>:<entity_rev>' (bb_stg_outbox.c, <=191 bytes) and client UUIDs.",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9._:-]{1,191}$"
+    },
+    "EntityKind": {
+      "description": "Synchronisable domain entity kinds (local outbox 'entity' column, <=31 bytes).",
+      "type": "string",
+      "enum": [
+        "workspace",
+        "brand",
+        "brand_profile",
+        "content_item",
+        "plan",
+        "brief",
+        "calendar_entry",
+        "document",
+        "asset",
+        "approval"
+      ]
+    },
+    "ServerEntityKind": {
+      "description": "Server-authoritative kinds that never travel through the sync outbox.",
+      "type": "string",
+      "enum": [
+        "account",
+        "tenant",
+        "membership",
+        "device",
+        "session",
+        "conversation",
+        "message",
+        "agent_run",
+        "proposal",
+        "memory_fact",
+        "artifact",
+        "object",
+        "job",
+        "publication"
+      ]
+    },
+    "Scope": {
+      "description": "Brand scope. tenant_id is derived by the server from the authenticated principal and is never trusted from a request body.",
+      "type": "object",
+      "properties": {
+        "workspace_id": {
+          "$ref": "#/$defs/Uuid"
+        },
+        "brand_id": {
+          "$ref": "#/$defs/Uuid"
+        }
+      },
+      "required": [
+        "workspace_id",
+        "brand_id"
+      ],
+      "additionalProperties": false
+    },
+    "RevisionRef": {
+      "description": "Exact, immutable reference to one revision of one entity. (kind, id, rev, sha256) is globally unambiguous: rev numbers alone are unique only once acknowledged.",
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "pattern": "^[a-z][a-z_]{0,30}$"
+        },
+        "id": {
+          "$ref": "#/$defs/Uuid"
+        },
+        "rev": {
+          "$ref": "#/$defs/Revision"
+        },
+        "sha256": {
+          "$ref": "#/$defs/Sha256Hex"
+        }
+      },
+      "required": [
+        "kind",
+        "id",
+        "rev"
+      ],
+      "additionalProperties": false
+    },
+    "Cursor": {
+      "description": "Opaque, query-bound, signed cursor. Clients never parse it.",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{1,512}$"
+    },
+    "PageInfo": {
+      "type": "object",
+      "properties": {
+        "next_cursor": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Cursor"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 200
+        }
+      },
+      "required": [
+        "next_cursor",
+        "limit"
+      ],
+      "additionalProperties": false
+    },
+    "ErrorCode": {
+      "description": "Machine error code. The authoritative table (HTTP status, retryable, native bbf_status) is policy/errors.v1.json; both lists must be identical (CI).",
+      "type": "string",
+      "enum": [
+        "invalid_request",
+        "validation_failed",
+        "unsupported_api_version",
+        "unauthenticated",
+        "token_expired",
+        "session_revoked",
+        "email_unverified",
+        "invite_required",
+        "invite_invalid",
+        "credentials_invalid",
+        "recovery_token_invalid",
+        "forbidden",
+        "not_found",
+        "entity_deleted",
+        "revision_conflict",
+        "precondition_required",
+        "idempotency_key_reused",
+        "idempotency_in_progress",
+        "id_collision",
+        "active_run",
+        "snapshot_required",
+        "consent_required",
+        "checksum_mismatch",
+        "object_not_ready",
+        "intent_expired",
+        "payload_too_large",
+        "unsupported_media_type",
+        "rate_limited",
+        "quota_exceeded",
+        "capability_unavailable",
+        "provider_error",
+        "service_unavailable",
+        "internal_error"
+      ]
+    },
+    "FieldError": {
+      "type": "object",
+      "properties": {
+        "pointer": {
+          "type": "string",
+          "maxLength": 512,
+          "description": "RFC 6901 JSON Pointer into the request body"
+        },
+        "code": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]{0,63}$"
+        }
+      },
+      "required": [
+        "pointer",
+        "code"
+      ],
+      "additionalProperties": false
+    },
+    "Problem": {
+      "description": "RFC 9457 problem details (application/problem+json). Never contains tokens, secrets, stack traces, raw upstream payloads or the existence of resources outside the caller's scope.",
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "pattern": "^urn:blueberry:problem:[a-z_]+$"
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "status": {
+          "type": "integer",
+          "minimum": 400,
+          "maximum": 599
+        },
+        "code": {
+          "$ref": "#/$defs/ErrorCode"
+        },
+        "detail": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "trace_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{32}$"
+        },
+        "retryable": {
+          "type": "boolean"
+        },
+        "retry_after_s": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 86400
+        },
+        "errors": {
+          "type": "array",
+          "maxItems": 50,
+          "items": {
+            "$ref": "#/$defs/FieldError"
+          }
+        },
+        "current": {
+          "$ref": "#/$defs/RevisionRef",
+          "description": "revision_conflict only: the head the caller may read"
+        }
+      },
+      "required": [
+        "type",
+        "title",
+        "status",
+        "code",
+        "trace_id",
+        "retryable"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

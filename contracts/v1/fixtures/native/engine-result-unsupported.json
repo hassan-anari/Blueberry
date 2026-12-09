@@ -1,0 +1,9 @@
+{
+ "schema": "blueberry.engine_result.v1",
+ "request_id": "8d9e0f1a-2b3c-4d8e-8f9a-0b1c2d3e4f5c",
+ "status": "BBF_E_UNSUPPORTED",
+ "output": null,
+ "message": "word timing not provided by this engine",
+ "capability": "asr@1",
+ "operation": "transcribe"
+}

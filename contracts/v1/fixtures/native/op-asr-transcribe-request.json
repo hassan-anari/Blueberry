@@ -1,0 +1,29 @@
+{
+ "schema": "blueberry.engine_request.v1",
+ "request_id": "8d9e0f1a-2b3c-4d8e-8f9a-0b1c2d3e4f60",
+ "capability": "asr@1",
+ "operation": "transcribe",
+ "input": {
+  "schema": "blueberry.asr_transcribe_request.v1",
+  "transcript_id": "5a6b7c8d-9e0f-4a5b-9c6d-7e8f9a0b1c2d",
+  "content_id": "9c8b7a6d-5e4f-4d3c-8b2a-1f0e9d8c7b6a",
+  "source": {
+   "asset_id": "7a8b9c0d-1e2f-4a7b-8c8d-9e0f1a2b3c4d",
+   "asset_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "audio_stream": 1,
+   "range_us": null
+  },
+  "audio": {
+   "transport": "host_pcm_stream",
+   "sample_rate": 16000,
+   "channels": 1,
+   "sample_format": "f32",
+   "total_frames": 1920000,
+   "start_us": 0
+  },
+  "language": "fa",
+  "model_package_id": "bb.asr.fa.zipformer-small",
+  "word_timing": "preferred"
+ },
+ "deadline_ms": 600000
+}

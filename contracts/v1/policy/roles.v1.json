@@ -1,0 +1,65 @@
+{
+ "x-contract": {
+  "name": "blueberry.roles",
+  "version": "1.0.0"
+ },
+ "description": "Role permission matrix. Evaluated after scope resolution: an id outside the caller's tenant, workspace link or brand restriction is 404 not_found before any role check; a visible resource whose action the role lacks is 403 forbidden. Conversations are owner-only regardless of role. V1 personal tenants have one 'owner'.",
+ "actions": [
+  "read",
+  "write",
+  "delete",
+  "approve",
+  "link_workspace",
+  "manage_members",
+  "manage_brand",
+  "agent_use",
+  "memory_approve",
+  "publish",
+  "export",
+  "delete_account"
+ ],
+ "roles": {
+  "owner": [
+   "read",
+   "write",
+   "delete",
+   "approve",
+   "link_workspace",
+   "manage_members",
+   "manage_brand",
+   "agent_use",
+   "memory_approve",
+   "publish",
+   "export",
+   "delete_account"
+  ],
+  "admin": [
+   "read",
+   "write",
+   "delete",
+   "approve",
+   "link_workspace",
+   "manage_members",
+   "manage_brand",
+   "agent_use",
+   "memory_approve",
+   "publish",
+   "export"
+  ],
+  "editor": [
+   "read",
+   "write",
+   "delete",
+   "agent_use",
+   "export"
+  ],
+  "reviewer": [
+   "read",
+   "approve",
+   "agent_use"
+  ],
+  "viewer": [
+   "read"
+  ]
+ }
+}

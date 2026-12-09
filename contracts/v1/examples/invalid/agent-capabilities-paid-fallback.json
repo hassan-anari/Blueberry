@@ -1,0 +1,11 @@
+{
+ "state": "enabled",
+ "modes": [
+  "auto"
+ ],
+ "block_kinds": [],
+ "artifact_kinds": [],
+ "attachment_mimes": [],
+ "quotas": [],
+ "paid_fallback": true
+}

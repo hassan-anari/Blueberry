@@ -1,0 +1,13 @@
+{
+ "object_id": "1c2d3e4f-5a6b-4c1d-9e2f-3a4b5c6d7e8f",
+ "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+ "size": 1,
+ "mime": "application/pdf",
+ "display_name": "a.pdf",
+ "download": {
+  "method": "GET",
+  "url": "http://objects.blueberry.invalid/x",
+  "headers": {},
+  "expires_at": "2026-12-09T06:00:00.250Z"
+ }
+}

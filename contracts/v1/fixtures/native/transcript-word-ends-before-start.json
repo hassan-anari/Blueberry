@@ -1,0 +1,88 @@
+{
+ "schema": "blueberry.transcript.v1",
+ "transcript_id": "5a6b7c8d-9e0f-4a5b-9c6d-7e8f9a0b1c2d",
+ "content_id": "9c8b7a6d-5e4f-4d3c-8b2a-1f0e9d8c7b6a",
+ "source": {
+  "asset_id": "7a8b9c0d-1e2f-4a7b-8c8d-9e0f1a2b3c4d",
+  "asset_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "audio_stream": 1,
+  "range_us": null
+ },
+ "language": "fa",
+ "direction": "rtl",
+ "engine": {
+  "id": "sherpa-onnx",
+  "version": "1.12.0",
+  "package_id": "bb.asr.fa.zipformer-small",
+  "package_version": "1.0.0",
+  "word_timing": "native"
+ },
+ "low_confidence_threshold": 0.5,
+ "segments": [
+  {
+   "id": "s000001",
+   "start_us": 120000,
+   "end_us": 1700000,
+   "text": "سلام به کافه بلوبری",
+   "confidence": null
+  },
+  {
+   "id": "s000002",
+   "start_us": 1900000,
+   "end_us": 2700000,
+   "text": "خوش آمدید",
+   "confidence": 0.6
+  }
+ ],
+ "words": [
+  {
+   "id": "w000001",
+   "text": "سلام",
+   "start_us": 120000,
+   "end_us": 480000,
+   "confidence": 0.93,
+   "segment_id": "s000001"
+  },
+  {
+   "id": "w000002",
+   "text": "به",
+   "start_us": 520000,
+   "end_us": 640000,
+   "confidence": 0.88,
+   "segment_id": "s000001"
+  },
+  {
+   "id": "w000003",
+   "text": "کافه",
+   "start_us": 660000,
+   "end_us": 600000,
+   "confidence": 0.97,
+   "segment_id": "s000001"
+  },
+  {
+   "id": "w000004",
+   "text": "بلوبری",
+   "start_us": 1120000,
+   "end_us": 1700000,
+   "confidence": null,
+   "segment_id": "s000001"
+  },
+  {
+   "id": "w000005",
+   "text": "خوش",
+   "start_us": 1900000,
+   "end_us": 2150000,
+   "confidence": 0.42,
+   "segment_id": "s000002"
+  },
+  {
+   "id": "w000006",
+   "text": "آمدید",
+   "start_us": 2160000,
+   "end_us": 2700000,
+   "confidence": 0.81,
+   "segment_id": "s000002"
+  }
+ ],
+ "created_at": "2026-12-09T06:00:00Z"
+}

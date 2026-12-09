@@ -1,0 +1,128 @@
+{
+ "schema": "blueberry.subtitle.v1",
+ "document_id": "6b7c8d9e-0f1a-4b6c-8d7e-8f9a0b1c2d3e",
+ "content_id": "9c8b7a6d-5e4f-4d3c-8b2a-1f0e9d8c7b6a",
+ "transcript": {
+  "transcript_id": "5a6b7c8d-9e0f-4a5b-9c6d-7e8f9a0b1c2d",
+  "sha256": "a5a5545c25d7453bddb09455f305da942718db177a452275506e0f69512e53b7"
+ },
+ "media": {
+  "asset_id": "7a8b9c0d-1e2f-4a7b-8c8d-9e0f1a2b3c4d",
+  "asset_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "width": 1080,
+  "height": 1920,
+  "frame_rate": null
+ },
+ "language": "fa",
+ "style_ref": {
+  "template_id": "bb.tpl.bold-pop",
+  "template_version": "1.2.0",
+  "template_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "params": {
+   "accent": "#ffd54fff"
+  }
+ },
+ "style": {
+  "font_family": "Vazirmatn",
+  "font_size_px": 64,
+  "weight": 700,
+  "fill": "white",
+  "outline": {
+   "color": "#000000cc",
+   "width_px": 4
+  },
+  "shadow": null,
+  "background": null,
+  "highlight": "#ffd54fff",
+  "anchor": "bottom_center",
+  "position": null,
+  "safe_area": {
+   "top": 0.1,
+   "bottom": 0.15,
+   "left": 0.05,
+   "right": 0.05
+  }
+ },
+ "rules": {
+  "max_chars_per_line": 28,
+  "max_lines": 2,
+  "min_cue_us": 700000,
+  "max_cps": 17
+ },
+ "cues": [
+  {
+   "id": "c000001",
+   "start_us": 120000,
+   "end_us": 1700000,
+   "lines": 1,
+   "direction": "rtl",
+   "words": [
+    {
+     "word_id": "w000001",
+     "text": "سلام",
+     "start_us": 120000,
+     "end_us": 480000,
+     "emphasis": 0.2,
+     "highlight": false,
+     "origin": "asr"
+    },
+    {
+     "word_id": "w000002",
+     "text": "به",
+     "start_us": 520000,
+     "end_us": 640000,
+     "emphasis": 0.2,
+     "highlight": false,
+     "origin": "asr"
+    },
+    {
+     "word_id": "w000003",
+     "text": "کافه",
+     "start_us": 660000,
+     "end_us": 1100000,
+     "emphasis": 0.8,
+     "highlight": true,
+     "origin": "asr"
+    },
+    {
+     "word_id": "w000004",
+     "text": "بلوبری",
+     "start_us": 1120000,
+     "end_us": 1700000,
+     "emphasis": 0.8,
+     "highlight": true,
+     "origin": "asr"
+    }
+   ],
+   "style_override": null
+  },
+  {
+   "id": "c000002",
+   "start_us": 1900000,
+   "end_us": 2700000,
+   "lines": 1,
+   "direction": "rtl",
+   "words": [
+    {
+     "word_id": "w000005",
+     "text": "خوش",
+     "start_us": 1900000,
+     "end_us": 2150000,
+     "emphasis": 0.2,
+     "highlight": false,
+     "origin": "asr"
+    },
+    {
+     "word_id": "w000006",
+     "text": "آمدید",
+     "start_us": 2160000,
+     "end_us": 2700000,
+     "emphasis": 0.2,
+     "highlight": false,
+     "origin": "asr"
+    }
+   ],
+   "style_override": null
+  }
+ ]
+}

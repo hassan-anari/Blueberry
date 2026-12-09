@@ -1,0 +1,15 @@
+{
+ "type": "urn:blueberry:problem:revision_conflict",
+ "title": "revision conflict",
+ "status": 409,
+ "code": "revision_conflict",
+ "detail": "The item changed on another device.",
+ "trace_id": "4bf92f3577b34da6a3ce929d0e0e4736",
+ "retryable": false,
+ "current": {
+  "kind": "content_item",
+  "id": "9c8b7a6d-5e4f-4d3c-8b2a-1f0e9d8c7b6a",
+  "rev": 5,
+  "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+ }
+}

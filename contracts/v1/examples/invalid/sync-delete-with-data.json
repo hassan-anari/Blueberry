@@ -1,0 +1,79 @@
+{
+ "device_id": "0d1e2f3a-4b5c-4d0e-8f1a-2b3c4d5e6f7a",
+ "workspace_id": "6f1c2a4e-8b7d-4c3e-9a21-5d4e3f2a1b0c",
+ "brand_id": "1a2b3c4d-5e6f-4a1b-8c2d-3e4f5a6b7c8d",
+ "ops": [
+  {
+   "op_id": "3a4b5c6d-7e8f-4a3b-9c4d-5e6f7a8b9c0d",
+   "seq": 1,
+   "idempotency_key": "content.create:content_item:9c8b7a6d-5e4f-4d3c-8b2a-1f0e9d8c7b6a:1",
+   "entity": "content_item",
+   "entity_id": "9c8b7a6d-5e4f-4d3c-8b2a-1f0e9d8c7b6a",
+   "entity_rev": 1,
+   "op": "create",
+   "base_rev": null,
+   "base_sha256": null,
+   "data": {
+    "title": "معرفی محصول در کافه",
+    "stage": "draft",
+    "format": "reel",
+    "pillar_id": null,
+    "series_id": null,
+    "board": null,
+    "tags": [],
+    "legacy_status": null
+   },
+   "sha256": "2b6056d606fe76edaa226f838083fc1e477492688dae920f80ca1826d793a357",
+   "client_created_at": "2026-12-09T05:30:00Z"
+  },
+  {
+   "op_id": "3a4b5c6d-7e8f-4a3b-9c4d-5e6f7a8b9c0e",
+   "seq": 2,
+   "idempotency_key": "content.update:content_item:9c8b7a6d-5e4f-4d3c-8b2a-1f0e9d8c7b6a:2",
+   "entity": "content_item",
+   "entity_id": "9c8b7a6d-5e4f-4d3c-8b2a-1f0e9d8c7b6a",
+   "entity_rev": 2,
+   "op": "update",
+   "base_rev": 1,
+   "base_sha256": "2b6056d606fe76edaa226f838083fc1e477492688dae920f80ca1826d793a357",
+   "data": {
+    "title": "عنوان جدید",
+    "stage": "draft",
+    "format": "reel",
+    "pillar_id": null,
+    "series_id": null,
+    "board": null,
+    "tags": [],
+    "legacy_status": null
+   },
+   "sha256": "d15fb41658cda27069311b2e1164b0d7db91ba3f0dac810521be05ab31e3e872",
+   "changed_fields": [
+    "/title"
+   ],
+   "client_created_at": "2026-12-09T05:30:00Z"
+  },
+  {
+   "op_id": "3a4b5c6d-7e8f-4a3b-9c4d-5e6f7a8b9c0f",
+   "seq": 3,
+   "idempotency_key": "content.delete:content_item:9c8b7a6d-5e4f-4d3c-8b2a-1f0e9d8c7b6a:3",
+   "entity": "content_item",
+   "entity_id": "9c8b7a6d-5e4f-4d3c-8b2a-1f0e9d8c7b6a",
+   "entity_rev": 3,
+   "op": "delete",
+   "base_rev": 2,
+   "base_sha256": "d15fb41658cda27069311b2e1164b0d7db91ba3f0dac810521be05ab31e3e872",
+   "data": {
+    "title": "عنوان جدید",
+    "stage": "draft",
+    "format": "reel",
+    "pillar_id": null,
+    "series_id": null,
+    "board": null,
+    "tags": [],
+    "legacy_status": null
+   },
+   "sha256": "d15fb41658cda27069311b2e1164b0d7db91ba3f0dac810521be05ab31e3e872",
+   "client_created_at": "2026-12-09T05:30:00Z"
+  }
+ ]
+}

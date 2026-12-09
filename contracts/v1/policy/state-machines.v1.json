@@ -1,0 +1,817 @@
+{
+ "x-contract": {
+  "name": "blueberry.state_machines",
+  "version": "1.0.0"
+ },
+ "description": "Normative lifecycle transitions. CI checks: states equal the referenced schema enum, every state reachable from an initial state, terminal states have no outgoing transitions, and fixtures/state/*.json sequences are accepted/rejected as declared. Any transition not listed is invalid (409 or local BBF_E_STATE).",
+ "machines": {
+  "content_stage": {
+   "schema_ref": "domain.v1.json#/$defs/ContentStage",
+   "initial": [
+    "draft"
+   ],
+   "terminal": [],
+   "notes": "User-driven except 'published' (set only by the server publication service, Phase 07). Every transition is a new content_item revision.",
+   "transitions": [
+    {
+     "from": "draft",
+     "to": "planned",
+     "on": "user"
+    },
+    {
+     "from": "draft",
+     "to": "scripting",
+     "on": "user"
+    },
+    {
+     "from": "planned",
+     "to": "draft",
+     "on": "user"
+    },
+    {
+     "from": "planned",
+     "to": "scripting",
+     "on": "user"
+    },
+    {
+     "from": "scripting",
+     "to": "planned",
+     "on": "user"
+    },
+    {
+     "from": "scripting",
+     "to": "pre_production",
+     "on": "user"
+    },
+    {
+     "from": "pre_production",
+     "to": "scripting",
+     "on": "user"
+    },
+    {
+     "from": "pre_production",
+     "to": "filming",
+     "on": "user"
+    },
+    {
+     "from": "filming",
+     "to": "pre_production",
+     "on": "user"
+    },
+    {
+     "from": "filming",
+     "to": "editing",
+     "on": "user"
+    },
+    {
+     "from": "editing",
+     "to": "filming",
+     "on": "user"
+    },
+    {
+     "from": "editing",
+     "to": "post_production",
+     "on": "user"
+    },
+    {
+     "from": "editing",
+     "to": "review",
+     "on": "user"
+    },
+    {
+     "from": "post_production",
+     "to": "editing",
+     "on": "user"
+    },
+    {
+     "from": "post_production",
+     "to": "review",
+     "on": "user"
+    },
+    {
+     "from": "review",
+     "to": "editing",
+     "on": "user"
+    },
+    {
+     "from": "review",
+     "to": "post_production",
+     "on": "user"
+    },
+    {
+     "from": "review",
+     "to": "approved",
+     "on": "approval_granted"
+    },
+    {
+     "from": "approved",
+     "to": "review",
+     "on": "approval_revoked_or_edited"
+    },
+    {
+     "from": "approved",
+     "to": "scheduled",
+     "on": "publication_scheduled"
+    },
+    {
+     "from": "approved",
+     "to": "published",
+     "on": "server_publication"
+    },
+    {
+     "from": "scheduled",
+     "to": "approved",
+     "on": "publication_cancelled"
+    },
+    {
+     "from": "scheduled",
+     "to": "published",
+     "on": "server_publication"
+    },
+    {
+     "from": "draft",
+     "to": "archived",
+     "on": "user"
+    },
+    {
+     "from": "planned",
+     "to": "archived",
+     "on": "user"
+    },
+    {
+     "from": "scripting",
+     "to": "archived",
+     "on": "user"
+    },
+    {
+     "from": "pre_production",
+     "to": "archived",
+     "on": "user"
+    },
+    {
+     "from": "filming",
+     "to": "archived",
+     "on": "user"
+    },
+    {
+     "from": "editing",
+     "to": "archived",
+     "on": "user"
+    },
+    {
+     "from": "post_production",
+     "to": "archived",
+     "on": "user"
+    },
+    {
+     "from": "review",
+     "to": "archived",
+     "on": "user"
+    },
+    {
+     "from": "approved",
+     "to": "archived",
+     "on": "user"
+    },
+    {
+     "from": "scheduled",
+     "to": "archived",
+     "on": "user"
+    },
+    {
+     "from": "published",
+     "to": "archived",
+     "on": "user"
+    },
+    {
+     "from": "archived",
+     "to": "draft",
+     "on": "user_restore"
+    }
+   ]
+  },
+  "plan_status": {
+   "schema_ref": "domain.v1.json#/$defs/PlanData/properties/status",
+   "initial": [
+    "draft",
+    "proposed"
+   ],
+   "terminal": [
+    "superseded"
+   ],
+   "transitions": [
+    {
+     "from": "draft",
+     "to": "proposed",
+     "on": "user_or_agent_proposal"
+    },
+    {
+     "from": "proposed",
+     "to": "draft",
+     "on": "user"
+    },
+    {
+     "from": "proposed",
+     "to": "approved",
+     "on": "approval_granted"
+    },
+    {
+     "from": "draft",
+     "to": "approved",
+     "on": "approval_granted"
+    },
+    {
+     "from": "approved",
+     "to": "draft",
+     "on": "user_edit_creates_new_revision"
+    },
+    {
+     "from": "approved",
+     "to": "superseded",
+     "on": "newer_plan_approved"
+    },
+    {
+     "from": "draft",
+     "to": "superseded",
+     "on": "user"
+    },
+    {
+     "from": "proposed",
+     "to": "superseded",
+     "on": "user"
+    }
+   ]
+  },
+  "outbox_op": {
+   "schema_ref": "sync.v1.json#/$defs/OutboxState",
+   "initial": [
+    "pending"
+   ],
+   "terminal": [
+    "succeeded"
+   ],
+   "notes": "Phase 02 transitions are implemented in src/storage/bb_stg_outbox.c. since_phase 3 transitions are the scoped Phase 03 storage change (m0005): a resolved conflict/failed/blocked op must stop blocking later ops of its entity.",
+   "transitions": [
+    {
+     "from": "pending",
+     "to": "in_flight",
+     "on": "claim"
+    },
+    {
+     "from": "retry_wait",
+     "to": "in_flight",
+     "on": "claim_due"
+    },
+    {
+     "from": "pending",
+     "to": "blocked",
+     "on": "fail_blocked"
+    },
+    {
+     "from": "in_flight",
+     "to": "succeeded",
+     "on": "exact_ack"
+    },
+    {
+     "from": "in_flight",
+     "to": "retry_wait",
+     "on": "fail_retry_no_effect"
+    },
+    {
+     "from": "in_flight",
+     "to": "failed",
+     "on": "fail_rejected"
+    },
+    {
+     "from": "in_flight",
+     "to": "unknown",
+     "on": "fail_unknown_or_crash"
+    },
+    {
+     "from": "in_flight",
+     "to": "blocked",
+     "on": "fail_blocked"
+    },
+    {
+     "from": "in_flight",
+     "to": "conflict",
+     "on": "conflict"
+    },
+    {
+     "from": "unknown",
+     "to": "succeeded",
+     "on": "reconcile_applied (exact ACK)"
+    },
+    {
+     "from": "unknown",
+     "to": "pending",
+     "on": "reconcile_not_applied (proven by revision evidence only)"
+    },
+    {
+     "from": "unknown",
+     "to": "conflict",
+     "on": "reconcile_superseded_or_indeterminate (never resent; user or automatic same_effect resolution)"
+    },
+    {
+     "from": "blocked",
+     "to": "pending",
+     "on": "unblocked",
+     "since_phase": 3
+    },
+    {
+     "from": "conflict",
+     "to": "failed",
+     "on": "resolved_by_new_revision",
+     "since_phase": 3
+    }
+   ]
+  },
+  "server_job": {
+   "schema_ref": "domain.v1.json#/$defs/JobState",
+   "initial": [
+    "queued"
+   ],
+   "terminal": [
+    "succeeded",
+    "failed",
+    "cancelled"
+   ],
+   "notes": "'unknown' = an external effect may have happened; only reconciliation leaves it.",
+   "transitions": [
+    {
+     "from": "queued",
+     "to": "running",
+     "on": "lease"
+    },
+    {
+     "from": "queued",
+     "to": "cancelled",
+     "on": "cancel"
+    },
+    {
+     "from": "running",
+     "to": "running",
+     "on": "lease_renewed"
+    },
+    {
+     "from": "running",
+     "to": "queued",
+     "on": "lease_expired_no_effect"
+    },
+    {
+     "from": "running",
+     "to": "cancel_requested",
+     "on": "cancel"
+    },
+    {
+     "from": "running",
+     "to": "succeeded",
+     "on": "complete"
+    },
+    {
+     "from": "running",
+     "to": "failed",
+     "on": "fail"
+    },
+    {
+     "from": "running",
+     "to": "unknown",
+     "on": "effect_uncertain"
+    },
+    {
+     "from": "cancel_requested",
+     "to": "cancelled",
+     "on": "worker_stopped"
+    },
+    {
+     "from": "cancel_requested",
+     "to": "succeeded",
+     "on": "committed_before_cancel"
+    },
+    {
+     "from": "cancel_requested",
+     "to": "failed",
+     "on": "fail"
+    },
+    {
+     "from": "cancel_requested",
+     "to": "unknown",
+     "on": "effect_uncertain"
+    },
+    {
+     "from": "unknown",
+     "to": "succeeded",
+     "on": "reconciled_applied"
+    },
+    {
+     "from": "unknown",
+     "to": "failed",
+     "on": "reconciled_not_applied"
+    }
+   ]
+  },
+  "agent_run": {
+   "schema_ref": "agent.v1.json#/$defs/RunState",
+   "initial": [
+    "queued"
+   ],
+   "terminal": [
+    "completed",
+    "failed",
+    "cancelled"
+   ],
+   "transitions": [
+    {
+     "from": "queued",
+     "to": "running",
+     "on": "lease"
+    },
+    {
+     "from": "queued",
+     "to": "cancelled",
+     "on": "cancel"
+    },
+    {
+     "from": "running",
+     "to": "waiting_approval",
+     "on": "proposal_requires_approval"
+    },
+    {
+     "from": "waiting_approval",
+     "to": "running",
+     "on": "proposal_decided"
+    },
+    {
+     "from": "waiting_approval",
+     "to": "cancel_requested",
+     "on": "cancel"
+    },
+    {
+     "from": "running",
+     "to": "cancel_requested",
+     "on": "cancel"
+    },
+    {
+     "from": "running",
+     "to": "completed",
+     "on": "final_message_committed"
+    },
+    {
+     "from": "running",
+     "to": "failed",
+     "on": "fail"
+    },
+    {
+     "from": "running",
+     "to": "unknown",
+     "on": "tool_effect_uncertain"
+    },
+    {
+     "from": "cancel_requested",
+     "to": "cancelled",
+     "on": "stopped"
+    },
+    {
+     "from": "cancel_requested",
+     "to": "completed",
+     "on": "committed_before_cancel"
+    },
+    {
+     "from": "cancel_requested",
+     "to": "failed",
+     "on": "fail"
+    },
+    {
+     "from": "unknown",
+     "to": "completed",
+     "on": "reconciled"
+    },
+    {
+     "from": "unknown",
+     "to": "failed",
+     "on": "reconciled"
+    },
+    {
+     "from": "waiting_approval",
+     "to": "failed",
+     "on": "approval_expired"
+    }
+   ]
+  },
+  "proposal": {
+   "schema_ref": "agent.v1.json#/$defs/ProposalState",
+   "initial": [
+    "pending"
+   ],
+   "terminal": [
+    "rejected",
+    "expired",
+    "applied",
+    "stale",
+    "failed"
+   ],
+   "transitions": [
+    {
+     "from": "pending",
+     "to": "approved",
+     "on": "approve_exact_digest"
+    },
+    {
+     "from": "pending",
+     "to": "rejected",
+     "on": "reject"
+    },
+    {
+     "from": "pending",
+     "to": "expired",
+     "on": "ttl"
+    },
+    {
+     "from": "pending",
+     "to": "stale",
+     "on": "target_changed"
+    },
+    {
+     "from": "approved",
+     "to": "applied",
+     "on": "commit_same_transaction"
+    },
+    {
+     "from": "approved",
+     "to": "stale",
+     "on": "target_changed_at_commit"
+    },
+    {
+     "from": "approved",
+     "to": "failed",
+     "on": "commit_error"
+    }
+   ]
+  },
+  "object": {
+   "schema_ref": "domain.v1.json#/$defs/ObjectState",
+   "initial": [
+    "pending_upload"
+   ],
+   "terminal": [
+    "rejected",
+    "deleted"
+   ],
+   "transitions": [
+    {
+     "from": "pending_upload",
+     "to": "verifying",
+     "on": "complete"
+    },
+    {
+     "from": "pending_upload",
+     "to": "deleted",
+     "on": "intent_expired_gc"
+    },
+    {
+     "from": "verifying",
+     "to": "ready",
+     "on": "hash_size_type_ok"
+    },
+    {
+     "from": "verifying",
+     "to": "rejected",
+     "on": "checksum_or_type_mismatch"
+    },
+    {
+     "from": "verifying",
+     "to": "quarantined",
+     "on": "scanner_flag"
+    },
+    {
+     "from": "quarantined",
+     "to": "ready",
+     "on": "cleared"
+    },
+    {
+     "from": "quarantined",
+     "to": "rejected",
+     "on": "confirmed_bad"
+    },
+    {
+     "from": "ready",
+     "to": "deleted",
+     "on": "delete_or_retention"
+    }
+   ]
+  },
+  "publication": {
+   "schema_ref": "domain.v1.json#/$defs/PublicationRef/properties/state",
+   "initial": [
+    "draft"
+   ],
+   "terminal": [
+    "published",
+    "cancelled"
+   ],
+   "notes": "Identity/state names only; behaviour is Phase 07. 'failed' allows an explicit new attempt; 'unknown' only reconciliation against the remote id.",
+   "transitions": [
+    {
+     "from": "draft",
+     "to": "awaiting_approval",
+     "on": "submit"
+    },
+    {
+     "from": "awaiting_approval",
+     "to": "draft",
+     "on": "reject"
+    },
+    {
+     "from": "awaiting_approval",
+     "to": "uploading",
+     "on": "approved_exact_revision"
+    },
+    {
+     "from": "uploading",
+     "to": "scheduled",
+     "on": "upload_verified"
+    },
+    {
+     "from": "uploading",
+     "to": "failed",
+     "on": "upload_failed"
+    },
+    {
+     "from": "scheduled",
+     "to": "publishing",
+     "on": "due"
+    },
+    {
+     "from": "scheduled",
+     "to": "cancelled",
+     "on": "cancel"
+    },
+    {
+     "from": "publishing",
+     "to": "published",
+     "on": "remote_confirmed"
+    },
+    {
+     "from": "publishing",
+     "to": "failed",
+     "on": "remote_rejected"
+    },
+    {
+     "from": "publishing",
+     "to": "unknown",
+     "on": "response_lost"
+    },
+    {
+     "from": "unknown",
+     "to": "published",
+     "on": "reconciled_present"
+    },
+    {
+     "from": "unknown",
+     "to": "failed",
+     "on": "reconciled_absent"
+    },
+    {
+     "from": "failed",
+     "to": "awaiting_approval",
+     "on": "explicit_retry"
+    },
+    {
+     "from": "draft",
+     "to": "cancelled",
+     "on": "cancel"
+    },
+    {
+     "from": "awaiting_approval",
+     "to": "cancelled",
+     "on": "cancel"
+    }
+   ]
+  },
+  "session": {
+   "schema_ref": null,
+   "states": [
+    "active",
+    "revoked",
+    "expired"
+   ],
+   "initial": [
+    "active"
+   ],
+   "terminal": [
+    "revoked",
+    "expired"
+   ],
+   "transitions": [
+    {
+     "from": "active",
+     "to": "active",
+     "on": "refresh_rotation"
+    },
+    {
+     "from": "active",
+     "to": "revoked",
+     "on": "logout_or_remote_revoke_or_reuse_detected_or_password_reset"
+    },
+    {
+     "from": "active",
+     "to": "expired",
+     "on": "idle_or_absolute_ttl"
+    }
+   ]
+  },
+  "memory_fact": {
+   "schema_ref": "agent.v1.json#/$defs/MemoryStatus",
+   "initial": [
+    "proposed",
+    "approved"
+   ],
+   "terminal": [
+    "deleted"
+   ],
+   "transitions": [
+    {
+     "from": "proposed",
+     "to": "approved",
+     "on": "user_approval"
+    },
+    {
+     "from": "proposed",
+     "to": "deleted",
+     "on": "user_reject_or_source_deleted"
+    },
+    {
+     "from": "approved",
+     "to": "disabled",
+     "on": "user"
+    },
+    {
+     "from": "disabled",
+     "to": "approved",
+     "on": "user"
+    },
+    {
+     "from": "approved",
+     "to": "approved",
+     "on": "correction_new_revision"
+    },
+    {
+     "from": "approved",
+     "to": "deleted",
+     "on": "user_or_source_deleted"
+    },
+    {
+     "from": "disabled",
+     "to": "deleted",
+     "on": "user"
+    }
+   ]
+  },
+  "account": {
+   "schema_ref": "domain.v1.json#/$defs/Account/properties/status",
+   "initial": [
+    "pending_verification"
+   ],
+   "terminal": [
+    "deleted"
+   ],
+   "transitions": [
+    {
+     "from": "pending_verification",
+     "to": "active",
+     "on": "email_verified"
+    },
+    {
+     "from": "pending_verification",
+     "to": "deleted",
+     "on": "unverified_ttl"
+    },
+    {
+     "from": "active",
+     "to": "locked",
+     "on": "abuse_or_operator"
+    },
+    {
+     "from": "locked",
+     "to": "active",
+     "on": "operator"
+    },
+    {
+     "from": "active",
+     "to": "deletion_pending",
+     "on": "user_request"
+    },
+    {
+     "from": "deletion_pending",
+     "to": "active",
+     "on": "user_cancel_within_grace"
+    },
+    {
+     "from": "deletion_pending",
+     "to": "deleted",
+     "on": "purge_completed"
+    }
+   ]
+  }
+ }
+}

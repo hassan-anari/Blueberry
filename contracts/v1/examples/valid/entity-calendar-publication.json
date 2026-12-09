@@ -1,0 +1,28 @@
+{
+ "kind": "calendar_entry",
+ "id": "5e6f7a8b-9c0d-4e5f-8a6b-7c8d9e0f1a2b",
+ "workspace_id": "6f1c2a4e-8b7d-4c3e-9a21-5d4e3f2a1b0c",
+ "brand_id": "1a2b3c4d-5e6f-4a1b-8c2d-3e4f5a6b7c8d",
+ "rev": 1,
+ "parent_rev": null,
+ "sha256": "eb99ecc73c994c99cfff9086caf493b3a0b2ee7d4164b5b352ea060aac90db29",
+ "created_at": "2026-12-09T05:30:00Z",
+ "updated_at": "2026-12-09T06:00:00.250Z",
+ "deleted_at": null,
+ "origin_device_id": "0d1e2f3a-4b5c-4d0e-8f1a-2b3c4d5e6f7a",
+ "data": {
+  "content_id": "9c8b7a6d-5e4f-4d3c-8b2a-1f0e9d8c7b6a",
+  "kind": "publication",
+  "title": null,
+  "all_day": false,
+  "start": {
+   "utc": "2026-12-24T14:30:00Z",
+   "local": "2026-12-24T18:00",
+   "time_zone": "Asia/Tehran"
+  },
+  "end": null,
+  "depends_on": [
+   "5e6f7a8b-9c0d-4e5f-8a6b-7c8d9e0f1a2c"
+  ]
+ }
+}

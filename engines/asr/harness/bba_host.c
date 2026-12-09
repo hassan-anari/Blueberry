@@ -7,12 +7,15 @@
 char g_packages_root[1024];
 int g_log_lines, g_log_errors;
 char g_last_log[1024];
+char g_diag[1024], g_cuts[2048]; /* last "transcribe ..." summary and last "window cuts: ..." line (PH06-H02 F6) */
 static int g_quiet_logs;
 
 static void h_log(int level, const char *module_id, const char *msg) {
     g_log_lines++;
     if (level >= 3) g_log_errors++;
     snprintf(g_last_log, sizeof g_last_log, "%s", msg ? msg : "");
+    if (msg && !strncmp(msg, "transcribe ", 11)) snprintf(g_diag, sizeof g_diag, "%s", msg);
+    if (msg && !strncmp(msg, "window cuts: ", 13)) snprintf(g_cuts, sizeof g_cuts, "%s", msg + 13);
     if (!g_quiet_logs || level >= 2) fprintf(stderr, "  [%s L%d] %s\n", module_id ? module_id : "?", level, msg ? msg : "");
 }
 static const void *h_require(const char *a, const char *b, bbf_module_inst **p) { (void)a; (void)b; if (p) *p = NULL; return NULL; }

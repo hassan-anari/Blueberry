@@ -23,6 +23,8 @@
 #define M_V15 "bb.asr.fa.shenava-rizeh-v1.5"
 #define M_ENFA "bb.asr.fa.tinyasr-en-fa"
 #define M_V16 "bb.asr.fa.shenava-rizeh-v1.6"
+#define MODULE_VERSION "1.0.1" /* PH06-H02: new executable -> new module/package version (1.0.0 stays the accepted one) */
+#define MAX_US 9007199254740991LL  /* transcript.v1 time maximum (2^53-1 us) */
 
 static const char *g_out = ".";
 static FILE *g_res;
@@ -192,10 +194,10 @@ static int selftest(const char *packages, const char *clip_path, int long_min, i
         if (entry) { d1 = entry(1); d2 = entry(2); }
         record("A01", "module entry + descriptor (module ABI 1)",
                entry && d1 && !d2 && d1->abi == 1 && d1->size == sizeof(bbf_module_desc) && !strcmp(d1->id, "bb.asr") &&
-                   !strcmp(d1->version, "1.0.0") && !strcmp(d1->provides, "asr@1") && !strcmp(d1->requires_caps, "") &&
+                   !strcmp(d1->version, MODULE_VERSION) && !strcmp(d1->provides, "asr@1") && !strcmp(d1->requires_caps, "") &&
                    d1->core_api_min == 1 && d1->core_api_max == 1,
-               "entry(1)=%p entry(2)=%p size=%u (C sizeof %u) id=%s provides=%s requires='%s'", (void *)d1, (void *)d2,
-               d1 ? d1->size : 0, (unsigned)sizeof(bbf_module_desc), d1 ? d1->id : "", d1 ? d1->provides : "",
+               "entry(1)=%p entry(2)=%p size=%u (C sizeof %u) id=%s version=%s provides=%s requires='%s'", (void *)d1, (void *)d2,
+               d1 ? d1->size : 0, (unsigned)sizeof(bbf_module_desc), d1 ? d1->id : "", d1 ? d1->version : "", d1 ? d1->provides : "",
                d1 ? d1->requires_caps : "");
         if (d1) {
             bbf_host_api bad;
@@ -364,6 +366,69 @@ static int selftest(const char *packages, const char *clip_path, int long_min, i
     record("P14", "declared total_frames 2 s shorter than the stream (hint) -> OK, nothing dropped", r.rc == 0 && src_clean(&s),
            "rc=%d declared=%lld delivered=%lld", r.rc, (long long)(n - 32000), (long long)n);
     freeout(&h, &r);
+    /* PH06-H02 F1 (independent QA Q111/C01): output times must stay within transcript.v1's maximum 2^53-1 us. The
+     * delivered audio (not the total_frames hint) decides: a stream that would end past the maximum is refused with
+     * BBF_E_ARG and an error result (output null), never a clamped or schema-invalid transcript. */
+    {
+        int64_t dur_us = (n * 1000000 + 15999) / 16000; /* end of the delivered stream, rounded up */
+        /* P15: Q111 reproduction - start 2^53-1-1 s, the whole clip (~longer than 1 s) */
+        bba_source_init(&s, SRC_WAV, clip, n, n, 1, MAX_US - 1000000);
+        r = run_src(&h, M_V15, "fa", "preferred", &s, NULL);
+        save("p15_start_near_max_overflow", r.out);
+        {
+            int got = r.out && has(r.out, "\"output\":null") && has(r.out, "BBF_E_ARG");
+            freeout(&h, &r);
+            record("P15", "F1/Q111: start_us 2^53-1-1 s + longer stream -> BBF_E_ARG, error result, no transcript, stops reading",
+                   r.rc == BBF_E_ARG && got && src_clean(&s) && s.pos < n + 1 && wait_idle(&h, 3000),
+                   "rc=%d reads=%d pulled %lld/%lld err=%s", r.rc, s.reads, (long long)s.pos, (long long)n, r.err);
+        }
+        /* P16: same with unknown length (no hint at all): the delivered audio alone decides */
+        bba_source_init(&s, SRC_WAV, clip, n, n, 0, MAX_US - 1000000);
+        r = run_src(&h, M_V15, "fa", "preferred", &s, NULL);
+        save("p16_start_near_max_unknown_total", r.out);
+        {
+            int got = r.out && has(r.out, "\"output\":null");
+            freeout(&h, &r);
+            record("P16", "F1: same with total_frames unknown -> BBF_E_ARG with error result", r.rc == BBF_E_ARG && got && src_clean(&s),
+                   "rc=%d err=%s", r.rc, r.err);
+        }
+        /* P17: valid near-limit request - the stream ends 1 s before the maximum; the declared hint is 10x too long
+         * (a hint never rejects); times = p01 + offset exactly (check_outputs T09) */
+        bba_source_init(&s, SRC_WAV, clip, n, n, 1, MAX_US - dur_us - 1000000);
+        s.pcm.total_frames = n * 10;
+        r = run_src(&h, M_V15, "fa", "preferred", &s, NULL);
+        save("p17_near_max_valid", r.out);
+        record("P17", "F1: valid near-limit start_us (stream ends 1 s before 2^53-1 us; hint 10x too long) -> OK, offsets exact (T09)",
+               r.rc == 0 && src_clean(&s), "rc=%d start_us=%lld err=%s", r.rc, (long long)(MAX_US - dur_us - 1000000), r.err);
+        freeout(&h, &r);
+        /* P18: hint claims a stream that would overflow, delivered audio fits -> OK (the hint is not a bound) */
+        bba_source_init(&s, SRC_WAV, clip, n, n, 1, MAX_US - dur_us - 1000000);
+        s.pcm.total_frames = (int64_t)16000 * 3600 * 24;
+        r = run_src(&h, M_V15, "fa", "preferred", &s, NULL);
+        save("p18_hint_overflows_stream_fits", r.out);
+        record("P18", "F1: declared total_frames would pass the maximum but the delivered stream fits -> OK (decided by delivered audio)",
+               r.rc == 0 && src_clean(&s), "rc=%d err=%s", r.rc, r.err);
+        freeout(&h, &r);
+        /* P19: stream grows past the maximum mid-way (start 2^53-1 - 2 s, 30-min looped source, unknown length): fails at
+         * the first pull that crosses the limit, no decoding of the rest, worker drained */
+        {
+            bba_source ls;
+            int64_t len = (int64_t)30 * 60 * 16000;
+            double t0 = bba_now_ms();
+            bba_source_init(&ls, SRC_LOOP, clip, n, len, 0, MAX_US - 2000000);
+            ls.gap_frames = 16000;
+            ls.mode = PULL_TINY;
+            r = run_src(&h, M_V15, "fa", "preferred", &ls, NULL);
+            save("p19_overflow_midstream", r.out);
+            {
+                int got = r.out && has(r.out, "\"output\":null");
+                freeout(&h, &r);
+                record("P19", "F1: stream crossing the maximum mid-stream -> BBF_E_ARG at the crossing pull, no later reads, drained",
+                       r.rc == BBF_E_ARG && got && src_clean(&ls) && ls.pos <= 2 * 16000 + 160 && wait_idle(&h, 5000),
+                       "rc=%d pulled %lld frames (limit reached after 32000) in %.0f ms", r.rc, (long long)ls.pos, bba_now_ms() - t0);
+            }
+        }
+    }
     bba_source_init(&s, SRC_WAV, clip, n, n / 2, 1, 0);
     s.error_at = n / 4;
     s.error_status = BBF_E_IO;

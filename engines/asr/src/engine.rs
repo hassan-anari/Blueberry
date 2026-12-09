@@ -236,6 +236,8 @@ pub struct RunStats {
     pub max_pull: u32,
     pub windows: u64,
     pub forced_cuts: u64,
+    /// stream frame of the first 64 window cuts and whether each was forced (inside speech) (diagnostics; PH06-H02 F6)
+    pub cuts: Vec<(u64, bool)>,
     pub peak_buffer_frames: u64,
     pub decode_wait_ms: f64,
 }
@@ -402,6 +404,9 @@ pub fn run(p: &Pipeline, src: &Source) -> Outcome {
         } else {
             let (c, forced) = find_cut(&p.model.vad, &buf);
             st.forced_cuts += forced as u64;
+            if st.cuts.len() < 64 {
+                st.cuts.push((offset as u64 + c as u64, forced)); // bounded diagnostics
+            }
             c
         };
         let rest = buf.split_off(cut);

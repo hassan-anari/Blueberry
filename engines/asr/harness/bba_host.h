@@ -21,6 +21,7 @@ typedef struct bba_host {
 extern char g_packages_root[1024];
 extern int g_log_lines, g_log_errors;
 extern char g_last_log[1024];
+extern char g_diag[1024], g_cuts[2048];
 
 int bba_host_load(bba_host *h, const char *dll, char *err, size_t cap);  /* entry + negotiate + create + query */
 int bba_host_unload(bba_host *h);                                       /* destroy + FreeLibrary */

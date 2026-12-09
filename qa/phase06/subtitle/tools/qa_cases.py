@@ -596,6 +596,9 @@ def g_delta(tpls):
     iso("D1_worst_accepted_8192", dict(STYLE, font_size_px=140, outline={"color": "#000000ff", "width_px": 60},
                                        shadow={"color": "#000000ff", "dx": 3840, "dy": 3840, "blur": 120}), 8192, 8192,
         text="این یک جمله‌ی بلند برای بدترین حالت پذیرفته است", note="largest accepted font/outline/blur at 8192x8192")
+    # exact binary scale s = 2 (2160x3840 for a 1080x1920 document): blur 256 -> radius 256 (limit), dx 8192 -> 16384 (limit)
+    iso("D1_s2_blur_256_limit", dict(STYLE, shadow={"color": "#000000ff", "dx": 8192, "dy": 4, "blur": 256}), 2160, 3840, note="exact limit at s = 2")
+    iso("D1_s2_blur_257_over", dict(STYLE, shadow={"color": "#000000ff", "dx": 4, "dy": 4, "blur": 257}), 2160, 3840, expect=U)
     k = tpls["bb.karaoke"]
     iso("D1_template_scale_1_6_font_512", dict(STYLE, font_size_px=512), expect=("BBF_OK", "BBF_E_UNSUPPORTED", "BBF_E_ARG"),
         sref={"template_id": "bb.karaoke", "template_version": "1.0.0", "template_sha256": k["sha"], "params": {"size": 1.6}},
@@ -616,9 +619,11 @@ def g_delta(tpls):
                     cue(2, 2000000, 4000000, [("a-->b", 2000000, 3000000), ("<b>x</b>", 3000000, 4000000)], direction="ltr", start_id=4)])
     tsh = document([cue(1, 0, 2000000, [("00:00:05,000", 0, 500000), ("-->", 500000, 1000000), ("00:00:09,000", 1000000, 2000000)], direction="ltr"),
                     cue(2, 2000000, 4000000, [("خط\n\n2\n00:00:05,000 --> 00:00:09,000\nINJECTED", 2000000, 4000000)], start_id=4)])
-    for nm, d in (("literal", lit), ("timing_shaped", tsh)):
+    litn = document([cue(1, 0, 2000000, [("الف", 0, 500000), ("-->", 500000, 1000000), ("ب", 1000000, 2000000)]),
+                     cue(2, 2000000, 4000000, [("a-->b", 2000000, 3000000), ("x-->", 3000000, 4000000)], direction="ltr", start_id=4)])
+    for nm, d in (("literal", lit), ("literal_nomarkup", litn), ("timing_shaped", tsh)):
         add("D2R1_srt_%s" % nm, "D", "export_srt", env("export_srt", export("export_srt", d, nm + ".srt")), paths=["{OUT}/d/%s.srt" % nm],
-            checks=["schema", "result_file", "srt_text_exact" if nm == "literal" else "srt_timing_shaped", "injection"], doc=d)
+            checks=["schema", "result_file", "srt_text_exact" if nm.startswith("literal") else "srt_timing_shaped", "injection"], doc=d)
         add("D2R1_rt_%s" % nm, "D", "import_srt", env("import_srt", importreq("utf-8", nm + "_rt.srt")), paths=["{OUT}/d/%s.srt" % nm],
             checks=["schema", "roundtrip_exact:D2R1_srt_%s" % nm])
     # F3: built-in pin variants
@@ -644,7 +649,12 @@ def g_delta(tpls):
     marks = "آغازِ مُدَرِّسِ واقعاً «اُمّ» إن"
     for W, H in ((1080, 1920), (1920, 1080)):
         for nm, st in (("plain", dict(STYLE, font_size_px=80)),
-                       ("outline_shadow_up", dict(STYLE, font_size_px=80, outline={"color": "#000000ff", "width_px": 10}, shadow={"color": "#000000ff", "dx": 0, "dy": -12, "blur": 8}))):
+                       ("outline_shadow_up", dict(STYLE, font_size_px=80, outline={"color": "#000000ff", "width_px": 10}, shadow={"color": "#000000ff", "dx": 0, "dy": -12, "blur": 8})),
+                       ("outline_10", dict(STYLE, font_size_px=80, outline={"color": "#000000ff", "width_px": 10})),
+                       ("shadow_up_12", dict(STYLE, font_size_px=80, shadow={"color": "#000000ff", "dx": 0, "dy": -12, "blur": 0})),
+                       ("shadow_blur_8", dict(STYLE, font_size_px=80, shadow={"color": "#000000ff", "dx": 0, "dy": 0, "blur": 8})),
+                       ("shadow_down_12", dict(STYLE, font_size_px=80, shadow={"color": "#000000ff", "dx": 0, "dy": 12, "blur": 8})),
+                       ("background", dict(STYLE, font_size_px=80, background="#202020ff"))):
             st = dict(st, anchor="top_center", safe_area={"top": 0.1, "bottom": 0.1, "left": 0.08, "right": 0.08})
             d = document([phrase_cue(1, marks, 0, 3000000, lines=1)], style=st, media=dict(MEDIA_V, width=W, height=H), rules=dict(RULES, max_chars_per_line=40, max_lines=1))
             add("D7_top_%s_%dx%d" % (nm, W, H), "D", "render_preview", env("render_preview", preview(d, 1500000, W, H)), paths=["{OUT}/d/t_%s_%dx%d.png" % (nm, W, H)],
@@ -655,8 +665,9 @@ def g_delta(tpls):
     STYLE_HL = "#00ff00ff"
     for tid in ("bb.outline", "bb.kinetic-energy", "bb.viral-bold", "bb.word-pop", "bb.animated-pill", "bb.karaoke", "bb.phrase-stacking", "bb.neon-glow"):
         t = tpls[tid]
-        for scene, at, hl in (("act", 250000, False), ("hl", 750000, True)):
-            words = [("سلام", 0, 500000), ("به", 1000000, 1500000), ("دنیا", 2000000, 2500000, hl)]
+        #   hlp : t = 0.75 s (gap), word 1 (already spoken, visible in every template) has CueWord.highlight = true
+        for scene, at, hl in (("act", 250000, None), ("hl", 750000, 2), ("hlp", 750000, 0)):
+            words = [(w[0], w[1], w[2], i == hl) for i, w in enumerate([("سلام", 0, 500000), ("به", 1000000, 1500000), ("دنیا", 2000000, 2500000)])]
             for mode in ("absent", "null", "value"):
                 s2 = dict(STYLE, font_size_px=96)
                 if mode == "null":

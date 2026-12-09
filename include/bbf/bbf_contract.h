@@ -102,9 +102,15 @@
  *       signed engine package (BBF_E_INCOMPATIBLE); engines only through bbf_pkg_native_entry_ex + host verification.
  *       Other recorded behaviour: bbf_host_is_loaded is true while LOADING; diagnosis class interrupted_recovery.
  *       No existing struct layout, prototype, status value, module ABI (1), core API (1), bbf_trust_gate.abi (1) or
- *       bbf_pkg_config.abi (1) changes; v1-size gates keep the legacy rules. NOT in 1.4.0: storage S-1..S-5 (awaiting
- *       owner decision, docs/development/phase03/integration/CONTRACT_1_4_ADOPTION.md), PH03-CR-002 (interop) and every
- *       Phase 04/05/06 engine amendment. Engine activation stays disabled; production trust roots stay empty. */
+ *       bbf_pkg_config.abi (1) changes; v1-size gates keep the legacy rules. Owner decisions of 2026-12-09
+ *       (P03-D-09..17) add, additively and size-gated: OD-1 include/bbf/bbf_storage_sync.h (1:1 bbf_ renames of the
+ *       storage sync API, bbf_rev_ref / bbf_pull_stats {abi,size}); OD-4 bbf_approval_grant_ref / bbf_approval_check_ref
+ *       (exact RevisionRef identity); OD-6 bbf_ui_workspace_ops, OD-8 bbf_account_state + bbf_ui_account_ops, OD-9
+ *       bbf_ui_recovery_ops (bbf_ui_context appended members workspace_ops/account_ops/recovery_ops,
+ *       BBF_UI_CONTEXT_V1_SIZE) and bbf_app_packages_resume. NOT in 1.4.0: OD-5 deletion markers (deferred), OD-7
+ *       bbf_brand_rename (not introduced), the OD-2 state-machine amendment (coordinated, interim behaviour kept),
+ *       PH03-CR-002 (interop) and every Phase 04/05/06 engine amendment. Engine activation stays disabled; production
+ *       trust roots stay empty. */
 #define BBF_CONTRACT_VERSION "1.4.0"
 #define BBF_CONTRACT_VERSION_MAJOR 1
 #define BBF_CONTRACT_VERSION_MINOR 4

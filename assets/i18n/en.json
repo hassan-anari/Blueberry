@@ -486,5 +486,22 @@
  "ws.confirm_stay": "Stay",
  "ws.confirm_switch": "Switch",
  "ws.switch_busy": "Work is still running and could not be stopped. Nothing was switched.",
- "ws.switch_failed": "The switch did not succeed. You are still in the previous workspace."
+ "ws.switch_failed": "The switch did not succeed. You are still in the previous workspace.",
+ "rec.title": "Package registry recovery",
+ "rec.body": "The package registry did not open. Diagnose it to see what blocks it. Nothing is changed or deleted unless you confirm the exact diagnosis shown.",
+ "rec.diagnose": "Diagnose",
+ "rec.retry": "Retry and diagnose again",
+ "rec.diag_failed": "The diagnosis could not be read. Nothing was changed.",
+ "rec.none": "No recovery applies to this state. Nothing was changed.",
+ "rec.set_aside_body": "Setting the registry aside renames the blocking files beside a RECOVERY.json record and starts a fresh, empty registry. Nothing is deleted and nothing from the old registry is trusted or activated.",
+ "rec.resume_body": "An earlier recovery was interrupted. Complete it, or roll it back to restore the original files. Nothing is deleted.",
+ "rec.confirm": "I confirm the action for the diagnosis shown",
+ "rec.set_aside": "Set registry aside",
+ "rec.complete": "Complete recovery",
+ "rec.rollback": "Roll back recovery",
+ "rec.changed": "The registry changed since it was diagnosed. Nothing was changed; the new diagnosis is shown.",
+ "rec.done": "Recovery finished. The package service was reopened.",
+ "rec.busy": "Another Blueberry process holds the registry. Close it, then retry; the registry is diagnosed again first. Nothing was changed.",
+ "rec.not_applicable": "No recovery applies to the current state. Nothing was changed.",
+ "rec.failed": "Recovery did not complete. The files and the recovery record were kept."
 }

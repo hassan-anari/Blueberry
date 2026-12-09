@@ -87,7 +87,7 @@ file(WRITE ${BB_STAGE}/BUILD_CONFIG.txt
   "build_type=${CMAKE_BUILD_TYPE}\nsource=${BB_SOURCE_SHA}\n")
 
 # ---------------------------------------------------------------- A-CORE: composition root + entrypoint
-add_library(bbf_app STATIC src/app/bbf_app.c src/app/bbf_pkg_gate.c src/app/bbf_app_recovery.c)
+add_library(bbf_app STATIC src/app/bbf_app.c src/app/bbf_pkg_gate.c src/app/bbf_app_recovery.c src/app/bbf_app_online.c)
 target_link_libraries(bbf_app PUBLIC bbf_core bbf_api bb_ui bb_storage bb_packages)
 bb_target_defaults(bbf_app)
 
@@ -109,6 +109,7 @@ if(BB_BUILD_TESTS)
   add_subdirectory(tests/contract)          # A
   add_subdirectory(tests/core)              # A
   add_subdirectory(tests/net)               # A (PH03-CR-001)
+  add_subdirectory(tests/e2e)               # A (PH03-INT01 desktop-to-backend E2E)
   add_subdirectory(tests/fixtures/test_module)  # A (never staged)
   add_subdirectory(tests/fixtures/test_child)   # A (never staged; CR-002 activation tests)
   add_subdirectory(tests/ui)                # B

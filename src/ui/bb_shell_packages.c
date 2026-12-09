@@ -19,6 +19,7 @@
 #include "bb_shell_priv.h"
 #include "bb_services.h"
 #include "bbf/bbf_net.h"
+#include <cJSON.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -343,12 +344,125 @@ static void pin_section(bb_shell *sh, const bb_pkg_service *svc) {
     bb_panel_end(sh);
 }
 
+
+int bb_rec_parse(const char *json, char cls[40], char token[160], int *kind);
+/* ------------------------------------------------------------------ OD-9 / INT4 R-9: registry recovery (explicit)
+ * Reached through bbf_ui_context.recovery_ops (1.4.0). Rules: every offer comes from a FRESH diagnosis the user asked
+ * for; nothing changes without the user's explicit confirmation of exactly the diagnosis shown (its token); BUSY means
+ * another process holds the registry: retry, which diagnoses again; CONFLICT means the state changed since it was
+ * shown: the new diagnosis is shown instead; STATE: no recovery applies. An interrupted set-aside is offered only as
+ * Complete or Roll back. Nothing is deleted (files are set aside beside RECOVERY.json). Main thread. */
+typedef struct rec_view {
+    char cls[40], token[160], msg_key[48];
+    int kind;            /* 0 none, 1 set aside, 2 resume */
+    int have, confirmed, last_rc;
+} rec_view;
+static rec_view g_rec;
+
+static const bbf_ui_recovery_ops *rec_ops(void) {
+    const bbf_ui_context *c = bb_services_context();
+    if (c && BBF_STRUCT_HAS(c, bbf_ui_context, recovery_ops) && c->recovery_ops && c->recovery_ops->abi == 1 &&
+        BBF_STRUCT_HAS(c->recovery_ops, bbf_ui_recovery_ops, resume))
+        return c->recovery_ops;
+    return NULL;
+}
+
+/* parses a blueberry.pkg_diagnosis.v1 document into the view (0 ok) */
+int bb_rec_parse(const char *json, char cls[40], char token[160], int *kind) {
+    cJSON *d = json ? cJSON_Parse(json) : NULL, *v, *r;
+    cls[0] = token[0] = 0;
+    *kind = 0;
+    if (!cJSON_IsObject(d) || !cJSON_IsString(cJSON_GetObjectItemCaseSensitive(d, "schema")) ||
+        strcmp(cJSON_GetObjectItemCaseSensitive(d, "schema")->valuestring, "blueberry.pkg_diagnosis.v1")) { cJSON_Delete(d); return -1; }
+    v = cJSON_GetObjectItemCaseSensitive(d, "classification");
+    if (cJSON_IsString(v)) snprintf(cls, 40, "%s", v->valuestring);
+    r = cJSON_GetObjectItemCaseSensitive(d, "recovery");
+    if (!strcmp(cls, "interrupted_recovery")) {
+        if (cJSON_IsObject(r) && cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(r, "resume_allowed")) &&
+            cJSON_IsString(cJSON_GetObjectItemCaseSensitive(r, "confirmation"))) {
+            snprintf(token, 160, "%s", cJSON_GetObjectItemCaseSensitive(r, "confirmation")->valuestring);
+            *kind = 2;
+        }
+    } else if (cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(d, "set_aside_allowed")) &&
+               cJSON_IsString(cJSON_GetObjectItemCaseSensitive(d, "confirmation"))) {
+        snprintf(token, 160, "%s", cJSON_GetObjectItemCaseSensitive(d, "confirmation")->valuestring);
+        *kind = 1;
+    }
+    cJSON_Delete(d);
+    return 0;
+}
+
+static void rec_diagnose(const bbf_ui_recovery_ops *o) {
+    bbf_error e;
+    char *j = o->diagnose_json(o->user, &e);
+    memset(&g_rec, 0, sizeof g_rec);
+    if (!j || bb_rec_parse(j, g_rec.cls, g_rec.token, &g_rec.kind) != 0) snprintf(g_rec.msg_key, sizeof g_rec.msg_key, "rec.diag_failed");
+    else g_rec.have = 1;
+    bbf_free(j);
+}
+
+static void rec_act(const bbf_ui_recovery_ops *o, int action) {
+    bbf_error e;
+    char *report = NULL;
+    int rc;
+    if (!g_rec.have || !g_rec.confirmed || !g_rec.token[0]) return;   /* never without the shown token + confirmation */
+    rc = action == 0 ? o->set_aside(o->user, g_rec.token, &report, &e) : o->resume(o->user, g_rec.token, action, &report, &e);
+    bbf_free(report);
+    if (rc == BBF_E_CONFLICT) {   /* changed since shown: show the new diagnosis, nothing changed */
+        rec_diagnose(o);
+        snprintf(g_rec.msg_key, sizeof g_rec.msg_key, "rec.changed");
+    } else {
+        g_rec.have = 0;           /* every outcome needs a fresh diagnosis before the next action */
+        g_rec.confirmed = 0;
+        snprintf(g_rec.msg_key, sizeof g_rec.msg_key, "%s",
+                 rc == BBF_OK ? "rec.done" : rc == BBF_E_BUSY ? "rec.busy" : rc == BBF_E_STATE ? "rec.not_applicable" : "rec.failed");
+    }
+    g_rec.last_rc = rc;
+}
+
+static void recovery_panel(bb_shell *sh) {
+    cui_ctx *ui = sh->ui;
+    const bbf_ui_recovery_ops *o = rec_ops();
+    if (!o) return;
+    bb_panel_begin(sh, bb_t(sh, "rec.title"), "shield");
+    cui_text(ui, bb_t(sh, "rec.body"), .size = 13, .color = bb_c(sh, BB_ROLE_TEXT_SECONDARY), .width = CUI_FILL);
+    if (g_rec.msg_key[0]) bb_status_line(sh, "info", g_rec.last_rc == BBF_OK ? BB_ROLE_INFO : BB_ROLE_WARNING, bb_t(sh, g_rec.msg_key));
+    if (g_rec.have) {
+        cui_text(ui, g_rec.cls, .font = sh->f_semibold, .size = 13, .color = bb_c(sh, BB_ROLE_TEXT));
+        if (g_rec.kind == 0) bb_status_line(sh, "info", BB_ROLE_INFO, bb_t(sh, "rec.none"));
+        else {
+            cui_text(ui, bb_t(sh, g_rec.kind == 1 ? "rec.set_aside_body" : "rec.resume_body"), .size = 13,
+                     .color = bb_c(sh, BB_ROLE_TEXT_SECONDARY), .width = CUI_FILL);
+            {
+                bool c = g_rec.confirmed != 0;
+                cui_switch(ui, bb_t(sh, "rec.confirm"), &c, .disabled = false);
+                g_rec.confirmed = c;
+            }
+            cui_row(ui, .gap = 8) {
+                if (g_rec.kind == 1) {
+                    if (cui_button(ui, bb_t(sh, "rec.set_aside"), .variant = CUI_BUTTON_DEFAULT, .disabled = !g_rec.confirmed)) rec_act(o, 0);
+                } else {
+                    if (cui_button(ui, bb_t(sh, "rec.complete"), .variant = CUI_BUTTON_DEFAULT, .disabled = !g_rec.confirmed))
+                        rec_act(o, BBF_PKG_RESUME_COMPLETE);
+                    if (cui_button(ui, bb_t(sh, "rec.rollback"), .variant = CUI_BUTTON_OUTLINE, .disabled = !g_rec.confirmed))
+                        rec_act(o, BBF_PKG_RESUME_ROLLBACK);
+                }
+            }
+        }
+    }
+    if (cui_button(ui, bb_t(sh, g_rec.last_rc == BBF_E_BUSY ? "rec.retry" : "rec.diagnose"), .variant = CUI_BUTTON_OUTLINE,
+                   .size = CUI_SIZE_SM))
+        rec_diagnose(o);
+    bb_panel_end(sh);
+}
+
 void bb_view_packages(bb_shell *sh) {
     cui_ctx *ui = sh->ui;
     const bb_pkg_service *svc = bb_services_pkg();
     fixture_badge(sh, svc->fixture);
     if (!svc->pm) {
         unavailable_card(sh, "pkg.title", svc->why_key, "pkg.unavailable_body");
+        recovery_panel(sh);   /* explicit, user-confirmed registry recovery (OD-9) */
         return;
     }
     if (svc->quarantined)

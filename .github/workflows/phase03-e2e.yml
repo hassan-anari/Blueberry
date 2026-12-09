@@ -1,0 +1,128 @@
+# PH03-INT01 desktop-to-backend E2E (owner: A-CORE). The REAL native composition (bbf_app compose mode, 1.4.0 context
+# operations, bbf_api, SQLite storage with the published OD-1 sync API) against the REAL backend (server/: FastAPI +
+# PostgreSQL/RLS + Redis + Celery worker + outbox relay + SeaweedFS S3), all on loopback of one Linux runner.
+#
+# Why Linux: the backend stack runs in Linux services; the native non-Windows network backend is plain HTTP to loopback
+# only (bbf_net_posix), so the S3 public origin is plain http://127.0.0.1 here. This is END-TO-END evidence of the
+# composition, protocol and storage behaviour; it is NOT Windows evidence (WinHTTP/TLS/Credential Manager are covered by
+# phase03-build's test_api_transport on windows-2022). Nothing here deploys, signs, or calls a provider.
+name: phase03-e2e
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "exact branch or full SHA"
+        required: false
+        default: ""
+  pull_request:
+    branches: [phase03/integration, main]
+    paths:
+      - "include/**"
+      - "src/**"
+      - "server/**"
+      - "tests/e2e/**"
+      - "CMakeLists.txt"
+      - "cmake/**"
+      - ".github/workflows/phase03-e2e.yml"
+
+concurrency:
+  group: phase03-e2e-${{ github.event_name }}-${{ inputs.ref || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  WEED_VERSION: "4.57"
+  WEED_SHA256: e20d33496bb982551add00186127794731c61933f49d50e3c37ffbc80853cee9
+
+jobs:
+  e2e:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    services:
+      postgres:
+        image: postgres:17-bookworm@sha256:1eff563f6c868b9b433566e9f3cf6e5c79fbd3b95bf70ec7277d376cdbfc50d7
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 2s --health-timeout 5s --health-retries 30
+      redis:
+        image: redis:7.4-bookworm@sha256:6b645a37f49b0546582468706b32e71a8b7fbb5ba4583d0f9e27a8004716b738
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping" --health-interval 2s --health-timeout 5s --health-retries 30
+    env:
+      BLUEBERRY_ENVIRONMENT: development
+      BLUEBERRY_DATABASE_URL: postgresql+psycopg://blueberry_app:blueberry_app_dev@127.0.0.1:5432/blueberry
+      BLUEBERRY_MIGRATION_DATABASE_URL: postgresql+psycopg://blueberry_owner:blueberry_owner_dev@127.0.0.1:5432/blueberry
+      BLUEBERRY_REDIS_URL: redis://127.0.0.1:6379/0
+      BLUEBERRY_S3_ENDPOINT: http://127.0.0.1:18333
+      BLUEBERRY_S3_PUBLIC_ORIGIN: http://127.0.0.1:18333
+      BLUEBERRY_MAIL_DELIVERY: capture
+      NO_PROXY: 127.0.0.1,localhost
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+      - name: Source identity
+        run: git rev-parse HEAD | tee source_sha.txt
+      - name: Database roles (server/docker/postgres-init.sql)
+        run: PGPASSWORD=postgres psql -h 127.0.0.1 -U postgres -v ON_ERROR_STOP=1 -f server/docker/postgres-init.sql
+      - name: Python toolchain (hash-pinned lock)
+        run: |
+          python3 -m venv .venv
+          .venv/bin/pip install --disable-pip-version-check --require-hashes --only-binary=:all: -r server/requirements.lock
+      - name: S3-compatible store (SeaweedFS, plain HTTP on loopback)
+        run: |
+          curl -fsSL -o /tmp/weed.tgz "https://github.com/seaweedfs/seaweedfs/releases/download/${WEED_VERSION}/linux_amd64.tar.gz"
+          echo "${WEED_SHA256}  /tmp/weed.tgz" | sha256sum -c -
+          mkdir -p /tmp/weed/data && tar -xzf /tmp/weed.tgz -C /tmp/weed weed
+          nohup /tmp/weed/weed server -dir=/tmp/weed/data -ip=127.0.0.1 -ip.bind=127.0.0.1 -master.port=19333 \
+            -volume.port=18080 -filer.port=18888 -s3 -s3.port=18333 -s3.config="$PWD/server/docker/s3.json" \
+            -volume.max=50 -master.volumeSizeLimitMB=64 -master.telemetry=false > /tmp/weed/weed.log 2>&1 &
+          for i in $(seq 1 60); do curl -s -o /dev/null http://127.0.0.1:18333/ && break; sleep 1; done
+      - name: Backend (migrate, bucket, API, worker, relay)
+        working-directory: server
+        run: |
+          ../.venv/bin/python -m blueberry_server.cli migrate
+          for i in $(seq 1 30); do ../.venv/bin/python -m blueberry_server.cli ensure-bucket && break; sleep 2; done
+          nohup ../.venv/bin/python -m blueberry_server.cli serve > /tmp/api.log 2>&1 &
+          nohup ../.venv/bin/celery -A blueberry_server.celery_app worker --loglevel=INFO --concurrency=2 -Q blueberry > /tmp/worker.log 2>&1 &
+          nohup ../.venv/bin/python -m blueberry_server.cli relay > /tmp/relay.log 2>&1 &
+          for i in $(seq 1 60); do curl -fs http://127.0.0.1:8000/healthz && break; sleep 1; done
+          curl -fsS http://127.0.0.1:8000/api/v1/capabilities | python3 -c "import json,sys; d=json.load(sys.stdin); print('storage_origins', d.get('storage_origins'))"
+      - name: Native build (real storage, packages, UI core; Linux)
+        run: |
+          sudo apt-get install -y -q ninja-build > /dev/null
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBB_FETCH_DEPS=ON -DBB_ASSERTS=ON -DBB_BUILD_TESTS=ON \
+            -DBB_SOURCE_SHA=$(cat source_sha.txt)
+          cmake --build build --target test_e2e_backend test_storage_m0006 test_storage_sync test_app_recovery
+      - name: Desktop-to-backend E2E
+        env:
+          BB_E2E_ORIGIN: http://127.0.0.1:8000
+          BB_E2E_SERVER_DIR: ${{ github.workspace }}/server
+          BB_E2E_HARNESS: ${{ github.workspace }}/.venv/bin/python ${{ github.workspace }}/tests/e2e/harness.py
+        run: |
+          mkdir -p out
+          ./build/tests/e2e/test_e2e_backend 2>&1 | tee out/e2e.log
+          grep -q "^e2e_backend=checked steps=17 failures=0$" out/e2e.log
+          grep -q "^PASS test_e2e_backend" out/e2e.log
+      - name: Storage + recovery suites on the same build (Linux, not Windows evidence)
+        run: |
+          ./build/tests/storage/test_storage_m0006 2>&1 | tail -1 | tee -a out/e2e.log
+          ./build/tests/storage/test_storage_sync 2>&1 | tail -1 | tee -a out/e2e.log
+          (cd build && ./tests/core/test_app_recovery 2>&1 | tail -2) | tee -a out/e2e.log
+      - name: Upload evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        with:
+          name: phase03-e2e-evidence
+          path: |
+            out/
+            source_sha.txt
+            /tmp/api.log
+            /tmp/worker.log
+            /tmp/relay.log
+          retention-days: 14

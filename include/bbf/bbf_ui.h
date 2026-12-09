@@ -17,6 +17,9 @@
 BBF_EXTERN_C_BEGIN
 
 typedef struct bbf_ui bbf_ui;
+struct bbf_ui_workspace_ops;
+struct bbf_ui_account_ops;
+struct bbf_ui_recovery_ops;
 #include "bbf_settings.h"
 #include "bbf_pkg.h"
 #include "bbf_storage.h"
@@ -58,7 +61,68 @@ typedef struct bbf_ui_context {
     void *user;                     /* first argument of the callbacks below */
     /* called once by the UI on the main thread after its first usable idle frame (trial health, CR-003 §6 step 8) */
     void (*first_idle)(void *user);
+    /* ---- 1.4.0 additive (owner decisions OD-6, OD-8, OD-9; P03-D-10..12). Read only when size covers the member
+     * (BBF_STRUCT_HAS); an older root's context simply has none. Each pointer may be NULL: unavailable in this run. */
+    const struct bbf_ui_workspace_ops *workspace_ops;
+    const struct bbf_ui_account_ops *account_ops;
+    const struct bbf_ui_recovery_ops *recovery_ops;
 } bbf_ui_context;
+#define BBF_UI_CONTEXT_V1_SIZE ((uint32_t)offsetof(bbf_ui_context, workspace_ops))
+
+/* OD-6 (REQ-B-A-01/02): workspace and brand operations of the composition root. Main thread, between UI frames, never
+ * while a UI service operation runs. After open/close the root bumps generation. Owned JSON is freed with bbf_free. */
+typedef struct bbf_ui_workspace_ops {
+    uint32_t abi, size;             /* abi = 1 */
+    void *user;                     /* first argument of every call */
+    /* [ {"id","name","state":"ok"|"missing_database"|"unreadable"|"newer_schema","kind":"local"|"online",
+     *    "account_id":null|"<id>"} ... ] */
+    char *(*list_json)(void *user, bbf_error *err);
+    int (*create)(void *user, const char *name, char out_workspace_id[37], bbf_error *err);   /* local only */
+    /* bbf_app_workspace_open: quiesces the UI, opens, publishes the new context, persists the selection */
+    int (*open)(void *user, const char *workspace_id, const char *brand_id /* NULL: default */, bbf_error *err);
+    int (*close)(void *user, bbf_error *err);
+    /* last persisted selection, "" when none; never opened implicitly */
+    int (*last_selection)(void *user, char ws[37], char brand[37]);
+    /* brands of the OPEN workspace: [ {"id","name","locale","archived","deleted","rev","sha256"} ... ]
+     * (bbf_brand_list_json); switching brand = open(ws, brand_id) */
+    char *(*brands_json)(void *user, bbf_error *err);
+    int (*brand_create)(void *user, const char *name, const char *locale, char out_brand_id[37], bbf_error *err);
+} bbf_ui_workspace_ops;
+
+/* OD-8 (REQ-B-A-03): account, session and sync state. Main thread. Network only after the user's action (sign_in,
+ * register_account, recover); local workspaces stay usable signed out and offline; no automatic upload; switching
+ * account closes the previous account's online workspace first (UI quiesced) and releases the network grant. */
+typedef enum bbf_account_state {
+    BBF_ACCT_UNAVAILABLE = 0, BBF_ACCT_SIGNED_OUT, BBF_ACCT_SIGNING_IN, BBF_ACCT_SIGNED_IN, BBF_ACCT_EXPIRED, BBF_ACCT_ERROR
+} bbf_account_state;
+typedef struct bbf_ui_account_ops {
+    uint32_t abi, size;             /* abi = 1 */
+    void *user;
+    int (*state)(void *user);       /* bbf_account_state */
+    /* {"account_id","email","display_name","server":"<origin>"} or NULL when signed out */
+    char *(*current_json)(void *user, bbf_error *err);
+    /* asynchronous (result through state()); never blocks the UI thread; the password is wiped by the callee and never
+     * kept after the call */
+    int (*sign_in)(void *user, const char *email, const char *password, bbf_error *err);
+    int (*register_account)(void *user, const char *email, const char *password, const char *invite, bbf_error *err);
+    int (*sign_out)(void *user, int keep_local_data, bbf_error *err);
+    int (*recover)(void *user, const char *email, bbf_error *err);
+    /* per OPEN workspace: {"mode":"local"|"online","state":"local_only"|"idle"|"pending"|"syncing"|"conflict"|"paused"|
+     * "error","pending_ops":N,"conflicts":N,"last_sync":null|"<RFC3339>"} from the outbox and the sync engine; NEVER a
+     * synthetic "synced" */
+    char *(*sync_json)(void *user, bbf_error *err);
+} bbf_ui_account_ops;
+
+/* OD-9: package-registry recovery reachable from the UI (composition counterpart of bbf_app_packages_set_aside /
+ * bbf_app_packages_resume). Main thread. diagnose_json always re-diagnoses (never a cached result); confirmation is the
+ * token of the diagnosis the user was shown; nothing destructive happens without it. */
+typedef struct bbf_ui_recovery_ops {
+    uint32_t abi, size;             /* abi = 1 */
+    void *user;
+    char *(*diagnose_json)(void *user, bbf_error *err);
+    int (*set_aside)(void *user, const char *confirmation, char **report, bbf_error *err);
+    int (*resume)(void *user, const char *confirmation, int action /* BBF_PKG_RESUME_* */, char **report, bbf_error *err);
+} bbf_ui_recovery_ops;
 
 typedef struct bbf_ui_services {
     uint32_t abi, size;             /* abi = 1; size = BBF_UI_SERVICES_V1_SIZE (older callers) or sizeof */
@@ -71,6 +135,9 @@ typedef struct bbf_ui_services {
 /* size of the v1 struct (host, settings, jobs): every size >= this is accepted, fields beyond size are never read */
 #define BBF_UI_SERVICES_V1_SIZE ((uint32_t)offsetof(bbf_ui_services, context))
 
+/* Process singleton (CR-D123, R-11): at most ONE bbf_ui exists per process (src/ui/bb_services.c keeps process-global
+ * binding and serialiser state). A second bbf_ui_new before bbf_ui_free of the first is unsupported. Documentation of
+ * existing behaviour; no layout or prototype changes. */
 BBF_API bbf_ui *bbf_ui_new(const bbf_ui_services *svc, bbf_error *err);
 BBF_API void bbf_ui_free(bbf_ui *ui);
 BBF_API int bbf_ui_route_count(bbf_ui *ui);

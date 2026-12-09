@@ -25,6 +25,8 @@
 #include "bbf/bbf_ui.h"
 #include "bbf/bbf_update.h"
 #include "bbf_app_recovery.h"
+#include "bbf_app_online.h"
+#include "bbf/bbf_storage_sync.h"
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
@@ -65,9 +67,17 @@ struct bbf_app {
     char *pkg_diag;            /* CR-D1: diagnosis of a failed package open in this run (owned) */
     /* shutdown: 1 when jobs did not drain in time (handles then outlive the pool's join) */
     int undrained;
+    /* 1.4.0 OD-6/OD-8/OD-9 context operations + INT3 online services */
+    bbf_ui_workspace_ops wsops;
+    bbf_ui_account_ops acops;
+    bbf_ui_recovery_ops rcops;
+    bb_online *online;
+    char exports_dir[1100];
     char report[4096];
     size_t rlen;
 };
+
+static void install_ops(bbf_app *a);
 
 static int app_is_loaded(void *user, const char *id) { return bbf_host_is_loaded((bbf_host *)user, id) == 1; }
 
@@ -406,7 +416,7 @@ bbf_app *bbf_app_init(const bbf_app_config *cfg, bbf_error *err) {
     {
         bbf_jobs_config jc;
         BBF_STRUCT_INIT_HEADER(jc, bbf_jobs_config, 1);
-        jc.workers = 2;
+        jc.workers = 3;   /* INT3: sync/export trackers each hold a worker while running */
         a->jobs = bbf_jobs_new(&jc, &e);
         a->status[BBF_SVC_JOBS] = a->jobs ? BBF_OK : e.code;
     }
@@ -503,6 +513,7 @@ bbf_app *bbf_app_init(const bbf_app_config *cfg, bbf_error *err) {
         if (a->have_paths) open_packages(a);
         else { a->status[BBF_SVC_PACKAGES] = BBF_E_UNAVAILABLE; a->status[BBF_SVC_UPDATE] = BBF_E_UNAVAILABLE; }
         open_host(a);
+        if (a->have_paths) install_ops(a);   /* OD-6/OD-8/OD-9: no network, nothing opened */
         ctx_sync(a);
         /* step 7: UI last, with the live context */
         if (!a->headless) {
@@ -541,6 +552,8 @@ void bbf_app_shutdown(bbf_app *a) {
      * UI waits for its operations and before an undrained pool is joined; nothing can re-authorise afterwards except an
      * explicit grant, and nothing on the shutdown path asks for one. */
     bbf_net_revoke_all("shutdown");
+    bb_online_free(a->online);   /* its Job Center trackers end (cancelled) before the pool drains; grants released */
+    a->online = NULL;
     bbf_ui_free(a->ui);   /* cancels and waits for its own operations */
     a->ui = NULL;
     if (!drain_jobs(a, APP_DRAIN_MS)) {
@@ -609,6 +622,7 @@ int bbf_app_workspace_close(bbf_app *a) {
     if ((rc = compose_only(a, &e)) != BBF_OK) return rc;
     if (!a->ws) return BBF_OK;
     if ((rc = bbf_ui_quiesce(a->ui, APP_QUIESCE_MS)) != BBF_OK) return rc;
+    bb_online_workspace_closing(a->online);
     bbf_store_close(a->ws);
     a->ws = NULL;
     bbf_free(a->pin_report);
@@ -643,6 +657,7 @@ int bbf_app_workspace_open(bbf_app *a, const char *workspace_id, const char *bra
         }
     }
     if ((rc = bbf_scope_for(s, bid, &sc, err)) != BBF_OK) { bbf_store_close(s); return rc; }
+    if (a->ws) bb_online_workspace_closing(a->online);
     bbf_store_close(a->ws);   /* switching: the previous context ends before the new one is published */
     a->ws = s;
     a->ctx.scope = sc;
@@ -665,6 +680,7 @@ int bbf_app_workspace_restore(bbf_app *a, const char *workspace_id, const char *
         bbf_strlcpy(ws_id, workspace_id, sizeof ws_id);
         bbf_strlcpy(bid, a->ctx.scope.brand_id, sizeof bid);
         if ((rc = bbf_ui_quiesce(a->ui, APP_QUIESCE_MS)) != BBF_OK) return bbf_err(err, rc, "app", "a UI operation is still running");
+        bb_online_workspace_closing(a->online);
         bbf_store_close(a->ws);
         a->ws = NULL;
         ctx_sync(a);
@@ -739,10 +755,10 @@ int bbf_app_packages_set_aside(bbf_app *a, const char *confirmation, char **repo
 }
 
 /* ------------------------------------------------------------------ PH03-INT01 INT4: recovery controller (internal) */
-/* A04/A03 R4: complete or roll back an interrupted set-aside, with the same composition discipline as the set-aside
- * (UI quiesced, no job running, packages/update/host closed, exclusive lock taken by the package manager, reopen either
- * way). Internal until OD-9; the public counterpart would be bbf_app_packages_resume. */
-static int app_packages_resume(bbf_app *a, const char *confirmation, int action, char **report_json, bbf_error *err) {
+/* A04/A03 R4 + OD-9 (public, 1.4.0): complete or roll back an interrupted set-aside, with the same composition discipline
+ * as the set-aside (UI quiesced, no job running, packages/update/host closed, exclusive lock taken by the package
+ * manager, reopen either way). */
+int bbf_app_packages_resume(bbf_app *a, const char *confirmation, int action, char **report_json, bbf_error *err) {
     int rc;
     if (report_json) *report_json = NULL;
     if ((rc = compose_only(a, err)) != BBF_OK) return rc;
@@ -789,5 +805,180 @@ int bbf_app__recovery_execute(bbf_app *a, const bb_rec_offer *shown, int action,
     bb_rec_offer_clear(&now);
     if (!same) return bbf_err(err, BBF_E_CONFLICT, "app", "the registry changed since the diagnosis was shown: diagnose again (nothing changed)");
     if (action == BB_REC_ACT_SET_ASIDE) return bbf_app_packages_set_aside(a, shown->confirmation, report_json, err);
-    return app_packages_resume(a, shown->confirmation, action, report_json, err);
+    return bbf_app_packages_resume(a, shown->confirmation, action, report_json, err);
 }
+
+/* ------------------------------------------------------------------ 1.4.0 context operations (OD-6, OD-8, OD-9) */
+#include "../net/bbf_json.h"
+
+/* OD-6 workspace operations */
+static char *ws_list_json(void *user, bbf_error *err) {
+    bbf_app *a = (bbf_app *)user;
+    char *raw = bbf_store_list_workspaces_json(&a->scfg, err), *out;
+    bj_doc *d;
+    const bj_val *it;
+    size_t cap, len = 1;
+    if (!raw) return NULL;
+    d = bj_parse(raw, strlen(raw), 16, err);
+    if (!d || !bj_is(bj_root(d), BJ_ARR)) { bj_free(d); bbf_free(raw); bbf_err(err, BBF_E_FORMAT, "app", "workspace list"); return NULL; }
+    cap = strlen(raw) * 2 + 256;
+    out = (char *)bbf_alloc(cap);
+    if (!out) { bj_free(d); bbf_free(raw); bbf_err(err, BBF_E_INTERNAL, "app", "out of memory"); return NULL; }
+    out[0] = '[';
+    for (it = bj_root(d)->child; it; it = it->next) {
+        const char *id = bj_str(bj_get(it, "id"));
+        char key[64], *acct = NULL, tail[160];
+        if (!bj_is(it, BJ_OBJ) || it->rawlen < 2) continue;
+        if (id && a->settings) { snprintf(key, sizeof key, "sync.ws.%s", id); acct = bbf_settings_get(a->settings, key, ""); }
+        if (acct && bbf_uuid_is_canonical(acct)) snprintf(tail, sizeof tail, ",\"kind\":\"online\",\"account_id\":\"%s\"}", acct);
+        else snprintf(tail, sizeof tail, ",\"kind\":\"local\",\"account_id\":null}");
+        bbf_free(acct);
+        if (len + it->rawlen + strlen(tail) + 2 >= cap) break;
+        if (len > 1) out[len++] = ',';
+        memcpy(out + len, it->raw, it->rawlen - 1);   /* the object without its closing brace */
+        len += it->rawlen - 1;
+        memcpy(out + len, tail, strlen(tail));
+        len += strlen(tail);
+    }
+    out[len++] = ']';
+    out[len] = 0;
+    bj_free(d);
+    bbf_free(raw);
+    return out;
+}
+static int ws_create(void *user, const char *name, char out_id[37], bbf_error *err) {
+    bbf_app *a = (bbf_app *)user;
+    if (out_id) out_id[0] = 0;
+    if (!name || !*name || !out_id) return bbf_err(err, BBF_E_ARG, "app", "a workspace name is required");
+    return bbf_store_create_workspace(&a->scfg, name, out_id, err);   /* local only (linking is an explicit action) */
+}
+static int ws_open(void *user, const char *ws, const char *brand, bbf_error *err) { return bbf_app_workspace_open((bbf_app *)user, ws, brand, err); }
+static int ws_close(void *user, bbf_error *err) {
+    int rc = bbf_app_workspace_close((bbf_app *)user);
+    return rc == BBF_OK ? BBF_OK : bbf_err(err, rc, "app", "the workspace could not close (a UI operation is still running)");
+}
+static int ws_last_selection(void *user, char ws[37], char brand[37]) {
+    bbf_app *a = (bbf_app *)user;
+    char *v;
+    if (ws) ws[0] = 0;
+    if (brand) brand[0] = 0;
+    if (!a->settings) return BBF_E_UNAVAILABLE;
+    v = bbf_settings_get(a->settings, "app.workspace", "");
+    if (v && strlen(v) == 73 && v[36] == '|') {
+        if (ws) { memcpy(ws, v, 36); ws[36] = 0; }
+        if (brand) { memcpy(brand, v + 37, 36); brand[36] = 0; }
+    }
+    bbf_free(v);
+    return BBF_OK;
+}
+static char *ws_brands_json(void *user, bbf_error *err) {
+    bbf_app *a = (bbf_app *)user;
+    if (!a->ws) { bbf_err(err, BBF_E_STATE, "app", "no workspace is open"); return NULL; }
+    return bbf_brand_list_json(a->ws, err);
+}
+static int ws_brand_create(void *user, const char *name, const char *locale, char out_id[37], bbf_error *err) {
+    bbf_app *a = (bbf_app *)user;
+    if (out_id) out_id[0] = 0;
+    if (!a->ws) return bbf_err(err, BBF_E_STATE, "app", "no workspace is open");
+    return bbf_brand_create(a->ws, name, locale, out_id, err);
+}
+
+/* OD-8 account operations: bb_online (offline until the user acts) */
+static int ac_state(void *user) { return bb_online_state(((bbf_app *)user)->online); }
+static char *ac_current(void *user, bbf_error *err) { return bb_online_current_json(((bbf_app *)user)->online, err); }
+static int ac_sign_in(void *user, const char *email, const char *password, bbf_error *err) {
+    return bb_online_sign_in(((bbf_app *)user)->online, email, password, err);
+}
+static int ac_register(void *user, const char *email, const char *password, const char *invite, bbf_error *err) {
+    return bb_online_register(((bbf_app *)user)->online, email, password, invite, err);
+}
+static int ac_sign_out(void *user, int keep, bbf_error *err) { return bb_online_sign_out(((bbf_app *)user)->online, keep, err); }
+static int ac_recover(void *user, const char *email, bbf_error *err) { return bb_online_recover(((bbf_app *)user)->online, email, err); }
+static char *ac_sync(void *user, bbf_error *err) { return bb_online_sync_json(((bbf_app *)user)->online, err); }
+
+/* OD-9 recovery operations: always a fresh diagnosis; the confirmation must be the token of the diagnosis shown */
+static char *rc_diagnose(void *user, bbf_error *err) {
+    bbf_app *a = (bbf_app *)user;
+    if (compose_only(a, err) != BBF_OK) return NULL;
+    return bbf_pkg_diagnose_json(a->pcfg.packages_root, a->app_root[0] ? a->app_root : NULL, err);
+}
+static int rc_exec(bbf_app *a, const char *confirmation, int action, char **report, bbf_error *err) {
+    bb_rec_offer shown;
+    int rc;
+    if (report) *report = NULL;
+    if (!confirmation || !*confirmation) return bbf_err(err, BBF_E_ARG, "app", "the confirmation shown to the user is required (nothing changed)");
+    memset(&shown, 0, sizeof shown);
+    shown.kind = action == BB_REC_ACT_SET_ASIDE ? BB_REC_SET_ASIDE : BB_REC_RESUME;
+    if (action == BB_REC_ACT_SET_ASIDE) shown.set_aside_allowed = 1; else shown.resume_allowed = 1;
+    bbf_strlcpy(shown.confirmation, confirmation, sizeof shown.confirmation);
+    rc = bbf_app__recovery_execute(a, &shown, action, 1, report, err);   /* re-diagnoses; mismatch = BBF_E_CONFLICT */
+    return rc;
+}
+static int rc_set_aside(void *user, const char *confirmation, char **report, bbf_error *err) {
+    return rc_exec((bbf_app *)user, confirmation, BB_REC_ACT_SET_ASIDE, report, err);
+}
+static int rc_resume(void *user, const char *confirmation, int action, char **report, bbf_error *err) {
+    if (action != BBF_PKG_RESUME_COMPLETE && action != BBF_PKG_RESUME_ROLLBACK) {
+        if (report) *report = NULL;
+        return bbf_err(err, BBF_E_ARG, "app", "complete or roll back must be chosen explicitly (nothing changed)");
+    }
+    return rc_exec((bbf_app *)user, confirmation, action, report, err);
+}
+
+/* online host callbacks */
+static bbf_store *host_ws(void *app, bbf_scope *scope) {
+    bbf_app *a = (bbf_app *)app;
+    if (scope) { if (a->ws) *scope = a->ctx.scope; else memset(scope, 0, sizeof *scope); }
+    return a->ws;
+}
+static int host_close(void *app, bbf_error *err) {
+    int rc = bbf_app_workspace_close((bbf_app *)app);
+    return rc == BBF_OK ? BBF_OK : bbf_err(err, rc, "app", "workspace did not close");
+}
+
+static void install_ops(bbf_app *a) {
+    bb_online_host h;
+    BBF_STRUCT_INIT_HEADER(a->wsops, bbf_ui_workspace_ops, 1);
+    a->wsops.user = a;
+    a->wsops.list_json = ws_list_json;
+    a->wsops.create = ws_create;
+    a->wsops.open = ws_open;
+    a->wsops.close = ws_close;
+    a->wsops.last_selection = ws_last_selection;
+    a->wsops.brands_json = ws_brands_json;
+    a->wsops.brand_create = ws_brand_create;
+    a->ctx.workspace_ops = a->status[BBF_SVC_STORAGE] == BBF_OK ? &a->wsops : NULL;
+
+    memset(&h, 0, sizeof h);
+    h.app = a;
+    h.settings = a->settings;
+    h.jobs = a->jobs;
+    bbf_path_join(a->exports_dir, sizeof a->exports_dir, bbf_root(&a->paths, BBF_ROOT_BASE), "exports");
+    h.exports_dir = a->exports_dir;
+    h.staging_dir = bbf_root(&a->paths, BBF_ROOT_TEMP);
+    h.workspace = host_ws;
+    h.close_workspace = host_close;
+    a->online = a->settings ? bb_online_new(&h) : NULL;   /* offline: constructing it touches no network */
+    BBF_STRUCT_INIT_HEADER(a->acops, bbf_ui_account_ops, 1);
+    a->acops.user = a;
+    a->acops.state = ac_state;
+    a->acops.current_json = ac_current;
+    a->acops.sign_in = ac_sign_in;
+    a->acops.register_account = ac_register;
+    a->acops.sign_out = ac_sign_out;
+    a->acops.recover = ac_recover;
+    a->acops.sync_json = ac_sync;
+    a->ctx.account_ops = a->online ? &a->acops : NULL;
+
+    BBF_STRUCT_INIT_HEADER(a->rcops, bbf_ui_recovery_ops, 1);
+    a->rcops.user = a;
+    a->rcops.diagnose_json = rc_diagnose;
+    a->rcops.set_aside = rc_set_aside;
+    a->rcops.resume = rc_resume;
+    a->ctx.recovery_ops = &a->rcops;
+}
+
+/* INT3 composition handle for headless callers and tests (internal header bbf_app_online.h) */
+bb_online *bbf_app__online(bbf_app *a) { return a ? a->online : NULL; }
+const bbf_ui_context *bbf_app__context(bbf_app *a) { return a ? &a->ctx : NULL; }
+bbf_jobs *bbf_app__jobs(bbf_app *a) { return a ? a->jobs : NULL; }

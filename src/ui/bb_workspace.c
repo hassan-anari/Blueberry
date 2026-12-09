@@ -1,8 +1,9 @@
 /* Workspace / brand / account / sync services for the UI (owner: B-UI). See bb_workspace.h.
  * Product binding: the identity of the open workspace comes from the live REQ-9 context (bbf_store_id of
- * context->workspace and context->scope.brand_id). The operations are NOT bound: the accepted bbf_ui_context has no
- * workspace, brand, account or sync operations (INTERFACE_REQUIREMENTS.md REQ-B-A-01..03, REQ-B-C-01), and the UI must
- * neither open databases nor build a second storage path, so they report unavailable with the reason. */
+ * context->workspace and context->scope.brand_id). Since native contract 1.4.0 (owner decisions OD-6/OD-8) the
+ * operations are the root's bbf_ui_context.workspace_ops / account_ops, read only when the context's size covers them;
+ * an older root (or a run without them) still reports unavailable with the reason. The UI never opens databases and
+ * builds no second storage path. */
 #include "bb_workspace.h"
 #include "bb_services.h"
 #include "bbf/bbf_storage_ext.h"
@@ -36,14 +37,41 @@ const bb_ws_service *bb_services_ws(void) {
         cpy(w->open_ws, sizeof w->open_ws, id);
         cpy(w->open_brand, sizeof w->open_brand, c->scope.brand_id);
     }
-    return w;   /* list/create/open/brands: unbound until REQ-B-A-01 / REQ-B-C-01 land */
+    /* 1.4.0 OD-6 (REQ-B-A-01/02): the root's workspace operations, read only when the context's size covers them */
+    if (c && BBF_STRUCT_HAS(c, bbf_ui_context, workspace_ops) && c->workspace_ops && c->workspace_ops->abi == 1 &&
+        BBF_STRUCT_HAS(c->workspace_ops, bbf_ui_workspace_ops, brand_create)) {
+        const bbf_ui_workspace_ops *o = c->workspace_ops;
+        w->user = o->user;
+        w->why_key = NULL;
+        w->list_json = o->list_json;
+        w->create = o->create;
+        w->open = o->open;
+        w->brands_json = o->brands_json;
+        w->brand_create = o->brand_create;
+    }
+    return w;
 }
 
 const bb_account_service *bb_services_account(void) {
     bb_account_service *a = &g_acct_live;
     if (g_acct_fx) return g_acct_fx;
     memset(a, 0, sizeof *a);
-    a->why_key = "acct.not_in_build";   /* REQ-B-A-03: no account / session / sync API in any accepted header */
+    a->why_key = "acct.not_in_build";   /* the root provides no account operations in this run */
+    {   /* 1.4.0 OD-8 (REQ-B-A-03): the root's account/session/sync operations (state() also advances the engine) */
+        const bbf_ui_context *c = bb_services_context();
+        if (c && BBF_STRUCT_HAS(c, bbf_ui_context, account_ops) && c->account_ops && c->account_ops->abi == 1 &&
+            BBF_STRUCT_HAS(c->account_ops, bbf_ui_account_ops, sync_json)) {
+            const bbf_ui_account_ops *o = c->account_ops;
+            a->user = o->user;
+            a->why_key = NULL;
+            a->state = o->state;
+            a->current_json = o->current_json;
+            a->sign_in = o->sign_in;
+            a->sign_out = o->sign_out;
+            a->recover = o->recover;
+            a->sync_json = o->sync_json;
+        }
+    }
     return a;
 }
 

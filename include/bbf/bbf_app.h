@@ -80,5 +80,13 @@ BBF_API char *bbf_app_diagnose_packages(const char *data_root, bbf_error *err);
  * Nothing in the set-aside registry is trusted or activated. *report_json owned. Thread: main. */
 BBF_API int bbf_app_packages_set_aside(bbf_app *a, const char *confirmation, char **report_json, bbf_error *err);
 
+/* ---- 1.4.0 additive (OD-9, P03-D-12): composition counterpart of bbf_pkg_set_aside_resume. Completes
+ * (BBF_PKG_RESUME_COMPLETE) or rolls back (BBF_PKG_RESUME_ROLLBACK) an interrupted set-aside found by a FRESH diagnosis
+ * (class interrupted_recovery): requires no open package manager, the confirmation of that fresh diagnosis (a token
+ * that no longer matches is BBF_E_CONFLICT: re-diagnose; BBF_E_BUSY: another process holds the registry, retry then
+ * re-diagnose; BBF_E_STATE: nothing to resume), then reopens packages, update manager and trust gate. Never deletes the
+ * evidence; nothing is trusted or activated. *report_json owned. Thread: main. */
+BBF_API int bbf_app_packages_resume(bbf_app *a, const char *confirmation, int action, char **report_json, bbf_error *err);
+
 BBF_EXTERN_C_END
 #endif

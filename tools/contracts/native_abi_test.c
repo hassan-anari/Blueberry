@@ -7,6 +7,8 @@
 #include "bbf/bbf_contract.h"
 #include "bbf/bbf_core.h"
 #include "bbf/bbf_storage.h"
+#include "bbf/bbf_storage_sync.h"
+#include "bbf/bbf_ui.h"
 #include "../../contracts/v1/native/bbf_api_client_v1.h"
 #include "../../contracts/v1/native/bbf_interop_v1.h"
 
@@ -17,6 +19,13 @@
 HDR(bbf_api_config); HDR(bbf_api_request); HDR(bbf_api_response); HDR(bbf_api_event);
 HDR(bbf_audio_format); HDR(bbf_audio_buffer); HDR(bbf_video_frame); HDR(bbf_media_v1); HDR(bbf_engine_v1);
 HDR(bbf_pcm_source_v1); HDR(bbf_asr_v1);
+/* 1.4.0 owner decisions OD-1/OD-4/OD-6/OD-8/OD-9: new size-gated structs, appended context members */
+HDR(bbf_rev_ref); HDR(bbf_pull_stats); HDR(bbf_ui_workspace_ops); HDR(bbf_ui_account_ops); HDR(bbf_ui_recovery_ops);
+CT_ASSERT(rev_ref_sha, sizeof(((bbf_rev_ref *)0)->sha256) == 65 && offsetof(bbf_rev_ref, rev) == 8);
+CT_ASSERT(ui_ctx_v1_prefix, BBF_UI_CONTEXT_V1_SIZE == offsetof(bbf_ui_context, workspace_ops) &&
+                            offsetof(bbf_ui_context, first_idle) < BBF_UI_CONTEXT_V1_SIZE);
+CT_ASSERT(ui_ctx_appended, offsetof(bbf_ui_context, account_ops) > offsetof(bbf_ui_context, workspace_ops) &&
+                           offsetof(bbf_ui_context, recovery_ops) > offsetof(bbf_ui_context, account_ops));
 /* fixed-width ABI types */
 CT_ASSERT(rational_size, sizeof(bbf_rational) == 8);
 CT_ASSERT(time_size, sizeof(bbf_time) == 16);

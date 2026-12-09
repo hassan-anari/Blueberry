@@ -21,7 +21,7 @@
 
 enum tag {
     T_NONE = 0, T_CAPS, T_LOGIN, T_ME, T_REGISTER, T_RECOVER, T_LOGOUT, T_LINK, T_PUSH, T_RECON, T_PULL, T_SNAP, T_HEAD,
-    T_SSE, T_EXPORT, T_JOB, T_INTENT, T_DOWNLOAD
+    T_SSE, T_EXPORT, T_JOB, T_INTENT, T_DOWNLOAD, T_VERIFY
 };
 enum sr_phase { SR_IDLE = 0, SR_PUSH, SR_RECON, SR_PULL, SR_SNAP, SR_HEADS, SR_DONE };
 enum ex_state { EX_IDLE = 0, EX_REQUESTED, EX_RUNNING, EX_DOWNLOADING, EX_VERIFIED, EX_FAILED, EX_CANCELLED };
@@ -51,6 +51,8 @@ struct bb_online {
     char *pending_login;    /* login body kept only until the main client exists (wiped) */
     int pending_kind;       /* T_LOGIN / T_REGISTER / T_RECOVER waiting for capabilities */
     char last_error[160];
+    int verify_state;       /* OD-10: 0 none, 1 sent, 2 accepted (204), 3 refused */
+    int public_state;       /* last register/recover answer: 0 none, 1 sent, 2 accepted, 3 refused */
     /* sync round */
     int sr, sr_err, sr_cancel;
     bbf_scope scopes[MAX_SCOPES];
@@ -287,13 +289,26 @@ char *bb_online_current_json(bb_online *o, bbf_error *err) {
 }
 
 /* ------------------------------------------------------------------ connect (capabilities, then the main client) */
+#ifndef BB_API_ORIGIN_DEFAULT
+#define BB_API_ORIGIN_DEFAULT ""
+#endif
+/* PH03-INT02 R2 (F-INT-02): the server origin is the user's setting api.origin (AUTH-01 Server), else the build-time
+ * default BB_API_ORIGIN_DEFAULT (empty in every stock build). Reading it touches no network; only the user's action
+ * that called us acquires a grant (new_client). source: 1 setting, 2 build default, 0 none. */
+static int origin_source(bb_online *o, char *out, size_t cap) {
+    char *v = o->h.settings ? bbf_settings_get(o->h.settings, "api.origin", "") : NULL;
+    int src = 0;
+    out[0] = 0;
+    if (v && *v) { snprintf(out, cap, "%s", v); src = 1; }
+    else if (BB_API_ORIGIN_DEFAULT[0]) { snprintf(out, cap, "%s", BB_API_ORIGIN_DEFAULT); src = 2; }
+    bbf_free(v);
+    return src;
+}
 static int settings_origin(bb_online *o, bbf_error *err) {
     char *v;
     o->origin[0] = 0;
     if (!o->h.settings) return bbf_err(err, BBF_E_UNAVAILABLE, "app", "settings unavailable");
-    v = bbf_settings_get(o->h.settings, "api.origin", "");
-    if (v) snprintf(o->origin, sizeof o->origin, "%s", v);
-    bbf_free(v);
+    origin_source(o, o->origin, sizeof o->origin);
     if (!o->origin[0]) return bbf_err(err, BBF_E_UNAVAILABLE, "app", "no Blueberry server is configured (setting api.origin)");
     v = bbf_settings_get(o->h.settings, "api.device_id", "");
     if (v && bbf_uuid_is_canonical(v)) snprintf(o->device_id, sizeof o->device_id, "%s", v);
@@ -401,7 +416,22 @@ int bb_online_register(bb_online *o, const char *email, const char *password, co
     wipe(pe);
     bbf_free(pe);
     o->last_error[0] = 0;
+    o->public_state = 1;
+    o->verify_state = 0;
     return start_caps(o, T_REGISTER, body, err);
+}
+
+/* PH03-INT02 R2 / OD-10: redeems the email-verification token the user received (POST /auth/verify-email). Async like
+ * register/recover: the public client holds network access only while it runs; the answer is in status_json. */
+int bb_online_verify_email(bb_online *o, const char *token, bbf_error *err) {
+    char e1[600], *body;
+    if (!o || !token || !*token || strlen(token) > 512 || !esc(e1, sizeof e1, token)) return bbf_err(err, BBF_E_ARG, "app", "the verification code is required");
+    body = (char *)bbf_alloc(strlen(e1) + 32);
+    if (!body) return bbf_err(err, BBF_E_INTERNAL, "app", "out of memory");
+    snprintf(body, strlen(e1) + 32, "{\"token\":%s}", e1);
+    o->last_error[0] = 0;
+    o->verify_state = 1;
+    return start_caps(o, T_VERIFY, body, err);
 }
 
 int bb_online_recover(bb_online *o, const char *email, bbf_error *err) {
@@ -411,6 +441,7 @@ int bb_online_recover(bb_online *o, const char *email, bbf_error *err) {
     if (!body) return bbf_err(err, BBF_E_INTERNAL, "app", "out of memory");
     snprintf(body, strlen(e1) + 32, "{\"email\":%s}", e1);
     o->last_error[0] = 0;
+    o->public_state = 1;
     return start_caps(o, T_RECOVER, body, err);
 }
 
@@ -1269,9 +1300,13 @@ static void on_caps(bb_online *o, const bbf_api_response *rs) {
         rc = submit(o, o->api, T_LOGIN, BBF_API_POST, BBF_API_AUTH_LOGIN, "/auth/login", NULL, body, NULL, NULL, &e);
     else {
         char key[48];
-        new_key(key, kind == T_REGISTER ? "register:" : "recovery:");
-        rc = submit(o, o->api, kind, BBF_API_POST, BBF_API_AUTH_NONE, kind == T_REGISTER ? "/auth/register" : "/auth/recovery/start", NULL,
-                    body, key, NULL, &e);
+        if (kind == T_VERIFY)   /* OD-10: /auth/verify-email (single-use token; no Idempotency-Key in the contract) */
+            rc = submit(o, o->api, T_VERIFY, BBF_API_POST, BBF_API_AUTH_NONE, "/auth/verify-email", NULL, body, NULL, NULL, &e);
+        else {
+            new_key(key, kind == T_REGISTER ? "register:" : "recovery:");
+            rc = submit(o, o->api, kind, BBF_API_POST, BBF_API_AUTH_NONE, kind == T_REGISTER ? "/auth/register" : "/auth/recovery/start", NULL,
+                        body, key, NULL, &e);
+        }
     }
     if (body) { wipe(body); bbf_free(body); }   /* the password never outlives the submit (bbf_api copied the body) */
     if (rc != BBF_OK) { seterr(o, "%s", bbf_status_name(rc)); if (kind == T_LOGIN) o->acct = BBF_ACCT_ERROR; }
@@ -1369,8 +1404,15 @@ int bb_online_pump(bb_online *o) {
                 case T_ME: on_me(o, &ev[i].response); break;
                 case T_REGISTER:
                 case T_RECOVER:
+                case T_VERIFY:
                     if (ev[i].response.status != BBF_OK) seterr(o, "%s", ev[i].response.problem_code[0] ? ev[i].response.problem_code : bbf_status_name(ev[i].response.status));
                     else o->last_error[0] = 0;
+                    {   /* PH03-INT02 R2: the answer is recorded truthfully (2xx accepted, anything else refused) */
+                        int ok = ev[i].response.status == BBF_OK && ev[i].response.http_status >= 200 && ev[i].response.http_status < 300;
+                        if (!ok && !o->last_error[0]) seterr(o, "http_%d", ev[i].response.http_status);
+                        if (copy.tag == T_VERIFY) o->verify_state = ok ? 2 : 3;
+                        else o->public_state = ok ? 2 : 3;
+                    }
                     if (o->acct != BBF_ACCT_SIGNED_IN && o->acct != BBF_ACCT_SIGNING_IN && !req_busy(o, T_NONE)) {
                         bbf_api_free(o->api);   /* a public call held network access only while it ran */
                         o->api = NULL;
@@ -1428,4 +1470,43 @@ void bb_online_workspace_closing(bb_online *o) {
     if (o->sr) sr_abort(o, BBF_CANCELLED, "workspace closed (unsent changes stay queued)");
     o->last_sync[0] = 0;
     o->sr_err = BBF_OK;
+}
+
+/* ------------------------------------------------------------------ PH03-INT02 R2 / OD-10: truthful online status */
+char *bb_online_status_json(bb_online *o, bbf_error *err) {
+    static const char *const acct[] = { "unavailable", "signed_out", "signing_in", "signed_in", "expired", "error" };
+    static const char *const pub[] = { "none", "sent", "accepted", "refused" };
+    char org[256], eo[600], le[400], *st = NULL, *ex = NULL, *sy = NULL, *out;
+    int src, a, linked = 0, open = 0, other = 0;
+    size_t n;
+    bbf_scope sc;
+    bbf_store *ws;
+    if (!o) { bbf_err(err, BBF_E_ARG, "app", "no online service"); return NULL; }
+    bb_online_pump(o);
+    src = origin_source(o, org, sizeof org);
+    esc(eo, sizeof eo, org);
+    esc(le, sizeof le, o->last_error);
+    a = o->acct >= 0 && o->acct <= 5 ? o->acct : 0;
+    ws = o->h.workspace ? o->h.workspace(o->h.app, &sc) : NULL;
+    if (ws) {
+        char *ss = bbf_sync_state_json(ws, NULL);
+        open = 1;
+        linked = ss && strstr(ss, "\"link_state\":\"local\"") == NULL;
+        other = linked && (!o->account_id[0] || bbf_sync_account_check(ws, o->account_id, NULL) != BBF_OK);
+        bbf_free(ss);
+    }
+    st = bb_online_stream_json(o, NULL);
+    ex = bb_online_export_json(o, NULL);
+    sy = ws ? bb_online_sync_json(o, NULL) : NULL;
+    n = strlen(eo) + strlen(le) + (st ? strlen(st) : 4) + (ex ? strlen(ex) : 4) + (sy ? strlen(sy) : 4) + 600;
+    out = (char *)bbf_alloc(n);
+    if (!out) { bbf_free(st); bbf_free(ex); bbf_free(sy); bbf_err(err, BBF_E_INTERNAL, "app", "out of memory"); return NULL; }
+    snprintf(out, n, "{\"server\":{\"origin\":%s,\"source\":\"%s\",\"configured\":%s},\"account\":{\"state\":\"%s\",\"last_error\":%s,"
+                     "\"request\":\"%s\",\"verify\":\"%s\",\"network\":%s},\"workspace\":{\"open\":%s,\"linked\":%s,\"other_account\":%s,"
+                     "\"linking\":%s,\"sync\":%s},\"live\":%s,\"export\":%s}",
+             eo, src == 1 ? "setting" : src == 2 ? "build" : "none", org[0] ? "true" : "false", acct[a], le, pub[o->public_state & 3],
+             pub[o->verify_state & 3], (o->api || o->caps) ? "true" : "false", open ? "true" : "false", linked ? "true" : "false",
+             other ? "true" : "false", req_busy(o, T_LINK) ? "true" : "false", sy ? sy : "null", st ? st : "null", ex ? ex : "null");
+    bbf_free(st); bbf_free(ex); bbf_free(sy);
+    return out;
 }

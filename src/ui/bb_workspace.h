@@ -35,6 +35,9 @@ typedef struct bb_ws_service {
     int (*open)(void *user, const char *ws_id, const char *brand_id, bbf_error *err);
     char *(*brands_json)(void *user, bbf_error *err);
     int (*brand_create)(void *user, const char *name, const char *locale, char out_id[37], bbf_error *err);
+    /* PH03-INT02 R2 (F-INT-02): OD-6 close and last persisted selection (never opened implicitly); NULL = unavailable */
+    int (*close)(void *user, bbf_error *err);
+    int (*last_selection)(void *user, char ws[37], char brand[37]);
 } bb_ws_service;
 
 enum { BB_ACCT_UNAVAILABLE = 0, BB_ACCT_SIGNED_OUT, BB_ACCT_SIGNING_IN, BB_ACCT_SIGNED_IN, BB_ACCT_EXPIRED, BB_ACCT_ERROR };
@@ -49,7 +52,13 @@ typedef struct bb_account_service {
     int (*sign_out)(void *user, int keep_local_data, bbf_error *err);
     int (*recover)(void *user, const char *email, bbf_error *err);
     char *(*sync_json)(void *user, bbf_error *err);              /* per OPEN workspace; never a synthetic "synced" */
+    /* PH03-INT02 R2 (F-INT-02): OD-8 registration (invite-only; async, result through state()/status) */
+    int (*register_account)(void *user, const char *email, const char *password, const char *invite, bbf_error *err);
 } bb_account_service;
+
+/* PH03-INT02 R2: the server origin the user may enter (AUTH-01 Server): an exact https origin (scheme, host, optional
+ * port, no path/query/userinfo), or http only to a loopback host (local test servers) - the bbf_api rule. 1 = valid. */
+int bb_origin_valid(const char *origin);
 
 /* product: the live context (refreshed on every call); tests: the labelled adapters */
 const bb_ws_service *bb_services_ws(void);

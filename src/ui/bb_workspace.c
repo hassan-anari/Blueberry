@@ -48,6 +48,8 @@ const bb_ws_service *bb_services_ws(void) {
         w->open = o->open;
         w->brands_json = o->brands_json;
         w->brand_create = o->brand_create;
+        w->close = o->close;                     /* F-INT-02: OD-6 close and last selection are bound too */
+        w->last_selection = o->last_selection;
     }
     return w;
 }
@@ -70,6 +72,7 @@ const bb_account_service *bb_services_account(void) {
             a->sign_out = o->sign_out;
             a->recover = o->recover;
             a->sync_json = o->sync_json;
+            a->register_account = o->register_account;   /* F-INT-02: OD-8 registration is bound */
         }
     }
     return a;
@@ -149,4 +152,27 @@ int bb_sync_parse(const char *json, bb_sync_info *out) {
     cpy(out->last_sync, sizeof out->last_sync, jstr(o, "last_sync"));
     cJSON_Delete(o);
     return BBF_OK;
+}
+
+int bb_origin_valid(const char *o) {
+    const char *h, *p;
+    size_t hl;
+    int loop = 0;
+    if (!o) return 0;
+    if (!strncmp(o, "https://", 8)) h = o + 8;
+    else if (!strncmp(o, "http://", 7)) { h = o + 7; loop = 1; }
+    else return 0;
+    for (p = h; *p && *p != ':'; p++)
+        if (!((*p >= 'a' && *p <= 'z') || (*p >= 'A' && *p <= 'Z') || (*p >= '0' && *p <= '9') || *p == '.' || *p == '-')) return 0;
+    hl = (size_t)(p - h);
+    if (hl == 0 || hl > 253 || h[0] == '.' || h[0] == '-' || h[hl - 1] == '.') return 0;
+    if (*p == ':') {
+        const char *q = p + 1;
+        long port = 0;
+        if (!*q) return 0;
+        for (; *q; q++) { if (*q < '0' || *q > '9') return 0; port = port * 10 + (*q - '0'); if (port > 65535) return 0; }
+        if (port < 1) return 0;
+    }
+    if (loop) return (hl == 9 && !strncmp(h, "127.0.0.1", 9)) || (hl == 9 && !strncmp(h, "localhost", 9));
+    return 1;
 }

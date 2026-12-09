@@ -212,6 +212,7 @@ void bb_view_recovery(bb_shell *sh);        /* AUTH-02 */
 void bb_ws_sidebar(bb_shell *sh, int collapsed);   /* shell identity + switcher entry */
 void bb_ws_overlay(bb_shell *sh);           /* switch confirmation (overlay pass) */
 int bb_ws_request_switch(bb_shell *sh, const char *ws_id, const char *brand_id);   /* BBF_OK switched; BUSY asked */
+int bb_ws_close(bb_shell *sh);   /* PH03-INT02 R2: OD-6 close of the open workspace (guards as a switch) */
 unsigned bb_ws_switch_count(bb_shell *sh);
 int bb_ws_confirm_open(bb_shell *sh);
 int bb_ws_busy(bb_shell *sh);               /* UI work in flight (package operations, active jobs) */

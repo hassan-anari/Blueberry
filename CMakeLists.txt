@@ -90,6 +90,15 @@ file(WRITE ${BB_STAGE}/BUILD_CONFIG.txt
 add_library(bbf_app STATIC src/app/bbf_app.c src/app/bbf_pkg_gate.c src/app/bbf_app_recovery.c src/app/bbf_app_online.c)
 target_link_libraries(bbf_app PUBLIC bbf_core bbf_api bb_ui bb_storage bb_packages)
 bb_target_defaults(bbf_app)
+# PH03-INT02 R2 (F-INT-02): controlled server-origin configuration. Empty by default: a stock build names no server and
+# never touches the network until the user enters one (AUTH-01 Server) and acts. A staging/production build sets this
+# only under the owner-approved policy in docs/development/phase03/integration/int02/SERVER_ORIGIN_POLICY.md; it is a
+# default the user's own setting (api.origin) overrides, and it enables no network access by itself.
+set(BB_API_ORIGIN_DEFAULT "" CACHE STRING "Build-time default Blueberry server origin (https://host[:port]); empty = none")
+if(BB_API_ORIGIN_DEFAULT AND NOT BB_API_ORIGIN_DEFAULT MATCHES "^https://[A-Za-z0-9.-]+(:[0-9]+)?$")
+  message(FATAL_ERROR "BB_API_ORIGIN_DEFAULT must be an exact https origin without path (got '${BB_API_ORIGIN_DEFAULT}')")
+endif()
+target_compile_definitions(bbf_app PRIVATE BB_API_ORIGIN_DEFAULT="${BB_API_ORIGIN_DEFAULT}")
 
 add_executable(blueberry src/app/main.c)
 target_link_libraries(blueberry PRIVATE bbf_app)

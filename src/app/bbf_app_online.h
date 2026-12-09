@@ -69,6 +69,13 @@ void bb_online_stream_stop(bb_online *o);
 /* {"mode","last_seq","resets","snapshots","applied","reason"} */
 char *bb_online_stream_json(bb_online *o, bbf_error *err);
 
+/* ---- PH03-INT02 R2 / OD-10 (proposal): verification and one truthful status document for the UI
+ * {"server":{"origin","source":"setting"|"build"|"none","configured"},"account":{"state","last_error","request","verify",
+ *  "network"},"workspace":{"open","linked","other_account","linking","sync":<sync_json>|null},"live":<stream_json>,
+ *  "export":<export_json>} */
+int bb_online_verify_email(bb_online *o, const char *token, bbf_error *err);
+char *bb_online_status_json(bb_online *o, bbf_error *err);
+
 /* ---- account export (R-7) */
 int bb_online_export_start(bb_online *o, bbf_error *err);
 /* {"state":"idle"|"requested"|"running"|"downloading"|"verified"|"failed"|"cancelled","job_id","path","sha256","size",

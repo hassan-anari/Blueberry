@@ -14,7 +14,9 @@ Remediated candidate `phase03/backend` @ `0bf324da4e08bc46f314657f756604db1c107c
   48245453308 / 48245447297 (verified via API); local real services on `0bf324d`: author 171 passed / 1 skipped,
   validation copy 50 passed, original unmodified QA suite = exactly 6 XPASS(strict) + 2 adapted tests, frozen-worker
   20/20 (author, both params) and 20/20 (QA-F5). Independent x86_64 run: `.github/workflows/qa-phase03-backend-delta.yml`
-  — run id in the PR #40 description.
+  run **48250472814** `success` (QA head `4e050e7`): exact deviation set, validation 50/0, frozen 20/20 + 20/20.
+  Same push: qa-phase03-backend 48250472834, qa-phase03-backend-validation 48250472800, server-ci 48250473039,
+  contracts-v1 48250472828 / 48250465444 — all `success`.
 * `qa-phase03-backend.yml` now checks out the QA head itself (original candidate + original suite), preserving the
   original evidence; it no longer runs against the PR merge ref.
 

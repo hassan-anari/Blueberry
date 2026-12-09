@@ -17,7 +17,7 @@
 #include <dlfcn.h>
 #endif
 
-static const char *ROOT, *DLL, *OUT;
+static const char *ROOT, *DLL, *OUTDIR;
 static char FX[600];       /* contracts/v1/fixtures/native */
 static char PACKS[600];    /* engines/director/packs */
 static int g_results;
@@ -28,7 +28,7 @@ static const bbf_engine_v1 *E;
 
 static char *fx(const char *name) { char p[800]; snprintf(p, sizeof p, "%s/%s", FX, name); return t_read(p, NULL); }
 static void save_result(const char *tag, const char *json) {
-    char p[800]; snprintf(p, sizeof p, "%s/results/%03d_%s.json", OUT, g_results++, tag);
+    char p[800]; snprintf(p, sizeof p, "%s/results/%03d_%s.json", OUTDIR, g_results++, tag);
     if (json) t_write(p, json);
 }
 
@@ -152,7 +152,7 @@ static void test_fixtures(void) {
     static const char *const ops[] = { "validate-scene", "render-preview", "export-shot-list" };
     char name[200], *req, *res = NULL, st_s[64], v[64], p[800];
     int i;
-    snprintf(p, sizeof p, "%s/fixture_preview.png", OUT);
+    snprintf(p, sizeof p, "%s/fixture_preview.png", OUTDIR);
     for (i = 0; i < 3; i++) {
         const char *paths[1] = { p };
         snprintf(name, sizeof name, "op-director-%s-request.json", ops[i]);
@@ -299,7 +299,7 @@ static void test_roundtrip(void) {
         for (i = 0; i < 6; i++) { dir_buf bb; char *s; dir_buf_init(&bb); dir_buf_jnum(&bb, v[i]); s = dir_buf_take(&bb); ok &= strtod(s, NULL) == v[i]; free(s); }
         t_case("roundtrip.number_exact", ok, NULL);
     }
-    snprintf(out, sizeof out, "%s/results/canonical_cafe.json", OUT); if (j1) t_write(out, j1);
+    snprintf(out, sizeof out, "%s/results/canonical_cafe.json", OUTDIR); if (j1) t_write(out, j1);
     free(j1); free(j2); free(cafe); dir_scene_free(&a); dir_scene_free(&b); dir_issues_free(&is);
 }
 
@@ -312,7 +312,7 @@ static void test_preview(void) {
     int i;
     for (i = 0; i < 4; i++) {
         double t0;
-        snprintf(p, sizeof p, "%s/preview_%d_%dx%d.png", OUT, i, cases[i].w, cases[i].h); paths[0] = p;
+        snprintf(p, sizeof p, "%s/preview_%d_%dx%d.png", OUTDIR, i, cases[i].w, cases[i].h); paths[0] = p;
         req = preview_req(cafe, cases[i].shot, cases[i].w, cases[i].h); res = NULL;
         t0 = t_now_ms();
         st = run_req(req, paths, 1, NULL, &res, NULL);
@@ -323,8 +323,8 @@ static void test_preview(void) {
         free(req);
     }
     /* determinism */
-    snprintf(p, sizeof p, "%s/det_a.png", OUT); paths[0] = p; req = preview_req(cafe, "wide", 640, 360); res = NULL; run_req(req, paths, 1, NULL, &res, NULL); bb3d_sha256_file(p, sha1); if (res) E->free_mem(res);
-    snprintf(p, sizeof p, "%s/det_b.png", OUT); paths[0] = p; res = NULL; run_req(req, paths, 1, NULL, &res, NULL); bb3d_sha256_file(p, sha2); if (res) E->free_mem(res); free(req);
+    snprintf(p, sizeof p, "%s/det_a.png", OUTDIR); paths[0] = p; req = preview_req(cafe, "wide", 640, 360); res = NULL; run_req(req, paths, 1, NULL, &res, NULL); bb3d_sha256_file(p, sha1); if (res) E->free_mem(res);
+    snprintf(p, sizeof p, "%s/det_b.png", OUTDIR); paths[0] = p; res = NULL; run_req(req, paths, 1, NULL, &res, NULL); bb3d_sha256_file(p, sha2); if (res) E->free_mem(res); free(req);
     t_case("preview.deterministic", sha1[0] && !strcmp(sha1, sha2), "%s", sha1);
     /* errors */
     req = preview_req(cafe, "nope", 320, 180); res = NULL; st = run_req(req, paths, 1, NULL, &res, NULL);
@@ -361,7 +361,7 @@ static void test_catalog(void) {
     { char *s0 = mut(cafe, "\"asset\":\"product_box\"", "\"asset\":\"unicorn_statue\""); char *a = strstr(s0, ",\"asset_packages\":");
       sc = (char *)malloc(strlen(s0) + 32); memcpy(sc, s0, (size_t)(a - s0)); strcpy(sc + (a - s0), ",\"asset_packages\":[]}"); free(s0); }
     scene_case("catalog.unknown_asset_reported", sc, "/objects/1/asset", "unknown_asset");
-    snprintf(p, sizeof p, "%s/placeholder.png", OUT); paths[0] = p;
+    snprintf(p, sizeof p, "%s/placeholder.png", OUTDIR); paths[0] = p;
     req = preview_req(sc, "close_product", 640, 360); res = NULL; st = run_req(req, paths, 1, NULL, &res, NULL);
     save_result("catalog_placeholder_render", res);
     t_case("catalog.missing_asset_placeholder_render", st == BBF_OK && res && strstr(res, "placeholder"), "%s", res ? strstr(res, "message") : "");
@@ -389,7 +389,7 @@ static void test_catalog(void) {
                    && strstr(r.pack_dirs[0], "bb.materials.core"), "dirs=%d ref=%s", r.n_pack_dirs, r.ref[1]);
             dir_resolution_free(&r); dir_scene_free(&sc3); dir_issues_free(&is);
         }
-        snprintf(p, sizeof p, "%s/pack_glb_materials.png", OUT); paths[0] = p;
+        snprintf(p, sizeof p, "%s/pack_glb_materials.png", OUTDIR); paths[0] = p;
         req = preview_req(s3, "wide", 1280, 720); res = NULL; st = run_req(req, paths, 1, NULL, &res, NULL);
         save_result("catalog_pack_render", res);
         t_case("catalog.render_with_pinned_packs", st == BBF_OK && res && !strstr(res, "placeholder"), NULL);
@@ -439,7 +439,7 @@ static void *run_thread(void *a) { runner *r = (runner *)a; const char *paths[1]
 
 static void test_cancel(void) {
     char *cafe = fx("director-scene-cafe.json"), *req, *res, p[800]; const char *paths[1]; int st; volatile int flag; pthread_t th; double t_end;
-    snprintf(p, sizeof p, "%s/cancelled.png", OUT); paths[0] = p; remove(p);
+    snprintf(p, sizeof p, "%s/cancelled.png", OUTDIR); paths[0] = p; remove(p);
     req = preview_req(cafe, "wide", 4096, 4096);
     flag = 1; res = NULL; st = run_req(req, paths, 1, &flag, &res, NULL);
     save_result("cancel_before_start", res);
@@ -476,7 +476,7 @@ static void test_cancel(void) {
     {   /* two concurrent jobs (max_concurrent_jobs 2) + active_work accounting */
         runner a, b; pthread_t ta, tb; char pa[800], pb[800]; int peak = 0, i;
         char *r2 = preview_req(cafe, "wide", 1920, 1080);
-        snprintf(pa, sizeof pa, "%s/conc_a.png", OUT); snprintf(pb, sizeof pb, "%s/conc_b.png", OUT);
+        snprintf(pa, sizeof pa, "%s/conc_a.png", OUTDIR); snprintf(pb, sizeof pb, "%s/conc_b.png", OUTDIR);
         a.req = r2; a.path = pa; b.req = r2; b.path = pb;
         pthread_create(&ta, NULL, run_thread, &a); pthread_create(&tb, NULL, run_thread, &b);
         for (i = 0; i < 400; i++) { int aw = D->active_work(M); if (aw > peak) peak = aw; t_sleep_ms(2); }
@@ -511,7 +511,7 @@ static double g_last_frac = -1; static int g_prog_ok = 1, g_prog_n;
 static void on_prog(void *u, double f, const char *stage) { (void)u; (void)stage; if (f < g_last_frac) g_prog_ok = 0; g_last_frac = f; g_prog_n++; }
 static void test_progress(void) {
     char *cafe = fx("director-scene-cafe.json"), *req = preview_req(cafe, "wide", 640, 360), *res = NULL, p[800], e[300]; const char *paths[1]; bbf_progress pg; volatile int c = 0; int st;
-    snprintf(p, sizeof p, "%s/progress.png", OUT); paths[0] = p;
+    snprintf(p, sizeof p, "%s/progress.png", OUTDIR); paths[0] = p;
     pg.user = NULL; pg.report = on_prog; pg.cancel = &c;
     st = E->run(M, req, paths, 1, &pg, &res, e, sizeof e);
     t_case("progress.monotonic", st == BBF_OK && g_prog_ok && g_prog_n >= 4 && g_last_frac == 1.0, "%d reports", g_prog_n);
@@ -521,11 +521,11 @@ static void test_progress(void) {
 int main(int argc, char **argv) {
     char p[800], err[300];
     if (argc < 4) { fprintf(stderr, "usage: dir_tests <repo_root> <module_dll> <out_dir>\n"); return 2; }
-    ROOT = argv[1]; DLL = argv[2]; OUT = argv[3];
+    ROOT = argv[1]; DLL = argv[2]; OUTDIR = argv[3];
     snprintf(FX, sizeof FX, "%s/contracts/v1/fixtures/native", ROOT);
     snprintf(PACKS, sizeof PACKS, "%s/engines/director/packs", ROOT);
-    bb3d_mkdirs(OUT); snprintf(p, sizeof p, "%s/results", OUT); bb3d_mkdirs(p);
-    snprintf(p, sizeof p, "%s/dir_tests.txt", OUT); t_open_log(p);
+    bb3d_mkdirs(OUTDIR); snprintf(p, sizeof p, "%s/results", OUTDIR); bb3d_mkdirs(p);
+    snprintf(p, sizeof p, "%s/dir_tests.txt", OUTDIR); t_open_log(p);
     D = bbf_module_entry(BBF_MODULE_ABI);
     if (!D || D->create(NULL, "", &M, err, sizeof err) != BBF_OK) { printf("create failed\n"); return 2; }
     E = (const bbf_engine_v1 *)D->query(M, "director@1");

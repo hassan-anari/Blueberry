@@ -35,7 +35,8 @@ if(NOT WIN32)
   target_compile_definitions(bb3d_core PUBLIC _POSIX_C_SOURCE=200809L)
   target_link_libraries(bb3d_core PUBLIC m ${CMAKE_DL_LIBS} pthread)
 else()
-  target_link_libraries(bb3d_core PUBLIC psapi)
+  # winpthreads linked statically (no libwinpthread-1.dll in the runtime closure); GPU host + harness threads only
+  target_link_libraries(bb3d_core PUBLIC psapi -Wl,-Bstatic pthread -Wl,-Bdynamic)
 endif()
 
 # engine object compiled twice: into the DLL (exported entry) and into a static lib for in-process harnesses

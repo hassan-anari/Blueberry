@@ -11,11 +11,11 @@
 #include <stdlib.h>
 #include <string.h>
 
-static dir_catalog *CAT; static dir_session *SS; static const char *OUT; static FILE *J;
+static dir_catalog *CAT; static dir_session *SS; static const char *OUTDIR; static FILE *J;
 static int timeout_ms = 2000;
 
 static int cpu_frame(int w, int h) { bb3d_frame f; int ok; memset(&f, 0, sizeof f); ok = dir_session_render_viewport(SS, w, h, &f, NULL) == 0 && f.w == w; bb3d_frame_free(&f); return ok; }
-static void save(const char *name, const bb3d_frame *f) { unsigned char *png; size_t n; char p[800]; if (dir_png_encode(f, &png, &n)) return; snprintf(p, sizeof p, "%s/%s", OUT, name); bb3d_write_file(p, png, n); free(png); }
+static void save(const char *name, const bb3d_frame *f) { unsigned char *png; size_t n; char p[800]; if (dir_png_encode(f, &png, &n)) return; snprintf(p, sizeof p, "%s/%s", OUTDIR, name); bb3d_write_file(p, png, n); free(png); }
 static int wait_threads_zero(int ms) { double t0 = t_now_ms(); while (dir_gpu_threads_alive() && t_now_ms() - t0 < ms) t_sleep_ms(20); return dir_gpu_threads_alive() == 0; }
 
 typedef struct { dir_gpu *g; int rc; double ms; } bg_render;
@@ -25,11 +25,11 @@ int main(int argc, char **argv) {
     const char *root, *dll, *expect; char p[800], why[300], *scene; size_t len; dir_issues is; int cycles, i;
     const char *pack_dirs[DIR_MAX_PACKAGES * 2]; const dir_resolution *res; dir_gpu *g; bb3d_frame f;
     if (argc < 5) { fprintf(stderr, "usage: dir_gpu_harness <repo_root> <out_dir> <backend_dll|-> <expect> [cycles] [timeout_ms]\n"); return 2; }
-    root = argv[1]; OUT = argv[2]; dll = strcmp(argv[3], "-") ? argv[3] : NULL; expect = argv[4];
+    root = argv[1]; OUTDIR = argv[2]; dll = strcmp(argv[3], "-") ? argv[3] : NULL; expect = argv[4];
     cycles = argc > 5 ? atoi(argv[5]) : 10; if (argc > 6) timeout_ms = atoi(argv[6]);
-    bb3d_mkdirs(OUT);
-    snprintf(p, sizeof p, "%s/gpu_%s.txt", OUT, expect); t_open_log(p);
-    snprintf(p, sizeof p, "%s/gpu_%s.json", OUT, expect); J = fopen(p, "w");
+    bb3d_mkdirs(OUTDIR);
+    snprintf(p, sizeof p, "%s/gpu_%s.txt", OUTDIR, expect); t_open_log(p);
+    snprintf(p, sizeof p, "%s/gpu_%s.json", OUTDIR, expect); J = fopen(p, "w");
     fprintf(J, "{\n \"expect\": \"%s\", \"backend\": \"%s\", \"timeout_ms\": %d,\n", expect, dll ? dll : "", timeout_ms);
     CAT = dir_catalog_create();
     snprintf(p, sizeof p, "%s/engines/director/packs", root); dir_catalog_add_root(CAT, p);

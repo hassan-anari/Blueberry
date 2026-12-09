@@ -13,7 +13,8 @@ Task: design the coordinated native engine interop, executable runtime trust and
 | # | Content | Status |
 |---|---|---|
 | 1 | Branch + this handoff skeleton (unverified, docs only) | pushed `ed1a620` |
-| 2 | Evidence review done; DESIGN.md, RUNTIME_TRUST.md drafts | pushed (see PR #62 commits) |
+| 2 | Evidence review done; DESIGN.md, RUNTIME_TRUST.md drafts | pushed `54a2721` |
+| 3 | CONTRACT_DELTA.md, ASSET_RESOLUTION.md drafts | pushed (this checkpoint) |
 
 ## Pending
 - Evidence review of PRs #34 #35 #36 #38 #41 #55 #61 #39 #44 #46 #56 #53 #49 #54 #51 #57 #52 #58.

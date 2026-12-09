@@ -1,0 +1,299 @@
+# D1 — Proposed native capability contract delta (CR-002 extension, target native contract 1.5.0)
+
+Status: PROPOSAL. Exact declarations for owner/contract review; **no file outside this directory is changed**. Every
+item is additive: module ABI 1, core API 1, `BBF_INTEROP_ABI` 1, `bbf_trust_gate.abi` 1, every existing struct layout,
+function prototype, status value and `*_MIN_SIZE` stay as they are. x64 sizes below are computed from the declarations
+(LLP64/LP64, 8-byte pointers); they must be asserted by `tools/contracts/native_abi_test.c` on Windows x64 (compile **and
+execute**, closing the SPEC §9 "not executed on Windows" gap). The design sandbox had no C compiler: sizes are **NOT RUN**
+here and are marked "computed".
+
+## 1. Carrier and versioning
+
+| Item | Proposal |
+|---|---|
+| Public header | `include/bbf/bbf_interop.h`: (a) the body of `contracts/v1/native/bbf_interop_v1.h` **unchanged** (as CR-002 planned), then (b) a section `/* ---- interop minor 1 (native contract 1.5.0, CR-002) ---- */` with §4–§6 below. `contracts/v1/native/bbf_interop_v1.h` stays the frozen fixture; F adds `bbf_interop_v1_1.h` as the fixture of section (b) |
+| Version macros | `#define BBF_INTEROP_ABI 1` (unchanged); new `#define BBF_INTEROP_MINOR 1` |
+| Contract version | `BBF_CONTRACT_VERSION` 1.4.0 → **1.5.0** in ONE coordinated commit with `validate.py`, `qa_cr003.c`, `test_status.c`, `native_abi_test.c` (the 1.4.0 procedure of `CONTRACT_1_4_ADOPTION.md`) |
+| Wire | `blueberry.engine_request.v1` / `engine_result.v1` / all operation schemas stay **v1**; new JSON members are optional and sent only behind signed feature tokens (§8) |
+| Placement of host-side additions | `bbf_module.h` (append to `bbf_host_api`), `bbf_host.h` (append to `bbf_trust_gate`), `bbf_pkg.h` (lease functions), `bbf_interop.h` (services table) |
+
+## 2. Negotiation rule (normative, unchanged principle made explicit)
+
+```c
+/* bbf_interop.h — a reader may touch member m of table t only when t->size covers it */
+#define BBF_TABLE_HAS(t, T, m) ((t) != NULL && (size_t)(t)->size >= offsetof(T, m) + sizeof(((T *)0)->m))
+```
+- Host → module tables (`bbf_host_api`, `bbf_host_services_v1`, `bbf_pcm_source_v1`): the module reads appended members
+  only when `BBF_TABLE_HAS`; an older module simply never reads them.
+- Module → host tables (`bbf_media_v1`, `bbf_engine_v1`, `bbf_asr_v1`): the host accepts `size ≥ *_MIN_SIZE` (unchanged)
+  and calls an appended function only when `BBF_TABLE_HAS` **and** the signed engine manifest declares that table's
+  `table_min_size` ≥ the minor size (§8.1) — the package, not the DLL, is the trust source for what is offered.
+- A member that is present but NULL is "not offered" (same as absent).
+
+## 3. Common-rule amendments (SPEC §9 text; no layout change)
+
+| Topic | Current rule | Amendment (normative text) |
+|---|---|---|
+| Request validation | "host side strict" (CR-002 plan) | The host validates every `engine_request.v1` against `engine.v1.json` + the (capability, operation) input schema **before** the call; a request that fails is never sent. Engines keep their own strict validation (defence in depth) and refuse unknown members (`BBF_E_ARG` with an error result; malformed JSON `BBF_E_FORMAT`, no result). |
+| Result validation | not stated for the host | The host validates every returned result: schema; `request_id`, `capability`, `operation` equal to the request; `status` equal to the function's return; `output` non-null iff `BBF_OK`; output against the operation's output schema; identity echoes (§3 "Revision binding"). Any violation → the call's status becomes `BBF_E_FORMAT`, the result is freed with the module's `free_mem` and discarded, the event is logged with module id@version; three violations in one load generation → the host unloads the module (state FAILED, retry allowed). |
+| Dispatch | `BBF_*_OPS` equal to `x-operations` | Unchanged. The host dispatches only operations listed in the signed engine manifest's `provides[].operations` (pm already checks subset-of-capability); an unlisted operation is refused by the host (`BBF_E_UNSUPPORTED`) without calling the engine. `asr@1 transcribe` only through `bbf_asr_v1.transcribe`; `run(transcribe)` stays `BBF_E_UNSUPPORTED`. |
+| Buffer ownership | producer owns, consumer releases once | Unchanged, plus: (1) host services memory (`asset_list` JSON, `bbf_asset_view`) is host-owned and released only through `services->host_free` / `lease_release`; (2) the host never releases a module buffer after that module's `destroy()`; (3) `active_work()` must count open asset and runtime leases obtained through services. |
+| Revision binding | per schema | Each operation's identity inputs are **echoed and verified**: subtitle `compose` → `SubtitleDocument.transcript.{id,sha256}` equal to the request; every subtitle render/export → `StyleRef.{template_id, template_version, template_sha256}` resolved to exactly that inventory file (ASSET_RESOLUTION §4) or `BBF_E_UNAVAILABLE`/`BBF_E_VERIFY`; Director → `scene_id`, `revision`, every `asset_packages[]` pin used exactly or reported missing (placeholders only for **unpinned** content — see ASSET_RESOLUTION §5); ASR → `transcript_id`, `source.{asset_id, asset_sha256}` copied; model version recorded (§8.3). The host rejects a result whose echo differs (`BBF_E_FORMAT`). |
+| Cancellation | `progress->cancel` checked ≤ 250 ms; `cancel_all` process-wide | Per-call cancellation is **always** `progress->cancel` (job flag). `cancel_all()` is reserved for shutdown/unload (it cancels every call of the instance and, for Media, every reader). Per-reader Media cancellation is `bbf_media_v1.cancel` (§4) when offered. A cancelled call returns `BBF_CANCELLED`, no result, no output under the final name. |
+| Deadlines | `deadline_ms` in the request | `deadline_ms` is relative to the call's start on the host monotonic clock; the engine returns `BBF_E_TIMEOUT` (no result, no output) when it expires. The host also arms the job's cancel flag at `deadline_ms + 250 ms`; a `BBF_CANCELLED` caused by that host arm is reported as `BBF_E_TIMEOUT`. `deadline_ms = 0` means "no deadline" only where the schema allows 0. |
+| Threading | create/destroy/query main; long calls on host jobs | Unchanged, plus: `services->*` are callable from any thread **inside** a host call or host job of the calling module; `asset_acquire`/`runtime_acquire` may block a job thread for at most min(remaining deadline, 2 s) waiting for the pm owner, never the main thread (`BBF_E_BUSY`). `bbf_media_reader` stays "thread: owner"; `bbf_media_v1.cancel` is "any". |
+| Lifecycle | unload only at `active_work()==0` | Unchanged; teardown order of RUNTIME_TRUST §4; the host never calls `FreeLibrary` from a non-main thread or at the instant a count reaches 0 (Media §6.5). |
+| Paths | separate, host-validated `local_paths` | Unchanged for user media and outputs. **Package content is never a path**: from 1.5.0 the host returns `NULL` from `host->path(BBF_ROOT_PACKAGES)` to modules of signed engine packages (they use `services`), and engines must not derive a store layout from `package_dir`. |
+
+## 4. `media@1` minor 1 — per-reader cancellation
+
+```c
+/* bbf_interop.h, interop minor 1 */
+typedef struct bbf_media_v1 {
+    uint32_t abi, size;                                        /* abi = BBF_INTEROP_ABI */
+    int (*probe)(bbf_module_inst *m, const char *local_path, char **out_json, char *err, size_t errcap);
+    int (*open)(bbf_module_inst *m, const char *local_path, int32_t apply_rotation, bbf_media_reader **out, char *err, size_t errcap);
+    int (*seek)(bbf_media_reader *r, bbf_time t);
+    int (*read_audio)(bbf_media_reader *r, const bbf_audio_format *want, uint32_t max_frames, bbf_audio_buffer *out);
+    int (*read_video)(bbf_media_reader *r, int32_t want_pixel_format, bbf_video_frame *out);
+    void (*close)(bbf_media_reader *r);
+    void (*free_mem)(void *p);
+    /* ---- minor 1 (size-gated). Thread: any (including concurrently with a call on the reader's owner thread).
+     * Makes the reader's current call (within one packet/decoder step, ≤ 250 ms) and every later call return
+     * BBF_CANCELLED until close(). Idempotent. Does not affect other readers or probe(). Never frees the reader:
+     * close() is still required on the owner thread. Delivered buffers stay valid. Returns BBF_OK, or BBF_E_ARG for
+     * NULL. Must not be called after close() returned. */
+    int (*cancel)(bbf_media_reader *r);
+} bbf_media_v1;
+#define BBF_MEDIA_V1_1_SIZE (offsetof(bbf_media_v1, cancel) + sizeof(void (*)(void)))   /* x64: 72 (computed) */
+```
+- `BBF_MEDIA_V1_MIN_SIZE` stays 64: a 1.0.2 Media module (size 64) remains valid; the host then cancels a job by its
+  flag only and accepts that a `read_audio` already inside the decoder finishes its pull (GH §3.2; bounded by
+  `media_pull_frames`). The host never uses `cancel_all()` for one job.
+- The engine manifest of a Media package that offers it declares `table_min_size: 72` for `media@1`; pm's approved
+  table records both sizes {64, 72} (`APPROVED[]` gains `nfn_minor = 8`), refusing any other value.
+- Media→ASR adapter: `bb_mpcm_config` gains no field; the job host calls `media->cancel(reader)` when it sets the job
+  flag, if offered (private host library change).
+
+## 5. `bbf_host_api` append (module ABI 1, size-gated)
+
+```c
+/* bbf_module.h */
+typedef struct bbf_host_api {
+    uint32_t abi, size;
+    uint32_t core_api;
+    void (*log)(int level, const char *module_id, const char *msg);
+    const void *(*require)(const char *module_id, const char *cap_id, bbf_module_inst **provider);
+    const char *(*path)(int root_kind);        /* 1.5.0: returns NULL for BBF_ROOT_PACKAGES to signed engine modules */
+    const char *(*locale)(void);
+    int (*network_available)(void);
+    /* ---- native contract 1.5.0 (CR-002 minor 1), size-gated ---- */
+    void *module_ctx;                          /* host-owned, opaque, distinct per module load generation; first argument
+                                                * of every services function; valid from create() until destroy() returns */
+    const struct bbf_host_services_v1 *services;   /* NULL when this host offers none */
+} bbf_host_api;
+#define BBF_HOST_API_V1_SIZE   (offsetof(bbf_host_api, network_available) + sizeof(void (*)(void)))   /* x64: 56 */
+#define BBF_HOST_API_V1_1_SIZE (offsetof(bbf_host_api, services) + sizeof(void *))                     /* x64: 72 */
+```
+Compatibility: the host gives **each module load generation its own copy** of `bbf_host_api` (the existing callbacks are
+process-wide functions, so copies are behaviour-identical for old modules). This resolves "host callbacks carry no user
+pointer" without changing any existing prototype. Old modules (Director F11 checks `size` ≥ through `path`) keep working.
+
+## 6. `bbf_host_services_v1` — assets and runtimes
+
+```c
+/* bbf_interop.h, interop minor 1 */
+typedef struct bbf_asset_lease   bbf_asset_lease;     /* opaque, host-owned */
+typedef struct bbf_runtime_lease bbf_runtime_lease;   /* opaque, host-owned */
+typedef struct bbf_asset_file    bbf_asset_file;      /* opaque, host-owned, belongs to one asset lease */
+
+#define BBF_ASSET_PIN_EXACT     1u   /* version (and identity when given) must match exactly; never substituted */
+#define BBF_ASSET_ACTIVE        2u   /* no pin: the package manager's ACTIVE verified version */
+
+typedef struct bbf_asset_ref {
+    uint32_t abi, size;              /* abi = 1 */
+    const char *package_id;          /* required, ^[a-z0-9._-]{1,128}$ */
+    const char *version;             /* exact package version with BBF_ASSET_PIN_EXACT; NULL with BBF_ASSET_ACTIVE */
+    const char *manifest_sha256;     /* optional exact package identity (hex), NULL = not pinned at package level */
+    const char *content_path;        /* optional: inventory-relative file whose hash is pinned (e.g. "pack.json") */
+    const char *content_sha256;      /* required iff content_path: SHA-256 the signed inventory must list for it */
+    uint32_t flags;                  /* exactly one of BBF_ASSET_PIN_EXACT | BBF_ASSET_ACTIVE */
+} bbf_asset_ref;
+
+typedef struct bbf_asset_info {      /* filled by asset_acquire; strings host-owned, valid until lease_release */
+    uint32_t abi, size;
+    const char *package_id, *version, *manifest_sha256, *kind;   /* kind = package manifest kind */
+    int32_t pkg_class;               /* bbf_pkg_class: DATA, MODEL or ASSET only */
+    uint32_t file_count;
+} bbf_asset_info;
+
+typedef struct bbf_asset_view {      /* a verified file's bytes, read-only, host-owned */
+    uint32_t abi, size;
+    const uint8_t *data;             /* mapped from the held, verified file; valid until asset_file_close */
+    uint64_t bytes;
+    char sha256[65];                 /* equal to the signed inventory entry */
+} bbf_asset_view;
+
+typedef struct bbf_runtime_info {
+    uint32_t abi, size;
+    const char *runtime_id, *version, *manifest_sha256, *interface_abi;   /* interface_abi NULL when none */
+} bbf_runtime_info;
+
+typedef struct bbf_host_services_v1 {
+    uint32_t abi, size;              /* abi = 1 */
+    /* host-owned memory returned by services (JSON) */
+    void (*host_free)(void *module_ctx, void *p);
+
+    /* ---- assets (ASSET_RESOLUTION.md). Thread: any, inside a call/job of the calling module (see §3 Threading). */
+    int (*asset_acquire)(void *module_ctx, const bbf_asset_ref *ref, bbf_asset_lease **out, bbf_asset_info *info,
+                         bbf_error *err);
+    /* rel_path: inventory-relative, validated (bbf_path_component_safe); the file is opened deny-write/deny-delete,
+     * hashed through the handle and compared with the signed inventory BEFORE any byte is returned. */
+    int (*asset_file_open)(bbf_asset_lease *l, const char *rel_path, bbf_asset_file **out, bbf_asset_view *view,
+                           bbf_error *err);
+    /* streaming alternative for large files: reads the held, verified file (no reopen by path) */
+    int (*asset_file_read)(bbf_asset_file *f, uint64_t offset, void *dst, size_t cap, size_t *got, bbf_error *err);
+    void (*asset_file_close)(bbf_asset_file *f);
+    /* inventory listing of a leased package: owned JSON {"files":[{"path","bytes","sha256"}]} (host_free) */
+    int (*asset_inventory_json)(bbf_asset_lease *l, char **out_json, bbf_error *err);
+    /* discovery: ACTIVE verified packages of the kinds this module's signed manifest "consumes" (owned JSON
+     * {"packages":[{"package_id","version","manifest_sha256","kind","bytes"}]}, host_free); never lists INDETERMINATE,
+     * broken, fenced or untrusted versions; kind_filter NULL = all consumed kinds */
+    int (*asset_list)(void *module_ctx, const char *kind_filter, char **out_json, bbf_error *err);
+
+    /* ---- runtimes (RUNTIME_TRUST.md). On-demand companions only; load-time runtimes are mapped by the host before
+     * the module. Thread: any, inside a call/job of the calling module, never from DllMain/constructors. */
+    int (*runtime_acquire)(void *module_ctx, const char *runtime_id, bbf_runtime_lease **out, bbf_runtime_info *info,
+                           bbf_error *err);
+    /* exported symbol of the runtime's declared interface library (or of a named listed library when the runtime has
+     * no interface); NULL when absent. Valid until runtime_release. */
+    void *(*runtime_symbol)(bbf_runtime_lease *l, const char *library_base_name, const char *symbol);
+
+    /* releases an asset or runtime lease (exactly once, any thread); closes its files; may unmap a runtime */
+    void (*asset_release)(bbf_asset_lease *l);
+    void (*runtime_release)(bbf_runtime_lease *l);
+} bbf_host_services_v1;
+#define BBF_HOST_SERVICES_V1_SIZE (offsetof(bbf_host_services_v1, runtime_release) + sizeof(void (*)(void)))  /* x64: 96 (computed) */
+```
+x64 offsets (computed): `host_free` 8, `asset_acquire` 16, `asset_file_open` 24, `asset_file_read` 32,
+`asset_file_close` 40, `asset_inventory_json` 48, `asset_list` 56, `runtime_acquire` 64, `runtime_symbol` 72,
+`asset_release` 80, `runtime_release` 88 → size 96.
+
+Status semantics: ASSET_RESOLUTION §5 and RUNTIME_TRUST §8. Every function writes `*out = NULL` on failure; `err` is
+diagnostics only.
+
+## 7. Trust gate and package-manager additions (host ↔ pm, not visible to engines)
+
+```c
+/* bbf_host.h — bbf_trust_gate, appended after verify_table (native contract 1.5.0), size-gated */
+    /* lease every file of a runtime package for `consumer_id` (RUNTIME_TRUST §3 steps 1-5); *lease is pm-owned;
+     * *manifest_json (owned, bbf_free) = the verified runtime manifest + per-file {path, canonical_load_path,
+     * volume, file_id, sha256} */
+    int (*lease_runtime)(void *user, const char *consumer_id, const char *runtime_id, void **lease,
+                         char **manifest_json, bbf_error *err);
+    /* lease an asset package (exact pin or active) for consumer_id; checks "consumes"; *info_json (owned) */
+    int (*lease_asset)(void *user, const char *consumer_id, const char *package_id, const char *version,
+                       const char *manifest_sha256, void **lease, char **info_json, bbf_error *err);
+    /* open+verify one inventory file of a lease through a held handle (returns the held handle) */
+    int (*lease_file)(void *user, void *lease, const char *rel_path, struct bbf_file **held, char sha256[65],
+                      uint64_t *bytes, bbf_error *err);
+    void (*lease_release)(void *user, void *lease);
+#define BBF_TRUST_GATE_V1_5_SIZE (offsetof(bbf_trust_gate, lease_release) + sizeof(void (*)(void)))  /* x64: 88 (computed; v1.4 size 56) */
+```
+- `bbf_pkg.h` gains the functions these members adapt (`bbf_pkg_lease_runtime`, `bbf_pkg_lease_asset`,
+  `bbf_pkg_lease_file`, `bbf_pkg_lease_release`) with identical parameters plus `bbf_pkgmgr *pm` first; all run under
+  the N-12 owner; `bbf_pkg_trust_gate` wires them. A gate smaller than `BBF_TRUST_GATE_V1_5_SIZE` → the host offers
+  **no** `services` (fail closed: engines that need assets/runtimes report `BBF_E_UNAVAILABLE`).
+- Activation lease change (behavioural, stricter): `bbf_pkg_native_entry_ex`'s lease keeps **all** binary handles until
+  the host releases the lease after `FreeLibrary` (new `bbf_pkg_lease_release` on the activation lease); `PKG_LEASE_FILES`
+  becomes a manifest-bounded limit (≤ 64) instead of 16.
+- Loaded query: the host's `is_loaded(user, id)` returns 1 for any id with a live module, runtime **or asset** lease
+  (no prototype change; `bbf_pkg_set_loaded_query` is reused).
+- pm refuses `bbf_pkg_native_entry`/`_ex` for kind `runtime` (`BBF_E_INCOMPATIBLE`) and module discovery skips it.
+
+## 8. Signed-manifest and JSON deltas (schemas: PROPOSED, not edited)
+
+### 8.1 `blueberry.engine_manifest.v1` (engine.v1.json `EngineManifest`)
+| Member | Change | Compatibility |
+|---|---|---|
+| `provides[].table_min_size` | may be the capability's minor size (media@1: 64 or 72) | pm ≤1.4 refuses 72 → new Media package needs pm 1.5 (fail closed) |
+| `provides[].features` | vocabulary additions: `media@1`: `reader_cancel`; `asr@1`: `pinned_model`; `subtitle@1`: `semantic_rules`, `semantic_model`, `preview_warnings`; `director@1`: `preview_warnings` | additive vocabulary (pm `APPROVED[]`, schema enums, header comments, CI equality check) |
+| `consumes` (new, optional) | array of package kinds the module may lease as assets: e.g. `["asr-model"]`, `["subtitle-template","template-pack","font","semantic-model"]`, `["asset-pack","3d-asset"]` | old pm refuses the unknown key → package not installable on old pm (fail closed) |
+| `optional_packages[]` | `purpose: "runtime"` entries are the only runtimes `runtime_acquire` grants; new optional member `version` (exact) | additive |
+| `requires_runtimes` | **not added** — load-time runtimes are ordinary exact package dependencies | — |
+
+### 8.2 `blueberry.runtime_manifest.v1` (new schema `schemas/native/runtime.v1.json`)
+As specified in RUNTIME_TRUST §2.2 (members `schema, runtime_id, version, platform, libraries[{path, role}], interface,
+system_imports, unload_policy, shadows_system, provenance`; no unknown keys; ≤ 64 libraries).
+
+### 8.3 Operation inputs/outputs gated by features (engines refuse unknown keys, so the host sends a member only when the
+engine's **signed** manifest declares the feature)
+
+```json
+// operations.v1.json $defs, new shared definition
+"PackagePin": { "type": "object", "additionalProperties": false,
+  "required": ["package_id", "version", "manifest_sha256"],
+  "properties": { "package_id": {"type":"string","pattern":"^[a-z0-9._-]{1,128}$"},
+                  "version": {"type":"string","maxLength":64},
+                  "manifest_sha256": {"$ref":"../common.v1.json#/$defs/Sha256Hex"} } }
+
+// AsrTranscribeInput, feature "pinned_model": optional member
+"model_pin": { "$ref": "#/$defs/PackagePin" }
+// rule: when present, model_pin.package_id == model_package_id; the engine resolves exactly this version through
+// asset_acquire(BBF_ASSET_PIN_EXACT); Transcript provenance records {package_id, version, manifest_sha256}.
+
+// SubtitleComposeInput, features "semantic_rules" / "semantic_model": optional member
+"semantic": { "type": "object", "additionalProperties": false,
+  "required": ["provider", "overrides"],
+  "properties": {
+    "provider": {"enum": ["off", "rules", "model", "auto"]},
+    "model_pin": {"oneOf": [{"type":"null"}, {"$ref": "#/$defs/PackagePin"}]},
+    "overrides": {"type":"array","maxItems":20000,"items":{"type":"object","additionalProperties":false,
+       "required":["word_id","field","value","approved"],
+       "properties":{"word_id":{"type":"string"},"field":{"enum":["emphasis","highlight","break_after"]},
+                     "value":{"type":["number","boolean"]},"approved":{"type":"boolean"}}}} } }
+// result: SubtitleDocument gains (feature-gated) "semantic_provenance": {provider_used, rules_version, model{package_id,
+// version, manifest_sha256}|null, runtime{runtime_id, version, manifest_sha256}|null, fallback_reason|null,
+// projection_sha256, scores_are_not_asr_confidence: true}; cue words keep emphasis/highlight (visual mapping is the
+// composer's). Semantic stays private: no semantic@1, no public semantic result schema.
+
+// PreviewOutput, feature "preview_warnings" (subtitle@1, director@1): optional member
+"warnings": {"type":"array","maxItems":64,"items":{"type":"object","additionalProperties":false,
+  "required":["code","ref"],"properties":{"code":{"enum":["unpinned_asset_missing","placeholder_drawn","font_fallback"]},
+  "ref":{"type":"string","maxLength":256}}}}
+```
+
+## 9. Deferred declarations (exact, NOT proposed for 1.5.0 adoption)
+
+`director_view@1` (Director IR-07) — recorded so the Studio work has a fixed target; adoption waits for the Director
+Studio UI task and its own QA. Struct table, `{abi,size}`, main-thread-free session API:
+
+```c
+#define BBF_CAP_DIRECTOR_VIEW_V1 "director_view@1"
+typedef struct bbf_director_session bbf_director_session;
+typedef struct bbf_director_view_v1 {
+    uint32_t abi, size;
+    int  (*open)(bbf_module_inst *m, const char *scene_json, bbf_director_session **out, char *err, size_t errcap);
+    int  (*render)(bbf_director_session *s, const char *view_json, int32_t w, int32_t h, int32_t pixel_format /* BGRA8_PREMUL */,
+                   const bbf_progress *progress, bbf_video_frame *out);           /* producer-owned frame, release once */
+    int  (*pick)(bbf_director_session *s, const char *view_json, int32_t x, int32_t y, char **out_json);
+    int  (*edit)(bbf_director_session *s, const char *edit_json, char **out_json);  /* validated, session-local */
+    int  (*commit)(bbf_director_session *s, const char *base_revision_ref_json, char **out_scene_json);  /* new revision, host persists */
+    void (*close)(bbf_director_session *s);
+    void (*free_mem)(void *p);
+} bbf_director_view_v1;
+```
+Also deferred: Director IR-02 lights, IR-03 backend hint (GPU disabled), IR-04 location layer, IR-09 shot-list locale,
+IR-10 proposal envelope; Subtitle IR-05 `style_override` key set, IR-06 font identity by PostScript name (see
+INTERFACE_RECONCILIATION).
+
+## 10. Compatibility reasoning (summary)
+
+| Combination | Result |
+|---|---|
+| 1.4 host + any 1.5-built module | module sees `size` 56 host API → no services → asset/runtime-dependent features `BBF_E_UNAVAILABLE`; engine packages needing `consumes`/runtime manifests are not installable on a 1.4 pm (unknown key / entry rules) — fail closed |
+| 1.5 host + existing frozen-v1 module (Media 1.0.2, ASR 1.0.1, Director M02, Subtitle I0x) | loads (tables unchanged, MIN sizes unchanged); `path(BBF_ROOT_PACKAGES)` returns NULL for signed engine modules → their store-layout lookups find nothing → pinned assets fail truthfully (ASR `BBF_E_UNAVAILABLE`, Director placeholders for pinned packs are **not** acceptable → Director must adopt services before activation; see IMPLEMENTATION_PLAN). No engine is active today, so no shipped behaviour changes |
+| 1.5 host + Media 1.0.2 (size 64) | per-job cancel by flag only; `cancel` never called |
+| 1.4 pm + new runtime package (`entry` = `runtime.manifest.json`) | host `LoadLibrary` of a JSON file fails → module FAILED, nothing executed |
+| Existing `contracts/v1/fixtures/native/*` | unchanged and still valid (no member removed or retyped; new members optional and feature-gated); `manifest-media.json` (`table_min_size` 64) stays valid |
+| Old v1-size or v1.4-size trust gates (tests, fakes) | still accepted with their rules; no services offered |

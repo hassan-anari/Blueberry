@@ -10,33 +10,53 @@ Draft review PR → `phase03/native-activation`. Not for merge. QA-owned paths o
 | PR #38 host side (`phase03/native-activation`) | `d51d40678588b7217ae3ebf0052e5f6474fe14e8` |
 | Tested executable revision | `95881828067dd8de7ecd7821e0560393631023aa` (d51d406 differs only in NATIVE_ACTIVATION.md) |
 
-## PH03-E03-DELTA — delta acceptance state (IN PROGRESS, supersedes the status line below for the remediated heads)
+## PH03-E03-DELTA — FINAL-DELTA-VERDICT delivered (2026-12-09) — see REVIEW.md "FINAL-DELTA-VERDICT"
 
 | Item | SHA / id |
 |---|---|
 | Original reviewed candidate | `d51d40678588b7217ae3ebf0052e5f6474fe14e8` |
-| Remediated implementation HEAD (PR #38) | `4c3675b9c203077a205ff5ee48be000041bea686` (`3e276f2..4c3675b`: CI workflow + 2 docs only, see REVIEW Δ) |
-| Tested executable revision | `3e276f2e36bb59652bd4e40e760a5d04d23d0795` |
-| QA checkpoint recovered | `ff877c7` (delta hook, strict copy generator, `delta/qa_e03_delta.c` D1–D4) |
-| Author evidence claimed | remediation 48256832516, heavy 48255454020, artifact 16261256996, exe SHA-256 `8a59cae4…06301d6f` |
+| Remediated implementation HEAD (PR #38) | `4c3675b9c203077a205ff5ee48be000041bea686` (`3e276f2..4c3675b`: CI workflow `31e8c33` + 2 docs only) |
+| Tested executable revision | `3e276f2e36bb59652bd4e40e760a5d04d23d0795`; artifact 16261256996 `blueberry.exe` SHA-256 `8a59cae4ce0f52797075fc58b5fc1d8996deaedd29f4d203f795e5fc06301d6f` (verified) |
+| PR #35 package side | `02a57d4c7b99f4c9095a9addc528a5bf830581e1` (unchanged) |
+| Storage candidate (PR #34) | `aa6727f70318d71e01d7eacc243bce090ec916ed`; isolated combined tree `b06777bf15909c9f7201f8e195ff85beee525779` |
+| QA Windows x64 runs | 48316180606, 48318661959, 48323688969, 48327435651 (`qa-phase03-native-delta.yml`) |
+| Author evidence verified | 48256832516 (remediation, head `31e8c33`), 48255454020 (heavy, head `3e276f2`), artifact 16261256996 |
 
-Recovered state (2026-12-09):
-* Delta harness: `qa_delta_hook.cmake` = original suites unchanged (label `qa_native`) + QA-generated strict copy
-  (`qa_native_strict`, `QA_KNOWN` → strict assertion, generated in the build tree) + D1–D4 (`qa_native_delta`).
-* Preliminary local Linux aarch64 run (development aid, NOT Windows acceptance): 922 passed / 12 failed; D1 4 processes,
-  0 refusals, final rev 178, 440 live peeks 0 errors; D2 804 opens 0 refused 0 BUSY; D3 refused unchanged; D4 24 OS kills
-  (18 before marker, 6 interrupted: 3 complete + 3 rollback resumed).
-* QA harness defect (QA-owned, D4): `fx_open(pk, …)` passed the packages dir; `fx_open` takes the profile root and
-  appends `/packages` (tests/packages/pkg_fixture.c L231) → nested `packages/packages/` registry, a spurious successful
-  open and a wrong file count (6 interrupted iterations × 2 checks = the 12 failures). Caller corrected to the profile
-  root; assertions unchanged.
-* D4 fix verified locally (Linux aarch64, dev aid): `qa_e03_delta` 2070 pass / 0 fail; D4 24 kills, 18 before marker,
-  6 interrupted → 3 complete + 3 rollback, every file exactly once; originals 10/10 markers NOT reproduced; strict PASS.
-* Added (QA-owned): `qa_e03_delta --make-profiles` (5 A03 shapes: WAL-only prototype, large-WAL prototype, orphan
-  companions, invalid WAL header, OS-terminated interrupted recovery; QA-stated expected classes) and
-  `.github/workflows/qa-phase03-native-delta.yml` (exact `3e276f2` + this QA tree; old workflow now dispatch-only).
-* Next: re-run locally, then the Windows x64 delta workflow on the exact executable revision `3e276f2` with this QA tree
-  overlaid; Storage combined probe (`aa6727f` + `3e276f2`, isolated, never pushed to an implementation branch).
+Verdicts: 1. PR #35 + #38 integration **GO (conditional)** · 2. R1–R5 **CLOSED**, R6 **CLOSED** for QA-N13-4 (new
+follow-up QA-D-2) · 3. N-12 **GO** (component) · 4. N-13 recovery **GO (conditional)** on QA-D-2 · 5. Storage
+compatibility **GO** (no textual conflict; take PR #38's `bb_stg_pkgreg.c`) · 6. 1.4.0 adoption **GO (conditional)**
+· 7. activation obligations: REVIEW §Δ7.
+
+New findings: **QA-D-2** (Medium, A, Windows): a registry observer (`bbf_sqlite_peek`/`bbf__file_open_observer`,
+`64ac9ed`) in another process makes live peers' commits fail SQLITE_READONLY (15 occurrences in 9 Windows jobs, 0
+without the observer). **QA-D-1** (Low, C, pre-existing at `d51d406`): concurrent first creation/migration of
+`packages.db` refuses losers.
+
+Counts (Windows x64, exact `3e276f2`, release + debug-asserts): originals 10/10 NOT reproduced, 0 QA-FAIL (n12 85+4,
+n13 120+6); strict n12 89/0, n13 126/0; D-2/D-3/D-4 PASS every job; D-1 FAIL (QA-D-1/D-2); author 109/109; parity 16/16
+(exe built + author artifact exe + PS 5.1.26100 + PS 7.6.10, read-only). Combined (debug-asserts): author 113/113.
+Historical Linux arm64 runs (incl. the earlier 922/12 and the post-fix 2070/0) are development aids only.
+
+QA-owned additions this session: D4 caller fix (`fx_open` takes the profile root); D-1 split
+(create/steady/steady+observe); baseline storm-only build (`QA_HAVE_A03=0` when the source lacks `bbf_sqlite_peek.c`);
+`qa_e03_delta --make-profiles` (5 A03 shapes); workflow `.github/workflows/qa-phase03-native-delta.yml` (matrix exact
+release/debug-asserts, combined debug-asserts, baseline release; author artifact download + digest check); the original
+`qa-phase03-native-activation.yml` is now dispatch-only (historical).
+
+Delta commands:
+```sh
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBB_FETCH_DEPS=ON \
+  -DCMAKE_PROJECT_INCLUDE=$PWD/qa/phase03/native-activation/qa_delta_hook.cmake   # on a 3e276f2 tree + this qa/ dir
+cmake --build build && ctest --test-dir build -L "^qa_native(_strict|_delta)?$" --output-on-failure -V
+build/qa_e03_delta --make-profiles <dir>
+```
+
+Next actions: A fixes QA-D-2 (keep D-1 `steady_observe` strict); C decides QA-D-1; integration takes PR #38's
+`bb_stg_pkgreg.c`; QA re-runs `qa-phase03-native-delta` on the final combined head (D-1 must be green); separate gates
+unchanged (1.4.0 adoption, CR-002, recovery UI, owner-profile test, production signing).
+
+---
+Original E03 handoff (historical, `d51d406`):
 
 Status: **FINAL-QA-VERDICT delivered** — see [REVIEW.md](REVIEW.md).
 1. PR #35 package side: GO (conditional) · 2. PR #38 host side: GO (conditional) · 3. N-12 acceptance: NO-GO

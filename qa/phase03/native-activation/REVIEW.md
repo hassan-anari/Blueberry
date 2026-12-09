@@ -1,5 +1,8 @@
 # PH03-E03 — Independent Packages + Native Host acceptance (N-12, N-13)
 
+> **2026-12-09 PH03-E03-DELTA:** the remediated heads (`4c3675b`, executable `3e276f2`) are judged in
+> [FINAL-DELTA-VERDICT](#final-delta-verdict) at the end of this file. §1–§6 below are the original review of `d51d406`, kept unchanged.
+
 | | |
 |---|---|
 | Package candidate (PR #35, `phase03/packages`) | `02a57d4c7b99f4c9095a9addc528a5bf830581e1` (untouched) |
@@ -178,7 +181,7 @@ diagnosis; R6 non-mutating probe or corrected message. None needs a contract cha
 | Storage candidate (PR #34) | `aa6727f70318d71e01d7eacc243bce090ec916ed` |
 | Isolated combined candidate | `git merge 3e276f2 aa6727f` — tree `b06777bf15909c9f7201f8e195ff85beee525779` (built in CI and locally, never pushed) |
 | QA heads | delta harness `ff877c7` → D4 fix `ab28a1a` → workflow `c3cfa6e`/`0804fdd`/`1473489` → D-1 split + baseline + combined `fc8ed20` → `48dfc49` |
-| Windows x64 runs (QA) | **48316180606** (QA `1473489`), **48318661959** (QA `fc8ed20`), **48323688969** (QA `48dfc49`), **COMBINED_RUN** (QA `2800c4a`, combined) — workflow `qa-phase03-native-delta.yml` |
+| Windows x64 runs (QA) | **48316180606** (QA `1473489`), **48318661959** (QA `fc8ed20`), **48323688969** (QA `48dfc49`), **48327435651** (QA `2800c4a`, incl. combined) — workflow `qa-phase03-native-delta.yml` |
 | Date | 2026-12-09 |
 
 ## FINAL-DELTA-VERDICT
@@ -189,7 +192,7 @@ diagnosis; R6 non-mutating probe or corrected message. None needs a contract cha
 | 2 | Closure of R1–R6 | **R1 CLOSED · R2 CLOSED · R3 CLOSED · R4 CLOSED · R5 CLOSED · R6 CLOSED for QA-N13-4** (a refused open changes no byte, Windows). R6's Windows observer open (`64ac9ed`) introduces a new, separate finding **QA-D-2** (Medium) — tracked as a follow-up, it does not reopen QA-N13-4. |
 | 3 | N-12 technical acceptance | **GO** (component, on executable `3e276f2`, Windows x64 release + debug-asserts): N12-A..G strict PASS, original markers QA-N12-1/2/3 not reproduced. Final combined-head re-acceptance remains a separate gate. |
 | 4 | N-13 recovery component acceptance | **GO (conditional)** — strict N13 PASS, OS-terminated set-aside (D-4) always resumable, every byte exactly once, refusals non-mutating, exe/PS 5.1/PS 7 parity 16/16 incl. the author's exact artifact. Condition: QA-D-2 fixed (or explicitly accepted by the owner) before the recovery UI and multi-process registry use ship. No owner-profile acceptance is claimed. |
-| 5 | Storage integration compatibility | **PENDING** — combined Windows job running (checkpoint) |
+| 5 | Storage integration compatibility | **GO** — `3e276f2` + `aa6727f` merge with **no textual conflict** (disjoint file sets; PR #34 does not touch `bb_stg_pkgreg.c`); isolated combined tree `b06777bf…` on Windows debug-asserts: author 113/113 incl. all 15 storage suites (m0005, m0006, sync, contract, pkgreg, membership), original 10/10 NOT reproduced, strict PASS, D-2/D-3/D-4 PASS; D-1 shows only QA-D-1/QA-D-2 exactly as on `3e276f2` alone. |
 | 6 | Readiness for coordinated native contract 1.4.0 adoption | **GO (conditional)** — the A03 surface is additive (`bbf_pkg_set_aside_resume`, `BBF_PKG_RESUME_*`, `bbf_file_identity/rewind/load_path`, `bbf_path_identity`, `bbf_sqlite_peek`, `bbf_rename_noreplace`, `bbf_dl_path`) plus the recorded R3 behaviour change and the new `interrupted_recovery` class; adopt as ONE coordinated commit after both PRs. QA-D-1/D-2 need no contract change. |
 | 7 | Remaining before actual product engine activation | §Δ7 — QA-D-2 fix; QA-D-1 decision; recovery UI (B); owner-profile test; PH03-CR-002; production signing/trust (DEC-009); coordinated 1.4.0; final combined-head acceptance on Windows. |
 
@@ -206,14 +209,14 @@ local failures. Caller corrected to the profile root (`ab28a1a`); no assertion c
 
 | Gate | release | debug-asserts | Runs |
 |---|---|---|---|
-| Original suites unchanged (`qa_native`) | 10/10 markers **NOT reproduced**, 0 QA-FAIL; n12 85 pass + 4 unexpected_ok, n13 120 pass + 6 | same | 48316180606, 48318661959, 48323688969 |
-| QA strict copy (`qa_native_strict`, generated, `QA_KNOWN` → assertion) | **PASS** n12 89/0, n13 126/0, 10 QA-STRICT-OK, all 12 area markers incl. `qa_n13_partial=checked mode=windows-sharing` | **PASS** same | all three |
-| D-3 persisting refusals | **PASS**: invalid WAL / truncated main → FORMAT after bounded re-examination (1.08–1.18 s), hot journal / orphan companions / pending marker → STATE at once (≤0.5 ms); every file set byte- and mtime-identical | **PASS** | all three |
-| D-2 one large-WAL writer vs repeated opens | **PASS**: 508–907 opens per job, 0 refused, 0 BUSY, worst open 7.8–9.6 ms; writer 0 errors | **PASS**: 638–809 opens, 0/0, worst 7.9–10.4 ms | all three |
-| D-4 OS termination (TerminateProcess) during set-aside, real WAL prototype | **PASS**: 23–24 kills per job; 17–19 before the marker, 0–2 committed before the kill, 5–6 interrupted → resumed (complete 2–3, rollback 2–3), every file exactly once, never split | **PASS** | all three |
-| D-1 multi-process registry (4 processes) | **FAIL** — see QA-D-1 (first creation) and QA-D-2 (external observer) | **FAIL** | all three |
-| Author suites (every non-heavy test of the build, incl. author validation copy) | **109/109** | **109/109** | 48318661959, 48323688969 |
-| exe / PowerShell 5.1.26100 / PowerShell 7.6.10 parity, read-only | **16/16** profiles (7 QA N-13 + 5 QA delta + 4 author A03): `blueberry.exe` built here **and the author's artifact exe** (`8a59cae4…`), PS 5.1, PS 7 agree with the C diagnosis; every profile byte/mtime-identical | n/a (release only) | 48318661959, 48323688969 |
+| Original suites unchanged (`qa_native`) | 10/10 markers **NOT reproduced**, 0 QA-FAIL; n12 85 pass + 4 unexpected_ok, n13 120 pass + 6 | same | 48316180606, 48318661959, 48323688969, 48327435651 |
+| QA strict copy (`qa_native_strict`, generated, `QA_KNOWN` → assertion) | **PASS** n12 89/0, n13 126/0, 10 QA-STRICT-OK, all 12 area markers incl. `qa_n13_partial=checked mode=windows-sharing` | **PASS** same | all four |
+| D-3 persisting refusals | **PASS**: invalid WAL / truncated main → FORMAT after bounded re-examination (1.08–1.18 s), hot journal / orphan companions / pending marker → STATE at once (≤0.5 ms); every file set byte- and mtime-identical | **PASS** | all four |
+| D-2 one large-WAL writer vs repeated opens | **PASS**: 508–907 opens per job, 0 refused, 0 BUSY, worst open 7.8–9.6 ms; writer 0 errors | **PASS**: 638–809 opens, 0/0, worst 7.9–10.4 ms | all four |
+| D-4 OS termination (TerminateProcess) during set-aside, real WAL prototype | **PASS**: 23–24 kills per job; 17–19 before the marker, 0–2 committed before the kill, 5–6 interrupted → resumed (complete 2–3, rollback 2–3), every file exactly once, never split | **PASS** | all four |
+| D-1 multi-process registry (4 processes) | **FAIL** — see QA-D-1 (first creation) and QA-D-2 (external observer) | **FAIL** | all four |
+| Author suites (every non-heavy test of the build, incl. author validation copy) | **109/109** | **109/109** | 48318661959, 48323688969, 48327435651 |
+| exe / PowerShell 5.1.26100 / PowerShell 7.6.10 parity, read-only | **16/16** profiles (7 QA N-13 + 5 QA delta + 4 author A03): `blueberry.exe` built here **and the author's artifact exe** (`8a59cae4…`), PS 5.1, PS 7 agree with the C diagnosis; every profile byte/mtime-identical | n/a (release only) | 48318661959, 48323688969, 48327435651 |
 
 QA delta profiles (QA-stated expectations, generated with real SQLite and a real OS-terminated set-aside):
 `d_wal_only_prototype`/`d_large_wal_prototype` → `foreign_prototype`, `d_orphan_companions` → `incomplete`,
@@ -244,11 +247,12 @@ WAL-aware diagnosis (N13-H strict + parity), non-mutating refusal (N13-H strict 
   `bbf_sqlite_peek`, hence by every R6 `pre_open_check` (`bbf_pkgreg_open`, `bb_stg_fence_probe`,
   `bb_stg_member_probe`), `bbf_pkg_diagnose_json`, startup diagnosis and `--diagnose-packages`.
 * **Reproduction:** D-1 phases on a pre-created registry, 4 writer processes × 60 open/CAS-commit/close:
-  `steady` (peers only; their own pre-open checks) — **0** errors in 6 exact + 3 baseline Windows jobs (≈2160
-  commit attempts); with a 5th process peeking + diagnosing the live file set (`steady_observe`, `create_observe`
-  after creation, and the original single-phase storm; 320–630 peeks each) — **8** commits failed
-  `registry commit: I/O: attempt to write a readonly database` (SQLITE_READONLY) in 6 exact Windows jobs
-  (48316180606: release ×3, debug ×1; 48318661959: debug ×1; 48323688969: release ×2, debug ×1). Never on Linux.
+  `steady` (peers only; their own pre-open checks) — **0** errors in 6 exact + 3 baseline + 1 combined Windows jobs
+  (≈2400 commit attempts); with a 5th process peeking + diagnosing the live file set (`steady_observe`,
+  `create_observe` after creation, and the original single-phase storm; 320–630 peeks each) — **15** commits failed
+  `registry commit: I/O: attempt to write a readonly database` (SQLITE_READONLY) in all 8 exact jobs that ran D-1 with
+  an observer plus the combined job (48316180606: release 3, debug 1; 48318661959: debug 1, release 0;
+  48323688969: release 2, debug 1; 48327435651: release 3, debug 3, combined 1). Never on Linux.
 * **Impact:** a legitimate registry commit fails (`BBF_E_IO`) while any other process diagnoses or pre-checks the
   registry; the CAS revision stays consistent and nothing is corrupted (final open + revision count verified). It
   contradicts the `64ac9ed` claim "neither fail on nor obstruct a live SQLite connection".
@@ -286,7 +290,15 @@ WAL-aware diagnosis (N13-H strict + parity), non-mutating refusal (N13-H strict 
   verified in run 48256832516 logs (`original_not_reproduced=10 original_qa_fail=0`). No source change.
 
 ## Δ5. Combined Storage compatibility probe
-PENDING (checkpoint): clean merge (no textual conflict), tree `b06777bf…`; local Linux combined build: every storage suite PASS; Windows combined job in progress.
+| Item | Result |
+|---|---|
+| Overlap | `git diff --name-only 178aa2e..aa6727f` ∩ `178aa2e..3e276f2` = **∅**. PR #34 changes `bb_stg_db.c`, `bb_stg_internal.h`, `bb_stg_fs.c`, migrations m0005/m0006, sync/outbox/entity/content/workspace and storage tests — **not** `bb_stg_pkgreg.c`. The A03 docs' "expected conflict region" (`bbf_pkgreg_open`, `bb_stg_fence_probe`, `bb_stg_member_probe`, `pre_open_once`/`pre_open_check`) has no counterpart edit on `phase03/storage`. |
+| Combined candidate | `git merge --no-ff 3e276f2 aa6727f` → tree **`b06777bf15909c9f7201f8e195ff85beee525779`** (reproduced locally and in CI; commit ids differ only by merge metadata; never pushed). |
+| Windows x64 debug-asserts (run 48327435651, combined job) | build OK (`-Werror`); author **113/113**; `test_storage_m0005/m0006/sync/contract/pkgreg/membership/migrate/core/outbox/assets_pins/settings/faults/ext/winpaths/measure` all PASS; originals 10/10 NOT reproduced, 0 QA-FAIL; strict n12 89/0, n13 126/0; D-2 512 opens 0/0; D-3 refusals unchanged; D-4 24 kills, 6 interrupted all resumed; D-1 QA-D-1 + 1 × QA-D-2 |
+| Local Linux arm64 (dev aid) | combined: every storage/packages/acceptance suite PASS except environment-only `test_file` (ΔO6); `qa_abi` BLD-04 needs a real 40-char `BB_SOURCE_SHA` (passes with the merge commit id) |
+| Accepted Storage behaviour | intact (all PR #34 suites green on the combined tree) |
+| A03 recovery protections | intact (strict N13, D-3, D-4 on the combined tree) |
+| **Conflict resolution for the future integration** | none textual. Take **PR #38's `src/storage/bb_stg_pkgreg.c` verbatim** (it is the only side that changes it); keep PR #34's versions of every other storage file. Semantic checks at the integration head: `pre_open_check` must stay the first access in `bbf_pkgreg_open`, `bb_stg_fence_probe`, `bb_stg_member_probe`; any later C change to those functions or to `bb_stg_db_open` must keep "no SQLite connection before the pre-open check"; re-run this workflow on the integration head. QA-D-1 (creation race) belongs to C and should be fixed in that file at integration or after. |
 
 ## Δ6. Author evidence and provenance (verified, not repeated)
 | Evidence | Verified |

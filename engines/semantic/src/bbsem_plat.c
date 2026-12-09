@@ -36,6 +36,23 @@ void *bbsem_dl_open(const char *path, char *err, size_t err_len) {
     return (void *)h;
 }
 void *bbsem_dl_sym(void *lib, const char *name) { return lib ? (void *)GetProcAddress((HMODULE)lib, name) : NULL; }
+int bbsem_dl_verify(void *lib, const char *path, char *got, size_t got_len) {
+    wchar_t *w = wide(path), mod[2048], full[2048], *base, *q; HMODULE byname; int ok = 0;
+    if (got && got_len) got[0] = 0;
+    if (!w || !lib) { free(w); return 0; }
+    for (q = w; *q; q++) if (*q == L'/') *q = L'\\';
+    if (!GetFullPathNameW(w, 2048, full, NULL) || !GetModuleFileNameW((HMODULE)lib, mod, 2048)) { free(w); return 0; }
+    base = wcsrchr(full, L'\\'); base = base ? base + 1 : full;
+    byname = GetModuleHandleW(base);
+    ok = _wcsicmp(mod, full) == 0 && byname == (HMODULE)lib;
+    if (got && got_len) {
+        wchar_t actual[2048];
+        if (!byname || !GetModuleFileNameW(byname, actual, 2048)) wcscpy(actual, L"(not resolvable by name)");
+        WideCharToMultiByte(CP_UTF8, 0, ok ? mod : actual, -1, got, (int)got_len, NULL, NULL);
+    }
+    free(w);
+    return ok;
+}
 void bbsem_dl_close(void *lib) { if (lib) FreeLibrary((HMODULE)lib); }
 
 struct bbsem_thread { HANDLE h; void (*fn)(void *); void *arg; };
@@ -98,6 +115,7 @@ void *bbsem_dl_open(const char *path, char *err, size_t err_len) {
     return h;
 }
 void *bbsem_dl_sym(void *lib, const char *name) { return lib ? dlsym(lib, name) : NULL; }
+int bbsem_dl_verify(void *lib, const char *path, char *got, size_t got_len) { (void)lib; if (got && got_len) snprintf(got, got_len, "%s", path); return -1; }
 void bbsem_dl_close(void *lib) { if (lib) dlclose(lib); }
 
 struct bbsem_thread { pthread_t t; void (*fn)(void *); void *arg; };
@@ -189,4 +207,33 @@ char *bbsem_read_file(const char *path, size_t *len, size_t max_len) {
     b[sz] = 0;
     if (len) *len = (size_t)sz;
     return b;
+}
+
+#include "bbsem_sha256.h"
+int bbsem_read_hash(const char *path, size_t max_len, char **buf, size_t *len, char hex[65], volatile int *cancel) {
+    static const char *H = "0123456789abcdef";
+    int64_t sz = bbsem_file_size(path); FILE *f; char *b; size_t got = 0; bbsem_sha256_ctx c; uint8_t d[32]; int i;
+    *buf = NULL; if (len) *len = 0;
+    if (sz < 0) return -1;
+    if ((uint64_t)sz > max_len) return -3;
+    if (!(f = bbsem_fopen(path, "rb"))) return -1;
+    if (!(b = (char *)malloc((size_t)sz + 1))) { fclose(f); return -3; }
+    bbsem_sha256_init(&c);
+    while (got < (size_t)sz) {
+        size_t want = (size_t)sz - got, n;
+        if (want > (1u << 20)) want = 1u << 20;
+        n = fread(b + got, 1, want, f);
+        if (!n) break;
+        bbsem_sha256_update(&c, b + got, n); got += n;
+        if (cancel && *cancel) { fclose(f); free(b); return -2; }
+    }
+    /* the file must not have grown or shrunk while being read */
+    if (got != (size_t)sz || fgetc(f) != EOF) { fclose(f); free(b); return -1; }
+    fclose(f);
+    b[sz] = 0;
+    bbsem_sha256_final(&c, d);
+    for (i = 0; i < 32; i++) { hex[2 * i] = H[d[i] >> 4]; hex[2 * i + 1] = H[d[i] & 15]; }
+    hex[64] = 0;
+    *buf = b; if (len) *len = (size_t)sz;
+    return 0;
 }

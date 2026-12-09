@@ -27,6 +27,13 @@ static void rec(const char *id, const char *name, int ok, const char *fmt, ...) 
     printf("%s %s %s — %s\n", ok ? "PASS" : "FAIL", id, name, d); fflush(stdout);
     if (ok) g_pass++; else g_fail++;
 }
+/* PH06-J02: the projection validates every required transcript member and the segment references (QA F5), so the
+ * synthetic transcripts in these tests carry the full canonical member set with one segment s000001. */
+#define TR_REQ "\"content_id\":null,\"source\":{\"asset_id\":\"7a8b9c0d-1e2f-4a7b-8c8d-9e0f1a2b3c4d\",\"asset_sha256\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\",\"audio_stream\":0,\"range_us\":null}," \
+    "\"engine\":{\"id\":\"test\",\"version\":\"1\",\"package_id\":\"test\",\"package_version\":\"1\",\"word_timing\":\"native\"},\"low_confidence_threshold\":0.5," \
+    "\"created_at\":\"2026-12-09T00:00:00Z\",\"segments\":[{\"id\":\"s000001\",\"start_us\":0,\"end_us\":100000000,\"text\":\"\",\"confidence\":null}],"
+#define TR_HEAD "{\"schema\":\"blueberry.transcript.v1\",\"transcript_id\":\"11111111-2222-4333-8444-555555555555\",\"language\":\"fa\",\"direction\":\"rtl\"," TR_REQ
+
 /* the FIRST failed check of a test is reported (it is usually the cause of the rest) */
 #define CHECK(c, ...) do { if (!(c)) { if (ok) snprintf(why, sizeof why, __VA_ARGS__); ok = 0; } } while (0)
 
@@ -97,14 +104,14 @@ static void t_invalid_inputs(void) {
     struct { const char *name; const char *json; int expect; } cases[] = {
         {"not json", "{", BBSEM_E_SCHEMA},
         {"wrong schema", "{\"schema\":\"blueberry.subtitle.v1\"}", BBSEM_E_SCHEMA},
-        {"bad uuid", "{\"schema\":\"blueberry.transcript.v1\",\"transcript_id\":\"X\",\"language\":\"fa\",\"direction\":\"rtl\",\"words\":[]}", BBSEM_E_SCHEMA},
-        {"end<start", "{\"schema\":\"blueberry.transcript.v1\",\"transcript_id\":\"11111111-2222-4333-8444-555555555555\",\"language\":\"fa\",\"direction\":\"rtl\",\"words\":[{\"id\":\"w000001\",\"text\":\"a\",\"start_us\":5,\"end_us\":4,\"confidence\":null,\"segment_id\":\"s000001\"}]}", BBSEM_E_SCHEMA},
-        {"dup id", "{\"schema\":\"blueberry.transcript.v1\",\"transcript_id\":\"11111111-2222-4333-8444-555555555555\",\"language\":\"fa\",\"direction\":\"rtl\",\"words\":[{\"id\":\"w000001\",\"text\":\"a\",\"start_us\":1,\"end_us\":4,\"confidence\":null,\"segment_id\":\"s000001\"},{\"id\":\"w000001\",\"text\":\"b\",\"start_us\":5,\"end_us\":6,\"confidence\":null,\"segment_id\":\"s000001\"}]}", BBSEM_E_SCHEMA},
-        {"unordered", "{\"schema\":\"blueberry.transcript.v1\",\"transcript_id\":\"11111111-2222-4333-8444-555555555555\",\"language\":\"fa\",\"direction\":\"rtl\",\"words\":[{\"id\":\"w000001\",\"text\":\"a\",\"start_us\":9,\"end_us\":10,\"confidence\":null,\"segment_id\":\"s000001\"},{\"id\":\"w000002\",\"text\":\"b\",\"start_us\":5,\"end_us\":6,\"confidence\":null,\"segment_id\":\"s000001\"}]}", BBSEM_E_SCHEMA},
-        {"empty text", "{\"schema\":\"blueberry.transcript.v1\",\"transcript_id\":\"11111111-2222-4333-8444-555555555555\",\"language\":\"fa\",\"direction\":\"rtl\",\"words\":[{\"id\":\"w000001\",\"text\":\"\",\"start_us\":1,\"end_us\":4,\"confidence\":null,\"segment_id\":\"s000001\"}]}", BBSEM_E_SCHEMA},
-        {"confidence>1", "{\"schema\":\"blueberry.transcript.v1\",\"transcript_id\":\"11111111-2222-4333-8444-555555555555\",\"language\":\"fa\",\"direction\":\"rtl\",\"words\":[{\"id\":\"w000001\",\"text\":\"a\",\"start_us\":1,\"end_us\":4,\"confidence\":1.5,\"segment_id\":\"s000001\"}]}", BBSEM_E_SCHEMA},
-        {"bad word id", "{\"schema\":\"blueberry.transcript.v1\",\"transcript_id\":\"11111111-2222-4333-8444-555555555555\",\"language\":\"fa\",\"direction\":\"rtl\",\"words\":[{\"id\":\"x1\",\"text\":\"a\",\"start_us\":1,\"end_us\":4,\"confidence\":null,\"segment_id\":\"s000001\"}]}", BBSEM_E_SCHEMA},
-        {"fractional time", "{\"schema\":\"blueberry.transcript.v1\",\"transcript_id\":\"11111111-2222-4333-8444-555555555555\",\"language\":\"fa\",\"direction\":\"rtl\",\"words\":[{\"id\":\"w000001\",\"text\":\"a\",\"start_us\":1.5,\"end_us\":4,\"confidence\":null,\"segment_id\":\"s000001\"}]}", BBSEM_E_SCHEMA},
+        {"bad uuid", "{\"schema\":\"blueberry.transcript.v1\",\"transcript_id\":\"X\",\"language\":\"fa\",\"direction\":\"rtl\"," TR_REQ "\"words\":[]}", BBSEM_E_SCHEMA},
+        {"end<start", "{\"schema\":\"blueberry.transcript.v1\",\"transcript_id\":\"11111111-2222-4333-8444-555555555555\",\"language\":\"fa\",\"direction\":\"rtl\"," TR_REQ "\"words\":[{\"id\":\"w000001\",\"text\":\"a\",\"start_us\":5,\"end_us\":4,\"confidence\":null,\"segment_id\":\"s000001\"}]}", BBSEM_E_SCHEMA},
+        {"dup id", "{\"schema\":\"blueberry.transcript.v1\",\"transcript_id\":\"11111111-2222-4333-8444-555555555555\",\"language\":\"fa\",\"direction\":\"rtl\"," TR_REQ "\"words\":[{\"id\":\"w000001\",\"text\":\"a\",\"start_us\":1,\"end_us\":4,\"confidence\":null,\"segment_id\":\"s000001\"},{\"id\":\"w000001\",\"text\":\"b\",\"start_us\":5,\"end_us\":6,\"confidence\":null,\"segment_id\":\"s000001\"}]}", BBSEM_E_SCHEMA},
+        {"unordered", "{\"schema\":\"blueberry.transcript.v1\",\"transcript_id\":\"11111111-2222-4333-8444-555555555555\",\"language\":\"fa\",\"direction\":\"rtl\"," TR_REQ "\"words\":[{\"id\":\"w000001\",\"text\":\"a\",\"start_us\":9,\"end_us\":10,\"confidence\":null,\"segment_id\":\"s000001\"},{\"id\":\"w000002\",\"text\":\"b\",\"start_us\":5,\"end_us\":6,\"confidence\":null,\"segment_id\":\"s000001\"}]}", BBSEM_E_SCHEMA},
+        {"empty text", "{\"schema\":\"blueberry.transcript.v1\",\"transcript_id\":\"11111111-2222-4333-8444-555555555555\",\"language\":\"fa\",\"direction\":\"rtl\"," TR_REQ "\"words\":[{\"id\":\"w000001\",\"text\":\"\",\"start_us\":1,\"end_us\":4,\"confidence\":null,\"segment_id\":\"s000001\"}]}", BBSEM_E_SCHEMA},
+        {"confidence>1", "{\"schema\":\"blueberry.transcript.v1\",\"transcript_id\":\"11111111-2222-4333-8444-555555555555\",\"language\":\"fa\",\"direction\":\"rtl\"," TR_REQ "\"words\":[{\"id\":\"w000001\",\"text\":\"a\",\"start_us\":1,\"end_us\":4,\"confidence\":1.5,\"segment_id\":\"s000001\"}]}", BBSEM_E_SCHEMA},
+        {"bad word id", "{\"schema\":\"blueberry.transcript.v1\",\"transcript_id\":\"11111111-2222-4333-8444-555555555555\",\"language\":\"fa\",\"direction\":\"rtl\"," TR_REQ "\"words\":[{\"id\":\"x1\",\"text\":\"a\",\"start_us\":1,\"end_us\":4,\"confidence\":null,\"segment_id\":\"s000001\"}]}", BBSEM_E_SCHEMA},
+        {"fractional time", "{\"schema\":\"blueberry.transcript.v1\",\"transcript_id\":\"11111111-2222-4333-8444-555555555555\",\"language\":\"fa\",\"direction\":\"rtl\"," TR_REQ "\"words\":[{\"id\":\"w000001\",\"text\":\"a\",\"start_us\":1.5,\"end_us\":4,\"confidence\":null,\"segment_id\":\"s000001\"}]}", BBSEM_E_SCHEMA},
     };
     int i, ok = 1; char why[512] = ""; bbsem_err e; static const char bad_utf8[] = "{\"schema\":\"blueberry.transcript.v1\",\"x\":\"\xC3\x28\"}";
     for (i = 0; i < (int)(sizeof cases / sizeof cases[0]); i++) {
@@ -204,8 +211,8 @@ static void t_determinism(void) {
     free(j0); free(j1); bbsem_result_release(r0); bbsem_result_release(r1); bbsem_input_release(in); bbsem_input_release(in2); bbsem_ctx_destroy(c);
 }
 static void t_asr_conf_independent(void) {
-    const char *a = "{\"schema\":\"blueberry.transcript.v1\",\"transcript_id\":\"11111111-2222-4333-8444-555555555555\",\"language\":\"fa\",\"direction\":\"rtl\",\"words\":[{\"id\":\"w000001\",\"text\":\"قیمت\",\"start_us\":1,\"end_us\":4,\"confidence\":0.1,\"segment_id\":\"s000001\"},{\"id\":\"w000002\",\"text\":\"ده\",\"start_us\":5,\"end_us\":9,\"confidence\":null,\"segment_id\":\"s000001\"}]}";
-    const char *b = "{\"schema\":\"blueberry.transcript.v1\",\"transcript_id\":\"11111111-2222-4333-8444-555555555555\",\"language\":\"fa\",\"direction\":\"rtl\",\"words\":[{\"id\":\"w000001\",\"text\":\"قیمت\",\"start_us\":1,\"end_us\":4,\"confidence\":0.99,\"segment_id\":\"s000001\"},{\"id\":\"w000002\",\"text\":\"ده\",\"start_us\":5,\"end_us\":9,\"confidence\":0.5,\"segment_id\":\"s000001\"}]}";
+    const char *a = "{\"schema\":\"blueberry.transcript.v1\",\"transcript_id\":\"11111111-2222-4333-8444-555555555555\",\"language\":\"fa\",\"direction\":\"rtl\"," TR_REQ "\"words\":[{\"id\":\"w000001\",\"text\":\"قیمت\",\"start_us\":1,\"end_us\":4,\"confidence\":0.1,\"segment_id\":\"s000001\"},{\"id\":\"w000002\",\"text\":\"ده\",\"start_us\":5,\"end_us\":9,\"confidence\":null,\"segment_id\":\"s000001\"}]}";
+    const char *b = "{\"schema\":\"blueberry.transcript.v1\",\"transcript_id\":\"11111111-2222-4333-8444-555555555555\",\"language\":\"fa\",\"direction\":\"rtl\"," TR_REQ "\"words\":[{\"id\":\"w000001\",\"text\":\"قیمت\",\"start_us\":1,\"end_us\":4,\"confidence\":0.99,\"segment_id\":\"s000001\"},{\"id\":\"w000002\",\"text\":\"ده\",\"start_us\":5,\"end_us\":9,\"confidence\":0.5,\"segment_id\":\"s000001\"}]}";
     bbsem_err e; bbsem_input *ia = bbsem_input_from_transcript_json(a, strlen(a), NULL, NULL, &e), *ib = bbsem_input_from_transcript_json(b, strlen(b), NULL, NULL, &e);
     bbsem_ctx *c = ctx_n(2); int rc, ok = 1; char why[512] = "", ha[65] = "", hb[65] = "";
     bbsem_result *ra = ia ? run(c, ia, BBSEM_PROVIDER_RULES, NULL, 0, &rc, &e) : NULL, *rb = ib ? run(c, ib, BBSEM_PROVIDER_RULES, NULL, 0, &rc, &e) : NULL;

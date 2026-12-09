@@ -32,6 +32,13 @@ static int envi(const char *k, int d) {
 
 EXP int bbss_abi_version(void) { return envi("BBSS_FAKE_ABI", 2); }
 EXP const char *bbss_info(void) { return "bbss-fake 1.0 (test fixture, no inference)"; }
+/* ABI 3 (PH06-J02): the host hands over the verified model bytes; reported only when BBSS_FAKE_ABI=3 */
+typedef struct { int struct_size; const void *model_bytes; size_t model_len; const char *model_name; int threads; void *runtime_module; } fake_open_args;
+EXP void *bbss_open3(const fake_open_args *a, char *err, int errlen) {
+    if (envi("BBSS_FAKE_OPEN_FAIL", 0)) { snprintf(err, (size_t)errlen, "fake open failure"); return NULL; }
+    if (!a || a->struct_size < (int)sizeof *a || !a->model_bytes || a->model_len < 11 || memcmp(a->model_bytes, "FAKE-ONNX-1", 11)) { snprintf(err, (size_t)errlen, "not a fake model (bytes)"); return NULL; }
+    return calloc(1, sizeof(H));
+}
 EXP void *bbss_open(const char *path, int threads, char *err, int errlen) {
     FILE *f; char head[12] = {0}; H *h;
     (void)threads;

@@ -22,6 +22,8 @@ void bbsem_rules_scores(const bbsem_input *in, const uint32_t *flags, double *sc
 /* phrase/sentence boundaries (rules; uses read-only timing, punctuation, segments) */
 void bbsem_rules_breaks(const bbsem_input *in, const uint32_t *flags, const bbsem_options *o, bbsem_break *brk);
 
+bbsem_wordpiece *bbsem_wp_load_buf(char *s, size_t len, bbsem_err *e);
+
 /* model provider */
 typedef struct bbsem_model bbsem_model;
 int bbsem_model_open(const bbsem_model_spec *spec, bbsem_cancel *cancel, bbsem_model **out, bbsem_err *e);

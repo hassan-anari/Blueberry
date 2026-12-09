@@ -1,8 +1,11 @@
 # engines/semantic — PH06-J01 Persian subtitle semantic component (J-SEMANTIC). Standalone build, not part of the Core
 # build. C99. Targets:
-#   bbsem            static library (component-private interface include/bbsem.h)
-#   bbsem_testpins   same sources with BBSEM_TEST_PINS (fake fixture model pins) — tests only, never shipped
-#   bbsem_cli        engineering/test CLI (bbsem.exe)
+#   bbsem            static library (component-private interface include/bbsem.h) — PRODUCT variant: Rules only at
+#                    runtime level; every executable runtime plugin is refused (PH06-J02 R5, D4 not adopted)
+#   bbsem_eng        same sources with BBSEM_ENGINEERING_RUNTIME (loads runtime plugins) — engineering/test tools only
+#   bbsem_testpins   BBSEM_TEST_PINS + BBSEM_ENGINEERING_RUNTIME (fake fixture model pins) — tests only, never shipped
+#   bbsem_cli        engineering/test CLI (bbsem.exe), linked with bbsem_eng
+#   bbsem_gate_probe product-variant probe: proves the product library refuses runtime plugins
 #   bbsem_tests      component tests (fake provider)
 #   bbss_fake        fake provider plugin (tests only)
 #   bbss_ort         ONNX Runtime comparison plugin (TB-016 only; needs BBSEM_ORT_INCLUDE)
@@ -52,12 +55,19 @@ function(bbsem_lib name)
   endif()
 endfunction()
 bbsem_lib(bbsem)
+bbsem_lib(bbsem_eng)
+target_compile_definitions(bbsem_eng PRIVATE BBSEM_ENGINEERING_RUNTIME)
 bbsem_lib(bbsem_testpins)
-target_compile_definitions(bbsem_testpins PRIVATE BBSEM_TEST_PINS)
+target_compile_definitions(bbsem_testpins PRIVATE BBSEM_TEST_PINS BBSEM_ENGINEERING_RUNTIME)
 
 add_executable(bbsem_cli tools/bbsem_cli.c)
 set_target_properties(bbsem_cli PROPERTIES OUTPUT_NAME bbsem ${BBSEM_C99})
-target_link_libraries(bbsem_cli PRIVATE bbsem)
+target_link_libraries(bbsem_cli PRIVATE bbsem_eng)
+
+add_executable(bbsem_gate_probe tools/bbsem_gate_probe.c)
+set_target_properties(bbsem_gate_probe PROPERTIES ${BBSEM_C99})
+target_link_libraries(bbsem_gate_probe PRIVATE bbsem)
+target_compile_options(bbsem_gate_probe PRIVATE ${BBSEM_WARN})
 target_compile_options(bbsem_cli PRIVATE ${BBSEM_WARN})
 
 add_executable(bbsem_tests tests/bbsem_tests.c)

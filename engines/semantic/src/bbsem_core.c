@@ -70,14 +70,14 @@ struct bbsem_result {
     int n;
     bbsem_rec *rec;
     bbsem_provenance prov;
-    char prov_store[8][256];
+    char prov_store[15][512];
     int orphans;
     uint64_t generation;
     double elapsed_ms;
     bbsem_options opts;
 };
 
-static const bbsem_provenance RULES_PROV = {"rules", BBSEM_RULES_VERSION, BBSEM_RULES_VERSION, "", "", "", "", "", "", "", 0, ""};
+static const bbsem_provenance RULES_PROV = {"rules", BBSEM_RULES_VERSION, BBSEM_RULES_VERSION, "", "", "", "", "", "", "", 0, "", "", "", "", "", "", "", ""};
 
 bbsem_ctx *bbsem_ctx_create(const bbsem_ctx_config *cfg) {
     bbsem_ctx *c = (bbsem_ctx *)calloc(1, sizeof *c);
@@ -185,17 +185,17 @@ int bbsem_result_orphan_overrides(const bbsem_result *r) { return r ? r->orphans
 double bbsem_result_elapsed_ms(const bbsem_result *r) { return r ? r->elapsed_ms : 0; }
 
 static void copy_prov(bbsem_result *r, const bbsem_provenance *p, const char *fallback) {
-    const char *src[8]; const char **dst[8]; int i;
+    const char *src[15]; const char **dst[15]; int i;
     r->prov = *p;
-    src[0] = p->provider_version; dst[0] = &r->prov.provider_version;
-    src[1] = p->model_file_sha256; dst[1] = &r->prov.model_file_sha256;
-    src[2] = p->vocab_sha256; dst[2] = &r->prov.vocab_sha256;
-    src[3] = p->model_variant; dst[3] = &r->prov.model_variant;
-    src[4] = p->runtime; dst[4] = &r->prov.runtime;
-    src[5] = p->tokenizer; dst[5] = &r->prov.tokenizer;
-    src[6] = fallback ? fallback : p->fallback_reason; dst[6] = &r->prov.fallback_reason;
-    src[7] = p->provider_id; dst[7] = &r->prov.provider_id;
-    for (i = 0; i < 8; i++) { snprintf(r->prov_store[i], sizeof r->prov_store[i], "%s", src[i] ? src[i] : ""); *dst[i] = r->prov_store[i]; }
+#define CP(k, field, value) do { src[k] = (value); dst[k] = &r->prov.field; } while (0)
+    CP(0, provider_version, p->provider_version); CP(1, model_file_sha256, p->model_file_sha256); CP(2, vocab_sha256, p->vocab_sha256);
+    CP(3, model_variant, p->model_variant); CP(4, runtime, p->runtime); CP(5, tokenizer, p->tokenizer);
+    CP(6, fallback_reason, fallback ? fallback : p->fallback_reason); CP(7, provider_id, p->provider_id);
+    CP(8, runtime_id, p->runtime_id); CP(9, runtime_manifest_sha256, p->runtime_manifest_sha256); CP(10, runtime_plugin_sha256, p->runtime_plugin_sha256);
+    CP(11, runtime_library_sha256, p->runtime_library_sha256); CP(12, runtime_closure, p->runtime_closure); CP(13, model_handoff, p->model_handoff);
+    CP(14, runtime_trust, p->runtime_trust);
+#undef CP
+    for (i = 0; i < 15; i++) { snprintf(r->prov_store[i], sizeof r->prov_store[i], "%s", src[i] ? src[i] : ""); *dst[i] = r->prov_store[i]; }
 }
 
 /* ------------------------------------------------------------------ analysis */
@@ -330,9 +330,17 @@ int bbsem_analyze(bbsem_ctx *c, bbsem_input *in, const bbsem_options *oin, const
         if (ov[i].set_break) { x->break_after = ov[i].break_after; x->break_source = BBSEM_SRC_OVERRIDE; }
         if (ov[i].approved) x->approved = 1;
     }
-    for (i = 0; i < n; i++) if (!hl_locked[i] && r->rec[i].highlight == 1) r->rec[i].highlight = 0;
+    /* automatic highlight state is derived from the FINAL emphasis (after overrides), so its availability and source
+     * always agree with emphasis (PH06-J02, QA F8): an unscored word with an emphasis override gets an automatic
+     * highlight decision sourced "override"; a word without any emphasis stays highlight null / "unavailable". */
+    for (i = 0; i < n; i++) {
+        bbsem_rec *x = &r->rec[i];
+        if (hl_locked[i]) continue;
+        if (x->emphasis < 0) { x->highlight = -1; x->highlight_source = BBSEM_SRC_UNAVAILABLE; }
+        else x->highlight = 0;
+    }
     select_highlights(r, flags, &o, hl_locked);
-    for (i = 0; i < n; i++) if (!hl_locked[i] && r->rec[i].highlight >= 0 && r->rec[i].highlight_source != BBSEM_SRC_UNAVAILABLE)
+    for (i = 0; i < n; i++) if (!hl_locked[i] && r->rec[i].emphasis >= 0)
         r->rec[i].highlight_source = r->rec[i].emphasis_source; /* automatic highlight follows whoever set emphasis */
     (void)em_locked;
     r->elapsed_ms = (bbsem_now() - t0) * 1000;
@@ -390,6 +398,7 @@ static char *result_json(const bbsem_result *r, int timing, int dec) {
     sb_s(&s, ",\"binding\":{\"transcript_id\":"); sb_str(&s, r->in->transcript_id);
     sb_s(&s, ",\"transcript_sha256\":"); if (r->in->transcript_sha256[0]) sb_str(&s, r->in->transcript_sha256); else sb_s(&s, "null");
     sb_s(&s, ",\"projection_sha256\":"); sb_str(&s, r->in->projection_sha256);
+    sb_s(&s, ",\"projection_digest\":"); sb_str(&s, BBSEM_PROJECTION_DIGEST_TAG);
     sb_s(&s, ",\"host_revision\":"); if (r->in->host_revision[0]) sb_str(&s, r->in->host_revision); else sb_s(&s, "null");
     sb_s(&s, ",\"language\":"); sb_str(&s, r->in->language);
     sb_f(&s, ",\"word_count\":%d,\"generation\":%llu}", r->in->n, (unsigned long long)r->generation);
@@ -401,9 +410,17 @@ static char *result_json(const bbsem_result *r, int timing, int dec) {
         sb_s(&s, "{\"repo\":"); sb_str(&s, p->model_repo); sb_s(&s, ",\"revision\":"); sb_str(&s, p->model_revision);
         sb_s(&s, ",\"variant\":"); sb_str(&s, p->model_variant); sb_s(&s, ",\"onnx_sha256\":"); sb_str(&s, p->model_file_sha256);
         sb_s(&s, ",\"vocab_sha256\":"); sb_str(&s, p->vocab_sha256); sb_s(&s, ",\"tokenizer\":"); sb_str(&s, p->tokenizer);
-        sb_s(&s, ",\"runtime\":"); sb_str(&s, p->runtime); sb_f(&s, ",\"threads\":%d}", p->threads);
+        sb_s(&s, ",\"runtime\":"); sb_str(&s, p->runtime); sb_f(&s, ",\"threads\":%d", p->threads);
+        sb_s(&s, ",\"runtime_identity\":{\"runtime_id\":"); sb_str(&s, p->runtime_id);
+        sb_s(&s, ",\"manifest_sha256\":"); if (p->runtime_manifest_sha256 && p->runtime_manifest_sha256[0]) sb_str(&s, p->runtime_manifest_sha256); else sb_s(&s, "null");
+        sb_s(&s, ",\"plugin_sha256\":"); sb_str(&s, p->runtime_plugin_sha256);
+        sb_s(&s, ",\"library_sha256\":"); if (p->runtime_library_sha256 && p->runtime_library_sha256[0]) sb_str(&s, p->runtime_library_sha256); else sb_s(&s, "null");
+        sb_s(&s, ",\"dependency_closure\":"); sb_str(&s, p->runtime_closure);
+        sb_s(&s, ",\"model_handoff\":"); sb_str(&s, p->model_handoff);
+        sb_s(&s, "},\"runtime_trust\":"); sb_str(&s, p->runtime_trust); sb_s(&s, "}");
     } else sb_s(&s, "null");
     sb_s(&s, ",\"fallback_reason\":"); if (p->fallback_reason && p->fallback_reason[0]) sb_str(&s, p->fallback_reason); else sb_s(&s, "null");
+    sb_s(&s, ",\"activation\":"); sb_str(&s, (p->model_repo && p->model_repo[0]) ? "engineering-only-not-activated" : "rules-default");
     sb_s(&s, ",\"semantic_scores_are_not_asr_confidence\":true}");
     sb_f(&s, ",\"options\":{\"provider\":\"%s\",\"phrase_pause_us\":%lld,\"sentence_pause_us\":%lld,\"highlight_threshold\":",
          r->opts.provider == BBSEM_PROVIDER_MODEL ? "model" : r->opts.provider == BBSEM_PROVIDER_AUTO ? "auto" : "rules",

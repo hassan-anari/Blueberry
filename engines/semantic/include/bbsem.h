@@ -26,9 +26,10 @@
 extern "C" {
 #endif
 
-#define BBSEM_IFACE_VERSION 1
-#define BBSEM_VERSION "1.0.0-dev"
+#define BBSEM_IFACE_VERSION 2   /* PH06-J02: projection digest v2, runtime identity in provenance, bbss ABI 3 */
+#define BBSEM_VERSION "1.1.0-dev"
 #define BBSEM_RULES_VERSION "bbsem-rules-1.0.0" /* PR #8 rule set (fa_text.c/semantic.c @62cd866) adapted, see SEMANTIC_ENGINE.md */
+#define BBSEM_PROJECTION_DIGEST_TAG "bbsem-projection-v2" /* length-prefixed, injective (J02, QA F7) */
 #define BBSEM_RESULT_SCHEMA "blueberry.internal.semantic_result.v1" /* component-private, not a contracts/v1 schema */
 
 typedef enum {
@@ -152,6 +153,14 @@ typedef struct {
     const char *tokenizer;          /* "bbsem-wordpiece-1 (BERT uncased normaliser)" or "" */
     int threads;
     const char *fallback_reason;    /* AUTO fell back to rules: why ("" otherwise) */
+    /* PH06-J02 R3/R5: runtime identity, "" for rules. Integrity/identity facts only, never a trust claim. */
+    const char *runtime_id;               /* manifest runtime_id, or "undeclared" when the plugin has no runtime manifest */
+    const char *runtime_manifest_sha256;  /* SHA-256 of bbsem-runtime.json, "" when absent */
+    const char *runtime_plugin_sha256;    /* SHA-256 of the loaded plugin file */
+    const char *runtime_library_sha256;   /* SHA-256 of the manifest's runtime library (e.g. onnxruntime.dll), "" if none */
+    const char *runtime_closure;          /* verified dependency closure loaded from the bundle, in load order */
+    const char *model_handoff;            /* "verified-bytes-in-memory" (ABI 3) or "path-reopen-after-verify (ABI n)" */
+    const char *runtime_trust;            /* always "unverified-engineering: ..." until D4 is adopted */
 } bbsem_provenance;
 
 typedef struct bbsem_result bbsem_result;
@@ -228,6 +237,7 @@ typedef struct bbsem_wordpiece bbsem_wordpiece;
 bbsem_wordpiece *bbsem_wp_load(const char *vocab_path, bbsem_err *e);
 void bbsem_wp_free(bbsem_wordpiece *wp);
 int bbsem_wp_size(const bbsem_wordpiece *wp);
+const char *bbsem_wp_normalizer_source(void); /* identity of the generated upstream normaliser table (J02 R1) */
 /* HF BertTokenizer(is_split_into_words) equivalent: [CLS] tokens [SEP]; word_of[t] = word index or -1.
  * max_len > 0 truncates to max_len tokens including specials. Returns token count (may exceed cap: then grow). */
 int bbsem_wp_encode(const bbsem_wordpiece *wp, const char *const *words, int n, int max_len, int32_t *ids,

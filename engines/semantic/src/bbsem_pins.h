@@ -20,6 +20,11 @@
 #define BBSEM_PIN_INT8_SHA256 "ae0fce4fb1f818bac30efeaa7af2a2c3ecc1bd47947c69a8a7e71380a3694168"
 #define BBSEM_PIN_FP32_SHA256 "189cd1a588b9c7c18bb564a51638d0a5c65646d6d3aa4342a75e3eee89e3f6c2"
 #endif
+/* PH06-J02 R3: selected engineering runtime candidate. The runtime library of a bundle whose manifest names this
+ * runtime_id must be the official ONNX Runtime 1.32.0 win-x64 onnxruntime.dll (from the release zip pinned in CI,
+ * SHA-256 aaa1d04f...d127); identity only, not trust (D4). */
+#define BBSEM_PIN_ORT_RUNTIME_ID "ort-1.32.0-cpu-win-x64"
+#define BBSEM_PIN_ORT_DLL_SHA256 "348c3d29d6995eee37e3451825eaddb7ea7400be3afda6ca2286b12bc775f042"
 #define BBSEM_DESCRIPTOR_NAME "bbsem-model.json"
 #define BBSEM_DESCRIPTOR_SCHEMA "blueberry.internal.semantic_model.v1"
 /* tokenizer/window configuration (PR #8 bbsi_sem_model_score; upstream card max_length 64) */

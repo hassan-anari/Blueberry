@@ -16,6 +16,13 @@
 void *bbsem_dl_open(const char *path, char *err, size_t err_len);
 void *bbsem_dl_sym(void *lib, const char *name);
 void bbsem_dl_close(void *lib);
+/* PH06-J02 R3: after a load, verify that the module behind `lib` is the file at `path` and that the process resolves
+ * the module's base name to this same module (no same-named module loaded earlier from elsewhere). Returns 1 verified,
+ * 0 mismatch (got = the path actually used), -1 not checkable on this platform. */
+int bbsem_dl_verify(void *lib, const char *path, char *got, size_t got_len);
+/* read a whole file into memory, hashing the SAME bytes (no verify-then-reopen window). cancel polled per 1 MiB.
+ * 0 ok, -1 io, -2 cancelled, -3 too big/no memory. *buf malloc'd (caller frees). */
+int bbsem_read_hash(const char *path, size_t max_len, char **buf, size_t *len, char hex[65], volatile int *cancel);
 
 typedef struct bbsem_thread bbsem_thread;
 bbsem_thread *bbsem_thread_start(void (*fn)(void *), void *arg);

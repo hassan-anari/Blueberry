@@ -58,20 +58,27 @@ static int get_us(const cJSON *o, const char *k, int64_t *v) {
     return 1;
 }
 
+/* Projection digest v2 (PH06-J02, QA F7): every field is length-prefixed ("<decimal byte length>:<bytes>"), so the
+ * encoding is injective for all schema-valid projections, including word text containing LF, TAB or ':' (v1 used
+ * TAB/LF separators and collided). Field order: transcript_id, language, direction, word count, then per word: id,
+ * start_us, end_us, segment_id, text. Numbers are written in decimal before being length-prefixed. */
+static void dg_field(bbsem_sha256_ctx *c, const char *s, size_t n) {
+    char len[32]; int k = snprintf(len, sizeof len, "%zu:", n);
+    bbsem_sha256_update(c, len, (size_t)k);
+    bbsem_sha256_update(c, s, n);
+}
+static void dg_str(bbsem_sha256_ctx *c, const char *s) { dg_field(c, s, strlen(s)); }
+static void dg_num(bbsem_sha256_ctx *c, long long v) { char num[32]; int k = snprintf(num, sizeof num, "%lld", v); dg_field(c, num, (size_t)k); }
 static void projection_digest(bbsem_input *in) {
-    bbsem_sha256_ctx c; uint8_t d[32]; char num[64]; int i;
+    bbsem_sha256_ctx c; uint8_t d[32]; int i;
     static const char *H = "0123456789abcdef";
     bbsem_sha256_init(&c);
-    bbsem_sha256_update(&c, "bbsem-projection-v1\n", 20);
-#define PUT(s) do { const char *s_ = (s); bbsem_sha256_update(&c, s_, strlen(s_)); } while (0)
-    PUT(in->transcript_id); PUT("\n"); PUT(in->language); PUT("\n"); PUT(in->direction); PUT("\n");
+    bbsem_sha256_update(&c, BBSEM_PROJECTION_DIGEST_TAG "\n", strlen(BBSEM_PROJECTION_DIGEST_TAG) + 1);
+    dg_str(&c, in->transcript_id); dg_str(&c, in->language); dg_str(&c, in->direction); dg_num(&c, in->n);
     for (i = 0; i < in->n; i++) {
         const bbsem_word *w = &in->w[i];
-        PUT(w->id); PUT("\t");
-        snprintf(num, sizeof num, "%lld\t%lld\t", (long long)w->start_us, (long long)w->end_us); PUT(num);
-        PUT(w->segment_id); PUT("\t"); PUT(w->text); PUT("\n");
+        dg_str(&c, w->id); dg_num(&c, (long long)w->start_us); dg_num(&c, (long long)w->end_us); dg_str(&c, w->segment_id); dg_str(&c, w->text);
     }
-#undef PUT
     bbsem_sha256_final(&c, d);
     for (i = 0; i < 32; i++) { in->projection_sha256[2 * i] = H[d[i] >> 4]; in->projection_sha256[2 * i + 1] = H[d[i] & 15]; }
     in->projection_sha256[64] = 0;
@@ -146,12 +153,56 @@ bbsem_input *bbsem_input_from_words(const char *transcript_id, const char *langu
     return in;
 }
 
+/* U+0000 cannot be carried by the component's NUL-terminated text without loss (cJSON would truncate the word, QA F6).
+ * A transcript whose JSON contains the escape \u0000 anywhere is refused explicitly instead of being silently cut. */
+static int has_nul_escape(const char *j, size_t n) {
+    size_t i;
+    for (i = 0; i + 1 < n; i++) {
+        if (j[i] != '\\') continue;
+        if (j[i + 1] == 'u' && i + 5 < n && j[i + 2] == '0' && j[i + 3] == '0' && j[i + 4] == '0' && j[i + 5] == '0') return 1;
+        i++; /* skip the escaped character (handles \\ and \") */
+    }
+    return 0;
+}
+static int is_uuid_or_null(const cJSON *x) { return cJSON_IsNull(x) || (cJSON_IsString(x) && match_uuid(x->valuestring)); }
+static int conf_ok(const cJSON *cf) { return cf && (cJSON_IsNull(cf) || (cJSON_IsNumber(cf) && cf->valuedouble >= 0 && cf->valuedouble <= 1)); }
+
+/* Strict segment validation (PH06-J02, QA F5): segments is required; every segment is checked against the frozen
+ * Segment schema for the members the reader needs, ids are unique, and every word's segment_id must name a segment
+ * (contracts/v1 semantic rule "transcript: word references unknown segment"). */
+static int validate_segments(const cJSON *segs, const char ***ids_out, int *nseg, bbsem_err *e) {
+    const cJSON *s; int n, i = 0, j; const char **ids;
+    *ids_out = NULL; *nseg = 0;
+    if (!cJSON_IsArray(segs)) { bbsem_seterr(e, BBSEM_E_SCHEMA, "segments missing"); return 0; }
+    n = cJSON_GetArraySize(segs);
+    if (n > 100000) { bbsem_seterr(e, BBSEM_E_SCHEMA, "too many segments"); return 0; }
+    ids = (const char **)malloc(sizeof(char *) * (size_t)(n ? n : 1));
+    if (!ids) { bbsem_seterr(e, BBSEM_E_NOMEM, "out of memory"); return 0; }
+    cJSON_ArrayForEach(s, segs) {
+        const cJSON *id = cJSON_GetObjectItemCaseSensitive(s, "id"), *tx = cJSON_GetObjectItemCaseSensitive(s, "text");
+        int64_t a, b;
+        if (!cJSON_IsObject(s) || !cJSON_IsString(id) || !match_id(id->valuestring, 's')) { bbsem_seterr(e, BBSEM_E_SCHEMA, "segments[%d].id invalid", i); free(ids); return 0; }
+        if (!get_us(s, "start_us", &a) || !get_us(s, "end_us", &b)) { bbsem_seterr(e, BBSEM_E_SCHEMA, "segments[%d] start_us/end_us invalid", i); free(ids); return 0; }
+        if (!cJSON_IsString(tx) || bbsem_utf8_len(tx->valuestring) > 10000) { bbsem_seterr(e, BBSEM_E_SCHEMA, "segments[%d].text invalid", i); free(ids); return 0; }
+        if (!conf_ok(cJSON_GetObjectItemCaseSensitive(s, "confidence"))) { bbsem_seterr(e, BBSEM_E_SCHEMA, "segments[%d].confidence invalid", i); free(ids); return 0; }
+        ids[i++] = id->valuestring;
+    }
+    qsort(ids, (size_t)n, sizeof *ids, cmp_str);
+    for (j = 1; j < n; j++) if (!strcmp(ids[j - 1], ids[j])) { bbsem_seterr(e, BBSEM_E_SCHEMA, "duplicate segment id %s", ids[j]); free(ids); return 0; }
+    *ids_out = ids; *nseg = n;
+    return 1;
+}
+static int seg_known(const char **ids, int n, const char *id) { return bsearch(&id, ids, (size_t)n, sizeof *ids, cmp_str) != NULL; }
+
 bbsem_input *bbsem_input_from_transcript_json(const char *json, size_t len, const char *transcript_sha256,
                                               const char *host_revision, bbsem_err *e) {
-    cJSON *root; const cJSON *x, *words, *it; bbsem_word *w = NULL; int n = 0, i = 0; bbsem_input *in = NULL;
-    const char *tid, *lang, *dir;
+    cJSON *root; const cJSON *x, *words, *it; bbsem_word *w = NULL; int n = 0, i = 0, nseg = 0; bbsem_input *in = NULL;
+    const char *tid, *lang, *dir; const char **seg_ids = NULL;
+    static const char *REQ[] = {"schema", "transcript_id", "content_id", "source", "language", "direction", "engine",
+                                "low_confidence_threshold", "segments", "words", "created_at"};
     if (!json || !len || len > (64u << 20)) { bbsem_seterr(e, BBSEM_E_ARG, "empty or oversized transcript"); return NULL; }
     if (!bbsem_utf8_valid(json, len)) { bbsem_seterr(e, BBSEM_E_SCHEMA, "transcript is not valid UTF-8"); return NULL; }
+    if (memchr(json, 0, len) || has_nul_escape(json, len)) { bbsem_seterr(e, BBSEM_E_SCHEMA, "transcript contains U+0000, which the projection cannot carry without loss (refused)"); return NULL; }
     root = cJSON_ParseWithLength(json, len);
     if (!root) { bbsem_seterr(e, BBSEM_E_SCHEMA, "transcript is not valid JSON"); return NULL; }
     x = cJSON_GetObjectItemCaseSensitive(root, "schema");
@@ -160,6 +211,15 @@ bbsem_input *bbsem_input_from_transcript_json(const char *json, size_t len, cons
     x = cJSON_GetObjectItemCaseSensitive(root, "language"); lang = cJSON_IsString(x) ? x->valuestring : NULL;
     x = cJSON_GetObjectItemCaseSensitive(root, "direction"); dir = cJSON_IsString(x) ? x->valuestring : NULL;
     if (!tid || !lang || !dir) { bbsem_seterr(e, BBSEM_E_SCHEMA, "transcript_id/language/direction missing"); goto done; }
+    for (i = 0; i < (int)(sizeof REQ / sizeof REQ[0]); i++)
+        if (!cJSON_GetObjectItemCaseSensitive(root, REQ[i])) { bbsem_seterr(e, BBSEM_E_SCHEMA, "required member %s missing", REQ[i]); goto done; }
+    i = 0;
+    if (!is_uuid_or_null(cJSON_GetObjectItemCaseSensitive(root, "content_id"))) { bbsem_seterr(e, BBSEM_E_SCHEMA, "content_id invalid"); goto done; }
+    if (!cJSON_IsObject(cJSON_GetObjectItemCaseSensitive(root, "source")) || !cJSON_IsObject(cJSON_GetObjectItemCaseSensitive(root, "engine"))) { bbsem_seterr(e, BBSEM_E_SCHEMA, "source/engine invalid"); goto done; }
+    x = cJSON_GetObjectItemCaseSensitive(root, "low_confidence_threshold");
+    if (!cJSON_IsNumber(x) || x->valuedouble < 0 || x->valuedouble > 1) { bbsem_seterr(e, BBSEM_E_SCHEMA, "low_confidence_threshold invalid"); goto done; }
+    if (!cJSON_IsString(cJSON_GetObjectItemCaseSensitive(root, "created_at"))) { bbsem_seterr(e, BBSEM_E_SCHEMA, "created_at invalid"); goto done; }
+    if (!validate_segments(cJSON_GetObjectItemCaseSensitive(root, "segments"), &seg_ids, &nseg, e)) goto done;
     words = cJSON_GetObjectItemCaseSensitive(root, "words");
     if (!cJSON_IsArray(words)) { bbsem_seterr(e, BBSEM_E_SCHEMA, "words missing"); goto done; }
     n = cJSON_GetArraySize(words);
@@ -172,13 +232,14 @@ bbsem_input *bbsem_input_from_transcript_json(const char *json, size_t len, cons
         if (!cJSON_IsObject(it) || !cJSON_IsString(id) || !cJSON_IsString(tx) || !cJSON_IsString(sg)) { bbsem_seterr(e, BBSEM_E_SCHEMA, "words[%d] missing id/text/segment_id", i); goto done; }
         if (!get_us(it, "start_us", &w[i].start_us) || !get_us(it, "end_us", &w[i].end_us)) { bbsem_seterr(e, BBSEM_E_SCHEMA, "words[%d] start_us/end_us invalid", i); goto done; }
         /* confidence is ASR confidence: validated (null or 0..1) and deliberately NOT carried into the projection */
-        if (!cf || !(cJSON_IsNull(cf) || (cJSON_IsNumber(cf) && cf->valuedouble >= 0 && cf->valuedouble <= 1))) { bbsem_seterr(e, BBSEM_E_SCHEMA, "words[%d].confidence invalid", i); goto done; }
+        if (!conf_ok(cf)) { bbsem_seterr(e, BBSEM_E_SCHEMA, "words[%d].confidence invalid", i); goto done; }
+        if (!match_id(sg->valuestring, 's') || !seg_known(seg_ids, nseg, sg->valuestring)) { bbsem_seterr(e, BBSEM_E_SCHEMA, "words[%d].segment_id %s does not name a transcript segment", i, sg->valuestring); goto done; }
         w[i].id = id->valuestring; w[i].text = tx->valuestring; w[i].segment_id = sg->valuestring;
         i++;
     }
     in = bbsem_input_from_words(tid, lang, dir, w, n, transcript_sha256, host_revision, e);
 done:
-    free(w);
+    free(w); free((void *)seg_ids);
     cJSON_Delete(root);
     return in;
 }

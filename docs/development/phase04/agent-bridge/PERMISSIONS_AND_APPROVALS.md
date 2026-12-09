@@ -27,13 +27,19 @@ bound approvals) and the OV-04 / OV-05 / OV-06 / OV-09 surfaces. No new permissi
 
 | Mode (UI label) | Contract value | Allowed effects | Typical use |
 |---|---|---|---|
-| Answer only | `answer_only` | Read, local help, navigation offered as buttons (user clicks) | Questions, guidance, explanations |
+| Answer | `answer_only` | Read, local help, navigation offered as buttons (user clicks) | Questions, guidance, explanations |
 | Plan | `plan` | + Draft (artifacts, proposed facts), proposals (pending), local actions **listed as plan steps but not executed** | "Show me what you'd do" |
-| Permitted execution | `auto` | + Local compute and export within §4/§5 rules; proposals still need approval | "Make captions for this video" |
+| Execute | `auto` | + Local compute and export within §4/§5 rules; proposals still need approval | "Make captions for this video" |
 
 The mode selector appears when `/agent/capabilities.modes` lists more than one (IR-L-07 existing behaviour). Plan →
 execute: each plan step card has "Run this step" (creates the local action under the user's explicit click, bound to
 the plan's revisions). Switching mode never upgrades a past run.
+
+Amendment A: a future bounded execution session (M1b) lets one approved plan continue across steps; it never
+widens the plan's scope or capabilities, and new authority, sensitive egress or an external effect still require a
+separate approval. Approval and execution are bound to the complete action identity: action id, scope
+(tenant/workspace/brand), account, originating device and session, op id/version, canonical arguments, input
+revisions, catalogue digest and the policy version in force (EXECUTION_PROTOCOL §12.4).
 
 ## 4. Effect classes and required confirmation
 

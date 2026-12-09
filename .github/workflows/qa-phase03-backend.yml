@@ -1,0 +1,88 @@
+name: qa-phase03-backend
+# PH03-E02 independent backend acceptance (QA-owned; runs only the independent suite under qa/phase03/backend/).
+# Same real services and pins as server-ci (PostgreSQL 17 and Redis 7.4 by digest, SeaweedFS 4.57 S3 over TLS by
+# SHA-256, hash-pinned Python lock). The author's own suite is re-run on the same tree by server-ci on this PR.
+# Known defects are strict xfails (assert correct behaviour; an unexpected pass fails the job).
+# No deployment, no secrets, no provider calls, no paid resources.
+on:
+  workflow_dispatch:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    branches: ["phase03/backend", "phase03/integration"]
+
+concurrency:
+  group: qa-phase03-backend-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  WEED_VERSION: "4.57"
+  WEED_SHA256: e20d33496bb982551add00186127794731c61933f49d50e3c37ffbc80853cee9
+
+jobs:
+  qa:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:17-bookworm@sha256:1eff563f6c868b9b433566e9f3cf6e5c79fbd3b95bf70ec7277d376cdbfc50d7
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 2s --health-timeout 5s --health-retries 30
+      redis:
+        image: redis:7.4-bookworm@sha256:6b645a37f49b0546582468706b32e71a8b7fbb5ba4583d0f9e27a8004716b738
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping" --health-interval 2s --health-timeout 5s --health-retries 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+        with:
+          # the QA head itself (original candidate 5b9668c + the original suite), never the PR merge ref: this workflow
+          # preserves the original PH03-E02 evidence; the delta against 0bf324d is qa-phase03-backend-delta.yml
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+      - name: Python toolchain (hash-pinned lock)
+        run: |
+          python3 -m venv .venv
+          .venv/bin/pip install --disable-pip-version-check --require-hashes --only-binary=:all: -r server/requirements.lock
+      - name: S3-compatible store (SeaweedFS over TLS)
+        run: |
+          curl -fsSL -o /tmp/weed.tgz "https://github.com/seaweedfs/seaweedfs/releases/download/${WEED_VERSION}/linux_amd64.tar.gz"
+          echo "${WEED_SHA256}  /tmp/weed.tgz" | sha256sum -c -
+          mkdir -p /tmp/weed/data /tmp/weed/tls && tar -xzf /tmp/weed.tgz -C /tmp/weed weed
+          openssl req -x509 -newkey rsa:2048 -nodes -keyout /tmp/weed/tls/key.pem -out /tmp/weed/tls/cert.pem -days 2 \
+            -subj "/CN=localhost" -addext "subjectAltName=DNS:localhost,IP:127.0.0.1" 2>/dev/null
+          nohup /tmp/weed/weed server -dir=/tmp/weed/data -ip=127.0.0.1 -ip.bind=127.0.0.1 -master.port=19333 \
+            -volume.port=18080 -filer.port=18888 -s3 -s3.port=18333 -s3.config=server/docker/s3.json \
+            -s3.cert.file=/tmp/weed/tls/cert.pem -s3.key.file=/tmp/weed/tls/key.pem -volume.max=50 -master.volumeSizeLimitMB=64 -master.telemetry=false \
+            > /tmp/weed/weed.log 2>&1 &
+          for i in $(seq 1 60); do curl -sk -o /dev/null https://127.0.0.1:18333/ && break; sleep 1; done
+          curl -sk -o /dev/null -w "s3 %{http_code}\n" https://127.0.0.1:18333/
+      - name: Independent acceptance suite (PostgreSQL + RLS, Redis, S3, live API)
+        env:
+          BB_TEST_PG_HOST: 127.0.0.1
+          BB_TEST_PG_PORT: "5432"
+          BB_TEST_PG_ADMIN_URL: postgresql+psycopg://postgres:postgres@127.0.0.1:5432/postgres
+          BB_TEST_REQUIRE_S3: "1"
+          BLUEBERRY_S3_ENDPOINT: https://127.0.0.1:18333
+          BLUEBERRY_S3_PUBLIC_ORIGIN: https://127.0.0.1:18333
+          BLUEBERRY_S3_CA_BUNDLE: /tmp/weed/tls/cert.pem
+          BLUEBERRY_REDIS_URL: redis://127.0.0.1:6379/0
+        working-directory: server
+        run: |
+          mkdir -p ../out
+          ../.venv/bin/python -m pytest -q -rxXs -p no:cacheprovider -o xfail_strict=true \
+            --junitxml=../out/qa-junit.xml ../qa/phase03/backend/tests
+      - name: Upload evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        with:
+          name: qa-phase03-backend-evidence
+          path: |
+            out/
+            /tmp/weed/weed.log
+          retention-days: 30

@@ -82,6 +82,18 @@ void bb_shell_agent_set_download_dir(bb_shell *sh, const char *dir) {
     if (v) snprintf(v->dl_dir, sizeof v->dl_dir, "%s", dir ? dir : "");
 }
 
+void bb_shell_agent_test_dialog(bb_shell *sh, int which) {
+    bb_agent_view *v = V(sh);
+    const bb_ag_conv *c;
+    if (!v) return;
+    v->proposal_open = which == 1;
+    v->consent_open = which == 2;
+    v->delete_open = which == 3;
+    if (which == 2) snprintf(v->pending_text, sizeof v->pending_text, "%s", "Use this moodboard");
+    c = bb_agent_selected(v->m) >= 0 ? bb_agent_conv(v->m, bb_agent_selected(v->m)) : NULL;
+    if (which == 3 && c) snprintf(v->delete_conv, sizeof v->delete_conv, "%s", c->id);
+}
+
 void bb_shell_agent_free(bb_shell *sh) {
     if (!sh->ag) return;
     bb_agent_free(sh->ag->m);

@@ -833,8 +833,21 @@ static const selftest_shot selftest_shots[] = {   /* uia = 1: an in-process UIA 
     { "AUTH-03", 0, 1, 1600, 1000, 0, 0, 0 }, { "AUTH-03", 1, 1, 1600, 1000, 0, 0, 0 },
     { "AUTH-01", 0, 0, 1600, 1000, 0, 0, 1 }, { "AUTH-01", 1, 1, 1600, 1000, 0, 0, 0 },
     { "AUTH-02", 1, 0, 1600, 1000, 0, 0, 0 }, { "AUTH-02", 0, 1, 1280, 720, 0, 0, 0 },
+    /* Phase 04 (L-AGENT-UI): AGENT-01 as the product shows it in this build (Agent service not connected, stated;
+     * the labelled fixture exists only in the separate owner-review preview, never in blueberry.exe) */
+    { "AGENT-01", 0, 0, 1600, 1000, 0, 0, 1 }, { "AGENT-01", 1, 1, 1600, 1000, 0, 0, 1 },
+    { "AGENT-01", 1, 0, 1280, 720, 0, 0, 0 },  { "AGENT-01", 0, 1, 1280, 720, 0, 0, 0 },
 };
-#define SELFTEST_SHOTS ((int)(sizeof selftest_shots / sizeof selftest_shots[0]))
+#define SELFTEST_BUILTIN ((int)(sizeof selftest_shots / sizeof selftest_shots[0]))
+/* Phase 04 (L-AGENT-UI): the owner-review preview (tests/ui/agent, never blueberry.exe) replaces the list and prepares
+ * each state (fixture conversation, dialogs) through a callback before the capture */
+static const selftest_shot *g_st_shots = selftest_shots;
+static int g_st_n = SELFTEST_BUILTIN;
+static void (*g_st_prepare)(bb_shell *, int, void *);
+static void *g_st_user;
+static const char *g_st_tags[64];   /* file-name tag per override state (NULL for the built-in list) */
+#define ST_TAG(i) (g_st_shots != selftest_shots && (i) < 64 ? g_st_tags[i] : NULL)
+#define SELFTEST_SHOTS g_st_n
 #define SELFTEST_SETTLE 45     /* frames per state: gliding highlights and fades settle */
 typedef struct selftest_cap { char dir[400]; FILE *manifest; int shot, frame, saved, walking, walk_frames, uia_run, uia_pass; ULONGLONG walk_t0; } selftest_cap;
 int bb_uia_walk_start(void *hwnd, const char *tsv_path);   /* bb_uia_selftest_win32.c */
@@ -973,7 +986,7 @@ static void selftest_step(bb_shell *sh, cui_app *app, selftest_cap *c, int frame
     bbf_error e;
     (void)frames_run;
     if (!c->dir[0] || c->shot >= SELFTEST_SHOTS || c->frame != 0) return;
-    s = &selftest_shots[c->shot];
+    s = &g_st_shots[c->shot];
     cui_app_set_size(app, s->w, s->h);
     bb_router_navigate_id(&sh->st->router, s->route, NULL, 0, &e);
     bb_theme_cancel(&sh->st->theme);
@@ -982,6 +995,7 @@ static void selftest_step(bb_shell *sh, cui_app *app, selftest_cap *c, int frame
     bb_ui_state_set_locale(sh->st, s->fa ? BBF_LOCALE_FA : BBF_LOCALE_EN);
     sh->st->sidebar_collapsed = s->collapsed;
     bb_overlay_set(sh, s->jobs ? BB_OV_JOBS : BB_OV_NONE, 0);
+    if (g_st_prepare) g_st_prepare(sh, c->shot, g_st_user);
 }
 
 /* returns 1 when the self-test is finished */
@@ -990,7 +1004,7 @@ static int selftest_after(bb_shell *sh, cui_app *app, selftest_cap *c) {
     const cui_draw_data *dd;
     if (!c->dir[0]) return ++c->frame >= 30;
     if (c->shot >= SELFTEST_SHOTS) return 1;
-    s = &selftest_shots[c->shot];
+    s = &g_st_shots[c->shot];
     if (c->walking) {   /* the UIA client thread is reading the window; keep drawing frames for it */
         char sum[256];
         int r = bb_uia_walk_poll(sum, sizeof sum);
@@ -1016,8 +1030,8 @@ static int selftest_after(bb_shell *sh, cui_app *app, selftest_cap *c) {
         int w = dd->width_px, h = dd->height_px;
         unsigned char *px = (unsigned char *)malloc((size_t)w * (size_t)h * 4);
         char name[96], path[520];
-        snprintf(name, sizeof name, "%s_%s-%s_%dx%d%s%s.png", s->route, s->fa ? "fa" : "en", s->light ? "light" : "dark",
-                 s->w, s->h, s->collapsed ? "_collapsed" : "", s->jobs ? "_OV-03" : "");
+        snprintf(name, sizeof name, "%s%s%s_%s-%s_%dx%d%s%s.png", s->route, ST_TAG(c->shot) ? "_" : "", ST_TAG(c->shot) ? ST_TAG(c->shot) : "", s->fa ? "fa" : "en",
+                 s->light ? "light" : "dark", s->w, s->h, s->collapsed ? "_collapsed" : "", s->jobs ? "_OV-03" : "");
         snprintf(path, sizeof path, "%s/%s", c->dir, name);
         if (px && cui_app_screenshot(app, px, w, h) && cui_write_png(path, px, w, h, w * 4)) {
             c->saved++;
@@ -1031,8 +1045,8 @@ static int selftest_after(bb_shell *sh, cui_app *app, selftest_cap *c) {
     }
     if (s->uia) {
         char tsv[520];
-        snprintf(tsv, sizeof tsv, "%s/uia_%s_%s-%s%s.tsv", c->dir, s->route, s->fa ? "fa" : "en", s->light ? "light" : "dark",
-                 s->jobs ? "_OV-03" : "");
+        snprintf(tsv, sizeof tsv, "%s/uia_%s%s%s_%s-%s%s.tsv", c->dir, s->route, ST_TAG(c->shot) ? "_" : "", ST_TAG(c->shot) ? ST_TAG(c->shot) : "", s->fa ? "fa" : "en",
+                 s->light ? "light" : "dark", s->jobs ? "_OV-03" : "");
         if (bb_uia_walk_start(cui_app_native_window(app), tsv)) { c->walking = 1; c->walk_frames = 0; return 0; }
         c->uia_run++;
         fprintf(stdout, "ui selftest uia: %s could not start the client thread FAIL\n", s->route);
@@ -1041,6 +1055,28 @@ static int selftest_after(bb_shell *sh, cui_app *app, selftest_cap *c) {
     c->shot++;
     c->frame = 0;
     return c->shot >= SELFTEST_SHOTS;
+}
+#endif
+
+#if defined(BB_UI_WIN32)
+void bb_shell_selftest_override(const bb_selftest_shot *shots, int n, void (*prepare)(bb_shell *, int, void *), void *user) {
+    static selftest_shot copy[64];
+    int i;
+    if (!shots || n <= 0) { g_st_shots = selftest_shots; g_st_n = SELFTEST_BUILTIN; g_st_prepare = NULL; g_st_user = NULL; return; }
+    if (n > 64) n = 64;
+    for (i = 0; i < n; i++) {
+        copy[i].route = shots[i].route; copy[i].light = shots[i].light; copy[i].fa = shots[i].fa; copy[i].w = shots[i].w; copy[i].h = shots[i].h;
+        copy[i].collapsed = shots[i].collapsed; copy[i].jobs = 0; copy[i].uia = shots[i].uia;
+        g_st_tags[i] = shots[i].tag;
+    }
+    g_st_shots = copy;
+    g_st_n = n;
+    g_st_prepare = prepare;
+    g_st_user = user;
+}
+#else
+void bb_shell_selftest_override(const bb_selftest_shot *shots, int n, void (*prepare)(bb_shell *, int, void *), void *user) {
+    (void)shots; (void)n; (void)prepare; (void)user;
 }
 #endif
 
@@ -1152,6 +1188,7 @@ int bb_shell_run(bb_shell *sh, bbf_error *err) {
 void bb_shell_destroy(bb_shell *sh) {
     if (!sh) return;
     bb_ops_cancel_all();
+    bb_shell_agent_free(sh);   /* Phase 04: cancels the Agent's requests and streams (disconnect is not cancel) */
     if (sh->ui && !sh->app) cui_destroy(sh->ui);
     if (sh->sw) cui_sw_destroy((cui_sw_renderer *)sh->sw);
     bbf_free(sh->pixels);

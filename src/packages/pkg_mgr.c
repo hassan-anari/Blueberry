@@ -202,6 +202,7 @@ bbf_pkgmgr *bbf_pkg_open(const bbf_pkg_config *cfg, bbf_error *err) {
 void bbf_pkg_close(bbf_pkgmgr *pm) {
     if (!pkg_handle_live(pm)) return;
     pkg_owner_close(pm);   /* N-12: waits for the current owner, retires the handle, wakes waiters */
+    pkg_lease_drop_all(pm);   /* PH03 A03 R2 */
     pkg_reg_close(pm);
     cJSON_Delete(pm->catalog);
     cJSON_Delete(pm->indet);
@@ -213,6 +214,7 @@ const char *bbf_pkg_recovery_report(bbf_pkgmgr *pm) { return pm ? pm->report : "
 
 void pkg_u_set_loaded_query(bbf_pkgmgr *pm, int (*is_loaded)(void *user, const char *id), void *user) {
     if (!pkg_handle_live(pm)) return;
+    pkg_lease_drop_all(pm);   /* PH03 A03: a new host relationship never inherits reservations */
     pm->is_loaded = is_loaded;
     pm->loaded_user = user;
 }

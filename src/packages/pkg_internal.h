@@ -146,6 +146,15 @@ typedef struct pkg_refs {
 } pkg_refs;
 
 struct bbf_file_lock;
+struct bbf_file;
+/* PH03 A03 R1/R2: activation lease. Created by bbf_pkg_native_entry_ex (under the owner) for one package id: the binary
+ * files of the active version stay open (read handles; Windows: FILE_SHARE_READ only, so they cannot be written, deleted,
+ * renamed or replaced) until the host has mapped them (released at the descriptor check). While the host reports the
+ * module loaded - LOADING counts - the lease reserves the id: remove, rollback, import and install of that id are BUSY.
+ * Swept (released) as soon as the host reports the module not loaded (failure, cancellation, unload). */
+#define PKG_LEASE_MAX 8
+#define PKG_LEASE_FILES 16
+typedef struct pkg_lease { char id[128], version[PKG_VER_MAX]; struct bbf_file *h[PKG_LEASE_FILES]; int nh; } pkg_lease;
 struct bbf_pkgmgr {
     struct bbf_file_lock *root_lock;   /* CR-D1: <root>/packages.lock held SHARED for the handle's lifetime */
     const void *own_tok;   /* N-12 single owner: thread token of the current owner (guarded by the owner lock) */
@@ -179,7 +188,13 @@ struct bbf_pkgmgr {
     cJSON *indet;               /* {"id@ver": "reason"}: INDETERMINATE versions (never active/loadable/pinnable/removable) */
     int membership_valid;       /* 1 when this manager last saw (or committed) a VALID membership set */
     char report[2048];
+    pkg_lease leases[PKG_LEASE_MAX];   /* PH03 A03 R1/R2 (owner-guarded) */
 };
+int pkg_lease_busy(bbf_pkgmgr *pm, const char *id, bbf_error *err);   /* BUSY while an activation of id is reserved */
+void pkg_lease_release_files(bbf_pkgmgr *pm, const char *id);
+void pkg_lease_drop_all(bbf_pkgmgr *pm);
+void pkg_lease_sweep(bbf_pkgmgr *pm);
+int pkg_u_native_entry_lease(bbf_pkgmgr *pm, const char *id, char *dll_path, size_t cap, bbf_error *err);
 
 /* registry helpers (pkg_registry.c) */
 int pkg_reg_load(bbf_pkgmgr *pm, bbf_error *err);

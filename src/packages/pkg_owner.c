@@ -225,13 +225,21 @@ void bbf_pkg_set_loaded_query(bbf_pkgmgr *pm, int (*is_loaded)(void *user, const
     pkg_owner_leave(pm);
 }
 
+/* PH03 A03 R3 (behaviour change, recorded for the coordinated 1.4.0 adoption): the legacy entry point never hands out a
+ * signed engine binary. Every loadable native package carries a verified signed engine manifest, so it is verified as
+ * before (state, signature, inventory, engine manifest, dependencies) and then refused: engines load only through
+ * bbf_pkg_native_entry_ex + a host that verifies descriptor and tables. Data-only packages are refused as before. */
 int bbf_pkg_native_entry(bbf_pkgmgr *pm, const char *id, char *dll_path, size_t cap, bbf_error *err) {
     int r;
     if (dll_path && cap && pkg_handle_live(pm)) dll_path[0] = 0;
     if (!pkg_handle_live(pm)) return pkg_u_native_entry(pm, id, dll_path, cap, err);
-    if (pkg_owner_enter(pm, err) != BBF_OK) return BBF_E_BUSY;
+    if (pkg_owner_enter(pm, err) != BBF_OK) return err && err->code ? err->code : BBF_E_BUSY;
     r = pkg_u_native_entry(pm, id, dll_path, cap, err);
     pkg_owner_leave(pm);
+    if (r == BBF_OK) {
+        if (dll_path && cap) dll_path[0] = 0;
+        return bbf_err(err, BBF_E_INCOMPATIBLE, "pkg", "%s is a signed engine package: it is handed out only through bbf_pkg_native_entry_ex to a host that verifies the module descriptor and capability tables (1.4.0)", id);
+    }
     return r;
 }
 
@@ -258,19 +266,24 @@ int bbf_pkg_active_ex(bbf_pkgmgr *pm, const char *id, char *version, size_t vcap
     int r;
     if (version && vcap) version[0] = 0;
     if (dir && dcap) dir[0] = 0;
-    if (!pkg_handle_live(pm)) { r = pkg_u_active(pm, id, version, vcap, dir, dcap); bbf_err_clear(err); return r; }
-    if (pkg_owner_enter(pm, err) != BBF_OK) return bbf_err(err, BBF_E_BUSY, "pkg", "package manager busy");
+    /* O2: an invalid or closed handle is BBF_E_ARG, never BUSY */
+    if (!pkg_handle_live(pm)) return bbf_err(err, BBF_E_ARG, "pkg", "invalid or closed package manager handle");
+    if ((r = pkg_owner_enter(pm, err)) != BBF_OK) return r == BBF_E_BUSY ? bbf_err(err, BBF_E_BUSY, "pkg", "package manager busy") : r;
     r = pkg_u_active(pm, id, version, vcap, dir, dcap);
     pkg_owner_leave(pm);
     bbf_err_clear(err);
     return r;
 }
 
+/* v1.4 activation path (R1/R2): verified through handles kept in an activation lease; output "<path>\0sha256=...;bytes=N\0" */
 int bbf_pkg_native_entry_ex(bbf_pkgmgr *pm, const char *id, char *dll_path, size_t cap, uint32_t *flags, bbf_error *err) {
     int r;
     if (flags) *flags = 0;
-    r = bbf_pkg_native_entry(pm, id, dll_path, cap, err);
-    /* every loadable native package carries a verified signed engine manifest (pkg_u_native_entry refuses otherwise) */
+    if (dll_path && cap) dll_path[0] = 0;
+    if (!pkg_handle_live(pm)) return bbf_err(err, BBF_E_ARG, "pkg", "invalid or closed package manager handle");
+    if ((r = pkg_owner_enter(pm, err)) != BBF_OK) return r;
+    r = pkg_u_native_entry_lease(pm, id, dll_path, cap, err);
+    pkg_owner_leave(pm);
     if (r == BBF_OK && flags) *flags = BBF_PKG_ENTRY_ENGINE;
     return r;
 }

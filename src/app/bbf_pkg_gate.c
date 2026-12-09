@@ -9,15 +9,12 @@
 /* The v1.2 member. A v1.4 host calls verify_native_entry_ex instead; a host (or a copied v1-size gate) that calls this
  * one cannot verify descriptors or tables, so it never receives a signed engine package (CR-D2: no legacy bypass). */
 static int gate_verify(void *user, const char *package_id, char *dll_path, size_t cap, bbf_error *err) {
-    uint32_t f = 0;
     int r;
     if (!user || !package_id || !dll_path || !cap) return bbf_err(err, BBF_E_ARG, "trust", "invalid trust-gate call");
     dll_path[0] = 0;
-    r = bbf_pkg_native_entry_ex((bbf_pkgmgr *)user, package_id, dll_path, cap, &f, err);
-    if (r == BBF_OK && (f & BBF_PKG_ENTRY_ENGINE)) {
-        dll_path[0] = 0;
+    r = bbf_pkg_native_entry((bbf_pkgmgr *)user, package_id, dll_path, cap, err);   /* R3: refuses every engine package */
+    if (r == BBF_E_INCOMPATIBLE)
         return bbf_err(err, BBF_E_INCOMPATIBLE, "trust", "%s is a signed engine package: it loads only through a host that verifies the module descriptor and capability tables (trust gate v1.4, CR-D2)", package_id);
-    }
     return r;
 }
 

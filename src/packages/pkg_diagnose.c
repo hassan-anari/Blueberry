@@ -96,6 +96,8 @@ static void diag_db(diag *d, const char *root) {
     bbf_error e;
     uint32_t uv;
     const char *src;
+    int wal_invalid = 0, before = d->blocking;
+    cJSON *last;
     bbf_path_join(p, sizeof p, root, "packages.db");
     snprintf(w, sizeof w, "%s-wal", p);
     if (!page) { finding(d, "packages.db", C_UNKNOWN, 1, "out of memory", NULL); return; }
@@ -121,10 +123,10 @@ static void diag_db(diag *d, const char *root) {
     }
     if (pi.main_state == BBF_SQLITE_MAIN_BAD_HEADER) { finding(d, "packages.db", C_CORRUPT, 1, "SQLite header has an invalid page size", p); goto out; }
     if (pi.main_state == BBF_SQLITE_MAIN_TRUNCATED) { finding(d, "packages.db", C_INCOMPLETE, 1, "file size is not a whole number of pages (truncated copy)", p); goto out; }
-    if (pi.wal_state == BBF_SQLITE_WAL_INVALID) {
-        finding(d, "packages.db-wal", C_INCOMPLETE, 1, "packages.db-wal has an invalid header: its state cannot be established read-only (refused untouched)", w);
-        goto out;
-    }
+    /* an invalid WAL header carries no committed frame (SQLite's recovery ignores such a log): the main file is the
+     * committed state. A blocking class of the main file is reported as such; a class that would let an SQLite open
+     * proceed is reported incomplete instead, so the log is never rewritten by an open */
+    wal_invalid = pi.wal_state == BBF_SQLITE_WAL_INVALID;
     if (pi.wal_state == BBF_SQLITE_WAL_AMBIGUOUS) {
         finding(d, "packages.db-wal", C_UNKNOWN, 1, "packages.db-wal cannot be inspected reliably (size, page size or committed page 1): refused untouched", w);
         goto out;
@@ -167,6 +169,10 @@ static void diag_db(diag *d, const char *root) {
     if (pi.wal_bytes > 0 && uv == PKGREG_KNOWN_LATEST) bbf_strlcpy(msg + strlen(msg), "; packages.db-wal present (normal after a crash)", sizeof msg - strlen(msg));
     finding(d, "packages.db", uv < PKGREG_KNOWN_LATEST ? C_OLDER : C_CURRENT, 0, msg, p);
 out:
+    last = cJSON_GetArrayItem(d->findings, cJSON_GetArraySize(d->findings) - 1);
+    if (wal_invalid && (!last || !cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(last, "blocks_open"))))
+        finding(d, "packages.db-wal", C_INCOMPLETE, 1, "packages.db-wal has an invalid header beside a usable packages.db: refused untouched (an SQLite open would rewrite the log)", w);
+    (void)before;
     bbf_free(page);
 }
 
@@ -269,7 +275,7 @@ static const char *advice(int cls) {
     case C_NEWER: return "use the newer Blueberry build that wrote it; this build never modifies it";
     case C_FOREIGN: return "pre-release prototype data with no compatibility promise: keep it, or set it aside (renamed into packages\\recovered\\, never deleted) and start an empty registry";
     case C_CORRUPT: return "restore packages.db from a backup if one exists; otherwise set the damaged files aside (renamed, never deleted) and start an empty registry";
-    case C_INCOMPLETE: return "restore the missing file(s) of an interrupted copy/move; otherwise set the incomplete files aside manually with the application closed";
+    case C_INCOMPLETE: return "restore the missing file(s) of an interrupted copy/move, or set the incomplete registry files aside (explicit confirmation; renamed into packages\\recovered\\, never deleted) and start an empty registry";
     case C_INTERRUPTED: return "a registry set-aside was interrupted: complete it or roll it back (explicit confirmation; nothing is deleted)";
     case C_STALE: return "close every Blueberry window and start once more; if it persists, send the owner diagnostic report (docs/development/phase03/agents/D-PACKAGES/N13_RECOVERY.md)";
     default: return "send the owner diagnostic report (N13_RECOVERY.md); nothing was changed";
@@ -303,8 +309,10 @@ int pkg_diag_classify(const char *packages_root, const char *app_root, cJSON **o
     cJSON_AddStringToObject(o, "classification", pkg_diag_class_name(d.cls));
     cJSON_AddBoolToObject(o, "blocks_open", d.blocking);
     cJSON_AddStringToObject(o, "action", advice(d.cls));
-    cJSON_AddBoolToObject(o, "set_aside_allowed", d.cls == C_FOREIGN || d.cls == C_CORRUPT || d.cls == C_UNKNOWN);
-    if (d.cls == C_FOREIGN || d.cls == C_CORRUPT || d.cls == C_UNKNOWN) {   /* CR-D1: bound to this exact state */
+    /* PH03 A03 R4: an incomplete registry file set (orphan companions, invalid WAL, hot journal, truncated copy) can be set
+     * aside as a whole, explicitly, like a foreign one - its files are renamed, never replayed, adopted or deleted */
+    cJSON_AddBoolToObject(o, "set_aside_allowed", d.cls == C_FOREIGN || d.cls == C_CORRUPT || d.cls == C_UNKNOWN || d.cls == C_INCOMPLETE);
+    if (d.cls == C_FOREIGN || d.cls == C_CORRUPT || d.cls == C_UNKNOWN || d.cls == C_INCOMPLETE) {   /* CR-D1: bound to this exact state */
         char tok[128];
         if (pkg_diag_confirmation(packages_root, d.cls, tok, sizeof tok) == BBF_OK) cJSON_AddStringToObject(o, "confirmation", tok);
     }
@@ -750,14 +758,14 @@ static int set_aside_locked(const char *root, const char *confirm_class, const c
             return bbf_err(err, BBF_E_CONFLICT, "pkg", "the registry files changed after the diagnosis the user confirmed (stale confirmation): nothing changed");
         }
     }
-    if (cls != C_FOREIGN && cls != C_CORRUPT && cls != C_UNKNOWN) {
+    if (cls != C_FOREIGN && cls != C_CORRUPT && cls != C_UNKNOWN && cls != C_INCOMPLETE) {
         cJSON_Delete(j);
         return bbf_err(err, BBF_E_STATE, "pkg", "a %s registry is never set aside (%s): nothing changed", pkg_diag_class_name(cls), advice(cls));
     }
     cJSON_ArrayForEach(x, cJSON_GetObjectItemCaseSensitive(j, "findings")) {
         const char *a = cJSON_GetObjectItemCaseSensitive(x, "artifact")->valuestring;
         if (!cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(x, "blocks_open"))) continue;
-        if (!strcmp(a, "packages.db")) db_blocks = 1;
+        if (!strncmp(a, "packages.db", 11) && sa_name_allowed(a)) db_blocks = 1;   /* the main file or a companion */
         else if (!strcmp(a, "registry.json") || !strcmp(a, "journal.json")) json_blocks = 1;
         else { cJSON_Delete(j); return bbf_err(err, BBF_E_STATE, "pkg", "%s blocks the open: it is not set aside by this operation (nothing changed)", a); }
     }

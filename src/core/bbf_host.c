@@ -9,6 +9,8 @@
  * in assert builds; bbf_host_submit / bbf_host_is_loaded are callable from any thread (host mutex). */
 #include "bbf/bbf_host.h"
 #include "bbf/bbf_platform.h"
+#include "bbf/bbf_file.h"
+#include "bbf/bbf_crypto.h"
 #include "bbf_assert.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -24,6 +26,7 @@ typedef struct module {
     const bbf_module_desc *desc;          /* valid while loaded */
     bbf_module_inst *inst;
     void *lib;
+    bbf_file *held;                       /* PH03 A03 R1: the verified entry, open across LoadLibrary */
     int state, last_status, incompatible;
     int loads, unloads;
     double last_load_ms, last_unload_ms;
@@ -359,6 +362,7 @@ static int verify_all_tables(bbf_host *h, int mi, char *msg, size_t mcap) {
 static int load_fail(bbf_host *h, int mi, int status, bbf_error *err, const char *msg) {
     module *m = &h->mods[mi];
     if (m->lib) { bbf_dl_close(m->lib); m->lib = NULL; }
+    if (m->held) { bbf_file_close(m->held); m->held = NULL; }
     m->desc = NULL;
     m->inst = NULL;
     m->last_status = status;
@@ -392,6 +396,7 @@ int bbf_host_load(bbf_host *h, const char *id, bbf_error *err) {
         m->desc = m->builtin;
     } else {
         char dll[1024];
+        memset(dll, 0, sizeof dll);
         void *sym;
         bbf_module_entry_fn entry;
         bbf_error te;
@@ -409,8 +414,45 @@ int bbf_host_load(bbf_host *h, const char *id, bbf_error *err) {
             return load_fail(h, mi, BBF_E_INCOMPATIBLE, err, "signed engine package: the trust gate provides no descriptor/table verification (CR-D2), load refused");
         m->gate_checked = h->trust.verify_table != NULL;
         m->nverified = 0;
-        m->lib = bbf_dl_open(dll, &te);
-        if (!m->lib) return load_fail(h, mi, BBF_E_MODULE, err, te.message);
+        /* PH03 A03 R1: bind what is loaded to what was verified. The gate appends the signed SHA-256 of the entry after
+         * the path ("<path>\0sha256=<hex>;bytes=<n>"). The host opens the entry itself (Windows: FILE_SHARE_READ only -
+         * it cannot be written, deleted, renamed or replaced while held), hashes it THROUGH THAT HANDLE, and loads exactly
+         * that open file (Windows: the handle's canonical final path, every alias/junction resolved; Linux:
+         * /proc/self/fd/N). Any difference is refused before LoadLibrary, i.e. before any DllMain/constructor runs. */
+        {
+            const char *tail = dll + strlen(dll) + 1;
+            char want[65] = "", got[65], lp[1100];
+            unsigned long long wb = 0;
+            uint64_t vol = 0, fid = 0, vol2 = 0, fid2 = 0, nb = 0;
+            int have = (size_t)(tail - dll) < sizeof dll && !strncmp(tail, "sha256=", 7) && strlen(tail + 7) >= 64;
+            if (have) { memcpy(want, tail + 7, 64); want[64] = 0; if (strstr(tail, ";bytes=")) wb = strtoull(strstr(tail, ";bytes=") + 7, NULL, 10); }
+            if ((eflags & BBF_TRUST_ENTRY_ENGINE) && !have)
+                return load_fail(h, mi, BBF_E_INCOMPATIBLE, err, "signed engine package: the trust gate did not bind the entry hash (v1.4 activation path required), load refused");
+            if (have) {
+                bbf_sha256_ctx c;
+                uint8_t dg[32], buf[65536];
+                size_t gn = 0;
+                int rr;
+                if (bbf_file_open(dll, BBF_FILE_READ, 0, &m->held, &te) != BBF_OK)
+                    return load_fail(h, mi, BBF_E_VERIFY, err, "the verified entry binary cannot be opened for loading (replaced or locked): load refused");
+                bbf_sha256_init(&c);
+                while ((rr = bbf_file_read(m->held, buf, sizeof buf, &gn, &te)) == BBF_OK && gn) { bbf_sha256_update(&c, buf, gn); nb += gn; }
+                bbf_sha256_final(&c, dg);
+                bbf_hex_encode(dg, 32, got);
+                if (rr != BBF_OK || strcmp(got, want) || (wb && nb != wb))
+                    return load_fail(h, mi, BBF_E_VERIFY, err, "entry binary changed after verification (does not match the signed hash): load refused, nothing executed");
+                if (bbf_file_identity(m->held, &vol, &fid) != BBF_OK || bbf_file_load_path(m->held, lp, sizeof lp) != BBF_OK)
+                    return load_fail(h, mi, BBF_E_UNSAFE, err, "the verified entry binary cannot be bound to the loader on this platform: load refused");
+                m->lib = bbf_dl_open(lp, &te);
+                if (!m->lib) return load_fail(h, mi, BBF_E_MODULE, err, te.message);
+                /* defence in depth: the image the loader mapped is the held, verified file */
+                if (bbf_dl_path(m->lib, BBF_MODULE_ENTRY_SYMBOL, lp, sizeof lp) != BBF_OK || bbf_path_identity(lp, &vol2, &fid2) != BBF_OK || vol2 != vol || fid2 != fid)
+                    return load_fail(h, mi, BBF_E_VERIFY, err, "the loaded image is not the verified entry binary: load refused");
+            } else {
+                m->lib = bbf_dl_open(dll, &te);   /* legacy (non-engine) entries of fake/test gates */
+                if (!m->lib) return load_fail(h, mi, BBF_E_MODULE, err, te.message);
+            }
+        }
         basename_of(dll, m->binary, sizeof m->binary);
         sym = bbf_dl_sym(m->lib, BBF_MODULE_ENTRY_SYMBOL);
         if (!sym) return load_fail(h, mi, BBF_E_MODULE, err, "entry point bbf_module_entry missing");
@@ -438,6 +480,23 @@ int bbf_host_load(bbf_host *h, const char *id, bbf_error *err) {
             m->desc->destroy(m->inst);
             return load_fail(h, mi, r, err, cerr);
         }
+        /* PH03 A03 R2/O6/O7: immediately before READY, the exact active version (and, through the descriptor check, the
+         * dependency binding) must still be the one this module was verified against */
+        if (h->has_trust && h->trust.package_state && !m->builtin) {
+            char av[64] = "";
+            int ps = h->trust.package_state(h->trust.user, m->package_id, av, sizeof av);
+            bbf_error te2;
+            bbf_err_clear(&te2);
+            if (ps != BBF_CAP_INSTALLED || strcmp(av, m->desc->version) ||
+                (h->trust.verify_descriptor && (r = h->trust.verify_descriptor(h->trust.user, m->package_id, m->desc, &te2)) != BBF_OK)) {
+                if (m->desc->cancel_all) m->desc->cancel_all(m->inst);
+                m->desc->destroy(m->inst);
+                return load_fail(h, mi, ps == BBF_CAP_BUSY ? BBF_E_BUSY : BBF_E_CONFLICT, err,
+                                 ps == BBF_CAP_BUSY ? "the package manager is busy: activation not confirmed (retry)"
+                                                    : te2.message[0] ? te2.message : "the active package version changed during activation: load rolled back");
+            }
+        }
+        if (m->held) { bbf_file_close(m->held); m->held = NULL; }
     }
     if (m->builtin) {
         r = m->desc->create(&h->api, "", &m->inst, cerr, sizeof cerr);
@@ -616,7 +675,8 @@ int bbf_host_is_loaded(bbf_host *h, const char *module_id) {
     if (!h || !module_id) return 0;
     bbf_mutex_lock(h->mu);
     mi = find_mod(h, module_id);
-    r = mi >= 0 && is_loaded_state(h->mods[mi].state);
+    /* PH03 A03 R2: LOADING counts as in use (verification -> READY); the package manager refuses changes meanwhile */
+    r = mi >= 0 && (is_loaded_state(h->mods[mi].state) || h->mods[mi].state == BBF_MOD_LOADING);
     bbf_mutex_unlock(h->mu);
     return r;
 }

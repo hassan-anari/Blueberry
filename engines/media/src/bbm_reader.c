@@ -284,7 +284,8 @@ static int strm_decode(bbf_media_reader *r, strm *s, AVFrame *f) {
         }
         if (s->demux_eof) { s->dec_eof = 1; return 0; }   /* drained */
         ret = av_read_frame(s->fc, s->pkt);
-        if (ret == AVERROR_EXIT) return BBF_CANCELLED;
+        /* an interrupted read may still hand back a partial packet: never decode it */
+        if (ret == AVERROR_EXIT || epoch_cancelled(r)) { av_packet_unref(s->pkt); return BBF_CANCELLED; }
         if (ret < 0) {
             if (ret == AVERROR(EIO) && s->fc->pb && !s->fc->pb->eof_reached) return BBF_E_IO;
             s->demux_eof = 1;
@@ -534,6 +535,11 @@ static int audio_fill(bbf_media_reader *r, int want_frames) {
             AVFrame *f = r->af;
             int64_t fpts = f->pts != AV_NOPTS_VALUE ? f->pts : f->best_effort_timestamp;
             int64_t fstart = fpts != AV_NOPTS_VALUE ? av_rescale_q(fpts, r->a.st->time_base, out_tb) : AV_NOPTS_VALUE;
+            if (f->sample_rate <= 0 || f->nb_samples <= 0 || !av_channel_layout_check(&f->ch_layout) || f->ch_layout.nb_channels > 64) {
+                av_frame_unref(f);   /* undecodable frame parameters: skip like a decode error */
+                if (++r->a.errors > BBM_MAX_DECODE_ERRORS) return BBF_E_FORMAT;
+                continue;
+            }
             if (!r->swr || f->format != r->swr_in_fmt || f->sample_rate != r->swr_in_rate ||
                 av_channel_layout_compare(&f->ch_layout, &r->swr_in_layout)) {
                 if (r->swr && swr_push(r, NULL) != BBF_OK) { av_frame_unref(f); return BBF_E_INTERNAL; }
@@ -560,7 +566,13 @@ static int audio_fill(bbf_media_reader *r, int want_frames) {
     }
 }
 
+static int read_audio_impl(bbf_media_reader *r, const bbf_audio_format *want, uint32_t max_frames, bbf_audio_buffer *out);
 int bbm_read_audio(bbf_media_reader *r, const bbf_audio_format *want, uint32_t max_frames, bbf_audio_buffer *out) {
+    int rc = read_audio_impl(r, want, max_frames, out);
+    if (rc != BBF_OK && rc != BBF_E_ARG && r && r->magic == READER_MAGIC && epoch_cancelled(r)) rc = BBF_CANCELLED;
+    return rc;
+}
+static int read_audio_impl(bbf_media_reader *r, const bbf_audio_format *want, uint32_t max_frames, bbf_audio_buffer *out) {
     char e[256];
     int rc, n, i, planar, bps;
     apay *p;
@@ -783,7 +795,13 @@ static int convert_frame(bbf_media_reader *r, const AVFrame *src, enum AVPixelFo
     return BBF_OK;
 }
 
+static int read_video_impl(bbf_media_reader *r, int32_t want_pixel_format, bbf_video_frame *out);
 int bbm_read_video(bbf_media_reader *r, int32_t want_pixel_format, bbf_video_frame *out) {
+    int rc = read_video_impl(r, want_pixel_format, out);
+    if (rc != BBF_OK && rc != BBF_E_ARG && r && r->magic == READER_MAGIC && epoch_cancelled(r)) rc = BBF_CANCELLED;
+    return rc;
+}
+static int read_video_impl(bbf_media_reader *r, int32_t want_pixel_format, bbf_video_frame *out) {
     char e[256];
     enum AVPixelFormat dfmt = to_av_pix_fmt(want_pixel_format);
     AVFrame *conv = NULL;

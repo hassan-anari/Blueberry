@@ -157,7 +157,13 @@ static void run_test(tctx *t, const char *id, const char *title, test_fn fn) {
     t->fail = 0;
     ran = fn(t);
     aw = t->h.desc ? t->h.desc->active_work(t->h.inst) : 0;
-    if (ran && aw != 0) { t->fail = 1; note(t, "active_work()=%d after test (leaked reader/buffer); ", aw); }
+    if (ran && aw != 0) {
+        bbf_mod_resources res;
+        memset(&res, 0, sizeof res); res.abi = 1; res.size = sizeof res;
+        t->h.desc->resources(t->h.inst, &res);
+        t->fail = 1;
+        note(t, "active_work()=%d after test (open handles %d, %llu bytes held); ", aw, res.open_handles, (unsigned long long)res.bytes_reserved);
+    }
     res = !ran ? "NOT_RUN" : t->fail ? "FAIL" : "PASS";
     if (!ran) t->n_notrun++; else if (t->fail) t->n_fail++; else t->n_pass++;
     printf("%-8s %-4s %-58s %7.0f ms  %s\n", res, id, title, bbm_now_ms() - t0, t->msg);
@@ -822,8 +828,9 @@ static int t_cancel(tctx *t) {
         bbf_media_reader *r = NULL;
         bbf_audio_format w = afmt(16000, 1, BBF_SAMPLE_F32);
         bbf_audio_buffer b;
-        CHECK(t, open_fx(t, "cfr_h264_aac.mp4", 0, &r) == 0 && t->h.media->read_audio(r, &w, 100, &b) == 0, "post-cancel reader");
-        if (!t->fail) b.release(&b);
+        int ok = open_fx(t, "cfr_h264_aac.mp4", 0, &r) == 0 && t->h.media->read_audio(r, &w, 100, &b) == 0;
+        CHECK(t, ok, "post-cancel reader");
+        if (ok) b.release(&b);
         if (r) t->h.media->close(r);
     }
     {   /* PCM pull source honours the host cancel flag with BBF_CANCELLED */

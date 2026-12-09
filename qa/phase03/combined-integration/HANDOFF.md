@@ -24,13 +24,16 @@
 | 1 | `1c1d4436b02bdc3a06c308020a729baecb18aa8a` | PROVENANCE.md |
 | 2 | `b2d5eb1f8791a235729102a046eb307683afd134` | E-QA boundary checks, Linux evidence |
 | 3 | `d4fcee5ba25de9a593d218ef93ad60af56d87ff9` | dedicated Windows QA workflow (+ Linux boundary log) |
-| 4 | (this commit) | REVIEW, matrices, findings, handoff |
+| 4 | (checkpoint 4) | REVIEW, matrices, findings, handoff |
+| 5–6 | `4d832da`, `619b113` | Windows QA workflow harness fixes (no product change) |
+| 7 | (this commit) | final Windows result recorded; Windows boundary evidence |
 
 ## Runs
 | Run | What | Commit | Result |
 |---|---|---|---|
 | 48387759356, 48387766300, 48383692134, 48383699844, 48383707256, 48383683658, 48383683753, 48383683769 | author evidence | `7ab4fbf` | all Success (PROVENANCE.md) |
-| 48396622974 | E-QA Windows: 1.4.0 suites + boundary checks (`qa-phase03-combined-integration.yml`) | `d4fcee5` (tree outside qa/** == `d9d12f0`, checked in-job) | in progress at checkpoint 4 (final result recorded in checkpoint 5) |
+| 48396622974, 48397622997, 48399172584 | E-QA Windows: earlier workflow revisions | `d4fcee5`…`4d832da` | Failure — harness only (boundary step exit 127 / link rc=2 from the MinGW command-wrapper handling); 1.4.0 suites 8/8 PASS in each run that reached them. Kept as history, superseded. |
+| **48399946718** | E-QA Windows final: 1.4.0 suites + boundary checks (`qa-phase03-combined-integration.yml`) | `619b113c5a0b84f5c98f5ff37e461972465f6d82` (tree outside qa/** == `d9d12f0`, checked in-job) | build 584/584; **1.4.0 suites 8/8 PASS**; E-QA boundary compile 0 / link 0 / **19 PASS / 1 FAIL (OD1-05 = F-INT-01, same as Linux)** → job Failure *by design* (preserved defect, not tooling). Artifact `qa-phase03-combined-integration-windows` sha256:eca63b06ffabdae17eefb883e3655d2b68d5e3e34a907ff685ac06bf621a8801 |
 | local (E-QA sandbox, Linux aarch64) | CTest −heavy | `d9d12f0` tree | 121/122 (test_file = JuiceFS environment) |
 | local | `test_e2e_backend` vs E-QA backend stack | same | 17/17, 112/0 |
 | local | mutation M1 (sign-out keeps online ws) + M2 (stale approval accepted) | same + local mutation, reverted | 110/112 — both mutants killed |

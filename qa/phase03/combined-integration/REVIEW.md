@@ -104,9 +104,13 @@ debug-asserts, stubs on windows-2025 (WinHTTP backend, `test_api_transport` agai
 `tls_plain_port=BBF_E_NETWORK`, `test_app_recovery` with a real child, `test_ui_live_services` with **ops doubles**
 for OD-6/OD-8 binding and scripted OD-9 outcomes), A04 48383692134, A03 48383699844, n13 48383707256.
 
-**E-QA Windows re-execution:** workflow `qa-phase03-combined-integration.yml`, run 48396622974 (result in HANDOFF.md
-§Runs): the 1.4.0 suites and the E-QA boundary checks on windows-2025 with the locked toolchain. Expected: suites
-PASS; E-QA boundary 19/1 (the F-INT-01 FAIL is expected and makes the job red on purpose — a preserved defect).
+**E-QA Windows re-execution:** workflow `qa-phase03-combined-integration.yml`, final run **48399946718** on QA head `619b113`
+(tree outside qa/** identical to `d9d12f0`, asserted in-job), windows-2025, locked MinGW-UCRT toolchain: build 584/584;
+**1.4.0 suites 8/8 PASS** (test_status, test_abi_layout, test_app_recovery, test_api_transport, test_ui_live_services,
+test_storage_sync, test_storage_m0006, qa_cr003); **E-QA boundary 19 PASS / 1 FAIL** — OD1-05 (`quarantine_retry`
+rc=-14 with `applied=1`), identical to Linux, so F-INT-01 is platform-independent. The job is red by design (preserved
+defect). Earlier runs 48396622974 / 48397622997 / 48399172584 failed only in the QA harness (exit 127 / link rc=2
+from command-wrapper handling), fixed without touching product code. Artifact sha256:eca63b06…a8801.
 
 **Not available — Windows desktop ↔ real backend E2E: NOT RUN.** Precise limitation:
 1. The backend stack is Linux-only as shipped: `server/requirements.lock` is hash-pinned (`--require-hashes

@@ -1,0 +1,15 @@
+# GitHub Actions run 48399946718, job "E-QA boundary checks (windows-2025)", QA head 619b113c5a0b84f5c98f5ff37e461972465f6d82
+# transcribed from job annotations; full log in artifact qa-phase03-combined-integration-windows sha256:eca63b06ffabdae17eefb883e3655d2b68d5e3e34a907ff685ac06bf621a8801
+compile_rc=0
+link_rc=0
+QA-INT OD4-01..OD4-14 PASS (14)
+QA-INT OD1-01 PASS
+QA-INT OD1-02 PASS
+qa: quarantine_retry rc=-14 applied=1 msg=quarantine retry: constraint: not an error
+QA-INT OD1-03 PASS
+QA-INT OD1-04 PASS
+QA-INT OD1-05 *applied cleared on failure (header: outs cleared on every path) FAIL
+QA-INT OD1-06 control: without the fault retry applies both PASS
+QA-SUMMARY suite=qa_int_storage_boundary pass=19 fail=1
+rc=1
+# 1.4.0 suites job: 8/8 Passed, rc=0

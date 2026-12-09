@@ -116,6 +116,16 @@ BBF_API char *bbf_pkg_diagnose_json(const char *packages_root, const char *app_r
  * the set-aside registry is trusted or activated afterwards: the next open starts an empty registry and re-derives
  * trust from signed packages only. *report_json (owned) on success. Thread: owner of the root, no manager open. */
 BBF_API int bbf_pkg_set_aside_registry(const char *packages_root, const char *confirmation, char **report_json, bbf_error *err);
+/* PH03 A03 R4: the set-aside is a durable transaction (journal in the recovery folder, root marker
+ * set-aside.pending.json, companions moved first and packages.db last, no-replace renames). While the marker exists every
+ * open refuses the root (BBF_E_STATE) and the diagnosis reports classification "interrupted_recovery" with
+ * recovery{dir, classification, moved, pending, resume_allowed, confirmation|reason}. This completes
+ * (BBF_PKG_RESUME_COMPLETE) or rolls back (BBF_PKG_RESUME_ROLLBACK) such a recovery: confirmation must be
+ * recovery.confirmation, bound to the marker and every file's location, size and SHA-256 (else BBF_E_CONFLICT); an
+ * ambiguous/altered/damaged state is refused (BBF_E_STATE). Same exclusive lock as above. Nothing is deleted. */
+#define BBF_PKG_RESUME_COMPLETE 1
+#define BBF_PKG_RESUME_ROLLBACK 2
+BBF_API int bbf_pkg_set_aside_resume(const char *packages_root, const char *confirmation, int action, char **report_json, bbf_error *err);
 /* v1.2.0 (PH02-CR-002 D-05): fills *gate with the host trust gate bound to pm, for bbf_host_config.trust.
  * Implementation owner: A-CORE (src/app/bbf_pkg_gate.c), an adapter over the two functions above that D already
  * implements: verify_native_entry -> bbf_pkg_native_entry (re-verifies the entry binary against the signed inventory

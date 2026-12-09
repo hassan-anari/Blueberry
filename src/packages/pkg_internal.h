@@ -306,6 +306,8 @@ char *bbf_pkg__diagnose_json(const char *packages_root, const char *app_root, bb
 /* CR-D1: the diagnosed state's confirmation token "<class>:<sha256 hex>" (bound to every set-aside candidate file's
  * presence, size and SHA-256); cap >= 96 */
 int pkg_diag_confirmation(const char *packages_root, int cls, char *out, size_t cap);
+/* PH03 A03 R4/R6: 1 (+err) when the root must not be opened: blocking diagnosis, unfinished set-aside, orphan companions */
+int pkg_diag_open_gate(const char *packages_root, bbf_error *err);
 int bbf_pkg__set_aside_registry(const char *packages_root, const char *confirm_class, char **report_json, bbf_error *err);
 void bbf_pkg__test_fail_set_aside_move(int n);
 

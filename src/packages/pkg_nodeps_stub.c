@@ -64,3 +64,4 @@ int bbf_pkg_check_cap_table(bbf_pkgmgr *pm, const char *i, const char *c, const 
 char *bbf_pkg_native_binding_json(bbf_pkgmgr *pm, const char *i, bbf_error *err) { (void)pm; (void)i; NI("native_binding_json"); return NULL; }
 char *bbf_pkg_diagnose_json(const char *r, const char *a, bbf_error *err) { (void)r; (void)a; NI("diagnose_json"); return NULL; }
 int bbf_pkg_set_aside_registry(const char *r, const char *c, char **rep, bbf_error *err) { (void)r; (void)c; if (rep) *rep = NULL; return NI("set_aside_registry"); }
+int bbf_pkg_set_aside_resume(const char *r, const char *c, int a, char **rep, bbf_error *err) { (void)r; (void)c; (void)a; if (rep) *rep = NULL; return NI("set_aside_resume"); }

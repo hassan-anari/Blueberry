@@ -32,6 +32,7 @@
 #include "bb_stg_internal.h"
 #include "bbf/bbf_pkgreg.h"
 #include "bbf/bbf_crypto.h"
+#include "bbf/bbf_file.h"
 #include <stddef.h>
 #include <string.h>
 
@@ -387,18 +388,45 @@ static void fill_info(bbf_pkgreg *r, bbf_pkgreg_info *info) {
     bbf_strlcpy(info->report, r->report, sizeof info->report);
 }
 
-/* user_version of an existing packages.db through a read-only connection (the header page only): BBF_E_INCOMPATIBLE
- * when it is newer than this build (CR3-01, normative: nothing else read, nothing written, nothing migrated) */
-static int peek_newer(const char *path, bbf_error *err) {
-    sqlite3 *db = NULL;
-    int v;
-    if (bb_stg_exists(path) != 1) return BBF_OK;
-    if (bb_stg_sqlite_open(path, &db, SQLITE_OPEN_READONLY, NULL) != SQLITE_OK) { sqlite3_close(db); return BBF_OK; }   /* reported by the normal open */
-    v = user_version(db);
-    sqlite3_close(db);
-    if (v > PKGREG_LATEST)
-        return bbf_err(err, BBF_E_INCOMPATIBLE, "storage", "packages.db schema %d is newer than this build (%d): refused, nothing changed", v, PKGREG_LATEST);
-    return BBF_OK;
+/* PH03 A03 R4/R6 (authorised registry-storage remediation): byte-level pre-open check of the packages.db file set,
+ * BEFORE any SQLite connection (which could run WAL recovery, checkpoint, create -shm or delete -wal/-shm):
+ *   set-aside.pending.json (an unfinished set-aside)         -> BBF_E_STATE
+ *   -wal / -shm / -journal without packages.db (orphans)     -> BBF_E_STATE (never adopted, never deleted)
+ *   a non-empty -journal beside packages.db (hot journal)    -> BBF_E_STATE
+ *   not SQLite / bad header / truncated / unusable WAL       -> BBF_E_FORMAT
+ *   effective (WAL-aware) user_version > PKGREG_LATEST       -> BBF_E_INCOMPATIBLE
+ *   user_version 0 with tables on page 1                     -> BBF_E_FORMAT (not a Blueberry package registry)
+ * Uses bbf_sqlite_peek (A platform, no SQLite). Nothing is written, created or locked. */
+static int pre_open_check(const char *root, const char *path, bbf_error *err) {
+    char mk[BB_STG_PATH_MAX];
+    unsigned char *pg;
+    size_t n = 0, i;
+    bbf_sqlite_peek_info pi;
+    int rc = BBF_OK, tables = 0;
+    if (!bb_stg_join(mk, sizeof mk, root, "set-aside.pending.json") && bb_stg_exists(mk) == 1)
+        return bbf_err(err, BBF_E_STATE, "storage", "an unfinished registry set-aside exists: refused before any database access (nothing changed)");
+    pg = (unsigned char *)bbf_alloc(65536);
+    if (!pg) return bbf_err(err, BBF_E_INTERNAL, "storage", "out of memory");
+    if (bbf_sqlite_peek(path, pg, 65536, &n, &pi, NULL) != BBF_OK) { bbf_free(pg); return bbf_err(err, BBF_E_IO, "storage", "packages.db files cannot be inspected: refused (nothing changed)"); }
+    if (pi.main_state == BBF_SQLITE_MAIN_ABSENT) {
+        if (pi.wal_bytes >= 0 || pi.shm_bytes >= 0 || pi.journal_bytes >= 0)
+            rc = bbf_err(err, BBF_E_STATE, "storage", "packages.db companion files exist without packages.db (interrupted copy/move/set-aside): refused, nothing created or deleted");
+    } else if (pi.journal_bytes > 0) {
+        rc = bbf_err(err, BBF_E_STATE, "storage", "a hot rollback journal exists beside packages.db: refused before SQLite would roll it back (nothing changed)");
+    } else if (pi.main_state == BBF_SQLITE_MAIN_NOT_SQLITE || pi.main_state == BBF_SQLITE_MAIN_BAD_HEADER || pi.main_state == BBF_SQLITE_MAIN_TRUNCATED) {
+        rc = bbf_err(err, BBF_E_FORMAT, "storage", "packages.db is not a complete SQLite database: refused, never reset (nothing changed)");
+    } else if (pi.wal_state == BBF_SQLITE_WAL_INVALID || pi.wal_state == BBF_SQLITE_WAL_AMBIGUOUS) {
+        rc = bbf_err(err, BBF_E_FORMAT, "storage", "packages.db-wal cannot be established read-only: refused (nothing changed)");
+    } else if (pi.main_state == BBF_SQLITE_MAIN_OK || pi.page1_from_wal) {
+        if (pi.user_version > PKGREG_LATEST) {
+            rc = bbf_err(err, BBF_E_INCOMPATIBLE, "storage", "packages.db schema %u is newer than this build (%d): refused, nothing changed", (unsigned)pi.user_version, PKGREG_LATEST);
+        } else if (pi.user_version == 0) {
+            for (i = 0; i + 12 <= n && !tables; i++) if (!memcmp(pg + i, "CREATE TABLE", 12)) tables = 1;
+            if (tables) rc = bbf_err(err, BBF_E_FORMAT, "storage", "packages.db is not a Blueberry package registry (tables without a registry schema version): refused, nothing changed");
+        }
+    }
+    bbf_free(pg);
+    return rc;
 }
 
 bbf_pkgreg *bbf_pkgreg_open(const char *packages_root, bbf_pkgreg_info *info, bbf_error *err) {
@@ -417,7 +445,8 @@ bbf_pkgreg *bbf_pkgreg_open(const char *packages_root, bbf_pkgreg_info *info, bb
     if (rc) { bbf_err(err, rc, "storage", "cannot create packages root"); bbf_free(r); return NULL; }
     rc = bb_stg_lock_named(packages_root, BB_STG_PKGREG_LOCK, 0, &r->lock);
     if (rc) { bbf_err(err, rc, "storage", rc == BBF_E_BUSY ? "packages.db is being restored" : "cannot lock packages.db"); bbf_free(r); return NULL; }
-    rc = peek_newer(r->path, err);   /* a newer schema: refused before WAL setup, integrity check or any write */
+    rc = pre_open_check(packages_root, r->path, err);   /* R4/R6: before any SQLite access */
+    /* (the former read-only SQLite peek_newer is subsumed by the byte-level check above: no connection at all) */
     if (!rc) rc = bb_stg_db_open(r->path, 1, PKGREG_BUSY_MS, &r->db, err);
     if (!rc) {   /* integrity first: a damaged registry is reported, never reset */
         sqlite3_stmt *st = bb_stg_prep(r->db, "PRAGMA quick_check", "");
@@ -679,6 +708,7 @@ int bb_stg_fence_probe(const char *package_id, const char *version, int *fenced,
         return bbf_err(err, BBF_E_UNAVAILABLE, "storage", "package registry database not found: fence state unknown, pin refused");
     rc = bb_stg_lock_named(root, BB_STG_PKGREG_LOCK, 0, &lk);   /* a restore in progress: unknown, fail closed */
     if (rc) return bbf_err(err, rc == BBF_E_BUSY ? BBF_E_BUSY : BBF_E_UNAVAILABLE, "storage", "package registry locked or unreadable: pin refused");
+    if (pre_open_check(root, path, NULL) != BBF_OK) { bb_stg_lock_release(&lk); return bbf_err(err, BBF_E_UNAVAILABLE, "storage", "package registry refused by its pre-open check: pin refused"); }
     rc = bb_stg_db_open(path, 0, PKGREG_BUSY_MS, &db, NULL);   /* a NEW connection: its first read is a NEW transaction */
     if (rc) { bb_stg_lock_release(&lk); return bbf_err(err, rc == BBF_E_BUSY ? BBF_E_BUSY : BBF_E_UNAVAILABLE, "storage", "package registry unreadable: pin refused"); }
     rc = bb_stg_exec(db, "BEGIN");   /* one snapshot for the fence and the epoch */
@@ -713,8 +743,7 @@ int bb_stg_member_probe(const char *package_id, const char *version, bb_stg_memb
         return bbf_err(err, BBF_E_UNAVAILABLE, "storage", "package registry database not found: installation unknown, pin refused");
     rc = bb_stg_lock_named(root, BB_STG_PKGREG_LOCK, 0, &lk);   /* a restore in progress: unknown, fail closed */
     if (rc) return bbf_err(err, rc == BBF_E_BUSY ? BBF_E_BUSY : BBF_E_UNAVAILABLE, "storage", "package registry locked or unreadable: pin refused");
-    rc = peek_newer(path, NULL);
-    if (rc) { bb_stg_lock_release(&lk); return bbf_err(err, BBF_E_UNAVAILABLE, "storage", "package registry schema is newer than this build: pin refused"); }
+    if (pre_open_check(root, path, NULL) != BBF_OK) { bb_stg_lock_release(&lk); return bbf_err(err, BBF_E_UNAVAILABLE, "storage", "package registry refused by its pre-open check: pin refused"); }
     rc = bb_stg_db_open(path, 0, PKGREG_BUSY_MS, &db, NULL);   /* a NEW connection: its first read is a NEW transaction */
     if (rc) { bb_stg_lock_release(&lk); return bbf_err(err, rc == BBF_E_BUSY ? BBF_E_BUSY : BBF_E_UNAVAILABLE, "storage", "package registry unreadable: pin refused"); }
     rc = bb_stg_exec(db, "BEGIN");   /* one snapshot for validity, membership, fence and epoch */

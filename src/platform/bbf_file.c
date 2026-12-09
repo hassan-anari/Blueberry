@@ -12,6 +12,7 @@
 #include "bbf/bbf_platform.h"
 #include "bbf_platform_internal.h"
 #include <errno.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #if defined(_WIN32)
@@ -339,7 +340,7 @@ int bbf_file_lock_acquire(const char *lock_path, int shared, bbf_file_lock **out
         OVERLAPPED ov;
         int rc;
         if (!w) { free(l); return bbf_err(err, BBF_E_ARG, "file", "bad lock path"); }
-        l->h = CreateFileW(w, GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL, OPEN_ALWAYS,
+        l->h = CreateFileW(w, GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL, OPEN_ALWAYS,   /* O4: no delete sharing */
                            FILE_ATTRIBUTE_NORMAL | FILE_FLAG_OPEN_REPARSE_POINT, NULL);
         free(w);
         if (l->h == INVALID_HANDLE_VALUE) {
@@ -385,4 +386,97 @@ void bbf_file_unlock(bbf_file_lock *l) {
     close(l->fd);
 #endif
     free(l);
+}
+
+/* ------------------------------------------------------------------ PH03 A03 R1: identity of an opened file */
+int bbf_file_identity(bbf_file *f, uint64_t *volume, uint64_t *file_id) {
+    if (volume) *volume = 0;
+    if (file_id) *file_id = 0;
+    if (!f) return BBF_E_ARG;
+#if defined(_WIN32)
+    {
+        BY_HANDLE_FILE_INFORMATION bi;
+        if (!GetFileInformationByHandle(f->h, &bi)) return BBF_E_IO;
+        if (volume) *volume = bi.dwVolumeSerialNumber;
+        if (file_id) *file_id = ((uint64_t)bi.nFileIndexHigh << 32) | bi.nFileIndexLow;
+    }
+#else
+    {
+        struct stat st;
+        if (fstat(f->fd, &st) != 0) return BBF_E_IO;
+        if (volume) *volume = (uint64_t)st.st_dev;
+        if (file_id) *file_id = (uint64_t)st.st_ino;
+    }
+#endif
+    return BBF_OK;
+}
+
+int bbf_file_rewind(bbf_file *f) {
+    if (!f) return BBF_E_ARG;
+#if defined(_WIN32)
+    {
+        LARGE_INTEGER z;
+        z.QuadPart = 0;
+        return SetFilePointerEx(f->h, z, NULL, FILE_BEGIN) ? BBF_OK : BBF_E_IO;
+    }
+#else
+    return lseek(f->fd, 0, SEEK_SET) == 0 ? BBF_OK : BBF_E_IO;
+#endif
+}
+
+/* the path a loader must use to load exactly this open file:
+ *   Windows: the canonical final path of the handle (every alias, junction and 8.3 name resolved by the OS; "\\?\" of a
+ *            drive path stripped). The handle's sharing (FILE_SHARE_READ only) forbids writing, deleting, renaming or
+ *            replacing the file - and renaming a directory above it - while it is held, so that path names this file.
+ *   Linux:   /proc/self/fd/<n>: the loader maps the held inode itself, whatever happens to the name.
+ *   other:   BBF_E_NOT_IMPLEMENTED (fail closed). */
+int bbf_file_load_path(bbf_file *f, char *out, size_t cap) {
+    if (!f || !out || cap < 32) return BBF_E_ARG;
+    out[0] = 0;
+#if defined(_WIN32)
+    {
+        wchar_t *p = final_path(f->h, FILE_NAME_NORMALIZED | VOLUME_NAME_DOS);
+        const wchar_t *q;
+        int n;
+        if (!p) return BBF_E_IO;
+        q = p;
+        if (!wcsncmp(p, L"\\\\?\\", 4) && p[5] == L':') q = p + 4;   /* \\?\C:\... -> C:\... (UNC refused at open) */
+        n = WideCharToMultiByte(CP_UTF8, 0, q, -1, out, (int)cap, NULL, NULL);
+        free(p);
+        if (n <= 0) { out[0] = 0; return BBF_E_ARG; }
+        return BBF_OK;
+    }
+#elif defined(__linux__)
+    {
+        struct stat a, b;
+        char p[64];
+        snprintf(p, sizeof p, "/proc/self/fd/%d", f->fd);
+        if (fstat(f->fd, &a) != 0 || stat(p, &b) != 0 || a.st_ino != b.st_ino || a.st_dev != b.st_dev) return BBF_E_NOT_IMPLEMENTED;
+        if (strlen(p) >= cap) return BBF_E_ARG;
+        memcpy(out, p, strlen(p) + 1);
+        return BBF_OK;
+    }
+#else
+    return BBF_E_NOT_IMPLEMENTED;
+#endif
+}
+
+/* identity of the file a path names now (opened read-only, never followed at its final component) */
+int bbf_path_identity(const char *path, uint64_t *volume, uint64_t *file_id) {
+    bbf_file *f = NULL;
+    bbf_error e;
+    int rc;
+#if defined(__linux__)
+    if (path && !strncmp(path, "/proc/self/fd/", 14)) {   /* the loader's own name for a held descriptor */
+        struct stat st;
+        if (stat(path, &st) != 0) return BBF_E_NOT_FOUND;
+        if (volume) *volume = (uint64_t)st.st_dev;
+        if (file_id) *file_id = (uint64_t)st.st_ino;
+        return BBF_OK;
+    }
+#endif
+    if ((rc = bbf_file_open(path, BBF_FILE_READ, 0, &f, &e)) != BBF_OK) return rc;
+    rc = bbf_file_identity(f, volume, file_id);
+    bbf_file_close(f);
+    return rc;
 }

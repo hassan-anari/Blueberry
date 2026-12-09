@@ -95,6 +95,12 @@ bbf_pkgmgr *bbf_pkg_open(const bbf_pkg_config *cfg, bbf_error *err) {
         bbf_err(err, BBF_E_ARG, "pkg", "root path too long");
         return NULL;
     }
+    /* PH03 A03 R4/R6: refuse a blocking registry (foreign/newer/corrupt/incomplete/unknown, orphan companions, an
+     * unfinished set-aside) BEFORE anything is created, locked or opened through SQLite: it stays byte-identical */
+    if (bbf_exists(cfg->packages_root) && pkg_diag_open_gate(cfg->packages_root, err)) {
+        if (err && err->code != BBF_E_BUSY) pkg_diag_annotate(cfg->packages_root, err);
+        return NULL;
+    }
     pkg_owner_init();
     pm = (bbf_pkgmgr *)bbf_alloc(sizeof *pm);
     if (!pm) { bbf_err(err, BBF_E_INTERNAL, "pkg", "out of memory"); return NULL; }
@@ -124,6 +130,13 @@ bbf_pkgmgr *bbf_pkg_open(const bbf_pkg_config *cfg, bbf_error *err) {
         bbf_path_join(lp, sizeof lp, pm->root, PKG_ROOT_LOCK_NAME);
         if (bbf_file_lock_acquire(lp, 1, &pm->root_lock, &le) != BBF_OK) {
             bbf_err(err, le.code == BBF_E_BUSY ? BBF_E_BUSY : le.code, "pkg", "package registry is held exclusively (a recovery or restore is in progress): %s", le.message);
+            bbf_free(pm);
+            return NULL;
+        }
+        /* authoritative re-check under the shared lock (a set-aside holds it exclusively, so none can run now) */
+        if (pkg_diag_open_gate(pm->root, err)) {
+            pkg_diag_annotate(pm->root, err);
+            bbf_file_unlock(pm->root_lock);
             bbf_free(pm);
             return NULL;
         }

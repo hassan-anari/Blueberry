@@ -693,6 +693,47 @@ int bbf_rename(const char *src, const char *dst) {
 #endif
 }
 
+/* v1.4 additive (PH03 A03 R4): rename that never replaces an existing destination (BBF_E_CONFLICT), durable on Windows
+ * (MOVEFILE_WRITE_THROUGH); POSIX: link + unlink (EEXIST -> CONFLICT), parent directories fsync'd */
+int bbf_rename_noreplace(const char *src, const char *dst) {
+    if (!src || !dst) return BBF_E_ARG;
+#if defined(_WIN32)
+    {
+        wchar_t *a = wide(src), *b = wide(dst);
+        int r;
+        if (!a || !b) { free(a); free(b); return BBF_E_FORMAT; }
+        if (MoveFileExW(a, b, MOVEFILE_WRITE_THROUGH)) r = BBF_OK;
+        else { DWORD e = GetLastError(); r = (e == ERROR_ALREADY_EXISTS || e == ERROR_FILE_EXISTS) ? BBF_E_CONFLICT : map_win_err(e); }
+        free(a); free(b);
+        return r;
+    }
+#else
+    {
+        int r;
+        if (link(src, dst) != 0) return errno == EEXIST ? BBF_E_CONFLICT : map_errno(errno);
+        r = unlink(src) == 0 ? BBF_OK : map_errno(errno);
+        {
+            char d[4096];
+            const char *ps[2];
+            int i;
+            ps[0] = src; ps[1] = dst;
+            for (i = 0; i < 2; i++) {
+                const char *sl = strrchr(ps[i], '/');
+                size_t n = sl ? (size_t)(sl - ps[i]) : 0;
+                if (!n || n >= sizeof d) continue;
+                memcpy(d, ps[i], n);
+                d[n] = 0;
+                {
+                    int fd = open(d, O_RDONLY);
+                    if (fd >= 0) { fsync(fd); close(fd); }
+                }
+            }
+        }
+        return r;
+    }
+#endif
+}
+
 /* recursive delete that never follows symlinks / junctions / reparse points (removes the link itself) */
 int bbf_rmtree(const char *path) {
     if (!path || !*path) return BBF_E_ARG;

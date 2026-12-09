@@ -32,9 +32,10 @@
 #define DIAG_PAGE_MAX 65536u
 #define PKGREG_KNOWN_LATEST 3   /* storage's PKGREG_LATEST in this tree (bb_stg_pkgreg.c); newer = newer build */
 
-enum { C_FRESH, C_CURRENT, C_OLDER, C_STALE, C_INCOMPLETE, C_UNKNOWN, C_CORRUPT, C_FOREIGN, C_NEWER, C_COUNT };
+enum { C_FRESH, C_CURRENT, C_OLDER, C_STALE, C_INCOMPLETE, C_UNKNOWN, C_CORRUPT, C_FOREIGN, C_NEWER, C_INTERRUPTED, C_COUNT };
 static const char *const CLASS_NAME[C_COUNT] = { "fresh", "current", "older_supported", "stale_binding", "incomplete",
-                                                 "unknown", "corrupt", "foreign_prototype", "newer_unsupported" };
+                                                 "unknown", "corrupt", "foreign_prototype", "newer_unsupported",
+                                                 "interrupted_recovery" };
 /* severity order (index into the enum is NOT the severity): blocking classes outrank informational ones */
 static int severity(int c) {
     switch (c) {
@@ -47,12 +48,14 @@ static int severity(int c) {
     case C_CORRUPT: return 8;
     case C_FOREIGN: return 8;
     case C_NEWER: return 9;
+    case C_INTERRUPTED: return 10;   /* PH03 A03 R4: an unfinished set-aside outranks everything */
     default: return 7;
     }
 }
 const char *pkg_diag_class_name(int c) { return c >= 0 && c < C_COUNT ? CLASS_NAME[c] : "unknown"; }
 
-typedef struct diag { cJSON *findings; int cls; int blocking; } diag;
+typedef struct diag { cJSON *findings; int cls; int blocking; cJSON *recovery; } diag;
+static void diag_interrupted(diag *d, const char *root);   /* PH03 A03 R4 */
 
 static void finding(diag *d, const char *artifact, int cls, int blocking, const char *detail, const char *path) {
     cJSON *f = cJSON_CreateObject();
@@ -71,23 +74,6 @@ static void finding(diag *d, const char *artifact, int cls, int blocking, const 
     else if (!d->blocking && severity(cls) > severity(d->cls)) d->cls = cls;
 }
 
-/* first bytes of a file (bounded, read-only, final component never followed); *n = bytes read; BBF_E_NOT_FOUND */
-static int head_bytes(const char *path, unsigned char *buf, size_t cap, size_t *n, uint64_t *size) {
-    bbf_file *f = NULL;
-    bbf_error e;
-    size_t got = 0, total = 0;
-    int rc;
-    *n = 0;
-    if (size) *size = 0;
-    if (!bbf_exists(path)) return BBF_E_NOT_FOUND;
-    if ((rc = bbf_file_open(path, BBF_FILE_READ, 0, &f, &e)) != BBF_OK) return rc;
-    if (size) bbf_file_size(f, size);
-    while (total < cap && (rc = bbf_file_read(f, buf + total, cap - total, &got, &e)) == BBF_OK && got) total += got;
-    bbf_file_close(f);
-    *n = total;
-    return rc == BBF_OK ? BBF_OK : rc;
-}
-
 static int has_text(const unsigned char *b, size_t n, const char *s) {
     size_t i, k = strlen(s);
     if (k > n) return 0;
@@ -95,69 +81,93 @@ static int has_text(const unsigned char *b, size_t n, const char *s) {
     return 0;
 }
 
-static void diag_db_page(diag *d, const char *p, const char *w, int wal, int rc, unsigned char *page, size_t n, uint64_t size);
+/* PH03 A03 R5: WAL-aware, SQLite-free classification of packages.db and its companions (bbf_sqlite_peek replays the
+ * WAL like SQLite's recovery; nothing is opened through SQLite, written, locked or created). Rules:
+ *   - -wal / -shm / -journal without packages.db                      -> incomplete (blocking; never adopted or deleted)
+ *   - non-empty -journal beside packages.db (a hot rollback journal)  -> incomplete (blocking: an open would roll back)
+ *   - -wal with an invalid header, or not inspectable (size, page size mismatch, committed page 1 not a header)
+ *                                                                      -> incomplete / unknown (blocking)
+ *   - otherwise the effective page 1 (newest COMMITTED copy in the WAL, else the main file's) is classified. */
 static void diag_db(diag *d, const char *root) {
-    char p[PKG_PATH_MAX], w[PKG_PATH_MAX + 8];
+    char p[PKG_PATH_MAX], w[PKG_PATH_MAX + 16], msg[400];
     unsigned char *page = (unsigned char *)bbf_alloc(DIAG_PAGE_MAX);
     size_t n = 0;
-    uint64_t size = 0;
-    int rc, wal;
+    bbf_sqlite_peek_info pi;
+    bbf_error e;
+    uint32_t uv;
+    const char *src;
     bbf_path_join(p, sizeof p, root, "packages.db");
     snprintf(w, sizeof w, "%s-wal", p);
-    wal = bbf_exists(w);
     if (!page) { finding(d, "packages.db", C_UNKNOWN, 1, "out of memory", NULL); return; }
-    rc = head_bytes(p, page, DIAG_PAGE_MAX, &n, &size);
-    diag_db_page(d, p, w, wal, rc, page, n, size);
-    bbf_free(page);
-}
-
-static void diag_db_page(diag *d, const char *p, const char *w, int wal, int rc, unsigned char *page, size_t n, uint64_t size) {
-    char msg[400];
-    uint32_t uv, psz;
-    if (rc == BBF_E_NOT_FOUND) {
-        if (wal) finding(d, "packages.db", C_INCOMPLETE, 1, "packages.db-wal exists without packages.db (incomplete copy or interrupted move)", w);
-        return;
+    if (bbf_sqlite_peek(p, page, DIAG_PAGE_MAX, &n, &pi, &e) != BBF_OK) {
+        snprintf(msg, sizeof msg, "registry files cannot be read (%s)", bbf_status_name(e.code));
+        finding(d, "packages.db", C_UNKNOWN, 1, msg, NULL);
+        goto out;
     }
-    if (rc != BBF_OK) { snprintf(msg, sizeof msg, "packages.db cannot be read (%s)", bbf_status_name(rc)); finding(d, "packages.db", C_UNKNOWN, 1, msg, NULL); return; }
-    if (size == 0) { finding(d, "packages.db", C_FRESH, 0, "empty file: storage initialises it as a new registry", p); return; }
-    if (n < 100 || memcmp(page, "SQLite format 3", 16)) {
-        finding(d, "packages.db", C_CORRUPT, 1, n < 100 ? "shorter than an SQLite header (truncated)" : "not an SQLite database (header magic missing)", p);
-        return;
+    if (pi.main_state == BBF_SQLITE_MAIN_ABSENT) {
+        if (pi.wal_bytes >= 0 || pi.shm_bytes >= 0 || pi.journal_bytes >= 0)
+            finding(d, pi.wal_bytes >= 0 ? "packages.db-wal" : pi.shm_bytes >= 0 ? "packages.db-shm" : "packages.db-journal", C_INCOMPLETE, 1,
+                    "registry companion file(s) exist without packages.db (interrupted copy, move or set-aside): never adopted, reset or deleted",
+                    pi.wal_bytes >= 0 ? w : NULL);
+        goto out;
     }
-    psz = ((uint32_t)page[16] << 8) | page[17];
-    if (psz == 1) psz = 65536;
-    uv = ((uint32_t)page[60] << 24) | ((uint32_t)page[61] << 16) | ((uint32_t)page[62] << 8) | page[63];
-    if (psz < 512 || (psz & (psz - 1))) { finding(d, "packages.db", C_CORRUPT, 1, "SQLite header has an invalid page size", p); return; }
-    if (size % psz) { finding(d, "packages.db", C_INCOMPLETE, 1, "file size is not a whole number of pages (truncated copy)", p); return; }
-    if (n > psz) n = psz;   /* schema text of a small schema lives on page 1 */
+    if (pi.journal_bytes > 0) {
+        finding(d, "packages.db-journal", C_INCOMPLETE, 1, "a hot rollback journal exists beside packages.db: an SQLite open would roll it back (refused untouched)", NULL);
+        goto out;
+    }
+    if (pi.main_state == BBF_SQLITE_MAIN_NOT_SQLITE) {
+        finding(d, "packages.db", C_CORRUPT, 1, pi.db_bytes < 100 ? "shorter than an SQLite header (truncated)" : "not an SQLite database (header magic missing)", p);
+        goto out;
+    }
+    if (pi.main_state == BBF_SQLITE_MAIN_BAD_HEADER) { finding(d, "packages.db", C_CORRUPT, 1, "SQLite header has an invalid page size", p); goto out; }
+    if (pi.main_state == BBF_SQLITE_MAIN_TRUNCATED) { finding(d, "packages.db", C_INCOMPLETE, 1, "file size is not a whole number of pages (truncated copy)", p); goto out; }
+    if (pi.wal_state == BBF_SQLITE_WAL_INVALID) {
+        finding(d, "packages.db-wal", C_INCOMPLETE, 1, "packages.db-wal has an invalid header: its state cannot be established read-only (refused untouched)", w);
+        goto out;
+    }
+    if (pi.wal_state == BBF_SQLITE_WAL_AMBIGUOUS) {
+        finding(d, "packages.db-wal", C_UNKNOWN, 1, "packages.db-wal cannot be inspected reliably (size, page size or committed page 1): refused untouched", w);
+        goto out;
+    }
+    if (pi.main_state == BBF_SQLITE_MAIN_EMPTY && !pi.page1_from_wal) {
+        finding(d, "packages.db", C_FRESH, 0, "empty file: storage initialises it as a new registry", p);
+        goto out;
+    }
+    uv = pi.user_version;
+    src = pi.page1_from_wal ? " (committed state in packages.db-wal)" : "";
+    if (n > pi.page_size) n = pi.page_size;
     if (uv > PKGREG_KNOWN_LATEST) {
-        snprintf(msg, sizeof msg, "package registry schema %u is newer than this build (%d): refused untouched; run the newer build", (unsigned)uv, PKGREG_KNOWN_LATEST);
+        snprintf(msg, sizeof msg, "package registry schema %u is newer than this build (%d)%s: refused untouched; run the newer build", (unsigned)uv, PKGREG_KNOWN_LATEST, src);
         finding(d, "packages.db", C_NEWER, 1, msg, p);
-        return;
+        goto out;
     }
     if (uv == 0) {
         int foreign = has_text(page, n, "CREATE TABLE");
         /* Phase 01R-E unified foundation prototype (spikes/unified_foundation/src/core/bbf_pkg.c @ 841f03f / PR #9
-         * e078bf7): same data root layout (<LOCALAPPDATA>\Blueberry\packages\packages.db), its own SQLite schema
-         * meta/installed/active/pins/txlog, user_version never set */
+         * e078bf7): same data root layout, its own schema meta/installed/active/pins/txlog, user_version never set */
         if (has_text(page, n, "installed(id TEXT, version TEXT, class TEXT") && has_text(page, n, "txlog(")) {
-            finding(d, "packages.db", C_FOREIGN, 1, "created by the Phase 01 unified-foundation prototype (tables meta/installed/active/pins/txlog, "
-                    "no registry schema): never a Phase 02+ registry, not migratable; left untouched", p);
+            snprintf(msg, sizeof msg, "created by the Phase 01 unified-foundation prototype (tables meta/installed/active/pins/txlog, "
+                     "no registry schema)%s: never a Phase 02+ registry, not migratable; left untouched", src);
+            finding(d, "packages.db", C_FOREIGN, 1, msg, p);
         } else if (foreign) {
-            finding(d, "packages.db", C_UNKNOWN, 1, "SQLite database without a registry schema version but with tables: not a Blueberry package registry", p);
+            snprintf(msg, sizeof msg, "SQLite database without a registry schema version but with tables%s: not a Blueberry package registry", src);
+            finding(d, "packages.db", C_UNKNOWN, 1, msg, p);
         } else {
-            finding(d, "packages.db", C_FRESH, 0, wal ? "no schema yet (packages.db-wal present: header may lag the log)" : "no schema yet: initialised as a new registry", p);
+            finding(d, "packages.db", C_FRESH, 0, pi.wal_state == BBF_SQLITE_WAL_COMMITTED ? "no schema yet (committed WAL state inspected)" : "no schema yet: initialised as a new registry", p);
         }
-        return;
+        goto out;
     }
-    if (!has_text(page, n, "pkgreg_meta") && !wal) {
-        finding(d, "packages.db", C_UNKNOWN, 1, "registry schema version set but the registry tables are missing", p);
-        return;
+    if (!has_text(page, n, "pkgreg_meta")) {
+        snprintf(msg, sizeof msg, "registry schema version set but the registry tables are missing%s", src);
+        finding(d, "packages.db", C_UNKNOWN, 1, msg, p);
+        goto out;
     }
-    snprintf(msg, sizeof msg, uv < PKGREG_KNOWN_LATEST ? "registry schema %u: migrated by storage after a verified backup (supported)"
-                                                       : "registry schema %u (current)%s", (unsigned)uv, "");
-    if (wal && uv == PKGREG_KNOWN_LATEST) bbf_strlcpy(msg + strlen(msg), "; packages.db-wal present (normal after a crash)", sizeof msg - strlen(msg));
+    snprintf(msg, sizeof msg, uv < PKGREG_KNOWN_LATEST ? "registry schema %u%s: migrated by storage after a verified backup (supported)"
+                                                       : "registry schema %u (current)%s", (unsigned)uv, src);
+    if (pi.wal_bytes > 0 && uv == PKGREG_KNOWN_LATEST) bbf_strlcpy(msg + strlen(msg), "; packages.db-wal present (normal after a crash)", sizeof msg - strlen(msg));
     finding(d, "packages.db", uv < PKGREG_KNOWN_LATEST ? C_OLDER : C_CURRENT, 0, msg, p);
+out:
+    bbf_free(page);
 }
 
 /* 1 when needle occurs in the file (bounded streaming scan, read-only); 0 otherwise */
@@ -260,6 +270,7 @@ static const char *advice(int cls) {
     case C_FOREIGN: return "pre-release prototype data with no compatibility promise: keep it, or set it aside (renamed into packages\\recovered\\, never deleted) and start an empty registry";
     case C_CORRUPT: return "restore packages.db from a backup if one exists; otherwise set the damaged files aside (renamed, never deleted) and start an empty registry";
     case C_INCOMPLETE: return "restore the missing file(s) of an interrupted copy/move; otherwise set the incomplete files aside manually with the application closed";
+    case C_INTERRUPTED: return "a registry set-aside was interrupted: complete it or roll it back (explicit confirmation; nothing is deleted)";
     case C_STALE: return "close every Blueberry window and start once more; if it persists, send the owner diagnostic report (docs/development/phase03/agents/D-PACKAGES/N13_RECOVERY.md)";
     default: return "send the owner diagnostic report (N13_RECOVERY.md); nothing was changed";
     }
@@ -280,12 +291,13 @@ int pkg_diag_classify(const char *packages_root, const char *app_root, cJSON **o
     have_db = bbf_exists(p);
     if (!bbf_exists(packages_root)) finding(&d, "packages_root", C_FRESH, 0, "package root does not exist yet", NULL);
     else {
+        diag_interrupted(&d, packages_root);
         diag_db(&d, packages_root);
         diag_legacy(&d, packages_root, have_db);
     }
     diag_update(&d, app_root, packages_root);
     if (cls) *cls = d.cls;
-    if (!out_json) { cJSON_Delete(d.findings); return BBF_OK; }
+    if (!out_json) { cJSON_Delete(d.findings); cJSON_Delete(d.recovery); return BBF_OK; }
     o = cJSON_CreateObject();
     cJSON_AddStringToObject(o, "schema", "blueberry.pkg_diagnosis.v1");
     cJSON_AddStringToObject(o, "classification", pkg_diag_class_name(d.cls));
@@ -297,6 +309,7 @@ int pkg_diag_classify(const char *packages_root, const char *app_root, cJSON **o
         if (pkg_diag_confirmation(packages_root, d.cls, tok, sizeof tok) == BBF_OK) cJSON_AddStringToObject(o, "confirmation", tok);
     }
     cJSON_AddStringToObject(o, "registry_backend", pkg_reg_backend_name());
+    if (d.recovery) cJSON_AddItemToObject(o, "recovery", d.recovery);   /* interrupted set-aside: state + resume token */
     cJSON_AddItemToObject(o, "findings", d.findings);
     *out_json = o;
     return BBF_OK;
@@ -351,16 +364,87 @@ char *bbf_pkg__diagnose_json(const char *packages_root, const char *app_root, bb
     }
 }
 
+/* ================================================================== set-aside transaction (PH03 A03 R4)
+ * Durable, recoverable, rename-only. Under <packages_root>/packages.lock held EXCLUSIVELY (every package manager and
+ * storage registry handle in any process holds it shared):
+ *   1. the recovery folder recovered/<ms>-<class>/ is created with RECOVERY.json (record) and SET_ASIDE.json (journal:
+ *      every file's name, size and SHA-256, the order, state "prepared");
+ *   2. the root marker set-aside.pending.json (atomic, flushed) names that folder: from here on every open (package
+ *      manager and storage) refuses the root, so no registry can be created over an unfinished recovery;
+ *   3. each file is re-hashed (must equal the journal) and renamed WITHOUT replacing, companions first and packages.db
+ *      LAST; the journal records progress after each rename;
+ *   4. journal + record state "complete", then the marker is removed (the commit point of the whole transaction).
+ * A failure in 3 renames every moved file back and records "rolled_back" (O1). A crash anywhere leaves either no
+ * marker (nothing moved, or everything finished) or a marker whose per-file state is derived from the file system
+ * (source/destination presence + SHA-256 against the journal), which the diagnosis reports as interrupted_recovery with
+ * a token bound to that exact state; bbf_pkg_set_aside_resume completes or rolls back explicitly. Ambiguous (a file in
+ * both places), missing or altered files, or a damaged marker/journal are refused: never guessed, never deleted.
+ * Crash points (BBF_CRASH_AT): pkg.setaside.{prepared,marked,moved.N,journal.N,completed,unmarked},
+ * pkg.resume.{moved.N,journal.N,completed,unmarked}. */
+#define SA_MARKER "set-aside.pending.json"
+#define SA_JOURNAL "SET_ASIDE.json"
+#define SA_RECORD "RECOVERY.json"
+#define SA_MAXF 6
+/* move order: companions first, the main database last */
+static const char *const SA_ORDER[SA_MAXF] = { "packages.db-journal", "packages.db-shm", "packages.db-wal", "journal.json", "registry.json", "packages.db" };
+static const char *const SET_ASIDE_CANDIDATES[] = { "packages.db", "packages.db-wal", "packages.db-shm", "packages.db-journal",
+                                                    "registry.json", "journal.json" };
+
 #if defined(BBF_PKG_TEST_TRUST)
 static int g_fail_move_at = -1;   /* test hook: fail the n-th rename of a set-aside (rollback coverage) */
 void bbf_pkg__test_fail_set_aside_move(int n) { g_fail_move_at = n; }
 #endif
 
-static const char *const SET_ASIDE_CANDIDATES[] = { "packages.db", "packages.db-wal", "packages.db-shm", "packages.db-journal",
-                                                    "registry.json", "journal.json" };
+static void sa_crash(const char *what, int i) {
+    char pt[64];
+    if (i >= 0) snprintf(pt, sizeof pt, "%s.%d", what, i);
+    else bbf_strlcpy(pt, what, sizeof pt);
+    bbf_crash_point(pt);
+}
 
-/* CR-D1: "<class>:<sha256>" over the class and, for every file a set-aside could move, its presence, size and SHA-256.
- * Any change to those files (or a different classification) yields a different token: a stale confirmation is refused. */
+static int sa_name_allowed(const char *n) {
+    int i;
+    for (i = 0; i < SA_MAXF; i++) if (!strcmp(n, SA_ORDER[i])) return 1;
+    return 0;
+}
+static int sa_order_index(const char *n) {
+    int i;
+    for (i = 0; i < SA_MAXF; i++) if (!strcmp(n, SA_ORDER[i])) return i;
+    return -1;
+}
+static int sa_tag_valid(const char *t) {   /* <digits>-<class>[-<digits>] */
+    const char *p = t;
+    if (!t || !*t || strlen(t) > 80) return 0;
+    while (*p >= '0' && *p <= '9') p++;
+    if (p == t || *p != '-') return 0;
+    for (p++; *p; p++) if (!((*p >= 'a' && *p <= 'z') || *p == '_' || *p == '-' || (*p >= '0' && *p <= '9'))) return 0;
+    return 1;
+}
+
+static int sa_write_json(const char *path, cJSON *j) {
+    char *s = cJSON_Print(j);
+    int rc;
+    if (!s) return BBF_E_INTERNAL;
+    rc = bbf_write_file_atomic(path, s, strlen(s));
+    cJSON_free(s);
+    return rc;
+}
+static cJSON *sa_read_json(const char *path, char **raw) {
+    char *t = NULL;
+    size_t n = 0;
+    cJSON *j;
+    if (raw) *raw = NULL;
+    if (!bbf_exists(path) || bbf_read_file(path, &t, &n) != BBF_OK || n == 0 || n > 262144) { bbf_free(t); return NULL; }
+    j = cJSON_ParseWithLength(t, n);
+    if (raw && j) *raw = t; else bbf_free(t);
+    return j;
+}
+static void sa_set_state(cJSON *j, const char *state) {
+    cJSON_DeleteItemFromObjectCaseSensitive(j, "state");
+    cJSON_AddStringToObject(j, "state", state);
+}
+
+/* CR-D1: "<class>:<sha256>" over the class and, for every file a set-aside could move, its presence, size and SHA-256. */
 int pkg_diag_confirmation(const char *packages_root, int cls, char *out, size_t cap) {
     bbf_sha256_ctx c;
     uint8_t dg[32];
@@ -376,7 +460,7 @@ int pkg_diag_confirmation(const char *packages_root, int cls, char *out, size_t 
         int ex;
         bbf_path_join(p, sizeof p, packages_root, SET_ASIDE_CANDIDATES[i]);
         ex = bbf_exists(p);
-        if (ex && bbf_sha256_file(p, h, &n) != BBF_OK) return BBF_E_IO;   /* unreadable: no confirmation is possible */
+        if (ex && bbf_sha256_file(p, h, &n) != BBF_OK) return BBF_E_IO;
         snprintf(line, sizeof line, "%s %d %llu %s\n", SET_ASIDE_CANDIDATES[i], ex ? 1 : 0, (unsigned long long)n, h);
         bbf_sha256_update(&c, line, strlen(line));
     }
@@ -386,66 +470,282 @@ int pkg_diag_confirmation(const char *packages_root, int cls, char *out, size_t 
     return BBF_OK;
 }
 
-static int set_aside_locked(const char *packages_root, const char *confirm_class, const char *confirm_token, char **report_json, bbf_error *err);
+/* ------------------------------------------------------------------ interrupted state (derived, never guessed) */
+typedef struct sa_file { char name[32]; uint64_t bytes; char sha[65]; int src, dst; } sa_file;
+typedef struct sa_state {
+    char dir[PKG_PATH_MAX], tag[96], cls[48], token[160];
+    sa_file f[SA_MAXF];
+    int n, moved, pending, consistent;
+    char why[200];
+    cJSON *journal;      /* owned */
+} sa_state;
 
-/* exclusive registry lock (this and every other process), then the set-aside. No exclusivity -> BUSY, nothing moved. */
-static int set_aside(const char *packages_root, const char *confirm_class, const char *confirm_token, char **report_json, bbf_error *err) {
-    char lp[PKG_PATH_MAX];
-    bbf_file_lock *lk = NULL;
-    bbf_error le;
+/* reads marker + journal and derives every file's state; consistent only when each file is in exactly one place with
+ * the journal's size and SHA-256. Token over marker bytes, journal identity and that per-file state. */
+static int sa_load(const char *root, sa_state *st) {
+    char mp[PKG_PATH_MAX], jp[PKG_PATH_MAX + 32], rec[PKG_PATH_MAX], *mraw = NULL, *jraw = NULL;
+    cJSON *m, *x;
+    const cJSON *v;
+    bbf_sha256_ctx c;
+    uint8_t dg[32];
+    char hex[65], line[300];
+    int i;
+    memset(st, 0, sizeof *st);
+    bbf_path_join(mp, sizeof mp, root, SA_MARKER);
+    if (!bbf_exists(mp)) return BBF_E_NOT_FOUND;
+    m = sa_read_json(mp, &mraw);
+    v = m ? cJSON_GetObjectItemCaseSensitive(m, "dir") : NULL;
+    if (!m || !cJSON_IsString(v) || !sa_tag_valid(v->valuestring) ||
+        !cJSON_IsString(cJSON_GetObjectItemCaseSensitive(m, "schema")) ||
+        strcmp(cJSON_GetObjectItemCaseSensitive(m, "schema")->valuestring, "blueberry.pkg_set_aside_pending.v1")) {
+        snprintf(st->why, sizeof st->why, "the pending-recovery marker is damaged or not recognised");
+        cJSON_Delete(m); bbf_free(mraw);
+        return BBF_OK;
+    }
+    bbf_strlcpy(st->tag, v->valuestring, sizeof st->tag);
+    bbf_path_join(rec, sizeof rec, root, "recovered");
+    bbf_path_join(st->dir, sizeof st->dir, rec, st->tag);
+    snprintf(jp, sizeof jp, "%s/%s", st->dir, SA_JOURNAL);
+    st->journal = sa_read_json(jp, &jraw);
+    if (!st->journal || !cJSON_IsString(cJSON_GetObjectItemCaseSensitive(st->journal, "schema")) ||
+        strcmp(cJSON_GetObjectItemCaseSensitive(st->journal, "schema")->valuestring, "blueberry.pkg_set_aside_journal.v1") ||
+        !cJSON_IsString(cJSON_GetObjectItemCaseSensitive(st->journal, "dir")) ||
+        strcmp(cJSON_GetObjectItemCaseSensitive(st->journal, "dir")->valuestring, st->tag)) {
+        snprintf(st->why, sizeof st->why, "the recovery journal of %s is missing, damaged or belongs to another recovery", st->tag);
+        goto fin;
+    }
+    v = cJSON_GetObjectItemCaseSensitive(st->journal, "classification");
+    bbf_strlcpy(st->cls, cJSON_IsString(v) ? v->valuestring : "", sizeof st->cls);
+    cJSON_ArrayForEach(x, cJSON_GetObjectItemCaseSensitive(st->journal, "files")) {
+        const cJSON *nm = cJSON_GetObjectItemCaseSensitive(x, "name"), *b = cJSON_GetObjectItemCaseSensitive(x, "bytes"),
+                    *h = cJSON_GetObjectItemCaseSensitive(x, "sha256");
+        char sp[PKG_PATH_MAX], dp[PKG_PATH_MAX + 32], hh[65];
+        uint64_t nb = 0;
+        sa_file *f;
+        if (st->n >= SA_MAXF || !cJSON_IsString(nm) || !sa_name_allowed(nm->valuestring) || !cJSON_IsNumber(b) || !cJSON_IsString(h) ||
+            strlen(h->valuestring) != 64) { snprintf(st->why, sizeof st->why, "the recovery journal lists an invalid file"); goto fin; }
+        for (i = 0; i < st->n; i++) if (!strcmp(st->f[i].name, nm->valuestring)) { snprintf(st->why, sizeof st->why, "the recovery journal lists a file twice"); goto fin; }
+        f = &st->f[st->n++];
+        bbf_strlcpy(f->name, nm->valuestring, sizeof f->name);
+        f->bytes = (uint64_t)b->valuedouble;
+        bbf_strlcpy(f->sha, h->valuestring, sizeof f->sha);
+        bbf_path_join(sp, sizeof sp, root, f->name);
+        snprintf(dp, sizeof dp, "%s/%s", st->dir, f->name);
+        f->src = bbf_exists(sp);
+        f->dst = bbf_exists(dp);
+        if (f->src && f->dst) { snprintf(st->why, sizeof st->why, "%s exists both in the package root and in the recovery folder (ambiguous)", f->name); goto fin; }
+        if (!f->src && !f->dst) { snprintf(st->why, sizeof st->why, "%s is missing from both the package root and the recovery folder", f->name); goto fin; }
+        if (bbf_sha256_file(f->src ? sp : dp, hh, &nb) != BBF_OK || nb != f->bytes || strcmp(hh, f->sha)) {
+            snprintf(st->why, sizeof st->why, "%s does not match the recorded size/SHA-256 (altered after the recovery started)", f->name);
+            goto fin;
+        }
+        if (f->dst) st->moved++; else st->pending++;
+    }
+    if (!st->n) { snprintf(st->why, sizeof st->why, "the recovery journal lists no file"); goto fin; }
+    st->consistent = 1;
+    bbf_sha256_init(&c);
+    bbf_sha256_update(&c, "blueberry.pkg_set_aside_resume.v1\n", 34);
+    bbf_sha256_update(&c, mraw, strlen(mraw));
+    bbf_sha256_update(&c, "\n", 1);
+    bbf_sha256_update(&c, st->tag, strlen(st->tag));
+    for (i = 0; i < st->n; i++) {
+        snprintf(line, sizeof line, "\n%s %d %d %llu %s", st->f[i].name, st->f[i].src, st->f[i].dst, (unsigned long long)st->f[i].bytes, st->f[i].sha);
+        bbf_sha256_update(&c, line, strlen(line));
+    }
+    bbf_sha256_final(&c, dg);
+    bbf_hex_encode(dg, 32, hex);
+    snprintf(st->token, sizeof st->token, "interrupted_recovery:%s", hex);
+fin:
+    cJSON_Delete(m);
+    bbf_free(mraw);
+    bbf_free(jraw);
+    return BBF_OK;
+}
+
+static void diag_interrupted(diag *d, const char *root) {
+    sa_state st;
+    char msg[400];
+    if (sa_load(root, &st) == BBF_E_NOT_FOUND) return;
+    if (st.consistent)
+        snprintf(msg, sizeof msg, "set-aside into recovered/%s was interrupted: %d file(s) moved, %d still in place (state consistent: "
+                 "explicit completion or rollback available)", st.tag, st.moved, st.pending);
+    else
+        snprintf(msg, sizeof msg, "an interrupted set-aside cannot be resumed automatically: %s (nothing will be changed; restore manually)", st.why);
+    finding(d, SA_MARKER, C_INTERRUPTED, 1, msg, NULL);
+    d->recovery = cJSON_CreateObject();
+    cJSON_AddStringToObject(d->recovery, "dir", st.tag);
+    cJSON_AddStringToObject(d->recovery, "classification", st.cls);
+    cJSON_AddNumberToObject(d->recovery, "moved", st.moved);
+    cJSON_AddNumberToObject(d->recovery, "pending", st.pending);
+    cJSON_AddBoolToObject(d->recovery, "resume_allowed", st.consistent);
+    if (st.consistent) cJSON_AddStringToObject(d->recovery, "confirmation", st.token);
+    else cJSON_AddStringToObject(d->recovery, "reason", st.why);
+    cJSON_Delete(st.journal);
+}
+
+/* journal progress (best effort: the file system is the truth; the journal is the identity record) */
+static void sa_journal_progress(sa_state *st, const char *state, int crash_i, const char *crash_name) {
+    char jp[PKG_PATH_MAX + 32];
+    cJSON *mv;
+    int i;
+    if (!st->journal) return;
+    sa_set_state(st->journal, state);
+    cJSON_DeleteItemFromObjectCaseSensitive(st->journal, "moved");
+    mv = cJSON_AddArrayToObject(st->journal, "moved");
+    for (i = 0; i < st->n; i++) if (st->f[i].dst) cJSON_AddItemToArray(mv, cJSON_CreateString(st->f[i].name));
+    snprintf(jp, sizeof jp, "%s/%s", st->dir, SA_JOURNAL);
+    sa_write_json(jp, st->journal);
+    if (crash_name) sa_crash(crash_name, crash_i);
+}
+
+/* RECOVERY.json outcome (O1: a rollback is recorded as such, never left listing files as moved) */
+static void sa_record_outcome(const char *dir, const char *state, const char *detail) {
+    char rp[PKG_PATH_MAX + 32];
+    cJSON *r;
+    snprintf(rp, sizeof rp, "%s/%s", dir, SA_RECORD);
+    r = sa_read_json(rp, NULL);
+    if (!r) return;
+    sa_set_state(r, state);
+    cJSON_DeleteItemFromObjectCaseSensitive(r, "outcome_detail");
+    cJSON_AddStringToObject(r, "outcome_detail", detail ? detail : "");
+    cJSON_DeleteItemFromObjectCaseSensitive(r, "outcome_ms");
+    cJSON_AddNumberToObject(r, "outcome_ms", (double)bbf_unix_ms());
+    sa_write_json(rp, r);
+    cJSON_Delete(r);
+}
+
+static int sa_unmark(const char *root, const char *crash) {
+    char mp[PKG_PATH_MAX];
     int rc;
-    if (report_json) *report_json = NULL;
-    if (!packages_root || !*packages_root) return bbf_err(err, BBF_E_ARG, "pkg", "packages_root required");
-    if ((rc = pkg_path_local(packages_root, "packages_root", err)) != BBF_OK) return rc;
-    if (pkg_live_on_root(packages_root)) return bbf_err(err, BBF_E_BUSY, "pkg", "a package manager is open on this root: close it first (nothing changed)");
-    if (!bbf_exists(packages_root)) return bbf_err(err, BBF_E_STATE, "pkg", "package root does not exist (nothing to set aside)");
-    bbf_err_clear(&le);
-    if (bbf_path_join(lp, sizeof lp, packages_root, PKG_ROOT_LOCK_NAME) != BBF_OK) return bbf_err(err, BBF_E_ARG, "pkg", "path too long");
-    if ((rc = bbf_file_lock_acquire(lp, 0, &lk, &le)) != BBF_OK)
-        return bbf_err(err, BBF_E_BUSY, "pkg", "exclusive access to the package registry could not be established (another Blueberry window, the updater or a restore holds it): nothing changed [%s]", le.message);
-    rc = set_aside_locked(packages_root, confirm_class, confirm_token, report_json, err);
-    bbf_file_unlock(lk);
+    bbf_path_join(mp, sizeof mp, root, SA_MARKER);
+    rc = bbf_remove(mp);
+    if (rc == BBF_OK && crash) sa_crash(crash, -1);
     return rc;
 }
 
-int bbf_pkg__set_aside_registry(const char *packages_root, const char *confirm_class, char **report_json, bbf_error *err) {
-    return set_aside(packages_root, confirm_class, NULL, report_json, err);
+/* move file i forward (root -> dir) or back (dir -> root), never replacing */
+static int sa_move(const char *root, sa_state *st, int i, int forward) {
+    char sp[PKG_PATH_MAX], dp[PKG_PATH_MAX + 32], h[65];
+    uint64_t n = 0;
+    int rc;
+    bbf_path_join(sp, sizeof sp, root, st->f[i].name);
+    snprintf(dp, sizeof dp, "%s/%s", st->dir, st->f[i].name);
+    /* identity right before the move: exactly the recorded bytes */
+    if (bbf_sha256_file(forward ? sp : dp, h, &n) != BBF_OK || n != st->f[i].bytes || strcmp(h, st->f[i].sha)) return BBF_E_CONFLICT;
+#if defined(BBF_PKG_TEST_TRUST)
+    if (forward && g_fail_move_at >= 0 && st->moved == g_fail_move_at) { g_fail_move_at = -1; return BBF_E_IO; }
+#endif
+    rc = forward ? bbf_rename_noreplace(sp, dp) : bbf_rename_noreplace(dp, sp);
+    if (rc == BBF_OK) { st->f[i].dst = forward; st->f[i].src = !forward; if (forward) { st->moved++; st->pending--; } else { st->moved--; st->pending++; } }
+    return rc;
 }
 
-/* CR-D1 public: the confirmation must be the "confirmation" string of a diagnosis the user was shown */
-int bbf_pkg_set_aside_registry(const char *packages_root, const char *confirmation, char **report_json, bbf_error *err) {
-    char cls[48];
-    const char *c = confirmation ? strchr(confirmation, ':') : NULL;
+static int sa_sorted(sa_state *st, int *idx) {   /* indices in SA_ORDER order */
+    int k = 0, o, i;
+    for (o = 0; o < SA_MAXF; o++) for (i = 0; i < st->n; i++) if (sa_order_index(st->f[i].name) == o) idx[k++] = i;
+    return k;
+}
+
+/* rolls every moved file back; 0 on success. Marker kept on failure (the root stays refused). */
+static int sa_rollback(const char *root, sa_state *st, const char *crash_prefix) {
+    int idx[SA_MAXF], k = sa_sorted(st, idx), j, bad = 0;
+    char cp[64];
+    for (j = k - 1; j >= 0; j--) {   /* reverse order: the main database goes back first */
+        int i = idx[j];
+        if (!st->f[i].dst) continue;
+        if (sa_move(root, st, i, 0) != BBF_OK) { bad++; continue; }
+        snprintf(cp, sizeof cp, "%s.back", crash_prefix);
+        sa_journal_progress(st, "rolling_back", j, cp);
+    }
+    return bad;
+}
+
+
+static int sa_report(sa_state *st, const char *root, const char *outcome, char **report_json) {
+    cJSON *r;
+    char *t;
+    int i;
+    (void)root;
+    if (!report_json) return BBF_OK;
+    r = cJSON_CreateObject();
+    cJSON_AddStringToObject(r, "schema", "blueberry.pkg_set_aside.v1");
+    cJSON_AddStringToObject(r, "state", outcome);
+    cJSON_AddStringToObject(r, "classification", st->cls);
+    cJSON_AddStringToObject(r, "recovery_dir", st->dir);
+    {
+        cJSON *a = cJSON_AddArrayToObject(r, "files");
+        for (i = 0; i < st->n; i++) {
+            cJSON *f = cJSON_CreateObject();
+            cJSON_AddStringToObject(f, "name", st->f[i].name);
+            cJSON_AddNumberToObject(f, "bytes", (double)st->f[i].bytes);
+            cJSON_AddStringToObject(f, "sha256", st->f[i].sha);
+            cJSON_AddStringToObject(f, "location", st->f[i].dst ? "recovered" : "packages_root");
+            cJSON_AddItemToArray(a, f);
+        }
+    }
+    t = cJSON_PrintUnformatted(r);
+    cJSON_Delete(r);
+    if (t) { size_t l = strlen(t); *report_json = (char *)bbf_alloc(l + 1); if (*report_json) memcpy(*report_json, t, l + 1); cJSON_free(t); }
+    return BBF_OK;
+}
+
+/* forward moves of every pending file (companions first, packages.db last), then commit. On a move failure: roll back. */
+static int sa_finish(const char *root, sa_state *st, const char *pfx, char **report_json, bbf_error *err) {
+    int idx[SA_MAXF], k = sa_sorted(st, idx), j, rc = BBF_OK;
+    char cp[64];
+    for (j = 0; j < k; j++) {
+        int i = idx[j];
+        if (st->f[i].dst) continue;
+        if ((rc = sa_move(root, st, i, 1)) != BBF_OK) break;
+        snprintf(cp, sizeof cp, "%s.moved", pfx);
+        sa_crash(cp, j);
+        snprintf(cp, sizeof cp, "%s.journal", pfx);
+        sa_journal_progress(st, "moving", j, cp);
+    }
+    if (rc != BBF_OK) {
+        int was = st->moved, bad = sa_rollback(root, st, pfx);
+        if (bad) {
+            sa_journal_progress(st, "rollback_incomplete", -1, NULL);
+            sa_record_outcome(st->dir, "rollback_incomplete", "a move failed and not every file could be renamed back: the root stays refused");
+            return bbf_err(err, BBF_E_IO, "pkg", "set-aside interrupted (%s) and %d file(s) could not be restored: the registry stays refused until "
+                           "the recovery is resumed (nothing deleted)", bbf_status_name(rc), bad);
+        }
+        sa_journal_progress(st, "rolled_back", -1, NULL);
+        sa_record_outcome(st->dir, "rolled_back", "a move failed; every moved file was renamed back to its place");
+        sa_unmark(root, NULL);
+        return bbf_err(err, rc == BBF_E_CONFLICT ? BBF_E_CONFLICT : rc == BBF_E_BUSY ? BBF_E_BUSY : BBF_E_IO, "pkg",
+                       "set-aside interrupted (%s); %d of %d moved file(s) restored to their place: registry unchanged", bbf_status_name(rc), was, was);
+    }
+    sa_journal_progress(st, "complete", -1, NULL);
+    sa_record_outcome(st->dir, "complete", "every blocking file renamed into this folder; nothing deleted");
+    snprintf(cp, sizeof cp, "%s.completed", pfx);
+    sa_crash(cp, -1);
+    snprintf(cp, sizeof cp, "%s.unmarked", pfx);
+    if ((rc = sa_unmark(root, cp)) != BBF_OK) return bbf_err(err, rc, "pkg", "set-aside finished but the pending marker could not be removed");
+    pkg_log_set_aside(root, st->dir, st->n);
+    sa_report(st, root, "complete", report_json);
+    bbf_err_clear(err);
+    return BBF_OK;
+}
+
+/* a fresh set-aside under the exclusive lock */
+static int set_aside_locked(const char *root, const char *confirm_class, const char *confirm_token, char **report_json, bbf_error *err) {
+    char rec[PKG_PATH_MAX], tag[96], mp[PKG_PATH_MAX], jp[PKG_PATH_MAX + 32], rp[PKG_PATH_MAX + 32];
+    cJSON *j = NULL, *x, *files, *rj, *mk;
+    sa_state st;
+    int cls, i, db_blocks = 0, json_blocks = 0, rc;
     if (report_json) *report_json = NULL;
-    if (!c || c == confirmation || (size_t)(c - confirmation) >= sizeof cls || strlen(c + 1) != 64)
-        return bbf_err(err, BBF_E_ARG, "pkg", "a confirmation token from bbf_pkg_diagnose_json is required (nothing changed)");
-    memcpy(cls, confirmation, (size_t)(c - confirmation));
-    cls[c - confirmation] = 0;
-    return set_aside(packages_root, cls, confirmation, report_json, err);
-}
-
-char *bbf_pkg_diagnose_json(const char *packages_root, const char *app_root, bbf_error *err) {
-    return bbf_pkg__diagnose_json(packages_root, app_root, err);
-}
-
-static int set_aside_locked(const char *packages_root, const char *confirm_class, const char *confirm_token, char **report_json, bbf_error *err) {
-    static const char *const DB_FILES[] = { "packages.db", "packages.db-wal", "packages.db-shm", "packages.db-journal" };
-    static const char *const JSON_FILES[] = { "registry.json", "journal.json" };
-    const char *names[8];
-    char src[8][PKG_PATH_MAX], dst[8][PKG_PATH_MAX], dir[PKG_PATH_MAX], rec[PKG_PATH_MAX], tag[96];
-    cJSON *j = NULL, *rj, *moved, *x;
-    int cls, i, n = 0, done = 0, rc = BBF_OK, db_blocks = 0, json_blocks = 0;
-    if (report_json) *report_json = NULL;
-    if (!packages_root || !*packages_root || !confirm_class || !*confirm_class) return bbf_err(err, BBF_E_ARG, "pkg", "packages_root and the confirmed class are required");
-    /* re-diagnosed UNDER the exclusive lock: what is moved is what was confirmed */
-    if (pkg_diag_classify(packages_root, NULL, &j, &cls) != BBF_OK || !j) return bbf_err(err, BBF_E_INTERNAL, "pkg", "diagnosis failed (nothing changed)");
+    if (!confirm_class || !*confirm_class) return bbf_err(err, BBF_E_ARG, "pkg", "packages_root and the confirmed class are required");
+    bbf_path_join(mp, sizeof mp, root, SA_MARKER);
+    if (bbf_exists(mp)) return bbf_err(err, BBF_E_STATE, "pkg", "an earlier set-aside is unfinished: resume (complete or roll back) it first; nothing changed");
+    if (pkg_diag_classify(root, NULL, &j, &cls) != BBF_OK || !j) return bbf_err(err, BBF_E_INTERNAL, "pkg", "diagnosis failed (nothing changed)");
     if (strcmp(confirm_class, pkg_diag_class_name(cls))) {
         cJSON_Delete(j);
         return bbf_err(err, BBF_E_CONFLICT, "pkg", "registry is now classified \"%s\", not the confirmed \"%s\": nothing changed", pkg_diag_class_name(cls), confirm_class);
     }
     if (confirm_token) {
         char now[128];
-        if (pkg_diag_confirmation(packages_root, cls, now, sizeof now) != BBF_OK || strcmp(now, confirm_token)) {
+        if (pkg_diag_confirmation(root, cls, now, sizeof now) != BBF_OK || strcmp(now, confirm_token)) {
             cJSON_Delete(j);
             return bbf_err(err, BBF_E_CONFLICT, "pkg", "the registry files changed after the diagnosis the user confirmed (stale confirmation): nothing changed");
         }
@@ -461,74 +761,187 @@ static int set_aside_locked(const char *packages_root, const char *confirm_class
         else if (!strcmp(a, "registry.json") || !strcmp(a, "journal.json")) json_blocks = 1;
         else { cJSON_Delete(j); return bbf_err(err, BBF_E_STATE, "pkg", "%s blocks the open: it is not set aside by this operation (nothing changed)", a); }
     }
-    if (db_blocks) for (i = 0; i < 4; i++) names[n++] = DB_FILES[i];
-    if (json_blocks) for (i = 0; i < 2; i++) names[n++] = JSON_FILES[i];
-    bbf_path_join(rec, sizeof rec, packages_root, "recovered");
+    memset(&st, 0, sizeof st);
+    bbf_strlcpy(st.cls, pkg_diag_class_name(cls), sizeof st.cls);
+    for (i = 0; i < SA_MAXF; i++) {
+        const char *nm = SA_ORDER[i];
+        int isdb = !strncmp(nm, "packages.db", 11);
+        char sp[PKG_PATH_MAX];
+        uint64_t n = 0;
+        if ((isdb && !db_blocks) || (!isdb && !json_blocks)) continue;
+        bbf_path_join(sp, sizeof sp, root, nm);
+        if (!bbf_exists(sp)) continue;
+        bbf_strlcpy(st.f[st.n].name, nm, sizeof st.f[st.n].name);
+        if (bbf_sha256_file(sp, st.f[st.n].sha, &n) != BBF_OK) { cJSON_Delete(j); return bbf_err(err, BBF_E_IO, "pkg", "%s cannot be read (nothing changed)", nm); }
+        st.f[st.n].bytes = n;
+        st.f[st.n].src = 1;
+        st.n++;
+        st.pending++;
+    }
+    if (!st.n) { cJSON_Delete(j); return bbf_err(err, BBF_E_STATE, "pkg", "no blocking file to set aside (nothing changed)"); }
+    bbf_path_join(rec, sizeof rec, root, "recovered");
     for (i = 0; i < 100; i++) {   /* a unique, new folder: never reuse or merge into an earlier recovery */
-        snprintf(tag, sizeof tag, "%lld-%s%s%d", (long long)bbf_unix_ms(), pkg_diag_class_name(cls), i ? "-" : "", i);
-        if (!i) tag[strlen(tag) - 1] = 0;
-        if (bbf_path_join(dir, sizeof dir, rec, tag) != BBF_OK || !bbf_exists(dir)) break;
+        if (i) snprintf(tag, sizeof tag, "%lld-%s-%d", (long long)bbf_unix_ms(), st.cls, i);
+        else snprintf(tag, sizeof tag, "%lld-%s", (long long)bbf_unix_ms(), st.cls);
+        if (bbf_path_join(st.dir, sizeof st.dir, rec, tag) != BBF_OK || !bbf_exists(st.dir)) break;
     }
-    if (i == 100 || bbf_exists(dir) || bbf_mkdirs(dir) != BBF_OK) {
-        cJSON_Delete(j);
-        return bbf_err(err, BBF_E_IO, "pkg", "cannot create the recovery folder (nothing changed)");
-    }
+    if (i == 100 || bbf_exists(st.dir) || bbf_mkdirs(st.dir) != BBF_OK) { cJSON_Delete(j); return bbf_err(err, BBF_E_IO, "pkg", "cannot create the recovery folder (nothing changed)"); }
+    bbf_strlcpy(st.tag, tag, sizeof st.tag);
+    /* 1. record + journal (nothing moved yet) */
     rj = cJSON_CreateObject();
     cJSON_AddStringToObject(rj, "schema", "blueberry.pkg_set_aside.v1");
-    cJSON_AddStringToObject(rj, "classification", pkg_diag_class_name(cls));
+    cJSON_AddStringToObject(rj, "classification", st.cls);
     cJSON_AddNumberToObject(rj, "ms", (double)bbf_unix_ms());
-    cJSON_AddStringToObject(rj, "packages_root", packages_root);
+    cJSON_AddStringToObject(rj, "packages_root", root);
+    cJSON_AddStringToObject(rj, "state", "in_progress");
     cJSON_AddItemToObject(rj, "diagnosis", j);
-    moved = cJSON_AddArrayToObject(rj, "moved");
-    for (i = 0; i < n; i++) {   /* record first (hashes from the diagnosis findings), then move */
-        bbf_path_join(src[i], sizeof src[i], packages_root, names[i]);
-        bbf_path_join(dst[i], sizeof dst[i], dir, names[i]);
+    st.journal = cJSON_CreateObject();
+    cJSON_AddStringToObject(st.journal, "schema", "blueberry.pkg_set_aside_journal.v1");
+    cJSON_AddStringToObject(st.journal, "dir", st.tag);
+    cJSON_AddStringToObject(st.journal, "classification", st.cls);
+    cJSON_AddStringToObject(st.journal, "state", "prepared");
+    files = cJSON_AddArrayToObject(st.journal, "files");
+    for (i = 0; i < st.n; i++) {
+        cJSON *f = cJSON_CreateObject();
+        cJSON_AddStringToObject(f, "name", st.f[i].name);
+        cJSON_AddNumberToObject(f, "bytes", (double)st.f[i].bytes);
+        cJSON_AddStringToObject(f, "sha256", st.f[i].sha);
+        cJSON_AddItemToArray(files, f);
     }
-    for (i = 0; i < n && rc == BBF_OK; i++) {
-        char h[65];
-        uint64_t b = 0;
-        cJSON *m;
-        if (!bbf_exists(src[i])) continue;
-        m = cJSON_CreateObject();
-        cJSON_AddStringToObject(m, "name", names[i]);
-        if (bbf_sha256_file(src[i], h, &b) == BBF_OK) { cJSON_AddStringToObject(m, "sha256", h); cJSON_AddNumberToObject(m, "bytes", (double)b); }
-        cJSON_AddItemToArray(moved, m);
-    }
-    {   /* the record is written BEFORE anything moves, so a crash mid-way leaves an explanation beside the files */
-        char *s = cJSON_Print(rj);
-        rc = s ? BBF_OK : BBF_E_INTERNAL;
-        if (s) {
-            char rp[PKG_PATH_MAX];
-            bbf_path_join(rp, sizeof rp, dir, "RECOVERY.json");
-            rc = bbf_write_file_atomic(rp, s, strlen(s));
-            cJSON_free(s);
-        }
-        if (rc != BBF_OK) { cJSON_Delete(rj); bbf_rmtree(dir); return bbf_err(err, rc, "pkg", "cannot write RECOVERY.json (nothing changed)"); }
-    }
-    for (i = 0; i < n; i++) {
-        if (!bbf_exists(src[i])) { dst[i][0] = 0; continue; }
-#if defined(BBF_PKG_TEST_TRUST)
-        if (g_fail_move_at >= 0 && done == g_fail_move_at) { g_fail_move_at = -1; rc = BBF_E_IO; break; }
-#endif
-        if ((rc = bbf_rename(src[i], dst[i])) != BBF_OK) break;
-        done++;
-    }
-    if (rc != BBF_OK) {   /* roll back every rename that happened; the folder keeps RECOVERY.json as a trace */
-        int k, back = 0;
-        for (k = i - 1; k >= 0; k--) if (dst[k][0] && bbf_exists(dst[k]) && !bbf_exists(src[k]) && bbf_rename(dst[k], src[k]) == BBF_OK) back++;
-        cJSON_Delete(rj);
-        return bbf_err(err, rc == BBF_E_IO || rc == BBF_E_BUSY ? rc : BBF_E_IO, "pkg",
-                       "set-aside interrupted (%s); %d of %d moved file(s) restored to their place: registry unchanged", bbf_status_name(rc), back, done);
-    }
-    pkg_log_set_aside(packages_root, dir, done);
-    if (report_json) {
-        cJSON_AddStringToObject(rj, "recovery_dir", dir);
-        char *t = cJSON_PrintUnformatted(rj);
-        if (t) { size_t l = strlen(t); *report_json = (char *)bbf_alloc(l + 1); if (*report_json) memcpy(*report_json, t, l + 1); cJSON_free(t); }
-    }
+    cJSON_AddItemReferenceToObject(rj, "files", files);
+    snprintf(rp, sizeof rp, "%s/%s", st.dir, SA_RECORD);
+    snprintf(jp, sizeof jp, "%s/%s", st.dir, SA_JOURNAL);
+    rc = sa_write_json(rp, rj);
+    if (rc == BBF_OK) rc = sa_write_json(jp, st.journal);
     cJSON_Delete(rj);
-    bbf_err_clear(err);
-    return BBF_OK;
+    if (rc != BBF_OK) { cJSON_Delete(st.journal); bbf_rmtree(st.dir); return bbf_err(err, rc, "pkg", "cannot write the recovery record (nothing changed)"); }
+    sa_crash("pkg.setaside.prepared", -1);
+    /* 2. the pending marker: from now on every open refuses this root */
+    mk = cJSON_CreateObject();
+    cJSON_AddStringToObject(mk, "schema", "blueberry.pkg_set_aside_pending.v1");
+    cJSON_AddStringToObject(mk, "dir", st.tag);
+    cJSON_AddNumberToObject(mk, "ms", (double)bbf_unix_ms());
+    rc = sa_write_json(mp, mk);
+    cJSON_Delete(mk);
+    if (rc != BBF_OK) {
+        sa_record_outcome(st.dir, "not_started", "the pending marker could not be written");
+        cJSON_Delete(st.journal);
+        return bbf_err(err, rc, "pkg", "cannot write the pending-recovery marker (nothing changed)");
+    }
+    sa_crash("pkg.setaside.marked", -1);
+    /* 3. + 4. */
+    rc = sa_finish(root, &st, "pkg.setaside", report_json, err);
+    cJSON_Delete(st.journal);
+    return rc;
+}
+
+/* exclusive registry lock (this and every other process), then fn. No exclusivity -> BUSY, nothing moved. */
+static int with_exclusive(const char *root, int (*fn)(const char *, const void *, char **, bbf_error *), const void *arg, char **report_json, bbf_error *err) {
+    char lp[PKG_PATH_MAX];
+    bbf_file_lock *lk = NULL;
+    bbf_error le;
+    int rc;
+    if (report_json) *report_json = NULL;
+    if (!root || !*root) return bbf_err(err, BBF_E_ARG, "pkg", "packages_root required");
+    if ((rc = pkg_path_local(root, "packages_root", err)) != BBF_OK) return rc;
+    if (pkg_live_on_root(root)) return bbf_err(err, BBF_E_BUSY, "pkg", "a package manager is open on this root: close it first (nothing changed)");
+    if (!bbf_exists(root)) return bbf_err(err, BBF_E_STATE, "pkg", "package root does not exist (nothing to set aside)");
+    bbf_err_clear(&le);
+    if (bbf_path_join(lp, sizeof lp, root, PKG_ROOT_LOCK_NAME) != BBF_OK) return bbf_err(err, BBF_E_ARG, "pkg", "path too long");
+    if ((rc = bbf_file_lock_acquire(lp, 0, &lk, &le)) != BBF_OK)
+        return bbf_err(err, BBF_E_BUSY, "pkg", "exclusive access to the package registry could not be established (another Blueberry window, the updater or a restore holds it): nothing changed [%s]", le.message);
+    rc = fn(root, arg, report_json, err);
+    bbf_file_unlock(lk);
+    return rc;
+}
+
+typedef struct sa_args { const char *cls, *token; int action; } sa_args;
+static int fn_set_aside(const char *root, const void *a, char **rep, bbf_error *err) {
+    const sa_args *x = (const sa_args *)a;
+    return set_aside_locked(root, x->cls, x->token, rep, err);
+}
+
+static int fn_resume(const char *root, const void *a, char **rep, bbf_error *err) {
+    const sa_args *x = (const sa_args *)a;
+    sa_state st;
+    int rc;
+    if (sa_load(root, &st) == BBF_E_NOT_FOUND) return bbf_err(err, BBF_E_STATE, "pkg", "no interrupted set-aside to resume (nothing changed)");
+    if (!st.consistent) { cJSON_Delete(st.journal); return bbf_err(err, BBF_E_STATE, "pkg", "the interrupted set-aside cannot be resumed: %s (nothing changed)", st.why); }
+    if (strcmp(st.token, x->token)) { cJSON_Delete(st.journal); return bbf_err(err, BBF_E_CONFLICT, "pkg", "the recovery state changed after the diagnosis the user confirmed (stale confirmation): nothing changed"); }
+    if (x->action == BBF_PKG_RESUME_COMPLETE) {
+        rc = sa_finish(root, &st, "pkg.resume", rep, err);
+    } else {
+        int bad = sa_rollback(root, &st, "pkg.resume");
+        if (bad) {
+            sa_journal_progress(&st, "rollback_incomplete", -1, NULL);
+            rc = bbf_err(err, BBF_E_IO, "pkg", "%d file(s) could not be renamed back: the registry stays refused (nothing deleted)", bad);
+        } else {
+            sa_journal_progress(&st, "rolled_back", -1, NULL);
+            sa_record_outcome(st.dir, "rolled_back", "explicit rollback of an interrupted set-aside: every file renamed back to its place");
+            sa_crash("pkg.resume.rolledback", -1);
+            rc = sa_unmark(root, NULL);
+            if (rc == BBF_OK) { sa_report(&st, root, "rolled_back", rep); bbf_err_clear(err); }
+            else rc = bbf_err(err, rc, "pkg", "rolled back but the pending marker could not be removed");
+        }
+    }
+    cJSON_Delete(st.journal);
+    return rc;
+}
+
+int bbf_pkg__set_aside_registry(const char *packages_root, const char *confirm_class, char **report_json, bbf_error *err) {
+    sa_args a;
+    if (!confirm_class || !*confirm_class) { if (report_json) *report_json = NULL; return bbf_err(err, BBF_E_ARG, "pkg", "packages_root and the confirmed class are required"); }
+    a.cls = confirm_class; a.token = NULL; a.action = 0;
+    return with_exclusive(packages_root, fn_set_aside, &a, report_json, err);
+}
+
+/* CR-D1 public: the confirmation must be the "confirmation" string of a diagnosis the user was shown */
+int bbf_pkg_set_aside_registry(const char *packages_root, const char *confirmation, char **report_json, bbf_error *err) {
+    char cls[48];
+    const char *c = confirmation ? strchr(confirmation, ':') : NULL;
+    sa_args a;
+    if (report_json) *report_json = NULL;
+    if (!c || c == confirmation || (size_t)(c - confirmation) >= sizeof cls || strlen(c + 1) != 64)
+        return bbf_err(err, BBF_E_ARG, "pkg", "a confirmation token from bbf_pkg_diagnose_json is required (nothing changed)");
+    memcpy(cls, confirmation, (size_t)(c - confirmation));
+    cls[c - confirmation] = 0;
+    if (!strcmp(cls, "interrupted_recovery")) return bbf_err(err, BBF_E_STATE, "pkg", "an interrupted set-aside is resumed with bbf_pkg_set_aside_resume (nothing changed)");
+    a.cls = cls; a.token = confirmation; a.action = 0;
+    return with_exclusive(packages_root, fn_set_aside, &a, report_json, err);
+}
+
+/* PH03 A03 R4 public: complete (BBF_PKG_RESUME_COMPLETE) or roll back (BBF_PKG_RESUME_ROLLBACK) an interrupted set-aside */
+int bbf_pkg_set_aside_resume(const char *packages_root, const char *confirmation, int action, char **report_json, bbf_error *err) {
+    sa_args a;
+    if (report_json) *report_json = NULL;
+    if (!confirmation || strncmp(confirmation, "interrupted_recovery:", 21) || strlen(confirmation) != 21 + 64)
+        return bbf_err(err, BBF_E_ARG, "pkg", "the recovery confirmation from bbf_pkg_diagnose_json is required (nothing changed)");
+    if (action != BBF_PKG_RESUME_COMPLETE && action != BBF_PKG_RESUME_ROLLBACK) return bbf_err(err, BBF_E_ARG, "pkg", "action must be complete or rollback");
+    a.cls = NULL; a.token = confirmation; a.action = action;
+    return with_exclusive(packages_root, fn_resume, &a, report_json, err);
+}
+
+char *bbf_pkg_diagnose_json(const char *packages_root, const char *app_root, bbf_error *err) {
+    return bbf_pkg__diagnose_json(packages_root, app_root, err);
+}
+
+/* PH03 A03 R4/R6: the pre-open gate. 1 + err when the root must not be opened (no SQLite access has happened). */
+int pkg_diag_open_gate(const char *packages_root, bbf_error *err) {
+    cJSON *j = NULL, *x, *f = NULL;
+    int cls, code;
+    const char *detail = "";
+    if (pkg_diag_classify(packages_root, NULL, &j, &cls) != BBF_OK || !j) { bbf_err(err, BBF_E_INTERNAL, "pkg", "registry diagnosis failed: refused before any registry access"); return 1; }
+    if (!cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(j, "blocks_open"))) { cJSON_Delete(j); return 0; }
+    cJSON_ArrayForEach(x, cJSON_GetObjectItemCaseSensitive(j, "findings"))
+        if (cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(x, "blocks_open"))) { f = x; break; }
+    if (f && cJSON_IsString(cJSON_GetObjectItemCaseSensitive(f, "detail"))) detail = cJSON_GetObjectItemCaseSensitive(f, "detail")->valuestring;
+    code = cls == C_NEWER ? BBF_E_INCOMPATIBLE : cls == C_INTERRUPTED ? BBF_E_STATE : BBF_E_FORMAT;
+    if (cls == C_FOREIGN || cls == C_UNKNOWN)
+        bbf_err(err, code, "pkg", "packages.db is not a Blueberry package registry (%s): refused before any SQLite access", detail);
+    else
+        bbf_err(err, code, "pkg", "package registry refused before any SQLite access: %s", detail);
+    cJSON_Delete(j);
+    return 1;
 }
 
 void pkg_log_set_aside(const char *root, const char *dir, int n) {

@@ -29,7 +29,7 @@ target_include_directories(bbf_headers INTERFACE ${CMAKE_CURRENT_SOURCE_DIR}/inc
 
 # ---------------------------------------------------------------- A-CORE: platform seam
 add_library(bbf_platform STATIC src/platform/bbf_platform.c src/platform/bbf_threads.c src/platform/bbf_fs.c
-  src/platform/bbf_proc.c src/platform/bbf_file.c src/platform/bbf_net.c src/platform/bbf_net_winhttp.c
+  src/platform/bbf_proc.c src/platform/bbf_file.c src/platform/bbf_sqlite_peek.c src/platform/bbf_net.c src/platform/bbf_net_winhttp.c
   src/platform/bbf_net_posix.c src/platform/bbf_activation.c)
 target_link_libraries(bbf_platform PUBLIC bbf_headers)
 if(WIN32)

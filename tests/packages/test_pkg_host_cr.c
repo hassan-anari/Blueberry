@@ -162,7 +162,7 @@ static void t_cr_d1(void) {
     bbf_mkdirs(pk);
     want = make_blocking_registry(pk);
     snprintf(db, sizeof db, "%s/packages.db", pk);
-    snprintf(wal, sizeof wal, "%s/packages.db-wal", pk);
+    snprintf(wal, sizeof wal, "%s/packages.db-shm", pk);   /* a companion whose bytes are not interpreted (same class) */
     snprintf(lockp, sizeof lockp, "%s/packages.lock", pk);
     snprintf(storef, sizeof storef, "%s/store/bb.proto.engine/0.1.0/payload.bin", pk);
     snprintf(userf, sizeof userf, "%s/user/project.bbp", root);
@@ -238,7 +238,7 @@ static void t_cr_d1(void) {
         jfield(rep, "recovery_dir", dir, sizeof dir);
         snprintf(moved, sizeof moved, "%s/packages.db", dir);
         CHECK(sha(moved, h2) == BBF_OK && !strcmp(h0, h2));
-        snprintf(moved, sizeof moved, "%s/packages.db-wal", dir);
+        snprintf(moved, sizeof moved, "%s/packages.db-shm", dir);
         CHECK(bbf_exists(moved));
         snprintf(moved, sizeof moved, "%s/RECOVERY.json", dir);
         CHECK(bbf_exists(moved));

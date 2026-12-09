@@ -18,6 +18,21 @@ delta = the same 10 pinned files). The exact final executable SHA and its CI run
 | **QA-F4 / R4** cancelling `workspace.delete` needed only `delete` | Cancel now checks `delete` **and** `link_workspace`, the same as the request. Brand restriction (403), tenant isolation (404) and read access for every tenant member are unchanged. | `jobs.cancel` | `test_r4_editor_cannot_cancel_owners_workspace_deletion` | `test_p2_workspace_delete_cancel_requires_the_requesting_permissions` |
 | **QA-F5 / R5** a worker frozen inside a transaction blocked takeover | Every application and worker connection sets `statement_timeout` 30 s, `lock_timeout` 10 s, `idle_in_transaction_session_timeout` 30 s and (PG ≥ 17) `transaction_timeout` 45 s (`db._session_limits`, configurable). Transactions that lock a job row (`jobs.job_tx`: claim follow-up, heartbeat, fenced commit/cancel/fail, reaper) additionally set lease-derived `idle_in_transaction_session_timeout` and `lock_timeout` = lease/2 (15 s at the 30 s default). A frozen worker's session is therefore terminated, and its row lock released, before its lease expires. The heartbeat transaction is only the row lock plus one UPDATE. Long jobs keep their lease through heartbeats, because each heartbeat is its own short transaction. | `db.py`, `config.py`, `jobs.job_tx`, `JobContext.transaction/heartbeat` | `test_r5_replacement_claims_when_worker_froze_holding_the_row_lock`, `test_r5_legitimate_long_job_keeps_its_lease_across_many_heartbeats`, `test_r5_sessions_have_bounded_timeouts_below_the_idempotency_lease`; **deterministic** `test_frozen_worker_cannot_commit_after_losing_its_lease[frozen-outside-tx / frozen-holding-row-lock]` (SIGSTOP at a marker the worker writes at a known point) | `test_replacement_takes_over_when_stale_worker_froze_inside_a_transaction` |
 
+### Evidence (PH03-F02)
+| Run | Result |
+|---|---|
+| Author suite, local real services (PG 17.12, Redis, SeaweedFS 4.57 TLS) | **171 passed, 1 skipped** (153 earlier + 1 new frozen-worker variant + 17 F02 regressions; the skip is still `reset-no-loop`) |
+| Independent QA suite, validation copy (`server/qa_validation`, xfail_strict) | **50 passed, 0 xfailed, 0 xpassed** (was 44 passed + 6 strict xfails on `5b9668c`) |
+| Frozen-worker scenarios repeated 20 × (author outside-tx, holding-row-lock, in-process; QA-F5 case) | recorded in the PR #32 description |
+| Contract delta guard / route matrix / contracts-v1 validator (local) | 10 pinned files OK / 60 ops (38 + 22 future, 0 problems) / 3892 assertions, 0 failed |
+| CI on the final executable SHA (server-ci, contracts-v1, qa-phase03-backend-validation) | run links in the PR #32 description |
+
+Desktop obligations are unchanged from PH03-F01 (see the end of this file and QA REVIEW §6), plus: verify export
+`size`/`sha256` (R1 guarantees they match the served object); poll jobs by id after workspace deletion (O1); recover
+from a terminal reset without `Last-Event-ID` (O3); treat `unknown` as "effect uncertain, awaiting reconciliation"
+(R3, `workspace.delete`/`account.purge` after exhausted attempts); never assume an issued upload URL is revoked by a
+deletion (R2).
+
 ### Observations
 | Id | Disposition |
 |---|---|
@@ -121,9 +136,11 @@ only by unrestricted members.
 ## Known limitations / next actions
 1. Owner review of PR #32 and of the P-1/P-2 desktop adoption list.
 2. Desktop (A/C) integration run of §5.3 recovery, export download and job scope levels against this server.
-3. Migration 0005's backfill of pre-existing account-level `workspace.delete` rows is exercised only on empty
-   databases in CI (no production data exists).
+3. Migration 0005's backfill is now covered on populated databases (QA suite 0004 → 0005, and
+   `test_o5_…` 0005 → 0006 with the 0006 postcondition guard).
 4. The persisted `stream.reset` path has no Phase 03 trigger (team-role management is not exposed, BB-ACC-004).
+5. PH03-F02: `unknown` jobs (exhausted destructive purges) need an operator reconciliation runbook before production;
+   R5 timeouts are development defaults (deployment settings); `transaction_timeout` requires PostgreSQL ≥ 17.
 
 ## Desktop integration obligations (A/C)
 Bearer only to the API origin; storage via signed URLs (+ `x-amz-checksum-sha256`, `content-type` headers from the

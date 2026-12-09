@@ -59,7 +59,7 @@ static int unnamed_focusables(bb_shell *sh) {
         if ((t->nodes[i].state & CUI_A11Y_FOCUSABLE) && t->nodes[i].rect.w > 0 && (!t->nodes[i].name || !t->nodes[i].name[0])) {
             /* known residual (CUI pin, TEST_EVIDENCE R-L-02): controls INSIDE rendered Markdown (task box, inline link,
              * code-block copy) carry no accessible name; they sit in the transcript column above the composer */
-            if (g_md_exempt && t->nodes[i].rect.x > 560 && t->nodes[i].rect.x < 1260 && t->nodes[i].rect.y > 60 && t->nodes[i].rect.y < 845) { g_md_seen++; continue; }
+            if (0 && g_md_exempt && t->nodes[i].rect.x > 560 && t->nodes[i].rect.x < 1260 && t->nodes[i].rect.y > 60 && t->nodes[i].rect.y < 845) { g_md_seen++; continue; }
             n++;
             fprintf(stderr, "unnamed focusable control: role %d at %.0f,%.0f\n", t->nodes[i].role, t->nodes[i].rect.x, t->nodes[i].rect.y);
         }
@@ -194,6 +194,7 @@ int main(void) {
     CHECK(click_last(sh, "Review change"));
     tk_frames(sh, 6);
     CHECK(bb_agent_proposal(m) && bb_agent_proposal(m)->digest_ok);
+    CHECK(unnamed_focusables(sh) == 0);   /* OV-04 open */
     snap(sh, "OV-04_proposal_en-dark_1600x1000");
     set_look(sh, &st, 1, 1, 1600, 1000);
     snap(sh, "OV-04_proposal_fa-light_1600x1000");
@@ -273,6 +274,7 @@ int main(void) {
             tk_frames(sh, 4);
             CHECK(fx_get_stats(s)->sends == sends && fx_get_stats(s)->uploads == uploads);   /* nothing left before consent */
             CHECK(find_text(sh, "These files will leave this device"));
+            CHECK(unnamed_focusables(sh) == 0);   /* OV-06 open */
             snap(sh, "OV-06_consent_en-dark_1600x1000");
             set_look(sh, &st, 1, 0, 1600, 1000);
             snap(sh, "OV-06_consent_fa-dark_1600x1000");
@@ -354,6 +356,7 @@ int main(void) {
         CHECK(sh->dock_open);
         CHECK(!strcmp(bb_agent_selected_id(m), keep));
         CHECK(!strcmp(bb_agent_draft(m), "draft shared with the dock"));
+        CHECK(unnamed_focusables(sh) == 0);   /* OV-01 dock open */
         snap(sh, "OV-01_dock_en-dark_1600x1000");
         set_look(sh, &st, 1, 1, 1600, 1000);
         snap(sh, "OV-01_dock_fa-light_1600x1000");
@@ -372,6 +375,7 @@ int main(void) {
     CHECK(tk_click(sh, "Delete"));
     tk_frames(sh, 6);
     CHECK(find_text(sh, "Delete this conversation?"));
+    CHECK(unnamed_focusables(sh) == 0);   /* OV-09 open */
     snap(sh, "OV-09_delete_en-dark_1600x1000");
     CHECK(tk_click(sh, "Delete conversation"));
     tk_frames(sh, 6);

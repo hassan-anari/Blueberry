@@ -305,6 +305,46 @@ static void block_markdown(bb_shell *sh, const bb_ag_message *msg, const bb_ag_b
     cui_markdown_result r;
     char id[64];
     snprintf(id, sizeof id, "md-%.8s-%d", msg->id, bi);
+    {   /* CUI's Markdown links are focusable but unnamed: name every possible link id of this block (ids follow
+         * cui_markdown's md_link_id; an id with no link this frame is ignored by the accessibility layer). Pinned CUI
+         * internals; test_ui_agent and the Win32 UIA walks fail if they move. */
+        extern uint32_t cui__hash(const void *data, size_t len, uint32_t seed);
+        cui_id mdid = cui_make_id(sh->ui, id);
+        int k, nl = 0;
+        const char *p = b->text ? b->text : "";
+        for (; *p; p++) if ((p[0] == ']' && p[1] == '(') || (p[0] == '<' && !strncmp(p + 1, "http", 4)) || !strncmp(p, "www.", 4) || !strncmp(p, "://", 3)) nl++;
+        if (nl > 256) nl = 256;
+        for (k = 0; k < nl + 2; k++) {
+            int seq = k;
+            bb_a11y(sh, cui__hash(&seq, sizeof seq, mdid ^ 0x3D11Au), CUI_A11Y_LINK, T(sh, "md_link"), "", CUI_A11Y_FOCUSABLE);
+        }
+        /* code-block Copy buttons ("code<N>" -> "copy" -> "#copy-button") and read-only task boxes ("##task<off>") */
+        cui_push_id(sh->ui, id);
+        {
+            int ncode = 0;
+            const char *q = b->text ? b->text : "";
+            for (; *q; q++) if (!strncmp(q, "```", 3) || !strncmp(q, "~~~", 3)) { ncode++; q += 2; }
+            for (k = 0; k < ncode / 2 + 1; k++) {
+                char cid[24];
+                cui_id copy;
+                snprintf(cid, sizeof cid, "code%d", k);
+                cui_push_id(sh->ui, cid);
+                cui_push_id(sh->ui, "copy");
+                copy = cui_make_id(sh->ui, "#copy-button");
+                cui_pop_id(sh->ui);
+                cui_pop_id(sh->ui);
+                bb_a11y(sh, copy, CUI_A11Y_BUTTON, T(sh, "copy_code"), "", CUI_A11Y_FOCUSABLE);
+            }
+            for (q = b->text ? b->text : ""; *q; q++)
+                if (q[0] == '[' && (q[1] == ' ' || q[1] == 'x' || q[1] == 'X') && q[2] == ']') {
+                    char tid[32];
+                    snprintf(tid, sizeof tid, "##task%d", (int)(q - b->text) + 1);
+                    bb_a11y(sh, cui_make_id(sh->ui, tid) ^ 0xC0EC0001u, CUI_A11Y_CHECKBOX, T(sh, "md_task"), q[1] == ' ' ? "" : "checked",
+                            CUI_A11Y_FOCUSABLE | (q[1] == ' ' ? 0u : CUI_A11Y_CHECKED));
+                }
+        }
+        cui_pop_id(sh->ui);
+    }
     r = cui_markdown(sh->ui, id, b->text ? b->text : "", .length = (int)b->text_len, .size = 14.5f,
                      .streaming = b->state == BB_AGB_STREAMING || b->state == BB_AGB_PENDING);
     if (r.link) open_link(sh, r.link);   /* never opened by the renderer; confirmation first */

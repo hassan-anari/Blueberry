@@ -1,0 +1,118 @@
+== control
+PASS K01  open the real package manager (test-trust build) + bind storage registry — windows-x64
+PASS K02  engine package refused before its signer is trusted — rc=-6 (BBF_E_UNTRUSTED) signer "test-h-asr-native" is not in the trust store (production trust store is empty: fail-closed, PH02-DEC-009)
+PASS K03  test signing keys accepted only by the test-trust build — keys added=2
+PASS K04  offline import of the engine package (class native) -> active 1.0.0 — rc=0  dir=D:\a\Blueberry\Blueberry\pmwork\pm0/packages\store\module.asr\1.0.0\payload
+PASS K05  native entry of the installed engine package resolves to the verified DLL — rc=0 D:\a\Blueberry\Blueberry\pmwork\pm0/packages\store\module.asr\1.0.0\payload\bb_asr.dll
+PASS K06  offline import of a model package (class model, data only) -> active — bb.asr.fa.shenava-rizeh-v1.5@1.5.0 rc=0 
+PASS K07  offline import of a model package (class model, data only) -> active — bb.asr.fa.tinyasr-en-fa@2026.12.5 rc=0 
+PASS K08  offline import of a model package (class model, data only) -> active — bb.asr.fa.shenava-rizeh-v1.6@1.6.0 rc=0 
+PASS K09  bbf_pkg_verify of all four installed packages (manifest signature + file hashes) — all verified
+PASS K10  re-import of the same version is idempotent or refused, never a second copy — rc=0 (BBF_OK)
+PASS K11  registry lists the engine and the three model packages — 1793 bytes
+PASS K12  tampered model archive refused (BBF_E_VERIFY), nothing activated — rc=-5 (BBF_E_VERIFY) bb.asr.fa.tinyasr-en-fa@2026.12.5: archive does not match the signed hash/size
+packages_root=D:\a\Blueberry\Blueberry\pmwork\pm0/packages
+pkg_probe install: 12 PASS, 0 FAIL
+== remove
+PASS K13  remove a model package through the package manager — bb.asr.fa.shenava-rizeh-v1.6 rc=0 (BBF_OK)  impact=
+pkg_probe remove: 1 PASS, 0 FAIL
+== M10
+PASS K01  open the real package manager (test-trust build) + bind storage registry — windows-x64
+PASS K02  engine package refused before its signer is trusted — rc=-6 (BBF_E_UNTRUSTED) signer "test-h-asr-native" is not in the trust store (production trust store is empty: fail-closed, PH02-DEC-009)
+PASS K03  test signing keys accepted only by the test-trust build — keys added=2
+FAIL K04  offline import of the engine package (class native) -> active 1.0.0 — rc=-5 module.asr@1.0.0: archive does not match the signed hash/size dir=
+FAIL K05  native entry of the installed engine package resolves to the verified DLL — rc=-24 module.asr is not installed
+FAIL K06  offline import of a model package (class model, data only) -> active — bb.asr.fa.shenava-rizeh-v1.5@1.5.0 rc=-8 bb.asr.fa.shenava-rizeh-v1.5@1.5.0 needs module.asr >=1.0.0 (not installed)
+FAIL K07  offline import of a model package (class model, data only) -> active — bb.asr.fa.tinyasr-en-fa@2026.12.5 rc=-8 bb.asr.fa.tinyasr-en-fa@2026.12.5 needs module.asr >=1.0.0 (not installed)
+FAIL K08  offline import of a model package (class model, data only) -> active — bb.asr.fa.shenava-rizeh-v1.6@1.6.0 rc=-8 bb.asr.fa.shenava-rizeh-v1.6@1.6.0 needs module.asr >=1.0.0 (not installed)
+  verify module.asr: -3 module.asr is not installed
+  verify bb.asr.fa.shenava-rizeh-v1.5: -3 bb.asr.fa.shenava-rizeh-v1.5 is not installed
+  verify bb.asr.fa.tinyasr-en-fa: -3 bb.asr.fa.tinyasr-en-fa is not installed
+  verify bb.asr.fa.shenava-rizeh-v1.6: -3 bb.asr.fa.shenava-rizeh-v1.6 is not installed
+FAIL K09  bbf_pkg_verify of all four installed packages (manifest signature + file hashes) — see above
+FAIL K10  re-import of the same version is idempotent or refused, never a second copy — rc=-8 (BBF_E_DEPENDENCY)
+FAIL K11  registry lists the engine and the three model packages — 184 bytes
+  tamper setup: module import module.asr@1.0.0: archive does not match the signed hash/size
+FAIL K12  tampered model archive refused (BBF_E_VERIFY), nothing activated — rc=-8 (BBF_E_DEPENDENCY) bb.asr.fa.tinyasr-en-fa@2026.12.5 needs module.asr >=1.0.0 (not installed)
+packages_root=D:\a\Blueberry\Blueberry\pmwork\M10/packages
+pkg_probe install: 3 PASS, 9 FAIL
+== M11
+PASS K01  open the real package manager (test-trust build) + bind storage registry — windows-x64
+PASS K02  engine package refused before its signer is trusted — rc=-6 (BBF_E_UNTRUSTED) signer "test-h-asr-native" is not in the trust store (production trust store is empty: fail-closed, PH02-DEC-009)
+PASS K03  test signing keys accepted only by the test-trust build — keys added=2
+FAIL K04  offline import of the engine package (class native) -> active 1.0.0 — rc=-5 signature by "test-h-asr-native" does not verify (tampered or wrong document type) dir=
+FAIL K05  native entry of the installed engine package resolves to the verified DLL — rc=-24 module.asr is not installed
+FAIL K06  offline import of a model package (class model, data only) -> active — bb.asr.fa.shenava-rizeh-v1.5@1.5.0 rc=-8 bb.asr.fa.shenava-rizeh-v1.5@1.5.0 needs module.asr >=1.0.0 (not installed)
+FAIL K07  offline import of a model package (class model, data only) -> active — bb.asr.fa.tinyasr-en-fa@2026.12.5 rc=-8 bb.asr.fa.tinyasr-en-fa@2026.12.5 needs module.asr >=1.0.0 (not installed)
+FAIL K08  offline import of a model package (class model, data only) -> active — bb.asr.fa.shenava-rizeh-v1.6@1.6.0 rc=-8 bb.asr.fa.shenava-rizeh-v1.6@1.6.0 needs module.asr >=1.0.0 (not installed)
+  verify module.asr: -3 module.asr is not installed
+  verify bb.asr.fa.shenava-rizeh-v1.5: -3 bb.asr.fa.shenava-rizeh-v1.5 is not installed
+  verify bb.asr.fa.tinyasr-en-fa: -3 bb.asr.fa.tinyasr-en-fa is not installed
+  verify bb.asr.fa.shenava-rizeh-v1.6: -3 bb.asr.fa.shenava-rizeh-v1.6 is not installed
+FAIL K09  bbf_pkg_verify of all four installed packages (manifest signature + file hashes) — see above
+FAIL K10  re-import of the same version is idempotent or refused, never a second copy — rc=-8 (BBF_E_DEPENDENCY)
+FAIL K11  registry lists the engine and the three model packages — 184 bytes
+  tamper setup: module import signature by "test-h-asr-native" does not verify (tampered or wrong document type)
+FAIL K12  tampered model archive refused (BBF_E_VERIFY), nothing activated — rc=-8 (BBF_E_DEPENDENCY) bb.asr.fa.tinyasr-en-fa@2026.12.5 needs module.asr >=1.0.0 (not installed)
+packages_root=D:\a\Blueberry\Blueberry\pmwork\M11/packages
+pkg_probe install: 3 PASS, 9 FAIL
+== M12
+PASS K01  open the real package manager (test-trust build) + bind storage registry — windows-x64
+PASS K02  engine package refused before its signer is trusted — rc=-6 (BBF_E_UNTRUSTED) signer "test-h-asr-native" is not in the trust store (production trust store is empty: fail-closed, PH02-DEC-009)
+PASS K03  test signing keys accepted only by the test-trust build — keys added=2
+FAIL K04  offline import of the engine package (class native) -> active 1.0.0 — rc=-5 signature by "test-h-asr-native" does not verify (tampered or wrong document type) dir=
+FAIL K05  native entry of the installed engine package resolves to the verified DLL — rc=-24 module.asr is not installed
+FAIL K06  offline import of a model package (class model, data only) -> active — bb.asr.fa.shenava-rizeh-v1.5@1.5.0 rc=-8 bb.asr.fa.shenava-rizeh-v1.5@1.5.0 needs module.asr >=1.0.0 (not installed)
+FAIL K07  offline import of a model package (class model, data only) -> active — bb.asr.fa.tinyasr-en-fa@2026.12.5 rc=-8 bb.asr.fa.tinyasr-en-fa@2026.12.5 needs module.asr >=1.0.0 (not installed)
+FAIL K08  offline import of a model package (class model, data only) -> active — bb.asr.fa.shenava-rizeh-v1.6@1.6.0 rc=-8 bb.asr.fa.shenava-rizeh-v1.6@1.6.0 needs module.asr >=1.0.0 (not installed)
+  verify module.asr: -3 module.asr is not installed
+  verify bb.asr.fa.shenava-rizeh-v1.5: -3 bb.asr.fa.shenava-rizeh-v1.5 is not installed
+  verify bb.asr.fa.tinyasr-en-fa: -3 bb.asr.fa.tinyasr-en-fa is not installed
+  verify bb.asr.fa.shenava-rizeh-v1.6: -3 bb.asr.fa.shenava-rizeh-v1.6 is not installed
+FAIL K09  bbf_pkg_verify of all four installed packages (manifest signature + file hashes) — see above
+FAIL K10  re-import of the same version is idempotent or refused, never a second copy — rc=-8 (BBF_E_DEPENDENCY)
+FAIL K11  registry lists the engine and the three model packages — 184 bytes
+  tamper setup: module import signature by "test-h-asr-native" does not verify (tampered or wrong document type)
+FAIL K12  tampered model archive refused (BBF_E_VERIFY), nothing activated — rc=-8 (BBF_E_DEPENDENCY) bb.asr.fa.tinyasr-en-fa@2026.12.5 needs module.asr >=1.0.0 (not installed)
+packages_root=D:\a\Blueberry\Blueberry\pmwork\M12/packages
+pkg_probe install: 3 PASS, 9 FAIL
+== M13
+PASS K01  open the real package manager (test-trust build) + bind storage registry — windows-x64
+PASS K02  engine package refused before its signer is trusted — rc=-6 (BBF_E_UNTRUSTED) signer "test-h-asr-native" is not in the trust store (production trust store is empty: fail-closed, PH02-DEC-009)
+PASS K03  test signing keys accepted only by the test-trust build — keys added=2
+FAIL K04  offline import of the engine package (class native) -> active 1.0.0 — rc=-5 signature by "test-h-asr-native" does not verify (tampered or wrong document type) dir=
+FAIL K05  native entry of the installed engine package resolves to the verified DLL — rc=-24 module.asr is not installed
+FAIL K06  offline import of a model package (class model, data only) -> active — bb.asr.fa.shenava-rizeh-v1.5@1.5.0 rc=-5 signature by "test-h-asr-model" does not verify (tampered or wrong document type)
+FAIL K07  offline import of a model package (class model, data only) -> active — bb.asr.fa.tinyasr-en-fa@2026.12.5 rc=-5 signature by "test-h-asr-model" does not verify (tampered or wrong document type)
+FAIL K08  offline import of a model package (class model, data only) -> active — bb.asr.fa.shenava-rizeh-v1.6@1.6.0 rc=-5 signature by "test-h-asr-model" does not verify (tampered or wrong document type)
+  verify module.asr: -3 module.asr is not installed
+  verify bb.asr.fa.shenava-rizeh-v1.5: -3 bb.asr.fa.shenava-rizeh-v1.5 is not installed
+  verify bb.asr.fa.tinyasr-en-fa: -3 bb.asr.fa.tinyasr-en-fa is not installed
+  verify bb.asr.fa.shenava-rizeh-v1.6: -3 bb.asr.fa.shenava-rizeh-v1.6 is not installed
+FAIL K09  bbf_pkg_verify of all four installed packages (manifest signature + file hashes) — see above
+FAIL K10  re-import of the same version is idempotent or refused, never a second copy — rc=-5 (BBF_E_VERIFY)
+FAIL K11  registry lists the engine and the three model packages — 184 bytes
+  tamper setup: module import signature by "test-h-asr-native" does not verify (tampered or wrong document type)
+PASS K12  tampered model archive refused (BBF_E_VERIFY), nothing activated — rc=-5 (BBF_E_VERIFY) signature by "test-h-asr-model" does not verify (tampered or wrong document type)
+packages_root=D:\a\Blueberry\Blueberry\pmwork\M13/packages
+pkg_probe install: 4 PASS, 8 FAIL
+== M14
+PASS K01  open the real package manager (test-trust build) + bind storage registry — windows-x64
+FAIL K02  engine package refused before its signer is trusted — rc=-3 (BBF_E_NOT_FOUND) offline import needs module.asr-1.0.0.manifest.json (+ .sig) in the folder
+PASS K03  test signing keys accepted only by the test-trust build — keys added=2
+FAIL K04  offline import of the engine package (class native) -> active 1.0.0 — rc=-3 offline import needs module.asr-1.0.0.manifest.json (+ .sig) in the folder dir=
+FAIL K05  native entry of the installed engine package resolves to the verified DLL — rc=-24 module.asr is not installed
+FAIL K06  offline import of a model package (class model, data only) -> active — bb.asr.fa.shenava-rizeh-v1.5@1.5.0 rc=-8 bb.asr.fa.shenava-rizeh-v1.5@1.5.0 needs module.asr >=1.0.0 (not installed)
+FAIL K07  offline import of a model package (class model, data only) -> active — bb.asr.fa.tinyasr-en-fa@2026.12.5 rc=-8 bb.asr.fa.tinyasr-en-fa@2026.12.5 needs module.asr >=1.0.0 (not installed)
+FAIL K08  offline import of a model package (class model, data only) -> active — bb.asr.fa.shenava-rizeh-v1.6@1.6.0 rc=-8 bb.asr.fa.shenava-rizeh-v1.6@1.6.0 needs module.asr >=1.0.0 (not installed)
+  verify module.asr: -3 module.asr is not installed
+  verify bb.asr.fa.shenava-rizeh-v1.5: -3 bb.asr.fa.shenava-rizeh-v1.5 is not installed
+  verify bb.asr.fa.tinyasr-en-fa: -3 bb.asr.fa.tinyasr-en-fa is not installed
+  verify bb.asr.fa.shenava-rizeh-v1.6: -3 bb.asr.fa.shenava-rizeh-v1.6 is not installed
+FAIL K09  bbf_pkg_verify of all four installed packages (manifest signature + file hashes) — see above
+FAIL K10  re-import of the same version is idempotent or refused, never a second copy — rc=-8 (BBF_E_DEPENDENCY)
+FAIL K11  registry lists the engine and the three model packages — 184 bytes
+  tamper setup: module import offline import needs module.asr-1.0.0.manifest.json (+ .sig) in the folder
+FAIL K12  tampered model archive refused (BBF_E_VERIFY), nothing activated — rc=-8 (BBF_E_DEPENDENCY) bb.asr.fa.tinyasr-en-fa@2026.12.5 needs module.asr >=1.0.0 (not installed)
+packages_root=D:\a\Blueberry\Blueberry\pmwork\M14/packages
+pkg_probe install: 2 PASS, 10 FAIL

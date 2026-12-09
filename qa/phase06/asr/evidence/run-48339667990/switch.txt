@@ -1,0 +1,4 @@
+switch private MB: 58.2 59.3 57.7 58.6 61.0 71.3 72.1 71.7 73.7 61.3 74.0 75.8 77.0 76.8 75.4
+switch peak private (sampler) 200.9 MB, threads 6, handles 109
+after unload private 70.7 MB threads 3
+switch_exit=0

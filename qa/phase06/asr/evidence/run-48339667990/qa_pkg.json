@@ -1,0 +1,93 @@
+{
+ "summary": {
+  "PASS": 14,
+  "FAIL": 0,
+  "INFO": 0
+ },
+ "results": [
+  {
+   "id": "P01",
+   "status": "PASS",
+   "title": "model files: SHA-256/size = models.lock = frozen PR #7 catalogue (03a0212); upstream revisions pinned",
+   "details": "6 files verified"
+  },
+  {
+   "id": "P02",
+   "status": "PASS",
+   "title": "installed model packs: signed inventory hashes = lock = payload bytes; class model, data only",
+   "details": ""
+  },
+  {
+   "id": "P03",
+   "status": "PASS",
+   "title": "control: clean store, v1.5 transcribes, exactly the 3 pinned packs listed",
+   "details": "rc 0; listed [('bb.asr.fa.shenava-rizeh-v1.5', '1.5.0'), ('bb.asr.fa.shenava-rizeh-v1.6', '1.6.0'), ('bb.asr.fa.tinyasr-en-fa', '2026.12.5')]"
+  },
+  {
+   "id": "P10",
+   "status": "PASS",
+   "title": "v1.5 model file replaced by the equal-size v1.6 weights",
+   "details": "rc -5 (want -5); listed [('bb.asr.fa.shenava-rizeh-v1.5', '1.5.0'), ('bb.asr.fa.shenava-rizeh-v1.6', '1.6.0'), ('bb.asr.fa.tinyasr-en-fa', '2026.12.5')]; rc=-5 reads=0 ms=25 err=bb.asr.fa.shenava-rizeh-v1.5@1.5.0: model file shenava-rizeh-v1.5.tzf SHA-256 df181fd7664592c013d0b8346f41331be16c50ddc7ddea8c38bbc3abe9"
+  },
+  {
+   "id": "P11",
+   "status": "PASS",
+   "title": "manifest inventory hash edited (installed image tampered after install)",
+   "details": "rc -5 (want -5); listed [('bb.asr.fa.shenava-rizeh-v1.5', '1.5.0'), ('bb.asr.fa.shenava-rizeh-v1.6', '1.6.0'), ('bb.asr.fa.tinyasr-en-fa', '2026.12.5')]; rc=-5 reads=0 ms=25 err=bb.asr.fa.shenava-rizeh-v1.5@1.5.0: model file shenava-rizeh-v1.5.tzf SHA-256 e04254685527e8d8a708d0cfd2e0dc18d1a589a002e9beb898057c6904"
+  },
+  {
+   "id": "P12",
+   "status": "PASS",
+   "title": "pack inventory with a ../ path",
+   "details": "rc -4 (want [-4, -9, -1]); listed [('bb.asr.fa.shenava-rizeh-v1.5', '1.5.0'), ('bb.asr.fa.shenava-rizeh-v1.6', '1.6.0'), ('bb.asr.fa.tinyasr-en-fa', '2026.12.5')]; rc=-4 reads=0 ms=1 err=bb.asr.qa.traversal@0.0.1: invalid inventory entry \"../../../evil.txt\""
+  },
+  {
+   "id": "P13",
+   "status": "PASS",
+   "title": "descriptor names a model file absent from the signed inventory",
+   "details": "rc -4 (want -4); listed [('bb.asr.fa.shenava-rizeh-v1.5', '1.5.0'), ('bb.asr.fa.shenava-rizeh-v1.6', '1.6.0'), ('bb.asr.fa.tinyasr-en-fa', '2026.12.5')]; rc=-4 reads=0 ms=1 err=bb.asr.qa.unlisted-model@0.0.1: descriptor file \"shenava-rizeh-v1.5.tzf\" is not in the signed inventory"
+  },
+  {
+   "id": "P14",
+   "status": "PASS",
+   "title": "an unrelated broken manifest.json in the store does not affect other packs",
+   "details": "rc 0 (want 0); listed [('bb.asr.fa.shenava-rizeh-v1.5', '1.5.0'), ('bb.asr.fa.shenava-rizeh-v1.6', '1.6.0'), ('bb.asr.fa.tinyasr-en-fa', '2026.12.5')]; rc=0 reads=2 ms=553 err="
+  },
+  {
+   "id": "P15",
+   "status": "PASS",
+   "title": "asr-model package without its engine descriptor",
+   "details": "rc -24 (want -24); listed [('bb.asr.fa.shenava-rizeh-v1.5', '1.5.0'), ('bb.asr.fa.shenava-rizeh-v1.6', '1.6.0'), ('bb.asr.fa.tinyasr-en-fa', '2026.12.5')]; rc=-24 reads=0 ms=1 err=bb.asr.qa.no-descriptor@0.0.1: bb-asr-model.json missing (The system cannot find the file specified. (os error 2))"
+  },
+  {
+   "id": "P16",
+   "status": "PASS",
+   "title": "a corrupt newer version (1.5.1) beside the valid 1.5.0: selection + verification",
+   "details": "rc -5 (want [-5, 0]); listed [('bb.asr.fa.shenava-rizeh-v1.5', '1.5.1'), ('bb.asr.fa.shenava-rizeh-v1.6', '1.6.0'), ('bb.asr.fa.tinyasr-en-fa', '2026.12.5')]; rc=-5 reads=0 ms=25 err=bb.asr.fa.shenava-rizeh-v1.5@1.5.1: model file shenava-rizeh-v1.5.tzf SHA-256 a7839dd331b5bc628b29dccd3d4b54cc408c7402fab2c3153df59ea5de"
+  },
+  {
+   "id": "P17",
+   "status": "PASS",
+   "title": "unlisted extra file in an installed payload (engine ignores; PM class rules own this)",
+   "details": "rc 0 (want [0, -5, -9]); listed [('bb.asr.fa.shenava-rizeh-v1.5', '1.5.0'), ('bb.asr.fa.shenava-rizeh-v1.6', '1.6.0'), ('bb.asr.fa.tinyasr-en-fa', '2026.12.5')]; rc=0 reads=2 ms=550 err="
+  },
+  {
+   "id": "P18",
+   "status": "PASS",
+   "title": "descriptor decode beam/threads 10000 (clamped, no resource blow-up)",
+   "details": "rc 0 (want 0); listed [('bb.asr.fa.shenava-rizeh-v1.5', '1.5.0'), ('bb.asr.fa.shenava-rizeh-v1.6', '1.6.0'), ('bb.asr.fa.tinyasr-en-fa', '2026.12.5')]; rc=0 reads=2 ms=17701 err="
+  },
+  {
+   "id": "P19",
+   "status": "PASS",
+   "title": "language 'auto' on the en-fa fallback",
+   "details": "rc 0 (want 0); listed [('bb.asr.fa.shenava-rizeh-v1.5', '1.5.0'), ('bb.asr.fa.shenava-rizeh-v1.6', '1.6.0'), ('bb.asr.fa.tinyasr-en-fa', '2026.12.5')]; rc=0 reads=2 ms=868 err="
+  },
+  {
+   "id": "P20",
+   "status": "PASS",
+   "title": "no packages root content (empty store)",
+   "details": "rc -24 (want -24); listed []; rc=-24 reads=0 ms=0 err=model package bb.asr.fa.shenava-rizeh-v1.5 is not installed (models are installed on demand through the package manager)"
+  }
+ ]
+}

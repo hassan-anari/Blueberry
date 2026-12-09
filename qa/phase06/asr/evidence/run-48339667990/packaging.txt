@@ -1,0 +1,57 @@
+{
+ "packages": {
+  "module.asr": {
+   "id": "module.asr",
+   "version": "1.0.0",
+   "archive_bytes": 817808,
+   "archive_sha256": "0849cb04da3efdd52a45290183c40f700ea5a80569617e3f431e126467a8b550",
+   "installed_bytes": 1847689,
+   "manifest_sha256": "a7207ea8db0db3fec31594432570e580b43d1dd8031cf12d2cedc2aa1da7ccf9",
+   "files": 4
+  },
+  "bb.asr.fa.shenava-rizeh-v1.5": {
+   "id": "bb.asr.fa.shenava-rizeh-v1.5",
+   "version": "1.5.0",
+   "archive_bytes": 32005037,
+   "archive_sha256": "193216658f347c4c446315454c89cdd7b09bf2f51000bd107df5f59b7b50624e",
+   "installed_bytes": 36824784,
+   "manifest_sha256": "45986541081612af88ccfb61ed10f663d325dbe2824bdaca95ebb3754bf33215",
+   "files": 4,
+   "role": "default"
+  },
+  "bb.asr.fa.tinyasr-en-fa": {
+   "id": "bb.asr.fa.tinyasr-en-fa",
+   "version": "2026.12.5",
+   "archive_bytes": 32026058,
+   "archive_sha256": "7100e39835a830de6e9466a6566d9c4167162915e8b1aa3d2a1892676b4f8343",
+   "installed_bytes": 32049814,
+   "manifest_sha256": "9c0180c57320ab1842a87ae7b0c830530743a51af71bbdb04b81bb09bc17e21a",
+   "files": 4,
+   "role": "fallback"
+  },
+  "bb.asr.fa.shenava-rizeh-v1.6": {
+   "id": "bb.asr.fa.shenava-rizeh-v1.6",
+   "version": "1.6.0",
+   "archive_bytes": 31988140,
+   "archive_sha256": "410e79429c46456dd8a17b702e0580969e7509d930ab4433434bdaa40118d641",
+   "installed_bytes": 36824736,
+   "manifest_sha256": "167c75f2b9a2049a3feb727eb96f195cce0128be33837f416ca8c04db0af665d",
+   "files": 4,
+   "role": "optional"
+  }
+ },
+ "module_dll_bytes": 1810432,
+ "test_keys": [
+  {
+   "key_id": "test-h-asr-native",
+   "public_key_hex": "d87c98f88a745c3ac3a7a312bec420dac377fbce09be365a05263daec8e80563",
+   "allow": "native"
+  },
+  {
+   "key_id": "test-h-asr-model",
+   "public_key_hex": "1ad3f8db4c185b3f49fe9b695de4b09bfec4cbabcfc3935819b10f2490d1d711",
+   "allow": "model"
+  }
+ ]
+}
+module.asr zip rebuilt here 0849cb04da3efdd52a45290183c40f700ea5a80569617e3f431e126467a8b550 vs reviewed artifact 0849cb04da3efdd52a45290183c40f700ea5a80569617e3f431e126467a8b550 (reproducibility: True)

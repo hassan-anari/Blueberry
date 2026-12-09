@@ -1,0 +1,2 @@
+memlong 120 min: rc 0 99.8 s RTF 0.0139; before load private 3.0 MB WS 4.9; after private 67.0 WS 63.0; process peak WS 120.3 MB peak private 131.2 MB; sampler peak private 131.1; transcribe ok: 115200000 frames in 1290 pulls (max 480000), 69 windows (0 forced cuts), peak buffer 1920000 frames, declared -1, 99736 ms
+memlong_exit=0

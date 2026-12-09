@@ -1,0 +1,8 @@
+qa_head=afb6d9d34d9acba311f02b68331d36befdf1bd64 run=https://github.com/hassan-anari/Blueberry/actions/runs/48339667990 attempt=1
+files changed 5e617c89fdbe01d1513b459e30baa05d6e87235a..1d4fff89410223940a6343d283709f7de4ac95d7:
+docs/development/phase06/agents/H-ASR/ASR_ENGINE.md
+docs/development/phase06/agents/H-ASR/DEPENDENCY_LICENSE_INVENTORY.md
+docs/development/phase06/agents/H-ASR/HANDOFF.md
+docs/development/phase06/agents/H-ASR/TEST_EVIDENCE.md
+non-QA files changed 1d4fff89410223940a6343d283709f7de4ac95d7..HEAD: 
+PASS docs-only after 5e617c89fdbe01d1513b459e30baa05d6e87235a; QA branch touches only QA paths

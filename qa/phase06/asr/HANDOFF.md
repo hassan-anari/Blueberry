@@ -27,5 +27,13 @@ Draft QA PR: https://github.com/hassan-anari/Blueberry/pull/50
 - Focused numerals / Latin / ZWNJ analysis on the author's exact-SHA outputs (evidence/static/qa_focus.*).
 - QA host qa_asr_host.c (MSVC), qa_check.py, qa_pkg.py, qa_pm.py, qa_prodtrust.c, workflow qa-phase06-asr.yml (jobs qa / perf / prodtrust).
 
+- RUN1 48337470336 @ b26f062: suite 98 PASS / 2 FAIL (Q111 = finding F1; Q174 tolerance re-set, see REVIEW §4) / 1 INFO; qa_pkg 14/14; qa_pm 7/7; prodtrust 6/6; offline OK. Evidence in evidence/run-48337470336/.
+- RUN2 48339667990 @ afb6d9d running: adds single-window seam reference, babble forced cut, fresh-process 120-min memory + switch plateau, perf A/B.
+- REVIEW.md drafted (findings F1–F5; verdict pending RUN2).
+
+## Commands
+- Local re-analysis: `python qa/phase06/asr/tools/qa_textid.py PR7_DIR RUNS_DIR`; `python qa/phase06/asr/tools/qa_focus.py --refs PR7_DIR --runs RUNS_DIR --out f.json`; `python qa/phase06/asr/tools/qa_check.py --suite DIR --contracts contracts/v1 --manifest engines/asr/packaging/engine_manifest.json --lock engines/asr/packaging/models.lock.json --report r.json`.
+- CI: push to phase06/qa-asr touching qa/phase06/asr/{host,tools,pm}/** or the workflow, or dispatch `qa-phase06-asr` (needs actions:read; fixtures artifact 16295073378 expires 2026-12-11 14:43 UTC — after that, regenerate fixtures with engines/asr/bench/prepare.py).
+
 ## Pending / next action
-- Static review of ABI/contracts, artifact provenance verification, independent Windows QA suite.
+- Collect RUN2 (qa, perf, prodtrust), copy evidence, complete REVIEW §6/§9/§10, mark PR ready text (stays Draft).

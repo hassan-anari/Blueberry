@@ -1,0 +1,93 @@
+{
+ "summary": {
+  "PASS": 11,
+  "FAIL": 1,
+  "INFO": 2
+ },
+ "results": [
+  {
+   "id": "C01m",
+   "status": "PASS",
+   "title": "describe = EngineManifest and = packaging/engine_manifest.json",
+   "details": " equal=True"
+  },
+  {
+   "id": "C00",
+   "status": "PASS",
+   "title": "QA request request_sample_list is a valid EngineRequest",
+   "details": ""
+  },
+  {
+   "id": "C00",
+   "status": "PASS",
+   "title": "QA request request_sample_transcribe is a valid EngineRequest",
+   "details": ""
+  },
+  {
+   "id": "C01",
+   "status": "FAIL",
+   "title": "schema validation of every engine result",
+   "details": "111 results (90 transcripts); 128 violations q111_start_near_max: 9007199255620991 is greater than the maximum of 9007199254740991; q111_start_near_max: 9007199269500991 is greater than the maximum of 9007199254740991; q111_start_near_max: 9007199255620991 is greater than the maximum of 9007199254740991; q111_start_near_max: 9007199255660991 is greater than the maximum of 9007199254740991; q111_start_near_max: 9007199256300991 is greater than the maximum of 9007199254740991; q111_start_near_max: 9007199256340991 is greater than the maximum of 9007199254740991; q111_start_near_max: 9007199256660991 is greater than the maximum of 9007199254740991; q111_start_near_max: 9007199256700991 is greater than the maximum of 9007199254740991"
+  },
+  {
+   "id": "C02",
+   "status": "PASS",
+   "title": "error results carry output null and a message",
+   "details": ""
+  },
+  {
+   "id": "C03",
+   "status": "PASS",
+   "title": "transcript invariants (ids, membership, ordering, text, Unicode)",
+   "details": "0 issues "
+  },
+  {
+   "id": "C04a",
+   "status": "PASS",
+   "title": "concatenated stream vs per-clip decodes q171_concat_nogap (recogniser context + window effects; gate: monotonic and matched-token p95 <= 200 ms; omission/insertion runs reported, attributed by C07)",
+   "details": "expected 1407 tokens (per-clip runs), got 1404; deleted 3, inserted 3, replaced 25 (token agreement 0.9811); runs>=4 tokens: 2; matched-token time |delta| p50 12 ms p95 52 ms max 1040 ms; monotonic True; clips with most edits [(4, 8), (9, 3), (35, 3), (10, 2), (13, 1)]; insert 0->3 at 78.2s clip 4: exp[] hyp[و سه چهارم] | delete 3->0 at 157.2s clip 9: exp[گوما ۵۳ ساله] hyp[]"
+  },
+  {
+   "id": "C04b",
+   "status": "PASS",
+   "title": "concatenated stream vs per-clip decodes q172_concat_gap300 (recogniser context + window effects; gate: monotonic and matched-token p95 <= 200 ms; omission/insertion runs reported, attributed by C07)",
+   "details": "expected 1407 tokens (per-clip runs), got 1410; deleted 0, inserted 3, replaced 30 (token agreement 0.9798); runs>=4 tokens: 1; matched-token time |delta| p50 16 ms p95 56 ms max 328 ms; monotonic True; clips with most edits [(4, 6), (21, 3), (51, 3), (25, 2), (35, 2)]; insert 0->3 at 79.4s clip 4: exp[] hyp[و سه چهارم]"
+  },
+  {
+   "id": "C05",
+   "status": "PASS",
+   "title": "long looped stream: repetitions re-found at period offsets (±200 ms)",
+   "details": "207 repetitions, 6404 words, overall 0.969, min 0.548 at reps [206, 1, 2], monotonic True, last word 59.99 min"
+  },
+  {
+   "id": "C05b",
+   "status": "INFO",
+   "title": "130 s continuous speech with a forced cut: edits vs repeated baseline (tail truncation expected)",
+   "details": "240 words; edits [('replace', 10, 2, 129.72)]"
+  },
+  {
+   "id": "C07",
+   "status": "PASS",
+   "title": "120 s windows vs single 600 s window on identical audio: seam_trimmed570",
+   "details": "tokens ref 914 / 120s 914; agreement 0.9825; 14 edit spans, runs>=4 tokens 0; matched-token |dt| p50 8 p95 32 max 96 ms; monotonic True; edits ['replace@147.7s:آپیا،->آپیا', 'replace@162.8s:سد->سطح', 'replace@204.2s:دراگن->دراگون', 'replace@239.6s:اوتابا->اوتاوا', 'replace@241.5s:دوزبانه->دو زبانه', 'replace@291.6s:بالاسوبر->بالسوبر', 'replace@296.5s:اوهایو،->اوهایو', 'replace@303.1s:جاده\\u200cای آف شد،->جاده یافت', 'replace@330.1s:موسسور->موساسور', 'replace@336.5s:موسسورها.->موساسورها']"
+  },
+  {
+   "id": "C07",
+   "status": "PASS",
+   "title": "120 s windows vs single 600 s window on identical audio: seam_babble130",
+   "details": "tokens ref 223 / 120s 223; agreement 0.9955; 1 edit spans, runs>=4 tokens 0; matched-token |dt| p50 0 p95 24 max 80 ms; monotonic True; edits ['replace@120.4s:می\\u200cشوند.->می\\u200cشود.']"
+  },
+  {
+   "id": "C06",
+   "status": "PASS",
+   "title": "list_models: pinned packs at lock versions; packs failing the cheap checks (engine, ABI, size, missing file) excluded",
+   "details": "listed [('bb.asr.fa.shenava-rizeh-v1.5', '1.5.0'), ('bb.asr.fa.shenava-rizeh-v1.6', '1.6.0'), ('bb.asr.fa.tinyasr-en-fa', '2026.12.5'), ('bb.asr.test.flipped', '0.0.1'), ('bb.asr.test.garbage', '0.0.1'), ('bb.asr.test.lang-mismatch', '0.0.1')]"
+  },
+  {
+   "id": "C06b",
+   "status": "INFO",
+   "title": "list_models reports installed:true for packs only refused at load (content hash, garbage, descriptor language)",
+   "details": "[('bb.asr.test.flipped', '0.0.1'), ('bb.asr.test.garbage', '0.0.1'), ('bb.asr.test.lang-mismatch', '0.0.1')] (documented design: listing does not hash ~35 MB per pack)"
+  }
+ ]
+}

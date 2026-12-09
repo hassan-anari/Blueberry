@@ -119,6 +119,27 @@ integration from this branch; recovery UI (B); owner-profile recovery NOT RUN (o
 engine activation stays disabled (no engine package in any catalogue or trust store; no production trust roots added).
 PR #41 / `phase03/qa-native-activation` not modified. Next: independent E-QA delta review of `14ea200..3e276f2`.
 
+## PH03-A04 registry-concurrency remediation — READY-FOR-TARGETED-DELTA-REVIEW
+
+Full record: [`REMEDIATION_A04.md`](REMEDIATION_A04.md). Executable revision **`8b32db756265dd732b9a048691b7efa4b4449eea`**
+(A03 `3e276f2` kept as the negative control).
+
+| Finding | Root cause | Fix |
+|---|---|---|
+| QA-D-2 (Medium) SQLITE_READONLY in a live peer while the registry is observed (Windows) | SQLite `winOpen` reopens an existing file READ-ONLY, without retry, when its read-write `CreateFile` fails; the N-13 diagnosis held share-read-only handles (`file_contains`) on `packages.db`/`-wal`. Negative control M1 reproduces it deterministically; the QA's delete-pending theory (M2) does not reproduce on `windows-2025` | observer open `FILE_SHARE_READ|WRITE`, never DELETE; diagnosis reads only through it; `-shm`/`-journal` sized by path (no handle). No READONLY→BUSY mapping, no commit retry |
+| QA-D-1 (Low) concurrent first creation / migration refused | migration outside any cross-process exclusion (pre-existing since `d51d406`) | init lock = exclusive byte 1 of `packages.lock` (order byte 0 shared → byte 1); creation, migration + backup, legacy import and every refusal verdict under it; bounded 15 s then BUSY |
+| ΔO2 "~400 ms" = 1.08–1.18 s | 80 × Sleep(5) at Windows timer granularity | bound = 0.4 s elapsed monotonic + one final examination (Windows 400–416 ms) |
+
+| Run | Result |
+|---|---|
+| `phase03-native-a04` **48338571465** (8 repetitions/job, QA `e6d792b`) | candidate + combined (`8b32db7`+`aa6727f`, tree `869f8848…`) release/debug-asserts: QA delta 8/8 PASS, D-1 create 8/8, create_observe/steady/steady_observe 8/8 clean, 0 commit errors, 0 refusals, revisions exact; originals 10 NOT reproduced; strict n12 89/0, n13 126/0; author 110/110 (combined 114/114). Negative 3e276f2: 3 + 6 SQLITE_READONLY, create phases 0/8 |
+| `phase03-native-remediation` **48338577929** | green: originals 10/10, validation copy, author 31/31, parity 11/11 read-only (exe, PS 5.1, PS 7) |
+| `phase02-build` heavy **48338584588** | release 110/110, debug-asserts 110/110, stubs, soak 8/0 |
+| Release artifact **16303046832** | zip `sha256:99938e84…db88`; **`blueberry.exe` SHA-256 `e6a3c28c232b10d33a4c8fe750f5b402a78a3501fd80adb5c1415376f549edd5`**; unsigned, NOT A RELEASE |
+
+Preserved: contracts 1.3.0, engine loading, signing/trust, UI, storage sync and every PR #34 file, QA source/PR #41,
+owner profile; engine activation disabled. Next gate: independent targeted delta review of `4c3675b..8b32db7`.
+
 ### Reproduce locally
 ```sh
 git checkout phase03/native-activation

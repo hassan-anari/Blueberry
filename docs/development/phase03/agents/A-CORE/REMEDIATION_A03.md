@@ -56,7 +56,11 @@ file set), `31e8c33` (CI gates).
 ## Remaining limitations
 - POSIX lock-file deletion (O4) and handle ABA (O3) as above; non-Windows/non-Linux hosts refuse engine loads (no
   load-path binding). WAL inspection cap 64 MiB (larger → blocking unknown).
-- R6 pre-open check observes a file set peers may be writing: transient outcomes are re-examined for ~400 ms; a refusal
-  that persists that long beside live connections is reported (fail closed), never silently adopted.
+- R6 pre-open check observes a file set peers may be writing: transient outcomes are re-examined; a refusal that
+  persists beside live connections is reported (fail closed), never silently adopted. **Corrected by A04 (QA ΔO2):** in
+  `3e276f2` the "~400 ms" was 80 × `Sleep(5)` and measured 1.08–1.18 s on Windows; since A04 the bound is 0.4 s of
+  elapsed monotonic time plus one final examination (Windows 400–416 ms). See `REMEDIATION_A04.md`.
+- **A04 follow-ups:** QA-D-2 (the A03 observer/diagnosis interfering with a live peer's commit on Windows) and QA-D-1
+  (concurrent first creation/migration) are fixed in `8b32db7`; see `REMEDIATION_A04.md`.
 - Recovery UI (B), owner-profile test, coordinated 1.4.0, CR-002, production signing and independent delta acceptance
   remain separate gates. Engine activation stays disabled (no engine package in any catalogue or trust store).

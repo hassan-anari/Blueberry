@@ -1,6 +1,6 @@
 # J-SEMANTIC handoff — PH06-J01
 
-Status: IN PROGRESS (checkpoint 0, plan only, unverified).
+Status: IN PROGRESS — continuation 2026-12-09 (Windows CI remediation). Full rewrite follows after the Windows run.
 
 ## Frozen inputs
 - Accepted baseline: `001b5419ecad1b202c7d56b09a9263e18f31ed44`
@@ -17,3 +17,14 @@ J1 interface → J2 Rules → J4 tokenizer parity → J3 ShenavaSanj (Tract) →
 
 ## Next action
 Recover feasibility semantic source (spikes/subtitle_intelligence/src/semantic.c, engines/shenavasanj_tract, ci/tokenizer_parity.py, shenavasanj/PIN.txt) and record pins.
+
+## Continuation checkpoint 1 (2026-12-09, after Windows run 48350987070)
+- Remote HEAD before continuation: `3d0fc9ca7f168a2bef40638f13e7b714d6805a12`.
+- Run 48350987070: convert SUCCESS (FP32 189cd1a5…f6c2 = frozen pin, INT8 ae0fce4f…4168 = frozen pin, regenerated FP32 reference vs committed max|d| 2.98e-7); windows FAILURE at "Build Tract provider plugin" (`error: cannot find macro bail` lib.rs:116).
+- Fixes in this checkpoint (unverified on Windows):
+  - tract plugin: import `bail` from `tract_onnx::prelude::tract_data::internal` (tract 0.23.11 keeps anyhow macros out of the prelude). No dependency/version change. Linux aarch64 `cargo build --release --locked` with Rust 1.100.1: OK, no warnings.
+  - test fixture `tests/fixtures/fake_model/fake_int8.onnx` was never committed (`*.onnx` ignored) -> T11–T16 could not pass on a clean checkout. Recreated (112 bytes, reconstructed, not recovered), un-ignored, test pin updated to `61ea2f7c…4dab`.
+  - `bbsem_tests` compared provenance against production pins (missing `BBSEM_TEST_PINS` define on the test executable) -> fixed.
+  - CLI `analyze --provider model` now exits with the real load error (14 = E_INCOMPATIBLE) instead of 19, as the CI step expects.
+  - CI: licence inventory step (`ci/license_inventory.py`), exit-code checks on bench/cycles.
+- Local (Linux aarch64, GCC 14, fake provider): component tests 19/19 on a clean checkout; production pins reject fixture with exit 14; rules parity 115/115.

@@ -165,6 +165,10 @@ jobs:
           cargo build --release --locked --manifest-path $env:SEM/providers/tract/Cargo.toml 2>&1 | Tee-Object ev/cargo_build.txt
           if ($LASTEXITCODE -ne 0) { throw "cargo build failed" }
           Copy-Item $env:SEM/providers/tract/target/release/bb_sem_shenavasanj.dll out/
+      - name: Dependency licence inventory (regenerated from Cargo.lock, Windows target)
+        run: |
+          python $env:SEM/ci/license_inventory.py $env:SEM/providers/tract ev/license_inventory.json ev/license_inventory.md | Tee-Object ev/license_inventory.txt
+          if ($LASTEXITCODE -ne 0) { throw "licence inventory: crate outside the allow list" }
       - name: Build component, CLI, tests, fake + ORT plugins (C99, MinGW-w64 UCRT GCC, static)
         shell: msys2 {0}
         run: |
@@ -276,14 +280,19 @@ jobs:
           New-Item -ItemType Directory -Force ev/bench | Out-Null
           foreach ($t in 1,2,4) {
             out/bbsem.exe bench --model C:\m\int8 --plugin out/bb_sem_shenavasanj.dll --threads $t --runs $r "ev/bench/tract_int8_t$t.json"
+            if ($LASTEXITCODE) { throw "tract bench t$t" }
             out/bbsem.exe bench --model C:\m\int8 --plugin out/bbss_ort.dll --threads $t --runs $r "ev/bench/ort_int8_t$t.json"
+            if ($LASTEXITCODE) { throw "ort bench t$t" }
           }
           Get-ChildItem ev/bench/*.json | ForEach-Object { "$($_.Name): $(Get-Content $_ -Raw)" } | Tee-Object ev/bench_all.txt
       - name: J6/J7 - repeated load/analyse/unload memory (real model, 8 cycles each)
         run: |
           $env:BBSS_ORT_DLL = "$PWD\out\ort_onnxruntime.dll"
           out/bbsem.exe cycles --model C:\m\int8 --plugin out/bb_sem_shenavasanj.dll --threads 4 --cycles 8 ev/bench/cycles_tract.json
+          if ($LASTEXITCODE) { throw "tract cycles" }
           out/bbsem.exe cycles --model C:\m\int8 --plugin out/bbss_ort.dll --threads 4 --cycles 8 ev/bench/cycles_ort.json
+          if ($LASTEXITCODE) { throw "ort cycles" }
+          Get-Content ev/bench/cycles_tract.json, ev/bench/cycles_ort.json
 
       - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
         with:

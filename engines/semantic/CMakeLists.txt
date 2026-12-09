@@ -63,6 +63,7 @@ target_compile_options(bbsem_cli PRIVATE ${BBSEM_WARN})
 add_executable(bbsem_tests tests/bbsem_tests.c)
 set_target_properties(bbsem_tests PROPERTIES ${BBSEM_C99})
 target_link_libraries(bbsem_tests PRIVATE bbsem_testpins)
+target_compile_definitions(bbsem_tests PRIVATE BBSEM_TEST_PINS)  # tests compare against the pins of the library they link
 target_compile_options(bbsem_tests PRIVATE ${BBSEM_WARN})
 
 add_library(bbss_fake SHARED tests/fake_plugin.c)

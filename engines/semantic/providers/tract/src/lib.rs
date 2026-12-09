@@ -15,6 +15,8 @@
 use std::ffi::{c_char, c_int, c_void, CStr};
 use std::sync::atomic::{AtomicBool, Ordering};
 use tract_onnx::prelude::*;
+// `bail!` lives in tract_data::internal (anyhow re-export), not in the public prelude (Windows CI run 48350987070).
+use tract_onnx::prelude::tract_data::internal::bail;
 
 type Plan = std::sync::Arc<TypedSimplePlan>;
 struct H {

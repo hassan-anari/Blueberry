@@ -291,7 +291,7 @@ static void t_model_alignment(void) {
         CHECK(!strcmp(bbsem_result_rec(r, i)->word_id, bbsem_input_word(in, i)->id), "id shift at %d", i);
     }
     if (r) { const bbsem_provenance *p = bbsem_result_provenance(r);
-        CHECK(!strcmp(p->provider_id, "shenavasanj") && !strcmp(p->model_revision, BBSEM_PIN_REVISION) && !strcmp(p->model_file_sha256, BBSEM_PIN_INT8_SHA256) && strstr(p->runtime, "fake"), "model provenance"); }
+        CHECK(!strcmp(p->provider_id, "shenavasanj") && !strcmp(p->model_revision, BBSEM_PIN_REVISION) && !strcmp(p->model_file_sha256, BBSEM_PIN_INT8_SHA256) && strstr(p->runtime, "fake"), "model provenance [%s|%s|%s|%s]", p->provider_id, p->model_revision, p->model_file_sha256, p->runtime); }
     rec("T11", "token-to-word alignment: each word gets its own first sub-word score; zero-token words unscored, never shifted", ok, "%s", ok ? "14 words incl. ZWNJ-only word" : why);
     bbsem_wp_free(wp); bbsem_result_release(r); bbsem_input_release(in);
     CHECK(bbsem_ctx_unload_if_idle(c) == 0, "unload"); bbsem_ctx_destroy(c);

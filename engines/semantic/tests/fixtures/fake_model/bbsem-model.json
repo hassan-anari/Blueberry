@@ -16,7 +16,7 @@
    "role": "onnx",
    "name": "fake_int8.onnx",
    "bytes": 112,
-   "sha256": "a0cd149f49895051fb275885796773537d9679eeb5372e61e52b95d53187a482"
+   "sha256": "61ea2f7c6b7060e3d71965b68c5f24f6bb38993eb1e7e3e36f6bad5139594dab"
   },
   {
    "role": "vocab",

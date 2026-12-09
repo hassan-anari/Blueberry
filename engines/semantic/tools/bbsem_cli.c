@@ -110,8 +110,9 @@ static int cmd_analyze(int argc, char **argv) {
     in = bbsem_input_from_transcript_json(s, len, opt(argc, argv, "--transcript-sha256", NULL), opt(argc, argv, "--host-revision", NULL), &e);
     free(s);
     if (!in) die("transcript", &e);
-    c = ctx_with_model(argc, argv, 0);
     bbsem_options_default(&o); o.provider = kind(opt(argc, argv, "--provider", "rules"));
+    /* an explicit --provider model reports the real load failure (e.g. 14 = E_INCOMPATIBLE); auto/rules keep the fallback */
+    c = ctx_with_model(argc, argv, o.provider == BBSEM_PROVIDER_MODEL);
     ov = load_overrides(opt(argc, argv, "--overrides", NULL), &nov);
     rc = bbsem_analyze(c, in, &o, ov, nov, (uint64_t)atoll(opt(argc, argv, "--generation", "1")), NULL, &r, &e);
     if (rc) die("analyze", &e);

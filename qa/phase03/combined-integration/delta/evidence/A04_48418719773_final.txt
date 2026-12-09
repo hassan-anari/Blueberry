@@ -1,0 +1,40 @@
+# phase03-native-a04 run 48418719773 — public run page (https://github.com/hassan-anari/Blueberry/actions/runs/48418719773), read by E-QA 2026-12-09 ~22:57 UTC
+# Job conclusions earlier via the Actions API: 5 jobs success at ~22:45 UTC, candidate-release in_progress (step 6); final page below.
+Manually triggered
+December 9, 2026 22:18
+hassan-anari
+⁠
+5382803
+phase03/integration-candidate
+Status
+Success
+Total duration
+31m 57s
+Artifacts
+6
+phase03-native-a04.yml
+on: workflow_dispatch
+Matrix: windows-x64
+6
+jobs completed
+Show all jobs
+...
+Digest
+a04-evidence-candidate-debug-asserts-1
+16.4 MB
+sha256:f4c5faacca58ccb11e73ea7e3e25b7eba905e6e77b0df8b8fa2f0dd1d1001601
+a04-evidence-candidate-release-1
+16.4 MB
+sha256:c221c15c64ea64896a2a8538cf2ece563ca6417c78d8b890bef74e7486b4a6d8
+a04-evidence-combined-debug-asserts-1
+16.4 MB
+sha256:715bd0acfc16982d9a2f0886f7b13d6fcee1ad58970d4c2522d6b966433968e6
+a04-evidence-combined-release-1
+16.4 MB
+sha256:2fcd149fdd718386813ed97b651e1f1a695d205c71638bedbe09912668cc9d9c
+a04-evidence-negative-debug-asserts-1
+14.6 KB
+sha256:93fa889e82d70e38f52f6b8ab61d0f1baf33833116caca26e1497753703f555b
+a04-evidence-negative-release-1
+14.3 KB
+sha256:997ee9afbfd4afd0930acbf92d4ffbd4505025a9d47577a2e7a1ec3a14cd431f

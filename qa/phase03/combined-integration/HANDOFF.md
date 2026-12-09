@@ -63,3 +63,31 @@ Environment caveats: build tree on JuiceFS (F-INT-08); sandbox HTTP proxy (F-INT
 7. Re-run this acceptance (delta only) after any OD adoption or the above code changes.
 
 Nothing merged, no force-push, no implementation/contract/owner-profile change, no signing/deployment/provider call.
+
+---
+
+# PH03-INT-QA02 — targeted combined delta acceptance of PH03-INT02 (appended; everything above is preserved unchanged)
+
+| Field | Value |
+|---|---|
+| Candidate | PR #55 docs HEAD `374d616ad52b63e5152dda9323af5d785ac94cba`; tested executable `5382803f9ccf28b11e01c0cba7bfa5a22b523f7d` (delta from `d9d12f0`) |
+| Report | `delta/DELTA_REVIEW.md` (provenance, CI identities incl. the collected A04 48418719773 = success 6/6, R1–R5, findings QA02-F1/F2 + observations, owner-decision recommendations, remaining gates) |
+| Delta tests / evidence | `delta/tests/` (RUN.md, `qa_int02_od10_gate.c`, `qa_int02_m0007_probe.c`), `delta/evidence/` (replays, mutation replays, guard before/after/negative controls, exact guard patch) |
+| State | **FINAL-TARGETED-COMBINED-DELTA-VERDICT** |
+
+| Scope | Verdict |
+|---|---|
+| Combined foundation (`5382803`) | **GO** (track QA02-F1 Low, F-INT-03 acknowledgement) |
+| Product integration (PH03-INT02 R1–R5) | **TECHNICALLY ACCEPTED — completion NO-GO until owner decisions** ODR-INT02-01/02/03/06, guard-patch application, manual Windows/staging smoke |
+| Activation (online/production) | **NO-GO** |
+
+Prior findings: F-INT-01 CLOSED · F-INT-02 REMEDIATED (decision-gated) · F-INT-03 OPEN (not acknowledged by C-STORAGE) ·
+F-INT-04 CLOSED · F-INT-05 CLOSED · F-INT-06 CLOSED as automated G-WIN-E2E evidence · F-INT-07/08 Info unchanged.
+The original FINDINGS.md, REVIEW.md, matrices and the failing OD1-05 evidence (Linux, Windows 48399946718) are kept as history.
+
+Next actions: owner — ODR-INT02-01…06 (DELTA_REVIEW §7); A — apply `delta/evidence/guard/guard_update.patch` unmodified on
+PR #55 (E-QA-attributed), expect qa-phase03-backend-validation 50/50; C-STORAGE — acknowledge F-INT-03, fix QA02-F1;
+person — Windows ZIP smoke against an approved staging origin. Re-run this delta review after any of these code changes.
+
+Nothing merged, no force-push, no deployment, no provider call, no signing, no implementation edit (E-QA files only under
+`qa/phase03/combined-integration/delta/**` plus this appended section).

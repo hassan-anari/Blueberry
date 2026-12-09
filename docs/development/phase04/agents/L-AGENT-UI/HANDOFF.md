@@ -8,7 +8,7 @@
 | Accepted main baseline | `001b5419ecad1b202c7d56b09a9263e18f31ed44` |
 | Agent backend (contract consumer side) | PR #42 `10b923187588d2fb2f83e3db24bdaf9d96291f58`, executable `009847685aaf7fbdeceaa71fce916d7d0062a7cc`, independent final acceptance PR #45 `c2405697fab6efe2227c4bbdbd1299693cdc115b` (FINAL-DELTA-VERDICT GO) |
 | Contract | `contracts/v1` 1.0.0 (+P-1/P-2) **unchanged**; CP-K1…CP-K8 **not applied** |
-| Status | IN PROGRESS — plan / scope inventory checkpoint |
+| Status | IN PROGRESS — implementation complete on Linux headless; Windows CI running |
 
 ## Frozen inputs read
 AGENTS.md; docs/backend-v1 AGENT_CHAT_UX, CHAT_VISUAL_SPEC, AGENT_SESSIONS_AND_MEMORY, AGENT_OUTPUT_CONTRACT,
@@ -47,15 +47,12 @@ memory history (CP-K3). Discovery (G01) and live providers (G10) remain open: ho
 ## Plan / milestones
 | Milestone | Scope | Remote checkpoint |
 |---|---|---|
-| plan | this inventory + Draft PR | (this commit) |
-| L1 | route AGENT-01, OV-01 sharing, rail/transcript/composer skeleton, FA/EN, themes, min size | pending |
-| L2 | conversations, history, branches, retry/regenerate, composer, states, keyboard/a11y | pending |
-| L3 | run state model, SSE procedure (snapshot → Last-Event-ID → byte offsets → gap/reset recovery) | pending |
-| L4 | eight block kinds, safe Markdown subset renderer | pending |
-| L5 | OV-04 digest-bound approvals, artifact download-intent with size/SHA-256 verification, OV-06 consent | pending |
-| L6 | provider/capability states, Retry-After | pending |
-| L7 | adapter boundary (labelled fixture adapter; product binding pending Phase 03 composition) | pending |
-| L8 | Windows CI (release, debug-asserts, stubs), screenshots, UIA walks | pending |
+| plan | this inventory + Draft PR #48 | `1e140ed` |
+| L3/L5 core | portable model, JCS/digest, run stream procedure, downloads, consent | `7efaafc`, `b3a3817` |
+| L1/L2/L4 | AGENT-01, OV-01 body, typed blocks, OV-04/06/09, route AVAILABLE | `980ba81` |
+| L8 prep | preview exe, selftest override, workflow, native test | `f2501be`, `253cbde` |
+| L1–L8 | tests green on Linux headless (test_agent_core 196/196, test_ui_agent 66/66, 35 screenshots) | this commit |
 
 ## Next action
-Implement the portable Agent model (state, stream, Markdown, digest, download verification) and the L1 surfaces.
+Windows CI on the exact head: phase04-agent-ui (push trigger) and phase03-build (workflow_dispatch, release /
+debug-asserts / stubs). Then TEST_EVIDENCE.md with run IDs, artifact and SHA-256.

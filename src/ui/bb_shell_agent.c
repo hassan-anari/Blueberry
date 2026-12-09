@@ -65,7 +65,7 @@ static bb_agent_view *V(bb_shell *sh) {
         if (!sh->ag) return NULL;
         sh->ag->m = bb_agent_new();
         sh->ag->follow = 1;
-        sh->ag->rail_open = 1;
+        sh->ag->rail_open = 0;   /* below 1360 px the rail is a toggle (closed by default) */
     }
     return sh->ag;
 }
@@ -756,7 +756,10 @@ static void composer(bb_shell *sh, int compact) {
         {
             extern uint32_t cui__hash_str(const char *s, uint32_t seed);
             cui_id base = cui_make_id(sh->ui, compact ? "ag-dock-input" : "ag-input");
-            cui_id attach = cui__hash_str(CUI_ICON_PLUS, cui_make_id(sh->ui, "Attach files"));
+            cui_id attach;
+            cui_push_id(sh->ui, compact ? "ag-dock-input" : "ag-input");   /* the composer builds its toolbar in this scope */
+            attach = cui__hash_str(CUI_ICON_PLUS, cui_make_id(sh->ui, "Attach files"));
+            cui_pop_id(sh->ui);
             bb_a11y(sh, base ^ 0x5E7Du, CUI_A11Y_BUTTON, busy ? T(sh, "stop") : T(sh, "send"), "", (draft[0] || busy) && ready ? CUI_A11Y_FOCUSABLE : CUI_A11Y_DISABLED);
             bb_a11y(sh, attach, CUI_A11Y_BUTTON, T(sh, "c.attach"), "", ready ? CUI_A11Y_FOCUSABLE : CUI_A11Y_DISABLED);
         }
@@ -777,7 +780,7 @@ static void composer(bb_shell *sh, int compact) {
                 cui_file_dialog_opts fo;
                 memset(&fo, 0, sizeof fo);
                 fo.kind = CUI_FILE_OPEN;
-                if (cui_app_file_dialog(NULL, &fo, path, sizeof path)) { bbf_error e; bb_agent_attach_add(m, path, &e); }
+                if (cui_app_file_dialog(sh->app, &fo, path, sizeof path)) { bbf_error e; bb_agent_attach_add(m, path, &e); }
             }
 #endif
         }
@@ -962,7 +965,7 @@ static void save_dialog_open(bb_shell *sh, const bb_ag_block *b) {
         memset(&fo, 0, sizeof fo);
         fo.kind = CUI_FILE_SAVE;
         fo.default_name = safe;
-        if (!cui_app_file_dialog(NULL, &fo, chosen, sizeof chosen)) return;
+        if (!cui_app_file_dialog(sh->app, &fo, chosen, sizeof chosen)) return;
         snprintf(v->save_dest, sizeof v->save_dest, "%s", chosen);
         { char *q; for (q = v->save_dest; *q; q++) if (*q == '\\') *q = '/'; }
     }
@@ -972,6 +975,7 @@ static void save_dialog_open(bb_shell *sh, const bb_ag_block *b) {
     if (f) fclose(f);
     bb_ag_block_free(&v->save_block);
     bb_ag_block_copy(&v->save_block, b);
+    bb_agent_download_cancel(v->m);   /* a new save starts from a clean state (never shows an older result) */
     v->save_open = true;
 }
 

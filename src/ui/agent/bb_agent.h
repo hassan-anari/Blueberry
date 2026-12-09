@@ -333,7 +333,7 @@ typedef struct bb_ag_download {
 int bb_agent_download(bb_agent *a, const char *artifact_id, int64_t revision, const char *display_name,
                       uint64_t expected_size, const char *expected_sha256, const char *staging_dir, const char *dest);
 const bb_ag_download *bb_agent_download_state(const bb_agent *a);
-int bb_agent_download_cancel(bb_agent *a);
+int bb_agent_download_cancel(bb_agent *a);   /* running: cancelled (staging removed); finished: forgotten (NONE) */
 /* verifies size + SHA-256 of a staged file and publishes it atomically to dest (never opened or executed). Also used
  * on its own by tests. Returns BBF_OK, BBF_E_VERIFY (mismatch: staged file removed, dest untouched) or an I/O error. */
 int bb_ag_verify_publish(const char *staged, const char *dest, uint64_t expected_size, const char *expected_sha256,

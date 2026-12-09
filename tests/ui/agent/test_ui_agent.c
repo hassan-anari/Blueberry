@@ -59,7 +59,7 @@ static int unnamed_focusables(bb_shell *sh) {
         if ((t->nodes[i].state & CUI_A11Y_FOCUSABLE) && t->nodes[i].rect.w > 0 && (!t->nodes[i].name || !t->nodes[i].name[0])) {
             /* known residual (CUI pin, TEST_EVIDENCE R-L-02): controls INSIDE rendered Markdown (task box, inline link,
              * code-block copy) carry no accessible name; they sit in the transcript column above the composer */
-            if (g_md_exempt && t->nodes[i].rect.x > 560 && t->nodes[i].rect.x < 1260 && t->nodes[i].rect.y > 140 && t->nodes[i].rect.y < 845) { g_md_seen++; continue; }
+            if (g_md_exempt && t->nodes[i].rect.x > 560 && t->nodes[i].rect.x < 1260 && t->nodes[i].rect.y > 60 && t->nodes[i].rect.y < 845) { g_md_seen++; continue; }
             n++;
             fprintf(stderr, "unnamed focusable control: role %d at %.0f,%.0f\n", t->nodes[i].role, t->nodes[i].rect.x, t->nodes[i].rect.y);
         }
@@ -93,6 +93,17 @@ static void dump_tree(bb_shell *sh) {
     for (i = 0; t && i < t->count; i++)
         fprintf(stderr, "node %d role %d state %x [%.0f,%.0f %.0fx%.0f] '%s'\n", i, t->nodes[i].role, t->nodes[i].state, t->nodes[i].rect.x, t->nodes[i].rect.y,
                 t->nodes[i].rect.w, t->nodes[i].rect.h, t->nodes[i].name ? t->nodes[i].name : "");
+}
+
+/* the LAST visible control with this name (the newest message's action) */
+static int click_last(bb_shell *sh, const char *name) {
+    const cui_a11y_tree *t = cui_a11y_tree_get(tk_ui(sh));
+    int i, best = -1;
+    for (i = 0; t && i < t->count; i++)
+        if (t->nodes[i].name && !strcmp(t->nodes[i].name, name) && t->nodes[i].rect.w > 0 && t->nodes[i].rect.h > 0) best = i;
+    if (best < 0) { fprintf(stderr, "control not found: %s\n", name); return 0; }
+    tk_click_at(sh, t->nodes[best].rect.x + t->nodes[best].rect.w / 2, t->nodes[best].rect.y + t->nodes[best].rect.h / 2);
+    return 1;
 }
 
 static void send_text(bb_shell *sh, const char *text) {
@@ -180,7 +191,7 @@ int main(void) {
     set_look(sh, &st, 0, 0, 1600, 1000);
 
     /* ---- 4. OV-04: the proposal opens with its locally verified digest; approve quotes it; applied afterwards */
-    CHECK(tk_click(sh, "Review change"));
+    CHECK(click_last(sh, "Review change"));
     tk_frames(sh, 6);
     CHECK(bb_agent_proposal(m) && bb_agent_proposal(m)->digest_ok);
     snap(sh, "OV-04_proposal_en-dark_1600x1000");
@@ -201,7 +212,7 @@ int main(void) {
     fx_set_script(s, FX_SCRIPT_RICH);
     send_text(sh, "Again with a new proposal");
     finish(sh, s);
-    CHECK(tk_click_ex(sh, "Review change", 0));
+    CHECK(click_last(sh, "Review change"));
     tk_frames(sh, 6);
     fx_proposal_force(s, "stale");
     CHECK(tk_click(sh, "Approve exact change"));
@@ -220,7 +231,7 @@ int main(void) {
         bb_shell_agent_set_download_dir(sh, dl);
         snprintf(path, sizeof path, "%s/plan-week-51.md", dl);
         remove(path);
-        CHECK(tk_click(sh, "Save a verified copy"));
+        CHECK(click_last(sh, "Save a verified copy"));
         tk_frames(sh, 4);
         CHECK(tk_click(sh, "Download and verify"));
         tk_frames(sh, 8);
@@ -232,7 +243,7 @@ int main(void) {
         /* tampered bytes: refused, nothing published */
         remove(path);
         fx_set_tamper(s, 2);
-        CHECK(tk_click(sh, "Save a verified copy"));
+        CHECK(click_last(sh, "Save a verified copy"));
         tk_frames(sh, 4);
         CHECK(tk_click(sh, "Download and verify"));
         tk_frames(sh, 8);

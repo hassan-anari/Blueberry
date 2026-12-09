@@ -1076,6 +1076,7 @@ const bb_ag_download *bb_agent_download_state(const bb_agent *a) { return &a->dl
 int bb_agent_download_cancel(bb_agent *a) {
     if (a->dl_rq && a->has_t) a->t.cancel(a->t.ctx, a->dl_rq);
     if (a->dl.state == BB_AGD_INTENT || a->dl.state == BB_AGD_TRANSFER) { a->dl.state = BB_AGD_CANCELLED; remove(a->dl.staging); }
+    else if (a->dl.state != BB_AGD_VERIFYING) a->dl.state = BB_AGD_NONE;   /* a finished result is forgotten */
     return BBF_OK;
 }
 

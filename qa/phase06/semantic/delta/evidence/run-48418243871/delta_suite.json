@@ -1,0 +1,118 @@
+{
+	"pass":	27,
+	"fail":	0,
+	"info":	1,
+	"checks":	[{
+			"id":	"DF5-1",
+			"result":	"PASS",
+			"detail":	"word naming an unknown segment refused: E_SCHEMA (words[0].segment_id s000002 does not name a transcript segment)"
+		}, {
+			"id":	"DF5-2",
+			"result":	"PASS",
+			"detail":	"segments member missing refused: required member segments missing"
+		}, {
+			"id":	"DF5-3",
+			"result":	"PASS",
+			"detail":	"duplicate segment id refused: duplicate segment id s000001"
+		}, {
+			"id":	"DF5-4",
+			"result":	"PASS",
+			"detail":	"segment id outside the s###### pattern refused: segments[0].id invalid"
+		}, {
+			"id":	"DF5-5",
+			"result":	"PASS",
+			"detail":	"segments as object refused: segments missing"
+		}, {
+			"id":	"DF5-6",
+			"result":	"PASS",
+			"detail":	"segment confidence outside 0..1 refused: segments[0].confidence invalid"
+		}, {
+			"id":	"DF5-7",
+			"result":	"PASS",
+			"detail":	"valid two-segment transcript accepted; ids, segment ids and timing preserved (accepted)"
+		}, {
+			"id":	"DF5-8",
+			"result":	"PASS",
+			"detail":	"each of the 9 required header members removed -> refused E_SCHEMA (9/9); complete header accepted"
+		}, {
+			"id":	"DF6-1",
+			"result":	"PASS",
+			"detail":	"\\u0000 at word start/middle/end refused E_SCHEMA with an explicit U+0000 message (never truncated)"
+		}, {
+			"id":	"DF6-2",
+			"result":	"PASS",
+			"detail":	"\\u0000 in segment text refused: transcript contains U+0000, which the projection cannot carry without loss (refused)"
+		}, {
+			"id":	"DF6-3",
+			"result":	"INFO",
+			"detail":	"\\u0000 inside an unknown (ignored) member: transcript contains U+0000, which the projection cannot carry without loss (refused)"
+		}, {
+			"id":	"DF6-4",
+			"result":	"PASS",
+			"detail":	"escaped backslash + literal 'u0000' accepted and preserved byte-exact (\\u0000)"
+		}, {
+			"id":	"DF6-5",
+			"result":	"PASS",
+			"detail":	"escaped backslash followed by a real \\u0000 refused: transcript contains U+0000, which the projection cannot carry without loss (refused)"
+		}, {
+			"id":	"DF6-6",
+			"result":	"PASS",
+			"detail":	"raw NUL byte inside the JSON buffer refused: transcript is not valid UTF-8"
+		}, {
+			"id":	"DF6-7",
+			"result":	"PASS",
+			"detail":	"\\u0001 accepted and preserved byte-exact (3 bytes)"
+		}, {
+			"id":	"DF7-1",
+			"result":	"PASS",
+			"detail":	"original QA01 A5 collision pair now distinct: 2371f6156887cb25e5b95669e1207132afb0982c3c91a27f79cabdeb7c2589e7 / bbc5f3ff935469304e7a56c019b561921e2e1faffd137432d15fe61be2f7dec7"
+		}, {
+			"id":	"DF7-2",
+			"result":	"PASS",
+			"detail":	"text carrying a forged length prefix does not collide"
+		}, {
+			"id":	"DQ3-1",
+			"result":	"PASS",
+			"detail":	"Rules analysis with no model/runtime in the process: OK provider rules"
+		}, {
+			"id":	"DQ3-2",
+			"result":	"PASS",
+			"detail":	"Rules result binds the same projection; word ids 1:1 in order"
+		}, {
+			"id":	"DQ3-3",
+			"result":	"PASS",
+			"detail":	"Rules deterministic over 50 analyses, same generation (digest 2516a71fed21b0be)"
+		}, {
+			"id":	"DQ3-4",
+			"result":	"PASS",
+			"detail":	"AUTO without a model = rules (fallback \"model not loaded\")"
+		}, {
+			"id":	"DQ3-5",
+			"result":	"PASS",
+			"detail":	"Rules/AUTO: emphasis+highlight+approval, highlight+break overrides preserved and sourced 'override'; orphan kept and counted"
+		}, {
+			"id":	"DF8-0",
+			"result":	"PASS",
+			"detail":	"fake model loaded (test pins, engineering build): OK "
+		}, {
+			"id":	"DF8-1",
+			"result":	"PASS",
+			"detail":	"QA01 F3 case: zero-token word + emphasis override 0.95 -> importance unavailable, emphasis override, automatic highlight 1 sourced override"
+		}, {
+			"id":	"DF8-2",
+			"result":	"PASS",
+			"detail":	"zero-token word without override: importance/emphasis/highlight all null and 'unavailable' (override removed -> automatic state restored)"
+		}, {
+			"id":	"DF8-3",
+			"result":	"PASS",
+			"detail":	"zero-token word + highlight override only -> highlight 1 (override), emphasis null (unavailable)"
+		}, {
+			"id":	"DF8-4",
+			"result":	"PASS",
+			"detail":	"zero-token word + emphasis override 0.10 -> automatic highlight 0 sourced override"
+		}, {
+			"id":	"DF8-5",
+			"result":	"PASS",
+			"detail":	"provenance invariants on 170 cases / 1530 results (Rules, MODEL fake, AUTO x none/emphasis/mixed overrides): 0 violations  (skipped 0 inputs the projection refuses)"
+		}]
+}

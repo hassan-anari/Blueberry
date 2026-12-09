@@ -1,0 +1,24 @@
+
+P artifact provenance PASS
+QA6-static FAIL
+QA1-suite exit 1
+QA1-prodpin exit 0
+QA1-author-tests-rerun exit 0
+QA1-cli exit 0
+QA2-tokenizer measured
+QA2-ort-fp32-eval exit 0
+QA2-tract-fp32-eval exit 0
+QA2-fp32-ort-vs-independent exit 0
+QA2-fp32-tract-vs-independent exit 0
+QA3 measured exit 0
+QA4 measured
+QA5-lifecycle-tract exit 0
+QA5-lifecycle-ort exit 0
+QA5 cycles measured
+QA6-pm-install exit 0
+QA6-prodtrust exit 0
+QA6-tamper measured
+QA6-impostor accepted=True marker=True
+QA6-offline measured
+QA6-pm-remove exit 0
+QA6-after-remove auto=rules True

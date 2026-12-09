@@ -1,0 +1,7 @@
+hf/model.safetensors: OK
+hf/head.pt: OK
+hf/tokenizer.json: OK
+hf/vocab.txt: OK
+hf/config.json: OK
+hf/tokenizer_config.json: OK
+hf/special_tokens_map.json: OK

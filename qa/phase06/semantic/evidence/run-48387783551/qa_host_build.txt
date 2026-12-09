@@ -1,0 +1,40 @@
+qa_sem_host.c
+bbsem_core.c
+bbsem_input.c
+bbsem_model.c
+bbsem_plat.c
+bbsem_rules.c
+bbsem_sha256.c
+bbsem_text.c
+bbsem_wordpiece.c
+cJSON.c
+Generating Code...
+   Creating library bin\qa_sem_host_tp.lib and object bin\qa_sem_host_tp.exp
+qa_sem_host.c
+bbsem_core.c
+bbsem_input.c
+bbsem_model.c
+bbsem_plat.c
+bbsem_rules.c
+bbsem_sha256.c
+bbsem_text.c
+bbsem_wordpiece.c
+cJSON.c
+Generating Code...
+   Creating library bin\qa_sem_host.lib and object bin\qa_sem_host.exp
+qa_impostor_plugin.c
+   Creating library bin/qa_impostor.lib and object bin/qa_impostor.exp
+
+Name               Length
+----               ------
+qa_impostor.dll    147968
+qa_impostor.exp      1363
+qa_impostor.lib      2918
+qa_sem_host_tp.exe 334848
+qa_sem_host_tp.exp  11291
+qa_sem_host_tp.lib  19872
+qa_sem_host.exe    334848
+qa_sem_host.exp     11284
+qa_sem_host.lib     19518
+
+

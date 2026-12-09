@@ -1,0 +1,9 @@
+folder: bbsem.exe
+rules run 1 exit 0
+rules run 2 exit 0
+rules run 3 exit 0
+auto (no model, no runtime) exit 0
+default provider exit 0
+rules provider=rules model= activation=rules-default; auto provider=rules fallback='model not loaded'; default provider=rules options.provider=rules; 3-process byte-identical=True
+{"transcripts": 320, "skipped": ["qa-unk-016"]}
+{"cases_compared": 320, "words_compared": 4442, "n_diffs": 0, "n_exec_failures": 0, "result": "PASS"}

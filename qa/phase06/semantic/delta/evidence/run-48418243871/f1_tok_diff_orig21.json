@@ -1,0 +1,38 @@
+{
+ "cases": 21,
+ "identical": 21,
+ "mismatched": 0,
+ "per_category": {
+  "norm": {
+   "cases": 2,
+   "identical": 2,
+   "mismatch": []
+  },
+  "zw": {
+   "cases": 5,
+   "identical": 5,
+   "mismatch": []
+  },
+  "mix": {
+   "cases": 9,
+   "identical": 9,
+   "mismatch": []
+  },
+  "punct": {
+   "cases": 1,
+   "identical": 1,
+   "mismatch": []
+  },
+  "unk": {
+   "cases": 2,
+   "identical": 2,
+   "mismatch": []
+  },
+  "zero": {
+   "cases": 2,
+   "identical": 2,
+   "mismatch": []
+  }
+ },
+ "mismatches": []
+}

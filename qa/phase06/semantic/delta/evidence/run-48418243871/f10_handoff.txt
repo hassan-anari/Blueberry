@@ -1,0 +1,5 @@
+Process Monitor 4.13 sha256 aa0b10e936feea464348695f8a85a2dcafd2cb3dabd1d47d8a57e7594783b27b signature Valid
+ORT run pid 8308 exit 0; Tract run pid 7348 exit 0
+csv bytes 43724680
+{"ort_abi3": {"pid": "8308", "data_opens": 4, "other_opens": 0, "read_bytes": 163044341, "read_ops": 157, "mappings": 0, "read_multiple_of_file": 1.0}, "tract_abi2": {"pid": "7348", "data_opens": 3, "other_opens": 0, "read_bytes": 163044341, "read_ops": 2488, "mappings": 2, "read_multiple_of_file": 1.0}}
+provenance model_handoff: ORT 'verified-bytes-in-memory'; Tract 'path-reopen-after-verify (ABI 2)'

@@ -1,0 +1,175 @@
+
+Dump of file art\bin\bbsem.exe
+
+File Type: EXECUTABLE IMAGE
+
+  Section contains the following imports:
+
+    KERNEL32.dll
+             1400313C0 Import Address Table
+             1400310F0 Import Name Table
+                     0 time date stamp
+                     0 Index of first forwarder reference
+
+                          97 CloseHandle
+                         10A CreateThread
+                         12A DeleteCriticalSection
+                         152 EnterCriticalSection
+                         1CF FreeLibrary
+                         23D GetCurrentProcess
+                         242 GetCurrentThreadId
+                         285 GetFullPathNameW
+                         28D GetLastError
+                         2DF GetProcAddress
+                         398 InitializeConditionVariable
+                         39B InitializeCriticalSection
+                         3E4 K32GetProcessMemoryInfo
+                         3F9 LeaveCriticalSection
+                         3FF LoadLibraryExW
+                         42D MultiByteToWideChar
+                         48E QueryPerformanceCounter
+                         48F QueryPerformanceFrequency
+                         561 SetLastError
+                         5A0 SetUnhandledExceptionFilter
+                         5B0 Sleep
+                         5B1 SleepConditionVariableCS
+                         604 VirtualProtect
+                         606 VirtualQuery
+                         60F WaitForSingleObject
+                         617 WakeAllConditionVariable
+
+    api-ms-win-crt-convert-l1-1-0.dll
+             140031498 Import Address Table
+             1400311C8 Import Name Table
+                     0 time date stamp
+                     0 Index of first forwarder reference
+
+                          54 atoi
+                          56 atoll
+                          61 strtod
+
+    api-ms-win-crt-environment-l1-1-0.dll
+             1400314B8 Import Address Table
+             1400311E8 Import Name Table
+                     0 time date stamp
+                     0 Index of first forwarder reference
+
+                           0 __p__environ
+
+    api-ms-win-crt-heap-l1-1-0.dll
+             1400314C8 Import Address Table
+             1400311F8 Import Name Table
+                     0 time date stamp
+                     0 Index of first forwarder reference
+
+                          17 _set_new_mode
+                          18 calloc
+                          19 free
+                          1A malloc
+                          1B realloc
+
+    api-ms-win-crt-locale-l1-1-0.dll
+             1400314F8 Import Address Table
+             140031228 Import Name Table
+                     0 time date stamp
+                     0 Index of first forwarder reference
+
+                           9 _configthreadlocale
+
+    api-ms-win-crt-math-l1-1-0.dll
+             140031508 Import Address Table
+             140031238 Import Name Table
+                     0 time date stamp
+                     0 Index of first forwarder reference
+
+                           9 __setusermatherr
+                          78 ceil
+                          A7 floor
+                          D4 pow
+                          DC round
+
+    api-ms-win-crt-private-l1-1-0.dll
+             140031538 Import Address Table
+             140031268 Import Name Table
+                     0 time date stamp
+                     0 Index of first forwarder reference
+
+                         43F memcmp
+                         440 memcpy
+                         444 strchr
+
+    api-ms-win-crt-runtime-l1-1-0.dll
+             140031558 Import Address Table
+             140031288 Import Name Table
+                     0 time date stamp
+                     0 Index of first forwarder reference
+
+                           4 __p___argc
+                           5 __p___argv
+                          16 _cexit
+                          18 _configure_narrow_argv
+                          1E _crt_atexit
+                          23 _exit
+                          25 _fpreset
+                          33 _initialize_narrow_environment
+                          37 _seh_filter_exe
+                          39 _initterm
+                          3A _initterm_e
+                          44 _set_app_type
+                          4A _set_invalid_parameter_handler
+                          57 abort
+                          58 exit
+
+    api-ms-win-crt-stdio-l1-1-0.dll
+             1400315D8 Import Address Table
+             140031308 Import Name Table
+                     0 time date stamp
+                     0 Index of first forwarder reference
+
+                           0 __acrt_iob_func
+                           1 __p__commode
+                           2 __p__fmode
+                           3 __stdio_common_vfprintf
+                           D __stdio_common_vsprintf
+                          10 __stdio_common_vsscanf
+                          3E _fseeki64
+                          43 _ftelli64
+                          85 _wfopen
+                          99 fclose
+                          9C fflush
+                          AA fread
+                          B4 fwrite
+                          C3 setvbuf
+
+    api-ms-win-crt-string-l1-1-0.dll
+             140031650 Import Address Table
+             140031380 Import Name Table
+                     0 time date stamp
+                     0 Index of first forwarder reference
+
+                          A0 memset
+                          A3 strcmp
+                          A8 strlen
+                          AB strncmp
+                          B4 tolower
+
+    api-ms-win-crt-utility-l1-1-0.dll
+             140031680 Import Address Table
+             1400313B0 Import Name Table
+                     0 time date stamp
+                     0 Index of first forwarder reference
+
+                          1C qsort
+
+  Summary
+
+       11000 .bss
+        1000 .data
+        1000 .edata
+        1000 .idata
+        1000 .pdata
+        5000 .rdata
+        1000 .reloc
+        1000 .rsrc
+       16000 .text
+        1000 .xdata

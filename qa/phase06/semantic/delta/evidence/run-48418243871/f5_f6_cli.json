@@ -1,0 +1,64 @@
+{
+ "checks": [
+  {
+   "fixture": "transcript-fa.json",
+   "index_valid": true,
+   "exit": 0,
+   "stderr": "",
+   "result": "PASS"
+  },
+  {
+   "fixture": "transcript-word-ends-before-start.json",
+   "index_valid": false,
+   "exit": 12,
+   "stderr": "bbsem: transcript: words[2] end_us < start_us (E_SCHEMA)",
+   "result": "PASS"
+  },
+  {
+   "fixture": "transcript-unknown-segment.json",
+   "index_valid": false,
+   "exit": 12,
+   "stderr": "bbsem: transcript: words[0].segment_id s000009 does not name a transcript segment (E_SCHEMA)",
+   "result": "PASS"
+  },
+  {
+   "fixture": "transcript-confidence-range.json",
+   "index_valid": false,
+   "exit": 12,
+   "stderr": "bbsem: transcript: words[0].confidence invalid (E_SCHEMA)",
+   "result": "PASS"
+  },
+  {
+   "fixture": "F6 U+0000 start",
+   "exit": 12,
+   "stderr": "bbsem: transcript: transcript contains U+0000, which the projection cannot carry without loss (refused) (E_SCHEMA)",
+   "result": "PASS"
+  },
+  {
+   "fixture": "F6 U+0000 middle",
+   "exit": 12,
+   "stderr": "bbsem: transcript: transcript contains U+0000, which the projection cannot carry without loss (refused) (E_SCHEMA)",
+   "result": "PASS"
+  },
+  {
+   "fixture": "F6 U+0000 end",
+   "exit": 12,
+   "stderr": "bbsem: transcript: transcript contains U+0000, which the projection cannot carry without loss (refused) (E_SCHEMA)",
+   "result": "PASS"
+  },
+  {
+   "fixture": "F6 U+0000 segment",
+   "exit": 12,
+   "stderr": "bbsem: transcript: transcript contains U+0000, which the projection cannot carry without loss (refused) (E_SCHEMA)",
+   "result": "PASS"
+  },
+  {
+   "fixture": "F6 escaped backslash + literal u0000 accepted",
+   "exit": 0,
+   "stderr": "",
+   "result": "PASS"
+  }
+ ],
+ "fail": 0,
+ "result": "PASS"
+}

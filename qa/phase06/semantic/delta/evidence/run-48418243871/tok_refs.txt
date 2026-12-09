@@ -1,0 +1,17 @@
+PASS QA01 170-case upstream reference reproduced byte-identically (RUN2)
+{"cases": 3109, "per_category": {"ar_marks": 17, "ar_letters": 45, "ar_pres": 78, "ws_ctrl": 59, "marks_any": 168, "case_acc": 168, "cjk": 69, "emoji": 6, "digits": 43, "punct": 447, "len": 9, "random": 2000}, "unicode": "15.0.0"}
+{"fp32_subset": 497}
+{"code_points": 1112062, "cases": 17376}
+{"projections": 6843}
+     321 refs/all_cases.jsonl
+   17376 refs/allcp_cases.jsonl
+   17376 refs/allcp_tok_ref.jsonl
+    3109 refs/delta_cases.jsonl
+    3109 refs/delta_tok_ref.jsonl
+     497 refs/fp32_delta_subset.jsonl
+     518 refs/fp32_subset.jsonl
+      21 refs/orig21_cases.jsonl
+    6843 refs/projections.jsonl
+     170 refs/qa_cases.jsonl
+     170 refs/qa_tok_ref.jsonl
+   49510 total

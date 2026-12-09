@@ -1,0 +1,90 @@
+
+Dump of file art\ort\bbss_ort.dll
+
+File Type: DLL
+
+  Section contains the following imports:
+
+    KERNEL32.dll
+             2DDD291B0 Import Address Table
+             2DDD29090 Import Name Table
+                     0 time date stamp
+                     0 Index of first forwarder reference
+
+                         12A DeleteCriticalSection
+                         152 EnterCriticalSection
+                         1CF FreeLibrary
+                         28D GetLastError
+                         2A2 GetModuleFileNameW
+                         2A5 GetModuleHandleExW
+                         2DF GetProcAddress
+                         39B InitializeCriticalSection
+                         3F9 LeaveCriticalSection
+                         3FF LoadLibraryExW
+                         42D MultiByteToWideChar
+                         5B0 Sleep
+                         604 VirtualProtect
+                         606 VirtualQuery
+
+    api-ms-win-crt-environment-l1-1-0.dll
+             2DDD29228 Import Address Table
+             2DDD29108 Import Name Table
+                     0 time date stamp
+                     0 Index of first forwarder reference
+
+                          12 getenv
+
+    api-ms-win-crt-heap-l1-1-0.dll
+             2DDD29238 Import Address Table
+             2DDD29118 Import Name Table
+                     0 time date stamp
+                     0 Index of first forwarder reference
+
+                          18 calloc
+                          19 free
+                          1A malloc
+
+    api-ms-win-crt-private-l1-1-0.dll
+             2DDD29258 Import Address Table
+             2DDD29138 Import Name Table
+                     0 time date stamp
+                     0 Index of first forwarder reference
+
+                         440 memcpy
+                         449 wcsrchr
+
+    api-ms-win-crt-runtime-l1-1-0.dll
+             2DDD29270 Import Address Table
+             2DDD29150 Import Name Table
+                     0 time date stamp
+                     0 Index of first forwarder reference
+
+                          22 _execute_onexit_table
+                          35 _initialize_onexit_table
+                          39 _initterm
+                          3A _initterm_e
+                          3E _register_onexit_function
+                          57 abort
+
+    api-ms-win-crt-stdio-l1-1-0.dll
+             2DDD292A8 Import Address Table
+             2DDD29188 Import Name Table
+                     0 time date stamp
+                     0 Index of first forwarder reference
+
+                           0 __acrt_iob_func
+                           3 __stdio_common_vfprintf
+                           D __stdio_common_vsprintf
+                          11 __stdio_common_vswprintf
+
+  Summary
+
+        1000 .bss
+        1000 .data
+        1000 .edata
+        1000 .idata
+        1000 .pdata
+        1000 .rdata
+        1000 .reloc
+        2000 .text
+        1000 .xdata

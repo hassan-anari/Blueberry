@@ -1,0 +1,10 @@
+PASS QA head a99217a649f2217486335a7825aa5910cf0b69cb contains final head d9f8dad97e91cd686bf1f62eb528efbb522d9213
+PASS tested source 1829bfacc33fffc56edf6b7554a3b63274d94fb2 is an ancestor of d9f8dad97e91cd686bf1f62eb528efbb522d9213
+files changed 1829bfacc33fffc56edf6b7554a3b63274d94fb2..d9f8dad97e91cd686bf1f62eb528efbb522d9213:
+docs/development/phase06/agents/J-SEMANTIC/DEPENDENCY_LICENSE_INVENTORY.md
+docs/development/phase06/agents/J-SEMANTIC/HANDOFF.md
+docs/development/phase06/agents/J-SEMANTIC/RUNTIME_COMPARISON.md
+docs/development/phase06/agents/J-SEMANTIC/TEST_EVIDENCE.md
+PASS documentation-only after the tested source
+PASS QA branch changes only qa/phase06/semantic/** and its workflow
+PASS engines/semantic, author workflow and contracts identical to 1829bfacc33fffc56edf6b7554a3b63274d94fb2

@@ -46,8 +46,17 @@ target names; documented in its README; CI prints the full diff. The original su
   `pkg_mgr.c`, `pkg_internal.h`, `pkg_nodeps_stub.c`, D tests (`test_pkg_lifecycle`, `test_pkg_native`: R3 spec change)
   and the D script. PR #35 is unchanged; integration takes this branch's versions.
 
+## Windows evidence (executable `3e276f2`)
+Remediation acceptance run 48256832516 (release + debug-asserts, green); build + heavy run 48255454020 (release 109/109,
+debug-asserts 109/109, stubs 53/53, heavy 1/1); release artifact id 16261256996, `blueberry.exe` SHA-256
+`8a59cae4ce0f52797075fc58b5fc1d8996deaedd29f4d203f795e5fc06301d6f`. Full table, counts and digests: `NATIVE_ACTIVATION.md`
+(A03 section). Session fixes `212d3b4`, `d1fe873`, `64ac9ed` (R6 observer open, Windows sharing), `3e276f2` (R6 moving
+file set), `31e8c33` (CI gates).
+
 ## Remaining limitations
 - POSIX lock-file deletion (O4) and handle ABA (O3) as above; non-Windows/non-Linux hosts refuse engine loads (no
   load-path binding). WAL inspection cap 64 MiB (larger → blocking unknown).
+- R6 pre-open check observes a file set peers may be writing: transient outcomes are re-examined for ~400 ms; a refusal
+  that persists that long beside live connections is reported (fail closed), never silently adopted.
 - Recovery UI (B), owner-profile test, coordinated 1.4.0, CR-002, production signing and independent delta acceptance
   remain separate gates. Engine activation stays disabled (no engine package in any catalogue or trust store).

@@ -62,33 +62,62 @@ build of the full tree: compiles (test_pkg_host_cr not built in the cross tree: 
   covered only by Windows rename failure + rollback (D's behaviour), not by the lock.
 - 1.4.0 version bump deliberately not done (see CR-D123). CR-002 engine activation disabled.
 
-## PH03-A03 remediation — CHECKPOINT HANDOFF (session ended at capacity; NOT ready for delta review)
-Details: `REMEDIATION_A03.md` (matrix, design, observations, integration notes).
+## PH03-A03 remediation — READY-FOR-DELTA-REVIEW
+Details: `REMEDIATION_A03.md` (matrix, design, observations, integration notes, Windows evidence).
 
-| Item | Status |
+**Executable revision: `3e276f2e36bb59652bd4e40e760a5d04d23d0795`.** Later commits on the branch change only CI
+gates and documentation (`31e8c33` workflow, then the handoff commit); the final remote SHA is in the
+`[PH03][A][READY-FOR-DELTA-REVIEW]` comment on PR #38.
+
+| Item | Windows x64 (locked MinGW UCRT64, GCC `-Werror`) |
 |---|---|
-| R1 handle-bound verification | IMPLEMENTED; Linux PASS (E03 N12-A strict); Windows NOT RUN |
-| R2 LOADING in use + activation lease + pre-READY recheck | IMPLEMENTED; Linux PASS (N12-B both passes, N12-C bad=0); Windows NOT RUN |
-| R3 legacy entry refuses engines | IMPLEMENTED; Linux PASS (N12-E); D tests updated (spec change) |
-| R4 durable set-aside + resume | IMPLEMENTED; Linux PASS (`test_pkg_setaside_crash` 605/0, 18 crash points, real WAL; N13-E strict); Windows NOT RUN |
-| R5 WAL-aware diagnosis (C + PS script) | IMPLEMENTED C (Linux PASS N13-H); PS script rewritten, **NOT RUN anywhere** (no pwsh locally) |
-| R6 non-mutating refused open | IMPLEMENTED (pkg manager + storage pre-open check); Linux PASS (N13-H strict) |
-| O1/O2/O4/O5/O6 | implemented; O3/O7 documented limitations |
+| R1 handle-bound verification | PASS (original N12 marker NOT reproduced; validation copy strict) |
+| R2 LOADING in use + activation lease + pre-READY recheck | PASS (N12-B both passes, N12-C stress, N12-D BUSY) |
+| R3 legacy entry refuses engines | PASS (N12-E) |
+| R4 durable set-aside + resume | PASS (`test_pkg_setaside_crash`, both registry variants: `setaside_crash=checked points=18`, real subprocess termination, real SQLite WAL) |
+| R5 WAL-aware diagnosis (C + PS 5.1/7) | PASS (N13-H; parity exe = PS 5.1.26100 = PS 7.6.10 on 11 profiles, all read-only) |
+| R6 non-mutating refused open | PASS (`wal_diag=checked refused_open_unchanged=checked`; N13-H strict) |
 
-Local results (Linux arm64, zig cc, Debug, BB_FETCH_DEPS=ON, WERROR OFF): validation copy `qa_e03_n12_validation`
-89/0 PASS, `qa_e03_n13_validation` 102/0 PASS (all 10 former known defects hold correct behaviour); packages+core
-labels pass except `test_file` (fails identically at baseline d51d406 on this Linux toolchain: hard-link append case;
-passed on Windows CI before). Full ctest of the last commit was still running at checkpoint (unknown).
-Not done: Windows CI of any A03 commit; `-DBB_WERROR=ON` gcc build; stubs build; mingw cross build; heavy suites.
+Windows evidence (all on source `3e276f2`):
+- `phase03-native-remediation` run **48256832516** (workflow from `31e8c33`, input ref `3e276f2`), release + debug-asserts:
+  original PR #41 suites @ `f1b69b9` unchanged: 10/10 markers NOT reproduced, 0 QA-FAIL, n12 pass=85 fail=0 unexpected_ok=4,
+  n13 pass=120 fail=0 unexpected_ok=6 (their verdict=FAIL is the suites' "remove the marker" signal); validation copy
+  n12 89/0 PASS, n13 126/0 PASS, 10 QA-FIXED, all 12 markers; author suites 31/31; parity `a03_parity=checked profiles=11`.
+  Validation-copy diff vs `f1b69b9`: 3 files, 29+/8- (QA_KNOWN macro + target names/labels) + README.
+  Evidence artifacts `a03-evidence-release-1` id 16261880303 (`sha256:28080676740e2883d6803cb9febc13729f2542a80e7790527b7004d0c47e732b`),
+  `a03-evidence-debug-asserts-1` id 16260603804 (`sha256:2f91ea3be03167cff36c3531827b3a2bacd74a00c933149a9cf275bd92ab15c7`).
+  (Run 48255448695 on the same source with the previous workflow gates: also green.)
+- `phase02-build` run **48255454020** (`heavy=true`): release 109/109, debug-asserts 109/109, stubs 53/53,
+  heavy `test_lifecycle_soak` 1/1 (8/0) in release and debug-asserts.
+  **Release artifact** `blueberry-ph02-win64-3e276f2e36bb` id **16261256996** (zip digest
+  `sha256:ede0f868187c87c1d72bf8e307ebd79e87d3f81dccd92628a356bdf4f9c089be`); inner zip
+  `973ecdbaf20dad0bb2f4b012ec77d1c61dd0922a96d515c7782327d7e1edd516`; **`blueberry.exe` SHA-256
+  `8a59cae4ce0f52797075fc58b5fc1d8996deaedd29f4d203f795e5fc06301d6f`** (verified by download against `SHA256SUMS.txt`;
+  `--version` reports `source=3e276f2e…`). Unsigned engineering build, NOT A RELEASE.
+- contracts-v1 (PR, `3e276f2`) 48255450407 success; phase03-n13-script (PR) 48255450357 success. Contract stays 1.3.0.
 
-### Next steps for a replacement session (in order)
-1. Build with gcc `-DBB_WERROR=ON` (Linux) and fix warnings; build stubs (`-DBB_FETCH_DEPS=OFF`).
-2. Dispatch `phase03-native-remediation.yml` (new; ref=phase03/native-activation, input ref=<sha>) — runs original
-   E03 suites unchanged (expects 10 "NOT reproduced", 0 QA-FAIL), the validation copy, author suites, and exe/PS5.1/PS7
-   parity on 11 profiles. Fix the PowerShell script first if parity fails (Read-WalPage1 is untested).
-3. Dispatch `phase02-build.yml` {ref: phase03/native-activation, inputs: {ref: <sha>, heavy: true}} for release /
-   debug-asserts / stubs + heavy; record run ids, artifact id, blueberry.exe SHA-256.
-4. Update `REMEDIATION_A03.md` evidence, post `[PH03][A][READY-FOR-DELTA-REVIEW]` on PR #38. Do not merge.
+Fixes made in this session (only material failures in the remediation scope):
+- `212d3b4` workflow YAML unparseable (unquoted `: ` in a step name) — the cause of run 48251411016 (no jobs).
+- `d1fe873` GCC `-Werror=misleading-indentation` in `test_pkg_setaside_crash.c` (no behaviour change).
+- `64ac9ed` **R6 Windows regression**: `bbf_sqlite_peek` opened the file set share-read-only, so the pre-open check hit a
+  sharing violation whenever another SQLite connection held `packages.db` and refused every concurrent open
+  (6 storage/package suites failed on Windows only). Now an internal observer open (`bbf__file_open_observer`: read-only,
+  READ|WRITE|DELETE sharing on Windows, POSIX unchanged); R1 binding keeps `BBF_FILE_READ`. Also a release
+  `-Werror=format-truncation` in `sa_crash`.
+- `3e276f2` R6 pre-open check against a moving file set (peers' live WAL): unreadable/truncated/unusable-WAL outcomes are
+  re-examined for at most ~400 ms; only a persisting result refuses (MB-13 two-process pins failed otherwise).
+- `31e8c33` remediation workflow gates made real (marker count was a no-op under `set -e`; diff(1) missing in msys2).
+
+Local (Linux aarch64, zig cc): `-DBB_WERROR=ON` stops on a pre-existing `bbf_proc.c` line (PH02, zig/glibc headers'
+`_Generic` under C99 pedantic) — toolchain-specific, not evidence; GCC `-Werror` acceptance is the Windows MinGW CI.
+Linux results are not used as Windows acceptance.
+
+Preserved obligations: storage integration conflict with PR #34 / `phase03/storage` (`bbf_pkgreg_open`,
+`bb_stg_fence_probe`, `bb_stg_member_probe`, now also `pre_open_once`/`pre_open_check`); coordinated 1.4.0 adoption
+(R3 behaviour change, new additive APIs; `bbf__file_open_observer` is internal, not contract); D-owned files taken by
+integration from this branch; recovery UI (B); owner-profile recovery NOT RUN (out of scope); CR-002; production signing;
+engine activation stays disabled (no engine package in any catalogue or trust store; no production trust roots added).
+PR #41 / `phase03/qa-native-activation` not modified. Next: independent E-QA delta review of `14ea200..3e276f2`.
 
 ### Reproduce locally
 ```sh

@@ -133,7 +133,8 @@ static int cmd_func(const char *scene, const char *out, const char *backend, con
         CHECK("F004", !g && why[0] && cpu_view(1280, 720), "corrupt file named .dll -> refused (\"%s\")", why); }
     /* real backend */
     t0 = now_ms(); g = dir_gpu_open(backend, packs, 0, 1280, 720, 8000, why, sizeof why);
-    if (!CHECK("F010", g != NULL, "exact canonical bb3d_gpu_r3d.dll on Mesa llvmpipe: open %.0f ms %s", now_ms() - t0, g ? "" : why), g == NULL) { printf("qa_dir_gpu func: %d PASS, %d FAIL\n", g_pass, g_fail); return 1; }
+    CHECK("F010", g != NULL, "exact canonical bb3d_gpu_r3d.dll on Mesa llvmpipe: open %.0f ms %s", now_ms() - t0, g ? "" : why);
+    if (g == NULL) { printf("qa_dir_gpu func: %d PASS, %d FAIL\n", g_pass, g_fail); return 1; }
     dir_gpu_get_info(g, &info);
     CHECK("F011", info.software == 1 && strstr(info.renderer, "llvmpipe") != NULL, "truthful reporting: renderer \"%s\", software %d", info.renderer, info.software);
     ok = dir_gpu_render_viewport(g, SS, 1280, 720, &f) == 0 && f.w == 1280 && f.h == 720;
@@ -153,7 +154,7 @@ static int cmd_func(const char *scene, const char *out, const char *backend, con
     CHECK("F016", cpu_view(1280, 720), "CPU rendering continues after the GPU closed");
     /* repeated CPU -> GPU -> CPU */
     {   int k, good = 0; snap s0 = take(), s1;
-        for (k = 0; k < 12; k++) { dir_gpu *h = dir_gpu_open(backend, packs, 0, 1280, 720, 8000, why, sizeof why); int r1 = h && dir_gpu_render_viewport(h, SS, 960, 540, &f) == 0; dir_gpu_get_info(h, &info); r1 = r1 && dir_gpu_close(h, 8000) == 0 && info.live_objects_after_destroy == 0 && cpu_view(640, 360) && wait_threads(8000); good += r1; }
+        for (k = 0; k < 12; k++) { dir_gpu *h = dir_gpu_open(backend, packs, 0, 1280, 720, 8000, why, sizeof why); int r1 = h && dir_gpu_render_viewport(h, SS, 960, 540, &f) == 0; if (h) dir_gpu_get_info(h, &info); r1 = r1 && h && dir_gpu_close(h, 8000) == 0 && info.live_objects_after_destroy == 0 && cpu_view(640, 360) && wait_threads(8000); good += r1; }
         s1 = take();
         CHECK("F017", good == 12, "12 x (CPU -> GPU frame -> CPU): %d OK, live GPU objects after each destroy 0, GPU thread joined each time; threads %d -> %d, handles %lu -> %lu, GDI %lu -> %lu", good, s0.threads, s1.threads, s0.handles, s1.handles, s0.gdi, s1.gdi); }
     /* no-input continuous frames */

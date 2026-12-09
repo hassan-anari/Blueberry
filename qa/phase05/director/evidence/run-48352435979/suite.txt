@@ -1,0 +1,159 @@
+INFO D000  host start: threads 1 handles 64 private 0.6 MB
+PASS D001  bbf_module_entry(0|2|~0) -> NULL, (1) -> descriptor
+PASS D002  descriptor abi 1 size 96 (MSVC sizeof 96) id bb.director version 0.5.0 core 1..1 provides "director@1" requires ""
+PASS D003  create(out = NULL) -> -1
+INFO D004  create with host_api abi 2 -> 0 (instance created); the engine does not negotiate the host table (it only calls host->log)
+INFO D005  create(host = NULL) -> 0 (instance created; NULL host tolerated)
+PASS D006  create + query(director@1)
+PASS D007  engine table abi 1 size 32 (min 32) describe/run/free_mem present
+PASS D008  query of other / near-miss / empty / NULL capability ids -> NULL
+PASS D009  describe -> 0, manifest saved for schema check
+FAIL D010  active_work() with the describe() manifest still held = 0 (bbf_interop_v1.h Lifecycle: "active_work() counts open readers, retained buffers and running calls; the host unloads only at zero")
+PASS D011  describe(NULL inst) -1, describe(out NULL) -1
+PASS D012  idle resources: threads 0 handles 0 bytes 0 rendering 0
+PASS D013  cancel_all() while idle is harmless; active_work(NULL) = 0
+PASS D020  run(NULL inst|NULL request|NULL out|path count -1) -> -1 -1 -1 -1, no result
+PASS D021  {... -> -4 (want -4), no result; err "request is not valid JSON: line 1: expected member name"
+PASS D022  [1,2]... -> -4 (want -4), no result; err "request has no canonical request_id"
+PASS D023  {"schema":"blueberry.engine_request.v1"}... -> -4 (want -4), no result; err "request has no canonical request_id"
+PASS D024  {"request_id":"A1B2C3D4-0000-4000-8000-00000000000A"}... -> -4 (want -4), no result; err "request has no canonical request_id"
+FAIL D025  <UTF-8 BOM>{...}... -> -4 (want -4), error result; err "request.schema must be blueberry.engine_request.v1"
+PASS D026  {"request_id":"a1b2c3d4-0000-4000-8000-00000000000a"} x... -> -4 (want -4), no result; err "request is not valid JSON: line 1: trailing characters after"
+PASS D027  {"schema":"blueberry.engine_request.v1","request_id":"a1b2c3d4-0000-40... -> -20 (want -20), error result; err "capability media@1 not provided by this module"
+PASS D028  {"schema":"blueberry.engine_request.v1","request_id":"a1b2c3d4-0000-40... -> -20 (want -20), error result; err "operation render_video not supported by director@1"
+PASS D029  {"schema":"blueberry.engine_request.v1","request_id":"a1b2c3d4-0000-40... -> -4 (want -4), error result; err "request: member 'x' not allowed"
+PASS D030  {"schema":"blueberry.engine_request.v2","request_id":"a1b2c3d4-0000-40... -> -4 (want -4), error result; err "request.schema must be blueberry.engine_request.v1"
+PASS D031  {"schema":"blueberry.engine_request.v1","request_id":"a1b2c3d4-0000-40... -> -4 (want -4), error result; err "request.deadline_ms missing"
+PASS D032  {"schema":"blueberry.engine_request.v1","request_id":"a1b2c3d4-0000-40... -> -4 (want -4), error result; err "deadline_ms must be an integer in [1, 86400000] or null"
+PASS D033  {"schema":"blueberry.engine_request.v1","request_id":"a1b2c3d4-0000-40... -> -4 (want -4), error result; err "deadline_ms must be an integer in [1, 86400000] or null"
+PASS D034  {"schema":"blueberry.engine_request.v1","request_id":"a1b2c3d4-0000-40... -> -4 (want -4), error result; err "deadline_ms must be an integer in [1, 86400000] or null"
+PASS D035  {"schema":"blueberry.engine_request.v1","request_id":"a1b2c3d4-0000-40... -> -4 (want -4), error result; err "request.input must be an object"
+PASS D036  {"schema":"blueberry.engine_request.v1","request_id":"a1b2c3d4-0000-40... -> -4 (want -4), no result; err "request is not valid JSON: line 1: duplicate key "request_id"
+FAIL D037  {"schema":"blueberry.engine_request.v1","request_id":"00000000-0000-00... -> -4 (want -4), error result; err "input: required member 'schema' missing"
+PASS D038  {"schema":"blueberry.engine_request.v1","request_id":"a1b2c3d4-0000-40... -> -4 (want -4), error result; err "input: required member 'scene' missing"
+PASS D039  errcap 4: "req", canary intact
+PASS D040  errcap 1: empty string, canary intact
+PASS D041  err NULL with cap 100 tolerated
+PASS D042  request of 16778240 bytes (> 16 MiB) -> -4, no result
+PASS D043  validate input with an unknown member -> -4
+PASS D044  export_shot_list with the wrong input schema id -> -4
+PASS D045  no call in flight after the envelope cases (active_work 0)
+PASS S001  QA base scene (2 built-in objects, 2 shots, no pins) -> rc 0 valid true; "issues":[]},"message":""}
+PASS S002  director-absolute-asset-path.json -> rc 0 valid false; "issues":[{"pointer":"/objects/0/asset","code":"pattern","message":"asset must be a catalogue id ^[a-z][a-z0-9_]{0,63}$ (never a path or URL)"}]},"message":""}
+PASS S003  director-axis-convention.json -> rc 0 valid false; "issues":[{"pointer":"/up_axis","code":"const","message":"must be \"z\" (Blueberry Z-up, right-handed, metres, +Y forward)"}]},"message":""}
+PASS S004  director-duplicate-id.json -> rc 0 valid false; "issues":[{"pointer":"/shots/0/id","code":"duplicate_id","message":"id 'counter' is not unique within the scene (objects and shots share one id space)"}]},"message":""}
+PASS S005  director-spike-free-text-id.json -> rc 0 valid false; "issues":[{"pointer":"/content_id","code":"pattern","message":"content_id must be the canonical content item UUID"}]},"message":""}
+PASS S006  director-scene-cafe.json fixture -> rc 0 valid true; "issues":[]},"message":""}
+PASS S010  revision 1, parent null -> rc 0 valid true; "issues":[]},"message":""}
+PASS S011  revision 0 (Revision minimum 1) -> rc 0 valid false; "issues":[{"pointer":"/revision","code":"range","message":"0 outside [1, 9007199254740991]"}]},"message":""}
+PASS S012  parent_revision == revision -> rc 0 valid false want code revision_chain; "issues":[{"pointer":"/parent_revision","code":"revision_chain","message":"parent_revision 5 must be revision - 1 (4)"}]},"message":""}
+PASS S013  revision 5 with parent null (schema allows null) -> rc 0 valid true; "issues":[]},"message":""}
+PASS S014  revision 2^53 (> Revision maximum) -> rc 0 valid false; "issues":[{"pointer":"/revision","code":"range","message":"9007199254740992 outside [1, 9007199254740991]"}]},"message":""}
+PASS S015  revision written 2.0 (integer-valued number; JSON Schema 2020-12 integer) -> rc 0 valid true; "issues":[]},"message":""}
+PASS S020  room 100 x 100 x 50 (schema maxima, inclusive) -> rc 0 valid true; "issues":[]},"message":""}
+PASS S021  room width 100.000001 -> rc 0 valid false; "issues":[{"pointer":"/room/width","code":"range","message":"100.000001 outside (0, 100]"}]},"message":""}
+PASS S022  room width 1e-9 (> exclusive minimum 0) -> rc 0 valid true; "issues":[]},"message":""}
+PASS S023  fov 1.0000001 (exclusiveMinimum 1) -> rc 0 valid true; "issues":[]},"message":""}
+PASS S024  fov 178.9999 -> rc 0 valid true; "issues":[]},"message":""}
+PASS S025  fov 179 (exclusiveMaximum) -> rc 0 valid false; "issues":[{"pointer":"/shots/0/camera/fov_deg","code":"range","message":"179 outside (1, 179)"}]},"message":""}
+PASS S026  color component 1.0000001 -> rc 0 valid false; "issues":[{"pointer":"/objects/1/color/0","code":"range","message":"1.0000001000000001 outside [0, 1]"}]},"message":""}
+PASS S027  scale 100 (engine bound (0,100]) -> rc 0 valid true; "issues":[]},"message":""}
+PASS S028  scale 1e-6 -> rc 0 valid true; "issues":[]},"message":""}
+PASS S029  scale 0 (schema-valid number, engine invalid_scale) -> rc 0 valid false want code invalid_scale; "issues":[{"pointer":"/objects/1/scale","code":"invalid_scale","message":"scale components must be in (0, 100] (degenerate or mirrored geometry)"}]},"message":""}
+PASS S030  pos x 1000 (engine bound, inclusive) -> rc 0 valid true; "issues":[]},"message":""}
+PASS S031  pos x 1000.001 (schema-valid, engine out_of_bounds) -> rc 0 valid false want code out_of_bounds; "issues":[{"pointer":"/objects/1/pos/0","code":"out_of_bounds","message":"1000.001 outside [-1000, 1000]"}]},"message":""}
+PASS S032  rot z -3600 -> rc 0 valid true; "issues":[]},"message":""}
+PASS S033  pos 1e-320 (subnormal) -> rc 0 valid true; "issues":[]},"message":""}
+PASS S034  pos -0 -> rc 0 valid true; "issues":[]},"message":""}
+PASS S035  pos 1e-400 (underflows to 0 in binary64) -> rc 0 valid true; "issues":[]},"message":""}
+INFO S035i 1e-400 underflow: accepted=see S035 (author: 1e999 / -1e400 refused as overflow)
+PASS S036  pos 1e308 -> rc 0 valid false want code out_of_bounds; "issues":[{"pointer":"/objects/1/pos/0","code":"out_of_bounds","message":"1e+308 outside [-1000, 1000]"}]},"message":""}
+PASS S040  object id 48 chars -> rc 0 valid true; "issues":[]},"message":""}
+FAIL S041  object id with escaped NUL -> rc -4 valid false; 
+FAIL S042  title with a lone surrogate escape \ud800 -> rc -4 valid false; 
+FAIL S043  title with overlong UTF-8 (C0 AF) -> rc -4 valid false; 
+PASS S044  title {} (LocalizedText minProperties 1) -> rc 0 valid false; "issues":[{"pointer":"/title","code":"min_properties","message":"title needs at least one of fa/en"}]},"message":""}
+PASS S045  Persian title with ZWNJ -> rc 0 valid true; "issues":[]},"message":""}
+PASS S046  shot id equal to an object id (one id space) -> rc 0 valid false want code duplicate_id; "issues":[{"pointer":"/shots/1/id","code":"duplicate_id","message":"id 'box' is not unique within the scene (objects and shots share one id space)"}]},"message":""}
+PASS S047  shot order 1000 (> 999) -> rc 0 valid false; "issues":[{"pointer":"/shots/1/order","code":"range","message":"1000 outside [0, 999]"}]},"message":""}
+PASS S048  two shots with equal order 0 -> rc 0 valid true; "issues":[]},"message":""}
+PASS S049  asset id 'https' (pattern-valid, unknown asset, no pins) -> rc 0 valid false want code unknown_asset; "issues":[{"pointer":"/objects/0/asset","code":"unknown_asset","message":"asset 'https' is not provided by the pinned packages or the built-in library"}]},"message":""}
+PASS S050  units cm -> rc 0 valid false; "issues":[{"pointer":"/units","code":"const","message":"must be \"m\" (Blueberry Z-up, right-handed, metres, +Y forward)"}]},"message":""}
+PASS S051  left-handed -> rc 0 valid false; "issues":[{"pointer":"/handedness","code":"const","message":"must be \"right\" (Blueberry Z-up, right-handed, metres, +Y forward)"}]},"message":""}
+PASS S052  forward -y -> rc 0 valid false; "issues":[{"pointer":"/forward_axis","code":"const","message":"must be \"+y\" (Blueberry Z-up, right-handed, metres, +Y forward)"}]},"message":""}
+PASS S053  room.certainty 'inferred' (not in the enum) -> rc 0 valid false; "issues":[{"pointer":"/room/certainty","code":"enum","message":"'inferred' is not an allowed value"}]},"message":""}
+PASS S054  script RevisionRef without sha256 (optional in common.v1) -> rc 0 valid true; "issues":[]},"message":""}
+PASS S055  provenance 'ai_proposal' (not in the enum) -> rc 0 valid false; "issues":[{"pointer":"/provenance","code":"enum","message":"'ai_proposal' is not an allowed value"}]},"message":""}
+PASS S060  500 objects (maxItems) -> rc 0 valid true; "issues":[]},"message":""}
+PASS S060r render 500 objects 640x360 -> 0 in 200 ms
+PASS S061  501 objects -> rc 0 valid false; "issues":[{"pointer":"/objects","code":"max_items","message":"at most 500 objects"}]},"message":""}
+PASS S062  33 asset_packages (maxItems 32) -> rc 0 valid false; "issues":[{"pointer":"/asset_packages","code":"max_items","message":"at most 32 asset packages"}]},"message":""}
+PASS S070  export_shot_list byte-identical across repeats and member reorder + whitespace
+PASS S071  shot order (order 0 then 1), scene revision preserved
+PASS S072  equal order -> sorted by id (close before wide)
+PASS S073  validation output carries no approval / consent / digest claim
+PASS X010  op-director-validate-scene-request.json -> 0
+PASS X011  op-director-validate-scene-request-invalid.json -> 0 with valid:false issues (DIRECTOR_ENGINE.md: invalid scene reported as issues)
+PASS X012  op-director-export-shot-list-request.json -> 0
+PASS X013  op-director-export-shot-list-request-invalid.json -> -4
+PASS X014  op-director-render-preview-request.json -> 0
+PASS X015  op-director-render-preview-request-invalid.json -> -4
+PASS R001  1920x1080 -> 0 in 855 ms (PNG checked by qa_images.py)
+PASS R002  1080x1920 -> 0 in 1024 ms (PNG checked by qa_images.py)
+PASS R003  720x1280 -> 0 in 469 ms (PNG checked by qa_images.py)
+PASS R004  16x16 -> 0 in 24 ms (PNG checked by qa_images.py)
+PASS R005  8192x16 -> 0 in 32 ms (PNG checked by qa_images.py)
+PASS R006  16x8192 -> 0 in 106 ms (PNG checked by qa_images.py)
+PASS R007  1000x1000 -> 0 in 463 ms (PNG checked by qa_images.py)
+PASS R010  width 15,"height -> -4, nothing written
+PASS R011  width 8193,"heig -> -4, nothing written
+PASS R012  width 100.5,"hei -> -4, nothing written
+PASS R013  width "100","hei -> -4, nothing written
+PASS R014  width -16,"heigh -> -4, nothing written
+PASS R020  display_name "a/b.png" -> -4 (want -4)
+PASS R021  display_name "..\\p.png" -> -4 (want -4)
+PASS R022  display_name "con.png" -> -4 (want -4)
+PASS R023  display_name "LPT1" -> -4 (want -4)
+PASS R024  display_name "p.png." -> -4 (want -4)
+PASS R025  display_name "پیش.png" -> 0 (want 0)
+PASS R026  render_preview with 0 / 2 / empty paths -> -1 -1 -1 (E_ARG), nothing written
+PASS R028  output in a missing directory -> -2 (E_IO), nothing created (dir created: no)
+PASS R029  unknown shot -> -3 with result, nothing written
+PASS R030  rejected scene: existing output untouched, no .part left (rc -4)
+PASS R031  valid render replaces an existing file (4405 bytes PNG)
+PASS R040  640x360 preview bytes identical: repeat and fresh instance (8aadbb7b004ee74e…)
+PASS R041  whitespace-different request -> identical bytes
+INFO R042  object array order swapped (a different canonical scene): bytes identical
+PASS R050  2 concurrent renders on 2 threads: OK, bytes identical to the single-thread render (130 ms)
+PASS R051  4 concurrent renders (above the declared 2): all OK and identical; active_work back to 0
+PASS R060  unknown asset -> OK, placeholder reported in message (image checked by qa_images.py)
+PASS R070  4096x4096 render -> 0 in 8530 ms; private 2 MB before, sampled peak private 283 MB / WS 285 MB
+PASS R071  8192x8192 render -> 0 in 33945 ms; private 4 MB before, sampled peak private 1073 MB / WS 1072 MB
+INFO C000  uncancelled 4096x4096 render takes 7267 ms
+PASS C001  progress->cancel after 5 ms: rc 1, return 5.8 ms after the flag (contract 250 ms), no output, no .part, progress 3 reports monotonic on caller thread
+PASS C002  progress->cancel after 50 ms: rc 1, return 19.8 ms after the flag (contract 250 ms), no output, no .part, progress 3 reports monotonic on caller thread
+PASS C003  cancel_all after 200 ms: rc 1, return 8.5 ms after the flag (contract 250 ms), no output, no .part, progress 3 reports monotonic on caller thread
+PASS C004  progress->cancel after 600 ms: rc 1, return 38.4 ms after the flag (contract 250 ms), no output, no .part, progress 3 reports monotonic on caller thread
+PASS C005  cancel_all after 1200 ms: rc 1, return 42.6 ms after the flag (contract 250 ms), no output, no .part, progress 3 reports monotonic on caller thread
+PASS C010  worst cancellation return latency 42.6 ms (4096x4096 quality path)
+PASS C011  cancel flag set before the call -> 1, nothing written
+PASS C012  call after an idle cancel_all() completes (flag not sticky) -> 0
+FAIL C020  deadline_ms 1 on a 7267 ms render: rc -21 after 6240 ms (overrun 6239 ms; QA bound deadline + 250 ms), file absent
+FAIL C021  deadline_ms 100 on a 7267 ms render: rc -21 after 6293 ms (overrun 6193 ms; QA bound deadline + 250 ms), file absent
+FAIL C022  deadline_ms 400 on a 7267 ms render: rc -21 after 6289 ms (overrun 5889 ms; QA bound deadline + 250 ms), file absent
+PASS C030  active_work 0 after the cancellation cases
+INFO G000  10 geometry renders written for qa_images.py
+PASS P001  pins bb.assets.interior + bb.materials.core 1.0.0 with the installed pack.json identities -> rc 0 valid true; "issues":[]},"message":""}
+PASS P002  render with exact pins: OK, no placeholder message (""message":""}")
+PASS P003  pin of bb.assets.interior only (dependency bb.materials.core not pinned): rc 0, message ""message":""}" (closure loaded dependencies-first per DIRECTOR_ENGINE M5)
+PASS P004  pin with a different identity hash -> rc 0 valid false want code package_hash_mismatch; "issues":[{"pointer":"/asset_packages/0/sha256","code":"package_hash_mismatch","message":"installed bb.assets.interior@1.0.0 differs from the pinned revision"}]},"message":""}
+PASS P005  render with a mismatching pin: the installed pack is NOT used (2 placeholders)
+PASS P006  pin of version 1.0.1 (1.0.0 installed) -> rc 0 valid true; "issues":[]},"message":""}
+PASS P007  pinned 1.0.1 not installed: 1.0.0 never substituted (2 placeholders)
+PASS P008  pack assets referenced without any pin -> rc 0 valid false want code unknown_asset; "issues":[{"pointer":"/objects/0/asset","code":"unknown_asset","message":"asset 'sofa_two_seat' is not provided by the pinned packages or the built-in library"},{"pointer":"/object
+PASS P009  no pin: installed pack never used implicitly (2 placeholders)
+PASS L001  200 renders in one instance: private 3.7 / 3.7 / 3.7 / 9.7 MB (0/50/100/200), threads 1 -> 1, handles 64 -> 64
+PASS L002  idle 3 s after work: process CPU 0.0 ms over 3000 ms; threads 1 (host main only)
+PASS D099  image unmapped after destroy + FreeLibrary; threads 1
+qa_dir_host suite: 141 PASS, 9 FAIL, 7 INFO
+suite_exit=1

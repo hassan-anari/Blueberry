@@ -1,0 +1,144 @@
+== C:\qa director\packages\bb.director\0.5.0\bb_director.dll
+
+            8664 machine (x64)
+             160 DLL characteristics
+                   High Entropy Virtual Addresses
+                   Dynamic base
+                   NX compatible
+
+
+Dump of file C:\qa director\packages\bb.director\0.5.0\bb_director.dll
+
+File Type: DLL
+
+  Image has the following dependencies:
+
+    KERNEL32.dll
+    api-ms-win-crt-convert-l1-1-0.dll
+    api-ms-win-crt-filesystem-l1-1-0.dll
+    api-ms-win-crt-heap-l1-1-0.dll
+    api-ms-win-crt-math-l1-1-0.dll
+    api-ms-win-crt-private-l1-1-0.dll
+    api-ms-win-crt-runtime-l1-1-0.dll
+    api-ms-win-crt-stdio-l1-1-0.dll
+    api-ms-win-crt-string-l1-1-0.dll
+    api-ms-win-crt-utility-l1-1-0.dll
+
+  Summary
+
+       17000 .bss
+        1000 .data
+        1000 .edata
+        1000 .idata
+        2000 .pdata
+        B000 .rdata
+        1000 .reloc
+       7F000 .text
+        2000 .xdata
+
+Dump of file C:\qa director\packages\bb.director\0.5.0\bb_director.dll
+
+File Type: DLL
+
+  Section contains the following exports for bb_director.dll
+
+    00000000 characteristics
+    6B197B4E time date stamp Wed Dec  9 16:01:18 2026
+        0.00 version
+           1 ordinal base
+           1 number of functions
+           1 number of names
+
+    ordinal hint RVA      name
+
+          1    0 000043D0 bbf_module_entry
+
+  Summary
+
+       17000 .bss
+        1000 .data
+        1000 .edata
+        1000 .idata
+        2000 .pdata
+        B000 .rdata
+        1000 .reloc
+       7F000 .text
+        2000 .xdata
+== gpupkg\bb3d_gpu_r3d.dll
+
+            8664 machine (x64)
+             160 DLL characteristics
+                   High Entropy Virtual Addresses
+                   Dynamic base
+                   NX compatible
+
+
+Dump of file gpupkg\bb3d_gpu_r3d.dll
+
+File Type: DLL
+
+  Image has the following dependencies:
+
+    GDI32.dll
+    KERNEL32.dll
+    api-ms-win-crt-convert-l1-1-0.dll
+    api-ms-win-crt-filesystem-l1-1-0.dll
+    api-ms-win-crt-heap-l1-1-0.dll
+    api-ms-win-crt-math-l1-1-0.dll
+    api-ms-win-crt-private-l1-1-0.dll
+    api-ms-win-crt-runtime-l1-1-0.dll
+    api-ms-win-crt-stdio-l1-1-0.dll
+    api-ms-win-crt-string-l1-1-0.dll
+    api-ms-win-crt-time-l1-1-0.dll
+    api-ms-win-crt-utility-l1-1-0.dll
+    OPENGL32.dll
+    SHELL32.dll
+    USER32.dll
+    WINMM.dll
+
+  Summary
+
+       14000 .bss
+        3000 .data
+        1000 .edata
+        3000 .idata
+        8000 .pdata
+      1C2000 .rdata
+        1000 .reloc
+      1AB000 .text
+        B000 .xdata
+
+Dump of file gpupkg\bb3d_gpu_r3d.dll
+
+File Type: DLL
+
+  Section contains the following exports for bb3d_gpu_r3d.dll
+
+    00000000 characteristics
+    6B197C44 time date stamp Wed Dec  9 16:05:24 2026
+        0.00 version
+           1 ordinal base
+           1 number of functions
+           1 number of names
+
+    ordinal hint RVA      name
+
+          1    0 00006270 bb3d_gpu_get_backend
+
+  Summary
+
+       14000 .bss
+        3000 .data
+        1000 .edata
+        3000 .idata
+        8000 .pdata
+      1C2000 .rdata
+        1000 .reloc
+      1AB000 .text
+        B000 .xdata
+bb_director.dll dependents: kernel32.dll, api-ms-win-crt-convert-l1-1-0.dll, api-ms-win-crt-filesystem-l1-1-0.dll, api-ms-win-crt-heap-l1-1-0.dll, api-ms-win-crt-math-l1-1-0.dll, api-ms-win-crt-private-l1-1-0.dll, api-ms-win-crt-runtime-l1-1-0.dll, api-ms-win-crt-stdio-l1-1-0.dll, api-ms-win-crt-string-l1-1-0.dll, api-ms-win-crt-utility-l1-1-0.dll
+non-system: 
+exports:           1    0 000043D0 bbf_module_entry
+bb3d_gpu_r3d.dll exports:           1    0 00006270 bb3d_gpu_get_backend
+network imports (both): 0
+PASS bb_director.dll: system-only closure, single export bbf_module_entry, no network imports

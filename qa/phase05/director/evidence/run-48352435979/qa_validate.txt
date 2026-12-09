@@ -1,0 +1,7 @@
+PASS X00   describe() is a valid EngineManifest for bb.director 0.5.0 — schema errors []; keys differing from fixture manifest-director.json: ['optional_packages', 'provides', 'threading']
+FAIL X01   every engine result validates (EngineResult + operation output schema) — 129 results; invalid: ['011_D037.json: ["[\'request_id\']: \'00000000-0000-0000-0000-000000000000\' should not be valid under {\'const\': \'00000000-0000-0000-0000-000000000000\'}"]']
+PASS X02   error results carry output null and a message — 36 error results; bad: []
+PASS X03   engine never accepts a scene the frozen director.v1 schema rejects — 40 agree; engine-laxer: []
+INFO X04   schema-valid scenes the engine rejects (engine semantic checks beyond the schema) — P004:package_hash_mismatch; P008:unknown_asset; S004:duplicate_id; S012:revision_chain; S029:invalid_scale; S031:out_of_bounds; S036:out_of_bounds; S046:duplicate_id; S049:unknown_asset
+qa_validate: 3 PASS, 1 FAIL
+validate_exit=1

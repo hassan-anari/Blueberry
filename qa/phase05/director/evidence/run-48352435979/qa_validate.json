@@ -1,0 +1,32 @@
+[
+ {
+  "id": "X00",
+  "status": "PASS",
+  "title": "describe() is a valid EngineManifest for bb.director 0.5.0",
+  "details": "schema errors []; keys differing from fixture manifest-director.json: ['optional_packages', 'provides', 'threading']"
+ },
+ {
+  "id": "X01",
+  "status": "FAIL",
+  "title": "every engine result validates (EngineResult + operation output schema)",
+  "details": "129 results; invalid: ['011_D037.json: [\"[\\'request_id\\']: \\'00000000-0000-0000-0000-000000000000\\' should not be valid under {\\'const\\': \\'00000000-0000-0000-0000-000000000000\\'}\"]']"
+ },
+ {
+  "id": "X02",
+  "status": "PASS",
+  "title": "error results carry output null and a message",
+  "details": "36 error results; bad: []"
+ },
+ {
+  "id": "X03",
+  "status": "PASS",
+  "title": "engine never accepts a scene the frozen director.v1 schema rejects",
+  "details": "40 agree; engine-laxer: []"
+ },
+ {
+  "id": "X04",
+  "status": "INFO",
+  "title": "schema-valid scenes the engine rejects (engine semantic checks beyond the schema)",
+  "details": "P004:package_hash_mismatch; P008:unknown_asset; S004:duplicate_id; S012:revision_chain; S029:invalid_scale; S031:out_of_bounds; S036:out_of_bounds; S046:duplicate_id; S049:unknown_asset"
+ }
+]

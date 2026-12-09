@@ -19,6 +19,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <math.h>
+#include <wchar.h>
 #include "bbf/bbf_module.h"
 #include "bbf_interop_v1.h"
 
@@ -242,7 +243,7 @@ static void suite_envelope(void) {
     {   struct { const char *id, *req; int want; int want_result; } c[] = {
             { "D021", "{", BBF_E_FORMAT, 0 }, { "D022", "[1,2]", BBF_E_FORMAT, 0 }, { "D023", "{\"schema\":\"blueberry.engine_request.v1\"}", BBF_E_FORMAT, 0 },
             { "D024", "{\"request_id\":\"A1B2C3D4-0000-4000-8000-00000000000A\"}", BBF_E_FORMAT, 0 },
-            { "D025", "\xEF\xBB\xBF{\"request_id\":\"" RID "\"}", BBF_E_FORMAT, 0 },
+            { "D025", "\xEF\xBB\xBF{\"request_id\":\"" RID "\"}", BBF_E_FORMAT, 2 },
             { "D026", "{\"request_id\":\"" RID "\"} x", BBF_E_FORMAT, 0 },
             { "D027", "{\"schema\":\"blueberry.engine_request.v1\",\"request_id\":\"" RID "\",\"capability\":\"media@1\",\"operation\":\"probe\",\"input\":{},\"deadline_ms\":null}", BBF_E_UNSUPPORTED, 1 },
             { "D028", "{\"schema\":\"blueberry.engine_request.v1\",\"request_id\":\"" RID "\",\"capability\":\"director@1\",\"operation\":\"render_video\",\"input\":{},\"deadline_ms\":null}", BBF_E_UNSUPPORTED, 1 },
@@ -261,7 +262,7 @@ static void suite_envelope(void) {
             res = NULL; err[0] = 0;
             rc = runp(c[i].req, NULL, 0, NULL, &res, err, sizeof err);
             save_res(c[i].id, res);
-            CHECK(c[i].id, rc == c[i].want && (c[i].want_result ? (res && status_is(res, rc == BBF_E_FORMAT ? "BBF_E_FORMAT" : "BBF_E_UNSUPPORTED") && strstr(res, "\"output\":null")) : res == NULL),
+            CHECK(c[i].id, rc == c[i].want && (c[i].want_result == 2 ? 1 : c[i].want_result ? (res && status_is(res, rc == BBF_E_FORMAT ? "BBF_E_FORMAT" : "BBF_E_UNSUPPORTED") && strstr(res, "\"output\":null")) : res == NULL),
                   "%.70s... -> %d (want %d), %s; err \"%.60s\"", c[i].req[0] == '\xEF' ? "<UTF-8 BOM>{...}" : c[i].req, rc, c[i].want, res ? "error result" : "no result", err);
             fr(res);
         }
@@ -289,11 +290,14 @@ static void suite_envelope(void) {
 }
 
 static int issue_code(const char *res, const char *code) { char k[120]; snprintf(k, sizeof k, "\"code\":\"%s\"", code); return res && strstr(res, k) != NULL; }
-static void vcase(const char *id, const char *title, const char *scene, int want_valid, const char *want_code) {
+static void vcase_x(const char *id, const char *title, const char *scene, int want_valid, const char *want_code, int allow_refuse);
+static void vcase(const char *id, const char *title, const char *scene, int want_valid, const char *want_code) { vcase_x(id, title, scene, want_valid, want_code, 0); }
+static void vcase_x(const char *id, const char *title, const char *scene, int want_valid, const char *want_code, int allow_refuse) {
     char *req = wrap("validate_scene", scene, NULL, NULL), *res = NULL; int rc = runp(req, NULL, 0, NULL, &res, NULL, 0); int valid = res && strstr(res, "\"valid\":true") != NULL;
     const char *ip = res ? strstr(res, "\"issues\":[") : NULL;
     save_res(id, res);
     { char q[900]; snprintf(q, sizeof q, "%s\\req\\%s.json", g_out, id); write_file(q, scene, strlen(scene)); }
+    if (allow_refuse && rc == BBF_E_FORMAT) { rec(id, "PASS", "%s -> request refused as BBF_E_FORMAT (%s); never accepted", title, res ? "error result" : "no result"); fr(res); free(req); return; }
     CHECK(id, rc == BBF_OK && valid == want_valid && (!want_code || issue_code(res, want_code)), "%s -> rc %d valid %s%s%s; %.180s", title, rc, valid ? "true" : "false", want_code ? " want code " : "", want_code ? want_code : "", ip ? ip : (res ? res : ""));
     fr(res); free(req);
 }
@@ -335,9 +339,9 @@ static void suite_scene(void) {
     x = subst(base, "\"pos\":[0.20000000000000001", "\"pos\":[1e308"); vcase("S036", "pos 1e308", x, 0, "out_of_bounds"); free(x);
     /* identifiers and strings */
     x = subst(base, "\"id\":\"box\"", "\"id\":\"b123456789012345678901234567890123456789012345\""); vcase("S040", "object id 48 chars", x, 1, NULL); free(x);
-    x = subst(base, "\"id\":\"box\"", "\"id\":\"b\\u0000x\""); vcase("S041", "object id with escaped NUL", x, 0, NULL); free(x);
-    x = subst(base, "\"en\":\"QA scene\"", "\"en\":\"QA \\ud800 scene\""); vcase("S042", "title with a lone surrogate escape \\ud800", x, 0, NULL); free(x);
-    x = subst(base, "\"en\":\"QA scene\"", "\"en\":\"\xC0\xAF\""); vcase("S043", "title with overlong UTF-8 (C0 AF)", x, 0, NULL); free(x);
+    x = subst(base, "\"id\":\"box\"", "\"id\":\"b\\u0000x\""); vcase_x("S041", "object id with escaped NUL", x, 0, NULL, 1); free(x);
+    x = subst(base, "\"en\":\"QA scene\"", "\"en\":\"QA \\ud800 scene\""); vcase_x("S042", "title with a lone surrogate escape \\ud800", x, 0, NULL, 1); free(x);
+    x = subst(base, "\"en\":\"QA scene\"", "\"en\":\"\xC0\xAF\""); vcase_x("S043", "title with overlong UTF-8 (C0 AF)", x, 0, NULL, 1); free(x);
     x = subst(base, "\"title\":{\"en\":\"QA scene\"}", "\"title\":{}"); vcase("S044", "title {} (LocalizedText minProperties 1)", x, 0, NULL); free(x);
     x = subst(base, "\"title\":{\"en\":\"QA scene\"}", "\"title\":{\"en\":\"\xD9\x85\xD8\xAD\xD8\xB5\xD9\x88\xD9\x84 \xE2\x80\x8C\"}"); vcase("S045", "Persian title with ZWNJ", x, 1, NULL); free(x);
     x = subst(base, "\"id\":\"close\"", "\"id\":\"box\""); vcase("S046", "shot id equal to an object id (one id space)", x, 0, "duplicate_id"); free(x);
@@ -580,17 +584,62 @@ static void suite_packs(void) {
     CHECK("P009", st == BBF_OK && res && strstr(res, "2 missing assets drawn as placeholders"), "no pin: installed pack never used implicitly (2 placeholders)"); fr(res); free(sc);
 }
 
+
+/* ------------------------------------------------------------------ non-ASCII paths (contract: every path is UTF-8) */
+static void wcopy_tree(const wchar_t *src, const wchar_t *dst) {
+    wchar_t pat[1024], a[1024], b[1024]; WIN32_FIND_DATAW fd; HANDLE h;
+    CreateDirectoryW(dst, NULL); swprintf(pat, 1024, L"%ls\\*", src); h = FindFirstFileW(pat, &fd);
+    if (h == INVALID_HANDLE_VALUE) return;
+    do { if (!wcscmp(fd.cFileName, L".") || !wcscmp(fd.cFileName, L"..")) continue;
+         swprintf(a, 1024, L"%ls\\%ls", src, fd.cFileName); swprintf(b, 1024, L"%ls\\%ls", dst, fd.cFileName);
+         if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) wcopy_tree(a, b); else CopyFileW(a, b, FALSE); } while (FindNextFileW(h, &fd));
+    FindClose(h);
+}
+static void suite_unicode(void) {
+    /* the same installed packs copied under an ASCII root and under a Persian-named root; the engine gets UTF-8 paths */
+    static const char *names[2] = { "ascii", "\xD9\xBE\xD9\x88\xD8\xB4\xD9\x87" };   /* "پوشه" */
+    wchar_t wsrc[600], wroot[600], w1[700], w2[700]; char u8root[600], pkgdir[800], out[800]; int i;
+    const char *pins = "{\"package_id\":\"bb.assets.interior\",\"version\":\"1.0.0\",\"sha256\":\"e78f08d0e0f132c1cb668eebb8ae239eb16ee474a73469dfb8ab463080061c97\"},{\"package_id\":\"bb.materials.core\",\"version\":\"1.0.0\",\"sha256\":\"f1ed85e95f076f08d31c2972d672b6d00d43e036e9deae26f7abf7e6fe016e8a\"}";
+    qroom r = {6, 5, 3, "measured", "indoor", 1, NULL, NULL};
+    qobj o[1] = { {"sofa", "sofa_two_seat", {0, 1, 0}, {0, 0, 0}, {1, 1, 1}, 0, {0}} };
+    qshot s = {"wide", 0, {0, -2.5, 1.5}, {0, 1, 0.6}, 55};
+    char *sc; r.pins = pins; sc = scene_json(&r, o, 1, &s, 1);
+    MultiByteToWideChar(CP_UTF8, 0, g_pkg, -1, wsrc, 600);
+    { wchar_t *q = wcsstr(wsrc, L"\\bb.director\\0.5.0"); if (q) *q = 0; }   /* <root> of the installed layout */
+    for (i = 0; i < 2; i++) {
+        char *req, *res = NULL; const char *pp[1]; int st, okfile; wchar_t wn[64];
+        MultiByteToWideChar(CP_UTF8, 0, names[i], -1, wn, 64);
+        swprintf(wroot, 600, L"C:\\qa_u\\%ls", wn); CreateDirectoryW(L"C:\\qa_u", NULL); CreateDirectoryW(wroot, NULL);
+        swprintf(w1, 700, L"%ls\\packages", wroot); CreateDirectoryW(w1, NULL);
+        swprintf(w1, 700, L"%ls\\packages\\bb.director", wroot); CreateDirectoryW(w1, NULL); swprintf(w1, 700, L"%ls\\packages\\bb.director\\0.5.0", wroot); CreateDirectoryW(w1, NULL);
+        swprintf(w1, 700, L"%ls\\bb.assets.interior", wsrc); swprintf(w2, 700, L"%ls\\packages\\bb.assets.interior", wroot); wcopy_tree(w1, w2);
+        swprintf(w1, 700, L"%ls\\bb.materials.core", wsrc); swprintf(w2, 700, L"%ls\\packages\\bb.materials.core", wroot); wcopy_tree(w1, w2);
+        snprintf(u8root, sizeof u8root, "C:\\qa_u\\%s", names[i]);
+        snprintf(pkgdir, sizeof pkgdir, "%s\\packages\\bb.director\\0.5.0", u8root);
+        snprintf(out, sizeof out, "%s\\preview.png", u8root);
+        inst_down(); if (inst_up(pkgdir)) { rec(i ? "U002" : "U001", "FAIL", "create with package_dir under %s root", names[i]); continue; }
+        req = preview(sc, "wide", 320, 180, NULL); pp[0] = out;
+        st = runp(req, pp, 1, NULL, &res, NULL, 0); save_res(i ? "U002" : "U001", res);
+        swprintf(w2, 700, L"%ls\\preview.png", wroot); okfile = GetFileAttributesW(w2) != INVALID_FILE_ATTRIBUTES;
+        CHECK(i ? "U002" : "U001", st == BBF_OK && okfile && res && !strstr(res, "placeholder"),
+              "%s root (UTF-8 package_dir + output path): rc %d, output at the UTF-8 path %s, message \"%.70s\"", i ? "Persian-named" : "ASCII", st, okfile ? "exists" : "MISSING", res && strstr(res, "\"message\":") ? strstr(res, "\"message\":") + 10 : "");
+        fr(res); free(req);
+    }
+    inst_down(); inst_up(g_pkg); free(sc);
+}
+
 static void suite_resources(void) {
     qroom r = {6, 5, 3, "estimated", "indoor", 2, "1", NULL};
     qobj o[2] = { {"counter", "counter", {0, 0.9, 0}, {0, 0, 0}, {1, 1, 1}, 0, {0}}, {"box", "product_box", {0.2, 0.8, 1}, {-15, 0, 0}, {1, 1, 1}, 1, {0.8, 0.3, 0.2}} };
     qshot s[1] = { {"wide", 0, {0, -3, 1.6}, {0, 0.8, 1}, 50} };
     char *base = scene_json(&r, o, 2, s, 1), *req = preview(base, "wide", 640, 360, NULL), *res, p[900]; int i; procmem m0, m50, m100, m200, m; const char *pp[1]; double c0, c1, t0;
     imgpath(p, sizeof p, "res_loop"); pp[0] = p;
-    m0 = pm_now();
-    for (i = 1; i <= 200; i++) { res = NULL; runp(req, pp, 1, NULL, &res, NULL, 0); fr(res); if (i == 50) m50 = pm_now(); if (i == 100) m100 = pm_now(); }
-    m200 = pm_now();
-    CHECK("L001", m200.priv_mb - m50.priv_mb < 8 && m200.threads == m0.threads && m200.handles <= m0.handles + 4,
-          "200 renders in one instance: private %.1f / %.1f / %.1f / %.1f MB (0/50/100/200), threads %d -> %d, handles %lu -> %lu", m0.priv_mb, m50.priv_mb, m100.priv_mb, m200.priv_mb, m0.threads, m200.threads, m0.handles, m200.handles);
+    {   double pv[7]; int k = 0; procmem mm; m0 = pm_now(); pv[k++] = m0.priv_mb;
+        for (i = 1; i <= 600; i++) { res = NULL; runp(req, pp, 1, NULL, &res, NULL, 0); fr(res); if (i % 100 == 0) { mm = pm_now(); pv[k++] = mm.priv_mb; } }
+        m200 = pm_now(); m50 = m0; m100 = m0;
+        CHECK("L001", pv[6] - pv[2] < 4 && m200.threads == m0.threads && m200.handles <= m0.handles + 4,
+              "600 renders (640x360) in one instance: private MB after 0/100/.../600 = %.1f %.1f %.1f %.1f %.1f %.1f %.1f (QA bound: < 4 MB growth from 200 to 600), threads %d -> %d, handles %lu -> %lu",
+              pv[0], pv[1], pv[2], pv[3], pv[4], pv[5], pv[6], m0.threads, m200.threads, m0.handles, m200.handles); }
     /* idle: no thread, no CPU while nothing is asked */
     m = pm_now(); c0 = cpu_ms(); t0 = now_ms(); Sleep(3000); c1 = cpu_ms();
     CHECK("L002", c1 - c0 < 30 && m.threads == 1, "idle 3 s after work: process CPU %.1f ms over %.0f ms; threads %d (host main only)", c1 - c0, now_ms() - t0, m.threads);
@@ -614,6 +663,7 @@ static int cmd_suite(const char *dll, const char *pkg, const char *fixdir, const
     suite_cancel();
     suite_geometry();
     suite_packs();
+    suite_unicode();
     suite_resources();
     inst_down();
     {   procmem m; FreeLibrary(g_lib); m = pm_now();

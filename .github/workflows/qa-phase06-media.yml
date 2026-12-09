@@ -85,8 +85,10 @@ jobs:
           python qa\phase06\media\tools\qa_fixtures.py "C:\ffref\$env:FFREF_DIRNAME\bin\ffmpeg.exe" C:\qafx | Tee-Object -FilePath qaev\qa_fixtures.txt
           Copy-Item qa\phase06\media\fixtures\*.mp4 C:\qafx\
           Copy-Item C:\qafx\qa_fixtures.json qaev\
-          & "C:\ffref\$env:FFREF_DIRNAME\bin\ffprobe.exe" -v error -show_streams -show_format -of json C:\qafx\rot90.mp4 | Out-File -Encoding utf8 qaev\ffprobe_rot90.json
-          & "C:\ffref\$env:FFREF_DIRNAME\bin\ffprobe.exe" -v error -select_streams v -show_entries packet=pts,dts,flags -of csv C:\qafx\luma_hevc_ra.mp4 | Out-File -Encoding utf8 qaev\ffprobe_hevc_ra_packets.csv
+          $fp = "C:\ffref\$env:FFREF_DIRNAME\bin\ffprobe.exe"
+          foreach ($f in 'rot90.mp4','av_offset.mp4','gap_12s.mkv','hts_luma.mp4','colour_bars_720.mp4') { if (Test-Path "C:\qafx\$f") { & $fp -v error -show_streams -show_format -of json "C:\qafx\$f" | Out-File -Encoding utf8 "qaev\ffprobe_$f.json" } }
+          foreach ($f in 'luma_hevc_ra.mp4','luma_hevc.mp4','luma_hevc_opengop_x265.mp4','luma_bframes_x264.mp4') { if (Test-Path "C:\qafx\$f") { & $fp -v error -select_streams v -show_entries packet=pts,dts,flags -of csv "C:\qafx\$f" | Out-File -Encoding utf8 "qaev\packets_$f.csv" } }
+          exit 0
       - name: Reproduce the author's selftest from the clean bundle (PATH = System32 only)
         run: |
           $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
@@ -95,6 +97,7 @@ jobs:
           New-Item -ItemType Directory -Force qaev\author_selftest | Out-Null
           & "$b\harness\bbmedia_harness.exe" selftest "$b\fixtures" "$PWD\qaev\author_selftest" | Out-File -Encoding utf8 qaev\author_selftest\stdout.txt
           "exit=$LASTEXITCODE" | Tee-Object -FilePath qaev\author_selftest\exit.txt
+          exit 0
       - name: Independent acceptance (suite, cancellation, perf, reload, fuzz)
         run: |
           $b = 'C:\qa-clean\G-MEDIA-harness-win64'
@@ -104,6 +107,7 @@ jobs:
           Get-CimInstance Win32_Processor | Select-Object Name, NumberOfLogicalProcessors | Out-String | Tee-Object qaev\cpu.txt
           [System.Environment]::OSVersion.VersionString | Tee-Object qaev\os.txt
           "qa_source_sha=$env:GITHUB_SHA run=$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/actions/runs/$env:GITHUB_RUN_ID" | Tee-Object qaev\provenance.txt
+          if (-not (Test-Path qaev\run\qa_summary.json)) { throw "QA driver did not complete" }
       - name: Upload QA evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2

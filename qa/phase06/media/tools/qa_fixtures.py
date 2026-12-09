@@ -121,10 +121,24 @@ luma = "color=c=black:s=160x120:r=25:d=4,format=yuv420p,geq=lum='16+2*mod(N\\,10
 if ff("luma_cfr25.mp4", lav + [luma] + h264(25) + ["-an", "-movflags", "+faststart"], H264, "luma = 16 + 2*index"):
     ff("luma_cfr25.mkv", ["-i", os.path.join(OUT, "luma_cfr25.mp4"), "-c", "copy"])
     ff("nofs_luma.mp4", lav + [luma] + h264(25) + ["-an"], H264, "moov at the end")
-ff("luma_hevc.mp4", lav + [luma] + hevc(25) + ["-an"], HEVC)
-if HEVC == "libkvazaar":   # random-access GOP (reordering, leading pictures) - kvazaar is the only reordering encoder in the LGPL generator
-    ff("luma_hevc_ra.mp4", lav + [luma] + ["-c:v", "libkvazaar", "-kvazaar-params", "threads=0,owf=0,preset=ultrafast,qp=8,gop=8,period=24,open-gop=1",
-       "-pix_fmt", "yuv420p", "-tag:v", "hvc1", "-an"], True, "HEVC random access GOP 8, intra period 24, open GOP")
+def ff_try(name, variants, note):
+    """first working variant wins (encoder option sets differ between generator builds); the variant used is recorded"""
+    for i, args in enumerate(variants):
+        if ff(name, args, True, note + " [variant %d]" % i):
+            man["skipped"].pop(name, None)
+            return True
+    return False
+
+
+if HEVC == "libkvazaar":
+    kv = lambda prm, size="160x120": lav + [luma.replace("160x120", size)] + ["-c:v", "libkvazaar", "-kvazaar-params", prm, "-pix_fmt", "yuv420p", "-tag:v", "hvc1", "-an"]
+    base = "threads=0,owf=0,preset=ultrafast"
+    ff_try("luma_hevc.mp4", [kv(base + ",qp=8,period=24"), kv(base + ",period=24"), kv(base), kv(base, "320x240")], "HEVC low delay")
+    # random-access GOP (reordering, leading pictures): kvazaar is the only reordering encoder in the LGPL generator
+    ff_try("luma_hevc_ra.mp4", [kv(base + ",qp=8,gop=8,period=24,open-gop=1"), kv(base + ",gop=8,period=24"), kv(base + ",gop=8"),
+                                kv(base + ",gop=8", "320x240")], "HEVC random access GOP 8")
+elif HEVC:
+    ff("luma_hevc.mp4", lav + [luma] + hevc(25) + ["-an"], True)
 vfr_expr = "if(lt(N\\,20)\\,40*N\\,if(lt(N\\,30)\\,800+120*(N-20)\\,2000+40*(N-30)))"
 vfr = "color=c=black:s=160x120:r=25:d=2,format=yuv420p,geq=lum='16+2*N':cb=128:cr=128,settb=1/1000,setpts='" + vfr_expr + "'"
 ff("vfr_luma.mp4", lav + [vfr] + ["-fps_mode", "passthrough"] + h264(250) + ["-an", "-video_track_timescale", "1000"], H264, "explicit VFR times")

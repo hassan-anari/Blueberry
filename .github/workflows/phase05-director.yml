@@ -15,7 +15,7 @@ on:
       gpu_cycles:
         description: "CPU<->GPU switching cycles in the GPU job"
         required: false
-        default: "20"
+        default: "40"
   push:
     branches: [phase05/director]
     paths:
@@ -250,7 +250,7 @@ jobs:
         run: |
           set +e
           export GALLIUM_DRIVER=llvmpipe
-          N="${{ inputs.gpu_cycles }}"; N=${N:-20}
+          N="${{ inputs.gpu_cycles }}"; N=${N:-40}
           ./run_mesa/dir_gpu_harness.exe "$PWD" evidence_gpu/mesa "$PWD/run_mesa/bb3d_gpu_r3d.dll" ok $N 8000 > evidence_gpu/mesa.log 2>&1; rc=$?
           cat evidence_gpu/mesa.log; cat evidence_gpu/mesa/gpu_ok.json; echo "exit=$rc" | tee -a evidence_gpu/mesa.log
           test $rc -eq 0

@@ -117,14 +117,22 @@ int main(int argc, char **argv) {
         t_case("gpu.switch_cpu_gpu_cpu_repeated", ok_cycles == cycles, "%d/%d cycles; renderer %s", ok_cycles, cycles, info.renderer);
         t_case("gpu.preview_dims_vertical_landscape", dims_ok, NULL);
         t_case("gpu.resources_released_each_cycle", live_ok && dir_gpu_threads_alive() == 0, NULL);
-        {   /* leak check on committed private bytes (working set is reported but is not a leak measure: run 48335749372
-             * showed it alternating 67 <-> 100 MB between cycles on Mesa llvmpipe). Least-squares slope over cycles 2..N-1
-             * plus total growth; both are reported, both are gated. */
-            int k, n = 0; double sx = 0, sy = 0, sxx = 0, sxy = 0, slope = 0, growth = 0;
-            for (k = 2; k < cycles; k++) { n++; sx += k; sy += priv[k]; sxx += (double)k * k; sxy += k * priv[k]; }
-            if (n >= 3) { slope = (n * sxy - sx * sy) / (n * sxx - sx * sx); growth = priv[cycles - 1] - priv[2]; }
-            fprintf(J, " \"private_mb_slope_per_cycle\": %.3f, \"private_mb_growth_cycle2_to_last\": %.1f, \"working_set_mb_cycle2\": %.1f, \"working_set_mb_last\": %.1f,\n", slope, growth, rss0, rss_end);
-            t_case("gpu.memory_no_growth_over_cycles", cycles < 5 || (slope < 0.5 && growth < 16.0), "private bytes slope %.3f MB/cycle, growth %.1f MB over %d cycles (working set %.1f -> %.1f MB, reported)", slope, growth, cycles - 2, rss0, rss_end);
+        {   /* Bounded-memory check on committed private bytes. Runs 48335749372 / 48337007612 on Mesa llvmpipe showed private bytes
+             * alternating between a ~50 MB floor and a ~93 MB plateau across cycles and returning to the floor (not monotonic),
+             * so endpoint deltas and linear slope are not meaningful. Gate: (a) no accumulation: the upper envelope (max) of the
+             * second half of cycles 2..N-1 does not exceed the first half's by >= 8 MB, and neither does the lower envelope (min);
+             * (b) bounded: peak private bytes stay < floor(cycle 2) + 64 MB. Cause of the ~43 MB plateau is not root-caused. */
+            int k, h, lo = 2, hi = cycles - 1; double max1 = -1, max2 = -1, min1 = 1e18, min2 = 1e18, peak = -1;
+            h = lo + (hi - lo + 1) / 2;
+            for (k = lo; k <= hi; k++) {
+                if (k < h) { if (priv[k] > max1) max1 = priv[k]; if (priv[k] < min1) min1 = priv[k]; }
+                else       { if (priv[k] > max2) max2 = priv[k]; if (priv[k] < min2) min2 = priv[k]; }
+                if (priv[k] > peak) peak = priv[k];
+            }
+            fprintf(J, " \"private_mb_floor_cycle2\": %.1f, \"private_mb_peak\": %.1f, \"private_mb_max_first_half\": %.1f, \"private_mb_max_second_half\": %.1f, \"private_mb_min_first_half\": %.1f, \"private_mb_min_second_half\": %.1f, \"working_set_mb_cycle2\": %.1f, \"working_set_mb_last\": %.1f,\n", priv[2], peak, max1, max2, min1, min2, rss0, rss_end);
+            t_case("gpu.memory_bounded_no_accumulation", cycles < 6 || (max2 - max1 < 8.0 && min2 - min1 < 8.0 && peak < priv[2] + 64.0),
+                   "private bytes floor %.1f peak %.1f MB; max %.1f -> %.1f, min %.1f -> %.1f (1st -> 2nd half, %d cycles); working set %.1f -> %.1f MB reported",
+                   priv[2], peak, max1, max2, min1, min2, cycles - 2, rss0, rss_end);
         }
         /* continuous rendering without input: frames keep coming, each bounded */
         g = dir_gpu_open(dll, pack_dirs, res->n_pack_dirs, 1280, 720, timeout_ms, why, sizeof why);

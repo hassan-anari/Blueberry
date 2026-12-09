@@ -2,8 +2,9 @@
 
 Task: PH03-B01. Branch `phase03/native-ui`, cut from the accepted baseline `001b5419ecad1b202c7d56b09a9263e18f31ed44` (main).
 Owner instruction 2026-12-09: independent development session; multi-agent coordination is managed by the owner.
-Draft PR target: `phase03/integration` **does not exist on the remote** (verified `git ls-remote`, 2026-12-09); the Draft
-PR targets `main` until the owner creates it. Nothing is merged by B.
+Draft PR #33 targets `phase03/integration` (retargeted from the `main` placeholder on 2026-12-09 at the owner's request,
+branch and commits preserved). It is stacked on PR #36 (`phase03/core` merged in at b9d48a3 for the N-11 grant API).
+Nothing is merged by B.
 
 ## Frozen inputs
 - AGENTS.md (2026-12-06), docs/design/** (approved specifications, NAVIGATION_ROUTING.json), docs/development/phase02/
@@ -15,10 +16,10 @@ See the checkpoint log below. Remote SHAs are recorded in the PR body / next che
 
 | Item | Status |
 |---|---|
-| UI-POLISH-04 RTL tooltips | IMPLEMENTED (CUI patch 0006 + bb_tooltip); headless PASS; Windows CI pending |
-| UI-POLISH-05 compact header search + icon hit areas | IMPLEMENTED (bb_icon_btn 38x38, glyph 20, Search opens OV-02, Ctrl K); headless PASS |
-| UI-POLISH-06 shared Back control | IMPLEMENTED (bb_back_control, one per frame on all 46 routes, glyph 22, resolver direction); headless PASS |
-| UI-POLISH-07 Overview header | IMPLEMENTED (Back + title only; subtitle/date/"Continue working" removed; cards kept); headless PASS |
+| UI-POLISH-04 RTL tooltips | IMPLEMENTED (CUI patch 0006 + bb_tooltip); headless PASS; Windows CI PASS (02a378c) |
+| UI-POLISH-05 compact header search + icon hit areas | IMPLEMENTED (bb_icon_btn 38x38, glyph 20, Search opens OV-02, Ctrl K); headless + Windows CI PASS |
+| UI-POLISH-06 shared Back control | IMPLEMENTED (bb_back_control, one per frame on all 46 routes, glyph 22, resolver direction); headless + Windows CI PASS |
+| UI-POLISH-07 Overview header | IMPLEMENTED (shared Back + title; subtitle/date/"Continue working" removed; contextual Ask Agent / New content kept in place, owner-approved); headless + Windows CI PASS |
 | UI-POLISH-08 semantic icon audit | IMPLEMENTED (ICON_AUDIT.md; font regenerated, same package/version; gate PASS) |
 | Workspace / brand management (AUTH-03, sidebar switcher) | UI IMPLEMENTED; product ops BLOCKED on REQ-B-A-01/02, REQ-B-C-01 (shown unavailable); adapter-driven tests PASS |
 | AUTH-01 / AUTH-02 account + session UI | UI IMPLEMENTED; product BLOCKED on REQ-B-A-03 (no account/sync API; shown unavailable) |
@@ -32,14 +33,19 @@ See the checkpoint log below. Remote SHAs are recorded in the PR body / next che
 - CP3 a076a97: UI-POLISH-08 icon audit, regenerated Hugeicons font.
 - CP4 df01407: workspace/brand chooser, account and recovery views, sidebar identity, guarded switch.
 - CP5 2a424cd: test_ui_workspace (labelled adapter), scrollable sidebar module list.
-- CP6 (this commit): native selftest shots for Phase 03 pages; handoff update. Local Linux headless: 98/98 ctest PASS.
+- CP6 60a38fd: native selftest shots for Phase 03 pages; handoff update. Local Linux headless: 98/98 ctest PASS.
+- CP7 ad45091: Windows build fix (test helper clashed with the CRT's `dup`).
+- b9d48a3: merge of `phase03/core` (PR #36) for the reviewed N-11 network grant API.
+- CP8 fa27e7f: package/update actions use bbf_net_grant_acquire/release (legacy bbf_net_authorize removed from the UI).
+- CP9 02a378c: MinGW -Werror=maybe-uninitialized fix in test_ui_workspace. Last code change; Windows CI PASS.
+- 12b5b33 and this commit: documentation only ([skip ci]; CI not repeated for docs).
 
-## Owner decisions requested
-1. UI-POLISH-07: the Overview's page actions "Ask Agent" and "New content" (disabled) are kept beside the global header
-   icons; the header block itself is Back + title only. If "exactly the same header" also means removing those actions,
-   say so (Ctrl J still opens the agent dock).
-2. AUTH-01/02/03 are now AVAILABLE routes (honest pages), like SET-02/05; router availability count 8 -> 11.
-3. FA strings added in this PR are B translations pending owner review (catalog note).
+## Owner decisions (approved 2026-12-09)
+1. Overview header: Ask Agent and New content stay exactly where they are. Every page may carry its own contextual
+   header actions beside the shared Back control and page title; no relocation, no layout change.
+2. AUTH-01/02/03 route availability approved (router availability count 8 -> 11).
+3. The new Persian (FA) translations added in this PR are approved.
+No further UI implementation or redesign is required at this stage.
 
 ## Files (B-owned)
 - src/ui/bb_shell_chrome.c (icon button, Back, tooltip helper), src/ui/bb_workspace.{h,c} (services + parsers),
@@ -63,15 +69,16 @@ cmake --build build -j8 && ctest --test-dir build -LE heavy` · icon font: see H
 Physical-display Narrator session, Persian IME on hardware, per-monitor DPI changes on real monitors, manual tooltip
 hover on a real pointer (tooltip direction is covered headless only).
 
-## BLOCKED (product)
+## BLOCKED (product) — service integration requirements remain OPEN
 Workspace list/create/open and brand list/create (REQ-B-A-01/02, REQ-B-C-01), account/session/sync (REQ-B-A-03):
 UI complete, shown unavailable until the APIs land.
 
 ## Status: READY-FOR-REVIEW (draft, not merged)
 
 ## Next action
-Run Windows x64 CI on the exact head (workflow_dispatch phase02-build, ref = head SHA), review native screenshots
-(evidence/ui-selftest) and UIA TSVs, record run/artifact URLs + SHA-256 here, then mark READY-FOR-REVIEW.
+Owner review of Draft PR #33 (READY-FOR-REVIEW). No further B implementation is planned at this stage. When A/C deliver
+REQ-B-A-01/02/03 or REQ-B-C-01, bind them in `bb_workspace.c` (product binding) and re-run Windows CI. Re-check the PR
+diff once PR #36 lands (A's commits then drop out of #33's diff). Do not merge.
 
 ## Baseline verification (local, Linux headless — NOT a Windows result)
 `cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DBB_WERROR=ON -DBB_FETCH_DEPS=ON` + `ctest -LE heavy`:

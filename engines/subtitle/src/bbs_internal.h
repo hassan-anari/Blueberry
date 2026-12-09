@@ -10,7 +10,7 @@
 
 #define BBS_MODULE_ID "bb.subtitle"
 #ifndef BBS_VERSION
-#define BBS_VERSION "1.0.0"
+#define BBS_VERSION "1.0.1"
 #endif
 #ifndef BBS_SOURCE_SHA
 #define BBS_SOURCE_SHA "unknown"

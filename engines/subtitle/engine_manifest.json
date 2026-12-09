@@ -1,7 +1,7 @@
 {
  "schema": "blueberry.engine_manifest.v1",
  "module_id": "bb.subtitle",
- "version": "1.0.0",
+ "version": "1.0.1",
  "module_abi": 1,
  "core_api": {
   "min": 1,

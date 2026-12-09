@@ -35,5 +35,6 @@ char *bbsub_print(const cJSON *j);
 char *bbsub_envelope(const char *op, cJSON *input /* consumed */, int deadline_ms);
 cJSON *bbsub_compose(bbsub_host *h, const bbsub_env *e, const char *transcript_name, const char *style_json_or_null, int *status);
 void bbsub_hash_hex(const void *data, size_t len, char hex[65]);
-cJSON *bbsub_builtin_ref(void);   /* StyleRef selecting the built-in static template */
+cJSON *bbsub_builtin_ref(void);
+int bbsub_pinprobe(const char *module, const char *packages, const char *out, const char *karaoke_sha);   /* StyleRef selecting the built-in static template */
 #endif

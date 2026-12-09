@@ -331,6 +331,10 @@ static void t_contract(T *x) {
             cJSON_ReplaceItemInObjectCaseSensitive(d2, "style_ref", bbsub_builtin_ref());
             char *s2 = bbsub_print(rq2); bbsub_res r2; int st2 = bbsub_run(&x->h, s2, paths, np, NULL, &r2);
             ok = nf && st2 == BBF_OK && status_is(r2.json, "BBF_OK") && sb != BBF_OK && sb != -1000;
+            /* contract evidence: the OK result of the built-in pin is the validated render_preview result; the refused
+             * pinned-not-installed result is kept beside it (not an OK output) */
+            if (r.json) save(e, "contract", "pinned_not_installed_render-preview.json", r.json);
+            if (r2.json) save(e, "contract", rn, r2.json);
             snprintf(r.err, sizeof r.err, "pinned-not-installed=%s, builtin=%d", nf ? "BBF_E_NOT_FOUND" : "WRONG", st2);
             bbsub_res_free(&r2); free(s2); cJSON_Delete(rq2);
         }
@@ -1294,6 +1298,28 @@ static void t_remediation(T *x) {
     free(c3);
     END;
     free(sty); free(cues2);
+}
+
+/* PH06-I02 (F3) real package-manager probe: renders one document pinned to bb.karaoke@1.0.0 (by the given SHA-256) and one
+ * pinned to the built-in default style, through the module loaded by the caller's path, with the given packages root.
+ * Used by CI around bbf_pkg_remove / re-import of bb.tpl.core (tests/pkg_import, phases "remove" and "reinstall"). */
+int bbsub_pinprobe(const char *module, const char *packages, const char *out, const char *karaoke_sha) {
+    bbsub_env e; memset(&e, 0, sizeof e); snprintf(e.out, sizeof e.out, "%s", out); bbsub_mkdir(out);
+    T x; memset(&x, 0, sizeof x); x.e = &e; char err[256];
+    if (bbsub_load(&x.h, module, packages, err, sizeof err)) { printf("PINPROBE load failed: %s\n", err); return 2; }
+    static const char *const W2[] = {"سلام", "دنیا"};
+    char *cues = rd_cue(W2, 2, 1, NULL), *sty = rd_style(NULL), path[1300], msg[512], hex[65] = "", bhex[65] = "";
+    cJSON *r = cJSON_CreateObject(); cJSON_AddStringToObject(r, "template_id", "bb.karaoke"); cJSON_AddStringToObject(r, "template_version", "1.0.0");
+    cJSON_AddStringToObject(r, "template_sha256", karaoke_sha); cJSON_AddObjectToObject(r, "params");
+    cJSON *d = rd_doc(sty, r, cues, 1080, 1920), *db = rd_doc(sty, NULL, cues, 1080, 1920);
+    int st = rd_preview(&x, d, 1500000, 1080, 1920, "pin_karaoke.png", path, sizeof path, NULL, msg, sizeof msg);
+    if (st == BBF_OK) free(file_sha(path, hex, NULL));
+    int sb = rd_preview(&x, db, 1500000, 1080, 1920, "pin_builtin.png", path, sizeof path, NULL, msg + 256, sizeof msg - 256);
+    if (sb == BBF_OK) free(file_sha(path, bhex, NULL));
+    printf("PINPROBE karaoke=%d sha=%s msg=%.200s | builtin=%d sha=%s\n", st, st == BBF_OK ? hex : "-", msg, sb, sb == BBF_OK ? bhex : "-");
+    cJSON_Delete(d); cJSON_Delete(db); free(cues); free(sty);
+    bbsub_unload(&x.h);
+    return 0;
 }
 
 int bbsub_selftest(const bbsub_env *e) {

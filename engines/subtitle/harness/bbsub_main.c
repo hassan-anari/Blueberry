@@ -4,6 +4,7 @@
  *   bbsub_harness selftest <module> <packages> <contracts-native-fixtures> <test-fixtures> <out> [golden.json]
  *   bbsub_harness bench    <module> <packages> <contracts-native-fixtures> <test-fixtures> <out> [warm-iterations]
  *   bbsub_harness run      <module> <packages> <request.json> [local-path]        (prints the engine_result)
+ *   bbsub_harness pinprobe <module> <packages> <out> <bb.karaoke@1.0.0 sha256>    (PH06-I02 F3 package-manager probe)
  *
  * <packages> is a packages root laid out as the package manager installs data packages (<root>/store/<id>/<version>/payload,
  * or without payload/ for the engineering staging):
@@ -112,6 +113,7 @@ int main(int argc, char **argv) {
         if (argc >= 8) snprintf(e.golden, sizeof e.golden, "%s", argv[7]);
         return bbsub_selftest(&e);
     }
+    if (argc >= 6 && !strcmp(argv[1], "pinprobe")) return bbsub_pinprobe(argv[2], argv[3], argv[4], argv[5]);
     if (argc >= 5 && !strcmp(argv[1], "run")) {
         bbsub_host h; char err[256];
         if (bbsub_load(&h, argv[2], argv[3], err, sizeof err)) { fprintf(stderr, "load: %s\n", err); return 2; }

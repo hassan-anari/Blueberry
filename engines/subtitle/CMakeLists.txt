@@ -12,7 +12,7 @@
 #   bb_subtitle_compositor     static library: the shared compositor (bbsc.h) for subtitle@1 and a future render@1
 #   bbsub_harness(.exe)        engineering host + regression suite + timing/preview harness (never in the module package)
 cmake_minimum_required(VERSION 3.24)
-project(bb_subtitle_engine VERSION 1.0.0 LANGUAGES C)
+project(bb_subtitle_engine VERSION 1.0.1 LANGUAGES C)   # 1.0.1: PH06-I02 (QA F1-F8 remediation; new immutable engine package version)
 
 set(BBS_REPO_ROOT ${CMAKE_CURRENT_SOURCE_DIR}/../.. CACHE PATH "repository root")
 set(BB_TEXTDEPS_DIR "" CACHE PATH "static text stack prefix (deps/build_textdeps.sh)")

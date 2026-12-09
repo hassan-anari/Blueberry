@@ -1,6 +1,6 @@
 /* Real package-manager import of the subtitle@1 engineering packages (I-SUBTITLE, PH06-I01).
  *
- *   bbsub_pkg_import <import-dir> <work-root> <test_key.json> <report.txt>
+ *   bbsub_pkg_import <import-dir> <work-root> <test_key.json> <report.txt> [remove|reinstall]
  *
  * Links the TEST-TRUST build of D-PACKAGES' real package manager (bb_packages_testtrust, BBF_PKG_TEST_TRUST): the only
  * difference from production is that a "test-*" fixture key may be added at run time (trust-policy.md F-04). Proves:
@@ -11,12 +11,21 @@
  *   I05  bbf_pkg_verify re-verifies every installed file
  *   I06  bbf_pkg_active/bbf_pkg_native_entry resolve the installed store paths; the entry DLL is inside the store
  * Prints the packages root and entry DLL ("PKGROOT=", "ENTRY=") for the harness run on the installed layout.
+ * PH06-I02 (F3) phases on the same clean root, run after the import (the session trust is re-added per process):
+ *   remove     R01 bbf_pkg_remove bb.tpl.core@1.0.0 (real removal protocol); R02 no active version afterwards
+ *   reinstall  R03 bbf_pkg_import bb.tpl.core@1.0.0 again; R04 bbf_pkg_verify; R05 active again at 1.0.0
+ * Around each phase CI runs "bbsub_harness pinprobe" against the module loaded from the store: a template pinned to
+ * bb.karaoke@1.0.0 must give BBF_E_NOT_FOUND while bb.tpl.core is removed and the identical frame after re-import.
+ * Package versions: the engine package bb.subtitle is 1.0.1 (changed executable bytes, PH06-I02); font.base and
+ * bb.tpl.core keep 1.0.0 (contents unchanged).
  * Uses only public headers (bbf_pkg.h); the build-time configuration (BB_PKG_TEST_DEFS) is applied by pkg_import.cmake. */
 #include "bbf/bbf_pkg.h"
 #include "bbf/bbf_platform.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+
+#define ENGINE_PKG_VERSION "1.0.1"
 
 static int g_pass, g_fail;
 static FILE *g_rep;
@@ -75,6 +84,33 @@ int main(int argc, char **argv) {
     printf("platform=%s core_api=%d trust=test-fixture key=%s\n", bbf_platform_tag(), BBF_CORE_API_VERSION, kid);
     bbf_error e; memset(&e, 0, sizeof e);
     bbf_mkdirs(root);
+    if (argc >= 6 && (!strcmp(argv[5], "remove") || !strcmp(argv[5], "reinstall"))) {
+        char root2[1100]; snprintf(root2, sizeof root2, "%s/clean", root);
+        bbf_pkgmgr *pm2 = open_root(root2, &e);
+        if (!pm2) { rec("R00", 0, "reopen the installed root", &e); goto phase_end; }
+        memset(&e, 0, sizeof e);
+        rec("R00", bbf_pkg_trust_add(pm2, kid, pub, "native,data", &e) == BBF_OK, "session trust re-added (not persisted by the manager)", &e);
+        char v[64] = "", d[1100] = "";
+        if (!strcmp(argv[5], "remove")) {
+            char impact[512] = ""; memset(&e, 0, sizeof e);
+            int rr = bbf_pkg_remove(pm2, "bb.tpl.core", "1.0.0", 0, impact, sizeof impact, &e);
+            rec("R01", rr == BBF_OK, "bbf_pkg_remove bb.tpl.core@1.0.0", &e);
+            int act = bbf_pkg_active(pm2, "bb.tpl.core", v, sizeof v, d, sizeof d);
+            rec("R02", act == 0, "bb.tpl.core has no active version after removal", NULL);
+        } else {
+            memset(&e, 0, sizeof e);
+            rec("R03", bbf_pkg_import(pm2, imp, "bb.tpl.core", "1.0.0", NULL, &e) == BBF_OK, "re-import bb.tpl.core@1.0.0 (signature, archive, inventory)", &e);
+            memset(&e, 0, sizeof e);
+            rec("R04", bbf_pkg_verify(pm2, "bb.tpl.core", &e) == BBF_OK, "bbf_pkg_verify bb.tpl.core after re-import", &e);
+            int act = bbf_pkg_active(pm2, "bb.tpl.core", v, sizeof v, d, sizeof d);
+            rec("R05", act > 0 && !strcmp(v, "1.0.0"), "bb.tpl.core@1.0.0 active again", NULL);
+        }
+        bbf_pkg_close(pm2);
+    phase_end:
+        printf("RESULT pass=%d fail=%d\n", g_pass, g_fail);
+        if (g_rep) { fprintf(g_rep, "RESULT pass=%d fail=%d\n", g_pass, g_fail); fclose(g_rep); }
+        return g_fail || !g_pass ? 1 : 0;
+    }
     bbf_pkgmgr *pm = open_root(root, &e);
     rec("I01", pm != NULL, "bbf_pkg_open + bbf_pkg_bind_storage on a clean root", &e);
     if (!pm) goto end;
@@ -95,7 +131,7 @@ int main(int argc, char **argv) {
         rc = bbf_pkg_trust_add(pm, kid, pub, "data", &e);
         rec("I03a", rc == BBF_OK, "fixture key added with allow=data only", &e);
         memset(&e, 0, sizeof e);
-        rc = bbf_pkg_import(pm, imp, "bb.subtitle", "1.0.0", NULL, &e);
+        rc = bbf_pkg_import(pm, imp, "bb.subtitle", ENGINE_PKG_VERSION, NULL, &e);
         rec("I03b", rc != BBF_OK, "native module signed by a data-only key is refused", &e);
         memset(&e, 0, sizeof e);
         rc = bbf_pkg_import(pm, a, "bb.tpl.core", "1.0.0", NULL, &e);
@@ -117,10 +153,11 @@ int main(int argc, char **argv) {
     rc = bbf_pkg_trust_add(pm, kid, pub, "native,data", &e);
     rec("I04a", rc == BBF_OK && bbf_pkg_trust_count(pm) >= 1, "fixture key added with allow=native,data", &e);
     static const char *const ids[] = {"font.base", "bb.tpl.core", "bb.subtitle"};
+    static const char *const vers[] = {"1.0.0", "1.0.0", ENGINE_PKG_VERSION};
     for (int i = 0; i < 3; i++) {
         char what[200]; memset(&e, 0, sizeof e);
-        rc = bbf_pkg_import(pm, imp, ids[i], "1.0.0", NULL, &e);
-        snprintf(what, sizeof what, "import %s@1.0.0 (signature, archive SHA-256/size, inventory, file hashes)", ids[i]);
+        rc = bbf_pkg_import(pm, imp, ids[i], vers[i], NULL, &e);
+        snprintf(what, sizeof what, "import %s@%s (signature, archive SHA-256/size, inventory, file hashes)", ids[i], vers[i]);
         rec(i == 0 ? "I04b" : i == 1 ? "I04c" : "I04d", rc == BBF_OK, what, &e);
     }
     for (int i = 0; i < 3; i++) {

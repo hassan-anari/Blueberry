@@ -7,9 +7,11 @@ FriBidi redistribution are NOT approved (see docs/development/phase06/agents/I-S
                             [--stage-store <packages-root>]
 
 Writes <out>/import/ — an offline-import folder in the package-manifest.v1 format (src/packages/pkg_manifest.c):
-  bb.subtitle-1.0.0      kind native_module (class native), platforms [windows-x64], entry bb_subtitle.dll
+  bb.subtitle-1.0.1      kind native_module (class native), platforms [windows-x64], entry bb_subtitle.dll
   font.base-1.0.0        kind font          (class data),   fonts/*.ttf + OFL texts
   bb.tpl.core-1.0.0      kind template-pack (class data),   templates/<id>/<version>/template.json
+Versions are immutable per package (PH06-I02): bb.subtitle moved to 1.0.1 because its executable bytes changed; the data
+packages keep 1.0.0 because their contents are byte-identical (their archives reproduce the PH06-I01 hashes).
 each as <id>-<ver>.zip + <id>-<ver>.manifest.json + .manifest.json.sig, signed with a FIXTURE key ("test-*", fixed
 public seed, ed25519_ref.py) accepted only by bb_packages_testtrust. Also writes <out>/test_key.json (key id + public
 key), <out>/packages.json (sizes, SHA-256) and <out>/SHA256SUMS.txt. --stage-store lays the same payloads out as the
@@ -34,7 +36,7 @@ KEY_ID = "test-bb-subtitle-ci"
 KEY_SEED = hashlib.sha256(b"blueberry PH06-I01 subtitle engineering fixture key (public seed, test only)").digest()
 DOMAIN = b"blueberry.package-manifest.v1"
 ZIP_DATE = (2026, 1, 1, 0, 0, 0)
-VERSION = "1.0.0"
+VERSIONS = {"bb.subtitle": "1.0.1", "font.base": "1.0.0", "bb.tpl.core": "1.0.0"}
 
 
 def sha(b):
@@ -51,6 +53,7 @@ def make_zip(path, files):
 
 
 def package(out, pid, kind, cls, files, extra, source_sha):
+    VERSION = VERSIONS[pid]
     zp = out / f"{pid}-{VERSION}.zip"
     make_zip(zp, files)
     zb = zp.read_bytes()
@@ -73,7 +76,7 @@ def package(out, pid, kind, cls, files, extra, source_sha):
             "archive_sha256": man["archive"]["sha256"], "manifest_sha256": sha(mb)}
 
 
-NOTICE = """Blueberry subtitle@1 module (bb.subtitle 1.0.0) - ENGINEERING BUILD, NOT A RELEASE.
+NOTICE = """Blueberry subtitle@1 module (bb.subtitle {ver}) - ENGINEERING BUILD, NOT A RELEASE.
 Source: https://github.com/hassan-anari/Blueberry @ {sha}
 
 bb_subtitle.dll statically links the following third-party libraries (exact pins: SOURCES.txt):
@@ -101,6 +104,9 @@ def main():
     ap.add_argument("--cjson-license")
     ap.add_argument("--out", required=True)
     ap.add_argument("--source-sha", default="unknown")
+    ap.add_argument("--data-source-sha", help="provenance of the unchanged data packages (the revision that first produced "
+                    "these immutable versions); default --source-sha. With it, an unchanged font.base / bb.tpl.core version "
+                    "reproduces its original manifest and signature byte for byte (PH06-I02)")
     ap.add_argument("--stage-store")
     ap.add_argument("--platform", default="windows-x64", help="native platform tag (CI: windows-x64; a Linux dev check may pass its own tag)")
     a = ap.parse_args()
@@ -114,7 +120,7 @@ def main():
     lic = pathlib.Path(a.licenses)
     native = {"bb_subtitle.dll": pathlib.Path(a.dll).read_bytes(),
               "engine_manifest.json": (ENGINE / "engine_manifest.json").read_bytes(),
-              "THIRD_PARTY_NOTICES.txt": NOTICE.format(sha=a.source_sha).encode("utf-8"),
+              "THIRD_PARTY_NOTICES.txt": NOTICE.format(sha=a.source_sha, ver=VERSIONS["bb.subtitle"]).encode("utf-8"),
               "SOURCES.txt": pathlib.Path(a.sources).read_bytes()}
     for f in sorted(lic.iterdir()):
         native["licenses/" + f.name] = f.read_bytes()
@@ -140,10 +146,10 @@ def main():
                  "capabilities": [c["id"] for c in caps], "locales": ["fa", "en"]}, a.source_sha),
         package(imp, "font.base", "font", "data", fonts,
                 {"title": "Base fonts (Vazirmatn, Inter, Noto Emoji)", "license": "OFL-1.1", "platforms": ["any"],
-                 "locales": ["fa", "en"]}, a.source_sha),
+                 "locales": ["fa", "en"]}, a.data_source_sha or a.source_sha),
         package(imp, "bb.tpl.core", "template-pack", "data", tpls,
                 {"title": "Core subtitle templates (declarative data)", "license": "LicenseRef-Blueberry-pending",
-                 "platforms": ["any"], "locales": ["any"]}, a.source_sha),
+                 "platforms": ["any"], "locales": ["any"]}, a.data_source_sha or a.source_sha),
     ]
     (out / "test_key.json").write_text(json.dumps({"key_id": KEY_ID, "public_key": ed25519_ref.public_key(KEY_SEED).hex(),
                                                    "allow": "native,data", "note": "fixed public seed; test-* key; "
@@ -156,7 +162,7 @@ def main():
         root = pathlib.Path(a.stage_store) / "store"
         for pid, files in (("bb.subtitle", native), ("font.base", fonts), ("bb.tpl.core", tpls)):
             for n, b in files.items():
-                p = root / pid / VERSION / "payload" / n
+                p = root / pid / VERSIONS[pid] / "payload" / n
                 p.parent.mkdir(parents=True, exist_ok=True)
                 p.write_bytes(b)
     for r in res:

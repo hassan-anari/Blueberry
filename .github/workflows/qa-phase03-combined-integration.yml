@@ -88,9 +88,16 @@ jobs:
         if: always()
         with:
           name: qa-phase03-combined-integration-windows
-          path: evidence/
+          path: |
+            evidence/
+            build.log
+            configure.log
           retention-days: 14
-      - name: Verdict (failures preserved in the artifact; the job reports them)
+      - name: Verdict (results surfaced as annotations; failures preserved)
+        if: always()
         run: |
-          grep -E "PASS test_|FAIL test_|tests passed|rc=|QA-INT|QA-SUMMARY" evidence/*.log || true
+          enc() { sed -e ':a;N;$!ba;s/%/%25/g;s/\r//g;s/\n/%0A/g'; }
+          echo "::notice title=build::$(grep -cE '^\[[0-9]+/[0-9]+\]' build.log 2>/dev/null) ninja steps; $(tail -1 build.log 2>/dev/null)"
+          echo "::notice title=1.4.0 suites (windows-2025)::$(grep -E 'Test +#|tests passed|tests failed|^rc=|app_recovery=|ui_live_services=|abi_layout' evidence/ctest_subset.log | head -30 | enc)"
+          echo "::notice title=E-QA boundary checks (windows-2025)::$(grep -E 'ninja=|tgt=|compile_rc|link_rc|QA-INT|QA-SUMMARY|^rc=|error' evidence/qa_int_storage_boundary.log | head -40 | enc)"
           ! grep -q "^rc=[1-9]" evidence/ctest_subset.log evidence/qa_int_storage_boundary.log

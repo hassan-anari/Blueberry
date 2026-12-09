@@ -94,6 +94,8 @@ file(WRITE ${BB_STAGE}/BUILD_CONFIG.txt
 # ---------------------------------------------------------------- A-CORE: composition root + entrypoint
 add_library(bbf_app STATIC src/app/bbf_app.c src/app/bbf_pkg_gate.c src/app/bbf_app_recovery.c src/app/bbf_app_online.c)
 target_link_libraries(bbf_app PUBLIC bbf_core bbf_api bb_ui bb_storage bb_packages)
+# PH04-AB-M1 R4: the composition publishes the Agent host (src/ui/agent/bb_agent_host.h, internal)
+target_link_libraries(bbf_app PUBLIC bb_agent)
 bb_target_defaults(bbf_app)
 
 add_executable(blueberry src/app/main.c)

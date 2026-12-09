@@ -26,6 +26,7 @@
 #include "bbf/bbf_storage_sync.h"
 #include "bbf/bbf_ui.h"
 #include "bbf_app_online.h"
+#include "../../src/ui/agent/bb_agent_host.h"
 #include "../contract/bbf_check.h"
 #include <stdarg.h>
 #include <stdio.h>
@@ -133,6 +134,41 @@ static bbf_app *start_app(const char *root, const char *origin) {
     return bbf_app_init(&cfg, &e);
 }
 
+/* PH04-AB-M1 R4: one Agent request through the composition's published host; returns the owned body of its DONE event
+ * (copied before the next poll, which releases the lent one) and the status/http code; NULL on timeout */
+static char *agent_get(const bb_agent_host *h, const char *path, int *status, int *http, uint64_t *rid) {
+    bbf_api_request rq;
+    bbf_api_event ev[8];
+    bbf_error e;
+    uint64_t id = 0;
+    double until = bbf_now() + 20;
+    char *out = NULL;
+    *status = BBF_E_INTERNAL; *http = 0;
+    memset(&rq, 0, sizeof rq);
+    BBF_STRUCT_INIT_HEADER(rq, bbf_api_request, BBF_API_CLIENT_ABI);
+    rq.method = BBF_API_GET; rq.mode = BBF_API_MODE_JSON; rq.auth = BBF_API_AUTH_BEARER;
+    rq.path = path; rq.max_bytes = 1u << 20;
+    if (h->transport->submit(h->transport->ctx, &rq, &id, &e) != BBF_OK) { *status = e.code; return NULL; }
+    if (rid) *rid = id;
+    while (!out && bbf_now() < until) {
+        int n, i;
+        h->pump(h->user);
+        for (i = 0; i < 8; i++) BBF_STRUCT_INIT_HEADER(ev[i], bbf_api_event, BBF_API_CLIENT_ABI);
+        n = h->transport->poll(h->transport->ctx, ev, 8);
+        for (i = 0; i < n; i++) {
+            if (ev[i].request_id != id || ev[i].kind != BBF_API_EV_DONE) continue;
+            *status = ev[i].response.status;
+            *http = ev[i].response.http_status;
+            out = (char *)malloc(ev[i].response.body_len + 1);
+            if (out) { memcpy(out, ev[i].response.body ? ev[i].response.body : "", ev[i].response.body_len); out[ev[i].response.body_len] = 0; }
+        }
+        if (!out) bbf_sleep_ms(10);
+    }
+    return out;
+}
+static volatile int g_wakes;
+static void count_wake(void *u) { (void)u; g_wakes++; }
+
 int main(void) {
     const char *origin = getenv("BB_E2E_ORIGIN");
     char root[1024], ws1[37], ws2[37], b1[37], b2[37], c1[37], c2[37], c3[37], op[37], email_a[96], email_b[96], acct_a[37], ten[37];
@@ -214,6 +250,36 @@ int main(void) {
     bbf_free(j);
     CHECK(bb_online_account(g_on, acct_a, ten) == 1 && strlen(acct_a) == 36 && strlen(ten) == 36);
     CHECK(bbf_net_authorized() == 1);
+
+    /* ---------------------------------------------------------------- PH04-AB-M1 R4: Agent transport (IR-L-01/02) */
+    STEP("M1 Agent transport: the composition's own client, request-id routing, owned bodies, UI wake, device identity");
+    {
+        const bb_agent_host *h = bb_agent_host_get();
+        char acc[37], dev[37], *body;
+        int st = 0, http = 0, sync_rc;
+        uint64_t rid = 0;
+        bbf_settings *ss = NULL;
+        CHECK(h && h->transport && !h->transport->fixture && h->pump && h->identity && h->set_wakeup);
+        if (h && h->transport) {
+            CHECK(h->identity(h->user, acc, dev) == 1 && !strcmp(acc, acct_a) && strlen(dev) == 36);
+            (void)ss;
+            CHECK(h->set_wakeup(h->user, count_wake, NULL) == BBF_OK);
+            g_wakes = 0;
+            /* a composition request (sync) in flight at the same time: neither side sees the other's events */
+            sync_rc = bb_online_sync_now(g_on, &e);
+            body = agent_get(h, "/agent/capabilities", &st, &http, &rid);
+            CHECK(body && st == BBF_OK && http == 200);
+            CHECK(has(body, "\"local_ops\"") && has(body, "ui.navigate"));   /* the 1.1.0 candidate capability */
+            free(body);
+            CHECK(g_wakes > 0);                                        /* event-driven: the client woke the UI loop */
+            CHECK(h->transport->cancel(h->transport->ctx, rid + 100000) == BBF_E_NOT_FOUND);   /* never another owner's id */
+            if (sync_rc == BBF_OK) CHECK(idle(30000));                 /* the composition's own work still completes */
+            body = agent_get(h, "/agent/local-actions/00000000-0000-4000-8000-000000000000", &st, &http, NULL);
+            CHECK(body && http == 404);                                /* no disclosure of other accounts' actions */
+            free(body);
+            h->set_wakeup(h->user, NULL, NULL);
+        }
+    }
 
     /* ---------------------------------------------------------------- workspace + brands, explicit link, push, exact ACK */
     STEP("workspace and two brands through the workspace ops; content in each brand");
@@ -462,6 +528,13 @@ int main(void) {
     STEP("sign out: grant released, the online workspace of A closed, local data kept");
     CHECK(g_ctx->account_ops->sign_out(g_ctx->account_ops->user, 1, &e) == BBF_OK);
     CHECK(bbf_net_authorized() == 0);
+    {   /* M1 R4: signed out, the Agent transport refuses (no network without the user's sign-in) */
+        const bb_agent_host *h = bb_agent_host_get();
+        int st = 0, http = 0;
+        char *b = h ? agent_get(h, "/agent/capabilities", &st, &http, NULL) : NULL;
+        CHECK(h && !b && st == BBF_E_OFFLINE);
+        free(b);
+    }
     CHECK(g_ctx->workspace == NULL);
 
     /* ---------------------------------------------------------------- account switching */

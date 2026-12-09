@@ -107,7 +107,7 @@ jobs:
         run: |
           mkdir -p out
           ./build/tests/e2e/test_e2e_backend 2>&1 | tee out/e2e.log
-          grep -q "^e2e_backend=checked steps=17 failures=0$" out/e2e.log
+          grep -q "^e2e_backend=checked steps=18 failures=0$" out/e2e.log
           grep -q "^PASS test_e2e_backend" out/e2e.log
       - name: Storage + recovery suites on the same build (Linux, not Windows evidence)
         run: |

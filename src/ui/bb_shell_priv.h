@@ -224,6 +224,7 @@ void bb_agent_dock_body(bb_shell *sh);       /* OV-01 content (same model) */
 void bb_agent_topbar_actions(bb_shell *sh);  /* AGENT-01 header: New chat */
 void bb_agent_overlays(bb_shell *sh);        /* OV-04 / OV-06 / OV-09 / link / save dialogs */
 void bb_shell_agent_tick(bb_shell *sh);      /* scope + transport events, every frame */
+const char *bb_shell_agent_device_id(bb_shell *sh);   /* originating device of the bound session, "" none */
 void bb_shell_agent_free(bb_shell *sh);
 /* tests and the owner-review preview only: bind a LABELLED fixture transport (never the product) */
 struct bb_agent_transport;

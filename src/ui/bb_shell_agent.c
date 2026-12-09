@@ -13,6 +13,7 @@
  * read-only, links opened only after confirmation and only for https://. */
 #include "bb_shell_priv.h"
 #include "bb_agent.h"
+#include "bb_agent_host.h"
 #include "bb_workspace.h"
 #include "bb_shell_agent_strings.h"
 #include "bbf/bbf_platform.h"
@@ -21,6 +22,10 @@
 #include <string.h>
 #if defined(BB_UI_WIN32)
 #include <cui/cui_app.h>
+#if defined(BB_UI_WIN32)
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#endif
 #endif
 
 typedef struct bb_agent_view {
@@ -50,6 +55,11 @@ typedef struct bb_agent_view {
     int mode_index;
     unsigned long last_sig[2];
     int pin_frames[2];             /* frames left to keep the end of the transcript in view after new output */
+    /* PH04-AB-M1 R4: product binding through the composition's Agent host (IR-L-01/02) */
+    uint64_t host_gen;             /* host generation last seen */
+    int host_bound;                /* the product transport is bound (signed in) */
+    int wake_registered;
+    char account_id[37], device_id[37];   /* identity of the bound session: originating device */
 } bb_agent_view;
 
 /* ------------------------------------------------------------------ strings */
@@ -103,14 +113,63 @@ void bb_shell_agent_free(bb_shell *sh) {
     sh->ag = NULL;
 }
 
+/* IR-L-02: the composition's clients call this from any thread when an event is queued; it only posts a wake to the UI
+ * loop (Win32: a no-op message to the shell window; headless: the next frame's tick drains it). */
+static volatile int g_ag_wake_pending;
+static void ag_ui_wake(void *u) {
+    g_ag_wake_pending = 1;
+#if defined(BB_UI_WIN32)
+    {
+        void *w = u ? cui_app_native_window((cui_app *)u) : NULL;
+        if (w) PostMessageW((HWND)w, WM_NULL, 0, 0);
+    }
+#else
+    (void)u;
+#endif
+}
+
+/* binds or unbinds the product transport from the published host: bound only while the user's session is signed in
+ * (the user's sign-in is the network grant), never over a labelled fixture; offline start-up binds nothing */
+static void host_bind(bb_shell *sh, bb_agent_view *v) {
+    const bb_agent_host *h = bb_agent_host_get();
+    char acc[37] = "", dev[37] = "";
+    int signed_in;
+    if (v->bound_fixture) return;
+    if (!h || !h->transport) {
+        if (v->host_bound) { bb_agent_set_transport(v->m, NULL); v->host_bound = 0; }
+        v->wake_registered = 0;
+        return;
+    }
+    if (bb_agent_host_generation() != v->host_gen) { v->host_gen = bb_agent_host_generation(); v->wake_registered = 0; }
+    if (!v->wake_registered && h->set_wakeup) { h->set_wakeup(h->user, ag_ui_wake, sh->app); v->wake_registered = 1; }
+    if (h->pump) h->pump(h->user);   /* main thread: routes Agent events by request id, advances the composition */
+    g_ag_wake_pending = 0;
+    signed_in = h->identity && h->identity(h->user, acc, dev);
+    if (signed_in && (!v->host_bound || strcmp(acc, v->account_id) != 0)) {
+        bb_agent_set_transport(v->m, h->transport);   /* a new account drops the old one's in-flight requests */
+        snprintf(v->account_id, sizeof v->account_id, "%s", acc);
+        snprintf(v->device_id, sizeof v->device_id, "%s", dev);
+        v->host_bound = 1;
+    } else if (!signed_in && v->host_bound) {
+        bb_agent_set_transport(v->m, NULL);   /* signed out: AGENT-01 explains it (OV-07), nothing is retried */
+        v->account_id[0] = v->device_id[0] = 0;
+        v->host_bound = 0;
+    }
+}
+
+const char *bb_shell_agent_device_id(bb_shell *sh) { bb_agent_view *v = V(sh); return v ? v->device_id : ""; }
+
 /* per frame: the live scope (open workspace + brand) and the transport's events */
 void bb_shell_agent_tick(bb_shell *sh) {
     bb_agent_view *v = V(sh);
     const bb_ws_service *ws = bb_services_ws();
     if (!v) return;
+    host_bind(sh, v);
     bb_agent_set_scope(v->m, ws ? ws->open_ws : "", ws ? ws->open_brand : "");
     if (bb_agent_tick(v->m, cui_time(sh->ui))) cui_request_redraw(sh->ui);
-    if (bb_agent_inflight(v->m) > 0) cui_request_wakeup(sh->ui, 0.05f);   /* poll the transport while work is out */
+    /* a fixture has no wake source: poll it while work is out; the product transport wakes the loop itself (IR-L-02),
+     * with a slow safety tick only while requests are in flight */
+    if (bb_agent_inflight(v->m) > 0) cui_request_wakeup(sh->ui, v->host_bound ? 0.5f : 0.05f);
     {
         double w = bb_agent_next_wake(v->m, cui_time(sh->ui));
         if (w >= 0) cui_request_wakeup(sh->ui, (float)(w < 1.0 ? w + 0.01 : 1.0));   /* Retry-After countdown, backoff */

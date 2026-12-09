@@ -37,6 +37,16 @@ typedef struct bb_online_host {
 } bb_online_host;
 
 bb_online *bb_online_new(const bb_online_host *h);
+
+/* PH04-AB-M1 R4 (IR-L-01/02, composition-internal): the Agent transport over the main client. Request-id routing:
+ * bb_online_pump hands events of Agent-submitted requests to the Agent queue (deep copies, owned there and lent to
+ * the Agent's poll until its next poll); refused with BBF_E_OFFLINE "not_signed_in" while signed out. */
+struct bb_agent_transport;
+const struct bb_agent_transport *bb_online_agent_transport(bb_online *o);
+int bb_online_device(bb_online *o, char account_id[37], char device_id[37]);   /* 1 signed in */
+/* the UI wake for every client (any thread calls fn; it must only post) */
+int bb_online_set_wakeup(bb_online *o, void (*fn)(void *u), void *u);
+int bb_online_agent_pending(bb_online *o);
 void bb_online_free(bb_online *o);          /* cancels everything, releases every grant */
 /* drains the transport and advances every machine; returns the number of events handled */
 int bb_online_pump(bb_online *o);

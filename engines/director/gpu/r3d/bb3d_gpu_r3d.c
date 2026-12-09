@@ -105,6 +105,14 @@ static R3D_Camera camera_from_view(const bb3d_view *v) {
 }
 
 /* ------------------------------------------------------------------ materials */
+/* PH05-M02 F1: raylib's file loaders use fopen (ANSI code page on Windows), so texture paths under a Persian / non-ANSI
+ * packages root failed on the GPU path. Files are read through the engine's UTF-8 wrapper and decoded from memory. */
+static void *read_tex(const char *path, int *n, const char **type) {
+    size_t len = 0; char *d = bb3d_read_file(path, &len, 64u << 20); const char *dot = strrchr(path, '.');
+    if (!d || len > 0x7fffffff || !dot) { free(d); return NULL; }
+    *n = (int)len; *type = dot;
+    return d;
+}
 static gmat *get_mat(bb3d_gpu *g, const bb3d_matlib *lib, int idx1, int room) {
     int i; gmat *gm; const bb3d_material *pm = bb3d_matlib_get(lib, idx1); char path[800];
     for (i = 0; i < g->nmat; i++) if (g->mat[i].lib == lib && g->mat[i].idx1 == (pm ? idx1 : 0) && g->mat[i].room == room) { g->mat[i].used = g->frame; return &g->mat[i]; }
@@ -115,11 +123,17 @@ static gmat *get_mat(bb3d_gpu *g, const bb3d_matlib *lib, int idx1, int room) {
     gm->m.orm.roughness = room ? 0.85f : 0.6f;
     if (pm) {
         gm->m.orm.roughness = pm->roughness; gm->m.orm.metalness = pm->metallic;
-        if (pm->tex_path[0]) { snprintf(path, sizeof path, "%s", pm->tex_path); gm->m.albedo = R3D_LoadAlbedoMap(path, WHITE); gm->has_tex[0] = gm->m.albedo.texture.id != 0;
+        if (pm->tex_path[0]) { int n = 0; const char *ty = ""; void *d; snprintf(path, sizeof path, "%s", pm->tex_path);
+                               if ((d = read_tex(path, &n, &ty)) != NULL) { gm->m.albedo = R3D_LoadAlbedoMapFromMemory(ty, d, n, WHITE); free(d); }
+                               gm->has_tex[0] = gm->m.albedo.texture.id != 0;
                                if (gm->has_tex[0]) g->vram_est += (size_t)gm->m.albedo.texture.width * gm->m.albedo.texture.height * 4 * 4 / 3; }
-        if (pm->orm_path[0]) { snprintf(path, sizeof path, "%s", pm->orm_path); gm->m.orm = R3D_LoadOrmMap(path, 1.0f, 1.0f, pm->metallic > 0.5f ? 1.0f : 0.0f, 0.5f); gm->has_tex[1] = gm->m.orm.texture.id != 0;
+        if (pm->orm_path[0]) { int n = 0; const char *ty = ""; void *d; snprintf(path, sizeof path, "%s", pm->orm_path);
+                               if ((d = read_tex(path, &n, &ty)) != NULL) { gm->m.orm = R3D_LoadOrmMapFromMemory(ty, d, n, 1.0f, 1.0f, pm->metallic > 0.5f ? 1.0f : 0.0f, 0.5f); free(d); }
+                               gm->has_tex[1] = gm->m.orm.texture.id != 0;
                                if (gm->has_tex[1]) g->vram_est += (size_t)gm->m.orm.texture.width * gm->m.orm.texture.height * 4 * 4 / 3; }
-        if (pm->nrm_path[0]) { snprintf(path, sizeof path, "%s", pm->nrm_path); gm->m.normal = R3D_LoadNormalMap(path, pm->normal_scale); gm->has_tex[2] = gm->m.normal.texture.id != 0;
+        if (pm->nrm_path[0]) { int n = 0; const char *ty = ""; void *d; snprintf(path, sizeof path, "%s", pm->nrm_path);
+                               if ((d = read_tex(path, &n, &ty)) != NULL) { gm->m.normal = R3D_LoadNormalMapFromMemory(ty, d, n, pm->normal_scale); free(d); }
+                               gm->has_tex[2] = gm->m.normal.texture.id != 0;
                                if (gm->has_tex[2]) g->vram_est += (size_t)gm->m.normal.texture.width * gm->m.normal.texture.height * 4 * 4 / 3; }
         if (pm->opacity < 0.99f) { gm->m.transparencyMode = R3D_TRANSPARENCY_ALPHA; gm->m.cullMode = R3D_CULL_NONE; gm->m.orm.roughness = 0.05f; }
         if (pm->emissive > 0) gm->m.unlit = true;

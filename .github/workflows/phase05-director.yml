@@ -1,5 +1,6 @@
 name: phase05-director
-# PH05-M01 Native 3D Director engine (owner: M-DIRECTOR). Windows x64 build + execution of the actual engine, optional
+# PH05-M01 Native 3D Director engine (owner: M-DIRECTOR); PH05-M02 remediation adds the real package-manager job
+# (windows-pm), the frozen GPU memory experiments (windows-gpu-mem + gpu-mem-verdict) and non-ASCII path regressions. Windows x64 build + execution of the actual engine, optional
 # GPU backend acceptance on CI software OpenGL (functional only, never physical GPU acceptance), packaging with TEST
 # signatures, clean-extraction execution, and contract validation of every engine output with the hash-pinned contract
 # toolchain. No release, no production signing, no secrets, no engine activation, no live providers.
@@ -16,12 +17,17 @@ on:
         description: "CPU<->GPU switching cycles in the GPU job"
         required: false
         default: "40"
+      mem_switch_cycles:
+        description: "product switch-path iterations for the frozen GPU memory criterion (>= 500 for acceptance)"
+        required: false
+        default: "500"
   push:
     branches: [phase05/director]
     paths:
       - "engines/director/**"
       - "tools/director/**"
       - "contracts/v1/**"
+      - "src/packages/**"
       - ".github/workflows/phase05-director.yml"
 
 concurrency:
@@ -34,7 +40,8 @@ permissions:
 env:
   PYTHONIOENCODING: utf-8
   LINK_FLAGS: "-static-libgcc -Wl,-Bstatic -lwinpthread -Wl,-Bdynamic"
-  DIR_VERSION: "0.5.0"
+  DIR_VERSION: "0.5.1"          # PH05-M02: engine changed -> new immutable identity (0.5.0 stays as published)
+  PACK_VERSION: "1.0.1"         # PH05-M02 F2: asset packs re-identified (1.0.0 manifests were not schema-1 conformant)
   R3D_REPO: https://github.com/Bigfoot71/r3d.git
   R3D_SHA: 86303391c92e32418181a8133848a15ba02f060d       # tag v0.11.0
   RAYLIB_SHA: c1ab645ca298a2801097931d1079b10ff7eb9df8    # R3D v0.11.0 vendored submodule
@@ -151,12 +158,29 @@ jobs:
           PATH=/c/Windows/System32:/c/Windows ./build/dir_pkg_smoke.exe "$P/bb.director/$DIR_VERSION" contracts/v1/fixtures/native/director-scene-cafe.json evidence/clean 0 > evidence/clean_cpu_only.log 2>&1 || rc=1
           cat evidence/clean_with_packs.log evidence/clean_cpu_only.log
           test $rc -eq 0
+      - name: Test - F1 non-ASCII paths (Persian + mixed-Unicode packages root, engine dir and output) vs ASCII control
+        id: t_unicode
+        continue-on-error: true
+        run: |
+          set +e; rc=0
+          A="/c/bb u001 ascii/packages"; U="/c/bb u002 پوشه‌ها ü ✓/packages"
+          python tools/director/check_packages.py dist/cpu "$A" > evidence/unicode_extract_ascii.txt 2>&1 || rc=1
+          python tools/director/check_packages.py dist/cpu "$U" > evidence/unicode_extract_persian.txt 2>&1 || rc=1
+          PATH=/c/Windows/System32:/c/Windows ./build/dir_pkg_smoke.exe "$A/bb.director/$DIR_VERSION" contracts/v1/fixtures/native/director-scene-cafe.json "/c/bb u001 ascii/out" 1 > evidence/unicode_u001.log 2>&1 || rc=1
+          PATH=/c/Windows/System32:/c/Windows ./build/dir_pkg_smoke.exe "$U/bb.director/$DIR_VERSION" contracts/v1/fixtures/native/director-scene-cafe.json "/c/bb u002 پوشه‌ها ü ✓/خروجی" 1 > evidence/unicode_u002.log 2>&1 || rc=1
+          cat evidence/unicode_u001.log evidence/unicode_u002.log
+          a=$(sha256sum "/c/bb u001 ascii/out/pkg_smoke_1_vertical.png" | cut -d' ' -f1); b=$(sha256sum "/c/bb u002 پوشه‌ها ü ✓/خروجی/pkg_smoke_1_vertical.png" | cut -d' ' -f1)
+          echo "U001 ascii $a / U002 persian $b" | tee evidence/unicode_compare.txt
+          test -n "$a" && test "$a" = "$b" || { echo "U001/U002 outputs differ"; rc=1; }
+          grep -E "m02.f1_" evidence/dir_tests.log | tee -a evidence/unicode_compare.txt
+          grep -qE "m02.f1_u002_persian_dir_and_file +PASS" evidence/dir_tests.log && grep -qE "m02.f1_u003_mixed_unicode_dir_and_file +PASS" evidence/dir_tests.log || rc=1
+          test $rc -eq 0
       - name: Sizes
         if: always()
         run: |
           du -b build/bb_director.dll | tee evidence/sizes.txt
           ls -l dist/cpu/*.zip 2>/dev/null | tee -a evidence/sizes.txt || true
-          du -sb engines/director/packs/bb.materials.core/1.0.0 engines/director/packs/bb.assets.interior/1.0.0 | tee -a evidence/sizes.txt
+          du -sb engines/director/packs/bb.materials.core/$PACK_VERSION engines/director/packs/bb.assets.interior/$PACK_VERSION | tee -a evidence/sizes.txt
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
         if: steps.t_package.outcome == 'success'
         with:
@@ -185,8 +209,8 @@ jobs:
       - name: Gate - every required step must have succeeded
         if: always()
         run: |
-          echo "closure=${{ steps.t_closure.outcome }} unit=${{ steps.t_unit.outcome }} interact=${{ steps.t_interact.outcome }} gpu_fallback=${{ steps.t_gpu_fallback.outcome }} package=${{ steps.t_package.outcome }} pkgrules=${{ steps.t_pkgrules.outcome }} clean=${{ steps.t_clean.outcome }}"
-          for o in "${{ steps.t_closure.outcome }}" "${{ steps.t_unit.outcome }}" "${{ steps.t_interact.outcome }}" "${{ steps.t_gpu_fallback.outcome }}" "${{ steps.t_package.outcome }}" "${{ steps.t_pkgrules.outcome }}" "${{ steps.t_clean.outcome }}"; do
+          echo "closure=${{ steps.t_closure.outcome }} unit=${{ steps.t_unit.outcome }} interact=${{ steps.t_interact.outcome }} gpu_fallback=${{ steps.t_gpu_fallback.outcome }} package=${{ steps.t_package.outcome }} pkgrules=${{ steps.t_pkgrules.outcome }} clean=${{ steps.t_clean.outcome }} unicode=${{ steps.t_unicode.outcome }}"
+          for o in "${{ steps.t_closure.outcome }}" "${{ steps.t_unit.outcome }}" "${{ steps.t_interact.outcome }}" "${{ steps.t_gpu_fallback.outcome }}" "${{ steps.t_package.outcome }}" "${{ steps.t_pkgrules.outcome }}" "${{ steps.t_clean.outcome }}" "${{ steps.t_unicode.outcome }}"; do
             test "$o" = success || { echo "GATE FAIL"; exit 1; }
           done
           echo "GATE PASS"
@@ -305,6 +329,13 @@ jobs:
           cat evidence_gpu/sysgl.log; echo "exit=$rc" | tee -a evidence_gpu/sysgl.log
           test $rc -eq 0
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        with:
+          name: director-gpu-test-harnesses-win64
+          path: |
+            build/dir_gpu_mem.exe
+            build/dir_gpu_harness.exe
+          retention-days: 30
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
         if: steps.t_pkg.outcome == 'success'
         with:
           name: director-gpu-r3d-win64
@@ -324,6 +355,200 @@ jobs:
         run: |
           echo "package=${{ steps.t_pkg.outcome }} layout=${{ steps.t_layout.outcome }} r3d_mesa=${{ steps.t_r3d.outcome }} sysgl=${{ steps.t_sysgl.outcome }}"
           for o in "${{ steps.t_pkg.outcome }}" "${{ steps.t_layout.outcome }}" "${{ steps.t_r3d.outcome }}" "${{ steps.t_sysgl.outcome }}"; do test "$o" = success || { echo "GATE FAIL"; exit 1; }; done
+          echo "GATE PASS"
+
+  windows-gpu-mem:
+    name: GPU memory (frozen criterion) - ${{ matrix.exp }} on Mesa llvmpipe with the exact packaged backend
+    needs: windows-gpu
+    runs-on: windows-2025
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { exp: switch, n: mem_switch }
+          - { exp: raw, n: "500" }
+          - { exp: precheck, n: "500" }
+          - { exp: cpu, n: "500" }
+          - { exp: switch_pinned, n: "300" }
+          - { exp: raw_threads, n: "300" }
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+          fetch-depth: 1
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
+        with:
+          name: director-gpu-r3d-win64
+          path: gpupkg
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
+        with:
+          name: director-gpu-test-harnesses-win64
+          path: harness
+      - name: Exact packaged backend (archive verified against its signed manifest) + pinned Mesa llvmpipe
+        run: |
+          New-Item -ItemType Directory -Force ev, run | Out-Null
+          $m = Get-Content "gpupkg/bb.director.gpu.r3d-$env:DIR_VERSION.manifest.json" -Raw | ConvertFrom-Json
+          $z = (Get-FileHash "gpupkg/bb.director.gpu.r3d-$env:DIR_VERSION.zip" -Algorithm SHA256).Hash.ToLower()
+          if ($z -ne $m.archive.sha256) { throw "archive hash $z != manifest $($m.archive.sha256)" }
+          Expand-Archive "gpupkg/bb.director.gpu.r3d-$env:DIR_VERSION.zip" backend
+          $d = (Get-FileHash backend/bb3d_gpu_r3d.dll -Algorithm SHA256).Hash.ToLower()
+          $want = ($m.files | Where-Object { $_.path -eq "bb3d_gpu_r3d.dll" }).sha256
+          if ($d -ne $want) { throw "backend $d != manifest $want" }
+          "source_sha=$(git rev-parse HEAD) archive_sha256=$z bb3d_gpu_r3d.dll=$d mesa=$env:MESA_SHA256" | Tee-Object ev/provenance_${{ matrix.exp }}.txt
+          Invoke-WebRequest -Uri $env:MESA_URL -OutFile mesa.7z
+          $h = (Get-FileHash mesa.7z -Algorithm SHA256).Hash.ToLower(); if ($h -ne $env:MESA_SHA256) { throw "mesa hash $h" }
+          & "C:\Program Files\7-Zip\7z.exe" x -y -omesa mesa.7z | Out-Null
+          Copy-Item harness/dir_gpu_mem.exe run/; Copy-Item mesa/x64/*.dll run/
+      - name: Experiment (fresh process)
+        run: |
+          $env:GALLIUM_DRIVER = "llvmpipe"
+          $n = "${{ matrix.n }}"; if ($n -eq "mem_switch") { $n = "${{ inputs.mem_switch_cycles }}"; if (-not $n) { $n = "500" } }
+          $be = (Resolve-Path backend/bb3d_gpu_r3d.dll).Path
+          $t0 = Get-Date
+          & run/dir_gpu_mem.exe "$PWD" "$PWD/ev" $be ${{ matrix.exp }} $n 2>&1 | Tee-Object ev/run_${{ matrix.exp }}.txt
+          "exit=$LASTEXITCODE seconds=$(((Get-Date) - $t0).TotalSeconds)" | Tee-Object -Append ev/run_${{ matrix.exp }}.txt
+          if (-not (Test-Path "ev/mem_${{ matrix.exp }}.csv")) { throw "no series" }
+          $global:LASTEXITCODE = 0
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with:
+          name: director-gpu-mem-${{ matrix.exp }}
+          path: ev
+          retention-days: 30
+
+  gpu-mem-verdict:
+    name: GPU memory verdict (tools/director/gpu_mem_rule.py = GPU_MEMORY_ACCEPTANCE_M02.md)
+    needs: windows-gpu-mem
+    if: always() && needs.windows-gpu-mem.result != 'skipped'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+          fetch-depth: 1
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
+        with:
+          pattern: director-gpu-mem-*
+          path: mem
+      - name: Apply the frozen rule (the verdict is evidence; this job fails only when a series is missing)
+        run: |
+          set +e
+          python3 tools/director/gpu_mem_rule.py mem --report gpu_mem_verdict.json --min-switch 500 | tee gpu_mem_verdict.txt
+          echo "rule_exit=${PIPESTATUS[0]}" | tee -a gpu_mem_verdict.txt
+          for e in switch raw precheck cpu switch_pinned raw_threads; do ls mem/*/mem_$e.csv > /dev/null 2>&1 || { echo "missing series $e"; exit 1; }; done
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with:
+          name: director-gpu-mem-verdict
+          path: |
+            gpu_mem_verdict.json
+            gpu_mem_verdict.txt
+          retention-days: 30
+
+  windows-pm:
+    name: Canonical packages through the REAL package manager (bb_packages_testtrust) + engine from the store + test-only backend resolver
+    needs: [windows-cpu, windows-gpu]
+    runs-on: windows-2025
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - name: Git line endings
+        shell: pwsh
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+          fetch-depth: 1
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
+        with:
+          name: director-engine-cpu-win64
+          path: canon
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
+        with:
+          name: director-asset-packs
+          path: canon
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
+        with:
+          name: director-gpu-r3d-win64
+          path: gpupkg
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
+        with:
+          name: director-gpu-test-harnesses-win64
+          path: harness
+      - uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c   # v2.34.0
+        with:
+          msystem: UCRT64
+          release: true
+          update: false
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: msys2-pkg-cache
+          key: msys2-ucrt64-${{ hashFiles('tools/ci/msys2-ucrt64.lock') }}
+      - name: Locked toolchain
+        run: |
+          set -eo pipefail
+          mkdir -p evidence_pm
+          bash tools/ci/msys2_install_locked.sh tools/ci/msys2-ucrt64.lock msys2-pkg-cache 2>&1 | tail -3
+          (cd canon && sha256sum -c <(grep -E " (bb\.[a-z.]+-[0-9.]+\.(zip|manifest\.json|manifest\.json\.sig))$" SHA256SUMS.txt)) | tee evidence_pm/canonical_verify.txt
+      - name: Real package manager (test-trust build of the unmodified src/packages, injected via CMAKE_PROJECT_INCLUDE) + dir_pm
+        run: |
+          set -eo pipefail
+          cmake -S . -B corebuild -G Ninja -DCMAKE_BUILD_TYPE=Release -DBB_FETCH_DEPS=ON -DBB_BUILD_TESTS=ON -DBB_WERROR=OFF \
+            -DBB_DEPS_DIR="$PWD/deps-cache" -DCMAKE_EXE_LINKER_FLAGS="-static" \
+            -DCMAKE_PROJECT_INCLUDE="$PWD/engines/director/tests/pm/dir_pm_inject.cmake" > evidence_pm/configure.txt 2>&1 || { tail -40 evidence_pm/configure.txt; exit 1; }
+          cmake --build corebuild --target dir_pm -j4 2>&1 | tail -3
+          python tools/director/check_packages.py canon "/c/bb pm dev/packages" > evidence_pm/dev_layout.txt
+      - name: Test - real bbf_pkg import, dependencies, tamper, engine loaded from the store renders the PM-installed packs
+        id: t_pm
+        continue-on-error: true
+        run: |
+          set +e
+          R="$(cygpath -m "$RUNNER_TEMP")/pm root"
+          ./corebuild/dir_pm.exe "$R" "$(cygpath -m "$PWD/canon")" "$(cygpath -m "$PWD/gpupkg")" "C:/bb pm dev/packages/bb.director/$DIR_VERSION" "$DIR_VERSION" "$PACK_VERSION" 2>&1 | tee evidence_pm/pm.txt
+          rc=${PIPESTATUS[0]}; echo "pm_exit=$rc" | tee -a evidence_pm/pm.txt
+          cp "$R"/*.png evidence_pm/ 2>/dev/null; cp "$R/gpu_backend_path.txt" evidence_pm/ 2>/dev/null
+          python tools/director/png_stats.py evidence_pm/pm_store_render.png evidence_pm/pm_dev_render.png evidence_pm/pm_mismatch_render.png | tee evidence_pm/png_stats.txt
+          python tools/director/png_stats.py --expect-no-placeholder evidence_pm/pm_store_render.png evidence_pm/pm_hostroot_render.png --expect-placeholder evidence_pm/pm_mismatch_render.png >> evidence_pm/png_stats.txt 2>&1 || rc=1
+          tail -3 evidence_pm/png_stats.txt
+          test $rc -eq 0
+      - name: Fetch pinned Mesa llvmpipe (CI only)
+        shell: pwsh
+        run: |
+          Invoke-WebRequest -Uri $env:MESA_URL -OutFile mesa.7z
+          $h = (Get-FileHash mesa.7z -Algorithm SHA256).Hash.ToLower(); if ($h -ne $env:MESA_SHA256) { throw "mesa hash $h" }
+          & "C:\Program Files\7-Zip\7z.exe" x -y -omesa mesa.7z | Out-Null
+          New-Item -ItemType Directory -Force run_mesa, run_sysgl | Out-Null
+          Copy-Item harness/dir_gpu_harness.exe run_mesa/; Copy-Item mesa/x64/*.dll run_mesa/; Copy-Item harness/dir_gpu_harness.exe run_sysgl/
+      - name: Test - F8 TEST-ONLY engineering resolver - optional backend loaded as a runtime library from its bbf_pkg-verified store path
+        id: t_resolver
+        continue-on-error: true
+        run: |
+          set +e
+          G="$(cat evidence_pm/gpu_backend_path.txt)"; echo "bbf_pkg_native_entry(bb.director.gpu.r3d) = $G" | tee evidence_pm/resolver.txt
+          test -n "$G" || exit 1
+          GALLIUM_DRIVER=llvmpipe ./run_mesa/dir_gpu_harness.exe "$PWD" evidence_pm/resolver_mesa "$G" ok 3 8000 > evidence_pm/resolver_mesa.log 2>&1; r1=$?
+          ./run_sysgl/dir_gpu_harness.exe "$PWD" evidence_pm/resolver_sysgl "$G" precheck_fail 1 8000 > evidence_pm/resolver_sysgl.log 2>&1; r2=$?
+          grep -hE "FAIL|SUMMARY|switch|refused" evidence_pm/resolver_mesa.log evidence_pm/resolver_sysgl.log | tee -a evidence_pm/resolver.txt
+          test $r1 -eq 0 && test $r2 -eq 0
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with:
+          name: director-evidence-windows-pm
+          path: evidence_pm/
+          retention-days: 30
+      - name: Gate - every required step must have succeeded
+        if: always()
+        run: |
+          echo "pm=${{ steps.t_pm.outcome }} resolver=${{ steps.t_resolver.outcome }}"
+          for o in "${{ steps.t_pm.outcome }}" "${{ steps.t_resolver.outcome }}"; do test "$o" = success || { echo "GATE FAIL"; exit 1; }; done
           echo "GATE PASS"
 
   contract-validate:

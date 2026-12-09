@@ -131,8 +131,12 @@ int main(int argc, char **argv) {
                 if (priv[k] > peak) peak = priv[k];
             }
             fprintf(J, " \"private_mb_floor_cycle2\": %.1f, \"private_mb_peak\": %.1f, \"private_mb_max_first_half\": %.1f, \"private_mb_max_second_half\": %.1f, \"private_mb_min_first_half\": %.1f, \"private_mb_min_second_half\": %.1f, \"working_set_mb_cycle2\": %.1f, \"working_set_mb_last\": %.1f,\n", priv[2], peak, max1, max2, min1, min2, rss0, rss_end);
-            t_case("gpu.memory_bounded_no_accumulation", cycles < 6 || (max2 - max1 < 8.0 && min2 - min1 < 8.0 && peak < priv[2] + 64.0),
-                   "private bytes floor %.1f peak %.1f MB; max %.1f -> %.1f, min %.1f -> %.1f (1st -> 2nd half, %d cycles); working set %.1f -> %.1f MB reported",
+            /* PH05-M02 F4: this half-envelope gate was shown insufficient by independent QA (cannot detect < 0.25 MB/cycle,
+             * can false-fail on state mix). GPU memory acceptance is now decided ONLY by the frozen criterion
+             * (GPU_MEMORY_ACCEPTANCE_M02.md, tools/director/gpu_mem_rule.py, CI job windows-gpu-mem). Here the series is
+             * recorded and reported; it is not an acceptance gate. */
+            t_case("gpu.memory_series_recorded_not_gated", cycles > 0,
+                   "private bytes floor %.1f peak %.1f MB; max %.1f -> %.1f, min %.1f -> %.1f (1st -> 2nd half, %d cycles); working set %.1f -> %.1f MB (acceptance: windows-gpu-mem)",
                    priv[2], peak, max1, max2, min1, min2, cycles - 2, rss0, rss_end);
         }
         /* continuous rendering without input: frames keep coming, each bounded */

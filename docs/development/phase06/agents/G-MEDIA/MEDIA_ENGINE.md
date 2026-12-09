@@ -165,7 +165,10 @@ the root build.
 7. **Asset metadata** (C-STORAGE): store the probe JSON in `asset.media_info`; the fingerprint is the file SHA-256.
 8. **UI**: playback clock, A/V sync, waveform drawing, error presentation (localised UI text from status codes; the
    engine's `err` text is diagnostics only).
-9. **Physical hardware acceptance**: owner runs `hw_diagnostics.cmd` on NVIDIA/AMD/Intel machines (CI VMs are NOT RUN).
+9. **Runtime pinning** (A-CORE host): once `runtime.ffmpeg-min` has been loaded, keep its DLLs mapped for the process
+   lifetime and unload only engine modules when idle. Every full unload/reload of the FFmpeg DLL set retains
+   ≈ 0.2–0.36 MiB on Windows (TEST_EVIDENCE.md §2); with the runtime pinned the module reload cycle is flat.
+10. **Physical hardware acceptance**: owner runs `hw_diagnostics.cmd` on NVIDIA/AMD/Intel machines (CI VMs are NOT RUN).
 
 ## 7. Known limitations
 

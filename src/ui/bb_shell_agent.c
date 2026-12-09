@@ -48,6 +48,7 @@ typedef struct bb_agent_view {
     float last_scroll_h;
     unsigned copied_frames;
     int mode_index;
+    unsigned long last_sig[2];
 } bb_agent_view;
 
 /* ------------------------------------------------------------------ strings */
@@ -648,11 +649,27 @@ static void run_status_row(bb_shell *sh, int compact) {
     }
 }
 
+static unsigned long content_sig(const bb_agent *m) {
+    unsigned long sig = (unsigned long)bb_agent_msg_count(m) * 1000003ul + (unsigned long)bb_agent_run(m)->state;
+    int i, j;
+    for (i = 0; i < bb_agent_msg_count(m); i++) {
+        const bb_ag_message *x = bb_agent_msg(m, i);
+        sig = sig * 31ul + (unsigned long)x->nblocks;
+        for (j = 0; j < x->nblocks; j++) sig = sig * 31ul + (unsigned long)x->blocks[j].text_len;
+    }
+    return sig;
+}
+
 static void transcript(bb_shell *sh, int compact) {
     bb_agent_view *v = V(sh);
     bb_agent *m = v->m;
     int i, n = bb_agent_msg_count(m);
     float maxw = compact ? 9999.0f : 760.0f;
+    unsigned long sig = content_sig(m);
+    if (sig != v->last_sig[compact]) {   /* new output: keep the latest in view (the reader can scroll back up) */
+        v->last_sig[compact] = sig;
+        cui_scroll_to(sh->ui, compact ? "ag-dock-transcript" : "ag-transcript", 1e7f);
+    }
     cui_scroll(sh->ui, .id = compact ? "ag-dock-transcript" : "ag-transcript", .width = CUI_FILL, .height = CUI_FILL, .fade_edges = true) {
         cui_column(sh->ui, .width = CUI_FILL, .align = CUI_ALIGN_CENTER, .pad_y = 8) {
             cui_column(sh->ui, .width = CUI_FILL, .max_width = compact ? 0 : maxw + 120, .gap = 14, .pad_x = compact ? 0 : 8) {
@@ -728,12 +745,24 @@ static void composer(bb_shell *sh, int compact) {
         for (k = 0; k < nd; k++) { bbf_error e; bb_agent_attach_add(m, cui_dropped_file(sh->ui, k), &e); }
     }
     cui_column(sh->ui, .width = CUI_FILL, .gap = 6, .id = compact ? "ag-dock-composer" : "ag-composer") {
+        cui_id field = cui_make_id(sh->ui, compact ? "ag-dock-input" : "ag-input") ^ 0xF1E1Du;   /* CUI composer's text field id */
         cui_push_disabled(sh->ui, !ready);
         flags = cui_chat_composer(sh->ui, compact ? "ag-dock-input" : "ag-input", draft, BB_AG_TEXT_MAX + 1,
                                   .placeholder = T(sh, compact ? "placeholder_dock" : "placeholder"), .busy = busy,
                                   .attachments = n ? names : NULL, .attachment_count = n, .removed = &removed, .max_lines = compact ? 5 : 8);
         cui_pop_disabled(sh->ui);
-        bb_a11y(sh, 0, CUI_A11Y_EDIT, T(sh, compact ? "placeholder_dock" : "placeholder"), "", ready ? 0u : CUI_A11Y_DISABLED);
+        /* CUI's composer leaves its icon buttons unnamed: name them by their ids (send = id ^ 0x5E7D; attach = the
+         * icon-button id of its tooltip, cui_icon_button_ex). Pinned CUI internals; test_ui_agent fails if they move. */
+        {
+            extern uint32_t cui__hash_str(const char *s, uint32_t seed);
+            cui_id base = cui_make_id(sh->ui, compact ? "ag-dock-input" : "ag-input");
+            cui_id attach = cui__hash_str(CUI_ICON_PLUS, cui_make_id(sh->ui, "Attach files"));
+            bb_a11y(sh, base ^ 0x5E7Du, CUI_A11Y_BUTTON, busy ? T(sh, "stop") : T(sh, "send"), "", (draft[0] || busy) && ready ? CUI_A11Y_FOCUSABLE : CUI_A11Y_DISABLED);
+            bb_a11y(sh, attach, CUI_A11Y_BUTTON, T(sh, "c.attach"), "", ready ? CUI_A11Y_FOCUSABLE : CUI_A11Y_DISABLED);
+        }
+        /* the field carries the composer's name for assistive technology (the placeholder alone is not a name) */
+        bb_a11y(sh, field, CUI_A11Y_TEXTAREA, T(sh, compact ? "placeholder_dock" : "placeholder"), draft,
+                ready ? CUI_A11Y_FOCUSABLE : CUI_A11Y_DISABLED);
         if (ready) {
             if ((flags & CUI_COMPOSER_SEND) && draft[0] && !busy) {
                 char text[BB_AG_TEXT_MAX + 1];

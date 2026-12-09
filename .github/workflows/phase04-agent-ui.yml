@@ -9,6 +9,15 @@ name: phase04-agent-ui
 #   - an owner visual-review ZIP (unsigned engineering build, NOT A RELEASE) with SHA-256.
 # No secrets, no provider calls, no network services, no deployment.
 on:
+  # the L-AGENT-UI working branch only (checkpoints use [skip ci]); dispatch for an exact SHA
+  push:
+    branches: [phase04/agent-ui]
+    paths:
+      - "src/ui/**"
+      - "tests/ui/**"
+      - "CMakeLists.txt"
+      - "cmake/**"
+      - ".github/workflows/phase04-agent-ui.yml"
   workflow_dispatch:
     inputs:
       ref:

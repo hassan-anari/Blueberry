@@ -26,18 +26,19 @@ activation, force-push or merge action was taken. PR #53's implementation branch
 | 48365955765 | `b97ae5c` | failure (F2 step path, fixed in `2977b17`); suite 104/0 | — | 16315337660 `sha256:a8e44dcc…7c3` |
 | 48367436635 | `2977b17` | failure (suite exit 1: Q190 only) — **Gate A evidence of record** | skipped | 16317390678 `sha256:8ee6e53f…62f7` |
 | 48369778246 | `2f42e1a` | **success** (suite 104/0, Q190 3×20 comparison) | failure (B-NL3 check defect, §5) | 16316542879 `sha256:3e5eaa84…5b15`; Gate B 16318741158 `sha256:57d74cae…7784` |
-| see §6 | final head | | | |
+| 48373935656 | `22a9721` | failure (suite exit 1: Q190 F7 + **Q195/Q196 reproduced on a fast runner**); F1/F2/F6/qa_check/qa_pkg PASS | **success** (e2e 30/0, focus 5/0 incl. corrected B-NL3, offline OK) | 16320516450 `sha256:57568f5c…0aff`; Gate B 16320147602 `sha256:f646ffa5…1938` |
+| **48376841707** | **`336222b`** (final QA head) | **success** (suite 104/0; F1 20/0; F2 0 replacements; F6 10/0; A4d Q195 experiment) | **success** (e2e 30/0, focus 5/0, offline OK) | 16324675507 `sha256:db2236bd…8431`; Gate B 16324456799 `sha256:0f4e1d24…4fa5` |
 
 ## 3. Gate A results
 
 | Item | Evidence (run 48367436635, confirmed by 48369778246) | Disposition |
 |---|---|---|
 | **F1** time bounds | 20 PASS / 0 FAIL / 1 INFO both runs: exact-limit stream accepted with exact offsets, 1 µs past → `BBF_E_ARG` error result (output null, schema-valid), pulling stops at the crossing read, start 2^53 refused before any pull, instance reusable | **RESOLVED — PASS** |
-| **F2** verified bytes | 60 loads racing an equal-size VALID replacement (v1.6) swapped every 1–3 ms: 15 signed / 45 `BBF_E_VERIFY` / **0 replacement** (rerun: 14 / 46 / 0); stable replacement → `BBF_E_VERIFY` before any pull. Negative control ASR 1.0.0: **2** replacement transcripts (rerun: 1) — the race is real and 1.0.1 closes it | **RESOLVED — PASS** |
+| **F2** verified bytes | 60 loads racing an equal-size VALID replacement (v1.6) swapped every 1–3 ms: 15 signed / 45 `BBF_E_VERIFY` / **0 replacement** (rerun: 14 / 46 / 0); stable replacement → `BBF_E_VERIFY` before any pull. Negative control ASR 1.0.0: **2** replacement transcripts (reruns: 1, 0, 2). Totals over 4 runs: 1.0.1 **0/240**, 1.0.0 **5/240** — the race is real and 1.0.1 closes it | **RESOLVED — PASS** |
 | **F6** forced cuts | 10 PASS / 1 INFO both runs: 4 forced cuts on the production 120 s window path (16 at 30 s), schema, order, bounds, no span/duplicate, offsets exact (+1 h, near-limit, after cancel), timing max 160 ms ≤ 300 ms, cancel latency 1.2 ms + drain; omissions near forced cuts 1/4 vs 5/79 elsewhere (INFO) | **COVERED — PASS** |
-| Preserved behaviour | qa_check 12/0 (2 INFO); qa_pkg 14/0; original QA suite 103/1/2 INFO (record) and 104/0/2 INFO (rerun) | PASS except Q190 (below) |
+| Preserved behaviour | qa_check 12/0 (2 INFO) and qa_pkg 14/0 in every run; original QA suite 103/1/2 INFO (record), 104/0/2 INFO (48369778246, 48376841707), 101/3/2 INFO (48373935656: Q190, Q195, Q196) | PASS except Q190 / Q195 (below) |
 | **Q190** memory cycles | see §4 | **Pre-existing bounded heap retention (original QA F7); not an H02 regression; non-blocking; threshold unchanged** |
-| **Q195** drain after cancel | see §4 | **Non-reproduced single observation; non-blocking residual observation** |
+| **Q195** drain after cancel | see §4 | **Harness timing interference in the original check (A4d); not a module defect; non-blocking** |
 
 ### Gate A verdict: **GO** for module.asr 1.0.1 within the PH06-H02 engineering scope (F1, F2, F6).
 
@@ -53,9 +54,11 @@ All four suite executions on the 1.0.1 DLL:
 | 48365955765 | `b97ae5c` | PASS 199.6→202.1 MB (Δ 2.5), cycle 793 ms | PASS drain 249 ms | 22239 ms | 104 PASS, 0 FAIL, 2 INFO |
 | 48367436635 | `2977b17` | FAIL 145.0→201.7 MB (Δ 56.7), cycle 785 ms | PASS drain 256 ms | 22202 ms | 103 PASS, 1 FAIL, 2 INFO |
 | 48369778246 | `2f42e1a` | PASS 197.9→199.6 MB (Δ 1.7), cycle 698 ms | PASS drain 88 ms | 18162 ms | 104 PASS, 0 FAIL, 2 INFO |
+| 48373935656 | `22a9721` | FAIL 140.0→200.0 MB (Δ 60.0), cycle 352 ms | FAIL drain -1 ms (>10 s) | 7.9 s class (fast) | 101 PASS, 3 FAIL, 2 INFO |
+| 48376841707 | `336222b` | PASS 200.0→202.3 MB (Δ 2.3), cycle 783 ms | PASS drain 247 ms | standard | 104 PASS, 0 FAIL, 2 INFO |
 
-Threads 2→2, handles 68→68 and image unmapped after every cycle in all four executions. **The end value is 199.6–202.1 MB
-in every execution**; the two failures are the two executions whose *first* sample landed ~55 MB lower.
+Threads 2→2, handles 68→68 and image unmapped after every cycle in all six executions. **The end value is 199.6–202.3 MB
+in every execution**; the three failures are the three executions whose *first* sample landed ~55–60 MB lower.
 
 Comparison (run 48369778246, step A4c): the same Q190 scenario, 20 cycles per **fresh process**, 3 processes per version,
 identical host, clip, store and runner, alternating 1.0.1 / 1.0.0 processes (raw: `evidence/run48369778246_mc_asr10{1,0}.txt`,
@@ -65,6 +68,10 @@ analysis: `evidence/q190_analysis.{py,json}`):
 |---|---|---|---|---|---|
 | ASR 1.0.1 | 7.9–13.9 | 55.3–68.7 | 12/60 (cycles 15–19 only) | yes (p1, p2 at cycle 19) | 0/60 |
 | ASR 1.0.0 | 7.9–13.2 | 56.4–64.6 | 9/60 (cycles 14–19 only) | yes (p1 16–17, p2 15–16) | 0/60 |
+
+The same step ran unchanged in runs 48373935656 and 48376841707 (raw and analysed in `evidence/`). Pooled over 3 runs ×
+3 processes × 20 cycles: **1.0.1 32/180 cycles in the high state, max 68.7 MB; 1.0.0 33/180, max 66.0 MB**; low state
+6.9–14.4 MB for both; onset only at cycles 13–19 for both; 0/360 cycles with the image still mapped.
 
 Findings:
 1. **Not a new H02 regression.** Both versions show the same two states, the same ~50 MB step, the same onset (after ~14
@@ -78,25 +85,38 @@ Findings:
    is released again (drops back to 8–10 MB within the same process); no second step; suite end values constant at ~200 MB.
 4. **The intermittent FAIL is a measurement-window effect of a two-sample check on a bimodal quantity**: Q190 compares
    cycle 1 with cycle 10 only, so it fails whenever cycle 1 is sampled in the low state and cycle 10 in the high state.
-   No harness interference was found (QA host frees every result, threads/handles constant, module unmapped).
+   No other harness interference was found (QA host frees every result, threads/handles constant, module unmapped).
 5. The 8 MB threshold is **not** changed and the two FAIL results stay on record as FAIL; they are dispositioned as known
    F7 behaviour, not as an H02 defect. Recommendation (non-blocking, for a future QA revision, not applied here): sample
    Q190 over a window (e.g. max of the last N cycles vs max of the first N) so it measures growth, not state.
 
-No further experiment was needed: the comparable fresh-process data answers every listed hypothesis, and allocator
+No further memory experiment was needed: the comparable fresh-process data answers every listed hypothesis, and allocator
 internals were deliberately not investigated.
 
 ### Q195 (cancel at 2.5 s, premature destroy must be refused, worker must drain within 10 s)
 
-* One failure: run 48363796235 (drain did not complete within 10 s; Q196 failed as its consequence). That runner was
-  ~2.7× faster than every other execution (Q172 8.3 s vs 18–22 s; Q190 cycle 345 ms vs 700–790 ms), i.e. a different
-  hardware class, so cancel at 2.5 s hit a different decode phase.
-* Not reproduced: 3 further suite executions; 12 + 12 repeats on 1.0.1 and 12 + 12 on 1.0.0 (runs 48367436635 and
-  48369778246); every repeat: rc `BBF_CANCELLED`, no result, premature destroy refused, drain 3–899 ms.
-* H02 did not change the decode/cancel path exercised here (its cancel addition is in model loading).
-* **Disposition:** non-reproduced single observation, root cause unknown, possibly hardware-timing dependent. Not an
-  implementation blocker. Residual risk recorded: hosts must keep the documented obligation (destroy only at
-  `active_work() == 0`, bounded wait with cancel_all), and the observation should be watched in later lifecycle runs.
+* Original record: one failure (run 48363796235). It **reproduced** in run 48373935656 (`22a9721`). Both failing runs
+  were on a runner ~2.7× faster than every other execution (Q172 16 min in 7.9–8.3 s vs 18–22 s; Q190 cycle 345–352 ms
+  vs 700–790 ms). Q196 failed in both only as the consequence (unload waits for the same `active_work`).
+* Not reproduced: 4 suite executions on standard runners; 12 + 12 + 12 + 12 LC repeats on 1.0.1 and the same on 1.0.0
+  (all `BBF_CANCELLED`, destroy refused, drain 3–899 ms) — including 24 LC repeats **on the fast runner** of 48373935656,
+  where every cancel arrived after all 4 800 000 frames had been pulled (return ≈ 2.51 s), i.e. at the very end of the job.
+* Root-cause hypothesis from the source: the original check (`suite_unload_race`, 75ecc32) never releases `r.out`. On a
+  runner where 5 min of speech decodes in < 2.5 s, the job **completes** before the cancel (rc 0, result returned), the
+  held result is counted in `active_work` (contract `bbf_interop_v1.h`: retained buffers count), and the check's 10 s
+  drain wait cannot succeed.
+* **Finite targeted experiment A4d** (run 48376841707, `qa_h02_host qx`, both versions, raw in
+  `evidence/run48376841707_qx_asr10{1,0}.txt`): 3 uncancelled jobs + cancel delay swept 0.5–1.5 × the measured completion
+  time (6.43 s / 6.52 s on that runner, 11 points × 2) + 3 × the original 2.5 s:
+  * every job that **completed** before the cancel (rc 0, result held; 3 + 12 per version) shows exactly the Q195 failure
+    signature — `active_work` 1, premature destroy refused, **no drain while the result is held**, then drain in **0 ms**
+    once `free_mem` is called;
+  * every job that was **cancelled** (rc 1, no result; 10 + 3 per version) drained in 13–383 ms;
+  * 1.0.0 and 1.0.1 are identical in every case.
+* **Disposition: measurement/harness interference in the original Q195 check (timing assumption + unreleased result), not
+  a module defect and not an H02 regression; the module behaves per contract. Not an implementation blocker.** The
+  observed FAILs stay on record. Recommendation for a future QA revision (not applied to the 75ecc32 check here): release
+  the result before the drain wait, and size the job so it cannot complete before the cancel on fast hardware.
 
 ## 5. Gate B — combined Media → adapter → ASR 1.0.1
 
@@ -115,8 +135,10 @@ Run 48369778246 (Gate B job, artifact 16318741158 `sha256:57d74cae…7784`):
   crossing pull, idle), **B-ID PASS** (78/78 transcripts identical in words and times to the accepted ASR 1.0.0 run
   48349148746), **B-NL3 FAIL** (see below).
 * Offline job (host firewalled outbound): rc 0, 147 words.
-* Fixture identity vs 48349148746: 80/82 identical; `luma_hevc_ra.mp4` (Media QA video-only kvazaar fixture, CPU/SIMD
-  dependent encode; not used by any Gate B case) and `qa_fixtures.json` (lists its hash) differ — no effect on Gate B.
+* Fixture identity vs 48349148746: 80/82 identical in every run; one Media QA video-only HEVC fixture
+  (`luma_hevc_ra.mp4` in 48369778246/48373935656, `luma_hevc.mp4` in 48376841707 — CPU-dependent kvazaar/x265 encodes)
+  and `qa_fixtures.json` (lists its hash) differ. No Gate B case uses them (run_e2e.py uses only the ramp/overlap Media QA
+  fixtures) — no effect on Gate B.
 
 **B-NL3 analysis (QA check defect, not a product defect).** Media starting above 2^53−1 µs: Media and the adapter opened,
 ASR refused the request with `BBF_E_ARG` "input.audio.start_us must be 0..2^53-1", output null, **0 engine reads, 0 frames
@@ -126,10 +148,39 @@ the first media buffer at open to derive `start_us`, so a refusal before the fir
 is proven by media@1 `active_work() == 0` after the job (it counts retained buffers per `bbf_interop_v1.h`). QA corrected
 the predicate (`idle_closed`, QA-owned file only); the failed evidence is preserved here and in artifact 16318741158.
 
-## 6. Final run on the corrected QA head
+## 6. Final run on the final QA head `336222b133cbbbf7da4696ad58364b92f4bb725e` — run 48376841707: **success**
 
-_Filled in after the run completes._
+| | Result |
+|---|---|
+| Provenance | ASR head docs-only over `4a96d3b`; validation-copy QA sources = `75ecc32`; QA branch touches QA paths only; contracts/include identical; integration sources identical to `efc9c0a`; pin delta module.asr only |
+| Identities | `bb_asr.dll` `45b72519…07d0c9`, package `56482023…327a1d` (QA rebuild reproduces it); 1.0.0 control `a7b19d48…e58c`; model archives 3/3 = accepted; no weights in any artifact |
+| Gate A | suite 104/0/2 INFO (Q190 PASS 200.0→202.3, Q195 PASS 247 ms); qa_check 12/0; qa_pkg 14/0; F1 20/0/1; F2 19 signed / 41 `BBF_E_VERIFY` / 0 replacement (1.0.0 control: 2 replacements); F6 10/0/1 with 4 production forced cuts; LC 12 + 12 OK; Q190 comparison as §4; A4d as §4 |
+| Gate B | adapter unit 21/0; **GH01 e2e 30/0** (P01 20 min RTF 0.0164 / 0.0176, peak WS 123.0 / 138.7 MB, ≤ one 30 s buffer; P02 overhead 0.909 / 0.972 vs ASR alone, transcript identical, 1624 words; E22 5 cycles unmapped, private 61.5–64.1 MB); **focus 5/0** (B-REF, B-NL1, B-NL2, B-NL3, B-ID 78/78 identical to ASR 1.0.0); offline job rc 0, 147 words |
+
+Gate B was also fully green on `22a9721` (run 48373935656, e2e 30/0, focus 5/0, P01 RTF 0.0129).
 
 ## 7. Verdicts
 
-_Filled in after the run completes._
+### Gate A — ASR H02, module.asr 1.0.1 (executable `4a96d3b9`, DLL `45b72519…07d0c9`): **GO** (PH06-H02 scope)
+
+| Item | Disposition |
+|---|---|
+| F1 time bounds | **RESOLVED — GO** |
+| F2 verified bytes | **RESOLVED — GO** (0/240 replacement loads on 1.0.1; negative control 5/240 on 1.0.0 preserved) |
+| F6 forced cuts | **COVERED — GO** |
+| Q190 memory cycles | **Pre-existing bounded heap retention (original QA F7), identical in 1.0.0; no accumulation; not an H02 regression; non-blocking.** 8 MB threshold unchanged; its FAIL results (3/6 executions) stay on record and are explained by its two-sample window |
+| Q195 drain after cancel | **Harness timing interference in the original check (completed job + unreleased result), demonstrated by A4d on both versions; not a module defect; non-blocking.** FAIL results (2/6 executions, both on the fast runner class) stay on record |
+
+### Gate B — combined Media 1.0.2 → adapter (efc9c0a) → ASR 1.0.1: **GO**
+
+Timeline correctness, bounded buffering, cancellation isolation, error propagation, lifecycle, representative performance,
+near-limit behaviour and transcript identity with the accepted ASR 1.0.0 integration are all verified on the exact pinned
+packages with PR #53's unmodified harness. The first B-NL3 FAIL (run 48369778246) was a QA predicate defect, corrected
+in QA-owned code only; its failed evidence is preserved.
+
+### Not in scope / not done
+
+No implementation change, no shared-contract change, no rebuild of reviewed engine binaries, no model-weight upload, no
+production activation, no force-push, no merge. PR #53 is unchanged at `a377b96`.
+
+**FINAL-TARGETED-AND-COMBINED-QA-VERDICT: Gate A GO, Gate B GO.**

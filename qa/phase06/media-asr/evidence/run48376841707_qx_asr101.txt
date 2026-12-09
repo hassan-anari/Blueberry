@@ -1,0 +1,30 @@
+QXA_0 delay=-1 rc=0 result=1 return=6441 ms frames=4800000 active=1 refused=1 held_drain=-1 held_active=1 free_drain=0
+QXA_1 delay=-1 rc=0 result=1 return=6461 ms frames=4800000 active=1 refused=1 held_drain=-1 held_active=1 free_drain=0
+QXA_2 delay=-1 rc=0 result=1 return=6383 ms frames=4800000 active=1 refused=1 held_drain=-1 held_active=1 free_drain=0
+QX completion time (uncancelled, 5 min) 6428 ms
+QXB_00_0 delay=3214 rc=1 result=0 return=3217 ms frames=4800000 active=1 refused=1 held_drain=182 held_active=0 free_drain=0
+QXB_00_1 delay=3214 rc=1 result=0 return=3221 ms frames=4800000 active=1 refused=1 held_drain=184 held_active=0 free_drain=0
+QXB_01_0 delay=3857 rc=1 result=0 return=3880 ms frames=4800000 active=1 refused=1 held_drain=91 held_active=0 free_drain=0
+QXB_01_1 delay=3857 rc=1 result=0 return=3870 ms frames=4800000 active=1 refused=1 held_drain=152 held_active=0 free_drain=0
+QXB_02_0 delay=4499 rc=1 result=0 return=4527 ms frames=4800000 active=1 refused=1 held_drain=383 held_active=0 free_drain=0
+QXB_02_1 delay=4499 rc=1 result=0 return=4512 ms frames=4800000 active=1 refused=1 held_drain=279 held_active=0 free_drain=0
+QXB_03_0 delay=5142 rc=1 result=0 return=5155 ms frames=4800000 active=1 refused=1 held_drain=23 held_active=0 free_drain=0
+QXB_03_1 delay=5142 rc=1 result=0 return=5144 ms frames=4800000 active=1 refused=1 held_drain=15 held_active=0 free_drain=0
+QXB_04_0 delay=5785 rc=1 result=0 return=5825 ms frames=4800000 active=1 refused=1 held_drain=220 held_active=0 free_drain=0
+QXB_04_1 delay=5785 rc=1 result=0 return=5813 ms frames=4800000 active=1 refused=1 held_drain=235 held_active=0 free_drain=0
+QXB_05_0 delay=6428 rc=0 result=1 return=6420 ms frames=4800000 active=1 refused=1 held_drain=-1 held_active=1 free_drain=0
+QXB_05_1 delay=6428 rc=0 result=1 return=6395 ms frames=4800000 active=1 refused=1 held_drain=-1 held_active=1 free_drain=0
+QXB_06_0 delay=7071 rc=0 result=1 return=6395 ms frames=4800000 active=1 refused=1 held_drain=-1 held_active=1 free_drain=0
+QXB_06_1 delay=7071 rc=0 result=1 return=6353 ms frames=4800000 active=1 refused=1 held_drain=-1 held_active=1 free_drain=0
+QXB_07_0 delay=7714 rc=0 result=1 return=6362 ms frames=4800000 active=1 refused=1 held_drain=-1 held_active=1 free_drain=0
+QXB_07_1 delay=7714 rc=0 result=1 return=6366 ms frames=4800000 active=1 refused=1 held_drain=-1 held_active=1 free_drain=0
+QXB_08_0 delay=8356 rc=0 result=1 return=6334 ms frames=4800000 active=1 refused=1 held_drain=-1 held_active=1 free_drain=0
+QXB_08_1 delay=8356 rc=0 result=1 return=6312 ms frames=4800000 active=1 refused=1 held_drain=-1 held_active=1 free_drain=0
+QXB_09_0 delay=8999 rc=0 result=1 return=6327 ms frames=4800000 active=1 refused=1 held_drain=-1 held_active=1 free_drain=0
+QXB_09_1 delay=8999 rc=0 result=1 return=6339 ms frames=4800000 active=1 refused=1 held_drain=-1 held_active=1 free_drain=0
+QXB_10_0 delay=9642 rc=0 result=1 return=6367 ms frames=4800000 active=1 refused=1 held_drain=-1 held_active=1 free_drain=0
+QXB_10_1 delay=9642 rc=0 result=1 return=6388 ms frames=4800000 active=1 refused=1 held_drain=-1 held_active=1 free_drain=0
+QXC_2500_0 delay=2500 rc=1 result=0 return=2517 ms frames=4800000 active=1 refused=1 held_drain=248 held_active=0 free_drain=0
+QXC_2500_1 delay=2500 rc=1 result=0 return=2527 ms frames=4800000 active=1 refused=1 held_drain=255 held_active=0 free_drain=0
+QXC_2500_2 delay=2500 rc=1 result=0 return=2508 ms frames=4800000 active=1 refused=1 held_drain=310 held_active=0 free_drain=0
+qx_exit=0

@@ -367,24 +367,30 @@ static void sidebar(bb_shell *sh) {
             }
             if (cui_focused_id(ui) == cui_last_id(ui)) bb_note_focus(sh, bb_t(sh, collapsed ? "shell.expand" : "shell.collapse"));
         }
-        for (i = 0; i < BB_SIDEBAR_COUNT; i++) {
-            const bb_gen_nav *n = &bb_gen_sidebar[i];
-            char id[32];
-            if (!strcmp(n->key, "templates")) {
-                cui_gap(ui, 6);
-                cui_box(ui, .height = CUI_PX(1), .width = CUI_FILL, .bg = bb_c(sh, BB_ROLE_BORDER)) {}
-                cui_gap(ui, 6);
-            }
-            snprintf(id, sizeof id, "nav-%s", n->key);
-            if (bb_nav_row(sh, id, n->icon, nav_label(sh, n->key), n->disabled ? bb_t(sh, "nav.v2_tag") : NULL,
-                           !strcmp(active, n->key), n->disabled != 0, collapsed != 0)) {
-                bbf_error e;
-                const char *target = n->target;
-                if (!strcmp(n->key, "director")) bb_router_navigate_id(&sh->st->router, "DIR-01", NULL, 0, &e);
-                else bb_router_navigate_path(&sh->st->router, target, &e);
+        /* Phase 03: the module list scrolls when the window is short (1280 x 720 minimum), so the workspace identity
+         * below it is always visible; at the standard size nothing scrolls and the layout is unchanged */
+        cui_scroll(ui, .id = "sidebar-nav", .width = CUI_FILL, .height = CUI_FILL) {
+            cui_column(ui, .width = CUI_FILL, .gap = 2) {
+                for (i = 0; i < BB_SIDEBAR_COUNT; i++) {
+                    const bb_gen_nav *n = &bb_gen_sidebar[i];
+                    char id[32];
+                    if (!strcmp(n->key, "templates")) {
+                        cui_gap(ui, 6);
+                        cui_box(ui, .height = CUI_PX(1), .width = CUI_FILL, .bg = bb_c(sh, BB_ROLE_BORDER)) {}
+                        cui_gap(ui, 6);
+                    }
+                    snprintf(id, sizeof id, "nav-%s", n->key);
+                    if (bb_nav_row(sh, id, n->icon, nav_label(sh, n->key), n->disabled ? bb_t(sh, "nav.v2_tag") : NULL,
+                                   !strcmp(active, n->key), n->disabled != 0, collapsed != 0)) {
+                        bbf_error e;
+                        const char *target = n->target;
+                        if (!strcmp(n->key, "director")) bb_router_navigate_id(&sh->st->router, "DIR-01", NULL, 0, &e);
+                        else bb_router_navigate_path(&sh->st->router, target, &e);
+                    }
+                }
             }
         }
-        cui_spacer(ui);
+        cui_gap(ui, 8);
         /* Phase 03: the open workspace and brand (real identity from the live context), local/online and sync state;
          * the switcher opens AUTH-03 */
         bb_ws_sidebar(sh, collapsed);

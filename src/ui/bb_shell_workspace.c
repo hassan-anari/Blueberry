@@ -301,7 +301,9 @@ void bb_ws_sidebar(bb_shell *sh, int collapsed) {
     sync_line(sh, line, sizeof line, &role, &icon);
     snprintf(tip, sizeof tip, "%s: %s%s%s", bb_t(sh, "ws.switcher"), ws, *br ? " \xC2\xB7 " : "", br);
     if (collapsed) {
-        if (bb_icon_btn(sh, "ws-switcher", bb_icon_glyph(*s->open_ws ? icon : "hard-drive", bb_rtl(sh)), tip, NULL, false, false)) {
+        bool go = bb_icon_btn(sh, "ws-switcher", bb_icon_glyph(*s->open_ws ? icon : "hard-drive", bb_rtl(sh)), tip, NULL, false, false);
+        bb_a11y(sh, cui_last_id(ui), CUI_A11Y_BUTTON, tip, line, 0);
+        if (go) {
             bbf_error e;
             bb_router_navigate_id(&sh->st->router, "AUTH-03", NULL, 0, &e);
         }
@@ -317,7 +319,9 @@ void bb_ws_sidebar(bb_shell *sh, int collapsed) {
                 if (*br) cui_text(ui, br, .size = 12, .color = bb_c(sh, BB_ROLE_TEXT_SECONDARY), .nowrap = true);
             }
             /* one control (mouse, Enter/Space, UIA Invoke) opens the chooser; its name says what is open */
-            if (bb_icon_btn(sh, "ws-switcher", bb_icon_glyph("chevrons-up-down", 0), tip, NULL, false, false)) {
+            bool go = bb_icon_btn(sh, "ws-switcher", bb_icon_glyph("chevrons-up-down", 0), tip, NULL, false, false);
+            bb_a11y(sh, cui_last_id(ui), CUI_A11Y_BUTTON, tip, line, 0);   /* value: the sync / local-only state */
+            if (go) {
                 bbf_error e;
                 bb_router_navigate_id(&sh->st->router, "AUTH-03", NULL, 0, &e);
             }
@@ -426,6 +430,7 @@ void bb_view_workspaces(bb_shell *sh) {
             bb_a11y(sh, 0, CUI_A11Y_EDIT, bb_t(sh, "ws.create_placeholder"), v->new_ws, s->create ? 0u : CUI_A11Y_DISABLED);
             if ((cui_button(ui, bb_t(sh, "ws.create"), .variant = CUI_BUTTON_PRIMARY, .icon = CUI_ICON_PLUS, .disabled = !s->create || !v->new_ws[0],
                             .tooltip = !s->create ? bb_t(sh, s->why_key ? s->why_key : "ws.ops_not_in_contract") : NULL) ||
+                 (bb_a11y(sh, 0, CUI_A11Y_BUTTON, bb_t(sh, "ws.create"), "", !s->create || !v->new_ws[0] ? CUI_A11Y_DISABLED : 0u), 0) ||
                  ((f & CUI_SUBMITTED) && s->create && v->new_ws[0]))) {
                 char nid[37];
                 bbf_error e;
@@ -558,6 +563,8 @@ void bb_view_account(bb_shell *sh) {
             cui_row(ui, .gap = 8) {
                 bool go = cui_button(ui, bb_t(sh, "acct.sign_in"), .variant = CUI_BUTTON_PRIMARY, .icon = CUI_ICON_LOG_IN,
                                      .disabled = busy || !a->sign_in || !v->email[0] || !v->password[0]);
+                bb_a11y(sh, 0, CUI_A11Y_BUTTON, bb_t(sh, "acct.sign_in"), "",
+                        busy || !a->sign_in || !v->email[0] || !v->password[0] ? CUI_A11Y_DISABLED : 0u);
                 if (((f1 | f2) & CUI_SUBMITTED) && a->sign_in && v->email[0] && v->password[0] && !busy) go = true;
                 if (go) {
                     bbf_error e;

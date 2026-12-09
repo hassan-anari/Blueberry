@@ -64,7 +64,7 @@ void fx_set_auto(fx_server *s, int auto_advance, int polls_per_step);
 int fx_advance(fx_server *s, int n);
 /* run every active run to its end */
 void fx_finish(fx_server *s);
-/* proposals: mark the first pending proposal stale / expired (target changed / time passed) */
+/* proposals: mark the newest pending proposal stale / expired (target changed / time passed) */
 void fx_proposal_force(fx_server *s, const char *state);
 /* artifact bytes served by the download: 1 = tamper (bytes differ from the advertised SHA-256) */
 void fx_set_tamper(fx_server *s, int tamper);

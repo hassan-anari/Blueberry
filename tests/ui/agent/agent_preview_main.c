@@ -131,8 +131,9 @@ static void prepare(bb_shell *sh, int index, void *user) {
                 if (msg->blocks[j].kind == BB_AGK_PROPOSAL_REF) { bb_agent_proposal_open(m, msg->blocks[j].proposal_id, msg->blocks[j].digest); break; }
             drain(sh, 4);
             fx_proposal_force(g_s, "stale");
-            bb_agent_proposal_decide(m, 1);
+            state_check(bb_agent_proposal_decide(m, 1) == BBF_OK, index, "decision not submitted");
             drain(sh, 6);
+            state_check(bb_agent_proposal(m) != NULL && bb_agent_proposal(m)->state == BB_AGP_STALE, index, "proposal not shown stale after 409");
             bb_shell_agent_test_dialog(sh, 1);
             break;
         }

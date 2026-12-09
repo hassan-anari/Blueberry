@@ -559,7 +559,7 @@ int fx_advance(fx_server *s, int n) {
 void fx_finish(fx_server *s) { while (fx_advance(s, 1) > 0) {} }
 void fx_proposal_force(fx_server *s, const char *state) {
     int i;
-    for (i = 0; i < s->nprops; i++)
+    for (i = s->nprops - 1; i >= 0; i--)   /* the newest pending proposal: the one just shown */
         if (!strcmp(s->props[i].state, "pending")) {
             char *at = strstr(s->props[i].json, "\"state\":\"pending\"");
             sc(s->props[i].state, sizeof s->props[i].state, state);

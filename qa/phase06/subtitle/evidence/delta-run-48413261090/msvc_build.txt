@@ -1,0 +1,2 @@
+qa_sub_host.c
+qa/phase06/subtitle\host\qa_sub_host.c(184): warning C4100: 'mode': unreferenced parameter

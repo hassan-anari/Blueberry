@@ -1,0 +1,27 @@
+# PH06-I-QA02: integrity of the author validation copy (engines/subtitle/qa_validation @ 74a829e) against QA source 883e36a
+## SHA-256 (prefix 16): QA 883e36a | author copy 74a829e
+host/qa_pm_inject.cmake 21f7760c774e2e92 21f7760c774e2e92 unchanged
+host/qa_pm_probe.c bafcd823dd40cb1c bafcd823dd40cb1c unchanged
+host/qa_pm_target.cmake ef5db75de2320adf ef5db75de2320adf unchanged
+host/qa_sub_host.c cdf08f6062e669d3 00a9df20fafa177b CHANGED
+tools/qa_artifacts.py 08fba065a088051b 2746848c32ce3371 CHANGED
+tools/qa_check.py a5857e1b2c33b901 a5857e1b2c33b901 unchanged
+tools/qa_jcs.py d79e971ef3555cc4 d79e971ef3555cc4 unchanged
+tools/qa_pm_run.py beb7f166c18c8ca9 507befb79967a746 CHANGED
+tools/qa_png.py 4368db4696d19385 4368db4696d19385 unchanged
+tools/qa_sheet.py e28de36f8259920b e28de36f8259920b unchanged
+tools/qa_cases.py 16223146e7edf678 9c28ac6356a48fa9 CHANGED
+## Pristine hashes listed in CORRECTIONS.md equal QA's files at 883e36a: yes (all 11)
+## Changed lines outside the V1-V7 markers
+host/qa_sub_host.c: 0 unexplained added lines (manual review: all retarget lines, see diff)
+tools/qa_artifacts.py: 0 unexplained added lines (manual review: all retarget lines, see diff)
+tools/qa_pm_run.py: 0 unexplained added lines (manual review: all retarget lines, see diff)
+tools/qa_cases.py: 0 unexplained added lines (manual review: all retarget lines, see diff)
+## Case generation (QA regenerated both generators locally with the same bb.tpl.core payload)
+869 ids, identical id set; expectations/checks differ only for X_ass_family_comma_newline, X_ass_family_css_break (V4);
+170 request files differ, and only by style_ref qa.not-installed@1.0.0/ab..ab -> bb.static-builtin@1.0.0/5b765f4e... (V3).
+V4 is not a weakening in effect: BBF_OK stays listed but would fail the case's no_file / error_envelope checks; QA's own delta run keeps
+the full ASS structure + injection checks for BBF_OK and accepts only the documented refusal otherwise.
+V3 frames: 170 default-style PNGs of QA delta run 48413261090 are byte-identical to QA I01 run 48389180892 (frame_compare_I01_vs_I02.txt).
+Built-in pin: SHA-256 of bbsc_builtin_template_json() at 6e6747c (bbsc_scene.c k_static_template, 673 bytes) recomputed by QA =
+5b765f4efd4ac8a6d72bd57156abd8fde245df8dad3b8b5b4b55e84e6920e07c; the exact bytes are present in the reviewed DLL.

@@ -1,0 +1,1 @@
+{"schema":"blueberry.engine_result.v1","request_id":"7d000000-0000-4000-8000-00000000037e","status":"BBF_OK","output":{"schema":"blueberry.subtitle_import_result.v1","cues":[{"start_us":0,"end_us":2000000,"lines":["الف --> ب"]},{"start_us":2000000,"end_us":4000000,"lines":["a-->b x"]}],"warnings":[]},"message":"","capability":"subtitle@1","operation":"import_srt"}

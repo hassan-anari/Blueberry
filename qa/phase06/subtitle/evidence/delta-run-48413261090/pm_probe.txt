@@ -1,0 +1,34 @@
+PASS PM01 fresh manager opens; trust store empty (production default) :: {'platform': 'windows-x64', 'core_api': '1', 'trust_count': '0', 'recovery': 'yes'}
+PASS PM02 import with no trusted key is refused (fail closed) :: BBF_E_UNTRUSTED signer "test-bb-subtitle-ci" is not in the trust store (production trust store is empty: fail-closed, PH02-DEC-009)
+PASS PM03a fixture key trusted for class data only :: {'key': 'test-bb-subtitle-ci', 'allow': 'data', 'trust_count': '1'}
+PASS PM03d trust added at run time is not persisted: a new session starts with an empty trust store :: {'platform': 'windows-x64', 'core_api': '1', 'trust_count': '0', 'recovery': 'yes'}
+PASS PM03b native module signed by a data-only key is refused :: BBF_E_UNTRUSTED key "test-bb-subtitle-ci" is not allowed to sign this class (separate native/data trust)
+PASS PM03c nothing resolvable after the refused native import :: BBF_E_UNAVAILABLE
+PASS PM04 archive altered after signing is refused :: BBF_E_VERIFY bb.tpl.core@1.0.0: archive does not match the signed hash/size
+PASS PM04b refused import leaves nothing active :: {'id': 'bb.tpl.core', 'active': '0', 'version': '', 'dir': ''}
+PASS PM05 session trust: fixture key trusted for native,data after bbf_pkg_open (runtime state, re-added per session) :: {'platform': 'windows-x64', 'core_api': '1', 'trust_count': '1', 'recovery': 'yes'}
+PASS PM06a import font.base@1.0.0 (exact reviewed archive) :: BBF_OK -
+PASS PM06b import bb.tpl.core@1.0.0 (exact reviewed archive) :: BBF_OK -
+PASS PM06c import bb.subtitle@1.0.2 (exact reviewed archive) :: BBF_OK -
+PASS PM07a bbf_pkg_verify font.base :: BBF_OK -
+PASS PM07b bbf_pkg_verify bb.tpl.core :: BBF_OK -
+PASS PM07c bbf_pkg_verify bb.subtitle :: BBF_OK -
+PASS PM08 font.base@1.0.0 active inside the managed store :: D:\a\Blueberry\Blueberry\qa-pm\rootB/packages\store\font.base\1.0.0\payload
+PASS PM08 bb.tpl.core@1.0.0 active inside the managed store :: D:\a\Blueberry\Blueberry\qa-pm\rootB/packages\store\bb.tpl.core\1.0.0\payload
+PASS PM08 bb.subtitle@1.0.2 active inside the managed store :: D:\a\Blueberry\Blueberry\qa-pm\rootB/packages\store\bb.subtitle\1.0.2\payload
+PASS PM09 bbf_pkg_native_entry resolves the reviewed DLL inside the store :: D:\a\Blueberry\Blueberry\qa-pm\rootB/packages\store\bb.subtitle\1.0.2\payload\bb_subtitle.dll sha256=0cf73832cd450ad4
+PASS PM10 installed module renders; frame identical to the staged-layout run :: rc=0 BBF_OK module=D:\a\Blueberry\Blueberry\qa-pm\rootB\packages\store\bb.subtitle\1.0.2\payload\bb_subtitle.dll identical=True
+PASS PM11 pinned bb.karaoke@1.0.0 (template_sha256) resolved from the installed bb.tpl.core; frame identical to staged :: rc=0 BBF_OK identical=True
+PASS PM12 installed bb.karaoke template located :: D:\a\Blueberry\Blueberry\qa-pm\rootB/packages\store\bb.tpl.core\1.0.0\payload\templates\bb.karaoke\1.0.0\template.json
+PASS PM13a installed template modified (1 byte appended): pinned render refused BBF_E_VERIFY, no output :: rc=-5 BBF_E_VERIFY file=False msg=template bb.karaoke@1.0.0 is installed but its SHA-256 differs from style_ref.template_sha256
+PASS PM13b bbf_pkg_verify detects the modified installed template :: BBF_E_VERIFY bb.tpl.core@1.0.0: templates/bb.karaoke/1.0.0/template.json does not match the signed inventory
+PASS PM13c restored template verifies again :: BBF_OK
+PASS PM14a bbf_pkg_verify detects a modified installed bb_subtitle.dll :: BBF_E_VERIFY bb.subtitle@1.0.2: bb_subtitle.dll does not match the signed inventory
+PASS PM14b installed DLL restored to the reviewed bytes :: 0cf73832cd450ad4
+PASS PM15a bb.tpl.core@1.0.0 removed through the manager :: BBF_OK -
+PASS PM15b pinned template after its package was removed: refused (NOT_FOUND/UNAVAILABLE) :: rc=-3 BBF_E_NOT_FOUND file=False msg=template bb.karaoke@1.0.0 pinned by style_ref is not installed
+PASS PM15c re-import restores the pinned template; identical frame :: import BBF_OK, render BBF_OK, identical=True
+PASS PM16a font.base@1.0.0 removed through the manager :: BBF_OK -
+PASS PM16b render without the font package: refused (UNAVAILABLE/NOT_FOUND), no output :: rc=-24 BBF_E_UNAVAILABLE msg=font package font.base@1.0.0 is not installed
+PASS PM16c font.base re-imported :: BBF_OK
+RESULT fail=0

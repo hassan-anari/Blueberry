@@ -1,0 +1,11 @@
+# SHA-256 of the artifacts of QA delta run 48413261090 (downloaded by QA; GitHub API digest equal)
+9313589dddc86faf93c03f537b9cc014cc9a3f7b2e3b8b6d462a3b8bf1583a7b  phase06-qa-subtitle-delta-report-1.zip
+7aaf89543212bb21686f98a8898152b0a048c1899b2701cf09cc949387f7a420  phase06-qa-subtitle-delta-windows-1.zip
+16339102010 phase06-qa-subtitle-delta-report-1 1502374 sha256:9313589dddc86faf93c03f537b9cc014cc9a3f7b2e3b8b6d462a3b8bf1583a7b
+16338822515 phase06-qa-subtitle-delta-windows-1 26209227 sha256:7aaf89543212bb21686f98a8898152b0a048c1899b2701cf09cc949387f7a420
+# qa_report.txt / qa_report.json
+eb35170fda7693631a01f69521aad9476f8b1fe6b9a27d0a9e7ff40ae60e0dbd  phase06-qa-subtitle-delta-report-1/qa_report.txt
+1c38b634b28c737608af54cc8750c07a829bc3b50701ef35147f1683f70f1d7d  phase06-qa-subtitle-delta-report-1/qa_report.json
+# run 1 48411194268 artifacts
+16338736155 phase06-qa-subtitle-delta-windows-1 25158361 sha256:6e790cbfb1aa676a7abf1a1ea30af99a55b98de7282739107bcd84fae112ebba
+16338381957 phase06-qa-subtitle-delta-report-1 1257479 sha256:09a4dc38c9aef25f8a57c562b1efc33a3ce5c183d3e3ee8e21cfcbd3f388ea52

@@ -1,0 +1,18 @@
+# PH06-I-QA02: every PNG of QA run 48389180892 (PH06-I01 DLL 9a43e031..., Windows artifact 16326578864) vs the same file name
+# in QA delta run 48413261090 (PH06-I02 DLL 0cf73832..., Windows artifact 16338822515). Requests are identical except the
+# default style_ref (qa.not-installed -> explicit built-in pin, 170 requests) and the two ASS family cases.
+identical 725  different 6  only-in-I01 (now refused, no file) 7
+DIFF s_bb.animated-pill_null.png          I01 ink   5518 bbox (393, 1633, 692, 1717) | I02 ink   5518 bbox (393, 1633, 692, 1717) | F8 (pill-paired foreground removed with background null)
+DIFF s_bb.animated-pill_value.png         I01 ink  25482 bbox (381, 1617, 715, 1730) | I02 ink  25482 bbox (381, 1617, 715, 1730) | F8 (Style background replaces every pill colour)
+DIFF t_long_128.png                       I01 ink   4072 bbox (3739, 218, 4452, 227) | I02 ink   4103 bbox (3736, 218, 4454, 227) | CORRECTIONS: 255-byte word buffer -> 1024 (I01 truncated a long word at 127 letters)
+DIFF t_long_200.png                       I01 ink   4072 bbox (3739, 218, 4452, 227) | I02 ink   5214 bbox (3537, 218, 4654, 227) | CORRECTIONS: word buffer (I01 rendered 128 and 200 letters identically)
+DIFF t_wrap_1080x1920_top_center.png      I01 ink  32117 bbox (118, 187, 959, 401) | I02 ink  32117 bbox (118, 193, 959, 407) | F7 (top_center moved down by measured ink overshoot)
+DIFF t_wrap_1920x1080_top_center.png      I01 ink  49149 bbox (331, 102, 1582, 378) | I02 ink  49149 bbox (331, 109, 1582, 385) | F7
+ONLY_I01 b02_shadow_blur_2000.png (I02 refuses the request: F1 B02/B04/B05, F3 P03/P04/P06, F4 R23)
+ONLY_I01 b04_shadow_blur_1e300.png (I02 refuses the request: F1 B02/B04/B05, F3 P03/P04/P06, F4 R23)
+ONLY_I01 b05_shadow_dx_1e300.png (I02 refuses the request: F1 B02/B04/B05, F3 P03/P04/P06, F4 R23)
+ONLY_I01 p03.png (I02 refuses the request: F1 B02/B04/B05, F3 P03/P04/P06, F4 R23)
+ONLY_I01 p04.png (I02 refuses the request: F1 B02/B04/B05, F3 P03/P04/P06, F4 R23)
+ONLY_I01 p06.png (I02 refuses the request: F1 B02/B04/B05, F3 P03/P04/P06, F4 R23)
+ONLY_I01 r23.png (I02 refuses the request: F1 B02/B04/B05, F3 P03/P04/P06, F4 R23)
+Seek frames K (600) and the 170 default-style frames are among the identical files.

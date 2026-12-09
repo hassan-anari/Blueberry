@@ -1,0 +1,36 @@
+# PH06-I-QA02: re-check of the author validation run 48406171455 (pin 7c244a3 -> run 48404629407 / artifact 16336091584)
+report artifact 16336358273 zip d4c58e96d836f98e147fcf83ce929503606a2741bf45b8ec6a1f711cc6e4f626 (API digest equal; TEST_EVIDENCE value d4c58e96...f626: equal)
+windows artifact 16336323141 zip 26975eb7c95805ff7ccd9d733e8953cdf4eaf8d8adbb9f006cffcef6b0c0991f (API digest equal; TEST_EVIDENCE value 26975eb7...991f: equal)
+run head_sha 7c244a305daa3c67d0b23dd6c49daaea43c83ea9, workflow .github/workflows/phase06-subtitle-qa-validation.yml, conclusion success
+## report summary (as published)
+SUMMARY {"counts": {"PASS": 2127, "INFO": 45}, "cases": 869, "executed": 869}
+## windows step outcomes (as published)
+native=success
+plan=success
+reverse=success
+clean=success
+pm_build=failure
+pm=failure
+## qa-pm/pm_probe.txt and pm_log.txt: 0 and 0 bytes (empty); package-manager rows PM01-PM16 in the report: 0
+## cause (vw/qa-ev/pm_configure.log, excerpt)
+-- Configuring done (12.0s)
+CMake Error at engines/subtitle/qa_validation/host/qa_pm_target.cmake:14 (add_executable):
+  Cannot find source file:
+
+    D:/a/Blueberry/Blueberry/qa/phase06/subtitle/host/qa_pm_probe.c
+Call Stack (most recent call first):
+--
+
+CMake Error at engines/subtitle/qa_validation/host/qa_pm_target.cmake:14 (add_executable):
+  No SOURCES given to target: qa_pm_probe
+Call Stack (most recent call first):
+  engines/subtitle/qa_validation/host/qa_pm_inject.cmake:7:EVAL:1 (include)
+  CMakeLists.txt:DEFERRED
+## qa_pm_target.cmake (unchanged copy of QA's file) names qa/phase06/subtitle/host/qa_pm_probe.c; that path does not exist on phase06/subtitle.
+## QA's checker (fixed in PH06-I-QA02 to report an empty probe log) over the published author outputs:
+SUMMARY {"counts": {"PASS": 2127, "INFO": 45, "NOT_RUN": 1}, "cases": 869, "executed": 869}
+NOT_RUN PM                                 pm_probe                     pm_probe.txt has no result lines (package-manager scenarios did not run)
+SUMMARY {"counts": {"PASS": 2127, "INFO": 45, "NOT_RUN": 1}, "cases": 869, "executed": 869}
+## Conclusion: the author validation reproduces QA's 869 case ids and PASS 2127 / FAIL 0 / INFO 45, but its package-manager scenarios
+## (33 check rows in QA's runs, incl. PM15b, the F3 removal case) did NOT run. TEST_EVIDENCE §I02.2 'real package manager ... success' overstates it.
+## QA's own delta runs 48411194268 and 48413261090 ran them: PM 33/33 PASS incl. PM15a-c and PM16a-c.

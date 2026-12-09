@@ -1,0 +1,1 @@
+{"schema":"blueberry.engine_result.v1","request_id":"7d000000-0000-4000-8000-00000000036f","status":"BBF_E_UNSUPPORTED","output":null,"message":"Style.shadow.blur gives a blur radius of 256 px at this output size; the engine limit is 256 px","capability":"subtitle@1","operation":"render_preview"}

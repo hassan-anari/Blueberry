@@ -870,8 +870,10 @@ static int gap_case(test_ctx *t, const char *name, double total_s, double gap_at
             bbf_audio_format w = AF(16000, 1, BBF_SAMPLE_F32);
             bbf_audio_buffer b;
             if (t->h->t->seek(r, TM(17, 1, 1)) == 0 && t->h->t->read_audio(r, &w, 160, &b) == 0) {
-                note(t, "%s: after seek(17 s) time = %.3f s (sequential reading reports %.3f s for the same media time)", name, b.time.pts / 16000.0,
-                     (17.0 - gap_len) );
+                /* QA02 correction: QA01 printed "(sequential reading reports 17 - gap s)" here, a value COMPUTED from the gap
+                 * length, not measured. Sequential-vs-seek agreement is measured by the QA02 delta check DA1 (index ramp). */
+                note(t, "%s: after seek(17 s) time = %.3f s", name, b.time.pts / 16000.0);
+                (void)gap_len;
                 b.release(&b);
             }
             t->h->t->close(r);

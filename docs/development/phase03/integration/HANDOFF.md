@@ -4,7 +4,7 @@
 |---|---|
 | Branch | `phase03/integration-candidate` (from `823c40a62c5a132a29c6cbaee1296cb4587d6d27`) |
 | Draft PR | #55 → `phase03/integration` (umbrella #31 unchanged) |
-| Status | **OWNER-APPROVAL GATE (documented)** — see "Gate" below; combined Windows evidence in progress |
+| Status | **OWNER-APPROVAL GATE (documented)** — combined Windows evidence green on `6d9425b`; see "Gate" |
 | Merges into integration/main | none · force-push: none · signing/deploy/provider calls: none · owner profile: untouched |
 
 ## Done
@@ -20,7 +20,7 @@
   set-aside offered only as explicit Complete/Roll back, nothing deleted, evidence (RECOVERY.json + moved bytes) kept.
   `test_app_recovery` on disposable profiles with a real child process terminated at `pkg.setaside.marked`.
   Internal only: reaching it from the UI is OD-9. CI gate `app_recovery=checked` added to phase03-build (real configs).
-- **INT5** CI dispatched on the exact head (see TEST_EVIDENCE.md).
+- **INT5** green: phase03-build 123/123/60 (`6d9425b`), A04 6/6 jobs and A03 remediation on `33d235a`, contracts-v1, server-ci, backend QA, n13 script (TEST_EVIDENCE.md). Release exe SHA-256 per run artifact.
 
 ## Gate — material owner decisions (CONTRACT_1_4_ADOPTION.md §B)
 INT3 wiring (sync/outbox/reconciliation, workspace/brand services and switching, account/session, stream reset UI,

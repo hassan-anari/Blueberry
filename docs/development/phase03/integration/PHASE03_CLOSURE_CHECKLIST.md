@@ -14,11 +14,12 @@ State as of candidate `33d235a8304f2c892e3d93d41e80bc7b477962ca` (+ docs). ✅ d
 - ✅ History-preserving assembly, approved order, no duplicate Core/PM changes (INTEGRATION_SEQUENCE.md)
 - ✅ `bb_stg_pkgreg.c` verbatim from #38; pre-open gate before every connection; A04 init lock/observer retained
 - ✅ Reference tree `869f848` reproduced; storage/packages subtrees identical to it
+- ✅ INT4 recovery controller, `test_app_recovery` Windows PASS
 - ✅ Coordinated native contract 1.4.0 for owner-approved items (CONTRACT_1_4_ADOPTION.md §A)
-- ⏳ phase03-build Windows release / debug-asserts / stubs (+heavy) on the exact head — TEST_EVIDENCE.md
-- ✅/⏳ contracts-v1, server-ci, qa-phase03-backend-validation, phase03-n13-script — TEST_EVIDENCE.md
-- ⏳ A04 targeted gates (original suites 10 NOT reproduced, QA strict copy, delta D-1..D-4 ×6, create ×6, author suites, exe/PS parity) on the combined head
-- ⏳ phase03-native-remediation (A03 R1–R6 gates) on the combined head
+- ✅ phase03-build Windows release 123/123, debug-asserts 123/123, stubs 60/60 on `6d9425b` (run 48362577015)
+- ✅ contracts-v1, server-ci, qa-phase03-backend-validation, phase03-n13-script
+- ✅ A04 targeted gates (run 48361246322, 6/6 jobs) (original suites 10 NOT reproduced, QA strict copy, delta D-1..D-4 ×6, create ×6, author suites, exe/PS parity) on the combined head
+- ✅ phase03-native-remediation (A03 R1–R6 gates) on the combined head (run 48361253311)
 
 ## 3. Contract changes awaiting owner approval (nothing adopted)
 - ⛔ OD-1 S-1 `bbf_storage_sync.h` · ⛔ OD-2 S-2 (F) · ⛔ OD-3 S-3 (F) · ⛔ OD-4 S-4 approvals on RevisionRef

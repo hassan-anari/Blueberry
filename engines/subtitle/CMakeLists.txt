@@ -35,6 +35,9 @@ endif()
 set(BBS_CJSON_DIR ${BBS_DEPS_CACHE}/cjson/cJSON-1.7.18)
 add_library(bbs_cjson STATIC ${BBS_CJSON_DIR}/cJSON.c)
 target_include_directories(bbs_cjson SYSTEM PUBLIC ${BBS_CJSON_DIR})
+# cJSON.h marks its API __declspec(dllexport) on Windows unless CJSON_HIDE_SYMBOLS is set; without it every cJSON
+# function leaked into the bb_subtitle.dll export table (found by the Windows export gate). PUBLIC: users must agree.
+target_compile_definitions(bbs_cjson PUBLIC CJSON_HIDE_SYMBOLS)
 set_target_properties(bbs_cjson PROPERTIES POSITION_INDEPENDENT_CODE ON C_VISIBILITY_PRESET hidden)
 
 find_package(PkgConfig REQUIRED)

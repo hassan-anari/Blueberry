@@ -1,0 +1,77 @@
+{
+ "note": "PH06-GH-QA01 QA retarget of PR #53 pins.json (efc9c0a) to the accepted ASR H02 package: module.asr 1.0.1 from PR #46 run 48352372352 artifact phase06-asr-win64-test-artifact (16311140382). Media/runtime pins, test keys and model archive pins unchanged. QA-owned; not the implementation file.",
+ "artifacts": {
+  "G-MEDIA-packages-win64": {
+   "run": 48328783730,
+   "id": 16297403212,
+   "digest": "sha256:95a705bce381870de08b0a042e450a0077e4e8dd3460a6d13fbaeb06972f9900"
+  },
+  "phase06-asr-win64-test-artifact": {
+   "run": 48352372352,
+   "id": 16311140382,
+   "digest": "sha256:220bf18cc88240faf6b2204a9339f3198df4d3682bcf9e62f4531b0696b506a1"
+  },
+  "asr-fixtures": {
+   "run": 48352372352,
+   "id": 16309605737,
+   "digest": "sha256:4dd61b29f7aaa461f0f3664336a12db811a93be6ef1b6696ccf19c0db7f3d1c2"
+  }
+ },
+ "packages": [
+  {
+   "id": "runtime.ffmpeg-min",
+   "version": "8.1.4-bb.3",
+   "artifact_path": "packages/runtime.ffmpeg-min/",
+   "manifest_sha256": "50bfd312c838aa065e5a92f89cded890ec8ed537bdee50097918339fb328c910",
+   "sig_sha256": "56f5eaca3879724b04108b9139c969853d138f7df9c15541262168b200671dec",
+   "archive_sha256": "0dd81119bffc828a67d2ce695e1b5c9bb8ba08bd7347b5dbdf8c1b5477bc8eb1",
+   "archive_bytes": 7915901,
+   "entry": "bin/avutil-60.dll",
+   "entry_sha256": "d4edb8fab9749ed30d3721a46220a3c8e05c51b60b270ece7a4c3d9e85d9a2f2"
+  },
+  {
+   "id": "module.media",
+   "version": "1.0.2",
+   "artifact_path": "packages/module.media/",
+   "manifest_sha256": "b0ca5d28a33ead63efd5c4cb690c64a555e0043bed8b05c46c750a6ae7d7d8d7",
+   "sig_sha256": "e25f1345ba5af3be17d4cc7334d1a9cdff7299cca08440f26dfe42da5b068061",
+   "archive_sha256": "c73d354a9f5c7a0de8318ad3108de34b53ce49f754c06ae5803c224b268be8fb",
+   "archive_bytes": 48109,
+   "entry": "bb_media.dll",
+   "entry_sha256": "e7438148f90392f55e7b14ca06e7d84755f002cb5f63f2cc4c744ad50191a9da"
+  },
+  {
+   "id": "module.asr",
+   "version": "1.0.1",
+   "artifact_path": "module.asr/",
+   "manifest_sha256": "7a584521609b5a4777f57e8acf8ee4499dc1dcf9e833f156e7b3241832b27ac5",
+   "sig_sha256": "9c703c9ce5edabd1fb43133329b50d18d6aa4852b28ccabdf9c9346867df29e4",
+   "archive_sha256": "56482023a3b76c6283858ea7ae9f188a394c5c124ccdce0681a7493258327a1d",
+   "archive_bytes": 827075,
+   "entry": "bb_asr.dll",
+   "entry_sha256": "45b72519dfb6d502dcf66ec93d510a28164d989dfb0a67e9354ddce51007d0c9"
+  }
+ ],
+ "test_keys": [
+  {
+   "key_id": "test-g-media-native",
+   "public_key_hex": "e906b0e016e678e3f67e47215bf0f1abf47f3dcd8b4f64c74c7642127f25c9c2",
+   "allow": "native"
+  },
+  {
+   "key_id": "test-h-asr-native",
+   "public_key_hex": "d87c98f88a745c3ac3a7a312bec420dac377fbce09be365a05263daec8e80563",
+   "allow": "native"
+  },
+  {
+   "key_id": "test-h-asr-model",
+   "public_key_hex": "1ad3f8db4c185b3f49fe9b695de4b09bfec4cbabcfc3935819b10f2490d1d711",
+   "allow": "model"
+  }
+ ],
+ "asr_model_zip_sha256_run48327097364": {
+  "bb.asr.fa.shenava-rizeh-v1.5-1.5.0.zip": "193216658f347c4c446315454c89cdd7b09bf2f51000bd107df5f59b7b50624e",
+  "bb.asr.fa.shenava-rizeh-v1.6-1.6.0.zip": "410e79429c46456dd8a17b702e0580969e7509d930ab4433434bdaa40118d641",
+  "bb.asr.fa.tinyasr-en-fa-2026.12.5.zip": "7100e39835a830de6e9466a6566d9c4167162915e8b1aa3d2a1892676b4f8343"
+ }
+}

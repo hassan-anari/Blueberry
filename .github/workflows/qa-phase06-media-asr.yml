@@ -1,0 +1,380 @@
+name: qa-phase06-media-asr
+# PH06-GH-QA01 (QA-owned): Gate A - independent targeted acceptance of ASR H02 (module.asr 1.0.1, executable
+# 4a96d3b9a2e96faf3b5793d439344c38e92daa4b, test artifact 16311140382 of run 48352372352); Gate B - combined Media->ASR
+# acceptance with PR #53's UNMODIFIED harness (executable efc9c0a7) retargeted by QA-owned pins to the exact ASR 1.0.1
+# package. Nothing is rebuilt: bb_asr.dll, bb_media.dll and the runtime.ffmpeg-min archive are downloaded and verified.
+# Model weights are fetched from their pinned upstream revisions for this run only and never uploaded. No signing, no
+# release, no write permission, no activation.
+on:
+  workflow_dispatch:
+  pull_request:
+    types: [opened, synchronize, reopened]
+    branches: [phase06/media-asr-integration]
+    paths:
+      - "qa/phase06/media-asr/**"
+      - ".github/workflows/qa-phase06-media-asr.yml"
+
+concurrency:
+  group: qa-phase06-media-asr-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  actions: read
+
+env:
+  PYTHONIOENCODING: utf-8
+  ASR_RUN: "48352372352"
+  ASR_SHA: 4a96d3b9a2e96faf3b5793d439344c38e92daa4b
+  ASR_HEAD: d623737eef417a78dd4a0317c7c050beef0161eb
+  ASR_PREV_SHA: 5e617c89fdbe01d1513b459e30baa05d6e87235a
+  ASR_TEST_ARTIFACT: "16311140382"
+  ASR_TEST_ARTIFACT_SHA256: 220bf18cc88240faf6b2204a9339f3198df4d3682bcf9e62f4531b0696b506a1
+  ASR_DLL_SHA256: 45b72519dfb6d502dcf66ec93d510a28164d989dfb0a67e9354ddce51007d0c9
+  ASR_PKG_SHA256: 56482023a3b76c6283858ea7ae9f188a394c5c124ccdce0681a7493258327a1d
+  ASR_FIXTURES_ARTIFACT: "16309605737"
+  ASR_FIXTURES_SHA256: 4dd61b29f7aaa461f0f3664336a12db811a93be6ef1b6696ccf19c0db7f3d1c2
+  ASR_PREV_ARTIFACT: "16298196859"           # accepted 1.0.0 (negative control for F2 only)
+  ASR_PREV_ARTIFACT_SHA256: 398fda94d73e058b2e3408068f92d44cfd004af9917e6272195b6bbb0fb4021c
+  ASR_PREV_DLL_SHA256: a7b19d482d7a942f59b596c3b6cba42cb9623ead82dd16088dfdbdb2da06e58c
+  ASR_QA_SHA: 75ecc321ff8f9311a3eb0f59f37cc0cc47eeb184
+  ASR_VALIDATION_COPY: 5e7d199db31f825e344cfe225461a44893c5e238
+  FC_FIXTURE_SHA256: 261be095afc667e39e5b9cfb8d9bcdca431a721c267060929cfc2a7a5f706251
+  PR7_SHA: 03a02128c19406b810ed12cb3151c128bfa93f53
+  INT_SHA: efc9c0a75287c8e2e709e2301c72c6a90ed1e26f
+  INT_HEAD: a377b9604d1dd1a09011d56ac43b434bdefebace
+  INT_PREV_EVIDENCE: "16306003503"
+  INT_PREV_EVIDENCE_SHA256: 488d3ad09e2cc0ff7ce73b13701a77ccc14b05e2bdcac8fbc2cd79658eb44b76
+  MEDIA_RUN: "48328783730"
+  MEDIA_QA_SHA: 000e614a5cfdb188a3322bff369c37c99fe5738d
+  FFREF_URL: https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-12-03-12-48/ffmpeg-n8.1.4-win64-lgpl-shared-8.1.zip
+  FFREF_SHA256: 9b5b520180e6b356a4b8d56ec350fb48d6bb648caaedc5a156dfdbba8a0b5f1f
+  FFREF_DIRNAME: ffmpeg-n8.1.4-win64-lgpl-shared-8.1
+
+jobs:
+  gate-a:
+    name: Gate A - ASR H02 (F1 / F2 / F6 + preserved behaviour) on the exact 1.0.1 artifact
+    runs-on: windows-2025
+    timeout-minutes: 170
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+        with:
+          fetch-depth: 0
+      - name: Provenance (ASR head docs-only over 4a96d3b; validation copy QA sources = 75ecc32; QA branch QA paths only)
+        run: |
+          New-Item -ItemType Directory -Force ev | Out-Null
+          git fetch -q origin $env:ASR_HEAD $env:ASR_SHA $env:ASR_QA_SHA $env:ASR_VALIDATION_COPY $env:ASR_PREV_SHA $env:PR7_SHA
+          $h = (git rev-parse HEAD).Trim()
+          "qa_head=$h run=${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }} attempt=${{ github.run_attempt }}" | Tee-Object ev/provenance.txt
+          git merge-base --is-ancestor $env:ASR_SHA $env:ASR_HEAD; if ($LASTEXITCODE -ne 0) { throw "4a96d3b not an ancestor of the ASR head" }
+          $d = git diff --name-only $env:ASR_SHA $env:ASR_HEAD
+          "ASR ${env:ASR_SHA}..${env:ASR_HEAD}: $($d -join ', ')" | Tee-Object -Append ev/provenance.txt
+          if ($d | Where-Object { $_ -notmatch '^docs/development/phase06/agents/H-ASR/' }) { throw "non-docs change after the tested ASR executable" }
+          "ASR source delta ${env:ASR_PREV_SHA}..${env:ASR_SHA}:" | Tee-Object -Append ev/provenance.txt
+          git diff --stat $env:ASR_PREV_SHA $env:ASR_SHA | Tee-Object -Append ev/provenance.txt
+          git diff --exit-code --stat $env:ASR_QA_SHA $env:ASR_VALIDATION_COPY -- qa/phase06/asr/host qa/phase06/asr/tools qa/phase06/asr/pm
+          if ($LASTEXITCODE -ne 0) { throw "validation copy QA sources differ from 75ecc32" }
+          "PASS validation copy: qa/phase06/asr/{host,tools,pm} byte-identical to $env:ASR_QA_SHA" | Tee-Object -Append ev/provenance.txt
+          git diff $env:ASR_QA_SHA $env:ASR_VALIDATION_COPY -- .github/workflows/qa-phase06-asr.yml | Out-File ev/validation_copy_workflow.diff
+          $q = git diff --name-only $env:INT_HEAD $h | Where-Object { $_ -notmatch '^qa/phase06/media-asr/' -and $_ -ne '.github/workflows/qa-phase06-media-asr.yml' }
+          if ($q) { throw "QA branch changes non-QA paths: $q" }
+          git diff --exit-code --stat $env:ASR_SHA $h -- contracts include
+          if ($LASTEXITCODE -ne 0) { throw "frozen contracts/include differ from the ASR revision" }
+          "PASS QA branch touches only QA paths; contracts/include identical to $env:ASR_SHA" | Tee-Object -Append ev/provenance.txt
+      - name: Exact ASR 1.0.1 test artifact, fixtures and the accepted 1.0.0 artifact (negative control) - digests
+        run: |
+          function Get-Art($id, $want, $dest, $run) {
+            $m = gh api repos/${{ github.repository }}/actions/artifacts/$id | ConvertFrom-Json
+            curl.exe -sSfL -H "Authorization: Bearer $env:GH_TOKEN" -H "Accept: application/vnd.github+json" -o "$dest.zip" "https://api.github.com/repos/${{ github.repository }}/actions/artifacts/$id/zip"
+            $z = (Get-FileHash "$dest.zip" -Algorithm SHA256).Hash.ToLower()
+            "artifact $id $($m.name) run $($m.workflow_run.id) head $($m.workflow_run.head_sha) digest $($m.digest) local $z" | Tee-Object -Append ev/artifact_verification.txt
+            if ($z -ne $want -or $m.digest -ne "sha256:$want") { throw "artifact $id digest mismatch" }
+            if ($run -and $m.workflow_run.id -ne [int64]$run) { throw "artifact $id not from run $run" }
+            Expand-Archive "$dest.zip" $dest
+          }
+          Get-Art $env:ASR_TEST_ARTIFACT $env:ASR_TEST_ARTIFACT_SHA256 art $env:ASR_RUN
+          Get-Art $env:ASR_FIXTURES_ARTIFACT $env:ASR_FIXTURES_SHA256 fx $env:ASR_RUN
+          Get-Art $env:ASR_PREV_ARTIFACT $env:ASR_PREV_ARTIFACT_SHA256 artprev $null
+          $run = gh api repos/${{ github.repository }}/actions/runs/$env:ASR_RUN | ConvertFrom-Json
+          "run $($run.id) $($run.name) $($run.conclusion) head $($run.head_sha)" | Tee-Object -Append ev/artifact_verification.txt
+          if ($run.head_sha -ne $env:ASR_SHA -or $run.conclusion -ne 'success') { throw "ASR run provenance" }
+          $d = (Get-FileHash art/bb_asr.dll -Algorithm SHA256).Hash.ToLower()
+          $p = (Get-FileHash art/module.asr/module.asr-1.0.1.zip -Algorithm SHA256).Hash.ToLower()
+          $o = (Get-FileHash artprev/bb_asr.dll -Algorithm SHA256).Hash.ToLower()
+          "bb_asr.dll $d; module.asr-1.0.1.zip $p; previous bb_asr.dll $o" | Tee-Object -Append ev/artifact_verification.txt
+          if ($d -ne $env:ASR_DLL_SHA256 -or $p -ne $env:ASR_PKG_SHA256 -or $o -ne $env:ASR_PREV_DLL_SHA256) { throw "identity mismatch" }
+          Expand-Archive art/module.asr/module.asr-1.0.1.zip modzip
+          if ((Get-FileHash modzip/bb_asr.dll -Algorithm SHA256).Hash.ToLower() -ne $env:ASR_DLL_SHA256) { throw "package DLL != reviewed DLL" }
+          Get-ChildItem -Recurse -File art | ForEach-Object { "{0}  {1}  {2}" -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower(), $_.Length, $_.Name } | Tee-Object -Append ev/artifact_verification.txt
+          if (Get-ChildItem -Recurse art, artprev, fx -Include *.tzf,*.tzf.gz,*.onnx,*.onnx.gz) { throw "model weight inside an artifact" }
+          "PASS identities; no model weights in the artifacts" | Tee-Object -Append ev/artifact_verification.txt
+      - name: ASR tooling at the tested revision (read-only) + original QA sources at 75ecc32 (version literal 1.0.0 -> 1.0.1 only)
+        run: |
+          git archive --format=zip -o asrsrc.zip $env:ASR_SHA engines/asr
+          Expand-Archive asrsrc.zip asrsrc
+          New-Item -ItemType Directory -Force qa0 | Out-Null
+          git archive --format=zip -o qa0.zip $env:ASR_QA_SHA qa/phase06/asr/host qa/phase06/asr/tools
+          Expand-Archive qa0.zip qa0
+          $f = "qa0/qa/phase06/asr/host/qa_asr_host.c"
+          (Get-Content -Raw $f).Replace('!strcmp(d->version, "1.0.0")', '!strcmp(d->version, "1.0.1")') | Set-Content -NoNewline -Encoding utf8NoBOM $f
+          git show "${env:ASR_QA_SHA}:qa/phase06/asr/host/qa_asr_host.c" | Out-File -Encoding utf8NoBOM qa_asr_host.orig.c
+          git diff --no-index --stat qa_asr_host.orig.c $f | Tee-Object ev/qa0_adaptation.txt
+          git show "${env:PR7_SHA}:spikes/persian_asr/packs/catalog.json" > pr7_catalog.json
+          $global:LASTEXITCODE = 0
+      - name: MSVC environment
+        run: |
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          cmd /c "`"$vs\VC\Auxiliary\Build\vcvars64.bat`" >nul && set" | ForEach-Object { if ($_ -match '^([^=]+)=(.*)$') { "$($matches[1])=$($matches[2])" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8 } }
+      - name: Build hosts (MSVC C11 /W4; frozen headers)
+        run: |
+          New-Item -ItemType Directory -Force bin | Out-Null
+          cl /nologo /std:c11 /O2 /W4 /wd4100 /wd4996 /Iinclude /Icontracts/v1/native qa0/qa/phase06/asr/host/qa_asr_host.c /Fe:bin/qa_asr_host.exe /Fo:bin/ psapi.lib 2>&1 | Tee-Object ev/host_build.txt
+          if ($LASTEXITCODE -ne 0) { throw "original QA host build failed" }
+          cl /nologo /std:c11 /O2 /W4 /wd4100 /wd4996 /Iinclude /Icontracts/v1/native qa/phase06/media-asr/asr/qa_h02_host.c /Fe:bin/qa_h02_host.exe /Fo:bin/ 2>&1 | Tee-Object -Append ev/host_build.txt
+          if ($LASTEXITCODE -ne 0) { throw "H02 host build failed" }
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065   # v5.6.0
+        with:
+          python-version: "3.12"
+      - name: Python tooling
+        run: python -m pip install -q jsonschema==4.25.1 referencing==0.36.2
+      - name: tinyasr 70dc778 LICENSE for the packaging tool (sparse fetch, author script)
+        shell: bash
+        env:
+          MSYS_NO_PATHCONV: "1"
+        run: bash asrsrc/engines/asr/scripts/fetch_tinyasr.sh
+      - name: Model files (pinned upstream revisions) + test store around the REVIEWED 1.0.1 DLL
+        run: |
+          python asrsrc/engines/asr/packaging/make_packages.py fetch --cache mcache 2>&1 | Tee-Object ev/models_fetch.txt
+          if ($LASTEXITCODE -ne 0) { throw "model fetch failed" }
+          python asrsrc/engines/asr/packaging/make_packages.py build --cache mcache --module art/bb_asr.dll --out dist `
+            --source-sha $env:ASR_SHA --run-url "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" --test-store 2>&1 | Tee-Object ev/packaging.txt
+          if ($LASTEXITCODE -ne 0) { throw "packaging failed" }
+          $a = (Get-FileHash dist/packages/module.asr/module.asr-1.0.1.zip -Algorithm SHA256).Hash.ToLower()
+          "module.asr-1.0.1.zip rebuilt from the reviewed DLL $a vs pinned $env:ASR_PKG_SHA256 (reproducible: $($a -eq $env:ASR_PKG_SHA256))" | Tee-Object -Append ev/packaging.txt
+          Get-ChildItem dist/packages -Recurse -Filter *.zip | ForEach-Object { "{0}  {1}" -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower(), $_.Name } | Tee-Object -Append ev/packaging.txt
+          python qa0/qa/phase06/asr/tools/make_clips.py fx clips.tsv | Tee-Object ev/clips.txt
+      - name: "A4 preserved behaviour: original QA suite (75ecc32, unmodified logic) on the 1.0.1 DLL"
+        run: |
+          bin/qa_asr_host.exe suite --module (Resolve-Path art/bb_asr.dll) --packages (Resolve-Path dist/store) --clips clips.tsv --out qasuite --long-min 60 --quick 0 2>&1 | Tee-Object ev/suite.txt
+          "suite_exit=$LASTEXITCODE" | Tee-Object -Append ev/suite.txt
+          python qa0/qa/phase06/asr/tools/qa_check.py --suite qasuite --contracts contracts/v1 --manifest asrsrc/engines/asr/packaging/engine_manifest.json --lock asrsrc/engines/asr/packaging/models.lock.json --report ev/qa_check.json 2>&1 | Tee-Object ev/qa_check.txt
+          "check_exit=$LASTEXITCODE" | Tee-Object -Append ev/qa_check.txt
+          $clip = (Get-Content clips.tsv -TotalCount 1).Split("`t")[1]
+          python qa0/qa/phase06/asr/tools/qa_pkg.py --host bin/qa_asr_host.exe --module (Resolve-Path art/bb_asr.dll) --store dist/store --wav $clip --lock asrsrc/engines/asr/packaging/models.lock.json --pr7-catalog pr7_catalog.json --mcache mcache --work pkgwork --report ev/qa_pkg.json 2>&1 | Tee-Object ev/qa_pkg.txt
+          "pkg_exit=$LASTEXITCODE" | Tee-Object -Append ev/qa_pkg.txt
+          $global:LASTEXITCODE = 0
+      - name: "A1 F1 time bounds (QA H02 host)"
+        run: |
+          $clip = (Get-Content clips.tsv -TotalCount 1).Split("`t")[1]
+          bin/qa_h02_host.exe f1 --module (Resolve-Path art/bb_asr.dll) --packages (Resolve-Path dist/store) --wav $clip --out h02f1 2>&1 | Tee-Object ev/f1_host.txt
+          python qa/phase06/media-asr/asr/qa_h02_check.py --dir h02f1 --contracts contracts/v1 --what f1 --report ev/f1.json 2>&1 | Tee-Object ev/f1.txt
+          "f1_exit=$LASTEXITCODE" | Tee-Object -Append ev/f1.txt
+          $global:LASTEXITCODE = 0
+      - name: "A2 F2 equal-size valid replacement raced against loads: 1.0.1 and the accepted 1.0.0 (negative control)"
+        run: |
+          $t = (Resolve-Path dist/store/bb.asr.fa.shenava-rizeh-v1.5/1.5.0/payload/shenava-rizeh-v1.5.tzf).Path
+          $alt = (Resolve-Path dist/store/bb.asr.fa.shenava-rizeh-v1.6/1.6.0/payload/shenava-rizeh-v1.6.tzf).Path
+          $h0 = (Get-FileHash $t -Algorithm SHA256).Hash; $a0 = (Get-FileHash $alt -Algorithm SHA256).Hash
+          Get-Content clips.tsv -TotalCount 20 | Set-Content f2clips.tsv
+          bin/qa_h02_host.exe f2 --module (Resolve-Path art/bb_asr.dll) --packages (Resolve-Path dist/store) --list f2clips.tsv --target $t --alt $alt --iters 60 --out h02f2 2>&1 | Tee-Object ev/f2_host.txt
+          bin/qa_h02_host.exe f2 --module (Resolve-Path artprev/bb_asr.dll) --packages (Resolve-Path dist/store) --list f2clips.tsv --target $t --alt $alt --iters 60 --out h02f2neg 2>&1 | Tee-Object ev/f2neg_host.txt
+          $h1 = (Get-FileHash $t -Algorithm SHA256).Hash; $a1 = (Get-FileHash $alt -Algorithm SHA256).Hash
+          "store restored: signed $($h0 -eq $h1), alternative untouched $($a0 -eq $a1)" | Tee-Object ev/f2.txt
+          if ($h0 -ne $h1 -or $a0 -ne $a1) { throw "store not restored" }
+          python qa/phase06/media-asr/asr/qa_h02_check.py --dir h02f2 --contracts contracts/v1 --what f2 --report ev/f2.json 2>&1 | Tee-Object -Append ev/f2.txt
+          "f2_exit=$LASTEXITCODE" | Tee-Object -Append ev/f2.txt
+          python qa/phase06/media-asr/asr/qa_h02_check.py --dir h02f2neg --contracts contracts/v1 --what f2 --negative --report ev/f2neg.json 2>&1 | Tee-Object -Append ev/f2.txt
+          $global:LASTEXITCODE = 0
+      - name: "A3 F6 forced cuts: author fixture generator (4a96d3b, read-only) + QA host and QA analysis"
+        run: |
+          python asrsrc/engines/asr/tests/forced_cut/make_fixture.py --fixtures fx --out fcfx 2>&1 | Tee-Object ev/fc_fixture.txt
+          $s = (Get-FileHash fcfx/fc_continuous.wav -Algorithm SHA256).Hash.ToLower()
+          "fc_continuous.wav sha256 $s (author run: $env:FC_FIXTURE_SHA256, identical: $($s -eq $env:FC_FIXTURE_SHA256))" | Tee-Object -Append ev/fc_fixture.txt
+          Copy-Item fcfx/fc_fixture.json ev/
+          bin/qa_h02_host.exe fc --module (Resolve-Path art/bb_asr.dll) --packages (Resolve-Path dist/store) --wav fcfx/fc_continuous.wav --out h02fc 2>&1 | Tee-Object ev/fc_host.txt
+          python qa/phase06/media-asr/asr/qa_h02_check.py --dir h02fc --contracts contracts/v1 --what fc --report ev/fc.json 2>&1 | Tee-Object ev/fc.txt
+          "fc_exit=$LASTEXITCODE" | Tee-Object -Append ev/fc.txt
+          if ($s -ne $env:FC_FIXTURE_SHA256) { "fixture_mismatch" | Tee-Object -Append ev/fc.txt }
+          $global:LASTEXITCODE = 0
+      - name: Collect evidence (no weights)
+        if: always()
+        run: |
+          foreach ($d in 'h02f1', 'h02f2', 'h02f2neg', 'h02fc') { if (Test-Path $d) { Copy-Item "$d/cases.jsonl" "ev/$d.cases.jsonl"; if (Test-Path "$d/out") { Compress-Archive -Path "$d/out/*" -DestinationPath "ev/$d.out.zip" -Force } } }
+          if (Test-Path qasuite/out) { Copy-Item qasuite/results.jsonl ev/suite_results.jsonl; Compress-Archive -Path qasuite/out/* -DestinationPath ev/suite_outputs.zip -Force }
+          if (Get-ChildItem -Recurse ev -Include *.tzf,*.tzf.gz,*.onnx,*.onnx.gz) { throw "weight in evidence" }
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with:
+          name: qa-phase06-media-asr-gate-a
+          path: ev
+          retention-days: 30
+      - name: Gate A
+        run: |
+          $f = @()
+          foreach ($p in @(@('suite.txt', 'suite_exit=0'), @('qa_check.txt', 'check_exit=0'), @('qa_pkg.txt', 'pkg_exit=0'), @('f1.txt', 'f1_exit=0'), @('f2.txt', 'f2_exit=0'), @('fc.txt', 'fc_exit=0'))) {
+            if (-not (Select-String -Path "ev/$($p[0])" -Pattern $p[1] -Quiet)) { $f += $p[0] }
+          }
+          if ($f) { throw "Gate A failing parts: $($f -join ', ')" }
+
+  gate-b:
+    name: Gate B - combined Media -> adapter -> ASR 1.0.1 (PR #53 harness at efc9c0a, QA pins)
+    needs: gate-a
+    runs-on: windows-2025
+    timeout-minutes: 150
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+        with:
+          fetch-depth: 0
+      - name: Integration sources = tested executable efc9c0a (unmodified); QA pins differ only in the ASR entries
+        run: |
+          New-Item -ItemType Directory -Force ev | Out-Null
+          git fetch -q origin $env:INT_SHA $env:ASR_SHA $env:MEDIA_QA_SHA
+          git diff --exit-code --stat $env:INT_SHA HEAD -- integrations .github/workflows/phase06-media-asr.yml
+          if ($LASTEXITCODE -ne 0) { throw "integration sources differ from $env:INT_SHA" }
+          "PASS integrations/** and phase06-media-asr.yml identical to $env:INT_SHA" | Tee-Object ev/provenance.txt
+          python -c "import json,sys; a=json.load(open('integrations/media_asr/tests/pins.json')); b=json.load(open('qa/phase06/media-asr/combined/pins_asr101.json')); print('pin delta:'); [print(' ', k) for k in sorted(set(json.dumps(x,sort_keys=True) for x in a['packages'])^set(json.dumps(x,sort_keys=True) for x in b['packages']))]; print('media/runtime pins identical:', [p for p in a['packages'] if p['id']!='module.asr']==[p for p in b['packages'] if p['id']!='module.asr']); print('model archive pins identical:', a['asr_model_zip_sha256_run48327097364']==b['asr_model_zip_sha256_run48327097364']); print('test keys identical:', a['test_keys']==b['test_keys'])" | Tee-Object -Append ev/provenance.txt
+      - name: Pinned Media packages (run 48328783730, unchanged)
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
+        with:
+          name: G-MEDIA-packages-win64
+          path: art/media
+          run-id: ${{ env.MEDIA_RUN }}
+          github-token: ${{ github.token }}
+      - name: Exact ASR 1.0.1 artifact, fixtures and the accepted ASR 1.0.0 integration evidence - digests
+        run: |
+          function Get-Art($id, $want, $dest) {
+            curl.exe -sSfL -H "Authorization: Bearer $env:GH_TOKEN" -H "Accept: application/vnd.github+json" -o "$dest.zip" "https://api.github.com/repos/${{ github.repository }}/actions/artifacts/$id/zip"
+            $z = (Get-FileHash "$dest.zip" -Algorithm SHA256).Hash.ToLower()
+            "artifact $id sha256 $z" | Tee-Object -Append ev/artifact_verification.txt
+            if ($z -ne $want) { throw "artifact $id digest mismatch" }
+            Expand-Archive "$dest.zip" $dest
+          }
+          Get-Art $env:ASR_TEST_ARTIFACT $env:ASR_TEST_ARTIFACT_SHA256 art/asr
+          Get-Art $env:ASR_FIXTURES_ARTIFACT $env:ASR_FIXTURES_SHA256 asrfx
+          Get-Art $env:INT_PREV_EVIDENCE $env:INT_PREV_EVIDENCE_SHA256 prev
+          $m = gh api repos/${{ github.repository }}/actions/artifacts/16297403212 | ConvertFrom-Json
+          "media artifact 16297403212 digest $($m.digest) run $($m.workflow_run.id) head $($m.workflow_run.head_sha)" | Tee-Object -Append ev/artifact_verification.txt
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065   # v5.6.0
+        with:
+          python-version: "3.12"
+      - name: Test tooling (pinned, never shipped)
+        run: python -m pip install -q jsonschema==4.26.0 referencing==0.37.0 cryptography==51.0.1
+      - name: Verify pinned engine packages (PR #53 verifier, unmodified) with the QA ASR 1.0.1 pins; lay out the store
+        run: |
+          python integrations/media_asr/tests/verify_inputs.py --pins qa/phase06/media-asr/combined/pins_asr101.json --media-art art/media `
+            --asr-art art/asr --store C:\gh\pkg --evidence ev\inputs 2>&1 | Tee-Object ev\verify_inputs.txt
+          if ($LASTEXITCODE -ne 0) { throw "pinned input verification failed" }
+      - name: ASR packaging tooling at 4a96d3b (read-only) + Media QA fixture generator at 000e614a (unmodified)
+        run: |
+          git archive --format=zip -o C:\asrpkg.zip $env:ASR_SHA engines/asr/packaging
+          Expand-Archive C:\asrpkg.zip -DestinationPath C:\asrsrc
+          git show "${env:MEDIA_QA_SHA}:qa/phase06/media/tools/qa_fixtures.py" | Out-File -Encoding utf8NoBOM C:\qa_fixtures.py
+          (Get-FileHash C:\qa_fixtures.py -Algorithm SHA256).Hash | Tee-Object ev\qa_fixtures_py_sha256.txt
+      - name: Model packages (unmodified ASR make_packages.py at 4a96d3b), identity vs the accepted archives
+        run: |
+          New-Item -ItemType Directory -Force C:\asrsrc\engines\asr\_deps\tinyasr | Out-Null
+          Invoke-WebRequest -Uri https://raw.githubusercontent.com/dkaraush/tinyasr/70dc7786290e6481693242ab9f296b6e446576e1/LICENSE -OutFile C:\asrsrc\engines\asr\_deps\tinyasr\LICENSE -UseBasicParsing
+          python C:\asrsrc\engines\asr\packaging\make_packages.py fetch --cache mcache 2>&1 | Tee-Object ev\models_fetch.txt
+          if ($LASTEXITCODE -ne 0) { throw "model fetch failed" }
+          python C:\asrsrc\engines\asr\packaging\make_packages.py build --cache mcache --module C:\gh\pkg\store\module.asr\1.0.1\payload\bb_asr.dll --out C:\mdist `
+            --source-sha $env:ASR_SHA --run-url "${{ github.server_url }}/${{ github.repository }}/actions/runs/$env:ASR_RUN" 2>&1 | Tee-Object ev\models_build.txt
+          if ($LASTEXITCODE -ne 0) { throw "model packaging failed" }
+          python integrations/media_asr/tests/verify_inputs.py --pins qa/phase06/media-asr/combined/pins_asr101.json --media-art art/media `
+            --asr-art art/asr --store C:\gh\pkg --evidence ev\inputs --models-dist C:\mdist 2>&1 | Tee-Object ev\verify_inputs_models.txt
+          if ($LASTEXITCODE -ne 0) { throw "model package verification failed" }
+          $id = Select-String -Path ev\verify_inputs_models.txt -Pattern "identical_to_ASR_run=True"
+          "model archives identical to the accepted archives: $($id.Count)/3" | Tee-Object -Append ev\verify_inputs_models.txt
+          if ($id.Count -ne 3) { throw "model packages are not the accepted archives" }
+          Get-ChildItem -Recurse C:\gh\pkg\store -Directory -Depth 1 | ForEach-Object { $_.FullName } | Tee-Object ev\store_layout.txt
+      - name: Reference FFmpeg (test-only fixture generator, SHA-256 pinned)
+        run: |
+          Invoke-WebRequest -Uri $env:FFREF_URL -OutFile ffref.zip -UseBasicParsing
+          $h = (Get-FileHash ffref.zip -Algorithm SHA256).Hash.ToLower()
+          if ($h -ne $env:FFREF_SHA256) { throw "reference FFmpeg checksum mismatch: $h" }
+          Expand-Archive ffref.zip -DestinationPath C:\ffref
+      - name: Fixtures (GH generator at efc9c0a + Media QA03 generator, unmodified); identity vs the accepted integration run
+        run: |
+          $ff = "C:\ffref\$env:FFREF_DIRNAME\bin\ffmpeg.exe"
+          python integrations/media_asr/tests/gen_fixtures.py $ff asrfx C:\ghfx 2>&1 | Tee-Object ev\gen_fixtures.txt
+          if ($LASTEXITCODE -ne 0) { throw "GH fixture generation failed" }
+          python C:\qa_fixtures.py $ff C:\qafx 2>&1 | Select-Object -Last 5 | Tee-Object ev\qa_fixtures.txt
+          Copy-Item C:\ghfx\fixtures.json ev\
+          Get-ChildItem C:\ghfx, C:\qafx -File | ForEach-Object { "{0}  {1}  {2}" -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower(), $_.Length, $_.Name } | Sort-Object { $_.Split('  ')[-1] } | Out-File ev\fixture_sha256.txt
+          $a = Get-Content prev\fixture_sha256.txt | Sort-Object; $b = Get-Content ev\fixture_sha256.txt | Sort-Object
+          $d = Compare-Object $a $b
+          "fixtures identical to the accepted integration run 48349148746: $(-not $d) ($($a.Count) vs $($b.Count) files)" | Tee-Object ev\fixture_identity.txt
+          $d | Out-String | Tee-Object -Append ev\fixture_identity.txt
+      - name: Build adapter unit tests + engineering host (MSVC, C11, /W4 /WX) - unmodified sources
+        run: |
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath
+          New-Item -ItemType Directory -Force C:\ghb | Out-Null
+          $i = "/Iintegrations\media_asr\include /Iintegrations\media_asr\host /Icontracts\v1\native /Iinclude"
+          $f = "/nologo /O2 /W4 /WX /std:c11 /utf-8 /D_CRT_SECURE_NO_WARNINGS"
+          cmd /c "`"$vs\VC\Auxiliary\Build\vcvars64.bat`" >nul && cl $f $i integrations\media_asr\src\bb_media_pcm.c integrations\media_asr\tests\unit\mpcm_unit.c /Fo:C:\ghb\ /Fe:C:\ghb\mpcm_unit.exe && cl $f $i integrations\media_asr\host\gh_e2e.c integrations\media_asr\host\gh_plat.c integrations\media_asr\src\bb_media_pcm.c /Fo:C:\ghb\ /Fe:C:\ghb\gh_e2e.exe psapi.lib && cl 2>&1 | findstr /i version" | Tee-Object ev\build.txt
+          if (-not (Test-Path C:\ghb\gh_e2e.exe) -or -not (Test-Path C:\ghb\mpcm_unit.exe)) { throw "build failed" }
+      - name: Adapter unit tests (Windows)
+        run: |
+          C:\ghb\mpcm_unit.exe | Tee-Object ev\unit_windows.txt
+          if ($LASTEXITCODE -ne 0) { throw "unit tests failed" }
+      - name: GH01 end-to-end suite (unmodified run_e2e.py) on module.asr 1.0.1
+        run: |
+          $s = "C:\gh\pkg\store"
+          python integrations/media_asr/tests/run_e2e.py --host C:\ghb\gh_e2e.exe --media "$s\module.media\1.0.2\payload\bb_media.dll" `
+            --runtime "$s\runtime.ffmpeg-min\8.1.4-bb.3\payload\bin" --asr "$s\module.asr\1.0.1\payload\bb_asr.dll" --packages C:\gh\pkg `
+            --fx C:\ghfx --qafx C:\qafx --out C:\e2e 2>&1 | Tee-Object ev\e2e_stdout.txt
+          "e2e_exit=$LASTEXITCODE" | Tee-Object -Append ev\e2e_stdout.txt
+          Copy-Item C:\e2e\results.json, C:\e2e\results.md ev\ -ErrorAction SilentlyContinue
+          New-Item -ItemType Directory -Force ev\runs | Out-Null
+          Copy-Item C:\e2e\runs\* ev\runs\
+          $global:LASTEXITCODE = 0
+      - name: QA focused checks (near-limit through the combined path, identity vs the ASR 1.0.0 integration run)
+        run: |
+          $s = "C:\gh\pkg\store"
+          python qa/phase06/media-asr/combined/qa_gb_focus.py --host C:\ghb\gh_e2e.exe --media "$s\module.media\1.0.2\payload\bb_media.dll" `
+            --runtime "$s\runtime.ffmpeg-min\8.1.4-bb.3\payload\bin" --asr "$s\module.asr\1.0.1\payload\bb_asr.dll" --packages C:\gh\pkg `
+            --ffmpeg "C:\ffref\$env:FFREF_DIRNAME\bin\ffmpeg.exe" --fx C:\ghfx --e2e C:\e2e --prev prev\runs --contracts contracts/v1 --out C:\focus 2>&1 | Tee-Object ev\focus.txt
+          "focus_exit=$LASTEXITCODE" | Tee-Object -Append ev\focus.txt
+          New-Item -ItemType Directory -Force ev\focus | Out-Null
+          Copy-Item C:\focus\*.json ev\focus\
+          $global:LASTEXITCODE = 0
+      - name: Offline end-to-end job (gh_e2e firewalled outbound)
+        run: |
+          $exe = "C:\ghb\gh_e2e.exe"; $s = "C:\gh\pkg\store"
+          New-NetFirewallRule -DisplayName "qa-gh-offline" -Direction Outbound -Program $exe -Action Block | Out-Null
+          & $exe transcribe --media "$s\module.media\1.0.2\payload\bb_media.dll" --runtime "$s\runtime.ffmpeg-min\8.1.4-bb.3\payload\bin" `
+            --asr "$s\module.asr\1.0.1\payload\bb_asr.dll" --packages C:\gh\pkg --model bb.asr.fa.shenava-rizeh-v1.5 --file C:\ghfx\sp_aac.mp4 --out C:\offline.json
+          Remove-NetFirewallRule -DisplayName "qa-gh-offline"
+          $r = Get-Content -Raw C:\offline.json | ConvertFrom-Json
+          $j = $r.cycles[0].job
+          "offline: exit $LASTEXITCODE rc_transcribe $($j.rc_transcribe) words $($j.result.output.words.Count)" | Tee-Object ev\offline.txt
+          $global:LASTEXITCODE = 0
+      - name: No model weights in the evidence
+        if: always()
+        run: |
+          $w = Get-ChildItem -Recurse ev -Include *.tzf, *.onnx, *.gz, *.bin -ErrorAction SilentlyContinue
+          if ($w) { $w | ForEach-Object { $_.FullName }; throw "model weights must never be uploaded" }
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with:
+          name: qa-phase06-media-asr-gate-b
+          path: ev
+          retention-days: 30
+      - name: Gate B
+        run: |
+          $f = @()
+          if (-not (Select-String -Path ev/e2e_stdout.txt -Pattern "e2e_exit=0" -Quiet)) { $f += "e2e" }
+          if (-not (Select-String -Path ev/focus.txt -Pattern "focus_exit=0" -Quiet)) { $f += "focus" }
+          if (-not (Select-String -Path ev/offline.txt -Pattern "rc_transcribe 0 " -Quiet)) { $f += "offline" }
+          if ($f) { throw "Gate B failing parts: $($f -join ', ')" }

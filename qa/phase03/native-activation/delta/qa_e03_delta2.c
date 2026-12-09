@@ -49,6 +49,9 @@
 #ifndef QA_HAVE_A04
 #define QA_HAVE_A04 1   /* 0: negative-control build (3e276f2): no init lock in the product */
 #endif
+#if !QA_HAVE_A04 && defined(__GNUC__)
+#pragma GCC diagnostic ignored "-Wunused-function"
+#endif
 static char g_base[700];
 static int g_reps = 8;
 

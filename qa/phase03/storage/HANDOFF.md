@@ -17,9 +17,17 @@
 
 ## Progress
 - [x] CP-01 (2026-12-09): branch + Draft PR created; author CI verified (see report §1).
-- [ ] Source review m0005/m0006, sync, outbox, conflicts, purge, approvals.
-- [ ] Independent tests (`qa/phase03/storage/`), Linux pre-run, Windows run.
-- [ ] Report `qa/phase03/storage/PH03_STORAGE_REVIEW.md` → FINAL-QA-VERDICT.
+- [x] CP-02/03: Phase 02 fixture written by baseline 001b541 (`fixtures/gen_phase02_db.c`); independent suite
+      `qa_ph03_storage.c` (75 cases), hooked via 4 lines in `tests/acceptance/CMakeLists.txt` (E-QA owned).
+- [x] Windows: run 48249325885 (07d9506) failed to BUILD the QA test in debug-asserts (E-QA -Wformat-truncation bug, fixed
+      in e1dff7d). Run **48250589885** (e1dff7d): release 103/103, debug-asserts 103/103, stubs 53/53 (9 skips);
+      qa_ph03_storage 75/0 in release and debug-asserts.
+- [x] Report `qa/phase03/storage/PH03_STORAGE_REVIEW.md`: **FINAL-QA-VERDICT GO** for PR #34 at aa6727f (exe d43e07c);
+      material defects none; S-1..S-5 dispositions in §5; integration obligations in §7.
+
+## State
+Stopped at FINAL-QA-VERDICT. Implementation branch untouched (`git diff d43e07c e1dff7d -- src include CMakeLists.txt
+cmake tools .github contracts tests/storage` empty). QA Draft PR #43 is a checkpoint, not for merge.
 
 ## Next action
-Source review and independent test authoring.
+None unless the owner asks, or the storage implementation changes after d43e07c (then rerun qa_ph03_storage on Windows).

@@ -266,7 +266,7 @@ static void mig_cases(void) {
         static const int want[] = {4, 5, 5};
         int i;
         for (i = 0; i < 3; i++) {
-            char id[16];
+            char id[32];
             int code;
             env w;
             char *d2[NDUMP] = {0};

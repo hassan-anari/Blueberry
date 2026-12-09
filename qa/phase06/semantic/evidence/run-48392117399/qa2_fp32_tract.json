@@ -1,0 +1,19 @@
+{
+ "label": "QA2 reviewed bbsem.exe Tract FP32 vs independent windowed FP32 (QA cases)",
+ "tolerance": 0.0001,
+ "cases": 149,
+ "words": 2817,
+ "max_abs_diff": 5e-06,
+ "worst": "qa-norm-001[2]",
+ "over_tol": [],
+ "null_mismatch": [],
+ "missing": [],
+ "strict_top1_changes": [],
+ "tokenizer_mismatch_cases": {
+  "cases": 21,
+  "max_abs_diff": 0.8451960000000001,
+  "null_mismatch": 2,
+  "strict_top1_changes": 3
+ },
+ "result": "PASS"
+}

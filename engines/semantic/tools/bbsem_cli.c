@@ -1,0 +1,283 @@
+/* bbsem — engineering/test CLI for the component-private semantic interface (PH06-J01). Not a product executable.
+ *
+ *   bbsem info
+ *   bbsem analyze TRANSCRIPT.json [--provider rules|model|auto] [--model DIR --plugin DLL --threads N]
+ *                 [--transcript-sha256 HEX] [--host-revision REV] [--overrides OV.json] [--generation G] [--timing] [--out OUT.json]
+ *   bbsem tokenize VOCAB EVAL.jsonl OUT.jsonl [--max-len 64]            PR #8 parity format (input_ids, word_ids)
+ *   bbsem eval EVAL.jsonl OUT.jsonl [--provider rules|model] [--model DIR --plugin DLL --threads N]
+ *                 PR #8 sem-eval format per example: id, words, scores (5 dp), tags; rules also writes pr8_base
+ *   bbsem bench --model DIR --plugin DLL [--threads N] [--runs N] OUT.json
+ *                 PR #8 sem-bench inputs (8-word caption, 220-word text), cold/first/warm p50/p95, memory, unload
+ *   bbsem cycles --model DIR --plugin DLL [--threads N] [--cycles N] OUT.json   repeated load/analyse/unload memory
+ *
+ * Words for eval/tokenize are text.split() exactly as the PR #8 tools and upstream model card. */
+#include "bbsem.h"
+#include "../src/bbsem_plat.h"
+#include "cJSON.h"
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+double bbsem_rules_base_score(uint32_t t, int key_len);
+double bbsem_ctx_model_verify_ms(bbsem_ctx *c);
+double bbsem_ctx_model_runtime_ms(bbsem_ctx *c);
+
+static char *xstrdup(const char *s) { size_t n = strlen(s); char *d = (char *)malloc(n + 1); if (d) memcpy(d, s, n + 1); return d; }
+static const char *opt(int argc, char **argv, const char *k, const char *d) {
+    int i; for (i = 1; i + 1 < argc; i++) if (!strcmp(argv[i], k)) return argv[i + 1];
+    return d;
+}
+static int flag(int argc, char **argv, const char *k) { int i; for (i = 1; i < argc; i++) if (!strcmp(argv[i], k)) return 1; return 0; }
+static void die(const char *what, const bbsem_err *e) {
+    fprintf(stderr, "bbsem: %s: %s (%s)\n", what, e ? e->msg : "", e ? bbsem_status_name(e->code) : "");
+    exit(e && e->code ? 10 + e->code : 1);
+}
+static bbsem_provider_kind kind(const char *s) { return !strcmp(s, "model") ? BBSEM_PROVIDER_MODEL : !strcmp(s, "auto") ? BBSEM_PROVIDER_AUTO : BBSEM_PROVIDER_RULES; }
+
+static bbsem_ctx *ctx_with_model(int argc, char **argv, int need) {
+    bbsem_ctx_config cc; bbsem_ctx *c; bbsem_err e; bbsem_model_spec sp;
+    memset(&cc, 0, sizeof cc); memset(&e, 0, sizeof e);
+    cc.max_concurrent = 4;
+    c = bbsem_ctx_create(&cc);
+    if (!c) { fprintf(stderr, "bbsem: context\n"); exit(1); }
+    sp.model_dir = opt(argc, argv, "--model", NULL); sp.plugin_path = opt(argc, argv, "--plugin", NULL);
+    sp.threads = atoi(opt(argc, argv, "--threads", "4"));
+    if (sp.model_dir || need) {
+        if (bbsem_ctx_load_model(c, &sp, NULL, &e)) {
+            if (need) die("model load", &e);
+            fprintf(stderr, "bbsem: model not loaded: %s (%s); Rules remains available\n", e.msg, bbsem_status_name(e.code));
+        }
+    }
+    return c;
+}
+
+static int split_words(char *buf, const char **w, int cap) {
+    int nw = 0; char *p = buf;
+    while (*p && nw < cap) { while (*p == ' ') *p++ = 0; if (!*p) break; w[nw++] = p; while (*p && *p != ' ') p++; }
+    return nw;
+}
+
+/* eval / bench inputs become a canonical projection with synthetic, monotonic ids and timing (test fixture only) */
+static bbsem_input *proj_from_words(const char *const *w, int n, bbsem_err *e) {
+    bbsem_word *ws = (bbsem_word *)calloc((size_t)(n ? n : 1), sizeof *ws); char (*ids)[16] = calloc((size_t)(n ? n : 1), 16); int i; bbsem_input *in;
+    for (i = 0; i < n; i++) {
+        snprintf(ids[i], 16, "w%06d", i + 1);
+        ws[i].id = ids[i]; ws[i].text = w[i]; ws[i].segment_id = "s000001";
+        ws[i].start_us = (int64_t)i * 300000; ws[i].end_us = ws[i].start_us + 250000;
+    }
+    in = bbsem_input_from_words("00000000-0000-4000-8000-000000000001", "fa", "rtl", ws, n, NULL, NULL, e);
+    free(ws); free(ids);
+    return in;
+}
+
+static int cmd_info(void) {
+    printf("{\"component\":\"bbsem\",\"version\":\"%s\",\"interface_version\":%d,\"rules_version\":\"%s\",\"result_schema\":\"%s\"}\n",
+           BBSEM_VERSION, BBSEM_IFACE_VERSION, BBSEM_RULES_VERSION, BBSEM_RESULT_SCHEMA);
+    return 0;
+}
+
+static bbsem_override *load_overrides(const char *path, int *n) {
+    size_t len; char *s = path ? bbsem_read_file(path, &len, 16u << 20) : NULL; cJSON *a, *it; bbsem_override *ov; int i = 0;
+    *n = 0;
+    if (!path) return NULL;
+    if (!s || !(a = cJSON_Parse(s)) || !cJSON_IsArray(a)) { fprintf(stderr, "bbsem: bad overrides file\n"); exit(2); }
+    free(s);
+    ov = (bbsem_override *)calloc((size_t)cJSON_GetArraySize(a) + 1, sizeof *ov);
+    cJSON_ArrayForEach(it, a) {
+        const cJSON *x;
+        ov[i].word_id = xstrdup(cJSON_GetObjectItem(it, "word_id") ? cJSON_GetObjectItem(it, "word_id")->valuestring : "");
+        if ((x = cJSON_GetObjectItem(it, "emphasis")) && cJSON_IsNumber(x)) { ov[i].set_emphasis = 1; ov[i].emphasis = x->valuedouble; }
+        if ((x = cJSON_GetObjectItem(it, "highlight")) && cJSON_IsBool(x)) { ov[i].set_highlight = 1; ov[i].highlight = cJSON_IsTrue(x); }
+        if ((x = cJSON_GetObjectItem(it, "break_after")) && cJSON_IsString(x)) {
+            ov[i].set_break = 1; ov[i].break_after = !strcmp(x->valuestring, "sentence") ? BBSEM_BREAK_SENTENCE : !strcmp(x->valuestring, "phrase") ? BBSEM_BREAK_PHRASE : BBSEM_BREAK_NONE; }
+        if ((x = cJSON_GetObjectItem(it, "approved")) && cJSON_IsTrue(x)) ov[i].approved = 1;
+        i++;
+    }
+    cJSON_Delete(a);
+    *n = i;
+    return ov;
+}
+
+static int cmd_analyze(int argc, char **argv) {
+    size_t len; char *s; bbsem_err e; bbsem_input *in; bbsem_ctx *c; bbsem_options o; bbsem_result *r = NULL; char *js; int rc, nov;
+    bbsem_override *ov; FILE *f; const char *outp = opt(argc, argv, "--out", NULL);
+    memset(&e, 0, sizeof e);
+    if (argc < 3) return 2;
+    s = bbsem_read_file(argv[2], &len, 64u << 20);
+    if (!s) { fprintf(stderr, "bbsem: cannot read %s\n", argv[2]); return 3; }
+    in = bbsem_input_from_transcript_json(s, len, opt(argc, argv, "--transcript-sha256", NULL), opt(argc, argv, "--host-revision", NULL), &e);
+    free(s);
+    if (!in) die("transcript", &e);
+    c = ctx_with_model(argc, argv, 0);
+    bbsem_options_default(&o); o.provider = kind(opt(argc, argv, "--provider", "rules"));
+    ov = load_overrides(opt(argc, argv, "--overrides", NULL), &nov);
+    rc = bbsem_analyze(c, in, &o, ov, nov, (uint64_t)atoll(opt(argc, argv, "--generation", "1")), NULL, &r, &e);
+    if (rc) die("analyze", &e);
+    js = bbsem_result_to_json(r, flag(argc, argv, "--timing"));
+    f = outp ? bbsem_fopen(outp, "wb") : stdout;
+    fprintf(f, "%s\n", js);
+    if (outp) fclose(f);
+    free(js); bbsem_result_release(r); bbsem_input_release(in);
+    bbsem_ctx_cancel_and_unload(c, 5000); bbsem_ctx_destroy(c);
+    return 0;
+}
+
+static int cmd_tokenize(int argc, char **argv) {
+    bbsem_err e; bbsem_wordpiece *wp; size_t len; char *s, *line, *nx; FILE *o; int maxlen;
+    memset(&e, 0, sizeof e);
+    if (argc < 5) return 2;
+    if (!(wp = bbsem_wp_load(argv[2], &e))) die("vocab", &e);
+    if (!(s = bbsem_read_file(argv[3], &len, 64u << 20))) return 3;
+    o = bbsem_fopen(argv[4], "wb"); maxlen = atoi(opt(argc, argv, "--max-len", "64"));
+    for (line = s; line && *line; line = nx) {
+        cJSON *j, *r, *a, *b; const char *w[2048]; int nw, n, i; char *buf; char *js;
+        static int32_t ids[8192]; static int wof[8192];
+        nx = strchr(line, '\n'); if (nx) *nx++ = 0;
+        if (!(j = cJSON_Parse(line))) continue;
+        buf = xstrdup(cJSON_GetObjectItem(j, "text")->valuestring);
+        nw = split_words(buf, w, 2048);
+        n = bbsem_wp_encode(wp, w, nw, maxlen, ids, wof, 8192);
+        r = cJSON_CreateObject(); cJSON_AddStringToObject(r, "id", cJSON_GetObjectItem(j, "id")->valuestring);
+        a = cJSON_AddArrayToObject(r, "input_ids"); b = cJSON_AddArrayToObject(r, "word_ids");
+        for (i = 0; i < n && i < 8192; i++) { cJSON_AddItemToArray(a, cJSON_CreateNumber(ids[i])); cJSON_AddItemToArray(b, cJSON_CreateNumber(wof[i])); }
+        js = cJSON_PrintUnformatted(r); fprintf(o, "%s\n", js); free(js); cJSON_Delete(r); cJSON_Delete(j); free(buf);
+    }
+    fclose(o); free(s); bbsem_wp_free(wp);
+    return 0;
+}
+
+static int cmd_eval(int argc, char **argv) {
+    bbsem_err e; size_t len; char *s, *line, *nx; FILE *o; bbsem_ctx *c; bbsem_options op; int n = 0; double tot = 0;
+    const char *pv = opt(argc, argv, "--provider", "rules");
+    memset(&e, 0, sizeof e);
+    if (argc < 4) return 2;
+    c = ctx_with_model(argc, argv, !strcmp(pv, "model"));
+    bbsem_options_default(&op); op.provider = kind(pv);
+    if (!(s = bbsem_read_file(argv[2], &len, 64u << 20))) return 3;
+    o = bbsem_fopen(argv[3], "wb");
+    for (line = s; line && *line; line = nx) {
+        cJSON *j, *r, *ws, *ss, *tg, *pb, *src; const char *w[2048]; int nw, i; char *buf, *js; bbsem_input *in; bbsem_result *res = NULL; double t0, ms;
+        nx = strchr(line, '\n'); if (nx) *nx++ = 0;
+        if (!(j = cJSON_Parse(line))) continue;
+        buf = xstrdup(cJSON_GetObjectItem(j, "text")->valuestring);
+        nw = split_words(buf, w, 2048);
+        if (!(in = proj_from_words(w, nw, &e))) die("projection", &e);
+        t0 = bbsem_now();
+        if (bbsem_analyze(c, in, &op, NULL, 0, 1, NULL, &res, &e)) die("analyze", &e);
+        ms = (bbsem_now() - t0) * 1000; tot += ms; n++;
+        r = cJSON_CreateObject(); cJSON_AddStringToObject(r, "id", cJSON_GetObjectItem(j, "id")->valuestring);
+        ws = cJSON_AddArrayToObject(r, "words"); ss = cJSON_AddArrayToObject(r, "scores"); tg = cJSON_AddArrayToObject(r, "tags");
+        pb = cJSON_AddArrayToObject(r, "pr8_base"); src = cJSON_AddArrayToObject(r, "score_source");
+        for (i = 0; i < nw; i++) {
+            const bbsem_rec *x = bbsem_result_rec(res, i); char key[512]; uint32_t t = bbsem_fa_flags(w[i]);
+            cJSON_AddItemToArray(ws, cJSON_CreateString(w[i]));
+            cJSON_AddItemToArray(ss, x->importance < 0 ? cJSON_CreateNull() : cJSON_CreateNumber(round(x->importance * 1e5) / 1e5));
+            cJSON_AddItemToArray(tg, cJSON_CreateNumber((double)(t & 0x3FFFFu)));
+            cJSON_AddItemToArray(src, cJSON_CreateString(bbsem_source_name(x->score_source)));
+            /* PR #8 base rules score with PR #8 context (price tag) and no J2 adjustments, for parity */
+            t = x->flags & (0x3FFFFu); bbsem_fa_key(w[i], key, sizeof key);
+            cJSON_AddItemToArray(pb, cJSON_CreateNumber(round(bbsem_rules_base_score(t, bbsem_utf8_len(key)) * 1e5) / 1e5));
+        }
+        cJSON_AddStringToObject(r, "provider", bbsem_result_provenance(res)->provider_id);
+        cJSON_AddNumberToObject(r, "ms", ms);
+        js = cJSON_PrintUnformatted(r); fprintf(o, "%s\n", js); free(js); cJSON_Delete(r); cJSON_Delete(j); free(buf);
+        bbsem_result_release(res); bbsem_input_release(in);
+    }
+    fclose(o); free(s);
+    fprintf(stderr, "bbsem eval %s: %d examples, mean %.2f ms\n", pv, n, n ? tot / n : 0);
+    bbsem_ctx_cancel_and_unload(c, 10000); bbsem_ctx_destroy(c);
+    return 0;
+}
+
+static int cmpd(const void *a, const void *b) { double x = *(const double *)a, y = *(const double *)b; return x < y ? -1 : x > y; }
+static double pct(double *v, int n, double p) { int k; if (n <= 0) return 0; qsort(v, (size_t)n, sizeof *v, cmpd); k = (int)ceil(p * n) - 1; if (k < 0) k = 0; if (k >= n) k = n - 1; return v[k]; }
+
+static const char *SHORTW[] = {"قیمت", "این", "گوشی", "فقط", "دوازده", "میلیون", "تومان", "است."};
+static const char *BASEW[] = {"اگر", "می‌خواهید", "کسب‌وکار", "کوچکتان", "را", "در", "اینستاگرام", "رشد", "بدهید،", "باید", "هر", "هفته", "برنامه‌ی",
+                              "محتوایی", "داشته", "باشید", "و", "با", "مخاطب‌هایتان", "واقعاً", "حرف", "بزنید."};
+
+static int cmd_bench(int argc, char **argv) {
+    bbsem_err e; bbsem_mem m0, m1, m2; bbsem_ctx *c; bbsem_ctx_config cc; bbsem_model_spec sp; bbsem_options op;
+    const char *longw[220]; bbsem_input *sh = NULL, *lg = NULL; bbsem_result *r = NULL; int runs = atoi(opt(argc, argv, "--runs", "20")), i;
+    double t, load_ms, first_s, first_l, *vs, *vl, ws_loaded, pv_loaded; FILE *o; int unload_rc;
+    double verify_ms = 0, runtime_ms = 0;
+    memset(&e, 0, sizeof e); memset(&cc, 0, sizeof cc);
+    if (runs < 1) runs = 1;
+    if (runs > 200) runs = 200;
+    for (i = 0; i < 220; i++) longw[i] = BASEW[i % 22];
+    if (!(sh = proj_from_words(SHORTW, 8, &e)) || !(lg = proj_from_words(longw, 220, &e))) die("projection", &e);
+    bbsem_options_default(&op); op.provider = BBSEM_PROVIDER_MODEL;
+    bbsem_proc_memory(&m0);
+    cc.max_concurrent = 1; c = bbsem_ctx_create(&cc);
+    sp.model_dir = opt(argc, argv, "--model", NULL); sp.plugin_path = opt(argc, argv, "--plugin", NULL); sp.threads = atoi(opt(argc, argv, "--threads", "4"));
+    t = bbsem_now();
+    if (bbsem_ctx_load_model(c, &sp, NULL, &e)) die("model load", &e);
+    load_ms = (bbsem_now() - t) * 1000;
+    verify_ms = bbsem_ctx_model_verify_ms(c); runtime_ms = bbsem_ctx_model_runtime_ms(c);
+    t = bbsem_now(); if (bbsem_analyze(c, sh, &op, NULL, 0, 1, NULL, &r, &e)) die("analyze", &e); first_s = (bbsem_now() - t) * 1000; bbsem_result_release(r);
+    t = bbsem_now(); if (bbsem_analyze(c, lg, &op, NULL, 0, 1, NULL, &r, &e)) die("analyze", &e); first_l = (bbsem_now() - t) * 1000; bbsem_result_release(r);
+    vs = (double *)malloc(sizeof(double) * (size_t)runs); vl = (double *)malloc(sizeof(double) * (size_t)runs);
+    for (i = 0; i < runs; i++) { t = bbsem_now(); bbsem_analyze(c, sh, &op, NULL, 0, 1, NULL, &r, &e); vs[i] = (bbsem_now() - t) * 1000; bbsem_result_release(r); }
+    for (i = 0; i < runs; i++) { t = bbsem_now(); bbsem_analyze(c, lg, &op, NULL, 0, 1, NULL, &r, &e); vl[i] = (bbsem_now() - t) * 1000; bbsem_result_release(r); }
+    bbsem_proc_memory(&m1);
+    ws_loaded = (double)m1.ws; pv_loaded = (double)m1.private_bytes;
+    unload_rc = bbsem_ctx_unload_if_idle(c);
+    bbsem_proc_memory(&m2);
+    bbsem_ctx_destroy(c);
+    o = bbsem_fopen(argv[argc - 1], "wb");
+    fprintf(o, "{\"plugin\":\"%s\",\"threads\":%d,\"runs\":%d,\"inputs\":\"PR #8 sem-bench (8-word caption, 220-word text)\","
+               "\"load_ms\":%.1f,\"verify_ms\":%.1f,\"runtime_load_ms\":%.1f,\"first_short_8w_ms\":%.2f,\"first_long_220w_ms\":%.2f,",
+            opt(argc, argv, "--plugin", ""), sp.threads, runs, load_ms, verify_ms, runtime_ms, first_s, first_l);
+    fprintf(o, "\"warm_short_8w_p50_ms\":%.2f,\"warm_short_8w_p95_ms\":%.2f,", pct(vs, runs, 0.5), pct(vs, runs, 0.95));
+    fprintf(o, "\"warm_long_220w_p50_ms\":%.2f,\"warm_long_220w_p95_ms\":%.2f,", pct(vl, runs, 0.5), pct(vl, runs, 0.95));
+    fprintf(o, "\"ws_before\":%llu,\"private_before\":%llu,\"ws_loaded\":%.0f,\"private_loaded\":%.0f,\"peak_ws\":%llu,\"peak_private\":%llu,"
+               "\"unload_rc\":\"%s\",\"ws_after_unload\":%llu,\"private_after_unload\":%llu}\n",
+            (unsigned long long)m0.ws, (unsigned long long)m0.private_bytes, ws_loaded, pv_loaded, (unsigned long long)m1.peak_ws,
+            (unsigned long long)m1.peak_private, bbsem_status_name(unload_rc), (unsigned long long)m2.ws, (unsigned long long)m2.private_bytes);
+    fclose(o);
+    printf("load %.0f ms (verify %.0f, runtime %.0f), first 8w %.1f ms, warm 8w p50 %.1f, 220w p50 %.1f ms, peak WS %.0f MB\n",
+           load_ms, verify_ms, runtime_ms, first_s, vs[runs / 2], vl[runs / 2], m1.peak_ws / 1e6);
+    free(vs); free(vl); bbsem_input_release(sh); bbsem_input_release(lg);
+    return 0;
+}
+
+static int cmd_cycles(int argc, char **argv) {
+    bbsem_err e; int cycles = atoi(opt(argc, argv, "--cycles", "10")), i; bbsem_mem m; FILE *o; bbsem_input *sh; bbsem_options op;
+    bbsem_model_spec sp; bbsem_ctx_config cc;
+    memset(&e, 0, sizeof e); memset(&cc, 0, sizeof cc);
+    if (!(sh = proj_from_words(SHORTW, 8, &e))) die("projection", &e);
+    bbsem_options_default(&op); op.provider = BBSEM_PROVIDER_MODEL;
+    sp.model_dir = opt(argc, argv, "--model", NULL); sp.plugin_path = opt(argc, argv, "--plugin", NULL); sp.threads = atoi(opt(argc, argv, "--threads", "4"));
+    o = bbsem_fopen(argv[argc - 1], "wb");
+    bbsem_proc_memory(&m);
+    fprintf(o, "{\"cycles\":%d,\"baseline_ws\":%llu,\"baseline_private\":%llu,\"after\":[", cycles, (unsigned long long)m.ws, (unsigned long long)m.private_bytes);
+    for (i = 0; i < cycles; i++) {
+        bbsem_ctx *c = bbsem_ctx_create(&cc); bbsem_result *r = NULL; int u1, u2;
+        if (bbsem_ctx_load_model(c, &sp, NULL, &e)) die("model load", &e);
+        if (bbsem_analyze(c, sh, &op, NULL, 0, 1, NULL, &r, &e)) die("analyze", &e);
+        u1 = bbsem_ctx_unload_if_idle(c);           /* refused: the result still references the model */
+        bbsem_result_release(r);
+        u2 = bbsem_ctx_unload_if_idle(c);
+        bbsem_ctx_destroy(c);
+        bbsem_proc_memory(&m);
+        fprintf(o, "%s{\"cycle\":%d,\"unload_with_result\":\"%s\",\"unload_after_release\":\"%s\",\"ws\":%llu,\"private\":%llu}", i ? "," : "", i + 1,
+                bbsem_status_name(u1), bbsem_status_name(u2), (unsigned long long)m.ws, (unsigned long long)m.private_bytes);
+        printf("cycle %d: refuse=%s unload=%s ws %.1f MB private %.1f MB\n", i + 1, bbsem_status_name(u1), bbsem_status_name(u2), m.ws / 1e6, m.private_bytes / 1e6);
+    }
+    fprintf(o, "],\"peak_ws\":%llu}\n", (unsigned long long)m.peak_ws);
+    fclose(o); bbsem_input_release(sh);
+    return 0;
+}
+
+int main(int argc, char **argv) {
+    const char *c = argc > 1 ? argv[1] : "";
+    if (!strcmp(c, "info")) return cmd_info();
+    if (!strcmp(c, "analyze")) return cmd_analyze(argc, argv);
+    if (!strcmp(c, "tokenize")) return cmd_tokenize(argc, argv);
+    if (!strcmp(c, "eval")) return cmd_eval(argc, argv);
+    if (!strcmp(c, "bench")) return cmd_bench(argc, argv);
+    if (!strcmp(c, "cycles")) return cmd_cycles(argc, argv);
+    fprintf(stderr, "usage: bbsem info|analyze|tokenize|eval|bench|cycles ... (see source header)\n");
+    return 2;
+}

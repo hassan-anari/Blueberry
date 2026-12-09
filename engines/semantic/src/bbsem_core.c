@@ -111,6 +111,10 @@ int bbsem_ctx_load_model(bbsem_ctx *c, const bbsem_model_spec *spec, bbsem_cance
 }
 int bbsem_ctx_model_loaded(bbsem_ctx *c) { int r; bbsem_mutex_lock(c->mu); r = c->model != NULL; bbsem_mutex_unlock(c->mu); return r; }
 double bbsem_ctx_model_load_ms(bbsem_ctx *c) { double r; bbsem_mutex_lock(c->mu); r = c->load_ms; bbsem_mutex_unlock(c->mu); return r; }
+double bbsem_ctx_model_verify_ms(bbsem_ctx *c);
+double bbsem_ctx_model_verify_ms(bbsem_ctx *c) { double r; bbsem_mutex_lock(c->mu); r = c->model ? bbsem_model_verify_ms(c->model) : 0; bbsem_mutex_unlock(c->mu); return r; }
+double bbsem_ctx_model_runtime_ms(bbsem_ctx *c);
+double bbsem_ctx_model_runtime_ms(bbsem_ctx *c) { double r; bbsem_mutex_lock(c->mu); r = c->model ? bbsem_model_runtime_ms(c->model) : 0; bbsem_mutex_unlock(c->mu); return r; }
 int bbsem_ctx_active(bbsem_ctx *c) { int r; bbsem_mutex_lock(c->mu); r = c->active; bbsem_mutex_unlock(c->mu); return r; }
 int bbsem_ctx_model_leases(bbsem_ctx *c) { int r; bbsem_mutex_lock(c->mu); r = c->leases; bbsem_mutex_unlock(c->mu); return r; }
 

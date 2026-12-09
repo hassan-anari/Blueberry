@@ -1,15 +1,68 @@
-# PH04-K01 — Agent backend: handoff
+# PH04-K01 / PH04-K02 — Agent backend: handoff
 
 | | |
 |---|---|
-| Task | PH04-K01 Phase 04 Agent backend implementation |
+| Task | PH04-K01 Phase 04 Agent backend implementation; **PH04-K02** baseline alignment with accepted Phase 03 backend |
 | Branch / PR | `phase04/agent-backend`, Draft PR #42 → `phase03/backend` (https://github.com/hassan-anari/Blueberry/pull/42) |
-| Development baseline | `5b9668c46cdb13935c9c813c7f00756b69c5d97f` (Phase 03 backend candidate, PR #32) |
-| Final executable revision | `e50d14776ade47e8a77a4b08c020c38267543d40` (later commits, if any, are docs-only `[skip ci]`) |
+| Development baseline | `5b9668c46cdb13935c9c813c7f00756b69c5d97f` (K01); **integrated** accepted Phase 03 backend `0bf324da4e08bc46f314657f756604db1c107cfb` (K02, merge `970e9f5`) |
+| Final executable revision | K01: `e50d147`; **K02 integrated candidate: see §PH04-K02** (later commits docs-only `[skip ci]`) |
 | Contract | `contracts/v1` unchanged (accepted 1.0.0 + P-1/P-2; server-ci delta guard OK) |
 | Feasibility reuse | PR #3 @ `520adf1ca572467162771cf1572ddae4f2112378` — interfaces/ideas ported, branch not merged |
-| Authorisation | PR #40 (PH03-E02) verdict 2: Phase 04 development GO; integration blocked until R1–R5 independently close |
-| Status | **READY-FOR-INDEPENDENT-REVIEW** (backend only; Phase 04 is NOT complete — see TRACEABILITY.md) |
+| Authorisation | PR #40 @ `7d4520e` FINAL-DELTA-VERDICT: `0bf324d` GO for integration; Phase 04 development GO |
+| Status | **READY-FOR-INDEPENDENT-ACCEPTANCE** (integrated backend only; Phase 04 is NOT complete — see TRACEABILITY.md) |
+
+## PH04-K02 — baseline alignment with the accepted Phase 03 backend
+
+**Integrated candidate (executable):** the commit that adds this section (SHA and CI run IDs in the PR #42 description and the evidence follow-up below; a commit cannot contain its own SHA) on `phase04/agent-backend` (PR #42).
+
+| Step | Commit | What |
+|---|---|---|
+| start | `3e1e564` | K01 head (last executable `e50d147`) |
+| merge | `970e9f5` | `git merge --no-ff 0bf324d` (parents `3e1e564`, `0bf324d`); no rebase, no force-push, `phase03/backend` untouched. Auto-merged `jobs.py` (`_ensure_handlers`); one conflict, `test_f1_bootstrap.py` head assertion → `ag05`; `ag01.down_revision = "0006"` |
+| evidence | `34e3f80` | `tests/test_k02_migration_chain.py` (populated 0005 / 0006 → ag05) |
+| fix | `83ce4c9` | integration regression below + `tests/test_k02_integration.py` |
+| candidate | (this commit) | this documentation; executable tree identical to `83ce4c9` |
+
+### Integration regression found and fixed (one)
+R3 (bounded takeovers) changed what happens when an `agent.run` job's **last allowed attempt** (`max_attempts = 3`)
+loses its lease: the exhaustion reaper finalises the *job* (`failed`) and no dispatch ever reaches the orchestrator's
+restart recovery again. The *run* stayed `running` forever (reproduced on `34e3f80`: 2 of the new tests fail with
+`'running' == 'failed'`), keeping the branch's single generating-run slot occupied.
+Fix (smallest compatible): `jobs.handler(kind, on_exhausted=fn)` — an optional per-kind hook the reaper calls in the
+**same transaction** that finalises the job. No Phase 03 kind registers one, so R3 behaviour (job outcome `failed` /
+`unknown` / `cancelled`, `job.updated` event, version+1) is unchanged for every kind, including `agent.run` (its job still
+ends `failed`; `agent.run` is not in `UNCERTAIN_EFFECTS`). The Agent hook (`orchestrator.on_job_exhausted`) takes the run
+fence (new `lease_token`, so a zombie dispatch can no longer write) and applies the documented restart-recovery outcome,
+never continuing generation: started tool execution → run `unknown` (tool `unknown`, `worker_lost`); cancel requested →
+`cancelled`; otherwise `failed` with partial output preserved. Tests: `test_k02_integration.py` (4).
+No assertion was weakened; no other test changed except the planned head assertion.
+
+### Evidence on the candidate
+Local, aarch64, PostgreSQL 17.12 / Redis / SeaweedFS 4.57 S3 over TLS, executable tree of `83ce4c9` (= candidate):
+| Check | Result |
+|---|---|
+| `server/tests` (Phase 03 + R1–R5 remediation + Agent K1–K6 + K02) | **259 passed, 2 skipped** (skips: `reset-no-loop` empty parameter set; persisted `stream.reset` has no Phase 03 trigger — both pre-existing) |
+| `server/qa_validation/tests` (`xfail_strict=true`) | **50 passed**, 0 xfail/xpass |
+| Phase 04 Agent tests (`test_k1`…`test_k6`, `test_k02_*`) | included above, all pass |
+| Migration chain (`test_f1_bootstrap`, `test_k02_migration_chain[0005|0006]`) | fresh → `ag05`; populated 0005 → `ag05` and 0006 → `ag05` pass (MIGRATIONS.md) |
+| Contract delta guard | baseline `001b5419ecad` + approved P-1/P-2 delta (10 files) — no contract change |
+| `tools/contracts/validate.py` | 3892 assertions, 0 failed (native ABI step runs in CI) |
+| Route coverage `coverage_matrix.py --check` | 60 ops = 38 P03 + 20 P04 implemented + 2 P04 partial, 0 future, 0 problems |
+| Regression proof | `test_k02_integration.py` on `34e3f80` (pre-fix): 2 failed (`run.state == 'running'`); on the candidate: 4 passed |
+
+Local note: the first runs on the network workspace filesystem were I/O-bound (39 % iowait) and three subprocess-worker
+tests timed out waiting for a worker that was still importing; the same tree on local disk passes all of them. CI on
+the exact candidate is the authority (PR description).
+
+### Remaining obligations (unchanged unless stated)
+* Independent Phase 04 backend acceptance of PR #42 at the candidate, incl. the `on_exhausted` hook in `jobs.py`
+  (a Phase 03 file; additive, no Phase 03 kind uses it).
+* A database migrated by the *pre-integration* branch (`0005 → ag05` without `0006`) is not an upgrade source
+  (MIGRATIONS.md); dev/test data only.
+* Phase 03 owner items carried over from PR #40: QA-O6 (CODEOWNERS / required checks), D-O2 sizing for the 30 s / 45 s
+  limits (also bound Agent transactions), D-O5 reconciliation runbook for `unknown` jobs **and runs**, PostgreSQL ≥ 17.
+* G10 provider gates, CP-K1…CP-K8, attachment parser decisions, desktop/native obligations (INTEGRATION.md) — open,
+  not applied. No live provider call, credential, paid resource, deployment or merge in K02.
 
 ## Frozen inputs read
 AGENTS.md; docs/freeze (README, FEATURE_INVENTORY BB-AGT-001..017); docs/backend-v1 (ARCHITECTURE,
@@ -76,9 +129,8 @@ credential, paid resource, deployment or merge. No new dependency. All provider 
 MockProvider or a local fake HTTP endpoint with synthetic data.
 
 ## Remaining work / next action
-1. Independent Phase 04 backend QA of PR #42 at the final executable revision.
-2. After R1–R5 are independently closed: apply MIGRATIONS.md alignment, rebase/merge onto `phase03/backend`, run
-   server-ci on the merged tree.
+1. Independent Phase 04 backend acceptance of PR #42 at the K02 integrated candidate.
+2. ~~Apply MIGRATIONS.md alignment and merge the accepted Phase 03 backend~~ — done in PH04-K02.
 3. Owner decisions: CP-K1…CP-K8; attachment parser decisions; G10 live smoke (`agent_eval.py --mode smoke` with an
    owner-held dev key, synthetic data only) and Persian evaluation; production provider.
 4. Native chat UI workstream consumes the obligations in INTEGRATION.md.

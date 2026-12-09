@@ -1,12 +1,16 @@
 # Integration obligations and open gates
 
-## Before Phase 04 integration (blocking)
-1. Phase 03 remediation R1–R5 independently closed (QA on `phase03/backend` @ `0bf324d` or later). This branch does
-   not contain or modify the remediation.
-2. Migration chain: re-parent `ag01` onto the final remediation head and update `test_migrated_to_head` (MIGRATIONS.md).
-   Local probe: merged tree passes `server/tests` (252/2 skipped) and `server/qa_validation/tests` (50).
-3. Known textual overlap: `server/blueberry_server/jobs.py` `_ensure_handlers` (one added import line) — auto-merges
-   with the remediation (verified in the probe); `server/tests/test_f1_bootstrap.py` head assertion conflicts (above).
+## Before Phase 04 integration
+1. ~~Phase 03 remediation R1–R5 independently closed~~ — **done**: PR #40 @ `7d4520e` FINAL-DELTA-VERDICT GO for
+   `0bf324d`. PH04-K02 merged exactly `0bf324d` into this branch (merge `970e9f5`, no history rewrite, Phase 03 branch
+   untouched).
+2. ~~Migration chain~~ — **done**: `ag01.down_revision = "0006"`, single head `ag05`, migration evidence in
+   MIGRATIONS.md.
+3. ~~Textual overlap~~ — **done**: `jobs.py` `_ensure_handlers` auto-merged (Agent import kept; remediation reaper,
+   bounded claim and `uncertain_effects` registry intact); `test_f1_bootstrap.py` conflict resolved to `ag05`.
+   `agent.run` keeps the default `uncertain_effects=False`: an exhausted run *job* ends `failed`. Integration
+   regression fixed in K02: the reaper now calls the Agent's `on_exhausted` hook in the same transaction, so the *run*
+   also ends (`failed`/partial, `unknown` on a started tool, `cancelled` on a cancel request) — HANDOFF.md §PH04-K02.
 4. Dependency alignment (owner, external): no new dependency was added; `requirements.lock` unchanged.
 5. Independent Phase 04 backend QA of this PR (adversarial isolation, SSE, provider guard, approvals, memory, artifacts).
 

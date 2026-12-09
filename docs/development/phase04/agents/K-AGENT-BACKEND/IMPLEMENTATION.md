@@ -36,6 +36,10 @@ before each tool; committed internal effects stay and are reported. Retry/regene
   (no external tools exist in Phase 04; internal effects commit atomically with their `succeeded` record, so a `started`
   internal record provably did nothing); visible partial output or committed internal effects → `failed` (interrupted),
   partial kept; nothing visible → provider work restarts. `MAX_DISPATCHES = 3` bounds crash loops.
+* Job exhausted (PH04-K02, Phase 03 R3): when the `agent.run` job's last allowed attempt loses its lease, the jobs
+  reaper finalises the job and calls `orchestrator.on_job_exhausted` in the same transaction: the run is fenced and
+  closed with the recovery outcome (`unknown` for a started tool, `cancelled` on a cancel request, otherwise `failed`
+  with partial output kept); it is never continued.
 * Artifact bytes use attempt-unique keys inside the brand prefix and are published only by the fenced commit.
 
 ## Provider operations

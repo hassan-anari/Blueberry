@@ -67,5 +67,18 @@ BBF_API int bbf_app_workspace_restore(bbf_app *a, const char *workspace_id, cons
  * BBF_E_BUSY (nothing changed) while a UI operation or a job still runs. Refused in a quarantined run. */
 BBF_API int bbf_app_registry_restore(bbf_app *a, const char *backup_path, bbf_error *err);
 
+/* ---- v1.4 additive (PH03 CR-D1, N-13) */
+/* The package diagnosis (bbf_pkg_diagnose_json) taken when the package manager failed to open in this run (borrowed,
+ * valid until the next workspace/registry reopen or shutdown); "" when it opened or was BUSY. Thread: main. */
+BBF_API const char *bbf_app_packages_diagnosis(bbf_app *a);
+/* Read-only diagnosis of the default (or data_root) profile without composing any service: resolves the roots with
+ * bbf_paths_resolve (creates nothing), no lock, no SQLite, no network. Owned JSON (bbf_free). blueberry --diagnose-packages */
+BBF_API char *bbf_app_diagnose_packages(const char *data_root, bbf_error *err);
+/* Explicit user-confirmed set-aside of the blocking registry (bbf_pkg_set_aside_registry) for the failed state of
+ * this run: requires that no package manager is open (the run's failed open guarantees it), the confirmation string
+ * of the diagnosis the user was shown, and then reopens packages, update manager and trust gate like a fresh registry.
+ * Nothing in the set-aside registry is trusted or activated. *report_json owned. Thread: main. */
+BBF_API int bbf_app_packages_set_aside(bbf_app *a, const char *confirmation, char **report_json, bbf_error *err);
+
 BBF_EXTERN_C_END
 #endif

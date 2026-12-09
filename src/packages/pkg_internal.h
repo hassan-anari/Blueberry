@@ -145,7 +145,18 @@ typedef struct pkg_refs {
     int (*referenced)(void *user, const char *package_id, const char *version, int *count, bbf_error *err);
 } pkg_refs;
 
+struct bbf_file_lock;
+struct bbf_file;
+/* PH03 A03 R1/R2: activation lease. Created by bbf_pkg_native_entry_ex (under the owner) for one package id: the binary
+ * files of the active version stay open (read handles; Windows: FILE_SHARE_READ only, so they cannot be written, deleted,
+ * renamed or replaced) until the host has mapped them (released at the descriptor check). While the host reports the
+ * module loaded - LOADING counts - the lease reserves the id: remove, rollback, import and install of that id are BUSY.
+ * Swept (released) as soon as the host reports the module not loaded (failure, cancellation, unload). */
+#define PKG_LEASE_MAX 8
+#define PKG_LEASE_FILES 16
+typedef struct pkg_lease { char id[128], version[PKG_VER_MAX]; struct bbf_file *h[PKG_LEASE_FILES]; int nh; } pkg_lease;
 struct bbf_pkgmgr {
+    struct bbf_file_lock *root_lock;   /* CR-D1: <root>/packages.lock held SHARED for the handle's lifetime */
     const void *own_tok;   /* N-12 single owner: thread token of the current owner (guarded by the owner lock) */
     int own_depth;
     uint32_t core_api;
@@ -177,7 +188,13 @@ struct bbf_pkgmgr {
     cJSON *indet;               /* {"id@ver": "reason"}: INDETERMINATE versions (never active/loadable/pinnable/removable) */
     int membership_valid;       /* 1 when this manager last saw (or committed) a VALID membership set */
     char report[2048];
+    pkg_lease leases[PKG_LEASE_MAX];   /* PH03 A03 R1/R2 (owner-guarded) */
 };
+int pkg_lease_busy(bbf_pkgmgr *pm, const char *id, bbf_error *err);   /* BUSY while an activation of id is reserved */
+void pkg_lease_release_files(bbf_pkgmgr *pm, const char *id);
+void pkg_lease_drop_all(bbf_pkgmgr *pm);
+void pkg_lease_sweep(bbf_pkgmgr *pm);
+int pkg_u_native_entry_lease(bbf_pkgmgr *pm, const char *id, char *dll_path, size_t cap, bbf_error *err);
 
 /* registry helpers (pkg_registry.c) */
 int pkg_reg_load(bbf_pkgmgr *pm, bbf_error *err);
@@ -300,6 +317,12 @@ void pkg_diag_annotate(const char *packages_root, bbf_error *err);   /* appends 
 void pkg_log_set_aside(const char *root, const char *dir, int n);
 /* D-internal until the proposed public API is adopted (CR_PROPOSALS.md, PH03-D CR-D1). Owned JSON (bbf_free). */
 char *bbf_pkg__diagnose_json(const char *packages_root, const char *app_root, bbf_error *err);
+#define PKG_ROOT_LOCK_NAME "packages.lock"   /* shared with storage (BB_STG_PKGREG_LOCK) */
+/* CR-D1: the diagnosed state's confirmation token "<class>:<sha256 hex>" (bound to every set-aside candidate file's
+ * presence, size and SHA-256); cap >= 96 */
+int pkg_diag_confirmation(const char *packages_root, int cls, char *out, size_t cap);
+/* PH03 A03 R4/R6: 1 (+err) when the root must not be opened: blocking diagnosis, unfinished set-aside, orphan companions */
+int pkg_diag_open_gate(const char *packages_root, bbf_error *err);
 int bbf_pkg__set_aside_registry(const char *packages_root, const char *confirm_class, char **report_json, bbf_error *err);
 void bbf_pkg__test_fail_set_aside_move(int n);
 

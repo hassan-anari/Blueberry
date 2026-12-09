@@ -11,6 +11,8 @@
 #include <stdlib.h>
 #include <string.h>
 
+/* PH03 A03 R3: the legacy bbf_pkg_native_entry refuses engine packages; these checks use the v1.4 entry point */
+static uint32_t g_efl;
 static fx_key g_native, g_data;
 static char g_base[700];
 
@@ -242,7 +244,7 @@ static void t_host_lifecycle(void) {
     CHECK(ec && inst);
     if (ec) { char *s = ec->echo(inst, "n12"); CHECK(s && !strcmp(s, "echo:n12")); ec->free_mem(s); }
     /* CR-D2 checks the host must perform: descriptor and table against the signed binding */
-    CHECK(bbf_pkg_native_entry(pm, "bb.test.echo", dll, sizeof dll, &e) == BBF_OK);
+    CHECK(bbf_pkg_native_entry_ex(pm, "bb.test.echo", dll, sizeof dll, &g_efl, &e) == BBF_OK);
     {
         void *lib = bbf_dl_open(dll, &e);
         variant_fn vf = NULL;
@@ -275,7 +277,7 @@ static void t_host_lifecycle(void) {
         void *lib;
         variant_fn vf = NULL;
         void *sym;
-        CHECK(bbf_pkg_native_entry(pm, "bb.test.echo", dll, sizeof dll, &e) == BBF_OK);
+        CHECK(bbf_pkg_native_entry_ex(pm, "bb.test.echo", dll, sizeof dll, &g_efl, &e) == BBF_OK);
         lib = bbf_dl_open(dll, &e);
         sym = lib ? bbf_dl_sym(lib, "bb_test_module_variant") : NULL;
         if (sym) memcpy(&vf, &sym, sizeof vf);
@@ -289,7 +291,7 @@ static void t_host_lifecycle(void) {
     /* failure: tampered binary after unload -> gate refuses, version marked broken, host FAILED, nothing loaded */
     {
         char p[1200];
-        CHECK(bbf_pkg_native_entry(pm, "bb.test.echo", dll, sizeof dll, &e) == BBF_OK);
+        CHECK(bbf_pkg_native_entry_ex(pm, "bb.test.echo", dll, sizeof dll, &g_efl, &e) == BBF_OK);
         bbf_strlcpy(p, dll, sizeof p);
         CHECK(fx_write(p, "MZ tampered", 11) == BBF_OK);
         CHECK(bbf_host_load(h, "bb.test.echo", &e) == BBF_E_VERIFY);
@@ -330,15 +332,15 @@ static void t_dependencies(void) {
     CHECK(bbf_pkg_import(pm, repo, "bb.media.eng", "1.0.0", NULL, &e) == BBF_OK);
     CHECK(bbf_pkg_import(pm, repo, "bb.asr.eng", "1.0.0", NULL, &e) == BBF_OK);
     CHECK(bbf_pkg_import(pm, repo, "bb.asr.orphan", "1.0.0", NULL, &e) == BBF_OK);
-    CHECK(bbf_pkg_native_entry(pm, "bb.asr.eng", dll, sizeof dll, &e) == BBF_OK);
-    CHECK(bbf_pkg_native_entry(pm, "bb.asr.orphan", dll, sizeof dll, &e) == BBF_E_DEPENDENCY && strstr(e.message, "render@1"));
+    CHECK(bbf_pkg_native_entry_ex(pm, "bb.asr.eng", dll, sizeof dll, &g_efl, &e) == BBF_OK);
+    CHECK(bbf_pkg_native_entry_ex(pm, "bb.asr.orphan", dll, sizeof dll, &g_efl, &e) == BBF_E_DEPENDENCY && strstr(e.message, "render@1"));
     /* the dependency moves to 1.1.0: asr was verified against 1.0.0 -> refused until reinstalled/rolled back */
     CHECK(bbf_pkg_import(pm, repo, "bb.media.eng", "1.1.0", NULL, &e) == BBF_OK);
     CHECK(bbf_pkg_active(pm, "bb.media.eng", v, sizeof v, NULL, 0) == 1 && !strcmp(v, "1.1.0"));
-    CHECK(bbf_pkg_native_entry(pm, "bb.asr.eng", dll, sizeof dll, &e) == BBF_E_DEPENDENCY && strstr(e.message, "immutable binding"));
+    CHECK(bbf_pkg_native_entry_ex(pm, "bb.asr.eng", dll, sizeof dll, &g_efl, &e) == BBF_E_DEPENDENCY && strstr(e.message, "immutable binding"));
     CHECK(bbf_pkg_active(pm, "bb.asr.eng", NULL, 0, NULL, 0) == 1);   /* still installed, not broken */
     CHECK(bbf_pkg_rollback(pm, "bb.media.eng", &e) == BBF_OK);
-    CHECK(bbf_pkg_native_entry(pm, "bb.asr.eng", dll, sizeof dll, &e) == BBF_OK);
+    CHECK(bbf_pkg_native_entry_ex(pm, "bb.asr.eng", dll, sizeof dll, &g_efl, &e) == BBF_OK);
     {
         char *bj = bbf_pkg__native_binding_json(pm, "bb.asr.eng", &e);
         CHECK(bj && strstr(bj, "\"requires\":[\"media@1\"]") && strstr(bj, "\"active\":\"1.0.0\""));
@@ -383,7 +385,7 @@ static void t_single_owner(void) {
     CHECK(ha.held == 1);   /* a host/UI job owns the package manager */
     t0 = bbf_now();
     CHECK(g.verify_native_entry(g.user, "bb.test.echo", dll, sizeof dll, &e) == BBF_E_BUSY && !dll[0]);   /* main never waits */
-    CHECK(g.package_state(g.user, "bb.test.echo", v, sizeof v) == BBF_CAP_NOT_INSTALLED);
+    CHECK(g.package_state(g.user, "bb.test.echo", v, sizeof v) == BBF_CAP_BUSY);   /* PH03 CR-D3 (A): busy, not "not installed" */
     CHECK(bbf_pkg_list_json(pm, &e) == NULL && e.code == BBF_E_BUSY);
     CHECK(bbf_now() - t0 < 1.0);
     memset(&la, 0, sizeof la);

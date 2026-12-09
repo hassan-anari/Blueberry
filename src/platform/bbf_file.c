@@ -12,6 +12,7 @@
 #include "bbf/bbf_platform.h"
 #include "bbf_platform_internal.h"
 #include <errno.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #if defined(_WIN32)
@@ -127,7 +128,7 @@ int bbf_path_is_link(const char *path) {
 #endif
 }
 
-int bbf_file_open(const char *path, int mode, uint64_t max_bytes, bbf_file **out, bbf_error *err) {
+static int file_open(const char *path, int mode, uint64_t max_bytes, int coop, bbf_file **out, bbf_error *err) {
     bbf_file *f;
     int rc;
     if (out) *out = NULL;
@@ -149,6 +150,7 @@ int bbf_file_open(const char *path, int mode, uint64_t max_bytes, bbf_file **out
         if (!w) { free(f); return bbf_err(err, BBF_E_ARG, "file", "path is not valid UTF-8"); }
         acc = mode == BBF_FILE_READ ? GENERIC_READ : (GENERIC_READ | GENERIC_WRITE | DELETE);
         share = mode == BBF_FILE_READ ? FILE_SHARE_READ : FILE_SHARE_READ;
+        if (coop) share = FILE_SHARE_READ | FILE_SHARE_WRITE;   /* A03/A04: observer (see bbf__file_open_observer) */
         disp = mode == BBF_FILE_READ ? OPEN_EXISTING : mode == BBF_FILE_CREATE_NEW ? CREATE_NEW : OPEN_ALWAYS;
         f->h = CreateFileW(w, acc, share, NULL, disp, FILE_ATTRIBUTE_NORMAL | FILE_FLAG_OPEN_REPARSE_POINT, NULL);
         e = GetLastError();
@@ -237,6 +239,59 @@ int bbf_file_open(const char *path, int mode, uint64_t max_bytes, bbf_file **out
     return BBF_OK;
 }
 
+int bbf_file_open(const char *path, int mode, uint64_t max_bytes, bbf_file **out, bbf_error *err) {
+    return file_open(path, mode, max_bytes, 0, out, err);
+}
+
+/* PH03 A03/A04 (internal, not public ABI): read-only open for OBSERVERS of a file set other processes' SQLite
+ * connections use (bbf_sqlite_peek, the N-13 diagnosis). Windows sharing FILE_SHARE_READ|FILE_SHARE_WRITE, deliberately
+ * WITHOUT FILE_SHARE_DELETE:
+ *  - WRITE sharing: SQLite (os_win.c winOpen) opens the database and -wal read-write with FILE_SHARE_READ|WRITE. A held
+ *    handle that does not share WRITE makes that CreateFile fail with a sharing violation, and winOpen then does NOT
+ *    retry: winAccess(READ) reports the existing file readable, the loop breaks and the file is reopened READ-ONLY; the
+ *    peer's next write fails SQLITE_READONLY ("attempt to write a readonly database") - QA-D-2.
+ *  - no DELETE sharing: with delete sharing, SQLite's DeleteFile of -wal/-shm on its last close succeeds while this
+ *    handle is open and leaves the name DELETE-PENDING; a peer's CreateFile of that name then fails ACCESS_DENIED and is
+ *    likewise reopened read-only. Without it the delete fails with a sharing violation, which SQLite's winDelete retries
+ *    (winRetryIoerr, 25 ms steps), and the handle here lives for microseconds. A failed WAL delete is benign for SQLite.
+ * Same link/device/locality refusals as BBF_FILE_READ. POSIX: identical to BBF_FILE_READ (no mandatory sharing). Never
+ * used to bind a verified file (R1 keeps BBF_FILE_READ: no write/delete sharing). */
+int bbf__file_open_observer(const char *path, bbf_file **out, bbf_error *err) {
+    return file_open(path, BBF_FILE_READ, 0, 1, out, err);
+}
+
+/* PH03 A04 (internal): size of a regular file by path WITHOUT opening it (no handle, so no sharing interaction with
+ * peers at all). Returns 1 with *size, 0 when nothing exists, BBF_E_FORBIDDEN for a link/reparse point/directory/device,
+ * another negative status when it cannot be inspected. Used for -shm/-journal, whose contents an observer never reads. */
+int bbf__path_size(const char *path, uint64_t *size) {
+    if (size) *size = 0;
+    if (!path || !*path) return BBF_E_ARG;
+#if defined(_WIN32)
+    {
+        wchar_t *w = bbf__wpath(path);
+        WIN32_FILE_ATTRIBUTE_DATA a;
+        BOOL ok;
+        DWORD e;
+        if (!w) return BBF_E_ARG;
+        ok = GetFileAttributesExW(w, GetFileExInfoStandard, &a);
+        e = GetLastError();
+        free(w);
+        if (!ok) return (e == ERROR_FILE_NOT_FOUND || e == ERROR_PATH_NOT_FOUND) ? 0 : fmap(e);
+        if (a.dwFileAttributes & (FILE_ATTRIBUTE_REPARSE_POINT | FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_DEVICE)) return BBF_E_FORBIDDEN;
+        if (size) *size = ((uint64_t)a.nFileSizeHigh << 32) | a.nFileSizeLow;
+        return 1;
+    }
+#else
+    {
+        struct stat st;
+        if (lstat(path, &st) != 0) return (errno == ENOENT || errno == ENOTDIR) ? 0 : fmap(errno);
+        if (!S_ISREG(st.st_mode)) return BBF_E_FORBIDDEN;
+        if (size) *size = (uint64_t)st.st_size;
+        return 1;
+    }
+#endif
+}
+
 int bbf_file_read(bbf_file *f, void *buf, size_t cap, size_t *got, bbf_error *err) {
     if (got) *got = 0;
     if (!f || !buf || !got) return bbf_err(err, BBF_E_ARG, "file", "NULL argument");
@@ -307,5 +362,175 @@ int bbf_file_close(bbf_file *f) {
     if (close(f->fd) != 0) rc = BBF_E_IO;
 #endif
     free(f);
+    return rc;
+}
+
+/* ------------------------------------------------------------------ advisory cross-process lock (PH03 CR-D1) */
+#if !defined(_WIN32)
+#include <sys/file.h>
+#endif
+struct bbf_file_lock {
+#if defined(_WIN32)
+    HANDLE h;
+#else
+    int fd;
+#endif
+};
+
+int bbf_file_lock_acquire(const char *lock_path, int shared, bbf_file_lock **out, bbf_error *err) {
+    bbf_file_lock *l;
+    if (out) *out = NULL;
+    if (!lock_path || !*lock_path || !out) return bbf_err(err, BBF_E_ARG, "file", "lock path and output required");
+    {
+        int prc = bbf_path_is_local(lock_path, err);
+        if (prc != BBF_OK) return prc;
+    }
+    if (bbf_path_is_link(lock_path) == 1) return bbf_err(err, BBF_E_FORBIDDEN, "file", "lock file is a link (refused)");
+    l = (bbf_file_lock *)calloc(1, sizeof *l);
+    if (!l) return bbf_err(err, BBF_E_INTERNAL, "file", "out of memory");
+#if defined(_WIN32)
+    {
+        wchar_t *w = bbf__wpath(lock_path);
+        OVERLAPPED ov;
+        int rc;
+        if (!w) { free(l); return bbf_err(err, BBF_E_ARG, "file", "bad lock path"); }
+        l->h = CreateFileW(w, GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL, OPEN_ALWAYS,   /* O4: no delete sharing */
+                           FILE_ATTRIBUTE_NORMAL | FILE_FLAG_OPEN_REPARSE_POINT, NULL);
+        free(w);
+        if (l->h == INVALID_HANDLE_VALUE) {
+            DWORD e = GetLastError();
+            free(l);
+            return bbf_err(err, fmap(e), "file", "cannot open lock file (%lu)", (unsigned long)e);
+        }
+        if ((rc = handle_is_local(l->h)) != BBF_OK) { CloseHandle(l->h); free(l); return bbf_err(err, rc, "file", "lock file is not on a local volume"); }
+        memset(&ov, 0, sizeof ov);
+        if (!LockFileEx(l->h, LOCKFILE_FAIL_IMMEDIATELY | (shared ? 0 : LOCKFILE_EXCLUSIVE_LOCK), 0, 1, 0, &ov)) {
+            DWORD e = GetLastError();
+            CloseHandle(l->h);
+            free(l);
+            return bbf_err(err, BBF_E_BUSY, "file", "lock held elsewhere (%lu)", (unsigned long)e);
+        }
+    }
+#else
+    l->fd = open(lock_path, O_RDWR | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0600);
+    if (l->fd < 0) { int e = errno; free(l); return bbf_err(err, fmap(e), "file", "cannot open lock file (errno %d)", e); }
+    if (flock(l->fd, (shared ? LOCK_SH : LOCK_EX) | LOCK_NB) != 0) {
+        int e = errno;
+        close(l->fd);
+        free(l);
+        return bbf_err(err, e == EWOULDBLOCK ? BBF_E_BUSY : BBF_E_IO, "file", "lock held elsewhere (errno %d)", e);
+    }
+#endif
+    *out = l;
+    bbf_err_clear(err);
+    return BBF_OK;
+}
+
+void bbf_file_unlock(bbf_file_lock *l) {
+    if (!l) return;
+#if defined(_WIN32)
+    {
+        OVERLAPPED ov;
+        memset(&ov, 0, sizeof ov);
+        UnlockFileEx(l->h, 0, 1, 0, &ov);
+        CloseHandle(l->h);
+    }
+#else
+    flock(l->fd, LOCK_UN);
+    close(l->fd);
+#endif
+    free(l);
+}
+
+/* ------------------------------------------------------------------ PH03 A03 R1: identity of an opened file */
+int bbf_file_identity(bbf_file *f, uint64_t *volume, uint64_t *file_id) {
+    if (volume) *volume = 0;
+    if (file_id) *file_id = 0;
+    if (!f) return BBF_E_ARG;
+#if defined(_WIN32)
+    {
+        BY_HANDLE_FILE_INFORMATION bi;
+        if (!GetFileInformationByHandle(f->h, &bi)) return BBF_E_IO;
+        if (volume) *volume = bi.dwVolumeSerialNumber;
+        if (file_id) *file_id = ((uint64_t)bi.nFileIndexHigh << 32) | bi.nFileIndexLow;
+    }
+#else
+    {
+        struct stat st;
+        if (fstat(f->fd, &st) != 0) return BBF_E_IO;
+        if (volume) *volume = (uint64_t)st.st_dev;
+        if (file_id) *file_id = (uint64_t)st.st_ino;
+    }
+#endif
+    return BBF_OK;
+}
+
+int bbf_file_rewind(bbf_file *f) {
+    if (!f) return BBF_E_ARG;
+#if defined(_WIN32)
+    {
+        LARGE_INTEGER z;
+        z.QuadPart = 0;
+        return SetFilePointerEx(f->h, z, NULL, FILE_BEGIN) ? BBF_OK : BBF_E_IO;
+    }
+#else
+    return lseek(f->fd, 0, SEEK_SET) == 0 ? BBF_OK : BBF_E_IO;
+#endif
+}
+
+/* the path a loader must use to load exactly this open file:
+ *   Windows: the canonical final path of the handle (every alias, junction and 8.3 name resolved by the OS; "\\?\" of a
+ *            drive path stripped). The handle's sharing (FILE_SHARE_READ only) forbids writing, deleting, renaming or
+ *            replacing the file - and renaming a directory above it - while it is held, so that path names this file.
+ *   Linux:   /proc/self/fd/<n>: the loader maps the held inode itself, whatever happens to the name.
+ *   other:   BBF_E_NOT_IMPLEMENTED (fail closed). */
+int bbf_file_load_path(bbf_file *f, char *out, size_t cap) {
+    if (!f || !out || cap < 32) return BBF_E_ARG;
+    out[0] = 0;
+#if defined(_WIN32)
+    {
+        wchar_t *p = final_path(f->h, FILE_NAME_NORMALIZED | VOLUME_NAME_DOS);
+        const wchar_t *q;
+        int n;
+        if (!p) return BBF_E_IO;
+        q = p;
+        if (!wcsncmp(p, L"\\\\?\\", 4) && p[5] == L':') q = p + 4;   /* \\?\C:\... -> C:\... (UNC refused at open) */
+        n = WideCharToMultiByte(CP_UTF8, 0, q, -1, out, (int)cap, NULL, NULL);
+        free(p);
+        if (n <= 0) { out[0] = 0; return BBF_E_ARG; }
+        return BBF_OK;
+    }
+#elif defined(__linux__)
+    {
+        struct stat a, b;
+        char p[64];
+        snprintf(p, sizeof p, "/proc/self/fd/%d", f->fd);
+        if (fstat(f->fd, &a) != 0 || stat(p, &b) != 0 || a.st_ino != b.st_ino || a.st_dev != b.st_dev) return BBF_E_NOT_IMPLEMENTED;
+        if (strlen(p) >= cap) return BBF_E_ARG;
+        memcpy(out, p, strlen(p) + 1);
+        return BBF_OK;
+    }
+#else
+    return BBF_E_NOT_IMPLEMENTED;
+#endif
+}
+
+/* identity of the file a path names now (opened read-only, never followed at its final component) */
+int bbf_path_identity(const char *path, uint64_t *volume, uint64_t *file_id) {
+    bbf_file *f = NULL;
+    bbf_error e;
+    int rc;
+#if defined(__linux__)
+    if (path && !strncmp(path, "/proc/self/fd/", 14)) {   /* the loader's own name for a held descriptor */
+        struct stat st;
+        if (stat(path, &st) != 0) return BBF_E_NOT_FOUND;
+        if (volume) *volume = (uint64_t)st.st_dev;
+        if (file_id) *file_id = (uint64_t)st.st_ino;
+        return BBF_OK;
+    }
+#endif
+    if ((rc = bbf_file_open(path, BBF_FILE_READ, 0, &f, &e)) != BBF_OK) return rc;
+    rc = bbf_file_identity(f, volume, file_id);
+    bbf_file_close(f);
     return rc;
 }

@@ -61,6 +61,7 @@ struct bbf_app {
     bbf_ui_context ctx;
     bbf_store *ws;
     char *pin_report;
+    char *pkg_diag;            /* CR-D1: diagnosis of a failed package open in this run (owned) */
     /* shutdown: 1 when jobs did not drain in time (handles then outlive the pool's join) */
     int undrained;
     char report[4096];
@@ -183,6 +184,46 @@ static void ctx_sync(bbf_app *a) {
     a->ctx.generation++;
 }
 
+/* the string value of "key" in a flat diagnosis JSON (no escapes are produced for these members) */
+static void diag_field(const char *json, const char *key, char *out, size_t cap) {
+    char pat[64];
+    const char *p, *q;
+    out[0] = 0;
+    if (!json) return;
+    snprintf(pat, sizeof pat, "\"%s\":", key);
+    if (!(p = strstr(json, pat))) return;
+    p += strlen(pat);
+    if (*p == '"') {
+        p++;
+        q = strchr(p, '"');
+        if (!q) return;
+    } else {
+        q = p;
+        while (*q && *q != ',' && *q != '}') q++;
+    }
+    if ((size_t)(q - p) >= cap) return;
+    memcpy(out, p, (size_t)(q - p));
+    out[q - p] = 0;
+}
+
+/* CR-D1 / N-13: a package manager that failed to open (not BUSY) is diagnosed read-only; the report names the cause */
+static void diagnose_failed_open(bbf_app *a, int code) {
+    bbf_error e;
+    char cls[48], blocks[8], allowed[8];
+    bbf_free(a->pkg_diag);
+    a->pkg_diag = NULL;
+    if (code == BBF_OK || code == BBF_E_BUSY || !a->pcfg.packages_root) return;
+    memset(&e, 0, sizeof e);
+    a->pkg_diag = bbf_pkg_diagnose_json(a->pcfg.packages_root, a->app_root[0] ? a->app_root : NULL, &e);
+    if (!a->pkg_diag) { note(a, "  packages  diagnosis unavailable (%s)\n", bbf_status_name(e.code)); return; }
+    diag_field(a->pkg_diag, "classification", cls, sizeof cls);
+    diag_field(a->pkg_diag, "blocks_open", blocks, sizeof blocks);
+    diag_field(a->pkg_diag, "set_aside_allowed", allowed, sizeof allowed);
+    note(a, "  packages  diagnosis: classification=%s blocks_open=%s set_aside_allowed=%s (existing files untouched; "
+            "recovery needs explicit confirmation; blueberry --diagnose-packages prints the full report)\n", cls, blocks, allowed);
+    bbf_log(BBF_LOG_WARN, "app", "package registry diagnosis: %s", a->pkg_diag);
+}
+
 static void open_packages(bbf_app *a) {
     bbf_error e;
     memset(&e, 0, sizeof e);
@@ -197,6 +238,7 @@ static void open_packages(bbf_app *a) {
     /* step 3: open (D recovery, legacy migration, post-restore verification) -> bind the storage config */
     a->pkg = bbf_pkg_open(&a->pcfg, &e);
     a->status[BBF_SVC_PACKAGES] = a->pkg ? BBF_OK : e.code;
+    diagnose_failed_open(a, a->pkg ? BBF_OK : e.code);
     if (!a->pkg && e.code == BBF_E_INCOMPATIBLE) {   /* packages.db of a newer schema: quarantined run (CR3-01/S19) */
         a->quarantined = 1;
         note(a, "  registry  quarantined: packages.db is not a compatible schema (%s)\n", e.message);
@@ -511,6 +553,7 @@ void bbf_app_shutdown(bbf_app *a) {
     bbf_store_close(a->ws);
     a->ws = NULL;
     bbf_free(a->pin_report);
+    bbf_free(a->pkg_diag);
     bbf_settings_close(a->settings);
     bbf_jobs_free(a->jobs);
     bbf_log_close();
@@ -649,6 +692,44 @@ int bbf_app_registry_restore(bbf_app *a, const char *backup_path, bbf_error *err
     close_packages_and_host(a);
     rc = bbf_pkg_registry_restore(&a->pcfg, backup_path, err);
     /* reopen steps 3-5 (the next open verifies the restored inventory; INDETERMINATE stays pending, CR3-02) */
+    open_packages(a);
+    open_host(a);
+    reconcile(a);
+    ctx_sync(a);
+    return rc;
+}
+
+/* ------------------------------------------------------------------ PH03 CR-D1 (N-13): diagnosis and explicit recovery */
+const char *bbf_app_packages_diagnosis(bbf_app *a) { return a && a->pkg_diag ? a->pkg_diag : ""; }
+
+char *bbf_app_diagnose_packages(const char *data_root, bbf_error *err) {
+    bbf_paths p;
+    char app_root[1100];
+    int rc;
+    if ((rc = bbf_paths_resolve(&p, data_root, err)) != BBF_OK) return NULL;   /* creates nothing */
+    app_root[0] = 0;
+    if (bbf_path_join(app_root, sizeof app_root, bbf_root(&p, BBF_ROOT_BASE), "app") != BBF_OK || !bbf_exists(app_root)) app_root[0] = 0;
+    return bbf_pkg_diagnose_json(bbf_root(&p, BBF_ROOT_PACKAGES), app_root[0] ? app_root : NULL, err);
+}
+
+int bbf_app_packages_set_aside(bbf_app *a, const char *confirmation, char **report_json, bbf_error *err) {
+    int rc;
+    if (report_json) *report_json = NULL;
+    if ((rc = compose_only(a, err)) != BBF_OK) return rc;
+    if (!confirmation || !*confirmation) return bbf_err(err, BBF_E_ARG, "app", "the confirmation shown to the user is required (nothing changed)");
+    if (a->pkg) return bbf_err(err, BBF_E_STATE, "app", "the package registry opened in this run: nothing to recover");
+    if (a->quarantined) return bbf_err(err, BBF_E_STATE, "app", "registry quarantined by a pending updater restore: not a set-aside case (nothing changed)");
+    if ((rc = bbf_ui_quiesce(a->ui, APP_QUIESCE_MS)) != BBF_OK) return bbf_err(err, rc, "app", "a UI operation is still running (nothing changed)");
+    if (a->jobs && bbf_jobs_active(a->jobs, NULL) > 0) return bbf_err(err, BBF_E_BUSY, "app", "jobs are running (nothing changed)");
+    a->ctx.pkgmgr = NULL;
+    a->ctx.update = NULL;
+    a->ctx.generation++;
+    close_packages_and_host(a);
+    /* exclusive registry lock in every process, stale-confirmation check under it, rename-only, rollback */
+    rc = bbf_pkg_set_aside_registry(a->pcfg.packages_root, confirmation, report_json, err);
+    bbf_log(rc == BBF_OK ? BBF_LOG_INFO : BBF_LOG_WARN, "app", "registry set-aside: %s", bbf_status_name(rc));
+    /* reopen steps 3-5 either way: a fresh, empty registry on success (nothing from the set-aside one is trusted or
+     * activated), or the same failed state with its diagnosis */
     open_packages(a);
     open_host(a);
     reconcile(a);

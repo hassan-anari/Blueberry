@@ -45,5 +45,45 @@ BBF_API int bbf_file_close(bbf_file *f);                 /* NULL is a no-op retu
  * when it cannot be inspected. Predicate for callers that must refuse links (fails closed: treat < 0 as refusal). */
 BBF_API int bbf_path_is_link(const char *path);
 
+/* v1.4 additive (PH03 CR-D1): advisory cross-process lock on a lock file (created when missing, never deleted).
+ * shared != 0: any number of shared holders; exclusive: one holder and no shared ones. Never waits: a conflicting
+ * holder in this or another process -> BBF_E_BUSY. Windows: LockFileEx on a handle opened without following a final
+ * reparse point (local volume only); POSIX: flock (per open file description, so it also excludes within a process).
+ * Byte 0, length 1: the same lock storage takes on <packages_root>/packages.lock (bb_stg_lock_named), so both agree.
+ * Windows: the lock file is opened WITHOUT delete sharing, so it cannot be deleted, renamed or replaced while held.
+ * The lock ends at bbf_file_unlock or when the process exits. Thread: any. */
+typedef struct bbf_file_lock bbf_file_lock;
+BBF_API int bbf_file_lock_acquire(const char *lock_path, int shared, bbf_file_lock **out, bbf_error *err);
+BBF_API void bbf_file_unlock(bbf_file_lock *l);          /* NULL is a no-op */
+
+/* v1.4 additive (PH03 A03 R1): binding a verified file to the loader. BBF_FILE_READ handles share READ only on Windows
+ * (no write/delete/rename/replace of the file while held). identity: volume serial + file index / st_dev + st_ino.
+ * load_path: the name a loader must use to map exactly this open file (Windows canonical final path; Linux
+ * /proc/self/fd/N; other systems BBF_E_NOT_IMPLEMENTED). path_identity: identity of what a path names now. */
+BBF_API int bbf_file_identity(bbf_file *f, uint64_t *volume, uint64_t *file_id);
+BBF_API int bbf_file_rewind(bbf_file *f);
+BBF_API int bbf_file_load_path(bbf_file *f, char *out, size_t cap);
+BBF_API int bbf_path_identity(const char *path, uint64_t *volume, uint64_t *file_id);
+
+/* v1.4 additive (PH03 A03 R5/R6): read-only inspection of an SQLite file set WITHOUT SQLite (no connection, so no WAL
+ * recovery, checkpoint, -shm creation or truncation). Reads <db> header + page 1 and replays <db>-wal like SQLite's
+ * recovery (header magic/version/checksum, salts, cumulative frame checksums, up to the last commit frame); the newest
+ * committed page 1 wins. Sizes of -wal/-shm/-journal are reported (-1 absent). page1 receives up to cap bytes of the
+ * effective page 1 (cap >= 512; 65536 covers every page size). Never writes, creates, locks or deletes anything. */
+#define BBF_SQLITE_PEEK_WAL_MAX ((uint64_t)64 << 20)
+enum { BBF_SQLITE_MAIN_ABSENT = 0, BBF_SQLITE_MAIN_EMPTY, BBF_SQLITE_MAIN_OK, BBF_SQLITE_MAIN_NOT_SQLITE, BBF_SQLITE_MAIN_BAD_HEADER,
+       BBF_SQLITE_MAIN_TRUNCATED };
+enum { BBF_SQLITE_WAL_NONE = 0, BBF_SQLITE_WAL_EMPTY, BBF_SQLITE_WAL_NO_COMMIT, BBF_SQLITE_WAL_COMMITTED, BBF_SQLITE_WAL_INVALID,
+       BBF_SQLITE_WAL_AMBIGUOUS };
+typedef struct bbf_sqlite_peek_info {
+    int64_t db_bytes, wal_bytes, shm_bytes, journal_bytes;   /* -1 absent */
+    int main_state, wal_state;
+    uint32_t page_size, wal_page_size, main_user_version, user_version;   /* user_version: effective (WAL-aware) */
+    uint32_t wal_frames, wal_commits, wal_db_pages;
+    int page1_from_wal;
+} bbf_sqlite_peek_info;
+BBF_API int bbf_sqlite_peek(const char *db_path, unsigned char *page1, size_t cap, size_t *page1_len, bbf_sqlite_peek_info *info,
+                            bbf_error *err);
+
 BBF_EXTERN_C_END
 #endif

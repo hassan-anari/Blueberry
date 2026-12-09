@@ -35,6 +35,8 @@ BBF_API void bbf_sleep_ms(int ms);
 /* ------------------------------------------------------------------ dynamic loading (thread: main) */
 BBF_API void *bbf_dl_open(const char *path, bbf_error *err);  /* LoadLibraryExW with a restricted search path */
 BBF_API void *bbf_dl_sym(void *lib, const char *name);
+/* v1.4 additive (PH03 A03 R1): the file the loader actually mapped for lib (GetModuleFileNameW / dladdr of a symbol) */
+BBF_API int bbf_dl_path(void *lib, const char *symbol, char *out, size_t cap);
 BBF_API int bbf_dl_close(void *lib);
 BBF_API int bbf_dl_is_loaded(const char *basename);   /* 1 if a module with this file name is mapped */
 
@@ -43,6 +45,8 @@ BBF_API int bbf_mkdirs(const char *path);
 BBF_API int bbf_rmtree(const char *path);
 BBF_API int bbf_exists(const char *path);
 BBF_API int bbf_rename(const char *src, const char *dst);              /* replaces an existing file */
+/* v1.4 additive (PH03 A03): never replaces; BBF_E_CONFLICT when dst exists */
+BBF_API int bbf_rename_noreplace(const char *src, const char *dst);
 BBF_API int bbf_remove(const char *path);
 BBF_API int bbf_read_file(const char *path, char **data, size_t *len); /* owned, NUL-terminated; bbf_free */
 /* writes a NEW uniquely named temporary file in the same directory, flushes + fsyncs it and renames it over path
@@ -73,6 +77,8 @@ typedef struct bbf_paths { char root[BBF_ROOT_COUNT][1024]; int portable; } bbf_
 /* base NULL: portable if "<exe>/portable.flag" exists (data in <exe>/BlueberryData), else per-user
  * (%LOCALAPPDATA%\Blueberry on Windows). Product display name never changes these paths (THEME_AND_BRANDING). */
 BBF_API int bbf_paths_init(bbf_paths *p, const char *base, bbf_error *err);
+/* v1.4 additive (PH03 CR-D1): the same resolution as bbf_paths_init, creating nothing (read-only diagnostics) */
+BBF_API int bbf_paths_resolve(bbf_paths *p, const char *base, bbf_error *err);
 BBF_API const char *bbf_root(const bbf_paths *p, bbf_root_kind k);
 BBF_API const char *bbf_exe_dir(void);
 

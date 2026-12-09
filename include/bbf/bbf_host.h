@@ -60,7 +60,21 @@ typedef struct bbf_trust_gate {
     void *user;
     int (*verify_native_entry)(void *user, const char *package_id, char *dll_path, size_t cap, bbf_error *err);
     int (*package_state)(void *user, const char *package_id, char *version, size_t vcap);  /* bbf_cap_state */
+    /* ---- v1.4 additive (PH03 CR-D2/CR-D3), size-gated: the host reads a member only when `size` covers it and treats
+     * a gate of BBF_TRUST_GATE_V1_SIZE as a legacy gate. package_state may return BBF_CAP_BUSY (CR-D3): the package
+     * manager is busy, the host keeps the module's last known state instead of reporting it not installed.
+     * verify_native_entry_ex: like verify_native_entry, and sets *flags (BBF_TRUST_ENTRY_ENGINE for a signed native
+     * engine package). When present the host calls it instead of verify_native_entry.
+     * verify_descriptor: called after bbf_module_negotiate and the id check, BEFORE create(); non-OK refuses the load.
+     * verify_table: called for every capability table the loaded module exposes (all of `provides`, right after
+     * create(), before READY; again whenever query() returns a different table); non-OK refuses it.
+     * Fail closed: an entry flagged BBF_TRUST_ENTRY_ENGINE with verify_descriptor or verify_table missing never loads. */
+    int (*verify_native_entry_ex)(void *user, const char *package_id, char *dll_path, size_t cap, uint32_t *flags, bbf_error *err);
+    int (*verify_descriptor)(void *user, const char *package_id, const struct bbf_module_desc *desc, bbf_error *err);
+    int (*verify_table)(void *user, const char *package_id, const char *cap_id, const void *table, bbf_error *err);
 } bbf_trust_gate;
+#define BBF_TRUST_ENTRY_ENGINE 1u
+#define BBF_TRUST_GATE_V1_SIZE (offsetof(bbf_trust_gate, package_state) + sizeof(void (*)(void)))
 
 typedef struct bbf_host_config {
     uint32_t abi, size;        /* abi = 1 */

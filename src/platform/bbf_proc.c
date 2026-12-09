@@ -5,6 +5,9 @@
 #if !defined(_WIN32) && !defined(_DEFAULT_SOURCE)
 #define _DEFAULT_SOURCE
 #endif
+#if !defined(_WIN32) && !defined(_GNU_SOURCE)
+#define _GNU_SOURCE   /* dladdr */
+#endif
 #include "bbf/bbf_crypto.h"
 #include "bbf/bbf_platform.h"
 #include <stdio.h>
@@ -74,6 +77,30 @@ void *bbf_dl_sym(void *lib, const char *name) {
     }
 #else
     return dlsym(lib, name);
+#endif
+}
+
+int bbf_dl_path(void *lib, const char *symbol, char *out, size_t cap) {
+    if (!lib || !out || cap < 8) return BBF_E_ARG;
+    out[0] = 0;
+#if defined(_WIN32)
+    (void)symbol;
+    {
+        wchar_t w[32768];
+        DWORD n = GetModuleFileNameW((HMODULE)lib, w, 32768);
+        int m;
+        if (!n || n >= 32768) return BBF_E_IO;
+        m = WideCharToMultiByte(CP_UTF8, 0, w, -1, out, (int)cap, NULL, NULL);
+        return m > 0 ? BBF_OK : BBF_E_ARG;
+    }
+#else
+    {
+        Dl_info di;
+        void *s = symbol ? dlsym(lib, symbol) : NULL;
+        if (!s || !dladdr(s, &di) || !di.dli_fname || strlen(di.dli_fname) >= cap) return BBF_E_IO;
+        memcpy(out, di.dli_fname, strlen(di.dli_fname) + 1);
+        return BBF_OK;
+    }
 #endif
 }
 

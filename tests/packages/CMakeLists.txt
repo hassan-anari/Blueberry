@@ -59,7 +59,7 @@ foreach(_t ${_pkg_tests})
 endforeach()
 # N-13 (Phase 03): historical registry fixtures are built at test time from exact prior schema text
 # (tests/fixtures/packages/n13); SQLite is used ONLY by the test to write those fixtures (A's single bbf_sqlite3).
-foreach(_n13 test_pkg_n13 test_pkg_n13_pkgreg_fx)
+foreach(_n13 test_pkg_n13 test_pkg_n13_pkgreg_fx test_pkg_host_cr test_pkg_host_cr_pkgreg_fx test_pkg_setaside_crash test_pkg_setaside_crash_pkgreg_fx)
   if(TARGET ${_n13})
     target_compile_definitions(${_n13} PRIVATE BB_N13_FIXTURES="${CMAKE_SOURCE_DIR}/tests/fixtures/packages/n13")
     if(TARGET bbf_sqlite3)
@@ -78,3 +78,14 @@ foreach(_n12 test_pkg_native test_pkg_native_pkgreg_fx)
 endforeach()
 # DEC-011 adapter suite (fixture backend only)
 bb_pkg_test(test_reg_pkgreg bb_packages_testtrust_pkgreg "${_fx_defs}" test_reg_pkgreg.c pkgreg_fixture.c)
+# PH03 host integration (A-CORE): CR-D1/D2/D3 through the real host, the real gate and real module DLL variants
+foreach(_hc test_pkg_host_cr test_pkg_host_cr_pkgreg_fx)
+  if(TARGET ${_hc})
+    target_compile_definitions(${_hc} PRIVATE
+      BB_TEST_MODULE_PATH="$<TARGET_FILE:bb_test_module>" BB_TEST_MODULE_FILE="$<TARGET_FILE_NAME:bb_test_module>"
+      BB_TEST_MODULE_SMALL="$<TARGET_FILE:bb_test_module_small>" BB_TEST_MODULE_SMALL_FILE="$<TARGET_FILE_NAME:bb_test_module_small>"
+      BB_TEST_MODULE_EXTRA="$<TARGET_FILE:bb_test_module_extra>" BB_TEST_MODULE_EXTRA_FILE="$<TARGET_FILE_NAME:bb_test_module_extra>"
+      BB_TEST_MODULE_SWAP="$<TARGET_FILE:bb_test_module_swap>" BB_TEST_MODULE_SWAP_FILE="$<TARGET_FILE_NAME:bb_test_module_swap>")
+    add_dependencies(${_hc} bb_test_module bb_test_module_small bb_test_module_extra bb_test_module_swap)
+  endif()
+endforeach()

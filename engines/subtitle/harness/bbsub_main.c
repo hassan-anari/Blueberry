@@ -5,8 +5,8 @@
  *   bbsub_harness bench    <module> <packages> <contracts-native-fixtures> <test-fixtures> <out> [warm-iterations]
  *   bbsub_harness run      <module> <packages> <request.json> [local-path]        (prints the engine_result)
  *
- * <packages> is a packages root laid out as the package manager installs data packages:
- *   <packages>/font.base/1.0.0/fonts/<name>.ttf, <packages>/bb.tpl.core/1.0.0/templates/<id>/<version>/template.json */
+ * <packages> is a packages root laid out as the package manager installs data packages (<root>/store/<id>/<version>):
+ *   store/font.base/1.0.0/fonts/<name>.ttf, store/bb.tpl.core/1.0.0/templates/<id>/<version>/template.json */
 #include "bbsub_tests.h"
 #include "bbs_internal.h"
 #include <math.h>
@@ -17,9 +17,10 @@
 static void env_init(bbsub_env *e, const char *module, const char *packages) {
     memset(e, 0, sizeof *e);
     snprintf(e->module, sizeof e->module, "%s", module); snprintf(e->packages, sizeof e->packages, "%s", packages);
-    char a[1100], b[1100];
-    bbsub_join(a, sizeof a, packages, "font.base"); bbsub_join(b, sizeof b, a, "1.0.0"); bbsub_join(e->fonts, sizeof e->fonts, b, "fonts");
-    bbsub_join(a, sizeof a, packages, "bb.tpl.core"); bbsub_join(b, sizeof b, a, "1.0.0"); bbsub_join(e->templates, sizeof e->templates, b, "templates");
+    char a[1100], b[1100], st[1100];
+    bbsub_join(st, sizeof st, packages, "store");
+    bbsub_join(a, sizeof a, st, "font.base"); bbsub_join(b, sizeof b, a, "1.0.0"); bbsub_join(e->fonts, sizeof e->fonts, b, "fonts");
+    bbsub_join(a, sizeof a, st, "bb.tpl.core"); bbsub_join(b, sizeof b, a, "1.0.0"); bbsub_join(e->templates, sizeof e->templates, b, "templates");
 }
 
 static int cmp_d(const void *a, const void *b) { double x = *(const double *)a, y = *(const double *)b; return x < y ? -1 : x > y; }

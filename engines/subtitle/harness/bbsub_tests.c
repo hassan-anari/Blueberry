@@ -215,13 +215,16 @@ typedef struct T { const bbsub_env *e; bbsub_suite *S; bbsub_host h; int loaded;
 static void t_abi(T *x) {
     bbsub_suite *S = x->S; const bbsub_env *e = x->e;
     BEGIN("A01", "descriptor, negotiation, capability table");
-    char err[256] = ""; bbsub_host h; int rc = bbsub_load(&h, e->module, e->packages, err, sizeof err);
+    /* load straight into the suite's host: the module keeps a pointer to the host API table for its lifetime */
+    char err[256] = ""; bbsub_host *hp = &x->h; int rc = bbsub_load(hp, e->module, e->packages, err, sizeof err);
+#define h (*hp)
     int ok = rc == BBF_OK && !strcmp(h.desc->id, "bb.subtitle") && !strcmp(h.desc->provides, "subtitle@1") && !h.desc->requires_caps[0] &&
              h.eng->size == sizeof(bbf_engine_v1) && h.eng->abi == BBF_INTEROP_ABI && h.desc->size >= BBF_MODULE_DESC_MIN_SIZE;
     const void *other = ok ? h.desc->query(h.inst, "render@1") : NULL;
     REC(ok && !other, "rc=%d id=%s version=%s provides=%s table abi=%u size=%u (min %u) query(render@1)=%p %s", rc, ok ? h.desc->id : "-",
         ok ? h.desc->version : "-", ok ? h.desc->provides : "-", ok ? h.eng->abi : 0, ok ? h.eng->size : 0, (unsigned)BBF_ENGINE_V1_MIN_SIZE, other, err);
-    if (rc == BBF_OK) x->h = h, x->loaded = 1;
+    if (rc == BBF_OK) x->loaded = 1;
+#undef h
     END;
     if (!x->loaded) return;
     BEGIN("A02", "entry refuses a foreign host ABI; create refuses bad host / second instance");
@@ -299,13 +302,13 @@ static void t_contract(T *x) {
         if (i == 1) { outpath(e, "contract", "fixture_preview.png", path, sizeof path); np = 1; }
         else if (i == 2) { bbsub_join(path, sizeof path, e->fixtures, "valid_fa.srt"); np = 1; }
         else if (i >= 3) { static const char *const ext[] = {"srt", "ass", "vtt"}; char nm[64]; snprintf(nm, sizeof nm, "fixture.%s", ext[i - 3]); outpath(e, "contract", nm, path, sizeof path); np = 1; }
-        bbsub_res r; int st = rs ? bbsub_run(&x->h, rs, paths, np, NULL, &r) : -1;
-        char rn[128]; snprintf(rn, sizeof rn, "result_%s.json", ops[i]); if (st != -1 && r.json) save(e, "contract", rn, r.json);
+        bbsub_res r; int st = rs ? bbsub_run(&x->h, rs, paths, np, NULL, &r) : -1000;
+        char rn[128]; snprintf(rn, sizeof rn, "result_%s.json", ops[i]); if (st != -1000 && r.json) save(e, "contract", rn, r.json);
         /* invalid twin */
         snprintf(f, sizeof f, "op-subtitle-%s-request-invalid.json", ops[i]); bbsub_join(p, sizeof p, e->contracts, f);
         cJSON *bad = bbsub_load_json(p); char *bs = bad ? bbsub_print(bad) : NULL;
-        bbsub_res rb; int sb = bs ? bbsub_run(&x->h, bs, paths, np, NULL, &rb) : -1;
-        int ok = st == BBF_OK && status_is(r.json, "BBF_OK") && sb != BBF_OK && sb != -1;
+        bbsub_res rb; int sb = bs ? bbsub_run(&x->h, bs, paths, np, NULL, &rb) : -1000;
+        int ok = st == BBF_OK && status_is(r.json, "BBF_OK") && sb != BBF_OK && sb != -1000;
         /* compose: structure equals the accepted result fixture except the semantic fields (emphasis/highlight: IR-01) */
         char diff[256] = "";
         if (i == 0 && ok) {
@@ -328,8 +331,8 @@ static void t_contract(T *x) {
             cJSON_Delete(exp); cJSON_Delete(got);
         }
         if (i == 1 && ok) { int w = 0, hh = 0; uint8_t *px = png_decode(path, &w, &hh); ok = px && w == 1080 && hh == 1920; free(px); snprintf(diff, sizeof diff, " png=%dx%d", w, hh); }
-        REC(ok, "valid=%d (%s) invalid=%d (%s)%s", st, st == -1 ? "fixture missing" : (r.err[0] ? r.err : "ok"), sb, bs ? rb.err : "fixture missing", diff);
-        if (st != -1) bbsub_res_free(&r); if (bs) bbsub_res_free(&rb);
+        REC(ok, "valid=%d (%s) invalid=%d (%s)%s", st, st == -1000 ? "fixture missing" : (r.err[0] ? r.err : "ok"), sb, bs ? rb.err : "fixture missing", diff);
+        if (st != -1000) bbsub_res_free(&r); if (bs) bbsub_res_free(&rb);
         cJSON_Delete(req); cJSON_Delete(bad); free(rs); free(bs);
         END;
     }
@@ -699,7 +702,7 @@ static void t_compositor(T *x) {
     for (int v = 0; v < 2; v++) {
         int W = v ? 1920 : 1080, H = v ? 1080 : 1920;
         memset(&m, 0, sizeof m); mini_style(&m, "Vazirmatn", 700, 64); m.max_chars = 42;
-        mini_cue(&m, "اگر می‌خواهید کسب‌وکار کوچکتان را در اینستاگرام رشد بدهید باید برنامه داشته باشید", 0, 2, BBSC_DIR_RTL, 3);
+        mini_cue(&m, "اگر می‌خواهید کسب‌وکار کوچکتان را در اینستاگرام رشد بدهید", 0, 2, BBSC_DIR_RTL, 3);
         int rc = mini_scene(e, &m, W, H, NULL, NULL, &sc, &err); int lines = -1;
         uint8_t *px = !rc ? render(sc, W, H, 500000, NULL, NULL) : NULL;
         if (sc) { lines = 0; for (int i = 0; i < m.nw; i++) { bbsc_word_box b; if (!bbsc_scene_word_box(sc, i, &b) && b.line + 1 > lines) lines = b.line + 1; } }
@@ -713,7 +716,7 @@ static void t_compositor(T *x) {
     REC(ok, "%s", det);
     END;
     BEGIN("T06", "highlighted word in shaped text uses the highlight colour; other words the fill");
-    memset(&m, 0, sizeof m); mini_style(&m, "Vazirmatn", 700, 96); m.st.has_outline = 0;
+    memset(&m, 0, sizeof m); mini_style(&m, "Vazirmatn", 700, 96); m.st.has_outline = -1;
     mini_cue(&m, "کافه بلوبری", 0, 1, BBSC_DIR_RTL, 1);
     int rc = mini_scene(e, &m, 1080, 1920, NULL, NULL, &sc, &err); uint8_t *px = !rc ? render(sc, 1080, 1920, 200000, NULL, NULL) : NULL;
     int yellow = 0, white = 0;

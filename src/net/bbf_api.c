@@ -125,21 +125,53 @@ int bbf__api_problem_status(const char *code, int http) {
     }
 }
 
-static int origin_ok(const char *o) {        /* "https://host[:port]" (or http:// to loopback) with nothing after */
-    const char *h;
-    size_t i, n;
-    int loop;
+/* QA-PH03-02: canonical authority check. "https://host[:port]" or, for plaintext, "http://" followed by EXACTLY
+ * 127.0.0.1, localhost or [::1] (optionally ":port"), with nothing after. port: 1..65535, decimal, no leading zero. */
+static int port_ok(const char *p) {
+    unsigned long v = 0;
+    size_t i;
+    if (!p[0] || p[0] == '0') return 0;
+    for (i = 0; p[i]; i++) {
+        if (i >= 5 || p[i] < '0' || p[i] > '9') return 0;
+        v = v * 10 + (unsigned long)(p[i] - '0');
+    }
+    return v >= 1 && v <= 65535;
+}
+
+static int origin_ok(const char *o) {
+    const char *h, *rest;
+    size_t i, n, hl;
+    int tls;
     if (!o) return 0;
-    if (!strncmp(o, "https://", 8)) h = o + 8;
-    else if (!strncmp(o, "http://", 7)) h = o + 7;
+    if (!strncmp(o, "https://", 8)) { h = o + 8; tls = 1; }
+    else if (!strncmp(o, "http://", 7)) { h = o + 7; tls = 0; }
     else return 0;
     n = strlen(h);
     if (n == 0 || n >= API_ORIGIN_MAX - 8) return 0;
-    loop = !strncmp(h, "127.0.0.1", 9) || !strncmp(h, "localhost", 9) || !strncmp(h, "[::1]", 5);
-    if (h == o + 7 && !loop) return 0;
-    for (i = 0; i < n; i++) {
-        char c = h[i];
-        if (!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '.' || c == '-' || c == ':' || c == '[' || c == ']')) return 0;
+    if (h[0] == '[') {                                  /* bracketed IPv6 literal */
+        const char *e = strchr(h, ']');
+        if (!e || e == h + 1) return 0;
+        hl = (size_t)(e - h) + 1;
+        for (i = 1; i + 1 < hl; i++) {
+            char c = h[i];
+            if (!((c >= 'a' && c <= 'f') || (c >= '0' && c <= '9') || c == ':' || c == '.')) return 0;
+        }
+    } else {
+        hl = strcspn(h, ":");
+        if (hl == 0) return 0;
+        for (i = 0; i < hl; i++) {
+            char c = h[i];
+            if (!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '.' || c == '-')) return 0;
+        }
+        if (h[0] == '.' || h[0] == '-' || h[hl - 1] == '.' || h[hl - 1] == '-') return 0;
+    }
+    rest = h + hl;
+    if (*rest) {
+        if (*rest != ':' || !port_ok(rest + 1)) return 0;
+    }
+    if (!tls) {                                         /* plaintext only to an exact loopback host */
+        if (!((hl == 9 && !strncmp(h, "127.0.0.1", 9)) || (hl == 9 && !strncmp(h, "localhost", 9)) || (hl == 5 && !strncmp(h, "[::1]", 5))))
+            return 0;
     }
     return 1;
 }
@@ -483,6 +515,10 @@ static int refresh_tokens(bbf_api *a, areq *r, uint64_t seen_gen, bbf_error *err
     size_t rl = 0;
     bbf_mutex_lock(a->mu);
     while (a->refreshing && !a->closing && !r->cancel) bbf_cond_wait(a->cv, a->mu, 100);
+    /* QA-PH03-01: a request cancelled while it waits (or before it would claim the refresh) never starts a refresh of its
+     * own: the in-flight owner keeps `refreshing` and rotates the token once; re-presenting the same refresh token would
+     * trip SPEC §3 reuse detection and revoke the session family. Shutdown (closing) keeps its existing outcome below. */
+    if (r->cancel && !a->closing) { bbf_mutex_unlock(a->mu); return bbf_err(err, BBF_CANCELLED, "api", "cancelled while waiting for the token refresh"); }
     if (a->tok_gen != seen_gen && a->access[0]) { bbf_mutex_unlock(a->mu); return BBF_OK; }     /* someone refreshed */
     if (!a->refresh[0] || a->closing) { bbf_mutex_unlock(a->mu); return bbf_err(err, BBF_E_FORBIDDEN, "api", "not signed in"); }
     a->refreshing = 1;
@@ -636,6 +672,11 @@ static int run_json(bbf_api *a, areq *r, bbf_api_response *rs, char **body_out, 
         if (x.head.status == 401 && r->auth == BBF_API_AUTH_BEARER && attempt == 0 &&
             (!strcmp(rs->problem_code, "token_expired") || !strcmp(rs->problem_code, "unauthenticated") || !rs->problem_code[0])) {
             int rrc = refresh_tokens(a, r, gen, err);
+            if (rrc == BBF_CANCELLED) {                    /* cancelled waiter: no refresh of its own, no replay */
+                bbf_free(resp);
+                abort_reason(rrc, rs->stop_reason, sizeof rs->stop_reason, &r->cancel);
+                return rrc;
+            }
             if (rrc == BBF_OK && r->replayable) {          /* replay only idempotent or keyed requests */
                 bbf_free(resp);
                 memset(rs->problem_code, 0, sizeof rs->problem_code);

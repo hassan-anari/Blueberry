@@ -49,6 +49,7 @@ typedef struct bb_agent_view {
     unsigned copied_frames;
     int mode_index;
     unsigned long last_sig[2];
+    int pin_frames[2];             /* frames left to keep the end of the transcript in view after new output */
 } bb_agent_view;
 
 /* ------------------------------------------------------------------ strings */
@@ -702,6 +703,7 @@ static void run_status_row(bb_shell *sh, int compact) {
 
 static unsigned long content_sig(const bb_agent *m) {
     unsigned long sig = (unsigned long)bb_agent_msg_count(m) * 1000003ul + (unsigned long)bb_agent_run(m)->state;
+    sig = sig * 31ul + (unsigned long)bb_agent_notice(m, NULL);   /* an OV-07 notice under the transcript is new output too */
     int i, j;
     for (i = 0; i < bb_agent_msg_count(m); i++) {
         const bb_ag_message *x = bb_agent_msg(m, i);
@@ -719,6 +721,10 @@ static void transcript(bb_shell *sh, int compact) {
     unsigned long sig = content_sig(m);
     if (sig != v->last_sig[compact]) {   /* new output: keep the latest in view (the reader can scroll back up) */
         v->last_sig[compact] = sig;
+        v->pin_frames[compact] = 3;      /* content is laid out a frame later: keep pinning until its height is known */
+    }
+    if (v->pin_frames[compact] > 0) {
+        v->pin_frames[compact]--;
         cui_scroll_to(sh->ui, compact ? "ag-dock-transcript" : "ag-transcript", 1e7f);
     }
     cui_scroll(sh->ui, .id = compact ? "ag-dock-transcript" : "ag-transcript", .width = CUI_FILL, .height = CUI_FILL, .fade_edges = true) {

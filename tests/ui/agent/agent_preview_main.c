@@ -41,10 +41,9 @@ static void state_check(int ok, int index, const char *what) {
     fprintf(stderr, "agent preview state %s #%d: FAIL %s\n", k_tags[g_kind[index]], index, what);
 }
 
-/* One virtual monotonic clock for every tick the harness makes, far ahead of the shell's own frame clock
- * (cui_time): a Retry-After set here is still pending when the screenshot frame is drawn, and time never runs
- * backwards between harness ticks. */
-static double g_clock = 1.0e6;
+/* One monotonic clock for every tick the harness makes, kept at or ahead of the shell's own frame clock (cui_time):
+ * a Retry-After set here is still pending (and its countdown readable) when the screenshot frame is drawn. */
+static double g_clock;
 static double clk(void) { g_clock += 1.0; return g_clock; }
 
 static void drain(bb_shell *sh, int n) { int i; for (i = 0; i < n; i++) bb_agent_tick(bb_shell_agent_model(sh), clk()); }
@@ -89,6 +88,7 @@ static void prepare(bb_shell *sh, int index, void *user) {
     char tmp[700];
     (void)user;
     g_cur = index;
+    if (g_clock < cui_time(sh->ui)) g_clock = cui_time(sh->ui);
     close_dialogs(sh);
     reset_composer(sh);
     bb_shell_agent_test_dialog(sh, 0);
@@ -151,7 +151,14 @@ static void prepare(bb_shell *sh, int index, void *user) {
         }
         case ST_RATE:
             fx_fail_next_send(g_s, "rate_limited", 429, 42);
-            send(sh, FX_SCRIPT_SHORT, "One more idea, please");
+            {   /* on the shell's own clock, so the captured countdown reads the real Retry-After (42 s) */
+                double t = cui_time(sh->ui);
+                int k;
+                fx_set_script(g_s, FX_SCRIPT_SHORT);
+                bb_agent_tick(m, t);
+                state_check(bb_agent_send(m, "One more idea, please", NULL) == BBF_OK, index, "send not submitted");
+                for (k = 0; k < 6; k++) bb_agent_tick(m, t);
+            }
             state_check(bb_agent_retry_at(m) > 0 && bb_agent_notice(m, NULL) == BB_AGN_RATE_LIMITED, index, "rate_limited notice / Retry-After not shown");
             break;
         case ST_UNKNOWN: send(sh, FX_SCRIPT_UNKNOWN, "Publish the reel now"); run_to_end(sh);

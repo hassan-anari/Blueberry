@@ -20,6 +20,17 @@ on:
         description: "exact branch or full SHA"
         required: false
         default: ""
+  # workflow_dispatch needs the file on the default branch; until it is merged the run is triggered by the PR
+  pull_request:
+    branches: [phase03/integration]
+    paths:
+      - "include/**"
+      - "src/**"
+      - "server/**"
+      - "tests/e2e/**"
+      - "CMakeLists.txt"
+      - "cmake/**"
+      - ".github/workflows/phase03-win-e2e.yml"
 
 concurrency:
   group: phase03-win-e2e-${{ inputs.ref || github.ref }}

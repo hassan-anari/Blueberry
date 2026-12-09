@@ -76,7 +76,7 @@ class Agent:
             if not cursor:
                 return items
 
-    def events(self, u, rid, last_event_id: int | None = None, timeout: float = 20.0) -> list[dict]:
+    def events(self, u, rid, last_event_id: int | None = 0, timeout: float = 20.0) -> list[dict]:
         """Reads run:<rid> until the server ends the stream (after the terminal event)."""
         h = dict(u.h)
         if last_event_id is not None:

@@ -40,8 +40,9 @@ def q(kind, cid, text):
 
 def api(path, raw=False):
     req = urllib.request.Request("https://api.github.com/repos/" + OWNER_REPO + path,
-                                 headers={"Authorization": "Bearer " + os.environ["GITHUB_TOKEN"],
-                                          "Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28"})
+                                 headers={"Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28"})
+    # unredirected: logs and artifact zips redirect to signed blob URLs that refuse a second credential
+    req.add_unredirected_header("Authorization", "Bearer " + os.environ["GITHUB_TOKEN"])
     with urllib.request.urlopen(req, timeout=120) as r:
         data = r.read()
     return data if raw else json.loads(data)

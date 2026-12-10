@@ -126,8 +126,11 @@ static int qenv_open(qenv *q, const char *tag) {
     return BBF_OK;
 }
 static void qenv_close(qenv *q) {
-    bb_brc_free(q->c);
+    /* the product's teardown order (bb_shell_agent_free): the model first, which ends the controller's in-flight raw
+     * requests while the controller is alive, then the controller. (CP-02 freed them the other way round: on Windows
+     * that is a use-after-free in the model's drop callback; see REVIEW.md QA-M1-F06.) */
     bb_agent_free(q->m);
+    bb_brc_free(q->c);
     if (q->x.st) bbf_store_close(q->x.st);
     q->x.st = NULL;
 }

@@ -1,0 +1,12 @@
+QA INFO TLS-trusted origin https://localhost:8443 -> account state 5, last_error 'credentials_invalid'
+QA PASS TLS-trusted the trusted server is reached over TLS (refused by the server, not by TLS)
+QA INFO TLS-untrusted origin https://localhost:8444 -> account state 5, last_error 'offline'
+QA PASS TLS-untrusted refused at the TLS layer: never signed in, no server answer
+QA INFO TLS-revoked origin https://localhost:8445 -> account state 5, last_error 'offline'
+QA PASS TLS-revoked refused at the TLS layer: never signed in, no server answer
+QA INFO TLS-wrongname origin https://localhost:8446 -> account state 5, last_error 'offline'
+QA PASS TLS-wrongname refused at the TLS layer: never signed in, no server answer
+QA-SUMMARY tls fails=0
+api_bad http requests served: 0
+api_rev http requests served: 0
+api_wrong http requests served: 0

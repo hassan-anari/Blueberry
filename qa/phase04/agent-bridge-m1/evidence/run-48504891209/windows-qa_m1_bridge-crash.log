@@ -1,0 +1,27 @@
+QA INFO ID-00 source 
+QA PASS CX-01 context JSON while signed in
+  op ui.navigate                  ready          
+  op director.render_preview      blocked        engine_activation_gate
+  op asr.transcribe               blocked        engine_activation_gate
+  op subtitle.draft_from_media    blocked        engine_activation_gate
+  op render.export                blocked        engine_activation_gate
+QA PASS CX-02 with every capability reporting READY, engine ops stay not-ready (gate closed), ui.navigate ready (5 ops)
+QA PASS CX-03 context carries the originating device and not the account id
+QA PASS CX-04 signed out: no context (nothing advertised)
+QA PASS CB-00 real workspace store opened (rc 0)
+QA PASS CB-01a awaiting the user's confirmation, nothing navigated (ui 1)
+QA PASS CB-01 confirm under another signed-in account is refused and navigates nothing (rc -11, navigations 0)
+QA PASS CB-01b nothing about the first account's action is sent while the second is signed in (0 requests)
+QA INFO CB-01c back under the original account the card is ui 0 ledger '' reason ''
+QA PASS CB-02 confirm while signed out is refused, nothing navigated (rc -11)
+QA PASS CB-03 route no longer available at confirmation: refused (route_not_available), nothing navigated
+QA PASS CB-03b the refusal is reported once
+QA PASS CB-04a an action expiring in 60 s is awaiting (ui 1)
+QA PASS CB-04 confirm after expiry is refused; card expired; nothing navigated (rc -15 ui 4)
+QA PASS CB-04b timed_out reported once
+QA PASS CB-05 confirm after a workspace switch is refused, nothing navigated (rc -11)
+QA PASS CB-05b the second workspace's ledger has no row for the first workspace's action
+QA PASS CB-05c the first workspace's row is untouched (state received)
+QA PASS CB-06 50 ticks after an acknowledged request: still awaiting, nothing navigated
+QA PASS CB-06b Confirm navigates exactly once to the requested route
+QA PASS CB-06c after success: cancel and a second confirm are refused (navigations 1)

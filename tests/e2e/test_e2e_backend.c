@@ -279,22 +279,26 @@ int main(void) {
     bbf_free(j);
 
     /* ---------------------------------------------------------------- RevisionRef approvals */
-    STEP("approval bound to the displayed RevisionRef; a pulled revision makes it stale");
+    /* PH03-W02-I02-R01 B-3 (reviewed migration): this workspace is linked, so no client approval exists until W-5
+     * (OD-PL-04): the admitted grant refuses at the displayed head and after a pulled revision, nothing is recorded or
+     * queued; the RevisionRef binding semantics stay covered natively (test_storage_m0006, unlinked/fixture paths). */
+    STEP("linked workspace: RevisionRef approval unavailable (linked_approval_unavailable) before and after a pulled revision");
     {
         char appr[37];
-        bbf_rev_ref shown, bound;
+        bbf_rev_ref shown;
         BBF_STRUCT_INIT_HEADER(shown, bbf_rev_ref, 1);
-        BBF_STRUCT_INIT_HEADER(bound, bbf_rev_ref, 1);
         local_head(g_ctx->workspace, &sc1, "content_item", c1, &rev, sha, &srev, ssha);
         shown.rev = rev;
         snprintf(shown.sha256, sizeof shown.sha256, "%s", sha);
-        CHECK(bbf_approval_grant_ref(g_ctx->workspace, &sc1, c1, &shown, "owner", appr, &e) == BBF_OK);
-        CHECK(bbf_approval_check_ref(g_ctx->workspace, &sc1, appr, &bound, &e) == BBF_OK && bound.rev == rev);
+        CHECK(bbf_approval_grant_ref(g_ctx->workspace, &sc1, c1, &shown, "owner", appr, &e) == BBF_E_UNSUPPORTED && appr[0] == 0
+              && strstr(e.message, "linked_approval_unavailable") != NULL);
         CHECK(has(H("remote-update %s content_item %s title changed-after-approval", email_a, c1), "\"rev\": 3"));
         CHECK(bb_online_sync_now(g_on, &e) == BBF_OK && idle(60000));
-        CHECK(bbf_approval_check_ref(g_ctx->workspace, &sc1, appr, &bound, &e) == BBF_E_CONFLICT);
-        shown.rev = 2;
-        CHECK(bbf_approval_grant_ref(g_ctx->workspace, &sc1, c1, &shown, "owner", appr, &e) == BBF_E_CONFLICT);
+        local_head(g_ctx->workspace, &sc1, "content_item", c1, &rev, sha, &srev, ssha);
+        CHECK(rev == 3);
+        shown.rev = rev;
+        snprintf(shown.sha256, sizeof shown.sha256, "%s", sha);
+        CHECK(bbf_approval_grant_ref(g_ctx->workspace, &sc1, c1, &shown, "owner", appr, &e) == BBF_E_UNSUPPORTED && appr[0] == 0);
     }
 
     /* ---------------------------------------------------------------- conflict: local data untouched, explicit resolve */

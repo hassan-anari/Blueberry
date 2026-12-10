@@ -32,9 +32,9 @@
 #define MKDIR(p) _mkdir(p)
 #else
 #include <sys/stat.h>
-int bb_store_set_authority(bbf_store *s, const char *role, int live, const char *account_id, int64_t as_of_ms, bbf_error *err);   /* storage-private (bb_stg_policy.h) */
 #define MKDIR(p) mkdir(p, 0755)
 #endif
+int bb_store_set_authority(bbf_store *s, const char *role, int live, const char *account_id, int64_t as_of_ms, bbf_error *err);   /* storage-private (bb_stg_policy.h) */
 #ifndef BB_TEST_WORK_DIR
 #define BB_TEST_WORK_DIR "."
 #endif

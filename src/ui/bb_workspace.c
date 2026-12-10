@@ -73,14 +73,15 @@ const bb_account_service *bb_services_account(void) {
             a->recover = o->recover;
             a->sync_json = o->sync_json;
             a->register_account = o->register_account;   /* F-INT-02: OD-8 registration is bound */
-            if (BBF_STRUCT_HAS(o, bbf_ui_account_ops, status_json)) {   /* OD-10 (proposal): only when size covers it */
-                a->verify_email = o->verify_email;
-                a->link_workspace = o->link_workspace;
-                a->sync_now = o->sync_now;
-                a->set_live = o->set_live;
-                a->export_start = o->export_start;
-                a->status_json = o->status_json;
-            }
+            /* OD-10 (native contract 1.5.0, P03-D-24): each appended member is read only when the root's size covers it
+             * (exact per-member size negotiation); a 1.4.0 root (BBF_UI_ACCOUNT_OPS_V1_SIZE 72) has none of them and the
+             * UI shows the online actions as unavailable (sync.online_unavailable) without calling anything */
+            if (BBF_STRUCT_HAS(o, bbf_ui_account_ops, verify_email)) a->verify_email = o->verify_email;
+            if (BBF_STRUCT_HAS(o, bbf_ui_account_ops, link_workspace)) a->link_workspace = o->link_workspace;
+            if (BBF_STRUCT_HAS(o, bbf_ui_account_ops, sync_now)) a->sync_now = o->sync_now;
+            if (BBF_STRUCT_HAS(o, bbf_ui_account_ops, set_live)) a->set_live = o->set_live;
+            if (BBF_STRUCT_HAS(o, bbf_ui_account_ops, export_start)) a->export_start = o->export_start;
+            if (BBF_STRUCT_HAS(o, bbf_ui_account_ops, status_json)) a->status_json = o->status_json;
         }
     }
     return a;

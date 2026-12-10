@@ -49,7 +49,7 @@ jobs:
       - name: Contract validators + reference-model parity (vectors must be current)
         run: |
           set -o pipefail
-          gcc -std=c99 -pedantic -Wall -Wextra -Werror -Iinclude tools/contracts/native_abi_test.c -o evidence/native_abi_test
+          gcc -std=c99 -pedantic -Wall -Wextra -Werror -Iinclude tools/contracts/native_abi_test.c tools/contracts/native_abi_1_5.c -o evidence/native_abi_test
           ./evidence/native_abi_test > evidence/native_abi.json
           .venv/bin/python tools/contracts/validate.py --native-abi evidence/native_abi.json 2>&1 | tee evidence/validate.log
           .venv/bin/python tools/contracts/gen_schema_parity.py --check 2>&1 | tee evidence/parity_vectors.log

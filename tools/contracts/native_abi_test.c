@@ -33,10 +33,10 @@ CT_ASSERT(time_pts_first, offsetof(bbf_time, pts) == 0);
 CT_ASSERT(enum_int32, sizeof(bbf_pixel_format) == 4 && sizeof(bbf_sample_format) == 4);
 /* identifiers: canonical UUID char[37] everywhere (bbf_scope, outbox op) */
 CT_ASSERT(scope_uuid, sizeof(((bbf_scope *)0)->workspace_id) == 37 && sizeof(((bbf_scope *)0)->brand_id) == 37);
-/* contract 1.4.0 (PH03-INT01 coordinated additive revision); ABI numbers unchanged */
+/* contract 1.5.0 (PH03-INT03 coordinated additive revision over 1.4.0: PH03-CR-002 interop + OD-10); ABI numbers unchanged */
 CT_ASSERT(module_abi, BBF_MODULE_ABI == 1);
 CT_ASSERT(core_api, BBF_CORE_API_VERSION == 1);
-CT_ASSERT(contract_major, BBF_CONTRACT_VERSION_MAJOR == 1 && BBF_CONTRACT_VERSION_MINOR == 4);
+CT_ASSERT(contract_major, BBF_CONTRACT_VERSION_MAJOR == 1 && BBF_CONTRACT_VERSION_MINOR == 5);
 /* minimum table sizes are inside the struct */
 CT_ASSERT(media_min, BBF_MEDIA_V1_MIN_SIZE <= sizeof(bbf_media_v1));
 CT_ASSERT(engine_min, BBF_ENGINE_V1_MIN_SIZE <= sizeof(bbf_engine_v1));
@@ -58,6 +58,8 @@ static void list(const char *key, const char *const *v, int n, int first, int co
     printf("]%s\n", comma ? "," : "");
 }
 
+void native_abi_1_5_print(void);   /* tools/contracts/native_abi_1_5.c (real headers, 1.5.0 layout guard G-2) */
+
 int main(void) {
     static const char *const pix[] = BBF_PIXEL_FORMAT_NAMES;
     static const char *const smp[] = BBF_SAMPLE_FORMAT_NAMES;
@@ -75,6 +77,7 @@ int main(void) {
     if (BBF_PIX_P010 != BBF_PIXEL_FORMAT_COUNT - 1 || BBF_SAMPLE_F32P != BBF_SAMPLE_FORMAT_COUNT - 1) return 4;
     printf("{\n");
     printf("  \"contract_version\": \"%s\",\n  \"api_contract\": \"%s\",\n", BBF_CONTRACT_VERSION, BBF_API_CONTRACT_VERSION);
+    native_abi_1_5_print();
     printf("  \"uuid_buffer\": %u,\n", (unsigned)sizeof(((bbf_scope *)0)->workspace_id));
     printf("  \"pointer_bits\": %u,\n", (unsigned)(sizeof(void *) * 8));
     printf("  \"sizeof\": {\"bbf_time\": %u, \"bbf_video_frame\": %u, \"bbf_audio_buffer\": %u, \"bbf_api_request\": %u},\n",

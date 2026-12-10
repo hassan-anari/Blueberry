@@ -111,8 +111,8 @@ typedef struct bbf_ui_account_ops {
      * "error","pending_ops":N,"conflicts":N,"last_sync":null|"<RFC3339>"} from the outbox and the sync engine; NEVER a
      * synthetic "synced" */
     char *(*sync_json)(void *user, bbf_error *err);
-    /* ---- OD-10 (PROPOSED by PH03-INT02 R2, additive, size-gated; pending owner adoption, see
-     * docs/development/phase03/integration/int02/OD10_CONTRACT_PROPOSAL.md). Read only when size covers status_json
+    /* ---- OD-10 (native contract 1.5.0; proposed by PH03-INT02 R2, adopted by P03-D-24 in the single coordinated 1.5.0
+     * step; additive, size-gated; docs/development/phase03/integration/int02/OD10_CONTRACT_PROPOSAL.md). Read only when size covers status_json
      * (BBF_STRUCT_HAS); an older root has none and the UI shows these actions as unavailable. Main thread. Each call is
      * the user's explicit action (it is the network authorisation); nothing here runs at startup or on its own.
      * verify_email: redeems the e-mail verification code (async; answer in status_json account.verify).

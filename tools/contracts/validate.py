@@ -491,7 +491,16 @@ def check_native(c, abi_path):
             ck.ok(abi["sample_formats"] == enum_at(c, "native/media.v1.json#/$defs/SampleFormat"), "C sample formats != schema")
             ck.ok(abi["outbox_states"] == enum_at(c, "sync.v1.json#/$defs/OutboxState"), "bbf_storage.h BBF_OP_* != OutboxState")
             ck.ok(abi["uuid_buffer"] == 37, "UUID buffers are char[37]")
-            ck.ok(abi["contract_version"] == "1.4.0", "native contract is the coordinated Phase 03 revision (1.4.0, PH03-INT01)")
+            ck.ok(abi["contract_version"] == "1.5.0", "native contract is the coordinated Phase 03 revision (1.5.0 = 1.4.0 + PH03-CR-002 interop + OD-10, PH03-INT03)")
+            # G-2 / R-3 (PH03-INT03): authoritative 1.5.0 layouts, asserted at compile time by tools/contracts/native_abi_1_5.c
+            # and re-checked here exactly (x64). Any difference is a contract change needing independent review.
+            if abi.get("pointer_bits") == 64:
+                lay = abi.get("layout_1_5") or {}
+                want = {"host_api": [56, 56, 64, 72], "media_v1_1": [64, 64, 72], "services_v1": [96, 8, 88],
+                        "trust_gate": [32, 56, 112, 56, 64, 72, 80, 88, 96, 104, 112],
+                        "account_ops": [72, 72, 80, 88, 96, 104, 112, 120], "ui_context": [224, 224, 232, 240, 248]}
+                for k, v in want.items():
+                    ck.ok(lay.get(k) == v, f"1.5.0 layout {k} = {lay.get(k)} (required {v})")
             ck.ok(abi["api_contract"] == c.openapi["info"]["version"], "C API contract version != OpenAPI info.version")
             ck.ok(sorted(abi["capabilities"]) == sorted(table), f"header capabilities {abi['capabilities']} != operations table {list(table)}")
             for cap in engine_caps:
@@ -666,7 +675,7 @@ def check_ci(c):
         ck.ok("workflow_dispatch" in on, "manual dispatch")
         ck.ok(wf.get("concurrency", {}).get("cancel-in-progress") is True, "superseded runs are cancelled")
         text = (ROOT / ".github" / "workflows" / "contracts-v1.yml").read_text()
-        for needle in ("--require-hashes", "native_abi_test", "x86_64-w64-mingw32-gcc", "validate.py --native-abi"):
+        for needle in ("--require-hashes", "native_abi_test", "native_abi_1_5.c", "x86_64-w64-mingw32-gcc", "validate.py --native-abi"):
             ck.ok(needle in text, f"workflow step missing: {needle}")
         ck.ok(not re.search(r"uses: [^@\n]+@(?![0-9a-f]{40})", text), "actions pinned by full commit SHA")
         ck.ok("Windows runtime" not in text or "not" in text, "Windows evidence described as cross-compilation only")

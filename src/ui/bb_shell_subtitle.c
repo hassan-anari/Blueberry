@@ -168,7 +168,7 @@ static void transcript_panel(bb_shell *sh, const bb_ss *d, float h) {
             const bb_ss_cue *q = &d->cue[c]; int active = d->playhead_us >= q->start_us && d->playhead_us <= q->end_us;
             cui_id_scope(sh->ui, q->id) {
                 cui_row(sh->ui, .gap = 10, .width = CUI_FILL, .align = CUI_ALIGN_START, .pad = 8, .radius = 8,
-                        .bg = active ? bb_c(sh, BB_ROLE_ACCENT_SOFT) : bb_c(sh, BB_ROLE_SURFACE), .border = active ? 1 : 0, .border_color = bb_c(sh, BB_ROLE_ACCENT)) {
+                        .bg = active ? bb_c(sh, BB_ROLE_ELEVATED) : bb_c(sh, BB_ROLE_SURFACE), .border = active ? 1.5f : 0, .border_color = bb_c(sh, BB_ROLE_ACCENT)) {   /* ACCENT_SOFT is a strong tint: word chips on it lost contrast in Light */
                     cui_column(sh->ui, .gap = 2, .width = CUI_PX(78)) {
                         cui_text(sh->ui, ts(b, sizeof b, q->start_us), .size = 12, .tabular = true, .color = bb_c(sh, BB_ROLE_TEXT), .direction = CUI_DIRECTION_LTR);
                         cui_text(sh->ui, ts(b2, sizeof b2, q->end_us), .size = 12, .tabular = true, .color = bb_c(sh, BB_ROLE_TEXT_MUTED), .direction = CUI_DIRECTION_LTR);
@@ -448,7 +448,7 @@ static void templates_tab(bb_shell *sh, const bb_ss *d) {
     for (i = 0; i < d->ntpl; i++) {
         const bb_ss_tpl *t = &d->tpl[i];
         cui_id_scope(sh->ui, t->id) {
-            cui_row(sh->ui, .gap = 10, .width = CUI_FILL, .align = CUI_ALIGN_CENTER, .pad = 8, .radius = 8, .bg = d->pin_index == i ? bb_c(sh, BB_ROLE_ACCENT_SOFT) : bb_c(sh, BB_ROLE_ELEVATED)) {
+            cui_row(sh->ui, .gap = 10, .width = CUI_FILL, .align = CUI_ALIGN_CENTER, .pad = 8, .radius = 8, .bg = bb_c(sh, BB_ROLE_ELEVATED), .border = d->pin_index == i ? 1.5f : 0, .border_color = bb_c(sh, BB_ROLE_ACCENT)) {
                 cui_icon(sh->ui, CUI_ICON_LAYERS, 16, bb_c(sh, BB_ROLE_TEXT_SECONDARY));
                 cui_column(sh->ui, .gap = 1, .width = CUI_FILL) {
                     cui_text(sh->ui, tpl_name(sh, t), .size = 13, .color = bb_c(sh, BB_ROLE_TEXT), .nowrap = true);

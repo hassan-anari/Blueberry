@@ -51,6 +51,7 @@ static cJSON *g_doc;                     /* the last composed SubtitleDocument (
 static char *g_undo[BB_SS_UNDO], *g_redo[BB_SS_UNDO];
 static int g_nundo, g_nredo;
 static char g_pv_path[1200];
+static int g_pv_reload_failed;           /* the last frame could not be reloaded into a new UI context: do not retry every frame */
 
 /* queued requests (each runs as one host job, one at a time) */
 static int q_compose, q_preview, q_catalog, q_install, q_export = -1;
@@ -1178,7 +1179,7 @@ static void complete(void *ui) {
         g.preview_status = J.st;
         if (J.st == BBF_OK) {
             int w = 0, h = 0;
-            cpy(g_pv_path, sizeof g_pv_path, J.path);
+            cpy(g_pv_path, sizeof g_pv_path, J.path); g_pv_reload_failed = 0;
             cpy(g.pv_sha, sizeof g.pv_sha, J.file_sha);
             g.pv_at_us = J.at_us; g.pv_doc_seq = J.seq;
             if (ui) {
@@ -1387,6 +1388,12 @@ int bb_ss_poll(void *ui, void *host, void *jobs) {
     g_host = (bbf_host *)host;
     g_jobs = (bbf_jobs *)jobs;
     if (J.op != J_NONE && J.j && bbf_job_done(J.j)) complete(ui);
+    /* a new UI context (the shell was recreated, e.g. a real window after the headless one) has no texture for the last
+     * frame the engine rendered: load it again from the rendered file instead of showing an empty preview */
+    if (ui && !g.pv_tex && !g_pv_reload_failed && g.preview_status == BBF_OK && g_pv_path[0]) {
+        int w = 0, h = 0; cui_texture t = cui_image_load((cui_ctx *)ui, g_pv_path, &w, &h);
+        if (t) { g.pv_tex = (uint64_t)t; g.pv_w = w; g.pv_h = h; } else g_pv_reload_failed = 1;
+    }
     c = ctx();
     /* the live context changed (workspace switch / close, registry restore): nothing of the old scope survives */
     if ((c != NULL) != g_ctx_have || (c && (c->generation != g_ctx_gen || strcmp(g_ws, c->scope.workspace_id) || strcmp(g_brand, c->scope.brand_id)))) {

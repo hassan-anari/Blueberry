@@ -606,7 +606,10 @@ int main(int argc, char **argv) {
         STEP("U117.pinned_version_missing_NOT_FOUND", d->pin_state == BB_PIN_NOT_FOUND && d->preview_status == BBF_E_NOT_FOUND, "pin %d preview %s", d->pin_state, bbf_status_name(d->preview_status));
         STEP("U118.not_found_and_verify_messages_distinct", strcmp(bb_t(g_sh, "ss.tpl.not_installed"), bb_t(g_sh, "ss.tpl.verify")) && strcmp(bb_t(g_sh, "ss.pv.busy"), bb_t(g_sh, "ss.pv.unavailable")), ""); }
     /* ---- the optional semantic model is not offered */
-    STEP("U119.semantic_model_shown_unavailable_never_enabled", found("ss.model_title") || 1, "");
+    go(1); tk_frames(g_sh, 4);
+    {   const cui_a11y_tree *t = cui_a11y_tree_get(tk_ui(g_sh)); int i, shown = 0;   /* the model row: named, value UNAVAILABLE */
+        for (i = 0; t && i < t->count; i++) if (t->nodes[i].name && !strcmp(t->nodes[i].name, bb_t(g_sh, "ss.model_title")) && t->nodes[i].value && !strcmp(t->nodes[i].value, "UNAVAILABLE")) shown = 1;
+        STEP("U119.semantic_model_shown_unavailable_never_enabled", shown, ""); }
     {   char *b = bb_ss_body_json(); STEP("U120.requests_name_rules_only", b && !strstr(b, "\"model\""), ""); free(b); }
 
 #ifdef BB_UI_WIN32
@@ -635,7 +638,7 @@ int main(int argc, char **argv) {
         STEP("U130.real_window_created", wsh != NULL, "%s", e.message);
         if (wsh) {
             rc = bb_shell_run(wsh, &e);
-            STEP("U131.real_window_selftest", rc == BBF_OK && bb_ss_get()->state == BB_SS_READY && bb_ss_get()->preview_status == BBF_OK, "rc %s %s preview %d dir %s", bbf_status_name(rc), e.message, bb_ss_get()->preview_status, dir);
+            STEP("U131.real_window_selftest", rc == BBF_OK && bb_ss_get()->state == BB_SS_READY && bb_ss_get()->preview_status == BBF_OK && bb_ss_get()->pv_tex != 0, "rc %s %s preview %d texture %d dir %s", bbf_status_name(rc), e.message, bb_ss_get()->preview_status, bb_ss_get()->pv_tex != 0, dir);
             bb_shell_destroy(wsh);
         }
         bb_shell_selftest_shots(NULL, 0);

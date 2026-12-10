@@ -18,7 +18,8 @@ struct bbf_director_session {
     uint32_t magic;
     bbf_module_inst *owner;
     dir_session *ss;
-    dir_gpu *gpu;                 /* PH05-M-GPU01: open while the Studio uses the GPU backend ("backend":"gpu") */
+    dir_gpu_rt *rt;               /* PH05-M-GPU01: verified GPU runtime, held from the first "gpu" request until close() */
+    dir_gpu *gpu;                 /* open while the Studio uses the GPU backend ("backend":"gpu") */
     int gpu_refused, gpu_status;  /* last runtime refusal (kept until the next "cpu" request), its bbf status */
     struct bbf_director_session *next;
 };
@@ -80,6 +81,7 @@ static void v_close(bbf_director_session *s) {
     if (!found) return;                       /* unknown / already closed: never touched */
     s->magic = 0;
     if (s->gpu) { dir_gpu_close(s->gpu, 0); s->gpu = NULL; }   /* GPU first: its thread read the leased packs */
+    if (s->rt) { dir_gpu_rt_release(s->rt); s->rt = NULL; }     /* session end: the runtime lease goes (unmapped by the host) */
     dir_session_close(s->ss);                 /* releases the session's leases and mounts */
     free(s);
 }
@@ -115,6 +117,7 @@ int dir_view_live_frames(void) { int n; pthread_mutex_lock(&g_mu); n = g_frames;
 
 static void gpu_failed(bbf_director_session *s) {   /* a GPU frame failed or timed out: back to CPU for this session */
     if (s->gpu) { dir_gpu_close(s->gpu, 0); s->gpu = NULL; }
+    if (s->rt) { dir_gpu_rt_release(s->rt); s->rt = NULL; }   /* a hung renderer keeps its own reference until it returns */
     s->gpu_refused = 1; s->gpu_status = BBF_E_UNAVAILABLE;
 }
 static int v_render(bbf_director_session *s, const char *view_json, int32_t w, int32_t h, int32_t pf, const bbf_progress *pg, bbf_video_frame *out) {
@@ -132,12 +135,19 @@ static int v_render(bbf_director_session *s, const char *view_json, int32_t w, i
         const char *be = jstr(&d, "backend");
         if (be && strcmp(be, "cpu") && strcmp(be, "gpu")) { bj_free(&d); return BBF_E_FORMAT; }
         want_gpu = be && !strcmp(be, "gpu");
+        /* "cpu": the GPU renderer is closed (context, GL thread, GPU resources); the verified runtime stays leased for
+         * the session (F4 correction (a)), a refusal is forgotten so the next "gpu" request asks the host again */
         if (!want_gpu) { if (s->gpu) { dir_gpu_close(s->gpu, 0); s->gpu = NULL; } s->gpu_refused = 0; }
         else if (!s->gpu && !s->gpu_refused) {
-            const dir_resolution *res = dir_session_resolution(s->ss); char why[320]; const char *dirs[DIR_MAX_PACKAGES * 2]; int k;
+            const dir_resolution *res = dir_session_resolution(s->ss); char why[320] = ""; const char *dirs[DIR_MAX_PACKAGES * 2]; int k;
             for (k = 0; k < res->n_pack_dirs && k < DIR_MAX_PACKAGES * 2; k++) dirs[k] = res->pack_dirs[k];   /* verified bbf-lease mounts */
-            s->gpu = dir_gpu_open_runtime(dir_engine_asset_src(s->owner), dirs, k, w, h, 0, &s->gpu_status, why, sizeof why);
-            if (!s->gpu) { s->gpu_refused = 1; if (s->owner && dir_engine_host(s->owner) && dir_engine_host(s->owner)->log) dir_engine_host(s->owner)->log(1, DIR_MODULE_ID, why); }
+            if (!s->rt) s->rt = dir_gpu_rt_acquire(dir_engine_asset_src(s->owner), &s->gpu_status, why, sizeof why);
+            if (s->rt) s->gpu = dir_gpu_rt_open(s->rt, dirs, k, w, h, 0, why, sizeof why);
+            if (!s->gpu) {
+                s->gpu_refused = 1;   /* unusable here (refused runtime, precheck, create): nothing stays held */
+                if (s->rt) { dir_gpu_rt_release(s->rt); s->rt = NULL; s->gpu_status = BBF_E_UNAVAILABLE; }
+                if (s->owner && dir_engine_host(s->owner) && dir_engine_host(s->owner)->log) dir_engine_host(s->owner)->log(1, DIR_MODULE_ID, why);
+            }
         }
     }
     if (!strcmp(kind, "orbit")) {

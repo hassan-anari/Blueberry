@@ -9,8 +9,9 @@ name: phase05-director-gpu
 #                   ASCII + Unicode), GPU route on the runner's system OpenGL (precheck refusal -> CPU), then Mesa llvmpipe
 #                   registered as the machine's OpenGL ICD (ENGINEERING TEST CONTROL: System32 mesadrv.dll + MSOGL
 #                   registry, never in a package, OD-7) for GPU frames, refusals, generation authority, teardown, hang
-#   windows-gpu-mem frozen criterion GPU_MEMORY_ACCEPTANCE_M02.md, input mem: diagnose (attribution series only) |
-#                   acceptance (the prescribed matrix, dispatch only, run once per correction - never to pick a result)
+#   windows-gpu-mem frozen criterion GPU_MEMORY_ACCEPTANCE_M02.md, dispatch only (never on push), input mem:
+#                   diagnose (attribution series only) | acceptance (the prescribed matrix, run once per correction -
+#                   never to pick a result)
 # TEST signatures only (test-director-ci); no production signing, no activation, no deployment. TB-012 is not run here.
 on:
   workflow_dispatch:
@@ -173,7 +174,7 @@ jobs:
           python tools/director/package.py --gpu-runtime-dll build/gpu_stage/bb3d_gpu_r3d.dll $G --version $RT_VERSION --out dist/gpu --source-sha $BB_SHA | tee -a evidence/packages.txt
           python tools/director/package.py --gpu-runtime-dll build/gpu_stage/bb3d_gpu_r3d.dll $G --version 0.7.1-test.1 --out dist/gputest --source-sha $BB_SHA | tee -a evidence/packages.txt
           python tools/director/package.py --gpu-runtime-dll build/bb3d_gpu_fake.dll --version $RT_VERSION --out dist/fake --source-sha $BB_SHA | tee -a evidence/packages.txt
-          cp dist/gputest/bb.director.gpu.r3d-0.7.1-test.1.* dist/gpu/
+          cp dist/gputest/bb.director.gpu.r3d-0.7.1-test.1.* dist/gpu/; cp dist/gputest/bb.director.gpu.r3d-0.7.1-test.1.* dist/fake/
           python - <<'EOF'
           import zipfile, json, sys
           z = zipfile.ZipFile("dist/gpu/bb.director.gpu.r3d-0.7.0.zip"); names = z.namelist()
@@ -379,7 +380,7 @@ jobs:
   windows-gpu-mem:
     name: GPU memory - ${{ matrix.exp }} (${{ inputs.mem || 'diagnose' }})
     needs: windows-build
-    if: (github.event_name == 'push') || (inputs.mem == 'diagnose') || (inputs.mem == 'acceptance')
+    if: (inputs.mem == 'diagnose') || (inputs.mem == 'acceptance')   # never on push: every memory run is an explicit, recorded dispatch
     runs-on: windows-2025
     timeout-minutes: 120
     strategy:

@@ -85,6 +85,13 @@ static long handles(void) {   /* OS handles (Windows) / open descriptors (Linux)
 #endif
 }
 static int gpu_leases(void) { return bbf_pkg_lease_count(g_pm, RT_ID); }
+static int dir_gpu_threads_of_host(void);
+static int dir_gpu_threads_of_host(void) {   /* the engine's GPU threads as the host reports them (resources.worker_threads) */
+    bbf_mod_info mi; memset(&mi, 0, sizeof mi); mi.abi = 1; mi.size = (uint32_t)sizeof mi;
+    bbf_host_refresh(g_h);   /* main thread: re-reads module resources (and reaps) */
+    if (bbf_host_info_by_id(g_h, "bb.director", &mi) != BBF_OK) return -1;
+    return (int)mi.res.worker_threads;
+}
 static void reap(void) { bbf_host_refresh(g_h); }   /* main thread: released runtime sets are unmapped here (Amendment A) */
 
 /* ------------------------------------------------------------------ jobs owned by bb.director */
@@ -266,21 +273,23 @@ static int suite(const char *gl) {
         t_case("G007.system_gl_refused_cpu_fallback", st == BBF_OK && nf && !strcmp(hg, hc) && wait_until(no_lease, 3000) && wait_until(no_backend, 3000),
                "st %d frame == CPU frame %d, lease %d, backend mapped %d (precheck refused the system OpenGL; nothing held)", st, !strcmp(hg, hc), gpu_leases(), mapped("bb3d_gpu_r3d.dll"));
     }
+    /* F4 correction (a): "cpu" closes the GPU renderer (context, thread, GPU resources) but the verified runtime stays
+     * leased for the Studio session; the session's end releases it and the host unmaps backend + opengl32 */
     st = render(s, ORBIT_CPU, 960, 540, NULL, hs, &nf);
-    t_case("G011.switch_to_cpu_releases_lease_and_unmaps", st == BBF_OK && !strcmp(hs, hc) && wait_until(no_lease, 3000) && wait_until(no_backend, 3000) && (!mesa || !mapped("opengl32.dll")),
-           "st %d cpu frame identical %d lease %d backend %d opengl32 %d", st, !strcmp(hs, hc), gpu_leases(), mapped("bb3d_gpu_r3d.dll"), mapped("opengl32.dll"));
+    {   int l = gpu_leases(), th = dir_gpu_threads_of_host();
+        t_case("G011.switch_to_cpu_closes_renderer_runtime_session_scoped", st == BBF_OK && !strcmp(hs, hc) && (mesa ? l == 1 && mapped("bb3d_gpu_r3d.dll") && th == 0 : l == 0),
+               "st %d cpu frame identical %d, lease %d (session-held), backend mapped %d, GPU worker threads %d", st, !strcmp(hs, hc), l, mapped("bb3d_gpu_r3d.dll"), th); }
     {   int ok = 1; char h1[65]; long h0 = handles(), hN;
         for (i = 0; i < 10 && ok; i++) {
             ok = render(s, ORBIT_GPU, 640, 360, NULL, h1, &nf) == BBF_OK && nf && (!mesa || gpu_leases() == 1);
-            ok = ok && render(s, ORBIT_CPU, 640, 360, NULL, h1, &nf) == BBF_OK && wait_until(no_lease, 3000) && wait_until(no_backend, 3000);
+            ok = ok && render(s, ORBIT_CPU, 640, 360, NULL, h1, &nf) == BBF_OK && (!mesa || (gpu_leases() == 1 && dir_gpu_threads_of_host() == 0)) && (mesa || gpu_leases() == 0);
         }
         hN = handles();
-        t_case("G012.ten_gpu_cpu_switch_cycles_clean", ok && hN - h0 <= 3, "cycles %d, lease %d backend %d, handles %ld -> %ld (%+ld)", i, gpu_leases(), mapped("bb3d_gpu_r3d.dll"), h0, hN, hN - h0); }
-    if (mesa) {
-        render(s, ORBIT_GPU, 640, 360, NULL, NULL, NULL);
-        close_session(s); s = NULL;
-        t_case("G013.close_session_with_gpu_open_releases", wait_until(no_lease, 3000) && wait_until(no_backend, 3000), "lease %d backend %d", gpu_leases(), mapped("bb3d_gpu_r3d.dll"));
-    } else { close_session(s); s = NULL; }
+        t_case("G012.ten_gpu_cpu_switch_cycles_clean", ok && hN - h0 <= 3, "cycles %d, lease %d, handles %ld -> %ld (%+ld)", i, gpu_leases(), h0, hN, hN - h0); }
+    if (mesa) render(s, ORBIT_GPU, 640, 360, NULL, NULL, NULL);   /* close while a GPU renderer is open */
+    close_session(s); s = NULL;
+    {   int a = wait_until(no_lease, 3000), b = wait_until(no_backend, 3000);
+        t_case("G013.session_close_releases_runtime_and_unmaps", a && b && (!mesa || fake || !mapped("opengl32.dll")), "lease %d backend %d opengl32 %d", gpu_leases(), mapped("bb3d_gpu_r3d.dll"), mapped("opengl32.dll")); }
     t_case("G014.unload_engine_after_close", unload_engine(msg, sizeof msg) == BBF_OK && !bbf_host_is_loaded(g_h, "bb.director") && gpu_leases() == 0 && no_backend(), "%s", msg);
     /* generation-scoped authority: a new load generation acquires its own runtime lease; nothing of the old one survives */
     t_case("G015.reload_new_generation", load_engine(msg, sizeof msg) == 0, "%s", msg);
@@ -347,7 +356,7 @@ static int hang(void) {
     st = render(s, ORBIT_GPU, 320, 180, NULL, hg, &nf);
     t_case("K005.gpu_disabled_after_hang_engine_quarantine", st == BBF_OK && gpu_leases() <= 1, "st %d, no new acquisition (leases %d)", st, gpu_leases());
     {   int a = wait_until(no_lease, 20000), b = wait_until(engine_idle, 5000), j = 0, w = 0, d = 0; bbf_host_unload_check(g_h, "bb.director", &j, &w, &d);
-        t_case("K006.hung_call_returns_lease_released", a && b, "lease %d, module work %d (open session only)", gpu_leases(), w); }
+        t_case("K006.hung_call_returns_lease_released", a && b, "lease %d, module work %d (open session only; the session dropped its reference at the failure, the abandoned renderer at its return)", gpu_leases(), w); }
     close_session(s);
     t_case("K007.teardown_after_hang", unload_engine(msg, sizeof msg) == BBF_OK && wait_until(no_backend, 5000), "%s", msg);
     return t_summary("dir_host_gpu");
@@ -447,13 +456,15 @@ static int mem(const char *exp, int n) {
         on_job(j_cpu, &c);                           /* switch: GPU closed, runtime lease released, CPU frame */
         if (phases) row("released", i, t_now_ms() - t0);
         reap();                                      /* main thread: unmap (product UI loop calls bbf_host_refresh) */
-        if (!wait_until(no_lease, 8000) || (!pin && !wait_until(no_backend, 8000))) { c.fails++; if (!FIRST_FAIL[0]) snprintf(FIRST_FAIL, sizeof FIRST_FAIL, "iteration %d: lease/mapping not released", i); }
+        if (with_rt && (gpu_leases() != 1 || dir_gpu_threads_of_host() != 0)) { c.fails++; if (!FIRST_FAIL[0]) snprintf(FIRST_FAIL, sizeof FIRST_FAIL, "iteration %d: renderer not closed (threads %d) or runtime not session-held (lease %d)", i, dir_gpu_threads_of_host(), gpu_leases()); }
+        if (!with_rt && gpu_leases() != 0) c.fails++;
         if (c.fails != f0 && !FIRST_FAIL[0]) snprintf(FIRST_FAIL, sizeof FIRST_FAIL, "iteration %d: a frame failed", i);
         ok_iters += c.fails == f0;
         row("cycle", i, t_now_ms() - t0); recorded++;
     }
-    close_session(s);
-    unload_engine(msg, sizeof msg);
+    close_session(s);                                /* session end: the runtime lease is released ... */
+    unload_engine(msg, sizeof msg);                  /* ... and unmapped by the reaper (rule 6 is read after this) */
+    if (!wait_until(no_lease, 8000) || (!pin && !wait_until(no_backend, 8000))) { c.fails++; if (!FIRST_FAIL[0]) snprintf(FIRST_FAIL, sizeof FIRST_FAIL, "after close: lease/mapping not released"); }
     if (pin) FreeLibrary(pin);
     t_sleep_ms(2000);
     row("after_close", -1, 0);

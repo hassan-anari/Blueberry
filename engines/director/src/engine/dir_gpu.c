@@ -8,6 +8,9 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#if defined(_WIN32)
+#include <windows.h>
+#endif
 enum { CMD_NONE = 0, CMD_PRECHECK, CMD_CREATE, CMD_VIEW, CMD_SHOT, CMD_DESTROY, CMD_QUIT };
 
 typedef struct gpu_shared {
@@ -61,6 +64,18 @@ static void handle_free(dir_gpu *g) {
     if (!g) return;
     pthread_mutex_destroy(&g->hostmu);
     free(g);
+}
+
+/* PH05-M-GPU01 F4 correction (b): after a GPU renderer is torn down (thread joined, context, render targets, meshes,
+ * textures and the CPU-side material library freed), coalesce the process heap and return its free pages to the OS.
+ * Diagnosis (run 48591720667): the per-session peak is flat but the committed residual after close is bimodal (~70 MB or
+ * 125-160 MB) and its upper mode drifts upward - freed GPU-session memory kept committed by the CRT/process heap - while
+ * the same loop without OpenGL stays flat. Only the serialized process heap (the UCRT heap of the engine, the backend and
+ * the driver) is compacted; it runs on the closing thread, never inside a frame. */
+static void heap_return(void) {
+#if defined(_WIN32)
+    HeapCompact(GetProcessHeap(), 0);
+#endif
 }
 
 static int do_cmd(gpu_shared *s, int cmd) {
@@ -267,6 +282,7 @@ int dir_gpu_close(dir_gpu *g, int timeout_ms) {
         pthread_mutex_lock(&s->mu); s->quit = 1; pthread_cond_signal(&s->cv_cmd); pthread_mutex_unlock(&s->mu);
         pthread_join(g->th, NULL);
         shared_free(s);
+        heap_return();
     }
     handle_free(g);
     return r;

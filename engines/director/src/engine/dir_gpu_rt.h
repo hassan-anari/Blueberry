@@ -28,6 +28,18 @@
 #endif
 
 struct dir_asset_src;
+/* PH05-M-GPU01 F4 correction (a): the verified runtime is held per Studio SESSION, not per GPU toggle. Acquire once
+ * (dir_gpu_rt_acquire), open/close GPU renderers from it as often as the user switches (dir_gpu_rt_open: context, GL
+ * thread and every GPU resource are still created and destroyed per switch), and release it when the session closes
+ * (dir_gpu_rt_release). The lease is reference counted: the session holds one reference, every open renderer one more
+ * (an abandoned hung renderer keeps its reference until its call returns), and runtime_release runs at zero, so the
+ * backend, opengl32.dll and the driver are unmapped when the session ends - not on every CPU<->GPU switch, whose
+ * opengl32.dll load/unload cycle leaked one OS handle per cycle with an ICD driver (diagnosis run 48595036298). */
+typedef struct dir_gpu_rt dir_gpu_rt;
+dir_gpu_rt *dir_gpu_rt_acquire(const struct dir_asset_src *src, int *status, char *why, size_t whycap);
+dir_gpu *dir_gpu_rt_open(dir_gpu_rt *rt, const char *const *pack_dirs, int n_pack_dirs, int w, int h, int timeout_ms, char *why, size_t whycap);
+void dir_gpu_rt_release(dir_gpu_rt *rt);
+/* acquire + open + drop the session reference (the renderer then owns the lease alone; unit tests / single use) */
 dir_gpu *dir_gpu_open_runtime(const struct dir_asset_src *src, const char *const *pack_dirs, int n_pack_dirs, int w, int h,
                               int timeout_ms, int *status, char *why, size_t whycap);
 int dir_gpu_runtime_leases_live(void);   /* runtime leases this engine holds (process-wide) */

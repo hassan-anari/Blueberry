@@ -1,0 +1,10 @@
+ds/studio	success	life ascii pass=39 fail=0 | unicode pass=39 fail=0 | cmp+golden success | PASS ds_studio_ui: 145 passed, 0 failed png=55 | smoke success
+ds/gpu/gpu_sysgl	success	SUMMARY dir_host_gpu pass=18 fail=0
+ds/gpu/gpu_pin	success	SUMMARY dir_host_gpu pass=3 fail=0
+ds/gpu/gpu_fake	success	SUMMARY dir_host_gpu pass=21 fail=0
+ds/gpu/gpu_hang	success	SUMMARY dir_host_gpu pass=7 fail=0
+ds/gpu/gpu_mesa_ascii	success	SUMMARY dir_host_gpu pass=21 fail=0
+ds/gpu/gpu_mesa_unicode	success	SUMMARY dir_host_gpu pass=21 fail=0
+ds/win32/1	success	CASE U080.real_window_created                         PASS 
+ds/win32/2	success	CASE U083.window_viewport_pixels_match_frame          PASS w1 DS-WIN_studio_en-dark_1600x1000.png canvas 687x660 px (asked 687x660) fra
+ds/win32/3	success	CASE U083.window_viewport_pixels_match_frame          PASS w1 DS-WIN_studio_en-light_1600x1000.png canvas 687x660 px (asked 687x660) fr

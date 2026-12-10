@@ -1,57 +1,63 @@
 # J-MODEL handoff — PH06-J-MODEL01 Optional Semantic Model V1 closure
 
-**Status: IN PROGRESS (checkpoint 1).** Not accepted, not activated, not a release. Draft PR only.
+**Status: READY-FOR-SEMANTIC-MODEL-TARGETED-ACCEPTANCE** (engineering evidence package; gate verdicts below, several
+are FAIL/BLOCKED and are reported, not hidden). Draft PR #82 only: no merge, no activation, no public `semantic@1`,
+no signing, no deployment, no weights committed or uploaded.
 
 ## Identity
-- Branch `phase06/semantic-model` (separate model-remediation branch; does not touch the Rules adoption branch).
-- Base: Foundation 1.5.0 `c2572623458c30697067e02d8f22e0acbda2e91a` (= `phase03/integration`).
-- Checkpoint 0 `564271e84466d71a319604b1c4fe757cd7f617aa`: accepted Semantic sources imported from #52 @
-  `a308d23280da34f19832b5e59d6e05ee5436e742` (tested executable `48c124848abda6294d32488b5167b6a32c6bb071`). Verified tree
-  identity: `engines/semantic` tree `ad63857e…`, both phase06-semantic workflows and `docs/.../J-SEMANTIC` identical to
-  `a308d23`; `contracts/` identical to Foundation (the generated N1 file `transcript-fa.json.out.json` was **not** carried;
-  N1–N3 remain owned by the Rules adoption work).
-- Publication: git-over-HTTPS was not available to this agent; checkpoints are published through the GitHub API
-  (MCP `create_branch` / `push_files`, fast-forward only) and verified by fetching the remote branch and comparing trees.
+- Branch `phase06/semantic-model`, Draft PR [#82](https://github.com/hassan-anari/Blueberry/pull/82), base `phase03/integration`
+  (= Foundation 1.5.0 `c2572623458c30697067e02d8f22e0acbda2e91a`). Separate from the Rules adoption work (#68/#69 N1–N3).
+- Checkpoints (all published through the GitHub API, fast-forward, remote tree verified equal to the local tree):
+  `564271e` import of #52 @ `a308d232` (tree-identical `engines/semantic`, workflows, J-SEMANTIC docs; N1 file not carried) ·
+  `29cd8b9` F2 criteria + candidates + CI · `75220dd` amendment A1 (C1 pin = x86_64 CI bytes; F2 dispatch-only) ·
+  `5ba318a` Foundation services route + svcprobe · `2023e25` retention diagnosis modes (**final executable source**) ·
+  later commits: documentation only.
+- Git over HTTPS was not available to this agent (credentials reach only the GitHub API/MCP host).
 
 ## Frozen inputs
-Foundation `c2572623`; Semantic PR #52 `a308d232`; accepted executable `48c12484`; independent QA #58 `0fc56e0b`
-(DELTA_REVIEW, run 48418243871); Issue #69; CR-002 IMPLEMENTATION_PLAN §4.6. F2 design and gates: F2_CRITERIA.md
-(declared before any recorded run).
+Foundation `c2572623`; Semantic #52 `a308d232`; accepted executable `48c12484`; QA #58 `0fc56e0b` (DELTA_REVIEW, run
+48418243871); Issue #69; CR-002 IMPLEMENTATION_PLAN §4.6; OD-1…OD-12 with Amendments A–C.
 
-## Work done (checkpoint 1)
-1. F2 candidates fixed a priori and pinned (engineering builds only): `model/f2_candidates.py`; `src/bbsem_pins.h`
-   (`BBSEM_PIN_INT8W_SHA256`, `BBSEM_PIN_INT8PC_SHA256` under `BBSEM_ENGINEERING_RUNTIME && !BBSEM_TEST_PINS`);
-   `src/bbsem_model.c` accepts variants `int8w`/`int8pc` only when those pins exist. Product library unchanged in
-   behaviour (still refuses every runtime plugin; it does not even know the candidate variants).
-2. Frozen corpus committed: `eval/f2_corpus_321.jsonl` (= QA #58 refs, byte-identical).
-3. CI: `.github/workflows/phase06-semantic-model.yml` (convert → eval-a/b/c → verdict) and the reusable
-   `phase06-semantic-model-eval.yml`; `ci/cpu_family.py`, `ci/f2_verdict.py`, `ci/ort_mem_probe.c` (+ CMake target),
-   `ci/ort_format.py`.
+## Documents
+- `F2_CRITERIA.md` — design and gates declared before any recorded run (+ amendment A1, before any measurement).
+- `RESULTS.md` — runs, identities, F2 table, runtime/memory, diagnosis, F4 route, package requirements, gate summary.
 
-## LOCAL observations (linux-aarch64 Neoverse-V2 sandbox; development only, never acceptance, not a CPU family run)
-- FP32 and INT8 frozen pins reproduce on aarch64 with the pinned PR #8 conversion (torch 2.15.0, transformers 5.26.0,
-  onnx 1.23.2, ORT 1.32.0). Both F2 candidates reproduce bit-identically on two consecutive generations.
-- Pipeline smoke only (not a quality measurement, not used for candidate choice): one 30-token input through each
-  candidate; 3 cases through eval → qa_int8 → f2_verdict to test the tooling. Component tests 24/24 PASS (fake provider).
-- Memory diagnosis with the same ORT 1.32.0 (`ort_mem_probe`, int8, 4 threads; RSS/anon on Linux):
-  | Handoff | Peak RSS | After load | Note |
-  |---|---|---|---|
-  | copy (current ABI 3) | 418 MiB | 263 MiB | peak = verified buffer 163 MiB + session build ~250 MiB |
-  | copy + disable_prepacking | 418 MiB | 190 MiB | lowers loaded memory only (perf to be measured) |
-  | path load | 266 MiB | 266 MiB | runtime re-opens the file: **not F10-safe**, informational |
-  | ORT-format, verified bytes used directly | 270 MiB | 270 MiB | F10-safe, but a new model artefact identity (owner decision); ORT-format conversion is not byte-deterministic |
-  - Retention: after unload ~94–172 MiB anonymous memory stays; `malloc_trim(0)` returns it to ~11 MiB every cycle,
-    flat across cycles → allocator caching, not growth (LOCAL). Windows equivalent (HeapCompact) is measured in CI.
-  - Foundation's `asset_file_open` view is a host-private verified copy (same peak as today), so adopting the asset
-    service alone does not lower the peak.
+## Final delivery (summary; details and evidence in RESULTS.md)
+- **Chosen candidate: C1 `int8w`** — weight-only INT8 (MatMulNBits 8-bit, block 32, FP32 compute),
+  `a5dfc3e7695f2d881a6b9f4cd120717be32ea093c6ed70c9df0de4a9f2009e50`, 405 067 298 B.
+- **Objective quality: PASS** on AMD EPYC 7763 (Zen 3) and Intel Xeon Platinum 8573C (Emerald Rapids): highlight
+  99.955 %, strict top-1 99.688 % on both (run 48562110849). C2 `int8pc` FAIL on both. FP32 reference policy, corpus,
+  thresholds unchanged; no tie band; no training.
+- **Runtime/memory: FAIL against QA4 as declared** — int8w is 2.9–3.1× Tract on 8 words (needs ≥ 10×) and peaks at
+  1 104 MiB (337 % of Tract); FP32 passes speed but peaks at 1 570 MiB. 424 MiB INT8 peak = 172 MiB verified buffer +
+  ~250 MiB session build; the only F10-safe reduction found (−34 %) needs a new ORT-format artefact (owner decision).
+  Retention: per-cycle onnxruntime.dll unload causes the bimodal 30–80 MiB block; a process-pinned runtime
+  (`unload_policy: process`) removes it (small drift, long soak NOT RUN).
+- **Runtime trust (F4): adopted** in the private component (exact model pin + `runtime_acquire`), proven through the real
+  PM/gate/host: fake 17/17 on Linux and Windows, real ORT 5/5 on Linux. **Windows real-runtime route BLOCKED** by the
+  OD-4 (shared VC++ runtime package) × OD-7 (no System32 shadowing) conflict on machines with the VC++ runtime installed.
+- Rules default, manual overrides, projection digest v2, private architecture and product refusal preserved.
 
-## Pending
-- Recorded F2 runs (CI) and aggregate verdict; FP32 V1-path evaluation if no INT8 candidate passes.
-- Windows memory diagnosis + QA4 footprint vs Tract (same machine) + QA5 100-cycle classification.
-- Runtime closure (F4): adopt the Foundation 1.5.0 services path (`runtime_acquire` of `runtime.semantic-ort`,
-  exact `model_pin` asset lease, verified-bytes handoff) in engineering builds; refusal when trust/pins cannot be
-  established; product builds keep refusing.
-- Final HANDOFF with exact SHAs, run/artifact links and verdicts.
+## Remaining genuine blockers (owner)
+1. QA4 speed and footprint for the only F2-passing candidate (int8w); no INT8 artefact passes both quality and QA4.
+   Options for the owner, not started: accept FP32 (quality reference; speed PASS; 649 MB / 1.57 GiB peak),
+   an ORT-format/other artefact with re-measured quality, or revised resource criteria (not proposed here).
+2. OD-4 × OD-7 VC++ runtime packaging on Windows (static-CRT ORT build, OD-7 exception, or F15 reversal).
+3. Production pin for the chosen variant (engineering-only today), model/runtime/VC++ redistribution (G11/D3),
+   human Persian semantic quality, physical-machine benchmark, signing, activation — all open, not engineering gates.
 
 ## Exact next action
-Push checkpoint 1, open the Draft PR, let `phase06-semantic-model` run once on the pushed head, read its evidence.
+Independent targeted acceptance of: F2 run 48562110849 (+ criteria commit `29cd8b9`), runtime runs 48563422867 /
+48570578348, final component CI on `2023e25` (phase06-semantic, see below); owner decisions on blockers 1–3.
+
+## Final component CI on the final executable source
+- `phase06-semantic` (J02 author workflow, unchanged) dispatched on `2023e25`: run 48574247578 — result recorded in
+  the PR description once complete.
+
+## Checkpoint log
+- CP0 `564271e` import; CP1 `29cd8b9` (run 48560587453 stopped in convert: C1 pin, nothing measured);
+  CP2 `75220dd` A1 + dispatch-only (F2 run 48562110849); CP3 `5ba318a` services route (runtime run 48563422867);
+  CP4 `2023e25` retention modes (runtime run 48570578348; component CI 48574247578).
+- LOCAL (linux-aarch64 Neoverse-V2 sandbox, development only): FP32/INT8 pins reproduce; C1 bytes differ on aarch64
+  (`2f995f7f…5599`, MatMulNBits quantiser is host-dependent), C2 equal; pipeline smoke on ≤ 3 cases (not a
+  measurement, not used for choice); svcprobe fake 17/17 and real ORT 5/5; memory probe numbers consistent with CI.

@@ -1,0 +1,15 @@
+first run: locale=0 jalali=0 explicit=0
+S4 stored before: QA ref 10 Dec:2026-12-10..2026-12-10;QA Azar-Dey 21-23 Dec:2026-12-21..2026-12-23;QA Nowruz 20-21 Mar:2026-03-20..2026-03-21;
+S1 EN(ltr): calendar left=gregorian right=jalali | settings left=gregorian right=jalali PASS
+S1 FA(rtl): calendar left=jalali right=gregorian | settings left=jalali right=gregorian PASS
+S2 start=EN chose(settings)=Gregorian after 3 switches locale=FA jalali=0 file=gregorian rendered=1 PASS
+S3 restart: locale=FA jalali=0 explicit=1 rendered=1 entries=3 PASS
+S2 start=EN chose(settings)=Jalali after 3 switches locale=FA jalali=1 file=jalali rendered=1 PASS
+S3 restart: locale=FA jalali=1 explicit=1 rendered=1 entries=3 PASS
+S2 start=FA chose(settings)=Gregorian after 3 switches locale=EN jalali=0 file=gregorian rendered=1 PASS
+S3 restart: locale=EN jalali=0 explicit=1 rendered=1 entries=3 PASS
+S2 start=FA chose(settings)=Jalali after 3 switches locale=EN jalali=1 file=jalali rendered=1 PASS
+S3 restart: locale=EN jalali=1 explicit=1 rendered=1 entries=3 PASS
+S4 stored after:  QA ref 10 Dec:2026-12-10..2026-12-10;QA Azar-Dey 21-23 Dec:2026-12-21..2026-12-23;QA Nowruz 20-21 Mar:2026-03-20..2026-03-21; PASS
+supp fails=0
+exit=0

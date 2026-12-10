@@ -1,0 +1,56 @@
+settings 0x17928530
+first run: locale 0 calendar_jalali 0
+create dec10 0
+create dec21 0
+create nowruz 0
+entries 3
+en-dark_click-gregorian_month                click=1 setting_jalali=0 expect_primary='10 December 2026' rendered=1 sel_kept=1 entries=3 PASS
+en-dark_click-gregorian_week                 click=1 setting_jalali=0 expect_primary='10 December 2026' rendered=1 sel_kept=1 entries=3 PASS
+en-dark_click-gregorian_list                 click=1 setting_jalali=0 expect_primary='10 December 2026' rendered=1 sel_kept=1 entries=3 PASS
+en-dark_click-jalali_month                   click=1 setting_jalali=1 expect_primary='19 Azar 1405' rendered=1 sel_kept=1 entries=3 PASS
+en-dark_click-jalali_week                    click=1 setting_jalali=1 expect_primary='19 Azar 1405' rendered=1 sel_kept=1 entries=3 PASS
+en-dark_click-jalali_list                    click=1 setting_jalali=1 expect_primary='19 Azar 1405' rendered=1 sel_kept=1 entries=3 PASS
+en-light_click-gregorian_month               click=1 setting_jalali=0 expect_primary='10 December 2026' rendered=1 sel_kept=1 entries=3 PASS
+en-light_click-gregorian_week                click=1 setting_jalali=0 expect_primary='10 December 2026' rendered=1 sel_kept=1 entries=3 PASS
+en-light_click-gregorian_list                click=1 setting_jalali=0 expect_primary='10 December 2026' rendered=1 sel_kept=1 entries=3 PASS
+en-light_click-jalali_month                  click=1 setting_jalali=1 expect_primary='19 Azar 1405' rendered=1 sel_kept=1 entries=3 PASS
+en-light_click-jalali_week                   click=1 setting_jalali=1 expect_primary='19 Azar 1405' rendered=1 sel_kept=1 entries=3 PASS
+en-light_click-jalali_list                   click=1 setting_jalali=1 expect_primary='19 Azar 1405' rendered=1 sel_kept=1 entries=3 PASS
+fa-dark_click-gregorian_month                click=1 setting_jalali=0 expect_primary='۱۰ دسامبر ۲۰۲۶' rendered=1 sel_kept=1 entries=3 PASS
+fa-dark_click-gregorian_week                 click=1 setting_jalali=0 expect_primary='۱۰ دسامبر ۲۰۲۶' rendered=1 sel_kept=1 entries=3 PASS
+fa-dark_click-gregorian_list                 click=1 setting_jalali=0 expect_primary='۱۰ دسامبر ۲۰۲۶' rendered=1 sel_kept=1 entries=3 PASS
+fa-dark_click-jalali_month                   click=1 setting_jalali=1 expect_primary='۱۹ آذر ۱۴۰۵' rendered=1 sel_kept=1 entries=3 PASS
+fa-dark_click-jalali_week                    click=1 setting_jalali=1 expect_primary='۱۹ آذر ۱۴۰۵' rendered=1 sel_kept=1 entries=3 PASS
+fa-dark_click-jalali_list                    click=1 setting_jalali=1 expect_primary='۱۹ آذر ۱۴۰۵' rendered=1 sel_kept=1 entries=3 PASS
+fa-light_click-gregorian_month               click=1 setting_jalali=0 expect_primary='۱۰ دسامبر ۲۰۲۶' rendered=1 sel_kept=1 entries=3 PASS
+fa-light_click-gregorian_week                click=1 setting_jalali=0 expect_primary='۱۰ دسامبر ۲۰۲۶' rendered=1 sel_kept=1 entries=3 PASS
+fa-light_click-gregorian_list                click=1 setting_jalali=0 expect_primary='۱۰ دسامبر ۲۰۲۶' rendered=1 sel_kept=1 entries=3 PASS
+fa-light_click-jalali_month                  click=1 setting_jalali=1 expect_primary='۱۹ آذر ۱۴۰۵' rendered=1 sel_kept=1 entries=3 PASS
+fa-light_click-jalali_week                   click=1 setting_jalali=1 expect_primary='۱۹ آذر ۱۴۰۵' rendered=1 sel_kept=1 entries=3 PASS
+fa-light_click-jalali_list                   click=1 setting_jalali=1 expect_primary='۱۹ آذر ۱۴۰۵' rendered=1 sel_kept=1 entries=3 PASS
+ref_dec10_en-dark_gregorian          setting=0 jalali-label('19 Azar 1405')=0 gregorian-label('10 December 2026')=1
+ref_mar21_en-dark_gregorian          setting=0 jalali-label('1 Farvardin 1405')=0 gregorian-label('21 March 2026')=1
+ref_mar20_en-dark_gregorian          setting=0 jalali-label('29 Esfand 1404')=0 gregorian-label('20 March 2026')=1
+ref_dec10_en-dark_jalali             setting=1 jalali-label('19 Azar 1405')=1 gregorian-label('10 December 2026')=0
+ref_mar21_en-dark_jalali             setting=1 jalali-label('1 Farvardin 1405')=1 gregorian-label('21 March 2026')=0
+ref_mar20_en-dark_jalali             setting=1 jalali-label('29 Esfand 1404')=1 gregorian-label('20 March 2026')=0
+ref_dec10_fa-light_gregorian         setting=0 jalali-label('۱۹ آذر ۱۴۰۵')=0 gregorian-label('۱۰ دسامبر ۲۰۲۶')=1
+ref_mar21_fa-light_gregorian         setting=0 jalali-label('۱ فروردین ۱۴۰۵')=0 gregorian-label('۲۱ مارس ۲۰۲۶')=1
+ref_mar20_fa-light_gregorian         setting=0 jalali-label('۲۹ اسفند ۱۴۰۴')=0 gregorian-label('۲۰ مارس ۲۰۲۶')=1
+ref_dec10_fa-light_jalali            setting=1 jalali-label('۱۹ آذر ۱۴۰۵')=1 gregorian-label('۱۰ دسامبر ۲۰۲۶')=0
+ref_mar21_fa-light_jalali            setting=1 jalali-label('۱ فروردین ۱۴۰۵')=1 gregorian-label('۲۱ مارس ۲۰۲۶')=0
+ref_mar20_fa-light_jalali            setting=1 jalali-label('۲۹ اسفند ۱۴۰۴')=1 gregorian-label('۲۰ مارس ۲۰۲۶')=0
+nav gregorian from 2026-03-20: next->2026-04-01 prev->2026-03-01 prev->2026-02-01 today->2026-12-10
+nav jalali from 2026-03-20: next->2026-03-21 prev->2026-02-20 prev->2026-01-21 today->2026-12-10
+move +1 (jalali mode) rc=0
+stored after jalali-mode move: "start_date":"2026-12-22","end_date":"2026-12-24","depends_on":[]},"local":{"origin":"local","synced_rev":null,"synced_sha256":null,"pending_ops":0}}
+move -1 (gregorian mode) rc=0
+stored after gregorian-mode move: "start_date":"2026-12-21","end_date":"2026-12-23","depends_on":[]},"local":{"origin":"local","synced_rev":null,"synced_sha256":null,"pending_ops":0}}
+independence: start EN chose Jalali -> after FA switch jalali=1 -> back jalali=1 PASS
+independence: start EN chose Gregorian -> after FA switch jalali=0 -> back jalali=0 PASS
+independence: start FA chose Gregorian -> after EN switch jalali=0 -> back jalali=0 PASS
+independence: start FA chose Jalali -> after EN switch jalali=1 -> back jalali=1 PASS
+restart: locale 0 chose Jalali -> restored locale 0 jalali=1 rendered('19 Azar 1405')=1 entries=3 PASS
+restart: locale 1 chose Gregorian -> restored locale 1 jalali=0 rendered('۱۰ دسامبر ۲۰۲۶')=1 entries=3 PASS
+probe fails=0
+exit=0

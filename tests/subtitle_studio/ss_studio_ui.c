@@ -511,26 +511,38 @@ int main(int argc, char **argv) {
     theme(0, 0);
 
     /* ---- the populated Persian project in every configuration (headless renderer) */
-    {   static const struct { int light, fa, w, h; } V[] = { { 0, 0, 1600, 1000 }, { 1, 0, 1600, 1000 }, { 0, 1, 1600, 1000 }, { 1, 1, 1600, 1000 },
-                                                              { 0, 0, 1280, 720 }, { 1, 0, 1280, 720 }, { 0, 1, 1280, 720 }, { 1, 1, 1280, 720 } };
+    /* 1600x1000 = the approved references; 1280x800 with the rail collapsed = the approved minimum-size renders;
+     * 1280x720 = the engineering target (rail expanded: the spec's narrow behaviour) */
+    {   static const struct { int light, fa, w, h, collapsed; } V[] = { { 0, 0, 1600, 1000, 0 }, { 1, 0, 1600, 1000, 0 }, { 0, 1, 1600, 1000, 0 }, { 1, 1, 1600, 1000, 0 },
+                                                              { 0, 0, 1280, 720, 0 }, { 1, 0, 1280, 720, 0 }, { 0, 1, 1280, 720, 0 }, { 1, 1, 1280, 720, 0 },
+                                                              { 0, 0, 1280, 800, 1 }, { 1, 0, 1280, 800, 1 }, { 0, 1, 1280, 800, 1 }, { 1, 1, 1280, 800, 1 } };
         char nm[160]; size_t k;
         bb_ss_open(proj1); settle(120);
         bb_ss_select(6); settle(60);
         for (k = 0; k < sizeof V / sizeof V[0]; k++) {
+            g_st.sidebar_collapsed = V[k].collapsed;
             bb_shell_resize(g_sh, V[k].w, V[k].h, 1.0f);
             theme(V[k].light, V[k].fa);
             go(1); settle(60); tk_frames(g_sh, 4);
-            snprintf(nm, sizeof nm, "SS20_studio_%s-%s_%dx%d", V[k].fa ? "fa" : "en", V[k].light ? "light" : "dark", V[k].w, V[k].h);
+            snprintf(nm, sizeof nm, "SS20_studio_%s-%s_%dx%d%s", V[k].fa ? "fa" : "en", V[k].light ? "light" : "dark", V[k].w, V[k].h, V[k].collapsed ? "_rail-collapsed" : "");
             snap(nm);
             STEP(k == 0 ? "U100.studio_variant_rendered" : "U10x.studio_variant_rendered", d->state == BB_SS_READY && d->preview_status == BBF_OK && found("ss.l1.title") && found("ss.active_word") >= 0, "%s", nm);
             STEP("U10y.no_text_escapes_the_window", text_escapes(nm) == 0, "%s", nm);
             go(3); tk_frames(g_sh, 4);
-            snprintf(nm, sizeof nm, "SS21_export_%s-%s_%dx%d", V[k].fa ? "fa" : "en", V[k].light ? "light" : "dark", V[k].w, V[k].h);
+            settle(60); tk_frames(g_sh, 4);   /* the spot check frames */
+            snprintf(nm, sizeof nm, "SS21_export_%s-%s_%dx%d%s", V[k].fa ? "fa" : "en", V[k].light ? "light" : "dark", V[k].w, V[k].h, V[k].collapsed ? "_rail-collapsed" : "");
             snap(nm);
+            STEP("U10z.no_text_escapes_the_window", text_escapes(nm) == 0, "%s", nm);
+            go(2); tk_frames(g_sh, 4);
+            snprintf(nm, sizeof nm, "SS26_templates_%s-%s_%dx%d%s", V[k].fa ? "fa" : "en", V[k].light ? "light" : "dark", V[k].w, V[k].h, V[k].collapsed ? "_rail-collapsed" : "");
+            snap(nm);
+            STEP("U10z.no_text_escapes_the_window", text_escapes(nm) == 0, "%s", nm);
             go(0); tk_frames(g_sh, 4);
-            snprintf(nm, sizeof nm, "SS22_projects_%s-%s_%dx%d", V[k].fa ? "fa" : "en", V[k].light ? "light" : "dark", V[k].w, V[k].h);
+            snprintf(nm, sizeof nm, "SS22_projects_%s-%s_%dx%d%s", V[k].fa ? "fa" : "en", V[k].light ? "light" : "dark", V[k].w, V[k].h, V[k].collapsed ? "_rail-collapsed" : "");
             snap(nm);
+            STEP("U10z.no_text_escapes_the_window", text_escapes(nm) == 0, "%s", nm);
         }
+        g_st.sidebar_collapsed = 0;
         /* renderer scale 1.25 / 1.5 (headless; NOT a physical-DPI result: the Win32 captures below run at the runner's DPI) */
         {   static const float SC[] = { 1.25f, 1.5f }; size_t q;
             for (q = 0; q < 2; q++) {
@@ -614,13 +626,23 @@ int main(int argc, char **argv) {
 
 #ifdef BB_UI_WIN32
     /* ---- the same Studio in a REAL Win32 window: populated Persian project, EN/FA x Light/Dark x sizes, UIA walk */
-    {   static bb_selftest_shot shots[] = {
+    {   /* run 1: SUB-02 / SUB-04 / SUB-01 in every theme x locale at the reference size, the minimum-size render (1280x800,
+         * rail collapsed) and the 1280x720 engineering target; run 2: the template catalog (SUB-03) */
+        static bb_selftest_shot shots[] = {
             { "SUB-02", 0, 0, 1600, 1000, 0, 0, 1, "SS-WIN_studio" }, { "SUB-02", 1, 0, 1600, 1000, 0, 0, 1, "SS-WIN_studio" },
             { "SUB-02", 0, 1, 1600, 1000, 0, 0, 1, "SS-WIN_studio" }, { "SUB-02", 1, 1, 1600, 1000, 0, 0, 1, "SS-WIN_studio" },
+            { "SUB-02", 0, 0, 1280, 800, 1, 0, 0, "SS-WIN_studio" }, { "SUB-02", 1, 0, 1280, 800, 1, 0, 0, "SS-WIN_studio" },
+            { "SUB-02", 0, 1, 1280, 800, 1, 0, 0, "SS-WIN_studio" }, { "SUB-02", 1, 1, 1280, 800, 1, 0, 0, "SS-WIN_studio" },
             { "SUB-02", 0, 0, 1280, 720, 0, 0, 0, "SS-WIN_studio" },  { "SUB-02", 1, 0, 1280, 720, 0, 0, 0, "SS-WIN_studio" },
             { "SUB-02", 0, 1, 1280, 720, 0, 0, 0, "SS-WIN_studio" },  { "SUB-02", 1, 1, 1280, 720, 0, 0, 0, "SS-WIN_studio" },
-            { "SUB-04", 0, 0, 1600, 1000, 0, 0, 0, "SS-WIN_export" }, { "SUB-04", 1, 1, 1600, 1000, 0, 0, 0, "SS-WIN_export" },
-            { "SUB-04", 0, 1, 1280, 720, 0, 0, 0, "SS-WIN_export" },  { "SUB-04", 1, 0, 1280, 720, 0, 0, 0, "SS-WIN_export" } };
+            { "SUB-04", 0, 0, 1600, 1000, 0, 0, 0, "SS-WIN_export" }, { "SUB-04", 1, 0, 1600, 1000, 0, 0, 0, "SS-WIN_export" },
+            { "SUB-04", 0, 1, 1600, 1000, 0, 0, 0, "SS-WIN_export" }, { "SUB-04", 1, 1, 1600, 1000, 0, 0, 0, "SS-WIN_export" },
+            { "SUB-04", 0, 1, 1280, 720, 0, 0, 0, "SS-WIN_export" },  { "SUB-04", 1, 0, 1280, 720, 0, 0, 0, "SS-WIN_export" },
+            { "SUB-01", 0, 0, 1600, 1000, 0, 0, 0, "SS-WIN_projects" }, { "SUB-01", 1, 0, 1600, 1000, 0, 0, 0, "SS-WIN_projects" },
+            { "SUB-01", 0, 1, 1600, 1000, 0, 0, 0, "SS-WIN_projects" }, { "SUB-01", 1, 1, 1600, 1000, 0, 0, 0, "SS-WIN_projects" } };
+        static bb_selftest_shot shots2[] = {
+            { "SUB-02", 0, 0, 1600, 1000, 0, 0, 0, "SS-WIN_templates" }, { "SUB-02", 1, 0, 1600, 1000, 0, 0, 0, "SS-WIN_templates" },
+            { "SUB-02", 0, 1, 1600, 1000, 0, 0, 0, "SS-WIN_templates" }, { "SUB-02", 1, 1, 1600, 1000, 0, 0, 0, "SS-WIN_templates" } };
         char dir[1200]; bb_shell *wsh; int rc;
         /* restore a valid pin (the stored head names 9.9.9 after the refusal cases) */
         bb_ss_close();
@@ -641,6 +663,16 @@ int main(int argc, char **argv) {
             STEP("U131.real_window_selftest", rc == BBF_OK && bb_ss_get()->state == BB_SS_READY && bb_ss_get()->preview_status == BBF_OK && bb_ss_get()->pv_tex != 0, "rc %s %s preview %d texture %d dir %s", bbf_status_name(rc), e.message, bb_ss_get()->preview_status, bb_ss_get()->pv_tex != 0, dir);
             bb_shell_destroy(wsh);
         }
+        /* run 2: the template catalog opened from the Studio (Templates tab) */
+        bb_ss_view_set_tab(2);
+        bb_shell_selftest_shots(shots2, (int)(sizeof shots2 / sizeof shots2[0]));
+        wsh = bb_shell_create(&g_st, &e);
+        if (wsh) {
+            rc = bb_shell_run(wsh, &e);
+            STEP("U133.real_window_template_catalog", rc == BBF_OK && bb_ss_view_tab() == 2 && bb_ss_get()->catalog_status == BBF_OK, "rc %s tab %d", bbf_status_name(rc), bb_ss_view_tab());
+            bb_shell_destroy(wsh);
+        }
+        bb_ss_view_set_tab(1);
         bb_shell_selftest_shots(NULL, 0);
         STEP("U132.window_teardown_released_everything", bbf_pkg_lease_count(g_pm, NULL) == 0, "leases %d", bbf_pkg_lease_count(g_pm, NULL));
     }

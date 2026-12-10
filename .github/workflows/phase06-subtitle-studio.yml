@@ -9,7 +9,7 @@ name: phase06-subtitle-studio
 #                (TEST trust for the canonical kit only; never a release), re-verifies the kit identities, runs
 #                ss_studio_ui (shipped shell bound to the real package manager + trust gate + native host + job system +
 #                workspace storage; the canonical packages are installed through the page's own action), real Win32
-#                window captures EN/FA x Light/Dark x 1600x1000 / 1280x720 with UIA walk, blueberry.exe smoke.
+#                window captures EN/FA x Light/Dark x 1600x1000 / 1280x800 (rail collapsed) / 1280x720 with UIA walk, SUB-01..04; design comparison images (separate visual-evidence artifact), blueberry.exe smoke.
 #   Deliverable and evidence are SEPARATE artifacts (AGENTS.md, 2026-12-10).
 # Renderer scale 1.25 / 1.5 in the suite is headless renderer scaling only; physical DPI is NOT validated here.
 # No release, no signing, no secrets, no models, no burn-in (render@1 gated). Artifacts are review-only.
@@ -202,6 +202,18 @@ jobs:
           echo "pass=$(grep -c '^CASE .* PASS' evidence/ss_studio_ui_console.txt) fail=$(grep -c '^CASE .* FAIL' evidence/ss_studio_ui_console.txt)" | tee evidence/ss_summary.txt
           ls ss-ev/window 2>/dev/null | tee evidence/window_captures.txt || true
           test $rc -eq 0
+      - name: Design comparison - approved reference | actual Win32 capture (R01 visual evidence, separate artifact)
+        id: compare
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          python -m pip install --disable-pip-version-check -q pillow==11.0.0
+          New-Item -ItemType Directory -Force visual-evidence | Out-Null
+          python tests/subtitle_studio/make_design_compare.py . ss-ev/window visual-evidence/compare SS-WIN 2>&1 | Tee-Object visual-evidence/compare_log.txt
+          $rc = $LASTEXITCODE
+          Copy-Item -Recurse ss-ev/window visual-evidence/actual-windows-captures
+          Get-ChildItem visual-evidence/compare/*.png | ForEach-Object { "{0}  {1}" -f (Get-FileHash $_ -Algorithm SHA256).Hash.ToLower(), $_.Name } | Out-File -Encoding utf8 visual-evidence/SHA256SUMS.txt
+          exit $rc
       - name: Smoke - blueberry.exe (engineering build) version / status / window self-test with the kit beside it
         id: smoke
         continue-on-error: true
@@ -247,7 +259,7 @@ jobs:
       - name: Outcomes
         if: always()
         run: |
-          printf "suite=%s\nsmoke=%s\n" "${{ steps.suite.outcome }}" "${{ steps.smoke.outcome }}" | tee evidence/step_outcomes.txt
+          printf "suite=%s\ncompare=%s\nsmoke=%s\n" "${{ steps.suite.outcome }}" "${{ steps.compare.outcome }}" "${{ steps.smoke.outcome }}" | tee evidence/step_outcomes.txt
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
         if: always()
         with:
@@ -255,6 +267,12 @@ jobs:
           path: |
             evidence/
             ss-ev/
+          retention-days: 30
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with:
+          name: phase06-subtitle-studio-visual-evidence-windows-${{ github.run_attempt }}
+          path: visual-evidence/
           retention-days: 30
       - name: Gate - every required step succeeded
         if: always()

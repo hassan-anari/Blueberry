@@ -101,3 +101,50 @@ be/ds_studio_ui /tmp/dsu/root "$PWD/canon" /tmp/dsu/ev
 | `a6cc9b0` | ds_lifecycle Windows compile fix | run 48611359899 (L005, argv found) |
 | `1128105`, `a104f56`, `bca282f` | UTF-8 argv, engine L005 fix → 0.7.1, workflow fix | run 48618151558 (0.7.1 produced; UIA one unnamed element) |
 | **`30f6f48`** | UIA slider name, U05z, 0.7.1 designated | **run 48620805694 — all green (candidate)** |
+
+---
+
+# PH05-DS-I02 — Checkpoint A (B1: empty real Win32 viewport) — VERIFIED ON WINDOWS
+
+| Field | Value |
+|---|---|
+| Checkpoint A executable SHA | **`b951066ca35d178bbe2fc3e15896c31c2eb11bf4`** (this records commit is docs-only, `[skip ci]`) |
+| Windows CI | `phase05-director-studio` run **48638497034** — engine, baseline, studio: all success <https://github.com/hassan-anari/Blueberry/actions/runs/48638497034> |
+| Engine bytes | canonical **bb.director 0.7.1 unchanged** (verified by digest in the run: archive `23a3efa5…56b6`) |
+| ds_studio_ui (Windows, mixed-Unicode root) | **131 passed / 0 failed** (was 81) |
+| Evidence artifact | `director-studio-evidence-win64` 16452996674 `sha256:29aaaae29610abcce8cbf70eb07706531e9cb214327996a304413741e368c179` |
+| Runnable artifact | `director-studio-engineering-win64` 16452911681 `sha256:818f61765707269f33f1da485d8c5d5631d0b41ae016ab7ac086772620fd40da` |
+| Engine / baseline evidence | 16452108462 `sha256:cff41b1e…ca50` / 16453136146 `sha256:1ea59f07…eef1` |
+
+## B1 root cause (both product and harness)
+Reproduced from run 48620805694 `studio/window/DS-WIN_*`: the viewport well was empty in every real-window capture while
+the status row said `687 × 660 BGRA8 · 39/39` and the 1280×720 captures still reported the 1600×1000 frame size.
+1. **Product (resize/size request):** the viewport asked for its render size as canvas points × `sh->scale`; `sh->scale`
+   is the headless shell's pixel ratio and **0 in the Win32 window**, so the window never requested a frame of its own
+   canvas (initial size or resize).
+2. **Product (context lifecycle):** a frame received with **no UI context** (`bb_ds_poll(NULL…)`) still set the displayed
+   size / sequence and counted as shown; a context attached later had no texture and never asked for a frame.
+3. **Harness:** `ds_studio_ui` opened the window's scene with `bb_ds_wait_idle(NULL)` (a frame without a context) and
+   judged the window only by frame counters (`frames_released == frames_received`).
+
+## Fix
+- Render size = drawable canvas × (headless scale, else the window's DPI scale) (`bb_shell_director.c`).
+- A frame is **displayed** only when uploaded into a texture of the live context (`frames_displayed` /
+  `frames_undisplayed`); with no context it is released exactly once, keeps no displayed size/sequence (nothing to pick)
+  and is requested again when a context attaches. The textures' context is tracked: attaching or replacing a context
+  invalidates stale texture state and re-requests the viewport and the shot preview (`bb_director.c`).
+- Frame ownership unchanged: every frame released exactly once (U078: received 43 = released 43 = displayed 42 + undisplayed 1).
+
+## Regressions (real pixels, not counters)
+- `U100` every populated headless snapshot (DS06–DS13, DS20 variants incl. 1920×1080 collapsed / 1366×768, DS21 at
+  125/150/200 %): the viewport region located through the accessibility tree, aspect-fit as painted, rounded corners
+  excluded (badges/text are outside the canvas), compared with the displayed frame: mean abs diff, luma spread, colour
+  count, empty-well fraction, and frame size == drawable canvas in device pixels.
+- `U072–U078` no-context frame not displayed; attach requests a frame; context replacement (second shell, 1280×720);
+  resize follows the canvas; restore; pick on the restored context's displayed frame; exactly-once release.
+- `U079–U086` real Win32 window (via the BB_UI_SELFTEST observer hook `bb_shell_selftest_observe`, selftest only):
+  13 captures in window 1 (EN/FA × Light/Dark × 1600×1000 and 1280×720, 1920×1080 collapsed, shot camera, orbit, pick,
+  resize after pick) + 4 in a second window (context replaced, scene reopened): **every capture PASS** with mean abs
+  diff 0.00 against the expected frame; camera/orbit/pick PASS (sofa picked).
+- Known evidence nit: the second window rewrites `studio/window/manifest.tsv` (window 1 rows lost; PNGs and log intact) —
+  fixed in checkpoint B (separate directory).

@@ -1,35 +1,10 @@
-## PH04-L-QA02 (current): final targeted Agent UI delta review. IN PROGRESS, 2026-12-10
+## PH04-L-QA02: DONE, 2026-12-10. FINAL-AGENT-UI-DELTA-VERDICT: CONDITIONAL GO
 
-**Frozen inputs**
-
-| Item | Value |
-|---|---|
-| PR | #76 `phase04/agent-ui-remediation` |
-| Exact executable | `d7591436ff95b2a276573be5cadb0ade8649c028` |
-| Records head | `161fa36` (docs only: L02 DISPOSITIONS.md + HANDOFF.md) |
-| Base | `1affa09` |
-| Accepted M1 | `c1f6877` (PR #72 at `b2279be`) |
-
-**CI**
-
-| Run | Workflow | Event |
-|---|---|---|
-| 48533799966 | phase04-agent-ui | dispatch, commit-exact |
-| 48533805189 | phase03-build | dispatch, commit-exact |
-| 48536059542 | phase03-e2e | dispatch, commit-exact |
-| 48533794390 | contracts | push, commit-exact |
-| 48533806885 | Windows E2E | pull_request, merge tree: check its "HEAD is now at" |
-| 48533806893 | server | pull_request, merge tree |
-| 48533806897 | contracts | pull_request, merge tree |
-
-All seven succeeded.
-
-**Continuation, if interrupted**
-1. Read the logs of the seven runs (QA probes 124/0/1, U-05, selftest 43/43, UIA 15, preview 59/59).
-2. Do a trial merge of `d759143` with `c1f6877` (overlap: `bb_agent.c/.h`, `bb_shell_agent.c`, `tests/ui/agent/CMakeLists.txt`, `phase04-agent-ui.yml`).
-3. Write DELTA_REVIEW.md with FINAL-AGENT-UI-DELTA-VERDICT.
-
-No QA CI run is planned; the evidence is the author's commit-exact runs plus my local review.
+- Reviewed `d759143` (records `161fa36`). The full review is in `L02_DELTA_REVIEW.md`.
+- No genuine blockers for the Agent UI component.
+- Condition: integrate onto M1 `c1f6877`, then run the combined exact-head regression. `d759143` alone carries the pre-fix bridge.
+- No QA CI run was used; the evidence is the author's commit-exact runs (48533799966, 48533805189, 48536059542).
+- Next owner: integration. QA follow-up: P01 (re-key probe U-05 to the rendered label).
 
 # PH04-L-QA01 — Independent component acceptance of the native Agent UI (PH04-L01) — QA handoff
 

@@ -59,5 +59,13 @@ int main(void) {
     CHECK(strstr(bbf_pkg_recovery_report(pm), "TEST TRUST") == NULL);
     bbf_pkg_close(pm);
     bbf_rmtree(root);
+    /* N-12: the production library knows only the contract capabilities; the test module's vocabulary is test-only */
+    CHECK(pkg_cap_min_size("echo@1") == 0 && pkg_cap_min_size("bb.test.work@1") == 0);
+    CHECK(pkg_cap_min_size("asr@1") == 8u + 4u * (uint32_t)sizeof(void (*)(void)) && pkg_cap_approved_count() == 5);
+    {   /* N-13: the diagnosis is available in production and read-only */
+        char *d = bbf_pkg__diagnose_json(pk, NULL, &e);
+        CHECK(d && strstr(d, "\"classification\""));
+        bbf_free(d);
+    }
     return CHECK_DONE("test_pkg_production");
 }

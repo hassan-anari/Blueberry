@@ -1,0 +1,83 @@
+# Reproducible development/test environment for the Blueberry server (Phase 03).
+#   docker compose -f server/docker-compose.yml up --build      (from the repository root)
+# Development-only credentials; no production hosting, paid resource or provider is configured here.
+name: blueberry-dev
+services:
+  postgres:
+    image: postgres:17-bookworm@sha256:1eff563f6c868b9b433566e9f3cf6e5c79fbd3b95bf70ec7277d376cdbfc50d7
+    environment:
+      POSTGRES_PASSWORD: postgres
+    volumes:
+      - ./docker/postgres-init.sql:/docker-entrypoint-initdb.d/10-roles.sql:ro
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-d", "blueberry"]
+      interval: 2s
+      retries: 30
+    ports: ["127.0.0.1:5432:5432"]
+  redis:
+    image: redis:7.4-bookworm@sha256:6b645a37f49b0546582468706b32e71a8b7fbb5ba4583d0f9e27a8004716b738
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      retries: 30
+    ports: ["127.0.0.1:6379:6379"]
+  objects:
+    build:
+      context: ..
+      dockerfile: server/docker/seaweedfs.Dockerfile
+    volumes:
+      - tls:/tls
+      - s3data:/data
+    healthcheck:
+      test: ["CMD", "curl", "-sk", "-o", "/dev/null", "https://127.0.0.1:18333/"]
+      interval: 3s
+      retries: 40
+    ports: ["127.0.0.1:18333:18333"]
+  migrate:
+    build: {context: .., dockerfile: server/Dockerfile}
+    command: ["python", "-m", "blueberry_server.cli", "migrate"]
+    environment: &env
+      BLUEBERRY_ENVIRONMENT: development
+      BLUEBERRY_DATABASE_URL: postgresql+psycopg://blueberry_app:blueberry_app_dev@postgres:5432/blueberry
+      BLUEBERRY_MIGRATION_DATABASE_URL: postgresql+psycopg://blueberry_owner:blueberry_owner_dev@postgres:5432/blueberry
+      BLUEBERRY_REDIS_URL: redis://redis:6379/0
+      BLUEBERRY_S3_ENDPOINT: https://objects:18333
+      BLUEBERRY_S3_PUBLIC_ORIGIN: https://localhost:18333
+      BLUEBERRY_S3_CA_BUNDLE: /tls/cert.pem
+      BLUEBERRY_MAIL_DELIVERY: capture
+    depends_on:
+      postgres: {condition: service_healthy}
+  api:
+    build: {context: .., dockerfile: server/Dockerfile}
+    environment: *env
+    volumes: [tls:/tls:ro]
+    ports: ["127.0.0.1:8000:8000"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz')"]
+      interval: 3s
+      retries: 30
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+      redis: {condition: service_healthy}
+      objects: {condition: service_healthy}
+  worker:
+    build: {context: .., dockerfile: server/Dockerfile}
+    command: ["celery", "-A", "blueberry_server.celery_app", "worker", "--loglevel=INFO", "--concurrency=2", "-Q", "blueberry"]
+    environment: *env
+    volumes: [tls:/tls:ro]
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+      redis: {condition: service_healthy}
+  scheduler:
+    build: {context: .., dockerfile: server/Dockerfile}
+    command: ["celery", "-A", "blueberry_server.celery_app", "beat", "--loglevel=INFO", "--schedule=/tmp/celerybeat-schedule"]
+    environment: *env
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+      redis: {condition: service_healthy}
+volumes:
+  pgdata:
+  s3data:
+  tls:

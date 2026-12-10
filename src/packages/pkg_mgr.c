@@ -2,6 +2,7 @@
  * Provenance: PR #9 spikes/unified_foundation/src/core/bbf_pkg.c bbf_pkg_open/close/active/list_json/provider/pin
  * @ e078bf7, adapted to the contract v1.0.0 signatures (config struct, err out-params) and the JSON registry seam. */
 #include "pkg_internal.h"
+#include "bbf/bbf_file.h"
 #include "bbf_update_internal.h"
 #if PKG_BACKEND_PKGREG
 #include "bbf/bbf_pkgreg.h"
@@ -77,7 +78,7 @@ int bbf_pkg__set_refs(bbf_pkgmgr *pm, const pkg_refs *refs) {
 #define PKG_LIVE_MAX 64
 static bbf_pkgmgr *g_live[PKG_LIVE_MAX];
 static int live_add(bbf_pkgmgr *pm) { int i; for (i = 0; i < PKG_LIVE_MAX; i++) if (!g_live[i]) { g_live[i] = pm; return 1; } return 0; }
-static void live_del(bbf_pkgmgr *pm) { int i; for (i = 0; i < PKG_LIVE_MAX; i++) if (g_live[i] == pm) g_live[i] = NULL; }
+void pkg_live_del(bbf_pkgmgr *pm) { int i; for (i = 0; i < PKG_LIVE_MAX; i++) if (g_live[i] == pm) g_live[i] = NULL; }
 int pkg_live_on_root(const char *root) { int i; for (i = 0; i < PKG_LIVE_MAX; i++) if (g_live[i] && root && !strcmp(g_live[i]->root, root)) return 1; return 0; }
 int pkg_live_any(void) { int i; for (i = 0; i < PKG_LIVE_MAX; i++) if (g_live[i]) return 1; return 0; }
 int pkg_handle_live(const bbf_pkgmgr *pm) { int i; if (!pm) return 0; for (i = 0; i < PKG_LIVE_MAX; i++) if (g_live[i] == pm) return 1; return 0; }
@@ -94,6 +95,13 @@ bbf_pkgmgr *bbf_pkg_open(const bbf_pkg_config *cfg, bbf_error *err) {
         bbf_err(err, BBF_E_ARG, "pkg", "root path too long");
         return NULL;
     }
+    /* PH03 A03 R4/R6: refuse a blocking registry (foreign/newer/corrupt/incomplete/unknown, orphan companions, an
+     * unfinished set-aside) BEFORE anything is created, locked or opened through SQLite: it stays byte-identical */
+    if (bbf_exists(cfg->packages_root) && pkg_diag_open_gate(cfg->packages_root, err)) {
+        if (err && err->code != BBF_E_BUSY) pkg_diag_annotate(cfg->packages_root, err);
+        return NULL;
+    }
+    pkg_owner_init();
     pm = (bbf_pkgmgr *)bbf_alloc(sizeof *pm);
     if (!pm) { bbf_err(err, BBF_E_INTERNAL, "pkg", "out of memory"); return NULL; }
     memset(pm, 0, sizeof *pm);
@@ -114,8 +122,33 @@ bbf_pkgmgr *bbf_pkg_open(const bbf_pkg_config *cfg, bbf_error *err) {
         bbf_free(pm);
         return NULL;
     }
+    {   /* CR-D1: shared registry lock for the handle's lifetime. An exclusive holder (a registry set-aside or restore,
+         * in this or another process) makes the open fail BUSY instead of racing it; nothing is touched. */
+        char lp[PKG_PATH_MAX];
+        bbf_error le;
+        bbf_err_clear(&le);
+        bbf_path_join(lp, sizeof lp, pm->root, PKG_ROOT_LOCK_NAME);
+        if (bbf_file_lock_acquire(lp, 1, &pm->root_lock, &le) != BBF_OK) {
+            bbf_err(err, le.code == BBF_E_BUSY ? BBF_E_BUSY : le.code, "pkg", "package registry is held exclusively (a recovery or restore is in progress): %s", le.message);
+            bbf_free(pm);
+            return NULL;
+        }
+        /* authoritative re-check under the shared lock (a set-aside holds it exclusively, so none can run now) */
+        if (pkg_diag_open_gate(pm->root, err)) {
+            pkg_diag_annotate(pm->root, err);
+            bbf_file_unlock(pm->root_lock);
+            bbf_free(pm);
+            return NULL;
+        }
+    }
     pkg_trust_init_production(&pm->trust);
-    if (pkg_reg_load(pm, err) != BBF_OK) { pkg_reg_close(pm); bbf_free(pm); return NULL; }
+    if (pkg_reg_load(pm, err) != BBF_OK) {
+        /* N-13: name which artifact refused and why (read-only; nothing is reset, migrated or deleted here) */
+        if (err && err->code != BBF_E_BUSY) pkg_diag_annotate(pm->root, err);
+        pkg_reg_close(pm);
+        bbf_file_unlock(pm->root_lock); bbf_free(pm);
+        return NULL;
+    }
 #if PKG_BACKEND_PKGREG
     {   /* D11-8: remember what was migrated; a later change of registry.json means an older build ran after migration */
         char h[65];
@@ -156,34 +189,39 @@ bbf_pkgmgr *bbf_pkg_open(const bbf_pkg_config *cfg, bbf_error *err) {
     if ((rc = pkg_membership_pass(pm, diverged, err)) != BBF_OK) {
         pkg_reg_close(pm);
         cJSON_Delete(pm->indet);
-        bbf_free(pm);
+        bbf_file_unlock(pm->root_lock); bbf_free(pm);
         return NULL;
     }
 #ifdef BBF_PKG_TEST_TRUST
     pkg_report(pm, "TEST TRUST LIBRARY (fixture keys only; never a production build)");
 #endif
-    if (!live_add(pm)) { pkg_reg_close(pm); cJSON_Delete(pm->indet); bbf_free(pm); bbf_err(err, BBF_E_BUSY, "pkg", "too many open package managers"); return NULL; }
+    if (!live_add(pm)) { pkg_reg_close(pm); cJSON_Delete(pm->indet); bbf_file_unlock(pm->root_lock); bbf_free(pm); bbf_err(err, BBF_E_BUSY, "pkg", "too many open package managers"); return NULL; }
     return pm;
 }
 
 void bbf_pkg_close(bbf_pkgmgr *pm) {
     if (!pkg_handle_live(pm)) return;
-    live_del(pm);
+    if (pkg_owner_close(pm) != BBF_OK) return;   /* N-12: waits for the current owner, retires the handle, wakes waiters;
+                                                    * refused re-entrant or already retired by a concurrent close */
+    pkg_lease_drop_all(pm);   /* PH03 A03 R2 */
+    pkg_leases_drop_all(pm);  /* 1.5.0: runtime/asset leases are detached (their handles stay until released) */
     pkg_reg_close(pm);
     cJSON_Delete(pm->catalog);
     cJSON_Delete(pm->indet);
+    bbf_file_unlock(pm->root_lock);   /* after the storage handle released its own shared lock */
     bbf_free(pm);
 }
 
 const char *bbf_pkg_recovery_report(bbf_pkgmgr *pm) { return pm ? pm->report : ""; }
 
-void bbf_pkg_set_loaded_query(bbf_pkgmgr *pm, int (*is_loaded)(void *user, const char *id), void *user) {
+void pkg_u_set_loaded_query(bbf_pkgmgr *pm, int (*is_loaded)(void *user, const char *id), void *user) {
     if (!pkg_handle_live(pm)) return;
+    pkg_lease_drop_all(pm);   /* PH03 A03: a new host relationship never inherits reservations */
     pm->is_loaded = is_loaded;
     pm->loaded_user = user;
 }
 
-int bbf_pkg_active(bbf_pkgmgr *pm, const char *id, char *version, size_t vcap, char *dir, size_t dcap) {
+int pkg_u_active(bbf_pkgmgr *pm, const char *id, char *version, size_t vcap, char *dir, size_t dcap) {
     const char *a;
     cJSON *v, *st;
     if (version && vcap) version[0] = 0;
@@ -202,7 +240,7 @@ int bbf_pkg_active(bbf_pkgmgr *pm, const char *id, char *version, size_t vcap, c
     return 1;
 }
 
-char *bbf_pkg_list_json(bbf_pkgmgr *pm, bbf_error *err) {
+char *pkg_u_list_json(bbf_pkgmgr *pm, bbf_error *err) {
     cJSON *out, *arr, *pk, *p;
     char *s;
     if (!pkg_handle_live(pm)) { bbf_err(err, BBF_E_ARG, "pkg", "NULL handle"); return NULL; }
@@ -244,7 +282,7 @@ char *bbf_pkg_list_json(bbf_pkgmgr *pm, bbf_error *err) {
     { char *r = bbf_strdup(s); cJSON_free(s); return r; }
 }
 
-int bbf_pkg_provider(bbf_pkgmgr *pm, const char *cap_id, char *package_id, size_t cap) {
+int pkg_u_provider(bbf_pkgmgr *pm, const char *cap_id, char *package_id, size_t cap) {
     cJSON *pk, *p;
     if (package_id && cap) package_id[0] = 0;
     if (!pkg_handle_live(pm) || !cap_id) return BBF_E_ARG;
@@ -266,7 +304,7 @@ int bbf_pkg_provider(bbf_pkgmgr *pm, const char *cap_id, char *package_id, size_
 
 /* Exact-version pin. Interim registry-local pins until C's package_pin API (C PR #15, CR-C-01) is a published
  * contract (REQ D-03); the semantics already match C's: exact version only, a pinned version is never removed. */
-int bbf_pkg_pin(bbf_pkgmgr *pm, const char *project_id, const char *id, const char *version, bbf_error *err) {
+int pkg_u_pin(bbf_pkgmgr *pm, const char *project_id, const char *id, const char *version, bbf_error *err) {
     cJSON *pins, *o;
     if (!pkg_handle_live(pm)) return bbf_err(err, BBF_E_ARG, "pkg", "NULL handle");
     if (!project_id || !*project_id || strlen(project_id) > 128 || !pkg_id_valid(id) || !bbf_version_package_valid(version))

@@ -68,3 +68,15 @@
   (`combase.dll`, `CoreMessaging.dll`). After 0005 `blueberry.exe` imports `LoadLibraryExW` and no `LoadLibraryW`.
 - B's own sources (`src/ui/**`) load no DLL dynamically; the self-test UIA client uses `CoCreateInstance` (COM registry path).
 - Regression: `tests/ui/test_ui_sysdll.c` (+ `sysdll_probe.c`, a test-only DLL never shipped).
+
+## BB-CUI-006 (tooltip direction and wrapping, patch 0006; Phase 03 UI-POLISH-04)
+- Finding: CUI lays the tooltip out as a float at the end of the frame, parented outside the control's subtree, so it
+  inherited the window root's LTR direction. In the FA (RTL) UI every tooltip had an LTR paragraph: left-aligned,
+  mixed FA/EN runs ordered for an LTR base and the final punctuation on the right (the logical start of an RTL line).
+  A tooltip with a shortcut ("Label  ·  Keys") also never wrapped its label, so a long label overflowed the 280 px bubble.
+- Fix (`src/cui_overlay.c`, `cui__tooltip_render`, CUI_TEXT_SHAPING only): the tooltip root takes the direction its anchor
+  resolved to in the previous frame (`cui__prev_rtl`), so the paragraph, alignment and Bidi base follow the control it
+  describes (an LTR island such as a path field keeps an LTR tooltip). The shortcut label wraps and grows within the bubble;
+  the key-cap row is pinned LTR so "Ctrl K" keeps its order in an RTL tooltip. Placement is unchanged: CUI already flips
+  top/bottom and clamps the bubble 8 px inside the window on every edge.
+- Regression: `tests/ui/test_ui_tooltips.c` (direction, punctuation side, wrap, edge clamping in FA and EN).

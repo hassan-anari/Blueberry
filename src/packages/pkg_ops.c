@@ -3,6 +3,8 @@
 #include "pkg_internal.h"
 #include "bbf/bbf_host.h"
 #include "bbf/bbf_caps.h"
+#include "bbf/bbf_file.h"
+#include "bbf/bbf_crypto.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -51,7 +53,7 @@ out:
 
 static int remove_version(bbf_pkgmgr *pm, const char *id, const char *ver, char *impact, size_t icap, bbf_error *err);
 
-int bbf_pkg_install(bbf_pkgmgr *pm, const char *id, const char *constraint, const bbf_progress *pr, bbf_error *err) {
+int pkg_u_install(bbf_pkgmgr *pm, const char *id, const char *constraint, const bbf_progress *pr, bbf_error *err) {
     pkg_plan p;
     int rc, i, k;
     uint64_t freeb = 0;
@@ -59,6 +61,7 @@ int bbf_pkg_install(bbf_pkgmgr *pm, const char *id, const char *constraint, cons
     int nfresh = 0;
     if (!pkg_handle_live(pm)) return bbf_err(err, BBF_E_ARG, "pkg", "NULL handle");
     if (!pm->catalog) return bbf_err(err, BBF_E_STATE, "pkg", "no verified catalogue: fetch it on explicit request first");
+    if ((rc = pkg_lease_busy(pm, id, err)) != BBF_OK) return rc;   /* R2/O6: the active version of a loaded module never changes */
     if (pm->catalog_stale) return bbf_err(err, BBF_E_VERIFY, "pkg", "catalogue expired: refresh before installing (freeze protection)");
     if ((rc = pkg_resolve(pm, id, constraint, &p, err)) != BBF_OK) return rc;
     if (pkg_free_bytes(pm, pm->root, &freeb) == BBF_OK && freeb < p.disk + p.download + PKG_DISK_MARGIN_BYTES)
@@ -91,7 +94,7 @@ int bbf_pkg_install(bbf_pkgmgr *pm, const char *id, const char *constraint, cons
     return rc;
 }
 
-int bbf_pkg_import(bbf_pkgmgr *pm, const char *dir, const char *id, const char *version, const bbf_progress *pr, bbf_error *err) {
+int pkg_u_import(bbf_pkgmgr *pm, const char *dir, const char *id, const char *version, const bbf_progress *pr, bbf_error *err) {
     char name[PKG_ID_MAX + PKG_VER_MAX + 32], mp[PKG_PATH_MAX], sp[PKG_PATH_MAX + 8], ap[PKG_PATH_MAX], *mb = NULL, *sb = NULL;
     size_t mn = 0, sn = 0;
     pkg_manifest m;
@@ -100,6 +103,7 @@ int bbf_pkg_import(bbf_pkgmgr *pm, const char *dir, const char *id, const char *
     if (!dir) return bbf_err(err, BBF_E_ARG, "pkg", "no import folder");
     if ((rc = pkg_path_local(dir, "offline import folder", err)) != BBF_OK) return rc;   /* F-09: never SMB implicitly */
     if (!pkg_id_valid(id) || !bbf_version_package_valid(version)) return bbf_err(err, BBF_E_ARG, "pkg", "import needs a valid id and canonical version");
+    if ((rc = pkg_lease_busy(pm, id, err)) != BBF_OK) return rc;   /* R2/O6: the active version of a loaded module never changes */
     snprintf(name, sizeof name, "%s-%s.manifest.json", id, version);
     if (bbf_path_join(mp, sizeof mp, dir, name) != BBF_OK) return bbf_err(err, BBF_E_ARG, "pkg", "path too long");
     if (!bbf_exists(mp)) bbf_path_join(mp, sizeof mp, dir, "manifest.json");
@@ -271,7 +275,7 @@ static int remove_version(bbf_pkgmgr *pm, const char *id, const char *ver, char 
     return pkg_removal_finish(pm, &tx, err);
 }
 
-int bbf_pkg_remove(bbf_pkgmgr *pm, const char *id, const char *version, int force, char *impact, size_t icap, bbf_error *err) {
+int pkg_u_remove(bbf_pkgmgr *pm, const char *id, const char *version, int force, char *impact, size_t icap, bbf_error *err) {
     char who[512], deps[512], vers[32][PKG_VER_MAX];
     int nv = 0, i, rc;
     cJSON *p, *v;
@@ -280,6 +284,10 @@ int bbf_pkg_remove(bbf_pkgmgr *pm, const char *id, const char *version, int forc
     if (!pkg_handle_live(pm)) return bbf_err(err, BBF_E_ARG, "pkg", "NULL handle");
     if (!pkg_id_valid(id) || (version && *version && !bbf_version_package_valid(version))) return bbf_err(err, BBF_E_ARG, "pkg", "invalid id/version");
     if (!(p = pkg_reg_pkg(pm, id, 0))) return bbf_err(err, BBF_E_NOT_FOUND, "pkg", "%s is not installed", id);
+    if ((rc = pkg_lease_busy(pm, id, err)) != BBF_OK) {   /* R2: activation in progress / loaded */
+        if (impact && icap) snprintf(impact, icap, "loaded: %s is being activated or is in use (activation lease)", id);
+        return rc;
+    }
     if (!pm->storage_bound && !pm->refs.referenced)   /* REQ D-09: unbound -> refused before anything is changed */
         return bbf_err(err, BBF_E_UNAVAILABLE, "pkg", "%s: workspace references cannot be counted (storage not bound: bbf_pkg_bind_storage); nothing removed", id);
     cJSON_ArrayForEach(v, cJSON_GetObjectItemCaseSensitive(p, "versions"))
@@ -308,7 +316,7 @@ int bbf_pkg_remove(bbf_pkgmgr *pm, const char *id, const char *version, int forc
     return BBF_OK;
 }
 
-int bbf_pkg_rollback(bbf_pkgmgr *pm, const char *id, bbf_error *err) {
+int pkg_u_rollback(bbf_pkgmgr *pm, const char *id, bbf_error *err) {
     cJSON *p;
     const cJSON *pv;
     char act[PKG_VER_MAX], prev[PKG_VER_MAX], dir[PKG_PATH_MAX], payload[PKG_PATH_MAX];
@@ -322,6 +330,7 @@ int bbf_pkg_rollback(bbf_pkgmgr *pm, const char *id, bbf_error *err) {
         return bbf_err(err, BBF_E_STATE, "pkg", "%s has no retained previous version to roll back to", id);
     bbf_strlcpy(prev, pv->valuestring, sizeof prev);
     if (pm->is_loaded && pm->is_loaded(pm->loaded_user, id)) return bbf_err(err, BBF_E_BUSY, "pkg", "%s is loaded: unload before rollback", id);
+    if (pkg_lease_busy(pm, id, err) != BBF_OK) return BBF_E_BUSY;   /* R2 */
     if (pkg_reg_fenced(pm, id, prev) != 0) return bbf_err(err, BBF_E_STATE, "pkg", "%s@%s is being removed: rollback refused", id, prev);
     if ((rc = pkg_indet_gate(pm, id, prev, err)) != BBF_OK) return rc;
     /* the rollback target is re-verified (signature against the current trust store + inventory) before activation,
@@ -348,7 +357,7 @@ int pkg_verify_version(bbf_pkgmgr *pm, const char *id, const char *ver, bbf_erro
     return rc;
 }
 
-int bbf_pkg_verify(bbf_pkgmgr *pm, const char *id, bbf_error *err) {
+int pkg_u_verify(bbf_pkgmgr *pm, const char *id, bbf_error *err) {
     char ver[PKG_VER_MAX];
     int o;
     if (!pkg_handle_live(pm)) return bbf_err(err, BBF_E_ARG, "pkg", "NULL handle");
@@ -362,11 +371,86 @@ int bbf_pkg_verify(bbf_pkgmgr *pm, const char *id, bbf_error *err) {
     return err && err->code ? err->code : BBF_E_UNTRUSTED;
 }
 
-int bbf_pkg_native_entry(bbf_pkgmgr *pm, const char *id, char *dll_path, size_t cap, bbf_error *err) {
-    char ver[PKG_VER_MAX], dir[PKG_PATH_MAX], payload[PKG_PATH_MAX], p[PKG_PATH_MAX], h[65];
+/* ------------------------------------------------------------------ PH03 A03 R1/R2: activation leases */
+static void lease_clear(pkg_lease *l) {
+    int i;
+    for (i = 0; i < l->nh; i++) bbf_file_close(l->h[i]);
+    memset(l, 0, sizeof *l);
+}
+void pkg_lease_release_files(bbf_pkgmgr *pm, const char *id) {
+    int i, k;
+    for (i = 0; i < PKG_LEASE_MAX; i++)
+        if (pm->leases[i].id[0] && (!id || !strcmp(pm->leases[i].id, id))) {
+            for (k = 0; k < pm->leases[i].nh; k++) bbf_file_close(pm->leases[i].h[k]);
+            pm->leases[i].nh = 0;
+            if (!pm->is_loaded) lease_clear(&pm->leases[i]);   /* no host relationship: nothing to reserve */
+        }
+}
+void pkg_lease_drop_all(bbf_pkgmgr *pm) {
+    int i;
+    for (i = 0; i < PKG_LEASE_MAX; i++) if (pm->leases[i].id[0]) lease_clear(&pm->leases[i]);
+}
+static void lease_sweep(bbf_pkgmgr *pm) {   /* the host no longer reports the module loaded: failure/cancel/unload */
+    int i;
+    for (i = 0; i < PKG_LEASE_MAX; i++)
+        if (pm->leases[i].id[0] && pm->is_loaded && !pm->is_loaded(pm->loaded_user, pm->leases[i].id)) lease_clear(&pm->leases[i]);
+}
+void pkg_lease_sweep(bbf_pkgmgr *pm) { lease_sweep(pm); }
+int pkg_lease_busy(bbf_pkgmgr *pm, const char *id, bbf_error *err) {
+    int i;
+    if (!id) return BBF_OK;
+    lease_sweep(pm);
+    if (pkg_leases_busy(pm, id))   /* 1.5.0 (CR-002 I01): runtime and asset leases (pkg_lease.c) */
+        return bbf_err(err, BBF_E_BUSY, "pkg", "%s is in use (runtime or asset lease held by a loaded module): unload it first; nothing changed", id);
+    if (!pm->is_loaded) return BBF_OK;
+    for (i = 0; i < PKG_LEASE_MAX; i++)
+        if (pm->leases[i].id[0] && !strcmp(pm->leases[i].id, id))
+            return bbf_err(err, BBF_E_BUSY, "pkg", "%s@%s is being activated or is loaded (activation lease): unload it first; nothing changed", id, pm->leases[i].version);
+    return BBF_OK;
+}
+
+static int is_binary_name(const char *p) {
+    size_t n = strlen(p);
+    const char *ext[] = { ".dll", ".so", ".dylib" };
+    int i;
+    for (i = 0; i < 3; i++) {
+        size_t k = strlen(ext[i]), j;
+        int eq = n > k;
+        for (j = 0; eq && j < k; j++) { char c = p[n - k + j]; if (c >= 'A' && c <= 'Z') c = (char)(c - 'A' + 'a'); if (c != ext[i][j]) eq = 0; }
+        if (eq) return 1;
+    }
+    return strstr(p, ".so.") != NULL;
+}
+
+/* opens path read-only (Windows: FILE_SHARE_READ only, final component never followed), hashes THROUGH THAT HANDLE */
+static int hash_open(const char *path, bbf_file **out, char hex[65], uint64_t *n, bbf_error *err) {
+    bbf_file *f = NULL;
+    bbf_sha256_ctx c;
+    uint8_t dg[32], buf[65536];
+    size_t got = 0;
+    uint64_t total = 0;
+    int rc;
+    *out = NULL;
+    hex[0] = 0;
+    if ((rc = bbf_file_open(path, BBF_FILE_READ, 0, &f, err)) != BBF_OK) return rc;
+    bbf_sha256_init(&c);
+    while ((rc = bbf_file_read(f, buf, sizeof buf, &got, err)) == BBF_OK && got) { bbf_sha256_update(&c, buf, got); total += got; }
+    if (rc != BBF_OK) { bbf_file_close(f); return rc; }
+    bbf_sha256_final(&c, dg);
+    bbf_hex_encode(dg, 32, hex);
+    if (n) *n = total;
+    *out = f;
+    return BBF_OK;
+}
+
+/* lease: 0 = legacy (verify, close every handle); 1 = activation (keep the handles in a lease, append the signed hash) */
+static int native_entry_impl(bbf_pkgmgr *pm, const char *id, char *dll_path, size_t cap, int lease, bbf_error *err) {
+    int nrt = 0;
+    char ver[PKG_VER_MAX], dir[PKG_PATH_MAX], payload[PKG_PATH_MAX], p[PKG_PATH_MAX], h[65], esha[65] = "";
     pkg_manifest m;
-    uint64_t n = 0;
-    int rc, i;
+    uint64_t n = 0, ebytes = 0;
+    int rc, i, nh = 0;
+    bbf_file *held[PKG_LEASE_FILES];
     cJSON *v, *st;
     if (!pkg_handle_live(pm)) return bbf_err(err, BBF_E_ARG, "pkg", "NULL handle");   /* outputs untouched on a NULL handle */
     if (dll_path && cap) dll_path[0] = 0;
@@ -379,21 +463,94 @@ int bbf_pkg_native_entry(bbf_pkgmgr *pm, const char *id, char *dll_path, size_t 
     if (!cJSON_IsString(st) || strcmp(st->valuestring, "installed")) return bbf_err(err, BBF_E_VERIFY, "pkg", "%s@%s is marked broken", id, ver);
     if ((rc = pkg_load_installed(pm, id, ver, &m, dir, sizeof dir, err)) != BBF_OK) return rc;   /* signature now */
     if (m.cls != BBF_PKG_NATIVE) { pkg_manifest_free(&m); return bbf_err(err, BBF_E_UNTRUSTED, "pkg", "%s is a data-only package: no code may be loaded from it", id); }
+    if (pkg_is_runtime_kind(m.kind)) { pkg_manifest_free(&m); return bbf_err(err, BBF_E_INCOMPATIBLE, "pkg", "%s is a runtime library package: it is never loaded as a module (only the host maps it under a runtime lease, CR-002)", id); }
     if ((rc = pkg_manifest_compatible(&m, pm->platform, pm->core_api, err)) != BBF_OK) { pkg_manifest_free(&m); return rc; }
     bbf_path_join(payload, sizeof payload, dir, "payload");
     bbf_path_join(p, sizeof p, payload, m.entry);
     rc = pkg_path_local(p, "native entry", err);
-    if (rc == BBF_OK) rc = bbf_sha256_file(p, h, &n);
+    /* R1: the entry and every other binary of the signed inventory are hashed through handles that stay open (and, on
+     * Windows, deny write/delete/rename sharing) for the whole verification-to-load interval of a lease */
+    if (rc == BBF_OK) {
+        bbf_file *f = NULL;
+        rc = hash_open(p, &f, h, &n, err);
+        if (rc == BBF_OK) held[nh++] = f;
+        else if (rc != BBF_E_FORBIDDEN) rc = BBF_E_NOT_FOUND;
+    }
     for (i = 0; rc == BBF_OK && i < m.nfiles; i++)
-        if (!strcmp(m.files[i].path, m.entry) && (n != m.files[i].bytes || strcmp(h, m.files[i].sha256)))
-            rc = bbf_err(err, BBF_E_VERIFY, "pkg", "%s: entry binary does not match the signed inventory", id);
+        if (!strcmp(m.files[i].path, m.entry)) {
+            if (n != m.files[i].bytes || strcmp(h, m.files[i].sha256)) rc = bbf_err(err, BBF_E_VERIFY, "pkg", "%s: entry binary does not match the signed inventory", id);
+            else { bbf_strlcpy(esha, h, sizeof esha); ebytes = n; }
+        }
+    if (rc == BBF_OK && !esha[0]) rc = bbf_err(err, BBF_E_VERIFY, "pkg", "%s: entry binary is not in the signed inventory", id);
+    for (i = 0; rc == BBF_OK && i < m.nfiles; i++) {   /* package-local dependencies the loader may resolve */
+        char q[PKG_PATH_MAX], hh[65];
+        uint64_t nn = 0;
+        bbf_file *f = NULL;
+        if (!strcmp(m.files[i].path, m.entry) || !is_binary_name(m.files[i].path)) continue;
+        if (nh >= PKG_LEASE_FILES) { rc = bbf_err(err, BBF_E_UNSAFE, "pkg", "%s: too many native binaries in one package", id); break; }
+        bbf_path_join(q, sizeof q, payload, m.files[i].path);
+        if ((rc = hash_open(q, &f, hh, &nn, err)) != BBF_OK) { rc = bbf_err(err, BBF_E_VERIFY, "pkg", "%s: native file %s missing", id, m.files[i].path); break; }
+        held[nh++] = f;
+        if (nn != m.files[i].bytes || strcmp(hh, m.files[i].sha256)) rc = bbf_err(err, BBF_E_VERIFY, "pkg", "%s: native file %s does not match the signed inventory", id, m.files[i].path);
+    }
+    if (rc == BBF_OK) {   /* N-12: signed engine manifest + dependency resolution + immutable bindings */
+        pkg_engine eng;
+        int erc = pkg_engine_load(&m, payload, &eng, err);
+        if (erc == BBF_OK) erc = pkg_engine_resolve(pm, &m, &eng, err);
+        if (erc != BBF_OK) {
+            pkg_manifest_free(&m);
+            for (i = 0; i < nh; i++) bbf_file_close(held[i]);
+            if (erc == BBF_E_VERIFY) pkg_set_state(pm, id, ver, "broken");
+            return erc;
+        }
+    }
+    if (rc == BBF_OK) {   /* 1.5.0 (CR-002 I01): how many load-time runtime dependencies the host must lease first */
+        int d;
+        for (d = 0; d < m.ndeps; d++) {
+            const char *a = pkg_reg_active(pm, m.deps[d].id);
+            pkg_manifest dm;
+            char dd[PKG_PATH_MAX];
+            if (a && pkg_load_installed(pm, m.deps[d].id, a, &dm, dd, sizeof dd, NULL) == BBF_OK) { nrt += pkg_is_runtime_kind(dm.kind); pkg_manifest_free(&dm); }
+        }
+    }
     pkg_manifest_free(&m);
-    if (rc == BBF_E_FORBIDDEN) return rc;   /* path policy refusal is not a package defect */
-    if (rc != BBF_OK) { pkg_set_state(pm, id, ver, "broken"); return rc == BBF_E_VERIFY ? rc : bbf_err(err, BBF_E_VERIFY, "pkg", "%s: entry binary missing", id); }
-    if (strlen(p) >= cap) return bbf_err(err, BBF_E_ARG, "pkg", "output buffer too small");
-    bbf_strlcpy(dll_path, p, cap);
+    if (rc != BBF_OK) {
+        for (i = 0; i < nh; i++) bbf_file_close(held[i]);
+        if (rc == BBF_E_FORBIDDEN) return rc;   /* path policy refusal is not a package defect */
+        pkg_set_state(pm, id, ver, "broken");
+        return rc == BBF_E_VERIFY ? rc : bbf_err(err, BBF_E_VERIFY, "pkg", "%s: entry binary missing", id);
+    }
+    /* output: "<entry path>" NUL "sha256=<hex>;bytes=<n>" NUL - the second string is read by a v1.4 host, which re-hashes
+     * the entry through the handle it loads from (R1); a caller reading a C string sees the path only */
+    {
+        char tail[128];
+        size_t lp = strlen(p);
+        snprintf(tail, sizeof tail, "sha256=%s;bytes=%llu;runtimes=%d", esha, (unsigned long long)ebytes, nrt);
+        if (lp + 1 + (lease ? strlen(tail) + 1 : 0) > cap) { for (i = 0; i < nh; i++) bbf_file_close(held[i]); return bbf_err(err, BBF_E_ARG, "pkg", "output buffer too small"); }
+        memcpy(dll_path, p, lp + 1);
+        if (lease) memcpy(dll_path + lp + 1, tail, strlen(tail) + 1);
+    }
+    if (!lease) { for (i = 0; i < nh; i++) bbf_file_close(held[i]); return BBF_OK; }
+    {
+        int slot = -1;
+        lease_sweep(pm);
+        for (i = 0; i < PKG_LEASE_MAX; i++) if (pm->leases[i].id[0] && !strcmp(pm->leases[i].id, id)) { lease_clear(&pm->leases[i]); slot = i; break; }
+        for (i = 0; slot < 0 && i < PKG_LEASE_MAX; i++) if (!pm->leases[i].id[0]) slot = i;
+        if (slot < 0) { for (i = 0; i < nh; i++) bbf_file_close(held[i]); dll_path[0] = 0; return bbf_err(err, BBF_E_BUSY, "pkg", "too many concurrent activations"); }
+        bbf_strlcpy(pm->leases[slot].id, id, sizeof pm->leases[slot].id);
+        bbf_strlcpy(pm->leases[slot].version, ver, sizeof pm->leases[slot].version);
+        /* the entry itself is bound by the host (it re-opens it without write/delete sharing, re-hashes it through that
+         * handle against the signed hash appended above and loads exactly that open file); the lease keeps the
+         * package-local dependency binaries the loader may resolve from the same folder */
+        bbf_file_close(held[0]);
+        for (i = 1; i < nh; i++) pm->leases[slot].h[i - 1] = held[i];
+        pm->leases[slot].nh = nh - 1;
+    }
     return BBF_OK;
 }
+
+int pkg_u_native_entry(bbf_pkgmgr *pm, const char *id, char *dll_path, size_t cap, bbf_error *err) { return native_entry_impl(pm, id, dll_path, cap, 0, err); }
+int pkg_u_native_entry_lease(bbf_pkgmgr *pm, const char *id, char *dll_path, size_t cap, bbf_error *err) { return native_entry_impl(pm, id, dll_path, cap, 1, err); }
 
 /* D-05 (v1.2.0): the host trust gate is A's public bbf_pkg_trust_gate (src/app/bbf_pkg_gate.c), a pure adapter over
  * bbf_pkg_native_entry + bbf_pkg_active. D's former private bbf_pkg__trust_gate was removed. */

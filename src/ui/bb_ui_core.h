@@ -158,6 +158,7 @@ int bb_router_navigate_path(bb_router *r, const char *path, bbf_error *err);
 int bb_router_navigate_id(bb_router *r, const char *id, const char *const *params, int nparams, bbf_error *err);
 int bb_router_back(bb_router *r);                            /* 1 moved, 0 at start */
 int bb_router_forward(bb_router *r);
+int bb_router_drop_scoped(bb_router *r, const bb_location *keep);   /* workspace switch: drop entity entries */
 const bb_location *bb_router_current(const bb_router *r);
 const char *bb_router_active_nav(const bb_router *r);       /* sidebar key of the parent module, "" none */
 int bb_router_tabs(int index, int *out, int cap);            /* sibling tab screens of a module, in design order */

@@ -297,7 +297,9 @@ void bb_view_settings(bb_shell *sh) {
     int tabs[8], n = bb_router_tabs(bb_router_find_id("SET-01"), tabs, 8), i;
     cui_row(ui, .width = CUI_FILL, .gap = 20, .align = CUI_ALIGN_START) {
         cui_column(ui, .width = CUI_PX(250), .gap = 2) {
-            static const char *const icons[5] = { "settings", "package", "hard-drive", "user", "refresh-cw" };
+            /* UI-POLISH-08: Account -> account-settings (UserAccount), Updates -> updates (DownloadCircle01, was the generic
+             * reload arrow refresh-cw, which stays only on the "Check for updates" action itself) */
+            static const char *const icons[5] = { "settings", "package", "hard-drive", "account-settings", "updates" };
             for (i = 0; i < n; i++) {
                 char key[40], id[24];
                 snprintf(key, sizeof key, "screen.%s", bb_gen_screens[tabs[i]].id);

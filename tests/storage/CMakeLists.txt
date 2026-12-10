@@ -48,3 +48,5 @@ bb_storage_test(qa_int02_storage_boundary_copy)   # PH03-INT02: targeted copy of
 # PH03-W02-I01: Content Domain R-01/R-02 exact revision read, restore, undo, m0009 provenance (+ shared restore vectors)
 bb_storage_test(test_storage_revision)
 target_compile_definitions(test_storage_revision PRIVATE BB_STG_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/fixtures")
+# PH03-W02-QA01 (QA-only): independent R-01/R-02 regression set for the reviewed candidate a41b6ef (PR #81)
+bb_storage_test(test_qa_w02_r01r02)

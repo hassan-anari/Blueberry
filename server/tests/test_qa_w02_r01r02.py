@@ -8,7 +8,8 @@ tests/test_w02_revision_restore.py; nothing in the reviewed code is changed.
   QS-03  undo of a restore returns the pre-restore document; provenance chain restore -> undo is exact
   QS-04  no overwrite of a later user change: once a user edits after a restore/undo, both refuse and write nothing
   QS-05  cross-entity digest reuse: a (rev, sha256) of entity A never resolves for entity B
-  QS-06  effective approval after restore (characterisation of F-I01-03): the kept /stage may still read "approved"
+  QS-06  effective approval after restore: QA #83 characterised F-I01-03 (kept /stage may read "approved"); re-targeted
+         by PH03-W02-I02 to the new rule: the restored head is demoted to "review" (never reads approved)
   QS-07  alembic 0007: 0001..0006 bytes pinned to Foundation c2572623; upgrade 0006 -> 0007 on a populated database;
          interrupted upgrade leaves 0006 intact and is recoverable; downgrade refused; an older build (scripts without
          0007) refuses the 0007 database
@@ -31,7 +32,7 @@ from blueberry_server import revision
 from blueberry_server.identity import authenticate
 from blueberry_server.problems import ApiError
 from blueberry_server.revision import RevisionRefused
-from helpers import new_id, op_create, op_update
+from helpers import legacy_writer, new_id, op_create, op_update
 
 SERVER_DIR = pathlib.Path(__file__).resolve().parents[1]
 VERSIONS = SERVER_DIR / "migrations" / "versions"
@@ -58,16 +59,18 @@ def _push(api, u, ws, b, ops):
 
 
 def _create(api, u, ws, b, kind, data):
-    eid = new_id()
-    res = _push(api, u, ws, b, [op_create(kind, eid, data)])[0]
-    assert res["status"] == "accepted", res
-    return eid, (res["acked_rev"], res["acked_sha256"])
+    with legacy_writer():   # PH03-W02-I02: fixture history of a pre-I02 writer (stage gate under test elsewhere)
+        eid = new_id()
+        res = _push(api, u, ws, b, [op_create(kind, eid, data)])[0]
+        assert res["status"] == "accepted", res
+        return eid, (res["acked_rev"], res["acked_sha256"])
 
 
 def _update(api, u, ws, b, kind, eid, base, data):
-    res = _push(api, u, ws, b, [op_update(kind, eid, base[0], base[1], data)])[0]
-    assert res["status"] == "accepted", res
-    return res["acked_rev"], res["acked_sha256"]
+    with legacy_writer():   # PH03-W02-I02: fixture history of a pre-I02 writer (stage gate under test elsewhere)
+        res = _push(api, u, ws, b, [op_update(kind, eid, base[0], base[1], data)])[0]
+        assert res["status"] == "accepted", res
+        return res["acked_rev"], res["acked_sha256"]
 
 
 def _counts(owner_engine):
@@ -218,7 +221,9 @@ def test_qs06_effective_approval_after_restore_characterisation(api, owner_engin
     rs = revision.restore_entity(a, "content_item", cid, 1, r1[1], 2, r2[1])
     assert rs["kept_fields"] == ["/stage"]
     h = _head(owner_engine, "content_item", cid)
-    assert h[2] == {"title": "draft cut", "stage": "approved", "tags": []}
+    # PH03-W02-I02 D-02/D-03 intentionally supersede the QA #83 characterisation ("approved" kept): restored content of
+    # an approved head is demoted to "review" in the same revision (QA F-02 resolved; see the W02-I02 HANDOFF)
+    assert h[2] == {"title": "draft cut", "stage": "review", "tags": []}
     assert h[1] not in (r1[1], r2[1])                                  # a digest no approval was ever bound to
 
 

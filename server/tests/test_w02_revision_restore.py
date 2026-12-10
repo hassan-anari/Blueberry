@@ -27,7 +27,7 @@ from blueberry_server.contract import TOMBSTONE_SHA256, sha256_of
 from blueberry_server.identity import authenticate
 from blueberry_server.problems import ApiError
 from blueberry_server.revision import RevisionRefused
-from helpers import new_id, op_create, op_delete, op_update
+from helpers import legacy_writer, new_id, op_create, op_delete, op_update
 
 VECTORS = pathlib.Path(__file__).resolve().parents[2] / "tests" / "storage" / "fixtures" / "revision_restore_vectors.json"
 
@@ -45,14 +45,16 @@ def _push_ok(api, u, ws, b, ops):
 
 
 def _create(api, u, ws, b, kind, data, eid=None):
-    eid = eid or new_id()
-    res = _push_ok(api, u, ws, b, [op_create(kind, eid, data)])[0]
-    return eid, (res["acked_rev"], res["acked_sha256"])
+    with legacy_writer():   # PH03-W02-I02: fixture history of a pre-I02 writer (stage gate under test elsewhere)
+        eid = eid or new_id()
+        res = _push_ok(api, u, ws, b, [op_create(kind, eid, data)])[0]
+        return eid, (res["acked_rev"], res["acked_sha256"])
 
 
 def _update(api, u, ws, b, kind, eid, base, data):
-    res = _push_ok(api, u, ws, b, [op_update(kind, eid, base[0], base[1], data)])[0]
-    return res["acked_rev"], res["acked_sha256"]
+    with legacy_writer():   # PH03-W02-I02: fixture history of a pre-I02 writer (stage gate under test elsewhere)
+        res = _push_ok(api, u, ws, b, [op_update(kind, eid, base[0], base[1], data)])[0]
+        return res["acked_rev"], res["acked_sha256"]
 
 
 def _counts(owner_engine):

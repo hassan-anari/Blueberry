@@ -161,3 +161,19 @@ def op_delete(kind: str, eid: str, base_rev: int, base_sha: str) -> dict:
 
 def content(title: str = "ریل معرفی", stage: str = "draft") -> dict:
     return {"title": title, "stage": stage, "tags": []}
+
+
+import contextlib  # noqa: E402
+
+
+@contextlib.contextmanager
+def legacy_writer():
+    """PH03-W02-I02 test migration: write fixture history the way a pre-I02 server build could have (no stage gate, no
+    brief uniqueness), to exercise data that exists. Only fixture setup uses it; the behaviour under test never does."""
+    from blueberry_server import domain
+    saved = domain._check_stage_policy
+    domain._check_stage_policy = lambda *a, **k: None
+    try:
+        yield
+    finally:
+        domain._check_stage_policy = saved

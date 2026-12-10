@@ -173,6 +173,11 @@ def _write(actor: Actor, kind: str, eid: str, *, undo: bool, source: tuple[int, 
             if canonical(doc) == canonical(head["data"]):
                 raise RevisionRefused("nothing_to_undo" if undo else "no_change",
                                       "only stage-controlled fields differ" if undo else "the restored document equals the head")
+            # PH03-W02-I02 D-03 (QA F-02 / F-I01-03): restored content of an approved head is not the approved content:
+            # demote to review in the same revision (edge approved -> review, approval_revoked_or_edited), as natively.
+            # Scheduled/published heads are refused by apply_op (publication_active / published_content_protected).
+            if kind == "content_item" and doc.get("stage") == "approved":
+                doc["stage"] = "review"
         ws_row = authz.workspace(conn, actor, str(head["workspace_id"]))
         req_brand = str(head["brand_id"]) if head["brand_id"] and kind != "brand" else None
         op_id = str(uuid.uuid4())

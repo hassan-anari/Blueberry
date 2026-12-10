@@ -89,6 +89,7 @@ jobs:
           bash tools/ci/msys2_install_locked.sh tools/ci/msys2-ucrt64.lock msys2-pkg-cache 2>&1 | tail -3
           { echo "source_sha=$BB_SHA"; echo "lock_sha256=$(sha256sum tools/ci/msys2-ucrt64.lock | cut -d' ' -f1)"; gcc --version | head -1; cmake --version | head -1; echo "ninja $(ninja --version)"; python --version; } | tee evidence/toolchain.txt
       - name: Fetch R3D v0.11.0 + raylib (pinned SHAs) + reviewed no-Assimp patch
+        shell: bash   # Git for Windows (the locked MSYS2 toolchain carries no git)
         run: |
           set -e
           git init -q r3d && cd r3d && git remote add origin "$R3D_REPO" && git fetch -q --depth 1 origin "$R3D_SHA" && git checkout -q FETCH_HEAD

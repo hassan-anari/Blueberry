@@ -26,6 +26,7 @@
 #define SFX ".dll"
 static void env_set(const char *k, const char *v) { _putenv_s(k, v); }
 static double peak_ws_mib(void) { PROCESS_MEMORY_COUNTERS p; memset(&p, 0, sizeof p); p.cb = sizeof p; GetProcessMemoryInfo(GetCurrentProcess(), &p, sizeof p); return p.PeakWorkingSetSize / 1048576.0; }
+static double priv_mib(void) { PROCESS_MEMORY_COUNTERS_EX p; memset(&p, 0, sizeof p); p.cb = sizeof p; GetProcessMemoryInfo(GetCurrentProcess(), (PROCESS_MEMORY_COUNTERS *)&p, sizeof p); return p.PrivateUsage / 1048576.0; }
 static double ws_mib(void) { PROCESS_MEMORY_COUNTERS p; memset(&p, 0, sizeof p); p.cb = sizeof p; GetProcessMemoryInfo(GetCurrentProcess(), &p, sizeof p); return p.WorkingSetSize / 1048576.0; }
 #else
 #define SFX ".so"
@@ -33,6 +34,7 @@ static void env_set(const char *k, const char *v) { setenv(k, v, 1); }
 static double rd(const char *k) { FILE *f = fopen("/proc/self/status", "r"); char l[256]; double v = -1; if (!f) return v; while (fgets(l, sizeof l, f)) if (!strncmp(l, k, strlen(k))) v = atof(l + strlen(k)) / 1024.0; fclose(f); return v; }
 static double peak_ws_mib(void) { return rd("VmHWM:"); }
 static double ws_mib(void) { return rd("VmRSS:"); }
+static double priv_mib(void) { return rd("RssAnon:"); }
 #endif
 
 typedef struct { uint32_t abi, size; int (*ctl)(bbf_module_inst *m, const char *cmd, char *out, size_t cap); } semhost_ctl;
@@ -46,6 +48,7 @@ static void rec(const char *id, const char *title, int ok, const char *fmt, ...)
 static fx_key g_key; static char g_base[700], g_repo[900], g_root[800]; static bbf_pkgmgr *g_pm; static bbf_host *g_h; static bbf_jobs *g_js; static bbf_trust_gate g_gate;
 static const char *base_of(const char *p) { const char *b = p, *q; for (q = p; *q; q++) if (*q == '/' || *q == '\\') b = q + 1; return b; }
 
+static const char *g_policy = "lease";   /* runtime unload_policy written into runtime manifests (lease | process) */
 static int rt_pkg(const char *id, const char *ver, const char *const *paths, int n, const char *deps, const char *sysimp) {
     fx_entry f[12]; char *bins[12], names[12][200], man[16384], libs[4096] = "", extra[1024], msha[65]; size_t bl[12]; int i, rc;
     for (i = 0; i < n; i++) {
@@ -55,8 +58,8 @@ static int rt_pkg(const char *id, const char *ver, const char *const *paths, int
         { size_t l = strlen(libs); snprintf(libs + l, sizeof libs - l, "%s{\"path\":\"%s\",\"role\":\"library\"}", i ? "," : "", names[i]); }
     }
     snprintf(man, sizeof man, "{\"schema\":\"blueberry.runtime_manifest.v1\",\"runtime_id\":\"%s\",\"version\":\"%s\",\"platform\":\"%s\",\"libraries\":[%s],"
-             "\"interface\":null,\"system_imports\":%s,\"unload_policy\":\"lease\",\"shadows_system\":[],\"provenance\":{\"builder\":\"engines/semantic/tests/svcprobe (PH06-J-MODEL01, test trust)\"}}",
-             id, ver, bbf_platform_tag(), libs, sysimp);
+             "\"interface\":null,\"system_imports\":%s,\"unload_policy\":\"%s\",\"shadows_system\":[],\"provenance\":{\"builder\":\"engines/semantic/tests/svcprobe (PH06-J-MODEL01, test trust)\"}}",
+             id, ver, bbf_platform_tag(), libs, sysimp, g_policy);
     f[n].name = "runtime.manifest.json"; f[n].data = man; f[n].len = strlen(man);
     snprintf(extra, sizeof extra, "\"module_abi\":1,\"entry\":\"runtime.manifest.json\",%s", deps ? deps : "");
     rc = fx_package(g_repo, &g_key, id, ver, "runtime", extra, f, n + 1, msha);
@@ -187,7 +190,7 @@ static int run_ort(const char *mdir, const char *bdir, const char *sysfile, cons
          !rt_pkg("runtime.semantic-ort", "1.32.0", op, 2, nvc ? deps : NULL, sys) && !model_pkg(pkg, "1.0.0", mdir, onnx, NULL, m1) &&
          !mod_pkg("bb.test.semhost.eng", "bb.test.interop@1", BB_SEMHOST_ENG_MOD, "{\"package_id\":\"runtime.semantic-ort\",\"purpose\":\"runtime\"}") &&
          !imp("runtime.semantic-ort", "1.32.0") && !imp(pkg, "1.0.0") && !imp("bb.test.semhost.eng", "1.0.0");
-    rec("O00", "test-signed runtime.semantic-ort (bbss_ort + ONNX Runtime 1.32.0; exact-bound to runtime.vcredist-x64 on Windows, OD-4), model data package, engineering host module", ok,
+    rec("O00", "test-signed runtime.semantic-ort (bbss_ort + ONNX Runtime 1.32.0; exact-bound to runtime.vcredist-x64 only when VC++ runtime files are in the bundle, OD-4), model data package, engineering host module", ok,
         "model %s manifest %s, vcredist files %d", pkg, m1, nvc);
     if (new_host(MODS, 1) || use("bb.test.semhost.eng", "bb.test.interop@1") != BBF_OK) { rec("O01", "engineering host module", 0, "not loaded"); return 1; }
     w0 = ws_mib(); p0 = peak_ws_mib();
@@ -197,6 +200,26 @@ static int run_ort(const char *mdir, const char *bdir, const char *sysfile, cons
     o = C("analyze این,کرم,ضدآفتاب,جدید,تا,دوازده,ساعت,از,پوست,شما,محافظت,می‌کند.");
     rec("O02", "model-scored analysis through the leased ORT runtime (fa001 words; compare with the path route)", starts(o, "OK shenavasanj"), "%s", o);
     o = C("unload"); rec("O03", "unload releases session + runtime lease", !strcmp(o, "OK"), "%s | ws %.1f MiB", o, ws_mib());
+    { /* O05 (PH06-J-MODEL02): lifecycle under the runtime manifest's unload_policy; N load/analyse/unload cycles through
+       * the services route, private bytes after every unload; bounded = no growth in the second half */
+      const char *nc = getenv("SEM_SVC_CYCLES"); int n = nc ? atoi(nc) : 0, k, okc = 1; double first = 0, mid = 0, last = 0, mx = 0;
+      char lc[900]; snprintf(lc, sizeof lc, "load %s 1.0.0 %s runtime.semantic-ort bbss_ort" SFX " %s 4", pkg, m1, rtlib);
+      if (n > 0) {
+          printf("O05 cycles policy=%s n=%d\n", g_policy, n);
+          for (k = 0; k < n && okc; k++) {
+              char a[64]; double pv;
+              snprintf(a, sizeof a, "%s", C(lc)); okc = starts(a, "OK loaded");
+              if (okc) okc = starts(C("analyze این,کرم,ضدآفتاب"), "OK shenavasanj");
+              if (okc) okc = !strcmp(C("unload"), "OK");
+              pv = priv_mib(); if (pv > mx) mx = pv;
+              if (k == 0) first = pv; if (k == n / 2) mid = pv; last = pv;
+              printf("O05 cycle %d private_after_unload %.1f MiB ws %.1f MiB\n", k + 1, pv, ws_mib());
+          }
+          rec("O05", "process/lease runtime ownership: repeated load/analyse/unload through the services route, every call OK, private bytes bounded",
+              okc && (last - mid) < 8.0, "policy %s, %d cycles: after cycle 1 %.1f MiB, mid %.1f, last %.1f, max %.1f (second-half growth %.1f MiB, bound 8 MiB)", g_policy, k, first, mid, last, mx, last - mid);
+          { char *dj = bbf_host_diag_json(g_h); printf("O05 host diag (runtime ownership): %.1500s\n", dj ? dj : "(none)"); bbf_free(dj); }
+      }
+    }
     snprintf(cmd, sizeof cmd, "load %s 1.0.1 %s runtime.semantic-ort bbss_ort" SFX " %s 4", pkg, m1, rtlib);
     o = C(cmd); rec("O04", "exact pin: absent version refused", starts(o, "E_MISSING"), "%s", o);
     drop("bb.test.semhost.eng");
@@ -206,6 +229,7 @@ static int run_ort(const char *mdir, const char *bdir, const char *sysfile, cons
 }
 
 int main(int argc, char **argv) {
+    { const char *pol = getenv("SEM_SVC_POLICY"); if (pol && (!strcmp(pol, "process") || !strcmp(pol, "lease"))) g_policy = pol; }
     if (argc >= 2 && !strcmp(argv[1], "fake")) return run_fake();
 #ifdef BB_SEMHOST_ENG_MOD
     if (argc >= 5 && !strcmp(argv[1], "ort")) return run_ort(argv[2], argv[3], argv[4], argc > 5 ? argv[5] : "int8", argc > 6 ? argv[6] : "onnxruntime.dll");

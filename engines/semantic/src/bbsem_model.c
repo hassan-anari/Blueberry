@@ -519,10 +519,28 @@ static int svc_read(const bbf_host_services_v1 *s, bbf_asset_lease *l, const cha
     return BBSEM_OK;
 }
 
+/* PH06-J-MODEL02: ONNX handoff WITHOUT a second private copy. When the host returns a verified view (<= 256 MiB) the
+ * runtime is handed the host's verified bytes directly (re-hashed here first); the file stays open until the session
+ * exists. Larger files are streamed through the held handle into ONE private buffer (svc_read). */
+static int svc_view(const bbf_host_services_v1 *s, bbf_asset_lease *l, const char *name, const char *want_sha, int64_t want_bytes,
+                    const char **data, size_t *len, bbf_asset_file **keep, char **owned, bbsem_cancel *cancel, bbsem_err *e) {
+    bbf_asset_file *f = NULL; bbf_asset_view v; bbf_error be; int st; char hex[65];
+    memset(&v, 0, sizeof v); v.abi = 1; v.size = (uint32_t)sizeof v; memset(&be, 0, sizeof be);
+    *data = NULL; *len = 0; *keep = NULL; *owned = NULL;
+    if ((st = s->asset_file_open(l, name, &f, &v, &be)) != BBF_OK) { bbsem_seterr(e, map_bbf(st), "model package file %s: %s", name, be.message); return map_bbf(st); }
+    if (!v.data) { s->asset_file_close(f); return svc_read(s, l, name, want_sha, want_bytes, (uint64_t)1 << 31, owned, len, cancel, e) ? (e ? e->code : BBSEM_E_IO) : (*data = *owned, BBSEM_OK); }
+    if (strcmp(v.sha256, want_sha) || (want_bytes >= 0 && v.bytes != (uint64_t)want_bytes)) { s->asset_file_close(f); bbsem_seterr(e, BBSEM_E_INCOMPATIBLE, "model package file %s is not the pinned identity", name); return BBSEM_E_INCOMPATIBLE; }
+    bbsem_sha256_hex((const char *)v.data, (size_t)v.bytes, hex);
+    if (strcmp(hex, want_sha)) { s->asset_file_close(f); bbsem_seterr(e, BBSEM_E_CORRUPT, "model package file %s changed after verification", name); return BBSEM_E_CORRUPT; }
+    *data = (const char *)v.data; *len = (size_t)v.bytes; *keep = f;
+    return BBSEM_OK;
+}
+
 int bbsem_model_open_services(const bbsem_model_services_spec *spec, bbsem_cancel *cancel, bbsem_model **out, bbsem_err *e) {
     const bbf_host_services_v1 *s; bbf_asset_ref ref; bbf_asset_info ai; bbf_runtime_info ri; bbf_error be;
     bbf_asset_lease *al = NULL; bbf_runtime_lease *rl = NULL; bbsem_model *m = NULL; file_ent onnx, vocab;
     char variant[16] = {0}, *desc = NULL, *vbuf = NULL, *obuf = NULL, err[512] = {0}; size_t dlen = 0, vlen = 0, olen = 0;
+    const char *odata = NULL; bbf_asset_file *ofile = NULL;
     const char *pin; int rc, st, threads; double t0 = bbsem_now(), t1; abi_fn abi; info_fn inf; bbss_open3_fn op3; void *entry;
     *out = NULL; memset(&be, 0, sizeof be);
     if (!spec || spec->struct_size < (int)sizeof *spec || !spec->model_package_id || !spec->model_package_version || !spec->runtime_id ||
@@ -559,16 +577,16 @@ int bbsem_model_open_services(const bbsem_model_services_spec *spec, bbsem_cance
     ref.content_path = onnx.name; ref.content_sha256 = pin;      /* exact model_pin: package + version + ONNX content */
     if ((st = s->asset_acquire(spec->module_ctx, &ref, &al, &ai, &be)) != BBF_OK) { rc = map_bbf(st); bbsem_seterr(e, rc, "model package %s %s content pin: %s", spec->model_package_id, spec->model_package_version, be.message); return rc; }
     if ((rc = svc_read(s, al, vocab.name, vocab.sha, vocab.bytes, 64u << 20, &vbuf, &vlen, cancel, e))) { s->asset_release(al); return rc; }
-    if ((rc = svc_read(s, al, onnx.name, pin, onnx.bytes, (uint64_t)1 << 31, &obuf, &olen, cancel, e))) { free(vbuf); s->asset_release(al); return rc; }
-    s->asset_release(al); al = NULL;   /* the private buffers hold the verified bytes; the package may be updated now */
+    if ((rc = svc_view(s, al, onnx.name, pin, onnx.bytes, &odata, &olen, &ofile, &obuf, cancel, e))) { free(vbuf); s->asset_release(al); return rc; }
     t1 = bbsem_now();
+#define SVC_DROP() do { free(obuf); obuf = NULL; if (ofile) { s->asset_file_close(ofile); ofile = NULL; } if (al) { s->asset_release(al); al = NULL; } } while (0)
 
     /* ---- 2. runtime package: lease, plugin and runtime entry by symbol only */
     m = (bbsem_model *)calloc(1, sizeof *m);
-    if (!m || !(m->run_mu = bbsem_mutex_new()) || !(m->state_mu = bbsem_mutex_new())) { free(vbuf); free(obuf); model_free(m); bbsem_seterr(e, BBSEM_E_NOMEM, "out of memory"); return BBSEM_E_NOMEM; }
+    if (!m || !(m->run_mu = bbsem_mutex_new()) || !(m->state_mu = bbsem_mutex_new())) { free(vbuf); SVC_DROP(); model_free(m); bbsem_seterr(e, BBSEM_E_NOMEM, "out of memory"); return BBSEM_E_NOMEM; }
     memset(&ri, 0, sizeof ri); ri.abi = 1; ri.size = (uint32_t)sizeof ri;
     if ((st = s->runtime_acquire(spec->module_ctx, spec->runtime_id, &rl, &ri, &be)) != BBF_OK) {
-        free(vbuf); free(obuf); model_free(m); rc = map_bbf(st); bbsem_seterr(e, rc, "runtime %s: %s", spec->runtime_id, be.message); return rc; }
+        free(vbuf); SVC_DROP(); model_free(m); rc = map_bbf(st); bbsem_seterr(e, rc, "runtime %s: %s", spec->runtime_id, be.message); return rc; }
     m->svc = s; m->rt_lease = rl;
     abi = (abi_fn)s->runtime_symbol(rl, spec->plugin_library, "bbss_abi_version");
     inf = (info_fn)s->runtime_symbol(rl, spec->plugin_library, "bbss_info");
@@ -580,13 +598,13 @@ int bbsem_model_open_services(const bbsem_model_services_spec *spec, bbsem_cance
     entry = s->runtime_symbol(rl, spec->runtime_library, "OrtGetApiBase");
     m->abi = abi ? abi() : 0;
     if (m->abi != 3 || !op3 || !m->run || !m->close) {
-        free(vbuf); free(obuf); m->close = NULL; model_free(m); bbsem_seterr(e, BBSEM_E_INCOMPATIBLE, "runtime %s plugin %s does not provide bbss ABI 3", spec->runtime_id, spec->plugin_library); return BBSEM_E_INCOMPATIBLE; }
-    if (cancel && bbsem_cancel_requested(cancel)) { free(vbuf); free(obuf); m->close = NULL; model_free(m); bbsem_seterr(e, BBSEM_E_CANCELLED, "cancelled before runtime load"); return BBSEM_E_CANCELLED; }
-    if (!(m->wp = bbsem_wp_load_buf(vbuf, vlen, e))) { free(obuf); m->close = NULL; model_free(m); return e ? e->code : BBSEM_E_CORRUPT; }
+        free(vbuf); SVC_DROP(); m->close = NULL; model_free(m); bbsem_seterr(e, BBSEM_E_INCOMPATIBLE, "runtime %s plugin %s does not provide bbss ABI 3", spec->runtime_id, spec->plugin_library); return BBSEM_E_INCOMPATIBLE; }
+    if (cancel && bbsem_cancel_requested(cancel)) { free(vbuf); SVC_DROP(); m->close = NULL; model_free(m); bbsem_seterr(e, BBSEM_E_CANCELLED, "cancelled before runtime load"); return BBSEM_E_CANCELLED; }
+    if (!(m->wp = bbsem_wp_load_buf(vbuf, vlen, e))) { SVC_DROP(); m->close = NULL; model_free(m); return e ? e->code : BBSEM_E_CORRUPT; }
     { bbss_open_args a; memset(&a, 0, sizeof a);
-      a.struct_size = (int)sizeof a; a.model_bytes = obuf; a.model_len = olen; a.model_name = onnx.name; a.threads = threads; a.runtime_entry = entry;
+      a.struct_size = (int)sizeof a; a.model_bytes = odata; a.model_len = olen; a.model_name = onnx.name; a.threads = threads; a.runtime_entry = entry;
       m->h = op3(&a, err, (int)sizeof err); }
-    free(obuf);
+    SVC_DROP();   /* the session exists (or failed): verified bytes, file and model lease are no longer needed */
     if (!m->h) { m->close = NULL; model_free(m); bbsem_seterr(e, BBSEM_E_INFERENCE, "runtime could not open the model: %s", err); return BBSEM_E_INFERENCE; }
     m->verify_ms = (t1 - t0) * 1000; m->runtime_ms = (bbsem_now() - t1) * 1000; m->load_ms = (bbsem_now() - t0) * 1000;
     snprintf(m->info, sizeof m->info, "%s", inf ? inf() : "unknown plugin");
@@ -596,7 +614,8 @@ int bbsem_model_open_services(const bbsem_model_services_spec *spec, bbsem_cance
     snprintf(m->runtime_id, sizeof m->runtime_id, "%s@%s", ri.runtime_id ? ri.runtime_id : spec->runtime_id, ri.version ? ri.version : "?");
     snprintf(m->manifest_sha, sizeof m->manifest_sha, "%s", ri.manifest_sha256 ? ri.manifest_sha256 : "");
     snprintf(m->closure_desc, sizeof m->closure_desc, "host-leased runtime package (bbf runtime_acquire; closure verified by the package manager)");
-    snprintf(m->handoff, sizeof m->handoff, "bbf-asset-exact-pin-verified-bytes");
+    snprintf(m->handoff, sizeof m->handoff, "bbf-asset-exact-pin-verified-view");
+#undef SVC_DROP
     snprintf(m->trust, sizeof m->trust, "host trust gate (Foundation 1.5.0); engineering build, optional model NOT activated");
     m->prov.provider_id = "shenavasanj"; m->prov.provider_version = BBSEM_PIN_MODEL_ID; m->prov.rules_version = BBSEM_RULES_VERSION;
     m->prov.model_repo = BBSEM_PIN_REPO; m->prov.model_revision = BBSEM_PIN_REVISION; m->prov.model_file_sha256 = m->onnx_sha;

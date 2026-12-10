@@ -1,0 +1,4 @@
+QA-DOCK 1280x720 dock_open=1 close=[1352..1382] OUTSIDE
+QA-DOCK 1366x768 dock_open=1 close=[1352..1382] OUTSIDE
+QA-DOCK 1440x900 dock_open=1 close=[1394..1424] inside
+QA-DOCK missing-close 0 (a dock that does not fit is a FINDING, recorded in REVIEW.md; exit 0)

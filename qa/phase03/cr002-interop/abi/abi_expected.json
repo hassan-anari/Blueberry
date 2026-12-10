@@ -1,0 +1,106 @@
+{
+  "_comment": "PH03-CR002-QA01. Expected x64 values with their source. 'criterion' = original matrix/QA criterion, 'recorded' = implementer-recorded corrected value (CONTRACT_DELTA 12), 'approved' = owner decision. Frozen-prefix equality is NOT listed here: compare_abi.py derives it by comparing every member of the frozen trees with the candidate tree.",
+  "cand": {
+    "sizes": {
+      "bbf_media_v1": [72, "ABI-02 design/recorded: media@1 v1.1 = 72"],
+      "bbf_engine_v1": [32, "ABI-01 frozen"],
+      "bbf_asr_v1": [40, "ABI-01 frozen"],
+      "bbf_host_api": [72, "ABI-02 BBF_HOST_API_V1_1_SIZE 72 (design computed, recorded)"],
+      "bbf_host_services_v1": [96, "ABI-02 design computed, recorded"],
+      "bbf_trust_gate": [112, "ABI-02 recorded corrected value (design 88), CONTRACT_DELTA 12.12"],
+      "bbf_module_desc": [96, "qa_abi ABI-05 PR #9 frozen"],
+      "bbf_ui_account_ops": [72, "1.4.0 OD-8 layout on the CR-002 branch (OD-10 not imported)"],
+      "bbf_ui_context": [248, "P03-D-24 context 248"]
+    },
+    "macros": {
+      "BBF_MEDIA_V1_MIN_SIZE": [64, "ABI-01"],
+      "BBF_MEDIA_V1_1_SIZE": [72, "ABI-02"],
+      "BBF_ENGINE_V1_MIN_SIZE": [32, "ABI-01"],
+      "BBF_ASR_V1_MIN_SIZE": [40, "ABI-01"],
+      "BBF_HOST_API_V1_SIZE": [56, "ABI-01 / qa_abi ABI-06 original 56"],
+      "BBF_HOST_API_V1_1_SIZE": [72, "ABI-02"],
+      "BBF_HOST_SERVICES_V1_SIZE": [96, "ABI-02"],
+      "BBF_TRUST_GATE_V1_SIZE": [32, "ABI-01 gate v1 32"],
+      "BBF_TRUST_GATE_V1_4_SIZE": [56, "ABI-01 gate v1.4 56"],
+      "BBF_TRUST_GATE_V1_5_SIZE": [112, "ABI-02 recorded corrected (design 88)"],
+      "BBF_MODULE_ABI": [1, "unchanged"],
+      "BBF_CORE_API_VERSION": [1, "unchanged"],
+      "BBF_INTEROP_ABI": [1, "unchanged"],
+      "BBF_INTEROP_MINOR": [1, "1.5.0 interop minor 1"],
+      "BBF_CONTRACT_VERSION_MINOR": [4, "reviewed branch: transition NOT applied (1.4.0)"]
+    },
+    "offsets": {
+      "bbf_media_v1.cancel": [64, "CONTRACT_DELTA 4"],
+      "bbf_host_api.module_ctx": [56, "CONTRACT_DELTA 5"],
+      "bbf_host_api.services": [64, "CONTRACT_DELTA 5"],
+      "bbf_host_services_v1.host_free": [8, ""],
+      "bbf_host_services_v1.asset_acquire": [16, ""],
+      "bbf_host_services_v1.asset_file_open": [24, ""],
+      "bbf_host_services_v1.asset_file_read": [32, ""],
+      "bbf_host_services_v1.asset_file_close": [40, ""],
+      "bbf_host_services_v1.asset_inventory_json": [48, ""],
+      "bbf_host_services_v1.asset_list": [56, ""],
+      "bbf_host_services_v1.runtime_acquire": [64, ""],
+      "bbf_host_services_v1.runtime_symbol": [72, ""],
+      "bbf_host_services_v1.asset_release": [80, ""],
+      "bbf_host_services_v1.runtime_release": [88, ""],
+      "bbf_trust_gate.verify_native_entry": [16, "v1"],
+      "bbf_trust_gate.package_state": [24, "v1 (ends at 32)"],
+      "bbf_trust_gate.verify_native_entry_ex": [32, "v1.4"],
+      "bbf_trust_gate.verify_descriptor": [40, "v1.4"],
+      "bbf_trust_gate.verify_table": [48, "v1.4 (ends at 56)"],
+      "bbf_trust_gate.lease_runtime": [56, "v1.5 design"],
+      "bbf_trust_gate.lease_asset": [64, "v1.5 design"],
+      "bbf_trust_gate.lease_file": [72, "v1.5 design"],
+      "bbf_trust_gate.lease_inventory": [80, "v1.5 implementation amendment"],
+      "bbf_trust_gate.list_assets": [88, "v1.5 implementation amendment"],
+      "bbf_trust_gate.binding_json": [96, "v1.5 implementation amendment"],
+      "bbf_trust_gate.lease_release": [104, "v1.5 design (design offset 80)"]
+    }
+  },
+  "intc": {
+    "sizes": {
+      "bbf_ui_account_ops": [120, "P03-D-24 new size 120"],
+      "bbf_ui_context": [248, "P03-D-24 context 248"]
+    },
+    "macros": {
+      "BBF_UI_ACCOUNT_OPS_V1_SIZE": [72, "P03-D-24 old prefix 72"],
+      "BBF_UI_CONTEXT_V1_SIZE": [224, "1.4.0 context v1 prefix (unchanged by OD-10)"],
+      "BBF_CONTRACT_VERSION_MINOR": [4, "INT02 stays 1.4.0 until combined 1.5.0"]
+    },
+    "offsets": {
+      "bbf_ui_account_ops.user": [8, "1.4.0"],
+      "bbf_ui_account_ops.state": [16, "1.4.0"],
+      "bbf_ui_account_ops.current_json": [24, "1.4.0"],
+      "bbf_ui_account_ops.sign_in": [32, "1.4.0"],
+      "bbf_ui_account_ops.register_account": [40, "1.4.0"],
+      "bbf_ui_account_ops.sign_out": [48, "1.4.0"],
+      "bbf_ui_account_ops.recover": [56, "1.4.0"],
+      "bbf_ui_account_ops.sync_json": [64, "1.4.0 (ends at 72)"],
+      "bbf_ui_account_ops.verify_email": [72, "OD-10"],
+      "bbf_ui_account_ops.link_workspace": [80, "OD-10"],
+      "bbf_ui_account_ops.sync_now": [88, "OD-10"],
+      "bbf_ui_account_ops.set_live": [96, "OD-10"],
+      "bbf_ui_account_ops.export_start": [104, "OD-10"],
+      "bbf_ui_account_ops.status_json": [112, "OD-10 (ends at 120)"],
+      "bbf_ui_context.workspace_ops": [224, "1.4.0 OD-6"],
+      "bbf_ui_context.account_ops": [232, "1.4.0 OD-8"],
+      "bbf_ui_context.recovery_ops": [240, "1.4.0 OD-9 (ends at 248)"]
+    }
+  },
+  "prefix_pairs": [
+    ["frozen", "cand", "bbf_media_v1", "contracts/v1 frozen media@1 vs candidate"],
+    ["frozen", "cand", "bbf_engine_v1", ""],
+    ["frozen", "cand", "bbf_asr_v1", ""],
+    ["frozen", "cand", "bbf_pcm_source_v1", ""],
+    ["base", "cand", "bbf_trust_gate", "v1.4 gate of 53c92ec is a prefix of the v1.5 gate"],
+    ["base", "cand", "bbf_host_api", "PR #9 host_api (56) is a prefix of the 1.5.0 host_api"],
+    ["base", "cand", "bbf_module_desc", "unchanged"],
+    ["base", "cand", "bbf_ui_account_ops", "OD-8 unchanged on the CR-002 branch"],
+    ["base", "cand", "bbf_ui_context", "unchanged"],
+    ["cand", "intc", "bbf_ui_account_ops", "OD-8 72 B prefix of the OD-10 table"],
+    ["intc", "cand", "bbf_trust_gate", "INT02 head has the v1.4 gate: prefix of v1.5"],
+    ["intc", "cand", "bbf_host_api", "INT02 head has the PR #9 host_api: prefix of 1.5.0"],
+    ["cand", "intc", "bbf_ui_context", "identical"]
+  ]
+}

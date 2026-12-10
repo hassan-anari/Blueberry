@@ -1,0 +1,21 @@
+# PH03-CR002-QA01 — independent decision review: handoff
+
+Status: **IN PROGRESS** (checkpoint 1: plan, predeclared N-12 protocol, ABI probe tools; no result recorded yet).
+
+| Item | Value |
+|---|---|
+| Branch | `phase03/qa-cr002-interop`, created from the reviewed docs head `91fee534c18a9245b169666bab021c1a6b483b15` |
+| Exact tested code | `3b77cfba37d236c4055ce865f5cb4facef78556a` (91fee53 differs only in 4 docs files under `docs/development/phase03/contracts/cr002-design/`) |
+| Reviewed PR | #64 (Draft) → `phase03/integration-candidate` |
+| QA PR | Draft → `phase03/cr002-implementation` |
+| Owned paths | `qa/phase03/cr002-interop/**`, `.github/workflows/qa-cr002-interop.yml` only |
+| Not done by QA | implementation edits, the 1.5.0 transition, signing, production trust, provider calls, activation, merge, force-push |
+
+Scope: Q1 ABI, Q2 1.5.0 transition + OD-10 reconciliation, Q3 N-12 lifecycle and N12-C liveness, Q4 Amendment C /
+CAN-06 / ID-10 / DLL-13, Q5 evidence integrity. Not a comprehensive audit. Final mechanism acceptance of the completed
+candidate stays a later, separate obligation.
+
+## Checkpoints
+| # | Content | Remote SHA |
+|---|---|---|
+| 1 | plan, N-12 PROTOCOL (predeclared before any run), ABI probe generator/comparator/expectations | see git log (a commit cannot carry its own SHA) |

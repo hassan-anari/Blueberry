@@ -13,7 +13,7 @@
 | `font.base-1.0.0.zip` | `6a8db242ca1a9163263ace6a044e36a44bef5c949b41e825391012696b2faa61` (byte-identical to PH06-I01; manifest `0993ecd5…9ff3`) |
 | `bb.tpl.core-1.0.0.zip` | `e34e7d08c07fb177e8ade83a1ed1ca55b8c1879d64eb1016a4407e39c3995fc4` (byte-identical to PH06-I01; manifest `e3a06a25…fcc3`) |
 | `bbsub_harness.exe` | `4d77fb4b73ca2d8f06e717cf99bafcb34ab8420c5d19df022c1c9821faf2166f` (test tool, not shipped) |
-| QA-copy validation run | QA_RUN_PLACEHOLDER |
+| QA-copy validation run | **48587398337** (QA final cases/checker, pinned to this candidate artifact): Windows job + check job **success**; artifacts windows 16426202757 (`sha256:d3925116165d9bdd4808f2bff933a98546aed657c957bc34c76ae59fe4be7fac`), report 16425716898 (`sha256:b8bafb0409fb835fa4b2627b5677e984f7e97f6a7d55be50d6b1cb5c23a69dd9`) |
 | Superseded runs | 48579116775 (`c7ac979`, all green; superseded by the O2/O1-offset code fixes the QA-final cases exposed), 48584243950 (`db2c748`, transient cJSON download error in the semantic step), 48585613369 (cancelled), 48577060628 (`713f067`): build/selftest/product host green; contracts job failed (missing `native_abi_1_5.c` in the job's compile line) and the negative control asserted V02 wrongly (§5); both corrected in `c7ac979`. Evidence kept in `ADOPT01_EVIDENCE/run_48577060628/` |
 
 ## 2. Windows author run 48585974197 (windows-2025, MSYS2 UCRT64 locked toolchain, static text stack)
@@ -75,7 +75,25 @@ revision; the DLL's rendering is covered by Q7b, Q8a, SEM4, the QA cases (§6) a
 
 ## 6. Original independent fixtures (QA #57 cases, author validation copy)
 
-QA_SECTION_PLACEHOLDER
+Run **48587398337**: QA final `qa_cases.py`/`qa_check.py`/`qa_sub_host.c` (QA src `67b9aab`, branch head `8e9e5a8b`)
+against the exact candidate artifact (verified independently: artifact zip, every package hash, Ed25519 manifests,
+DLL `05a79857...`; artifact check 31 PASS / 0 FAIL). Evidence: `ADOPT01_EVIDENCE/qa_run_48587398337/`.
+
+| Item | This candidate | QA #57 final on 1.0.2 (run 48413261090) |
+|---|---|---|
+| Cases executed | **1 001 / 1 001** | 1 001 / 1 001 |
+| Checker | **PASS 3 358 / FAIL 1 / INFO 131** | PASS 3 351 / FAIL 5 / INFO 131 |
+| Original 869 cases | **0 FAIL** | 0 FAIL |
+| Residual/delta group D (132) | 1 FAIL = L1 `D2R1_rt_literal`/`roundtrip_exact` (owner-dispositioned documented limitation; accepted by the gate only through `DISPOSITIONS.json`) | 5 FAIL |
+| Native suite | **23/23** | 23/23 |
+| Package manager (real, 1.5.0) | **33/33**, 0 FAIL | 33/33 |
+| Seek forward vs reverse (two processes) | **600/600 byte-identical** | 600/600 |
+| Clean environment | PASS | PASS |
+| Workflow gates (E1) | all required steps success; PM evidence present; 0 blocking NOT_RUN; 0 undispositioned FAIL | n/a |
+
+Earlier QA-copy runs kept as evidence: 48580477047 (869 cases, 2 160 PASS / 0 FAIL, PM executed: first run after the E1
+fix), 48582537495 (1 001 cases with the older copied host: missing group-D output folder + O2), 48584244340 (QA final
+host on `c7ac979`: FAIL O2 1e308, O1 offset, L1; O2 and O1 fixed in `db2c748` / `5a83c71`).
 
 ## 7. Semantic (QA #58 tools)
 

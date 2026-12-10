@@ -113,3 +113,9 @@ Each id is reported PASS / FAIL / NOT RUN / OPEN(physical). `READY-FOR-OPTIONAL-
 evidence package is complete and every CI-establishable gate is reported; it is **not** activation. The model stays
 unavailable in the shared product until the owner accepts the gates, physical-device validation, human Persian
 quality, redistribution, signing and production trust.
+
+## Amendment A1 (checkpoint 2, before any J-MODEL03 run)
+Q2 compares the services route (printed at 9 decimals) with the path route as written by `bbsem eval`, whose sem-eval
+format rounds scores to 5 decimals (PR #8 format, unchanged). A 1e-6 bound cannot be evaluated against a 5-decimal
+value; Q2's bound is therefore the rounding bound **5e-6** (equal at the CLI's printed precision). Q1 (1e-4) unaffected.
+No measurement existed when this was amended.

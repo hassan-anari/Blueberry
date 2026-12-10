@@ -469,6 +469,30 @@ done:
  *             no path, no LoadLibrary, no environment. The model asset lease is released as soon as the session exists;
  *             the runtime lease lives until the model is closed. Status mapping (CONTRACT_DELTA §11 / Amendment B):
  *             NOT_FOUND -> E_MISSING, UNAVAILABLE -> E_UNAVAILABLE, VERIFY -> E_CORRUPT, BUSY -> E_BUSY, other -> E_INCOMPATIBLE. */
+/* PH06-J-MODEL03: OS physical-memory facts for the optional model's admission check (not in the Rules-only set). */
+#if defined(_WIN32)
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+int bbsem_system_memory_mib(int64_t *total_mib, int64_t *available_mib) {
+    MEMORYSTATUSEX ms; memset(&ms, 0, sizeof ms); ms.dwLength = sizeof ms;
+    if (!GlobalMemoryStatusEx(&ms)) return -1;
+    *total_mib = (int64_t)(ms.ullTotalPhys >> 20); *available_mib = (int64_t)(ms.ullAvailPhys >> 20);
+    return 0;
+}
+#else
+int bbsem_system_memory_mib(int64_t *total_mib, int64_t *available_mib) {
+    FILE *f = fopen("/proc/meminfo", "r"); char l[256]; long long t = -1, a = -1;
+    if (!f) return -1;
+    while (fgets(l, sizeof l, f)) { if (!strncmp(l, "MemTotal:", 9)) t = atoll(l + 9); else if (!strncmp(l, "MemAvailable:", 13)) a = atoll(l + 13); }
+    fclose(f);
+    if (t < 0 || a < 0) return -1;
+    *total_mib = t / 1024; *available_mib = a / 1024;
+    return 0;
+}
+#endif
+
 #if defined(BBSEM_WITH_BBF_SERVICES)
 #include "bbf/bbf_interop.h"
 static void bbsem_svc_runtime_release(const void *svc, void *lease) {
@@ -543,7 +567,7 @@ int bbsem_model_open_services(const bbsem_model_services_spec *spec, bbsem_cance
     const char *odata = NULL; bbf_asset_file *ofile = NULL;
     const char *pin; int rc, st, threads; double t0 = bbsem_now(), t1; abi_fn abi; info_fn inf; bbss_open3_fn op3; void *entry;
     *out = NULL; memset(&be, 0, sizeof be);
-    if (!spec || spec->struct_size < (int)sizeof *spec || !spec->model_package_id || !spec->model_package_version || !spec->runtime_id ||
+    if (!spec || spec->struct_size < BBSEM_MODEL_SERVICES_SPEC_V1_SIZE || !spec->model_package_id || !spec->model_package_version || !spec->runtime_id ||
         !spec->plugin_library || !spec->runtime_library) { bbsem_seterr(e, BBSEM_E_ARG, "incomplete services model spec"); return BBSEM_E_ARG; }
     s = (const bbf_host_services_v1 *)spec->services;
     if (!svc_ok(s)) { bbsem_seterr(e, BBSEM_E_UNAVAILABLE, "host services 1.5.0 not available: the optional model cannot be loaded without the verified runtime/asset route"); return BBSEM_E_UNAVAILABLE; }
@@ -554,6 +578,20 @@ int bbsem_model_open_services(const bbsem_model_services_spec *spec, bbsem_cance
     return BBSEM_E_UNAVAILABLE;
 #endif
     threads = spec->threads > 0 ? spec->threads : 4; if (threads > 64) threads = 64;
+    if (cancel && bbsem_cancel_requested(cancel)) { bbsem_seterr(e, BBSEM_E_CANCELLED, "cancelled before the model load started"); return BBSEM_E_CANCELLED; }
+    /* ---- 0. PH06-J-MODEL03 resource admission (before any byte is read or any runtime leased) */
+    if (spec->struct_size >= (int)sizeof *spec && (spec->min_available_mib > 0 || spec->min_total_mib > 0)) {
+        int64_t tot = 0, av = 0;
+        if (bbsem_system_memory_mib(&tot, &av) != 0) {
+            bbsem_seterr(e, BBSEM_E_NOMEM, "cannot determine available memory; the optional semantic model is not loaded; Rules remains available");
+            return BBSEM_E_NOMEM; }
+        if (spec->min_total_mib > 0 && tot < spec->min_total_mib) {
+            bbsem_seterr(e, BBSEM_E_NOMEM, "device not suitable for the optional semantic model: %lld MiB physical memory < %d MiB required; Rules remains available", (long long)tot, spec->min_total_mib);
+            return BBSEM_E_NOMEM; }
+        if (spec->min_available_mib > 0 && av < spec->min_available_mib) {
+            bbsem_seterr(e, BBSEM_E_NOMEM, "insufficient memory for the optional semantic model: %lld MiB available < %d MiB required; Rules remains available", (long long)av, spec->min_available_mib);
+            return BBSEM_E_NOMEM; }
+    }
 
     /* ---- 1. model package: exact pin; descriptor first (content pin = descriptor bytes are not pinned by us, so the
      *         ONNX pin is applied below and the package is re-acquired with the ONNX content pin) */

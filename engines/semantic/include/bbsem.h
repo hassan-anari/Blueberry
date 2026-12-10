@@ -222,7 +222,16 @@ typedef struct {
     const char *plugin_library;            /* base name of the plugin inside the runtime package, e.g. "bbss_ort.dll" */
     const char *runtime_library;           /* base name of the runtime library, e.g. "onnxruntime.dll" */
     int threads;
+    /* PH06-J-MODEL03 (resource-aware optional FP32 path, J-MODEL03_CRITERIA.md section 3). Appended; a caller whose
+     * struct_size ends at `threads` keeps the old behaviour (no admission check). 0 = no check. Evaluated before any
+     * model byte is read or any runtime is leased; a refusal returns BBSEM_E_NOMEM and leaves the context Rules-capable. */
+    int min_available_mib;                 /* refuse when OS-reported available physical memory is below this (product: 2048) */
+    int min_total_mib;                     /* refuse when total physical memory is below this (device suitability, product: 7168) */
 } bbsem_model_services_spec;
+#define BBSEM_MODEL_SERVICES_SPEC_V1_SIZE ((int)offsetof(bbsem_model_services_spec, min_available_mib))
+/* PH06-J-MODEL03: OS memory facts used by the admission check (also for the host's install-time suitability check).
+ * Returns 0 and fills both values in MiB, or -1 when the platform cannot report them. */
+int bbsem_system_memory_mib(int64_t *total_mib, int64_t *available_mib);
 
 typedef struct bbsem_ctx bbsem_ctx;
 bbsem_ctx *bbsem_ctx_create(const bbsem_ctx_config *cfg);

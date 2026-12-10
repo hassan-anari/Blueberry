@@ -96,29 +96,34 @@ jobs:
         with:
           path: deps-cache
           key: bb-deps-${{ hashFiles('cmake/BBDepsLock.cmake') }}
+      - name: POSIX paths for MSYS2
+        run: |
+          echo "QT=$(cygpath -u "$RUNNER_TEMP")" >> $GITHUB_ENV
+          echo "OV=$(cygpath -u "$RUNNER_TEMP")/ov" >> $GITHUB_ENV
+          echo "WS=$(cygpath -u "$GITHUB_WORKSPACE")" >> $GITHUB_ENV
       - name: Runner-local overlay (scratch copy; one appended include line)
         run: |
-          rm -rf "$RUNNER_TEMP/ov" && mkdir -p "$RUNNER_TEMP/ov"
-          tar --exclude=./.git --exclude=./msys2-pkg-cache --exclude=./deps-cache -cf - . | tar -xf - -C "$RUNNER_TEMP/ov"
-          cp "$RUNNER_TEMP/ov/tests/ui/CMakeLists.txt" "$RUNNER_TEMP/tests_ui_CMakeLists.reviewed.txt"
-          echo 'include(${CMAKE_SOURCE_DIR}/qa/phase03/content-workspace/tests/qa_targets.cmake)' >> "$RUNNER_TEMP/ov/tests/ui/CMakeLists.txt"
-          diff -u "$RUNNER_TEMP/tests_ui_CMakeLists.reviewed.txt" "$RUNNER_TEMP/ov/tests/ui/CMakeLists.txt" | tee evidence/overlay.diff || true
-          test "$(diff "$RUNNER_TEMP/tests_ui_CMakeLists.reviewed.txt" "$RUNNER_TEMP/ov/tests/ui/CMakeLists.txt" | grep -c '^>')" = 1
+          rm -rf "$OV" && mkdir -p "$OV"
+          tar --exclude=./.git --exclude=./msys2-pkg-cache --exclude=./deps-cache -cf - . | tar -xf - -C "$OV"
+          cp "$OV/tests/ui/CMakeLists.txt" "$QT/tests_ui_CMakeLists.reviewed.txt"
+          echo 'include(${CMAKE_SOURCE_DIR}/qa/phase03/content-workspace/tests/qa_targets.cmake)' >> "$OV/tests/ui/CMakeLists.txt"
+          diff -u "$QT/tests_ui_CMakeLists.reviewed.txt" "$OV/tests/ui/CMakeLists.txt" | tee evidence/overlay.diff || true
+          test "$(diff "$QT/tests_ui_CMakeLists.reviewed.txt" "$OV/tests/ui/CMakeLists.txt" | grep -c '^>')" = 1
       - name: Configure + build (warnings as errors)
         run: |
-          cd "$RUNNER_TEMP/ov"
+          cd "$OV"
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=${{ matrix.build_type }} -DBB_WERROR=ON ${{ matrix.extra }} \
-            -DBB_DEPS_DIR="$GITHUB_WORKSPACE/deps-cache" -DBB_SOURCE_SHA=$BB_SHA -DCMAKE_EXE_LINKER_FLAGS="-static" 2>&1 | tee "$GITHUB_WORKSPACE/evidence/configure.log"
-          cmake --build build -j4 2>&1 | tee "$GITHUB_WORKSPACE/evidence/build.log"
-          cp build/stage/Blueberry/BUILD_CONFIG.txt "$GITHUB_WORKSPACE/evidence/build_config.txt"
+            -DBB_DEPS_DIR="$WS/deps-cache" -DBB_SOURCE_SHA=$BB_SHA -DCMAKE_EXE_LINKER_FLAGS="-static" 2>&1 | tee "$WS/evidence/configure.log"
+          cmake --build build -j4 2>&1 | tee "$WS/evidence/build.log"
+          cp build/stage/Blueberry/BUILD_CONFIG.txt "$WS/evidence/build_config.txt"
       - name: CTest (reviewed suites + qa_w01_content; excludes heavy)
         run: |
-          cd "$RUNNER_TEMP/ov"
+          cd "$OV"
           set +e
-          ctest --test-dir build --output-on-failure -V -LE heavy --output-junit "$GITHUB_WORKSPACE/evidence/ctest-junit.xml" 2>&1 | tee "$GITHUB_WORKSPACE/evidence/ctest.log"
+          ctest --test-dir build --output-on-failure -V -LE heavy --output-junit "$WS/evidence/ctest-junit.xml" 2>&1 | tee "$WS/evidence/ctest.log"
           rc=${PIPESTATUS[0]}
           set -e
-          cd "$GITHUB_WORKSPACE"
+          cd "$WS"
           grep -E "PASS test_ui_content|FAIL test_ui_content|QA-W01|qa_w01_content|tests passed" evidence/ctest.log | sed 's/^[0-9]*: //' | tee evidence/qa_w01_summary.txt
           grep -E "\*\*\*Skipped|\*\*\*Not Run" evidence/ctest.log | tee evidence/ctest-skipped.txt || true
           python - <<'EOF' | tee -a evidence/qa_w01_summary.txt
@@ -132,20 +137,20 @@ jobs:
           print(f"qa_w01_content present={any(c.get('name')=='qa_w01_content' for c in cases)}")
           EOF
           mkdir -p evidence/qa evidence/ui
-          cp "$RUNNER_TEMP"/ov/build/qa-evidence/*.png evidence/qa/ 2>/dev/null || true
-          cp "$RUNNER_TEMP"/ov/evidence/ui/W01_*.png evidence/ui/ 2>/dev/null || true
+          cp "$OV"/build/qa-evidence/*.png evidence/qa/ 2>/dev/null || true
+          cp "$OV"/evidence/ui/W01_*.png evidence/ui/ 2>/dev/null || true
           exit $rc
       - name: Smoke + native Win32 self-test (screenshots + UIA)
         if: always()
         run: |
-          cd "$RUNNER_TEMP/ov"
-          ./build/stage/Blueberry/blueberry.exe --version | tee "$GITHUB_WORKSPACE/evidence/smoke_version.txt"
-          grep -q "source=$BB_SHA" "$GITHUB_WORKSPACE/evidence/smoke_version.txt"
-          set +e; BB_UI_SELFTEST=1 ./build/stage/Blueberry/blueberry.exe > "$GITHUB_WORKSPACE/evidence/smoke_gui.txt" 2>&1; rc=$?; set -e
-          echo "gui_exit=$rc" | tee -a "$GITHUB_WORKSPACE/evidence/smoke_gui.txt"
-          grep -E "ui selftest" "$GITHUB_WORKSPACE/evidence/smoke_gui.txt" | tail -3
-          mkdir -p "$GITHUB_WORKSPACE/evidence/ui-selftest"
-          cp -r evidence/ui-selftest/. "$GITHUB_WORKSPACE/evidence/ui-selftest/" 2>/dev/null || true
+          cd "$OV"
+          ./build/stage/Blueberry/blueberry.exe --version | tee "$WS/evidence/smoke_version.txt"
+          grep -q "source=$BB_SHA" "$WS/evidence/smoke_version.txt"
+          set +e; BB_UI_SELFTEST=1 ./build/stage/Blueberry/blueberry.exe > "$WS/evidence/smoke_gui.txt" 2>&1; rc=$?; set -e
+          echo "gui_exit=$rc" | tee -a "$WS/evidence/smoke_gui.txt"
+          grep -E "ui selftest" "$WS/evidence/smoke_gui.txt" | tail -3
+          mkdir -p "$WS/evidence/ui-selftest"
+          cp -r evidence/ui-selftest/. "$WS/evidence/ui-selftest/" 2>/dev/null || true
           test $rc = 0
       - name: Evidence hashes
         if: always()
@@ -156,8 +161,8 @@ jobs:
         run: |
           N=qa-w01-repro-win64-${BB_SHA:0:12}
           mkdir -p "qa-build/$N"
-          cp "$RUNNER_TEMP/ov/build/stage/Blueberry/blueberry.exe" "$RUNNER_TEMP/ov/build/stage/Blueberry/BUILD_CONFIG.txt" "qa-build/$N/"
-          cp -r "$RUNNER_TEMP/ov/build/stage/Blueberry/licenses" "qa-build/$N/licenses"
+          cp "$OV/build/stage/Blueberry/blueberry.exe" "$OV/build/stage/Blueberry/BUILD_CONFIG.txt" "qa-build/$N/"
+          cp -r "$OV/build/stage/Blueberry/licenses" "qa-build/$N/licenses"
           { echo "Blueberry QA REPRODUCTION BUILD (PH03-W-QA01) - ENGINEERING, UNSIGNED, NOT A RELEASE"; echo "source $BB_SHA"; echo "qa_head $QA_HEAD"; } > "qa-build/$N/QA_REPRODUCTION_BUILD.txt"
           (cd qa-build && sha256sum "$N/blueberry.exe") | tee qa-build/blueberry.exe.sha256
           echo "QA_BUILD_NAME=$N" >> $GITHUB_ENV

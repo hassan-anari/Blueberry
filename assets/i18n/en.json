@@ -827,5 +827,14 @@
  "ma.prov.timing_abs": "Absolute to the source file (microseconds)",
  "ma.handoff": "Open in Subtitle Studio",
  "ma.handoff.done": "Transcript handed off for Subtitle Studio (not part of this build). Your existing subtitle projects are not changed.",
- "ma.handoff.done_studio": "Opened as a new Subtitle Studio project. Existing projects and their edits are not changed."
+ "ma.handoff.done_studio": "Opened as a new Subtitle Studio project. Existing projects and their edits are not changed.",
+ "ma.job.import": "Importing media",
+ "ma.stage.fingerprint": "Fingerprinting",
+ "ma.stage.register": "Verifying fingerprint",
+ "ma.asset.importing": "Importing…",
+ "ma.asset.import_interrupted": "Import interrupted — not added",
+ "ma.asset.import_cancelled": "Import cancelled — not added",
+ "ma.asset.import_failed": "Not imported",
+ "ma.asset.duplicate": "Already in library (same fingerprint)",
+ "ma.asset.dismiss": "Dismiss"
 }

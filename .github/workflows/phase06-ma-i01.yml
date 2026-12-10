@@ -137,7 +137,9 @@ jobs:
           python -c "import zipfile;zipfile.ZipFile('ffref.zip').extractall('ffref')"
           FF="$(cygpath -m "$PWD/ffref/$FFREF_DIRNAME/bin/ffmpeg.exe")"
           python integrations/media_asr/tests/gen_fixtures.py "$FF" "$(cygpath -m "$PWD/asrfx")" "$(cygpath -m "$PWD/ghfx")" 2>&1 | tail -3 | tee ev/gen_fixtures.txt
-          (cd ghfx && sha256sum sp_ref.wav sp_off.mkv sp_long.mkv video_only.mp4) | tee ev/fixture_sha256.txt
+          # I02 F2: a representative long recording (60 min = the 20-minute fixture three times, stream copy, reference CLI)
+          "$FF" -hide_banner -loglevel error -stream_loop 2 -i "$(cygpath -m "$PWD/ghfx/sp_long.mkv")" -c copy "$(cygpath -m "$PWD/ghfx/sp_long60.mkv")"
+          (cd ghfx && sha256sum sp_ref.wav sp_off.mkv sp_long.mkv sp_long60.mkv video_only.mp4) | tee ev/fixture_sha256.txt
       - name: Build the product (BB_ENG_MEDIA_WORKFLOW=ON, -Werror, -static) and the functional suite
         run: |
           set -eo pipefail
@@ -159,6 +161,8 @@ jobs:
             --out "$(cygpath -m "$PWD/ev/ma_func.json")" 2>&1 | tee ev/ma_func.txt
           e=${PIPESTATUS[0]}
           if [ -f la/Blueberry/handoff.path ]; then cp "$(cat la/Blueberry/handoff.path)" ev/handoff.transcript.json; fi
+          if [ -f la/Blueberry/handoff_long.path ]; then cp "$(cat la/Blueberry/handoff_long.path)" ev/handoff_long.transcript.json; fi
+          rm -f "la/Blueberry/large import"*.bin   # 1 GiB test inputs of F10 (never uploaded)
           exit $e
       - name: "MA-08: populated REAL product windows (blueberry.exe, Win32 backend) on the data root ma_func made: EN/FA x Light/Dark x 1600x1000 + 1280x720, UIA walks"
         if: always()
@@ -179,6 +183,8 @@ jobs:
           python -m pip install -q jsonschema==4.23.0 referencing==0.35.1
           python tests/media_workflow/validate_handoff.py ev/handoff.transcript.json 2>&1 | Tee-Object ev\handoff_schema.txt
           if ($LASTEXITCODE -ne 0) { throw "handoff transcript does not validate" }
+          python tests/media_workflow/validate_handoff.py ev/handoff_long.transcript.json 2>&1 | Tee-Object ev\handoff_long_schema.txt
+          if ($LASTEXITCODE -ne 0) { throw "long handoff transcript does not validate" }
       - name: Shared regression (ctest, heavy excluded)
         if: always()
         run: |

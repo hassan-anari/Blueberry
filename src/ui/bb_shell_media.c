@@ -154,6 +154,10 @@ static const char *asset_state_key(int s) {
     case BB_MA_ASSET_PROBING: return "ma.asset.probing";
     case BB_MA_ASSET_READY: return "ma.asset.ready";
     case BB_MA_ASSET_UNSUPPORTED: return "ma.asset.unsupported";
+    case BB_MA_ASSET_IMPORTING: return "ma.asset.importing";
+    case BB_MA_ASSET_IMPORT_INTERRUPTED: return "ma.asset.import_interrupted";
+    case BB_MA_ASSET_IMPORT_CANCELLED: return "ma.asset.import_cancelled";
+    case BB_MA_ASSET_IMPORT_FAILED: return "ma.asset.import_failed";
     default: return "ma.asset.probe_failed";
     }
 }
@@ -341,7 +345,7 @@ static void handoff(bb_shell *sh, const bb_ma_rt *rt, const bb_ma_job *j) {
     if (!slash) slash = strrchr(dir, '\\');
     if (slash) *slash = 0;
     snprintf(g.handoff_path, sizeof g.handoff_path, "%s/%s.transcript.json", dir, j->transcript_doc_id);
-    g.handoff_rc = bb_ma_transcript_export(rt->store, rt->sc, j->transcript_doc_id, g.handoff_path, &e);
+    g.handoff_rc = bb_ma_transcript_export_job(rt->store, rt->sc, j, g.handoff_path, &e);   /* whole transcript, parts verified */
     bbf_strlcpy(g.handoff_job, j->job_id, sizeof g.handoff_job);
 #ifdef BB_ENG_SUBTITLE_STUDIO
     if (g.handoff_rc == BBF_OK) {   /* PR #93: the Studio imports blueberry.transcript.v1 into a NEW project (its own copy) */
@@ -468,6 +472,8 @@ void bb_view_media(bb_shell *sh) {
         bbf_error e;
         memset(&e, 0, sizeof e);
         g.recover_n = bb_ma_jobs_recover(rt.store, &e);
+        memset(&e, 0, sizeof e);
+        bb_ma_assets_recover(rt.store, &e);   /* I02: an import running at exit is shown as interrupted, never as an asset */
         g.recovered = 1;
     }
     bb_ma_poll(&rt);

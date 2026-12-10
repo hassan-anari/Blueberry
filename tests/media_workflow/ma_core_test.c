@@ -11,6 +11,7 @@
  *       NEW document and leaves the existing one (rev, sha256) unchanged
  *   M08 refusal presentation: distinct state per refusal, every key present in EN and FA */
 #include "bb_media.h"
+#include "bbf/bbf_crypto.h"
 #include "bbf/bbf_storage.h"
 #include "bbf/bbf_storage_ext.h"
 #include "bbf/bbf_storage_sync.h"
@@ -189,7 +190,7 @@ static int env_open(env *v) {
 }
 
 static void m04_m05(env *v) {
-    bb_ma_job q, r, c, ok, f, list[16], nj;
+    static bb_ma_job q, r, c, ok, f, list[16], nj;   /* I02: records carry the part list (keep off the stack) */
     bbf_error e;
     int n, i, changed;
     memset(&e, 0, sizeof e);
@@ -320,6 +321,190 @@ static void m06_m07(env *v) {
     free(t);
 }
 
+/* ------------------------------------------------------------------ M09 (I02 F2): long transcripts as range parts */
+/* a synthetic long transcript in the asr@1 shape: n_seg segments of 12 words, ~2.4 words/s, mixed Persian (with ZWNJ),
+ * Latin names and digits, confidence null or a number; absolute times start at offset_us */
+static char *dupm(const char *p) { size_t n = strlen(p) + 1; char *r = (char *)malloc(n); if (r) memcpy(r, p, n); return r; }
+static char *long_transcript(const bb_ma_job *j, const char *sha, int n_seg, int64_t offset_us, int giant_segment) {
+    static const char *const W[8] = { "\xd8\xb3\xd9\x84\xd8\xa7\xd9\x85", "\xd9\x85\xdb\x8c\xe2\x80\x8c\xd8\xb1\xd9\x88\xdb\x8c\xd9\x85",
+                                      "Blueberry", "\xd8\xaa\xd9\x87\xd8\xb1\xd8\xa7\xd9\x86", "2026", "\xdb\xb1\xdb\xb4\xdb\xb0\xdb\xb5",
+                                      "Kooch", "\xd8\xa8\xd8\xa7\xd8\xb2\xd8\xa7\xd8\xb1" };
+    cJSON *t = cJSON_CreateObject(), *src, *eng, *segs, *words;
+    char id[24], *out;
+    int si, wi = 0, k;
+    int64_t at = offset_us;
+    cJSON_AddStringToObject(t, "schema", "blueberry.transcript.v1");
+    cJSON_AddStringToObject(t, "transcript_id", j->transcript_id);
+    cJSON_AddStringToObject(t, "content_id", j->content_id);
+    src = cJSON_AddObjectToObject(t, "source");
+    cJSON_AddStringToObject(src, "asset_id", j->asset_id);
+    cJSON_AddStringToObject(src, "asset_sha256", sha);
+    cJSON_AddNumberToObject(src, "audio_stream", 1);
+    cJSON_AddNullToObject(src, "range_us");
+    cJSON_AddStringToObject(t, "language", "fa");
+    cJSON_AddStringToObject(t, "direction", "rtl");
+    eng = cJSON_AddObjectToObject(t, "engine");
+    cJSON_AddStringToObject(eng, "id", "sherpa-onnx");
+    cJSON_AddStringToObject(eng, "version", "1.12.0");
+    cJSON_AddStringToObject(eng, "package_id", j->model.package_id);
+    cJSON_AddStringToObject(eng, "package_version", j->model.version);
+    cJSON_AddStringToObject(eng, "word_timing", "native");
+    cJSON_AddNumberToObject(t, "low_confidence_threshold", 0.5);
+    segs = cJSON_AddArrayToObject(t, "segments");
+    words = cJSON_AddArrayToObject(t, "words");
+    for (si = 0; si < n_seg; si++) {
+        cJSON *sg = cJSON_CreateObject();
+        int nw = giant_segment && si == 0 ? 4000 : 12;
+        int64_t s0 = at;
+        char text[400] = "";
+        snprintf(id, sizeof id, "s%06d", si + 1);
+        for (k = 0; k < nw; k++) {
+            cJSON *w = cJSON_CreateObject();
+            char wid[24];
+            snprintf(wid, sizeof wid, "w%06d", ++wi);
+            cJSON_AddStringToObject(w, "id", wid);
+            cJSON_AddStringToObject(w, "text", W[(si + k) % 8]);
+            cJSON_AddNumberToObject(w, "start_us", (double)at);
+            cJSON_AddNumberToObject(w, "end_us", (double)(at + 350000));
+            if ((si + k) % 3) cJSON_AddNumberToObject(w, "confidence", 0.5 + ((si * 7 + k) % 50) / 100.0); else cJSON_AddNullToObject(w, "confidence");
+            cJSON_AddStringToObject(w, "segment_id", id);
+            cJSON_AddItemToArray(words, w);
+            if (k < 12) { if (k) strcat(text, " "); strcat(text, W[(si + k) % 8]); }
+            at += 416000;
+        }
+        cJSON_AddStringToObject(sg, "id", id);
+        cJSON_AddNumberToObject(sg, "start_us", (double)s0);
+        cJSON_AddNumberToObject(sg, "end_us", (double)(at - 66000));
+        cJSON_AddStringToObject(sg, "text", text);
+        cJSON_AddNullToObject(sg, "confidence");
+        cJSON_AddItemToArray(segs, sg);
+        at += 300000;   /* pause between segments */
+    }
+    cJSON_AddStringToObject(t, "created_at", "2026-12-11T00:00:00Z");
+    { char *p = cJSON_PrintUnformatted(t); out = p ? dupm(p) : NULL; if (p) cJSON_free(p); }
+    cJSON_Delete(t);
+    return out;
+}
+static size_t stored_data_len(env *v, const char *doc_id) {
+    bbf_error e;
+    char *ej, *d;
+    cJSON *o;
+    size_t n = 0;
+    memset(&e, 0, sizeof e);
+    ej = bbf_entity_get_json(v->s, &v->sc, "document", doc_id, &e);
+    o = ej ? cJSON_Parse(ej) : NULL;
+    d = o ? cJSON_PrintUnformatted(cJSON_GetObjectItemCaseSensitive(o, "data")) : NULL;
+    if (d) { n = strlen(d); cJSON_free(d); }
+    cJSON_Delete(o);
+    bbf_free(ej);
+    return n;
+}
+static char *canon(const char *json) {   /* cJSON print of a parse (the digest form) */
+    cJSON *o = cJSON_Parse(json);
+    char *p = o ? cJSON_PrintUnformatted(o) : NULL, *r = p ? dupm(p) : NULL;
+    if (p) cJSON_free(p);
+    cJSON_Delete(o);
+    return r;
+}
+static void m09(env *v) {
+    static bb_ma_job j, back, k2, small;
+    bbf_error e;
+    char w[256], *t, *whole, *loaded, path[1300], sha[65];
+    int i, total_words = 0;
+    memset(&e, 0, sizeof e);
+    /* the media constant is the admitted policy value (never raised, never a private bypass) */
+    {
+        char p[1200], *lim;
+        cJSON *o, *x;
+        snprintf(p, sizeof p, "%s/contracts/v1/policy/limits.v1.json", MA_SOURCE_DIR);
+        lim = slurp(p);
+        o = lim ? cJSON_Parse(lim) : NULL;
+        x = cJSON_GetObjectItemCaseSensitive(cJSON_GetObjectItemCaseSensitive(cJSON_GetObjectItemCaseSensitive(o, "limits"), "entity.snapshot_max_bytes"), "default");
+        CHECK(cJSON_IsNumber(x) && (unsigned)x->valuedouble == BB_MA_DOC_MAX_BYTES);
+        cJSON_Delete(o);
+        free(lim);
+    }
+    /* a 3 h 20 min recording: 2000 segments x 12 words = 24 000 words, ~4.4 MB of transcript */
+    fill_job(&j, v->ws, v->brand, v->cid, v->aid, v->sha);
+    bb_ma_job_init(&j, NULL);
+    j.state = BB_MA_JOB_SUCCEEDED;
+    t = long_transcript(&j, v->sha, 2000, 16745000, 0);
+    CHECK(t && strlen(t) > 4u * BB_MA_DOC_MAX_BYTES);
+    CHECK_EQ_INT(bb_ma_transcript_check(t, &j, w, sizeof w), BBF_OK);
+    CHECK_EQ_INT(bb_ma_transcript_store(v->s, &v->sc, &j, t, &e), BBF_OK);
+    printf("M09 long transcript: %u bytes, %d parts, %d words\n", (unsigned)strlen(t), j.nparts, j.transcript_words);
+    CHECK(j.nparts > 4 && j.nparts <= BB_MA_MAX_PARTS && j.transcript_words == 24000);
+    CHECK(!strcmp(j.transcript_doc_id, j.part[0].doc_id));
+    for (i = 0; i < j.nparts; i++) {
+        size_t n = stored_data_len(v, j.part[i].doc_id);
+        CHECK(n > 0 && n <= BB_MA_DOC_MAX_BYTES);                                  /* every part within the unchanged limit */
+        CHECK(i == 0 || j.part[i].start_us == j.part[i - 1].end_us);               /* contiguous ranges */
+        total_words += j.part[i].words;
+    }
+    CHECK(total_words == 24000);                                                   /* no word lost or duplicated */
+    CHECK(j.part[0].start_us == 0);
+    /* the record round-trips with its parts */
+    CHECK_EQ_INT(bb_ma_job_put(v->s, &j, &e), BBF_OK);
+    CHECK_EQ_INT(bb_ma_job_get(v->s, j.job_id, &back, &e), BBF_OK);
+    CHECK(back.nparts == j.nparts && !strcmp(back.transcript_sha256, j.transcript_sha256) && back.range_start_us == -1 &&
+          !strcmp(back.part[back.nparts - 1].doc_id, j.part[j.nparts - 1].doc_id) && back.part[2].end_us == j.part[2].end_us);
+    /* reopen the store (a new process would see exactly this) and reassemble: byte-identical to the engine output */
+    bbf_store_close(v->s);
+    v->s = bbf_store_open(&v->cfg, v->ws, &e);
+    CHECK(v->s != NULL);
+    if (!v->s) { free(t); return; }
+    CHECK_EQ_INT(bb_ma_job_get(v->s, j.job_id, &back, &e), BBF_OK);
+    whole = canon(t);
+    loaded = bb_ma_transcript_load(v->s, &v->sc, &back, &e);
+    CHECK(loaded && whole && !strcmp(loaded, whole));
+    bbf_sha256_hex(loaded ? loaded : "", loaded ? strlen(loaded) : 0, sha);
+    CHECK(!strcmp(sha, back.transcript_sha256));
+    CHECK(loaded && bb_ma_transcript_check(loaded, &back, w, sizeof w) == BBF_OK);
+    bbf_free(loaded);
+    /* the handoff file is the whole transcript */
+    snprintf(path, sizeof path, "%s/long \xd9\x85\xd8\xaa\xd9\x86.transcript.json", v->root);
+    CHECK_EQ_INT(bb_ma_transcript_export_job(v->s, &v->sc, &back, path, &e), BBF_OK);
+    { char *f = slurp(path); char *c = f ? canon(f) : NULL; CHECK(c && whole && !strcmp(c, whole)); free(c); free(f); }
+    /* a changed part is refused (VERIFY), never silently accepted */
+    {
+        char *ej = bbf_entity_get_json(v->s, &v->sc, "document", back.part[1].doc_id, &e), *nd, *ld;
+        cJSON *o = ej ? cJSON_Parse(ej) : NULL, *d, *ws;
+        bbf_rev_ref ref;
+        char op[37];
+        int64_t rev = (int64_t)cJSON_GetNumberValue(cJSON_GetObjectItemCaseSensitive(o, "rev"));
+        const char *esha = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(o, "sha256"));
+        d = cJSON_GetObjectItemCaseSensitive(o, "data");
+        ws = cJSON_GetObjectItemCaseSensitive(cJSON_GetObjectItemCaseSensitive(d, "body"), "words");
+        cJSON_DeleteItemFromArray(ws, 0);   /* one word removed by someone else */
+        nd = cJSON_PrintUnformatted(d);
+        BBF_STRUCT_INIT_HEADER(ref, bbf_rev_ref, 1);
+        CHECK_EQ_INT(bbf_entity_update(v->s, &v->sc, "document", back.part[1].doc_id, rev, esha, nd, &ref, op, &e), BBF_OK);
+        memset(&e, 0, sizeof e);
+        ld = bb_ma_transcript_load(v->s, &v->sc, &back, &e);
+        CHECK(ld == NULL && e.code == BBF_E_VERIFY);
+        bbf_free(ld);
+        cJSON_free(nd);
+        cJSON_Delete(o);
+        bbf_free(ej);
+    }
+    /* a transcript that fits stays one document (records before I02 keep working: nparts 0 = single document) */
+    fill_job(&small, v->ws, v->brand, v->cid, v->aid, v->sha);
+    bb_ma_job_init(&small, NULL);
+    { char *st = long_transcript(&small, v->sha, 50, 0, 0); memset(&e, 0, sizeof e);
+      CHECK_EQ_INT(bb_ma_transcript_store(v->s, &v->sc, &small, st, &e), BBF_OK); CHECK(small.nparts == 1);
+      small.nparts = 0;   /* as a record written by I01 */
+      { char *l = bb_ma_transcript_load(v->s, &v->sc, &small, &e); char *c = canon(st); CHECK(l && c && !strcmp(l, c)); bbf_free(l); free(c); }
+      free(st); }
+    /* one segment larger than a document: refused with a reason, nothing stored, nothing truncated */
+    fill_job(&k2, v->ws, v->brand, v->cid, v->aid, v->sha);
+    bb_ma_job_init(&k2, NULL);
+    { char *g = long_transcript(&k2, v->sha, 3, 0, 1); memset(&e, 0, sizeof e);
+      CHECK_EQ_INT(bb_ma_transcript_store(v->s, &v->sc, &k2, g, &e), BBF_E_ARG);
+      CHECK(k2.nparts == 0 && !k2.transcript_doc_id[0] && strstr(e.message, "nothing truncated")); free(g); }
+    free(whole);
+    free(t);
+}
+
 static void m08(void) {
     char p[1200];
     char *en, *fa;
@@ -372,7 +557,8 @@ int main(void) {
     if (v.s) {
         printf("stage M04/M05\n"); m04_m05(&v);
         printf("stage M06/M07\n"); m06_m07(&v);
-        bbf_store_close(v.s);
+        printf("stage M09\n"); m09(&v);
+        if (v.s) bbf_store_close(v.s);
     }
     printf("stage M08\n"); m08();
     return CHECK_DONE("ma_core_test");

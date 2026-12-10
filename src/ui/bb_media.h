@@ -78,6 +78,17 @@ const char *bb_ma_job_state_name(int s);              /* "queued", ... (persiste
 int bb_ma_job_state_parse(const char *s);             /* -1 unknown */
 int bb_ma_job_terminal(int s);                        /* succeeded/failed/cancelled/interrupted */
 #define BB_MA_MAX_JOBS 64
+/* PH06-MA-I02 F2: a transcript longer than one document's limit is stored as ordered range parts (each a NEW document
+ * holding a complete, valid blueberry.transcript.v1 body over a contiguous source.range_us, split only at segment
+ * boundaries; same transcript_id; word/segment ids unchanged). The job lists the parts with the SHA-256 of each stored
+ * body and of the whole transcript; reading reassembles and verifies both. Nothing is ever truncated. */
+#define BB_MA_DOC_MAX_BYTES 262144u   /* = contracts/v1/policy/limits.v1.json entity.snapshot_max_bytes default (tested) */
+#define BB_MA_MAX_PARTS 64
+typedef struct bb_ma_tpart {
+    char doc_id[37], sha256[65];                      /* sha256 = SHA-256 of the part body as printed by cJSON */
+    int64_t start_us, end_us;                         /* the part's source.range_us */
+    int words, segments;
+} bb_ma_tpart;
 typedef struct bb_ma_job {
     char job_id[37], retry_of[37];                    /* retry_of "" = first attempt */
     int attempt;                                      /* 1.. */
@@ -89,7 +100,12 @@ typedef struct bb_ma_job {
     char stage[16];                                   /* "open" | "decode" | "transcribe" | "" */
     char result[32];                                  /* bbf_status_name at the end, "" before */
     char message[256];                                /* engineering detail (not user text) */
-    char transcript_doc_id[37], transcript_id[37];
+    char transcript_doc_id[37], transcript_id[37];    /* doc id = the first part ("" until the whole transcript is stored) */
+    int nparts;                                       /* 0 = record from before I02 (single document) */
+    bb_ma_tpart part[BB_MA_MAX_PARTS];
+    char transcript_sha256[65];                       /* SHA-256 of the whole body (cJSON print); "" = not complete */
+    int transcript_words;
+    int64_t range_start_us, range_end_us;             /* the whole transcript's source.range_us; -1/-1 = null */
     int64_t created_ms, started_ms, finished_ms;
     uint64_t host_job_id;                             /* bbf_job_info.id while this process runs it (not persisted) */
 } bb_ma_job;
@@ -125,12 +141,24 @@ int bb_ma_transcript_store(struct bbf_store *s, const struct bbf_scope *sc, bb_m
  * confidence are byte-preserved from the stored body. */
 int bb_ma_transcript_export(struct bbf_store *s, const struct bbf_scope *sc, const char *doc_id, const char *path,
                             bbf_error *err);
+/* I02: the job's whole transcript, reassembled from its parts (or its single document) and verified: every part's
+ * stored body digest, schema, transcript/asset identity, contiguous ranges, unique ids, start order, and the whole
+ * digest. Owned JSON (bbf_free) or NULL with BBF_E_VERIFY / BBF_E_FORMAT / BBF_E_STATE / BBF_E_NOT_FOUND in err. */
+char *bb_ma_transcript_load(struct bbf_store *s, const struct bbf_scope *sc, const bb_ma_job *j, bbf_error *err);
+/* the handoff file for a job (whole transcript, verified) */
+int bb_ma_transcript_export_job(struct bbf_store *s, const struct bbf_scope *sc, const bb_ma_job *j, const char *path,
+                                bbf_error *err);
 
 /* ------------------------------------------------------------------ media library records (MA-01)
  * The external-asset registry has no list call, so the library index is a workspace-settings record (admitted
  * mechanism) "media.assets": [asset_id ...] plus one "media.asset.<id>" record with the probe summary. */
 #define BB_MA_MAX_ASSETS 64
-enum { BB_MA_ASSET_PROBING = 0, BB_MA_ASSET_READY, BB_MA_ASSET_UNSUPPORTED, BB_MA_ASSET_PROBE_FAILED };
+enum { BB_MA_ASSET_PROBING = 0, BB_MA_ASSET_READY, BB_MA_ASSET_UNSUPPORTED, BB_MA_ASSET_PROBE_FAILED,
+       /* I02 F3: an import in progress or one that did not finish; never usable, never shown as a ready asset. The
+        * record id is provisional (the registry id exists only after registration) and the record is replaced by the
+        * real asset record when the import completes. */
+       BB_MA_ASSET_IMPORTING, BB_MA_ASSET_IMPORT_INTERRUPTED, BB_MA_ASSET_IMPORT_CANCELLED, BB_MA_ASSET_IMPORT_FAILED,
+       BB_MA_ASSET_STATE_COUNT };
 typedef struct bb_ma_asset {
     char asset_id[37], content_id[37], sha256[65];
     char name[256], path[1024], container[64], codec[32];
@@ -143,6 +171,13 @@ typedef struct bb_ma_asset {
 int bb_ma_asset_put(struct bbf_store *s, const bb_ma_asset *a, bbf_error *err);
 int bb_ma_asset_get(struct bbf_store *s, const char *asset_id, bb_ma_asset *a, bbf_error *err);
 int bb_ma_assets_list(struct bbf_store *s, bb_ma_asset *out, int cap, bbf_error *err);    /* newest first */
+/* I02: removes a record that is not an asset (an import that did not finish) from the library; BBF_E_STATE for a
+ * registered asset (removal of a real asset goes through the usage check, not here) */
+int bb_ma_asset_dismiss(struct bbf_store *s, const char *id, bbf_error *err);
+int bb_ma_asset_remove_record(struct bbf_store *s, const char *id, bbf_error *err);   /* record + index entry */
+/* restart recovery: an import still marked importing becomes import_interrupted (never resumed silently) */
+int bb_ma_assets_recover(struct bbf_store *s, bbf_error *err);
+int bb_ma_asset_is_import(int state);   /* 1 for the four import states */
 /* pure: a blueberry.media_info.v1 document -> a (audio_stream -1 + UNSUPPORTED when there is no audio stream) */
 int bb_ma_asset_from_probe(const char *media_info_json, bb_ma_asset *a);
 
@@ -155,6 +190,15 @@ typedef struct bb_ma_rt { struct bbf_host *host; struct bbf_jobs *jobs; struct b
  * job; the record is READY / UNSUPPORTED when the probe finishes (bb_ma_poll). Refused with BBF_E_UNAVAILABLE when the
  * exact dependencies are not OK (deps[] says which). */
 int bb_ma_import(const bb_ma_rt *rt, const char *path, char out_asset_id[37], bb_ma_dep deps[BB_MA_DEP_COUNT], bbf_error *err);
+/* I02 F3: bb_ma_import now returns at once with a PROVISIONAL record id (state importing); a pool job fingerprints the
+ * file with real byte progress and cooperative cancel, then registers it on the job's own store handle (the registry
+ * re-reads the file once more: that pass is shown as "verifying", without a percentage, and is not interruptible); the
+ * UI thread then replaces the provisional record by the real asset record and starts the probe. A file whose
+ * fingerprint equals an asset already in the library is not registered again (import_failed, BBF_E_CONFLICT). */
+double bb_ma_import_progress(const char *provisional_id, char *stage, size_t cap);   /* 0..1, -1 indeterminate / none */
+int bb_ma_import_cancel(const char *provisional_id);    /* BBF_E_NOT_FOUND when not running */
+/* the registry asset id a completed provisional import became (this process, last 16 imports); BBF_E_NOT_FOUND otherwise */
+int bb_ma_import_resolve(const char *provisional_id, char out_asset_id[37]);
 /* MA-02/04: validated before anything starts (deps deep-verified, model exact pin installed, language declared by the
  * model, asset re-hashed: BBF_E_VERIFY when the file changed, BBF_E_NOT_FOUND when it is missing); then the record is
  * stored (queued) and the host job submitted. retry_of: an interrupted/failed/cancelled job id or NULL. */

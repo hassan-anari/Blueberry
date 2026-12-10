@@ -22,6 +22,8 @@
 #define _POSIX_C_SOURCE 200809L
 #endif
 #include "bb_media.h"
+#include "bbf/bbf_crypto.h"
+#include "bbf/bbf_file.h"
 #include "pkg_fixture.h"
 #include "bbf/bbf_host.h"
 #include "bbf/bbf_jobs.h"
@@ -197,6 +199,8 @@ static int import_file(ctx *c, const char *path, char aid[37], bb_ma_asset *a) {
     rc = bb_ma_import(&c->rt, path, aid, d, &e);
     if (rc != BBF_OK) { printf("import: %s %s\n", bbf_status_name(rc), e.message); return rc; }
     wait_idle(c, 60000);
+    /* I02: the import returns a provisional record id; the completed import resolves to the registry's asset id */
+    { char real[37]; if (bb_ma_import_resolve(aid, real) == BBF_OK) bbf_strlcpy(aid, real, 37); }
     return bb_ma_asset_get(c->s, aid, a, &e);
 }
 static int copy_file(const char *a, const char *b) {
@@ -409,6 +413,158 @@ static int do_run(const opts *o, const char *self) {
             rep("F06c", rc == BBF_E_NOT_FOUND, "same exact pin after removal: %s (no substitute: %s)", bbf_status_name(rc), e.message);
         }
     }
+    /* F09 (I02 F2): a representative long recording (60 min, three copies of the 20-minute fixture made by the reference
+     * FFmpeg CLI in CI): the whole transcript is kept as range parts, each within the unchanged document limit, and the
+     * reassembled transcript, the reopened one and the handoff file are the engine's complete output */
+    {
+        char lf[1200], aid_l[37];
+        static bb_ma_job lj, back;
+        snprintf(lf, sizeof lf, "%s/sp_long60.mkv", o->fx);
+        if (import_file(&c, lf, aid_l, &a) != BBF_OK || a.state != BB_MA_ASSET_READY) rep("F09a", 0, "60-minute fixture not imported (state %d)", a.state);
+        else {
+            double t0 = bbf_now();
+            int k, within = 1, words = 0;
+            rc = run_job(&c, aid_l, "fa", &model(0)->pin, NULL, &lj, 3600000);
+            for (k = 0; k < lj.nparts; k++) {
+                char *dj = bbf_entity_get_json(c.s, &c.sc, "document", lj.part[k].doc_id, &e);
+                cJSON *x = dj ? cJSON_Parse(dj) : NULL;
+                char *d = x ? cJSON_PrintUnformatted(cJSON_GetObjectItemCaseSensitive(x, "data")) : NULL;
+                if (!d || strlen(d) > BB_MA_DOC_MAX_BYTES) within = 0;
+                if (d) cJSON_free(d);
+                cJSON_Delete(x);
+                bbf_free(dj);
+                words += lj.part[k].words;
+            }
+            rep("F09a", rc == BBF_OK && lj.state == BB_MA_JOB_SUCCEEDED && lj.nparts >= 2 && within && words == lj.transcript_words && lj.transcript_words > 1000,
+                "60-minute recording (%.0f s of transcription): %s, %d words in %d range parts, every part <= %u bytes: %s, part words sum %d (%s %s)",
+                bbf_now() - t0, bb_ma_job_state_name(lj.state), lj.transcript_words, lj.nparts, BB_MA_DOC_MAX_BYTES, within ? "yes" : "NO", words, lj.result, lj.message);
+            {   /* reopen: a new store handle (as after a restart) reassembles and verifies the whole transcript */
+                char *whole;
+                bbf_store_close(c.s);
+                c.s = bbf_store_open(&c.scfg, c.ws, &e);
+                c.rt.store = c.s;
+                memset(&e, 0, sizeof e);
+                bb_ma_job_get(c.s, lj.job_id, &back, &e);
+                whole = bb_ma_transcript_load(c.s, &c.sc, &back, &e);
+                {
+                    cJSON *wx = whole ? cJSON_Parse(whole) : NULL;
+                    char sha[65] = "", w[256] = "";
+                    if (whole) bbf_sha256_hex(whole, strlen(whole), sha);
+                    rep("F09b", whole && !strcmp(sha, back.transcript_sha256) && cJSON_GetArraySize(cJSON_GetObjectItemCaseSensitive(wx, "words")) == back.transcript_words &&
+                                    bb_ma_transcript_check(whole, &back, w, sizeof w) == BBF_OK,
+                        "after reopen: %d parts reassembled, %d words, whole digest %s (record %s), job check %s %s", back.nparts,
+                        cJSON_GetArraySize(cJSON_GetObjectItemCaseSensitive(wx, "words")), sha, back.transcript_sha256, w[0] ? "failed:" : "ok", w);
+                    cJSON_Delete(wx);
+                }
+                snprintf(tmp, sizeof tmp, "%s/handoff long \xd9\x85\xd8\xaa\xd9\x86.transcript.json", o->root);
+                memset(&e, 0, sizeof e);
+                rc = bb_ma_transcript_export_job(c.s, &c.sc, &back, tmp, &e);
+                {
+                    char *f = NULL, hand[1300];
+                    size_t n = 0;
+                    if (rc == BBF_OK) bbf_read_file(tmp, &f, &n);
+                    rep("F09c", rc == BBF_OK && f && whole && !strcmp(f, whole), "handoff of the long transcript: %s, %zu bytes, identical to the reassembled transcript", bbf_status_name(rc), n);
+                    snprintf(hand, sizeof hand, "%s/handoff_long.path", o->root);
+                    bbf_write_file_atomic(hand, tmp, strlen(tmp));
+                    bbf_free(f);
+                }
+                bbf_free(whole);
+            }
+        }
+    }
+    /* F10 (I02 F3): import off the UI thread with real progress and cancellation; incomplete imports are never assets */
+    {
+        char big[1200], aid_b[37], st[48];
+        bb_ma_dep d10[BB_MA_DEP_COUNT];
+        bbf_file *bf = NULL;
+        double t0, call_ms, max_poll_ms = 0, last = -1, first_frac = -1;
+        int samples = 0, mono = 1, k;
+        unsigned char *chunk = (unsigned char *)calloc(1, 8u << 20);
+        snprintf(big, sizeof big, "%s/large import \xd9\x81\xd8\xa7\xdb\x8c\xd9\x84.bin", o->root);
+        if (chunk && bbf_file_open(big, BBF_FILE_TRUNCATE, (uint64_t)1 << 31, &bf, &e) == BBF_OK) {
+            for (k = 0; k < 128; k++) { chunk[k] = (unsigned char)k; bbf_file_write(bf, chunk, 8u << 20, &e); }   /* 1 GiB */
+            bbf_file_close(bf);
+        }
+        free(chunk);
+        memset(&e, 0, sizeof e);
+        t0 = bbf_now();
+        rc = bb_ma_import(&c.rt, big, aid_b, d10, &e);
+        call_ms = (bbf_now() - t0) * 1000.0;
+        {
+            bb_ma_asset pa;
+            bb_ma_asset_get(c.s, aid_b, &pa, &e);
+            rep("F10a", rc == BBF_OK && call_ms < 500.0 && pa.state == BB_MA_ASSET_IMPORTING,
+                "import of a 1 GiB file returned in %.1f ms with a provisional record in state %d (importing): the UI thread does not hash", call_ms, pa.state);
+        }
+        while (bb_ma_pending()) {
+            double p0 = bbf_now(), f;
+            bb_ma_poll(&c.rt);
+            if ((bbf_now() - p0) * 1000.0 > max_poll_ms) max_poll_ms = (bbf_now() - p0) * 1000.0;
+            f = bb_ma_import_progress(aid_b, st, sizeof st);
+            if (f >= 0) { if (first_frac < 0) first_frac = f; if (f < last) mono = 0; last = f; samples++; }
+            bbf_sleep_ms(10);
+            if (bbf_now() - t0 > 600) break;
+        }
+        {
+            char real[37] = "";
+            bb_ma_asset ra;
+            int rr = bb_ma_import_resolve(aid_b, real);
+            memset(&ra, 0, sizeof ra);
+            if (rr == BBF_OK) bb_ma_asset_get(c.s, real, &ra, &e);
+            rep("F10b", rr == BBF_OK && samples >= 3 && mono && last > 0.9 && max_poll_ms < 250.0 && strlen(ra.sha256) == 64 && !bb_ma_asset_is_import(ra.state),
+                "fingerprint progress %d samples, monotonic %d, first %.3f last %.3f; longest UI-thread poll %.1f ms; registered %s sha %s state %d (not media: probe decides)",
+                samples, mono, first_frac, last, max_poll_ms, real, ra.sha256, ra.state);
+        }
+        /* cancel while fingerprinting: not registered, not an asset, record says cancelled */
+        {
+            bb_ma_asset ca;
+            char big2[1300];
+            int seen = 0;
+            snprintf(big2, sizeof big2, "%s/large import 2.bin", o->root);
+            copy_file(big, big2);
+            memset(&e, 0, sizeof e);
+            rc = bb_ma_import(&c.rt, big2, aid_b, d10, &e);
+            t0 = bbf_now();
+            while (bb_ma_pending() && bbf_now() - t0 < 120) {
+                double f = bb_ma_import_progress(aid_b, st, sizeof st);
+                if (f > 0.05 && !seen) { bb_ma_import_cancel(aid_b); seen = 1; }
+                bb_ma_poll(&c.rt);
+                bbf_sleep_ms(5);
+            }
+            memset(&ca, 0, sizeof ca);
+            bb_ma_asset_get(c.s, aid_b, &ca, &e);
+            rep("F10c", rc == BBF_OK && seen && ca.state == BB_MA_ASSET_IMPORT_CANCELLED && ca.probe_rc == BBF_CANCELLED && !ca.content_id[0] &&
+                            bb_ma_transcribe(&c.rt, aid_b, "fa", &model(0)->pin, NULL, st, &e) != BBF_OK,
+                "cancel during fingerprint: record state %d (import_cancelled), rc %s, nothing registered, transcription refused", ca.state, bbf_status_name(ca.probe_rc));
+            memset(&e, 0, sizeof e);
+            rep("F10d", bb_ma_asset_dismiss(c.s, aid_b, &e) == BBF_OK && bb_ma_asset_get(c.s, aid_b, &ca, &e) == BBF_E_NOT_FOUND, "cancelled import dismissed from the library");
+        }
+        /* the same bytes again: refused as a duplicate (same fingerprint), the existing asset unchanged */
+        {
+            bb_ma_asset da;
+            char dup[1300];
+            snprintf(dup, sizeof dup, "%s/copy of sp_off.mkv", o->root);
+            copy_file(off, dup);
+            memset(&e, 0, sizeof e);
+            rc = bb_ma_import(&c.rt, dup, aid_b, d10, &e);
+            wait_idle(&c, 60000);
+            bb_ma_asset_get(c.s, aid_b, &da, &e);
+            rep("F10e", rc == BBF_OK && da.state == BB_MA_ASSET_IMPORT_FAILED && da.probe_rc == BBF_E_CONFLICT && !strcmp(da.content_id, aid_off),
+                "same fingerprint as sp_off.mkv: state %d (import_failed) rc %s, names the existing asset %s", da.state, bbf_status_name(da.probe_rc), da.content_id);
+        }
+        /* an import that was running when the app stopped is shown as interrupted after restart, never as an asset */
+        {
+            bb_ma_asset ia;
+            memset(&ia, 0, sizeof ia);
+            bbf_uuid_v4(ia.asset_id);
+            bbf_strlcpy(ia.name, "interrupted.mkv", sizeof ia.name);
+            ia.state = BB_MA_ASSET_IMPORTING; ia.audio_stream = -1; ia.duration_us = ia.size = -1;
+            bb_ma_asset_put(c.s, &ia, &e);
+            k = bb_ma_assets_recover(c.s, &e);
+            bb_ma_asset_get(c.s, ia.asset_id, &ia, &e);
+            rep("F10f", k >= 1 && ia.state == BB_MA_ASSET_IMPORT_INTERRUPTED, "restart recovery: %d import(s) importing -> import_interrupted (state %d)", k, ia.state);
+        }
+    }
     /* F07 stale pins */
     {
         bb_ma_pin p = model(0)->pin;
@@ -468,7 +624,7 @@ static int do_run(const opts *o, const char *self) {
         }
         bbf_free(jid);
         {
-            bb_ma_job list[BB_MA_MAX_JOBS];
+            static bb_ma_job list[BB_MA_MAX_JOBS];   /* I02: records carry the part list (keep off the stack) */
             int k, nn = bb_ma_jobs_list(c.s, list, BB_MA_MAX_JOBS, &e), cnt[BB_MA_JOB_STATE_COUNT] = { 0 };
             for (k = 0; k < nn && k < BB_MA_MAX_JOBS; k++) if (list[k].state >= 0) cnt[list[k].state]++;
             rep("F05c", cnt[BB_MA_JOB_SUCCEEDED] >= 3 && cnt[BB_MA_JOB_CANCELLED] >= 3 && cnt[BB_MA_JOB_INTERRUPTED] >= 1 && cnt[BB_MA_JOB_RUNNING] == 0,

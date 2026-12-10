@@ -81,6 +81,15 @@ erode trust and must be fixed centrally (S-03, S-04).
 
 Details per axis: [SCREEN_CONFORMANCE_MATRIX.md](SCREEN_CONFORMANCE_MATRIX.md).
 
+## 5a. Delta reviews after BB-UX01
+- **2026-12-11 — SUBTITLE-DESIGN-DELTA-VERDICT: ACCEPTED WITH CONDITIONS (design)** for SUB-01…SUB-04 at PR #93 `08eb3b87`.
+  DESIGN-BLOCKERs SUB-02-1 and SUB-03-1 are cleared; all four screens move from NOT ACCEPTED to CONDITIONAL.
+  Remaining: M1 template picker legibility (FA), M2 engineering/id text in product chrome, M3 export path bidi,
+  M4 preview starvation at 1280×720 with the rail expanded, M5 active-word legibility (verify style mapping).
+  O1, O2, O4, O5, O7, O8 approved; O3 and O6 approved as interim with follow-ups. Record: `SUBTITLE_DESIGN_DELTA.md`.
+  Effect on the overall BB-UX01 verdict: design blockers 9 → 7; Not accepted 14 → 10; Conditional 7 → 11.
+  The overall verdict remains NOT ACCEPTED for product UX (other blockers stand).
+
 ## 6. Coordination
 
 - **Calendar PR #87 / QA #102:** CAL-06 (functional) is independent; PLAN-02-1 and UX-P06 should be scheduled with the

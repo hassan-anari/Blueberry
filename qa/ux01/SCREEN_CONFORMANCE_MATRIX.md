@@ -31,10 +31,10 @@ Functional test results were not used as a basis for acceptance.
 | DIR-05 | Teleprompter | Not implemented | — | — | — | — | N/A | — |
 | MEDIA-01 | Media library | PR #101 `ph06-ma-i01-media-workflow` @8cdd760f | Poor | Fair | Fair | Partial (S-03 digits in filename, S-04) | NOT ACCEPTED (MEDIA-01-1) | poster frames from media engine |
 | MEDIA-02 | Asset detail / preview | PR #101 (merged into MEDIA-01 inspector) | Poor | Fair | Fair | Partial | NOT ACCEPTED (MEDIA-02-1) | preview player |
-| SUB-01 | Subtitle project chooser | PR #93 `phase06/subtitle-studio` @71aae6db | Partial | Fair | Fair | Good | NOT ACCEPTED (SUB-01-1) | — |
-| SUB-02 | Subtitle Studio | PR #93 | Partial | Fair | Poor (chip editing, no timeline) | Good RTL transcript | NOT ACCEPTED (SUB-02-1/2) | waveform from media engine |
-| SUB-03 | Template catalog | PR #93 (Studio sub-view, not routed) | Poor | Poor | Fair | Good | NOT ACCEPTED (SUB-03-1) | render_preview reuse |
-| SUB-04 | Export review | PR #93 | Partial | Fair | Good | Poor (path bidi) | NOT ACCEPTED (SUB-04-1) | video render (later) |
+| SUB-01 | Subtitle project chooser | PR #93 @08eb3b87 (delta 2026-12-11) | Good | Good | Good | Good | CONDITIONAL (delta: M2) — was NOT ACCEPTED | — |
+| SUB-02 | Subtitle Studio | PR #93 @08eb3b87 (delta 2026-12-11) | Good | Good | Good (word editor first, O1) | Good RTL; picker truncation in FA (M1) | CONDITIONAL (delta: M1, M2, M4, M5) — DESIGN-BLOCKER SUB-02-1 cleared | waveform from media engine |
+| SUB-03 | Template catalog | PR #93 @08eb3b87 (delta 2026-12-11) | Good | Fair (name-only wells, O3) | Good | Good | CONDITIONAL (delta: M2, O3 follow-up) — DESIGN-BLOCKER SUB-03-1 cleared | render_preview reuse |
+| SUB-04 | Export review | PR #93 @08eb3b87 (delta 2026-12-11) | Good | Good | Good | Poor (path bidi, M3) | CONDITIONAL (delta: M3, M2) — was NOT ACCEPTED | video render (later) |
 | SOC-01..03 | Connections, queue, composer | Not implemented | — | — | — | — | N/A | Instagram gates |
 | AUTO-01..05 | Automation | Not implemented | — | — | — | — | N/A | — |
 | INBOX-01 | Unified inbox | Not implemented | — | — | — | — | N/A | — |
@@ -75,3 +75,6 @@ Functional test results were not used as a basis for acceptance.
 Totals: 46 desktop archetypes = 18 implemented (16 with real-window evidence; SUB-01 and SUB-03 headless only) + 28 not implemented.
 11 overlays = 9 implemented or partial (OV-01/02/03/04/05/06/07/09/10; OV-02/06/09 without visual evidence) + 2 not implemented (OV-08, OV-11).
 The first summary row counts the shell and two overlays alongside the 16 desktop screens.
+
+
+> **Delta 2026-12-11 (SUBTITLE-DESIGN-DELTA-VERDICT):** SUB-01…04 re-assessed at PR #93 `08eb3b87` from Windows run 48647396636 / artifact 16457320028; see `SUBTITLE_DESIGN_DELTA.md`. Rows above reflect the delta; the original BB-UX01 counts below are kept as recorded at `3f7866c8`.

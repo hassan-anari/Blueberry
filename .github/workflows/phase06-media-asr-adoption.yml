@@ -35,7 +35,6 @@ permissions:
 env:
   PYTHONIOENCODING: utf-8
   MEDIA_RUN: "48328783730"
-  ASR_RUN: "48327097364"
   QA_SHA: 000e614a5cfdb188a3322bff369c37c99fe5738d
   FF_COMMIT: b591b1fc0f69af869a2462963b96ef8aeeb456b6
   FFREF_URL: https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-12-03-12-48/ffmpeg-n8.1.4-win64-lgpl-shared-8.1.zip
@@ -49,6 +48,20 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+      - name: "B-3 guard: no workflow step downloads the expiring asr-fixtures artifact (run 48327097364)"
+        run: |
+          set -eo pipefail
+          if grep -nE '^\s+(name: asr-fixtures|run-id: "?48327097364"?)\s*$' .github/workflows/phase06-media-asr-adoption.yml; then exit 1; fi
+          echo "no asr-fixtures download in phase06-media-asr-adoption.yml" | tee /tmp/b3_guard.txt
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: fxcache
+          key: fleurs-fa_ir-test-70bb2e84-${{ runner.os }}
+      - name: "B-3: fixture regeneration on Linux x64 (independent of the two Windows generations; same pins)"
+        run: |
+          set -eo pipefail
+          python3 integrations/media_asr/tests/regen_asr_fixtures.py --pins integrations/media_asr/tests/pins.json --out /tmp/asrfx --cache fxcache | tee /tmp/asr_fixtures_regen_linux.txt
+          cp /tmp/asrfx/REGEN.json /tmp/asr_fixtures_REGEN_linux.json
       - name: Adapter unit tests, gcc + clang, sanitizers, -Werror (native contract 1.5.0 header)
         run: |
           set -eo pipefail
@@ -71,7 +84,9 @@ jobs:
         if: always()
         with:
           name: ph06-gh02-linux-evidence
-          path: /tmp/*.txt
+          path: |
+            /tmp/*.txt
+            /tmp/asr_fixtures_REGEN_linux.json
 
   windows-media:
     name: Media adoption on the product host (Windows x64)
@@ -112,13 +127,17 @@ jobs:
           path: art/media
           run-id: ${{ env.MEDIA_RUN }}
           github-token: ${{ github.token }}
-      - name: Rights-cleared Persian speech (asr-fixtures of run 48327097364)
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
+      # B-3 (PH06-GH-R03): the FLEURS speech set is regenerated here from the pinned upstream revision; the expiring
+      # asr-fixtures artifact of run 48327097364 is no longer downloaded by this workflow
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
         with:
-          name: asr-fixtures
-          path: asrfx
-          run-id: ${{ env.ASR_RUN }}
-          github-token: ${{ github.token }}
+          path: fxcache
+          key: fleurs-fa_ir-test-70bb2e84-${{ runner.os }}
+      - name: Rights-cleared Persian speech regenerated from google/fleurs @ 70bb2e84 (SHA-256 verified; PCM pinned)
+        run: |
+          set -eo pipefail
+          python integrations/media_asr/tests/regen_asr_fixtures.py --pins integrations/media_asr/tests/pins.json --out asrfx --cache fxcache 2>&1 | tee ev/asr_fixtures_regen.txt
+          cp asrfx/REGEN.json ev/asr_fixtures_REGEN.json
       # ------------------------------------------------------------ build environment for bb_media.dll (no FFmpeg build)
       - name: FFmpeg n8.1.4 public headers (pinned commit; configure + install-headers only) and import libraries of the accepted DLLs
         run: |
@@ -251,16 +270,19 @@ jobs:
           path: art/asr101
           run-id: "48352372352"
           github-token: ${{ github.token }}
-      - name: Rights-cleared Persian speech (asr-fixtures of run 48327097364)
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
-        with:
-          name: asr-fixtures
-          path: asrfx
-          run-id: "48327097364"
-          github-token: ${{ github.token }}
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065   # v5.6.0
         with:
           python-version: "3.12"
+      # B-3 (PH06-GH-R03): regenerated, not downloaded (see windows-media)
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: fxcache
+          key: fleurs-fa_ir-test-70bb2e84-${{ runner.os }}
+      - name: Rights-cleared Persian speech regenerated from google/fleurs @ 70bb2e84 (SHA-256 verified; PCM pinned)
+        run: |
+          python integrations/media_asr/tests/regen_asr_fixtures.py --pins integrations/media_asr/tests/pins.json --out asrfx --cache fxcache 2>&1 | Tee-Object ev\asr_fixtures_regen.txt
+          if ($LASTEXITCODE -ne 0) { throw "fixture regeneration failed" }
+          Copy-Item asrfx\REGEN.json ev\asr_fixtures_REGEN.json
       - name: Rust toolchain (pinned, MSVC, same as the ASR workflow)
         run: |
           rustup toolchain install $env:RUST_TOOLCHAIN --profile minimal --target x86_64-pc-windows-msvc

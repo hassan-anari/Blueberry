@@ -3,8 +3,9 @@
 
     gen_fixtures.py FFMPEG ASR_FX_DIR OUT_DIR
 
-ASR_FX_DIR is the rights-cleared Persian speech set prepared by PR #7's prepare.py (FLEURS fa_ir, CC BY 4.0; the
-`asr-fixtures` artifact of ASR run 48327097364). FFMPEG is the SHA-256-pinned test-only BtbN CLI also used by Media QA.
+ASR_FX_DIR is the rights-cleared Persian speech set prepared by PR #7's prepare.py (FLEURS fa_ir, CC BY 4.0; formerly the
+`asr-fixtures` artifact of ASR run 48327097364, since PH06-GH-R03 regenerated sample-identically in CI by
+regen_asr_fixtures.py from the pinned upstream revision). FFMPEG is the SHA-256-pinned test-only BtbN CLI also used by Media QA.
 Every expected value is a generator parameter (offsets, gaps, ranges) or a lossless reference WAV written here, never an
 engine output. Writes OUT_DIR/fixtures.json (what each file is, its expected media timeline and reference).
 

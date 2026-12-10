@@ -25,7 +25,10 @@ BB_STATIC_ASSERT(desc_query, offsetof(bbf_module_desc, query) == 64);
 BB_STATIC_ASSERT(desc_active, offsetof(bbf_module_desc, active_work) == 72);
 BB_STATIC_ASSERT(desc_cancel, offsetof(bbf_module_desc, cancel_all) == 80);
 BB_STATIC_ASSERT(desc_resources, offsetof(bbf_module_desc, resources) == 88);
-BB_STATIC_ASSERT(host_size, sizeof(bbf_host_api) == 56);
+BB_STATIC_ASSERT(host_size, BBF_HOST_API_V1_SIZE == 56);            /* frozen v1 prefix */
+BB_STATIC_ASSERT(host_size15, sizeof(bbf_host_api) == 72);           /* 1.5.0 (CR-002 I01): + module_ctx, services */
+BB_STATIC_ASSERT(host_ctx, offsetof(bbf_host_api, module_ctx) == 56);
+BB_STATIC_ASSERT(host_services, offsetof(bbf_host_api, services) == 64);
 BB_STATIC_ASSERT(host_core_api, offsetof(bbf_host_api, core_api) == 8);
 BB_STATIC_ASSERT(host_log, offsetof(bbf_host_api, log) == 16);
 BB_STATIC_ASSERT(host_require, offsetof(bbf_host_api, require) == 24);

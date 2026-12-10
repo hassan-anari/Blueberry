@@ -478,6 +478,19 @@ int bbf_file_rewind(bbf_file *f) {
 #endif
 }
 
+int bbf_file_seek(bbf_file *f, uint64_t offset) {
+    if (!f || offset > (uint64_t)INT64_MAX) return BBF_E_ARG;
+#if defined(_WIN32)
+    {
+        LARGE_INTEGER z;
+        z.QuadPart = (LONGLONG)offset;
+        return SetFilePointerEx(f->h, z, NULL, FILE_BEGIN) ? BBF_OK : BBF_E_IO;
+    }
+#else
+    return lseek(f->fd, (off_t)offset, SEEK_SET) == (off_t)offset ? BBF_OK : BBF_E_IO;
+#endif
+}
+
 /* the path a loader must use to load exactly this open file:
  *   Windows: the canonical final path of the handle (every alias, junction and 8.3 name resolved by the OS; "\\?\" of a
  *            drive path stripped). The handle's sharing (FILE_SHARE_READ only) forbids writing, deleting, renaming or

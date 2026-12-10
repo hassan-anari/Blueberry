@@ -201,8 +201,10 @@ bbf_pkgmgr *bbf_pkg_open(const bbf_pkg_config *cfg, bbf_error *err) {
 
 void bbf_pkg_close(bbf_pkgmgr *pm) {
     if (!pkg_handle_live(pm)) return;
-    pkg_owner_close(pm);   /* N-12: waits for the current owner, retires the handle, wakes waiters */
+    if (pkg_owner_close(pm) != BBF_OK) return;   /* N-12: waits for the current owner, retires the handle, wakes waiters;
+                                                    * refused re-entrant or already retired by a concurrent close */
     pkg_lease_drop_all(pm);   /* PH03 A03 R2 */
+    pkg_leases_drop_all(pm);  /* 1.5.0: runtime/asset leases are detached (their handles stay until released) */
     pkg_reg_close(pm);
     cJSON_Delete(pm->catalog);
     cJSON_Delete(pm->indet);

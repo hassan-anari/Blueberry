@@ -40,10 +40,15 @@ endif()
 bb_target_defaults(bbf_platform)
 
 # ---------------------------------------------------------------- A-CORE: core services
+# native contract 1.5.0 (PH03-CR-002 I01): host interop (services, runtime loader, engine-call validation) with the
+# contracts/v1 schemas embedded byte-for-byte; the strict JSON reader moved here from bbf_api (which links bbf_core)
+include(cmake/BBEmbedSchemas.cmake)
+bb_embed_schemas(${CMAKE_BINARY_DIR}/generated/bbf_schemas_gen.c)
 add_library(bbf_core STATIC
   src/core/bbf_status.c src/core/bbf_memory.c src/core/bbf_version.c src/core/bbf_negotiate.c
   src/core/bbf_core_misc.c src/core/bbf_crypto.c src/core/bbf_jobs.c src/core/bbf_host.c
-  src/core/bbf_assert.c src/core/bbf_log.c)
+  src/core/bbf_assert.c src/core/bbf_log.c src/core/bbf_host_interop.c src/core/bbf_jschema.c src/core/bbf_jcs.c src/core/bbf_host_echo.c src/net/bbf_json.c
+  ${CMAKE_BINARY_DIR}/generated/bbf_schemas_gen.c)
 target_link_libraries(bbf_core PUBLIC bbf_headers bbf_platform)
 if(TARGET bb_dep_monocypher)
   target_link_libraries(bbf_core PRIVATE bb_dep_monocypher)
@@ -59,8 +64,7 @@ bb_target_defaults(bbf_core)
 # ---------------------------------------------------------------- A-CORE: desktop API client (PH03-CR-001)
 # bbf_api: second logical client over the same single-hop backend as bbf_net (one HTTP stack); no third-party code,
 # so every configuration (stubs included) builds and tests it.
-add_library(bbf_api STATIC src/net/bbf_api.c src/net/bbf_api_sse.c src/net/bbf_api_reconcile.c src/net/bbf_api_cred.c
-  src/net/bbf_json.c)
+add_library(bbf_api STATIC src/net/bbf_api.c src/net/bbf_api_sse.c src/net/bbf_api_reconcile.c src/net/bbf_api_cred.c)
 target_link_libraries(bbf_api PUBLIC bbf_core bbf_platform)
 if(WIN32)
   target_link_libraries(bbf_api PUBLIC advapi32)
@@ -122,6 +126,8 @@ if(BB_BUILD_TESTS)
   add_subdirectory(tests/e2e)               # A (PH03-INT01 desktop-to-backend E2E)
   add_subdirectory(tests/fixtures/test_module)  # A (never staged)
   add_subdirectory(tests/fixtures/test_child)   # A (never staged; CR-002 activation tests)
+  add_subdirectory(tests/fixtures/interop)      # A (never staged; CR-002 I01 runtimes + test engine)
+  add_subdirectory(tests/interop)               # A (CR-002 I01 ABI execution + validator parity)
   add_subdirectory(tests/ui)                # B
   add_subdirectory(tests/storage)           # C
   add_subdirectory(tests/packages)          # D

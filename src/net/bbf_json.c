@@ -202,7 +202,7 @@ static bj_val *value(bj_p *p) {
             v->type = obj ? BJ_OBJ : BJ_ARR;
             p->p++;
             ws(p);
-            if (p->p < p->end && *p->p == (obj ? '}' : ']')) { p->p++; break; }
+            if (p->p < p->end && *p->p == (obj ? '}' : ']')) { p->p++; p->depth--; break; }   /* CR-002 I01: empty containers no longer leak depth */
             for (;;) {
                 bj_val *c;
                 const char *k = NULL, *mstart;

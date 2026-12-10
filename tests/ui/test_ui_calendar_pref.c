@@ -139,7 +139,7 @@ static void stored_dates(char out[3][64]) {
         char a[11], b[11];
         bb_cal_date_fmt(x[i].start_day, a);
         bb_cal_date_fmt(x[i].end_day, b);
-        snprintf(out[i], 64, "%s|%s|%s", x[i].has_title ? x[i].title : "", a, b);
+        snprintf(out[i], 64, "%.40s|%.10s|%.10s", x[i].has_title ? x[i].title : "", a, b);
     }
     bb_cal_entries_free(x, n > 0 ? n : 0);
     bbf_free(j);

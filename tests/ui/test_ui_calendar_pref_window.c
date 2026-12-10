@@ -158,7 +158,7 @@ static int phase(const char *root, const char *ws, const char *brand, const char
     /* the real window's UIA tree shows the selected day in the expected system (EN dark, FA dark) */
     if (view == BB_CALV_MONTH) {
         for (k = 0; k < 2; k++) {
-            char tsv[700], yes[128], no[128], *t;
+            char tsv[800], yes[128], no[128], *t;
             int fa = k == 1, jal = want >= 0 ? want : fa;
             snprintf(tsv, sizeof tsv, "%s/uia_%s_%s-dark.tsv", dir, label, fa ? "fa" : "en");
             t = slurp(tsv);

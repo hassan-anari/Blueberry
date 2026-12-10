@@ -217,6 +217,23 @@ unsigned bb_ws_switch_count(bb_shell *sh);
 int bb_ws_confirm_open(bb_shell *sh);
 int bb_ws_busy(bb_shell *sh);               /* UI work in flight (package operations, active jobs) */
 int bb_ws_dirty(bb_shell *sh);              /* drafts in the workspace / account forms */
+/* PH03-W01 Content Workspace (bb_shell_content.c): PLAN-01 board, PLAN-04 detail on the canonical content model */
+void bb_view_board(bb_shell *sh);           /* PLAN-01 work/board */
+void bb_view_content(bb_shell *sh);         /* PLAN-04 work/content/:id */
+/* open PLAN-04 on an exact content id; rev > 0 = the revision the opener displayed (a mismatch is reported) */
+void bb_content_request(bb_shell *sh, const char *id, long long rev);
+/* tests */
+unsigned bb_content_creates(void);
+unsigned bb_content_saves(void);
+unsigned bb_content_refusals(void);
+int bb_content_editing(void);
+void bb_content_reset_view(void);
+void bb_content_draft_set(int field, const char *text);
+int bb_content_save_now(bb_shell *sh);
+void bb_content_edit_now(void);
+int bb_content_quick_add(bb_shell *sh, const char *title);
+int bb_content_visible_rows(void);
+void bb_content_board_filters(int stage_sel, int fmt_sel, int archived, const char *text);
 /* F-22 local-path guidance; returns 1 when "Try again" was pressed (the caller classifies again) */
 int bb_path_guidance(bb_shell *sh, int verdict);
 #endif

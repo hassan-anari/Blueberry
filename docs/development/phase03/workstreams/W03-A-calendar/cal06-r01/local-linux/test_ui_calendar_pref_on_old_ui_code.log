@@ -1,0 +1,142 @@
+stored: Approve Nowruz 20-21 Mar|2026-03-20|2026-03-21 ; Edit Azar-Dey 21-23 Dec|2026-12-21|2026-12-23 ; Film 10 Dec|2026-12-10|2026-12-10
+CAL06-R01 done
+CAL06-R02 calendar en(ltr): left=gregorian right=jalali
+CAL06-R02 calendar fa(rtl): left=jalali right=gregorian
+FAIL /workspace/work/bb/tests/ui/test_ui_calendar_pref.c:253 left != NULL
+FAIL /workspace/work/bb/tests/ui/test_ui_calendar_pref.c:256 right != NULL
+CAL06-R02 settings en(ltr): left=? right=?
+FAIL /workspace/work/bb/tests/ui/test_ui_calendar_pref.c:259 !strcmp(left, fa ? "jalali" : "gregorian")
+FAIL /workspace/work/bb/tests/ui/test_ui_calendar_pref.c:260 !strcmp(right, fa ? "gregorian" : "jalali")
+FAIL /workspace/work/bb/tests/ui/test_ui_calendar_pref.c:261 st.calendar_jalali == fa ? 0 : 1 (0 != 1)
+FAIL /workspace/work/bb/tests/ui/test_ui_calendar_pref.c:262 !strcmp(persisted(), fa ? "gregorian" : "jalali")
+FAIL /workspace/work/bb/tests/ui/test_ui_calendar_pref.c:253 left != NULL
+FAIL /workspace/work/bb/tests/ui/test_ui_calendar_pref.c:256 right != NULL
+CAL06-R02 settings fa(rtl): left=? right=?
+FAIL /workspace/work/bb/tests/ui/test_ui_calendar_pref.c:259 !strcmp(left, fa ? "jalali" : "gregorian")
+FAIL /workspace/work/bb/tests/ui/test_ui_calendar_pref.c:260 !strcmp(right, fa ? "gregorian" : "jalali")
+FAIL /workspace/work/bb/tests/ui/test_ui_calendar_pref.c:261 st.calendar_jalali == fa ? 0 : 1 (1 != 0)
+CAL06-R02 done
+CAL06-R03 en-dark_calendar-click-gregorian_month           PASS
+CAL06-R03 en-dark_calendar-click-gregorian_week            PASS
+CAL06-R03 en-dark_calendar-click-gregorian_list            PASS
+CAL06-R03 en-dark_calendar-click-jalali_month              PASS
+CAL06-R03 en-dark_calendar-click-jalali_week               PASS
+CAL06-R03 en-dark_calendar-click-jalali_list               PASS
+FAIL /workspace/work/bb/tests/ui/test_ui_calendar_pref.c:282 clicked
+FAIL /workspace/work/bb/tests/ui/test_ui_calendar_pref.c:283 st.calendar_jalali == jal (1 != 0)
+FAIL /workspace/work/bb/tests/ui/test_ui_calendar_pref.c:284 !strcmp(persisted(), jal ? "jalali" : "gregorian")
+FAIL /workspace/work/bb/tests/ui/test_ui_calendar_pref.c:288 cal_node(NULL, &v) && v && !strcmp(v, bb_t(sh, jal ? "set.jalali" : "set.gregorian"))
+FAIL /workspace/work/bb/tests/ui/test_ui_calendar_pref.c:296 ok
+CAL06-R03 en-dark_settings-click-gregorian_month           FAIL
+FAIL /workspace/work/bb/tests/ui/test_ui_calendar_pref.c:296 ok
+CAL06-R03 en-dark_settings-click-gregorian_week            FAIL
+FAIL /workspace/work/bb/tests/ui/test_ui_calendar_pref.c:296 ok
+CAL06-R03 en-dark_settings-click-gregorian_list            FAIL
+FAIL /workspace/work/bb/tests/ui/test_ui_calendar_pref.c:282 clicked
+FAIL /workspace/work/bb/tests/ui/test_ui_calendar_pref.c:283 st.calendar_jalali == jal (0 != 1)
+FAIL /workspace/work/bb/tests/ui/test_ui_calendar_pref.c:284 !strcmp(persisted(), jal ? "jalali" : "gregorian")
+FAIL /workspace/work/bb/tests/ui/test_ui_calendar_pref.c:288 cal_node(NULL, &v) && v && !strcmp(v, bb_t(sh, jal ? "set.jalali" : "set.gregorian"))
+FAIL /workspace/work/bb/tests/ui/test_ui_calendar_pref.c:296 ok
+CAL06-R03 en-dark_settings-click-jalali_month              FAIL
+FAIL /workspace/work/bb/tests/ui/test_ui_calendar_pref.c:296 ok
+CAL06-R03 en-dark_settings-click-jalali_week               FAIL
+FAIL /workspace/work/bb/tests/ui/test_ui_calendar_pref.c:296 ok
+CAL06-R03 en-dark_settings-click-jalali_list               FAIL
+CAL06-R03 en-light_calendar-click-gregorian_month          PASS
+CAL06-R03 en-light_calendar-click-gregorian_week           PASS
+CAL06-R03 en-light_calendar-click-gregorian_list           PASS
+CAL06-R03 en-light_calendar-click-jalali_month             PASS
+CAL06-R03 en-light_calendar-click-jalali_week              PASS
+CAL06-R03 en-light_calendar-click-jalali_list              PASS
+FAIL /workspace/work/bb/tests/ui/test_ui_calendar_pref.c:282 clicked
+FAIL /workspace/work/bb/tests/ui/test_ui_calendar_pref.c:283 st.calendar_jalali == jal (1 != 0)
+FAIL /workspace/work/bb/tests/ui/test_ui_calendar_pref.c:284 !strcmp(persisted(), jal ? "jalali" : "gregorian")
+FAIL /workspace/work/bb/tests/ui/test_ui_calendar_pref.c:288 cal_node(NULL, &v) && v && !strcmp(v, bb_t(sh, jal ? "set.jalali" : "set.gregorian"))
+FAIL /workspace/work/bb/tests/ui/test_ui_calendar_pref.c:296 ok
+CAL06-R03 en-light_settings-click-gregorian_month          FAIL
+FAIL /workspace/work/bb/tests/ui/test_ui_calendar_pref.c:296 ok
+CAL06-R03 en-light_settings-click-gregorian_week           FAIL
+FAIL /workspace/work/bb/tests/ui/test_ui_calendar_pref.c:296 ok
+CAL06-R03 en-light_settings-click-gregorian_list           FAIL
+FAIL /workspace/work/bb/tests/ui/test_ui_calendar_pref.c:282 clicked
+FAIL /workspace/work/bb/tests/ui/test_ui_calendar_pref.c:283 st.calendar_jalali == jal (0 != 1)
+FAIL /workspace/work/bb/tests/ui/test_ui_calendar_pref.c:284 !strcmp(persisted(), jal ? "jalali" : "gregorian")
+FAIL /workspace/work/bb/tests/ui/test_ui_calendar_pref.c:288 cal_node(NULL, &v) && v && !strcmp(v, bb_t(sh, jal ? "set.jalali" : "set.gregorian"))
+FAIL /workspace/work/bb/tests/ui/test_ui_calendar_pref.c:296 ok
+CAL06-R03 en-light_settings-click-jalali_month             FAIL
+FAIL /workspace/work/bb/tests/ui/test_ui_calendar_pref.c:296 ok
+CAL06-R03 en-light_settings-click-jalali_week              FAIL
+FAIL /workspace/work/bb/tests/ui/test_ui_calendar_pref.c:296 ok
+CAL06-R03 en-light_settings-click-jalali_list              FAIL
+CAL06-R03 fa-dark_calendar-click-gregorian_month           PASS
+CAL06-R03 fa-dark_calendar-click-gregorian_week            PASS
+CAL06-R03 fa-dark_calendar-click-gregorian_list            PASS
+CAL06-R03 fa-dark_calendar-click-jalali_month              PASS
+CAL06-R03 fa-dark_calendar-click-jalali_week               PASS
+CAL06-R03 fa-dark_calendar-click-jalali_list               PASS
+FAIL /workspace/work/bb/tests/ui/test_ui_calendar_pref.c:282 clicked
+FAIL /workspace/work/bb/tests/ui/test_ui_calendar_pref.c:283 st.calendar_jalali == jal (1 != 0)
+FAIL /workspace/work/bb/tests/ui/test_ui_calendar_pref.c:284 !strcmp(persisted(), jal ? "jalali" : "gregorian")
+FAIL /workspace/work/bb/tests/ui/test_ui_calendar_pref.c:288 cal_node(NULL, &v) && v && !strcmp(v, bb_t(sh, jal ? "set.jalali" : "set.gregorian"))
+FAIL /workspace/work/bb/tests/ui/test_ui_calendar_pref.c:296 ok
+CAL06-R03 fa-dark_settings-click-gregorian_month           FAIL
+FAIL /workspace/work/bb/tests/ui/test_ui_calendar_pref.c:296 ok
+CAL06-R03 fa-dark_settings-click-gregorian_week            FAIL
+FAIL /workspace/work/bb/tests/ui/test_ui_calendar_pref.c:296 ok
+CAL06-R03 fa-dark_settings-click-gregorian_list            FAIL
+FAIL /workspace/work/bb/tests/ui/test_ui_calendar_pref.c:282 clicked
+FAIL /workspace/work/bb/tests/ui/test_ui_calendar_pref.c:283 st.calendar_jalali == jal (0 != 1)
+FAIL /workspace/work/bb/tests/ui/test_ui_calendar_pref.c:284 !strcmp(persisted(), jal ? "jalali" : "gregorian")
+FAIL /workspace/work/bb/tests/ui/test_ui_calendar_pref.c:288 cal_node(NULL, &v) && v && !strcmp(v, bb_t(sh, jal ? "set.jalali" : "set.gregorian"))
+FAIL /workspace/work/bb/tests/ui/test_ui_calendar_pref.c:296 ok
+CAL06-R03 fa-dark_settings-click-jalali_month              FAIL
+FAIL /workspace/work/bb/tests/ui/test_ui_calendar_pref.c:296 ok
+CAL06-R03 fa-dark_settings-click-jalali_week               FAIL
+FAIL /workspace/work/bb/tests/ui/test_ui_calendar_pref.c:296 ok
+CAL06-R03 fa-dark_settings-click-jalali_list               FAIL
+CAL06-R03 fa-light_calendar-click-gregorian_month          PASS
+CAL06-R03 fa-light_calendar-click-gregorian_week           PASS
+CAL06-R03 fa-light_calendar-click-gregorian_list           PASS
+CAL06-R03 fa-light_calendar-click-jalali_month             PASS
+CAL06-R03 fa-light_calendar-click-jalali_week              PASS
+CAL06-R03 fa-light_calendar-click-jalali_list              PASS
+FAIL /workspace/work/bb/tests/ui/test_ui_calendar_pref.c:282 clicked
+FAIL /workspace/work/bb/tests/ui/test_ui_calendar_pref.c:283 st.calendar_jalali == jal (1 != 0)
+FAIL /workspace/work/bb/tests/ui/test_ui_calendar_pref.c:284 !strcmp(persisted(), jal ? "jalali" : "gregorian")
+FAIL /workspace/work/bb/tests/ui/test_ui_calendar_pref.c:288 cal_node(NULL, &v) && v && !strcmp(v, bb_t(sh, jal ? "set.jalali" : "set.gregorian"))
+FAIL /workspace/work/bb/tests/ui/test_ui_calendar_pref.c:296 ok
+CAL06-R03 fa-light_settings-click-gregorian_month          FAIL
+FAIL /workspace/work/bb/tests/ui/test_ui_calendar_pref.c:296 ok
+CAL06-R03 fa-light_settings-click-gregorian_week           FAIL
+FAIL /workspace/work/bb/tests/ui/test_ui_calendar_pref.c:296 ok
+CAL06-R03 fa-light_settings-click-gregorian_list           FAIL
+FAIL /workspace/work/bb/tests/ui/test_ui_calendar_pref.c:282 clicked
+FAIL /workspace/work/bb/tests/ui/test_ui_calendar_pref.c:283 st.calendar_jalali == jal (0 != 1)
+FAIL /workspace/work/bb/tests/ui/test_ui_calendar_pref.c:284 !strcmp(persisted(), jal ? "jalali" : "gregorian")
+FAIL /workspace/work/bb/tests/ui/test_ui_calendar_pref.c:288 cal_node(NULL, &v) && v && !strcmp(v, bb_t(sh, jal ? "set.jalali" : "set.gregorian"))
+FAIL /workspace/work/bb/tests/ui/test_ui_calendar_pref.c:296 ok
+CAL06-R03 fa-light_settings-click-jalali_month             FAIL
+FAIL /workspace/work/bb/tests/ui/test_ui_calendar_pref.c:296 ok
+CAL06-R03 fa-light_settings-click-jalali_week              FAIL
+FAIL /workspace/work/bb/tests/ui/test_ui_calendar_pref.c:296 ok
+CAL06-R03 fa-light_settings-click-jalali_list              FAIL
+CAL06-R03 done: 24/48 rendered
+CAL06-R04 start EN chose Gregorian, 6 language switches: FAIL
+FAIL /workspace/work/bb/tests/ui/test_ui_calendar_pref.c:334 ok
+CAL06-R04 start EN chose Jalali, 6 language switches: FAIL
+FAIL /workspace/work/bb/tests/ui/test_ui_calendar_pref.c:334 ok
+CAL06-R04 start FA chose Gregorian, 6 language switches: FAIL
+FAIL /workspace/work/bb/tests/ui/test_ui_calendar_pref.c:334 ok
+CAL06-R04 start FA chose Jalali, 6 language switches: FAIL
+FAIL /workspace/work/bb/tests/ui/test_ui_calendar_pref.c:334 ok
+CAL06-R04 done
+CAL06-R05 start EN chose Gregorian -> FA -> restart: locale FA jalali=0 PASS
+CAL06-R05 start EN chose Jalali -> FA -> restart: locale FA jalali=1 PASS
+FAIL /workspace/work/bb/tests/ui/test_ui_calendar_pref.c:361 st.calendar_jalali == jal (0 != 1)
+FAIL /workspace/work/bb/tests/ui/test_ui_calendar_pref.c:362 shows(jal)
+CAL06-R05 start FA chose Gregorian -> EN -> restart: locale EN jalali=0 PASS
+FAIL /workspace/work/bb/tests/ui/test_ui_calendar_pref.c:361 st.calendar_jalali == jal (1 != 0)
+FAIL /workspace/work/bb/tests/ui/test_ui_calendar_pref.c:362 shows(jal)
+CAL06-R05 start FA chose Jalali -> EN -> restart: locale EN jalali=1 PASS
+CAL06-R05 done
+FAIL test_ui_calendar_pref: 128 passed, 75 failed

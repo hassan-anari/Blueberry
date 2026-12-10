@@ -48,3 +48,8 @@ bb_storage_test(qa_int02_storage_boundary_copy)   # PH03-INT02: targeted copy of
 # PH03-W02-I01: Content Domain R-01/R-02 exact revision read, restore, undo, m0009 provenance (+ shared restore vectors)
 bb_storage_test(test_storage_revision)
 target_compile_definitions(test_storage_revision PRIVATE BB_STG_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/fixtures")
+bb_storage_test(test_storage_stage)       # PH03-W02-I02: stage policy vectors, atomic approval, local authority, brief uniqueness
+target_compile_definitions(test_storage_stage PRIVATE BB_STG_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/fixtures" BB_REPO_ROOT="${CMAKE_SOURCE_DIR}")
+# PH03-W02-QA01 independent R-01/R-02 regression set (QA PR #83 @ 9a9802f, reused unchanged except the QN-04
+# characterisation that PH03-W02-I02 D-02/D-03 intentionally supersedes; see W02-I02 HANDOFF)
+bb_storage_test(test_qa_w02_r01r02)

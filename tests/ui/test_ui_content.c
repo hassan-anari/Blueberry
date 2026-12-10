@@ -26,6 +26,7 @@
 #include "bbf/bbf_storage.h"
 #include "bbf/bbf_storage_ext.h"
 #include "bbf/bbf_storage_sync.h"
+#include "../../src/storage/bb_stg_policy.h"   /* PH03-W02-I02 test migration: fixture stages via the one transition path */
 #include <cJSON.h>
 #include <stdlib.h>
 #if defined(_WIN32)
@@ -124,14 +125,29 @@ static void brief_of(bbf_store *s, const bbf_scope *sc, const char *cid, char ou
 }
 /* setup write (labelled): set stage / format of a seeded item through the public revision-aware update */
 static int set_meta(bbf_store *s, const bbf_scope *sc, const char *id, const char *title, const char *stage, const char *format) {
-    char sha[65], data[1200], op[37];
+    /* PH03-W02-I02 (D-02) test migration: /stage is no longer written by bbf_entity_update; the fixture first writes the
+     * other members with the stage unchanged, then walks the canonical user edges with bb_content_stage_set */
+    static const char *const path[] = {"scripting", "pre_production", "filming", "editing", NULL};
+    char sha[65], data[1200], op[37], cur[32];
     bbf_rev_ref ref;
+    bb_rev_ref r;
     bbf_error e;
+    int rc, i;
     long long rev = head(s, sc, "content_item", id, sha, NULL, 0);
-    if (format) snprintf(data, sizeof data, "{\"title\":\"%s\",\"stage\":\"%s\",\"format\":\"%s\"}", title, stage, format);
-    else snprintf(data, sizeof data, "{\"title\":\"%s\",\"stage\":\"%s\"}", title, stage);
+    if (format) snprintf(data, sizeof data, "{\"title\":\"%s\",\"stage\":\"draft\",\"format\":\"%s\"}", title, format);
+    else snprintf(data, sizeof data, "{\"title\":\"%s\",\"stage\":\"draft\"}", title);
     BBF_STRUCT_INIT_HEADER(ref, bbf_rev_ref, 1);
-    return bbf_entity_update(s, sc, "content_item", id, rev, sha, data, &ref, op, &e);
+    if ((rc = bbf_entity_update(s, sc, "content_item", id, rev, sha, data, &ref, op, &e)) != BBF_OK) return rc;
+    r.rev = ref.rev;
+    bbf_strlcpy(r.sha256, ref.sha256, sizeof r.sha256);
+    bbf_strlcpy(cur, "draft", sizeof cur);
+    if (!strcmp(stage, "archived") || !strcmp(stage, "planned"))
+        return bb_content_stage_set(s, sc, id, r.rev, r.sha256, stage, &r, NULL, &e);
+    for (i = 0; path[i] && strcmp(cur, stage); i++) {
+        if ((rc = bb_content_stage_set(s, sc, id, r.rev, r.sha256, path[i], &r, NULL, &e)) != BBF_OK) return rc;
+        bbf_strlcpy(cur, path[i], sizeof cur);
+    }
+    return strcmp(cur, stage) ? BBF_E_ARG : BBF_OK;
 }
 static void bump(bbf_ui_context *ctx) { ctx->generation++; }
 
@@ -283,7 +299,7 @@ int main(void) {
         char op[37];
         bbf_rev_ref ref;
         BBF_STRUCT_INIT_HEADER(ref, bbf_rev_ref, 1);
-        CHECK_EQ_INT(bbf_entity_create(wa, &s_a2, "content_item", NULL, "{\"title\":\"Tea brand only\",\"stage\":\"planned\"}",
+        CHECK_EQ_INT(bbf_entity_create(wa, &s_a2, "content_item", NULL, "{\"title\":\"Tea brand only\",\"stage\":\"draft\"}",
                                        id_other_brand, &ref, op, &e), BBF_OK);
         CHECK_EQ_INT(bbf_entity_create(wb, &s_b1, "content_item", NULL, "{\"title\":\"Beta workspace item\",\"stage\":\"draft\"}",
                                        id_b, &ref, op, &e), BBF_OK);
@@ -322,7 +338,7 @@ int main(void) {
         char line[200], sha_h[65];
         CHECK_EQ_INT(l->index, bb_router_find_id("PLAN-04"));
         rev = head(wa, &s_a1, "content_item", l->val[0], sha_h, NULL, 0);
-        CHECK_EQ_INT(rev, 2);
+        CHECK(rev >= 2);   /* PH03-W02-I02: the fixture reaches "editing" through the canonical edges (several revisions) */
         snprintf(line, sizeof line, "%s \xC2\xB7 r%lld \xC2\xB7 %.12s", l->val[0], rev, sha_h);
         CHECK(tree_has(sh, line));                     /* identity line = storage id + head rev + digest */
         CHECK(tree_has(sh, bb_t(sh, "cnt.stage.editing")));

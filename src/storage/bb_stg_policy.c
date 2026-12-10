@@ -451,6 +451,8 @@ static const char *transition_action(bbf_store *s, const char *id, const char *t
 int bb_content_stage_set(bbf_store *s, const bbf_scope *sc, const char *content_id, int64_t base_rev, const char *base_sha256,
                          const char *to_stage, bb_rev_ref *out, char out_op_id[37], bbf_error *err) {
     int rc;
+    char bsha[65] = "";
+    if (base_sha256) { bbf_strlcpy(bsha, base_sha256, sizeof bsha); base_sha256 = bsha; }   /* out may alias the base */
     if (out) memset(out, 0, sizeof *out);
     if (out_op_id) out_op_id[0] = 0;
     if ((rc = enter(s, sc, content_id, base_rev, base_sha256, err))) return rc;
@@ -526,6 +528,8 @@ int bb_content_approve(bbf_store *s, const bbf_scope *sc, const char *content_id
                        const char *approver, bb_rev_ref *out, char out_approval_id[37], char out_op_id[37], bbf_error *err) {
     bb_rev_ref r;
     int rc;
+    char dsha[65] = "";
+    if (displayed_sha256) { bbf_strlcpy(dsha, displayed_sha256, sizeof dsha); displayed_sha256 = dsha; }   /* out may alias */
     if (out) memset(out, 0, sizeof *out);
     if (out_approval_id) out_approval_id[0] = 0;
     if (out_op_id) out_op_id[0] = 0;
@@ -586,8 +590,8 @@ char *bb_content_approval_state_json(bbf_store *s, const bbf_scope *sc, const ch
         " SELECT json_object('content_id',?1,'head',json_object('rev',?4,'sha256',?5,'stage',?6,'deleted',json(CASE WHEN ?7 THEN 'true' ELSE 'false' END)),"
         "  'effective',json(CASE WHEN EXISTS (SELECT 1 FROM y WHERE state='effective') THEN 'true' ELSE 'false' END),"
         "  'stage_claims_approved_without_approval',json(CASE WHEN ?6='approved' AND NOT EXISTS (SELECT 1 FROM y WHERE state='effective') THEN 'true' ELSE 'false' END),"
-        "  'approvals',(SELECT json_group_array(json_object('id',id,'approver',approver,'granted_at',bb_utc(granted_ms),'revoked_at',bb_utc(revoked_ms),"
-        "   'bound',CASE WHEN brev IS NULL THEN NULL ELSE json_object('rev',brev,'sha256',bsha) END,'state',state)) FROM (SELECT * FROM y ORDER BY granted_ms, id)))",
+        "  'approvals',json((SELECT json_group_array(json_object('id',id,'approver',approver,'granted_at',bb_utc(granted_ms),'revoked_at',bb_utc(revoked_ms),"
+        "   'bound',CASE WHEN brev IS NULL THEN NULL ELSE json_object('rev',brev,'sha256',bsha) END,'state',state)) FROM (SELECT * FROM y ORDER BY granted_ms, id))))",
         "sssIssII", content_id, sc->workspace_id, sc->brand_id, h.rev, h.sha256, stage, (int64_t)(h.deleted || !h.data), (int64_t)linked);
     if (!out) bbf_err(err, BBF_E_DB, "storage", "approval state");
     bbf_free(stage);
@@ -605,8 +609,8 @@ char *bb_brief_duplicates_json(bbf_store *s, const bbf_scope *sc, bbf_error *err
     out = bb_stg_query_json(s->db,
         "WITH b AS (SELECT id, rev, sha256, origin, created_ms, json_extract(data,'$.content_id') AS cid FROM entity_head WHERE kind='brief'"
         "  AND deleted_ms IS NULL AND workspace_id=?1 AND brand_id=?2), d AS (SELECT cid FROM b GROUP BY cid HAVING count(*) > 1)"
-        " SELECT COALESCE(json_group_array(json_object('content_id',d.cid,'briefs',(SELECT json_group_array(json_object('id',id,'rev',rev,'sha256',sha256,"
-        "  'origin',origin)) FROM (SELECT * FROM b WHERE b.cid=d.cid ORDER BY created_ms, id)))),'[]') FROM (SELECT cid FROM d ORDER BY cid) d",
+        " SELECT COALESCE(json_group_array(json_object('content_id',d.cid,'briefs',json((SELECT json_group_array(json_object('id',id,'rev',rev,'sha256',sha256,"
+        "  'origin',origin)) FROM (SELECT * FROM b WHERE b.cid=d.cid ORDER BY created_ms, id))))),'[]') FROM (SELECT cid FROM d ORDER BY cid) d",
         "ss", sc->workspace_id, sc->brand_id);
     if (!out) bbf_err(err, BBF_E_DB, "storage", "brief duplicates");
     return out;

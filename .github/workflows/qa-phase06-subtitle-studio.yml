@@ -195,7 +195,8 @@ jobs:
           export PATH="$PATH:/c/Program Files/Git/cmd"
           mkdir -p qa/phase06/subtitle-studio
           cp qa-src/qa/phase06/subtitle-studio/qa_ss_probe.c qa/phase06/subtitle-studio/
-          diff <(sed -n 2,209p qa/phase06/subtitle-studio/qa_ss_probe.c) <(sed -n 1,208p tests/subtitle_studio/ss_studio_ui.c)
+          sed -n 2,209p qa/phase06/subtitle-studio/qa_ss_probe.c > "$RUNNER_TEMP/a.c"; sed -n 1,208p tests/subtitle_studio/ss_studio_ui.c > "$RUNNER_TEMP/b.c"
+          git diff --no-index --exit-code "$RUNNER_TEMP/a.c" "$RUNNER_TEMP/b.c"   # no diffutils in the MSYS2 shell
           echo "probe helpers identical to tests/subtitle_studio/ss_studio_ui.c lines 1-208" | tee evidence/qa_adaptation.txt
           cat qa-src/qa/phase06/subtitle-studio/qa_targets.cmake >> tests/subtitle_studio/ss_targets.cmake
           git diff -- tests | tee -a evidence/qa_adaptation.txt

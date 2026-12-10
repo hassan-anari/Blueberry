@@ -219,6 +219,28 @@ static void ag_ui_wake(void *u) {
 #endif
 }
 
+/* R03: text the view holds for the signed-in account outside the model (a message waiting for consent, an unsaved
+ * edit) goes back to that account's draft of the current view before the account changes or signs out; the dialogs
+ * close. Nothing of it stays on screen or in a buffer the next account could see, send or undo into. */
+static void account_leave(bb_agent_view *v) {
+    if (v->pending_text[0]) bb_agent_draft_restore(v->m, v->pending_text);
+    if (v->edit_msg[0] && v->edit_text[0]) bb_agent_draft_restore(v->m, v->edit_text);
+    memset(v->pending_text, 0, sizeof v->pending_text);
+    memset(v->edit_text, 0, sizeof v->edit_text);
+    v->edit_msg[0] = 0;
+    v->consent_open = 0;
+    v->proposal_open = 0;
+    v->delete_open = 0;
+}
+
+void bb_shell_agent_test_account(bb_shell *sh, const char *account_id) {
+    bb_agent_view *v = V(sh);
+    if (!v || !account_id || !strcmp(account_id, v->account_id)) return;
+    account_leave(v);
+    bb_agent_set_account(v->m, account_id);
+    snprintf(v->account_id, sizeof v->account_id, "%s", account_id);
+}
+
 /* binds or unbinds the product transport from the published host: bound only while the user's session is signed in
  * (the user's sign-in is the network grant), never over a labelled fixture; offline start-up binds nothing */
 static void host_bind(bb_shell *sh, bb_agent_view *v) {
@@ -238,13 +260,14 @@ static void host_bind(bb_shell *sh, bb_agent_view *v) {
     signed_in = h->identity && h->identity(h->user, acc, dev);
     if (signed_in && (!v->host_bound || strcmp(acc, v->account_id) != 0)) {
         /* R02 C-05: the old account's work in flight settles under that account first; then the new account binds */
-        if (v->host_bound) bb_agent_set_transport(v->m, NULL);
+        if (v->host_bound) { account_leave(v); bb_agent_set_transport(v->m, NULL); }
         bb_agent_set_account(v->m, acc);
         bb_agent_set_transport(v->m, h->transport);   /* a new account drops the old one's in-flight requests */
         snprintf(v->account_id, sizeof v->account_id, "%s", acc);
         snprintf(v->device_id, sizeof v->device_id, "%s", dev);
         v->host_bound = 1;
     } else if (!signed_in && v->host_bound) {
+        account_leave(v);
         bb_agent_set_transport(v->m, NULL);   /* signed out: AGENT-01 explains it (OV-07), nothing is retried */
         bb_agent_set_account(v->m, "");       /* retained text stays with the account that wrote it (C-05) */
         v->account_id[0] = v->device_id[0] = 0;
@@ -874,7 +897,9 @@ static void user_message(bb_shell *sh, const bb_ag_message *m, int idx, float ma
             cui_column(sh->ui, .pad = 12, .gap = 6, .radius = 10, .border = 1, .border_color = C(sh, BB_ROLE_BORDER), .bg = C(sh, BB_ROLE_ELEVATED),
                        .width = editing ? CUI_FILL : (cui_size){ 0 }) {
                 if (editing) {
+                    cui_push_id(sh->ui, v->account_id);   /* R03: per-account edit state (undo history) */
                     cui_textarea(sh->ui, "ag-edit", v->edit_text, sizeof v->edit_text, .height = 90);
+                    cui_pop_id(sh->ui);
                     bb_a11y(sh, 0, CUI_A11Y_EDIT, T(sh, "edit"), "", 0);
                     cui_row(sh->ui, .gap = 6) {
                         if (cui_button(sh->ui, T(sh, "edit_save"), .variant = CUI_BUTTON_PRIMARY, .size = CUI_SIZE_SM, .disabled = !v->edit_text[0]) &&
@@ -1238,6 +1263,9 @@ static void composer(bb_shell *sh, int compact) {
         int k, nd = cui_dropped_file_count(sh->ui);
         for (k = 0; k < nd; k++) { bbf_error e; bb_agent_attach_add(m, cui_dropped_file(sh->ui, k), &e); }
     }
+    /* R03: the composer's CUI edit state (caret, undo/redo history) is per account: another account's composer is a
+     * different field, so Undo can never bring back the previous account's text */
+    cui_push_id(sh->ui, v->account_id);
     cui_column(sh->ui, .width = CUI_FILL, .gap = 6, .id = compact ? "ag-dock-composer" : "ag-composer") {
         cui_id field = cui_make_id(sh->ui, compact ? "ag-dock-input" : "ag-input") ^ 0xF1E1Du;   /* CUI composer's text field id */
         cui_push_disabled(sh->ui, !ready);
@@ -1314,6 +1342,7 @@ static void composer(bb_shell *sh, int compact) {
             }
         }
     }
+    cui_pop_id(sh->ui);
 }
 
 /* ------------------------------------------------------------------ context panel */

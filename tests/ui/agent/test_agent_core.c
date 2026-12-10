@@ -1035,6 +1035,123 @@ static void test_r02_c05_scope(void) {
     fx_free(s);
 }
 
+/* ---- PH04-AB-INT01-R03: drafts belong to account + workspace + brand + conversation */
+static int any_msg_contains(const bb_agent *a, const char *needle) {
+    int i;
+    for (i = 0; i < bb_agent_msg_count(a); i++) {
+        const bb_ag_message *m = bb_agent_msg(a, i);
+        if (m->nblocks && m->blocks[0].text && strstr(m->blocks[0].text, needle)) return 1;
+    }
+    return 0;
+}
+static void test_r03_draft_isolation(void) {
+    fx_server *s = fx_new();
+    bb_agent *a;
+    bb_agent_transport t;
+    char conv_x[BB_AG_ID];
+    int sends0, created0;
+    fx_seed(s);
+    t = fx_transport(s);
+    a = bb_agent_new();
+    bb_agent_set_account(a, "acc-A");
+    bb_agent_set_transport(a, &t);
+    bb_agent_set_scope(a, FX_WS, FX_BRAND);
+    pump(a, 4);
+    snprintf(conv_x, sizeof conv_x, "%s", first_conv(a, NULL));
+    /* account A writes drafts in the new chat and in X */
+    CHECK(bb_agent_new_chat(a) == BBF_OK);
+    snprintf(bb_agent_draft(a), BB_AG_TEXT_MAX + 1, "%s", "A secret new-chat draft");
+    CHECK(bb_agent_select(a, conv_x) == BBF_OK);
+    pump(a, 6);
+    snprintf(bb_agent_draft(a), BB_AG_TEXT_MAX + 1, "%s", "A secret X draft");
+    /* sign-out (the shell's order: settle under A, unbind, then no account) */
+    bb_agent_set_transport(a, NULL);
+    bb_agent_set_account(a, "");
+    CHECK(bb_agent_draft(a)[0] == 0);                                  /* signed out: not A's */
+    /* account B signs in, same workspace and brand */
+    bb_agent_set_account(a, "acc-B");
+    bb_agent_set_transport(a, &t);
+    pump(a, 6);
+    CHECK(bb_agent_new_chat(a) == BBF_OK);
+    CHECK(bb_agent_draft(a)[0] == 0);                                  /* cannot see A's new-chat draft */
+    CHECK(bb_agent_select(a, conv_x) == BBF_OK);
+    pump(a, 6);
+    CHECK(bb_agent_draft(a)[0] == 0);                                  /* nor A's draft in X */
+    CHECK(!any_msg_contains(a, "A secret"));
+    /* B writes and sends its own text: exactly that is sent, A's drafts are not overwritten */
+    CHECK(bb_agent_new_chat(a) == BBF_OK);
+    snprintf(bb_agent_draft(a), BB_AG_TEXT_MAX + 1, "%s", "B own draft");
+    sends0 = fx_get_stats(s)->sends;
+    CHECK(bb_agent_send(a, bb_agent_draft(a), NULL) == BBF_OK);
+    pump_until_idle(a, s);
+    CHECK(fx_get_stats(s)->sends == sends0 + 1);
+    CHECK(any_msg_contains(a, "B own draft") && !any_msg_contains(a, "A secret"));
+    CHECK(bb_agent_new_chat(a) == BBF_OK);
+    snprintf(bb_agent_draft(a), BB_AG_TEXT_MAX + 1, "%s", "B unsent draft");
+    /* back to A: its in-memory drafts are restored exactly; B's are not visible */
+    bb_agent_set_transport(a, NULL);
+    bb_agent_set_account(a, "acc-A");
+    bb_agent_set_transport(a, &t);
+    pump(a, 6);
+    CHECK(bb_agent_new_chat(a) == BBF_OK);
+    CHECK(!strcmp(bb_agent_draft(a), "A secret new-chat draft"));
+    CHECK(bb_agent_select(a, conv_x) == BBF_OK);
+    pump(a, 6);
+    CHECK(!strcmp(bb_agent_draft(a), "A secret X draft"));
+    /* direct account switch while A's create is in flight: settled into A's draft, never B's; the late answer is
+     * dropped; B is not busy and sees nothing */
+    CHECK(bb_agent_new_chat(a) == BBF_OK);
+    bb_agent_draft(a)[0] = 0;
+    created0 = fx_get_stats(s)->convs_created;
+    fx_fail_next_create(s, "not_found", 404);
+    CHECK(bb_agent_send(a, "A in flight at the switch", NULL) == BBF_OK);
+    bb_agent_set_account(a, "acc-B");
+    CHECK(!bb_agent_busy(a));
+    pump(a, 20);
+    CHECK(bb_agent_new_chat(a) == BBF_OK);
+    CHECK(!strcmp(bb_agent_draft(a), "B unsent draft"));              /* B's own draft, untouched */
+    CHECK(!any_msg_contains(a, "A in flight"));
+    CHECK(bb_agent_unsent_count(a) == 0 || !any_msg_contains(a, "A in flight"));
+    bb_agent_set_account(a, "acc-A");
+    pump(a, 6);
+    CHECK(bb_agent_new_chat(a) == BBF_OK);
+    CHECK(!strcmp(bb_agent_draft(a), "A in flight at the switch"));
+    CHECK(fx_get_stats(s)->convs_created == created0);
+    /* direct switch while A's send is in flight in X: retained as not confirmed for A only */
+    CHECK(bb_agent_select(a, conv_x) == BBF_OK);
+    pump(a, 6);
+    bb_agent_draft(a)[0] = 0;
+    CHECK(bb_agent_send(a, "A send at the switch", NULL) == BBF_OK);
+    bb_agent_set_account(a, "acc-B");
+    CHECK(!bb_agent_busy(a));
+    pump(a, 10);
+    CHECK(bb_agent_select(a, conv_x) == BBF_OK);
+    pump(a, 8);
+    CHECK(shown_unsent(a, 3, NULL) == 0);
+    CHECK(bb_agent_draft(a)[0] == 0);
+    /* scope-less draft (no workspace open) is parked per account */
+    bb_agent_set_account(a, "acc-A");
+    bb_agent_set_scope(a, "", "");
+    snprintf(bb_agent_draft(a), BB_AG_TEXT_MAX + 1, "%s", "A scope-less");
+    bb_agent_set_account(a, "acc-B");
+    CHECK(bb_agent_draft(a)[0] == 0);
+    snprintf(bb_agent_draft(a), BB_AG_TEXT_MAX + 1, "%s", "B scope-less");
+    bb_agent_set_account(a, "acc-A");
+    CHECK(!strcmp(bb_agent_draft(a), "A scope-less"));
+    bb_agent_set_account(a, "acc-B");
+    CHECK(!strcmp(bb_agent_draft(a), "B scope-less"));
+    /* text the shell held (consent / unsaved edit) goes back to the current view's draft, ahead of it */
+    bb_agent_set_account(a, "acc-A");
+    bb_agent_set_scope(a, FX_WS, FX_BRAND);
+    pump(a, 4);
+    CHECK(bb_agent_new_chat(a) == BBF_OK);
+    snprintf(bb_agent_draft(a), BB_AG_TEXT_MAX + 1, "%s", "typed");
+    bb_agent_draft_restore(a, "held by the shell");
+    CHECK(!strcmp(bb_agent_draft(a), "held by the shell\ntyped"));
+    bb_agent_free(a);
+    fx_free(s);
+}
+
 int main(void) {
     test_jcs();
     test_utf8();
@@ -1047,6 +1164,7 @@ int main(void) {
     test_c01_create_refused();
     test_r02_c04_unsent();
     test_r02_c05_scope();
+    test_r03_draft_isolation();
     test_scope_drafts_branches();
     test_proposals();
     test_downloads();

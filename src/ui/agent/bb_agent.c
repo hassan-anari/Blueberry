@@ -114,7 +114,7 @@ struct bb_agent {
     /* drafts */
     bb_ag_draft drafts[BB_AG_DRAFTS];
     int ndrafts;
-    char scratch_draft[BB_AG_TEXT_MAX + 1];   /* no scope: never stored */
+    char scratch_draft[BB_AG_TEXT_MAX + 1];   /* no scope: never stored; R03: owned by `account`, parked on a change */
     /* proposal */
     bb_ag_proposal prop;
     int prop_loaded, prop_loading, prop_keep_problem;
@@ -325,6 +325,7 @@ static void avail_eval(bb_agent *a) {
 }
 
 static void settle_inflight(bb_agent *a);
+static bb_ag_draft *draft_for(bb_agent *a, int create);
 static int unsent_sync(bb_agent *a);
 static void run_reset(bb_agent *a) {
     memset(&a->run, 0, sizeof a->run);
@@ -332,7 +333,55 @@ static void run_reset(bb_agent *a) {
     a->run_unknown_send = 0;
 }
 
-void bb_agent_set_account(bb_agent *a, const char *account_id) { scpy(a->account, sizeof a->account, account_id); }
+/* R03: scope-less draft of an account that is not the current one: parked as a draft record with no scope */
+static void scratch_park(bb_agent *a) {
+    char kw[BB_AG_ID], kb[BB_AG_ID], ks[BB_AG_ID];
+    bb_ag_draft *d;
+    if (!a->scratch_draft[0]) return;
+    scpy(kw, sizeof kw, a->ws); scpy(kb, sizeof kb, a->brand); scpy(ks, sizeof ks, a->sel);
+    a->ws[0] = a->brand[0] = a->sel[0] = 0;
+    d = draft_for(a, 1);
+    if (d) { scpy(d->text, sizeof d->text, a->scratch_draft); a->scratch_draft[0] = 0; }
+    scpy(a->ws, sizeof a->ws, kw); scpy(a->brand, sizeof a->brand, kb); scpy(a->sel, sizeof a->sel, ks);
+}
+static void scratch_unpark(bb_agent *a) {
+    int i;
+    for (i = 0; i < a->ndrafts; i++)
+        if (!strcmp(a->drafts[i].acc, a->account) && !a->drafts[i].ws[0] && !a->drafts[i].brand[0] && !a->drafts[i].conv_id[0]) {
+            scpy(a->scratch_draft, sizeof a->scratch_draft, a->drafts[i].text);
+            memmove(&a->drafts[i], &a->drafts[i + 1], (size_t)(a->ndrafts - i - 1) * sizeof a->drafts[0]);
+            a->ndrafts--;
+            return;
+        }
+}
+
+void bb_agent_set_account(bb_agent *a, const char *account_id) {
+    if (!account_id) account_id = "";
+    if (!strcmp(account_id, a->account)) return;
+    /* the old account's work in flight settles under the old account, and nothing it started can answer here */
+    settle_inflight(a);
+    drop_requests(a);
+    stream_stop(a);
+    a->gen++;
+    a->cgen++;
+    scratch_park(a);
+    scpy(a->account, sizeof a->account, account_id);
+    scratch_unpark(a);
+    a->nconvs = 0;
+    a->sel[0] = a->branch[0] = 0;
+    a->nbranches = 0;
+    msgs_clear(a);
+    run_reset(a);
+    bb_ag_proposal_free(&a->prop);
+    a->prop_loaded = a->prop_loading = 0;
+    a->natt = 0;   /* consent never crosses an account */
+    a->notice = BB_AGN_NONE;
+    a->search[0] = 0;
+    memset(&a->caps, 0, sizeof a->caps);
+    avail_eval(a);
+    unsent_sync(a);
+    if (a->has_t && a->ws[0] && a->brand[0]) bb_agent_refresh(a);
+}
 
 void bb_agent_set_transport(bb_agent *a, const bb_agent_transport *t) {
     settle_inflight(a);   /* R02 C-05: sign-out / account change settles a send in flight in its origin scope */
@@ -460,7 +509,8 @@ static void notice_from_done(bb_agent *a, const bbf_api_response *rs) {
 static bb_ag_draft *draft_for(bb_agent *a, int create) {
     int i;
     for (i = 0; i < a->ndrafts; i++)
-        if (!strcmp(a->drafts[i].ws, a->ws) && !strcmp(a->drafts[i].brand, a->brand) && !strcmp(a->drafts[i].conv_id, a->sel)) return &a->drafts[i];
+        if (!strcmp(a->drafts[i].acc, a->account) && !strcmp(a->drafts[i].ws, a->ws) && !strcmp(a->drafts[i].brand, a->brand) &&
+            !strcmp(a->drafts[i].conv_id, a->sel)) return &a->drafts[i];   /* R03: the account is part of the identity */
     if (!create) return NULL;
     if (a->ndrafts == BB_AG_DRAFTS) {   /* evict the oldest empty one, else the oldest */
         int k = 0;
@@ -472,6 +522,7 @@ static bb_ag_draft *draft_for(bb_agent *a, int create) {
     scpy(a->drafts[a->ndrafts].ws, BB_AG_ID, a->ws);
     scpy(a->drafts[a->ndrafts].brand, BB_AG_ID, a->brand);
     scpy(a->drafts[a->ndrafts].conv_id, BB_AG_ID, a->sel);
+    scpy(a->drafts[a->ndrafts].acc, BB_AG_ID, a->account);
     return &a->drafts[a->ndrafts++];
 }
 /* C-01: the pending echo of the send in flight (client_id == pend_client_id), or NULL */
@@ -591,39 +642,51 @@ int bb_agent_unsent_resolve(bb_agent *a, const char *client_id) {
  * conversation it was sent from ("" = new chat) in the current (= origin) scope, ahead of anything typed since (newer
  * edits are kept). When both no longer fit in one draft, the text is retained as "not sent" (C-04: unsent record with
  * its origin, local_pending 2, copyable) and the newer draft is untouched: nothing the user wrote is lost. */
-static void echo_restore(bb_agent *a) {
-    bb_ag_message *m = pending_echo(a);
+/* Puts t back into the draft of conversation conv (current account + scope) ahead of what is there. Returns 0 when it
+ * is in that draft or retained as a "not sent" record, -1 when it could be kept nowhere (no scope and no room, or no
+ * memory): the caller then keeps it itself. */
+static int restore_text(bb_agent *a, const char *conv, const char *client_id, const char *t) {
     bb_ag_draft *d = NULL;
-    const char *t = a->pend_text;
-    size_t tl;
-    if (!a->pend_client_id[0]) return;
-    tl = strlen(t);
+    size_t tl = strlen(t);
     if (a->ws[0] && a->brand[0]) {
         char keep[BB_AG_ID];
         scpy(keep, sizeof keep, a->sel);
-        scpy(a->sel, sizeof a->sel, a->pend_conv);
+        scpy(a->sel, sizeof a->sel, conv);
         d = draft_for(a, 1);
         scpy(a->sel, sizeof a->sel, keep);
     }
     {
         char *dr = d ? d->text : a->scratch_draft;
         size_t dl = strlen(dr);
-        if (dl && !strcmp(dr, t)) {
-            /* the same text is already back in the composer */
-        } else if (tl + (dl ? 1 + dl : 0) > BB_AG_TEXT_MAX) {
-            if (!a->ws[0] || !a->brand[0] || unsent_add(a, a->pend_conv, a->pend_client_id, t, 2) != 0) {
-                if (m) { m->local_pending = 2; m->status = BB_AGM_FAILED; }   /* no memory / no scope: keep the echo itself */
-                a->pend_client_id[0] = 0;
-                return;
-            }
-        } else {
-            if (dl) { memmove(dr + tl + 1, dr, dl + 1); dr[tl] = '\n'; memcpy(dr, t, tl); }
-            else memcpy(dr, t, tl + 1);
+        if (dl && !strcmp(dr, t)) return 0;   /* the same text is already back in the composer */
+        if (tl + (dl ? 1 + dl : 0) > BB_AG_TEXT_MAX) {
+            if (!a->ws[0] || !a->brand[0] || unsent_add(a, conv, client_id, t, 2) != 0) return -1;
+            return 0;
         }
+        if (dl) { memmove(dr + tl + 1, dr, dl + 1); dr[tl] = '\n'; memcpy(dr, t, tl); }
+        else memcpy(dr, t, tl + 1);
+    }
+    return 0;
+}
+
+static void echo_restore(bb_agent *a) {
+    bb_ag_message *m = pending_echo(a);
+    if (!a->pend_client_id[0]) return;
+    if (restore_text(a, a->pend_conv, a->pend_client_id, a->pend_text) != 0) {
+        if (m) { m->local_pending = 2; m->status = BB_AGM_FAILED; }   /* no memory / no scope: keep the echo itself */
+        a->pend_client_id[0] = 0;
+        return;
     }
     if (m) msg_remove(a, (int)(m - a->msgs));
     a->pend_client_id[0] = 0;
     unsent_sync(a);
+}
+
+void bb_agent_draft_restore(bb_agent *a, const char *text) {
+    char cid[BB_AG_ID];
+    if (!text || !text[0]) return;
+    uuid4(cid);
+    if (restore_text(a, a->sel, cid, text) == 0) unsent_sync(a);
 }
 
 /* R02 C-05: the scope (or the sign-in) changes while a send, create or edit is in flight. Called in the old scope,

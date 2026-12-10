@@ -251,7 +251,9 @@ typedef enum bb_ag_notice {
     BB_AGN_NOT_FOUND, BB_AGN_CONSENT_REQUIRED, BB_AGN_INVALID
 } bb_ag_notice;
 
-typedef struct bb_ag_draft { char conv_id[BB_AG_ID], ws[BB_AG_ID], brand[BB_AG_ID]; char text[BB_AG_TEXT_MAX + 1]; } bb_ag_draft;
+/* R03: a draft belongs to its account (bb_agent_set_account; "" = no signed-in account), workspace, brand and
+ * conversation ("" = new chat). It is visible, writable and sendable only under that same identity. */
+typedef struct bb_ag_draft { char conv_id[BB_AG_ID], ws[BB_AG_ID], brand[BB_AG_ID], acc[BB_AG_ID]; char text[BB_AG_TEXT_MAX + 1]; } bb_ag_draft;
 
 #define BB_AG_DRAFTS 16
 #define BB_AG_PENDING_RQ 32
@@ -335,7 +337,13 @@ char *bb_agent_draft(bb_agent *a);            /* writable buffer of the visible 
  * survive transcript reloads, navigation and scope switches, and leave only when the user copies or dismisses them
  * (resolve) or, for 3, when the server's messages show the same client id (reconciled). In memory for the process
  * lifetime only: never written to disk, never re-sent by the model. */
-void bb_agent_set_account(bb_agent *a, const char *account_id);   /* the signed-in account ("" none); call before set_transport */
+/* The signed-in account ("" none). R03: a change first settles the old account's work in flight under that account,
+ * drops its requests (their late answers are ignored), parks its scope-less draft, and then shows only the new
+ * account's drafts, retained records and create identities. Returning to an account restores its in-memory drafts. */
+void bb_agent_set_account(bb_agent *a, const char *account_id);
+/* R03: text the shell held for the current view (a message waiting for consent, an unsaved edit) goes back to the
+ * current view's draft ahead of what is there, or is retained as not sent when both do not fit. Never truncated. */
+void bb_agent_draft_restore(bb_agent *a, const char *text);
 int bb_agent_unsent_count(const bb_agent *a);                     /* every retained record, in every scope */
 int bb_agent_unsent_resolve(bb_agent *a, const char *client_id);  /* copied or dismissed: forgets it (BBF_E_ARG if unknown) */
 

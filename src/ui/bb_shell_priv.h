@@ -234,6 +234,8 @@ void bb_shell_agent_set_download_dir(bb_shell *sh, const char *dir);
 struct bb_agent *bb_shell_agent_model(bb_shell *sh);
 struct bb_brc *bb_shell_agent_bridge(bb_shell *sh);   /* PH04-AB-M1 R5: the bridge controller (tests read its cards) */
 void bb_shell_agent_test_dialog(bb_shell *sh, int which);   /* preview: 0 none, 1 OV-04, 2 OV-06, 3 OV-09 */
+/* R03 test hook (labelled fixture binding only): the account switch host_bind performs for the product transport */
+void bb_shell_agent_test_account(bb_shell *sh, const char *account_id);
 /* F-22 local-path guidance; returns 1 when "Try again" was pressed (the caller classifies again) */
 int bb_path_guidance(bb_shell *sh, int verdict);
 #endif

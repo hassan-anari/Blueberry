@@ -74,6 +74,19 @@ static int find_text(bb_shell *sh, const char *needle) {   /* any a11y node whos
 }
 
 /* the lowest visible text area (the composer's) */
+/* R03: focuses the main composer's text field through UIA (as a screen reader or a click would) */
+static int focus_composer(bb_shell *sh) {
+    const cui_a11y_tree *t = cui_a11y_tree_get(tk_ui(sh));
+    int i, best = -1;
+    for (i = 0; t && i < t->count; i++)
+        if ((t->nodes[i].role == CUI_A11Y_TEXTAREA || t->nodes[i].role == CUI_A11Y_EDIT) && (t->nodes[i].state & CUI_A11Y_FOCUSABLE) && t->nodes[i].rect.w > 200 &&
+            (best < 0 || t->nodes[i].rect.y > t->nodes[best].rect.y))
+            best = i;
+    if (best < 0) return 0;
+    cui_a11y_request(tk_ui(sh), t->nodes[best].id, CUI_A11Y_ACT_FOCUS);
+    tk_frames(sh, 4);
+    return cui_text_field_focused(tk_ui(sh), NULL, NULL, NULL, NULL, NULL) ? 1 : 0;
+}
 static int composer_rect(bb_shell *sh, cui_rect *out) {
     const cui_a11y_tree *t = cui_a11y_tree_get(tk_ui(sh));
     int i, best = -1;
@@ -503,6 +516,52 @@ int main(void) {
         snap(sh, "R02_C05_back-in-origin-brand-draft-restored_fa-dark_1600x1000");
         set_look(sh, &st, 0, 0, 1600, 1000);
         bb_agent_draft(m)[0] = 0;
+        tk_frames(sh, 4);
+    }
+
+    /* ---- R03: the composer's text and its undo history, a message waiting for consent and the drafts belong to the
+     * signed-in account; another account sees, undoes into and sends none of them; returning restores them */
+    {
+        char *d;
+        int k;
+        bb_shell_agent_test_account(sh, "acc-A");
+        tk_frames(sh, 4);
+        CHECK(bb_agent_new_chat(m) == BBF_OK);
+        tk_frames(sh, 4);
+        cui_input_key(tk_ui(sh), CUI_KEY_NONE, false, 0);   /* no modifier held from an earlier shortcut */
+        CHECK(focus_composer(sh));
+        cui_input_text(tk_ui(sh), "R03 A typed");
+        tk_frames(sh, 80);                       /* a separate undo step (> 1 s apart) */
+        cui_input_text(tk_ui(sh), " secret");
+        tk_frames(sh, 4);
+        CHECK(!strcmp(bb_agent_draft(m), "R03 A typed secret"));
+        bb_shell_agent_test_dialog(sh, 2);       /* OV-06: a message waiting for consent ("Use this moodboard") */
+        tk_frames(sh, 4);
+        CHECK(find_text(sh, "These files will leave this device"));
+        bb_shell_agent_test_account(sh, "acc-B");
+        tk_frames(sh, 6);
+        CHECK(bb_agent_new_chat(m) == BBF_OK);
+        tk_frames(sh, 4);
+        CHECK(bb_agent_draft(m)[0] == 0);
+        CHECK(!find_text(sh, "R03 A typed") && !find_text(sh, "Use this moodboard"));
+        CHECK(!find_text(sh, "These files will leave this device"));   /* B cannot confirm A's waiting message */
+        CHECK(focus_composer(sh));
+        for (k = 0; k < 4; k++) tk_key(sh, CUI_KEY_Z, CUI_MOD_CTRL);   /* Undo in B's composer */
+        cui_input_key(tk_ui(sh), CUI_KEY_NONE, false, 0);
+        tk_frames(sh, 4);
+        d = bb_agent_draft(m);
+        CHECK(!strstr(d, "R03 A") && !strstr(d, "secret"));
+        snap(sh, "R03_account-B-composer-after-undo_en-dark_1600x1000");
+        bb_shell_agent_test_account(sh, "acc-A");
+        tk_frames(sh, 6);
+        CHECK(bb_agent_new_chat(m) == BBF_OK);
+        tk_frames(sh, 4);
+        CHECK(!strcmp(bb_agent_draft(m), "Use this moodboard\nR03 A typed secret"));
+        snap(sh, "R03_account-A-draft-restored_en-dark_1600x1000");
+        bb_agent_draft(m)[0] = 0;
+        bb_shell_agent_test_account(sh, "");
+        tk_frames(sh, 6);
+        CHECK(bb_agent_new_chat(m) == BBF_OK);
         tk_frames(sh, 4);
     }
 

@@ -388,6 +388,22 @@ typedef void (*bb_agent_raw_cb)(void *user, uint64_t tag, const bbf_api_response
 int bb_agent_raw(bb_agent *a, int method, const char *path, const char *body, const char *idempotency_key,
                  bb_agent_raw_cb cb, void *user, uint64_t tag);
 
+/* Owner lifetime of raw requests (PH04-AB-M1-R01, QA-M1-F02). Safe in either teardown order:
+ *  - bb_agent_raw_owner: registers `user` (the client passed as bb_agent_raw's user). When the model is freed, every raw
+ *    request of `user` ends first (callback with rs == NULL) and then gone(user, a) is called once, so the client drops
+ *    its pointer to the model. At most BB_AG_RAW_OWNERS owners; registering again only updates `gone`.
+ *  - bb_agent_raw_release: the client stops observing everything it gave the model: its raw requests lose their callback
+ *    (they are NOT cancelled at the transport or the server: stopping local observation is not cancelling a remote
+ *    effect; the model keeps each request and drains and frees its response as before), the context provider is
+ *    cleared when its user is `user`, and the owner registration is removed. notify = 1 delivers rs == NULL to each
+ *    request's callback now (outcome unknown: a transport / model switch); notify = 0 delivers nothing (the client is
+ *    being destroyed and must never be called again). Returns the number of requests released. Main thread only;
+ *    after it returns no callback of this model references `user`. */
+#define BB_AG_RAW_OWNERS 4
+typedef void (*bb_agent_owner_gone_fn)(void *user, bb_agent *a);
+void bb_agent_raw_owner(bb_agent *a, void *user, bb_agent_owner_gone_fn gone);
+int bb_agent_raw_release(bb_agent *a, void *user, int notify);
+
 /* test hooks (never called by the product) */
 void bb_agent_test_inject_frame(bb_agent *a, const bbf_api_event *ev);
 

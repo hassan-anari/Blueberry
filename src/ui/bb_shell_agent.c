@@ -133,7 +133,7 @@ static bb_agent_view *V(bb_shell *sh) {
         env.navigate = ctl_navigate;
         env.surface = ctl_surface;
         sh->ag->brc = bb_brc_new(&env);
-        if (sh->ag->m && sh->ag->brc) bb_agent_set_context_fn(sh->ag->m, bb_brc_context_json, sh->ag->brc);
+        if (sh->ag->m && sh->ag->brc) bb_brc_attach(sh->ag->brc, sh->ag->m);
         sh->ag->guide = bb_guide_load_embedded(&e);   /* NULL: guidance falls back to the catalog strings */
     }
     return sh->ag;

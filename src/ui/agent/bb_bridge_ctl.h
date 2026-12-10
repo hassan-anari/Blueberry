@@ -79,7 +79,14 @@ typedef struct bb_brc_card {
 } bb_brc_card;
 
 bb_brc *bb_brc_new(const bb_brc_env *env);
+/* Safe whatever is freed first (PH04-AB-M1-R01, QA-M1-F02): the controller's in-flight requests stay owned by the model
+ * (responses drained and freed there, nothing cancelled on the server) but never call back into a freed controller;
+ * the context provider bound by bb_brc_attach is cleared. Unreported ledger rows stay durable for the next controller. */
 void bb_brc_free(bb_brc *c);
+/* binds the controller to the model: owner registration (bb_agent_raw_owner) + the SendMessage.context provider
+ * (bb_agent_set_context_fn(m, bb_brc_context_json, c)). Use this rather than setting the provider directly, so
+ * bb_brc_free can clear it. Requests on another model observed before are ended as "outcome unknown". */
+void bb_brc_attach(bb_brc *c, bb_agent *m);
 
 /* drives everything (main thread, every frame, whatever route is shown): identity / workspace changes and recovery,
  * new local_action blocks of the model, acks, outcome reports, expiry. Returns 1 when a card changed. m may be NULL

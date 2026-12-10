@@ -24,6 +24,12 @@ target_link_libraries(test_bridge_ctl PRIVATE bb_agent bb_storage bbf_core)
 target_compile_definitions(test_bridge_ctl PRIVATE BB_TEST_WORK_DIR="${CMAKE_BINARY_DIR}/test-work/bridge_ctl")
 set_tests_properties(test_bridge_ctl PROPERTIES TIMEOUT 120)
 
+# PH04-AB-M1-R01 (QA-M1-F02): controller / model lifetime in every teardown order (shares test_bridge_ctl.c)
+bb_add_test(test_bridge_lifetime ui test_bridge_lifetime.c)
+target_link_libraries(test_bridge_lifetime PRIVATE bb_agent bb_storage bbf_core)
+target_compile_definitions(test_bridge_lifetime PRIVATE BB_TEST_WORK_DIR="${CMAKE_BINARY_DIR}/test-work/bridge_lifetime")
+set_tests_properties(test_bridge_lifetime PROPERTIES TIMEOUT 120)
+
 # native (headless CUI shell): behaviour + visual evidence (EN/FA x Dark/Light x 1600x1000 / 1280x720)
 if(BB_UI_NATIVE)
   set(BB_UI_EVIDENCE_AGENT ${CMAKE_BINARY_DIR}/ui-evidence)

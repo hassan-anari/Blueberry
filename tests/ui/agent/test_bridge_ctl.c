@@ -10,6 +10,9 @@
  * (arrived / not arrived); contradicting server record (409) never overwritten; transport dropped (sign-out) while a
  * report is in flight; restart reconciliation (DISPATCHING -> effect_unknown, PENDING -> cancelled, never re-executed);
  * account switch (no report sent under another account); workspace closed. Storage parts SKIP in the stubs build. */
+#ifndef BB_CTL_LIFETIME
+#define BB_CTL_LIFETIME 0
+#endif
 #include "bb_bridge_ctl.h"
 #include "bb_agent.h"
 #include "bbf/bbf_platform.h"
@@ -52,7 +55,8 @@ static int t_submit(void *ctx, const bbf_api_request *r, uint64_t *id, bbf_error
     *id = q->id;
     return BBF_OK;
 }
-static int t_cancel(void *ctx, uint64_t id) { (void)ctx; (void)id; return BBF_OK; }
+static int g_cancels = 0;   /* transport-level cancels (QA-M1-F02: releasing a request must never cancel it) */
+static int t_cancel(void *ctx, uint64_t id) { (void)ctx; (void)id; g_cancels++; return BBF_OK; }
 static int t_poll(void *ctx, bbf_api_event *out, int cap) {
     tport *t = (tport *)ctx;
     int n = t->nev < cap ? t->nev : cap, i;
@@ -461,12 +465,152 @@ static void test_lifecycle(void) {
     (void)cfg;
 }
 
+#if BB_CTL_LIFETIME
+/* PH04-AB-M1-R01 (QA-M1-F02): controller / model lifetime in every teardown order. Built as its own test
+ * (test_bridge_lifetime.c includes this file with BB_CTL_LIFETIME=1) so test_bridge_ctl and the QA probes that include
+ * it (qa_ctl_teardown_asis / _defer) keep their own behaviour. Run under freed-memory poisoning
+ * (MALLOC_PERTURB_ on Linux, page heap / debug CRT on Windows) by CI; a callback into a freed controller crashes there.
+ *  A controller freed while its ack is in flight: the request stays owned by the model (not cancelled), its response
+ *    is drained without a callback, the row stays unacknowledged and a recreated controller acknowledges it again
+ *    with the same idempotency key;
+ *  B model freed while an outcome is in flight: the controller is told (outcome unknown) and forgets the model; the
+ *    controller is freed afterwards safely; a new model + controller re-send the owed outcome (same key);
+ *  C the controller moves to another model while a request is in flight on the first: that request ends for it as
+ *    "outcome unknown" and is read back on the new model before any resend; freeing the old model afterwards never
+ *    reaches the controller. */
+static void test_teardown(void) {
+    envc x;
+    tport t, t2;
+    bb_agent_transport tr, tr2;
+    bb_agent *m, *m2;
+    bb_brc *c;
+    bb_brc_card cd;
+    bb_ag_block b;
+    bbf_store_config cfg;
+    bbf_error e;
+    bb_br_store ls;
+    bb_br_record rec;
+    char root[700], du[800], db[800], dt[800], cat[65], js[2][4096], id[2][37], key[120];
+    int rc, n0, cancels0;
+    treq *q;
+    memset(&x, 0, sizeof x);
+    memset(&t, 0, sizeof t);
+    memset(&t2, 0, sizeof t2);
+    snprintf(root, sizeof root, "%s/ctl-td-%lld", BB_TEST_WORK_DIR, (long long)bbf_unix_ms());
+    bbf_mkdirs(root);
+    rc = env_ws(&x, root, &cfg, du, db, dt);
+    if (rc == BBF_E_NOT_IMPLEMENTED) { printf("SKIP controller teardown parts: stub storage in this configuration\n"); return; }
+    CHECK(rc == BBF_OK);
+    if (rc != BBF_OK) return;
+    bb_br_store_workspace(&ls, x.st);
+    x.signed_in = 1;
+    snprintf(x.acc, 37, ACC); snprintf(x.dev, 37, DEV);
+    id_n(id[0], 101); id_n(id[1], 102);
+    memset(&tr, 0, sizeof tr);
+    tr.ctx = &t; tr.submit = t_submit; tr.cancel = t_cancel; tr.poll = t_poll;
+    tr2 = tr; tr2.ctx = &t2;
+    m = bb_agent_new();
+    bb_agent_set_transport(m, &tr);
+
+    /* A: controller freed first, ack in flight */
+    c = ctl_new(&x);
+    bb_brc_attach(c, m);
+    snprintf(cat, sizeof cat, "%s", bb_brc_catalogue(c)->digest);
+    CHECK(make_request(js[0], sizeof js[0], id[0], x.ws, x.brand, ACC, DEV, "HOME-01", FUTURE, cat));
+    block_of(&b, id[0], js[0]);
+    tick(c, m, &x);
+    bb_brc_take_block(c, &b);
+    tick(c, m, &x);
+    q = pending(&t, id[0]);
+    CHECK(q && strstr(q->path, "/ack"));
+    snprintf(key, sizeof key, "%s", q ? q->key : "");
+    n0 = bb_agent_inflight(m);
+    cancels0 = g_cancels;
+    bb_brc_free(c);
+    c = NULL;
+    CHECK(bb_agent_inflight(m) == n0 && g_cancels == cancels0);   /* still owned by the model, never cancelled */
+    if (q) answer(&t, q, BBF_OK, 200, "acknowledged");
+    x.mono += 100.0;
+    bb_agent_tick(m, x.mono);                                       /* drained and freed by the model; no callback */
+    CHECK(bb_agent_inflight(m) == n0 - 1);
+    CHECK(bb_br_ledger_get(&ls, id[0], &rec) == BBF_OK && rec.state == BB_BRL_RECEIVED && !rec.ack_reported);
+    c = ctl_new(&x);                                                /* recreated: the owed ack is sent again */
+    bb_brc_attach(c, m);
+    tick(c, m, &x);
+    q = pending(&t, id[0]);
+    CHECK(q && strstr(q->path, "/ack") && !strcmp(q->key, key));
+    if (q) answer(&t, q, BBF_OK, 200, "acknowledged");
+    tick(c, m, &x);
+    CHECK(bb_br_ledger_get(&ls, id[0], &rec) == BBF_OK && rec.ack_reported);
+
+    /* B: model freed first, outcome in flight */
+    bb_brc_take_block(c, &b);
+    CHECK(bb_brc_confirm(c, m, id[0], &e) == BBF_OK && x.navigations == 1);
+    q = pending(&t, id[0]);
+    CHECK(q && strstr(q->path, "/outcome"));
+    snprintf(key, sizeof key, "%s", q ? q->key : "");
+    bb_agent_free(m);                                               /* callback (outcome unknown), then model_gone */
+    m = NULL;
+    CHECK(bb_brc_card_get(c, id[0], &cd) == BBF_OK && cd.ui == BB_BRC_SUCCEEDED && !cd.reported && cd.reporting);
+    bb_brc_free(c);                                                 /* must not touch the freed model */
+    c = NULL;
+    memset(&t, 0, sizeof t);
+    m = bb_agent_new();
+    bb_agent_set_transport(m, &tr);
+    c = ctl_new(&x);
+    bb_brc_attach(c, m);
+    tick(c, m, &x);
+    q = pending(&t, id[0]);
+    CHECK(q && strstr(q->path, "/outcome") && !strcmp(q->key, key)); /* same idempotency key: one effect server-side */
+    if (q) answer(&t, q, BBF_OK, 200, "succeeded");
+    tick(c, m, &x);
+    CHECK(bb_br_ledger_get(&ls, id[0], &rec) == BBF_OK && rec.reported && x.navigations == 1);
+
+    /* C: the controller moves to another model while a request is in flight on the first */
+    CHECK(make_request(js[1], sizeof js[1], id[1], x.ws, x.brand, ACC, DEV, "SET-01", FUTURE, cat));
+    block_of(&b, id[1], js[1]);
+    bb_brc_take_block(c, &b);
+    tick(c, m, &x);
+    q = pending(&t, id[1]);
+    if (q) answer(&t, q, BBF_OK, 200, "acknowledged");
+    tick(c, m, &x);
+    CHECK(bb_brc_confirm(c, m, id[1], &e) == BBF_OK && x.navigations == 2);
+    CHECK(pending(&t, id[1]) && strstr(pending(&t, id[1])->path, "/outcome"));
+    m2 = bb_agent_new();
+    bb_agent_set_transport(m2, &tr2);
+    tick(c, m2, &x);                                                /* switch: m's request -> outcome unknown */
+    tick(c, m2, &x);
+    q = pending(&t2, id[1]);
+    CHECK(q && q->method == BBF_API_GET && !strstr(q->path, "/outcome"));   /* read back before any resend */
+    if (q) answer(&t2, q, BBF_OK, 200, "succeeded");              /* it did arrive */
+    tick(c, m2, &x);
+    CHECK(bb_br_ledger_get(&ls, id[1], &rec) == BBF_OK && rec.reported);
+    q = pending(&t, id[1]);
+    if (q) answer(&t, q, BBF_OK, 200, "succeeded");               /* late answer on the old model: no callback */
+    x.mono += 100.0;
+    bb_agent_tick(m, x.mono);
+    bb_agent_free(m);                                               /* the controller is no longer its owner */
+    bb_brc_free(c);
+    bb_agent_free(m2);
+    CHECK(x.navigations == 2);
+    bbf_store_close(x.st);
+    (void)cfg;
+}
+#endif
+
 int main(void) {
     bbf_error e;
     bbf_platform_init(&e);
     bbf_mkdirs(BB_TEST_WORK_DIR);
+#if BB_CTL_LIFETIME
+    (void)test_context;
+    (void)test_lifecycle;
+    test_teardown();
+    printf("test_bridge_lifetime: %d checks, %d failed\n", checks, fails);
+#else
     test_context();
     test_lifecycle();
     printf("test_bridge_ctl: %d checks, %d failed\n", checks, fails);
+#endif
     return fails ? 1 : 0;
 }

@@ -33,6 +33,10 @@ struct bb_brc {
     char advertised[65];
     brc_entry e[BRC_MAX];
     bb_brc_stats stats;
+    /* PH04-AB-M1-R01 (QA-M1-F02): the model whose raw requests / context provider reference this controller. Set when
+     * the controller first uses a model, cleared by the model itself when it is freed (model_gone), released by
+     * bb_brc_free / a switch to another model. Never dangling in either teardown order. */
+    bb_agent *m;
 };
 
 /* ------------------------------------------------------------------ helpers */
@@ -90,6 +94,20 @@ static void local_ctx(bb_brc *c, bb_br_local_ctx *x) {
     x->route_available = navigation_route_ok;
 }
 
+/* ------------------------------------------------------------------ model ownership (QA-M1-F02) */
+static void model_gone(void *u, bb_agent *a) {
+    bb_brc *c = (bb_brc *)u;
+    if (c->m == a) c->m = NULL;
+}
+/* the controller now works with m; a request still observed on a previous model (still alive: a freed model has
+ * already told us) ends for us as "outcome unknown" (read back before any resend), never cancelled remotely */
+static void attach(bb_brc *c, bb_agent *m) {
+    if (!m || c->m == m) return;
+    if (c->m) bb_agent_raw_release(c->m, c, 1);
+    c->m = m;
+    bb_agent_raw_owner(m, c, model_gone);
+}
+
 /* ------------------------------------------------------------------ lifecycle */
 bb_brc *bb_brc_new(const bb_brc_env *env) {
     bb_brc *c = (bb_brc *)calloc(1, sizeof *c);
@@ -102,12 +120,23 @@ bb_brc *bb_brc_new(const bb_brc_env *env) {
 void bb_brc_free(bb_brc *c) {
     int i;
     if (!c) return;
+    /* no callback of the model may reach this memory again: release (no notification) every raw request we still
+     * observe and the context provider bound to us. The requests themselves stay with the model, which drains and
+     * frees their responses; nothing is cancelled on the server (an outcome may still arrive there; the ledger row
+     * stays unreported and is read back / re-sent by the next controller). */
+    if (c->m) { bb_agent_raw_release(c->m, c, 0); c->m = NULL; }
     for (i = 0; i < BRC_MAX; i++) entry_clear(&c->e[i]);
     free(c);
 }
 
 const bb_brc_stats *bb_brc_stats_get(const bb_brc *c) { return &c->stats; }
 const bb_br_catalogue *bb_brc_catalogue(bb_brc *c) { build_catalogue(c); return &c->cat; }
+
+void bb_brc_attach(bb_brc *c, bb_agent *m) {
+    if (!c || !m) return;
+    attach(c, m);
+    bb_agent_set_context_fn(m, bb_brc_context_json, c);
+}
 
 int bb_brc_context_json(void *ctl, char *out, size_t cap) {
     bb_brc *c = (bb_brc *)ctl;
@@ -261,6 +290,7 @@ static void send_due(bb_brc *c, bb_agent *m) {
     int i;
     double now = mono(c);
     if (!c->bound || !m || !bb_agent_transport_get(m)) return;
+    attach(c, m);
     for (i = 0; i < BRC_MAX; i++) {
         brc_entry *x = &c->e[i];
         bb_br_record rec;

@@ -701,7 +701,7 @@ int main(void) {
         bb_agent_set_transport(x->m, x->h->transport);
         bb_agent_set_scope(x->m, g_ctx->scope.workspace_id, g_ctx->scope.brand_id);
         x->c = r7_ctl(x);
-        bb_agent_set_context_fn(x->m, bb_brc_context_json, x->c);
+        bb_brc_attach(x->c, x->m);
         until = bbf_now() + 30;
         while (bb_agent_avail(x->m) != BB_AGA_READY && bbf_now() < until) { r7_frame(x, 1); bbf_sleep_ms(20); }
         printf("  agent availability: %d\n", (int)bb_agent_avail(x->m));
@@ -758,8 +758,13 @@ int main(void) {
             bb_br_store_workspace(&ls, g_ctx->workspace);
             CHECK(bb_br_ledger_set(&ls, id, BB_BRL_PENDING, "", &e) == BBF_OK);       /* confirmed ...            */
             CHECK(bb_br_ledger_set(&ls, id, BB_BRL_DISPATCHING, "", &e) == BBF_OK);   /* ... process died at B1   */
+            /* simulated restart of the controller only (ledger rows written directly above; the model and its
+             * transport stay alive). Real child-process interruption at B0..B5 is test_bridge's job (QA-M1-F11).
+             * QA-M1-F02: freeing the controller with the model alive is safe (its requests are released, never
+             * called back); the recreated controller is attached again (owner + context provider). */
             bb_brc_free(x->c);
             x->c = c2 = r7_ctl(x);                                                     /* restart */
+            bb_brc_attach(x->c, x->m);
             CHECK(r7_until(x, id, BB_BRC_EFFECT_UNKNOWN, 0, 1, 30, &cd));
             CHECK(bb_br_ledger_get(&ls, id, &rec) == BBF_OK && rec.state == BB_BRL_EFFECT_UNKNOWN && rec.reported);
             CHECK(r7_server(x, id, st, NULL, 0) && !strcmp(st, "effect_unknown") && x->navigations == 1);
@@ -807,7 +812,7 @@ int main(void) {
         bb_agent_set_transport(x->m, x->h->transport);
         bb_agent_set_scope(x->m, g_ctx->scope.workspace_id, g_ctx->scope.brand_id);
         x->c = r7_ctl(x);
-        bb_agent_set_context_fn(x->m, bb_brc_context_json, x->c);
+        bb_brc_attach(x->c, x->m);
         until = bbf_now() + 30;
         while (bb_agent_avail(x->m) != BB_AGA_READY && bbf_now() < until) { r7_frame(x, 1); bbf_sleep_ms(20); }
         CHECK(bb_agent_avail(x->m) == BB_AGA_READY);

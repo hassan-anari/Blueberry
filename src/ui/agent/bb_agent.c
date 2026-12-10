@@ -117,6 +117,9 @@ struct bb_agent {
     /* PH04-AB-M1 R5.1: SendMessage.context provider (surface, capability snapshot, originating device) */
     int (*ctx_fn)(void *user, char *out, size_t cap);
     void *ctx_user;
+    /* PH04-AB-M1-R01 (QA-M1-F02): main-thread clients whose raw requests / context provider reference them; each is
+     * told once when the model goes away (after its raw requests ended), so it never keeps a dangling model pointer */
+    struct { void *user; bb_agent_owner_gone_fn gone; } owners[BB_AG_RAW_OWNERS];
 };
 
 /* ------------------------------------------------------------------ helpers */
@@ -283,8 +286,16 @@ static void drop_requests_ex(bb_agent *a, int all) {
 static void drop_requests(bb_agent *a) { drop_requests_ex(a, 0); }
 
 void bb_agent_free(bb_agent *a) {
+    int i;
     if (!a) return;
-    drop_requests_ex(a, 1);
+    drop_requests_ex(a, 1);   /* every owner's raw request ends first (callback, rs == NULL: outcome unknown) */
+    for (i = 0; i < BB_AG_RAW_OWNERS; i++) {   /* then each owner forgets this model (it may be freed after us) */
+        bb_agent_owner_gone_fn gone = a->owners[i].gone;
+        void *u = a->owners[i].user;
+        a->owners[i].user = NULL;
+        a->owners[i].gone = NULL;
+        if (gone) gone(u, a);
+    }
     msgs_clear(a);
     bb_ag_proposal_free(&a->prop);
     free(a);
@@ -1747,6 +1758,40 @@ int bb_agent_raw(bb_agent *a, int method, const char *path, const char *body, co
     for (i = 0; i < BB_AG_PENDING_RQ; i++)
         if (a->rqs[i].kind == RQ_RAW && a->rqs[i].id == id) { a->rqs[i].cb = cb; a->rqs[i].cbu = user; a->rqs[i].tag = tag; break; }
     return BBF_OK;
+}
+
+void bb_agent_raw_owner(bb_agent *a, void *user, bb_agent_owner_gone_fn gone) {
+    int i, slot = -1;
+    if (!a || !user) return;
+    for (i = 0; i < BB_AG_RAW_OWNERS; i++) {
+        if (a->owners[i].user == user) { a->owners[i].gone = gone; return; }
+        if (!a->owners[i].user && slot < 0) slot = i;
+    }
+    if (slot >= 0) { a->owners[slot].user = user; a->owners[slot].gone = gone; }
+}
+
+int bb_agent_raw_release(bb_agent *a, void *user, int notify) {
+    int i, n = 0;
+    if (!a || !user) return 0;
+    for (i = 0; i < BB_AG_RAW_OWNERS; i++)
+        if (a->owners[i].user == user) { a->owners[i].user = NULL; a->owners[i].gone = NULL; }
+    if (a->ctx_user == user) { a->ctx_fn = NULL; a->ctx_user = NULL; }
+    for (i = 0; i < BB_AG_PENDING_RQ; i++) {
+        rq *q = &a->rqs[i];
+        bb_agent_raw_cb cb;
+        uint64_t tag;
+        if (q->kind != RQ_RAW || q->cbu != user) continue;
+        /* local observation stops; the request itself stays owned by the model (its transport id is still known, so
+         * its response is drained and freed here as before) and is NOT cancelled: an ack / outcome already sent may
+         * still take effect on the server, which is why the owner treats it as uncertain */
+        cb = q->cb;
+        tag = q->tag;
+        q->cb = NULL;
+        q->cbu = NULL;
+        n++;
+        if (notify && cb) cb(user, tag, NULL);
+    }
+    return n;
 }
 
 int bb_agent_inflight(const bb_agent *a) {

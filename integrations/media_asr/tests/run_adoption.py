@@ -281,7 +281,8 @@ rec("C04", "concurrent readers: A cancelled per reader, B unaffected (PCM byte-i
     jb.get("compare", {}).get("mismatches") == 0 and jb.get("adapter", {}).get("delivered") == N_SP and idle_ok(r),
     f"A {eng(ja)} (gate {ja.get('cancel', {}).get('per_reader_rc')}), B {eng(jb)} delivered {jb.get('adapter', {}).get('delivered')} "
     f"mismatches {jb.get('compare', {}).get('mismatches')}")
-r = run("c05_processwide", file=fx("sp_long.mkv"), file_b=fx("sp_long_aac.mp4"), media_cancel_all_after_frames=5 * SR)
+r = run("c05_processwide", file=fx("sp_long_aac.mp4"), file_b=fx("sp_long_aac.mp4"), pull=48000, engine_pull=48000,
+        media_cancel_all_after_frames=5 * SR)
 ja, jb = job(r), job(r, "job_b")
 rec("C05", "process-wide stop (host unload request: job cancel + cancel_all) cancels every reader; never used for one job",
     cyc(r).get("media_cancel_all_called") == 1 and final_rc(ja) == CANCELLED and final_rc(jb) == CANCELLED and idle_ok(r),

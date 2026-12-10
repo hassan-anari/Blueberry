@@ -172,6 +172,37 @@ char *bb_entity_revision_get_json(bbf_store *s, const bbf_scope *sc, const char 
     return out;
 }
 
+char *bb_entity_history_ex_json(bbf_store *s, const bbf_scope *sc, const char *kind, const char *id, bbf_error *err) {
+    bb_stg_head h;
+    char *out;
+    if (!s) { bbf_err(err, BBF_E_ARG, "storage", "NULL handle"); return NULL; }
+    if (bb_stg_check_scope(s, sc, err)) return NULL;
+    if (s->schema < BB_STG_SCHEMA_SYNC) { bbf_err(err, BBF_E_STATE, "storage", "entities require schema 5"); return NULL; }
+    if (!bb_stg_kind_valid(kind) || !bb_stg_valid_id(id)) { bbf_err(err, BBF_E_ARG, "storage", "invalid entity reference"); return NULL; }
+    bb_stg_head_load(s, kind, id, &h);
+    if (bb_stg_head_scope(&h, kind, sc, err)) { bb_stg_head_free(&h); return NULL; }
+    bb_stg_head_free(&h);
+    out = bb_stg_query_json(s->db,
+        s->schema >= BB_STG_SCHEMA_PROVENANCE
+        ? "SELECT COALESCE(json_group_array(json_object('rev',r.rev,'sha256',r.sha256,'parent_rev',r.parent_rev,'parent_sha256',r.parent_sha256,"
+          "'op',r.op,'deleted',json(CASE r.deleted WHEN 1 THEN 'true' ELSE 'false' END),'payload_purged',json(CASE r.payload_purged WHEN 1 THEN 'true' ELSE 'false' END),"
+          "'origin',r.origin,'op_id',r.op_id,'changed_fields',json(r.changed_fields),'created_at',bb_utc(r.created_ms),'on_head',"
+          "json(CASE WHEN r.rev=h.rev AND r.sha256=h.sha256 THEN 'true' ELSE 'false' END),"
+          "'payload',CASE WHEN r.deleted=1 THEN 'tombstone' WHEN r.payload_purged=1 THEN 'purged' ELSE 'present' END,"
+          "'provenance',json((SELECT json_object('action',p.action,'source_rev',p.source_rev,'source_sha256',p.source_sha256,'base_rev',p.base_rev,"
+          "'base_sha256',p.base_sha256) FROM entity_revision_provenance p WHERE p.kind=r.kind AND p.id=r.id AND p.rev=r.rev AND p.sha256=r.sha256)))),'[]')"
+          " FROM (SELECT * FROM entity_revision WHERE kind=?1 AND id=?2 ORDER BY rev, created_ms, sha256) r JOIN entity_head h ON h.kind=r.kind AND h.id=r.id"
+        : "SELECT COALESCE(json_group_array(json_object('rev',r.rev,'sha256',r.sha256,'parent_rev',r.parent_rev,'parent_sha256',r.parent_sha256,"
+          "'op',r.op,'deleted',json(CASE r.deleted WHEN 1 THEN 'true' ELSE 'false' END),'payload_purged',json(CASE r.payload_purged WHEN 1 THEN 'true' ELSE 'false' END),"
+          "'origin',r.origin,'op_id',r.op_id,'changed_fields',json(r.changed_fields),'created_at',bb_utc(r.created_ms),'on_head',"
+          "json(CASE WHEN r.rev=h.rev AND r.sha256=h.sha256 THEN 'true' ELSE 'false' END),"
+          "'payload',CASE WHEN r.deleted=1 THEN 'tombstone' WHEN r.payload_purged=1 THEN 'purged' ELSE 'present' END,'provenance',NULL)),'[]')"
+          " FROM (SELECT * FROM entity_revision WHERE kind=?1 AND id=?2 ORDER BY rev, created_ms, sha256) r JOIN entity_head h ON h.kind=r.kind AND h.id=r.id",
+        "ss", kind, id);
+    if (!out) bbf_err(err, BBF_E_DB, "storage", "history read failed");
+    return out;
+}
+
 int bb_entity_head_check(bbf_store *s, const bbf_scope *sc, const char *kind, const char *id, int64_t rev, const char *sha256,
                          bb_rev_ref *out_head, bbf_error *err) {
     bb_stg_head h;

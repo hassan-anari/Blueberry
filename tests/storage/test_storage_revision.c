@@ -220,6 +220,9 @@ static void test_read(stg_env *v) {
               && json_member_str(j, "sha256", r1.sha256));
         printf("EVIDENCE RD-06 %s\n", j ? j : "(null)");
         bbf_free(j);
+        j = bb_entity_history_ex_json(s, &s1, "content_item", cid, &e);
+        CHECK(j && stg_contains(j, "\"payload\":\"purged\"") && stg_contains(j, "\"payload\":\"tombstone\""));
+        bbf_free(j);
         /* restore onto a tombstone: refused, nothing written */
         {
             long long before = counts(s);
@@ -364,6 +367,14 @@ static void test_restore(stg_env *v) {
     CHECK(j && stg_contains(j, "\"action\":\"restore\"") && stg_contains(j, r1.sha256) && json_member_str(j, "origin", "local"));
     printf("EVIDENCE RS-03 %s\n", j ? j : "(null)");
     bbf_free(j);
+    /* R-02 history_ex: payload state per row and provenance of the restored row; bb_entity_history_json unchanged */
+    j = bb_entity_history_ex_json(s, &s1, "content_item", cid, &e);
+    CHECK(j && stg_contains(j, "\"payload\":\"present\"") && stg_contains(j, "\"action\":\"restore\"") && stg_contains(j, "\"source_rev\":1"));
+    bbf_free(j);
+    j = bb_entity_history_json(s, &s1, "content_item", cid, &e);
+    CHECK(j && !stg_contains(j, "\"payload\"") && !stg_contains(j, "provenance"));   /* 1.5.0 shape untouched */
+    bbf_free(j);
+    CHECK(bb_entity_history_ex_json(s, &s2, "content_item", cid, &e) == NULL && e.code == BBF_E_FORBIDDEN);
     /* RS-04 approvals untouched; no rebinding (the approval stays bound to r1) */
     CHECK(stg_sql_int(s, "SELECT count(*) FROM approval") == 1);
     {

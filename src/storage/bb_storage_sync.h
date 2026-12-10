@@ -217,6 +217,11 @@ int bb_entity_revision_state(bbf_store *s, const bbf_scope *sc, const char *kind
  * errors (state tells, data null). */
 char *bb_entity_revision_get_json(bbf_store *s, const bbf_scope *sc, const char *kind, const char *id, int64_t rev,
                                   const char *sha256, bbf_error *err);
+/* R-02 (additive, without changing bb_entity_history_json of contract 1.5.0): the history rows of bb_entity_history_json
+ * plus "payload":"present"|"purged"|"tombstone" and "provenance":{"action","source_rev"|null,"source_sha256"|null,
+ * "base_rev","base_sha256"}|null (schema >= 9; null below). Lets a UI disable Compare/Restore on purged/tombstone rows
+ * without a read. A digest mismatch is detected only by the exact read (state "mismatched"). */
+char *bb_entity_history_ex_json(bbf_store *s, const bbf_scope *sc, const char *kind, const char *id, bbf_error *err);
 /* compare primitive: BBF_OK when the live head is exactly (rev, sha256); BBF_E_CONFLICT ("stale_base") when the head
  * is another revision; BBF_E_STATE ("deleted") when the head is a tombstone. out_head (may be NULL) receives the head
  * ref whenever the entity is in scope, else is cleared. */

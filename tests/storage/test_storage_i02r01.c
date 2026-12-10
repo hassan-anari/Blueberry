@@ -6,7 +6,7 @@
  *  R1-*  B-1 conflict resolution: a third stage no side chose and a move the server would refuse are refused with the
  *        head, outbox, conflict row, conflicting op and cached remote revision unchanged (atomic rollback of the adopt);
  *        a local side's stage reachable by a client edge, the remote stage, take_remote and merged stay valid
- *  R2-*  B-2 authority: reserved namespace refused by the public bbf_ws_setting_set (app settings unaffected); link =
+ *  R2-*  B-2 authority: reserved namespace refused by the public bbf_ws_setting_set (reads and app settings unaffected); link =
  *        unknown until /me; reclaim needs the unlink binding (workspace, account, device) and consent, a forged record
  *        is never honoured; future-dated set refused and a future-dated record fails closed; clock rollback fails
  *        closed until a live confirmation; a restored backup never revives an earlier authority
@@ -288,6 +288,11 @@ static void test_authority(stg_env *v) {
     CHECK(bbf_ws_setting_set(s, "app.default_brand", b1, &e) == BBF_OK);   /* Phase 02 app settings: behaviour unchanged (G-02 O-1) */
     CHECK(bbf_ws_setting_set(s, "Authority/v1", "x", &e) == BBF_OK);       /* a different key: never read as authority */
     CHECK(auth_has(s, "\"role\":\"viewer\""));
+    {   /* R2-02b reads stay public and unchanged: the reserved record is readable, only writes are reserved */
+        char *g = bbf_ws_setting_get(s, "authority/v1", NULL);
+        CHECK(g && stg_contains(g, "\"role\":\"viewer\"") && stg_contains(g, ACC));
+        bbf_free(g);
+    }
 
     /* R2-03 future-dated: refused when set; a future-dated record (written outside storage) fails closed */
     CHECK(bb_store_set_authority(s, "owner", 0, ACC, bbf_unix_ms() + 3600000, &e) == BBF_E_ARG && stg_contains(e.message, "future_dated"));

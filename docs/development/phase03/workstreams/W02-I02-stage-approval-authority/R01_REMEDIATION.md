@@ -81,7 +81,7 @@ environment, real-PostgreSQL evidence is CI `server-ci`):
 
 | Run | Result |
 |---|---|
-| `test_storage_i02r01` | PASS 106/0 (RV-02 4732 rows 0 mismatches; R1/R2/R3 QP-01..QP-03 regressions) |
+| `test_storage_i02r01` | PASS 107/0 (RV-02 4732 rows 0 mismatches; R1/R2/R3 QP-01..QP-03 regressions) |
 | `test_storage_stage` | PASS 178/0 (PV-02 1690 rows 0 mismatches) |
 | storage suites m0006/m0007/m0008, revision, sync, contract, qa_w02_r01r02, qa_int02 copy | PASS |
 | full ctest (127 registered) | 125 PASS, `qa_ui` skipped (needs a display), `test_file` FAIL (known sandbox-only, I01/I02 HANDOFF; passes on Windows) |

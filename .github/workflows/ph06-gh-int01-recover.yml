@@ -1,0 +1,58 @@
+# PH06-GH-INT01 DUR-5 recovery drill (CI-only harness branch, never merged). Proves the DUR-1 bundle is a verified
+# recovery source WITHOUT the original run-id artifacts: download bundle 16438076294 by id, verify its digest, verify every
+# inner artifact zip digest, and verify the issued packages it contains against pins.json (issued) of the promoted baseline.
+name: ph06-gh-int01-recover
+on:
+  push:
+    branches: [ci/ph06-gh-int01-harness]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  recover-from-bundle:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+        with:
+          ref: ac7f57bfc85978a27d2343b7bb54ac5f97ef0c0c
+          path: base
+      - name: Recover and verify
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir rec && cd rec
+          curl -sSfL -H "Authorization: Bearer $GH_TOKEN" -o bundle.zip "https://api.github.com/repos/${{ github.repository }}/actions/artifacts/16438076294/zip"
+          echo "52f2240c8e0e91ef73217879727f37a490ca9aebff75f28bf22d8acbf09eb46e  bundle.zip" | sha256sum -c
+          mkdir b && cd b && unzip -q ../bundle.zip && cat README.txt
+          sha256sum -c SHA256SUMS.txt
+          python3 - <<'PY'
+          import hashlib, io, json, zipfile, glob, sys
+          exp = {l.split()[0]: l.split()[1] for l in open("EXPECTED.txt") if l.strip()}
+          for i, d in exp.items():
+              f = glob.glob(f"{i}_*.zip"); assert len(f) == 1, i
+              assert hashlib.sha256(open(f[0], "rb").read()).hexdigest() == d, i
+          print(f"inner artifacts verified: {len(exp)}/12")
+          assert len(exp) == 12
+          pins = {p["id"]: p for p in json.load(open("../../base/integrations/media_asr/tests/pins.json"))["issued"]["packages"]}
+          h = lambda b: hashlib.sha256(b).hexdigest()
+          ok = 0
+          def check(zname, prefix, pid, ver):
+              global ok
+              z = zipfile.ZipFile(glob.glob(zname)[0]); p = pins[pid]
+              m = z.read(f"{prefix}{pid}-{ver}.manifest.json"); s = z.read(f"{prefix}{pid}-{ver}.manifest.json.sig"); a = z.read(f"{prefix}{pid}-{ver}.zip")
+              assert (h(m), h(s), h(a)) == (p["manifest_sha256"], p["sig_sha256"], p["archive_sha256"]), pid
+              if "entry" in p:
+                  inner = zipfile.ZipFile(io.BytesIO(a)); e = [n for n in inner.namelist() if n.endswith(p["entry"])]
+                  assert e and h(inner.read(e[0])) == p["entry_sha256"], pid + " entry"
+              ok += 1; print("RECOVERED", pid, ver, "manifest", h(m), "archive", h(a))
+          check("16423014801_*.zip", "packages/runtime.ffmpeg-min/", "runtime.ffmpeg-min", "8.1.4-bb.4")
+          check("16423014801_*.zip", "packages/module.media/", "module.media", "1.1.1")
+          check("16425675775_*.zip", "module.asr/", "module.asr", "1.1.0")
+          check("16431669912_*.zip", "packages/runtime.ffmpeg-min/", "runtime.ffmpeg-min", "8.1.4-bb.4")
+          check("16431669912_*.zip", "packages/module.media/", "module.media", "1.1.1")
+          check("16433029875_*.zip", "module.asr/", "module.asr", "1.1.0")
+          for f in ("16297403212_*.zip", "16311140382_*.zip"):
+              z = zipfile.ZipFile(glob.glob(f)[0]); print("dependency present", f, len(z.namelist()), "entries")
+          print(f"RECOVERY DRILL PASS: bundle digest, 12/12 inner digests, {ok}/6 issued package identities (incl. bb_media.dll / bb_asr.dll entries)")
+          PY

@@ -2,6 +2,7 @@
 #ifndef BB_SHELL_PRIV_H
 #define BB_SHELL_PRIV_H
 #include "bb_shell.h"
+#include "bb_present.h"
 #include "bb_icon_glyphs.h"
 #include "bb_icon_dir.h"
 #include <cui/cui.h>
@@ -62,6 +63,7 @@ struct bb_shell {
     int frame_count;
     /* overlays and transient UI */
     bool search_open, dock_open;
+    bool ph_details_open;       /* BB-UX02: placeholder "Details" disclosure (collapsed by default) */
     char search[128];
     int palette_choice;
     const char *focus_name;          /* last focused named control (headless probe) */

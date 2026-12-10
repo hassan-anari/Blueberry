@@ -58,7 +58,7 @@ typedef struct opts {
     const char *dist[8];
     int ndist;
     int64_t range_start, range_end, duration_us, max_gap_us, compare_at, cancel_after_frames, reader_cancel_ms,
-        flag_cancel_ms, media_cancel_after_frames, unload_after_ms, ramp_offset, reader_cancel_frames, flag_cancel_frames;
+        flag_cancel_ms, media_cancel_after_frames, unload_after_ms, ramp_offset, reader_cancel_frames, flag_cancel_frames, unload_after_frames;
     uint32_t pull, engine_pull;
     int ramp16, fail_after_calls, cycles;
 } opts;
@@ -720,7 +720,8 @@ static int do_run(const opts *o, jb *b, int transcribe) {
                 bbf_host_unload(c.h, MOD_MEDIA, 0, &e);   /* timeout 0: requests cancel + cancel_all, never blocks; stays loaded */
                 cancelled_all = 1;
             }
-            if (o->unload_after_ms >= 0 && unloaded_mid == -1000 && el >= (double)o->unload_after_ms) {
+            if (unloaded_mid == -1000 && ((o->unload_after_ms >= 0 && el >= (double)o->unload_after_ms) ||
+                                          (o->unload_after_frames >= 0 && ja.frames_now >= o->unload_after_frames))) {
                 memset(&e, 0, sizeof e);
                 unloaded_mid = bbf_host_unload(c.h, MOD_MEDIA, 10000, &e);   /* cancels the module's jobs, drains, unmaps */
             }
@@ -790,24 +791,9 @@ static int do_run(const opts *o, jb *b, int transcribe) {
 }
 
 /* ------------------------------------------------------------------ negative controls on the installed store */
-static int flip_byte(const char *path) {
-    FILE *f;
-    int ch;
-#ifdef _WIN32
-    SetFileAttributesA(path, FILE_ATTRIBUTE_NORMAL);   /* the store marks payload files read-only; an attacker with user rights clears it */
-#endif
-    f = fopen(path, "r+b");
-    if (!f) return -1;
-    fseek(f, 4096, SEEK_SET);
-    ch = fgetc(f);
-    fseek(f, 4096, SEEK_SET);
-    fputc(ch ^ 0x5A, f);
-    fclose(f);
-    return 0;
-}
 static int do_negative(const opts *o, jb *b) {
     hostc c;
-    char err[1024] = "", rdir[1024] = "", ver[64] = "", p[1300];
+    char err[1024] = "", rdir[1024] = "", ver[64] = "";
     bbf_error e;
     bbf_module_inst *mi = NULL;
     const void *t;
@@ -832,14 +818,21 @@ static int do_negative(const opts *o, jb *b) {
     JL(b, ",\"n1_mapping_after_unload\":");
     mapping_json(b, &c);
     bbf_pkg_active(c.pm, RT_ID, ver, sizeof ver, rdir, sizeof rdir);
+    JL(b, ",\"runtime_dir\":");
+    jstr(b, rdir);
     host_close(&c);
-    /* N2: a tampered runtime library in the verified store -> the load-time lease refuses (BBF_E_VERIFY), nothing of the
-     * module is mapped. Runs in this second host instance; the process may still hold the runtime from N1 (process
-     * policy), so the check is the lease verdict and the module mapping, not the runtime mapping. */
-    snprintf(p, sizeof p, "%s/bin/swscale-9.dll", rdir);
-    rc = flip_byte(p);
-    jf(b, ",\"n2_tamper\":{\"flip\":%d,\"file\":", rc);
-    jstr(b, p);
+    return 0;
+}
+/* N2 (after the driver tampered a runtime library in the verified store): the load-time lease must refuse it
+ * (BBF_E_VERIFY) and nothing of the module may be mapped */
+static int do_tampered(const opts *o, jb *b) {
+    hostc c;
+    char err[1024] = "";
+    bbf_error e;
+    bbf_module_inst *mi = NULL;
+    const void *t;
+    int rc;
+    JL(b, ",\"n2_tamper\":{\"flip\":0");
     rc = host_open(&c, o->root, o->pins, err, sizeof err);
     memset(&e, 0, sizeof e);
     t = rc == BBF_OK ? bbf_host_require(c.h, BBF_CAP_MEDIA_V1, &mi, &e) : NULL;
@@ -867,7 +860,7 @@ int main(int argc, char **argv) {
     o.range_start = o.range_end = o.duration_us = -1;
     o.max_gap_us = -2;
     o.cancel_after_frames = o.reader_cancel_ms = o.flag_cancel_ms = o.media_cancel_after_frames = o.unload_after_ms = -1;
-    o.reader_cancel_frames = o.flag_cancel_frames = -1;
+    o.reader_cancel_frames = o.flag_cancel_frames = o.unload_after_frames = -1;
     o.fail_after_calls = -1;
     o.cycles = 1;
     o.engine_pull = 16000;
@@ -905,6 +898,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(k, "--fail-after-calls")) o.fail_after_calls = (int)argi(v);
         else if (!strcmp(k, "--cycles")) o.cycles = (int)argi(v);
         else if (!strcmp(k, "--unload-after-ms")) o.unload_after_ms = argi(v);
+        else if (!strcmp(k, "--unload-after-frames")) o.unload_after_frames = argi(v);
         else { fprintf(stderr, "unknown option %s\n", k); return 2; }
     }
     if (!o.out || !o.root || !o.pins) { fprintf(stderr, "missing --out/--root/--pins\n"); return 2; }
@@ -915,6 +909,7 @@ int main(int argc, char **argv) {
     jf(&b, ",\"contract\":\"%s\"", BBF_CONTRACT_VERSION);
     if (!strcmp(o.mode, "install")) do_install(&o, &b);
     else if (!strcmp(o.mode, "negative")) do_negative(&o, &b);
+    else if (!strcmp(o.mode, "tampered")) do_tampered(&o, &b);
     else if (!strcmp(o.mode, "pcm") || !strcmp(o.mode, "transcribe")) {
         if (!o.file) { fprintf(stderr, "missing --file\n"); return 2; }
         do_run(&o, &b, !strcmp(o.mode, "transcribe"));

@@ -298,7 +298,7 @@ rec("L01", "5 x (require -> job -> unload): identical PCM, new load generation e
     "memory flat", okc and loads == sorted(loads) and len(set(loads)) == 5 and (max(ws[1:]) - min(ws[1:])) < 32 * 1024 * 1024 and
     r.get("after_host_free", {}).get("media_mapped") == 0,
     f"loads {loads}, ws MiB {[round(w / 1048576, 1) for w in ws]}, after host free {r.get('after_host_free')}")
-r = run("l02_unload_mid", file=fx("sp_long_aac.mp4"), unload_after_ms=1000)
+r = run("l02_unload_mid", file=fx("sp_long_aac.mp4"), pull=480000, engine_pull=480000, unload_after_frames=120 * SR)
 j = job(r)
 rec("L02", "unload requested while a job runs: job cancelled, accounts drain, destroy + unmap (no crash, no leak)",
     cyc(r).get("rc_unload_during_job") == OK and eng(j) == CANCELLED and cyc(r).get("mapping_after_unload", {}).get("media_module_mapped") == 0,
@@ -309,11 +309,30 @@ shutil.rmtree(NEG, ignore_errors=True)
 shutil.copytree(ROOT, NEG)
 r = run("l03_negative", "negative", root=NEG)
 n1 = r.get("n1_remove_runtime_in_use", {})
-n2 = r.get("n2_tamper", {})
+# tamper one runtime library of the VERIFIED store (as a user-rights attacker would: clear read-only, flip a byte)
+tp = os.path.join(r.get("runtime_dir", ""), "bin", "swscale-9.dll")
+tamper = "not attempted"
+try:
+    import stat
+    if os.name == "nt":
+        subprocess.run(["icacls", tp, "/reset"], capture_output=True)
+        subprocess.run(["attrib", "-r", tp], capture_output=True)
+    os.chmod(tp, stat.S_IWRITE | stat.S_IREAD)
+    with open(tp, "r+b") as f:
+        f.seek(4096)
+        b0 = f.read(1)
+        f.seek(4096)
+        f.write(bytes([b0[0] ^ 0x5A]))
+    tamper = "flipped byte 4096"
+except Exception as e:  # noqa: BLE001
+    tamper = f"tamper failed: {e}"
+r2 = run("l04_tampered", "tampered", root=NEG)
+n2 = r2.get("n2_tamper", {})
+n2["tamper"] = tamper
 rec("L03", "runtime removal while the loaded module holds its load-time lease: refused (BBF_E_BUSY or dependency)",
     n1.get("rc") not in (None, "BBF_OK"), f"{n1}")
 rec("L04", "tampered runtime library in the verified store: lease refused (BBF_E_VERIFY), module not mapped",
-    n2.get("require") == "BBF_E_VERIFY" and n2.get("media_module_mapped") == 0, f"{n2}")
+    tamper.startswith("flipped") and n2.get("require") == "BBF_E_VERIFY" and n2.get("media_module_mapped") == 0, f"{n2}")
 
 # ================================================================== report
 json.dump({"results": results, "runs": runs}, open(os.path.join(A.out, "results.json"), "w"), indent=1)

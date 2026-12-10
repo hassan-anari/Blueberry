@@ -893,19 +893,19 @@ static void toolbar(bb_shell *sh) {
     cal_view *v = V();
     const char *views[BB_CALV_COUNT], *cals[2];
     cui_row(ui, .width = CUI_FILL, .gap = 8, .wrap = true, .align = CUI_ALIGN_CENTER, .id = "cal-toolbar") {
-        int before = v->view, ci = sh->st->calendar_jalali ? 1 : 0, cb;
+        int before = v->view, ci = bb_ui_state_calseg_index(sh->st), cb;
         views[0] = bb_t(sh, "cal2.month");
         views[1] = bb_t(sh, "cal2.week");
         views[2] = bb_t(sh, "cal2.list");
         cui_segmented(ui, "cal-view", views, BB_CALV_COUNT, &v->view, .size = CUI_SIZE_SM);
         bb_a11y(sh, 0, CUI_A11Y_TAB, bb_t(sh, "cal2.view"), views[v->view], 0u);
         (void)before;
-        cals[0] = bb_t(sh, "set.gregorian");
-        cals[1] = bb_t(sh, "set.jalali");
+        cals[BB_CALSEG_GREGORIAN] = bb_t(sh, bb_calseg_label_key[BB_CALSEG_GREGORIAN]);   /* CAL-06-F2: same order */
+        cals[BB_CALSEG_JALALI] = bb_t(sh, bb_calseg_label_key[BB_CALSEG_JALALI]);         /* as Settings > Calendar */
         cb = ci;
-        cui_segmented(ui, "cal-system", cals, 2, &ci, .size = CUI_SIZE_SM);
+        cui_segmented(ui, "cal-system", cals, BB_CALSEG_COUNT, &ci, .size = CUI_SIZE_SM);
         bb_a11y(sh, 0, CUI_A11Y_TAB, bb_t(sh, "set.calendar"), cals[ci], 0u);
-        if (ci != cb) { sh->st->calendar_jalali = ci == 1; bb_ui_state_save_ui(sh->st, "ui.calendar"); }   /* the existing setting */
+        if (ci != cb) bb_ui_state_set_calendar(sh->st, ci == BB_CALSEG_JALALI);   /* the existing ui.calendar setting */
         cui_spacer(ui);
         if (bb_icon_btn(sh, "cal-prev", bb_dir_icon(sh, BB_SEM_PREVIOUS), bb_t(sh, "cal2.previous"), NULL, false, false)) {
             int first, len;

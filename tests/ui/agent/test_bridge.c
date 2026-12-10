@@ -1115,6 +1115,51 @@ static void test_boundaries(void) {
     }
 }
 
+/* PH04-AB-M1-R01 regression (run 48523881301: ASan heap-use-after-free in bb_br_ledger_get, full page heap AV on Windows):
+ * every numeric member of a ledger row (read from the parsed text's raw spans) must be decoded before the text is
+ * released. On glibc the freed-memory poisoning is switched on in-process around the reads (deterministic without
+ * ASan); CI also runs this suite under ASan, MALLOC_PERTURB_ and Windows full page heap. */
+static int ledger_fields_reads(int rounds) {
+    mem_store m;
+    bb_br_store s;
+    bb_br_record rec;
+    char id[37], key[64], v[900];
+    int k, ok = 1;
+    mem_init(&m, &s);
+    action_id_n(id, 77);
+    snprintf(key, sizeof key, "agent.la/%s", id);
+    snprintf(v, sizeof v, "{\"v\":2,\"action_id\":\"%s\",\"account_id\":\"%s\",\"workspace_id\":\"%s\",\"brand_id\":\"%s\","
+                          "\"device_id\":\"%s\",\"digest\":\"%064d\",\"op\":\"ui.navigate\",\"state\":\"succeeded\",\"error\":\"\","
+                          "\"route_id\":\"HOME-01\",\"attempt\":7,\"ack_reported\":1,\"reported\":1,\"updated_ms\":1765432109876,"
+                          "\"base_rev\":4503599627370495,\"committed_rev\":9007199254740991}", id, ACC, GWS, GBR, DEV, 0);
+    if (s.set(s.user, key, v) != BBF_OK) ok = 0;
+    for (k = 0; k < rounds && ok; k++) {
+        memset(&rec, 0x5A, sizeof rec);
+        ok = bb_br_ledger_get(&s, id, &rec) == BBF_OK && rec.state == BB_BRL_SUCCEEDED && rec.attempt == 7 &&
+             rec.ack_reported == 1 && rec.reported == 1 && rec.updated_ms == 1765432109876LL &&
+             rec.base_rev == 4503599627370495LL && rec.committed_rev == 9007199254740991LL && !strcmp(rec.route_id, "HOME-01");
+    }
+    mem_free(&m);
+    return ok;
+}
+
+static void test_ledger_numeric_fields(void) {
+    int ok = ledger_fields_reads(200);
+    CHECK(ok);
+#if !defined(_WIN32)
+    {   /* deterministic witness without a sanitizer: a child with glibc's per-thread cache off and freed memory poisoned
+         * (a read after free then sees 0x5A..., not the record). Windows: the CI page-heap loops are the witness. */
+        char cmd[1200];
+        int rc;
+        snprintf(cmd, sizeof cmd, "GLIBC_TUNABLES=glibc.malloc.tcache_count=0 MALLOC_PERTURB_=165 '%s' --ledger-fields-child", g_self);
+        rc = system(cmd);
+        CHECK(WIFEXITED(rc) && WEXITSTATUS(rc) == 0);
+        ok = ok && WIFEXITED(rc) && WEXITSTATUS(rc) == 0;
+    }
+#endif
+    printf("ledger_numeric_fields=%s\n", ok ? "checked" : "FAILED");
+}
+
 /* PH04-AB-M1-R01 R3 (QA-M1-F04): the Agent number domain across languages. tests/fixtures/agent_bridge/number_domain.json
  * is produced by the server (agent.numbers decision + contract.canonical digest; server/tests/test_m1_number_domain.py
  * re-checks it against the live modules). The desktop strict canonicaliser must give the same digest for every
@@ -1183,6 +1228,7 @@ int main(int argc, char **argv) {
     g_self = argv[0];
     bbf_platform_init(&e);
     if (argc >= 2 && !strcmp(argv[1], "--bridge-child")) return child_main(argc, argv);
+    if (argc >= 2 && !strcmp(argv[1], "--ledger-fields-child")) return ledger_fields_reads(200) ? 0 : 1;
     bbf_mkdirs(BB_TEST_WORK_DIR);
     bb_router_init(&g_router, 0);
     snprintf(path, sizeof path, "%s/tests/fixtures/agent_bridge/local_action_golden.json", BB_SOURCE_DIR);
@@ -1198,6 +1244,7 @@ int main(int argc, char **argv) {
     test_job_center_cancel_and_run();
     test_boundaries();
     test_number_domain();
+    test_ledger_numeric_fields();
     free(golden);
     printf("test_bridge: %d checks, %d failed\n", checks, fails);
     return fails ? 1 : 0;

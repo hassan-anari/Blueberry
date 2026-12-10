@@ -1,5 +1,71 @@
 # PH03-CR002-I01 — implementation handoff
 
+**Status: READY-FOR-INDEPENDENT-INTEROP-REVIEW (I01 final mechanism completion, 2026-12-10).**
+Tested executable **`ee172bcbcbd9500a855675a9c343b27d6c023b83`**; final head = the docs commit after it (`[skip ci]`, SHA
+in the PR #64 body). Nothing merged, signed, activated, downloaded or force-pushed; no real engine added or adopted;
+production trust empty; contract constant still **1.4.0** (the 1.5.0 transition stays prepared, to be applied once,
+together with OD-10, on the combined head). OD-1…OD-12 with Amendments A–C and OD-13 *not approved* unchanged. **Not a
+sandbox (Amendment C):** verified native code runs in-process with the process's rights; no isolation from malicious
+native code is claimed. PR #55 (P03-D-24…31, issue #71) was **not** merged or imported into this branch.
+
+## I01 final — what this session did (start `91fee53`, executable before: `3b77cfb`)
+| Commit | Content |
+|---|---|
+| `2678d53` | host handle registry (generation-unique `module_ctx`; asset/file/runtime lease handles, pinned lookups, deferred free), call-scoped progress/PCM records, media@1 reader-cancel primitive, semantic gate precision, ABI-06 refusal at `check_cap_table` |
+| `c6944ee` | `test_pkg_cr002_mech` (both registry backends) + `test_pkg_production_cr002` (production library); test-only media@1, asr@1/subtitle@1 engines and threaded runtime; pm close refuses re-entrant and concurrent double close |
+| `931799e` | LC-05 at the original 100 cycles with resource classification |
+| `b8cc3ed` | MinGW / gcc warning fixes; CONTRACT_DELTA §12.13–12.16 |
+| `ee172bc` | TMP-03 check uses the impostor's own identity (W refuses the swap); atomic fixture counters |
+| docs | HANDOFF, TEST_EVIDENCE §F, ACCEPTANCE_MATRIX notes, IMPLEMENTATION_PLAN status, PR #64 body |
+Every failure of this session (two build failures, a W test-check defect, a fixture data race under gcc) is kept in
+TEST_EVIDENCE §F.1 with its disposition; the earlier failures (`c714f85` close regression → W 0xC0000005, corrected in
+`3b77cfb`) stay recorded in §0.
+
+## Results by status (author evidence; E decides acceptance)
+- **PASS (W release + debug-asserts + L gcc ASan/UBSan on `ee172bc`)**: CAN-02 (mechanism, test media engine), CAN-06
+  (call scope enforced; instance authority admitted — interpretation for E), ID-10 safe failure of invalid/stale/
+  released/unadmitted handles, VAL-06 (221/221 table + engines), ABI-06 host side, TMP-03 (240 iterations), TMP-06,
+  TMP-10 (production library, 4/4 refused), LC-03, LC-05 (100 cycles), LC-06, LC-07, REC-01, REC-02 (3 crash
+  points), REC-03, REC-05, N-12 close lifetime; preserved: W 133/133 ×2 (was 130/130), W stubs 63/63 (8 skipped by
+  config), contracts 3942/0, JCS 120/120, echo 44/44, schema parity 532/532, VAL-07 100 000, `qa_e03_n12` 89/0,
+  `qa_e03_n13` 126/0 (W) / 102/0 (L), TMP-09 import check.
+- **FAIL**: none on the final executable. (Session failures kept, TEST_EVIDENCE §F.1.)
+- **CLASSIFIED, NOT A PASS**: L `qa_dll` DLL-13 (+4.7 MB private bytes under ASan quarantine; handles/threads/modules
+  flat) — SANITIZER-ENVIRONMENT by the workflow rule (§12.9); DLL-13 PASSES on W (0 B growth).
+- **PARTIAL / PENDING INDEPENDENT DECISION (not self-approved)**: `qa_abi.c` ABI-06 expectation change (§12.11);
+  trust gate v1.5 size **112** vs design 88 (old prefixes 32/56 preserved; executed identically W/L) — independent
+  confirmation required; CAN-06 interpretation (§12.13); ID-10 genuinely possessed foreign context = inherent
+  limitation (Amendment C, owner-acknowledged).
+- **BLOCKED / LATER GATES (not mechanism scope)**: 1.5.0 version step coordinated with OD-10 (ODR-INT02-01) on
+  `phase03/integration-candidate`; combined-head conflict resolution with PR #55; N-12/N-13 re-acceptance by E on the
+  combined head; real-engine behaviour of Media per-reader cancel and the Media→ASR adapter wiring (Media/adapter
+  adoption — the shared mechanism is tested here); ID-06/07 engine-specific pins; FIX-02/03 on adopted engines.
+- **NOT RUN**: heavy suites (workflow dispatch only, as before); DIST-01…05 beyond the existing CI import/artifact steps.
+
+## Lifetime review (owner §3)
+- `3b77cfb` restored the unbounded owner wait in `bbf_pkg_close`; it cannot free a manager in use because the closer
+  must become owner first, retires the handle under the owner lock and waiters re-check liveness by registry (no
+  dereference). `t_close` shows the close blocking ≥ 200 ms while another thread owns the manager, the main thread
+  returning at once meanwhile, the waiter getting `BBF_E_ARG` or its result. Two defects found and fixed in this review
+  (§12.15): a re-entrant close from the owner's own callback freed the manager under its frames; two concurrent closes
+  could both free. No self-deadlock: the closer holds no lock while waiting; the owner never waits for the closer. No
+  indefinite hang in supported use: owners are bounded package operations and the composition root cancels and joins
+  jobs before closing (N-7); a main-thread close waiting > 5 s logs it.
+- Main-thread services never wait (CAN-04, 0.0 ms); job-thread service waits ≤ 2 s (CAN-05, 2.00–2.06 s) — unchanged.
+- Authority (§12.13): instance / load-generation (`module_ctx`, admitted create→destroy, any module thread) vs
+  call-scoped (progress record, PCM source; refused after the call / off its thread). Legitimate instance-lifetime
+  operations are not prohibited.
+- N12-C liveness investigation: TEST_EVIDENCE §F.4 (same 1+6 main-thread acquisitions on base and branch; the sandbox
+  margin is thin on both; criterion unchanged).
+
+## Next action
+Independent interop review by E against ACCEPTANCE_MATRIX (author notes at its end), including the pending decisions
+above; then the combined-head step (1.5.0 with OD-10, PR #55 decisions) and N-12/N-13 re-acceptance there.
+
+---
+
+# PH03-CR002-I01 — continuation handoff (historical, 2026-12-10, superseded by the section above; kept as written)
+
 **Status: EXPLICIT PARTIAL HANDOFF (I01 continuation, 2026-12-10). Not READY-FOR-INDEPENDENT-INTEROP-REVIEW.**
 Nothing merged, signed, activated or force-pushed; no engine adopted; production trust empty; contract constant still
 1.4.0 (1.5.0 transition prepared, not applied). Owner decisions OD-1…OD-12 with Amendments A–C and OD-13 *not approved*

@@ -1,9 +1,78 @@
 # PH03-CR002-I01 — test evidence (author evidence only; NOT independent acceptance)
 
+## F. I01 final mechanism completion (2026-12-10 11:35–, this session) — author evidence, NOT independent acceptance
+
+Start: remote head `91fee534c18a9245b169666bab021c1a6b483b15` (verified), tested executable `3b77cfba37d2…` (§0). Nothing
+of §0–§3 is rewritten: the original failures (W `test_pkg_native_pkgreg_fx` 0xC0000005 from the close regression of
+`c714f85`, its correction in `3b77cfb`, every earlier failed run) stay recorded below as they were. Commits of this
+session (each pushed fast-forward through the REST API, local tree compared with the remote tree after every push):
+`2678d53` (host handle registry, call records, media cancel gate, semantic gate, ABI-06 verify_table — `[skip ci]`
+checkpoint), `c6944ee` (mechanism suite + fixtures, close hardening — `[skip ci]` checkpoint), `931799e` (LC-05 100
+cycles), `b8cc3ed` (MinGW/gcc warning fixes, CONTRACT_DELTA §12.13–12.16), `ee172bc` (TMP-03 check, atomic fixture
+counters), then the docs commit (`[skip ci]`). **Final tested executable: `ee172bcbcbd9500a855675a9c343b27d6c023b83` (every configuration green, F.1).**
+
+### F.1 CI on this session's commits (failures kept)
+| Commit | Run | Job | Result | Finding / disposition |
+|---|---|---|---|---|
+| `931799e` | 48508859797 | W release / debug-asserts / stubs | **failure (build)** | MinGW `-Werror=missing-prototypes`: fixture `DllMain` without prototype — fixed in `b8cc3ed` |
+| `931799e` | 48508859747 | L gcc ASan+UBSan | **failure (build)** | gcc `-Werror=format-truncation` (TMP-06 PATH buffer) — fixed in `b8cc3ed` |
+| `931799e` | 48508859755 | contracts-v1 | success | |
+| `b8cc3ed` | 48510197568 | W stubs | success | |
+| `b8cc3ed` | 48510197568 | W release, W debug-asserts | **failure 130/133** | `test_pkg_cr002_mech(_pkgreg_fx)` TMP-03 `impostor_mapped=240`: on Windows every swap is refused (held file, `os_refused=240`), so the verified path still names the verified image and the check counted the legitimate mapping — a **test defect** (the impostor's own identity must be used); `test_pkg_production_cr002` Not Run (its fixture setup failed). Every other check of both suites passed on W. Fixed in `ee172bc` |
+| `b8cc3ed` | 48510197516 | L gcc ASan+UBSan | **failure** | `test_pkg_cr002_mech` UBSan null `g_ctl` in TMP-03 after `bb.test.media` stayed mapped: the test media engine's `pulls` counter was a plain `int` updated by two reader threads (lost update → `active_work` > 0 → unload timed out). **Fixture defect**, fixed (atomic counters in all three test engines) in `ee172bc`; `qa_dll` DLL-13 as before (§0.2). `qa_e03_n12` 89/0 (N12-C ok=44), `qa_e03_n13` 102/0, `test_pkg_cr002_interop(_pkgreg_fx)` passed |
+| `b8cc3ed` | 48510197460 | contracts-v1 | success | |
+| **`ee172bc`** | 48514400882 | contracts-v1 149040580849 | **success** | local: `validate.py --native-abi` 3942/0 (13 checks), `gen_schema_parity --check` current, `gen_jcs_vectors --check` 120/44 current, `contract_delta.py 001b5419…` OK (20 pinned files; no contract or public header changed in this session) |
+| **`ee172bc`** | 48514397400 | W release 149040565856 | **success 133/133** | artifact `blueberry-ph03-win64-ee172bcbcbd9` id 16387739450, `sha256:b20c9e337146c53dd3911080d668da00de51f9ddf60997877dea5a9664159fbb`; `trust_gate_v1_5=112` (v1 32, v1.4 56); `jcs_parity=120/120 echo_parity=44/44`, `schema_parity=532/532`, `val_fuzz=100000`; `qa_e03_n12` 89/0 (N12-C ok=89 busy=231 bad=0), `qa_e03_n13` 126/0; DLL-13 PASS (0 B); TMP-03 `os_refused=240 leased_ok=240 impostor_mapped=0`; CAN-02 15.1–15.9 ms; TMP-10 4/4; LC-05 100 cycles |
+| **`ee172bc`** | 48514397400 | W debug-asserts 149040565308 | **success 133/133** | evidence artifact id 16389250217, `sha256:5715515ac842fdaa1a433cd7ffb5e1e97aebf3ee58d6047765926b17b9d45391`; N12-C ok=68 busy=255 bad=0; `qa_e03_n13` 126/0; same markers |
+| **`ee172bc`** | 48514397400 | W stubs 149040566920 | **success 63/63, 8 skipped** | the 8 E suites UNAVAILABLE-BY-CONFIG in a stub build (as §0.2); the new suites are not built without real packages; artifact id 16388071950, `sha256:6e694d1210dcc3eddffc064e0405b7759b29d2217e254800260fe48788978cb3` |
+| **`ee172bc`** | 48514398110 | L gcc ASan+UBSan 149040568860 | **success (130/131 + 1 classified)** | `qa_dll` DLL-13 (+4 698 112 B private bytes under ASan, handles/threads/modules flat) is the sole failing check and is classified SANITIZER-ENVIRONMENT by the workflow rule of CONTRACT_DELTA §12.9 — **explicitly not a pass**; 0 ASan/UBSan/LSan findings otherwise; `qa_e03_n12` 89/0 (N12-C ok=206), `qa_e03_n13` 102/0; TMP-03 `swapped=240 leased_ok=240 impostor_mapped=0`; CAN-02 5.5 ms; artifact `cr002-linux-sanitizers-1` id 16389026430, `sha256:be8c620da934b22ab51b042c8a8cb62eabaceba93bc556b5d09e248f90c29e81` |
+
+### F.2 Local evidence (sandbox, zig cc 0.17.1 = clang 22, Debug, `BB_WERROR=ON` with the project warning policy; not CI)
+`test_pkg_cr002_mech` 286/0 and `_pkgreg_fx` passed, `test_pkg_cr002_interop(_pkgreg_fx)` 991/0, `test_pkg_production_cr002`
+12/0, `test_pkg_native(_pkgreg_fx)`, `test_pkg_host_cr(_pkgreg_fx)`, `test_interop_abi`, `test_interop_validate`,
+`test_engine_imports(+selftest)`, `test_pkg_production` passed. Full CTest `-j2` (UI and heavy excluded, run while a
+rebuild was in progress — informative only): 100/102; `qa_e03_n12_validation` N12-C liveness (F.4) and `test_file:140`
+(hard-link count on the sandbox file system — **fails identically on the unmodified base `53c92ec`**, not related).
+
+### F.3 Mechanism cases completed in this session (markers of `test_pkg_cr002_mech` unless noted)
+| Case | Test | What is shown | Author status |
+|---|---|---|---|
+| CAN-02 | `t_can02` + test media@1 engine (size 72, signed `table_min_size` 72 + `reader_cancel`) | reader 1 inside a 30 s pull, reader 2 in another thread; `bbf_host__media_reader_cancel(reader 1)` → `BBF_CANCELLED` in 2.5–15 ms (≤ 250 ms), later calls also CANCELLED; reader 2 byte-identical to its solo run (FNV hash, 48 000 frames) | PASS W/L (mechanism); production Media→ASR adapter wiring = adoption gate |
+| ABI-06 (host side) | `t_can02` | size-64 provider: per-reader cancel `BBF_E_UNSUPPORTED` (flag only); DLL with size 72 + manifest 64 refused `BBF_E_INCOMPATIBLE` at table verification (new check, CONTRACT_DELTA §12.14). `qa_abi.c` ABI-06 expectation change still **not self-approved** (§12.11) | host side PASS W/L; qa_abi expectation PENDING E |
+| CAN-06 | `t_authority`, `t_call_scope` | instance authority admitted outside calls and from a module-owned thread (nothing logged); forged/garbage/stack/host-address contexts `BBF_E_ARG`; released lease/file/runtime handles `BBF_E_STATE`, double release harmless; context of an ended generation `BBF_E_STATE`, new generation's context differs and works; registry empty afterwards; call scope: PCM read from another thread and after return `BBF_E_STATE`, report after return not delivered; 12 + 3 violations logged | PASS W/L (interpretation for E, CONTRACT_DELTA §12.13) |
+| ID-10 | `t_authority` | stale / forged / unadmitted contexts fail safely; a genuinely possessed live foreign context stays indistinguishable (Amendment C) | limitation acknowledged; safe-failure part PASS W/L |
+| VAL-06 | `t_val06` + test engines `bb.test.eng.{all,none,rules}` | exhaustive gate table 221/221 (16 feature subsets × 13 member cases + no binding); end to end: pinned transcribe / semantic compose refused before the engine (call counter unchanged) without the feature, delivered with it; semantic `model` refused with `semantic_rules` only; result-side `warnings` without `preview_warnings` → `BBF_E_FORMAT` + quarantine | PASS W/L |
+| TMP-03 | `t_tmp03` (premap hook between pm verification and host mapping) | 240 iterations, impostor (value 99) renamed over the verified path every time: Linux swapped 240, W refused 240 by the OS; leased 240/240 with the verified image (`OK 42`), 0 impostor mappings, 0 wrong values | PASS W/L |
+| TMP-06 | `t_tmp06` | impostor `bbtestrt_a` beside the module, in the app dir, in CWD and on PATH (+LD_LIBRARY_PATH): verified A mapped, 0 impostor mappings; pinned runtime not installed → `BBF_E_UNAVAILABLE`, nothing mapped | PASS W/L |
+| TMP-10 | `test_pkg_production_cr002` (PRODUCTION library via bbf_app) over a test-signed store written by `test_pkg_cr002_mech` | asset active/exact, runtime on-demand, load-time: 4/4 refused `BBF_E_UNTRUSTED`; module load refused; no lease held; nothing marked broken | PASS W/L |
+| LC-03 | `t_lc03` + threaded runtime `bbtestrt_t` | order log: `rt_started` < `rt_joined` (module joins in destroy) < `module_unmapped` (main thread id) < `runtime_unmapped live_threads=0`; image gone afterwards | PASS W/L |
+| LC-05 | `test_pkg_cr002_interop` t_extra | **100** cycles (was 50); handles/threads flat, mapped modules flat after the first cycle, private bytes: W oscillates ±0.5 MB with no trend, L (zig) +24/+40 KB per 45 cycles; ASan job reports only (quarantine) | PASS W/L (author classification) |
+| LC-06 | `t_lc06` | two jobs in flight (one holding an asset lease) during `bbf_host_free`: both `BBF_CANCELLED`, drained in 8–32 ms, leases 0, `module_unmapped` on the main thread | PASS W/L |
+| LC-07 | `t_lc07` (gate hook inside LOADING, after load-time runtime leases) | re-entrant refresh during LOADING; remove runtime / remove module / import-over → `BBF_E_BUSY`; after unload all allowed | PASS W/L |
+| REC-01 | `t_rec01` (child process killed with exit 9 while holding an asset and a runtime lease) | reopened manager: 0 leases, no broken/in-use residue, leased package removable | PASS W/L |
+| REC-02 | `t_rec02` (child killed at `pkg.install.staged/moved/committed` of a runtime package) | staged/moved: not listed, `BBF_E_UNAVAILABLE`; committed: complete version leasable and verifies | PASS W/L |
+| REC-03 | `t_rec03` (registry backup → restore → open without trust) | asset and runtime leases `BBF_E_STATE`, list `verification_pending`, never `broken`; after trust: leasable | PASS W/L |
+| REC-05 | `t_rec05` | after rollback active consumers get 1.0.0 at the next lease; exact pin 1.1.0 keeps resolving while retained, `BBF_E_BUSY` remove while leased, `BBF_E_NOT_FOUND` after removal, never substituted | PASS W/L |
+| N-12 close | `t_close` | close waits while a thread owns the manager (≥ 200 ms, nothing freed), main-thread service returns at once, waiter gets `BBF_E_ARG` or its result, holder finishes; re-entrant close from progress and loaded-query callbacks refused, manager stays usable | PASS W/L |
+
+### F.4 N12-C liveness investigation (criterion unchanged; no re-run-until-green)
+Instrumented locally (not committed) on this branch and on the unmodified base `53c92ec`, same sandbox, same zig Debug:
+- main-thread package-manager owner acquisitions per refresh+load: **1 + 6 on both** (no extra round trip on the branch);
+  uncontended load 697–736 ms on both, of which ~350 ms is the pm hashing the 4.1 MB Debug test module under the owner
+  and ~330 ms the host re-hash (A03 R1) — identical code on both;
+- worker owner-held fraction during the 4 s stress: branch 0.478 / 0.247, base 0.290 / 0.483 (bimodal per run on both);
+  N12-C ok: branch 2, 2; base 3, 2.
+Conclusion: the liveness margin on a 2-vCPU sandbox is structurally thin on base and branch alike — a load needs six
+non-waiting main-thread acquisitions spread over ~0.7 s, so its success probability falls roughly with the free fraction
+to the fifth power; on CI (fast hashing) the acquisitions cluster and ok is large (W release 80–117, L gcc 44). The
+earlier "branch makes it more likely" reading (§0.4) is not supported by these measurements; samples are small and are
+recorded, not repeated. The N12-C criterion is E's and is unchanged; N-12 re-acceptance on the combined head stays a
+mandatory later gate.
+
 Status: see §0 (I01 continuation). Earlier checkpoint stop (2026-12-10 01:58 +0330) recorded in §1–§3. No case below is claimed as accepted. Platforms: W = Windows x64 MinGW UCRT64
 (phase03-build.yml), L = Linux x64.
 
-## 0. I01 continuation (2026-12-10 02:03–, this session) — author evidence, NOT independent acceptance
+## 0. I01 continuation (2026-12-10 02:03–, previous session) — author evidence, NOT independent acceptance
 
 Remote head at start `ac643844eecad4f9e1be651ae2116718e6558f01` (verified). Code commits of this session (each pushed as
 a fast-forward, remote tree compared with the local tree after every push): `4bfa0334220e728e0a98f474bcc339b3dbebcbec`,

@@ -5,6 +5,12 @@ its own branch + Draft PR, own CI, independent QA (E or the engine's QA agent), 
 **Core-only**; every engine, runtime, model and asset package stays an explicit optional download; production trust stays
 empty until DEC-009 is decided; nothing is activated by these steps.
 
+> **I01 final (2026-12-10, READY-FOR-INDEPENDENT-INTEROP-REVIEW, see HANDOFF.md):** the outstanding mechanism
+> matrix (CAN-02/06, VAL-06, TMP-03/06/10, LC-03/05(100)/06/07, REC-01/02/03/05) is implemented and tested with
+> test-only engines/runtimes; host handle registry and call-scoped records; tested executable `ee172bc`, all CI green
+> (L DLL-13 classified, not a pass). Contract version still 1.4.0 (1.5.0 transition prepared for the combined head).
+> Previous status lines kept below.
+>
 > **I01 status (2026-12-10, continuation — explicit partial handoff, see HANDOFF.md):** operation-specific echo
 > validation, TMP-09 and an N-12 close fix added; remaining NOT RUN cases and the 1.5.0 transition listed in HANDOFF.md.
 > Earlier checkpoint stop: §1 and §2 implemented on `phase03/cr002-implementation` (Draft PR #64),

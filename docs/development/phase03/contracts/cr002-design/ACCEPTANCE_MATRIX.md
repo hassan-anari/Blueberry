@@ -114,3 +114,28 @@ reports PASS / FAIL / PARTIAL / BLOCKED / NOT RUN, with the exact executable SHA
 - ABI-06 (matrix) vs `qa_abi.c` ABI-06 (E-QA suite, a different check of the same id): the QA suite's expectation was
   changed by the implementer and awaits E's review (CONTRACT_DELTA §12.11, original criterion preserved there).
 - ABI-02 recorded corrected value: `BBF_TRUST_GATE_V1_5_SIZE` = **112** (design 88), identical on W and L.
+
+## Author notes for E — I01 final mechanism completion (criteria above unchanged; nothing here weakens them)
+- Evidence: TEST_EVIDENCE.md §F (cases, markers, CI ids, original failures of this session kept). Nothing is claimed as
+  accepted; every status below is the author's.
+- **CAN-02**: tested with a TEST-ONLY media@1 engine (two readers, two threads, 30 s pull model) through the host
+  primitive `bbf_host__media_reader_cancel`. The Media→ASR adapter that calls it in production is not on this branch;
+  real Media decoding is an adoption gate (real-engine behaviour only — the shared mechanism is tested here).
+- **CAN-06**: interpreted per CONTRACT_DELTA §12.13: call-scoped authority (progress record, asr@1 PCM source) is refused
+  after the call or from another thread (`BBF_E_STATE`, logged); instance authority (`module_ctx`) is admitted from
+  `create()` to the return of `destroy()` on any module thread and is deliberately **not** refused outside calls
+  (Amendment A instance references, owner instruction). E decides whether this reading of the row is accepted.
+- **ID-10**: invalid, forged, stale (ended generation) and released handles fail safely without dereference; a genuinely
+  possessed live foreign context remains indistinguishable (Amendment C limitation, acknowledged by the owner).
+- **VAL-06**: "fuzzed over all features" is met as an exhaustive table over every feature subset and every gated
+  member (221 cases) of the exact function the dispatcher uses, plus end-to-end runs with three asr@1/subtitle@1 test
+  engines (feature sets all / none / rules-only). Gate precision change: CONTRACT_DELTA §12.16.
+- **ABI-06** (this matrix): DLL size 72 + manifest 64 now refused at table verification (CONTRACT_DELTA §12.14).
+  `qa_abi.c` ABI-06 (E-QA suite) expectation change remains **pending E review**, not self-approved (§12.11).
+- **ABI-02**: `BBF_TRUST_GATE_V1_5_SIZE` = 112 (design 88) executed identically on W and L; old prefixes (v1 32, v1.4 56)
+  unchanged — **independent confirmation by E required**.
+- **LC-05**: now exactly the 100-cycle criterion (the earlier 50 cycles did not satisfy it); memory classification is the
+  author's (TEST_EVIDENCE §F.3), DLL-13's ASan classification is unchanged and still not a pass.
+- **TMP-10**: run with the PRODUCTION package library (`test_pkg_production_cr002`), never a test-trust binary.
+- **REC-02**: covers the pm's three install crash points of a runtime package (`pkg.install.staged/moved/committed`);
+  the closure check runs before `staged`, so a crash during it leaves nothing on disk.

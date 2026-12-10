@@ -1,0 +1,3 @@
+QA INFO LOOP tests\ui\agent\test_bridge_ctl.exe exit codes: 0,-1073741819,-1073741819,0,-1073741819,-1073741819,0,-1073741819,-1073741819,0 ; access violations 6/10
+QA INFO LOOP qa_ctl_teardown_asis.exe exit codes: 0,0,0,0,0,-1073741819,0,-1073741819,-1073741819,0 ; access violations 3/10
+QA INFO LOOP qa_ctl_teardown_defer.exe exit codes: 0,0,0,0,0,0,0,0,0,0 ; access violations 0/10

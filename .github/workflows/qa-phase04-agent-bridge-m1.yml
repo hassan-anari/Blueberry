@@ -144,7 +144,8 @@ jobs:
         run: |
           for b in tests/ui/agent/test_bridge_ctl qa_ctl_teardown_asis qa_ctl_teardown_defer; do
             for p in 0 165; do
-              MALLOC_PERTURB_=$p ./build/$b > /dev/null 2>&1; echo "QA INFO F06 $b MALLOC_PERTURB_=$p exit=$?" | tee -a out/f06.txt
+              rc=0; MALLOC_PERTURB_=$p ./build/$b > /dev/null 2>&1 || rc=$?
+              echo "QA INFO F06 $b MALLOC_PERTURB_=$p exit=$rc" | tee -a out/f06.txt
             done
           done
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2

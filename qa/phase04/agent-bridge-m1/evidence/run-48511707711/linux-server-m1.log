@@ -1,0 +1,101 @@
+..................QA INFO QS-04 expired_unexecuted reported while requested -> HTTP 422 {"type":"urn:blueberry:problem:validation_failed","title":"Validation failed","status":422,"code":"validation_failed","trace_id":"8e37ef1f2ed5decbc006a0cdfb1d300c","retryable":false,"errors":[{"pointe
+F.QA INFO QS-06 loser answered HTTP 200 state=succeeded; record succeeded; evidence entries 0
+F....
+=================================== FAILURES ===================================
+____________________ test_qs04_expired_unexecuted_ordering _____________________
+
+ag = <agent_helpers.Agent object at 0x7f913c7a8a70>
+http = <httpx.Client object at 0x7f913c7a9c40>
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7f913c7921b0>
+record_property = <function record_property.<locals>.append_property at 0x7f913c469620>
+
+    def test_qs04_expired_unexecuted_ordering(ag, http, monkeypatch, record_property):
+        """Amendment B: terminal:expired_unexecuted only from delivery_uncertain with a desktop report proving the gate
+        refused it. Observation: what the server does with expired_unexecuted reported while still `requested`."""
+        u, ws, (b,) = ag.setup()
+        req = request(ag, u, ws, b)
+        r = outcome(http, u, req, state="expired_unexecuted", summary={"route_id": "HOME-01", "navigated": False})
+        record_property("qa_qs04_requested_expired_unexecuted", f"{r.status_code} {r.json().get('state') if r.headers.get('content-type','').startswith('application/json') else ''}")
+        print(f"QA INFO QS-04 expired_unexecuted reported while requested -> HTTP {r.status_code} {r.text[:200]}")
+        req2 = request(ag, u, ws, b)
+        later = local_actions.utcnow() + dt.timedelta(hours=1)
+        monkeypatch.setattr(local_actions, "utcnow", lambda: later)
+        assert http.get(f"/agent/local-actions/{req2['action_id']}", headers=u.h).json()["state"] == "delivery_uncertain"
+        r2 = outcome(http, u, req2, state="expired_unexecuted", summary={"route_id": "HOME-01", "navigated": False})
+>       assert r2.status_code == 200 and r2.json()["state"] == "expired_unexecuted"
+E       assert (422 == 200)
+E        +  where 422 = <Response [422 Unprocessable Entity]>.status_code
+
+tests/test_qa_m1_server.py:116: AssertionError
+________ test_qs06_racing_contradicting_reports_one_terminal_loser_kept ________
+
+ag = <agent_helpers.Agent object at 0x7f913c8d6f30>
+http = <httpx.Client object at 0x7f913c792660>
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7f913c7df680>
+
+    def test_qs06_racing_contradicting_reports_one_terminal_loser_kept(ag, http, monkeypatch):
+        """Deterministic interleaving: report B passes the 'contradicting?' check while the record is still open, then
+        report A commits a terminal state before B's effect transaction runs."""
+        u, ws, (b,) = ag.setup()
+        req = request(ag, u, ws, b)
+        real_run = local_actions.idem.run
+        fired = {"n": 0}
+    
+        def interleave(account_id, op, key, body, effect):
+            if body.get("state") == "failed" and fired["n"] == 0:
+                fired["n"] = 1
+                ra = outcome(http, u, req, state="succeeded")          # A wins in between
+                assert ra.status_code == 200 and ra.json()["state"] == "succeeded"
+            return real_run(account_id, op, key, body, effect)
+    
+        monkeypatch.setattr(local_actions.idem, "run", interleave)
+        rb = outcome(http, u, req, state="failed", summary={"route_id": "HOME-01", "navigated": False})
+        monkeypatch.setattr(local_actions.idem, "run", real_run)
+        r = row(u, req["action_id"])
+        ev = r["evidence"] or []
+        print(f"QA INFO QS-06 loser answered HTTP {rb.status_code} state={rb.json().get('state') if rb.status_code == 200 else '-'}; "
+              f"record {r['state']}; evidence entries {len(ev)}")
+        assert r["state"] == "succeeded"                                  # exactly one terminal state, the first committed
+>       assert rb.status_code == 409, f"contradicting loser answered {rb.status_code} {rb.text[:200]}"
+E       AssertionError: contradicting loser answered 200 {"request":{"op":"ui.navigate","args":{"params":{},"route_id":"HOME-01"},"scope":{"brand_id":"42e657e6-8d3d-43d2-b2fd-372ad7448ce5","workspace_id":"c4781204-28a6-4876-a95e-5990bb988471"},"digest":"5c7
+E       assert 200 == 409
+E        +  where 200 = <Response [200 OK]>.status_code
+
+tests/test_qa_m1_server.py:152: AssertionError
+=============================== warnings summary ===============================
+tests/test_qa_m1_server.py::test_qs04_expired_unexecuted_ordering
+  tests/test_qa_m1_server.py:103: PytestWarning: record_property is incompatible with junit_family 'xunit2' (use 'legacy' or 'xunit1')
+    def test_qs04_expired_unexecuted_ordering(ag, http, monkeypatch, record_property):
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+==================================== PASSES ====================================
+=========================== short test summary info ============================
+PASSED tests/test_m1_local_actions.py::test_capabilities_advertise_local_ops_and_block_kind
+PASSED tests/test_m1_local_actions.py::test_local_tool_offered_only_when_snapshot_ready_with_device
+PASSED tests/test_m1_local_actions.py::test_send_refuses_foreign_or_missing_device_binding
+PASSED tests/test_m1_local_actions.py::test_navigate_full_server_path_request_ack_outcome
+PASSED tests/test_m1_local_actions.py::test_capability_not_ready_yields_no_action
+PASSED tests/test_m1_local_actions.py::test_binding_device_digest_account_isolation
+PASSED tests/test_m1_local_actions.py::test_missing_ack_is_delivery_uncertain_and_late_outcome_attributable
+PASSED tests/test_m1_local_actions.py::test_acknowledged_without_outcome_becomes_effect_unknown_then_reconciled
+PASSED tests/test_m1_local_actions.py::test_request_record_is_immutable_and_terminal_final
+PASSED tests/test_m1_local_actions.py::test_action_limit_per_run
+PASSED tests/test_m1_local_actions.py::test_revert_route_cp_k6_round_trip
+PASSED tests/test_m1_bridge_golden.py::test_request_digests_match_server
+PASSED tests/test_m1_bridge_golden.py::test_identity_covers_every_bound_member
+PASSED tests/test_m1_bridge_golden.py::test_catalogue_digests_match_server
+PASSED tests/test_m1_bridge_golden.py::test_golden_file_is_current
+PASSED tests/test_qa_m1_server.py::test_qs01_non_terminal_or_unknown_state_refused
+PASSED tests/test_qa_m1_server.py::test_qs02_outcome_from_other_device_refused
+PASSED tests/test_qa_m1_server.py::test_qs03_late_ack_after_delivery_uncertain
+PASSED tests/test_qa_m1_server.py::test_qs05_same_idempotency_key_other_body_refused
+PASSED tests/test_qa_m1_server.py::test_qs07_digest_of_other_action_refused
+PASSED tests/test_qa_m1_server.py::test_qs08_summary_types_enforced
+PASSED tests/test_qa_m1_server.py::test_qs09_other_account_learns_nothing_changes_nothing
+PASSED tests/test_qa_m1_server.py::test_qs10_contradiction_after_terminal_kept_failed_first
+FAILED tests/test_qa_m1_server.py::test_qs04_expired_unexecuted_ordering - assert (422 == 200)
+ +  where 422 = <Response [422 Unprocessable Entity]>.status_code
+FAILED tests/test_qa_m1_server.py::test_qs06_racing_contradicting_reports_one_terminal_loser_kept - AssertionError: contradicting loser answered 200 {"request":{"op":"ui.navigate","args":{"params":{},"route_id":"HOME-01"},"scope":{"brand_id":"42e657e6-8d3d-43d2-b2fd-372ad7448ce5","workspace_id":"c4781204-28a6-4876-a95e-5990bb988471"},"digest":"5c7
+assert 200 == 409
+ +  where 200 = <Response [200 OK]>.status_code
+2 failed, 23 passed, 1 warning in 7.17s

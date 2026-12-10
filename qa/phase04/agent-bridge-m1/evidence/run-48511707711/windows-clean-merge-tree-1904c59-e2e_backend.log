@@ -1,0 +1,36 @@
+-- step 1: offline startup: compose mode, no network, signed out, local workspace usable
+-- step 2: sign-in while the server is unreachable: ERROR offline, local work unaffected, grant released
+-- step 3: negative control: a server with an untrusted certificate is refused (no sign-in, no grant)
+  untrusted server: state 5, last error 'offline'
+-- step 4: register two accounts through the account ops (operator invitations, verification mail)
+-- step 5: wrong password: credentials_invalid, nothing kept
+-- step 6: sign in account A
+-- step 7: M1 Agent transport: the composition's own client, request-id routing, owned bodies, UI wake, device identity
+-- step 8: workspace and two brands through the workspace ops; content in each brand
+-- step 9: explicit link -> sync round: durable outbox, every op exactly acknowledged
+  sync: {"mode":"online","state":"idle","pending_ops":0,"conflicts":0,"last_sync":"2026-12-10T09:12:30.888Z","reason":""}
+-- step 10: second device updates an item; the next round pulls it (fast-forward, exact)
+-- step 11: approval bound to the displayed RevisionRef; a pulled revision makes it stale
+-- step 12: concurrent edit: conflict kept, local data untouched, explicit keep_local resolution syncs
+-- step 13: a push cancelled in flight is `unknown`, never obsolete; /sync/reconcile settles it exactly
+  after cancel: unknown=1
+-- step 14: server retention passes the cursor: 409 snapshot_required -> snapshot, data converges
+  sync state after snapshot: {"workspace_id":"f09ce610-fbcb-4f0b-9282-e88fe69f3ea1","link_state":"linked","account_id":"8e3f6c88-408b-4fe2-8921-522986fb43e1","tenant_id":"86a8ebeb-338e-4dae-bbbc-4b992a8911b9","device_id":"c37839dc-c665-4b14-80b7-98bcf5bbaea8","cursor":"nAtTViZwMwbgCPeiuvbI4nsiYiI6IjJkZWRlNmNiOWYyYTBkYTk0MTg3MmQ3YyIsInMiOnsic2VxIjoxMSwiYXQiOjE3OTY4OTQwMDh9fQ","snapshot_state":"none","snapshot_watermark":11,"paused_reason":null,"outbox":{"failed":1,"succeeded":7},"quarantined":0,"remote_cached":1}
+-- step 15: scope event stream: live after the snapshot; a second-device change arrives as sync.changed and is pulled
+  stream: {"mode":"live","on":true,"last_seq":11,"resets":0,"snapshots":1,"applied":0,"reason":""}
+-- step 16: M1 local action end to end: request -> mock tool decision -> local_action -> ledger -> ack -> router -> outcome -> server receipt
+  agent availability: 3
+  local action (success path): 89ceb64b-2ea1-44e6-ba5e-1b55ba443e0d
+  succeeded: {"request":{"op":"ui.navigate","args":{"params":{},"route_id":"HOME-01"},"scope":{"brand_id":"f4c40722-8478-42c3-b5a5-424e43d15512","workspace_id":"f09ce610-fbcb-4f0b-9282-e88fe69f3ea1"},"digest":"5fbee0a35d1b19c7f74e05f844cad48f629ecb8427ac3556a95b5550c21b2d9f","inputs":[],"run_id":"74127e07-81f6-4b35-96f3-47ac5c42f14c","action_id":"89ceb64b-2ea1-44e6-ba5e-1b55ba443e0d","device_id":"c37839dc-c665-4b14-80b7-98bcf5bbaea8","account_id":"8e3f6c88-408b-4fe2-8921-522986fb43e1","expires_at":"2026-12-10T09:14:53.655Z","op_version":1,"policy_version":"m1.1","conversation_id":"44b4059c-ca11-4c91-a14b-66a3098ad707","catalogue_digest":"655a6a56264d1185829cd3097643567757e327fd9e7b21f1420770d0cd9bbc85","requires_confirmation":"confirm"},"state":"succeeded","acknowledged_at":"2026-12-10T09:14:10.872Z","outcome":{"state":"succeeded","digest":"5fbee0a35d1b19c7f74e05f844cad48f629ecb8427ac3556a95b5550c21b2d9f","outputs":[],"summary":{"route_id":"HOME-01","navigated":true},"device_id":"c37839dc-c665-4b14-80b7-98bcf5bbaea8","attempt_no":1,"error_code":null},"updated_at":"2026-12-10T09:14:10.953Z"}
+  before the desktop took it: delivery_uncertain
+  controller: recorded 1 duplicates 4 acks 0/0 outcomes 2/2 reads 0 recovered 1 navigations 0
+-- step 17: M1 proposal round trip: proposal -> review -> exact-digest approval -> revision -> sync -> navigation (truthful) -> undo
+  item before: local edit
+-- step 18: account export: server job -> download intent -> size/sha256-verified download
+  export: {"state":"verified","job_id":"21ad7af1-818a-49b5-84f7-aba6f955b9f9","path":"D:\\a\\_temp/bb-e2e-8b4e5d1d71ff45a9\\exports\\blueberry-account-export-21ad7af1.json","sha256":"3197508b741b8fd4a628cf4dd2acc112ee74ff4471ecc9511255483251e22c0c","size":9085,"error":""}
+-- step 19: server-side session revocation: the stream ends (stream.reset / 401), the account becomes EXPIRED
+  stream after revoke: {"mode":"recovering","on":false,"last_seq":15,"resets":1,"snapshots":1,"applied":3,"reason":"session_revoked"}
+-- step 20: sign out: grant released, the online workspace of A closed, local data kept
+-- step 21: account B signs in; A's workspace opens locally but never syncs for B
+e2e_backend=checked steps=21 failures=0
+PASS test_e2e_backend: 175 passed, 0 failed

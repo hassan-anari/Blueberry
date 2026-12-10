@@ -1,0 +1,231 @@
+name: phase06-semantic-model-ortstatic
+# PH06-J-MODEL02 Decision 2 + Lifecycle (criteria: docs/development/phase06/agents/J-MODEL/J-MODEL02_CRITERIA.md, committed
+# before this workflow first ran). Owner: J-MODEL. One recorded run: started by the push that adds/changes the trigger file
+# engines/semantic/ci/ortstatic.trigger (a dispatch-only workflow is not registered on a non-default branch), or by dispatch.
+#   1. ONNX Runtime 1.32.0 built from the release tag with the static MSVC runtime (/MT, --enable_msvc_static_runtime):
+#      provenance (tag commit, deps.txt, toolchain, flags, output hashes) and the complete PE import closure
+#      (must contain no VC++ runtime / UCRT redistributable DLL).
+#   2. Runtime package admission on Windows: runtime.semantic-ort (bbss_ort.dll + static onnxruntime) with NO VC++
+#      runtime package, through the REAL package manager (test trust), REAL trust gate, REAL host (sem_svc_probe ort),
+#      unload_policy "process" (OD-8) with 30 load/analyse/unload cycles, then "lease" with 30 cycles for comparison.
+#   3. Runtime identity equivalence: frozen 321-case corpus, int8w and FP32, official vs static runtime, same machine
+#      (QA's unchanged qa_int8.py) + F2 gates recomputed on the static runtime; 4-thread latency/peak for both runtimes.
+# No weights, no runtime binaries in artifacts (JSON/text evidence only). No production trust, no activation.
+on:
+  workflow_dispatch:
+  push:
+    branches: [phase06/semantic-model]
+    paths: ["engines/semantic/ci/ortstatic.trigger"]
+
+concurrency:
+  group: phase06-semantic-model-ortstatic-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  PYTHONIOENCODING: utf-8
+  PYTHONUTF8: "1"
+  SEM: engines/semantic
+  QA: engines/semantic/author-validation/qa01
+  ORT_VERSION: "1.32.0"
+  ORT_ZIP_SHA256: aaa1d04fcf86bd31e84b90bc0cbde80e632bd0720dcc5d8ba05c4fe45c09d127
+  PIN_INT8: ae0fce4fb1f818bac30efeaa7af2a2c3ecc1bd47947c69a8a7e71380a3694168
+  PIN_INT8W: a5dfc3e7695f2d881a6b9f4cd120717be32ea093c6ed70c9df0de4a9f2009e50
+  PIN_FP32: 189cd1a588b9c7c18bb564a51638d0a5c65646d6d3aa4342a75e3eee89e3f6c2
+
+jobs:
+  ortstatic:
+    name: Windows x64 - static-CRT ONNX Runtime, package admission, process-pinned lifecycle, equivalence
+    runs-on: windows-2025
+    timeout-minutes: 340
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065   # v5.6.0
+        with:
+          python-version: "3.12"
+      - name: Machine
+        run: |
+          New-Item -ItemType Directory -Force ev, out | Out-Null
+          "source_sha=${{ github.sha }} run=${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }} attempt=${{ github.run_attempt }}" | Tee-Object ev/run.txt
+          python $env:SEM/ci/cpu_family.py ev/cpu.json
+          [Environment]::OSVersion.VersionString | Tee-Object ev/os.txt
+          foreach ($f in "onnxruntime.dll", "vcruntime140.dll", "vcruntime140_1.dll", "msvcp140.dll", "msvcp140_1.dll", "ucrtbase.dll") { "System32\$f present: $(Test-Path "$env:SystemRoot\System32\$f")" | Tee-Object -Append ev/system32.txt }
+      - uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        id: ortcache
+        with:
+          path: ort-static-out
+          key: ort-static-1.32.0-mt-v1
+      - name: ONNX Runtime 1.32.0 from the release tag, static MSVC runtime (/MT)
+        run: |
+          $ErrorActionPreference = "Stop"
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -format json | ConvertFrom-Json
+          $major = ([version]$vs[0].installationVersion).Major
+          $gen = @{ 17 = "Visual Studio 17 2022"; 18 = "Visual Studio 18 2026" }[$major]
+          $msvc = Get-Content "$($vs[0].installationPath)\VC\Auxiliary\Build\Microsoft.VCToolsVersion.default.txt"
+          git clone -q --depth 1 --branch "v$env:ORT_VERSION" https://github.com/microsoft/onnxruntime ort-src
+          $commit = (git -C ort-src rev-parse HEAD).Trim()
+          $deps = (Get-FileHash ort-src/cmake/deps.txt -Algorithm SHA256).Hash.ToLower()
+          $flags = "--config Release --build_shared_lib --parallel --skip_tests --enable_msvc_static_runtime --compile_no_warning_as_error --cmake_generator `"$gen`" --cmake_extra_defines onnxruntime_BUILD_UNIT_TESTS=OFF"
+          @{ tag = "v$env:ORT_VERSION"; commit = $commit; deps_txt_sha256 = $deps; generator = $gen; vs = $vs[0].installationVersion; msvc_tools = "$msvc".Trim();
+             cmake = (cmake --version | Select-Object -First 1); python = (python --version); flags = $flags; cache_hit = "${{ steps.ortcache.outputs.cache-hit }}" } |
+            ConvertTo-Json | Tee-Object ev/ort_static_provenance.json
+          if ("${{ steps.ortcache.outputs.cache-hit }}" -eq "true" -and (Test-Path ort-static-out/onnxruntime.dll)) {
+            $prev = Get-Content ort-static-out/provenance.json -Raw | ConvertFrom-Json
+            if ($prev.commit -ne $commit -or $prev.deps_txt_sha256 -ne $deps) { throw "cached static build is from different sources" }
+            "cache hit: built earlier from the same commit/deps.txt" | Tee-Object -Append ev/ort_static_build.txt
+          } else {
+            git -C ort-src submodule update --init --recursive --depth 1 2>&1 | Select-Object -Last 2
+            python -m pip install -q numpy packaging
+            $t0 = Get-Date
+            python ort-src/tools/ci_build/build.py --build_dir ort-b --config Release --build_shared_lib --parallel --skip_tests `
+              --enable_msvc_static_runtime --compile_no_warning_as_error --cmake_generator "$gen" --cmake_extra_defines onnxruntime_BUILD_UNIT_TESTS=OFF *> ev/ort_static_build_full.txt
+            $rc = $LASTEXITCODE
+            Get-Content ev/ort_static_build_full.txt -Tail 40 | Tee-Object ev/ort_static_build.txt
+            "build exit $rc, minutes $([math]::Round(((Get-Date) - $t0).TotalMinutes, 1))" | Tee-Object -Append ev/ort_static_build.txt
+            if ($rc) { throw "static onnxruntime build failed" }
+            New-Item -ItemType Directory -Force ort-static-out | Out-Null
+            Copy-Item ort-b/Release/Release/onnxruntime.dll ort-static-out/
+            Copy-Item ev/ort_static_provenance.json ort-static-out/provenance.json
+            Remove-Item ev/ort_static_build_full.txt
+          }
+          $d = "ort-static-out/onnxruntime.dll"
+          "{0}  {1}  onnxruntime.dll (static CRT, built from {2})" -f (Get-FileHash $d -Algorithm SHA256).Hash.ToLower(), (Get-Item $d).Length, $commit | Tee-Object ev/ort_static_identity.txt
+          (Get-Item $d).VersionInfo | Select-Object FileVersion, ProductVersion | Format-List | Out-String | Tee-Object -Append ev/ort_static_identity.txt
+      - uses: actions/cache/save@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        if: steps.ortcache.outputs.cache-hit != 'true'
+        with:
+          path: ort-static-out
+          key: ort-static-1.32.0-mt-v1
+      - name: Complete PE import closure of the static runtime (no VC++ runtime / UCRT redistributable allowed)
+        run: |
+          python -m pip install -q pefile==2024.8.26
+          @'
+          import pefile, json, os, re
+          pe = pefile.PE("ort-static-out/onnxruntime.dll")
+          imp = sorted({e.dll.decode().lower() for e in getattr(pe, "DIRECTORY_ENTRY_IMPORT", [])})
+          dly = sorted({e.dll.decode().lower() for e in getattr(pe, "DIRECTORY_ENTRY_DELAY_IMPORT", [])})
+          bad = [d for d in imp + dly if re.match(r"(vcruntime|msvcp|concrt|vcomp|ucrtbase|api-ms-win-crt-)", d)]
+          sysroot = os.path.join(os.environ["SystemRoot"], "System32")
+          missing = [d for d in imp if not d.startswith("api-ms-win-") and not os.path.isfile(os.path.join(sysroot, d))]
+          r = {"imports": imp, "delay_imports": dly, "vc_or_ucrt_redistributable_imports": bad, "imports_not_in_system32": missing,
+               "verdict": "PASS" if not bad and not missing else "FAIL"}
+          json.dump(r, open("ev/ort_static_closure.json", "w"), indent=1); print(json.dumps(r, indent=1))
+          '@ | python -
+      - uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c   # v2.34.0
+        with:
+          msystem: UCRT64
+          release: true
+          update: false
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: msys2-pkg-cache
+          key: msys2-ucrt64-${{ hashFiles('tools/ci/msys2-ucrt64.lock') }}
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: deps-cache
+          key: bb-deps-${{ hashFiles('cmake/BBDepsLock.cmake') }}
+      - name: Official ONNX Runtime 1.32.0 zip (headers + equivalence baseline)
+        run: |
+          Invoke-WebRequest "https://github.com/microsoft/onnxruntime/releases/download/v$env:ORT_VERSION/onnxruntime-win-x64-$env:ORT_VERSION.zip" -OutFile ort.zip
+          $h = (Get-FileHash ort.zip -Algorithm SHA256).Hash.ToLower(); if ($h -ne $env:ORT_ZIP_SHA256) { throw "onnxruntime zip hash $h" }
+          Expand-Archive ort.zip -DestinationPath . ; Rename-Item "onnxruntime-win-x64-$env:ORT_VERSION" ort
+      - name: Build Foundation (test trust) + svcprobe, component CLI + plugin (locked MinGW-w64 UCRT, static)
+        shell: msys2 {0}
+        run: |
+          set -eo pipefail
+          bash tools/ci/msys2_install_locked.sh tools/ci/msys2-ucrt64.lock msys2-pkg-cache 2>&1 | tail -1
+          gcc --version | head -1 | tee ev/toolchain.txt
+          cmake -S . -B fb -G Ninja -DCMAKE_BUILD_TYPE=Release -DBB_FETCH_DEPS=ON -DBB_BUILD_TESTS=ON -DBB_WERROR=OFF \
+            -DBB_DEPS_DIR="$PWD/deps-cache" -DCMAKE_EXE_LINKER_FLAGS="-static" -DCMAKE_SHARED_LINKER_FLAGS="-static-libgcc -static" \
+            -DCMAKE_PROJECT_INCLUDE="$PWD/$SEM/tests/svcprobe/svc_inject.cmake" > ev/configure.txt 2>&1 || { tail -40 ev/configure.txt; exit 1; }
+          cmake --build fb --target sem_svc_probe -j4 2>&1 | tail -1
+          cmake -S $SEM -B semb -G Ninja -DCMAKE_BUILD_TYPE=Release -DBBSEM_ORT_INCLUDE="$PWD/ort/include" \
+            -DCMAKE_EXE_LINKER_FLAGS="-static" -DCMAKE_SHARED_LINKER_FLAGS="-static-libgcc -static" > /dev/null
+          cmake --build semb 2>&1 | grep -E "error" || true
+          semb/bbsem_tests.exe $SEM/tests/fixtures semb/bbss_fake.dll "$RUNNER_TEMP/semtests" contracts/v1/fixtures/native 2>&1 | tail -1 | tee ev/component_tests.txt
+          (cd semb && sha256sum bbsem.exe bbss_ort.dll bbsem_tests.exe) | tee ev/binaries_sha256.txt
+          fb/sem_svc_probe.exe fake 2>&1 | tail -1 | tee ev/svc_fake.txt
+      - uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: model-cache
+          key: sem-model-f2-none
+          restore-keys: sem-model-f2-
+          enableCrossOsArchive: true
+          fail-on-cache-miss: true
+      - name: Model folders (exact pins) + runtime bundles (official with VC++ closure / static without)
+        run: |
+          $ErrorActionPreference = "Stop"
+          foreach ($p in @(@("int8", $env:PIN_INT8), @("int8w", $env:PIN_INT8W), @("fp32", $env:PIN_FP32))) {
+            $v = $p[0]; $f = "model-cache/shenavasanj_$v.onnx"
+            if ((Get-FileHash $f -Algorithm SHA256).Hash.ToLower() -ne $p[1]) { throw "$v pin" }
+            New-Item -ItemType Directory -Force "C:\m\$v" | Out-Null
+            Copy-Item $f, model-cache/vocab.txt "C:\m\$v\"
+            python $env:SEM/packaging/make_packages.py descriptor --onnx "C:\m\$v\shenavasanj_$v.onnx" --vocab "C:\m\$v\vocab.txt" --variant $v --out "C:\m\$v\bbsem-model.json"
+          }
+          # official bundle (engineering path route; VC++ closure app-local) - equivalence baseline only
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          $crt = Get-ChildItem "$vs\VC\Redist\MSVC" -Directory | Where-Object { Test-Path "$($_.FullName)\x64\Microsoft.VC143.CRT\msvcp140.dll" } | Sort-Object { [version]($_.Name -replace '[^0-9.]', '') } | Select-Object -Last 1
+          $crtdir = "$($crt.FullName)\x64\Microsoft.VC143.CRT"
+          $sig = @{}
+          foreach ($f in "$crtdir\vcruntime140.dll", "$crtdir\vcruntime140_1.dll", "$crtdir\msvcp140.dll", "$crtdir\msvcp140_1.dll", "ort\lib\onnxruntime.dll") {
+            $sg = Get-AuthenticodeSignature $f; $vi = (Get-Item $f).VersionInfo
+            $sig[[IO.Path]::GetFileName($f)] = @{ status = "$($sg.Status)"; subject = "$($sg.SignerCertificate.Subject)"; file_version = "$($vi.FileVersion)"; product = "$($vi.ProductName)" } }
+          $sig | ConvertTo-Json -Depth 4 | Out-File -Encoding utf8 ev/runtime_authenticode.json
+          python $env:SEM/packaging/make_runtime_bundle.py --plugin semb/bbss_ort.dll --ort-dir ort --vc-dir $crtdir --vc-version $crt.Name --authenticode ev/runtime_authenticode.json --out out/off --source-sha "${{ github.sha }}" *> ev/official_bundle.txt
+          if ($LASTEXITCODE -or -not (Test-Path out/off/bbsem-runtime.json)) { Get-Content ev/official_bundle.txt; throw "official runtime bundle assembly failed" }
+          # static bundle: plugin + static onnxruntime.dll only, no VC++ files
+          New-Item -ItemType Directory -Force out/st | Out-Null
+          Copy-Item semb/bbss_ort.dll, ort-static-out/onnxruntime.dll out/st/
+          @'
+          import json, hashlib, os
+          d = "out/st"; ent = lambda n: {"name": n, "bytes": os.path.getsize(os.path.join(d, n)), "sha256": hashlib.sha256(open(os.path.join(d, n), "rb").read()).hexdigest()}
+          o = ent("onnxruntime.dll"); o["role"] = "runtime"
+          json.dump({"schema": "blueberry.internal.semantic_runtime.v1", "runtime_id": "ort-1.32.0-cpu-win-x64-staticcrt-engineering",
+                     "activation": "engineering-candidate-not-activated", "trust": "NONE - engineering equivalence only",
+                     "plugin": ent("bbss_ort.dll"), "load_order": [o]}, open(os.path.join(d, "bbsem-runtime.json"), "w"), indent=1)
+          '@ | python -
+          Get-ChildItem out/st | ForEach-Object { "{0}  {1}  {2}" -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower(), $_.Length, $_.Name } | Tee-Object ev/static_bundle.txt
+      - name: Runtime package admission (no VC++ package) + process-pinned lifecycle, 30 cycles, real PM/gate/host
+        run: |
+          New-Item -ItemType Directory -Force rtpkg | Out-Null
+          Copy-Item out/st/bbss_ort.dll rtpkg/; Copy-Item out/st/onnxruntime.dll rtpkg/bb_onnxruntime_mt.dll
+          python -c "import pefile,json,os;own=set(os.listdir('rtpkg'));imp=set();[imp.update(e.dll.decode().lower() for n in own for pe in [pefile.PE(os.path.join('rtpkg',n))] for e in getattr(pe,'DIRECTORY_ENTRY_IMPORT',[])+getattr(pe,'DIRECTORY_ENTRY_DELAY_IMPORT',[]))];json.dump(sorted(i for i in imp if i not in {o.lower() for o in own}),open('ev/sysimports_static.json','w'))"
+          Get-Content ev/sysimports_static.json
+          $env:SEM_SVC_POLICY = "process"; $env:SEM_SVC_CYCLES = "30"
+          fb/sem_svc_probe.exe ort C:/m/int8 "$((Resolve-Path rtpkg).Path)" ev/sysimports_static.json int8 bb_onnxruntime_mt.dll 2>&1 | Tee-Object ev/svc_ort_static_process.txt
+          "svc process exit $LASTEXITCODE" | Tee-Object -Append ev/status.txt
+          $env:SEM_SVC_POLICY = "lease"
+          fb/sem_svc_probe.exe ort C:/m/int8 "$((Resolve-Path rtpkg).Path)" ev/sysimports_static.json int8 bb_onnxruntime_mt.dll 2>&1 | Tee-Object ev/svc_ort_static_lease.txt
+          "svc lease exit $LASTEXITCODE" | Tee-Object -Append ev/status.txt
+          exit 0
+      - name: Equivalence on the frozen 321-case corpus (int8w, fp32; official vs static runtime) + F2 gates on static
+        run: |
+          New-Item -ItemType Directory -Force ev/eq | Out-Null
+          foreach ($v in "fp32", "int8w") { foreach ($r in "off", "st") {
+            semb/bbsem.exe eval $env:SEM/eval/f2_corpus_321.jsonl "ev/eq/$($v)_$r.jsonl" --provider model --model "C:\m\$v" --plugin "out/$r/bbss_ort.dll" --threads 4 --decisions 2>&1 | Select-Object -Last 2 | Tee-Object -Append ev/eq/eval_log.txt
+            "eval $v $r exit $LASTEXITCODE" | Tee-Object -Append ev/status.txt } }
+          python $env:QA/tools/qa_int8.py ev/eq/qa.json fp32off=ev/eq/fp32_off.jsonl fp32st=ev/eq/fp32_st.jsonl int8woff=ev/eq/int8w_off.jsonl int8wst=ev/eq/int8w_st.jsonl --pairs "fp32off:fp32st,int8woff:int8wst,fp32st:int8wst" 2>&1 | Tee-Object ev/eq/qa.txt
+          python -c "import json;q=json.load(open('ev/eq/qa.json'));[print(k,{x:q[k][x] for x in ('max_abs_diff','strict_top1_changes','highlight_flips','highlight_words','null_mismatch')},'highlight_agreement_pct=%.3f strict_top1_pct=%.3f' % (100*(1-q[k]['highlight_flips']/q[k]['highlight_words']), 100*(1-q[k]['strict_top1_changes']/321))) for k in q]" | Tee-Object ev/eq/summary.txt
+      - name: Latency + peak (4 threads, int8w and fp32, official vs static, same machine)
+        run: |
+          New-Item -ItemType Directory -Force ev/bench | Out-Null
+          foreach ($v in "int8w", "fp32") { foreach ($r in "off", "st") {
+            semb/bbsem.exe bench --model "C:\m\$v" --plugin "out/$r/bbss_ort.dll" --threads 4 --runs 7 "ev/bench/$($v)_$r.json" 2>&1 | Select-Object -Last 1 | Tee-Object -Append ev/bench/log.txt } }
+      - name: Evidence index
+        if: always()
+        run: |
+          Get-ChildItem ev -Recurse -File | ForEach-Object { "{0}  {1}" -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower(), (Resolve-Path -Relative $_.FullName) } | Out-File "$env:RUNNER_TEMP/SHA256SUMS.txt"
+          Move-Item -Force "$env:RUNNER_TEMP/SHA256SUMS.txt" ev/SHA256SUMS.txt
+          if (Get-ChildItem ev -Recurse -Include *.onnx, *.ort, *.dll, *.exe, *.safetensors) { throw "binary in evidence" }
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with:
+          name: semantic-model-ortstatic
+          path: ev
+          retention-days: 30

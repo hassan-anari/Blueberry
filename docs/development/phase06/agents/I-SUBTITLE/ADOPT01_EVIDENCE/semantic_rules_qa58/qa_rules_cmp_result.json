@@ -1,0 +1,49 @@
+{
+ "cases_compared": 3429,
+ "words_compared": 18660,
+ "n_diffs": 0,
+ "diffs": [],
+ "n_exec_failures": 0,
+ "exec_failures": [],
+ "provenance_example": {
+  "j01": {
+   "provider": "rules",
+   "provider_version": "bbsem-rules-1.0.0",
+   "rules_version": "bbsem-rules-1.0.0",
+   "model": null,
+   "fallback_reason": null,
+   "activation": "rules-default",
+   "semantic_scores_are_not_asr_confidence": true
+  },
+  "j02": {
+   "provider": "rules",
+   "provider_version": "bbsem-rules-1.0.0",
+   "rules_version": "bbsem-rules-1.0.0",
+   "model": null,
+   "fallback_reason": null,
+   "activation": "rules-default",
+   "semantic_scores_are_not_asr_confidence": true
+  },
+  "j01_binding": {
+   "transcript_id": "5a0000bb-0000-4000-8000-0000000000bb",
+   "transcript_sha256": null,
+   "projection_sha256": "40c0e3590e1cca641442fd549b3a756e02489ee32b49c6061ece73e81a765367",
+   "projection_digest": "bbsem-projection-v2",
+   "host_revision": null,
+   "language": "fa",
+   "word_count": 12,
+   "generation": 1
+  },
+  "j02_binding": {
+   "transcript_id": "5a0000bb-0000-4000-8000-0000000000bb",
+   "transcript_sha256": null,
+   "projection_sha256": "40c0e3590e1cca641442fd549b3a756e02489ee32b49c6061ece73e81a765367",
+   "projection_digest": "bbsem-projection-v2",
+   "host_revision": null,
+   "language": "fa",
+   "word_count": 12,
+   "generation": 1
+  }
+ },
+ "result": "PASS"
+}

@@ -1,0 +1,13 @@
+{
+  "note": "PH06-DUR-I01 (DUR-5): the single pinned recovery source for the Media/ASR adoption gate. Every dependency that previously came from an expiring run-id artifact is recovered from this access-controlled Actions artifact, verified by outer bundle digest and inner artifact zip digest, then re-checked by check_issued.py / make_packages.py take_issued_module. INTERIM retention only (DUR-2 renewal #97); NOT permanent durability (DUR-3 #98). When DUR-2 renews the bundle, update bundle_id, bundle_sha256 and expires in the same change; inner identities never change.",
+  "bundle_id": 16438076294,
+  "bundle_name": "ph06-issued-engineering-bundle-gh-int01",
+  "bundle_sha256": "52f2240c8e0e91ef73217879727f37a490ca9aebff75f28bf22d8acbf09eb46e",
+  "expires": "2027-03-10T18:16:00Z",
+  "produced_by": "harness run 48614162506 (tag evidence/ph06-gh-int01-ci-harness); recovery drill run 48619392640",
+  "inner": {
+    "16297403212": {"name": "G-MEDIA-packages-win64", "sha256": "95a705bce381870de08b0a042e450a0077e4e8dd3460a6d13fbaeb06972f9900", "origin": "run 48328783730 (Media PR #39), expires 2027-01-08", "role": "accepted runtime.ffmpeg-min 8.1.4-bb.3 DLLs + module.media 1.0.2"},
+    "16311140382": {"name": "phase06-asr-win64-test-artifact", "sha256": "220bf18cc88240faf6b2204a9339f3198df4d3682bcf9e62f4531b0696b506a1", "origin": "run 48352372352 (ASR PR #46), expires 2027-01-08", "role": "accepted module.asr 1.0.1 test artifact (refused-downgrade evidence)"},
+    "16425675775": {"name": "ph06-gh02-asr-package-win64", "sha256": "2b04c45b91a0245af2c7dc6604493af20b2acaa86dfa3cb1420f358139b21cc9", "origin": "run 48585386164, expires 2027-01-09", "role": "ISSUED module.asr 1.1.0 (only source; never rebuilt)"}
+  }
+}

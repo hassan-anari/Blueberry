@@ -1,0 +1,12 @@
+# Blueberry subtitle@1 text stack — pinned sources. name|git url|tag|commit|license
+# Recovered verbatim (same tag + commit) from the accepted feasibility locks:
+#   PR #4  spikes/native_media/ffmpeg/deps.lock            @ 0aa0039e59cdadd04ce89f8f8b50afe2a0cb2f7a
+#   PR #8  spikes/subtitle_intelligence/ffmpeg/deps.lock   @ 62cd866b592a4f49ebb7b83bdc9583dce03d8d0a (identical pins)
+# Only the text subset is used here. libass is an engineering-harness dependency only (ASS export validation);
+# it is never linked into bb_subtitle.dll. FriBidi is LGPL-2.1-or-later: see DEPENDENCY_LICENSE_INVENTORY.md (production
+# redistribution NOT approved). Every source is cloned at the tag and the checked-out commit is verified.
+zlib|https://github.com/madler/zlib.git|v1.3.1|51b7f2abdade71cd9bb0e7a373ef2610ec6f9daf|Zlib
+freetype|https://github.com/freetype/freetype.git|VER-2-14-3|0a0221a1347e2f1e07c395263540026e9a0aa7c7|FTL
+fribidi|https://github.com/fribidi/fribidi.git|v1.0.16|68162babff4f39c4e2dc164a5e825af93bda9983|LGPL-2.1-or-later
+harfbuzz|https://github.com/harfbuzz/harfbuzz.git|11.5.1|7497c4147469fd4102a7229222586ad5c743c5a1|MIT
+libass|https://github.com/libass/libass.git|0.17.4|bbb3c7f1570a4a021e52683f3fbdf74fe492ae84|ISC

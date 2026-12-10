@@ -1,0 +1,437 @@
+name: phase06-media
+# G-MEDIA (PH06-G01): dedicated Windows x64 workflow for the optional native Media Engine (media@1). Owner: G-MEDIA.
+#   windows   minimal LGPL FFmpeg n8.1.4 from pinned sources (PR #4 build script, cached by its hash, saved right after a
+#             successful build) -> bb_media.dll + bbmedia_harness.exe (MinGW-w64 UCRT64 GCC, -Werror) -> synthetic fixtures
+#             (test-only BtbN reference ffmpeg.exe, SHA-256 pinned, never shipped) -> signed engineering packages
+#             (fixture key) -> DLL closure -> package import through the REAL D-PACKAGES test-trust build -> regression
+#             suite, benchmarks, soak and hardware diagnostics from a CLEAN extracted bundle (PATH = System32 only)
+#   contracts ubuntu: the engine's real probe outputs, engine manifest and package signatures against the accepted
+#             contract tooling (hash-pinned requirements); existing contract checks stay in contracts-v1.yml
+#   qa        windows: the UNMODIFIED independent QA02 suite of PR #44 (qa/phase06/media at QA_SHA = 0593e26c, fetched
+#             read-only, not committed here) against this run's clean bundle: QA host built with MSVC, QA fixtures,
+#             run_qa.py (suite Q01-Q22, cancellation, delta DA0-DA7, memprobe, perf, reload, fuzz), then the gate
+#             engines/media/tests/qa_gate.py (G02 R1-R5 + G03 N1: DA0-DA7 PASS, N2 Q21 disposition, memory plateau).
+#             PH06-G03: no validation-copy adaptations - QA02 already carries A1 (host fix), A2 (version from the build's
+#             manifest via QA_EXPECT_VERSION) and A3 (kvazaar cpuid=0); qa_adapt.py is kept only as G02 history.
+#   negative controls (previous accepted build 6ebd275, author run PREV_RUN, bundle SHA-256 PREV_BUNDLE_SHA256, downloaded
+#             unmodified): the new harness' M28 must FAIL on the previous module (windows job), and the unmodified QA02
+#             delta DA4 must FAIL on the previous bundle (qa job). The runtime DLLs must be byte-identical to it.
+# No production signing, no release, no deployment, no activation in the product host.
+# Runs on pushes to the engine branch (the Draft PR shows the head commit's checks); no duplicate pull_request run.
+on:
+  workflow_dispatch:
+  push:
+    branches: [phase06/media]
+    paths:
+      - "engines/media/**"
+      - ".github/workflows/phase06-media.yml"
+
+concurrency:
+  group: phase06-media-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  actions: read
+
+env:
+  PYTHONIOENCODING: utf-8
+  # TEST-ONLY fixture generator (PR #4 pin). Never shipped, never called by the engine.
+  FFREF_URL: https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-12-03-12-48/ffmpeg-n8.1.4-win64-lgpl-shared-8.1.zip
+  FFREF_SHA256: 9b5b520180e6b356a4b8d56ec350fb48d6bb648caaedc5a156dfdbba8a0b5f1f
+  FFREF_DIRNAME: ffmpeg-n8.1.4-win64-lgpl-shared-8.1
+  # independent QA (PR #44, PH06-G-QA01) final head: source of the QA host, fixtures generator and driver (read-only)
+  QA_SHA: 0593e26c93f5f835133565791435f3deaead420f
+  # previously accepted build (PH06-G02, tested executable 6ebd275): negative control for N1 (M28, DA4)
+  PREV_RUN: "48259113470"
+  PREV_BUNDLE_SHA256: 681d9259ecb072fc88a5229ec54cde5d1f9f8dd3e742add390df8afffa89f951
+  MODULE_VERSION: "1.0.2"
+
+jobs:
+  windows:
+    name: Windows x64 build, packages, clean-runtime tests
+    runs-on: windows-2025
+    timeout-minutes: 170
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - name: Git line endings
+        shell: pwsh
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+      - name: Source SHA
+        shell: pwsh
+        run: |
+          $sha = (git rev-parse HEAD).Trim()
+          "BB_SHA=$sha" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+      - uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c   # v2.34.0
+        with:
+          msystem: UCRT64
+          release: true
+          update: false
+          install: >-
+            git make
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-cmake
+            mingw-w64-ucrt-x86_64-ninja
+            mingw-w64-ucrt-x86_64-nasm
+            mingw-w64-ucrt-x86_64-meson
+            mingw-w64-ucrt-x86_64-pkgconf
+            mingw-w64-ucrt-x86_64-python
+      - name: Toolchain record
+        run: |
+          mkdir -p evidence
+          {
+            echo "source_sha=$BB_SHA runner=windows-2025 msystem=$MSYSTEM"
+            gcc --version | head -1; cmake --version | head -1; echo "ninja $(ninja --version)"; meson --version; nasm -v; python --version
+            pacman -Q mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-crt mingw-w64-ucrt-x86_64-cmake mingw-w64-ucrt-x86_64-nasm mingw-w64-ucrt-x86_64-meson
+          } | tee evidence/toolchain.txt
+
+      # ---------------------------------------------------------------- shared minimal FFmpeg runtime (cached)
+      - name: Minimal FFmpeg cache restore (key = hash of the pinned build script + deps.lock)
+        id: ffcache
+        uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: ffmpeg-min
+          key: ffmpeg-min-ucrt64-${{ hashFiles('engines/media/ffmpeg/**') }}-v1
+      - name: Build minimal FFmpeg from pinned sources (cache miss only)
+        id: ffbuild
+        if: steps.ffcache.outputs.cache-hit != 'true'
+        run: |
+          JOBS=4 bash engines/media/ffmpeg/build_ffmpeg.sh "$GITHUB_WORKSPACE/ffmpeg-min" /d/ffwork 2>&1 | tee evidence/ffmpeg-build.log | tail -40
+          test -f ffmpeg-min/bin/avcodec-62.dll
+      - name: Minimal FFmpeg cache save (immediately after a successful build)
+        if: always() && steps.ffcache.outputs.cache-hit != 'true' && steps.ffbuild.outcome == 'success'
+        uses: actions/cache/save@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: ffmpeg-min
+          key: ffmpeg-min-ucrt64-${{ hashFiles('engines/media/ffmpeg/**') }}-v1
+      - name: FFmpeg licence gate (LGPL-2.1+, no GPL / nonfree / version3) and provenance
+        run: |
+          cp ffmpeg-min/share/blueberry/CONFIGURE_FLAGS.txt ffmpeg-min/share/blueberry/SOURCES.txt evidence/
+          if grep -E -- '--enable-(gpl|nonfree|version3)' ffmpeg-min/share/blueberry/CONFIGURE_FLAGS.txt; then echo "::error::GPL/nonfree enabled"; exit 1; fi
+          ls -la ffmpeg-min/bin | tee evidence/ffmpeg-bin.txt
+          sha256sum ffmpeg-min/bin/*.dll | tee evidence/ffmpeg-dll-sha256.txt
+          echo "cache_hit=${{ steps.ffcache.outputs.cache-hit }}" | tee -a evidence/ffmpeg-bin.txt
+
+      # ---------------------------------------------------------------- module + harness
+      - name: Build bb_media.dll + bbmedia_harness.exe (C99, -Werror)
+        run: |
+          cmake -S engines/media -B build-media -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DBB_FFMPEG_DIR="$(cygpath -m "$GITHUB_WORKSPACE/ffmpeg-min")" -DBBM_SOURCE_SHA=$BB_SHA 2>&1 | tee evidence/configure-media.log
+          cmake --build build-media -j4 2>&1 | tee evidence/build-media.log
+          objdump -p build-media/bb_media.dll | grep -E "DLL Name|^\s+\[.*\] bbf_" | tee evidence/module-imports-exports.txt
+          objdump -p build-media/bb_media.dll | sed -n '/Export Address Table/,/^$/p;/\[Ordinal\/Name Pointer\] Table/,/^$/p' | tee -a evidence/module-imports-exports.txt
+          ls -la build-media/*.dll build-media/*.exe
+      - name: Build diagnostics as annotations (failure only)
+        if: failure()
+        run: |
+          for f in evidence/configure-media.log evidence/build-media.log evidence/configure-pkg.log; do
+            [ -f "$f" ] || continue
+            echo "::error title=$(basename $f) tail::$(tail -c 1500 "$f" | tr '\n' ' ' | tr -d '\r')"
+            { grep -n -E "error|warning:|FAILED" "$f" || true; } | head -8 | while IFS= read -r l; do echo "::error title=$(basename $f)::${l:0:900}"; done
+          done
+
+      # ---------------------------------------------------------------- fixtures (test-only generator)
+      - name: Reference FFmpeg cache restore (fixture generator only)
+        id: refcache
+        uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: C:\ffref
+          key: ffref-${{ env.FFREF_SHA256 }}
+      - name: Reference FFmpeg download (SHA-256 verified)
+        if: steps.refcache.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          Invoke-WebRequest -Uri $env:FFREF_URL -OutFile ffref.zip -UseBasicParsing
+          $h = (Get-FileHash ffref.zip -Algorithm SHA256).Hash.ToLower()
+          if ($h -ne $env:FFREF_SHA256) { throw "reference FFmpeg checksum mismatch: $h" }
+          Expand-Archive ffref.zip -DestinationPath C:\ffref
+      - name: Reference FFmpeg cache save
+        if: always() && steps.refcache.outputs.cache-hit != 'true'
+        continue-on-error: true
+        uses: actions/cache/save@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: C:\ffref
+          key: ffref-${{ env.FFREF_SHA256 }}
+      - name: Synthetic fixtures
+        run: |
+          python engines/media/tests/gen_fixtures.py "C:/ffref/$FFREF_DIRNAME/bin/ffmpeg.exe" fixtures | tee evidence/fixtures.txt
+          cp fixtures/fixtures.json evidence/
+
+      # ---------------------------------------------------------------- packages + closure
+      - name: Engineering packages (test-signed) and owner bundle
+        run: |
+          python engines/media/packaging/make_packages.py --ffmpeg-prefix ffmpeg-min --module build-media/bb_media.dll \
+            --harness build-media/bbmedia_harness.exe --fixtures fixtures --out dist --source-sha $BB_SHA \
+            --run-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" | tee evidence/packages.txt
+          cp dist/SIZES.json dist/SHA256SUMS.txt dist/test-trust.json evidence/
+      - name: DLL closure (module imports only runtime.ffmpeg-min + system DLLs; no MinGW/MSVC runtime DLLs)
+        run: |
+          B=dist/bundle/G-MEDIA-harness-win64
+          python engines/media/scripts/dll_closure.py $B/runtime.ffmpeg-min/bin $B/module.media $B/harness | tee evidence/dll_closure.txt
+          ! objdump -p $B/module.media/bb_media.dll | grep -i "avfilter" || { echo "::error::media module must not import avfilter"; exit 1; }
+
+      # ---------------------------------------------------------------- package architecture acceptance (real D-PACKAGES)
+      - name: Import through the real package manager (test-trust build) and load the installed module
+        run: |
+          cmake -S . -B build-pkg -G Ninja -DCMAKE_BUILD_TYPE=Release -DBB_FETCH_DEPS=ON -DBB_BUILD_TESTS=ON -DBB_WERROR=OFF \
+            -DBB_DEPS_DIR="$PWD/deps-cache" -DCMAKE_PROJECT_INCLUDE="$PWD/engines/media/tests/pkg_import/inject.cmake" \
+            -DCMAKE_EXE_LINKER_FLAGS="-static" > evidence/configure-pkg.log 2>&1 || { tail -40 evidence/configure-pkg.log; exit 1; }
+          cmake --build build-pkg --target g_media_pkg_import -j4 2>&1 | tail -5
+          PUB=$(python -c "import json;print(json.load(open('dist/test-trust.json'))['public_key_hex'])")
+          ./build-pkg/g_media_pkg_import.exe "$(cygpath -m "$PWD/dist")" $PUB "$(cygpath -m "$PWD/fixtures/cfr_h264_aac.mp4")" 2>&1 | tee evidence/pkg_import.txt
+          grep -q "RESULT PASS" evidence/pkg_import.txt
+
+      # ---------------------------------------------------------------- clean extracted runtime (no MSYS2, no dev tools)
+      - name: Bundle ZIP
+        shell: pwsh
+        run: |
+          Compress-Archive -Path dist\bundle\G-MEDIA-harness-win64 -DestinationPath dist\G-MEDIA-harness-win64.zip -CompressionLevel Optimal
+          (Get-FileHash dist\G-MEDIA-harness-win64.zip -Algorithm SHA256).Hash.ToLower() + "  G-MEDIA-harness-win64.zip" | Tee-Object -FilePath evidence\bundle-sha256.txt
+          (Get-Item dist\G-MEDIA-harness-win64.zip).Length | Tee-Object -FilePath evidence\bundle-zip-bytes.txt
+          "::notice title=Bundle ZIP::$(Get-Content evidence\bundle-sha256.txt) bytes=$((Get-Item dist\G-MEDIA-harness-win64.zip).Length)"
+          Get-Content dist\SHA256SUMS.txt | ForEach-Object { "::notice title=Package file::$_" }
+          "::notice title=Package sizes::$((Get-Content dist\SIZES.json -Raw) -replace '\s+',' ')"
+      - name: Regression suite from the clean extracted bundle (PATH = System32 only)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $clean = 'C:\gmedia-clean'
+          Expand-Archive dist\G-MEDIA-harness-win64.zip -DestinationPath $clean
+          $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
+          $env:BBM_EXPECT_MINIMAL = '1'
+          $b = "$clean\G-MEDIA-harness-win64"
+          New-Item -ItemType Directory -Force evidence\selftest | Out-Null
+          & "$b\harness\bbmedia_harness.exe" info | Tee-Object evidence\selftest\info.json
+          & "$b\harness\bbmedia_harness.exe" selftest "$b\fixtures" "$PWD\evidence\selftest"
+          $rc = $LASTEXITCODE
+          Get-Content evidence\selftest\results.json | Out-String | Write-Output
+          if ($rc -ne 0) { throw "selftest failed ($rc)" }
+      - name: Selftest record (counts as annotations)
+        if: always()
+        shell: pwsh
+        run: |
+          if (Test-Path evidence\selftest\results.json) {
+            $r = Get-Content evidence\selftest\results.json -Raw | ConvertFrom-Json
+            $np = ($r.tests | Where-Object result -ne 'PASS' | ForEach-Object { "$($_.id)=$($_.result)" }) -join ' '
+            $m28 = ($r.tests | Where-Object id -eq 'M28').detail
+            "::notice title=Author selftest $env:BB_SHA::pass=$($r.pass) fail=$($r.fail) not_run=$($r.not_run) total=$($r.tests.Count) nonpass=[$np]"
+            "::notice title=M28 corrected build::$($m28.Substring(0, [Math]::Min(900, $m28.Length)))"
+            if ($r.tests.Count -ne 28 -or $r.pass -ne 28) { throw "author suite must be 28/28 PASS (got pass=$($r.pass) of $($r.tests.Count): $np)" }
+          } else { throw "selftest results missing" }
+          if (Test-Path evidence\fixtures.txt) { Select-String -Path evidence\fixtures.txt -Pattern '^FAIL' | ForEach-Object { "::warning title=Fixture generator::$($_.Line.Substring(0, [Math]::Min(600, $_.Line.Length)))" } }
+      - name: Previous accepted build (6ebd275, unmodified author artifact) for the negative controls
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
+        with:
+          name: G-MEDIA-harness-win64
+          path: prev/bundle
+          run-id: ${{ env.PREV_RUN }}
+          github-token: ${{ github.token }}
+      - name: Negative control M28 (new harness + fixtures, previous module and runtime) and runtime identity
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $h = (Get-FileHash prev\bundle\G-MEDIA-harness-win64.zip -Algorithm SHA256).Hash.ToLower()
+          "prev_bundle_sha256=$h run=$env:PREV_RUN" | Tee-Object evidence\negctl_prev_bundle.txt
+          if ($h -ne $env:PREV_BUNDLE_SHA256) { throw "previous bundle hash mismatch" }
+          Expand-Archive prev\bundle\G-MEDIA-harness-win64.zip -DestinationPath C:\gmedia-prev
+          $p = 'C:\gmedia-prev\G-MEDIA-harness-win64'; $b = 'C:\gmedia-clean\G-MEDIA-harness-win64'
+          # unchanged runtime identity: every runtime DLL byte-identical to the previously accepted bundle
+          $diff = @()
+          Get-ChildItem "$b\runtime.ffmpeg-min\bin\*.dll" | ForEach-Object {
+            $n = (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower(); $o = (Get-FileHash "$p\runtime.ffmpeg-min\bin\$($_.Name)" -Algorithm SHA256).Hash.ToLower()
+            "$($_.Name) new=$n prev=$o" | Tee-Object evidence\runtime_identity.txt -Append
+            if ($n -ne $o) { $diff += $_.Name }
+          }
+          Get-ChildItem dist\packages\runtime.ffmpeg-min -Name | Tee-Object evidence\runtime_identity.txt -Append
+          if ($diff.Count) { throw "runtime DLLs differ from the previous build: $diff" }
+          "::notice title=Runtime identity::six runtime DLLs byte-identical to the 6ebd275 bundle"
+          $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
+          $env:BBM_EXPECT_MINIMAL = '1'
+          New-Item -ItemType Directory -Force evidence\negctl_m28 | Out-Null
+          & "$b\harness\bbmedia_harness.exe" --module "$p\module.media\bb_media.dll" --runtime "$p\runtime.ffmpeg-min\bin" selftest "$b\fixtures" "$PWD\evidence\negctl_m28" | Out-File -Encoding utf8 evidence\negctl_m28\stdout.txt
+          "exit=$LASTEXITCODE" | Tee-Object evidence\negctl_m28\exit.txt
+          $r = Get-Content evidence\negctl_m28\results.json -Raw | ConvertFrom-Json
+          $m = $r.tests | Where-Object id -eq 'M28'
+          "::notice title=Negative control M28 on 6ebd275::$($m.result): $($m.detail.Substring(0, [Math]::Min(900, $m.detail.Length)))"
+          if ($m.result -ne 'FAIL') { throw "negative control: M28 must FAIL on the previous module (got $($m.result))" }
+          exit 0   # the previous module's selftest exits non-zero by design (M28 FAIL); this step gates on M28 only
+      - name: Benchmarks, soak, hardware diagnostics (clean bundle)
+        shell: pwsh
+        run: |
+          $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
+          $b = 'C:\gmedia-clean\G-MEDIA-harness-win64'
+          New-Item -ItemType Directory -Force evidence\bench | Out-Null
+          & "$b\harness\bbmedia_harness.exe" bench "$b\fixtures" "$PWD\evidence\bench"
+          & "$b\harness\bbmedia_harness.exe" soak "$b\fixtures" 60 | Tee-Object evidence\bench\soak.json
+          # retention analysis: which part grows? (module kept loaded vs reloaded) x (hardware device vs software)
+          $env:BBM_SOAK_RELOAD = '0'
+          & "$b\harness\bbmedia_harness.exe" soak "$b\fixtures" 60 | Tee-Object evidence\bench\soak_keep_auto.json
+          & "$b\harness\bbmedia_harness.exe" --hwdec off soak "$b\fixtures" 60 | Tee-Object evidence\bench\soak_keep_off.json
+          $env:BBM_SOAK_RELOAD = '1'
+          & "$b\harness\bbmedia_harness.exe" --hwdec off soak "$b\fixtures" 60 | Tee-Object evidence\bench\soak_reload_off.json
+          $env:BBM_SOAK_PIN_RUNTIME = '1'
+          & "$b\harness\bbmedia_harness.exe" --hwdec off soak "$b\fixtures" 60 | Tee-Object evidence\bench\soak_reload_off_pinned.json
+          & "$b\harness\bbmedia_harness.exe" soak "$b\fixtures" 200 | Tee-Object evidence\bench\soak_reload_auto_pinned_200.json
+          Remove-Item Env:BBM_SOAK_PIN_RUNTIME
+          & "$b\harness\bbmedia_harness.exe" soak "$b\fixtures" 200 | Tee-Object evidence\bench\soak_reload_auto_200.json
+          Remove-Item Env:BBM_SOAK_RELOAD
+          & "$b\harness\bbmedia_harness.exe" hwdiag "$b\fixtures\cfr_1080p_h264.mp4" | Tee-Object evidence\bench\hwdiag.json
+          & "$b\harness\bbmedia_harness.exe" pcm "$b\fixtures\long_audio_aac.m4a" "$env:TEMP\long16k.f32" | Tee-Object evidence\bench\pcm_long.json
+          Get-CimInstance Win32_VideoController | Select-Object Name, DriverVersion | Out-String | Tee-Object evidence\bench\gpu.txt
+          Get-CimInstance Win32_Processor | Select-Object Name, NumberOfLogicalProcessors | Out-String | Tee-Object evidence\bench\cpu.txt
+
+      - name: Upload owner test bundle (unsigned engineering harness)
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        with:
+          name: G-MEDIA-harness-win64
+          path: dist/G-MEDIA-harness-win64.zip
+          retention-days: 30
+      - name: Upload optional packages (runtime.ffmpeg-min + module.media, test-signed)
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        with:
+          name: G-MEDIA-packages-win64
+          path: |
+            dist/packages
+            dist/test-trust.json
+            dist/SIZES.json
+            dist/SHA256SUMS.txt
+          retention-days: 30
+      - name: Upload evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        with:
+          name: G-MEDIA-evidence
+          path: evidence
+          retention-days: 30
+
+  contracts:
+    name: Contract validation of real engine outputs
+    needs: windows
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
+        with:
+          name: G-MEDIA-evidence
+          path: evidence
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
+        with:
+          name: G-MEDIA-packages-win64
+          path: dist
+      - name: Hash-pinned contract toolchain
+        run: |
+          python3 -m venv .venv
+          .venv/bin/pip install --disable-pip-version-check --no-deps --require-hashes --only-binary=:all: -r tools/contracts/requirements.txt
+      - name: Validate probe outputs, engine manifest, package manifests and signatures
+        run: .venv/bin/python engines/media/tests/validate_outputs.py evidence/selftest dist
+      - name: Upload validation report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        with:
+          name: G-MEDIA-contract-validation
+          path: evidence/selftest/contract_validation.json
+          retention-days: 30
+
+  qa:
+    name: Independent QA02 suite (PR #44 @ 0593e26c, unmodified) against this build + DA4 negative control
+    needs: windows
+    runs-on: windows-2025
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+      - name: QA sources at the pinned QA head (read-only copy, outside the repository tree)
+        run: |
+          $ErrorActionPreference = 'Stop'
+          git fetch --no-tags --depth=1 origin $env:QA_SHA
+          New-Item -ItemType Directory -Force C:\qa-src, qaev | Out-Null
+          git archive --format=zip -o C:\qa-src\qa.zip $env:QA_SHA qa/phase06/media
+          Expand-Archive C:\qa-src\qa.zip -DestinationPath C:\qa-src
+          "qa_source=$env:QA_SHA" | Tee-Object qaev\provenance.txt
+          "engine_source=$env:GITHUB_SHA run=$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/actions/runs/$env:GITHUB_RUN_ID" | Tee-Object qaev\provenance.txt -Append
+          git ls-tree -r $env:QA_SHA qa/phase06/media/src qa/phase06/media/tools | Tee-Object qaev\qa_source_blobs.txt
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
+        with:
+          name: G-MEDIA-harness-win64
+          path: built/bundle
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
+        with:
+          name: G-MEDIA-packages-win64
+          path: built/packages
+      - name: Verify and extract (clean location) with the QA verifier
+        run: |
+          $ErrorActionPreference = 'Stop'
+          (Get-FileHash built\bundle\G-MEDIA-harness-win64.zip -Algorithm SHA256).Hash.ToLower() | Tee-Object qaev\bundle_sha256.txt
+          Expand-Archive built\bundle\G-MEDIA-harness-win64.zip -DestinationPath C:\qa-clean
+          python C:\qa-src\qa\phase06\media\tools\verify_artifacts.py built\packages C:\qa-clean\G-MEDIA-harness-win64 | Tee-Object qaev\artifact_verification.txt
+          if ($LASTEXITCODE -ne 0) { throw "artifact verification failed" }
+      - name: Build the independent QA02 host (MSVC, C11, QA flags unchanged, no adaptation)
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath
+          New-Item -ItemType Directory -Force C:\qa | Out-Null
+          $q = 'C:\qa-src\qa\phase06\media\src'
+          $cmd = "`"$vs\VC\Auxiliary\Build\vcvars64.bat`" >nul && cl /nologo /O2 /W3 /WX /std:c11 /utf-8 /D_CRT_SECURE_NO_WARNINGS /Iinclude /Icontracts\v1\native $q\qa_media.c $q\qa_plat.c /Fo:C:\qa\ /Fe:C:\qa\qa_media.exe psapi.lib"
+          cmd /c $cmd | Tee-Object -FilePath qaev\qa_build.txt
+          if (-not (Test-Path C:\qa\qa_media.exe)) { throw "QA host build failed" }
+          (Get-FileHash C:\qa\qa_media.exe -Algorithm SHA256).Hash.ToLower() | Tee-Object qaev\qa_host_sha256.txt
+      - name: Reference FFmpeg (test-only fixture generator, SHA-256 pinned)
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Invoke-WebRequest -Uri $env:FFREF_URL -OutFile ffref.zip -UseBasicParsing
+          $h = (Get-FileHash ffref.zip -Algorithm SHA256).Hash.ToLower()
+          if ($h -ne $env:FFREF_SHA256) { throw "reference FFmpeg checksum mismatch: $h" }
+          Expand-Archive ffref.zip -DestinationPath C:\ffref
+      - name: QA fixtures (QA generator + QA committed fixtures)
+        run: |
+          python C:\qa-src\qa\phase06\media\tools\qa_fixtures.py "C:\ffref\$env:FFREF_DIRNAME\bin\ffmpeg.exe" C:\qafx | Tee-Object -FilePath qaev\qa_fixtures.txt
+          Copy-Item C:\qa-src\qa\phase06\media\fixtures\*.mp4 C:\qafx\
+          Copy-Item C:\qafx\qa_fixtures.json qaev\
+          exit 0
+      - name: Independent acceptance (suite, cancellation, perf, reload, fuzz) - QA driver unchanged
+        run: |
+          $b = 'C:\qa-clean\G-MEDIA-harness-win64'
+          $env:QA_EXPECT_VERSION = $env:MODULE_VERSION   # QA02 reads the expected module version from the build's manifest
+          python C:\qa-src\qa\phase06\media\tools\run_qa.py C:\qa\qa_media.exe "$b\module.media\bb_media.dll" "$b\runtime.ffmpeg-min\bin" C:\qafx "$b\fixtures" "$PWD\qaev\run"
+          "run_qa exit=$LASTEXITCODE"
+          Get-CimInstance Win32_VideoController | Select-Object Name, DriverVersion | Out-String | Tee-Object qaev\gpu.txt
+          if (-not (Test-Path qaev\run\qa_summary.json)) { throw "QA driver did not complete" }
+      - name: Previous accepted build (6ebd275, unmodified author artifact)
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
+        with:
+          name: G-MEDIA-harness-win64
+          path: prev/bundle
+          run-id: ${{ env.PREV_RUN }}
+          github-token: ${{ github.token }}
+      - name: Negative control - unmodified QA02 delta checks on the previous build (DA4 must FAIL)
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $h = (Get-FileHash prev\bundle\G-MEDIA-harness-win64.zip -Algorithm SHA256).Hash.ToLower()
+          "prev_bundle_sha256=$h run=$env:PREV_RUN" | Tee-Object qaev\negctl_prev_bundle.txt
+          if ($h -ne $env:PREV_BUNDLE_SHA256) { throw "previous bundle hash mismatch" }
+          Expand-Archive prev\bundle\G-MEDIA-harness-win64.zip -DestinationPath C:\qa-prev
+          $p = 'C:\qa-prev\G-MEDIA-harness-win64'
+          $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
+          $env:QA_EXPECT_VERSION = '1.0.1'
+          New-Item -ItemType Directory -Force qaev\negctl | Out-Null
+          $ErrorActionPreference = 'Continue'
+          & C:\qa\qa_media.exe delta "$p\module.media\bb_media.dll" "$p\runtime.ffmpeg-min\bin" C:\qafx "$p\fixtures" 2> qaev\negctl\delta_stderr.txt | Out-File -Encoding utf8 qaev\negctl\delta.jsonl
+          "exit=$LASTEXITCODE" | Tee-Object qaev\negctl\exit.txt
+          exit 0
+      - name: QA gate (G02 R1-R5, G03 N1 DA0-DA7, N2 disposition, memory plateau, DA4 negative control)
+        run: |
+          python engines/media/tests/qa_gate.py qaev\run --negative qaev\negctl\delta.jsonl
+          if ($LASTEXITCODE -ne 0) { throw "QA gate failed" }
+      - name: Upload QA evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        with:
+          name: G-MEDIA-qa-reproduction
+          path: qaev
+          retention-days: 30

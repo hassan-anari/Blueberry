@@ -8,6 +8,7 @@
 #include "bbf/bbf_storage_sync.h"
 #include "bbf/bbf_ui.h"
 #include "../net/bbf_json.h"
+#include "../storage/bb_stg_policy.h"   /* PH03-W02-I02 P-01: the composition root sets the store authority */
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -46,6 +47,8 @@ struct bb_online {
     /* account */
     int acct;               /* bbf_account_state */
     char origin[256], device_id[37], account_id[37], tenant_id[37], email[256], display_name[128];
+    struct { char tenant_id[37], role[16]; } mem[8];   /* PH03-W02-I02: /me memberships (tenant -> role) */
+    int nmem;
     char storage[8][256];
     int nstorage;
     char *pending_login;    /* login body kept only until the main client exists (wiped) */
@@ -1325,6 +1328,31 @@ static void on_caps(bb_online *o, const bbf_api_response *rs) {
     if (rc != BBF_OK) { seterr(o, "%s", bbf_status_name(rc)); if (kind == T_LOGIN) o->acct = BBF_ACCT_ERROR; }
 }
 
+/* PH03-W02-I02 P-01: the open linked workspace's authority = the /me membership role of ITS tenant, bound to this
+ * account (storage refuses another account); no membership for that tenant clears it (fail closed). */
+static void refresh_authority(bb_online *o) {
+    bbf_scope sc;
+    bbf_store *ws = o->h.workspace ? o->h.workspace(o->h.app, &sc) : NULL;
+    bbf_error e;
+    char *st;
+    bj_doc *d;
+    const char *ten, *link;
+    int i;
+    if (!ws || !o->account_id[0]) return;
+    memset(&e, 0, sizeof e);
+    st = bbf_sync_state_json(ws, &e);
+    d = st ? bj_parse(st, strlen(st), 8, NULL) : NULL;
+    ten = d ? bj_str(bj_get(bj_root(d), "tenant_id")) : NULL;
+    link = d ? bj_str(bj_get(bj_root(d), "link_state")) : NULL;
+    if (ten && link && (!strcmp(link, "linked") || !strcmp(link, "paused"))) {
+        const char *role = NULL;
+        for (i = 0; i < o->nmem; i++) if (!strcmp(o->mem[i].tenant_id, ten)) role = o->mem[i].role;
+        (void)bb_store_set_authority(ws, role, 1, o->account_id, 0, &e);   /* refused for another account: stays unknown */
+    }
+    bj_free(d);
+    bbf_free(st);
+}
+
 static void on_me(bb_online *o, const bbf_api_response *rs) {
     bj_doc *d;
     const bj_val *acc, *ten, *mem, *it;
@@ -1348,8 +1376,16 @@ static void on_me(bb_online *o, const bbf_api_response *rs) {
             snprintf(o->tenant_id, sizeof o->tenant_id, "%s", bj_str(bj_get(it, "tenant_id")));
     if (!o->tenant_id[0] && ten && ten->child && bj_str(bj_get(ten->child, "id")))
         snprintf(o->tenant_id, sizeof o->tenant_id, "%s", bj_str(bj_get(ten->child, "id")));
+    o->nmem = 0;
+    for (it = mem ? mem->child : NULL; it && o->nmem < 8; it = it->next)
+        if (bj_str(bj_get(it, "role")) && bj_str(bj_get(it, "tenant_id"))) {
+            snprintf(o->mem[o->nmem].tenant_id, sizeof o->mem[0].tenant_id, "%s", bj_str(bj_get(it, "tenant_id")));
+            snprintf(o->mem[o->nmem].role, sizeof o->mem[0].role, "%s", bj_str(bj_get(it, "role")));
+            o->nmem++;
+        }
     bj_free(d);
     o->acct = BBF_ACCT_SIGNED_IN;
+    refresh_authority(o);
 }
 
 static void on_link(bb_online *o, const bbf_api_response *rs) {
@@ -1363,6 +1399,7 @@ static void on_link(bb_online *o, const bbf_api_response *rs) {
         return;
     }
     if (bbf_sync_link(ws, o->account_id, o->tenant_id, o->device_id, &e) != BBF_OK) { seterr(o, "link: %s", e.message); return; }
+    refresh_authority(o);   /* PH03-W02-I02 P-01: the exact membership role replaces the link-derived one */
     if (o->h.settings) {
         char key[64];
         snprintf(key, sizeof key, "sync.ws.%s", sc.workspace_id);

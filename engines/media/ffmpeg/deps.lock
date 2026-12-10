@@ -1,0 +1,12 @@
+# Blueberry minimal FFmpeg (ADR-A04) - pinned sources. name|git url|tag|commit|license
+# Every source is cloned at the tag and the checked-out commit is verified against the pin.
+ffmpeg|https://github.com/FFmpeg/FFmpeg.git|n8.1.4|b591b1fc0f69af869a2462963b96ef8aeeb456b6|LGPL-2.1-or-later
+zlib|https://github.com/madler/zlib.git|v1.3.1|51b7f2abdade71cd9bb0e7a373ef2610ec6f9daf|Zlib
+freetype|https://github.com/freetype/freetype.git|VER-2-14-3|0a0221a1347e2f1e07c395263540026e9a0aa7c7|FTL
+fribidi|https://github.com/fribidi/fribidi.git|v1.0.16|68162babff4f39c4e2dc164a5e825af93bda9983|LGPL-2.1-or-later
+harfbuzz|https://github.com/harfbuzz/harfbuzz.git|11.5.1|7497c4147469fd4102a7229222586ad5c743c5a1|MIT
+libass|https://github.com/libass/libass.git|0.17.4|bbb3c7f1570a4a021e52683f3fbdf74fe492ae84|ISC
+dav1d|https://github.com/videolan/dav1d.git|1.5.3|b546257f770768b2c88258c533da38b91a06f737|BSD-2-Clause
+nv-codec-headers|https://github.com/FFmpeg/nv-codec-headers.git|n12.2.72.0|c69278340ab1d5559c7d7bf0edf615dc33ddbba7|MIT
+amf|https://github.com/GPUOpen-LibrariesAndSDKs/AMF.git|v1.5.0|afed28d37aca1938da2eedc50599bb3535a987ec|MIT
+libvpl|https://github.com/intel/libvpl.git|v2.15.0|c45b5d786bf7cdabbe49ff1bab78693ad78feb78|MIT

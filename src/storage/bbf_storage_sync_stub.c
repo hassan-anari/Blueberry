@@ -115,3 +115,9 @@ int bbf_approval_grant_ref(bbf_store *s, const bbf_scope *sc, const char *conten
 int bbf_approval_check_ref(bbf_store *s, const bbf_scope *sc, const char *approval_id, bbf_rev_ref *out_bound, bbf_error *err) {
     (void)s; (void)sc; (void)approval_id; rclr(out_bound); return NI("bbf_approval_check_ref");
 }
+
+/* PH03-W02-I02 storage-private authority entry used by the composition root (src/app/bbf_app_online.c) */
+int bb_store_set_authority(bbf_store *s, const char *role, int live, const char *account_id, int64_t as_of_ms, bbf_error *err);
+int bb_store_set_authority(bbf_store *s, const char *role, int live, const char *account_id, int64_t as_of_ms, bbf_error *err) {
+    (void)s; (void)role; (void)live; (void)account_id; (void)as_of_ms; return NI("bb_store_set_authority");
+}

@@ -450,6 +450,7 @@ int main(int argc, char **argv) {
             bb_ss_select(i); settle(30);
             snap("Q060_narrow-transcript_fa-light_1280x720");
             {   int ok = click("ss.inspector"); cui_rect fr = { 0, 0, 0, 0 }; int fi; tk_frames(g_sh, 4);
+                reveal_node(bb_t(g_sh, "ss.word_text"), CUI_A11Y_EDIT, NULL);   /* the inspector keeps its scroll offset across the tab switch */
                 fi = find_edit(bb_t(g_sh, "ss.word_text"), 0, &fr);
                 logf_("INFO narrow: inspector tab clicked %d, word field %d rect %.0f,%.0f %.0fx%.0f value '%s' sel %d\n", ok, fi, fr.x, fr.y, fr.w, fr.h, edit_value(bb_t(g_sh, "ss.word_text")), d->sel);
                 snap("Q060_narrow-inspector_fa-light_1280x720");

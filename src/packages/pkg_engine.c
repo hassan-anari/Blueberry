@@ -376,6 +376,16 @@ int bbf_pkg__check_cap_table(bbf_pkgmgr *pm, const char *package_id, const char 
         if (!strcmp(eng.provides[i].id, cap_id)) {
             bbf_err_clear(err);
             rc = bbf_cap_table_check(table, eng.provides[i].table_abi, eng.provides[i].min_size, err);
+            {   /* final I01, ACCEPTANCE_MATRIX ABI-06: a table that reaches the interop-minor member (media@1 cancel at 64)
+                 * while its signed manifest declares only the base size is refused: the host must never be offered a
+                 * member the signed binding does not cover (CONTRACT_DELTA §12.14) */
+                const cap_def *cd = cap_find(cap_id);
+                uint32_t tsz = 0;
+                if (rc == BBF_OK && table) memcpy(&tsz, (const unsigned char *)table + sizeof(uint32_t), sizeof tsz);
+                if (rc == BBF_OK && cd && cd->nfn_minor && tsz >= 8u + cd->nfn_minor * PTR && eng.provides[i].min_size != 8u + cd->nfn_minor * PTR)
+                    rc = bbf_err(err, BBF_E_INCOMPATIBLE, "pkg", "%s: capability %s table size %u covers %s but the signed manifest declares table_min_size %u",
+                                 package_id, cap_id, (unsigned)tsz, cd->minor_feature, (unsigned)eng.provides[i].min_size);
+            }
             /* O5: one function pointer per signed operation, after the {abi,size} header, none NULL */
             if (rc == BBF_OK) {
                 size_t off = 2 * sizeof(uint32_t), k;

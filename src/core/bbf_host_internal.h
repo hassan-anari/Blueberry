@@ -22,8 +22,12 @@ typedef struct host_modctx {
     int mi;
     unsigned gen;
     volatile int live;
+    void *handle;                         /* final I01: the module_ctx the module sees is a generation-unique handle from
+                                           * the host's handle registry (never this address), so a context of an ended
+                                           * generation, a forged or a garbage value is refused without dereferencing it */
     bbf_host_api api;                     /* this generation's copy of the host API */
 } host_modctx;
+struct host_call;
 
 typedef struct module {
     char id[64], package_id[128], version[64], provides[512], message[480], binary[64];
@@ -49,6 +53,9 @@ typedef struct module {
     struct bbf_runtime_lease *runtimes;   /* live on-demand runtime leases of this generation (host mutex) */
     struct host_rtset *rt_load;           /* account 4: load-time runtime set */
     char *binding;                        /* verified binding JSON of this generation (gate binding_json) */
+    struct host_call *call_free;          /* final I01: call records of this generation (call-scoped authority), pooled;
+                                           * freed only after the module's FreeLibrary (host_release_generation_maps) */
+    struct host_call *call_all;
 } module;
 
 typedef struct cap_entry { char cap_id[64]; int module; } cap_entry;
@@ -74,7 +81,13 @@ struct bbf_host {
     struct host_rtset *reap;              /* released sets waiting for the main-thread reaper (host mutex) */
     struct host_rtset *pinned;            /* sets holding process-pinned images until bbf_host_free */
     int tainted;                          /* an unexpected image could not be unmapped: no further runtime leases */
+    /* ---- final I01: handle registry (module_ctx, asset/file/runtime lease handles given to modules) */
+    bbf_mutex *tokmu;
+    struct host_hent *hent;
+    int nhent, chent;
+    uint64_t hseq;
 };
+typedef struct host_hent { uint64_t tok; int kind; int busy; int dead; void *p; } host_hent;
 
 
 typedef struct host_img { char base[128], sha[65], runtime_id[128], version[64]; void *lib; int refs; int process; } host_img;
@@ -101,4 +114,13 @@ void *host_map_module(struct bbf_host *h, const char *load_path, char *msg, size
 void host_generation_end(struct bbf_host *h, int mi);       /* after destroy(): leftovers, ctx dead, rt_load queued */
 void host_release_generation_maps(struct bbf_host *h, int mi);   /* after FreeLibrary of the module */
 void host_reap(struct bbf_host *h);                         /* main thread: unmap released sets */
+/* final I01 (CAN-02, ABI-06 host side): reader cancel through media@1 minor 1 only when the provider's table is at least
+ * BBF_MEDIA_V1_1_SIZE, its signed manifest declares table_min_size 72 and feature reader_cancel; else BBF_E_UNSUPPORTED
+ * (the caller then cancels by its job flag only) */
+int host_media_cancel_allowed(struct bbf_host *h, int mi, const void *media_table);
+int bbf_host__media_reader_cancel(struct bbf_host *h, const void *media_table, void *reader, bbf_error *err);
+/* final I01 diagnostics (internal, read-only; used by the CR-002 mechanism suites) */
+int bbf_host__diag_live_handles(struct bbf_host *h);        /* registry objects not yet freed */
+int bbf_host__diag_violations(void);                         /* contract violations refused and logged so far */
+int bbf_host__diag_gate(const char *binding, const char *cap, const char *op, const char *where, const char *obj_json);
 #endif

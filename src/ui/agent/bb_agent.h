@@ -50,7 +50,15 @@ int bb_ag_utf8_boundary(const char *s, size_t n, size_t off);
 char *bb_ag_jcs(const char *in, size_t n, size_t *out_len);
 /* SHA-256 hex of JCS(in). 0 on success. */
 int bb_ag_jcs_sha256(const char *in, size_t n, char out[BB_AG_SHA]);
-/* proposal digest: SHA-256 of JCS({scope, tool, ops, expires_at}) taken from a Proposal JSON object. 0 ok. */
+/* Agent action / proposal number domain (PH04-AB-M1-R01 R3, QA-M1-F04): JSON integers are admitted only within the
+ * IEEE-754 safe range |v| <= 2^53-1 (9007199254740991), the range where RFC 8785 (double) and the server's canonical
+ * form (exact integer) agree. A value outside it is refused, never canonicalised: returns -2. Numbers with a fraction or
+ * exponent keep RFC 8785 semantics on both sides. -1: invalid JSON / not canonicalisable. 0 ok. */
+int bb_ag_jcs_sha256_agent(const char *in, size_t n, char out[BB_AG_SHA]);
+/* 1 when the raw JSON number token is an integer literal outside the safe range */
+int bb_ag_num_unsafe_int(const char *raw, size_t n);
+/* proposal digest: SHA-256 of JCS({scope, tool, ops, expires_at}) taken from a Proposal JSON object, in the Agent number
+ * domain above (-2: an unsafe integer; the proposal cannot be approved). 0 ok. */
 int bb_ag_proposal_digest(const char *proposal_json, size_t n, char out[BB_AG_SHA]);
 
 /* ---------------------------------------------------------------- typed model */

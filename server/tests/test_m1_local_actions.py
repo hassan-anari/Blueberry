@@ -231,3 +231,88 @@ def test_revert_route_cp_k6_round_trip(ag, http, api):
     # another account cannot revert (404)
     other = api.user()
     assert_problem(http.post(f"/agent/proposals/{pref['proposal_id']}/revert", headers=other.hk()), "not_found", 404)
+
+
+# ---------------------------------------------------------------- PH04-AB-M1-R01 R5 (QA-M1-F06): conflicting outcomes
+def _row(u, aid):
+    with db.scoped(u.account_id) as conn:
+        return db.one(conn, "SELECT state, outcome, evidence FROM agent_local_actions WHERE id=:i", i=aid)
+
+
+def test_r5_loser_after_winner_committed_between_read_and_effect(ag, http, monkeypatch):
+    """Deterministic interleaving (the QA QS-06 order): report B enters the outcome path while the record is open, report
+    A commits a terminal state before B's transaction runs. B is refused 409 and kept as evidence; A stays."""
+    u, ws, (b,) = ag.setup()
+    _, _, req = _request(ag, u, ws, b)
+    real_run = local_actions.idem.run
+    fired = {"n": 0}
+
+    def interleave(account_id, op, key, body, effect, **kw):
+        if body.get("state") == "failed" and fired["n"] == 0:
+            fired["n"] = 1
+            ra = _outcome(http, u, req, state="succeeded")
+            assert ra.status_code == 200 and ra.json()["state"] == "succeeded"
+        return real_run(account_id, op, key, body, effect, **kw)
+
+    monkeypatch.setattr(local_actions.idem, "run", interleave)
+    rb = _outcome(http, u, req, state="failed", error_code="x", summary={"route_id": "PLAN-01", "navigated": False})
+    monkeypatch.setattr(local_actions.idem, "run", real_run)
+    assert_problem(rb, "revision_conflict", 409)
+    r = _row(u, req["action_id"])
+    assert r["state"] == "succeeded" and r["outcome"]["state"] == "succeeded"
+    assert len(r["evidence"]) == 1 and r["evidence"][0]["report"]["state"] == "failed"
+
+
+def test_r5_concurrent_contradicting_reports(ag, http):
+    """Real concurrency: two contradicting reports race on each of several actions. Exactly one terminal state (the
+    first committed), the other answered 409 and kept as evidence — never 200 with the winner's state, never lost."""
+    import concurrent.futures as cf
+    u, ws, (b,) = ag.setup()
+    for _ in range(4):
+        _, _, req = _request(ag, u, ws, b)
+        bodies = [("succeeded", {}), ("failed", {"error_code": "x", "summary": {"route_id": "PLAN-01", "navigated": False}})]
+        with cf.ThreadPoolExecutor(max_workers=2) as pool:
+            futs = [pool.submit(_outcome, http, u, req, st, None, kw.get("summary"), **{k: v for k, v in kw.items() if k != "summary"})
+                    for st, kw in bodies]
+            res = [f.result() for f in futs]
+        codes = sorted(r.status_code for r in res)
+        assert codes == [200, 409], [(r.status_code, r.text[:120]) for r in res]
+        winner = [r for r in res if r.status_code == 200][0].json()["state"]
+        loser = "failed" if winner == "succeeded" else "succeeded"
+        row = _row(u, req["action_id"])
+        assert row["state"] == winner
+        assert len(row["evidence"]) == 1 and row["evidence"][0]["report"]["state"] == loser
+
+
+def test_r5_idempotent_repeats_and_uncertain_delivery(ag, http):
+    """Same key replayed (the desktop's resend after an uncertain delivery): the stored answer, nothing recorded twice.
+    Identical content with a new key: 200. A contradicting report replayed with its key: the same 409, one evidence
+    entry; with a new key: a new received report, kept again."""
+    u, ws, (b,) = ag.setup()
+    _, _, req = _request(ag, u, ws, b)
+    kw, kl = new_id(), new_id()
+    r1 = _outcome(http, u, req, key=kw)
+    r2 = _outcome(http, u, req, key=kw)                                        # delivery uncertain -> same key again
+    assert r1.status_code == r2.status_code == 200 and r1.json() == r2.json()
+    assert _outcome(http, u, req).status_code == 200                          # identical content, new key
+    bad = {"state": "cancelled", "error_code": "x", "summary": {"route_id": "PLAN-01", "navigated": False}}
+    assert_problem(_outcome(http, u, req, bad["state"], kl, bad["summary"], error_code="x"), "revision_conflict", 409)
+    assert_problem(_outcome(http, u, req, bad["state"], kl, bad["summary"], error_code="x"), "revision_conflict", 409)
+    assert len(_row(u, req["action_id"])["evidence"]) == 1                   # the replay recorded nothing twice
+    assert_problem(_outcome(http, u, req, bad["state"], None, bad["summary"], error_code="x"), "revision_conflict", 409)
+    r = _row(u, req["action_id"])
+    assert r["state"] == "succeeded" and len(r["evidence"]) == 2
+    got = http.get(f"/agent/local-actions/{req['action_id']}", headers=u.h).json()   # the read-back a desktop does
+    assert got["state"] == "succeeded" and got["outcome"]["state"] == "succeeded"
+
+
+def test_r5_account_isolation_of_conflicts(ag, http, api):
+    """Another account's report (contradicting or not) learns nothing (404) and leaves no evidence."""
+    u, ws, (b,) = ag.setup()
+    _, _, req = _request(ag, u, ws, b)
+    assert _outcome(http, u, req).status_code == 200
+    other = api.user()
+    for st in ("failed", "succeeded"):
+        assert_problem(_outcome(http, other, req, st), "not_found", 404)
+    r = _row(u, req["action_id"])
+    assert r["state"] == "succeeded" and not (r["evidence"] or [])

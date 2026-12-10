@@ -366,6 +366,7 @@ int bb_brc_take_block(bb_brc *c, const bb_ag_block *b) {
     bbf_error e;
     int existing = 0, rc;
     if (!c || !b || b->kind != BB_AGK_LOCAL_ACTION || !b->la_action_id[0]) return BBF_E_ARG;
+    memset(&e, 0, sizeof e);
     x = find(c, b->la_action_id);
     if (x && (x->have_req || x->local_ui)) return BBF_OK;   /* already handled this session */
     if (!x) { c->stats.seen++; x = alloc_entry(c, b->la_action_id); if (!x) return BBF_E_BUSY; }
@@ -374,7 +375,8 @@ int bb_brc_take_block(bb_brc *c, const bb_ag_block *b) {
     rc = b->la_request ? bb_br_request_parse(b->la_request, b->la_request_len, &r, &e) : BBF_E_FORMAT;
     if (rc != BBF_OK) {
         x->local_ui = BB_BRC_REFUSED;
-        bbf_strlcpy(x->local_reason, rc == BBF_E_VERIFY ? "digest_mismatch" : "invalid_request", sizeof x->local_reason);
+        bbf_strlcpy(x->local_reason, rc == BBF_E_VERIFY ? "digest_mismatch" : !strcmp(e.message, "unsafe_number") ? "unsafe_number" : "invalid_request",
+                    sizeof x->local_reason);
         c->stats.refused_local++;
         return BBF_OK;
     }

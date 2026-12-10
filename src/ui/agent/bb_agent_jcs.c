@@ -18,7 +18,10 @@ int bb_ag_utf8_boundary(const char *s, size_t n, size_t off) {
     return (((unsigned char)s[off]) & 0xC0) != 0x80;
 }
 
-typedef struct jb { char *p; size_t n, cap; int bad; } jb;
+/* strict: the Agent action / proposal number domain (PH04-AB-M1-R01 R3, QA-M1-F04): an integer literal outside the
+ * IEEE-754 safe range |v| <= 2^53-1 is refused (unsafe = 1) instead of being canonicalised as the nearest double, since the
+ * server keeps such integers exact and the two representations would disagree. */
+typedef struct jb { char *p; size_t n, cap; int bad; int strict, unsafe; } jb;
 
 static void put(jb *b, const char *s, size_t n) {
     if (b->bad) return;
@@ -63,11 +66,25 @@ static void put_str(jb *b, const char *s, size_t n) {
 }
 
 /* ECMAScript Number::toString for a finite double (RFC 8785 §3.2.2.3) */
+int bb_ag_num_unsafe_int(const char *raw, size_t n);
+int bb_ag_num_unsafe_int(const char *raw, size_t n) {
+    size_t i, start = 0, nd;
+    if (!raw || !n) return 0;
+    for (i = 0; i < n; i++) if (raw[i] == '.' || raw[i] == 'e' || raw[i] == 'E') return 0;   /* not an integer literal */
+    if (raw[0] == '-') start = 1;
+    while (start < n && raw[start] == '0' && start + 1 < n) start++;
+    nd = n - start;
+    if (nd < 16) return 0;                       /* < 10^15 */
+    if (nd > 16) return 1;                       /* >= 10^16 > 2^53-1 */
+    return memcmp(raw + start, "9007199254740991", 16) > 0;
+}
+
 static int put_num(jb *b, const bj_val *v) {
     int64_t iv;
     char buf[64], digits[32];
     double d;
     int prec, k, n, e, i;
+    if (b->strict && bb_ag_num_unsafe_int(v->raw, v->rawlen)) { b->unsafe = 1; return 0; }
     if (bj_int(v, &iv) && (iv <= 9007199254740991LL && iv >= -9007199254740991LL)) {
         snprintf(buf, sizeof buf, "%lld", (long long)iv);
         puts_(b, buf);
@@ -199,12 +216,14 @@ static int emit(jb *b, const bj_val *v, int depth) {
     }
 }
 
-static char *jcs_val(const bj_val *v, size_t *out_len) {
-    jb b = { 0, 0, 0, 0 };
-    if (!emit(&b, v, 0) || b.bad || !b.p) { free(b.p); return NULL; }
+static char *jcs_val_ex(const bj_val *v, size_t *out_len, int strict, int *unsafe) {
+    jb b = { 0, 0, 0, 0, 0, 0 };
+    b.strict = strict;
+    if (!emit(&b, v, 0) || b.bad || !b.p) { if (unsafe) *unsafe = b.unsafe; free(b.p); return NULL; }
     if (out_len) *out_len = b.n;
     return b.p;
 }
+static char *jcs_val(const bj_val *v, size_t *out_len) { return jcs_val_ex(v, out_len, 0, NULL); }
 
 char *bb_ag_jcs(const char *in, size_t n, size_t *out_len) {
     bbf_error e;
@@ -225,11 +244,26 @@ int bb_ag_jcs_sha256(const char *in, size_t n, char out[BB_AG_SHA]) {
     return 0;
 }
 
+int bb_ag_jcs_sha256_agent(const char *in, size_t n, char out[BB_AG_SHA]) {
+    bbf_error e;
+    bj_doc *d = bj_parse(in, n, 64, &e);
+    size_t l = 0;
+    int unsafe = 0;
+    char *c;
+    if (!d) return -1;
+    c = jcs_val_ex(bj_root(d), &l, 1, &unsafe);
+    bj_free(d);
+    if (!c) return unsafe ? -2 : -1;
+    bbf_sha256_hex(c, l, out);
+    free(c);
+    return 0;
+}
+
 int bb_ag_proposal_digest(const char *json, size_t n, char out[BB_AG_SHA]) {
     bbf_error e;
     bj_doc *d = bj_parse(json, n, 64, &e);
     const bj_val *root, *scope, *tool, *ops, *exp;
-    jb b = { 0, 0, 0, 0 };
+    jb b = { 0, 0, 0, 0, 1, 0 };   /* proposal path: strict Agent number domain */
     int ok;
     if (!d) return -1;
     root = bj_root(d);
@@ -251,7 +285,7 @@ int bb_ag_proposal_digest(const char *json, size_t n, char out[BB_AG_SHA]) {
         put(&b, "}", 1);
     }
     bj_free(d);
-    if (!ok || b.bad || !b.p) { free(b.p); return -1; }
+    if (!ok || b.bad || !b.p) { free(b.p); return b.unsafe ? -2 : -1; }
     bbf_sha256_hex(b.p, b.n, out);
     free(b.p);
     return 0;

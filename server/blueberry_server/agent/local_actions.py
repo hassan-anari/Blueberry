@@ -19,6 +19,7 @@ from .. import db, idem
 from ..contract import sha256_of
 from ..identity import Actor
 from ..problems import ApiError, ts, utcnow
+from . import numbers
 from .core import new_id, scope_json, tx
 
 POLICY_VERSION = "m1.1"
@@ -75,6 +76,9 @@ def offerable(ctx: dict, op: str) -> bool:
 def create(conn, w, op: str, args: dict, inputs: list[dict]) -> dict:
     """Record the request inside the tool's fenced transaction and emit the local_action block."""
     spec = LOCAL_OPS[op]
+    # R3 (QA-M1-F04): only numbers both canonical forms represent identically are bound into the digest
+    if numbers.unsafe_number(args) or numbers.unsafe_number(inputs):
+        raise LocalRefusal("unsafe_number")
     ctx = message_context(conn, w.run)
     if not offerable(ctx, op):
         raise LocalRefusal("capability_not_ready")
@@ -165,27 +169,28 @@ def _check_summary(op: str, summary: dict) -> None:
 
 
 def outcome(actor: Actor, action_id: str, body: dict, key: str):
-    # A contradicting report against a terminal record is durable evidence: record it in its own transaction, then
-    # refuse. Same-content repeats are idempotent successes.
-    with tx(actor.account_id) as conn:
-        row = _load(conn, actor, action_id, lock=True)
-        _check_binding(actor, row, body)
-        if row["state"] in TERMINAL and (row["outcome"] or {}) != body:
-            ev = list(row["evidence"] or []) + [{"at": ts(utcnow()), "report": body}]
-            db.exec_(conn, "UPDATE agent_local_actions SET evidence=CAST(:e AS jsonb) WHERE id=:i",
-                     e=json.dumps(ev[-20:]), i=action_id)
-            contradicting = True
-        else:
-            contradicting = False
-    if contradicting:
-        raise ApiError("revision_conflict", "terminal outcome already recorded")
-
+    """Amendment B / QA-M1-F06 (PH04-AB-M1-R01 R5): the decision "accept / idempotent repeat / contradicting" and the
+    evidence write are made in ONE transaction, under the row lock, together with the Idempotency-Key record:
+      - open record: the report becomes the terminal state (first committed report wins);
+      - terminal record, same content: idempotent success (200, the record);
+      - terminal record, contradicting content: the winning state is kept, the report is appended to the record's
+        evidence and the admitted conflict (409 revision_conflict) is stored as this key's answer in the same commit.
+    A replay of the same key returns the stored answer and records nothing twice; a contradicting report with a new
+    key is a new received report and is kept again. Nothing is accepted or discarded silently, also when the loser
+    passed an earlier open-record read before the winner committed (there is no earlier read any more)."""
     def effect(conn):
         row = _load(conn, actor, action_id, lock=True)
         _check_binding(actor, row, body)
         _check_summary(row["op"], body["summary"])
         if row["state"] in TERMINAL:
-            return 200, action_json(row), {}
+            if (row["outcome"] or {}) == body:
+                return 200, action_json(row), {}
+            ev = list(row["evidence"] or []) + [{"at": ts(utcnow()), "report": body}]
+            db.exec_(conn, "UPDATE agent_local_actions SET evidence=CAST(:e AS jsonb) WHERE id=:i",
+                     e=json.dumps(ev[-20:]), i=action_id)
+            # stored as this key's answer in this transaction (idem.run finish): evidence and decision commit together
+            return 409, {"__problem__": "revision_conflict", "detail": "terminal outcome already recorded",
+                         "errors": None, "current": None}, {}
         now = utcnow()
         new_state = body["state"]
         row = db.one(conn, """UPDATE agent_local_actions SET state=:s, outcome=CAST(:o AS jsonb), updated_at=:n,

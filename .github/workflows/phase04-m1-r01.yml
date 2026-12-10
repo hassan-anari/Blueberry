@@ -1,0 +1,630 @@
+name: phase04-m1-r01
+# PH04-AB-M1-R01 targeted remediation (owner: PH04-AB-M1). Every job builds and tests the EXACT pushed commit
+# (github.sha of a push to phase04/agent-bridge-m1; never a pull_request merge tree: QA-M1-F03). Jobs:
+#   linux-lifetime   R1 QA-M1-F02: bridge suites + test_bridge_lifetime + the independent QA teardown probes (PR #72,
+#                    53b6037, mounted read-only), bounded repeats under ASan+UBSan and under MALLOC_PERTURB_ poisoning;
+#                    R3/R4 desktop cases (test_bridge number domain, test_bridge_ctl catalogue binding), qa_m1_bridge.
+#   windows-lifetime R1 on Windows: the same suites + QA probes, bounded repeats under full page heap (IFEO, no tools).
+#   server           R3/R5 server cases, the full server suite, contract delta guard, bridge golden, the QA server module
+#                    (recorded, its strict-xfail findings are expected to XPASS now) and the F-M1-02 digest parity.
+#   linux-e2e        Linux real-backend E2E (phase03-e2e arrangement, commit-exact).
+#   windows-e2e      R2: FIVE independently initialised windows-2025 runners, each the real backend over TLS
+#                    (phase04-win-agent-e2e arrangement); every outcome retained as its own artifact.
+#   windows-build    release / debug-asserts / stubs (phase03-build gates); the runnable ZIP and the evidence are
+#                    SEPARATE artifacts (mandatory artifact separation).
+# No deployment, no signing, no secrets, no provider calls (MockProvider only), no engine activation.
+on:
+  push:
+    branches: [phase04/agent-bridge-m1]
+    paths:
+      - "include/**"
+      - "src/**"
+      - "server/**"
+      - "tests/**"
+      - "CMakeLists.txt"
+      - "cmake/**"
+      - "contracts/**"
+      - ".github/workflows/phase04-m1-r01.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: phase04-m1-r01-${{ github.sha }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  QA_REF: 53b6037cf183e8effd1bdf15bf88a5b28f529a99
+  PYTHONIOENCODING: utf-8
+  WEED_VERSION: "4.57"
+  WEED_SHA256: e20d33496bb982551add00186127794731c61933f49d50e3c37ffbc80853cee9
+  WEED_WIN_SHA256: 460b9256bfbb5cdb9c90010c3e171be57d3695088fa2dda8051770c091372525
+  CONTRACT_BASELINE: 001b5419ecad1b202c7d56b09a9263e18f31ed44
+  LOOPS: "20"
+
+jobs:
+  linux-lifetime:
+    name: Linux - lifetime (ASan+UBSan, MALLOC_PERTURB_) + bridge suites + QA probes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+        with:
+          ref: ${{ env.QA_REF }}
+          path: qa-ref
+      - name: Source identity (commit-exact)
+        run: |
+          mkdir -p out
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          echo "source_sha=$(git rev-parse HEAD) qa_ref=$(git -C qa-ref rev-parse HEAD) runner=ubuntu-24.04 event=$GITHUB_EVENT_NAME" | tee out/identity.txt
+          gcc --version | head -1 | tee -a out/identity.txt
+      - name: Build (ASan+UBSan, Debug, asserts, fault injection, QA probes mounted)
+        run: |
+          sudo apt-get install -y -q ninja-build > /dev/null
+          T="test_bridge test_bridge_ctl test_bridge_lifetime test_agent_core qa_m1_bridge qa_ctl_teardown_asis qa_ctl_teardown_defer"
+          cmake -S . -B build-asan -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBB_FETCH_DEPS=ON -DBB_ASSERTS=ON -DBB_FAULT_INJECTION=ON \
+            -DBB_BUILD_TESTS=ON -DBB_WERROR=OFF -DBB_SOURCE_SHA=$GITHUB_SHA \
+            -DCMAKE_C_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer -fno-sanitize-recover=undefined" \
+            -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=address,undefined" \
+            -DCMAKE_PROJECT_INCLUDE=$PWD/qa-ref/qa/phase04/agent-bridge-m1/qa_hook.cmake > out/configure-asan.log 2>&1 || { tail -30 out/configure-asan.log; exit 1; }
+          cmake --build build-asan --target $T 2>&1 | tail -3
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBB_FETCH_DEPS=ON -DBB_ASSERTS=ON -DBB_FAULT_INJECTION=ON \
+            -DBB_BUILD_TESTS=ON -DBB_SOURCE_SHA=$GITHUB_SHA \
+            -DCMAKE_PROJECT_INCLUDE=$PWD/qa-ref/qa/phase04/agent-bridge-m1/qa_hook.cmake > out/configure.log 2>&1 || { tail -30 out/configure.log; exit 1; }
+          cmake --build build --target $T 2>&1 | tail -3
+      - name: Suites once (plain build) - author + QA
+        run: |
+          set +e
+          fail=0
+          for b in tests/ui/agent/test_bridge tests/ui/agent/test_bridge_ctl tests/ui/agent/test_bridge_lifetime tests/ui/agent/test_agent_core; do
+            ./build/$b > out/$(basename $b).log 2>&1; rc=$?
+            echo "SUITE $(basename $b) rc=$rc $(grep -E 'checks|passed' out/$(basename $b).log | tail -1)" | tee -a out/suites.txt
+            [ $rc = 0 ] || fail=1
+          done
+          ./build/qa_m1_bridge > out/qa_m1_bridge.log 2>&1; echo "SUITE qa_m1_bridge rc=$?" | tee -a out/suites.txt
+          grep -E "^QA (FAIL|FINDING)|QA-SUMMARY" out/qa_m1_bridge.log | tee -a out/suites.txt
+          grep -q "QA-SUMMARY .*fail=0" out/qa_m1_bridge.log || fail=1
+          grep -E "number_domain=checked" out/test_bridge.log | tee -a out/suites.txt
+          exit $fail
+      - name: Lifetime - bounded repeats under ASan+UBSan (detect_leaks off for gating) and MALLOC_PERTURB_=165
+        run: |
+          set +e
+          fail=0
+          export ASAN_OPTIONS=detect_leaks=0:halt_on_error=1:abort_on_error=1 UBSAN_OPTIONS=print_stacktrace=1:halt_on_error=1
+          for b in tests/ui/agent/test_bridge_ctl tests/ui/agent/test_bridge_lifetime qa_ctl_teardown_asis qa_ctl_teardown_defer; do
+            bad=0
+            for i in $(seq 1 $LOOPS); do
+              ./build-asan/$b > out/asan-$(basename $b)-$i.log 2>&1; rc=$?
+              [ $rc = 0 ] && rm -f out/asan-$(basename $b)-$i.log || bad=$((bad+1))
+            done
+            echo "LOOP asan $(basename $b) runs=$LOOPS nonzero=$bad" | tee -a out/loops.txt
+            [ $bad = 0 ] || fail=1
+          done
+          ./build-asan/tests/ui/agent/test_bridge > out/asan-test_bridge.log 2>&1; rc=$?
+          echo "ONCE asan test_bridge rc=$rc $(tail -1 out/asan-test_bridge.log)" | tee -a out/loops.txt; [ $rc = 0 ] || fail=1
+          unset ASAN_OPTIONS UBSAN_OPTIONS
+          for b in tests/ui/agent/test_bridge_ctl tests/ui/agent/test_bridge_lifetime qa_ctl_teardown_asis qa_ctl_teardown_defer; do
+            bad=0
+            for i in $(seq 1 $LOOPS); do MALLOC_PERTURB_=165 ./build/$b > /dev/null 2>&1 || bad=$((bad+1)); done
+            echo "LOOP perturb165 $(basename $b) runs=$LOOPS nonzero=$bad" | tee -a out/loops.txt
+            [ $bad = 0 ] || fail=1
+          done
+          (ASAN_OPTIONS=detect_leaks=1 ./build-asan/tests/ui/agent/test_bridge_lifetime > out/lsan-lifetime.log 2>&1; echo "INFO lsan test_bridge_lifetime rc=$?") | tee -a out/loops.txt
+          exit $fail
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with:
+          name: m1r01-evidence-linux-lifetime
+          path: out/
+          retention-days: 30
+
+  windows-lifetime:
+    name: Windows - lifetime (full page heap) + bridge suites + QA probes
+    runs-on: windows-2025
+    timeout-minutes: 60
+    steps:
+      - name: Git line endings
+        shell: pwsh
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+        with:
+          ref: ${{ env.QA_REF }}
+          path: qa-ref
+      - name: Source identity (commit-exact)
+        shell: pwsh
+        run: |
+          $sha = (git rev-parse HEAD).Trim()
+          if ($sha -ne $env:GITHUB_SHA) { throw "checked out $sha, not $env:GITHUB_SHA" }
+          "BB_SHA=$sha" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          New-Item -ItemType Directory -Force out | Out-Null
+          "source_sha=$sha qa_ref=$((git -C qa-ref rev-parse HEAD).Trim()) runner=windows-2025" | Tee-Object out/identity.txt
+      - uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c   # v2.34.0
+        with:
+          msystem: UCRT64
+          release: true
+          update: false
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: msys2-pkg-cache
+          key: msys2-ucrt64-${{ hashFiles('tools/ci/msys2-ucrt64.lock') }}
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: deps-cache
+          key: bb-deps-${{ hashFiles('cmake/BBDepsLock.cmake') }}
+      - name: Locked toolchain + build (Debug, asserts, fault injection, QA probes mounted)
+        shell: msys2 {0}
+        run: |
+          bash tools/ci/msys2_install_locked.sh tools/ci/msys2-ucrt64.lock msys2-pkg-cache 2>&1 | tail -3
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBB_WERROR=ON -DBB_FETCH_DEPS=ON -DBB_ASSERTS=ON -DBB_FAULT_INJECTION=ON \
+            -DBB_DEPS_DIR="$PWD/deps-cache" -DBB_SOURCE_SHA=$BB_SHA -DCMAKE_EXE_LINKER_FLAGS="-static" \
+            -DCMAKE_PROJECT_INCLUDE="$PWD/qa-ref/qa/phase04/agent-bridge-m1/qa_hook.cmake" > out/configure.log 2>&1 || { tail -30 out/configure.log; exit 1; }
+          cmake --build build -j4 --target test_bridge test_bridge_ctl test_bridge_lifetime test_agent_core qa_m1_bridge qa_ctl_teardown_asis qa_ctl_teardown_defer 2>&1 | tail -3
+      - name: Suites once, then bounded repeats under full page heap (Image File Execution Options; 0xC0000005 = AV)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Continue"
+          $fail = 0
+          $exes = @{ "test_bridge" = "build\tests\ui\agent\test_bridge.exe"; "test_bridge_ctl" = "build\tests\ui\agent\test_bridge_ctl.exe";
+                     "test_bridge_lifetime" = "build\tests\ui\agent\test_bridge_lifetime.exe"; "test_agent_core" = "build\tests\ui\agent\test_agent_core.exe";
+                     "qa_m1_bridge" = "build\qa_m1_bridge.exe"; "qa_ctl_teardown_asis" = "build\qa_ctl_teardown_asis.exe"; "qa_ctl_teardown_defer" = "build\qa_ctl_teardown_defer.exe" }
+          foreach ($n in @("test_bridge", "test_bridge_ctl", "test_bridge_lifetime", "test_agent_core", "qa_m1_bridge")) {
+            & $exes[$n] *> "out\$n.log"; $rc = $LASTEXITCODE
+            $last = (Get-Content "out\$n.log" | Select-String -Pattern "checks|passed|QA-SUMMARY" | Select-Object -Last 1)
+            "SUITE $n rc=$rc $last" | Tee-Object -Append out\suites.txt
+            if ($rc -ne 0) { $fail = 1 }
+          }
+          foreach ($n in @("test_bridge_ctl", "test_bridge_lifetime", "qa_ctl_teardown_asis", "qa_ctl_teardown_defer")) {
+            $k = "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\$n.exe"
+            New-Item -Force -Path $k | Out-Null
+            New-ItemProperty -Force -Path $k -Name GlobalFlag -PropertyType DWord -Value 0x02000000 | Out-Null
+            New-ItemProperty -Force -Path $k -Name PageHeapFlags -PropertyType DWord -Value 0x3 | Out-Null
+            $bad = 0; $codes = @()
+            for ($i = 1; $i -le [int]$env:LOOPS; $i++) {
+              & $exes[$n] *> "out\ph-$n-$i.log"; $rc = $LASTEXITCODE
+              if ($rc -eq 0) { Remove-Item "out\ph-$n-$i.log" } else { $bad++; $codes += $rc }
+            }
+            Remove-Item -Force -Path $k
+            "LOOP pageheap $n runs=$($env:LOOPS) nonzero=$bad codes=$($codes -join ',')" | Tee-Object -Append out\loops.txt
+            if ($bad -ne 0) { $fail = 1 }
+          }
+          exit $fail
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with:
+          name: m1r01-evidence-windows-lifetime
+          path: out/
+          retention-days: 30
+
+  server:
+    name: Server - R3/R5 cases, full suite, contract delta guard, golden, QA module, digest parity
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    services:
+      postgres:
+        image: postgres:17-bookworm@sha256:1eff563f6c868b9b433566e9f3cf6e5c79fbd3b95bf70ec7277d376cdbfc50d7
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 2s --health-timeout 5s --health-retries 30
+      redis:
+        image: redis:7.4-bookworm@sha256:6b645a37f49b0546582468706b32e71a8b7fbb5ba4583d0f9e27a8004716b738
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping" --health-interval 2s --health-timeout 5s --health-retries 30
+    env:
+      BB_TEST_PG_HOST: 127.0.0.1
+      BB_TEST_PG_PORT: "5432"
+      BB_TEST_PG_ADMIN_URL: postgresql+psycopg://postgres:postgres@127.0.0.1:5432/postgres
+      BB_TEST_REQUIRE_S3: "1"
+      BLUEBERRY_S3_ENDPOINT: https://127.0.0.1:18333
+      BLUEBERRY_S3_PUBLIC_ORIGIN: https://127.0.0.1:18333
+      BLUEBERRY_S3_CA_BUNDLE: /tmp/weed/tls/cert.pem
+      BLUEBERRY_REDIS_URL: redis://127.0.0.1:6379/0
+      BLUEBERRY_LOG_TRACEBACKS: "1"
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+        with:
+          fetch-depth: 0
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+        with:
+          ref: ${{ env.QA_REF }}
+          path: qa-ref
+      - name: Source identity + contracts/v1 delta guard
+        run: |
+          mkdir -p out
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          echo "source_sha=$(git rev-parse HEAD) qa_ref=$(git -C qa-ref rev-parse HEAD)" | tee out/identity.txt
+          python3 server/scripts/contract_delta.py "$CONTRACT_BASELINE" 2>&1 | tee out/contract_delta.txt
+      - name: Python (hash-pinned lock)
+        run: |
+          python3 -m venv .venv
+          .venv/bin/pip install --disable-pip-version-check --require-hashes --only-binary=:all: -r server/requirements.lock > out/pip.log 2>&1
+      - name: S3-compatible store (SeaweedFS over TLS)
+        run: |
+          curl -fsSL -o /tmp/weed.tgz "https://github.com/seaweedfs/seaweedfs/releases/download/${WEED_VERSION}/linux_amd64.tar.gz"
+          echo "${WEED_SHA256}  /tmp/weed.tgz" | sha256sum -c -
+          mkdir -p /tmp/weed/data /tmp/weed/tls && tar -xzf /tmp/weed.tgz -C /tmp/weed weed
+          openssl req -x509 -newkey rsa:2048 -nodes -keyout /tmp/weed/tls/key.pem -out /tmp/weed/tls/cert.pem -days 2 \
+            -subj "/CN=localhost" -addext "subjectAltName=DNS:localhost,IP:127.0.0.1" 2>/dev/null
+          nohup /tmp/weed/weed server -dir=/tmp/weed/data -ip=127.0.0.1 -ip.bind=127.0.0.1 -master.port=19333 \
+            -volume.port=18080 -filer.port=18888 -s3 -s3.port=18333 -s3.config=server/docker/s3.json \
+            -s3.cert.file=/tmp/weed/tls/cert.pem -s3.key.file=/tmp/weed/tls/key.pem -volume.max=50 -master.volumeSizeLimitMB=64 -master.telemetry=false \
+            > /tmp/weed/weed.log 2>&1 &
+          for i in $(seq 1 60); do curl -sk -o /dev/null https://127.0.0.1:18333/ && break; sleep 1; done
+      - name: R3/R5 + M1 suites (gating), bridge golden check
+        working-directory: server
+        run: |
+          ../.venv/bin/python ../tools/agent/bridge_golden.py --check | tee ../out/golden.txt
+          ../.venv/bin/python -m pytest -q -rA -p no:cacheprovider --junitxml=../out/server-m1-junit.xml \
+            tests/test_m1_local_actions.py tests/test_m1_number_domain.py tests/test_m1_bridge_golden.py 2>&1 | tee ../out/server-m1.log | tail -15
+          test ${PIPESTATUS[0]} = 0
+      - name: Full server suite (gating) + route coverage
+        working-directory: server
+        run: |
+          ../.venv/bin/python -m pytest -q -p no:cacheprovider --junitxml=../out/server-junit.xml 2>&1 | tee ../out/server-full.log | tail -5
+          test ${PIPESTATUS[0]} = 0
+          ../.venv/bin/python scripts/coverage_matrix.py --check --out ../out/route-coverage.md
+      - name: Independent QA server module (PR #72, recorded; QS-04/QS-06 strict-xfail findings now expected to XPASS/remain)
+        working-directory: server
+        run: |
+          cp ../qa-ref/qa/phase04/agent-bridge-m1/test_qa_m1_server.py tests/
+          ../.venv/bin/python -m pytest -q -rA -s -p no:cacheprovider tests/test_qa_m1_server.py > ../out/qa-server.log 2>&1 || true
+          rm -f tests/test_qa_m1_server.py
+          grep -E "PASSED|FAILED|XPASS|XFAIL|QA INFO|passed|failed" ../out/qa-server.log | tail -40
+      - name: F-M1-02 digest parity (QA driver over the desktop JCS) + R3 note
+        run: |
+          sudo apt-get install -y -q ninja-build > /dev/null
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBB_FETCH_DEPS=ON -DBB_BUILD_TESTS=ON \
+            -DCMAKE_PROJECT_INCLUDE=$PWD/qa-ref/qa/phase04/agent-bridge-m1/qa_hook.cmake > out/configure.log 2>&1 || { tail -20 out/configure.log; exit 1; }
+          cmake --build build --target qa_jcs_driver 2>&1 | tail -2
+          .venv/bin/python qa-ref/qa/phase04/agent-bridge-m1/qa_digest_parity.py --repo . --driver ./build/qa_jcs_driver \
+            --out out/parity --random 20000 > out/parity.log 2>&1 || true
+          cat out/parity.log
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with:
+          name: m1r01-evidence-server
+          path: |
+            out/
+            /tmp/weed/weed.log
+          retention-days: 30
+
+  linux-e2e:
+    name: Linux - desktop <-> real backend E2E (commit-exact)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    services:
+      postgres:
+        image: postgres:17-bookworm@sha256:1eff563f6c868b9b433566e9f3cf6e5c79fbd3b95bf70ec7277d376cdbfc50d7
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 2s --health-timeout 5s --health-retries 30
+      redis:
+        image: redis:7.4-bookworm@sha256:6b645a37f49b0546582468706b32e71a8b7fbb5ba4583d0f9e27a8004716b738
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping" --health-interval 2s --health-timeout 5s --health-retries 30
+    env:
+      BLUEBERRY_ENVIRONMENT: development
+      BLUEBERRY_DATABASE_URL: postgresql+psycopg://blueberry_app:blueberry_app_dev@127.0.0.1:5432/blueberry
+      BLUEBERRY_MIGRATION_DATABASE_URL: postgresql+psycopg://blueberry_owner:blueberry_owner_dev@127.0.0.1:5432/blueberry
+      BLUEBERRY_REDIS_URL: redis://127.0.0.1:6379/0
+      BLUEBERRY_S3_ENDPOINT: http://127.0.0.1:18333
+      BLUEBERRY_S3_PUBLIC_ORIGIN: http://127.0.0.1:18333
+      BLUEBERRY_MAIL_DELIVERY: capture
+      BLUEBERRY_AGENT_LOCAL_TTL_NAVIGATE_S: "45"
+      NO_PROXY: 127.0.0.1,localhost
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+      - name: Source identity
+        run: |
+          mkdir -p out
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git rev-parse HEAD | tee source_sha.txt out/identity.txt
+      - name: Database roles
+        run: PGPASSWORD=postgres psql -h 127.0.0.1 -U postgres -v ON_ERROR_STOP=1 -f server/docker/postgres-init.sql
+      - name: Python toolchain (hash-pinned lock)
+        run: |
+          python3 -m venv .venv
+          .venv/bin/pip install --disable-pip-version-check --require-hashes --only-binary=:all: -r server/requirements.lock > out/pip.log 2>&1
+      - name: S3-compatible store (SeaweedFS, plain HTTP on loopback)
+        run: |
+          curl -fsSL -o /tmp/weed.tgz "https://github.com/seaweedfs/seaweedfs/releases/download/${WEED_VERSION}/linux_amd64.tar.gz"
+          echo "${WEED_SHA256}  /tmp/weed.tgz" | sha256sum -c -
+          mkdir -p /tmp/weed/data && tar -xzf /tmp/weed.tgz -C /tmp/weed weed
+          nohup /tmp/weed/weed server -dir=/tmp/weed/data -ip=127.0.0.1 -ip.bind=127.0.0.1 -master.port=19333 \
+            -volume.port=18080 -filer.port=18888 -s3 -s3.port=18333 -s3.config="$PWD/server/docker/s3.json" \
+            -volume.max=50 -master.volumeSizeLimitMB=64 -master.telemetry=false > /tmp/weed/weed.log 2>&1 &
+          for i in $(seq 1 60); do curl -s -o /dev/null http://127.0.0.1:18333/ && break; sleep 1; done
+      - name: Backend (migrate, bucket, API, worker, relay)
+        working-directory: server
+        run: |
+          ../.venv/bin/python -m blueberry_server.cli migrate
+          for i in $(seq 1 30); do ../.venv/bin/python -m blueberry_server.cli ensure-bucket && break; sleep 2; done
+          nohup ../.venv/bin/python -m blueberry_server.cli serve > /tmp/api.log 2>&1 &
+          nohup ../.venv/bin/celery -A blueberry_server.celery_app worker --loglevel=INFO --concurrency=2 -Q blueberry > /tmp/worker.log 2>&1 &
+          nohup ../.venv/bin/python -m blueberry_server.cli relay > /tmp/relay.log 2>&1 &
+          for i in $(seq 1 60); do curl -fs http://127.0.0.1:8000/healthz && break; sleep 1; done
+      - name: Native build
+        run: |
+          sudo apt-get install -y -q ninja-build > /dev/null
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBB_FETCH_DEPS=ON -DBB_ASSERTS=ON -DBB_BUILD_TESTS=ON \
+            -DBB_SOURCE_SHA=$(cat source_sha.txt) > out/configure.log 2>&1 || { tail -30 out/configure.log; exit 1; }
+          cmake --build build --target test_e2e_backend 2>&1 | tail -2
+      - name: Desktop-to-backend E2E
+        env:
+          BB_E2E_ORIGIN: http://127.0.0.1:8000
+          BB_E2E_SERVER_DIR: ${{ github.workspace }}/server
+          BB_E2E_HARNESS: ${{ github.workspace }}/.venv/bin/python ${{ github.workspace }}/tests/e2e/harness.py
+        run: |
+          ./build/tests/e2e/test_e2e_backend 2>&1 | tee out/e2e.log
+          grep -E "R6-DIAG" out/e2e.log | tee out/r6-diag.txt || true
+          grep -q "^e2e_backend=checked steps=20 failures=0$" out/e2e.log
+          grep -q "^PASS test_e2e_backend" out/e2e.log
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with:
+          name: m1r01-evidence-linux-e2e
+          path: |
+            out/
+            /tmp/api.log
+            /tmp/worker.log
+            /tmp/relay.log
+          retention-days: 30
+
+  windows-e2e:
+    name: Windows - real backend over TLS, independent run ${{ matrix.run }} of 5
+    runs-on: windows-2025
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        run: [1, 2, 3, 4, 5]
+    env:
+      BLUEBERRY_ENVIRONMENT: development
+      BLUEBERRY_DATABASE_URL: postgresql+psycopg://blueberry_app:blueberry_app_dev@127.0.0.1:5432/blueberry
+      BLUEBERRY_MIGRATION_DATABASE_URL: postgresql+psycopg://blueberry_owner:blueberry_owner_dev@127.0.0.1:5432/blueberry
+      BLUEBERRY_CELERY_BROKER_URL: sqla+postgresql+psycopg://blueberry_owner:blueberry_owner_dev@127.0.0.1:5432/blueberry
+      BLUEBERRY_REDIS_URL: redis://127.0.0.1:6379/0
+      BLUEBERRY_S3_ENDPOINT: http://127.0.0.1:18333
+      BLUEBERRY_S3_PUBLIC_ORIGIN: http://127.0.0.1:18333
+      BLUEBERRY_MAIL_DELIVERY: capture
+      BLUEBERRY_AGENT_LOCAL_TTL_NAVIGATE_S: "45"
+      NO_PROXY: 127.0.0.1,localhost
+    steps:
+      - name: Git line endings
+        shell: pwsh
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+        with:
+          fetch-depth: 1
+      - name: Source identity (commit-exact)
+        shell: pwsh
+        run: |
+          $sha = (git rev-parse HEAD).Trim()
+          if ($sha -ne $env:GITHUB_SHA) { throw "checked out $sha, not $env:GITHUB_SHA" }
+          "BB_SHA=$sha" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          New-Item -ItemType Directory -Force out | Out-Null
+          "source_sha=$sha run=${{ matrix.run }} runner=windows-2025 runner_name=$env:RUNNER_NAME" | Tee-Object out/identity.txt
+      - name: PostgreSQL 17 (preinstalled service) + roles
+        shell: pwsh
+        run: |
+          $svc = Get-Service -Name "postgresql*" | Select-Object -First 1
+          Set-Service $svc.Name -StartupType Manual
+          Start-Service $svc.Name
+          $env:PGPASSWORD = "root"
+          & "$env:PGBIN\psql.exe" -h 127.0.0.1 -U postgres -v ON_ERROR_STOP=1 -f server/docker/postgres-init.sql
+      - name: Python (hash-pinned server lock)
+        shell: pwsh
+        run: |
+          py -3.12 -m venv .venv
+          .venv\Scripts\python.exe -m pip install --disable-pip-version-check --require-hashes --only-binary=:all: -r server/requirements.lock -r tests/e2e/win-test-extra.lock 2>&1 | Out-File out/pip.log
+          if ($LASTEXITCODE -ne 0) { throw "the hash-pinned server lock does not install" }
+      - name: S3-compatible store binary (SeaweedFS Windows build, pinned SHA-256)
+        shell: pwsh
+        run: |
+          Invoke-WebRequest -Uri "https://github.com/seaweedfs/seaweedfs/releases/download/$env:WEED_VERSION/windows_amd64.zip" -OutFile weed.zip
+          $h = (Get-FileHash weed.zip -Algorithm SHA256).Hash.ToLower()
+          if ($h -ne $env:WEED_WIN_SHA256) { throw "weed.zip sha256 $h" }
+          Expand-Archive weed.zip -DestinationPath weed
+          New-Item -ItemType Directory -Force weed\data | Out-Null
+      - name: Test-only TLS (throw-away CA + CRL on loopback, this runner's Root only; untrusted control)
+        shell: pwsh
+        run: |
+          $o = "C:\Program Files\Git\usr\bin\openssl.exe"
+          New-Item -ItemType Directory -Force tls, tls\crl, tls\db | Out-Null
+          New-Item -ItemType File -Force tls\db\index.txt | Out-Null
+          Set-Content -Path tls\db\crlnumber -Value "1000"
+          Set-Content -Path tls\ca.cnf -Value "[ca]`ndefault_ca=e2e`n[e2e]`ndatabase=tls/db/index.txt`ncrlnumber=tls/db/crlnumber`ndefault_md=sha256`ndefault_crl_days=2`n"
+          & $o req -x509 -newkey rsa:2048 -nodes -days 2 -subj "/CN=Blueberry E2E throw-away CA" -keyout tls\ca.key -out tls\ca.pem -addext "basicConstraints=critical,CA:TRUE" -addext "keyUsage=critical,keyCertSign,cRLSign"
+          & $o ca -config tls\ca.cnf -gencrl -keyfile tls\ca.key -cert tls\ca.pem -out tls\crl\ca.crl.pem
+          & $o crl -in tls\crl\ca.crl.pem -outform DER -out tls\crl\ca.crl
+          & $o req -newkey rsa:2048 -nodes -subj "/CN=localhost" -keyout tls\srv.key -out tls\srv.csr
+          Set-Content -Path tls\ext.cnf -Value "subjectAltName=DNS:localhost,IP:127.0.0.1`nextendedKeyUsage=serverAuth`nbasicConstraints=CA:FALSE`ncrlDistributionPoints=URI:http://127.0.0.1:8099/ca.crl"
+          & $o x509 -req -in tls\srv.csr -CA tls\ca.pem -CAkey tls\ca.key -CAcreateserial -days 2 -out tls\srv.pem -extfile tls\ext.cnf
+          & $o req -x509 -newkey rsa:2048 -nodes -days 2 -subj "/CN=localhost" -keyout tls\bad.key -out tls\bad.pem -addext "subjectAltName=DNS:localhost"
+          Import-Certificate -FilePath tls\ca.pem -CertStoreLocation Cert:\LocalMachine\Root | Format-List Subject, Thumbprint | Tee-Object out/tls.txt
+          Remove-Item tls\ca.key
+      - uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c   # v2.34.0
+        with:
+          msystem: UCRT64
+          release: true
+          update: false
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: msys2-pkg-cache
+          key: msys2-ucrt64-${{ hashFiles('tools/ci/msys2-ucrt64.lock') }}
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: deps-cache
+          key: bb-deps-${{ hashFiles('cmake/BBDepsLock.cmake') }}
+      - name: Locked toolchain + build (Debug, asserts; e2e target)
+        shell: msys2 {0}
+        run: |
+          bash tools/ci/msys2_install_locked.sh tools/ci/msys2-ucrt64.lock msys2-pkg-cache 2>&1 | tail -3
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBB_WERROR=ON -DBB_FETCH_DEPS=ON -DBB_ASSERTS=ON -DBB_FAULT_INJECTION=ON \
+            -DBB_DEPS_DIR="$PWD/deps-cache" -DBB_SOURCE_SHA=$BB_SHA -DCMAKE_EXE_LINKER_FLAGS="-static" > out/configure.log 2>&1 || { tail -30 out/configure.log; exit 1; }
+          cmake --build build -j4 --target test_e2e_backend 2>&1 | tail -3
+      - name: Backend over TLS + Windows desktop E2E (one step)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Continue"
+          $root = (Get-Location).Path
+          $py = "$root\.venv\Scripts\python.exe"
+          function Tail($f) { if (Test-Path $f) { Write-Output "---- $f"; Get-Content $f -Tail 30 } }
+          Start-Process -FilePath weed\weed.exe -ArgumentList "server -dir=weed\data -ip=127.0.0.1 -ip.bind=127.0.0.1 -master.port=19333 -volume.port=18080 -filer.port=18888 -s3 -s3.port=18333 -s3.config=server\docker\s3.json -volume.max=50 -master.volumeSizeLimitMB=64 -master.telemetry=false" -RedirectStandardOutput out\weed.log -RedirectStandardError out\weed.err -NoNewWindow
+          Start-Process -FilePath $py -ArgumentList "-m http.server 8099 --bind 127.0.0.1 --directory tls\crl" -RedirectStandardOutput out\crl.log -RedirectStandardError out\crl.err -NoNewWindow
+          $s3 = $false
+          for ($i = 0; $i -lt 90; $i++) { & curl.exe -s -o NUL http://127.0.0.1:18333/; if ($LASTEXITCODE -eq 0) { $s3 = $true; break }; Start-Sleep 1 }
+          if (-not $s3) { Tail out\weed.err; throw "SeaweedFS S3 did not come up" }
+          Push-Location server
+          & $py -m blueberry_server.cli migrate
+          if ($LASTEXITCODE -ne 0) { throw "migrate failed" }
+          $b = $false
+          for ($i = 0; $i -lt 15; $i++) { & $py -m blueberry_server.cli ensure-bucket 2> $null; if ($LASTEXITCODE -eq 0) { $b = $true; break }; Start-Sleep 2 }
+          if (-not $b) { throw "ensure-bucket failed" }
+          Start-Process -FilePath $py -ArgumentList "-m uvicorn blueberry_server.main:app --host 127.0.0.1 --port 8443 --ssl-keyfile ..\tls\srv.key --ssl-certfile ..\tls\srv.pem --proxy-headers" -RedirectStandardOutput ..\out\api.log -RedirectStandardError ..\out\api.err -NoNewWindow
+          Start-Process -FilePath $py -ArgumentList "-m uvicorn blueberry_server.main:app --host 127.0.0.1 --port 8444 --ssl-keyfile ..\tls\bad.key --ssl-certfile ..\tls\bad.pem" -RedirectStandardOutput ..\out\api_bad.log -RedirectStandardError ..\out\api_bad.err -NoNewWindow
+          Start-Process -FilePath "$root\.venv\Scripts\celery.exe" -ArgumentList "-A blueberry_server.celery_app worker --loglevel=INFO --pool=solo -Q blueberry" -RedirectStandardOutput ..\out\worker.log -RedirectStandardError ..\out\worker.err -NoNewWindow
+          Start-Process -FilePath $py -ArgumentList "-m blueberry_server.cli relay" -RedirectStandardOutput ..\out\relay.log -RedirectStandardError ..\out\relay.err -NoNewWindow
+          Pop-Location
+          $ok = $false
+          for ($i = 0; $i -lt 90; $i++) { & curl.exe -fsS https://localhost:8443/healthz; if ($LASTEXITCODE -eq 0) { $ok = $true; break }; Start-Sleep 1 }
+          if (-not $ok) { Tail out\api.err; Tail out\crl.err; throw "the backend did not answer over TLS with revocation checking" }
+          $env:TMPDIR = $env:RUNNER_TEMP
+          $env:BB_E2E_SERVER_DIR = "$root\server"
+          $env:BB_E2E_HARNESS = "`"$py`" `"$root\tests\e2e\harness.py`""
+          $env:SSL_CERT_FILE = "$root\tls\ca.pem"
+          $env:BB_E2E_ORIGIN = "https://localhost:8443"
+          $env:BB_E2E_UNTRUSTED_ORIGIN = "https://localhost:8444"
+          & .\build\tests\e2e\test_e2e_backend.exe *> out\e2e_backend.log; $rb = $LASTEXITCODE
+          Get-Content out\e2e_backend.log -Tail 40
+          Select-String -Path out\e2e_backend.log -Pattern "R6-DIAG|^FAIL|^-- step 1[67]" | ForEach-Object { $_.Line } | Tee-Object out\r6-diag.txt
+          $crash = ($rb -eq -1073741819) -or ($rb -lt 0)
+          $pb = (Select-String -Path out\e2e_backend.log -Pattern "^e2e_backend=checked steps=21 failures=0" -Quiet) -and (Select-String -Path out\e2e_backend.log -Pattern "^PASS test_e2e_backend" -Quiet)
+          "run=${{ matrix.run }} rc=$rb crash=$crash pass=$pb r6_failures=$((Select-String -Path out\e2e_backend.log -Pattern 'test_e2e_backend.c:.*(r6_sync|r6 approved)').Count)" | Tee-Object out\outcome.txt
+          Get-FileHash .\build\tests\e2e\test_e2e_backend.exe -Algorithm SHA256 | Format-List | Tee-Object -Append out\identity.txt
+          if (-not $pb) { Tail out\api.err; Tail out\worker.err; Tail out\relay.err; exit 1 }
+      - name: Upload evidence (every run retained)
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        with:
+          name: m1r01-evidence-windows-e2e-run${{ matrix.run }}
+          path: out/
+          retention-days: 30
+
+  windows-build:
+    name: Windows x64 ${{ matrix.config }} (MinGW-w64 UCRT64, locked toolchain)
+    runs-on: windows-2025
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - config: release
+            build_type: Release
+            extra: "-DBB_FETCH_DEPS=ON -DBB_ASSERTS=OFF -DBB_FAULT_INJECTION=OFF"
+            artifact: true
+          - config: debug-asserts
+            build_type: Debug
+            extra: "-DBB_FETCH_DEPS=ON -DBB_ASSERTS=ON -DBB_FAULT_INJECTION=ON"
+            artifact: false
+          - config: stubs
+            build_type: Release
+            extra: "-DBB_FETCH_DEPS=OFF -DBB_ASSERTS=OFF -DBB_FAULT_INJECTION=OFF"
+            artifact: false
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - name: Git line endings
+        shell: pwsh
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+        with:
+          fetch-depth: 1
+      - name: Source SHA (commit-exact)
+        shell: pwsh
+        run: |
+          $sha = (git rev-parse HEAD).Trim()
+          if ($sha -ne $env:GITHUB_SHA) { throw "checked out $sha, not $env:GITHUB_SHA" }
+          "BB_SHA=$sha" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+      - uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c   # v2.34.0
+        with:
+          msystem: UCRT64
+          release: true
+          update: false
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: msys2-pkg-cache
+          key: msys2-ucrt64-${{ hashFiles('tools/ci/msys2-ucrt64.lock') }}
+      - name: Locked toolchain
+        run: |
+          mkdir -p evidence
+          bash tools/ci/msys2_install_locked.sh tools/ci/msys2-ucrt64.lock msys2-pkg-cache 2>&1 | tail -3
+          { echo "source_sha=$BB_SHA config=${{ matrix.config }}"; gcc --version | head -1; cmake --version | head -1; } | tee evidence/toolchain.txt
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        if: matrix.config != 'stubs'
+        with:
+          path: deps-cache
+          key: bb-deps-${{ hashFiles('cmake/BBDepsLock.cmake') }}
+      - name: Configure + build (warnings as errors)
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=${{ matrix.build_type }} -DBB_WERROR=ON ${{ matrix.extra }} \
+            -DBB_DEPS_DIR="$PWD/deps-cache" -DBB_SOURCE_SHA=$BB_SHA -DCMAKE_EXE_LINKER_FLAGS="-static" > evidence/configure.log 2>&1 || { tail -30 evidence/configure.log; exit 1; }
+          cp build/stage/Blueberry/BUILD_CONFIG.txt evidence/build_config.txt
+          cmake --build build -j4 2>&1 | tee evidence/build.log | tail -3
+      - name: Tests (CTest, excludes heavy)
+        run: |
+          set +e
+          ctest --test-dir build --output-on-failure -V -LE heavy --output-junit "$PWD/evidence/ctest-junit.xml" > evidence/ctest.log 2>&1
+          rc=$?
+          set -e
+          grep -E "tests passed|tests failed|\*\*\*Failed|\*\*\*Exception|\*\*\*Timeout|test_bridge|test_agent|test_ui_agent|number_domain" evidence/ctest.log | tail -40
+          grep -E "\*\*\*Skipped|\*\*\*Not Run" evidence/ctest.log > evidence/ctest-skipped.txt || true
+          echo "testcases=$(grep -c '<testcase' evidence/ctest-junit.xml) skipped=$(grep -c . evidence/ctest-skipped.txt)" | tee -a evidence/ctest.log
+          exit $rc
+      - name: Smoke (truthful status, no network)
+        run: |
+          ./build/stage/Blueberry/blueberry.exe --version | tee evidence/smoke_version.txt
+          ./build/stage/Blueberry/blueberry.exe --status | tee evidence/smoke_status.txt
+          grep -q "NOT A RELEASE" evidence/smoke_status.txt
+          grep -q "network access: none" evidence/smoke_status.txt
+      - name: Package runnable engineering ZIP (deliverable only) + SHA-256 into the evidence
+        if: matrix.artifact
+        run: |
+          SHORT=${BB_SHA:0:12}
+          NAME=blueberry-ph04-m1r01-win64-$SHORT
+          mkdir -p dist/$NAME
+          cp build/stage/Blueberry/blueberry.exe build/stage/Blueberry/BUILD_CONFIG.txt dist/$NAME/
+          cp -r build/stage/Blueberry/licenses dist/$NAME/licenses
+          cat > dist/$NAME/README-REVIEW.txt <<EOF
+          Blueberry PH04-AB-M1-R01 ENGINEERING BUILD - NOT A RELEASE, unsigned. Source $BB_SHA.
+          Signed in, the Agent screen binds the composition's Agent transport (M1 R4): local actions (ui.navigate) arrive
+          as cards that need the user's Confirm. Signed out or with no workspace open, the Agent says so (offline-first).
+          Not in this build: M1b orchestration, engine adapters, engine activation, PLAN-04 content screen, Undo control.
+          Verification evidence is a separate download (m1r01-evidence-*), never inside this ZIP.
+          EOF
+          { echo "Blueberry PH04 M1-R01 ENGINEERING BUILD - NOT A RELEASE, unsigned."; echo "source $BB_SHA"; cat evidence/smoke_version.txt; } > dist/$NAME/ENGINEERING_BUILD.txt
+          (cd dist && python -c "import zipfile,os,sys;n=sys.argv[1];z=zipfile.ZipFile(n+'.zip','w',zipfile.ZIP_DEFLATED);[z.write(os.path.join(r,f),os.path.relpath(os.path.join(r,f),'.')) for r,_,fs in os.walk(n) for f in sorted(fs)];z.close()" $NAME)
+          (cd dist && sha256sum $NAME.zip $NAME/blueberry.exe) | tee evidence/SHA256SUMS.txt
+          echo "ARTIFACT_NAME=$NAME" >> $GITHUB_ENV
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: matrix.artifact && env.ARTIFACT_NAME
+        with:
+          name: ${{ env.ARTIFACT_NAME }}
+          path: dist/${{ env.ARTIFACT_NAME }}.zip
+          if-no-files-found: error
+          retention-days: 30
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with:
+          name: m1r01-evidence-windows-build-${{ matrix.config }}
+          path: evidence/
+          retention-days: 30

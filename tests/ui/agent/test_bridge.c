@@ -19,6 +19,7 @@
 #include "bb_bridge.h"
 #include "bb_agent.h"
 #include "bb_ui_core.h"
+#include "bbf_json.h"
 #include "bbf/bbf_jobs.h"
 #include "bbf/bbf_platform.h"
 #include "bbf/bbf_storage.h"
@@ -1114,6 +1115,68 @@ static void test_boundaries(void) {
     }
 }
 
+/* PH04-AB-M1-R01 R3 (QA-M1-F04): the Agent number domain across languages. tests/fixtures/agent_bridge/number_domain.json
+ * is produced by the server (agent.numbers decision + contract.canonical digest; server/tests/test_m1_number_domain.py
+ * re-checks it against the live modules). The desktop strict canonicaliser must give the same digest for every
+ * admitted vector and refuse (-2) every other one; a local-action request carrying an unsafe integer is refused with
+ * "unsafe_number" before any digest comparison; the proposal digest refuses it too. */
+static void test_number_domain(void) {
+    char path[600], *txt, dg[65];
+    bj_doc *d;
+    const bj_val *v, *it;
+    int n = 0, admitted = 0, refused = 0;
+    snprintf(path, sizeof path, "%s/tests/fixtures/agent_bridge/number_domain.json", BB_SOURCE_DIR);
+    txt = slurp(path);
+    CHECK(txt != NULL);
+    if (!txt) return;
+    d = bj_parse(txt, strlen(txt), 16, NULL);
+    CHECK(d != NULL);
+    v = d ? bj_get(bj_root(d), "vectors") : NULL;
+    for (it = v ? v->child : NULL; it; it = it->next) {
+        const char *js = bj_str(bj_get(it, "json")), *want = bj_str(bj_get(it, "digest")), *name = bj_str(bj_get(it, "name"));
+        int adm = bj_is(bj_get(it, "admitted"), BJ_TRUE);
+        int r = bb_ag_jcs_sha256_agent(js, strlen(js), dg);
+        n++;
+        if (adm) {
+            admitted++;
+            if (!(r == 0 && want && !strcmp(dg, want))) fprintf(stderr, "number domain: admitted vector %s: rc %d digest %s want %s\n", name, r, r ? "-" : dg, want ? want : "-");
+            CHECK(r == 0 && want && !strcmp(dg, want));
+        } else {
+            refused++;
+            if (r != -2) fprintf(stderr, "number domain: unsafe vector %s not refused (rc %d)\n", name, r);
+            CHECK(r == -2);
+        }
+    }
+    CHECK(n >= 60 && admitted > 0 && refused > 0);
+    printf("number_domain=checked vectors=%d admitted=%d refused=%d\n", n, admitted, refused);
+    if (d) bj_free(d);
+    free(txt);
+    /* boundary in the request path: params.rev = 2^53 is refused as unsafe_number (never "digest_mismatch") */
+    {
+        bb_br_request r;
+        bbf_error e;
+        int rc;
+        const char *req = "{\"action_id\":\"a0000001-0000-4000-8000-000000000000\",\"run_id\":\"55555555-5555-4555-8555-555555555555\",\"conversation_id\":\"66666666-6666-4666-8666-666666666666\","
+                          "\"scope\":{\"workspace_id\":\"11111111-1111-4111-8111-111111111111\",\"brand_id\":\"22222222-2222-4222-8222-222222222222\"},"
+                          "\"account_id\":\"77777777-7777-4777-8777-777777777777\",\"device_id\":\"88888888-8888-4888-8888-888888888888\","
+                          "\"op\":\"ui.navigate\",\"op_version\":1,\"args\":{\"route_id\":\"HOME-01\",\"params\":{\"rev\":9007199254740992}},"
+                          "\"inputs\":[],\"catalogue_digest\":\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\","
+                          "\"policy_version\":\"m1.1\",\"expires_at\":\"2099-01-01T00:00:00Z\",\"requires_confirmation\":\"confirm\","
+                          "\"digest\":\"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\"}";
+        memset(&e, 0, sizeof e);
+        rc = bb_br_request_parse(req, strlen(req), &r, &e);
+        if (strcmp(e.message, "unsafe_number")) fprintf(stderr, "number domain: request refused with %d %s\n", rc, e.message);
+        CHECK(rc == BBF_E_FORMAT && !strcmp(e.message, "unsafe_number"));
+        bb_br_request_free(&r);
+    }
+    {   /* proposal digest: an unsafe integer in op data cannot be approved (-2), a safe one digests */
+        const char *p1 = "{\"scope\":{\"workspace_id\":\"w\",\"brand_id\":\"b\"},\"tool\":\"content.propose_changes\",\"ops\":[{\"data\":{\"n\":9007199254740992}}],\"expires_at\":\"x\"}";
+        const char *p2 = "{\"scope\":{\"workspace_id\":\"w\",\"brand_id\":\"b\"},\"tool\":\"content.propose_changes\",\"ops\":[{\"data\":{\"n\":9007199254740991}}],\"expires_at\":\"x\"}";
+        CHECK(bb_ag_proposal_digest(p1, strlen(p1), dg) == -2);
+        CHECK(bb_ag_proposal_digest(p2, strlen(p2), dg) == 0);
+    }
+}
+
 int main(int argc, char **argv) {
     char path[600], *golden;
     bbf_error e;
@@ -1134,6 +1197,7 @@ int main(int argc, char **argv) {
     test_store_persistence_and_atomicity();
     test_job_center_cancel_and_run();
     test_boundaries();
+    test_number_domain();
     free(golden);
     printf("test_bridge: %d checks, %d failed\n", checks, fails);
     return fails ? 1 : 0;

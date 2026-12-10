@@ -159,8 +159,11 @@ def _h_propose_fact(w, conn, a: ProposeFactIn) -> dict:
 
 def _h_propose_changes(w, conn, a: ProposeChangesIn) -> dict:
     from ..contract import DATA_DEF
+    from . import numbers
     ops = []
     for i, op in enumerate(a.ops):
+        if numbers.unsafe_number(op.data):   # R3 (QA-M1-F04): explicit refusal, never a divergent digest
+            raise ToolInputError("unsafe_number")
         errs = validate_ref(f"domain.v1.json#/$defs/{DATA_DEF[op.kind]}", op.data, f"/ops/{i}/data")
         if errs:
             raise ToolInputError("invalid_entity_data")
@@ -252,7 +255,9 @@ def _now_s() -> str:
 
 def _h_navigate(w, conn, a: NavigateIn) -> dict:
     """ui.navigate (local): the server records a typed request for the bound desktop; nothing executes here."""
-    from . import local_actions
+    from . import local_actions, numbers
+    if numbers.unsafe_number(a.model_dump()):   # R3 (QA-M1-F04): refused before any lookup or digest
+        raise ToolInputError("unsafe_number")
     args = a.model_dump(exclude_none=True)
     args.setdefault("params", {})
     inputs = []

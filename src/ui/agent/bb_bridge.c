@@ -245,7 +245,11 @@ int bb_br_request_parse(const char *json, size_t n, bb_br_request *out, bbf_erro
     ident[k++] = '}';
     ident[k] = 0;
     bj_free(d);
-    if (bb_ag_jcs_sha256(ident, k, got) != 0) return bbf_err(err, BBF_E_FORMAT, "bridge", "identity not canonicalisable");
+    {   /* the Agent number domain (R3): an unsafe integer anywhere in the identity is refused, never canonicalised */
+        int jr = bb_ag_jcs_sha256_agent(ident, k, got);
+        if (jr == -2) return bbf_err(err, BBF_E_FORMAT, "bridge", "unsafe_number");
+        if (jr != 0) return bbf_err(err, BBF_E_FORMAT, "bridge", "identity not canonicalisable");
+    }
     if (strcmp(got, out->digest) != 0) return bbf_err(err, BBF_E_VERIFY, "bridge", "local action digest mismatch");
     out->json = (char *)malloc(n + 1);
     if (!out->json) return bbf_err(err, BBF_E_INTERNAL, "bridge", "out of memory");

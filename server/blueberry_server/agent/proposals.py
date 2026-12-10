@@ -24,6 +24,7 @@ from ..contract import TOMBSTONE_SHA256, sha256_of
 from ..domain import OpOutcome, apply_op
 from ..identity import Actor, audit
 from ..problems import ApiError, ts, utcnow
+from . import numbers
 from .core import bound, new_id, owned, scope_json, tx
 
 ALLOWED_KINDS = ("content_item", "plan", "brief", "calendar_entry", "document")
@@ -48,6 +49,8 @@ def create(conn, run, tool: str, summary: str, ops: list[dict], *, reverts=None)
     exp_s = ts(expires)
     for op in ops:
         t = op["target"]
+        if numbers.unsafe_number(op.get("data")):   # R3 (QA-M1-F04): refused before any digest is computed
+            raise ValueError("unsafe_number")
         if t["kind"] not in ALLOWED_KINDS:
             raise ValueError("target kind not allowed")
         head = db.one(conn, "SELECT brand_id, workspace_id, rev, sha256, deleted_at FROM entity_heads WHERE kind=:k "

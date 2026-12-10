@@ -1,0 +1,234 @@
+name: qa-cr002-interop
+# PH03-CR002-QA01 (E-QA, independent decision review of PR #64). QA-owned; builds exact SHAs, changes no product file.
+#   abi-linux / abi-windows : QA-generated probes (qa/phase03/cr002-interop/abi) compiled AND executed against the header
+#                             trees of the frozen v1 fixture, baseline 53c92ec, candidate 3b77cfb and INT02 ae1ebf1 (OD-10)
+#   abi-compare             : compare_abi.py over every executed platform (expected values + prefixes + negotiation + W==L)
+#   n12-linux               : predeclared N-12 comparison strata S2 (whole runner) and S3 (taskset 2 CPUs), DLL-13 D4/D5
+#   n12-windows             : predeclared stratum S4 (locked UCRT64 toolchain, release flags of phase03-build)
+#   dll13-asan              : predeclared DLL-13 runs D1-D3 (gcc ASan+UBSan exactly as phase03-cr002-linux)
+# Protocols: qa/phase03/cr002-interop/n12/PROTOCOL.md, qa/phase03/cr002-interop/dll13/PROTOCOL.md (committed first).
+# Every run is executed once; outcomes are uploaded as they are. No secrets, no signing, no release, no provider calls.
+on:
+  push:
+    branches: [phase03/qa-cr002-interop]
+    paths:
+      - ".github/workflows/qa-cr002-interop.yml"
+  workflow_dispatch:
+concurrency:
+  group: qa-cr002-interop
+  cancel-in-progress: false
+permissions:
+  contents: read
+env:
+  CAND_SHA: 3b77cfba37d236c4055ce865f5cb4facef78556a
+  BASE_SHA: 53c92ece608eb7f738f68d88b36776b9f46b3aa9
+  INTC_SHA: ae1ebf1bd69102f6d6ca37c857a4d0865cbc554c
+  PYTHONIOENCODING: utf-8
+
+jobs:
+  abi-linux:
+    name: ABI probes Linux x64 (gcc + clang, executed)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2  (QA tools at this QA commit)
+        with: { path: qa, fetch-depth: 1 }
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: { path: cand, ref: "${{ env.CAND_SHA }}", fetch-depth: 1 }
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: { path: base, ref: "${{ env.BASE_SHA }}", fetch-depth: 1 }
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: { path: intc, ref: "${{ env.INTC_SHA }}", fetch-depth: 1 }
+      - name: Probe trees (exact SHAs) and frozen v1 tree
+        run: |
+          set -euo pipefail
+          for t in cand base intc; do test "$(git -C $t rev-parse HEAD)" = "$(eval echo \$$(echo ${t^^})_SHA)"; echo "$t=$(git -C $t rev-parse HEAD)"; done | tee trees.txt
+          mkdir -p frozen/bbf && cp base/include/bbf/*.h frozen/bbf/ && cp base/contracts/v1/native/bbf_interop_v1.h frozen/bbf/bbf_interop.h
+          echo "frozen=base include + contracts/v1/native/bbf_interop_v1.h sha256=$(sha256sum base/contracts/v1/native/bbf_interop_v1.h | cut -d' ' -f1)" | tee -a trees.txt
+      - name: Compile + execute probes
+        run: |
+          set -euo pipefail
+          G=qa/qa/phase03/cr002-interop/abi/gen_abi_probe.py
+          for cc in gcc clang; do
+            mkdir -p out/linux-$cc
+            for t in cand base intc frozen; do
+              inc=$t/include; [ $t = frozen ] && inc=frozen
+              python3 $G $inc $t probe_$t.c --od10
+              $cc -std=c99 -pedantic -Wall -Wextra -Werror -I$inc probe_$t.c -o probe_${t}_$cc
+              ./probe_${t}_$cc > out/linux-$cc/$t.json
+            done
+            { $cc --version | head -1; } > out/linux-$cc/compiler.txt
+          done
+          cp trees.txt out/
+          python3 qa/qa/phase03/cr002-interop/abi/compare_abi.py qa/qa/phase03/cr002-interop/abi/abi_expected.json out/linux-gcc out/linux-clang | tail -3
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with: { name: qa-cr002-abi-linux, path: out/, retention-days: 30 }
+
+  abi-windows:
+    name: ABI probes + N-12 S4 Windows x64 (UCRT64 locked toolchain)
+    runs-on: windows-2025
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - name: Git line endings
+        shell: pwsh
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: { path: qa, fetch-depth: 1 }
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: { path: cand, ref: "${{ env.CAND_SHA }}", fetch-depth: 1 }
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: { path: base, ref: "${{ env.BASE_SHA }}", fetch-depth: 1 }
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: { path: intc, ref: "${{ env.INTC_SHA }}", fetch-depth: 1 }
+      - name: Exact SHAs (Windows git, before MSYS2)
+        shell: pwsh
+        run: |
+          foreach ($t in @("cand","base","intc")) { $s = (git -C $t rev-parse HEAD).Trim(); Write-Output "$t=$s"; "$($t.ToUpper())_GOT=$s" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8 }
+          if ((git -C cand rev-parse HEAD).Trim() -ne $env:CAND_SHA) { throw "cand SHA" }
+          if ((git -C base rev-parse HEAD).Trim() -ne $env:BASE_SHA) { throw "base SHA" }
+          if ((git -C intc rev-parse HEAD).Trim() -ne $env:INTC_SHA) { throw "intc SHA" }
+      - uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c   # v2.34.0, as phase03-build
+        with: { msystem: UCRT64, release: true, update: false }
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: msys2-pkg-cache
+          key: msys2-ucrt64-${{ hashFiles('cand/tools/ci/msys2-ucrt64.lock') }}
+      - name: Locked toolchain (candidate lock, as phase03-build)
+        run: |
+          mkdir -p out
+          bash cand/tools/ci/msys2_install_locked.sh cand/tools/ci/msys2-ucrt64.lock msys2-pkg-cache 2>&1 | tail -3
+          { echo "lock_sha256=$(sha256sum cand/tools/ci/msys2-ucrt64.lock | cut -d' ' -f1)"; gcc --version | head -1; gcc -dumpmachine; cmake --version | head -1;
+            echo "cand=$CAND_GOT base=$BASE_GOT intc=$INTC_GOT"; } | tee out/toolchain.txt
+      - name: ABI probes (compiled and executed on Windows x64)
+        run: |
+          set -euo pipefail
+          mkdir -p frozen/bbf && cp base/include/bbf/*.h frozen/bbf/ && cp base/contracts/v1/native/bbf_interop_v1.h frozen/bbf/bbf_interop.h
+          mkdir -p out/windows-gcc
+          for t in cand base intc frozen; do
+            inc=$t/include; [ $t = frozen ] && inc=frozen
+            python qa/qa/phase03/cr002-interop/abi/gen_abi_probe.py $inc $t probe_$t.c --od10
+            gcc -std=c99 -pedantic -Wall -Wextra -Werror -I$inc probe_$t.c -o probe_$t.exe
+            ./probe_$t.exe > out/windows-gcc/$t.json
+          done
+          gcc --version | head -1 > out/windows-gcc/compiler.txt
+          cat out/windows-gcc/cand.json
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684
+        with:
+          path: deps-cand
+          key: bb-deps-${{ hashFiles('cand/cmake/BBDepsLock.cmake') }}
+      - name: Build N-12 suite, baseline and candidate (release flags of phase03-build)
+        run: |
+          set -euo pipefail
+          for t in base cand; do
+            if [ $t = cand ]; then sha=$CAND_GOT; else sha=$BASE_GOT; fi
+            cmake -S $t -B b-$t -G Ninja -DCMAKE_BUILD_TYPE=Release -DBB_WERROR=ON -DBB_FETCH_DEPS=ON -DBB_ASSERTS=OFF -DBB_FAULT_INJECTION=OFF \
+              -DBB_DEPS_DIR="$PWD/deps-$t" -DBB_SOURCE_SHA=$sha -DCMAKE_EXE_LINKER_FLAGS="-static" > out/configure-$t.log 2>&1
+            cmake --build b-$t -j4 --target qa_e03_n12_validation > out/build-$t.log 2>&1
+            sha256sum b-$t/qa_e03_n12_validation.exe | tee -a out/n12-binaries.txt
+          done
+      - name: N-12 stratum S4 (K=10, ABBA, each run once)
+        run: |
+          bash qa/qa/phase03/cr002-interop/n12/run_n12_compare.sh "$PWD/b-base/qa_e03_n12_validation.exe" "$PWD/b-cand/qa_e03_n12_validation.exe" 10 "$PWD/out/n12" S4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with: { name: qa-cr002-windows, path: out/, retention-days: 30 }
+
+  abi-compare:
+    name: ABI comparison (all executed platforms)
+    needs: [abi-linux, abi-windows]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: { path: qa, fetch-depth: 1 }
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
+        with: { name: qa-cr002-abi-linux, path: lin }
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with: { name: qa-cr002-windows, path: win }
+      - name: Compare
+        run: |
+          set -o pipefail
+          mkdir -p res && cp -r lin/linux-gcc lin/linux-clang win/windows-gcc res/
+          rm -f res/*/compiler.txt
+          python3 qa/qa/phase03/cr002-interop/abi/compare_abi.py qa/qa/phase03/cr002-interop/abi/abi_expected.json res/windows-gcc res/linux-gcc res/linux-clang | tee ABI_RESULTS.md
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with: { name: qa-cr002-abi-results, path: ABI_RESULTS.md, retention-days: 30 }
+
+  n12-linux:
+    name: N-12 strata S2/S3 + DLL-13 D4/D5 (Linux x64 gcc Debug)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: { path: qa, fetch-depth: 1 }
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: { path: cand, ref: "${{ env.CAND_SHA }}", fetch-depth: 1 }
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: { path: base, ref: "${{ env.BASE_SHA }}", fetch-depth: 1 }
+      - name: Build baseline and candidate (identical flags)
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends ninja-build >/dev/null
+          mkdir -p out
+          { nproc; lscpu | grep -E "Model name|^CPU\(s\)"; gcc --version | head -1; cmake --version | head -1; for t in cand base; do echo "$t=$(git -C $t rev-parse HEAD)"; done; } | tee out/env.txt
+          test "$(git -C cand rev-parse HEAD)" = "$CAND_SHA" && test "$(git -C base rev-parse HEAD)" = "$BASE_SHA"
+          for t in base cand; do
+            cmake -S $t -B b-$t -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBB_WERROR=ON -DBB_FETCH_DEPS=ON -DBB_DEPS_DIR="$PWD/deps-$t" > out/configure-$t.log 2>&1
+            cmake --build b-$t -j4 --target qa_e03_n12_validation qa_dll > out/build-$t.log 2>&1
+            sha256sum b-$t/qa_e03_n12_validation b-$t/tests/acceptance/qa_dll | tee -a out/binaries.txt
+          done
+      - name: N-12 stratum S2 (whole runner, K=10, ABBA, each run once)
+        run: bash qa/qa/phase03/cr002-interop/n12/run_n12_compare.sh "$PWD/b-base/qa_e03_n12_validation" "$PWD/b-cand/qa_e03_n12_validation" 10 "$PWD/out/n12" S2
+      - name: N-12 stratum S3 (taskset -c 0,1, K=10, ABBA, each run once)
+        run: bash qa/qa/phase03/cr002-interop/n12/run_n12_compare.sh "$PWD/b-base/qa_e03_n12_validation" "$PWD/b-cand/qa_e03_n12_validation" 10 "$PWD/out/n12" S3 0,1
+      - name: DLL-13 D4 (baseline) / D5 (candidate), no sanitizer, each once
+        run: |
+          mkdir -p out/dll13
+          for d in "D4 base" "D5 cand"; do set -- $d
+            ( cd b-$2/tests/acceptance && timeout 300 ./qa_dll ) > out/dll13/$1.log 2>&1; echo "$1 exit=$?" | tee -a out/dll13/summary.txt
+            grep -E "DLL-13|retention:" out/dll13/$1.log | tee -a out/dll13/summary.txt || true
+          done
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with: { name: qa-cr002-n12-linux, path: out/, retention-days: 30 }
+
+  dll13-asan:
+    name: DLL-13 D1-D3 (Linux gcc ASan+UBSan, as phase03-cr002-linux)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: { path: cand, ref: "${{ env.CAND_SHA }}", fetch-depth: 1 }
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: { path: base, ref: "${{ env.BASE_SHA }}", fetch-depth: 1 }
+      - name: Build qa_dll baseline and candidate with the sanitizer flags of phase03-cr002-linux
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends ninja-build >/dev/null
+          mkdir -p out
+          F="-fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer"
+          for t in base cand; do
+            cmake -S $t -B a-$t -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBB_WERROR=ON -DBB_FETCH_DEPS=ON -DBB_ASSERTS=ON -DBB_FAULT_INJECTION=ON \
+              -DBB_DEPS_DIR="$PWD/deps-$t" -DCMAKE_C_FLAGS="$F" -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=address,undefined" \
+              -DCMAKE_SHARED_LINKER_FLAGS="-fsanitize=address,undefined" > out/configure-$t.log 2>&1
+            cmake --build a-$t -j4 --target qa_dll > out/build-$t.log 2>&1
+            echo "$t=$(git -C $t rev-parse HEAD) $(sha256sum a-$t/tests/acceptance/qa_dll | cut -d' ' -f1)" | tee -a out/binaries.txt
+          done
+      - name: D1 / D2 / D3, each once
+        env:
+          UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
+        run: |
+          O=detect_leaks=1:abort_on_error=1:strict_string_checks=1
+          for d in "D1 base $O" "D2 cand $O" "D3 cand $O:quarantine_size_mb=0"; do set -- $d
+            ( cd a-$2/tests/acceptance && ASAN_OPTIONS=$3 timeout 300 ./qa_dll ) > out/$1.log 2>&1; echo "$1 tree=$2 ASAN_OPTIONS=$3 exit=$?" | tee -a out/summary.txt
+            grep -E "DLL-13|retention:|\[FAIL\]|ERROR: AddressSanitizer|LeakSanitizer" out/$1.log | tee -a out/summary.txt || true
+          done
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with: { name: qa-cr002-dll13-asan, path: out/, retention-days: 30 }

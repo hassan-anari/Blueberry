@@ -1,0 +1,27 @@
+[1/27] Building C object CMakeFiles/bb_subtitle_compositor.dir/src/compositor/bbsc_scene.c.obj
+[2/27] Building C object CMakeFiles/bb_subtitle_compositor.dir/src/compositor/bbsc_text.c.obj
+[3/27] Building C object CMakeFiles/bb_subtitle_compositor.dir/src/compositor/bbsc_png.c.obj
+[4/27] Building C object CMakeFiles/bb_subtitle_compositor.dir/src/compositor/bbsc_template.c.obj
+[5/27] Building C object CMakeFiles/bbs_cjson.dir/_deps/cjson/cJSON-1.7.18/cJSON.c.obj
+[6/27] Linking C static library libbbs_cjson.a
+[7/27] Building C object CMakeFiles/bb_subtitle_compositor.dir/src/bbs_sha256.c.obj
+[8/27] Building C object CMakeFiles/bb_subtitle_compositor.dir/src/compositor/bbsc_render.c.obj
+[9/27] Building C object CMakeFiles/bb_subtitle_compositor.dir/src/compositor/bbsc_util.c.obj
+[10/27] Linking C static library libbb_subtitle_compositor.a
+[11/27] Building C object CMakeFiles/bb_subtitle.dir/src/bbs_json.c.obj
+[12/27] Building C object CMakeFiles/bb_subtitle.dir/src/bbs_text.c.obj
+[13/27] Building C object CMakeFiles/bb_subtitle.dir/src/bbs_compose.c.obj
+[14/27] Building C object CMakeFiles/bb_subtitle.dir/src/bbs_module.c.obj
+[15/27] Building C object CMakeFiles/bb_subtitle.dir/src/bbs_model.c.obj
+[16/27] Building C object CMakeFiles/bb_subtitle.dir/src/bbs_preview.c.obj
+[17/27] Building C object CMakeFiles/bb_subtitle.dir/src/bbs_resources.c.obj
+[18/27] Building C object CMakeFiles/bbsub_harness.dir/harness/bbsub_main.c.obj
+[19/27] Building C object CMakeFiles/bb_subtitle.dir/src/bbs_fs.c.obj
+[20/27] Building C object CMakeFiles/bb_subtitle.dir/src/bbs_interchange.c.obj
+[21/27] Building C object CMakeFiles/bbsub_harness.dir/harness/bbsub_host.c.obj
+[22/27] Building C object CMakeFiles/bbsub_harness.dir/src/bbs_text.c.obj
+[23/27] Building C object CMakeFiles/bbsub_harness.dir/src/bbs_json.c.obj
+[24/27] Linking C shared library bb_subtitle.dll
+[25/27] Building C object CMakeFiles/bbsub_harness.dir/harness/bbsub_timing.c.obj
+[26/27] Building C object CMakeFiles/bbsub_harness.dir/harness/bbsub_tests.c.obj
+[27/27] Linking C executable bbsub_harness.exe

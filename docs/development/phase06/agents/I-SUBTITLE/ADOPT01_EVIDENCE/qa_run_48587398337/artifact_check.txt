@@ -1,0 +1,32 @@
+PASS A00 independent Ed25519 verifier passes RFC 8032 vectors
+PASS A01 artifact zip SHA-256 equals TEST_EVIDENCE (artifact 16424446582) :: d92e35132517f2d31dd26b2baf16fdc92912eb5e7550705433d9ea99815622f2 (22808662 B)
+PASS A03 dist/bbsub_harness.exe :: 4d77fb4b73ca2d8f06e717cf99bafcb34ab8420c5d19df022c1c9821faf2166f
+PASS A03 dist/packages/bb.subtitle-1.1.0.manifest.json :: d30b47065721ad31a2bf21c74aa9eb5aea2961966918a2f2ecd566229440317b
+PASS A03 dist/packages/bb.subtitle-1.1.0.manifest.json.sig :: 709c0cc8543c6eb05c4fd7c57726af3f0b4b79101c58e97cbd015e2fe16c2f00
+PASS A03 dist/packages/bb.subtitle-1.1.0.zip :: ac5dd6362a06e67d1817166875076365976fe56e05cfaaf6e01e03bb2fe710c9
+PASS A03 dist/packages/bb.tpl.core-1.0.0.manifest.json :: e3a06a25001244317918fef3344483004ac248ba2c92d48fdd878f2cf204fcc3
+PASS A03 dist/packages/bb.tpl.core-1.0.0.manifest.json.sig :: 4ce404d2a90ba6fd82495b00d3b532964308670243113497c403c011f04a4a94
+PASS A03 dist/packages/bb.tpl.core-1.0.0.zip :: e34e7d08c07fb177e8ade83a1ed1ca55b8c1879d64eb1016a4407e39c3995fc4
+PASS A03 dist/packages/font.base-1.0.0.manifest.json :: 0993ecd5567fa1cab7ec78bba1690c9bad04d50473466776f3652acd547c9ff3
+PASS A03 dist/packages/font.base-1.0.0.manifest.json.sig :: d5e4db92eb58676e02d0f97cb1544cd79acfdada59411b0d7b384b7ebf9a747a
+PASS A03 dist/packages/font.base-1.0.0.zip :: 6a8db242ca1a9163263ace6a044e36a44bef5c949b41e825391012696b2faa61
+PASS A04 artifact's own evidence/artifact_sha256.txt lists the same DLL and package hashes
+PASS A05 author run step outcomes all success :: selftest=success bench=success pkg_import=success dll_closure=success clean_extraction=success immutable_versions=success product_host=success semantic=success negative_control=success
+PASS A06 artifact built from the exact executable source :: ['source_sha=5a83c716fcfbb142a3f01d8df75b3754bb35872c']
+PASS A07 signing key is the fixture test key (test-*) :: test-bb-subtitle-ci
+PASS A08 bb.subtitle manifest Ed25519 signature (independent verifier, domain-separated) :: test-bb-subtitle-ci
+PASS A09 bb.subtitle archive SHA-256/size match the signed manifest :: ac5dd6362a06e67d 1212844
+PASS A10 bb.subtitle archive member names safe :: []
+PASS A11 bb.subtitle every archive file matches the signed inventory :: 11 files, mismatches []
+PASS A08 font.base manifest Ed25519 signature (independent verifier, domain-separated) :: test-bb-subtitle-ci
+PASS A09 font.base archive SHA-256/size match the signed manifest :: 6a8db242ca1a9163 2313891
+PASS A10 font.base archive member names safe :: []
+PASS A11 font.base every archive file matches the signed inventory :: 12 files, mismatches []
+PASS A08 bb.tpl.core manifest Ed25519 signature (independent verifier, domain-separated) :: test-bb-subtitle-ci
+PASS A09 bb.tpl.core archive SHA-256/size match the signed manifest :: e34e7d08c07fb177 19449
+PASS A10 bb.tpl.core archive member names safe :: []
+PASS A11 bb.tpl.core every archive file matches the signed inventory :: 13 files, mismatches []
+PASS A12 bb_subtitle.dll in the package is the reviewed DLL :: 05a79857dc848f5dd7af2358e50ebe8d98da14d1cec2ede52e772692ebc3afc3 2918816 B
+PASS A13 DLL embeds the executable source SHA (BBS_SOURCE_SHA) :: 5a83c716fcfbb142a3f01d8df75b3754bb35872c
+PASS A14 bb.tpl.core carries 13 template.json files :: 13
+RESULT fail=0

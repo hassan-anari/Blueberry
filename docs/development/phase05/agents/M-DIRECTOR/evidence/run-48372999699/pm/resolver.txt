@@ -1,0 +1,8 @@
+bbf_pkg_native_entry(bb.director.gpu.r3d) = D:/a/_temp/pm root/main pm/packages\store\bb.director.gpu.r3d\0.5.2\payload\bb3d_gpu_r3d.dll
+GL_DLL D:\a\_temp\pm root\main pm\packages\store\bb.director.gpu.r3d\0.5.2\payload\OPENGL32.dll
+RENDERER Mesa | llvmpipe (LLVM 23.1.5, 256 bits) | GL 4.6
+CASE gpu.renderer_identity                            PASS expected 'llvmpipe' in 'Mesa | llvmpipe (LLVM 23.1.5, 256 bits) | GL 4.6'; opengl32 mapped from D:\a\_temp\pm root\main pm\packages\store\bb.director.gpu.r3d\0.5.2\payload\OPENGL32.dll
+CASE gpu.switch_cpu_gpu_cpu_repeated                  PASS 3/3 cycles; renderer Mesa | llvmpipe (LLVM 23.1.5, 256 bits) | GL 4.6
+SUMMARY dir_gpu_harness pass=12 fail=0
+CASE gpu.refused_falls_back_to_cpu                    PASS GPU precheck refused: OpenGL 1.1 < 3.3 (GDI Generic) (118.5 ms)
+SUMMARY dir_gpu_harness pass=5 fail=0

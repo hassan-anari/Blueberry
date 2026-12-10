@@ -1,0 +1,158 @@
+{
+  "schema": "blueberry.template/1",
+  "id": "bb.phrase-stacking",
+  "version": "1.0.0",
+  "name": {
+    "fa": "چیدمان پله‌ای",
+    "en": "Dynamic Phrase Stacking"
+  },
+  "category": "stacking",
+  "description": {
+    "fa": "سطرها یک در میان از راست و چپ چیده می‌شوند و واژه‌های مهم سطر خودشان را می‌گیرند.",
+    "en": "Lines stack alternately from right and left; important words get a line of their own."
+  },
+  "languages": [
+    "fa",
+    "en"
+  ],
+  "directions": [
+    "rtl",
+    "ltr"
+  ],
+  "renderer": {
+    "min": "0.1.0",
+    "max": "0.999.0"
+  },
+  "requires": [
+    "text.shaping.arabic",
+    "text.bidi",
+    "text.digits",
+    "text.font_fallback",
+    "layout.safe_area",
+    "style.fill",
+    "layout.stack",
+    "layout.mixed_size",
+    "style.stroke",
+    "anim.slide",
+    "anim.fade",
+    "semantic.highlight"
+  ],
+  "provenance": {
+    "author": "Blueberry Phase 01R-D implementation agent (hand-written JSON)",
+    "method": "manual",
+    "license": "CC0-1.0 (template JSON); fonts OFL-1.1",
+    "created": "2026-12-06",
+    "inspired_by": "stacked kinetic lyric layouts"
+  },
+  "fonts": [
+    {
+      "file": "Vazirmatn-Black.ttf",
+      "family": "Vazirmatn",
+      "license": "OFL-1.1",
+      "source": "package"
+    }
+  ],
+  "typography": {
+    "size": 0.05,
+    "line_height": 1.05,
+    "word_gap": 0.22,
+    "digits": "persian"
+  },
+  "layout": {
+    "mode": "stack",
+    "align": "alternate",
+    "x": 0.5,
+    "y": 0.55,
+    "max_width": 0.78,
+    "max_lines": 5,
+    "max_chars": 12,
+    "highlight_size": 1.6
+  },
+  "style": {
+    "fill": "#FFFFFF",
+    "stroke": "#000000",
+    "stroke_width": 0.06
+  },
+  "states": {
+    "highlight": {
+      "fill": "#00F5D4"
+    },
+    "upcoming": {
+      "opacity": 0.0
+    }
+  },
+  "semantic": {
+    "highlight_threshold": 0.72,
+    "max_highlight_ratio": 0.25
+  },
+  "animation": [
+    {
+      "target": "word",
+      "trigger": "in",
+      "primitive": "slide",
+      "direction": "end",
+      "amplitude": 0.6,
+      "duration_ms": 220,
+      "easing": "out_cubic"
+    },
+    {
+      "target": "word",
+      "trigger": "in",
+      "primitive": "fade",
+      "duration_ms": 150
+    }
+  ],
+  "params": [
+    {
+      "id": "accent",
+      "type": "color",
+      "default": "#00F5D4",
+      "label": {
+        "fa": "رنگ تأکید",
+        "en": "Accent colour"
+      },
+      "bind": [
+        {
+          "path": "states.highlight.fill"
+        }
+      ]
+    },
+    {
+      "id": "size",
+      "type": "number",
+      "default": 1,
+      "label": {
+        "fa": "اندازه",
+        "en": "Size"
+      },
+      "bind": [
+        {
+          "path": "typography.size",
+          "op": "mul"
+        }
+      ],
+      "min": 0.6,
+      "max": 1.6
+    },
+    {
+      "id": "y",
+      "type": "number",
+      "default": 0.55,
+      "label": {
+        "fa": "جای عمودی",
+        "en": "Vertical position"
+      },
+      "bind": [
+        {
+          "path": "layout.y"
+        }
+      ],
+      "min": 0.12,
+      "max": 0.88
+    }
+  ],
+  "previews": {
+    "image": "preview.png",
+    "video": "preview.mp4"
+  }
+}

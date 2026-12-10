@@ -1,0 +1,9 @@
+CASE gpu.session_open                                 PASS 
+CASE gpu.cpu_before                                   PASS 
+CASE gpu.open                                         PASS 
+CASE gpu.stall_bounded_by_timeout                     PASS after 2 frames, 1543 ms total (timeout 1500 ms)
+CASE gpu.cpu_fallback_after_stall                     PASS 0.0 ms
+CASE gpu.close_after_stall_immediate                  PASS 
+CASE gpu.no_reuse_after_stall                         PASS GPU backend hung earlier in this process; CPU renderer until restart
+CASE gpu.abandoned_thread_cleans_up                   PASS 0 ms
+SUMMARY dir_gpu_harness pass=8 fail=0

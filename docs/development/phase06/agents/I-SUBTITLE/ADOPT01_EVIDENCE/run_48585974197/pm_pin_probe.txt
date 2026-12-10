@@ -1,0 +1,15 @@
+PINPROBE karaoke=0 sha=5bf90aa2ba6371d7a1e9a8724d8bc10e3cc9d96870fc3c1b427886feddeb7624 msg= | builtin=0 sha=fa50c5118279fd586ad32dbad50e579bcc47c7b4c938f5b8d7073ed0a09cbbab
+platform=windows-x64 core_api=1 trust=test-fixture key=test-bb-subtitle-ci
+PASS R00  session trust re-added (not persisted by the manager)
+PASS R01  bbf_pkg_remove bb.tpl.core@1.0.0
+PASS R02  bb.tpl.core has no active version after removal
+RESULT pass=3 fail=0
+PINPROBE karaoke=-3 sha=- msg=template bb.karaoke@1.0.0 pinned by style_ref is not installed | builtin=0 sha=fa50c5118279fd586ad32dbad50e579bcc47c7b4c938f5b8d7073ed0a09cbbab
+platform=windows-x64 core_api=1 trust=test-fixture key=test-bb-subtitle-ci
+PASS R00  session trust re-added (not persisted by the manager)
+PASS R03  re-import bb.tpl.core@1.0.0 (signature, archive, inventory)
+PASS R04  bbf_pkg_verify bb.tpl.core after re-import
+PASS R05  bb.tpl.core@1.0.0 active again
+RESULT pass=4 fail=0
+PINPROBE karaoke=0 sha=5bf90aa2ba6371d7a1e9a8724d8bc10e3cc9d96870fc3c1b427886feddeb7624 msg= | builtin=0 sha=fa50c5118279fd586ad32dbad50e579bcc47c7b4c938f5b8d7073ed0a09cbbab
+PM_PIN_PROBE installed=0 removed=-3 (BBF_E_NOT_FOUND=-3) reinstalled=0 same_frame=True builtin_unaffected=True -> PASS

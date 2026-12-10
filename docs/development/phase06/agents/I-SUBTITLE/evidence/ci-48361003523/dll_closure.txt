@@ -1,0 +1,5 @@
+== closure
+  bb_subtitle.dll: package=[] system=['KERNEL32.dll'] ucrt_apisets=11
+  bbsub_harness.exe: package=[] system=['KERNEL32.dll'] ucrt_apisets=11
+  start-up package DLLs of bbsub_harness.exe: [] (0 bytes)
+RESULT PASS

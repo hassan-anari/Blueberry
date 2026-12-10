@@ -1,0 +1,2 @@
+mesa_opengl32_sha256=82899c9768c70fa060be588eb1fa831abbb83c6bed4071a4c7df86abb89bb12a
+gl_dll=D:\a\_temp\pm root\main pm\packages\store\bb.director.gpu.r3d\0.5.2\payload\OPENGL32.dll gl_dll_sha256=82899c9768c70fa060be588eb1fa831abbb83c6bed4071a4c7df86abb89bb12a gl_dll_matches_mesa=1

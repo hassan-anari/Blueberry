@@ -1,0 +1,30 @@
+PASS V001  every render_preview PNG has exactly the requested width x height — 7 files incl. 16x16, 8192x16, 16x8192, 1080x1920
+  g_center: green 2186 px centroid (319.5,181.3) bbox 40x56; projected centre (320.0,181.8)
+  g_right: green 2327 px centroid (395.4,181.3) bbox 44x56; projected centre (395.2,181.8)
+  g_left: green 2329 px centroid (243.7,181.3) bbox 44x56; projected centre (244.8,181.8)
+  g_far: green 986 px centroid (319.5,152.5) bbox 26x38; projected centre (320.0,153.3)
+  g_up: green 2278 px centroid (319.5,125.0) bbox 42x57; projected centre (320.0,125.0)
+  g_fov30: green 6547 px centroid (319.5,182.9) bbox 68x97; projected centre (320.0,183.2)
+  g_vertical: green 6824 px centroid (179.5,322.8) bbox 70x99; projected centre (180.0,323.3)
+  g_long0: green 5282 px centroid (319.5,193.5) bbox 190x28; projected centre (320.0,194.6)
+  g_long90: green 992 px centroid (319.5,204.7) bbox 16x76; projected centre (320.0,194.6)
+  g_side: green 1405 px centroid (319.5,182.1) bbox 24x59; projected centre (320.0,181.8)
+PASS V010  image centroid of the green box matches an independent pinhole projection: box at the origin — centroid (319.5, 181.3) vs projected (320.0, 181.8); tolerance 4 % W / 6 % H
+PASS V011  image centroid of the green box matches an independent pinhole projection: box at x = +0.8 m — centroid (395.4, 181.3) vs projected (395.2, 181.8); tolerance 4 % W / 6 % H
+PASS V012  image centroid of the green box matches an independent pinhole projection: box at x = -0.8 m — centroid (243.7, 181.3) vs projected (244.8, 181.8); tolerance 4 % W / 6 % H
+PASS V013  image centroid of the green box matches an independent pinhole projection: box at y = +2 m (further along +Y forward) — centroid (319.5, 152.5) vs projected (320.0, 153.3); tolerance 4 % W / 6 % H
+PASS V014  image centroid of the green box matches an independent pinhole projection: box raised to z = +0.6 m — centroid (319.5, 125.0) vs projected (320.0, 125.0); tolerance 4 % W / 6 % H
+PASS V015  image centroid of the green box matches an independent pinhole projection: vertical FOV 30 deg — centroid (319.5, 182.9) vs projected (320.0, 183.2); tolerance 4 % W / 6 % H
+PASS V016  image centroid of the green box matches an independent pinhole projection: 360 x 640 vertical frame — centroid (179.5, 322.8) vs projected (180.0, 323.3); tolerance 4 % W / 6 % H
+PASS V017  image centroid of the green box matches an independent pinhole projection: camera on +X looking -X — centroid (319.5, 182.1) vs projected (320.0, 181.8); tolerance 4 % W / 6 % H
+PASS V020  handedness: +X appears to the right, -X to the left, symmetric (camera looking +Y, Z up) — x: left 243.7 centre 319.5 right 395.4
+PASS V021  Z up: raising the box moves it up in the image — y 181.3 -> 125.0
+PASS V022  +Y forward: a box further along +Y is smaller and higher (camera above) — area 2186 -> 986 px, y 181.3 -> 152.5
+PASS V023  fov_deg is the vertical FOV: area ratio FOV 30 / FOV 50 = (tan 25 / tan 15)^2 — measured 2.99, expected 3.03 (±25 %)
+PASS V024  vertical FOV fixed across aspect ratios: box height scales with frame height (640/360) — box height 56 px (640x360) -> 99 px (360x640), ratio 1.77 vs 1.78 (±12 %)
+PASS V025  rot about Z (yaw): a box elongated along X turned 90 deg is narrow in the image — bbox width 190 px (0 deg) vs 16 px (90 deg)
+PASS V030  missing asset drawn as a marked (magenta) placeholder at its place — magenta px: 1620 with the unknown asset, 0 without
+PASS V031  pinned pack assets render; unpinned / wrong-hash / other-version pins never substitute (placeholders) — magenta px: pinned 0, no pin 748, wrong hash 748, other version 748
+PASS V032  repeated render (fresh instance) is byte-identical on disk — 98587 bytes
+qa_images: 18 PASS, 0 FAIL
+images_exit=0

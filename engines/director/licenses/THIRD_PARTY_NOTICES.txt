@@ -1,0 +1,31 @@
+Blueberry Director engine (bb.director) — third-party notices
+==============================================================
+
+Compiled into bb_director.dll (header-only sources, pinned and SHA-256 verified at build time; see
+engines/director/cmake/DirectorDeps.cmake):
+
+cgltf — https://github.com/jkuhlmann/cgltf @ 85cd62382dfea638278962690cf515023f33ed00
+MIT License. Copyright (c) 2018-2021 Johannes Kuhlmann.
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the Software without restriction, including without limitation the
+rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit
+persons to whom the Software is furnished to do so, subject to the following conditions:
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the
+Software.
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE
+WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
+COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR
+OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+stb_image.h, stb_image_write.h — https://github.com/nothings/stb @ 6b5799bae8a1fe3792691ef4b72ae26434c3e799
+Dual licensed: MIT License, Copyright (c) 2017 Sean Barrett (text as above), OR public domain (The Unlicense).
+Blueberry uses them under the MIT alternative.
+
+Static runtime: libgcc / winpthreads (MinGW-w64 UCRT64 toolchain, tools/ci/msys2-ucrt64.lock) — GCC Runtime Library
+Exception (libgcc) and MIT/ZPL-style licence (winpthreads); no separate runtime DLL is shipped.
+
+Optional packages (separate install boundaries, each carries its own notices):
+- bb.director.gpu.r3d: R3D v0.11.0 (zlib licence, Copyright (c) Le Juez Victor) and raylib
+  c1ab645ca298a2801097931d1079b10ff7eb9df8 (zlib licence, Copyright (c) Ramon Santamaria); LICENSE files included.
+- bb.materials.core 1.0.0, bb.assets.interior 1.0.0: CC0-1.0 assets; per-file source/author provenance in each pack's
+  PROVENANCE.json / ASSETS.json.

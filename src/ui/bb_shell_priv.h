@@ -217,6 +217,34 @@ unsigned bb_ws_switch_count(bb_shell *sh);
 int bb_ws_confirm_open(bb_shell *sh);
 int bb_ws_busy(bb_shell *sh);               /* UI work in flight (package operations, active jobs) */
 int bb_ws_dirty(bb_shell *sh);              /* drafts in the workspace / account forms */
+/* PH03-W01 Content Workspace (bb_shell_content.c): PLAN-01 board, PLAN-04 detail on the canonical content model */
+void bb_view_board(bb_shell *sh);           /* PLAN-01 work/board */
+void bb_view_content(bb_shell *sh);         /* PLAN-04 work/content/:id */
+/* open PLAN-04 on an exact content id; rev > 0 = the revision the opener displayed (a mismatch is reported) */
+void bb_content_request(bb_shell *sh, const char *id, long long rev);
+/* tests */
+unsigned bb_content_creates(void);
+unsigned bb_content_saves(void);
+unsigned bb_content_refusals(void);
+int bb_content_editing(void);
+void bb_content_reset_view(void);
+void bb_content_draft_set(int field, const char *text);
+int bb_content_save_now(bb_shell *sh);
+void bb_content_edit_now(void);
+int bb_content_quick_add(bb_shell *sh, const char *title);
+int bb_content_visible_rows(void);
+void bb_content_board_filters(int stage_sel, int fmt_sel, int archived, const char *text);
+int bb_content_bad_field(void);                 /* field the last brief validation refused (-1 none) */
+void bb_content_board_pages(int col, int pages);   /* tests: pages of cards a column shows (as "Show more" sets) */
+const char *bb_content_save_message(void);      /* the brief panel's last save message as shown */
+const char *bb_content_board_message(void);     /* the board's last create message as shown */
+/* D-1 / D-5: page header of PLAN-01 (subtitle: counts + sync) and PLAN-04 (breadcrumb title); 1 = title/sub set */
+int bb_content_header(bb_shell *sh, int screen, char *title, size_t tcap, char *sub, size_t scap);
+void bb_content_header_actions(bb_shell *sh, int screen);   /* PLAN-01: Stage settings (unavailable), New content */
+/* Windows engineering evidence (tests only): replace the BB_UI_SELFTEST route list for this process. route is a screen
+ * id ("PLAN-01") or a route path ("work/content/<uuid>"); label (may be NULL) names the screenshot. NULL restores. */
+typedef struct bb_selftest_shot { const char *route; int light, fa, w, h, collapsed, jobs, uia; const char *label; } bb_selftest_shot;
+void bb_shell_selftest_shots(const bb_selftest_shot *shots, int n);
 /* F-22 local-path guidance; returns 1 when "Try again" was pressed (the caller classifies again) */
 int bb_path_guidance(bb_shell *sh, int verdict);
 #endif

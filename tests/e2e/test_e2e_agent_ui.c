@@ -55,6 +55,9 @@
 #define pclose _pclose
 #endif
 
+/* a run waits for the worker: the Windows arrangement's Celery broker (SQLAlchemy/PostgreSQL transport, solo pool)
+ * polls about once a minute (run 48576242317: tasks received 49 to 66 s apart), so every run-bound wait allows 4 min */
+#define RUN_MS 240000
 static const char *g_harness;
 static int g_steps, g_shots;
 static bbf_app *g_app;
@@ -473,13 +476,13 @@ int main(void) {
     STEP("C2 streaming: a multi-chunk MockProvider reply, captured mid-stream and complete");
     CHECK(send_ui("Plan three short posts for a coffee brand.\n#mock:chars=900\n#mock:chunk=6\n#mock:slow_ms=60"));
     {
-        int64_t end = bbf_unix_ms() + 30000;
+        int64_t end = bbf_unix_ms() + RUN_MS;
         while (bbf_unix_ms() < end && !(last_text_len() > 60 && !settled())) { frames(1); bbf_sleep_ms(15); }
         CHECK(last_text_len() > 0 && !settled());   /* text arrived while the run is still live */
         CHECK(node("Stop", 0) >= 0);
         snap("C2_streaming-mid-stream_en-dark_1600x1000");
     }
-    CHECK(wait_settled(120000));
+    CHECK(wait_settled(RUN_MS));
     CHECK(bb_agent_run(M())->state == BB_AGRUN_COMPLETED);
     CHECK(bb_agent_selected_id(M())[0] != 0);
     snprintf(conv, sizeof conv, "%s", bb_agent_selected_id(M()));
@@ -492,7 +495,7 @@ int main(void) {
         int rg = node_last("Regenerate"), shown = -1;
         CHECK(rg >= 0);
         click_node(rg);
-        CHECK(wait_settled(120000));
+        CHECK(wait_settled(RUN_MS));
         frames(10);
         CHECK(bb_agent_versions(M(), bb_agent_msg_count(M()) - 1, &shown) >= 2 || node("Previous version", 0) >= 0);
         CHECK(has_text("versions known on this device"));
@@ -505,7 +508,7 @@ int main(void) {
     CHECK(bb_agent_new_chat(M()) == BBF_OK);
     frames(6);
     CHECK(send_ui("A separate question in a new conversation.\n#mock:chars=120"));
-    CHECK(wait_settled(60000));
+    CHECK(wait_settled(RUN_MS));
     CHECK(node("Previous version", 0) < 0 && node("Next version", 0) < 0 && !has_text("versions known on this device"));
     snap("C5_new-conversation-no-versions_en-dark_1600x1000");
 
@@ -514,7 +517,7 @@ int main(void) {
     CHECK(bb_agent_new_chat(M()) == BBF_OK);
     frames(4);
     CHECK(send_ui("Draft a caption.\n#mock:chars=300\n#mock:error_after=60:unavailable"));
-    CHECK(wait_settled(60000));
+    CHECK(wait_settled(RUN_MS));
     CHECK(bb_agent_run(M())->state == BB_AGRUN_FAILED);
     CHECK(last_text_len() > 0);   /* what arrived is kept */
     CHECK(node(bb_t(g_sh, "common.retry"), 0) >= 0);
@@ -525,11 +528,11 @@ int main(void) {
         snprintf(run0, sizeof run0, "%s", r0 && r0->id[0] ? r0->id : "");
         CHECK(click_node(node(bb_t(g_sh, "common.retry"), 0)));
         {   /* the retry answers with a NEW run (attempt_of the failed one); wait for the model to attach it */
-            int64_t end = bbf_unix_ms() + 30000;
+            int64_t end = bbf_unix_ms() + RUN_MS;
             while (bbf_unix_ms() < end && !strcmp(run0, bb_agent_run(M())->id)) { frames(1); bbf_sleep_ms(15); }
             printf("  retry attached: attempt_of=%s\n", bb_agent_run(M())->attempt_of);
         }
-        CHECK(wait_settled(60000));
+        CHECK(wait_settled(RUN_MS));
         printf("  retry: run %s -> %s state=%d\n", run0, bb_agent_run(M())->id, (int)bb_agent_run(M())->state);
         CHECK(strcmp(run0, bb_agent_run(M())->id) != 0);                 /* a new attempt (new run) */
         CHECK(bb_agent_run(M())->state == BB_AGRUN_FAILED);              /* the directive fails it again: shown as failed */
@@ -541,14 +544,18 @@ int main(void) {
     CHECK(bb_agent_new_chat(M()) == BBF_OK);
     frames(4);
     CHECK(send_ui("Wait for me.\n#mock:hang"));
-    wait_ms(2500);
+    {
+        int64_t end = bbf_unix_ms() + RUN_MS;
+        while (bbf_unix_ms() < end && bb_agent_run(M())->state != BB_AGRUN_RUNNING) { frames(1); bbf_sleep_ms(15); }
+        wait_ms(1500);
+    }
     CHECK(!settled());
     {
         int st = node("Stop", 0);
         CHECK(st >= 0);
         click_node(st);
     }
-    CHECK(wait_settled(60000));
+    CHECK(wait_settled(RUN_MS));
     CHECK(bb_agent_run(M())->state == BB_AGRUN_CANCELLED);
     snap("C4_stopped-cancelled_en-dark_1600x1000");
 
@@ -557,10 +564,10 @@ int main(void) {
     CHECK(bb_agent_select(M(), conv) == BBF_OK);
     wait_ms(1500);
     CHECK(send_ui("Take me to the overview.\n#mock:tool=ui.navigate {\"route_id\": \"HOME-01\", \"params\": {}}"));
-    CHECK(new_action(seen, nseen, la_home, 90000));
+    CHECK(new_action(seen, nseen, la_home, RUN_MS));
     snprintf(seen[nseen++], 37, "%s", la_home);
     CHECK(card_until(la_home, BB_BRC_AWAITING, 0, 30000, &cd));
-    wait_settled(60000);
+    wait_settled(RUN_MS);
     CHECK(!strcmp(route_now(), "AGENT-01"));
     CHECK(wait_node("Open", 10000) >= 0 && wait_node("Don't open", 2000) >= 0);
     CHECK(wait_text("Waiting for your confirmation", 5000));
@@ -579,10 +586,10 @@ int main(void) {
     /* ================= C7 declined */
     STEP("C7 Don't open (UI): cancelled and reported, no navigation");
     CHECK(send_ui("Open the settings.\n#mock:tool=ui.navigate {\"route_id\": \"SET-01\", \"params\": {}}"));
-    CHECK(new_action(seen, nseen, la_decl, 90000));
+    CHECK(new_action(seen, nseen, la_decl, RUN_MS));
     snprintf(seen[nseen++], 37, "%s", la_decl);
     CHECK(card_until(la_decl, BB_BRC_AWAITING, 0, 30000, &cd));
-    wait_settled(60000);
+    wait_settled(RUN_MS);
     CHECK(click_node(wait_node("Don't open", 10000)));
     CHECK(card_until(la_decl, BB_BRC_CANCELLED, 1, 30000, &cd));
     CHECK(!strcmp(route_now(), "AGENT-01"));
@@ -592,10 +599,10 @@ int main(void) {
     /* ================= C8 refusal */
     STEP("C8 ui.navigate PLAN-04 (not in this build): unavailable, Open never offered, reported");
     CHECK(send_ui("Open the publishing calendar.\n#mock:tool=ui.navigate {\"route_id\": \"PLAN-04\", \"params\": {}}"));
-    CHECK(new_action(seen, nseen, la_plan, 90000));
+    CHECK(new_action(seen, nseen, la_plan, RUN_MS));
     snprintf(seen[nseen++], 37, "%s", la_plan);
     CHECK(card_until(la_plan, BB_BRC_UNAVAILABLE, 1, 30000, &cd) && !strcmp(cd.reason, "route_not_available"));
-    wait_settled(60000);
+    wait_settled(RUN_MS);
     CHECK(server_state_is(la_plan, "refused"));
     CHECK(!strcmp(route_now(), "AGENT-01"));
     snap_both("C8_local-action-refused-unavailable");
@@ -603,10 +610,10 @@ int main(void) {
     /* ================= C9 interruption mid-dispatch, restart, recovery */
     STEP("C9 an awaiting action reaches DISPATCHING (ledger API), then shell + composition restart; recovery");
     CHECK(send_ui("Back to the overview, please.\n#mock:tool=ui.navigate {\"route_id\": \"HOME-01\", \"params\": {}}"));
-    CHECK(new_action(seen, nseen, la_int, 90000));
+    CHECK(new_action(seen, nseen, la_int, RUN_MS));
     snprintf(seen[nseen++], 37, "%s", la_int);
     CHECK(card_until(la_int, BB_BRC_AWAITING, 0, 30000, &cd));
-    wait_settled(60000);
+    wait_settled(RUN_MS);
     {
         bb_br_store ls;
         bb_br_record rec;

@@ -44,3 +44,6 @@ bb_storage_test(test_storage_m0006)       # PH03-C02: m0006 upgrade, scope, reba
 bb_storage_test(test_storage_m0007)       # PH03-INT02 R3: O-OD2 F-1 amendment (m0007 obsolete -> failed), upgrade, interruption, refusals
 bb_storage_test(test_storage_m0008)       # PH03-C03: QA02-F1 m0008 unknown exit guard (P-04/P-04b), controls, upgrade 5/6/7 -> 8, rollback, interruption, restore
 bb_storage_test(qa_int02_storage_boundary_copy)   # PH03-INT02: targeted copy of the PR #61 E-QA boundary checks (OD1/OD4)
+# PH03-W02-I01: Content Domain R-01/R-02 exact revision read, restore, undo, m0009 provenance (+ shared restore vectors)
+bb_storage_test(test_storage_revision)
+target_compile_definitions(test_storage_revision PRIVATE BB_STG_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/fixtures")

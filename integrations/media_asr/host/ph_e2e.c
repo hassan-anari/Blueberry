@@ -378,7 +378,7 @@ static int do_install(const opts *o, jb *b) {
     rc = add_keys(pm, o->pins, err, sizeof err);
     jf(b, ",\"trust_keys\":%d,\"imports\":[", rc == BBF_OK ? bbf_pkg_trust_count(pm) : -1);
     {
-        static const char *const ORDER[][2] = { { RT_ID, "8.1.4-bb.4" }, { PKG_MEDIA, "1.1.0" }, { PKG_ASR, "1.1.0" },
+        static const char *const ORDER[][2] = { { RT_ID, "8.1.4-bb.4" }, { PKG_MEDIA, "1.1.1" }, { PKG_ASR, "1.1.0" },
                                                 { "bb.asr.fa.shenava-rizeh-v1.5", "1.5.0" }, { "bb.asr.fa.tinyasr-en-fa", "2026.12.5" },
                                                 { "bb.asr.fa.shenava-rizeh-v1.6", "1.6.0" } };
         int first = 1;

@@ -139,11 +139,11 @@ jobs:
           done
           ls -la "$P/lib" | tee ev/ffmpeg_import_libs.txt
           sha256sum "$P"/bin/*.dll | tee ev/accepted_runtime_dlls_sha256.txt
-      - name: Build bb_media.dll 1.1.0 (C99, -Werror) against the accepted runtime
+      - name: Build bb_media.dll 1.1.1 (C99, -Werror, no PE timestamp: reproducible bytes) against the accepted runtime
         run: |
           set -eo pipefail
           cmake -S engines/media -B build-media -G Ninja -DCMAKE_BUILD_TYPE=Release -DBB_FFMPEG_DIR="$(cygpath -m "$PWD/ffprefix")" \
-            -DBBM_SOURCE_SHA=$BB_SHA > ev/configure-media.txt 2>&1
+            -DBBM_SOURCE_SHA=$BB_SHA -DCMAKE_SHARED_LINKER_FLAGS="-Wl,--no-insert-timestamp" > ev/configure-media.txt 2>&1
           cmake --build build-media -j4 2>&1 | tee ev/build-media.txt
           objdump -p build-media/bb_media.dll | grep -E "DLL Name" | sort | tee ev/module_1_1_0_imports.txt
           python -c "import zipfile;zipfile.ZipFile('art/media/packages/module.media/module.media-1.0.2.zip').extract('bb_media.dll','art/m102')"
@@ -152,7 +152,7 @@ jobs:
             || echo "import set differs from 1.0.2 (recorded; closure re-checked by reissue_media.py)" | tee -a ev/module_1_1_0_imports.txt
           objdump -p build-media/bb_media.dll | grep -iE "LoadLibrary|AddDllDirectory|SetDllDirectory|SetDefaultDllDirectories|LdrLoadDll" \
             && { echo "forbidden loader import (RUNTIME_TRUST §7)"; exit 1; } || echo "no loader imports" | tee ev/module_loader_imports.txt
-      - name: New immutable package identities (runtime.ffmpeg-min 8.1.4-bb.4, module.media 1.1.0; test trust)
+      - name: New immutable package identities (runtime.ffmpeg-min 8.1.4-bb.4, module.media 1.1.1; test trust)
         run: |
           set -eo pipefail
           python integrations/media_asr/packaging/reissue_media.py --pins integrations/media_asr/tests/pins.json --accepted art/media \

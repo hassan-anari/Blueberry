@@ -13,7 +13,7 @@
 #include <stdint.h>
 
 #define BBM_MODULE_ID "module.media"   /* = signed engine manifest module_id = package id (native 1.5.0 package manager, N-12) */
-#define BBM_VERSION "1.1.0"   /* 1.1.0: media@1 minor 1 (reader cancel), native contract 1.5.0 */
+#define BBM_VERSION "1.1.1"   /* 1.1.x: media@1 minor 1 (reader cancel), native contract 1.5.0; 1.1.1: cancelled open() -> BBF_CANCELLED (1.1.0 = checkpoint identity, kept) */
 
 /* Engine bounds (documented in docs/development/phase06/agents/G-MEDIA/MEDIA_ENGINE.md) */
 #define BBM_MAX_AUDIO_FRAMES      480000u   /* per read_audio call (= BBF_ASR_PCM_MAX_PULL_FRAMES) */

@@ -32,7 +32,7 @@ import make_packages as mp  # noqa: E402  (build_package / signing reused unmodi
 import ed25519_ref  # noqa: E402
 
 OLD_RT, NEW_RT = "8.1.4-bb.3", "8.1.4-bb.4"
-OLD_MOD, NEW_MOD = "1.0.2", "1.1.0"
+OLD_MOD, NEW_MOD = "1.0.2", "1.1.1"   # 1.1.0 = the Stage 1 checkpoint identity (run 48573437112), never reused
 DOMAIN = b"blueberry.package-manifest.v1"
 VCRT = ("vcruntime", "msvcp", "concrt", "vccorlib", "vcomp", "mfc")
 

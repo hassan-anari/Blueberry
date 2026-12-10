@@ -120,8 +120,8 @@ imp = {f"{x['id']}@{x['version']}": x for x in r.get("imports", [])}
 b = r.get("media_binding") or {}
 prov = (b.get("provides") or [{}])[0] if isinstance(b, dict) else {}
 rec("A00", "new immutable identities install through the 1.5.0 package manager; accepted pre-1.5 identities are refused",
-    imp.get("runtime.ffmpeg-min@8.1.4-bb.4", {}).get("rc") == "BBF_OK" and imp.get("module.media@1.1.0", {}).get("rc") == "BBF_OK"
-    and r.get("active", {}).get("module.media") == "1.1.0" and r.get("active", {}).get("runtime.ffmpeg-min") == "8.1.4-bb.4"
+    imp.get("runtime.ffmpeg-min@8.1.4-bb.4", {}).get("rc") == "BBF_OK" and imp.get("module.media@1.1.1", {}).get("rc") == "BBF_OK"
+    and r.get("active", {}).get("module.media") == "1.1.1" and r.get("active", {}).get("runtime.ffmpeg-min") == "8.1.4-bb.4"
     and r.get("accepted_runtime_8_1_4_bb_3", {}).get("rc") not in (None, "BBF_OK")
     and r.get("accepted_module_media_1_0_2", {}).get("rc") not in (None, "BBF_OK"),
     f"imports {[(k, v['rc']) for k, v in imp.items()]}; 8.1.4-bb.3 -> {r.get('accepted_runtime_8_1_4_bb_3', {}).get('rc')} "
@@ -139,7 +139,7 @@ rec("A02", "load path: nothing mapped before; host leases runtime.ffmpeg-min 8.1
     c.get("rc_require_media") == "BBF_OK" and ml.get("runtime_version") == "8.1.4-bb.4" and ml.get("runtime_all_mapped") == 1 and
     ml.get("runtime_from_store") == 1 and ml.get("media_module_mapped") == 1 and ml.get("media_module_from_store") == 1 and
     (ml.get("runtime_leases") or 0) >= 1 and c.get("media_table", {}).get("size") == 72 and c.get("media_table", {}).get("minor1") == 1
-    and c.get("media", {}).get("version") == "1.1.0",
+    and c.get("media", {}).get("version") == "1.1.1",
     f"before {r.get('before_load')}, mapping {json.dumps(ml)[:400]}, table {c.get('media_table')}, media {c.get('media')}")
 
 # ================================================================== M: PCM identity (PH06-GH01 fixtures and expectations)

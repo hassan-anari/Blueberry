@@ -4,7 +4,7 @@
     run_adoption_asr.py --host ph_e2e.exe --pins pins.json --dist MEDIA_DIST --dist ASR_DIST [--accepted-asr DIR]
                         --fx GH_FIXTURES --out DIR
 
-One package-manager root installed once by `ph_e2e install` (runtime.ffmpeg-min 8.1.4-bb.4, module.media 1.1.0,
+One package-manager root installed once by `ph_e2e install` (runtime.ffmpeg-min 8.1.4-bb.4, module.media 1.1.1,
 module.asr 1.1.0 and the three UNCHANGED model packages), every case in its own process. asr@1 is called only through
 bbf_host_engine_call (host request/result schema validation, signed-operation dispatch, quarantine), models are reached
 only through the host asset services (exact PackagePin when the request carries model_pin). Expected values: the
@@ -158,7 +158,7 @@ def write_wav_f32(path, f32bytes):
 # ================================================================== T00-T03 install, binding, list, pins
 r = run("t00_install", "install", dist=A.dist, **({"accepted_asr": A.accepted_asr} if A.accepted_asr else {}))
 imp = {f"{x['id']}@{x['version']}": x["rc"] for x in r.get("imports", [])}
-want = ["runtime.ffmpeg-min@8.1.4-bb.4", "module.media@1.1.0", "module.asr@1.1.0", f"{M15}@1.5.0", f"{MEF}@2026.12.5", f"{M16}@1.6.0"]
+want = ["runtime.ffmpeg-min@8.1.4-bb.4", "module.media@1.1.1", "module.asr@1.1.0", f"{M15}@1.5.0", f"{MEF}@2026.12.5", f"{M16}@1.6.0"]
 acc = r.get("accepted_module_asr_1_0_1", {})
 rec("T00", "module.asr 1.1.0 and the unchanged model packages install through the 1.5.0 package manager (optional packages, "
     "local import only); accepted pre-1.5 module.asr 1.0.1 refused",

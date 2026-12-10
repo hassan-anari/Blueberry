@@ -1,6 +1,12 @@
-# PH06-I-QA01 / PH06-I-QA02 — Independent Subtitle acceptance — HANDOFF
+# PH06-I-QA01 / PH06-I-QA02 / PH06-IJ-QA03 — Independent Subtitle acceptance — HANDOFF
 
-Status: **PH06-I-QA02 COMPLETE — FINAL-TARGETED-DELTA-VERDICT: CONDITIONAL GO (component engineering acceptance of
+Status: **PH06-IJ-QA03 COMPLETE — FINAL-SUBTITLE-RULES-ADOPTION-VERDICT: ACCEPTED (engineering integration of the
+Rules-only adoption, PR #51 candidate `5a83c71`, bb.subtitle 1.1.0); activation/signing/optional model NO-GO.** See
+ADOPTION_REVIEW.md (QA-owned run 48594681419: P02, P10, P12, Q7b, Q1c, SEM4 PASS on artifact 16424446582; L1 FAIL
+preserved; C3 hardening requirement; #82 link dependency recorded for PH06-J-MODEL02). The PH06-I-QA02 record follows
+unchanged.
+
+Previous status (PH06-I-QA02): **PH06-I-QA02 COMPLETE — FINAL-TARGETED-DELTA-VERDICT: CONDITIONAL GO (component engineering acceptance of
 `bb.subtitle` 1.0.2); product integration/activation NO-GO.** See DELTA_REVIEW.md. The PH06-I-QA01 record below
 (FINAL-QA-VERDICT: NOT ACCEPTED for the PH06-I01 binary) is unchanged. Draft PR #57 stays Draft; no merge.
 

@@ -1,0 +1,22 @@
+a16424446582.zip: OK
+art/dist/packages/bb.subtitle-1.1.0.zip: OK
+art/dist/bbsub_harness.exe: OK
+art/dist/packages/font.base-1.0.0.zip: OK
+art/dist/packages/bb.tpl.core-1.0.0.zip: OK
+pkgx/bb_subtitle.dll: OK
+fixtures verified (artifact 16423804433)
+total 3487
+drwxr-xr-x 1 runneradmin None       0 Dec 10 16:37 .
+drwxr-xr-x 1 runneradmin None       0 Dec 10 16:37 ..
+-rw-r--r-- 1 runneradmin None    2488 Dec 10 16:37 bb.subtitle-1.1.0.manifest.json
+-rw-r--r-- 1 runneradmin None     190 Dec 10 16:37 bb.subtitle-1.1.0.manifest.json.sig
+-rw-r--r-- 1 runneradmin None 1212844 Dec 10 16:37 bb.subtitle-1.1.0.zip
+-rw-r--r-- 1 runneradmin None    2948 Dec 10 16:37 bb.tpl.core-1.0.0.manifest.json
+-rw-r--r-- 1 runneradmin None     190 Dec 10 16:37 bb.tpl.core-1.0.0.manifest.json.sig
+-rw-r--r-- 1 runneradmin None   19449 Dec 10 16:37 bb.tpl.core-1.0.0.zip
+-rw-r--r-- 1 runneradmin None    2526 Dec 10 16:37 font.base-1.0.0.manifest.json
+-rw-r--r-- 1 runneradmin None     190 Dec 10 16:37 font.base-1.0.0.manifest.json.sig
+-rw-r--r-- 1 runneradmin None 2313891 Dec 10 16:37 font.base-1.0.0.zip
+f97ccc488d1c17c4dea9f31776143187f4cfa38e253a2270851ae553ef2a1b86 *build-pm/bbsub_product_host.exe
+e53be273513ca76574ff8fba755cff2b07a461bd0f9c8d033b7da510af3c5fd7 *build-pm/bbsub_pkg_import.exe
+/d/a/Blueberry/Blueberry/pmroot/clean/packages/store/bb.subtitle/1.1.0/payload/bb_subtitle.dll: OK

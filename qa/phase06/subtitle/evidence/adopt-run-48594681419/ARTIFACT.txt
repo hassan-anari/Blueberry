@@ -1,0 +1,1 @@
+artifact 16427347964 phase06-qa-subtitle-adopt-evidence-1 zip sha256 a9ab9272df1fb1e5e5ee4632f060ec0e418dfaeac59b10d078f0f9e6da72feb6 (17927 B)

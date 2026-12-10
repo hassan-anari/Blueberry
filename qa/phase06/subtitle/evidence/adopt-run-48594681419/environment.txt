@@ -1,0 +1,7 @@
+qa_source_sha=d7264310856914bf6e558dc83f000d242fb6e099
+candidate_sha=5a83c716fcfbb142a3f01d8df75b3754bb35872c
+runner=win25-vs2026 20261207.335.1
+run_id=48594681419 attempt=1
+cpu=AMD EPYC 7763 64-Core Processor                
+gcc.exe (Rev7, Built by MSYS2 project) 16.2.0
+cmake version 4.5.1

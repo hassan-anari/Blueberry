@@ -1,0 +1,169 @@
+A01  PASS     descriptor, negotiation, capability table :: rc=0 id=bb.subtitle version=1.1.0 provides=subtitle@1 table abi=1 size=32 (min 32) query(render@1)=0000000000000000 
+A02  PASS     entry refuses a foreign host ABI; create refuses bad host / second instance :: entry(2)=0000000000000000 bad-abi create=-7 second create=-11
+A03  PASS     describe(): engine manifest consistent with descriptor and BBF_SUBTITLE_OPS :: rc=0 operations=6 table_min_size=32
+A04  PASS     run(): argument / JSON / envelope errors map to statuses truthfully :: null=-1 malformed=-4 bad-utf8=-4 other-cap=-20 unknown-op=-20 unknown-key=-1 paths=-1 deadline0=-1
+A05  PASS     producer-owned memory: free_mem ignores foreign/double frees; active_work counts unreleased results; destroy refused :: active_work before=1 after-refused-destroy=1 after-free=0 open_handles=1 bytes=673
+C01  PASS     contract fixture op-subtitle-compose (valid request OK / invalid request refused) :: valid=0 (ok) invalid=-5 (transcript_sha256 mismatch: SHA-256(JCS(transcript)) = a5a5545c25d7453bddb09455f305da942718db177a452275506e0f69512e53b7) fixture-structure=equal (cue ids/times/lines/direction, word ids/text/times/origin)
+C02  PASS     contract fixture op-subtitle-render-preview (valid request OK / invalid request refused) :: valid=-3 (pinned-not-installed=BBF_E_NOT_FOUND, builtin=0) invalid=-1 (input.output: unknown key 'path') png=1080x1920
+C03  PASS     contract fixture op-subtitle-import-srt (valid request OK / invalid request refused) :: valid=0 (ok) invalid=-1 (input: 'source' has the wrong type)
+C04  PASS     contract fixture op-subtitle-export-srt (valid request OK / invalid request refused) :: valid=0 (ok) invalid=-1 (input: missing required key 'output')
+C05  PASS     contract fixture op-subtitle-export-ass (valid request OK / invalid request refused) :: valid=0 (ok) invalid=-1 (input: missing required key 'output')
+C06  PASS     contract fixture op-subtitle-export-vtt (valid request OK / invalid request refused) :: valid=0 (ok) invalid=-1 (input: missing required key 'output')
+C07  PASS     document fixtures: subtitle-fa valid; overlapping-cues / bad-color refused (export path) :: valid=0 overlapping=-1 bad-color=-1
+C08  PASS     transcript fixtures: transcript-fa composes; end-before-start / unknown-segment / confidence-range refused :: valid=0 end<start=-1 unknown-seg=-1 confidence=-1
+P01  PASS     compose synthetic_creator_fa: identities, text and timing preserved; rules hold :: status=0 cues=5 29 words identical (id, text bytes, start/end, order); 5 cues ordered, non-overlapping, positive, lines == wrap(max_chars 28); 0.6 ms
+P02  PASS     compose synthetic_edu_fa: identities, text and timing preserved; rules hold :: status=0 cues=3 25 words identical (id, text bytes, start/end, order); 3 cues ordered, non-overlapping, positive, lines == wrap(max_chars 28); 0.6 ms
+P03  PASS     compose synthetic_long_fa: identities, text and timing preserved; rules hold :: status=0 cues=4 38 words identical (id, text bytes, start/end, order); 4 cues ordered, non-overlapping, positive, lines == wrap(max_chars 28); 0.6 ms
+P04  PASS     compose synthetic_mixed_fa: identities, text and timing preserved; rules hold :: status=0 cues=2 22 words identical (id, text bytes, start/end, order); 2 cues ordered, non-overlapping, positive, lines == wrap(max_chars 28); 0.4 ms
+P05  PASS     compose typography_fa: identities, text and timing preserved; rules hold :: status=0 cues=4 22 words identical (id, text bytes, start/end, order); 4 cues ordered, non-overlapping, positive, lines == wrap(max_chars 28); 0.5 ms
+P06  PASS     compose english_en: identities, text and timing preserved; rules hold :: status=0 cues=2 16 words identical (id, text bytes, start/end, order); 2 cues ordered, non-overlapping, positive, lines == wrap(max_chars 28); 0.4 ms
+P07  PASS     compose empty: identities, text and timing preserved; rules hold :: status=0 cues=0 0 words identical (id, text bytes, start/end, order); 0 cues ordered, non-overlapping, positive, lines == wrap(max_chars 28); 0.2 ms
+P08  PASS     compose irregular: identities, text and timing preserved; rules hold :: status=0 cues=3 8 words identical (id, text bytes, start/end, order); 3 cues ordered, non-overlapping, positive, lines == wrap(max_chars 28); 0.3 ms
+P09  PASS     compose zero_duration: identities, text and timing preserved; rules hold :: status=0 cues=3 5 words identical (id, text bytes, start/end, order); 3 cues ordered, non-overlapping, positive, lines == wrap(max_chars 28); 0.3 ms
+P10  PASS     compose repeated: identities, text and timing preserved; rules hold :: status=0 cues=2 13 words identical (id, text bytes, start/end, order); 2 cues ordered, non-overlapping, positive, lines == wrap(max_chars 28); 0.3 ms
+P11  PASS     compose long: identities, text and timing preserved; rules hold :: status=0 cues=838 6000 words identical (id, text bytes, start/end, order); 838 cues ordered, non-overlapping, positive, lines == wrap(max_chars 28); 91.1 ms
+P12  PASS     compose determinism and transcript immutability (request bytes unchanged, identical output twice) :: two runs identical=1 request unchanged=1 bytes=4391
+P13  PASS     identity and reference errors: sha256 mismatch, content_id, media asset, duplicate word id, unknown segment, bad ids :: sha=-5 content=-1 media=-1 dup-id=-1 unknown-seg=-1 bad-id=-1
+P14  PASS     mixed Persian/English cues: direction per cue; ZWNJ, diacritics and both digit systems kept byte-exact :: zwnj=1 kasra=1 persian-digit=1 latin-number=1 fa-cues-rtl=1 en-cues-ltr=1 emoji=1
+P15  PASS     manual edits represented by the contract (replace / insert / delete / split / join) render and export :: preview=0 export=0 replace+insert text present=1 untouched id kept=1
+R01  PASS     render_preview 1080x1920: PNG valid, size/SHA-256 metadata match the file, transparent premultiplied output :: status=0  sha=c483f23d9dcd size=24375 png=1080x1920 inked_px=12890
+R02  PASS     no visible cue at at_us -> fully transparent frame; same request twice -> identical bytes :: status=0/0 inked=0 identical=1
+R03  PASS     output location policy: relative, '..', UNC, missing directory, wrong extension, directory target refused; nothing written :: relative=-15 dotdot=-15 unc=-15 missing-dir=-3 ext=-15 dir=-15 device-name=-15
+R04  PASS     malformed documents and unsupported primitives: overlap, style_override, missing font, template capability, template hash :: overlap=-1 style_override=-20 font=-24 semantic.price-template=-20 sha-mismatch=-5 behind_subject-template=-20
+R05  PASS     cancellation (host flag mid-operation) and deadline: BBF_CANCELLED / BBF_E_TIMEOUT, nothing left under the final name :: cancel=1 (file absent=1) deadline_ms=1 long compose=-21 after 34.8 ms temp files left=0
+[ass] libass API version: 0x1704000
+[ass] libass source: meson, commit: 0.17.4-0-gbbb3c7f1570a4a021e52683f3fbdf74fe492ae84
+[ass] Shaper: FriBidi 1.0.16 (SIMPLE) HarfBuzz-ng 11.5.1 (COMPLEX)
+[ass] Added subtitle file: <memory> (2 styles, 5 events)
+[ass] Loading font file 'D:/a/Blueberry/Blueberry/pmroot/clean/packages\store\font.base\1.0.0\payload\fonts\Inter-Bold.ttf'
+[ass] Loading font file 'D:/a/Blueberry/Blueberry/pmroot/clean/packages\store\font.base\1.0.0\payload\fonts\Inter-Medium.ttf'
+[ass] Loading font file 'D:/a/Blueberry/Blueberry/pmroot/clean/packages\store\font.base\1.0.0\payload\fonts\Inter-OFL.txt'
+[ass] Loading font file 'D:/a/Blueberry/Blueberry/pmroot/clean/packages\store\font.base\1.0.0\payload\fonts\Inter-Regular.ttf'
+[ass] Loading font file 'D:/a/Blueberry/Blueberry/pmroot/clean/packages\store\font.base\1.0.0\payload\fonts\Inter-SemiBold.ttf'
+[ass] Loading font file 'D:/a/Blueberry/Blueberry/pmroot/clean/packages\store\font.base\1.0.0\payload\fonts\NotoEmoji-OFL.txt'
+[ass] Loading font file 'D:/a/Blueberry/Blueberry/pmroot/clean/packages\store\font.base\1.0.0\payload\fonts\NotoEmoji[wght].ttf'
+[ass] Loading font file 'D:/a/Blueberry/Blueberry/pmroot/clean/packages\store\font.base\1.0.0\payload\fonts\Vazirmatn-Bold.ttf'
+[ass] Loading font file 'D:/a/Blueberry/Blueberry/pmroot/clean/packages\store\font.base\1.0.0\payload\fonts\Vazirmatn-Medium.ttf'
+[ass] Loading font file 'D:/a/Blueberry/Blueberry/pmroot/clean/packages\store\font.base\1.0.0\payload\fonts\Vazirmatn-OFL.txt'
+[ass] Loading font file 'D:/a/Blueberry/Blueberry/pmroot/clean/packages\store\font.base\1.0.0\payload\fonts\Vazirmatn-Regular.ttf'
+[ass] Loading font file 'D:/a/Blueberry/Blueberry/pmroot/clean/packages\store\font.base\1.0.0\payload\fonts\Vazirmatn-SemiBold.ttf'
+[ass] Error opening memory font 'Inter-OFL.txt'
+[ass] Error opening memory font 'NotoEmoji-OFL.txt'
+[ass] Error opening memory font 'Vazirmatn-OFL.txt'
+[ass] fontselect: (Vazirmatn, 700, 0) -> Vazirmatn-Bold, 0, Vazirmatn-Bold
+X01  PASS     export SRT/ASS/VTT of synthetic_creator_fa; SRT round-trip; libass parses the ASS :: srt=0 ass=0 vtt=0 cues=5 srt-roundtrip=1 (max |dt| 0 us) libass events=5 images=2 vtt-structure=1
+[ass] libass API version: 0x1704000
+[ass] libass source: meson, commit: 0.17.4-0-gbbb3c7f1570a4a021e52683f3fbdf74fe492ae84
+[ass] Shaper: FriBidi 1.0.16 (SIMPLE) HarfBuzz-ng 11.5.1 (COMPLEX)
+[ass] Added subtitle file: <memory> (2 styles, 4 events)
+[ass] Loading font file 'D:/a/Blueberry/Blueberry/pmroot/clean/packages\store\font.base\1.0.0\payload\fonts\Inter-Bold.ttf'
+[ass] Loading font file 'D:/a/Blueberry/Blueberry/pmroot/clean/packages\store\font.base\1.0.0\payload\fonts\Inter-Medium.ttf'
+[ass] Loading font file 'D:/a/Blueberry/Blueberry/pmroot/clean/packages\store\font.base\1.0.0\payload\fonts\Inter-OFL.txt'
+[ass] Loading font file 'D:/a/Blueberry/Blueberry/pmroot/clean/packages\store\font.base\1.0.0\payload\fonts\Inter-Regular.ttf'
+[ass] Loading font file 'D:/a/Blueberry/Blueberry/pmroot/clean/packages\store\font.base\1.0.0\payload\fonts\Inter-SemiBold.ttf'
+[ass] Loading font file 'D:/a/Blueberry/Blueberry/pmroot/clean/packages\store\font.base\1.0.0\payload\fonts\NotoEmoji-OFL.txt'
+[ass] Loading font file 'D:/a/Blueberry/Blueberry/pmroot/clean/packages\store\font.base\1.0.0\payload\fonts\NotoEmoji[wght].ttf'
+[ass] Loading font file 'D:/a/Blueberry/Blueberry/pmroot/clean/packages\store\font.base\1.0.0\payload\fonts\Vazirmatn-Bold.ttf'
+[ass] Loading font file 'D:/a/Blueberry/Blueberry/pmroot/clean/packages\store\font.base\1.0.0\payload\fonts\Vazirmatn-Medium.ttf'
+[ass] Loading font file 'D:/a/Blueberry/Blueberry/pmroot/clean/packages\store\font.base\1.0.0\payload\fonts\Vazirmatn-OFL.txt'
+[ass] Loading font file 'D:/a/Blueberry/Blueberry/pmroot/clean/packages\store\font.base\1.0.0\payload\fonts\Vazirmatn-Regular.ttf'
+[ass] Loading font file 'D:/a/Blueberry/Blueberry/pmroot/clean/packages\store\font.base\1.0.0\payload\fonts\Vazirmatn-SemiBold.ttf'
+[ass] Error opening memory font 'Inter-OFL.txt'
+[ass] Error opening memory font 'NotoEmoji-OFL.txt'
+[ass] Error opening memory font 'Vazirmatn-OFL.txt'
+[ass] fontselect: (Vazirmatn, 700, 0) -> Vazirmatn-Bold, 0, Vazirmatn-Bold
+X02  PASS     export SRT/ASS/VTT of typography_fa; SRT round-trip; libass parses the ASS :: srt=0 ass=0 vtt=0 cues=4 srt-roundtrip=1 (max |dt| 0 us) libass events=4 images=4 vtt-structure=1
+[ass] libass API version: 0x1704000
+[ass] libass source: meson, commit: 0.17.4-0-gbbb3c7f1570a4a021e52683f3fbdf74fe492ae84
+[ass] Shaper: FriBidi 1.0.16 (SIMPLE) HarfBuzz-ng 11.5.1 (COMPLEX)
+[ass] Added subtitle file: <memory> (2 styles, 2 events)
+[ass] Loading font file 'D:/a/Blueberry/Blueberry/pmroot/clean/packages\store\font.base\1.0.0\payload\fonts\Inter-Bold.ttf'
+[ass] Loading font file 'D:/a/Blueberry/Blueberry/pmroot/clean/packages\store\font.base\1.0.0\payload\fonts\Inter-Medium.ttf'
+[ass] Loading font file 'D:/a/Blueberry/Blueberry/pmroot/clean/packages\store\font.base\1.0.0\payload\fonts\Inter-OFL.txt'
+[ass] Loading font file 'D:/a/Blueberry/Blueberry/pmroot/clean/packages\store\font.base\1.0.0\payload\fonts\Inter-Regular.ttf'
+[ass] Loading font file 'D:/a/Blueberry/Blueberry/pmroot/clean/packages\store\font.base\1.0.0\payload\fonts\Inter-SemiBold.ttf'
+[ass] Loading font file 'D:/a/Blueberry/Blueberry/pmroot/clean/packages\store\font.base\1.0.0\payload\fonts\NotoEmoji-OFL.txt'
+[ass] Loading font file 'D:/a/Blueberry/Blueberry/pmroot/clean/packages\store\font.base\1.0.0\payload\fonts\NotoEmoji[wght].ttf'
+[ass] Loading font file 'D:/a/Blueberry/Blueberry/pmroot/clean/packages\store\font.base\1.0.0\payload\fonts\Vazirmatn-Bold.ttf'
+[ass] Loading font file 'D:/a/Blueberry/Blueberry/pmroot/clean/packages\store\font.base\1.0.0\payload\fonts\Vazirmatn-Medium.ttf'
+[ass] Loading font file 'D:/a/Blueberry/Blueberry/pmroot/clean/packages\store\font.base\1.0.0\payload\fonts\Vazirmatn-OFL.txt'
+[ass] Loading font file 'D:/a/Blueberry/Blueberry/pmroot/clean/packages\store\font.base\1.0.0\payload\fonts\Vazirmatn-Regular.ttf'
+[ass] Loading font file 'D:/a/Blueberry/Blueberry/pmroot/clean/packages\store\font.base\1.0.0\payload\fonts\Vazirmatn-SemiBold.ttf'
+[ass] Error opening memory font 'Inter-OFL.txt'
+[ass] Error opening memory font 'NotoEmoji-OFL.txt'
+[ass] Error opening memory font 'Vazirmatn-OFL.txt'
+[ass] fontselect: (Vazirmatn, 700, 0) -> Vazirmatn-Bold, 0, Vazirmatn-Bold
+X03  PASS     export SRT/ASS/VTT of synthetic_mixed_fa; SRT round-trip; libass parses the ASS :: srt=0 ass=0 vtt=0 cues=2 srt-roundtrip=1 (max |dt| 0 us) libass events=2 images=4 vtt-structure=1
+[ass] libass API version: 0x1704000
+[ass] libass source: meson, commit: 0.17.4-0-gbbb3c7f1570a4a021e52683f3fbdf74fe492ae84
+[ass] Shaper: FriBidi 1.0.16 (SIMPLE) HarfBuzz-ng 11.5.1 (COMPLEX)
+[ass] Added subtitle file: <memory> (2 styles, 838 events)
+[ass] Loading font file 'D:/a/Blueberry/Blueberry/pmroot/clean/packages\store\font.base\1.0.0\payload\fonts\Inter-Bold.ttf'
+[ass] Loading font file 'D:/a/Blueberry/Blueberry/pmroot/clean/packages\store\font.base\1.0.0\payload\fonts\Inter-Medium.ttf'
+[ass] Loading font file 'D:/a/Blueberry/Blueberry/pmroot/clean/packages\store\font.base\1.0.0\payload\fonts\Inter-OFL.txt'
+[ass] Loading font file 'D:/a/Blueberry/Blueberry/pmroot/clean/packages\store\font.base\1.0.0\payload\fonts\Inter-Regular.ttf'
+[ass] Loading font file 'D:/a/Blueberry/Blueberry/pmroot/clean/packages\store\font.base\1.0.0\payload\fonts\Inter-SemiBold.ttf'
+[ass] Loading font file 'D:/a/Blueberry/Blueberry/pmroot/clean/packages\store\font.base\1.0.0\payload\fonts\NotoEmoji-OFL.txt'
+[ass] Loading font file 'D:/a/Blueberry/Blueberry/pmroot/clean/packages\store\font.base\1.0.0\payload\fonts\NotoEmoji[wght].ttf'
+[ass] Loading font file 'D:/a/Blueberry/Blueberry/pmroot/clean/packages\store\font.base\1.0.0\payload\fonts\Vazirmatn-Bold.ttf'
+[ass] Loading font file 'D:/a/Blueberry/Blueberry/pmroot/clean/packages\store\font.base\1.0.0\payload\fonts\Vazirmatn-Medium.ttf'
+[ass] Loading font file 'D:/a/Blueberry/Blueberry/pmroot/clean/packages\store\font.base\1.0.0\payload\fonts\Vazirmatn-OFL.txt'
+[ass] Loading font file 'D:/a/Blueberry/Blueberry/pmroot/clean/packages\store\font.base\1.0.0\payload\fonts\Vazirmatn-Regular.ttf'
+[ass] Loading font file 'D:/a/Blueberry/Blueberry/pmroot/clean/packages\store\font.base\1.0.0\payload\fonts\Vazirmatn-SemiBold.ttf'
+[ass] Error opening memory font 'Inter-OFL.txt'
+[ass] Error opening memory font 'NotoEmoji-OFL.txt'
+[ass] Error opening memory font 'Vazirmatn-OFL.txt'
+[ass] fontselect: (Vazirmatn, 700, 0) -> Vazirmatn-Bold, 0, Vazirmatn-Bold
+X04  PASS     export SRT/ASS/VTT of long; SRT round-trip; libass parses the ASS :: srt=0 ass=0 vtt=0 cues=838 srt-roundtrip=1 (max |dt| 883 us) libass events=838 images=4 vtt-structure=1
+X05  PASS     import_srt valid_fa.srt (utf-8): timed text only, warnings per schema :: status=0 cues=2 warnings=[] expected [] text=1
+X06  PASS     import_srt malformed.srt (utf-8): timed text only, warnings per schema :: status=0 cues=4 warnings=[bad_timestamp,bad_timestamp,empty_cue,too_many_lines,overlap_trimmed] expected [bad_timestamp,bad_timestamp,empty_cue,too_many_lines,overlap_trimmed] text=1
+X07  PASS     import_srt invalid_utf8.srt (utf-8): timed text only, warnings per schema :: status=0 cues=2 warnings=[encoding_replaced] expected [encoding_replaced] text=1
+X08  PASS     import_srt cp1256.srt (auto): timed text only, warnings per schema :: status=0 cues=1 warnings=[] expected [] text=1
+X09  PASS     import_srt utf16le.srt (auto): timed text only, warnings per schema :: status=0 cues=1 warnings=[] expected [] text=1
+X10  PASS     import_srt unordered.srt (utf-8): timed text only, warnings per schema :: status=0 cues=2 warnings=[] expected [] text=1
+T01  PASS     Persian joining: contextual forms (same code point, different glyphs); one cluster per letter; no reversal :: rc=0  glyphs(ببب)=3 distinct-forms=3 clusters=2,1,0 (visual RTL order) glyphs(سلام)=3 (lam-alef ligature)
+T02  PASS     ZWNJ breaks joining without splitting the word; diacritics stay in their base cluster :: glyphs zwnj=8 joined=7 differ=1 kasra-in-base-cluster=1 single-run-words=1
+T03  PASS     mixed RTL/LTR: 'من iPhone 15 دارم' in an RTL cue -> visual order من | iPhone 15 | دارم (right to left) :: x: من=769 iPhone=503 15=665 دارم=323 rtl=1001
+T04  PASS     numbers and punctuation: Persian ۱۲۳ and Latin 250,000 keep LTR digit order inside RTL text; ؟ ، « » shaped :: persian digits glyphs=3 clusters ascending=1 latin glyphs=7 ascending=1 missing=0
+T05  PASS     multi-line wrapping inside the safe area (2 lines), landscape 1920x1080 and vertical 1080x1920 :: 1080x1920 lines=2 bbox=[68,1466..1011,1629] inside-safe=1; 1920x1080 lines=2 bbox=[668,824..1248,916] inside-safe=1; 
+T06  PASS     highlighted word in shaped text uses the highlight colour; other words the fill :: opaque highlight px=5272 fill px=4011
+T07  PASS     anchor and safe area: top / center / bottom / custom place the block where the Style says :: centre-y top=237 center=915 bottom=1593 custom=771 (frame 1920, safe top 192 bottom 1632)
+T08  PASS     stroke, shadow and background box are drawn in their colours; premultiplied BGRA; transparent elsewhere :: stroke px=7112 shadow px=4485 box px(premultiplied 0,100,0,200)=26752 premultiplied=1
+T09  PASS     font fallback: emoji from Noto Emoji, Latin from the chain, no missing glyphs :: missing=0 fallbacks=1 glyphs=15 
+T10  PASS     unknown font family refused (no silent substitution) :: rc=2 font 'ComicSans-Regular.ttf' (Style.font_family + weight) is not installed in the font packages
+M01  PASS     representative templates load, render and animate over time (frame at onset differs from settled frame) :: bb.karaoke:ok+anim bb.word-pop:ok+anim bb.animated-pill:ok+anim bb.neon-glow:ok+anim bb.viral-bold:ok+anim bb.phrase-stacking:ok+anim bb.kinetic-energy:ok+anim bb.layered:ok+anim bb.clean-education:ok+anim bb.outline:ok+anim community.sticker-tilt:ok+anim 
+M02  PASS     template parameters: valid values change the frame; out-of-range and unknown parameters are refused :: default vs accent=#ff0000 differ=1 red(past-word) px=853 size=9 -> 3 (template parameter: param size out of [0.6,1.6]) unknown -> 3
+M03  PASS     untrusted template content refused: script key, unknown primitive, undeclared primitive, oversized :: script=3 unknown-primitive=3 undeclared=3 oversized=3
+M04  PASS     installed template through the module: render_preview uses bb.karaoke@1.0.0 pinned by SHA-256 (frame differs from static) :: static=0 karaoke=0 differ=1 
+Q1a  PASS     F1: extreme Style values are refused (BBF_E_UNSUPPORTED) quickly with no output; plausible values render :: b01=0(56ms) b02=-20(0ms) b03=-20(0ms) b04=-20(0ms) b05=-20(0ms) b07=0(1489ms) b08=-20(0ms) b12=-20(0ms) slowest 1489 ms
+Q1b  PASS     F1: a 64-word x 200-letter cue renders every word completely (no fixed shaping buffer / 255-byte word truncation) :: scene=0 layout=0 words=64 min glyphs per word=200 (200 letters each)
+[ass] Added subtitle file: <memory> (2 styles, 1 events)
+Q2a  PASS     F2: font_family injection: ASS refuses ',' / control / '@' families; VTT escapes the CSS string; independent parsers see only the intended cues and styles :: fam0: ass=-20(ev=-1 font-exact=-1) vtt=0(cues=1 style=1 bad=0 family-exact=1) srt=0(cues=1) | fam1: ass=-20(ev=-1 font-exact=-1) vtt=0(cues=1 style=1 bad=0 family-exact=1) srt=0(cues=1) | fam2: ass=-20(ev=-1 font-exact=-1) vtt=0(cues=1 style=1 bad=0 family-exact=1) srt=0(cues=1) | fam3: ass=0(ev=1 font-exact=1) vtt=0(cues=1 style=1 bad=0 family-exact=1) srt=0(cues=1) | 
+[ass] Added subtitle file: <memory> (2 styles, 1 events)
+Q2b  PASS     F2: word text with line separators, '-->', blank-looking words and ASS/VTT markup cannot add cues or blocks (SRT/VTT/ASS re-parsed) :: srt=0 cues=1 bad=0 vtt=0 cues=1 bad=0 ass=0 events=1 styles=2 (libass adds its own Default)
+Q2c  PASS     F2-R1: SRT keeps a literal '-->' in ordinary text (no escape exists in SRT; export->import_srt returns the exact text); only a timing-shaped text line gets U+2060 in its arrows :: literal: srt=0 cues=1 timing-shaped-text-lines=0 literal=1 wj=0 import=0 text-exact=1 | timing-shaped: srt=0 cues=1 timing-shaped-text-lines=0 literal=0 wj=1 import=0 text-exact=0 | 
+Q3a  PASS     F3: pinned template not installed / other version / other id -> BBF_E_NOT_FOUND; SHA mismatch -> BBF_E_VERIFY; built-in default style only by its exact pin :: bb.karaoke@1.0.0=0 bb.karaoke@1.0.1=-3 qa.no-such-template@1.0.0=-3 community.sticker-tilt@1.0.0=-3 community.sticker-tilt@1.0.1=0 bb.karaoke@1.0.0=-5 bb.static-builtin@1.0.0=0 bb.static-builtin@1.0.0=-5 bb.static-builtin@2.0.0=-3 bb.static-builtin@1.0.0=-1 bb.tpl.bold-pop@1.2.0=-3 
+Q3b  PASS     F3: built-in default style renders exactly the frame the unresolved pin rendered before (golden static frames unchanged; see V02) :: builtin=0 repeat=0 identical=1 sha=fa50c5118279fd58 (V02 compares the golden static frames)
+Q4a  PASS     F4: cue with words [] refused by every operation; non-null style_override refused by every export and by render_preview; null accepted :: render empty=-1 override=-20 null=0; export_srt empty=-1 override=-20 null=0 export_vtt empty=-1 override=-20 null=0 export_ass empty=-1 override=-20 null=0
+Q5a  PASS     F5: compose with rules.min_cue_us = 2^53-1 -> BBF_E_UNSUPPORTED (not BBF_E_INTERNAL); words and timings untouched when it succeeds :: min_cue_us=2^53-1 -> -20 (cue c000005 would end at 9007199265770992 us (start + rules.min_cue_us / reading time), beyond the maximum media time 9007199254740991 us); min_cue_us=1e12 -> 0 words preserved=1 29 words identical (id, text bytes, start/end, order)
+Q6a  PASS     F6: cancel flag and deadline observed inside a single 4096x4096 render: BBF_CANCELLED / BBF_E_TIMEOUT within the contract's 250 ms, no output, no temp file :: uncancelled 979 ms; cancel at 25/50/75%: 1/1/1, returned 5.2/8.5/9.3 ms after the flag; deadline_ms=50 -> -21 after 55.4 ms (overshoot 5.4 ms); files left=0 temp=0
+Q7a  PASS     F7: top_center ink (dots, harakat, tanwin) stays inside the safe area in portrait and landscape; bottom/center anchors inside too :: 1080x1920 top_center ink y 193..341 safe 192..1689; 1080x1920 center ink y 863..1011 safe 192..1689; 1080x1920 bottom_center ink y 1538..1685 safe 192..1689; 1920x1080 top_center ink y 109..257 safe 108..950; 1920x1080 center ink y 451..599 safe 108..950; 1920x1080 bottom_center ink y 798..946 safe 108..950; 
+Q7b  PASS     F7-R1 + O3: combined outline + upward/downward shadow + blur keeps the whole ink inside the safe area (top/center/bottom anchors, portrait and landscape) :: up 1080x1920 top_center 194..360/192..1689; up 1080x1920 center 850..1016/192..1689; up 1080x1920 bottom_center 1522..1688/192..1689; up 1920x1080 top_center 110..276/108..950; up 1920x1080 center 438..604/108..950; up 1920x1080 bottom_center 783..949/108..950; dn 1080x1920 top_center 195..361/192..1689; dn 1080x1920 center 858..1024/192..1689; dn 1080x1920 bottom_center 1522..1688/192..1689; dn 1920x1080 top_center 111..277/108..950; dn 1920x1080 center 446..612/108..950; dn 1920x1080 bottom_center 782..949/108..950; 
+Q1c  PASS     O1: effect limits at a non-binary scale: exact 256 px accepted, just above refused with a message that never equals the limit; O2: every schema-valid finite shadow value beyond the engine limit (incl. 1e300, 1e301, 1e308) is BBF_E_UNSUPPORTED :: blur 240 @2.1333 = radius 256 exactly -> 0 []; blur 240.001 @2.1333 = 256.001 -> -20 [Style.shadow.blur gives a blur radius of 256.0011 px at this output size; the engine limit]; outline 60 @4.2667 = 256 exactly -> 0 []; outline 60.001 @4.2667 = 256.004 -> -20 [Style.outline.width_px scaled to this output is 256.0043 px; the engine limit is 256 px]; QA O1: blur 120 @8192 (s 4.2667) = 256 exactly -> 0 []; blur 121 @8192 = 258.13 -> -20 [Style.shadow.blur gives a blur radius of 258.1333 px at this output size; the engine limit]; O1 offset: dx/dy 3840 @8192 (s 4.2667) = 16384 exactly (QA D1_worst_accepted_8192) -> 0 []; O1 offset: dx 3840.01 @8192 = 16384.04 -> -20 [Style.shadow offset of 16384.04 px at this output size exceeds the engine limit 16384 px]; O2: blur 1e300 (model max) -> engine limit -> -20 [Style.shadow.blur is far beyond the engine limit of a 256 px blur radius at this output si]; O2: blur 1e301 (schema-valid, beyond engine limit) -> UNSUPPORTED -> -20 [Style.shadow.blur is far beyond the engine
+SEM1 PASS     private Rules semantic: compose with semantic {rules} is deterministic, sets emphasis/highlight from the Rules provider, keeps every word/timing, reports projection digest v2 equal to the component's own digest of the same transcript; no semantic member = unchanged document :: absent -> 0 (all 0/false=1); rules -> 0 words=29 highlighted=6 emphasised=29 preserved=1 29 words identical (id, text bytes, start/end, order) deterministic=1 same-grouping=1 digest-v2-match=1 :: semantic: provider rules, rules bbsem-rules-1.0.0, component iface 2 (Rules-only, private; no semantic@1), projection bbsem-projection-v2 a47a4e1fe03cee531aa5d770ae1733e162fa7f1a89473cdc4caebcdd5f3156ca, overrides 0 applied 0 orphan
+SEM2 PASS     semantic overrides (manual decisions) win over Rules and are never overwritten; approved flag accepted; break_after override closes the cue; provider off applies overrides only; orphan override reported, not fatal :: rules: st=0 w1 emphasis=0.90 highlight=1 w2 highlight=0 cue-ends-at-w3=1 others hl=6 em=27 orphan-reported=1; off: st=0 w1 emphasis=0.90 highlight=1 w2 highlight=0 cue-ends-at-w3=1 others hl=0 em=0 orphan-reported=1; 
+SEM3 PASS     provider/pin/override refusals: model -> BBF_E_UNAVAILABLE (Rules-only module), auto -> Rules with reason, model_pin with rules -> BBF_E_ARG, bad override value/field/duplicate -> BBF_E_ARG; nothing written :: model -> -24 [semantic provider 'model' is unavailable: bb.subtitle provides semanti]; auto -> 0 [semantic: provider rules (auto: model not part of this module), rules ]; auto+pin -> 0 [semantic: provider rules (auto: model not part of this module), rules ]; rules+pin -> -1 [input.semantic.model_pin is only meaningful with provider model/auto (]; emphasis 1.5 -> -1 [emphasis override for w000002 must be a number 0..1]; field colour -> -1 [override field 'colour' is not emphasis|highlight|break_after]; duplicate -> -1 [duplicate highlight override for w000002]; provider semantic -> -1 [input.semantic.provider 'semantic' is not off|rules|model|auto]; 
+SEM4 PASS     D1: Active Word animation and Semantic Emphasis are independent controls with a deterministic coincidence rule: the active word looks identical whether it, another word or no word is emphasised (active wins on the same word); emphasis shows on the same word whenever it is not active; changing the emphasis colour never changes the active word :: active px none=4277 same-word=4277 other-word=4277 same-word(blue emphasis)=4277; emphasis px at active time same=0/0 other=1851; word not active: green=1279 blue=1279; active+emphasised frame == plain active frame: yes
+Q8a  PASS     F8: absent = template, null = off (with coherent foreground), value = override: background (word pill), highlight, outline :: pill absent tpl=10284 | value magenta=6465 tpl=0 green=10809 | null tpl=0 magenta=0 dark-text=0 | word-pop hl absent=1538 value(yellow)=1538 null=0 | outline null green=0 value green=7497
+K01  PASS     seek determinism (static): 20-step forward/backward script == fresh-scene reference; active cue per time correct :: identical=1 cue-selection=1 distinct-frames=16 
+K02  PASS     seek determinism (bb.karaoke): 20-step forward/backward script == fresh-scene reference; active cue per time correct :: identical=1 cue-selection=1 distinct-frames=18 
+K03  PASS     seek determinism (bb.kinetic-energy): 20-step forward/backward script == fresh-scene reference; active cue per time correct :: identical=1 cue-selection=1 distinct-frames=18 
+K04  PASS     monotonic media clock playback, no input events: time strictly increases, cues advance in order, no stall :: frames=386 (96.5 fps) monotonic=1 cue-order=1 max-gap=26.8 ms last-cue=1
+K05  PASS     cancellation returns BBSC_CANCELLED and leaves the scene reusable; 120 scene create/render/free cycles plateau :: cancelled=6 after=0 same-frame=1 private growth after warm-up=0.00 MiB
+V01  PASS     representative Persian frames (vertical + landscape) and contact sheets rendered :: 9 shots x 2 orientations
+V02  NOT_RUN  pixel comparison against golden frame hashes (same platform build) :: no golden file given (first run records frames in results.json)
+L01  PASS     4 threads x 5 render_preview calls concurrently: all OK, identical output :: statuses=0,0,0,0 identical=1 active_work=0
+L02  PASS     repeated render cycles: 150 x render_preview 1080x1920, private bytes plateau (growth after warm-up < 4 MiB) :: failures=0 mean 58.9 ms private after 20=5.4 MiB after 150=5.3 MiB growth=-0.03 MiB
+L03  PASS     25 load / create / compose+preview / destroy / unload cycles: active_work 0 at each unload, memory plateau :: failed cycles=0 private after 5=5.5 MiB after 25=5.6 MiB
+RESULT pass=84 fail=0 not_run=1
+harness exit 0

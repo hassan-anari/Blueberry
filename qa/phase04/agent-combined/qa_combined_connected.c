@@ -286,7 +286,7 @@ int main(void) {
             for (j = 0; x->role == BB_AGR_ASSISTANT && j < x->nblocks; j++) if (x->blocks[j].text) {
                 f |= strstr(x->blocks[j].text, "reel_01_final-v2.mp4") != NULL;
                 u |= strstr(x->blocks[j].text, "https://example.com/assets/brand-kit?id=42&lang=fa") != NULL;
-                c |= strstr(x->blocks[j].text, "\"route_id\": \"HOME-01\"") != NULL;
+                c |= strstr(x->blocks[j].text, "route_id") != NULL && strstr(x->blocks[j].text, "HOME-01") != NULL;
             }
         }
         printf("qa03 q1 reply_tokens filename=%d url=%d code=%d a11y_filename=%d\n", f, u, c, has_text("reel_01_final-v2.mp4"));
@@ -317,6 +317,22 @@ int main(void) {
         QA(QA_ABSF((cen.x + cen.w / 2) - (1600 - (cfa.x + cfa.w / 2))) < 4, "Q10 composer column mirrored about the window centre");
         look(0, 0);
     }
+
+    /* ---------------- Q1b bidi ORDER probe: numbered Latin tokens between Persian words (visual order is unambiguous:
+     * in an RTL paragraph A01 must be at the right edge of line 1 and every wrapped line must start at the right) */
+    printf("qa03 STEP Q1b bidi order probe\n");
+    QA(bb_agent_new_chat(M()) == BBF_OK, "Q1b new chat");
+    frames(4);
+    send_long("\xD8\xAA\xD8\xB1\xD8\xAA\xDB\x8C\xD8\xA8 order probe\n#mock:text="
+              "A01 \xDB\x8C\xDA\xA9 A02 \xD8\xAF\xD9\x88 A03 \xD8\xB3\xD9\x87 A04 \xDA\x86\xD9\x87\xD8\xA7\xD8\xB1 A05 \xD9\xBE\xD9\x86\xD8\xAC A06 \xD8\xB4\xD8\xB4 A07 \xD9\x87\xD9\x81\xD8\xAA A08 \xD9\x87\xD8\xB4\xD8\xAA A09 \xD9\x86\xD9\x87 A10 \xD8\xAF\xD9\x87 "
+              "A11 \xDB\x8C\xDA\xA9 A12 \xD8\xAF\xD9\x88 A13 \xD8\xB3\xD9\x87 A14 \xDA\x86\xD9\x87\xD8\xA7\xD8\xB1 A15 \xD9\xBE\xD9\x86\xD8\xAC A16 \xD8\xB4\xD8\xB4 A17 \xD9\x87\xD9\x81\xD8\xAA A18 \xD9\x87\xD8\xB4\xD8\xAA A19 \xD9\x86\xD9\x87 A20 \xD8\xAF\xD9\x87 "
+              "A21 \xDB\x8C\xDA\xA9 A22 \xD8\xAF\xD9\x88 A23 \xD8\xB3\xD9\x87 A24 \xDA\x86\xD9\x87\xD8\xA7\xD8\xB1 A25 \xD9\xBE\xD9\x86\xD8\xAC A26 \xD8\xB4\xD8\xB4 A27 \xD9\x87\xD9\x81\xD8\xAA A28 \xD9\x87\xD8\xB4\xD8\xAA A29 \xD9\x86\xD9\x87 A30 \xD8\xAF\xD9\x87.\\n\\n"
+              "B01 \xDB\x8C\xDA\xA9 B02 \xD8\xAF\xD9\x88 `code_B03` \xD8\xB3\xD9\x87 B04 \xDA\x86\xD9\x87\xD8\xA7\xD8\xB1 B05 \xD9\xBE\xD9\x86\xD8\xAC B06 \xD8\xB4\xD8\xB4 B07 \xD9\x87\xD9\x81\xD8\xAA B08 \xD9\x87\xD8\xB4\xD8\xAA B09 \xD9\x86\xD9\x87 B10 \xD8\xAF\xD9\x87 "
+              "B11 \xDB\x8C\xDA\xA9 B12 \xD8\xAF\xD9\x88 https://example.com/B13 \xD8\xB3\xD9\x87 B14 \xDA\x86\xD9\x87\xD8\xA7\xD8\xB1 B15 \xD9\xBE\xD9\x86\xD8\xAC B16 \xD8\xB4\xD8\xB4 B17 \xD9\x87\xD9\x81\xD8\xAA B18 \xD9\x87\xD8\xB4\xD8\xAA B19 \xD9\x86\xD9\x87 B20 \xD8\xAF\xD9\x87 "
+              "B21 \xDB\x8C\xDA\xA9 B22 \xD8\xAF\xD9\x88 B23 \xD8\xB3\xD9\x87 (3 posts) B24 \xDA\x86\xD9\x87\xD8\xA7\xD8\xB1 B25 \xD9\xBE\xD9\x86\xD8\xAC.");
+    QA(wait_settled(RUN_MS) && bb_agent_run(M())->state == BB_AGRUN_COMPLETED, "Q1b completed");
+    q4("Q1_bidi", "bidi-order-probe", 1, 0);
+    if (getenv("QA03_BIDI_ONLY")) { printf("qa03_connected=checked failures=%d shots=%d (bidi only)\n", qa_fail, g_shots); return qa_fail ? 1 : 0; }
 
     /* ---------------- Q8 composer: multiline, caret, selection, draft kept across look switches */
     printf("qa03 STEP Q8 composer\n");

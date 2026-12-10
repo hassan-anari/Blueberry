@@ -88,7 +88,16 @@ static void ss_init(void) {
     g_init = 1;
 }
 const bb_ss *bb_ss_get(void) { ss_init(); return &g; }
-static void cpy(char *d, size_t cap, const char *s) { if (cap) snprintf(d, cap, "%s", s ? s : ""); }
+/* bounded copy; a truncated value never ends inside a UTF-8 sequence */
+static void cpy(char *d, size_t cap, const char *s) {
+    size_t n;
+    if (!cap) return;
+    if (!s) s = "";
+    n = strlen(s);
+    if (n >= cap) { n = cap - 1; while (n > 0 && ((unsigned char)s[n] & 0xC0) == 0x80) n--; }
+    memmove(d, s, n);
+    d[n] = 0;
+}
 static char *dup(const char *s) { size_t n = s ? strlen(s) + 1 : 1; char *d = (char *)malloc(n); if (d) memcpy(d, s ? s : "", n); return d; }
 static const char *js(const cJSON *o, const char *k) { const cJSON *v = cJSON_GetObjectItemCaseSensitive(o, k); return cJSON_IsString(v) ? v->valuestring : NULL; }
 static double jn(const cJSON *o, const char *k, double def) { const cJSON *v = cJSON_GetObjectItemCaseSensitive(o, k); return cJSON_IsNumber(v) ? v->valuedouble : def; }
@@ -814,6 +823,7 @@ static void import_complete(void) {
         cpy(title, sizeof title, s);
         n = strlen(title);
         if (n > 5 && (ends_with(title, ".json") || ends_with(title, ".srt"))) title[n - (ends_with(title, ".json") ? 5 : 4)] = 0; }
+    st = BBF_E_UNAVAILABLE;
     if (!cs->available || (st = bb_content_create(cs, title[0] ? title : "Subtitles", cid, &e)) != BBF_OK) { cpy(g.import_err, sizeof g.import_err, e.message); g.import_status = cs->available ? st : BBF_E_UNAVAILABLE; return; }
     st = register_asset(cid, J.kind == 2 ? "subtitle_srt" : "transcript_json", J.path2, aid);
     if (st != BBF_OK) { cpy(g.import_err, sizeof g.import_err, g.err); g.import_status = st; return; }
@@ -1324,7 +1334,7 @@ static void schedule(void) {
         bbf_mkdirs(dir);
         cpy(name, sizeof name, g.title[0] ? g.title : "subtitles");
         for (i = 0; name[i]; i++) if (strchr("<>:\"/\\|?*", name[i]) || (unsigned char)name[i] < 32) name[i] = '_';
-        snprintf(J.path, sizeof J.path, "%s/%s.%s", dir, name, EXT[f]);
+        if (snprintf(J.path, sizeof J.path, "%s/%s.%s", dir, name, EXT[f]) >= (int)sizeof J.path) { g.exp_status[f] = BBF_E_ARG; cpy(g.err, sizeof g.err, "export path too long"); return; }
         memset(&e, 0, sizeof e);
         if (bbf_path_is_local(J.path, &e) != BBF_OK) { g.exp_status[f] = BBF_E_FORBIDDEN; cpy(g.err, sizeof g.err, e.message); return; }
         bbf_uuid_v4(h);

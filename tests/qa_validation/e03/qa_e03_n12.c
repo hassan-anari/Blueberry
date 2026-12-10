@@ -329,6 +329,9 @@ static void t_stress(void) {
     bbf_thread_join(t);
     printf("N12-C host: ok=%d busy=%d refused=%d bad=%d ready_while_other_active=%d | pkg: ops=%d ok=%d busy=%d refused=%d\n",
            ok, busy, refused, bad, mism, s.ops, s.ok, s.busy, s.refused);
+    /* G-5 (QA01 GUARD_AMENDMENTS, PH03-INT03): the unchanged criteria reported as two named checks */
+    printf("N12-C-safety bad=%d %s\n", bad, bad == 0 ? "PASS" : "FAIL");
+    printf("N12-C-liveness host_ok=%d pkg_ops=%d %s\n", ok, s.ops, ok > 0 && s.ops > 0 ? "PASS" : "FAIL");
     QA_CHECK(bad == 0);
     QA_CHECK(ok > 0 && s.ops > 0);
     /* end state consistent: every installed version verifies, the module loads again when 1.0.0 is active */

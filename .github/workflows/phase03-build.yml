@@ -28,7 +28,7 @@ on:
   push:
     # working branches get native coverage through their PR to phase03/integration (no duplicate push+PR runs);
     # PH03-CR002-I01: its implementation branch targets phase03/integration-candidate, so it is covered on push
-    branches: [phase03/integration, phase03/cr002-implementation]
+    branches: [phase03/integration, phase03/cr002-implementation, phase03/integration-candidate]
     paths:
       - "CMakeLists.txt"
       - "CMakePresets.json"

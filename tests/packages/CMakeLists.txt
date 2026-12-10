@@ -76,6 +76,9 @@ foreach(_n12 test_pkg_native test_pkg_native_pkgreg_fx)
     add_dependencies(${_n12} bb_test_module)
   endif()
 endforeach()
+# G-3 (PH03-INT03): deterministic owner close-wait check = byte copy of the QA probe qa/phase03/cr002-interop/probes/
+# qa_owner_close_wait.c at PR #75 head 9817c34 (unchanged; CW-1..3 hold the owner 300 ms after close starts; FAILs
+# deterministically on the pre-fix bounded wait). Picked up by the test_pkg_*.c glob above in both registry backends.
 # DEC-011 adapter suite (fixture backend only)
 bb_pkg_test(test_reg_pkgreg bb_packages_testtrust_pkgreg "${_fx_defs}" test_reg_pkgreg.c pkgreg_fixture.c)
 # PH03 host integration (A-CORE): CR-D1/D2/D3 through the real host, the real gate and real module DLL variants

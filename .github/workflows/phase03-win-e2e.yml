@@ -23,7 +23,7 @@ on:
   # workflow_dispatch needs the file on the default branch; until it is merged the run is triggered by the PR, or by a
   # push to the auxiliary probe branch (bounded R5 iterations without re-running every PR workflow)
   push:
-    branches: [phase03/int02-win-e2e-probe]
+    branches: [phase03/int02-win-e2e-probe, phase03/integration-candidate]   # INT03: head-exact combined runs
   pull_request:
     branches: [phase03/integration]
     paths:
@@ -183,7 +183,7 @@ jobs:
           Get-Content out\e2e_backend.log -Tail 25; Get-Content out\e2e_ui.log -Tail 25
           Write-Output "rc backend=$rb ui=$ru"
           $pb = (Select-String -Path out\e2e_backend.log -Pattern "^e2e_backend=checked steps=17 failures=0" -Quiet) -and (Select-String -Path out\e2e_backend.log -Pattern "^PASS test_e2e_backend" -Quiet)
-          $pu = (Select-String -Path out\e2e_ui.log -Pattern "^e2e_ui=checked steps=\d+ failures=0" -Quiet) -and (Select-String -Path out\e2e_ui.log -Pattern "^PASS test_e2e_ui" -Quiet)
+          $pu = (Select-String -Path out\e2e_ui.log -Pattern "^e2e_ui=checked steps=12 failures=0" -Quiet) -and (Select-String -Path out\e2e_ui.log -Pattern "^PASS test_e2e_ui" -Quiet)
           if (-not ($pb -and $pu)) { Tail out\api.err; Tail out\worker.err; Tail out\relay.err; exit 1 }
       - name: Upload evidence
         if: always()

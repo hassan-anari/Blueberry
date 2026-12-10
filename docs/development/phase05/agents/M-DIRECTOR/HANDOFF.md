@@ -12,6 +12,17 @@
 | Last verified remote SHA | recorded in the PR #49 description / comments (a commit cannot embed its own SHA) |
 | **Status** | **READY-FOR-TARGETED-DELTA-REVIEW** — CPU-only Director: READY for targeted delta review. Optional GPU activation: **NO-GO, disabled** (F4 valid NO-GO, F8 open, TB-012 physical hardware open) |
 
+## PH05-M-INT01 — Director CPU integration candidate (read first)
+| Field | Value |
+|---|---|
+| Task | PH05-M-INT01 Phase 1: prepare and validate the integration of the accepted CPU Director into `phase03/integration` (NOT promoted) |
+| Independent QA | PR #54 head `251079155b68b62f582a49ecd794b4f3ae723f1e`, run 48581801588: **ACCEPT WITH CONDITIONS** (Q3-01, Q3-03, Q3-04) |
+| Candidate | branch `integration/director-cpu-int01`: no-ff merge `e6e678500c20e216d89dec074c4be4bbdf35cbae` of PR #49 head `af8f555d` into `21c995f5`, plus docs-only closure commits |
+| Package binding | bb.director 0.6.0 = archive `1dde7de8…0d9a` / manifest `060b8ea6…8d27` / DLL `0ba9d9e3…233f` only; the 3a30ac8 build (`ab3ec3c8…2ae7`) is **superseded, not for use** |
+| Dispositions | IR-10 **DEF** (engine prerequisite implemented; host approval integration outstanding); Studio S-series = adapter evidence, unverified on the product path |
+| Records | [INTEGRATION_M_INT01.md](INTEGRATION_M_INT01.md), [DIRECTOR_STUDIO_TRACKING.md](DIRECTOR_STUDIO_TRACKING.md) (DS-01..DS-08, all OPEN) |
+| **Status** | Integration candidate; promotion into `phase03/integration` is a separate, owner-approved step. F4 NO-GO, F8/IR-11, TB-012, production signing, G11/TB-008/TB-023, photo consent, N-12 activation carried forward unchanged |
+
 ## PH05-M-ADOPT01 — Director CPU product-host adoption (read first)
 | Field | Value |
 |---|---|

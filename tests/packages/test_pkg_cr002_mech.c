@@ -628,15 +628,18 @@ static void t_can02(void) {
 }
 
 /* ------------------------------------------------------------------ TMP-03 swap race */
-typedef struct swap_ctx { char path[1000], orig[1000], imp[1000]; int tried, swapped, refused; } swap_ctx;
+typedef struct swap_ctx { char path[1000], orig[1000], imp[1000]; int tried, swapped, refused, last_swapped; uint64_t imp_v, imp_f; } swap_ctx;
 static void premap(void *u, const char *rid) {
     swap_ctx *s = (swap_ctx *)u;
     char tmp[1100];
     if (strcmp(rid, "bb.test.rt.rb")) return;
     s->tried++;
     snprintf(tmp, sizeof tmp, "%s.swap", s->path);
-    if (copy_file(s->imp, tmp) == BBF_OK && bbf_rename(tmp, s->path) == BBF_OK) s->swapped++;   /* impostor over the verified path */
-    else { s->refused++; bbf_remove(tmp); }                                     /* Windows: held without delete sharing */
+    s->last_swapped = 0;
+    if (copy_file(s->imp, tmp) == BBF_OK && bbf_rename(tmp, s->path) == BBF_OK) {   /* impostor over the verified path */
+        s->swapped++;
+        s->last_swapped = bbf_path_identity(s->path, &s->imp_v, &s->imp_f) == BBF_OK;   /* the impostor file's identity */
+    } else { s->refused++; bbf_remove(tmp); }                                    /* Windows: held without delete sharing */
 }
 typedef struct idq { uint64_t v, f; int hits; } idq;
 static void id_cb(void *u, const char *p) { idq *q = (idq *)u; uint64_t v = 0, f = 0; if (bbf_path_identity(p, &v, &f) == BBF_OK && v == q->v && f == q->f) q->hits++; }
@@ -652,13 +655,15 @@ static void t_tmp03(void) {
     bbf_mkdirs(tmp);
     CHECK(copy_file(s.path, s.orig) == BBF_OK && copy_file(BB_RT_A_CONFLICT, s.imp) == BBF_OK);
     CHECK_EQ_INT(load("bb.test.interop"), BBF_OK);
+    CHECK(g_ctl != NULL);
+    if (!g_ctl) return;
     bbf_host__set_premap_hook(premap, &s);
     for (i = 0; i < 240; i++) {
         int r = g_ctl->ctl(g_inst, "runtime bb.test.rt.rb", o, sizeof o);
         if (r == BBF_OK) {
             idq q;
             memset(&q, 0, sizeof q);
-            if (bbf_path_identity(s.path, &q.v, &q.f) == BBF_OK) bbf_dl_enum(id_cb, &q);   /* the impostor's file mapped? */
+            if (s.last_swapped) { q.v = s.imp_v; q.f = s.imp_f; bbf_dl_enum(id_cb, &q); }   /* the impostor file mapped? */
             mapped_imp += q.hits;
             g_ctl->ctl(g_inst, "call", o, sizeof o);
             if (!strcmp(o, "OK 42")) ok++; else { wrong++; printf("TMP-03 iteration %d: %s\n", i, o); }   /* 100 = B + impostor A (99) */
@@ -771,7 +776,7 @@ static int lc06_fn(bbf_job *job, void *arg) {
     bbf_engine_call c;
     bbf_progress pg;
     bbf_error e;
-    if (j->lease) j->rc_asset = g_ctl->ctl(g_inst, "asset active bb.test.pack", o, sizeof o);   /* instance reference from a job */
+    if (j->lease) j->rc_asset = g_ctl ? g_ctl->ctl(g_inst, "asset active bb.test.pack", o, sizeof o) : BBF_E_STATE;   /* instance reference from a job */
     memset(&pg, 0, sizeof pg);
     pg.cancel = bbf_job_cancel_flag(job);
     memset(&c, 0, sizeof c);

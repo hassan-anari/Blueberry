@@ -84,7 +84,7 @@ struct bbf_module_inst {
     bbf_asset_file *files[64];
     int nfiles;
     int leak;
-    volatile int calls;
+    int calls;                        /* engine calls in flight, from several job threads: atomic */
     void (*tstop)(void);
 };
 
@@ -113,7 +113,7 @@ static int dir_run(bbf_module_inst *m, const char *request_json, const char *con
     const char *op = strstr(request_json, "\"validate_scene\"") ? "validate_scene" : "render_preview";
     (void)local_paths; (void)local_path_count; (void)err; (void)errcap;
     *out_result_json = NULL;
-    m->calls++;
+    __atomic_add_fetch(&m->calls, 1, __ATOMIC_SEQ_CST);
     request_id(request_json, rid);
     if (!strcmp(m->mode, "slow") || !strcmp(m->mode, "resultoncancel")) {
         int i;
@@ -123,7 +123,7 @@ static int dir_run(bbf_module_inst *m, const char *request_json, const char *con
                     snprintf(buf, sizeof buf, "{\"schema\":\"blueberry.engine_result.v1\",\"request_id\":\"%s\",\"capability\":\"director@1\",\"operation\":\"%s\",\"status\":\"BBF_CANCELLED\",\"output\":null,\"message\":\"\"}", rid, op);
                     *out_result_json = dup(buf);
                 }
-                m->calls--;
+                __atomic_add_fetch(&m->calls, -1, __ATOMIC_SEQ_CST);
                 return BBF_CANCELLED;
             }
             nap();
@@ -144,7 +144,7 @@ static int dir_run(bbf_module_inst *m, const char *request_json, const char *con
     }
     else snprintf(buf, sizeof buf, "{\"schema\":\"blueberry.engine_result.v1\",\"request_id\":\"%s\",\"capability\":\"director@1\",\"operation\":\"%s\",\"status\":\"BBF_OK\",\"output\":{\"schema\":\"blueberry.director_validation.v1\",\"valid\":true,\"issues\":[]},\"message\":\"\"}", rid, op);
     *out_result_json = dup(buf);
-    m->calls--;
+    __atomic_add_fetch(&m->calls, -1, __ATOMIC_SEQ_CST);
     return BBF_OK;
 }
 static int dir_describe(bbf_module_inst *m, char **out) { (void)m; *out = dup("{}"); return BBF_OK; }
@@ -374,7 +374,7 @@ static const void *query(bbf_module_inst *m, const char *cap) {
     if (!strcmp(cap, "bb.test.interop@1")) return &g_ctl;
     return NULL;
 }
-static int active_work(bbf_module_inst *m) { return m ? m->calls : 0; }   /* accounts 1/2 only - never leases */
+static int active_work(bbf_module_inst *m) { return m ? __atomic_load_n(&m->calls, __ATOMIC_SEQ_CST) : 0; }   /* accounts 1/2 only - never leases */
 static void cancel_all(bbf_module_inst *m) { (void)m; }
 static void resources(bbf_module_inst *m, bbf_mod_resources *r) { (void)m; (void)r; }
 

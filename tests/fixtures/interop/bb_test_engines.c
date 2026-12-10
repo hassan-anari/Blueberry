@@ -34,7 +34,7 @@ typedef struct bb_interop_ctl_v1 { uint32_t abi, size; int (*ctl)(bbf_module_ins
 struct bbf_module_inst {
     char *result, *last;
     int calls, pulls, thread_pcm, stash;
-    volatile int active;
+    int active;   /* atomic */
     int pcm_rc, thread_rc, pulled;
     const bbf_pcm_source_v1 *st_pcm;   /* kept from a finished call (contract violation fixture) */
     const bbf_progress *st_pg;
@@ -63,17 +63,17 @@ static int e_describe(bbf_module_inst *m, char **out) { (void)m; *out = dup("{}"
 static int e_run(bbf_module_inst *m, const char *req, const char *const *lp, int32_t n, const bbf_progress *pg, char **out, char *err, size_t errcap) {
     int r;
     (void)lp; (void)n; (void)err; (void)errcap;
-    m->active++;
+    __atomic_add_fetch(&m->active, 1, __ATOMIC_SEQ_CST);
     if (pg && pg->report) pg->report(pg->user, 0.5, "test");
     if (m->stash) { m->st_pg = pg; m->st_pcm = NULL; }
     r = finish(m, req, out);
-    m->active--;
+    __atomic_add_fetch(&m->active, -1, __ATOMIC_SEQ_CST);
     return r;
 }
 static int a_transcribe(bbf_module_inst *m, const char *req, const bbf_pcm_source_v1 *pcm, const bbf_progress *pg, char **out, char *err, size_t errcap) {
     int i, r;
     (void)err; (void)errcap;
-    m->active++;
+    __atomic_add_fetch(&m->active, 1, __ATOMIC_SEQ_CST);
     m->pcm_rc = BBF_OK;
     m->pulled = 0;
     for (i = 0; i < m->pulls && pcm; i++) {   /* on the call thread: legitimate */
@@ -86,7 +86,7 @@ static int a_transcribe(bbf_module_inst *m, const char *req, const bbf_pcm_sourc
     if (m->thread_pcm && pcm) { pcm_job j; j.pcm = pcm; j.rc = -999; run_thread(&j); m->thread_rc = j.rc; }
     if (m->stash) { m->st_pcm = pcm; m->st_pg = pg; }
     r = finish(m, req, out);
-    m->active--;
+    __atomic_add_fetch(&m->active, -1, __ATOMIC_SEQ_CST);
     return r;
 }
 static void e_free(void *p) { free(p); }
@@ -131,7 +131,7 @@ static const void *query(bbf_module_inst *m, const char *cap) {
     if (!strcmp(cap, "bb.test.interop@1")) return &g_ctl;
     return NULL;
 }
-static int active_work(bbf_module_inst *m) { return m ? m->active : 0; }
+static int active_work(bbf_module_inst *m) { return m ? __atomic_load_n(&m->active, __ATOMIC_SEQ_CST) : 0; }
 static void cancel_all(bbf_module_inst *m) { (void)m; }
 static void resources(bbf_module_inst *m, bbf_mod_resources *r) { (void)m; (void)r; }
 static const bbf_module_desc g_desc = {

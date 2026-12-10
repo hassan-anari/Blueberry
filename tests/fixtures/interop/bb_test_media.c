@@ -29,7 +29,8 @@ static void nap(void) { struct timespec ts; ts.tv_sec = 0; ts.tv_nsec = 5000000L
 
 BBF_MODULE_EXPORT const bbf_module_desc *bbf_module_entry(uint32_t host_abi);
 
-struct bbf_module_inst { volatile int readers, pulls; };
+struct bbf_module_inst { int readers, pulls; };   /* updated from several reader threads: atomic */
+#define ADD(p, v) __atomic_add_fetch((p), (v), __ATOMIC_SEQ_CST)
 struct bbf_media_reader {
     bbf_module_inst *m;
     long long frames, pos;
@@ -58,7 +59,7 @@ static int m_open(bbf_module_inst *m, const char *path, int32_t rot, bbf_media_r
     r->frames = (p = strstr(txt, "frames=")) ? atoll(p + 7) : 16000;
     r->pull_ms = (p = strstr(txt, "pull_ms=")) ? atoi(p + 8) : 0;
     r->seed = (p = strstr(txt, "seed=")) ? (unsigned)strtoul(p + 5, NULL, 10) : 1u;
-    m->readers++;
+    ADD(&m->readers, 1);
     *out = r;
     return BBF_OK;
 }
@@ -71,15 +72,15 @@ static int m_read_audio(bbf_media_reader *r, const bbf_audio_format *want, uint3
     if (r->cancelled) return BBF_CANCELLED;
     if (want && (want->channels != 1 || want->sample_format != BBF_SAMPLE_S16)) return BBF_E_UNSUPPORTED;
     if (r->pos >= r->frames) return BBF_E_NOT_FOUND;   /* end of stream */
-    r->m->pulls++;
+    ADD(&r->m->pulls, 1);
     for (steps = r->pull_ms / 5; steps > 0; steps--) {   /* the "decoder step" of this pull */
-        if (r->cancelled) { r->m->pulls--; return BBF_CANCELLED; }
+        if (r->cancelled) { ADD(&r->m->pulls, -1); return BBF_CANCELLED; }
         nap();
     }
-    if (r->cancelled) { r->m->pulls--; return BBF_CANCELLED; }
+    if (r->cancelled) { ADD(&r->m->pulls, -1); return BBF_CANCELLED; }
     n = r->frames - r->pos;
     if (n > (long long)max_frames) n = max_frames;
-    if (!(s = (int16_t *)malloc((size_t)(n ? n : 1) * sizeof *s))) { r->m->pulls--; return BBF_E_INTERNAL; }
+    if (!(s = (int16_t *)malloc((size_t)(n ? n : 1) * sizeof *s))) { ADD(&r->m->pulls, -1); return BBF_E_INTERNAL; }
     for (i = 0; i < n; i++) { unsigned v = (unsigned)(r->pos + i) * 2654435761u ^ r->seed * 40503u; s[i] = (int16_t)(v >> 16); }
     memset(out, 0, sizeof *out);
     out->abi = 1; out->size = (uint32_t)sizeof *out;
@@ -91,11 +92,11 @@ static int m_read_audio(bbf_media_reader *r, const bbf_audio_format *want, uint3
     out->release = rel;
     out->producer = s;
     r->pos += n;
-    r->m->pulls--;
+    ADD(&r->m->pulls, -1);
     return BBF_OK;
 }
 static int m_read_video(bbf_media_reader *r, int32_t pf, bbf_video_frame *out) { (void)r; (void)pf; (void)out; return BBF_E_UNSUPPORTED; }
-static void m_close(bbf_media_reader *r) { if (r) { r->m->readers--; free(r); } }
+static void m_close(bbf_media_reader *r) { if (r) { ADD(&r->m->readers, -1); free(r); } }
 static void m_free(void *p) { free(p); }
 #ifdef BB_MEDIA_CANCEL
 static int m_cancel(bbf_media_reader *r) { if (!r) return BBF_E_ARG; r->cancelled = 1; return BBF_OK; }
@@ -114,7 +115,7 @@ static int create(const bbf_host_api *host, const char *dir, bbf_module_inst **o
 }
 static void destroy(bbf_module_inst *m) { free(m); }
 static const void *query(bbf_module_inst *m, const char *cap) { (void)m; return !strcmp(cap, BBF_CAP_MEDIA_V1) ? &g_media : NULL; }
-static int active_work(bbf_module_inst *m) { return m ? m->pulls : 0; }
+static int active_work(bbf_module_inst *m) { return m ? __atomic_load_n(&m->pulls, __ATOMIC_SEQ_CST) : 0; }
 static void cancel_all(bbf_module_inst *m) { (void)m; }
 static void resources(bbf_module_inst *m, bbf_mod_resources *r) { (void)m; (void)r; }
 static const bbf_module_desc g_desc = {

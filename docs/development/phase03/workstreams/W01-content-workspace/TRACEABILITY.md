@@ -22,3 +22,17 @@
 | Router availability | N1 | `bb_router.c` `k_available` + PLAN-01, PLAN-04 | `test_ui_router` (avail 13) | |
 | Agent preparation | N3, N4 | `AGENT_BINDING.md`, `agent_anchors.json` | — (data only) | |
 | Windows native window | — | `bb_shell.c` self-test shots PLAN-01 ×3, PLAN-04 ×1 | CI smoke (BB_UI_SELFTEST) | `evidence/ui-selftest` in the CI artifact |
+
+## R01 (QA PR #77 findings)
+
+| Finding | Code | Test | Evidence |
+|---|---|---|---|
+| F-01 | `bb_content.h` BB_SHORT_BUF, `bb_utf8_cps`, `bb_text_check`, `bb_brief_build(orig…)`, `bb_brief.unfit`; `save_brief` | B01–B04, QA Q03 | `W01B_PLAN-04_brief-max_*`, `W01B_PLAN-04_brief-over-limit_*`, `W01B_PLAN-04_fa-brief_*` |
+| F-02 | BB_TITLE_BUF rows/inputs, `do_create`, `disp_wrap`, hero heading a11y | B05, QA Q09 | `W01B_PLAN-04_title-fa500_*` |
+| F-03 | `save_brief` re-read before create; `cnt.brief_created_elsewhere` | B06, QA Q04 | `W01B_PLAN-04_first-brief-refused_*`; Issue #79 comment |
+| F-04 | `bb_cnt_rows_all`, column paging `BB_CNT_PAGE`, "Show more" | B07, QA Q06 | `W01B_PLAN-01_large-board_*` |
+| F-05 | `bb_hist_rows_total` (newest), `cnt.history_older` | B08, QA Q07 | `W01B_PLAN-04_history-150_*`, window `W01-PLAN-04_history-90_*` |
+| F-06 | `bb_sync_entities` / `bb_sync_brief` (bbf_outbox_list_json), `refusal_text`, save message tied to its head | B09, QA Q08 | `W01B_PLAN-0*_sync-*`, window `W01-PLAN-04_refused_*`, `W01-PLAN-01_populated_*` |
+| F-07 | `status_text` + `err_key` (`cnt.err.*`), `bbf_log` | B10 | — |
+| F-08 | "b%lld" everywhere for briefs | B11 | — |
+| D-1…D-7 | `bb_content_header`, `bb_content_header_actions`, `tab_rail` (PLAN-04), card/hero identity in a11y values, info control, `fade_edges` | T01–T13, window captures | `ui-window-w01/*` |

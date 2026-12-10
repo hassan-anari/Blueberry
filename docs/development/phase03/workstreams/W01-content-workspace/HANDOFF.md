@@ -1,6 +1,46 @@
 # PH03-W01 Content Workspace — HANDOFF
 
-**Status: READY-FOR-INDEPENDENT-CONTENT-WORKSPACE-REVIEW** (supported slice complete; unsupported requirements listed below).
+**Status: READY-FOR-TARGETED-W01-DELTA-REVIEW** (PH03-W01-R01 remediation of QA PR #77 findings F-01…F-08 and D-1…D-7,
+supported slice only). Draft PR #73 → `phase03/integration-candidate`. No merge, no force-push, no deployment, no engine
+activation, no network. G-LIVE and G-OWNER remain open.
+
+## R01 identities
+
+| Item | Value |
+|---|---|
+| Frozen input of R01 | `3a6f727549b68f83761636c81ce604496cc95084` (executable `506236a`) · QA PR #77 head `be5e3e9bd1faf29f9bbeacfd9688cc124f597ff0` |
+| R01 commits | 98abb02 (cp1, `[skip ci]`, unverified) → 56cb46a → ab6e3e3 → 99451a8 → **7a0fa41 (final executable)** → docs-only |
+| Final executable source | `7a0fa41aae40cfef470b69b70ecfcd2dbea76017` |
+| Authoritative Windows CI | phase03-build 48542322766 success: release 130/130 (skipped 0), debug-asserts 130/130 (skipped 0), stubs 61/61, self-test 35/35, UIA 13/13 |
+| W01 CI | phase03-w01-content 48542316864 success (release + debug-asserts): content 154/0, bounds 1277/0, real-window 123/0 (10 captures, UIA 2/2) |
+| Contract checks | contracts-v1 48542316683 / 48542325419, server-ci 48542325497: success |
+| Runnable artifact (separate) | `blueberry-w01-win64-7a0fa41aae40` id 16404696724 sha256:a48ff086040cd498df308a97568f89bc181d5aa8630c590ba3b89dd8677216bf · blueberry.exe sha256:ab16a9731837582e89ec0d3585e21eb462569b438cbd197dea50f695d2b50aa4 |
+| Evidence artifacts | `blueberry-w01-evidence-release-1` id 16404481761 sha256:6d88f55e8607393aec370a94e0befa65af827e33a3a36ea0a5f94f8fd04ce61b · `blueberry-w01-evidence-debug-asserts-1` id 16403836574 sha256:d715c802ad7af1d26c9730fe38f4b7c2f1f932e83b55134e01b113caf08ddcd4 (A-CORE run artifacts in REMEDIATION_R01.md) |
+| QA probe (unchanged, be5e3e9) | local Linux headless against 7a0fa41: 19/19 PASS, 0 DEFECT (397/0 checks). Windows QA rerun: QA's own workflow (identity-gated to the QA head) — NOT RUN by the author |
+
+Details (finding → correction → test, design D-1…D-7, evidence classes, superseded runs): `REMEDIATION_R01.md`.
+Screenshot hashes: `EVIDENCE_SHA256_R01.txt`. F-03 storage/sync invariant: Issue #79 comment
+https://github.com/hassan-anari/Blueberry/issues/79#issuecomment-7584677292 (no shared contract change made).
+
+## R01 files
+
+`src/ui/bb_content.{h,c}`, `src/ui/bb_shell_content.c`, `src/ui/bb_shell.c` (header hooks, no tab bar on PLAN-04, test
+hook for the self-test shot list + route paths), `src/ui/bb_shell_priv.h` (internal), `assets/i18n/{en,fa}.json`
+(new `cnt.*` strings; FA is a B-UI translation pending owner review), `tests/ui/test_ui_content_bounds.c`,
+`tests/ui/test_ui_content_window.c` (Windows only), `tests/ui/CMakeLists.txt`, `.github/workflows/phase03-w01-content.yml`
+(W01-owned; `phase03-build.yml` untouched). No public header, ABI, storage, migration, server, contract or Agent file.
+
+## R01 next action
+
+Targeted W01 delta review of PR #73 at executable `7a0fa41` (QA may rerun `qa_w01_content` on Windows with its own
+workflow). Then: G-OWNER physical owner GUI acceptance with a populated workspace, G-LIVE backend sync E2E, owner
+decisions REQ-W01-01…05, Issue #79 brief uniqueness, FA string review.
+
+---
+
+# History: initial delivery (superseded status, kept for the record)
+
+**Status then: READY-FOR-INDEPENDENT-CONTENT-WORKSPACE-REVIEW** (supported slice complete; unsupported requirements listed below).
 Draft PR #73 → `phase03/integration-candidate`. No merge, no force-push, no deployment, no engine activation, no network.
 
 ## Identities

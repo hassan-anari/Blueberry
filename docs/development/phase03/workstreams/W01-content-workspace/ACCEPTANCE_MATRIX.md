@@ -37,3 +37,21 @@ No fixture data is used anywhere in W01: `bb_content_svc()->fixture` is NULL in 
 ## Windows CI
 
 See HANDOFF.md (exact run, job and artifact identities).
+
+## R01 additions (executable 7a0fa41; WIN-CI = run 48542316864 and 48542322766)
+
+| Requirement (R01) | Test | Class | Result |
+|---|---|---|---|
+| Persian / ZWNJ / 4-byte UTF-8 validation; invalid sequences refused | bounds B01 | unit | PASS (local + WIN-CI) |
+| Brief 2000 code points (Persian+ZWNJ, 4-byte) byte-exact; 2001 refused, draft kept; invalid UTF-8 refused | bounds B02; QA Q03b–d | REAL-STORAGE | PASS |
+| Untouched members byte-exact, only the edited member changes (`changed_fields` = ["/goal"]) | bounds B03; QA Q03a | REAL-STORAGE | PASS |
+| Stored member the page cannot hold: shown, editing refused | bounds B04 | REAL-STORAGE | PASS |
+| Title 500 code points created/shown in full; 501 / invalid refused | bounds B05; QA Q09, Q09b, Q09c | REAL-STORAGE | PASS |
+| Concurrent first brief refused, draft kept, no duplicate (UI re-read boundary; not atomic cross-device) | bounds B06; QA Q04 | REAL-STORAGE (second handle) | PASS |
+| Large board (300 / 1000 items): truthful count, newest first, paging, filter finds all | bounds B07; QA Q06 | REAL-STORAGE | PASS |
+| Long history (70 / 150): head present, omitted counted | bounds B08; QA Q07 | REAL-STORAGE | PASS |
+| Sync transitions pending → acknowledged → retry → refused (reason) | bounds B09; QA Q08a/b | REAL-STORAGE + TEST-DRIVEN results (no server) | PASS |
+| No raw status names in user text; diagnostics logged | bounds B10 | HEADLESS a11y | PASS |
+| Revision labels bN / rN | bounds B11; T07 | HEADLESS | PASS |
+| Populated PLAN-01 / PLAN-04 on the real Win32 window, EN/FA, dark/light, 1600×1000 and 1280×720, UIA | test_ui_content_window | WIN-CI real window (engineering, not G-OWNER) | PASS 10/10, UIA 2/2 |
+| Live backend sync (G-LIVE), physical owner GUI (G-OWNER) | — | — | NOT RUN |

@@ -1,45 +1,71 @@
 # PH04-AB-M1 — HANDOFF
 
-Status: **READY-FOR-INDEPENDENT-M1-REVIEW** (engineering class E1; not E2, not merged). R1–R7 are implemented with
-evidence; G-WIN-E2E for the M1 scope is exercised on Windows against the real backend over TLS. Independent Agent UI
-acceptance and the INT02 combined-head alignment remain mandatory before acceptance (below).
+Status: **READY-FOR-TARGETED-M1-DELTA-REVIEW** (PH04-AB-M1-R01 targeted remediation of QA PR #72; engineering class
+E1; not E2, not merged). Delta under review: `1affa09..c1f6877` (executable) plus the records commit on top.
 
 ## Identity
 
 | Item | Value |
 |---|---|
 | Branch / PR | `phase04/agent-bridge-m1`, Draft PR #67 → `phase03/integration-candidate` (no replacement branch or PR) |
-| Continuation start | `ec5147ad7cd80bf7c064bd11d52f4c5857e16f51` (owner-verified) |
-| Executable SHA (all final CI) | `4c78929fd10433dd25cfae8f3fc672ef6302a4bb` |
-| Final head | records commit on top of `4c78929` (docs only); SHA in the PR description |
+| Previous reviewed executable | `4c78929fd10433dd25cfae8f3fc672ef6302a4bb` (QA PR #72 @ `53b6037`) |
+| R01 start (remote head) | `1affa09466d23af56c16e9f78b85c805f3c37fe0` (docs only over `4c78929`) |
+| **Final executable SHA** | `c1f68774803ba1fc7590a04b60dfe266bfde7ef4` |
+| Final head | records commit on top of `c1f6877` (docs only; SHA in the PR description) |
+| Authoritative CI | `phase04-m1-r01` run 48529053815 on exact `c1f6877`: success, 12/12 jobs |
+| Records | M1_R01_REMEDIATION.md (what and why), M1_EVIDENCE.md (runs, CE/MT, artifacts + SHA-256), EXECUTION_PROTOCOL §12.7, FOUNDATION_REPORT_ONLINE_LINK_LIFETIME.md |
 | Decisions | DECISIONS_M1.md (OD-AB-01..16 + Amendments A/B/C) — binding, not reopened |
-| Evidence | M1_EVIDENCE.md (runs, artifacts + SHA-256, findings, classes) |
 
-## Done in this continuation
-| Item | Where | Evidence |
+## Checkpoints of R01 (fast-forward, remote SHA verified after each push)
+
+| SHA | Content | CI |
 |---|---|---|
-| R5.1 context (surface, runtime CapabilitySnapshot with engine gate closed, originating device) | `bb_agent_set_context_fn`, `bb_brc_context_json` | test_bridge_ctl; E2E (server offers `ui.navigate` only from it) |
-| R5.2 lifecycle: digest, binding, ledger, ack, confirmation policy, router execution, outcome, reported only on acceptance, read-back before resend, conflict, recovery | `src/ui/agent/bb_bridge_ctl.{h,c}`, `bb_agent_raw` | test_bridge_ctl (78), phase03-e2e step 15, win-agent-e2e step 16 |
-| R5.3 cards (awaiting / refused / unavailable / expired / executing / succeeded / failed / cancelled / effect unknown / waiting), confirm + cancel, EN/FA, help-index guidance incl. signed-out / offline | `bb_shell_agent.c` `local_action_card`, embedded `assets/help/core.v1.json` | controller states; visuals open (F-M1-07) |
-| R5.4 lifetime, F-M1-03 resolved | `bb_shell_agent_tick` (every frame, every route) | E2E navigation away + report; shutdown regression kept (phase04-agent-ui idle probe) |
-| R6 proposal round trip (supported portion) | phase03-e2e step 16 | real backend |
-| R7 operational E2E (success, refused, duplicate, cancel, restart, delivery_uncertain + expiry) | phase03-e2e step 15 | real backend, MockProvider |
-| G-WIN-E2E (M1 scope) | `.github/workflows/phase04-win-agent-e2e.yml` (INT02 R5 arrangement, test-only copy) | 48433863373 |
-| F-M1-05 product transport event headers | `bb_agent.c` | fixed + regression |
+| `65893fa` | R1 ownership API, test_bridge_lifetime | `[skip ci]` — unverified at the time |
+| `ef9c006` | R4 durable catalogue binding, R2 `r6_sync` diagnosis | `[skip ci]` — unverified at the time |
+| `028ddf5` | R3, R5, F07, workflow `phase04-m1-r01` | 48523881301 failure (lifetime: found the ledger UAF); rest success |
+| `defc817` | `[lifetime-only]` pre-fix witness + regression | 48527938254 failure as expected (witness) |
+| `c1f6877` | ledger lifetime fix + records → **final executable** | 48529053815 **success** |
 
-## Open (exact)
-1. **Independent Agent UI acceptance** incl. the local-action card visuals / UIA walk (F-M1-07).
-2. **INT02 combined head**: after this PR is combined with `phase03/integration-candidate` (which carries INT02), rerun
-   phase03-e2e, phase03-win-e2e, phase04-win-agent-e2e, phase04-agent-ui and phase03-build on the combined SHA;
-   reconcile F-M1-01 with the shared-core correction if present.
-3. **R6 UI gates**: no AVAILABLE content screen to open the changed item (PLAN-04 NOT_IMPLEMENTED, kept truthful);
-   no approved Undo control in OV-04 (undo proved through the model + the approved CP-K6 route).
-4. F-M1-02 parity check by independent QA; F-M1-06 (TLS refusal reported as `offline`) for the Phase 03 owner.
-5. E2 classes (release candidate, admitted provider, physical Windows).
+## Done in R01
 
-Not in scope and not started: M1b bounded orchestration, engine adapters, engine activation.
+| Finding | Result |
+|---|---|
+| QA-M1-F02 controller lifetime | fixed: `bb_agent_raw_owner` / `bb_agent_raw_release`, `bb_brc_attach`; plus `bb_br_ledger_get` read-after-free (found by the new loops, M1-owned, fixed, regression) |
+| QA-M1-F01 Windows R6 sync | cause confirmed: explicit sync during a stream-started round → BUSY; the old assertion skipped the wait. 10/10 Windows CE runs PASS on R01 sources (3 of 20 syncs met BUSY, all handled) |
+| QA-M1-F04 numbers | explicit Agent domain |v| ≤ 2^53−1, `unsafe_number`; cross-language vectors; no contract amendment |
+| QA-M1-F05 catalogue binding | durable per account+device, `catalogue_unverified` when unknown |
+| QA-M1-F06 outcomes | single-transaction decision + evidence + idempotent 409 |
+| F03, F07, F08, F09, F10, F11 | recorded (provenance CE/MT, README, ledger limit, expiry mapping, naming map, simulated vs real interruption) |
+
+## Remaining gates (finite)
+1. **INT02 combined head** (mandatory): after combining with `phase03/integration-candidate`, run `phase04-m1-r01`
+   (or its jobs), `phase03-win-e2e`, `phase04-win-agent-e2e`, `phase04-agent-ui`, `phase03-build` on the combined SHA;
+   ≥5 independent Windows real-backend E2E there too; reconcile F-M1-01 with the shared-core correction if present.
+2. **Foundation `bbf_app_online.c:687` link-body read after free** — owner A-CORE/PH03-INT; reported with evidence and
+   a suggested one-line fix; not dynamically reproduced (ASan witness rc 0); must be fixed or accepted on the combined head.
+3. **QA-M1-F09 owner decision**: admit `expired_unexecuted` in the outcome schema, or amend §12.1 to the `timed_out`
+   behaviour (no change made; QA QS-04 remains XFAIL).
+4. **F-M1-06** distinct TLS-refusal presentation (release obligation, Phase 03 / UI owner).
+5. **F-M1-07** local-action card visuals / UIA walk — independent Agent UI acceptance (out of scope here).
+6. **R6 UI gates** unchanged: no AVAILABLE content screen (PLAN-04 NOT_IMPLEMENTED), no approved Undo control in OV-04.
+7. **QA re-review** of the R01 delta (targeted M1 delta review), and E2 classes (release candidate, admitted provider,
+   physical Windows, owner profile).
+
+Not in scope and not started: M1b, engine adapters, engine activation, live providers, PR #76 content.
+
+## Commands
+- Re-run evidence: push to `phase04/agent-bridge-m1` touching a workflow path (or `workflow_dispatch` once the
+  workflow is on the default branch); `[lifetime-only]` in the commit message runs only the two lifetime jobs.
+- Local: `cmake -S . -B b -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBB_ASSERTS=ON -DBB_FAULT_INJECTION=ON -DBB_BUILD_TESTS=ON
+  -DCMAKE_PROJECT_INCLUDE=<qa>/qa_hook.cmake`; run `test_bridge`, `test_bridge_ctl`, `test_bridge_lifetime`,
+  `qa_ctl_teardown_*` with `GLIBC_TUNABLES=glibc.malloc.tcache_count=0 MALLOC_PERTURB_=165`.
+- Server: `cd server && pytest tests/test_m1_local_actions.py tests/test_m1_number_domain.py tests/test_m1_bridge_golden.py`
+  (PostgreSQL, Redis, SeaweedFS as in the workflow).
 
 ## Method notes
-- Pushes through the GitHub Git Data API (`ghpush.py`, fast-forward only, tree verified per commit). No force-push,
-  no merge, no other branch or PR, no deployment, no signing, no live provider calls.
-- Local builds: zig cc (clang 22) on Linux aarch64, Debug + asserts + fault injection, real storage + native headless.
+- Pushes through the GitHub Git Data API (fast-forward only, tree verified per commit). No force-push, no merge, no
+  other branch or PR touched, no deployment, no signing, no paid provider calls (MockProvider only), no engine activation.
+- Cross-owner edit (documented): `.github/workflows/phase04-agent-ui.yml` README text only (QA-M1-F07); that workflow does
+  not run on this branch.
+- Local builds: zig cc (clang) on Linux aarch64, Debug + asserts + fault injection. CI on windows-2025 / ubuntu-24.04 is
+  the reference; nothing here is physical Windows.

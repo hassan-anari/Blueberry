@@ -32,22 +32,26 @@ snprintf(body, n, "{\"tenant_id\":\"%s\",\"data\":%.*s,\"sha256\":\"%s\"}", o->t
 
 - Normally invisible: the freed block is not reused between `bbf_free` and `snprintf`, so the bytes are still the
   workspace JSON and every observed link has succeeded (all E2E link steps pass on Linux and Windows).
-- Under a hardened allocator (Windows full page heap, ASan, MALLOC_PERTURB_ with no thread cache) it is an access
+- Under a hardened allocator (Windows full page heap, ASan, MALLOC_PERTURB_ with no thread cache) it would be an access
   violation, or a link body whose `data` differs from what was listed. `sha256` is a decoded string owned by the parsed
   document and stays correct; whether the server rejects a data/sha mismatch on this route was **not verified** in
   this pass (owner to confirm).
 - Not on the Agent / M1 path; not the cause of QA-M1-F01 (see M1_R01_REMEDIATION.md §R2).
 
-## Reproduction
+## Reproduction status (exact)
 
-1. Same-class detection already ran for the M1 ledger (`bb_br_ledger_get`, fixed in M1): ASan
-   `heap-use-after-free ... bj_int` in run 48523881301 (Linux lifetime job), full page heap
-   `0xC0000005` 20/20 on Windows in the same run.
-2. For this line: workflow `phase04-m1-r01`, job `linux-e2e`, step "Foundation witness - E2E under ASan
-   (NON-GATING)" builds `test_e2e_backend` with `-fsanitize=address` against the real backend and runs it with
-   `ASAN_OPTIONS=detect_leaks=0:halt_on_error=1`. Its output (`e2e-asan.log`, `e2e-asan-outcome.txt` in the
-   `m1r01-evidence-linux-e2e` artifact of the final run) is the evidence; the run id is in M1_EVIDENCE.md.
-3. Locally: any ASan build of `test_e2e_backend` reaching the "link workspace" step.
+- **Established by inspection**: `bj_val.raw` is a span into the parser input (`bbf_json.c` `bj_parse` keeps
+  `p.p = buf`; no copy), `ents` is released by `bbf_free` before `snprintf` reads `dv->raw`. The identical mechanism
+  was dynamically confirmed in M1's `bb_br_ledger_get` (ASan run 48523881301; Windows page heap + gdb frame
+  `bj_int ← bb_br_ledger_get` in run 48527938254) and fixed there.
+- **Not dynamically reproduced for this line**: the non-gating step "Foundation witness - E2E under ASan" in run
+  48529053815 (exact `c1f6877`, job `linux-e2e`, artifact `m1r01-evidence-linux-e2e`, files `e2e-asan.log`,
+  `e2e-asan-outcome.txt`) reached step 8 (`bb_online_link`) and finished `e2e_asan_rc=0`, steps=20 failures=0, no
+  ASan report. Most likely reason: the stale read happens inside libc's `snprintf` (`%.*s` with an explicit length),
+  which this ASan configuration does not check; the M1 case was found because `bj_int` is instrumented project code.
+- Suggested dynamic reproduction for the owner: (a) Windows full page heap (IFEO `GlobalFlag 0x02000000`,
+  `PageHeapFlags 0x3`) on `test_e2e_backend.exe` through step 8 — the CRT `snprintf` read of a decommitted page faults;
+  or (b) replace the `%.*s` copy with a `memcpy` from `dv->raw` in a scratch build under ASan.
 
 Static scan of the same pattern (parse → free the text → read a span) over `src/**`: only this site reads a raw span
 after the free. `bbf_app_online.c:741` and `:903` free the text first but read only decoded strings / types (safe as

@@ -206,6 +206,12 @@ Duplicate delivery: a second controller over the same ledger renders, sends noth
 Scripted-transport cases (`test_bridge_ctl`): outcome without HTTP answer → read-back → arrived / not arrived → resend;
 409 conflict; transport dropped while reporting; account switch; workspace closed; tampered digest; foreign account.
 
+## PH04-AB-M1-R01 targeted remediation (2026-12-10)
+QA PR #72 findings F01–F11 remediated or recorded in M1_R01_REMEDIATION.md (R1 controller/model ownership +
+`bb_br_ledger_get` lifetime fix; R2 BUSY sequencing confirmed; R3 number domain; R4 durable catalogue binding; R5 atomic
+outcome accounting; R6 records). Final executable `c1f6877`; evidence M1_EVIDENCE.md (R01 section). Foundation defect
+handed over: FOUNDATION_REPORT_ONLINE_LINK_LIFETIME.md.
+
 ## Not done / open (see HANDOFF.md)
 Independent Agent UI acceptance; INT02 combined-head alignment; the R6 UI gates above; local-action card visual evidence
 in the headless/Windows UI suites (the card's states are proved through the controller, not yet through screenshots);

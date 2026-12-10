@@ -121,3 +121,19 @@ Windows-over-TLS for the composition; Windows fixture/headless for the Agent UI)
 | proposal → review → approval → revision → sync → navigation → undo | met for the supported portion; navigation truthfully refused; undo via approved route (no UI control) | e2e step 16 |
 | local-action card visuals / accessibility | **open** (F-M1-07) — independent Agent UI acceptance | — |
 | Windows real backend (G-WIN-E2E, M1 scope) | met at E1 on this branch; combined-head rerun required | 48433863373 |
+
+## M1-R01 targeted remediation status (final executable `c1f6877`, run 48529053815, commit-exact)
+
+| Item | State | Evidence |
+|---|---|---|
+| QA-M1-F02 controller / model teardown in any order | met (E1): ownership API + `bb_br_ledger_get` fix; ASan, UBSan, MALLOC_PERTURB_, Windows full page heap loops clean incl. QA probes | lifetime jobs, test_bridge_lifetime, test_bridge `ledger_numeric_fields` |
+| QA-M1-F01 Windows real-backend E2E (G-WIN-E2E, M1 scope) | met (E1) at CE: 5/5 on `c1f6877` (+5/5 on `028ddf5`); 0 R6 failures, 0 crashes; BUSY cause confirmed | windows-e2e run1..5 artifacts |
+| QA-M1-F04 number domain | met: refusal `unsafe_number` beyond ±(2^53−1) on server and desktop; 66 cross-language vectors | test_m1_number_domain, test_bridge |
+| QA-M1-F05 catalogue binding after rebind / restart | met: durable per account+device; unknown → `catalogue_unverified` | test_bridge_ctl, QA CR-05b PASS |
+| QA-M1-F06 contradicting outcomes | met: one transaction; loser kept as evidence with 409; QA QS-06 XPASS | test_m1_local_actions R5 tests |
+| QA-M1-F03/F07–F11 records | met (documented) | M1_R01_REMEDIATION §R6, M1_EVIDENCE CE/MT labels, EXECUTION_PROTOCOL §12.7 |
+| QA-M1-F09 `expired_unexecuted` vs schema | **open — owner decision** (no wire change made) | QS-04 XFAIL |
+| F-M1-06 TLS refusal presentation | **open — release obligation** (Phase 03 / UI owner) | — |
+| F-M1-07 card visuals / UIA | **open — independent Agent UI acceptance** | — |
+| INT02 combined head | **open — mandatory gate** | HANDOFF.md |
+| Foundation `bbf_app_online.c:687` | **open — Foundation owner** (reported, not modified) | FOUNDATION_REPORT_ONLINE_LINK_LIFETIME.md |

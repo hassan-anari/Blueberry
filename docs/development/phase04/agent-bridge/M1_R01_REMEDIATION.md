@@ -12,7 +12,8 @@ and does not import PR #76. Dates are 2026-12-10 unless stated. Exact SHAs, runs
 | `ef9c006` | R4 durable advertised catalogue binding; R2 `r6_sync` diagnosis in the E2E | `[skip ci]` |
 | `028ddf5` | R3 number domain, R5 atomic outcome accounting, F07 README, workflow `phase04-m1-r01` | run 48523881301: lifetime jobs FAIL (found the ledger UAF), all else PASS |
 | `defc817` | `[lifetime-only]` witness checkpoint: regression test **before** the fix, test_bridge in all loops, Windows gdb diagnosis | run 48527938254: expected FAIL (witness) |
-| final executable | `bb_br_ledger_get` lifetime fix + records | see M1_EVIDENCE.md "Final CI" |
+| `c1f6877` | **final executable**: `bb_br_ledger_get` lifetime fix, header comments, records | run 48529053815: **success 12/12** (lifetime clean on Linux and Windows, 5/5 Windows TLS E2E, Linux E2E, server, release/debug/stubs) |
+| (records) | docs only: evidence, handoff, matrix, implementation | no executable change |
 
 ## R1 — QA-M1-F02 controller / model lifetime
 
@@ -81,6 +82,10 @@ TLS; R6-DIAG lines printed by the new `r6_sync` helper before each explicit sync
 | 4 | idle → OK | idle → OK | PASS 21/0 |
 | 5 | idle → OK | idle → OK | PASS 21/0 |
 
+Final executable `c1f6877`, run 48529053815, five more independent runners: run 1 revert **running=1 (`"state":"syncing"`)
+→ BUSY → waited idle 0.03 s → OK**; the other nine explicit syncs idle → OK; 5/5 PASS 21/0, no crash. Total on M1-R01
+sources: 20 explicit syncs, 3 BUSY (each with the stream round verifiably running), 10/10 Windows runs PASS.
+
 2 of 10 explicit syncs met a stream-started round — each a deterministic failure under the old assertion, each correct
 under `r6_sync`. Linux E2E (same run): both syncs idle → OK. **BUSY explanation: confirmed** as the cause of the R6
 pair at 846/848. It is a test-sequencing defect, not an INT02 storage/sync defect: the product refused a concurrent
@@ -89,7 +94,7 @@ is verifiably running, and the item must be present afterwards. No storage or sy
 
 Not explained by BUSY: QA's one **crash** in a commit-exact Windows E2E (step 16). Candidates in M1 code, both now
 fixed: the controller lifetime UAF (F02) and the `bb_br_ledger_get` UAF above (step 16 is the first step that drives
-the controller's ledger). The final ≥5-run acceptance below is on the fixed source.
+the controller's ledger). The final ≥5-run acceptance (run 48529053815) is on the fixed source.
 
 INT02: the combined-head gate stays mandatory (INT02 alters `bbf_app_online.c` / `bb_stg_sync.c` around the same round).
 

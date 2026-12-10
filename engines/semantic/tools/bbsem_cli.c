@@ -72,6 +72,19 @@ static int split_words(char *buf, const char ***w) {
     *w = v;
     return nw;
 }
+/* PH06-IJ-ADOPT01 (#69 N2): JSON string escaping for values the CLI writes into its JSON reports (a Windows plugin path
+ * holds backslashes; benchmark JSON was invalid before). RFC 8259: '"', '\\' and control characters are escaped. */
+static void json_str(FILE *o, const char *s) {
+    fputc('"', o);
+    for (; s && *s; s++) {
+        unsigned char ch = (unsigned char)*s;
+        if (ch == '"' || ch == '\\') { fputc('\\', o); fputc((int)ch, o); }
+        else if (ch < 0x20) fprintf(o, "\\u%04x", ch);
+        else fputc((int)ch, o);
+    }
+    fputc('"', o);
+}
+
 /* remove JSON escapes of U+0000 ("\u0000") from one JSONL line in place; returns how many were removed */
 static int strip_nul_escapes(char *s) {
     char *r = s, *w = s; int n = 0;
@@ -270,9 +283,10 @@ static int cmd_bench(int argc, char **argv) {
     bbsem_proc_memory(&m2);
     if (bbsem_ctx_destroy(c)) { fprintf(stderr, "bbsem: bench context not destroyable\n"); return 1; }
     o = bbsem_fopen(argv[argc - 1], "wb");
-    fprintf(o, "{\"plugin\":\"%s\",\"threads\":%d,\"runs\":%d,\"inputs\":\"PR #8 sem-bench (8-word caption, 220-word text)\","
+    fputs("{\"plugin\":", o); json_str(o, opt(argc, argv, "--plugin", ""));
+    fprintf(o, ",\"threads\":%d,\"runs\":%d,\"inputs\":\"PR #8 sem-bench (8-word caption, 220-word text)\","
                "\"load_ms\":%.1f,\"verify_ms\":%.1f,\"runtime_load_ms\":%.1f,\"first_short_8w_ms\":%.2f,\"first_long_220w_ms\":%.2f,",
-            opt(argc, argv, "--plugin", ""), sp.threads, runs, load_ms, verify_ms, runtime_ms, first_s, first_l);
+            sp.threads, runs, load_ms, verify_ms, runtime_ms, first_s, first_l);
     fprintf(o, "\"warm_short_8w_p50_ms\":%.2f,\"warm_short_8w_p95_ms\":%.2f,", pct(vs, runs, 0.5), pct(vs, runs, 0.95));
     fprintf(o, "\"warm_long_220w_p50_ms\":%.2f,\"warm_long_220w_p95_ms\":%.2f,", pct(vl, runs, 0.5), pct(vl, runs, 0.95));
     fprintf(o, "\"ws_before\":%llu,\"private_before\":%llu,\"ws_loaded\":%.0f,\"private_loaded\":%.0f,\"peak_ws\":%llu,\"peak_private\":%llu,"
@@ -375,8 +389,21 @@ static int cmd_cycles(int argc, char **argv) {
     return bad ? 1 : 0;
 }
 
+/* #69 N2 regression probe: writes the benchmark report's "plugin" member exactly as cmd_bench does (same json_str), so CI
+ * can check that a Windows plugin path (backslashes, quotes, control characters) yields valid JSON without a model. */
+static int cmd_json_probe(int argc, char **argv) {
+    FILE *o;
+    if (argc < 4) { fprintf(stderr, "usage: bbsem json-probe PLUGIN_PATH OUT.json\n"); return 2; }
+    o = bbsem_fopen(argv[3], "wb");
+    if (!o) return 1;
+    fputs("{\"plugin\":", o); json_str(o, argv[2]); fputs("}\n", o);
+    fclose(o);
+    return 0;
+}
+
 int main(int argc, char **argv) {
     const char *c = argc > 1 ? argv[1] : "";
+    if (!strcmp(c, "json-probe")) return cmd_json_probe(argc, argv);
     if (!strcmp(c, "info")) return cmd_info();
     if (!strcmp(c, "analyze")) return cmd_analyze(argc, argv);
     if (!strcmp(c, "tokenize")) return cmd_tokenize(argc, argv);

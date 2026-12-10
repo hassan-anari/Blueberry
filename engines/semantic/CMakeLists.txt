@@ -62,6 +62,31 @@ target_compile_definitions(bbsem_eng PRIVATE BBSEM_ENGINEERING_RUNTIME)
 bbsem_lib(bbsem_testpins)
 target_compile_definitions(bbsem_testpins PRIVATE BBSEM_TEST_PINS BBSEM_ENGINEERING_RUNTIME)
 
+# PH06-J-MODEL02 (#51 x #82 consolidation): the Rules-only variant compiled exactly as bb.subtitle compiles it (PR #51):
+# bbsem_model_none.c replaces the model provider, BBSEM_RULES_ONLY removes dynamic loading and process-memory counters,
+# no wordpiece, no Foundation services header. ci/rules_only_check.py verifies its objects reference no loader symbols.
+add_library(bbsem_rules_only STATIC src/bbsem_core.c src/bbsem_input.c src/bbsem_rules.c src/bbsem_text.c src/bbsem_sha256.c
+            src/bbsem_plat.c src/bbsem_model_none.c)
+target_include_directories(bbsem_rules_only PUBLIC include PRIVATE src)
+target_compile_definitions(bbsem_rules_only PRIVATE BBSEM_RULES_ONLY)
+target_link_libraries(bbsem_rules_only PUBLIC bbsem_cjson)
+target_compile_options(bbsem_rules_only PRIVATE ${BBSEM_WARN})
+set_target_properties(bbsem_rules_only PROPERTIES ${BBSEM_C99})
+if(NOT WIN32)
+  target_link_libraries(bbsem_rules_only PUBLIC pthread m)
+endif()
+add_executable(bbsem_tests_rules_only tests/bbsem_tests.c)
+set_target_properties(bbsem_tests_rules_only PROPERTIES ${BBSEM_C99})
+target_link_libraries(bbsem_tests_rules_only PRIVATE bbsem_rules_only)
+target_compile_definitions(bbsem_tests_rules_only PRIVATE BBSEM_TESTS_RULES_ONLY)
+target_compile_options(bbsem_tests_rules_only PRIVATE ${BBSEM_WARN})
+# Rules parity harness for the Rules-only library: the unchanged CLI; bbsem_wordpiece.c is compiled into the harness only
+# (its tokenize command), never into bbsem_rules_only.
+add_executable(bbsem_cli_rules_only tools/bbsem_cli.c src/bbsem_wordpiece.c)
+set_target_properties(bbsem_cli_rules_only PROPERTIES OUTPUT_NAME bbsem_ro ${BBSEM_C99})
+target_include_directories(bbsem_cli_rules_only PRIVATE src)
+target_link_libraries(bbsem_cli_rules_only PRIVATE bbsem_rules_only)
+
 add_executable(bbsem_cli tools/bbsem_cli.c)
 set_target_properties(bbsem_cli PROPERTIES OUTPUT_NAME bbsem ${BBSEM_C99})
 target_link_libraries(bbsem_cli PRIVATE bbsem_eng)

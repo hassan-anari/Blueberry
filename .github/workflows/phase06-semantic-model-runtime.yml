@@ -15,6 +15,10 @@ on:
       - "engines/semantic/src/**"
       - "engines/semantic/include/**"
       - "engines/semantic/providers/ort/**"
+      - "engines/semantic/tools/**"
+      - "engines/semantic/tests/bbsem_tests.c"
+      - "engines/semantic/ci/rules_only_check.py"
+      - "engines/semantic/CMakeLists.txt"
       - ".github/workflows/phase06-semantic-model-runtime.yml"
 
 concurrency:
@@ -143,6 +147,27 @@ jobs:
           cmake -S $SEM -B semb -G Ninja -DCMAKE_BUILD_TYPE=Release -DBBSEM_ORT_INCLUDE="$PWD/ort/include" \
             -DCMAKE_EXE_LINKER_FLAGS="-static" -DCMAKE_SHARED_LINKER_FLAGS="-static-libgcc -static" > /dev/null
           cmake --build semb --target bbss_ort ort_mem_probe 2>&1 | tail -1
+      - name: R - Rules-only variant as bb.subtitle compiles it (#51 x #82 consolidation) - link, loader symbols, tests, N2
+        shell: msys2 {0}
+        run: |
+          set -eo pipefail
+          mkdir -p ev/rules_only
+          cmake --build semb --target bbsem_rules_only bbsem_tests_rules_only bbsem_cli_rules_only bbsem_cli 2>&1 | tail -1
+          nm -u semb/libbbsem_rules_only.a > ev/rules_only/nm_u.txt
+          semb/bbsem_tests_rules_only.exe $SEM/tests/fixtures semb/none.dll "$RUNNER_TEMP/semro" contracts/v1/fixtures/native 2>&1 | tee ev/rules_only/tests.txt
+          semb/bbsem_ro.exe eval $SEM/eval/semantic_eval_fa.jsonl ev/rules_only/rules_eval.jsonl --provider rules
+          semb/bbsem.exe eval $SEM/eval/semantic_eval_fa.jsonl ev/rules_only/rules_eval_full.jsonl --provider rules
+          semb/bbsem_ro.exe json-probe 'C:\Users\a"b\bbss_ort.dll' ev/rules_only/json_probe.json
+          set +e; semb/bbsem_ro.exe eval $SEM/eval/semantic_eval_fa.jsonl ev/rules_only/model.jsonl --provider model --model C:/none --plugin C:/none/bbss_ort.dll > ev/rules_only/model_refusal.txt 2>&1; echo "exit $?" >> ev/rules_only/model_refusal.txt
+      - name: R - Rules-only verdicts (no loader/psapi symbols, Rules parity, identical to the full build, N2 JSON, model refused)
+        run: |
+          python $env:SEM/ci/rules_only_check.py ev/rules_only/nm_u.txt ev/rules_only/symbols.json; if ($LASTEXITCODE) { throw "loader symbols in the Rules-only objects" }
+          python $env:SEM/ci/rules_parity.py $env:SEM/eval/pr8_win_rules.jsonl ev/rules_only/rules_eval.jsonl | Tee-Object ev/rules_only/parity.txt; if ($LASTEXITCODE) { throw "rules parity" }
+          python -c "import json,sys;a=[json.loads(l) for l in open('ev/rules_only/rules_eval.jsonl',encoding='utf-8')];b=[json.loads(l) for l in open('ev/rules_only/rules_eval_full.jsonl',encoding='utf-8')];d=sorted({k for x,y in zip(a,b) for k in set(x)|set(y) if x.get(k)!=y.get(k)}-{'ms'});print('rules-only vs full build, fields differing (timing excluded):',d,len(a),len(b));sys.exit(1 if d or len(a)!=len(b) else 0)" | Tee-Object -Append ev/rules_only/parity.txt; if ($LASTEXITCODE) { throw "rules-only differs from full build" }
+          python -c "import json;print('N2 json-probe parsed:',json.load(open('ev/rules_only/json_probe.json',encoding='utf-8')))" | Tee-Object -Append ev/rules_only/parity.txt; if ($LASTEXITCODE) { throw "N2" }
+          Get-Content ev/rules_only/model_refusal.txt
+          if (-not (Select-String -Quiet "E_UNAVAILABLE" ev/rules_only/model_refusal.txt)) { throw "model route not refused as UNAVAILABLE" }
+          if (Select-String -Quiet "FAIL" ev/rules_only/tests.txt) { throw "rules-only tests" }
       - name: S - services route with test pins (fake plugin as runtime package)
         run: |
           fb/sem_svc_probe.exe fake 2>&1 | Tee-Object ev/svc_fake_windows.txt

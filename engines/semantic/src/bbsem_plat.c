@@ -10,7 +10,9 @@
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#ifndef BBSEM_RULES_ONLY
 #include <psapi.h>
+#endif
 
 static wchar_t *wide(const char *s) {
     int n = MultiByteToWideChar(CP_UTF8, 0, s, -1, NULL, 0);
@@ -19,6 +21,7 @@ static wchar_t *wide(const char *s) {
     if (n > 0) MultiByteToWideChar(CP_UTF8, 0, s, -1, w, n); else w[0] = 0;
     return w;
 }
+#ifndef BBSEM_RULES_ONLY
 void *bbsem_dl_open(const char *path, char *err, size_t err_len) {
     /* LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR requires an absolute path (a relative one fails with ERROR_INVALID_PARAMETER,
      * Windows CI run 48355804859): resolve it and use backslashes before loading. */
@@ -54,6 +57,12 @@ int bbsem_dl_verify(void *lib, const char *path, char *got, size_t got_len) {
     return ok;
 }
 void bbsem_dl_close(void *lib) { if (lib) FreeLibrary((HMODULE)lib); }
+#else /* BBSEM_RULES_ONLY: no dynamic loading in the Rules-only build linked into bb.subtitle */
+void *bbsem_dl_open(const char *path, char *err, size_t err_len) { (void)path; if (err && err_len) snprintf(err, err_len, "Rules-only build: no dynamic loading"); return NULL; }
+void *bbsem_dl_sym(void *lib, const char *name) { (void)lib; (void)name; return NULL; }
+int bbsem_dl_verify(void *lib, const char *path, char *got, size_t got_len) { (void)lib; (void)path; if (got && got_len) got[0] = 0; return -1; }
+void bbsem_dl_close(void *lib) { (void)lib; }
+#endif
 
 struct bbsem_thread { HANDLE h; void (*fn)(void *); void *arg; };
 static DWORD WINAPI thr_main(LPVOID p) { struct bbsem_thread *t = (struct bbsem_thread *)p; t->fn(t->arg); return 0; }
@@ -90,6 +99,7 @@ double bbsem_now(void) {
     QueryPerformanceCounter(&c);
     return (double)c.QuadPart / (double)f.QuadPart;
 }
+#ifndef BBSEM_RULES_ONLY
 void bbsem_proc_memory(bbsem_mem *m) {
     PROCESS_MEMORY_COUNTERS_EX pmc; memset(&pmc, 0, sizeof pmc); pmc.cb = sizeof pmc;
     memset(m, 0, sizeof *m);
@@ -97,6 +107,9 @@ void bbsem_proc_memory(bbsem_mem *m) {
     m->ws = pmc.WorkingSetSize; m->private_bytes = pmc.PrivateUsage;
     m->peak_ws = pmc.PeakWorkingSetSize; m->peak_private = pmc.PeakPagefileUsage;
 }
+#else /* BBSEM_RULES_ONLY: no process memory counters (no psapi import in the subtitle module) */
+void bbsem_proc_memory(bbsem_mem *m) { memset(m, 0, sizeof *m); }
+#endif
 FILE *bbsem_fopen(const char *path, const char *mode) {
     wchar_t *a = wide(path), *b = wide(mode); FILE *f = (a && b) ? _wfopen(a, b) : NULL; free(a); free(b); return f;
 }
@@ -109,6 +122,7 @@ FILE *bbsem_fopen(const char *path, const char *mode) {
 #include <time.h>
 #include <unistd.h>
 
+#ifndef BBSEM_RULES_ONLY
 void *bbsem_dl_open(const char *path, char *err, size_t err_len) {
     void *h = dlopen(path, RTLD_NOW | RTLD_LOCAL);
     if (!h && err && err_len) snprintf(err, err_len, "dlopen failed: %s", dlerror());
@@ -117,6 +131,12 @@ void *bbsem_dl_open(const char *path, char *err, size_t err_len) {
 void *bbsem_dl_sym(void *lib, const char *name) { return lib ? dlsym(lib, name) : NULL; }
 int bbsem_dl_verify(void *lib, const char *path, char *got, size_t got_len) { (void)lib; if (got && got_len) snprintf(got, got_len, "%s", path); return -1; }
 void bbsem_dl_close(void *lib) { if (lib) dlclose(lib); }
+#else /* BBSEM_RULES_ONLY: no dynamic loading in the Rules-only build linked into bb.subtitle */
+void *bbsem_dl_open(const char *path, char *err, size_t err_len) { (void)path; if (err && err_len) snprintf(err, err_len, "Rules-only build: no dynamic loading"); return NULL; }
+void *bbsem_dl_sym(void *lib, const char *name) { (void)lib; (void)name; return NULL; }
+int bbsem_dl_verify(void *lib, const char *path, char *got, size_t got_len) { (void)lib; (void)path; if (got && got_len) got[0] = 0; return -1; }
+void bbsem_dl_close(void *lib) { (void)lib; }
+#endif
 
 struct bbsem_thread { pthread_t t; void (*fn)(void *); void *arg; };
 static void *thr_main(void *p) { struct bbsem_thread *t = (struct bbsem_thread *)p; t->fn(t->arg); return NULL; }
@@ -154,6 +174,7 @@ void bbsem_cond_free(bbsem_cond *c) { if (c) { pthread_cond_destroy(&c->c); free
 
 void bbsem_sleep_ms(int ms) { struct timespec ts; ts.tv_sec = ms / 1000; ts.tv_nsec = (long)(ms % 1000) * 1000000L; nanosleep(&ts, NULL); }
 double bbsem_now(void) { struct timespec ts; clock_gettime(CLOCK_MONOTONIC, &ts); return (double)ts.tv_sec + ts.tv_nsec / 1e9; }
+#ifndef BBSEM_RULES_ONLY
 void bbsem_proc_memory(bbsem_mem *m) {
     FILE *f = fopen("/proc/self/status", "r"); char line[256];
     memset(m, 0, sizeof *m);
@@ -167,6 +188,9 @@ void bbsem_proc_memory(bbsem_mem *m) {
     fclose(f);
     m->peak_private = m->private_bytes; /* POSIX: no peak private counter; Windows reports PeakPagefileUsage */
 }
+#else /* BBSEM_RULES_ONLY: no process memory counters (no psapi import in the subtitle module) */
+void bbsem_proc_memory(bbsem_mem *m) { memset(m, 0, sizeof *m); }
+#endif
 FILE *bbsem_fopen(const char *path, const char *mode) { return fopen(path, mode); }
 #endif
 

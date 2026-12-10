@@ -455,6 +455,7 @@ jobs:
           "e2e rc=$rb" | Tee-Object -Append out\identity.txt
           Get-FileHash .\build\tests\e2e\test_e2e_backend.exe -Algorithm SHA256 | Format-List | Tee-Object -Append out\identity.txt
       - name: Crash-rate loops (author test_bridge_ctl x10; teardown probe as-is x10 / deferred x10)
+        if: always()
         shell: pwsh
         run: |
           $ErrorActionPreference = "Continue"

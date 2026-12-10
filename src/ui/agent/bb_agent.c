@@ -968,6 +968,10 @@ static void on_send_accepted(bb_agent *a, const bbf_api_response *rs, int kind) 
     scpy(conv, sizeof conv, bj_str(bj_get(o, "conversation_id")));
     scpy(branch, sizeof branch, bj_str(bj_get(o, "branch_id")));
     if (bj_get(o, "run_id") && bj_is(bj_get(o, "run_id"), BJ_STR)) scpy(run, sizeof run, bj_str(bj_get(o, "run_id")));
+    /* PH04-AB-INT01 (found by the connected UI E2E): POST /agent/runs/{id}/retry answers with the new Run itself
+     * (contracts/v1 openapi retryRun -> agent.v1.json#/$defs/Run: "id", not "run_id"). Without this the model kept the
+     * failed run attached and showed its failure on the retry's new branch instead of following the new attempt. */
+    if (kind == RQ_RETRY && !run[0] && bj_get(o, "id") && bj_is(bj_get(o, "id"), BJ_STR)) scpy(run, sizeof run, bj_str(bj_get(o, "id")));
     bj_free(d);
     if (strcmp(conv, a->sel)) return;   /* the user moved on: the run continues server-side */
     if (kind == RQ_EDIT || kind == RQ_REGEN || kind == RQ_RETRY || strcmp(branch, a->branch)) {

@@ -372,10 +372,22 @@ static void test_cancel_terminal(void) {
         const bb_ag_problem *p;
         CHECK(bb_agent_notice(a, &p) == BB_AGN_PROVIDER_ERROR);
     }
-    CHECK(bb_agent_retry(a) == BBF_OK);   /* explicit user retry of a failed run: a new linked attempt */
-    pump(a, 4);
-    pump_until_idle(a, s);
-    CHECK(fx_get_stats(s)->retries == 1);
+    {
+        char failed_run[64];
+        snprintf(failed_run, sizeof failed_run, "%s", bb_agent_run(a)->id);
+        CHECK(bb_agent_retry(a) == BBF_OK);   /* explicit user retry of a failed run: a new linked attempt */
+        pump(a, 1);
+        /* the 202 itself attaches the new attempt (a real server creates the output message later, so a messages
+         * reload alone cannot find it) */
+        CHECK(strcmp(bb_agent_run(a)->id, failed_run) != 0);
+        pump(a, 3);
+        pump_until_idle(a, s);
+        CHECK(fx_get_stats(s)->retries == 1);
+        /* PH04-AB-INT01: the model follows the NEW attempt (the retry answers with a Run: "id"), never keeps showing the
+         * failed one on the retry's branch */
+        CHECK(strcmp(bb_agent_run(a)->id, failed_run) != 0);
+        CHECK(!strcmp(bb_agent_run(a)->attempt_of, failed_run));
+    }
     /* unknown: never retried, not even on request */
     fx_set_script(s, FX_SCRIPT_UNKNOWN);
     CHECK(bb_agent_send(a, "unknown", NULL) == BBF_OK);

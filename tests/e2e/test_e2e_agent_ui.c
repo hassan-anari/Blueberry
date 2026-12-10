@@ -562,9 +562,10 @@ int main(void) {
     CHECK(card_until(la_home, BB_BRC_AWAITING, 0, 30000, &cd));
     wait_settled(60000);
     CHECK(!strcmp(route_now(), "AGENT-01"));
-    CHECK(wait_node(bb_t(g_sh, "la.confirm"), 10000) >= 0 && wait_node(bb_t(g_sh, "la.decline"), 2000) >= 0);
+    CHECK(wait_node("Open", 10000) >= 0 && wait_node("Don't open", 2000) >= 0);
+    CHECK(wait_text("Waiting for your confirmation", 5000));
     snap_both("C6_local-action-awaiting-confirmation");
-    CHECK(click_node(wait_node(bb_t(g_sh, "la.confirm"), 10000)));
+    CHECK(click_node(wait_node("Open", 10000)));
     frames(10);
     CHECK(!strcmp(route_now(), "HOME-01"));                              /* the effect: the real router navigated */
     snap("C6_after-open-home_en-dark_1600x1000");
@@ -572,7 +573,7 @@ int main(void) {
     CHECK(server_state_is(la_home, "succeeded"));
     CHECK(nav("AGENT-01"));
     wait_ms(1000);
-    CHECK(wait_text(bb_t(g_sh, "la.reported"), 10000));
+    CHECK(wait_text("Result recorded by the server", 10000));
     snap_both("C6_local-action-succeeded-reported");
 
     /* ================= C7 declined */
@@ -582,7 +583,7 @@ int main(void) {
     snprintf(seen[nseen++], 37, "%s", la_decl);
     CHECK(card_until(la_decl, BB_BRC_AWAITING, 0, 30000, &cd));
     wait_settled(60000);
-    CHECK(click_node(wait_node(bb_t(g_sh, "la.decline"), 10000)));
+    CHECK(click_node(wait_node("Don't open", 10000)));
     CHECK(card_until(la_decl, BB_BRC_CANCELLED, 1, 30000, &cd));
     CHECK(!strcmp(route_now(), "AGENT-01"));
     CHECK(server_state_is(la_decl, "cancelled"));
@@ -645,7 +646,7 @@ int main(void) {
     CHECK(bb_agent_msg_count(M()) > 0);
     CHECK(card_until(la_int, BB_BRC_EFFECT_UNKNOWN, 1, 60000, &cd));
     CHECK(!strcmp(route_now(), "AGENT-01"));                               /* never re-run */
-    CHECK(wait_text("May have run", 10000) && node_last(bb_t(g_sh, "la.confirm")) < 0);
+    CHECK(wait_text("May have run", 10000) && node_last("Open") < 0);
     CHECK(server_state_is(la_int, "effect_unknown"));
     {
         bb_br_store ls;

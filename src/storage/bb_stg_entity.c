@@ -92,6 +92,7 @@ static const char *const *immutable_of(const char *kind) {
     if (!strcmp(kind, "approval")) return IMM_APPROVAL;
     return NULL;
 }
+const char *const *bb_stg_immutable_fields(const char *kind) { return kind ? immutable_of(kind) : NULL; }
 static size_t cp_len(const char *s) {   /* code points of valid UTF-8 */
     size_t n = 0;
     for (; *s; s++) if (((unsigned char)*s & 0xC0) != 0x80) n++;

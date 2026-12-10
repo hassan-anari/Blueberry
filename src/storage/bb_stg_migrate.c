@@ -25,6 +25,7 @@
 #include "migrations/m0006_corrections.h"
 #include "migrations/m0007_obsolete_failed.h"
 #include "migrations/m0008_unknown_exit.h"
+#include "migrations/m0009_revision_provenance.h"
 
 typedef struct bb_migration {
     int version;
@@ -49,6 +50,7 @@ static const bb_migration MIGRATIONS[] = {
     { 6, "0006_corrections", M0006_UP, NULL, NULL, NULL, 1 },
     { 7, "0007_obsolete_failed", M0007_UP, NULL, NULL, NULL, 0 },   /* PH03-INT02 R3: O-OD2 F-1 amendment */
     { 8, "0008_unknown_exit", M0008_UP, NULL, NULL, NULL, 0 },      /* PH03-C03: QA02-F1 unknown exit guard */
+    { 9, "0009_revision_provenance", M0009_UP, NULL, NULL, NULL, 0 },   /* PH03-W02-I01: restore/undo provenance (R-01/R-02) */
 };
 #define N_MIGRATIONS ((int)(sizeof MIGRATIONS / sizeof MIGRATIONS[0]))
 

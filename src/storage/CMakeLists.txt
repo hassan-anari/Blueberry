@@ -13,7 +13,7 @@
 set(BB_STG_SOURCES
   bb_stg_fs.c bb_stg_db.c bb_stg_migrate.c bb_stg_workspace.c bb_stg_content.c bb_stg_outbox.c
   bb_stg_assets.c bb_stg_pins.c bb_stg_settings.c bb_stg_backup.c bb_stg_pkgreg.c
-  bb_stg_json.c bb_stg_entity.c bb_stg_sync.c bbf_storage_sync.c)
+  bb_stg_json.c bb_stg_entity.c bb_stg_sync.c bbf_storage_sync.c bb_stg_revision.c)
 
 set(BB_STG_SQLITE_TARGET "")
 if(TARGET bbf_sqlite3)

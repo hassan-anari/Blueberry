@@ -76,12 +76,17 @@ jobs:
           path: deps-cache
           key: bb-deps-${{ hashFiles('cmake/BBDepsLock.cmake') }}
       - name: Independent QA probes of PR #70 (read-only copy from 1aa4b1b, outside the tree; PH04-L02 after-fix re-run)
+        shell: pwsh
         run: |
-          QA=1aa4b1b66fceb2b3a925ad8c88fabfc1db86f1a5
-          git fetch --depth 1 origin $QA
-          mkdir -p qa-probe
-          for f in qa_agent_ui.c qa_dock_control.c qa_hook.cmake qa_targets.cmake; do git show "$QA:qa/phase04/agent-ui/$f" > "qa-probe/$f"; done
-          (cd qa-probe && sha256sum *) | tee evidence/qa-probe-sha256.txt
+          $qa = "1aa4b1b66fceb2b3a925ad8c88fabfc1db86f1a5"
+          git fetch --depth 1 origin $qa
+          New-Item -ItemType Directory -Force -Path qa-probe | Out-Null
+          # byte-exact copies (cmd redirection, no PowerShell re-encoding)
+          foreach ($f in @("qa_agent_ui.c","qa_dock_control.c","qa_hook.cmake","qa_targets.cmake")) {
+            cmd /c "git show ${qa}:qa/phase04/agent-ui/$f > qa-probe\$f"
+            if ($LASTEXITCODE -ne 0) { throw "git show $f failed" }
+          }
+          Get-ChildItem qa-probe | ForEach-Object { "{0}  {1}" -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower(), $_.Name } | Tee-Object -FilePath evidence/qa-probe-sha256.txt
       - name: Configure (release, warnings as errors)
         run: |
           # the QA hook only ADDS the two QA probe targets (label qa); the product and preview targets are unchanged

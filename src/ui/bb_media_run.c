@@ -31,7 +31,7 @@
 #define MOD_ASR "module.asr"
 #define MAX_LIVE 8
 
-typedef struct tap { const bbf_pcm_source_v1 *inner; bbf_pcm_source_v1 outer; volatile int64_t frames; } tap;
+typedef struct tap { const bbf_pcm_source_v1 *inner; bbf_pcm_source_v1 outer; volatile int64_t frames; int64_t total; bbf_job *hj; } tap;
 
 typedef struct live {
     int used, kind;                  /* 1 probe, 2 transcribe */
@@ -82,7 +82,11 @@ static const char *STAGES[] = { "", "open", "decode", "transcribe" };
 static int tap_read(void *ctx, float *dst, uint32_t max_frames, uint32_t *got) {
     tap *t = (tap *)ctx;
     int rc = t->inner->read(t->inner->ctx, dst, max_frames, got);
-    if (rc == BBF_OK && got) t->frames += *got;
+    if (rc == BBF_OK && got) {
+        t->frames += *got;
+        /* the host job's own progress (OV-03 row): PCM the engine consumed / the adapter's length; only when known */
+        if (t->hj && t->total > 0) bbf_job_progress(t->hj, t->frames >= t->total ? 1.0 : (double)t->frames / (double)t->total, "ma.stage.transcribe");
+    }
     return rc;
 }
 
@@ -92,7 +96,7 @@ static int probe_fn(bbf_job *hj, void *arg) {
     char *out = NULL;
     while (!l->go) bbf_sleep_ms(1);
     if (bbf_job_cancelled(hj)) return BBF_CANCELLED;
-    bbf_job_progress(hj, 0.0, "probe");
+    bbf_job_progress(hj, 0.0, "ma.job.probe");
     l->rc = l->media->probe(l->minst, l->path, &out, l->err, sizeof l->err);
     if (out) { l->probe = bbf_strdup(out); l->media->free_mem(out); }
     return l->rc;
@@ -123,11 +127,11 @@ static int transcribe_fn(bbf_job *hj, void *arg) {
     bb_mpcm_config cfg;
     while (!l->go) bbf_sleep_ms(1);
     l->stage = 1;
-    bbf_job_progress(hj, 0.0, "open");
+    bbf_job_progress(hj, 0.0, "ma.stage.open");
     l->rc = bb_mt_reader_open(&l->rd, l->path, l->err, sizeof l->err);
     if (l->rc != BBF_OK) goto out;
     l->stage = 2;
-    bbf_job_progress(hj, 0.0, "decode");
+    bbf_job_progress(hj, 0.0, "ma.stage.decode");
     bb_mpcm_config_init(&cfg);
     cfg.duration_us = t->a.duration_us > 0 ? t->a.duration_us : -1;
     cfg.cancel = l->flag;
@@ -139,9 +143,11 @@ static int transcribe_fn(bbf_job *hj, void *arg) {
     l->tp.outer = *l->tp.inner;
     l->tp.outer.read = tap_read;
     l->tp.outer.ctx = &l->tp;
+    l->tp.total = l->total_frames;
+    l->tp.hj = hj;
     build_request(l, t->request_id, &t->a);
     l->stage = 3;
-    bbf_job_progress(hj, 0.0, "transcribe");
+    bbf_job_progress(hj, 0.0, "ma.stage.transcribe");
     {
         bbf_engine_call call;
         bbf_progress p;

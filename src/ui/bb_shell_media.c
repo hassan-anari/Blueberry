@@ -499,14 +499,14 @@ void bb_view_media(bb_shell *sh) {
         if (room < 320.0f) room = 320.0f;
         if (wide) {
             float side = 420.0f, lib = room - side - 16.0f;
-            cui_row(ui, .gap = 16, .width = CUI_PX(room)) {
-                cui_column(ui, .gap = 12, .width = CUI_PX(lib)) { library(sh, lib); }
-                cui_column(ui, .gap = 12, .width = CUI_PX(side)) { detail(sh); jobs_panel(sh, &rt); deps_panel(sh); }
+            cui_row(ui, .gap = 16, .width = CUI_PX(room), .align = CUI_ALIGN_START) {
+                cui_column(ui, .gap = 12, .width = CUI_PX(lib), .justify = CUI_JUSTIFY_START) { library(sh, lib); }
+                cui_column(ui, .gap = 12, .width = CUI_PX(side), .justify = CUI_JUSTIFY_START) { detail(sh); jobs_panel(sh, &rt); deps_panel(sh); }
             }
         } else {
             float half = (room - 16.0f) / 2.0f;
             library(sh, room);
-            cui_row(ui, .gap = 16, .width = CUI_PX(room)) {
+            cui_row(ui, .gap = 16, .width = CUI_PX(room), .align = CUI_ALIGN_START) {
                 cui_column(ui, .gap = 12, .width = CUI_PX(half)) { detail(sh); deps_panel(sh); }
                 cui_column(ui, .gap = 12, .width = CUI_PX(half)) { jobs_panel(sh, &rt); }
             }

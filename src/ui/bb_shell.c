@@ -604,7 +604,13 @@ static void motion_targets(bb_shell *sh) {
     }
     bb_motion_set(&sh->mo_nav, 1.0f, BB_MOTION_NAV, snap);
     bb_motion_set(&sh->mo_dock, sh->dock_open ? 1.0f : 0.0f, BB_MOTION_PANEL, snap);
+#ifdef BB_ENG_SUBTITLE_STUDIO
+    /* PH06-SS-I02 M4 (BB-UX02 bb_layout_editor_rail): the Subtitle editor keeps its preview >= 300 px by drawing the sidebar
+     * as a rail below 1600 px; the user's saved sidebar setting is not changed */
+    bb_motion_set(&sh->mo_side, sh->st->sidebar_collapsed || bb_ss_editor_rail(sh) ? 1.0f : 0.0f, BB_MOTION_PANEL, snap);
+#else
     bb_motion_set(&sh->mo_side, sh->st->sidebar_collapsed ? 1.0f : 0.0f, BB_MOTION_PANEL, snap);
+#endif
 }
 
 static void motion_step(bb_shell *sh) {

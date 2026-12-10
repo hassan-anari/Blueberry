@@ -225,6 +225,7 @@ void bb_view_content(bb_shell *sh);         /* PLAN-04 work/content/:id */
 #ifdef BB_ENG_SUBTITLE_STUDIO
 int bb_ss_topbar(bb_shell *sh, int part);   /* PH06-SS-I01: 0 title (1 when drawn), 1 header actions */
 void bb_view_subtitles(bb_shell *sh);       /* PH06-SS-I01 SUB-01/02/04 Subtitle Studio (engineering configuration only) */
+int bb_ss_editor_rail(bb_shell *sh);       /* PH06-SS-I02 M4: the Studio editor shows the sidebar as a rail below 1600 px */
 int bb_ss_view_tab(void);
 void bb_ss_view_set_tab(int tab);
 #endif

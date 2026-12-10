@@ -11,6 +11,8 @@
  * stay left-to-right in FA. */
 #include "bb_shell_priv.h"
 #include "bb_subtitle.h"
+#include "bb_present.h"                    /* BB-UX02 shared presentation (PR #109): paths, durations, names */
+#include "bb_ui_kit.h"                     /* BB-UX02 shared UI kit: Details, template tiles, inspector sections */
 #include <math.h>
 #include <stdarg.h>
 #include <stdio.h>
@@ -37,8 +39,10 @@ typedef struct ss_view {
     float size; int size_pending;
     int fill_sel, active_sel, emph_sel, anchor_sel, outline;
     unsigned spot_for;               /* doc_seq the SUB-04 spot check was requested for */
+    bool det_word, det_style, det_tpl, det_manifest, det_build;   /* Details disclosures (collapsed) */
+    bool sec_word;                   /* L5: the Word section collapses */
 } ss_view;
-static ss_view g_sv = { .tab = TAB_PROJECTS, .route_seen = -1, .draft_for = -1, .style_for = -1, .detail_tpl = -1 };
+static ss_view g_sv = { .tab = TAB_PROJECTS, .route_seen = -1, .draft_for = -1, .style_for = -1, .detail_tpl = -1, .sec_word = true };
 
 static const char *fmt(char *b, size_t n, const char *f, ...) { va_list ap; va_start(ap, f); vsnprintf(b, n, f, ap); va_end(ap); return b; }
 /* counts follow the user's digit preference (FA: Persian digits by default); times and identities stay Latin */
@@ -60,7 +64,15 @@ static const char *ts2(char *b, size_t n, long long us) {   /* 00:12.60 (design:
     snprintf(b, n, "%02d:%02d.%02d", m, s, r);
     return b;
 }
-static float content_w(bb_shell *sh) { return (float)sh->width - (sh->st->sidebar_collapsed ? 72.0f : 252.0f) - 52.0f; }
+/* M4: the Studio editor (SUB-02 without the catalog) shows the sidebar as a rail below 1600 px (BB-UX02 P5) */
+int bb_ss_editor_rail(bb_shell *sh) {
+    const bb_location *loc = bb_router_current(&sh->st->router);
+    return loc && !strcmp(bb_router_id(loc->index), "SUB-02") && !g_sv.templates_open && bb_ss_get()->state == BB_SS_READY &&
+           bb_layout_editor_rail((float)sh->width);
+}
+static float content_w(bb_shell *sh) { return (float)sh->width - (sh->st->sidebar_collapsed || bb_ss_editor_rail(sh) ? 72.0f : 252.0f) - 52.0f; }
+/* M3: a path in product text is LTR-isolated (bytes unchanged) */
+static const char *path_txt(char *b, size_t n, const char *p) { bb_fmt_path(p ? p : "", b, n); return b; }
 static void card_begin(bb_shell *sh, const char *id, float pad) {
     cui_box_begin(sh->ui, &(cui_box){ .id = id, .width = CUI_FILL, .pad = pad, .gap = 10, .bg = bb_c(sh, BB_ROLE_SURFACE), .border = 1,
                                       .border_color = bb_c(sh, BB_ROLE_BORDER), .radius = 12 });
@@ -88,6 +100,14 @@ static void l1_notice(bb_shell *sh, int compact) {
     }
 }
 static const char *tpl_name(bb_shell *sh, const bb_ss_tpl *t) { return bb_rtl(sh) && t->name_fa[0] ? t->name_fa : t->name_en; }
+/* M2: a project card names its style by the template's display name, never its package id */
+static const char *tpl_display(bb_shell *sh, const bb_ss *d, const char *id) {
+    int i; for (i = 0; i < d->ntpl; i++) if (!strcmp(d->tpl[i].id, id)) return tpl_name(sh, &d->tpl[i]);
+    return bb_t(sh, "ss.tpl_unknown");
+}
+static const char *tpl_trait(bb_shell *sh, const bb_ss_tpl *t) {
+    return bb_t(sh, t->active_param[0] ? "ss.cap_active" : t->active_shared ? "ss.cap_active_shared" : t->has_active ? "ss.cap_active_fixed" : "ss.cap_no_active");
+}
 static void gated(bb_shell *sh, const char *key) { cui_badge(sh->ui, bb_t(sh, key), .tone = CUI_TONE_NEUTRAL); }
 static void open_templates(bb_shell *sh, const bb_ss *d) {
     bbf_error e; const char *pv[1]; memset(&e, 0, sizeof e);
@@ -137,14 +157,15 @@ int bb_ss_topbar(bb_shell *sh, int part) {
     }
     cui_row(sh->ui, .gap = 6, .align = CUI_ALIGN_CENTER) {
         if (d->dirty) cui_badge(sh->ui, bb_t(sh, "ss.unsaved"), .tone = CUI_TONE_WARNING, .dot = true);
-        else if (d->doc_rev > 0) cui_badge(sh->ui, fmt(b, sizeof b, "r%lld · %s", d->doc_rev, bb_t(sh, "ss.saved")), .tone = CUI_TONE_NEUTRAL, .icon = CUI_ICON_CIRCLE_CHECK);
+        else if (d->doc_rev > 0) cui_badge(sh->ui, nfmt(sh, b, sizeof b, "%s %lld · %s", bb_t(sh, "ss.version_n"), d->doc_rev, bb_t(sh, "ss.saved")), .tone = CUI_TONE_NEUTRAL, .icon = CUI_ICON_CIRCLE_CHECK);
         if (d->busy && d->busy_what) cui_badge(sh->ui, bb_t(sh, d->busy_what), .tone = CUI_TONE_INFO, .dot = true);
         if (g_sv.tab == TAB_EXPORT) {
             if (cui_button(sh->ui, bb_t(sh, "ss.back_to_studio"), .variant = CUI_BUTTON_GHOST, .icon = bb_dir_icon(sh, BB_SEM_NAV_BACK))) { g_sv.templates_open = 0; go_route(sh, d, "SUB-02"); }
         } else {
             if (bb_icon_btn(sh, "ss-undo", CUI_ICON_UNDO_2, bb_t(sh, "ss.undo"), "Ctrl Z", !d->can_undo || d->busy, false)) bb_ss_undo();
             if (bb_icon_btn(sh, "ss-redo", CUI_ICON_REDO_2, bb_t(sh, "ss.redo"), "Ctrl Y", !d->can_redo || d->busy, false)) bb_ss_redo();
-            if (cui_button(sh->ui, bb_t(sh, "ss.save"), .icon = CUI_ICON_SAVE, .disabled = !d->dirty && d->doc_rev > 0, .shortcut = "Ctrl S")) bb_ss_save();
+            if (cui_button(sh->ui, bb_t(sh, "ss.save"), .icon = CUI_ICON_SAVE, .disabled = (!d->dirty && d->doc_rev > 0) || d->save_block_key[0], .shortcut = "Ctrl S",
+                           .tooltip = d->save_block_key[0] ? bb_t(sh, d->save_block_key) : NULL)) bb_ss_save();
             if (cui_button(sh->ui, bb_t(sh, "ss.tab.templates"), .icon = CUI_ICON_LAYERS)) open_templates(sh, d);
         }
         if (g_sv.tab != TAB_EXPORT && cui_button(sh->ui, bb_t(sh, "ss.tab.export"), .variant = CUI_BUTTON_PRIMARY, .icon = CUI_ICON_DOWNLOAD)) { g_sv.templates_open = 0; go_route(sh, d, "SUB-04"); }
@@ -173,11 +194,10 @@ static void tab_row(bb_shell *sh, const bb_ss *d) {
         }
         cui_row(sh->ui, .gap = 8, .width = CUI_FILL, .wrap = true, .justify = CUI_JUSTIFY_END, .align = CUI_ALIGN_CENTER) {
         if (g_sv.tab == TAB_EXPORT && d->state == BB_SS_READY) {
-            cui_badge(sh->ui, fmt(b, sizeof b, "%s r%lld · %s %s@%s", bb_t(sh, "ss.transcript"), d->doc_rev, bb_t(sh, "ss.style_lc"), d->pin_id, d->pin_version), .tone = CUI_TONE_NEUTRAL);
+            cui_badge(sh->ui, nfmt(sh, b, sizeof b, "%s %lld · %s", bb_t(sh, "ss.version_n"), d->doc_rev, d->pin_index >= 0 ? tpl_name(sh, &d->tpl[d->pin_index]) : bb_t(sh, "ss.tpl_unknown")), .tone = CUI_TONE_NEUTRAL);
         } else {
+            /* M2: one build chip, only in this engineering configuration; versions and ids live in Details (SUB-01) */
             cui_badge(sh->ui, bb_t(sh, "ss.engineering"), .tone = CUI_TONE_VIOLET);
-            if (d->engine_version[0]) cui_badge(sh->ui, fmt(b, sizeof b, "bb.subtitle %s · %s", d->engine_version, bb_t(sh, "ss.local")), .tone = CUI_TONE_NEUTRAL, .icon = CUI_ICON_CPU);
-            cui_badge(sh->ui, bb_t(sh, "ss.rules_private"), .tone = CUI_TONE_NEUTRAL, .icon = CUI_ICON_SPARKLES);
             if (nlow) cui_badge(sh->ui, nfmt(sh, b, sizeof b, "%d %s", nlow, bb_t(sh, "ss.low_conf_n")), .tone = CUI_TONE_WARNING);
         }
         }
@@ -199,11 +219,11 @@ static void packages_panel(bb_shell *sh, const bb_ss *d) {
     char b[200];
     card_begin(sh, "ss-packages", 16);
     section_title(sh, bb_t(sh, "ss.packages_title"));
-    pkg_row(sh, CUI_ICON_PACKAGE, bb_t(sh, "ss.pkg_renderer"), fmt(b, sizeof b, "bb.subtitle %s · subtitle@1", d->engine_version[0] ? d->engine_version : "-"),
+    pkg_row(sh, CUI_ICON_PACKAGE, bb_t(sh, "ss.pkg_renderer"), bb_t(sh, "ss.pkg_renderer_sub"),
             bb_t(sh, d->engine_version[0] ? "ss.installed" : "ss.not_installed"), d->engine_version[0] ? CUI_TONE_SUCCESS : CUI_TONE_WARNING);
-    pkg_row(sh, CUI_ICON_LAYERS, bb_t(sh, "ss.pkg_templates"), fmt(b, sizeof b, "bb.tpl.core %s · %d %s", d->tpl_pack_version[0] ? d->tpl_pack_version : "-", d->ntpl, bb_t(sh, "ss.templates")),
+    pkg_row(sh, CUI_ICON_LAYERS, bb_t(sh, "ss.pkg_templates"), nfmt(sh, b, sizeof b, "%d %s", d->ntpl, bb_t(sh, "ss.templates")),
             bb_t(sh, d->catalog_status == BBF_OK ? "ss.installed" : "ss.not_installed"), d->catalog_status == BBF_OK ? CUI_TONE_SUCCESS : CUI_TONE_WARNING);
-    pkg_row(sh, CUI_ICON_TYPE, bb_t(sh, "ss.pkg_fonts"), "font.base", bb_t(sh, "ss.installed"), CUI_TONE_SUCCESS);
+    pkg_row(sh, CUI_ICON_TYPE, bb_t(sh, "ss.pkg_fonts"), bb_t(sh, "ss.pkg_fonts_sub"), bb_t(sh, "ss.installed"), CUI_TONE_SUCCESS);
     pkg_row(sh, CUI_ICON_VIDEO, bb_t(sh, "ss.pkg_media"), bb_t(sh, "ss.media_needed"), bb_t(sh, "ss.not_available"), CUI_TONE_NEUTRAL);
     pkg_row(sh, CUI_ICON_MIC, bb_t(sh, "ss.pkg_speech"), bb_t(sh, "ss.speech_unavailable"), bb_t(sh, "ss.not_available"), CUI_TONE_NEUTRAL);
     cui_separator(sh->ui);
@@ -212,6 +232,13 @@ static void packages_panel(bb_shell *sh, const bb_ss *d) {
         cui_icon(sh->ui, CUI_ICON_CIRCLE_CHECK, 16, bb_c(sh, BB_ROLE_SUCCESS));
     }
     small(sh, bb_t(sh, "ss.semantic_rules_default"));
+    if (bb_details_begin(sh, "ss-build-details", &g_sv.det_build)) {   /* M2: identities for support, collapsed */
+        bb_details_row(sh, bb_t(sh, "ss.pkg_renderer"), fmt(b, sizeof b, "bb.subtitle %s (subtitle@1)", d->engine_version[0] ? d->engine_version : "-"));
+        bb_details_row(sh, bb_t(sh, "ss.pkg_templates"), fmt(b, sizeof b, "bb.tpl.core %s", d->tpl_pack_version[0] ? d->tpl_pack_version : "-"));
+        bb_details_row(sh, bb_t(sh, "ss.pkg_fonts"), "font.base");
+        bb_details_row(sh, bb_t(sh, "ss.semantic"), bb_t(sh, "ss.rules_private"));
+        bb_details_end(sh);
+    }
     card_end(sh);
     card_begin(sh, "ss-optional", 16);
     section_title(sh, bb_t(sh, "ss.optional"));
@@ -236,8 +263,9 @@ static void import_panel(bb_shell *sh, const bb_ss *d) {
     if (d->busy && d->busy_what && !strcmp(d->busy_what, "ss.busy.import")) bb_thinking(sh, bb_t(sh, "ss.busy.import"));
     else if (d->import_status == BBF_OK && d->import_kind) cui_badge(sh->ui, bb_t(sh, "ss.import_ok"), .tone = CUI_TONE_SUCCESS, .dot = true);
     else if (d->import_status != 0 && d->import_status != BBF_OK) {
-        cui_alert(sh->ui, bb_t(sh, "ss.import_failed"), .description = bb_t(sh, bb_ss_status_key(d->import_status)), .tone = CUI_TONE_DANGER, .icon = CUI_ICON_CIRCLE_ALERT);
-        if (d->import_err[0]) cui_text(sh->ui, d->import_err, .size = 11.5f, .color = bb_c(sh, BB_ROLE_TEXT_MUTED), .width = CUI_FILL, .direction = CUI_DIRECTION_AUTO);
+        cui_alert(sh->ui, bb_t(sh, "ss.import_failed"), .description = bb_t(sh, d->import_reason_key[0] ? d->import_reason_key : bb_ss_status_key(d->import_status)), .tone = CUI_TONE_DANGER, .icon = CUI_ICON_CIRCLE_ALERT);
+        if (d->import_rollback) small(sh, bb_t(sh, d->import_rollback > 0 ? "ss.import_rolled_back" : "ss.import_rollback_unverified"));
+        if (d->import_err[0] && bb_details_begin(sh, "ss-import-details", &g_sv.det_word)) { bb_details_row(sh, bb_t(sh, "ss.detail_message"), d->import_err); bb_details_status(sh, d->import_status); bb_details_end(sh); }
     }
     l1_notice(sh, 1);
     card_end(sh);
@@ -260,13 +288,13 @@ static void project_card(bb_shell *sh, const bb_ss *d, const bb_ss_proj *r) {
                 int open = 0;
                 cui_row(sh->ui, .gap = 8, .width = CUI_FILL, .align = CUI_ALIGN_CENTER, .direction = CUI_DIRECTION_AUTO) {
                     /* the card title is the open action (one named control per project) */
-                    open |= cui_button(sh->ui, r->title[0] ? r->title : r->id, .variant = CUI_BUTTON_LINK, .color = bb_c(sh, BB_ROLE_TEXT));
-                    bb_a11y(sh, 0, CUI_A11Y_BUTTON, r->title[0] ? r->title : r->id, r->id, 0);
+                    char nm[220]; bb_display_name(sh->st->locale, BB_NAME_PROJECT, r->title, nm, sizeof nm);
+                    open |= cui_button(sh->ui, nm, .variant = CUI_BUTTON_LINK, .color = bb_c(sh, BB_ROLE_TEXT));
+                    bb_a11y(sh, 0, CUI_A11Y_BUTTON, nm, r->id, 0);
                 }
-                cui_text(sh->ui, nfmt(sh, b, sizeof b, "r%lld · %d %s", r->rev, r->words, bb_t(sh, "ss.words")), .size = 12, .color = bb_c(sh, BB_ROLE_TEXT_SECONDARY), .nowrap = true);
+                cui_text(sh->ui, nfmt(sh, b, sizeof b, "%s %lld · %d %s", bb_t(sh, "ss.version_n"), r->rev, r->words, bb_t(sh, "ss.words")), .size = 12, .color = bb_c(sh, BB_ROLE_TEXT_SECONDARY), .nowrap = true);
                 cui_row(sh->ui, .gap = 6, .wrap = true, .width = CUI_FILL, .align = CUI_ALIGN_CENTER) {
-                    cui_badge(sh->ui, fmt(b, sizeof b, "%s r%lld", bb_t(sh, "ss.transcript"), r->rev), .tone = CUI_TONE_SUCCESS);
-                    if (r->tpl[0]) cui_badge(sh->ui, fmt(b, sizeof b, "%s: %s", bb_t(sh, "ss.style"), r->tpl), .tone = CUI_TONE_NEUTRAL);
+                    if (r->tpl[0]) cui_badge(sh->ui, tpl_display(sh, d, r->tpl), .tone = CUI_TONE_NEUTRAL, .icon = CUI_ICON_TYPE);
                     cui_spacer(sh->ui);
                     open |= cui_button(sh->ui, bb_t(sh, "ss.open"), .size = CUI_SIZE_SM, .icon_right = bb_dir_icon(sh, BB_SEM_NAV_FORWARD));
                 }
@@ -324,7 +352,8 @@ static void word_editor(bb_shell *sh, const bb_ss *d) {   /* the selected word: 
         {
             r = cui_input(sh->ui, "ss-word-text", g_sv.text, sizeof g_sv.text, .label = bb_t(sh, "ss.word_text"), .width = CUI_FILL, .size = CUI_SIZE_SM);
             bb_a11y(sh, 0, CUI_A11Y_EDIT, bb_t(sh, "ss.word_text"), g_sv.text, CUI_A11Y_FOCUSABLE);
-            if (r & CUI_SUBMITTED) bb_ss_set_text(d->sel, g_sv.text);
+            /* Enter is the same single Apply as the button (QF-4): text and timing drafts together, one undo step */
+            if (r & CUI_SUBMITTED) bb_ss_apply_word(d->sel, g_sv.text, (long long)llround(g_sv.t_start * 1e6), (long long)llround(g_sv.t_end * 1e6));
             cui_row(sh->ui, .gap = 8, .width = CUI_FILL, .direction = CUI_DIRECTION_LTR) {   /* numbers stay left-to-right in FA */
                 cui_number(sh->ui, "ss-word-start", &g_sv.t_start, 0, 86400, .label = bb_t(sh, "ss.start"), .step = 0.01, .decimals = 3, .suffix = "s", .width = CUI_FILL);
                 {   char v[40]; snprintf(v, sizeof v, "%.3f", g_sv.t_start); bb_a11y(sh, 0, CUI_A11Y_EDIT, bb_t(sh, "ss.start"), v, CUI_A11Y_FOCUSABLE); }
@@ -335,10 +364,8 @@ static void word_editor(bb_shell *sh, const bb_ss *d) {   /* the selected word: 
         if (d->timing_status == BBF_E_ARG && d->timing_msg_key[0])
             cui_alert(sh->ui, bb_t(sh, "ss.timing.refused"), .description = bb_t(sh, d->timing_msg_key), .tone = CUI_TONE_DANGER, .icon = CUI_ICON_CIRCLE_ALERT);
         cui_row(sh->ui, .gap = 6, .wrap = true, .width = CUI_FILL, .align = CUI_ALIGN_CENTER) {
-            if (cui_button(sh->ui, bb_t(sh, "ss.apply_word"), .variant = CUI_BUTTON_PRIMARY, .size = CUI_SIZE_SM, .disabled = d->busy)) {
-                bb_ss_set_text(d->sel, g_sv.text);
-                bb_ss_set_timing(d->sel, (long long)llround(g_sv.t_start * 1e6), (long long)llround(g_sv.t_end * 1e6));
-            }
+            if (cui_button(sh->ui, bb_t(sh, "ss.apply_word"), .variant = CUI_BUTTON_PRIMARY, .size = CUI_SIZE_SM, .disabled = d->busy))
+                bb_ss_apply_word(d->sel, g_sv.text, (long long)llround(g_sv.t_start * 1e6), (long long)llround(g_sv.t_end * 1e6));
             if (cui_button(sh->ui, bb_t(sh, "ss.revert"), .size = CUI_SIZE_SM)) g_sv.draft_for = -1;
             if (cui_button(sh->ui, bb_t(sh, "ss.delete_word"), .size = CUI_SIZE_SM, .icon = CUI_ICON_TRASH_2, .disabled = d->nwords <= 1)) bb_ss_delete_word(d->sel);
         }
@@ -349,11 +376,16 @@ static void word_editor(bb_shell *sh, const bb_ss *d) {   /* the selected word: 
             if (cui_button(sh->ui, bb_t(sh, "ss.ov_break"), .size = CUI_SIZE_SM, .selected = w->ov_break && w->ov_break_v)) bb_ss_set_override_break(d->sel, w->ov_break && w->ov_break_v ? -1 : 1);
         }
         cui_row(sh->ui, .gap = 6, .wrap = true, .width = CUI_FILL) {
-            cui_badge(sh->ui, fmt(b, sizeof b, "%s %s", bb_t(sh, "ss.word_id"), w->id), .tone = CUI_TONE_NEUTRAL);
-            cui_badge(sh->ui, w->highlight ? bb_t(sh, "ss.emphasised") : bb_t(sh, "ss.not_emphasised"), .tone = w->highlight ? CUI_TONE_ACCENT : CUI_TONE_NEUTRAL);
+            if (!(w->ov_highlight && !w->ov_highlight_v && !w->highlight))   /* L3: the "No emphasis" button already says it */
+                cui_badge(sh->ui, w->highlight ? bb_t(sh, "ss.emphasised") : bb_t(sh, "ss.not_emphasised"), .tone = w->highlight ? CUI_TONE_ACCENT : CUI_TONE_NEUTRAL);
             if (w->ov_highlight) cui_badge(sh->ui, bb_t(sh, "ss.manual_override"), .tone = CUI_TONE_WARNING, .icon = CUI_ICON_PENCIL);
             if (w->ov_highlight && w->rules_highlight != w->ov_highlight_v) cui_badge(sh->ui, w->rules_highlight ? bb_t(sh, "ss.rules_said_yes") : bb_t(sh, "ss.rules_said_no"), .tone = CUI_TONE_NEUTRAL);
             if (w->has_conf && w->conf < 0.5) cui_badge(sh->ui, bb_t(sh, "ss.low_conf"), .tone = CUI_TONE_WARNING);
+        }
+        if (bb_details_begin(sh, "ss-word-details", &g_sv.det_word)) {   /* M2: the word id for support only */
+            bb_details_row(sh, bb_t(sh, "ss.word_id"), w->id);
+            bb_details_row(sh, bb_t(sh, "ss.start"), ts(b, sizeof b, w->start_us));
+            bb_details_end(sh);
         }
     }
 }
@@ -364,7 +396,7 @@ static void orphan_notes(bb_shell *sh, const bb_ss *d) {
     if (d->norphans > 0) {
         cui_alert(sh->ui, bb_t(sh, "ss.orphans_title"), .description = bb_t(sh, "ss.orphans_desc"), .tone = CUI_TONE_WARNING, .icon = CUI_ICON_TRIANGLE_ALERT);
         cui_row(sh->ui, .gap = 6, .wrap = true, .width = CUI_FILL, .align = CUI_ALIGN_CENTER) {
-            for (i = 0; i < d->norphans && i < 8; i++) cui_badge(sh->ui, fmt(b, sizeof b, "%s · %s", d->orphan[i].word_id, d->orphan[i].field), .tone = CUI_TONE_WARNING);
+            cui_badge(sh->ui, nfmt(sh, b, sizeof b, "%d %s", d->norphans, bb_t(sh, "ss.n_orphans")), .tone = CUI_TONE_WARNING); (void)i;
             if (cui_button(sh->ui, bb_t(sh, "ss.drop_orphans"), .size = CUI_SIZE_SM, .icon = CUI_ICON_TRASH_2)) bb_ss_drop_orphans();
         }
     }
@@ -538,7 +570,8 @@ static void timeline(bb_shell *sh, const bb_ss *d, float h) {
 }
 
 /* ------------------------------------------------------------------ SUB-02 inspector (SS-04/05/06) */
-static const char *const FILLS[] = { "#ffffffff", "#ffe27aff", "#111111ff" };
+/* fill choices: the template's own fill first (M5), then fixed colours */
+static const char *const FILLS[] = { "", "#ffffffff", "#ffe27aff", "#111111ff" };
 static const char *const ACCENTS[] = { "", "#ff4d6dff", "#00e0a4ff", "#ffd54fff" };
 static const char *const ANCHORS[] = { "bottom_center", "center", "top_center" };
 static int idx_of(const char *const *a, int n, const char *v) { int i; for (i = 0; i < n; i++) if (v && !strcmp(a[i], v)) return i; return -1; }
@@ -550,28 +583,45 @@ static void insp_section(bb_shell *sh, const char *title) {
         cui_icon(sh->ui, CUI_ICON_CHEVRON_UP, 14, bb_c(sh, BB_ROLE_TEXT_MUTED));
     }
 }
-static void apply_style(const bb_ss *d) { (void)d; bb_ss_set_style(g_sv.size, FILLS[g_sv.fill_sel], g_sv.outline, ANCHORS[g_sv.anchor_sel]); }
-static void tpl_tile(bb_shell *sh, const bb_ss *d, int i, float w) {
-    const bb_ss_tpl *t = &d->tpl[i]; int pinned = d->pin_index == i;
+/* M1: the inspector picker shows the engine's own cached sample frame and the full name on up to two lines (2 columns);
+ * a name is never cut to one word. The accessible name is the display name; the template id is its value. */
+typedef struct tpv_paint { uint64_t tex; cui_color bg; } tpv_paint;
+static void tpv_fn(cui_ctx *ui, cui_rect r, void *user) {
+    tpv_paint *p = (tpv_paint *)user;
+    cui_draw_rect(ui, r, CUI_CORNERS(8), p->bg);
+    if (p->tex) cui_draw_image(ui, (cui_texture)p->tex, r, (cui_rect){ 0, 0, 1, 1 }, CUI_CORNERS(8), CUI_RGB(0xffffff));
+}
+static void tpl_tile(bb_shell *sh, const bb_ss *d, int i) {
+    const bb_ss_tpl *t = &d->tpl[i]; int pinned = d->pin_index == i; tpv_paint p; bool hit;
+    p.tex = bb_ss_tpl_preview(i); p.bg = CUI_RGB(0x1d2026);
     cui_id_scope(sh->ui, t->id) {
-        if (cui_button(sh->ui, tpl_name(sh, t), .size = CUI_SIZE_SM, .selected = pinned, .variant = pinned ? CUI_BUTTON_OUTLINE : CUI_BUTTON_SECONDARY, .width = CUI_PX(w))) bb_ss_set_template(i);
-        bb_a11y(sh, 0, CUI_A11Y_BUTTON, t->id, pinned ? "pinned" : "", pinned ? CUI_A11Y_SELECTED : 0);
+        hit = cui_card_begin(sh->ui, &(cui_card_opts){ .id = "tile", .width = CUI_FILL, .pad = 6, .gap = 6, .hoverable = true, .selected = pinned });
+        cui_canvas_ex(sh->ui, "frame", CUI_FILL, CUI_PX(118), tpv_fn, &p, sizeof p, &(cui_canvas_opts){ 0 });
+        cui_text(sh->ui, tpl_name(sh, t), .font = sh->f_medium, .size = 12.5f, .color = bb_c(sh, BB_ROLE_TEXT), .width = CUI_FILL);   /* wraps: never cut */
+        cui_card_end(sh->ui);
+        if (hit) bb_ss_set_template(i);
+        bb_a11y(sh, 0, CUI_A11Y_BUTTON, tpl_name(sh, t), t->id, pinned ? CUI_A11Y_SELECTED : 0);
     }
 }
 static void pin_status(bb_shell *sh, const bb_ss *d) {
     char b[300];
     if (d->pin_state == BB_PIN_OK && d->pin_index >= 0)
-        small(sh, fmt(b, sizeof b, "%s %s · sha256 %.12s… · %s", tpl_name(sh, &d->tpl[d->pin_index]), d->pin_version, d->pin_sha, bb_t(sh, "ss.pinned")));
+        small(sh, fmt(b, sizeof b, "%s · %s", tpl_name(sh, &d->tpl[d->pin_index]), bb_t(sh, "ss.pinned")));
     else if (d->pin_state == BB_PIN_NOT_FOUND)
-        cui_alert(sh->ui, bb_t(sh, "ss.tpl.not_installed"), .description = fmt(b, sizeof b, "%s@%s — %s", d->pin_id, d->pin_version, bb_t(sh, "ss.tpl.no_substitute")), .tone = CUI_TONE_WARNING, .icon = CUI_ICON_PACKAGE);
+        cui_alert(sh->ui, bb_t(sh, "ss.tpl.not_installed"), .description = bb_t(sh, "ss.tpl.no_substitute"), .tone = CUI_TONE_WARNING, .icon = CUI_ICON_PACKAGE);
     else if (d->pin_state == BB_PIN_VERIFY)
-        cui_alert(sh->ui, bb_t(sh, "ss.tpl.verify"), .description = fmt(b, sizeof b, "%s@%s — %s", d->pin_id, d->pin_version, bb_t(sh, "ss.tpl.no_substitute")), .tone = CUI_TONE_DANGER, .icon = CUI_ICON_SHIELD);
+        cui_alert(sh->ui, bb_t(sh, "ss.tpl.verify"), .description = bb_t(sh, "ss.tpl.no_substitute"), .tone = CUI_TONE_DANGER, .icon = CUI_ICON_SHIELD);
+    if (d->pin_id[0] && bb_details_begin(sh, "ss-style-details", &g_sv.det_style)) {   /* M2: the exact pin for support */
+        bb_details_row(sh, bb_t(sh, "ss.m_template"), fmt(b, sizeof b, "%s %s", d->pin_id, d->pin_version));
+        bb_details_row(sh, "SHA-256", d->pin_sha);
+        bb_details_end(sh);
+    }
 }
 static void inspector(bb_shell *sh, const bb_ss *d, float h) {
     const bb_ss_tpl *t = d->pin_index >= 0 ? &d->tpl[d->pin_index] : NULL; int i, shown = 0;
     if (g_sv.style_for != (int)d->doc_seq || g_sv.style_edits != d->edits + d->undos + d->redos) {
         g_sv.size = (float)d->font_size_px; g_sv.outline = d->outline_on;
-        g_sv.fill_sel = idx_of(FILLS, 3, d->fill); if (g_sv.fill_sel < 0) g_sv.fill_sel = 0;
+        g_sv.fill_sel = t && !strcmp(d->fill, t->def_fill) ? 0 : idx_of(FILLS, 4, d->fill); if (g_sv.fill_sel < 0) g_sv.fill_sel = 0;
         g_sv.anchor_sel = idx_of(ANCHORS, 3, d->anchor); if (g_sv.anchor_sel < 0) g_sv.anchor_sel = 0;
         g_sv.active_sel = d->active_color[0] ? idx_of(ACCENTS, 4, d->active_color) : 0; if (g_sv.active_sel < 0) g_sv.active_sel = 0;
         g_sv.emph_sel = d->emph_mode == BB_EMPH_TEMPLATE ? 0 : d->emph_mode == BB_EMPH_OFF ? 1 : 1 + (idx_of(ACCENTS, 4, d->emph_color) > 0 ? idx_of(ACCENTS, 4, d->emph_color) : 1);
@@ -579,41 +629,49 @@ static void inspector(bb_shell *sh, const bb_ss *d, float h) {
     }
     cui_box(sh->ui, .id = "ss-inspector-card", .width = CUI_FILL, .height = CUI_PX(h), .bg = bb_c(sh, BB_ROLE_SURFACE), .border = 1, .border_color = bb_c(sh, BB_ROLE_BORDER), .radius = 12) {
         cui_scroll(sh->ui, .id = "ss-inspector", .width = CUI_FILL, .height = CUI_FILL, .pad = 16, .gap = 12, .fade_edges = true) {
-            /* the selected word (SS-01/02/03): editing lives with the inspector so the transcript keeps its height */
-            section_title(sh, bb_t(sh, "ss.word"));
-            word_editor(sh, d);
+            /* the selected word (SS-01/02/03); L5: collapsible so Style stays above the fold */
+            cui_row(sh->ui, .gap = 8, .width = CUI_FILL, .align = CUI_ALIGN_CENTER) {
+                section_title(sh, bb_t(sh, "ss.word"));
+                cui_spacer(sh->ui);
+                if (bb_icon_btn(sh, "ss-word-toggle", g_sv.sec_word ? CUI_ICON_CHEVRON_UP : CUI_ICON_CHEVRON_DOWN, bb_t(sh, g_sv.sec_word ? "kit.section_collapse" : "kit.section_expand"), NULL, false, false))
+                    g_sv.sec_word = !g_sv.sec_word;
+            }
+            if (g_sv.sec_word) word_editor(sh, d);
             orphan_notes(sh, d);
             cui_separator(sh->ui);
-            /* Style: template tiles of the installed catalog (exact version + hash pin) */
+            /* Style: template tiles of the installed catalog (exact version + hash pin), rendered samples (M1) */
             cui_row(sh->ui, .gap = 8, .width = CUI_FILL, .align = CUI_ALIGN_CENTER) {
                 section_title(sh, bb_t(sh, "ss.style"));
                 cui_spacer(sh->ui);
                 if (cui_button(sh->ui, bb_t(sh, "ss.browse_templates"), .variant = CUI_BUTTON_GHOST, .size = CUI_SIZE_SM, .icon_right = bb_dir_icon(sh, BB_SEM_NAV_FORWARD))) g_sv.templates_open = 1;
             }
-            cui_row(sh->ui, .gap = 6, .wrap = true, .width = CUI_FILL) {
-                if (d->pin_index >= 0) { tpl_tile(sh, d, d->pin_index, 92); shown++; }
-                for (i = 0; i < d->ntpl && shown < 6; i++) if (i != d->pin_index) { tpl_tile(sh, d, i, 92); shown++; }
+            cui_box(sh->ui, .dir = CUI_GRID, .width = CUI_FILL, .gap = 8, .columns = 2) {
+                if (d->pin_index >= 0) { tpl_tile(sh, d, d->pin_index); shown++; }
+                for (i = 0; i < d->ntpl && shown < 4; i++) if (i != d->pin_index) { tpl_tile(sh, d, i); shown++; }
             }
             pin_status(sh, d);
-            /* Text */
+            /* Text (QF-5: each control changes only its own property) */
             insp_section(sh, bb_t(sh, "ss.text"));
             LROW(sh, bb_t(sh, "ss.size")) {
                 if (cui_slider(sh->ui, "", &g_sv.size, 16, 160, .step = 2, .show_value = true, .width = CUI_FILL)) g_sv.size_pending = 1;
                 {   char v[32]; snprintf(v, sizeof v, "%.0f", g_sv.size); bb_a11y(sh, 0, CUI_A11Y_SLIDER, bb_t(sh, "ss.size"), v, CUI_A11Y_FOCUSABLE); }
             }
-            if (g_sv.size_pending && !cui_mouse_down(sh->ui, CUI_MOUSE_LEFT) && !d->busy) { g_sv.size_pending = 0; apply_style(d); }   /* on release */
+            if (g_sv.size_pending && !cui_mouse_down(sh->ui, CUI_MOUSE_LEFT) && !d->busy) { g_sv.size_pending = 0; bb_ss_set_font_size(g_sv.size); }   /* on release */
             LROW(sh, bb_t(sh, "ss.colour")) {
-                static const char *const FK[3] = { "ss.fill_white", "ss.fill_yellow", "ss.fill_black" };
-                const char *fills[3]; int k, sel = g_sv.fill_sel;
-                for (k = 0; k < 3; k++) fills[k] = bb_t(sh, FK[k]);
-                if (cui_select(sh->ui, "ss-fill", fills, 3, &sel, .width = CUI_FILL) && sel != g_sv.fill_sel) { g_sv.fill_sel = sel; apply_style(d); }
+                static const char *const FK[4] = { "ss.fill_template", "ss.fill_white", "ss.fill_yellow", "ss.fill_black" };
+                const char *fills[4]; int k, sel = g_sv.fill_sel;
+                for (k = 0; k < 4; k++) fills[k] = bb_t(sh, FK[k]);
+                if (cui_select(sh->ui, "ss-fill", fills, 4, &sel, .width = CUI_FILL) && sel != g_sv.fill_sel) {
+                    g_sv.fill_sel = sel;
+                    bb_ss_set_fill(sel == 0 ? (t && t->def_fill[0] ? t->def_fill : "#ffffffff") : FILLS[sel]);
+                }
                 bb_a11y(sh, 0, CUI_A11Y_COMBOBOX, bb_t(sh, "ss.colour"), fills[g_sv.fill_sel], CUI_A11Y_FOCUSABLE);
             }
             /* Outline, shadow & box */
             insp_section(sh, bb_t(sh, "ss.outline_box"));
             LROW(sh, bb_t(sh, "ss.outline")) {
                 bool o = g_sv.outline != 0;
-                if (cui_switch(sh->ui, "", &o, .disabled = false) && (int)o != g_sv.outline) { g_sv.outline = o; apply_style(d); }
+                if (cui_switch(sh->ui, "", &o, .disabled = false) && (int)o != g_sv.outline) { g_sv.outline = o; bb_ss_set_outline(o); }
                 bb_a11y(sh, 0, CUI_A11Y_CHECKBOX, bb_t(sh, "ss.outline"), o ? "on" : "off", CUI_A11Y_FOCUSABLE);
             }
             /* Highlight & emphasis: Active Word (SS-04) and Semantic Emphasis (SS-05) are independent controls */
@@ -665,7 +723,7 @@ static void inspector(bb_shell *sh, const bb_ss *d, float h) {
                 static const char *const AK[3] = { "ss.anchor_bottom", "ss.anchor_center", "ss.anchor_top" };
                 const char *anchors[3]; int k, sel = g_sv.anchor_sel;
                 for (k = 0; k < 3; k++) anchors[k] = bb_t(sh, AK[k]);
-                if (cui_select(sh->ui, "ss-anchor", anchors, 3, &sel, .width = CUI_FILL) && sel != g_sv.anchor_sel) { g_sv.anchor_sel = sel; apply_style(d); }
+                if (cui_select(sh->ui, "ss-anchor", anchors, 3, &sel, .width = CUI_FILL) && sel != g_sv.anchor_sel) { g_sv.anchor_sel = sel; bb_ss_set_anchor(ANCHORS[sel]); }
                 bb_a11y(sh, 0, CUI_A11Y_COMBOBOX, bb_t(sh, "ss.position"), anchors[g_sv.anchor_sel], CUI_A11Y_FOCUSABLE);
             }
         }
@@ -673,32 +731,15 @@ static void inspector(bb_shell *sh, const bb_ss *d, float h) {
 }
 
 /* ------------------------------------------------------------------ SUB-03 template catalog (installed bb.tpl.core) */
+/* SUB-03 card: the shared template tile (BB-UX02 bb_template_tile) with the engine's cached sample frame (O3 follow-up),
+ * the display name and one human trait; ids, versions and hashes are in the detail pane's Details (M2) */
 static void tpl_card(bb_shell *sh, const bb_ss *d, int i) {
-    const bb_ss_tpl *t = &d->tpl[i]; char b[200]; well_paint wp; int pinned = d->pin_index == i, shown = g_sv.detail_tpl == i || (g_sv.detail_tpl < 0 && pinned);
-    wp.bg = CUI_RGB(0x1d2026); wp.line = CUI_RGB(0x2f343d); wp.mark = 0;
-    cui_id_scope(sh->ui, t->id) {
-        cui_box(sh->ui, .width = CUI_FILL, .gap = 0, .radius = 12, .clip = true, .bg = bb_c(sh, BB_ROLE_SURFACE), .border = shown ? 1.5f : 1, .border_color = shown ? bb_c(sh, BB_ROLE_ACCENT) : bb_c(sh, BB_ROLE_BORDER)) {
-            cui_box(sh->ui, .dir = CUI_STACK, .width = CUI_FILL, .height = CUI_PX(120)) {
-                cui_canvas_ex(sh->ui, "well", CUI_FILL, CUI_FILL, well_fn, &wp, sizeof wp, &(cui_canvas_opts){ 0 });
-                cui_column(sh->ui, .width = CUI_FILL, .height = CUI_FILL, .align = CUI_ALIGN_CENTER, .justify = CUI_JUSTIFY_CENTER, .pad = 10) {
-                    cui_text(sh->ui, tpl_name(sh, t), .font = sh->f_semibold, .size = 17, .color = CUI_RGB(0xffffff), .nowrap = true, .align = CUI_TEXT_CENTER);
-                }
-            }
-            cui_column(sh->ui, .pad = 12, .gap = 5, .width = CUI_FILL) {
-                cui_row(sh->ui, .gap = 6, .width = CUI_FILL, .align = CUI_ALIGN_CENTER) {
-                    cui_text(sh->ui, tpl_name(sh, t), .font = sh->f_semibold, .size = 13.5f, .color = bb_c(sh, BB_ROLE_TEXT), .nowrap = true, .width = CUI_FILL);
-                    if (pinned) cui_icon(sh->ui, CUI_ICON_LOCK, 13, bb_c(sh, BB_ROLE_TEXT_MUTED));
-                }
-                cui_text(sh->ui, fmt(b, sizeof b, "v%s · %s", t->version, t->id), .size = 12, .color = bb_c(sh, BB_ROLE_TEXT_SECONDARY), .nowrap = true, .width = CUI_FILL, .direction = CUI_DIRECTION_LTR);
-                cui_row(sh->ui, .gap = 6, .wrap = true, .width = CUI_FILL, .align = CUI_ALIGN_CENTER) {
-                    cui_badge(sh->ui, bb_t(sh, "ss.installed"), .tone = CUI_TONE_SUCCESS);
-                    if (pinned) cui_badge(sh->ui, bb_t(sh, "ss.in_use"), .tone = CUI_TONE_ACCENT);
-                    cui_spacer(sh->ui);
-                    if (cui_button(sh->ui, bb_t(sh, "ss.details"), .size = CUI_SIZE_SM, .variant = CUI_BUTTON_GHOST)) g_sv.detail_tpl = i;
-                }
-            }
-        }
-    }
+    const bb_ss_tpl *t = &d->tpl[i]; const char *traits[1]; bb_template_tile_opts o;
+    memset(&o, 0, sizeof o);
+    traits[0] = tpl_trait(sh, t);
+    o.name = tpl_name(sh, t); o.preview = (cui_texture)bb_ss_tpl_preview(i); o.traits = traits; o.ntraits = 1;
+    o.in_use = d->pin_index == i; o.selected = g_sv.detail_tpl == i || (g_sv.detail_tpl < 0 && d->pin_index == i); o.width = 200;
+    if (bb_template_tile(sh, t->id, &o)) g_sv.detail_tpl = i;
 }
 static void tpl_detail(bb_shell *sh, const bb_ss *d) {
     int i = g_sv.detail_tpl >= 0 && g_sv.detail_tpl < d->ntpl ? g_sv.detail_tpl : d->pin_index; char b[200];
@@ -709,13 +750,20 @@ static void tpl_detail(bb_shell *sh, const bb_ss *d) {
             cui_text(sh->ui, tpl_name(sh, t), .font = sh->f_semibold, .size = 17, .color = bb_c(sh, BB_ROLE_TEXT), .nowrap = true, .width = CUI_FILL);
             if (d->pin_index == i) cui_badge(sh->ui, bb_t(sh, "ss.in_use"), .tone = CUI_TONE_ACCENT);
         }
-        small(sh, fmt(b, sizeof b, "bb.tpl.core %s · %s", d->tpl_pack_version, bb_t(sh, "ss.catalog_verified")));
-        insp_section(sh, bb_t(sh, "ss.version"));
-        LROW(sh, bb_t(sh, "ss.installed")) cui_text(sh->ui, fmt(b, sizeof b, "v%s", t->version), .size = 13, .color = bb_c(sh, BB_ROLE_TEXT), .direction = CUI_DIRECTION_LTR);
-        LROW(sh, "SHA-256") cui_text(sh->ui, fmt(b, sizeof b, "%.24s…", t->sha), .size = 12.5f, .color = bb_c(sh, BB_ROLE_TEXT), .direction = CUI_DIRECTION_LTR, .nowrap = true);
+        {   tpv_paint p; p.tex = bb_ss_tpl_preview(i); p.bg = CUI_RGB(0x1d2026);
+            cui_row(sh->ui, .width = CUI_FILL, .justify = CUI_JUSTIFY_CENTER) cui_canvas_ex(sh->ui, "detail-frame", CUI_PX(162), CUI_PX(288), tpv_fn, &p, sizeof p, &(cui_canvas_opts){ 0 }); }
+        muted(sh, bb_rtl(sh) && t->desc_fa[0] ? t->desc_fa : t->desc_en);
+        small(sh, bb_t(sh, "ss.catalog_verified"));
         LROW(sh, bb_t(sh, "ss.active_word")) cui_text(sh->ui, t->active_param[0] ? bb_t(sh, "ss.cap_active") : t->active_shared ? bb_t(sh, "ss.cap_active_shared") : t->has_active ? bb_t(sh, "ss.cap_active_fixed") : bb_t(sh, "ss.cap_no_active"),
                                                     .size = 13, .color = bb_c(sh, BB_ROLE_TEXT), .width = CUI_FILL);
         small(sh, bb_t(sh, "ss.catalog_note"));
+        if (bb_details_begin(sh, "ss-tpl-details", &g_sv.det_tpl)) {
+            bb_details_row(sh, bb_t(sh, "ss.m_template"), t->id);
+            bb_details_row(sh, bb_t(sh, "ss.version"), t->version);
+            bb_details_row(sh, "SHA-256", t->sha);
+            bb_details_row(sh, bb_t(sh, "ss.pkg_templates"), fmt(b, sizeof b, "bb.tpl.core %s", d->tpl_pack_version));
+            bb_details_end(sh);
+        }
         cui_spacer(sh->ui);
         if (d->state == BB_SS_READY && cui_button(sh->ui, d->pin_index == i ? bb_t(sh, "ss.in_use") : bb_t(sh, "ss.use"), .variant = CUI_BUTTON_PRIMARY, .disabled = d->pin_index == i, .full_width = true))
             bb_ss_set_template(i);
@@ -726,7 +774,7 @@ static void templates_tab(bb_shell *sh, const bb_ss *d) {
     char b[300]; int i; float cw = content_w(sh); int sheet = cw < 1100.0f;
     cui_row(sh->ui, .gap = 8, .width = CUI_FILL, .align = CUI_ALIGN_CENTER, .wrap = true) {
         section_title(sh, bb_t(sh, "ss.catalog"));
-        if (d->catalog_status == BBF_OK) cui_text(sh->ui, fmt(b, sizeof b, "bb.tpl.core %s · %d %s", d->tpl_pack_version, d->ntpl, bb_t(sh, "ss.templates")), .size = 12.5f, .color = bb_c(sh, BB_ROLE_TEXT_SECONDARY), .nowrap = true);
+        if (d->catalog_status == BBF_OK) cui_text(sh->ui, nfmt(sh, b, sizeof b, "%d %s", d->ntpl, bb_t(sh, "ss.templates")), .size = 12.5f, .color = bb_c(sh, BB_ROLE_TEXT_SECONDARY), .nowrap = true);
         cui_spacer(sh->ui);
         if (cui_button(sh->ui, bb_t(sh, "ss.reload_catalog"), .size = CUI_SIZE_SM, .icon = CUI_ICON_REFRESH_CW)) bb_ss_refresh_catalog();
     }
@@ -735,7 +783,7 @@ static void templates_tab(bb_shell *sh, const bb_ss *d) {
                   .description = bb_t(sh, bb_ss_status_key(d->catalog_status)), .tone = d->catalog_status == BBF_E_VERIFY ? CUI_TONE_DANGER : CUI_TONE_WARNING, .icon = CUI_ICON_PACKAGE);
     pin_status(sh, d);
     cui_row(sh->ui, .gap = 16, .width = CUI_FILL, .align = CUI_ALIGN_START, .wrap = sheet) {
-        cui_box(sh->ui, .dir = CUI_GRID, .width = sheet ? CUI_FILL : CUI_GROW(1), .gap = 12, .min_column_width = 210, .columns = 4) {
+        cui_box(sh->ui, .dir = CUI_GRID, .width = sheet ? CUI_FILL : CUI_GROW(1), .gap = 12, .min_column_width = 200, .columns = 5) {
             for (i = 0; i < d->ntpl; i++) tpl_card(sh, d, i);
         }
         cui_column(sh->ui, .width = sheet ? CUI_FILL : CUI_PX(360)) tpl_detail(sh, d);
@@ -801,8 +849,8 @@ static void export_tab(bb_shell *sh, const bb_ss *d) {
                     cui_icon(sh->ui, d->exp_status[f] == BBF_OK ? CUI_ICON_CIRCLE_CHECK : CUI_ICON_CIRCLE_X, 16, bb_c(sh, d->exp_status[f] == BBF_OK ? BB_ROLE_SUCCESS : BB_ROLE_ERROR));
                     cui_column(sh->ui, .gap = 1, .width = CUI_FILL) {
                         if (d->exp_status[f] == BBF_OK) {
-                            cui_text(sh->ui, d->exp_path[f], .size = 12.5f, .color = bb_c(sh, BB_ROLE_TEXT), .width = CUI_FILL, .direction = CUI_DIRECTION_LTR, .nowrap = true);
-                            cui_text(sh->ui, fmt(b, sizeof b, "%s · UTF-8 · %d %s · sha256 %.16s…", NAMES[f], d->exp_cues[f], bb_t(sh, "ss.cues"), d->exp_sha[f]), .size = 11.5f, .color = bb_c(sh, BB_ROLE_TEXT_MUTED), .width = CUI_FILL, .direction = CUI_DIRECTION_LTR);
+                            cui_text(sh->ui, path_txt(b, sizeof b, d->exp_path[f]), .size = 12.5f, .color = bb_c(sh, BB_ROLE_TEXT), .width = CUI_FILL, .nowrap = true);   /* M3: LTR-isolated */
+                            cui_text(sh->ui, nfmt(sh, b, sizeof b, "%s · UTF-8 · %d %s", NAMES[f], d->exp_cues[f], bb_t(sh, "ss.cues")), .size = 11.5f, .color = bb_c(sh, BB_ROLE_TEXT_MUTED), .width = CUI_FILL);
                         } else cui_text(sh->ui, fmt(b, sizeof b, "%s · %s", NAMES[f], bb_t(sh, bb_ss_status_key(d->exp_status[f]))), .size = 12.5f, .color = bb_c(sh, BB_ROLE_ERROR), .width = CUI_FILL);
                     }
                   }
@@ -840,17 +888,26 @@ static void export_tab(bb_shell *sh, const bb_ss *d) {
             card_begin(sh, "ss-destination", 16);
             section_title(sh, bb_t(sh, "ss.destination"));
             if (!g_sv.export_dir[0] && d->export_dir[0]) snprintf(g_sv.export_dir, sizeof g_sv.export_dir, "%s", d->export_dir);
-            {   int r = cui_input(sh->ui, "ss-export-dir", g_sv.export_dir, sizeof g_sv.export_dir, .placeholder = bb_t(sh, "ss.export_dir_default"), .icon = CUI_ICON_FOLDER, .width = CUI_FILL);
+            /* M3: the path is laid out left-to-right in both locales (the shared text-field direction rule stays with PR #67) */
+            cui_row(sh->ui, .width = CUI_FILL, .direction = CUI_DIRECTION_LTR) {
+                int r = cui_input(sh->ui, "ss-export-dir", g_sv.export_dir, sizeof g_sv.export_dir, .placeholder = bb_t(sh, "ss.export_dir_default"), .icon = CUI_ICON_FOLDER, .width = CUI_FILL);
                 bb_a11y(sh, 0, CUI_A11Y_EDIT, bb_t(sh, "ss.export_dir"), g_sv.export_dir, CUI_A11Y_FOCUSABLE);
                 if (r & (CUI_CHANGED | CUI_SUBMITTED)) bb_ss_set_export_dir(g_sv.export_dir); }
+            if (g_sv.export_dir[0]) { char pb[1100]; small(sh, path_txt(pb, sizeof pb, g_sv.export_dir)); }
             card_end(sh);
             card_begin(sh, "ss-manifest", 16);
             section_title(sh, bb_t(sh, "ss.manifest"));
-            LROW(sh, bb_t(sh, "ss.transcript")) cui_text(sh->ui, fmt(b, sizeof b, "r%lld · %.8s…", d->doc_rev, d->doc_sha), .size = 12.5f, .color = bb_c(sh, BB_ROLE_TEXT), .direction = CUI_DIRECTION_LTR, .nowrap = true);
-            LROW(sh, bb_t(sh, "ss.m_template")) cui_text(sh->ui, fmt(b, sizeof b, "%s %s", d->pin_id, d->pin_version), .size = 12.5f, .color = bb_c(sh, BB_ROLE_TEXT), .direction = CUI_DIRECTION_LTR, .nowrap = true);
-            LROW(sh, bb_t(sh, "ss.m_engine")) cui_text(sh->ui, fmt(b, sizeof b, "bb.subtitle %s", d->engine_version), .size = 12.5f, .color = bb_c(sh, BB_ROLE_TEXT), .direction = CUI_DIRECTION_LTR, .nowrap = true);
-            LROW(sh, bb_t(sh, "ss.m_content")) cui_text(sh->ui, fmt(b, sizeof b, "%.8s…", d->content_id), .size = 12.5f, .color = bb_c(sh, BB_ROLE_TEXT), .direction = CUI_DIRECTION_LTR, .nowrap = true);
+            LROW(sh, bb_t(sh, "ss.transcript")) cui_text(sh->ui, nfmt(sh, b, sizeof b, "%s %lld", bb_t(sh, "ss.version_n"), d->doc_rev), .size = 12.5f, .color = bb_c(sh, BB_ROLE_TEXT), .nowrap = true);
+            LROW(sh, bb_t(sh, "ss.m_template")) cui_text(sh->ui, d->pin_index >= 0 ? tpl_name(sh, &d->tpl[d->pin_index]) : bb_t(sh, "ss.tpl_unknown"), .size = 12.5f, .color = bb_c(sh, BB_ROLE_TEXT), .nowrap = true);
             LROW(sh, bb_t(sh, "ss.m_direction")) cui_text(sh->ui, d->rtl ? bb_t(sh, "ss.dir_rtl") : bb_t(sh, "ss.dir_ltr"), .size = 12.5f, .color = bb_c(sh, BB_ROLE_TEXT), .nowrap = true);
+            if (bb_details_begin(sh, "ss-manifest-details", &g_sv.det_manifest)) {   /* M2: identities in Details */
+                bb_details_row(sh, bb_t(sh, "ss.transcript"), fmt(b, sizeof b, "rev %lld %s", d->doc_rev, d->doc_sha));
+                bb_details_row(sh, bb_t(sh, "ss.m_template"), fmt(b, sizeof b, "%s %s %s", d->pin_id, d->pin_version, d->pin_sha));
+                bb_details_row(sh, bb_t(sh, "ss.m_engine"), fmt(b, sizeof b, "bb.subtitle %s", d->engine_version));
+                bb_details_row(sh, bb_t(sh, "ss.m_content"), d->content_id);
+                for (f = 0; f < BB_FMT_COUNT; f++) if (d->exp_status[f] == BBF_OK) bb_details_row(sh, NAMES[f], d->exp_sha[f]);
+                bb_details_end(sh);
+            }
             card_end(sh);
         }
     }
@@ -866,6 +923,17 @@ static void studio_tab(bb_shell *sh, const bb_ss *d) {
     if (h < 340) h = 340;
     pv_w = (h - 48.0f) * 9.0f / 16.0f + 24.0f;
     if (pv_w > cw * 0.34f) pv_w = cw * 0.34f;
+    if (pv_w < 300.0f && cw >= 900.0f) pv_w = 300.0f;   /* M4: the preview column keeps >= 300 px */
+    /* Content Domain stage policy, shown before and after a save (storage decides; the Studio says why) */
+    if (d->save_reason_key[0] && d->save_status != BBF_OK)
+        cui_alert(sh->ui, bb_t(sh, "ss.save_refused"), .description = bb_t(sh, d->save_reason_key), .tone = CUI_TONE_DANGER, .icon = CUI_ICON_CIRCLE_ALERT);
+    else if (d->save_block_key[0])
+        cui_alert(sh->ui, bb_t(sh, "ss.save_blocked"), .description = bb_t(sh, d->save_block_key), .tone = CUI_TONE_WARNING, .icon = CUI_ICON_LOCK);
+    else if (d->save_demoted)
+        cui_alert(sh->ui, bb_t(sh, "ss.stage.demoted"), .description = bb_t(sh, "ss.stage.demoted_desc"), .tone = CUI_TONE_INFO, .icon = CUI_ICON_INFO);
+    else if (!strcmp(d->content_stage, "approved"))
+        cui_alert(sh->ui, bb_t(sh, "ss.stage.approved_warning"), .description = bb_t(sh, "ss.stage.approved_desc"), .tone = CUI_TONE_WARNING, .icon = CUI_ICON_INFO);
+    if (d->parts) small(sh, bb_t(sh, "ss.parts_note"));
     cui_row(sh->ui, .gap = 14, .width = CUI_FILL, .align = CUI_ALIGN_START) {
         if (three) {
             cui_column(sh->ui, .width = CUI_GROW(1)) transcript_panel(sh, d, h);

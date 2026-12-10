@@ -30,7 +30,9 @@
 #include "bbf/bbf_storage.h"
 #include "bbf/bbf_storage_ext.h"
 #include "bbf/bbf_storage_sync.h"
+#include "bb_stg_policy.h"          /* storage-private stage walk + approval (test fixture only, as tests/storage do) */
 #include <cJSON.h>
+#include <sqlite3.h>
 #include <cui/cui_render.h>
 #include <math.h>
 #include <stdarg.h>
@@ -203,6 +205,31 @@ static int file_has(const char *path, const char *needle) {
     bbf_free(t);
     return r;
 }
+/* ---- real storage failure boundaries (I02 QF-3): a second SQLite connection to the workspace database installs a
+ * trigger that makes the store's own INSERT/UPDATE fail inside its transaction (no product test hook exists) */
+static int sql_exec(bbf_store *s, const char *sql) {
+    sqlite3 *db = NULL; char *err = NULL; int rc = sqlite3_open(bbf_store_db_path(s), &db);
+    if (rc == SQLITE_OK) { sqlite3_busy_timeout(db, 10000); rc = sqlite3_exec(db, sql, NULL, NULL, &err); }
+    if (rc != SQLITE_OK) logf_("INFO sql %d %s (%s)\n", rc, err ? err : (db ? sqlite3_errmsg(db) : "open"), sql);
+    sqlite3_free(err); sqlite3_close(db);
+    return rc;
+}
+static long long sql_count(bbf_store *s, const char *sql) {
+    sqlite3 *db = NULL; sqlite3_stmt *st = NULL; long long n = -1;
+    if (sqlite3_open(bbf_store_db_path(s), &db) == SQLITE_OK && sqlite3_prepare_v2(db, sql, -1, &st, NULL) == SQLITE_OK && sqlite3_step(st) == SQLITE_ROW) n = sqlite3_column_int64(st, 0);
+    sqlite3_finalize(st); sqlite3_close(db);
+    return n;
+}
+/* everything an import can write: entities (content items, documents), their revisions, assets, outbox operations */
+static void footprint(bbf_store *s, long long f[5]) {
+    f[0] = sql_count(s, "SELECT count(*) FROM entity_head WHERE kind='content_item'");
+    f[1] = sql_count(s, "SELECT count(*) FROM entity_head WHERE kind='document'");
+    f[2] = sql_count(s, "SELECT count(*) FROM entity_revision");
+    f[3] = sql_count(s, "SELECT count(*) FROM asset");
+    f[4] = sql_count(s, "SELECT count(*) FROM pending_operation");
+}
+static int same_footprint(const long long a[5], const long long b[5]) { int i; for (i = 0; i < 5; i++) if (a[i] != b[i] || a[i] < 0) return 0; return 1; }
+#define FAULT_DROP "DROP TRIGGER IF EXISTS ss_fault"
 static int word_by_text(const bb_ss *d, const char *t) { int i; for (i = 0; i < d->nwords; i++) if (!strcmp(d->w[i].text, t)) return i; return -1; }
 static int find_tpl(const bb_ss *d, const char *id) { int i; for (i = 0; i < d->ntpl; i++) if (!strcmp(d->tpl[i].id, id)) return i; return -1; }
 
@@ -294,6 +321,28 @@ int main(int argc, char **argv) {
     {   char bad[1200]; snprintf(bad, sizeof bad, "%s/samples/not_a_transcript.json", KIT);
         bb_ss_import_file(bad); settle(60);
         STEP("U022.import_refuses_non_transcript_nothing_stored", d->import_status == BBF_E_FORMAT && d->nproj == 0 && found("ss.import_failed"), "import %d projects %d", d->import_status, d->nproj); }
+    /* ---- QF-1/QF-3: a storage failure at every write of an import (registration, source transcript, project) rolls the
+     * whole import back; the Studio reads the rollback back and nothing is left (entities, revisions, assets, outbox) */
+    {   static const struct { const char *id, *trig; } F[] = {
+            { "U022a.import_fails_at_asset_registration_nothing_left", "CREATE TRIGGER ss_fault BEFORE INSERT ON asset BEGIN SELECT RAISE(ABORT,'ss_fault: injected storage failure'); END" },
+            { "U022b.import_fails_at_source_transcript_nothing_left", "CREATE TRIGGER ss_fault BEFORE INSERT ON entity_head WHEN NEW.kind='document' AND json_extract(NEW.data,'$.doc_kind')='transcript' BEGIN SELECT RAISE(ABORT,'ss_fault: injected storage failure'); END" },
+            { "U022c.import_fails_at_project_document_nothing_left", "CREATE TRIGGER ss_fault BEFORE INSERT ON entity_head WHEN NEW.kind='document' AND json_extract(NEW.data,'$.doc_kind')='subtitle_doc' BEGIN SELECT RAISE(ABORT,'ss_fault: injected storage failure'); END" },
+            { "U022d.import_fails_at_project_revision_nothing_left", "CREATE TRIGGER ss_fault BEFORE INSERT ON entity_revision WHEN NEW.kind='document' AND json_extract(NEW.data,'$.doc_kind')='subtitle_doc' BEGIN SELECT RAISE(ABORT,'ss_fault: injected storage failure'); END" } };
+        size_t k;
+        for (k = 0; k < sizeof F / sizeof F[0]; k++) {
+            long long f0[5], f1[5]; int trig;
+            footprint(ws, f0);
+            trig = sql_exec(ws, F[k].trig) == SQLITE_OK;
+            bb_ss_import_sample(); settle(120);
+            footprint(ws, f1);
+            sql_exec(ws, FAULT_DROP);
+            STEP(F[k].id, trig && d->import_status != BBF_OK && d->import_rollback == 1 && same_footprint(f0, f1) && d->nproj == 0 && d->state != BB_SS_READY && d->import_reason_key[0],
+                 "trigger %d import %s rollback %d entities %lld/%lld docs %lld/%lld revs %lld/%lld assets %lld/%lld ops %lld/%lld reason %s",
+                 trig, bbf_status_name(d->import_status), d->import_rollback, f0[0], f1[0], f0[1], f1[1], f0[2], f1[2], f0[3], f1[3], f0[4], f1[4], d->import_reason_key);
+        }
+        tk_frames(g_sh, 3);
+        STEP("U022e.failed_import_reason_shown_localized", found("ss.import_failed") && found(d->import_reason_key), "%s", d->import_reason_key);
+        snap("SS03b_import-rolled-back_en-dark_1600x1000"); }
     /* ---- SS-01 import a real transcript.v1 fixture (mixed Persian / Latin) through the page's own action */
     STEP("U023.import_sample_clicked", click("ss.import_sample"), "");
     settle(120);
@@ -332,6 +381,31 @@ int main(int argc, char **argv) {
         tk_key(g_sh, CUI_KEY_Z, CUI_MOD_PRIMARY); cui_input_key(tk_ui(g_sh), CUI_KEY_NONE, false, 0); settle(60);
         STEP("U034.ctrl_z_undo", strcmp(d->w[i].text, newt) != 0, "text %s", d->w[i].text);
         bb_ss_redo(); settle(60); }
+    /* ---- QF-4: one Apply = one undo step; all or nothing; no-op Apply records nothing */
+    {   int i = 3, u0; char t0[256], wid[16]; long long a0 = d->w[i].start_us, b0 = d->w[i].end_us; char *body0;
+        bbf_strlcpy(t0, d->w[i].text, sizeof t0); bbf_strlcpy(wid, d->w[i].id, sizeof wid);
+        body0 = bb_ss_body_json(); u0 = d->undo_depth;
+        STEP("U035.apply_text_and_timing_is_one_undo_step", bb_ss_apply_word(i, "\xd9\x86\xd9\x88", a0, b0 - 10000) == BBF_OK && settle(60) && d->undo_depth == u0 + 1 &&
+             !strcmp(d->w[i].text, "\xd9\x86\xd9\x88") && d->w[i].end_us == b0 - 10000, "depth %d->%d", u0, d->undo_depth);
+        {   char *b1; bb_ss_undo(); settle(60); b1 = bb_ss_body_json();
+            STEP("U036.one_undo_restores_text_and_timing_together", b1 && body0 && !strcmp(b1, body0) && !strcmp(d->w[i].text, t0) && d->w[i].end_us == b0 && d->undo_depth == u0, "text %s end %lld", d->w[i].text, d->w[i].end_us);
+            free(b1); }
+        bb_ss_redo(); settle(60); bb_ss_undo(); settle(60);
+        {   char *b2; int st = bb_ss_apply_word(i, "\xd8\xaa\xd8\xb3\xd8\xaa", d->w[i + 1].start_us - 1000, d->w[i + 1].end_us); b2 = bb_ss_body_json();
+            STEP("U037.apply_with_refused_timing_changes_nothing", st == BBF_E_ARG && b2 && !strcmp(b2, body0) && d->undo_depth == u0 && !strcmp(d->w[i].text, t0), "st %d depth %d", st, d->undo_depth);
+            free(b2); }
+        STEP("U038.noop_apply_records_no_undo_step", bb_ss_apply_word(i, t0, a0, b0) == BBF_OK && d->undo_depth == u0, "depth %d", d->undo_depth);
+        /* the word editor through the pointer: text and start in the fields, ONE Apply click -> one step */
+        bb_ss_select(i); settle(30);
+        {   char v[64]; int u1 = d->undo_depth; snprintf(v, sizeof v, "%.3f", (a0 + 5000) / 1e6);
+            type_into(bb_t(g_sh, "ss.start"), v);
+            {   cui_rect r; if (find_edit(bb_t(g_sh, "ss.word_text"), 0, &r) >= 0) { tk_click_at(g_sh, r.x + r.w * 0.35f, r.y + r.h / 2); cui_input_key(tk_ui(g_sh), CUI_KEY_A, true, CUI_MOD_PRIMARY); tk_frames(g_sh, 1);
+                    cui_input_key(tk_ui(g_sh), CUI_KEY_A, false, CUI_MOD_PRIMARY); cui_input_key(tk_ui(g_sh), CUI_KEY_NONE, false, 0); tk_frames(g_sh, 1); cui_input_text(tk_ui(g_sh), "\xd9\x85\xd8\xa7"); tk_frames(g_sh, 2); } }
+            reveal(bb_t(g_sh, "ss.apply_word")); click("ss.apply_word"); settle(60);
+            STEP("U039.pointer_apply_is_one_undo_step", d->undo_depth == u1 + 1 && !strcmp(d->w[i].text, "\xd9\x85\xd8\xa7") && d->w[i].start_us == a0 + 5000, "depth %d->%d text %s start %lld", u1, d->undo_depth, d->w[i].text, d->w[i].start_us);
+            bb_ss_undo(); settle(60);
+            STEP("U039b.pointer_apply_single_undo_restores_both", !strcmp(d->w[i].text, t0) && d->w[i].start_us == a0 && d->undo_depth == u1, "text %s start %lld", d->w[i].text, d->w[i].start_us); }
+        free(body0); }
 
     /* ---- SS-02 word timing: number fields, monotonic bounds, seek/preview at the edited time */
     {   int i = 4; long long a0 = d->w[i].start_us, b0 = d->w[i].end_us, gap_prev = d->w[i].start_us - d->w[i - 1].end_us; char v[64]; char wid[16]; cJSON *dc; const cJSON *dw;
@@ -439,6 +513,45 @@ int main(int argc, char **argv) {
         STEP("U070.template_selected_by_exact_version_and_hash", d->pin_index == k && !strcmp(d->pin_version, d->tpl[k].version) && !strcmp(d->pin_sha, d->tpl[k].sha) && d->preview_status == BBF_OK,
              "%s@%s %.12s", d->pin_id, d->pin_version, d->pin_sha);
         bb_ss_set_template(find_tpl(d, "bb.outline")); settle(60); bb_ss_set_active_color("#00e0a4ff"); settle(60); }
+    /* ---- QF-5: one style property changes only itself; no-op changes record nothing */
+    {   cJSON *b0 = body(), *b1; cJSON *s0, *s1; int u0 = d->undo_depth, same_rest;
+        bb_ss_set_font_size(d->font_size_px + 6); settle(60);
+        b1 = body(); s0 = cJSON_Duplicate(cJSON_GetObjectItem(b0, "style"), 1); s1 = cJSON_Duplicate(cJSON_GetObjectItem(b1, "style"), 1);
+        cJSON_DeleteItemFromObject(s0, "font_size_px"); cJSON_DeleteItemFromObject(s1, "font_size_px");
+        same_rest = cJSON_Compare(s0, s1, 1) && cJSON_Compare(cJSON_GetObjectItem(b0, "style_ref"), cJSON_GetObjectItem(b1, "style_ref"), 1);
+        STEP("U072.size_change_keeps_every_other_style_member", same_rest && d->undo_depth == u0 + 1, "rest same %d depth %d", same_rest, d->undo_depth);
+        cJSON_Delete(s0); cJSON_Delete(s1); cJSON_Delete(b1);
+        {   int u1 = d->undo_depth;
+            STEP("U073.noop_style_and_template_changes_record_nothing", bb_ss_set_font_size(d->font_size_px) == BBF_OK && bb_ss_set_anchor(d->anchor) == BBF_OK && bb_ss_set_fill(d->fill) == BBF_OK &&
+                 bb_ss_set_template(d->pin_index) == BBF_OK && bb_ss_set_active_color(d->active_color) == BBF_OK && bb_ss_set_override_highlight(1, -1) == BBF_OK && d->undo_depth == u1 && d->redo_depth == 0, "depth %d", d->undo_depth); }
+        /* a custom outline survives unrelated changes and an off -> on toggle */
+        {   cJSON *o0, *o1, *bx; int k = find_tpl(d, "bb.karaoke");
+            bb_ss_set_template(k); settle(60);
+            bb_ss_set_style(d->font_size_px, NULL, 1, NULL); settle(60);   /* an explicit outline object */
+            bx = body(); o0 = cJSON_Duplicate(cJSON_GetObjectItem(cJSON_GetObjectItem(bx, "style"), "outline"), 1); cJSON_Delete(bx);
+            bb_ss_set_fill("#ffe27aff"); settle(60); bb_ss_set_anchor("center"); settle(60);
+            bb_ss_set_outline(0); settle(60);
+            bx = body(); STEP("U074.outline_off_is_null", cJSON_IsNull(cJSON_GetObjectItem(cJSON_GetObjectItem(bx, "style"), "outline")) && !strcmp(jstr(cJSON_GetObjectItem(bx, "style"), "fill"), "#ffe27aff"), ""); cJSON_Delete(bx);
+            bb_ss_set_outline(1); settle(60);
+            bx = body(); o1 = cJSON_GetObjectItem(cJSON_GetObjectItem(bx, "style"), "outline");
+            STEP("U075.outline_on_restores_the_same_outline_and_keeps_fill_anchor", (o0 ? cJSON_Compare(o0, o1, 1) : !o1) && !strcmp(jstr(cJSON_GetObjectItem(bx, "style"), "fill"), "#ffe27aff") &&
+                 !strcmp(jstr(cJSON_GetObjectItem(bx, "style"), "anchor"), "center"), "");
+            cJSON_Delete(bx); cJSON_Delete(o0);
+            {   cJSON *p, *bb2; bb_ss_set_active_color("#ff4d6dff"); settle(60);
+                bb2 = body(); p = cJSON_GetObjectItem(cJSON_GetObjectItem(bb2, "style_ref"), "params");
+                STEP("U076.active_colour_changes_only_its_parameter", cJSON_GetArraySize(p) >= 1 && !strcmp(jstr(p, d->tpl[k].active_param), "#ff4d6dff"), "params %d", cJSON_GetArraySize(p));
+                cJSON_Delete(bb2); }
+            /* back to the state the persistence cases expect (one more Undo for each of the steps above) */
+            while (d->undo_depth > u0) { bb_ss_undo(); settle(60); } }
+        STEP("U077.undo_returns_to_the_style_before", d->undo_depth == u0 && (b1 = body()) != NULL && cJSON_Compare(cJSON_GetObjectItem(b0, "style"), cJSON_GetObjectItem(b1, "style"), 1) &&
+             cJSON_Compare(cJSON_GetObjectItem(b0, "style_ref"), cJSON_GetObjectItem(b1, "style_ref"), 1), "depth %d", d->undo_depth);
+        cJSON_Delete(b1); cJSON_Delete(b0);
+        bb_ss_set_template(find_tpl(d, "bb.outline")); settle(60); bb_ss_set_active_color("#00e0a4ff"); settle(60); }
+    /* ---- M5: a new project starts from the template's own look (no fixed outline drawn over the template) */
+    {   cJSON *b = body(); const cJSON *st = cJSON_GetObjectItem(b, "style"); int k = find_tpl(d, "bb.outline");
+        STEP("U078.style_follows_the_template_look", k >= 0 && !strcmp(jstr(st, "fill"), d->tpl[k].def_fill) && !cJSON_GetObjectItem(st, "outline") && !cJSON_GetObjectItem(st, "shadow") && !cJSON_GetObjectItem(st, "background"),
+             "fill %s def %s", jstr(st, "fill"), k >= 0 ? d->tpl[k].def_fill : "");
+        cJSON_Delete(b); }
     /* the template browse surface */
     go(2); tk_frames(g_sh, 4);
     STEP("U071.templates_tab_lists_installed_versions", found("ss.catalog") && found("ss.reload_catalog"), "");
@@ -446,10 +559,17 @@ int main(int argc, char **argv) {
     go(1); tk_frames(g_sh, 4);
 
     /* ---- persistence: failure atomicity, save, verified pins, reopen, stale base */
-    bb_ss_test_fail_next(1);
-    click("ss.save"); settle(30);
-    STEP("U080.save_write_failure_nothing_written_pins_released", d->save_status == BBF_E_IO && d->dirty && stored_rev(ws, &scope, proj1) == 1 && live_verified_pins(ws, &scope, content1) == 0,
-         "save %d rev %lld pins %d", d->save_status, stored_rev(ws, &scope, proj1), live_verified_pins(ws, &scope, content1));
+    {   long long f0[5], f1[5]; int trig;
+        footprint(ws, f0);
+        trig = sql_exec(ws, "CREATE TRIGGER ss_fault BEFORE UPDATE ON entity_head WHEN NEW.kind='document' AND json_extract(NEW.data,'$.doc_kind')='subtitle_doc' BEGIN SELECT RAISE(ABORT,'ss_fault: injected storage failure'); END") == SQLITE_OK;
+        click("ss.save"); settle(30);
+        footprint(ws, f1);
+        sql_exec(ws, FAULT_DROP);
+        STEP("U080.save_storage_failure_nothing_written_pins_released", trig && d->save_status != BBF_OK && d->dirty && stored_rev(ws, &scope, proj1) == 1 && live_verified_pins(ws, &scope, content1) == 0 &&
+             d->pins_released_verified == 1 && same_footprint(f0, f1) && d->save_reason_key[0],
+             "save %s rev %lld pins %d released %d footprint %d reason %s", bbf_status_name(d->save_status), stored_rev(ws, &scope, proj1), live_verified_pins(ws, &scope, content1), d->pins_released_verified, same_footprint(f0, f1), d->save_reason_key);
+        tk_frames(g_sh, 3);
+        STEP("U080b.refused_save_reason_shown_localized", found(d->save_reason_key), "%s", d->save_reason_key); }
     click("ss.save"); settle(30);
     STEP("U081.saved_against_exact_base_with_verified_pins", d->save_status == BBF_OK && !d->dirty && d->doc_rev == 2 && stored_rev(ws, &scope, proj1) == 2 && live_verified_pins(ws, &scope, content1) == 2,
          "save %d rev %lld pins %d", d->save_status, d->doc_rev, live_verified_pins(ws, &scope, content1));
@@ -476,6 +596,26 @@ int main(int argc, char **argv) {
         snap("SS15_conflict_en-dark_1600x1000");
         bb_ss_reopen(); settle(120);
         STEP("U086.reopen_takes_the_stored_head", d->doc_rev == 3 && !d->dirty, "rev %lld", d->doc_rev); }
+    /* ---- Content Domain stage policy: approved content is demoted to review by a deliverable edit (reason shown); a
+     * deleted content item refuses the save with its reason; nothing is written */
+    {   static const char *const TO_REVIEW[] = { "scripting", "pre_production", "filming", "editing", "review", NULL };
+        bbf_error e4; bb_rev_ref r; char appr[37], op[37]; int k, ok = 1; char *j; cJSON *o;
+        memset(&e4, 0, sizeof e4);
+        for (k = 0; TO_REVIEW[k] && ok; k++) {
+            j = bbf_entity_get_json(ws, &scope, "content_item", content1, &e4); o = j ? cJSON_Parse(j) : NULL;
+            r.rev = o ? (long long)cJSON_GetObjectItem(o, "rev")->valuedouble : 0; bbf_strlcpy(r.sha256, jstr(o, "sha256"), sizeof r.sha256);
+            cJSON_Delete(o); bbf_free(j);
+            ok = bb_content_stage_set(ws, &scope, content1, r.rev, r.sha256, TO_REVIEW[k], &r, NULL, &e4) == BBF_OK;
+        }
+        ok = ok && bb_content_approve(ws, &scope, content1, r.rev, r.sha256, "owner", &r, appr, op, &e4) == BBF_OK;
+        bb_ss_set_font_size(d->font_size_px + 2); settle(60);
+        tk_frames(g_sh, 3);
+        STEP("U087.approved_content_save_warns_demotion_before", ok && !strcmp(d->content_stage, "approved") && found("ss.stage.approved_warning"), "fixture %d stage %s (%s)", ok, d->content_stage, e4.message);
+        click("ss.save"); settle(30);
+        tk_frames(g_sh, 3);
+        STEP("U088.save_demotes_approved_to_review_reason_shown", d->save_status == BBF_OK && d->save_demoted && !strcmp(d->content_stage, "review") && found("ss.stage.demoted"),
+             "save %s demoted %d stage %s", bbf_status_name(d->save_status), d->save_demoted, d->content_stage);
+        snap("SS15b_demoted_en-dark_1600x1000"); }
 
     /* ---- SS-08 export SRT / ASS / VTT through the host, and SRT import */
     {   char dir[1200]; int f; snprintf(dir, sizeof dir, "%s/exports \xd8\xae\xd8\xb1\xd9\x88\xd8\xac\xdb\x8c", root);   /* "exports خروجی" */
@@ -611,6 +751,10 @@ int main(int argc, char **argv) {
         bb_ss_open(proj1); settle(120);
         STEP("U116.pinned_hash_mismatch_VERIFY_no_substitute", d->pin_state == BB_PIN_VERIFY && d->preview_status == BBF_E_VERIFY && found("ss.tpl.verify"), "pin %d preview %s", d->pin_state, bbf_status_name(d->preview_status));
         snap("SS32_verify_en-dark_1600x1000"); theme(1, 1); snap("SS32_verify_fa-light_1600x1000"); theme(0, 0);
+        {   long long r0 = stored_rev(ws, &scope, proj1);
+            bb_ss_set_font_size(d->font_size_px + 2); settle(60);
+            STEP("U116b.save_refused_when_template_identity_unverified_nothing_written", bb_ss_save() == BBF_E_VERIFY && stored_rev(ws, &scope, proj1) == r0 && !strcmp(d->save_reason_key, "ss.reason.template_changed"),
+                 "rev %lld reason %s", stored_rev(ws, &scope, proj1), d->save_reason_key); }
         /* NOT_FOUND by version: a pinned version that is not installed */
         bb_ss_close(); settle(30);
         CHECK_EQ_INT(other_writer_pin(ws, &scope, proj1, "9.9.9", NULL), BBF_OK);

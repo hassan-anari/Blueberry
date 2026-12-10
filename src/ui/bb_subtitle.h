@@ -27,12 +27,14 @@
 #include <stdint.h>
 #include <stddef.h>
 
-#define BB_SS_MAX_WORDS 2000
-#define BB_SS_MAX_CUES 800
+#define BB_SS_MAX_WORDS 1000000      /* transcript.v1 words maxItems; the mirror grows on demand (I02 D) */
+#define BB_SS_MAX_CUES 20000         /* subtitle.v1 cues maxItems */
 #define BB_SS_MAX_TPL 24
 #define BB_SS_MAX_PROJ 64
 #define BB_SS_MAX_ORPHANS 64
 #define BB_SS_UNDO 64
+#define BB_SS_UNDO_BYTES (48u * 1024u * 1024u)   /* undo + redo snapshots together (long transcripts) */
+#define BB_SS_PARTS_MAX 64           /* range parts of one transcript (Media TRANSCRIPT_PARTS_PROPOSAL) */
 
 /* overall state of the Studio page */
 enum {
@@ -52,7 +54,7 @@ enum { BB_FMT_SRT = 0, BB_FMT_ASS, BB_FMT_VTT, BB_FMT_COUNT };
 
 typedef struct bb_ss_word {
     char id[16], seg[16];
-    char text[804];                  /* <= 200 code points */
+    const char *text;                /* <= 200 code points; points into the open body, valid until the next change */
     long long start_us, end_us;
     double conf; int has_conf;
     /* from the last compose (the document) */
@@ -71,8 +73,12 @@ typedef struct bb_ss_tpl {
     char active_param[40];           /* colour parameter bound ONLY to states.active / background.active_color ("" none) */
     int active_shared;               /* the template's active colour parameter also drives states.highlight (not independent) */
     char active_default[16];
+    /* the template's own look (M5: a new project's Style starts from it instead of a fixed white fill + black outline,
+     * which the engine applies OVER the template: "the resolved Style wins") */
+    char def_fill[16]; double def_size; int def_weight; int has_stroke, has_shadow, has_background;
+    char desc_en[300], desc_fa[400];
 } bb_ss_tpl;
-typedef struct bb_ss_proj { char id[37], content_id[37], title[200], tpl[100]; long long rev; int words; } bb_ss_proj;
+typedef struct bb_ss_proj { char id[37], content_id[37], title[200], tpl[100]; long long rev; int words; int parts; } bb_ss_proj;
 typedef struct bb_ss_orphan { char word_id[16], field[16]; } bb_ss_orphan;
 
 typedef struct bb_ss {
@@ -86,10 +92,21 @@ typedef struct bb_ss {
     bb_ss_proj proj[BB_SS_MAX_PROJ]; int nproj, proj_status;
     int import_status; char import_err[300]; int import_kind; /* 1 transcript json, 2 srt */
     int import_warnings, import_cues;
+    char import_reason_key[64];      /* localized reason of a refused import ("" none) */
+    int import_rollback;             /* last failed import: 1 rolled back and verified (nothing left), -1 NOT verified */
     /* the open project */
     char doc_id[37], content_id[37], title[200], transcript_doc_id[37];
     long long doc_rev; char doc_sha[65];
     int dirty, save_status, pins_status, pins_added; long long saved_rev;
+    /* Content Domain stage policy (storage enforces it; the Studio shows why): stage of the content item as last read,
+     * whether a save is blocked before it is tried (key of the reason) and the outcome of the last save */
+    char content_stage[16];
+    char save_block_key[64];         /* "" = Save allowed; else the i18n key of why it is not */
+    char save_reason_key[64];        /* i18n key of the last refused save's reason ("" none) */
+    int save_demoted;                /* the last save moved approved content back to review (storage policy) */
+    int pins_released_verified;      /* a failed save released the pins it added and the release was read back */
+    /* persistence representation: 0 one compose-request document (D-SS-01 option A), 1 range parts (D-SS-02, pending) */
+    int parts; int nparts;
     char language[16]; int rtl; int media_w, media_h;
     bb_ss_word *w; int nwords;       /* w: BB_SS_MAX_WORDS entries */
     bb_ss_cue *cue; int ncues;
@@ -115,6 +132,7 @@ typedef struct bb_ss {
     char export_dir[1024];
     /* undo / redo */
     int can_undo, can_redo;
+    int undo_depth, redo_depth;      /* recorded user operations (one per Apply / control change) */
     unsigned edits, undos, redos;
 } bb_ss;
 
@@ -132,6 +150,9 @@ const char *bb_ss_status_key(int status);
 int bb_ss_install_engineering(void);
 int bb_ss_refresh_projects(void);
 int bb_ss_import_file(const char *path);              /* blueberry.transcript.v1 JSON or .srt -> a new project */
+/* Media handoff (MA-06): open an existing transcript document of an existing content item as a new Studio project of
+ * THAT content item (content identity, word ids, absolute times, source/engine provenance kept; nothing re-registered) */
+int bb_ss_import_transcript(const char *content_id, const char *transcript_doc_id);
 int bb_ss_import_sample(void);                        /* engineering kit sample transcript (a valid persisted fixture) */
 int bb_ss_open(const char *doc_id);
 int bb_ss_close(void);
@@ -142,6 +163,9 @@ int bb_ss_select(int word);
 int bb_ss_seek(long long t_us);
 int bb_ss_set_text(int word, const char *text);
 int bb_ss_set_timing(int word, long long start_us, long long end_us);
+/* one user Apply of the word editor: text and timing validated together, all or nothing, ONE undo step; unchanged
+ * values create no undo step */
+int bb_ss_apply_word(int word, const char *text, long long start_us, long long end_us);
 int bb_ss_delete_word(int word);
 int bb_ss_undo(void);
 int bb_ss_redo(void);
@@ -155,7 +179,12 @@ int bb_ss_reanalyse(void);
 int bb_ss_set_template(int catalog_index);
 int bb_ss_set_active_color(const char *hex8 /* "" or NULL = template default */);
 int bb_ss_set_emphasis(int mode, const char *hex8);
-int bb_ss_set_style(double font_size_px, const char *fill_hex8, int outline_on, const char *anchor);
+int bb_ss_set_style(double font_size_px, const char *fill_hex8, int outline_on, const char *anchor); /* changes only what differs */
+/* one property each: the other style members (and the outline's colour/width) are kept */
+int bb_ss_set_font_size(double font_size_px);
+int bb_ss_set_fill(const char *fill_hex8);
+int bb_ss_set_outline(int on);
+int bb_ss_set_anchor(const char *anchor);
 int bb_ss_refresh_catalog(void);
 /* preview (SS-07) and export/import (SS-08) */
 int bb_ss_preview(void);
@@ -167,6 +196,8 @@ void bb_ss_set_export_dir(const char *dir);
 char *bb_ss_document_json(void);
 char *bb_ss_body_json(void);
 const char *bb_ss_preview_path(void);
-/* engineering test hook: the next save fails at 1 = the document write (BBF_E_IO) */
-void bb_ss_test_fail_next(int what);
+/* cached template sample frames (SUB-02 picker / SUB-03 cards): the engine's own render_preview of a fixed sample line
+ * with each installed template, keyed by template id + version + SHA-256; 0 until rendered */
+uint64_t bb_ss_tpl_preview(int catalog_index);
+int bb_ss_tpl_preview_status(int catalog_index);
 #endif

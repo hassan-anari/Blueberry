@@ -1,0 +1,15 @@
+EVIDENCE QP-01a keep_local -> approved: rc=-11 approval_required: a resolution cannot reach this stage
+EVIDENCE QP-01b keep_local with document stage review (both sides draft): rc=0  head stage=review
+OBSERVATION QP-01b ACCEPTED (non-edge draft->review written locally by conflict resolution)
+EVIDENCE QP-02a viewer calls public bbf_ws_setting_set(authority/v1, owner, as_of +10y): rc=0 authority={"basis":"linked_cached","role":"owner","account_id":"1e2f3a4b-5c6d-4e1f-9a2b-3c4d5e6f7a8b","as_of_ms":2112283653090,"reason":null,"actions":["read","write","delete","approve","link_workspace","manage_members","manage_brand","agent_use","memory_approve","publish","export","delete_account"]}
+OBSERVATION QP-02a write after forged record: rc=0 ACCEPTED
+EVIDENCE QP-02b unlinked, no consent, bbf_ws_setting_set(local_owner_reclaimed): rc=0 authority={"basis":"local_owner","role":"owner","account_id":null,"as_of_ms":null,"reason":null,"actions":["read","write","delete","approve","link_workspace","manage_members","manage_brand","agent_use","memory_approve","publish","export","delete_account"]}
+EVIDENCE QP-03a unlinked, stage=review: grant_ref rc=0, check_ref rc=0; approval_state={"content_id":"0729c4b0-18c8-4ac4-bd44-6d18da3092a7","head":{"rev":6,"sha256":"e51c607ed3013248551e14b7a2f5ea7390c347bb416d841499926e3863d53347","stage":"review","deleted":false},"effective":false,"stage_claims_approved_without_approval":false,"approvals":[{"id":"3580347c-db83-45fa-b6fd-6aebc5784251","approver":"owner","granted_at":"2026-12-10T17:27:33.450Z","revoked_at":null,"bound":{"rev":6,"sha256":"e51c607ed3013248551e14b7a2f5ea7390c347bb416d841499926e3863d53347"},"state":"stage_not_approved"}]}
+EVIDENCE QP-03b LINKED: bbf_approval_grant_ref rc=0 ; bbf_approval_check_ref rc=0; approval ops queued 0->0; approval_state={"content_id":"0729c4b0-18c8-4ac4-bd44-6d18da3092a7","head":{"rev":6,"sha256":"e51c607ed3013248551e14b7a2f5ea7390c347bb416d841499926e3863d53347","stage":"review","deleted":false},"effective":false,"stage_claims_approved_without_approval":false,"approvals":[{"id":"3580347c-db83-45fa-b6fd-6aebc5784251","approver":"owner","granted_at":"2026-12-10T17:27:33.450Z","revoked_at":null,"bound":{"rev":6,"sha256":"e51c607ed3013248551e14b7a2f5ea7390c347bb416d841499926e3863d53347"},"state":"stage_not_approved"},{"id":"0e1379fc-2caf-4c89-8cc4-edb0c092bb7e","approver":"admin","granted_at":"2026-12-10T17:27:33.491Z","revoked_at":null,"bound":{"rev":6,"sha256":"e51c607ed3013248551e14b7a2f5ea7390c347bb416d841499926e3863d53347"},"state":"stage_not_approved"}]}
+EVIDENCE QP-03c LINKED: legacy bbf_approval_grant rc=0 ; bbf_approval_check rc=0
+EVIDENCE QP-04a viewer bbf_pin_add rc=-24 package registry not bound (bbf_pkgreg_bind_storage): pins refused
+EVIDENCE QP-04b viewer bbf_ws_setting_set(app.default_brand) rc=0
+EVIDENCE QP-04c viewer bbf_content_ref_add rc=0 accepted
+EVIDENCE QP-04d non-content ops queued by those writes: 0
+EVIDENCE QP-04e signed-out bbf_pin_add rc=-24
+PASS qa_i02_probe: 14 passed, 0 failed

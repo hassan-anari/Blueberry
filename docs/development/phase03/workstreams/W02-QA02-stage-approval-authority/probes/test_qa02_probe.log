@@ -1,0 +1,3 @@
+EVIDENCE SQ-01 rejected [{'pointer': '/data/stage', 'code': 'not_an_edge'}]
+.EVIDENCE SQ-02 owner pushes approval entity on linked ws: accepted None content stage: review
+2 passed in 2.05s

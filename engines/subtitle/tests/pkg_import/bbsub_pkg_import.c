@@ -171,9 +171,18 @@ int main(int argc, char **argv) {
     printf("font.base active=%d version=%s dir=%s\n", act, v, dir);
     rec("I06a", act > 0 && !strcmp(v, "1.0.0"), "font.base@1.0.0 active", NULL);
     memset(&e, 0, sizeof e);
-    rc = bbf_pkg_native_entry(pm, "bb.subtitle", dll, sizeof dll, &e);
+    /* PH06-IJ-ADOPT01: on the 1.5.0 foundation a signed ENGINE package is handed out only through
+     * bbf_pkg_native_entry_ex (flag BBF_PKG_ENTRY_ENGINE), to a host that verifies its descriptor and tables
+     * (bbf_pkg_trust_gate wires all three); bbf_pkg_native_entry refuses it (I06c). The product host path itself is
+     * exercised by bbsub_product_host (real host + trust gate + asset services). */
+    uint32_t eflags = 0;
+    rc = bbf_pkg_native_entry_ex(pm, "bb.subtitle", dll, sizeof dll, &eflags, &e);
     printf("ENTRY=%s\n", rc == BBF_OK ? dll : "");
-    rec("I06b", rc == BBF_OK && strstr(dll, "bb_subtitle.dll") != NULL, "bbf_pkg_native_entry resolves the installed bb_subtitle.dll", &e);
+    rec("I06b", rc == BBF_OK && strstr(dll, "bb_subtitle.dll") != NULL && (eflags & BBF_PKG_ENTRY_ENGINE),
+        "bbf_pkg_native_entry_ex resolves the installed bb_subtitle.dll as a signed ENGINE package (engine.manifest.json)", &e);
+    {   char dll2[1100]; bbf_error e2; memset(&e2, 0, sizeof e2);
+        int r2 = bbf_pkg_native_entry(pm, "bb.subtitle", dll2, sizeof dll2, &e2);
+        rec("I06c", r2 != BBF_OK, "plain bbf_pkg_native_entry refuses the signed engine package (descriptor/table checks required)", &e2); }
     printf("PKGROOT=%s/packages\n", root2);
     char *lj = bbf_pkg_list_json(pm, &e);
     if (lj) { char p[1200]; snprintf(p, sizeof p, "%s/list.json", root); spit(p, lj, strlen(lj)); printf("list=%s\n", lj); bbf_free(lj); }

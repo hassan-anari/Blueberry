@@ -7,5 +7,5 @@ QA01 decision review @ 27d2693, QA02 FINAL-CR002-MECHANISM-VERDICT CONDITIONAL G
 |---|---|
 | Candidate (exact, executable) | `c2572623458c30697067e02d8f22e0acbda2e91a` (`phase03/integration-candidate`, PR #55) |
 | QA branch | `phase03/qa-cr002-interop` (PR #75), parent of this record `9817c341939b0f8a4e48f7f5e4f76349262e4b74` |
-| Status | checkpoint 1: evidence collected (CI artifacts re-hashed, G-4 controls, storage probe/mutations, O-2 mutation, link-body mutation, qa_packages bounded runs, ABI cross-check) |
-| Next | REPORT.md with FINAL-COMBINED-NATIVE-1.5.0-VERDICT |
+| Status | **FINAL** — `REPORT.md`: FINAL-COMBINED-NATIVE-1.5.0-VERDICT = GO (no technical blocker); procedural: owner scoped merge approval + A-CORE acknowledgement of workflow edits (REPORT §6, §8) |
+| Next | owner: scoped promotion approval of PR #55 @ c2572623; A-CORE: workflow-edit acknowledgement; then close #71 with release gates (REPORT §9) moved to their tracking record |

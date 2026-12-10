@@ -400,6 +400,8 @@ int main(void) {
     CHECK_EQ_INT(head(wa, &s_a1, "brief", brief_id, sha, data, sizeof data), 3);
     CHECK(strstr(data, "REF-031") && strstr(data, "Weekend escaper"));
     CHECK(tree_has(sh, "b3"));
+    bb_content_rev_tab(1);                                    /* PH03-W04-I01: brief history is the Revisions panel's Brief tab */
+    tk_frames(sh, 3);
     CHECK(tree_has(sh, "b2") && tree_has(sh, "b1"));          /* history rows */
     snap(sh, "PLAN-04_brief_en-dark_1600x1000");
     printf("W01-T07 done\n");
@@ -499,15 +501,16 @@ int main(void) {
 
     /* ---- W01-T11 unavailable actions: disabled, with their reason */
     {
-        static const char *const keys[] = { "cnt.open_director", "cnt.open_subtitles", "cnt.open_publish", "cnt.share_review",
-                                            "cnt.change_stage", "cnt.video_editor", "cnt.compare", "cnt.register_external",
-                                            "cnt.export_bundle" };
+        /* PH03-W04-I01: stage change, approval and compare are real controls now (test_ui_plan_w04); modules that are
+         * not part of this build stay disabled with their reason */
+        static const char *const keys[] = { "cnt.open_director", "cnt.open_subtitles", "cnt.open_media", "cnt.open_publish",
+                                            "cnt.video_editor", "cnt.register_external", "cnt.export_bundle" };
         for (i = 0; i < (int)(sizeof keys / sizeof keys[0]); i++) {
             unsigned s8 = state_of(sh, bb_t(sh, keys[i]));
             CHECK(s8 != 0xFFFFFFFFu && (s8 & CUI_A11Y_DISABLED));
             if (s8 == 0xFFFFFFFFu || !(s8 & CUI_A11Y_DISABLED)) printf("not disabled: %s\n", keys[i]);
         }
-        CHECK(tree_has(sh, bb_t(sh, "cnt.approval_deferred")));
+        CHECK(state_of(sh, bb_t(sh, "cnt.change_stage")) != 0xFFFFFFFFu && !(state_of(sh, bb_t(sh, "cnt.change_stage")) & CUI_A11Y_DISABLED));
         CHECK(tree_has(sh, bb_t(sh, "cnt.checklist_why")));
         go(sh, &st, "work/board");
         CHECK(state_of(sh, bb_t(sh, "cnt.stage_settings")) & CUI_A11Y_DISABLED);

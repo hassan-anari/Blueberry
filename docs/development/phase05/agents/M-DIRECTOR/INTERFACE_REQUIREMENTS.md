@@ -1,5 +1,11 @@
 # M-DIRECTOR — interface requirements and proposed contract amendments
 
+> **PH05-M-ADOPT01 (native contract 1.5.0 adopted):** the CR-002 dispositions are applied in ADOPTION_M_ADOPT01.md §4 —
+> IR-05, IR-06, IR-08 closed engine-side through the 1.5.0 asset services; IR-07 implemented to the exact deferred
+> CONTRACT_DELTA §9 declarations but not advertised (OD-12 (a)); IR-10 CPU obligation closed (revision-checked commit,
+> binding stays the host's); IR-02/03/04/09 deferred; IR-11/F8 superseded by the CR-002 runtime lease (GPU task 4.5).
+> The table below is the PH05-M02 record and is kept unchanged as history.
+
 Nothing here is implemented as a shared-contract change (status updated for PH05-M02, tested SHA 757e2da). `bbf_interop_v1.h`, `bbf_module.h` and every schema under
 `contracts/v1/` are unchanged by PH05-M01 and PH05-M02. Each item is a proposal for the owner / contract owner (A-CORE) to accept,
 reject or reshape in a coordinated revision (native contract 1.4.0 / Interop CR-002).

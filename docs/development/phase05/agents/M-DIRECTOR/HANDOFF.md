@@ -1,4 +1,4 @@
-# M-DIRECTOR — PH05-M01 Native 3D Director Engine + PH05-M02 remediation — handoff
+# M-DIRECTOR — PH05-M01 Native 3D Director Engine + PH05-M02 remediation + PH05-M-ADOPT01 product-host adoption — handoff
 
 | Field | Value |
 |---|---|
@@ -12,7 +12,37 @@
 | Last verified remote SHA | recorded in the PR #49 description / comments (a commit cannot embed its own SHA) |
 | **Status** | **READY-FOR-TARGETED-DELTA-REVIEW** — CPU-only Director: READY for targeted delta review. Optional GPU activation: **NO-GO, disabled** (F4 valid NO-GO, F8 open, TB-012 physical hardware open) |
 
-## PH05-M02 — current state (read first)
+## PH05-M-ADOPT01 — Director CPU product-host adoption (read first)
+| Field | Value |
+|---|---|
+| Task | PH05-M-ADOPT01: adopt the accepted CPU engine into the promoted native contract 1.5.0 product host |
+| Foundation | `c2572623458c30697067e02d8f22e0acbda2e91a` merged forward by `5eeebb642e6238c8a84f648c446b406e0a7474b4` |
+| **Tested executable SHA** | `9ee3102bff6e389f37aa240519d51ba1d9009756` — run [48560765718](https://github.com/hassan-anari/Blueberry/actions/runs/48560765718), 3/3 jobs success (first green run 48558976976 @ `3a30ac8`) |
+| Engine package | bb.director **0.6.0** (new immutable identity; 0.5.2 stays as produced) — identities in ADOPTION_M_ADOPT01.md §5 |
+| **Status** | **READY-FOR-DIRECTOR-CPU-ADOPTION-ACCEPTANCE** (CPU only). Optional GPU: unchanged, **disabled** (F4 valid NO-GO, F8 route = CR-002 4.5, TB-012 open) |
+
+Record: [ADOPTION_M_ADOPT01.md](ADOPTION_M_ADOPT01.md) (changes, interface dispositions, validation, GPU boundary, Studio
+handoff, limitations). Evidence text copies: `evidence/adopt01/`. Workflow: `.github/workflows/phase05-director-adopt.yml`
+(push to `phase05/director` or dispatch). `phase05-director.yml` is dispatch-only from now on (frozen GPU memory experiments
+are not re-run).
+
+Exact commands (local, Linux):
+```
+cmake -S engines/director -B bd -DDIR_ENGINE_VERSION=0.6.0 && cmake --build bd -j
+bd/dir_tests <repo> bd/bb_director.so out && bd/dir_interact <repo> out_i 60 && python3 tools/director/validate_outputs.py out
+bd/dir_describe em.json && python3 tools/director/package.py --engine-dll bd/bb_director.so --engine-entry bb_director.so \
+   --platform linux-x64 --engine-manifest em.json --packs engines/director/packs --version 0.6.0 --out canon
+cmake -S . -B bf -DBB_FETCH_DEPS=ON -DBB_BUILD_TESTS=ON -DBB_WERROR=OFF \
+   -DCMAKE_PROJECT_INCLUDE=$PWD/engines/director/tests/host/dir_host_inject.cmake && cmake --build bf --target dir_host
+bf/dir_host "<root, may be non-ASCII>" canon engines/director/packs "<out>" 0.6.0 1.0.1
+```
+Engineering kit (Windows): artifact `director-adopt-engineering-kit-win64` → `run_dir_host.cmd [ROOT]`.
+
+Exact next action: independent CPU adoption acceptance of PR #49 at the tested SHA (targeted: dir_assets, dir_engine host
+modes, dir_view, dir_host). Then (separate tasks) the GPU remediation (CR-002 4.5, boundary in ADOPTION §6) and the
+Director Studio UI binding of `director_view@1` after the owner adopts CONTRACT_DELTA §9.
+
+## PH05-M02 — current state (history)
 - Remediation record: [REMEDIATION_M02.md](REMEDIATION_M02.md). Evidence: [TEST_EVIDENCE.md](TEST_EVIDENCE.md) §PH05-M02 and
   `evidence/` (text copies + SHA256SUMS). Harness corrections: [CORRECTIONS.md](CORRECTIONS.md). F8 proposal:
   [F8_RUNTIME_COMPATIBILITY_PROPOSAL.md](F8_RUNTIME_COMPATIBILITY_PROPOSAL.md). Frozen criterion:

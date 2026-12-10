@@ -1,0 +1,11 @@
+F4 acceptance run 48598081727 @ 47d910e807108f313be77ea92caca2e8b6aa79cb (workflow_dispatch, mem=acceptance) - overall conclusion: failure
+  director-gpu-mem-verdict     16432675294 sha256:7711ae212b70150d33dfa85f89994c1769fe150dda5afabfcaf9849adcab4ae5
+  director-gpu-mem-switch      16430818068 sha256:828247a07028279dc74e9d4f6a77468a938763a4686c1d07aaf68c5b29b69cad
+  director-gpu-mem-precheck    16429134108 sha256:75154a406e8ff97fa402f08627e94290761d5f35454b89440e6541a273b11fe2
+  director-gpu-mem-raw         16432285468 sha256:0447147243d7317c4880b3a630a5f9175cef213f2aba6359b9bee6944cc433ce
+  director-gpu-mem-cpu         16430153747 sha256:be2e0220c6eb683ee48ccbd5f6f523b5f0f7901dad965704de5b003e8683b37a
+  director-gpu-mem-switch_pinned 16431109014 sha256:9185fed23c570ec84037ce754639e4b3b87ff450ac139b380413e2403cb646c7
+  director-gpu-mem-raw_threads 16431640374 sha256:ef0b19d2039221ae7014626d7618b9ee8032c0239e120700efe3d49e591554c9
+  director-gpu-packages        16429669848 sha256:b10bb81f0bb342d167515fe0c89d4755023d1f414aaca0824a899f14da660456
+Every raw series file in the artifacts is byte-identical to the copy committed under
+docs/development/phase05/agents/M-DIRECTOR/evidence/gpu01/run-48598081727/ at 64afe08 (QA cmp, 26 files).

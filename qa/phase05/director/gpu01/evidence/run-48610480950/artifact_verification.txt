@@ -1,0 +1,25 @@
+run 48598081727 head 47d910e807108f313be77ea92caca2e8b6aa79cb event workflow_dispatch conclusion failure (expected failure)
+artifact 16429669848 director-gpu-packages zip sha256 b10bb81f0bb342d167515fe0c89d4755023d1f414aaca0824a899f14da660456 github sha256:b10bb81f0bb342d167515fe0c89d4755023d1f414aaca0824a899f14da660456
+run 48602844271 head 66bb562e5a1748dd6a782c2cd98c5c24988a25bd event push conclusion success (expected success)
+artifact 16433806619 director-gpu-packages zip sha256 da56e32cf45c854b749356f83a22891f5a3669f0eb4fb6750c1d9bb9636b35a4 github sha256:da56e32cf45c854b749356f83a22891f5a3669f0eb4fb6750c1d9bb9636b35a4
+run 48602844271 head 66bb562e5a1748dd6a782c2cd98c5c24988a25bd event push conclusion success (expected success)
+artifact 16433357505 director-gpu-engineering-kit-win64 zip sha256 ee41f5a56976f076fc56995ba05092c32aff332db914d34d48ab0c790753f048 github sha256:ee41f5a56976f076fc56995ba05092c32aff332db914d34d48ab0c790753f048
+SHA256SUMS art/f4pkg/cpu mismatches 0
+SHA256SUMS art/f4pkg/eng mismatches 0
+SHA256SUMS art/f4pkg/gpu mismatches 0
+SHA256SUMS art/f4pkg/fake mismatches 0
+SHA256SUMS art/fnpkg/cpu mismatches 0
+SHA256SUMS art/fnpkg/eng mismatches 0
+SHA256SUMS art/fnpkg/gpu mismatches 0
+SHA256SUMS art/fnpkg/fake mismatches 0
+SHA256SUMS art/fnkit/director-gpu-kit mismatches 0
+pinned dist/cpu/bb.materials.core-1.0.1.zip 8f97d808b2f63b9c68c9900f95ec55cd9fa855cc238b8889badfa7a9a5543e4f OK
+pinned kit/dir_host_gpu.exe b394d2220410734f9068307902253262d2bb9416261e1c8a2d6113a7ee151633 OK
+pinned dist/cpu/bb.assets.interior-1.0.1.zip 37ef1d9c0dfdf04ff25a0de96f523f3b9dba14e864dc00550f2cc40a7473f12c OK
+pinned dist/cpu/bb.director-0.7.0.zip eeda26316059e2221f733b2230d15cc7cf562bdced68d2bb0605fae5cebe3640 OK
+pinned dist/eng/bb.director-0.7.0-gpueng.1.zip 0510c18148d4561da42fe47c7df30f1e70e07f57cc7de6b9874fca66bd3985d8 OK
+pinned dist/gpu/bb.director.gpu.r3d-0.7.0.zip 12d4c0a49ff901261af81dd147184a7d7acba899aedb1c57682bf24b51a6e10b OK
+pinned kit/dir_host.exe f4e576e5c59de0a9fe6fe0313fe891cfbcf926e23358090d1d48dc9c573a2222 OK
+runtime bb3d_gpu_r3d.dll 5547f840f310a82b72272bda95eb252e0390e7de27078f27e88bab1745e21722 (expected 5547f840...1722) ; product bb_director.dll b7e190b092ca68c00ec07db9561f6c85b9e677f9947d9594e9bb654e16401abf (expected b7e190b0...1abf)
+Mesa / opengl32 files in the runtime package: 0
+PASS exact artifacts verified; pair = bb.director 0.7.0 eeda2631 + engineering 0.7.0-gpueng.1 0510c181 (run 48602844271) with bb.director.gpu.r3d 0.7.0 12d4c0a4 (run 48598081727)

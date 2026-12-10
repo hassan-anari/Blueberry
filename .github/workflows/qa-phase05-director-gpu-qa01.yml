@@ -1,0 +1,147 @@
+name: qa-phase05-director-gpu-qa01
+# PH05-M-GPU-QA01 (QA-owned, Draft, never merged): final targeted Director GPU acceptance of PR #85.
+# Exercises the EXACT proposed authoritative pair through the real Windows native host, with nothing rebuilt:
+#   engine side  bb.director 0.7.0 eeda2631 + engineering 0.7.0-gpueng.1 0510c181   (functional run 48602844271 @ 66bb562)
+#   runtime side bb.director.gpu.r3d 0.7.0 12d4c0a4 (bb3d_gpu_r3d.dll 5547f840)      (F4 acceptance run 48598081727 @ 47d910e)
+#   host         dir_host.exe f4e576e5 / dir_host_gpu.exe b394d222                   (functional run kit 16433357505)
+# The two runs were produced separately; this job is the first time this exact pair meets in one host.
+# No GPU memory series is re-run (F4 evidence is final; the frozen criterion is not re-applied to new numbers here).
+# TEST signatures only; no release, no production signing or trust, no activation. Mesa = engineering test control only.
+on:
+  workflow_dispatch:
+  push:
+    branches: [phase05/qa-director-gpu]
+    paths:
+      - "qa/phase05/director/gpu01/tools/**"
+      - ".github/workflows/qa-phase05-director-gpu-qa01.yml"
+
+concurrency:
+  group: qa-phase05-director-gpu-qa01-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  actions: read
+  pull-requests: read
+
+env:
+  PYTHONIOENCODING: utf-8
+  FUNCTIONAL_SHA: "66bb562e5a1748dd6a782c2cd98c5c24988a25bd"
+  RECORDS_HEAD: "64afe0854dc99f1f29da23d853c0a2c90077bb1a"
+  MESA_URL: https://github.com/pal1000/mesa-dist-win/releases/download/26.3.1/mesa3d-26.3.1-release-mingw.7z
+  MESA_SHA256: c7d8c39f43a248a06debb5523d39facb58d0e029e0334ed49bfd23273e4809cf
+  CPU_HOST_WIDE_SHA256: fdb66729d0911ad3b88f24a1e1ff7c5cdd76f72636a8d92d9dc87e3302756941
+  GPU_ORBIT_SHA256: e820db0531dae6a1da3c0ea9227f6c62959c0fe6a1775283c6203c2768edb8ca
+  GPU_WIDE_SHA256: 0ffbc5bfd2f4da29e05a3887065afe2985c916d218e416b38c0d941073f2e5f8
+  GPU_CLOSE_SHA256: b9245b03eb9d0c86262c2c27b6a5166cd15ca48a17f5fa4e69008112f3492f1c
+
+jobs:
+  pair:
+    name: QA01 exact pair - real pm + trust gate + native host (CPU regression, sysgl, Mesa ICD ASCII + Unicode, test-double, hang)
+    runs-on: windows-2025
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+        with:
+          path: qa-src
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+        with:
+          ref: ${{ env.RECORDS_HEAD }}
+          path: impl
+          fetch-depth: 0
+      - name: Provenance - PR #85 head unchanged, no implementation change after the functional SHA
+        run: |
+          New-Item -ItemType Directory -Force ev | Out-Null; $L = "ev/provenance.txt"
+          "qa_head=$((git -C qa-src rev-parse HEAD).Trim()) run=${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }} attempt=${{ github.run_attempt }}" | Tee-Object $L
+          $pr = Invoke-RestMethod -Headers @{ Authorization = "Bearer $env:GH_TOKEN" } "https://api.github.com/repos/${{ github.repository }}/pulls/85"
+          "PR #85 head $($pr.head.sha) base $($pr.base.ref) state $($pr.state) draft $($pr.draft) merged $($pr.merged)" | Tee-Object -Append $L
+          if ($pr.head.sha -ne $env:RECORDS_HEAD) { throw "PR #85 head moved" }
+          $chg = git -C impl diff --name-only $env:FUNCTIONAL_SHA $env:RECORDS_HEAD
+          $bad = $chg | Where-Object { $_ -notmatch '^docs/' }
+          "files changed functional..records: $($chg.Count); outside docs/: $($bad -join ', ')" | Tee-Object -Append $L
+          if ($bad) { throw "non-docs change after the functional SHA" }
+          "PASS provenance" | Tee-Object -Append $L
+      - name: Exact artifacts (digest, run, head SHA, per-file sums, identities) - pair assembled, nothing rebuilt
+        run: ./qa-src/qa/phase05/director/gpu01/tools/fetch_gpu_qa01.ps1 -Repo "${{ github.repository }}"
+      - name: CPU regression - accepted product-host suite on bb.director 0.7.0 eeda2631 (ASCII + Unicode) + accepted render identity
+        id: t_cpu
+        continue-on-error: true
+        run: |
+          $rc = 0; $P = (Resolve-Path impl/engines/director/packs).Path -replace '\\','/'; $C = (Resolve-Path dist/cpu).Path -replace '\\','/'
+          foreach ($v in @(@('ascii','C:/qa gpu01 ascii'), @('unicode','C:/qa gpu01 پوشه‌ها ü ✓'))) {
+            Remove-Item -Recurse -Force $v[1] -ErrorAction SilentlyContinue
+            & ./kit/dir_host.exe "$($v[1])/root" $C $P "$($v[1])/out" 0.7.0 1.0.1 *> "ev/dir_host_$($v[0]).txt"; if ($LASTEXITCODE -ne 0) { $rc = 1 }
+            if (-not (Select-String -Path "ev/dir_host_$($v[0]).txt" -Pattern 'SUMMARY dir_host pass=\d+ fail=0' -Quiet)) { $rc = 1 }
+            Select-String -Path "ev/dir_host_$($v[0]).txt" -Pattern 'FAIL|SUMMARY' | ForEach-Object { $_.Line }
+          }
+          $w = (Get-FileHash 'C:/qa gpu01 ascii/out/host_wide.png' -Algorithm SHA256).Hash.ToLower()
+          $u = (Get-FileHash 'C:/qa gpu01 پوشه‌ها ü ✓/out/host_wide.png' -Algorithm SHA256).Hash.ToLower()
+          "host_wide ascii=$w unicode=$u accepted=$env:CPU_HOST_WIDE_SHA256" | Tee-Object ev/cpu_compare.txt
+          if ($w -ne $env:CPU_HOST_WIDE_SHA256 -or $u -ne $w) { $rc = 1 }
+          exit $rc
+      - name: GPU route on the runner's system OpenGL (precheck refusal -> CPU, refusal holds for the session)
+        id: t_sysgl
+        continue-on-error: true
+        run: |
+          $E = (Resolve-Path dist/eng).Path -replace '\\','/'; $G = (Resolve-Path dist/gpu).Path -replace '\\','/'; $R = 'C:/qa gpu01 sysgl'
+          & ./kit/dir_host_gpu.exe suite "$R/root" $E $G "$R/out" sysgl *> ev/gpu_sysgl.txt; $rc = $LASTEXITCODE
+          Select-String -Path ev/gpu_sysgl.txt -Pattern 'CASE|SUMMARY' | ForEach-Object { $_.Line }; "exit=$rc" | Tee-Object -Append ev/gpu_sysgl.txt
+          if ($rc -ne 0 -or -not (Select-String -Path ev/gpu_sysgl.txt -Pattern 'SUMMARY dir_host_gpu pass=\d+ fail=0' -Quiet)) { exit 1 }
+      - name: ENGINEERING TEST CONTROL - pinned Mesa llvmpipe 26.3.1 as the machine's OpenGL ICD (never packaged, OD-7)
+        run: |
+          Invoke-WebRequest -Uri $env:MESA_URL -OutFile mesa.7z
+          $h = (Get-FileHash mesa.7z -Algorithm SHA256).Hash.ToLower(); if ($h -ne $env:MESA_SHA256) { throw "mesa hash $h" }
+          & "C:\Program Files\7-Zip\7z.exe" x -y -omesa mesa.7z | Out-Null
+          Copy-Item mesa\x64\libgallium_wgl.dll C:\Windows\System32\mesadrv.dll -Force
+          $k = "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\OpenGLDrivers\MSOGL"; New-Item -Path $k -Force | Out-Null
+          New-ItemProperty -Path $k -Name DLL -Value "mesadrv.dll" -PropertyType String -Force | Out-Null
+          foreach ($n in @(@("DriverVersion",1),@("Flags",1),@("Version",2))) { New-ItemProperty -Path $k -Name $n[0] -Value $n[1] -PropertyType DWord -Force | Out-Null }
+          "mesa_archive_sha256=$h libgallium_wgl_sha256=$((Get-FileHash mesa\x64\libgallium_wgl.dll -Algorithm SHA256).Hash.ToLower())" | Tee-Object ev/mesa_icd.txt
+      - name: GPU route with Mesa ICD - ASCII and Persian / mixed-Unicode roots, frames compared with the functional run
+        id: t_mesa
+        continue-on-error: true
+        run: |
+          $env:GALLIUM_DRIVER = 'llvmpipe'; $rc = 0
+          $E = (Resolve-Path dist/eng).Path -replace '\\','/'; $G = (Resolve-Path dist/gpu).Path -replace '\\','/'
+          foreach ($v in @(@('ascii','C:/qa gpu01 mesa'), @('unicode','C:/qa gpu01 پوشه‌ها ü ✓ mesa'))) {
+            Remove-Item -Recurse -Force $v[1] -ErrorAction SilentlyContinue
+            & ./kit/dir_host_gpu.exe suite "$($v[1])/root" $E $G "$($v[1])/out" mesa *> "ev/gpu_mesa_$($v[0]).txt"; $x = $LASTEXITCODE
+            Select-String -Path "ev/gpu_mesa_$($v[0]).txt" -Pattern 'CASE|SUMMARY' | ForEach-Object { $_.Line }; "exit=$x" | Tee-Object -Append "ev/gpu_mesa_$($v[0]).txt"
+            if ($x -ne 0 -or -not (Select-String -Path "ev/gpu_mesa_$($v[0]).txt" -Pattern 'SUMMARY dir_host_gpu pass=\d+ fail=0' -Quiet)) { $rc = 1 }
+            foreach ($f in @(@('gpu_orbit.png',$env:GPU_ORBIT_SHA256),@('gpu_shot_wide_16x9.png',$env:GPU_WIDE_SHA256),@('gpu_shot_close_9x16.png',$env:GPU_CLOSE_SHA256))) {
+              $p = "$($v[1])/out/$($f[0])"; $h = if (Test-Path $p) { (Get-FileHash $p -Algorithm SHA256).Hash.ToLower() } else { 'missing' }
+              "$($v[0]) $($f[0]) $h functional-run=$($f[1]) $(if ($h -eq $f[1]) {'IDENTICAL'} else {'DIFFER'})" | Tee-Object -Append ev/gpu_compare.txt
+            }
+          }
+          exit $rc
+      - name: Test-double runtime (no OpenGL) and hung backend through the runtime lease
+        id: t_fake
+        continue-on-error: true
+        run: |
+          $E = (Resolve-Path dist/eng).Path -replace '\\','/'; $F = (Resolve-Path dist/fake).Path -replace '\\','/'; $rc = 0
+          $env:BB3D_FAKE_MODE = 'ok'; & ./kit/dir_host_gpu.exe suite "C:/qa gpu01 fake/root" $E $F "C:/qa gpu01 fake/out" fake *> ev/gpu_fake.txt; if ($LASTEXITCODE -ne 0) { $rc = 1 }
+          $env:BB3D_FAKE_MODE = 'hang'; $env:BB3D_FAKE_HANG_AT = '1'; $env:BB3D_FAKE_HANG_MS = '6000'
+          & ./kit/dir_host_gpu.exe hang "C:/qa gpu01 hang/root" $E $F "C:/qa gpu01 hang/out" *> ev/gpu_hang.txt; if ($LASTEXITCODE -ne 0) { $rc = 1 }
+          foreach ($f in 'ev/gpu_fake.txt','ev/gpu_hang.txt') { Select-String -Path $f -Pattern 'CASE|SUMMARY' | ForEach-Object { $_.Line }; if (-not (Select-String -Path $f -Pattern 'SUMMARY dir_host_gpu pass=\d+ fail=0' -Quiet)) { $rc = 1 } }
+          exit $rc
+      - name: Evidence sums
+        if: always()
+        run: Get-ChildItem -Recurse -File ev | Sort-Object FullName | ForEach-Object { "$((Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower())  $($_.FullName.Substring((Resolve-Path ev).Path.Length + 1))" } | Set-Content ev/SHA256SUMS_EVIDENCE.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with:
+          name: qa-gpu01-evidence
+          path: ev/
+          retention-days: 30
+      - name: Gate
+        if: always()
+        run: |
+          $o = @{ cpu = '${{ steps.t_cpu.outcome }}'; sysgl = '${{ steps.t_sysgl.outcome }}'; mesa = '${{ steps.t_mesa.outcome }}'; fake_hang = '${{ steps.t_fake.outcome }}' }
+          $o.GetEnumerator() | ForEach-Object { "$($_.Key)=$($_.Value)" }
+          if ($o.Values | Where-Object { $_ -ne 'success' }) { "GATE FAIL"; exit 1 }; "GATE PASS"

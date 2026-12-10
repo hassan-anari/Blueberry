@@ -4,6 +4,7 @@
 #include "dir_engine.h"
 #include "dir_assets.h"
 #include "dir_render.h"
+#include "dir_gpu_rt.h"
 #include "../core/bb3d_json.h"
 #include "../core/bb3d_sys.h"
 #include <pthread.h>
@@ -17,6 +18,13 @@ struct bbf_director_session {
     uint32_t magic;
     bbf_module_inst *owner;
     dir_session *ss;
+    dir_gpu_rt *rt;               /* PH05-M-GPU01: verified GPU runtime, held from the first "gpu" request until close() */
+    dir_gpu *gpu;                 /* open while the Studio uses the GPU backend ("backend":"gpu") */
+    int gpu_refused, gpu_status;  /* GPU unusable for the rest of this session, last bbf status */
+    char gpu_why[240];            /* why the GPU path is not used (refusal / fallback), engineering text */
+    /* PH05-DS-I02 (C2): what the LAST successful render really used (frame_info) */
+    int last_gpu, last_req_gpu, last_status, last_budget, gpu_budget;
+    char last_why[240];
     struct bbf_director_session *next;
 };
 
@@ -77,6 +85,8 @@ static void v_close(bbf_director_session *s) {
     pthread_mutex_unlock(&g_mu);
     if (!found) return;                       /* unknown / already closed: never touched */
     s->magic = 0;
+    if (s->gpu) { dir_gpu_close(s->gpu, 0); s->gpu = NULL; }   /* GPU first: its thread read the leased packs */
+    if (s->rt) { dir_gpu_rt_release(s->rt); s->rt = NULL; }     /* session end: the runtime lease goes (unmapped by the host) */
     dir_session_close(s->ss);                 /* releases the session's leases and mounts */
     free(s);
 }
@@ -110,8 +120,16 @@ static void frame_release(bbf_video_frame *f) {
 static void frame_retain(bbf_video_frame *f) { (void)f; }   /* single delivery; retain is not offered (no-op) */
 int dir_view_live_frames(void) { int n; pthread_mutex_lock(&g_mu); n = g_frames; pthread_mutex_unlock(&g_mu); return n; }
 
+static void gpu_failed(bbf_director_session *s, int gr) {   /* a GPU frame failed or timed out: back to CPU for this session */
+    if (s->gpu) { dir_gpu_close(s->gpu, 0); s->gpu = NULL; }
+    if (s->rt) { dir_gpu_rt_release(s->rt); s->rt = NULL; }   /* a hung renderer keeps its own reference until it returns */
+    s->gpu_refused = 1;
+    s->gpu_status = gr == -2 ? BBF_E_TIMEOUT : BBF_E_UNAVAILABLE;
+    snprintf(s->gpu_why, sizeof s->gpu_why, gr == -2 ? "GPU command exceeded its budget (stall): CPU for this session, GPU disabled until restart"
+                                                     : "GPU renderer failed: CPU for this session");
+}
 static int v_render(bbf_director_session *s, const char *view_json, int32_t w, int32_t h, int32_t pf, const bbf_progress *pg, bbf_video_frame *out) {
-    bj_doc d; const char *kind; bb3d_frame fr; int rc = -1, i; view_frame *vf;
+    bj_doc d; const char *kind; bb3d_frame fr; int rc = -1, i, gr = 1, want_gpu = 0; view_frame *vf;
     if (!session_ok(s) || !out || !view_json) return BBF_E_ARG;
     if (out->size < (uint32_t)sizeof(bbf_video_frame)) return BBF_E_ARG;
     if (pf != BBF_PIX_BGRA8_PREMUL) return BBF_E_UNSUPPORTED;
@@ -119,17 +137,48 @@ static int v_render(bbf_director_session *s, const char *view_json, int32_t w, i
     if (pg && pg->cancel && *pg->cancel) return BBF_CANCELLED;
     if (parse(&d, view_json) || !(kind = jstr(&d, "view"))) { bj_free(&d); return BBF_E_FORMAT; }
     memset(&fr, 0, sizeof fr);
+    {   /* PH05-M-GPU01: engine-side IR-03 backend hint (DEF, not advertised): "cpu" (default) | "gpu". "gpu" acquires the
+         * verified runtime once per session; any refusal or GPU failure renders this frame on the CPU (truthful fallback).
+         * "cpu" after "gpu" is the CPU<->GPU switch: the backend is closed and its runtime lease released. */
+        const char *be = jstr(&d, "backend");
+        if (be && strcmp(be, "cpu") && strcmp(be, "gpu")) { bj_free(&d); return BBF_E_FORMAT; }
+        want_gpu = be && !strcmp(be, "gpu");
+        /* "cpu": the GPU renderer is closed (context, GL thread, GPU resources); the verified runtime stays leased for
+         * the session (F4 correction (a)), a refusal is forgotten so the next "gpu" request asks the host again */
+        /* a refusal (runtime refused, driver refused by precheck, create failed, renderer failed) holds for the rest of the
+         * session: re-probing on every toggle would load and unload opengl32.dll + the driver each time (one OS handle
+         * per cycle on Windows, run 48598081727 G012 sysgl). A new session asks again. */
+        if (!want_gpu) { if (s->gpu) { dir_gpu_close(s->gpu, 0); s->gpu = NULL; } }
+        else if (!s->gpu && !s->gpu_refused) {
+            const dir_resolution *res = dir_session_resolution(s->ss); char why[320] = ""; const char *dirs[DIR_MAX_PACKAGES * 2]; int k;
+            for (k = 0; k < res->n_pack_dirs && k < DIR_MAX_PACKAGES * 2; k++) dirs[k] = res->pack_dirs[k];   /* verified bbf-lease mounts */
+            if (!s->rt) s->rt = dir_gpu_rt_acquire(dir_engine_asset_src(s->owner), &s->gpu_status, why, sizeof why);
+            if (s->rt) s->gpu = dir_gpu_rt_open(s->rt, dirs, k, w, h, s->gpu_budget = dir_gpu_budget_ms(w, h), why, sizeof why);
+            if (!s->gpu) {
+                s->gpu_refused = 1;   /* unusable here (refused runtime, precheck, create): nothing stays held */
+                if (s->rt) { dir_gpu_rt_release(s->rt); s->rt = NULL; s->gpu_status = BBF_E_UNAVAILABLE; }
+                if (s->gpu_status == BBF_OK) s->gpu_status = BBF_E_UNAVAILABLE;
+                snprintf(s->gpu_why, sizeof s->gpu_why, "%s", why[0] ? why : "GPU unavailable: CPU renderer");
+                if (s->owner && dir_engine_host(s->owner) && dir_engine_host(s->owner)->log) dir_engine_host(s->owner)->log(1, DIR_MODULE_ID, why);
+            }
+        }
+    }
     if (!strcmp(kind, "orbit")) {
         double yaw = 35, pitch = 32, dist = 0;
         jnum(&d, "yaw_deg", &yaw); jnum(&d, "pitch_deg", &pitch); jnum(&d, "dist_m", &dist);
         if (!(yaw >= -720 && yaw <= 720 && pitch >= -89 && pitch <= 89 && dist >= 0 && dist <= 1000)) { bj_free(&d); return BBF_E_ARG; }
         dir_session_set_orbit(s->ss, (float)yaw, (float)pitch, (float)dist);
-        rc = dir_session_render_viewport(s->ss, w, h, &fr, NULL);
+        if (want_gpu && s->gpu) gr = dir_gpu_render_viewport(s->gpu, s->ss, w, h, &fr);
+        if (gr != 0) { if (gr != 1) gpu_failed(s, gr); rc = dir_session_render_viewport(s->ss, w, h, &fr, NULL); } else rc = 0;
     } else if (!strcmp(kind, "shot")) {
         const char *shot = jstr(&d, "shot_id"); double q = 0;
         jnum(&d, "quality", &q);
         if (!shot || dir_scene_find_shot(dir_session_scene(s->ss), shot) < 0) { bj_free(&d); bb3d_frame_free(&fr); return BBF_E_NOT_FOUND; }
-        rc = dir_session_render_preview(s->ss, shot, w, h, q != 0, &fr, NULL);
+        if (want_gpu && s->gpu) {
+            gr = dir_gpu_render_shot(s->gpu, s->ss, shot, h > w, w > h ? w : h, &fr);
+            if (gr == 0 && (fr.w != w || fr.h != h)) { bb3d_frame_free(&fr); memset(&fr, 0, sizeof fr); gr = 1; }   /* aspect not 16:9 / 9:16: CPU */
+        }
+        if (gr != 0) { if (gr != 1) gpu_failed(s, gr); rc = dir_session_render_preview(s->ss, shot, w, h, q != 0, &fr, NULL); } else rc = 0;
     } else { bj_free(&d); return BBF_E_FORMAT; }
     bj_free(&d);
     if (rc == 1) { bb3d_frame_free(&fr); return BBF_CANCELLED; }
@@ -149,6 +198,11 @@ static int v_render(bbf_director_session *s, const char *view_json, int32_t w, i
     out->time.timebase.num = 1; out->time.timebase.den = 1; out->duration.timebase.num = 1; out->duration.timebase.den = 1;
     out->retain = frame_retain; out->release = frame_release; out->producer = vf;
     vf->f = *out;
+    /* C2: the backend this frame was really rendered with, and why the GPU was not used when it was asked for */
+    s->last_req_gpu = want_gpu; s->last_gpu = want_gpu && gr == 0;
+    s->last_status = s->last_gpu || !want_gpu ? BBF_OK : (s->gpu_status != BBF_OK ? s->gpu_status : BBF_E_UNSUPPORTED);
+    s->last_budget = s->gpu ? s->gpu_budget : 0;
+    snprintf(s->last_why, sizeof s->last_why, "%s", s->last_gpu || !want_gpu ? "" : (s->gpu_why[0] ? s->gpu_why : "GPU frame not used for this view (CPU)"));
     pthread_mutex_lock(&g_mu); g_frames++; pthread_mutex_unlock(&g_mu);
     return BBF_OK;
 }
@@ -206,7 +260,19 @@ static int v_commit(bbf_director_session *s, const char *base_ref_json, char **o
 
 static void v_free(void *p) { free(p); }
 
+static int v_frame_info(bbf_director_session *s, char **out_json) {
+    dir_buf b;
+    if (out_json) *out_json = NULL;
+    if (!session_ok(s) || !out_json) return BBF_E_ARG;
+    dir_buf_init(&b);
+    dir_buf_printf(&b, "{\"backend\":\"%s\",\"requested\":\"%s\",\"status\":%d,\"budget_ms\":%d,\"reason\":", s->last_gpu ? "gpu" : "cpu",
+                   s->last_req_gpu ? "gpu" : "cpu", s->last_status, s->last_budget);
+    dir_buf_jstr(&b, s->last_why); dir_buf_put(&b, "}");
+    *out_json = dir_buf_take(&b);
+    return *out_json ? BBF_OK : BBF_E_INTERNAL;
+}
+
 static const bbf_director_view_v1 VIEW = {
-    1, (uint32_t)sizeof(bbf_director_view_v1), v_open, v_render, v_pick, v_edit, v_commit, v_close, v_free
+    1, (uint32_t)sizeof(bbf_director_view_v1), v_open, v_render, v_pick, v_edit, v_commit, v_close, v_free, v_frame_info
 };
 const bbf_director_view_v1 *dir_view_v1(void) { return &VIEW; }

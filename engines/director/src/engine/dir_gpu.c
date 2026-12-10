@@ -10,18 +10,7 @@
 #include <time.h>
 #if defined(_WIN32)
 #include <windows.h>
-typedef HMODULE dl_t;
-static dl_t dl_open(const char *p) { return (dl_t)bb3d_dl_open(p); }   /* PH05-M02 F1: UTF-8 path -> LoadLibraryExW */
-static void *dl_sym(dl_t h, const char *s) { return (void *)GetProcAddress(h, s); }
-static void dl_close(dl_t h) { FreeLibrary(h); }
-#else
-#include <dlfcn.h>
-typedef void *dl_t;
-static dl_t dl_open(const char *p) { return dlopen(p, RTLD_NOW | RTLD_LOCAL); }
-static void *dl_sym(dl_t h, const char *s) { return dlsym(h, s); }
-static void dl_close(dl_t h) { dlclose(h); }
 #endif
-
 enum { CMD_NONE = 0, CMD_PRECHECK, CMD_CREATE, CMD_VIEW, CMD_SHOT, CMD_DESTROY, CMD_QUIT };
 
 typedef struct gpu_shared {
@@ -31,7 +20,7 @@ typedef struct gpu_shared {
     bb3d_scene *scene; bb3d_render_opts opts; int w, h, shot, long_px;
     bb3d_frame frame; bb3d_gpu_stats stats; bb3d_gpu_caps caps; char err[256];
     /* thread-owned */
-    dl_t lib; const bb3d_gpu_backend *be; bb3d_gpu *ctx; bb3d_world *world; bb3d_matlib *mat;
+    dir_gpu_release_fn rel; void *rel_user; const bb3d_gpu_backend *be; bb3d_gpu *ctx; bb3d_world *world; bb3d_matlib *mat;
     char pack_dirs[16][520]; int n_pack_dirs;
     int live_after_destroy;
 } gpu_shared;
@@ -43,15 +32,31 @@ struct dir_gpu {
 };
 static volatile int g_hung_once;   /* a backend that hung once is not used again in this process */
 
-static volatile int g_threads_alive;
+static volatile int g_threads_alive, g_backends_held;
+/* PH05-M-GPU01 F4 diagnosis switches (set only by the ENGINEERING build from BB_DIR_GPU_DIAG; product builds never call
+ * dir_gpu_diag_set): attribution of the switch-path growth, never an acceptance configuration */
+static unsigned g_diag; static bb3d_gpu_caps g_diag_caps; static int g_diag_caps_ok;
+void dir_gpu_diag_set(unsigned flags) { g_diag = flags; }
 int dir_gpu_threads_alive(void) { return g_threads_alive; }
+int dir_gpu_budget_ms(int w, int h) {
+    long long px = (long long)(w > 0 ? w : 0) * (long long)(h > 0 ? h : 0), ms = 2000 + px / 1000;
+    return (int)(ms > 8000 ? 8000 : ms);
+}
+int dir_gpu_backends_held(void) { return g_backends_held; }
+static void backend_release(gpu_shared *s) {   /* exactly once, after the last backend call */
+    dir_gpu_release_fn rel = s->rel;
+    if (!rel) return;
+    s->rel = NULL; s->be = NULL;
+    rel(s->rel_user);
+    __sync_sub_and_fetch(&g_backends_held, 1);
+}
 
 static void shared_free(gpu_shared *s) {
     if (s->world) bb3d_world_destroy(s->world);
     if (s->mat) bb3d_matlib_free(s->mat);
     bb3d_frame_free(&s->frame);
     free(s->scene);
-    if (s->lib) dl_close(s->lib);
+    backend_release(s);
     pthread_mutex_destroy(&s->mu); pthread_cond_destroy(&s->cv_cmd); pthread_cond_destroy(&s->cv_done);
     free(s);
 }
@@ -63,6 +68,18 @@ static void handle_free(dir_gpu *g) {
     if (!g) return;
     pthread_mutex_destroy(&g->hostmu);
     free(g);
+}
+
+/* PH05-M-GPU01 F4 correction (b): after a GPU renderer is torn down (thread joined, context, render targets, meshes,
+ * textures and the CPU-side material library freed), coalesce the process heap and return its free pages to the OS.
+ * Diagnosis (run 48591720667): the per-session peak is flat but the committed residual after close is bimodal (~70 MB or
+ * 125-160 MB) and its upper mode drifts upward - freed GPU-session memory kept committed by the CRT/process heap - while
+ * the same loop without OpenGL stays flat. Only the serialized process heap (the UCRT heap of the engine, the backend and
+ * the driver) is compacted; it runs on the closing thread, never inside a frame. */
+static void heap_return(void) {
+#if defined(_WIN32)
+    HeapCompact(GetProcessHeap(), 0);
+#endif
 }
 
 static int do_cmd(gpu_shared *s, int cmd) {
@@ -151,21 +168,22 @@ static int post(dir_gpu *g, int cmd, int timeout_ms) {
     return r;
 }
 
-dir_gpu *dir_gpu_open(const char *dll_path, const char *const *pack_dirs, int n_pack_dirs, int w, int h, int timeout_ms, char *why, size_t wc) {
-    dir_gpu *g; gpu_shared *s; bb3d_gpu_get_backend_fn get; double t0 = bb3d_now_ms(); int i, r;
+dir_gpu *dir_gpu_open_backend(const bb3d_gpu_backend *be, dir_gpu_release_fn rel, void *rel_user, const char *const *pack_dirs,
+                              int n_pack_dirs, int w, int h, int timeout_ms, char *why, size_t wc) {
+    dir_gpu *g; gpu_shared *s; double t0 = bb3d_now_ms(); int i, r;
     if (why && wc) why[0] = 0;
-    if (g_hung_once) { snprintf(why, wc, "GPU backend hung earlier in this process; CPU renderer until restart"); return NULL; }
+    if (rel) __sync_add_and_fetch(&g_backends_held, 1);
+    if (g_hung_once) { snprintf(why, wc, "GPU backend hung earlier in this process; CPU renderer until restart"); if (rel) { rel(rel_user); __sync_sub_and_fetch(&g_backends_held, 1); } return NULL; }
     g = (dir_gpu *)calloc(1, sizeof *g); s = (gpu_shared *)calloc(1, sizeof *s);
-    if (!g || !s) { free(g); free(s); snprintf(why, wc, "out of memory"); return NULL; }
+    if (!g || !s) { free(g); free(s); snprintf(why, wc, "out of memory"); if (rel) { rel(rel_user); __sync_sub_and_fetch(&g_backends_held, 1); } return NULL; }
     g->sh = s; g->timeout_ms = timeout_ms > 0 ? timeout_ms : 2000;
     pthread_mutex_init(&g->hostmu, NULL);
     pthread_mutex_init(&s->mu, NULL); pthread_cond_init(&s->cv_cmd, NULL); pthread_cond_init(&s->cv_done, NULL);
-    if (!dll_path || bb3d_file_size(dll_path) < 0) { snprintf(why, wc, "GPU backend not installed (CPU renderer)"); goto fail; }
-    if (!(s->lib = dl_open(dll_path))) { snprintf(why, wc, "GPU backend could not be loaded (missing runtime or incompatible binary)"); goto fail; }
-    if (!(get = (bb3d_gpu_get_backend_fn)dl_sym(s->lib, BB3D_GPU_GET_BACKEND_SYMBOL))) { snprintf(why, wc, "GPU backend has no %s symbol", BB3D_GPU_GET_BACKEND_SYMBOL); goto fail; }
-    s->be = get();
-    if (!s->be || s->be->api_version != BB3D_GPU_API_VERSION || !s->be->precheck || !s->be->create || !s->be->render || !s->be->render_shot || !s->be->destroy) {
-        snprintf(why, wc, "GPU backend api_version %u incompatible (need %d)", s->be ? s->be->api_version : 0u, BB3D_GPU_API_VERSION); goto fail;
+    s->rel = rel; s->rel_user = rel_user;
+    if (!be) { snprintf(why, wc, "GPU backend not installed (CPU renderer)"); goto fail; }
+    s->be = be;
+    if (s->be->api_version != BB3D_GPU_API_VERSION || !s->be->precheck || !s->be->create || !s->be->render || !s->be->render_shot || !s->be->destroy) {
+        snprintf(why, wc, "GPU backend api_version %u incompatible (need %d)", s->be->api_version, BB3D_GPU_API_VERSION); goto fail;
     }
     for (i = 0; i < n_pack_dirs && i < 16; i++) snprintf(s->pack_dirs[s->n_pack_dirs++], sizeof s->pack_dirs[0], "%s", pack_dirs[i]);
     s->w = w; s->h = h;
@@ -173,7 +191,9 @@ dir_gpu *dir_gpu_open(const char *dll_path, const char *const *pack_dirs, int n_
     __sync_add_and_fetch(&g_threads_alive, 1);
     if (pthread_create(&g->th, NULL, gpu_thread, s)) { __sync_sub_and_fetch(&g_threads_alive, 1); snprintf(why, wc, "GPU thread could not start"); goto fail; }
     t0 = bb3d_now_ms();
-    r = post(g, CMD_PRECHECK, g->timeout_ms);
+    if (g_diag & DIR_GPU_DIAG_REUSE_PRECHECK && g_diag_caps_ok) { s->caps = g_diag_caps; r = 0; }   /* diagnostic only */
+    else r = post(g, CMD_PRECHECK, g->timeout_ms);
+    if (r == 0 && (g_diag & DIR_GPU_DIAG_REUSE_PRECHECK)) { g_diag_caps = s->caps; g_diag_caps_ok = 1; }
     g->info.precheck_ms = bb3d_now_ms() - t0;
     if (r == -2) { snprintf(why, wc, "GPU precheck timed out after %d ms (backend abandoned, CPU renderer)", g->timeout_ms); handle_free(g); return NULL; }
     snprintf(g->info.renderer, sizeof g->info.renderer, "%s | %s | GL %d.%d", s->caps.vendor, s->caps.renderer, s->caps.gl_major, s->caps.gl_minor);
@@ -266,6 +286,7 @@ int dir_gpu_close(dir_gpu *g, int timeout_ms) {
         pthread_mutex_lock(&s->mu); s->quit = 1; pthread_cond_signal(&s->cv_cmd); pthread_mutex_unlock(&s->mu);
         pthread_join(g->th, NULL);
         shared_free(s);
+        heap_return();
     }
     handle_free(g);
     return r;

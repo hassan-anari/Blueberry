@@ -687,6 +687,10 @@ static void frame(bb_shell *sh) {
     bb_ov05(sh);                  /* OV-05 resource install (only when opened) */
     bb_ws_overlay(sh);            /* workspace / brand switch confirmation (only when asked) */
     bb_ops_poll(sh);              /* service jobs: completion, deadlines, end of network grants */
+#ifdef BB_ENG_DIRECTOR_STUDIO
+    /* PH05-DS-I02 (C3): Studio not drawn this frame -> hidden-view session cleanup (bounded; work runs on host jobs) */
+    if (bb_ds_frame_end(sh->st->svc.host, sh->st->svc.jobs)) sh->pending_wake = sh->pending_wake > 0 && sh->pending_wake < 0.05f ? sh->pending_wake : 0.05f;
+#endif
     bb_overlay_check_route(sh);   /* any navigation this frame (sidebar, tabs, Alt+arrows, palette) closes OV-03 */
     if (sh->st->settings_status == BBF_OK) bb_ui_state_save_ui(sh->st, "ui.route");   /* writes only on change */
     schedule(sh);

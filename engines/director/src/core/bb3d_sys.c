@@ -150,16 +150,9 @@ int bb3d_mkdir1(const char *path) {
     return path && !mkdir(path, 0755) ? 0 : -1;
 #endif
 }
-void *bb3d_dl_open(const char *path) {
-#ifdef _WIN32
-    wchar_t *wp = bb3d_utf8_to_wide(path); HMODULE h;
-    if (!wp) return NULL;
-    h = LoadLibraryExW(wp, NULL, LOAD_WITH_ALTERED_SEARCH_PATH);
-    free(wp); return (void *)h;
-#else
-    return NULL;   /* POSIX callers use dlopen directly (byte paths) */
-#endif
-}
+/* PH05-M-GPU01: bb3d_dl_open (LoadLibraryExW with LOAD_WITH_ALTERED_SEARCH_PATH) was removed from the engine; the GPU
+ * backend is mapped only by the host through a verified runtime lease (dir_gpu_rt.c). Test harnesses that load test doubles
+ * by path use tests/dir_testdl.c. */
 
 char *bb3d_read_file(const char *path, size_t *len, size_t max_bytes) {
     FILE *f; long n; char *buf; size_t vn;

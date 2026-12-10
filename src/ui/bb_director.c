@@ -47,7 +47,22 @@ static char *g_scene_json;               /* scene the session was opened from / 
 static char *g_pending;
 static unsigned g_pending_edits;         /* g.edits_ok when g_pending was committed */
 static unsigned g_commit_edits;          /* g.edits_ok when the commit job was queued */
-static int g_fail_next;                  /* engineering test hook (bb_ds_test_fail_next) */
+#if defined(BBF_FAULT_INJECTION)
+static int g_fail_next;                  /* fault injection (bb_ds_test_fail_next): BB_FAULT_INJECTION builds only */
+static int g_fail_release;               /* the next pin release fails once (set with what = 4) */
+#define FAIL_HIT(n) ((g_fail_next == (n) || ((n) == 3 && g_fail_next == 4)) ? (g_fail_next = 0, 1) : 0)
+#define FAIL_RELEASE() (g_fail_release ? (g_fail_release = 0, 1) : 0)
+#else                                    /* product builds: no hook state, the branches compile away */
+#define FAIL_HIT(n) 0
+#define FAIL_RELEASE() 0
+#endif
+/* pins a failed save could not release (observable, retried) */
+static char g_orphan[BB_DS_MAX_PACK * 2][37];
+static int g_norphan;
+/* hidden-view cleanup */
+static int g_shown_frame, g_hidden_parked;
+static char g_resume_id[37];
+static int q_park;
 
 /* requests queued on the UI thread, started one at a time */
 static int q_close, q_open, q_vp, q_pv, q_commit, q_pick, q_install;
@@ -71,6 +86,7 @@ typedef struct ds_job {
     uint64_t seq;
     int st;
     char *out;                           /* engine-owned output (free_mem) */
+    char *info;                          /* frame_info of a render (amendment A1; free_mem) */
     bbf_video_frame f;
     char err[400];
     volatile int cancel;
@@ -179,6 +195,8 @@ static int mirror_load(const char *scene_json) {
     t = cJSON_GetObjectItemCaseSensitive(s, "title");
     g.title[0] = 0;
     if (cJSON_IsObject(t)) cpy(g.title, sizeof g.title, js(t, "en") && js(t, "en")[0] ? js(t, "en") : js(t, "fa"));
+    g.title_fa[0] = 0;
+    if (cJSON_IsObject(t) && js(t, "fa") && js(t, "fa")[0]) cpy(g.title_fa, sizeof g.title_fa, js(t, "fa"));
     g.nobj = g.nshot = g.npack = 0;
     a = cJSON_GetObjectItemCaseSensitive(s, "objects");
     cJSON_ArrayForEach(e, a) {
@@ -219,7 +237,7 @@ static int mirror_load(const char *scene_json) {
     return 0;
 }
 static void mirror_clear(void) {
-    g.scene_id[0] = g.content_id[0] = g.title[0] = 0;
+    g.scene_id[0] = g.content_id[0] = g.title[0] = g.title_fa[0] = 0;
     g.nobj = g.nshot = g.npack = 0;
     g.selected = g.selected_shot = g.view_shot = -1;
     g.dirty = g.lights_edited = 0;
@@ -268,6 +286,8 @@ static int job_fn(bbf_job *bj, void *arg) {
     case J_RENDER:
         memset(&jb->f, 0, sizeof jb->f); jb->f.abi = 1; jb->f.size = (uint32_t)sizeof jb->f;
         jb->st = V->render(jb->s, jb->view, jb->w, jb->h, BBF_PIX_BGRA8_PREMUL, &pg, &jb->f);
+        jb->info = NULL;   /* the backend the engine REALLY used for this frame (same job: one thread per session) */
+        if (jb->st == BBF_OK && V->size >= BBF_DIRECTOR_VIEW_V1_INFO_SIZE && V->frame_info) V->frame_info(jb->s, &jb->info);
         break;
     case J_PICK: jb->st = V->pick(jb->s, "{}", jb->x, jb->y, &jb->out); break;
     case J_EDIT: jb->st = V->edit(jb->s, jb->in, &jb->out); break;
@@ -430,7 +450,7 @@ static int pin_packs(char added[][37], int cap, int *nadded) {
     bbf_scope sc; bbf_error e; char *j; cJSON *a = NULL, *o; int i, st = BBF_OK;
     g.pins_added = 0; *nadded = 0;
     if (scope(&sc)) return BBF_E_UNAVAILABLE;
-    if (g_fail_next == 2) { g_fail_next = 0; cpy(g.err, sizeof g.err, "test: pin refused"); return BBF_E_STATE; }
+    if (FAIL_HIT(2)) { cpy(g.err, sizeof g.err, "test: pin refused"); return BBF_E_STATE; }
     memset(&e, 0, sizeof e);
     j = bbf_pin_list_json(store(), &sc, &e);
     if (j) { a = cJSON_Parse(j); bbf_free(j); }
@@ -444,6 +464,7 @@ static int pin_packs(char added[][37], int cap, int *nadded) {
         }
         if (have) continue;
         memset(&e, 0, sizeof e);
+        if (*nadded >= 1 && FAIL_HIT(3)) { st = BBF_E_STATE; cpy(g.err, sizeof g.err, "test: second pin refused (partial pin acquisition)"); break; }
         if (bbf_pin_add_verified(store(), &sc, "content", g.content_id, g.pack[i].id, g.pack[i].version, pin, &e) == BBF_OK) {
             g.pins_added++;
             if (*nadded < cap) cpy(added[(*nadded)++], 37, pin);
@@ -459,7 +480,7 @@ static int persist(const char *scene_json) {
     memset(&e, 0, sizeof e);
     if (scope(&sc)) return BBF_E_UNAVAILABLE;
     if (!(data = doc_data(scene_json, g.content_id))) return BBF_E_FORMAT;
-    if (g_fail_next == 1) { g_fail_next = 0; free(data); cpy(g.err, sizeof g.err, "test: storage write failed"); return BBF_E_IO; }
+    if (FAIL_HIT(1)) { free(data); cpy(g.err, sizeof g.err, "test: storage write failed"); return BBF_E_IO; }
     BBF_STRUCT_INIT_HEADER(ref, bbf_rev_ref, 1);
     if (g.doc_rev == 0) st = bbf_entity_create(store(), &sc, "document", g.scene_id, data, outid, &ref, op, &e);
     else st = bbf_entity_update(store(), &sc, "document", g.scene_id, g.doc_rev, g.doc_sha, data, &ref, op, &e);
@@ -472,16 +493,43 @@ static int persist(const char *scene_json) {
 
 /* the pending committed scene -> verified pins first, then the document entity. Either both hold or nothing new does:
  * a pin added by this attempt is released again when the write fails, and a failed pin writes nothing. */
-static int release_pins(char ids[][37], int n) {
-    bbf_scope sc; bbf_error e; int i, st = BBF_OK;
+/* releases pins this Studio added; a pin that cannot be released is kept as an orphan (observable: pin_cleanup_pending /
+ * pin_cleanup_status / pin_cleanup_failures) and retried on the next save, on close and by bb_ds_retry_pin_cleanup() */
+static int release_one(const char *id) {
+    bbf_scope sc; bbf_error e;
     if (scope(&sc)) return BBF_E_UNAVAILABLE;
-    for (i = 0; i < n; i++) { memset(&e, 0, sizeof e); if (bbf_pin_release(store(), &sc, ids[i], &e) != BBF_OK) st = e.code ? e.code : BBF_E_STATE; }
+    memset(&e, 0, sizeof e);
+    if (FAIL_RELEASE()) return BBF_E_IO;
+    if (bbf_pin_release(store(), &sc, id, &e) != BBF_OK) return e.code ? e.code : BBF_E_STATE;
+    return BBF_OK;
+}
+static int release_pins(char ids[][37], int n) {
+    int i, st = BBF_OK, r;
+    for (i = 0; i < n; i++) {
+        if ((r = release_one(ids[i])) == BBF_OK) continue;
+        st = r; g.pin_cleanup_failures++;
+        if (g_norphan < (int)(sizeof g_orphan / sizeof g_orphan[0])) cpy(g_orphan[g_norphan++], 37, ids[i]);
+    }
+    g.pin_cleanup_pending = g_norphan; if (st != BBF_OK) g.pin_cleanup_status = st;
+    return st;
+}
+int bb_ds_retry_pin_cleanup(void) {
+    int i, k = 0, st = BBF_OK, r;
+    ds_init();
+    if (!g_norphan) { g.pin_cleanup_pending = 0; return BBF_OK; }
+    g.pin_cleanup_retries++;
+    for (i = 0; i < g_norphan; i++) {
+        if ((r = release_one(g_orphan[i])) == BBF_OK) continue;
+        st = r; if (k != i) cpy(g_orphan[k], 37, g_orphan[i]); k++;
+    }
+    g_norphan = k; g.pin_cleanup_pending = k; g.pin_cleanup_status = st;
     return st;
 }
 static int save_pending(void) {
     char added[BB_DS_MAX_PACK][37]; int nadded = 0, st;
     if (!g_pending) return BBF_E_STATE;
     g.saves++;
+    if (g_norphan) bb_ds_retry_pin_cleanup();
     st = pin_packs(added, BB_DS_MAX_PACK, &nadded);
     g.pins_status = st;
     if (st != BBF_OK) { release_pins(added, nadded); g.pins_added = 0; return g.save_status = st; }
@@ -534,7 +582,23 @@ static void complete(void *ui) {
     case J_RENDER:
         g.renders++;
         g.last_status = J.st;
-        if (J.st == BBF_OK) {
+        if (J.info) {
+            cJSON *o = cJSON_Parse(J.info);
+            if (o && J.target == 0) {
+                const char *be = js(o, "backend");
+                g.backend_used = be && !strcmp(be, "gpu") ? 2 : 1;
+                if (g.backend_used == 2) g.gpu_frames++; else g.cpu_frames++;
+                g.gpu_status = (int)jn(o, "status", 0); g.gpu_budget_ms = (int)jn(o, "budget_ms", 0);
+                cpy(g.gpu_reason, sizeof g.gpu_reason, js(o, "reason"));
+            }
+            cJSON_Delete(o);
+            V->free_mem(J.info); J.info = NULL;
+        }
+        if (J.st == BBF_OK && J.target == 2) {   /* hidden-view park: the CPU frame only closed the GPU renderer */
+            if (J.f.release) { J.f.release(&J.f); g.frames_released++; }
+            g.frames_received++; g.frames_undisplayed++;
+            memset(&J.f, 0, sizeof J.f);
+        } else if (J.st == BBF_OK) {
             int shown = take_frame(ui, &J.f, J.target);
             if (J.target == 0) {
                 if (J.is_orbit) g.orbit_seq = J.seq;
@@ -634,6 +698,9 @@ static void engine_resolve(void) {
         cpy(g.err, sizeof g.err, e.message);
         return;
     }
+    g.engine_reports_backend = V->size >= BBF_DIRECTOR_VIEW_V1_INFO_SIZE && V->frame_info != NULL;
+    {   char rv[64] = ""; g.gpu_runtime_installed = bbf_pkg_active(pm(), "bb.director.gpu.r3d", rv, sizeof rv, NULL, 0) == 1; }
+    if (!g.gpu_runtime_installed || !g.engine_reports_backend) g.want_gpu = 0;   /* optional runtime absent: CPU, no prompt */
     BBF_STRUCT_INIT_HEADER(mi, bbf_mod_info, 1);
     if (bbf_host_info_by_id(g_host, DS_MODULE, &mi) == BBF_OK) g_loads = mi.loads;
     if (g.state < BB_DS_NO_WORKSPACE || g.state == BB_DS_ENGINE_UNAVAILABLE) g.state = BB_DS_NO_SCENE;
@@ -642,21 +709,27 @@ static void engine_resolve(void) {
 static void drop_session_state(void) {
     free(g_pending); g_pending = NULL;
     g_need_vp = g_need_pv = 0;
+    q_park = 0; g_hidden_parked = 0; g_resume_id[0] = 0;
+    g.backend_used = 0; g.gpu_status = 0; g.gpu_reason[0] = 0;
     g.vp_w = g.vp_h = g.pv_w = g.pv_h = 0; g.vp_seq = g.orbit_seq = 0; g.vp_is_orbit = 0;
-    q_vp = q_pv = q_commit = q_pick = q_open = 0; q_nedits = 0;
+    q_vp = q_pv = q_commit = q_pick = q_open = q_park = 0; q_nedits = 0;
     free(q_open_scene); q_open_scene = NULL;
     free(g_scene_json); g_scene_json = NULL;
     mirror_clear();
 }
 
 /* ------------------------------------------------------------------ scheduler */
+static const char *backend_field(void) {   /* only an engine that reports the backend it used is asked for one */
+    if (!V || V->size < BBF_DIRECTOR_VIEW_V1_INFO_SIZE || !V->frame_info) return "";
+    return g.want_gpu && g.gpu_runtime_installed ? ",\"backend\":\"gpu\"" : ",\"backend\":\"cpu\"";
+}
 static void view_json(char *out, size_t cap, int shot_index, int quality) {
     if (shot_index >= 0 && shot_index < g.nshot) {
         char id[96]; size_t i, k = 0;
         for (i = 0; g.shot[shot_index].id[i] && k + 2 < sizeof id; i++) if (g.shot[shot_index].id[i] != '"' && g.shot[shot_index].id[i] != '\\') id[k++] = g.shot[shot_index].id[i];
         id[k] = 0;
-        snprintf(out, cap, "{\"view\":\"shot\",\"shot_id\":\"%s\",\"quality\":%d}", id, quality);
-    } else snprintf(out, cap, "{\"view\":\"orbit\",\"yaw_deg\":%.3f,\"pitch_deg\":%.3f,\"dist_m\":%.3f}", g.yaw, g.pitch, g.dist);
+        snprintf(out, cap, "{\"view\":\"shot\",\"shot_id\":\"%s\",\"quality\":%d%s}", id, quality, backend_field());
+    } else snprintf(out, cap, "{\"view\":\"orbit\",\"yaw_deg\":%.3f,\"pitch_deg\":%.3f,\"dist_m\":%.3f%s}", g.yaw, g.pitch, g.dist, backend_field());
 }
 static void schedule(void) {
     if (J.op != J_NONE) return;
@@ -709,6 +782,14 @@ static void schedule(void) {
         if (!(g.vp_is_orbit && g.vp_seq == q_pick_seq && g.orbit_seq == q_pick_seq)) { g.stale_picks++; return; }   /* never against another frame */
         J.s = g_sess; J.x = q_pick_x; J.y = q_pick_y; g.busy_what = "ds.busy.pick";
         submit(J_PICK, "Director Studio: pick");
+        return;
+    }
+    if (q_park) {   /* hidden + unsaved: keep the session, close only the GPU renderer (a 16x16 CPU frame, discarded) */
+        q_park = 0;
+        J.s = g_sess; J.target = 2; J.w = 16; J.h = 16; J.shot_index = -1; J.is_orbit = 0; J.seq = ++g_seq;
+        snprintf(J.view, sizeof J.view, "{\"view\":\"orbit\",\"yaw_deg\":%.3f,\"pitch_deg\":%.3f,\"dist_m\":%.3f,\"backend\":\"cpu\"}", g.yaw, g.pitch, g.dist);
+        g.busy_what = "ds.busy.render";
+        submit(J_RENDER, "Director Studio: park renderer (hidden)");
         return;
     }
     if (q_vp && g.want_w >= 16 && g.want_h >= 16) {
@@ -767,8 +848,49 @@ int bb_ds_poll(void *ui, void *host, void *jobs) {
         else if (g.state == BB_DS_NO_WORKSPACE) g.state = BB_DS_NO_SCENE;
         if (!g_sess && g.state == BB_DS_READY) g.state = BB_DS_NO_SCENE;
     }
+    if (ui) {
+        g_shown_frame = 1;
+        if (g_hidden_parked) { g_hidden_parked = 0; if (g_sess) q_vp = 1; }
+        if (g_resume_id[0] && !g_sess && J.op == J_NONE && V && g.state != BB_DS_OPENING) {   /* shown again: reopen what was closed */
+            char id[37]; cpy(id, sizeof id, g_resume_id); g_resume_id[0] = 0;
+            if (bb_ds_open_scene(id) == BBF_OK) g.hidden_resumes++;
+        }
+    }
     schedule();
-    return J.op != J_NONE || q_vp || q_pv || q_nedits || q_commit || q_open || q_close || q_install;
+    return J.op != J_NONE || q_vp || q_pv || q_nedits || q_commit || q_open || q_close || q_install || q_park;
+}
+
+/* PH05-DS-I02 (C3) hidden-view cleanup, once per shell frame after the page: when the Studio page was not drawn this
+ * frame, a session that holds nothing unsaved (stored, not dirty, no pending save / edit) is CLOSED - its GPU renderer,
+ * the runtime lease (backend + opengl32 + driver unmapped by the host) and the asset leases go - and reopened from the
+ * stored head when the page is shown again. A session with unsaved work is never closed behind the user's back: only
+ * its GPU renderer is parked (closed) and the session stays. */
+int bb_ds_frame_end(void *host, void *jobs) {
+    int shown;
+    ds_init();
+    shown = g_shown_frame; g_shown_frame = 0;
+    if (!host) return 0;
+    if (!shown && (g_sess || J.op != J_NONE)) {
+        int clean = g_sess && !g.dirty && g.doc_rev > 0 && !q_nedits && !q_commit && !g_pending && J.op == J_NONE;
+        if (clean && !g_resume_id[0]) {
+            cpy(g_resume_id, sizeof g_resume_id, g.scene_id);
+            q_close = 1; g.hidden_closes++;
+            {   char keep[37]; cpy(keep, sizeof keep, g_resume_id); drop_session_state(); cpy(g_resume_id, sizeof g_resume_id, keep); }
+            g.state = BB_DS_NO_SCENE;
+        } else if (g_sess && !clean && !g_hidden_parked && g.backend_used == 2 && J.op == J_NONE) {
+            q_park = 1; g_hidden_parked = 1; g.hidden_parks++;
+        }
+        bb_ds_poll(NULL, host, jobs);
+    }
+    return bb_ds_pending();
+}
+
+int bb_ds_set_gpu(int on) {
+    ds_init();
+    if (on && !g.gpu_runtime_installed) return BBF_E_NOT_FOUND;
+    if (on && !g.engine_reports_backend) return BBF_E_UNSUPPORTED;
+    if (g.want_gpu != !!on) { g.want_gpu = !!on; if (g_sess) { q_vp = 1; if (g.pv_shot[0]) q_pv = 1; } }
+    return BBF_OK;
 }
 
 /* ------------------------------------------------------------------ user actions */
@@ -953,7 +1075,15 @@ int bb_ds_save(void) {
     return BBF_OK;
 }
 #if defined(BB_ENG_DIRECTOR_STUDIO)
-void bb_ds_test_fail_next(int what) { g_fail_next = what; }
+int bb_ds_test_fail_next(int what) {
+#if defined(BBF_FAULT_INJECTION)
+    g_fail_next = what; g_fail_release = what == 4;
+    return BBF_OK;
+#else
+    (void)what;
+    return BBF_E_UNSUPPORTED;
+#endif
+}
 #endif
 int bb_ds_reopen(void) {
     ds_init();
@@ -963,6 +1093,8 @@ int bb_ds_reopen(void) {
 }
 int bb_ds_close(void) {
     ds_init();
+    if (g_norphan) bb_ds_retry_pin_cleanup();
+    g_resume_id[0] = 0; g_hidden_parked = 0;
     if (g_sess) q_close = 1;
     drop_session_state();
     if (V) g.state = BB_DS_NO_SCENE;
@@ -976,7 +1108,7 @@ int bb_ds_quiesce(int timeout_ms) {
     for (;;) {
         if (J.op != J_NONE && J.j && bbf_job_done(J.j)) complete(NULL);
         if (J.op == J_NONE) {
-            q_vp = q_pv = q_pick = q_commit = q_open = q_install = 0; q_nedits = 0;
+            q_vp = q_pv = q_pick = q_commit = q_open = q_install = q_park = 0; q_nedits = 0;
             if (g_sess && V) { q_close = 1; schedule(); continue; }
             drop_session_state();
             return BBF_OK;
@@ -1000,4 +1132,4 @@ void bb_ds_forget_textures(void) {
     g_tex_ui = NULL;
     if (g_sess) { g_need_vp = 1; if (g.pv_shot[0]) g_need_pv = 1; }   /* the next context renders its own frames */
 }
-int bb_ds_pending(void) { return J.op != J_NONE || q_vp || q_pv || q_nedits || q_commit || q_open || q_close || q_install || q_pick; }
+int bb_ds_pending(void) { return J.op != J_NONE || q_vp || q_pv || q_nedits || q_commit || q_open || q_close || q_install || q_pick || q_park; }

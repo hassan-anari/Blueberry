@@ -196,6 +196,10 @@ static void toolbar(bb_shell *sh, const bb_ds *d) {
         bb_a11y(sh, 0, CUI_A11Y_BUTTON, bb_t(sh, "ds.zoom_in"), "", 0);
         if (cui_icon_button(sh->ui, CUI_ICON_ZOOM_OUT, .tooltip = bb_t(sh, "ds.zoom_out"), .disabled = d->view_shot >= 0)) bb_ds_orbit(0, 0, 1.25f);
         bb_a11y(sh, 0, CUI_A11Y_BUTTON, bb_t(sh, "ds.zoom_out"), "", 0);
+        if (d->gpu_runtime_installed && d->engine_reports_backend) {   /* optional GPU runtime installed: the user's choice */
+            bool gpu = d->want_gpu != 0;
+            if (cui_switch(sh->ui, bb_t(sh, "ds.use_gpu"), &gpu)) bb_ds_set_gpu(gpu ? 1 : 0);
+        }
         cui_spacer(sh->ui);
         if (cui_segmented(sh->ui, "ds-view", items, n, &seg, .size = CUI_SIZE_SM)) bb_ds_view(seg - 1);
     }
@@ -206,9 +210,13 @@ static void status_chips(bb_shell *sh, const bb_ds *d) {
     cui_row(sh->ui, .gap = 8, .wrap = true, .width = CUI_FILL) {
         if (d->selected >= 0 && d->selected < d->nobj && d->view_shot < 0) cui_badge(sh->ui, fmt(b, sizeof b, "%s: %s", bb_t(sh, "ds.selected"), d->obj[d->selected].id), .tone = CUI_TONE_INFO);
         else if (d->view_shot >= 0 && d->view_shot < d->nshot) cui_badge(sh->ui, fmt(b, sizeof b, "%s %s", bb_t(sh, "ds.shot"), d->shot[d->view_shot].id), .tone = CUI_TONE_INFO);
-        cui_badge(sh->ui, d->busy && d->busy_what ? bb_t(sh, d->busy_what) : bb_t(sh, "ds.cpu_idle"), .tone = d->busy ? CUI_TONE_INFO : CUI_TONE_NEUTRAL, .dot = true);
-        cui_badge(sh->ui, bb_t(sh, "ds.gpu_disabled"), .tone = CUI_TONE_NEUTRAL);
+        /* PH05-DS-I02 (C2): the renderer the LAST frame really used (engine frame_info), never the requested one */
+        cui_badge(sh->ui, d->busy && d->busy_what ? bb_t(sh, d->busy_what) : bb_t(sh, d->backend_used == 2 ? "ds.gpu_idle" : "ds.cpu_idle"), .tone = d->busy ? CUI_TONE_INFO : CUI_TONE_NEUTRAL, .dot = true);
+        if (!d->gpu_runtime_installed || !d->engine_reports_backend) cui_badge(sh->ui, bb_t(sh, d->engine_reports_backend ? "ds.gpu_not_installed" : "ds.gpu_disabled"), .tone = CUI_TONE_NEUTRAL);
+        else if (d->want_gpu && d->backend_used == 1) cui_badge(sh->ui, bb_t(sh, d->gpu_status == BBF_E_TIMEOUT ? "ds.gpu_stalled" : "ds.gpu_fallback"), .tone = CUI_TONE_WARNING);
+        else if (d->backend_used == 2) cui_badge(sh->ui, bb_t(sh, "ds.gpu_used"), .tone = CUI_TONE_SUCCESS);
         cui_badge(sh->ui, fmt(b, sizeof b, "bb.director %s · director_view@1", d->engine_version), .tone = CUI_TONE_VIOLET);
+        if (d->pin_cleanup_pending > 0) cui_badge(sh->ui, bb_t(sh, "ds.pin_cleanup_pending"), .tone = CUI_TONE_WARNING);
         if (d->vp_w > 0) cui_badge(sh->ui, fmt(b, sizeof b, "%d × %d BGRA8 · %u/%u", d->vp_w, d->vp_h, d->frames_released, d->frames_received), .tone = CUI_TONE_NEUTRAL);
         cui_badge(sh->ui, bb_t(sh, "ds.units"), .tone = CUI_TONE_NEUTRAL);
         if (d->last_status != BBF_OK && d->last_status != 0) cui_badge(sh->ui, bb_t(sh, bb_ds_status_key(d->last_status)), .tone = CUI_TONE_WARNING);
@@ -229,7 +237,7 @@ static void scene_tree(bb_shell *sh, const bb_ds *d) {
     for (i = 0; i < d->nshot; i++) {
         cui_id_scope(sh->ui, d->shot[i].id) {
             if (cui_list_item(sh->ui, fmt(b, sizeof b, "%s %s", bb_t(sh, "ds.camera"), d->shot[i].id), .icon = CUI_ICON_CAMERA,
-                              .subtitle = fmt(b + 100, 100, "%.0f° FOV", d->shot[i].fov), .selected = d->selected_shot == i))
+                              .subtitle = fmt(b + 100, 100, bb_t(sh, "ds.fov_fmt"), d->shot[i].fov), .selected = d->selected_shot == i))
                 bb_ds_preview(i);
         }
     }
@@ -328,7 +336,7 @@ static void inspector(bb_shell *sh, const bb_ds *d) {
     else cui_text(sh->ui, bb_t(sh, "ds.never_saved"), .size = 13, .color = bb_c(sh, BB_ROLE_TEXT));
     if (d->doc_rev > 0) muted(sh, fmt(b, sizeof b, "sha256 %.16s…", d->doc_sha));
     if (d->save_status == BBF_OK && d->saved_rev > 0 && !d->dirty) {
-        cui_badge(sh->ui, fmt(b, sizeof b, "%s %lld", bb_t(sh, "ds.saved_as"), d->saved_rev), .tone = CUI_TONE_SUCCESS, .dot = true);
+        cui_badge(sh->ui, fmt(b, sizeof b, bb_t(sh, "ds.saved_as_fmt"), d->saved_rev), .tone = CUI_TONE_SUCCESS, .dot = true);
         if (d->pins_status == BBF_OK) muted(sh, fmt(b, sizeof b, "%s (%d)", bb_t(sh, "ds.pins_ok"), d->pins_added));
         else muted(sh, bb_t(sh, "ds.pins_failed"));
     } else if (d->save_status == BBF_E_CONFLICT) {
@@ -346,15 +354,16 @@ static void scene_header(bb_shell *sh, const bb_ds *d) {
     char b[260];
     cui_row(sh->ui, .gap = 10, .width = CUI_FILL, .align = CUI_ALIGN_CENTER, .wrap = true) {
         cui_icon(sh->ui, CUI_ICON_LAYERS, 18, bb_c(sh, BB_ROLE_TEXT_SECONDARY));
-        cui_text(sh->ui, d->title[0] ? d->title : d->scene_id, .font = sh->f_semibold, .size = 16, .color = bb_c(sh, BB_ROLE_TEXT), .nowrap = true);
+        cui_text(sh->ui, sh->st->locale == BBF_LOCALE_FA && d->title_fa[0] ? d->title_fa : d->title[0] ? d->title : d->scene_id, .font = sh->f_semibold, .size = 16, .color = bb_c(sh, BB_ROLE_TEXT), .nowrap = true);
         if (d->dirty) cui_badge(sh->ui, bb_t(sh, "ds.unsaved"), .tone = CUI_TONE_WARNING, .dot = true);
-        else if (d->doc_rev > 0) cui_badge(sh->ui, fmt(b, sizeof b, "%s %lld", bb_t(sh, "ds.saved_rev"), d->doc_rev), .tone = CUI_TONE_SUCCESS, .dot = true);
+        else if (d->doc_rev > 0) cui_badge(sh->ui, fmt(b, sizeof b, bb_t(sh, "ds.saved_rev_fmt"), d->doc_rev), .tone = CUI_TONE_SUCCESS, .dot = true);   /* number placed by the locale's format (FA order) */
         else cui_badge(sh->ui, bb_t(sh, "ds.never_saved"), .tone = CUI_TONE_NEUTRAL);
         if (d->lights_edited) cui_badge(sh->ui, bb_t(sh, "ds.light_session_only"), .tone = CUI_TONE_WARNING);
         cui_spacer(sh->ui);
         if (cui_button(sh->ui, bb_t(sh, "ds.save"), .variant = CUI_BUTTON_PRIMARY, .icon = CUI_ICON_SAVE, .disabled = d->state != BB_DS_READY || d->busy, .shortcut = "Ctrl S")) bb_ds_save();
         if (cui_button(sh->ui, bb_t(sh, "ds.reopen"), .icon = CUI_ICON_REFRESH_CW, .disabled = d->doc_rev <= 0)) bb_ds_reopen();
         if (cui_button(sh->ui, bb_t(sh, "ds.close_scene"), .icon = CUI_ICON_X)) bb_ds_close();
+        if (d->pin_cleanup_pending > 0 && cui_button(sh->ui, bb_t(sh, "ds.pin_cleanup_retry"), .size = CUI_SIZE_SM)) bb_ds_retry_pin_cleanup();
     }
     if (d->state == BB_DS_READY && cui_shortcut(sh->ui, CUI_MOD_PRIMARY, CUI_KEY_S)) bb_ds_save();
 }

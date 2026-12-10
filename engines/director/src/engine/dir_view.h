@@ -42,6 +42,11 @@ typedef struct bbf_director_view_v1 {
     int  (*commit)(bbf_director_session *s, const char *base_revision_ref_json, char **out_scene_json);  /* new revision, host persists */
     void (*close)(bbf_director_session *s);
     void (*free_mem)(void *p);
+    /* PH05-DS-I02 AMENDMENT CANDIDATE (ADMISSION_AMENDMENT_A1.md, not admitted): optional tail entry, present when
+     * size >= BBF_DIRECTOR_VIEW_V1_INFO_SIZE. JSON (free_mem) describing the LAST successful render() of the session:
+     * {"backend":"cpu"|"gpu","requested":"cpu"|"gpu","status":<bbf status of the GPU path, 0 when used or not asked>,
+     *  "reason":"<engineering text>","budget_ms":<per-command GPU budget>} */
+    int  (*frame_info)(bbf_director_session *s, char **out_json);
 } bbf_director_view_v1;
 #endif
 

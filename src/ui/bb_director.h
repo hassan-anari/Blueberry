@@ -59,7 +59,7 @@ typedef struct bb_ds {
     bb_ds_scene_row scenes[BB_DS_MAX_SCENES];
     int nscenes, scenes_status;
     /* the open scene (mirror of the session, updated on every accepted edit) */
-    char scene_id[37], content_id[37], title[160];
+    char scene_id[37], content_id[37], title[160], title_fa[160];   /* title: en (fa when en is empty); title_fa: fa (FA UI) */
     long long scene_rev;             /* revision inside the scene (engine) */
     long long doc_rev;               /* storage revision of the document entity the session was opened from (0: unsaved) */
     char doc_sha[65];                /* its sha256 (exact base of the next save) */
@@ -96,6 +96,22 @@ typedef struct bb_ds {
      * displayed size for it and the frame is requested again as soon as a context is attached. */
     unsigned frames_displayed, frames_undisplayed, ctx_attaches;
     int canvas_px_w, canvas_px_h;    /* drawable viewport canvas in device pixels, as the UI last reported it */
+    /* PH05-DS-I02 (GPU consolidation): the user's renderer choice and what the engine REALLY used for the last frame
+     * (director_view@1 amendment A1 frame_info; engines without it report nothing and the Studio stays on CPU) */
+    int want_gpu;                    /* user asked for the GPU renderer (engineering build, runtime installed) */
+    int gpu_runtime_installed;       /* bb.director.gpu.r3d is installed (optional runtime; absent -> CPU, no prompt) */
+    int engine_reports_backend;      /* the engine's table carries frame_info (amendment A1) */
+    int backend_used;                /* 0 unknown, 1 cpu, 2 gpu: the LAST displayed viewport frame */
+    int gpu_status;                  /* bbf status of the GPU path for that frame (0: used or not asked) */
+    int gpu_budget_ms;
+    char gpu_reason[240];
+    unsigned gpu_frames, cpu_frames;
+    /* hidden-view session cleanup: the Studio page was not shown -> a clean, stored session is closed (runtime / driver
+     * unmapped) and reopened when shown again; an unsaved session is kept and only parked on the CPU */
+    unsigned hidden_closes, hidden_parks, hidden_resumes;
+    /* pin cleanup after a failed save (observable, retried): pins this Studio added and could not release yet */
+    int pin_cleanup_pending, pin_cleanup_status;
+    unsigned pin_cleanup_failures, pin_cleanup_retries;
 } bb_ds;
 
 const bb_ds *bb_ds_get(void);
@@ -118,8 +134,14 @@ int bb_ds_set_shot(int shot_index, const double pos[3], const double target[3], 
 int bb_ds_preview(int shot_index);
 int bb_ds_set_light(int index, const double pos[3], double intensity, double cct, int enabled);
 int bb_ds_save(void);                             /* manual save (DS-06): verified pins, then the document; all or nothing */
-/* engineering test hook: the next save fails at 1 = the document write (BBF_E_IO), 2 = the verified pin (BBF_E_STATE) */
-void bb_ds_test_fail_next(int what);
+/* fault injection (compiled only with BB_FAULT_INJECTION; BBF_E_UNSUPPORTED otherwise - never in a product build):
+ * the next save fails at 1 = the document write (BBF_E_IO), 2 = the first verified pin, 3 = the SECOND pin (partial pin
+ * acquisition: one pin already added), and 4 = additionally the release of the pins this attempt added fails once */
+int bb_ds_test_fail_next(int what);
+int bb_ds_set_gpu(int on);                        /* renderer choice: 1 GPU (truthful CPU fallback), 0 CPU */
+int bb_ds_retry_pin_cleanup(void);                /* release pins a failed save could not release (also retried on save / close) */
+/* once per shell frame (after the page): when the Studio page was not drawn this frame, hidden-view cleanup applies */
+int bb_ds_frame_end(void *host, void *jobs);
 int bb_ds_reopen(void);                           /* discard the session, open the stored head again */
 int bb_ds_close(void);                            /* close the session (back to the scene list) */
 /* bounded: closes the session and waits until no Studio job runs (workspace switch, shutdown); BBF_E_BUSY on timeout */

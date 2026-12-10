@@ -95,7 +95,7 @@ def eng(j):
     return j.get("rc_engine")
 
 
-def final(j):
+def final_rc(j):
     """the job's outcome: engine status, else the adapter's, else the reader's (a job cancelled before it decoded)"""
     for k in ("rc_engine", "rc_adapter", "rc_open_reader"):
         if j.get(k) not in (None, -1000):
@@ -284,8 +284,8 @@ rec("C04", "concurrent readers: A cancelled per reader, B unaffected (PCM byte-i
 r = run("c05_processwide", file=fx("sp_long.mkv"), file_b=fx("sp_long_aac.mp4"), media_cancel_all_after_frames=5 * SR)
 ja, jb = job(r), job(r, "job_b")
 rec("C05", "process-wide stop (host unload request: job cancel + cancel_all) cancels every reader; never used for one job",
-    cyc(r).get("media_cancel_all_called") == 1 and final(ja) == CANCELLED and final(jb) == CANCELLED and idle_ok(r),
-    f"A {final(ja)} B {final(jb)} (B open {jb.get('rc_open_reader')} adapter {jb.get('rc_adapter')} engine {eng(jb)})")
+    cyc(r).get("media_cancel_all_called") == 1 and final_rc(ja) == CANCELLED and final_rc(jb) == CANCELLED and idle_ok(r),
+    f"A {final_rc(ja)} B {final_rc(jb)} (B open {jb.get('rc_open_reader')} adapter {jb.get('rc_adapter')} engine {eng(jb)})")
 
 # ================================================================== L: lifecycle
 r = run("l01_cycles", file=fx("sp_ref.wav"), compare_wav=fx("sp_ref.wav"), compare_at=0, cycles=5)

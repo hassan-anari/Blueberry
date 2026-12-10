@@ -487,6 +487,16 @@ jobs:
           grep -hE "CASE|SUMMARY" evidence/gpu_mesa_ascii.txt evidence/gpu_mesa_unicode.txt
           grep -qE "SUMMARY dir_host_gpu pass=[0-9]+ fail=0" evidence/gpu_mesa_ascii.txt && grep -qE "SUMMARY dir_host_gpu pass=[0-9]+ fail=0" evidence/gpu_mesa_unicode.txt || rc=1
           test $rc -eq 0
+      - name: "Test - Studio QA02-F4 on the Mesa ICD: unsaved session with a LIVE GPU renderer hidden -> parked, pick refused until the first resumed GPU frame, then the same object"
+        id: t_studio_gpu
+        if: always() && steps.mesa.outcome == 'success'
+        continue-on-error: true
+        run: |
+          set +e
+          U="/c/bb studio gpu پوشه‌ها"; rm -rf "$U"
+          GALLIUM_DRIVER=llvmpipe ./bt/ds_studio_ui.exe "$(cygpath -m "$U")/root" "$(cygpath -m "$PWD/kit")" "$(cygpath -m "$PWD/evidence/studio_gpu")" gpu > evidence/ds_studio_ui_gpu.txt 2>&1; rc=$?
+          cat evidence/ds_studio_ui_gpu.txt; echo "exit=$rc" | tee -a evidence/ds_studio_ui_gpu.txt
+          test $rc -eq 0 && grep -qE "^PASS ds_studio_ui: [0-9]+ passed, 0 failed" evidence/ds_studio_ui_gpu.txt && grep -q "U164.*PASS" evidence/ds_studio_ui_gpu.txt
       - name: Runnable engineering build (separate deliverable; no evidence inside)
         if: always()
         run: |
@@ -496,7 +506,7 @@ jobs:
           cp be/stage/Blueberry/blueberry.exe be/stage/Blueberry/BUILD_CONFIG.txt "deliv/$N/" 2>/dev/null || true
           cp -r be/stage/Blueberry/licenses "deliv/$N/licenses" 2>/dev/null || true
           cp kit/* "deliv/$N/engineering/director/"
-          printf 'Blueberry Director Studio + GPU ENGINEERING BUILD (PH05-DS-I02) - NOT A RELEASE.\r\nsource %s\r\nTEST signatures only (test-director-ci); director_view@1 is an admission CANDIDATE admitted in this build only.\r\nOptional GPU runtime bb.director.gpu.r3d 0.7.0 (accepted bytes 12d4c0a4) included: "Use GPU" needs an OpenGL 3.3+ driver; otherwise the Studio says it rendered on the CPU. No production activation, no signing.\r\n\r\nRun blueberry.exe, open a workspace, then Director Studio in the sidebar. "Install engineering packages" installs\r\nbb.director %s, the asset packs %s and the optional GPU runtime from engineering\\director (next to the exe).\r\nLighting edits are session-only (DS-08) and are not saved.\r\n' "$BB_SHA" "$DIR_VERSION" "$PACK_VERSION" > "deliv/$N/ENGINEERING_BUILD.txt"
+          printf 'Blueberry Director Studio + GPU ENGINEERING BUILD (PH05-DS-I03) - NOT A RELEASE.\r\nsource %s\r\nTEST signatures only (test-director-ci); director_view@1 is an admission CANDIDATE admitted in this build only.\r\nOptional GPU runtime bb.director.gpu.r3d 0.7.0 (accepted bytes 12d4c0a4) included: "Use GPU" needs an OpenGL 3.3+ driver; otherwise the Studio says it rendered on the CPU. No production activation, no signing.\r\n\r\nRun blueberry.exe, open a workspace, then Director Studio in the sidebar. "Install engineering packages" installs\r\nbb.director %s, the asset packs %s and the optional GPU runtime from engineering\\director (next to the exe).\r\nLighting edits are session-only (DS-08) and are not saved.\r\n' "$BB_SHA" "$DIR_VERSION" "$PACK_VERSION" > "deliv/$N/ENGINEERING_BUILD.txt"
           (cd "deliv/$N" && find . -type f ! -name SHA256SUMS.txt -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS.txt)
           sha256sum "deliv/$N/blueberry.exe" | tee evidence/runnable_exe.sha256 || true
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
@@ -512,14 +522,15 @@ jobs:
           set +eo pipefail
           S=evidence/status_lines.txt; : > $S
           la="${{ steps.t_life_ascii.outcome }}"; lu="${{ steps.t_life_unicode.outcome }}"; lc="${{ steps.t_life_compare.outcome }}"; ts="${{ steps.t_studio.outcome }}"; sm="${{ steps.t_smoke.outcome }}"
-          gs="${{ steps.t_sysgl.outcome }}"; gp="${{ steps.t_pin.outcome }}"; gf="${{ steps.t_fake.outcome }}"; gm="${{ steps.t_mesa.outcome }}"
-          echo "lifecycle_ascii=$la lifecycle_unicode=$lu compare=$lc studio=$ts smoke=$sm gpu_sysgl=$gs gpu_pin=$gp gpu_fake_hang=$gf gpu_mesa=$gm" | tee evidence/gate.txt
+          gs="${{ steps.t_sysgl.outcome }}"; gp="${{ steps.t_pin.outcome }}"; gf="${{ steps.t_fake.outcome }}"; gm="${{ steps.t_mesa.outcome }}"; sg="${{ steps.t_studio_gpu.outcome }}"
+          echo "lifecycle_ascii=$la lifecycle_unicode=$lu compare=$lc studio=$ts smoke=$sm gpu_sysgl=$gs gpu_pin=$gp gpu_fake_hang=$gf gpu_mesa=$gm studio_gpu_park=$sg" | tee evidence/gate.txt
           s1=$(grep -hE "SUMMARY ds_lifecycle" evidence/ds_lifecycle_ascii.txt 2>/dev/null | tail -1); s2=$(grep -hE "SUMMARY ds_lifecycle" evidence/ds_lifecycle_unicode.txt 2>/dev/null | tail -1)
           s3=$(grep -hE "ds_studio_ui: [0-9]+ passed" evidence/ds_studio_ui.txt 2>/dev/null | tail -1); np=$(grep -h "^png=" evidence/ds_studio_ui.txt 2>/dev/null | tail -1)
-          ok=1; for o in $la $lu $lc $ts $sm $gs $gp $gf $gm; do [ "$o" = success ] || ok=0; done
+          ok=1; for o in $la $lu $lc $ts $sm $gs $gp $gf $gm $sg; do [ "$o" = success ] || ok=0; done
           st=$([ $ok = 1 ] && echo success || echo failure)
           printf 'ds/studio\t%s\tlife ascii %s | unicode %s | cmp+golden %s | %s %s | smoke %s\n' "$st" "${s1#SUMMARY ds_lifecycle }" "${s2#SUMMARY ds_lifecycle }" "$lc" "${s3:-no studio summary}" "$np" "$sm" >> $S
           for f in gpu_sysgl gpu_pin gpu_fake gpu_hang gpu_mesa_ascii gpu_mesa_unicode; do x=$(grep -hE "SUMMARY dir_host_gpu" evidence/$f.txt 2>/dev/null | tail -1); printf 'ds/gpu/%s\t%s\t%s\n' "$f" "$(echo "$x" | grep -q "fail=0" && echo success || echo failure)" "${x:-not run}" >> $S; done
+          x=$(grep -hE "ds_studio_ui: [0-9]+ passed" evidence/ds_studio_ui_gpu.txt 2>/dev/null | tail -1); printf 'ds/studio_gpu_park\t%s\t%s\n' "$sg" "${x:-not run}" >> $S
           grep -hE "error:|undefined reference" evidence/build.log evidence/configure.txt 2>/dev/null | head -4 | awk '{printf "ds/build/studio/%d\tfailure\t%s\n", NR, substr($0, length($0) > 135 ? length($0)-134 : 1)}' >> $S
           grep -hE "^CASE .*FAIL|^FAIL |control not found|could not capture|uia: .*FAIL" evidence/ds_lifecycle_ascii.txt evidence/ds_lifecycle_unicode.txt evidence/ds_studio_ui.txt evidence/smoke/selftest.txt evidence/gpu_*.txt 2>/dev/null | head -10 | awk '{printf "ds/fail/studio/%d\tfailure\t%s\n", NR, substr($0,1,135)}' >> $S
           grep -hE "^CASE U08" evidence/ds_studio_ui.txt 2>/dev/null | head -3 | awk '{printf "ds/win32/%d\t%s\t%s\n", NR, ($3=="PASS"?"success":"failure"), substr($0,1,135)}' >> $S

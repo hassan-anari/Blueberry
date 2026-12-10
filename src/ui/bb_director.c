@@ -76,7 +76,11 @@ static int g_hidden_unloaded;           /* unloaded while hidden: resolve (load)
 static int q_close, q_open, q_vp, q_pv, q_commit, q_pick, q_install;
 static int q_pick_x, q_pick_y;
 static uint64_t q_pick_seq;
-typedef struct ds_edit { char json[600]; int kind, index; double a[3], b[3], c; int en; } ds_edit;
+typedef struct ds_edit { char json[600]; int kind, index; double a[3], b[3], c; int en; int origin; } ds_edit;   /* origin: 0 user, 1 undo, 2 redo */
+/* PH05-DS-I03 (DM5): undo / redo of accepted edits; each entry holds the state before and after one edit */
+#define DS_UNDO_MAX 64
+typedef struct ds_undo { ds_edit before, after; } ds_undo;
+static ds_undo g_undo[DS_UNDO_MAX], g_redo[DS_UNDO_MAX];
 static ds_edit q_edits[DS_MAX_EDITS];
 static int q_nedits;
 static char *q_open_scene;               /* scene JSON for the queued open (owned) */
@@ -348,6 +352,10 @@ static int submit(int op, const char *title) {
  * frame is requested again once a context is attached (g_need_vp / g_need_pv). */
 static void *g_tex_ui;
 static int g_need_vp, g_need_pv;
+static unsigned long long q_th;          /* shot strip thumbnails still to render (bit per shot) */
+static void *g_poll_ui;                  /* the context of the current poll (NULL: hidden / headless): thumbnails only when shown */
+#define DS_TH_W 108
+#define DS_TH_H 192
 static int take_frame(void *ui, bbf_video_frame *f, int target) {
     int w = f->width, h = f->height, y, x, shown = 0;
     size_t need = (size_t)w * (size_t)h * 4;
@@ -376,8 +384,9 @@ static int take_frame(void *ui, bbf_video_frame *f, int target) {
     memset(f, 0, sizeof *f);
     if (dst) {
         cui_ctx *c = (cui_ctx *)ui;
-        uint64_t *tex = target == 0 ? &g.vp_tex : &g.pv_tex;
-        int *tw = target == 0 ? &g.vp_w : &g.pv_w, *th = target == 0 ? &g.vp_h : &g.pv_h;
+        int ti = target >= 3 ? target - 3 : 0;
+        uint64_t *tex = target == 0 ? &g.vp_tex : target == 1 ? &g.pv_tex : &g.th_tex[ti];
+        int *tw = target == 0 ? &g.vp_w : target == 1 ? &g.pv_w : &g.th_w, *th = target == 0 ? &g.vp_h : target == 1 ? &g.pv_h : &g.th_h;
         if (*tex && (*tw != w || *th != h)) { cui_image_destroy(c, (cui_texture)*tex); *tex = 0; }
         if (!*tex) *tex = (uint64_t)cui_image_create(c, w, h, dst);
         else cui_image_update(c, (cui_texture)*tex, 0, 0, w, h, dst, w * 4);
@@ -387,11 +396,13 @@ static int take_frame(void *ui, bbf_video_frame *f, int target) {
     }
     if (shown) {
         g.frames_displayed++;
-        if (target == 0) { g.vp_w = w; g.vp_h = h; g_need_vp = 0; } else { g.pv_w = w; g.pv_h = h; g_need_pv = 0; }
+        if (target == 0) { g.vp_w = w; g.vp_h = h; g_need_vp = 0; } else if (target == 1) { g.pv_w = w; g.pv_h = h; g_need_pv = 0; }
+        else { g.th_w = w; g.th_h = h; g.thumbs_rendered++; }
     } else {
         g.frames_undisplayed++;
         if (target == 0) { g.vp_w = g.vp_h = 0; g.vp_seq = 0; g.vp_is_orbit = 0; g_need_vp = 1; }
-        else { g.pv_w = g.pv_h = 0; g_need_pv = 1; }
+        else if (target == 1) { g.pv_w = g.pv_h = 0; g_need_pv = 1; }
+        else if (target - 3 < 64) q_th |= 1ull << (target - 3);
     }
     return shown;
 }
@@ -401,10 +412,10 @@ static int take_frame(void *ui, bbf_video_frame *f, int target) {
 static void attach_ui(void *ui) {
     if (!ui || ui == g_tex_ui) return;
     g.ctx_attaches++;
-    g.vp_tex = g.pv_tex = 0;
+    g.vp_tex = g.pv_tex = 0; memset(g.th_tex, 0, sizeof g.th_tex);
     g.vp_w = g.vp_h = g.pv_w = g.pv_h = 0; g.vp_seq = 0; g.vp_is_orbit = 0;
     g_tex_ui = ui;
-    if (g_sess || g.state == BB_DS_OPENING) { q_vp = 1; if (g.pv_shot[0] || g_need_pv) q_pv = 1; }
+    if (g_sess || g.state == BB_DS_OPENING) { q_vp = 1; if (g.pv_shot[0] || g_need_pv) q_pv = 1; q_th = ~0ull; }
     g_need_vp = g_need_pv = 0;
 }
 
@@ -502,6 +513,25 @@ static int pin_packs(char added[][37], int cap, int *nadded) {
     return st;
 }
 /* the committed scene -> the document entity against the exact base the session was opened from */
+/* PH05-DS-I03 (QA02-F3): the Content Domain stage of the scene's content item, read through the content service */
+static void content_stage_read(char out[24]) {
+    const bb_content_service *cs = bb_content_svc(); bbf_error e; char *j; bb_cnt_row r;
+    out[0] = 0;
+    if (!g.content_id[0] || !cs || !cs->available) return;
+    memset(&e, 0, sizeof e);
+    if (!(j = bb_content_get_json(cs, g.content_id, &e))) return;
+    memset(&r, 0, sizeof r);
+    if (bb_cnt_parse(j, &r) == 0) cpy(out, 24, r.stage);
+    bbf_free(j);
+}
+static void content_stage_refresh(void) { content_stage_read(g.content_stage); }
+/* the policy reason a refused write names ("publication_active: ..."); "" when none */
+static void policy_reason(const char *msg, char out[48]) {
+    static const char *const known[] = { "publication_active", "published_content_protected" };
+    size_t i;
+    out[0] = 0;
+    for (i = 0; msg && i < sizeof known / sizeof known[0]; i++) if (strstr(msg, known[i])) { cpy(out, 48, known[i]); return; }
+}
 static int persist(const char *scene_json) {
     bbf_scope sc; bbf_error e; bbf_rev_ref ref; char op[37], outid[37], *data;
     int st;
@@ -513,7 +543,7 @@ static int persist(const char *scene_json) {
     if (g.doc_rev == 0) st = bbf_entity_create(store(), &sc, "document", g.scene_id, data, outid, &ref, op, &e);
     else st = bbf_entity_update(store(), &sc, "document", g.scene_id, g.doc_rev, g.doc_sha, data, &ref, op, &e);
     free(data);
-    if (st != BBF_OK) { cpy(g.err, sizeof g.err, e.message); return st; }
+    if (st != BBF_OK) { cpy(g.err, sizeof g.err, e.message); policy_reason(e.message, g.save_reason); return st; }
     g.doc_rev = ref.rev; cpy(g.doc_sha, sizeof g.doc_sha, ref.sha256);
     g.saved_rev = ref.rev;
     return BBF_OK;
@@ -555,8 +585,11 @@ int bb_ds_retry_pin_cleanup(void) {
 }
 static int save_pending(void) {
     char added[BB_DS_MAX_PACK][37]; int nadded = 0, st;
+    char stage0[24];
     if (!g_pending) return BBF_E_STATE;
     g.saves++;
+    g.save_demoted = 0; g.save_reason[0] = 0;
+    content_stage_read(stage0);   /* QA02-F3: to tell the user when this save demoted approved content */
     if (g_norphan) bb_ds_retry_pin_cleanup();
     st = pin_packs(added, BB_DS_MAX_PACK, &nadded);
     g.pins_status = st;
@@ -565,9 +598,12 @@ static int save_pending(void) {
     if (st != BBF_OK) {
         release_pins(added, nadded); g.pins_added = 0;
         if (st == BBF_E_CONFLICT) g.conflicts++;
+        content_stage_refresh();
         return g.save_status = st;
     }
     free(g_scene_json); g_scene_json = g_pending; g_pending = NULL;
+    content_stage_refresh();
+    g.save_demoted = !strcmp(stage0, "approved") && strcmp(g.content_stage, "approved") != 0;
     if (g.edits_ok == g_pending_edits) g.dirty = 0;       /* edits accepted after the commit stay unsaved */
     bb_ds_refresh_scenes();
     return g.save_status = BBF_OK;
@@ -589,6 +625,50 @@ static void apply_edit(const ds_edit *ed) {
         g.light[ed->index].edited = 1; g.lights_edited = 1;   /* session-only (DS-08): never marked saved */
     }
 }
+static void jesc(char *out, size_t cap, const char *s);
+/* PH05-DS-I03 (DM5): an edit that restores what `ed` is about to change (same kind and target, values as they are now) */
+static void capture_state(const ds_edit *ed, ds_edit *out) {
+    char id[96]; int i = ed->index;
+    memset(out, 0, sizeof *out);
+    out->kind = ed->kind; out->index = i;
+    if (ed->kind == 1 && i >= 0 && i < g.nobj) {
+        memcpy(out->a, g.obj[i].pos, sizeof out->a); memcpy(out->b, g.obj[i].rot, sizeof out->b);
+        jesc(id, sizeof id, g.obj[i].id);
+        snprintf(out->json, sizeof out->json, "{\"op\":\"move_object\",\"object_id\":\"%s\",\"pos\":[%.9g,%.9g,%.9g],\"rot\":[%.9g,%.9g,%.9g]}",
+                 id, out->a[0], out->a[1], out->a[2], out->b[0], out->b[1], out->b[2]);
+    } else if (ed->kind == 2 && i >= 0 && i < g.nshot) {
+        memcpy(out->a, g.shot[i].pos, sizeof out->a); memcpy(out->b, g.shot[i].target, sizeof out->b); out->c = g.shot[i].fov;
+        jesc(id, sizeof id, g.shot[i].id);
+        snprintf(out->json, sizeof out->json, "{\"op\":\"set_shot_camera\",\"shot_id\":\"%s\",\"pos\":[%.9g,%.9g,%.9g],\"target\":[%.9g,%.9g,%.9g],\"fov_deg\":%.9g}",
+                 id, out->a[0], out->a[1], out->a[2], out->b[0], out->b[1], out->b[2], out->c);
+    } else if (ed->kind == 3 && i >= 0 && i < BB_DS_LIGHTS) {
+        memcpy(out->a, g.light[i].pos, sizeof out->a); out->b[0] = g.light[i].intensity; out->b[1] = g.light[i].cct; out->en = g.light[i].enabled;
+        snprintf(out->json, sizeof out->json, "{\"op\":\"set_light\",\"index\":%d,\"pos\":[%.9g,%.9g,%.9g],\"intensity\":%.9g,\"color_temp_k\":%.9g,\"enabled\":%s}",
+                 i, out->a[0], out->a[1], out->a[2], out->b[0], out->b[1], out->en ? "true" : "false");
+    }
+}
+static ds_undo g_ur_inflight;            /* the undo / redo entry whose edit is queued or running */
+static int g_ur_busy;                    /* 1 undo, 2 redo in flight */
+static void undo_record(const ds_edit *before, const ds_edit *after) {
+    ds_undo u;
+    if (after->origin == 1 || after->origin == 2) {   /* the entry moves to the other stack (undone -> redoable, redone -> undoable) */
+        if (after->origin == 1) { if (g.redo_n < DS_UNDO_MAX) g_redo[g.redo_n++] = g_ur_inflight; g.undos++; }
+        else { if (g.undo_n < DS_UNDO_MAX) g_undo[g.undo_n++] = g_ur_inflight; g.redos++; }
+        g_ur_busy = 0;
+        return;
+    }
+    if (!before->json[0]) return;
+    u.before = *before; u.after = *after;
+    g.redo_n = 0;                /* a new edit ends the redo branch */
+    if (g.undo_n == DS_UNDO_MAX) { memmove(&g_undo[0], &g_undo[1], sizeof g_undo[0] * (DS_UNDO_MAX - 1)); g.undo_n--; }
+    g_undo[g.undo_n++] = u;
+}
+static void undo_refused(const ds_edit *ed) {   /* the engine refused an undo / redo edit: the entry goes back unchanged */
+    if (ed->origin == 1 && g.undo_n < DS_UNDO_MAX) g_undo[g.undo_n++] = g_ur_inflight;
+    else if (ed->origin == 2 && g.redo_n < DS_UNDO_MAX) g_redo[g.redo_n++] = g_ur_inflight;
+    if (ed->origin) g_ur_busy = 0;
+}
+static void undo_clear(void) { g.undo_n = g.redo_n = 0; g_ur_busy = 0; }
 static void complete(void *ui) {
     int op = J.op;
     g.busy = 0; g.busy_what = NULL;
@@ -599,7 +679,8 @@ static void complete(void *ui) {
             g_sess = J.s;
             g.state = BB_DS_READY;
             g.open_status = BBF_OK;
-            q_vp = 1;
+            q_vp = 1; q_th = ~0ull;
+            content_stage_refresh();
         } else {
             g.state = BB_DS_OPEN_FAILED;
             g.open_status = J.st;
@@ -626,12 +707,15 @@ static void complete(void *ui) {
             if (J.f.release) { J.f.release(&J.f); g.frames_released++; }
             g.frames_received++; g.frames_undisplayed++;
             memset(&J.f, 0, sizeof J.f);
+            /* QA02-F4: the park render is the engine's newest orbit view (16 x 16), not the displayed frame: no pick on the
+             * displayed frame until a viewport frame rendered after the resume is displayed */
+            g.pick_guard = 1; g.orbit_seq = 0;
         } else if (J.st == BBF_OK) {
             int shown = take_frame(ui, &J.f, J.target);
             if (J.target == 0) {
                 if (J.is_orbit) g.orbit_seq = J.seq;
-                if (shown) { g.vp_seq = J.seq; g.vp_is_orbit = J.is_orbit; }   /* only a displayed frame can be picked */
-            } else cpy(g.pv_shot, sizeof g.pv_shot, J.shot_index >= 0 && J.shot_index < g.nshot ? g.shot[J.shot_index].id : "");
+                if (shown) { g.vp_seq = J.seq; g.vp_is_orbit = J.is_orbit; if (J.is_orbit) g.pick_guard = 0; }   /* only a displayed frame can be picked */
+            } else if (J.target == 1) cpy(g.pv_shot, sizeof g.pv_shot, J.shot_index >= 0 && J.shot_index < g.nshot ? g.shot[J.shot_index].id : "");
         } else {
             if (J.f.release) { J.f.release(&J.f); g.frames_released++; }
             if (J.st == BBF_E_NOT_FOUND || J.st == BBF_E_VERIFY) { g.open_status = J.st; packs_refresh(); }
@@ -652,11 +736,14 @@ static void complete(void *ui) {
     case J_EDIT:
         g.last_status = J.st;
         if (J.st == BBF_OK) {
+            ds_edit before;
             g.edits_ok++;
+            capture_state(&J.edit, &before);   /* the working copy before this edit (jobs run one at a time) */
             apply_edit(&J.edit);
-            q_vp = 1;
+            undo_record(&before, &J.edit);
+            q_vp = 1; q_th = ~0ull;
             if (g.pv_shot[0]) q_pv = 1;
-        } else g.edits_refused++;
+        } else { g.edits_refused++; undo_refused(&J.edit); }
         break;
     case J_COMMIT:
         g.last_status = J.st;
@@ -744,6 +831,8 @@ static void drop_session_state(void) {
     free(q_open_scene); q_open_scene = NULL;
     free(g_scene_json); g_scene_json = NULL;
     mirror_clear();
+    undo_clear(); q_th = 0; g.pick_guard = 0;
+    g.content_stage[0] = 0; g.save_demoted = 0; g.save_reason[0] = 0;
 }
 
 /* ------------------------------------------------------------------ scheduler */
@@ -831,10 +920,22 @@ static void schedule(void) {
     }
     if (q_pv && g.selected_shot >= 0) {
         q_pv = 0;
-        J.s = g_sess; J.target = 1; J.w = 640; J.h = 360; J.shot_index = g.selected_shot; J.is_orbit = 0; J.seq = ++g_seq;
+        J.s = g_sess; J.target = 1; J.w = g.pv_want_w >= 16 ? g.pv_want_w : 270; J.h = g.pv_want_h >= 16 ? g.pv_want_h : 480;   /* 9:16 portrait */
+        J.shot_index = g.selected_shot; J.is_orbit = 0; J.seq = ++g_seq;
         view_json(J.view, sizeof J.view, g.selected_shot, 1);
         g.busy_what = "ds.busy.preview";
         submit(J_RENDER, "Director Studio: shot preview");
+        return;
+    }
+    if (q_th && g_tex_ui && g_poll_ui == g_tex_ui) {   /* shot strip thumbnails, one per poll, after everything the user is looking at */
+        int i;
+        for (i = 0; i < g.nshot && i < 64; i++) if (q_th & (1ull << i)) break;
+        if (i >= g.nshot || i >= 64) { q_th = 0; return; }
+        q_th &= ~(1ull << i);
+        J.s = g_sess; J.target = 3 + i; J.w = DS_TH_W; J.h = DS_TH_H; J.shot_index = i; J.is_orbit = 0; J.seq = ++g_seq;
+        view_json(J.view, sizeof J.view, i, 0);
+        g.busy_what = "ds.busy.preview";
+        submit(J_RENDER, "Director Studio: shot thumbnail");
         return;
     }
 }
@@ -844,6 +945,7 @@ int bb_ds_poll(void *ui, void *host, void *jobs) {
     ds_init();
     g_host = (bbf_host *)host;
     g_jobs = (bbf_jobs *)jobs;
+    g_poll_ui = ui;
     attach_ui(ui);
     if (ui && (g_need_vp || g_need_pv) && g_sess) { if (g_need_vp) q_vp = 1; if (g_need_pv && g.selected_shot >= 0) q_pv = 1; g_need_vp = g_need_pv = 0; }
     if (J.op != J_NONE && J.j && bbf_job_done(J.j)) complete(ui);
@@ -1021,9 +1123,16 @@ void bb_ds_orbit(float dyaw, float dpitch, float dzoom) {
     if (dzoom != 0) { if (g.dist <= 0) g.dist = 7.5f; g.dist *= dzoom; if (g.dist < 1.5f) g.dist = 1.5f; if (g.dist > 40) g.dist = 40; }
     if (g.view_shot < 0) q_vp = 1;
 }
+static void want_size(void);
 void bb_ds_viewport(int w, int h) {
     ds_init();
     g.canvas_px_w = w; g.canvas_px_h = h;
+    want_size();
+}
+/* the viewport frame: the whole canvas in perspective view, the 9:16 box inside it in a shot view (DM1) */
+static void want_size(void) {
+    int w = g.canvas_px_w, h = g.canvas_px_h;
+    if (g.view_shot >= 0 && !bb_ds_shot_box(w, h, &w, &h)) return;
     if (w > DS_MAX_RENDER_W) { h = (int)((double)h * DS_MAX_RENDER_W / w); w = DS_MAX_RENDER_W; }
     if (h > DS_MAX_RENDER_H) { w = (int)((double)w * DS_MAX_RENDER_H / h); h = DS_MAX_RENDER_H; }
     if (w < 16 || h < 16) return;
@@ -1032,17 +1141,59 @@ void bb_ds_viewport(int w, int h) {
 void bb_ds_view(int shot_index) {
     ds_init();
     if (shot_index >= g.nshot) shot_index = -1;
-    if (g.view_shot != shot_index) { g.view_shot = shot_index; q_vp = 1; }
+    if (g.view_shot != shot_index) { g.view_shot = shot_index; q_vp = 1; want_size(); }
 }
 int bb_ds_pick(float fx, float fy) {
     ds_init();
     if (!g_sess) return BBF_E_STATE;
+    if (g.pick_guard) { g.picks_refused_guard++; return BBF_E_STATE; }   /* QA02-F4: not before the first frame after a resume */
     if (!g.vp_is_orbit || g.vp_seq != g.orbit_seq) return BBF_E_STATE;   /* only the displayed orbit frame can be picked */
     if (fx < 0 || fy < 0 || fx >= g.vp_w || fy >= g.vp_h) return BBF_E_ARG;
     q_pick = 1; q_pick_x = (int)fx; q_pick_y = (int)fy; q_pick_seq = g.vp_seq;
     return BBF_OK;
 }
 int bb_ds_select(int i) { ds_init(); g.selected = i >= 0 && i < g.nobj ? i : -1; return BBF_OK; }
+static int queue_edit(const ds_edit *ed);
+int bb_ds_undo(void) {
+    ds_edit ed; int st;
+    ds_init();
+    if (!g_sess || g.state != BB_DS_READY) return BBF_E_STATE;
+    if (g_ur_busy || q_nedits || q_commit) return BBF_E_BUSY;     /* one step at a time, never across a save */
+    if (!g.undo_n) return BBF_E_NOT_FOUND;
+    g_ur_inflight = g_undo[--g.undo_n];
+    ed = g_ur_inflight.before; ed.origin = 1;
+    if ((st = queue_edit(&ed)) != BBF_OK) { g.undo_n++; return st; }
+    g_ur_busy = 1;
+    return BBF_OK;
+}
+int bb_ds_redo(void) {
+    ds_edit ed; int st;
+    ds_init();
+    if (!g_sess || g.state != BB_DS_READY) return BBF_E_STATE;
+    if (g_ur_busy || q_nedits || q_commit) return BBF_E_BUSY;
+    if (!g.redo_n) return BBF_E_NOT_FOUND;
+    g_ur_inflight = g_redo[--g.redo_n];
+    ed = g_ur_inflight.after; ed.origin = 2;
+    if ((st = queue_edit(&ed)) != BBF_OK) { g.redo_n++; return st; }
+    g_ur_busy = 2;
+    return BBF_OK;
+}
+void bb_ds_preview_size(int w, int h) {
+    ds_init();
+    if (w < 16 || h < 16) return;
+    if (w > 720) { h = h * 720 / w; w = 720; }
+    if (w != g.pv_want_w || h != g.pv_want_h) { g.pv_want_w = w; g.pv_want_h = h; if (g.pv_shot[0]) q_pv = 1; }
+}
+int bb_ds_shot_box(int cw, int ch, int *w, int *h) {   /* 9:16 inside cw x ch, even sizes */
+    int bw, bh;
+    if (cw < 16 || ch < 16) return 0;
+    bh = ch; bw = (int)((double)bh * 9.0 / 16.0 + 0.5);
+    if (bw > cw) { bw = cw; bh = (int)((double)bw * 16.0 / 9.0 + 0.5); }
+    bw &= ~1; bh &= ~1;
+    if (bw < 16 || bh < 16) return 0;
+    if (w) *w = bw; if (h) *h = bh;
+    return 1;
+}
 static int queue_edit(const ds_edit *ed) {
     if (!g_sess) return BBF_E_STATE;
     if (q_nedits >= DS_MAX_EDITS) return BBF_E_BUSY;
@@ -1169,8 +1320,8 @@ int bb_ds_wait_idle(void *ui, int timeout_ms) {
 const uint8_t *bb_ds_viewport_rgba(int *w, int *h) { if (w) *w = g.vp_w; if (h) *h = g.vp_h; return g_vp_rgba; }
 void bb_ds_forget_textures(void) {
     ds_init();
-    g.vp_tex = g.pv_tex = 0; g.vp_w = g.vp_h = g.pv_w = g.pv_h = 0; g.vp_seq = 0; g.vp_is_orbit = 0;
+    g.vp_tex = g.pv_tex = 0; memset(g.th_tex, 0, sizeof g.th_tex); g.vp_w = g.vp_h = g.pv_w = g.pv_h = 0; g.vp_seq = 0; g.vp_is_orbit = 0;
     g_tex_ui = NULL;
     if (g_sess) { g_need_vp = 1; if (g.pv_shot[0]) g_need_pv = 1; }   /* the next context renders its own frames */
 }
-int bb_ds_pending(void) { return J.op != J_NONE || q_vp || q_pv || q_nedits || q_commit || q_open || q_close || q_install || q_pick || q_park; }
+int bb_ds_pending(void) { return J.op != J_NONE || q_vp || q_pv || q_nedits || q_commit || q_open || q_close || q_install || q_pick || q_park || (q_th && g_tex_ui && g_sess && g_poll_ui); }

@@ -112,6 +112,28 @@ typedef struct bb_ds {
     /* pin cleanup after a failed save (observable, retried): pins this Studio added and could not release yet */
     int pin_cleanup_pending, pin_cleanup_status;
     unsigned pin_cleanup_failures, pin_cleanup_retries;
+    /* PH05-DS-I03 (DM1/DM2): shot cameras are framed for vertical video. The scene contract stores no shot aspect, so the
+     * Studio presents every shot at the product's 9:16 (rendered by the engine at that aspect; nothing is cropped). In a
+     * shot view the viewport frame is the 9:16 box that fits the canvas (want_w x want_h) and the canvas letterboxes it. */
+    uint64_t th_tex[BB_DS_MAX_SHOT];  /* shot strip thumbnails (9:16 renders of each shot; 0 = not rendered yet) */
+    int th_w, th_h;
+    unsigned thumbs_rendered;
+    int pv_want_w, pv_want_h;        /* portrait preview render size (device pixels, 9:16) */
+    /* PH05-DS-I03 (DM5): scene-level undo / redo of accepted working-copy edits (objects, shot cameras, session lights).
+     * Undo is an ordinary edit of the open session: it never touches a stored revision and is cleared on open / reopen /
+     * close; Save stays explicit. */
+    int undo_n, redo_n;
+    unsigned undos, redos;
+    /* PH05-DS-I03 (QA02-F4): after the hidden-view park render the engine's pick reference is not the displayed frame;
+     * picking is refused until the first viewport frame after the resume is displayed */
+    int pick_guard;
+    unsigned picks_refused_guard;
+    /* PH05-DS-I03 (QA02-F3): the Content Domain stage of the scene's content item and the outcome of the last save under
+     * the canonical storage policy (approved -> demoted to review in the same write; scheduled / published -> refused,
+     * nothing written) */
+    char content_stage[24];          /* "" unknown / no content item */
+    int save_demoted;                /* the last save demoted approved content to review */
+    char save_reason[48];            /* policy reason of a refused save ("publication_active", ...) or "" */
 } bb_ds;
 
 const bb_ds *bb_ds_get(void);
@@ -139,7 +161,11 @@ int bb_ds_save(void);                             /* manual save (DS-06): verifi
  * acquisition: one pin already added), and 4 = additionally the release of the pins this attempt added fails once */
 int bb_ds_test_fail_next(int what);
 int bb_ds_set_gpu(int on);                        /* renderer choice: 1 GPU (truthful CPU fallback), 0 CPU */
-int bb_ds_retry_pin_cleanup(void);                /* release pins a failed save could not release (also retried on save / close) */
+int bb_ds_retry_pin_cleanup(void);
+int bb_ds_undo(void);                             /* PH05-DS-I03: undo the last accepted edit of the working copy */
+int bb_ds_redo(void);
+void bb_ds_preview_size(int w, int h);            /* portrait preview size in device pixels (9:16) */
+int bb_ds_shot_box(int canvas_w, int canvas_h, int *w, int *h);   /* the 9:16 box that fits a canvas (0 = too small) */                /* release pins a failed save could not release (also retried on save / close) */
 /* once per shell frame (after the page): when the Studio page was not drawn this frame, hidden-view cleanup applies */
 int bb_ds_frame_end(void *host, void *jobs);
 int bb_ds_reopen(void);                           /* discard the session, open the stored head again */

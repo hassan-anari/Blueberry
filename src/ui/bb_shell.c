@@ -599,7 +599,7 @@ static void motion_targets(bb_shell *sh) {
     }
     bb_motion_set(&sh->mo_nav, 1.0f, BB_MOTION_NAV, snap);
     bb_motion_set(&sh->mo_dock, sh->dock_open ? 1.0f : 0.0f, BB_MOTION_PANEL, snap);
-    bb_motion_set(&sh->mo_side, sh->st->sidebar_collapsed ? 1.0f : 0.0f, BB_MOTION_PANEL, snap);
+    bb_motion_set(&sh->mo_side, sh->st->sidebar_collapsed || sh->editor_rail_prev ? 1.0f : 0.0f, BB_MOTION_PANEL, snap);
 }
 
 static void motion_step(bb_shell *sh) {
@@ -665,6 +665,7 @@ static void frame(bb_shell *sh) {
     sync_theme(sh);
     sync_strings(sh);
     cui_set_reduced_motion(ui, sh->st->reduce_motion != 0);
+    sh->editor_rail_prev = sh->editor_rail; sh->editor_rail = 0;   /* the page drawn last frame asked for the rail */
     motion_step(sh);
     sh->clock += cui_delta_time(ui);
     sh->skel_animating = 0;

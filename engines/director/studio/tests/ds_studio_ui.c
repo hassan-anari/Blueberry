@@ -20,6 +20,8 @@
 #include "bb_director.h"
 #include "bb_services.h"
 #include "bb_content.h"
+#include "bb_present.h"
+#include "bb_stg_policy.h"   /* canonical Content Domain policy (stage set / approve) + the storage test hook for server-only stages */
 #include "bbf_check.h"
 #include "bbf/bbf_platform.h"
 #include "bbf/bbf_host.h"
@@ -86,6 +88,28 @@ static void theme(int light, int fa) {
     tk_frames(g_sh, 4);
 }
 static cui_rect node_rect(const char *name) { cui_rect r = { 0, 0, 0, 0 }; tk_find(g_sh, name, &r); return r; }
+/* the lowest (largest y) BUTTON node with this exact name: the shot strip tile under the viewport */
+static int click_lowest_button(const char *name) {
+    const cui_a11y_tree *t = cui_a11y_tree_get(tk_ui(g_sh)); int i, best = -1;
+    for (i = 0; t && i < t->count; i++)
+        if (t->nodes[i].role == CUI_A11Y_BUTTON && t->nodes[i].name && !strcmp(t->nodes[i].name, name) && t->nodes[i].rect.w > 0 && (best < 0 || t->nodes[i].rect.y > t->nodes[best].rect.y)) best = i;
+    if (best < 0) { logf_("INFO button not found: %s\n", name); return 0; }
+    tk_click_at(g_sh, t->nodes[best].rect.x + t->nodes[best].rect.w / 2, t->nodes[best].rect.y + t->nodes[best].rect.h / 2);
+    return 1;
+}
+/* PH05-DS-I03 (DM3/DM4): page text that must not be on a product page: ids, engine / build / frame diagnostics */
+static int diag_on_page(const char *tag, const bb_ds *d) {
+    const cui_a11y_tree *t = cui_a11y_tree_get(tk_ui(g_sh)); int i, k, n = 0;
+    for (i = 0; t && i < t->count; i++) {
+        const char *nm = t->nodes[i].name; int bad = 0;
+        if (!nm || !nm[0] || t->nodes[i].rect.w <= 0) continue;
+        if (strstr(nm, "BGRA8") || strstr(nm, "director_view@1") || strstr(nm, "bb.director") || strstr(nm, "sha256") || !strcmp(nm, bb_t(g_sh, "ds.engineering")) || !strcmp(nm, bb_t(g_sh, "ds.cpu_idle"))) bad = 1;
+        for (k = 0; k < d->nobj && !bad; k++) if (strstr(nm, d->obj[k].asset) || !strcmp(nm, d->obj[k].id)) bad = 1;
+        if (bb_looks_like_id(nm)) bad = 1;
+        if (bad && n++ < 4) logf_("INFO %s diagnostic / id on the page: '%s'\n", tag, nm);
+    }
+    return n;
+}
 /* ---- B1 (PH05-DS-I02): what the viewport REALLY shows. The viewport canvas is located through the accessibility tree
  * (the IMAGE node the Studio names "viewport": the largest image on the page), converted to device pixels, and the
  * region the frame is drawn in (aspect-fit, as the Studio paints it; rounded corners excluded by an inset) is compared
@@ -133,7 +157,11 @@ static vp_px vp_pixels(cui_ctx *ui, const unsigned char *px, int W, int H) {
     r.mad = diff / (3.0 * n); r.sd = sqrt(fmax(0, sum2 / n - (sum / n) * (sum / n))); r.bgfrac = (double)bg / n;
     for (x = 0; x < 4096; x++) r.colours += seen[x];
     {   int capped = r.cw > 1600 || r.ch > 1100;
-        int dims = r.cw > 0 && abs(r.cw - (int)(r.rw + 0.5f)) <= 1 && abs(r.ch - (int)(r.rh + 0.5f)) <= 1 && (capped || (r.fw == r.cw && r.fh == r.ch));
+        /* perspective: the frame is the canvas; shot view (PH05-DS-I03 DM1): the frame is the 9:16 box of the canvas */
+        int shot = d->view_shot >= 0 && !d->vp_is_orbit;
+        int fit = shot ? (r.fw == d->want_w && r.fh == d->want_h && r.fw <= r.cw && r.fh <= r.ch && abs(r.fw * 16 - r.fh * 9) <= 32 && (r.fh == r.ch || r.fw == r.cw || abs(r.fh - r.ch) <= 2 || abs(r.fw - r.cw) <= 2))
+                       : (r.fw == r.cw && r.fh == r.ch);
+        int dims = r.cw > 0 && abs(r.cw - (int)(r.rw + 0.5f)) <= 1 && abs(r.ch - (int)(r.rh + 0.5f)) <= 1 && (capped || fit);
         r.ok = dims && r.sd > 8.0 && r.colours >= 24 && r.bgfrac < 0.5 && r.mad < 16.0; }
     return r;
 }
@@ -164,9 +192,9 @@ static int reveal_in_inspector(const char *name) {
     cui_rect r = { 0, 0, 0, 0 }; int k; cui_ctx *ui = tk_ui(g_sh); cui_vec2 vs = cui_viewport_size(ui);
     for (k = 0; k < 40; k++) {
         if (tk_find(g_sh, name, &r) < 0) return 0;
-        if (r.y >= 0 && r.y + r.h <= vs.y - 4) return 1;
+        if (r.y >= 0 && r.h >= 12 && r.y + r.h <= vs.y - 16) return 1;   /* wholly shown (a clipped node reports a shorter rect) */
         cui_input_mouse_move(ui, vs.x - 180, vs.y * 0.6f); tk_frames(g_sh, 1);
-        cui_input_scroll(ui, 0, r.y + r.h > vs.y ? -2.0f : 2.0f); tk_frames(g_sh, 4);
+        cui_input_scroll(ui, 0, r.y > vs.y * 0.5f ? -2.0f : 2.0f); tk_frames(g_sh, 4);   /* below the middle: bring it up */
     }
     return 0;
 }
@@ -270,6 +298,7 @@ static void win_before(void *user, int index, void *cui) {
     if (w->window == 1) {
         if (index == 9) bb_ds_view(1);
         else if (index == 10) { bb_ds_view(-1); bb_ds_orbit(g_pick.yaw - d->yaw, g_pick.pitch - d->pitch, 0); }
+        else if (index == 13) bb_ds_view(2);
         else if (index == 11) {
             float k = d->vp_w > 0 && g_pick.fw > 0 ? (float)d->vp_w / g_pick.fw : 1.0f;
             w->picks0 = d->picks; bb_ds_select(-1);
@@ -298,7 +327,7 @@ int main(int argc, char **argv) {
     int i;
     setvbuf(stdout, NULL, _IONBF, 0);
     utf8_args(&argc, &argv);
-    if (argc != 4) { fprintf(stderr, "usage: ds_studio_ui ROOT KIT EVIDENCE\n"); return 2; }
+    if (argc != 4 && !(argc == 5 && !strcmp(argv[4], "gpu"))) { fprintf(stderr, "usage: ds_studio_ui ROOT KIT EVIDENCE [gpu]\n"); return 2; }
     EVID = argv[3];
     bbf_platform_init(NULL);
     bbf_mkdirs(EVID);
@@ -383,6 +412,48 @@ int main(int argc, char **argv) {
     STEP("U024.leases_held_by_the_open_session", bbf_pkg_lease_count(pm, "bb.assets.interior") > 0, "leases %d", bbf_pkg_lease_count(pm, "bb.assets.interior"));
     bbf_strlcpy(first_scene, d->scene_id, sizeof first_scene);
     bbf_strlcpy(content, d->content_id, sizeof content);
+    /* ---- PH05-DS-I03 (QA02-F4), "gpu" mode, run on a machine whose OpenGL driver passes the precheck (CI: the Mesa ICD
+     * control): an UNSAVED session with a LIVE GPU renderer is hidden -> parked (renderer closed, session kept); picking
+     * is refused until the first viewport frame after the resume is displayed, then picks the same object again */
+    if (argc == 5) {
+        int k, gx, gy, hit = 0, r, th; float fx = 0, fy = 0; char obj[72] = ""; unsigned p0, pk0, rf0; vp_px v; bbf_mod_info mi;
+        r = bb_ds_set_gpu(1); settle(120);
+        STEP("U160.live_gpu_renderer_frames", r == BBF_OK && d->backend_used == 2 && d->gpu_status == 0 && d->gpu_frames > 0, "set_gpu %d backend %d status %d reason '%s'", r, d->backend_used, d->gpu_status, d->gpu_reason);
+        snapv("DS70_gpu-live_en-dark_1600x1000");
+        for (gy = 3; gy <= 7 && !hit; gy++) for (gx = 2; gx <= 8 && !hit; gx++) {
+            fx = d->vp_w * gx / 10.0f; fy = d->vp_h * gy / 10.0f;
+            bb_ds_select(-1);
+            if (bb_ds_pick(fx, fy) != BBF_OK) continue;
+            settle(30);
+            if (d->selected >= 0) { hit = 1; bbf_strlcpy(obj, d->obj[d->selected].id, sizeof obj); }
+        }
+        {   double p[3], rz[3]; memcpy(p, d->obj[0].pos, sizeof p); memcpy(rz, d->obj[0].rot, sizeof rz); p[2] += 0.0; rz[2] += 5; bb_ds_move(0, p, rz); settle(60); }   /* unsaved: never closed when hidden */
+        p0 = d->hidden_parks;
+        bb_router_navigate_id(&g_st.router, "HOME-01", NULL, 0, &e); tk_frames(g_sh, 6); settle(60); tk_frames(g_sh, 4);
+        memset(&mi, 0, sizeof mi); mi.abi = 1; mi.size = (uint32_t)sizeof mi; bbf_host_refresh(host);
+        th = bbf_host_info_by_id(host, "bb.director", &mi) == BBF_OK ? (int)mi.res.worker_threads : -1;
+        STEP("U161.hidden_unsaved_live_gpu_parked", hit && d->hidden_parks == p0 + 1 && d->state == BB_DS_READY && d->dirty && th == 0 && d->pick_guard == 1,
+             "pick target %s parks %u -> %u state %d dirty %d GPU worker threads %d guard %d", obj, p0, d->hidden_parks, d->state, d->dirty, th, d->pick_guard);
+        pk0 = d->picks; rf0 = d->picks_refused_guard;
+        r = bb_ds_pick(fx, fy);
+        STEP("U162.pick_refused_while_parked", r == BBF_E_STATE && d->picks_refused_guard == rf0 + 1 && d->picks == pk0, "pick %d refused %u", r, d->picks_refused_guard);
+        bb_router_navigate_id(&g_st.router, "DIR-03", NULL, 0, &e); tk_frames(g_sh, 1);
+        {   int guarded = d->pick_guard, pr = guarded ? bb_ds_pick(fx, fy) : BBF_E_STATE;
+            for (k = 0; k < 60 && (d->pick_guard || bb_ds_pending()); k++) settle(10);
+            v = vp_headless();
+            memset(&mi, 0, sizeof mi); mi.abi = 1; mi.size = (uint32_t)sizeof mi; bbf_host_refresh(host);
+            th = bbf_host_info_by_id(host, "bb.director", &mi) == BBF_OK ? (int)mi.res.worker_threads : -1;
+            STEP("U163.resumed_gpu_frame_before_any_pick", pr == BBF_E_STATE && d->pick_guard == 0 && d->backend_used == 2 && th > 0 && v.ok && d->picks == pk0,
+                 "pick before resume frame %d (guard was %d) guard %d backend %d GPU threads %d picks %u " VP_FMT, pr, guarded, d->pick_guard, d->backend_used, th, d->picks, VP_ARGS(v)); }
+        snapv("DS71_gpu-resumed_en-dark_1600x1000");
+        bb_ds_select(-1);
+        r = bb_ds_pick(fx, fy); settle(30);
+        STEP("U164.pick_after_resume_frame_selects_same_object", r == BBF_OK && d->selected >= 0 && !strcmp(d->obj[d->selected].id, obj) && d->stale_picks == 0,
+             "pick %d selected %s (expected %s)", r, d->selected >= 0 ? d->obj[d->selected].id : "-", obj);
+        bb_ds_close(); settle(60);
+        bb_shell_destroy(g_sh); g_sh = NULL;
+        goto finish;
+    }
     snapv("DS06_populated_en-dark_1600x1000");
 
     /* ---- orbit: a real pointer drag on the viewport canvas */
@@ -422,10 +493,10 @@ int main(int argc, char **argv) {
              "%s x %.2f -> %.2f y %.2f edits %u frames %u -> %u", d->obj[sel].id, x0, d->obj[sel].pos[0], d->obj[sel].pos[1], d->edits_ok, f0, d->frames_received);
         snapv("DS09_object-moved_en-dark_1600x1000"); }
     /* ---- shot camera: choose a camera, change the field of view, preview, look through */
-    {   char nm[120]; snprintf(nm, sizeof nm, "%s %s ", bb_t(g_sh, "ds.camera"), "close");   /* the shot LIST item ("Camera close 40° FOV"), not the toolbar segment "Camera close" */
-        tk_click_ex(g_sh, nm, 1);
+    {   /* PH05-DS-I03: the shot STRIP tile named by the localized shot name (DM2/DM4); its preview renders at 9:16 (DM1) */
+        int clicked = click_lowest_button(bb_t(g_sh, "ds.shot_name.close"));
         settle(60);
-        STEP("U033.shot_preview_rendered", d->selected_shot == 1 && d->pv_w == 640 && !strcmp(d->pv_shot, "close"), "shot %d preview %dx%d %s", d->selected_shot, d->pv_w, d->pv_h, d->pv_shot);
+        STEP("U033.shot_preview_rendered", clicked && d->selected_shot == 1 && d->pv_w > 0 && abs(d->pv_w * 16 - d->pv_h * 9) <= 32 && !strcmp(d->pv_shot, "close"), "strip click %d shot %d preview %dx%d %s", clicked, d->selected_shot, d->pv_w, d->pv_h, d->pv_shot);
         reveal_in_inspector(bb_t(g_sh, "ds.fov"));
         type_number(bb_t(g_sh, "ds.fov"), 0, "32");
         tk_frames(g_sh, 2);
@@ -433,6 +504,7 @@ int main(int argc, char **argv) {
         click("ds.apply_camera");
         settle(60);
         STEP("U034.shot_camera_edited", fabs(d->shot[1].fov - 32) < 1e-6 && d->dirty, "fov %.1f", d->shot[1].fov);
+        reveal_in_inspector(bb_t(g_sh, "ds.view_through"));
         click("ds.view_through");
         settle(60);
         STEP("U035.viewport_looks_through_shot_camera", d->view_shot == 1 && !d->vp_is_orbit, "view %d orbit %d", d->view_shot, d->vp_is_orbit);
@@ -442,6 +514,10 @@ int main(int argc, char **argv) {
     STEP("U036a.inspector_scrolls_independently", reveal_in_inspector(bb_t(g_sh, "ds.apply_light")) && tk_find(g_sh, bb_t(g_sh, "ds.save"), NULL) >= 0 && node_rect(bb_t(g_sh, "ds.save")).y > 0, "apply light y %.0f, save y %.0f",
          node_rect(bb_t(g_sh, "ds.apply_light")).y, node_rect(bb_t(g_sh, "ds.save")).y);
     snapv("DS10b_inspector-scrolled_en-dark_1600x1000");
+    /* PH05-DS-I03 (DM5): Apply is enabled once the section has a change - type a colour temperature first */
+    reveal_in_inspector(bb_t(g_sh, "ds.color_temp"));
+    type_number(bb_t(g_sh, "ds.color_temp"), 0, "4200"); tk_frames(g_sh, 2);
+    reveal_in_inspector(bb_t(g_sh, "ds.apply_light"));
     click("ds.apply_light");
     settle(60);
     STEP("U036.light_edit_session_only_labelled", d->lights_edited && tk_find(g_sh, bb_t(g_sh, "ds.light_unsaved"), NULL) >= 0, "lights_edited %d", d->lights_edited);
@@ -651,6 +727,122 @@ int main(int argc, char **argv) {
         bb_ds_close(); settle(60);
     }
 
+
+    /* ---- PH05-DS-I03 (BB-UX01 DIR-03 delta DM1-DM6): the product page. Names, no diagnostics, the asset library kept in
+     * place as unavailable, the shot strip of 9:16 renders, 9:16 shot framing on real pixels, scene undo / redo of the
+     * working copy, the rail + inspector column at 1280 x 720. */
+    {   vp_px v; int k, named = 0; cui_rect r; cui_vec2 vs;
+        bb_shell_resize(g_sh, 1600, 1000, 1.0f); theme(0, 0);
+        bb_ds_open_scene(first_scene); settle(150);
+        for (k = 0; k < 40 && d->thumbs_rendered < (unsigned)d->nshot; k++) settle(10);
+        {   char nm[120]; snprintf(nm, sizeof nm, "%s", bb_t(g_sh, "ds.asset.sofa_two_seat")); named = tk_find(g_sh, nm, NULL) >= 0; }
+        STEP("U130.objects_and_shots_by_name_no_ids_no_diagnostics", named && tk_find(g_sh, bb_t(g_sh, "ds.shot_name.wide"), NULL) >= 0 && diag_on_page("U130", d) == 0,
+             "sofa named %d", named);
+        STEP("U131.asset_library_region_kept_unavailable", tk_find(g_sh, bb_t(g_sh, "ds.asset_library"), NULL) >= 0 && tk_find(g_sh, bb_t(g_sh, "ds.assets_unavailable"), NULL) >= 0, "");
+        {   int all = 1; for (k = 0; k < d->nshot; k++) all = all && d->th_tex[k] != 0;
+            STEP("U132.shot_strip_9x16_renders", all && d->th_w * 16 == d->th_h * 9 && click_lowest_button(bb_t(g_sh, "ds.shot_name.side")), "thumbs %u %dx%d", d->thumbs_rendered, d->th_w, d->th_h); }
+        settle(60);
+        STEP("U133.strip_selects_shot_portrait_preview", d->selected_shot == 2 && abs(d->pv_w * 16 - d->pv_h * 9) <= 32 && d->pv_tex, "shot %d preview %dx%d", d->selected_shot, d->pv_w, d->pv_h);
+        snapv("DS50_shot-strip-portrait_en-dark_1600x1000");
+        bb_ds_view(2); settle(90);
+        v = vp_headless();
+        STEP("U134.shot_view_letterboxed_9x16_real_pixels", d->view_shot == 2 && !d->vp_is_orbit && abs(d->vp_w * 16 - d->vp_h * 9) <= 32 && d->vp_w < d->canvas_px_w && v.ok, VP_FMT, VP_ARGS(v));
+        snapv("DS51_shot-view-9x16_en-dark_1600x1000");
+        theme(1, 1); settle(60); snapv("DS51_shot-view-9x16_fa-light_1600x1000");
+        STEP("U135.fa_names_localized", tk_find(g_sh, bb_t(g_sh, "ds.shot_name.side"), NULL) >= 0 && diag_on_page("U135", d) == 0, "%s", bb_t(g_sh, "ds.shot_name.side"));
+        theme(0, 0); bb_ds_view(-1); settle(60);
+        /* scene undo / redo (working copy) */
+        {   double p0[3], p1[3] = { 0.3, -0.4, 0 }, rz[3]; int sel = 1, u, r2;
+            memcpy(p0, d->obj[sel].pos, sizeof p0); memcpy(rz, d->obj[sel].rot, sizeof rz);
+            bb_ds_move(sel, p1, rz); settle(60);
+            u = bb_ds_undo(); settle(60);
+            STEP("U136.undo_restores_working_copy", u == BBF_OK && fabs(d->obj[sel].pos[0] - p0[0]) < 1e-6 && fabs(d->obj[sel].pos[1] - p0[1]) < 1e-6 && d->undos >= 1 && d->redo_n == 1,
+                 "undo %d pos %.2f,%.2f (was %.2f,%.2f) redo %d", u, d->obj[sel].pos[0], d->obj[sel].pos[1], p0[0], p0[1], d->redo_n);
+            r2 = bb_ds_redo(); settle(60);
+            STEP("U137.redo_reapplies", r2 == BBF_OK && fabs(d->obj[sel].pos[0] - 0.3) < 1e-6 && d->redo_n == 0 && d->undo_n >= 1, "redo %d pos %.2f", r2, d->obj[sel].pos[0]);
+            click("ds.undo"); settle(60);
+            STEP("U138.undo_button_and_nothing_stored", fabs(d->obj[sel].pos[0] - p0[0]) < 1e-6 && stored_rev(ws, &scope, first_scene, NULL, NULL) == d->doc_rev, "pos %.2f stored %lld doc %lld",
+                 d->obj[sel].pos[0], stored_rev(ws, &scope, first_scene, NULL, NULL), d->doc_rev);
+            click("ds.reopen"); settle(120);
+            STEP("U139.undo_history_cleared_on_reopen", d->undo_n == 0 && d->redo_n == 0 && bb_ds_undo() == BBF_E_NOT_FOUND, "undo %d redo %d", d->undo_n, d->redo_n); }
+        /* DM6: 1280 x 720 - the sidebar is a rail while the editor is shown, the inspector is a column in view */
+        bb_shell_resize(g_sh, 1280, 720, 1.0f); settle(60); tk_frames(g_sh, 30);
+        vs = cui_viewport_size(tk_ui(g_sh));
+        r = node_rect(bb_t(g_sh, "ds.shot_camera"));
+        STEP("U140.rail_and_inspector_in_view_at_1280x720", g_sh->editor_rail_prev == 1 && g_st.sidebar_collapsed == 0 && r.w > 0 && r.y >= 0 && r.y + r.h <= vs.y && r.x + r.w <= vs.x + 1 && text_escapes("U140") == 0,
+             "rail %d inspector title at %.0f,%.0f (window %.0fx%.0f)", g_sh->editor_rail_prev, r.x, r.y, vs.x, vs.y);
+        snapv("DS52_rail_en-dark_1280x720");
+        theme(1, 1); settle(30); tk_frames(g_sh, 10); snapv("DS52_rail_fa-light_1280x720");
+        bb_shell_resize(g_sh, 1600, 1000, 1.0f); theme(0, 0); settle(30);
+        bb_ds_close(); settle(60);
+    }
+
+    /* ---- PH05-DS-I03 (QA02-F3): scene saves against the canonical Content Domain policy of the promoted baseline. The
+     * content item is moved with the policy's own stage API (review, approve); scheduled / published are server-only
+     * stages, reached with the storage test fixture hook exactly as tests/storage does (AP-10). */
+    {   char cid[37], sid[37], op[37], appr[37]; bb_rev_ref out; bbf_error ee; long long r0; int st, pins0;
+        bbf_store *wsx = ws;
+        memset(&ee, 0, sizeof ee);
+        bb_ds_new_scene("QA02-F3"); settle(150);
+        bbf_strlcpy(cid, d->content_id, sizeof cid); bbf_strlcpy(sid, d->scene_id, sizeof sid);
+        click("ds.save"); settle(60);
+        STEP("U150.save_on_draft_content", d->save_status == BBF_OK && !d->save_demoted && !strcmp(d->content_stage, "draft"), "save %d stage %s", d->save_status, d->content_stage);
+        {   char *j = bbf_entity_get_json(wsx, &scope, "content_item", cid, &ee); cJSON *o = cJSON_Parse(j);
+            long long rv = (long long)cJSON_GetObjectItem(o, "rev")->valuedouble; char sha[65]; bbf_strlcpy(sha, cJSON_GetObjectItem(o, "sha256")->valuestring, sizeof sha);
+            /* the policy's own client edges: draft -> scripting -> pre_production -> filming -> editing -> review, then approve */
+            static const char *const path[] = { "scripting", "pre_production", "filming", "editing", "review" };
+            size_t q; long long br = rv; char bs[65]; bbf_strlcpy(bs, sha, sizeof bs); st = BBF_OK;
+            for (q = 0; q < sizeof path / sizeof path[0] && st == BBF_OK; q++) {
+                st = bb_content_stage_set(wsx, &scope, cid, br, bs, path[q], &out, op, &ee);
+                br = out.rev; bbf_strlcpy(bs, out.sha256, sizeof bs);
+            }
+            if (st == BBF_OK) st = bb_content_approve(wsx, &scope, cid, out.rev, out.sha256, "studio-test", &out, appr, op, &ee);
+            cJSON_Delete(o); bbf_free(j); }
+        bb_ds_reopen(); settle(120);
+        STEP("U151.approved_stage_shown", st == BBF_OK && !strcmp(d->content_stage, "approved") && tk_find(g_sh, bb_t(g_sh, "ds.stage_approved.title"), NULL) >= 0, "approve %d %s stage %s", st, ee.message, d->content_stage);
+        {   double p[3] = { 0.5, 0.5, 0 }, rz[3] = { 0, 0, 10 }; bb_ds_move(0, p, rz); settle(60); }
+        r0 = stored_rev(wsx, &scope, sid, NULL, NULL);
+        dbg_dump("U152");
+        {   unsigned s0 = d->saves; int c = click("ds.save"); settle(60);
+            logf_("INFO U152 click %d saves %u -> %u save %d conflicts %u commit-state busy %d pending %d err %s\n", c, s0, d->saves, d->save_status, d->conflicts, d->busy, bb_ds_pending(), d->err); }
+        STEP("U152.approved_edit_saved_and_demoted_to_review", d->save_status == BBF_OK && d->save_demoted && !strcmp(d->content_stage, "review") && stored_rev(wsx, &scope, sid, NULL, NULL) == r0 + 1 &&
+                                                                 tk_find(g_sh, bb_t(g_sh, "ds.saved_demoted.title"), NULL) >= 0,
+             "save %d demoted %d stage %s rev %lld -> %lld (saves %u edits %u dirty %d busy %d last %d err %s)", d->save_status, d->save_demoted, d->content_stage, r0, stored_rev(wsx, &scope, sid, NULL, NULL), d->saves, d->edits_ok, d->dirty, d->busy, d->last_status, d->err);
+        snapv("DS60_saved-demoted_en-dark_1600x1000");
+        /* server-only stages (fixture): scheduled, then published */
+        {   static const char *const stages[2] = { "scheduled", "published" };
+            static const char *const reasons[2] = { "publication_active", "published_content_protected" };
+            int q;
+            for (q = 0; q < 2; q++) {
+                char *j = bbf_entity_get_json(wsx, &scope, "content_item", cid, &ee); cJSON *o = cJSON_Parse(j), *dat = cJSON_Duplicate(cJSON_GetObjectItem(o, "data"), 1);
+                long long rv = (long long)cJSON_GetObjectItem(o, "rev")->valuedouble; char sha[65], *txt; bbf_rev_ref rr; char nm[120];
+                bbf_strlcpy(sha, cJSON_GetObjectItem(o, "sha256")->valuestring, sizeof sha);
+                cJSON_ReplaceItemInObject(dat, "stage", cJSON_CreateString(stages[q]));
+                txt = cJSON_PrintUnformatted(dat);
+                BBF_STRUCT_INIT_HEADER(rr, bbf_rev_ref, 1);
+                bb_stg_test_legacy_stage_writes(wsx, 1);
+                st = bbf_entity_update(wsx, &scope, "content_item", cid, rv, sha, txt, &rr, op, &ee);
+                bb_stg_test_legacy_stage_writes(wsx, 0);
+                cJSON_free(txt); cJSON_Delete(dat); cJSON_Delete(o); bbf_free(j);
+                bb_ds_reopen(); settle(120);
+                {   double p[3] = { 0.2 * (q + 1), 0.1, 0 }, rz[3] = { 0, 0, 0 }; bb_ds_move(0, p, rz); settle(60); }
+                r0 = stored_rev(wsx, &scope, sid, NULL, NULL); pins0 = live_pins(wsx, &scope, cid);
+                click("ds.save"); settle(60);
+                STEP(q == 0 ? "U153.scheduled_content_save_refused_atomically" : "U154.published_content_save_refused_atomically",
+                     st == BBF_OK && d->save_status == BBF_E_STATE && !strcmp(d->save_reason, reasons[q]) && stored_rev(wsx, &scope, sid, NULL, NULL) == r0 && live_pins(wsx, &scope, cid) == pins0 &&
+                     !strcmp(d->content_stage, stages[q]) && d->dirty && tk_find(g_sh, bb_t(g_sh, "ds.save_refused.title"), NULL) >= 0,
+                     "fixture %d save %d reason %s stored %lld (was %lld) pins %d (was %d) stage %s", st, d->save_status, d->save_reason, stored_rev(wsx, &scope, sid, NULL, NULL), r0, live_pins(wsx, &scope, cid), pins0, d->content_stage);
+                snprintf(nm, sizeof nm, "DS6%d_save-refused-%s_en-dark_1600x1000", q + 1, stages[q]); snapv(nm);
+                theme(1, 1); settle(20);
+                {   char k2[80]; snprintf(k2, sizeof k2, "ds.save_refused.%s", reasons[q]);
+                    STEP("U155.refusal_explained_in_fa", tk_find(g_sh, bb_t(g_sh, "ds.save_refused.title"), NULL) >= 0 && strcmp(bb_t(g_sh, k2), k2) != 0, "%s", bb_t(g_sh, k2)); }
+                snprintf(nm, sizeof nm, "DS6%d_save-refused-%s_fa-light_1600x1000", q + 1, stages[q]); snapv(nm);
+                theme(0, 0); settle(20);
+            }
+        }
+        bb_ds_close(); settle(60);
+    }
+
     /* ---- B1 (PH05-DS-I02): frames and UI contexts. A frame that arrives with no UI context is released but NOT counted
      * as displayed, nothing can be picked on it and the next context asks for its own frame; a second context (another
      * shell) replaces the textures and gets its own frame of ITS canvas size; resize follows the drawable canvas; picking
@@ -718,7 +910,8 @@ int main(int argc, char **argv) {
             { "DIR-03", 0, 1, 1280, 720, 0, 0, 0, "DS-WIN_studio" },  { "DIR-03", 1, 1, 1280, 720, 0, 0, 0, "DS-WIN_studio" },
             { "DIR-03", 1, 1, 1920, 1080, 1, 0, 0, "DS-WIN_studio" },
             { "DIR-03", 0, 0, 1600, 1000, 0, 0, 0, "DS-WIN_camera-close" }, { "DIR-03", 0, 0, 1600, 1000, 0, 0, 0, "DS-WIN_orbit" },
-            { "DIR-03", 0, 0, 1600, 1000, 0, 0, 0, "DS-WIN_picked" },       { "DIR-03", 1, 1, 1280, 720, 0, 0, 0, "DS-WIN_resized-after-pick" } };
+            { "DIR-03", 0, 0, 1600, 1000, 0, 0, 0, "DS-WIN_picked" },       { "DIR-03", 1, 1, 1280, 720, 0, 0, 0, "DS-WIN_resized-after-pick" },
+            { "DIR-03", 1, 1, 1600, 1000, 0, 0, 0, "DS-WIN_shot-9x16" },    { "DIR-03", 0, 0, 1280, 720, 0, 0, 0, "DS-WIN_shot-9x16" } };
         static bb_selftest_shot shots2[] = {
             { "DIR-03", 0, 0, 1600, 1000, 0, 0, 0, "DS-WIN2_reopened" }, { "DIR-03", 1, 1, 1280, 720, 0, 0, 0, "DS-WIN2_reopened" },
             { "DIR-03", 1, 0, 1280, 720, 0, 0, 0, "DS-WIN2_reopened" },  { "DIR-03", 0, 1, 1600, 1000, 0, 0, 0, "DS-WIN2_reopened" } };
@@ -764,6 +957,7 @@ int main(int argc, char **argv) {
 #else
     bb_shell_destroy(g_sh); g_sh = NULL;
 #endif
+finish:
     {   int st = bbf_host_unload(host, "bb.director", 5000, &e);
         STEP("U090.host_unloads_engine_after_studio", st == BBF_OK && bbf_pkg_lease_count(pm, NULL) == 0, "unload %d leases %d", st, bbf_pkg_lease_count(pm, NULL)); }
     bb_services_bind(NULL);

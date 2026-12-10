@@ -20,7 +20,10 @@ if(BB_ENG_DIRECTOR_STUDIO AND TARGET bbf_app)
   set_target_properties(ds_studio_ui PROPERTIES C_STANDARD 99 C_STANDARD_REQUIRED ON)
   target_include_directories(ds_studio_ui PRIVATE "${CMAKE_SOURCE_DIR}/src/ui" "${CMAKE_SOURCE_DIR}/tests/ui" "${CMAKE_SOURCE_DIR}/tests/contract"
                              "${CMAKE_SOURCE_DIR}/engines/director/studio/candidate/director_view_v1")
-  target_link_libraries(ds_studio_ui PRIVATE bbf_app bb_ui bb_storage bb_packages bbf_core cui::cui bb_dep_cjson)
+  # PH05-DS-I03 (QA02-F3): the storage test-hook variant (BB_STG_TEST_HOOKS) puts content items into the server-only
+  # stages scheduled / published as tests/storage does; its objects take precedence over the bb_storage archive members
+  target_link_libraries(ds_studio_ui PRIVATE bb_storage_testhooks ${BB_STORAGE_SQLITE_TARGET} bbf_app bb_ui bb_storage bb_packages bbf_core cui::cui bb_dep_cjson)
+  target_include_directories(ds_studio_ui PRIVATE "${CMAKE_SOURCE_DIR}/src/storage")
   if(WIN32)
     target_compile_definitions(ds_studio_ui PRIVATE BB_UI_WIN32=1)
     target_link_libraries(ds_studio_ui PRIVATE shell32)

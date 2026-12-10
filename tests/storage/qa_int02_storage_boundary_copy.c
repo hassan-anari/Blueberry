@@ -55,7 +55,8 @@ static void qa_od4(stg_env *v) {
        bound.rev == r1.rev && !strcmp(bound.sha256, r1.sha256));
     /* ... and goes stale with every other exact approval once the head moves */
     BBF_STRUCT_INIT_HEADER(r2, bbf_rev_ref, 1);
-    if (bbf_entity_update(w.s, &w.sc, "content_item", cid, r1.rev, r1.sha256, "{\"title\":\"qa2\",\"stage\":\"review\"}", &r2, op, &e)) printf("upd: %s\n", e.message);
+    /* PH03-W02-I02 test migration: the head move keeps /stage (a direct draft->review write is refused by D-02) */
+    if (bbf_entity_update(w.s, &w.sc, "content_item", cid, r1.rev, r1.sha256, "{\"title\":\"qa2\",\"stage\":\"draft\"}", &r2, op, &e)) printf("upd: %s\n", e.message);
     QA("OD4-09 head moved: exact and legacy approvals both CONFLICT",
        bbf_approval_check_ref(w.s, &w.sc, appr, &bound, &e) == BBF_E_CONFLICT && bbf_approval_check_ref(w.s, &w.sc, legacy, &bound, &e) == BBF_E_CONFLICT);
     QA("OD4-10 grant on an older ref after the move -> CONFLICT", bbf_approval_grant_ref(w.s, &w.sc, cid, &r1, "qa", appr, &e) == BBF_E_CONFLICT);

@@ -303,7 +303,7 @@ int main(void) {
         char cf[37] = "";
         char *cl;
         local_head(g_ctx->workspace, &sc1, "content_item", c1, &rev, sha, &srev, ssha);
-        CHECK(bbf_entity_update(g_ctx->workspace, &sc1, "content_item", c1, rev, sha, "{\"title\":\"local edit\",\"stage\":\"review\"}", &rr, op, &e) == BBF_OK);
+        CHECK(bbf_entity_update(g_ctx->workspace, &sc1, "content_item", c1, rev, sha, "{\"title\":\"local edit\",\"stage\":\"draft\"}", &rr, op, &e) == BBF_OK);
         CHECK(has(H("remote-update %s content_item %s title remote-concurrent", email_a, c1), "\"rev\": 4"));
         CHECK(bb_online_sync_now(g_on, &e) == BBF_OK && idle(60000));
         j = bbf_entity_get_json(g_ctx->workspace, &sc1, "content_item", c1, NULL);

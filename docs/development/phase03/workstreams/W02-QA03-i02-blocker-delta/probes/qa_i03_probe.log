@@ -1,0 +1,35 @@
+claimed {"device_id":"0d1e2f3a-4b5c-4d0e-8f1a-2b3c4d5e6f7a","workspace_id":"18835c88-785c-45fe-98e1-33f172563bf3","brand_id":"f4
+push_result rc=0 st=conflict 
+op: conflict stale_base
+EVIDENCE QP-01a keep_local -> approved: rc=-11 approval_required: a resolution keeps the remote stage or a local revision's stage reachable from it by a client edge
+EVIDENCE QP-01b keep_local with document stage review (both sides draft): rc=-11 not_an_edge: a resolution keeps the remote stage or a local revision's stage reachable from it by a client edge head stage=draft
+OBSERVATION QP-01b refused
+EVIDENCE QP-02a viewer calls public bbf_ws_setting_set(authority/v1, owner, as_of +10y): rc=-15 authority={"basis":"linked_cached","role":"viewer","account_id":"1e2f3a4b-5c6d-4e1f-9a2b-3c4d5e6f7a8b","as_of_ms":1796933210755,"reason":null,"actions":["read"]}
+OBSERVATION QP-02a write after forged record: rc=-15 forbidden:write (role viewer)
+EVIDENCE QP-02b unlinked, no consent, bbf_ws_setting_set(local_owner_reclaimed): rc=-15 authority={"basis":"unknown","role":null,"account_id":null,"as_of_ms":null,"reason":"unlink_unconfirmed","actions":["read"]}
+EVIDENCE QP-03a unlinked, stage=review: grant_ref rc=0, check_ref rc=0; approval_state={"content_id":"10bf4e68-a11e-4669-a264-7dc3c345fe4f","head":{"rev":6,"sha256":"e51c607ed3013248551e14b7a2f5ea7390c347bb416d841499926e3863d53347","stage":"review","deleted":false},"effective":false,"stage_claims_approved_without_approval":false,"approvals":[{"id":"1e4e109c-5a2a-4dd9-8ee0-eb0f4c6ce00e","approver":"owner","granted_at":"2026-12-10T20:06:50.983Z","revoked_at":null,"bound":{"rev":6,"sha256":"e51c607ed3013248551e14b7a2f5ea7390c347bb416d841499926e3863d53347"},"state":"stage_not_approved"}]}
+EVIDENCE QX-01 authority right after link (before /me): {"basis":"unknown","role":null,"account_id":"1e2f3a4b-5c6d-4e1f-9a2b-3c4d5e6f7a8b","as_of_ms":1796933210989,"reason":"awaiting_membership","actions":["read"]}
+EVIDENCE QX-02 grant_ref before /me: rc=-15 permission_unknown: approve needs a confirmed role (awaiting_membership)
+EVIDENCE QP-03b LINKED: bbf_approval_grant_ref rc=-20 linked_approval_unavailable: approval of linked content needs server-authoritative approval; bbf_approval_check_ref rc=-1; approval ops queued 0->0; approval_state={"content_id":"10bf4e68-a11e-4669-a264-7dc3c345fe4f","head":{"rev":6,"sha256":"e51c607ed3013248551e14b7a2f5ea7390c347bb416d841499926e3863d53347","stage":"review","deleted":false},"effective":false,"stage_claims_approved_without_approval":false,"approvals":[{"id":"1e4e109c-5a2a-4dd9-8ee0-eb0f4c6ce00e","approver":"owner","granted_at":"2026-12-10T20:06:50.983Z","revoked_at":null,"bound":{"rev":6,"sha256":"e51c607ed3013248551e14b7a2f5ea7390c347bb416d841499926e3863d53347"},"state":"linked_approval_unavailable"}]}
+EVIDENCE QP-03c LINKED: legacy bbf_approval_grant rc=-20 linked_approval_unavailable: approval of linked content needs server-authoritative approval; bbf_approval_check rc=-1
+EVIDENCE QP-04a viewer bbf_pin_add rc=-24 package registry not bound (bbf_pkgreg_bind_storage): pins refused
+EVIDENCE QP-04b viewer bbf_ws_setting_set(app.default_brand) rc=0
+EVIDENCE QP-04c viewer bbf_content_ref_add rc=0 accepted
+EVIDENCE QP-04d non-content ops queued by those writes: 0
+EVIDENCE QP-04e signed-out bbf_pin_add rc=-24
+EVIDENCE QX-03 linked check_ref(existing): rc=-20 linked_approval_unavailable: approval of linked content needs server-authoritative approval
+EVIDENCE QX-03 linked check(existing): rc=-20 linked_approval_unavailable: approval of linked content needs server-authoritative approval
+EVIDENCE QX-03 linked legacy grant: rc=-20
+EVIDENCE QX-03 linked bb_content_approve: rc=-20 linked_approval_unavailable: approval of linked content needs server-authoritative approval
+EVIDENCE QX-03 linked stage_check ->approved: {"allowed":false,"from":"review","to":"approved","event":"approval_granted","via":null,"head":{"rev":6,"sha256":"e51c607ed3013248551e14b7a2f5ea7390c347bb416d841499926e3863d53347"},"reasons":[{"code":"linked_approval_unavailable"}]}
+EVIDENCE QX-03 linked approval entity create: rc=-20 linked_approval_unavailable: approval of linked content needs server-authoritative approval (W-5)
+EVIDENCE QX-03 approval_state {"content_id":"871545bd-6b96-4f47-b57f-2dd2c65952ac","head":{"rev":6,"sha256":"e51c607ed3013248551e14b7a2f5ea7390c347bb416d841499926e3863d53347","stage":"review","deleted":false},"effective":false,"stage_claims_approved_without_approval":false,"approvals":[{"id":"8ec96499-6785-4ba5-97cf-b71ab34ada6f","approver":"owner","granted_at":"2026-12-10T20:06:51.484Z","revoked_at":null,"bound":{"rev":6,"sha256":"e51c607ed3013248551e14b7a2f5ea7390c347bb416d841499926e3863d53347"},"state":"linked_approval_unavailable"}]}
+EVIDENCE QX-04 linked revoke(existing): rc=0 
+EVIDENCE QX-05 viewer grant_ref: rc=-15 forbidden:approve (role viewer)
+claimed {"device_id":"0d1e2f3a-4b5c-4d0e-8f1a-2b3c4d5e6f7a","workspace_id":"0fcf1570-5613-4b91-979d-92499972580b","brand_id":"e6
+push_result rc=0 st=conflict 
+op: conflict stale_base
+EVIDENCE QX-06 remote scheduled, keep_local: rc=-11 publication_active: scheduled/published content changes only through the publication service (archive is allowed); unchanged=1
+EVIDENCE QX-06 remote scheduled, keep_local doc scheduled: rc=-11 publication_active: scheduled/published content changes only through the publication service (archive is allowed)
+EVIDENCE QX-06 take_remote: rc=0 stage=scheduled
+PASS qa_i03_probe: 38 passed, 0 failed

@@ -1,0 +1,21 @@
+EVIDENCE RV-02 resolution vectors: 4732 rows, 0 mismatches
+EVIDENCE R1-01a QP-01a keep_local -> approved: rc=-11 approval_required: a resolution keeps the remote stage or a local revision's stage reachable from it by a client edge
+EVIDENCE R1-01b QP-01b keep_local document stage review (both sides draft): rc=-11 not_an_edge: a resolution keeps the remote stage or a local revision's stage reachable from it by a client edge
+EVIDENCE R1-01c keep_local document stage scripting (an edge, but no side's stage): rc=-11 not_an_edge: a resolution keeps the remote stage or a local revision's stage reachable from it by a client edge
+EVIDENCE R1-01d merged with a third stage: rc=-14 merge refused: merged /stage is not the policy result
+EVIDENCE R1-02 keep_local (local scripting, remote draft): rc=0 head stage scripting, new op based on remote rev 2
+EVIDENCE R1-03a keep_local default (local draft, remote editing): rc=-11 not_an_edge: a resolution keeps the remote stage or a local revision's stage reachable from it by a client edge
+EVIDENCE R1-03b keep_local document draft (remote editing): rc=-11 not_an_edge: a resolution keeps the remote stage or a local revision's stage reachable from it by a client edge
+EVIDENCE R1-03c keep_local document review (third stage, edge from editing): rc=-11 not_an_edge: a resolution keeps the remote stage or a local revision's stage reachable from it by a client edge
+EVIDENCE R2-02 QP-02a viewer bbf_ws_setting_set(authority/v1, owner +10y): rc=-15 reserved_setting: authority/v1 is managed by storage
+EVIDENCE R2-03 future-dated record: permission_unknown: write needs a confirmed role (future_dated)
+EVIDENCE R2-04 clock rollback: permission_unknown: write needs a confirmed role (clock_rollback)
+EVIDENCE R2-05 restored backup: authority unknown/no_authority (not the backup's owner)
+EVIDENCE R2-06 QP-02b reclaim: only bound + consented
+EVIDENCE R3-02 QP-03b linked bbf_approval_grant_ref: rc=-20 linked_approval_unavailable: approval of linked content needs server-authoritative approval
+EVIDENCE R3-02 QP-03c linked legacy bbf_approval_grant: rc=-20 linked_approval_unavailable: approval of linked content needs server-authoritative approval
+EVIDENCE R3-02 linked approval entity create: rc=-20 linked_approval_unavailable: approval of linked content needs server-authoritative approval (W-5)
+EVIDENCE R3-03 linked bbf_approval_check_ref(existing): rc=-20 linked_approval_unavailable: approval of linked content needs server-authoritative approval bound rev 6
+EVIDENCE R3-03 linked legacy bbf_approval_check(existing): rc=-20 linked_approval_unavailable: approval of linked content needs server-authoritative approval
+EVIDENCE R3-03 approval_state {"content_id":"2c52732d-2b6b-43b2-9d24-41c88c005ab4","head":{"rev":6,"sha256":"e51c607ed3013248551e14b7a2f5ea7390c347bb416d841499926e3863d53347","stage":"review","deleted":false},"effective":false,"stage_claims_approved_without_approval":false,"approvals":[{"id":"de56d1f6-a91e-4591-9310-5e11daffc1f6","approver":"owner","granted_at":"2026-12-10T20:06:53.702Z","revoked_at":null,"bound":{"rev":6,"sha256":"e51c607ed3013248551e14b7a2f5ea7390c347bb416d841499926e3863d53347"},"state":"linked_approval_unavailable"}]}
+PASS test_storage_i02r01: 107 passed, 0 failed

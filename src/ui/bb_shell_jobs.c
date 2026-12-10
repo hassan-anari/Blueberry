@@ -43,6 +43,11 @@ int bb_jobs_snapshot(bb_shell *sh) {
 }
 
 static int visible(bb_shell *sh, const bbf_job_info *j) {
+#ifdef BB_ENG_MEDIA_WORKFLOW
+    /* PH06-MA-I02: finished preview/pre-check jobs (frame, waveform) are momentary reads, not work the user started;
+     * they are listed while they run (cancellable) and leave the list when done */
+    if (j->state == BBF_JOB_DONE && (!strcmp(j->title, "ma.job.frame") || !strcmp(j->title, "ma.job.waveform"))) return 0;
+#endif
     return !(j->state == BBF_JOB_DONE && j->id <= sh->jobs_hidden_upto);
 }
 

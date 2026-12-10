@@ -55,18 +55,23 @@ def measure(img, x, y, w, h, scale):
 def main(d):
     out, fails, n_meas = [], [], 0
     for tsv in sorted(glob.glob(os.path.join(d, "ma_a11y_*.tsv"))):
-        tag = os.path.basename(tsv)[8:-4]
-        pngs = sorted(glob.glob(os.path.join(d, tag + "_*.png")))
+        tag = os.path.basename(tsv)[8:-4]          # <label>_<loc>-<theme>_<w>x<h>, the frame the capture was made from
+        pngs = sorted(glob.glob(os.path.join(d, tag + "*.png")))
         pngs = [p for p in pngs if "_OV-03" not in p] or pngs
         if not pngs:
             continue
         img = Image.open(pngs[0])
-        lines = open(tsv, encoding="utf-8").read().split("\n")
+        lines = open(tsv, encoding="utf-8", errors="replace").read().split("\n")
         m = re.match(r"# scale\t([0-9.]+)", lines[0])
         scale = float(m.group(1)) if m else 1.0
-        for ln in lines[2:]:
-            f = ln.split("\t")
-            if len(f) < 7 or not f[6].strip():
+        mf = re.search(r"modal_from\t(-?[0-9]+)", lines[0])
+        start = int(mf.group(1)) if mf and int(mf.group(1)) >= 0 else 0   # a modal dialog: its own nodes only (page is under the scrim)
+        rows = [ln.split("\t") for ln in lines[2:] if len(ln.split("\t")) >= 7][start:]
+        for f in rows:
+            if f[0] in ("5", "16") and float(f[5]) > 60:
+                continue   # composite cards (tiles, rows): their texts are measured as their own nodes
+
+            if not f[6].strip():
                 continue
             role, state = int(f[0]), int(f[1])
             if role not in TEXT_ROLES:

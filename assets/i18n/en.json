@@ -974,5 +974,8 @@
  "ma.wave.extracting": "Extracting waveform",
  "ma.wave.failed": "The waveform could not be made.",
  "ma.wave.peak": "peak",
- "ma.wave.retry": "Try again"
+ "ma.wave.retry": "Try again",
+ "ma.close": "Close",
+ "ma.wave.position": "Position on the timeline",
+ "ma.identity.copy_short": "Copy"
 }

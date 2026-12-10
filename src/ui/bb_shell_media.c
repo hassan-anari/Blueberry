@@ -25,6 +25,12 @@
 #include <stdio.h>
 #include <string.h>
 #include <time.h>
+#if defined(_WIN32)
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#endif
 
 #define MA_TEX 24
 #define MA_QUEUE 16
@@ -146,7 +152,7 @@ static void refusal_card(bb_shell *sh, int r, const char *detail) {
 
 static void fact(bb_shell *sh, const char *k, const char *v) {
     cui_row(sh->ui, .gap = 8, .width = CUI_FILL) {
-        cui_text(sh->ui, bb_t(sh, k), .size = 12.5f, .color = bb_c(sh, BB_ROLE_TEXT_MUTED), .width = CUI_PX(120));
+        cui_text(sh->ui, bb_t(sh, k), .size = 12.5f, .color = bb_c(sh, BB_ROLE_TEXT_SECONDARY), .width = CUI_PX(120));   /* I02: muted measured < 4.5 on elevated */
         cui_text(sh->ui, v, .size = 12.5f, .color = bb_c(sh, BB_ROLE_TEXT), .width = CUI_FILL);
     }
 }
@@ -436,7 +442,7 @@ static void tile(bb_shell *sh, const bb_ma_rt *rt, int idx, float w) {
     if (!imp) want_poster(rt, a);
     if (pv && pv->frame_state == 2) tx = tex_for(sh, pv, &tw, &th);
     cui_push_id(ui, a->asset_id);
-    hit = cui_card_begin(ui, &(cui_card_opts){ .width = CUI_PX(w), .pad = 0, .gap = 0, .hoverable = !imp, .selected = chk });
+    hit = cui_card_begin(ui, &(cui_card_opts){ .width = CUI_PX(w), .pad = 0.5f, .gap = 0, .hoverable = !imp, .selected = chk });
     cui_box(ui, .dir = CUI_STACK, .width = CUI_FILL, .height = CUI_PX(w * 0.5f), .bg = bb_c(sh, BB_ROLE_ELEVATED), .clip = true, .radius_tl = 10, .radius_tr = 10) {
         if (tx) {   /* the real first-tenth frame, cropped to fill (never stretched) */
             float bw = w, bh = w * 0.5f, s1 = bw / (float)tw, s2 = bh / (float)th, s = s1 > s2 ? s1 : s2;
@@ -458,7 +464,11 @@ static void tile(bb_shell *sh, const bb_ma_rt *rt, int idx, float w) {
                 } else if (a->state == BB_MA_ASSET_UNSUPPORTED || a->state == BB_MA_ASSET_PROBE_FAILED) {
                     bb_icon(sh, "circle-alert", 26, bb_c(sh, BB_ROLE_TEXT_MUTED));
                 } else if (pv && pv->npeaks && pv->wave_state == 2) {   /* the asset's own waveform when it was extracted */
-                    cui_waveform(ui, "tile-wave", pv->peaks, pv->npeaks, NULL, .width = CUI_PX(w - 24), .height = w * 0.5f - 34, .bar = 2, .gap = 1, .color = bb_c(sh, BB_ROLE_SUCCESS));
+                    float mx = 0.0f, norm[BB_MA_PEAKS];
+                    int q;
+                    for (q = 0; q < pv->npeaks; q++) if (pv->peaks[q] > mx) mx = pv->peaks[q];
+                    for (q = 0; q < pv->npeaks; q++) norm[q] = mx > 0 ? pv->peaks[q] / mx : 0.0f;
+                    cui_waveform(ui, "tile-wave", norm, pv->npeaks, NULL, .width = CUI_PX(w - 24), .height = w * 0.5f - 34, .bar = 2, .gap = 1, .color = bb_c(sh, BB_ROLE_SUCCESS));
                 } else bb_icon(sh, a->has_video ? "film" : "audio-lines", 28, bb_c(sh, BB_ROLE_TEXT_MUTED));
             }
         }
@@ -519,7 +529,7 @@ static int type_of(const bb_ma_asset *a) { return a->has_video ? 1 : 2; }
 static void library(bb_shell *sh, const bb_ma_rt *rt, float width) {
     cui_ctx *ui = sh->ui;
     int i, n = 0, cnt[3] = { 0, 0, 0 }, att = 0, shown[BB_MA_MAX_ASSETS], per;
-    char t0[64], t1[64], t2[64], t3[64], t4[64], num[16], nn[24];
+    char t0[160], t1[160], t2[160], t3[160], t4[160], num[16], nn[48];
     const char *tabs[5];
     float tw;
     for (i = 0; i < g.nassets; i++) {
@@ -533,7 +543,7 @@ static void library(bb_shell *sh, const bb_ma_rt *rt, float width) {
     snprintf(t4, sizeof t4, "%s", bb_t(sh, "ma.tab.masters"));
     tabs[0] = t0; tabs[1] = t1; tabs[2] = t2; tabs[3] = t3; tabs[4] = t4;
     cui_row(ui, .gap = 10, .width = CUI_PX(width), .align = CUI_ALIGN_CENTER, .wrap = true) {
-        cui_tabs(ui, "ma-tabs", tabs, 5, &g.tab, .variant = CUI_TABS_UNDERLINE);
+        cui_box(ui, .min_width = 520) { cui_tabs(ui, "ma-tabs", tabs, 5, &g.tab, .variant = CUI_TABS_UNDERLINE); }
         cui_spacer(ui);
         {   /* content / location filters: no data behind them in this build -> disabled with the reason */
             static const char *const any[1] = { NULL };
@@ -546,7 +556,7 @@ static void library(bb_shell *sh, const bb_ma_rt *rt, float width) {
             bb_a11y(sh, 0, CUI_A11Y_BUTTON, c2[0], bb_t(sh, "ma.filter.location_why"), CUI_A11Y_DISABLED);
         }
         {
-            char lab[80];
+            char lab[300];
             snprintf(num, sizeof num, "%d", att); fmt_num(sh, num, nn, sizeof nn);
             snprintf(lab, sizeof lab, "%s \xc2\xb7 %s", bb_t(sh, "ma.filter.attention"), nn);
             if (cui_button(ui, lab, .variant = g.attention ? CUI_BUTTON_PRIMARY : CUI_BUTTON_SECONDARY, .size = CUI_SIZE_SM, .icon = CUI_ICON_TRIANGLE_ALERT, .selected = g.attention))
@@ -559,7 +569,7 @@ static void library(bb_shell *sh, const bb_ma_rt *rt, float width) {
         for (k = 0; k < g.nsel; k++) { int s2 = 0; jobs_for(g.selset[k], &s2); used += s2; }
         cui_box(ui, .dir = CUI_ROW, .width = CUI_PX(width), .pad_x = 12, .pad_y = 6, .gap = 6, .radius = 10, .border = 1, .border_color = bb_c(sh, BB_ROLE_ACCENT),
                 .bg = bb_c(sh, BB_ROLE_SURFACE), .align = CUI_ALIGN_CENTER, .wrap = true) {
-            char lab[64];
+            char lab[400];   /* Persian strings are long in bytes: never cut a code point */
             bool all = true;
             snprintf(num, sizeof num, "%d", g.nsel); fmt_num(sh, num, nn, sizeof nn);
             snprintf(lab, sizeof lab, "%s %s", nn, bb_t(sh, "ma.bulk.selected"));
@@ -571,7 +581,6 @@ static void library(bb_shell *sh, const bb_ma_rt *rt, float width) {
             cui_button(ui, bb_t(sh, "ma.bulk.proxies"), .variant = CUI_BUTTON_GHOST, .size = CUI_SIZE_SM, .icon = CUI_ICON_LAYERS, .disabled = true, .tooltip = bb_t(sh, "ma.bulk.proxies_why"));
             bb_a11y(sh, 0, CUI_A11Y_BUTTON, bb_t(sh, "ma.bulk.proxies"), bb_t(sh, "ma.bulk.proxies_why"), CUI_A11Y_DISABLED);
             if (cui_button(ui, bb_t(sh, "ma.bulk.remove"), .variant = CUI_BUTTON_GHOST, .size = CUI_SIZE_SM, .icon = CUI_ICON_TRASH_2)) g.remove_open = true;
-            cui_spacer(ui);
             snprintf(num, sizeof num, "%d", used); fmt_num(sh, num, nn, sizeof nn);
             snprintf(lab, sizeof lab, "%s %s", nn, bb_t(sh, "ma.bulk.used_in"));
             cui_text(ui, lab, .size = 11.5f, .color = bb_c(sh, BB_ROLE_TEXT_MUTED));
@@ -622,7 +631,10 @@ static void storage_panel(bb_shell *sh, const bb_ma_rt *rt) {
     bb_panel_begin_id(sh, "ma-storage", bb_t(sh, "ma.storage.title"), "hard-drive");
     cui_row(ui, .gap = 8, .width = CUI_FILL) {
         cui_text(ui, bb_t(sh, "ma.storage.free"), .size = 12.5f, .color = bb_c(sh, BB_ROLE_TEXT_SECONDARY), .width = CUI_FILL);
-        if (db && bbf_disk_free_bytes(db, &freeb) == BBF_OK) fmt_bytes(sh, (double)freeb, v, sizeof v); else bbf_strlcpy(v, bb_t(sh, "ma.unknown"), sizeof v);
+        char dir[1100];
+        bbf_strlcpy(dir, db ? db : "", sizeof dir);
+        { char *a1 = strrchr(dir, '/'), *a2 = strrchr(dir, '\\'), *cut = a1 > a2 ? a1 : a2; if (cut) *cut = 0; }
+        if (db && bbf_disk_free_bytes(dir, &freeb) == BBF_OK) fmt_bytes(sh, (double)freeb, v, sizeof v); else bbf_strlcpy(v, bb_t(sh, "ma.unknown"), sizeof v);
         cui_text(ui, v, .size = 12.5f, .font = sh->f_medium, .color = bb_c(sh, BB_ROLE_TEXT));
     }
     cui_separator(ui);
@@ -723,9 +735,11 @@ static void import_dialog(bb_shell *sh, const bb_ma_rt *rt) {
     if (!g.import_open) { g.nq = 0; return; }
     for (i = 0; i < cui_dropped_file_count(ui); i++) queue_add(rt, cui_dropped_file(ui, i));
     cui_dialog(ui, bb_t(sh, "ma.import.title"), &g.import_open, .width = 720) {
+        bb_a11y(sh, 0, CUI_A11Y_BUTTON, bb_t(sh, "ma.close"), "", 0u);   /* the dialog's own close button (UIA name) */
         cui_row(ui, .gap = 8, .width = CUI_FILL, .align = CUI_ALIGN_END) {
             cui_input(ui, "ma-import-path", g.import_path, sizeof g.import_path, .label = bb_t(sh, "ma.import.path"),
                       .placeholder = "C:\\Media\\interview.mp4", .autofocus = true, .width = CUI_FILL);
+            bb_a11y(sh, 0, CUI_A11Y_EDIT, bb_t(sh, "ma.import.path"), g.import_path, 0u);
             if (cui_button(ui, bb_t(sh, "ma.import.add"), .variant = CUI_BUTTON_SECONDARY, .disabled = !g.import_path[0])) { queue_add(rt, g.import_path); g.import_path[0] = 0; }
 #if defined(BB_UI_WIN32)
             if (cui_button(ui, bb_t(sh, "ma.import.browse"), .variant = CUI_BUTTON_SECONDARY, .icon = CUI_ICON_FOLDER_OPEN)) {
@@ -821,8 +835,10 @@ static void relink_dialog(bb_shell *sh, const bb_ma_rt *rt) {
     isolate(a->name, nm, sizeof nm);
     snprintf(t, sizeof t, "%s %s", bb_t(sh, "ma.relink.title"), nm);
     cui_dialog(ui, t, &g.relink_open, .width = 600, .description = bb_t(sh, "ma.relink.desc")) {
+        bb_a11y(sh, 0, CUI_A11Y_BUTTON, bb_t(sh, "ma.close"), "", 0u);   /* the dialog's own close button (UIA name) */
         cui_row(ui, .gap = 8, .width = CUI_FILL, .align = CUI_ALIGN_END) {
             cui_input(ui, "ma-relink-path", g.relink_path, sizeof g.relink_path, .label = bb_t(sh, "ma.relink.new_path"), .autofocus = true, .width = CUI_FILL);
+            bb_a11y(sh, 0, CUI_A11Y_EDIT, bb_t(sh, "ma.relink.new_path"), g.relink_path, 0u);
 #if defined(BB_UI_WIN32)
             if (cui_button(ui, bb_t(sh, "ma.import.browse"), .variant = CUI_BUTTON_SECONDARY, .icon = CUI_ICON_FOLDER_OPEN)) {
                 cui_file_dialog_opts fo;
@@ -854,6 +870,7 @@ static void remove_dialog(bb_shell *sh, const bb_ma_rt *rt) {
     if (!g.remove_open) return;
     for (k = 0; k < g.nsel; k++) { int s2 = 0; jobs_for(g.selset[k], &s2); used += s2; }
     cui_dialog(ui, bb_t(sh, "ma.remove.title"), &g.remove_open, .width = 520) {
+        bb_a11y(sh, 0, CUI_A11Y_BUTTON, bb_t(sh, "ma.close"), "", 0u);   /* the dialog's own close button (UIA name) */
         snprintf(a, sizeof a, "%d", g.nsel); fmt_num(sh, a, n, sizeof n);
         snprintf(b, sizeof b, "%s %s", n, bb_t(sh, "ma.remove.count"));
         cui_text(ui, b, .size = 13, .font = sh->f_medium, .color = bb_c(sh, BB_ROLE_TEXT));
@@ -894,6 +911,7 @@ static void tx_dialog(bb_shell *sh, const bb_ma_rt *rt) {
     snprintf(title, sizeof title, "%s \xe2\x80\x9c%s\xe2\x80\x9d", bb_t(sh, "ma.tx.title"), nm);
     for (i = 0; i < g.nmodels && rec < 0; i++) if (g.model[i].state == BB_MA_DEP_OK && bb_ma_model_supports(g.model[i].decl, LANGS[g.lang])) rec = i;
     cui_dialog(ui, title, &g.tx_open, .width = 760) {
+        bb_a11y(sh, 0, CUI_A11Y_BUTTON, bb_t(sh, "ma.close"), "", 0u);   /* the dialog's own close button (UIA name) */
         langs[0] = bb_t(sh, "ma.lang.fa"); langs[1] = bb_t(sh, "ma.lang.en");
         cui_row(ui, .gap = 14, .width = CUI_FILL, .align = CUI_ALIGN_START) {
             cui_column(ui, .gap = 4, .width = CUI_FILL) {
@@ -956,8 +974,10 @@ static void tx_dialog(bb_shell *sh, const bb_ma_rt *rt) {
             const bb_ma_model *m = g.model_sel >= 0 && g.model_sel < g.nmodels ? &g.model[g.model_sel] : NULL;
             double rtf = m ? measured_rtf(m->pin.package_id) : -1;
             if (rtf > 0 && a->duration_us > 0) {
-                char e2[48];
-                fmt_dur(sh, (int64_t)(rtf * (double)a->duration_us), e2, sizeof e2);
+                char e2[48], x2[32];
+                int64_t eta = (int64_t)(rtf * (double)a->duration_us);
+                if (eta < 60000000) { snprintf(x2, sizeof x2, "%d s", (int)(eta / 1000000) + 1); fmt_num(sh, x2, e2, sizeof e2); }
+                else fmt_dur(sh, eta, e2, sizeof e2);
                 snprintf(b, sizeof b, "%s \xc2\xb7 ~%s \xc2\xb7 %s", bb_t(sh, "ma.tx.runs_local"), e2, bb_t(sh, "ma.tx.nothing_leaves"));
             } else snprintf(b, sizeof b, "%s \xc2\xb7 %s \xc2\xb7 %s", bb_t(sh, "ma.tx.runs_local"), bb_t(sh, "ma.tx.time_unknown"), bb_t(sh, "ma.tx.nothing_leaves"));
             cui_text(ui, b, .size = 12, .color = bb_c(sh, BB_ROLE_TEXT_SECONDARY));
@@ -1017,14 +1037,18 @@ static void identity_section(bb_shell *sh, const bb_ma_asset *a) {
     char b[1100], d[64];
     section_title(sh, "ma.identity.title");
     cui_row(ui, .gap = 8, .width = CUI_FILL, .align = CUI_ALIGN_CENTER) {
-        cui_text(ui, bb_t(sh, "ma.identity.fingerprint"), .size = 12.5f, .color = bb_c(sh, BB_ROLE_TEXT_MUTED), .width = CUI_PX(120));
+        cui_text(ui, bb_t(sh, "ma.identity.fingerprint"), .size = 12.5f, .color = bb_c(sh, BB_ROLE_TEXT_SECONDARY), .width = CUI_PX(120));
         snprintf(d, sizeof d, "sha256 %.6s\xe2\x80\xa6%s", a->sha256, strlen(a->sha256) == 64 ? a->sha256 + 60 : "");
         cui_text(ui, d, .size = 12.5f, .color = bb_c(sh, BB_ROLE_TEXT), .width = CUI_FILL, .direction = CUI_DIRECTION_LTR);
-        if (cui_button(ui, "", .variant = CUI_BUTTON_GHOST, .size = CUI_SIZE_SM, .icon = CUI_ICON_COPY, .tooltip = bb_t(sh, "ma.identity.copy"))) { cui_set_clipboard_text(ui, a->sha256); g.copied_at = bbf_now(); }
+        if (cui_button(ui, bb_t(sh, "ma.identity.copy_short"), .variant = CUI_BUTTON_SECONDARY, .size = CUI_SIZE_SM, .icon = CUI_ICON_COPY, .tooltip = bb_t(sh, "ma.identity.copy"))) { cui_set_clipboard_text(ui, a->sha256); g.copied_at = bbf_now(); }
         bb_a11y(sh, 0, CUI_A11Y_BUTTON, bb_t(sh, "ma.identity.copy"), a->sha256, 0u);
     }
     if (bbf_now() - g.copied_at < 2.0) cui_text(ui, bb_t(sh, "ma.identity.copied"), .size = 11.5f, .color = bb_c(sh, BB_ROLE_SUCCESS));
-    isolate(a->path, b, sizeof b); fact(sh, "ma.identity.path", b);
+    isolate(a->path, b, sizeof b);
+    cui_row(ui, .gap = 8, .width = CUI_FILL) {   /* a path has no spaces to wrap at: one line, ellipsis, full value for UIA */
+        cui_text(ui, bb_t(sh, "ma.identity.path"), .size = 12.5f, .color = bb_c(sh, BB_ROLE_TEXT_SECONDARY), .width = CUI_PX(120));
+        cui_text(ui, b, .size = 12.5f, .color = bb_c(sh, BB_ROLE_TEXT), .width = CUI_FILL, .nowrap = true, .direction = CUI_DIRECTION_AUTO);
+    }
     if (a->imported_ms > 0) {
         time_t t = (time_t)(a->imported_ms / 1000);
         struct tm tmv;
@@ -1160,9 +1184,14 @@ static void detail_page(bb_shell *sh, const bb_ma_rt *rt, float room) {
                     cui_canvas(ui, "ma-ruler", CUI_FILL, CUI_PX(18), paint_ruler, &rp, sizeof rp);
                 }
                 if (pv && pv->wave_state == 2 && pv->npeaks) {
-                    float prog = dur > 0 ? (float)((double)(g.playhead - start) / (double)dur) : 0.0f;
-                    if (cui_waveform(ui, "ma-wave", pv->peaks, pv->npeaks, &prog, .width = CUI_FILL, .height = 84, .bar = 2, .gap = 1, .color = bb_c(sh, BB_ROLE_SUCCESS)))
+                    float prog = dur > 0 ? (float)((double)(g.playhead - start) / (double)dur) : 0.0f, mx = 0.0f, norm[BB_MA_PEAKS];
+                    int q;
+                    for (q = 0; q < pv->npeaks; q++) if (pv->peaks[q] > mx) mx = pv->peaks[q];
+                    for (q = 0; q < pv->npeaks; q++) norm[q] = mx > 0 ? pv->peaks[q] / mx : 0.0f;   /* drawn relative to the file's own peak */
+                    if (cui_waveform(ui, "ma-wave", norm, pv->npeaks, &prog, .width = CUI_FILL, .height = 84, .bar = 2, .gap = 1, .color = bb_c(sh, BB_ROLE_SUCCESS)))
                         g.playhead = start + (int64_t)((double)prog * (double)dur);
+                    fmt_tc(sh, g.playhead, t1, sizeof t1);
+                    bb_a11y(sh, 0, CUI_A11Y_SLIDER, bb_t(sh, "ma.wave.position"), t1, 0u);
                     snprintf(t1, sizeof t1, "%.1f dBFS", pv->peak_dbfs);
                     fmt_num(sh, t1, t2, sizeof t2);
                     snprintf(b, sizeof b, "%s \xc2\xb7 %s %s", bb_t(sh, "ma.wave.caption"), bb_t(sh, "ma.wave.peak"), t2);
@@ -1360,15 +1389,23 @@ static void a11y_dump(bb_shell *sh) {   /* the tree of the last finished frame, 
     FILE *f;
     int i;
     if (!t || !dir || !dir[0] || !g_shot_tag[0]) return;
-    snprintf(p, sizeof p, "%s/ma_a11y_%s.tsv", dir, g_shot_tag);
+    snprintf(p, sizeof p, "%s/ma_a11y_%s_%dx%d.tsv", dir, g_shot_tag, (int)sh->width, (int)sh->height);
     if (!(f = fopen(p, "wb"))) return;
-    fprintf(f, "# scale\t%.3f\trtl\t%d\n# role\tstate\tx\ty\tw\th\tname\n", t->scale, t->rtl);
+    {   /* with a dialog open, only its content is what the user reads: its nodes start at its named close button */
+        int from = -1;
+        if (g.tx_open || g.import_open || g.relink_open || g.remove_open)
+            for (i = 0; i < t->count; i++) if (t->nodes[i].name && !strcmp(t->nodes[i].name, bb_t(sh, "ma.close"))) from = i;
+        fprintf(f, "# scale\t%.3f\trtl\t%d\tmodal_from\t%d\n# role\tstate\tx\ty\tw\th\tname\n", t->scale, t->rtl, from);
+    }
     for (i = 0; i < t->count; i++) {
         const cui_a11y_node *n = &t->nodes[i];
         fprintf(f, "%d\t%u\t%.1f\t%.1f\t%.1f\t%.1f\t%s\n", (int)n->role, n->state, n->rect.x, n->rect.y, n->rect.w, n->rect.h, n->name ? n->name : "");
     }
     fclose(f);
 }
+#if defined(_WIN32)
+static BOOL CALLBACK kbd_find_window(HWND h, LPARAM out) { if (IsWindowVisible(h)) { *(HWND *)out = h; return FALSE; } return TRUE; }
+#endif
 static void kbd_step(bb_shell *sh) {   /* one Tab per frame; the focus the previous Tab reached is recorded */
     const cui_a11y_tree *t = cui_a11y_tree_get(sh->ui);
     int i;
@@ -1388,8 +1425,13 @@ static void kbd_step(bb_shell *sh) {   /* one Tab per frame; the focus the previ
         }
         g_kbd_last = t->focus;
     }
-    cui_input_key(sh->ui, CUI_KEY_TAB, true, 0);
-    cui_input_key(sh->ui, CUI_KEY_TAB, false, 0);
+#if defined(_WIN32)
+    {   /* a real Tab through the window's message queue, exactly as the keyboard delivers it */
+        HWND w = NULL;
+        EnumThreadWindows(GetCurrentThreadId(), kbd_find_window, (LPARAM)&w);
+        if (w) { PostMessageW(w, WM_KEYDOWN, VK_TAB, 0x000F0001); PostMessageW(w, WM_KEYUP, VK_TAB, (LPARAM)0xC00F0001u); }
+    }
+#endif
     cui_request_redraw(sh->ui);
 }
 void bb_media_selftest_frame(bb_shell *sh) {   /* called by the media page every frame of a self-test shot */
@@ -1444,7 +1486,7 @@ void bb_media_selftest_prepare(bb_shell *sh, const char *label) {
     bbf_strlcpy(g.sel, a ? a->asset_id : g.nassets ? g.asset[0].asset_id : "", sizeof g.sel);
     if (!strcmp(label, "MA-LIB")) {   /* posters of every video asset, made by the real frame job */
         for (i = 0; i < g.nassets; i++) if (g.asset[i].has_video && g.asset[i].state != BB_MA_ASSET_PROBING) { want_poster(&rt, &g.asset[i]); settle_previews(&rt, 20); g.poster_busy = 0; }
-        if (g.nassets > 1) { sel_toggle(g.asset[0].asset_id); }   /* the bulk bar with one real selection */
+        for (i = 0; i < g.nassets; i++) if (!bb_ma_asset_is_import(g.asset[i].state)) { sel_toggle(g.asset[i].asset_id); break; }   /* the bulk bar with one real selection */
     }
     if (!strcmp(label, "MA-DET") || !strcmp(label, "MA-DETA") || !strcmp(label, "MA-PROV")) {
         const bb_ma_asset *d = !strcmp(label, "MA-DET") ? asset_named("interview_cam") : asset_named("sp_off");
@@ -1491,12 +1533,13 @@ void bb_media_selftest_prepare(bb_shell *sh, const char *label) {
     if (!strcmp(label, "MA-BUSY")) {   /* MA-07 BUSY for real: every media job slot is in use, the next request is refused */
         char jid[37];
         int rc = BBF_OK, n = 0;
-        for (i = 0; i < g.nassets && rc == BBF_OK; i++) if (g.asset[i].state == BB_MA_ASSET_READY) {
+        rc = BBF_OK;
+        while (rc != BBF_E_BUSY && n < 16) {   /* one more request per round on the short file until the runner refuses */
             memset(&e, 0, sizeof e);
-            rc = bb_ma_transcribe(&rt, g.asset[i].asset_id, "fa", &md[0].pin, NULL, jid, &e);
+            rc = bb_ma_transcribe(&rt, g.sel, "fa", &md[0].pin, NULL, jid, &e);
             if (rc == BBF_OK) n++;
+            else if (rc != BBF_E_BUSY) break;
         }
-        while (rc == BBF_OK && n < 16) { memset(&e, 0, sizeof e); rc = bb_ma_transcribe(&rt, g.sel, "fa", &md[0].pin, NULL, jid, &e); if (rc == BBF_OK) n++; }
         g.tx_open = true; g.lang = 0; g.model_sel = 0;
         g.last_rc = rc;
         bbf_strlcpy(g.last_what, "transcribe", sizeof g.last_what);

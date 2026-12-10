@@ -974,5 +974,8 @@
  "ma.wave.extracting": "استخراج شکل موج",
  "ma.wave.failed": "شکل موج ساخته نشد.",
  "ma.wave.peak": "اوج",
- "ma.wave.retry": "دوباره"
+ "ma.wave.retry": "دوباره",
+ "ma.close": "بستن",
+ "ma.wave.position": "موقعیت روی خط زمان",
+ "ma.identity.copy_short": "کپی"
 }

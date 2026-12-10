@@ -9,7 +9,7 @@
 | **Candidate executable SHA** | **`30f6f481a80e93b6822371ea1805dfcb63d97f1b`** (later commits are docs-only, `[skip ci]`) |
 | **Windows CI** | `phase05-director-studio` run **48620805694** — all 3 jobs success: <https://github.com/hassan-anari/Blueberry/actions/runs/48620805694> |
 | Other CI on the candidate | contracts-v1, server-ci, qa-phase03-backend-validation, phase03-e2e, phase03-win-e2e: success (phase03-build was still running when this was written) |
-| **Status** | **READY-FOR-DIRECTOR-STUDIO-I01-ACCEPTANCE** (engineering scope; owner decisions DS-01/DS-08 and gate DS-07 open, see §6) |
+| **Status** | I01: READY-FOR-DIRECTOR-STUDIO-I01-ACCEPTANCE (superseded by PH05-DS-I02 below). **Current: READY-FOR-DIRECTOR-COMBINED-TARGETED-ACCEPTANCE** (checkpoint B, bb.director 0.8.1) |
 
 ## 1. Package identities
 | Package | Identity | Notes |
@@ -148,3 +148,98 @@ the status row said `687 × 660 BGRA8 · 39/39` and the 1280×720 captures still
   diff 0.00 against the expected frame; camera/orbit/pick PASS (sofa picked).
 - Known evidence nit: the second window rewrites `studio/window/manifest.tsv` (window 1 rows lost; PNGs and log intact) —
   fixed in checkpoint B (separate directory).
+
+---
+
+# PH05-DS-I02 — Checkpoint B (Studio + GPU consolidation) — READY-FOR-DIRECTOR-COMBINED-TARGETED-ACCEPTANCE
+
+| Field | Value |
+|---|---|
+| Checkpoint A (B1) | executable `b951066ca35d178bbe2fc3e15896c31c2eb11bf4`, Windows run 48638497034 (records `92ff12f9`) |
+| **Checkpoint B executable SHA** | **`1a29f4ccc57588051dc6d9e014dcb0142adca3d4`** (designation of the 0.8.1 producer; later commits are docs-only `[skip ci]`) |
+| Producing run of bb.director 0.8.1 | **48646656304** @ `1aedea2cfe1d64d7645d33738071a9f616408be0` — all jobs success |
+| Verification run on the final SHA | **48649791949 — all 3 jobs success, <https://github.com/hassan-anari/Blueberry/actions/runs/48649791949>** (reuse path: downloads + verifies the 0.8.1 bytes, all suites again) |
+| Merged inputs | GPU PR #85 head `64afe0854dc99f1f29da23d853c0a2c90077bb1a` (accepted by QA PR #94, `421f9a2a`); Studio base = checkpoint A |
+| Promoted baseline | `ac7f57bf` = current `phase03/integration`; the combined branch merges into it **without conflicts** (`git merge-tree`); not merged (no shared-baseline merge) |
+
+## 1. Identities
+| Package | Identity | Status |
+|---|---|---|
+| **bb.director 0.8.1** (combined candidate) | archive `0554be4d5e70803d5c246f1a5ecf12be47fd984870c9161649a89c7772ce2d28`, manifest `e96dc1e2c55f0b652fc0cfdde276fe76627ce446958611aa84b1d5fc638367ba`, sig `7b4a9df5718ae1ccea7480a5fed9a96adf7b8ed319663df72493338343e79a73` | produced **once** by run 48646656304 (source `1aedea2c`, `provenance.task` PH05-DS-I02, capabilities `director@1, director_view@1`, `uses_gpu` true, runtime bound `=0.7.0`, runtime package-manifest digest `f6de234c…82db` compiled in, no PE timestamp, TEST signature); designated in the workflow (`CANON_*`) |
+| bb.director 0.8.0 | archive `a5eb42414d60315d…`, manifest `e9ab3322…`, sig `d932c8ff…` (run 48643086342, source `e9b43ed1`) | **SUPERSEDED, not for use**: session-resident GPU runtime grew +50 OS handles over 50 Studio session cycles on the Mesa ICD (G021). Never reused |
+| bb.director 0.8.1-test.1 | rebuilt per run (`DIR_TEST_HOOKS`, no digest pin) | **TEST identity, NOT FOR USE**: only for the test-double runtime cases (fake, hang) |
+| bb.director.gpu.r3d **0.7.0** | archive **`12d4c0a49ff901261af81dd147184a7d7acba899aedb1c57682bf24b51a6e10b`**, manifest `f6de234c45c902b5e53f589a6cb65fdbafe2d39c38b3c6069f10503671af82db`, sig `7902e4b8…44f8` | **exact accepted bytes reused** (downloaded from F4 run 48598081727 artifact `director-gpu-packages`, verified by SHA-256 in every run; never rebuilt) |
+| bb.director 0.6.0 / 0.7.0 (all three byte sets) / 0.7.1 | unchanged | never rebuilt, re-signed or re-emitted |
+| bb.materials.core / bb.assets.interior 1.0.1 | canonical bytes | reused, verified byte-for-byte |
+
+## 2. Artifacts of the verification run 48649791949 on the final SHA (packages = the 0.8.1 bytes of producer run 48646656304, verified; the container digests differ from the producer run's artifacts 16456518930 `e33b8f22…` / 16456417253 `a8c620bc…`, the files inside are identical)
+| Artifact | Kind | Id | Digest |
+|---|---|---|---|
+| `director-combined-packages-0.8.1` (0.8.1 + packs + packages.json + SHA256SUMS) | deliverable (package set) | 16457997022 | `sha256:1bc3787455ee6ee23c15d5ee1a78a448cdf3bf445b5b7636395c6b4292b462cb` |
+| `director-combined-engineering-win64` (runnable `blueberry.exe`, fault injection compiled out, + `engineering/director` kit with the optional runtime 0.7.0) | deliverable (runnable) | 16458442335 | `sha256:cbd020dd7ff17989908ee76a6c6a3c35c0d73027161af81c4277b9b1b890be3b` |
+| `director-combined-kit` (0.8.1 + packs + runtime 0.7.0, one packages.json) | deliverable (install kit) | 16458166833 | `sha256:07a02c8ba447a110ba5be0e3b8b5674c5d7a9b63638412f7ed8b2bcb6050e920` |
+| `director-combined-evidence-win64` (lifecycle, CPU golden, Studio suite + 55 PNG incl. real Win32 windows, GPU route logs + GPU PNG, Mesa ICD record, gate) | evidence | 16458134456 | `sha256:ddbcaa9786484e8e95cb7dba70f001794e9d9834cdba36f8e6158225bea67950` |
+| `director-studio-evidence-engine` (toolchain, dir_tests 0.6.0-config 208/0, manifest check, identities) | evidence | 16457997076 | `sha256:3e354a70d610ee37f29f34fb80baf914ee970a2e31380058a01375f70aa95efa` |
+| `director-studio-evidence-baseline` (A000) | evidence | 16457422187 | `sha256:febf83acf0a66d62f4a3d3c24b75842fea55180ebdb8f00789c89f683a32b639` |
+| `director-combined-testkit` (test identity, runtime + refusal identity, test-double runtime) | test input (not a deliverable) | 16458340630 | `sha256:b30ad514…8f84` |
+
+## 3. GPU / Studio acceptance matrix (Windows; producer run 48646656304 and verification run 48649791949, identical outcomes; author evidence, not independent acceptance)
+| Requirement | Evidence | Result |
+|---|---|---|
+| CPU golden render preserved | `host_wide.png` = `fdb66729…6941` ASCII + Unicode on 0.8.1; all lifecycle frames byte-identical ASCII vs Unicode | PASS |
+| Accepted engine regression | `dir_tests` 0.6.0 configuration of the combined sources 208 / 0 | PASS |
+| Studio lifecycle (DS-03/04/05, S022 and S022H separate) | `ds_lifecycle` 39/0 ASCII + 39/0 Persian/mixed-Unicode on the 0.8.1 DLL | PASS |
+| Studio suite + real Win32 pixels (B1 regressions kept) | `ds_studio_ui` **145 / 0**: U100 every populated headless capture, U083 17 real-window captures (EN/FA × Light/Dark × 1280×720 and 1600×1000, 1920×1080, camera, orbit, pick, resize, second window + reopen) | PASS |
+| One director_view switch, unadmitted | engine `DIR_ADVERTISE_VIEW` only (PR #85 `DIR_ENGINEERING_VIEW` removed); product `BB_ENG_DIRECTOR_STUDIO`; baseline option OFF refuses `director_view@1` (A000) | PASS |
+| No legacy unrestricted GPU loading | `bb3d_dl_open` / path loading removed from the engine; no `LoadLibrary` import in `bb_director.dll`; export surface `bbf_module_entry` only; system-only closure | PASS |
+| GPU through the verified host lease | G001–G020 on canonical 0.8.1 + runtime `12d4c0a4`: Mesa ICD 21/0 ASCII + 21/0 Persian root; GPU frame ≠ CPU frame, shots 16:9 / 9:16 | PASS (software GL) |
+| Actual backend-used reporting (C2) | amendment A1 `frame_info`: G006/G007/G011/G016–G019/G021, P002, K002 assert reported backend + status; Studio chips from the report (U111–U113) | PASS — **declaration change isolated as proposal ADMISSION_AMENDMENT_A1.md** |
+| Truthful CPU fallback / refusals | system GL refused by precheck → CPU, status −24, nothing held (sysgl 18/0); other runtime version (DEPENDENCY), tampered runtime (VERIFY), not installed (UNAVAILABLE) → CPU, reported | PASS |
+| Exact digest pinning (C5) | canonical engine accepts only runtime package manifest `f6de234c…`; validly signed 0.7.0 runtime with another manifest → VERIFY, CPU, nothing held (P001–P003); Studio installs the optional runtime only at archive `12d4c0a4` | PASS |
+| Optional runtime | absent → Studio shows "runtime not installed (CPU)", no prompt (Linux/headless U112); present + no GL 3.3 → "GPU unavailable: rendered on CPU" (Windows U112) | PASS |
+| Bounded stall (C4) | per-command budget 2 s floor + 1 ms / 1000 px, cap 8 s; hung test-double: CPU frame in 2283 ms, status TIMEOUT, GPU off for session + process, teardown clean (K001–K007 7/0) | PASS |
+| Hidden-view cleanup (C3) | Studio not drawn: clean stored session closed + idle engine unloaded (runtime, opengl32, driver unmapped; leases 0), reopened when shown (U119/U120); unsaved session kept, GPU renderer parked (U114) | PASS |
+| 50 session cycles, handle budget | G021: Mesa +0 / +0 handles in run 48649791949 (+1 / +1 in 48646656304; budget +8), modules +0; test double +0; sysgl +0 | PASS |
+| Lifecycle / package protections | leased runtime remove → BUSY (G010); unload refused while a hung backend is held (K004); module work counted | PASS |
+| Fault injection out of product builds | runnable build `fault_injection=0` (hooks compiled out, `bb_ds_test_fail_next` → UNSUPPORTED); suites built separately with `BB_FAULT_INJECTION=ON` | PASS |
+| Failed pin cleanup observable + recoverable; partial pin acquisition | U115 (2nd pin refused → 1st released, nothing stored), U116 (release fails → `pin_cleanup_pending` 1, badge), U117 (retry → 0 live pins), U118 (save) | PASS |
+| FA/RTL fixes | Persian scene title in FA UI, revision badges as locale format strings ("ذخیره‌شده · نسخهٔ 4"), FOV subtitle translated, GPU states translated | PASS (visual: DS40 FA capture) |
+| F4 | accepted F4 evidence preserved (merged unchanged under `docs/.../evidence/gpu01`); frozen F4 **not re-run** — see §5 | owner decision |
+
+## 4. What changed in checkpoint B
+- **Merge** of GPU PR #85 onto the Studio base; conflicts resolved in `engines/director/CMakeLists.txt` and `dir_engine.c`.
+- **Engine**: one switch; amendment-A1 `frame_info`; per-command GPU budget; process-wide refusal after a driver precheck
+  refusal or a stall (no re-probe per session); exact runtime manifest digest pin; **runtime residency per engine load
+  generation** (sessions and renderers hold references, `destroy()` releases, a refusal releases at once); manifest
+  `uses_gpu` true and title fix (R-5); deterministic PE link (R-6).
+- **Studio**: GPU choice + chips from the engine's report; hidden-view cleanup (close + idle unload / park); host reaper run on
+  the main thread (`bbf_host_refresh` in poll and quiesce: released runtime sets were never unmapped by the UI before);
+  optional runtime install with archive pin; fault hooks only with `BB_FAULT_INJECTION`; orphan pin tracking + retry;
+  FA strings. Lighting stays session-only and labelled (DS-08); DS-07 stays gated.
+- **Workflow**: `phase05-director-studio` renamed labels (0.8.x), one designated producer, reused runtime, separate
+  runnable / kit / package / evidence / test-input artifacts, Mesa ICD as the last step (engineering test control, OD-7).
+
+## 5. Remaining owner decisions / gates (finite)
+1. **director_view@1 admission** (ADMISSION.md) **and amendment A1** (`frame_info`) in the coordinated native-contract decision. Until then the capability stays engineering-only.
+2. **DS-08** lighting persistence choice (A recommended); lighting remains session-only and labelled.
+3. **DS-07** stays gated on IR-10 consent / approval binding.
+4. **F4 re-run decision**: the combined engine moves runtime residency from Studio session to engine load generation (fixes G021). The F4-measured CPU↔GPU switch path inside a session (renderer teardown per switch, heap return, lease held during switches) is unchanged, so F4 was not re-run; if the owner judges the residency move material, dispatch the unchanged frozen matrix once on 0.8.1.
+5. **Physical checks outstanding**: TB-012 physical GPU (vendor drivers), physical HiDPI (125/150/200 % verified headless only), IME, Narrator.
+6. Production signing (TB-008), licensing (G11 / TB-023), catalogue / install-on-demand UI (OD-7), activation — unchanged external gates.
+7. One focused independent targeted acceptance of the combined candidate (0.8.1 + runtime `12d4c0a4`).
+
+## 6. Shared-UI coordination (Calendar #87, Agent #67, Subtitle #93, Media #101)
+`git merge-tree` of the combined head against each PR head shows **no new conflict file** compared with the Studio base
+before this task (pre-existing adjacent-hunk conflicts only: `bb_shell.c`, `bb_router.c`, `bb_shell_priv.h`, i18n JSON,
+`src/ui/CMakeLists.txt`, root `CMakeLists.txt`). This task adds only `#ifdef BB_ENG_DIRECTOR_STUDIO` hooks in
+`bb_shell.c` (frame-end call), an additive selftest observer in `bb_shell.c`/`bb_shell_priv.h`, and new `ds.*` keys. No
+route, localisation key, selftest pending condition or shutdown / quiescence handler of another workstream was changed.
+Integration order remains an owner decision; resolve by keeping both sides.
+
+## 7. Reproduction (Linux headless, local; Windows CI is authoritative)
+```
+cmake -S $R/engines/director -B b8 -G Ninja -DDIR_ENGINE_VERSION=0.8.1 -DDIR_ADVERTISE_VIEW=ON -DDIR_GPU_RUNTIME_MANIFEST_SHA256=f6de234c45c902b5e53f589a6cb65fdbafe2d39c38b3c6069f10503671af82db && ninja -C b8
+cmake -S $R -B be -G Ninja -DBB_FETCH_DEPS=ON -DBB_BUILD_TESTS=ON -DBB_WERROR=OFF -DBB_ENG_DIRECTOR_STUDIO=ON -DBB_FAULT_INJECTION=ON -DCMAKE_PROJECT_INCLUDE=$R/engines/director/studio/tests/ds_inject.cmake
+ninja -C be ds_studio_ui ds_lifecycle dir_host_gpu    # then package with tools/director/package.py (--platform linux-arm64) and run as in §7 above
+```
+Local (aarch64) results on the final sources: ds_studio_ui 121/0 (no runtime installed), ds_lifecycle 39/0, CPU golden identical.

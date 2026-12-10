@@ -20,6 +20,12 @@ on:
         description: "reviewed executable source revision (identity gate)"
         required: false
         default: "506236ad3c688b99bdb15957bc9ee3dcf4fd320a"
+  pull_request:
+    # the QA PR (#77) only; a new workflow file is not dispatchable before it exists on the default branch
+    branches: [phase03/content-workspace]
+    paths:
+      - "qa/phase03/content-workspace/tests/**"
+      - ".github/workflows/qa-phase03-content-workspace.yml"
 
 concurrency:
   group: qa-phase03-content-workspace-${{ github.ref }}
@@ -57,12 +63,13 @@ jobs:
         run: git config --global core.autocrlf false
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
         with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           fetch-depth: 0
       - name: Identity gate (reviewed executable source unchanged)
         shell: pwsh
         run: |
-          $head = (git rev-parse HEAD).Trim()
-          $exec = "${{ inputs.exec_sha }}"
+          $head = "${{ github.event.pull_request.head.sha || github.sha }}"
+          $exec = "${{ inputs.exec_sha || '506236ad3c688b99bdb15957bc9ee3dcf4fd320a' }}"
           git cat-file -e "$exec^{commit}"
           $changed = git diff --name-only $exec HEAD -- . ':(exclude)docs/**' ':(exclude)qa/**' ':(exclude).github/workflows/qa-phase03-content-workspace.yml'
           if ($changed) { Write-Output $changed; throw "reviewed source differs from $exec outside docs/ and qa/" }

@@ -104,6 +104,11 @@ if(BB_API_ORIGIN_DEFAULT AND NOT BB_API_ORIGIN_DEFAULT MATCHES "^https://[A-Za-z
 endif()
 target_compile_definitions(bbf_app PRIVATE BB_API_ORIGIN_DEFAULT="${BB_API_ORIGIN_DEFAULT}")
 file(APPEND ${BB_STAGE}/BUILD_CONFIG.txt "api_origin_default=${BB_API_ORIGIN_DEFAULT}\n")   # empty = no server
+# PH06-MA-I01: isolated Media workflow engineering configuration (default OFF: nothing below is read)
+option(BB_ENG_MEDIA_WORKFLOW "Media workflow engineering build: TEST trust for the issued Media/ASR identities (never a release)" OFF)
+if(BB_ENG_MEDIA_WORKFLOW)
+  include(cmake/BBEngMediaWorkflow.cmake)
+endif()
 
 add_executable(blueberry src/app/main.c)
 target_link_libraries(blueberry PRIVATE bbf_app)

@@ -14,6 +14,12 @@ name: phase06-subtitle
 #   and are gated to reproduce their PH06-I01 manifests byte for byte (immutable versions). F3 package-manager probe:
 #   bbf_pkg_remove / re-import of bb.tpl.core around "bbsub_harness pinprobe" (pinned template -> BBF_E_NOT_FOUND while
 #   removed, identical frame after re-import).
+# PH06-IJ-ADOPT01: bb.subtitle 1.1.0 on the native 1.5.0 foundation (c2572623). Added: product-host integration path
+#   (bbsub_product_host: real package manager + A's 1.5.0 trust gate + real host + asset services; transcript/style/
+#   template -> compose (private Rules semantic) -> preview/exports; NOT_FOUND/VERIFY/BUSY/UNAVAILABLE controls; frame
+#   identical to the staged-layout harness), the engines/semantic component tests + N2 JSON-escape probe on Windows, and
+#   a negative control: this revision's harness against the accepted 1.0.2 DLL (run 48404629407) must FAIL the new
+#   regression tests (Q1c, Q7b, SEM1-SEM4) and the 5 O3 golden frames.
 # No release, no signing authority (fixture test key only), no secrets, no models. Artifacts are review-only.
 on:
   workflow_dispatch:
@@ -30,6 +36,7 @@ on:
       - "contracts/v1/**"
       - "include/**"
       - "src/packages/**"
+      - "engines/semantic/**"
       - "tools/ci/**"
       - ".github/workflows/phase06-subtitle.yml"
 
@@ -39,12 +46,13 @@ concurrency:
 
 permissions:
   contents: read
+  actions: read   # PH06-IJ-ADOPT01 negative control: download the accepted 1.0.2 artifact of run 48404629407
 
 env:
   PYTHONIOENCODING: utf-8
   PYTHONUTF8: "1"
   SUB: engines/subtitle
-  ENGINE_VER: "1.0.2"
+  ENGINE_VER: "1.1.0"   # PH06-IJ-ADOPT01 (native 1.5.0 asset services, private Rules semantic, F7-R1/O3, O1, D1)
   # PH06-I01 final run 48362910337 (source 9e4c1d3): manifests of the unchanged data packages (immutability gate)
   DATA_SOURCE_SHA: 9e4c1d3f8f017f699bd9bb7088b4d1c106c4dc5b
   FONT_BASE_MANIFEST_SHA256: 0993ecd5567fa1cab7ec78bba1690c9bad04d50473466776f3652acd547c9ff3
@@ -66,6 +74,8 @@ jobs:
           python3 -m venv .venv
           .venv/bin/pip install --disable-pip-version-check --no-deps --require-hashes --only-binary=:all: -r tools/contracts/requirements.txt
           .venv/bin/python engines/subtitle/tests/make_fixtures.py fixtures
+          # PH06-IJ-ADOPT01 product-host inputs (transcript hash by the CONTRACT canonicaliser, not by the engine)
+          .venv/bin/python engines/subtitle/tests/product_host/make_inputs.py . fixtures fixtures/product_inputs
           (cd fixtures && find . -type f | sort | xargs sha256sum) | tee fixtures/../fixtures_sha256.txt
           mv fixtures_sha256.txt fixtures/
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
@@ -252,6 +262,68 @@ jobs:
                 f"reinstalled={p[2][0] if len(p) > 2 else '?'} same_frame={len(p) == 3 and p[0][1] == p[2][1]} builtin_unaffected={ok} -> {'PASS' if ok else 'FAIL'}")
           raise SystemExit(0 if ok else 1)
           EOF
+      - name: Product-host integration path (PH06-IJ-ADOPT01; real package manager + 1.5.0 trust gate + real host + asset services)
+        id: producthost
+        continue-on-error: true
+        run: |
+          cmake --build build-pm --target bbsub_product_host -j4 2>&1 | tail -3
+          W=$(cygpath -m "$PWD")
+          ./build-pm/bbsub_product_host.exe "$W/pkg/import" "$W/phroot" "$W/pkg/test_key.json" "$W/fixtures/product_inputs" "$W/out/product_host" "$W/evidence/product_host.txt" 2>&1 | tee evidence/product_host_console.txt
+          test ${PIPESTATUS[0]} -eq 0
+          # the verified-asset path renders the same frame as the engineering staged layout (same DLL)
+          ./build-sub/bbsub_harness.exe run "$W/build-sub/bb_subtitle.dll" "$W/stage" "$W/out/product_host/preview_request.json" "$W/out/product_host/layout_preview.png" > evidence/product_host_layout_run.txt 2>&1
+          a=$(sha256sum out/product_host/preview.png | cut -c1-64); b=$(sha256sum out/product_host/layout_preview.png | cut -c1-64)
+          echo "PRODUCT_VS_LAYOUT product=$a layout=$b identical=$([ "$a" = "$b" ] && echo yes || echo no)" | tee -a evidence/product_host.txt
+          test "$a" = "$b"
+          cp fixtures/product_inputs/inputs.txt evidence/product_host_inputs.txt
+      - name: Semantic component (engines/semantic) tests + N2 JSON escaping (PH06-IJ-ADOPT01, #69)
+        id: semantic
+        continue-on-error: true
+        run: |
+          cmake -S engines/semantic -B build-sem -G Ninja -DCMAKE_BUILD_TYPE=Release > evidence/semantic_configure.log 2>&1
+          cmake --build build-sem --target bbsem_tests bbsem_cli bbss_fake -j4 2>&1 | tail -3
+          W=$(cygpath -m "$PWD"); mkdir -p "$W/semtmp"
+          ./build-sem/bbsem_tests.exe "$W/engines/semantic/tests/fixtures" "$W/build-sem/bbss_fake.dll" "$W/semtmp" "$W/contracts/v1/fixtures/native" 2>&1 | tee evidence/semantic_tests.txt
+          test ${PIPESTATUS[0]} -eq 0
+          ! grep -q '^FAIL' evidence/semantic_tests.txt
+          # N2: a Windows plugin path with backslashes, a quote and a tab must produce valid JSON that round-trips
+          P='C:\Program Files\Blue "berry"\	runtime\bbss_ort.dll'
+          ./build-sem/bbsem.exe json-probe "$P" evidence/n2_probe.json
+          python - "$P" <<'EOF' | tee evidence/n2_probe.txt
+          import json, sys
+          d = json.load(open("evidence/n2_probe.json", encoding="utf-8"))
+          ok = d["plugin"] == sys.argv[1]
+          print(f"N2 json-probe valid JSON, plugin round-trips exactly: {ok} ({d['plugin']!r})")
+          raise SystemExit(0 if ok else 1)
+          EOF
+      - name: Negative control input - accepted bb.subtitle 1.0.2 artifact (run 48404629407)
+        id: negdl
+        continue-on-error: true
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
+        with:
+          name: phase06-subtitle-windows-x64-1
+          path: negctl-art
+          run-id: 48404629407
+          github-token: ${{ github.token }}
+      - name: Negative control (new regression tests must FAIL on the accepted 1.0.2 DLL)
+        id: negctl
+        continue-on-error: true
+        run: |
+          mkdir -p negctl && python -c "import zipfile; zipfile.ZipFile('negctl-art/dist/packages/bb.subtitle-1.0.2.zip').extract('bb_subtitle.dll', 'negctl')"
+          h=$(sha256sum negctl/bb_subtitle.dll | cut -c1-64); echo "control DLL sha256=$h (accepted 1.0.2: 0cf73832cd450ad47ac689fb34253b8bab32041cdc460ff6745e36ce13a038a7)" | tee evidence/negative_control.txt
+          test "$h" = "0cf73832cd450ad47ac689fb34253b8bab32041cdc460ff6745e36ce13a038a7"
+          G="$(cygpath -m "$PWD/$SUB/tests/golden/windows-x64.json")"; W=$(cygpath -m "$PWD")
+          ./build-sub/bbsub_harness.exe selftest "$W/negctl/bb_subtitle.dll" "$W/stage" "$W/contracts/v1/fixtures/native" "$W/fixtures" "$W/out/negctl" $G > evidence/negative_control_selftest.txt 2>&1 || true
+          python - <<'EOF' | tee -a evidence/negative_control.txt
+          import re
+          t = open("evidence/negative_control_selftest.txt", encoding="utf-8", errors="replace").read()
+          v = dict(re.findall(r"^(\S+)\s+(PASS|FAIL|NOT_RUN)\b", t, re.M))
+          must_fail = ["Q1c", "Q7b", "SEM1", "SEM2", "SEM3", "SEM4", "V02"]
+          for k in must_fail: print(f"CONTROL {k}: {v.get(k, 'missing')} (expected FAIL on 1.0.2)")
+          ok = all(v.get(k) == "FAIL" for k in must_fail)
+          print(f"NEGATIVE_CONTROL {'PASS' if ok else 'FAIL'}: the new tests detect the 1.0.2 defects")
+          raise SystemExit(0 if ok else 1)
+          EOF
       - name: DLL closure (package payload + harness; no redistributable runtimes)
         id: closure
         continue-on-error: true
@@ -290,6 +362,7 @@ jobs:
           {
             echo "selftest=${{ steps.selftest.outcome }}"; echo "bench=${{ steps.bench.outcome }}"; echo "pkg_import=${{ steps.pkgimport.outcome }}"
             echo "dll_closure=${{ steps.closure.outcome }}"; echo "clean_extraction=${{ steps.clean.outcome }}"; echo "immutable_versions=${{ steps.immutable.outcome }}"
+            echo "product_host=${{ steps.producthost.outcome }}"; echo "semantic=${{ steps.semantic.outcome }}"; echo "negative_control=${{ steps.negctl.outcome }}"
           } | tee evidence/step_outcomes.txt
           mkdir -p dist; cp -r pkg/import dist/packages 2>/dev/null || true; cp build-sub/bbsub_harness.exe dist/ 2>/dev/null || true
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2

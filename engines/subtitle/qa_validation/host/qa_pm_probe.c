@@ -96,7 +96,9 @@ int main(int argc, char **argv) {
         snprintf(extra, sizeof extra, "id=%s active=%d version=%s dir=%s", argv[3], a, v, d);
     } else if (!strcmp(cmd, "entry") && argc >= 4) {
         char dll[1100] = "";
-        rc = bbf_pkg_native_entry(pm, argv[3], dll, sizeof dll, &e);
+        /* AUTHOR-VALIDATION ADAPTATION V9 (PH06-IJ-ADOPT01): native contract 1.5.0 hands a signed ENGINE package out only
+         * through bbf_pkg_native_entry_ex (bbf_pkg_native_entry refuses it); same DLL path, flags recorded */
+        { uint32_t ef = 0; rc = bbf_pkg_native_entry_ex(pm, argv[3], dll, sizeof dll, &ef, &e); }
         snprintf(extra, sizeof extra, "id=%s entry=%s", argv[3], dll);
     } else if (!strcmp(cmd, "remove") && argc >= 5) {
         char impact[1024] = "";

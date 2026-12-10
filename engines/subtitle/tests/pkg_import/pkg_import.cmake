@@ -21,3 +21,13 @@ target_compile_options(bbsub_pkg_import PRIVATE -Wall -Wextra -Wno-unused-parame
 if(WIN32)
   target_link_libraries(bbsub_pkg_import PRIVATE ws2_32)
 endif()
+# PH06-IJ-ADOPT01: product-host integration path (real package manager + A's trust gate + real host + host services);
+# same link set and trust injection as bbsub_pkg_import
+add_executable(bbsub_product_host EXCLUDE_FROM_ALL ${CMAKE_SOURCE_DIR}/engines/subtitle/tests/product_host/bbsub_product_host.c ${CMAKE_SOURCE_DIR}/src/app/bbf_pkg_gate.c)
+target_link_libraries(bbsub_product_host PRIVATE bb_packages_testtrust bbf_core bb_dep_cjson bb_dep_miniz bb_dep_monocypher)
+target_compile_definitions(bbsub_product_host PRIVATE ${BB_PKG_TEST_DEFS})
+target_include_directories(bbsub_product_host PRIVATE ${CMAKE_SOURCE_DIR}/include)
+target_compile_options(bbsub_product_host PRIVATE -Wall -Wextra -Wno-unused-parameter -Wno-format-truncation -Werror)   # diagnostics are truncated by design
+if(WIN32)
+  target_link_libraries(bbsub_product_host PRIVATE ws2_32)
+endif()

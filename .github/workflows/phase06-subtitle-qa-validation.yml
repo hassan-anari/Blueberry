@@ -7,6 +7,11 @@ name: phase06-subtitle-qa-validation
 #   AUTHOR-VALIDATION ADAPTATION V6: retargeted to the PH06-I02 author run/artifact pinned in engines/subtitle/qa_validation/EXPECT_I02.json
 #   (instead of run 48362910337 / artifact 16314436363), workflow_dispatch only, paths of the copy, engine package 1.0.2 (V7; was 1.0.1).
 # The original QA workflow and branch phase06/qa-subtitle are not modified.
+#   PH06-IJ-ADOPT01 (#68 E1): required steps can no longer fail or be omitted silently. Run 48406171455 was green although
+#   the package-manager probe never built (V8: the copied target pointed at the QA branch path) and every PM scenario was
+#   NOT_RUN: the Windows job only recorded outcomes and the check job only failed on checker FAILs. Now (a) the Windows job
+#   ends with a gate that fails unless native, plan, reverse, clean, pm_build and pm all succeeded, and (b) the check job
+#   fails when the PM evidence is missing or empty (BLOCKING NOT_RUN) or any required group is NOT_RUN.
 on:
   workflow_dispatch:
   push:   # workflow_dispatch needs the file on the default branch; the pinned-target commit triggers the run
@@ -26,7 +31,7 @@ env:
   PYTHONIOENCODING: utf-8
   PYTHONUTF8: "1"
   QA: engines/subtitle/qa_validation
-  ENGINE_VER: "1.0.2"   # AUTHOR-VALIDATION ADAPTATION V7 (was 1.0.1)
+  ENGINE_VER: "1.1.0"   # AUTHOR-VALIDATION ADAPTATION V7 (was 1.0.1); V10 PH06-IJ-ADOPT01 (was 1.0.2)
 
 jobs:
   windows-qa:
@@ -174,6 +179,12 @@ jobs:
             qa-cases/
             qa-bin/
           retention-days: 30
+      - name: Gate (E1, PH06-IJ-ADOPT01) - every required step succeeded; none skipped or failed silently
+        if: always()
+        run: |
+          Get-Content qa-ev/step_outcomes.txt
+          $bad = Get-Content qa-ev/step_outcomes.txt | Where-Object { $_ -notmatch '=success$' }
+          if ($bad) { Write-Error "required QA step did not succeed (blocking): $($bad -join ', ')"; exit 1 }
 
   check:
     name: Independent output check (Linux, hash-pinned contract toolchain) + contact sheets
@@ -214,5 +225,20 @@ jobs:
           name: phase06-subtitle-qa-validation-report-${{ github.run_attempt }}
           path: rep/
           retention-days: 30
-      - name: Gate (QA findings are reported in REVIEW.md; this job only fails on checker FAILs)
-        run: test "${{ steps.chk.outcome }}" = "success"
+      - name: Gate (checker FAILs; E1 PH06-IJ-ADOPT01 - required evidence present, no blocking NOT_RUN)
+        if: always()
+        run: |
+          set -e
+          test "${{ needs.windows-qa.result }}" = "success" || { echo "::error::windows-qa job did not succeed (required steps)"; exit 1; }
+          test "${{ steps.chk.outcome }}" = "success" || { echo "::error::qa_check reported FAIL"; exit 1; }
+          test -s win/qa-pm/pm_probe.txt || { echo "::error::BLOCKING NOT_RUN: package-manager evidence missing"; exit 1; }
+          np=$(grep -c '^PASS ' win/qa-pm/pm_probe.txt || true); nf=$(grep -c '^FAIL ' win/qa-pm/pm_probe.txt || true)
+          echo "pm_probe PASS=$np FAIL=$nf"; test "$np" -gt 0 && test "$nf" -eq 0 || { echo "::error::package-manager scenarios: PASS=$np FAIL=$nf"; exit 1; }
+          python3 - <<'EOF'
+          import json, sys
+          rows = json.load(open("rep/qa_report.json", encoding="utf-8"))["rows"]
+          blocking = [r for r in rows if r["verdict"] == "NOT_RUN" and (r["case"].startswith("PM") or r["case"] in ("pm_probe",) or r["check"].startswith("executed"))]
+          print("NOT_RUN total=%d blocking=%d" % (sum(r["verdict"] == "NOT_RUN" for r in rows), len(blocking)))
+          for r in blocking[:20]: print("BLOCKING", r["case"], r["check"], r["detail"])
+          sys.exit(1 if blocking else 0)
+          EOF

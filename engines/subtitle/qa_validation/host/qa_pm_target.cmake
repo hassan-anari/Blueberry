@@ -11,7 +11,9 @@ if(NOT "BBF_PKG_TEST_TRUST=1" IN_LIST _qa_tt)
 endif()
 file(WRITE ${CMAKE_BINARY_DIR}/qa_pm_config.txt "BB_PKG_TEST_DEFS=${BB_PKG_TEST_DEFS}\nbb_packages_testtrust_public=${_qa_tt}\n")
 message(STATUS "QA pm probe: BB_PKG_TEST_DEFS=${BB_PKG_TEST_DEFS}; testtrust=${_qa_tt}")
-add_executable(qa_pm_probe EXCLUDE_FROM_ALL ${CMAKE_SOURCE_DIR}/qa/phase06/subtitle/host/qa_pm_probe.c ${CMAKE_SOURCE_DIR}/src/app/bbf_pkg_gate.c)
+# AUTHOR-VALIDATION ADAPTATION V8 (PH06-IJ-ADOPT01, #68 E1 root cause): the copied target still pointed at the QA branch path
+# qa/phase06/subtitle/host/qa_pm_probe.c, which does not exist on this branch, so the probe never built (run 48406171455).
+add_executable(qa_pm_probe EXCLUDE_FROM_ALL ${CMAKE_SOURCE_DIR}/engines/subtitle/qa_validation/host/qa_pm_probe.c ${CMAKE_SOURCE_DIR}/src/app/bbf_pkg_gate.c)
 target_link_libraries(qa_pm_probe PRIVATE bb_packages_testtrust bbf_core bb_dep_cjson bb_dep_miniz bb_dep_monocypher)
 target_compile_definitions(qa_pm_probe PRIVATE ${BB_PKG_TEST_DEFS})
 target_include_directories(qa_pm_probe PRIVATE ${CMAKE_SOURCE_DIR}/include)

@@ -1,0 +1,143 @@
+name: phase03-w03a-calendar
+# PH03-W03-A PLAN-02 Calendar (B-UI owned; W03-A workstream only). Supplements the A-CORE authoritative phase03-build.yml
+# (release / debug-asserts / stubs, dispatched on the exact head) with what that workflow does not produce for W03-A:
+#  - every ui-labelled suite (Calendar + the W01 Content Workspace regressions + shell / router / i18n) on the exact head;
+#  - the populated PLAN-02 on the REAL Win32 window (test_ui_calendar_window: screenshots + UIA walks of a local
+#    workspace open on the real C storage; engineering evidence at the runner's DPI, NOT the owner GUI gate G-OWNER);
+#  - headless real-storage snapshots (EN/FA x dark/light, 1600x1000 and 1280x720, 125 % / 150 % scale renders);
+#  - SEPARATE artifacts: a runnable engineering build (exe + licences + SHA256SUMS, nothing else) and an evidence
+#    artifact (logs, junit, screenshots, manifests, hashes). They never share a ZIP.
+# Same pinned MSYS2 installer, locked toolchain (tools/ci/msys2-ucrt64.lock) and dependency lock as phase03-build.yml.
+# No release, signing, secrets, server, providers, engines or deployment.
+on:
+  push:
+    branches: [phase03/calendar-w03a]
+    paths:
+      - "src/ui/**"
+      - "tests/ui/**"
+      - "assets/i18n/**"
+      - ".github/workflows/phase03-w03a-calendar.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: phase03-w03a-calendar-${{ github.sha }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  PYTHONIOENCODING: utf-8
+
+jobs:
+  windows-x64:
+    name: W03-A Windows x64 ${{ matrix.config }}
+    runs-on: windows-2025
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - config: release
+            build_type: Release
+            extra: "-DBB_FETCH_DEPS=ON -DBB_ASSERTS=OFF -DBB_FAULT_INJECTION=OFF"
+            publish_build: true
+          - config: debug-asserts
+            build_type: Debug
+            extra: "-DBB_FETCH_DEPS=ON -DBB_ASSERTS=ON -DBB_FAULT_INJECTION=ON"
+            publish_build: false
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - name: Git line endings
+        shell: pwsh
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+        with:
+          fetch-depth: 1
+      - name: Source SHA
+        shell: pwsh
+        run: |
+          $sha = (git rev-parse HEAD).Trim()
+          if ($sha.Length -ne 40) { throw "bad SHA $sha" }
+          "BB_SHA=$sha" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+      - uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c   # v2.34.0
+        with:
+          msystem: UCRT64
+          release: true
+          update: false
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: msys2-pkg-cache
+          key: msys2-ucrt64-${{ hashFiles('tools/ci/msys2-ucrt64.lock') }}
+      - name: Locked toolchain
+        run: |
+          mkdir -p evidence
+          bash tools/ci/msys2_install_locked.sh tools/ci/msys2-ucrt64.lock msys2-pkg-cache 2>&1 | tail -5 | tee evidence/toolchain_install.txt
+          { echo "source_sha=$BB_SHA config=${{ matrix.config }} run=${{ github.run_id }} attempt=${{ github.run_attempt }}"
+            echo "lock_sha256=$(sha256sum tools/ci/msys2-ucrt64.lock | cut -d' ' -f1)"
+            gcc --version | head -1; cmake --version | head -1; echo "ninja $(ninja --version)"; } | tee evidence/toolchain.txt
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: deps-cache
+          key: bb-deps-${{ hashFiles('cmake/BBDepsLock.cmake') }}
+      - name: Configure + build (warnings as errors)
+        run: |
+          set -o pipefail
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=${{ matrix.build_type }} -DBB_WERROR=ON ${{ matrix.extra }} \
+            -DBB_DEPS_DIR="$PWD/deps-cache" -DBB_SOURCE_SHA=$BB_SHA -DCMAKE_EXE_LINKER_FLAGS="-static" 2>&1 | tee evidence/configure.log
+          cmake --build build -j4 2>&1 | tee evidence/build.log
+          cp build/stage/Blueberry/BUILD_CONFIG.txt evidence/build_config.txt
+      - name: W03-A + regression suites (every ui-labelled test on the exact head)
+        run: |
+          set +e
+          ctest --test-dir build --output-on-failure -L ui --output-junit "$PWD/evidence/ctest-ui-junit.xml" 2>&1 | tee evidence/ctest-ui.log
+          rc=${PIPESTATUS[0]}
+          set -e
+          grep -E "PASS test_ui|FAIL test_ui|CAL-T|ui selftest|ui_calendar_window|ui_content_window|tests passed|tests failed" evidence/ctest-ui.log | sed 's/^[0-9]*: //' | tee evidence/w03a_summary.txt
+          n=$(grep -c '<testcase' evidence/ctest-ui-junit.xml || true); echo "ui_testcases=$n" | tee -a evidence/w03a_summary.txt
+          for t in test_ui_calendar test_ui_calendar_window test_ui_content test_ui_content_bounds test_ui_content_window test_ui_router test_ui_i18n; do
+            grep -q "name=\"$t\"" evidence/ctest-ui-junit.xml || { echo "::error::suite $t did not run"; exit 1; }
+          done
+          ls evidence/ui-window-w03a/*.png 2>/dev/null | wc -l | sed 's/^/ui_window_w03a_png=/' | tee -a evidence/w03a_summary.txt
+          ls evidence/ui/W03A_*.png 2>/dev/null | wc -l | sed 's/^/headless_w03a_png=/' | tee -a evidence/w03a_summary.txt
+          exit $rc
+      - name: Smoke + native self-test (shipped shell, no workspace)
+        if: always()
+        run: |
+          ./build/stage/Blueberry/blueberry.exe --version | tee evidence/smoke_version.txt
+          grep -q "source=$BB_SHA" evidence/smoke_version.txt
+          set +e; BB_UI_SELFTEST=1 ./build/stage/Blueberry/blueberry.exe > evidence/smoke_gui.txt 2>&1; rc=$?; set -e
+          echo "gui_exit=$rc" | tee -a evidence/smoke_gui.txt
+          grep -E "ui selftest:" evidence/smoke_gui.txt | tail -1
+          test $rc = 0
+      - name: Evidence hashes
+        if: always()
+        run: |
+          cd evidence && find . -type f ! -name SHA256SUMS.txt -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS.txt; wc -l SHA256SUMS.txt
+      - name: Runnable engineering build (separate artifact; exe only, never with evidence)
+        if: matrix.publish_build
+        run: |
+          N=blueberry-w03a-win64-${BB_SHA:0:12}
+          mkdir -p "w03a-build/$N"
+          cp build/stage/Blueberry/blueberry.exe build/stage/Blueberry/BUILD_CONFIG.txt "w03a-build/$N/"
+          cp -r build/stage/Blueberry/licenses "w03a-build/$N/licenses"
+          { echo "Blueberry PH03-W03-A ENGINEERING BUILD - NOT A RELEASE, unsigned, no workspace data."; echo "source $BB_SHA"; cat evidence/smoke_version.txt; } > "w03a-build/$N/ENGINEERING_BUILD.txt"
+          (cd "w03a-build/$N" && find . -type f ! -name SHA256SUMS.txt -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS.txt)
+          sha256sum "w03a-build/$N/blueberry.exe" | tee evidence/runnable_exe.sha256
+          echo "W03A_BUILD_NAME=$N" >> $GITHUB_ENV
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with:
+          name: blueberry-w03a-evidence-${{ matrix.config }}-${{ github.run_attempt }}
+          path: evidence/
+          if-no-files-found: error
+          retention-days: 30
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: matrix.publish_build
+        with:
+          name: ${{ env.W03A_BUILD_NAME }}
+          path: w03a-build/${{ env.W03A_BUILD_NAME }}/
+          if-no-files-found: error
+          retention-days: 30

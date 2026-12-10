@@ -451,16 +451,19 @@ void bb_calendar_header_actions(bb_shell *sh, int screen) {
 static void chip(bb_shell *sh, const bb_cal_entry *x, int compact) {
     cui_ctx *ui = sh->ui;
     cal_view *v = V();
-    char lab[BB_TITLE_BUF + 160], nm[BB_TITLE_BUF + 200];
+    char lab[BB_TITLE_BUF + 160], nm[BB_TITLE_BUF + 200], shown[BB_TITLE_BUF + 160];
     bool sel = !strcmp(v->sel_id, x->id), hit;
     int attention = x->refused || x->conflicts || x->blocked;
     entry_label(sh, x, lab, sizeof lab);
+    /* a grid chip shows the name (its icon and colour bar carry the kind); the accessible name keeps the kind */
+    if (compact) entry_name(sh, x, shown, sizeof shown);
+    else bbf_strlcpy(shown, lab, sizeof shown);
     cui_push_id(ui, x->id);
     cui_row(ui, .width = CUI_FILL, .gap = 0, .align = CUI_ALIGN_CENTER, .radius = 6,
             .bg = bb_c(sh, sel ? BB_ROLE_ACCENT_SOFT : BB_ROLE_ELEVATED), .border = attention ? 1.0f : 0.0f,
             .border_color = bb_c(sh, BB_ROLE_ERROR)) {
         cui_box(ui, .width = CUI_PX(3), .height = CUI_PX(compact ? 22 : 26), .radius = 2, .bg = bb_c(sh, kind_role(x->kind))) {}
-        hit = cui_button(ui, lab, .variant = CUI_BUTTON_GHOST, .size = CUI_SIZE_SM, .icon = kind_icon(x->kind), .width = CUI_FILL,
+        hit = cui_button(ui, shown, .variant = CUI_BUTTON_GHOST, .size = CUI_SIZE_SM, .icon = kind_icon(x->kind), .width = CUI_FILL,
                          .icon_right = attention ? CUI_ICON_CIRCLE_X : x->pending_ops > 0 ? CUI_ICON_REFRESH_CW : NULL,
                          .selected = sel);
         snprintf(nm, sizeof nm, "%s %s", bb_t(sh, "cal2.select_entry"), lab);
@@ -478,7 +481,7 @@ static void chip(bb_shell *sh, const bb_cal_entry *x, int compact) {
 static void day_cell(bb_shell *sh, int d, int in_period, float h, int max_chips) {
     cui_ctx *ui = sh->ui;
     cal_view *v = V();
-    char id[32], a[32], b[64], al[160], nm[200];
+    char id[32], a[32], b[64], al[160], nm[240];
     bb_date g = bb_civil_from_days(d);
     int jy, jm, jd, i, shown = 0, more = 0, is_today = d == v->today, sel = d == v->sel_day;
     bool clicked;
@@ -492,33 +495,42 @@ static void day_cell(bb_shell *sh, int d, int in_period, float h, int max_chips)
     }
     num(sh, id, a, sizeof a);
     num(sh, nm, b, sizeof b);
-    snprintf(id, sizeof id, "cal-day-%d", d);
-    clicked = cui_card_begin(ui, &(cui_card_opts){ .id = id, .width = CUI_GROW(1), .min_width = 60, .height = CUI_PX(h), .pad = 6, .gap = 3,
-                                                    .hoverable = true, .selected = sel, .muted = !in_period });
-    cui_row(ui, .width = CUI_FILL, .gap = 4, .align = CUI_ALIGN_CENTER) {
-        if (is_today)
-            cui_box(ui, .pad_x = 6, .pad_y = 1, .radius = 6, .bg = bb_c(sh, BB_ROLE_ACCENT)) {
-                cui_text(ui, a, .font = sh->f_semibold, .size = 13, .color = bb_c(sh, BB_ROLE_ON_ACCENT), .tabular = true);
-            }
-        else cui_text(ui, a, .font = sh->f_semibold, .size = 13, .color = bb_c(sh, in_period ? BB_ROLE_TEXT : BB_ROLE_TEXT_MUTED), .tabular = true);
-        cui_spacer(ui);
-        cui_text(ui, b, .size = 11, .color = bb_c(sh, BB_ROLE_TEXT_MUTED), .nowrap = true);
-    }
-    for (i = 0; i < v->n; i++) {
-        if (!on_day(&v->e[i], d)) continue;
-        if (shown < max_chips) { chip(sh, &v->e[i], 1); shown++; }
-        else more++;
-    }
-    if (more) {
-        char m[48], ml[64];
-        snprintf(m, sizeof m, "+%d %s", more, bb_t(sh, "cal2.more"));
-        num(sh, m, ml, sizeof ml);
-        cui_text(ui, ml, .size = 11.5f, .color = bb_c(sh, BB_ROLE_TEXT_MUTED));
-    }
-    cui_card_end(ui);
     day_heading(sh, d, al, sizeof al);
     snprintf(nm, sizeof nm, "%s%s%s", al, is_today ? " \xC2\xB7 " : "", is_today ? bb_t(sh, "cal2.today") : "");
-    bb_a11y(sh, 0, CUI_A11Y_BUTTON, nm, sel ? "selected" : "", sel ? CUI_A11Y_SELECTED : 0u);
+    snprintf(id, sizeof id, "cal-day-%d", d);
+    cui_push_id(ui, id);
+    /* the cell is a surface; its one focusable "select this day" control is the date button (named with the full
+     * date in both calendars), so Tab reaches every day and then each entry chip inside it */
+    cui_column(ui, .width = CUI_GROW(1), .min_width = 60, .height = CUI_PX(h), .pad = 5, .gap = 3, .radius = 10, .clip = true,
+               .border = sel ? 1.5f : 1.0f, .border_color = bb_c(sh, sel ? BB_ROLE_ACCENT : BB_ROLE_BORDER),
+               .bg = bb_c(sh, in_period ? BB_ROLE_SURFACE : BB_ROLE_BACKGROUND)) {
+        cui_row(ui, .width = CUI_FILL, .gap = 4, .align = CUI_ALIGN_CENTER) {
+            clicked = cui_button(ui, a, .variant = is_today ? CUI_BUTTON_PRIMARY : CUI_BUTTON_GHOST, .size = CUI_SIZE_SM, .selected = sel && !is_today);
+            bb_a11y(sh, 0, CUI_A11Y_BUTTON, nm, sel ? "selected" : "", sel ? CUI_A11Y_SELECTED : 0u);
+            cui_spacer(ui);
+            cui_text(ui, b, .size = 11, .color = bb_c(sh, BB_ROLE_TEXT_MUTED), .nowrap = true);
+        }
+            {   /* chips that fit the cell; when some do not, one line says how many more (never clipped half-way) */
+            int total = 0, fit;
+            for (i = 0; i < v->n; i++) if (on_day(&v->e[i], d)) total++;
+            fit = max_chips;
+            if (total > fit) fit = (int)((h - 58.0f) / 29.0f);
+            if (fit < 0) fit = 0;
+            for (i = 0; i < v->n; i++) {
+                if (!on_day(&v->e[i], d)) continue;
+                if (shown < fit) { chip(sh, &v->e[i], 1); shown++; }
+                else more++;
+            }
+        }
+        if (more) {
+            char m[48], ml[64];
+            snprintf(m, sizeof m, "+%d %s", more, bb_t(sh, "cal2.more"));
+            num(sh, m, ml, sizeof ml);
+            cui_text(ui, ml, .size = 11.5f, .color = bb_c(sh, BB_ROLE_TEXT_MUTED));
+        }
+    }
+    cui_pop_id(ui);
+    (void)in_period;
     if (clicked) v->sel_day = d;   /* the selected entry stays selected: "Move to <day>" uses the day */
 }
 
@@ -548,7 +560,7 @@ static void month_grid(bb_shell *sh, float avail_h) {
             cui_row(ui, .width = CUI_FILL, .gap = 6) {
                 for (c = 0; c < 7; c++) {
                     int d = start + r * 7 + c;
-                    day_cell(sh, d, d >= first && d < first + len, h, (int)((h - 30.0f) / 25.0f));
+                    day_cell(sh, d, d >= first && d < first + len, h, (int)((h - 41.0f) / 29.0f));
                 }
             }
     }
@@ -562,7 +574,7 @@ static void week_grid(bb_shell *sh, float avail_h) {
         weekday_header(sh, first);
         cui_row(ui, .width = CUI_FILL, .gap = 6) {
             float h = avail_h - 40.0f > 260.0f ? avail_h - 40.0f : 260.0f;
-            for (c = 0; c < 7; c++) day_cell(sh, first + c, 1, h, (int)((h - 30.0f) / 25.0f));
+            for (c = 0; c < 7; c++) day_cell(sh, first + c, 1, h, (int)((h - 41.0f) / 29.0f));
         }
     }
 }
@@ -624,7 +636,7 @@ static void dep_lines(bb_shell *sh, const bb_cal_entry *x) {
 static void inspector(bb_shell *sh, const bb_cal_entry *x) {
     cui_ctx *ui = sh->ui;
     cal_view *v = V();
-    char lab[BB_TITLE_BUF + 160], l[400], a[96], b[96];
+    char lab[BB_TITLE_BUF + 160], l[BB_TITLE_BUF + 400], a[96], b[96];
     const bb_cnt_row *c = content_of(x->content_id);
     bool can = writable() && x->editable_shape;
     entry_label(sh, x, lab, sizeof lab);
@@ -696,11 +708,11 @@ static void inspector(bb_shell *sh, const bb_cal_entry *x) {
             char ms[200], dl[96];
             bool other_day = v->sel_day != x->start_day;
             const char *why = !writable() ? bb_t(sh, readonly_key()) : bb_t(sh, "cal2.move_unsupported");
-            if (cui_button(ui, bb_t(sh, "cal2.earlier"), .variant = CUI_BUTTON_OUTLINE, .size = CUI_SIZE_SM, .icon = bb_dir_icon(sh, BB_SEM_PREVIOUS),
+            if (cui_button(ui, bb_t(sh, "cal2.earlier"), .variant = CUI_BUTTON_OUTLINE, .size = CUI_SIZE_SM, .icon = CUI_ICON_CHEVRON_LEFT,   /* CUI mirrors button icons in RTL */
                            .disabled = !can, .tooltip = can ? NULL : why))
                 act_move(sh, x->start_day - 1, 0);
             bb_a11y(sh, 0, CUI_A11Y_BUTTON, bb_t(sh, "cal2.earlier"), can ? "" : why, can ? 0u : CUI_A11Y_DISABLED);
-            if (cui_button(ui, bb_t(sh, "cal2.later"), .variant = CUI_BUTTON_OUTLINE, .size = CUI_SIZE_SM, .icon_right = bb_dir_icon(sh, BB_SEM_NEXT),
+            if (cui_button(ui, bb_t(sh, "cal2.later"), .variant = CUI_BUTTON_OUTLINE, .size = CUI_SIZE_SM, .icon_right = CUI_ICON_CHEVRON_RIGHT,
                            .disabled = !can, .tooltip = can ? NULL : why))
                 act_move(sh, x->start_day + 1, 0);
             bb_a11y(sh, 0, CUI_A11Y_BUTTON, bb_t(sh, "cal2.later"), can ? "" : why, can ? 0u : CUI_A11Y_DISABLED);
@@ -733,7 +745,7 @@ static void create_panel(bb_shell *sh) {
     cal_view *v = V();
     const char *kinds[NCREATE], *days[MAX_DAYS_SEL];
     const char **items, **deps;
-    char dbuf[MAX_DAYS_SEL][24], hd[200], l[200];
+    char dbuf[MAX_DAYS_SEL][24], hd[200], l[420];
     static char (*names)[BB_TITLE_BUF + 160];
     static int names_cap;
     int i, need = 1 + v->nitems + 1 + v->n;

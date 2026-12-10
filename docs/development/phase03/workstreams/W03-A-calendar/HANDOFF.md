@@ -1,6 +1,6 @@
 # PH03-W03-A — PLAN-02 Calendar product slice — HANDOFF
 
-Status: **IN PROGRESS (checkpoint 0: plan).** Branch `phase03/calendar-w03a`, Draft PR to `phase03/integration`.
+Status: **IN PROGRESS (checkpoint 2: implementation + tests; Windows CI pending).** Branch `phase03/calendar-w03a`, Draft PR #87 to `phase03/integration`.
 Do not merge. Not an acceptance claim.
 
 ## Frozen inputs
@@ -37,9 +37,27 @@ Publication status, occasions, blocked dates, crew availability and cadence are 
 
 | # | Remote SHA | Content |
 |---|---|---|
-| 0 | (see PR) | plan only |
+| 0 | `7a9c8a2844ad21d068c36ced5bf4a94ede273dfe` | plan only |
+| 1 | `1a2d4d4a818511bbb96a4795639ca1e0efa18aae` | model + view + route + catalog (compiles headless Linux, unverified) |
+| 2 | (this push) | test_ui_calendar (231 checks, headless Linux PASS, unofficial), test_ui_calendar_window (Win32 only), W03-A workflow |
+
+## Files (W03-A owned)
+
+- `src/ui/bb_calendar.{h,c}` model (parse, build, dependency check, authority gate, storage calls)
+- `src/ui/bb_shell_calendar.{h,c}` PLAN-02 view + test hooks
+- `tests/ui/test_ui_calendar.c` (CAL-T01..T14, real storage, headless) and `tests/ui/test_ui_calendar_window.c` (Win32)
+- `.github/workflows/phase03-w03a-calendar.yml`
+
+Shared edits (coordinate with Director Studio #86 / Agent): `src/ui/bb_router.c` (+PLAN-02 available),
+`src/ui/bb_shell.c` (include, header subtitle hook, header action hook, content dispatch: one line each),
+`src/ui/CMakeLists.txt` (+2 sources), `tests/ui/CMakeLists.txt`, `tests/ui/test_ui_router.c` (14 available, PLAN-02 AVAILABLE,
+PLAN-03 still NOT_IMPLEMENTED), `assets/i18n/{en,fa}.json` (+84 `cal2.*` keys inserted after `cal.jm.11`, file tails untouched).
+
+## Local commands (unofficial; Linux headless, zig cc)
+
+`cmake -S . -B build -G Ninja -DBB_FETCH_DEPS=ON -DBB_WERROR=OFF && cmake --build build && ctest --test-dir build -R test_ui_calendar`
 
 ## Next action
 
-Implement `src/ui/bb_calendar.{c,h}` (model) + `src/ui/bb_shell_calendar.c` (view), enable PLAN-02 route, add
-`tests/ui/test_ui_calendar.c` (real storage) and the W03-A Windows workflow.
+Read the exact-head Windows CI (phase03-w03a-calendar + phase03-build on PR #87); fix any MSYS2 gcc -Werror findings;
+record run URLs, artifact names and hashes here.

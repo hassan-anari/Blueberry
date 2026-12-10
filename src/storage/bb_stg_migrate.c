@@ -24,6 +24,7 @@
 #include "migrations/m0005_sync.h"
 #include "migrations/m0006_corrections.h"
 #include "migrations/m0007_obsolete_failed.h"
+#include "migrations/m0008_unknown_exit.h"
 
 typedef struct bb_migration {
     int version;
@@ -47,6 +48,7 @@ static const bb_migration MIGRATIONS[] = {
     { 5, "0005_sync", M0005_UP, NULL, NULL, bb_stg_m0005_backfill, 0 },
     { 6, "0006_corrections", M0006_UP, NULL, NULL, NULL, 1 },
     { 7, "0007_obsolete_failed", M0007_UP, NULL, NULL, NULL, 0 },   /* PH03-INT02 R3: O-OD2 F-1 amendment */
+    { 8, "0008_unknown_exit", M0008_UP, NULL, NULL, NULL, 0 },      /* PH03-C03: QA02-F1 unknown exit guard */
 };
 #define N_MIGRATIONS ((int)(sizeof MIGRATIONS / sizeof MIGRATIONS[0]))
 

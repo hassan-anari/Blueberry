@@ -14,6 +14,9 @@
 #include "test_storage_m0006.c"
 #undef main
 
+/* PH03-C03: schema 8 (m0008, QA02-F1) follows; this suite stays the schema-7 evidence, pinned like m0006 pins 6 */
+#define M7 7
+
 static const char *IDENT7_SQL =
     "SELECT group_concat(op_id||'|'||seq||'|'||idempotency_key||'|'||payload||'|'||entity_rev||'|'||COALESCE(sha256,'-')||'|'||effect||'|'||"
     "COALESCE(resolution,'-')||'|'||COALESCE(last_error,'-'), ';') FROM (SELECT * FROM pending_operation WHERE ?1 IS NOT NULL ORDER BY seq)";
@@ -150,9 +153,9 @@ static void test_m7_upgrade(stg_env *v) {
     char ws[37], op2[37], nop[37], *id6, *steps6;
     bbf_store *s;
     bb_stg_test_set_target_schema(6);
-    if (!obsolete_scenario(v, "m6 to m7", ws, op2, nop, 1)) { CHECK(0); bb_stg_test_set_target_schema(0); return; }
+    if (!obsolete_scenario(v, "m6 to m7", ws, op2, nop, 1)) { CHECK(0); bb_stg_test_set_target_schema(M7); return; }
     s = bbf_store_open(&v->cfg, ws, &e);
-    bb_stg_test_set_target_schema(0);
+    bb_stg_test_set_target_schema(M7);
     if (!s) { CHECK(0); return; }
     CHECK(bbf_store_schema_version(s) == 6);
     CHECK(qs(s, "SELECT state||'/'||resolution||'/'||last_error FROM pending_operation WHERE op_id=?1", op2, "blocked/obsolete/" BB_STG_OBSOLETE_REASON));
@@ -187,17 +190,17 @@ static void test_m7_interrupted(stg_env *v, const char *point) {
     char ws[37], op2[37], nop[37], p[BB_STG_PATH_MAX], *id6;
     bbf_store *s;
     bb_stg_test_set_target_schema(6);
-    if (!obsolete_scenario(v, point, ws, op2, nop, 1)) { CHECK(0); bb_stg_test_set_target_schema(0); return; }
+    if (!obsolete_scenario(v, point, ws, op2, nop, 1)) { CHECK(0); bb_stg_test_set_target_schema(M7); return; }
     s = bbf_store_open(&v->cfg, ws, &e);
     id6 = s ? q1(s, IDENT7_SQL, "x") : NULL;
     bbf_store_close(s);
-    bb_stg_test_set_target_schema(0);
+    bb_stg_test_set_target_schema(M7);
     bb_stg_join(p, sizeof p, v->root, "wsid.txt");
     stg_write_text(p, ws);
     CHECK_EQ_INT(stg_child(g_self, "open", v->root, point), 77);
     bb_stg_test_set_target_schema(6);
     s = bbf_store_open(&v->cfg, ws, &e);
-    bb_stg_test_set_target_schema(0);
+    bb_stg_test_set_target_schema(M7);
     CHECK(s && bbf_store_schema_version(s) == 6);   /* nothing of step 7 committed */
     if (s) {
         char *now = q1(s, IDENT7_SQL, "x");
@@ -226,17 +229,18 @@ static void test_m6_interim_kept(stg_env *v) {
     char ws[37], op2[37], nop[37];
     bbf_store *s;
     bb_stg_test_set_target_schema(6);
-    if (!obsolete_scenario(v, "m6 interim", ws, op2, nop, 1)) { CHECK(0); bb_stg_test_set_target_schema(0); return; }
+    if (!obsolete_scenario(v, "m6 interim", ws, op2, nop, 1)) { CHECK(0); bb_stg_test_set_target_schema(M7); return; }
     s = bbf_store_open(&v->cfg, ws, &e);
     CHECK(s && bbf_store_schema_version(s) == 6);
     if (s) CHECK(qs(s, "SELECT state||'/'||resolution FROM pending_operation WHERE op_id=?1", op2, "blocked/obsolete"));
     bbf_store_close(s);
-    bb_stg_test_set_target_schema(0);
+    bb_stg_test_set_target_schema(M7);
 }
 
 int main(int argc, char **argv) {
     stg_env v;
     g_self = stg_arg(argc, argv, 0) ? stg_arg(argc, argv, 0) : argv[0];
+    bb_stg_test_set_target_schema(M7);
     if (argc == 3) return child(argc, argv);
     stg_env_init(&v, "m0007");
     test_m7_transition(&v);

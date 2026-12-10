@@ -1,0 +1,6 @@
+D2 tree=cand ASAN_OPTIONS=detect_leaks=1:abort_on_error=1:strict_string_checks=1 exit=1
+   retention: threads 3->3 handles 6->6 modules 35->35 private 8208384->12857344 ws 16658432->21438464
+[FAIL] dll/DLL-13: no thread, module or handle growth; private bytes growth 4648960 B < 1 MiB
+D3 tree=cand ASAN_OPTIONS=detect_leaks=1:abort_on_error=1:strict_string_checks=1:quarantine_size_mb=0 exit=1
+   retention: threads 3->3 handles 6->6 modules 35->35 private 8052736->10661888 ws 16510976->19251200
+[FAIL] dll/DLL-13: no thread, module or handle growth; private bytes growth 2609152 B < 1 MiB

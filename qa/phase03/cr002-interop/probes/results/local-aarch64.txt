@@ -1,0 +1,14 @@
+QA sandbox, Linux aarch64 (not x64 evidence), zig cc 0.17.1, Debug, test-trust package library of 3b77cfb.
+fixed (3b77cfb pkg_owner.c):
+qa_close_wait=CW-1:301.6:PASS
+qa_close_wait=CW-2:301.9:PASS
+   waiter: done=1 ok=1 code=0
+qa_close_wait=CW-3:301.5:PASS
+QA-SUMMARY suite=close_wait fail=0 verdict=PASS
+pre-fix (d7cfd43 pkg_owner.c linked ahead of the archive):
+qa_close_wait=CW-1:50.4:FAIL
+qa_close_wait=CW-2:50.5:FAIL
+   waiter: done=1 ok=0 code=-1
+qa_close_wait=CW-3:50.4:FAIL
+QA-SUMMARY suite=close_wait fail=3 verdict=FAIL
+Note: this pre-check used the probe revision before three locals (w, c, t) were zero-initialised for -Werror=maybe-uninitialized in Release builds; no behavioural change.

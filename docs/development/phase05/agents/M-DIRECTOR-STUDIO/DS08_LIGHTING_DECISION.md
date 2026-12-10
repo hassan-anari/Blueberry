@@ -5,7 +5,7 @@ change has been made; none will be made without the owner's recorded choice.
 
 ## Facts
 - `blueberry.director_scene.v1` has no `lights` member. The engine's `set_light` edits a session-local light rig only;
-  `commit()` does not carry lights (header comment of `contracts/proposals/director_view_v1/bbf_director_view_v1.h`).
+  `commit()` does not carry lights (header comment of `engines/director/studio/candidate/director_view_v1/bbf_director_view_v1.h`).
 - The Studio shows the lighting panel with a permanent "Lighting: session only" badge and explanation, a header badge
   while a light edit is active, and an "unsaved" warning after Apply light. After Save the warning stays (lights were not
   saved); after Reopen the lights are back to the engine default and the warning is gone.

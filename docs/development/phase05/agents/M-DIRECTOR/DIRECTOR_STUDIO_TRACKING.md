@@ -29,7 +29,7 @@ exit criterion names. Evidence, SHAs and CI runs: `docs/development/phase05/agen
 
 | ID | Implementation status | Remaining for DONE |
 |---|---|---|
-| DS-01 | Candidate implemented behind `BB_ENG_DIRECTOR_STUDIO` (default OFF); baseline refusal A000; proposal `contracts/proposals/director_view_v1/ADMISSION.md` | owner admission decision + contract text admitted + independent QA |
+| DS-01 | Candidate implemented behind `BB_ENG_DIRECTOR_STUDIO` (default OFF); baseline refusal A000; proposal `engines/director/studio/candidate/director_view_v1/ADMISSION.md` | owner admission decision + contract text admitted + independent QA |
 | DS-02 | bb.director 0.7.0 (DIR_ADVERTISE_VIEW) produced once on Windows CI; `provenance.task` = PH05-DS-I01; 0.6.0 untouched; packs 1.0.1 reused byte-for-byte | designation of the producing run's digests (workflow `CANON_070_*`) + QA |
 | DS-03 | `ds_lifecycle` on the canonical 0.7.0 DLL through the real host, ASCII + Persian/mixed-Unicode roots, X002 | independent QA on the product path |
 | DS-04 | Studio viewport/frame ownership/picking/editing/NOT_FOUND vs VERIFY in the shipped shell, headless + real Win32 window | independent QA |

@@ -49,7 +49,7 @@ static const cap_def APPROVED[] = {
     { "director@1", 1, 3, { "preview", "shot_list", "gpu", "cancel", "progress", "preview_warnings" }, { "validate_scene", "render_preview", "export_shot_list" }, 1, 0, NULL },
 };
 #ifdef BBF_ENG_DIRECTOR_VIEW
-/* PH05-DS-I01 ENGINEERING ADMISSION CANDIDATE (contracts/proposals/director_view_v1/, CONTRACT_DELTA §9): compiled only
+/* PH05-DS-I01 ENGINEERING ADMISSION CANDIDATE (engines/director/studio/candidate/director_view_v1/, CONTRACT_DELTA §9): compiled only
  * into the isolated engineering configuration (-DBB_ENG_DIRECTOR_STUDIO=ON); never into the shared-baseline production
  * library, whose approved table above stays exactly the admitted 1.5.0 set. Struct table (no operations, no features),
  * table ABI 1, minimum size 8 + 7 function pointers. Becomes a row of APPROVED only when the contract owner admits it. */

@@ -2,7 +2,7 @@
 #include "bb_director.h"
 #include "bb_services.h"
 #include "bb_content.h"
-#include "bbf_director_view_v1.h"   /* contracts/proposals/director_view_v1 (admission candidate) */
+#include "bbf_director_view_v1.h"   /* engines/director/studio/candidate/director_view_v1 (admission candidate) */
 #include "bbf/bbf_host.h"
 #include "bbf/bbf_jobs.h"
 #include "bbf/bbf_pkg.h"

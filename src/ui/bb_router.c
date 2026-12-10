@@ -45,6 +45,11 @@ void bb_router_init(bb_router *r, int locale) {
     for (i = 0; i < BB_ROUTE_TOTAL; i++) r->state[i] = BBF_ROUTE_NOT_IMPLEMENTED;
     for (k = 0; k < sizeof k_available / sizeof k_available[0]; k++) r->state[bb_router_find_id(k_available[k])] = BBF_ROUTE_AVAILABLE;
     r->state[BB_ROUTE_LIB_INDEX] = BBF_ROUTE_AVAILABLE;
+#ifdef BB_ENG_MEDIA_WORKFLOW
+    /* PH06-MA-I01 engineering configuration only: MEDIA-01 library, MEDIA-02 asset detail (same page) */
+    r->state[bb_router_find_id("MEDIA-01")] = BBF_ROUTE_AVAILABLE;
+    r->state[bb_router_find_id("MEDIA-02")] = BBF_ROUTE_AVAILABLE;
+#endif
     /* start at Overview: local-first, no sign-in gate (no live auth provider in Phase 02) */
     bb_router_match("home", &r->hist[0]);
     r->count = 1;

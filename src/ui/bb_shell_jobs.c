@@ -103,7 +103,12 @@ static void job_row(bb_shell *sh, const bbf_job_info *j) {
     cui_row(ui, .gap = 12, .pad_y = 10, .width = CUI_FILL) {
         bb_icon(sh, icon, 16, bb_c(sh, role));
         cui_column(ui, .gap = 6, .width = CUI_FILL) {
+#ifdef BB_ENG_MEDIA_WORKFLOW
+            /* PH06-MA-I01: media jobs are submitted with an i18n key as title ("ma.job.*"), shown localised */
+            cui_text(ui, !strncmp(j->title, "ma.job.", 7) ? bb_t(sh, j->title) : j->title[0] ? j->title : j->owner, .font = sh->f_medium, .size = 13.5f, .color = bb_c(sh, BB_ROLE_TEXT));
+#else
             cui_text(ui, j->title[0] ? j->title : j->owner, .font = sh->f_medium, .size = 13.5f, .color = bb_c(sh, BB_ROLE_TEXT));
+#endif
             if (j->state == BBF_JOB_RUNNING)
                 cui_progress(ui, (float)j->fraction, .height = 3);
             cui_text(ui, line, .size = 12.5f, .color = bb_c(sh, BB_ROLE_TEXT_MUTED));

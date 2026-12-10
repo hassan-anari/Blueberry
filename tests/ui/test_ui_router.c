@@ -34,7 +34,15 @@ int main(void) {
     }
     /* honest availability: Overview, General & appearance, Packages & resources and Updates & diagnostics (pages that
      * state when their service is unavailable), search, job center, resource install and the internal showcase */
+#ifdef BB_ENG_MEDIA_WORKFLOW
+    /* PH06-MA-I01 engineering configuration only: + MEDIA-01, MEDIA-02 */
+    CHECK_EQ_INT(avail, 15);
+    CHECK_EQ_INT(r.state[bb_router_find_id("MEDIA-01")], BBF_ROUTE_AVAILABLE);
+    CHECK_EQ_INT(r.state[bb_router_find_id("MEDIA-02")], BBF_ROUTE_AVAILABLE);
+#else
     CHECK_EQ_INT(avail, 13);   /* Phase 03: + AUTH-01, AUTH-02, AUTH-03; PH03-W01: + PLAN-01, PLAN-04 */
+    CHECK_EQ_INT(r.state[bb_router_find_id("MEDIA-01")], BBF_ROUTE_NOT_IMPLEMENTED);
+#endif
     CHECK_EQ_INT(r.state[bb_router_find_id("PLAN-01")], BBF_ROUTE_AVAILABLE);
     CHECK_EQ_INT(r.state[bb_router_find_id("PLAN-04")], BBF_ROUTE_AVAILABLE);
     CHECK_EQ_INT(r.state[bb_router_find_id("PLAN-02")], BBF_ROUTE_NOT_IMPLEMENTED);   /* follow-up work */

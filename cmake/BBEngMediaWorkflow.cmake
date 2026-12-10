@@ -20,6 +20,7 @@ endif()
 set(BB_MA_SOURCES
   ${CMAKE_SOURCE_DIR}/src/ui/bb_media_core.c
   ${CMAKE_SOURCE_DIR}/src/ui/bb_media_run.c
+  ${CMAKE_SOURCE_DIR}/src/ui/bb_shell_media.c
   ${CMAKE_SOURCE_DIR}/integrations/media_asr/src/bb_media_pcm.c
   ${CMAKE_SOURCE_DIR}/integrations/media_asr/host/bb_mt_reader.c)
 set(BB_MA_INCLUDES ${CMAKE_SOURCE_DIR}/src/ui ${CMAKE_SOURCE_DIR}/integrations/media_asr/include
@@ -38,4 +39,4 @@ endif()
 # the accepted integration sources are compiled unchanged; their one -Wformat=2 diagnostic (a caller-supplied format in
 # bb_media_pcm.c's diagnostic helper) is not an error of this configuration
 set_source_files_properties(${CMAKE_SOURCE_DIR}/integrations/media_asr/src/bb_media_pcm.c
-  ${CMAKE_SOURCE_DIR}/integrations/media_asr/host/bb_mt_reader.c PROPERTIES COMPILE_OPTIONS "-Wno-format-nonliteral")
+  ${CMAKE_SOURCE_DIR}/integrations/media_asr/host/bb_mt_reader.c TARGET_DIRECTORY bb_ui PROPERTIES COMPILE_OPTIONS "-Wno-format-nonliteral")

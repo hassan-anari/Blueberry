@@ -220,6 +220,12 @@ int bb_ws_dirty(bb_shell *sh);              /* drafts in the workspace / account
 /* PH03-W01 Content Workspace (bb_shell_content.c): PLAN-01 board, PLAN-04 detail on the canonical content model */
 void bb_view_board(bb_shell *sh);           /* PLAN-01 work/board */
 void bb_view_content(bb_shell *sh);         /* PLAN-04 work/content/:id */
+#ifdef BB_ENG_MEDIA_WORKFLOW
+void bb_view_media(bb_shell *sh);           /* PH06-MA-I01 MEDIA-01/02 + OV-06 + OV-10 + media jobs (engineering configuration only) */
+void bb_media_view_select(const char *asset_id, int open_tx);
+void bb_media_view_provenance(const char *job_id);
+int bb_media_view_quiesce(bb_shell *sh, int timeout_ms);
+#endif
 /* open PLAN-04 on an exact content id; rev > 0 = the revision the opener displayed (a mismatch is reported) */
 void bb_content_request(bb_shell *sh, const char *id, long long rev);
 /* tests */

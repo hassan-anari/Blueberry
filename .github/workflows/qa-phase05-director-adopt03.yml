@@ -114,7 +114,11 @@ jobs:
           test ${PIPESTATUS[0]} -eq 0
           ldd qb/qa03_probe.exe | tee ev/qa03_probe_dependencies.txt
           sha256sum qb/qa03_probe.exe | tee -a ev/toolchain.txt
-          git -C impl status --porcelain --untracked-files=no | tee ev/impl_status.txt
+      - name: Implementation tree unmodified by the build
+        shell: pwsh
+        run: |
+          $s = git -C impl status --porcelain --untracked-files=no; "tracked changes in impl: [$($s -join '; ')]" | Tee-Object ev/impl_status.txt
+          if ("${{ matrix.tree }}" -eq "candidate" -and $s) { throw "candidate tree modified" }
       - name: Legacy layout (accepted 0.5.2 and candidate 0.6.0 DLLs, canonical packs, no package manager)
         run: |
           set -eo pipefail

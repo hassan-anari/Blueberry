@@ -1,4 +1,8 @@
 name: qa-phase03-content-workspace
+# PH03-W-QA02 update (same single QA workflow): the probes now run against an EXACT source revision checked out on the
+# runner (inputs.exec_sha, default the R01 candidate 7a0fa41) with the QA files of this branch copied in, plus a
+# release job on a RUNNER-LOCAL trial merge of that source into the promoted Foundation (inputs.foundation_sha,
+# default c257262 = phase03/integration). Nothing is pushed or merged in git; the merge exists only on the runner.
 # PH03-W-QA01 (QA-owned, the one dedicated QA workflow of this review). Independent Windows reproduction of the
 # PR #73 Content Workspace checks on the EXACT reviewed executable source, plus the QA probes
 # qa/phase03/content-workspace/tests/qa_w01_content.c.
@@ -19,7 +23,11 @@ on:
       exec_sha:
         description: "reviewed executable source revision (identity gate)"
         required: false
-        default: "506236ad3c688b99bdb15957bc9ee3dcf4fd320a"
+        default: "7a0fa41aae40cfef470b69b70ecfcd2dbea76017"
+      foundation_sha:
+        description: "promoted Foundation for the runner-local trial merge"
+        required: false
+        default: "c2572623458c30697067e02d8f22e0acbda2e91a"
   pull_request:
     # the QA PR (#77) only; a new workflow file is not dispatchable before it exists on the default branch
     branches: [phase03/content-workspace]
@@ -39,20 +47,27 @@ env:
 
 jobs:
   windows-x64:
-    name: QA W01 Windows x64 ${{ matrix.config }}
+    name: QA W01 Windows x64 ${{ matrix.mode }} ${{ matrix.config }}
     runs-on: windows-2025
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
         include:
-          - config: release
+          - mode: candidate
+            config: release
             build_type: Release
             extra: "-DBB_FETCH_DEPS=ON -DBB_ASSERTS=OFF -DBB_FAULT_INJECTION=OFF"
             publish_build: true
-          - config: debug-asserts
+          - mode: candidate
+            config: debug-asserts
             build_type: Debug
             extra: "-DBB_FETCH_DEPS=ON -DBB_ASSERTS=ON -DBB_FAULT_INJECTION=ON"
+            publish_build: false
+          - mode: trial-merge
+            config: release
+            build_type: Release
+            extra: "-DBB_FETCH_DEPS=ON -DBB_ASSERTS=OFF -DBB_FAULT_INJECTION=OFF"
             publish_build: false
     defaults:
       run:
@@ -65,17 +80,37 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           fetch-depth: 0
-      - name: Identity gate (reviewed executable source unchanged)
+      - name: Exact source on the runner (candidate, or trial merge into the Foundation) + QA files
         shell: pwsh
         run: |
-          $head = "${{ github.event.pull_request.head.sha || github.sha }}"
-          $exec = "${{ inputs.exec_sha || '506236ad3c688b99bdb15957bc9ee3dcf4fd320a' }}"
+          $qa = "${{ github.event.pull_request.head.sha || github.sha }}"
+          $exec = "${{ inputs.exec_sha || '7a0fa41aae40cfef470b69b70ecfcd2dbea76017' }}"
+          $found = "${{ inputs.foundation_sha || 'c2572623458c30697067e02d8f22e0acbda2e91a' }}"
           git cat-file -e "$exec^{commit}"
-          $changed = git diff --name-only $exec HEAD -- . ':(exclude)docs/**' ':(exclude)qa/**' ':(exclude).github/workflows/qa-phase03-content-workspace.yml'
-          if ($changed) { Write-Output $changed; throw "reviewed source differs from $exec outside docs/ and qa/" }
-          "QA_HEAD=$head" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          Copy-Item -Recurse qa\phase03\content-workspace "$env:RUNNER_TEMP\qafiles"
+          git -c advice.detachedHead=false checkout --detach $exec
+          if ("${{ matrix.mode }}" -eq "trial-merge") {
+            git cat-file -e "$found^{commit}"
+            git -c advice.detachedHead=false checkout --detach $found
+            git -c user.name=qa -c user.email=qa@invalid merge --no-commit --no-ff $exec
+            if ($LASTEXITCODE -ne 0) { git status --short; throw "trial merge has conflicts" }
+            $tree = (git write-tree).Trim()
+            "TRIAL_TREE=$tree" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+            "BUILD_SRC=$tree" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+            Write-Output "trial_merge=clean foundation=$found source=$exec tree=$tree"
+          } else {
+            if ((git rev-parse HEAD).Trim() -ne $exec) { throw "not at $exec" }
+            "TRIAL_TREE=none" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+            "BUILD_SRC=$exec" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          }
+          if (git diff --name-only HEAD -- . ':(exclude)qa/**') { if ("${{ matrix.mode }}" -ne "trial-merge") { throw "tracked tree differs from $exec" } }
+          New-Item -ItemType Directory -Force qa\phase03 | Out-Null
+          if (Test-Path qa\phase03\content-workspace) { Remove-Item -Recurse -Force qa\phase03\content-workspace }
+          Copy-Item -Recurse "$env:RUNNER_TEMP\qafiles" qa\phase03\content-workspace
+          "QA_HEAD=$qa" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           "BB_SHA=$exec" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
-          Write-Output "identity_gate=PASS qa_head=$head exec_source=$exec"
+          "FOUNDATION_SHA=$found" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          Write-Output "identity=PASS mode=${{ matrix.mode }} qa_head=$qa exec_source=$exec"
       - uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c   # v2.34.0
         with:
           msystem: UCRT64
@@ -89,7 +124,7 @@ jobs:
         run: |
           mkdir -p evidence
           bash tools/ci/msys2_install_locked.sh tools/ci/msys2-ucrt64.lock msys2-pkg-cache 2>&1 | tail -5 | tee evidence/toolchain_install.txt
-          { echo "qa_head=$QA_HEAD exec_source=$BB_SHA config=${{ matrix.config }} run=${{ github.run_id }} attempt=${{ github.run_attempt }}"
+          { echo "qa_head=$QA_HEAD exec_source=$BB_SHA mode=${{ matrix.mode }} foundation=$FOUNDATION_SHA trial_tree=$TRIAL_TREE config=${{ matrix.config }} run=${{ github.run_id }} attempt=${{ github.run_attempt }}"
             echo "lock_sha256=$(sha256sum tools/ci/msys2-ucrt64.lock | cut -d' ' -f1)"
             gcc --version | head -1; cmake --version | head -1; echo "ninja $(ninja --version)"; } | tee evidence/toolchain.txt
       - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
@@ -117,7 +152,7 @@ jobs:
           set -o pipefail
           cd "$OV"
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=${{ matrix.build_type }} -DBB_WERROR=ON ${{ matrix.extra }} \
-            -DBB_DEPS_DIR="$WS/deps-cache" -DBB_SOURCE_SHA=$BB_SHA -DCMAKE_EXE_LINKER_FLAGS="-static" 2>&1 | tee "$WS/evidence/configure.log"
+            -DBB_DEPS_DIR="$WS/deps-cache" -DBB_SOURCE_SHA=$BUILD_SRC -DCMAKE_EXE_LINKER_FLAGS="-static" 2>&1 | tee "$WS/evidence/configure.log"
           cmake --build build -j4 2>&1 | tee "$WS/evidence/build.log"
           cp build/stage/Blueberry/BUILD_CONFIG.txt "$WS/evidence/build_config.txt"
       - name: CTest (reviewed suites + qa_w01_content; excludes heavy)
@@ -128,28 +163,29 @@ jobs:
           rc=${PIPESTATUS[0]}
           set -e
           cd "$WS"
-          grep -E "PASS test_ui_content|FAIL test_ui_content|QA-W01|qa_w01_content|tests passed" evidence/ctest.log | sed 's/^[0-9]*: //' | tee evidence/qa_w01_summary.txt
+          grep -E "PASS test_|FAIL test_|QA-W01|qa_w01_|tests passed|ui selftest" evidence/ctest.log | sed 's/^[0-9]*: //' | tee evidence/qa_w01_summary.txt
           grep -E "\*\*\*Skipped|\*\*\*Not Run" evidence/ctest.log | tee evidence/ctest-skipped.txt || true
           python - <<'EOF' | tee -a evidence/qa_w01_summary.txt
           import xml.etree.ElementTree as ET
           r = ET.parse('evidence/ctest-junit.xml').getroot()
           s = r if r.tag == 'testsuite' else r.find('testsuite')
           cases = list(s.iter('testcase'))
-          rev = [c for c in cases if c.get('name') != 'qa_w01_content']
+          rev = [c for c in cases if not c.get('name').startswith('qa_w01_')]
           bad = [c.get('name') for c in rev if c.get('status') != 'run']
           print(f"reviewed_suites total={len(rev)} not_passed={len(bad)} {' '.join(bad)}")
-          print(f"qa_w01_content present={any(c.get('name')=='qa_w01_content' for c in cases)}")
+          print(f"qa_probes present={sorted(c.get('name') for c in cases if c.get('name').startswith('qa_w01_'))}")
           EOF
           mkdir -p evidence/qa evidence/ui
           cp "$OV"/build/qa-evidence/*.png evidence/qa/ 2>/dev/null || true
-          cp "$OV"/evidence/ui/W01_*.png evidence/ui/ 2>/dev/null || true
+          cp "$OV"/evidence/ui/W01*.png evidence/ui/ 2>/dev/null || true
+          mkdir -p evidence/ui-window-w01 && cp -r "$OV"/evidence/ui-window-w01/. evidence/ui-window-w01/ 2>/dev/null || true
           exit $rc
       - name: Smoke + native Win32 self-test (screenshots + UIA)
         if: always()
         run: |
           cd "$OV"
           ./build/stage/Blueberry/blueberry.exe --version | tee "$WS/evidence/smoke_version.txt"
-          grep -q "source=$BB_SHA" "$WS/evidence/smoke_version.txt"
+          grep -q "source=$BUILD_SRC" "$WS/evidence/smoke_version.txt"
           set +e; BB_UI_SELFTEST=1 ./build/stage/Blueberry/blueberry.exe > "$WS/evidence/smoke_gui.txt" 2>&1; rc=$?; set -e
           echo "gui_exit=$rc" | tee -a "$WS/evidence/smoke_gui.txt"
           grep -E "ui selftest" "$WS/evidence/smoke_gui.txt" | tail -3
@@ -173,7 +209,7 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
         if: always()
         with:
-          name: qa-w01-evidence-${{ matrix.config }}-${{ github.run_attempt }}
+          name: qa-w01-evidence-${{ matrix.mode }}-${{ matrix.config }}-${{ github.run_attempt }}
           path: evidence/
           if-no-files-found: error
           retention-days: 30

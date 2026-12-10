@@ -28,6 +28,7 @@
 #include "bbf/bbf_pkg.h"
 #include "bbf/bbf_platform.h"
 #include "bbf/bbf_settings.h"
+#include "bbf/bbf_pkgreg.h"
 #include "bbf/bbf_storage.h"
 #include "bbf/bbf_storage_ext.h"
 #include "bbf/bbf_storage_sync.h"
@@ -89,6 +90,12 @@ static int open_ctx(ctx *c, const opts *o, int fresh_ws) {
     memset(&e, 0, sizeof e);
     memset(c, 0, sizeof *c);
     if (!(c->pm = fx_open(o->root, &e))) { printf("pm: %s\n", e.message); return 0; }
+    {   /* storage side of the registry binding, as bbf_app does it (CR-003 §6 step 2: bbf_pkgreg_bind_storage on the
+         * packages root); without it every package pin is refused */
+        char pk[1100];
+        snprintf(pk, sizeof pk, "%s/packages", o->root);
+        if (bbf_pkgreg_bind_storage(pk, &e) != BBF_OK) printf("pkgreg bind: %s\n", e.message);
+    }
     add_keys(c->pm, o->pins);
     BBF_STRUCT_INIT_HEADER(jc, bbf_jobs_config, 1);
     jc.workers = 3;
@@ -364,6 +371,10 @@ static int do_run(const opts *o, const char *self) {
                                                          bb_ma_refusal_of(BBF_CANCELLED, j.state) == BB_MA_R_CANCELLED,
                 "cancel requested in stage '%s' (target %s, progress %.4f): record %s / %s at stage %s, no transcript", stage, ST[s], pr,
                 bb_ma_job_state_name(j.state), j.result, j.stage);
+        }
+        {   /* the runtime releases engines when idle (bb_ma_poll): bounded wait until module.asr is unloaded */
+            double t1 = bbf_now();
+            while (bbf_host_is_loaded(c.h, "module.asr") && bbf_now() - t1 < 30) { bb_ma_poll(&c.rt); bbf_sleep_ms(20); }
         }
         rep("F04d", bbf_pkg_lease_count(c.pm, model(0)->pin.package_id) == 0 && bbf_pkg_lease_count(c.pm, "module.asr") == 0 &&
                         !bbf_host_is_loaded(c.h, "module.asr"),

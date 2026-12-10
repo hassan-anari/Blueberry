@@ -158,9 +158,10 @@ static const char *asset_state_key(int s) {
     }
 }
 
-static void library(bb_shell *sh) {
+static void library(bb_shell *sh, float width) {
     cui_ctx *ui = sh->ui;
-    int i;
+    int i, per = (int)((width + 12.0f) / (232.0f + 12.0f));
+    if (per < 1) per = 1;
     if (!g.nassets) {
         cui_box(ui, .width = CUI_FILL, .pad = 32, .bg = bb_c(sh, BB_ROLE_SURFACE), .border = 1, .border_color = bb_c(sh, BB_ROLE_BORDER), .radius = 12) {
             if (cui_empty_state(ui, bb_t(sh, "ma.empty.title"), .icon = CUI_ICON_UPLOAD, .description = bb_t(sh, "ma.empty.desc"),
@@ -169,9 +170,11 @@ static void library(bb_shell *sh) {
         }
         return;
     }
-    cui_row(ui, .gap = 12, .width = CUI_FILL) {
-        for (i = 0; i < g.nassets; i++) {
-            const bb_ma_asset *a = &g.asset[i];
+    /* rows of a fixed number of 232 px tiles computed from the room the page has (no reliance on wrapping) */
+    for (i = 0; i < g.nassets; i += per) cui_row(ui, .gap = 12, .width = CUI_PX(width)) {
+        int k;
+        for (k = i; k < g.nassets && k < i + per; k++) {
+            const bb_ma_asset *a = &g.asset[k];
             char nm[300], facts[200], d[48];
             bool sel = !strcmp(g.sel, a->asset_id), hit;
             cui_push_id(ui, a->asset_id);
@@ -228,7 +231,7 @@ static void detail(bb_shell *sh) {
 static void import_dialog(bb_shell *sh, const bb_ma_rt *rt) {
     cui_ctx *ui = sh->ui;
     if (!g.import_open) return;
-    cui_dialog(ui, bb_t(sh, "ma.import.title"), &g.import_open, .width = 520, .description = bb_t(sh, "ma.import.consent")) {
+    cui_dialog(ui, bb_t(sh, "ma.import.title"), &g.import_open, .width = 520, .no_close_button = true, .description = bb_t(sh, "ma.import.consent")) {
         cui_input(ui, "ma-import-path", g.import_path, sizeof g.import_path, .label = bb_t(sh, "ma.import.path"),
                   .placeholder = "C:\\Media\\interview.mp4", .hint = bb_t(sh, "ma.import.hint"), .autofocus = true);
         if (g.last_refusal != BB_MA_R_NONE && !strcmp(g.last_what, "import")) refusal_card(sh, g.last_refusal, g.last_msg);
@@ -258,7 +261,7 @@ static void tx_dialog(bb_shell *sh, const bb_ma_rt *rt) {
     if (!g.tx_open || !a) return;
     isolate(a->name, nm, sizeof nm);
     snprintf(title, sizeof title, "%s %s", bb_t(sh, "ma.tx.title"), nm);
-    cui_dialog(ui, title, &g.tx_open, .width = 600) {
+    cui_dialog(ui, title, &g.tx_open, .width = 600, .no_close_button = true) {
         langs[0] = bb_t(sh, "ma.lang.fa"); langs[1] = bb_t(sh, "ma.lang.en");
         cui_text(ui, bb_t(sh, "ma.tx.language"), .font = sh->f_medium, .size = 13, .color = bb_c(sh, BB_ROLE_TEXT));
         cui_segmented(ui, "ma-tx-lang", langs, 2, &g.lang, .size = CUI_SIZE_SM);
@@ -470,10 +473,9 @@ void bb_view_media(bb_shell *sh) {
     bb_ma_poll(&rt);
     refresh(sh, &rt, 0);
     if (bb_ma_pending()) sh->pending_wake = sh->pending_wake > 0 && sh->pending_wake < 0.1f ? sh->pending_wake : 0.1f;
-    cui_row(ui, .gap = 8, .width = CUI_FILL, .align = CUI_ALIGN_CENTER) {
-        cui_column(ui, .gap = 2, .width = CUI_FILL) {
-            bb_page_title(sh, bb_t(sh, "nav.media"), bb_t(sh, "ma.subtitle"));
-        }
+    cui_row(ui, .gap = 8, .width = CUI_FILL, .align = CUI_ALIGN_CENTER, .wrap = true) {
+        /* the shared header already names the page (UI-POLISH-05); only the design's subtitle line is drawn here */
+        cui_text(ui, bb_t(sh, "ma.subtitle"), .size = 13.5f, .color = bb_c(sh, BB_ROLE_TEXT_SECONDARY), .width = CUI_FILL);
         cui_badge(ui, bb_t(sh, "ma.engineering"), .tone = CUI_TONE_VIOLET);
         if (cui_button(ui, bb_t(sh, "ma.import"), .variant = CUI_BUTTON_PRIMARY, .icon = CUI_ICON_UPLOAD, .disabled = !have || g.deps_bad != 0))
             { g.import_open = true; g.last_refusal = BB_MA_R_NONE; }
@@ -491,17 +493,22 @@ void bb_view_media(bb_shell *sh) {
         deps_panel(sh);
         return;
     }
-    {
-        int wide = sh->width >= 1360;
-        cui_row(ui, .gap = 16, .width = CUI_FILL) {
-            cui_column(ui, .gap = 12, .width = CUI_GROW(1)) {
-                library(sh);
-                if (!wide) { detail(sh); jobs_panel(sh, &rt); deps_panel(sh); }
+    {   /* the page's own room, as the Content Board computes it (sidebar expanded 252 / collapsed 68, dock, 26 px pads) */
+        float room = (float)sh->width - (sh->st->sidebar_collapsed ? 68.0f : 252.0f) - (sh->dock_open ? 341.0f : 0.0f) - 52.0f - 1.0f;
+        int wide = room >= 1180.0f;
+        if (room < 320.0f) room = 320.0f;
+        if (wide) {
+            float side = 420.0f, lib = room - side - 16.0f;
+            cui_row(ui, .gap = 16, .width = CUI_PX(room)) {
+                cui_column(ui, .gap = 12, .width = CUI_PX(lib)) { library(sh, lib); }
+                cui_column(ui, .gap = 12, .width = CUI_PX(side)) { detail(sh); jobs_panel(sh, &rt); deps_panel(sh); }
             }
-            if (wide) cui_column(ui, .gap = 12, .width = CUI_PX(420)) {
-                detail(sh);
-                jobs_panel(sh, &rt);
-                deps_panel(sh);
+        } else {
+            float half = (room - 16.0f) / 2.0f;
+            library(sh, room);
+            cui_row(ui, .gap = 16, .width = CUI_PX(room)) {
+                cui_column(ui, .gap = 12, .width = CUI_PX(half)) { detail(sh); deps_panel(sh); }
+                cui_column(ui, .gap = 12, .width = CUI_PX(half)) { jobs_panel(sh, &rt); }
             }
         }
     }

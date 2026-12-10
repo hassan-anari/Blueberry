@@ -27,7 +27,7 @@ Surfaces — no new canonical route, no frozen PNG edited:
 | Surface | Source | Phase 04 L-AGENT-UI scope |
 |---|---|---|
 | AGENT-01 `agent` | SCREEN_SPECIFICATIONS AGENT-01, CHAT_VISUAL_SPEC | conversation rail (New chat, search, recent/archived, rename, archive, delete); transcript; header with title + brand/context chip; composer; run/stream states; typed blocks; rail collapses to icon rail below 1360 px |
-| OV-01 dock | SCREEN_SPECIFICATIONS OV-01 | same conversation/branch/draft as AGENT-01 (shared model); Ctrl+J; Expand → AGENT-01; trailing edge (mirrors in RTL); overlays content below 1280 px |
+| OV-01 dock | SCREEN_SPECIFICATIONS OV-01 | same conversation/branch/draft as AGENT-01 (shared model); Ctrl+J; Expand → AGENT-01; trailing edge (mirrors in RTL); overlays content below 1280 px (the specification; at `a44523e` the dock did NOT overlay and was clipped at 1280×720 / 1366×768 — QA-L-05, fixed by PH04-L02) |
 | OV-03 Job Center | existing (B-UI) | run link only; Agent run outcome shown from the run snapshot, never from the job (QA-K-O11) |
 | OV-04 approval | SCREEN_SPECIFICATIONS OV-04 | proposal sheet: ops, exact digest (locally recomputed), approve/reject; stale/expired/applied/rejected/failed states |
 | OV-06 consent | SCREEN_SPECIFICATIONS OV-06 | attachment consent listing every local file that leaves the device (name, size, SHA-256, purpose); PDF/audio/video reference-only |

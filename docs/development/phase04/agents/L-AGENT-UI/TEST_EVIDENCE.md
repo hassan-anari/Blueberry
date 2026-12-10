@@ -31,8 +31,10 @@ Fixture data is synthetic (labelled MockProvider fixture); no live provider, no 
 empty; rich (all eight block kinds, untrusted Markdown, raw HTML shown as text); streaming (Stop); OV-04 proposal
 (digest verified locally) and OV-04 stale (409 re-read, Approve disabled); OV-06 consent (PNG leaves the device, PDF
 reference-only); OV-07 rate-limited (Retry-After countdown 42 s); OV-07 run-unknown (no Retry); failed-partial (Retry,
-partial kept); unknown blocks (optional dropped, required notice); OV-01 dock (shared conversation/draft, 1280×720
-overlay); OV-09 delete; stopped (cancel → cancelled). Reviewed visually on the downloaded artifact; each state is also
+partial kept); unknown blocks (optional dropped, required notice); OV-01 dock (shared conversation/draft; **wording corrected by
+PH04-L02:** the 1280×720 capture at `a44523e` is NOT an overlay — it shows the dock pushed past the window edge, its Close
+and composer Send clipped off-window, inherited from the accepted shell `bf29a61`: independent QA finding QA-L-05, fixed in
+PH04-L02, see `L02/DISPOSITIONS.md`); OV-09 delete; stopped (cancel → cancelled). Reviewed visually on the downloaded artifact; each state is also
 asserted in the harness (a state that does not reach its claim exits non-zero).
 
 ## Requirement coverage

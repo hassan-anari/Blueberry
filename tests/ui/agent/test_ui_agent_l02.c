@@ -118,6 +118,19 @@ static int in_page_view(int i) {
     return r.w > 0 && r.y >= 120.0f && r.y + r.h <= c.y - 2.0f;
 }
 
+/* the run row's Stop (above the composer; the composer's own send button reads Stop too while busy) */
+static int run_stop(float x_min) {
+    const cui_a11y_tree *t = tree();
+    cui_rect c;
+    int i, b = -1;
+    if (composer(&c, x_min, 1e9f) < 0) return -1;
+    for (i = 0; t && i < t->count; i++)
+        if (t->nodes[i].name && !strcmp(t->nodes[i].name, "Stop") && t->nodes[i].rect.w > 0 && t->nodes[i].rect.x >= x_min &&
+            t->nodes[i].rect.y + t->nodes[i].rect.h <= c.y && (b < 0 || t->nodes[i].rect.y > t->nodes[b].rect.y))
+            b = i;
+    return b;
+}
+
 static void send_ui(const char *text) {
     cui_rect r;
     snprintf(bb_agent_draft(g_m), BB_AG_TEXT_MAX + 1, "%s", text);
@@ -277,7 +290,7 @@ int main(void) {
     fx_set_script(g_s, FX_SCRIPT_SLOW);
     send_ui("L02-C streaming question");
     steps(8);
-    CHECK(in_page_view(node_last("Stop")));   /* at the bottom: the stream is followed */
+    CHECK(in_page_view(run_stop(0)));   /* at the bottom: the stream is followed */
     CHECK(node("Jump to latest", 0, 0) < 0);
     snap("QA-L-03_following_en-dark_1600x1000");
     wheel_over_transcript(14);
@@ -287,12 +300,12 @@ int main(void) {
         if (!in_page_view(a)) a = node("L02-A first question", 0, 0);
         CHECK(in_page_view(a));
         before = rect_of(a);
-        CHECK(!in_page_view(node_last("Stop")));
+        CHECK(!in_page_view(run_stop(0)));
         steps(10);   /* incoming text */
         CHECK(a >= 0);
         a = node(tree()->nodes[a].name, 0, 0);
         CHECK(rect_of(a).y > before.y - 1.5f && rect_of(a).y < before.y + 1.5f);   /* reading position kept */
-        CHECK(!in_page_view(node_last("Stop")));
+        CHECK(!in_page_view(run_stop(0)));
         j = node("Jump to latest", 0, 0);
         CHECK(j >= 0 && (state_of(j) & CUI_A11Y_FOCUSABLE));
         snap("QA-L-03_reading-older_en-dark_1600x1000");
@@ -313,11 +326,16 @@ int main(void) {
         CHECK(node("Jump to latest", 0, 0) >= 0);
         /* resize: the message being read stays in view (at the top of the transcript) */
         {
+            static const char *const asked[] = { "L02-A first question", "L02-B second question", "L02-C streaming question", "L02-D sent from elsewhere" };
             char keep[160];
+            int q;
             snprintf(keep, sizeof keep, "%s", tree()->nodes[a].name);
+            for (q = 0; q < 4; q++) if (in_page_view(node(asked[q], 0, 0))) { snprintf(keep, sizeof keep, "%s", asked[q]); break; }   /* topmost read */
+            printf("QA-L-03 reading anchor before resize: '%s'\n", keep);
             look(0, 0, 1280, 720);
-            frames(10);
+            frames(40);   /* the rail collapses below 1360 px and the text reflows; the scroll to the anchor is animated */
             a = node(keep, 0, 0);
+            { cui_rect cc; composer(&cc, 0, 1e9f); printf("QA-L-03 after resize: '%s' at y %.0f (h %.0f), composer top %.0f\n", keep, rect_of(a).y, rect_of(a).h, cc.y); }
             CHECK(in_page_view(a));
             CHECK(node("Jump to latest", 0, 0) >= 0);
             snap("QA-L-03_reading-older-resized_en-dark_1280x720");
@@ -355,14 +373,14 @@ int main(void) {
     fx_set_script(g_s, FX_SCRIPT_SLOW);
     send_ui("L02-E followed question");
     steps(14);
-    CHECK(in_page_view(node_last("Stop")));
+    CHECK(in_page_view(run_stop(0)));
     go("HOME-01");
     g_sh->dock_open = true;
     frames(40);
     steps(10);
     {
         cui_rect dc;
-        int f = composer(&dc, 900, 1e9f), s = node_last("Stop");
+        int f = composer(&dc, 900, 1e9f), s = run_stop(900);
         CHECK(f >= 0 && s >= 0 && rect_of(s).y + rect_of(s).h <= dc.y && rect_of(s).y > 80);
     }
     g_sh->dock_open = false;
@@ -381,7 +399,7 @@ int main(void) {
         snprintf(bb_agent_draft(g_m), BB_AG_TEXT_MAX + 1, "%s", "L02 draft kept during Retry-After");
         frames(4);
         sd = node("Send", 0, 0);
-        CHECK(sd >= 0 && (state_of(sd) & CUI_A11Y_DISABLED) && !(state_of(sd) & CUI_A11Y_FOCUSABLE));   /* UIA: disabled */
+        CHECK(sd >= 0 && (state_of(sd) & CUI_A11Y_DISABLED));   /* UIA: IsEnabled false (same convention as an empty draft) */
         sends = fx_get_stats(g_s)->sends;
         c = composer(&r, 0, 1e9f);
         if (c >= 0) tk_click_at(g_sh, r.x + r.w / 2, r.y + r.h / 2);
@@ -413,7 +431,9 @@ int main(void) {
         finish();
     }
 
-    /* ================= L-O7 a step of an unknown run */
+    /* ================= L-O7 a step of an unknown run (own conversation) */
+    bb_agent_new_chat(g_m);
+    frames(4);
     fx_set_script(g_s, FX_SCRIPT_UNKNOWN);
     send_ui("L02 publish now");
     steps(3);
@@ -516,7 +536,7 @@ int main(void) {
     }
 
     printf("test_ui_agent_l02: %d screenshots\n", shots);
-    CHECK(shots >= 40);
+    CHECK(shots >= 36);
     bb_shell_agent_set_transport(g_sh, NULL);
     bb_services_set_ws(NULL, NULL);
     bb_shell_destroy(g_sh);

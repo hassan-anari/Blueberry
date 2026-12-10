@@ -86,6 +86,8 @@ typedef struct bb_agent_view {
     int restore_step;              /* 1: request focus; 2: check it landed, else the fallback */
     int was_delete_open, was_proposal_open, delete_confirmed;
     cui_id fb_field, fb_search;    /* fallback targets built this frame (0 when not built / not focusable) */
+    char pending_branch[BB_AG_ID]; /* QA-L-01: version chosen this frame, switched at the next tick */
+    unsigned long opener_seen;     /* QA-L-06: frame + 1 in which the opener (or the restore target) was last built */
 } bb_agent_view;
 
 /* ------------------------------------------------------------------ strings */
@@ -253,6 +255,11 @@ void bb_shell_agent_tick(bb_shell *sh) {
     const bb_ws_service *ws = bb_services_ws();
     if (!v) return;
     focus_restore_tick(sh, v);
+    if (v->pending_branch[0]) {   /* QA-L-01: the contract's PATCH active_branch_id through the existing model operation */
+        if (!bb_agent_busy(v->m) && bb_agent_switch_branch(v->m, v->pending_branch) == BBF_OK) { v->fol[0] = v->fol[1] = 1; v->pin_frames[0] = v->pin_frames[1] = 3; }
+        v->pending_branch[0] = 0;
+        cui_request_redraw(sh->ui);
+    }
     v->fb_field = v->fb_search = 0;   /* rebuilt by this frame's composer / rail */
     host_bind(sh, v);
     bb_agent_set_scope(v->m, ws ? ws->open_ws : "", ws ? ws->open_brand : "");
@@ -416,6 +423,7 @@ static void conv_menu(bb_shell *sh, const bb_ag_conv *c, int icon_only) {
     cui_id trigger;
     cui_push_id(sh->ui, c->id);
     trigger = cui__hash_str(CUI_ICON_ELLIPSIS, cui_make_id(sh->ui, T(sh, "more")));   /* the icon-only menu button (cui_icon_button_ex) */
+    if (trigger == v->opener || trigger == v->restore_to) v->opener_seen = (unsigned long)sh->frame_count + 1;
     cui_menu(sh->ui, T(sh, "more"), .icon_only = true, .icon = CUI_ICON_ELLIPSIS, .variant = CUI_BUTTON_GHOST) {
         if (cui_menu_item(sh->ui, T(sh, "rename"), .icon = CUI_ICON_PENCIL)) {
             v->rename_open = true;
@@ -739,6 +747,8 @@ static void block_render(bb_shell *sh, const bb_ag_message *msg, const bb_ag_blo
                 v->proposal_open = true;
                 v->opener = cui_last_id(sh->ui);   /* QA-L-06: focus returns here when OV-04 closes */
             }
+            if (cui_last_id(sh->ui) && (cui_last_id(sh->ui) == v->opener || cui_last_id(sh->ui) == v->restore_to))
+                v->opener_seen = (unsigned long)sh->frame_count + 1;
             cui_pop_id(sh->ui);
             cui_box_end(sh->ui);
             break;
@@ -840,11 +850,8 @@ static void versions_row(bb_shell *sh, int idx) {
                 target = bb_agent_version_branch(v->m, shown + 1);
             bb_a11y(sh, 0, CUI_A11Y_BUTTON, T(sh, "next_version"), line, locked || shown >= n - 1 ? CUI_A11Y_DISABLED : CUI_A11Y_FOCUSABLE);
             cui_pop_id(sh->ui);
-            if (target) {
-                char b[BB_AG_ID];
-                snprintf(b, sizeof b, "%s", target);   /* the switch clears the list the pointer is in */
-                if (bb_agent_switch_branch(v->m, b) == BBF_OK) v->fol[0] = v->fol[1] = 1;
-            }
+            /* applied at the next tick: the switch replaces the messages this frame is still drawing */
+            if (target) snprintf(v->pending_branch, sizeof v->pending_branch, "%s", target);
         }
         cui_text(sh->ui, T(sh, "versions_note"), .size = 11.5f, .color = C(sh, BB_ROLE_TEXT_MUTED));   /* IR-L-04, always visible */
     }
@@ -1062,11 +1069,16 @@ static void follow_pre(bb_shell *sh, int c, unsigned long sig) {
                 break;
             }
         v->quiet[c] = 4;
-    } else if (!v->fol[c] && !resized && !content) {   /* reading position: the first message whose bottom is in view */
+    } else if (!v->fol[c] && !resized && !content) {   /* reading position: the first message that starts in view, else */
+        int first_partial = -1, first_top = -1;          /* the one the view is inside of */
         for (i = 0; i < v->nmsg_ids[c]; i++) {
             cui_rect ar = cui_get_rect(sh->ui, v->msg_ids[c][i]);
-            if (ar.w > 0 && ar.y + ar.h > vr.y + 4.0f) { snprintf(v->anchor[c], sizeof v->anchor[c], "%s", v->msg_key[c][i]); break; }
+            if (ar.w <= 0) continue;
+            if (first_partial < 0 && ar.y + ar.h > vr.y + 4.0f) first_partial = i;
+            if (ar.y >= vr.y - 1.0f && ar.y < vr.y + vr.h) { first_top = i; break; }
         }
+        i = first_top >= 0 ? first_top : first_partial;
+        if (i >= 0) snprintf(v->anchor[c], sizeof v->anchor[c], "%s", v->msg_key[c][i]);
     }
     if (v->fol[c]) v->anchor[c][0] = 0;
     v->last_off[c] = off;
@@ -1462,12 +1474,14 @@ static void overlays_body(bb_shell *sh);
 static void focus_restore_tick(bb_shell *sh, bb_agent_view *v) {
     cui_id fb = v->fb_field ? v->fb_field : v->fb_search;
     if (v->restore_step == 1) {
-        if (v->restore_to) cui_focus_id(sh->ui, v->restore_to);
-        else if (fb) cui_focus_id(sh->ui, fb);
+        /* built in the frame that closed the dialog (frame_count was incremented since) */
+        if (v->restore_to && v->opener_seen == (unsigned long)sh->frame_count) cui_focus_id(sh->ui, v->restore_to);
+        else { v->restore_to = 0; if (fb) cui_focus_id(sh->ui, fb); }   /* the opener is not on screen any more */
         v->restore_step = v->restore_to ? 2 : 0;
         cui_request_redraw(sh->ui);
     } else if (v->restore_step == 2) {
-        if (cui_focused_id(sh->ui) != v->restore_to && fb) cui_focus_id(sh->ui, fb);   /* the opener was not built: fallback */
+        if ((cui_focused_id(sh->ui) != v->restore_to || v->opener_seen != (unsigned long)sh->frame_count) && fb)
+            cui_focus_id(sh->ui, fb);   /* the opener was not built again: fallback */
         v->restore_step = 0;
         cui_request_redraw(sh->ui);
     }

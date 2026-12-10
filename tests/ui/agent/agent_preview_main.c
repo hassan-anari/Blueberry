@@ -9,6 +9,7 @@
  */
 #include "bb_shell_priv.h"
 #include "bb_agent_preview.h"
+#include "bb_agent_la_harness.h"
 #include "bbf/bbf_platform.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -17,12 +18,16 @@
 static fx_server *g_s;
 
 /* states: each prepared on the real shell before its capture */
-enum { ST_EMPTY, ST_RICH, ST_STREAMING, ST_PROPOSAL, ST_STALE, ST_CONSENT, ST_RATE, ST_UNKNOWN, ST_FAILED, ST_BLOCKS, ST_DOCK, ST_DELETE, ST_STOPPED, ST_N };
+enum { ST_EMPTY, ST_RICH, ST_STREAMING, ST_PROPOSAL, ST_STALE, ST_CONSENT, ST_RATE, ST_UNKNOWN, ST_FAILED, ST_BLOCKS, ST_DOCK, ST_DELETE, ST_STOPPED,
+       /* PH04-L02 */
+       ST_VERSIONS, ST_LA_WAITING, ST_LA_AWAITING, ST_LA_CANCELLED, ST_LA_UNAVAILABLE, ST_LA_EXPIRED, ST_LA_REFUSED, ST_N };
 static const char *const k_tags[ST_N] = { "empty", "rich", "streaming", "OV-04-proposal", "OV-04-stale", "OV-06-consent", "OV-07-rate-limited",
-                                           "OV-07-run-unknown", "failed-partial", "unknown-blocks", "OV-01-dock", "OV-09-delete", "stopped" };
+                                           "OV-07-run-unknown", "failed-partial", "unknown-blocks", "OV-01-dock", "OV-09-delete", "stopped",
+                                           "versions", "local-action-waiting", "local-action-awaiting", "local-action-cancelled",
+                                           "local-action-unavailable", "local-action-expired", "local-action-refused" };
 
-static bb_selftest_shot g_shots[64];
-static int g_kind[64];
+static bb_selftest_shot g_shots[128];
+static int g_kind[128];
 static int g_n;
 
 static void add(int kind, int light, int fa, int w, int h, int uia) {
@@ -82,6 +87,70 @@ static void reset_composer(bb_shell *sh) {
 
 static void close_dialogs(bb_shell *sh) { bb_agent_proposal_close(bb_shell_agent_model(sh)); }
 
+/* L-O8 (PH04-L02): every captured state (and each of its locale / theme variants) starts on its OWN fixture server
+ * with the seeded history only, and in a new conversation: no turn, conversation, proposal, Retry-After or rail row of
+ * an earlier state can appear in a later capture. Harness only: the product code paths are unchanged. */
+static la_harness g_la;
+static int g_la_ready;   /* 1: the real workspace store for the local-action states exists */
+static int g_la_n;       /* action ids: one per local-action capture */
+
+static void fresh_fixture(bb_shell *sh, int host_bound) {
+    fx_server *old = g_s;
+    bb_agent *m = bb_shell_agent_model(sh);
+    int i;
+    g_s = fx_new();
+    fx_seed(g_s);
+    fx_set_auto(g_s, 0, 1);
+    if (!host_bound) {
+        agent_preview_bind(sh, g_s);
+    } else {   /* the local-action states: the product binding path (published host), re-bound through a sign-out tick */
+        bb_shell_agent_set_transport(sh, NULL);
+        g_la_signed_out = 1;
+        la_bind(&g_la, g_s, 0);
+        for (i = 0; i < 3; i++) bb_shell_agent_tick(sh);
+        g_la_signed_out = 0;
+        for (i = 0; i < 6; i++) bb_shell_agent_tick(sh);
+    }
+    if (old) fx_free(old);
+    drain(sh, 4);
+    bb_agent_new_chat(m);
+    drain(sh, 4);
+    (void)m;
+}
+
+/* one local-action conversation; the card's state is what the shell's own controller and ledger make of it */
+static void la_state(bb_shell *sh, int index, const char *account, const char *route, const char *expires, int open_ws, int decline) {
+    bb_agent *m = bb_shell_agent_model(sh);
+    char js[4096], id[37];
+    int i;
+    bb_brc_card cd;
+    bbf_error e;
+    snprintf(id, sizeof id, "b%07d-0000-4000-8000-000000000000", ++g_la_n);
+    fresh_fixture(sh, 1);
+    la_open_workspace(&g_la, open_ws && g_la_ready);
+    for (i = 0; i < 4; i++) bb_shell_agent_tick(sh);
+    state_check(bb_agent_avail(m) == BB_AGA_READY, index, "host-bound model not ready");
+    state_check(la_request(sh, js, sizeof js, id, account, route, expires), index, "request not built");
+    fx_set_local_action(g_s, js, LA_NAME_EN, LA_NAME_FA);
+    fx_set_script(g_s, FX_SCRIPT_LOCAL_ACTION);
+    state_check(bb_agent_send(m, "Open the overview for me", NULL) == BBF_OK, index, "send not submitted");
+    for (i = 0; i < 200; i++) {
+        fx_advance(g_s, 1);
+        bb_shell_agent_tick(sh);
+        if (i > 6 && !bb_agent_busy(m) && bb_agent_stream_phase(m) == BB_AGS_TERMINAL) break;
+    }
+    for (i = 0; i < 10; i++) bb_shell_agent_tick(sh);
+    if (decline) { bb_brc_cancel(bb_shell_agent_bridge(sh), m, id, &e); for (i = 0; i < 10; i++) bb_shell_agent_tick(sh); }
+    memset(&cd, 0, sizeof cd);
+    bb_brc_card_get(bb_shell_agent_bridge(sh), id, &cd);
+    {
+        int kind = g_kind[index];
+        bb_brc_ui want = kind == ST_LA_WAITING ? BB_BRC_WAITING : kind == ST_LA_AWAITING ? BB_BRC_AWAITING : kind == ST_LA_CANCELLED ? BB_BRC_CANCELLED
+                       : kind == ST_LA_UNAVAILABLE ? BB_BRC_UNAVAILABLE : kind == ST_LA_EXPIRED ? BB_BRC_EXPIRED : BB_BRC_REFUSED;
+        state_check(cd.ui == want, index, "card not in the captured state");
+    }
+}
+
 static void prepare(bb_shell *sh, int index, void *user) {
     bb_agent *m = bb_shell_agent_model(sh);
     int kind = g_kind[index];
@@ -93,9 +162,27 @@ static void prepare(bb_shell *sh, int index, void *user) {
     reset_composer(sh);
     bb_shell_agent_test_dialog(sh, 0);
     sh->dock_open = false;
+    if (kind < ST_LA_WAITING) fresh_fixture(sh, 0);   /* L-O8: isolated per state and variant */
     fx_set_auto(g_s, 0, 1);
     switch (kind) {
         case ST_EMPTY: bb_agent_new_chat(m); drain(sh, 4); break;
+        case ST_VERSIONS: {   /* QA-L-01 / QA-L-02: two versions known on this device, the original shown */
+            fx_set_script(g_s, FX_SCRIPT_SHORT);
+            send(sh, FX_SCRIPT_SHORT, "Three caption ideas for the winter menu");
+            run_to_end(sh);
+            state_check(bb_agent_msg_count(m) > 0 && bb_agent_edit(m, bb_agent_msg(m, 0)->id, "Three caption ideas, shorter") == BBF_OK, index, "edit not submitted");
+            run_to_end(sh);
+            state_check(bb_agent_version_branch(m, 0) && bb_agent_switch_branch(m, bb_agent_version_branch(m, 0)) == BBF_OK, index, "version switch refused");
+            drain(sh, 8);
+            { int shown = 0; state_check(bb_agent_versions(m, 0, &shown) == 2 && shown == 0, index, "not on version 1 / 2"); }
+            break;
+        }
+        case ST_LA_WAITING: la_state(sh, index, LA_ACC, "HOME-01", LA_FUTURE, 0, 0); break;
+        case ST_LA_AWAITING: la_state(sh, index, LA_ACC, "HOME-01", LA_FUTURE, 1, 0); break;
+        case ST_LA_CANCELLED: la_state(sh, index, LA_ACC, "HOME-01", LA_FUTURE, 1, 1); break;
+        case ST_LA_UNAVAILABLE: la_state(sh, index, LA_ACC, "PLAN-04", LA_FUTURE, 1, 0); break;
+        case ST_LA_EXPIRED: la_state(sh, index, LA_ACC, "HOME-01", LA_PAST, 1, 0); break;
+        case ST_LA_REFUSED: la_state(sh, index, LA_ACC2, "HOME-01", LA_FUTURE, 1, 0); break;
         case ST_RICH: case ST_PROPOSAL: case ST_DOCK: case ST_DELETE:
             bb_agent_new_chat(m);
             drain(sh, 2);
@@ -200,16 +287,31 @@ int main(void) {
         bb_router_navigate_id(&st.router, "AGENT-01", NULL, 0, &ee);
     }
     if (getenv("BB_UI_SELFTEST") && !strcmp(getenv("BB_UI_SELFTEST"), "1")) {
-        for (kind = 0; kind < ST_N; kind++) {
-            add(kind, 0, 0, 1600, 1000, kind == ST_RICH || kind == ST_PROPOSAL || kind == ST_CONSENT || kind == ST_DOCK);
+        static const int dock_sizes[4][2] = { { 1280, 720 }, { 1366, 768 }, { 1440, 900 }, { 1600, 1000 } };
+        int k, fa, light;
+        char root[700];
+        const char *t = getenv("TEMP");
+        snprintf(root, sizeof root, "%s/bb-agent-preview-ledger-%lld", t ? t : ".", (long long)bbf_unix_ms());
+        bbf_mkdirs(root);
+        g_la_ready = la_store_open(&g_la, root) == BBF_OK;   /* a real workspace store holds the bridge ledger */
+        for (kind = 0; kind < ST_LA_WAITING; kind++) {
+            if (kind == ST_DOCK) continue;   /* the full QA-L-05 matrix below */
+            add(kind, 0, 0, 1600, 1000, kind == ST_RICH || kind == ST_PROPOSAL || kind == ST_CONSENT || kind == ST_VERSIONS || kind == ST_RATE);
             add(kind, 1, 1, 1600, 1000, kind == ST_RICH);
         }
         add(ST_RICH, 1, 0, 1600, 1000, 0);
         add(ST_RICH, 0, 1, 1600, 1000, 1);
         add(ST_RICH, 0, 0, 1280, 720, 0);
         add(ST_RICH, 1, 1, 1280, 720, 0);
-        add(ST_DOCK, 0, 0, 1280, 720, 0);
         add(ST_PROPOSAL, 1, 0, 1280, 720, 0);
+        /* QA-L-05: the dock at 1280x720, 1366x768, 1440x900, 1600x1000 in EN/FA x light/dark (UIA at the two overlay sizes) */
+        for (k = 0; k < 4; k++)
+            for (fa = 0; fa < 2; fa++)
+                for (light = 0; light < 2; light++) add(ST_DOCK, light, fa, dock_sizes[k][0], dock_sizes[k][1], k < 2 && !light);
+        /* F-M1-07: local-action card states through the shell's real controller + ledger (EN dark with a UIA walk, FA light) */
+        if (g_la_ready)
+            for (kind = ST_LA_WAITING; kind < ST_N; kind++) { add(kind, 0, 0, 1600, 1000, 1); add(kind, 1, 1, 1600, 1000, 0); }
+        else fprintf(stderr, "agent preview: no workspace store, local-action states NOT captured\n");
         bb_shell_selftest_override(g_shots, g_n, prepare, NULL);
         printf("agent preview selftest: %d states (labelled fixture, synthetic data)\n", g_n);
     }
@@ -217,6 +319,8 @@ int main(void) {
     if (rc != BBF_OK) fprintf(stderr, "blueberry-agent-preview: %s\n", e.message);
     bb_shell_agent_set_transport(sh, NULL);
     bb_shell_destroy(sh);
+    la_unbind(&g_la);
+    if (g_la.store) bbf_store_close(g_la.store);
     fx_free(g_s);
     if (g_bad) fprintf(stderr, "agent preview selftest: %d state(s) invalid\n", g_bad);
     return rc == BBF_OK && !g_bad ? 0 : 1;

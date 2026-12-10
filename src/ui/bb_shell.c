@@ -418,6 +418,15 @@ static void topbar(bb_shell *sh) {
     else snprintf(key, sizeof key, "screen.%s", bb_router_id(loc->index));
     title = bb_t(sh, key);
     if (loc->index < BB_SCREEN_COUNT && !strcmp(bb_gen_screens[loc->index].module, "Settings")) { title = bb_t(sh, "set.title"); sub = bb_t(sh, "set.sub"); }
+    {   /* PH03-W01 D-1 / D-5: Content Board subtitle (counts + sync), Content Detail breadcrumb */
+        static char ct[400], cs[300];
+        int avail = loc->index < BB_SCREEN_COUNT && sh->st->router.state[loc->index] == BBF_ROUTE_AVAILABLE;
+        ct[0] = cs[0] = 0;
+        if (avail && bb_content_header(sh, loc->index, ct, sizeof ct, cs, sizeof cs)) {
+            if (ct[0]) title = ct;
+            if (cs[0]) sub = cs;
+        }
+    }
     cui_row(ui, .height = CUI_PX(74), .width = CUI_FILL, .pad_x = 22, .gap = 10, .align = CUI_ALIGN_CENTER, .id = "topbar") {
         bb_back_control(sh);
         bb_page_title(sh, title, sub);
@@ -432,6 +441,7 @@ static void topbar(bb_shell *sh) {
             bb_a11y(sh, 0, CUI_A11Y_BUTTON, bb_t(sh, "home.new_content"), "", CUI_A11Y_DISABLED);
             cui_gap(ui, 6);
         }
+        if (loc->index < BB_SCREEN_COUNT && sh->st->router.state[loc->index] == BBF_ROUTE_AVAILABLE) bb_content_header_actions(sh, loc->index);
         cui_row(ui, .gap = 4, .align = CUI_ALIGN_CENTER, .id = "topbar-actions") {
             if (bb_icon_btn(sh, "hdr-search", CUI_ICON_SEARCH, bb_t(sh, "shell.search_short"), "Ctrl K", false, sh->search_open))
                 sh->search_open = true;
@@ -459,6 +469,7 @@ static void tab_rail(bb_shell *sh) {
     char key[48];
     if (loc->index >= BB_SCREEN_COUNT) return;
     if (!strcmp(bb_gen_screens[loc->index].module, "Settings")) return;   /* settings use the vertical rail (SET-01) */
+    if (!strcmp(bb_router_id(loc->index), "PLAN-04")) return;   /* PH03-W01 D-2: a detail page has no planning tab bar */
     n = bb_router_tabs(loc->index, tabs, 16);
     if (n < 2) return;
     for (i = 0; i < n; i++) {
@@ -539,6 +550,8 @@ static void content(bb_shell *sh) {
             if (i == BB_ROUTE_LIB_INDEX) bb_view_showcase(sh);
             else if (sh->st->router.state[i] == BBF_ROUTE_AVAILABLE && !strcmp(bb_router_id(i), "HOME-01")) bb_view_home(sh);
             else if (sh->st->router.state[i] == BBF_ROUTE_AVAILABLE && !strcmp(bb_router_id(i), "AUTH-03")) bb_view_workspaces(sh);
+            else if (sh->st->router.state[i] == BBF_ROUTE_AVAILABLE && !strcmp(bb_router_id(i), "PLAN-01")) bb_view_board(sh);
+            else if (sh->st->router.state[i] == BBF_ROUTE_AVAILABLE && !strcmp(bb_router_id(i), "PLAN-04")) bb_view_content(sh);
             else if (sh->st->router.state[i] == BBF_ROUTE_AVAILABLE && !strcmp(bb_router_id(i), "AUTH-01")) bb_view_account(sh);
             else if (sh->st->router.state[i] == BBF_ROUTE_AVAILABLE && !strcmp(bb_router_id(i), "AUTH-02")) bb_view_recovery(sh);
             else if (sh->st->router.state[i] == BBF_ROUTE_AVAILABLE && !strncmp(bb_router_id(i), "SET-0", 5)) bb_view_settings(sh);
@@ -800,31 +813,38 @@ static int os_dark_now(void) {
  * Output: $BB_UI_SELFTEST_DIR, else ./evidence/ui-selftest when ./evidence exists (the CI evidence folder), else no
  * screenshots (frames only). Each file is listed in manifest.tsv with the size the window really had. This is visual
  * evidence of the native build, not an input, IME, Narrator or DPI test. */
-typedef struct selftest_shot { const char *route; int light, fa, w, h, collapsed, jobs, uia; } selftest_shot;
-static const selftest_shot selftest_shots[] = {   /* uia = 1: an in-process UIA client walks the window after the capture */
-    { "HOME-01", 0, 0, 1600, 1000, 0, 0, 1 }, { "HOME-01", 1, 0, 1600, 1000, 0, 0, 0 },
-    { "HOME-01", 0, 1, 1600, 1000, 0, 0, 1 }, { "HOME-01", 1, 1, 1600, 1000, 0, 0, 0 },
-    { "SET-01", 0, 0, 1600, 1000, 0, 0, 1 },  { "SET-01", 1, 0, 1600, 1000, 0, 0, 0 },
-    { "SET-01", 0, 1, 1600, 1000, 0, 0, 1 },  { "SET-01", 1, 1, 1600, 1000, 0, 0, 0 },
-    { "LIB-01", 0, 0, 1600, 1000, 0, 0, 1 },  { "LIB-01", 1, 1, 1600, 1000, 0, 0, 0 },
-    { "DIR-03", 0, 0, 1600, 1000, 0, 0, 1 },  { "DIR-03", 1, 1, 1600, 1000, 0, 0, 0 },
-    { "HOME-01", 0, 0, 1600, 1000, 0, 1, 1 }, { "HOME-01", 1, 1, 1600, 1000, 0, 1, 0 },
-    { "HOME-01", 0, 0, 1280, 800, 1, 0, 0 },  { "SET-01", 1, 1, 1280, 800, 1, 0, 0 },
+typedef bb_selftest_shot selftest_shot;
+static const selftest_shot selftest_shots_default[] = {   /* uia = 1: an in-process UIA client walks the window after the capture */
+    { "HOME-01", 0, 0, 1600, 1000, 0, 0, 1, NULL }, { "HOME-01", 1, 0, 1600, 1000, 0, 0, 0, NULL },
+    { "HOME-01", 0, 1, 1600, 1000, 0, 0, 1, NULL }, { "HOME-01", 1, 1, 1600, 1000, 0, 0, 0, NULL },
+    { "SET-01", 0, 0, 1600, 1000, 0, 0, 1, NULL },  { "SET-01", 1, 0, 1600, 1000, 0, 0, 0, NULL },
+    { "SET-01", 0, 1, 1600, 1000, 0, 0, 1, NULL },  { "SET-01", 1, 1, 1600, 1000, 0, 0, 0, NULL },
+    { "LIB-01", 0, 0, 1600, 1000, 0, 0, 1, NULL },  { "LIB-01", 1, 1, 1600, 1000, 0, 0, 0, NULL },
+    { "DIR-03", 0, 0, 1600, 1000, 0, 0, 1, NULL },  { "DIR-03", 1, 1, 1600, 1000, 0, 0, 0, NULL },
+    { "HOME-01", 0, 0, 1600, 1000, 0, 1, 1, NULL }, { "HOME-01", 1, 1, 1600, 1000, 0, 1, 0, NULL },
+    { "HOME-01", 0, 0, 1280, 800, 1, 0, 0, NULL },  { "SET-01", 1, 1, 1280, 800, 1, 0, 0, NULL },
     /* final UI pass: SET-02 / SET-05 as the product shows them in this build (services unavailable, stated) and the
      * Overview stacked below 1440 px with the sidebar expanded */
-    { "SET-02", 0, 0, 1600, 1000, 0, 0, 1 },  { "SET-02", 1, 1, 1600, 1000, 0, 0, 0 },
-    { "SET-05", 0, 1, 1600, 1000, 0, 0, 1 },  { "SET-05", 1, 0, 1600, 1000, 0, 0, 0 },
-    { "HOME-01", 1, 1, 1366, 768, 0, 0, 0 },
+    { "SET-02", 0, 0, 1600, 1000, 0, 0, 1, NULL },  { "SET-02", 1, 1, 1600, 1000, 0, 0, 0, NULL },
+    { "SET-05", 0, 1, 1600, 1000, 0, 0, 1, NULL },  { "SET-05", 1, 0, 1600, 1000, 0, 0, 0, NULL },
+    { "HOME-01", 1, 1, 1366, 768, 0, 0, 0, NULL },
     /* Phase 03 (PH03-B01): shared header + Back + Overview header (UI-POLISH-05..07) at the 1280 x 720 minimum with the
      * sidebar expanded (scrolling module list, workspace identity), and the workspace / account pages as the product
      * shows them in this build (operations unavailable, stated; no test adapter is ever compiled into the product) */
-    { "HOME-01", 0, 0, 1280, 720, 0, 0, 0 },  { "HOME-01", 1, 1, 1280, 720, 0, 0, 0 },
-    { "AUTH-03", 0, 0, 1600, 1000, 0, 0, 1 }, { "AUTH-03", 1, 0, 1600, 1000, 0, 0, 0 },
-    { "AUTH-03", 0, 1, 1600, 1000, 0, 0, 0 }, { "AUTH-03", 1, 1, 1600, 1000, 0, 0, 0 },
-    { "AUTH-01", 0, 0, 1600, 1000, 0, 0, 1 }, { "AUTH-01", 1, 1, 1600, 1000, 0, 0, 0 },
-    { "AUTH-02", 1, 0, 1600, 1000, 0, 0, 0 }, { "AUTH-02", 0, 1, 1280, 720, 0, 0, 0 },
+    { "HOME-01", 0, 0, 1280, 720, 0, 0, 0, NULL },  { "HOME-01", 1, 1, 1280, 720, 0, 0, 0, NULL },
+    { "AUTH-03", 0, 0, 1600, 1000, 0, 0, 1, NULL }, { "AUTH-03", 1, 0, 1600, 1000, 0, 0, 0, NULL },
+    { "AUTH-03", 0, 1, 1600, 1000, 0, 0, 0, NULL }, { "AUTH-03", 1, 1, 1600, 1000, 0, 0, 0, NULL },
+    { "AUTH-01", 0, 0, 1600, 1000, 0, 0, 1, NULL }, { "AUTH-01", 1, 1, 1600, 1000, 0, 0, 0, NULL },
+    { "AUTH-02", 1, 0, 1600, 1000, 0, 0, 0, NULL }, { "AUTH-02", 0, 1, 1280, 720, 0, 0, 0, NULL },
+    /* PH03-W01: Content Board / Content Detail as the product shows them with whatever the run has open (the CI
+     * self-test opens no workspace: the honest "no workspace" state; PLAN-04 without an id: "not a content identity").
+     * Populated real-storage pages are the headless test_ui_content snapshots (labelled headless). */
+    { "PLAN-01", 0, 0, 1600, 1000, 0, 0, 1, NULL }, { "PLAN-01", 1, 1, 1600, 1000, 0, 0, 0, NULL },
+    { "PLAN-01", 0, 1, 1280, 720, 0, 0, 0, NULL },  { "PLAN-04", 0, 0, 1600, 1000, 0, 0, 1, NULL },
 };
-#define SELFTEST_SHOTS ((int)(sizeof selftest_shots / sizeof selftest_shots[0]))
+static const selftest_shot *selftest_shots = selftest_shots_default;
+static int selftest_nshots = (int)(sizeof selftest_shots_default / sizeof selftest_shots_default[0]);
+#define SELFTEST_SHOTS selftest_nshots
 #define SELFTEST_SETTLE 45     /* frames per state: gliding highlights and fades settle */
 typedef struct selftest_cap { char dir[400]; FILE *manifest; int shot, frame, saved, walking, walk_frames, uia_run, uia_pass; ULONGLONG walk_t0; } selftest_cap;
 int bb_uia_walk_start(void *hwnd, const char *tsv_path);   /* bb_uia_selftest_win32.c */
@@ -965,7 +985,8 @@ static void selftest_step(bb_shell *sh, cui_app *app, selftest_cap *c, int frame
     if (!c->dir[0] || c->shot >= SELFTEST_SHOTS || c->frame != 0) return;
     s = &selftest_shots[c->shot];
     cui_app_set_size(app, s->w, s->h);
-    bb_router_navigate_id(&sh->st->router, s->route, NULL, 0, &e);
+    if (strchr(s->route, '/')) bb_router_navigate_path(&sh->st->router, s->route, &e);
+    else bb_router_navigate_id(&sh->st->router, s->route, NULL, 0, &e);
     bb_theme_cancel(&sh->st->theme);
     bb_theme_set_mode(&sh->st->theme, s->light ? BBF_THEME_LIGHT : BBF_THEME_DARK);
     bb_ui_state_apply_theme(sh->st, NULL);
@@ -993,7 +1014,7 @@ static int selftest_after(bb_shell *sh, cui_app *app, selftest_cap *c) {
         c->walking = 0;
         c->uia_run++;
         if (r == 1) c->uia_pass++;
-        fprintf(stdout, "ui selftest uia: %s %s-%s%s %s\n", s->route, s->fa ? "fa" : "en", s->light ? "light" : "dark",
+        fprintf(stdout, "ui selftest uia: %s %s-%s%s %s\n", s->label ? s->label : s->route, s->fa ? "fa" : "en", s->light ? "light" : "dark",
                 s->jobs ? " OV-03" : "", sum);
         bb_overlay_set(sh, BB_OV_NONE, 0);
         c->shot++;
@@ -1006,13 +1027,13 @@ static int selftest_after(bb_shell *sh, cui_app *app, selftest_cap *c) {
         int w = dd->width_px, h = dd->height_px;
         unsigned char *px = (unsigned char *)malloc((size_t)w * (size_t)h * 4);
         char name[96], path[520];
-        snprintf(name, sizeof name, "%s_%s-%s_%dx%d%s%s.png", s->route, s->fa ? "fa" : "en", s->light ? "light" : "dark",
+        snprintf(name, sizeof name, "%s_%s-%s_%dx%d%s%s.png", s->label ? s->label : s->route, s->fa ? "fa" : "en", s->light ? "light" : "dark",
                  s->w, s->h, s->collapsed ? "_collapsed" : "", s->jobs ? "_OV-03" : "");
         snprintf(path, sizeof path, "%s/%s", c->dir, name);
         if (px && cui_app_screenshot(app, px, w, h) && cui_write_png(path, px, w, h, w * 4)) {
             c->saved++;
             if (c->manifest)
-                fprintf(c->manifest, "%s\t%s\t%s\t%s\t%dx%d\t%dx%d\t%.2f\t%s\n", name, s->route, s->light ? "light" : "dark",
+                fprintf(c->manifest, "%s\t%s\t%s\t%s\t%dx%d\t%dx%d\t%.2f\t%s\n", name, s->label ? s->label : s->route, s->light ? "light" : "dark",
                         s->fa ? "fa" : "en", s->w, s->h, w, h, sh->width > 0 ? (double)w / sh->width : 0.0, cui_app_backend(app));
         } else {
             fprintf(stderr, "ui selftest: could not capture %s\n", name);
@@ -1021,7 +1042,7 @@ static int selftest_after(bb_shell *sh, cui_app *app, selftest_cap *c) {
     }
     if (s->uia) {
         char tsv[520];
-        snprintf(tsv, sizeof tsv, "%s/uia_%s_%s-%s%s.tsv", c->dir, s->route, s->fa ? "fa" : "en", s->light ? "light" : "dark",
+        snprintf(tsv, sizeof tsv, "%s/uia_%s_%s-%s%s.tsv", c->dir, s->label ? s->label : s->route, s->fa ? "fa" : "en", s->light ? "light" : "dark",
                  s->jobs ? "_OV-03" : "");
         if (bb_uia_walk_start(cui_app_native_window(app), tsv)) { c->walking = 1; c->walk_frames = 0; return 0; }
         c->uia_run++;
@@ -1033,6 +1054,15 @@ static int selftest_after(bb_shell *sh, cui_app *app, selftest_cap *c) {
     return c->shot >= SELFTEST_SHOTS;
 }
 #endif
+
+void bb_shell_selftest_shots(const bb_selftest_shot *shots, int n) {
+#if defined(BB_UI_WIN32)
+    if (shots && n > 0) { selftest_shots = shots; selftest_nshots = n; }
+    else { selftest_shots = selftest_shots_default; selftest_nshots = (int)(sizeof selftest_shots_default / sizeof selftest_shots_default[0]); }
+#else
+    (void)shots; (void)n;
+#endif
+}
 
 bb_shell *bb_shell_create(bb_ui_state *st, bbf_error *err) {
 #if defined(BB_UI_WIN32)

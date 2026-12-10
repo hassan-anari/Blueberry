@@ -172,10 +172,13 @@ jobs:
           $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
           $crt = Get-ChildItem "$vs\VC\Redist\MSVC" -Directory | Where-Object { Test-Path "$($_.FullName)\x64\Microsoft.VC143.CRT\msvcp140.dll" } | Sort-Object { [version]($_.Name -replace '[^0-9.]', '') } | Select-Object -Last 1
           $crtdir = "$($crt.FullName)\x64\Microsoft.VC143.CRT"
-          '{}' | Out-File -Encoding ascii ev/auth_empty.json
-          $sig = @{}; foreach ($n in "vcruntime140.dll", "vcruntime140_1.dll", "msvcp140.dll", "msvcp140_1.dll", "onnxruntime.dll") { $sig[$n] = @{ status = "not-recorded" } }
-          $sig | ConvertTo-Json | Out-File -Encoding utf8 ev/auth.json
-          python $env:SEM/packaging/make_runtime_bundle.py --plugin semb/bbss_ort.dll --ort-dir ort --vc-dir $crtdir --vc-version $crt.Name --authenticode ev/auth.json --out out/off --source-sha "${{ github.sha }}" | Out-Null
+          $sig = @{}
+          foreach ($f in "$crtdir\vcruntime140.dll", "$crtdir\vcruntime140_1.dll", "$crtdir\msvcp140.dll", "$crtdir\msvcp140_1.dll", "ort\lib\onnxruntime.dll") {
+            $sg = Get-AuthenticodeSignature $f; $vi = (Get-Item $f).VersionInfo
+            $sig[[IO.Path]::GetFileName($f)] = @{ status = "$($sg.Status)"; subject = "$($sg.SignerCertificate.Subject)"; file_version = "$($vi.FileVersion)"; product = "$($vi.ProductName)" } }
+          $sig | ConvertTo-Json -Depth 4 | Out-File -Encoding utf8 ev/runtime_authenticode.json
+          python $env:SEM/packaging/make_runtime_bundle.py --plugin semb/bbss_ort.dll --ort-dir ort --vc-dir $crtdir --vc-version $crt.Name --authenticode ev/runtime_authenticode.json --out out/off --source-sha "${{ github.sha }}" *> ev/official_bundle.txt
+          if ($LASTEXITCODE -or -not (Test-Path out/off/bbsem-runtime.json)) { Get-Content ev/official_bundle.txt; throw "official runtime bundle assembly failed" }
           # static bundle: plugin + static onnxruntime.dll only, no VC++ files
           New-Item -ItemType Directory -Force out/st | Out-Null
           Copy-Item semb/bbss_ort.dll, ort-static-out/onnxruntime.dll out/st/
@@ -192,7 +195,7 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force rtpkg | Out-Null
           Copy-Item out/st/bbss_ort.dll rtpkg/; Copy-Item out/st/onnxruntime.dll rtpkg/bb_onnxruntime_mt.dll
-          python -c "import pefile,json,os;own=set(os.listdir('rtpkg'));imp=set();[imp.update(e.dll.decode().lower() for e in getattr(pefile.PE(os.path.join('rtpkg',n)),'DIRECTORY_ENTRY_IMPORT',[])) for n in own];json.dump(sorted(i for i in imp if i not in {o.lower() for o in own}),open('ev/sysimports_static.json','w'))"
+          python -c "import pefile,json,os;own=set(os.listdir('rtpkg'));imp=set();[imp.update(e.dll.decode().lower() for n in own for pe in [pefile.PE(os.path.join('rtpkg',n))] for e in getattr(pe,'DIRECTORY_ENTRY_IMPORT',[])+getattr(pe,'DIRECTORY_ENTRY_DELAY_IMPORT',[]))];json.dump(sorted(i for i in imp if i not in {o.lower() for o in own}),open('ev/sysimports_static.json','w'))"
           Get-Content ev/sysimports_static.json
           $env:SEM_SVC_POLICY = "process"; $env:SEM_SVC_CYCLES = "30"
           fb/sem_svc_probe.exe ort C:/m/int8 "$((Resolve-Path rtpkg).Path)" ev/sysimports_static.json int8 bb_onnxruntime_mt.dll 2>&1 | Tee-Object ev/svc_ort_static_process.txt

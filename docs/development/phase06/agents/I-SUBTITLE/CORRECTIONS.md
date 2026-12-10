@@ -80,3 +80,7 @@ Recorded in TEST_EVIDENCE.md §5 with the cause and whether it was a QA-tooling 
   `QA_TARGET` set, so the validation runs QA's **1 001 cases** (869 original + 132 residual/delta controls, group D);
   `EXPECT_I02.json` gains `builtin_style_ref` (the explicit built-in default style, as V3). The 869-case run 48580477047
   (2 160 PASS / 0 FAIL / 45 INFO, PM probe executed) is kept as evidence.
+- **V12 (host)** `host/qa_sub_host.c` replaced by QA final (creates the group-D output folders; descriptor version from
+  `QA_ENGINE_VERSION`, replacing V5/V10). Run 48582537495 (QA final cases with the older copied host) is kept: 117 group-D
+  FAILs were the harness's missing output folder (`BBF_E_NOT_FOUND`: output directory does not exist), one was the real
+  O2 status split (`D1_blur_inf_like_1e308` → ARG), fixed in code.

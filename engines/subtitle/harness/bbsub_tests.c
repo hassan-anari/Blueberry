@@ -1330,7 +1330,7 @@ static void t_remediation(T *x) {
       free(tc2); }
     END;
     /* ---- PH06-IJ-ADOPT01 #68 O1/O2: limit at the mathematical boundary (non-binary scale) and the documented status split */
-    BEGIN("Q1c", "O1: effect limits at a non-binary scale: exact 256 px accepted, just above refused with a message that never equals the limit; O2: Style numbers beyond the model range (1e300) are BBF_E_ARG, within it beyond the engine limit BBF_E_UNSUPPORTED");
+    BEGIN("Q1c", "O1: effect limits at a non-binary scale: exact 256 px accepted, just above refused with a message that never equals the limit; O2: every schema-valid finite shadow value beyond the engine limit (incl. 1e300, 1e301, 1e308) is BBF_E_UNSUPPORTED");
     { static const char *const OW[] = {"آزمون", "مرز"};
       char *oc = rd_cue(OW, 2, -1, NULL); char d1[1400] = ""; int ok1 = 1;
       /* media 1920x1080; output 4096x4096 -> s = 4096/1920 = 2.1333 (not a binary fraction); 8192x8192 -> s = 4.2667 (QA O1) */
@@ -1342,8 +1342,8 @@ static void t_remediation(T *x) {
         {8192, "\"shadow\":{\"color\":\"#000000ff\",\"dx\":0,\"dy\":0,\"blur\":120}", BBF_OK, "QA O1: blur 120 @8192 (s 4.2667) = 256 exactly"},
         {8192, "\"shadow\":{\"color\":\"#000000ff\",\"dx\":0,\"dy\":0,\"blur\":121}", BBF_E_UNSUPPORTED, "blur 121 @8192 = 258.13"},
         {1080, "\"shadow\":{\"color\":\"#000000ff\",\"dx\":0,\"dy\":0,\"blur\":1e300}", BBF_E_UNSUPPORTED, "O2: blur 1e300 (model max) -> engine limit"},
-        {1080, "\"shadow\":{\"color\":\"#000000ff\",\"dx\":0,\"dy\":0,\"blur\":1e301}", BBF_E_ARG, "O2: blur 1e301 (beyond model range) -> ARG"},
-        {1080, "\"shadow\":{\"color\":\"#000000ff\",\"dx\":0,\"dy\":0,\"blur\":1e308}", BBF_E_ARG, "O2: blur 1e308 -> ARG"},
+        {1080, "\"shadow\":{\"color\":\"#000000ff\",\"dx\":0,\"dy\":0,\"blur\":1e301}", BBF_E_UNSUPPORTED, "O2: blur 1e301 (schema-valid, beyond engine limit) -> UNSUPPORTED"},
+        {1080, "\"shadow\":{\"color\":\"#000000ff\",\"dx\":0,\"dy\":-1e308,\"blur\":1e308}", BBF_E_UNSUPPORTED, "O2: blur 1e308 / dy -1e308 -> UNSUPPORTED (QA control D1_blur_inf_like_1e308)"},
       };
       for (int i = 0; i < (int)(sizeof c / sizeof c[0]); i++) {
         char *sty1 = rd_style(c[i].more); cJSON *dd = rd_doc(sty1, NULL, oc, 1920, 1080); free(sty1);

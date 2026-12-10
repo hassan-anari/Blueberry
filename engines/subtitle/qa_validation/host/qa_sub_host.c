@@ -297,7 +297,7 @@ static void native_suite(const char *dll) {
         int refuse = f && !f(0) && !f(2) && !f(0xFFFFFFFFu);
         const bbf_module_desc *d = x.d;
         CHECK("N01", ok && refuse && d && d->abi == BBF_MODULE_ABI && d->size >= BBF_MODULE_DESC_MIN_SIZE && d->size == sizeof(bbf_module_desc) && !strcmp(d->id, "bb.subtitle") &&
-              !strcmp(d->version, "1.1.0") /* AUTHOR-VALIDATION ADAPTATION V5 (V7: 1.0.1 -> 1.0.2; V10 PH06-IJ-ADOPT01: 1.0.2 -> 1.1.0) */ && !strcmp(d->provides, "subtitle@1") && d->requires_caps && !strcmp(d->requires_caps, "") && d->core_api_min == 1 && d->core_api_max == 1 &&
+              !strcmp(d->version, getenv("QA_ENGINE_VERSION") ? getenv("QA_ENGINE_VERSION") : "1.0.0") /* PH06-I-QA02: QA_ENGINE_VERSION */ && !strcmp(d->provides, "subtitle@1") && d->requires_caps && !strcmp(d->requires_caps, "") && d->core_api_min == 1 && d->core_api_max == 1 &&
               d->create && d->destroy && d->query && d->active_work && d->cancel_all && d->resources,
               "entry/descriptor: ABI 1 only, size, id, version, provides, core 1..1, all functions", "load=%d refuse(0|2|~0)=%d abi=%u size=%u (MSVC sizeof %zu, min %zu) id=%s version=%s provides=%s requires='%s'",
               ok, refuse, d ? d->abi : 0, d ? d->size : 0, sizeof(bbf_module_desc), (size_t)BBF_MODULE_DESC_MIN_SIZE, d ? d->id : "", d ? d->version : "", d ? d->provides : "", d && d->requires_caps ? d->requires_caps : "(null)");
@@ -550,7 +550,7 @@ int wmain(int argc, wchar_t **wargv) {
     if (argc < 6) { fprintf(stderr, "usage\n"); return 2; }
     snprintf(g_pkgroot, sizeof g_pkgroot, "%s", argv[3]); snprintf(g_cases, sizeof g_cases, "%s", argv[4]); snprintf(g_out, sizeof g_out, "%s", argv[5]);
     snprintf(g_in, sizeof g_in, "%s\\inputs", g_cases); snprintf(g_tmp, sizeof g_tmp, "%s\\tmp", g_out);
-    umkdir(g_out); umkdir(g_tmp); { char p[2048]; snprintf(p, sizeof p, "%s\\results", g_out); umkdir(p); snprintf(p, sizeof p, "%s\\k", g_out); umkdir(p); snprintf(p, sizeof p, "%s\\k2", g_out); umkdir(p);
+    umkdir(g_out); umkdir(g_tmp); { char p[2048]; snprintf(p, sizeof p, "%s\\results", g_out); umkdir(p); snprintf(p, sizeof p, "%s\\k", g_out); umkdir(p); snprintf(p, sizeof p, "%s\\k2", g_out); umkdir(p); snprintf(p, sizeof p, "%s\\d", g_out); umkdir(p); /* PH06-I-QA02 delta outputs */
       snprintf(p, sizeof p, "%s\\adir.png", g_out); umkdir(p); }
     { char p[2048]; snprintf(p, sizeof p, "%s\\host_log.txt", g_out); g_log = uopen(p, "ab"); }
     int rc = 0;

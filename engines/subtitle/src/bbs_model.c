@@ -3,6 +3,7 @@
  * Unknown keys, duplicate keys, wrong types and out-of-range values are refused, as the schemas say
  * (additionalProperties: false). I-SUBTITLE, PH06-I01. */
 #include "bbs_internal.h"
+#include <float.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -140,8 +141,11 @@ int bbs_validate_style(bbs_v *v, const cJSON *s, const char *path) {
     if ((x = cJSON_GetObjectItemCaseSensitive(s, "shadow")) && !cJSON_IsNull(x)) {
         static const char *const K[] = {"color", "dx", "dy", "blur", 0};
         snprintf(p, sizeof p, "%s.shadow", path);
-        if (!bbs_v_keys(v, x, p, K, NULL)) { color(v, x, p, "color"); bbs_v_num(v, x, p, "dx", -1e300, 1e300, NULL);
-            bbs_v_num(v, x, p, "dy", -1e300, 1e300, NULL); bbs_v_num(v, x, p, "blur", 0, 1e300, NULL); }
+        /* PH06-IJ-ADOPT01 (#68 O2, code aligned with the documented status): subtitle.v1 Shadow has no maximum for dx/dy/blur,
+         * so every finite value is schema-valid; a value the engine cannot render is BBF_E_UNSUPPORTED (engine limits, checked
+         * at scene creation), never BBF_E_ARG. The I02 model range 1e300 returned ARG beyond it (QA #57 O2, control D1_blur_inf_like_1e308). */
+        if (!bbs_v_keys(v, x, p, K, NULL)) { color(v, x, p, "color"); bbs_v_num(v, x, p, "dx", -DBL_MAX, DBL_MAX, NULL);
+            bbs_v_num(v, x, p, "dy", -DBL_MAX, DBL_MAX, NULL); bbs_v_num(v, x, p, "blur", 0, DBL_MAX, NULL); }
     }
     if ((x = cJSON_GetObjectItemCaseSensitive(s, "background")) && !cJSON_IsNull(x)) color(v, s, path, "background");
     if ((x = cJSON_GetObjectItemCaseSensitive(s, "highlight")) && !cJSON_IsNull(x)) color(v, s, path, "highlight");

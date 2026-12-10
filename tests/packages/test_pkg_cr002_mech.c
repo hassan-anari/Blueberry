@@ -918,6 +918,7 @@ static int reent_loaded(void *u, const char *id) {   /* called by the package ma
     if (g_reent_pm && !g_reent_seen) { g_reent_seen = 1; bbf_pkg_close(g_reent_pm); }   /* refused: re-entrant */
     return 0;
 }
+static void reent_progress(void *u, double f, const char *stage) { (void)u; (void)f; (void)stage; if (g_reent_pm && !g_reent_seen) { g_reent_seen = 1; bbf_pkg_close(g_reent_pm); } }
 static void t_close(void) {
     char root2[900], impact[256];
     bbf_pkgmgr *pm2;
@@ -956,11 +957,21 @@ static void t_close(void) {
     pm2 = fx_open(root2, &e);
     CHECK(pm2 != NULL);
     if (pm2) {
+        bbf_progress pr;
+        int r;
+        memset(&pr, 0, sizeof pr);
+        pr.report = reent_progress;
+        CHECK(bbf_pkg_trust_add(pm2, g_key.id, g_key.pub, "native,data,model,asset", &e) == BBF_OK);
         g_reent_pm = pm2;
+        r = bbf_pkg_import(pm2, g_repo, "bb.test.pack.rec", "1.0.0", &pr, &e);   /* progress runs under the owner */
+        printf("cr002_close reentrant(progress)_seen=%d import=%s\n", g_reent_seen, bbf_status_name(r));
+        CHECK(g_reent_seen == 1 && r == BBF_OK);                                 /* the import completed: nothing freed */
+        g_reent_seen = 0;
         bbf_pkg_set_loaded_query(pm2, reent_loaded, NULL);
-        bbf_pkg_remove(pm2, "bb.nothing", "1.0.0", 0, impact, sizeof impact, &e);   /* asks is_loaded under the owner */
-        printf("cr002_close reentrant_seen=%d\n", g_reent_seen);
-        CHECK(bbf_pkg_trust_count(pm2) >= 0);                                    /* still a live handle */
+        r = bbf_pkg_remove(pm2, "bb.test.pack.rec", "1.0.0", 0, impact, sizeof impact, &e);   /* asks is_loaded under the owner */
+        printf("cr002_close reentrant(loaded-query)_seen=%d remove=%s\n", g_reent_seen, bbf_status_name(r));
+        CHECK(g_reent_seen == 1 && r == BBF_OK);
+        CHECK(bbf_pkg_trust_count(pm2) == 1);                                    /* still a live, usable handle */
         g_reent_pm = NULL;
         bbf_pkg_close(pm2);
     }

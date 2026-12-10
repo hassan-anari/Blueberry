@@ -437,9 +437,11 @@ static void t_lifecycle(void) {
 }
 
 
-/* ABI-06 (manifest side), CAN-05, TMP-02, TMP-05, LC-05 */
+/* ABI-06 (manifest side), CAN-05, TMP-02, TMP-05, LC-05 (100 cycles) */
 static void t_extra(void) {
     char o[1024], p[1200], em[2048];
+    bbf_proc_stats ps0, ps10, ps55, ps100;
+    BBF_STRUCT_INIT_HEADER(ps0, bbf_proc_stats, 1); ps10 = ps0; ps55 = ps0; ps100 = ps0;
     pkg_manifest m;
     pkg_engine *eng = (pkg_engine *)calloc(1, sizeof *eng);
     bbf_error e;
@@ -504,8 +506,13 @@ static void t_extra(void) {
         ha.release = 1;
         bbf_thread_join(th);
     }
-    /* LC-05 (mechanism): 50 load / lease / map / unload cycles leave no lease, no mapping and no quarantine behind */
-    for (i = 0; i < 50; i++) {
+    /* LC-05 (mechanism): 100 load / lease / map / unload cycles (ACCEPTANCE_MATRIX criterion; the earlier 50 did not
+     * satisfy it) leave no lease, no mapping and no quarantine behind; handles/threads/modules flat and private bytes
+     * classified as in QA #58 §5 (no continuing accumulation: growth over the second 50 cycles small against the first) */
+    bbf_proc_stats_get(&ps0);
+    for (i = 0; i < 100; i++) {
+        if (i == 10) bbf_proc_stats_get(&ps10);
+        if (i == 55) bbf_proc_stats_get(&ps55);
         if (i) CHECK_EQ_INT(load_interop("bb.test.interop"), BBF_OK);
         CHECK_EQ_INT(ctl("asset exact bb.test.pack 1.1.0", o, sizeof o), BBF_OK);
         CHECK_EQ_INT(ctl("file pack.json", o, sizeof o), BBF_OK);
@@ -515,7 +522,22 @@ static void t_extra(void) {
         CHECK(!bbf_dl_is_loaded("bbtestrt_b" BB_DLL_SUFFIX));
         CHECK_EQ_INT(bbf_pkg_lease_count(g_pm, NULL), 0);
     }
-    printf("cr002_cycles=50\n");
+    bbf_proc_stats_get(&ps100);
+    printf("cr002_cycles=100 handles=%d/%d/%d/%d threads=%d/%d/%d/%d modules=%d/%d/%d/%d private_kb=%llu/%llu/%llu/%llu\n",
+           ps0.handles, ps10.handles, ps55.handles, ps100.handles, ps0.threads, ps10.threads, ps55.threads, ps100.threads,
+           ps0.loaded_modules, ps10.loaded_modules, ps55.loaded_modules, ps100.loaded_modules,
+           (unsigned long long)(ps0.private_bytes / 1024), (unsigned long long)(ps10.private_bytes / 1024),
+           (unsigned long long)(ps55.private_bytes / 1024), (unsigned long long)(ps100.private_bytes / 1024));
+    CHECK(ps100.handles <= ps10.handles + 2);                                   /* handle count flat */
+    CHECK(ps100.threads <= ps10.threads + 1);
+    CHECK(ps100.loaded_modules <= ps10.loaded_modules);                         /* no image left mapped */
+    {   /* continuing accumulation would show as second-half growth comparable to the first half's */
+        long long g1 = (long long)ps55.private_bytes - (long long)ps10.private_bytes, g2 = (long long)ps100.private_bytes - (long long)ps55.private_bytes;
+        printf("cr002_lc05_private_growth_kb first45=%lld last45=%lld\n", g1 / 1024, g2 / 1024);
+#if !defined(__SANITIZE_ADDRESS__)
+        CHECK(g2 <= 2LL * 1024 * 1024 || g2 <= g1 / 2);                          /* <= 2 MiB over 45 cycles, or decelerating */
+#endif
+    }
     CHECK_EQ_INT(load_interop("bb.test.interop"), BBF_OK);
 }
 

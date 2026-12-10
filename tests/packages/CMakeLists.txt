@@ -101,7 +101,7 @@ foreach(_c2 test_pkg_cr002_interop test_pkg_cr002_interop_pkgreg_fx)
       BB_RT_A="$<TARGET_FILE:bbtestrt_a>" BB_RT_B="$<TARGET_FILE:bbtestrt_b>" BB_RT_A_CONFLICT="$<TARGET_FILE:bbtestrt_a_conflict>"
       BB_INTEROP_MOD="$<TARGET_FILE:bb_test_interop>" BB_INTEROP2_MOD="$<TARGET_FILE:bb_test_interop2>")
     add_dependencies(${_c2} bbtestrt_a bbtestrt_b bbtestrt_a_conflict bb_test_interop bb_test_interop2)
-    set_tests_properties(${_c2} PROPERTIES LABELS "packages;interop")
+    set_tests_properties(${_c2} PROPERTIES LABELS "packages;interop" TIMEOUT 600)   # LC-05: 100 cycles (final I01)
   endif()
 endforeach()
 # PH03-CR-002 I01 (final): mechanism completion suite (CAN-02/06, VAL-06, TMP-03/06, LC-03/06/07, REC-01/02/03/05, close)

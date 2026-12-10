@@ -10,7 +10,7 @@ name: phase05-director-studio
 # regression of the shared engine sources.
 #
 # 0.7.0 identity (never silently replaced): with CANON_070_RUN_ID empty this workflow is the ONE producing run of the
-# candidate 0.7.0 bytes (its digests are recorded as evidence and in the handoff). Once CANON_070_RUN_ID / CANON_070_SUMS
+# candidate ${{ env.DIR_VERSION }} bytes (its digests are recorded as evidence and in the handoff). Once CANON_070_RUN_ID / CANON_070_SUMS
 # designate that run, every later run downloads exactly those bytes, verifies them and tests them; it never re-emits
 # 0.7.0. A different engine needs a new version.
 #
@@ -47,20 +47,25 @@ permissions:
 env:
   PYTHONIOENCODING: utf-8
   LINK_FLAGS: "-static-libgcc -Wl,-Bstatic -lwinpthread -Wl,-Bdynamic"
-  DIR_VERSION: "0.7.0"          # candidate: director_view@1 (CONTRACT_DELTA §9 admission candidate); 0.6.0 stays exactly as accepted
+  DIR_VERSION: "0.7.1"          # candidate: director_view@1 (CONTRACT_DELTA §9 admission candidate); 0.6.0 stays exactly as accepted
   DIR_TASK: "PH05-DS-I01"
   PACK_VERSION: "1.0.1"         # accepted asset packs: ONE identity, re-produced from the revision that defined them and checked byte-for-byte
   PACK_SOURCE_SHA: 0f17e0b3abd540a715f055a57aecc098a82a8bdd
   PACK_CANONICAL_SUMS: "37ef1d9c0dfdf04ff25a0de96f523f3b9dba14e864dc00550f2cc40a7473f12c bb.assets.interior-1.0.1.zip;10c10a91168b69f717a17d77482f922af2b1b1112e116c1f791005ad4fb7640a bb.assets.interior-1.0.1.manifest.json;ba0cf722554c133dcc1599e20568243800423091a439c1a0f724aef1b9025693 bb.assets.interior-1.0.1.manifest.json.sig;8f97d808b2f63b9c68c9900f95ec55cd9fa855cc238b8889badfa7a9a5543e4f bb.materials.core-1.0.1.zip;796add12ca0a6136a53bc60af8a36d5a20a8df3bc172151f3c135ba33b5ba0fa bb.materials.core-1.0.1.manifest.json;fb9d6d55229390251f374c9dcd086104114b9049f1039e962e183bf1da1d0ca7 bb.materials.core-1.0.1.manifest.json.sig"
-  # 0.7.0 was produced ONCE by run 48607030589 (source 5b5bdbcf50dd078c9dd5e5b313017fc96d88ae7a, ds/engine status: archive
-  # sha256 7db530c5aab480...). Every later run reuses exactly those bytes; it never rebuilds or re-emits 0.7.0.
-  CANON_070_RUN_ID: "48607030589"
-  CANON_070_ZIP_PREFIX: "7db530c5aab480"   # recorded from the producing run before its full digests were read back
+  # Candidate history (immutable identities, never replaced):
+  #   0.7.0  produced once by run 48607030589 (source 5b5bdbcf50dd078c9dd5e5b313017fc96d88ae7a; archive 7db530c5aab4808b...,
+  #          manifest b25abea23acf74dc..., sig 1b491fb125e45b4c...) - SUPERSEDED, not for use: on Windows each load/unload
+  #          cycle leaked the 3 static winpthreads mutexes of the DLL (L005, 3 handles per cycle).
+  #   0.7.1  the same engine plus dir_dllmain.c (mutexes destroyed at FreeLibrary): produced once by the run of this
+  #          workflow with CANON_070_RUN_ID empty; designate it here afterwards (run id + archive prefix + source).
+  CANON_070_RUN_ID: ""
+  CANON_070_ZIP_PREFIX: ""
+  CANON_070_SOURCE: ""
   CANON_070_SUMS: ""            # optional "sha file;..." full digests (recorded in HANDOFF.md); verified when set
 
 jobs:
   windows-engine:
-    name: Windows x64 - engine (0.6.0 regression suite, candidate 0.7.0 director_view@1), canonical packages
+    name: Windows x64 - engine (0.6.0 regression suite, candidate ${{ env.DIR_VERSION }} director_view@1), canonical packages
     runs-on: windows-2025
     timeout-minutes: 60
     defaults:
@@ -106,7 +111,7 @@ jobs:
           ./build060/dir_tests.exe "$PWD" build060/bb_director.dll evidence/dir_tests_060 > evidence/dir_tests_060.log 2>&1; rc=$?
           grep -E "FAIL|SUMMARY" evidence/dir_tests_060.log; echo "exit=$rc" | tee -a evidence/dir_tests_060.log
           test $rc -eq 0 && grep -qE "SUMMARY dir_tests pass=[0-9]+ fail=0" evidence/dir_tests_060.log
-      - name: Build candidate 0.7.0 (DIR_ADVERTISE_VIEW, C99, Release, static libgcc/winpthread)
+      - name: Build candidate ${{ env.DIR_VERSION }} (DIR_ADVERTISE_VIEW, C99, Release, static libgcc/winpthread)
         if: env.CANON_070_RUN_ID == ''
         run: |
           set -o pipefail
@@ -114,7 +119,7 @@ jobs:
             -DDIR_ENGINE_VERSION=$DIR_VERSION -DDIR_ADVERTISE_VIEW=ON -DCMAKE_EXE_LINKER_FLAGS="$LINK_FLAGS" -DCMAKE_SHARED_LINKER_FLAGS="$LINK_FLAGS" 2>&1 | tee evidence/configure070.log
           cmake --build build -j4 --target bb_director dir_describe 2>&1 | tee evidence/build070.log
           test ${PIPESTATUS[0]} -eq 0
-      - name: Test - 0.7.0 manifest declares director@1 unchanged + director_view@1, export surface, system-only closure
+      - name: Test - candidate manifest declares director@1 unchanged + director_view@1, export surface, system-only closure
         id: t_manifest
         if: env.CANON_070_RUN_ID == ''
         continue-on-error: true
@@ -122,11 +127,11 @@ jobs:
           set -e
           ./build/dir_describe.exe evidence/engine.manifest.json
           python - <<'EOF' | tee evidence/manifest_check.txt
-          import json
+          import json, os
           a = json.load(open("evidence/engine.manifest.json", encoding="utf-8"))
           b = json.load(open("evidence/engine.manifest.0.6.0-config.json", encoding="utf-8"))
           ids = [p["id"] for p in a["provides"]]
-          assert a["module_id"] == "bb.director" and a["version"] == "0.7.0", (a["module_id"], a["version"])
+          assert a["module_id"] == "bb.director" and a["version"] == os.environ["DIR_VERSION"], (a["module_id"], a["version"])
           assert ids == ["director@1", "director_view@1"], ids
           assert [p["id"] for p in b["provides"]] == ["director@1"], b["provides"]
           assert a["provides"][0] == b["provides"][0], "director@1 entry changed"
@@ -138,7 +143,7 @@ jobs:
           ldd build/bb_director.dll > evidence/dll_dependencies.txt
           if grep -vi "/c/windows" evidence/dll_dependencies.txt | grep -E "=> /" ; then echo "non-system dependency"; exit 1; fi
           echo "closure=system-only" | tee -a evidence/dll_dependencies.txt
-      - name: Package candidate 0.7.0 (schema-1, TEST signatures) + accepted packs 1.0.1 checked byte-for-byte against their canonical identity
+      - name: Package candidate ${{ env.DIR_VERSION }} (schema-1, TEST signatures) + accepted packs 1.0.1 checked byte-for-byte against their canonical identity
         id: t_package
         if: env.CANON_070_RUN_ID == ''
         continue-on-error: true
@@ -151,12 +156,12 @@ jobs:
           echo "$PACK_CANONICAL_SUMS" | tr ';' '\n' | sed 's/ /  /' > evidence/pack_canonical_sums.txt
           # the accepted 1.0.1 identity is REUSED: the produced pack files must be exactly the canonical accepted bytes
           (cd dist/canon && sha256sum -c ../../evidence/pack_canonical_sums.txt) | tee evidence/pack_identity_check.txt
-          grep -E "bb.director-0.7.0" dist/canon/SHA256SUMS.txt | tee evidence/candidate_070_identity.txt
+          grep -E "bb.director-$DIR_VERSION" dist/canon/SHA256SUMS.txt | tee evidence/candidate_070_identity.txt
       - name: Reuse the designated 0.7.0 bytes (CANON_070_RUN_ID)
         if: env.CANON_070_RUN_ID != ''
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
         with:
-          name: director-studio-packages-0.7.0
+          name: director-studio-packages-${{ env.DIR_VERSION }}
           path: dist/canon
           run-id: ${{ env.CANON_070_RUN_ID }}
           github-token: ${{ github.token }}
@@ -169,8 +174,9 @@ jobs:
           { [ -n "$CANON_070_SUMS" ] && echo "$CANON_070_SUMS" | tr ';' '\n' | sed 's/ /  /'; echo "$PACK_CANONICAL_SUMS" | tr ';' '\n' | sed 's/ /  /'; } > evidence/canonical_sums.txt
           (cd dist/canon && sha256sum -c ../../evidence/canonical_sums.txt && sha256sum -c SHA256SUMS.txt) | tee evidence/pack_identity_check.txt
           z=$(sha256sum dist/canon/bb.director-$DIR_VERSION.zip | cut -d' ' -f1); echo "bb.director-$DIR_VERSION.zip $z" | tee -a evidence/pack_identity_check.txt
-          case "$z" in "$CANON_070_ZIP_PREFIX"*) echo "archive matches the producing run's recorded identity";; *) echo "0.7.0 archive is NOT the designated bytes"; exit 1;; esac
-          grep -q '"source_sha": "5b5bdbcf50dd078c9dd5e5b313017fc96d88ae7a"' dist/canon/bb.director-$DIR_VERSION.manifest.json
+          test -n "$CANON_070_ZIP_PREFIX" && test -n "$CANON_070_SOURCE"
+          case "$z" in "$CANON_070_ZIP_PREFIX"*) echo "archive matches the producing run's recorded identity";; *) echo "$DIR_VERSION archive is NOT the designated bytes"; exit 1;; esac
+          grep -q "\"source_sha\": \"$CANON_070_SOURCE\"" dist/canon/bb.director-$DIR_VERSION.manifest.json
           python -c "import json,sys; m=json.load(open('dist/canon/bb.director-$DIR_VERSION.manifest.json',encoding='utf-8')); c=m['capabilities']; print('0.7.0 package capabilities', c, 'task', m['provenance']['task']); sys.exit(0 if c==['director@1','director_view@1'] and m['provenance']['task']=='$DIR_TASK' else 1)" | tee -a evidence/pack_identity_check.txt
           cp dist/canon/packages.json dist/canon/SHA256SUMS.txt evidence/
           echo "reused run ${CANON_070_RUN_ID}" | tee evidence/candidate_070_identity.txt
@@ -184,7 +190,7 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
         if: steps.t_package.outcome == 'success' || steps.t_reuse.outcome == 'success'
         with:
-          name: director-studio-packages-0.7.0
+          name: director-studio-packages-${{ env.DIR_VERSION }}
           path: dist/canon/
           if-no-files-found: error
           retention-days: 90
@@ -197,12 +203,12 @@ jobs:
           o060="${{ steps.t_reg060.outcome }}"; om="${{ steps.t_manifest.outcome }}"; op="${{ steps.t_package.outcome }}"; orr="${{ steps.t_reuse.outcome }}"; opr="${{ steps.t_pkgrules.outcome }}"
           echo "reg060=$o060 manifest=$om package=$op reuse=$orr pkgrules=$opr" | tee evidence/gate.txt
           sum060=$(grep -hE "SUMMARY dir_tests" evidence/dir_tests_060.log 2>/dev/null | tail -1)
-          id070=$(grep -h "bb.director-0.7.0.zip" dist/canon/SHA256SUMS.txt 2>/dev/null | cut -c1-16)
+          id070=$(grep -h "bb.director-$DIR_VERSION.zip" dist/canon/SHA256SUMS.txt 2>/dev/null | cut -c1-16)
           ok=1
           [ "$o060" = success ] || ok=0; [ "$opr" = success ] || ok=0
           if [ -z "$CANON_070_RUN_ID" ]; then [ "$om" = success ] && [ "$op" = success ] || ok=0; else [ "$orr" = success ] || ok=0; fi
           st=$([ $ok = 1 ] && echo success || echo failure)
-          printf 'ds/engine\t%s\t0.6.0-config %s | manifest %s package %s reuse %s pkgrules %s | 0.7.0 zip %s\n' "$st" "${sum060:-no summary}" "$om" "$op" "$orr" "$opr" "${id070:-none}" >> $S
+          printf 'ds/engine\t%s\t0.6.0-config %s | manifest %s package %s reuse %s pkgrules %s | %s zip %s\n' "$st" "${sum060:-no summary}" "$om" "$op" "$orr" "$opr" "$DIR_VERSION" "${id070:-none}" >> $S
           grep -E "bb\.director-" dist/canon/SHA256SUMS.txt 2>/dev/null | awk '{printf "ds/id/%s\tsuccess\t%s\n", $2, $1}' >> $S
           grep -hE "^CASE .*FAIL|FAILED" evidence/dir_tests_060.log evidence/test_packaging.txt evidence/pack_identity_check.txt 2>/dev/null | head -5 | awk '{printf "ds/fail/engine/%d\tfailure\t%s\n", NR, substr($0,1,135)}' >> $S
           (cd evidence && find . -type f ! -name SHA256SUMS.txt -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS.txt)
@@ -246,7 +252,7 @@ jobs:
           $sha = (git rev-parse HEAD).Trim(); "BB_SHA=$sha" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
         with:
-          name: director-studio-packages-0.7.0
+          name: director-studio-packages-${{ env.DIR_VERSION }}
           path: canon
       - uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c   # v2.34.0
         with:
@@ -405,7 +411,7 @@ jobs:
           $sha = (git rev-parse HEAD).Trim(); "BB_SHA=$sha" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
         with:
-          name: director-studio-packages-0.7.0
+          name: director-studio-packages-${{ env.DIR_VERSION }}
           path: canon
       - uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c   # v2.34.0
         with:

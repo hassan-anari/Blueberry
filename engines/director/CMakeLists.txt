@@ -46,7 +46,7 @@ else()
 endif()
 
 # engine object compiled twice: into the DLL (exported entry) and into a static lib for in-process harnesses
-add_library(bb_director SHARED src/engine/dir_engine.c src/engine/dir_view.c)
+add_library(bb_director SHARED src/engine/dir_engine.c src/engine/dir_view.c src/engine/dir_dllmain.c)
 set_target_properties(bb_director PROPERTIES ${DIR_C99} C_VISIBILITY_PRESET hidden PREFIX "")
 target_compile_definitions(bb_director PRIVATE BBF_BUILDING_MODULE DIR_BUILD_INFO="${DIR_BUILD_INFO}" DIR_ENGINE_VERSION="${DIR_ENGINE_VERSION}" $<$<BOOL:${DIR_ADVERTISE_VIEW}>:DIR_ADVERTISE_VIEW>)
 target_compile_options(bb_director PRIVATE ${DIR_WARN})

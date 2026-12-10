@@ -24,6 +24,9 @@
 static struct { unsigned seq; bb3d_vfs_read_fn fn; void *ctx; } g_vfs[VFS_MAX];
 static unsigned g_vfs_seq;
 static pthread_mutex_t g_vfs_mu = PTHREAD_MUTEX_INITIALIZER;
+/* module unload (FreeLibrary): a statically linked winpthreads mutex owns Win32 objects that outlive the image unless it
+ * is destroyed; reset to the static initializer so a later load starts clean (PH05-DS-I01, L005) */
+void bb3d_sys_unload(void) { pthread_mutex_destroy(&g_vfs_mu); { pthread_mutex_t z = PTHREAD_MUTEX_INITIALIZER; g_vfs_mu = z; } }
 int bb3d_vfs_is_path(const char *path) { return path && !strncmp(path, BB3D_VFS_PREFIX, sizeof BB3D_VFS_PREFIX - 1); }
 int bb3d_vfs_mount(bb3d_vfs_read_fn fn, void *ctx, char *root, size_t cap) {
     int i, r = -1;

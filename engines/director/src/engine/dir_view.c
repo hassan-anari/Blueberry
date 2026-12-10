@@ -21,6 +21,7 @@ struct bbf_director_session {
 };
 
 static pthread_mutex_t g_mu = PTHREAD_MUTEX_INITIALIZER;
+void dir_view_unload(void) { pthread_mutex_destroy(&g_mu); { pthread_mutex_t z = PTHREAD_MUTEX_INITIALIZER; g_mu = z; } }   /* see bb3d_sys_unload */
 static struct bbf_director_session *g_sessions;
 static int g_frames;   /* producer-owned frames not yet released */
 

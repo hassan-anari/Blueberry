@@ -122,6 +122,7 @@ int bbf_host__media_reader_cancel(struct bbf_host *h, const void *media_table, v
 /* final I01 diagnostics (internal, read-only; used by the CR-002 mechanism suites) */
 int bbf_host__diag_live_handles(struct bbf_host *h);        /* registry objects not yet freed */
 int bbf_host__diag_violations(void);                         /* contract violations refused and logged so far */
+int bbf_host__diag_quarantine_refusals(void);                /* new acquisitions refused because the module is quarantined */
 /* TMP-03 harness: called between the package manager's verified runtime lease and the host's mapping (NULL: none) */
 void bbf_host__set_premap_hook(void (*fn)(void *user, const char *runtime_id), void *user);
 int bbf_host__diag_gate(const char *binding, const char *cap, const char *op, const char *where, const char *obj_json);

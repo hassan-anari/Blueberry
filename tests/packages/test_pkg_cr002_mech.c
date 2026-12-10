@@ -311,6 +311,84 @@ static void t_authority(void) {
 }
 
 /* ------------------------------------------------------------------ CAN-06: call-scoped authority (asr@1 PCM source, progress) */
+/* ---- R1 quarantine authority (D-CR002-QA01-05): new acquisitions / list / inventory refused; held resources usable
+ * and releasable; executable code not unmapped early; a new generation has full authority again */
+static int dir_call(const char *req, char **res) {
+    bbf_engine_call c;
+    bbf_error e;
+    int r;
+    memset(&c, 0, sizeof c);
+    c.abi = 1; c.size = (uint32_t)sizeof c; c.cap_id = "director@1"; c.request_json = req;
+    r = bbf_host_engine_call(g_h, &c, res, &e);
+    printf("director engine_call -> %s (%s)\n", bbf_status_name(r), e.message);
+    return r;
+}
+static void t_quarantine(void) {
+    char o[2048], cmd[256], lease[40], file[40], rt[40], *res = NULL, *pv = fixture("op-director-render-preview-request.json");
+    int q0 = bbf_host__diag_quarantine_refusals(), v0;
+    CHECK(pv != NULL);
+    if (!pv) return;
+    CHECK_EQ_INT(load("bb.test.interop"), BBF_OK);
+    /* resources held BEFORE the quarantine: an asset lease with an open file, and a runtime lease */
+    CHECK_EQ_INT(ctl("asset active bb.test.pack", o, sizeof o), BBF_OK);
+    ctl("leaseval", lease, sizeof lease);
+    CHECK_EQ_INT(ctl("file pack.json", o, sizeof o), BBF_OK);
+    ctl("fileval", file, sizeof file);
+    CHECK_EQ_INT(ctl("runtime bb.test.rt.b", o, sizeof o), BBF_OK);
+    ctl("rtval", rt, sizeof rt);
+    CHECK_EQ_INT(dir_call(pv, &res), BBF_OK);                                    /* valid result: not quarantined */
+    bbf_free(res); res = NULL;
+    CHECK(!bbf_host_is_quarantined(g_h, "bb.test.interop"));
+    CHECK_EQ_INT(ctl("list", o, sizeof o), BBF_OK);                              /* outside quarantine: allowed */
+    CHECK_EQ_INT(ctl("inventory", o, sizeof o), BBF_OK);
+    ctl("mode badhandle", o, sizeof o);
+    CHECK_EQ_INT(dir_call(pv, &res), BBF_E_FORMAT);                              /* invalid result: quarantined */
+    bbf_free(res); res = NULL;
+    CHECK(bbf_host_is_quarantined(g_h, "bb.test.interop"));
+    v0 = bbf_host__diag_violations();
+    /* NEW authority refused (BBF_E_STATE): acquisitions, list, inventory, opening further files, from any thread */
+    CHECK_EQ_INT(ctl("asset active bb.test.pack", o, sizeof o), BBF_E_STATE);
+    CHECK_EQ_INT(ctl("thread_asset bb.test.pack", o, sizeof o), BBF_E_STATE);   /* module-owned thread */
+    CHECK_EQ_INT(ctl("runtime bb.test.rt.b", o, sizeof o), BBF_E_STATE);
+    CHECK_EQ_INT(ctl("list", o, sizeof o), BBF_E_STATE);
+    CHECK_EQ_INT(ctl("inventory", o, sizeof o), BBF_E_STATE);
+    snprintf(cmd, sizeof cmd, "file_lease %s pack.json", lease);
+    CHECK_EQ_INT(ctl(cmd, o, sizeof o), BBF_E_STATE);
+    CHECK_EQ_INT(dir_call(pv, &res), BBF_E_STATE);                               /* new engine call (unchanged rule) */
+    bbf_free(res); res = NULL;
+    CHECK(bbf_host__diag_quarantine_refusals() >= q0 + 6);                       /* the six service refusals above */
+    CHECK_EQ_INT(bbf_pkg_lease_count(g_pm, "bb.test.pack"), 1);                  /* nothing new was leased */
+    /* ADMITTED work completes and held resources stay usable: read the open file, resolve and call the held runtime */
+    snprintf(cmd, sizeof cmd, "read_file %s", file);
+    CHECK_EQ_INT(ctl(cmd, o, sizeof o), BBF_OK);
+    snprintf(cmd, sizeof cmd, "sym_rt %s", rt);
+    CHECK_EQ_INT(ctl(cmd, o, sizeof o), BBF_OK);
+    CHECK_EQ_INT(ctl("call", o, sizeof o), BBF_OK);
+    CHECK(strcmp(o, "OK 42") == 0);
+    /* the held runtime's code stays mapped while it is leased (no early unmap) */
+    CHECK(bbf_dl_is_loaded("bbtestrt_b" BB_DLL_SUFFIX));
+    /* cleanup of held resources stays available and is not a violation */
+    CHECK_EQ_INT(ctl("release_runtimes", o, sizeof o), BBF_OK);
+    CHECK(bbf_dl_is_loaded("bbtestrt_b" BB_DLL_SUFFIX));                        /* released: queued, not unmapped off-main */
+    CHECK_EQ_INT(ctl("release_assets", o, sizeof o), BBF_OK);
+    CHECK_EQ_INT(bbf_pkg_lease_count(g_pm, "bb.test.pack"), 0);
+    CHECK(bbf_host__diag_violations() == v0);                                    /* releases/reads are legitimate */
+    bbf_host_refresh(g_h);                                                       /* reaper + quarantine idle unload */
+    CHECK(!bbf_dl_is_loaded("bbtestrt_b" BB_DLL_SUFFIX));
+    CHECK(!bbf_host_is_loaded(g_h, "bb.test.interop"));
+    /* a new generation is not quarantined and has full instance authority again */
+    CHECK_EQ_INT(load("bb.test.interop"), BBF_OK);
+    CHECK(!bbf_host_is_quarantined(g_h, "bb.test.interop"));
+    CHECK_EQ_INT(ctl("asset active bb.test.pack", o, sizeof o), BBF_OK);
+    CHECK_EQ_INT(ctl("list", o, sizeof o), BBF_OK);
+    CHECK_EQ_INT(ctl("release_assets", o, sizeof o), BBF_OK);
+    unload_all();
+    CHECK_EQ_INT(bbf_host__diag_live_handles(g_h), 0);
+    free(pv);
+    printf("cr002_r1_quarantine refusals=%d\n", bbf_host__diag_quarantine_refusals() - q0);
+    printf("cr002_r1_quarantine=checked\n");
+}
+
 static volatile int g_pcm_reads, g_pcm_offmain, g_reports, g_reports_after;
 static volatile int g_in_call;
 static int pcm_read(void *ctx, float *dst, uint32_t max_frames, uint32_t *got) {
@@ -1217,6 +1295,7 @@ int main(int argc, char **argv) {
     if (g_h) {
         t_authority();
         t_call_scope();
+        t_quarantine();
         t_val06();
         t_can02();
         t_tmp06();

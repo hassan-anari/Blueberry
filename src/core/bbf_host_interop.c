@@ -517,6 +517,26 @@ static void logv(const char *what, int st) {
     g_violations++;
     bbf_log(BBF_LOG_WARN, "host", "contract violation: %s refused (%s)", what, bbf_status_name(st));
 }
+/* Quarantine (D-CR002-QA01-05): once an invalid result quarantined the module, NEW authority is refused - asset and
+ * runtime acquisitions, asset list, inventory and opening further files of a held lease (BBF_E_STATE). Work already
+ * admitted completes: reads of open files, runtime_symbol on a held runtime lease, and every release/close stay
+ * available so the module can drain; nothing is unmapped early (code stays mapped until the idle unload; released
+ * runtime sets go to the main-thread reaper as always). The flag is written and read under h->mu; an acquisition
+ * re-checks it under h->mu when it publishes its lease, so one that races with the quarantine is either published
+ * before it (then it is an already-held resource) or refused and undone. Quarantine ends with the generation. */
+static int is_quarantined(bbf_host *h, const module *m) {
+    int q;
+    bbf_mutex_lock(h->mu);
+    q = m->quarantined;
+    bbf_mutex_unlock(h->mu);
+    return q;
+}
+static volatile int g_quarantine_refusals;
+static int quarantine_refuse(bbf_error *err, const module *m, const char *what) {
+    g_quarantine_refusals++;
+    return bbf_err(err, BBF_E_STATE, "host", "%s is quarantined (invalid result seen): %s refused; held resources can still be used and released", m->id, what);
+}
+int bbf_host__diag_quarantine_refusals(void) { return g_quarantine_refusals; }
 static module *ctx_mod(void *module_ctx, int *st) {
     bbf_host *h = g_host;
     host_modctx *c;
@@ -574,6 +594,7 @@ static int svc_asset_acquire(void *module_ctx, const bbf_asset_ref *ref, bbf_ass
     bj_doc *d;
     if (out) *out = NULL;
     if (!m) return bbf_err(err, st, "host", "asset service unavailable for this caller");
+    if (is_quarantined(h, m)) return quarantine_refuse(err, m, "asset_acquire");
     if (!ref || !out || ref->abi != 1 || ref->size < (uint32_t)sizeof(bbf_asset_ref) || !ref->package_id ||
         (ref->flags != BBF_ASSET_PIN_EXACT && ref->flags != BBF_ASSET_ACTIVE) || (ref->flags == BBF_ASSET_PIN_EXACT) != (ref->version != NULL) ||
         (ref->manifest_sha256 && !hex64(ref->manifest_sha256)) || (!ref->content_path) != (!ref->content_sha256) ||
@@ -630,6 +651,7 @@ static int svc_asset_acquire(void *module_ctx, const bbf_asset_ref *ref, bbf_ass
     }
     bbf_mutex_lock(h->mu);
     if (!m->ctx.live) { bbf_mutex_unlock(h->mu); hkill(h, l->handle); return bbf_err(err, BBF_E_STATE, "host", "module generation ended"); }
+    if (m->quarantined) { bbf_mutex_unlock(h->mu); hkill(h, l->handle); return quarantine_refuse(err, m, "asset_acquire"); }
     l->next = m->assets;
     m->assets = l;
     m->inst_assets++;
@@ -652,6 +674,7 @@ static int svc_asset_file_open(bbf_asset_lease *lh, const char *rel_path, bbf_as
     if (!rel_path || !out) return bbf_err(err, BBF_E_ARG, "host", "invalid asset file request");
     if (!(l = (bbf_asset_lease *)hget(h, lh, HK_ASSET, &slot, &st))) { logv("asset_file_open on an invalid or released asset lease", st); return bbf_err(err, st, "host", "invalid or released asset lease"); }
     if (!l->ctx->live) { hput(h, slot); return bbf_err(err, BBF_E_STATE, "host", "module generation ended"); }
+    if (is_quarantined(h, &h->mods[l->ctx->mi])) { hput(h, slot); return quarantine_refuse(err, &h->mods[l->ctx->mi], "asset_file_open"); }
     bbf_err_clear(&e);
     if ((st = h->trust.lease_file(h->trust.user, l->pml, rel_path, &held, sha, &bytes, &e)) != BBF_OK) {
         hput(h, slot);
@@ -683,6 +706,11 @@ static int svc_asset_file_open(bbf_asset_lease *lh, const char *rel_path, bbf_as
         view->data = f->data;
         view->bytes = bytes;
         bbf_strlcpy(view->sha256, sha, sizeof view->sha256);
+    }
+    if (is_quarantined(h, &h->mods[l->ctx->mi])) {   /* quarantined while the file was being verified: undo */
+        hkill(h, f->handle);
+        hput(h, slot);
+        return quarantine_refuse(err, &h->mods[l->ctx->mi], "asset_file_open");
     }
     bbf_mutex_lock(l->mu);
     f->next = l->files;
@@ -737,6 +765,7 @@ static int svc_asset_inventory_json(bbf_asset_lease *lh, char **out_json, bbf_er
     if (out_json) *out_json = NULL;
     if (!out_json) return bbf_err(err, BBF_E_ARG, "host", "invalid inventory request");
     if (!(l = (bbf_asset_lease *)hget(h, lh, HK_ASSET, &slot, &st))) { logv("asset_inventory_json on an invalid or released asset lease", st); return bbf_err(err, st, "host", "invalid or released asset lease"); }
+    if (is_quarantined(h, &h->mods[l->ctx->mi])) { hput(h, slot); return quarantine_refuse(err, &h->mods[l->ctx->mi], "asset_inventory_json"); }
     bbf_err_clear(&e);
     st = h->trust.lease_inventory(h->trust.user, l->pml, out_json, &e);
     hput(h, slot);
@@ -750,6 +779,7 @@ static int svc_asset_list(void *module_ctx, const char *kind_filter, char **out_
     if (out_json) *out_json = NULL;
     if (!m) return bbf_err(err, st, "host", "asset service unavailable for this caller");
     if (!out_json) return bbf_err(err, BBF_E_ARG, "host", "NULL output");
+    if (is_quarantined(g_host, m)) return quarantine_refuse(err, m, "asset_list");
     bbf_err_clear(&e);
     st = g_host->trust.list_assets(g_host->trust.user, m->package_id, kind_filter, out_json, &e);
     return st == BBF_OK ? BBF_OK : bbf_err(err, st, "host", "%s", e.message);
@@ -789,6 +819,7 @@ static int svc_runtime_acquire(void *module_ctx, const char *runtime_id, bbf_run
     if (out) *out = NULL;
     if (!m) return bbf_err(err, st, "host", "runtime service unavailable for this caller");
     if (!runtime_id || !out) return bbf_err(err, BBF_E_ARG, "host", "invalid runtime request");
+    if (is_quarantined(h, m)) return quarantine_refuse(err, m, "runtime_acquire");
     bbf_err_clear(&e);
     if ((st = h->trust.lease_runtime(h->trust.user, m->package_id, runtime_id, BBF_TRUST_LEASE_ONDEMAND, &pml, &json, &e)) != BBF_OK)
         return bbf_err(err, st, "host", "%s", e.message[0] ? e.message : "runtime lease refused");
@@ -808,6 +839,7 @@ static int svc_runtime_acquire(void *module_ctx, const char *runtime_id, bbf_run
     }
     bbf_mutex_lock(h->mu);
     if (!m->ctx.live) { bbf_mutex_unlock(h->mu); hkill(h, l->handle); return bbf_err(err, BBF_E_STATE, "host", "module generation ended"); }
+    if (m->quarantined) { bbf_mutex_unlock(h->mu); hkill(h, l->handle); return quarantine_refuse(err, m, "runtime_acquire"); }
     l->next = m->runtimes;
     m->runtimes = l;
     m->inst_runtimes++;

@@ -12,6 +12,10 @@ name: phase06-subtitle-qa-validation
 #   NOT_RUN: the Windows job only recorded outcomes and the check job only failed on checker FAILs. Now (a) the Windows job
 #   ends with a gate that fails unless native, plan, reverse, clean, pm_build and pm all succeeded, and (b) the check job
 #   fails when the PM evidence is missing or empty (BLOCKING NOT_RUN) or any required group is NOT_RUN.
+#   PH06-IJ-INT01 (C3, AUTHOR-VALIDATION ADAPTATION V13): the checker-FAIL gate is tools/qa_disposition_gate.py. A FAIL is
+#   accepted only when its case|check is in DISPOSITIONS.json AND its detail matches the bound expected difference
+#   (L1: SRT markup-only loss); the gate's negative self-test (non-markup difference on the same check) must be rejected
+#   before the gate runs. Accepted FAILs stay FAIL in the report (L1 stays visible). qa_check.py / qa_cases.py unchanged.
 on:
   workflow_dispatch:
   push:   # workflow_dispatch needs the file on the default branch; the pinned-target commit triggers the run
@@ -239,17 +243,11 @@ jobs:
         run: |
           set -e
           test "${{ needs.windows-qa.result }}" = "success" || { echo "::error::windows-qa job did not succeed (required steps)"; exit 1; }
-          # checker FAILs: only owner-dispositioned residuals listed with their reference in DISPOSITIONS.json are accepted
-          python3 - <<'EOF'
-          import json, sys
-          rows = json.load(open("rep/qa_report.json", encoding="utf-8"))["rows"]
-          disp = {k: v for k, v in json.load(open("engines/subtitle/qa_validation/DISPOSITIONS.json", encoding="utf-8")).items() if not k.startswith("_")}
-          fails = [r for r in rows if r["verdict"] == "FAIL"]
-          undisp = [r for r in fails if "%s|%s" % (r["case"], r["check"]) not in disp]
-          for r in fails: print("FAIL", r["case"], r["check"], "->", disp.get("%s|%s" % (r["case"], r["check"]), "NOT DISPOSITIONED"))
-          print("checker FAIL total=%d dispositioned=%d undispositioned=%d" % (len(fails), len(fails) - len(undisp), len(undisp)))
-          sys.exit(1 if undisp else 0)
-          EOF
+          # checker FAILs: only owner-dispositioned residuals listed in DISPOSITIONS.json are accepted, and only when the row's
+          # detail matches the disposition's bound expected difference (C3, AUTHOR-VALIDATION ADAPTATION V13, PH06-IJ-INT01).
+          # The gate's own negative self-test runs first: a non-markup difference on the dispositioned check must be rejected.
+          python3 $QA/tools/qa_disposition_gate.py --self-test $QA/DISPOSITIONS.json
+          python3 $QA/tools/qa_disposition_gate.py rep/qa_report.json $QA/DISPOSITIONS.json
           test -s win/qa-pm/pm_probe.txt || { echo "::error::BLOCKING NOT_RUN: package-manager evidence missing"; exit 1; }
           np=$(grep -c '^PASS ' win/qa-pm/pm_probe.txt || true); nf=$(grep -c '^FAIL ' win/qa-pm/pm_probe.txt || true)
           echo "pm_probe PASS=$np FAIL=$nf"; test "$np" -gt 0 && test "$nf" -eq 0 || { echo "::error::package-manager scenarios: PASS=$np FAIL=$nf"; exit 1; }

@@ -84,3 +84,18 @@ Recorded in TEST_EVIDENCE.md §5 with the cause and whether it was a QA-tooling 
   `QA_ENGINE_VERSION`, replacing V5/V10). Run 48582537495 (QA final cases with the older copied host) is kept: 117 group-D
   FAILs were the harness's missing output folder (`BBF_E_NOT_FOUND`: output directory does not exist), one was the real
   O2 status split (`D1_blur_inf_like_1e308` → ARG), fixed in code.
+
+## PH06-IJ-INT01 — author validation copy adaptation V13 (C3 of PR #57 ADOPTION_REVIEW.md §6; QA branch not modified)
+
+- **V13** checker-FAIL disposition gate moved from the inline workflow script to `tools/qa_disposition_gate.py` and
+  **bound to the expected detail**: `DISPOSITIONS.json` entries are objects `{reference, expect}`; the only binding,
+  `srt_markup_only_loss`, accepts `D2R1_rt_literal|roundtrip_exact` exactly when the `got` and `want` lists of the
+  `roundtrip_exact` detail have the same length, differ, and every `got` cue equals its `want` cue with SRT markup tags
+  (`<b> <i> <u> <s>` and their closings, `<font …>`, `</font>`) removed. Any other difference, an unknown binding, a
+  string-only (unbound) entry or an unparsable detail fails the gate (fail closed).
+- Negative self-test (required by C3): `--self-test` replays the recorded L1 detail of run 48587398337
+  (`['الف --> ب', 'a-->b x'] vs ['الف --> ب', 'a-->b <b>x</b>']`, accepted) and the same case/check with a non-markup
+  difference (`'a-->b y'`, must be rejected); the check job runs it before the gate and fails if it does not hold.
+- L1 is preserved: an accepted FAIL stays FAIL in `qa_report.json` / `qa_report.txt`; the gate prints it as
+  `DISPOSITIONED (kept FAIL)`. No claim of zero total failures. `tools/qa_cases.py`, `tools/qa_check.py` (QA final),
+  the host sources and `EXPECT_I02.json` are unchanged; the engine, packages and accepted artifact are not touched.

@@ -34,12 +34,51 @@ Rules engine. Not engine development: `engines/subtitle/**`, `engines/semantic/*
 5. Workflow `phase06-subtitle-studio.yml`: canonical accepted packages (digest-verified), engineering build, functional
    suite, captures, separate deliverable and evidence artifacts.
 
-## Status: PH06-SS-I02 final product remediation — IN PROGRESS (CI on the candidate pending), 2026-12-11
-Record: [I02_REMEDIATION.md](I02_REMEDIATION.md) (QF-1…QF-6, M1–M5, D, E, F) and [STORAGE_DECISION_D_SS_02.md](STORAGE_DECISION_D_SS_02.md).
-Checkpoints (remote): cp0 `75aaa9c9` baseline d16969a0 merged · cp1 `3cd804a9` PR #109 foundation merged · cp2 `7d321358`
-· cp3 `44c3b108` · candidate: see the PR body (pushed after this file; a commit cannot name its own SHA).
-Local (Linux arm64, not Windows evidence): `ss_studio_ui` 188/0; ASan + UBSan + LSan 188/0 with 0 reports (one real leak
-fixed first). Exact next action: Windows run of `phase06-subtitle-studio` on the candidate, then the shared gates.
+## Status: READY-FOR-SUBTITLE-FINAL-DELTA-ACCEPTANCE (PH06-SS-I02), 2026-12-11
+Candidate (exact executable source): **`82f1c41ea6769988c2f8277535eefd10adf5f754`**. Later commits are documentation only
+(`[skip ci]`). Record: [I02_REMEDIATION.md](I02_REMEDIATION.md) (QF-1…QF-6, M1–M5, D, E, F),
+[STORAGE_DECISION_D_SS_02.md](STORAGE_DECISION_D_SS_02.md) (pending admission). Author evidence; independent targeted
+acceptance open.
+Checkpoints (remote, fast-forward): cp0 `75aaa9c9` (baseline d16969a0 merged) · cp1 `3cd804a9` (PR #109 foundation
+b668ae8d merged) · cp2 `7d321358` · cp3 `44c3b108` · candidate `82f1c41e`.
+
+### CI on the candidate (all success)
+| Gate | Run | Result |
+|---|---|---|
+| phase06-subtitle-studio: kit from preservation artifact 16431312166 | [48675524214](https://github.com/hassan-anari/Blueberry/actions/runs/48675524214) job 149612400647 | outer digest + exact inner 16424446582 / 16427347964 zips + every package/manifest/signature/DLL identity OK; original artifact not downloaded |
+| phase06-subtitle-studio: Windows x64 functional + real Win32 | same run, job 149612573733 | `ss_studio_ui` 193/0 (178 CASE lines incl. U130–U133), 26 Win32 captures + 4 UIA walks, design comparison, smoke |
+| phase06-subtitle-studio: Linux x64 sanitizers | same run, job 149612400967 | ASan + UBSan + LSan: exit 0, 174 CASE PASS / 0 FAIL, 0 ASan / 0 UBSan / 0 LSan reports (dev-built linux-x64 packages from unchanged engine sources; not the canonical bytes) |
+| phase03-build | [48675531966](https://github.com/hassan-anari/Blueberry/actions/runs/48675531966) | success |
+| phase03-win-e2e | [48675532009](https://github.com/hassan-anari/Blueberry/actions/runs/48675532009) | success |
+| phase03-e2e | [48675531991](https://github.com/hassan-anari/Blueberry/actions/runs/48675531991) | success |
+| server-ci | [48675532159](https://github.com/hassan-anari/Blueberry/actions/runs/48675532159) | success |
+| contracts-v1 (PR + push) | [48675531996](https://github.com/hassan-anari/Blueberry/actions/runs/48675531996), [48675524230](https://github.com/hassan-anari/Blueberry/actions/runs/48675524230) | success |
+| qa-phase03-backend-validation | [48675532012](https://github.com/hassan-anari/Blueberry/actions/runs/48675532012) | success |
+
+### Artifacts of run 48675524214 (separate; the deliverable is never mixed with evidence)
+| Kind | Artifact | Identity |
+|---|---|---|
+| Engineering deliverable (blueberry.exe + engineering/subtitle kit + licences; NOT a release, unsigned, TEST trust) | `blueberry-subtitle-studio-eng-win64-82f1c41ea676` (id 16470195897) | artifact `sha256:8d59bb348c207f04ebb1764bf2d791d8a96527fa823a38f2901c81cd1b5f4427`; inner zip `5f2bdadeb1d84ba5fca1e08f50320a5ab1a150e0d31a6859b9faadfea379665c`; blueberry.exe `34172774751705a0e400568bb2b9f7b92ba4bc1b65c33305ccdc66d1e0e1dba9` |
+| Windows evidence (console, logs, headless snapshots, Win32 captures, UIA, identities) | `phase06-subtitle-studio-evidence-windows-1` (id 16469572666) | `sha256:75b9785502971b52187349a43227efe81ce966c686b901b92947a5a092f406bf` |
+| Visual evidence (reference / actual comparisons) | `phase06-subtitle-studio-visual-evidence-windows-1` (id 16469946272) | `sha256:14f1f76dd7fe24009f1e7af6fd70b71c84241502552d15a163d7126be4c03a5a` |
+| Sanitizer evidence | `phase06-subtitle-studio-evidence-sanitizers-linux-1` (id 16468034895) | `sha256:62ca77730e71362810379f98ad50999025822506d88c967520ce6461aa0a6420` |
+| Canonical kit (accepted packages, TEST key, samples) | `phase06-subtitle-studio-kit-1` (id 16469511730) | `sha256:e46e6775f909f5acf4324f8a113ce64f6f29c69b941edb5ee17345feabf0290c` |
+| Kit identity evidence | `phase06-subtitle-studio-kit-evidence-1` (id 16467454697) | `sha256:fa67fb5fc0ff4c394059592a4f6e220901f6e606c533994b08302d894f3a7cce` |
+
+### Remaining dependencies (finite)
+| # | Dependency | Owner | Blocks |
+|---|---|---|---|
+| 1 | D-SS-01 (small project = compose request) + D-SS-02 (range parts, `blueberry.subtitle_project.v1`) formal admission — Content Domain I02 coordinated change | owner / Content Domain | admission of the persistence representation (engineering flag until then) |
+| 2 | Independent targeted acceptance of `82f1c41e` (QA01 probe needs one adaptation: the inspector tile's accessible name is now the template's display name, its id is the value — M2) | QA | acceptance |
+| 3 | Persian review of L1 text / new I02 strings (`ss.reason.*`, `ss.stage.*`) | owner (Persian speaker) | SS-09 FA sign-off |
+| 4 | render@1 admission: burn-in and "preview equals export render" stay gated | contract owner | SS-07 sub-criterion |
+| 5 | Media: combined #101 × #93 handoff run (Media's D1) on this candidate; video under the preview | Media | video-backed preview |
+| 6 | Shared editable text-field direction rule (M3 remainder) with PR #67 | shared bidi owner | none (cosmetic) |
+| 7 | Issue #89: archive / FriBidi route before 2027-03-10, or re-preserve by 2027-02-24 | owner | durability after 2027-03-10 |
+| 8 | Two templates need renderer capability `effect.behind_subject` (shown "Needs a newer renderer") | engine owner (future renderer) | those two templates only |
+| 9 | Physical DPI validation | owner physical test | none for engineering acceptance |
+Unchanged and preserved: SS-01…SS-09, accepted bb.subtitle 1.1.0 identity, RS-1…RS-8, Rules default, FP32 semantic model
+not enabled (#69/#105), Media operations gated, production signing, N-12 activation, merge.
 
 ## Status (historical): READY-FOR-SUBTITLE-STUDIO-I01-ACCEPTANCE (PH06-SS-I01-CONT), 2026-12-10
 Candidate (exact executable source): **`0f41f4624f73d989e7d9f0ceae2faa8b2a1ba87f`**. Later commits on the branch are

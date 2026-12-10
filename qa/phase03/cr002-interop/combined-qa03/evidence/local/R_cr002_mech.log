@@ -1,0 +1,181 @@
+2026-12-10T12:03:47.793Z WARN  [host] contract violation: service call with an invalid module_ctx refused (BBF_E_ARG)
+2026-12-10T12:03:47.793Z WARN  [host] contract violation: service call with an invalid module_ctx refused (BBF_E_ARG)
+2026-12-10T12:03:47.793Z WARN  [host] contract violation: service call with an invalid module_ctx refused (BBF_E_ARG)
+2026-12-10T12:03:47.793Z WARN  [host] contract violation: service call with an invalid module_ctx refused (BBF_E_ARG)
+2026-12-10T12:03:47.794Z WARN  [host] contract violation: asset_file_open on an invalid or released asset lease refused (BBF_E_STATE)
+2026-12-10T12:03:47.794Z WARN  [host] contract violation: asset_file_read on an invalid or closed asset file refused (BBF_E_STATE)
+2026-12-10T12:03:47.794Z WARN  [host] contract violation: asset_release of an invalid or already released asset lease refused (BBF_E_STATE)
+2026-12-10T12:03:47.799Z WARN  [host] contract violation: runtime_symbol on an invalid or released runtime lease refused (BBF_E_STATE)
+2026-12-10T12:03:47.799Z WARN  [host] contract violation: asset_file_close on an invalid or closed asset file refused (BBF_E_STATE)
+2026-12-10T12:03:47.799Z WARN  [host] contract violation: asset_release of an invalid or already released asset lease refused (BBF_E_STATE)
+2026-12-10T12:03:47.799Z WARN  [host] contract violation: runtime_release of an invalid or already released runtime lease refused (BBF_E_STATE)
+2026-12-10T12:03:47.803Z WARN  [host] contract violation: service call with the module_ctx of an ended load generation refused (BBF_E_STATE)
+2026-12-10T12:03:47.816Z WARN  [host] contract violation: PCM read from a thread other than the one running the call refused (BBF_E_STATE)
+2026-12-10T12:03:47.821Z WARN  [host] contract violation: PCM read after its engine call returned refused (BBF_E_STATE)
+2026-12-10T12:03:47.821Z WARN  [host] contract violation: progress report after its engine call returned refused (BBF_E_STATE)
+2026-12-10T12:03:47.840Z ERROR [host] bb.test.interop director@1/render_preview returned an invalid result (director@1/render_preview echo mismatch: output.handle): module quarantined
+2026-12-10T12:03:47.859Z WARN  [host] contract violation: asset_acquire publication after its load generation ended refused (BBF_E_STATE)
+2026-12-10T12:03:47.864Z WARN  [host] contract violation: runtime_acquire publication after its load generation ended refused (BBF_E_STATE)
+2026-12-10T12:03:47.877Z ERROR [host] bb.test.eng.none subtitle@1/render_preview returned an invalid result (output.warnings needs a signed feature (preview_warnings) the provider does not declare): module quarantined
+2026-12-10T12:03:48.147Z WARN  [host] load bb.test.media72x failed: bb.test.media72x: capability media@1 table size 72 covers reader_cancel but the signed manifest declares table_min_size 64 (BBF_E_INCOMPATIBLE)
+ctl asset active bb.test.pack -> OK 1.1.0 b58892378822f4d8b8a4e8816fc8061ab8165e4fe86afe19874e2fcb74d92303 
+ctl release_assets -> OK 1
+ctl thread_asset bb.test.pack -> OK
+ctl ctxval -> 10001
+ctl asset_ctx 10001 bb.test.pack -> OK
+ctl asset_ctx 1 bb.test.pack -> ARG
+ctl asset_ctx deadbeef0001 bb.test.pack -> ARG
+ctl asset_ctx aaab17281110 bb.test.pack -> ARG
+ctl asset_ctx ffffdb1e0aa8 bb.test.pack -> ARG
+ctl asset active bb.test.pack -> OK 1.1.0 b58892378822f4d8b8a4e8816fc8061ab8165e4fe86afe19874e2fcb74d92303 
+ctl leaseval -> 50005
+ctl file pack.json -> OK 41 896d1e6005f08f58bd9e19243717001fe0be0f87150afbc3b68d8bffac7541c7 {"pack":"bb.test
+ctl fileval -> 60006
+ctl read_file 60006 -> OK
+ctl rel_lease 50005 -> OK
+ctl file_lease 50005 pack.json -> STATE
+ctl read_file 60006 -> STATE
+ctl rel_lease 50005 -> OK
+ctl runtime bb.test.rt.b -> OK 1.0.0 bbtestrt@1 
+ctl rtval -> 70007
+ctl sym_rt 70007 -> OK
+ctl rel_rt 70007 -> OK
+ctl sym_rt 70007 -> NULL
+ctl release_assets -> OK 1
+ctl asset_ctx 10001 bb.test.pack -> STATE
+ctl ctxval -> 80008
+ctl asset_ctx 80008 bb.test.pack -> OK
+cr002_can06_instance=checked violations_logged=12
+ctl result {"schema":"blueberry.engine_result.v1","request_id":" -> OK
+ctl pulls 3 -> OK
+asr engine_call -> BBF_OK ()
+ctl rc -> pcm=0 thread=0 pulled=4800
+ctl plain -> OK
+ctl thread_pcm -> OK
+asr engine_call -> BBF_OK ()
+ctl rc -> pcm=0 thread=-11 pulled=0
+ctl plain -> OK
+ctl stash -> OK
+asr engine_call -> BBF_OK ()
+ctl stale_pcm -> rc=-11 got=0
+ctl stale_report -> OK
+ctl plain -> OK
+cr002_can06=checked call_scope_violations=3
+ctl asset active bb.test.pack -> OK 1.1.0 b58892378822f4d8b8a4e8816fc8061ab8165e4fe86afe19874e2fcb74d92303 
+ctl leaseval -> c000c
+ctl file pack.json -> OK 41 896d1e6005f08f58bd9e19243717001fe0be0f87150afbc3b68d8bffac7541c7 {"pack":"bb.test
+ctl fileval -> d000d
+ctl runtime bb.test.rt.b -> OK 1.0.0 bbtestrt@1 
+ctl rtval -> e000e
+director engine_call -> BBF_OK ()
+ctl list -> OK {"packages":[{"package_id":"bb.test.pack","version":"1.1.0","manifest_sha256":"b58892378822f4d8b8a4e8816fc8061ab8165e4fe86afe19874e2fcb74d92303","kind":"asse
+ctl inventory -> OK {"files":[{"path":"pack.json","bytes":41,"sha256":"896d1e6005f08f58bd9e19243717001fe0be0f87150afbc3b68d8bffac7541c7"},{"path":"data/blob.bin","bytes":36,"sha
+ctl mode badhandle -> OK
+director engine_call -> BBF_E_FORMAT (bb.test.interop returned an invalid result: director@1/render_preview echo mismatch: output.handle (module quarantined))
+ctl asset active bb.test.pack -> STATE - - bb.test.interop is quarantined (invalid result seen): asset_acquire refused; held resources can still be used and released
+ctl thread_asset bb.test.pack -> STATE
+ctl runtime bb.test.rt.b -> STATE - - bb.test.interop is quarantined (invalid result seen): runtime_acquire refused; held resources can still be used and released
+ctl list -> STATE bb.test.interop is quarantined (invalid result seen): asset_list refused; held resources can still be used and released
+ctl inventory -> STATE bb.test.interop is quarantined (invalid result seen): asset_inventory_json refused; held resources can still be used and released
+ctl file_lease c000c pack.json -> STATE
+director engine_call -> BBF_E_STATE (bb.test.interop is quarantined (invalid result seen; it unloads when idle))
+ctl read_file d000d -> OK
+ctl sym_rt e000e -> OK
+ctl call -> OK 42
+ctl release_runtimes -> OK 1
+ctl release_assets -> OK 1
+ctl asset active bb.test.pack -> OK 1.1.0 b58892378822f4d8b8a4e8816fc8061ab8165e4fe86afe19874e2fcb74d92303 
+ctl list -> OK {"packages":[{"package_id":"bb.test.pack","version":"1.1.0","manifest_sha256":"b58892378822f4d8b8a4e8816fc8061ab8165e4fe86afe19874e2fcb74d92303","kind":"asse
+ctl release_assets -> OK 1
+cr002_r1_quarantine refusals=6
+cr002_r1_quarantine=checked
+cr002_o2_o3=checked flips=2
+cr002_val06_table=221/221
+ctl calls -> 0
+ctl result {"schema":"blueberry.engine_result.v1","request_id":" -> OK
+asr engine_call -> BBF_E_UNSUPPORTED (input.model_pin needs a signed feature (pinned_model) the provider does not declare (engine not called))
+ctl result {"schema":"blueberry.engine_result.v1","request_id":" -> OK
+subtitle engine_call -> BBF_E_UNSUPPORTED (input.semantic needs a signed feature (semantic_rules or semantic_model) the provider does not declare (engine not called))
+subtitle engine_call -> BBF_E_UNSUPPORTED (input.semantic needs a signed feature (semantic_rules or semantic_model) the provider does not declare (engine not called))
+ctl calls -> 0
+subtitle engine_call -> BBF_OK ()
+ctl last -> {"schema":"blueberry.engine_request.v1","request_id":"8d9e0f1a-2b3c-4d8e-8f9a-0b1c2d3e4f60","capability":"subtitle@1","operation":"compose","input":{"schema":"b
+ctl result {"schema":"blueberry.engine_result.v1","request_id":" -> OK
+asr engine_call -> BBF_OK ()
+ctl last -> {"schema":"blueberry.engine_request.v1","request_id":"8d9e0f1a-2b3c-4d8e-8f9a-0b1c2d3e4f60","capability":"asr@1","operation":"transcribe","input":{"schema":"blu
+ctl result {"schema":"blueberry.engine_result.v1","request_id":" -> OK
+subtitle engine_call -> BBF_E_FORMAT (bb.test.eng.none returned an invalid result: output.warnings needs a signed feature (preview_warnings) the provider does not declare (module quarantined))
+ctl calls -> 0
+ctl result {"schema":"blueberry.engine_result.v1","request_id":" -> OK
+subtitle engine_call -> BBF_OK ()
+ctl last -> {"schema":"blueberry.engine_request.v1","request_id":"8d9e0f1a-2b3c-4d8e-8f9a-0b1c2d3e4f60","capability":"subtitle@1","operation":"compose","input":{"schema":"b
+subtitle engine_call -> BBF_E_UNSUPPORTED (input.semantic (provider model) needs the signed feature semantic_model the provider does not declare (engine not called))
+ctl result {"schema":"blueberry.engine_result.v1","request_id":" -> OK
+asr engine_call -> BBF_E_UNSUPPORTED (input.model_pin needs a signed feature (pinned_model) the provider does not declare (engine not called))
+ctl calls -> 1
+ctl result {"schema":"blueberry.engine_result.v1","request_id":" -> OK
+subtitle engine_call -> BBF_OK ()
+ctl result {"schema":"blueberry.engine_result.v1","request_id":" -> OK
+asr engine_call -> BBF_OK ()
+ctl last -> {"schema":"blueberry.engine_request.v1","request_id":"8d9e0f1a-2b3c-4d8e-8f9a-0b1c2d3e4f60","capability":"asr@1","operation":"transcribe","input":{"schema":"blu
+ctl result {"schema":"blueberry.engine_result.v1","request_id":" -> OK
+subtitle engine_call -> BBF_OK ()
+cr002_val06=checked
+cr002_can02_cancel_ms=5.2
+media72x load -> BBF_E_INCOMPATIBLE (bb.test.media72x: bb.test.media72x: capability media@1 table size 72 covers reader_cancel but the signed manifest declares table_min_size 64)
+cr002_can02=checked
+cr002_abi06_host=checked
+ctl runtime bb.test.rt.b -> OK 1.0.0 bbtestrt@1 
+ctl call -> OK 42
+ctl release_runtimes -> OK 1
+ctl runtime bb.test.rt.missing -> UNAVAILABLE - - optional runtime bb.test.rt.missing is not installed
+cr002_tmp06 locations=4 impostor_mappings=0
+cr002_tmp06=checked
+ctl runtime bb.test.rt.t -> OK 1.0.0 - 
+ctl tstart -> OK
+cr002_lc03=checked
+ctl mode slow -> OK
+cr002_lc06_shutdown_ms=12.7
+cr002_lc06 job_a asset=BBF_OK call=BBF_CANCELLED job_b call=BBF_CANCELLED
+cr002_lc06=checked
+cr002_lc07 import-over during LOADING -> BBF_E_BUSY (bb.test.rt.lt is in use (runtime or asset lease held by a loaded module): unload it first; nothing changed)
+cr002_lc07 seen=1 busy_mask=31
+cr002_lc07 after release: remove module -> BBF_OK ()
+cr002_lc07 after release: remove runtime -> BBF_OK ()
+cr002_lc07=checked
+cr002_tmp03 iterations=240 swap_attempts=240 swapped=240 os_refused=0 leased_ok=240 refused=0 wrong_value=0 impostor_mapped=0
+cr002_tmp03=checked
+ctl asset active bb.test.pack -> OK 1.1.0 b58892378822f4d8b8a4e8816fc8061ab8165e4fe86afe19874e2fcb74d92303 
+ctl release_assets -> OK 1
+ctl asset active bb.test.pack -> OK 1.0.0 f6c2835cf1538213542430708102dc5d39bc9581befb0061a5442ff3086ff0a3 
+ctl release_assets -> OK 1
+ctl asset exact bb.test.pack 1.1.0 b58892378822f4d8b8a4e8816fc80 -> OK 1.1.0 b58892378822f4d8b8a4e8816fc8061ab8165e4fe86afe19874e2fcb74d92303 
+ctl release_assets -> OK 1
+ctl asset exact bb.test.pack 1.1.0 b58892378822f4d8b8a4e8816fc80 -> NOT_FOUND - - bb.test.pack@1.1.0 is not installed (never substituted)
+ctl asset exact bb.2026-12-10T12:03:49.563Z ERROR [pkg] contract violation: bbf_pkg_close called by the thread that owns the package manager (re-entrant close refused, handle kept)
+2026-12-10T12:03:49.565Z ERROR [pkg] contract violation: bbf_pkg_close called by the thread that owns the package manager (re-entrant close refused, handle kept)
+ctl asset active bb.test.pack.rec -> OK 1.0.0 eb017652a5ff5410527263e8ae18681fbdc13e5e88a0f36a5e6e26789bba0643 
+ctl runtime bb.test.rt.b -> OK 1.0.0 bbtestrt@1 
+test.pack 1.0.0 f6c2835cf1538213542430708102d -> OK 1.0.0 f6c2835cf1538213542430708102dc5d39bc9581befb0061a5442ff3086ff0a3 
+ctl release_assets -> OK 1
+cr002_rec05=checked
+cr002_close waiter=BBF_OK
+cr002_close reentrant(progress)_seen=1 import=BBF_OK
+cr002_close reentrant(loaded-query)_seen=1 remove=BBF_OK
+cr002_close=checked
+cr002_tmp10_store=prepared
+cr002_rec01 child_exit=9
+cr002_rec01=checked
+cr002_rec02 point=pkg.install.staged child_exit=77
+cr002_rec02 point=pkg.install.staged after_recovery lease=BBF_E_UNAVAILABLE listed=0
+cr002_rec02 point=pkg.install.moved child_exit=77
+cr002_rec02 point=pkg.install.moved after_recovery lease=BBF_E_UNAVAILABLE listed=0
+cr002_rec02 point=pkg.install.committed child_exit=77
+cr002_rec02 point=pkg.install.committed after_recovery lease=BBF_OK listed=1
+cr002_rec02=checked
+cr002_rec03 asset_lease=BBF_E_STATE (bb.test.interop@1.0.0: verification pending (bb.test.interop@1.0.0: verification pending (e (production trust store is empty: fail-closed, PH02-DEC-009)): not usable until it can be decided)
+cr002_rec03 runtime_lease=BBF_E_STATE (bb.test.interop@1.0.0: verification pending (bb.test.interop@1.0.0: verification pending (e (production trust store is empty: fail-closed, PH02-DEC-009)): not usable until it can be decided)
+ctl asset active bb.test.pack -> OK 1.0.0 f6c2835cf1538213542430708102dc5d39bc9581befb0061a5442ff3086ff0a3 
+ctl release_assets -> OK 1
+cr002_rec03=checked
+PASS test_pkg_cr002_mech: 351 passed, 0 failed

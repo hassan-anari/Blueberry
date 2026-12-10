@@ -1,0 +1,16 @@
+QA-M7 P-00 store is schema 7 FAIL
+QA-M7 P-01 link PASS
+QA-M7 P-02 op is unknown/uncertain PASS
+QA-M7-OBS P-03 unknown -> failed/obsolete (one statement) refused step1=19 step2=0
+QA-M7 P-03 unknown -> failed/obsolete (one statement) refused PASS
+QA-M7-OBS P-04 unknown -> failed (one statement, not a policy edge) refused [QA02-F1 if FAIL] step1=19 step2=0
+QA-M7 P-04 unknown -> failed (one statement, not a policy edge) refused [QA02-F1 if FAIL] PASS
+QA-M7 P-04b raw unknown->failed must not derive no_effect [QA02-F1 if FAIL] PASS
+QA-M7-OBS P-05 effect forged + obsolete in one statement refused step1=19 step2=0
+QA-M7 P-05 effect forged + obsolete in one statement refused PASS
+QA-M7-OBS P-06 OBS two-step: effect:=no_effect then unknown->pending accepted at raw-SQL level (legitimate-evidence shape) step1=0 step2=0
+QA-M7 P-06 OBS two-step: effect:=no_effect then unknown->pending accepted at raw-SQL level (legitimate-evidence shape) PASS
+QA-M7-OBS P-07 effect uncertain->unsent refused (unsent is never re-acquired) step1=19 step2=0
+QA-M7 P-07 effect uncertain->unsent refused (unsent is never re-acquired) PASS
+QA-M7 P-08 after rollbacks the op is still unknown/uncertain, no resolution PASS
+QA-SUMMARY suite=qa_int02_m0007_probe pass=9 fail=1

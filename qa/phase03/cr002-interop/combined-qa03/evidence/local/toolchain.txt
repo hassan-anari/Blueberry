@@ -1,0 +1,4 @@
+-- Found Python3: /workspace/work/env/cmk/bin/python3.12 (found version "3.12.16") found components: Interpreter
+-- Found Git: /usr/bin/git (found version "2.47.3")
+-- bb_storage: real SQLite WAL store (bbf_sqlite3), contract v1.3.0 (storage ext + bbf_pkgreg + installed-version membership)
+host: aarch64 Linux sandbox (non-authoritative), gcc 16.2.0 conda-forge, cmake 4.5.1, BB_WERROR=OFF (gcc 16 warnings), Debug + BB_ASSERTS + BB_FAULT_INJECTION; /workspace = JuiceFS FUSE, /tmp = overlay

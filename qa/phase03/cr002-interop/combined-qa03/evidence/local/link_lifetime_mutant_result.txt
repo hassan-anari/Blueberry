@@ -1,0 +1,1 @@
+SIGSEGV (rc 139) - mutant: bb_online__link_body frees the entity list right after bj_parse (pre-fix order)

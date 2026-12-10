@@ -1,0 +1,2 @@
+int03_link_lifetime=checked
+PASS test_online_link_lifetime: 15 passed, 0 failed

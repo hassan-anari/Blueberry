@@ -1,0 +1,19 @@
+e2e.log:e2e_backend=checked steps=17 failures=0
+e2e.log:PASS test_e2e_backend: 112 passed, 0 failed
+e2e.log:PASS test_storage_m0006: 243 passed, 0 failed
+e2e.log:PASS test_storage_m0007: 118 passed, 0 failed
+e2e.log:PASS test_storage_m0008: 279 passed, 0 failed
+e2e.log:PASS test_storage_sync: 150 passed, 0 failed
+e2e.log:PASS test_storage_migrate: 92 passed, 0 failed
+e2e.log:PASS test_storage_outbox: 130 passed, 0 failed
+e2e.log:PASS test_storage_m0005: 182 passed, 0 failed
+e2e.log:PASS test_online_link_lifetime: 15 passed, 0 failed
+e2e.log:PASS test_app_recovery: 62 passed, 0 failed
+127.0.0.1:8000
+e2e_ui.log:e2e_ui=checked steps=11 failures=0
+e2e_ui.log:PASS test_e2e_ui: 74 passed, 0 failed
+e2e_backend.log:e2e_backend=checked steps=17 failures=0
+e2e_backend.log:PASS test_e2e_backend: 112 passed, 0 failed
+localhost:8443
+e2e_ui.log:e2e_ui=checked steps=12 failures=0
+e2e_ui.log:PASS test_e2e_ui: 81 passed, 0 failed

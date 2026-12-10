@@ -1,0 +1,62 @@
+  raw rc=0 want 19: UPDATE pending_operation SET state='failed' WHERE op_id='1f9a3291-3ede-415b-abba-0d99ea5a4e63'
+FAIL /workspace/work/cand3/tests/storage/test_storage_m0008.c:50 rc == want
+  got failed/no_effect/- want unknown/uncertain/-
+FAIL /workspace/work/cand3/tests/storage/test_storage_m0008.c:92 qs(s, "SELECT state||'/'||effect||'/'||COALESCE(resolution,'-') FROM pending_operation WHERE op_id=?1", op, "unknown/uncertain/-")
+  raw rc=0 want 19: UPDATE pending_operation SET state='failed', effect='no_effect' WHERE op_id='1f9a3291-3ede-415b-abba-0d99ea5a4e63'
+FAIL /workspace/work/cand3/tests/storage/test_storage_m0008.c:50 rc == want
+  raw rc=0 want 19: UPDATE pending_operation SET state='failed', resolution='take_remote' WHERE op_id='1f9a3291-3ede-415b-abba-0d99ea5a4e63'
+FAIL /workspace/work/cand3/tests/storage/test_storage_m0008.c:50 rc == want
+  raw rc=0 want 19: UPDATE pending_operation SET state='failed', resolution='same_effect' WHERE op_id='1f9a3291-3ede-415b-abba-0d99ea5a4e63'
+FAIL /workspace/work/cand3/tests/storage/test_storage_m0008.c:50 rc == want
+  raw rc=0 want 19: UPDATE pending_operation SET state='failed', effect='applied' WHERE op_id='1f9a3291-3ede-415b-abba-0d99ea5a4e63'
+FAIL /workspace/work/cand3/tests/storage/test_storage_m0008.c:50 rc == want
+  raw rc=0 want 19: UPDATE pending_operation SET state='failed' WHERE state='unknown' OR op_id='1f9a3291-3ede-415b-abba-0d99ea5a4e63'
+FAIL /workspace/work/cand3/tests/storage/test_storage_m0008.c:50 rc == want
+FAIL /workspace/work/cand3/tests/storage/test_storage_m0008.c:109 id0 && id1 && !strcmp(id0, id1)
+  got failed/applied want unknown/uncertain
+FAIL /workspace/work/cand3/tests/storage/test_storage_m0008.c:110 qs(s, "SELECT state||'/'||effect FROM pending_operation WHERE op_id=?1", op, "unknown/uncertain")
+  raw rc=19 want 0: UPDATE pending_operation SET state='unknown', reconcile_state='in_progress' WHERE op_id='1f9a3291-3ede-415b-abba-0d99ea5a4e63'
+FAIL /workspace/work/cand3/tests/storage/test_storage_m0008.c:50 rc == want
+  got failed/applied want unknown/uncertain
+FAIL /workspace/work/cand3/tests/storage/test_storage_m0008.c:117 qs(s, "SELECT state||'/'||effect FROM pending_operation WHERE op_id=?1", op, "unknown/uncertain")
+EVIDENCE m0008 F1: unknown/uncertain op: unknown->failed refused (P-04), no no_effect derived (P-04b), detours refused, identity byte-equal
+EVIDENCE m0008 C: reconcile applied/not_applied/indeterminate/in_progress/malformed/same_effect and exact ACK unchanged on schema 8
+  raw rc=0 want 19: UPDATE pending_operation SET state='failed' WHERE op_id='b8028315-d7e7-441c-80b2-ee917f3e6bd1'
+FAIL /workspace/work/cand3/tests/storage/test_storage_m0008.c:50 rc == want
+  got failed/no_effect want unknown/uncertain
+FAIL /workspace/work/cand3/tests/storage/test_storage_m0008.c:240 qs(s, "SELECT state||'/'||effect FROM pending_operation WHERE op_id=?1", op1, "unknown/uncertain")
+FAIL /workspace/work/cand3/tests/storage/test_storage_m0008.c:241 bbf_outbox_reconcile(s, &sa, op1, 1, "remote-1", &e) == BBF_OK
+  got failed/no_effect want succeeded/applied
+FAIL /workspace/work/cand3/tests/storage/test_storage_m0008.c:242 qs(s, "SELECT state||'/'||effect FROM pending_operation WHERE op_id=?1", op1, "succeeded/applied")
+EVIDENCE m0008 legacy: unknown->failed refused for legacy ops; reconcile applied/not applied, conflict, rejected unchanged
+EVIDENCE m0008 obsolete: obsoleted_by_resolution and conflict -> failed unchanged on schema 8
+  got 3e8e3add789f0849c7dd0c9119896a03ef2cb4123117354be2d055af139a8926|0008_unknown_exit|0 want c23fa21bc26322697e853f7685995bc32ae6b07ee5055729365f79e5c0952bca|0008_unknown_exit|0
+FAIL /workspace/work/cand3/tests/storage/test_storage_m0008.c:391 qs(s, "SELECT checksum||'|'||name||'|'||reversible FROM schema_migration WHERE version=8 AND ?1=?1", "x", M0008_SUM "|0008_unknown_exit|0")
+  raw rc=0 want 19: UPDATE pending_operation SET state='failed' WHERE op_id='06163a2d-b1de-490e-a97f-810e9c258ade'
+FAIL /workspace/work/cand3/tests/storage/test_storage_m0008.c:50 rc == want
+  got failed/no_effect want unknown/uncertain
+FAIL /workspace/work/cand3/tests/storage/test_storage_m0008.c:400 qs(s, "SELECT state||'/'||effect FROM pending_operation WHERE op_id=?1", op, "unknown/uncertain")
+EVIDENCE m0008 upgrade 7 -> 8: backup v7 sound, steps 1..7 checksums = released, step 8 = c23fa21bc26322697e853f7685995bc32ae6b07ee5055729365f79e5c0952bca, identity/evidence kept
+  got 3e8e3add789f0849c7dd0c9119896a03ef2cb4123117354be2d055af139a8926|0008_unknown_exit|0 want c23fa21bc26322697e853f7685995bc32ae6b07ee5055729365f79e5c0952bca|0008_unknown_exit|0
+FAIL /workspace/work/cand3/tests/storage/test_storage_m0008.c:391 qs(s, "SELECT checksum||'|'||name||'|'||reversible FROM schema_migration WHERE version=8 AND ?1=?1", "x", M0008_SUM "|0008_unknown_exit|0")
+  raw rc=0 want 19: UPDATE pending_operation SET state='failed' WHERE op_id='98806bd3-f216-4262-bd81-1a5bbf79fdda'
+FAIL /workspace/work/cand3/tests/storage/test_storage_m0008.c:50 rc == want
+  got failed/no_effect want unknown/uncertain
+FAIL /workspace/work/cand3/tests/storage/test_storage_m0008.c:400 qs(s, "SELECT state||'/'||effect FROM pending_operation WHERE op_id=?1", op, "unknown/uncertain")
+EVIDENCE m0008 upgrade 6 -> 8: backup v6 sound, steps 1..7 checksums = released, step 8 = c23fa21bc26322697e853f7685995bc32ae6b07ee5055729365f79e5c0952bca, identity/evidence kept
+  got 3e8e3add789f0849c7dd0c9119896a03ef2cb4123117354be2d055af139a8926|0008_unknown_exit|0 want c23fa21bc26322697e853f7685995bc32ae6b07ee5055729365f79e5c0952bca|0008_unknown_exit|0
+FAIL /workspace/work/cand3/tests/storage/test_storage_m0008.c:391 qs(s, "SELECT checksum||'|'||name||'|'||reversible FROM schema_migration WHERE version=8 AND ?1=?1", "x", M0008_SUM "|0008_unknown_exit|0")
+  raw rc=0 want 19: UPDATE pending_operation SET state='failed' WHERE op_id='598002d9-b0ed-4340-ae8f-fce94f738279'
+FAIL /workspace/work/cand3/tests/storage/test_storage_m0008.c:50 rc == want
+  got failed/no_effect want unknown/uncertain
+FAIL /workspace/work/cand3/tests/storage/test_storage_m0008.c:400 qs(s, "SELECT state||'/'||effect FROM pending_operation WHERE op_id=?1", op, "unknown/uncertain")
+EVIDENCE m0008 upgrade 5 -> 8: backup v5 sound, steps 1..7 checksums = released, step 8 = c23fa21bc26322697e853f7685995bc32ae6b07ee5055729365f79e5c0952bca, identity/evidence kept
+EVIDENCE m0008 rollback: failing step left schema 7, no registry row, rows unchanged; retry completed
+  raw rc=0 want 19: UPDATE pending_operation SET state='failed' WHERE op_id='a4fd63c3-7fa7-4517-b9fe-af360faaa5d7'
+FAIL /workspace/work/cand3/tests/storage/test_storage_m0008.c:50 rc == want
+EVIDENCE m0008 interrupted at storage.migrate.v8.mid: schema stayed 7, reopen completed
+  raw rc=0 want 19: UPDATE pending_operation SET state='failed' WHERE op_id='094b1737-7e44-4afb-9b91-9ff49ff488db'
+FAIL /workspace/work/cand3/tests/storage/test_storage_m0008.c:50 rc == want
+EVIDENCE m0008 interrupted at storage.migrate.v8.before_commit: schema stayed 7, reopen completed
+EVIDENCE m0008 downgrade refused (irreversible); verified pre-migration backup restored to schema 7 with identical rows
+FAIL test_storage_m0008: 253 passed, 26 failed

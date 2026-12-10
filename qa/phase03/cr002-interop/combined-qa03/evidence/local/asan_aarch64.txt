@@ -1,0 +1,12 @@
+qa_packages asan run=1 rc=0 QA-SUMMARY suite=packages pass=33 fail=0 blocked=0 open=0 unavailable_by_config=0 verdict=PASS san=0
+qa_packages asan run=2 rc=0 QA-SUMMARY suite=packages pass=33 fail=0 blocked=0 open=0 unavailable_by_config=0 verdict=PASS san=0
+qa_packages asan run=3 rc=0 QA-SUMMARY suite=packages pass=33 fail=0 blocked=0 open=0 unavailable_by_config=0 verdict=PASS san=0
+qa_packages asan run=4 rc=0 QA-SUMMARY suite=packages pass=33 fail=0 blocked=0 open=0 unavailable_by_config=0 verdict=PASS san=0
+qa_packages asan run=5 rc=0 QA-SUMMARY suite=packages pass=33 fail=0 blocked=0 open=0 unavailable_by_config=0 verdict=PASS san=0
+qa_packages asan run=6 rc=0 QA-SUMMARY suite=packages pass=33 fail=0 blocked=0 open=0 unavailable_by_config=0 verdict=PASS san=0
+qa_packages asan run=7 rc=0 QA-SUMMARY suite=packages pass=33 fail=0 blocked=0 open=0 unavailable_by_config=0 verdict=PASS san=0
+qa_packages asan run=8 rc=0 QA-SUMMARY suite=packages pass=33 fail=0 blocked=0 open=0 unavailable_by_config=0 verdict=PASS san=0
+qa_packages asan run=9 rc=0 QA-SUMMARY suite=packages pass=33 fail=0 blocked=0 open=0 unavailable_by_config=0 verdict=PASS san=0
+qa_packages asan run=10 rc=0 QA-SUMMARY suite=packages pass=33 fail=0 blocked=0 open=0 unavailable_by_config=0 verdict=PASS san=0
+link_lifetime asan rc=0 PASS test_online_link_lifetime: 15 passed, 0 failed san=0
+m0008 asan rc=0 PASS test_storage_m0008: 279 passed, 0 failed

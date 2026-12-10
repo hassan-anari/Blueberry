@@ -440,10 +440,11 @@ int bb_ma_poll(const bb_ma_rt *rt) {
     if (g_unload_pending && !bb_ma_pending() && rt->host) {   /* release model / media leases: nothing stays leased idle */
         bbf_error e;
         memset(&e, 0, sizeof e);
-        bbf_host_unload_if_idle(rt->host, MOD_ASR, &e);
+        bbf_host_unload_if_idle(rt->host, MOD_ASR, &e);       /* destroy() releases the model lease (account 3) */
         memset(&e, 0, sizeof e);
         bbf_host_unload_if_idle(rt->host, MOD_MEDIA, &e);
-        g_unload_pending = 0;
+        /* the host refuses while its job accounts are still draining: retried on the next poll until both are unloaded */
+        if (!bbf_host_is_loaded(rt->host, MOD_ASR) && !bbf_host_is_loaded(rt->host, MOD_MEDIA)) g_unload_pending = 0;
     }
     return bb_ma_pending();
 }

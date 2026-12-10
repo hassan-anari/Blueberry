@@ -25,16 +25,13 @@
 #define MA_SOURCE_DIR "."
 #endif
 
-static char *slurp(const char *p) {
-    FILE *f = fopen(p, "rb");
-    long n;
-    char *b;
-    if (!f) return NULL;
-    fseek(f, 0, SEEK_END); n = ftell(f); fseek(f, 0, SEEK_SET);
-    b = (char *)malloc((size_t)n + 1);
-    if (b && fread(b, 1, (size_t)n, f) != (size_t)n) { free(b); b = NULL; }
-    if (b) b[n] = 0;
-    fclose(f);
+static char *slurp(const char *p) {   /* UTF-8 path on every platform (Persian names): bbf_read_file, never narrow fopen */
+    char *d = NULL, *b;
+    size_t n = 0;
+    if (bbf_read_file(p, &d, &n) != BBF_OK || !d) { bbf_free(d); return NULL; }
+    b = (char *)malloc(n + 1);
+    if (b) { memcpy(b, d, n); b[n] = 0; }
+    bbf_free(d);
     return b;
 }
 
@@ -286,11 +283,13 @@ static void m06_m07(env *v) {
     x = exp ? cJSON_Parse(exp) : NULL;
     words = cJSON_GetObjectItemCaseSensitive(x, "words");
     CHECK(cJSON_GetArraySize(words) == 3);
-    CHECK(!strcmp(cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(cJSON_GetArrayItem(words, 0), "id")), "w000001"));
+    CHECK(cJSON_GetArraySize(words) == 3 && !strcmp(cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(cJSON_GetArrayItem(words, 0), "id")), "w000001"));
     CHECK(cJSON_IsNull(cJSON_GetObjectItemCaseSensitive(cJSON_GetArrayItem(words, 0), "confidence")));   /* never invented */
-    CHECK(cJSON_GetObjectItemCaseSensitive(cJSON_GetArrayItem(words, 1), "confidence")->valuedouble == 0.875);
-    CHECK((long long)cJSON_GetObjectItemCaseSensitive(cJSON_GetArrayItem(words, 0), "start_us")->valuedouble == 12345000LL);   /* absolute */
-    CHECK(!strcmp(cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(cJSON_GetObjectItemCaseSensitive(x, "source"), "asset_sha256")), v->sha));
+    if (cJSON_GetArraySize(words) == 3) {
+        CHECK(cJSON_GetObjectItemCaseSensitive(cJSON_GetArrayItem(words, 1), "confidence")->valuedouble == 0.875);
+        CHECK((long long)cJSON_GetObjectItemCaseSensitive(cJSON_GetArrayItem(words, 0), "start_us")->valuedouble == 12345000LL);   /* absolute */
+        CHECK(!strcmp(cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(cJSON_GetObjectItemCaseSensitive(x, "source"), "asset_sha256")), v->sha));
+    }
     CHECK(bb_ma_transcript_check(exp, &j, w, sizeof w) == BBF_OK);             /* the handoff is itself a valid job transcript */
     cJSON_Delete(x);
     free(exp);

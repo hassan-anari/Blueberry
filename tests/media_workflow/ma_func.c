@@ -27,6 +27,7 @@
 #include "bbf/bbf_jobs.h"
 #include "bbf/bbf_pkg.h"
 #include "bbf/bbf_platform.h"
+#include "bbf/bbf_settings.h"
 #include "bbf/bbf_storage.h"
 #include "bbf/bbf_storage_ext.h"
 #include "bbf/bbf_storage_sync.h"
@@ -120,7 +121,14 @@ static int open_ctx(ctx *c, const opts *o, int fresh_ws) {
             if (!(c->s = bbf_store_open(&c->scfg, c->ws, &e))) return 0;
             if (bbf_brand_create(c->s, "\xd8\xa8\xd8\xb1\xd9\x86\xd8\xaf", "fa", c->brand, &e)) return 0;
             snprintf(both, sizeof both, "%s\n%s\n", c->ws, c->brand);
-            bbf_selection_set(&c->scfg, c->ws, c->brand, &e);   /* the product window (self-test) reopens this one */
+            {   /* the product's own last-selection setting ("app.workspace" = "<ws>|<brand>", bbf_app_workspace_open writes
+                 * it): the product window of the self-test reopens this workspace through its switch path */
+                bbf_settings *st = bbf_settings_open(c->user, &e);
+                char sel[80];
+                snprintf(sel, sizeof sel, "%s|%s", c->ws, c->brand);
+                if (st) { bbf_settings_set(st, "app.workspace", sel, &e); bbf_settings_close(st); }
+                printf("last selection %s: %s\n", sel, st ? "set" : e.message);
+            }
             bbf_write_file_atomic(wsf, both, strlen(both));
         }
         if (bbf_scope_for(c->s, c->brand, &c->sc, &e)) return 0;
@@ -286,7 +294,7 @@ static int do_run(const opts *o, const char *self) {
         {
             char *pl = bbf_pin_list_json(c.s, &c.sc, &e);
             rep("F03c", pl && strstr(pl, model(0)->pin.package_id) && strstr(pl, "module.asr") && strstr(pl, "\"installed\":true"),
-                "verified content pins for the transcript's packages: %s", pl ? pl : "(none)");
+                "verified content pins for the transcript's packages: %s (last pin message: %s)", pl ? pl : "(none)", j.message);
             bbf_free(pl);
         }
         {
@@ -376,9 +384,14 @@ static int do_run(const opts *o, const char *self) {
         rep("F06a", rrc == BBF_E_BUSY && bb_ma_refusal_of(rrc, BB_MA_JOB_FAILED) == BB_MA_R_BUSY, "removal while the job leases the model: %s (%s)", bbf_status_name(rrc), e.message);
         bb_ma_cancel(&c.rt, jid);
         wait_idle(&c, 60000);
+        {   /* the runtime releases engines when idle (bb_ma_poll): bounded wait until module.asr is unloaded */
+            double t1 = bbf_now();
+            while (bbf_host_is_loaded(c.h, "module.asr") && bbf_now() - t1 < 30) { bb_ma_poll(&c.rt); bbf_sleep_ms(20); }
+        }
         memset(&e, 0, sizeof e);
         rrc2 = bbf_pkg_remove(c.pm, model(2)->pin.package_id, model(2)->pin.version, 0, impact, sizeof impact, &e);
-        rep("F06b", rrc2 == BBF_OK || rrc2 == BBF_E_BUSY, "removal after the job (engines released): %s %s", bbf_status_name(rrc2), e.message);
+        rep("F06b", rrc2 == BBF_OK, "removal after the job (engines released, asr loaded %d, model leases %d): %s %s", bbf_host_is_loaded(c.h, "module.asr"),
+            bbf_pkg_lease_count(c.pm, model(2)->pin.package_id), bbf_status_name(rrc2), e.message);
         if (rrc2 == BBF_OK) {
             memset(&e, 0, sizeof e);
             rc = bb_ma_transcribe(&c.rt, aid_off, "en", &model(2)->pin, NULL, jid, &e);

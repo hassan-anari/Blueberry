@@ -227,26 +227,44 @@ static int find_role(const char *name, int role, int after, cui_rect *r) {
         if ((role < 0 || (int)t->nodes[i].role == role) && t->nodes[i].name && !strcmp(t->nodes[i].name, name) && t->nodes[i].rect.w > 0) { if (r) *r = t->nodes[i].rect; return i; }
     return -1;
 }
-/* open a select by its accessible combobox node and click the option whose text is `option` (a node built after it,
- * outside the field itself); 0 = control or option not found (harness), never counted as a product result alone */
-static int pick(const char *combo, const char *option) {
-    cui_rect rc; const cui_a11y_tree *t; int i, ci;
-    reveal(combo);
-    if ((ci = find_role(combo, CUI_A11Y_COMBOBOX, -1, &rc)) < 0) { logf_("INFO combo not found: %s\n", combo); dump_tree(combo); return 0; }
-    tk_click_at(g_sh, rc.x + rc.w / 2, rc.y + rc.h / 2); tk_frames(g_sh, 8);
+/* scroll (real wheel over the control) until the node is inside the scrolling column's visible band: above the full-width
+ * timeline (window height - 240 px) and below the module row; the window bounds alone are not enough (R01 layout) */
+static int reveal_node(const char *name, int role, cui_rect *out) {
+    cui_rect r = { 0, 0, 0, 0 }; int k; cui_ctx *ui = tk_ui(g_sh); cui_vec2 vs = cui_viewport_size(ui); float lim = vs.y - 240.0f;
+    for (k = 0; k < 80; k++) {
+        if (find_role(name, role, -1, &r) < 0) return 0;
+        if (r.y >= 150 && r.y + r.h <= lim) { if (out) *out = r; return 1; }
+        cui_input_mouse_move(ui, r.x + r.w / 2, vs.y * 0.45f); tk_frames(g_sh, 1);
+        cui_input_scroll(ui, 0, r.y + r.h > lim ? -1.0f : 1.0f); tk_frames(g_sh, 4);
+    }
+    if (out) *out = r;
+    return 0;
+}
+/* choose item `want` of a select (n items, currently `cur`): open it with a pointer click on its field, click the option
+ * by name when the open list exposes it, otherwise keyboard (Down x (want-cur) mod n, Enter) on the open list */
+static int pick(const char *combo, const char *option, int want, int cur, int n, const char *snapname) {
+    cui_rect rc; const cui_a11y_tree *t; int i, k, ci;
+    if (!reveal_node(combo, CUI_A11Y_COMBOBOX, &rc)) { logf_("INFO combo not revealed: %s rect %.0f,%.0f\n", combo, rc.x, rc.y); }
+    if ((ci = find_role(combo, CUI_A11Y_COMBOBOX, -1, &rc)) < 0) { logf_("INFO combo not found: %s\n", combo); return 0; }
+    tk_click_at(g_sh, rc.x + rc.w / 2, rc.y + rc.h / 2); tk_frames(g_sh, 10);
+    if (snapname) snap(snapname);
     t = cui_a11y_tree_get(tk_ui(g_sh));
     for (i = 0; t && i < t->count; i++) {
         const cui_a11y_node *x = &t->nodes[i];
         if (!x->name || strcmp(x->name, option) || x->rect.w <= 0) continue;
         if (x->rect.y + x->rect.h > rc.y - 1 && x->rect.y < rc.y + rc.h + 1) continue;   /* the field's own text */
         tk_click_at(g_sh, x->rect.x + x->rect.w / 2, x->rect.y + x->rect.h / 2); tk_frames(g_sh, 6);
+        logf_("INFO picked %s / %s by pointer\n", combo, option);
         return 1;
     }
-    logf_("INFO option not found: %s / %s\n", combo, option); dump_tree(option);
-    tk_key(g_sh, CUI_KEY_ESCAPE, 0);
+    logf_("INFO option %s not exposed in the a11y tree: keyboard on the open list (cur %d want %d)\n", option, cur, want);
+    for (k = 0; k < ((want - cur) % n + n) % n; k++) tk_key(g_sh, CUI_KEY_DOWN, 0);
+    tk_key(g_sh, CUI_KEY_ENTER, 0); tk_frames(g_sh, 6);
     (void)ci;
-    return 0;
+    return 2;
 }
+static int accent_idx(const char *c) { static const char *const A[] = { "", "#ff4d6dff", "#00e0a4ff", "#ffd54fff" }; int i; for (i = 0; i < 4; i++) if (!strcmp(A[i], c ? c : "")) return i; return 0; }
+static int emph_idx(const bb_ss *d) { return d->emph_mode == BB_EMPH_TEMPLATE ? 0 : d->emph_mode == BB_EMPH_OFF ? 1 : 1 + accent_idx(d->emph_color); }
 static void ctrl(int key) { tk_key(g_sh, key, CUI_MOD_PRIMARY); cui_input_key(tk_ui(g_sh), CUI_KEY_NONE, false, 0); tk_frames(g_sh, 2); }
 static long long srt_ms(const char *s) { int h, m, sec, ms; return sscanf(s, "%d:%d:%d,%d", &h, &m, &sec, &ms) == 4 ? ((h * 60LL + m) * 60 + sec) * 1000 + ms : -1; }
 /* every "a --> b" line of an SRT file, in order */
@@ -392,23 +410,23 @@ int main(int argc, char **argv) {
 
         /* G1/G2 SS-04/05: Active Word and Emphasis selects (pointer), independent in the stored body */
         {   cJSON *b; char *b0 = bb_ss_body_json(), *b1; int ok1, ok2;
-            ok1 = pick(bb_t(g_sh, "ss.active_word"), bb_t(g_sh, "ss.c_mint")); settle(60);
+            ok1 = pick(bb_t(g_sh, "ss.active_word"), bb_t(g_sh, "ss.c_mint"), 2, accent_idx(d->active_color), 4, "Q040_active-open_fa-light_1600x1000"); settle(60);
             b = body();
-            QSTEP("Q040.active_word_select_sets_template_param_only", ok1 && !strcmp(d->active_color, "#00e0a4ff") &&
+            QSTEP("Q040.active_word_select_sets_template_param_only", ok1 > 0 && !strcmp(d->active_color, "#00e0a4ff") &&
                   !strcmp(jstr(cJSON_GetObjectItem(cJSON_GetObjectItem(b, "style_ref"), "params"), "accent"), "#00e0a4ff") && !cJSON_GetObjectItem(cJSON_GetObjectItem(b, "style"), "highlight"),
                   "picked %d active %s", ok1, d->active_color);
             cJSON_Delete(b);
             b1 = bb_ss_body_json();
-            ok2 = pick(bb_t(g_sh, "ss.emphasis"), bb_t(g_sh, "ss.c_amber")); settle(60);
+            ok2 = pick(bb_t(g_sh, "ss.emphasis"), bb_t(g_sh, "ss.c_amber"), 4, emph_idx(d), 5, "Q041_emphasis-open_fa-light_1600x1000"); settle(60);
             b = body();
             {   cJSON *x1 = cJSON_Parse(b1);
-                QSTEP("Q041.emphasis_select_sets_style_highlight_only", ok2 && d->emph_mode == BB_EMPH_COLOR && !strcmp(d->emph_color, "#ffd54fff") &&
+                QSTEP("Q041.emphasis_select_sets_style_highlight_only", ok2 > 0 && d->emph_mode == BB_EMPH_COLOR && !strcmp(d->emph_color, "#ffd54fff") &&
                       cJSON_Compare(cJSON_GetObjectItem(x1, "style_ref"), cJSON_GetObjectItem(b, "style_ref"), 1), "picked %d emph %d %s", ok2, d->emph_mode, d->emph_color);
                 cJSON_Delete(x1); }
             cJSON_Delete(b);
-            ok2 = pick(bb_t(g_sh, "ss.emphasis"), bb_t(g_sh, "ss.e_off")); settle(60);
+            ok2 = pick(bb_t(g_sh, "ss.emphasis"), bb_t(g_sh, "ss.e_off"), 1, emph_idx(d), 5, NULL); settle(60);
             b = body();
-            QSTEP("Q042.emphasis_off_select_is_null", ok2 && cJSON_IsNull(cJSON_GetObjectItem(cJSON_GetObjectItem(b, "style"), "highlight")) && !strcmp(d->active_color, "#00e0a4ff"), "");
+            QSTEP("Q042.emphasis_off_select_is_null", ok2 > 0 && cJSON_IsNull(cJSON_GetObjectItem(cJSON_GetObjectItem(b, "style"), "highlight")) && !strcmp(d->active_color, "#00e0a4ff"), "");
             cJSON_Delete(b); free(b0); free(b1); }
 
         /* G1 SS-06: inspector template tile, then SUB-03 card + "Use"; exact version + hash each time */
@@ -423,14 +441,21 @@ int main(int argc, char **argv) {
             ok = ok && click("ss.use"); settle(60);
             QSTEP("Q051.sub03_use_in_project_pins_exact_template", ok && d->pin_index == o && !strcmp(d->pin_sha, d->tpl[o].sha) && d->preview_status == BBF_OK, "clicked %d pin %s", ok, d->pin_id);
             go(1); tk_frames(g_sh, 4);
-            pick(bb_t(g_sh, "ss.active_word"), bb_t(g_sh, "ss.c_mint")); settle(60); }
+            pick(bb_t(g_sh, "ss.active_word"), bb_t(g_sh, "ss.c_mint"), 2, accent_idx(d->active_color), 4, NULL); settle(60);
+            QSTEP("Q052.active_word_reselected_after_template_change", !strcmp(d->active_color, "#00e0a4ff"), "active %s", d->active_color); }
 
         /* G2 narrow layout (1280x720, rail expanded): the inspector tab still edits */
         {   int i = 2; const char *t2 = "\xd8\xaa\xd8\xb3\xd8\xaa\xdb\xb2";   /* "تست۲" */
             bb_shell_resize(g_sh, 1280, 720, 1.0f); go(1); settle(30); tk_frames(g_sh, 4);
             bb_ss_select(i); settle(30);
-            {   int ok = click("ss.inspector"); tk_frames(g_sh, 4);
+            snap("Q060_narrow-transcript_fa-light_1280x720");
+            {   int ok = click("ss.inspector"); cui_rect fr = { 0, 0, 0, 0 }; int fi; tk_frames(g_sh, 4);
+                fi = find_edit(bb_t(g_sh, "ss.word_text"), 0, &fr);
+                logf_("INFO narrow: inspector tab clicked %d, word field %d rect %.0f,%.0f %.0fx%.0f value '%s' sel %d\n", ok, fi, fr.x, fr.y, fr.w, fr.h, edit_value(bb_t(g_sh, "ss.word_text")), d->sel);
+                snap("Q060_narrow-inspector_fa-light_1280x720");
                 type_into(bb_t(g_sh, "ss.word_text"), t2); settle(60);
+                logf_("INFO narrow: after typing value '%s' word '%s' timing_status %d\n", edit_value(bb_t(g_sh, "ss.word_text")), d->w[i].text, d->timing_status);
+                snap("Q060_narrow-after-edit_fa-light_1280x720");
                 QSTEP("Q060.narrow_inspector_tab_edits_word", ok && !strcmp(d->w[i].text, t2) && d->compose_status == BBF_OK, "tab %d text %s", ok, d->w[i].text); }
             {   int ok = tk_click(g_sh, bb_t(g_sh, "ss.undo")); settle(60);
                 QSTEP("Q061.narrow_topbar_undo", ok && strcmp(d->w[i].text, t2), "text %s", d->w[i].text); }

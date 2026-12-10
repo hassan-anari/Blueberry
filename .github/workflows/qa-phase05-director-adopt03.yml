@@ -136,7 +136,7 @@ jobs:
         run: |
           set +e
           C="$(cygpath -m "$PWD/art/canon")"; O="$(cygpath -m "$PWD/art/oldcanon")"
-          ./qb/qa03_probe.exe main "C:/qa03 ascii/root" "$C" "$O" "C:/qa03 ascii/out" > ev/main_ascii.txt 2>&1; rc=$?
+          timeout 1500 ./qb/qa03_probe.exe main "C:/qa03 ascii/root" "$C" "$O" "C:/qa03 ascii/out" > ev/main_ascii.txt 2>&1; rc=$?
           cat ev/main_ascii.txt; echo "exit=$rc" | tee -a ev/main_ascii.txt
           mkdir -p ev/ascii; cp "/c/qa03 ascii/out/"*.png "/c/qa03 ascii/out/"*.json ev/ascii/ 2>/dev/null
           test $rc -eq 0 && grep -qE "SUMMARY qa03 - main pass=[0-9]+ fail=0" ev/main_ascii.txt
@@ -147,7 +147,7 @@ jobs:
           set +e
           U="/c/qa03 مسیرِ‌نصب 東京 ü 😀"; rm -rf "$U"
           C="$(cygpath -m "$PWD/art/canon")"; O="$(cygpath -m "$PWD/art/oldcanon")"
-          ./qb/qa03_probe.exe main "$(cygpath -m "$U")/ریشه" "$C" "$O" "$(cygpath -m "$U")/خروجی 出力" > ev/main_unicode.txt 2>&1; rc=$?
+          timeout 1500 ./qb/qa03_probe.exe main "$(cygpath -m "$U")/ریشه" "$C" "$O" "$(cygpath -m "$U")/خروجی 出力" > ev/main_unicode.txt 2>&1; rc=$?
           cat ev/main_unicode.txt; echo "exit=$rc" | tee -a ev/main_unicode.txt
           mkdir -p ev/unicode; cp "$U/خروجی 出力/"*.png "$U/خروجی 出力/"*.json ev/unicode/ 2>/dev/null
           ls "$U/ریشه/packages/store" | tee -a ev/main_unicode.txt
@@ -158,7 +158,7 @@ jobs:
         run: |
           set +e
           U="/c/qa03 مسیرِ‌نصب 東京 ü 😀/tamper"; rm -rf "$U"
-          ./qb/qa03_probe.exe tamper "$(cygpath -m "$U")" "$(cygpath -m "$PWD/art/canon")" "$(cygpath -m "$U")/out" > ev/tamper.txt 2>&1; rc=$?
+          timeout 1500 ./qb/qa03_probe.exe tamper "$(cygpath -m "$U")" "$(cygpath -m "$PWD/art/canon")" "$(cygpath -m "$U")/out" > ev/tamper.txt 2>&1; rc=$?
           cat ev/tamper.txt; echo "exit=$rc" | tee -a ev/tamper.txt
           test $rc -eq 0 && grep -qE "SUMMARY qa03 - tamper pass=[0-9]+ fail=0" ev/tamper.txt
       - name: Probe - preservation, accepted 0.5.2 vs candidate 0.6.0 (same process, no host)
@@ -166,7 +166,7 @@ jobs:
         continue-on-error: true
         run: |
           set +e
-          ./qb/qa03_probe.exe legacy "C:/qa03 legacy" "C:/qa03 legacy-out" > ev/legacy.txt 2>&1; rc=$?
+          timeout 1500 ./qb/qa03_probe.exe legacy "C:/qa03 legacy" "C:/qa03 legacy-out" > ev/legacy.txt 2>&1; rc=$?
           cat ev/legacy.txt; echo "exit=$rc" | tee -a ev/legacy.txt
           mkdir -p ev/legacy; cp "/c/qa03 legacy-out/"*.png ev/legacy/ 2>/dev/null
           test $rc -eq 0 && grep -qE "SUMMARY qa03 - legacy pass=[0-9]+ fail=0" ev/legacy.txt

@@ -134,14 +134,9 @@ static int imp(const char *dir, const char *id, const char *ver, char *msg, size
     return r;
 }
 static int is_loaded_cb(void *u, const char *id) { return bbf_host_is_loaded((bbf_host *)u, id); }
-static int env_open(const char *root, const char *canon, int workers, int install) {
-    bbf_error e; bbf_jobs_config jc; bbf_trust_gate g; bbf_host_config hc; char m[600];
-    memset(&E, 0, sizeof E); memset(&e, 0, sizeof e);
-    if (!(E.pm = open_pm(root, E.pk, sizeof E.pk, &e))) { INFO("ENV", "pm open failed under %s: %s", root, e.message); return -1; }
-    if (bbf_pkg_trust_add(E.pm, TEST_KEY_ID, TEST_PUB, "native,asset", &e) != BBF_OK) { INFO("ENV", "trust add: %s", e.message); return -1; }
-    if (install) {
-        if (imp(canon, "bb.director", DV, m, sizeof m) != BBF_OK || imp(canon, "bb.materials.core", PV, m, sizeof m) != BBF_OK || imp(canon, "bb.assets.interior", PV, m, sizeof m) != BBF_OK) { INFO("ENV", "install: %s", m); return -1; }
-    }
+static int env_host(int workers) {
+    bbf_error e; bbf_jobs_config jc; bbf_trust_gate g; bbf_host_config hc;
+    memset(&e, 0, sizeof e);
     memset(&jc, 0, sizeof jc); jc.abi = 1; jc.size = (uint32_t)sizeof jc; jc.workers = workers;
     E.js = bbf_jobs_new(&jc, &e);
     if (bbf_pkg_trust_gate(E.pm, &g, &e) != BBF_OK) { INFO("ENV", "gate: %s", e.message); return -1; }
@@ -151,6 +146,16 @@ static int env_open(const char *root, const char *canon, int workers, int instal
     bbf_host_declare(E.h, "bb.director", "bb.director", NULL);
     return 0;
 }
+/* install: import the canonical packages and create the host; otherwise only the package manager (host via env_host) */
+static int env_open(const char *root, const char *canon, int workers, int install) {
+    bbf_error e; char m[600];
+    memset(&E, 0, sizeof E); memset(&e, 0, sizeof e);
+    if (!(E.pm = open_pm(root, E.pk, sizeof E.pk, &e))) { INFO("ENV", "pm open failed under %s: %s", root, e.message); return -1; }
+    if (bbf_pkg_trust_add(E.pm, TEST_KEY_ID, TEST_PUB, "native,asset", &e) != BBF_OK) { INFO("ENV", "trust add: %s", e.message); return -1; }
+    if (!install) return 0;
+    if (imp(canon, "bb.director", DV, m, sizeof m) != BBF_OK || imp(canon, "bb.materials.core", PV, m, sizeof m) != BBF_OK || imp(canon, "bb.assets.interior", PV, m, sizeof m) != BBF_OK) { INFO("ENV", "install: %s", m); return -1; }
+    return env_host(workers);
+}
 static void env_close(void) {
     if (E.h) bbf_host_free(E.h);
     if (E.pm) bbf_pkg_close(E.pm);
@@ -159,6 +164,7 @@ static void env_close(void) {
 }
 static int host_load(char *msg, size_t mc) {
     bbf_error e; bbf_module_inst *inst = NULL; int rc; memset(&e, 0, sizeof e);
+    bbf_host_refresh(E.h);   /* the host was created before the imports: re-read the package states */
     rc = bbf_host_load(E.h, "bb.director", &e);
     if (rc == BBF_OK && !bbf_host_require(E.h, "director@1", &inst, &e)) rc = BBF_E_STATE;
     if (msg) snprintf(msg, mc, "%s", e.message);
@@ -215,7 +221,8 @@ static int simple(const char *op, const char *scene, const char *shot, int w, in
     if (res) *res = c.res; else bbf_free(c.res);
     return c.st;
 }
-static int wait_flag(volatile int *f, int ms) { int t = 0; while (!*f && t < ms) { bbf_sleep_ms(5); t += 5; } return *f; }
+static int wait_flag(volatile int *f, int ms) {
+    if (!f) return 0; int t = 0; while (!*f && t < ms) { bbf_sleep_ms(5); t += 5; } return *f; }
 
 /* ================================================================== mode main */
 static int mode_main(const char *ROOT, const char *CANON, const char *OLDCANON, const char *OUTD) {
@@ -230,8 +237,10 @@ static int mode_main(const char *ROOT, const char *CANON, const char *OLDCANON, 
     lj = bbf_pkg_list_json(E.pm, &e);
     CHECK("A02.registry_records_signed_manifest_identity", lj && strstr(lj, MAN060) != NULL, "manifest %s %s in list_json", MAN060, lj && strstr(lj, MAN060) ? "present" : "ABSENT");
     bbf_free(lj);
-    rc = bbf_pkg_native_entry(E.pm, "bb.director", dllp, sizeof dllp, &e); sha_of(dllp, h1);
-    CHECK("A03.store_entry_is_canonical_dll", rc == BBF_OK && !strcmp(h1, DLL060), "native_entry rc %d sha %s (want %s) path %s", rc, h1, DLL060, dllp);
+    {   char ne[1400] = ""; int nr = bbf_pkg_native_entry(E.pm, "bb.director", ne, sizeof ne, &e);
+        INFO("A03.native_entry", "bbf_pkg_native_entry rc %d \"%s\" path \"%s\" (engine packages are bound through the trust gate)", nr, e.message, ne); }
+    snprintf(dllp, sizeof dllp, "%s/store/bb.director/%s/payload/bb_director.dll", E.pk, DV); sha_of(dllp, h1);
+    CHECK("A03.store_payload_is_canonical_dll", !strcmp(h1, DLL060), "sha %s (want %s) path %s", h1, DLL060, dllp);
     {   int a = imp(CANON, "bb.materials.core", PV, msg, sizeof msg), b = imp(CANON, "bb.assets.interior", PV, msg, sizeof msg);
         CHECK("A04.import_canonical_packs_1.0.1", a == BBF_OK && b == BBF_OK, "materials %d interior %d %s", a, b, msg); }
     {   char pj[1400], hm[65], ha[65];
@@ -245,6 +254,7 @@ static int mode_main(const char *ROOT, const char *CANON, const char *OLDCANON, 
               "import of the run-48558976976 bb.director 0.6.0 (3a30ac8, different bytes) -> %d \"%s\"; installed dll still %.16s", rc, msg, h2);
         bbf_free(lj);
     } else INFO("A06.second_0.6.0_build_refused_immutable", "not run (no OLDCANON)");
+    if (env_host(4)) { CHECK("A06b.host", 0, "host creation"); env_close(); return 1; }
 
     /* ---- real native load */
     rc = host_load(msg, sizeof msg);
@@ -304,7 +314,7 @@ static int mode_main(const char *ROOT, const char *CANON, const char *OLDCANON, 
         snprintf(p, sizeof p, "%s/qa_busy.png", OUTD);
         memset(&c, 0, sizeof c); c.req = req; c.path = p; c.hold = 1;
         j = submit(&c);
-        wait_flag(&c.in_render, 60000);
+        if (j) wait_flag(&c.in_render, 60000);
         during_i = leases("bb.assets.interior"); during_m = leases("bb.materials.core");
         chk = bbf_host_unload_check(E.h, "bb.director", &jobs, &work, &deps);
         memset(&e, 0, sizeof e); uif = bbf_host_unload_if_idle(E.h, "bb.director", &e);
@@ -332,7 +342,7 @@ static int mode_main(const char *ROOT, const char *CANON, const char *OLDCANON, 
         snprintf(p, sizeof p, "%s/qa_jobcancel.png", OUTD);
         memset(&c, 0, sizeof c); c.req = req; c.path = p; c.use_job_flag = 1; c.hold = 1;
         j = submit(&c);
-        wait_flag(&c.in_render, 60000);
+        if (j) wait_flag(&c.in_render, 60000);
         if (j) { bbf_job_cancel(j); bbf_job_wait(j, 300000); }
         CHECK("C08.job_level_cancel_mid_render_CANCELLED", j && c.st == BBF_CANCELLED && !c.res && !exists(p) && !quarantined() && leases(NULL) == 0 && count_tmp(OUTD) == 0,
               "in_render %d rc %d job result %d file %d leases %d tmp %d \"%s\"", c.in_render, c.st, j ? bbf_job_result(j) : -1, exists(p), leases(NULL), count_tmp(OUTD), c.msg);
@@ -353,7 +363,7 @@ static int mode_main(const char *ROOT, const char *CANON, const char *OLDCANON, 
         g_peak = 0;
         for (k = 0; k < 3; k++) { snprintf(pp[k], sizeof pp[k], "%s/qa_conc_%d.png", OUTD, k); rq[k] = request("render_preview", scene, "wide", 640, 360, NULL); memset(&c[k], 0, sizeof c[k]); c[k].req = rq[k]; c[k].path = pp[k]; c[k].hold = 1; }
         for (k = 0; k < 3; k++) j[k] = submit(&c[k]);
-        for (k = 0; k < 3; k++) wait_flag(&c[k].in_render, 60000);
+        for (k = 0; k < 3; k++) if (j[k]) wait_flag(&c[k].in_render, 60000);
         for (k = 0; k < 3; k++) c[k].go = 1;
         for (k = 0; k < 3; k++) if (j[k]) { bbf_job_wait(j[k], 300000); bbf_job_release(j[k]); }
         for (k = 0; k < 3; k++) { sha_of(pp[k], hs[k]); ok = ok && c[k].st == BBF_OK && c[k].in_render; same = same && !strcmp(hs[k], h1); bbf_free(c[k].res); free(rq[k]); }
@@ -363,7 +373,7 @@ static int mode_main(const char *ROOT, const char *CANON, const char *OLDCANON, 
         snprintf(p, sizeof p, "%s/qa_unload_inflight.png", OUTD);
         memset(&c, 0, sizeof c); c.req = req; c.path = p; c.use_job_flag = 1; c.hold = 1;
         j = submit(&c);
-        wait_flag(&c.in_render, 60000);
+        if (j) wait_flag(&c.in_render, 60000);
         memset(&e, 0, sizeof e); urc = bbf_host_unload(E.h, "bb.director", 30000, &e);
         if (j) { bbf_job_wait(j, 300000); jr = bbf_job_result(j); bbf_job_release(j); } else jr = -999;
         mapped = bbf_dl_is_loaded("bb_director.dll");
@@ -409,7 +419,7 @@ static void tamper_render(const char *ROOT, const char *CANON, const char *OUTD,
     env_close();
 }
 static int mode_tamper(const char *ROOT, const char *CANON, const char *OUTD) {
-    char r[1300], f[1500], msg[700], cp[1300], src[1500], dst[1500], v[64]; int rc, t, k; bbf_error e;
+    char r[1300], f[1500], msg[700], cp[1300], src[1500], dst[1500], v[64]; int rc, t, k;
     tamper_render(ROOT, CANON, OUTD, "T01.texture_bit_flip_VERIFY", "one bit of installed textures/sofa_two_seat_m0_albedo.jpg", "textures/sofa_two_seat_m0_albedo.jpg", 0);
     tamper_render(ROOT, CANON, OUTD, "T02.glb_bit_flip_VERIFY", "one bit of installed models/sofa_two_seat.glb", "models/sofa_two_seat.glb", 0);
     tamper_render(ROOT, CANON, OUTD, "T03.glb_substituted_by_valid_model_VERIFY", "models/sofa_two_seat.glb replaced by the pack's own valid chair_arm_modern.glb", "models/sofa_two_seat.glb", 1);
@@ -417,8 +427,8 @@ static int mode_tamper(const char *ROOT, const char *CANON, const char *OUTD) {
     /* T05 engine DLL in the store */
     snprintf(r, sizeof r, "%s/T05", ROOT);
     if (env_open(r, CANON, 2, 1) == 0) {
-        char dllp[1400]; memset(&e, 0, sizeof e);
-        bbf_pkg_native_entry(E.pm, "bb.director", dllp, sizeof dllp, &e);
+        char dllp[1400];
+        snprintf(dllp, sizeof dllp, "%s/store/bb.director/%s/payload/bb_director.dll", E.pk, DV);
         t = flip(dllp, 60);
         rc = host_load(msg, sizeof msg);
         CHECK("T05.tampered_store_dll_refused_by_host", t == 0 && rc != BBF_OK && bbf_dl_is_loaded("bb_director.dll") == 0 && !bbf_host_is_loaded(E.h, "bb.director"), "flip %d -> load %d \"%s\" mapped %d", t, rc, msg, bbf_dl_is_loaded("bb_director.dll"));

@@ -280,7 +280,10 @@ jobs:
         id: semantic
         continue-on-error: true
         run: |
-          cmake -S engines/semantic -B build-sem -G Ninja -DCMAKE_BUILD_TYPE=Release > evidence/semantic_configure.log 2>&1
+          # reuse the cJSON archive already fetched (and SHA-256 verified) by the subtitle build; the component's CMake
+          # re-verifies it against cmake/BBDepsLock.cmake (run 48584243950 failed on a transient GitHub download error)
+          mkdir -p build-sem/_deps && cp build-sub/_deps/cjson.tar.gz build-sem/_deps/cjson-1.7.18.tar.gz
+          cmake -S engines/semantic -B build-sem -G Ninja -DCMAKE_BUILD_TYPE=Release > evidence/semantic_configure.log 2>&1 || { tail -20 evidence/semantic_configure.log; exit 1; }
           cmake --build build-sem --target bbsem_tests bbsem_cli bbss_fake -j4 2>&1 | tail -3
           W=$(cygpath -m "$PWD"); mkdir -p "$W/semtmp"
           ./build-sem/bbsem_tests.exe "$W/engines/semantic/tests/fixtures" "$W/build-sem/bbss_fake.dll" "$W/semtmp" "$W/contracts/v1/fixtures/native" 2>&1 | tee evidence/semantic_tests.txt

@@ -74,15 +74,17 @@ BBSS_EXPORT void *bbss_open(const char *path, int threads, char *err, int errlen
 BBSS_EXPORT void *bbss_open3(const bbss_open_args *a, char *err, int errlen) {
     typedef const OrtApiBase *(ORT_API_CALL *base_fn)(void);
     H *h; base_fn gb; const OrtApiBase *base;
-    if (!a || a->struct_size < (int)sizeof(bbss_open_args) || !a->model_bytes || !a->model_len) { set_err(err, errlen, "bad open arguments"); return NULL; }
-    if (!a->runtime_module) { set_err(err, errlen, "no verified onnxruntime module supplied by the host (runtime bundle manifest required)"); return NULL; }
+    void *entry;
+    if (!a || a->struct_size < BBSS_OPEN_ARGS_V3_SIZE || !a->model_bytes || !a->model_len) { set_err(err, errlen, "bad open arguments"); return NULL; }
+    entry = a->struct_size >= (int)sizeof(bbss_open_args) ? a->runtime_entry : NULL;
+    if (!a->runtime_module && !entry) { set_err(err, errlen, "no verified onnxruntime module or entry supplied by the host (runtime bundle manifest or leased runtime package required)"); return NULL; }
     h = (H *)calloc(1, sizeof *h);
     if (!h) { set_err(err, errlen, "out of memory"); return NULL; }
 #ifdef _WIN32
     InitializeCriticalSection(&h->mu);
 #endif
     h->lib = a->runtime_module; /* host-owned: never freed here */
-    gb = (base_fn)sym(h->lib, "OrtGetApiBase");
+    gb = entry ? (base_fn)entry : (base_fn)sym(h->lib, "OrtGetApiBase");
     if (!gb || !(base = gb())) { set_err(err, errlen, "OrtGetApiBase missing"); bbss_close(h); return NULL; }
     h->api = base->GetApi(ORT_API_VERSION);
     if (!h->api) { set_err(err, errlen, "onnxruntime does not provide the compiled ORT_API_VERSION"); bbss_close(h); return NULL; }

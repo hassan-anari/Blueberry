@@ -53,6 +53,8 @@ struct bbsem_model {
     char info[256], variant[16], onnx_sha[65], vocab_sha[65];
     char tok_desc[160], runtime_id[64], manifest_sha[65], plugin_sha[65], library_sha[65], closure_desc[512], handoff[48], trust[160];
     bbsem_provenance prov;
+    /* PH06-J-MODEL01 services route: the leased runtime (released after the plugin handle is closed) */
+    const void *svc; void *rt_lease;
 };
 static int safe_name(const char *s) {
     size_t i, n;
@@ -75,14 +77,20 @@ typedef struct { char name[160]; char sha[65]; int64_t bytes; } file_ent;
 static const char *jstr(const cJSON *o, const char *k) { const cJSON *x = cJSON_GetObjectItemCaseSensitive(o, k); return cJSON_IsString(x) ? x->valuestring : ""; }
 
 /* descriptor -> onnx/vocab entries; all identity checks against the frozen pins */
+static int parse_descriptor(const char *js, size_t len, file_ent *onnx, file_ent *vocab, char *variant, bbsem_err *e);
 static int read_descriptor(const char *dir, file_ent *onnx, file_ent *vocab, char *variant, bbsem_err *e) {
-    char path[4096]; size_t len; char *js; cJSON *root; const cJSON *x, *files, *f; int rc = BBSEM_E_INCOMPATIBLE;
-    const char *expect_onnx;
+    char path[4096]; size_t len; char *js; int rc;
     join(path, sizeof path, dir, BBSEM_DESCRIPTOR_NAME);
     js = bbsem_read_file(path, &len, 1u << 20);
     if (!js) { bbsem_seterr(e, BBSEM_E_MISSING, "model descriptor %s not found", BBSEM_DESCRIPTOR_NAME); return BBSEM_E_MISSING; }
-    root = cJSON_ParseWithLength(js, len);
+    rc = parse_descriptor(js, len, onnx, vocab, variant, e);
     free(js);
+    return rc;
+}
+static int parse_descriptor(const char *js, size_t len, file_ent *onnx, file_ent *vocab, char *variant, bbsem_err *e) {
+    cJSON *root; const cJSON *x, *files, *f; int rc = BBSEM_E_INCOMPATIBLE;
+    const char *expect_onnx;
+    root = cJSON_ParseWithLength(js, len);
     if (!root) { bbsem_seterr(e, BBSEM_E_CORRUPT, "model descriptor is not valid JSON"); return BBSEM_E_CORRUPT; }
 #define STR(k) jstr(root, k)
     if (strcmp(STR("schema"), BBSEM_DESCRIPTOR_SCHEMA)) { bbsem_seterr(e, rc, "descriptor schema is not %s", BBSEM_DESCRIPTOR_SCHEMA); goto out; }
@@ -205,10 +213,12 @@ static int verify_ent(const char *dir, const rt_ent *t, char hex_out[65], bbsem_
     return BBSEM_OK;
 }
 
+static void bbsem_svc_runtime_release(const void *svc, void *lease);
 static void model_free(bbsem_model *m) {
     int i;
     if (!m) return;
     if (m->h && m->close) m->close(m->h);
+    if (m->rt_lease) bbsem_svc_runtime_release(m->svc, m->rt_lease);   /* host unmaps on its own reaper (Amendment A) */
     if (m->lib) bbsem_dl_close(m->lib);
     for (i = m->nclosure - 1; i >= 0; i--) bbsem_dl_close(m->closure[i]);
     bbsem_wp_free(m->wp);
@@ -448,3 +458,162 @@ done:
     if (rc) for (i = 0; i < n; i++) out[i] = -1; /* never return partial model scores */
     return rc;
 }
+
+/* ===================================================================== PH06-J-MODEL01: Foundation 1.5.0 services route
+ * (CR-002 IMPLEMENTATION_PLAN §4.6, OD-2/OD-4/OD-5, Amendments A–C). Engineering builds only; product builds refuse.
+ *   model   : asset_acquire(model package, EXACT version [+ manifest pin] + content pin = the compiled ONNX pin of the
+ *             descriptor's variant) -> descriptor and vocab through verified views, every identity re-checked against the
+ *             compiled pins here as well (defence in depth); ONNX bytes = the host's verified view (<= 256 MiB) or a
+ *             streaming read through the held handle into one private buffer, re-hashed before the runtime sees it.
+ *   runtime : runtime_acquire(runtime_id) -> runtime_symbol(plugin library, bbss_*) and (runtime library, OrtGetApiBase);
+ *             no path, no LoadLibrary, no environment. The model asset lease is released as soon as the session exists;
+ *             the runtime lease lives until the model is closed. Status mapping (CONTRACT_DELTA §11 / Amendment B):
+ *             NOT_FOUND -> E_MISSING, UNAVAILABLE -> E_UNAVAILABLE, VERIFY -> E_CORRUPT, BUSY -> E_BUSY, other -> E_INCOMPATIBLE. */
+#if defined(BBSEM_WITH_BBF_SERVICES)
+#include "bbf/bbf_interop.h"
+static void bbsem_svc_runtime_release(const void *svc, void *lease) {
+    const bbf_host_services_v1 *s = (const bbf_host_services_v1 *)svc;
+    if (s && lease) s->runtime_release((bbf_runtime_lease *)lease);
+}
+static int map_bbf(int st) {
+    switch (st) {
+    case BBF_E_NOT_FOUND: return BBSEM_E_MISSING;
+    case BBF_E_UNAVAILABLE: return BBSEM_E_UNAVAILABLE;
+    case BBF_E_VERIFY: return BBSEM_E_CORRUPT;
+    case BBF_E_BUSY: return BBSEM_E_BUSY;
+    case BBF_CANCELLED: return BBSEM_E_CANCELLED;
+    default: return BBSEM_E_INCOMPATIBLE;
+    }
+}
+static int svc_ok(const bbf_host_services_v1 *s) {
+    return s && s->abi == 1 && s->size >= (uint32_t)BBF_HOST_SERVICES_V1_SIZE && s->asset_acquire && s->asset_file_open &&
+           s->asset_file_read && s->asset_file_close && s->runtime_acquire && s->runtime_symbol && s->asset_release && s->runtime_release;
+}
+static int is_hex64(const char *x) { size_t i; if (!x || strlen(x) != 64) return 0; for (i = 0; i < 64; i++) if (!((x[i] >= '0' && x[i] <= '9') || (x[i] >= 'a' && x[i] <= 'f'))) return 0; return 1; }
+
+/* read one verified inventory file into a private buffer (view when available, else streaming through the held handle),
+ * then re-hash: the bytes handed on are exactly the bytes whose SHA-256 equals both the signed inventory and our pin */
+static int svc_read(const bbf_host_services_v1 *s, bbf_asset_lease *l, const char *name, const char *want_sha, int64_t want_bytes,
+                    uint64_t cap, char **out, size_t *len, bbsem_cancel *cancel, bbsem_err *e) {
+    bbf_asset_file *f = NULL; bbf_asset_view v; bbf_error be; int st; char hex[65]; char *buf; uint64_t off = 0;
+    memset(&v, 0, sizeof v); v.abi = 1; v.size = (uint32_t)sizeof v; memset(&be, 0, sizeof be);
+    *out = NULL; *len = 0;
+    if ((st = s->asset_file_open(l, name, &f, &v, &be)) != BBF_OK) { bbsem_seterr(e, map_bbf(st), "model package file %s: %s", name, be.message); return map_bbf(st); }
+    if (strcmp(v.sha256, want_sha) || (want_bytes >= 0 && v.bytes != (uint64_t)want_bytes)) {
+        s->asset_file_close(f); bbsem_seterr(e, BBSEM_E_INCOMPATIBLE, "model package file %s is not the pinned identity", name); return BBSEM_E_INCOMPATIBLE; }
+    if (v.bytes > cap) { s->asset_file_close(f); bbsem_seterr(e, BBSEM_E_CORRUPT, "model package file %s too large", name); return BBSEM_E_CORRUPT; }
+    buf = (char *)malloc(v.bytes ? (size_t)v.bytes + 1 : 1);
+    if (!buf) { s->asset_file_close(f); bbsem_seterr(e, BBSEM_E_NOMEM, "out of memory"); return BBSEM_E_NOMEM; }
+    if (v.data) memcpy(buf, v.data, (size_t)v.bytes);
+    else while (off < v.bytes) {
+        size_t got = 0, want = (size_t)((v.bytes - off) > (1u << 20) ? (1u << 20) : (v.bytes - off));
+        if (cancel && bbsem_cancel_requested(cancel)) { free(buf); s->asset_file_close(f); bbsem_seterr(e, BBSEM_E_CANCELLED, "cancelled while reading %s", name); return BBSEM_E_CANCELLED; }
+        if ((st = s->asset_file_read(f, off, buf + off, want, &got, &be)) != BBF_OK || !got) { free(buf); s->asset_file_close(f); bbsem_seterr(e, st ? map_bbf(st) : BBSEM_E_IO, "read %s: %s", name, be.message); return st ? map_bbf(st) : BBSEM_E_IO; }
+        off += got;
+    }
+    s->asset_file_close(f);
+    bbsem_sha256_hex(buf, (size_t)v.bytes, hex);
+    if (strcmp(hex, want_sha)) { free(buf); bbsem_seterr(e, BBSEM_E_CORRUPT, "model package file %s changed after verification", name); return BBSEM_E_CORRUPT; }
+    buf[v.bytes] = 0;
+    *out = buf; *len = (size_t)v.bytes;
+    return BBSEM_OK;
+}
+
+int bbsem_model_open_services(const bbsem_model_services_spec *spec, bbsem_cancel *cancel, bbsem_model **out, bbsem_err *e) {
+    const bbf_host_services_v1 *s; bbf_asset_ref ref; bbf_asset_info ai; bbf_runtime_info ri; bbf_error be;
+    bbf_asset_lease *al = NULL; bbf_runtime_lease *rl = NULL; bbsem_model *m = NULL; file_ent onnx, vocab;
+    char variant[16] = {0}, *desc = NULL, *vbuf = NULL, *obuf = NULL, err[512] = {0}; size_t dlen = 0, vlen = 0, olen = 0;
+    const char *pin; int rc, st, threads; double t0 = bbsem_now(), t1; abi_fn abi; info_fn inf; bbss_open3_fn op3; void *entry;
+    *out = NULL; memset(&be, 0, sizeof be);
+    if (!spec || spec->struct_size < (int)sizeof *spec || !spec->model_package_id || !spec->model_package_version || !spec->runtime_id ||
+        !spec->plugin_library || !spec->runtime_library) { bbsem_seterr(e, BBSEM_E_ARG, "incomplete services model spec"); return BBSEM_E_ARG; }
+    s = (const bbf_host_services_v1 *)spec->services;
+    if (!svc_ok(s)) { bbsem_seterr(e, BBSEM_E_UNAVAILABLE, "host services 1.5.0 not available: the optional model cannot be loaded without the verified runtime/asset route"); return BBSEM_E_UNAVAILABLE; }
+    if (spec->model_manifest_sha256 && !is_hex64(spec->model_manifest_sha256)) { bbsem_seterr(e, BBSEM_E_ARG, "model manifest pin is not 64 lowercase hex"); return BBSEM_E_ARG; }
+#ifndef BBSEM_ENGINEERING_RUNTIME
+    /* product builds: the route exists but the optional model is not activated (owner gate; Issue #69) */
+    bbsem_seterr(e, BBSEM_E_UNAVAILABLE, "optional semantic model is not activated in this build; Rules remains available");
+    return BBSEM_E_UNAVAILABLE;
+#endif
+    threads = spec->threads > 0 ? spec->threads : 4; if (threads > 64) threads = 64;
+
+    /* ---- 1. model package: exact pin; descriptor first (content pin = descriptor bytes are not pinned by us, so the
+     *         ONNX pin is applied below and the package is re-acquired with the ONNX content pin) */
+    memset(&ref, 0, sizeof ref); ref.abi = 1; ref.size = (uint32_t)sizeof ref; ref.package_id = spec->model_package_id;
+    ref.version = spec->model_package_version; ref.manifest_sha256 = spec->model_manifest_sha256; ref.flags = BBF_ASSET_PIN_EXACT;
+    memset(&ai, 0, sizeof ai); ai.abi = 1; ai.size = (uint32_t)sizeof ai;
+    if ((st = s->asset_acquire(spec->module_ctx, &ref, &al, &ai, &be)) != BBF_OK) { rc = map_bbf(st); bbsem_seterr(e, rc, "model package %s %s: %s", spec->model_package_id, spec->model_package_version, be.message); return rc; }
+    { bbf_asset_file *f = NULL; bbf_asset_view v; char hex[65];
+      memset(&v, 0, sizeof v); v.abi = 1; v.size = (uint32_t)sizeof v;
+      if ((st = s->asset_file_open(al, BBSEM_DESCRIPTOR_NAME, &f, &v, &be)) != BBF_OK || !v.data || v.bytes > (1u << 20)) {
+          if (f) s->asset_file_close(f); s->asset_release(al); rc = st ? map_bbf(st) : BBSEM_E_CORRUPT;
+          bbsem_seterr(e, rc, "model descriptor %s: %s", BBSEM_DESCRIPTOR_NAME, st ? be.message : "unreadable"); return rc; }
+      dlen = (size_t)v.bytes; desc = (char *)malloc(dlen + 1);
+      if (desc) { memcpy(desc, v.data, dlen); desc[dlen] = 0; bbsem_sha256_hex(desc, dlen, hex); if (strcmp(hex, v.sha256)) { free(desc); desc = NULL; } }
+      s->asset_file_close(f);
+      if (!desc) { s->asset_release(al); bbsem_seterr(e, BBSEM_E_CORRUPT, "model descriptor changed after verification"); return BBSEM_E_CORRUPT; } }
+    rc = parse_descriptor(desc, dlen, &onnx, &vocab, variant, e); free(desc);
+    if (rc) { s->asset_release(al); return rc; }
+    pin = onnx.sha;   /* parse_descriptor already required onnx.sha == the compiled pin of this variant */
+    s->asset_release(al); al = NULL;
+    ref.content_path = onnx.name; ref.content_sha256 = pin;      /* exact model_pin: package + version + ONNX content */
+    if ((st = s->asset_acquire(spec->module_ctx, &ref, &al, &ai, &be)) != BBF_OK) { rc = map_bbf(st); bbsem_seterr(e, rc, "model package %s %s content pin: %s", spec->model_package_id, spec->model_package_version, be.message); return rc; }
+    if ((rc = svc_read(s, al, vocab.name, vocab.sha, vocab.bytes, 64u << 20, &vbuf, &vlen, cancel, e))) { s->asset_release(al); return rc; }
+    if ((rc = svc_read(s, al, onnx.name, pin, onnx.bytes, (uint64_t)1 << 31, &obuf, &olen, cancel, e))) { free(vbuf); s->asset_release(al); return rc; }
+    s->asset_release(al); al = NULL;   /* the private buffers hold the verified bytes; the package may be updated now */
+    t1 = bbsem_now();
+
+    /* ---- 2. runtime package: lease, plugin and runtime entry by symbol only */
+    m = (bbsem_model *)calloc(1, sizeof *m);
+    if (!m || !(m->run_mu = bbsem_mutex_new()) || !(m->state_mu = bbsem_mutex_new())) { free(vbuf); free(obuf); model_free(m); bbsem_seterr(e, BBSEM_E_NOMEM, "out of memory"); return BBSEM_E_NOMEM; }
+    memset(&ri, 0, sizeof ri); ri.abi = 1; ri.size = (uint32_t)sizeof ri;
+    if ((st = s->runtime_acquire(spec->module_ctx, spec->runtime_id, &rl, &ri, &be)) != BBF_OK) {
+        free(vbuf); free(obuf); model_free(m); rc = map_bbf(st); bbsem_seterr(e, rc, "runtime %s: %s", spec->runtime_id, be.message); return rc; }
+    m->svc = s; m->rt_lease = rl;
+    abi = (abi_fn)s->runtime_symbol(rl, spec->plugin_library, "bbss_abi_version");
+    inf = (info_fn)s->runtime_symbol(rl, spec->plugin_library, "bbss_info");
+    op3 = (bbss_open3_fn)s->runtime_symbol(rl, spec->plugin_library, "bbss_open3");
+    m->run = (run_fn)s->runtime_symbol(rl, spec->plugin_library, "bbss_run");
+    m->close = (close_fn)s->runtime_symbol(rl, spec->plugin_library, "bbss_close");
+    m->interrupt = (intr_fn)s->runtime_symbol(rl, spec->plugin_library, "bbss_interrupt");
+    m->clear_interrupt = (intr_fn)s->runtime_symbol(rl, spec->plugin_library, "bbss_clear_interrupt");
+    entry = s->runtime_symbol(rl, spec->runtime_library, "OrtGetApiBase");
+    m->abi = abi ? abi() : 0;
+    if (m->abi != 3 || !op3 || !m->run || !m->close) {
+        free(vbuf); free(obuf); m->close = NULL; model_free(m); bbsem_seterr(e, BBSEM_E_INCOMPATIBLE, "runtime %s plugin %s does not provide bbss ABI 3", spec->runtime_id, spec->plugin_library); return BBSEM_E_INCOMPATIBLE; }
+    if (cancel && bbsem_cancel_requested(cancel)) { free(vbuf); free(obuf); m->close = NULL; model_free(m); bbsem_seterr(e, BBSEM_E_CANCELLED, "cancelled before runtime load"); return BBSEM_E_CANCELLED; }
+    if (!(m->wp = bbsem_wp_load_buf(vbuf, vlen, e))) { free(obuf); m->close = NULL; model_free(m); return e ? e->code : BBSEM_E_CORRUPT; }
+    { bbss_open_args a; memset(&a, 0, sizeof a);
+      a.struct_size = (int)sizeof a; a.model_bytes = obuf; a.model_len = olen; a.model_name = onnx.name; a.threads = threads; a.runtime_entry = entry;
+      m->h = op3(&a, err, (int)sizeof err); }
+    free(obuf);
+    if (!m->h) { m->close = NULL; model_free(m); bbsem_seterr(e, BBSEM_E_INFERENCE, "runtime could not open the model: %s", err); return BBSEM_E_INFERENCE; }
+    m->verify_ms = (t1 - t0) * 1000; m->runtime_ms = (bbsem_now() - t1) * 1000; m->load_ms = (bbsem_now() - t0) * 1000;
+    snprintf(m->info, sizeof m->info, "%s", inf ? inf() : "unknown plugin");
+    snprintf(m->variant, sizeof m->variant, "%s", variant);
+    snprintf(m->onnx_sha, sizeof m->onnx_sha, "%s", onnx.sha);
+    snprintf(m->vocab_sha, sizeof m->vocab_sha, "%s", vocab.sha);
+    snprintf(m->runtime_id, sizeof m->runtime_id, "%s@%s", ri.runtime_id ? ri.runtime_id : spec->runtime_id, ri.version ? ri.version : "?");
+    snprintf(m->manifest_sha, sizeof m->manifest_sha, "%s", ri.manifest_sha256 ? ri.manifest_sha256 : "");
+    snprintf(m->closure_desc, sizeof m->closure_desc, "host-leased runtime package (bbf runtime_acquire; closure verified by the package manager)");
+    snprintf(m->handoff, sizeof m->handoff, "bbf-asset-exact-pin-verified-bytes");
+    snprintf(m->trust, sizeof m->trust, "host trust gate (Foundation 1.5.0); engineering build, optional model NOT activated");
+    m->prov.provider_id = "shenavasanj"; m->prov.provider_version = BBSEM_PIN_MODEL_ID; m->prov.rules_version = BBSEM_RULES_VERSION;
+    m->prov.model_repo = BBSEM_PIN_REPO; m->prov.model_revision = BBSEM_PIN_REVISION; m->prov.model_file_sha256 = m->onnx_sha;
+    m->prov.vocab_sha256 = m->vocab_sha; m->prov.model_variant = m->variant; m->prov.runtime = m->info;
+    snprintf(m->tok_desc, sizeof m->tok_desc, "bbsem-wordpiece-2 (upstream normaliser table %s, max_len 64, 62-subword windows, 16-subword context)", bbsem_wp_normalizer_source());
+    m->prov.tokenizer = m->tok_desc; m->prov.threads = threads; m->prov.fallback_reason = "";
+    m->prov.runtime_id = m->runtime_id; m->prov.runtime_manifest_sha256 = m->manifest_sha; m->prov.runtime_plugin_sha256 = m->plugin_sha;
+    m->prov.runtime_library_sha256 = m->library_sha; m->prov.runtime_closure = m->closure_desc; m->prov.model_handoff = m->handoff;
+    m->prov.runtime_trust = m->trust;
+    *out = m;
+    return BBSEM_OK;
+}
+#else
+static void bbsem_svc_runtime_release(const void *svc, void *lease) { (void)svc; (void)lease; }
+int bbsem_model_open_services(const bbsem_model_services_spec *spec, bbsem_cancel *cancel, bbsem_model **out, bbsem_err *e) {
+    (void)spec; (void)cancel; *out = NULL;
+    bbsem_seterr(e, BBSEM_E_UNAVAILABLE, "built without Foundation host services: the optional model route is unavailable; Rules remains available");
+    return BBSEM_E_UNAVAILABLE;
+}
+#endif

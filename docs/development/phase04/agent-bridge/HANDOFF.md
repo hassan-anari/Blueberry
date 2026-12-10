@@ -1,3 +1,10 @@
+# PH04-AB-INT01-R01 (latest): READY-FOR-COMBINED-AGENT-DELTA-ACCEPTANCE
+
+Candidate `9997bde0e25673197db1563f4072fd29aa33fb3c`. C-01 (QA03-F01) FIXED, C-02 (QA03-F02) FIXED via shared CUI
+patch BB-CUI-008 + first-strong user bubbles. Record: `int01/r01/R01.md`. CI: phase04-m1-r01 48619620266 (12/12),
+phase04-agent-ui 48619627395. Runnable ZIP artifact 16444350005. Open: targeted QA delta, physical IME/Narrator/DPI,
+F09 §12.1 owner approval; integration items in R01 §5 (not resolved here).
+
 # PH04-AB-INT01 (current) — HANDOFF
 
 Status: **READY-FOR-COMBINED-AGENT-PRODUCT-ACCEPTANCE**. Combined candidate (M1 bridge + native Agent UI on Foundation

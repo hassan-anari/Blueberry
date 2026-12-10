@@ -4,6 +4,7 @@
 #include "bbf/bbf_storage.h"
 #include "bbf/bbf_storage_sync.h"
 #include <cJSON.h>
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -24,47 +25,88 @@ static int in_list(const char *v, const char *const *l) {
 /* ------------------------------------------------------------------ parse */
 static void *zalloc(size_t n) { void *p = bbf_alloc(n); if (p) memset(p, 0, n); return p; }
 
-/* copy a string member into buf when it fits the editor (valid UTF-8, <= max_cp); absent -> "". 0 ok, -1 unfit */
+/* Parse results are bit flags so a section can say WHY it is unfit (QA-F2 / QA-F1): */
+#define UNFIT_VALUE 1   /* a member of the wrong type, too long, invalid UTF-8, too many items */
+#define UNFIT_NUMBER 2  /* a number that is not finite, not integral or out of this editor's range */
+#define UNFIT_ID 4      /* a list item without a valid, unique id (never re-identified, never rebuilt) */
+
+/* QA-F1: a JSON number -> long long, ONLY when it is finite, integral and inside [lo, hi]. The range is checked on the
+ * double BEFORE the conversion (lo/hi are within +-2^53, so they are exact doubles), so the cast is always defined. */
+int bb_br_json_int(double v, long long lo, long long hi, long long *out) {
+    if (out) *out = 0;
+    if (!isfinite(v) || v < (double)lo || v > (double)hi || v != floor(v)) return 0;
+    if (out) *out = (long long)v;
+    return 1;
+}
+/* QA-F1: decimal text -> long long, ONLY digits (no sign, space or exponent), at most 15 digits, value <= hi. No atoll /
+ * atoi: the digit count bounds the value below 10^15 < 2^53 before any arithmetic. 1 ok, 0 refused ("" refused). */
+int bb_br_text_int(const char *s, long long hi, long long *out) {
+    long long v = 0;
+    size_t i, n = s ? strlen(s) : 0;
+    if (out) *out = 0;
+    if (!n || n > 15) return 0;
+    for (i = 0; i < n; i++) {
+        if (s[i] < '0' || s[i] > '9') return 0;
+        v = v * 10 + (s[i] - '0');
+    }
+    if (v > hi) return 0;
+    if (out) *out = v;
+    return 1;
+}
+
+/* copy a string member into buf when it fits the editor (valid UTF-8, <= max_cp); absent -> "". 0 ok, UNFIT_VALUE */
 static int take(const cJSON *o, const char *k, char *buf, size_t cap, size_t max_cp) {
     const cJSON *v = o ? cJSON_GetObjectItemCaseSensitive(o, k) : NULL;
     long n;
     buf[0] = 0;
     if (!v || cJSON_IsNull(v)) return 0;
-    if (!cJSON_IsString(v)) return -1;
+    if (!cJSON_IsString(v)) return UNFIT_VALUE;
     n = bb_utf8_cps(v->valuestring);
-    if (n < 0 || (size_t)n > max_cp || strlen(v->valuestring) + 1 > cap) return -1;
+    if (n < 0 || (size_t)n > max_cp || strlen(v->valuestring) + 1 > cap) return UNFIT_VALUE;
     bbf_strlcpy(buf, v->valuestring, cap);
     return 0;
 }
-/* integer member -> decimal text; absent -> "". 0 ok, -1 unfit */
-static int take_int(const cJSON *o, const char *k, char *buf, size_t cap) {
+/* integer member 0..hi -> decimal text; absent -> "". 0 ok, UNFIT_NUMBER (non-number, non-finite, fractional, negative,
+ * above hi): validated before any conversion (QA-F1) */
+static int take_int(const cJSON *o, const char *k, char *buf, size_t cap, long long hi) {
     const cJSON *v = o ? cJSON_GetObjectItemCaseSensitive(o, k) : NULL;
+    long long n;
     buf[0] = 0;
     if (!v || cJSON_IsNull(v)) return 0;
-    if (!cJSON_IsNumber(v) || v->valuedouble != (double)(long long)v->valuedouble || v->valuedouble < 0) return -1;
-    snprintf(buf, cap, "%lld", (long long)v->valuedouble);
+    if (!cJSON_IsNumber(v) || !bb_br_json_int(v->valuedouble, 0, hi, &n)) return UNFIT_NUMBER;
+    snprintf(buf, cap, "%lld", n);
     return 0;
 }
+/* the item's identity: a canonical UUID string. Absent, null, non-string or non-UUID -> UNFIT_ID (QA-F2: an existing item
+ * without a valid identity is never given a new one; its section is shown read-only and the stored item is kept as is) */
 static int take_id(const cJSON *o, char out[37]) {
     const cJSON *v = cJSON_GetObjectItemCaseSensitive(o, "id");
     out[0] = 0;
-    if (!v) return 0;
-    if (!cJSON_IsString(v) || !bb_uuid_valid(v->valuestring)) return -1;
+    if (!cJSON_IsString(v) || !bb_uuid_valid(v->valuestring)) return UNFIT_ID;
     bbf_strlcpy(out, v->valuestring, 37);
     return 0;
 }
+/* QA-F2: two items with the same id would be merged into the first one's stored members on rebuild */
+#define DUP_SCAN(arr, n, bad)                                                                                 \
+    do {                                                                                                      \
+        int i_, j_;                                                                                           \
+        for (i_ = 1; i_ < (n); i_++)                                                                          \
+            for (j_ = 0; j_ < i_; j_++)                                                                       \
+                if ((arr)[i_].id[0] && !strcmp((arr)[i_].id, (arr)[j_].id)) (bad) |= UNFIT_ID;                \
+    } while (0)
+static int unfit_why_of(int bad) { return bad & UNFIT_ID ? BB_BR_UNFIT_IDENTITY : bad & UNFIT_NUMBER ? BB_BR_UNFIT_NUMBER : bad ? BB_BR_UNFIT_VALUE : 0; }
 /* array of strings -> "a, b, c" */
 static int take_list(const cJSON *o, const char *k, char *buf, size_t cap, size_t item_cp, int max_items) {
     const cJSON *a = o ? cJSON_GetObjectItemCaseSensitive(o, k) : NULL, *it;
     int n = 0;
     buf[0] = 0;
     if (!a || cJSON_IsNull(a)) return 0;
-    if (!cJSON_IsArray(a)) return -1;
+    if (!cJSON_IsArray(a)) return UNFIT_VALUE;
     cJSON_ArrayForEach(it, a) {
         long c;
-        if (!cJSON_IsString(it) || ++n > max_items) return -1;
+        if (!cJSON_IsString(it) || ++n > max_items) return UNFIT_VALUE;
         c = bb_utf8_cps(it->valuestring);
-        if (c < 0 || (size_t)c > item_cp || strlen(buf) + strlen(it->valuestring) + 3 >= cap) return -1;
+        if (c < 0 || (size_t)c > item_cp || strlen(buf) + strlen(it->valuestring) + 3 >= cap) return UNFIT_VALUE;
         if (buf[0]) strcat(buf, ", ");
         strcat(buf, it->valuestring);
     }
@@ -78,116 +120,139 @@ static void parse_data(const cJSON *d, bb_brand_profile *p) {
     o = cJSON_GetObjectItemCaseSensitive(d, "extensions");
     o = cJSON_IsObject(o) ? cJSON_GetObjectItemCaseSensitive(o, "identity") : NULL;
     bad = take(d, "summary", p->summary, sizeof p->summary, BB_BR_TEXT_CP);
-    if (o && !cJSON_IsObject(o)) bad = -1;
+    if (o && !cJSON_IsObject(o)) bad = UNFIT_VALUE;
     else if (o) {
         bad |= take(o, "tagline", p->tagline, sizeof p->tagline, BB_BR_NAME_CP);
         bad |= take(o, "industry", p->industry, sizeof p->industry, BB_BR_NAME_CP);
         bad |= take(o, "website", p->website, sizeof p->website, BB_BR_NAME_CP);
     }
     p->unfit[BB_BR_PROFILE] = bad != 0;
+    p->unfit_why[BB_BR_PROFILE] = unfit_why_of(bad);
     /* goals */
     a = cJSON_GetObjectItemCaseSensitive(d, "goals");
-    bad = a && !cJSON_IsArray(a) && !cJSON_IsNull(a);
+    bad = a && !cJSON_IsArray(a) && !cJSON_IsNull(a) ? UNFIT_VALUE : 0;
     if (cJSON_IsArray(a)) cJSON_ArrayForEach(it, a) {
         bb_br_goal *g;
-        if (p->ngoals >= BB_BR_GOALS_MAX || !cJSON_IsObject(it)) { bad = 1; break; }
+        if (p->ngoals >= BB_BR_GOALS_MAX || !cJSON_IsObject(it)) { bad |= UNFIT_VALUE; break; }
         g = &p->goals[p->ngoals++];
         bad |= take_id(it, g->id) | take(it, "title", g->title, sizeof g->title, BB_BR_NAME_CP) |
                take(it, "kpi", g->kpi, sizeof g->kpi, BB_BR_NAME_CP) | take(it, "target", g->target, sizeof g->target, BB_BR_NAME_CP) |
                take(it, "due", g->due, sizeof g->due, 10);
     }
+    DUP_SCAN(p->goals, p->ngoals, bad);
     p->unfit[BB_BR_GOALS] = bad != 0;
+    p->unfit_why[BB_BR_GOALS] = unfit_why_of(bad);
     /* audience */
     a = cJSON_GetObjectItemCaseSensitive(d, "audience");
-    bad = a && !cJSON_IsArray(a) && !cJSON_IsNull(a);
+    bad = a && !cJSON_IsArray(a) && !cJSON_IsNull(a) ? UNFIT_VALUE : 0;
     if (cJSON_IsArray(a)) cJSON_ArrayForEach(it, a) {
         bb_br_persona *q;
-        if (p->npersonas >= BB_BR_PERSONAS_MAX || !cJSON_IsObject(it)) { bad = 1; break; }
+        if (p->npersonas >= BB_BR_PERSONAS_MAX || !cJSON_IsObject(it)) { bad |= UNFIT_VALUE; break; }
         q = &p->personas[p->npersonas++];
         bad |= take_id(it, q->id) | take(it, "name", q->name, sizeof q->name, BB_BR_NAME_CP) |
                take(it, "description", q->description, sizeof q->description, BB_BR_TEXT_CP) |
                take(it, "channel", q->channel, sizeof q->channel, BB_BR_NAME_CP) |
                take(it, "objection", q->objection, sizeof q->objection, BB_BR_TEXT_CP);
     }
+    DUP_SCAN(p->personas, p->npersonas, bad);
     p->unfit[BB_BR_AUDIENCE] = bad != 0;
+    p->unfit_why[BB_BR_AUDIENCE] = unfit_why_of(bad);
     /* voice */
     o = cJSON_GetObjectItemCaseSensitive(d, "voice");
-    bad = o && !cJSON_IsObject(o) && !cJSON_IsNull(o);
+    bad = o && !cJSON_IsObject(o) && !cJSON_IsNull(o) ? UNFIT_VALUE : 0;
     if (cJSON_IsObject(o))
         bad |= take(o, "tone", p->tone, sizeof p->tone, BB_BR_NAME_CP) |
                take_list(o, "traits", p->traits, sizeof p->traits, BB_BR_TRAIT_CP, BB_BR_TRAITS_MAX) |
                take(o, "sample", p->sample, sizeof p->sample, BB_BR_TEXT_CP) |
                take(o, "prohibited", p->prohibited, sizeof p->prohibited, BB_BR_TEXT_CP);
     p->unfit[BB_BR_VOICE] = bad != 0;
+    p->unfit_why[BB_BR_VOICE] = unfit_why_of(bad);
     /* visual kit */
     o = cJSON_GetObjectItemCaseSensitive(d, "visual_kit");
-    bad = o && !cJSON_IsObject(o) && !cJSON_IsNull(o);
+    bad = o && !cJSON_IsObject(o) && !cJSON_IsNull(o) ? UNFIT_VALUE : 0;
     if (cJSON_IsObject(o))
         bad |= take_list(o, "colors", p->colors, sizeof p->colors, 7, BB_BR_COLORS_MAX) |
                take(o, "font", p->font, sizeof p->font, BB_BR_NAME_CP) |
                take(o, "subtitle_preset", p->subtitle_preset, sizeof p->subtitle_preset, BB_BR_NAME_CP) |
                take(o, "logo_note", p->logo_note, sizeof p->logo_note, BB_BR_NAME_CP);
     p->unfit[BB_BR_VISUAL] = bad != 0;
+    p->unfit_why[BB_BR_VISUAL] = unfit_why_of(bad);
     /* pillars (admitted closed shape) */
     a = cJSON_GetObjectItemCaseSensitive(d, "pillars");
-    bad = a && !cJSON_IsArray(a) && !cJSON_IsNull(a);
+    bad = a && !cJSON_IsArray(a) && !cJSON_IsNull(a) ? UNFIT_VALUE : 0;
     if (cJSON_IsArray(a)) cJSON_ArrayForEach(it, a) {
         bb_br_pillar *q;
-        if (p->npillars >= BB_BR_PILLARS_MAX || !cJSON_IsObject(it)) { bad = 1; break; }
+        if (p->npillars >= BB_BR_PILLARS_MAX || !cJSON_IsObject(it)) { bad |= UNFIT_VALUE; break; }
         q = &p->pillars[p->npillars++];
-        bad |= take_id(it, q->id) | take(it, "name", q->name, sizeof q->name, BB_BR_NAME_CP) | take_int(it, "weight", q->weight, sizeof q->weight);
-        if (q->weight[0] && atoi(q->weight) > 100) bad = 1;
+        bad |= take_id(it, q->id) |
+               take(it, "name", q->name, sizeof q->name, BB_BR_NAME_CP) | take_int(it, "weight", q->weight, sizeof q->weight, 100);
     }
+    DUP_SCAN(p->pillars, p->npillars, bad);
     p->unfit[BB_BR_PILLARS] = bad != 0;
+    p->unfit_why[BB_BR_PILLARS] = unfit_why_of(bad);
     /* products */
     a = cJSON_GetObjectItemCaseSensitive(d, "products");
-    bad = a && !cJSON_IsArray(a) && !cJSON_IsNull(a);
+    bad = a && !cJSON_IsArray(a) && !cJSON_IsNull(a) ? UNFIT_VALUE : 0;
     if (cJSON_IsArray(a)) cJSON_ArrayForEach(it, a) {
         bb_br_product *q;
-        if (p->nproducts >= BB_BR_PRODUCTS_MAX || !cJSON_IsObject(it)) { bad = 1; break; }
+        if (p->nproducts >= BB_BR_PRODUCTS_MAX || !cJSON_IsObject(it)) { bad |= UNFIT_VALUE; break; }
         q = &p->products[p->nproducts++];
         bad |= take_id(it, q->id) | take(it, "kind", q->kind, sizeof q->kind, 12) | take(it, "name", q->name, sizeof q->name, BB_BR_NAME_CP) |
                take(it, "description", q->description, sizeof q->description, BB_BR_TEXT_CP) |
                take(it, "price", q->price, sizeof q->price, BB_BR_NAME_CP) | take(it, "cta", q->cta, sizeof q->cta, BB_BR_NAME_CP) |
                take(it, "valid_until", q->valid_until, sizeof q->valid_until, 10);
     }
+    DUP_SCAN(p->products, p->nproducts, bad);
     p->unfit[BB_BR_OFFERS] = bad != 0;
+    p->unfit_why[BB_BR_OFFERS] = unfit_why_of(bad);
     /* constraints */
     o = cJSON_GetObjectItemCaseSensitive(d, "constraints");
-    bad = o && !cJSON_IsObject(o) && !cJSON_IsNull(o);
+    bad = o && !cJSON_IsObject(o) && !cJSON_IsNull(o) ? UNFIT_VALUE : 0;
     if (cJSON_IsObject(o)) {
         const cJSON *b = cJSON_GetObjectItemCaseSensitive(o, "budget");
-        bad |= take_int(o, "filming_hours_max", p->filming_hours_max, sizeof p->filming_hours_max) |
-               take_int(o, "travel_days_max", p->travel_days_max, sizeof p->travel_days_max) |
+        bad |= take_int(o, "filming_hours_max", p->filming_hours_max, sizeof p->filming_hours_max, BB_BR_INT_MAX) |
+               take_int(o, "travel_days_max", p->travel_days_max, sizeof p->travel_days_max, BB_BR_INT_MAX) |
                take(o, "blocked_dates", p->blocked_dates, sizeof p->blocked_dates, BB_BR_TEXT_CP) |
                take(o, "notes", p->notes, sizeof p->notes, BB_BR_TEXT_CP);
-        if (b && !cJSON_IsObject(b) && !cJSON_IsNull(b)) bad = 1;
+        if (b && !cJSON_IsObject(b) && !cJSON_IsNull(b)) bad |= UNFIT_VALUE;
         else if (cJSON_IsObject(b))
-            bad |= take_int(b, "amount", p->budget_amount, sizeof p->budget_amount) |
+            bad |= take_int(b, "amount", p->budget_amount, sizeof p->budget_amount, BB_BR_INT_MAX) |
                    take(b, "currency", p->budget_currency, sizeof p->budget_currency, 3) |
                    take(b, "period", p->budget_period, sizeof p->budget_period, 8);
     }
     p->unfit[BB_BR_CONSTRAINTS] = bad != 0;
+    p->unfit_why[BB_BR_CONSTRAINTS] = unfit_why_of(bad);
 }
 
 int bb_brand_parse(const char *env, bb_brand_profile *p) {
     cJSON *o = env ? cJSON_Parse(env) : NULL, *d, *l;
     const cJSON *r, *h, *del;
+    long long rv;
     memset(p, 0, sizeof *p);
     if (!o) return -1;
     r = cJSON_GetObjectItemCaseSensitive(o, "rev");
     h = cJSON_GetObjectItemCaseSensitive(o, "sha256");
     d = cJSON_GetObjectItemCaseSensitive(o, "data");
     del = cJSON_GetObjectItemCaseSensitive(o, "deleted_at");
-    if (!cJSON_IsNumber(r) || !cJSON_IsString(h) || !cJSON_IsObject(d)) { cJSON_Delete(o); return -1; }
+    /* QA-F1: rev is a revision number 1..2^53-1 (validated before the conversion; 0 would mean "create") */
+    if (!cJSON_IsNumber(r) || !bb_br_json_int(r->valuedouble, 1, BB_BR_REV_MAX, &rv) || !cJSON_IsString(h) || !cJSON_IsObject(d)) {
+        cJSON_Delete(o);
+        return -1;
+    }
     if (del && !cJSON_IsNull(del)) { cJSON_Delete(o); return 0; }   /* tombstone: no live profile */
     p->present = 1;
-    p->rev = (long long)r->valuedouble;
+    p->rev = rv;
     bbf_strlcpy(p->sha256, h->valuestring, sizeof p->sha256);
     l = cJSON_GetObjectItemCaseSensitive(o, "local");
     if (cJSON_IsObject(l)) {
         const cJSON *po = cJSON_GetObjectItemCaseSensitive(l, "pending_ops");
-        p->pending_ops = cJSON_IsNumber(po) ? (int)po->valuedouble : 0;
+        long long n = 0;
+        if (po && !cJSON_IsNull(po) && (!cJSON_IsNumber(po) || !bb_br_json_int(po->valuedouble, 0, 2147483647LL, &n))) {
+            memset(p, 0, sizeof *p);   /* QA-F1: not a count: not an envelope this page can trust */
+            cJSON_Delete(o);
+            return -1;
+        }
+        p->pending_ops = (int)n;
     }
     parse_data(d, p);
     {
@@ -220,13 +285,9 @@ int bb_br_date_valid(const char *s) {
 }
 /* "" or an integer lo..hi (no sign, no spaces, at most 15 digits) */
 static int num_ok(const char *s, long long lo, long long hi) {
-    size_t i, n = strlen(s);
     long long v;
-    if (!n) return 1;
-    if (n > 15) return 0;
-    for (i = 0; i < n; i++) if (s[i] < '0' || s[i] > '9') return 0;
-    v = atoll(s);
-    return v >= lo && v <= hi;
+    if (!s[0]) return 1;
+    return bb_br_text_int(s, hi, &v) && v >= lo;
 }
 static int hex_color(const char *s, size_t n) {
     size_t i;
@@ -357,9 +418,13 @@ static void put_str(cJSON *o, const char *k, const char *v) {
     cJSON_DeleteItemFromObjectCaseSensitive(o, k);
     if (v && v[0]) cJSON_AddStringToObject(o, k, v);
 }
-static void put_int(cJSON *o, const char *k, const char *v) {
+/* QA-F1: the write path converts only text that is digits within [0, hi] (validated, not atoll); -1 refused, member untouched */
+static int put_int(cJSON *o, const char *k, const char *v, long long hi) {
+    long long n;
+    if (v && v[0] && !bb_br_text_int(v, hi, &n)) return -1;
     cJSON_DeleteItemFromObjectCaseSensitive(o, k);
-    if (v && v[0]) cJSON_AddNumberToObject(o, k, (double)atoll(v));
+    if (v && v[0]) cJSON_AddNumberToObject(o, k, (double)n);
+    return 0;
 }
 static void put_list(cJSON *o, const char *k, const char *csv) {
     cJSON *a = NULL;
@@ -389,6 +454,35 @@ static cJSON *item_from(const cJSON *base_arr, char id[37]) {
     }
     return cJSON_CreateObject();
 }
+/* QA-F2: a rebuilt list section must not start from a stored list whose items lack a valid, unique id (they would be
+ * given a new id and lose their unknown members). 1 refused (issue: section, item, "id", BB_BR_BAD_IDENTITY). */
+static int base_identity_bad(const cJSON *base, unsigned mask, bb_br_issue *issue) {
+    static const struct { int sec; const char *key; } L[] = {
+        { BB_BR_GOALS, "goals" }, { BB_BR_AUDIENCE, "audience" }, { BB_BR_PILLARS, "pillars" }, { BB_BR_OFFERS, "products" } };
+    size_t k;
+    for (k = 0; base && k < sizeof L / sizeof L[0]; k++) {
+        const cJSON *a = cJSON_GetObjectItemCaseSensitive(base, L[k].key), *it, *jt;
+        int i = 0;
+        if (!(mask & (1u << L[k].sec)) || !cJSON_IsArray(a)) continue;
+        cJSON_ArrayForEach(it, a) {
+            const cJSON *v = cJSON_IsObject(it) ? cJSON_GetObjectItemCaseSensitive(it, "id") : NULL;
+            int j = 0, dup = 0;
+            if (cJSON_IsString(v) && bb_uuid_valid(v->valuestring))
+                cJSON_ArrayForEach(jt, a) {
+                    const cJSON *w;
+                    if (j++ >= i) break;
+                    w = cJSON_IsObject(jt) ? cJSON_GetObjectItemCaseSensitive(jt, "id") : NULL;
+                    if (cJSON_IsString(w) && !strcmp(w->valuestring, v->valuestring)) { dup = 1; break; }
+                }
+            if (!cJSON_IsString(v) || !bb_uuid_valid(v->valuestring) || dup) {
+                set_issue(issue, L[k].sec, i, "id", BB_BR_BAD_IDENTITY, 0);
+                return 1;
+            }
+            i++;
+        }
+    }
+    return 0;
+}
 static void replace(cJSON *d, const char *k, cJSON *v) {
     cJSON_DeleteItemFromObjectCaseSensitive(d, k);
     if (v) cJSON_AddItemToObject(d, k, v);
@@ -398,9 +492,14 @@ char *bb_brand_build(const char *base_json, const bb_brand_profile *in, unsigned
     cJSON *base = base_json ? cJSON_Parse(base_json) : NULL, *d;
     bb_brand_profile *p;
     char *t, *out = NULL;
-    int i;
+    int i, numbad = 0;
     if (base_json && !cJSON_IsObject(base)) { cJSON_Delete(base); bbf_err(err, BBF_E_FORMAT, "ui", "brand profile data is not an object"); return NULL; }
     if (bb_brand_validate(in, mask, issue)) { cJSON_Delete(base); bbf_err(err, BBF_E_ARG, "ui", "brand profile field refused"); return NULL; }
+    if (base_identity_bad(base, mask, issue)) {   /* QA-F2: never re-identify or drop the members of a stored item */
+        cJSON_Delete(base);
+        bbf_err(err, BBF_E_ARG, "ui", "a stored item has no valid identity");
+        return NULL;
+    }
     p = (bb_brand_profile *)zalloc(sizeof *p);
     if (!p) { cJSON_Delete(base); bbf_err(err, BBF_E_INTERNAL, "ui", "no memory"); return NULL; }
     memcpy(p, in, sizeof *p);   /* ids may be minted on this copy */
@@ -458,7 +557,7 @@ char *bb_brand_build(const char *base_json, const bb_brand_profile *in, unsigned
             if (!q->id[0]) bb_br_new_id(q->id);
             cJSON_AddStringToObject(it, "id", q->id);
             cJSON_AddStringToObject(it, "name", q->name);
-            put_int(it, "weight", q->weight);
+            if (put_int(it, "weight", q->weight, 100)) numbad = set_issue(issue, BB_BR_PILLARS, i, "weight", BB_BR_BAD_NUMBER, 0);
             cJSON_AddItemToArray(a, it);
         }
         replace(d, "pillars", a);
@@ -478,13 +577,24 @@ char *bb_brand_build(const char *base_json, const bb_brand_profile *in, unsigned
     }
     if (mask & (1u << BB_BR_CONSTRAINTS)) {
         cJSON *o = obj_from(base, "constraints"), *b = obj_from(cJSON_GetObjectItemCaseSensitive(base, "constraints"), "budget");
-        put_int(o, "filming_hours_max", p->filming_hours_max); put_int(o, "travel_days_max", p->travel_days_max);
+        if (put_int(o, "filming_hours_max", p->filming_hours_max, 24))
+            numbad = set_issue(issue, BB_BR_CONSTRAINTS, -1, "filming_hours_max", BB_BR_BAD_NUMBER, 0);
+        if (put_int(o, "travel_days_max", p->travel_days_max, 31))
+            numbad = set_issue(issue, BB_BR_CONSTRAINTS, -1, "travel_days_max", BB_BR_BAD_NUMBER, 0);
         put_str(o, "blocked_dates", p->blocked_dates); put_str(o, "notes", p->notes);
-        put_int(b, "amount", p->budget_amount);
+        if (put_int(b, "amount", p->budget_amount, BB_BR_INT_MAX))
+            numbad = set_issue(issue, BB_BR_CONSTRAINTS, -1, "budget_amount", BB_BR_BAD_NUMBER, 0);
         put_str(b, "currency", p->budget_amount[0] ? p->budget_currency : "");
         put_str(b, "period", p->budget_amount[0] ? p->budget_period : "");
         replace(o, "budget", cJSON_GetArraySize(b) ? b : (cJSON_Delete(b), (cJSON *)NULL));
         replace(d, "constraints", o);
+    }
+    if (numbad) {   /* unreachable after bb_brand_validate; kept so no unchecked conversion can ever be written */
+        cJSON_Delete(d);
+        cJSON_Delete(base);
+        bbf_free(p);
+        bbf_err(err, BBF_E_ARG, "ui", "brand profile number refused");
+        return NULL;
     }
     t = cJSON_PrintUnformatted(d);
     if (t) { out = bbf_strdup(t); cJSON_free(t); }
@@ -498,8 +608,15 @@ char *bb_brand_build(const char *base_json, const bb_brand_profile *in, unsigned
 /* ------------------------------------------------------------------ derived values */
 int bb_brand_pillar_total(const bb_brand_profile *p) {
     int i, t = 0;
-    for (i = 0; i < p->npillars; i++) if (num_ok(p->pillars[i].weight, 0, 100)) t += atoi(p->pillars[i].weight);
+    for (i = 0; i < p->npillars; i++) t += bb_brand_pillar_weight(&p->pillars[i]);
     return t;
+}
+int bb_brand_pillar_weight(const bb_br_pillar *q) {
+    long long v;
+    return q && bb_br_text_int(q->weight, 100, &v) ? (int)v : 0;
+}
+const char *bb_brand_unfit_key(int why) {
+    return why == BB_BR_UNFIT_IDENTITY ? "brand.unfit_identity" : why == BB_BR_UNFIT_NUMBER ? "brand.unfit_number" : "brand.unfit";
 }
 int bb_brand_allocation_warning(const bb_brand_profile *p) { return p->npillars > 0 && bb_brand_pillar_total(p) != 100; }
 int bb_brand_price_expired(const bb_br_product *pr, const char *today) {
@@ -543,7 +660,8 @@ int bb_brand_info_load(const bb_content_service *s, bb_brand_info *out, bbf_erro
     {
         const cJSON *a = cJSON_GetObjectItemCaseSensitive(d, "archived_at"), *r = cJSON_GetObjectItemCaseSensitive(o, "rev");
         out->archived = a && !cJSON_IsNull(a);
-        out->rev = cJSON_IsNumber(r) ? (long long)r->valuedouble : 0;
+        long long rv = 0;
+        out->rev = cJSON_IsNumber(r) && bb_br_json_int(r->valuedouble, 1, BB_BR_REV_MAX, &rv) ? rv : 0;   /* QA-F1 */
     }
     out->ok = 1;
     cJSON_Delete(o);

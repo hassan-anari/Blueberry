@@ -183,6 +183,7 @@ static void issue_text(bb_shell *sh, const bb_br_issue *is, char *out, size_t ca
     case BB_BR_BAD_COLOR: snprintf(w, sizeof w, "%s", bb_t(sh, "brand.v.color")); break;
     case BB_BR_BAD_CHOICE: snprintf(w, sizeof w, "%s", bb_t(sh, "brand.v.choice")); break;
     case BB_BR_TOO_MANY: snprintf(w, sizeof w, "%s", bb_t(sh, "brand.v.too_many")); break;
+    case BB_BR_BAD_IDENTITY: snprintf(w, sizeof w, "%s", bb_t(sh, "brand.unfit_identity")); break;
     default: snprintf(w, sizeof w, "%s", bb_t(sh, "brand.err.invalid"));
     }
     if (is->item >= 0) snprintf(out, cap, "%s %d \xC2\xB7 %s: %s", bb_t(sh, "brand.item"), is->item + 1, f, w);
@@ -524,7 +525,7 @@ static void view_pillars(bb_shell *sh, const bb_brand_profile *p, int usage_ok) 
     for (i = 0; i < p->npillars; i++) {
         const bb_br_pillar *q = &p->pillars[i];
         char rid[32], l[160];
-        int target = q->weight[0] ? atoi(q->weight) : 0;
+        int target = bb_brand_pillar_weight(q);
         int plan = usage_ok && v->usage_assigned > 0 ? (v->usage[i] * 100 + v->usage_assigned / 2) / v->usage_assigned : -1;
         snprintf(rid, sizeof rid, "br-pillar-%d", i);
         cui_column(ui, .gap = 4, .width = CUI_FILL, .pad_y = 4, .id = rid) {
@@ -710,7 +711,7 @@ static void section_panel(bb_shell *sh, const bb_content_service *s, int sec, co
         cui_spacer(ui);
         if (v->editing != sec) {
             bool dis = !can_edit(v) || v->cur.unfit[sec] || (v->editing >= 0);
-            const char *why = v->cur.unfit[sec] ? bb_t(sh, "brand.unfit") : v->editing >= 0 ? bb_t(sh, "brand.finish_other") : ro_reason(sh);
+            const char *why = v->cur.unfit[sec] ? bb_t(sh, bb_brand_unfit_key(v->cur.unfit_why[sec])) : v->editing >= 0 ? bb_t(sh, "brand.finish_other") : ro_reason(sh);
             char nm[160];
             snprintf(nm, sizeof nm, "%s %s", bb_t(sh, "cnt.edit"), bb_t(sh, tk));
             char lb[96];
@@ -723,7 +724,7 @@ static void section_panel(bb_shell *sh, const bb_content_service *s, int sec, co
             bb_a11y(sh, 0, CUI_A11Y_BUTTON, nm, dis && why ? why : "", dis ? CUI_A11Y_DISABLED : 0u);
         }
     }
-    if (v->cur.unfit[sec]) bb_status_line(sh, "triangle-alert", BB_ROLE_WARNING, bb_t(sh, "brand.unfit"));
+    if (v->cur.unfit[sec]) bb_status_line(sh, "triangle-alert", BB_ROLE_WARNING, bb_t(sh, bb_brand_unfit_key(v->cur.unfit_why[sec])));
     if (v->editing == sec && !max_items_overview) {
         section_editor(sh, sec, &v->draft);
         edit_footer(sh, s, 0);
@@ -1007,7 +1008,7 @@ void bb_view_onboarding(bb_shell *sh) {
             } else if (v->editing == st->section) {
                 section_editor(sh, st->section, &v->draft);
             } else {
-                bb_status_line(sh, "lock", BB_ROLE_WARNING, v->cur.unfit[st->section] ? bb_t(sh, "brand.unfit") : bb_t(sh, "brand.read_only"));
+                bb_status_line(sh, "lock", BB_ROLE_WARNING, v->cur.unfit[st->section] ? bb_t(sh, bb_brand_unfit_key(v->cur.unfit_why[st->section])) : bb_t(sh, "brand.read_only"));
                 section_view(sh, st->section, &v->cur);
             }
             edit_footer(sh, s, 1);

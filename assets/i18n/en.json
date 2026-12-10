@@ -854,6 +854,8 @@
  "brand.target": "target",
  "brand.unavailable_title": "Brand profile unavailable",
  "brand.unfit": "A saved value here can't be edited on this page; it is shown and kept as stored.",
+ "brand.unfit_identity": "An item in this section was saved without a valid, unique ID, so this section is read-only. Editing it here could replace that ID or drop details another app saved; it is shown and kept exactly as stored.",
+ "brand.unfit_number": "A saved number here is not a whole number in the range this page can edit, so this section is read-only. It is shown and kept exactly as stored.",
  "brand.unit.days": "days",
  "brand.unit.hours": "hours",
  "brand.v.choice": "choose one of the listed options",

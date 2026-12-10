@@ -29,6 +29,8 @@
 #define BB_BR_PRODUCTS_MAX 100       /* domain.v1 products maxItems */
 #define BB_BR_TRAITS_MAX 12
 #define BB_BR_COLORS_MAX 8
+#define BB_BR_INT_MAX 999999999999999LL      /* open integer members (budget, hours, days): 15 digits, exact in a double */
+#define BB_BR_REV_MAX 9007199254740991LL     /* envelope rev: 2^53 - 1 */
 
 /* sections in BRAND-01 tab order (Overview is the page's first tab, not a section) */
 enum { BB_BR_PROFILE = 0, BB_BR_AUDIENCE, BB_BR_GOALS, BB_BR_VOICE, BB_BR_VISUAL, BB_BR_PILLARS, BB_BR_OFFERS,
@@ -37,7 +39,9 @@ const char *bb_br_section_key(int section);   /* "profile", "audience", ... (i18
 #define BB_BR_ALL_SECTIONS ((1u << BB_BR_SECTIONS) - 1u)
 
 /* validation outcome of one field (BB_TEXT_* from bb_content.h, or one of these) */
-enum { BB_BR_BAD_NUMBER = 10, BB_BR_BAD_DATE, BB_BR_BAD_COLOR, BB_BR_BAD_CHOICE, BB_BR_TOO_MANY, BB_BR_REQUIRED };
+enum { BB_BR_BAD_NUMBER = 10, BB_BR_BAD_DATE, BB_BR_BAD_COLOR, BB_BR_BAD_CHOICE, BB_BR_TOO_MANY, BB_BR_REQUIRED, BB_BR_BAD_IDENTITY };
+/* why a stored section is unfit for this editor (shown read-only with the matching explanation; never rewritten) */
+enum { BB_BR_UNFIT_NONE = 0, BB_BR_UNFIT_VALUE, BB_BR_UNFIT_NUMBER, BB_BR_UNFIT_IDENTITY };
 
 typedef struct bb_br_goal { char id[37], title[BB_BR_NAME_BUF], kpi[BB_BR_NAME_BUF], target[BB_BR_NAME_BUF], due[16]; } bb_br_goal;
 typedef struct bb_br_persona {
@@ -54,6 +58,8 @@ typedef struct bb_brand_profile {
     char sha256[65];
     int pending_ops;                 /* local.pending_ops of the head */
     int unfit[BB_BR_SECTIONS];       /* a stored member does not fit this editor: shown, never rewritten */
+    int unfit_why[BB_BR_SECTIONS];   /* BB_BR_UNFIT_*: a list item without a valid, unique id (QA-F2) wins over a number
+                                      * outside this editor's range (QA-F1), which wins over any other unfit value */
     /* profile */
     char summary[BB_BR_TEXT_BUF], tagline[BB_BR_NAME_BUF], industry[BB_BR_NAME_BUF], website[BB_BR_NAME_BUF];
     /* goals (rank = order) / audience */
@@ -100,6 +106,12 @@ char *bb_brand_build(const char *base_data_json, const bb_brand_profile *p, unsi
 /* pillars: the stated allocation (sum of weights; empty = 0) and whether it needs the "not 100 %" warning */
 int bb_brand_pillar_total(const bb_brand_profile *p);
 int bb_brand_allocation_warning(const bb_brand_profile *p);   /* 1: pillars exist and the total is not 100 */
+int bb_brand_pillar_weight(const bb_br_pillar *q);             /* the weight 0..100; empty or invalid text = 0 */
+const char *bb_brand_unfit_key(int unfit_why);                 /* i18n key of the read-only explanation */
+/* QA-F1 checked conversions: 1 when v is finite, integral and in [lo, hi] (|lo|, |hi| <= 2^53), checked before the cast */
+int bb_br_json_int(double v, long long lo, long long hi, long long *out);
+/* 1 when s is 1..15 ASCII digits with value <= hi */
+int bb_br_text_int(const char *s, long long hi, long long *out);
 /* products: 1 when valid_until is a past date relative to today_ymd ("YYYY-MM-DD") */
 int bb_brand_price_expired(const bb_br_product *pr, const char *today_ymd);
 int bb_br_date_valid(const char *ymd);                         /* "" is not valid here */

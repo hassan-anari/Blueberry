@@ -68,6 +68,7 @@ jobs:
             -DBB_DEPS_DIR="$PWD/deps-cache" -DBB_SOURCE_SHA=$BB_SHA -DCMAKE_EXE_LINKER_FLAGS="-static" \
             -DCMAKE_PROJECT_INCLUDE="$PWD/qa-branch/qa/phase04/agent-combined/qa_hook.cmake" > out/configure.log 2>&1 || { tail -30 out/configure.log; exit 1; }
           cmake --build build -j4 --target qa_c01_delta qa_bidi_render qa_bidi_oracle qa_sending_probe test_ui_agent_bidi 2>&1 | tail -3
+          set +e   # probe outcomes are recorded, not gated (the msys2 shell runs bash -e)
           D=qa-branch/qa/phase04/agent-combined/delta
           QA_SHOTS=$PWD/out/c01 ./build/qa_c01_delta.exe > out/qa_c01_delta.log 2>&1; echo "qa_c01_delta rc=$?" | tee -a out/outcome.txt
           QA_SHOTS=$PWD/out/sending ./build/qa_sending_probe.exe > out/qa_sending_probe.log 2>&1; echo "qa_sending_probe rc=$?" | tee -a out/outcome.txt

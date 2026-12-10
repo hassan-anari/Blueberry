@@ -27,6 +27,8 @@ bbsem_wordpiece *bbsem_wp_load_buf(char *s, size_t len, bbsem_err *e);
 /* model provider */
 typedef struct bbsem_model bbsem_model;
 int bbsem_model_open(const bbsem_model_spec *spec, bbsem_cancel *cancel, bbsem_model **out, bbsem_err *e);
+/* Foundation 1.5.0 services route (bbsem_model_svc.c); product builds refuse with BBSEM_E_UNAVAILABLE */
+int bbsem_model_open_services(const bbsem_model_services_spec *spec, bbsem_cancel *cancel, bbsem_model **out, bbsem_err *e);
 void bbsem_model_close(bbsem_model *m);
 /* scores per word (first sub-word), -1 for words the model could not score; truncated[i]=1 if the word was cut */
 int bbsem_model_score(bbsem_model *m, const char *const *words, int n, double *out, int *truncated,

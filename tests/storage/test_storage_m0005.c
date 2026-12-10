@@ -291,10 +291,14 @@ static void test_fresh_and_bridge(stg_env *v) {
     CHECK(bbf_brand_create(s, "B", "en", brand, &e) == BBF_OK);
     stg_scope(s, brand, &sc);
     CHECK(bbf_content_create(s, &sc, "one", cid, &r, &e) == BBF_OK);
-    CHECK(bbf_content_update(s, &sc, cid, 1, "{\"status\":\"filming\"}", &r, &e) == BBF_OK);
+    /* PH03-W02-I02 D-02 (test migration): a Phase 02 status that would CHANGE the stage is a direct stage write and is
+     * refused with nothing written; a status equal to the stage, or a legacy status, is still mirrored */
+    CHECK(bbf_content_update(s, &sc, cid, 1, "{\"status\":\"scripting\"}", &r, &e) == BBF_E_STATE && stg_contains(e.message, "direct_stage_write"));
+    CHECK(bbf_content_update(s, &sc, cid, 1, "{\"status\":\"filming\"}", &r, &e) == BBF_E_STATE && stg_contains(e.message, "not_an_edge"));
+    CHECK(bbf_content_update(s, &sc, cid, 1, "{\"status\":\"draft\"}", &r, &e) == BBF_OK);
     CHECK(bbf_content_update(s, &sc, cid, 2, "{\"status\":\"waiting_for_client\"}", &r, &e) == BBF_OK);
     j = bb_entity_get_json(s, &sc, "content_item", cid, &e);
-    CHECK(j && stg_contains(j, "\"stage\":\"filming\"") && stg_contains(j, "\"legacy_status\":\"waiting_for_client\"") && stg_contains(j, "\"rev\":3"));
+    CHECK(j && stg_contains(j, "\"stage\":\"draft\"") && stg_contains(j, "\"legacy_status\":\"waiting_for_client\"") && stg_contains(j, "\"rev\":3"));
     bbf_free(j);
     snprintf(sql, sizeof sql, "SELECT count(*) FROM entity_revision WHERE id='%s'", cid);
     CHECK_EQ_INT(stg_sql_int(s, sql), 3);

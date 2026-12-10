@@ -37,6 +37,7 @@ static int obsolete_scenario(stg_env *v, const char *name, char ws[37], char op2
     if (!s || bbf_brand_create(s, "A", "fa", b1, &e)) return 0;
     stg_scope(s, b1, &s1);
     CHECK(bb_sync_link(s, ACC, TEN, DEV, &e) == BBF_OK);
+    CHECK(bb_store_set_authority(s, "admin", 1, ACC, 0, &e) == BBF_OK);   /* R01 B-2: link alone = unknown until /me; the composition root's role */
     CHECK(bb_entity_create(s, &s1, "plan", NULL, "{\"title\":\"p\",\"status\":\"draft\",\"items\":[]}", cid, &r1, NULL, &e) == BBF_OK);
     drain(s, &s1, &seq);
     CHECK(bb_entity_update(s, &s1, "plan", cid, 1, r1.sha256, "{\"title\":\"p2\",\"status\":\"draft\",\"items\":[]}", &r2, op1, &e) == BBF_OK);
@@ -120,6 +121,7 @@ static void test_m7_refusals(stg_env *v) {
     if (!s || bbf_brand_create(s, "A", "fa", b1, &e)) { CHECK(0); return; }
     stg_scope(s, b1, &s1);
     CHECK(bb_sync_link(s, ACC, TEN, DEV, &e) == BBF_OK);
+    CHECK(bb_store_set_authority(s, "admin", 1, ACC, 0, &e) == BBF_OK);   /* R01 B-2: link alone = unknown until /me; the composition root's role */
     CHECK(bb_entity_create(s, &s1, "plan", NULL, "{\"title\":\"p\",\"status\":\"draft\",\"items\":[]}", cid, &r1, NULL, &e) == BBF_OK);
     drain(s, &s1, &seq);
     CHECK(bb_entity_update(s, &s1, "plan", cid, 1, r1.sha256, "{\"title\":\"q\",\"status\":\"draft\",\"items\":[]}", &r2, opA, &e) == BBF_OK);

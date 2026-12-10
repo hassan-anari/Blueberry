@@ -1,0 +1,7 @@
+Blueberry semantic provider plugin bb_sem_shenavasanj.dll (PH06-J01, engineering build; not a release).
+Component code: engines/semantic/providers/tract (MIT OR Apache-2.0 per Cargo.toml; final Blueberry licence pending, G11).
+Statically linked Rust dependencies (exact versions: providers/tract/Cargo.lock), principally:
+  sonos/tract 0.23.11 (tract-onnx, tract-hir, tract-core, tract-linalg, tract-data, tract-nnef) - MIT OR Apache-2.0
+  ndarray, num-traits, half, smallvec, anyhow, prost, ... - MIT OR Apache-2.0 / MIT (see DEPENDENCY_LICENSE_INVENTORY.md)
+Rust standard library (static CRT, MSVC target) - MIT OR Apache-2.0.
+The ShenavaSanj model weights are NOT included and are not redistributed by this artifact.

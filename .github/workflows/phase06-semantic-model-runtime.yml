@@ -1,0 +1,235 @@
+name: phase06-semantic-model-runtime
+# PH06-J-MODEL01 runtime closure (F4, CR-002 plan §4.6): the PRIVATE semantic component's Foundation 1.5.0 services
+# route through the REAL package manager (test trust), REAL trust gate and REAL host (engines/semantic/tests/svcprobe,
+# injected into the unmodified tree with CMAKE_PROJECT_INCLUDE). Owner: J-MODEL. Test-signed packages only; no
+# production trust, no activation, no weights in artifacts.
+#   linux   : fake route (S00-S16) + real ONNX Runtime 1.32.0 linux-x64 route with the pinned INT8 model (O00-O04)
+#   windows : fake route + real ORT 1.32.0 win-x64 with runtime.vcredist-x64 (OD-4); records the package manager's
+#             decision about the VC++ runtime package on a machine whose System32 carries the VC++ runtime (OD-7)
+#   both    : A - PH06-J-MODEL-INT01 explicit resource admission is mandatory in the product library variant
+on:
+  workflow_dispatch:
+  push:
+    branches: [phase06/semantic-model]
+    paths:
+      - "engines/semantic/tests/svcprobe/**"
+      - "engines/semantic/src/**"
+      - "engines/semantic/include/**"
+      - "engines/semantic/providers/ort/**"
+      - "engines/semantic/tools/**"
+      - "engines/semantic/tests/bbsem_tests.c"
+      - "engines/semantic/ci/rules_only_check.py"
+      - "engines/semantic/CMakeLists.txt"
+      - ".github/workflows/phase06-semantic-model-runtime.yml"
+
+concurrency:
+  group: phase06-semantic-model-runtime-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  PYTHONIOENCODING: utf-8
+  PYTHONUTF8: "1"
+  SEM: engines/semantic
+  ORT_VERSION: "1.32.0"
+  ORT_ZIP_SHA256: aaa1d04fcf86bd31e84b90bc0cbde80e632bd0720dcc5d8ba05c4fe45c09d127
+  HF_REPO: Reza2kn/ShenavaSanj-v1.0
+  HF_REV: c1f2c771b50e3febf38c095d2c2093063128e195
+  PIN_INT8: ae0fce4fb1f818bac30efeaa7af2a2c3ecc1bd47947c69a8a7e71380a3694168
+
+jobs:
+  linux:
+    name: Linux - Foundation services route (fake + real ORT)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065   # v5.6.0
+        with:
+          python-version: "3.12"
+      - name: Toolchain
+        run: |
+          sudo apt-get install -y -q ninja-build > /dev/null
+          mkdir -p ev; { gcc --version | head -1; cmake --version | head -1; echo "source_sha=$(git rev-parse HEAD) run=${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"; lscpu | grep 'Model name'; } | tee ev/toolchain.txt
+      - name: Foundation (unmodified tree, test trust) + svcprobe (injected)
+        run: |
+          set -eo pipefail
+          cmake -S . -B fb -G Ninja -DCMAKE_BUILD_TYPE=Release -DBB_FETCH_DEPS=ON -DBB_BUILD_TESTS=ON -DBB_WERROR=OFF \
+            -DCMAKE_PROJECT_INCLUDE="$PWD/$SEM/tests/svcprobe/svc_inject.cmake" > ev/configure.txt 2>&1 || { tail -40 ev/configure.txt; exit 1; }
+          cmake --build fb --target sem_svc_probe -j4 2>&1 | tail -3
+      - name: S - services route with test pins (fake plugin as runtime package)
+        run: |
+          set -o pipefail
+          fb/sem_svc_probe fake 2>&1 | tee ev/svc_fake_linux.txt
+      - name: A - explicit resource admission mandatory in the product variant (PH06-J-MODEL-INT01, no zero/default bypass)
+        run: |
+          set -eo pipefail
+          cmake -S $SEM -B adm -G Ninja -DCMAKE_BUILD_TYPE=Release > /dev/null
+          cmake --build adm --target bbsem_admission_probe bbsem_admission_probe_eng 2>&1 | tail -1
+          adm/bbsem_admission_probe 2>&1 | tee ev/admission_product_linux.txt
+          adm/bbsem_admission_probe_eng 2>&1 | tee ev/admission_eng_linux.txt
+      - name: ONNX Runtime 1.32.0 linux-x64 + component plugin
+        run: |
+          set -eo pipefail
+          curl -fsSL -o ort.tgz https://github.com/microsoft/onnxruntime/releases/download/v$ORT_VERSION/onnxruntime-linux-x64-$ORT_VERSION.tgz
+          sha256sum ort.tgz | tee ev/ort_linux.txt
+          tar xzf ort.tgz
+          cmake -S $SEM -B semb -G Ninja -DCMAKE_BUILD_TYPE=Release -DBBSEM_ORT_INCLUDE="$PWD/onnxruntime-linux-x64-$ORT_VERSION/include" > /dev/null
+          cmake --build semb --target bbss_ort 2>&1 | tail -1
+          mkdir -p bundle; cp semb/bbss_ort.so bundle/; cp onnxruntime-linux-x64-$ORT_VERSION/lib/libonnxruntime.so.$ORT_VERSION bundle/
+          readelf -d bundle/* | grep NEEDED | sed 's/.*\[\(.*\)\]/\1/' | sort -u | python3 -c "import sys,json;print(json.dumps([l.strip() for l in sys.stdin if l.strip()]))" | tee ev/sysimports_linux.json
+          (cd bundle && sha256sum *) | tee -a ev/ort_linux.txt
+      - name: Pinned INT8 model (pinned conversion; data folder only, never an artifact)
+        run: |
+          set -eo pipefail
+          mkdir -p hf m/int8
+          for f in model.safetensors head.pt tokenizer.json vocab.txt config.json tokenizer_config.json special_tokens_map.json; do
+            curl -fsSL --retry 3 -o hf/$f "https://huggingface.co/$HF_REPO/resolve/$HF_REV/$f"; done
+          grep '^sha256' $SEM/model/PIN.txt | awk '{print $3"  hf/"$2}' | sha256sum -c - > /dev/null
+          pip install -q --index-url https://download.pytorch.org/whl/cpu torch==2.15.0
+          pip install -q transformers==5.26.0 tokenizers==0.23.3 onnx==1.23.2 onnxruntime==1.32.0 numpy safetensors
+          python $SEM/model/reference.py hf $SEM/eval/semantic_eval_fa.jsonl onnx --export --quant 2>&1 | tail -2
+          echo "$PIN_INT8  onnx/shenavasanj_int8.onnx" | sha256sum -c -
+          cp onnx/shenavasanj_int8.onnx hf/vocab.txt m/int8/
+          python $SEM/packaging/make_packages.py descriptor --onnx m/int8/shenavasanj_int8.onnx --vocab m/int8/vocab.txt --variant int8 --out m/int8/bbsem-model.json
+      - name: O - real ONNX Runtime through runtime_acquire + exact model pin
+        run: |
+          set -o pipefail
+          fb/sem_svc_probe ort "$PWD/m/int8" "$PWD/bundle" ev/sysimports_linux.json int8 libonnxruntime.so.$ORT_VERSION 2>&1 | tee ev/svc_ort_linux.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with:
+          name: semantic-model-runtime-linux
+          path: ev
+          retention-days: 30
+
+  windows:
+    name: Windows x64 - Foundation services route (fake + real ORT, VC++ runtime package)
+    runs-on: windows-2025
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065   # v5.6.0
+        with:
+          python-version: "3.12"
+      - uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c   # v2.34.0
+        with:
+          msystem: UCRT64
+          release: true
+          update: false
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: msys2-pkg-cache
+          key: msys2-ucrt64-${{ hashFiles('tools/ci/msys2-ucrt64.lock') }}
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: deps-cache
+          key: bb-deps-${{ hashFiles('cmake/BBDepsLock.cmake') }}
+      - name: Locked MSYS2 UCRT64 toolchain + machine
+        shell: msys2 {0}
+        run: |
+          set -eo pipefail
+          mkdir -p ev out
+          bash tools/ci/msys2_install_locked.sh tools/ci/msys2-ucrt64.lock msys2-pkg-cache 2>&1 | tail -2
+          { gcc --version | head -1; echo "source_sha=${{ github.sha }} run=${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"; } | tee ev/toolchain.txt
+      - name: ONNX Runtime 1.32.0 (pinned zip) + component plugin
+        run: |
+          Get-CimInstance Win32_Processor | Select-Object Name | Out-File -Append ev/toolchain.txt
+          Invoke-WebRequest "https://github.com/microsoft/onnxruntime/releases/download/v$env:ORT_VERSION/onnxruntime-win-x64-$env:ORT_VERSION.zip" -OutFile ort.zip
+          $h = (Get-FileHash ort.zip -Algorithm SHA256).Hash.ToLower(); if ($h -ne $env:ORT_ZIP_SHA256) { throw "onnxruntime zip hash $h" }
+          Expand-Archive ort.zip -DestinationPath . ; Rename-Item "onnxruntime-win-x64-$env:ORT_VERSION" ort
+      - name: Build Foundation (test trust) + svcprobe, and the component plugin (MinGW-w64 UCRT, static)
+        shell: msys2 {0}
+        run: |
+          set -eo pipefail
+          cmake -S . -B fb -G Ninja -DCMAKE_BUILD_TYPE=Release -DBB_FETCH_DEPS=ON -DBB_BUILD_TESTS=ON -DBB_WERROR=OFF \
+            -DBB_DEPS_DIR="$PWD/deps-cache" -DCMAKE_EXE_LINKER_FLAGS="-static" -DCMAKE_SHARED_LINKER_FLAGS="-static-libgcc -static" \
+            -DCMAKE_PROJECT_INCLUDE="$PWD/$SEM/tests/svcprobe/svc_inject.cmake" > ev/configure.txt 2>&1 || { tail -40 ev/configure.txt; exit 1; }
+          cmake --build fb --target sem_svc_probe -j4 2>&1 | tail -3
+          cmake -S $SEM -B semb -G Ninja -DCMAKE_BUILD_TYPE=Release -DBBSEM_ORT_INCLUDE="$PWD/ort/include" \
+            -DCMAKE_EXE_LINKER_FLAGS="-static" -DCMAKE_SHARED_LINKER_FLAGS="-static-libgcc -static" > /dev/null
+          cmake --build semb --target bbss_ort ort_mem_probe 2>&1 | tail -1
+      - name: R - Rules-only variant as bb.subtitle compiles it (#51 x #82 consolidation) - link, loader symbols, tests, N2
+        shell: msys2 {0}
+        run: |
+          set -eo pipefail
+          mkdir -p ev/rules_only
+          cmake --build semb --target bbsem_rules_only bbsem_tests_rules_only bbsem_cli_rules_only bbsem_cli 2>&1 | tail -1
+          nm -u semb/libbbsem_rules_only.a > ev/rules_only/nm_u.txt
+          semb/bbsem_tests_rules_only.exe $SEM/tests/fixtures semb/none.dll "$RUNNER_TEMP/semro" contracts/v1/fixtures/native 2>&1 | tee ev/rules_only/tests.txt
+          semb/bbsem_ro.exe eval $SEM/eval/semantic_eval_fa.jsonl ev/rules_only/rules_eval.jsonl --provider rules
+          semb/bbsem.exe eval $SEM/eval/semantic_eval_fa.jsonl ev/rules_only/rules_eval_full.jsonl --provider rules
+          semb/bbsem_ro.exe json-probe 'C:\Users\a"b\bbss_ort.dll' ev/rules_only/json_probe.json
+          set +e; semb/bbsem_ro.exe eval $SEM/eval/semantic_eval_fa.jsonl ev/rules_only/model.jsonl --provider model --model C:/none --plugin C:/none/bbss_ort.dll > ev/rules_only/model_refusal.txt 2>&1; echo "exit $?" >> ev/rules_only/model_refusal.txt
+      - name: R - Rules-only verdicts (no loader/psapi symbols, Rules parity, identical to the full build, N2 JSON, model refused)
+        run: |
+          python $env:SEM/ci/rules_only_check.py ev/rules_only/nm_u.txt ev/rules_only/symbols.json; if ($LASTEXITCODE) { throw "loader symbols in the Rules-only objects" }
+          python $env:SEM/ci/rules_parity.py $env:SEM/eval/pr8_win_rules.jsonl ev/rules_only/rules_eval.jsonl | Tee-Object ev/rules_only/parity.txt; if ($LASTEXITCODE) { throw "rules parity" }
+          python -c "import json,sys;a=[json.loads(l) for l in open('ev/rules_only/rules_eval.jsonl',encoding='utf-8')];b=[json.loads(l) for l in open('ev/rules_only/rules_eval_full.jsonl',encoding='utf-8')];d=sorted({k for x,y in zip(a,b) for k in set(x)|set(y) if x.get(k)!=y.get(k)}-{'ms'});print('rules-only vs full build, fields differing (timing excluded):',d,len(a),len(b));sys.exit(1 if d or len(a)!=len(b) else 0)" | Tee-Object -Append ev/rules_only/parity.txt; if ($LASTEXITCODE) { throw "rules-only differs from full build" }
+          python -c "import json;print('N2 json-probe parsed:',json.load(open('ev/rules_only/json_probe.json',encoding='utf-8')))" | Tee-Object -Append ev/rules_only/parity.txt; if ($LASTEXITCODE) { throw "N2" }
+          Get-Content ev/rules_only/model_refusal.txt
+          if (-not (Select-String -Quiet "E_UNAVAILABLE" ev/rules_only/model_refusal.txt)) { throw "model route not refused as UNAVAILABLE" }
+          if ((Select-String -Quiet "^FAIL " ev/rules_only/tests.txt) -or -not (Select-String -Quiet "bbsem_tests: \d+ PASS, 0 FAIL" ev/rules_only/tests.txt)) { throw "rules-only tests" }
+      - name: A - explicit resource admission mandatory in the product variant (PH06-J-MODEL-INT01, no zero/default bypass)
+        shell: msys2 {0}
+        run: |
+          set -eo pipefail
+          cmake --build semb --target bbsem_admission_probe bbsem_admission_probe_eng 2>&1 | tail -1
+          semb/bbsem_admission_probe.exe 2>&1 | tee ev/admission_product_windows.txt
+          semb/bbsem_admission_probe_eng.exe 2>&1 | tee ev/admission_eng_windows.txt
+      - name: S - services route with test pins (fake plugin as runtime package)
+        run: |
+          fb/sem_svc_probe.exe fake 2>&1 | Tee-Object ev/svc_fake_windows.txt
+          "fake exit $LASTEXITCODE" | Tee-Object -Append ev/status.txt
+          exit 0
+      - name: Runtime package payloads (bbss_ort + official onnxruntime.dll; VC++ runtime from the VS redist folder) + import closure
+        run: |
+          $ErrorActionPreference = "Stop"
+          New-Item -ItemType Directory -Force bundle | Out-Null
+          Copy-Item semb/bbss_ort.dll, ort/lib/onnxruntime.dll bundle/
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          $crt = Get-ChildItem "$vs\VC\Redist\MSVC" -Directory | Where-Object { Test-Path "$($_.FullName)\x64\Microsoft.VC143.CRT\msvcp140.dll" } | Sort-Object { [version]($_.Name -replace '[^0-9.]', '') } | Select-Object -Last 1
+          foreach ($f in "vcruntime140.dll", "vcruntime140_1.dll", "msvcp140.dll", "msvcp140_1.dll") { Copy-Item "$($crt.FullName)\x64\Microsoft.VC143.CRT\$f" bundle/ }
+          Get-ChildItem bundle | ForEach-Object { "{0}  {1}  {2}" -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower(), $_.Length, $_.Name } | Tee-Object ev/bundle.txt
+          foreach ($f in "vcruntime140.dll", "vcruntime140_1.dll", "msvcp140.dll", "msvcp140_1.dll") { "System32\$f present: $(Test-Path "$env:SystemRoot\System32\$f")" | Tee-Object -Append ev/system32_vcrt.txt }
+          python -m pip install -q pefile==2024.8.26
+          python -c "import pefile,json,os,sys;own={n.lower() for n in os.listdir('bundle')};imp=set();[imp.update(e.dll.decode().lower() for e in getattr(pefile.PE(os.path.join('bundle',n)),'DIRECTORY_ENTRY_IMPORT',[])) for n in os.listdir('bundle')];sysi=sorted(i for i in imp if i not in own);json.dump(sysi,open('ev/sysimports_windows.json','w'));print(sysi)"
+      - uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        id: mc
+        with:
+          path: model-cache
+          key: sem-model-f2-none
+          restore-keys: sem-model-f2-
+          enableCrossOsArchive: true
+      - name: O - real ONNX Runtime through runtime_acquire (runtime.semantic-ort =-bound to runtime.vcredist-x64, OD-4)
+        run: |
+          if (-not (Test-Path model-cache/shenavasanj_int8.onnx)) { "NOT RUN: no model cache from a phase06-semantic-model convert job" | Tee-Object -Append ev/status.txt; exit 0 }
+          if ((Get-FileHash model-cache/shenavasanj_int8.onnx -Algorithm SHA256).Hash.ToLower() -ne $env:PIN_INT8) { throw "int8 pin" }
+          New-Item -ItemType Directory -Force C:\m\int8 | Out-Null
+          Copy-Item model-cache/shenavasanj_int8.onnx, model-cache/vocab.txt C:\m\int8\
+          python $env:SEM/packaging/make_packages.py descriptor --onnx C:\m\int8\shenavasanj_int8.onnx --vocab C:\m\int8\vocab.txt --variant int8 --out C:\m\int8\bbsem-model.json
+          fb/sem_svc_probe.exe ort C:/m/int8 "$((Resolve-Path bundle).Path)" ev/sysimports_windows.json int8 onnxruntime.dll 2>&1 | Tee-Object ev/svc_ort_windows.txt
+          "ort exit $LASTEXITCODE" | Tee-Object -Append ev/status.txt
+          exit 0
+      - name: M - retention diagnosis (bounded; one run each) - runtime library unloaded per cycle vs process-pinned runtime
+        run: |
+          if (-not (Test-Path C:\m\int8\shenavasanj_int8.onnx)) { "NOT RUN: no model" | Tee-Object -Append ev/status.txt; exit 0 }
+          New-Item -ItemType Directory -Force ev/mem | Out-Null
+          $ort = (Resolve-Path bundle/onnxruntime.dll).Path
+          semb/ort_mem_probe.exe $ort C:\m\int8\shenavasanj_int8.onnx cycles 4 ev/mem/int8_cycles_unload_30.json 30 2>&1 | Tee-Object ev/mem/cycles_unload.txt
+          "probe cycles exit $LASTEXITCODE" | Tee-Object -Append ev/status.txt
+          semb/ort_mem_probe.exe $ort C:\m\int8\shenavasanj_int8.onnx cycles-pinned 4 ev/mem/int8_cycles_pinned_30.json 30 2>&1 | Tee-Object ev/mem/cycles_pinned.txt
+          "probe cycles-pinned exit $LASTEXITCODE" | Tee-Object -Append ev/status.txt
+          exit 0
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with:
+          name: semantic-model-runtime-windows
+          path: ev
+          retention-days: 30

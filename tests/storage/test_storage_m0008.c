@@ -29,6 +29,9 @@ static const char *const RELEASED_STEP_SUMS[] = {
     "1bfab8133498f9ea199a1b9791439eef9c4f1f55ca6a5d290fcb4b6f030ab767",
 };
 /* step 8 identity (this change); any edit of M0008_UP must change this pin consciously */
+/* PH03-W02-I01: this suite is the schema-8 evidence and stays pinned to step 8 (as m0006/m0007 are pinned to theirs);
+ * step 9 (m0009 revision provenance) and the upgrade 8 -> 9 are covered by test_storage_revision */
+#define M8 8
 #define M0008_SUM "c23fa21bc26322697e853f7685995bc32ae6b07ee5055729365f79e5c0952bca"
 
 static const char *IDENT8_SQL =
@@ -63,6 +66,7 @@ static bbf_store *unknown_op(stg_env *v, const char *name, char ws[37], bbf_scop
     if (!s || bbf_brand_create(s, "A", "fa", b1, &e)) { bbf_store_close(s); return NULL; }
     stg_scope(s, b1, s1);
     CHECK(bb_sync_link(s, ACC, TEN, DEV, &e) == BBF_OK);
+    CHECK(bb_store_set_authority(s, "admin", 1, ACC, 0, &e) == BBF_OK);   /* R01 B-2: link alone = unknown until /me; the composition root's role */
     CHECK(bb_entity_create(s, s1, "plan", NULL, "{\"title\":\"p\",\"status\":\"draft\",\"items\":[]}", cid, &r1, NULL, &e) == BBF_OK);
     drain(s, s1, &seq);
     CHECK(bb_entity_update(s, s1, "plan", cid, 1, r1.sha256, "{\"title\":\"q\",\"status\":\"draft\",\"items\":[]}", r2, op, &e) == BBF_OK);
@@ -274,6 +278,7 @@ static void test_obsolete_unchanged(stg_env *v) {
     if (!s || bbf_brand_create(s, "A", "fa", b1, &e)) { CHECK(0); bbf_store_close(s); return; }
     stg_scope(s, b1, &s1);
     CHECK(bb_sync_link(s, ACC, TEN, DEV, &e) == BBF_OK);
+    CHECK(bb_store_set_authority(s, "admin", 1, ACC, 0, &e) == BBF_OK);   /* R01 B-2: link alone = unknown until /me; the composition root's role */
     CHECK(bb_entity_create(s, &s1, "plan", NULL, "{\"title\":\"p\",\"status\":\"draft\",\"items\":[]}", cid, &r1, NULL, &e) == BBF_OK);
     drain(s, &s1, &seq);
     CHECK(bb_entity_update(s, &s1, "plan", cid, 1, r1.sha256, "{\"title\":\"p2\",\"status\":\"draft\",\"items\":[]}", &r2, op1, &e) == BBF_OK);
@@ -346,13 +351,15 @@ static int populate_at(stg_env *v, int at, const char *name, char ws[37], char o
     int64_t rev = 0;
     bb_stg_test_set_target_schema(at);
     s = unknown_op(v, name, ws, &s1, cid, op, &r2);
-    if (!s) { bb_stg_test_set_target_schema(0); return 0; }
+    if (!s) { bb_stg_test_set_target_schema(M8); return 0; }
     CHECK(bbf_store_schema_version(s) == at);
     CHECK(bbf_content_create(s, &s1, "approved item", ccid, &rev, &e) == BBF_OK);
+    bb_stg_test_linked_approval_primitives(s, 1);   /* R01 B-3: an approval a pre-R01 build wrote on this linked store */
     CHECK(bbf_approval_grant(s, &s1, ccid, rev, "owner", appr, &e) == BBF_OK);
+    bb_stg_test_linked_approval_primitives(s, 0);
     CHECK(bbf_outbox_enqueue(s, &s1, "legacy_thing", ccid, 1, "legacy.op", "{\"x\":1}", lop, &e) == BBF_OK);
     bbf_store_close(s);
-    bb_stg_test_set_target_schema(0);
+    bb_stg_test_set_target_schema(M8);
     return 1;
 }
 
@@ -364,7 +371,7 @@ static void test_upgrade_from(stg_env *v, int from) {
     if (!populate_at(v, from, nm, ws, op)) { CHECK(0); return; }
     bb_stg_test_set_target_schema(from);
     s = bbf_store_open(&v->cfg, ws, &e);
-    bb_stg_test_set_target_schema(0);
+    bb_stg_test_set_target_schema(M8);
     if (!s) { CHECK(0); return; }
     CHECK(bbf_store_schema_version(s) == from);
     id0 = from >= 6 ? q1(s, IDENT8_SQL, "x") : NULL;
@@ -417,19 +424,19 @@ static void test_step_rollback(stg_env *v) {
     if (!populate_at(v, 7, "rollback 8", ws, op)) { CHECK(0); return; }
     bb_stg_test_set_target_schema(7);
     s = bbf_store_open(&v->cfg, ws, &e);
-    if (!s) { bb_stg_test_set_target_schema(0); CHECK(0); return; }
+    if (!s) { bb_stg_test_set_target_schema(M8); CHECK(0); return; }
     /* test-only obstruction inside the isolated test database: an object with the step's trigger name makes the step's
      * CREATE TRIGGER fail after the transaction began */
     CHECK(stg_sql_exec(s, "CREATE TRIGGER pending_operation_unknown_exit AFTER UPDATE OF attempts ON pending_operation BEGIN SELECT 1; END") == SQLITE_OK);
     id0 = q1(s, IDENT8_SQL, "x");
     bbf_store_close(s);
-    bb_stg_test_set_target_schema(0);
+    bb_stg_test_set_target_schema(M8);
     s = bbf_store_open(&v->cfg, ws, &e);
     CHECK(s == NULL);   /* the step failed: the open fails closed */
     bbf_store_close(s);
     bb_stg_test_set_target_schema(7);
     s = bbf_store_open(&v->cfg, ws, &e);
-    bb_stg_test_set_target_schema(0);
+    bb_stg_test_set_target_schema(M8);
     CHECK(s && bbf_store_schema_version(s) == 7);
     if (s) {
         CHECK(stg_sql_int(s, "SELECT count(*) FROM schema_migration WHERE version=8") == 0);
@@ -456,13 +463,13 @@ static void test_interrupted8(stg_env *v, const char *point) {
     s = bbf_store_open(&v->cfg, ws, &e);
     id0 = s ? q1(s, IDENT8_SQL, "x") : NULL;
     bbf_store_close(s);
-    bb_stg_test_set_target_schema(0);
+    bb_stg_test_set_target_schema(M8);
     bb_stg_join(p, sizeof p, v->root, "wsid.txt");
     stg_write_text(p, ws);
     CHECK_EQ_INT(stg_child(g_self, "open", v->root, point), 77);
     bb_stg_test_set_target_schema(7);
     s = bbf_store_open(&v->cfg, ws, &e);
-    bb_stg_test_set_target_schema(0);
+    bb_stg_test_set_target_schema(M8);
     CHECK(s && bbf_store_schema_version(s) == 7);   /* nothing of step 8 committed */
     if (s) {
         char *now = q1(s, IDENT8_SQL, "x");
@@ -493,7 +500,7 @@ static void test_downgrade_restore(stg_env *v) {
     s = bbf_store_open(&v->cfg, ws, &e);
     id0 = s ? q1(s, IDENT8_SQL, "x") : NULL;
     bbf_store_close(s);
-    bb_stg_test_set_target_schema(0);
+    bb_stg_test_set_target_schema(M8);
     s = bbf_store_open(&v->cfg, ws, &e);
     CHECK(s && bbf_store_schema_version(s) == 8);
     bbf_store_close(s);
@@ -502,7 +509,7 @@ static void test_downgrade_restore(stg_env *v) {
     CHECK(bbf_store_restore(&v->cfg, ws, bk, &e) == BBF_OK);
     bb_stg_test_set_target_schema(7);
     s = bbf_store_open(&v->cfg, ws, &e);
-    bb_stg_test_set_target_schema(0);
+    bb_stg_test_set_target_schema(M8);
     CHECK(s && bbf_store_schema_version(s) == 7);
     if (s) {
         char *now = q1(s, IDENT8_SQL, "x");
@@ -517,7 +524,7 @@ static void test_downgrade_restore(stg_env *v) {
 int main(int argc, char **argv) {
     stg_env v;
     g_self = stg_arg(argc, argv, 0) ? stg_arg(argc, argv, 0) : argv[0];
-    bb_stg_test_set_target_schema(0);
+    bb_stg_test_set_target_schema(M8);
     if (argc == 3) return child(argc, argv);
     stg_env_init(&v, "m0008");
     test_f1_refusal(&v);

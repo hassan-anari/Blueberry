@@ -5,6 +5,7 @@
  * src/core/bbf_project.c bbf_ws_open/recover @ e078bf7; atomic directory creation and open registry are new. */
 #include "bb_stg_internal.h"
 #include "bb_stg_sync_internal.h"
+#include "bb_stg_policy.h"
 #include <stdlib.h>
 #include <string.h>
 
@@ -362,6 +363,9 @@ int bbf_ws_setting_set(bbf_store *s, const char *key, const char *value, bbf_err
     int rc;
     if (!s) return bbf_err(err, BBF_E_ARG, "storage", "NULL handle");
     if (!key || !key[0] || strlen(key) > 128 || !value) return bbf_err(err, BBF_E_ARG, "storage", "invalid setting");
+    /* PH03-W02-I02-R01 B-2: the authority namespace is managed only by storage's trusted authority entry points
+     * (bb_store_set_authority, bb_stg_authority_on_link, bb_store_authority_reclaim_local), never by a caller's setting */
+    if (bb_stg_setting_reserved(key)) return bbf_err(err, BBF_E_FORBIDDEN, "storage", "reserved_setting: %s is managed by storage", key);
     rc = bb_stg_wbegin(s, err);
     if (rc) return rc;
     rc = bb_stg_step_done(bb_stg_prep(s->db, "INSERT INTO workspace_setting VALUES(?,?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v,"

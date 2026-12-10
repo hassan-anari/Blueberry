@@ -19,6 +19,15 @@
 #define BBSEM_PIN_VOCAB_BYTES 1215509
 #define BBSEM_PIN_INT8_SHA256 "ae0fce4fb1f818bac30efeaa7af2a2c3ecc1bd47947c69a8a7e71380a3694168"
 #define BBSEM_PIN_FP32_SHA256 "189cd1a588b9c7c18bb564a51638d0a5c65646d6d3aa4342a75e3eee89e3f6c2"
+#if defined(BBSEM_ENGINEERING_RUNTIME) && !defined(BBSEM_TEST_PINS)
+/* PH06-J-MODEL01 F2 (ENGINEERING ONLY, compiled out of product builds): the two pre-declared alternative quantisations
+ * of the frozen FP32 ONNX, produced by model/f2_candidates.py (ORT 1.32.0 quantisation tooling, onnx 1.23.2, onnx-ir
+ * 1.2.0) on the canonical converter host (ubuntu-24.04 x86_64 CI, like the frozen FP32/INT8 pins). C1's MatMulNBits
+ * quantiser output is host-architecture dependent (linux-aarch64 gives 2f995f7f...5599), so the x86_64 CI bytes are
+ * the identity. Candidate identities for measurement; neither is an accepted or activated model. */
+#define BBSEM_PIN_INT8W_SHA256 "a5dfc3e7695f2d881a6b9f4cd120717be32ea093c6ed70c9df0de4a9f2009e50"   /* C1 weight-only INT8 MatMulNBits */
+#define BBSEM_PIN_INT8PC_SHA256 "fad041ca27f0d82bf29afafa0bc939cfac8feada8cb6a8ca85547c8538be7aa1"  /* C2 dynamic INT8 per-channel */
+#endif
 #endif
 /* PH06-J02 R3: selected engineering runtime candidate. The runtime library of a bundle whose manifest names this
  * runtime_id must be the official ONNX Runtime 1.32.0 win-x64 onnxruntime.dll (from the release zip pinned in CI,

@@ -5,6 +5,7 @@
 #include "bbf/bbf_storage.h"
 #include "bbf/bbf_storage_ext.h"
 #include "bbf/bbf_pkgreg.h"
+#include "bbf/bbf_storage_sync.h"
 #include "bbf_check.h"
 #include <string.h>
 
@@ -74,6 +75,53 @@ int main(void) {
             CHECK(NI(bbf_pin_add_verified(NULL, &sc, "brand", "x", "p", "1.0.0", id, &e)) && id[0] == 0);
         }
         bbf_pkgreg_close(NULL);
+    }
+    {   /* 1.4.0 OD-1/OD-4 bbf_storage_sync.h: every function NOT_IMPLEMENTED, owned NULL, outs cleared */
+        bbf_rev_ref rr;
+        bbf_pull_stats ps;
+        char op2[37], ws2[37], br2[37];
+        int fb = 9, n = 9;
+        BBF_STRUCT_INIT_HEADER(rr, bbf_rev_ref, 1);
+        BBF_STRUCT_INIT_HEADER(ps, bbf_pull_stats, 1);
+        rr.rev = 5; rr.sha256[0] = 'a'; ps.applied = 3;
+        id[0] = op2[0] = 'x';
+        CHECK(NI(bbf_entity_create(NULL, &sc, "brand", NULL, "{}", id, &rr, op2, &e)) && id[0] == 0 && op2[0] == 0 && rr.rev == 0 && rr.sha256[0] == 0);
+        rr.rev = 5; op2[0] = 'x';
+        CHECK(NI(bbf_entity_update(NULL, &sc, "brand", "x", 1, NULL, "{}", &rr, op2, &e)) && op2[0] == 0 && rr.rev == 0);
+        op2[0] = 'x'; CHECK(NI(bbf_entity_delete(NULL, &sc, "brand", "x", 1, NULL, op2, &e)) && op2[0] == 0);
+        CHECK(bbf_entity_get_json(NULL, &sc, "brand", "x", &e) == NULL && NI(e.code));
+        CHECK(bbf_entity_list_json(NULL, &sc, "brand", 0, &e) == NULL && NI(e.code));
+        CHECK(bbf_entity_history_json(NULL, &sc, "brand", "x", &e) == NULL && NI(e.code));
+        CHECK(NI(bbf_autosave_save(NULL, &sc, "brand", "x", 1, NULL, "{}", &e)) && NI(bbf_autosave_discard(NULL, &sc, "brand", "x", &e)));
+        op2[0] = 'x'; CHECK(NI(bbf_autosave_commit(NULL, &sc, "brand", "x", &rr, op2, &e)) && op2[0] == 0);
+        CHECK(bbf_autosave_list_json(NULL, &sc, &e) == NULL && NI(e.code));
+        op2[0] = 'x'; CHECK(NI(bbf_workspace_rename(NULL, &sc, 1, "n", &rr, op2, &e)) && op2[0] == 0);
+        CHECK(NI(bbf_workspace_set_archived(NULL, 1, &e)));
+        op2[0] = 'x'; CHECK(NI(bbf_brand_set_archived(NULL, &sc, 1, &rr, op2, &e)) && op2[0] == 0);
+        CHECK(bbf_brand_list_json(NULL, &e) == NULL && NI(e.code));
+        CHECK(NI(bbf_selection_set(&c, "a", "b", &e)));
+        ws2[0] = br2[0] = 'x';
+        CHECK(NI(bbf_selection_restore(&c, ws2, br2, &fb, &e)) && ws2[0] == 0 && br2[0] == 0 && fb == 0);
+        CHECK(bbf_sync_state_json(NULL, &e) == NULL && NI(e.code));
+        CHECK(NI(bbf_sync_link(NULL, "a", "t", "d", &e)) && NI(bbf_sync_pause(NULL, "r", &e)) && NI(bbf_sync_resume(NULL, "a", &e)));
+        CHECK(NI(bbf_sync_account_check(NULL, "a", &e)) && NI(bbf_sync_logout(NULL, &e)));
+        CHECK(bbf_sync_push_begin(NULL, &sc, 0, 1, &e) == NULL && NI(e.code));
+        st[0] = 'x'; CHECK(NI(bbf_sync_push_result(NULL, &sc, "x", "{}", 0, 0, st, &e)) && st[0] == 0);
+        CHECK(NI(bbf_outbox_ack_exact(NULL, &sc, "x", 1, NULL, 0, &e)));
+        CHECK(bbf_sync_reconcile_request(NULL, &sc, &e) == NULL && NI(e.code));
+        st[0] = 'x'; CHECK(NI(bbf_sync_reconcile_result(NULL, &sc, "x", "{}", st, &e)) && st[0] == 0);
+        CHECK(bbf_conflict_list_json(NULL, &sc, 0, &e) == NULL && NI(e.code));
+        op2[0] = 'x'; CHECK(NI(bbf_conflict_resolve(NULL, &sc, "x", "take_remote", NULL, &rr, op2, &e)) && op2[0] == 0);
+        CHECK(NI(bbf_sync_cache_entity(NULL, "{}", &e)) && NI(bbf_outbox_unblock(NULL, &sc, "x", &e)));
+        CHECK(NI(bbf_sync_apply_changes(NULL, "{}", &ps, &e)) && ps.applied == 0);
+        ps.cached = 2; CHECK(NI(bbf_sync_apply_snapshot_page(NULL, "{}", &ps, &e)) && ps.cached == 0);
+        CHECK(NI(bbf_sync_snapshot_begin(NULL, &e)) && NI(bbf_sync_snapshot_finish(NULL, 1, NULL, &e)));
+        CHECK(NI(bbf_sync_quarantine_retry(NULL, &n, &e)) && n == 0);
+        CHECK(bbf_sync_quarantine_list_json(NULL, &e) == NULL && NI(e.code));
+        n = 9; CHECK(NI(bbf_purge_tombstoned_payloads(NULL, 0, &n, &e)) && n == 0);
+        id[0] = 'x'; CHECK(NI(bbf_approval_grant_ref(NULL, &sc, "x", &rr, "me", id, &e)) && id[0] == 0);
+        rr.rev = 4; CHECK(NI(bbf_approval_check_ref(NULL, &sc, "x", &rr, &e)) && rr.rev == 0);
+        CHECK(sizeof(bbf_rev_ref) == BBF_REV_REF_V1_SIZE && sizeof(((bbf_rev_ref *)0)->sha256) == 65);
     }
     return CHECK_DONE("test_storage_seed");
 }

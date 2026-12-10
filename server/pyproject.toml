@@ -1,0 +1,23 @@
+[project]
+name = "blueberry-server"
+version = "0.3.0"
+description = "Blueberry backend (Phase 03): modular monolith implementing contracts/v1 /api/v1 Phase 03 subset"
+requires-python = ">=3.12,<3.13"
+license = { text = "LicenseRef-Blueberry-Pending (owner decision O-01)" }
+# Runtime and test dependencies are pinned with hashes in requirements.lock (generated from requirements.in).
+dependencies = []
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra --strict-markers"
+markers = [
+  "s3: needs the S3-compatible object store (BLUEBERRY_S3_ENDPOINT)",
+  "worker: starts real worker processes",
+]
+
+[build-system]
+requires = ["setuptools>=75"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["blueberry_server*"]

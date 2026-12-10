@@ -188,3 +188,12 @@ hard-drive	HardDrive	fixed
 panel-right-close	SidebarRight	mirror
 loader	Loading03	fixed
 cloud-download	CloudDownload	fixed
+# Phase 03 semantic icon audit (UI-POLISH-08, PH02-DEC-027): same package and version; audit record in
+# docs/development/phase03/agents/B-UI/ICON_AUDIT.md
+discovery	DiscoverCircle	fixed
+board	Kanban	fixed
+templates	LayoutTemplate	fixed
+updates	DownloadCircle01	fixed
+account-settings	UserAccount	fixed
+user-switch	UserSwitch	fixed
+cloud-sync	CloudSync	fixed

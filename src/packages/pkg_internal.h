@@ -145,7 +145,20 @@ typedef struct pkg_refs {
     int (*referenced)(void *user, const char *package_id, const char *version, int *count, bbf_error *err);
 } pkg_refs;
 
+struct bbf_file_lock;
+struct bbf_file;
+/* PH03 A03 R1/R2: activation lease. Created by bbf_pkg_native_entry_ex (under the owner) for one package id: the binary
+ * files of the active version stay open (read handles; Windows: FILE_SHARE_READ only, so they cannot be written, deleted,
+ * renamed or replaced) until the host has mapped them (released at the descriptor check). While the host reports the
+ * module loaded - LOADING counts - the lease reserves the id: remove, rollback, import and install of that id are BUSY.
+ * Swept (released) as soon as the host reports the module not loaded (failure, cancellation, unload). */
+#define PKG_LEASE_MAX 8
+#define PKG_LEASE_FILES 64   /* 1.5.0: every binary of the module package stays held for the whole load generation */
+typedef struct pkg_lease { char id[128], version[PKG_VER_MAX]; struct bbf_file *h[PKG_LEASE_FILES]; int nh; } pkg_lease;
 struct bbf_pkgmgr {
+    struct bbf_file_lock *root_lock;   /* CR-D1: <root>/packages.lock held SHARED for the handle's lifetime */
+    const void *own_tok;   /* N-12 single owner: thread token of the current owner (guarded by the owner lock) */
+    int own_depth;
     uint32_t core_api;
     char platform[32];
     char root[PKG_PATH_MAX], temp[PKG_PATH_MAX], store[PKG_PATH_MAX], staging[PKG_PATH_MAX], cache[PKG_PATH_MAX],
@@ -175,7 +188,13 @@ struct bbf_pkgmgr {
     cJSON *indet;               /* {"id@ver": "reason"}: INDETERMINATE versions (never active/loadable/pinnable/removable) */
     int membership_valid;       /* 1 when this manager last saw (or committed) a VALID membership set */
     char report[2048];
+    pkg_lease leases[PKG_LEASE_MAX];   /* PH03 A03 R1/R2 (owner-guarded) */
 };
+int pkg_lease_busy(bbf_pkgmgr *pm, const char *id, bbf_error *err);   /* BUSY while an activation of id is reserved */
+void pkg_lease_release_files(bbf_pkgmgr *pm, const char *id);
+void pkg_lease_drop_all(bbf_pkgmgr *pm);
+void pkg_lease_sweep(bbf_pkgmgr *pm);
+int pkg_u_native_entry_lease(bbf_pkgmgr *pm, const char *id, char *dll_path, size_t cap, bbf_error *err);
 
 /* registry helpers (pkg_registry.c) */
 int pkg_reg_load(bbf_pkgmgr *pm, bbf_error *err);
@@ -289,4 +308,106 @@ int bbf_pkg__test_revoke(bbf_pkgmgr *pm, const char *key_id);
 void bbf_pkg__test_set_free_bytes(bbf_pkgmgr *pm, int64_t free_bytes);
 const pkg_trust *bbf_pkg__trust(bbf_pkgmgr *pm);
 #endif
+
+/* ------------------------------------------------------------------ N-13 diagnosis / explicit set-aside (pkg_diagnose.c)
+ * Read-only classification of a package root from file contents (never through SQLite, never writing). */
+const char *pkg_diag_class_name(int cls);
+int pkg_diag_classify(const char *packages_root, const char *app_root, cJSON **out_json, int *cls);
+void pkg_diag_annotate(const char *packages_root, bbf_error *err);   /* appends the class to a failed open's message */
+void pkg_log_set_aside(const char *root, const char *dir, int n);
+/* D-internal until the proposed public API is adopted (CR_PROPOSALS.md, PH03-D CR-D1). Owned JSON (bbf_free). */
+char *bbf_pkg__diagnose_json(const char *packages_root, const char *app_root, bbf_error *err);
+#define PKG_ROOT_LOCK_NAME "packages.lock"   /* shared with storage (BB_STG_PKGREG_LOCK) */
+/* CR-D1: the diagnosed state's confirmation token "<class>:<sha256 hex>" (bound to every set-aside candidate file's
+ * presence, size and SHA-256); cap >= 96 */
+int pkg_diag_confirmation(const char *packages_root, int cls, char *out, size_t cap);
+/* PH03 A03 R4/R6: 1 (+err) when the root must not be opened: blocking diagnosis, unfinished set-aside, orphan companions */
+int pkg_diag_open_gate(const char *packages_root, bbf_error *err);
+int bbf_pkg__set_aside_registry(const char *packages_root, const char *confirm_class, char **report_json, bbf_error *err);
+void bbf_pkg__test_fail_set_aside_move(int n);
+
+/* ------------------------------------------------------------------ N-12 single package-manager owner (pkg_owner.c)
+ * Every public bbf_pkg_* entry point that takes a manager runs under that manager's owner: re-entrant on the owning
+ * thread, other threads wait their turn, the MAIN thread never waits (BBF_E_BUSY / "not active"). The host trust gate
+ * therefore serialises with UI/job package operations without any change to the gate, host or UI. */
+void pkg_owner_init(void);
+int pkg_owner_enter(bbf_pkgmgr *pm, bbf_error *err);           /* BBF_OK or BBF_E_BUSY (main thread, contended) */
+int pkg_owner_enter_wait(bbf_pkgmgr *pm, bbf_error *err);      /* waits on every thread (open/close/configuration) */
+void pkg_owner_leave(bbf_pkgmgr *pm);
+int pkg_owner_close(bbf_pkgmgr *pm);                          /* takes ownership, retires the handle, wakes waiters */
+void pkg_live_del(bbf_pkgmgr *pm);
+#ifdef BBF_PKG_TEST_TRUST
+void bbf_pkg__test_hold_owner(bbf_pkgmgr *pm, volatile int *release, volatile int *held);   /* blocks until *release */
+#endif
+int pkg_u_trust_add(bbf_pkgmgr *pm, const char *key_id, const char *pub_hex, const char *allow, bbf_error *err);
+int pkg_u_trust_count(bbf_pkgmgr *pm);
+int pkg_u_catalog_fetch(bbf_pkgmgr *pm, const char *url, bbf_error *err);
+int pkg_u_catalog_load_cached(bbf_pkgmgr *pm, bbf_error *err);
+char *pkg_u_catalog_json(bbf_pkgmgr *pm, bbf_error *err);
+int pkg_u_plan(bbf_pkgmgr *pm, const char *id, const char *constraint, char **plan_json, bbf_error *err);
+int pkg_u_install(bbf_pkgmgr *pm, const char *id, const char *constraint, const bbf_progress *pr, bbf_error *err);
+int pkg_u_import(bbf_pkgmgr *pm, const char *dir, const char *id, const char *version, const bbf_progress *pr, bbf_error *err);
+int pkg_u_remove(bbf_pkgmgr *pm, const char *id, const char *version, int force, char *impact, size_t icap, bbf_error *err);
+int pkg_u_rollback(bbf_pkgmgr *pm, const char *id, bbf_error *err);
+int pkg_u_verify(bbf_pkgmgr *pm, const char *id, bbf_error *err);
+int pkg_u_active(bbf_pkgmgr *pm, const char *id, char *version, size_t vcap, char *dir, size_t dcap);
+char *pkg_u_list_json(bbf_pkgmgr *pm, bbf_error *err);
+int pkg_u_provider(bbf_pkgmgr *pm, const char *cap_id, char *package_id, size_t cap);
+int pkg_u_pin(bbf_pkgmgr *pm, const char *project_id, const char *id, const char *version, bbf_error *err);
+void pkg_u_set_loaded_query(bbf_pkgmgr *pm, int (*is_loaded)(void *user, const char *id), void *user);
+int pkg_u_native_entry(bbf_pkgmgr *pm, const char *id, char *dll_path, size_t cap, bbf_error *err);
+int pkg_u_bind_storage(bbf_pkgmgr *pm, const bbf_store_config *cfg, bbf_error *err);
+int pkg_u_reconcile_pins(bbf_pkgmgr *pm, const char *pin_list_json, char **report_json, bbf_error *err);
+
+/* ------------------------------------------------------------------ N-12 native activation (pkg_engine.c) */
+#define PKG_ENGINE_MANIFEST "engine.manifest.json"
+#define PKG_ENGINE_MAX_CAPS 16
+#define PKG_ENGINE_MAX_NAMES 16
+#define PKG_ENGINE_MAX_OPT 32
+typedef struct pkg_engine_cap {
+    char id[64]; uint32_t table_abi, min_size; int nops;
+    char ops[PKG_ENGINE_MAX_NAMES][48];             /* 1.5.0: names kept for host dispatch (binding JSON) */
+    char feats[PKG_ENGINE_MAX_NAMES][48]; int nfeats;
+} pkg_engine_cap;
+typedef struct pkg_engine_opt { char package_id[PKG_ID_MAX]; char purpose[24]; char version[PKG_VER_MAX]; } pkg_engine_opt;
+typedef struct pkg_engine {
+    char module_id[PKG_ID_MAX];
+    uint32_t core_min, core_max;
+    pkg_engine_cap provides[PKG_ENGINE_MAX_CAPS]; int nprov;
+    char requires[PKG_ENGINE_MAX_CAPS][64]; int nreq;
+    pkg_engine_opt opt[PKG_ENGINE_MAX_OPT]; int nopt;      /* 1.5.0: optional_packages (+ optional exact version) */
+    char consumes[PKG_ENGINE_MAX_NAMES][48]; int nconsumes;   /* 1.5.0: asset kinds this module may lease */
+} pkg_engine;
+uint32_t pkg_cap_min_size(const char *cap_id);       /* 0 when not approved */
+int pkg_cap_approved_count(void);
+const char *pkg_cap_approved_id(int i);
+int pkg_cap_has(const char *cap_id, int ops, const char *name);   /* ops 1: operation, 0: feature */
+int pkg_engine_parse(const char *bytes, size_t n, const pkg_manifest *m, pkg_engine *out, bbf_error *err);
+int pkg_engine_load(const pkg_manifest *m, const char *payload_dir, pkg_engine *out, bbf_error *err);
+int pkg_engine_resolve(bbf_pkgmgr *pm, const pkg_manifest *m, const pkg_engine *eng, bbf_error *err);
+/* proposed host-side checks (CR-D2) and binding, D-internal until adopted */
+int bbf_pkg__check_module_desc(bbf_pkgmgr *pm, const char *package_id, const bbf_module_desc *d, bbf_error *err);
+int bbf_pkg__check_cap_table(bbf_pkgmgr *pm, const char *package_id, const char *cap_id, const void *table, bbf_error *err);
+char *bbf_pkg__native_binding_json(bbf_pkgmgr *pm, const char *package_id, bbf_error *err);
+/* ------------------------------------------------------------------ 1.5.0 runtime/asset leases (pkg_lease.c, pkg_runtime.c) */
+#define PKG_RUNTIME_MANIFEST "runtime.manifest.json"
+typedef struct pkg_rt_lib { char path[256]; char base[128]; } pkg_rt_lib;
+typedef struct pkg_runtime {
+    char runtime_id[PKG_ID_MAX], version[PKG_VER_MAX], platform[32], unload_policy[16];
+    pkg_rt_lib libs[64]; int nlibs;
+    char iface_lib[128], iface_symbol[128], iface_abi[64];
+    char sys_imports[64][64]; int nsys;
+} pkg_runtime;
+int pkg_is_runtime_kind(const char *kind);
+/* parse + validate runtime.manifest.json (bytes already verified against the inventory) */
+int pkg_runtime_parse(const char *bytes, size_t n, const pkg_manifest *m, pkg_runtime *out, bbf_error *err);
+/* reads + hash-checks + parses runtime.manifest.json, then checks the closure of every library (install + lease) */
+int pkg_runtime_load(bbf_pkgmgr *pm, const pkg_manifest *m, const char *payload_dir, pkg_runtime *out, bbf_error *err);
+/* imports of a PE (incl. delay imports) or ELF (DT_NEEDED) image; names written to out (cap entries); count or <0 */
+int pkg_image_imports(const uint8_t *img, size_t n, char (*out)[128], int cap);
+int pkg_leases_busy(bbf_pkgmgr *pm, const char *id);   /* 1 when a runtime/asset lease names id */
+void pkg_leases_drop_all(bbf_pkgmgr *pm);             /* bbf_pkg_close */
+void pkg_leases_init(void);                            /* pkg_owner_init */
+int pkg_owner_enter_bounded(bbf_pkgmgr *pm, int max_ms, bbf_error *err);
+#define PKG_SERVICE_WAIT_MS 2000
 #endif

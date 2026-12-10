@@ -1,0 +1,3 @@
+source_sha=187feb2f04db97b1b4684b493212753e03675bb4 runner=windows-2025
+psql (PostgreSQL) 17.12
+Python 3.12.10

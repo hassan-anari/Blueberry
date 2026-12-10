@@ -1,0 +1,85 @@
+diff --git a/include/bbf/bbf_contract.h b/include/bbf/bbf_contract.h
+index 328e6ad..5b7c5f2 100644
+--- a/include/bbf/bbf_contract.h
++++ b/include/bbf/bbf_contract.h
+@@ -110,10 +110,21 @@
+  *       BBF_UI_CONTEXT_V1_SIZE) and bbf_app_packages_resume. NOT in 1.4.0: OD-5 deletion markers (deferred), OD-7
+  *       bbf_brand_rename (not introduced), the OD-2 state-machine amendment (coordinated, interim behaviour kept),
+  *       PH03-CR-002 (interop) and every Phase 04/05/06 engine amendment. Engine activation stays disabled; production
+- *       trust roots stay empty. */
+-#define BBF_CONTRACT_VERSION "1.4.0"
++ *       trust roots stay empty.
++ * 1.5.0 (PH03-CR-002 I01, owner decisions OD-1..OD-12 with Amendments A-C; OD-13 not approved): additive only.
++ *       bbf_interop.h = frozen v1 + minor-1 section (media@1 v1.1 cancel at 64 -> BBF_MEDIA_V1_1_SIZE 72,
++ *       bbf_host_services_v1 96 B, asset/runtime lease structs, bbf_pcm_source_v1, asr@1 transcribe); bbf_host_api appends
++ *       module_ctx/services (72 B; BBF_HOST_API_V1_SIZE 56 unchanged); bbf_trust_gate v1.5 appends seven lease members
++ *       (BBF_TRUST_GATE_V1_5_SIZE 112; v1 32 and v1.4 56 unchanged); bbf_host_engine_call/bbf_host_is_quarantined;
++ *       bbf_pkg_lease_*; bbf_dl_open_ex/bbf_dl_enum/bbf_dl_is_system_path/bbf_dl_system_has; bbf_file_seek; engine/
++ *       operations schemas 1.1.0 and runtime.v1.json. No existing struct layout, prototype, status value, module ABI (1),
++ *       core API (1), bbf_trust_gate.abi (1) or bbf_pkg_config.abi (1) changes. Not included: the PR #55 Phase 03
++ *       OD-10 interface candidate (separate, pending); whether it joins this version or a later step is decided once,
++ *       at combined-head reconciliation (ODR-INT02-01). Engine activation stays disabled; production trust roots stay
++ *       empty; the mechanism is not a sandbox (Amendment C). */
++#define BBF_CONTRACT_VERSION "1.5.0"
+ #define BBF_CONTRACT_VERSION_MAJOR 1
+-#define BBF_CONTRACT_VERSION_MINOR 4
++#define BBF_CONTRACT_VERSION_MINOR 5
+ #define BBF_CONTRACT_VERSION_PATCH 0
+ 
+ /* Host-facing core API version (PR #9 value retained; bumped only on an incompatible host contract change). */
+diff --git a/tests/acceptance/qa_cr003.c b/tests/acceptance/qa_cr003.c
+index 4900154..dec28e1 100644
+--- a/tests/acceptance/qa_cr003.c
++++ b/tests/acceptance/qa_cr003.c
+@@ -151,7 +151,7 @@ static void srv_stop(qa_thread_t t) {
+ 
+ /* ------------------------------------------------------------------ AB: additive v1.3.0 */
+ static void ab_cases(void) {
+-    qa_expect("AB-01", !strcmp(BBF_CONTRACT_VERSION, "1.4.0") && BBF_CONTRACT_VERSION_MINOR == 4, "contract version %s (1.3.0 CR-003 interfaces carried into coordinated 1.4.0, PH03-INT01)", BBF_CONTRACT_VERSION);
++    qa_expect("AB-01", !strcmp(BBF_CONTRACT_VERSION, "1.5.0") && BBF_CONTRACT_VERSION_MINOR == 5, "contract version %s (1.3.0 CR-003 interfaces carried into 1.4.0 and coordinated 1.5.0, PH03-CR-002)", BBF_CONTRACT_VERSION);
+     if (sizeof(void *) == 8)
+         qa_expect("AB-02", sizeof(bbf_pkgreg_commit_req) == 88 && sizeof(bbf_pkgreg_info) == 544,
+                   "v1.2.0 registry structs unchanged (commit_req %u, info %u)", (unsigned)sizeof(bbf_pkgreg_commit_req), (unsigned)sizeof(bbf_pkgreg_info));
+diff --git a/tests/contract/test_status.c b/tests/contract/test_status.c
+index 94fce5e..ad7b70a 100644
+--- a/tests/contract/test_status.c
++++ b/tests/contract/test_status.c
+@@ -50,7 +50,7 @@ int main(void) {
+         CHECK(strlen(e.domain) == sizeof e.domain - 1 && strlen(e.message) == sizeof e.message - 1);
+     }
+     /* contract identity */
+-    CHECK(strcmp(BBF_CONTRACT_VERSION, "1.4.0") == 0);   /* PH03-INT01 coordinated 1.4.0 */
++    CHECK(strcmp(BBF_CONTRACT_VERSION, "1.5.0") == 0);   /* PH03-CR-002 I01 coordinated 1.5.0 (over PH03-INT01 1.4.0) */
+     CHECK_EQ_INT(BBF_CORE_API_VERSION, 1);
+     CHECK(strcmp(bbf_build()->contract_version, BBF_CONTRACT_VERSION) == 0);
+     CHECK(strcmp(bbf_build()->channel, "engineering") == 0);
+diff --git a/tools/contracts/native_abi_test.c b/tools/contracts/native_abi_test.c
+index aa12d16..a03baa4 100644
+--- a/tools/contracts/native_abi_test.c
++++ b/tools/contracts/native_abi_test.c
+@@ -33,10 +33,10 @@ CT_ASSERT(time_pts_first, offsetof(bbf_time, pts) == 0);
+ CT_ASSERT(enum_int32, sizeof(bbf_pixel_format) == 4 && sizeof(bbf_sample_format) == 4);
+ /* identifiers: canonical UUID char[37] everywhere (bbf_scope, outbox op) */
+ CT_ASSERT(scope_uuid, sizeof(((bbf_scope *)0)->workspace_id) == 37 && sizeof(((bbf_scope *)0)->brand_id) == 37);
+-/* contract 1.4.0 (PH03-INT01 coordinated additive revision); ABI numbers unchanged */
++/* contract 1.5.0 (PH03-CR-002 I01 coordinated additive revision over 1.4.0); ABI numbers unchanged */
+ CT_ASSERT(module_abi, BBF_MODULE_ABI == 1);
+ CT_ASSERT(core_api, BBF_CORE_API_VERSION == 1);
+-CT_ASSERT(contract_major, BBF_CONTRACT_VERSION_MAJOR == 1 && BBF_CONTRACT_VERSION_MINOR == 4);
++CT_ASSERT(contract_major, BBF_CONTRACT_VERSION_MAJOR == 1 && BBF_CONTRACT_VERSION_MINOR == 5);
+ /* minimum table sizes are inside the struct */
+ CT_ASSERT(media_min, BBF_MEDIA_V1_MIN_SIZE <= sizeof(bbf_media_v1));
+ CT_ASSERT(engine_min, BBF_ENGINE_V1_MIN_SIZE <= sizeof(bbf_engine_v1));
+diff --git a/tools/contracts/validate.py b/tools/contracts/validate.py
+index 60681d8..059b7ba 100644
+--- a/tools/contracts/validate.py
++++ b/tools/contracts/validate.py
+@@ -475,7 +475,7 @@ def check_native(c, abi_path):
+             ck.ok(abi["sample_formats"] == enum_at(c, "native/media.v1.json#/$defs/SampleFormat"), "C sample formats != schema")
+             ck.ok(abi["outbox_states"] == enum_at(c, "sync.v1.json#/$defs/OutboxState"), "bbf_storage.h BBF_OP_* != OutboxState")
+             ck.ok(abi["uuid_buffer"] == 37, "UUID buffers are char[37]")
+-            ck.ok(abi["contract_version"] == "1.4.0", "native contract is the coordinated Phase 03 revision (1.4.0, PH03-INT01)")
++            ck.ok(abi["contract_version"] == "1.5.0", "native contract is the coordinated Phase 03 revision (1.5.0 = 1.4.0 + PH03-CR-002 interop)")
+             ck.ok(abi["api_contract"] == c.openapi["info"]["version"], "C API contract version != OpenAPI info.version")
+             ck.ok(sorted(abi["capabilities"]) == sorted(table), f"header capabilities {abi['capabilities']} != operations table {list(table)}")
+             for cap in engine_caps:

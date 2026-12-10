@@ -1,0 +1,29 @@
+{
+ "schema": "blueberry.runtime_manifest.v1",
+ "runtime_id": "bb.test.runtime.iface",
+ "version": "1.0.0",
+ "platform": "windows-x64",
+ "libraries": [
+  {
+   "path": "bin/bbtestrt_a.dll",
+   "role": "library"
+  },
+  {
+   "path": "bin/bbtestrt_b.dll",
+   "role": "interface"
+  }
+ ],
+ "interface": {
+  "library": "bbtestrt_b.dll",
+  "symbol": "bbtestrt_get",
+  "abi": "bbtestrt@1"
+ },
+ "system_imports": [
+  "kernel32.dll",
+  "bcrypt.dll",
+  "user32.dll"
+ ],
+ "unload_policy": "lease",
+ "shadows_system": [],
+ "provenance": {}
+}

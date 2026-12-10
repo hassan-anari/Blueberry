@@ -12,7 +12,8 @@
 
 set(BB_STG_SOURCES
   bb_stg_fs.c bb_stg_db.c bb_stg_migrate.c bb_stg_workspace.c bb_stg_content.c bb_stg_outbox.c
-  bb_stg_assets.c bb_stg_pins.c bb_stg_settings.c bb_stg_backup.c bb_stg_pkgreg.c)
+  bb_stg_assets.c bb_stg_pins.c bb_stg_settings.c bb_stg_backup.c bb_stg_pkgreg.c
+  bb_stg_json.c bb_stg_entity.c bb_stg_sync.c bbf_storage_sync.c)
 
 set(BB_STG_SQLITE_TARGET "")
 if(TARGET bbf_sqlite3)
@@ -39,7 +40,7 @@ if(BB_STG_SQLITE_TARGET)
   set(BB_STORAGE_SQLITE_TARGET ${BB_STG_SQLITE_TARGET} PARENT_SCOPE)
   message(STATUS "bb_storage: real SQLite WAL store (${BB_STG_SQLITE_TARGET}), contract v1.3.0 (storage ext + bbf_pkgreg + installed-version membership)")
 else()
-  add_library(bb_storage STATIC bbf_storage_seed_stub.c bbf_storage_ext_stub.c bbf_pkgreg_stub.c)
+  add_library(bb_storage STATIC bbf_storage_seed_stub.c bbf_storage_ext_stub.c bbf_storage_sync_stub.c bbf_pkgreg_stub.c)
   target_link_libraries(bb_storage PUBLIC bbf_core)
   bb_target_defaults(bb_storage)
   set(BB_STORAGE_REAL OFF PARENT_SCOPE)

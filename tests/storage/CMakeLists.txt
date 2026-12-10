@@ -34,3 +34,13 @@ bb_storage_test(test_storage_pkgreg)      # package registry persistence for D (
 bb_storage_test(test_storage_membership) # v1.3.0 CR-003: installed-version membership, schema 3, bbf_pin_add_verified, S1..S19
 bb_storage_test(test_storage_winpaths)    # long Unicode paths, sharing violations, disk full, backup integrity
 bb_storage_test(test_storage_measure)     # footprint + open/recovery timing (reports numbers; bounds are generous)
+# Phase 03 (PH03-C01): m0005, entities, sync storage, contract fixtures
+bb_storage_test(test_storage_m0005)       # upgrade from the released Phase 02 schema, backfill digests, interruption, fail-closed
+bb_storage_test(test_storage_contract)    # contracts/v1 fixtures: JCS digests, exact wire PushOps, push/reconcile/changes mapping, policy
+target_compile_definitions(test_storage_contract PRIVATE BB_STG_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/fixtures"
+                                                         BB_CONTRACTS_DIR="${CMAKE_SOURCE_DIR}/contracts/v1")
+bb_storage_test(test_storage_sync)        # entities + outbox atomicity, claim predicate, conflicts/merge, pull/quarantine/cursor, logout, autosave, selection
+bb_storage_test(test_storage_m0006)       # PH03-C02: m0006 upgrade, scope, rebase keys, obsolete proof, exact ACK, legacy purge, approval binding
+bb_storage_test(test_storage_m0007)       # PH03-INT02 R3: O-OD2 F-1 amendment (m0007 obsolete -> failed), upgrade, interruption, refusals
+bb_storage_test(test_storage_m0008)       # PH03-C03: QA02-F1 m0008 unknown exit guard (P-04/P-04b), controls, upgrade 5/6/7 -> 8, rollback, interruption, restore
+bb_storage_test(qa_int02_storage_boundary_copy)   # PH03-INT02: targeted copy of the PR #61 E-QA boundary checks (OD1/OD4)

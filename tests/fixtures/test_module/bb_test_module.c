@@ -53,9 +53,22 @@ static int create(const bbf_host_api *h, const char *dir, bbf_module_inst **out,
     return BBF_OK;
 }
 static void destroy(bbf_module_inst *m) { free(m); }
+/* PH03 CR-D2 host tests: entry variants built as separate DLLs (BB_TEST_MODULE_ENTRY), never staged.
+ *   1 small : echo@1 table declares 16 bytes (below the signed minimum 24)
+ *   2 extra : descriptor provides a capability the signed engine manifest does not declare
+ *   3 swap  : echo@1 table is valid at load, query() later hands out the undersized one */
+#ifndef BB_TEST_MODULE_ENTRY
+#define BB_TEST_MODULE_ENTRY 0
+#endif
+static const bb_echo_v1 ECHO_SMALL = { 1, 16u, echo, free_mem };
+static int g_queries;
 static const void *query(bbf_module_inst *m, const char *cap) {
     (void)m;
-    if (cap && !strcmp(cap, "echo@1")) return &ECHO;
+    if (cap && !strcmp(cap, "echo@1")) {
+        g_queries++;
+        if (BB_TEST_MODULE_ENTRY == 1 || (BB_TEST_MODULE_ENTRY == 3 && g_queries > 1)) return &ECHO_SMALL;
+        return &ECHO;
+    }
     if (cap && !strcmp(cap, "bb.test.work@1")) return &WORK;
     return NULL;
 }
@@ -82,9 +95,13 @@ static const bbf_module_desc DESC_NO_DESTROY = { BBF_MODULE_ABI, (uint32_t)sizeo
 static const bbf_module_desc DESC_BAD_VERSION = { BBF_MODULE_ABI, (uint32_t)sizeof(bbf_module_desc), "bb.test.echo",
     "one", 1, 1, "echo@1", "", create, destroy, query, active_work, cancel_all, resources };
 
+static const bbf_module_desc DESC_EXTRA = { BBF_MODULE_ABI, (uint32_t)sizeof(bbf_module_desc), "bb.test.echo", "1.0.0", 1, 1,
+    "echo@1,bb.test.work@1,asr@1", "", create, destroy, query, active_work, cancel_all, resources };
+
 /* The real entry point: serves only BBF_MODULE_ABI. */
 BBF_MODULE_EXPORT const bbf_module_desc *bbf_module_entry(uint32_t host_abi) {
-    return host_abi == BBF_MODULE_ABI ? &DESC_OK : NULL;
+    if (host_abi != BBF_MODULE_ABI) return NULL;
+    return BB_TEST_MODULE_ENTRY == 2 ? &DESC_EXTRA : &DESC_OK;
 }
 
 /* Test-only variant selector (not part of the module ABI). */

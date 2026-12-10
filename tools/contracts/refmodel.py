@@ -700,3 +700,22 @@ def may_emit(x_since, advertised):
     """A client emits a member/value only if its x-since (absent = 1.0.0) <= the server's advertised schema version."""
     t = lambda v: tuple(int(x) for x in v.split("."))
     return t(x_since or "1.0.0") <= t(advertised)
+
+
+# ---------------------------------------------------------------- client outbox: obsoleted_by_resolution (O-OD2)
+# Reference model of the guarded F-1 transition (state-machines.v1 outbox_op, since_phase 3; owner decision P03-D-15).
+# A later local op whose revision a conflict resolution replaced may end `failed` only when its server effect is PROVEN
+# absent: never handed to transport ("unsent") or answered without effect ("no_effect": conflict/rejected/blocked result,
+# or reconcile not_applied with revision_history evidence). An op that may have been applied ("uncertain") is reconciled
+# first; an applied op is never obsoleted. Identity and evidence are kept. Storage mirror: m0007 triggers.
+OUTBOX_EFFECTS = ("unsent", "no_effect", "uncertain", "applied")
+OUTBOX_OBSOLETE_FROM = ("pending", "blocked")
+OUTBOX_OBSOLETE_TO = "failed"
+OUTBOX_OBSOLETE_PROVEN = frozenset({"unsent", "no_effect"})
+
+
+def outbox_obsolete(state, effect):
+    """The state an op moves to when a resolution obsoletes it, or None when the move is refused."""
+    if state in OUTBOX_OBSOLETE_FROM and effect in OUTBOX_OBSOLETE_PROVEN:
+        return OUTBOX_OBSOLETE_TO
+    return None

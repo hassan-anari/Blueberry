@@ -32,8 +32,20 @@
 #include "bb_stg_internal.h"
 #include "bbf/bbf_pkgreg.h"
 #include "bbf/bbf_crypto.h"
+#include "bbf/bbf_file.h"
+#include "../platform/bbf_platform_internal.h"   /* A04: bbf__wpath (A-internal helper, not contract) */
 #include <stddef.h>
 #include <string.h>
+#if defined(_WIN32)
+#include <windows.h>
+#else
+#include <fcntl.h>
+#include <unistd.h>
+#include <errno.h>
+#if defined(__linux__) && !defined(F_OFD_SETLK)
+#define F_OFD_SETLK 37   /* Linux open-file-description lock (glibc exposes it only with _GNU_SOURCE) */
+#endif
+#endif
 
 #define PKGREG_BUSY_MS 2000
 #define PKGREG_LATEST 3
@@ -351,6 +363,11 @@ static int import_legacy(bbf_pkgreg *r, bbf_error *err) {
         if (bb_stg_sha256_file(reg, sha, NULL) != BBF_OK) { bbf_free(d); return bbf_err(err, BBF_E_IO, "storage", "cannot hash registry.json"); }
     }
     rc = bb_stg_exec(r->db, "BEGIN IMMEDIATE");
+    if (!rc && meta_get(r->db, "legacy_checked", NULL, 0)) {   /* A04: decided by a peer meanwhile - exactly once */
+        bbf_free(d);
+        bb_stg_exec(r->db, "ROLLBACK");
+        return BBF_OK;
+    }
     if (!rc && have_file && q_int(r->db, "SELECT count(*) FROM pkgreg_doc", 0) == 0)
         rc = bb_stg_step_done(bb_stg_prep(r->db, "INSERT INTO pkgreg_doc(id, body, rev, updated_ms) VALUES(1, json(?), 1, ?)", "sI", d, bbf_unix_ms()));
     if (!rc && have_file) rc = meta_put(r->db, "legacy_sha256", sha);
@@ -387,23 +404,182 @@ static void fill_info(bbf_pkgreg *r, bbf_pkgreg_info *info) {
     bbf_strlcpy(info->report, r->report, sizeof info->report);
 }
 
-/* user_version of an existing packages.db through a read-only connection (the header page only): BBF_E_INCOMPATIBLE
- * when it is newer than this build (CR3-01, normative: nothing else read, nothing written, nothing migrated) */
-static int peek_newer(const char *path, bbf_error *err) {
-    sqlite3 *db = NULL;
-    int v;
-    if (bb_stg_exists(path) != 1) return BBF_OK;
-    if (bb_stg_sqlite_open(path, &db, SQLITE_OPEN_READONLY, NULL) != SQLITE_OK) { sqlite3_close(db); return BBF_OK; }   /* reported by the normal open */
-    v = user_version(db);
-    sqlite3_close(db);
-    if (v > PKGREG_LATEST)
-        return bbf_err(err, BBF_E_INCOMPATIBLE, "storage", "packages.db schema %d is newer than this build (%d): refused, nothing changed", v, PKGREG_LATEST);
+/* PH03 A03 R4/R6 (authorised registry-storage remediation): byte-level pre-open check of the packages.db file set,
+ * BEFORE any SQLite connection (which could run WAL recovery, checkpoint, create -shm or delete -wal/-shm):
+ *   set-aside.pending.json (an unfinished set-aside)         -> BBF_E_STATE
+ *   -wal / -shm / -journal without packages.db (orphans)     -> BBF_E_STATE (never adopted, never deleted)
+ *   a non-empty -journal beside packages.db (hot journal)    -> BBF_E_STATE
+ *   not SQLite / bad header / truncated / unusable WAL       -> BBF_E_FORMAT
+ *   effective (WAL-aware) user_version > PKGREG_LATEST       -> BBF_E_INCOMPATIBLE
+ *   user_version 0 with tables on page 1                     -> BBF_E_FORMAT (not a Blueberry package registry)
+ * Uses bbf_sqlite_peek (A platform, no SQLite). Nothing is written, created or locked. */
+static int pre_open_once(const char *root, const char *path, int *transient, int *setup, bbf_error *err) {
+    char mk[BB_STG_PATH_MAX];
+    unsigned char *pg;
+    size_t n = 0, i;
+    bbf_sqlite_peek_info pi;
+    int rc = BBF_OK, tables = 0;
+    if (!bb_stg_join(mk, sizeof mk, root, "set-aside.pending.json") && bb_stg_exists(mk) == 1)
+        return bbf_err(err, BBF_E_STATE, "storage", "an unfinished registry set-aside exists: refused before any database access (nothing changed)");
+    pg = (unsigned char *)bbf_alloc(65536);
+    if (!pg) return bbf_err(err, BBF_E_INTERNAL, "storage", "out of memory");
+    *transient = 0;
+    *setup = 0;
+    if (bbf_sqlite_peek(path, pg, 65536, &n, &pi, NULL) != BBF_OK) { bbf_free(pg); *transient = 1; return bbf_err(err, BBF_E_IO, "storage", "packages.db files cannot be inspected: refused (nothing changed)"); }
+    if (pi.main_state == BBF_SQLITE_MAIN_ABSENT) {
+        if (pi.wal_bytes >= 0 || pi.shm_bytes >= 0 || pi.journal_bytes >= 0)
+            rc = bbf_err(err, BBF_E_STATE, "storage", "packages.db companion files exist without packages.db (interrupted copy/move/set-aside): refused, nothing created or deleted");
+    } else if (pi.journal_bytes > 0) {
+        rc = bbf_err(err, BBF_E_STATE, "storage", "a hot rollback journal exists beside packages.db: refused before SQLite would roll it back (nothing changed)");
+    } else if (pi.main_state == BBF_SQLITE_MAIN_NOT_SQLITE || pi.main_state == BBF_SQLITE_MAIN_BAD_HEADER || pi.main_state == BBF_SQLITE_MAIN_TRUNCATED) {
+        *transient = pi.main_state == BBF_SQLITE_MAIN_TRUNCATED;
+        rc = bbf_err(err, BBF_E_FORMAT, "storage", "packages.db is not a complete SQLite database: refused, never reset (nothing changed)");
+    } else if (pi.wal_state == BBF_SQLITE_WAL_INVALID || pi.wal_state == BBF_SQLITE_WAL_AMBIGUOUS) {
+        *transient = 1;
+        rc = bbf_err(err, BBF_E_FORMAT, "storage", "packages.db-wal cannot be established read-only: refused (nothing changed)");
+    } else if (pi.main_state == BBF_SQLITE_MAIN_OK || pi.page1_from_wal) {
+        if (pi.user_version > PKGREG_LATEST) {
+            rc = bbf_err(err, BBF_E_INCOMPATIBLE, "storage", "packages.db schema %u is newer than this build (%d): refused, nothing changed", (unsigned)pi.user_version, PKGREG_LATEST);
+        } else if (pi.user_version == 0) {
+            for (i = 0; i + 12 <= n && !tables; i++) if (!memcmp(pg + i, "CREATE TABLE", 12)) tables = 1;
+            if (tables) rc = bbf_err(err, BBF_E_FORMAT, "storage", "packages.db is not a Blueberry package registry (tables without a registry schema version): refused, nothing changed");
+        }
+    }
+    /* A04 (QA-D-1): an open that would CREATE or MIGRATE the registry (absent/empty main file, or an effective schema
+     * older than this build) runs under the registry init lock (see pkgreg_init_lock) */
+    if (!rc && (pi.main_state == BBF_SQLITE_MAIN_ABSENT || pi.main_state == BBF_SQLITE_MAIN_EMPTY || pi.user_version < PKGREG_LATEST))
+        *setup = 1;
+    bbf_free(pg);
+    return rc;
+}
+
+/* Other Blueberry processes may hold live connections to packages.db while this check runs (it only takes the shared
+ * packages.lock): SQLite can be appending to, resetting or deleting -wal/-shm, or extending packages.db, mid-read.
+ * Such a moving file set can look unreadable, truncated or carry an unusable WAL for an instant; those outcomes are
+ * re-examined and only a result that persists refuses. A04 (QA ΔO2): the bound is ELAPSED time, measured with the
+ * monotonic clock - PRE_OPEN_REEXAMINE_S (0.4 s) from the first examination, plus at most one final examination
+ * (one peek of <= 64 KiB of the main file and <= 64 MiB of WAL) - not a count of sleeps, whose real length on Windows
+ * follows the timer resolution (80 x Sleep(5) measured 1.08-1.18 s). A refusal that does not depend on a moving file
+ * (pending marker, orphans, hot journal, foreign/newer schema) is returned at once. Still SQLite-free. */
+#define PRE_OPEN_REEXAMINE_S 0.4
+static int pre_open_check(const char *root, const char *path, int *setup, bbf_error *err) {
+    double t0 = bbf_now();
+    int rc, transient = 0;
+    for (;;) {
+        rc = pre_open_once(root, path, &transient, setup, err);
+        if (rc == BBF_OK || !transient || bbf_now() - t0 >= PRE_OPEN_REEXAMINE_S) return rc;
+        bbf_sleep_ms(2);
+    }
+}
+
+/* ---------------------------------------------------------------- A04 (QA-D-1): registry init lock
+ * Creation and migration of packages.db are serialised across processes by an EXCLUSIVE lock on byte 1 of the existing
+ * <packages_root>/packages.lock (byte 0 stays the shared-handle / exclusive-restore lock; no new file is created, so a
+ * refused open still leaves the profile's file set as it was). Order is always: packages.lock byte 0 SHARED (held by
+ * the caller) -> byte 1 EXCLUSIVE (this lock); restore and set-aside take only byte 0, so there is no inversion and no
+ * recursive acquisition. Holders: an open that must create/migrate (for the whole create/quick_check/migrate/import),
+ * and any open or probe whose first, unlocked pre-open examination refused - its verdict is re-taken under the lock,
+ * where no creator or migrator of a peer can be mid-way (its transient rollback -journal, half-written schema or
+ * pre-migration backup are never judged). Waiting is bounded: PKGREG_INIT_WAIT_S, then BBF_E_BUSY (fail closed).
+ * Windows: LockFileEx(byte 1, exclusive, fail-immediately) on its own handle. Linux: an open-file-description fcntl lock
+ * (F_OFD_SETLK, excludes other descriptors in this process too); other POSIX: F_SETLK (process-scoped). */
+#define PKGREG_INIT_WAIT_S 15.0
+typedef struct pkgreg_init { intptr_t h; int held; } pkgreg_init;
+static int init_try(const char *lp, pkgreg_init *l) {
+#if defined(_WIN32)
+    wchar_t *w = bbf__wpath(lp);
+    HANDLE h;
+    OVERLAPPED ov;
+    DWORD e;
+    if (!w) return BBF_E_ARG;
+    h = CreateFileW(w, GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL, OPEN_EXISTING,
+                    FILE_ATTRIBUTE_NORMAL, NULL);
+    e = GetLastError();
+    free(w);
+    if (h == INVALID_HANDLE_VALUE) return (e == ERROR_SHARING_VIOLATION) ? BBF_E_BUSY : BBF_E_IO;
+    memset(&ov, 0, sizeof ov);
+    ov.Offset = 1;
+    if (!LockFileEx(h, LOCKFILE_FAIL_IMMEDIATELY | LOCKFILE_EXCLUSIVE_LOCK, 0, 1, 0, &ov)) {
+        e = GetLastError();
+        CloseHandle(h);
+        return (e == ERROR_LOCK_VIOLATION || e == ERROR_IO_PENDING) ? BBF_E_BUSY : BBF_E_IO;
+    }
+    l->h = (intptr_t)h;
+#else
+    struct flock fl;
+    int fd = open(lp, O_RDWR);
+    if (fd < 0) return BBF_E_IO;
+    memset(&fl, 0, sizeof fl);
+    fl.l_type = F_WRLCK;
+    fl.l_whence = SEEK_SET;
+    fl.l_start = 1;
+    fl.l_len = 1;
+#if defined(F_OFD_SETLK)
+    if (fcntl(fd, F_OFD_SETLK, &fl) != 0) {
+#else
+    if (fcntl(fd, F_SETLK, &fl) != 0) {
+#endif
+        int e = errno;
+        close(fd);
+        return (e == EAGAIN || e == EACCES) ? BBF_E_BUSY : BBF_E_IO;
+    }
+    l->h = (intptr_t)fd;
+#endif
+    l->held = 1;
     return BBF_OK;
+}
+static void init_release(pkgreg_init *l) {
+    if (!l || !l->held) return;
+#if defined(_WIN32)
+    {
+        OVERLAPPED ov;
+        memset(&ov, 0, sizeof ov);
+        ov.Offset = 1;
+        UnlockFileEx((HANDLE)l->h, 0, 1, 0, &ov);
+        CloseHandle((HANDLE)l->h);
+    }
+#else
+    close((int)l->h);   /* drops the OFD / POSIX record lock */
+#endif
+    l->held = 0;
+}
+static int init_acquire(const char *root, pkgreg_init *l, bbf_error *err) {
+    char lp[BB_STG_PATH_MAX];
+    double t0 = bbf_now();
+    int rc;
+    l->held = 0;
+    if (bb_stg_join(lp, sizeof lp, root, BB_STG_PKGREG_LOCK)) return bbf_err(err, BBF_E_ARG, "storage", "path too long");
+    for (;;) {
+        rc = init_try(lp, l);
+        if (rc != BBF_E_BUSY) break;
+        if (bbf_now() - t0 >= PKGREG_INIT_WAIT_S)
+            return bbf_err(err, BBF_E_BUSY, "storage", "packages.db is being created or migrated by another process: try again (nothing changed)");
+        bbf_sleep_ms(5);
+    }
+    if (rc) return bbf_err(err, rc, "storage", "cannot take the registry init lock");
+    return BBF_OK;
+}
+
+/* the pre-open gate shared by bbf_pkgreg_open and the fence/membership probes (caller holds packages.lock byte 0
+ * shared). OK + !*init->held: proceed without the init lock. OK + held: the caller must create/migrate and then release
+ * it (allow_setup; probes never create, they release it at once). Any refusal is the verdict taken under the init lock. */
+static int pre_open_gate(const char *root, const char *path, int allow_setup, pkgreg_init *init, bbf_error *err) {
+    int rc, transient = 0, setup = 0;
+    init->held = 0;
+    rc = pre_open_once(root, path, &transient, &setup, NULL);   /* fast path: one unlocked examination */
+    if (rc == BBF_OK && !setup) return BBF_OK;
+    rc = init_acquire(root, init, err);
+    if (rc) return rc;
+    rc = pre_open_check(root, path, &setup, err);              /* authoritative verdict: no peer is creating/migrating */
+    if (rc || !setup || !allow_setup) init_release(init);
+    return rc;
 }
 
 bbf_pkgreg *bbf_pkgreg_open(const char *packages_root, bbf_pkgreg_info *info, bbf_error *err) {
     bbf_pkgreg *r;
+    pkgreg_init init;
     int rc;
+    init.held = 0;
     if (info) fill_info(NULL, info);
     if (!packages_root || !packages_root[0]) { bbf_err(err, BBF_E_ARG, "storage", "packages_root is required"); return NULL; }
     if (bbf_path_is_local(packages_root, err) != BBF_OK) { bbf_err(err, BBF_E_FORBIDDEN, "storage", "packages_root is not on a local volume"); return NULL; }
@@ -417,7 +593,8 @@ bbf_pkgreg *bbf_pkgreg_open(const char *packages_root, bbf_pkgreg_info *info, bb
     if (rc) { bbf_err(err, rc, "storage", "cannot create packages root"); bbf_free(r); return NULL; }
     rc = bb_stg_lock_named(packages_root, BB_STG_PKGREG_LOCK, 0, &r->lock);
     if (rc) { bbf_err(err, rc, "storage", rc == BBF_E_BUSY ? "packages.db is being restored" : "cannot lock packages.db"); bbf_free(r); return NULL; }
-    rc = peek_newer(r->path, err);   /* a newer schema: refused before WAL setup, integrity check or any write */
+    rc = pre_open_gate(packages_root, r->path, 1, &init, err);   /* R4/R6: before any SQLite access; A04: init lock */
+    /* (the former read-only SQLite peek_newer is subsumed by the byte-level check above: no connection at all) */
     if (!rc) rc = bb_stg_db_open(r->path, 1, PKGREG_BUSY_MS, &r->db, err);
     if (!rc) {   /* integrity first: a damaged registry is reported, never reset */
         sqlite3_stmt *st = bb_stg_prep(r->db, "PRAGMA quick_check", "");
@@ -427,6 +604,7 @@ bbf_pkgreg *bbf_pkgreg_open(const char *packages_root, bbf_pkgreg_info *info, bb
     }
     if (!rc) rc = migrate(r, err);
     if (!rc) rc = import_legacy(r, err);
+    init_release(&init);   /* creation / migration / one-time import done (or not needed) */
     if (rc) { bb_stg_db_close(r->db); bb_stg_lock_release(&r->lock); bbf_free(r); return NULL; }
     fill_info(r, info);
     return r;
@@ -679,6 +857,11 @@ int bb_stg_fence_probe(const char *package_id, const char *version, int *fenced,
         return bbf_err(err, BBF_E_UNAVAILABLE, "storage", "package registry database not found: fence state unknown, pin refused");
     rc = bb_stg_lock_named(root, BB_STG_PKGREG_LOCK, 0, &lk);   /* a restore in progress: unknown, fail closed */
     if (rc) return bbf_err(err, rc == BBF_E_BUSY ? BBF_E_BUSY : BBF_E_UNAVAILABLE, "storage", "package registry locked or unreadable: pin refused");
+    {   /* A04: the refusal verdict is taken under the registry init lock (never a peer's creation window) */
+        pkgreg_init init;
+        int g = pre_open_gate(root, path, 0, &init, NULL);
+        if (g != BBF_OK) { bb_stg_lock_release(&lk); return bbf_err(err, g == BBF_E_BUSY ? BBF_E_BUSY : BBF_E_UNAVAILABLE, "storage", "package registry refused by its pre-open check: pin refused"); }
+    }
     rc = bb_stg_db_open(path, 0, PKGREG_BUSY_MS, &db, NULL);   /* a NEW connection: its first read is a NEW transaction */
     if (rc) { bb_stg_lock_release(&lk); return bbf_err(err, rc == BBF_E_BUSY ? BBF_E_BUSY : BBF_E_UNAVAILABLE, "storage", "package registry unreadable: pin refused"); }
     rc = bb_stg_exec(db, "BEGIN");   /* one snapshot for the fence and the epoch */
@@ -713,8 +896,11 @@ int bb_stg_member_probe(const char *package_id, const char *version, bb_stg_memb
         return bbf_err(err, BBF_E_UNAVAILABLE, "storage", "package registry database not found: installation unknown, pin refused");
     rc = bb_stg_lock_named(root, BB_STG_PKGREG_LOCK, 0, &lk);   /* a restore in progress: unknown, fail closed */
     if (rc) return bbf_err(err, rc == BBF_E_BUSY ? BBF_E_BUSY : BBF_E_UNAVAILABLE, "storage", "package registry locked or unreadable: pin refused");
-    rc = peek_newer(path, NULL);
-    if (rc) { bb_stg_lock_release(&lk); return bbf_err(err, BBF_E_UNAVAILABLE, "storage", "package registry schema is newer than this build: pin refused"); }
+    {   /* A04: the refusal verdict is taken under the registry init lock (never a peer's creation window) */
+        pkgreg_init init;
+        int g = pre_open_gate(root, path, 0, &init, NULL);
+        if (g != BBF_OK) { bb_stg_lock_release(&lk); return bbf_err(err, g == BBF_E_BUSY ? BBF_E_BUSY : BBF_E_UNAVAILABLE, "storage", "package registry refused by its pre-open check: pin refused"); }
+    }
     rc = bb_stg_db_open(path, 0, PKGREG_BUSY_MS, &db, NULL);   /* a NEW connection: its first read is a NEW transaction */
     if (rc) { bb_stg_lock_release(&lk); return bbf_err(err, rc == BBF_E_BUSY ? BBF_E_BUSY : BBF_E_UNAVAILABLE, "storage", "package registry unreadable: pin refused"); }
     rc = bb_stg_exec(db, "BEGIN");   /* one snapshot for validity, membership, fence and epoch */

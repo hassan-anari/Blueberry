@@ -1,0 +1,100 @@
+== job 149039449849 Linux — server M1 cases (real PostgreSQL/RLS) + di success
+source_sha=4c78929fd10433dd25cfae8f3fc672ef6302a4bb qa_sha=c7bda4e6ab397174149afabc29fedcea4042fb64 runner=ubuntu-24.04
+PASSED tests/test_m1_local_actions.py::test_capabilities_advertise_local_ops_and_block_kind
+PASSED tests/test_m1_local_actions.py::test_local_tool_offered_only_when_snapshot_ready_with_device
+PASSED tests/test_m1_local_actions.py::test_send_refuses_foreign_or_missing_device_binding
+PASSED tests/test_m1_local_actions.py::test_navigate_full_server_path_request_ack_outcome
+PASSED tests/test_m1_local_actions.py::test_capability_not_ready_yields_no_action
+PASSED tests/test_m1_local_actions.py::test_binding_device_digest_account_isolation
+PASSED tests/test_m1_local_actions.py::test_missing_ack_is_delivery_uncertain_and_late_outcome_attributable
+PASSED tests/test_m1_local_actions.py::test_acknowledged_without_outcome_becomes_effect_unknown_then_reconciled
+PASSED tests/test_m1_local_actions.py::test_request_record_is_immutable_and_terminal_final
+PASSED tests/test_m1_local_actions.py::test_action_limit_per_run
+PASSED tests/test_m1_local_actions.py::test_revert_route_cp_k6_round_trip
+PASSED tests/test_m1_bridge_golden.py::test_request_digests_match_server
+PASSED tests/test_m1_bridge_golden.py::test_identity_covers_every_bound_member
+PASSED tests/test_m1_bridge_golden.py::test_catalogue_digests_match_server
+PASSED tests/test_m1_bridge_golden.py::test_golden_file_is_current
+PASSED tests/test_qa_m1_server.py::test_qs01_non_terminal_or_unknown_state_refused
+PASSED tests/test_qa_m1_server.py::test_qs02_outcome_from_other_device_refused
+PASSED tests/test_qa_m1_server.py::test_qs03_late_ack_after_delivery_uncertain
+PASSED tests/test_qa_m1_server.py::test_qs05_same_idempotency_key_other_body_refused
+PASSED tests/test_qa_m1_server.py::test_qs07_digest_of_other_action_refused
+PASSED tests/test_qa_m1_server.py::test_qs08_summary_types_enforced
+PASSED tests/test_qa_m1_server.py::test_qs09_other_account_learns_nothing_changes_nothing
+PASSED tests/test_qa_m1_server.py::test_qs10_contradiction_after_terminal_kept_failed_first
+XFAIL tests/test_qa_m1_server.py::test_qs04_expired_unexecuted_ordering - QA-M1-F09: the outcome schema refuses expired_unexecuted (422) although Amendment B lists delivery_uncertain -> terminal:expired_unexecuted; the desktop reports timed_out instead
+XFAIL tests/test_qa_m1_server.py::test_qs06_racing_contradicting_reports_one_terminal_loser_kept - QA-M1-F08: a contradicting report that passes the open-record check before the winner commits is answered 200 with the winner's state and is NOT kept as evidence
+23 passed, 2 xfailed, 1 warning in 10.06s
+QA FINDING CR-05b after a rebind with no new send, a request bound to an unknown catalogue digest is offered for confirmation (ui 1 reason ''); the op is still gated by the current catalogue
+QA-SUMMARY pass=44 fail=0 finding=1 info=5
+QA INFO DP-01 20015 documents (15 edge + 20000 random, seed 20261210); QA = server = desktop on 20013
+QA PASS DP-02 divergences outside the documented unsafe-integer class: 0
+QA FINDING DP-03 integers beyond +/-2^53: server keeps exact int text, desktop and RFC 8785 use the double (2 documents)
+QA PASS DP-04 golden: 8 request digests = QA JCS = server request_digest (bad: [])
+QA PASS DP-05 golden catalogue m1_default: digest = QA JCS of {catalogue_version, policy_version, ops}
+QA PASS DP-05 golden catalogue m1_navigation_unavailable: digest = QA JCS of {catalogue_version, policy_version, ops}
+QA PASS DP-06 desktop request parse: 95 variants (as sent / ASCII-escaped / reordered accepted; tampered route, device, account, catalogue digest, policy, expiry, run, scope brand, input revision refused): wrong []
+QA INFO F06 tests/ui/agent/test_bridge_ctl MALLOC_PERTURB_=0 exit=0
+QA INFO F06 tests/ui/agent/test_bridge_ctl MALLOC_PERTURB_=165 exit=139
+QA INFO F06 qa_ctl_teardown_asis MALLOC_PERTURB_=0 exit=0
+QA INFO F06 qa_ctl_teardown_asis MALLOC_PERTURB_=165 exit=139
+QA INFO F06 qa_ctl_teardown_defer MALLOC_PERTURB_=0 exit=0
+QA INFO F06 qa_ctl_teardown_defer MALLOC_PERTURB_=165 exit=0
+== job 149039450195 Windows clean E2E (merge-tree-1904c59) success
+source_sha=1904c59419c4e10759ed4f00047c07199ed900be label=merge-tree-1904c59 runner=windows-2025
+e2e_backend=checked steps=21 failures=0
+PASS test_e2e_backend: 175 passed, 0 failed
+e2e rc=0
+QA INFO LOOP tests\ui\agent\test_bridge_ctl.exe exit codes: -1073741819,0,0,0,0,0,0,0,0,0 ; access violations 1/10
+QA INFO LOOP qa_ctl_teardown_asis.exe exit codes: -1073741819,-1073741819,-1073741819,-1073741819,-1073741819,0,0,-1073741819,-1073741819,0 ; access violations 7/10
+QA INFO LOOP qa_ctl_teardown_defer.exe exit codes: 0,0,0,0,0,0,0,0,0,0 ; access violations 0/10
+== job 149039450217 Provenance and evidence classes (7 author runs, ar success
+QA PASS PV-01 PR #67 head 1affa09466d23af56c16e9f78b85c805f3c37fe0 (expected 1affa09466d23af56c16e9f78b85c805f3c37fe0); base phase03/integration-candidate draft=True
+QA PASS PV-02 4c78929fd1..1affa09466 touches docs only: ['docs/development/phase04/agent-bridge/ACCEPTANCE_MATRIX.md', 'docs/development/phase04/agent-bridge/HANDOFF.md', 'docs/development/phase04/agent-bridge/M1_EVIDENCE.md', 'docs/development/phase04/agent-bridge/M1_IMPLEMENTATION.md']
+QA PASS PV-R48433863373 phase04-win-agent-e2e (Windows TLS E2E): pull_request head 4c78929fd1 attempt 1 success; checked out 1904c59419 -> MERGE-TREE merge 1904c59419 = 4c78929fd1 into ['ae1ebf1bd6']
+QA PASS PV-R48433854870 phase03-e2e (Linux E2E): workflow_dispatch head 4c78929fd1 attempt 1 success; checked out 4c78929fd1 -> COMMIT-EXACT 
+QA PASS PV-R48435698262 phase04-agent-ui (Agent UI): workflow_dispatch head 4c78929fd1 attempt 1 success; checked out 4c78929fd1 -> COMMIT-EXACT 
+QA PASS PV-R48435703839 phase03-build (Windows build): workflow_dispatch head 4c78929fd1 attempt 1 success; checked out 4c78929fd1 -> COMMIT-EXACT 
+QA PASS PV-R48433863537 server-ci: pull_request head 4c78929fd1 attempt 1 success; checked out 1904c59419 -> MERGE-TREE merge 1904c59419 = 4c78929fd1 into ['ae1ebf1bd6']
+QA PASS PV-R48433863396 contracts-v1 (PR): pull_request head 4c78929fd1 attempt 1 success; checked out 1904c59419 -> MERGE-TREE merge 1904c59419 = 4c78929fd1 into ['ae1ebf1bd6']
+QA PASS PV-R48433855401 contracts-v1 (push): push head 4c78929fd1 attempt 1 success; checked out 4c78929fd1 -> COMMIT-EXACT 
+QA PASS PV-A16350960218 blueberry-ph03-win64-4c78929fd104 run 48435703839 digest b3b72c927afaccba... expired=False (M1_EVIDENCE b3b72c927afaccba...)
+QA PASS PV-A16350865265 blueberry-ph03-evidence-debug-asserts-1 run 48435703839 digest 478d2819f51738dc... expired=False (M1_EVIDENCE 478d2819f51738dc...)
+QA PASS PV-A16350330704 blueberry-ph03-evidence-stubs-1 run 48435703839 digest 2ed00b1b40e93ede... expired=False (M1_EVIDENCE 2ed00b1b40e93ede...)
+QA PASS PV-A16349618110 blueberry-ph04-agent-ui-review-win64-4c78929fd104 run 48435698262 digest c812e3a5819b7535... expired=False (M1_EVIDENCE c812e3a5819b7535...)
+QA PASS PV-A16349541544 phase04-win-agent-e2e-evidence run 48433863373 digest f87a33094e791ed8... expired=False (M1_EVIDENCE f87a33094e791ed8...)
+QA PASS PV-A16349087601 phase03-e2e-evidence run 48433854870 digest a95cf689d0feeca8... expired=False (M1_EVIDENCE a95cf689d0feeca8...)
+QA PASS PV-10 reviewed artifact 16349618110 downloaded: zip sha256 c812e3a5819b75354725e8d357b50f7427b9b1f51b4c1d8e12007cb237e24b33
+QA PASS PV-11 inner review zip blueberry-ph04-agent-ui-review-win64-4c78929fd104.zip sha256 ff9c371ed11892ca1233108bca952dd6873f8ea1d13d14cf79ed73392b8d32c9 (listed in the author's SHA256SUMS)
+QA FINDING PV-13 README-REVIEW still describes blueberry.exe as 'Agent service not connected (desktop binding pending)'
+QA PASS PV-12 blueberry-agent-preview.exe sha256 b7d49f7b494deaba13d39cbf016ba49424500822c07e80dcee4e1a51e5fd4050; listed in SHA256SUMS=True; embeds source 4c78929fd1=True
+QA PASS PV-12 blueberry.exe sha256 aee58beb759c62f0e4435d902abf8f6c2a178dffe121f2d2219527d2603cc6d3; listed in SHA256SUMS=True; embeds source 4c78929fd1=True
+QA-SUMMARY provenance pass=19 fail=0 finding=1
+== job 149039450464 Windows clean E2E (commit-exact-4c78929) success
+source_sha=4c78929fd10433dd25cfae8f3fc672ef6302a4bb label=commit-exact-4c78929 runner=windows-2025
+e2e_backend=checked steps=21 failures=0
+PASS test_e2e_backend: 175 passed, 0 failed
+e2e rc=0
+QA INFO LOOP tests\ui\agent\test_bridge_ctl.exe exit codes: 0,-1073741819,0,0,0,0,0,0,0,0 ; access violations 1/10
+QA INFO LOOP qa_ctl_teardown_asis.exe exit codes: 0,0,0,0,0,0,0,-1073741819,0,0 ; access violations 1/10
+QA INFO LOOP qa_ctl_teardown_defer.exe exit codes: 0,0,0,0,0,0,0,0,0,0 ; access violations 0/10
+== job 149039450639 Windows — TLS controls through the product composi success
+source_sha=4c78929fd10433dd25cfae8f3fc672ef6302a4bb qa_sha=c7bda4e6ab397174149afabc29fedcea4042fb64 runner=windows-2025
+out\qa_m1_bridge.log:61:[7mQA-SUMMARY[0m pass=44 fail=0 finding=1 info=5
+QA INFO DP-01 5015 documents (15 edge + 5000 random, seed 20261210); QA = server = desktop on 5013
+QA PASS DP-02 divergences outside the documented unsafe-integer class: 0
+QA FINDING DP-03 integers beyond +/-2^53: server keeps exact int text, desktop and RFC 8785 use the double (2 documents)
+QA PASS DP-04 golden: 8 request digests = QA JCS = server request_digest (bad: [])
+QA PASS DP-05 golden catalogue m1_default: digest = QA JCS of {catalogue_version, policy_version, ops}
+QA PASS DP-05 golden catalogue m1_navigation_unavailable: digest = QA JCS of {catalogue_version, policy_version, ops}
+QA PASS DP-06 desktop request parse: 95 variants (as sent / ASCII-escaped / reordered accepted; tampered route, device, account, catalogue digest, policy, expiry, run, scope brand, input revision refused): wrong []
+QA INFO TLS-trusted origin https://localhost:8443 -> account state 5, last_error 'credentials_invalid'
+QA PASS TLS-trusted the trusted server is reached over TLS (refused by the server, not by TLS)
+QA INFO TLS-untrusted origin https://localhost:8444 -> account state 5, last_error 'offline'
+QA PASS TLS-untrusted refused at the TLS layer: never signed in, no server answer
+QA INFO TLS-revoked origin https://localhost:8445 -> account state 5, last_error 'offline'
+QA PASS TLS-revoked refused at the TLS layer: never signed in, no server answer
+QA INFO TLS-wrongname origin https://localhost:8446 -> account state 5, last_error 'offline'
+QA PASS TLS-wrongname refused at the TLS layer: never signed in, no server answer
+QA-SUMMARY tls fails=0

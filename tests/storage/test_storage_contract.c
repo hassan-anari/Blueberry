@@ -16,6 +16,7 @@
 #include "bb_stg_sync_internal.h"
 #include <stdlib.h>
 #include <string.h>
+int bb_store_set_authority(bbf_store *s, const char *role, int live, const char *account_id, int64_t as_of_ms, bbf_error *err);   /* storage-private (bb_stg_policy.h) */
 
 #ifndef BB_STG_FIXTURES
 #define BB_STG_FIXTURES "fixtures"
@@ -89,6 +90,7 @@ static int open_ws(stg_env *v, ws_ctx *w, const char *ws_id, const char *ws_name
     if (bbf_brand_create(w->s, brand_name, locale, w->brand, &e) != BBF_OK) return 0;
     stg_scope(w->s, w->brand, &w->sc);
     if (link && bb_sync_link(w->s, ACC01, TEN01, DEV01, &e) != BBF_OK) { printf("link: %s\n", e.message); return 0; }
+    if (link && bb_store_set_authority(w->s, "admin", 1, ACC01, 0, &e)) { printf("authority: %s\n", e.message); return 0; }   /* R01 B-2: link alone = unknown until /me; the composition root's role */
     return 1;
 }
 static void close_ws(ws_ctx *w) { bbf_store_close(w->s); w->s = NULL; }
@@ -292,6 +294,7 @@ static void test_wire_01(stg_env *v, const bb_json *g) {
                            cid, &ref, NULL, &e) == BBF_OK);
     CHECK(!strcmp(ref.sha256, "272baf6ca54cc6cd458b571a32ddf823e8fd99c873d438a7a7120deb899f4379"));
     CHECK(bb_sync_link(w.s, ACC01, TEN01, DEV01, &e) == BBF_OK);
+    CHECK(bb_store_set_authority(w.s, "admin", 1, ACC01, 0, &e) == BBF_OK);   /* R01 B-2: link alone = unknown until /me; the composition root's role */
     body = bb_sync_push_begin(w.s, &w.sc, bbf_unix_ms(), 100, &e);
     bj = body ? bb_json_parse(body, strlen(body), NULL, 0) : NULL;
     ops = bb_json_get(bj, "ops");

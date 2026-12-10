@@ -33,6 +33,8 @@ typedef struct bb_stg_rev_in {
 } bb_stg_rev_in;
 
 int bb_stg_kind_valid(const char *k);
+/* policy/merge.v1.json immutable_fields of a kind (member names, NULL-terminated) or NULL (PH03-W02-I01 restore) */
+const char *const *bb_stg_immutable_fields(const char *kind);
 int bb_stg_stage_valid(const char *s);
 int bb_stg_validate_data(const char *kind, const char *id, const bbf_scope *sc, const bb_json *d, const char *keep_stage, bbf_error *err);
 char *bb_stg_changed_fields(const bb_json *base, const bb_json *next);

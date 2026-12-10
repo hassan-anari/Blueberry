@@ -1,5 +1,19 @@
 # J-MODEL handoff — PH06-J-MODEL01 Optional Semantic Model V1 closure
 
+## PH06-J-MODEL02 update (latest) — FINAL-SEMANTIC-MODEL-ENGINEERING-CLOSURE
+Details: `J-MODEL02_CRITERIA.md` (declared first, `3a87938`) and `J-MODEL02_RESULTS.md`.
+- Final executable head `543908dc47a6a91df81079357c075c6f43fdbf55`; recorded static-CRT run 48593536597 (head `0e4746dc`).
+- Decision 1 ORT format: NOT FEASIBLE (int8w bytes 386.3 MiB > 359.8 MiB cap); no candidate created.
+- Decision 2 static-CRT ORT 1.32.0 (`5ce3f3fa…3794`, packaged as `bb_onnxruntime_mt.dll`): provenance PASS, closure PASS,
+  Windows package admission PASS without VC++ package (O00–O04), official-vs-static bit-identical, F2 on static PASS
+  (99.955 % / 99.688 %). Official ORT + VC++ package still refused by OD-7 (control). Redistribution open.
+- Lifecycle: process policy 30 cycles PASS (second-half growth −0.7 MiB); lease 3.0 MiB; long soak NOT RUN.
+- QA4: FAIL unchanged (int8w 2.77×/9.26×, peak 337 %; FP32 peak 479 %).
+- #51×#82 consolidation: Rules-only `bbsem_model_open_services` stub added; plat.c/bbsem_cli.c blob-identical to #51
+  `9d3a2d70`; Rules-only target links with no loader symbols; tests/parity/N2 PASS on Windows (run 48595760385).
+- Next: owner decisions on QA4, static-CRT acceptance and redistribution. Do not re-run F2 or the static build.
+
+
 **Status: READY-FOR-SEMANTIC-MODEL-TARGETED-ACCEPTANCE** (engineering evidence package; gate verdicts below, several
 are FAIL/BLOCKED and are reported, not hidden). Draft PR #82 only: no merge, no activation, no public `semantic@1`,
 no signing, no deployment, no weights committed or uploaded.

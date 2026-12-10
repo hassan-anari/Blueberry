@@ -7,7 +7,7 @@
 | Baseline (frozen input) | `1affa09466d23af56c16e9f78b85c805f3c37fe0` = head of `phase04/agent-bridge-m1` (operational Agent M1 candidate, PR #67) |
 | Binding findings | independent QA PR #70 at `1aa4b1b66fceb2b3a925ad8c88fabfc1db86f1a5`, `qa/phase04/agent-ui/REVIEW.md` |
 | Preserved | PR #48 (`phase04/agent-ui`, historical) and PR #70 (`phase04/qa-agent-ui`) are not touched; QA-owned paths are not modified |
-| Status | **CHECKPOINT (not final acceptance)** — all eight findings fixed + F-M1-07 coverage; final CI on the last SHA pending. See "Current state". |
+| Status | **READY-FOR-TARGETED-AGENT-UI-DELTA-REVIEW** — final executable SHA `d7591436ff95b2a276573be5cadb0ade8649c028`; later commits are docs-only (this file). |
 
 ## Frozen inputs read
 AGENTS.md; `qa/phase04/agent-ui/REVIEW.md` + `HANDOFF.md` (PR #70 @ `1aa4b1b`); M1 docs under
@@ -51,33 +51,40 @@ fault injection; **engineering evidence, not Windows evidence**). Result: `QA-SU
 8. F-M1-07: local-action card visuals + UIA for every state through the real controller and ledger.
 9. Validation: targeted Windows CI (phase04-agent-ui) + regression workflows on the exact final SHA.
 
-## Current state (updated continuously)
-- HEAD: see the PR head (this commit). Earlier checkpoints: `9e305fd` (1), `4566100` (2), `df784e4`, `3657937`, `ad96e98`, `a3da03f`.
-- COMPLETED: QA-L-01/02, QA-L-03, QA-L-04/L-O6 (BB-CUI-007), QA-L-05 (overlay < 1440 px), QA-L-06, L-O7, L-O8 (preview
-  isolation + fixture id base), F-M1-07 (test_ui_local_action + preview states), L02-N1 (found while fixing QA-L-01: a
-  re-bind / new conversation inherited the previous conversation's device-local versions; `bb_agent.c` now clears them on
-  `set_transport` and conversation create; regression in test_ui_agent_l02). Dispositions: `DISPOSITIONS.md`.
-- Local (Linux aarch64 headless, zig cc, Debug): test_agent_core 198/0, test_bridge_ctl 78/0, test_bridge 484/0,
-  test_ui_agent 70/0, test_ui_agent_l02 181/0, test_ui_local_action 70/0, test_ui_shell/idle/a11y/overlay PASS;
-  QA probes (PR #70, unchanged) `pass=124 fail=0 finding=1` (the one is U-05's data count, see DISPOSITIONS L-O7).
-- CI (Windows unless noted):
-  - phase04-agent-ui 48524057073 @ `3657937`: build + ctest -L ui PASS (incl. new suites), QA probes after-fix
-    `qa_dock_control` 1280/1366/1440 inside; preview selftest FAILED (#18 OV-07-rate-limited "no transcript" after the
-    L-O8 isolation) -> fixed in `a3da03f`.
-  - phase04-agent-ui 48527903047 @ `a3da03f`: ctest PASS; preview selftest FAILED (#24/#25 versions: device-local
-    versions carried across fixture servers = product defect L02-N1) -> fixed in the next checkpoint; re-run pending.
-  - phase04-win-agent-e2e 48525405290 @ `ad96e98`: PASS (real backend, Windows).
-  - phase03-e2e (Linux, real backend): `ad96e98` 48525508561 FAILED twice at step 16 (`bb_online_sync_now` BUSY race =
-    QA-M1-F01, owned by M1-R01, fixed on the base branch in `ef9c006`; not in this delta); `a3da03f` 48528774694 PASS
-    20/0; baseline `1affa09` 48528148344 + 48528780491 PASS.
-  - phase03-build 48528265084 @ `a3da03f`: stubs PASS; release FAILED: `test_bridge_ctl` SEGFAULT (pre-existing M1 ledger
-    lifetime defect under M1-R01 on the base branch, `defc817` witness; this delta does not touch bb_bridge*); debug
-    pending.
-- Base branch moved: `phase04/agent-bridge-m1` is now `defc817` (M1-R01, another owner). Not merged in (baseline is
-  `1affa09` by instruction); `git merge-tree` of this branch with `defc817`: no conflict, no overlapping files.
-- REMAINING: re-dispatch phase04-agent-ui on the final SHA (preview selftest green), phase03-build on the final SHA,
-  download the final artifact, record SHA-256 + after captures list, flip Status to READY.
-- NEXT: dispatch phase04-agent-ui + phase03-build at this checkpoint's SHA.
+## Final state
+- Final executable SHA: `d7591436ff95b2a276573be5cadb0ade8649c028` (checkpoint 3). Commits after it change only
+  `docs/development/phase04/agents/L-AGENT-UI/L02/` (no source, test, CMake or workflow change).
+- Findings (exact dispositions in `DISPOSITIONS.md`): QA-L-01, QA-L-02, QA-L-03, QA-L-04, L-O6, QA-L-05, QA-L-06,
+  L-O7, L-O8 = FIXED; F-M1-07 = COVERED (all six card states through the real controller/ledger/binding, no simulated
+  success); L02-N1 (new, found during QA-L-01) = FIXED (device-local versions cleared on re-bind and conversation create).
+- Final CI @ `d7591436`, all **success**:
+  - phase04-agent-ui 48533799966, job 149107733243: build (warnings as errors), ctest -L ui (incl. test_ui_agent_l02,
+    test_ui_local_action), PR #70 QA probes before (baseline, 8 findings) and after (`QA-SUMMARY pass=124 fail=0
+    finding=1 info=32`), product selftest 43/43 screenshots + 15 UIA walks, agent preview selftest 59/59 states
+    (labelled fixture, synthetic data), imports system DLLs only.
+    Artifact `blueberry-ph04-agent-ui-review-win64-d7591436ff95` id 16400548766, 89843194 bytes,
+    SHA-256 `98e2cd806051f401270b94c20f85e360a578dad5813bc90d1477dbd33ff2ef28`; inner owner-review ZIP SHA-256
+    `43c7358ebc31f8349d37a4326589b8e81bb7df7830eaea8f9bd8035a2507c622` (unsigned engineering build, NOT A RELEASE).
+  - phase03-build 48533805189: release 149107752876, debug-asserts 149107753268, stubs 149107753366 (the
+    `test_bridge_ctl` SEGFAULT seen once on 48528265084 @ `a3da03f` did not recur; it is the pre-existing M1 ledger
+    lifetime defect under M1-R01 on the base branch, witness `defc817`; this delta does not touch bb_bridge*).
+    Artifact `blueberry-ph03-win64-d7591436ff95` id 16400998173, SHA-256
+    `8f630d66b95bb8c147de182ac5aa4ac1ac55d312be33bb20f9108767c100f9d1`.
+  - phase04-win-agent-e2e 48533806885 (job 149107748403, real backend over TLS), server-ci 48533806893,
+    contracts-v1 48533806897 / 48533794390.
+  - phase03-e2e 48536059542, job 149115637277 (Linux, real backend): success.
+- Capture classes: `ui-selftest-product/` = product build (AGENT-01 not connected); `ui-selftest-agent-preview/` =
+  preview build with labelled synthetic fixture; `qa-probe/` = PR #70 independent probes; headless test screenshots
+  (`ui/`) = test fixtures. Before captures: `evidence/before-4c78929/` and `evidence/baseline-1affa09/`; after: the
+  artifact above (dock matrix HOME-01_OV-01-dock at 1280x720/1366x768/1440x900/1600x1000 x EN/FA x light/dark;
+  AGENT-01_local-action-* for waiting/awaiting/cancelled/expired/refused/unavailable). effect_unknown has no preview
+  capture (it needs an interrupted dispatch); it is asserted and captured by test_ui_local_action.
+- NOT RUN: Narrator, physical IME, per-monitor DPI / non-100 % scale, manual pointer/hover. UIA is checked by
+  automated tree walks only.
+- Known, outside this delta: QA-M1-F01 explicit-sync BUSY race (phase03-e2e 48525508561 @ `ad96e98` failed at step
+  16, passed on rerun and on `a3da03f` 48528774694); M1 ledger lifetime (above). Both owned by M1-R01 on the base.
+- Base branch moved to `defc817` (M1-R01); not merged in (baseline `1affa09` by instruction); no overlapping files.
+- PR #48 and PR #70 untouched. No merge, force-push or deployment.
 
 ## Checkpoints
 | # | Remote SHA | Content |

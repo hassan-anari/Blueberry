@@ -42,3 +42,7 @@ open carry the route as value, the state is a live region. Controller, ledger, n
 Narrator / screen-reader session, physical IME, per-monitor DPI / scale factors / multi-monitor and manual pointer hover
 were **NOT RUN**. Windows evidence is CI (hosted runner: headless suites on Windows, Win32 selftest captures and the
 in-process UIA walks); see HANDOFF.md for run ids and artifact SHA-256.
+
+
+## Final verification
+All dispositions verified on final executable SHA `d7591436ff95b2a276573be5cadb0ade8649c028`; CI run ids, artifacts and SHA-256 in `HANDOFF.md` (Final state). L02-N1 (device-local versions carried across re-bind / new conversation): FIXED in `d7591436`, regression in test_ui_agent_l02.

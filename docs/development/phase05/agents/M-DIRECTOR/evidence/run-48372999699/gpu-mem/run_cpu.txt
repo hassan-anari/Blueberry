@@ -1,0 +1,6 @@
+dir_gpu_mem cpu: 500 iterations, 500 fully successful, 0 operation failures (series: D:\a\Blueberry\Blueberry/ev/mem_cpu.csv)
+RENDERER (none)
+GL_DLL (none)
+OPENGL32_EVER_MAPPED 0
+
+exit=0 seconds=17.1115553

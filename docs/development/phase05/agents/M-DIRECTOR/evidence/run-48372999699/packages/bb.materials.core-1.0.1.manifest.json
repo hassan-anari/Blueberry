@@ -1,0 +1,211 @@
+{
+ "schema": 1,
+ "id": "bb.materials.core",
+ "version": "1.0.1",
+ "kind": "asset-pack",
+ "signing_class": "asset",
+ "license": "CC0-1.0",
+ "source": "https://github.com/hassan-anari/Blueberry",
+ "provenance": {
+  "repository": "hassan-anari/Blueberry",
+  "source_sha": "0f17e0b3abd540a715f055a57aecc098a82a8bdd",
+  "task": "PH05-M01/M02",
+  "signing": "TEST ONLY (test-director-ci)",
+  "inventory": "PROVENANCE.json",
+  "pack_identity_sha256": "7ff54f913f56d9114df5e8c01f8ac4b6a35022da6580807365e0ab93c04c100c"
+ },
+ "platforms": [
+  "any"
+ ],
+ "core_api": {
+  "min": 1,
+  "max": 1
+ },
+ "title": {
+  "en": "Core interior materials",
+  "fa": "متریال‌های پایه فضای داخلی"
+ },
+ "archive": {
+  "url": "bb.materials.core-1.0.1.zip",
+  "sha256": "8f97d808b2f63b9c68c9900f95ec55cd9fa855cc238b8889badfa7a9a5543e4f",
+  "bytes": 1075071,
+  "unpacked_bytes": 1099880
+ },
+ "files": [
+  {
+   "path": "PROVENANCE.json",
+   "sha256": "8278f4c4710cd12d2c8ee1b6348c2272623a53d48aa87be13210a47a5454d8e3",
+   "bytes": 11791
+  },
+  {
+   "path": "bindings.json",
+   "sha256": "2de134acb388705570dab9ab477e32009c987b5d39031dd8c3a3c028e4287fad",
+   "bytes": 2841
+  },
+  {
+   "path": "materials.json",
+   "sha256": "d579e5eb0241e4950a0a39bd5aa4f1536f5a8fea3853ef94d96a1dee59229033",
+   "bytes": 6778
+  },
+  {
+   "path": "pack.json",
+   "sha256": "7ff54f913f56d9114df5e8c01f8ac4b6a35022da6580807365e0ab93c04c100c",
+   "bytes": 5793
+  },
+  {
+   "path": "textures/concrete_polished_detail.jpg",
+   "sha256": "f6b85d5d120d524dee55a6d0493681620bc513f42125b735e2f9085503d9024c",
+   "bytes": 110137
+  },
+  {
+   "path": "textures/concrete_polished_nrm.jpg",
+   "sha256": "fb7ab870bea6c387863b549c48e61ec4a97b1dfcf99fcba7f933eff2ba41d062",
+   "bytes": 16323
+  },
+  {
+   "path": "textures/concrete_polished_orm.jpg",
+   "sha256": "5b878ad03cdf51fcfa07559411a381184cdda4720bf6fe351bafec3bcfc87fc6",
+   "bytes": 9623
+  },
+  {
+   "path": "textures/fabric_linen_detail.jpg",
+   "sha256": "0d2f1bbe8564ad7be10ed0522a03757d0ee5d19518f3de7e3491ad2f12e38240",
+   "bytes": 5923
+  },
+  {
+   "path": "textures/fabric_linen_orm.jpg",
+   "sha256": "d28aef67fb43b7a491fcdb24301c6c876bcf82fbfe2a67bbd3f0ba0f9f15e60c",
+   "bytes": 15865
+  },
+  {
+   "path": "textures/fabric_upholstery_detail.jpg",
+   "sha256": "37c6beac124a838c82386f84b5cc1a3111cbf962a23ad9ef1079f657c2c387a5",
+   "bytes": 42410
+  },
+  {
+   "path": "textures/fabric_upholstery_nrm.jpg",
+   "sha256": "1790af803a50d613afd9cba4d613e9431918ba49c55f0b648203983508d98180",
+   "bytes": 18731
+  },
+  {
+   "path": "textures/fabric_upholstery_orm.jpg",
+   "sha256": "e26595430d199165935e1205283adc6467edc3aa860e2bfefdf131ba94f17b80",
+   "bytes": 26415
+  },
+  {
+   "path": "textures/leather_detail.jpg",
+   "sha256": "af53fd5e249002b78c03ccd1657e81d132bf7c5950edb74215f8eec80a349356",
+   "bytes": 26372
+  },
+  {
+   "path": "textures/leather_nrm.jpg",
+   "sha256": "790ee9b3890ca7b747a32b1ae64809f51924539bce7fa8e813e5dbad6c35c406",
+   "bytes": 13252
+  },
+  {
+   "path": "textures/leather_orm.jpg",
+   "sha256": "50c8ace2d80a7a02f2bb9ff4504351f8ec9bc99dfc95fc2faa46b665bd3adcef",
+   "bytes": 30672
+  },
+  {
+   "path": "textures/metal_brushed_detail.jpg",
+   "sha256": "d5786774cc8b63586ecaf595e403156f25210298d9826899eb728959e00b5dd5",
+   "bytes": 21415
+  },
+  {
+   "path": "textures/metal_brushed_orm.jpg",
+   "sha256": "c64b9a170aa498a263f4cf7ec9e714e9829ebff91765aefe4cfa2ca9c41debd3",
+   "bytes": 28127
+  },
+  {
+   "path": "textures/plaster_painted_detail.jpg",
+   "sha256": "32c156b9d6f1262cf0d423126ab5e464f5d85f656c5473e7fd747d9e8ddd376d",
+   "bytes": 47471
+  },
+  {
+   "path": "textures/plaster_painted_nrm.jpg",
+   "sha256": "d7f9e57245e5415ee845f70ad7e643042da378685fee62c31049925bc49f505a",
+   "bytes": 68537
+  },
+  {
+   "path": "textures/plaster_painted_orm.jpg",
+   "sha256": "cff883ff630de056e5f556dbd82502ed75f0dc7f19e31648d88031780a052ac4",
+   "bytes": 6751
+  },
+  {
+   "path": "textures/tile_terracotta_detail.jpg",
+   "sha256": "b8a3489d4b5c036975856a5cc7e23721afddbd0d08085bf3f81146342c297373",
+   "bytes": 83419
+  },
+  {
+   "path": "textures/tile_terracotta_nrm.jpg",
+   "sha256": "64bff85468b1a7b7e4ebed1a36f0b8765e54c4d0ce217fe07c6b1cd488b56653",
+   "bytes": 34975
+  },
+  {
+   "path": "textures/tile_terracotta_orm.jpg",
+   "sha256": "9223024f43d5995117c8dc1532a83805cfff6dd9b890f58649e89171c7f01219",
+   "bytes": 12300
+  },
+  {
+   "path": "textures/wood_dark_detail.jpg",
+   "sha256": "c93f478d140868149217b689370ef4c09deaca824486ed0fa61726cf96a07829",
+   "bytes": 47822
+  },
+  {
+   "path": "textures/wood_dark_orm.jpg",
+   "sha256": "7efedd905765fdb9684ad252c21797c850311a046696bf439c868c9b13fa436d",
+   "bytes": 11391
+  },
+  {
+   "path": "textures/wood_natural_detail.jpg",
+   "sha256": "ef397e30958b1b0a7f916260faf45468091a45d7a6218dfcaec1273b79f3f489",
+   "bytes": 65044
+  },
+  {
+   "path": "textures/wood_natural_orm.jpg",
+   "sha256": "a7067483581c2fe06971f7d62e8d2598c9317bc4765594efbd262646efd93e85",
+   "bytes": 21184
+  },
+  {
+   "path": "textures/wood_oak_floor_detail.jpg",
+   "sha256": "6f37a4d3d8c522b659dec58623372ec3d79704bf04f9f64c892fb8664796cbdd",
+   "bytes": 61701
+  },
+  {
+   "path": "textures/wood_oak_floor_nrm.jpg",
+   "sha256": "0aba43c3b66c8bec793a80ad3680c9027f471c753085052b4567f156a01faf62",
+   "bytes": 22175
+  },
+  {
+   "path": "textures/wood_oak_floor_orm.jpg",
+   "sha256": "20af37454328040ffbd1cff55bcf46c73d5b36efe45c397b4b587d978fff4cec",
+   "bytes": 7008
+  },
+  {
+   "path": "textures/wood_painted_detail.jpg",
+   "sha256": "059da168a3726bafa0e865bf3bf9d0e39a8810bae96b44c99f2a314c4708903a",
+   "bytes": 7790
+  },
+  {
+   "path": "textures/wood_painted_orm.jpg",
+   "sha256": "ee7655b0e11f3a58d635d9dcf500ea785b17d165d272f58b1135cb4b53dd9e78",
+   "bytes": 12909
+  },
+  {
+   "path": "textures/wood_walnut_panel_detail.jpg",
+   "sha256": "db309a9bf7b2e3273d34da09d41c1c8987b8d388671468967d5d230bd0c1403d",
+   "bytes": 98798
+  },
+  {
+   "path": "textures/wood_walnut_panel_nrm.jpg",
+   "sha256": "2eb8f0b561bbce4683ba7d89bed7b6db3b9bcf5126540300a256b81328a8401b",
+   "bytes": 78975
+  },
+  {
+   "path": "textures/wood_walnut_panel_orm.jpg",
+   "sha256": "cdaf3331f96d966748036b2b2a9016ac755f8ba4eec78e41519f5413df5ccc39",
+   "bytes": 19162
+  }
+ ]
+}

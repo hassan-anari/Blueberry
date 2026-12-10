@@ -1111,8 +1111,11 @@ static int do_lease_remove(const opts *o, jb *b) {
     jstr(b, e.message);
     jf(b, ",\"active_after\":\"%s\",\"leases\":%d}", act == 1 ? ver : "", bbf_pkg_lease_count(c.pm, o->model));
     memset(&e, 0, sizeof e);
-    jf(b, ",\"rc_unload_asr\":\"%s\",\"model_leases_after_unload\":%d", bbf_status_name(bbf_host_unload(c.h, MOD_ASR, 10000, &e)),
-       bbf_pkg_lease_count(c.pm, o->model));
+    {   /* sequenced: the lease count must be read AFTER the unload returned (argument evaluation order is unspecified) */
+        int ur = bbf_host_unload(c.h, MOD_ASR, 10000, &e);
+        int lc = bbf_pkg_lease_count(c.pm, o->model);
+        jf(b, ",\"rc_unload_asr\":\"%s\",\"model_leases_after_unload\":%d", bbf_status_name(ur), lc);
+    }
     memset(&e, 0, sizeof e);
     impact[0] = 0;
     rm2 = bbf_pkg_remove(c.pm, o->model, o->model_version, 0, impact, sizeof impact, &e);

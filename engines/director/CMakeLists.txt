@@ -51,6 +51,11 @@ target_compile_definitions(bb_director_static PRIVATE DIR_BUILD_INFO="${DIR_BUIL
 target_compile_options(bb_director_static PRIVATE ${DIR_WARN})
 target_link_libraries(bb_director_static PUBLIC bb3d_core)
 
+# packaging helper (not staged): writes the describe() manifest that package.py signs as engine.manifest.json
+add_executable(dir_describe tools/dir_describe.c)
+set_target_properties(dir_describe PROPERTIES ${DIR_C99})
+target_link_libraries(dir_describe PRIVATE bb_director_static)
+
 if(DIR_BUILD_TESTS)
   foreach(t dir_tests dir_interact dir_gpu_harness dir_pkg_smoke dir_gpu_mem)
     add_executable(${t} tests/${t}.c tests/dir_testlib.c)

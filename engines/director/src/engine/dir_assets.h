@@ -37,6 +37,9 @@ const dir_catalog *dir_leases_catalog(const dir_leases *ls);
 /* OD-9: the status a render must fail with for an unusable pin (BBF_OK when every pin is usable) */
 int dir_leases_pin_status(const dir_leases *ls, const dir_resolution *r, char *msg, size_t mc);
 int dir_leases_count(const dir_leases *ls);
+/* BBF_OK, or the status of the first verified read that failed for a reason other than "not in the inventory" (a file
+ * whose bytes no longer match the signed inventory: BBF_E_VERIFY). Checked after building and after rendering. */
+int dir_leases_read_status(const dir_leases *ls, char *msg, size_t mc);
 /* releases every lease and removes every mount (any thread; idempotent for NULL) */
 void dir_leases_release(dir_leases *ls);
 

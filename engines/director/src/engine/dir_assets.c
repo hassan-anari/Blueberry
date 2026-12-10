@@ -8,8 +8,16 @@
 
 #define DIR_LEASE_MAX (DIR_MAX_PACKAGES * 2)
 
+static const char *stname(int st) {   /* diagnostics text only */
+    switch (st) { case BBF_E_NOT_FOUND: return "NOT_FOUND"; case BBF_E_VERIFY: return "VERIFY"; case BBF_E_STATE: return "STATE";
+    case BBF_E_BUSY: return "BUSY"; case BBF_E_FORBIDDEN: return "FORBIDDEN"; case BBF_E_UNAVAILABLE: return "UNAVAILABLE"; case BBF_E_ARG: return "ARG";
+    default: return "error"; }
+}
+
+typedef struct dir_leases dir_leases_t;
 typedef struct lease_ent {
     const bbf_host_services_v1 *svc;
+    dir_leases_t *owner;
     bbf_asset_lease *lease;
     char root[32];                       /* bb3d mount, "" when not mounted */
     char id[129], version[65];
@@ -22,13 +30,9 @@ struct dir_leases {
     char pin_msg[DIR_MAX_PACKAGES][160];
     int dep_status; char dep_msg[200];   /* first dependency failure (BBF_OK when none) */
     dir_catalog *cat;
+    volatile int read_status; char read_msg[200];   /* first verified-read failure (BBF_E_VERIFY ...) */
 };
 
-static const char *stname(int st) {   /* diagnostics text only */
-    switch (st) { case BBF_E_NOT_FOUND: return "NOT_FOUND"; case BBF_E_VERIFY: return "VERIFY"; case BBF_E_STATE: return "STATE";
-    case BBF_E_BUSY: return "BUSY"; case BBF_E_FORBIDDEN: return "FORBIDDEN"; case BBF_E_UNAVAILABLE: return "UNAVAILABLE"; case BBF_E_ARG: return "ARG";
-    default: return "error"; }
-}
 static volatile int g_live;
 static pthread_mutex_t g_live_mu = PTHREAD_MUTEX_INITIALIZER;
 static void live_add(int d) { pthread_mutex_lock(&g_live_mu); g_live += d; pthread_mutex_unlock(&g_live_mu); }
@@ -44,7 +48,15 @@ int dir_asset_src_usable(const dir_asset_src *src) {
 static int lease_read(void *ctx, const char *rel, size_t max, char **data, size_t *len) {
     lease_ent *le = (lease_ent *)ctx; bbf_asset_file *f = NULL; bbf_asset_view v; bbf_error e; char *buf;
     memset(&v, 0, sizeof v); v.abi = 1; v.size = (uint32_t)sizeof v; memset(&e, 0, sizeof e);
-    if (le->svc->asset_file_open(le->lease, rel, &f, &v, &e) != BBF_OK || !f) return -1;
+    int st = le->svc->asset_file_open(le->lease, rel, &f, &v, &e);
+    if (st != BBF_OK || !f) {
+        /* a digest failure is never degraded to a missing texture: the request fails BBF_E_VERIFY (dir_leases_read_status) */
+        if (st != BBF_E_NOT_FOUND && le->owner->read_status == BBF_OK) {
+            snprintf(le->owner->read_msg, sizeof le->owner->read_msg, "%s@%s/%s: %s %.120s", le->id, le->version, rel, stname(st), e.message);
+            le->owner->read_status = st != BBF_OK ? st : BBF_E_INTERNAL;
+        }
+        return -1;
+    }
     if (v.bytes > (uint64_t)max) { le->svc->asset_file_close(f); return -1; }
     if (!(buf = (char *)malloc((size_t)v.bytes + 1))) { le->svc->asset_file_close(f); return -1; }
     if (v.data) memcpy(buf, v.data, (size_t)v.bytes);
@@ -89,14 +101,17 @@ static int lease_one(dir_leases *ls, const char *id, const char *ver, const char
     }
     live_add(1);
     le = &ls->e[ls->n++]; memset(le, 0, sizeof *le);
-    le->svc = ls->src.svc; le->lease = l;
+    le->svc = ls->src.svc; le->lease = l; le->owner = ls;
     snprintf(le->id, sizeof le->id, "%s", id); snprintf(le->version, sizeof le->version, "%s", ver);
     /* the host reports what it leased; an exact pin is never substituted (defence in depth) */
     if (!info.version || strcmp(info.version, ver) || !info.package_id || strcmp(info.package_id, id)) {
         snprintf(msg, mc, "%s@%s: host leased a different identity", id, ver); return BBF_E_VERIFY;
     }
     if (bb3d_vfs_mount(lease_read, le, le->root, sizeof le->root)) { le->root[0] = 0; snprintf(msg, mc, "%s@%s: no mount slot", id, ver); return BBF_E_BUSY; }
-    if (dir_catalog_add_pack(ls->cat, le->root, id, ver) != 0) { snprintf(msg, mc, "%s@%s: pack.json is not a Director asset pack of that identity", id, ver); return BBF_E_FORMAT; }
+    if (dir_catalog_add_pack(ls->cat, le->root, id, ver) != 0) {
+        if (ls->read_status != BBF_OK) { snprintf(msg, mc, "%s", ls->read_msg); return ls->read_status; }   /* e.g. BBF_E_VERIFY */
+        snprintf(msg, mc, "%s@%s: pack.json is not a Director asset pack of that identity", id, ver); return BBF_E_FORMAT;
+    }
     return BBF_OK;
 }
 
@@ -143,6 +158,11 @@ int dir_leases_resolve(const dir_asset_src *src, const dir_scene *s, dir_leases 
 
 const dir_catalog *dir_leases_catalog(const dir_leases *ls) { return ls ? ls->cat : NULL; }
 int dir_leases_count(const dir_leases *ls) { return ls ? ls->n : 0; }
+int dir_leases_read_status(const dir_leases *ls, char *msg, size_t mc) {
+    if (!ls || ls->read_status == BBF_OK) return BBF_OK;
+    if (msg && mc) snprintf(msg, mc, "verified read failed: %s", ls->read_msg);
+    return ls->read_status;
+}
 
 int dir_leases_pin_status(const dir_leases *ls, const dir_resolution *r, char *msg, size_t mc) {
     int i, worst = BBF_OK, wi = -1;

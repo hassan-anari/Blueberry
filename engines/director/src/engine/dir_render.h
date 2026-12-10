@@ -45,6 +45,7 @@ struct dir_asset_src;
 dir_session *dir_session_open_src(const struct dir_asset_src *src, const char *scene_json, size_t len, dir_issues *issues,
                                   int *status, char *msg, size_t mc);
 int dir_session_lease_count(const dir_session *ss);
+int dir_session_read_status(const dir_session *ss);   /* BBF_E_VERIFY once a verified read failed (frame must be dropped) */
 void dir_session_close(dir_session *ss);
 const dir_scene *dir_session_scene(const dir_session *ss);
 const dir_resolution *dir_session_resolution(const dir_session *ss);

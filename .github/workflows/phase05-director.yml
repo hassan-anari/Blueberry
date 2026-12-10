@@ -21,14 +21,9 @@ on:
         description: "product switch-path iterations for the frozen GPU memory criterion (>= 500 for acceptance)"
         required: false
         default: "500"
-  push:
-    branches: [phase05/director]
-    paths:
-      - "engines/director/**"
-      - "tools/director/**"
-      - "contracts/v1/**"
-      - "src/packages/**"
-      - ".github/workflows/phase05-director.yml"
+  # PH05-M-ADOPT01: push trigger removed. This PH05-M01/M02 workflow (tested SHA 757e2da, run 48372999699) is kept for
+  # dispatch only: its frozen GPU memory experiments must not be re-run without a material evidence-integrity problem
+  # (HANDOFF), and its windows-pm job exercised the removed F3 store scan. The adoption runs in phase05-director-adopt.yml.
 
 concurrency:
   group: phase05-director-${{ github.event_name }}-${{ inputs.ref || github.ref }}

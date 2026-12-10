@@ -133,6 +133,7 @@ static int v_render(bbf_director_session *s, const char *view_json, int32_t w, i
     bj_free(&d);
     if (rc == 1) { bb3d_frame_free(&fr); return BBF_CANCELLED; }
     if (rc != 0 || !fr.rgba) { bb3d_frame_free(&fr); return BBF_E_INTERNAL; }
+    if ((rc = dir_session_read_status(s->ss)) != BBF_OK) { bb3d_frame_free(&fr); return rc; }   /* never a frame from unverified bytes */
     if (pg && pg->cancel && *pg->cancel) { bb3d_frame_free(&fr); return BBF_CANCELLED; }
     if (!(vf = (view_frame *)calloc(1, sizeof *vf)) || !(vf->px = (uint8_t *)malloc((size_t)w * (size_t)h * 4))) { free(vf); bb3d_frame_free(&fr); return BBF_E_INTERNAL; }
     for (i = 0; i < w * h; i++) {               /* RGBA (opaque renderer output) -> BGRA premultiplied */

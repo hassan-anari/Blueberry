@@ -1,0 +1,302 @@
+name: phase05-director-adopt
+# PH05-M-ADOPT01 (owner: M-DIRECTOR): the accepted CPU Director engine adopted by the promoted native contract 1.5.0
+# product host (foundation c2572623). Windows x64 build + execution of the actual engine (bb.director 0.6.0), the accepted
+# engine / interaction / GPU-fallback / packaging suites, canonical packaging with the signed engine.manifest.json, and the
+# product-host suite dir_host: the REAL package manager (test-trust build of the unmodified src/packages), the REAL trust
+# gate and the REAL native host load the packaged engine and render scenes pinning the canonical asset packs 1.0.1 under an
+# ASCII and a Persian / mixed-Unicode root. TEST signatures only; no release, no production signing, no activation, no GPU
+# activation. The frozen GPU memory experiments (phase05-director.yml windows-gpu-mem) are NOT re-run (F4 stays NO-GO).
+# Every required step records its real exit code; each job's Gate step fails the job unless every required step succeeded.
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "exact branch or full SHA to build"
+        required: false
+        default: ""
+  push:
+    branches: [phase05/director]
+    paths:
+      - "engines/director/**"
+      - "tools/director/**"
+      - "contracts/v1/**"
+      - "src/**"
+      - "include/**"
+      - ".github/workflows/phase05-director-adopt.yml"
+
+concurrency:
+  group: phase05-director-adopt-${{ github.event_name }}-${{ inputs.ref || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  PYTHONIOENCODING: utf-8
+  LINK_FLAGS: "-static-libgcc -Wl,-Bstatic -lwinpthread -Wl,-Bdynamic"
+  DIR_VERSION: "0.6.0"          # PH05-M-ADOPT01: engine adopts native contract 1.5.0 host services -> new immutable identity (0.5.2 stays as produced)
+  PACK_VERSION: "1.0.1"         # accepted asset packs: one identity, re-produced from the revision that defined them and checked byte-for-byte
+  PACK_SOURCE_SHA: 0f17e0b3abd540a715f055a57aecc098a82a8bdd
+  PACK_CANONICAL_SUMS: "37ef1d9c0dfdf04ff25a0de96f523f3b9dba14e864dc00550f2cc40a7473f12c bb.assets.interior-1.0.1.zip;10c10a91168b69f717a17d77482f922af2b1b1112e116c1f791005ad4fb7640a bb.assets.interior-1.0.1.manifest.json;ba0cf722554c133dcc1599e20568243800423091a439c1a0f724aef1b9025693 bb.assets.interior-1.0.1.manifest.json.sig;8f97d808b2f63b9c68c9900f95ec55cd9fa855cc238b8889badfa7a9a5543e4f bb.materials.core-1.0.1.zip;796add12ca0a6136a53bc60af8a36d5a20a8df3bc172151f3c135ba33b5ba0fa bb.materials.core-1.0.1.manifest.json;fb9d6d55229390251f374c9dcd086104114b9049f1039e962e183bf1da1d0ca7 bb.materials.core-1.0.1.manifest.json.sig"
+
+jobs:
+  windows-engine:
+    name: Windows x64 - bb.director 0.6.0 build, accepted engine/interaction/fallback suites, canonical packages
+    runs-on: windows-2025
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - name: Git line endings
+        shell: pwsh
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+          fetch-depth: 1
+      - name: Source SHA
+        shell: pwsh
+        run: |
+          $sha = (git rev-parse HEAD).Trim(); if ($sha.Length -ne 40) { throw "bad SHA $sha" }
+          "BB_SHA=$sha" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+      - uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c   # v2.34.0
+        with:
+          msystem: UCRT64
+          release: true
+          update: false
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: msys2-pkg-cache
+          key: msys2-ucrt64-${{ hashFiles('tools/ci/msys2-ucrt64.lock') }}
+      - name: Locked toolchain (tools/ci/msys2-ucrt64.lock, SHA-256 verified)
+        run: |
+          mkdir -p evidence
+          bash tools/ci/msys2_install_locked.sh tools/ci/msys2-ucrt64.lock msys2-pkg-cache 2>&1 | tail -3
+          { echo "source_sha=$BB_SHA"; echo "runner=windows-2025 msystem=$MSYSTEM"; echo "lock_sha256=$(sha256sum tools/ci/msys2-ucrt64.lock | cut -d' ' -f1)";
+            gcc --version | head -1; cmake --version | head -1; echo "ninja $(ninja --version)"; python --version; } | tee evidence/toolchain.txt
+      - name: Configure + build (C99, Release, static libgcc/winpthread)
+        run: |
+          cmake -S engines/director -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DDIR_BUILD_INFO="ph05-adopt ${BB_SHA::12} windows-x64 mingw-ucrt" \
+            -DDIR_ENGINE_VERSION=$DIR_VERSION -DCMAKE_EXE_LINKER_FLAGS="$LINK_FLAGS" -DCMAKE_SHARED_LINKER_FLAGS="$LINK_FLAGS" 2>&1 | tee evidence/configure.log
+          cmake --build build -j4 2>&1 | tee evidence/build.log
+          test ${PIPESTATUS[0]} -eq 0
+          ls -la build/*.dll build/*.exe | tee evidence/build_listing.txt
+      - name: Test - module export surface + DLL dependency closure (system DLLs only)
+        id: t_closure
+        continue-on-error: true
+        run: |
+          set -e
+          objdump -p build/bb_director.dll | awk '/\[Ordinal\/Name Pointer\] Table/{f=1;next} f&&/\[ *[0-9]+\]/{print $NF} f&&/^$/{if(f)exit}' | tee evidence/bb_director_exports.txt
+          test "$(cat evidence/bb_director_exports.txt)" = "bbf_module_entry"
+          for f in build/bb_director.dll build/*.exe; do echo "== $f"; ldd "$f"; done > evidence/dll_dependencies.txt
+          if grep -vi "/c/windows" evidence/dll_dependencies.txt | grep -E "=> /" ; then echo "non-system dependency"; exit 1; fi
+          echo "closure=system-only" | tee -a evidence/dll_dependencies.txt
+      - name: Test - dir_tests (accepted suite; F3 store-scan cases re-targeted to the adoption)
+        id: t_unit
+        continue-on-error: true
+        run: |
+          set +e
+          ./build/dir_tests.exe "$PWD" build/bb_director.dll evidence/dir_tests > evidence/dir_tests.log 2>&1; rc=$?
+          grep -E "FAIL|SUMMARY|adopt\.|m02.f1_" evidence/dir_tests.log; echo "exit=$rc" | tee -a evidence/dir_tests.log
+          test $rc -eq 0 && grep -qE "SUMMARY dir_tests pass=[0-9]+ fail=0" evidence/dir_tests.log
+      - name: Test - interaction harness (picking, edits, redraw, viewport + 9:16 preview, reload, idle CPU)
+        id: t_interact
+        continue-on-error: true
+        run: |
+          set +e
+          ./build/dir_interact.exe "$PWD" evidence/interact 90 > evidence/interact.log 2>&1; rc=$?
+          cat evidence/interact.log; echo "exit=$rc" | tee -a evidence/interact.log
+          test $rc -eq 0
+      - name: Test - GPU backend absent / incompatible / failing / stalling -> bounded CPU fallback (test doubles; GPU not activated)
+        id: t_gpu_fallback
+        continue-on-error: true
+        run: |
+          set +e; rc=0; E=evidence/gpu_fallback; mkdir -p $E
+          ./build/dir_gpu_harness.exe "$PWD" $E - missing > $E/missing.log 2>&1 || rc=1
+          ./build/dir_gpu_harness.exe "$PWD" $E build/bb3d_gpu_incompatible.dll incompatible > $E/incompatible.log 2>&1 || rc=1
+          for m in precheck_fail create_fail render_fail ok; do BB3D_FAKE_MODE=$m ./build/dir_gpu_harness.exe "$PWD" $E build/bb3d_gpu_fake.dll $m 6 2000 > $E/$m.log 2>&1 || rc=1; done
+          BB3D_FAKE_MODE=hang BB3D_FAKE_HANG_AT=3 BB3D_FAKE_HANG_MS=6000 ./build/dir_gpu_harness.exe "$PWD" $E build/bb3d_gpu_fake.dll hang 1 1500 > $E/hang.log 2>&1 || rc=1
+          grep -hE "FAIL|SUMMARY|stall|refused" $E/*.log
+          test $rc -eq 0
+      - name: Package (schema-1, signed engine.manifest.json = describe(), TEST signatures) + canonical pack identity
+        id: t_package
+        continue-on-error: true
+        run: |
+          set -e
+          ./build/dir_describe.exe evidence/engine.manifest.json && cat evidence/engine.manifest.json && echo
+          python tools/director/package.py --engine-dll build/bb_director.dll --engine-manifest evidence/engine.manifest.json --packs engines/director/packs --version $DIR_VERSION --out dist/cpu \
+            --source-sha $BB_SHA --packs-source-sha $PACK_SOURCE_SHA --licenses engines/director/licenses/THIRD_PARTY_NOTICES.txt docs/development/phase05/agents/M-DIRECTOR/DEPENDENCY_LICENSE_INVENTORY.md | tee evidence/packages.txt
+          cp dist/cpu/packages.json dist/cpu/SHA256SUMS.txt evidence/
+          echo "$PACK_CANONICAL_SUMS" | tr ';' '\n' | sed 's/ /  /' > evidence/pack_canonical_sums.txt
+          (cd dist/cpu && sha256sum -c ../../evidence/pack_canonical_sums.txt) | tee evidence/pack_identity_check.txt
+      - name: Test - packaging rules (canonical identity, immutable versions, exact dependencies, deterministic metadata)
+        id: t_pkgrules
+        continue-on-error: true
+        run: |
+          set -eo pipefail
+          python tools/director/test_packaging.py "$PWD" | tee evidence/test_packaging.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: steps.t_package.outcome == 'success'
+        with:
+          name: director-adopt-packages
+          path: |
+            dist/cpu/
+          retention-days: 30
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with:
+          name: director-adopt-evidence-engine
+          path: evidence/
+          retention-days: 30
+      - name: Gate - every required step must have succeeded
+        if: always()
+        run: |
+          echo "closure=${{ steps.t_closure.outcome }} unit=${{ steps.t_unit.outcome }} interact=${{ steps.t_interact.outcome }} gpu_fallback=${{ steps.t_gpu_fallback.outcome }} package=${{ steps.t_package.outcome }} pkgrules=${{ steps.t_pkgrules.outcome }}"
+          for o in "${{ steps.t_closure.outcome }}" "${{ steps.t_unit.outcome }}" "${{ steps.t_interact.outcome }}" "${{ steps.t_gpu_fallback.outcome }}" "${{ steps.t_package.outcome }}" "${{ steps.t_pkgrules.outcome }}"; do
+            test "$o" = success || { echo "GATE FAIL"; exit 1; }
+          done
+          echo "GATE PASS"
+
+  windows-host:
+    name: Windows x64 - product host (real package manager + trust gate + native host) loads and renders the packaged engine
+    needs: windows-engine
+    runs-on: windows-2025
+    timeout-minutes: 75
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - name: Git line endings
+        shell: pwsh
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+          fetch-depth: 1
+      - name: Source SHA
+        shell: pwsh
+        run: |
+          $sha = (git rev-parse HEAD).Trim(); "BB_SHA=$sha" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
+        with:
+          name: director-adopt-packages
+          path: canon
+      - uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c   # v2.34.0
+        with:
+          msystem: UCRT64
+          release: true
+          update: false
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: msys2-pkg-cache
+          key: msys2-ucrt64-${{ hashFiles('tools/ci/msys2-ucrt64.lock') }}
+      - name: Locked toolchain + canonical package verification
+        run: |
+          set -eo pipefail
+          mkdir -p evidence_host
+          bash tools/ci/msys2_install_locked.sh tools/ci/msys2-ucrt64.lock msys2-pkg-cache 2>&1 | tail -3
+          (cd canon && sha256sum -c SHA256SUMS.txt) | tee evidence_host/canonical_verify.txt
+      - name: Build dir_host against the unmodified foundation (real bb_packages_testtrust + bbf_core + bbf_pkg_gate.c, injected via CMAKE_PROJECT_INCLUDE)
+        run: |
+          set -eo pipefail
+          cmake -S . -B corebuild -G Ninja -DCMAKE_BUILD_TYPE=Release -DBB_FETCH_DEPS=ON -DBB_BUILD_TESTS=ON -DBB_WERROR=OFF \
+            -DBB_DEPS_DIR="$PWD/deps-cache" -DCMAKE_EXE_LINKER_FLAGS="-static" \
+            -DCMAKE_PROJECT_INCLUDE="$PWD/engines/director/tests/host/dir_host_inject.cmake" > evidence_host/configure.txt 2>&1 || { tail -40 evidence_host/configure.txt; exit 1; }
+          cmake --build corebuild --target dir_host -j4 2>&1 | tail -3
+          ldd corebuild/dir_host.exe | tee evidence_host/dir_host_dependencies.txt
+      - name: Test - product host suite under an ASCII root
+        id: t_ascii
+        continue-on-error: true
+        run: |
+          set +e
+          R="C:/bb adopt ascii"; rm -rf "/c/bb adopt ascii"
+          ./corebuild/dir_host.exe "$R/root" "$(cygpath -m "$PWD/canon")" "$(cygpath -m "$PWD/engines/director/packs")" "$R/out" "$DIR_VERSION" "$PACK_VERSION" > evidence_host/dir_host_ascii.txt 2>&1; rc=$?
+          cat evidence_host/dir_host_ascii.txt; echo "exit=$rc" | tee -a evidence_host/dir_host_ascii.txt
+          mkdir -p evidence_host/ascii && cp "/c/bb adopt ascii/out/"*.png "/c/bb adopt ascii/out/"*.json evidence_host/ascii/ 2>/dev/null
+          test $rc -eq 0 && grep -qE "SUMMARY dir_host pass=[0-9]+ fail=0" evidence_host/dir_host_ascii.txt
+      - name: Test - product host suite under a Persian / mixed-Unicode root (packages root, store, engine, outputs)
+        id: t_unicode
+        continue-on-error: true
+        run: |
+          set +e
+          U="/c/bb adopt پوشه‌ها ü ✓"; rm -rf "$U"
+          ./corebuild/dir_host.exe "$(cygpath -m "$U")/root" "$(cygpath -m "$PWD/canon")" "$(cygpath -m "$PWD/engines/director/packs")" "$(cygpath -m "$U")/خروجی" "$DIR_VERSION" "$PACK_VERSION" > evidence_host/dir_host_unicode.txt 2>&1; rc=$?
+          cat evidence_host/dir_host_unicode.txt; echo "exit=$rc" | tee -a evidence_host/dir_host_unicode.txt
+          mkdir -p evidence_host/unicode && cp "$U/خروجی/"*.png "$U/خروجی/"*.json evidence_host/unicode/ 2>/dev/null
+          ls "$U/root/packages/store" | tee -a evidence_host/dir_host_unicode.txt
+          test $rc -eq 0 && grep -qE "SUMMARY dir_host pass=[0-9]+ fail=0" evidence_host/dir_host_unicode.txt
+      - name: Test - ASCII and Unicode installations render byte-identical images
+        id: t_compare
+        continue-on-error: true
+        run: |
+          set +e; rc=0
+          for f in host_wide.png host_vertical_9x16.png host_unpinned_placeholder.png legacy_dev_wide.png studio_shot_wide.png studio_orbit.png studio_vertical_9x16.png; do
+            a=$(sha256sum "evidence_host/ascii/$f" 2>/dev/null | cut -d' ' -f1); b=$(sha256sum "evidence_host/unicode/$f" 2>/dev/null | cut -d' ' -f1)
+            echo "$f ascii=$a unicode=$b $([ -n "$a" ] && [ "$a" = "$b" ] && echo IDENTICAL || echo DIFFER)" | tee -a evidence_host/compare.txt
+            [ -n "$a" ] && [ "$a" = "$b" ] || rc=1
+          done
+          python tools/director/png_stats.py evidence_host/ascii/host_wide.png evidence_host/ascii/host_unpinned_placeholder.png | tee evidence_host/png_stats.txt
+          python tools/director/png_stats.py --expect-no-placeholder evidence_host/ascii/host_wide.png evidence_host/ascii/host_vertical_9x16.png --expect-placeholder evidence_host/ascii/host_unpinned_placeholder.png >> evidence_host/png_stats.txt 2>&1 || rc=1
+          tail -3 evidence_host/png_stats.txt
+          test $rc -eq 0
+      - name: Runnable engineering artifact (dir_host.exe + canonical packages + packs + run script)
+        if: always()
+        run: |
+          set -e
+          K=kit/director-adopt-kit; mkdir -p $K/canon $K/packs
+          cp corebuild/dir_host.exe $K/ 2>/dev/null || true
+          cp canon/* $K/canon/
+          cp -r engines/director/packs/* $K/packs/
+          printf '@echo off\r\nREM PH05-M-ADOPT01 engineering kit (TEST signatures only, never production).\r\nREM Runs the product-host suite: real package manager + trust gate + native host load bb.director %s and render.\r\nset ROOT=%%~1\r\nif "%%ROOT%%"=="" set ROOT=%%TEMP%%\\bb-director-adopt\r\n"%%~dp0dir_host.exe" "%%ROOT%%\\root" "%%~dp0canon" "%%~dp0packs" "%%ROOT%%\\out" %s %s\r\necho Renders: %%ROOT%%\\out\r\n' "$DIR_VERSION" "$DIR_VERSION" "$PACK_VERSION" > $K/run_dir_host.cmd
+          echo "source_sha=$BB_SHA dir_version=$DIR_VERSION pack_version=$PACK_VERSION" > $K/PROVENANCE.txt
+          (cd $K && find . -type f ! -name SHA256SUMS.txt -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS.txt)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with:
+          name: director-adopt-engineering-kit-win64
+          path: kit/
+          retention-days: 30
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with:
+          name: director-adopt-evidence-host
+          path: evidence_host/
+          retention-days: 30
+      - name: Gate - every required step must have succeeded
+        if: always()
+        run: |
+          echo "ascii=${{ steps.t_ascii.outcome }} unicode=${{ steps.t_unicode.outcome }} compare=${{ steps.t_compare.outcome }}"
+          for o in "${{ steps.t_ascii.outcome }}" "${{ steps.t_unicode.outcome }}" "${{ steps.t_compare.outcome }}"; do test "$o" = success || { echo "GATE FAIL"; exit 1; }; done
+          echo "GATE PASS"
+
+  contract-validate:
+    name: Contract validation of every engine output (hash-pinned contract toolchain, operations 1.1.0)
+    needs: windows-engine
+    if: always() && needs.windows-engine.result != 'skipped'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+          fetch-depth: 1
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
+        with:
+          name: director-adopt-evidence-engine
+          path: evidence
+      - name: Validate outputs + engine manifest
+        run: |
+          set -eo pipefail
+          python3 -m venv .venv
+          .venv/bin/pip install --disable-pip-version-check --no-deps --require-hashes --only-binary=:all: -r tools/contracts/requirements.txt > /dev/null
+          .venv/bin/python tools/director/validate_outputs.py evidence/dir_tests --report contract_outputs.json | tee contract_outputs.txt
+          .venv/bin/python tools/director/ed25519_test.py
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with:
+          name: director-adopt-evidence-contract-outputs
+          path: |
+            contract_outputs.json
+            contract_outputs.txt
+          retention-days: 30

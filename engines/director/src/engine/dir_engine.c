@@ -298,6 +298,7 @@ static int op_render_preview(run_ctx *c, const bj_doc *d, const bj_node *in, con
         dir_resolution_free(&r); dir_leases_release(ls); dir_scene_free(&s); return st;
     }
     if (dir_render_build(&rc, &s, &r)) { dir_resolution_free(&r); dir_leases_release(ls); dir_scene_free(&s); snprintf(msg, mc, "scene too large for renderer"); return BBF_E_INTERNAL; }
+    if ((st = dir_leases_read_status(ls, msg, mc)) != BBF_OK) goto done;   /* verified bytes only, never a silent fallback */
     if ((st = stop_reason(c)) != BBF_OK) goto done;
     progress(c, 0.3, "render");
     memset(&f, 0, sizeof f);
@@ -312,6 +313,7 @@ static int op_render_preview(run_ctx *c, const bj_doc *d, const bj_node *in, con
         goto done;
     }
     if (rr < 0) { bb3d_frame_free(&f); snprintf(msg, mc, "out of memory for %dx%d frame", w, h); st = BBF_E_INTERNAL; goto done; }
+    if ((st = dir_leases_read_status(ls, msg, mc)) != BBF_OK) { bb3d_frame_free(&f); goto done; }   /* lazy model loads */
     progress(c, 0.8, "encode");
     rr = dir_png_encode(&f, &png, &plen);
     bb3d_frame_free(&f);

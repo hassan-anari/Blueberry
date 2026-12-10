@@ -68,12 +68,16 @@ def tree(root, prefix=""):
 def main():
     a = argparse.ArgumentParser()
     a.add_argument("--engine-dll")
+    a.add_argument("--engine-manifest", help="PH05-M-ADOPT01: describe() output (dir_describe) signed as engine.manifest.json; "
+                   "required by the native contract 1.5.0 package manager (N-12) for a native engine package")
     a.add_argument("--canonical", help="directory holding the canonical bb.director package this GPU package depends on")
     a.add_argument("--gpu-dll")
     a.add_argument("--gpu-licenses", nargs="*", default=[])
     a.add_argument("--packs")
     a.add_argument("--licenses", nargs="*", default=[])
     a.add_argument("--version", required=True)
+    a.add_argument("--platform", default="windows-x64", help="engine package platform (non-Windows only for local engineering runs)")
+    a.add_argument("--engine-entry", default="bb_director.dll", help="entry file name inside the engine package")
     a.add_argument("--out", required=True)
     a.add_argument("--source-sha", default="")
     a.add_argument("--packs-source-sha", default=None,
@@ -106,9 +110,15 @@ def main():
             sys.exit("canonical packages were signed with a different test key")
         requires.append({"id": "bb.director", "version": o.version, "manifest_sha256": row["manifest_sha256"], "archive_sha256": row["archive_sha256"]})
     if o.engine_dll:
-        eng = [("bb_director.dll", pathlib.Path(o.engine_dll).read_bytes())] + [("licenses/" + pathlib.Path(l).name, pathlib.Path(l).read_bytes()) for l in o.licenses]
-        rows.append(build(out, "bb.director", o.version, "director-engine", "native", eng, "MIT", prov, ["windows-x64"],
-                          {"module_abi": 1, "entry": "bb_director.dll", "capabilities": ["director@1"], "locales": ["any"],
+        eng = [(o.engine_entry, pathlib.Path(o.engine_dll).read_bytes())] + [("licenses/" + pathlib.Path(l).name, pathlib.Path(l).read_bytes()) for l in o.licenses]
+        if o.engine_manifest:
+            emb = pathlib.Path(o.engine_manifest).read_bytes()
+            em = json.loads(emb)
+            if em.get("module_id") != "bb.director" or em.get("version") != o.version:
+                sys.exit(f"engine manifest names {em.get('module_id')}@{em.get('version')}, package is bb.director@{o.version}")
+            eng.append(("engine.manifest.json", emb))
+        rows.append(build(out, "bb.director", o.version, "director-engine", "native", eng, "MIT", prov, [o.platform],
+                          {"module_abi": 1, "entry": o.engine_entry, "capabilities": ["director@1"], "locales": ["any"],
                            "title": {"en": "Director 3D engine (CPU)", "fa": "موتور کارگردان سه‌بعدی"}}))
     if o.gpu_dll:
         gpu = [("bb3d_gpu_r3d.dll", pathlib.Path(o.gpu_dll).read_bytes())] + [("licenses/" + pathlib.Path(l).name, pathlib.Path(l).read_bytes()) for l in o.gpu_licenses]

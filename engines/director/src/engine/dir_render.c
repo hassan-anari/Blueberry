@@ -222,10 +222,12 @@ dir_session *dir_session_open_src(const struct dir_asset_src *src, const char *j
     if (st != BBF_OK) { if (status) *status = st; dir_session_close(ss); return NULL; }
     ss->cat = dir_leases_catalog(ss->ls);
     if (session_rebuild(ss)) { if (status) *status = BBF_E_INTERNAL; dir_session_close(ss); return NULL; }
+    if ((st = dir_leases_read_status(ss->ls, msg, mc)) != BBF_OK) { if (status) *status = st; dir_session_close(ss); return NULL; }
     if (status) *status = BBF_OK;
     return ss;
 }
 int dir_session_lease_count(const dir_session *ss) { return ss ? dir_leases_count(ss->ls) : 0; }
+int dir_session_read_status(const dir_session *ss) { return ss ? dir_leases_read_status(ss->ls, NULL, 0) : BBF_OK; }
 const dir_scene *dir_session_scene(const dir_session *ss) { return &ss->scene; }
 const dir_resolution *dir_session_resolution(const dir_session *ss) { return &ss->res; }
 dir_render_ctx *dir_session_render_ctx(dir_session *ss) { return &ss->rc; }

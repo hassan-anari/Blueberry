@@ -51,8 +51,13 @@ Independent targeted acceptance of: F2 run 48562110849 (+ criteria commit `29cd8
 48570578348, final component CI on `2023e25` (phase06-semantic, see below); owner decisions on blockers 1–3.
 
 ## Final component CI on the final executable source
-- `phase06-semantic` (J02 author workflow, unchanged) dispatched on `2023e25`: run 48574247578 — result recorded in
-  the PR description once complete.
+- `phase06-semantic` (J02 author workflow, unchanged) dispatched on `2023e25`: run
+  [48574247578](https://github.com/hassan-anari/Blueberry/actions/runs/48574247578) **SUCCESS** (convert 149250341604,
+  Windows 149251521570: component tests, Rules-only, tokenizer/model parity, lifecycle, bundle negatives N1–N4, real PM,
+  offline/clean). Artifacts: engineering 16421120728 `sha256:87145ff3…f396`, evidence 16420567158 `sha256:155abf31…87a8`,
+  runtime 16420438605 `sha256:a8e022ad…3829`, refs 16418632091 `sha256:68b702a9…bc685`.
+- `phase06-semantic-model-runtime` on `2023e25`: run 48570578348 SUCCESS (jobs; the Windows real-ORT route records the
+  OD-4×OD-7 refusal as evidence).
 
 ## Checkpoint log
 - CP0 `564271e` import; CP1 `29cd8b9` (run 48560587453 stopped in convert: C1 pin, nothing measured);

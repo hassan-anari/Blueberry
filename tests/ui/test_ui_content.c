@@ -105,8 +105,8 @@ static long long head(bbf_store *s, const bbf_scope *sc, const char *kind, const
     if (o) {
         cJSON *r = cJSON_GetObjectItem(o, "rev"), *h = cJSON_GetObjectItem(o, "sha256"), *d = cJSON_GetObjectItem(o, "data");
         rev = cJSON_IsNumber(r) ? (long long)r->valuedouble : -1;
-        if (sha) snprintf(sha, 65, "%s", cJSON_IsString(h) ? h->valuestring : "");
-        if (data_out && d) { char *t = cJSON_PrintUnformatted(d); snprintf(data_out, cap, "%s", t ? t : ""); cJSON_free(t); }
+        if (sha) bbf_strlcpy(sha, cJSON_IsString(h) ? h->valuestring : "", 65);
+        if (data_out && d) { char *t = cJSON_PrintUnformatted(d); bbf_strlcpy(data_out, t ? t : "", cap); cJSON_free(t); }
     }
     cJSON_Delete(o);
     bbf_free(j);
@@ -118,13 +118,13 @@ static void brief_of(bbf_store *s, const bbf_scope *sc, const char *cid, char ou
     char *j = bbf_entity_list_json(s, sc, "brief", 0, &e);
     bb_brief b;
     out[0] = 0;
-    if (j && bb_brief_find(j, cid, &b) == 0 && b.present) snprintf(out, 37, "%s", b.id);
+    if (j && bb_brief_find(j, cid, &b) == 0 && b.present) bbf_strlcpy(out, b.id, 37);
     bb_brief_free(&b);
     bbf_free(j);
 }
 /* setup write (labelled): set stage / format of a seeded item through the public revision-aware update */
 static int set_meta(bbf_store *s, const bbf_scope *sc, const char *id, const char *title, const char *stage, const char *format) {
-    char sha[65], data[256], op[37];
+    char sha[65], data[1200], op[37];
     bbf_rev_ref ref;
     bbf_error e;
     long long rev = head(s, sc, "content_item", id, sha, NULL, 0);
@@ -242,7 +242,7 @@ int main(void) {
         for (i = 0; i < n; i++) {
             const char *t = rows[i].title;
             CHECK(bb_uuid_valid(rows[i].id) && rows[i].rev == 1 && !strcmp(rows[i].stage, "draft"));
-            if (strstr(t, "Chalus")) snprintf(id_first, sizeof id_first, "%s", rows[i].id);
+            if (strstr(t, "Chalus")) bbf_strlcpy(id_first, rows[i].id, sizeof id_first);
             else if (strstr(t, "Forest")) CHECK_EQ_INT(set_meta(wa, &s_a1, rows[i].id, t, "scripting", "reel"), BBF_OK);
             else if (strstr(t, "Bazaar")) CHECK_EQ_INT(set_meta(wa, &s_a1, rows[i].id, t, "filming", "reel"), BBF_OK);
             else if (strstr(t, "Travel")) CHECK_EQ_INT(set_meta(wa, &s_a1, rows[i].id, t, "editing", "carousel"), BBF_OK);
@@ -271,7 +271,7 @@ int main(void) {
         const bb_location *l = bb_router_current(&st.router);
         CHECK_EQ_INT(l->index, bb_router_find_id("PLAN-04"));
         CHECK(l->nparams == 1 && bb_uuid_valid(l->val[0]));
-        snprintf(id_new, sizeof id_new, "%s", l->val[0]);
+        bbf_strlcpy(id_new, l->val[0], sizeof id_new);
         CHECK_EQ_INT(head(wa, &s_a1, "content_item", id_new, NULL, NULL, 0), 1);   /* the page shows a record storage holds */
         CHECK(tree_has(sh, "Saffron tea ritual"));
         CHECK(tree_has(sh, id_new));
@@ -326,7 +326,7 @@ int main(void) {
         snprintf(line, sizeof line, "%s \xC2\xB7 r%lld \xC2\xB7 %.12s", l->val[0], rev, sha_h);
         CHECK(tree_has(sh, line));                     /* identity line = storage id + head rev + digest */
         CHECK(tree_has(sh, bb_t(sh, "cnt.stage.editing")));
-        snprintf(id_first, sizeof id_first, "%s", l->val[0]);   /* the item used for the brief tests */
+        bbf_strlcpy(id_first, l->val[0], sizeof id_first);   /* the item used for the brief tests */
     }
     CHECK(bb_router_back(&st.router));
     tk_frames(sh, 3);

@@ -962,6 +962,30 @@ static void test_r02_c05_scope(void) {
     CHECK(shown_unsent(a, 3, NULL) == 0);
     CHECK(fx_get_stats(s)->sends == sends0 + 1);              /* sent once, never resent */
     CHECK(bb_agent_draft(a)[0] == 0);
+    /* edit in flight during a brand switch: the edited text is retained as not confirmed in X, never re-sent, and
+     * reconciled on return (the server shows the edit's client message id) */
+    {
+        int i, sends1 = fx_get_stats(s)->sends;
+        const char *mid = NULL;
+        for (i = 0; i < bb_agent_msg_count(a); i++)
+            if (bb_agent_msg(a, i)->role == BB_AGR_USER && !bb_agent_msg(a, i)->local_pending) mid = bb_agent_msg(a, i)->id;
+        CHECK(mid != NULL);
+        if (mid) {
+            char keep[BB_AG_ID];
+            snprintf(keep, sizeof keep, "%s", mid);
+            CHECK(bb_agent_edit(a, keep, "C05 edited in flight") == BBF_OK);
+            bb_agent_set_scope(a, FX_WS, FX_BRAND2);
+            CHECK(!bb_agent_busy(a) && bb_agent_unsent_count(a) == 1);
+            pump(a, 10);
+            CHECK(shown_unsent(a, 3, NULL) == 0);
+            bb_agent_set_scope(a, FX_WS, FX_BRAND);
+            pump(a, 4);
+            CHECK(bb_agent_select(a, conv_x) == BBF_OK);
+            pump_until_idle(a, s);
+            CHECK(bb_agent_unsent_count(a) == 0);
+            CHECK(fx_get_stats(s)->sends == sends1 + 1);
+        }
+    }
     /* sign-out while a create is in flight, then sign back in: not busy, text back in the new-chat draft, replay */
     bb_agent_set_account(a, "acc-A");
     CHECK(bb_agent_new_chat(a) == BBF_OK);

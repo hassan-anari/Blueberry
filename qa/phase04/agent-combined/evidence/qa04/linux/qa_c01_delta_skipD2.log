@@ -1,0 +1,60 @@
+qa04 ok ready
+== D1 hold create, type a newer draft, then 404
+qa04 d1 while_held busy=1 echo=1 sending_visible=1 draft=''
+qa04 d1 typed_while_held draft='newer edit'
+  shot D1_held-sending-with-newer-draft_en-dark_1600x1000
+qa04 d1 after_404 echo1=0 echo2=0 sending_visible=0 notice=11 sel='' convs=3 draft='QA04-D1 sent text
+newer edit'
+qa04 ok D1 the refused echo is gone and nothing says Sending
+qa04 ok D1 the sent text is back in the draft, first
+qa04 ok D1 the newer edit is kept
+qa04 ok D1 no conversation selected or invented
+  shot D1_refused-draft-restored_en-light_1600x1000
+  shot D1_refused-draft-restored_en-dark_1600x1000
+  shot D1_refused-draft-restored_fa-light_1600x1000
+  shot D1_refused-draft-restored_fa-dark_1600x1000
+qa04 ok D1 after a definitive refusal the next create uses a NEW client_request_id
+qa04 ok D1 Idempotency-Key equals client_request_id
+qa04 ok D1 the next send: exactly one user message, no echo
+qa04 ok D1 every shown message belongs to the selected conversation (re-tag only the echo)
+== D3 unknown, not applied
+qa04 d3 after_unknown echo=0 sending=0 notice=5 draft='QA04-D3 uncertain'
+qa04 ok D3 uncertain: no Sending, text back in the draft
+  shot D3_uncertain-create_en-light_1600x1000
+  shot D3_uncertain-create_en-dark_1600x1000
+  shot D3_uncertain-create_fa-light_1600x1000
+  shot D3_uncertain-create_fa-dark_1600x1000
+qa04 d3 keys first=a3acbec5-7d1c-432a-95da-0076729bc76a replay=a3acbec5-7d1c-432a-95da-0076729bc76a idem=a3acbec5-7d1c-432a-95da-0076729bc76a
+qa04 ok D3 replay reuses client_request_id AND Idempotency-Key
+qa04 ok D3 one conversation, message sent once
+== D4 unknown, applied
+qa04 ok D4 the server applied the first create
+qa04 d4 keys first=78f19612-0053-4763-8f29-458349e545b0 replay=78f19612-0053-4763-8f29-458349e545b0 convs_created_delta=1 sends_delta=1 sel='f1000001-002d-402d-813b-0000cfc0641d'
+qa04 ok D4 replay: same identity, no duplicate conversation
+qa04 ok D4 message sent once, shown once
+qa04 d5 offline http 0 first=bd384f4e-2733-4eab-84cc-00569e293675 next=bd384f4e-2733-4eab-84cc-00569e293675 draft_restored_then_sent=1
+qa04 ok D5 offline http 0: next create reuses the identity
+qa04 d5 503 first=0c174178-b603-4b30-89f8-a791d89b94d4 next=0c174178-b603-4b30-89f8-a791d89b94d4 draft_restored_then_sent=1
+qa04 ok D5 503: next create reuses the identity
+qa04 d5 408 first=500b60b5-83c6-4c56-a791-a9a4f1032579 next=500b60b5-83c6-4c56-a791-a9a4f1032579 draft_restored_then_sent=1
+qa04 ok D5 408: next create reuses the identity
+qa04 d5 409 definitive first=c14151cc-9e21-4979-9bca-1ecb09f63cda next=0e1f5033-5165-458e-b9cb-a8fceadc0ed4 draft_restored_then_sent=1
+qa04 ok D5 409 definitive: next create does not reuse the identity
+== D6 scope isolation
+qa04 d6 in_brand2 draft='' brand_draft_leak=0
+qa04 ok D6 brand 1 text does not appear in brand 2's draft
+qa04 ok D6 brand 2 create does not replay brand 1's identity
+qa04 d6 brand2_sel='f1000001-0050-4050-8230-000071560750' convs=2
+qa04 d6 back_in_brand1 draft='QA04-D6 brand1 uncertain'
+qa04 d6 inflight_switch brand2_draft='' leak=0 busy=1
+qa04 d6 brand2_send_after_switch posts_delta=0 busy=1
+qa04 ok D6 a refusal arriving after a scope switch never writes into the other scope
+qa04 d6 inflight_switch back_brand1_draft='' busy=1 (text fate after a scope switch mid-create)
+qa04 d6 send_after_switch_back posts_delta=0 busy=1 sel=''
+qa04 FAIL D6 the composer works again after a scope switch during a create (line 406)
+== D7 restart
+qa04 d7 avail=3 busy=0
+qa04 d7 after_restart draft='' listed_new_conversation=10
+qa04 d7 first=c2c89c8e-b952-4ba9-956e-0529e203b2d9 after_restart= convs_created_delta=1 (outside the declared in-memory scope: one pending key per process)
+qa04 shots=9
+qa04_c01 ok=22 failures=1

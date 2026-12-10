@@ -1,0 +1,57 @@
+en case  0 w= 260 para=R lines=5 PASS
+en case  1 w= 900 para=R lines=2 PASS
+en case  2 w= 300 para=R lines=2 PASS
+en case  3 w= 900 para=R lines=1 PASS
+en case  4 w= 280 para=R lines=4 ISSUES
+    line 2: order=DIFF align=ok overlap=False
+      cui=هماداسپس،دینکزابار=42&lang=fa#top
+      ref=هماداسپس،دینکزابارlang=fa#top&42=
+en case  5 w= 900 para=R lines=1 PASS
+en case  6 w= 900 para=R lines=1 ISSUES
+    line 0: order=DIFF align=ok overlap=False
+      cui=.دینیبباریجورخودینکارجاارprint("سلام",3)شیامزآیارب
+      ref=دینیبباریجورخودینکارجاار.print("3,"مالس)شیامزآیارب
+en case  7 w= 240 para=R lines=2 ISSUES
+    line 0: order=DIFF align=ok overlap=False
+      cui=دینکارجاارprint("سلام",3)شیامزآیارب
+      ref=دینکارجاارprint("3,"مالس)شیامزآیارب
+en case  8 w= 900 para=R lines=1 PASS
+en case  9 w= 200 para=R lines=3 PASS
+en case 10 w= 260 para=L lines=3 PASS
+en case 11 w= 900 para=L lines=1 PASS
+en case 12 w= 900 para=R lines=1 PASS
+en case 13 w= 260 para=R lines=2 PASS
+en case 14 w= 900 para=L lines=1 PASS
+en case 15 w= 900 para=R lines=1 PASS
+en case 16 w= 900 para=R lines=1 PASS
+en case 17 w= 900 para=R lines=1 PASS
+en case 18 w= 220 para=R lines=3 PASS
+fa case  0 w= 260 para=R lines=5 PASS
+fa case  1 w= 900 para=R lines=2 PASS
+fa case  2 w= 300 para=R lines=2 PASS
+fa case  3 w= 900 para=R lines=1 PASS
+fa case  4 w= 280 para=R lines=4 ISSUES
+    line 2: order=DIFF align=ok overlap=False
+      cui=هماداسپس،دینکزابار=42&lang=fa#top
+      ref=هماداسپس،دینکزابارlang=fa#top&42=
+fa case  5 w= 900 para=R lines=1 PASS
+fa case  6 w= 900 para=R lines=1 ISSUES
+    line 0: order=DIFF align=ok overlap=False
+      cui=.دینیبباریجورخودینکارجاارprint("سلام",3)شیامزآیارب
+      ref=دینیبباریجورخودینکارجاار.print("3,"مالس)شیامزآیارب
+fa case  7 w= 240 para=R lines=2 ISSUES
+    line 0: order=DIFF align=ok overlap=False
+      cui=دینکارجاارprint("سلام",3)شیامزآیارب
+      ref=دینکارجاارprint("3,"مالس)شیامزآیارب
+fa case  8 w= 900 para=R lines=1 PASS
+fa case  9 w= 200 para=R lines=3 PASS
+fa case 10 w= 260 para=L lines=3 PASS
+fa case 11 w= 900 para=L lines=1 PASS
+fa case 12 w= 900 para=R lines=1 PASS
+fa case 13 w= 260 para=R lines=2 PASS
+fa case 14 w= 900 para=L lines=1 PASS
+fa case 15 w= 900 para=R lines=1 PASS
+fa case 16 w= 900 para=R lines=1 PASS
+fa case 17 w= 900 para=R lines=1 PASS
+fa case 18 w= 220 para=R lines=3 PASS
+total line issues 6

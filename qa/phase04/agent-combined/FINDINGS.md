@@ -89,3 +89,21 @@ Open / Don't open remain visible and operable. No action.
 Conversation menu, dialogs and tooltips were not opened by the connected probe (its locator matched a truncated title;
 Q11 captures show the page without a menu). Dialog/menu evidence remains QA #70 (preview OV-04/06/09) and the author's
 UIA walks; connected menus/dialogs/tooltips: NOT VERIFIED here.
+
+
+## QA04 delta (candidate `9997bde`) — see DELTA_REVIEW.md
+
+- **QA03-F01 / C-01:** core FIXED (refusal removes only its echo; draft + newer edits kept; uncertain create replays
+  the same `client_request_id` + `Idempotency-Key`; no duplicate; Windows + Linux identical).
+- **QA03-F02 / C-02:** line layout FIXED (independent UAX #9 oracle: order, start-edge alignment, brackets, URLs, files,
+  links; first-strong bubbles).
+- **QA04-F01 — High (Persian-first) — CORRECTION C-03 (blocking).** BB-CUI-008 `md_draw_piece` byte-reverses odd-level
+  pieces that need no shaping; non-ASCII neutrals (– — × …) become U+FFFD and adjacent digits disappear
+  (`10 – 12`, `2 × 3`, `5 … 7`, leading `—`). Windows + Linux, every look. `evidence/qa04/QA04-F01_neutral-runs-broken_fa_windows.png`.
+- **QA04-F02 — Medium — CORRECTION C-04.** Overflow "Not sent" echo shows in the next new conversation and is lost
+  (nowhere) after leaving and returning. `qa_c01_delta` D2.
+- **QA04-F03 — Medium (pre-existing at `e28d330`) — CORRECTION C-05.** Workspace/brand switch while a create is in
+  flight: model stays busy permanently (`inflight_mut` not cleared by `bb_agent_set_scope`), text lost. No cross-scope
+  leak. `qa_c01_delta` D6 (the 1 FAIL).
+- **QA04-O1 — Info.** Uncertain-create identity is per process; R01 should declare restart outside the replay scope.
+- **QA04-O2 — Info.** Persian inside a code span follows UAX #9 within the LTR unit (browser-conforming).

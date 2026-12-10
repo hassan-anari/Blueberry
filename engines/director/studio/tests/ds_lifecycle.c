@@ -22,6 +22,7 @@
 #include "bbf/bbf_crypto.h"
 #include "bbf/bbf_platform.h"
 #include "bbf/bbf_interop.h"
+#include "bbf/bbf_module.h"
 #include "bbf_director_view_v1.h"
 #include "dir_render.h"
 #include "dir_testlib.h"
@@ -143,6 +144,105 @@ static int active_work(void) {
     return bbf_host_info_by_id(g_h, "bb.director", &mi) == BBF_OK ? mi.res.open_handles : -1;
 }
 static void fresh(bbf_video_frame *f) { memset(f, 0, sizeof *f); f->abi = 1; f->size = (uint32_t)sizeof *f; }
+
+
+/* ------------------------------------------------------------------ S022 (original DS-05 requirement): ENGINE destroy() with an open session
+ * DS-05's original exit criterion ("destroy() closes any open session and releases every lease") is an ENGINE contract
+ * requirement. The real host never reaches it (S022H: unload refuses while a session is open), so it is verified
+ * separately here, on the CANONICAL installed DLL (not dir_host_engine): the test loads that exact file, creates an
+ * instance whose host services are a thin adapter over the REAL package manager's leases (as the accepted dir_host
+ * Studio adapter does), opens a session on a worker thread, calls destroy() with the session still open, and checks
+ * that every lease is released and the DLL can be unmapped. This is NOT the host path and is labelled so. */
+typedef struct { bbf_pkg_lease *l; char id[129], ver[65], msha[65], kind[48]; } ad_lease;
+typedef struct { uint8_t *data; uint64_t n; } ad_file;
+static void ad_free(void *ctx, void *p) { (void)ctx; bbf_free(p); }
+static const char *jfield(const char *j, const char *k, char *out, size_t cap) {
+    char pat[80]; const char *p, *q; snprintf(pat, sizeof pat, "\"%s\":\"", k); out[0] = 0;
+    if (!j || !(p = strstr(j, pat))) return out;
+    p += strlen(pat); q = strchr(p, '"'); if (!q) return out;
+    snprintf(out, cap, "%.*s", (int)(q - p), p); return out;
+}
+static int ad_acquire(void *ctx, const bbf_asset_ref *ref, bbf_asset_lease **out, bbf_asset_info *info, bbf_error *err) {
+    ad_lease *a; char *ij = NULL; int st;
+    (void)ctx;
+    if (!ref || !out || ref->abi != 1 || !ref->package_id || (ref->flags == BBF_ASSET_PIN_EXACT) != (ref->version != NULL)) return BBF_E_ARG;
+    if (!(a = (ad_lease *)calloc(1, sizeof *a))) return BBF_E_INTERNAL;
+    st = bbf_pkg_lease_asset(g_pm, "bb.director", ref->package_id, ref->version, ref->manifest_sha256, &a->l, &ij, err);
+    if (st != BBF_OK) { free(a); return st; }
+    jfield(ij, "package_id", a->id, sizeof a->id); jfield(ij, "version", a->ver, sizeof a->ver);
+    jfield(ij, "manifest_sha256", a->msha, sizeof a->msha); jfield(ij, "kind", a->kind, sizeof a->kind); bbf_free(ij);
+    if (ref->content_path) {
+        char *inv = bbf_pkg_lease_inventory_json(g_pm, a->l, err), pat[300]; const char *p;
+        snprintf(pat, sizeof pat, "\"path\":\"%s\"", ref->content_path);
+        st = BBF_E_NOT_FOUND;
+        if (inv && (p = strstr(inv, pat)) != NULL) { const char *q = strstr(p, "\"sha256\":\""); st = q && ref->content_sha256 && strlen(ref->content_sha256) == 64 && !strncmp(q + 10, ref->content_sha256, 64) ? BBF_OK : BBF_E_VERIFY; }
+        bbf_free(inv);
+        if (st != BBF_OK) { bbf_pkg_lease_release(g_pm, a->l); free(a); return st; }
+    }
+    if (info && info->size >= (uint32_t)sizeof *info) { info->package_id = a->id; info->version = a->ver; info->manifest_sha256 = a->msha; info->kind = a->kind; info->pkg_class = 0; info->file_count = 0; }
+    *out = (bbf_asset_lease *)a;
+    return BBF_OK;
+}
+static int ad_open(bbf_asset_lease *lh, const char *rel, bbf_asset_file **out, bbf_asset_view *view, bbf_error *err) {
+    ad_lease *a = (ad_lease *)lh; bbf_file *held = NULL; char sha[65], h2[65]; uint64_t bytes = 0; size_t got = 0, tot = 0; ad_file *f; int st;
+    if ((st = bbf_pkg_lease_file(g_pm, a->l, rel, &held, sha, &bytes, err)) != BBF_OK) return st;
+    if (!(f = (ad_file *)calloc(1, sizeof *f)) || !(f->data = (uint8_t *)malloc(bytes ? (size_t)bytes : 1))) { free(f); bbf_file_close(held); return BBF_E_INTERNAL; }
+    bbf_file_rewind(held);
+    while (tot < (size_t)bytes && bbf_file_read(held, f->data + tot, (size_t)bytes - tot, &got, err) == BBF_OK && got) tot += got;
+    bbf_file_close(held);
+    if (tot != (size_t)bytes || bbf_sha256_hex(f->data, tot, h2) != BBF_OK || strcmp(h2, sha)) { free(f->data); free(f); return BBF_E_VERIFY; }
+    f->n = bytes;
+    if (view) { view->data = f->data; view->bytes = bytes; snprintf(view->sha256, sizeof view->sha256, "%s", sha); }
+    *out = (bbf_asset_file *)f;
+    return BBF_OK;
+}
+static int ad_read(bbf_asset_file *fh, uint64_t off, void *dst, size_t cap, size_t *got, bbf_error *err) {
+    ad_file *f = (ad_file *)fh; (void)err;
+    if (off > f->n) return BBF_E_ARG;
+    *got = (size_t)(f->n - off) < cap ? (size_t)(f->n - off) : cap; memcpy(dst, f->data + off, *got); return BBF_OK;
+}
+static void ad_close(bbf_asset_file *fh) { ad_file *f = (ad_file *)fh; if (f) { free(f->data); free(f); } }
+static int ad_inv(bbf_asset_lease *lh, char **j, bbf_error *err) { *j = bbf_pkg_lease_inventory_json(g_pm, ((ad_lease *)lh)->l, err); return *j ? BBF_OK : BBF_E_INTERNAL; }
+static int ad_list(void *ctx, const char *kind, char **j, bbf_error *err) { (void)ctx; *j = bbf_pkg_lease_list_json(g_pm, "bb.director", kind, err); return *j ? BBF_OK : BBF_E_INTERNAL; }
+static int ad_rt(void *ctx, const char *id, bbf_runtime_lease **out, bbf_runtime_info *info, bbf_error *err) { (void)ctx; (void)id; (void)out; (void)info; (void)err; return BBF_E_UNAVAILABLE; }
+static void *ad_sym(bbf_runtime_lease *l, const char *b, const char *s) { (void)l; (void)b; (void)s; return NULL; }
+static void ad_release(bbf_asset_lease *lh) { ad_lease *a = (ad_lease *)lh; if (a) { bbf_pkg_lease_release(g_pm, a->l); free(a); } }
+static void ad_rt_release(bbf_runtime_lease *l) { (void)l; }
+static const bbf_host_services_v1 AD_SVC = { 1, (uint32_t)BBF_HOST_SERVICES_V1_SIZE, ad_free, ad_acquire, ad_open, ad_read, ad_close, ad_inv, ad_list, ad_rt, ad_sym, ad_release, ad_rt_release };
+static void ad_log(int l, const char *m, const char *s) { (void)l; (void)m; (void)s; }
+static const char *ad_path(int k) { (void)k; return NULL; }
+typedef struct { const bbf_director_view_v1 *v; bbf_module_inst *m; bbf_director_session *s; int st; int leases_open; } e022_t;
+static void e022_open(void *arg) {
+    e022_t *t = (e022_t *)arg; char err[400], *sc = pinned();
+    t->st = t->v->open(t->m, sc, &t->s, err, sizeof err);
+    t->leases_open = bbf_pkg_lease_count(g_pm, NULL);
+    free(sc);
+}
+static void engine_destroy_with_open_session(void) {
+    char ver[64] = "", dir[1024] = "", dll[1200], err[300]; void *lib; bbf_error e; bbf_module_entry_fn entry; const bbf_module_desc *D = NULL;
+    static bbf_host_api ha; e022_t t; bbf_thread *th; int st, mapped_before, leases_after, unmapped;
+    memset(&e, 0, sizeof e); memset(&t, 0, sizeof t);
+    if (bbf_pkg_active(g_pm, "bb.director", ver, sizeof ver, dir, sizeof dir) != 1) { t_case("S022.engine_destroy_closes_open_session_and_releases_every_lease", 0, "bb.director not installed"); return; }
+    snprintf(dll, sizeof dll, "%s/%s", dir, DLL_NAME);
+    lib = bbf_dl_open(dll, &e);
+    entry = lib ? (bbf_module_entry_fn)bbf_dl_sym(lib, BBF_MODULE_ENTRY_SYMBOL) : NULL;
+    D = entry ? entry(BBF_MODULE_ABI) : NULL;
+    memset(&ha, 0, sizeof ha);
+    ha.abi = BBF_MODULE_ABI; ha.size = (uint32_t)sizeof ha; ha.core_api = BBF_CORE_API_VERSION;
+    ha.log = ad_log; ha.path = ad_path; ha.module_ctx = (void *)&ha; ha.services = &AD_SVC;
+    st = D ? D->create(&ha, dir, &t.m, err, sizeof err) : BBF_E_UNAVAILABLE;
+    t.v = st == BBF_OK ? (const bbf_director_view_v1 *)D->query(t.m, BBF_CAP_DIRECTOR_VIEW_V1) : NULL;
+    if (t.v) { th = bbf_thread_start(e022_open, &t); bbf_thread_join(th); }
+    mapped_before = bbf_dl_is_loaded(DLL_NAME);
+    t_case("S022.pre.canonical_dll_session_open_with_leases", t.v && t.st == BBF_OK && t.s && t.leases_open > 0 && D->active_work(t.m) >= 1 && mapped_before,
+           "dll %s version %s create %d open %d leases %d active_work %d", DLL_NAME, ver, st, t.st, t.leases_open, t.m ? D->active_work(t.m) : -1);
+    if (D && t.m) D->destroy(t.m);          /* destroy() with the session still open: the engine must close it */
+    leases_after = bbf_pkg_lease_count(g_pm, NULL);
+    if (lib) bbf_dl_close(lib);
+    unmapped = !bbf_dl_is_loaded(DLL_NAME);
+    t_case("S022.engine_destroy_closes_open_session_and_releases_every_lease", t.st == BBF_OK && leases_after == 0 && unmapped,
+           "engine-contract probe (NOT the host path): leases after destroy %d, dll unmapped %d", leases_after, unmapped);
+}
 
 /* ------------------------------------------------------------------ S: Studio path through the real host */
 typedef struct { bbf_director_session *s; int ok; char shot_sha[65]; int release_calls; } studio_t;
@@ -360,7 +460,7 @@ int main(int argc, char **argv) {
         t_case("L005.repeated_sessions_and_loads_no_growth", ok && n_sessions == 40 && h0 > 0 && h1 <= h0 && bbf_pkg_lease_count(g_pm, NULL) == 0 && !bbf_host_is_loaded(g_h, "bb.director"),
                "%d sessions, loads %d->%d, process handles %ld -> %ld (after warm-up), leases %d", n_sessions, loads0, mi.loads, h0, h1, bbf_pkg_lease_count(g_pm, NULL));
     }
-    {   /* S022 (host path): the host never destroys a module whose Studio session is open: unload drains and refuses
+    {   /* S022H (host path, a SEPARATE finding, not a redefinition of S022): the host never destroys a module whose Studio session is open: unload drains and refuses
          * (TIMEOUT, still loaded, session intact); after the owner closes it the unload succeeds and nothing is leased.
          * (The engine's destroy()-closes-sessions guard is defence in depth that the real host never reaches.) */
         keep_t k; bbf_error e4; int st, st2, loaded;
@@ -369,18 +469,19 @@ int main(int argc, char **argv) {
         on_host_job(open_keep, &k);
         st = bbf_host_unload(g_h, "bb.director", 300, &e4);
         loaded = bbf_host_is_loaded(g_h, "bb.director");
-        t_case("S022a.unload_refused_while_session_open", k.st == BBF_OK && st != BBF_OK && loaded && bbf_pkg_lease_count(g_pm, NULL) > 0,
+        t_case("S022H.a.host_unload_refused_while_session_open", k.st == BBF_OK && st != BBF_OK && loaded && bbf_pkg_lease_count(g_pm, NULL) > 0,
                "unload -> %d (%s) loaded %d leases %d", st, e4.message, loaded, bbf_pkg_lease_count(g_pm, NULL));
         on_host_job(render_keep, &k);
-        t_case("S022b.session_still_usable_after_refused_unload", k.st == BBF_OK && k.f.width == 320, "render %d", k.st);
+        t_case("S022H.b.session_still_usable_after_refused_unload", k.st == BBF_OK && k.f.width == 320, "render %d", k.st);
         if (k.f.release) k.f.release(&k.f);
         on_host_job(close_keep, &k);
         bbf_host_refresh(g_h);
         st2 = bbf_host_unload(g_h, "bb.director", 5000, &e4);
-        t_case("S022.close_then_unload_releases_everything", st2 == BBF_OK && bbf_pkg_lease_count(g_pm, NULL) == 0 && !bbf_dl_is_loaded(DLL_NAME),
+        t_case("S022H.c.host_close_then_unload_releases_everything", st2 == BBF_OK && bbf_pkg_lease_count(g_pm, NULL) == 0 && !bbf_dl_is_loaded(DLL_NAME),
                "unload %d leases %d mapped %d", st2, bbf_pkg_lease_count(g_pm, NULL), bbf_dl_is_loaded(DLL_NAME));
         bbf_host_free(g_h); g_h = NULL;
     }
+    engine_destroy_with_open_session();
     bbf_pkg_close(g_pm);
     bbf_jobs_free(g_js);
     {   char rep[600]; snprintf(p, sizeof p, "%s/ds_lifecycle_report.json", OUT);

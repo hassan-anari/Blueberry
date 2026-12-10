@@ -25,10 +25,12 @@
 #include "bbf/bbf_host.h"
 #include "bbf/bbf_jobs.h"
 #include "bbf/bbf_pkg.h"
+#include "bbf/bbf_pkgreg.h"
 #include "bbf/bbf_storage.h"
 #include "bbf/bbf_storage_ext.h"
 #include "bbf/bbf_storage_sync.h"
 #include <cJSON.h>
+#include <cui/cui_render.h>
 #include <math.h>
 #include <stdarg.h>
 #include <stdio.h>
@@ -82,18 +84,78 @@ static void theme(int light, int fa) {
     tk_frames(g_sh, 4);
 }
 static cui_rect node_rect(const char *name) { cui_rect r = { 0, 0, 0, 0 }; tk_find(g_sh, name, &r); return r; }
-/* type a value into the number field whose accessible name is `label` (the nth one) */
+/* the nth EDIT node (a text / number field, not its visible label) with this accessible name */
+static int find_edit(const char *name, int nth, cui_rect *r) {
+    const cui_a11y_tree *t = cui_a11y_tree_get(tk_ui(g_sh)); int i;
+    for (i = 0; t && i < t->count; i++)
+        if (t->nodes[i].role == CUI_A11Y_EDIT && t->nodes[i].name && !strcmp(t->nodes[i].name, name) && t->nodes[i].rect.w > 0 && nth-- == 0) { if (r) *r = t->nodes[i].rect; return i; }
+    return -1;
+}
+static const char *edit_value(const char *name) {
+    const cui_a11y_tree *t = cui_a11y_tree_get(tk_ui(g_sh)); int i = find_edit(name, 0, NULL);
+    return i >= 0 && t->nodes[i].value ? t->nodes[i].value : "";
+}
+/* a real wheel over the inspector column until the named control is wholly inside the window (bounded) */
+static int reveal_in_inspector(const char *name) {
+    cui_rect r = { 0, 0, 0, 0 }; int k; cui_ctx *ui = tk_ui(g_sh); cui_vec2 vs = cui_viewport_size(ui);
+    for (k = 0; k < 40; k++) {
+        if (tk_find(g_sh, name, &r) < 0) return 0;
+        if (r.y >= 0 && r.y + r.h <= vs.y - 4) return 1;
+        cui_input_mouse_move(ui, vs.x - 180, vs.y * 0.6f); tk_frames(g_sh, 1);
+        cui_input_scroll(ui, 0, r.y + r.h > vs.y ? -2.0f : 2.0f); tk_frames(g_sh, 4);
+    }
+    return 0;
+}
+/* type a value into the number field whose accessible name is `label` (the nth one): click into the FIELD, select all,
+ * type, Enter (commit) */
 static int type_number(const char *label, int nth, const char *value) {
     cui_rect r; cui_ctx *ui = tk_ui(g_sh);
-    if (tk_find_ex(g_sh, label, nth, 0, &r) < 0) return 0;
+    if (find_edit(label, nth, &r) < 0) { logf_("INFO number field not found: %s\n", label); return 0; }
     tk_click_at(g_sh, r.x + r.w * 0.35f, r.y + r.h / 2);
-    tk_key(g_sh, CUI_KEY_A, CUI_MOD_PRIMARY);
+    if (getenv("DS_DEBUG")) { const cui_a11y_tree *t = cui_a11y_tree_get(ui); int i = find_edit(label, nth, NULL); printf("DBG type %s rect %.0f,%.0f %.0fx%.0f node id %llx focus %llx value '%s'\n", label, r.x, r.y, r.w, r.h, i >= 0 ? (unsigned long long)t->nodes[i].id : 0ULL, (unsigned long long)cui_focused_id(ui), i >= 0 ? t->nodes[i].value : ""); }
+    /* Ctrl+A as a window delivers it, including the Ctrl release (tk_key leaves Ctrl held, so the following WM_CHAR text
+     * would be read as a Ctrl shortcut and dropped) */
+    cui_input_key(ui, CUI_KEY_A, true, CUI_MOD_PRIMARY); tk_frames(g_sh, 1);
+    cui_input_key(ui, CUI_KEY_A, false, CUI_MOD_PRIMARY); tk_frames(g_sh, 1);
+    cui_input_key(ui, CUI_KEY_NONE, false, 0); tk_frames(g_sh, 1);       /* Ctrl released (a modifier key: no cui key) */
+    if (getenv("DS_DEBUG")) printf("DBG after ctrl+a value '%s'\n", edit_value(label));
     cui_input_text(ui, value);
-    tk_frames(g_sh, 1);
+    tk_frames(g_sh, 2);
+    if (getenv("DS_DEBUG")) { printf("DBG after text value '%s'\n", edit_value(label)); { static int n; char nn[64]; snprintf(nn, sizeof nn, "dbg_after_text_%d", n++); snap(nn); } }
     tk_key(g_sh, CUI_KEY_ENTER, 0);
     return 1;
 }
+static void dbg_dump(const char *tag) {
+    const cui_a11y_tree *t; int i;
+    if (!getenv("DS_DEBUG")) return;
+    t = cui_a11y_tree_get(tk_ui(g_sh));
+    printf("DBG %s focus=%llx\n", tag, (unsigned long long)cui_focused_id(tk_ui(g_sh)));
+    for (i = 0; t && i < t->count; i++)
+        printf("DBG  [%d] id=%llx role=%d name='%s' value='%s' rect=%.0f,%.0f %.0fx%.0f\n", i, (unsigned long long)t->nodes[i].id, (int)t->nodes[i].role,
+               t->nodes[i].name ? t->nodes[i].name : "", t->nodes[i].value ? t->nodes[i].value : "", t->nodes[i].rect.x, t->nodes[i].rect.y, t->nodes[i].rect.w, t->nodes[i].rect.h);
+}
 static char *doc_json(bbf_store *s, const bbf_scope *sc, const char *id) { bbf_error e; return bbf_entity_get_json(s, sc, "document", id, &e); }
+/* unreleased pins held by a content item (any state) */
+static int live_pins(bbf_store *s, const bbf_scope *sc, const char *holder) {
+    bbf_error e; char *j = bbf_pin_list_json(s, sc, &e); cJSON *a = j ? cJSON_Parse(j) : NULL, *x; int n = 0;
+    cJSON_ArrayForEach(x, a) {
+        const cJSON *rel = cJSON_GetObjectItem(x, "released_ms");
+        if (!strcmp(cJSON_GetObjectItem(x, "holder_id")->valuestring, holder) && (!rel || cJSON_IsNull(rel))) n++;
+    }
+    cJSON_Delete(a); bbf_free(j);
+    return n;
+}
+static long long stored_rev(bbf_store *s, const bbf_scope *sc, const char *id, long long *body_rev, long long *body_parent) {
+    char *j = doc_json(s, sc, id); cJSON *o = j ? cJSON_Parse(j) : NULL; long long r = -1;
+    if (o) {
+        const cJSON *b = cJSON_GetObjectItem(cJSON_GetObjectItem(o, "data"), "body"), *pr = cJSON_GetObjectItem(b, "parent_revision");
+        r = (long long)cJSON_GetObjectItem(o, "rev")->valuedouble;
+        if (body_rev) *body_rev = (long long)cJSON_GetObjectItem(b, "revision")->valuedouble;
+        if (body_parent) *body_parent = cJSON_IsNumber(pr) ? (long long)pr->valuedouble : 0;
+    }
+    cJSON_Delete(o); bbf_free(j);
+    return r;
+}
 
 int main(int argc, char **argv) {
     bbf_error e; bbf_paths p; bbf_store_config sc; bbf_pkg_config pc; bbf_jobs_config jc; bbf_trust_gate gate; bbf_host_config hc;
@@ -123,6 +185,8 @@ int main(int argc, char **argv) {
     pc.packages_root = bbf_root(&p, BBF_ROOT_PACKAGES); pc.temp_root = bbf_root(&p, BBF_ROOT_TEMP); pc.platform = bbf_platform_tag(); pc.core_api = BBF_CORE_API_VERSION;
     pm = bbf_pkg_open(&pc, &e);
     STEP("U000.real_package_manager", pm != NULL && bbf_pkg_bind_storage(pm, &sc, &e) == BBF_OK, "%s", e.message);
+    /* as the composition root does (bbf_app.c step 2): storage learns where packages.db is, so verified pins work */
+    STEP("U000b.registry_bound_to_storage", bbf_pkgreg_bind_storage(pc.packages_root, &e) == BBF_OK, "%s", e.message);
     BBF_STRUCT_INIT_HEADER(jc, bbf_jobs_config, 1); jc.workers = 2;
     js = bbf_jobs_new(&jc, &e);
     CHECK(bbf_pkg_trust_gate(pm, &gate, &e) == BBF_OK);
@@ -196,7 +260,8 @@ int main(int argc, char **argv) {
         cui_input_mouse_button(ui, CUI_MOUSE_LEFT, false); tk_frames(g_sh, 2);
         settle(60);
         STEP("U030.drag_orbits_and_redraws", r.w > 100 && d->yaw != yaw0 && d->frames_received > f0 && d->vp_is_orbit, "viewport %.0fx%.0f yaw %.1f -> %.1f frames %u -> %u", r.w, r.h, yaw0, d->yaw, f0, d->frames_received);
-        snap("DS07_orbited_en-dark_1600x1000"); }
+        snap("DS07_orbited_en-dark_1600x1000");
+        if (getenv("DS_DEBUG")) { int w, h; const uint8_t *px = bb_ds_viewport_rgba(&w, &h); char pp[1200]; snprintf(pp, sizeof pp, "%s/dbg_vp.png", EVID); if (px) cui_write_png(pp, px, w, h, w * 4); } }
     /* ---- picking: real clicks on the displayed orbit frame until an object is selected */
     {   cui_rect r = node_rect(bb_t(g_sh, "ds.viewport")); int gx, gy, hit = 0; unsigned p0 = d->picks;
         for (gy = 3; gy <= 7 && !hit; gy++) for (gx = 2; gx <= 8 && !hit; gx++) {
@@ -210,21 +275,27 @@ int main(int argc, char **argv) {
     if (d->selected < 0) bb_ds_select(0);
     tk_frames(g_sh, 3);
     {   int sel = d->selected; double x0 = d->obj[sel].pos[0]; unsigned f0 = d->frames_received;
-        type_number("X", 0, "0.75");
-        type_number("Y", 0, "0.20");
+        char nx[160], ny[160]; int tx, ty;
+        snprintf(nx, sizeof nx, "%s X", bb_t(g_sh, "ds.position")); snprintf(ny, sizeof ny, "%s Y", bb_t(g_sh, "ds.position"));
+        dbg_dump("before_type");
+        tx = type_number(nx, 0, "0.75");
+        ty = type_number(ny, 0, "0.20");
         tk_frames(g_sh, 2);
+        STEP("U032a.number_fields_commit_typed_values", tx && ty && !strcmp(edit_value(nx), "0.75") && !strcmp(edit_value(ny), "0.20"), "x field '%s' y field '%s'", edit_value(nx), edit_value(ny));
         click("ds.apply_move");
         settle(60);
         STEP("U032.move_object_applied_and_redrawn", d->edits_ok >= 1 && d->dirty && fabs(d->obj[sel].pos[0] - 0.75) < 1e-6 && fabs(d->obj[sel].pos[1] - 0.20) < 1e-6 && d->frames_received > f0,
              "%s x %.2f -> %.2f y %.2f edits %u frames %u -> %u", d->obj[sel].id, x0, d->obj[sel].pos[0], d->obj[sel].pos[1], d->edits_ok, f0, d->frames_received);
         snap("DS09_object-moved_en-dark_1600x1000"); }
     /* ---- shot camera: choose a camera, change the field of view, preview, look through */
-    {   char nm[120]; snprintf(nm, sizeof nm, "%s %s", bb_t(g_sh, "ds.camera"), "close");
-        tk_click(g_sh, nm);
+    {   char nm[120]; snprintf(nm, sizeof nm, "%s %s ", bb_t(g_sh, "ds.camera"), "close");   /* the shot LIST item ("Camera close 40° FOV"), not the toolbar segment "Camera close" */
+        tk_click_ex(g_sh, nm, 1);
         settle(60);
         STEP("U033.shot_preview_rendered", d->selected_shot == 1 && d->pv_w == 640 && !strcmp(d->pv_shot, "close"), "shot %d preview %dx%d %s", d->selected_shot, d->pv_w, d->pv_h, d->pv_shot);
+        reveal_in_inspector(bb_t(g_sh, "ds.fov"));
         type_number(bb_t(g_sh, "ds.fov"), 0, "32");
         tk_frames(g_sh, 2);
+        reveal_in_inspector(bb_t(g_sh, "ds.apply_camera"));
         click("ds.apply_camera");
         settle(60);
         STEP("U034.shot_camera_edited", fabs(d->shot[1].fov - 32) < 1e-6 && d->dirty, "fov %.1f", d->shot[1].fov);
@@ -233,11 +304,23 @@ int main(int argc, char **argv) {
         STEP("U035.viewport_looks_through_shot_camera", d->view_shot == 1 && !d->vp_is_orbit, "view %d orbit %d", d->view_shot, d->vp_is_orbit);
         snap("DS10_shot-camera_en-dark_1600x1000");
         bb_ds_view(-1); settle(60); }
-    /* ---- lighting: session-only, said so */
+    /* ---- lighting: session-only, said so. The inspector scrolls on its own (the page does not): wheel it to the control */
+    STEP("U036a.inspector_scrolls_independently", reveal_in_inspector(bb_t(g_sh, "ds.apply_light")) && tk_find(g_sh, bb_t(g_sh, "ds.save"), NULL) >= 0 && node_rect(bb_t(g_sh, "ds.save")).y > 0, "apply light y %.0f, save y %.0f",
+         node_rect(bb_t(g_sh, "ds.apply_light")).y, node_rect(bb_t(g_sh, "ds.save")).y);
+    snap("DS10b_inspector-scrolled_en-dark_1600x1000");
     click("ds.apply_light");
     settle(60);
     STEP("U036.light_edit_session_only_labelled", d->lights_edited && tk_find(g_sh, bb_t(g_sh, "ds.light_unsaved"), NULL) >= 0, "lights_edited %d", d->lights_edited);
 
+    /* ---- failure atomicity of the FIRST save: the engine commits, the storage write fails -> no document, and the pins
+     * this attempt added are released again (nothing half-saved); the next Save stores exactly that commit */
+    bb_ds_test_fail_next(1);
+    click("ds.save");
+    settle(60);
+    STEP("U039.first_save_write_failure_leaves_nothing", d->save_status == BBF_E_IO && d->dirty && d->doc_rev == 0 && stored_rev(ws, &scope, first_scene, NULL, NULL) == -1 && live_pins(ws, &scope, content) == 0 &&
+                                                         tk_find(g_sh, bb_t(g_sh, "ds.save_failed"), NULL) >= 0,
+         "save %d dirty %d doc_rev %lld stored %lld live pins %d", d->save_status, d->dirty, d->doc_rev, stored_rev(ws, &scope, first_scene, NULL, NULL), live_pins(ws, &scope, content));
+    snap("DS10c_save-failed_en-dark_1600x1000");
     /* ---- manual save (exact base: create), verified pins */
     click("ds.save");
     settle(60);
@@ -248,7 +331,8 @@ int main(int argc, char **argv) {
              "save %d doc_rev %lld scene_rev %lld", d->save_status, d->doc_rev, d->scene_rev);
         pins = bbf_pin_list_json(ws, &scope, &e2);
         pa = pins ? cJSON_Parse(pins) : NULL;
-        cJSON_ArrayForEach(x, pa) if (!strcmp(cJSON_GetObjectItem(x, "holder_id")->valuestring, content) && cJSON_IsTrue(cJSON_GetObjectItem(x, "installed"))) npins++;
+        cJSON_ArrayForEach(x, pa) if (!strcmp(cJSON_GetObjectItem(x, "holder_id")->valuestring, content) && cJSON_IsTrue(cJSON_GetObjectItem(x, "installed")) &&
+                                      !strcmp(cJSON_GetObjectItem(x, "state")->valuestring, "verified")) npins++;   /* live verified pins (released ones stay listed, state "released") */
         STEP("U041.verified_pins_for_the_content", d->pins_status == BBF_OK && npins == 2, "pins_status %d verified installed pins %d", d->pins_status, npins);
         {   char impact[256]; bbf_error e3; int st;
             memset(&e3, 0, sizeof e3);
@@ -261,12 +345,24 @@ int main(int argc, char **argv) {
     {   double pz[3] = { -1.0, 0.6, 0 }, rz[3] = { 0, 0, 45 }; bb_ds_move(0, pz, rz); settle(60);
         click("ds.save"); settle(60);
         STEP("U044.update_against_exact_base", d->save_status == BBF_OK && d->doc_rev == 2 && d->scene_rev == 3, "doc_rev %lld scene_rev %lld", d->doc_rev, d->scene_rev); }
+    /* ---- failure atomicity of an UPDATE: write failure, then pin failure, then success -> stored exactly once, no gap */
+    {   double pz[3] = { 0.9, 1.1, 0 }, rz[3] = { 0, 0, 10 }; long long br = 0, bp = 0; int pins0 = live_pins(ws, &scope, content);
+        bb_ds_move(3, pz, rz); settle(60);
+        bb_ds_test_fail_next(1); click("ds.save"); settle(60);
+        STEP("U048a.update_write_failure_nothing_saved", d->save_status == BBF_E_IO && d->dirty && d->doc_rev == 2 && stored_rev(ws, &scope, first_scene, NULL, NULL) == 2 && live_pins(ws, &scope, content) == pins0,
+             "save %d stored %lld engine scene_rev %lld pins %d/%d", d->save_status, stored_rev(ws, &scope, first_scene, NULL, NULL), d->scene_rev, live_pins(ws, &scope, content), pins0);
+        bb_ds_test_fail_next(2); click("ds.save"); settle(60);
+        STEP("U048b.pin_failure_nothing_saved", d->save_status == BBF_E_STATE && d->dirty && stored_rev(ws, &scope, first_scene, NULL, NULL) == 2 && live_pins(ws, &scope, content) == pins0,
+             "save %d stored %lld", d->save_status, stored_rev(ws, &scope, first_scene, NULL, NULL));
+        click("ds.save"); settle(60);
+        STEP("U048c.retry_stores_the_same_commit_without_a_revision_gap", d->save_status == BBF_OK && !d->dirty && stored_rev(ws, &scope, first_scene, &br, &bp) == 3 && br == 4 && bp == 3 && d->scene_rev == 4,
+             "stored rev %lld body revision %lld parent %lld engine %lld", stored_rev(ws, &scope, first_scene, &br, &bp), br, bp, d->scene_rev); }
     /* ---- reopen: the committed revision comes back exactly; session-only lights do not */
     {   char *before = doc_json(ws, &scope, first_scene); cJSON *ob = before ? cJSON_Parse(before) : NULL;
         char sha_before[65]; bbf_strlcpy(sha_before, cJSON_GetObjectItem(ob, "sha256")->valuestring, sizeof sha_before);
         click("ds.reopen");
         settle(120);
-        STEP("U045.reopen_restores_committed_revision", d->state == BB_DS_READY && d->doc_rev == 2 && !strcmp(d->doc_sha, sha_before) && d->scene_rev == 3 &&
+        STEP("U045.reopen_restores_committed_revision", d->state == BB_DS_READY && d->doc_rev == 3 && !strcmp(d->doc_sha, sha_before) && d->scene_rev == 4 &&
                                                      fabs(d->obj[0].pos[0] + 1.0) < 1e-6 && fabs(d->obj[0].rot[2] - 45) < 1e-6 && !d->dirty,
              "doc_rev %lld sha %.12s/%.12s scene_rev %lld obj0 %.2f,%.2f rot %.1f", d->doc_rev, d->doc_sha, sha_before, d->scene_rev, d->obj[0].pos[0], d->obj[0].pos[1], d->obj[0].rot[2]);
         STEP("U046.session_only_lights_not_presented_as_saved", !d->lights_edited, "lights_edited %d after reopen", d->lights_edited);
@@ -276,7 +372,9 @@ int main(int argc, char **argv) {
     {   char *j = doc_json(ws, &scope, first_scene); cJSON *o = cJSON_Parse(j), *dat = cJSON_Duplicate(cJSON_GetObjectItem(o, "data"), 1), *body = cJSON_GetObjectItem(dat, "body");
         char *txt; bbf_rev_ref ref; char op[37]; int st; long long rev = (long long)cJSON_GetObjectItem(o, "rev")->valuedouble; char sha[65];
         bbf_strlcpy(sha, cJSON_GetObjectItem(o, "sha256")->valuestring, sizeof sha);
-        cJSON_ReplaceItemInObject(body, "revision", cJSON_CreateNumber(4));
+        /* a VALID next revision of the scene (revision chain: parent = previous revision), as another writer would store */
+        cJSON_ReplaceItemInObject(body, "parent_revision", cJSON_CreateNumber(cJSON_GetObjectItem(body, "revision")->valuedouble));
+        cJSON_ReplaceItemInObject(body, "revision", cJSON_CreateNumber(cJSON_GetObjectItem(body, "revision")->valuedouble + 1));
         txt = cJSON_PrintUnformatted(dat);
         BBF_STRUCT_INIT_HEADER(ref, bbf_rev_ref, 1);
         st = bbf_entity_update(ws, &scope, "document", first_scene, rev, sha, txt, &ref, op, &e);
@@ -297,6 +395,7 @@ int main(int argc, char **argv) {
             { 0, 0, 1280, 720, 0 }, { 1, 1, 1280, 720, 0 }, { 0, 1, 1920, 1080, 1 }, { 1, 0, 1366, 768, 0 } };
         char nm[160]; size_t k;
         click("ds.reopen"); settle(120);
+        if (getenv("DS_DEBUG")) printf("DBG reopen state %d open %d opens %u renders %u want? vp %dx%d busy %d last %d err %s\n", d->state, d->open_status, d->opens, d->renders, d->vp_w, d->vp_h, d->busy, d->last_status, d->err);
         bb_ds_select(2); bb_ds_preview(0); settle(60);
         for (k = 0; k < sizeof V / sizeof V[0]; k++) {
             int w0 = d->vp_w;

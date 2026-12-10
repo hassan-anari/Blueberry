@@ -28,6 +28,7 @@ env:
 jobs:
   abi-linux:
     name: ABI probes Linux x64 (gcc + clang, executed)
+    if: ${{ !contains(github.event.head_commit.message, '[qa-dll13-d2d3-only]') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -67,6 +68,7 @@ jobs:
 
   abi-windows:
     name: ABI probes + N-12 S4 Windows x64 (UCRT64 locked toolchain)
+    if: ${{ !contains(github.event.head_commit.message, '[qa-dll13-d2d3-only]') }}
     runs-on: windows-2025
     timeout-minutes: 90
     defaults:
@@ -140,7 +142,7 @@ jobs:
   abi-compare:
     name: ABI comparison (all executed platforms)
     needs: [abi-linux, abi-windows]
-    if: always()
+    if: ${{ always() && !contains(github.event.head_commit.message, '[qa-dll13-d2d3-only]') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -162,6 +164,7 @@ jobs:
 
   n12-linux:
     name: N-12 strata S2/S3 + DLL-13 D4/D5 (Linux x64 gcc Debug)
+    if: ${{ !contains(github.event.head_commit.message, '[qa-dll13-d2d3-only]') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:
@@ -200,6 +203,7 @@ jobs:
 
   dll13-asan:
     name: DLL-13 D1-D3 (Linux gcc ASan+UBSan, as phase03-cr002-linux)
+    if: ${{ !contains(github.event.head_commit.message, '[qa-dll13-d2d3-only]') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -232,3 +236,45 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with: { name: qa-cr002-dll13-asan, path: out/, retention-days: 30 }
+
+  # Follow-up (recorded deviation, qa/phase03/cr002-interop/dll13/DEVIATIONS.md): in run 48503920295 the D1-D3 step
+  # stopped after D1 because GitHub's bash runs with -e and D1 exited non-zero; D2 and D3 never executed. This job runs
+  # ONLY the never-executed D2 and D3, once each, with the identical build flags; D1 is kept as produced and not repeated.
+  # It runs only on a commit whose message carries [qa-dll13-d2d3-only]; every other job is skipped on that commit.
+  dll13-asan-d2d3:
+    name: DLL-13 D2-D3 follow-up (never executed in 48503920295; D1 not repeated)
+    if: ${{ contains(github.event.head_commit.message, '[qa-dll13-d2d3-only]') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: { path: cand, ref: "${{ env.CAND_SHA }}", fetch-depth: 1 }
+      - name: Build qa_dll candidate with the sanitizer flags of phase03-cr002-linux (as dll13-asan)
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends ninja-build >/dev/null
+          mkdir -p out
+          test "$(git -C cand rev-parse HEAD)" = "$CAND_SHA"
+          F="-fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer"
+          cmake -S cand -B a-cand -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBB_WERROR=ON -DBB_FETCH_DEPS=ON -DBB_ASSERTS=ON -DBB_FAULT_INJECTION=ON \
+            -DBB_DEPS_DIR="$PWD/deps-cand" -DCMAKE_C_FLAGS="$F" -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=address,undefined" \
+            -DCMAKE_SHARED_LINKER_FLAGS="-fsanitize=address,undefined" > out/configure-cand.log 2>&1
+          cmake --build a-cand -j4 --target qa_dll > out/build-cand.log 2>&1
+          echo "cand=$(git -C cand rev-parse HEAD) $(sha256sum a-cand/tests/acceptance/qa_dll | cut -d' ' -f1)" | tee out/binaries.txt
+          gcc --version | head -1 | tee -a out/binaries.txt
+      - name: "D2 / D3, each once (no -e, every outcome is recorded)"
+        env:
+          UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
+        run: |
+          set +e
+          O=detect_leaks=1:abort_on_error=1:strict_string_checks=1
+          for d in "D2 cand $O" "D3 cand $O:quarantine_size_mb=0"; do set -- $d
+            ( cd a-cand/tests/acceptance && ASAN_OPTIONS=$3 timeout 300 ./qa_dll ) > out/$1.log 2>&1
+            rc=$?
+            echo "$1 tree=$2 ASAN_OPTIONS=$3 exit=$rc" | tee -a out/summary.txt
+            grep -E "DLL-13|retention:|\[FAIL\]|ERROR: AddressSanitizer|LeakSanitizer" out/$1.log | tee -a out/summary.txt
+          done
+          exit 0
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with: { name: qa-cr002-dll13-asan-d2d3, path: out/, retention-days: 30 }

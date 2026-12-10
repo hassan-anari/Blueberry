@@ -1,0 +1,22 @@
+== E-QA acceptance suite dll (contract 1.4.0, platform build linux-x64)
+[PASS] dll/DLL-01: host with E-authored trust gate
+[PASS] dll/DLL-02: declare native module bb.test.echo (package pkg.echo) -> BBF_OK
+[PASS] dll/DLL-03: declared: not loaded, not mapped, gate not consulted (lazy)
+2026-12-10T08:26:07.543Z WARN  [host] load bb.test.echo failed: qa gate: refused (BBF_E_VERIFY)
+[PASS] dll/DLL-04: gate refusal (tampered inventory) -> VERIFY, FAILED, binary never mapped
+2026-12-10T08:26:07.543Z WARN  [host] load bb.test.echo failed: dlopen failed: bbqa-missing-module.dll: cannot open shared object file: No such file or directory (BBF_E_MODULE)
+[PASS] dll/DLL-05: gate returns a relative/missing path -> load fails (BBF_E_MODULE)
+2026-12-10T08:26:07.544Z WARN  [host] load bb.test.other failed: descriptor id does not match the declared module (BBF_E_INCOMPATIBLE)
+[PASS] dll/DLL-06: binary whose descriptor id differs from the declared module -> INCOMPATIBLE and unmapped again (BBF_E_INCOMPATIBLE)
+[PASS] dll/DLL-07: retry after failures loads the verified DLL ()
+[PASS] dll/DLL-08: require(echo@1) across the DLL boundary; UTF-8 round trip
+[PASS] dll/DLL-09: non-cooperative work -> TIMEOUT, module + binary stay (BBF_E_TIMEOUT)
+[PASS] dll/DLL-10: after TIMEOUT the instance is still callable and unload_if_idle stays BUSY
+[PASS] dll/DLL-11: drained unload -> OK and the binary is unmapped
+[PASS] dll/DLL-12: 150 load -> require -> unload cycles over the DLL boundary, unmapped after each
+   retention: threads 3->3 handles 6->6 modules 10->10 private 602112->606208 ws 2883584->2953216
+[PASS] dll/DLL-13: no thread, module or handle growth; private bytes growth 4096 B < 1 MiB
+[PASS] dll/DLL-14: host_free unmaps loaded native modules
+ASSERT /home/runner/work/Blueberry/Blueberry/cand/src/core/bbf_host.c:359: bbf__thread_is_main_checked()
+[PASS] dll/DLL-15: main-only bbf_host_load from a foreign thread aborts in an assert build (F-03): spawn=1 code=6
+QA-SUMMARY suite=dll pass=15 fail=0 blocked=0 open=0 unavailable_by_config=0 verdict=PASS

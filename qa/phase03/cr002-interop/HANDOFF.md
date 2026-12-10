@@ -20,4 +20,5 @@ candidate stays a later, separate obligation.
 |---|---|---|
 | 1 | plan, N-12 PROTOCOL (predeclared before any run), ABI probe generator/comparator/expectations | `0f6a6dfb39626a26110b08020ab26afeb37cfcc4` |
 | 2 | DLL-13 PROTOCOL (predeclared), QA workflow `qa-cr002-interop.yml` (ABI W/L executed, N-12 S2-S4, DLL-13 D1-D5) | `b54d276cebee58e94255c332a6d89ec87c2dca3c` (QA run 48503920295) |
-| 3 | N-12 stratum S1 results (20/20 runs kept) + recorded deviation (S1 is aarch64) | see git log |
+| 3 | N-12 stratum S1 results (20/20 runs kept) + recorded deviation (S1 is aarch64) | `9dcd77a06c4ac6ff2a4d935475178ac2e7deb24a` |
+| 4 | results of QA run 48503920295 (ABI W/L, N-12 S2-S4, DLL-13 D1/D4/D5); DLL-13 deviation; follow-up job for the never-executed D2/D3 only | see git log |

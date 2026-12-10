@@ -1,0 +1,2 @@
+95bbb4057a2d6e6e688a57153ca505bb3a3ba79a28e93497b100e47f9bea7c23 *b-base/qa_e03_n12_validation.exe
+13cda785101e379fa4a9980e3f696662ddcefad93ac38ead8f8b0aa959336ec8 *b-cand/qa_e03_n12_validation.exe
